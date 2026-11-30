@@ -35,7 +35,7 @@ min_altitude: number,
  */
 max_turn_angle: number, 
 /**
- * 近点の噴射の ΔV（入りと出の近点の速さの差。動力なしなら 0）
+ * 入りと出の近点の速さの差に相当する ΔV（動力なしでも表示し、マヌーバの ΔV には足さない）
  */
 delta_v: number, 
 /**

@@ -174,7 +174,7 @@ CLI はフラックスを cm⁻² s⁻¹、フルエンスを cm⁻² で表示�
 <!-- flow -->
 | 入力 | 式 | 出力 | 判定 |
 |---|---|---|---|
-| 軌道平均の $E$ 超えフラックス | 微分スペクトル (3) | 粒子別の線量率 $D(d)$ | — |
+| 軌道平均の $E$ 超えフラックス | 微分スペクトル (3) | 粒子別の線量率 $D(d)$ | `differential_spectrum` |
 | SHIELDOSE-2 の表 | 板の線量の積分 (4) | 線量率の合計 | |
 | 厚さの一覧、幾何 | 球の中心 (5) | 最悪ケースの表 | |
 
@@ -199,7 +199,7 @@ SHIELDOSE-2（Seltzer 1994）は、アルミニウム中の単色陽子と、電
 
 *板は放射線が片面から入り、深さ $z$ の点の線量を取ります。球は半径 $d$ の中実の球の中心で、全方向から照射されます。*
 
-マップの範囲で 1 桁あたり 25 点の対数等間隔の格子上で、軌道平均の積分フラックス $F_i$（$E_i$ を超える分、cm⁻² s⁻¹。引きと式 (2) の平均から得ます）を取ります。微分スペクトルは、隣り合う点の間のエネルギーあたりのフラックスを幾何平均のエネルギーに置きます。差分が正で有限な最初の連続区間だけを残し、2 区間に満たなければその粒子がないものとして線量を 0 にします。
+マップの範囲で 1 桁あたり 25 点の対数等間隔の格子上で、軌道平均の積分フラックス $F_i$（$E_i$ を超える分、cm⁻² s⁻¹。引きと式 (2) の平均から得ます）を取ります。微分スペクトルは、隣り合う点の間のエネルギーあたりのフラックスを幾何平均のエネルギーに置きます。差分が正で有限な最初の連続区間だけを残し、残る微分の点が 3 点に満たなければ、その粒子の線量は 0 になります。
 
 ```math
 j_i=\frac{F_i-F_{i+1}}{E_{i+1}-E_i},\qquad E_i^{*}=\sqrt{E_iE_{i+1}} \tag{3}
@@ -237,7 +237,7 @@ D_\mathrm{sphere}=2\,D_\mathrm{half} \tag{5}
 
 ### 検査と判定
 
-判定はありません。マップ、磁場、SHIELDOSE-2 のデータのどれかがなければ、解析は入力不足になります。
+マップ、磁場、SHIELDOSE-2 のデータのどれかがなければ、解析は入力不足になります。正の差分の最初の連続区間が先頭より後から始まり、微分スペクトルが 2 点だけの場合、SHIELDOSE-2 は積分できません。除外した粒子の種類とマップを `differential_spectrum` の警告に示します。電子を除外すると、その制動放射も線量に含まれません。
 
 ### 計算例
 
@@ -270,7 +270,7 @@ D_\mathrm{sphere}=2\,D_\mathrm{half} \tag{5}
 ### 検証とソース
 
 `orbit/trapped_dose/tests.rs` の `proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power` は、合成の陽子マップで、ほぼ深さ 0 の線量が飛程の表から独立に計算した積分と 1.5 % 以内で一致することを確かめます。`radiation/shielding/tests.rs` は NBS TN 1116 の指数スペクトルの例（積分フラックス $2.2719\times10^{10}$、平均エネルギー 28.50006 MeV）を再現します。
-ソースは[解析](../../../crates/lib/analysis/src/orbit/trapped_dose.rs)、[スペクトルの準備](../../../crates/lib/analysis/src/orbit/trapped_dose/spectrum.rs)、[線量の積分と球](../../../crates/lib/astro/src/radiation/shielding/dose.rs)です。
+`two_positive_differential_points_after_the_first_interval_warn` は、合成した積分スペクトルで警告が出ることを確かめます。ソースは[解析](../../../crates/lib/analysis/src/orbit/trapped_dose.rs)、[スペクトルの準備](../../../crates/lib/analysis/src/orbit/trapped_dose/spectrum.rs)、[線量の積分と球](../../../crates/lib/astro/src/radiation/shielding/dose.rs)です。
 
 ## orbit.total_dose 総線量
 

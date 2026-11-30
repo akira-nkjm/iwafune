@@ -272,7 +272,7 @@ Each analysis is described in the [analysis pages](../analyses/index.md).
 
 ### Maneuvers (Propulsion)
 
-The Maneuvers tab lists each maneuver with its category, method, thruster and target. **Add a maneuver** opens a dialog with the same fields as `fune maneuver add`. Maneuvers keep an order: removing one re-links the next to the one before it.
+The Maneuvers tab lists each maneuver with its category, method, thruster and target. **Add a maneuver** opens a dialog with the same fields as `fune maneuver add`. Maneuvers keep an order: removing one re-links the next to the one before it. A written delta-v allowance applies to impulsive and low-thrust maneuvers. Choosing it with finite burn or numerical propagation produces an analysis error.
 
 ## Conditions
 
