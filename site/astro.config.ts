@@ -11,6 +11,7 @@ import remarkDocsImages from "./src/plugins/remark-docs-images.ts";
 import remarkDocsLinks from "./src/plugins/remark-docs-links.ts";
 import remarkDocsTitle from "./src/plugins/remark-docs-title.ts";
 import remarkFences from "./src/plugins/remark-fences.ts";
+import remarkFlow from "./src/plugins/remark-flow.ts";
 import remarkGithubAlerts from "./src/plugins/remark-github-alerts.ts";
 import remarkScreenshots from "./src/plugins/remark-screenshots.ts";
 
@@ -35,6 +36,7 @@ export default defineConfig({
         remarkDocsLinks,
         remarkDocsImages,
         remarkScreenshots,
+        remarkFlow,
       ],
       rehypePlugins: [[rehypeKatex, { throwOnError: false }], rehypeTableWrap],
     }),

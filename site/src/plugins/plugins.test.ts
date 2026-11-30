@@ -168,3 +168,26 @@ describe("rehypeTableWrap", () => {
     expect((tree.children[1] as { children: unknown[] }).children[0]).toBe(table);
   });
 });
+
+describe("remarkFlow", () => {
+  it("目印の次の表を、列ごとの段にする", async () => {
+    const { flowFromTable } = await import("./remark-flow.ts");
+    const cell = (value: string) => ({
+      type: "tableCell" as const,
+      children: value ? [{ type: "text" as const, value }] : [],
+    });
+    const row = (...values: string[]) => ({
+      type: "tableRow" as const,
+      children: values.map(cell),
+    });
+    const flow = flowFromTable({
+      type: "table",
+      children: [row("Inputs", "Outputs"), row("a", "x"), row("b", "")],
+    });
+    expect((flow.data as { hName?: string } | undefined)?.hName).toBe("ol");
+    const steps = flow.children as unknown as { children: { children: unknown[] }[] }[];
+    expect(steps).toHaveLength(2);
+    expect(steps[0]?.children[1]?.children).toHaveLength(2);
+    expect(steps[1]?.children[1]?.children).toHaveLength(1);
+  });
+});

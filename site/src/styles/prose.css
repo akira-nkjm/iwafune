@@ -150,3 +150,98 @@
   max-width: 100%;
   overflow-x: auto;
 }
+
+/* 流れ（入力 → 式 → 出力 → 判定）: 段ごとのカードを横に並べ、段の間に矢じりを置く。 */
+.sl-markdown-content ol.flow {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+  margin: 1.5rem 0 2rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: flow;
+}
+
+.sl-markdown-content .flow__step {
+  position: relative;
+  margin: 0;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--iw-line);
+  border-top: 3px solid var(--iw-accent);
+  border-radius: var(--iw-radius-sm);
+  background: var(--iw-panel);
+  counter-increment: flow;
+}
+
+/* 段の間の矢じり */
+.sl-markdown-content .flow__step + .flow__step::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -1.2rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-top: 2px solid var(--iw-ink-4);
+  border-right: 2px solid var(--iw-ink-4);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.sl-markdown-content .flow__title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  margin: 0 0 0.5rem;
+  font-size: var(--sl-text-sm);
+  font-weight: 700;
+  color: var(--iw-accent-ink);
+}
+
+.sl-markdown-content .flow__title::before {
+  content: counter(flow);
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--iw-accent-tint);
+  font-size: var(--sl-text-xs);
+  line-height: 1.35rem;
+  text-align: center;
+}
+
+.sl-markdown-content .flow__items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sl-markdown-content .flow__item {
+  margin: 0;
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--iw-line-soft);
+  font-size: var(--sl-text-sm);
+  line-height: 1.5;
+  color: var(--iw-ink-2);
+}
+
+.sl-markdown-content .flow__item:first-child {
+  border-top: 0;
+}
+
+@media (max-width: 50rem) {
+  .sl-markdown-content ol.flow {
+    grid-auto-flow: row;
+    gap: 1.5rem;
+  }
+
+  .sl-markdown-content .flow__step + .flow__step::before {
+    top: -1rem;
+    left: 50%;
+    transform: translateX(-50%) rotate(135deg);
+  }
+}
+
+.sl-markdown-content .flow__item code {
+  font-size: 0.78em;
+  overflow-wrap: anywhere;
+}

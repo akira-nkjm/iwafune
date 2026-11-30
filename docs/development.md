@@ -74,6 +74,8 @@ How `docs/` maps to routes:
   (`../../crates/…`) become links to the file on GitHub (`main`). Images are served from `/docs-files/…`.
 - Math is GitHub style: `$…$`, `$$…$$` and a `math` fence (KaTeX). A `mermaid` fence is drawn in the browser, following the light and dark theme.
   `> [!NOTE]` style alerts become asides.
+- A table that follows the marker `<!-- flow -->` is shown as a row of step cards (for example inputs → equations → outputs → checks):
+  each column is a step, the header row names the steps and the rows are the items of each step. On GitHub it stays a plain table.
 - A screenshot placeholder `<!-- screenshot: /design/components — description -->` shows the description in a frame. If
   `site/src/assets/shots/<slug>.png` exists (`<slug>.ja.png` for Japanese pages), the image is shown instead.
   The slug is the route in lower case with every run of characters other than letters and digits replaced by `-`
