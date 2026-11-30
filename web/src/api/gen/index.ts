@@ -738,4 +738,3 @@ export type * from "./VocabLabels";
 export type * from "./WeatherSource";
 export type * from "./Window";
 export type * from "./WindowObjective";
-export type * from "./index";
