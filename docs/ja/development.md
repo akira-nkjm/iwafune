@@ -56,6 +56,8 @@ CI はアーキテクチャの検査、Rust の検査（フォーマット、cli
 `pnpm -C site dev`（開発）、`pnpm -C site build`（ビルド）、`pnpm -C site lint`、`pnpm -C site check`、`pnpm -C site test` を使います。
 内容は `docs/` が唯一の正本で、コピーしません。
 
+目印 `<!-- flow -->` の次の表は、段のカードを横に並べた流れ（入力 → 式 → 出力 → 判定など）として表示します。列が段で、見出しの行が段の名前、各行がその段の項目です。GitHub ではふつうの表のままです。
+
 画面の写真は、`docs/` の目印 `<!-- screenshot: /design/components — 説明 -->` が指します。写真が `site/src/assets/shots/<slug>.png`
 （日本語のページは `<slug>.ja.png`）にあれば画像を、無ければ説明の枠を出します。slug は、ルートを小文字にして、英数字以外の連続を `-` にしたものです。
 ページの特定の状態を見せるときは、写真に名前を付けます: `<!-- screenshot: /systems/power as missing-inputs — 説明 -->`。
