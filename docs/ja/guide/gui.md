@@ -5,9 +5,11 @@ GUI は`fune` がプロジェクトのディレクトリから配信する Web �
 プロジェクトの中から起動します。
 
 ```bash
-fune gui            # http://127.0.0.1:3000, or the next free port; opens the browser
-fune gui --no-open  # do not open the browser
+fune gui            # 起動 URL を表示してブラウザーを開く
+fune gui --no-open  # ブラウザーを開かない
 ```
+
+別のブラウザーやプロファイルで開くときは、端末に表示された `?token=…` 付きの URL を開いてください。GUI はトークンをセッション Cookie に交換してから、アドレスバーのトークンを消します。「GUI セッションが必要です」と表示されたら、いま動いている `fune gui` の端末に表示された URL を開いてください。
 
 GUI には英語と日本語の辞書があります。このガイドは日本語の GUI のラベルを使い、サイドバーの項目には英語のラベルを括弧に添えます。
 

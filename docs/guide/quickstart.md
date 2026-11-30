@@ -40,11 +40,11 @@ Both commands should end with `✔ Check: no problems`.
 
 ```console
 $ fune gui
-✔ Started the GUI: http://localhost:3000/
+✔ Started the GUI: http://localhost:3000/?token=…
 Project: /path/to/my-demo  (Ctrl-C to quit)
 ```
 
-The browser opens on the Overview page. If port 3000 is busy, `fune gui` uses the next free port and prints it. Use `--no-open` if you do not want the browser to open, and `--port` to choose a port. Leave the command running, and use a second terminal for the commands below. Press Ctrl-C in the first terminal to stop it when you are done.
+The browser opens on the Overview page after exchanging the launch token for a session cookie. To open it manually, copy the full URL printed for that launch, including the token. If port 3000 is busy, `fune gui` uses the next free port and prints it. Use `--no-open` if you do not want the browser to open, and `--port` to choose a port. Leave the command running, and use a second terminal for the commands below. Press Ctrl-C in the first terminal to stop it when you are done.
 
 <!-- screenshot: / as budgets — the Overview page of the demo: KPI cards, the Mass budget and Power budget panels, and the Diagnostics panel -->
 *The Overview page of the demo project.*

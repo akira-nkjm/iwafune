@@ -149,7 +149,19 @@ async function captureGroup(
           if (scenario?.height)
             await page.setViewportSize({ ...VIEWPORT, height: scenario.height });
           const api = trackApi(page);
-          await page.goto(`${gui.base}${shot.route}`);
+          const url = new URL(shot.route, gui.base);
+          url.searchParams.set("token", gui.token);
+          const [exchange] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                new URL(r.url()).pathname === "/api/v1/session" && r.request().method() === "POST",
+            ),
+            page.goto(url.href),
+          ]);
+          if (exchange.status() !== 204) {
+            throw new Error(`GUI session exchange returned HTTP ${exchange.status()}`);
+          }
+          await page.waitForURL((current) => !current.searchParams.has("token"));
           await settle(page, api, label);
           const ctx = { page, label, settle: () => settle(page, api, label) };
           await scenario?.steps?.(ctx);

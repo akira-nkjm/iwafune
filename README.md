@@ -100,9 +100,11 @@ fune status
 ### Open the GUI
 
 ```bash
-fune gui            # serves on http://127.0.0.1:3000 (the next free port if busy) and opens the browser
+fune gui            # prints and opens the launch URL
 fune gui --no-open  # do not open the browser
 ```
+
+Open the full URL printed in the terminal, including `?token=…`. The browser exchanges the token for a session and removes it from the address bar. Each launch generates a fresh token.
 
 The sidebar has Overview, Design (Components, Catalog, Layout, System diagram, Modes, Requirements), one page per subsystem,
 Conditions (Orbit & stations, Analysis cases, Phases) and Project (Diagnostics, Settings, Units & definitions, Sources); the [GUI guide](docs/guide/gui.md) goes through them.

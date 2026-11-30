@@ -540,7 +540,9 @@ name = "fune-server"
 version = "0.9.0"
 dependencies = [
  "axum",
+ "blake3",
  "fune-service",
+ "getrandom",
  "mime_guess",
  "rust-embed",
  "serde",

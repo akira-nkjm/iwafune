@@ -19,7 +19,7 @@ fn http_command(rt: &tokio::runtime::Runtime, root: &Path, body: Value) {
 
 fn http_status(rt: &tokio::runtime::Runtime, root: &Path, uri: &str, body: Value) -> u16 {
     let ws = fune_service::Workspace::open(root).unwrap();
-    let router = fune_server::router(std::sync::Arc::new(ws));
+    let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let req = Request::post(uri)
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))

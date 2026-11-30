@@ -115,7 +115,7 @@ NDA や輸出管理の対象になる値を、公開リポジトリに入れて�
 | `fune-projection` | model, units, astro, analysis, checkkey | Resolved を解析の入力の型に写すことと、足りない入力の一覧 | 物理の計算、モデル化の既定値 |
 | `fune-report` | units | 設計書の書き出し。表、図、値のデータモデル、SVG のグラフの書き出し、Typst のモジュール、ファイルの配置（[report.md](report.md) を参照） | 設計や解析についての知識、ファイル I/O |
 | `fune-service` | 上記すべて | CLI と HTTP が呼ぶすべての関数と、その入出力の型（TS は ts-rs で生成）。表示文字列は `sat_units::format` で作る | HTTP についての知識、整形の規則を自分で持つこと |
-| `fune-server` | service | axum のルーティングと JSON への変換、SPA の配信、Host の許可リスト | ロジック |
+| `fune-server` | service | axum のルーティングと JSON への変換、SPA の配信、Host の許可リスト、GUI のトークン認証 | 設計のロジック |
 | `fune-cli` | service, server | `fune` の引数の解析と表示（表、色、診断）。`fune gui` のために server を使う | ロジック |
 | `web/` | HTTP API だけ | GUI の表示と操作 | 物理の計算、次元の計算、単位の換算、文字列の分割による ID やパスの解釈 |
 
@@ -190,6 +190,7 @@ HTTP の経路と、CLI および service との対応です（`crates/app/cli/t
 
 | HTTP | CLI | service の関数 |
 |---|---|---|
+| `GET /session`, `POST /session` | （なし。サーバーだけ） | セッションの確認と、起動トークンから Cookie への交換 |
 | `GET /project` | `fune status` | `query::project_info` |
 | `GET /design` | `fune {net,mode,case,source,harness,setting,catalog} ls`, `fune view ls` | `query::design_view`（1 つの図は `query::view_layout`） |
 | `GET /maneuvers` | `fune maneuver ls` | `query::maneuvers` |
@@ -251,7 +252,10 @@ warning で失敗することはありません。「結果が失敗している
 
 `fune gui` は、同じバイナリの中でサーバーを起動し、ブラウザを開きます。
 
-- 既定では `127.0.0.1:3000` で待ち受けて `http://localhost:3000/` を開きます。そのポートが使用中で `--port` がなければ、次に空いているポートを使います。`--port`、`--host`、`--no-open` で変えられます。認証はありません。
+- 既定では `127.0.0.1:3000` で待ち受けて `http://localhost:3000/?token=…` を開きます。そのポートが使用中で `--port` がなければ、次に空いているポートを使います。`--port`、`--host`、`--no-open` で変えられます。
+- 起動ごとに OS の乱数からトークンを作ります。固定するには `FUNE_GUI_TOKEN` を設定します。`--no-token` は認証を無効にし、端末に警告を表示します。
+- `/api/v1` では、有効な `Authorization: Bearer <token>` ヘッダーかセッション Cookie が必要です。資格情報が無効または無い場合は 401 を返します。トークンは定時間で比較します。
+- SPA は URL のトークンを `POST /api/v1/session` の Bearer ヘッダーで送り、Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`。HTTP で使うため `Secure` は付きません）を受け取り、アドレスバーからトークンを消します。トークンなしで開いた SPA は `GET /api/v1/session` でセッションを確認し、401 のときは端末に表示された URL を開くよう案内します。
 - API は `/api/v1` の下にあります。ハンドラは引数を読み、service を呼び、結果を JSON にするだけです。ファイル I/O と解析は `spawn_blocking` で別のスレッドに移します。
 - Host の許可リスト: API は設計ファイルを書けるので、Host ヘッダーが許可リストにないリクエストは 403（`host_not_allowed`）で拒否します（DNS リバインディングへの防御）。
   許可するのは、`localhost`、`127.0.0.1`、`[::1]`（任意のポート）、`--host` で与えた IP（`0.0.0.0` を除く）、`--allow-host` で足した名前です。
@@ -313,7 +317,7 @@ Web がしないことは次のとおりです。
 | 色の値 | `src/lib/tone.ts`（`index.css` の色は `pnpm -C web tokens` で生成する。コントラストはテストが確かめる） |
 
 文は日本語と英語の辞書（`src/i18n/`）に置きます。2 つの辞書の項目が同じであることは、テストが確かめます。
-開発中は、`pnpm -C web dev`（ポート 5173）が `/api` を `127.0.0.1:3000` へ中継し、そこでは `fune gui --no-open` が動いています（`FUNE_API` で変えられます）。
+開発中は、`pnpm -C web dev`（ポート 5173）が `/api` を `127.0.0.1:3000` へ中継し、そこでは `fune gui --no-open` が動いています（`FUNE_API` で変えられます）。Vite の URL で起動トークンを使う手順は[開発ガイド](development.md#web-の開発)を参照してください。
 
 ## 6. 解析
 

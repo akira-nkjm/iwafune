@@ -48,6 +48,8 @@ export const shellEn: typeof shellJa = {
     errors: (n: number) => `Errors ${n}`,
     warnings: (n: number) => `Warnings ${n}`,
     offline: "Cannot reach the server",
+    sessionRequired: "GUI session required",
+    sessionInstructions: "Open the URL printed by fune gui in the terminal.",
     history: "Change history",
     historyTitle: "Changes in this session",
     historyEmpty: "No changes yet",

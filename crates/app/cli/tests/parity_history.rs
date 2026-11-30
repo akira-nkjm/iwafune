@@ -116,7 +116,7 @@ fn undo_is_refused_alike_after_an_outside_edit() {
     let a: Value = serde_json::from_slice(&out.stdout).unwrap();
 
     let ws = Workspace::open(&http).unwrap();
-    let router = fune_server::router(Arc::new(ws));
+    let router = fune_server::router(Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let (status, body) = rt.block_on(async {
         let res = router
             .oneshot(Request::post("/api/v1/undo").body(Body::empty()).unwrap())
@@ -148,7 +148,7 @@ fn nothing_to_undo_is_reported_alike() {
     assert_eq!(a["error"]["code"], "history_empty");
     assert_eq!(a["error"]["message"], "Nothing to redo");
     let ws = Workspace::open(&cli).unwrap();
-    let router = fune_server::router(Arc::new(ws));
+    let router = fune_server::router(Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let status = rt.block_on(async {
         router
             .oneshot(Request::post("/api/v1/redo").body(Body::empty()).unwrap())
