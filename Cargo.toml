@@ -69,6 +69,17 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# 数値計算のクレートは、開発用のビルドとテストでも最適化する。デモの解析をまるごと回すテストが多く、
+# 最適化なしでは解析の実行が数倍遅い（テスト全体の時間の大半を占める）。デバッグ情報と検査（オーバーフローなど）は残る。
+[profile.dev.package.sat-units]
+opt-level = 2
+
+[profile.dev.package.sat-astro]
+opt-level = 2
+
+[profile.dev.package.sat-analysis]
+opt-level = 2
+
 # 配るバイナリ（リリースビルド）。クレートをまたいで最適化し、1 つの単位でコード生成する（ビルドは遅くなるが、バイナリが小さくなり、実行も少し速くなる）
 [profile.release]
 lto = "thin"
