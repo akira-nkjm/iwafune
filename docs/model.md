@@ -1119,6 +1119,9 @@ with none, the analysis default (3 dB) applies. `comm.data_throughput` uses the 
 
 - `data_downlink` (optional) names the downlink whose rate counts toward the daily data volume (`comm.data_throughput`). If omitted, the first downlink by name is used.
   The other downlinks are not counted, and the analysis reports their names as a notice. `check` reports an error (`ref.link`) if the name is not a link and an error (`setting.link_direction`) if the link is not a downlink.
+- `usable_pass_fraction` (optional, 0 to 1) is the fraction of a pass available for data transmission. The analysis defaults to 1.
+- `initial_backlog` (optional, Information) is the data already queued when the simulation starts. The analysis defaults to zero.
+  The `storage` check compares peak backlog with the tightest `at_most` requirement with `verify.budget = "data"`.
 - `antenna` (optional, per link) is the part that carries the spacecraft antenna. Its `antenna_gain` attribute is used as the spacecraft-side gain of that link;
   if omitted, the transceiver's own `antenna_gain` is used. A part without `antenna_gain` is reported as a missing input that names the part. `check` reports an error (`ref.part`) if the part does not exist,
   and renaming the part rewrites `antenna` together with `part` (both come from the reference index `Design::references`).
@@ -1135,7 +1138,7 @@ antenna   = "S_PATCH"
 band      = "s_band"
 ```
 
-Both keys are set with the same `SetSetting` as other settings, for example `fune set analysis.comm.data_downlink s_down`.
+Examples: `fune set analysis.comm.usable_pass_fraction 0.8` and `fune set analysis.comm.initial_backlog "250 MB"`.
 
 A link cannot be built one field at a time with `fune set`, because a link without `direction`, `part` and `band` does not load. Links have their own Ops (all through Ops, so no file needs to be written by hand):
 
@@ -1359,7 +1362,7 @@ If that source gives a kind that needs a face (`base_fixed`, `tabs`, `fixed`) an
 
 - **Mass**: launch mass = the sum of part mass × count × (1 + growth allowance) + the loaded propellant (`propulsion.propellant`, when there is a propulsion system), against the mass limit.
   When the launcher provides the departure burn of a dated transfer (§7.7), the loaded propellant no longer contains that burn, so the launch mass is the **mass at injection** (the spacecraft that the launcher injects onto the departure asymptote).
-  This is the same mass as the mass budget's total including propellant: the part rows are the mass budget's rows (`fune_projection::parts::mass_budget_items`), the growth allowance is applied once by `budget_rollup`, and the propellant is one row with no growth allowance.
+  Launch fit and the mass budget share the part and propellant calculation. The mass budget alone includes the fallback harness allowance. For both, the part rows are the mass budget's rows (`fune_projection::parts::mass_budget_items`), the growth allowance is applied once by `budget_rollup`, and the propellant is one row with no growth allowance.
   The judgement uses this growth-inclusive mass; the bare sum (without the growth allowance) is also reported (`bare_mass`), and the verdict text shows both (`Launch mass with growth allowance … (bare …) (limit … from …)`).
   The budget's system margin is not applied (it reduces the budget's own limit; the launch limit is compared as it is).
   The limit is the tightest of **all** candidates: the scalar catalog value `max_payload_mass` (the dispenser's, else the launcher's), the capability curve at the transfer's C3 (when it applies, above; the dispenser's curve, else the launcher's)
@@ -1772,7 +1775,7 @@ from.note   = "Rough estimate from the 3D layout"
 
 - Whereas a net is a "logical connection", a harness is the "actual wire". Several nets can be carried in one bundle.
 - Mass (length × the wire's mass per unit length × number of cores) and voltage drop (current × resistance) are computed per segment. The current is derived from the mode's power consumption and the rail voltage.
-- Early in conceptual design you do not have to write harness files. In the meantime, the allowance fraction in `budget/policy.toml` is used as a substitute.
+- While the design has no harness records, the mass budget uses `[harness].allowance` in `budget/policy.toml` as a fraction of the counted dry parts mass before growth. The allowance is a separate row and is included in the dry and wet totals.
 
 ### 7.5 Files that change in common operations
 
@@ -2278,7 +2281,7 @@ modified      = 0.10
 new           = 0.20
 
 [harness]
-allowance = 0.05         # fraction allowed for subsystem mass while harness/ does not exist
+allowance = 0.05         # fraction of bare dry parts mass while there are no harness records
 ```
 
 An allocation key is a subsystem ID or a part ID. Allocation is possible even if the subsystem directory does not exist yet. Parts such as assemblies (`SAP_PX`) can also be allocated to, but IDs of arbitrary folders are not accepted.
@@ -2286,13 +2289,15 @@ Aggregation gives priority to parts with an explicit allocation and to the neare
 **The limit of a budget is held by a requirement**: the `at_most` requirement with `verify.budget = "<kind>"` (§7.9; several → the smallest applies). The old `limit` key is no longer read and `fune check` reports it (`setting.moved_to_requirement`).
 For a kind with no such requirement, `fune check` emits the warning "limit not set" (`budget.limit_unset`), does not judge against a limit, and returns the current total. The budget view names the requirement that decided the limit (`limit_requirement`). `fune init` does not set a mass limit and does not embed a display name in the SAFE mode.
 
+**Stored data in the data budget.** Both the data budget and `cdh.data_budget` compute the volume generated over `analysis.cdh.retention` in `analysis/cdh.toml`. Set it with `fune set analysis.cdh.retention "2 d"`. The default is one day. The budget reports the effective `retention` and applies its system reserve when comparing stored data with the requirement. Compliance uses the budget total for each quantified case.
+
 **Propellant in the mass budget**: the mass budget (`fune budget mass`, `GET /budgets/mass`, and the mass budget in the overview) outputs a "Propellant" row
 after the rows of the parts' dry mass. Its value is taken only from the propellant loaded according to the propulsion analysis `propulsion.propellant` (the portion used with margin + the remaining portion), without applying growth margin,
-and is not made an allocation row. The totals give both dry (`total`; parts only) and with propellant (`propellant.wet.total` = dry + propellant), and both are compared with
+and is not made an allocation row. The totals give both dry (`total`; parts and any harness allowance) and with propellant (`propellant.wet.total` = dry + propellant), and both are compared with
 limit × (1 − system margin) (the verdict uses the same `budget_rollup`). If there is no propulsion subsystem (maneuvers, or parts with the role `propulsion_thruster` or `propellant_tank`), the row is not output and the reason `no_propulsion` is returned;
 if propulsion inputs are insufficient, `missing` (with the missing inputs); if the analysis fails, `failed` (the wording is in the CLI and Web). `fune budget mass` exits with 1 even if the with-propellant total violates. The overview's mass margin card, when propellant is counted, shows the with-propellant
 margin, verdict and fill, and adds both the dry and with-propellant totals in the footer. The dry mass in the propulsion analysis (`analysis.propulsion.dry_mass`, or the parts' total if absent)
-does not include growth margin, so the with-propellant total is larger than `propulsion.propellant`'s `wet_mass` by the growth margin.
+does not include growth margin, so the with-propellant total is larger than `propulsion.propellant`'s `wet_mass` by the growth margin and any harness allowance.
 
 ## 9. Output destinations for Derived
 

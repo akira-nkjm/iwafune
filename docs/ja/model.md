@@ -1112,6 +1112,9 @@ default_case = "hot_imaging"
 
 - `data_downlink`（任意）は1 日のデータ量（`comm.data_throughput`）に数えるレートのダウンリンクを名指します。省略すると、名前順の最初のダウンリンクを使います。
   ほかのダウンリンクは数えず、解析はその名前を通知として報告します。`check` は、名前がリンクでなければエラー（`ref.link`）、リンクがダウンリンクでなければエラー（`setting.link_direction`）を報告します。
+- `usable_pass_fraction`（任意、0 から 1）は、パスのうちデータの送信に使える割合です。解析の既定値は 1 です。
+- `initial_backlog`（任意、Information）は、解析開始時点で未送信のデータ量です。解析の既定値は 0 です。
+  `storage` 判定は、最大未送信量と `verify.budget = "data"` を持つ最も厳しい `at_most` 要求を比べます。
 - `antenna`（任意。リンクごと）は、機体のアンテナを持つ部品です。その `antenna_gain` 属性を、そのリンクの機体側の利得として使います。
   省略すると、トランシーバ自身の `antenna_gain` を使います。`antenna_gain` を持たない部品はその部品を名指した入力不足として報告されます。`check` は、部品が無ければエラー（`ref.part`）を報告し、
   部品の名前を変えると、`part` とともに `antenna` も書き換えます（どちらも参照の索引 `Design::references` から）。
@@ -1127,7 +1130,7 @@ antenna   = "S_PATCH"
 band      = "s_band"
 ```
 
-両方のキーはほかの設定と同じ `SetSetting` で設定します。たとえば `fune set analysis.comm.data_downlink s_down` です。
+設定例は `fune set analysis.comm.usable_pass_fraction 0.8` と `fune set analysis.comm.initial_backlog "250 MB"` です。
 
 リンクは、`fune set` で 1 つのフィールドずつ作ることはできません。`direction`、`part`、`band` の無いリンクは読み込めないからです。リンクには専用の Op があります（すべて Op を通るので、手でファイルを書く必要はありません）。
 
@@ -1348,7 +1351,7 @@ payload_mass_by_c3 = { at = [0.0, 10.0, 20.0, 30.0], at_unit = "km^2/s^2", value
 
 - 質量: 打ち上げ質量 = 部品の質量 × 員数 × (1 + 成長の余裕) の和 + 積載した推進剤（`propulsion.propellant`。推進系があるとき）を、質量の限度と比べます。
   ロンチャが日付つきの遷移の出発の噴射を担うとき（§7.7）、積載した推進剤にはその噴射が含まれないので、打ち上げ質量は**投入時の質量**です（ロンチャが出発の漸近線に投入する機体）。
-  これは、推進剤を含む質量バジェットの合計と同じ質量です。部品の行は質量バジェットの行（`fune_projection::parts::mass_budget_items`）で、成長の余裕は `budget_rollup` が 1 度だけ適用し、推進剤は成長の余裕のない 1 行です。
+  部品と推進剤の集計は質量バジェットと共通です。ハーネスの暫定見積もりは質量バジェットだけに加えます。部品の行は質量バジェットの行（`fune_projection::parts::mass_budget_items`）で、成長の余裕は `budget_rollup` が 1 度だけ適用し、推進剤は成長の余裕のない 1 行です。
   判定はこの成長を含む質量を使います。素の和（成長の余裕なし）も報告し（`bare_mass`）、判定文は両方を示します（`Launch mass with growth allowance … (bare …) (limit … from …)`）。
   バジェットのシステムマージンは適用しません（バジェット自身の限度を下げるものです。打ち上げの限度はそのまま比べます）。
   限度は**すべての**候補の中で最も厳しいものです。スカラのカタログの値 `max_payload_mass`（ディスペンサのもの、なければロンチャのもの）、遷移の C3 での能力曲線（適用されるとき。上記。ディスペンサの曲線、なければロンチャの曲線）、
@@ -1750,7 +1753,7 @@ from.note   = "Rough estimate from the 3D layout"
 
 - ネットが「論理的な接続」であるのに対し、ハーネスは「実際の電線」です。1 つの束に複数のネットを載せられます。
 - 質量（長さ × 電線の単位長さあたりの質量 × 芯数）と電圧降下（電流 × 抵抗）は、区間ごとに計算します。電流はモードの消費電力とレール電圧から導きます。
-- 概念設計の初期には、ハーネスのファイルを書く必要はありません。そのあいだは`budget/policy.toml` の余裕の割合を代わりに使います。
+- ハーネスの記録がない間、質量バジェットでは、成長余裕を加える前に集計した部品の乾燥質量に `budget/policy.toml` の `[harness].allowance` を掛けます。見積もった質量は別の行に示し、乾燥と推薬込みの合計に含めます。
 
 ### 7.5 よくある操作で変わるファイル
 
@@ -2245,7 +2248,7 @@ modified      = 0.10
 new           = 0.20
 
 [harness]
-allowance = 0.05         # fraction allowed for subsystem mass while harness/ does not exist
+allowance = 0.05         # fraction of bare dry parts mass while there are no harness records
 ```
 
 配分のキーは系の ID か部品の ID です。系のディレクトリがまだ存在しなくても、配分はできます。組立品（`SAP_PX`）のような部品にも配分できますが、任意のフォルダの ID は受け付けません。
@@ -2253,13 +2256,15 @@ allowance = 0.05         # fraction allowed for subsystem mass while harness/ do
 **バジェットの限度は要求が持ちます**: `verify.budget = "<kind>"` の `at_most` の要求です（§7.9。複数なら最小が適用されます）。古い `limit` キーはもう読まず、`fune check` が報告します（`setting.moved_to_requirement`）。
 そのような要求が無い種類について、`fune check` は警告「limit not set」（`budget.limit_unset`）を出し、限度に対して判定せず、現在の合計を返します。バジェットのビューは限度を決めた要求を名指します（`limit_requirement`）。`fune init` は質量の限度を設定せず、SAFE モードに表示名を埋め込みません。
 
+**データバジェットの保持量。** データバジェットと `cdh.data_budget` は、どちらも `analysis/cdh.toml` の `retention` に指定した期間に生成される量を求めます。`fune set analysis.cdh.retention "2 d"` で設定します。既定値は 1 日です。バジェットは使った保持期間（`retention`）を示し、要求の上限からシステム余裕を引いた量と保持量を比べます。適合表は指定されたケースごとのバジェットの合計を使います。
+
 **質量バジェットの推進剤**: 質量バジェット（`fune budget mass`、`GET /budgets/mass`、概観の質量バジェット）は、部品の乾燥質量の行のあとに「Propellant」の行を出力します。
 その値は、推進解析 `propulsion.propellant` が積載する推進剤（余裕を含めて使う部分 + 残りの部分）だけから取り、成長マージンは適用せず、
-配分の行にもしません。合計は乾燥（`total`。部品だけ）と推進剤つき（`propellant.wet.total` = 乾燥 + 推進剤）の両方を与え、両方を
+配分の行にもしません。合計は乾燥（`total`。部品とハーネスの暫定見積もり）と推進剤つき（`propellant.wet.total` = 乾燥 + 推進剤）の両方を与え、両方を
 上限 × (1 − システムマージン) と比べます（判定は同じ `budget_rollup` を使います）。推進系（マヌーバ、または役割 `propulsion_thruster` や `propellant_tank` の部品）が無ければ、行は出力されず、理由 `no_propulsion` が返ります。
 推進の入力が不足していれば `missing`（足りない入力つき）、解析が失敗すれば `failed`（文言は CLI と Web にあります）です。`fune budget mass` は、推進剤つきの合計が違反なら、終了コード 1 で終わります。概観の質量マージンのカードは、推進剤が数えられるとき、推進剤つきの
 マージン、判定、充填率を示し、フッタに乾燥と推進剤つきの両方の合計を加えます。推進解析の乾燥質量（`analysis.propulsion.dry_mass`、無ければ部品の合計）には
-成長マージンが含まれないので、推進剤つきの合計は`propulsion.propellant` の `wet_mass` より成長マージンの分だけ大きくなります。
+成長マージンが含まれないので、推進剤つきの合計は`propulsion.propellant` の `wet_mass` より成長余裕とハーネスの暫定見積もりの分だけ大きくなります。
 
 ## 9. Derived の出力先
 

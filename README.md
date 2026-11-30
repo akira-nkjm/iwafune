@@ -26,7 +26,7 @@ on the same data.
 
 - Pick parts from a catalog, set values with units, and record where each value comes from (datasheet, measurement, placeholder).
 - Define operating modes and see which part is on, off or duty-cycled in each.
-- Track mass, power and data budgets against allocations and margins.
+- Track mass, power and stored data budgets against allocations and margins.
 - Draw the electrical system (power and signal) and place parts in an editable 3D layout.
 - Run subsystem analyses, and read pass/warning/violation verdicts and the inputs still missing.
 - Save analysis settings as cases and compare them.

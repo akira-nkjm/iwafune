@@ -50,6 +50,7 @@ impl Design {
             SettingScope::Analysis => {
                 // 共通設定は未作成でも設定一覧に欄を出す。
                 let mut analysis = self.analysis.clone();
+                analysis.comm.get_or_insert_default();
                 analysis
                     .common
                     .get_or_insert_default()

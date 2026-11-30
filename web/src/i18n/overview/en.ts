@@ -22,6 +22,8 @@ export const overviewEn: typeof overviewJa = {
     noProblems: "No problems",
     budgetError: (kind: string, msg: string) => `Cannot load the ${kind} budget: ${msg}`,
     budgetTitle: (label: string) => `${label} budget`,
+    budgetRetention: (duration: string) => ` · Retention ${duration}`,
+    budgetHarnessAllowance: "Harness allowance",
     budgetMode: (mode: string) => ` · mode ${mode}`,
     budgetMargin: (v: string) => `Margin ${v}`,
     budgetLimit: (limit: string, margin: string) => `/ limit ${limit} (system margin ${margin})`,

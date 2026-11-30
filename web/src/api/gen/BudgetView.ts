@@ -12,7 +12,7 @@ import type { Verdict } from "./Verdict";
 /**
  * 1 種類のバジェット（配分 `budget/allocation.toml` と現状の比較）。
  * 入力が足りなければ `missing` に並べ、数えられなかった欄（`total`・`margin`・`verdict`・`rows`・`modes`・`propellant`）は空にする（解析と同じくエラーにしない）。
- * 質量の `total`・`margin`・`verdict`・`fill` は乾燥（部品だけ。推薬を含まない）の値で、推薬込みは `propellant`。
+ * 質量の `total`・`margin`・`verdict`・`fill` は乾燥（部品とハーネスの暫定見積もり。推薬を含まない）の値で、推薬込みは `propellant`。
  */
 export type BudgetView = { kind: BudgetKind, 
 /**
@@ -72,6 +72,14 @@ modes: Array<BudgetRow>,
  * 質量の推薬（質量のときだけ。ほかの種類と、部品を数えられなかったときは null）
  */
 propellant: BudgetPropellant | null, 
+/**
+ * データ量の計算で使った保持期間。データ量以外と、数えられなかったときは null。
+ */
+retention: QuantityView | null, 
+/**
+ * ハーネスの記録が無い場合の質量の暫定見積もり。乾燥と推薬込みの合計に含む。
+ */
+harness_allowance: QuantityView | null, 
 /**
  * 値を計算した解析（例: `"structure.mass_properties"`）
  */

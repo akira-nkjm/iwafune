@@ -72,8 +72,9 @@ fn demo_kpis_show_the_same_values_as_before() {
             "cdh.data_budget",
             &[
                 (KpiKey::DataPerDay, "2.77 GB"),
-                (KpiKey::StorageRequired, "8.30 GB"),
-                (KpiKey::StorageMargin, "-3.61 %"),
+                // 保持期間 2 d（#506: 3 d → 2 d）: 2 × 2.766528 = 5.533056 GB、64 / 44.264448 − 1 = 44.6 %
+                (KpiKey::StorageRequired, "5.53 GB"),
+                (KpiKey::StorageMargin, "44.6 %"),
             ],
         ),
         ("comm.link_budget", &[(KpiKey::LinkMargin, "3.05 dB")]),
@@ -235,7 +236,7 @@ fn demo_verdicts_fills_and_tallies() {
     let dod = eb[1].fill.unwrap();
     assert_eq!(dod.basis, FillBasis::Value);
     assert!((dod.ratio - eb[1].value.as_ref().unwrap().si).abs() < 1e-12);
-    let storage = &kpis(&ws, "cdh.data_budget", None)[2];
+    let storage = &kpis(&ws, "cdh.data_budget", Some("hot_imaging"))[2];
     assert_eq!(
         storage.fill.unwrap().ratio,
         0.0,

@@ -69,7 +69,7 @@ m = C/D-1
 | [CDH](comm.md) | `cdh.data_budget` | S | データの生成とストレージ |
 | [通信](comm.md) | `comm.link_budget` | S | 回線の性能と余裕 |
 | | `comm.visibility` | T | 地上局のパス |
-| | `comm.data_throughput` | T | ダウンリンクの送信可能量と未送信データ |
+| | `comm.data_throughput` | T | ダウンリンクの送信可能量とストレージ要求に対する最大未送信量 |
 | [軌道](orbit.md) | `orbit.decay` | T | 抗力による減衰と軌道維持 |
 | | `orbit.eclipse_season` | T | beta 角と蝕の季節 |
 | | `orbit.geometry` | T | ミッションの幾何 |

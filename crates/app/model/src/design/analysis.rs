@@ -375,6 +375,12 @@ pub struct CommSettings {
     /// 1 日の送信量（`comm.data_throughput`）に数える下り回線の名前（省略すると名前順の先頭の下り回線）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_downlink: Option<String>,
+    /// パスのうち送信に使える割合（0〜1）。
+    #[serde(default)]
+    pub usable_pass_fraction: Option<f64>,
+    /// 解析開始時点で未送信のデータ量。
+    #[serde(default)]
+    pub initial_backlog: Option<Quantity>,
     /// 回線の名前 → 設定
     #[serde(default, rename = "link", skip_serializing_if = "BTreeMap::is_empty")]
     pub links: BTreeMap<String, CommLinkSettings>,

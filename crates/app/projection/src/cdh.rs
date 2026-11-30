@@ -3,7 +3,7 @@
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::parts::{by_role, state_values};
-use crate::quantity::setting;
+use crate::quantity::setting_opt;
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::design::AnalysisSystem;
@@ -40,11 +40,10 @@ pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> 
         );
     }
     let s = ctx.design.analysis.cdh.as_ref();
-    let retention = setting(
+    let retention = setting_opt(
         &dims::CDH_RETENTION,
         &[],
         s.and_then(|s| s.retention.as_ref()),
-        "Retention period until downlink",
         &mut m,
     );
     m.finish(|| {
@@ -53,7 +52,7 @@ pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> 
             modes: ctx.modes(),
             mode_shares,
             storage,
-            retention: retention?,
+            retention,
             downlink_per_day: None,
             storage_reserve: s.and_then(|s| s.storage_margin).map(Fraction::new),
             compression_ratio: s.and_then(|s| s.compression_ratio),

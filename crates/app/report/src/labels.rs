@@ -37,6 +37,7 @@ pub enum Text {
     SystemMargin,
     Margin,
     Propellant,
+    HarnessAllowance,
     TotalWet,
     MassNote,
     // モードごとの電力表
@@ -146,6 +147,7 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "System margin ({} of the limit)",
         ),
         Margin => ("余裕", "Margin"),
+        HarnessAllowance => ("ハーネスの暫定見積もり", "Harness allowance"),
         Propellant => ("推薬", "Propellant"),
         TotalWet => ("合計（推薬込み）", "Total (wet)"),
         MassNote => (
