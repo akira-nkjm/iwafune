@@ -1,5 +1,11 @@
 /* docs の本文に出てくるもの（画面写真の枠、図、数式）のスタイル。色は var(--iw-…) だけを使う。 */
 
+/* 図（SVG）は本文の幅に収める */
+.sl-markdown-content img {
+  max-width: 100%;
+  height: auto;
+}
+
 .sl-markdown-content figure.shot {
   margin: 1.5rem 0;
 }
@@ -44,12 +50,6 @@
 .sl-markdown-content .shot__description {
   font-size: var(--sl-text-sm);
   max-width: 36rem;
-}
-
-/* 図（SVG）は本文の幅に収める */
-.sl-markdown-content img {
-  max-width: 100%;
-  height: auto;
 }
 
 /* Mermaid の図: 描かれるまでは元の文章を小さく見せ、描かれたら中央に置く */
