@@ -23,56 +23,49 @@
 
 ### 何に答えるか
 
-回線と地上局の組ごとに、回線が働くべき最遠の距離でエネルギー対雑音密度の余裕がどれだけ残るか。ダウンリンクでは、最近の距離で地表の電力束密度がどれだけ強いか。
+回線と地上局の組ごとに、最遠の距離で $E_b/N_0$ の余裕がどれだけ残るか。ダウンリンクでは、最近の距離で地表の電力束密度が限度に収まるか。
+
+<!-- flow -->
+| 入力 | 式 | 出力 | 判定 |
+|---|---|---|---|
+| 送信電力、利得、損失 | 距離 (1) | 余裕 $M$ | `margin` |
+| 周波数、ビットレート | リンク方程式 (2)〜(7) | 最大レート $R_\mathrm{max}$ | `pfd` |
+| 軌道、仰角マスク | 電力束密度 (8) | 電力束密度 $F$ | `solar_conjunction` |
 
 ### 入力
 
-以下で `link` は `analysis.comm.link.<name>`、`band` は `conditions.ground.<ID>.link.<band>` を指します。link の表には `direction`（`down` か `up`）、`part`（送受信機）、`band` があります。解析は link の帯域の設定を持つ局と link のすべての組を評価します。1 組が結果の 1 行になります。
+`link` は `analysis.comm.link.<name>`、`band` は `conditions.ground.<ID>.link.<band>` です。link とその帯域を持つ局の組が、結果の 1 行になります。
 
-| 量 | 記号 | 単位 | 設計データの出どころ | 既定値 |
+| 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| 搬送波周波数とビットレート | $f,R$ | Hz, bit/s | 送受信機の `frequency_down`, `data_rate_down`（下り）、`frequency_up`, `data_rate_up`（上り） | 必ず与える |
-| 送信電力 | $P_\mathrm{tx}$ | W | 下り: 送受信機の `tx_power`。上り: `band.tx_power` | 必ず与える |
-| 送信・受信アンテナ利得 | $G_\mathrm{tx},G_\mathrm{rx}$ | dBi | 衛星側: `link.antenna` の部品の `antenna_gain`、無ければ送受信機の `antenna_gain`。地上側: `band.antenna_gain` | 必ず与える。`g_over_t` を持つ下りの帯域は地上側の利得を省略できる |
-| 給電損失 | $L_\mathrm{tx},L_\mathrm{rx}$ | dB | 衛星側: `link.line_loss`。地上側: `band.line_loss`。向きで送信側と受信側に割り当てる | 各 0 dB（解析の既定値） |
-| システム雑音温度 | $T$ | K | 下り: `band.noise_temperature`。上り: 送受信機の `noise_temperature` | G/T を与えない限り必ず与える |
-| 受信系の G/T | $\Gamma$ | dB/K | 下りのみ: `band.g_over_t` | 任意。あれば利得・損失・温度から求めた値の代わりに使う |
-| 経路損失と実装損失 | $L_\mathrm{atm},L_\mathrm{pol},L_\mathrm{point},L_\mathrm{impl}$ | dB | `link.atmospheric_loss`, `link.polarization_loss`, `link.pointing_loss`, `link.implementation_loss` | 各 0 dB（解析の既定値） |
-| 所要エネルギー対雑音密度 | $Q_\mathrm{req}$ | dB | `link.ebn0_required` | 必ず与える |
-| 要求余裕 | $M_\mathrm{req}$ | dB | `verify.check` が `margin`、`margin:<link>`、`margin:<link>@<station>` の `at_least` 要求のうち最も厳しいもの | 3 dB（解析の既定値） |
-| 軌道半径と天体半径 | $a,R_\mathrm{b}$ | m | 軌道の長半径と中心天体の半径 | 軌道は必ず与える |
-| 仰角マスク | $e$ | rad | 局の `min_elevation` | 0 rad（解析の既定値） |
-| 距離の窓 | $T_\mathrm{span}$ | s | `input = "mission_duration"` の要求 | 365.25 日（解析の既定値）。1 回限りの軌道はその期間 |
-| 占有帯域と基準帯域 | $B_\mathrm{occ},B_\mathrm{ref}$ | Hz | `link.occupied_bandwidth`, `link.pfd_reference_bandwidth` | 占有帯域は任意。基準帯域は 4000 Hz（解析の既定値） |
-| 束密度の限度 | $F_\mathrm{lim}$ | dBW/m²（基準帯域あたり） | `verify.check` が `pfd`、`pfd:<link>`、`pfd:<link>@<station>` の `at_most` 要求のうち最も厳しいもの | なし。無ければ PFD の判定を作らない |
-
-### モデルと仮定
-
-解析は標準的なリンク方程式を使います。送信機は等価等方輻射電力（EIRP）を放射します。EIRP は送信電力に送信利得を掛け、給電損失を引いたものです。信号は球面状に広がり、受信アンテナがその一部を受けます。これらをまとめると自由空間損失（FSPL）になり、電力比で $(4\pi d f/c)^2$ です（Friis, 1946）。受信系は利得をシステム雑音温度で割った G/T で表します。地上の帯域が G/T を直接与えるときは、その値を使い、地上局の利得、給電損失、温度は要りません。受信した搬送波電力を雑音電力密度 $kT$ で割ると、搬送波対雑音密度 $C/N_0$ になります。これをビットレートで割ると、ビットあたりのエネルギー対雑音密度 $E_b/N_0$ です。$E_b/N_0$ が変調と符号化が必要とする値 $Q_\mathrm{req}$（目標ビット誤り率に対する設計入力）を超えれば、回線は成立します。
-
-大気、偏波の不整合、指向、実装の損失は設計が与える固定値です。解析はこれらを計算しません。
-
-距離のモデルは軌道によって二つを使い分けます。
-
-- 地球周回（中心天体が地球で、軌道が長半径を持つ）：局のマスク仰角での斜距離で回線を判定します。最近の距離は天頂の距離で、高度に等しくなります。
-- 地心距離（中心天体が月・惑星・太陽、または状態ベクトルやラグランジュ点の軌道のように長半径を持たない）：距離は地球中心から衛星までの距離で、窓の中でサンプル化します。サンプルの最大距離で回線を判定し、最小距離は最良の場合の値に使います。
-
-![局の水平線、仰角、斜距離](../../assets/figures/comm-slant-range.svg)
-
-*地球周回モデルの球面の幾何です。仰角 e での斜距離 d、天体半径 R_b、軌道半径 a、高度 h を示します。`comm.visibility` のパス探索は代わりに実際の見通し線を使います。*
+| 周波数、ビットレート | $f,R$ | Hz, bit/s | 送受信機の `frequency_*`, `data_rate_*` | 必須 |
+| 送信電力 | $P_\mathrm{tx}$ | W | 下り: 送受信機の `tx_power`。上り: `band.tx_power` | 必須 |
+| アンテナ利得 | $G_\mathrm{tx},G_\mathrm{rx}$ | dBi | 衛星側: `antenna_gain`。地上側: `band.antenna_gain` | 必須 |
+| 給電損失 | $L_\mathrm{tx},L_\mathrm{rx}$ | dB | `link.line_loss`, `band.line_loss` | 0 |
+| 雑音温度 | $T$ | K | 下り: `band.noise_temperature`。上り: 送受信機 | 必須（G/T があれば不要） |
+| 受信系の G/T | $\Gamma$ | dB/K | 下りのみ `band.g_over_t` | 任意 |
+| そのほかの損失 | $L_\mathrm{extra}$ | dB | `link.atmospheric_loss`, `polarization_loss`, `pointing_loss`, `implementation_loss` の和 | 各 0 |
+| 所要 $E_b/N_0$ | $Q_\mathrm{req}$ | dB | `link.ebn0_required` | 必須 |
+| 要求余裕 | $M_\mathrm{req}$ | dB | `margin` の要求 | 3 |
+| 軌道半径、天体半径 | $a,R_\mathrm{b}$ | m | 軌道と中心天体 | 軌道は必須 |
+| 仰角マスク | $e$ | rad | 局の `min_elevation` | 0 |
+| 占有帯域、基準帯域 | $B_\mathrm{occ},B_\mathrm{ref}$ | Hz | `link.occupied_bandwidth`, `link.pfd_reference_bandwidth` | 任意、4000 |
+| 束密度の限度 | $F_\mathrm{lim}$ | dBW/m² | `pfd` の要求 | なし（判定しない） |
 
 ### 式
 
-**斜距離。** 半径 $R_\mathrm{b}$ の球の天体と、高度 $h=a-R_\mathrm{b}$ の衛星について、天体中心、局、衛星がつくる三角形に余弦定理を使うと、仰角 $e$（rad）に対して次の式を得ます。
+標準のリンク方程式です（Friis, 1946）。損失は設計が与える固定値で、解析は計算しません。
+
+**距離。** 地球周回では、仰角 $e$ での斜距離を使います。最遠はマスク仰角、最近は天頂（$d=h$）です。月や惑星を回る軌道では、地球中心から衛星までの距離を期間内でサンプルし、最大と最小を使います。
 
 ```math
-d(e)=\sqrt{(R_\mathrm{b}+h)^2-R_\mathrm{b}^2\cos^2 e}-R_\mathrm{b}\sin e
+d(e)=\sqrt{(R_\mathrm{b}+h)^2-R_\mathrm{b}^2\cos^2 e}-R_\mathrm{b}\sin e,\qquad h=a-R_\mathrm{b}
 \tag{1}
 ```
 
-最遠の距離はマスク仰角での $d(e)$ です。最近は $d(\pi/2)=h$ です。地心距離のモデルでは、距離は $d=\lVert\mathbf r_\mathrm{b/E}+\mathbf r_\mathrm{sc/b}\rVert$ です。地球に対する中心天体の位置と、その天体に対する衛星の位置の和で、単位は m です。
+![局の水平線、仰角、斜距離](../../assets/figures/comm-slant-range.svg)
 
-**dB のリンク方程式。** $c=299792458$ m/s、$k=1.380649\times10^{-23}$ J/K とします。$I$ は EIRP（dBW）、$L_\mathrm{fs}$ と $L_\mathrm{extra}$ は損失（dB）、$N=C/N_0$ は dBHz、$Q=E_b/N_0$ と余裕 $M$ は dB です。各 $10\log_{10}$ は表の単位で測った引数の数値に対して取ります（$P_\mathrm{tx}$ は W、$T$ は K、$R$ は bit/s、$k$ は J/K）。
+**余裕。** 最遠の距離 $d$ で評価します。$c$ は光速、$k$ はボルツマン定数です。
 
 ```math
 \begin{align}
@@ -85,79 +78,60 @@ Q &= N-10\log_{10}R,\qquad M=Q-Q_\mathrm{req} &&\tag{7}
 \end{align}
 ```
 
-式 (3) は振幅比の dB 値の 2 倍です。$(4\pi d f/c)^2$ が電力比だからです。式 (6) の $-10\log_{10}k$ は 228.599 dB です。式 (6) は $C/N_0=\mathrm{EIRP}\cdot(G/T)/(L_\mathrm{fs}L_\mathrm{extra}\,k)$ を dB で書いたものです。
-
-![デモのウォーターフォールで見るリンクの各項](../../assets/figures/comm-link-waterfall.svg)
-
-*デモの S バンド下りについて、式 (2) から (7) の符号つきの項をそれぞれの基準での dB で示します（dBW、dB、dB/K、dB(1/(J/K))、dB(bit/s)）。棒の高さは縮尺どおりで、合計は余裕 M の 5.95 dB になります。*
-
-**支持できるレート、光の伝搬時間、電力束密度。** $R_\mathrm{max}$ は要求余裕 $M_\mathrm{req}$ を残せる最大のビットレート（bit/s）です。$\tau$ は片道の光の伝搬時間（s）です。$F$ は基準帯域あたりの電力束密度（dBW/m²）です。
+**最大レートと電力束密度。** $F$ は最近の距離で、損失を引かない EIRP から求めます（最悪値）。
 
 ```math
 R_\mathrm{max}=10^{(N-Q_\mathrm{req}-M_\mathrm{req})/10},\qquad
-\tau=d/c,\qquad
 F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\mathrm{ref}}\right)
 \tag{8}
 ```
 
-$F$ の最後の項は EIRP のうち基準帯域に入る割合です。下限を 0 に切っているので、基準帯域より狭い信号や、占有帯域が未指定の場合は、割り戻しの効果を見込みません（安全側）。$F$ は式 (2) の EIRP から大気、偏波、指向、実装の損失を引かずに使い、最近の距離で求めます。最悪値です。
+![デモのウォーターフォールで見るリンクの各項](../../assets/figures/comm-link-waterfall.svg)
 
-### アルゴリズム
-
-1. 組をつくります。link はその帯域の設定を持つ選択済みの局のそれぞれと組にします。どの局にもその帯域が無い link や、必要な無線の値が欠けている link は、不足入力として報告します。
-2. 距離を求めます。高度を持つ地球周回ではマスク仰角と天頂で式 (1) を評価します。地心距離のモデルでは軌道の元期から窓 $T_\mathrm{span}$ にわたって地球中心距離をサンプル化します。1 回限りの軌道は自分の長さを窓とし、周期的な軌道はミッション期間か 365.25 日を使います。サンプルの刻みは 30 s、$T_\mathrm{cycle}/200$、$T_\mathrm{span}/50000$ のうち最大のもの（ただし $T_\mathrm{span}$ まで）です。$T_\mathrm{cycle}$ は軌道周期か 1 回限りの軌道の長さです。弧の連鎖が切り替わる時刻（スイングバイ）はサンプルに加えます。サンプルの最大・最小の距離はサンプルの間を詰めずにそのまま使います。
-3. 組ごとに、大きいほうの距離で式 (2) から (7) を評価します。下りでは小さいほうの距離で式 (8) の $F$ を評価します。地心距離のモデルでは小さいほうの距離でも余裕、$R_\mathrm{max}$、$\tau$ を評価します。
-4. 地心距離のモデルでは太陽・地球・探査機の角（SEP。地球で見た太陽と探査機の方向のなす角）を求め、サンプルの最小を取ります。この最小をサンプルの最小のまわりの区間で黄金分割探索により詰めます。区間はスイングバイの時刻で分けます。探索は区間ごとに最大 60 回の反復で、時間の許容は与えません。しきい値 3° を下回る時間はサンプルの間を直線で補間して積算します。
-
-### 検査と判定
-
-- `margin:<link>@<station>` には式 (7) の余裕 $M$ が付きます。$M<0$ なら違反、$0\le M<M_\mathrm{req}$ なら警告、$M\ge M_\mathrm{req}$ なら合格です。要求余裕 $M_\mathrm{req}$ は警告の境目にだけ使います。0 との比較は達成した $E_b/N_0$ から所要値を引いた差で行います。
-- `pfd:<link>@<station>` は限度が与えられた下りにだけあります。余裕は $F_\mathrm{lim}-F$ です。負なら違反、1 dB 未満なら警告、それ以外は合格です。
-- `solar_conjunction` は地心距離のモデルを使う link があるときにあります。SEP の最小が 3° 未満なら警告、そうでなければ合格です。付く余裕は SEP の最小を 3° で割って 1 を引いた値です。3° のしきい値は解析の既定値で、設定はありません。
+*デモの S バンド下りの各項（dB）。合計が余裕 M の 5.95 dB です。*
 
 ### 出力
 
 | 出力 | 単位 | 意味 |
 |---|---|---|
-| `slant_range`, `range_min`, `range_min_epoch`, `range_max_epoch` | m, epoch | 遠い距離と近い距離。時刻は地心距離のモデルのときだけ |
-| `distance_model` | — | `earth_orbit` か `earth_to_body` |
-| `eirp_dbw`, `fspl_db`, `extra_loss_db`, `g_over_t_dbk` | dBW, dB, dB, dB/K | 遠い距離での項 $I$, $L_\mathrm{fs}$, $L_\mathrm{extra}$, $\Gamma$ |
-| `c_over_n0_dbhz`, `eb_n0_db`, `required_eb_n0_db`, `margin_db` | dBHz, dB, dB, dB | $N$, $Q$, $Q_\mathrm{req}$, $M$ |
-| `max_data_rate`, `light_time` | bit/s, s | 遠い距離での $R_\mathrm{max}$ と $\tau$ |
-| `margin_db_at_range_min`, `max_data_rate_at_range_min`, `light_time_min` | dB, bit/s, s | 近い距離での同じ量（地心距離のモデルのみ） |
-| `pfd_dbw_m2`, `pfd_limit_db`, `pfd_margin_db` | dBW/m²（基準帯域あたり）, dB | $F$、限度、余裕（下り） |
-| `solar_conjunction` | rad, epoch, s | しきい値、SEP の最小とその時刻、しきい値を下回る時間 |
+| `slant_range`, `range_min` | m | 最遠と最近の距離 |
+| `eirp_dbw`, `fspl_db`, `extra_loss_db`, `g_over_t_dbk` | dBW, dB, dB, dB/K | $I$, $L_\mathrm{fs}$, $L_\mathrm{extra}$, $\Gamma$ |
+| `c_over_n0_dbhz`, `eb_n0_db`, `margin_db` | dBHz, dB, dB | $N$, $Q$, $M$ |
+| `max_data_rate`, `light_time` | bit/s, s | $R_\mathrm{max}$ と片道の光の伝搬時間 $d/c$ |
+| `pfd_dbw_m2`, `pfd_margin_db` | dBW/m², dB | $F$ と限度までの余裕（下り） |
+| `solar_conjunction` | rad, s | 太陽・地球・探査機の角の最小と、3° を下回る時間（地球周回以外） |
+
+### 検査と判定
+
+| 判定 | 余裕 | 違反 | 警告 |
+|---|---|---|---|
+| `margin:<link>@<station>` | $M$ | $M<0$ | $M<M_\mathrm{req}$ |
+| `pfd:<link>@<station>` | $F_\mathrm{lim}-F$ | 負 | 1 dB 未満 |
+| `solar_conjunction` | 角の最小 / 3° − 1 | — | 3° 未満 |
 
 ### 計算例
 
-デモの link `s_down` は `TOKYO_GS` への S バンドの下りです。送受信機は 2 W、6.5 dBi、2245 MHz、2 Mbit/s です。link の給電損失は 0.5 dB、大気損失 0.4 dB、偏波損失 0.5 dB、指向損失 1.0 dB、実装損失 1.5 dB で、所要値は 9.6 dB です。局は G/T = 9 dB/K、マスク 10° です。軌道半径は 6928137 m、地球半径は 6378137 m、高度は 550 km です。
+デモの `s_down`（S バンド下り、`TOKYO_GS`）: 2 W、6.5 dBi、2245 MHz、2 Mbit/s、給電損失 0.5 dB、そのほかの損失 3.4 dB、所要 9.6 dB、G/T 9 dB/K、マスク 10°、高度 550 km。
 
-1. 式 (1) に $e=10°$ を入れると $d=1815652.17$ m、天頂は 550000 m です。
-2. $I=10\log_{10}2+6.5-0.5=9.0103$ dBW。
-3. $L_\mathrm{fs}=20\log_{10}(4\pi\times1815652.17\times2.245\times10^9/299792458)=164.6528$ dB。
-4. $L_\mathrm{extra}=0.4+0.5+1.0+1.5=3.4$ dB。
-5. $N=9.0103-164.6528-3.4+9+228.5992=78.5567$ dBHz、$Q=78.5567-63.0103=15.5464$ dB。
-6. $M=15.5464-9.6=5.9464$ dB。`R_LINK_S` の要求 3 dB を上回るので、判定は合格です。
-7. $R_\mathrm{max}=10^{(78.5567-9.6-3)/10}=3.94$ Mbit/s。
-8. 550000 m での $F$ は$10\log_{10}(4\pi\,550000^2)=125.7994$ dB、$10\log_{10}(2\,\mathrm{MHz}/4\,\mathrm{kHz})=26.9897$ dB なので、$F=9.0103-125.7994-26.9897=-143.7788$ dBW/m²（4 kHz あたり）です。要求 `R_PFD` の架空のデモ限度は −135 dB なので、余裕は 8.78 dB です。
-
-UHF の下り `uhf_down`（437.25 MHz、9.6 kbit/s）は G/T を与えていないので、式 (5) を使います。$\Gamma=14-2-10\log_{10}600=-15.78$ dB/K で、余裕は 3.05 dB です。わずかな差で合格します。余裕が 0 から 3 dB の間なら警告になります。上りの `uhf_up` の余裕は 20.19 dB です。
+| 量 | 式 | 値 |
+|---|---|---|
+| $d$ | (1) | 1815.65 km |
+| $I$ | (2) | 9.01 dBW |
+| $L_\mathrm{fs}$ | (3) | 164.65 dB |
+| $N$ | (6) | 78.56 dBHz |
+| $Q$, $M$ | (7) | 15.55 dB、5.95 dB（要求 3 dB を上回り合格） |
+| $R_\mathrm{max}$ | (8) | 3.94 Mbit/s |
+| $F$（550 km） | (8) | −143.78 dBW/m²（限度 −135、余裕 8.78 dB） |
 
 ### 限界
 
-- 球面の見積もりは平均高度と 1 つのマスク角を使います。軌道の離心率と地球の扁平は考慮しません。
-- 地心距離のモデルでは、距離は局ではなく地球の中心までです。差は最大で地球半径ほどで、月で約 1.7 %、火星以遠では 0.01 % 以下です。極値はサンプルの極値です。サンプルの間にある最近接や最遠は見落とします。太陽周回の巡航では、遠い距離が相対で約 $2\times10^{-4}$ 短くなることがあります。
-- ビットレートを固定すると、近い側の余裕は遠い側の余裕より $20\log_{10}(d_\mathrm{max}/d_\mathrm{min})$ dB 大きくなります。
-- 太陽との合の判定は幾何だけです。太陽付近での受信雑音の上昇と屈折はモデル化していません。
-- 変動する大気損失や降雨損失、アンテナの追尾動特性、干渉は対象外です。
+- 斜距離は平均高度と 1 つのマスク角で求めます。離心率と地球の扁平は見ません。
+- 地球周回以外の距離は、局ではなく地球の中心までです。極値はサンプルの極値です。
+- 大気や降雨の変動、アンテナの追尾、干渉、太陽付近での雑音の上昇は対象外です。
 
-### 検証
+### 検証とソース
 
-`link_budget/tests.rs` の `hand_calculated_downlink` は下りの EIRP、FSPL、$C/N_0$、余裕を手計算と比べます。`comm/link.rs` の単体テストは 437 MHz・1000 km の自由空間損失（145.25 dB）、600 km での電力束密度（−140.53 dBW/m²、4 kHz あたり）、ボルツマン定数の dB 値を確かめます。`link_budget/deep_space_tests.rs` はレートの距離の 2 乗に反比例する変化（`doubling_the_distance_costs_6_db_and_a_factor_of_four_in_rate`）、1 AU の光の伝搬時間（499 s）、近い距離と遠い距離、合の警告を確かめます。
-
-### ソース
-
-[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)、[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)、[距離モデル](../../../crates/lib/analysis/src/comm/link_budget/range.rs)、[合](../../../crates/lib/analysis/src/comm/link_budget/conjunction.rs)、[地球距離のサンプル化](../../../crates/lib/astro/src/ground/earth_range.rs)、[射影](../../../crates/app/projection/src/comm.rs)。
+手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
 
 ## comm.visibility 地上局の可視
 
@@ -165,22 +139,27 @@ UHF の下り `uhf_down`（437.25 MHz、9.6 kbit/s）は G/T を与えていな�
 
 衛星はいつ各局のマスクより上にあるか。交信はどれだけ続き、途切れはどれだけ続くか。
 
+<!-- flow -->
+| 入力 | 式 | 出力 | 判定 |
+|---|---|---|---|
+| 軌道、窓 | 補間した状態 (2) | パス（AOS、LOS） | — |
+| 局の位置、マスク | 仰角、掩蔽 (1) | 最大仰角 | |
+| | | 交信時間、空白 | |
+
 ### 入力
 
-| 量 | 記号 | 単位 | 設計データの出どころ | 既定値 |
+| 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| 軌道、開始時刻、beta | — | epoch, rad | `conditions/orbit.toml` かフェーズの軌道。ケースの `epoch` と `beta` | 軌道は必ず与える。開始は軌道の元期かケースの epoch |
-| 緯度、経度 | $\phi,\lambda$ | rad | `conditions.ground.<ID>.latitude`, `conditions.ground.<ID>.longitude` | 必ず与える |
-| 局の高度、マスク | $h_\mathrm{st},e_\mathrm{min}$ | m, rad | 局の `altitude`, `min_elevation` | 0 m と 0 rad（解析の既定値） |
-| 探索窓と刻み | $T,\Delta t$ | s | 軌道から求める | $T=86400$ s（1 回限りの軌道でそれより短ければその長さ）。$\Delta t=\min(600,\max(30,T_\mathrm{cycle}/200))$ s |
-
-### モデルと仮定
-
-局は参照楕円体（WGS84）の上、局の高度の位置にあります。局所の上方向は楕円体の法線です。衛星の仰角がマスク以上のとき、衛星は見えています。地球以外の天体を回る軌道では、その天体が見通しを遮ることもあります。天体の球（赤道半径）が局から衛星までの線分と交わると、見通しは遮られます。地球周回では地平線がすでに視線を遮るので、追加の判定はしません。屈折と地形はモデル化していません。
+| 軌道、開始時刻、beta | — | epoch, rad | `conditions/orbit.toml` かフェーズの軌道。ケースの `epoch` と `beta` | 軌道は必須。開始は軌道の元期かケースの epoch |
+| 緯度、経度 | $\phi,\lambda$ | rad | `conditions.ground.<ID>.latitude`, `conditions.ground.<ID>.longitude` | 必須 |
+| 局の高度、マスク | $h_\mathrm{st},e_\mathrm{min}$ | m, rad | 局の `altitude`, `min_elevation` | 0 m, 0 rad |
+| 窓と刻み | $T,\Delta t$ | s | 軌道から求める | $T=86400$ s（1 回限りの軌道でそれより短ければその長さ）、$\Delta t=\min(600,\max(30,T_\mathrm{cycle}/200))$ s |
 
 ### 式
 
-$\boldsymbol\rho$ は地球固定座標での衛星位置から局位置を引いたベクトル（m）です。$\hat{\mathbf u}$ は局所の上方向です。掩蔽では、$d_\mathrm{seg}$ は遮る天体の中心から見通し線分までの最短距離、$R_\mathrm{b}$ はその半径、$d_\mathrm{b}$ は局から天体中心までの距離です（すべて m）。
+局は参照楕円体（WGS84）の上、局の高度の位置にあり、局所の上方向は楕円体の法線です。衛星の仰角がマスク以上のとき、衛星は見えています。地球以外の天体を回る軌道では、その天体の球（赤道半径）が局から衛星までの線分と交わるとき、見通しも遮られます。屈折と地形はモデル化していません。
+
+$\boldsymbol\rho$ は地球固定座標での衛星位置から局位置を引いたベクトル（m）、$\hat{\mathbf u}$ は局所の上方向です。掩蔽では、$d_\mathrm{seg}$ は遮る天体の中心から見通し線分までの最短距離、$R_\mathrm{b}$ はその半径、$d_\mathrm{b}$ は局から天体中心までの距離です（すべて m）。
 
 ```math
 e=\arcsin\!\left(\operatorname{clamp}\!\left(\frac{\boldsymbol\rho\cdot\hat{\mathbf u}}{\lVert\boldsymbol\rho\rVert},-1,1\right)\right),\qquad
@@ -188,27 +167,14 @@ m_\mathrm{occ}=\frac{d_\mathrm{seg}-R_\mathrm{b}}{d_\mathrm{b}}
 \tag{1}
 ```
 
-探索の水準は地球周回では $e$、天体が遮りうるときは $\min(e,\,e_\mathrm{min}+m_\mathrm{occ})$ です。衛星が天体の陰にいる間は $m_\mathrm{occ}$ が負になり、水準がマスクより下がります。水準が $e_\mathrm{min}$ 以上の間、衛星は見えています。伝播した状態の間の補間には 3 次 Hermite 補間を使います。$s=(t-t_0)/h$ として、次の式です。
+探索の水準は地球周回では $e$、天体が遮りうるときは $\min(e,\,e_\mathrm{min}+m_\mathrm{occ})$ です。水準が $e_\mathrm{min}$ 以上の間、衛星は見えています。軌道は窓にわたって 1 回だけ伝播し、刻み $\Delta t$ でサンプルします。サンプルの間は慣性系の位置を 3 次 Hermite 補間で求め（$s=(t-t_0)/h$、$h$ は 2 つの状態 $(\mathbf r_0,\mathbf v_0)$, $(\mathbf r_1,\mathbf v_1)$ の間隔）、地球固定系へ回転します。
 
 ```math
 \mathbf r(t)=(2s^3-3s^2+1)\mathbf r_0+h(s^3-2s^2+s)\mathbf v_0+(-2s^3+3s^2)\mathbf r_1+h(s^3-s^2)\mathbf v_1
 \tag{2}
 ```
 
-$h$ は 2 つの状態 $(\mathbf r_0,\mathbf v_0)$, $(\mathbf r_1,\mathbf v_1)$（慣性系の位置と速度）の間隔です。
-
-### アルゴリズム
-
-1. 窓 $T$ にわたって刻み $\Delta t$ で軌道をサンプル化します。窓は軌道の元期かケースの epoch から始まります。ケースの beta があれば、先に軌道をそれに合わせて調整します。
-2. 伝播した状態の間では式 (2) で慣性系の位置を補間し、評価時刻の地球固定系へ変換します。伝播は 1 回だけ行います。
-3. サンプルの水準を順に調べます。水準がマスクの下から上へ変わる所でパスが始まり（AOS）、上から下へ変わる所で終わります（LOS）。各交差は水準に対する二分法で詰めます。窓の始めや終わりで開いたままのパスは、窓の端で切ります。
-4. 短いパスは 2 つのサンプルの間に収まることがあります。マスクより下のサンプルの水準が局所最大のとき、そのまわりの区間で黄金分割探索をして真のピークを求めます。ピークがマスクより上なら、二分法で 2 つの交差を求めてパスとして残します。
-5. 各パスについて、AOS と LOS の間で黄金分割探索をして、最大仰角の時刻と値を求めます。二分法と黄金分割探索は、区間が 0.001 s より狭くなるか、最大 200 回の反復で止めます。
-6. パスを AOS の順に並べます。局ごとにはパスの継続時間を合計します。全局を合わせた結果では重なる区間を先に結合し、同時の交信を二重に数えないようにします。パスは AOS の日に数え、継続時間は日の境界で分けます。最大の空白には最初の交信より前と最後の交信より後の空白も含めます。
-
-### 検査と判定
-
-可視は幾何を報告するもので、合否の判定はありません。入力の不足と計算エラーは実行の状態に引き続き出ます。
+水準がマスクの下から上へ変わる所でパスが始まり（AOS）、上から下へ変わる所で終わります（LOS）。各交差は二分法で詰め、窓の端で開いたままのパスはそこで切ります。2 つのサンプルの間に収まる短いパスは、マスクより下の水準の局所最大から見つけ、パスごとの最大仰角は黄金分割探索で求めます。パスは AOS の順に並べます。全局を合わせた結果では重なる区間を先に結合し、同時の交信を二重に数えないようにします。パスは AOS の日に数え、最大の空白には最初の交信より前と最後の交信より後の空白も含めます。
 
 ### 出力
 
@@ -218,17 +184,22 @@ $h$ は 2 つの状態 $(\mathbf r_0,\mathbf v_0)$, $(\mathbf r_1,\mathbf v_1)$�
 | `stations`, `combined` | 回数, s, rad | 局ごと、および全局合計のパス数、交信時間の合計、1 日あたりの交信時間、平均と最長のパス、最大の空白、最大仰角 |
 | `days` | 回数, s | 日ごとのパス数と交信時間 |
 
+### 検査と判定
+
+可視は幾何を報告するもので、合否の判定はありません。入力の不足と計算エラーは実行の状態に引き続き出ます。
+
 ### 計算例
 
-デモは高度 550 km の太陽同期軌道を 30 s 刻みで 86400 s 伝播します。`TOKYO_GS` は北緯 35.7126°、東経 139.762°、高度 40 m で、マスクは 10° です。解析はパスを 3 つ見つけます。
+デモは高度 550 km の太陽同期軌道を 30 s 刻みで 86400 s 伝播します。`TOKYO_GS` は北緯 35.7126°、東経 139.762°、高度 40 m で、マスクは 10° です。解析はパスを 3 つ見つけます。値はプログラムの表示どおりに丸めています。
 
-| パス | AOS (UTC) | LOS (UTC) | 継続時間 (s) | 最大仰角 |
-|---|---|---|---|---|
-| 1 | 00:36:08.548 | 00:41:21.932 | 313.38409 | 16.84° |
-| 2 | 02:10:06.460 | 02:16:58.695 | 412.23450 | 28.57° |
-| 3 | 12:51:44.575 | 12:59:41.233 | 476.65833 | 80.29° |
-
-継続時間の合計は $313.38409+412.23450+476.65833=1202.27692$ s で、報告される交信時間の合計（1 日 20.04 分）と一致します。最大の空白はパス 3 の終わりから窓の終わりまでの $86400-46781.233=39618.77$ s です。最初の空白は 2168.5 s、パス 2 と 3 の間は 38085.9 s です。値はプログラムの表示どおりに丸めています。
+| 量 | 式 | 値 |
+|---|---|---|
+| パス 1: AOS 00:36:08.548、LOS 00:41:21.932（UTC） | (1) | 313.38409 s、最大仰角 16.84° |
+| パス 2: AOS 02:10:06.460、LOS 02:16:58.695（UTC） | (1) | 412.23450 s、最大仰角 28.57° |
+| パス 3: AOS 12:51:44.575、LOS 12:59:41.233（UTC） | (1) | 476.65833 s、最大仰角 80.29° |
+| 交信時間の合計 | パスの和 | $313.38409+412.23450+476.65833=1202.27692$ s（1 日 20.04 分） |
+| 最大の空白（パス 3 の終わりから窓の終わり） | | $86400-46781.233=39618.77$ s |
+| 最初の空白、パス 2 と 3 の間 | | 2168.5 s、38085.9 s |
 
 ### 限界
 
@@ -236,13 +207,9 @@ $h$ は 2 つの状態 $(\mathbf r_0,\mathbf v_0)$, $(\mathbf r_1,\mathbf v_1)$�
 - サンプルの水準がすべてマスクより下で、局所最大もない短いパスは、見落とすことがあります。探索の許容は補間した軌道に対するもので、伝播の誤差は含みません。
 - 窓は 1 日です。軌道が繰り返さない限り、パスも繰り返しません。1 日が地上軌跡の繰り返し周期を代表するとは限りません。
 
-### 検証
+### 検証とソース
 
-`ground/tests.rs` の `equatorial_passes_match_closed_form` は赤道のパスを閉じた式と比べます。月の裏側にいる月周回機が掩蔽されること（`moon_orbiter_behind_the_moon_is_occulted`）と、天頂・水平線・月での斜距離も確かめます。`visibility.rs` では、`gaps_include_edges` が空白の規則を手計算で確かめ、`combined_does_not_double_count` が、同じ位置の 2 局の交信時間が 1 局分になることを確かめます。
-
-### ソース
-
-[可視](../../../crates/lib/analysis/src/comm/visibility.rs)、[パスの集計](../../../crates/lib/analysis/src/comm/passes.rs)、[地上の幾何と探索](../../../crates/lib/astro/src/ground.rs)、[射影](../../../crates/app/projection/src/comm.rs)。
+`ground/tests.rs` の `equatorial_passes_match_closed_form` は赤道のパスを閉じた式と比べ、`visibility.rs` の `gaps_include_edges` と `combined_does_not_double_count` は空白の規則と結合を手計算で確かめます。実装は[可視](../../../crates/lib/analysis/src/comm/visibility.rs)、[パスの集計](../../../crates/lib/analysis/src/comm/passes.rs)、[地上の幾何と探索](../../../crates/lib/astro/src/ground.rs)です。
 
 ## comm.data_throughput ダウンリンクの送信可能量と未送信データ
 
@@ -250,26 +217,31 @@ $h$ は 2 つの状態 $(\mathbf r_0,\mathbf v_0)$, $(\mathbf r_1,\mathbf v_1)$�
 
 選んだダウンリンクは、衛星が 1 日に生成するデータを運べるか。未送信のデータはどれだけ残るか。
 
+<!-- flow -->
+| 入力 | 式 | 出力 | 判定 |
+|---|---|---|---|
+| ダウンリンクの設定、レート | 成立する仰角（回線設計） | 送信可能量 $V_\mathrm{cap/day}$ | `link_closes` |
+| パス、マスク | 時間の割り当て | 未送信量 $B$ | `capacity` |
+| 1 日の生成量 | 送信可能量と未送信量 (1) | ダウンリンクの余裕 | `storage` |
+
 ### 入力
 
-| 量 | 記号 | 単位 | 設計データの出どころ | 既定値 |
+| 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| ダウンリンクのレートと無線設定 | $R$ | bit/s | `analysis.comm.data_downlink` が link を指名する。送受信機の `data_rate_down` と、[回線設計](#commlink_budget-回線設計)の無線設定 | `data_downlink` が無ければ名前順で最初の下り |
-| 要求余裕 | $M_\mathrm{req}$ | dB | 下りの帯域を持つ局の `margin` 基準のうち最大（最も厳しい）もの | 3 dB（解析の既定値） |
-| 探索窓 | $T,\Delta t$ | s | 可視と同じ | 可視と同じ既定値 |
+| ダウンリンクのレート、無線設定 | $R$ | bit/s | `analysis.comm.data_downlink` が link を指名する。送受信機の `data_rate_down` と、[回線設計](#commlink_budget-回線設計)の無線設定 | 名前順で最初の下り |
+| 要求リンク余裕 | $M_\mathrm{req}$ | dB | 下りの帯域を持つ局の `margin` 基準のうち最も厳しいもの | 3 |
+| 探索窓 | $T,\Delta t$ | s | 可視と同じ | 可視と同じ |
 | 1 日の生成量 | $G$ | bit/day | `cdh.data_budget` の `total_per_day` | 計算できること |
-| パスの使用可能な割合、初期の未送信量 | $u,B_0$ | 1, bit | 型つき入力 `usable_pass_fraction`, `initial_backlog` | 1 と 0 bit（解析の既定値）。設計の射影は設定しない |
-| ストレージ容量 | $C$ | bit | 型つき入力 `storage_capacity` | 任意。設計の射影は設定しない |
-
-### モデルと仮定
-
-送信可能量に数えるのは 1 本のダウンリンクだけです。ほかの下りは通知に名前だけ出します。下りの帯域の設定を持たない局は数えません。データは一定の速度 $g=G/D$ で生成されます。交信中、送信機は有効レート $Ru$ で送り、待っているデータと、その時点で生成されるデータの両方を送れます。交信のない間は、待ちデータが $g$ で増えます。送信機は同時に 1 台しか働かないので、2 局が同時に見えるときは、先に始まったパスが区間を取り、後のパスは前のパスが終わった後の時間だけを得ます。
-
-待ちデータを模擬する前に、各局を要求余裕で下りが成立する仰角より上に絞ります。これはフルレート $R$ での[回線設計](#commlink_budget-回線設計)の式 (2) から (7) と、その節の式 (1) の斜距離から求めます。
+| パスの使用可能な割合、初期の未送信量 | $u,B_0$ | 1, bit | 型つき入力 `usable_pass_fraction`, `initial_backlog` | 1, 0（設計の射影は設定しない） |
+| ストレージ容量 | $C$ | bit | 型つき入力 `storage_capacity` | 任意（設計の射影は設定しない） |
 
 ### 式
 
-$D=86400$ s は 1 日です。$t_i$ はパス $i$ に割り当てた時間（s）、$B$ は未送信量（bit）です。継続時間 $\delta t$（s）の区間で、レートは交信中が $r=Ru$、それ以外が $r=0$ です。$V_\mathrm{sent}$ はその区間で送ったデータ（bit）です。
+送信可能量に数えるのは 1 本のダウンリンクだけで（ほかの下りは通知に名前だけ出します）、下りの帯域の設定を持たない局は数えません。データは一定の速度 $g=G/D$ で生成されます。交信中、送信機は有効レート $Ru$ で送り、待っているデータと、その時点で生成されるデータの両方を送れます。交信のない間は、待ちデータが $g$ で増えます。送信機は同時に 1 台しか働かないので、2 局が同時に見えるときは、先に始まったパスが区間を取り、後のパスは前のパスが終わった後の時間だけを得ます。
+
+待ちデータを模擬する前に、各局を要求余裕で下りが成立する仰角より上に絞ります。これはフルレート $R$ での[回線設計](#commlink_budget-回線設計)の式 (2) から (7) と、その節の式 (1) の斜距離から求めます。地球周回では成立する仰角を水平線と天頂の間の二分法で求め、天頂で成立しない回線は成立しません。地心距離のモデルでは窓の中でサンプルした最大の地球距離で余裕を評価し、回線は水平線から成立するか、成立しないかのどちらかです。成立しない局は除き、残った局のマスクを自分のマスクと成立する仰角の大きいほうへ引き上げます。パスは可視と同じく求めて AOS の順に並べ、各パスに直前に割り当てたパスが終わった後の時間を割り当てます（完全に重なったパスには割り当てません）。
+
+$D=86400$ s は 1 日です。$t_i$ はパス $i$ に割り当てた時間（s）、$B$ は未送信量（bit）です。継続時間 $\delta t$（s）の区間で、レートは交信中が $r=Ru$、それ以外が $r=0$ です。$V_\mathrm{sent}$ はその区間で送ったデータ（bit）です。区間は日の境界で分けます。
 
 ```math
 V_\mathrm{cap/day}=\frac{Ru\sum_i t_i}{T/D},\qquad
@@ -278,22 +250,7 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 \tag{1}
 ```
 
-`downlink_margin` として表示する 1 日の余裕は、比 $V_\mathrm{cap/day}/G-1$ です。`capacity` 判定の余裕とは別の量です。
-
-### アルゴリズム
-
-1. フルレート $R$ で、局ごとに成立する仰角を求めます。高度を持つ地球周回では水平線と天頂で余裕を評価します。天頂で要求を満たさなければ、回線は成立しません。水平線で満たせば、成立する仰角は 0 です。それ以外は仰角を二分法で求めます（最大 100 回の反復、許容 $10^{-12}$ rad）。地心距離のモデルでは窓の中でサンプル化した最大の地球距離で余裕を評価します。このとき回線は水平線から成立するか、成立しないかのどちらかです。
-2. 成立しない局と、帯域の設定を持たない局を除きます。残った局のマスクを自分のマスクと成立する仰角の大きいほうへ引き上げます。これらの局のパスを求め、可視と同じく AOS の順に並べます。
-3. 各パスに、直前に割り当てたパスが終わった後の時間を割り当てます。完全に重なったパスには時間を割り当てません。
-4. 式 (1) で待ちデータを模擬します。区間は日の境界で分けます。パスの中で待ちデータが空になる頂点は記録します。
-5. 1 日あたりの送信可能量、送信量、最終の未送信量、最大の未送信量（記録した頂点での最大）を報告します。
-
-### 検査と判定
-
-- `link_closes` は成立する局が 1 つもなければ違反です。成立する局が 1 つ以上あれば、成立しない局ごとに警告を出し、その局は数えません。この警告の判定キーには局の名前が入ります。
-- 通知 `downlinks_not_counted`（ok）が数えなかったダウンリンクを挙げます。
-- `capacity` は 1 日の送信可能量と 1 日の生成量を比べます。付く余裕は予備を見込まない送信可能量 − 生成量（bit）です。負なら違反、それ以外は ok です。
-- `storage` はストレージ容量が与えられたときだけあります。余裕は容量 − 最大の未送信量です。負なら違反、それ以外は ok です。
+`downlink_margin` として表示する 1 日の余裕は、比 $V_\mathrm{cap/day}/G-1$ です。`capacity` 判定の余裕とは別の量です。パスの中で待ちデータが空になる所に頂点を記録し、最大の未送信量は記録した頂点での最大です。
 
 ### 出力
 
@@ -305,9 +262,31 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 | `downlink_margin` | 1 | $V_\mathrm{cap/day}/G-1$ |
 | `max_backlog`, `final_backlog`, `series` | bit | 最大と最終の未送信量、各頂点での未送信量 |
 
+### 検査と判定
+
+| 判定 | 余裕 | 違反 | 警告 |
+|---|---|---|---|
+| `link_closes` | — | 成立する局が 1 つもない | 成立しない局がある（キーに局の名前が入り、その局は数えない） |
+| `capacity` | 送信可能量 − 生成量（bit、予備なし） | 負 | — |
+| `storage`（ストレージ容量があるときだけ） | 容量 − 最大の未送信量 | 負 | — |
+
+通知 `downlinks_not_counted`（ok）が数えなかったダウンリンクを挙げます。
+
 ### 計算例
 
-名前順で最初の下りは `s_down`（2 Mbit/s）で、`uhf_down` は数えません。要求余裕は 3 dB です。成立する仰角は 0.0252701 rad（1.448°）です。この仰角で回線設計の式 (1) は $d=2548900$ m、$L_\mathrm{fs}=167.5992$ dB を与えます。余裕は $78.5567-(167.5992-164.6528)-63.0103-9.6=3.000$ dB になります。局のマスクは 10° で 1.448° より高いので、マスクは 10° のままで、パスは可視の計算例と同じです。割り当て時間は 1202.2769 s で、$2000000\times1202.2769165=2404553833$ bit/day（約 301 MB）です。生成量は 22132224000 bit/day（`cdh.data_budget` による）です。交信中のレート（2 Mbit/s）は生成レート（256160 bit/s）より高いのですが、3 つのパスのどれでも待ちデータは空にならないので、送信可能量はすべて使われます。そのため最終の未送信量は $22132224000-2404553833=19727670167$ bit です。待ちデータは 1 日の終わりに最大になるので、これは `max_backlog` でもあります。`capacity` の余裕は −19727670167 bit で、判定は違反です。`downlink_margin` は $2404553833/22132224000-1=-0.8914$ です。
+名前順で最初の下りは `s_down`（2 Mbit/s）で、`uhf_down` は数えません。要求余裕は 3 dB です。成立する仰角は 0.0252701 rad（1.448°）で、局のマスク 10° より低いので、パスは可視の計算例と同じです。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| 1.448° での $d$, $L_\mathrm{fs}$ | 回線設計 (1), (3) | 2548900 m, 167.5992 dB |
+| 1.448° での余裕 | 回線設計 (7) | $78.5567-(167.5992-164.6528)-63.0103-9.6=3.000$ dB |
+| 送信可能量 | (1) | $2000000\times1202.2769165=2404553833$ bit/day（約 301 MB） |
+| 生成量 $G$ | `cdh.data_budget` | 22132224000 bit/day |
+| 最終と最大の未送信量 | (1) | $22132224000-2404553833=19727670167$ bit |
+| `capacity` の余裕 | — | −19727670167 bit（違反） |
+| `downlink_margin` | — | $2404553833/22132224000-1=-0.8914$ |
+
+交信中のレート（2 Mbit/s）は生成レート（256160 bit/s）より高いのですが、3 つのパスのどれでも待ちデータは空にならないので、送信可能量はすべて使われます。待ちデータは 1 日の終わりに最大になるので、最終の未送信量は `max_backlog` でもあります。
 
 ### 限界
 
@@ -315,13 +294,9 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 - 成立の判定は局ごとに 1 つの仰角のしきい値で行います。
 - 模擬した待ちデータはストレージ容量で制限しません。設計からの実行はストレージ容量を渡さないので、`storage` 判定は作られません。設計のストレージの評価は `cdh.data_budget` が与えます。
 
-### 検証
+### 検証とソース
 
-`data_throughput/tests.rs` の `backlog_hand_calculation` は待ちデータを手計算と比べ、`capacity_is_rate_times_assigned_time` は送信可能量を確かめます。重なる局（`two_stations_are_counted_without_double_counting`）、成立によるマスクの変化（`link_closure_raises_min_elevation`、`station_links_close_per_station`）、月周回機の地心距離での成立（`moon_orbiter_closure_uses_the_earth_distance`）も確かめます。成立する仰角そのものは `comm/link.rs` の `min_elevation_uses_the_central_body_radius` が確かめます。
-
-### ソース
-
-[送信量](../../../crates/lib/analysis/src/comm/data_throughput.rs)、[成立](../../../crates/lib/analysis/src/comm/data_throughput/closure.rs)、[待ちデータの推移](../../../crates/lib/analysis/src/comm/data_throughput/backlog.rs)、[判定](../../../crates/lib/analysis/src/comm/data_throughput/checks.rs)、[射影](../../../crates/app/projection/src/comm/throughput.rs)。
+`data_throughput/tests.rs` の `backlog_hand_calculation` と `capacity_is_rate_times_assigned_time` は待ちデータと送信可能量を手計算と比べ、成立する仰角そのものは `comm/link.rs` の `min_elevation_uses_the_central_body_radius` が確かめます。実装は[送信量](../../../crates/lib/analysis/src/comm/data_throughput.rs)、[成立](../../../crates/lib/analysis/src/comm/data_throughput/closure.rs)、[待ちデータの推移](../../../crates/lib/analysis/src/comm/data_throughput/backlog.rs)です。
 
 ## cdh.data_budget データ量とストレージ
 
@@ -329,26 +304,29 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 
 衛星は 1 日にどれだけのハウスキーピング（HK）データとミッションデータを生成するか。地上へ降ろせるまでデータを保持するのに、どれだけのストレージが要るか。
 
+<!-- flow -->
+| 入力 | 式 | 出力 | 判定 |
+|---|---|---|---|
+| 部品のレート、モードの割合 | 部品の平均レート (1) | 1 日のデータ $G_\mathrm{HK}$, $G_\mathrm{mission}$ | `mode_shares` |
+| HK のオーバーヘッド、圧縮 | 1 日の量 (2) | 必要容量 $B_\mathrm{req}$ | `storage_margin` |
+| ストレージ、保持期間 | 容量と余裕 (3), (4) | ストレージの余裕 $m_\mathrm{store}$ | `downlink` |
+
 ### 入力
 
-| 量 | 記号 | 単位 | 設計データの出どころ | 既定値 |
+| 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| 1 台あたりのデータレート | $r_{i,s}$ | bit/s | 部品の属性 `hk_rate` と `mission_rate`（状態ごと） | 少なくとも 1 つの部品にレートが必要 |
-| モードの割り当て | — | — | `modes/<ID>.toml`: 部品の状態、デューティ、稼働台数、予備の状態 | レートを持つのにモードへ割り当てが無い部品は、そのモードでは 0 として数え、警告する |
-| モードの割合 | $w_m$ | 1 | `analysis.power.mode_share.<mode>`。モードを持つケースでは、そのモードが割合 1 | 必ず与える |
-| HK のオーバーヘッド | $o$ | 1 | `analysis.cdh.packet_overhead` | 0（解析の既定値） |
-| ミッションデータの圧縮 | $q$ | 1 | `analysis.cdh.compression_ratio`（圧縮後 / 圧縮前） | 1（解析の既定値） |
-| ストレージと予備 | $C,s$ | bit, 1 | `obc` の役割を持つ部品の `storage_capacity` に `count` を掛けたもの。`analysis.cdh.storage_margin` は空けておく割合 | 容量は必ず与える。予備は 0.20（解析の既定値） |
-| 保持期間 | $T_\mathrm{ret}$ | s | `analysis.cdh.retention` | 必ず与える |
-| 下りの量 | $V_\mathrm{down}$ | bit/day | 型つきの解析入力 `downlink_per_day` | 設計の射影は設定しない |
-
-### モデルと仮定
-
-各部品には状態ごとのデータレートがあります。部品がどの状態にあるか、どのデューティで何台かは、[モード負荷](power.md#powermode_load-モード別消費電力)と同じようにモードの定義が決めます。これでモード内での部品の平均レート $\bar r_{im}$ が得られます。各モードの時間の割合で重み付けすると、1 日の平均になります。どのモードにも割り当てない時間はデータを生成しないものとし、警告で知らせます。圧縮率はミッションデータの流れに掛けます。パケットのオーバーヘッドは HK に加える割合です。
-
-必要なストレージは、衛星が下りを送れない間、期間 $T_\mathrm{ret}$ にわたって生成されるデータです。データバジェットの表示（`fune budget data`、[バジェット](budgets.md)を参照）は、部品ごとの 1 日の生成量を足し合わせてデータの限度と比べます。この解析のストレージの判定は 1 日の生成量に保持期間を掛けます。二つは別の問いに答えていて、保持期間はバジェットの表示には入りません。
+| 1 台あたりのデータレート | $r_{i,s}$ | bit/s | 部品の属性 `hk_rate`, `mission_rate`（状態ごと） | 少なくとも 1 つの部品にレートが必要 |
+| モードの割り当て | — | — | `modes/<ID>.toml`: 部品の状態、デューティ、稼働台数、予備の状態 | レートを持つのに割り当てが無い部品は、そのモードでは 0 として数え、警告する |
+| モードの割合 | $w_m$ | 1 | `analysis.power.mode_share.<mode>`。モードを持つケースでは、そのモードが割合 1 | 必須 |
+| HK のオーバーヘッド | $o$ | 1 | `analysis.cdh.packet_overhead` | 0 |
+| ミッションデータの圧縮 | $q$ | 1 | `analysis.cdh.compression_ratio`（圧縮後 / 圧縮前） | 1 |
+| ストレージ、予備 | $C,s$ | bit, 1 | `obc` の役割を持つ部品の `storage_capacity` に `count` を掛けたもの。`analysis.cdh.storage_margin` | 容量は必須、予備は 0.20 |
+| 保持期間 | $T_\mathrm{ret}$ | s | `analysis.cdh.retention` | 必須 |
+| 下りの量 | $V_\mathrm{down}$ | bit/day | 型つき入力 `downlink_per_day` | 設計の射影は設定しない |
 
 ### 式
+
+各部品には状態ごとのデータレートがあります。[モード負荷](power.md#powermode_load-モード別消費電力)と同じく、モードの定義が状態、デューティ、台数を決め、モード内での部品の平均レート $\bar r_{im}$ が得られます。各モードの時間の割合で重み付けすると、1 日の平均になります。どのモードにも割り当てない時間はデータを生成しないものとし、警告で知らせます。圧縮率はミッションデータの流れに掛け、パケットのオーバーヘッドは HK に加える割合です。必要なストレージは、衛星が下りを送れない間、保持期間 $T_\mathrm{ret}$ にわたって生成されるデータです。データバジェットの表示（`fune budget data`、[バジェット](budgets.md)を参照）は代わりに 1 日の生成量をデータの限度と比べ、保持期間は入りません。
 
 部品 $i$ とモード $m$ について、状態 $s'$ は時間の割合 $f_{ims'}$（デューティ）、台数 $n_{ims'}$、レート $r_{ims'}$ を持ちます（レートは bit/s）。$\bar r_{im}$ はモード $m$ での部品 $i$ の重み付きレート（bit/s）です。$G_\mathrm{HK}$ と $G_\mathrm{mission}$ は 1 日の量（bit）、$B_\mathrm{req}$ は必要容量（bit）です。$m_\mathrm{store}$ はストレージの余裕、$m_\mathrm{warn}$ はその警告の境目です。$D=86400$ s です。
 
@@ -362,21 +340,7 @@ m_\mathrm{store}&=C/B_\mathrm{req}-1,\qquad m_\mathrm{warn}=\frac{s}{1-s} &&\tag
 \end{align}
 ```
 
-$m_\mathrm{warn}$ は $B_\mathrm{req}\le(1-s)C$ を求めると得られます。ストレージが割合 $s$ を空けておくということです。$s=0.2$ なら $m_\mathrm{warn}=0.25$ です。
-
-### アルゴリズム
-
-1. 役割が `obc` の部品について、搭載ストレージ $C$ を合計し、パラメーターを検査します。モードの割合の合計は 1 を超えてはいけません（許容 $10^{-9}$）。
-2. 割合を持つモードごとに、式 (1) で各部品の平均レートを求めます。状態や値が決まらない部品は除外し、警告を返します。
-3. 係数 $(1+o)$ と $q$ を掛け、$w_m$ で重み付けし、式 (2) で 1 日の量に換算します。
-4. 式 (3) で $B_\mathrm{req}$ を、式 (4) で $m_\mathrm{store}$ を求めます。$V_\mathrm{down}$ が与えられていれば、収支 $V_\mathrm{down}-(G_\mathrm{HK}+G_\mathrm{mission})$ を求めます。
-
-### 検査と判定
-
-- `mode_shares` は割合の合計が 1 より $10^{-9}$ を超えて小さいときに警告です。1 より上にその許容を超えれば入力エラーです。
-- 状態と割り当てについての警告は、モードごと、流れごとに出ます。キーは `hk:<kind>:<mode>` と `mission:<kind>:<mode>` の形で、`<kind>` は `unassigned` か `missing_value` です。
-- `storage_margin` には $m_\mathrm{store}$ が付きます。0 未満なら違反、0 以上 $m_\mathrm{warn}$ 未満なら警告、それ以外は ok です。$B_\mathrm{req}$ が 0 なら比を取れず、判定は ok です。
-- `downlink` は $V_\mathrm{down}$ が与えられたときにあります。余裕は $V_\mathrm{down}$ から 1 日の生成量を引いた値（bit）です。負なら違反です。
+$m_\mathrm{warn}$ は $B_\mathrm{req}\le(1-s)C$ を求めると得られます。ストレージが割合 $s$ を空けておくということです。$s=0.2$ なら $m_\mathrm{warn}=0.25$ です。状態や値が決まらない部品は式 (1) から除外し、警告を返します。$V_\mathrm{down}$ が与えられていれば、収支 $V_\mathrm{down}-(G_\mathrm{HK}+G_\mathrm{mission})$ も求めます。
 
 ### 出力
 
@@ -388,23 +352,39 @@ $m_\mathrm{warn}$ は $B_\mathrm{req}\le(1-s)C$ を求めると得られます�
 | `storage_reserve`, `required_capacity_margin` | 1 | $s$ と $m_\mathrm{warn}$ |
 | `downlink_balance_per_day` | bit/day | $V_\mathrm{down}$ が与えられたときの下りの余剰 |
 
+### 検査と判定
+
+| 判定 | 余裕 | 違反 | 警告 |
+|---|---|---|---|
+| `mode_shares` | — | 割合の合計が 1 より $10^{-9}$ を超えて大きい（入力エラー） | 割合の合計が 1 より $10^{-9}$ を超えて小さい |
+| `hk:<kind>:<mode>`, `mission:<kind>:<mode>` | — | — | 状態や割り当ての問題（`<kind>` は `unassigned` か `missing_value`） |
+| `storage_margin` | $m_\mathrm{store}$ | 0 未満 | 0 以上 $m_\mathrm{warn}$ 未満 |
+| `downlink`（$V_\mathrm{down}$ があるときだけ） | $V_\mathrm{down}$ − 1 日の生成量（bit） | 負 | — |
+
+$B_\mathrm{req}$ が 0 なら比を取れず、`storage_margin` は ok です。
+
 ### 計算例
 
-デモでは、各モードで電源が入っている部品の HK レートの合計は $2000+500+1000+3\times200+1000+500=5600$ bit/s です（OBC、GPS、PCDU、リアクションホイール 3 台、スタートラッカー、UHF 送受信機）。パケットのオーバーヘッドは 0.1 なので、3 つのモードのそれぞれで HK レートは $5600\times1.1=6160$ bit/s です。カメラは動作中に 20 Mbit/s を出します。`MISSION` では時間の半分だけ動作し、圧縮率は 0.5 なので、ミッションのレートは $20\times10^6\times0.5\times0.5=5\times10^6$ bit/s です。モードの割合は 0.1（`DOWNLINK`）、0.05（`MISSION`）、0.85（`NOMINAL`）です。
+デモでは、各モードで電源が入っている部品の HK レートの合計は $2000+500+1000+3\times200+1000+500=5600$ bit/s です（OBC、GPS、PCDU、リアクションホイール 3 台、スタートラッカー、UHF 送受信機）。パケットのオーバーヘッドは 0.1 です。カメラは動作中に 20 Mbit/s を出し、`MISSION` では時間の半分だけ動作し、圧縮率は 0.5 です。モードの割合は 0.1（`DOWNLINK`）、0.05（`MISSION`）、0.85（`NOMINAL`）です。OBC は 8 GB = 64000000000 bit を持ち、保持期間は 3 日です。
 
-$G_\mathrm{HK}=86400\times6160=532224000$ bit、$G_\mathrm{mission}=86400\times0.05\times5\times10^6=21600000000$ bit です。1 日の合計は 22132224000 bit（2.77 GB）です。保持期間は 3 日なので $B_\mathrm{req}=66396672000$ bit です。OBC は 8 GB = 64000000000 bit を持つので、$m_\mathrm{store}=64000000000/66396672000-1=-0.03610$ です。余裕が 0 未満なので、判定は違反です。
+| 量 | 式 | 値 |
+|---|---|---|
+| 各モードの HK レート | (1), (2) | $5600\times1.1=6160$ bit/s |
+| `MISSION` のミッションのレート | (1), (2) | $20\times10^6\times0.5\times0.5=5\times10^6$ bit/s |
+| $G_\mathrm{HK}$ | (2) | $86400\times6160=532224000$ bit |
+| $G_\mathrm{mission}$ | (2) | $86400\times0.05\times5\times10^6=21600000000$ bit |
+| 1 日の合計 | (2) | 22132224000 bit（2.77 GB） |
+| $B_\mathrm{req}$ | (3) | 66396672000 bit |
+| $m_\mathrm{store}$ | (4) | $64000000000/66396672000-1=-0.03610$（違反） |
 
 ### 限界
 
-これは平均レートによる保持のモデルなので、交信がいつ起きるかは考慮しません。交信の窓を使うのは[送信量の解析](#commdata_throughput-ダウンリンクの送信可能量と未送信データ)です。各モードのデータ量は固定レートから求めるので、待ち行列、ファイルシステムのオーバーヘッド、ストレージの冗長は含みません。
+- 平均レートによる保持のモデルなので、交信がいつ起きるかは考慮しません。交信の窓を使うのは[送信量の解析](#commdata_throughput-ダウンリンクの送信可能量と未送信データ)です。
+- 各モードのデータ量は固定レートから求めるので、待ち行列、ファイルシステムのオーバーヘッド、ストレージの冗長は含みません。
 
-### 検証
+### 検証とソース
 
-`cdh/data_budget/tests.rs` に `hand_calculated_budget`、`compression_and_overhead`、`rates_and_storage_use_per_unit_counts`、`storage_verdict_follows_the_reserve`、`redundant_data_rates_by_hand` があります。集計、流れごとの係数、判定の境目、稼働台数と予備台数のレートを、手計算と比べて確かめます。
-
-### ソース
-
-[CDH の計算](../../../crates/lib/analysis/src/cdh/data_budget.rs)、[モードごとのレート](../../../crates/lib/analysis/src/cdh/data_budget/mode_rates.rs)、[射影](../../../crates/app/projection/src/cdh.rs)。
+`cdh/data_budget/tests.rs` の `hand_calculated_budget`、`compression_and_overhead`、`storage_verdict_follows_the_reserve` は、集計、流れごとの係数、判定の境目を手計算と比べて確かめます。実装は[CDH の計算](../../../crates/lib/analysis/src/cdh/data_budget.rs)、[モードごとのレート](../../../crates/lib/analysis/src/cdh/data_budget/mode_rates.rs)、[射影](../../../crates/app/projection/src/cdh.rs)です。
 
 ## 参考文献
 
