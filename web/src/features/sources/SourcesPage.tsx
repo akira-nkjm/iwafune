@@ -90,7 +90,8 @@ export function SourcesTable({
             <Th>{m.date}</Th>
             <Th>{m.by}</Th>
             <Th>{m.file}</Th>
-            <Th>
+            {/* sr-only は絶対配置なので、表のスクロール枠の外へ出てページの幅を広げないよう、Th を基準にする */}
+            <Th className="relative">
               <span className="sr-only">{m.edit}</span>
             </Th>
           </>

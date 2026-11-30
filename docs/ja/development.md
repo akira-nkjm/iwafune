@@ -50,6 +50,19 @@ cargo test -p fune-service export_ts           # regenerate web/src/api/gen afte
 
 CI はアーキテクチャの検査、Rust の検査（フォーマット、clippy、パリティテストと生成した型の検査を含むテスト）、Web の検査（lint、型検査、テスト、ビルド）を実行します。`develop` と `main` への push では、さらにリリースバイナリをビルドし、CLI と HTTP サーバーをスモークテストで確かめます。
 
+## GUI のエンドツーエンドテスト
+
+```bash
+pnpm -C web install --frozen-lockfile
+pnpm -C web exec playwright install --with-deps chromium
+pnpm -C web e2e
+```
+
+テストは GUI と `fune` をビルドし、一時ディレクトリにデモプロジェクトを作り、OS が割り当てたポートで CLI の HTTP サーバーを起動します。CLI が表示した URL を開き、終了時にはサーバーを停止して一時プロジェクトを削除します。
+`pnpm -C web e2e --list` はアプリをビルド・起動せずにテストを一覧表示します。
+
+失敗時の HTML レポートは `pnpm -C web exec playwright show-report` で開けます。CI の `e2e` ジョブは `web/` または `crates/` 以下に変更があると実行し、失敗時にはレポートとトレースをアップロードします。
+
 ## ドキュメントのサイト
 
 `site/`（Astro と Starlight）が `docs/` から、ドキュメントのサイトを作ります。`pnpm -C site install --frozen-lockfile` のあと、
