@@ -75,6 +75,25 @@ fn sunlit_only_propagation_takes_longer() {
     assert!((dv(&lit) - dv(&all)).abs() < 0.02 * dv(&all));
 }
 
+/// 設計の余裕込みのロケット方程式とは異なる、日照中の積分値で定格を判定する。
+#[test]
+fn thruster_usage_uses_integrated_firing_time_and_propellant() {
+    let inp = input(vec![raise(TransferMethod::Propagated, true)]);
+    let nominal = Maneuvers::run(&inp).unwrap();
+    let detail = nominal.maneuvers[0].propagation.as_ref().unwrap();
+    let design =
+        super::sequence::run(&inp, super::sequence::Options::design(&inp).unwrap()).unwrap();
+    let estimated_time = design.legs[0].burn_time_s.unwrap();
+    assert!(estimated_time > 1.05 * detail.firing_time.value());
+
+    let out = ThrusterUsage::run(&inp).unwrap();
+    let usage = out.thrusters.iter().find(|t| t.id == "EP").unwrap();
+    assert_eq!(usage.firing_time, detail.firing_time);
+    let impulse = detail.propellant.value() * 1500.0 * sat_astro::constants::G0;
+    assert!((usage.total_impulse.value() - impulse).abs() < 1e-9);
+    assert!((impulse - 0.01 * usage.firing_time.value()).abs() < 1e-6);
+}
+
 /// 軌道の推移: 伝播の間は ~1 周ごとの区間、終わりは 450 km。季節解析はマヌーバのあとのサンプル日をその軌道で求める。
 #[test]
 fn orbit_history_follows_the_propagated_raise() {

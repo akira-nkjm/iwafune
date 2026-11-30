@@ -1,6 +1,7 @@
 //! `orbit.trapped_dose` の入力・出力の型。
 
 use crate::orbit::total_dose::DoseDepthPoint;
+use crate::spec::Check;
 use sat_astro::radiation::{SolarCondition, Species};
 use sat_astro::timeline::OrbitSampling;
 use sat_units::typed::{AbsorbedDoseRate, Length, Qty, Time};
@@ -124,13 +125,16 @@ pub struct TrappedDoseUsed {
     pub scope: String,
 }
 
-/// 解析の出力。判定は付けない（部品への当てはめは `orbit.total_dose`）。
+/// 解析の出力。部品への当てはめは `orbit.total_dose`。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct TrappedDoseOutput {
     /// 太陽活動の極小・極大の順
     pub cases: Vec<TrappedDoseCase>,
     pub used: TrappedDoseUsed,
+    /// 線量に含められなかったスペクトルの警告
+    #[serde(default)]
+    pub checks: Vec<Check>,
 }
 
 impl TrappedDoseOutput {

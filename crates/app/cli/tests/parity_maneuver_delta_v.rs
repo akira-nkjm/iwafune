@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{assert_same_files, demo_copy, get_json, post_json, run_cli};
+use common::{assert_same_files, demo_copy, fune, get_json, post_json, run_cli};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -75,4 +75,44 @@ fn written_delta_v_edits_match_cli() {
         .unwrap();
     assert_eq!(m["text"]["delta_v"], "20 m/s");
     assert_eq!(m["field_paths"]["delta_v"], "maneuvers.MV_TCM.delta_v");
+}
+
+/// 有限噴射と直接書いた ΔV の組み合わせを、CLI と HTTP の解析で同じように拒む。
+#[test]
+fn finite_burn_with_written_delta_v_is_refused_by_cli_and_http() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (temp, root) = demo_copy();
+    let uri = "/api/v1/analyses/propulsion.maneuvers";
+    let mut input = post_json(&rt, &root, uri, json!({}))["input"].clone();
+    let m = &mut input["maneuvers"][0];
+    m["method"] = json!("finite_burn");
+    m["target"] = json!({});
+    m["delta_v"] = json!(15.0);
+    let path = temp.path().join("maneuvers.json");
+    std::fs::write(&path, input.to_string()).unwrap();
+    let cli = fune()
+        .arg("-C")
+        .arg(&root)
+        .args(["analyze", "propulsion.maneuvers", "--json", "--input"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert_eq!(cli.status.code(), Some(1));
+    let cli: Value = serde_json::from_slice(&cli.stdout).unwrap();
+    let http = post_json(
+        &rt,
+        &root,
+        uri,
+        json!({ "source": { "kind": "given", "input": input } }),
+    );
+    assert_eq!(cli["status"], "failed");
+    assert_eq!(cli["status"], http["status"]);
+    assert_eq!(cli["error"], http["error"]);
+    assert!(
+        cli["error"]
+            .as_str()
+            .unwrap()
+            .contains("A written delta_v is used with impulsive or low_thrust, not finite_burn")
+    );
+    assert!(cli["output"].is_null() && http["output"].is_null());
 }

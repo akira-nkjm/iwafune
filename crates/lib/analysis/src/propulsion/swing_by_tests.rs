@@ -136,6 +136,31 @@ fn an_infeasible_turn_warns_and_charges_the_shortfall() {
         .find(|c| c.key == "swing_by_turn")
         .expect("warning");
     assert_eq!(c.verdict, Verdict::Warning);
+    assert!(
+        c.message
+            .contains("charged as part of the burn at periapsis")
+    );
+
+    let mut unpowered = i;
+    unpowered.maneuvers[0].transfer.as_mut().unwrap().flybys[0].powered = false;
+    let out = Maneuvers::run(&unpowered).unwrap();
+    let skipped = &out.maneuvers[0];
+    assert_eq!(skipped.burns.len(), 2);
+    close(
+        skipped.delta_v.value(),
+        m.delta_v.value() - m.burns[1].delta_v.value(),
+        1e-9,
+    );
+    let c = skipped
+        .checks
+        .iter()
+        .find(|c| c.key == "swing_by_turn")
+        .unwrap();
+    assert_eq!(c.verdict, Verdict::Warning);
+    assert!(
+        c.message
+            .contains("is not added to the delta-v for this unpowered flyby")
+    );
 }
 
 /// 有限噴射の遷移の時間は「慣性飛行 + 出発と捕獲の噴射の半分ずつ」。途中の通過の噴射は数えない。

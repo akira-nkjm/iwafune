@@ -1,6 +1,6 @@
 # 推進解析
 
-推進解析は概念設計で次の 4 つの問いに答えます。ミッションにはどれだけの速度増分（ΔV）が要るか、遷移にはいくらかかりどの日付で行うか、推薬をどれだけ積みタンクに収まるか、推薬を使うにつれてスラスタの使用量、軌道、質量特性がどう変わるかです。
+推進解析は概念設計で次の問いに答えます。ミッションにはどれだけの速度増分（ΔV）が要るか、遷移にはいくらかかりどの日付で行うか、推薬をどれだけ積みタンクに収まるか、推薬を使うにつれてスラスタの使用量、軌道、質量特性がどう変わるかです。
 
 | ID | 目的 | 主な入力 | 主な出力 |
 |---|---|---|---|
@@ -71,7 +71,7 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 \tag{2}
 ```
 
-数値伝播（`propagated`）のマヌーバがあると、列の計算は 2 回走ります。解析的な見積もりの公称の列で各マヌーバの直前の質量を決め、その質量から推力を伝播して、伝播で得た ΔV、所要時間、最終軌道で見積もりを置き換えます。数値伝播マヌーバの推薬は積分の結果ではなく、伝播した ΔV から式 (1) で求めます。
+数値伝播（`propagated`）のマヌーバがあると、列の計算は 2 回走ります。解析的な見積もりの公称の列で各マヌーバの直前の質量を決め、その質量から推力を伝播して、伝播で得た ΔV、所要時間、最終軌道で見積もりを置き換えます。推薬バジェットでは伝播した ΔV に式 (1) を使います。スラスタの使用量の解析では、積分で得た噴射時間と推薬を使います。
 
 ## propulsion.dv_budget ΔV バジェット
 
@@ -250,7 +250,7 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 
 *双曲線は超過速度を $\delta$ だけ曲げます。必要な近点半径 $r_\mathrm p$ は、$\delta$ と 2 つの超過速度から決まります。*
 
-双曲線は速度を $2\arcsin(1/e)$、$e=1+r_\mathrm pv_\infty^2/\mu$ だけ曲げ、片側ごとに半偏向角を数えます。近点半径 $r_\mathrm p$ は、半偏向角の和が、入りと出の超過速度のなす偏向角 $\delta$ になる値です。$\delta$ が最小半径 $r_\mathrm{min}=R+h_\mathrm{min}$ で得られる偏向より大きければ、$r_\mathrm{min}$ で通過し、足りない角の弦を費用に数えます（粗い見積もり）。
+双曲線は速度を $2\arcsin(1/e)$、$e=1+r_\mathrm pv_\infty^2/\mu$ だけ曲げ、片側ごとに半偏向角を数えます。近点半径 $r_\mathrm p$ は、半偏向角の和が、入りと出の超過速度のなす偏向角 $\delta$ になる値です。$\delta$ が最小半径 $r_\mathrm{min}=R+h_\mathrm{min}$ で得られる偏向より大きければ、その偏向を実現できないと報告します。動力ありの場合は、$r_\mathrm{min}$ で足りない角の弦を求め、近点の噴射の追加分として見積もります。
 
 ```math
 \delta(r_\mathrm p)=\arcsin\frac1{1+r_\mathrm pv_\mathrm{in}^2/\mu}+\arcsin\frac1{1+r_\mathrm pv_\mathrm{out}^2/\mu},\qquad
@@ -272,13 +272,13 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 
 ### 検査と判定
 
-次はすべて警告です。
+直接書いた `delta_v` は `impulsive` と `low_thrust` で使えます。`finite_burn` または `propagated` と組み合わせると、`fune check` と解析の両方でエラーになります。次の検査は警告です。
 
 | 検査 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
 | `dated_transfer_plane` | — | — | 出発の赤緯がパーキング軌道の傾斜角を超える。面の変更は数えない |
 | `dated_transfer_timing` | — | — | 前のマヌーバの終わりが `departure` より後 |
-| `swing_by_turn` | — | — | 必要な偏向が最小高度での最大の偏向を超える |
+| `swing_by_turn` | — | — | 必要な偏向が最小高度での最大の偏向を超えます。動力ありの場合は不足分を近点の噴射に加え、動力なしの場合は報告してバジェットから外します。 |
 | `swing_by_unpowered` | — | — | 動力なしのフライバイで、数えなかった噴射が $10^{-3}$ m/s を超える |
 | `finite_burn_arc` | — | — | 噴射が半周を超え、損失を見積もっていない |
 
@@ -564,7 +564,7 @@ t_j=\sum_{i<j}T_i,\qquad h_\mathrm p=a(1-e)-R,\qquad h_\mathrm a=a(1+e)-R .
 
 設計の列はマージンと残留を含めて式 (1) を当てます（共通の前提を参照）。残留はマヌーバが使った推薬の割合 $f_\mathrm r$ で、タンクと配管に残ります。推薬は名前ごとにまとめ、設計に名前が 1 種類しかなければ、名前のないスラスタとタンクもその推薬とみなします。
 
-タンクを指すスラスタは、推薬をすべてそのタンクから取ります（一覧にないタンクは誤りです）。指さないスラスタは、その推薬のタンクのうちどのスラスタにも指されていないタンクから取り（すべて指されていればすべてから）、容積の比で分けます。残留は各スラスタの積載量に足すので、1 つのスラスタだけが使うタンクは、使う推薬の $(1+f_\mathrm r)$ 倍を積みます。RCS のアンロードの推薬は、RCS のスラスタがタンクを指したときだけ含めます。区間ごとの推薬を質量流量 $F/v_\mathrm e$ の比で各スラスタのタンクに分け、$(1+f_\mathrm r)$ を掛けてタンクの積載量に足し（`unloading_propellant`）、`loaded_propellant` と `wet_mass` にも入ります。`usable_propellant`、`residual_propellant`、質量の列には入れません。`propellant.rs` のモジュールコメントは含めないと今も書いていますが、コードは含めます。
+タンクを指すスラスタは、推薬をすべてそのタンクから取ります（一覧にないタンクは誤りです）。指さないスラスタは、その推薬のタンクのうちどのスラスタにも指されていないタンクから取り（すべて指されていればすべてから）、容積の比で分けます。残留は各スラスタの積載量に足すので、1 つのスラスタだけが使うタンクは、使う推薬の $(1+f_\mathrm r)$ 倍を積みます。RCS のアンロードの推薬は、RCS のスラスタがタンクを指したときだけ含めます。区間ごとの推薬を質量流量 $F/v_\mathrm e$ の比で各スラスタのタンクに分け、$(1+f_\mathrm r)$ を掛けてタンクの積載量に足し（`unloading_propellant`）、`loaded_propellant` と `wet_mass` にも入ります。`usable_propellant`、`residual_propellant`、質量の列には入れません。
 
 マヌーバの使う推薬（設計モード）を $m_\mathrm u$、残留を $m_\mathrm r$、すでに $(1+f_\mathrm r)$ を掛けたアンロードの積載量を $m_\mathrm{unl}$、タンクの積載質量を $m_\mathrm{load}$、密度を $\rho$、容積を $V$ とします。
 
@@ -576,7 +576,7 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 \tag{14}
 ```
 
-`wet_mass` は初期質量 $m_0$（乾燥質量に使う推薬と残留を足した値）にアンロードの積載量を足した値です。推薬の組は、タンクの中で最初に見つかった密度とマヌーバの積載量だけを使い、タンクごとにはそのタンクの密度とアンロードの積載量を使います。タンクごとの判定には、指されたタンクが要ります。
+`wet_mass` は初期質量 $m_0$（乾燥質量に使う推薬と残留を足した値）にアンロードの積載量を足した値です。推薬の組とタンクごとの容積検査には、タンクに割り当てたアンロードの積載量も含めます。組ではタンクの中で最初に見つかった密度を使い、タンクごとにはそのタンクの密度を使います。タンクごとの判定は、組の中のタンクをスラスタが名指す場合に行います。
 
 ### 出力
 
@@ -618,7 +618,6 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 
 - 容積とバルク密度は書かれた値のまま使います。ullage、加圧剤、温度、タンクの形は扱いません。
 - タンクを指さなければ、RCS のアンロードの推薬はどのタンクにも入らず、`propulsion.dv_budget` に ΔV として現れるだけです。
-- 組ごとの容積の検査はマヌーバの積載量だけを使い、アンロードの積載量が入るのはタンクごとの行だけです。
 
 ### 検証とソース
 
@@ -647,7 +646,7 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 
 ### 式
 
-設計の列を使うので、どの噴射にも ΔV のマージンが掛かります。噴射の噴射時間は `propagated` のマヌーバでも、推薬を推力 $F$ で出し切る時間（式 1）です。1 回の噴射は、`impulsive` または `finite_burn` のマヌーバの噴射 1 つで、`low_thrust` と `propagated` のマヌーバは連続した 1 回の噴射として数えます。スラスタのないマヌーバは、どのスラスタにも数えません。スラスタの噴射 $i$ について、推薬を $m_{\mathrm p,i}$、噴射時間を $t_{\mathrm b,i}$ とします。
+`propagated` のマヌーバでは日照やデューティなどの制約を反映した、積分で得た噴射時間と推薬を使います。他の方式では ΔV のマージン込みの設計の列を使い、式 (1) で噴射時間を求めます。1 回の噴射は、`impulsive` または `finite_burn` のマヌーバの噴射 1 つで、`low_thrust` と `propagated` のマヌーバは連続した 1 回の噴射として数えます。スラスタのないマヌーバは、どのスラスタにも数えません。スラスタの噴射 $i$ について、推薬を $m_{\mathrm p,i}$、噴射時間を $t_{\mathrm b,i}$ とします。
 
 ```math
 T=\sum_it_{\mathrm b,i},\qquad J=FT=\sum_im_{\mathrm p,i}v_\mathrm e,\qquad
@@ -691,7 +690,7 @@ $J$ は総インパルス（N·s）、$T$ は累積の噴射時間（s）で、$
 
 ### 検証とソース
 
-`propulsion/tests.rs::thruster_usage_against_ratings` が、合計と余裕を確かめます。ソースは [thruster_usage.rs](../../../crates/lib/analysis/src/propulsion/thruster_usage.rs) と [sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs) です。
+`propulsion/tests.rs::thruster_usage_against_ratings` が合計と余裕を確かめます。`propulsion/propagated_tests.rs::thruster_usage_uses_integrated_firing_time_and_propellant` は、日照中だけ噴射する軌道上昇で、積分した噴射時間と、推薬に排気速度を掛けたインパルスを確かめます。ソースは [thruster_usage.rs](../../../crates/lib/analysis/src/propulsion/thruster_usage.rs) と [sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs) です。
 
 ## propulsion.mass_properties 推薬を含む質量特性
 
