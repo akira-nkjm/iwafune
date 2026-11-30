@@ -31,16 +31,23 @@ fn row<'a>(report: &'a ComplianceReport, id: &str) -> &'a ComplianceRow {
 }
 
 #[test]
-fn the_demo_shows_every_verdict_and_every_unverified_state() {
+fn the_demo_requirement_verdicts_and_unverified_states() {
     let report = compliance(&Workspace::open(demo_root()).unwrap()).unwrap();
     let verdict = |id: &str| row(&report, id).verdict;
     assert_eq!(verdict("R_MASS"), Some(Verdict::Ok));
     assert_eq!(verdict("R_DOD"), Some(Verdict::Ok));
     assert_eq!(verdict("R_LINK_S"), Some(Verdict::Ok));
     assert_eq!(verdict("R_LIFETIME"), Some(Verdict::Ok));
-    assert_eq!(verdict("R_STT_SUN"), Some(Verdict::Warning));
+    // 太陽と月は侵入せず、侵入するのは地球の縁だけ（縁の判定には上限が無く、要求は天体ごとに当たる）
+    for (id, key) in [
+        ("R_STT_SUN", "intrusion:STT:sun"),
+        ("R_STT_MOON", "intrusion:STT:moon"),
+    ] {
+        let stt = row(&report, id);
+        assert_eq!(stt.verdict, Some(Verdict::Ok), "{id}");
+        assert_eq!(stt.check.as_ref().unwrap().key, key, "{id}");
+    }
     // #472: パネルの上のセルの面積を二度数えなくなって機体が暖かくなり、冷たいケースの電池の最低温度が -1.64 → 11.6 °C（下限 0 °C）なので違反が ok になる。
-    // 違反の例は R_STORAGE が残る
     assert_eq!(verdict("R_BAT_TEMP"), Some(Verdict::Ok));
     assert_eq!(verdict("R_STORAGE"), Some(Verdict::Violation));
     // 基準を要求が持つ判定と、解析の入力を与える要求
@@ -66,7 +73,7 @@ fn the_demo_shows_every_verdict_and_every_unverified_state() {
     let s = &report.summary;
     assert_eq!(
         (s.total, s.ok, s.warning, s.violation, s.not_verified),
-        (16, 11, 1, 1, 3)
+        (17, 13, 0, 1, 3)
     );
     assert!(fails(&report, false));
 }

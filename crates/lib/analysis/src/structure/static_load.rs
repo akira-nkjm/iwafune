@@ -326,13 +326,18 @@ fn mount_results(
 }
 
 fn interface_check(input: &StaticLoadInput, m: &StaticLoadMountResult) -> Option<Check> {
-    input.interfaces.iter().find(|i| i.mount == m.mount)?;
+    let iface = input.interfaces.iter().find(|i| i.mount == m.mount)?;
     let text = if let Some(worst) = m.min_margin {
         format!(
             "Minimum margin of safety MS = {} (safety factor {})",
             quantity_text::<Fraction>(worst.value()),
             quantity_text::<Dimensionless>(input.safety_factor())
         )
+    } else if iface.allowable_axial.is_some()
+        || iface.allowable_lateral.is_some()
+        || iface.allowable_moment.is_some()
+    {
+        "Zero load for all supplied allowable values".to_owned()
     } else {
         "No allowable values".to_owned()
     };

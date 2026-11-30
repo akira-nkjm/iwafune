@@ -168,7 +168,7 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo
 ### Limits
 
 - Orbit averaging removes the temperature swing (see `thermal.transient`).
-- The box approximation omits inclined blockers, and stacked facing boxes overcount. The cavity model omits reflections off third faces, and the enclosure ignores blockers inside.
+- The box approximation omits inclined blockers, and stacked facing boxes overcount. The facing-part list includes every box in the sum, even when the sum is capped at 1. The cavity model omits reflections off third faces, and the enclosure ignores blockers inside.
 - Albedo uses one sub-satellite Sun angle for the whole visible disc, and presets are design conditions to check against the mission.
 - A split plate has no through-thickness gradient.
 

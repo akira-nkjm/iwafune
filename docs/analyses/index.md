@@ -63,7 +63,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | Area | Analysis ID | Kind | What it computes |
 |---|---|---|---|
 | [AOCS](aocs.md) | `aocs.rw_unloading` | T | Reaction wheel unloading frequency |
-| | `aocs.sensor_fov` | T | Sensor field of view and exclusion angles |
+| | `aocs.sensor_fov` | T | Sensor exclusion angles, intrusion windows and intrusion limits |
 | | `aocs.slew_time` | S | Slew duration |
 | | `aocs.unload_time` | S | Momentum unloading duration |
 | [CDH](comm.md#cdhdata_budget--data-volume-and-storage) | `cdh.data_budget` | S | Data generation and storage |

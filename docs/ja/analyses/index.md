@@ -63,7 +63,7 @@ m = C/D-1
 | 分野 | 解析 ID | 種類 | 計算するもの |
 |---|---|---|---|
 | [姿勢系](aocs.md) | `aocs.rw_unloading` | T | リアクションホイールのアンローディング頻度 |
-| | `aocs.sensor_fov` | T | センサの視野と排除角 |
+| | `aocs.sensor_fov` | T | センサの禁止角、侵入区間、侵入の割合の上限 |
 | | `aocs.slew_time` | S | スルーの所要時間 |
 | | `aocs.unload_time` | S | 角運動量のアンローディングの所要時間 |
 | [CDH](comm.md) | `cdh.data_budget` | S | データの生成とストレージ |

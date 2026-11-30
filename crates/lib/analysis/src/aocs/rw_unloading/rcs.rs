@@ -1,14 +1,15 @@
 //! RW のアンロードを RCS で行うときの、1 日あたりの推薬と ΔV 換算（ΔV バジェットに渡す値）。
 //!
 //! - 1 日に溜まる角運動量 `H_day = |1 周の永年成分| × (1 日 / 周期)`（捨てる量の 1 日の合計。回数によらない）。
-//! - 捨てる向き: 永年成分の向きは機体座標系では姿勢とともに回るので、機体の ±x・±y・±z のうち最も推薬の要る向きで捨てるとみなす（保守側）。
+//! - 捨てる向き: 永年成分の向きは機体座標系では姿勢とともに回るので、機体の ±x・±y・±z のうち最も推薬の要る向きで捨てるとみなす（保守側）。捨てられない向きがあれば見積もりを出さない。
 //! - 推薬と噴射時間は RCS でのアンロード時間と同じ計算（[`crate::aocs::unload_time::rcs_unload`]、同時噴射の仮定）。
 //! - ΔV 換算 `Δv_day = v_e ln(m₀ / (m₀ − m_day))`（`sat_astro::rocket::delta_v`）。`v_e = ΣF / Σ(F / (Isp g₀))` は噴射するスラスタの実効排気速度、
 //!   `m₀` は入力の機体の質量。推薬が質量より十分小さければ日数に比例するので、バジェットは日数を掛けて使える。
 //!   正味の推力による並進（軌道の変化）は ΔV 換算に含めない（`per_day.net_force` が副作用）。
 
 use crate::aocs::thrusters::Thruster;
-use crate::aocs::unload_time::{UnloadAssumption, UnloadTimeRcsResult, rcs_unload};
+use crate::aocs::unload_time::rcs::{RcsCriterion, rcs_unload_by};
+use crate::aocs::unload_time::{UnloadAssumption, UnloadTimeRcsResult};
 use crate::spec::{AnalysisError, Check, Verdict, ensure_positive};
 use sat_astro::constants::SECONDS_PER_DAY;
 use sat_astro::math::Vec3;
@@ -34,7 +35,7 @@ pub struct RwUnloadingRcsInput {
 pub struct RwUnloadingRcs {
     /// 1 日に溜まる角運動量（1 周の永年成分 × 1 日の周回数）
     pub momentum_per_day: Qty<AngularMomentum>,
-    /// 最も推薬の要る向きで 1 日分を捨てるときの結果（`time` は 1 日の噴射時間、`propellant` は 1 日の推薬）
+    /// 最も推薬の要る向きで 1 日分を捨てるときの結果（捨てられない向きがあればその向き。時間・推薬は `None`）
     pub per_day: UnloadTimeRcsResult,
     /// 1 日の推薬の ΔV 換算（その向きに捨てられるスラスタが無ければ `None`）
     pub delta_v_per_day: Option<Qty<Velocity>>,
@@ -55,7 +56,13 @@ pub(super) fn per_day(
         ));
     }
     let h_day = secular_per_orbit * SECONDS_PER_DAY / period_s;
-    let worst = rcs_unload(h_day, None, &input.thrusters, input.center_of_mass)?.worst;
+    let (_, worst) = rcs_unload_by(
+        h_day,
+        None,
+        &input.thrusters,
+        input.center_of_mass,
+        RcsCriterion::Propellant,
+    )?;
     let dv = worst.propellant.and_then(|mp| {
         let ve = mean_exhaust_velocity(&input.thrusters, &worst.thrusters)?;
         delta_v(ve, input.mass.value(), mp.value())

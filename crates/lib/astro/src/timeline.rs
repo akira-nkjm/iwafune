@@ -270,21 +270,55 @@ pub struct Window {
 /// `flags[i]` が真の連続区間。`t` は昇順 [s]。端はサンプル時刻（補間しない）。長さが違えば短い方に合わせる。
 /// **区間の抽出はここだけ。**
 pub fn windows(t: &[f64], flags: &[bool]) -> Vec<Window> {
+    windows_with_edges(t, flags, |i| t[i], |i| t[i])
+}
+
+/// 真のサンプルの区間を、隣り合う時刻の中点で区切る。観測期間の端では最初・最後の時刻を使う。
+/// 区間長の和は、真偽を 1/0 とした台形積分に等しい。
+pub fn sample_weighted_windows(t: &[f64], flags: &[bool]) -> Vec<Window> {
+    let n = t.len().min(flags.len());
+    windows_with_edges(
+        t,
+        flags,
+        |i| {
+            if i == 0 {
+                t[i]
+            } else {
+                t[i - 1].midpoint(t[i])
+            }
+        },
+        |i| {
+            if i + 1 == n {
+                t[i]
+            } else {
+                t[i].midpoint(t[i + 1])
+            }
+        },
+    )
+}
+
+/// 区間の端をサンプル番号から求め、真の連続区間を返す。
+fn windows_with_edges(
+    t: &[f64],
+    flags: &[bool],
+    left: impl Fn(usize) -> f64,
+    right: impl Fn(usize) -> f64,
+) -> Vec<Window> {
     let n = t.len().min(flags.len());
     let mut out = Vec::new();
     let mut start: Option<f64> = None;
-    for i in 0..n {
-        match (flags[i], start) {
-            (true, None) => start = Some(t[i]),
+    for (i, &flag) in flags[..n].iter().enumerate() {
+        match (flag, start) {
+            (true, None) => start = Some(left(i)),
             (false, Some(s)) => {
-                out.push(window(s, t[i - 1]));
+                out.push(window(s, right(i - 1)));
                 start = None;
             }
             _ => {}
         }
     }
     if let (Some(s), true) = (start, n > 0) {
-        out.push(window(s, t[n - 1]));
+        out.push(window(s, right(n - 1)));
     }
     out
 }

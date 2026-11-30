@@ -165,7 +165,7 @@ The row verdict is that of the decisive case, and a requirement is not `ok` if a
 
 ### Worked example
 
-The demo has 16 requirements: 11 ok, 1 warning, 1 violation and 3 not verified.
+The demo reports a violation for on-board storage (`R_STORAGE`).
 
 | Quantity | Equation | Value |
 |---|---|---|

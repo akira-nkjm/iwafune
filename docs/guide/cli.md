@@ -531,7 +531,7 @@ $ fune requirement compliance
  ? not verified   R_DEPLOY         The antenna shall be deployed within 30 minutes after separation.   ≤ 30.0 min   default   no analysis check or budget linked
  …
  ✖                R_STORAGE        The data held on board shall not exceed the OBC storage of 8 GB.   ≤ 8.00 GB   eclipse_worst, hot_imaging   hot_imaging: Total 54.1 GB against limit 8.00 GB
-16 requirements: 11 ok, 1 warning, 1 violation, 3 not verified
+17 requirements: 13 ok, 0 warning, 1 violation, 3 not verified
 ```
 
 The columns are trimmed here, and the last line is the one to read.
