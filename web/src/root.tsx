@@ -128,7 +128,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     detail = error.message;
   }
   return (
-    <main className="mx-auto max-w-lg p-8">
+    <main data-testid="route-error" className="mx-auto max-w-lg p-8">
       <h1 className="font-semibold text-xl">{title}</h1>
       <p className="mt-2 text-ink-3 text-sm">{detail}</p>
     </main>

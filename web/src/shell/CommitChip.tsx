@@ -71,6 +71,7 @@ export function CommitChip({ rail = false }: { rail?: boolean }) {
       <Popover>
         <PopoverTrigger asChild>
           <button
+            data-testid="change-history"
             type="button"
             className="flex w-full items-center gap-3 rounded-chip px-2 py-0.5 text-[11.5px] text-ink-3 hover:bg-panel"
           >

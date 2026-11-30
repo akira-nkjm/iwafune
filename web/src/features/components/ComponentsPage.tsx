@@ -115,7 +115,7 @@ function ComponentsHeader({
               label: systemTitle(system, design?.defs),
             }))}
           />
-          <Button onClick={onAdd} disabled={!design}>
+          <Button data-testid="add-component" onClick={onAdd} disabled={!design}>
             <Plus size={14} />
             {t.add}
           </Button>

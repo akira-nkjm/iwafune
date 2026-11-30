@@ -11,7 +11,7 @@ export function AddCaseButton({ design }: { design: DesignView | undefined }) {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <Button size="sm" disabled={!design} onClick={() => setAdding(true)}>
+      <Button data-testid="add-case" size="sm" disabled={!design} onClick={() => setAdding(true)}>
         <Plus size={13} />
         {tc.open}
       </Button>

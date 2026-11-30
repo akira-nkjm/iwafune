@@ -62,6 +62,19 @@ pnpm -C web dev
 
 Open `http://localhost:5173/?token=local-dev-token`. Vite proxies `/api` to `fune gui`. If you change the API port, set `FUNE_API` to the API server URL when starting Vite. A fixed token can contain ASCII letters, digits and `-_.~`. HTTP clients send `Authorization: Bearer local-dev-token`.
 
+## GUI end-to-end tests
+
+```bash
+pnpm -C web install --frozen-lockfile
+pnpm -C web exec playwright install --with-deps chromium
+pnpm -C web e2e
+```
+
+The suite builds the GUI and `fune`, initializes a temporary demo project, and starts the CLI's HTTP server on an OS-assigned port. It opens the URL printed by the CLI and removes the temporary project after stopping the server.
+`pnpm -C web e2e --list` lists the tests without building or starting the application.
+
+When a test fails, open the HTML report with `pnpm -C web exec playwright show-report`. The CI `e2e` job runs when files under `web/` or `crates/` change and uploads the report and traces on failure.
+
 ## Documentation site
 
 The site at <https://akira-nkjm.github.io/iwafune/> is built from `docs/` by `site/` (Astro with Starlight). It is a separate pnpm project

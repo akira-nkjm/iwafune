@@ -85,6 +85,7 @@ export function NavSectionList({
                       ホバー・フォーカスしたら、ルートのモジュール（React Router）とページの本体・データを先に読む */}
                   <NavLink
                     to={it.to}
+                    data-testid={`nav-${it.key}`}
                     end={it.to === paths.overview()}
                     prefetch="intent"
                     {...preloadHandlers(() => preload.item(it.key))}
