@@ -15,7 +15,7 @@ storage: Array<DataBudgetStorage>,
 /**
  * 地上に降ろせずに保持する期間（パスの間隔の最悪値や運用の保持期間）
  */
-retention: number, 
+retention: number | null, 
 /**
  * 1 日に降ろせる量（`comm.data_throughput` の `capacity_per_day` など。与えると収支を判定する）
  */

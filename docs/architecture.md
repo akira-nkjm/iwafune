@@ -374,7 +374,7 @@ Verdicts are produced by the analysis. A `Check` has a key, a label, a verdict (
 The three-level verdict on a margin is decided by `spec::margin_verdict` (the width of the warning is a named constant per analysis), and numbers inside verdict text are written with `spec::quantity_text::<dimension type>` (internally the formatting of sat-units).
 The definition of a ratio margin is only `spec::ratio_margin` (`capability / requirement − 1`).
 Aggregation and verdicts of budgets (mass, power, data volume) are done by `sat_analysis::budget::budget_rollup`.
-The service only lines up parts and analysis results as items and assigns them to the rows of the allocation in `budget/allocation.toml`. The growth margin is decided from the part's maturity and `budget/policy.toml`.
+The service only lines up parts and analysis results as items and assigns them to the rows of the allocation in `budget/allocation.toml`. The growth margin is decided from the part's maturity and `budget/policy.toml`. The mass budget adds a policy-based harness row when there are no harness records. The data budget uses the stored volume and retention computed by `sat_analysis::cdh::data_budget`. The communication projection reads the data budget's requirement limit for the simulated backlog check.
 Budgets can also specify an analysis case (the `case` of `POST /budgets/{kind}`, `fune budget --case`). Power is counted with the case's mode, and data volume only with the case's mode.
 Parts that belong to no subsystem and have no explicit allocation to the part are gathered into an "Other" row (the row's `node` is null. The wording is built by the CLI and the Web).
 

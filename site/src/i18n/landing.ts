@@ -225,7 +225,7 @@ export const landing: Record<Lang, LandingCopy> = {
       {
         kicker: "01 — Parts and budgets",
         title: "Every value has a unit and a source.",
-        text: "Pick parts from a catalog, record where each number comes from, and track mass, power and data against allocations and margins.",
+        text: "Pick parts from a catalog, record where each number comes from, and track mass, power and stored data against allocations and margins.",
         link: "Budgets guide →",
         slug: "analyses/budgets",
         alt: "The components page: the parts tree and a part's attributes with their sources",
@@ -319,7 +319,7 @@ export const landing: Record<Lang, LandingCopy> = {
       {
         kicker: "01 — 部品とバジェット",
         title: "すべての値に、単位と出典がある。",
-        text: "カタログから部品を選び、各数値の出どころを記録して、質量・電力・データを割り当てと余裕に照らして管理します。",
+        text: "カタログから部品を選び、各数値の出どころを記録して、質量・電力・データ保持量を配分と余裕に照らして管理します。",
         link: "バジェットの解説 →",
         slug: "analyses/budgets",
         alt: "コンポーネントのページ。部品のツリーと、部品の属性およびその出典",

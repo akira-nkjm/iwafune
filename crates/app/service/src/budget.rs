@@ -15,10 +15,13 @@ use fune_model::value::units::to_si;
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
 use sat_analysis::spec::Verdict;
+use sat_units::typed::{Information, Qty, Time};
 use std::rc::Rc;
 
 pub(crate) use power::{budget_mode, mode_rollup};
+mod data;
 pub mod failure;
+mod harness;
 mod power;
 mod propellant;
 mod uncounted;
@@ -102,6 +105,8 @@ struct Counted {
     modes: Vec<BudgetRow>,
     /// 質量の推薬（質量のときだけ）
     propellant: Option<propellant::Load>,
+    /// データ解析が使った期間と全体の保持量。
+    retained: Option<(Qty<Time>, Qty<Information>)>,
     uncounted: Vec<BudgetUncounted>,
 }
 
@@ -135,6 +140,7 @@ fn count(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<Counted, 
         mode: None,
         modes: Vec::new(),
         propellant: None,
+        retained: None,
         uncounted,
     };
     Ok(match kind {
@@ -150,10 +156,17 @@ fn count(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<Counted, 
                 mode,
                 modes: power::modes(&s.design, &out)?,
                 propellant: None,
+                retained: None,
                 uncounted: uncounted::power(s, &out),
             }
         }
-        BudgetKind::Data => plain(data_items(s, &ctx)?, Vec::new()),
+        BudgetKind::Data => {
+            let data = data::count(&ctx)?;
+            Counted {
+                retained: Some((data.retention, data.total)),
+                ..plain(data.items, Vec::new())
+            }
+        }
     })
 }
 
@@ -180,41 +193,9 @@ fn row_of(design: &Design, alloc: Option<&Allocation>, part: &str) -> Option<Str
         .or_else(|| design.system_of(part).map(|s| s.to_string()))
 }
 
-/// 1 部品の値。配分の行は `rows` が `row_of` で決める（`budget_rollup` の `by_group` は使わない）。行の組み立ては `fune_projection::parts::budget_item`。
-fn item(s: &Snapshot, part: &str, value: f64, count: u32) -> BudgetItem {
-    match s.resolved.parts.get(part) {
-        Some(p) => BudgetItem {
-            count,
-            ..fune_projection::parts::budget_item(&s.design, p, value)
-        },
-        None => BudgetItem::counted(part, value, count),
-    }
-}
-
 /// 質量: 部品ごとの 1 個あたりの質量と員数。行は `fune_projection::parts::mass_budget_items`（`structure.launch_fit` と同じ行）。
 fn mass_items(ctx: &Context<'_>) -> Vec<BudgetItem> {
     fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new())
-}
-
-/// データ量: 部品ごとの 1 日の発生量（HK＋ミッション、員数込み）。
-fn data_items(s: &Snapshot, ctx: &Context<'_>) -> Result<Vec<BudgetItem>, Uncounted> {
-    let input = fune_projection::cdh::data_budget(ctx)?;
-    let out = sat_analysis::catalog::run_typed::<sat_analysis::cdh::DataBudget>(&input)
-        .map_err(analysis_error)?;
-    Ok(out
-        .parts
-        .iter()
-        .map(|p| {
-            let mut it = item(
-                s,
-                &p.part,
-                p.hk_per_day.value() + p.mission_per_day.value(),
-                1,
-            );
-            it.growth = 0.0;
-            it
-        })
-        .collect())
 }
 
 fn si(x: &fune_model::value::Quantity) -> Option<f64> {
@@ -337,6 +318,8 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
         rows: Vec::new(),
         modes: Vec::new(),
         propellant: None,
+        retention: None,
+        harness_allowance: None,
         analysis: analysis_of(kind).to_owned(),
         mode: None,
         missing: Vec::new(),
@@ -346,21 +329,32 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
 }
 
 /// 数えた結果から合計・余裕・判定・行を入れる。
-fn fill(design: &Design, view: &mut BudgetView, counted: Counted) -> Result<()> {
+fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted) -> Result<()> {
     let dim = view.kind.dimension();
     let q = |v: f64| quantity_auto(v, dim);
     let (limit, system_margin) = allocated(design, view.kind);
-    let total = rollup(&counted.items, limit, system_margin)?;
-    view.total = Some(q(total.total_with_growth));
-    view.margin = total.margin.map(q);
-    view.verdict = total.verdict;
-    view.fill = FillRatio::used_over_limit(total.total_with_growth, limit);
     view.rows = rows(
         design,
         design.budget.allocation.get(view.kind),
         &counted.items,
         dim,
     )?;
+    if view.kind == BudgetKind::Mass
+        && let Some(item) = harness::allowance(design, &counted.items)?
+    {
+        view.harness_allowance = Some(q(item.value));
+        counted.items.push(item);
+    }
+    if let Some((retention, stored)) = counted.retained {
+        view.retention = Some(quantity_auto(retention.value(), "Time"));
+        // 全体の保持量は解析の値を使う（部品行を足す順序による丸めの差を避ける）。
+        counted.items = vec![BudgetItem::counted("", stored.value(), 1)];
+    }
+    let total = rollup(&counted.items, limit, system_margin)?;
+    view.total = Some(q(total.total_with_growth));
+    view.margin = total.margin.map(q);
+    view.verdict = total.verdict;
+    view.fill = FillRatio::used_over_limit(total.total_with_growth, limit);
     view.propellant = counted
         .propellant
         .map(|load| propellant::view(load, &counted.items, limit, system_margin))

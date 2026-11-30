@@ -256,6 +256,7 @@ const labels: Record<string, string> = {
   capacity_per_day: "1 日の送信可能量",
   generated_per_day: "1 日の発生量",
   downlink_margin: "送信の余裕",
+  initial_backlog: "初期未送信データ量",
   usable_pass_fraction: "パスのうち使える割合",
   required_margin_db: "要求する回線余裕",
   max_backlog: "最大の未送信",

@@ -73,7 +73,8 @@ pub struct DataBudgetInput {
     /// 搭載ストレージ（容量はここで足し合わせる）
     pub storage: Vec<DataBudgetStorage>,
     /// 地上に降ろせずに保持する期間（パスの間隔の最悪値や運用の保持期間）
-    pub retention: Qty<Time>,
+    #[serde(default)]
+    pub retention: Option<Qty<Time>>,
     /// 1 日に降ろせる量（`comm.data_throughput` の `capacity_per_day` など。与えると収支を判定する）
     #[serde(default)]
     pub downlink_per_day: Option<Qty<Information>>,
@@ -90,6 +91,11 @@ pub struct DataBudgetInput {
 }
 
 impl DataBudgetInput {
+    /// 地上に降ろせずに保持する期間（省略時は 1 日）。
+    pub fn retention(&self) -> Qty<Time> {
+        self.retention.unwrap_or(Qty::from_raw(SECONDS_PER_DAY))
+    }
+
     /// 残しておく割合（省略時 [`DEFAULT_STORAGE_RESERVE`]）。
     pub fn storage_reserve(&self) -> Fraction {
         self.storage_reserve.unwrap_or(DEFAULT_STORAGE_RESERVE)
@@ -104,6 +110,11 @@ impl DataBudgetInput {
     pub fn hk_overhead(&self) -> f64 {
         self.hk_overhead.unwrap_or(0.0)
     }
+}
+
+/// 1 日の発生量を指定した期間だけ保持するのに必要な量。
+pub fn stored_volume(daily: Qty<Information>, retention: Qty<Time>) -> Qty<Information> {
+    Qty::from_raw(daily.value() * (retention.value() / SECONDS_PER_DAY))
 }
 
 /// 容量の余裕（`容量 / 必要量 − 1`）の要求値: 容量の `reserve` を残すなら `reserve / (1 − reserve)`
@@ -237,7 +248,7 @@ fn validate(input: &DataBudgetInput) -> Result<(f64, Params), AnalysisError> {
             "Fraction of storage to keep free must be less than 1".to_owned(),
         ));
     }
-    ensure_non_negative("Retention period", input.retention.value())?;
+    ensure_non_negative("Retention period", input.retention().value())?;
     ensure_non_negative("Compression ratio", p.compression)?;
     ensure_non_negative("HK overhead", p.hk_factor - 1.0)?;
     for s in &input.mode_shares {
@@ -282,8 +293,8 @@ fn build_output(
             }),
         })
         .collect();
-    let required = total * input.retention.value() / SECONDS_PER_DAY;
-    let margin = ratio_margin(p.storage_bits, required);
+    let required = stored_volume(Qty::from_raw(total), input.retention());
+    let margin = ratio_margin(p.storage_bits, required.value());
     let balance = input.downlink_per_day.map(|d| d.value() - total);
     let downlink = input.downlink_per_day.map(Qty::value);
     checks.extend(summary_checks(
@@ -299,7 +310,7 @@ fn build_output(
         storage_capacity: Qty::from_raw(p.storage_bits),
         storage_reserve: p.reserve,
         required_capacity_margin: required_capacity_margin(p.reserve),
-        storage_required: Qty::from_raw(required),
+        storage_required: required,
         capacity_margin: margin,
         downlink_balance_per_day: balance.map(Qty::from_raw),
         checks,

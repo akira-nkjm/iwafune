@@ -12,7 +12,7 @@ import { PanelHeader } from "@/kit/panel/PanelHeader";
 import { VerdictPill } from "@/kit/status/VerdictPill";
 import { verdictTone } from "@/kit/status/verdict-tone";
 import { paths } from "@/lib/nav";
-import { MassTotals, PropellantRow } from "./BudgetPropellant";
+import { MassTotals, PropellantRow, UnallocatedMassRow } from "./BudgetPropellant";
 import { BudgetUncountedNote } from "./BudgetUncounted";
 import { wetTotal } from "./cards";
 
@@ -46,7 +46,7 @@ function BudgetBody({ v }: { v: BudgetView }) {
     <Panel>
       <PanelHeader
         title={t.overview.budgetTitle(localized(v.label, v.label_en))}
-        caption={`${v.analysis}${v.mode ? t.overview.budgetMode(v.mode) : ""}`}
+        caption={`${v.analysis}${v.mode ? t.overview.budgetMode(v.mode) : ""}${v.retention ? t.overview.budgetRetention(v.retention.display) : ""}`}
         right={
           head.verdict && (
             <VerdictPill
@@ -90,6 +90,13 @@ function BudgetBody({ v }: { v: BudgetView }) {
         {v.rows.map((r) => (
           <BudgetRowItem key={r.node ?? ""} row={r} />
         ))}
+        {v.harness_allowance && (
+          <UnallocatedMassRow
+            label={t.overview.budgetHarnessAllowance}
+            title={t.overview.budgetHarnessAllowance}
+            mass={v.harness_allowance}
+          />
+        )}
         {v.propellant && <PropellantRow propellant={v.propellant} design={design.data} />}
       </ul>
       <BudgetUncountedNote uncounted={v.uncounted} />

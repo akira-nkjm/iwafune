@@ -135,7 +135,7 @@ The System diagram page uses the same ideas in 2D. Zoom with the wheel or a pinc
 
 - **KPI cards.** Headline numbers from the analyses, such as "Mass margin". Each card has a value, a fill bar, a verdict colour and a line of related numbers. Click a card to open the subsystem page behind it. A card that has nothing to show for your design does not appear.
 - **Conditions.** A second row of cards for the orbit and environment.
-- **Budget panels**: one per budget kind (mass, power, data). A panel has the budget title, the mode or case, the margin, the limit and the system margin, a row per subsystem with "Current", "With growth", the allocation and the margin, and the total. In the mass budget, "Dry" and "Wet" totals and the propellant row appear when the design has a propulsion system. "Limit from requirement R_… (edit it there)" says where the limit lives. Rows of parts that have no value are listed as not counted. Missing inputs of a budget are listed too.
+- **Budget panels**: one per budget kind (mass, power, data). A panel has the budget title, the mode or case, the margin, the limit and the system margin, a row per subsystem with "Current", "With growth", the allocation and the margin, and the total. In the mass budget, "Dry" and "Wet" totals and the propellant row appear when the design has a propulsion system. "Limit from requirement R_… (edit it there)" says where the limit lives. The data panel shows stored volume and the retention period. The mass panel shows a separate harness allowance row when applicable. Rows of parts that have no value are listed as not counted. Missing inputs of a budget are listed too.
 - **Diagnostics.** The counts of errors, warnings and info, with "See all".
 
 **What you can edit.** Nothing on this page. Cards and rows are links to the page where you can edit.
@@ -329,7 +329,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 - **Project**: "Name", "Location", "Branch", "Revision" and "Schema version".
 - **External data**: the optional data sets (the DE440 ephemeris, the space-weather table, the radiation data). Each row shows the ID of the data set, its state ("Installed", "Cached" or "Missing"), its size, when it was fetched, what uses it and its licence or attribution.
-- **Settings tables**, grouped "Conditions", "Analysis" and "Budget", each with the columns Key, Value and File.
+- **Settings tables**, grouped "Conditions", "Analysis" and "Budget", each with the columns Key, Value and File. The Analysis settings include the usable pass fraction and initial backlog for communication, even when those values are unset.
 
 **What you can edit.** A value in a settings table is edited in place; a key with "Not set" accepts a typed value. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row.
 

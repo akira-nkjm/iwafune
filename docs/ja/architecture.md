@@ -373,7 +373,7 @@ Web がしないことは次のとおりです。
 判定を作るのは解析です。`Check` は、キー、ラベル、判定（`ok`、`warning`、`violation`）、文を持ちます。
 余裕の 3 段階の判定は `spec::margin_verdict` が決め（警告の幅は解析ごとの名前付きの定数です）、判定の文の中の数値は `spec::quantity_text::<dimension type>` で書きます（内部は sat-units の整形です）。
 比の余裕の定義は `spec::ratio_margin`（`capability / requirement − 1`）だけにあります。
-バジェット（質量、電力、データ量）の集計と判定は、`sat_analysis::budget::budget_rollup` が行います。
+バジェット（質量、電力、データ量）の集計と判定は、`sat_analysis::budget::budget_rollup` が行います。質量バジェットは、ハーネスの記録がないときに方針に基づく暫定見積もりの行を加えます。データバジェットは `sat_analysis::cdh::data_budget` で求めた保持量と保持期間を使います。通信の射影は未送信量の判定にデータバジェットの要求上限を渡します。
 service は部品と解析の結果を項目として並べ、`budget/allocation.toml` の配分の行に割り当てるだけです。成長の余裕は部品の成熟度と `budget/policy.toml` から決めます。
 バジェットでも解析ケースを指定できます（`POST /budgets/{kind}` の `case`、`fune budget --case`）。電力はケースのモードで数え、データ量はケースのモードだけで数えます。
 どのサブシステムにも属さず、部品への明示的な配分もない部品は、「Other」の行にまとめます（行の `node` は null で、文言は CLI と Web が作ります）。
