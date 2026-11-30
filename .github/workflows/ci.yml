@@ -20,12 +20,14 @@ env:
 
 # Every job runs on GitHub's runners.
 jobs:
-  # Which parts changed. Pull requests skip the jobs their change cannot affect; pushes to main and develop run everything.
+  # Which parts changed. The browser tests are path-filtered on both pushes and pull requests.
   changes:
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       web: ${{ steps.filter.outputs.web }}
+      site: ${{ steps.filter.outputs.site }}
+      e2e: ${{ steps.filter.outputs.e2e }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,18 +37,33 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
         run: |
+          hit() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
           if [ "$EVENT" != "pull_request" ]; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "site=true" >> "$GITHUB_OUTPUT"
+            if [[ "$BEFORE" =~ ^0+$ ]]; then
+              files=$(git ls-tree -r --name-only "$AFTER")
+            else
+              if ! git cat-file -e "$BEFORE^{commit}"; then
+                git fetch --no-tags origin "$BEFORE"
+              fi
+              files=$(git diff --name-only "$BEFORE" "$AFTER")
+            fi
+            echo "e2e=$(hit '^(web/|crates/)')" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only "$BASE...$HEAD")
           printf '%s\n' "$files"
-          hit() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
+          echo "e2e=$(hit '^(web/|crates/)')" >> "$GITHUB_OUTPUT"
           # Rust: the crates, the workspace files, the demo data the tests read, and the generated TS types they must match.
           echo "rust=$(hit '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|fixtures/|web/src/api/gen/|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
           echo "web=$(hit '^(web/|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+          # Documentation site: the site itself, the docs it renders, and the GUI files it reads (favicon, colour tokens).
+          echo "site=$(hit '^(site/|docs/|web/public/favicon\.svg|web/src/styles/index\.css|Cargo\.toml$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
 
   # Architecture checks (dependency direction, registry, languages, web rules). Always runs: it reads code, docs and web.
   architecture:
@@ -118,6 +135,74 @@ jobs:
           name: web-dist
           path: web/dist
 
+  e2e:
+    needs: [changes]
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target-wt
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target-wt"
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-failure
+          path: |
+            web/playwright-report
+            web/test-results
+
+  # Documentation site (Astro, Starlight): renders docs/. Type-check, lint, unit tests and a build with the link and
+  # external-request checks. Deployment is pages.yml (on main only).
+  site:
+    needs: [changes]
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: lint (Biome)
+        run: pnpm lint
+      - name: typecheck (astro check)
+        run: pnpm check
+      - name: unit tests
+        run: pnpm test
+      - name: build
+        run: pnpm build
+      - name: check the built site (links under the base path, no external requests)
+        run: pnpm check:dist
+
   # Build the fune binary with the embedded SPA, start it on the demo data and check that the API responds.
   # Only on pushes to main and develop: the release build is the slowest step, and every merge still runs it.
   bundle:
@@ -147,9 +232,13 @@ jobs:
       # Not the default port (3000): on a shared machine a running server would answer instead of this build.
       - name: smoke (HTTP)
         run: |
+          FUNE_GUI_TOKEN=$(openssl rand -hex 32)
+          export FUNE_GUI_TOKEN
           ./target/release/fune -C fixtures/demo-6u gui --no-open --port 18787 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:18787/api/v1/project && break; sleep 1; done
-          curl -sf http://127.0.0.1:18787/api/v1/design > /dev/null
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in $(seq 1 30); do curl -sf -H "Authorization: Bearer $FUNE_GUI_TOKEN" http://127.0.0.1:18787/api/v1/project && break; sleep 1; done
+          curl -sf -H "Authorization: Bearer $FUNE_GUI_TOKEN" http://127.0.0.1:18787/api/v1/design > /dev/null
           curl -sf http://127.0.0.1:18787/ | grep -qi '<html'
       - uses: actions/upload-artifact@v7
         with:

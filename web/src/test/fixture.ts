@@ -348,6 +348,7 @@ export const fixture: DesignView = {
           fov_axis: null,
           builtin: true,
           description: null,
+          input: { kind: "quantity", dimension: null, by_state: false },
         }),
       )
       .concat(
@@ -373,6 +374,9 @@ export const fixture: DesignView = {
             fov_axis: typeof fovAxis === "string" ? fovAxis : null,
             builtin: true,
             description: null,
+            input: unitVector
+              ? { kind: "read_only", reason: "vector" }
+              : { kind: "quantity", dimension: null, by_state: false },
           }),
         ),
       ),
@@ -393,6 +397,8 @@ export const fixture: DesignView = {
     systems: ["aocs", "cdh", "comm", "payload", "power", "propulsion", "structure", "thermal"],
     budget_kinds: ["mass", "power", "data"],
     mode_systems: ["aocs", "cdh", "power", "thermal"],
+    diagram_hidden_systems: ["structure"],
+    mode_totals_system: "power",
     mode_levels: [
       { system: null, levels: "power_levels" },
       { system: "aocs", levels: "states" },
@@ -407,6 +413,8 @@ export const fixture: DesignView = {
   phases: [],
   configurations: [],
   stations: [],
+  links: [],
+  add_choices: { transceivers: [], bands: [], thermal_cases: [] },
   requirements: [],
   views: [],
   sources: [],

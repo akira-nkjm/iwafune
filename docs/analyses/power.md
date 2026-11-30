@@ -1,0 +1,648 @@
+# Power analyses
+
+The power analyses answer four questions in concept design. How much electrical load does each operating mode draw? How much power do the solar panels produce, in sunlight and over a whole orbit? Does the battery stay within its allowed depth of discharge? How large must the array and the battery be?
+
+| ID | Purpose | Main inputs | Main outputs |
+|---|---|---|---|
+| `power.mode_load` | Mean and peak load of each mode | State powers, duty fractions, unit counts, growth margins | Load per mode, part and group |
+| `power.solar_sunlit` | Panel output in sunlight for each attitude law | Panels, part boxes, orbit, attitude law | BOL and EOL power per panel and mode |
+| `power.orbit_generation` | Generation through eclipse and partial shadow | Panels, orbit, attitude law, shadow model | Generation history, orbit average, eclipse length |
+| `power.energy_balance` | Battery state of charge and energy margin | Generation, mode loads, battery, operating sequence | State of charge, depth of discharge, energy margin |
+| `power.sizing` | Panel area and battery capacity needed | Longest eclipse, loads, panels, efficiencies, mission duration | Required area and capacity, margins |
+| `power.thrust_balance` | Battery balance while a maneuver fires | Firing mode, duty, sunlit-only flag, battery | Balance per maneuver |
+
+The analyses build on one another. All generation figures come from one panel model, and the battery model of the energy balance is reused by the sizing and the thrust balance.
+
+```mermaid
+flowchart LR
+  SM["panel model"] --> SS["power.solar_sunlit"]
+  SM --> OG["power.orbit_generation"]
+  SM --> EB["power.energy_balance"]
+  ML["power.mode_load"] --> EB
+  ML --> SZ["power.sizing"]
+  ES["orbit.eclipse_season"] --> SZ
+  EB --> SZ
+  EB --> TB["power.thrust_balance"]
+```
+
+## Common ground
+
+### Frames and attitude laws
+
+Panel normals are given in the frame of their part and rotated into the spacecraft body frame by the selected configuration. An attitude law gives the rotation from the body frame to the inertial frame (ECI) at each sample. The Sun direction in the body frame, $\hat{\mathbf s}$, is the inertial Sun direction rotated back by it.
+
+The laws are read from `analysis.aocs.law.<mode>`, and a phase's `[law.<mode>]` replaces the design entry for that mode. Three kinds exist.
+
+- `sun_pointing` aligns the body axis `axis` with the Sun and the secondary axis `secondary` with the orbit normal (the velocity direction if the two are nearly parallel).
+- `nadir_pointing` aligns `axis` with the direction to the central body and `along_track` with the velocity.
+- `inertial` holds a fixed quaternion `orientation`.
+
+The primary axis is aligned exactly and the secondary as closely as that allows. Without further input the primary axis is +Z, the secondary axis is +X, and the inertial quaternion is the identity. If no mode is named and the design does not hold exactly one law, the law is reported as a missing input.
+
+### Beta angle
+
+The solar beta angle $\beta$ is the signed angle between the Sun direction and the orbit plane, with $\sin\beta=\hat{\mathbf h}\cdot\hat{\mathbf s}$ for the unit orbit normal $\hat{\mathbf h}$. The incidence angle $\theta$ between a panel normal $\hat{\mathbf n}$ and the Sun has $\cos\theta=\hat{\mathbf n}\cdot\hat{\mathbf s}$.
+
+![Panel incidence angle and solar beta angle](../assets/figures/power-incidence.svg)
+
+*Left: the incidence angle $\theta$ between the panel normal and the Sun. Right: the beta angle $\beta$ between the Sun and the orbit plane.*
+
+An analysis case can set `beta`. The right ascension of the ascending node is then replaced so that the orbit has that beta angle at its epoch. This works only for an orbit given by Kepler elements, and any other orbit source stops the analysis with an input error.
+
+### Orbit sampling
+
+The time-series analyses sample the orbit at $0,\Delta t,2\Delta t,\dots$ up to the span, with the last sample exactly on the span end. The step is
+
+```math
+\Delta t=\max\left(30\ \mathrm{s},\ T/200\right)
+\tag{1}
+```
+
+where $T$ is the orbital period in s. The span is $N$ orbits: the case's `orbits`, else `analysis.power.orbits`, else 3 (an orbit around the Sun uses 1; 0 counts as 1). An orbit that does not repeat is solved over its whole span, and $T$ is that span. `power.solar_sunlit` always uses one orbit.
+
+### Illumination and eclipse
+
+Each sample carries an illumination fraction $\nu$ between 0 and 1 from the shadow of the central body (see `power.orbit_generation`). A sample is sunlit when $\nu\ge0.5$ and in eclipse otherwise, in all power analyses. An eclipse window runs from its first to its last eclipse sample, so $n$ samples last $(n-1)\,\Delta t$, and reported eclipse lengths can be short by up to one step.
+
+### Orbit averages
+
+An orbit average covers the complete orbits of the span. It is the sum of the trapezoid integrals over those orbits divided by their total duration. If the span holds no complete orbit, the whole span is averaged and the output carries a `span_fallback` marker. The service turns it into a `span` warning, or into an `ok` notice for an orbit that does not repeat.
+
+### Signs
+
+Generation and load are magnitudes in W. The net bus power is generation minus load. In the battery model a positive net power charges and a negative one discharges.
+
+## power.mode_load — Mode power consumption
+
+### What it answers
+
+What does each mode draw on average, in sunlight and in eclipse, and what is the sum of the individual state peaks?
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| State powers, shares | Mean part power (2) | Mean load $P_\mathrm{mode}$ | — |
+| Unit counts, spares | Sum with growth (2) | Load with growth $P_\mathrm{g}$ | |
+| Growth margins | Peak envelope (3) | Peak $P_\mathrm{peak}$ | |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Power of one unit in a state | $p_{is}$ | W | Part attribute `power`, per state | required for states with a positive share |
+| Time share of a state | $f_{is}$ | 1 | `modes/<ID>.toml`: `state`, `duty`, optional `[eclipse]` | base state takes the rest |
+| Units in a state | $n_{is}$ | 1 | Part `count`, `redundancy`; mode `active`, `spare_state` | `count` 1, all active |
+| Growth margin | $g_i$ | 1 | Part `maturity` in `budget/policy.toml` `[growth]` | 0 |
+
+The typed input also has `default_growth_margin` (0), used when a part carries no margin.
+
+### Equations
+
+A mode gives each part a base state, and a `duty` table gives the time share of other states. The base state takes the rest and nothing is added for the order in time, so the result is a time average. A part without an assignment, or with no power value for a state it uses, is not counted as 0 W. It is left out of the sums and reported.
+
+**Mean load and growth.** For part $i$ the state list holds the duty states and the base state with $n_{is}=a_i$ ($a_i$ active units), and the spare state with $f_{is}=1$ and $n_{is}=N_i-a_i$. The base share is $f_{i,\mathrm{base}}=\max\left(0,\,1-\sum f_{is}\right)$. A cold spare is `off`, and a warm spare uses the mode's `spare_state` (else the first of `standby` and `idle` in the part's vocabulary). Spares load the bus at all times.
+
+```math
+\bar P_i=\sum_s f_{is}\,n_{is}\,p_{is},\qquad
+P_\mathrm{mode}=\sum_i \bar P_i,\qquad
+P_\mathrm{g}=\sum_i (1+g_i)\,\bar P_i
+\tag{2}
+```
+
+All in W: $\bar P_i$ is the mean of a part, $P_\mathrm{mode}$ the sum over parts and $P_\mathrm{g}$ the sum with growth. An `[eclipse]` table replaces the whole assignment of each part it names, for eclipse only, and (2) is evaluated again for the eclipse totals. The peak and the group sums always use the sunlit assignment.
+
+**Peak.** For each part, the largest active-state power among states with $f_{is}>0$ is added to the spare power:
+
+```math
+P_\mathrm{peak}=\sum_i (1+g_i)\left(\max_{s:\,f_{is}>0}\,a_i\,p_{is}\;+\;(N_i-a_i)\,p_{i,\mathrm{spare}}\right)
+\tag{3}
+```
+
+Equation (3) assumes that every part is in its highest state at the same moment. It is an envelope, not a prediction.
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `total`, `total_with_growth` | W | Mean sunlit load, without and with growth |
+| `total_eclipse`, `total_eclipse_with_growth` | W | Mean eclipse load |
+| `peak_with_growth` | W | Sum of part peaks (3) |
+| `parts[]`, `groups[]` | W | Per part: states, share, power, mean, growth margin, spare power. Per group: total and total with growth |
+| `unassigned`, `missing_power` | — | Parts left out of the sums |
+
+### Checks and verdicts
+
+No criterion is applied. The warning keys `unassigned`, `missing_value` and `unknown_part` mark incomplete sums. An inconsistent state list (a share outside 0 to 1, `active` above `count` and the like) is an input error. Consumption against an allocation is judged by the [power budget](budgets.md).
+
+### Worked example
+
+The demo mode `DOWNLINK` has no `[eclipse]` table, so its sunlit and eclipse loads are equal. These parts draw power (the others are `off` and draw 0 W):
+
+| Quantity | Equation | Value |
+|---|---|---|
+| `STX`: `tx` 1, 9.5 W, $g=0.10$ | (2) | $\bar P=9.5$ W, with growth 10.45 W |
+| `UHF_TRX`: `rx` 0.9 (0.45 W), `tx` 0.1 (3.8 W), $g=0.05$ | (2) | $0.9\times0.45+0.1\times3.8=0.785$ W, with growth 0.82425 W |
+| `HTR_CAM`: `off` 0.8 (0 W), `on` 0.2 (7 W), $g=0.05$ | (2) | $\bar P=1.4$ W, with growth 1.47 W |
+| Ten drawing parts (the others: `GPS` 0.9, `HTR_BAT` 0.3, `OBC` 0.65, `PCDU` 0.35, three `RW` of 0.6, four `SS` of 0.13, `STT` 1.1) | (2) | $P_\mathrm{mode}=17.305$ W, $P_\mathrm{g}=18.72275$ W |
+| Peak: heater `on` 3 W and 7 W, `UHF_TRX` `tx` 3.8 W, each with growth (3.15, 7.35, 3.99 W); other parts have one state | (3) | 30.6035 W |
+
+### Limits
+
+- Duty fractions give no timing inside the orbit. The peak sum assumes all part peaks coincide.
+- A load that depends on eclipse is modeled only through the `[eclipse]` replacement.
+- The result carries no uncertainty beyond the growth margin and the case's value side.
+
+### Verification and source
+
+`mode_load/tests.rs` checks hand sums for the duty mix with growth (`duty_and_growth_by_hand`), cold and warm spares, the eclipse replacement, and the rule that a part missing a value is reported and not counted as zero. Sources: [mode_load.rs](../../crates/lib/analysis/src/power/mode_load.rs), [modes.rs](../../crates/lib/analysis/src/modes.rs) (states, spares, duty), [power.rs](../../crates/app/projection/src/power.rs).
+
+## power.solar_sunlit — Sunlit power generation
+
+### What it answers
+
+How much power does each solar panel deliver to the bus while the spacecraft is sunlit, for each attitude law?
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Panel area, efficiencies | Irradiance (4) | Panel power $P_i$ (BOL, EOL) | — |
+| Sun distance, direction | Lit fraction (5) | Array mean sunlit power | |
+| Part boxes | Panel power (6) | Lit fraction $f_{\mathrm{lit},i}$ | |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Panel area | $A_i$ | m² | `solar_panel` `area` times `count` | required |
+| Panel normal | $\hat{\mathbf n}_i$ | 1 | `normal` (part frame), rotated to the body | required |
+| Cell efficiency, packing, EOL factor | $\eta_i,k_i,\ell_i$ | 1 | `cell_efficiency`, `packing_factor`, `eol_factor` | required, 1, 1 |
+| Conversion to the bus | $\eta_\mathrm{bus}$ | 1 | `analysis.power.conversion_efficiency` | 1 |
+| Irradiance | $S$ | W/m² | Solar constant scaled by each sample's Sun distance | 1361 at 1 au if unknown |
+| Sun direction | $\hat{\mathbf s}$ | 1 | Orbit and attitude law of each mode, in the body frame | required |
+| Part boxes | — | m | Part `size`, placed by the configuration | shadowing on when boxes exist |
+
+`analysis.power.shadowing = false` switches shadowing off. The typed input accepts a fixed `solar_flux` or a single body-frame Sun direction instead of an orbit.
+
+### Equations
+
+Each panel is a flat, one-sided plate with no cell temperature effect. EOL differs from BOL only by $\ell_i$. The analysis assumes full illumination ($\nu=1$) so that only the attitude changes the result, and it averages over sunlit samples only ($\nu\ge0.5$, trapezoid rule, one orbit with step (1)). Eclipse belongs to `power.orbit_generation`.
+
+**Irradiance.** From the solar constant $S_0=1361$ W/m² at $d_0=1$ au:
+
+```math
+S=S_0\left(\frac{d_0}{d}\right)^{2}
+\tag{4}
+```
+
+**Part shadows.** The Sun is a point source with parallel rays and every part is an opaque box. The shadow of a box is the convex hull of its points above the face plane, projected along the rays onto the plane and clipped to the face (see [lit.rs](../../crates/lib/analysis/src/structure/external_geometry/lit.rs)). With $A_\mathrm{dark}$ the area of the union of all hulls and $A_\mathrm{face}$ the face area:
+
+```math
+f_{\mathrm{lit},i}=1-\frac{A_\mathrm{dark}}{A_\mathrm{face}}
+\tag{5}
+```
+
+![Shadow of a part box on a panel face](../assets/figures/power-shadow.svg)
+
+*A part box raised above the face shifts its outline along the rays. The union of the shifted outlines, including the footprint of the box on the face, is the dark area.*
+
+Only the part of a box that rises more than $10^{-4}$ m above the face plane shades. Boxes flush with the face and the panel's own box do not, and a part mounted on the face shades the area under it. The cell face is the panel's own box face whose normal matches the written one (cosine at least 0.999). A face that matches no box is unshaded and listed in `shadowing.unshadowed`.
+
+**Panel power.** On the bus, in W, with $\ell_i=1$ at BOL and $\nu=1$ here (grazing light and back faces give $f_\mathrm{lit}=0$):
+
+```math
+P_i=S\,A_i\,\eta_i\,k_i\,\ell_i\,\eta_\mathrm{bus}\;\max\left(0,\cos\theta_i\right)\,\nu\,f_{\mathrm{lit},i},\qquad \cos\theta_i=\hat{\mathbf n}_i\cdot\hat{\mathbf s}
+\tag{6}
+```
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `cases[].bol`, `eol` | W | Mean sunlit power of the array, BOL and EOL |
+| `cases[].eol_min`, `eol_max` | W | Smallest and largest sampled sunlit EOL power |
+| `cases[].panels[]` | W, rad | Per panel: BOL and EOL mean power, `mean_sun_angle` |
+| Other outputs | — | `sunlit_samples` and the `shadowing` statistics (lit fraction per panel, casting parts) |
+
+### Checks and verdicts
+
+No criterion is applied. A zero panel normal, a duplicated panel ID, an efficiency or factor outside 0 to 1, or a negative area is an input error.
+
+### Worked example
+
+The demo case `NOMINAL` points +X at the Sun. The orbit epoch is 2027-04-01 ($d=0.99904$ au), $\eta=0.295$, the bus conversion is 0.9 and the EOL factor is 0.88.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| $S=1361/0.99904^2$ | (4) | 1363.63 W/m² |
+| `CELL_MOD_1` ($A=0.01509$ m², $k=1$, $\cos\theta=1$): $1363.63\times0.01509\times0.295\times0.9$ | (6) | 5.4632 W BOL (program 5.463227), 4.8076 W EOL |
+| `SP_PX` lit fraction ($A=0.0827$ m², $k=0.73$; sensor box 0.03 m × 0.03 m; face $0.226\times0.366=0.082716$ m²) | (5) | $1-0.0009/0.082716=0.989119$ |
+| `SP_PX` power: $1363.63\times0.0827\times0.295\times0.73\times0.9\times0.989119$ | (6) | 21.619 W (program 21.619074) |
+| Array: four modules and `SP_PX` | (6) | 43.471982 W BOL, 38.255344 W EOL (sampled EOL 38.2521 to 38.2572 W) |
+| Nadir-pointing laws (`MISSION`, `DOWNLINK`), mean sunlit BOL | (6) | 19.29 W (Sun direction turns in the body frame) |
+
+### Limits
+
+- Shading scales the power linearly with the lit area. There are no partial-cell effects, bypass diodes, mismatch, reflected light or temperature dependence.
+- The Sun is a point, so part shadows have no penumbra.
+- A nearly grazing Sun is sensitive to the 0.999 face match and the $10^{-4}$ m tolerance.
+
+### Verification and source
+
+`solar.rs` tests one square metre at normal incidence (1 m² × 0.3 × 1361 W/m² = 408.3 W, EOL 326.64 W) and the cosine law at 60°. Sources: [solar_sunlit.rs](../../crates/lib/analysis/src/power/solar_sunlit.rs), [solar.rs](../../crates/lib/analysis/src/power/solar.rs) (panel model).
+
+## power.orbit_generation — Orbital power generation
+
+### What it answers
+
+How much power does the array deliver over an orbit, including eclipse and partial illumination, and how long is the longest eclipse?
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Panels, attitude law | Angular radii (7) | Orbit average $\bar P$ (BOL, EOL) | — |
+| Orbit, span, beta | Illumination $\nu$ (8), (9) | Energy per orbit $E_\mathrm{orbit}$ | |
+| Shadow model, life | Orbit average (10) | Longest eclipse, sunlit fraction | |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Array | — | — | Same panel inputs as `power.solar_sunlit` | same defaults |
+| Orbit and span | $T$ | s | The case's orbit, `orbits` | 3 orbits; orbit required |
+| Attitude law | — | — | `analysis.aocs.law.<mode>` of the case's mode | required |
+| Beta angle | $\beta$ | rad | Case `beta` | orbit as written |
+| Shadow model | — | — | Typed input | conical |
+| Life | — | — | Typed input | EOL for the main series |
+
+### Equations
+
+The central body blocks sunlight. From the spacecraft the Sun is a disk of angular radius $a$ and the body a disk of angular radius $b$, and the illumination fraction $\nu$ is the part of the Sun disk the body does not cover. This conical model is the default and resolves the penumbra. The typed input also offers a cylindrical shadow ($\nu=0$ inside, 1 outside); the design data always uses the conical one. If the trajectory defines another shadow-casting body, $\nu$ is the smaller of the two factors, and a Sun-centred orbit has no shadow. $\nu$ multiplies the incidence in (6), and the part-shadow fraction $f_\mathrm{lit}$ multiplies it again.
+
+![Apparent disks and illumination fraction](../assets/figures/power-eclipse-disks.svg)
+
+*The illumination fraction $\nu$ equals the uncovered fraction of the Sun disk. It is 0 for $c\le b-a$, 1 for $c\ge a+b$, and varies in between.*
+
+**Illumination.** The panel power is (6) with the sampled $\nu$. The angular radii as seen from the spacecraft are
+
+```math
+a=\arcsin\frac{R_\odot}{d_\odot},\qquad b=\arcsin\frac{R_\mathrm{b}}{d_\mathrm{b}}
+\tag{7}
+```
+
+with $R_\odot=6.957\times10^{8}$ m, $R_\mathrm{b}$ the radius of the body (for the Earth $6\,378\,137$ m), and $d_\odot$ and $d_\mathrm{b}$ the distances to the Sun and to the body centre in m. With $c$ the angle between the two directions and $A_\cap$ the overlap area of the disks,
+
+```math
+\nu=\begin{cases}
+0 & d_\mathrm{b}\le R_\mathrm{b}\ \text{or}\ c\le b-a\\
+1-\dfrac{b^{2}}{a^{2}} & c\le a-b\\
+1 & c\ge a+b\\
+1-\dfrac{A_\cap}{\pi a^{2}} & \text{otherwise}
+\end{cases}
+\tag{8}
+```
+
+The case $c\le a-b$ (annular geometry) occurs only if the body appears smaller than the Sun. The overlap area (Montenbruck and Gill, 2000, section 3.4.2) is
+
+```math
+A_\cap=a^{2}\arccos\frac{c^{2}+a^{2}-b^{2}}{2ca}+b^{2}\arccos\frac{c^{2}+b^{2}-a^{2}}{2cb}-\frac12\sqrt{(-c+a+b)(c+a-b)(c-a+b)(c+a+b)}
+\tag{9}
+```
+
+**Orbit average.** The array power is $P_\mathrm{gen}(t)=\sum_i P_i(t)$, sampled with step (1) for BOL and EOL. The orbit average $\bar P$ follows the common ground. With $T$ the period (or the span of an orbit that does not repeat), and $m=1$ for sunlit samples and 0 otherwise,
+
+```math
+E_\mathrm{orbit}=\bar P\,T,\qquad
+\bar P_\mathrm{sun}=\frac{\int P_\mathrm{gen}\,m\,dt}{\int m\,dt}
+\tag{10}
+```
+
+The peak is $\max_t P_\mathrm{gen}$ over all samples. Eclipse windows come from $\nu<0.5$, and the longest one, the sunlit fraction of the complete orbits and each panel's share of the average are reported.
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `orbit_average`, `orbit_average_bol`, `orbit_average_eol` | W | Orbit-average generation for the chosen life, BOL and EOL |
+| `sunlit_average`, `peak` | W | Mean generation over sunlit samples, and maximum over all samples |
+| `energy_per_orbit`, `period` | J, s | $\bar P\,T$ for the chosen life, and the period |
+| `sunlit_fraction`, `complete_orbits` | 1 | Share of sunlit time and number of complete orbits |
+| `max_eclipse_duration`, `eclipses` | s | Longest eclipse and all windows |
+| `panels[]` | W, 1 | Orbit average and share per panel |
+| `series` | s, W, 1 | `generation`, `sunlit`, and one `panel:<id>` channel per panel |
+| `shadowing` | 1 | Lit-fraction statistics of the panels, when part shadows were applied |
+
+### Checks and verdicts
+
+No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span.
+
+### Worked example
+
+The default demo case has $\beta=60°$, 15 orbits and step 30 s, with nadir pointing (+Z at nadir). The orbit has $a=6\,928\,137$ m, so $h=550$ km and $T=5738.9928$ s.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| Cylindrical eclipse fraction: $\arccos(2.7052\times10^{6}/3.4641\times10^{6})/\pi$, with $\sqrt{h^2+2R_Eh}=2.7052\times10^{6}$ m and $a\cos\beta=3.4641\times10^{6}$ m | — | $\arccos(0.78095)/\pi=0.21474$, so $0.21474\times5738.99=1232$ s |
+| Longest sampled eclipse | (8) | 1230 s (42 eclipse samples at 30 s), within one step of 1232 s |
+| Orbit average | (10) | 27.0523186 W EOL, 30.7413 W BOL (ratio 0.88, the common EOL factor) |
+| $E_\mathrm{orbit}=27.0523186\times5738.992815$ | (10) | 155 253.06 J (equals `energy_per_orbit`) |
+| Sunlit fraction, sunlit mean, peak | (10) | 0.78428, 34.449 W, 36.853 W |
+
+### Limits
+
+- Eclipse boundaries and the peak are sampled, so they depend on the step.
+- There is no atmosphere, no albedo input and no Earth shine on the panels.
+- When the span is shorter than one orbit, `energy_per_orbit` extrapolates the mean of the span to one period.
+
+### Verification and source
+
+`orbit_generation.rs` checks a synthetic profile by hand and a sun-pointing low Earth orbit against the cylindrical eclipse fraction within 1 % (`sun_pointing_leo_against_cylindrical_eclipse_formula`). `crates/lib/astro/src/shadow.rs` tests both shadow models. Sources: [orbit_generation.rs](../../crates/lib/analysis/src/power/orbit_generation.rs), [shadow.rs](../../crates/lib/astro/src/shadow.rs), [orbit.rs](../../crates/lib/analysis/src/spec/orbit.rs) (averages).
+
+## power.energy_balance — Energy balance and DoD
+
+### What it answers
+
+Does the battery stay within its allowed depth of discharge (DoD), and does each orbit return at least the energy it takes out, for each operating mode and for the planned mode sequence?
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Generation, mode loads | Net power and rate (11) | State of charge $s_k$, $D_\mathrm{max}$ | `dod` |
+| Battery $C$, $\eta$, $s_0$ | Stored energy (12) | Energy margin $M$ | `energy_balance` |
+| Allowed DoD $D_\mathrm{lim}$ | Margin per orbit (13) | Peak charge and discharge power | `depleted` |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Generation, load | $P_\mathrm{gen},P_\mathrm{load}$ | W | `power.orbit_generation` (EOL) for the mode's law; `power.mode_load` (sunlit, eclipse) with growth | as there |
+| Capacity, voltage | $C,V$ | J, V | `battery` `capacity` times `count` (parts add), `voltage` | required |
+| Efficiencies, initial state of charge | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1 | `charge_efficiency`, `discharge_efficiency`, `analysis.power.initial_soc` | 1 |
+| Allowed DoD | $D_\mathrm{lim}$ | 1 | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
+| Charge power limit | $P_\mathrm{lim}$ | W | Typed input `max_charge_power` | no limit |
+
+Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default).
+
+### Equations
+
+The batteries form one lumped battery: capacities and charge limits add, and the other values come from the first battery (`battery_mismatch` warning if they differ). The energy stays between 0 and $C$ (surplus goes to a shunt, a deficit at zero energy is unserved). The load is the mode's mean sunlit or eclipse load chosen per sample by $\nu\ge0.5$.
+
+**Net power and rate.** $p$ is the net bus power in W and $\dot E$ the rate of change of the stored energy in W:
+
+```math
+p=P_\mathrm{gen}-P_\mathrm{load},\qquad
+\dot E=\begin{cases}
+\eta_\mathrm{ch}\,\min(p,\,P_\mathrm{lim}) & p>0\\[2pt]
+p/\eta_\mathrm{dis} & p\le0
+\end{cases}
+\tag{11}
+```
+
+![Stored-energy rate against net bus power](../assets/figures/power-battery-rate.svg)
+
+*The stored-energy rate is piecewise linear in the net power. The kink at zero carries both efficiencies.*
+
+**Stored energy.** The net power is interpolated linearly between samples and integrated with one Runge–Kutta step per interval. With $\Delta E_k$ the unclipped increment of the step:
+
+```math
+E_0=s_0C,\qquad E_{k+1}=\operatorname{clamp}\left(E_k+\Delta E_k,\,0,\,C\right),\qquad s_k=\frac{E_k}{C},\qquad D_\mathrm{max}=1-\min\left(1,\ \min_k s_k\right)
+\tag{12}
+```
+
+![State of charge over one orbit](../assets/figures/power-soc.svg)
+
+*The battery is full in sunlight, discharges at a constant rate through eclipse, and recharges after it. The maximum DoD is measured from the full level to the lowest state of charge.*
+
+**Energy margin.** For a complete orbit $j$ spanning samples $a_j$ to $b_j$, the unclipped increments are scaled to one period $T$. $M$ does not depend on the capacity and includes the battery efficiencies:
+
+```math
+M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
+\tag{13}
+```
+
+**Operations.** The case fields describe the continuous run (the mode runs for the whole span), and the verdicts use the operation named in `evaluation`. A duration-limited mode (`max_duration`) runs once for that time on top of the base mode, from the worst of the sampled starts (restricted by `start` and `when`), and its DoD is measured from that start (`max_dod_from_start`). A sequence repeats its mode intervals from an origin (the span start, or an eclipse entry or exit plus the anchor offset).
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `cases[]`, `sequence`, `by_max_duration` | — | Continuous, sequence and duration-limited evaluations |
+| `min_soc`, `final_soc`, `max_dod`, `max_eclipse_dod` | 1 | Lowest and final state of charge, $D_\mathrm{max}$, largest SOC drop in one eclipse |
+| `energy_margin_per_orbit` | J | $M$ |
+| Other outputs | — | Orbit averages (`orbit_average_generation`, `orbit_average_load`, `orbit_average_balance`), peak charge and discharge power and current, `orbits[]`, and `series` (`generation`, `load`, `soc`, `charge_power`, `discharge_power`, `shunt_power`) |
+
+### Checks and verdicts
+
+| Check | Margin | Violation | Warning |
+|---|---|---|---|
+| `dod` | $D_\mathrm{lim}/D_\mathrm{max}-1$ (at least 0 within tolerance) | $D_\mathrm{max}>D_\mathrm{lim}+10^{-12}$ | — |
+| `energy_balance` | $M$ in J | $M<0$ | no complete orbit in the span |
+| `depleted` | — | battery empty with negative net power at a sample | — |
+
+The warnings `battery_mismatch`, `sequence_anchor` and `timing` can also appear.
+
+### Worked example
+
+The demo battery has $C=162\,000$ J, $s_0=0.90$, $\eta_\mathrm{ch}=0.95$, $\eta_\mathrm{dis}=0.97$ and $D_\mathrm{lim}=0.30$. The first 900 s of the unmodified orbit are an eclipse and later eclipses last 2040 s to 2070 s. `NOMINAL` loads 8.58985 W in sunlight and eclipse and generates 38.253 W in sunlight.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| Eclipse step $\Delta E=-8.58985\times30/0.97$; sunlit step $0.95\times(38.2533-8.58985)\times30$ | (11) | $-265.665$ J; 845.41 J (match the printed series) |
+| Lowest state of charge after 30 eclipse steps: $E=0.90\times162\,000-30\times265.665$ | (12) | 137 830 J, so $s=0.85080$ (`min_soc` 0.8508027) |
+| $D_\mathrm{max}=1-0.8508027$ | (12) | 0.1491973, below 0.30; `dod` margin $0.30/0.1491973-1=1.0108$ |
+| Largest drop in one eclipse (2070 s): $8.58985\times2070/0.97/162\,000$ | (12) | 0.11315 (`max_eclipse_dod` 0.11312: penumbra edges deliver a little power) |
+| Energy margin per orbit (smallest of 15 orbits) | (13) | $M=84\,188.68$ J, check passes |
+| `DOWNLINK` (18.72275 W, nadir pointing), duration-limited on `NOMINAL` (`max_duration` 15 min), worst of 192 starts | (12), (13) | $\min s=0.8297695$, $D_\mathrm{max}=0.1702$, $M=75\,184.7$ J, passes |
+
+The continuous `DOWNLINK` trace empties the battery, so the verdict uses the duration-limited run.
+
+### Limits
+
+- The model is a lumped energy store with no cell dynamics, temperature effect, capacity fade or converter losses beyond the constant efficiencies.
+- Eclipse entry and exit and window starts are resolved to one sample step.
+- Duty fractions are averaged, so a short high-power burst inside a mode is not seen.
+
+### Verification and source
+
+`battery.rs` checks a constant discharge (9.5 W for 600 s from a full battery removes 6000 J through $\eta_\mathrm{dis}=0.95$) and a linear ramp. Sources: [energy_balance.rs](../../crates/lib/analysis/src/power/energy_balance.rs), [battery.rs](../../crates/lib/analysis/src/power/battery.rs) (lumped battery, RK4 step).
+
+## power.sizing — Power sizing
+
+### What it answers
+
+How large must the solar array and the battery be to support all operating modes at the longest eclipse of the mission? The analysis gives a closed-form estimate in the style of the SMAD textbook (Space Mission Analysis and Design) and a time-series estimate that uses the energy balance, which the verdicts prefer.
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Longest eclipse, orbit | Generation per area (14) | Required area $A_\mathrm{req}$ | `sap_margin` |
+| Loads, efficiencies | SMAD requirement (15) | Required capacity $C_\mathrm{req}$ | `battery_margin` |
+| Panels, battery, life | Time-series branch (13) | Margins (design over required) | `time_series` |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Orbit, mission life, season step | $T$, $y$ | s, yr, s | Orbit; requirement `at_least` with `input = "mission_duration"`; `conditions.orbit.eclipse_season.step` | duration required; 1 d |
+| Panels, batteries, modes, laws | — | — | As in the preceding analyses | same rules |
+| Sunlit, eclipse, battery efficiency | $X_\mathrm{d},X_\mathrm{e},X_\mathrm{bat}$ | 1 | `analysis.power.sizing.sunlit_efficiency`, `eclipse_efficiency`, `battery_efficiency` | `conversion_efficiency` else 0.8; 0.6; first battery's discharge efficiency |
+| Yearly, inherent degradation | $a_\mathrm{yr},k_\mathrm{inh}$ | 1/yr, 1 | `analysis.power.sizing.annual_degradation`, `inherent_degradation` | 0, 1 |
+| Battery strings | $N_\mathrm{bat}$ | 1 | `analysis.power.sizing.battery_strings` | 1 |
+| Sun distance | $d$ | m | `analysis.power.sizing.sun_distance` | 1 au for Earth and Moon; else the largest in the mission |
+
+Other inputs: `analysis.power.sizing.bus_voltage` with the panel attributes `cell_voltage` and `cell_current` gives cell counts. A case with a `mode` sizes that mode only, otherwise every mode (and the sequence, in the time-series branch).
+
+### Equations
+
+The longest eclipse of the mission sets the case: `orbit.eclipse_season` measures the eclipse (umbra plus penumbra, Sun fixed over an orbit) on each sampled day. The longest gives $t_\mathrm{e}$, the date and the beta angle, and the sunlit time is $t_\mathrm{d}=T-t_\mathrm{e}$. Both branches use the grown mode loads $P_\mathrm{d}$ (sunlight) and $P_\mathrm{e}$ (eclipse). The life $y$ is the mission duration in Julian years.
+
+**Generation per area.** With $k_\mathrm{life}=(1-a_\mathrm{yr})^{y}\,k_\mathrm{inh}$, the normal-incidence EOL panel power $P_\mathrm{ref}$ (before bus conversion, at the sizing irradiance), the panel area $A_\mathrm{des}$ and the incidence factor $k_\mathrm{inc}$ (the mode's sunlit average generation over $P_\mathrm{ref}$):
+
+```math
+\rho=\frac{P_\mathrm{ref}}{A_\mathrm{des}}\,k_\mathrm{life}\,k_\mathrm{inc}
+\tag{14}
+```
+
+**SMAD branch.** Generation and loads are constant, the battery supplies the eclipse load through $X_\mathrm{e}$ and $X_\mathrm{bat}$, and the bus conversion is replaced by $X_\mathrm{d}$. The required generation, area and total battery capacity are
+
+```math
+P_\mathrm{req}=\frac{P_\mathrm{e}t_\mathrm{e}/X_\mathrm{e}+P_\mathrm{d}t_\mathrm{d}/X_\mathrm{d}}{t_\mathrm{d}},\qquad
+A_\mathrm{req}=\frac{P_\mathrm{req}}{\rho},\qquad
+C_\mathrm{req}=\frac{P_\mathrm{e}t_\mathrm{e}}{D_\mathrm{lim}\,X_\mathrm{bat}}
+\tag{15}
+```
+
+The governing modes have the largest value (`area_mode`, `capacity_mode`).
+
+**Time-series branch.** The energy balance (13) runs at the longest-eclipse date and beta angle with the attitude laws, part shadows, finite-duration operations and the sequence. Generation is scaled by the ratio of a trial area to the design area. For each operation the required area is the smallest one whose energy margin $M$ is at least 0, found by bisection with a probe battery that cannot empty, and the largest over the operations is taken. At that area the required capacity follows in closed form from the unclipped energy increments (see [series.rs](../../crates/lib/analysis/src/power/sizing/series.rs) and `required_capacity` in `battery.rs`). If this branch cannot judge, the verdict uses SMAD with a `time_series` warning.
+
+The cell counts are $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$ in series and $\lceil I_\mathrm{req}/(I_\mathrm{cell}\,k_\mathrm{EOL}\,k_\mathrm{life}\,k_\mathrm{inc})\rceil$ in parallel, with $I_\mathrm{req}=P_\mathrm{req}/V_\mathrm{bus}$.
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `required_area`, `required_capacity`, `required_capacity_per_string` | m², J, J | Required sizes |
+| `design_area`, `design_capacity` | m², J | Installed sizes |
+| `sap_margin`, `battery_margin` | 1 | Design over required, minus 1 |
+| `area_mode`, `capacity_mode`, `basis` | — | Governing operations and basis (`time_series` or `smad`) |
+| Other outputs | — | `smad`, `time_series`, `modes[]`, `sunlit_duration`, `eclipse_duration`, `longest`, `used`, `strings`, `shadowed` (see `fune analyze power.sizing --json`) |
+
+### Checks and verdicts
+
+| Check | Margin | Violation | Warning |
+|---|---|---|---|
+| `sap_margin`, `battery_margin` | design over required minus 1 | negative | — |
+| `mode_checks` | the same, per mode | negative | — |
+| `time_series` | — | — | the SMAD values are used |
+
+Zero or more passes, and a required value of 0 passes. In the user interface the KPIs are called `Solar Cells margin` and `Battery margin`.
+
+### Worked example
+
+The mission is one year. The longest eclipse is on 2027-05-20 at $\beta=0.2867$ rad: $t_\mathrm{e}=2100+20=2120$ s and $t_\mathrm{d}=5738.9928-2120=3618.9928$ s. The sunlit efficiency is 0.9, $X_\mathrm{e}=0.6$, $X_\mathrm{bat}=0.97$ and $D_\mathrm{lim}=0.30$. The `DOWNLINK` load is 18.72275 W in both periods.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| $P_\mathrm{req}=\dfrac{18.72275\times2120/0.6+18.72275\times3618.9928/0.9}{3618.9928}$ | (15) | 39.083 W |
+| $C_\mathrm{req}=18.72275\times2120/(0.30\times0.97)$ | (15) | 136 399.4 J |
+| $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W (0.229414 m² is the sum of $A_ik_i$); $\rho=81.056/0.29896\times0.231778$ ($A_\mathrm{des}=0.29896$ m², $k_\mathrm{inc}=0.231778$) | (14) | 62.84 W/m² |
+| $A_\mathrm{req}=39.083/62.84$ | (15) | 0.6219 m² (program `smad`: 0.62193 m², 136 399.42 J) |
+| Time-series branch, same mode (18 evaluations) | (13) | 0.1602182 m² and 97 403.87 J |
+| Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.866 for the area, +0.663 for the capacity |
+
+With the SMAD values the area margin would be −0.519, because SMAD assumes a round trip of $X_\mathrm{e}=0.6$ (against $0.95\times0.97$ in the battery model) and adds the eclipse energy to the array requirement.
+
+### Limits
+
+- The longest eclipse of the sampled mission days sets the case, with the Sun fixed within an orbit. An orbit around the Sun cannot be sized.
+- The time-series branch needs a span of at least one orbit and scales every panel by the same ratio.
+- The SMAD branch uses one sunlit mean, so it cannot see a power deficit within sunlight (fixed panels in nadir pointing, for example).
+
+### Verification and source
+
+`sizing/tests.rs` checks the SMAD formulas by hand (`smad_by_hand`), and `sizing/tests/series.rs` that a sized design passes the forward energy balance (`sized_design_passes_every_judged_operation`). Sources: [sizing.rs](../../crates/lib/analysis/src/power/sizing.rs), [calculate.rs](../../crates/lib/analysis/src/power/sizing/calculate.rs).
+
+## power.thrust_balance — Energy balance while thrusting
+
+### What it answers
+
+Can the battery sustain the electrical load of a maneuver that fires over many orbits, such as a low-thrust orbit raise?
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Firing mode, base mode | Block durations (16) | Balance per maneuver | `dod` |
+| Duty, sunlit-only flag | Energy balance (11) to (13) | Approximation note | `energy_balance` |
+| Battery, generation | | | `depleted` |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Firing mode | — | — | `maneuvers/<ID>.toml`: `method = "propagated"` and `constraints.mode` | at least one such maneuver |
+| Sunlit-only flag | — | — | `constraints.sunlit_only` | false |
+| Duty | $u$ | 1 | `constraints.duty` | 1 |
+| Base mode | — | — | `analysis.power.base_mode`, else the first mode of the active sequence | needed when sunlit-only or $u<1$ |
+| Battery, generation, loads | — | — | As in `power.energy_balance` | same rules |
+
+### Equations
+
+The analysis maps each maneuver to a load pattern and runs the energy balance (11) to (13) on it. It does not propagate the maneuver or the thruster. The firing mode supplies the load during firing and the base mode the load when the thruster rests.
+
+- Continuous, unrestricted firing ($u=1$, not sunlit-only): the firing mode runs at all times.
+- Sunlit-only firing: the firing mode runs in sunlight and the base mode's eclipse load applies in eclipse. For $u<1$ the firing mode is still applied at full duty in sunlight (conservative, note `duty_as_full_sunlit`).
+- Unrestricted firing with $u<1$: one orbit becomes a firing block followed by a base-mode block (note `duty_as_block_per_orbit`). One contiguous block discharges the battery more deeply than firing spread over the orbit.
+
+The first two patterns use the attitude law of the mode of the analysis case for generation, and the block pattern the law of each block's mode when it has one. In the block pattern the block durations in s are
+
+```math
+t_\mathrm{on}=u\,T,\qquad t_\mathrm{base}=(1-u)\,T
+\tag{16}
+```
+
+where $T$ is the period (or the span of an orbit that does not repeat). A duty outside $0<u\le1$ is rejected, and a missing base mode (when needed) is an input error.
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `thrusts[].maneuver`, `mode`, `base_mode` | — | Maneuver, firing mode and rest mode |
+| `thrusts[].sunlit_only`, `duty`, `note` | 1 | Inputs used and the approximation applied |
+| `thrusts[].balance` | W, J, 1 | A complete energy-balance case: loads, margin, state of charge, checks, series |
+
+### Checks and verdicts
+
+| Check | Margin | Violation | Warning |
+|---|---|---|---|
+| `dod`, `energy_balance`, `depleted` | as in the energy balance | as in the energy balance | as in the energy balance |
+
+The pattern is evaluated as a continuous run over the span. The notes `duty_as_full_sunlit` and `duty_as_block_per_orbit` state which approximation was applied.
+
+### Worked example
+
+The stock demo returns `missing_inputs` because its maneuvers do not use numerical propagation. In a private copy, `RAISE` was changed to `method = "propagated"` with `constraints.mode = "DOWNLINK"` and `constraints.duty = 0.5`, and it keeps `sunlit_only = true`. The base mode is `NOMINAL` (the first mode of the sequence). The note is `duty_as_full_sunlit`, so `DOWNLINK` is applied fully in sunlight: 18.72275 W in sunlight and 8.58985 W in eclipse (the eclipse load of `NOMINAL`).
+
+| Quantity | Equation | Value |
+|---|---|---|
+| Average load: $0.63879\times18.72275+0.36121\times8.58985$ (sunlit fraction 0.63879) | — | 15.0626 W |
+| Average generation of the nadir-pointing top-level law | (10) | 10.8247 W |
+| Average balance $10.8247-15.0626$, per orbit $-4.2379\times5738.99$ (before battery losses) | — | $-4.2379$ W, $-24\,322$ J |
+| Energy margin per orbit with battery efficiencies (discharge divided by 0.97, charge times 0.95) | (13) | $-25\,497.77$ J |
+
+The battery empties, and the `dod`, `energy_balance` and `depleted` checks all report violations.
+
+### Limits
+
+- This electrical proxy does not propagate the maneuver and does not follow individual pulses.
+- With sunlit-only firing a duty below 1 is treated as full duty in sunlight, which overstates the load. With unrestricted firing the contiguous block is a conservative case.
+- The load pattern is the same in every orbit, so a gradual change of orbit during the burn is not seen.
+
+### Verification and source
+
+`thrust_balance/tests.rs` checks that sunlit-only firing fires in sunlight and rests in eclipse, and that a duty below 1 gives a block sequence whose average load equals the duty-weighted load (`duty_runs_a_block_sequence_with_the_average_load`). Sources: [thrust_balance.rs](../../crates/lib/analysis/src/power/thrust_balance.rs), [thrust.rs](../../crates/app/projection/src/power/thrust.rs).
+
+## References
+
+- James R. Wertz and Wiley J. Larson, eds., *Space Mission Analysis and Design*, 3rd edition, Microcosm Press and Kluwer Academic Publishers, 1999. The power sizing equations (15) follow its form.
+- Oliver Montenbruck and Eberhard Gill, *Satellite Orbits: Models, Methods and Applications*, Springer, 2000. Section 3.4.2 gives the conical shadow model used in (7) to (9).
+- [Power sizing and design settings](../model.md#55-reverse-computed-power-sizing-powersizing) in the data model.

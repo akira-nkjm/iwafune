@@ -21,7 +21,7 @@ pub struct BudgetRequest {
 
 /// 1 種類のバジェット（配分 `budget/allocation.toml` と現状の比較）。
 /// 入力が足りなければ `missing` に並べ、数えられなかった欄（`total`・`margin`・`verdict`・`rows`・`modes`・`propellant`）は空にする（解析と同じくエラーにしない）。
-/// 質量の `total`・`margin`・`verdict`・`fill` は乾燥（部品だけ。推薬を含まない）の値で、推薬込みは `propellant`。
+/// 質量の `total`・`margin`・`verdict`・`fill` は乾燥（部品とハーネスの暫定見積もり。推薬を含まない）の値で、推薬込みは `propellant`。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct BudgetView {
     pub kind: BudgetKind,
@@ -54,6 +54,10 @@ pub struct BudgetView {
     pub modes: Vec<BudgetRow>,
     /// 質量の推薬（質量のときだけ。ほかの種類と、部品を数えられなかったときは null）
     pub propellant: Option<BudgetPropellant>,
+    /// データ量の計算で使った保持期間。データ量以外と、数えられなかったときは null。
+    pub retention: Option<QuantityView>,
+    /// ハーネスの記録が無い場合の質量の暫定見積もり。乾燥と推薬込みの合計に含む。
+    pub harness_allowance: Option<QuantityView>,
     /// 値を計算した解析（例: `"structure.mass_properties"`）
     pub analysis: String,
     /// 計算に使ったモード（電力・データのとき）
@@ -115,6 +119,10 @@ pub enum BudgetPropellant {
         loaded: QuantityView,
         /// 推薬込み（wet）の合計・余裕・判定・塗りの比
         wet: Box<BudgetTotal>,
+        /// タンクごとの積む推薬と容積の余裕（`propulsion.propellant` の `tanks`。入力のタンクの順。タンクが無ければ省略。合計は `loaded`）
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(optional, as = "Option<Vec<BudgetPropellantTank>>")]
+        tanks: Vec<BudgetPropellantTank>,
     },
     /// 推進系が無い（マヌーバも推進系の部品も無い）ので数えない
     NoPropulsion,
@@ -125,6 +133,21 @@ pub enum BudgetPropellant {
         /// 解析の誤りの文
         message: String,
     },
+}
+
+/// 質量のバジェットの推薬のうちタンク 1 つの分（`BudgetPropellant::Counted.tanks`）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct BudgetPropellantTank {
+    /// タンクの部品の ID
+    pub id: String,
+    /// 推薬の名前
+    pub propellant: Option<String>,
+    /// このタンクに積む推薬（マヌーバとアンロードの分）
+    pub loaded: QuantityView,
+    /// タンクに入れられる推薬の質量（容積 × 密度。密度が無ければ null）
+    pub capacity: Option<QuantityView>,
+    /// 容積の余裕（比。`display` は `"10.0 %"`。判定できなければ null）
+    pub margin: Option<QuantityView>,
 }
 
 /// 合計と上限の比較（推薬込みの合計など）。

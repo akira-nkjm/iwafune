@@ -56,7 +56,7 @@ pub const FLATTENING_EARTH: f64 = 1.0 / 298.257_223_563;
 pub const SECONDS_PER_DAY: f64 = 86_400.0;
 /// ユリウス世紀 [s]
 pub const SECONDS_PER_JULIAN_CENTURY: f64 = 36_525.0 * SECONDS_PER_DAY;
-/// 平均太陽日に対する恒星年の太陽の平均運動 [rad/s]（太陽同期軌道の RAAN 回転率 = 360°/365.2422 日）
+/// 回帰年に基づく太陽の平均運動 [rad/s]（太陽同期軌道の RAAN 回転率 = 360°/365.2422 日）
 pub const SUN_MEAN_MOTION: f64 = core::f64::consts::TAU / (365.242_2 * SECONDS_PER_DAY);
 /// 地磁気の北磁極（双極子軸の北端）の地理緯度 [deg]（IGRF-13, 2020 年）
 pub const GEOMAG_NORTH_POLE_LAT_DEG: f64 = 80.65;

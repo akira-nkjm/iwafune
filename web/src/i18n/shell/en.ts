@@ -1,3 +1,4 @@
+import { plural } from "../plural";
 import type { shellJa } from "./ja";
 
 export const shellEn: typeof shellJa = {
@@ -40,12 +41,15 @@ export const shellEn: typeof shellJa = {
     groupParts: "Parts",
     groupNets: "Nets",
     groupModes: "Modes",
-    diagTitle: (errors: number, warnings: number) => `${errors} errors · ${warnings} warnings`,
+    diagTitle: (errors: number, warnings: number) =>
+      `${plural(errors, "error")} · ${plural(warnings, "warning")}`,
     diagLabel: (errors: number, warnings: number) =>
-      `Diagnostics: ${errors} errors, ${warnings} warnings`,
+      `Diagnostics: ${plural(errors, "error")}, ${plural(warnings, "warning")}`,
     errors: (n: number) => `Errors ${n}`,
     warnings: (n: number) => `Warnings ${n}`,
     offline: "Cannot reach the server",
+    sessionRequired: "GUI session required",
+    sessionInstructions: "Open the URL printed by fune gui in the terminal.",
     history: "Change history",
     historyTitle: "Changes in this session",
     historyEmpty: "No changes yet",
@@ -71,7 +75,7 @@ export const shellEn: typeof shellJa = {
   },
   ops: {
     changed: (files: string) => `Changed: ${files}`,
-    warnings: (n: number) => `${n} warnings`,
+    warnings: (n: number) => plural(n, "warning"),
     conflict: "The design changed elsewhere",
     conflictDetail: "Reloaded the latest design. Please try again.",
     failed: (summary: string) => `${summary}: failed`,
@@ -91,6 +95,17 @@ export const shellEn: typeof shellJa = {
     noText: "No display text returned",
     setSummary: (path: string, text: string) => `${path} = ${text}`,
     byState: "by state",
+    unsetChoice: "— (unset)",
+    noCandidates: "No candidates",
+    // 欄では直せない値の型ごとの説明（`AttrReadOnlyReason`）
+    readOnly: {
+      vector: "A 3-component vector. Edit it with `fune set` or in TOML.",
+      quaternion: "A quaternion. Edit it with `fune set` or in TOML.",
+      tensor: "A 3x3 tensor. Edit it with `fune set --json` or in TOML.",
+      range: "A range. Edit it with `fune set` or in TOML.",
+      curve: "A curve. Edit it with `fune set` or in TOML.",
+      table: "A reference to a table. Edit it with `fune set` or in TOML.",
+    },
   },
   verdict: { ok: "OK", warning: "Caution", violation: "Violation" },
 };

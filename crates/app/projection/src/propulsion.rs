@@ -3,7 +3,7 @@
 //! マヌーバの入力に写すだけで、遷移が無ければ解析が空の結果を返す。RCS のアンロードは ΔV バジェットだけが使う）と
 //! `propulsion.mass_properties`（質量特性の入力も足す）。
 //!
-//! - 数値伝搬（`propagated`）のマヌーバは `[constraints]` を `ThrustConstraints` に写し、無視した制約にしない。
+//! - 数値伝播（`propagated`）のマヌーバは `[constraints]` を `ThrustConstraints` に写し、無視した制約にしない。
 //!   スラスタが無ければ不足の入力にする。
 //!
 //! - 軌道は前提条件の軌道（`conditions/orbit.toml`）、マヌーバは `Design::ordered_maneuvers` の実行の順。
@@ -38,6 +38,7 @@ use sat_units::typed::{
 };
 
 mod launch_window;
+pub mod tank_refs;
 pub use launch_window::launch_window;
 
 /// 設計の区分 → 解析の区分。
@@ -152,7 +153,9 @@ fn input(ctx: &Context<'_>, with_unloading: bool) -> Result<PropulsionInput, Mis
         .collect();
     let thrusters = thrusters(ctx, &ordered, &mut m);
     let tanks = tanks(ctx, &mut m);
-    let (unloading, unloading_note) = if with_unloading {
+    let thruster_tanks = tank_refs::thruster_tanks(ctx, &mut m);
+    // RCS のスラスタがタンクを名指していれば、アンロードの推薬をそのタンクに数えるので、ΔV バジェット以外の解析にも入力を付ける
+    let (unloading, unloading_note) = if with_unloading || tank_refs::rcs_names_tank(ctx) {
         unloading(ctx)
     } else {
         (None, None)
@@ -163,6 +166,7 @@ fn input(ctx: &Context<'_>, with_unloading: bool) -> Result<PropulsionInput, Mis
             dry_mass: dry?,
             thrusters,
             tanks,
+            thruster_tanks,
             maneuvers,
             dv_margin: s.and_then(|s| s.dv_margin).map(Fraction::new),
             residual_fraction: s.and_then(|s| s.residual_fraction).map(Fraction::new),
@@ -297,7 +301,7 @@ fn flyby_inputs(x: &Maneuver, m: &mut MissingInputs) -> Option<Vec<FlybyInput>> 
     Some(out)
 }
 
-/// 数値伝搬で効く制約（`[constraints]`）。
+/// 数値伝播で効く制約（`[constraints]`）。
 fn thrust_constraints(x: &Maneuver) -> ThrustConstraints {
     let c = &x.constraints;
     ThrustConstraints {
@@ -308,7 +312,7 @@ fn thrust_constraints(x: &Maneuver) -> ThrustConstraints {
     }
 }
 
-/// 数値伝搬のマヌーバがあるか（あればほかの解析がマヌーバの順の軌道の推移を使う）。
+/// 数値伝播のマヌーバがあるか（あればほかの解析がマヌーバの順の軌道の推移を使う）。
 pub fn has_propagated(ctx: &Context<'_>) -> bool {
     ctx.design
         .maneuvers

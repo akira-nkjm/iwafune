@@ -1,0 +1,12 @@
+label     = "Star tracker Moon exclusion"
+statement = "The Moon shall not intrude into the star tracker field of view."
+quantity  = "Dimensionless"
+source    = "sys_judgement"
+
+[constraint]
+kind  = "at_most"
+value = { value = 0.0, unit = "%" }
+
+[verify]
+analysis = "aocs.sensor_fov"
+check    = "intrusion:STT:moon"

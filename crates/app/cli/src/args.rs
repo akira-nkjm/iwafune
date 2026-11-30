@@ -90,15 +90,19 @@ pub enum Command {
     /// With DIR, creates that directory (parents included) and the project inside it; the project name is the last part of DIR.
     /// Without DIR, creates the project in the current directory (or in -C <dir>); the name is the directory's name.
     /// --name sets the project name in either form. An existing directory is used unless it already has fune.toml.
-    /// Examples: fune init sample | fune init | fune init --name mysat | fune init path/to/sample --name mysat
+    /// With --demo, creates the demo 6U satellite bundled into this binary instead of an empty project (the same files as fixtures/demo-6u in the repository). It keeps its own project name, so --name cannot be combined with it, and it refuses to write if fune.toml or any file it would write already exists.
+    /// Examples: fune init sample | fune init | fune init --name mysat | fune init path/to/sample --name mysat | fune init my-demo --demo
     Init {
         /// Directory to create the project in (default: the current directory)
         // 全体の `-C`（id は `dir`）と衝突しないよう、フィールド名は `directory` にする
         #[arg(value_name = "DIR")]
         directory: Option<PathBuf>,
         /// Project name (default: the name of the directory)
-        #[arg(long, value_name = "NAME")]
+        #[arg(long, value_name = "NAME", conflicts_with = "demo")]
         name: Option<String>,
+        /// Create the bundled demo 6U satellite instead of an empty project
+        #[arg(long)]
+        demo: bool,
     },
     /// Check the design data (exit code 1 on errors)
     Check {
@@ -107,6 +111,9 @@ pub enum Command {
         deny_warnings: bool,
     },
     /// Start the GUI (a local HTTP server) and open it in the browser
+    ///
+    /// By default the API requires a fresh launch token. Set FUNE_GUI_TOKEN to a fixed URL-safe
+    /// token for development or scripts. API clients use Authorization: Bearer <token>.
     ///
     /// The API can write design files, so requests whose Host header is not on the allow list are rejected with 403 (host_not_allowed)
     /// (a DNS rebinding defence). Allowed: localhost, 127.0.0.1, [::1] (any port),
@@ -125,6 +132,9 @@ pub enum Command {
         /// Do not open the browser
         #[arg(long)]
         no_open: bool,
+        /// Disable GUI token authentication (any client that can reach the API can read and edit the project)
+        #[arg(long)]
+        no_token: bool,
     },
     /// Project overview
     Status,
@@ -235,7 +245,7 @@ pub enum Command {
     /// Report export: tables and figures for a Typst design document
     #[command(subcommand)]
     Report(ReportCmd),
-    /// External data (DE440 ephemeris)
+    /// External data (DE440 ephemeris, space weather)
     #[command(subcommand)]
     Data(DataCmd),
     /// Replace this fune binary with the latest release (or a given version)
@@ -295,8 +305,13 @@ pub enum UnitsCmd {
 pub enum DataCmd {
     /// State of the cached data
     Status,
-    /// Fetch data into the cache (e.g. `fune data fetch de440` (needs gh), `fune data fetch space_weather` (needs curl))
-    Fetch { id: String },
+    /// Fetch data into the cache (e.g. `fune data fetch de440` (needs gh), `fune data fetch space_weather` (needs curl), `fune data fetch radiation` for the trapped-radiation data set)
+    Fetch {
+        id: String,
+        /// Install from a directory that holds the files (named as in the release) instead of fetching; size and SHA-256 are checked as for a fetch
+        #[arg(long)]
+        from: Option<std::path::PathBuf>,
+    },
     /// Look up space weather (F10.7, Ap) for a date (e.g. `fune data space-weather 2003-10-29`)
     SpaceWeather {
         /// ISO 8601 epoch (a date alone is fine)

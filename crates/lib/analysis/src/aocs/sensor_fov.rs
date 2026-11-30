@@ -19,7 +19,7 @@ use crate::spec::{
 use sat_astro::ephem::{Body, CentralBody};
 use sat_astro::math::Vec3;
 use sat_astro::shadow::occulted_by;
-use sat_astro::timeline::{self, TimelineSample, TimelineSpec, Window, windows};
+use sat_astro::timeline::{self, TimelineSample, TimelineSpec, Window, sample_weighted_windows};
 use sat_units::typed::{Angle, Fraction, Qty, Time};
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +53,18 @@ pub struct SensorFovSensor {
     /// 侵入してよい時間の割合の上限（0〜1）。省略時は侵入があれば警告
     #[serde(default)]
     pub max_intrusion_fraction: Option<Fraction>,
+    /// 天体ごとの、侵入してよい時間の割合の上限（0〜1）。与えた天体は、その天体だけの判定（`intrusion:<センサ>:<天体>`）に使う。
+    /// 省略した天体は、侵入があれば警告
+    #[serde(default)]
+    pub max_intrusion_by_target: Vec<SensorFovTargetLimit>,
+}
+
+/// 天体 1 つの侵入の割合の上限。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SensorFovTargetLimit {
+    pub target: SensorFovTarget,
+    pub max_fraction: Fraction,
 }
 
 /// 禁止角を調べる天体。
@@ -66,9 +78,10 @@ pub enum SensorFovTarget {
 }
 
 impl SensorFovTarget {
-    const ALL: [SensorFovTarget; 3] = [Self::Sun, Self::EarthLimb, Self::Moon];
+    pub const ALL: [SensorFovTarget; 3] = [Self::Sun, Self::EarthLimb, Self::Moon];
 
-    fn key(self) -> &'static str {
+    /// 判定のキーと時系列のキーに使う天体の名前。
+    pub fn key(self) -> &'static str {
         match self {
             Self::Sun => "sun",
             Self::EarthLimb => "earth_limb",
@@ -130,7 +143,7 @@ pub struct SensorFovTargetResult {
     pub intrusion_fraction: Fraction,
     /// 最長の侵入
     pub longest_intrusion: Qty<Time>,
-    /// 侵入の区間（端はサンプル時刻）
+    /// 侵入の区間（端は隣り合うサンプルの時刻の中点か、観測期間の端）
     pub windows: Vec<Window>,
 }
 
@@ -169,7 +182,7 @@ impl Analysis for SensorFov {
             .sensors
             .iter()
             .zip(&sensors)
-            .map(|(s, r)| verdict(s, r))
+            .flat_map(|(s, r)| checks_for(s, r))
             .collect();
         Ok(SensorFovOutput {
             sensors,
@@ -197,7 +210,11 @@ fn validate(s: &SensorFovSensor) -> Result<(), AnalysisError> {
             ensure_non_negative(&format!("Sensor {} {what}", s.id), a.value())?;
         }
     }
-    if let Some(f) = s.max_intrusion_fraction {
+    let limits = s
+        .max_intrusion_fraction
+        .into_iter()
+        .chain(s.max_intrusion_by_target.iter().map(|l| l.max_fraction));
+    for f in limits {
         ensure_fraction(
             &format!("Sensor {} intrusion fraction limit", s.id),
             f.value(),
@@ -273,7 +290,7 @@ fn evaluate_sensor(
             .map(|(&a, &c)| c && a < exclusion.value())
             .collect();
         any.iter_mut().zip(&flags).for_each(|(a, &f)| *a |= f);
-        let w = windows(t, &flags);
+        let w = sample_weighted_windows(t, &flags);
         targets.push(SensorFovTargetResult {
             target,
             exclusion,
@@ -289,39 +306,61 @@ fn evaluate_sensor(
         targets,
         // 侵入の割合は周回で区切らず、全期間で数える
         intrusion_fraction: time_fraction(t, &any, &[]),
-        intrusions: windows(t, &any),
+        intrusions: sample_weighted_windows(t, &any),
     }
 }
 
+/// センサ 1 つの判定: 全天体を合わせた侵入（`intrusion:<センサ>`）と、禁止角を与えた天体ごとの侵入（`intrusion:<センサ>:<天体>`）。
+fn checks_for(s: &SensorFovSensor, r: &SensorFovResult) -> Vec<Check> {
+    let mut checks = vec![verdict(s, r)];
+    for t in &r.targets {
+        let limit = s
+            .max_intrusion_by_target
+            .iter()
+            .find(|l| l.target == t.target)
+            .map(|l| l.max_fraction);
+        checks.push(intrusion_check(
+            &sat_checkkey::sensor_target_intrusion(&s.id, t.target.key()),
+            &format!("{} {} exclusion angle", s.id, t.target.key()),
+            t.intrusion_fraction,
+            limit,
+        ));
+    }
+    checks
+}
+
+/// 全天体を合わせた侵入の判定。
 fn verdict(s: &SensorFovSensor, r: &SensorFovResult) -> Check {
-    let key = sat_checkkey::sensor_intrusion(&s.id);
-    let label = format!("{} exclusion angle", s.id);
-    let pct = quantity_text::<Fraction>(r.intrusion_fraction.value());
+    intrusion_check(
+        &sat_checkkey::sensor_intrusion(&s.id),
+        &format!("{} exclusion angle", s.id),
+        r.intrusion_fraction,
+        s.max_intrusion_fraction,
+    )
+}
+
+/// 侵入の割合を上限と比べる。上限が無ければ、侵入があるときは警告（違反にはしない）。
+fn intrusion_check(key: &str, label: &str, fraction: Fraction, limit: Option<Fraction>) -> Check {
+    let pct = quantity_text::<Fraction>(fraction.value());
     // 余裕 = 上限 / 侵入の割合 − 1（上限が無い・侵入が無ければ余裕を持たない）
-    let margin = s
-        .max_intrusion_fraction
-        .and_then(|max| ratio_margin(max.value(), r.intrusion_fraction.value()));
-    let (v, msg) = match s.max_intrusion_fraction {
-        Some(max) if r.intrusion_fraction <= max => (
-            Verdict::Ok,
-            format!(
+    let margin = limit.and_then(|max| ratio_margin(max.value(), fraction.value()));
+    let (v, msg) = match limit {
+        Some(max) => {
+            let v = if fraction <= max {
+                Verdict::Ok
+            } else {
+                Verdict::Violation
+            };
+            let text = format!(
                 "Intrusion {pct} (limit {})",
                 quantity_text::<Fraction>(max.value())
-            ),
-        ),
-        Some(max) => (
-            Verdict::Violation,
-            format!(
-                "Intrusion {pct} (limit {})",
-                quantity_text::<Fraction>(max.value())
-            ),
-        ),
-        None if r.intrusion_fraction.value() > 0.0 => {
-            (Verdict::Warning, format!("Intrusion {pct}"))
+            );
+            (v, text)
         }
+        None if fraction.value() > 0.0 => (Verdict::Warning, format!("Intrusion {pct}")),
         None => (Verdict::Ok, "No intrusion".to_owned()),
     };
-    Check::new(&key, &label, v, msg).with_ratio_margin(margin)
+    Check::new(key, label, v, msg).with_ratio_margin(margin)
 }
 
 #[cfg(test)]

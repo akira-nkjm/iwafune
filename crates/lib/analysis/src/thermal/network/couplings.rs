@@ -8,22 +8,17 @@
 //! 外殻の 6 面と節点の対応は、外面の法線（機体座標の ±X・±Y・±Z）と面積（箱の面の面積に近いもの）から決める。
 //! 6 面が 1 つずつの別の節点に決まらないときは外殻の放射を使わず、理由を出力に残す（誤りにはしない）。
 
+use super::enclosure_faces::face_nodes;
 use super::mount_contact::{ThermalContactPair, ThermalContactUsed};
 use super::mounts::{MountConductance, MountLinks};
-use super::view_factors::{ThermalViewFactorPair, ThermalViewFactorsUsed};
-use super::{ThermalNetwork, ThermalRadiativeLink, ThermalSurface};
+use super::view_factors::{CellMatrix, ThermalViewFactorPair, ThermalViewFactorsUsed};
+use super::{ThermalNetwork, ThermalRadiativeLink};
 use crate::spec::AnalysisError;
-use crate::thermal::enclosure::{BoxExchange, ThermalEnclosure, box_exchange};
-use sat_astro::math::Vec3;
+use crate::thermal::enclosure::{ThermalEnclosure, box_exchange};
 use sat_astro::view_factor::BOX_FACES;
 use sat_units::typed::{Area, Qty, ThermalConductance};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-
-/// 面の法線が軸と一致するとみなす余弦の下限（約 2.6°）。
-const FACE_NORMAL_COS: f64 = 0.999;
-/// 外面の面積を箱の面の面積とみなす相対許容差。
-const FACE_AREA_TOLERANCE: f64 = 0.05;
 
 /// 結合の出どころ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,8 +151,16 @@ fn explicit<T>(
     Ok(out)
 }
 
-/// 優先順位に従って、使う結合を決める。
+/// 優先順位に従って、使う結合を決める（升への配り方を使わない呼び出し。試験用）。
+#[cfg(test)]
 pub(super) fn resolve(net: &ThermalNetwork) -> Result<ThermalCouplings, AnalysisError> {
+    Ok(resolve_with_cells(net)?.0)
+}
+
+/// [`resolve`] に、形態係数の値のまま残った放射の対のうち、板を升に分けた端がある対の升への配り方を加えたもの。
+pub(super) fn resolve_with_cells(
+    net: &ThermalNetwork,
+) -> Result<(ThermalCouplings, BTreeMap<Pair, CellMatrix>), AnalysisError> {
     let MountLinks {
         conductive: mount_cond,
         radiative: mount_rad,
@@ -172,7 +175,7 @@ pub(super) fn resolve(net: &ThermalNetwork) -> Result<ThermalCouplings, Analysis
     let mut rad = mounted(&mount_rad, |l: &ThermalRadiativeLink| {
         (&l.a, &l.b, l.exchange_area.value())
     });
-    let (view_factors, mut view_details) = apply_view_factors(net, &mut rad)?;
+    let (view_factors, mut view_details, mut view_cells) = apply_view_factors(net, &mut rad)?;
     let enclosure = match &net.enclosure {
         Some(e) => Some(apply_enclosure(net, e, &mut rad)?),
         None => None,
@@ -186,7 +189,12 @@ pub(super) fn resolve(net: &ThermalNetwork) -> Result<ThermalCouplings, Analysis
     for (p, v) in explicit_rad {
         rad.insert(p, (v, ThermalCouplingSource::Explicit));
     }
-    Ok(ThermalCouplings {
+    // 明示・外殻の値に置き換えられた対は、升への配り方も使わない
+    view_cells.retain(|p, _| {
+        rad.get(p)
+            .is_some_and(|(_, source)| *source == ThermalCouplingSource::ViewFactor)
+    });
+    let couplings = ThermalCouplings {
         conductive: cond
             .into_iter()
             .map(|((a, b), (v, source))| ThermalConductanceUsed {
@@ -202,25 +210,24 @@ pub(super) fn resolve(net: &ThermalNetwork) -> Result<ThermalCouplings, Analysis
         view_factors,
         mount_contact,
         plates: Vec::new(),
-    })
+    };
+    Ok((couplings, view_cells))
 }
 
 type Table = BTreeMap<Pair, (f64, ThermalCouplingSource)>;
 
-/// 形態係数の値を表へ入れる（値を出した対の取付の既定値を置き換える）。要約と、対ごとの内訳を返す。
-fn apply_view_factors(
-    net: &ThermalNetwork,
-    rad: &mut Table,
-) -> Result<
-    (
-        Option<ThermalViewFactorsUsed>,
-        BTreeMap<Pair, ThermalViewFactorPair>,
-    ),
-    AnalysisError,
-> {
-    let mut details = BTreeMap::new();
+/// 形態係数の値の要約・対ごとの内訳・板の升への配り方。
+type ViewApplied = (
+    Option<ThermalViewFactorsUsed>,
+    BTreeMap<Pair, ThermalViewFactorPair>,
+    BTreeMap<Pair, CellMatrix>,
+);
+
+/// 形態係数の値を表へ入れる（値を出した対の取付の既定値を置き換える）。要約と、対ごとの内訳と、板の升への配り方を返す。
+fn apply_view_factors(net: &ThermalNetwork, rad: &mut Table) -> Result<ViewApplied, AnalysisError> {
+    let (mut details, mut cells) = (BTreeMap::new(), BTreeMap::new());
     let Some(v) = &net.view_factors else {
-        return Ok((None, details));
+        return Ok((None, details, cells));
     };
     let found = super::view_factors::resolve(net, v)?;
     for (p, value) in found.pairs {
@@ -228,9 +235,12 @@ fn apply_view_factors(
             p.clone(),
             (value.exchange_m2, ThermalCouplingSource::ViewFactor),
         );
-        details.insert(p, value.detail);
+        details.insert(p.clone(), value.detail);
+        if let Some(c) = value.cells {
+            cells.insert(p, c);
+        }
     }
-    Ok((Some(found.used), details))
+    Ok((Some(found.used), details, cells))
 }
 
 /// 使った放射の一覧。形態係数の値のまま残った対にだけ内訳を付ける（外殻・明示が置き換えた対には付けない）。
@@ -306,7 +316,7 @@ fn apply_enclosure(
                 .to_owned(),
         ));
     };
-    let nodes = match face_nodes(&net.surfaces, &exchange) {
+    let nodes = match face_nodes(&net.surfaces, &exchange, e) {
         Ok(n) => n,
         Err(note) => return Ok(not_applied(&note)),
     };
@@ -331,56 +341,6 @@ fn apply_enclosure(
             .collect(),
         view_factors: exchange.view_factors.clone(),
     })
-}
-
-/// 箱の面の外向き法線（`BOX_FACES` の順）。
-fn face_normal(i: usize) -> Vec3 {
-    let mut v = [0.0; 3];
-    v[i / 2] = if i.is_multiple_of(2) { 1.0 } else { -1.0 };
-    Vec3::new(v[0], v[1], v[2])
-}
-
-/// 6 面を担う節点。面ごとに、法線がその面を向き面積が箱の面に近い外面の節点が 1 つに決まり、
-/// 6 面の節点がすべて異なるときだけ `Ok`。そうでなければ理由（英文）を返す。
-fn face_nodes(surfaces: &[ThermalSurface], exchange: &BoxExchange) -> Result<Vec<String>, String> {
-    let mut nodes: Vec<String> = Vec::with_capacity(6);
-    for i in 0..6 {
-        let want = exchange.area_m2[i];
-        let mut found: Vec<&str> = surfaces
-            .iter()
-            .filter(|s| {
-                let area = s.area.value() * f64::from(s.count);
-                s.normal
-                    .normalized()
-                    .is_some_and(|n| n.dot(face_normal(i)) >= FACE_NORMAL_COS)
-                    && (area - want).abs() <= FACE_AREA_TOLERANCE * want
-            })
-            .map(|s| s.node.as_str())
-            .collect();
-        found.sort_unstable();
-        found.dedup();
-        match found.as_slice() {
-            [node] => nodes.push((*node).to_owned()),
-            [] => {
-                return Err(format!(
-                    "No outer surface node was found for the {} face of the box",
-                    BOX_FACES[i]
-                ));
-            }
-            _ => {
-                return Err(format!(
-                    "The {} face of the box matches several nodes",
-                    BOX_FACES[i]
-                ));
-            }
-        }
-    }
-    let mut sorted = nodes.clone();
-    sorted.sort_unstable();
-    if sorted.windows(2).any(|w| w[0] == w[1]) {
-        return Err("Two faces of the box belong to the same node".to_owned());
-    }
-    Ok(nodes)
 }
 
 #[cfg(test)]

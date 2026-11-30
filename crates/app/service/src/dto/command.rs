@@ -119,6 +119,8 @@ pub enum CommandText {
     CatalogLocalAdd(super::CatalogLocalAddText),
     /// `fune link add <ID> --direction down --part STX --band s_band`（`analysis/comm.toml` に回線を足す。同じ名前があれば拒む）
     LinkAdd(super::LinkAddText),
+    /// `fune case set <ID> --label … --mode … --beta "60 deg" …`（`cases/<ID>.toml` を作る。あれば丸ごと置き換え、書かなかった欄は無くなる）
+    CaseSet(super::CaseSetText),
     /// `fune project set <フィールド> <値>`・`fune project unset <フィールド>`（fune.toml の `[project]`）
     ProjectSet(super::ProjectSetText),
 }
@@ -250,6 +252,10 @@ pub struct AttrAddText {
     pub unit_vector: bool,
     /// 視野の半角のとき、どの方向の属性のまわりの視野か
     pub fov_axis: Option<String>,
+    /// 文字列の値が指す先（`part`）。あれば画面は候補から選ばせる
+    pub references: Option<String>,
+    /// `references = "part"` の候補を絞る部品の役割（CLI は `--reference-roles a,b` を分けたもの）
+    pub reference_roles: Vec<String>,
     /// 画面で並べる系（`basic`・`mass`・`power`・…）
     pub section: Option<String>,
 }
@@ -275,7 +281,7 @@ pub struct KindAddText {
     pub ports: Vec<String>,
 }
 
-/// 季節解析のケースにする標本。
+/// 季節解析のケースにするサンプル。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum EclipseCaseAt {
@@ -283,7 +289,7 @@ pub enum EclipseCaseAt {
     BetaMin,
 }
 
-/// 太陽距離のケースにする標本（太陽を回る軌道の、ミッション期間の中の最小・最大）。
+/// 太陽距離のケースにするサンプル（太陽を回る軌道の、ミッション期間の中の最小・最大）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum SunDistanceCaseAt {

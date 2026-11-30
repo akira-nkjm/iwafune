@@ -95,7 +95,7 @@ pub enum KpiKey {
     ManeuversEnd,
     /// 寿命初期から末期への重心の移動
     ComShift,
-    /// 噴射中の最大 DoD（数値伝搬のマヌーバのうち最大）
+    /// 噴射中の最大 DoD（数値伝播のマヌーバのうち最大）
     ThrustMaxDod,
     /// 打ち上げ適合の最小の余裕（質量・包絡・固有振動数のうち最小）
     LaunchFitMargin,
@@ -115,6 +115,16 @@ pub enum KpiKey {
     GreatestEarthDistance,
     /// 放射線の総線量の余裕の最小（許容線量を持つ部品のうち最小）
     TotalDoseMargin,
+}
+
+impl KpiKey {
+    /// キーの綴り（serde が書き出す snake_case。設計書の値の項目 `kpi.<解析 ID>.<キー>` や JSON の `key` と同じ。**綴りの唯一の定義**）。
+    pub fn wire_name(self) -> Option<String> {
+        match serde_json::to_value(self) {
+            Ok(serde_json::Value::String(name)) => Some(name),
+            _ => None,
+        }
+    }
 }
 
 /// KPI の定義（`GET /analyses` の `AnalysisEntry.kpis`。結果が届く前に名前を並べるのに使う）。
@@ -264,5 +274,18 @@ mod tests {
             acknowledged: None,
         };
         assert!(none.ok_share().is_none());
+    }
+}
+
+#[cfg(test)]
+mod wire_name_tests {
+    use super::KpiKey;
+
+    #[test]
+    fn wire_name_is_the_snake_case_spelling() {
+        assert_eq!(
+            KpiKey::LongestEclipse.wire_name().as_deref(),
+            Some("longest_eclipse")
+        );
     }
 }

@@ -253,7 +253,7 @@ fn span_fallback(f: SpanFallback) -> AnalysisLabel {
     }
 }
 
-fn link_direction(d: LinkBudgetDirection) -> AnalysisLabel {
+pub(crate) fn link_direction(d: LinkBudgetDirection) -> AnalysisLabel {
     match d {
         LinkBudgetDirection::Uplink => label("アップリンク", "Uplink"),
         LinkBudgetDirection::Downlink => label("ダウンリンク", "Downlink"),
@@ -303,7 +303,7 @@ fn energy_balance_evaluation(e: EnergyBalanceEvaluation) -> AnalysisLabel {
 fn duration_timing(t: DurationTiming) -> AnalysisLabel {
     match t {
         DurationTiming::Fixed => label(
-            "開始を指定（食の出入りからの位置）",
+            "開始を指定（蝕の出入りからの位置）",
             "Start fixed (relative to an eclipse event)",
         ),
         DurationTiming::Windowed => label(
@@ -520,11 +520,17 @@ pub fn value_label(ty: &str, value: &str) -> Option<AnalysisLabel> {
         "WeatherSource" => parse(value).map(orbit::weather_source),
         "DragAreaSource" => parse(value).map(orbit::drag_area_source),
         "GeometrySpanBasis" => parse(value).map(orbit::geometry_span_basis),
+        "Species" => parse(value).map(orbit::species),
+        "SolarCondition" => parse(value).map(orbit::solar_condition),
         "DesignMarginSource" => parse(value).map(orbit::design_margin_source),
         "ShieldingSource" => parse(value).map(orbit::shielding_source),
         "DoseLegStatus" => parse(value).map(orbit::dose_leg_status),
         "DoseNotEvaluated" => parse(value).map(orbit::dose_not_evaluated),
         "DoseInterpolation" => parse(value).map(orbit::dose_interpolation),
+        "DoseGeometry" => parse(value).map(orbit::dose_geometry),
+        "NuclearAttenuation" => parse(value).map(orbit::nuclear_attenuation),
+        "DoseSettingSource" => parse(value).map(orbit::dose_setting_source),
+        "EnvironmentSource" => parse(value).map(orbit::environment_source),
         "DecayCondition" => orbit::decay_condition(value),
         "DvCategory" => parse(value).map(propulsion::category),
         "TransferMethod" => parse(value).map(propulsion::method),
@@ -622,7 +628,7 @@ pub fn orbit_model_check() -> (AnalysisLabel, AnalysisLabel) {
     (
         label("軌道のモデル", "Orbit model"),
         label(
-            "軌道は円制限三体問題（CR3BP）のラグランジュ点またはハロー軌道を、暦の 2 天体の位置と速度に載せたものです（力モデルの伝搬ではなく、太陽・月・惑星の摂動と太陽輻射圧は入りません）。軌道維持は見積もらないので、ΔV の余裕としてマヌーバに書いてください",
+            "軌道は円制限三体問題（CR3BP）のラグランジュ点またはハロー軌道を、暦の 2 天体の位置と速度に載せたものです（力モデルの伝播ではなく、太陽・月・惑星の摂動と太陽輻射圧は入りません）。軌道維持は見積もらないので、ΔV の余裕としてマヌーバに書いてください",
             "The orbit is a libration point or halo orbit of the circular restricted three-body problem (CR3BP) carried on the ephemeris positions and velocities of the two bodies (not a force-model propagation: third-body perturbations and solar radiation pressure are not included). Station keeping is not estimated, so write it as a delta-V allowance in a maneuver",
         ),
     )

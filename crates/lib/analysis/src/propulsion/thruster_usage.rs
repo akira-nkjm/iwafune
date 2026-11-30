@@ -1,7 +1,8 @@
 //! スラスタの使い方と定格（`propulsion.thruster_usage`）。
 //!
-//! - マージン込みの設計値の列（`propulsion.propellant` と同じ）から、スラスタごとに総インパルス `Σ m_p v_e`（= 推力 × 噴射時間）、
-//!   累積噴射時間、噴射回数（インパルス・有限燃焼は噴射の数、低推力は 1 マヌーバを 1 回の連続噴射として数える）を足す。
+//! - 数値伝播以外のマヌーバは、マージン込みの設計値の列（`propulsion.propellant` と同じ）から、スラスタごとに総インパルス `Σ m_p v_e`（= 推力 × 噴射時間）、
+//!   累積噴射時間、噴射回数（インパルス・有限噴射は噴射の数、低推力は 1 マヌーバを 1 回の連続噴射として数える）を足す。
+//! - 数値伝播のマヌーバは、伝播で積分した噴射時間と推薬（総インパルス = 推薬 × 排気速度）を使う。
 //! - 定格（総インパルス・累積噴射時間・噴射回数）があれば比の余裕 `定格 / 使う量 − 1` を判定する
 //!   （警告の幅 [`super::input::RATING_MARGIN_WARNING`]）。
 
@@ -79,9 +80,8 @@ impl Analysis for ThrusterUsage {
     const TITLE_EN: &'static str = "Thruster usage";
     const AREA: AnalysisArea = AnalysisArea::System(System::Propulsion);
     const KIND: AnalysisKind = AnalysisKind::Steady;
-    const DESCRIPTION: &'static str =
-        "スラスタごとの総インパルス・累積噴射時間・噴射回数を定格と比べる（ΔV はマージン込み）";
-    const DESCRIPTION_EN: &'static str = "Compares each thruster's total impulse, cumulative firing time and firing count with its rating (delta-V with margin)";
+    const DESCRIPTION: &'static str = "スラスタごとの総インパルス・累積噴射時間・噴射回数を定格と比べる（数値伝播では積分した使用量、他の方式では ΔV のマージン込み）";
+    const DESCRIPTION_EN: &'static str = "Compares each thruster's total impulse, cumulative firing time and firing count with its rating (integrated usage for propagated maneuvers, delta-V with margin for other methods)";
 
     type Input = PropulsionInput;
     type Output = ThrusterUsageOutput;
@@ -89,7 +89,11 @@ impl Analysis for ThrusterUsage {
     fn run(input: &Self::Input) -> Result<Self::Output, AnalysisError> {
         let opts = Options::design(input)?;
         let seq = run(input, opts)?;
-        let thrusters = input.thrusters.iter().map(|t| row(t, &seq)).collect();
+        let thrusters = input
+            .thrusters
+            .iter()
+            .map(|t| row(t, &seq))
+            .collect::<Result<_, _>>()?;
         Ok(ThrusterUsageOutput {
             thrusters,
             dv_margin: Fraction::new(opts.dv_scale - 1.0),
@@ -97,23 +101,43 @@ impl Analysis for ThrusterUsage {
     }
 }
 
-/// スラスタ 1 本の使い方（マヌーバの列 `seq` から）。
-fn row(t: &PropulsionThruster, seq: &Sequence<'_>) -> ThrusterUsageRow {
-    let legs: Vec<_> = seq
-        .legs
-        .iter()
-        .filter(|l| l.thruster.is_some_and(|x| x.id == t.id))
-        .collect();
-    let time: f64 = legs.iter().filter_map(|l| l.burn_time_s).sum();
-    let impulse = t.thrust.value() * time;
-    let firings: usize = legs
-        .iter()
-        .map(|l| match l.maneuver.method {
+/// スラスタ 1 本のマヌーバ・噴射回数・噴射時間・総インパルスを集計する。
+fn usage(
+    t: &PropulsionThruster,
+    seq: &Sequence<'_>,
+) -> Result<(Vec<String>, u32, f64, f64), AnalysisError> {
+    let mut maneuvers = Vec::new();
+    let mut firings = 0;
+    let mut estimated_time = 0.0;
+    let mut integrated_time = 0.0;
+    let mut integrated_impulse = 0.0;
+    for (i, leg) in seq.legs.iter().enumerate() {
+        if leg.thruster.is_none_or(|x| x.id != t.id) {
+            continue;
+        }
+        maneuvers.push(leg.maneuver.id.clone());
+        firings += match leg.maneuver.method {
             TransferMethod::LowThrust => 1,
-            _ => l.burns.len(),
-        })
-        .sum();
-    let firings = u32::try_from(firings).unwrap_or(u32::MAX);
+            _ => leg.burns.len(),
+        };
+        if let Some(flight) = seq.flights.get(i).and_then(Option::as_ref) {
+            integrated_time += flight.arc.firing_time_s;
+            integrated_impulse += flight.arc.propellant_kg * t.exhaust_velocity()?;
+        } else {
+            estimated_time += leg.burn_time_s.unwrap_or(0.0);
+        }
+    }
+    Ok((
+        maneuvers,
+        u32::try_from(firings).unwrap_or(u32::MAX),
+        estimated_time + integrated_time,
+        t.thrust.value() * estimated_time + integrated_impulse,
+    ))
+}
+
+/// スラスタ 1 本の使い方と定格の判定。
+fn row(t: &PropulsionThruster, seq: &Sequence<'_>) -> Result<ThrusterUsageRow, AnalysisError> {
+    let (maneuvers, firings, time, impulse) = usage(t, seq)?;
     let mut checks = Vec::new();
     let impulse_margin = rating(
         "total_impulse",
@@ -139,9 +163,9 @@ fn row(t: &PropulsionThruster, seq: &Sequence<'_>) -> ThrusterUsageRow {
         |n| n.to_string(),
         &mut checks,
     );
-    ThrusterUsageRow {
+    Ok(ThrusterUsageRow {
         id: t.id.clone(),
-        maneuvers: legs.iter().map(|l| l.maneuver.id.clone()).collect(),
+        maneuvers,
         total_impulse: Qty::from_raw(impulse),
         firing_time: Qty::from_raw(time),
         firings,
@@ -153,5 +177,5 @@ fn row(t: &PropulsionThruster, seq: &Sequence<'_>) -> ThrusterUsageRow {
         firings_margin,
         min_impulse_bit: t.min_impulse_bit,
         checks,
-    }
+    })
 }

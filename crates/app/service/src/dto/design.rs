@@ -61,6 +61,10 @@ pub struct DesignView {
     pub configurations: Vec<super::ConfigurationView>,
     /// 地上局（`conditions/ground/<ID>.toml`。ID 順。値は `settings`）
     pub stations: Vec<super::GroundStationView>,
+    /// 通信の回線（`analysis/comm.toml` の `[link.<名前>]`。名前順。開いて直す・消すための一覧）
+    pub links: Vec<super::LinkView>,
+    /// 通信の回線・解析ケースを足すダイアログの選択肢（候補の絞り込みは service が決める）
+    pub add_choices: super::AddChoices,
     /// 要求（`requirements/<ID>.toml`。ID 順）
     pub requirements: Vec<super::RequirementView>,
     /// 出典の台帳（`sources/<ID>.toml`。ID 順）
@@ -198,7 +202,7 @@ pub struct ModeTable {
     pub active_sequence: Option<String>,
 }
 
-/// 食の出入りからの位置の指定（開始の基準・並びの先頭の位置）。
+/// 蝕の出入りからの位置の指定（開始の基準・並びの先頭の位置）。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct ModeStartView {
     pub from: fune_model::design::StartFrom,
@@ -306,7 +310,7 @@ pub struct HarnessView {
 }
 
 /// 属性定義と種別定義（`GET /defs`）。
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct DefsView {
     pub attributes: Vec<AttributeDefView>,
     pub kinds: Vec<KindDefView>,
@@ -320,6 +324,10 @@ pub struct DefsView {
     pub mode_systems: Vec<sat_analysis::spec::System>,
     /// モードの表の部品ごとの列の出し方（系ごとと、`system` が null の設計のモードのページ。`mode_systems::mode_levels`）
     pub mode_levels: Vec<super::ModeLevelsView>,
+    /// 系統図で、最初は隠す系（指定なしの表示。`mode_systems::diagram_hidden_systems`）。信号・電力をつながない構造は隠す
+    pub diagram_hidden_systems: Vec<sat_analysis::spec::System>,
+    /// 設計のモードのページ（系を選ばない）が、足もとの合計を問い合わせる系（`mode_systems::totals_system`）。電力の合計の行
+    pub mode_totals_system: sat_analysis::spec::System,
 }
 
 /// 属性定義。
@@ -345,6 +353,8 @@ pub struct AttributeDefView {
     /// 組み込み（`fune_model::builtin`）なら true、プロジェクト独自（`defs/`）なら false
     pub builtin: bool,
     pub description: Option<String>,
+    /// 値を欄で直すときの入力の形（量・選択・参照・文字列・直せない理由。決めるのは `fixes::attr_input`）
+    pub input: super::AttrInput,
 }
 
 /// 種別定義。
@@ -528,4 +538,16 @@ pub struct ModeValuesView {
     pub available: Option<QuantityView>,
     pub margin: Option<QuantityView>,
     pub verdict: Option<sat_analysis::spec::Verdict>,
+}
+
+/// 通信の回線・解析ケースを足すダイアログの選択肢（`DesignView.add_choices`）。
+/// 部品・モード・フェーズは `DesignView` のそれぞれの一覧から選ぶ。ここにあるのは、一覧だけでは絞れない候補。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+pub struct AddChoices {
+    /// 回線の衛星側にできる部品（役割が送受信機の部品の ID。`fune link add --part` に渡せる）
+    pub transceivers: Vec<String>,
+    /// 回線の地上局側の帯域（どれかの地上局が性能を持つ帯域。`fune link add --band` に渡せる）
+    pub bands: Vec<String>,
+    /// 解析ケースの熱の環境条件（`analysis/thermal.toml` の `[case.<名前>]`。`fune case set --thermal-case` に渡せる）
+    pub thermal_cases: Vec<String>,
 }

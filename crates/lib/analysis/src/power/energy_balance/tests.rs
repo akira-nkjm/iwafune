@@ -249,7 +249,7 @@ fn channel<'a>(c: &'a EnergyBalanceCaseResult, key: &str) -> &'a [f64] {
         .values
 }
 
-/// 日照中（日照率 1）の標本で、発電が `full` [W] に等しいことを確かめる。
+/// 日照中（日照率 1）のサンプルで、発電が `full` [W] に等しいことを確かめる。
 fn assert_full_when_sunlit(out: &EnergyBalanceOutput, c: &EnergyBalanceCaseResult, full: f64) {
     let sunlit = &out
         .series
@@ -317,7 +317,7 @@ fn inertial_law_toward_the_sun_lights_the_panel_fully() {
 
 #[test]
 fn case_attitude_overrides_the_timeline_law() {
-    // 時系列は地心指向（+X 面はほぼ軌道面の法線向き）。SAFE だけ太陽指向に替えると SAFE の発電が増える
+    // 時系列はナディア指向（+X 面はほぼ軌道面の法線向き）。SAFE だけ太陽指向に替えると SAFE の発電が増える
     let mut i = input(
         vec![px_panel()],
         vec![constant("NADIR", 4.0), constant("SAFE", 4.0)],
@@ -376,3 +376,23 @@ fn eclipse_assignment_reaches_balance_loads() {
 mod operation;
 mod page_outputs;
 mod timing;
+
+/// 同じ姿勢則の時系列は 1 回だけ作り（同じものを返す）、違う姿勢則は別の時系列。
+#[test]
+fn profiles_are_built_once_per_attitude_law() {
+    use super::context::Profiles;
+    use crate::power::testkit::nadir_pointing_z;
+    let i = input(vec![pz_panel()], vec![]);
+    let profiles = Profiles::new(&i);
+    let main = profiles.main().unwrap();
+    assert!(std::rc::Rc::ptr_eq(
+        &main,
+        &profiles.get(&sun_pointing_z()).unwrap()
+    ));
+    let nadir = profiles.get(&nadir_pointing_z()).unwrap();
+    assert!(!std::rc::Rc::ptr_eq(&main, &nadir));
+    assert!(std::rc::Rc::ptr_eq(
+        &nadir,
+        &profiles.get(&nadir_pointing_z()).unwrap()
+    ));
+}

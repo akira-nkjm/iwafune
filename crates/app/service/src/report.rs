@@ -1,14 +1,14 @@
 //! 設計書に入れる表と図の書き出し（`fune report export`・`POST /report/export`）。
 //! 質量表・モードごとの電力表・回線バジェットの表・温度の結果表・温度の時間変化の図・発電と電池の時間変化の図を、
 //! 解析とバジェットの結果から組み立て、`fune-report` が `data.json`・SVG・Typst のモジュールのファイルにする。
+//! 解析の出力は型付きのまま読む（JSON の欄の名前では読まない。`cargo xtask check` の `report_json` が `serde_json` の使用を禁じる）。
 //! **ここは読むだけで、物理も判定も再計算しない**（値は解析・バジェットの結果、整形は `sat_units::format`、判定は解析の判定）。
 //! ファイルはディスクに書かない（内容を返す。CLI が `--out` に書き、HTTP は本文として返す）ので、設計ファイルの書き込みの例外を増やさない。
 //!
 //! | モジュール | 責務 |
 //! |---|---|
-//! | `common` | 実行の共通の入口・ファイルの脚注・判定と状態の表示名 |
+//! | `common` | 実行の共通の入口（型付きの出力 `Run`）・ファイルの脚注・判定と状態の表示名 |
 //! | `column` | 列の単位の選び方と、数値だけのセル |
-//! | `json` | 解析の出力（JSON）の読み取り |
 //! | `mass` | 質量表（バジェットと部品の行） |
 //! | `power` | モードごとの電力表 |
 //! | `link` | 回線バジェットの入力表と結果表（回線ごと） |
@@ -18,15 +18,16 @@
 
 use crate::dto::{ReportExport, ReportItem, ReportRequest, ReportUnavailable};
 use crate::error::{Result, ServiceError};
+use crate::session::Session;
 use crate::workspace::{Snapshot, Workspace};
 use fune_report::model::{Figure, ReportData, SCHEMA, Table, ValueEntry};
 use fune_report::{ReportLang, build_files};
 use sat_analysis::spec::Analysis;
+use std::rc::Rc;
 
 mod column;
 mod common;
 mod history;
-mod json;
 mod link;
 mod mass;
 mod power;
@@ -46,11 +47,18 @@ struct Out {
     cases: Vec<String>,
 }
 
-/// 書き出しの間、組み立てが共有する値。
-struct Ctx<'a> {
-    ws: &'a Workspace,
+/// 書き出しの間、組み立てが共有する値。設計は 1 回だけ読み（`session`）、解析とバジェットは同じ設計の記憶から使い回す
+/// （書き出しの途中で設計が編集されても、1 つの出力に違う revision は混ざらない）。
+struct Ctx {
+    session: Rc<Session>,
     lang: ReportLang,
-    snapshot: Snapshot,
+}
+
+impl Ctx {
+    /// 書き出す設計（読み込みと検査は済んでいる）。
+    fn snapshot(&self) -> &Snapshot {
+        self.session.snapshot()
+    }
 }
 
 /// 書き出し先の既定（プロジェクトの根からの相対。CLI の `--out` の既定）。派生のファイルなので、設計のリポジトリでは無視してよい。
@@ -81,8 +89,9 @@ pub fn parse_item(text: &str) -> Result<ReportItem> {
 /// 表・図・値を組み立て、書き出すファイルの内容を返す。入力が足りない項目は「算出できません」の注記つきで書き出し、
 /// `unavailable` に並べる（全体を失敗にしない）。同じ入力なら同じバイト列になる。
 pub fn export(ws: &Workspace, req: &ReportRequest) -> Result<ReportExport> {
-    let snapshot = ws.snapshot()?;
-    let cases = request_cases(&snapshot, req)?;
+    let session = Session::open(ws, &[])?;
+    let snapshot = session.snapshot();
+    let cases = request_cases(snapshot, req)?;
     let items: Vec<ReportItem> = ReportItem::ALL
         .into_iter()
         .filter(|i| req.items.is_empty() || req.items.contains(i))
@@ -96,9 +105,8 @@ pub fn export(ws: &Workspace, req: &ReportRequest) -> Result<ReportExport> {
         .clone()
         .unwrap_or_else(|| snapshot.design.project.meta.name.clone());
     let ctx = Ctx {
-        ws,
+        session,
         lang: req.lang,
-        snapshot,
     };
     let mut out = Out::default();
     for &item in &items {
@@ -126,12 +134,7 @@ pub fn export(ws: &Workspace, req: &ReportRequest) -> Result<ReportExport> {
 }
 
 /// 項目 1 つを組み立てる（ケースによる項目はケースごとに繰り返す）。
-fn build_item(
-    ctx: &Ctx<'_>,
-    item: ReportItem,
-    cases: &[Option<String>],
-    out: &mut Out,
-) -> Result<()> {
+fn build_item(ctx: &Ctx, item: ReportItem, cases: &[Option<String>], out: &mut Out) -> Result<()> {
     match item {
         ReportItem::Mass => mass::build(ctx, out),
         ReportItem::ModePower => power::build(ctx, out),

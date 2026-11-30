@@ -85,13 +85,14 @@ fn assert_follows(ws: &Workspace, requirement: &str, op: Op, expected_key: &str)
 fn part_names_in_check_keys_follow_a_part_rename() {
     let tmp = tempfile::tempdir().unwrap();
     let ws = workspace(&tmp);
-    // `intrusion:<センサ>`（デモの R_STT_SUN）
+    // `intrusion:<センサ>:<天体>`（デモの R_STT_SUN。名前の欄は部品、天体の欄はそのまま）
     assert_follows(
         &ws,
         "R_STT_SUN",
         rename_part("STT", "STT_A"),
-        "intrusion:STT_A",
+        "intrusion:STT_A:sun",
     );
+    assert_eq!(check_of(&ws, "R_STT_MOON"), "intrusion:STT_A:moon");
     // `heater:<ヒータ>`
     assert_follows(
         &ws,
@@ -166,7 +167,8 @@ fn a_temperature_requirement_still_reaches_the_thermal_input_after_a_part_rename
     apply(&ws, vec![rename_part("BAT", "BAT_CELL")]).unwrap();
     assert_eq!(check_of(&ws, "R_BAT_TEMP"), "range_low:BAT:operating");
     assert_eq!(limit(&ws), before);
-    assert_eq!(verdict_of(&ws, "R_BAT_TEMP"), Some(Verdict::Violation));
+    // #472: 冷たいケースの電池の最低温度が -1.64 → 11.6 °C（下限 0 °C）になり、判定は違反から ok に替わった（要求の判定が出ること自体は同じ）
+    assert_eq!(verdict_of(&ws, "R_BAT_TEMP"), Some(Verdict::Ok));
 }
 
 /// 削除は、キーを書き換えられないので拒む（部品・熱の節点・地上局・回線）。

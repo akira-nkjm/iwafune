@@ -13,6 +13,7 @@ pub fn run(
     port: Option<u16>,
     allow_host: &[String],
     no_open: bool,
+    no_token: bool,
     out: &Out,
 ) -> anyhow::Result<u8> {
     let host: IpAddr = host
@@ -26,7 +27,14 @@ pub fn run(
     runtime.block_on(async move {
         let listener = bind(host, port, out).await?;
         let addr = listener.local_addr()?;
-        let url = browser_url(host, addr);
+        let auth = fune_server::TokenAuth::from_env(no_token, addr.port())?;
+        let mut url = browser_url(host, addr);
+        if let Some(token) = auth.launch_token() {
+            url.push_str("?token=");
+            url.push_str(token);
+        } else {
+            out.warn("GUI token authentication is disabled");
+        }
         out.ok(format!("Started the GUI: {url}"));
         println!(
             "{}",
@@ -49,7 +57,7 @@ pub fn run(
                 ))
             );
         }
-        fune_server::serve(listener, ws, hosts).await?;
+        fune_server::serve(listener, ws, hosts, auth).await?;
         out.ok("Stopped");
         anyhow::Ok(0)
     })
@@ -125,6 +133,24 @@ mod tests {
         let host: IpAddr = "192.168.1.5".parse().unwrap();
         let url = browser_url(host, SocketAddr::new(host, 3000));
         assert_eq!(url, "http://192.168.1.5:3000/");
+    }
+
+    #[test]
+    fn no_token_flag_disables_authentication() {
+        use crate::args::{Cli, Command};
+        use clap::Parser as _;
+
+        for (flags, disabled) in [(&[][..], false), (&["--no-token"][..], true)] {
+            let cli = Cli::try_parse_from(["fune", "gui"].into_iter().chain(flags.iter().copied()))
+                .unwrap();
+            assert!(matches!(cli.command, Command::Gui { no_token, .. } if no_token == disabled));
+        }
+        assert!(
+            fune_server::TokenAuth::from_env(true, 8787)
+                .unwrap()
+                .launch_token()
+                .is_none()
+        );
     }
 
     #[test]

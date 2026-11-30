@@ -59,7 +59,7 @@ use fune_service::Workspace;
 
 /// コマンドを実行して終了コードを返す。
 pub fn run(cli: &Cli, out: &Out) -> anyhow::Result<u8> {
-    fune_service::data::install_cached_ephemeris();
+    fune_service::data::install_cached_datasets();
     let g = &cli.global;
     match &cli.command {
         Command::Units(c) => units::run(c, out),
@@ -71,7 +71,8 @@ pub fn run(cli: &Cli, out: &Out) -> anyhow::Result<u8> {
             host,
             allow_host,
             no_open,
-        } => gui::run(&open(g)?, host, *port, allow_host, *no_open, out),
+            no_token,
+        } => gui::run(&open(g)?, host, *port, allow_host, *no_open, *no_token, out),
         Command::Analyze(a) if a.target == "ls" => analyze::ls(out),
         Command::Analyze(a) => analyze::run(&open(g)?, a, out),
         Command::Budget { kind, case, ops } => {
@@ -95,9 +96,11 @@ pub fn run(cli: &Cli, out: &Out) -> anyhow::Result<u8> {
         Command::History => edit::history(&open(g)?, out),
         Command::Undo => edit::step(&open(g)?, false, out),
         Command::Redo => edit::step(&open(g)?, true, out),
-        Command::Init { directory, name } => {
-            edit::init(&g.dir, directory.as_deref(), name.as_deref(), out)
-        }
+        Command::Init {
+            directory,
+            name,
+            demo,
+        } => edit::init(&g.dir, directory.as_deref(), name.as_deref(), *demo, out),
         Command::Status => read::status(&open(g)?, out),
         Command::Check { deny_warnings } => read::check(&open(g)?, *deny_warnings, out),
         Command::Get { path, state } => read::get(&open(g)?, path, state.as_deref(), out),

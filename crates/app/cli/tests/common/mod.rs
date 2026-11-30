@@ -106,7 +106,7 @@ pub fn post_json_response(
     use axum::http::Request;
     use tower::ServiceExt;
     let ws = fune_service::Workspace::open(root).unwrap();
-    let router = fune_server::router(std::sync::Arc::new(ws));
+    let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let req = Request::post(uri)
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))
@@ -129,7 +129,7 @@ pub fn get_json(rt: &tokio::runtime::Runtime, root: &Path, uri: &str) -> serde_j
     use axum::http::{Request, StatusCode};
     use tower::ServiceExt;
     let ws = fune_service::Workspace::open(root).unwrap();
-    let router = fune_server::router(std::sync::Arc::new(ws));
+    let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let req = Request::get(uri).body(Body::empty()).unwrap();
     let (status, text) = rt.block_on(async {
         let res = router.oneshot(req).await.unwrap();
@@ -169,6 +169,24 @@ pub fn cli_json(root: &Path, args: &[&str]) -> serde_json::Value {
         .unwrap();
     assert!(
         out.status.success(),
+        "{args:?}: {}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+/// 判定に違反があっても（終了コード 1）CLI の JSON を読む。形態や入力を確かめるテストで、判定そのものは見ないときに使う。
+pub fn cli_json_any_verdict(root: &Path, args: &[&str]) -> serde_json::Value {
+    let out = fune()
+        .arg("-C")
+        .arg(root)
+        .arg("--json")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        matches!(out.status.code(), Some(0 | 1)),
         "{args:?}: {}\n{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)

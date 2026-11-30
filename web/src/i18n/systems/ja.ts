@@ -55,6 +55,7 @@ export const systemsJa = {
     eyebrow: "系の解析",
     unknown: (s: string) => `知らない系です: ${s}`,
     defaultDerivedCase: (name: string) => `条件選択が必要な解析の既定: ${name}`,
+    staleCase: (id: string) => `解析ケース ${id} はもうありません。既定の選択で表示しています。`,
     caseLabel: "解析ケース",
     defaultCase: "自動（必要な解析だけ既定）",
     recompute: "再計算",
@@ -272,7 +273,7 @@ export const systemsJa = {
       orbit: {
         label: "軌道の図（太陽は右、影は左）",
         sunlit: "日照",
-        eclipse: "日陰",
+        eclipse: "蝕",
         beta: "β",
       },
     },
@@ -317,6 +318,8 @@ export const systemsJa = {
       helpers: "座標の表示",
       zoomIn: "拡大",
       zoomOut: "縮小",
+      rollLeft: "見ている向きを軸に左へ回す（角から見ているときは 120°、ほかは 90°）",
+      rollRight: "見ている向きを軸に右へ回す（角から見ているときは 120°、ほかは 90°）",
       home: "ホームポジション（初めの視点に戻す）",
       viewCubeFace: (name: string) => `${name} の向きから見る`,
       helper: {

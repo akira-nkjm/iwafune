@@ -1,5 +1,7 @@
 //! 軌道条件の解析（季節解析・高度低下・ミッション幾何）。既定値や物理計算を持たず、条件ファイル・部品から写す。
 mod total_dose;
+mod trapped_dose;
+mod trapped_flux;
 
 use crate::{Context, MissingInputs};
 use fune_model::Target;
@@ -12,6 +14,8 @@ use sat_analysis::structure::interference::InterferenceBox;
 use sat_units::typed::{Area, Length, Qty, Time};
 
 pub use total_dose::total_dose;
+pub use trapped_dose::{computed_environment, dose_data_missing, trapped_dose};
+pub use trapped_flux::{INSTALL_HINT as RADIATION_INSTALL_HINT, trapped_flux};
 
 /// 軌道・Mission duration・任意の季節刻み。
 pub fn eclipse_season(ctx: &Context<'_>) -> Result<EclipseSeasonInput, MissingInputs> {
@@ -31,7 +35,7 @@ pub fn eclipse_season(ctx: &Context<'_>) -> Result<EclipseSeasonInput, MissingIn
             .and_then(|s| s.step.as_ref()),
         &mut m,
     );
-    // 数値伝搬のマヌーバがあるときだけ、標本日の軌道をマヌーバの順の推移から引く（無ければ結果を変えない）
+    // 数値伝播のマヌーバがあるときだけ、サンプル日の軌道をマヌーバの順の推移から引く（無ければ結果を変えない）
     let maneuvers = if crate::propulsion::has_propagated(ctx) {
         crate::propulsion::maneuvers(ctx)
             .map_err(|e| m.extend(e))

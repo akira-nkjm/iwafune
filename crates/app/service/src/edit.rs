@@ -4,12 +4,12 @@
 //! | モジュール | 打った文字列 → Op |
 //! |---|---|
 //! | `text` | `fune set`・`fune unset`・`fune setting set|unset` のパスと値（[`set_op`]・[`unset_op`]）と、値の読み方 |
-//! | `case_field` | `fune set|unset cases.<ID>.<欄>` のケースの欄 1 つ（`SetCaseField`。フェーズと時刻は `SetCasePhase`・`SetCaseEpoch`） |
+//! | `record_field` | `fune set|unset <集まり>.<ID>.<欄>` のレコードの欄 1 つ（`SetRecordField`。ケースのフェーズと時刻は `SetCasePhase`・`SetCaseEpoch`） |
 //! | `catalog` | `fune catalog set|unset`・`fune catalog source add`・`add-local`（[`catalog_source_add_op`]・[`catalog_local_add_op`]） |
 //! | `command` | 名詞のコマンドの引数（[`command_ops`]。`fune net set|unset`・`fune part place`・`fune mode set|unset`） |
 //! | `configuration` | `fune configuration add\|set\|unset-pose` の引数（[`configuration_op`]・[`unset_pose_op`]。逆の向きは `query::configurations`） |
 //! | `defs` | `fune attr add`・`fune kind add` |
-//! | `eclipse` | 季節解析の代表標本から新しい解析ケースの SetCase を作る |
+//! | `eclipse` | 季節解析の代表サンプルから新しい解析ケースの SetCase を作る |
 //! | `geometry_cases` | 軌道のミッション幾何の最悪の日（太陽距離の最大・最小、地球距離の最大）から `epoch` を持つ解析ケースの SetCase を作る・更新する |
 //! | `sun_distance` | 太陽を回る軌道の近日点・遠日点から新しい解析ケースの SetCase を作る |
 //! | `requirement` | `fune requirement add\|set` の引数（[`requirement_op`]。逆の向きは `query::requirements`） |
@@ -17,6 +17,7 @@
 //! | `phase` | `fune phase add\|set\|set-field` と `fune case set-phase` の引数（[`phase_op`]・[`phase_field_op`]・[`case_phase_op`]。逆の向きは `query::phases`） |
 //! | `ground` | `fune ground add` の引数（[`ground_add_op`]） |
 //! | `link` | `fune link add` の引数（[`link_add_op`]） |
+//! | `case` | `fune case set` の引数（[`case_set_op`]。ケースを丸ごと書く `SetCase`） |
 //! | `project` | `fune project set\|unset` の引数（[`project_field_op`]） |
 //! | `group` | `fune part mv|add` の置き先 `aocs/RW`（[`group_target`]。ID の列に読む） |
 //! | `thermal` | 熱の結合・表面材・面の割合の下書き（[`thermal_set_ops`]。`fune set|unset analysis.thermal.…` と同じ `SetSetting` の列） |
@@ -27,12 +28,11 @@ use crate::dto::{ApplyRequest, ApplyResult, ChangedFile, FileChangeKind, InitRes
 use crate::error::{Result, ServiceError};
 use crate::workspace::{Workspace, op_error, store_error, with_excerpt};
 use fune_model::design::Revision;
-use fune_model::path::parse_case_field;
 use fune_ops::{ApplyOptions, Op};
 use fune_store::FileSet;
 use std::path::{Component, Path, PathBuf};
 
-mod case_field;
+mod case;
 mod catalog;
 mod command;
 mod configuration;
@@ -46,6 +46,7 @@ mod maneuver;
 mod phase;
 mod place;
 mod project;
+mod record_field;
 #[cfg(test)]
 mod record_roundtrip;
 mod requirement;
@@ -54,6 +55,7 @@ mod text;
 mod thermal;
 mod window;
 
+pub use case::case_set_op;
 pub use catalog::{catalog_local_add_op, catalog_source_add_op};
 pub use command::{
     command_ops, duty_from_text, mode_duration_op, mode_move_op, mode_set_op, mode_timing_op,
@@ -87,16 +89,15 @@ pub use window::maneuver_window_op;
 
 /// 人が打った値の文字列 → Op（`fune set`・`fune catalog set`・`POST /ops/from_text`）。
 /// `item` があればカタログ品の値かフィールド（`SetCatalogValue`・`SetCatalogField`）、無ければ部品の値・フィールドか設定
-/// （`SetValue`・`SetField`・`SetSetting`）、`cases.<ID>.<欄>` なら解析ケースの欄 1 つ（`SetCaseField`など。`case_field`）。値の型は属性定義・設定の今の型から決める（`ops` があれば、それを書き込まずに
+/// （`SetValue`・`SetField`・`SetSetting`）、`<集まり>.<ID>.<欄>`（`cases.hot.beta`・`requirements.R1.constraint.value` など）ならレコードの欄 1 つ（`SetRecordField`など。`record_field`）。値の型は属性定義・設定の今の型から決める（`ops` があれば、それを書き込まずに
 /// 当てた設計の定義と型。同じ編集で作る属性の値を読むため）。
 pub fn set_op(ws: &Workspace, t: &SetText) -> Result<Op> {
     match &t.item {
         Some(item) => catalog::catalog_set_op(ws, item, t),
-        None => match parse_case_field(&t.path) {
-            // 解析ケースの欄 1 つ（`cases.<ID>.<欄>`）
-            Some(case) => {
-                let (id, field) = case.map_err(text::invalid)?;
-                case_field::case_field_op(&id, &field, Some(&t.value))
+        None => match record_field::record_path(ws, &t.path, &t.ops)? {
+            // レコードの欄 1 つ（`<集まり>.<ID>.<欄>`。同じ ID の部品があれば部品のパス）
+            Some((kind, id, field)) => {
+                record_field::record_field_op(kind, &id, &field, Some(&t.value))
             }
             None => text::param_set_op(ws, t),
         },
@@ -105,14 +106,11 @@ pub fn set_op(ws: &Workspace, t: &SetText) -> Result<Op> {
 
 /// 人が打った消す先のパス → Op（`fune unset`・`fune catalog unset`・`POST /ops/unset_from_text`）。
 /// `item` があれば `UnsetCatalogValue`・`SetCatalogField`（空）、無ければ `UnsetValue`・`SetField`（空）・`SetSetting`（消す）。
-pub fn unset_op(t: &UnsetText) -> Result<Op> {
+pub fn unset_op(ws: &Workspace, t: &UnsetText) -> Result<Op> {
     match &t.item {
         Some(item) => catalog::catalog_unset_op(item, &t.path),
-        None => match parse_case_field(&t.path) {
-            Some(case) => {
-                let (id, field) = case.map_err(text::invalid)?;
-                case_field::case_field_op(&id, &field, None)
-            }
+        None => match record_field::record_path(ws, &t.path, &[])? {
+            Some((kind, id, field)) => record_field::record_field_op(kind, &id, &field, None),
             None => text::param_unset_op(&t.path),
         },
     }
@@ -197,27 +195,47 @@ pub(crate) fn changed_files(changes: &[fune_store::FileChange]) -> Vec<ChangedFi
 /// - 既にあるディレクトリは、`fune.toml` がなければ使う（雛形のうち既にあるファイルは上書きしない）。
 /// - このコマンドが作ったディレクトリは、書き込みに失敗したら（空のものだけ）消す。
 pub fn init(base: &Path, target: Option<&Path>, name: Option<&str>) -> Result<InitResult> {
-    let joined = match target {
-        Some(t) => base.join(t),
-        None => base.to_path_buf(),
-    };
-    let dir = clean_absolute(&joined)?;
+    let dir = project_dir(base, target)?;
     let name = match name {
         Some(n) => n.to_owned(),
         None => derived_project_name(&dir)?,
     };
-    let created_dirs = missing_ancestors(&dir);
-    std::fs::create_dir_all(&dir)
+    create_project(&dir, |d| fune_store::project::init(d, &name))
+}
+
+/// 同梱のデモのプロジェクトを作る（`fune init [DIR] --demo`）。
+///
+/// ディレクトリの決め方と、失敗したときの後始末は [`init`] と同じ。プロジェクト名はデモのもの（`fune.toml` のまま）。
+/// `fune.toml` が既にあるか、デモが書くファイルのどれかが既にあれば、何も書かずに誤りにする（上書きしない）。
+pub fn init_demo(base: &Path, target: Option<&Path>) -> Result<InitResult> {
+    let dir = project_dir(base, target)?;
+    create_project(&dir, fune_store::demo::init)
+}
+
+/// `base/target`（なければ `base`）を、`.` と `..` を解いた絶対パスにする。
+fn project_dir(base: &Path, target: Option<&Path>) -> Result<PathBuf> {
+    let joined = match target {
+        Some(t) => base.join(t),
+        None => base.to_path_buf(),
+    };
+    clean_absolute(&joined)
+}
+
+/// `dir`（親も）を作り、`write` でファイルを書いて、結果を返す。失敗したら、このコマンドが作ったディレクトリは（空のものだけ）消す。
+fn create_project(
+    dir: &Path,
+    write: impl FnOnce(&Path) -> std::result::Result<Vec<String>, fune_store::StoreError>,
+) -> Result<InitResult> {
+    let created_dirs = missing_ancestors(dir);
+    std::fs::create_dir_all(dir)
         .map_err(|e| ServiceError::Store(format!("{}: {e}", dir.display())))?;
-    let result = fune_store::project::init(&dir, &name)
-        .map_err(store_error)
-        .and_then(|created| {
-            let ws = Workspace::open(&dir)?;
-            Ok(InitResult {
-                project: crate::query::project_info(&ws)?,
-                created,
-            })
-        });
+    let result = write(dir).map_err(store_error).and_then(|created| {
+        let ws = Workspace::open(dir)?;
+        Ok(InitResult {
+            project: crate::query::project_info(&ws)?,
+            created,
+        })
+    });
     if result.is_err() {
         // 深い方から、空のものだけ消す（`remove_dir` は空でなければ失敗するので、中身は消えない）
         for d in created_dirs.iter().rev() {

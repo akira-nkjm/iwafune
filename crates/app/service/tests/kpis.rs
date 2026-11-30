@@ -31,7 +31,7 @@ fn display(k: &KpiView) -> &str {
 fn demo_kpis_show_the_same_values_as_before() {
     let ws = demo();
     let expected: &[(&str, &[(KpiKey, &str)])] = &[
-        ("power.mode_load", &[(KpiKey::ModeLoad, "17.4 W")]),
+        ("power.mode_load", &[(KpiKey::ModeLoad, "18.7 W")]),
         (
             "power.orbit_generation",
             // #147 で日照率を足した（軌道 1 周の日照の時間の割合）。
@@ -49,7 +49,7 @@ fn demo_kpis_show_the_same_values_as_before() {
         // #424 部品どうしの影（発電が 28.3 → 27.1 W に下がる）で、軌道平均の収支は 15.0 W → 14.2 W、最大 DoD は 15.1 % のまま
         (
             "power.energy_balance",
-            &[(KpiKey::OrbitBalance, "14.2 W"), (KpiKey::MaxDod, "15.1 %")],
+            &[(KpiKey::OrbitBalance, "13.6 W"), (KpiKey::MaxDod, "17.0 %")],
         ),
         // #388 段階 4: 空力・太陽輻射圧の面積と腕を部品の箱から出す（デモの `cp_offset_*` は消した）。16.2 h → 17.6 h、
         // 2.39 → 2.25 mN·m·s。合計は残留磁気トルク（約 8e-7 N·m）が支配し、空力は 1.9e-8 → 5.9e-9 N·m、
@@ -72,8 +72,9 @@ fn demo_kpis_show_the_same_values_as_before() {
             "cdh.data_budget",
             &[
                 (KpiKey::DataPerDay, "2.77 GB"),
-                (KpiKey::StorageRequired, "8.30 GB"),
-                (KpiKey::StorageMargin, "-3.61 %"),
+                // 保持期間 2 d（#506: 3 d → 2 d）: 2 × 2.766528 = 5.533056 GB、64 / 44.264448 − 1 = 44.6 %
+                (KpiKey::StorageRequired, "5.53 GB"),
+                (KpiKey::StorageMargin, "44.6 %"),
             ],
         ),
         ("comm.link_budget", &[(KpiKey::LinkMargin, "3.05 dB")]),
@@ -89,21 +90,31 @@ fn demo_kpis_show_the_same_values_as_before() {
             "thermal.steady",
             &[
                 // #424 部品どうしの影（外面の直達日射に影を数える）: 高温のケースで +Y 面のセルが展開パドルの影になり、
-                // 最高温度 39.3 → 38.0 °C（最低温度は影の無い低温のケースなので -21.9 °C のまま）
-                (KpiKey::MaxTemperature, "38.0 °C"),
-                (KpiKey::MinTemperature, "-21.9 °C"),
+                // 最高温度 39.3 → 38.0 °C（最低温度は影の無い低温のケースなので -21.9 °C のまま）。
+                // #446: 展開パドルが熱の外面（裏面と、セルの面）を持ち、遮った日射を吸収して取付から機体へ熱を伝えるので、
+                // 低温・高温のどのケースも暖かくなる（最高 38.0 → 40.3 °C、最低 -21.9 → -17.2 °C。展開形態のパドルの外面
+                // （裏面とセルの面）の吸収は、軌道平均で高温の約 62 W、低温の約 56 W）。覆われた面積（センサー・スラスタの下）は環境とやり取りしない
+                // #472: パネルの上のセルが自分の外面を持つので、パネルの面積を二度（吸収も放射も）数えない。パネルの放射の面積が約半分
+                // （ε·A が +X のパネルとセルで 0.140 → 0.070 m²）になり、機体が暖かくなる。そこでデモの熱設計を見直した: セルの吸収を電気出力を引いた
+                // 正味（α 0.91 → 0.6）で数え、電池を断熱してヒータの設定温度を 20〜25 °C にし、カメラと +Z 面の結合と白塗装で冷やした。
+                // 最高 40.3 → 29.5 °C（高温の +X のパネル）、最低 -17.2 → -13.7 °C（低温の -X のパネル）。低温のケースでは電池・カメラのヒータが容量いっぱい（飽和）
+                (KpiKey::MaxTemperature, "29.5 °C"),
+                (KpiKey::MinTemperature, "-10.9 °C"),
                 (KpiKey::NodesInRange, "—"),
-                // 冷たいケースではヒータが容量いっぱい（飽和）
-                (KpiKey::MaxHeaterDuty, "100 %"),
+                (KpiKey::MaxHeaterDuty, "70.9 %"),
             ],
         ),
         (
             "thermal.transient",
             &[
                 // #424 部品どうしの影: 最高温度 58.0 → 57.9 °C、ヒータの最大のデューティ 41.5 → 60.0 %（影で外面の入熱が減って全体が冷え、
-                // BAT のヒータ HTR_BAT が多く働く。どちらも判定は ok）
-                (KpiKey::TransientMaxTemperature, "57.9 °C"),
-                (KpiKey::TransientMaxHeaterDuty, "60.0 %"),
+                // BAT のヒータ HTR_BAT が多く働く。どちらも判定は ok）。
+                // #446: 展開パドルが遮った日射を吸収して機体へ熱を伝えるので、全体が暖かくなり、最高温度 57.9 → 58.3 °C、
+                // ヒータの最大のデューティ 60.0 → 30.5 %（ヒータが働く時間が減る）
+                // #472: パネルの上のセルの面積を二度数えなくなり、デモの熱設計を見直した（セルの吸収は正味 α 0.6、電池のヒータの設定温度は 20〜25 °C）:
+                // 最高 58.3 → 45.9 °C（+X のパネル）、ヒータの最大のデューティ 30.5 → 54.3 %（電池のヒータが設定温度を守るので多く働く）
+                (KpiKey::TransientMaxTemperature, "45.9 °C"),
+                (KpiKey::TransientMaxHeaterDuty, "36.1 %"),
             ],
         ),
         (
@@ -137,7 +148,8 @@ fn demo_kpis_show_the_same_values_as_before() {
         ),
         (
             "structure.external_geometry",
-            &[(KpiKey::MeanProjectedArea, "1082 cm²")],
+            // #472: ±Y のセルを ±X と同じく 0.5 mm 持ち上げたので、投影面積の平均が 1082 → 1083 cm²（箱が 0.5 mm 外へ出る分）
+            &[(KpiKey::MeanProjectedArea, "1083 cm²")],
         ),
         // 有限要素の固有値解析（#370）の最低の固有振動数（剛体を除く最初のモード）。解析の出力の最初のモードの値
         // 値を 70.0 Hz から 145 Hz に更新（#370）: デモのフレーム（BUS_FRAME）に部材の断面（member_width 8 mm・member_wall 1.5 mm）を足し、
@@ -213,7 +225,7 @@ fn demo_new_analyses_kpis_count_checks() {
     assert_eq!(cones.verdict, Some(Verdict::Warning));
 }
 
-/// 概要のカードに使う判定・塗りの比・判定の数え方。判定は解析の判定（節点と温度範囲の種類の組 13 件のうち 4 件が、
+/// 概要のカードに使う判定・塗りの比・判定の数え方。判定は解析の判定（節点と温度範囲の種類の組 13 件のうち 2 件が、
 /// 不確かさ 5 K を含めて範囲の外か端（ヒータのサーモスタットで冷たいケースの下限側が持ち上がる）。判定は上限側・下限側に分かれるが、数えるのは組ごとに 1 つ（両側の悪いほう）。温度範囲はケースのモードでの部品の電源の状態で選ぶので、電源を切るモードの
 /// CAM の動作・性能の範囲は違反にならない）。
 #[test]
@@ -224,7 +236,7 @@ fn demo_verdicts_fills_and_tallies() {
     let dod = eb[1].fill.unwrap();
     assert_eq!(dod.basis, FillBasis::Value);
     assert!((dod.ratio - eb[1].value.as_ref().unwrap().si).abs() < 1e-12);
-    let storage = &kpis(&ws, "cdh.data_budget", None)[2];
+    let storage = &kpis(&ws, "cdh.data_budget", Some("hot_imaging"))[2];
     assert_eq!(
         storage.fill.unwrap().ratio,
         0.0,
@@ -238,13 +250,17 @@ fn demo_verdicts_fills_and_tallies() {
         range.tally,
         Some(KpiTally {
             checked: 13,
-            // #424 部品どうしの影: 高温のケースでカメラ（CAM）の性能の範囲の上限の警告が無くなる（最高 21.3 → 18.6 °C）ので 4 → 3
-            flagged: 3,
+            // #424 部品どうしの影: 高温のケースでカメラ（CAM）の性能の範囲の上限の警告が無くなる（最高 21.3 → 18.6 °C）ので 4 → 3。
+            // #446: 展開パドルが遮った日射を吸収するようになり、CAM が再び上限を超える（最高 24.0 °C 前後）ので 3 → 4
+            // #472: パネルの二重の放射を無くし、デモの熱設計を見直した（電池のヒータを 20〜25 °C に）ので、違反は無くなり、範囲の端（警告）は
+            // 低温のケースの電池の性能（ヒータが容量いっぱい）と、カメラの性能（冷たい側）の 2 組だけ（4 → 3 → 2）
+            // #491: 電池のヒータが設定温度を保てるようになり、電池の警告が消えてカメラの 1 組だけ（2 → 1）
+            flagged: 1,
             acknowledged: None
         })
     );
-    // 当てはまる割合は（判定した数 − 印の付いた数）/ 判定した数: 上の 3 に合わせて 10/13（#424 で 9/13 から）
-    assert!((range.fill.unwrap().ratio - 10.0 / 13.0).abs() < 1e-12);
+    // 当てはまる割合は（判定した数 − 印の付いた数）/ 判定した数: 上の 1 に合わせて 12/13（#424 で 10/13 に、#446 で 9/13 に戻り、#472 で 11/13、#491 で 12/13）
+    assert!((range.fill.unwrap().ratio - 12.0 / 13.0).abs() < 1e-12);
     // 判定の対象でない KPI（発生量・角運動量）は判定を持たない
     assert!(kpis(&ws, "cdh.data_budget", None)[0].verdict.is_none());
     assert!(kpis(&ws, "aocs.rw_unloading", None)[1].verdict.is_none());
@@ -284,7 +300,8 @@ fn mode_load_uses_the_budget_mode() {
         assert_eq!(display(load), row.unwrap().with_growth.display, "{case:?}");
     }
     let safe = &kpis(&ws, "power.mode_load", Some("cold_safe"))[0];
-    assert_eq!(display(safe), "4.04 W");
+    // #491: ヒーターの増分 (3−2)×0.4 + (7−1)×0.3 = 2.2 W に成長余裕 5 % で 4.04 → 6.35 W
+    assert_eq!(display(safe), "6.35 W");
 }
 
 /// 解析の一覧は KPI の定義（名前）を、系のページに並べる順で持つ（結果が届く前に名前を並べるため）。

@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import type { DesignView, Fix, ManeuverView, MissingInput } from "@/api/types";
+import type { DesignView, Fix, ListKind, ManeuverView, MissingInput } from "@/api/types";
+import { choiceLabel } from "@/kit/forms/choice-label";
 import { fixture } from "@/test/fixture";
-import { choiceLabel } from "./MissingPickDialog";
-import { pickEdit, rowActions, valueSetText } from "./missing-fix";
+import { type PartFix, partSetText, pickEdit, rowActions, valueSetText } from "./missing-fix";
 
 const valueFix: Extract<Fix, { kind: "set_value" }> = {
   kind: "set_value",
@@ -54,18 +54,37 @@ it("候補の種類ごとに、その場の編集か既存のページへの道�
         parts: [],
         command: "",
       },
-      { kind: "add_list_item", list: "mode", command: "fune mode add <ID>" },
+      { kind: "add_list_item", list: "mode", id: null, command: "fune mode add <ID>" },
+      { kind: "add_list_item", list: "comm_link", id: null, command: "fune link add <ID>" },
     ]),
   );
-  expect(actions.map((a) => a.kind)).toEqual(["value", "pick", "link", "link", "link", "link"]);
-  const links = actions.flatMap((a) => (a.kind === "link" ? [a.to] : []));
-  expect(links).toEqual([
-    "/design/components?new=1",
-    "/design/components",
-    "/design/components",
-    "/design/modes",
+  expect(actions.map((a) => a.kind)).toEqual([
+    "value",
+    "pick",
+    "add_part",
+    "part",
+    "part",
+    "add_item",
+    "add_item",
   ]);
   expect(rowActions(missing([]))).toEqual([]);
+});
+
+it("一覧の追加: どの一覧（モード・マヌーバ・地上局・回線・ケース）もその場のダイアログで開き、名指しされた ID を引き継ぐ", () => {
+  const add = (list: ListKind, id: string | null) =>
+    rowActions(missing([{ kind: "add_list_item", list, id, command: "" }]))[0];
+  expect(add("maneuver", null)).toMatchObject({ kind: "add_item", list: "maneuver", id: null });
+  expect(add("ground_station", "SVALBARD_GS")).toMatchObject({
+    kind: "add_item",
+    list: "ground_station",
+    id: "SVALBARD_GS",
+  });
+  expect(add("comm_link", "s_down")).toMatchObject({
+    kind: "add_item",
+    list: "comm_link",
+    id: "s_down",
+  });
+  expect(add("case", "HOT")).toMatchObject({ kind: "add_item", list: "case", id: "HOT" });
 });
 
 it("値の書き込み先: 部品の上書きは部品のパス、カタログ品は品とその中のパスで送る", () => {
@@ -158,4 +177,35 @@ it("カタログ品を選ぶと、欄のパスにカタログの参照を `from_
 
 it("選べるものの表示は、表示名があれば値を添え、無ければ値だけ", () => {
   expect(launcherFix.choices.map(choiceLabel)).toEqual(["Alpha (local/lv_alpha)", "local/lv_beta"]);
+});
+
+it("部品を選んで書く編集: 値を入れる候補は <部品>.<属性>、割り当てる候補は <部品>.kind に送る", () => {
+  const set: PartFix = {
+    kind: "set_value_on_part",
+    attr: "max_momentum",
+    dimension: "AngularMomentum",
+    example: null,
+    choices: [],
+    parts: ["RW_X"],
+    command: "",
+  };
+  const assign: PartFix = {
+    kind: "assign_part",
+    roles: ["battery"],
+    kinds: ["battery"],
+    parts: ["OBC"],
+    command: "",
+  };
+  expect(partSetText(set, "RW_X", " 10 mN*m*s ")).toMatchObject({
+    item: null,
+    path: "RW_X.max_momentum",
+    value: "10 mN*m*s",
+  });
+  expect(partSetText(assign, "OBC", "battery")).toMatchObject({
+    path: "OBC.kind",
+    value: "battery",
+  });
+  // 部品か値が空なら何も送らない
+  expect(partSetText(set, "", "1")).toBeNull();
+  expect(partSetText(assign, "OBC", "")).toBeNull();
 });

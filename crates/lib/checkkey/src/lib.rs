@@ -14,7 +14,7 @@
 //! |---|---|---|
 //! | `margin`・`pfd` | `<族>:<回線>@<局>` | 通信の回線・地上局 |
 //! | `link_closes` | `link_closes:<局>` | 地上局 |
-//! | `intrusion` | `intrusion:<センサの部品>` | 部品 |
+//! | `intrusion` | `intrusion:<センサの部品>`・`intrusion:<センサの部品>:<天体>`（`sun`・`earth_limb`・`moon`） | 部品 |
 //! | `interface` | `interface:<取付先の部品>` | 部品（`LV` はロケットで部品ではない） |
 //! | `heater` | `heater:<ヒータの部品>` | 部品 |
 //! | `panel`・`lateral`・`axial` | `<族>:<パネルの部品>` | 部品 |
@@ -90,7 +90,7 @@ const FAMILIES: &[Family] = &[
     },
     Family {
         name: family::INTRUSION,
-        slots: &[(':', Entity(Part))],
+        slots: &[(':', Entity(Part)), (':', Plain)],
     },
     Family {
         name: family::INTERFACE,
@@ -175,6 +175,11 @@ pub fn link_closes(station: &str) -> String {
 /// センサの禁止角への侵入の判定のキー `intrusion:<センサの部品>`。
 pub fn sensor_intrusion(part: &str) -> String {
     build(family::INTRUSION, &[part])
+}
+
+/// センサの禁止角への、天体 1 つの侵入の判定のキー `intrusion:<センサの部品>:<天体>`（天体は `sun`・`earth_limb`・`moon`）。
+pub fn sensor_target_intrusion(part: &str, target: &str) -> String {
+    build(family::INTRUSION, &[part, target])
 }
 
 /// 取付部の荷重の判定のキー `interface:<取付先>`。

@@ -1,43 +1,19 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useAnalyses, useDesign, useSystemAnalyses } from "@/api/queries";
-import type { AnalysisEntry, DefsView, System } from "@/api/types";
+import type { AnalysisEntry, System } from "@/api/types";
 import { useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
 import { SkeletonPage, SkeletonPanel } from "@/kit/feedback/Loading";
 import { QueryState } from "@/kit/feedback/QueryState";
 import { PageTabs } from "@/kit/selection/PageTabs";
 import { systemTitle } from "@/lib/design";
-import { paths, SEARCH } from "@/lib/nav";
+import { paths, resolveCaseParam, SEARCH, withoutCase } from "@/lib/nav";
 import { PageBody } from "@/shell/PageBody";
 import { PageHeader } from "@/shell/PageHeader";
-import { systemExtras } from "./extras";
-import { hasExtraTab } from "./preload";
+import { resolveTab, systemExtras, systemRegistration, systemTabs } from "./dedicated";
 import { SystemHeaderActions } from "./SystemHeaderActions";
-import { hasModes, type SystemTab, SystemTabs, tabFillsBody } from "./SystemTabs";
-
-const TABS: SystemTab[] = [
-  "results",
-  "maneuvers",
-  "heat",
-  "couplings",
-  "analyses",
-  "modes",
-  "series",
-  "settings",
-];
-
-/** 系にそのタブがあるか（モードの見方は持つ系だけ、熱画像・解析結果のような追加のタブは `preload.ts` の `EXTRA_TABS` の系だけ） */
-function shows(system: System, tab: SystemTab, defs: DefsView | undefined): boolean {
-  if (tab === "modes") return hasModes(system, defs);
-  if (tab === "heat" || tab === "couplings" || tab === "analyses" || tab === "maneuvers")
-    return hasExtraTab(system, tab);
-  return true;
-}
-
-function isTab(s: string | undefined): s is SystemTab {
-  return TABS.some((t) => t === s);
-}
+import { SystemTabs, tabFillsBody } from "./SystemTabs";
 
 type DesignQuery = ReturnType<typeof useDesign>;
 
@@ -89,15 +65,22 @@ function SystemView({ system, design }: { system: System; design: DesignQuery })
   const t = useT();
   const { tab: rawTab } = useParams();
   const [params, setParams] = useSearchParams();
-  const kase = params.get(SEARCH.case);
+  const requested = params.get(SEARCH.case);
+  // URL が名指すケースが設計に無ければ、既定の選択に戻して URL から外し（履歴は置き換える）、その旨を出す
+  const { kase, stale } = resolveCaseParam(requested, design.data?.cases);
+  const [gone, setGone] = useState<{ system: System; id: string } | null>(null);
+  useEffect(() => {
+    if (stale === null) return;
+    setGone({ system, id: stale });
+    setParams(withoutCase(params), { replace: true });
+  }, [stale, system, params, setParams]);
   const catalog = useSystemAnalyses(system);
   const states = useAnalyses(catalog.ids, kase);
   const entries = useMemo(
     () => new Map<string, AnalysisEntry>(catalog.entries.map((e) => [e.info.id, e])),
     [catalog.entries],
   );
-  const tab: SystemTab =
-    isTab(rawTab) && shows(system, rawTab, design.data?.defs) ? rawTab : "results";
+  const tab = resolveTab(system, rawTab, design.data?.defs);
   const tabs = (d: NonNullable<DesignQuery["data"]>) => (
     <SystemTabs
       tab={tab}
@@ -117,23 +100,34 @@ function SystemView({ system, design }: { system: System; design: DesignQuery })
         title={systemTitle(system, design.data?.defs)}
         subtitle={t.systems.specs[system].description}
         actions={
-          <SystemHeaderActions
-            cases={design.data?.cases ?? []}
-            kase={kase}
-            defaultCaseId={
-              states.find((s) => s.result?.case_source === "default")?.result?.case ?? null
-            }
-            onCase={(c) => setParams(c ? { [SEARCH.case]: c } : {})}
-            ids={catalog.ids}
-          />
+          <>
+            {systemRegistration(system)?.actions?.({ design: design.data, kase })}
+            <SystemHeaderActions
+              cases={design.data?.cases ?? []}
+              kase={kase}
+              defaultCaseId={
+                states.find((s) => s.result?.case_source === "default")?.result?.case ?? null
+              }
+              onCase={(c) => {
+                setGone(null);
+                setParams(c ? { [SEARCH.case]: c } : {});
+              }}
+              ids={catalog.ids}
+            />
+          </>
         }
       />
       <PageTabs
-        tabs={TABS.filter((k) => shows(system, k, design.data?.defs)).map((k) => ({
+        tabs={systemTabs(system, design.data?.defs).map((k) => ({
           to: paths.system(system, { tab: k === "results" ? null : k, kase }),
           label: t.systems.tabs[k],
         }))}
       />
+      {gone?.system === system && (
+        <p role="status" className="px-6 pt-3 text-ink-2 text-sm">
+          {t.systems.staleCase(gone.id)}
+        </p>
+      )}
       {/* 部品 × モードの表は、本文の高さいっぱいを使い、表の中でスクロールする（見出しと合計の行を止めたままにする） */}
       <PageBody
         className={

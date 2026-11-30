@@ -15,7 +15,7 @@ This document describes what structures hold the design-data model and how it is
   Membership is expressed by the child pointing to the parent (a part's port points to a net).
 - **What the system lead decides (allocations and margin policy) is gathered in `budget/`** (§8). It is not placed in subsystem directories.
 - **The file format is TOML, and output is kept within TOML 1.0** (§10). Tabular data is CSV, and machine-oriented exchange uses JSON.
-- **Formats are confined to the codec layer.** The model does not know TOML; only the store's `Codec` does. Changing the format in the future does not ripple into the model or the analyses.
+- **Formats are confined to the codec layer.** The model does not know TOML; only the store (its `codec`, `read`, `write` and `format` modules) does. Changing the format in the future does not ripple into the model or the analyses.
 
 ### 1.1 Conditions and analysis categories
 
@@ -37,8 +37,8 @@ A ground station file (`label`, `latitude`, `longitude`, `altitude`, `min_elevat
 Orbits and other items in the old layout are not read, and a missing orbit is reported as an existing missing input. There is no migration and no compatibility with old keys.
 
 The analysis category is `sat_analysis::spec::AnalysisArea`. It has `System(System)` and `Condition(ConditionTopic)`,
-and the first topic is `Orbit` (spelled `orbit`; display name "軌道" / "Orbit"). All 16 existing analyses remain in the subsystem category,
-and their IDs are `<category key>.<analysis name>`. Topic keys and subsystem keys do not overlap. Parts, budgets, colors and `parts/<subsystem>/` are still handled by subsystem.
+and the first topic is `Orbit` (spelled `orbit`; display name "軌道" / "Orbit"). The analyses of the subsystems stay in the subsystem category,
+and the IDs of all analyses are `<category key>.<analysis name>` (`fune analyze ls` lists them with their area). Topic keys and subsystem keys do not overlap. Parts, budgets, colors and `parts/<subsystem>/` are still handled by subsystem.
 The API's `AnalysisInfo.area` is `{ "kind": "system", "value": "power" }` or
 `{ "kind": "condition", "value": "orbit" }`. KPIs are arranged by subsystem or by topic according to the analysis category.
 
@@ -80,7 +80,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - `track` (the table behind interpolation, used by the thermal solver, the timeline evaluator and extremum refinement): one table per arc, so interpolation never straddles a break and the velocity jump is kept.
   - `cycle()` is `OneOff` over the whole flight and `central()` is the common parent; `elements()` is `None` for more than one arc (Kepler-only analyses answer "Not applicable" as for `state`), and `altitude_m()` is `None`.
   - A case `epoch` inside any arc starts there: the remaining part of that arc followed by the later arcs (a break exactly at the epoch starts the outgoing arc); an epoch outside the whole flight is a missing input, as for one arc.
-  - Extremum refinement (`orbit.geometry`, the Earth range and solar conjunction of `comm.link_budget`, `orbit.sun_distance`) splits its search window at a break and takes the break itself as a candidate (`extremes_by_split`), so an extreme at the flyby (where distances are continuous but their slope is not) is found exactly and a window never mixes two arcs.
+  - Extremum refinement (`orbit.geometry`, the Earth range and solar conjunction of `comm.link_budget`, and the Sun-distance extremes behind `fune case from-sun-distance`) splits its search window at a break and takes the break itself as a candidate (`extremes_by_split`), so an extreme at the flyby (where distances are continuous but their slope is not) is found exactly and a window never mixes two arcs.
   - The time-series analyses sample the whole flight on the usual one-off grid; the sampled position is continuous across the flyby, and tables and eclipse searches work arc by arc (there is no eclipse about the Sun).
   JSON: a single arc is written exactly as before (`OrbitSpec` fields plus `span_s`); two or more arcs are written `{ "source": "arcs", "arcs": [ <orbit with span_s>, … ] }` (`ArcsRepr`, only Kepler arcs).
 - `source = "state"` takes the orbit from a state vector that is propagated numerically (`sat_astro::orbit::StateSpec`; the existing N-body propagation `propagate_states`, nothing new):
@@ -266,7 +266,21 @@ design_margin     = 2.0                             # radiation design margin RD
 **The table is read log-linearly**: linear in thickness and logarithmic in dose rate (so midway between two points it is the geometric mean of their rates), decided once in `sat_astro::math::interpolate` and echoed as `interpolation`. **There is no extrapolation**: a part whose shielding is outside a leg's table is *not evaluated* (no total, no verdict, a warning check `dose:<part>`); the nearest end value is never used.
 Margin = `tolerance / (total × RDM) − 1` (`spec::ratio_margin`); negative is a violation. A part without a tolerance gets its dose and no verdict. Example: 10 Gy/yr for 2 yr is 20 Gy; with a tolerance of 100 Gy and RDM 2 the margin is 100 / 40 − 1 = 1.5.
 A leg with no duration or no environment table is listed in `legs[].status` and left out of the totals, with the warning check `phases_left_out` (the totals are then lower bounds). The output also gives, per leg, the rate and dose at a reference shielding (the thinnest evaluated part), `reference_shielding`, and the part with the least margin (`worst`).
-The KPI is the minimum margin. Missing inputs: a part with `tid_tolerance` or `shielding`, an environment table, and (for the mission leg) the mission duration, each with a fix. No requirement keys the dose: the tolerance is a property of the part and the margin factor a design value, so a requirement can only verify the analysis as a whole (`verify.analysis = "orbit.total_dose"`).
+The KPI is the minimum margin. Missing inputs: a part with `tid_tolerance` or `shielding`, an environment table (or the data of `fune data fetch radiation`, from which the trapped-particle environment of the leg's orbit is computed), and (for the mission leg) the mission duration, each with a fix.
+**Environment source.** A table of the user always wins. A leg without one gets, when the radiation and SHIELDOSE-2 data are installed and the leg has a duration, the table of `orbit.trapped_dose` for that leg's orbit (the larger of solar minimum and maximum at each thickness; trapped protons and electrons only). `legs[].environment_source` says which (`user_table`, `computed_trapped`), and a computed table adds the warning check `environment_source`: the totals are then lower bounds (no solar protons, no cosmic rays). No requirement keys the dose: the tolerance is a property of the part and the margin factor a design value, so a requirement can only verify the analysis as a whole (`verify.analysis = "orbit.total_dose"`).
+
+#### Trapped particle flux (`orbit.trapped_flux`)
+
+`orbit.trapped_flux` is `AnalysisArea::Condition(ConditionTopic::Orbit)`. It gives the orbit-averaged and peak integral flux of trapped protons (AP-8) and electrons (AE-8) for solar minimum and maximum, the fraction of time with flux,
+and the mission fluence (mean flux × the mission duration). Its input is built from the design orbit (one day of samples; the case's β applies as for the other orbit analyses) and the mission duration; it has no settings and no part data.
+The AP-8/AE-8 data files are not part of a design: without them the analysis is a missing input whose reason says `fune data fetch radiation`. No dose or shielding depth is computed (the dose of a part stays the user's table of `orbit.total_dose`).
+The models, the field each map is paired with, the limits and the data sources are in [trapped-radiation.md](trapped-radiation.md).
+
+#### Trapped particle dose versus shielding depth (`orbit.trapped_dose`)
+
+`orbit.trapped_dose` is `AnalysisArea::Condition(ConditionTopic::Orbit)`. It converts the orbit-averaged AP-8/AE-8 spectra into the dose rate in silicon behind aluminium shielding with SHIELDOSE-2, for solar minimum and maximum: per case a table of aluminium thickness → protons, electrons, bremsstrahlung and total (SI dose rate, shown per year).
+Its input is the same as `orbit.trapped_flux` (one day of the design orbit; the case's β applies) plus optional `thicknesses`, `geometry` (default the centre of a solid aluminium sphere) and `nuclear` (default none); it has no design settings and no part data, and the output's `used` records what was used. It covers trapped particles only.
+If a species has only two differential points because the positive differences start after the first interval, `differential_spectrum` warns that its dose is omitted. Without the data files (`fune data fetch radiation`) it is a missing input. `orbit.total_dose` uses its table for a leg without an environment table of its own (see above). Method, geometry normalisation (the factor 2 of the sphere), limits and verification are in [trapped-radiation.md](trapped-radiation.md).
 
 #### Altitude decay by atmospheric drag and orbit maintenance (`orbit.decay`)
 
@@ -322,14 +336,14 @@ about 3 km per month for medium and about 11 km for high (the same order as NASA
 
 | Layer | Contents | Created by | Used by | Storage |
 |---|---|---|---|---|
-| File layer | A `toml_edit::DocumentMut` per file, and position information | store (Codec) | the store's writes | the git working tree |
+| File layer | A `toml_edit::DocumentMut` per file, and position information | store (`read`) | the store's writes | the git working tree |
 | Design | Values as written (`0.62 kg`; `1.0 mN*m` keeps its unit as written), sources, file locations. Normalized with typed IDs | the store's read + structural checks | ops (the target of edits), the GUI's "original value" display | the file layer itself |
 | Resolved | Each part's values (SI) with catalog, kind and overrides layered, the origin of values (catalog / override / derived), the weakest evidence, body-frame coordinates obtained by following mounts, the selected candidate | `resolve(&Design)` (a pure function) | projection to analyses, GUI tables, check() | no (rebuilt each time; tens of ms for thousands of items) |
 | Derived | Mass properties (total mass, center of mass, inertia), budgets, analysis and SIM results | budget, the analysis library, SIM | GUI, CLI, PR comments | not as a rule. Output location in §9 |
 
 ```mermaid
 flowchart LR
-  F["File layer<br/>TOML / CSV"] -->|"Codec.read"| D["Design<br/>as written"]
+  F["File layer<br/>TOML / CSV"] -->|"store read"| D["Design<br/>as written"]
   D -->|"resolve()"| R["Resolved<br/>SI, with provenance"]
   R -->|"project()"| I["Per-analysis input types"]
   I --> A["Analysis library / SIM"]
@@ -342,9 +356,9 @@ flowchart LR
 | Entity | Role | File | Main contents |
 |---|---|---|---|
 | Project | Settings for the whole project | `fune.toml` | schema version, the TOML version to write, references to shared catalogs |
-| Allocation | Allocation | `budget/allocation.toml` | limits for mass, power and so on, system margin, allocation per subsystem (or per part) |
+| Allocation | Allocation | `budget/allocation.toml` | system margin and the allocation per subsystem (or per part) for each of mass, power and data. The limits are requirements (`verify.budget`, §7.9), not keys here |
 | BudgetPolicy | Margin policy | `budget/policy.toml` | growth margin per maturity, default width of uncertainty, harness allowance |
-| AttributeDef | Quantity kind | `defs/attribute/<id>.toml` | value type, dimension, allowed units, display unit, value range, whether it is looked up by state, which budget it enters, whether it is a direction (`unit_vector`: a unit vector in the part frame, drawn as an axis in 3D), and for a field-of-view half angle the direction attribute it is around (`fov_axis`, e.g. the built-in `fov_half_angle` has `fov_axis = "boresight"`; 3D draws the view cone from it). `fune attr add` takes `--unit-vector` and `--fov-axis <attribute>`; the Web does not know the attribute IDs |
+| AttributeDef | Quantity kind | `defs/attribute/<id>.toml` | value type, dimension, allowed units, display unit, value range, whether it is looked up by state, which budget it enters, whether it is a direction (`unit_vector`: a unit vector in the part frame, drawn as an axis in 3D), and for a field-of-view half angle the direction attribute it is around (`fov_axis`, e.g. the built-in `fov_half_angle` has `fov_axis = "boresight"`; 3D draws the view cone from it). `fune attr add` takes `--unit-vector` and `--fov-axis <attribute>`; the Web does not know the attribute IDs. A text attribute can name a part with `references = "part"` (and `reference_roles`, with `fune attr add --references part --reference-roles a,b`): the GUI offers those parts to choose from |
 | KindDef | Part kind | `defs/kind/<id>.toml` | parent kind, required and optional attributes, vocabulary of equipment states (off / standby / on …), port templates, role |
 | CatalogItem | Definition of a purchased or designed item (ElementDefinition) | shared catalog or `catalog/[<dir>/…]<id>.toml` (§11.1) | kind, model number, maturity, tags (`tags = ["flight_proven", "domestic"]`: a free classification that is neither manufacturer nor kind; omitted when empty; `fune catalog set <item> tags a,b` / `unset`; a tag is non-empty, has no leading or trailing whitespace and no `,`, and is not duplicated within the same item), attribute values, port values, shape, the datasheet source (a source ID; §7.8) |
 | Group | Subsystem or nested folder | a directory under `parts/` that has no same-named file (the top level is usually a subsystem ID) | none (the subsystem's display name is a built-in vocabulary entry; allocations are in `budget/allocation.toml`) |
@@ -356,10 +370,10 @@ flowchart LR
 | Phase | Mission phase (commissioning, nominal operations, disposal) | `phases/<ID>.toml` | order, start and end conditions (free text), duration, the modes used, and optional configuration selection and overrides of the orbit and of the attitude law per mode for the cases that name the phase (§7.10) |
 | Configuration | A named overlay of part poses (stowed, deployed and other placement variants) | `configurations/<ID>.toml` | label, optional English label (`label_en`), description, and a replacement pose per part (§7.11) |
 | Maneuver | Maneuver | `maneuvers/<ID>.toml` | category (a row of the ΔV budget), calculation stage, thrusters, preceding maneuver, target orbit, constraints for fine-grained stages only, dates of an interplanetary transfer (§7.7) |
-| Source | Ledger of sources | `sources/[<dir>/…]<ID>.toml` (§11.1) | kind (datasheet / measured / analysis / judgement / placeholder), reference, date, author |
+| Ground station | A ground station for the communication analyses | `conditions/ground/<ID>.toml` | label, latitude, longitude, altitude, minimum elevation, and the antenna and receiver values per band (`[link.<band>]`; §1.1) |
 | Source | Ledger of sources | `sources/[<dir>/…]<ID>.toml` (§11.1) | kind (datasheet / measured / analysis / judgement / placeholder), reference, document version, retrieval date, SHA-256, distribution category, date, author (§7.8) |
 | Requirement | Requirement (lightweight, a flat list) | `requirements/<ID>.toml` | statement (Japanese and English), the dimension of the constrained quantity, constraint (direction and value), quantification (all cases / named cases), source (a source ID), and what verifies it (an analysis check or a budget). The verdict itself comes from the analysis or budget (§7.9). Formal verdicts written out to external verification tools are not decided yet |
-| Table | Tabular data | `tables/<ID>.csv` + `tables/<ID>.toml` | curves and characteristic tables. Units per column are declared on the TOML side |
+| Table | Tabular data (reserved: the directory is recognized but not read yet) | `tables/<ID>.csv` + `tables/<ID>.toml` | curves and characteristic tables. Units per column are declared on the TOML side |
 | View | Presentation-only information (outside Design) | `view/…` | coordinates of the system diagram, the 3D camera |
 
 ### 3.1 Roles and states of kinds
@@ -370,7 +384,7 @@ every reference found by the reference index (`Design::references`) is rewritten
 (built-in ones included), and `fune check` still rejects names that clash with field names (`def.reserved`). Items of shared catalogs are read-only and cannot be rewritten, so a rename is refused
 while one of them uses the definition (change the shared catalog first). Nothing else refers to a definition (analysis settings, view files and mode tables hold part, group, mode and net IDs only).
 
-- A kind's `role` is a value of `fune_model::builtin::Role` (`enum_text!`). Its spelling is defined in one place, `builtin/role.rs`, and unknown roles are rejected when serde reads them. If omitted, the parent kind's role is used, and if the parent has none, there is no role. Custom kind IDs are free, but the vocabulary of roles is not extended.
+- A kind's `role` is a value of `fune_model::builtin::Role` (`enum_text!`). Its spelling is defined in one place, `role.rs` of fune-model (re-exported as `builtin::Role`), and unknown roles are rejected when serde reads them. If omitted, the parent kind's role is used, and if the parent has none, there is no role. Custom kind IDs are free, but the vocabulary of roles is not extended.
 - A role's display name is the Japanese and English name of the corresponding built-in kind. `labels.role_system` holds the subsystem of every role, keyed by Role (correspondences that belong to no subsystem are made explicit as `None`). The API returns roles as the TS `Role` type, and the Web icon table covers all roles.
 - The vocabulary of states is defined freely per kind. Only the conventional stopped state uses `fune_model::builtin::STATE_OFF`, and the processing that chooses the default state also refers to this constant (it is not made an enum). The convention is that a kind with the thruster role has the firing state `STATE_THRUSTER_FIRING` (`on`) in its vocabulary; if it does not, `fune check` emits a warning (`def.thruster_firing_state`).
 
@@ -393,9 +407,15 @@ pub struct Design {
     pub nets: BTreeMap<Id<Net>, Arc<Net>>,
     pub harnesses: BTreeMap<Id<Harness>, Arc<Harness>>,
     pub cases: BTreeMap<Id<Case>, Arc<Case>>,
+    pub maneuvers: BTreeMap<Id<Maneuver>, Arc<Maneuver>>,  // maneuvers/ (§7.7)
+    pub phases: BTreeMap<Id<Phase>, Arc<Phase>>,           // phases/ (§7.10)
+    pub configurations: BTreeMap<Id<Configuration>, Arc<Configuration>>,  // configurations/ (§7.11)
     pub sources: BTreeMap<Id<Source>, Arc<Source>>,
     pub requirements: BTreeMap<Id<Requirement>, Arc<Requirement>>,
-    pub tables: BTreeMap<Id<Table>, Arc<TableDecl>>,
+    pub conditions: ConditionsSettings,                    // conditions/ (§1.1)
+    pub analysis: AnalysisSettings,                        // analysis/ (§5)
+    pub views: BTreeMap<String, ViewLayout>,               // view/ (§10.4)
+    pub catalog_lock: Option<CatalogLock>,                 // catalog.lock (§12.2)
     pub revision: Revision,                                // BLAKE3 of the tracked files' (path, bytes)
 }
 
@@ -435,7 +455,8 @@ pub enum Value {
     Bool(bool),
     Text(String),
     Range { min: Quantity, max: Quantity },
-    Table(Id<Table>),
+    Curve { at: Vec<f64>, at_unit: UnitExpr, values: Vec<f64>, unit: UnitExpr },  // §5.6
+    Table(Id<Table>),                                    // reserved: tables/ is not read yet
 }
 
 /// The number and unit as written. mN*m is kept as mN*m, and conversion to SI is done in Resolved.
@@ -490,7 +511,7 @@ pub struct Budget {
     pub policy: BudgetPolicy,
 }
 pub struct Allocation {
-    pub limit: Authored<Quantity>,
+    pub limit: Option<Authored<Quantity>>,                 // an old key that is no longer read: the limit is a requirement (§7.9)
     pub system_margin: f64,
     pub alloc: BTreeMap<NodeRef, Authored<Quantity>>,
 }
@@ -505,34 +526,35 @@ pub struct BudgetPolicy {
 
 ```rust
 pub struct Resolved {
-    pub parts: BTreeMap<Id<Part>, ResolvedPart>,
-    pub tree: Tree<NodeRef>,               // product tree (functional hierarchy)
-    pub mounts: Tree<Id<Part>>,            // mount hierarchy (physical hierarchy)
-    pub diagnostics: Vec<Diagnostic>,      // severity, code, target (Target), file location
+    pub parts: BTreeMap<Id<Part>, ResolvedPart>,   // each part holds its product-tree parent (`parent`) and its mount (`mount`)
+    pub configurations: BTreeMap<String, Resolved>, // the design resolved per configuration (§7.11); not part of any API output
 }
+// Diagnostics (severity, code, target `Target`, file location) are not a field of Resolved:
+// they come from `fune_model::check` (and the load diagnostics of Design).
 
 pub struct ResolvedPart {
     pub catalog: Option<CatalogRef>,       // the selected one when there are candidates
     pub kind: Id<KindDef>,
     pub count: u32,
     pub attr: BTreeMap<Id<AttributeDef>, ResolvedValue>,
-    pub pose_body: Option<PoseSi>,         // body-frame coordinates obtained by following the chain of mounts
+    pub mount: Option<ResolvedMount>,      // the mounting target and the pose relative to it (the body-frame pose is composed by following the chain: `fune_projection::pose`)
+    pub root_pose: Option<PoseSi>,         // the `[pose]` of a part with no mount (a root), in the body frame
 }
 
 pub struct ResolvedValue {
     pub value: Cell<SiValue>,              // even if missing it is held as Unset and is not an error
-    pub origin: Origin,                    // Catalog / Override / KindDefault / Derived
+    pub origin: Origin,                    // Catalog / Override / KindDefault / Derived / Unset
     pub evidence: Evidence,                // the weakest evidence (placeholder if any placeholder is mixed in)
     pub loc: Option<Loc>,
 }
 pub enum Cell<T> { Set(T), Unset }
 
 /// Projection to the analysis library's input types. The analysis library does not depend on the design model.
-pub trait Project<I> {
-    fn project(r: &Resolved, case: &CaseCtx) -> Result<I, MissingInputs>;
+/// (`fune_projection::dispatch`: one table row per analysis; `Context` carries the resolved design, the case and the configuration.)
+pub trait Projects: Analysis {
+    fn project(ctx: &Context<'_>) -> Result<Self::Input, ProjectionError>;
 }
-// Example: impl Project<rw_unloading::Input> for RwUnloadingProjection { … }
-// MissingInputs is returned by target (fune_model::Target). It is displayed as a path such as "RW_X.max_momentum" or "<part>.power"
+// A missing input is reported by target (fune_model::Target) as `MissingInputs`. It is displayed as a path such as "RW_X.max_momentum" or "<part>.power"
 ```
 
 - Edit flow: an Op targets a path in Design (`RW_X.attr.mass`). The store turns it into a minimal-diff file edit,
@@ -546,10 +568,22 @@ pub trait Project<I> {
 (`case set`, `maneuver set`, `requirement set`, `source set`, `harness set`, `phase set` for its heading fields, `configuration set`, `net replace`, `sequence set`, the attribute and kind replacements)
 reports the keys it removed from an existing file: the CLI prints `Removed from cases/hot.toml: beta, orbits (not given to set)` as a warning (`Would remove from …` before the diff of a `--dry-run`),
 `POST /ops` returns them as `removed: [{ path, keys }]` (also with `dry_run`), and the GUI preview shows them. Nested keys are dotted (`target.altitude`); a key that a later Op of the same batch writes back is not reported.
-To change one field and keep the rest, use the generic path: `fune set cases.<ID>.<field> <value>` and `fune unset cases.<ID>.<field>` (HTTP `POST /ops/from_text` and `/ops/unset_from_text` with the same `path`),
-where `<field>` is any of `label`, `description`, `mode`, `phase`, `side` (`nominal`/`min`/`max`), `thermal_case`, `beta` (`"60 deg"`), `orbits` (an integer), `sun_distance` (`"0.7 AU"`) and `epoch` (ISO 8601).
-They make the Op `SetCaseField` (one field of the case; the case must exist), except `phase` and `epoch`, which make `SetCasePhase` and `SetCaseEpoch` (the same as `fune case set-phase` / `set-epoch`).
-There is no one-field path yet for maneuvers, requirements, sources, harness segments and the heading fields of a phase; those commands list what they drop.
+To change one field and keep the rest, use the generic path `fune set <collection>.<ID>.<field> <value>` and `fune unset <collection>.<ID>.<field>`
+(HTTP `POST /ops/from_text` and `/ops/unset_from_text` with the same `path`). They make one Op, `SetRecordField` (`{ "op": "set_record_field", "record": "cases", "id": "hot", "field": "beta", "value": { "type": "quantity", "value": … } }`; no `value` removes the field): the record must exist, the other fields stay as they are, a new key lands in its canonical position, and the result is validated like any other edit.
+The collections and their fields (a field of a nested table is written with a dot, as in `constraint.value`):
+
+| Collection | Fields (value type) |
+|---|---|
+| `cases` | `label`, `description`, `mode`, `phase`, `side` (`nominal`/`min`/`max`), `thermal_case`, `beta` (`"60 deg"`), `orbits` (integer), `sun_distance` (`"0.7 AU"`), `epoch` (ISO 8601) |
+| `maneuvers` | `label`, `category`, `method`, `thruster`, `after`, `via_altitude`, `delta_v`, `target.body`, `target.altitude`, `target.perigee_altitude`, `target.apogee_altitude`, `target.inclination`, `constraints.sunlit_only` (`true`/`false`), `constraints.mode`, `constraints.duty` (number), `constraints.steering`, `transfer.departure`, `transfer.arrival`, `transfer.departure_by` |
+| `requirements` | `label`, `statement`, `statement_en`, `quantity`, `source`, `input`, `constraint.kind`, `constraint.value`, `constraint.tolerance`, `constraint.min`, `constraint.max`, `quantify.all_cases`, `quantify.cases` (comma-separated), `verify.analysis`, `verify.check`, `verify.budget` |
+| `harness` | `label`, `from`, `to`, `nets` (comma-separated), `wire`, `cores` (integer), `length` |
+| `sources` | `kind`, `label`, `ref`, `revision`, `retrieved`, `sha256`, `distribution`, `date`, `by`, `note` |
+| `phases` | the heading fields `label`, `order` (integer), `start`, `end`, `duration`, `modes` (comma-separated), `configuration` (the `[orbit]` and `[law.*]` tables are written by `fune phase set-field`) |
+
+The service reads the typed value from the declared type of the field (a quantity needs a unit, an enumeration must be one of its spellings, a count must be a non-negative integer); a field that does not exist is refused with the list of valid fields, and removing a required field (`requirements.<ID>.statement`) or writing a value the record cannot hold is refused before anything is written.
+`maneuvers.<ID>.transfer.flybys` is not covered (use `fune maneuver set`). `phase` and `epoch` of a case make `SetCasePhase` and `SetCaseEpoch` (the same as `fune case set-phase` / `set-epoch`, which validates the time). The whole-record commands (`fune maneuver set`, `fune requirement set`, …) still replace the record and list what they drop.
+A path is read as a record field only when it has at least three segments and its first segment is a collection name **and the design has no part (or group) with that ID**: an existing part wins, so `harness.mass` (two segments, always a part path) and `harness.power.on` (a part named `harness`) keep their usual meaning. When no such part exists, `harness.<ID>.<field>` is the record field. `cases` follows the same rule.
 
 ### 5.1 Condition selection for analysis cases
 
@@ -689,9 +723,15 @@ If no analysis case is selected at all, it reports `analysis.thermal.case`. It a
 `thermal.steady` still analyzes all thermal conditions.
 For both analyses, the case's β is overridden only when the thermal condition has `beta`; if omitted, the case's β is kept.
 Heat input on the outer surface consists of the Sun, the central body's albedo and the central body's infrared emission, and view factors are found from the central body's radius (`illumination::body_view_factor`).
-**Shadowing (#424).** The **direct solar** input of an outer surface is multiplied by that surface's lit fraction (§5.9) for the Sun direction at that time: the shadows of the other parts' boxes (the surface is its part's box; a part with no box or no matching face is unshadowed and listed in `shadowing.unshadowed`). The central body's **albedo and infrared are not shadowed**: they are extended sources filling a large part of the sky, and a box blocks a small part of that view, so they keep the view factor only.
-A part resting on the surface or mounted on the surface's part (a cell on a panel) is part of the surface and does not remove the light under it; only a shadow that reaches beyond its footprint counts (`Footprint::Credited`, §5.9). A part that is not a thermal surface itself (for example the folded paddle, which has no optical properties in the demo) takes the light away from what it covers without absorbing it: give it an area, a normal and α/ε if its own heating matters. It is on by default when parts have sizes; `analysis.thermal.shadowing = false` restores the previous numbers exactly. The Sun direction is the sample's (orbit average) or the case's fixed direction.
-`thermal.steady` (per case) and `thermal.transient` carry `shadowing` (minimum and mean lit fraction of each surface over the sunlit samples) only when shadows were applied. The emission to space is not changed (the exposed area of covered surfaces is not reduced).
+**Shadowing (#424).** The **direct solar** input of an outer surface is multiplied by that surface's lit fraction (§5.9) for the Sun direction at that time: the shadows of the other parts' boxes (the surface is its part's box; a part with no box or no matching face is unshadowed and listed in `shadowing.unshadowed`). The central body's **albedo and infrared are not shadowed**: they are extended sources filling a large part of the sky, and a box blocks a small part of that view, so they keep the view factor only (but see covered faces below).
+A part mounted on the surface's part (a sun sensor on a panel) that **has no thermal surface of its own** is part of the surface and does not remove the light under it; only a shadow that reaches beyond its footprint counts (`Footprint::Credited`, §5.9). A mounted part that **has a surface of its own** (a cell on a panel: its own area, normal and α/ε in the same analysis) is not part of its owner's surface: it covers or blocks the owner's face under it like any other part (below) and shades it, so each area is counted once (#472). A part that is not a thermal surface itself takes the light away from what it covers without absorbing it: give it an area, a normal and α/ε if its own heating matters. It is on by default when parts have sizes; `analysis.thermal.shadowing = false` restores the previous numbers exactly (shadows and covered faces go away together, and the `shadowing` output with them). The Sun direction is the sample's (orbit average) or the case's fixed direction.
+**Covered faces (#446).** An outer surface covered by another part does not exchange with the environment over the covered area. The covered part of a surface's box face is the union of the cross-sections of the other boxes that **touch or cross the face's plane** (within 0.1 mm, `SURFACE_TOLERANCE`) and rise above it, clipped to the face (`sat_analysis::structure::external_geometry::lit::covers`; a box below the plane such as the parent the part sits on, a box floating off the plane, or a neighbour flush in the same plane does not cover by contact). It is read in the configuration in effect (the boxes of `structure::boxes`).
+**Facing parts that do not touch.** A part standing off the face (the folded paddle a few mm above the sun-facing cells) blocks the face's view of the environment without touching it. For every other box with a face that is **parallel** to the surface's box face (normals opposite, `cos ≥ 0.999`), in front of it by more than 0.1 mm, and overlapping it in projection, the blocked fraction is the view factor `F` from the face to that box face (`sat_astro::view_factor::rect_view_factor`, the exact point-to-rectangle form #389 uses; no new routine). `F` falls with distance: a plate of the same size at a distance equal to its side gives 0.1998, at a 1 mm gap about 1, at 100 m about 3e-5. Boxes in contact are not counted here (the contact rule only), parts mounted on the surface's part and internal parts (inside another box) are not counted, and the fractions of several facing boxes add and are clamped to 1 (stacked boxes are counted on top of each other, so the sum can be larger than the true blocked fraction; the listing `facing_by` stops once the nearest ones reach 1). **Inclined blockers are ignored** (a paddle standing perpendicular to a face has `F = 0` there), and the radiative exchange between the surface and the box in front of it is **not** added: the two are linked only by the conduction and radiation couplings the design writes (`[conductive]`, `[radiative]`, the enclosure for the body faces) or, when `[view_factors]` is on, by that model, which pairs faces of the structure's cavity and the parts inside it and does not treat two external surfaces outside the box as a pair.
+The exposed fraction of a surface is `(1 − c)(1 − ΣF)` (`c` the contact-covered fraction; the product avoids subtracting the same area under a contact cover and a facing box twice). It acts on three terms: **albedo and planetary infrared** are multiplied by it, and so is the **emission to space** `ε σ A` of the surface (the node's space coefficient, `Surface::exposed`). **Direct solar** has the covered area added to the dark area (it is dark already, since the covering box rises above the face: the shadow of the box contains its own footprint, so nothing is counted twice); a facing box that does not touch shades the face by the ordinary shadow rule.
+Parts mounted on the surface's part (the chain of `mount` contains it) that have **no surface of their own** are never covers or facing blockers: the surface's area and optics already include them. A mounted part **with** a surface of its own is a cover (in contact: the cross-section on the face's plane) or a facing blocker (standing off: the view factor) by the same rules, and its shadow darkens the owner (#472). So the demo keeps writing a panel's area as the whole face and the cell as a surface of its own, and the panel exchanges with the environment (albedo, planet infrared, emission to space) only over the area the cell does not take, and absorbs direct sun only where the cell does not shade it; the cell exchanges over its own area. Whether a part "has a surface of its own" is the same decision `lost` uses (it is in the analysis's surface list). The panel's area must still be written as the whole face: if it were written net of the cells, the cells would be subtracted twice.
+**Per cell (#456).** For a subdivided plate (§ "Temperature distribution inside a plate") the covered fraction, the facing view factors and the open fraction `(1 − covered)(1 − ΣF)` are evaluated on each cell rectangle of the plate's two big faces, not on the whole face: a part covering half of the plate stops the exchange of those cells with the environment, and the cell's emission to space is reduced by its own open fraction (`Surface::exposed` per cell). The facing parts are chosen per face; the view factor of a cell to a facing part is the same `rect_view_factor` applied to the cell rectangle, and the sum is capped at 1 per cell (so, with several stacked facing parts, the area-weighted cell sum can be below the capped whole-face value). For a part standing off the face by a gap much smaller than the face (a cell 0.45 mm above its panel), the cell-wise view factors are more accurate than the whole-face one (the quadrature samples 10 × 10 points per rectangle, so the boundary layer of width `gap` is resolved better by 10 × 10 points per cell): in the demo's `PANEL_PY` (100 mm × 366 mm, 0.45 mm below the solar panel mounted on it) the whole-face value was 0.9978 and the mean of the 8 × 8 cells 0.9945, against the closed form 0.9943 for two equal 100 mm × 366 mm rectangles 0.45 mm apart (Howell C-11); the open fraction of such a face therefore rises (0.0021 to 0.0051) when the plate is subdivided, a change of the numerical error, not of the model.
+The same switch controls it: with `analysis.thermal.shadowing = false` nothing is covered or facing and the numbers are the old ones.
+`thermal.steady` (per case) and `thermal.transient` carry `shadowing` (minimum and mean lit fraction of each surface over the sunlit samples) only when shadows were applied; each surface also gives `covered_area`, `covered` (the fraction) and `covered_by` (the parts touching it), `facing` and `facing_by` (the blocked fraction and parts in front of it) and `exposed`, and `coverers` lists all the covering and facing parts.
 The default albedo and infrared emission are per body (`sat_analysis::thermal::planet`):
 
 | Body | Albedo | Infrared emission |
@@ -812,10 +852,13 @@ Renaming the part renames the key. Whether the box is a plate is decided by the 
   `[heat_node]`, `[surface.*]` and the requirement keys `range_high|range_low:<part>:<kind>`. Nothing stores a cell name, so renaming a part needs no migration.
 - **In-plane conduction** between cells that share an edge: `G = k · t · (shared edge length) / (centre distance)`, with `k` the thermal conductivity of the part's `material` (`analysis.structure.material.<name>.thermal_conductivity`; a missing one is a missing input),
   `t` the thickness. For cells of `Δu × Δv`: `G_u = k t Δv/Δu` between neighbours along `u`, `G_v = k t Δu/Δv` along `v`. (A uniform grid: the shared edge is the other cell side and the centre distance is one cell side.)
-- **Heat capacity** of a cell is the part's capacity times its area fraction (`1/(u·v)`). **External heat** (solar, albedo, planet infrared, radiation to space) and **internal dissipation** on the part are distributed by cell area, with the surface's coatings unchanged.
+- **Heat capacity** of a cell is the part's capacity times its area fraction (`1/(u·v)`). **Internal dissipation** on the part is distributed by cell area. **External heat** (solar, albedo, planet infrared, radiation to space) is distributed by cell area too, with the surface's coatings unchanged,
+  **except what the other parts change on the face** (#456): the lit fraction (shadows, §5.2), the covered fraction and the share of the environment blocked by a facing part (§5.2 "Covered faces") are computed **per cell rectangle** of the plate's two faces (the faces normal to the plate's thin axis) with the same functions as for a whole face (`FaceOccluders::{lit_fractions_over, covered_fraction_in, facing_fraction_in}`, the rectangles from `structure::external_geometry::cells`).
+  A plate half in shadow has its shaded cells at 0 W of direct solar input and its sunlit cells at the full value; a part covering half of the plate covers those cells, not half of every cell. The cells' sum equals the whole-face value for the lit and covered fractions (exact polygon areas, to rounding; tested). The edge faces of a plate (normals in the plate's plane) are not split into cells and keep the by-area distribution.
+  The absorbed heat of each cell is in the steady output (`cases[].nodes[].absorbed` of the cell node `<PART>[i,j]`).
   A thermostat heater cannot be placed on a subdivided part (a thermostat senses one node): the analysis stops with an input error; put the heater on a part mounted on the plate.
 - **Couplings to the part** are resolved first as for any node (explicit > enclosure > contact area > mount default, so the `couplings` list still names the part and its sources) and then distributed over the cells with the total preserved:
-  explicit conduction and radiation, enclosure radiation and the radiation default by cell area; the conduction of a **mount** goes to the cells under the mounted part: the weight of a cell is its contact area with the other part's box
+  explicit conduction and radiation, enclosure radiation and the radiation default by cell area (the radiation from `[view_factors]` is the exception, below); the conduction of a **mount** goes to the cells under the mounted part: the weight of a cell is its contact area with the other part's box
   (`OrientedBox::contact_area` applied to the cell's box, so a box on the face and a box against the edge both work), and when the boxes do not touch within the tolerance (0.1 mm) the weight is the overlap of the other box projected onto the plate with the cell.
   If neither can be determined (no box, no overlap) the coupling is spread by cell area and the other node is listed in `couplings.plates[].spread_by_area`. When both ends are subdivided plates the product of the area fractions is used.
 - **Requirement keys** `range_high:<part>:<kind>` and `range_low:<part>:<kind>` evaluate the **hottest cell** (high side) and the **coldest cell** (low side) of the plate, the conservative reading, and the check text names the cell
@@ -958,8 +1001,11 @@ The surface materials are edited the same way: `fune set analysis.thermal.coatin
 An unwritten absorptivity, emissivity or area fraction is read as a float (`fune set analysis.thermal.surface.PANEL_PY.grey 1` writes `1.0`; `ThermalSettings::field_shape`), a label as text, and a coupling as a quantity.
 **The GUI's "Couplings and surfaces" tab** (Thermal page) lists every pair of `couplings` with its value in use, its source and, for `contact`, the contact area; typing a value writes the pair's explicit value, and "Withdraw" removes it so the pair falls back to its default source; a pair with no value yet is added from the node list. Below, the outer surfaces (fractions per coating, or the part's own α/ε) and the coatings (label, α, ε) are edited the same way.
 The edits collect in a draft: `POST /ops/from_command` with `command: "thermal_set"` (`ThermalSetText`; `fune_service::edit::thermal_set_ops`) turns the changed cells into the same `SetSetting` Ops as the `fune set|unset` commands above (the CLI needs no separate command; the parity test `parity_thermal_tables` compares the files). The table and the node temperatures (`ThermalTablesView.temperatures`, the minimum and maximum over all cases of `thermal.steady`) are asked with the draft Ops applied in memory (`POST /thermal/tables`, `fune_service::thermal_tables`), so the save bar shows how the temperatures change before the edit is written. Checks that refuse the edit (`thermal.coupling_duplicate`, `thermal.coupling_self`, `ref.thermal_node`, `ref.coating`, dimension errors) appear in the save bar and block saving.
-**Enclosure model.** The box is the root part's `size` (the one part without a mount; its frame is the body frame, the box is centred on the body origin and a root turned by a multiple of 90° gives the permuted extents, §5.3), and its six inner faces are matched to nodes through the outer surfaces:
-for each face (±X, ±Y, ±Z) the node of the outer surface whose normal points that way (within about 2.6°) and whose area is within 5 % of the face area. If any of the six faces
+**Enclosure model.** The box is the root part's `size` (the one part without a mount; its frame is the body frame, a root turned by a multiple of 90° gives the permuted extents, §5.3; for the position check below the box is centred on the root's box centre in the configuration in effect), and its six inner faces are matched to nodes through the outer surfaces:
+for each face (±X, ±Y, ±Z) the node of the outer surface whose normal points that way (within about 2.6°) and whose area is within 5 % of the face area. **If these candidates name exactly one node, that node is taken** (as before, wherever the part's box is, or if it has none).
+**Only when several nodes are candidates is the position used** (#446): the candidates are narrowed to those that lie on the face. A surface lies on a face when the outward face of its part's box (`fune_projection::structure::boxes`, so the configuration in effect is followed; the box is centred on the root's box centre) is within 5 % of the box's shortest side of the face's plane
+(a panel's thickness and the cells on it are allowed; the 5 % is `FACE_PLANE_TOLERANCE` in `thermal::network::enclosure_faces`, the single home of this judgement) and overlaps the face by at least half of the face's area (`BoxFace::contact_area`). Area and direction alone cannot tell a plate standing outside the body (a deployed paddle's back, or a folded paddle floating above a face) from a body face of the same size, so such a plate is dropped when it competes with a panel.
+A candidate whose part has no box cannot be placed and stays a candidate; an input with no boxes at all is not narrowed. Designs that matched before therefore match exactly as before. If any of the six faces
 is not found or ambiguous, two faces share a node, or the box size is not known, the model is **not applied**: it is not an error, the mount defaults stay, and the reason is returned in the output's `couplings.enclosure.note` (`applied: false`).
 When it is applied, all 15 face-to-face pairs use the enclosure value (so the mount default `radiative_coupling` is not added on top of it). Pairs that involve a component node (not a face) keep the mount default or the explicit value.
 The faces are diffuse gray surfaces with a common inner emissivity ε. The view factors come from closed-form catalog formulas (`sat_astro::view_factor`): two identical, directly opposed parallel rectangles (Howell, *A Catalog of Radiation
@@ -982,11 +1028,14 @@ It is the radiation half of stage 2 of #389; the conduction half is `contact_con
   (the two-surface radiation network of Oppenheim: two grey diffuse surfaces that see only each other). For two equal faces with `F = 1` this is `A / (1/ε₁ + 1/ε₂ − 1)`, and for two surfaces enclosing each other it equals the Gebhart exchange area of the enclosure model (`ε₁A₁B₁₂`; a test compares them). Reflection through third faces is not counted, which is why the full Gebhart system of `[enclosure]` is not used here: the cavity is not closed (contact pairs are left out, boxes may overlap), and the missing reflections are small for a high ε.
 - **From faces to node pairs.** The value of a node pair is the sum of `E_ij` over the face pairs between parts of the two nodes (parts of one node exchange nothing with each other). Every node pair that has at least one facing face pair gets a value and its source is `view_factor`:
   the value replaces the mount default of the pair (`radiative_coupling`), and a pair whose views are all blocked gets 0 (it is isolated radiatively, and counted in `blocked_node_pairs`). A pair with no facing face pair (only contact, or a part outside every cavity) keeps the lower-priority value. The enclosure and explicit values replace the view-factor value of their pairs.
-  With plate subdivision (`[subdivide]`) the value of the plate's part is resolved at part level and spread over the cells by area, like the other part-level radiative couplings; per-cell view factors are not computed.
+  With plate subdivision (`[subdivide]`, #456) the value of the node pair is still the one resolved for the whole part (`E_ij` from the whole faces, identical to the design without subdivision, so the part-level numbers do not move); it is then distributed over the cells in proportion to the cell view factors:
+  the plate's two big faces are cut into cell rectangles (`structure::external_geometry::cells`) and `structure::cavity_views` computes `A_c F_cc'` for every cell and the facing face (cell to cell when both ends are subdivided plates), with the same occlusion rules (`CavityViews::cell_pairs`).
+  The cells' values sum to the whole-face value: unobstructed, to quadrature error (8e-10 relative for two parallel plates in a test); with occlusion the visibility is sampled, so the sum differs from the whole-face value by the sampling error (a few per cent at worst), which is why the whole-face value stays the total and the cell values only decide the shares (the shares add up to 1, so the total is conserved exactly).
+  A face pair on a plate's edge face is distributed by cell area. An explicit or enclosure value that replaces the view-factor value of a pair is distributed by cell area as before.
 - **Accuracy and the quality indicator.** Without blocking the integration reproduces the closed forms: two parallel unit squares at distance 1, `F = 0.1998…` (Howell C-11), and two perpendicular unit squares sharing an edge, `F = 0.2000…` (C-14), to rounding error (1e-14 and 3e-15); rectangles of different size, about 1e-5; 90 mm × 96 mm faces 2.5 mm apart (a gap of 1/36 of the width), 7e-4 relative;
   the six inner faces of a closed box sum to 1 (`Σ_j F_ij`) to rounding error, and `A_i F_ij = A_j F_ji` agrees to about 2e-5 (relative) when each direction is integrated on its own. With blocking, the value is sampled, accurate to a few per cent (the half-blocking plate gives exactly half by symmetry; a non-symmetric blocker agrees with the definition within 3 %).
   The output gives, per node, `residual = 1 − Σ_i A_i Σ_j F_ij / Σ_i A_i` over its faces in the cavity: 0 for a closed cavity, and larger by the share of its view that is not counted (contact pairs, views starting inside an overlapping box, sampling error). A node whose faces are mostly in contact with others has a residual near 1 and its radiation is not meaningful; look at `couplings.view_factors.nodes`.
-- **Limits.** Boxes only (no cut-outs, cylinders or holes), grey diffuse surfaces, one emissivity for all faces, the wall is a thin shell, no interreflection through third faces, one level of nesting is handled per cavity, no per-cell factors, and an internal part that overlaps another box sees nothing from inside it. The matrix is computed once per analysis run, not per time step.
+- **Limits.** Boxes only (no cut-outs, cylinders or holes), grey diffuse surfaces, one emissivity for all faces, the wall is a thin shell, no interreflection through third faces, one level of nesting is handled per cavity, the cell shares of a subdivided plate are computed for its two big faces only, and an internal part that overlaps another box sees nothing from inside it. The matrix is computed once per analysis run, not per time step.
   Cost: face pairs grow with the square of the number of faces (about 100 faces for the demo's 15 internal parts); pairs that cannot face each other are dropped before integration and only the boxes near a pair are tested for blocking. The time spent is `couplings.view_factors.elapsed`.
 Both thermal analyses return the couplings they used in `couplings`: for every pair the conductance (`conductive`) or exchange area (`radiative`) and its source (`mount`, `contact`, `explicit`, `enclosure` or `view_factor`; `contact` means at least one mount of the pair was taken from the contact area, and the pair's `from_contact` field gives the total contact area, the number of such mounts and `fixed_mounts`, the mounts of the same pair that used the fixed value instead),
 and, when `[enclosure]` is written, the faces with their nodes and areas and the 6×6 view-factor matrix; when `[view_factors]` is written, the cavities, the parts left outside, the counts of faces, face pairs (found, in contact, blocked) and node pairs, the per-node residual and the time spent (`couplings.view_factors`; a `view_factor` pair has `from_view_factors` with the summed `A·F` and the number of face pairs); when `contact_conductance_per_area` is written, the number of mounts taken from the contact area and the fallback mounts with their reasons. The GUI shows these as the analysis's data tables.
@@ -1048,7 +1097,7 @@ So that a pose is never silently misread (`fune_projection::outline`):
 
 ### 5.4 Common analysis settings
 
-The list of subsystems is held by `AnalysisSystem`, and returned in the same order in the API's `DefsView.systems`. The display name of `aocs` is AOCS in both Japanese and English, and `payload` is "ミッション機器" in Japanese and "Payload" in English. Payload has no analyses and no settings yet. The old subsystem name `attitude` is not accepted.
+The list of subsystems is held by `AnalysisSystem`, and returned in the same order in the API's `DefsView.systems`. The display name of `aocs` is "姿勢系" in Japanese and "AOCS" in English, and `payload` is "ミッション機器" in Japanese and "Payload" in English. Payload has no analyses and no settings yet. The old subsystem name `attitude` is not accepted.
 
 Settings that belong to no subsystem are placed in `analysis/common.toml`. In the project's settings list, the scope is `analysis` and the system is null.
 `default_case` is an analysis case ID string. It is used only for the target analyses in §5.1 and the upper-level attitude law of the power balance; if omitted, the no-case-selected handling is kept.
@@ -1070,6 +1119,9 @@ with none, the analysis default (3 dB) applies. `comm.data_throughput` uses the 
 
 - `data_downlink` (optional) names the downlink whose rate counts toward the daily data volume (`comm.data_throughput`). If omitted, the first downlink by name is used.
   The other downlinks are not counted, and the analysis reports their names as a notice. `check` reports an error (`ref.link`) if the name is not a link and an error (`setting.link_direction`) if the link is not a downlink.
+- `usable_pass_fraction` (optional, 0 to 1) is the fraction of a pass available for data transmission. The analysis defaults to 1.
+- `initial_backlog` (optional, Information) is the data already queued when the simulation starts. The analysis defaults to zero.
+  The `storage` check compares peak backlog with the tightest `at_most` requirement with `verify.budget = "data"`.
 - `antenna` (optional, per link) is the part that carries the spacecraft antenna. Its `antenna_gain` attribute is used as the spacecraft-side gain of that link;
   if omitted, the transceiver's own `antenna_gain` is used. A part without `antenna_gain` is reported as a missing input that names the part. `check` reports an error (`ref.part`) if the part does not exist,
   and renaming the part rewrites `antenna` together with `part` (both come from the reference index `Design::references`).
@@ -1086,7 +1138,7 @@ antenna   = "S_PATCH"
 band      = "s_band"
 ```
 
-Both keys are set with the same `SetSetting` as other settings, for example `fune set analysis.comm.data_downlink s_down`.
+Examples: `fune set analysis.comm.usable_pass_fraction 0.8` and `fune set analysis.comm.initial_backlog "250 MB"`.
 
 A link cannot be built one field at a time with `fune set`, because a link without `direction`, `part` and `band` does not load. Links have their own Ops (all through Ops, so no file needs to be written by hand):
 
@@ -1310,7 +1362,7 @@ If that source gives a kind that needs a face (`base_fixed`, `tabs`, `fixed`) an
 
 - **Mass**: launch mass = the sum of part mass × count × (1 + growth allowance) + the loaded propellant (`propulsion.propellant`, when there is a propulsion system), against the mass limit.
   When the launcher provides the departure burn of a dated transfer (§7.7), the loaded propellant no longer contains that burn, so the launch mass is the **mass at injection** (the spacecraft that the launcher injects onto the departure asymptote).
-  This is the same mass as the mass budget's total including propellant: the part rows are the mass budget's rows (`fune_projection::parts::mass_budget_items`), the growth allowance is applied once by `budget_rollup`, and the propellant is one row with no growth allowance.
+  Launch fit and the mass budget share the part and propellant calculation. The mass budget alone includes the fallback harness allowance. For both, the part rows are the mass budget's rows (`fune_projection::parts::mass_budget_items`), the growth allowance is applied once by `budget_rollup`, and the propellant is one row with no growth allowance.
   The judgement uses this growth-inclusive mass; the bare sum (without the growth allowance) is also reported (`bare_mass`), and the verdict text shows both (`Launch mass with growth allowance … (bare …) (limit … from …)`).
   The budget's system margin is not applied (it reduces the budget's own limit; the launch limit is compared as it is).
   The limit is the tightest of **all** candidates: the scalar catalog value `max_payload_mass` (the dispenser's, else the launcher's), the capability curve at the transfer's C3 (when it applies, above; the dispenser's curve, else the launcher's)
@@ -1395,7 +1447,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
 - **Semantics** (`sat_analysis::structure::acknowledged`, the only place): an acknowledged finding is still computed and listed (`acknowledged: true`, `reason`, and `acknowledged_configuration` when the acknowledgement names a configuration, so that withdrawing it points at the same entry),
   but its check is `ok` instead of `warning` and its text starts with `Acknowledged: <reason>.` (the verdict has no informational level; `ok` with the text keeps the finding visible). A configuration-specific acknowledgement applies only when that configuration is in effect (`fune_projection::structure::acknowledgements`). The overall verdict follows the checks, so an analysis whose findings are all acknowledged is `ok`.
 - **KPIs** (`structure_kpi`): the tally has `flagged` (unacknowledged findings; for cones, carriers with an unacknowledged part in the cone) and `acknowledged` (acknowledged findings; for cones, carriers whose parts in the cone are all acknowledged), so the web never counts.
-  The demo reads `5 of 573 need attention, 13 acknowledged` for `structure.interference`.
+  The text has the form `N / M need review, K acknowledged` (`M` is the number of pairs judged).
 - **Stale acknowledgements**: an entry that matches no current finding is a **warning** `acknowledged.stale` from `fune check` (and the GUI's diagnostics). The model's `check` cannot run analyses, so `fune_service::stale_acknowledgements` runs both analyses (for the placement the default case selects and for each configuration) and compares; it is called from `Snapshot::of`, next to the other diagnostics that need the projection.
   An entry with a `configuration` is compared only with that configuration's findings; an entry without one only has to match some placement (findings differ between configurations, so one placement cannot call it stale). An entry whose analysis could not run for any comparable placement (a size is missing, say) is not called stale.
   Limit: the placement "the default case selects" is the base placement unless the default case's phase names a configuration.
@@ -1403,7 +1455,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
 - **Parts and configurations are references**: `fune check` reports a part or configuration that does not exist (`ref.part`, `ref.configuration`). Renaming a part or a configuration rewrites the entries (`RefSite::{AcknowledgedPart, AcknowledgedConfiguration}` of the reference index), and removing a part or a configuration an entry names is refused until the entry is withdrawn (the same behaviour as the other settings that name parts).
 - **Editing** (Ops `Acknowledge` / `Unacknowledge`; a list of records cannot be edited sensibly with `SetSetting`): `fune acknowledged add interference SAP_PY SP_PY --reason "…" [--configuration STOWED]` and `fune acknowledged rm interference SAP_PY SP_PY [--configuration STOWED]`. Acknowledging a pair that is already acknowledged (same configuration, either order for an overlap) rewrites its reason.
   Withdrawing a pair that is not acknowledged is refused. The GUI sends the same Ops from the analysis result ("Acknowledge" asks for a reason and offers "only in this configuration" when the result was computed for a configuration; "Withdraw"). The CLI and HTTP write byte-identical files (parity test).
-- **In the demo** (`fixtures/demo-6u`): the 1 mm hinge-edge overlap of `SAP_PY` and `SP_PY` is acknowledged. (The twelve panel-corner overlaps, 0.75 mm, are edge contacts by the rule of §5.7 and need no acknowledgement. The hinge-edge pair is not an edge contact: the overlap is 1.0 mm × 1.6 mm × 366 mm, but along the paddle box's Y axis (113 to 339 mm) it spans 113.7 to 115.3 mm, which does not touch the paddle's lower end (0.7 mm away, more than the 0.1 mm tolerance), so the rule keeps it an overlap and it stays acknowledged.) The other findings are left as warnings: the sun-sensor boxes sunk into the solar panel boxes (`SP_*`/`SS_*`), `EPT` against `PANEL_MZ`,
+- **In the demo** (`fixtures/demo-6u`): the 1 mm hinge-edge overlap of `SAP_PY` and `SP_PY` is acknowledged. (The panel-corner overlaps, 0.75 mm, are edge contacts by the rule of §5.7 and need no acknowledgement. The hinge-edge pair is not an edge contact: the overlap is 1.0 mm × 1.6 mm × 366 mm, but along the paddle box's Y axis (113 to 339 mm) it spans 113.7 to 115.3 mm, which does not touch the paddle's lower end (0.7 mm away, more than the 0.1 mm tolerance), so the rule keeps it an overlap and it stays acknowledged.) The other findings are left as warnings: the sun-sensor boxes sunk into the solar panel boxes (`SP_*`/`SS_*`), `EPT` against `PANEL_MZ`,
   and the cone findings (the paddle in the field of view of the sun sensors, `STT` against `SP_MY`) are not documented as accepted, and some of them may be real.
 - **3D** (layout page): a switch (off by default) paints the parts that the findings of the configuration being viewed involve: parts with an unacknowledged finding in the warning colour, parts whose findings are all acknowledged in the good colour, the others grey (`lib/tone.ts` `findingHex`), and lists the findings; choosing a part name selects and focuses it.
   The state of each part is decided by the service (`AnalysisRunResult.part_findings`, `analysis::part_findings`); the web paints. The cones themselves are not drawn.
@@ -1463,12 +1515,12 @@ It is a report: no verdict is produced (one `ok` check with the numbers). The dr
   For a face `F` (outward normal `n`) and a direction `d` from the face toward the source: (1) if `n·d ≤ 0` the face receives no light (lit fraction 0, the usual back-face rule; a box never shades its own faces); (2) every other box is cut by the plane of `F`, and the part on the source side of the plane is projected along `d` onto the plane (a point at height `h` lands `h·tan θ` aside; the convex hull of the projected corners and of the edge crossings with the plane is the shadow polygon);
   (3) the polygons are clipped to the face rectangle and united by the same planar union (`sat_astro::math::planar`); the lit fraction is `1 − shadow area / face area` (1e-12 snapped to 0 or 1). No grid and no new clipper; the Sun is a point source (no penumbra from its 0.27° radius).
   **Flush rule**: a box that does not rise more than 0.1 mm (`SURFACE_TOLERANCE`) above the face's plane is not an occluder. A neighbour in the same plane, and the panel behind a cell mounted on it, never shade the face; a box that rises above the plane (even if its base is below it, as an embedded part) does.
-  **Footprint rule** (`Footprint`): a part that sits on the face covers the face under it: a box that touches or crosses the face's plane (within 0.1 mm), or a part whose mount chain (`mount_ancestors`) includes the face's part (the mount decides, not the tolerance: in the demo a cell is mounted 0.45 mm above its panel's box). For a **solar cell** (`Blocks`) that area is dark. For a **thermal outer surface** (`Credited`) it stays lit, because the surface's optical properties stand for the surface including what is mounted on it (the existing convention that the cells on a panel are counted through the panel's surface), so the area under such a part (its orthogonal projection on the face) is credited and only the shadow that reaches beyond it is subtracted.
+  **Footprint rule** (`Footprint`): a part that sits on the face covers the face under it: a box that touches or crosses the face's plane (within 0.1 mm), or a part whose mount chain (`mount_ancestors`) includes the face's part (the mount decides, not the tolerance: in the demo a cell is mounted 0.45 mm above its panel's box). For a **solar cell** (`Blocks`) that area is dark. For a **thermal outer surface** (`Credited`) the area under a part **mounted on the face's part and without a surface of its own** stays lit (a mounted part that has its own surface is not credited: it covers the face and shades it, #472), because the surface's optical properties stand for the surface including what is mounted on it (the existing convention that the cells on a panel are counted through the panel's surface), so the area under such a part (its orthogonal projection on the face) is credited and only the shadow that reaches beyond it is subtracted. The credit means only that the mounted part's own shadow does not darken its owner: the shadow of a **third** part falls over the credited area as anywhere else (a folded paddle above the cells darkens the panel under them). A part that merely touches the face without being mounted on its part is a **cover** (#446, §5.2 "Covered faces"): its contact area is dark, and the surface stops exchanging with the environment there.
   A face is the box face whose normal best matches the part's written normal (`cos ≥ 0.999`, about 2.6°); a part with no box, or a normal that matches no face, is not shadowed (lit fraction 1) and is listed in the report's `unshadowed`. Results are cached per direction (`direction_key`, components rounded to 1e-12), so a fixed Sun direction is solved once.
 
-- **Shaded but not absorbed (thermal)**: the thermal `shadowing` output lists `casters` (parts that cast a shadow on a reported face in some sunlit sample) and `lost`: `parts` (the casters that have **no outer surface of their own** in the network), `power` (the direct solar heat summed over all surfaces without shadows minus with shadows, an orbit mean for `OrbitAverage`, a sample mean in `thermal.transient`) and `fraction` (`power` / absorbed heat with shadows).
-  **With plate subdivision (§ "Temperature distribution inside a plate")**: the lit fraction is still one value per outer surface (the whole face), and the shaded direct-solar input of that surface is then distributed over the plate's cells by area like any other external input, so the cells' sum equals the shaded face input (energy is conserved; tested). A shadow edge across a plate is therefore not resolved cell by cell; a per-cell lit fraction (each cell is a rectangle on the face) is a follow-up.
-  A part with no area and optical properties intercepts sunlight but absorbs nothing in the model, so that heat disappears. When `parts` is not empty and `fraction` exceeds `SHADOW_LOSS_WARNING_FRACTION` (2 %, defined only in `thermal::orbit_heat::external`), the analysis adds a warning check (key `shadow_loss`; `thermal.steady` gives one check, for the case with the largest fraction). The remedy is to give the shading part an external surface (area, normal, absorptivity, emissivity) or to lump it into the surface it covers. Covered faces still radiate to space (not changed).
+- **Shaded or covered but not absorbed (thermal)**: the thermal `shadowing` output lists `casters` (parts that cast a shadow on a reported face in some sunlit sample), `coverers` (parts that cover a reported face, #446) and `lost`: `parts` (the casters and coverers that have **no outer surface of their own** in the network), `power` (the absorbed heat, summed over all surfaces, with only the shadows and covers of parts that have a surface, minus the same with all shadows and covers; an orbit mean for `OrbitAverage`, a sample mean in `thermal.transient`) and `fraction` (`power` / absorbed heat with all shadows and covers).
+  **With plate subdivision (§ "Temperature distribution inside a plate")** (#456) the lit fraction, the covered fraction and the facing share of the plate's two big faces are computed **per cell**: each cell is a rectangle on the face, the shadow, cover and footprint polygons are cut by it and united exactly as for the whole face (no sample points: the lit fraction of a cell is the exact area of the rectangle not covered by the union of the polygons), and the facing view factor is that of the cell rectangle. A shadow edge across a plate shows in the cell temperatures; the cells' direct-solar input sums to the whole-face value (exact to rounding for shadows and covers; the facing factor to quadrature error). The cell of a design without `[subdivide]` is the whole face and runs through the identical code, so its numbers do not change. The per-part `shadowing` report stays one entry per part (whole face). The edge faces of a plate are not split.
+  A part with no area and optical properties intercepts sunlight but absorbs nothing in the model, so that heat disappears (and so does the albedo and infrared of the face it covers, §5.2 "Covered faces"). `lost.power` is the part of that heat taken by parts **without** an outer surface: the absorbed heat with only the shadows and covers of the parts that have a surface, minus the absorbed heat with all of them (a part with its own surface absorbs what it intercepts, so it loses nothing; `LitSurfaces::lit_surfaced_only`). When `parts` is not empty and `fraction` (`power` / the absorbed heat with all shadows and covers) exceeds `SHADOW_LOSS_WARNING_FRACTION` (2 %, defined only in `thermal::orbit_heat::external`), the analysis adds a warning check (key `shadow_loss`; `thermal.steady` gives one check, for the case with the largest fraction). The remedy is to give the shading part an external surface (area, normal, absorptivity, emissivity) or to lump it into the surface it covers.
 
 Not modeled: real shapes (STEP, #344), penumbra from the Sun's disc, and a drag or reflection coefficient that depends on the face (the per-face coefficients of #424 are not part of this change).
 
@@ -1723,7 +1775,7 @@ from.note   = "Rough estimate from the 3D layout"
 
 - Whereas a net is a "logical connection", a harness is the "actual wire". Several nets can be carried in one bundle.
 - Mass (length × the wire's mass per unit length × number of cores) and voltage drop (current × resistance) are computed per segment. The current is derived from the mode's power consumption and the rail voltage.
-- Early in conceptual design you do not have to write harness files. In the meantime, the allowance fraction in `budget/policy.toml` is used as a substitute.
+- While the design has no harness records, the mass budget uses `[harness].allowance` in `budget/policy.toml` as a fraction of the counted dry parts mass before growth. The allowance is a separate row and is included in the dry and wet totals.
 
 ### 7.5 Files that change in common operations
 
@@ -1788,8 +1840,8 @@ delta_v  = { value = 15.0, unit = "m/s" }
 - It is the same maneuver entity: it takes its place in the sequence by `after`, fires the thruster it names, and `propulsion.maneuvers`, `propulsion.dv_budget`, `propulsion.propellant`, `propulsion.thruster_usage` and `propulsion.mass_properties` count it like any other maneuver
   (propellant by the rocket equation with the mass at that point, the ΔV margin, the budget row of `category`). The orbit does not change, so the maneuvers after it see the same orbit.
   `impulsive` is one burn (no finite-burn loss) and `low_thrust` a continuous burn (the transfer time is the burn time); without a thruster only the ΔV is counted (note `no_thruster`). The result carries the note `written_delta_v`.
-- It cannot be combined with `[target]`, `via_altitude` or `[transfer]` (`maneuver.delta_v_conflict`, error): those compute ΔV from an orbit change. `finite_burn` and `propagated` need an orbit (`maneuver.delta_v_method`, error),
-  a negative or non-finite value is an error (`maneuver.delta_v_negative`), and the unit must be a velocity (`unit.dimension`). There is no repeat count: write one maneuver per allowance (or the total).
+- It cannot be combined with `[target]`, `via_altitude` or `[transfer]` (`maneuver.delta_v_conflict`, error): those compute ΔV from an orbit change. `finite_burn` and `propagated` need an orbit change. Both `fune check` (`maneuver.delta_v_method`) and the propulsion analyses reject that combination.
+  A negative or non-finite value is an error (`maneuver.delta_v_negative`), and the unit must be a velocity (`unit.dimension`). There is no repeat count: write one maneuver per allowance (or the total).
 - Edit with `fune maneuver add|set ... --delta-v "15 m/s"` (the GUI maneuver dialog has the same field; `set` rewrites the whole maneuver, so leaving the flag out removes it).
 
 A maneuver that targets another planet can carry the two dates of the transfer:
@@ -1869,7 +1921,7 @@ arrival   = "2029-09-25T00:00:00Z"
     - `min_altitude` is the minimum periapsis altitude above the body's equatorial radius; it must be positive (`maneuver.flyby_altitude`; a periapsis at or below the surface is never accepted). If omitted, a convention per body class applies (`transfer::default_min_altitude_m`, the only place):
       300 km for Venus, Earth and Mars (outside the sensible atmosphere and navigation uncertainty), 200 km for Mercury (no atmosphere). **The giant planets have no convention** (radiation belts, rings and the depth of the atmosphere differ), so omitting it for them is an error: write the altitude. These are concept-design conventions, not mission values.
     - If δ exceeds the maximum turn at the minimum altitude, the flyby is **infeasible with these dates** in this model: the result has `feasible = false`, the required periapsis radius/altitude (below the minimum, possibly below the surface), and a warning `swing_by_turn`.
-      The periapsis burn is taken at the minimum radius and the missing turn `δ − δ_max` is charged as the chord `2 |v∞out| sin(Δ/2)` (a change of the outgoing excess velocity), so the total delta-v is still the sum of the pieces; this is a simple estimate of the cost, not an optimised solution.
+      For a powered flyby, the burn is taken at the minimum radius and the missing turn `δ − δ_max` is charged at periapsis as the chord `2 |v∞out| sin(Δ/2)` (an estimated change of the outgoing excess velocity). For an unpowered flyby, the warning reports the infeasible turn and the budget omits the shortfall.
     - `powered = false` declares the flyby unpowered: the periapsis burn is not counted (and `swing_by_unpowered` warns when the speeds differ by more than `1e-3 m/s`).
     - Total transfer delta-v = departure burn (unless `departure_by = "launcher"`) + the flyby burns + the capture burn. The flyby burns are burns of the maneuver between departure and capture (central body = the flyby body, `v_inf` = the incoming excess speed), counted by the budget, propellant, thruster usage and mass analyses like any other burn;
       a finite-burn transfer time ignores them (they are in the middle of the flight). The note `swing_by` says the flybys are patched conics. The flyby is **instantaneous**: the time inside the flyby body's sphere of influence and the hyperbolic arc are not modelled.
@@ -1877,7 +1929,7 @@ arrival   = "2029-09-25T00:00:00Z"
     - Checks: `maneuver.flyby_date`, `maneuver.flyby_altitude` (model); `maneuver.flyby_epoch`, `maneuver.flyby_ephemeris`, `maneuver.flyby_order` (flyby dates strictly increasing between the departure and arrival dates), `maneuver.flyby_bodies` (`fune_projection::maneuver_dates`).
     - Edit with the repeatable flag `--flyby "venus@2029-01-10T00:00:00Z,min_altitude=400 km,powered=false"` (`BODY@DATE`, the options optional; needs `--depart` and `--arrive`; `fune maneuver add|set`, HTTP `maneuver_add|maneuver_set` with `flybys`, the text form `ManeuverFlyby::{to_text, from_text}`).
       The GUI maneuver dialog has a list editor for them (and the maneuver table shows them), and sends the written flybys back unchanged when other fields are edited.
-    - Not supported (refused, not ignored): `propulsion.launch_window` returns an error for a design where a maneuver has flybys (it searches two dates).
+    - `propulsion.launch_window` searches such a transfer too (see the launch window entry below): the flyby dates are searched with the departure and arrival dates.
     - `source = "transfer"` for such a maneuver is the **chain of arcs** of §1 (one Kepler arc per leg, position continuous and velocity jumping at each flyby date). Modelled: the heliocentric flight between the departure and arrival spheres of influence, with an instantaneous change of velocity at each flyby date; **not modelled**: the flight through the flyby body's sphere of influence (the time spent inside it, the hyperbolic arc, the offset of the aim point from the body's centre) and any perturbation.
     - `propulsion.transfer_check` runs **leg by leg** (`leg` 1, 2, … on each result, note `legs_not_chained`): each leg is propagated from its own Lambert velocity, so the arrival miss of a leg is the aim error at that leg's end body; what is not verified is the flight through the flyby body's sphere of influence and a propagation chained across the flyby (the cruise orbit above is the ideal chain of Kepler arcs, not that propagation).
   - `propulsion.transfer_check` re-propagates each dated transfer and reports the arrival miss (against the arrival body's sphere of influence), the closest approach (distance and time), the difference of
@@ -1887,7 +1939,7 @@ arrival   = "2029-09-25T00:00:00Z"
     So the miss is "how far the other planets push a trajectory aimed at the body's centre", not a flyby design. The search for the closest approach runs 10 days past the arrival date (`closest_approach_at_end` marks a minimum still outside that).
     Only with DE440 is the result judged: the miss within the arrival body's sphere of influence is `ok`, outside it is a warning that targeting or trajectory correction is needed; a closest approach outside the sphere of influence is also a warning.
     With the analytic ephemeris the numbers are shown but not judged (the miss is of the order of the ephemeris error, 10⁵ km for Mars), and the note `analytic_ephemeris_not_judged` says so. Without a dated transfer the result is an empty list.
-  - `propulsion.launch_window` searches the dates: for each maneuver whose target body orbits the same parent as the departure body (with or without `[transfer]`), it solves a grid of departure dates × arrival dates
+  - `propulsion.launch_window` searches the dates: for each maneuver whose target body orbits the same parent as the departure body (with or without `[transfer]`, with or without flybys), it solves a grid of departure dates × arrival dates
     and reports, per grid point, C3, the two excess speeds, the departure declination and the maneuver ΔV (departure burn from the parking orbit + capture burn into the target orbit, without finite-burn losses:
     `ideal_delta_v` of `propulsion.maneuvers`), or no value where the transfer cannot be solved (a date outside the ephemeris, the two positions nearly opposite so the plane is undefined, no hyperbola).
     **Each grid point goes through the same code as a maneuver with those dates** (`sat_astro::transfer::dated_transfer` and the plan's burns), so writing a grid point's dates into the maneuver makes `propulsion.maneuvers` report the same numbers.
@@ -1899,6 +1951,16 @@ arrival   = "2029-09-25T00:00:00Z"
     the time of flight runs from 0.5 to 1.5 times the Hohmann transfer time, and each axis has 100 points; only the grid points whose time of flight is in range are solved.
     `fune maneuver set-window <ID> --min dv|c3` (HTTP `POST /ops/maneuver_window`) writes the dates of the minimum-ΔV or minimum-C3 point into the maneuver through the existing maneuver Op (the same file as `fune maneuver set … --depart … --arrive …`).
     The window is centred on the written departure date, so running the search again after writing re-centres the grid and can find a slightly different minimum.
+    **A transfer with swing-bys is the same search with more dates** (a direct transfer is the chain with zero flybys; `sat_analysis::propulsion::launch_window::chain`). The scan variables are `[departure, flyby 1 … k, arrival]` (k ≤ 3; more is an error),
+    and every date goes through the same solver as the dv budget (`plan::plan` with the dates written into a copy of the maneuver: the Lambert chain, the flyby geometry and the burns; no second Lambert or flyby routine), so writing the dates of any reported point into the maneuver makes `propulsion.maneuvers` and `propulsion.dv_budget` report the same numbers (departure burn + flyby periapsis burns + capture burn, without finite-burn losses).
+    The **grid is still departure × arrival** with the same axes and layers (so the output of a direct transfer is unchanged byte for byte: the new fields below are omitted when there are no flybys); for a transfer with flybys each grid cell holds the values **at the flyby dates that minimise the delta-V for that departure and arrival**:
+    - *Cell*: the flyby dates are seeded on an even lattice between the departure and arrival dates (24 points for one flyby, 14 for two taken in order, 10 for three) plus the written flyby dates, then a compass search over the flyby dates alone refines the best feasible seed (four halvings of the step). Only the feasible dates are kept.
+    - *Feasible*: every flyby must be able to turn the excess velocity at its minimum altitude (`feasible` of the flyby result; the search excludes infeasible dates for both powered and unpowered flybys). A cell with no feasible flyby date has no value; the result counts the solves excluded (`flyby_search.infeasible_solves`), the cells without any feasible date (`infeasible_cells`; `evaluated_cells = solved_cells + infeasible_cells` unless a solve failed) and all chain solves (`chain_solves`). A flyby declared `powered = false` does not count its periapsis burn in delta-V (as in the budget), and the reported delta-V stays exactly what the budget counts; but the search **chooses** dates with that burn (`FlybyPass::powered_dv_m_s`, the quantity the budget's `swing_by_unpowered` check reads) added to its objective, so it is driven to ballistic dates (in and out excess speeds equal) instead of dates where the burn is simply not paid for. With an unpowered flyby the refinement continues on that objective with date steps down to 1 s (the resolution of the dates `set-window` writes; the dates are whole seconds throughout, so the written file reproduces the reported minimum and residual exactly), within 3000 evaluations per refinement start. `flyby_search.unpowered_residual` is the remaining uncounted burn at the minimum; the note `unpowered_flyby_not_ballistic` appears only when even the best point exceeds the ballistic threshold (`BALLISTIC_DV_M_S`, the budget's), and then `propulsion.maneuvers` warns `swing_by_unpowered` for the written dates. Test case: the minimum went from 6.92 km/s with a 3.4 km/s uncounted burn (delta-V only) to 7.95 km/s with 5.5e-5 m/s left (about 2 500 more chain solves, 57 000 in total), so after `set-window` the budget raises no `swing_by_unpowered`. Powered flybys and direct transfers are unaffected (the objective is the delta-V). The note `written_flyby_infeasible` marks written dates whose flybys cannot turn enough.
+    - *Minimum*: from the (up to 6) local minima of the grid with the least delta-V, a search over **all** dates (compass over the 3ⁿ−1 neighbours with steps from the grid spacing down to 1 hour, then a seeded random polish, then a final compass) refines each, inside the departure window and the time-of-flight range. `minimum_delta_v` is the best result (never above the grid minimum, with its `flyby_dates`); `minimum_c3` is the least C3 among the grid cells (not refined); `written` is evaluated at the written dates including the written flyby dates. The search is deterministic (fixed seed). The note `refinement_incomplete` appears if a refinement hit its evaluation limit.
+    - *Defaults*: the axis steps are 60 (one flyby), 36 (two) or 20 (three) instead of 100 because each cell runs an inner search (the settings `departure_steps` and `arrival_steps` still override; the cap on grid points is 10 000 instead of 250 000); the time-of-flight range is 0.5 to 1.5 times the **written** time of flight (the Hohmann time of the two end bodies says nothing about a flight through other planets); the departure window is as before (one synodic period of the two end bodies, centred on the written departure date).
+    - *Cost* (measured on the test case Earth, Venus, Mars with the analytic ephemeris, debug build): one flyby at the default 60 × 60 grid is about 55 000 chain solves (1.6 s; 0.8 s in release), two flybys (Venus, Earth) at 36 × 36 about 106 000 solves (4.4 s; 2.3 s in release). The cost scales with the number of cells inside the time-of-flight range times about 40 (one flyby) to 130 (two) solves per cell, plus about 12 000 to 20 000 solves for the refinement.
+    - *Limits*: the result is a **local** optimum of a rough function (the feasibility limit of each flyby makes narrow valleys), not a proof of the global minimum: the grid fixes which basins are found (the test case gives 8.26, 7.95 and 7.97 km/s for 24, 60 and 100 steps), so raise the steps to look harder, and the refinement is within about 0.1 % of the best of thousands of random neighbours (checked in the tests). The flybys are the bodies and options written in the maneuver (the search does not choose bodies or add flybys), and each flyby is instantaneous as in the chain model (§7.7).
+    `fune maneuver set-window` writes the departure, arrival **and flyby dates** of the minimum point (the flyby bodies, minimum altitudes and `powered` as written).
 - The execution order is linked by `after`. The source of truth is `Design::ordered_maneuvers` (those with no `after` start in ID order, followed by the ones linked after them).
   A cycle is a `check` error (`maneuver.cycle`).
 - A cruise orbit can be taken from a dated transfer: `source = "transfer"` and `maneuver = "<ID>"` in `conditions/orbit.toml` or in a phase's `[orbit]` (§1 and §7.10). Maneuver renames rewrite those references.
@@ -1908,11 +1970,26 @@ arrival   = "2029-09-25T00:00:00Z"
   They are rewritten together by renames (RenamePart, RenameMode). When a maneuver is deleted, the maneuvers after it are relinked to the one before the deleted maneuver.
 - `propagated` propagates the orbit with thrust applied (`sat_astro::orbit::propagate_powered`; the force matches the propagation method of the first orbit,
   and the mass decreases with the propellant flow). It fires until reaching the target mean semi-major axis and inclination, and outputs ΔV, duration, firing time, propellant and the final orbit
-  (the `propagation` of `propulsion.maneuvers`). A thruster is required (otherwise a missing input). Perigee and apogee targets are approximated by a semi-major-axis circle, as with low thrust.
+  (the `propagation` of `propulsion.maneuvers`). `propulsion.thruster_usage` uses this firing time and propellant to compare with the ratings. A thruster is required (otherwise a missing input). Perigee and apogee targets are approximated by a semi-major-axis circle, as with low thrust.
 - A maneuver starts at the epoch of the first orbit, and the next maneuver starts right after the end of the previous one (waiting time will be added in phase #9).
   "When and in which orbit" for this order is given by `propulsion.orbit_history`. When there is a numerically propagated maneuver, `orbit.eclipse_season`
   (and `power.sizing`, which uses it) looks up the orbit for each sample day from this history (if there is none, the first orbit is kept).
-- `propulsion.mass_properties` gives mass and center of mass with propellant loaded (beginning of life) and after use (end of life) (the propellant is a point mass at the tank part's center of mass).
+- `propulsion.mass_properties` gives mass and center of mass with propellant loaded (beginning of life) and after use (end of life) (the propellant is a point mass at each tank part's center of mass, each tank with its own amount, see below).
+- **Which tank a thruster draws from.** A thruster part (role `propulsion_thruster`, or the AOCS `thruster` used as an RCS) may name the tank part it draws propellant from with the optional text attribute `tank`
+  (`fune set MAIN_ENGINE.tank MAIN_TANK`, `POST /ops/from_text`; the value is a part with the role `propellant_tank`, e.g. `[attr.tank] value = "MAIN_TANK"`). A renamed tank is rewritten in `tank`, and a tank that is still named cannot be deleted
+  (`ref.part`). Not writing `tank` keeps the results exactly as before: the propellant of the thrusters of one propellant (the `propellant` names, §7.7) is shared among that propellant's tanks by volume, and the RCS propellant of
+  `propulsion.dv_budget` stays in no tank. Writing it changes only what it names:
+  - Propellant a thruster uses in maneuvers (with the ΔV margin, plus the remaining fraction) goes entirely into its tank. A thruster without `tank` draws from the tanks of its propellant that no thruster names
+    (all of that propellant's tanks, by volume, when every one is named). An RCS thruster that names a tank brings the unloading propellant of the phases (`m = m_day · T` above, split between the thrusters firing
+    in the worst direction by their propellant flow `F / (Isp · g₀)`, `sat_astro::rocket`, because they fire together for the same time; plus the remaining fraction) into that tank. No tank is named: it stays outside every tank, as in 0.9.0.
+  - `propulsion.propellant` gains `tanks` (one row per tank, in the order of the tank parts): `maneuver_propellant`, `unloading_propellant`, `loaded` (their sum), `volume`, `required_volume`, `capacity` (volume × density), `volume_margin`, the
+    thrusters that draw from it (`thrusters`), whether a thruster names it (`named`), and, for the propellants where some tank is named, a `tank_volume` check per tank. The per-propellant-kind `tank_volume` check also includes the unloading propellant assigned to the tanks. `loaded_propellant` and `wet_mass` stay the totals; they grow by
+    `unloading_propellant` (0 unless an RCS thruster names a tank). `usable_propellant` and `residual_propellant` stay the maneuvers' amounts. The unloading propellant is added after the maneuver sequence (the rocket equation does not carry it as mass).
+  - The mass budget's propellant row (`BudgetView.propellant.tanks`, `fune budget mass`) lists the same loaded propellant and volume margin per tank; `propulsion.mass_properties` puts each tank's loaded propellant at that tank part's center of mass
+    (after use: the remaining fraction of it).
+  - Checks: `ref.part` (the tank part is not defined, error), `propulsion.tank_role` (the part is not a `propellant_tank`, warning), `propulsion.tank_propellant` (the thruster's `propellant` and the tank's differ, warning; both must be written),
+    and in `propulsion.propellant` the warning `tank_unused` (a tank no thruster draws from, while other tanks are named) and `unloading_tank` (an RCS thruster names a tank but the unloading inputs are not available). A named part that is not a tank
+    is a missing input on `<thruster>.tank`, with the tanks as the choices of the fix (`PickRef`).
 - How to write: after the top-level values, `[target]`, `[constraints]` and `[transfer]` are written as heading tables, and quantities inside are `{ value, unit }`
   (`fune_store::write::records::MANEUVER_SECTIONS`). Edits use `fune maneuver add|set|rm` (the GUI sends the same arguments to `POST /ops/from_command`).
 
@@ -2026,6 +2103,8 @@ Design values and modelling inputs stay settings or part attributes (see the tab
 | `power.energy_balance` / `dod` | `at_most`, Dimensionless | the allowed DoD of the batteries (also `power.sizing`). **Required**: without it the analyses report a missing input |
 | `comm.link_budget` / `margin` | `at_least`, Dimensionless (dB) | the required margin per link × station (`comm.data_throughput` takes the tightest of its downlink's stations); without one the analysis default (3 dB) applies |
 | `comm.link_budget` / `pfd` | `at_most`, Dimensionless (dB) | the PFD limit of a downlink; without one no PFD check is made |
+| `aocs.sensor_fov` / `intrusion:<sensor>` | `at_most`, Dimensionless | the maximum intrusion fraction of all bodies together for the sensor (0 to 1). `intrusion` applies to every sensor. Without a limit, positive intrusion warns |
+| `aocs.sensor_fov` / `intrusion:<sensor>:<body>` | `at_most`, Dimensionless | the same for one body (`sun`, `earth_limb`, `moon`) alone. A requirement on `intrusion:<sensor>` also limits each body |
 | `aocs.slew_time` / `slew_time` | `at_most`, Time | the required slew time; without one no check is made |
 | `orbit.decay` / `max_lifetime` | `at_most`, Time | the lifetime limit; without one no check is made |
 | `structure.modal_estimate` / `lateral`, `axial` and `structure.launch_fit` / `frequency:lateral`, `frequency:axial` | `at_least`, Frequency | the required natural frequency. A requirement may verify against either analysis; its value is a limit candidate of **both** (it only tightens the minimum of the selected launcher and dispenser; §5.6; the larger applies, and `structure.launch_fit` names which one). The demo has no beams, so its requirements verify against `structure.launch_fit` (judged with the finite-element mode, §5.6); against `structure.modal_estimate` they would stay "not verified" |
@@ -2204,7 +2283,7 @@ modified      = 0.10
 new           = 0.20
 
 [harness]
-allowance = 0.05         # fraction allowed for subsystem mass while harness/ does not exist
+allowance = 0.05         # fraction of bare dry parts mass while there are no harness records
 ```
 
 An allocation key is a subsystem ID or a part ID. Allocation is possible even if the subsystem directory does not exist yet. Parts such as assemblies (`SAP_PX`) can also be allocated to, but IDs of arbitrary folders are not accepted.
@@ -2212,25 +2291,30 @@ Aggregation gives priority to parts with an explicit allocation and to the neare
 **The limit of a budget is held by a requirement**: the `at_most` requirement with `verify.budget = "<kind>"` (§7.9; several → the smallest applies). The old `limit` key is no longer read and `fune check` reports it (`setting.moved_to_requirement`).
 For a kind with no such requirement, `fune check` emits the warning "limit not set" (`budget.limit_unset`), does not judge against a limit, and returns the current total. The budget view names the requirement that decided the limit (`limit_requirement`). `fune init` does not set a mass limit and does not embed a display name in the SAFE mode.
 
+**Stored data in the data budget.** Both the data budget and `cdh.data_budget` compute the volume generated over `analysis.cdh.retention` in `analysis/cdh.toml`. Set it with `fune set analysis.cdh.retention "2 d"`. The default is one day. The budget reports the effective `retention` and applies its system reserve when comparing stored data with the requirement. Compliance uses the budget total for each quantified case.
+
 **Propellant in the mass budget**: the mass budget (`fune budget mass`, `GET /budgets/mass`, and the mass budget in the overview) outputs a "Propellant" row
 after the rows of the parts' dry mass. Its value is taken only from the propellant loaded according to the propulsion analysis `propulsion.propellant` (the portion used with margin + the remaining portion), without applying growth margin,
-and is not made an allocation row. The totals give both dry (`total`; parts only) and with propellant (`propellant.wet.total` = dry + propellant), and both are compared with
+and is not made an allocation row. The totals give both dry (`total`; parts and any harness allowance) and with propellant (`propellant.wet.total` = dry + propellant), and both are compared with
 limit × (1 − system margin) (the verdict uses the same `budget_rollup`). If there is no propulsion subsystem (maneuvers, or parts with the role `propulsion_thruster` or `propellant_tank`), the row is not output and the reason `no_propulsion` is returned;
 if propulsion inputs are insufficient, `missing` (with the missing inputs); if the analysis fails, `failed` (the wording is in the CLI and Web). `fune budget mass` exits with 1 even if the with-propellant total violates. The overview's mass margin card, when propellant is counted, shows the with-propellant
 margin, verdict and fill, and adds both the dry and with-propellant totals in the footer. The dry mass in the propulsion analysis (`analysis.propulsion.dry_mass`, or the parts' total if absent)
-does not include growth margin, so the with-propellant total is larger than `propulsion.propellant`'s `wet_mass` by the growth margin.
+does not include growth margin, so the with-propellant total is larger than `propulsion.propellant`'s `wet_mass` by the growth margin and any harness allowance.
 
 ## 9. Output destinations for Derived
 
-The basic rule for Derived is "do not save". Output destinations differ by purpose.
+The basic rule for Derived is "do not save". Output destinations differ by purpose. Some are implemented and some are planned; the status column says which.
 
-| Output | Location | Tracked in git | Purpose |
-|---|---|---|---|
-| Things that can be computed immediately, such as budgets and mass properties | none (in memory) | — | GUI and CLI display. Recomputed every time |
-| Run results of analyses and SIM | `.fune/runs/<analysis>/<case>/<fingerprint>/` | no | cache, and manual re-runs |
-| Results to keep | `results/<name>/` | yes | only those chosen with `fune results pin`. Shown at reviews and design reviews |
-| Export to other tools | `exports/` (budget.json, etc.) | yes | files read by external verification tools and the like |
-| Summaries for reviews (PDF, etc.) | attachments to a GitHub Release | not put in the repository | `git tag pdr-2026-12` and the output of `fune report` |
+| Output | Location | Tracked in git | Purpose | Status |
+|---|---|---|---|---|
+| Things that can be computed immediately, such as budgets and mass properties | none (in memory) | — | GUI and CLI display. Recomputed every time | implemented |
+| The edit history for undo and redo | `.fune/history.json` | no | `fune history`, `fune undo` and `fune redo` (the files each edit changed, before and after) | implemented |
+| Tables and figures for a design report | `exports/report/` (`fune report export`, [report.md](report.md)) | your choice | files you include from your own Typst document. `exports/` is not read as design data | implemented |
+| Run results of analyses and SIM | `.fune/runs/<analysis>/<case>/<fingerprint>/` | no | cache, and manual re-runs | planned (nothing writes it yet) |
+| Results to keep | `results/<name>/` | yes | only those chosen with `fune results pin`. Shown at reviews and design reviews | planned (no `fune results` command yet; `results/` is already skipped when the design is read) |
+| Summaries for reviews (PDF, etc.) | attachments to a GitHub Release | not put in the repository | `git tag pdr-2026-12` and the output of `fune report` | planned |
+
+The layout planned for a pinned result is as follows.
 
 ```
 results/thermal-hot/
@@ -2257,9 +2341,9 @@ The reasons for not committing all computed results are as follows.
 - Stale results that disagree with the inputs remain.
 - Diffs are filled with numerical changes, making review difficult.
 
-On a PR, CI recomputes on both revisions and comments the changes, so differences can be seen without committing results.
-Only the results of time-consuming thermal analyses and of external tools that CI cannot run are pinned in `results/`. A pinned result has the input fingerprint,
-so if the inputs change, `fune check` warns "this result is stale". Large series files are placed in Git LFS.
+The plan is that CI recomputes on both revisions of a PR and comments the changes, so differences can be seen without committing results.
+Only the results of time-consuming thermal analyses and of external tools that CI cannot run would be pinned in `results/`. A pinned result has the input fingerprint,
+so if the inputs change, `fune check` would warn "this result is stale". Large series files would be placed in Git LFS.
 
 ## 10. File formats
 
@@ -2295,6 +2379,10 @@ Writing rules enforced by `fune fmt` and `fune check`.
      (`[attr.power.on]` would be three levels, so it is not used). Cells with no source stay as the current one-liners and sit in the same table.
    - A heading table is placed after the value rows of its parent table (a TOML rule). If no value rows remain in the parent table, the parent's heading (`[attr]`) is not written.
    - The `=` signs are aligned per table, including the dotted-key rows.
+   - A heading table with value rows comes before its sub-tables: the value rows of `[attr]` (the attributes without a source) are written first, then the `[attr.<name>]` tables.
+     A file with `[attr]` after `[attr.<name>]` is valid TOML but not canonical; `fune fmt` moves it and `fmt --check` reports it.
+   - Order of attributes: a file written from scratch lists attributes in ID order. An attribute added to an existing file goes right after its predecessor in ID order
+     (the first one if there is none); the attributes already in the file are never reordered, so a hand-ordered file stays as it is. Rows without a source and `[attr.<name>]` tables are ordered separately.
    - Reading gives the same value from either form (the old one-line inline table, or heading tables and dotted keys). `fune fmt` rewrites to the current form.
 
    ```toml
@@ -2315,6 +2403,7 @@ Writing rules enforced by `fune fmt` and `fune check`.
    on.from.source = "sys_judgement"
    ```
 4. Numerical values of physical quantities are always written as floats (`0.0`, not `0`). Integers are only for IDs, counts (`count`, `active`) and numbers of times.
+   The keys kept as integers are the list `fune_store::profile::INTEGER_KEYS` (`view/` has its own list), which `fune fmt` and `fune check` (`toml.integer`) share with the writer. An integer typed for any other key (`fune set conditions.orbit.eccentricity 0`) is written as a float (`0.0`) by the writer, so a file the tool wrote is always one it accepts: `fune fmt --check` passes immediately after every edit, and a header with only sub-tables (`[attr]` above `[attr.mass]`) is never left behind.
 5. Output stays within TOML 1.0 (§10.3).
 6. Curves, characteristic tables and time series go in CSV, and the units of the columns are declared in the paired TOML.
 7. Computed results are not written (§9).
@@ -2406,7 +2495,7 @@ The conditions for the automatic layout are as follows (`web/src/features/diagra
   aspect ratios)". "The whole" in the formula is the shape after placing frames with no lines below or to the right. The expected crossings are the sum of the number of pairs that cross another net's line
   when the card centers are joined by straight lines, and the number of tangles around a card among the counterparts of different nets leaving one card (the number of runs of the same
   net − the number of nets). The expected passes across other cards is the number of lines that pass over a card other than the two ends in both of the two vertical-and-horizontal routes joining the centers of the end cards (go out horizontally and then
-  vertically, or vertically and then horizontally) (this dislikes arrangements in which the line of a card behind in a horizontal row has to go around the card in front). One candidate is made for each grid shape (1 to 4 rows) (`layout-estimate.ts`).
+  vertically, or vertically and then horizontally) (this dislikes arrangements in which the line of a card behind in a horizontal row has to go around the card in front). One candidate is made for each grid shape (1 to 4 rows) (`estimate.ts`).
 - Compaction: frames placed in cells are pulled toward their line counterparts, horizontally and then vertically (the median of positions aligned with the counterparts). Frames in the same band keep their
   order and leave a gap of at least 64 px. Extra gaps left by the cell sizes and line lengths shrink, and frames do not come too close to each other.
 - The side (top, bottom, left, right) of a terminal is chosen by where the counterpart (average) of its lines lies farthest outside the card. Terminals on the same side are lined up in the order of their counterparts' positions
@@ -2424,7 +2513,7 @@ The conditions for the automatic layout are as follows (`web/src/features/diagra
   (lines of the same terminal or the same net are not counted as crossings or overlaps). The result is the same every time. Fewer crossings are better, but they are not weighed as heavily as bends and
   length (crossings are drawn with hops, so they remain readable).
 - Reselecting terminals: with all lines of the chosen candidate drawn, the next proposal is made for each terminal, and those that lower the cost of redrawing only that terminal's lines (other
-  lines unchanged) are kept (`layout-refine.ts`).
+  lines unchanged) are kept (`refine.ts`).
   - Side: from the other three sides, the terminal comes out at the position closest to its line counterpart that does not overlap other terminals of the same card (if none is free,
     just outside the lined-up terminals; the card grows as terminals increase, so this is anticipated)
   - Position: a line that leaves the terminal, shifts sideways and heads outward again (a step) is straightened by shifting the terminal along the side by the step
@@ -2499,12 +2588,12 @@ my-sat-design/
 ├── maneuvers/<ID>.toml          # maneuvers (§7.7)
 ├── sources/<ID>.toml            # subdirectories allowed: sources/<dir>/<ID>.toml (§11.1)
 ├── requirements/<ID>.toml       # requirements (§7.9)
-├── tables/<ID>.csv  tables/<ID>.toml
+├── tables/<ID>.csv  tables/<ID>.toml   # reserved (not read for now)
 ├── view/
-├── results/<name>/               # only pinned analysis results
-├── exports/                     # export to other tools
+├── results/<name>/               # planned: pinned analysis results (§9; not read)
+├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
-└── .fune/                       # gitignored: cache (shared catalogs are in .fune/catalogs/. §12.3), runs/
+└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.json), the write lock
 ```
 
 ### 11.1 Subdirectories of the catalog and of sources
@@ -2710,7 +2799,7 @@ What is fetched is placed in the project's `.fune/catalogs/` (`.fune/` is not tr
 
 The directory for each commit is put in place only after its contents are complete (temporary directory → rename), so one that exists is read as complete.
 If the lock's commit is in the cache, it can be read even without a connection to the fetch source. In the CI of a satellite's repository,
-run `fune catalog fetch --locked` followed by `fune check` (README's "Shared catalogs in CI").
+run `fune catalog fetch --locked` followed by `fune check` (README's "Shared catalogs").
 
 ### 12.4 Loading and references
 
@@ -2760,6 +2849,8 @@ The implementation (fune-model / fune-store / fune-ops) follows this document, b
 | Editing is impossible while there are error diagnostics | Only Ops that add **new** errors through the edit are rejected | So that edits fixing things remain possible even when existing errors are present |
 | The mount chain is composed in model | model passes the chain on uncomposed, and projection composes it with sat-astro's Quat | So that fune-model does not depend on sat-astro |
 | The ID comes from the file name (not written in the file) | Same. In addition, a JSON Op accepts the payload's `id`, and if the file has an `id` that differs from the file name, `id.mismatch` | So that new items can be created from the GUI and `fune apply` |
+| `Part.def: PartDef` (`Catalog` or `Kind`) | `Part` has the optional fields `catalog` and `kind` | To match the keys of the part file (`kind` can also override the catalog item's kind) |
+| `Resolved` holds `tree`, `mounts` and `diagnostics` | `Resolved` holds the parts (each with its product-tree `parent` and its `mount`) and the designs resolved per configuration; diagnostics come from `fune_model::check` | The trees are read off the parts, and checking is a separate step from resolving |
 | Attribute default values | Built-in attributes can have a `default` (for example, specific heat 900 J/(kg·K)). A value resolved from a default has origin `kind_default` and evidence `placeholder` | To show on screen that it is a provisional value |
 
 Not yet loaded: `mission/` for #9 and `tables/` (the directories are recognized). The `#:schema` heading line is not yet written out.

@@ -1,0 +1,432 @@
+# AOCS analyses
+
+The attitude and orbit control system (AOCS) analyses answer four questions in concept design. Does a sensor look at the Sun, the central body or the Moon too closely? How long does a slew take? How fast do disturbance torques fill the reaction wheels? How long does it take to empty them again? FoV means field of view, RW means reaction wheel, MTQ means magnetorquer, and RCS means reaction control system (thrusters).
+
+| ID | Purpose | Main inputs | Main outputs |
+|---|---|---|---|
+| `aocs.sensor_fov` | Find body intrusions into exclusion angles | Orbit, attitude law, sensor axes, exclusion angles | Minimum angles, intrusion windows |
+| `aocs.slew_time` | Time a rest-to-rest slew | Inertia, wheels, slew angle | Limiting axis and rate profile |
+| `aocs.rw_unloading` | Estimate momentum accumulation and the unloading interval | Orbit, attitude law, wheel limits, disturbance inputs | Capacity, cyclic amplitude, secular drift, unloading interval |
+| `aocs.unload_time` | Time a momentum dump | Wheel limits, orbit, MTQs or thrusters | Torque, time and propellant |
+
+## Common ground
+
+### Frames, cases and sampling
+
+Frames and time follow the [orbit conventions](orbit.md#common-ground). ECI is the inertial frame centred on the central body, and the body frame rotates with the spacecraft. Part directions such as `boresight` or `spin_axis` are written in the part frame and rotated into the body frame through the mount chain of the configuration in effect (the phase's configuration of the case, else the base), which also supplies placements and mass properties.
+
+The mode of the analysis case selects the attitude law. `aocs.rw_unloading` and `aocs.sensor_fov` use `analysis.common.default_case` when no case is given. The case's beta angle replaces the RAAN of the orbit in the time-domain analyses and in the field average of `aocs.unload_time`. `aocs.slew_time` needs no orbit. The time-domain analyses sample the orbit with step $\max(30, P/200)$ s, where $P$ is the orbit period in s.
+
+| Analysis | Span |
+|---|---|
+| `aocs.rw_unloading` | Three orbits. One orbit around the Sun. The whole span of a one-off trajectory ($P$ = span) |
+| `aocs.sensor_fov`, field average of `aocs.unload_time` | One orbit, or the span of a one-off trajectory |
+
+### Attitude laws
+
+The law of each mode is set in `analysis/aocs.toml` as `analysis.aocs.law.<MODE>.*`. A phase can replace the whole entry of a mode with `phases.<ID>.law.<MODE>.*`. The key `law` is required. The other keys are optional vectors in the body frame (or a quaternion).
+
+| `law` | Keys | Defaults | What it does |
+|---|---|---|---|
+| `sun_pointing` | `axis`, `secondary` | +Z, +X | `axis` points at the Sun. `secondary` is turned as close as possible to the orbit normal $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$ |
+| `nadir_pointing` | `axis`, `along_track` | +Z, +X | `axis` points at the centre of the central body. `along_track` is turned as close as possible to the inertial velocity $\mathbf v$ |
+| `inertial` | `orientation` | identity quaternion $(w,x,y,z)=(1,0,0,0)$ | The body axes stay fixed relative to ECI |
+
+![Nadir-pointing law along a circular orbit](../assets/figures/aocs-attitude.svg)
+
+*Under the nadir law the primary axis follows the local vertical and the secondary axis follows the velocity, so the body turns once per orbit and the third axis stays along the orbit normal.*
+
+The two-vector laws use the TRIAD construction (`sat_astro::attitude::align_two_axes`). For a primary vector $\mathbf a$ and a secondary vector $\mathbf b$:
+
+```math
+\hat{\mathbf x}=\hat{\mathbf a},\qquad
+\hat{\mathbf y}=\frac{\hat{\mathbf x}\times\mathbf b}{\lVert\hat{\mathbf x}\times\mathbf b\rVert},\qquad
+\hat{\mathbf z}=\hat{\mathbf x}\times\hat{\mathbf y}.\tag{1}
+```
+
+The body triad is built from (`axis`, `secondary` or `along_track`) and the reference triad from (Sun or nadir direction, target of the secondary). The rotation maps the first onto the second, so the primary axis is matched exactly and the secondary only in its component perpendicular to the primary. A secondary target nearly parallel to the primary is replaced by a fallback direction. For a circular orbit under the demo's `MISSION` law (`axis` = +Z, `along_track` = +Y), +Z points to nadir, +Y along the velocity and +X along the orbit normal.
+
+### Wheels and directional capacity
+
+Parts with role `reaction_wheel` supply `spin_axis` (part frame), `max_momentum` $h_{\max,i}$ in N·m·s and `max_torque` $\tau_{\max,i}$ in N·m. The setting `analysis.aocs.usable_momentum_fraction` $\kappa$ (default 0.8, in $(0,1]$) gives the usable momentum $h_i=\kappa\,h_{\max,i}$. Any number of wheels is allowed if their axes span three dimensions. With $W$ the $3\times N$ matrix of unit spin axes, a body-frame vector $\mathbf b$ (momentum or torque) is shared among the wheels with the minimum-norm solution:
+
+```math
+\mathbf q=W^+\mathbf b,\qquad W^+=W^\mathsf T(WW^\mathsf T)^{-1},\qquad q_i=\hat{\mathbf a}_i\cdot(WW^\mathsf T)^{-1}\mathbf b .\tag{2}
+```
+
+For a unit direction $\hat{\mathbf d}$ the shares $q_i$ are dimensionless, and the largest momentum that can be stored along $\hat{\mathbf d}$ is reached when the first wheel hits its limit:
+
+```math
+H_\mathrm{cap}(\hat{\mathbf d})=\min_{i:\,|q_i|>10^{-15}}\frac{h_i}{|q_i|}.\tag{3}
+```
+
+The same function with $\tau_{\max,i}$ in place of $h_i$ gives the torque available along a direction. For three orthogonal wheels with $h_i=0.016$ N·m·s, the direction $(1,1,1)/\sqrt3$ gives $q_i=1/\sqrt3$ and $H_\mathrm{cap}=0.016\sqrt3$ N·m·s (a unit test of `wheels.rs`).
+
+## aocs.sensor_fov — Sensor FoV and exclusion angles
+
+### What it answers
+
+It finds the fraction of an orbit during which the Sun, the limb of the central body or the Moon comes closer to a sensor boresight than the exclusion angle, and when it happens.
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Orbit, attitude law | Body-frame directions | Minimum angles | `intrusion:<sensor>:<body>` |
+| Boresight | Angles (4) | Intrusion fraction | `intrusion:<sensor>` |
+| Exclusion angles | Gates, flags | Intrusion windows | |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Orbit, attitude law | — | — | Effective orbit, law of the case's mode | Required |
+| Boresight | $\hat{\mathbf b}$ | 1 | `boresight` of parts with role `star_tracker`, `sun_sensor` or `camera` | Required |
+| Sun exclusion | $\theta_\mathrm{ex,Sun}$ | rad | `exclusion_sun` | Not checked if absent |
+| Central-body exclusion | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | Not checked if absent |
+| Moon exclusion | $\theta_\mathrm{ex,Moon}$ | rad | `exclusion_moon` | Not checked if absent |
+
+`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. A dimensionless `at_most` requirement on `aocs.sensor_fov` sets an intrusion limit $f_\mathrm{max}$ (0 to 1). With `intrusion:<sensor>` it limits all bodies together; with `intrusion:<sensor>:<body>` (`sun`, `earth_limb`, `moon`) it limits that body alone. The tightest matching limit applies to each check.
+
+### Equations
+
+At every sample the analysis computes, in the body frame, the angle between the boresight and the direction to each body. The Sun and the Moon are points, and the central body is a disc seen from the spacecraft. Let $\hat{\mathbf s}$, $\hat{\mathbf g}$ and $\hat{\mathbf m}$ be the unit directions to the Sun, to the centre of the central body (nadir) and to the Moon, $r$ the distance from the centre of the central body and $R$ its radius (m). Angles are in rad.
+
+```math
+\theta_\mathrm{Sun}=\angle(\hat{\mathbf b},\hat{\mathbf s}),\qquad
+\theta_\mathrm{limb}=\angle(\hat{\mathbf b},\hat{\mathbf g})-\arcsin\frac{R}{\max(r,R)},\qquad
+\theta_\mathrm{Moon}=\angle(\hat{\mathbf b},\hat{\mathbf m}).\tag{4}
+```
+
+The second term of $\theta_\mathrm{limb}$ is the apparent angular radius of the disc. An angle below the exclusion angle is an intrusion, with two gates: the Sun counts only when the illumination factor is at least 0.5, and the Moon only when the line to it does not pass through the central body. The limb always counts, and a negative limb angle means the boresight is inside the disc. The intrusion fraction of a body is the trapezoidal time average of the 0/1 flags over the span, and each window covers a run of flagged samples up to the midpoints between adjacent flagged and unflagged samples, clipped to the observation span. The window durations sum to the intrusion fraction times the span. The minimum angle is taken over all samples. Per sensor the same is done with the union of the flags of all checked bodies.
+
+A boresight blocked by the spacecraft's own parts is judged statically by [structure.cone_clearance](structure.md#structurecone_clearance--plume-and-field-of-view-clearance), which reads the same `boresight` and `fov_half_angle`. The two analyses do not feed each other.
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `sensors[].fov_half_angle` | rad | Reported half-angle for reference |
+| `sensors[].targets[]` | rad, 1, s | Per body: exclusion angle, minimum angle, intrusion fraction, longest intrusion, windows |
+| `sensors[].intrusion_fraction`, `intrusions` | 1, s | Union over bodies: fraction of the span and merged windows |
+| `series` | rad | Angle series `<sensor>:sun`, `<sensor>:earth_limb`, `<sensor>:moon` |
+
+### Checks and verdicts
+
+| Check | Margin | Violation | Warning |
+|---|---|---|---|
+| `intrusion:<sensor>` | $f_\mathrm{max}/f_\mathrm{intrusion}-1$ (with a limit and positive intrusion) | $f_\mathrm{intrusion}>f_\mathrm{max}$ | Any positive intrusion fraction (without a limit) |
+| `intrusion:<sensor>:<body>` | The same, with the intrusion fraction of that body | The same | The same |
+
+The check is `ok` at or below the limit, or at zero intrusion when there is no limit.
+
+### Worked example
+
+Run `fune -C <demo copy> analyze aocs.sensor_fov --json`. The default case `hot_imaging` uses the `MISSION` mode (nadir law with `axis` +Z, `along_track` +Y) on the 550 km sun-synchronous orbit, $a=6928137$ m, $P=5738.992815$ s. The star tracker `STT` has boresight $-Y$ and an Earth exclusion of 0.4363323 rad (25°). Under the nadir law $-Y$ is perpendicular to nadir at every sample, so $\angle(\hat{\mathbf b},\hat{\mathbf g})=\pi/2$, and $R=6378137$ m.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| $\arcsin(6378137/6928137)$ | (4) | 1.1696490 rad |
+| $\theta_\mathrm{limb}=\pi/2-1.1696490$ | (4) | 0.4011474 rad (22.98°), equal to the program's minimum |
+| Flagged window, fraction | | 0 to 5738.992815 s, $5738.99/5738.99=1$ (`Intrusion 100 % (limit 0 %)`, `violation`) |
+| Sun, Moon minima of `STT` | (4) | 1.0472 rad, 0.9045 rad (exclusions 0.6981 rad, 0.1745 rad) |
+
+The limb angle is below the 0.4363323 rad exclusion, so every sample is flagged. `intrusion:STT` combines all configured bodies, so the Earth limb alone makes it exceed a limit. `intrusion:STT:sun` and `intrusion:STT:moon` stay at zero, so the demo requirements `R_STT_SUN` and `R_STT_MOON` (limit 0 %) are met, and `intrusion:STT:earth_limb` has no limit and warns. The Sun minimum is close to the beta angle of the case (60°), because the boresight lies in the orbit plane.
+
+### Limits
+
+- The sampling step limits the resolution of short windows. An isolated interior sample accounts for half of each adjacent step. At either end of the span it accounts for half of the single adjacent step.
+- The Sun and Moon are points, the limb is a sphere, and the Sun and Moon directions come from the ephemeris.
+- Structure obstruction is not modelled here.
+
+### Verification and source
+
+`aocs/sensor_fov/tests.rs` derives the limb angle at 500 km by hand ($\arcsin(6378.137/6878.137)$) and checks a sun-pointing sensor against the illumination fraction and the verdict rules. Main sources: [analysis](../../crates/lib/analysis/src/aocs/sensor_fov.rs), [projection](../../crates/app/projection/src/aocs.rs) and [attitude laws](../../crates/lib/astro/src/attitude.rs).
+
+## aocs.slew_time — Slew time
+
+### What it answers
+
+It computes the time of a rest-to-rest rotation about each body axis, limited by the wheel torque and the usable wheel momentum, and reports the slowest axis.
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Slew angle, inertia | Directional torque and momentum (3) | Time $T$ per axis | `slew_time` |
+| Wheels, usable fraction | Profile and time (5) | Worst axis | |
+| Time limit | | Peak rate $\omega_\mathrm{peak}$ | |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Slew angle | $\theta$ | rad | `analysis.aocs.slew_angle` (at most 180°) | Required |
+| Inertia tensor | $\mathbf I$ | kg·m² | Mass properties of the parts in the configuration in effect | Required |
+| Wheels | $h_i$, $\tau_{\max,i}$ | N·m·s, N·m | Wheel attributes and `usable_momentum_fraction` | Wheel values required, fraction 0.8 |
+| Time limit | $T_\mathrm{req}$ | s | Requirement with `verify.analysis = "aocs.slew_time"`, `verify.check = "slew_time"`, `at_most` | No check if absent |
+
+The inertia tensor sums, over parts, the inertia of a uniform cuboid with the part's `size` and mass ($m(b^2+c^2)/12$ on the diagonal), rotated into the body frame and shifted to the centre of mass with the parallel-axis theorem. A part without a size is a point mass, and the part origin is taken as box centre and centre of mass. The design projection evaluates body $X$, $Y$ and $Z$.
+
+### Equations
+
+The spacecraft turns about a fixed axis from rest to rest. It accelerates at the largest torque the wheels can deliver about that axis, optionally coasts at the largest rate the wheel momentum allows, and brakes at the same torque. The wheels start with zero momentum. The result is the shortest time for that profile, not an optimised manoeuvre.
+
+![Triangular and trapezoidal rate profiles](../assets/figures/aocs-slew.svg)
+
+*The rate reaches the momentum-limited plateau only in the trapezoidal profile.*
+
+For a unit axis $\hat{\mathbf e}$ let $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$ (kg·m²). Let $\tau$ and $H$ be the torque and momentum the wheel set can deliver along $\hat{\mathbf e}$, that is $H_\mathrm{cap}$ of (3) with the limits $\tau_{\max,i}$ and $h_i$. Let $t_\mathrm{a}$ be the acceleration (and braking) time, $t_\mathrm{c}$ the coasting time and $\omega_\mathrm{peak}$ the largest rate. Without coasting the angle is $\theta=\tau t_\mathrm{a}^2/J$, and the wheel momentum at the peak, $\tau t_\mathrm{a}$, must not exceed $H$. This gives the two cases:
+
+```math
+(t_\mathrm a,t_\mathrm c,\omega_\mathrm{peak})=
+\begin{cases}
+\left(\sqrt{\theta J/\tau},\;0,\;\tau t_\mathrm a/J\right), & \theta J\tau\le H^2\quad\text{(triangular)}\\[4pt]
+\left(H/\tau,\;\theta J/H-H/\tau,\;H/J\right), & \theta J\tau>H^2\quad\text{(trapezoidal)}
+\end{cases}
+\qquad T=2t_\mathrm a+t_\mathrm c .\tag{5}
+```
+
+The two cases give the same $T=2H/\tau$ at $\theta=H^2/(J\tau)$, so the time is continuous. For the trapezoid, $T=\theta J/H+H/\tau$. All three axes are evaluated, and the worst axis has the largest $T$.
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `axes[]`, `worst` | — | Per axis: label, axis vector, profile |
+| `moment_of_inertia`, `torque`, `momentum` | kg·m², N·m, N·m·s | $J$, $\tau$, $H$ of the axis |
+| `accel_time`, `coast_time`, `time`, `peak_rate` | s, s, s, rad/s | $t_\mathrm a$, $t_\mathrm c$, $T$, $\omega_\mathrm{peak}$ |
+
+### Checks and verdicts
+
+| Check | Margin | Violation | Warning |
+|---|---|---|---|
+| `slew_time` | $T_\mathrm{req}/T-1$ (worst axis) | $T>T_\mathrm{req}$ | None |
+
+The check exists only when the design has an `at_most` requirement bound to `slew_time`.
+
+### Worked example
+
+Run `fune -C <demo copy> analyze aocs.slew_time --json`. The slew angle is 90°, $\theta=\pi/2$ rad, and the requirement is 120 s. The three wheels lie on $X$, $Y$, $Z$ with 0.01 N·m·s and 0.001 N·m, and $\kappa=0.8$. Along each body axis one wheel carries the whole vector, so $\tau=0.001$ N·m and $H=0.008$ N·m·s. The slowest axis is $X$ with $J=I_{xx}=0.1122807943$ kg·m².
+
+| Quantity | Equation | Value |
+|---|---|---|
+| $\theta J\tau$ against $H^2$ | (5) | $1.5707963\times0.1122807943\times0.001=1.7637\times10^{-4}>H^2=6.4\times10^{-5}$, trapezoidal |
+| $t_\mathrm a=0.008/0.001$ | (5) | 8 s |
+| $t_\mathrm c=\theta J/H-t_\mathrm a=0.1763703/0.008-8$ | (5) | 14.04628 s |
+| $T=2(8)+14.04628$ | (5) | 30.04628 s (program 30.0462824 s) |
+| $\omega_\mathrm{peak}=H/J$ | (5) | 0.07125 rad/s |
+| $T$ of the $Y$ and $Z$ axes | (5) | 23.568 s, 16.694 s |
+| Margin against 120 s: $120/30.046-1$ | | 2.994 |
+
+### Limits
+
+- The model assumes zero rate at both ends and a fixed axis. It omits gyroscopic coupling, cross-axis torque, disturbances, wheel friction and torque ramps, and settling time.
+- A slew about a non-principal axis uses only $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$.
+- The wheels are assumed empty at the start.
+
+### Verification and source
+
+`aocs/slew_time/tests.rs` checks the trapezoidal case by hand (27.635 s for $J=0.1$), the triangular case by hand (8.3554 s) and the meeting point at $\theta=H^2/(J\tau)$. Main sources: [analysis](../../crates/lib/analysis/src/aocs/slew_time.rs), [wheels](../../crates/lib/analysis/src/aocs/wheels.rs) and [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs).
+
+## aocs.rw_unloading — RW unloading frequency
+
+### What it answers
+
+Disturbance torques push momentum into the wheels. The analysis estimates how much capacity the periodic part takes, how fast the rest builds up, and how often the wheels must be unloaded.
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Orbit, attitude law | Disturbance torques, gravity gradient (6) | Peak and mean torques | `momentum_capacity` |
+| Inertia, areas, coefficients | Momentum integral (7) | $\lVert\mathbf H_\mathrm{sec}\rVert$, $H_\mathrm c$ | `torque_margin` |
+| Wheels, usable fraction | Secular and cyclic split (8) | Capacity $H_\mathrm{cap}$ | `unload_interval`, `environment_models` |
+| Dipole, thrusters | Capacity and interval (9) | Interval $T_\mathrm{dump}$ | `rcs_direction` |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Orbit, attitude law, inertia | $\mathbf I$ | kg·m² | Effective orbit, law of the case's mode, mass properties | Required |
+| Wheels, usable fraction | $h_i$, $\tau_{\max,i}$, $\kappa$ | N·m·s, N·m, 1 | See Common ground | Wheels required, $\kappa=0.8$ |
+| Drag, reflectivity coefficients | $C_\mathrm D$, $C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`, `srp_coefficient` | Term omitted if absent |
+| Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame) | From part boxes at each sample |
+| Residual dipole | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole` (body frame) | 0 |
+| Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, fraction of time in state `on` | None |
+
+Unlike `orbit.decay`, absent coefficients omit a term instead of assuming $C_\mathrm D=2.2$.
+
+### Equations
+
+The five disturbance torques are summed in the body frame at each sample, rotated to ECI and integrated into the momentum the wheels must absorb. The spacecraft's own momentum $\mathbf I\boldsymbol\omega$ is not included.
+
+**Disturbance torques (N·m, about the centre of mass).** Gravity gradient (Wertz) uses the full tensor $\mathbf I$, so a tilted principal axis gives a torque even under the nadir law.
+
+```math
+\boldsymbol\tau_\mathrm{gg}=\frac{3\mu}{\lVert\mathbf r\rVert^{5}}\,\mathbf r\times(\mathbf I\mathbf r).\tag{6}
+```
+
+The other four: aerodynamic drag $-\tfrac12\rho C_\mathrm D A_\mathrm D\lVert\mathbf v_\mathrm{rel}\rVert\mathbf v_\mathrm{rel}$ at the centre of pressure (static exponential atmosphere, Vallado Table 8-4, corotating wind, Earth only); solar pressure $\nu(S_0/c)(d_0/d_\odot)^2C_\mathrm RA_\mathrm R$ along the Sun line ($S_0=1361$ W/m², $\nu$ the conical-shadow illumination factor); residual magnetic $\mathbf m\times\mathbf B$ in a tilted centred dipole field with $B_0=3.12\times10^{-5}$ T (Earth only); thruster misalignment $\sum_i f_i(\mathbf r_i-\mathbf r_\mathrm{CM})\times\mathbf F_i$. See [torques](../../crates/lib/analysis/src/aocs/disturbance.rs).
+
+The area $A$ and arm $\mathbf l$ are the written values, or else come from the silhouette of the part boxes projected along the wind or Sun direction.
+
+![Disturbance force at a projected centre of pressure](../assets/figures/aocs-disturbance.svg)
+
+*The torque arm is the offset of the silhouette centroid from the centre of mass, perpendicular to the flow or Sun direction.*
+
+**Secular and cyclic momentum.** Let $\boldsymbol\tau_\mathrm{ECI}$ be the total torque in ECI, $t_j$ the first sample of orbit $j$, $T_j=t_{j+1}-t_j$ and $\Delta\mathbf H_j=\mathbf H(t_{j+1})-\mathbf H(t_j)$.
+
+```math
+\mathbf H(t)=\int_0^t\boldsymbol\tau_\mathrm{ECI}(u)\,du \tag{7}
+```
+
+Over a complete orbit the momentum rises by a net amount (secular) and oscillates about that rise (cyclic). The wheels must always hold the cyclic amplitude, leaving the rest of the capacity for the secular growth.
+
+![Periodic and secular momentum components](../assets/figures/aocs-momentum.svg)
+
+*The wheels must unload when the secular trend plus the cyclic amplitude reaches the usable capacity.*
+
+```math
+\mathbf H_\mathrm{sec}=\frac1{N_\mathrm{orb}}\sum_j\frac{P}{T_j}\,\Delta\mathbf H_j,\qquad
+H_\mathrm c=\max_j\max_{t\in[t_j,t_{j+1}]}\left\lVert\mathbf H(t)-\mathbf H(t_j)-\frac{t-t_j}{T_j}\Delta\mathbf H_j\right\rVert \tag{8}
+```
+
+**Capacity and interval.** With $\hat{\mathbf h}_\mathrm{sec}=\mathbf H_\mathrm{sec}/\lVert\mathbf H_\mathrm{sec}\rVert$ and $\mathbf R_k$ rotating ECI into the body frame at sample $k$, the capacity is the smallest directional capacity (3) over all attitudes:
+
+```math
+H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{sec}\right),\qquad
+T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
+```
+
+The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump for each body-axis direction. When every direction is feasible, `rcs_unloading.per_day` gives the direction requiring the most propellant, and the analysis converts that propellant to $\Delta v$.
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `disturbances[]` | N·m | Peak and mean of each torque |
+| `secular_per_orbit`, `cyclic_amplitude`, `capacity` | N·m·s | $\lVert\mathbf H_\mathrm{sec}\rVert$, $H_\mathrm c$, $H_\mathrm{cap}$ |
+| `unload_interval`, `unloads_per_day`, `first_saturation` | s, 1/d, s | $T_\mathrm{dump}$, its rate, first over-limit sample |
+| Other outputs | | `peak_momentum`, `wheels[]`, `surfaces[]`, `rcs_unloading`, `series` (see `--json`) |
+
+### Checks and verdicts
+
+| Check | Margin | Violation | Warning |
+|---|---|---|---|
+| `momentum_capacity` | $H_\mathrm c/H_\mathrm{cap}$ | Interval 0 | None |
+| `torque_margin` | $1/u_{\max}-1$ ($u_{\max}$: peak torque over `max_torque`) | $<0$ | None |
+| `unload_interval` (library requirement) | Interval/requirement $-1$ | Below it | None |
+| `environment_models` (not Earth) | — | — | Atmosphere or field without a model (Mars, Jupiter) |
+| `rcs_direction` | — | At least one direction cannot be unloaded. The analysis reports an infeasible direction and omits the propellant and $\Delta v$ estimates | None |
+
+### Worked example
+
+Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_imaging` (`MISSION`, nadir law, beta 60°), sensor example's orbit, three orbits, no thrusters. The tensor has $I_{xz}=-3.3475\times10^{-4}$ and $I_{yz}=-4.3306\times10^{-4}$ kg·m², and $\mathbf r_\mathrm{body}=-r\hat{\mathbf z}$ at every sample.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
+| $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(4.3306\times10^{-4})^2+(3.3475\times10^{-4})^2}$ | (6) | $1.9683\times10^{-9}$ N·m (program $1.96826\times10^{-9}$) |
+| Largest term (residual magnetic), peak | | $8.39\times10^{-7}$ N·m |
+| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0080550663, 0.0011382686, 0.0006262517 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0080550663-0.0011382686}{0.0006262517}\times5738.992815=11.0448\times5738.99$ | (9) | 63385.8 s, 11.04 orbits |
+| Unloads per day $86400/63385.8$, cyclic share of the capacity | (9) | 1.3631, 14.1 % |
+| `first_saturation`, wheel torque margin | | null, 1527 (utilisation 0.065 %) |
+
+The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 99.3 % of the secular direction on one wheel axis.
+
+### Limits
+
+- The secular rate is extrapolated from representative orbits starting at zero momentum.
+- The atmosphere has no solar-activity dependence, so drag torque can be off by large factors. Solar pressure uses one coefficient, and the magnetic model is a centred dipole.
+- Box silhouettes approximate the surface.
+
+### Verification and source
+
+`aocs/disturbance.rs` has hand calculations for each torque, and `aocs/rw_unloading/tests.rs` checks a dump interval by hand. Source: [analysis](../../crates/lib/analysis/src/aocs/rw_unloading.rs).
+
+## aocs.unload_time — Momentum unloading time
+
+### What it answers
+
+It estimates how long it takes to dump the usable momentum of a wheel with the magnetorquers and with the thrusters.
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Wheel limits, usable fraction | MTQ effective dipole and time (10) | MTQ time $T_\mathrm{MTQ}$ | `mtq_field_model` |
+| MTQ axes, dipoles, mean field | RCS time and propellant (11) | RCS time $T_\mathrm{RCS}$, propellant | `rcs_direction` |
+| Thrusters | | Worst direction | `mtq_time`, `rcs_time` |
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Momentum to dump | $H$ | N·m·s | Largest `max_momentum` of the wheels times `usable_momentum_fraction` | The library accepts an explicit value |
+| MTQ axes, dipoles | $\hat{\mathbf a}_i$, $m_i$ | 1, A·m² | `axis`, `max_dipole` of parts with role `magnetorquer` | Required for MTQ |
+| Mean field | $\bar B$ | T | Magnitude of the geomagnetic field averaged over one orbit | Computed from the orbit |
+| MTQ effectiveness | $\eta$ | 1 | `analysis.aocs.unload_dipole_fraction` | 0.5 |
+| Thrusters | $F_i$, $I_{\mathrm{sp},i}$, $\mathbf r_i$, $\hat{\mathbf d}_i$ | N, s, m, 1 | Parts with role `thruster`: `thrust`, `isp`, `direction` and placement; the mass-property centre of mass | Required for RCS |
+
+### Equations
+
+A magnetorquer with dipole $\mathbf m$ gives torque $\mathbf m\times\mathbf B$, perpendicular to $\mathbf B$, and the direction of $\mathbf B$ changes along the orbit. The analysis does not simulate this. It multiplies the torque by an average effectiveness $\eta$ (default 0.5, a rough value) and uses the orbit-mean field magnitude $\bar B=\frac1P\int\lVert\mathbf B\rVert\,dt$ from the tilted-dipole model of `aocs.rw_unloading`. The dipole available in any direction is the weakest body axis of the MTQ set. For RCS, all thrusters that can produce torque against the stored momentum fire together at full thrust, which maximises the torque with on-off thrusters. Pulse widths are not trimmed, and the off-axis torque and net force are reported without cancelling them.
+
+Let $\hat{\mathbf a}_i$ be the unit axis of MTQ $i$ and $\hat{\mathbf e}_k$ a unit body axis. Let $\hat{\mathbf h}$ be the unit direction of the stored momentum and $\hat{\mathbf d}=-\hat{\mathbf h}$ the direction in which torque must act. Thruster torque is $\boldsymbol\tau_i=(\mathbf r_i-\mathbf r_\mathrm{CM})\times\mathbf F_i$ (N·m), and $\dot m_i=F_i/(I_{\mathrm{sp},i}g_0)$ is the mass flow (kg/s).
+
+```math
+m_\mathrm{eff}=\min_{k\in\{x,y,z\}}\sum_i m_i\,|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|,\qquad
+T_\mathrm{MTQ}=\frac{H}{\eta\,m_\mathrm{eff}\,\bar B}\tag{14}
+```
+
+```math
+T_\mathrm{RCS}=\frac{H}{\sum_i\max(0,\boldsymbol\tau_i\cdot\hat{\mathbf d})},\qquad
+m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}\dot m_i .\tag{15}
+```
+
+The sum $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ is the largest dipole the set can put along body axis $k$, and the minimum over the three axes is a lower bound for every direction. The number of orbits is $T_\mathrm{MTQ}/P$. The RCS rule is evaluated for each of the six directions $\hat{\mathbf h}=\pm X,\pm Y,\pm Z$ (or the library's explicit direction). The worst direction, reported as `worst`, is the one with the longest time, and a direction in which no thruster has a positive torque component counts as infinite (with several impossible directions, the last of $+X,-X,+Y,-Y,+Z,-Z$ is reported). If the central body has no field model the MTQ is not evaluated, and the RCS result is kept either way. Absent fields (Moon, Venus, Mars) mean the MTQ cannot dump momentum, and a field without a model (Jupiter) gives only a warning.
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `momentum`, `usable_momentum_fraction` | N·m·s, 1 | $H$ and $\kappa$ |
+| `mtq` | T, A·m², N·m, s | Mean, minimum and maximum field, $m_\mathrm{eff}$, $\eta$, torque $\eta m_\mathrm{eff}\bar B$, $T_\mathrm{MTQ}$, number of orbits |
+| `rcs.directions[]`, `rcs.worst` | N·m, N, s, kg | Per direction: torque along $\hat{\mathbf d}$, off-axis torque, net force, time, propellant, firing thrusters |
+| `mtq_field_gap` | — | Why the MTQ was skipped and whether the RCS covers it |
+
+### Checks and verdicts
+
+| Check | Margin | Violation | Warning |
+|---|---|---|---|
+| `rcs_direction` | — | The worst direction cannot be unloaded | None |
+| `mtq_field_model` (added when the MTQ was skipped) | — | The body has no field and the RCS does not cover the missing field | The field exists without a model and the RCS does not cover it |
+| `mtq_time`, `rcs_time` (library time limit only) | limit/time $-1$ | Time above the limit, or margin $-1$ when the direction cannot be unloaded | None |
+
+`mtq_field_model` is `ok` when the RCS covers all six directions. The design projection gives no time limit.
+
+### Worked example
+
+Run `fune -C <demo copy> analyze aocs.unload_time --json`. The demo has three MTQs of 0.2 A·m² on $X$, $Y$, $Z$, so $m_\mathrm{eff}=0.2$ A·m². The momentum is $H=0.01\times0.8=0.008$ N·m·s and $\eta=0.7$. The orbit-mean field is $\bar B=3.745580\times10^{-5}$ T (minimum 2.434 and maximum $4.868\times10^{-5}$ T). The demo has no thrusters, so the report has no RCS part.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| $\eta m_\mathrm{eff}\bar B=0.7\times0.2\times3.745580\times10^{-5}$ | (10) | $5.2438\times10^{-6}$ N·m |
+| $T_\mathrm{MTQ}=0.008/(5.2438\times10^{-6})$ | (10) | 1525.6 s = 25.4 min (0.266 orbits) |
+
+### Limits
+
+- The mean-field approximation does not schedule the dump along the orbit. $\eta$ is a single number and is not computed from the field direction, and the weakest-axis dipole is a conservative approximation of the directional authority.
+- The RCS rule reports off-axis torque and net force without cancelling them, and the net force is not converted to a velocity change.
+- The momentum to dump is a full usable wheel, not the accumulated disturbance of `aocs.rw_unloading`.
+
+### Verification and source
+
+`aocs/unload_time/tests.rs` checks the MTQ time by hand (3333.3 s for 30 µT) and the RCS time and propellant (10 s, $1.6995\times10^{-4}$ kg). Main sources: [analysis](../../crates/lib/analysis/src/aocs/unload_time.rs), [RCS](../../crates/lib/analysis/src/aocs/unload_time/rcs.rs) and [thruster torque](../../crates/lib/analysis/src/aocs/thrusters.rs).
+
+## References
+
+- J. R. Wertz (ed.), *Spacecraft Attitude Determination and Control*, 1978 (gravity-gradient torque and disturbance models).
+- D. A. Vallado, *Fundamentals of Astrodynamics and Applications*, 4th ed., 2013 (exponential atmosphere, Table 8-4).
+- O. Montenbruck and E. Gill, *Satellite Orbits*, 2000 (conical shadow model).
+- B. Wie, *Space Vehicle Dynamics and Control*, 1998 (rest-to-rest slews).
+- G. P. Sutton and O. Biblarz, *Rocket Propulsion Elements*, 9th ed., 2016 (rocket equation).
+- [Design model](../model.md).

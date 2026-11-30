@@ -57,12 +57,16 @@ fn demo_counts_loaded_propellant_and_compares_dry_and_wet() {
         analysis,
         loaded: shown,
         wet,
+        tanks,
     }) = &v.propellant
     else {
         panic!("{:?}", v.propellant);
     };
     assert_eq!(analysis, "propulsion.propellant");
     assert!((shown.si - loaded).abs() < 1e-15);
+    // タンクが 1 つのデモでは、その 1 つが積む推薬の全部（組の積む量 `group.required` は `loaded_propellant` と丸めの差だけ違う）
+    assert_eq!(tanks.len(), 1);
+    assert!((tanks[0].loaded.si - loaded).abs() < 1e-9);
     assert!((wet.total.si - (dry + loaded)).abs() < 1e-12);
     let allowed = 12.0 * (1.0 - 0.1);
     assert!((wet.margin.as_ref().unwrap().si - (allowed - dry - loaded)).abs() < 1e-12);
@@ -157,4 +161,28 @@ fn decay_uses_the_usable_propellant_of_the_propulsion_analysis() {
     );
     let none = output(&ws, "orbit.decay", ops(without_propulsion()))["used"].clone();
     assert!(none["propellant"].is_null() && none["propulsion_delta_v"].is_null());
+}
+
+/// ハーネスの記録をすべて外したとき、成長余裕前の質量の 5% を乾燥・推薬込みに一度だけ加える。
+#[test]
+fn harness_allowance_only_without_records() {
+    let ws = demo();
+    let base = mass(&ws, Vec::new());
+    assert!(base.harness_allowance.is_none());
+    let remove = |ids: &[&str]| {
+        ids.iter()
+            .map(|id| fune_service::dto::Op::RemoveHarness { id: (*id).into() })
+            .collect()
+    };
+    let one = mass(&ws, remove(&["H_OBC_CAM"]));
+    assert!(one.harness_allowance.is_none());
+    let none = mass(&ws, remove(&["H_OBC_CAM", "H_PCDU_RWX"]));
+    let expected = 5.548 * 0.05;
+    assert!((none.harness_allowance.unwrap().si - expected).abs() < 1e-12);
+    assert!((none.total.unwrap().si - base.total.unwrap().si - expected).abs() < 1e-12);
+    let wet = |v: Option<BudgetPropellant>| match v {
+        Some(BudgetPropellant::Counted { wet, .. }) => wet.total.si,
+        other => panic!("Expected loaded propellant, got {other:?}"),
+    };
+    assert!((wet(none.propellant) - wet(base.propellant) - expected).abs() < 1e-12);
 }

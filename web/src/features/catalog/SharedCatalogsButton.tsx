@@ -20,6 +20,7 @@ export function SharedCatalogsButton({
   const m = useT().catalog.shared;
   return (
     <Button
+      data-testid="shared-catalogs"
       variant="outline"
       onClick={onClick}
       aria-label={needed > 0 ? `${m.title}: ${m.neededCount(needed)}` : undefined}

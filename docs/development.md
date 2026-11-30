@@ -8,7 +8,7 @@ The rules for contributions (structure, coding conventions, workflow) are in [CO
 Requirements: Rust 1.100 or later (edition 2024), Node.js 24 or later, pnpm.
 
 ```bash
-pnpm -C web install && pnpm -C web build                       # build the GUI (the fune binary serves web/dist)
+pnpm -C web install && pnpm -C web build                       # build the GUI (the fune binary embeds web/dist when it is compiled)
 cargo run -p fune-cli -- -C fixtures/demo-6u gui                # open the GUI on the demo 6U satellite
 cargo run -p fune-cli -- -C fixtures/demo-6u part ls            # list parts from the CLI
 cargo run -p fune-cli -- -C fixtures/demo-6u analyze power.energy_balance
@@ -19,7 +19,8 @@ cargo run -p fune-cli -- -C fixtures/demo-6u analyze power.energy_balance
 | Path | Contents |
 |---|---|
 | `crates/lib/units` (`sat-units`) | Units, dimensions and typed quantities |
-| `crates/lib/astro` (`sat-astro`) | Math, integrators, time, orbits, ephemerides, eclipses, Earth models, attitude laws |
+| `crates/lib/astro` (`sat-astro`) | Math, integrators, time, orbits, ephemerides, eclipses, Earth models, attitude laws, radiation belts and shielding |
+| `crates/lib/checkkey` (`sat-checkkey`) | The key format of analysis checks, shared by the analyses and the model |
 | `crates/lib/analysis` (`sat-analysis`) | Subsystem analyses with typed SI inputs and outputs; no knowledge of the design model |
 | `crates/app/model` (`fune-model`) | Design data types, built-in vocabulary, resolution and validation |
 | `crates/app/store` (`fune-store`) | Reading and writing the TOML directory, revisions, locking |
@@ -27,10 +28,13 @@ cargo run -p fune-cli -- -C fixtures/demo-6u analyze power.energy_balance
 | `crates/app/projection` (`fune-projection`) | Resolved design → analysis inputs, with a list of missing inputs |
 | `crates/app/service` (`fune-service`) | Every function the CLI and the HTTP API call, plus their types (exported to TypeScript) |
 | `crates/app/server` (`fune-server`) | HTTP API (axum) and the embedded GUI |
+| `crates/app/report` (`fune-report`) | Report export: the data model of tables and figures, the SVG charts and the Typst module |
 | `crates/app/cli` (`fune-cli`) | The `fune` command |
+| `crates/xtask` (`xtask`) | `cargo xtask check`: the architecture rules |
 | `web/` | GUI (React, TypeScript) |
 | `fixtures/demo-6u` | Demo 6U satellite |
-| `docs/` | Architecture overview, data model, architecture registry, roadmap |
+| `docs/` | User guide (`guide/`), analyses (`analyses/`), data model, architecture and registry, report export, trapped-radiation data, roadmap; Japanese editions in `ja/` |
+| `site/` | Documentation site (Astro, Starlight) that renders `docs/` |
 
 `crates/lib/*` never depend on `crates/app/*`. `cargo xtask check` enforces the dependency direction and the
 "one capability, one place" rules recorded in [architecture/registry.md](architecture/registry.md).
@@ -47,7 +51,87 @@ pnpm -C web lint && pnpm -C web typecheck && pnpm -C web test
 cargo test -p fune-service export_ts           # regenerate web/src/api/gen after changing API types
 ```
 
-CI runs all of the above, then builds the release binary and smoke-tests the CLI and the HTTP server.
+## Web development
+
+Start the API and Vite in separate terminals.
+
+```bash
+FUNE_GUI_TOKEN=local-dev-token cargo run -p fune-cli -- -C fixtures/demo-6u gui --no-open --port 3000
+pnpm -C web dev
+```
+
+Open `http://localhost:5173/?token=local-dev-token`. Vite proxies `/api` to `fune gui`. If you change the API port, set `FUNE_API` to the API server URL when starting Vite. A fixed token can contain ASCII letters, digits and `-_.~`. HTTP clients send `Authorization: Bearer local-dev-token`.
+
+## GUI end-to-end tests
+
+```bash
+pnpm -C web install --frozen-lockfile
+pnpm -C web exec playwright install --with-deps chromium
+pnpm -C web e2e
+```
+
+The suite builds the GUI and `fune`, initializes a temporary demo project, and starts the CLI's HTTP server on an OS-assigned port. It opens the URL printed by the CLI and removes the temporary project after stopping the server.
+`pnpm -C web e2e --list` lists the tests without building or starting the application.
+
+When a test fails, open the HTML report with `pnpm -C web exec playwright show-report`. The CI `e2e` job runs when files under `web/` or `crates/` change and uploads the report and traces on failure.
+
+## Documentation site
+
+The site at <https://akira-nkjm.github.io/iwafune/> is built from `docs/` by `site/` (Astro with Starlight). It is a separate pnpm project
+(Node 24 or later); the content is never copied, so editing a Markdown file in `docs/` is all it takes to change a page.
+
+```bash
+pnpm -C site install --frozen-lockfile
+pnpm -C site dev                  # http://localhost:4321/iwafune/ (reads docs/ live)
+pnpm -C site build                # static site in site/dist
+pnpm -C site check                # astro check (types)
+pnpm -C site lint && pnpm -C site test
+pnpm -C site check:dist           # after a build: links under /iwafune/, anchors, no external resources, search index
+```
+
+How `docs/` maps to routes:
+
+- `docs/guide/install.md` is `/guide/install/`, `docs/guide/index.md` is `/guide/`, `docs/ja/guide/install.md` is `/ja/guide/install/`.
+  English is the root locale; a page without a Japanese edition is shown in English under `/ja/` with Starlight's notice.
+- A page has no front matter. The first `# H1` is the title (and is removed from the body), the first paragraph after it is the description.
+- Relative links between `.md` files become site routes (with their `#anchor`). Relative links that leave `docs/`
+  (`../../crates/…`) become links to the file on GitHub (`main`). Images are served from `/docs-files/…`.
+- Math is GitHub style: `$…$`, `$$…$$` and a `math` fence (KaTeX). A `mermaid` fence is drawn in the browser, following the light and dark theme.
+  `> [!NOTE]` style alerts become asides.
+- A table that follows the marker `<!-- flow -->` is shown as a row of step cards (for example inputs → equations → outputs → checks):
+  each column is a step, the header row names the steps and the rows are the items of each step. On GitHub it stays a plain table.
+- A screenshot placeholder `<!-- screenshot: /design/components — description -->` shows the description in a frame. If
+  `site/src/assets/shots/<slug>.png` exists (`<slug>.ja.png` for Japanese pages), the image is shown instead.
+  The slug is the route in lower case with every run of characters other than letters and digits replaced by `-`
+  (`/design/power/budget` is `design-power-budget`, `/` is `home`).
+  To show a particular state of a page, name the shot: `<!-- screenshot: /systems/power as missing-inputs — description -->`.
+  The name (lower-case words joined by `-`) gives the image its own file, `<slug>--<name>.png` (`systems-power--missing-inputs.png`);
+  a placeholder without a name keeps showing the plain route.
+- The sidebar lists the pages that exist, in a fixed order (`site/src/lib/sidebar.ts`); a page that is not listed there is still built.
+- The landing page (`/`, `/ja/`) and the documentation entry (`/docs/`, `/ja/docs/`) are Astro components with English and Japanese copy in `site/src/i18n/landing.ts`.
+- Colours, fonts and sizes are only in `site/src/styles/tokens.css`.
+
+To capture the screenshots, build the GUI and the CLI (`pnpm -C web build`, then `cargo build -p fune-cli`) and run
+`pnpm -C site shots -- --fune target/debug/fune`. The command is self-contained: it copies `fixtures/demo-6u` to a temporary
+directory, runs the shot's `fune` commands on the copy, starts `fune gui --no-open` on a free port, drives headless Chromium with
+Playwright at 1440 x 900 at 2x in the light theme, takes English and Japanese images (the GUI language is stored in the browser as
+`iwafune.lang`), and always stops the server and the browser, also on failure. It waits until the skeletons and busy indicators are
+gone and no `/api/` call is pending; a page that does not settle within 60 seconds is an error that names the shot. Paths of the
+temporary project are replaced in the picture. `--only <id>[,<id>]` captures some shots, `--lang en|ja` one language.
+The ports 3000, 5173, 4321 and 3471 are never used.
+
+How each shot is reached is in `site/scripts/shots/scenarios.ts`, keyed by the shot id (the slug, or `<slug>--<name>`): the project
+to open (the demo, a fresh `fune init` project, or the project that the commands in `docs/guide/first-satellite.md` build), the
+`fune` commands to run first, and Playwright steps (open a row, scroll an element into view, wait for the 3D canvas). A shot without
+a scenario just opens the route. A named placeholder needs a scenario, and a scenario needs a placeholder; the command checks both.
+Playwright's browser is not installed by `pnpm install` (the site uses `playwright-core`): install one with
+`pnpm -C site exec playwright-core install chromium`, or pass an existing Chromium with `--browser <path>` (or `CHROMIUM_PATH`).
+The capture is not run in CI.
+
+Pull requests that change `site/` or `docs/` run the `site` job of CI. Pushes to `main` publish the site with `.github/workflows/pages.yml`
+(Pages must be set to "GitHub Actions" in the repository settings).
+
+CI runs the architecture check, the Rust checks (format, clippy, tests including the parity tests and the generated-types check) and the web checks (lint, typecheck, test, build). On pushes to `develop` and `main` it also builds the release binary and smoke-tests the CLI and the HTTP server.
 
 ## Branches and releases
 

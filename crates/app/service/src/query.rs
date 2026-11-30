@@ -6,6 +6,8 @@
 //! | `views` | Design → 製品ツリー・モード表・ネット・ハーネス・定義・ケース |
 //! | `parts` | 部品の行・1 部品の全情報・1 つの値 |
 //! | `pose` | 部品の配置の表示（取付・取付点・機体座標の位置と姿勢の角度。位置は 1 部品で同じ単位。形態を選ぶのもここだけ） |
+//! | `add_choices` | 通信の回線・解析ケースを足すダイアログの選択肢（送受信機・帯域・熱の環境条件） |
+//! | `comm_links` | 通信の回線の一覧（向き・送受信機・帯域） |
 //! | `ground` | 地上局（ID 順・表示名・ファイル・解析が使っているか） |
 //! | `maneuvers` | マヌーバ（実行の順・目標の要素・編集の欄の初期値） |
 //! | `configurations` | 形態（ID 順・姿勢を上書きしている部品・編集の欄の初期値） |
@@ -17,7 +19,9 @@
 //! | `values` | 解決済みの値・書かれた量 → 表示用の型 |
 //! | `settings` | 設定 → キーと値の一覧、設定・バジェットと系の対応 |
 
+pub(crate) mod add_choices;
 pub(crate) mod catalog;
+pub(crate) mod comm_links;
 pub(crate) mod configurations;
 pub(crate) mod ground;
 pub(crate) mod maneuvers;
@@ -47,6 +51,9 @@ pub fn enum_label<T: std::fmt::Display>(ty: &str, value: &T) -> String {
         english(&l.label, l.label_en.as_deref()).to_owned()
     })
 }
+
+/// 表示名と ID の組み方（CLI が見出しに使う。規則は `fune_model::display_name` だけ）。
+pub use fune_model::display_name::name_with_id;
 
 /// 日英の表示名の組から CLI に出す側を選ぶ（**この規則はここだけ**）。英語があればそれ、無い（または空の）ときは
 /// もう一方（作者が書いた表示名など、英語の無いもの）。GUI は DTO の両方の欄を持ち、言語の切り替えで選ぶ。
@@ -105,6 +112,8 @@ pub fn design_view(ws: &Workspace) -> Result<DesignView> {
         phases: phases::phases(d),
         configurations: configurations::configurations(d),
         stations: ground::stations(d),
+        links: comm_links::links(d),
+        add_choices: add_choices::add_choices(d),
         requirements: requirements::requirements(d),
         sources: sources::sources(d),
         catalog: catalog::list(d),

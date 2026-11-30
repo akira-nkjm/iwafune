@@ -398,3 +398,90 @@ fn export_does_not_touch_the_design() {
     assert!(!tmp.path().join("demo-6u/exports").exists());
     assert!(!tmp.path().join("demo-6u/.fune").exists());
 }
+
+/// 回線の結果表の「要求余裕」は、その回線 × 局に要求があればその値（判定に使う値）で、無ければ解析全体の値。
+#[test]
+fn link_required_margin_row_shows_the_per_link_requirement() {
+    let (tmp, ws) = demo_copy();
+    let path = tmp.path().join("demo-6u/requirements/R_LINK_S.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("value = 3.0"));
+    std::fs::write(&path, text.replace("value = 3.0", "value = 7.0")).unwrap();
+    let r = export(&ws, &req(&[ReportItem::LinkBudget], &[]));
+    let d = data(&r);
+    let required = |subject: &str| {
+        let t = tables(&d, "link-budget")
+            .into_iter()
+            .find(|t| t["subject"] == subject && t["variant"] == "result")
+            .unwrap();
+        let row = t["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["cells"][0]["text"] == "Required margin")
+            .unwrap();
+        row["cells"][1]["si"].as_f64().unwrap()
+    };
+    assert_eq!(required("s_down@TOKYO_GS"), 7.0);
+    assert_eq!(required("uhf_down@TOKYO_GS"), 3.0);
+}
+
+/// 表示名が空のとき、見出しは ID だけになる（前に空白のついた ` (ID)` や空の列見出しにならない）。
+#[test]
+fn empty_display_names_give_the_id_alone_in_headings() {
+    let (tmp, ws) = demo_copy();
+    let root = tmp.path().join("demo-6u");
+    let edit = |rel: &str, from: &str, to: &str| {
+        let path = root.join(rel);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{rel}");
+        std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+    };
+    edit(
+        "modes/NOMINAL.toml",
+        "label        = \"Nominal\"",
+        "label        = \"\"",
+    );
+    edit(
+        "cases/hot_imaging.toml",
+        "label        = \"Hot (imaging)\"",
+        "label        = \"  \"",
+    );
+    let gps = root.join("parts/aocs/GPS.toml");
+    let text = std::fs::read_to_string(&gps).unwrap();
+    std::fs::write(&gps, format!("label = \"\"\n{text}")).unwrap();
+
+    let r = export(
+        &ws,
+        &req(
+            &[
+                ReportItem::Mass,
+                ReportItem::ModePower,
+                ReportItem::ThermalResult,
+            ],
+            &["hot_imaging"],
+        ),
+    );
+    let d = data(&r);
+    let power = tables(&d, "mode-power")[0];
+    let heads: Vec<&str> = power["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["header"].as_str().unwrap())
+        .collect();
+    assert_eq!(heads[1], "NOMINAL");
+    assert!(heads.iter().all(|h| !h.is_empty()));
+    for item in ["mode-power", "mass"] {
+        let rows: Vec<&str> = tables(&d, item)[0]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["cells"][0]["text"].as_str().unwrap())
+            .collect();
+        assert!(rows.contains(&"GPS"), "{item}: {rows:?}");
+        assert!(rows.iter().all(|t| !t.starts_with(' ')), "{item}: {rows:?}");
+    }
+    let thermal = tables(&d, "thermal-result")[0];
+    assert_eq!(thermal["caption"], "Thermal analysis results (hot_imaging)");
+}

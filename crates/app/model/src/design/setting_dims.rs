@@ -99,7 +99,7 @@ macro_rules! setting_quantities {
 }
 
 setting_quantities! {
-    /// 季節解析の標本の間隔
+    /// 季節解析のサンプルの間隔
     ORBIT_ECLIPSE_SEASON_STEP: Time = Conditions["orbit", "eclipse_season", "step"];
     /// 高度低下の積分の期間の上限（`[decay]`）
     ORBIT_DECAY_SPAN: Time = Conditions["orbit", "decay", "span"];
@@ -177,6 +177,8 @@ setting_quantities! {
     AOCS_SLEW_ANGLE: Angle = Analysis["aocs", "slew_angle"];
     /// 地上に降ろすまで保持する期間（`analysis/cdh.toml`）
     CDH_RETENTION: Time = Analysis["cdh", "retention"];
+    /// 解析開始時点で未送信のデータ量
+    COMM_INITIAL_BACKLOG: Information = Analysis["comm", "initial_backlog"];
     /// 所要 Eb/N0（`[link.<回線>]`。dB）
     COMM_EBN0_REQUIRED: Dimensionless = Analysis["comm", "link", ANY, "ebn0_required"];
     /// 指向損失

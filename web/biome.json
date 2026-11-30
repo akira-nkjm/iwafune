@@ -7,6 +7,8 @@
     "includes": [
       "**",
       "!**/dist",
+      "!playwright-report",
+      "!test-results",
       "!**/.react-router",
       "!**/node_modules",
       "!src/api/gen",

@@ -1,0 +1,104 @@
+# iwafune の開発
+
+このページは iwafune 自体をビルドしたり変更したりする人向けです。使い方は [README](../../README.md) を見てください。
+貢献のルール（構造、コーディング規約、ワークフロー）は [CONTRIBUTING.md](../../CONTRIBUTING.md) にあり、このページでは繰り返しません。
+
+## ソースからのビルド
+
+必要なもの: Rust 1.100 以降（edition 2024）、Node.js 24 以降、pnpm。
+
+```bash
+pnpm -C web install && pnpm -C web build                       # build the GUI (the fune binary embeds web/dist when it is compiled)
+cargo run -p fune-cli -- -C fixtures/demo-6u gui                # open the GUI on the demo 6U satellite
+cargo run -p fune-cli -- -C fixtures/demo-6u part ls            # list parts from the CLI
+cargo run -p fune-cli -- -C fixtures/demo-6u analyze power.energy_balance
+```
+
+## リポジトリの構成
+
+| パス | 内容 |
+|---|---|
+| `crates/lib/units` (`sat-units`) | 単位、次元、型付きの量 |
+| `crates/lib/astro` (`sat-astro`) | 数学、積分器、時刻、軌道、天体暦、蝕、地球のモデル、姿勢則、放射線帯と遮蔽 |
+| `crates/lib/checkkey` (`sat-checkkey`) | 解析の判定のキーの書式。解析とモデルが共有する |
+| `crates/lib/analysis` (`sat-analysis`) | 型付きの SI 入出力を持つサブシステム解析。設計モデルを知らない |
+| `crates/app/model` (`fune-model`) | 設計データの型、組み込みの語彙、解決と検証 |
+| `crates/app/store` (`fune-store`) | TOML ディレクトリの読み書き、リビジョン、ロック |
+| `crates/app/ops` (`fune-ops`) | 編集の唯一の入口である `Op`。計画、適用、CLI コマンドへの変換 |
+| `crates/app/projection` (`fune-projection`) | 解決した設計から解析の入力への変換と、不足入力の一覧 |
+| `crates/app/service` (`fune-service`) | CLI と HTTP API が呼ぶすべての関数と、その型（TypeScript に書き出す） |
+| `crates/app/server` (`fune-server`) | HTTP API（axum）と組み込みの GUI |
+| `crates/app/report` (`fune-report`) | レポートの書き出し。表と図のデータモデル、SVG のグラフ、Typst モジュール |
+| `crates/app/cli` (`fune-cli`) | `fune` コマンド |
+| `crates/xtask` (`xtask`) | `cargo xtask check`。アーキテクチャのルール |
+| `web/` | GUI（React、TypeScript） |
+| `fixtures/demo-6u` | デモの 6U 衛星 |
+| `docs/` | ユーザーガイド（`guide/`）、解析（`analyses/`）、データモデル、アーキテクチャとレジストリ、レポートの書き出し、捕捉放射線のデータ、ロードマップ。日本語版は `ja/` |
+
+`crates/lib/*` は `crates/app/*` に依存しません。`cargo xtask check` は、依存の向きと、[architecture/registry.md](architecture/registry.md) に記録した「1 つの機能は 1 か所に置く」ルールを検査します。
+編集はすべて `Op` で、CLI と HTTP API は同じサービス関数を呼びます。同じ編集をどちらで行っても、バイト単位で同一のファイルが書かれることをパリティテストが確かめます。全体の設計は [architecture.md](architecture.md) にあります。
+
+## 開発用コマンド
+
+```bash
+cargo xtask check                              # dependency and registry rules
+cargo test --workspace
+cargo clippy --all-targets -- -D warnings
+pnpm -C web lint && pnpm -C web typecheck && pnpm -C web test
+cargo test -p fune-service export_ts           # regenerate web/src/api/gen after changing API types
+```
+
+CI はアーキテクチャの検査、Rust の検査（フォーマット、clippy、パリティテストと生成した型の検査を含むテスト）、Web の検査（lint、型検査、テスト、ビルド）を実行します。`develop` と `main` への push では、さらにリリースバイナリをビルドし、CLI と HTTP サーバーをスモークテストで確かめます。
+
+## Web の開発
+
+別々の端末で API と Vite を起動します。
+
+```bash
+FUNE_GUI_TOKEN=local-dev-token cargo run -p fune-cli -- -C fixtures/demo-6u gui --no-open --port 3000
+pnpm -C web dev
+```
+
+`http://localhost:5173/?token=local-dev-token` を開きます。Vite は `/api` を `fune gui` に中継します。API のポートを変えるときは、Vite の起動時に `FUNE_API` に API の URL を設定します。固定トークンには英数字と `-_.~` を使えます。HTTP クライアントは `Authorization: Bearer local-dev-token` を送ります。
+
+## GUI のエンドツーエンドテスト
+
+```bash
+pnpm -C web install --frozen-lockfile
+pnpm -C web exec playwright install --with-deps chromium
+pnpm -C web e2e
+```
+
+テストは GUI と `fune` をビルドし、一時ディレクトリにデモプロジェクトを作り、OS が割り当てたポートで CLI の HTTP サーバーを起動します。CLI が表示した URL を開き、終了時にはサーバーを停止して一時プロジェクトを削除します。
+`pnpm -C web e2e --list` はアプリをビルド・起動せずにテストを一覧表示します。
+
+失敗時の HTML レポートは `pnpm -C web exec playwright show-report` で開けます。CI の `e2e` ジョブは `web/` または `crates/` 以下に変更があると実行し、失敗時にはレポートとトレースをアップロードします。
+
+## ドキュメントのサイト
+
+`site/`（Astro と Starlight）が `docs/` から、ドキュメントのサイトを作ります。`pnpm -C site install --frozen-lockfile` のあと、
+`pnpm -C site dev`（開発）、`pnpm -C site build`（ビルド）、`pnpm -C site lint`、`pnpm -C site check`、`pnpm -C site test` を使います。
+内容は `docs/` が唯一の正本で、コピーしません。
+
+目印 `<!-- flow -->` の次の表は、段のカードを横に並べた流れ（入力 → 式 → 出力 → 判定など）として表示します。列が段で、見出しの行が段の名前、各行がその段の項目です。GitHub ではふつうの表のままです。
+
+画面の写真は、`docs/` の目印 `<!-- screenshot: /design/components — 説明 -->` が指します。写真が `site/src/assets/shots/<slug>.png`
+（日本語のページは `<slug>.ja.png`）にあれば画像を、無ければ説明の枠を出します。slug は、ルートを小文字にして、英数字以外の連続を `-` にしたものです。
+ページの特定の状態を見せるときは、写真に名前を付けます: `<!-- screenshot: /systems/power as missing-inputs — 説明 -->`。
+名前（小文字の語を `-` でつなぐ）が付くと、写真は `<slug>--<name>.png` という別のファイルになります。名前の無い目印は、そのままのルートの写真です。
+
+写真を撮るには、GUI と CLI をビルドして（`pnpm -C web build`、`cargo build -p fune-cli`）、`pnpm -C site shots -- --fune target/debug/fune` を実行します。
+デモを一時ディレクトリにコピーし、写真ごとの `fune` コマンドを実行し、`fune gui --no-open` を空いているポートで起動して、
+Playwright で 1440×900・2 倍の解像度・ライトテーマの画面を、英語と日本語の両方で撮ります。サーバーとブラウザーは失敗したときも止めます。
+読み込み中の表示と `/api/` の通信がなくなるまで待ち、60 秒で落ち着かなければ写真の名前を添えて失敗します。画面に出る一時ディレクトリのパスは置き換えます。
+`--only <id>[,<id>]` で一部の写真だけ、`--lang en|ja` で片方の言語だけを撮れます。3000、5173、4321、3471 番のポートは使いません。
+写真ごとの撮り方（開くプロジェクト、先に実行するコマンド、行を開く・要素を見える所へ動かす・3D の描画を待つといった操作）は
+`site/scripts/shots/scenarios.ts` にあります。名前付きの目印にはシナリオが要り、シナリオには目印が要ります（コマンドが両方を検査します）。
+`pnpm install` はブラウザーを入れません（サイトは `playwright-core` を使います）。`pnpm -C site exec playwright-core install chromium` で入れるか、
+`--browser <path>`（か環境変数 `CHROMIUM_PATH`）で手元の Chromium を指します。CI では撮りません。
+
+## ブランチとリリース
+
+日々の作業は `develop` に入れます。`main` は `develop` からのプルリクエストだけを受け取り、1 つ 1 つがリリースになります。
+先に `develop` でバージョンを上げます（`Cargo.toml` の `[workspace.package] version` と `web/package.json` の `version` を同じ値にします）。
+[release.yml](../../.github/workflows/release.yml) は、プルリクエストでバージョンが整合していて未リリースであることを確かめます。マージ後にコンテナイメージを公開し（[image.yml](../../.github/workflows/image.yml)）、タグ `vX.Y.Z` とその GitHub Release を作ります。タグは手で push しません。

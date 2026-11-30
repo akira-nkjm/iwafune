@@ -13,15 +13,21 @@
 //!   日照割合は 1e-12（相対）以内で 0 か 1 に丸める（引き算の丸め誤差の除去）。
 //!
 //! - **面に載る部品**（[`Footprint`]）: 面に取り付けた部品（面の平面に接する・横切る箱と、取付の連鎖で面の部品の上にある部品。取付の隙間は許容に頼らない）は、
-//!   面の一部を覆う。**太陽電池は覆う**（[`Footprint::Blocks`]。その下のセルは光を受けない）。**熱の外面は覆わない**（[`Footprint::Credited`]。
-//!   面の光学特性は、面に載る部品を含めた表面を表す慣例なので、部品の真下（面への正射影）は日照のまま数え、その外へ伸びる影だけを引く。
-//!   面の上のセルを面の表面材で数える設計と二重に数えない）。
+//!   面の一部を覆う。**太陽電池は覆う**（[`Footprint::Blocks`]。その下のセルは光を受けない）。**熱の外面は、自分の外面を持たない部品を覆わない**（[`Footprint::Credited`]。
+//!   面の光学特性は、その部品を含めた表面を表す慣例なので、部品の真下（面への正射影）は日照のまま数え、その外へ伸びる影だけを引く）。
+//!   取り付けられた部品が自分の熱の外面を持つなら（パネルの上のセル）接地面の特別扱いはなく、覆い・向き合い・影の通常の規則で持ち主の面を暗くする（#472。同じ面積を二度数えない）。
+//!
+//! - **接地面の意味**（`Credited`）: 載る部品が持ち主を遮らないことだけ。第三の部品の影は接地面の下にも落ちる（暗い範囲は、載る部品の影から接地面を除いたものと、そのほかの影・覆いの和集合）。
 //!
 //! 面が箱の面のどれにも合わない（部品の書かれた法線が箱の軸から外れる、部品に箱が無い）ときは、影を数えない（日照割合 1）。
 //! 一覧は [`LitSurfaces::summary`] が `unshadowed` に残す。
 //!
 //! 構成: 規則の実装は [`FaceOccluders`]（面ごとに、向きによらない前処理 = 遮りうる箱の平面より手前の頂点と接地面を 1 度だけ作り、
 //! 向きごとに頂点をずらして影を作る）。面の一覧と向きごとの使い回し・報告は子の `surfaces`（[`LitSurfaces`]）。
+//!
+//! **升に分けた板の面**（#456）: 面の一部（升の長方形 [`FaceCell`]。長方形は子の兄弟 `cells`）についても、同じ関数が日照割合・覆われた割合・向き合う面への形態係数を出す
+//! （影・接地面・覆いの多角形を升の長方形で切り、升の面積で割る。サンプル点は使わない）。面全体は「升が無い」場合で、同じ演算をたどる（升に分けない設計の数値は変わらない）。
+//! 升の面積で重みづけした日照割合・覆われた割合の和は面全体の値に一致する（和集合の面積は升の和に分けられる）。
 
 use super::super::interference::InterferenceBox;
 use super::super::interference::obb::{BoxFace, OrientedBox};
@@ -29,8 +35,16 @@ use super::geometry::{ExternalGeometry, SURFACE_TOLERANCE};
 use sat_astro::math::Vec3;
 use sat_astro::math::planar::{ConvexPolygon, union_measure};
 use serde::{Deserialize, Serialize};
+use std::cell::OnceCell;
 
+mod covers;
+mod dark;
+mod regions;
+mod shadows;
 mod surfaces;
+use super::cells::FaceCell;
+use covers::{Cover, Facing, covers_of, facing_of};
+use dark::{DarkShapes, FixedDark};
 pub use surfaces::{LitSurfaces, PartLit, ShadowLoss, ShadowingReport};
 
 /// 面に載る部品（面の平面に接する・横切る箱と、面の部品に取り付けられた部品）の接地面を、面の日照にどう数えるか。
@@ -47,6 +61,8 @@ pub const FACE_MATCH_COS: f64 = 0.999;
 /// 面が光を受けるとみなす `n·d` の下限。これ以下（面にほぼ平行な光）は影の長さが `h / (n·d)` で発散して幾何が数値的に不安定になり、
 /// 受ける光も `n·d` に比例して 0 に近いので、受けない（日照割合 0）ものとして扱う。
 pub const GRAZING_COS: f64 = 1e-9;
+/// 影が面の長方形から離れているとみなす幅 [m]（`shadow` が凸包を省く。丸め誤差よりずっと大きい）。
+const SHADOW_MISS_MARGIN_M: f64 = 1e-9;
 /// 日照割合を 0 か 1 に丸める相対の幅。
 const LIT_SNAP: f64 = 1e-12;
 
@@ -93,12 +109,20 @@ struct Occluder {
 /// 面 1 枚の、遮りうる箱の前処理。向き `d` の影は、頂点を `(d·u, d·v) · h / (n·d)` だけ面の中でずらして凸包を取るだけ。
 #[derive(Debug, Clone)]
 pub struct FaceOccluders {
+    /// 面そのもの（升の長方形を形態係数の長方形に直すのに使う）
+    face: BoxFace,
     normal: Vec3,
     u: Vec3,
     v: Vec3,
     area: f64,
     rectangle: ConvexPolygon,
     occluders: Vec<Occluder>,
+    /// 面を覆う箱（面の平面に接する・横切る箱。熱の外面だけが [`FaceOccluders::with_covers`] で調べる）
+    covers: Vec<Cover>,
+    /// 面の前に平行に向き合う、接していない箱（`with_covers` が調べる）
+    facing: Vec<Facing>,
+    /// 接地面と覆い（向きによらない）の前処理。`lit_fraction` が最初に要るときに作る
+    fixed_dark: OnceCell<FixedDark>,
 }
 
 impl FaceOccluders {
@@ -130,22 +154,104 @@ impl FaceOccluders {
             })
             .collect();
         Self {
+            face: *face,
             normal: face.normal,
             u: face.u,
             v: face.v,
             area: face.area(),
             rectangle,
             occluders,
+            covers: Vec::new(),
+            facing: Vec::new(),
+            fixed_dark: OnceCell::new(),
         }
     }
 
+    /// 面を覆う箱を調べる（規則は `covers`）。`exempt` は [`covers::covers_of`] と同じ。覆いは [`FaceOccluders::covered_fraction`] で読み、
+    /// 日照割合（[`FaceOccluders::lit_fraction`]）からも覆われた範囲を除く（覆われた面は光を受けない）。
+    pub fn with_covers(
+        mut self,
+        geometry: &ExternalGeometry,
+        owner: usize,
+        face: &BoxFace,
+        exempt: &[bool],
+    ) -> Self {
+        self.covers = covers_of(geometry, owner, face, exempt);
+        let covered: Vec<usize> = self.covers.iter().map(|c| c.part).collect();
+        self.facing = facing_of(geometry, owner, face, exempt, &covered);
+        self
+    }
+
+    /// 面そのもの。
+    pub fn face(&self) -> &BoxFace {
+        &self.face
+    }
+
+    /// 面の面積 [m²]。
+    pub fn area(&self) -> f64 {
+        self.area
+    }
+
+    /// 覆われている割合（0〜1。覆いの範囲の和集合の面積 / 面の面積。1e-12 以内は 0 か 1 に丸める）。向きによらない。
+    pub fn covered_fraction(&self) -> f64 {
+        self.covered_fraction_among(&|_| true)
+    }
+
+    /// [`FaceOccluders::covered_fraction`] を、`keep(箱の番号)` が真の箱だけについて求める。
+    pub fn covered_fraction_among(&self, keep: &dyn Fn(usize) -> bool) -> f64 {
+        self.covered_fraction_in(keep, None)
+    }
+
+    /// 面の前に平行に向き合う箱への形態係数の和（1 で打ち切る。`keep(箱の番号)` が真の箱だけ。積み重なった箱は重ねて数えるので、多めに出る）。
+    pub fn facing_fraction_among(&self, keep: &dyn Fn(usize) -> bool) -> f64 {
+        self.facing_fraction_in(keep, None)
+    }
+
+    /// 面が環境（アルベド・惑星の赤外・宇宙）に開いている割合: `(1 − 覆われた割合) × (1 − 向き合う箱への形態係数の和)`
+    /// （`keep` が真の箱だけ）。接して覆う範囲と向き合う面が同じ面積に重なっても二重に引かない（積）。
+    pub fn exposed_fraction_among(&self, keep: &dyn Fn(usize) -> bool) -> f64 {
+        self.exposed_fraction_in(keep, None)
+    }
+
+    /// 面に向き合う（接していない）箱の番号。形態係数の和を取るときと同じ箱をすべて挙げる。
+    pub fn facers(&self) -> Vec<usize> {
+        self.facing.iter().map(|f| f.part).collect()
+    }
+
+    /// 面を覆っている箱の番号。
+    pub fn coverers(&self) -> Vec<usize> {
+        self.covers.iter().map(|c| c.part).collect()
+    }
+
     /// 遮る箱 `o` の影（面の長方形で切る）。`shift` は `(d·u, d·v) / (n·d)`。
+    /// 影の頂点（ずらした点）の外接の長方形が、面の長方形から離れていれば、切り取った後は空（面積 0）なので凸包を作らない
+    /// （面の長方形は軸に平行で、切り取りは 1 辺の外側に全部の頂点があれば空になる。離れの幅 [`SHADOW_MISS_MARGIN_M`] は丸めを十分に超える）。
     fn shadow(&self, o: &Occluder, shift: (f64, f64)) -> ConvexPolygon {
-        let shifted: Vec<[f64; 2]> = o
-            .points
-            .iter()
-            .map(|(p, h)| [p[0] - shift.0 * h, p[1] - shift.1 * h])
-            .collect();
+        let moved = |(p, h): &([f64; 2], f64)| [p[0] - shift.0 * h, p[1] - shift.1 * h];
+        let (lo, hi) = (self.rectangle.vertices()[0], self.rectangle.vertices()[2]);
+        let mut reach = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for q in o.points.iter().map(moved) {
+            reach = [
+                reach[0].min(q[0]),
+                reach[1].min(q[1]),
+                reach[2].max(q[0]),
+                reach[3].max(q[1]),
+            ];
+        }
+        let m = SHADOW_MISS_MARGIN_M;
+        if reach[2] < lo[0] - m
+            || reach[0] > hi[0] + m
+            || reach[3] < lo[1] - m
+            || reach[1] > hi[1] + m
+        {
+            return ConvexPolygon::hull(&[]);
+        }
+        let shifted: Vec<[f64; 2]> = o.points.iter().map(moved).collect();
         ConvexPolygon::hull(&shifted).intersection(&self.rectangle)
     }
 
@@ -185,35 +291,20 @@ impl FaceOccluders {
 
     /// 光源の向き `direction`（機体座標系。長さは問わない）での日照割合。向きが零か非有限なら 0。
     pub fn lit_fraction(&self, direction: Vec3) -> f64 {
-        let Some(d) = direction.normalized().filter(|d| d.x.is_finite()) else {
-            return 0.0;
-        };
-        let cos = self.normal.dot(d);
-        if cos <= GRAZING_COS {
-            return 0.0;
-        }
-        let shift = (d.dot(self.u) / cos, d.dot(self.v) / cos);
-        let mut covers: Vec<ConvexPolygon> = self
-            .occluders
-            .iter()
-            .map(|o| self.shadow(o, shift))
-            .collect();
-        let footprints: Vec<ConvexPolygon> = self
-            .occluders
-            .iter()
-            .filter_map(|o| o.footprint.clone())
-            .collect();
-        // 影から、影が覆う接地面（真下）を除く: |影 ∪ 接地面| − |接地面|（接地面は影に含まれるとは限らない。取付の隙間があるとき）
-        covers.extend(footprints.iter().cloned());
-        let covered = (union_measure(&covers).area - union_measure(&footprints).area).max(0.0);
-        let lit = 1.0 - covered / self.area;
-        if lit <= LIT_SNAP {
-            0.0
-        } else if lit >= 1.0 - LIT_SNAP {
-            1.0
-        } else {
-            lit
-        }
+        self.lit_fraction_all(direction)
+    }
+
+    /// [`FaceOccluders::lit_fraction`] を、`keep(箱の番号)` が真の箱（影を作る箱と、覆う箱）だけについて求める
+    /// （一部の部品がなかったとしたときの日照割合。熱の外面を持たない部品が遮る分を知るのに使う）。
+    pub fn lit_fraction_among(&self, direction: Vec3, keep: &dyn Fn(usize) -> bool) -> f64 {
+        self.dark_shapes(direction, keep)
+            .map_or(0.0, |shapes| shapes.lit(None, self.area))
+    }
+
+    /// 暗い範囲の多角形（面の長方形で切ったもの）。面が光を受けなければ `None`（日照割合 0）。
+    fn dark_shapes(&self, direction: Vec3, keep: &dyn Fn(usize) -> bool) -> Option<DarkShapes> {
+        let shift = self.light_shift(direction)?;
+        Some(self.dark_from(self.shadows(shift, keep), keep))
     }
 }
 

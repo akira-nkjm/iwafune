@@ -1,0 +1,432 @@
+# 姿勢解析
+
+姿勢軌道制御系（姿勢系）の解析は、概念設計で次の四つの問いに答えます。センサは太陽、中心天体、月に近づきすぎていないか。姿勢変更にどれだけ時間がかかるか。擾乱トルクはリアクションホイールをどのくらいの速さで飽和へ近づけるか。ホイールを空にするにはどれだけかかるか。FoV は視野、RW はリアクションホイール、MTQ は磁気トルカ、RCS はリアクション制御系（スラスタ）です。
+
+| ID | 目的 | 主な入力 | 主な出力 |
+|---|---|---|---|
+| `aocs.sensor_fov` | 禁止角への天体の侵入を求めます | 軌道、姿勢則、センサの視線、禁止角 | 最小角、侵入区間 |
+| `aocs.slew_time` | 静止間の姿勢変更時間を求めます | 慣性、ホイール、回転角 | 最も遅い軸、角速度のプロファイル |
+| `aocs.rw_unloading` | 角運動量の蓄積とアンロード間隔を見積もります | 軌道、姿勢則、ホイールの上限、擾乱の入力 | 容量、周期成分の振幅、永年成分、アンロード間隔 |
+| `aocs.unload_time` | 角運動量を捨てる時間を求めます | ホイールの上限、軌道、MTQ またはスラスタ | トルク、時間、推薬量 |
+
+## 共通の前提
+
+### 座標系・ケース・サンプル化
+
+座標系と時刻は[軌道解析](orbit.md)の共通の前提に従います。ECI は中心天体を原点とする慣性系で、機体座標系は宇宙機とともに回ります。`boresight` や `spin_axis` のような部品の方向は部品座標で書かれており、有効な形態（ケースのフェーズの形態、なければ基本の形態）の取付の連鎖をたどって機体座標へ回します。部品の配置と質量特性も同じ形態から得ます。
+
+ケースのモードが姿勢則を選びます。ケースを指定しないとき、`aocs.rw_unloading` と `aocs.sensor_fov` は `analysis.common.default_case` を使います。ケースの β 角は時間領域の解析と `aocs.unload_time` の磁場の平均で、軌道の RAAN を置き換えます。`aocs.slew_time` に軌道は要りません。時間領域の解析は刻み $\max(30, P/200)$ s で軌道をサンプル化します。$P$ は軌道周期（s）です。
+
+| 解析 | 期間 |
+|---|---|
+| `aocs.rw_unloading` | 3 周です。太陽を回る軌道は 1 周です。一回限りの軌道は期間全体です（$P$ = 期間） |
+| `aocs.sensor_fov`、`aocs.unload_time` の磁場の平均 | 1 周です。一回限りの軌道は期間全体です |
+
+### 姿勢則
+
+各モードの姿勢則は `analysis/aocs.toml` に `analysis.aocs.law.<MODE>.*` として書きます。フェーズは `phases.<ID>.law.<MODE>.*` でモードの項目全体を置き換えられます。キー `law` は必須です。そのほかのキーは機体座標のベクトル（またはクォータニオン）で、省略できます。
+
+| `law` | キー | 既定値 | 内容 |
+|---|---|---|---|
+| `sun_pointing` | `axis`、`secondary` | +Z、+X | `axis` を太陽へ向けます。`secondary` を軌道面法線 $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$ にできるだけ近づけます |
+| `nadir_pointing` | `axis`、`along_track` | +Z、+X | `axis` を中心天体の中心へ向けます。`along_track` を慣性速度 $\mathbf v$ にできるだけ近づけます |
+| `inertial` | `orientation` | 恒等クォータニオン $(w,x,y,z)=(1,0,0,0)$ | 機体軸を ECI に対して固定します |
+
+![円軌道に沿ったナディア指向則](../../assets/figures/aocs-attitude.svg)
+
+*ナディア指向則では、主軸が局所鉛直に、副軸が速度に沿います。機体は 1 周に 1 回転し、第三の軸は軌道面法線に沿ったままです。*
+
+二軸の姿勢則は TRIAD 法（`sat_astro::attitude::align_two_axes`）で作ります。主ベクトル $\mathbf a$ と副ベクトル $\mathbf b$ から、次の三つ組を作ります。
+
+```math
+\hat{\mathbf x}=\hat{\mathbf a},\qquad
+\hat{\mathbf y}=\frac{\hat{\mathbf x}\times\mathbf b}{\lVert\hat{\mathbf x}\times\mathbf b\rVert},\qquad
+\hat{\mathbf z}=\hat{\mathbf x}\times\hat{\mathbf y}.\tag{1}
+```
+
+機体側の三つ組は（`axis`、`secondary` または `along_track`）から、基準側の三つ組は（太陽またはナディアの方向、副軸の目標）から作ります。回転は前者を後者へ写すので、主軸は厳密に合い、副軸は主軸に垂直な成分だけが合います。副軸の目標が主目標とほぼ平行なときは、別の方向に取り替えます。デモの `MISSION` 則（`axis` = +Z、`along_track` = +Y）では、円軌道で +Z がナディア、+Y が速度、+X が軌道面法線を向きます。
+
+### ホイールと方向別の容量
+
+役割 `reaction_wheel` の部品は、`spin_axis`（部品座標）、`max_momentum` $h_{\max,i}$（N·m·s）、`max_torque` $\tau_{\max,i}$（N·m）を与えます。設定 `analysis.aocs.usable_momentum_fraction` $\kappa$（既定値 0.8、範囲は $(0,1]$）から、ホイール $i$ の使える角運動量は $h_i=\kappa\,h_{\max,i}$ です。軸が 3 次元を張れば、ホイールの台数は任意です。単位スピン軸を並べた $3\times N$ 行列を $W$ とすると、機体座標のベクトル $\mathbf b$（角運動量またはトルク）は、最小ノルム解で各ホイールへ配分します。
+
+```math
+\mathbf q=W^+\mathbf b,\qquad W^+=W^\mathsf T(WW^\mathsf T)^{-1},\qquad q_i=\hat{\mathbf a}_i\cdot(WW^\mathsf T)^{-1}\mathbf b .\tag{2}
+```
+
+単位方向 $\hat{\mathbf d}$ に対する配分 $q_i$ は無次元で、方向 $\hat{\mathbf d}$ に蓄えられる最大の角運動量は、最初のホイールが上限に達した時点で決まります。
+
+```math
+H_\mathrm{cap}(\hat{\mathbf d})=\min_{i:\,|q_i|>10^{-15}}\frac{h_i}{|q_i|}.\tag{3}
+```
+
+$h_i$ の代わりに $\tau_{\max,i}$ を使った同じ関数で、ある方向に出せるトルクも求められます。直交 3 台で $h_i=0.016$ N·m·s のとき、方向 $(1,1,1)/\sqrt3$ では $q_i=1/\sqrt3$ で、$H_\mathrm{cap}=0.016\sqrt3$ N·m·s です（`wheels.rs` の単体テスト）。
+
+## aocs.sensor_fov センサの視野と禁止角
+
+### 何に答えるか
+
+太陽、中心天体の縁、月が、センサの視線に禁止角より近づく時間が 1 周のどれだけを占めるか、またそれがいつ起こるかを求めます。
+
+<!-- flow -->
+| 入力 | 式 | 出力 | 判定 |
+|---|---|---|---|
+| 軌道、姿勢則 | 機体座標の方向 | 最小角 | `intrusion:<sensor>:<body>` |
+| 視線 | 角 (4) | 侵入の割合 | |
+| 禁止角 | ゲート、フラグ | 侵入区間 | |
+
+### 入力
+
+| 量 | 記号 | 単位 | 設計データ | 既定値 |
+|---|---|---|---|---|
+| 軌道、姿勢則 | — | — | 有効な軌道、ケースのモードの姿勢則 | 必須 |
+| 視線 | $\hat{\mathbf b}$ | 1 | 役割 `star_tracker`、`sun_sensor`、`camera` の部品の `boresight` | 必須 |
+| 太陽の禁止角 | $\theta_\mathrm{ex,Sun}$ | rad | `exclusion_sun` | なければ判定しない |
+| 中心天体の禁止角 | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | なければ判定しない |
+| 月の禁止角 | $\theta_\mathrm{ex,Moon}$ | rad | `exclusion_moon` | なければ判定しない |
+
+`fov_half_angle` は出力に載せるだけで、どの判定にも入りません。明るい天体を視野から外したいときは、半角を禁止角に含めてください。`aocs.sensor_fov` を確かめる無次元の `at_most` の要求が、侵入の上限 $f_\mathrm{max}$（0 から 1）を与えます。`intrusion:<sensor>` では全天体を合わせた侵入、`intrusion:<sensor>:<body>`（`sun`、`earth_limb`、`moon`）ではその天体だけの侵入を制限します。判定ごとに、当てはまる要求のうち最も厳しい上限が適用されます。
+
+### 式
+
+各サンプルで、機体座標の視線と各天体の方向の角を求めます。太陽と月は点で、中心天体は宇宙機から円盤に見える球です。$\hat{\mathbf s}$、$\hat{\mathbf g}$、$\hat{\mathbf m}$ を太陽、中心天体の中心（ナディア）、月への単位方向、$r$ を中心天体の中心からの距離、$R$ をその半径（m）とします。角の単位は rad です。
+
+```math
+\theta_\mathrm{Sun}=\angle(\hat{\mathbf b},\hat{\mathbf s}),\qquad
+\theta_\mathrm{limb}=\angle(\hat{\mathbf b},\hat{\mathbf g})-\arcsin\frac{R}{\max(r,R)},\qquad
+\theta_\mathrm{Moon}=\angle(\hat{\mathbf b},\hat{\mathbf m}).\tag{4}
+```
+
+$\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。禁止角より小さい角は侵入で、ゲートが 2 つあります。太陽は照度係数が 0.5 以上のときだけ数え、月は月への線が中心天体を通らないときだけ数えます。縁は常に数え、縁の角が負なら視線は円盤の内側です。天体ごとの侵入の割合は、0/1 のフラグの全期間にわたる台形則の時間平均で、侵入区間はフラグが立ったサンプルの連続区間です。境界はフラグが変わるサンプル間の中点とし、観測期間の端で切ります。区間長の和は侵入の割合と観測期間の積に等しくなります。最小角は全サンプルで取ります。センサごとには、判定する全天体のフラグの和集合で同じことをします。
+
+自機の部品で視線がさえぎられるかは、同じ `boresight` と `fov_half_angle` を読む[structure.cone_clearance](structure.md#structurecone_clearance-噴流と視野の遮り)が静的に判定します。2 つの解析は互いに入力になりません。
+
+### 出力
+
+| 出力 | 単位 | 意味 |
+|---|---|---|
+| `sensors[].fov_half_angle` | rad | 参考として示す視野の半角 |
+| `sensors[].targets[]` | rad、1、s | 天体ごとに、禁止角、最小角、侵入の割合、最長の侵入、侵入区間 |
+| `sensors[].intrusion_fraction`、`intrusions` | 1、s | 天体の和集合での、期間に対する割合と統合した侵入区間 |
+| `series` | rad | 角の時系列 `<sensor>:sun`、`<sensor>:earth_limb`、`<sensor>:moon` |
+
+### 検査と判定
+
+| 判定 | 余裕 | 違反 | 警告 |
+|---|---|---|---|
+| `intrusion:<sensor>` | $f_\mathrm{max}/f_\mathrm{intrusion}-1$（上限があり、侵入の割合が正のとき） | $f_\mathrm{intrusion}>f_\mathrm{max}$ | 侵入の割合が正のとき（上限がない場合） |
+| `intrusion:<sensor>:<body>` | 同じ。その天体の侵入の割合で計算 | 同じ | 同じ |
+
+侵入の割合が上限以下なら `ok` です。上限がなければ、侵入が 0 のときに `ok` です。
+
+### 計算例
+
+`fune -C <デモのコピー> analyze aocs.sensor_fov --json` を実行します。既定のケース `hot_imaging` は、550 km の太陽同期軌道（$a=6928137$ m、$P=5738.992815$ s）で `MISSION` モード（ナディア指向則、`axis` +Z、`along_track` +Y）を使います。スタートラッカ `STT` は視線が $-Y$ で、地球の禁止角は 0.4363323 rad（25°）です。ナディア指向則では $-Y$ が全サンプルでナディアに垂直なので $\angle(\hat{\mathbf b},\hat{\mathbf g})=\pi/2$ で、$R=6378137$ m です。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| $\arcsin(6378137/6928137)$ | (4) | 1.1696490 rad |
+| $\theta_\mathrm{limb}=\pi/2-1.1696490$ | (4) | 0.4011474 rad（22.98°）。プログラムの最小値に一致 |
+| 侵入区間と割合 | | 0 から 5738.992815 s、$5738.99/5738.99=1$（`Intrusion 100 % (limit 0 %)`、`violation`） |
+| `STT` の太陽と月の最小角 | (4) | 1.0472 rad、0.9045 rad（禁止角 0.6981 rad、0.1745 rad） |
+
+縁の角は禁止角 0.4363323 rad を下回るので、全サンプルにフラグが立ちます。`intrusion:STT` は設定された全天体の侵入を合わせるため、地球の縁だけで上限を超えます。`intrusion:STT:sun` と `intrusion:STT:moon` は 0 のままなので、デモの要求 `R_STT_SUN` と `R_STT_MOON`（上限 0 %）は満たされ、上限のない `intrusion:STT:earth_limb` は警告になります。太陽の最小角はケースの β 角（60°）に近く、視線が軌道面内にあるためです。
+
+### 限界
+
+- サンプルの刻みが短い区間の分解能を決めます。期間内側のサンプルだけにフラグが立つと、前後の刻みの半分ずつを数えます。期間の端のサンプルでは、隣の刻みの半分を数えます。
+- 太陽と月は点、縁は球で、太陽と月の方向は暦から得ます。
+- 構造物による遮蔽は、ここでは扱いません。
+
+### 検証とソース
+
+`aocs/sensor_fov/tests.rs` が高度 500 km の縁の角を手計算（$\arcsin(6378.137/6878.137)$）で導き、太陽指向のセンサを照度の割合と照らし、判定の規則を確かめます。主なソースは[解析](../../../crates/lib/analysis/src/aocs/sensor_fov.rs)、[射影](../../../crates/app/projection/src/aocs.rs)、[姿勢則](../../../crates/lib/astro/src/attitude.rs)です。
+
+## aocs.slew_time 姿勢変更の時間
+
+### 何に答えるか
+
+ホイールのトルクと使える角運動量に制限された、機体の各軸まわりの静止間の回転にかかる時間を求め、最も遅い軸を報告します。
+
+<!-- flow -->
+| 入力 | 式 | 出力 | 判定 |
+|---|---|---|---|
+| 回転角、慣性 | 方向別のトルクと角運動量 (3) | 軸ごとの時間 $T$ | `slew_time` |
+| ホイール、使える割合 | プロファイルと時間 (5) | 最も遅い軸 | |
+| 時間の上限 | | 最大角速度 $\omega_\mathrm{peak}$ | |
+
+### 入力
+
+| 量 | 記号 | 単位 | 設計データ | 既定値 |
+|---|---|---|---|---|
+| 回転角 | $\theta$ | rad | `analysis.aocs.slew_angle`（180° 以下） | 必須 |
+| 慣性テンソル | $\mathbf I$ | kg·m² | 有効な形態の部品の質量特性 | 必須 |
+| ホイール | $h_i$、$\tau_{\max,i}$ | N·m·s、N·m | ホイールの属性と `usable_momentum_fraction` | ホイールの値は必須、割合は 0.8 |
+| 時間の上限 | $T_\mathrm{req}$ | s | `verify.analysis = "aocs.slew_time"`、`verify.check = "slew_time"`、`at_most` の要求 | なければ判定しない |
+
+慣性テンソルは、部品の `size` と質量を持つ一様な直方体の慣性（対角は $m(b^2+c^2)/12$）を機体座標へ回し、平行軸の定理で重心まわりへ移して、部品について足したものです。`size` のない部品は質点で、部品の原点を箱の中心かつ部品の重心とします。設計の射影は機体の $X$、$Y$、$Z$ を評価します。
+
+### 式
+
+宇宙機は固定した軸のまわりを、静止から静止まで回ります。その軸まわりにホイールが出せる最大のトルクで加速し、必要なら角運動量が許す最大の角速度で慣性回転し、同じトルクで減速します。ホイールの角運動量は 0 から始めます。結果はこのプロファイルでの最短時間で、最適化した操作ではありません。
+
+![三角形と台形の角速度プロファイル](../../assets/figures/aocs-slew.svg)
+
+*角速度が角運動量で決まる平らな部分に達するのは、台形のプロファイルだけです。*
+
+単位軸 $\hat{\mathbf e}$ について $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$（kg·m²）とします。$\tau$ と $H$ は、ホイール群が $\hat{\mathbf e}$ に沿って出せるトルクと角運動量、つまり限度 $\tau_{\max,i}$ と $h_i$ を使った (3) の $H_\mathrm{cap}$ です。$t_\mathrm{a}$ を加速（と減速）の時間、$t_\mathrm{c}$ を慣性回転の時間、$\omega_\mathrm{peak}$ を最大角速度とします。慣性回転がなければ角度は $\theta=\tau t_\mathrm{a}^2/J$ で、ピークでのホイールの角運動量 $\tau t_\mathrm{a}$ は $H$ を超えられません。これから 2 つの場合に分かれます。
+
+```math
+(t_\mathrm a,t_\mathrm c,\omega_\mathrm{peak})=
+\begin{cases}
+\left(\sqrt{\theta J/\tau},\;0,\;\tau t_\mathrm a/J\right), & \theta J\tau\le H^2\quad\text{(triangular)}\\[4pt]
+\left(H/\tau,\;\theta J/H-H/\tau,\;H/J\right), & \theta J\tau>H^2\quad\text{(trapezoidal)}
+\end{cases}
+\qquad T=2t_\mathrm a+t_\mathrm c .\tag{5}
+```
+
+2 つの場合は $\theta=H^2/(J\tau)$ で同じ $T=2H/\tau$ になるので、時間は連続です。台形では $T=\theta J/H+H/\tau$ です。3 つの軸すべてを評価し、最も遅い軸は $T$ が最大の軸です。
+
+### 出力
+
+| 出力 | 単位 | 意味 |
+|---|---|---|
+| `axes[]`、`worst` | — | 軸ごとに、ラベル、軸ベクトル、プロファイル |
+| `moment_of_inertia`、`torque`、`momentum` | kg·m²、N·m、N·m·s | その軸の $J$、$\tau$、$H$ |
+| `accel_time`、`coast_time`、`time`、`peak_rate` | s、s、s、rad/s | $t_\mathrm a$、$t_\mathrm c$、$T$、$\omega_\mathrm{peak}$ |
+
+### 検査と判定
+
+| 判定 | 余裕 | 違反 | 警告 |
+|---|---|---|---|
+| `slew_time` | $T_\mathrm{req}/T-1$（最も遅い軸） | $T>T_\mathrm{req}$ | なし |
+
+この判定は、設計に `slew_time` へ結びつけた `at_most` の要求があるときだけ出ます。
+
+### 計算例
+
+`fune -C <デモのコピー> analyze aocs.slew_time --json` を実行します。回転角は 90°、つまり $\theta=\pi/2$ rad で、要求は 120 s です。3 台のホイールが $X$、$Y$、$Z$ にあり、0.01 N·m·s と 0.001 N·m、$\kappa=0.8$ です。どの機体軸でも 1 台のホイールがベクトル全体を受け持つので、$\tau=0.001$ N·m、$H=0.008$ N·m·s です。最も遅い軸は $X$ で、$J=I_{xx}=0.1122807943$ kg·m² です。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| $\theta J\tau$ と $H^2$ の比較 | (5) | $1.5707963\times0.1122807943\times0.001=1.7637\times10^{-4}>H^2=6.4\times10^{-5}$ で台形 |
+| $t_\mathrm a=0.008/0.001$ | (5) | 8 s |
+| $t_\mathrm c=\theta J/H-t_\mathrm a=0.1763703/0.008-8$ | (5) | 14.04628 s |
+| $T=2(8)+14.04628$ | (5) | 30.04628 s（プログラム 30.0462824 s） |
+| $\omega_\mathrm{peak}=H/J$ | (5) | 0.07125 rad/s |
+| $Y$ 軸と $Z$ 軸の $T$ | (5) | 23.568 s、16.694 s |
+| 120 s に対する余裕: $120/30.046-1$ | | 2.994 |
+
+### 限界
+
+- 両端で角速度が 0、軸が固定という前提です。軸間のジャイロ結合、軸をまたぐトルク、擾乱、ホイールの摩擦とトルクの立ち上がり、整定時間は含みません。
+- 主軸でない軸まわりの姿勢変更は $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$ だけを使います。
+- ホイールは始めに空とします。
+
+### 検証とソース
+
+`aocs/slew_time/tests.rs` が台形の場合の手計算（$J=0.1$ で 27.635 s）、三角形の場合の手計算（8.3554 s）、$\theta=H^2/(J\tau)$ での接続を確かめます。主なソースは[解析](../../../crates/lib/analysis/src/aocs/slew_time.rs)、[ホイール](../../../crates/lib/analysis/src/aocs/wheels.rs)、[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)です。
+
+## aocs.rw_unloading RW アンロードの頻度
+
+### 何に答えるか
+
+擾乱トルクはホイールへ角運動量を送り込みます。周期的な部分が容量をどれだけ使うか、残りがどれだけの速さで積もるか、ホイールをどのくらいの頻度でアンロードすべきかを見積もります。
+
+<!-- flow -->
+| 入力 | 式 | 出力 | 判定 |
+|---|---|---|---|
+| 軌道、姿勢則 | 擾乱トルク、重力傾斜 (6) | トルクのピークと平均 | `momentum_capacity` |
+| 慣性、面積、係数 | 角運動量の積分 (7) | $\lVert\mathbf H_\mathrm{sec}\rVert$、$H_\mathrm c$ | `torque_margin` |
+| ホイール、使える割合 | 永年成分と周期成分の分離 (8) | 容量 $H_\mathrm{cap}$ | `unload_interval`、`environment_models` |
+| ダイポール、スラスタ | 容量と間隔 (9) | 間隔 $T_\mathrm{dump}$ | `rcs_direction` |
+
+### 入力
+
+| 量 | 記号 | 単位 | 設計データ | 既定値 |
+|---|---|---|---|---|
+| 軌道、姿勢則、慣性 | $\mathbf I$ | kg·m² | 有効な軌道、ケースのモードの姿勢則、質量特性 | 必須 |
+| ホイール、使える割合 | $h_i$、$\tau_{\max,i}$、$\kappa$ | N·m·s、N·m、1 | 共通の前提を参照 | ホイールは必須、$\kappa=0.8$ |
+| 抗力、反射の係数 | $C_\mathrm D$、$C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`、`srp_coefficient` | なければ項を省く |
+| 面積、圧力中心のずれ | $A_\mathrm D$、$A_\mathrm R$、$\mathbf l_\mathrm D$、$\mathbf l_\mathrm R$ | m²、m | `analysis.aocs.aero_area`、`srp_area`、`cp_offset_aero`、`cp_offset_srp`（機体座標） | サンプルごとに部品の箱から |
+| 残留ダイポール | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole`（機体座標） | 0 |
+| スラスタ | $f_i$、$\mathbf r_i$、$\mathbf F_i$ | 1、m、N | 役割 `thruster` の部品、配置、状態 `on` の時間の割合 | なし |
+
+係数がなければ項を省くので、$C_\mathrm D=2.2$ を仮定する `orbit.decay` とは異なります。
+
+### 式
+
+5 つの擾乱トルクを各サンプルで機体座標に合計し、ECI へ回して、ホイールが吸収すべき角運動量へ積分します。機体自身の角運動量 $\mathbf I\boldsymbol\omega$ は含めません。
+
+**擾乱トルク（N·m、重心まわり）。** 重力傾斜（Wertz）は完全なテンソル $\mathbf I$ を使うので、主軸が傾いていればナディア指向則でもトルクが出ます。
+
+```math
+\boldsymbol\tau_\mathrm{gg}=\frac{3\mu}{\lVert\mathbf r\rVert^{5}}\,\mathbf r\times(\mathbf I\mathbf r).\tag{6}
+```
+
+残りの 4 つは、空力の抗力 $-\tfrac12\rho C_\mathrm D A_\mathrm D\lVert\mathbf v_\mathrm{rel}\rVert\mathbf v_\mathrm{rel}$（圧力中心に働く。静的な指数大気、Vallado 表 8-4、共回転する風、地球のみ）、太陽光圧 $\nu(S_0/c)(d_0/d_\odot)^2C_\mathrm RA_\mathrm R$（太陽の線に沿う。$S_0=1361$ W/m²、$\nu$ は円錐影の照度係数）、残留磁気 $\mathbf m\times\mathbf B$（$B_0=3.12\times10^{-5}$ T の傾いた中心ダイポールの磁場、地球のみ）、スラスタのずれ $\sum_i f_i(\mathbf r_i-\mathbf r_\mathrm{CM})\times\mathbf F_i$ です。[トルク](../../../crates/lib/analysis/src/aocs/disturbance.rs)を参照してください。
+
+面積 $A$ とずれ $\mathbf l$ は、書いた値か、風または太陽の方向に沿って投影した部品の箱の影絵から求めます。
+
+![投影した圧力中心に働く擾乱力](../../assets/figures/aocs-disturbance.svg)
+
+*トルクの腕は、影絵の図心の重心からのずれのうち、流れまたは太陽の方向に垂直な成分です。*
+
+**永年成分と周期成分。** $\boldsymbol\tau_\mathrm{ECI}$ を ECI での合計トルク、$t_j$ を軌道 $j$ の最初のサンプル、$T_j=t_{j+1}-t_j$、$\Delta\mathbf H_j=\mathbf H(t_{j+1})-\mathbf H(t_j)$ とします。
+
+```math
+\mathbf H(t)=\int_0^t\boldsymbol\tau_\mathrm{ECI}(u)\,du \tag{7}
+```
+
+完全な 1 周で、角運動量は正味で増え（永年成分）、その増加のまわりを振動します（周期成分）。ホイールは周期成分の振幅を常に保持しなければならないので、永年成分には残りの容量が使えます。
+
+![周期成分と永年成分の角運動量](../../assets/figures/aocs-momentum.svg)
+
+*永年成分のトレンドと周期成分の振幅の和が使える容量に達したら、ホイールをアンロードしなければなりません。*
+
+```math
+\mathbf H_\mathrm{sec}=\frac1{N_\mathrm{orb}}\sum_j\frac{P}{T_j}\,\Delta\mathbf H_j,\qquad
+H_\mathrm c=\max_j\max_{t\in[t_j,t_{j+1}]}\left\lVert\mathbf H(t)-\mathbf H(t_j)-\frac{t-t_j}{T_j}\Delta\mathbf H_j\right\rVert \tag{8}
+```
+
+**容量と間隔。** $\hat{\mathbf h}_\mathrm{sec}=\mathbf H_\mathrm{sec}/\lVert\mathbf H_\mathrm{sec}\rVert$、$\mathbf R_k$ をサンプル $k$ で ECI を機体座標へ回す回転とすると、容量は全姿勢にわたる方向別の容量 (3) の最小値です。
+
+```math
+H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{sec}\right),\qquad
+T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
+```
+
+$H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が無視できる大きさなら間隔は有限になりません。スラスタがあるときは、`aocs.unload_time` と同じ噴射の規則で、1 日分のアンロードを機体の各軸方向について計算します。全方向でアンロードが可能なら、最も推薬が必要な方向を `rcs_unloading.per_day` に示し、その推薬量を $\Delta v$ に換算します。
+
+### 出力
+
+| 出力 | 単位 | 意味 |
+|---|---|---|
+| `disturbances[]` | N·m | 各トルクのピークと平均 |
+| `secular_per_orbit`、`cyclic_amplitude`、`capacity` | N·m·s | $\lVert\mathbf H_\mathrm{sec}\rVert$、$H_\mathrm c$、$H_\mathrm{cap}$ |
+| `unload_interval`、`unloads_per_day`、`first_saturation` | s、1/d、s | $T_\mathrm{dump}$、その回数、上限を超えた最初のサンプル |
+| そのほかの出力 | | `peak_momentum`、`wheels[]`、`surfaces[]`、`rcs_unloading`、`series`（`--json` を参照） |
+
+### 検査と判定
+
+| 判定 | 余裕 | 違反 | 警告 |
+|---|---|---|---|
+| `momentum_capacity` | $H_\mathrm c/H_\mathrm{cap}$ | 間隔が 0 | なし |
+| `torque_margin` | $1/u_{\max}-1$（$u_{\max}$: トルクのピークと `max_torque` の比） | $<0$ | なし |
+| `unload_interval`（ライブラリの要求） | 間隔/要求 − 1 | 要求を下回る | なし |
+| `environment_models`（地球以外） | — | — | 大気や磁場がありモデルがない（火星、木星） |
+| `rcs_direction` | — | アンロードできない方向があります。その方向を示し、推薬量と $\Delta v$ の見積もりは省きます | なし |
+
+### 計算例
+
+`fune -C <デモのコピー> analyze aocs.rw_unloading --json` を実行します。既定のケース `hot_imaging`（`MISSION`、ナディア指向則、β 60°）で、軌道はセンサの例と同じ、3 周、スラスタなしです。テンソルは $I_{xz}=-3.3475\times10^{-4}$、$I_{yz}=-4.3306\times10^{-4}$ kg·m² で、全サンプルで $\mathbf r_\mathrm{body}=-r\hat{\mathbf z}$ です。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
+| $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(4.3306\times10^{-4})^2+(3.3475\times10^{-4})^2}$ | (6) | $1.9683\times10^{-9}$ N·m（プログラム $1.96826\times10^{-9}$） |
+| 最大の項（残留磁気）のピーク | | $8.39\times10^{-7}$ N·m |
+| $H_\mathrm{cap}$、$H_\mathrm c$、$\lVert\mathbf H_\mathrm{sec}\rVert$（$P=5738.992815$ s） | (8)、(9) | 0.0080550663、0.0011382686、0.0006262517 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0080550663-0.0011382686}{0.0006262517}\times5738.992815=11.0448\times5738.99$ | (9) | 63385.8 s、11.04 周 |
+| 1 日あたりのアンロード $86400/63385.8$、容量に対する周期成分の割合 | (9) | 1.3631、14.1 % |
+| `first_saturation`、ホイールのトルク余裕 | | null、1527（利用率 0.065 %） |
+
+容量が 1 台のホイールの 0.008 N·m·s を超えるのは、最悪の姿勢で永年成分の方向の 99.3 % が 1 つのホイール軸に乗るためです。
+
+### 限界
+
+- 永年成分の増加率は、角運動量 0 から始めた代表の周回から外挿したものです。
+- 大気は太陽活動に依存しないので、抗力トルクは大きく外れることがあります。太陽光圧は係数 1 つで、磁場モデルは中心ダイポールです。
+- 箱の影絵は面の近似です。
+
+### 検証とソース
+
+`aocs/disturbance.rs` に各トルクの手計算があり、`aocs/rw_unloading/tests.rs` がアンロード間隔の手計算を確かめます。ソースは[解析](../../../crates/lib/analysis/src/aocs/rw_unloading.rs)です。
+
+## aocs.unload_time 角運動量のアンロード時間
+
+### 何に答えるか
+
+ホイールの使える角運動量を、磁気トルカとスラスタで捨てるのにかかる時間を見積もります。
+
+<!-- flow -->
+| 入力 | 式 | 出力 | 判定 |
+|---|---|---|---|
+| ホイールの上限、使える割合 | MTQ の有効ダイポールと時間 (10) | MTQ の時間 $T_\mathrm{MTQ}$ | `mtq_field_model` |
+| MTQ の軸、ダイポール、平均磁場 | RCS の時間と推薬 (11) | RCS の時間 $T_\mathrm{RCS}$、推薬量 | `rcs_direction` |
+| スラスタ | | 最悪の方向 | `mtq_time`、`rcs_time` |
+
+### 入力
+
+| 量 | 記号 | 単位 | 設計データ | 既定値 |
+|---|---|---|---|---|
+| 捨てる角運動量 | $H$ | N·m·s | ホイールの最大の `max_momentum` × `usable_momentum_fraction` | ライブラリは明示した値も受け付ける |
+| MTQ の軸、ダイポール | $\hat{\mathbf a}_i$、$m_i$ | 1、A·m² | 役割 `magnetorquer` の部品の `axis`、`max_dipole` | MTQ では必須 |
+| 平均磁場 | $\bar B$ | T | 1 周で平均した地磁気の大きさ | 軌道から計算 |
+| MTQ の有効率 | $\eta$ | 1 | `analysis.aocs.unload_dipole_fraction` | 0.5 |
+| スラスタ | $F_i$、$I_{\mathrm{sp},i}$、$\mathbf r_i$、$\hat{\mathbf d}_i$ | N、s、m、1 | 役割 `thruster` の部品の `thrust`、`isp`、`direction` と配置、質量特性の重心 | RCS では必須 |
+
+### 式
+
+ダイポール $\mathbf m$ の磁気トルカは、$\mathbf B$ に垂直なトルク $\mathbf m\times\mathbf B$ を出し、$\mathbf B$ の向きは軌道に沿って変わります。解析はこれをシミュレートせず、トルクに平均の有効率 $\eta$（既定値 0.5、粗い値）を掛け、`aocs.rw_unloading` の傾いたダイポールのモデルによる軌道平均の磁場の大きさ $\bar B=\frac1P\int\lVert\mathbf B\rVert\,dt$ を使います。どの方向にも使えるダイポールは、MTQ 群の最も弱い機体軸のものです。RCS では、蓄えた角運動量に逆らうトルクを出せるスラスタをすべて、全推力で同時に噴射します。これはオンオフのスラスタでトルクを最大にする選び方です。パルス幅は調整せず、軸外のトルクと正味の力は打ち消さずに報告します。
+
+$\hat{\mathbf a}_i$ を MTQ $i$ の単位軸、$\hat{\mathbf e}_k$ を機体の単位軸とします。$\hat{\mathbf h}$ を蓄えた角運動量の単位方向、$\hat{\mathbf d}=-\hat{\mathbf h}$ をトルクを働かせるべき方向とします。スラスタのトルクは $\boldsymbol\tau_i=(\mathbf r_i-\mathbf r_\mathrm{CM})\times\mathbf F_i$（N·m）、$\dot m_i=F_i/(I_{\mathrm{sp},i}g_0)$ は質量流量（kg/s）です。
+
+```math
+m_\mathrm{eff}=\min_{k\in\{x,y,z\}}\sum_i m_i\,|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|,\qquad
+T_\mathrm{MTQ}=\frac{H}{\eta\,m_\mathrm{eff}\,\bar B}\tag{14}
+```
+
+```math
+T_\mathrm{RCS}=\frac{H}{\sum_i\max(0,\boldsymbol\tau_i\cdot\hat{\mathbf d})},\qquad
+m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}\dot m_i .\tag{15}
+```
+
+和 $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ は、群が機体軸 $k$ に出せる最大のダイポールで、3 軸の最小値はどの方向にも使える下限です。周回数は $T_\mathrm{MTQ}/P$ です。RCS の規則は 6 方向 $\hat{\mathbf h}=\pm X,\pm Y,\pm Z$（またはライブラリの明示した方向）のそれぞれで評価します。最悪の方向は `worst` として報告し、時間が最長の方向です。正のトルク成分を持つスラスタがない方向は無限大と数えます（不可能な方向が複数あれば、$+X,-X,+Y,-Y,+Z,-Z$ の順で最後のものを報告します）。中心天体に磁場のモデルがなければ MTQ は評価せず、RCS の結果はどちらの場合も残します。磁場がない天体（月、金星、火星）では MTQ で角運動量を捨てられず、モデルのない磁場（木星）は警告にとどまります。
+
+### 出力
+
+| 出力 | 単位 | 意味 |
+|---|---|---|
+| `momentum`、`usable_momentum_fraction` | N·m·s、1 | $H$ と $\kappa$ |
+| `mtq` | T、A·m²、N·m、s | 平均、最小、最大の磁場、$m_\mathrm{eff}$、$\eta$、トルク $\eta m_\mathrm{eff}\bar B$、$T_\mathrm{MTQ}$、周回数 |
+| `rcs.directions[]`、`rcs.worst` | N·m、N、s、kg | 方向ごとに、$\hat{\mathbf d}$ に沿ったトルク、軸外のトルク、正味の力、時間、推薬量、噴射するスラスタ |
+| `mtq_field_gap` | — | MTQ を省いた理由と、RCS がそれを補うか |
+
+### 検査と判定
+
+| 判定 | 余裕 | 違反 | 警告 |
+|---|---|---|---|
+| `rcs_direction` | — | 最悪の方向で捨てられない | なし |
+| `mtq_field_model`（MTQ を省いたときに加わる） | — | 天体に磁場がなく、RCS が磁場の欠けを補わない | 磁場はあるがモデルがなく、RCS が補わない |
+| `mtq_time`、`rcs_time`（ライブラリの時間の上限があるときだけ） | 上限/時間 − 1 | 時間が上限を超える。その方向で捨てられないときは余裕 −1 | なし |
+
+`mtq_field_model` は、RCS が 6 方向すべてを補えるとき `ok` です。設計の射影は時間の上限を与えません。
+
+### 計算例
+
+`fune -C <デモのコピー> analyze aocs.unload_time --json` を実行します。デモは $X$、$Y$、$Z$ に 0.2 A·m² の MTQ を 3 台持つので、$m_\mathrm{eff}=0.2$ A·m² です。角運動量は $H=0.01\times0.8=0.008$ N·m·s、$\eta=0.7$ です。軌道平均の磁場は $\bar B=3.745580\times10^{-5}$ T（最小 2.434、最大 $4.868\times10^{-5}$ T）です。デモにスラスタはないので、報告に RCS の部分はありません。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| $\eta m_\mathrm{eff}\bar B=0.7\times0.2\times3.745580\times10^{-5}$ | (10) | $5.2438\times10^{-6}$ N·m |
+| $T_\mathrm{MTQ}=0.008/(5.2438\times10^{-6})$ | (10) | 1525.6 s = 25.4 min（0.266 周） |
+
+### 限界
+
+- 平均磁場の近似は、軌道に沿ったアンロードの配分をしません。$\eta$ は 1 つの数で、磁場の向きから計算していません。最も弱い軸のダイポールは、方向ごとの制御能力の保守的な近似です。
+- RCS の規則は、軸外のトルクと正味の力を打ち消さずに報告し、正味の力は速度の変化に換算しません。
+- 捨てる角運動量は使える容量いっぱいのホイール 1 台分で、`aocs.rw_unloading` の蓄積した擾乱ではありません。
+
+### 検証とソース
+
+`aocs/unload_time/tests.rs` が MTQ の時間の手計算（30 µT で 3333.3 s）と RCS の時間と推薬（10 s、$1.6995\times10^{-4}$ kg）を確かめます。主なソースは[解析](../../../crates/lib/analysis/src/aocs/unload_time.rs)、[RCS](../../../crates/lib/analysis/src/aocs/unload_time/rcs.rs)、[スラスタのトルク](../../../crates/lib/analysis/src/aocs/thrusters.rs)です。
+
+## 参考文献
+
+- J. R. Wertz (ed.), *Spacecraft Attitude Determination and Control*, 1978（重力傾斜トルクと擾乱のモデル）。
+- D. A. Vallado, *Fundamentals of Astrodynamics and Applications*, 4th ed., 2013（指数大気、表 8-4）。
+- O. Montenbruck and E. Gill, *Satellite Orbits*, 2000（円錐影モデル）。
+- B. Wie, *Space Vehicle Dynamics and Control*, 1998（静止間の姿勢変更）。
+- G. P. Sutton and O. Biblarz, *Rocket Propulsion Elements*, 9th ed., 2016（ロケット方程式）。
+- [設計モデル](../../model.md)。

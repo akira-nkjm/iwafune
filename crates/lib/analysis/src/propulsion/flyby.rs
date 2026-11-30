@@ -1,13 +1,13 @@
 //! 日付つきの惑星間遷移の途中のスイングバイ（マヌーバの `[[transfer.flybys]]`）の結果と判定。幾何・近点の噴射の計算は
 //! `sat_astro::transfer::flyby_geometry`（`plan` が `dated_transfer_via` 経由で呼ぶ）、ここは通過ごとの量
-//! （入り・出の超過速度・回頭角・必要な近点の半径と高度・近点の噴射）と、判定を作る。
+//! （入り・出の超過速度・偏向角・必要な近点の半径と高度・近点の噴射）と、判定を作る。
 //!
 //! 判定（どちらも警告）:
-//! - 回頭角が、近点の高度の下限での最大の回頭角を超える: この簡易モデルでは日付のままに曲がれない。足りない回頭の分の ΔV（簡易の見積もり）は
-//!   遷移の ΔV に含めてある。
+//! - 偏向角が、近点の高度の下限での最大の偏向角を超える: この簡易モデルでは日付のままに曲がれない。足りない偏向の分の ΔV（簡易の見積もり）は
+//!   動力ありなら近点の噴射に含め、動力なしなら実現できないと報告し、遷移の ΔV に足さない。
 //! - 動力なしと宣言した（`powered = false`）のに、入りと出の超過速度の大きさが合わない: 差の ΔV は数えない。
 //!
-//! 通過は一瞬で、天体の影響圏の中の時間・双曲線の弧は扱わない（遷移の軌道の `source = "transfer"` はスイングバイのある遷移を断る）。
+//! 通過は一瞬で、天体の影響圏の中の時間・双曲線の弧は扱わない。
 
 use super::input::{DatedTransferInput, FlybyInput};
 use crate::spec::{Check, Verdict, quantity_text};
@@ -28,9 +28,9 @@ pub struct FlybyResult {
     /// 入り・出の超過速度の大きさ
     pub v_inf_in: Qty<Velocity>,
     pub v_inf_out: Qty<Velocity>,
-    /// 回頭角（入りと出の超過速度のなす角）
+    /// 偏向角（入りと出の超過速度のなす角）
     pub turn_angle: Qty<Angle>,
-    /// 回頭角から決まる近点の半径・高度（天体の中心・赤道半径から。曲がらない通過は無し = 無限大）。
+    /// 偏向角から決まる近点の半径・高度（天体の中心・赤道半径から。曲がらない通過は無し = 無限大）。
     /// 実現できないときは必要な値で、下限より小さい（表面より下のこともある）
     #[serde(default)]
     pub periapsis_radius: Option<Qty<Length>>,
@@ -38,15 +38,15 @@ pub struct FlybyResult {
     pub periapsis_altitude: Option<Qty<Length>>,
     /// 近点の高度の下限（書かれた値、または天体の種類ごとの慣例の既定）
     pub min_altitude: Qty<Length>,
-    /// 下限の高度での最大の回頭角
+    /// 下限の高度での最大の偏向角
     pub max_turn_angle: Qty<Angle>,
-    /// 近点の噴射の ΔV（入りと出の近点の速さの差。動力なしなら 0）
+    /// 入りと出の近点の速さの差に相当する ΔV（動力なしでも表示し、マヌーバの ΔV には足さない）
     pub delta_v: Qty<Velocity>,
-    /// 実現できないときの、足りない回頭の分の ΔV（実現できるなら 0）
+    /// 実現できないときの、足りない偏向の分の ΔV（実現できるなら 0）
     pub shortfall_delta_v: Qty<Velocity>,
     /// 近点の噴射を、このマヌーバのスラスタが行うか（`false` なら ΔV に数えない）
     pub powered: bool,
-    /// 回頭角が下限の高度で実現できるか
+    /// 偏向角が下限の高度で実現できるか
     pub feasible: bool,
 }
 
@@ -85,6 +85,11 @@ pub(super) fn checks(maneuver: &str, d: &DatedTransfer, t: &DatedTransferInput) 
     for (f, input) in d.flybys.iter().zip(&t.flybys) {
         let when = f.epoch.to_iso();
         if !f.feasible {
+            let accounting = if input.powered {
+                "is charged as part of the burn at periapsis"
+            } else {
+                "is required to make the turn achievable and is not added to the delta-v for this unpowered flyby"
+            };
             out.push(Check::new(
                 "swing_by_turn",
                 "Swing-by turn angle",
@@ -92,7 +97,7 @@ pub(super) fn checks(maneuver: &str, d: &DatedTransfer, t: &DatedTransferInput) 
                 format!(
                     "The {:?} flyby of {maneuver} on {when} needs a turn of {}, above the {} possible at the minimum altitude of {}; \
                      no periapsis at or above that altitude gives this turn in the patched-conic model with these dates. \
-                     The missing turn costs at least {} more (a change of the outgoing excess velocity, included in the delta-v)",
+                     The estimated additional delta-v of {} for the missing turn {accounting}",
                     f.body,
                     quantity_text::<Angle>(f.turn_angle_rad),
                     quantity_text::<Angle>(f.max_turn_rad),
