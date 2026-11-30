@@ -145,7 +145,7 @@ const SECOND_STAGE_MAX_EVALS: u32 = 3000;
 const SECOND_STAGE_HALVINGS: u32 = 12;
 
 /// 実現できる範囲の縁（偏向の上限）では ΔV に折れ目があり、コンパス探索は縁に沿った細い谷で止まりやすい。
-/// そこで仕上げに、最良の点のまわりを一様な乱数で探る（半径は 8 日から 1 時間まで 8 段、段ごとに [`POLISH_SAMPLES`] 点）。
+/// そこで仕上げに、最良の点のまわりを一様な乱数で探る（半径は [`POLISH_START_RADIUS_S`] から段ごとに半分にし、最大 [`POLISH_LEVELS`] 段、段ごとに [`POLISH_SAMPLES`] 点）。
 /// 乱数は固定の種から始める（同じ入力は同じ出力）。改善した点は次の中心にする。
 fn polish(
     start: Point,

@@ -88,7 +88,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `propulsion.thruster_usage` | S | Thruster operating time and impulse |
 | | `propulsion.transfer_check` | S | Transfer propagation with several gravitating bodies |
 | [Radiation](radiation.md) | `orbit.total_dose` | S | Part total ionising dose |
-| | `orbit.trapped_dose` | S | Trapped dose versus shielding depth |
+| | `orbit.trapped_dose` | S | Trapped dose versus shielding depth, with a warning for unusable two-point spectra |
 | | `orbit.trapped_flux` | S | Trapped particle flux and fluence |
 | [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance |
 | | `structure.external_geometry` | S | Outer surfaces and projected areas |

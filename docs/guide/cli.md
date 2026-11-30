@@ -601,6 +601,8 @@ $ fune maneuver add TCM --category station_keeping --method impulsive --delta-v 
 +delta_v  = { value = 15.0, unit = "m/s" }
 ```
 
+`--delta-v` supplies a written allowance for `impulsive` and `low_thrust` maneuvers. `fune check` and `fune analyze propulsion.maneuvers` both reject a written allowance with `finite_burn` or `propagated`.
+
 `--thruster`, `--after`, `--altitude`, `--perigee-altitude`, `--apogee-altitude`, `--inclination` and `--body` describe the target. `fune maneuver set` replaces a maneuver, `rm` removes one (later maneuvers are re-linked to the one before it), `rename` renames and `set-window` writes the dates of a transfer from the date search.
 
 ## Nets, harnesses, definitions and diagram layout

@@ -601,6 +601,8 @@ $ fune maneuver add TCM --category station_keeping --method impulsive --delta-v 
 +delta_v  = { value = 15.0, unit = "m/s" }
 ```
 
+`--delta-v` で `impulsive` と `low_thrust` のマヌーバに ΔV の余裕を直接指定できます。`finite_burn` または `propagated` と組み合わせると、`fune check` と `fune analyze propulsion.maneuvers` の両方でエラーになります。
+
 `--thruster`、`--after`、`--altitude`、`--perigee-altitude`、`--apogee-altitude`、`--inclination`、`--body` は目標を記述します。`fune maneuver set` はマヌーバを置き換え、`rm` は削除し（あとのマヌーバは、その前のマヌーバにつなぎ直されます）、`rename` は名前を変え、`set-window` は日付探索の結果から、天体間の遷移の日付を書きます。
 
 ## ネット、ハーネス、定義、図の配置
