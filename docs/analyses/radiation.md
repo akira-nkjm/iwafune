@@ -174,7 +174,7 @@ The dose rate in silicon behind a given equivalent thickness of aluminium, split
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
-| Orbit-average flux above $E$ | Differential spectrum (3) | Dose rates $D(d)$ by species | — |
+| Orbit-average flux above $E$ | Differential spectrum (3) | Dose rates $D(d)$ by species | `differential_spectrum` |
 | SHIELDOSE-2 tables | Slab dose integral (4) | Total dose rate | |
 | Thickness list, geometry | Sphere centre (5) | Worst-case table | |
 
@@ -199,7 +199,7 @@ The geometries are the semi-infinite slab and the finite slab (both one-sided in
 
 *Slab: radiation arrives through one face and the dose is taken at depth $z$. Sphere: the point is the centre of a solid sphere of radius $d$ irradiated from all directions.*
 
-The orbit-averaged integral flux $F_i$ above $E_i$ (cm⁻² s⁻¹, from the lookup and the average (2)) is taken on a log-spaced grid of 25 points per decade over the map range. The differential spectrum places the flux per energy at the geometric mean of neighbouring points; only the first contiguous run of positive differences is kept, and fewer than two means no particles of that species (zero dose):
+The orbit-averaged integral flux $F_i$ above $E_i$ (cm⁻² s⁻¹, from the lookup and the average (2)) is taken on a log-spaced grid of 25 points per decade over the map range. The differential spectrum places the flux per energy at the geometric mean of neighbouring points; only the first contiguous run of positive differences is kept. If fewer than three differential points remain, the dose of that species is zero.
 
 ```math
 j_i=\frac{F_i-F_{i+1}}{E_{i+1}-E_i},\qquad E_i^{*}=\sqrt{E_iE_{i+1}} \tag{3}
@@ -237,7 +237,7 @@ The proton, electron and bremsstrahlung rates are added. Solar minimum pairs `ap
 
 ### Checks and verdicts
 
-There is no verdict. Missing maps, fields or SHIELDOSE-2 data make the analysis a missing input.
+Missing maps, fields or SHIELDOSE-2 data make the analysis a missing input. If the first run of positive differences starts after the first interval and leaves only two differential points, SHIELDOSE-2 cannot integrate the spectrum. The `differential_spectrum` warning names the omitted species and map. Omitting electrons also omits their bremsstrahlung.
 
 ### Worked example
 
@@ -270,7 +270,7 @@ Electrons dominate at small depth and are gone beyond about 15 mm, so which case
 ### Verification and source
 
 `proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power` in `orbit/trapped_dose/tests.rs` checks that, for a synthetic proton map, the near-zero-depth dose agrees within 1.5 % with an independent integral over the range table; `radiation/shielding/tests.rs` reproduces the NBS TN 1116 exponential-spectrum sample (integral flux $2.2719\times10^{10}$, mean energy 28.50006 MeV).
-Source: [analysis](../../crates/lib/analysis/src/orbit/trapped_dose.rs), [spectrum preparation](../../crates/lib/analysis/src/orbit/trapped_dose/spectrum.rs), [dose integral and sphere](../../crates/lib/astro/src/radiation/shielding/dose.rs).
+`two_positive_differential_points_after_the_first_interval_warn` checks the warning using a synthetic integral spectrum. Source: [analysis](../../crates/lib/analysis/src/orbit/trapped_dose.rs), [spectrum preparation](../../crates/lib/analysis/src/orbit/trapped_dose/spectrum.rs), [dose integral and sphere](../../crates/lib/astro/src/radiation/shielding/dose.rs).
 
 ## orbit.total_dose — Total ionising dose
 

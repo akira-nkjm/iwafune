@@ -26,7 +26,7 @@ on the same data.
 
 - Pick parts from a catalog, set values with units, and record where each value comes from (datasheet, measurement, placeholder).
 - Define operating modes and see which part is on, off or duty-cycled in each.
-- Track mass, power and data budgets against allocations and margins.
+- Track mass, power and stored data budgets against allocations and margins.
 - Draw the electrical system (power and signal) and place parts in an editable 3D layout.
 - Run subsystem analyses, and read pass/warning/violation verdicts and the inputs still missing.
 - Save analysis settings as cases and compare them.
@@ -100,9 +100,11 @@ fune status
 ### Open the GUI
 
 ```bash
-fune gui            # serves on http://127.0.0.1:3000 (the next free port if busy) and opens the browser
+fune gui            # prints and opens the launch URL
 fune gui --no-open  # do not open the browser
 ```
+
+Open the full URL printed in the terminal, including `?token=…`. The browser exchanges the token for a session and removes it from the address bar. Each launch generates a fresh token.
 
 The sidebar has Overview, Design (Components, Catalog, Layout, System diagram, Modes, Requirements), one page per subsystem,
 Conditions (Orbit & stations, Analysis cases, Phases) and Project (Diagnostics, Settings, Units & definitions, Sources); the [GUI guide](docs/guide/gui.md) goes through them.
@@ -179,7 +181,7 @@ and refuses (exit code 3) if you edited it, unless you pass `--force`.
 ## Analyses
 
 `fune analyze ls` lists the analyses of your version. Each takes typed SI inputs built from the design and returns key numbers and verdicts.
-The areas are AOCS, C&DH, communications, orbit (including radiation), power, propulsion, structure and thermal.
+The areas are AOCS, C&DH, communications, orbit (including radiation), power, propulsion, structure and thermal. Propulsion compares thruster use with ratings and includes assigned reaction-control unloading propellant in tank volume checks.
 [docs/analyses/index.md](docs/analyses/index.md) lists every analysis with a page for each area: the questions it answers, its inputs, formulas, verdict rules and checks.
 
 ## Working in a team

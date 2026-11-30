@@ -217,7 +217,7 @@ fn refused_edits_change_nothing() {
             .unwrap();
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         let ws = fune_service::Workspace::open(&http_root).unwrap();
-        let router = fune_server::router(std::sync::Arc::new(ws));
+        let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
         let body = json!({ "ops": [op] }).to_string();
         let req = Request::post("/api/v1/ops")
             .header("content-type", "application/json")

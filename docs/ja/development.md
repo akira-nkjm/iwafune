@@ -50,6 +50,17 @@ cargo test -p fune-service export_ts           # regenerate web/src/api/gen afte
 
 CI はアーキテクチャの検査、Rust の検査（フォーマット、clippy、パリティテストと生成した型の検査を含むテスト）、Web の検査（lint、型検査、テスト、ビルド）を実行します。`develop` と `main` への push では、さらにリリースバイナリをビルドし、CLI と HTTP サーバーをスモークテストで確かめます。
 
+## Web の開発
+
+別々の端末で API と Vite を起動します。
+
+```bash
+FUNE_GUI_TOKEN=local-dev-token cargo run -p fune-cli -- -C fixtures/demo-6u gui --no-open --port 3000
+pnpm -C web dev
+```
+
+`http://localhost:5173/?token=local-dev-token` を開きます。Vite は `/api` を `fune gui` に中継します。API のポートを変えるときは、Vite の起動時に `FUNE_API` に API の URL を設定します。固定トークンには英数字と `-_.~` を使えます。HTTP クライアントは `Authorization: Bearer local-dev-token` を送ります。
+
 ## GUI のエンドツーエンドテスト
 
 ```bash

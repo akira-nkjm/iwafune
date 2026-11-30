@@ -213,20 +213,9 @@ impl FaceOccluders {
         self.exposed_fraction_in(keep, None)
     }
 
-    /// 面に向き合う（接していない）箱の番号。近い順に、形態係数の和が 1 になるまで（それより奥の箱は、手前の箱の陰で効かない）。
+    /// 面に向き合う（接していない）箱の番号。形態係数の和を取るときと同じ箱をすべて挙げる。
     pub fn facers(&self) -> Vec<usize> {
-        let mut near: Vec<&Facing> = self.facing.iter().collect();
-        near.sort_by(|a, b| a.gap.total_cmp(&b.gap));
-        let mut sum = 0.0;
-        let mut out = Vec::new();
-        for f in near {
-            if sum >= 1.0 {
-                break;
-            }
-            sum += f.factor;
-            out.push(f.part);
-        }
-        out
+        self.facing.iter().map(|f| f.part).collect()
     }
 
     /// 面を覆っている箱の番号。

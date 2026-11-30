@@ -11,7 +11,7 @@ export type RwUnloadingRcs = {
  */
 momentum_per_day: number, 
 /**
- * 最も推薬の要る向きで 1 日分を捨てるときの結果（`time` は 1 日の噴射時間、`propellant` は 1 日の推薬）
+ * 最も推薬の要る向きで 1 日分を捨てるときの結果（捨てられない向きがあればその向き。時間・推薬は `None`）
  */
 per_day: UnloadTimeRcsResult, 
 /**

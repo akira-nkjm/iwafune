@@ -63,13 +63,13 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | Area | Analysis ID | Kind | What it computes |
 |---|---|---|---|
 | [AOCS](aocs.md) | `aocs.rw_unloading` | T | Reaction wheel unloading frequency |
-| | `aocs.sensor_fov` | T | Sensor field of view and exclusion angles |
+| | `aocs.sensor_fov` | T | Sensor exclusion angles, intrusion windows and intrusion limits |
 | | `aocs.slew_time` | S | Slew duration |
 | | `aocs.unload_time` | S | Momentum unloading duration |
 | [CDH](comm.md#cdhdata_budget--data-volume-and-storage) | `cdh.data_budget` | S | Data generation and storage |
 | [Communications](comm.md) | `comm.link_budget` | S | Link performance and margin |
 | | `comm.visibility` | T | Ground-station passes |
-| | `comm.data_throughput` | T | Downlink capacity and backlog |
+| | `comm.data_throughput` | T | Downlink capacity and peak backlog against the storage requirement |
 | [Orbit](orbit.md) | `orbit.decay` | T | Drag decay and station keeping |
 | | `orbit.eclipse_season` | T | Beta-angle and eclipse seasons |
 | | `orbit.geometry` | T | Mission geometry |
@@ -88,7 +88,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `propulsion.thruster_usage` | S | Thruster operating time and impulse |
 | | `propulsion.transfer_check` | S | Transfer propagation with several gravitating bodies |
 | [Radiation](radiation.md) | `orbit.total_dose` | S | Part total ionising dose |
-| | `orbit.trapped_dose` | S | Trapped dose versus shielding depth |
+| | `orbit.trapped_dose` | S | Trapped dose versus shielding depth, with a warning for unusable two-point spectra |
 | | `orbit.trapped_flux` | S | Trapped particle flux and fluence |
 | [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance |
 | | `structure.external_geometry` | S | Outer surfaces and projected areas |

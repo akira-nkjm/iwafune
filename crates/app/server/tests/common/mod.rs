@@ -31,11 +31,16 @@ pub fn copy_dir(from: &Path, to: &Path) {
 
 /// デモの設計データの一時コピーを開いたルーター。
 pub fn demo_router() -> (tempfile::TempDir, Router) {
+    demo_router_with_auth(fune_server::TokenAuth::DISABLED)
+}
+
+/// デモを開き、指定されたトークン設定を使う。
+pub fn demo_router_with_auth(auth: fune_server::TokenAuth) -> (tempfile::TempDir, Router) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("demo-6u");
     copy_dir(&fixture(), &root);
     let ws = Workspace::open(&root).unwrap();
-    (tmp, fune_server::router(Arc::new(ws)))
+    (tmp, fune_server::router(Arc::new(ws), auth))
 }
 
 /// 要求を 1 回送り、状態と JSON（JSON でなければ文字列の JSON）を返す。

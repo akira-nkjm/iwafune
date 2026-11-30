@@ -62,8 +62,6 @@ pub(super) struct Facing {
     pub target: Rect,
     /// 面 → 向き合う面の形態係数 `F`（遮蔽なし。`sat_astro::view_factor::rect_view_factor`）
     pub factor: f64,
-    /// 面の平面から向き合う面までの距離 [m]（近い順に並べるのに使う）
-    pub gap: f64,
 }
 
 /// 部品 `owner` の面 `face` の前にあり、**平行に向き合う**（法線が逆向き、cos が [`FACE_MATCH_COS`] 以上）箱の面と、面からの形態係数。
@@ -98,12 +96,10 @@ pub(super) fn facing_of(
             }
             let target = own.rect();
             let factor = rect_view_factor(&rect, &target, None, Quadrature::DEFAULT);
-            let gap = (own.center - face.center).dot(face.normal);
             (factor > 0.0).then_some(Facing {
                 part: j,
                 target,
                 factor,
-                gap,
             })
         })
         .collect()

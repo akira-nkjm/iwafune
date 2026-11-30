@@ -332,7 +332,7 @@ async fn allow_host_extends_the_list() {
     let ws = std::sync::Arc::new(fune_service::Workspace::open(&root).unwrap());
     let hosts =
         fune_server::HostPolicy::for_bind("0.0.0.0".parse().unwrap(), &["100.64.0.1".into()]);
-    let r = fune_server::router_with(ws, hosts);
+    let r = fune_server::router_with(ws, hosts, fune_server::TokenAuth::DISABLED);
     let (s, _) = status_with_host(&r, "100.64.0.1:8787").await;
     assert_eq!(s, StatusCode::OK);
     let (s, _) = status_with_host(&r, "evil.example").await;

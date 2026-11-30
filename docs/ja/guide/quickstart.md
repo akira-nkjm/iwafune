@@ -40,11 +40,11 @@ $ fune check
 
 ```console
 $ fune gui
-✔ Started the GUI: http://localhost:3000/
+✔ Started the GUI: http://localhost:3000/?token=…
 Project: /path/to/my-demo  (Ctrl-C to quit)
 ```
 
-ブラウザが開き、「概要」（Overview）ページが表示されます。ポート 3000 が使用中のときは、`fune gui` が次の空きポートを使い、その番号を表示します。`--no-open` でブラウザを開かないようにでき、`--port` でポートを選べます。コマンドは実行したままにして、以下のコマンドは 2 つ目の端末で実行します。終わったら、1 つ目の端末で Ctrl-C を押して止めます。
+ブラウザーが起動トークンを Cookie に交換して URL から消すと、「概要」（Overview）ページが表示されます。手動で開くときは、その起動時に端末へ表示された URL をトークンごと開いてください。ポート 3000 が使用中のときは、`fune gui` が次の空きポートを使い、その番号を表示します。`--no-open` でブラウザを開かないようにでき、`--port` でポートを選べます。コマンドは実行したままにして、以下のコマンドは 2 つ目の端末で実行します。終わったら、1 つ目の端末で Ctrl-C を押して止めます。
 
 <!-- screenshot: / as budgets — デモの Overview ページ。KPI カード、Mass budget と Power budget のパネル、Diagnostics パネル -->
 *デモのプロジェクトの「概要」ページ。*
@@ -147,10 +147,10 @@ $ fune requirement compliance
 …
  ✔                R_MASS           The satellite total mass shall not exceed 12 kg.   ≤ 12.0 kg   default   Total 6.64 kg against limit 12.0 kg
 …
-16 requirements: 11 ok, 1 warning, 1 violation, 3 not verified
+17 requirements: 13 ok, 0 warning, 1 violation, 3 not verified
 ```
 
-デモにはすでに違反が 1 件（`R_STORAGE`）と警告が 1 件（`R_STT_SUN`）あるので、判定を読む練習ができます。各判定の意味は[解析](../analyses/index.md)を参照してください。
+デモでは、機上ストレージ（`R_STORAGE`）が違反になります。各判定の意味は[解析](../analyses/index.md)を参照してください。
 
 同じ解析を GUI で実行するには、サブシステムのページ（たとえば「構造」）を開きます。「概要」タブに KPI と判定が表示され、「解析結果」タブと「設定」タブでさらに詳しく見られます。
 

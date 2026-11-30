@@ -71,8 +71,8 @@ It finds the fraction of an orbit during which the Sun, the limb of the central 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
-| Orbit, attitude law | Body-frame directions | Minimum angles | `intrusion:<sensor>` |
-| Boresight | Angles (4) | Intrusion fraction | |
+| Orbit, attitude law | Body-frame directions | Minimum angles | `intrusion:<sensor>:<body>` |
+| Boresight | Angles (4) | Intrusion fraction | `intrusion:<sensor>` |
 | Exclusion angles | Gates, flags | Intrusion windows | |
 
 ### Inputs
@@ -85,7 +85,7 @@ It finds the fraction of an orbit during which the Sun, the limb of the central 
 | Central-body exclusion | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | Not checked if absent |
 | Moon exclusion | $\theta_\mathrm{ex,Moon}$ | rad | `exclusion_moon` | Not checked if absent |
 
-`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. The library accepts an intrusion limit $f_\mathrm{max}$ (0 to 1), which the design projection never sets.
+`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. A dimensionless `at_most` requirement on `aocs.sensor_fov` sets an intrusion limit $f_\mathrm{max}$ (0 to 1). With `intrusion:<sensor>` it limits all bodies together; with `intrusion:<sensor>:<body>` (`sun`, `earth_limb`, `moon`) it limits that body alone. The tightest matching limit applies to each check.
 
 ### Equations
 
@@ -97,7 +97,7 @@ At every sample the analysis computes, in the body frame, the angle between the 
 \theta_\mathrm{Moon}=\angle(\hat{\mathbf b},\hat{\mathbf m}).\tag{4}
 ```
 
-The second term of $\theta_\mathrm{limb}$ is the apparent angular radius of the disc. An angle below the exclusion angle is an intrusion, with two gates: the Sun counts only when the illumination factor is at least 0.5, and the Moon only when the line to it does not pass through the central body. The limb always counts, and a negative limb angle means the boresight is inside the disc. The intrusion fraction of a body is the trapezoidal time average of the 0/1 flags over the span, and the windows are the runs of flagged samples. The minimum angle is taken over all samples. Per sensor the same is done with the union of the flags of all checked bodies.
+The second term of $\theta_\mathrm{limb}$ is the apparent angular radius of the disc. An angle below the exclusion angle is an intrusion, with two gates: the Sun counts only when the illumination factor is at least 0.5, and the Moon only when the line to it does not pass through the central body. The limb always counts, and a negative limb angle means the boresight is inside the disc. The intrusion fraction of a body is the trapezoidal time average of the 0/1 flags over the span, and each window covers a run of flagged samples up to the midpoints between adjacent flagged and unflagged samples, clipped to the observation span. The window durations sum to the intrusion fraction times the span. The minimum angle is taken over all samples. Per sensor the same is done with the union of the flags of all checked bodies.
 
 A boresight blocked by the spacecraft's own parts is judged statically by [structure.cone_clearance](structure.md#structurecone_clearance--plume-and-field-of-view-clearance), which reads the same `boresight` and `fov_half_angle`. The two analyses do not feed each other.
 
@@ -105,6 +105,7 @@ A boresight blocked by the spacecraft's own parts is judged statically by [struc
 
 | Output | Unit | Meaning |
 |---|---|---|
+| `sensors[].fov_half_angle` | rad | Reported half-angle for reference |
 | `sensors[].targets[]` | rad, 1, s | Per body: exclusion angle, minimum angle, intrusion fraction, longest intrusion, windows |
 | `sensors[].intrusion_fraction`, `intrusions` | 1, s | Union over bodies: fraction of the span and merged windows |
 | `series` | rad | Angle series `<sensor>:sun`, `<sensor>:earth_limb`, `<sensor>:moon` |
@@ -113,9 +114,10 @@ A boresight blocked by the spacecraft's own parts is judged statically by [struc
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `intrusion:<sensor>` | $f_\mathrm{max}/f_\mathrm{intrusion}-1$ (library limit only, absent at zero intrusion) | $f_\mathrm{intrusion}>f_\mathrm{max}$ | Any positive intrusion fraction (without a limit, as in the design projection) |
+| `intrusion:<sensor>` | $f_\mathrm{max}/f_\mathrm{intrusion}-1$ (with a limit and positive intrusion) | $f_\mathrm{intrusion}>f_\mathrm{max}$ | Any positive intrusion fraction (without a limit) |
+| `intrusion:<sensor>:<body>` | The same, with the intrusion fraction of that body | The same | The same |
 
-With zero intrusion the check is `ok`.
+The check is `ok` at or below the limit, or at zero intrusion when there is no limit.
 
 ### Worked example
 
@@ -125,14 +127,14 @@ Run `fune -C <demo copy> analyze aocs.sensor_fov --json`. The default case `hot_
 |---|---|---|
 | $\arcsin(6378137/6928137)$ | (4) | 1.1696490 rad |
 | $\theta_\mathrm{limb}=\pi/2-1.1696490$ | (4) | 0.4011474 rad (22.98°), equal to the program's minimum |
-| Flagged window, fraction | | 0 to 5738.992815 s, $5738.99/5738.99=1$ (`Intrusion 100 %`, `warning`) |
+| Flagged window, fraction | | 0 to 5738.992815 s, $5738.99/5738.99=1$ (`Intrusion 100 % (limit 0 %)`, `violation`) |
 | Sun, Moon minima of `STT` | (4) | 1.0472 rad, 0.9045 rad (exclusions 0.6981 rad, 0.1745 rad) |
 
-The limb angle is below the 0.4363323 rad exclusion, so every sample is flagged. The Sun minimum is close to the beta angle of the case (60°), because the boresight lies in the orbit plane.
+The limb angle is below the 0.4363323 rad exclusion, so every sample is flagged. `intrusion:STT` combines all configured bodies, so the Earth limb alone makes it exceed a limit. `intrusion:STT:sun` and `intrusion:STT:moon` stay at zero, so the demo requirements `R_STT_SUN` and `R_STT_MOON` (limit 0 %) are met, and `intrusion:STT:earth_limb` has no limit and warns. The Sun minimum is close to the beta angle of the case (60°), because the boresight lies in the orbit plane.
 
 ### Limits
 
-- The sampling step limits the resolution of short windows. A window flagged for one sample has zero duration, although the trapezoidal fraction counts about one step for it.
+- The sampling step limits the resolution of short windows. An isolated interior sample accounts for half of each adjacent step. At either end of the span it accounts for half of the single adjacent step.
 - The Sun and Moon are points, the limb is a sphere, and the Sun and Moon directions come from the ephemeris.
 - Structure obstruction is not modelled here.
 
@@ -294,7 +296,7 @@ H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{s
 T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
 ```
 
-The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the daily momentum is dumped by the rule of `aocs.unload_time`, giving the daily propellant and $\Delta v$.
+The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump for each body-axis direction. When every direction is feasible, `rcs_unloading.per_day` gives the direction requiring the most propellant, and the analysis converts that propellant to $\Delta v$.
 
 ### Outputs
 
@@ -313,7 +315,7 @@ The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf 
 | `torque_margin` | $1/u_{\max}-1$ ($u_{\max}$: peak torque over `max_torque`) | $<0$ | None |
 | `unload_interval` (library requirement) | Interval/requirement $-1$ | Below it | None |
 | `environment_models` (not Earth) | — | — | Atmosphere or field without a model (Mars, Jupiter) |
-| `rcs_direction` | — | No thruster opposes the dump | None |
+| `rcs_direction` | — | At least one direction cannot be unloaded. The analysis reports an infeasible direction and omits the propellant and $\Delta v$ estimates | None |
 
 ### Worked example
 

@@ -40,11 +40,11 @@ Both commands should end with `✔ Check: no problems`.
 
 ```console
 $ fune gui
-✔ Started the GUI: http://localhost:3000/
+✔ Started the GUI: http://localhost:3000/?token=…
 Project: /path/to/my-demo  (Ctrl-C to quit)
 ```
 
-The browser opens on the Overview page. If port 3000 is busy, `fune gui` uses the next free port and prints it. Use `--no-open` if you do not want the browser to open, and `--port` to choose a port. Leave the command running, and use a second terminal for the commands below. Press Ctrl-C in the first terminal to stop it when you are done.
+The browser opens on the Overview page after exchanging the launch token for a session cookie. To open it manually, copy the full URL printed for that launch, including the token. If port 3000 is busy, `fune gui` uses the next free port and prints it. Use `--no-open` if you do not want the browser to open, and `--port` to choose a port. Leave the command running, and use a second terminal for the commands below. Press Ctrl-C in the first terminal to stop it when you are done.
 
 <!-- screenshot: / as budgets — the Overview page of the demo: KPI cards, the Mass budget and Power budget panels, and the Diagnostics panel -->
 *The Overview page of the demo project.*
@@ -147,10 +147,10 @@ $ fune requirement compliance
 …
  ✔                R_MASS           The satellite total mass shall not exceed 12 kg.   ≤ 12.0 kg   default   Total 6.64 kg against limit 12.0 kg
 …
-16 requirements: 11 ok, 1 warning, 1 violation, 3 not verified
+17 requirements: 13 ok, 0 warning, 1 violation, 3 not verified
 ```
 
-The demo already has one violation (`R_STORAGE`) and one warning (`R_STT_SUN`), so you have verdicts to read. See the [analyses](../analyses/index.md) for what each one means.
+The demo reports a violation for onboard storage (`R_STORAGE`). See the [analyses](../analyses/index.md) for what each one means.
 
 To run the same analysis from the GUI, open a subsystem page, for example Structure. Its Overview tab shows the KPIs and verdicts, and the "Analysis results" and "Settings" tabs go deeper.
 

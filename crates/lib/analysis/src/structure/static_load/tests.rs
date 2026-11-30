@@ -82,7 +82,7 @@ fn mount_cycle_is_rejected() {
 /// 機軸は 50 N / (1.25 × 1 kg × 9.80665 × 2) − 1 = 1.0394。
 #[test]
 fn zero_load_has_no_margin() {
-    let input = StaticLoadInput {
+    let mut input = StaticLoadInput {
         items: vec![item("A", 1.0, "LV", None)],
         cases: vec![StaticLoadCase {
             id: "a".to_owned(),
@@ -107,4 +107,13 @@ fn zero_load_has_no_margin() {
     assert_eq!(lv.verdict, Verdict::Ok);
     let json = serde_json::to_value(lv).unwrap();
     assert!(json["margin_lateral"].is_null());
+
+    input.cases[0].axial = 0.0;
+    let out = StaticLoad::run(&input).unwrap();
+    assert_eq!(out.checks[0].verdict, Verdict::Ok);
+    assert_eq!(out.checks[0].margin, None);
+    assert_eq!(
+        out.checks[0].message,
+        "Zero load for all supplied allowable values"
+    );
 }

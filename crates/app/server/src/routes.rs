@@ -22,6 +22,7 @@ mod units;
 
 use crate::error::ApiError;
 use crate::host::HostPolicy;
+use crate::session::{self, TokenAuth};
 use crate::spa;
 use axum::Router;
 use axum::extract::{FromRequest, FromRequestParts, Request};
@@ -39,15 +40,38 @@ pub struct AppState {
 }
 
 /// `/api/v1` の API と SPA の配信をまとめたルーター（Host はローカルホストだけ許す）。
-pub fn router(workspace: Arc<Workspace>) -> Router {
-    router_with(workspace, HostPolicy::local_only())
+pub fn router(workspace: Arc<Workspace>, auth: TokenAuth) -> Router {
+    router_with(workspace, HostPolicy::local_only(), auth)
 }
 
 /// Host の許可リストを指定したルーター（`fune gui --host 0.0.0.0 --allow-host …` 用）。
-pub fn router_with(workspace: Arc<Workspace>, hosts: HostPolicy) -> Router {
+pub fn router_with(workspace: Arc<Workspace>, hosts: HostPolicy, auth: TokenAuth) -> Router {
     fune_service::data::install_cached_datasets();
     let hosts = Arc::new(hosts);
-    let api = Router::new()
+    let auth = Arc::new(auth);
+    let session = auth.clone();
+    let api = api_routes()
+        .route(
+            "/session",
+            get(session::status).post(move || async move { session.exchange() }),
+        )
+        .fallback(api_not_found)
+        // 認証は API のルーター全体（fallback を含む）に掛ける。あとからルートを足しても外れない。
+        .layer(axum::middleware::from_fn(move |req, next| {
+            session::check(auth.clone(), req, next)
+        }));
+    Router::new()
+        .nest(session::API_BASE, api)
+        .fallback(spa::fallback)
+        .layer(cors())
+        .layer(axum::middleware::from_fn(move |req, next| {
+            crate::host::check(hosts.clone(), req, next)
+        }))
+        .with_state(AppState { workspace })
+}
+
+fn api_routes() -> Router<AppState> {
+    Router::new()
         .route("/project", get(design::project))
         .route("/design", get(design::design))
         .route("/system_modes/{system}", post(design::system_modes))
@@ -94,19 +118,10 @@ pub fn router_with(workspace: Arc<Workspace>, hosts: HostPolicy) -> Router {
         .route("/catalog/{*id}", get(catalog::item))
         .route("/catalog/fetch", post(catalog::fetch))
         .route("/catalog/update", post(catalog::update))
-        .fallback(api_not_found);
-    Router::new()
-        .nest("/api/v1", api)
-        .fallback(spa::fallback)
-        .layer(cors())
-        .layer(axum::middleware::from_fn(move |req, next| {
-            crate::host::check(hosts.clone(), req, next)
-        }))
-        .with_state(AppState { workspace })
 }
 
 async fn api_not_found(uri: Uri) -> ApiError {
-    ApiError::route_not_found(&format!("/api/v1{}", uri.path()))
+    ApiError::route_not_found(&format!("{}{}", session::API_BASE, uri.path()))
 }
 
 /// 開発中の Vite（別のポート）から呼べるよう、ローカルホストの origin だけを許す。

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -7,9 +7,12 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useLocation,
+  useNavigate,
 } from "react-router";
+import { ApiError, openGuiSession } from "@/api/client";
 import { queryClient } from "@/api/queries";
-import { getT, useLang } from "@/i18n";
+import { getT, useLang, useT } from "@/i18n";
 import { SkeletonShell } from "@/kit/feedback/Loading";
 import { themeBootScript } from "@/lib/theme";
 import { Toaster } from "@/ui/sonner";
@@ -31,6 +34,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <html lang={lang} suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
+        <meta name="referrer" content="no-referrer" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         {/* 最初の描画の前に配色の属性を付ける（明るい画面のちらつきを防ぐ） */}
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: 固定の文字列（色の値を持たない小さな script） */}
@@ -47,8 +51,49 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 }
 
-export default function App() {
+/** ルートの描画や API の読み込みを始める前にセッションを確認する。 */
+export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+  const token = new URL(request.url).searchParams.get("token");
+  try {
+    await openGuiSession(token);
+    return { status: "ready" } as const;
+  } catch (error) {
+    return {
+      status: error instanceof ApiError && error.status === 401 ? "unauthorized" : "offline",
+    } as const;
+  }
+}
+
+clientLoader.hydrate = true as const;
+
+// 起動トークンの交換はページの初回読み込みで一度だけ行う。
+export const shouldRevalidate = () => false;
+
+export default function App({ loaderData }: Route.ComponentProps) {
   const lang = useLang();
+  const t = useT();
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("token")) return;
+    params.delete("token");
+    void navigate(
+      { pathname: location.pathname, search: params.toString(), hash: location.hash },
+      { replace: true, state: location.state },
+    );
+  }, [location, navigate]);
+  if (loaderData.status !== "ready") {
+    const unauthorized = loaderData.status === "unauthorized";
+    return (
+      <main className="mx-auto max-w-lg p-8">
+        <h1 className="font-semibold text-xl">
+          {unauthorized ? t.shell.sessionRequired : t.shell.offline}
+        </h1>
+        {unauthorized && <p className="mt-2 text-ink-3 text-sm">{t.shell.sessionInstructions}</p>}
+      </main>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={200}>

@@ -111,7 +111,7 @@ flowchart TD
 **`fune-service`**（[lib.rs](../../crates/app/service/src/lib.rs)）は、CLI と HTTP が呼ぶすべての関数と、その入出力の型を持ちます。
 表示文字列は `sat_units::format` で作って DTO に入れます。HTTP は知らず、整形の規則も自分では持ちません。
 
-**`fune-server`**（[lib.rs](../../crates/app/server/src/lib.rs)）は、`/api/v1` の axum ルーター、エラーからステータスへの対応、Host の許可リスト、埋め込みの GUI を持ちます。
+**`fune-server`**（[lib.rs](../../crates/app/server/src/lib.rs)）は、`/api/v1` の axum ルーター、エラーからステータスへの対応、Host の許可リスト、起動トークン認証、埋め込みの GUI を持ちます。
 **`fune-cli`**（[main.rs](../../crates/app/cli/src/main.rs)）は、引数を解析し、表、色、診断を表示します。どちらもロジックは持ちません。
 
 **`web/`**（[src](../../web/src)）は、データを描き、操作を受け付けます。物理、次元の計算、単位の換算、判定、集計はせず、

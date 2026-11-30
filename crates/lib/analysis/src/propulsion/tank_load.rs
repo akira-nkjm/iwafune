@@ -66,7 +66,7 @@ pub(super) fn only_name(input: &PropulsionInput) -> Option<&String> {
 }
 
 /// スラスタ `id` のマヌーバが使う推薬 [kg]（マージン込み。残る分は含めない）。
-pub(super) fn thruster_used_kg(seq: &Sequence<'_>, id: &str) -> f64 {
+fn thruster_used_kg(seq: &Sequence<'_>, id: &str) -> f64 {
     seq.legs
         .iter()
         .filter(|l| l.thruster.is_some_and(|x| x.id == id))
@@ -75,17 +75,17 @@ pub(super) fn thruster_used_kg(seq: &Sequence<'_>, id: &str) -> f64 {
 }
 
 /// スラスタが取る推薬の振り分け（タンクの部品の ID・推薬の名前ごと）。
-struct Draws<'a> {
+pub(super) struct Draws<'a> {
     /// 名指したタンクの、マヌーバに積む推薬 [kg]
-    named: BTreeMap<&'a str, f64>,
+    pub(super) named: BTreeMap<&'a str, f64>,
     /// 名指したタンクから取るスラスタ
     named_by: BTreeMap<&'a str, Vec<String>>,
     /// 名指さないスラスタの推薬の名前ごとの、マヌーバに積む推薬 [kg] とスラスタ
-    pooled: BTreeMap<Option<String>, (f64, Vec<String>)>,
+    pub(super) pooled: BTreeMap<Option<String>, (f64, Vec<String>)>,
 }
 
 /// 名指さないスラスタの推薬と名指したタンクの推薬を、スラスタの順に集める。
-fn draws<'a>(
+pub(super) fn draws<'a>(
     input: &'a PropulsionInput,
     seq: &Sequence<'_>,
     residual: f64,
@@ -167,11 +167,10 @@ fn pooled_share(
 /// タンクごとの内訳（入力のタンクの順）。`unloading_kg` は RCS が名指したタンクごとのアンロードの推薬 [kg]（マージン・残る分なし）。
 pub(super) fn rows(
     input: &PropulsionInput,
-    seq: &Sequence<'_>,
+    d: &Draws<'_>,
     residual: f64,
     unloading_kg: &BTreeMap<String, f64>,
-) -> Result<Vec<PropellantTankRow>, AnalysisError> {
-    let d = draws(input, seq, residual)?;
+) -> Vec<PropellantTankRow> {
     let only = only_name(input);
     let group_has_named = |i: usize| {
         let k = key_of(input.tanks[i].propellant.as_ref(), only);
@@ -180,10 +179,10 @@ pub(super) fn rows(
             .iter()
             .any(|t| key_of(t.propellant.as_ref(), only) == k && is_named(input, &t.id))
     };
-    Ok((0..input.tanks.len())
+    (0..input.tanks.len())
         .map(|i| {
             let tank = &input.tanks[i];
-            let (share, pooled) = pooled_share(input, &d, only, i);
+            let (share, pooled) = pooled_share(input, d, only, i);
             let named = d.named.get(tank.id.as_str()).copied().unwrap_or(0.0);
             let maneuver = share + named;
             let unloading = unloading_kg
@@ -226,7 +225,7 @@ pub(super) fn rows(
                 checks,
             }
         })
-        .collect())
+        .collect()
 }
 
 /// タンク 1 つの容積の判定（密度が無ければ判定しない。組の判定が密度の警告を出す）。

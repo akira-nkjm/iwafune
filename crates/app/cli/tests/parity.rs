@@ -326,7 +326,7 @@ fn dry_run_writes_nothing_on_both_sides() {
     let before = snapshot_files(&root);
     run_cli(&root, &["set", "RW_X.mass", "700 g", "--dry-run"]);
     let ws = Workspace::open(&root).unwrap();
-    let router = fune_server::router(Arc::new(ws));
+    let router = fune_server::router(Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let body = json!({ "ops": edits()[0].ops, "dry_run": true }).to_string();
     let req = Request::post("/api/v1/ops")
         .header("content-type", "application/json")

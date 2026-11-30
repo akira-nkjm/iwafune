@@ -381,3 +381,35 @@ fn link_antenna_part_gain_is_used_over_the_transceiver() {
         "{missing:?}"
     );
 }
+
+/// 設定した未送信量とパスの割合、要求の上限が解析に届き、未送信量が上限を超えれば違反になる。
+#[test]
+fn throughput_projects_queue_settings_and_storage_requirement() {
+    let (mut design, resolved) = demo();
+    let base = project(&design, &resolved, "comm.data_throughput");
+    assert!(base["usable_pass_fraction"].is_null());
+    assert!(base["initial_backlog"].is_null());
+    let comm = comm_mut(&mut design);
+    comm.usable_pass_fraction = Some(0.0);
+    comm.initial_backlog = Some(Quantity::new(9.0, "GB"));
+    let input = project(&design, &resolved, "comm.data_throughput");
+    assert_eq!(input["usable_pass_fraction"], 0.0);
+    assert_eq!(input["initial_backlog"], 72e9);
+    assert_eq!(input["storage_capacity"], 64e9);
+    use sat_analysis::comm::{DataThroughput, DataThroughputInput};
+    use sat_analysis::spec::{Analysis, Verdict};
+    let input: DataThroughputInput = serde_json::from_value(input).unwrap();
+    let out = DataThroughput::run(&input).unwrap();
+    assert_eq!(out.capacity_per_day.value(), 0.0);
+    // 送信量が 0 なら最大値は初期値 + 解析期間中の発生量。
+    assert!((out.max_backlog.value() - (72e9 + out.generated_per_day.value())).abs() < 0.01);
+    assert!(
+        out.checks
+            .iter()
+            .any(|c| c.key == "storage" && c.verdict == Verdict::Violation)
+    );
+
+    design.requirements.remove("R_STORAGE");
+    let unlimited = project(&design, &resolved, "comm.data_throughput");
+    assert!(unlimited["storage_capacity"].is_null());
+}

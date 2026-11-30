@@ -112,6 +112,9 @@ pub enum Command {
     },
     /// Start the GUI (a local HTTP server) and open it in the browser
     ///
+    /// By default the API requires a fresh launch token. Set FUNE_GUI_TOKEN to a fixed URL-safe
+    /// token for development or scripts. API clients use Authorization: Bearer <token>.
+    ///
     /// The API can write design files, so requests whose Host header is not on the allow list are rejected with 403 (host_not_allowed)
     /// (a DNS rebinding defence). Allowed: localhost, 127.0.0.1, [::1] (any port),
     /// the IP given to --host unless it is 0.0.0.0, and names added with --allow-host.
@@ -129,6 +132,9 @@ pub enum Command {
         /// Do not open the browser
         #[arg(long)]
         no_open: bool,
+        /// Disable GUI token authentication (any client that can reach the API can read and edit the project)
+        #[arg(long)]
+        no_token: bool,
     },
     /// Project overview
     Status,

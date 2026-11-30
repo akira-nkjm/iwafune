@@ -130,6 +130,17 @@ fn a_parallel_plate_in_front_blocks_by_the_view_factor() {
     assert!(exposed(vec![plate_at(100.0)]).0 < 1e-4);
 }
 
+#[test]
+fn facing_parts_include_all_boxes_in_the_capped_sum() {
+    let layers = [0.001, 0.012, 0.023]
+        .map(|gap| part("LAYER", [0.0, 0.0, TOP + gap + 0.005], [1.0, 1.0, 0.01]));
+    let o = occluders(layers.to_vec(), &[false; 3]);
+    assert_eq!(o.facing_fraction_among(&|i| i <= 2), 1.0);
+    assert!(o.facing_fraction_among(&|i| i == 3) > 0.0);
+    assert_eq!(o.facing_fraction_among(&|_| true), 1.0);
+    assert_eq!(o.facers(), [1, 2, 3]);
+}
+
 /// 向き合うのは平行な面だけ（傾いた箱・面に垂直に立つ板は数えない）。面に垂直に立つ板（展開したパドル）は 0。
 /// 接して覆う箱は向き合いに数えず（接触の規則だけ）、覆いと向き合う板が重なる範囲は二重に引かない: 面の半分を箱が覆い、
 /// その上 1 m に面と同じ大きさの板があれば、開いている割合は `(1 − 0.5)(1 − F)`。

@@ -51,6 +51,17 @@ pnpm -C web lint && pnpm -C web typecheck && pnpm -C web test
 cargo test -p fune-service export_ts           # regenerate web/src/api/gen after changing API types
 ```
 
+## Web development
+
+Start the API and Vite in separate terminals.
+
+```bash
+FUNE_GUI_TOKEN=local-dev-token cargo run -p fune-cli -- -C fixtures/demo-6u gui --no-open --port 3000
+pnpm -C web dev
+```
+
+Open `http://localhost:5173/?token=local-dev-token`. Vite proxies `/api` to `fune gui`. If you change the API port, set `FUNE_API` to the API server URL when starting Vite. A fixed token can contain ASCII letters, digits and `-_.~`. HTTP clients send `Authorization: Bearer local-dev-token`.
+
 ## GUI end-to-end tests
 
 ```bash

@@ -298,7 +298,7 @@ The program's 2,100 s and 2,120 s agree with these within the 5 s grid, since ea
 ### Limits
 
 - The boundary resolution is the in-orbit step, and the date of the longest eclipse is limited by the season step. Short eclipses and penumbrae can hide between dates, because extremes are chosen among the samples, not searched between them.
-- The one-period window has length $P$, the Kepler period, while the mean anomaly drifts slightly faster, so the window misses up to about 4 s of a revolution at 550 km.
+- The integration window uses the Kepler period $P$. With $J_2$, the secular change in mean anomaly shifts the time for one revolution by a few seconds at 550 km, so the window can differ from a full revolution by that amount.
 
 ### Verification and source
 

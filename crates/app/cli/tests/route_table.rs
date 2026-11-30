@@ -1,6 +1,6 @@
 //! HTTP の経路と CLI のコマンドの対応表（docs/architecture.md §4.3）。表が経路と食い違ったら落ちる:
 //! `crates/app/server/src/routes.rs` の経路はすべて表にあり、表の経路はすべて `routes.rs` にある。
-//! CLI のコマンドは実在する（`--help` が通る）。すべての経路に CLI がある（#158）。
+//! CLI のコマンドは実在する（`--help` が通る）。すべての経路に CLI がある（#158。例外はセッションの 2 経路だけ）。
 //! 例外は `fune init`（サーバーはプロジェクトの中でしか動かない）・`fune gui`（サーバーを起動するコマンド）・
 //! `fune self-update`（CLI のバイナリ自身を置き換える）・`fune skill`（呼び出した人のエージェント用ディレクトリに書く）だけ。
 
@@ -187,6 +187,9 @@ const TABLE: &[(&str, &str, &[&str], &str)] = &[
 /// HTTP に無い CLI のコマンド。
 const CLI_ONLY: &[&str] = &["init", "gui", "self-update", "skill"];
 
+/// CLI の対応が無い経路（ブラウザーのセッションの確認と交換。CLI は設計の操作でなく、トークンを使わない）。
+const SERVER_ONLY: &[(&str, &str)] = &[("GET", "/session"), ("POST", "/session")];
+
 /// `routes.rs` の `.route("<path>", get(..).post(..))` を `METHOD path` の集合にする。
 fn routes_in_source() -> BTreeSet<(String, String)> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/src/routes.rs");
@@ -212,6 +215,11 @@ fn every_route_is_in_the_table() {
     let documented: BTreeSet<(String, String)> = TABLE
         .iter()
         .map(|(m, p, _, _)| ((*m).to_owned(), (*p).to_owned()))
+        .chain(
+            SERVER_ONLY
+                .iter()
+                .map(|(m, p)| ((*m).to_owned(), (*p).to_owned())),
+        )
         .collect();
     let actual = routes_in_source();
     assert!(actual.len() > 20, "could not read the routes: {actual:?}");

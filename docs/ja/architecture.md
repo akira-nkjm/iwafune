@@ -115,7 +115,7 @@ NDA や輸出管理の対象になる値を、公開リポジトリに入れて�
 | `fune-projection` | model, units, astro, analysis, checkkey | Resolved を解析の入力の型に写すことと、足りない入力の一覧 | 物理の計算、モデル化の既定値 |
 | `fune-report` | units | 設計書の書き出し。表、図、値のデータモデル、SVG のグラフの書き出し、Typst のモジュール、ファイルの配置（[report.md](report.md) を参照） | 設計や解析についての知識、ファイル I/O |
 | `fune-service` | 上記すべて | CLI と HTTP が呼ぶすべての関数と、その入出力の型（TS は ts-rs で生成）。表示文字列は `sat_units::format` で作る | HTTP についての知識、整形の規則を自分で持つこと |
-| `fune-server` | service | axum のルーティングと JSON への変換、SPA の配信、Host の許可リスト | ロジック |
+| `fune-server` | service | axum のルーティングと JSON への変換、SPA の配信、Host の許可リスト、GUI のトークン認証 | 設計のロジック |
 | `fune-cli` | service, server | `fune` の引数の解析と表示（表、色、診断）。`fune gui` のために server を使う | ロジック |
 | `web/` | HTTP API だけ | GUI の表示と操作 | 物理の計算、次元の計算、単位の換算、文字列の分割による ID やパスの解釈 |
 
@@ -190,6 +190,7 @@ HTTP の経路と、CLI および service との対応です（`crates/app/cli/t
 
 | HTTP | CLI | service の関数 |
 |---|---|---|
+| `GET /session`, `POST /session` | （なし。サーバーだけ） | セッションの確認と、起動トークンから Cookie への交換 |
 | `GET /project` | `fune status` | `query::project_info` |
 | `GET /design` | `fune {net,mode,case,source,harness,setting,catalog} ls`, `fune view ls` | `query::design_view`（1 つの図は `query::view_layout`） |
 | `GET /maneuvers` | `fune maneuver ls` | `query::maneuvers` |
@@ -251,7 +252,10 @@ warning で失敗することはありません。「結果が失敗している
 
 `fune gui` は、同じバイナリの中でサーバーを起動し、ブラウザを開きます。
 
-- 既定では `127.0.0.1:3000` で待ち受けて `http://localhost:3000/` を開きます。そのポートが使用中で `--port` がなければ、次に空いているポートを使います。`--port`、`--host`、`--no-open` で変えられます。認証はありません。
+- 既定では `127.0.0.1:3000` で待ち受けて `http://localhost:3000/?token=…` を開きます。そのポートが使用中で `--port` がなければ、次に空いているポートを使います。`--port`、`--host`、`--no-open` で変えられます。
+- 起動ごとに OS の乱数からトークンを作ります。固定するには `FUNE_GUI_TOKEN` を設定します。`--no-token` は認証を無効にし、端末に警告を表示します。
+- `/api/v1` では、有効な `Authorization: Bearer <token>` ヘッダーかセッション Cookie が必要です。資格情報が無効または無い場合は 401 を返します。トークンは定時間で比較します。
+- SPA は URL のトークンを `POST /api/v1/session` の Bearer ヘッダーで送り、Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`。HTTP で使うため `Secure` は付きません）を受け取り、アドレスバーからトークンを消します。トークンなしで開いた SPA は `GET /api/v1/session` でセッションを確認し、401 のときは端末に表示された URL を開くよう案内します。
 - API は `/api/v1` の下にあります。ハンドラは引数を読み、service を呼び、結果を JSON にするだけです。ファイル I/O と解析は `spawn_blocking` で別のスレッドに移します。
 - Host の許可リスト: API は設計ファイルを書けるので、Host ヘッダーが許可リストにないリクエストは 403（`host_not_allowed`）で拒否します（DNS リバインディングへの防御）。
   許可するのは、`localhost`、`127.0.0.1`、`[::1]`（任意のポート）、`--host` で与えた IP（`0.0.0.0` を除く）、`--allow-host` で足した名前です。
@@ -313,7 +317,7 @@ Web がしないことは次のとおりです。
 | 色の値 | `src/lib/tone.ts`（`index.css` の色は `pnpm -C web tokens` で生成する。コントラストはテストが確かめる） |
 
 文は日本語と英語の辞書（`src/i18n/`）に置きます。2 つの辞書の項目が同じであることは、テストが確かめます。
-開発中は、`pnpm -C web dev`（ポート 5173）が `/api` を `127.0.0.1:3000` へ中継し、そこでは `fune gui --no-open` が動いています（`FUNE_API` で変えられます）。
+開発中は、`pnpm -C web dev`（ポート 5173）が `/api` を `127.0.0.1:3000` へ中継し、そこでは `fune gui --no-open` が動いています（`FUNE_API` で変えられます）。Vite の URL で起動トークンを使う手順は[開発ガイド](development.md#web-の開発)を参照してください。
 
 ## 6. 解析
 
@@ -324,9 +328,9 @@ Web がしないことは次のとおりです。
 | 姿勢系 | `aocs.unload_time`（MTQ と RCS でアンローディングするのに要する時間）, `aocs.slew_time`（RW で姿勢を変えるのに要する時間） | `aocs.rw_unloading`（外乱トルク（スラスタの誤差を含む。部品の箱の投影面積と重心から求める空力トルクと太陽輻射圧トルク）と RW のアンローディングの頻度、RCS が 1 日に放出する推進剤とその ΔV 換算）, `aocs.sensor_fov`（センサの視野と除外角） |
 | C&DH | `cdh.data_budget`（データ量と記憶容量） | — |
 | 通信 | `comm.link_budget`（回線設計） | `comm.visibility`（地上局の可視性）, `comm.data_throughput`（送信したデータ量と蓄積したデータ量） |
-| 軌道条件 | `orbit.total_dose`（環境表から求める部品ごとのトータルドーズ。環境表はユーザーのもの、なければ計算した捕捉粒子の表で、許容値までの余裕を出す。放射線の輸送計算は持たない）, `orbit.trapped_flux`（AP-8/AE-8 による、軌道平均とピークの捕捉陽子・電子のフラックスと、ミッション全体のフルエンス。`fune data fetch radiation` のデータが必要。[trapped-radiation.md](trapped-radiation.md) を参照）, `orbit.trapped_dose`（それらのスペクトルから SHIELDOSE-2 で求める、アルミ遮蔽の深さに対する線量。この表は、ユーザーの表のない leg に対する `orbit.total_dose` の環境にも使われる） | `orbit.eclipse_season`（ベータ角と蝕の季節）, `orbit.decay`（大気抵抗による減衰と軌道維持）, `orbit.geometry`（フェーズごとの太陽と地球の距離と角度） |
+| 軌道条件 | `orbit.total_dose`（環境表から求める部品ごとのトータルドーズ。環境表はユーザーのもの、なければ計算した捕捉粒子の表で、許容値までの余裕を出す。放射線の輸送計算は持たない）, `orbit.trapped_flux`（AP-8/AE-8 による、軌道平均とピークの捕捉陽子・電子のフラックスと、ミッション全体のフルエンス。`fune data fetch radiation` のデータが必要。[trapped-radiation.md](trapped-radiation.md) を参照）, `orbit.trapped_dose`（それらのスペクトルから SHIELDOSE-2 で求める、アルミ遮蔽の深さに対する線量。微分スペクトルが 2 点だけで積分できない場合は警告します。この表は、ユーザーの表のない leg に対する `orbit.total_dose` の環境にも使われる） | `orbit.eclipse_season`（ベータ角と蝕の季節）, `orbit.decay`（大気抵抗による減衰と軌道維持）, `orbit.geometry`（フェーズごとの太陽と地球の距離と角度） |
 | Power | `power.mode_load`（モードごとの消費電力）, `power.solar_sunlit`（日照中の発電）, `power.sizing`（最長の蝕に対して必要な太陽電池の面積とバッテリの容量） | `power.orbit_generation`（軌道上の発電）, `power.energy_balance`（電力収支と DoD）, `power.thrust_balance`（数値伝播するマヌーバの噴射中の電力収支） |
-| 推進 | `propulsion.maneuvers`（マヌーバごとの ΔV、噴射時間、推進剤、前後の軌道）, `propulsion.dv_budget`（ΔV の分類ごとの内訳、合計、余裕と、RCS のアンローディングの ΔV）, `propulsion.propellant`（推進剤の湿重量と乾燥重量、タンクの容積の余裕）, `propulsion.thruster_usage`（総力積、累積の噴射時間、噴射回数と定格）, `propulsion.mass_properties`（推進剤を積んだときと使用後の質量と重心）, `propulsion.launch_window`（惑星間のマヌーバの、出発日 × 到着日の格子。スイングバイのある遷移では、セルごとにフライバイの日付を最適化する。格子点ごとの C3、超過速度、赤緯、ΔV と、最小点、書かれた日付とのずれ）, `propulsion.transfer_check`（日付つきの惑星間の遷移を、太陽と惑星の重力のもとで再伝播する。到着日の外れ距離、最接近、到着時の超過速度の差、軌道。DE440 を使うときだけ判定する） | `propulsion.orbit_history`（マヌーバの順の軌道の履歴。数値伝播するマヌーバでは、推力つきの伝播の高度、傾斜角、質量） |
+| 推進 | `propulsion.maneuvers`（マヌーバごとの ΔV、噴射時間、推進剤、前後の軌道）, `propulsion.dv_budget`（ΔV の分類ごとの内訳、合計、余裕と、RCS のアンローディングの ΔV）, `propulsion.propellant`（ウェット質量と乾燥質量、割り当てた RCS アンロード推薬も含めたタンクの容積の余裕）, `propulsion.thruster_usage`（総インパルス、累積噴射時間、噴射回数と定格。数値伝播では積分した噴射時間と推薬を使います）, `propulsion.mass_properties`（推進剤を積んだときと使用後の質量と重心）, `propulsion.launch_window`（惑星間のマヌーバの、出発日 × 到着日の格子。スイングバイのある遷移では、セルごとにフライバイの日付を最適化する。格子点ごとの C3、超過速度、赤緯、ΔV と、最小点、書かれた日付とのずれ）, `propulsion.transfer_check`（日付つきの惑星間の遷移を、太陽と惑星の重力のもとで再伝播する。到着日の外れ距離、最接近、到着時の超過速度の差、軌道。DE440 を使うときだけ判定する） | `propulsion.orbit_history`（マヌーバの順の軌道の履歴。数値伝播するマヌーバでは、推力つきの伝播の高度、傾斜角、質量） |
 | 構造 | `structure.mass_properties`（質量特性）, `structure.static_load`（準静的荷重）, `structure.modal_estimate`（簡易の固有振動数。FEM ではない）, `structure.modal_fem`（軸に平行なパネル、集中質量、支持の種類からなる機体全体の粗い有限要素モード。打ち上げ形態の設計データから作る。支持は、ランチャーかディスペンサーの属性 `launch_constraint` から得る）, `structure.launch_fit`（ランチャーとディスペンサーに対する、質量、収納時の外形、固有振動数。機体全体の振動数は、まず `structure.modal_fem` から、なければ `structure.modal_estimate` から得る。有限要素モデルは任意の入力）, `structure.interference`（部品の箱の重なり。警告のみ）, `structure.cone_clearance`（スラスタのプルームの円錐かセンサの視野の円錐に入る部品。警告のみ）, `structure.external_geometry`（部品の箱の投影面積と露出面積。報告のみ） | — |
 | 熱 | `thermal.steady`（多節点の定常温度） | `thermal.transient`（多節点の過渡温度） |
 
@@ -373,7 +377,7 @@ Web がしないことは次のとおりです。
 判定を作るのは解析です。`Check` は、キー、ラベル、判定（`ok`、`warning`、`violation`）、文を持ちます。
 余裕の 3 段階の判定は `spec::margin_verdict` が決め（警告の幅は解析ごとの名前付きの定数です）、判定の文の中の数値は `spec::quantity_text::<dimension type>` で書きます（内部は sat-units の整形です）。
 比の余裕の定義は `spec::ratio_margin`（`capability / requirement − 1`）だけにあります。
-バジェット（質量、電力、データ量）の集計と判定は、`sat_analysis::budget::budget_rollup` が行います。
+バジェット（質量、電力、データ量）の集計と判定は、`sat_analysis::budget::budget_rollup` が行います。質量バジェットは、ハーネスの記録がないときに方針に基づく暫定見積もりの行を加えます。データバジェットは `sat_analysis::cdh::data_budget` で求めた保持量と保持期間を使います。通信の射影は未送信量の判定にデータバジェットの要求上限を渡します。
 service は部品と解析の結果を項目として並べ、`budget/allocation.toml` の配分の行に割り当てるだけです。成長の余裕は部品の成熟度と `budget/policy.toml` から決めます。
 バジェットでも解析ケースを指定できます（`POST /budgets/{kind}` の `case`、`fune budget --case`）。電力はケースのモードで数え、データ量はケースのモードだけで数えます。
 どのサブシステムにも属さず、部品への明示的な配分もない部品は、「Other」の行にまとめます（行の `node` は null で、文言は CLI と Web が作ります）。

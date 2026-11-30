@@ -12,7 +12,7 @@ use tower::ServiceExt;
 /// HTTP で Op を 1 つ当てて、拒まれたときの本文（JSON）を返す。
 fn http_refusal(rt: &tokio::runtime::Runtime, root: &std::path::Path, op: Value) -> String {
     let ws = fune_service::Workspace::open(root).unwrap();
-    let router = fune_server::router(std::sync::Arc::new(ws));
+    let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let body = json!({ "ops": [op] }).to_string();
     let req = Request::post("/api/v1/ops")
         .header("content-type", "application/json")

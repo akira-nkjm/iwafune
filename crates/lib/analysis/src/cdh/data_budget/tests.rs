@@ -78,7 +78,7 @@ fn input() -> DataBudgetInput {
             capacity: Qty::from_raw(16.0e9),
             count: 2,
         }],
-        retention: Qty::from_raw(3.0 * SECONDS_PER_DAY),
+        retention: Some(Qty::from_raw(3.0 * SECONDS_PER_DAY)),
         downlink_per_day: Some(Qty::from_raw(1.0e9)),
         storage_reserve: None,
         compression_ratio: None,
@@ -208,4 +208,13 @@ fn redundant_data_rates_by_hand() {
     };
     let (rates, _) = mode_rates(&mode, &i.parts[..1]).unwrap();
     assert_eq!(rates[0][0], 310.0); // 3 × 100 + 1 × 10 bit/s
+}
+
+/// 期間を省略したとき、1 日の生成量をそのまま保持する。
+#[test]
+fn omitted_retention_stores_one_day() {
+    let mut i = input();
+    i.retention = None;
+    let out = DataBudget::run(&i).unwrap();
+    assert_eq!(out.storage_required, out.total_per_day);
 }

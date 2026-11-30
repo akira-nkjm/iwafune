@@ -312,6 +312,35 @@ fn rcs_propellant_and_delta_v_per_day_by_hand() {
 }
 
 #[test]
+fn longest_rcs_dump_and_most_expensive_dump_are_different() {
+    let mut thrusters = six_axis_rcs();
+    // −X は腕 0.05 m で最も遅く、−Y は Isp 20 s で最も推薬が要る。
+    thrusters[0].position = Vec3::Y * 0.05;
+    thrusters[2].isp = Qty::from_raw(20.0);
+    let h = 0.01;
+    let timed = crate::aocs::unload_time::rcs_unload(h, None, &thrusters, Vec3::ZERO)
+        .unwrap()
+        .worst;
+    let (estimated, check) = rcs::per_day(
+        &RwUnloadingRcsInput {
+            thrusters,
+            center_of_mass: Vec3::ZERO,
+            mass: Qty::from_raw(10.0),
+        },
+        h,
+        86_400.0,
+    )
+    .unwrap();
+    assert!(check.is_none());
+    assert_eq!(timed.label, "-x");
+    assert!((timed.time.unwrap().value() - 20.0).abs() < 1e-12);
+    assert_eq!(estimated.per_day.label, "-y");
+    assert!((estimated.per_day.time.unwrap().value() - 10.0).abs() < 1e-12);
+    let mass = h / (0.1 * 20.0 * G0);
+    assert!((estimated.per_day.propellant.unwrap().value() - mass).abs() < 1e-12);
+}
+
+#[test]
 fn rcs_without_a_direction_is_a_violation() {
     let sc = spacecraft(Mat3::diagonal(Vec3::new(0.05, 0.05, 0.05)));
     let mut i = input(sc, nadir_pointing_z());

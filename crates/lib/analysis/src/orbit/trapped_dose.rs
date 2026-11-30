@@ -120,6 +120,7 @@ pub fn compute(
         .collect();
     let mut cases = Vec::with_capacity(2);
     let mut spectra = Vec::new();
+    let mut checks = Vec::new();
     for solar in [SolarCondition::Minimum, SolarCondition::Maximum] {
         let mut parts: Vec<Vec<f64>> = Vec::new();
         for species in [Species::Proton, Species::Electron] {
@@ -127,20 +128,21 @@ pub fn compute(
             let (Some(map), Some(pos)) = (tables.map(which), positions.get(&which.field())) else {
                 continue;
             };
-            let sp = species_spectrum(species, map, pos, &t);
+            let sp = species_spectrum(which, map, pos, &t);
             spectra.push(spectrum_used(species, solar, &sp));
             parts.extend(doses_of(&model, species, &sp, &depth_g_cm2, geometry)?);
+            checks.extend(sp.check);
         }
         cases.push(case_of(solar, &thicknesses, &parts));
     }
-    let samples_without_l = max_samples_without_l(&positions);
     Ok(TrappedDoseOutput {
         cases,
+        checks,
         used: TrappedDoseUsed {
             span: input.sampling.span,
             step: input.sampling.step,
             samples: points.len(),
-            samples_without_l,
+            samples_without_l: max_samples_without_l(&positions),
             geometry,
             geometry_source: source_of(input.geometry.is_some()),
             detector: Detector::Silicon.name().to_owned(),

@@ -232,8 +232,8 @@ Can the selected downlink carry the data that the spacecraft generates in a day,
 | Required link margin | $M_\mathrm{req}$ | dB | Tightest `margin` criterion over the stations that have the downlink band | 3 |
 | Search window | $T,\Delta t$ | s | As in visibility | as in visibility |
 | Daily generation | $G$ | bit/day | `total_per_day` of `cdh.data_budget` | must be computable |
-| Usable fraction of a pass, initial backlog | $u,B_0$ | 1, bit | Typed inputs `usable_pass_fraction`, `initial_backlog` | 1, 0 (not set by the design projection) |
-| Storage capacity | $C$ | bit | Typed input `storage_capacity` | optional (not set by the design projection) |
+| Usable fraction of a pass, initial backlog | $u,B_0$ | 1, bit | `analysis.comm.usable_pass_fraction`, `analysis.comm.initial_backlog` | 1, 0 |
+| Storage capacity | $C$ | bit | Tightest `at_most` requirement with `verify.budget = "data"` | optional |
 
 ### Equations
 
@@ -285,6 +285,7 @@ The first downlink in name order is `s_down` (2 Mbit/s; `uhf_down` is not counte
 | Final and largest backlog | (1) | $22132224000-2404553833=19727670167$ bit |
 | `capacity` margin | — | −19727670167 bit (violation) |
 | `downlink_margin` | — | $2404553833/22132224000-1=-0.8914$ |
+| `storage` margin (`R_STORAGE`, 8 GB) | — | $64000000000-19727670167=44272329833$ bit (ok) |
 
 The rate in contact (2 Mbit/s) is above the generation rate (256160 bit/s), but the queue does not become empty during any of the three passes, so all of the capacity is used. The queue ends the day at its highest point, so the final backlog is also `max_backlog`.
 
@@ -292,7 +293,7 @@ The rate in contact (2 Mbit/s) is above the generation rate (256160 bit/s), but 
 
 - Generation is uniform and the downlink rate is constant. Rate adaptation and station scheduling are not modelled.
 - Closure is judged at one elevation threshold per station.
-- The simulated queue is not limited by the storage capacity. A design run does not pass one, so the `storage` check is not produced. The storage assessment of the design comes from `cdh.data_budget`.
+- The simulated queue is not limited by the storage capacity. If the requirement supplies a capacity, the `storage` check compares it with the largest simulated backlog. The retention estimate in `cdh.data_budget` uses average daily generation over a specified duration.
 
 ### Verification and source
 
@@ -321,12 +322,12 @@ How much housekeeping (HK) and mission data does the spacecraft generate in a da
 | HK overhead | $o$ | 1 | `analysis.cdh.packet_overhead` | 0 |
 | Mission compression | $q$ | 1 | `analysis.cdh.compression_ratio` (compressed over uncompressed) | 1 |
 | Storage, reserve | $C,s$ | bit, 1 | Part with role `obc`: `storage_capacity` times `count`; `analysis.cdh.storage_margin` | capacity required; reserve 0.20 |
-| Retention | $T_\mathrm{ret}$ | s | `analysis.cdh.retention` | required |
+| Retention | $T_\mathrm{ret}$ | s | `analysis.cdh.retention` | 1 day |
 | Downlink volume | $V_\mathrm{down}$ | bit/day | Typed input `downlink_per_day` | not set by the design projection |
 
 ### Equations
 
-Each part has a data rate for each state. As for the [mode load](power.md#powermode_load--mode-power-consumption), the mode definitions give the state, duty and unit count, which yields the mean rate $\bar r_{im}$ of a part in a mode. The time share of each mode gives the average over a day. Time not assigned to any mode generates no data, and a warning reports it. The compression ratio multiplies the mission stream, and the packet overhead is a fraction added to the HK stream. The required storage is the data generated over the retention time $T_\mathrm{ret}$, while the spacecraft cannot downlink. The data budget view (`fune budget data`, see [budgets](budgets.md)) instead compares one day of generation with the data limit, and the retention time does not enter it.
+Each part has a data rate for each state. As for the [mode load](power.md#powermode_load--mode-power-consumption), the mode definitions give the state, duty and unit count, which yields the mean rate $\bar r_{im}$ of a part in a mode. The time share of each mode gives the average over a day. Time not assigned to any mode generates no data, and a warning reports it. The compression ratio multiplies the mission stream, and the packet overhead is a fraction added to the HK stream. The required storage is the data generated over the retention time $T_\mathrm{ret}$, while the spacecraft cannot downlink. The data budget view (`fune budget data`, see [budgets](budgets.md)) uses the same retained volume and compares it with the requirement limit after the budget’s system reserve.
 
 For part $i$ and mode $m$, the state $s'$ has time fraction $f_{ims'}$ (its duty), unit count $n_{ims'}$ and rate $r_{ims'}$, in bit/s. $\bar r_{im}$ is the weighted rate of part $i$ in mode $m$ in bit/s. $G_\mathrm{HK}$ and $G_\mathrm{mission}$ are the daily volumes in bit. $B_\mathrm{req}$ is the required capacity in bit. $m_\mathrm{store}$ is the storage margin and $m_\mathrm{warn}$ its warning boundary. $D=86400$ s.
 
@@ -365,7 +366,7 @@ If $B_\mathrm{req}$ is 0 there is no ratio and `storage_margin` is ok.
 
 ### Worked example
 
-In the demo, the HK rates of the parts that are on in each mode add up to $2000+500+1000+3\times200+1000+500=5600$ bit/s (OBC, GPS, PCDU, three reaction wheels, star tracker and UHF transceiver). The packet overhead is 0.1. The camera produces 20 Mbit/s when on. In `MISSION` it is on for half of the time, and the compression ratio is 0.5. The mode shares are 0.1 (`DOWNLINK`), 0.05 (`MISSION`) and 0.85 (`NOMINAL`). The OBC has 8 GB = 64000000000 bit and the retention is 3 days.
+In the demo, the HK rates of the parts that are on in each mode add up to $2000+500+1000+3\times200+1000+500=5600$ bit/s (OBC, GPS, PCDU, three reaction wheels, star tracker and UHF transceiver). The packet overhead is 0.1. The camera produces 20 Mbit/s when on. In `MISSION` it is on for half of the time, and the compression ratio is 0.5. The mode shares are 0.1 (`DOWNLINK`), 0.05 (`MISSION`) and 0.85 (`NOMINAL`). The OBC has 8 GB = 64000000000 bit and the retention is 2 days.
 
 | Quantity | Equation | Value |
 |---|---|---|
@@ -374,8 +375,8 @@ In the demo, the HK rates of the parts that are on in each mode add up to $2000+
 | $G_\mathrm{HK}$ | (2) | $86400\times6160=532224000$ bit |
 | $G_\mathrm{mission}$ | (2) | $86400\times0.05\times5\times10^6=21600000000$ bit |
 | Daily total | (2) | 22132224000 bit (2.77 GB) |
-| $B_\mathrm{req}$ | (3) | 66396672000 bit |
-| $m_\mathrm{store}$ | (4) | $64000000000/66396672000-1=-0.03610$ (violation) |
+| $B_\mathrm{req}$ | (3) | 44264448000 bit |
+| $m_\mathrm{store}$ | (4) | $64000000000/44264448000-1=0.44586$ (ok) |
 
 ### Limits
 

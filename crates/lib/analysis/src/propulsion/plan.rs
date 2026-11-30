@@ -231,20 +231,23 @@ fn written(from: Orbit, delta_v_m_s: f64, m: &ManeuverInput) -> Result<Planned, 
         ));
     }
     let ideal = match m.method {
-        TransferMethod::Impulsive | TransferMethod::FiniteBurn => {
-            Ideal::Impulsive(ImpulsiveTransfer {
-                burns: vec![ImpulsiveBurn {
-                    radius_m: from.apsides.semi_major_axis_m(),
-                    delta_v_m_s,
-                }],
-                coast_s: 0.0,
-            })
-        }
+        TransferMethod::Impulsive => Ideal::Impulsive(ImpulsiveTransfer {
+            burns: vec![ImpulsiveBurn {
+                radius_m: from.apsides.semi_major_axis_m(),
+                delta_v_m_s,
+            }],
+            coast_s: 0.0,
+        }),
         TransferMethod::LowThrust => Ideal::LowThrust(delta_v_m_s),
-        TransferMethod::Propagated => {
-            return Err(invalid(
-                "A written delta_v is used with impulsive or low_thrust (propagated needs an orbit change)",
-            ));
+        method @ (TransferMethod::FiniteBurn | TransferMethod::Propagated) => {
+            let method = if method == TransferMethod::FiniteBurn {
+                "finite_burn"
+            } else {
+                "propagated"
+            };
+            return Err(invalid(&format!(
+                "A written delta_v is used with impulsive or low_thrust, not {method}"
+            )));
         }
     };
     Ok(Planned {

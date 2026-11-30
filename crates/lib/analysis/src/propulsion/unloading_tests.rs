@@ -291,6 +291,18 @@ fn unloading_propellant_goes_to_the_tanks_the_firing_thrusters_name() {
         without.wet_mass.value() + added,
         1e-12,
     );
+    // 同じ推薬のタンクの必要量と余裕には、アンロードの分も入る。
+    let group = &out.groups[0];
+    let required = out.tanks.iter().map(|t| t.loaded.value()).sum::<f64>();
+    let volume = required / 1000.0;
+    close(group.required.value(), required, 1e-12);
+    close(group.required_volume.unwrap().value(), volume, 1e-12);
+    let check = group
+        .checks
+        .iter()
+        .find(|c| c.key == "tank_volume")
+        .unwrap();
+    close(check.margin.unwrap(), 3.0e-3 / volume - 1.0, 1e-12);
     // 主タンクはマヌーバの推薬だけ（RCS のタンクが名指されているので、名指さないスラスタは主タンクから取る）
     let main = out.tanks.iter().find(|t| t.id == "MAIN").unwrap();
     assert_eq!(main.unloading_propellant.value(), 0.0);

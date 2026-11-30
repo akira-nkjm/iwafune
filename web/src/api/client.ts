@@ -30,12 +30,18 @@ function isEnvelope(v: unknown): v is ErrorEnvelope {
 }
 
 /** JSON を送って JSON を受ける。失敗は ApiError にする */
-export async function api<T>(path: string, init?: { method?: string; body?: unknown }) {
+export async function api<T>(
+  path: string,
+  init?: { method?: string; body?: unknown; token?: string },
+) {
+  const headers = new Headers();
+  if (init?.body !== undefined) headers.set("content-type", "application/json");
+  if (init?.token !== undefined) headers.set("authorization", `Bearer ${seg(init.token)}`);
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
       method: init?.method ?? (init?.body === undefined ? "GET" : "POST"),
-      headers: init?.body === undefined ? undefined : { "content-type": "application/json" },
+      headers,
       body: init?.body === undefined ? undefined : JSON.stringify(init.body),
     });
   } catch (e) {
@@ -64,3 +70,8 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
 
 /** パスの 1 区間を URL に入れる */
 export const seg = (s: string) => encodeURIComponent(s);
+
+/** 起動トークンを Cookie に交換するか、既存のセッションを確認する。 */
+export async function openGuiSession(token: string | null) {
+  return api<void>("/session", token === null ? undefined : { method: "POST", token });
+}
