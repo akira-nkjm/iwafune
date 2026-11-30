@@ -20,13 +20,14 @@ env:
 
 # Every job runs on GitHub's runners.
 jobs:
-  # Which parts changed. Pull requests skip the jobs their change cannot affect; pushes to main and develop run everything.
+  # Which parts changed. The browser tests are path-filtered on both pushes and pull requests.
   changes:
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       web: ${{ steps.filter.outputs.web }}
       site: ${{ steps.filter.outputs.site }}
+      e2e: ${{ steps.filter.outputs.e2e }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,16 +37,28 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
         run: |
+          hit() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
           if [ "$EVENT" != "pull_request" ]; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "web=true" >> "$GITHUB_OUTPUT"
             echo "site=true" >> "$GITHUB_OUTPUT"
+            if [[ "$BEFORE" =~ ^0+$ ]]; then
+              files=$(git ls-tree -r --name-only "$AFTER")
+            else
+              if ! git cat-file -e "$BEFORE^{commit}"; then
+                git fetch --no-tags origin "$BEFORE"
+              fi
+              files=$(git diff --name-only "$BEFORE" "$AFTER")
+            fi
+            echo "e2e=$(hit '^(web/|crates/)')" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only "$BASE...$HEAD")
           printf '%s\n' "$files"
-          hit() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
+          echo "e2e=$(hit '^(web/|crates/)')" >> "$GITHUB_OUTPUT"
           # Rust: the crates, the workspace files, the demo data the tests read, and the generated TS types they must match.
           echo "rust=$(hit '^(crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/|fixtures/|web/src/api/gen/|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
           echo "web=$(hit '^(web/|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
@@ -121,6 +134,43 @@ jobs:
         with:
           name: web-dist
           path: web/dist
+
+  e2e:
+    needs: [changes]
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target-wt
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target-wt"
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-failure
+          path: |
+            web/playwright-report
+            web/test-results
 
   # Documentation site (Astro, Starlight): renders docs/. Type-check, lint, unit tests and a build with the link and
   # external-request checks. Deployment is pages.yml (on main only).

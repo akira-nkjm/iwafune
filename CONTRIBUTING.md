@@ -99,4 +99,5 @@ cargo test -p fune-service export_ts   # regenerate the TS types
 cargo run -p fune-cli -- -C fixtures/demo-6u check
 cargo run -p fune-cli -- -C fixtures/demo-6u fmt --check
 pnpm -C web lint && pnpm -C web typecheck && pnpm -C web test && pnpm -C web build
+pnpm -C web e2e                    # real-browser GUI tests (see docs/development.md for setup)
 ```

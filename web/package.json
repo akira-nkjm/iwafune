@@ -11,6 +11,7 @@
     "preview": "vite preview --outDir dist",
     "typecheck": "react-router typegen && tsc -b",
     "test": "vitest run",
+    "e2e": "playwright test --config e2e/playwright.config.ts",
     "brand": "UPDATE_BRAND=1 vitest run src/shell/brand/brand-svg.test.ts",
     "tokens": "UPDATE_TOKENS=1 vitest run src/lib/tone.test.ts",
     "lint": "biome ci .",
@@ -44,6 +45,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
+    "@playwright/test": "1.65.1",
     "@react-router/dev": "8.5.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "26.6.6",

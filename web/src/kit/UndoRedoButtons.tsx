@@ -17,6 +17,7 @@ export function UndoRedoButtons({ labelled = false }: { labelled?: boolean }) {
         size={labelled ? "xs" : "icon-sm"}
         variant="outline"
         title={t.undoTitle}
+        data-testid="undo"
         aria-label={t.undo}
         disabled={!history?.can_undo || step.isPending}
         onClick={() => step.mutate("undo")}
@@ -28,6 +29,7 @@ export function UndoRedoButtons({ labelled = false }: { labelled?: boolean }) {
         size={labelled ? "xs" : "icon-sm"}
         variant="outline"
         title={t.redoTitle}
+        data-testid="redo"
         aria-label={t.redo}
         disabled={!history?.can_redo || step.isPending}
         onClick={() => step.mutate("redo")}

@@ -38,7 +38,10 @@ export function ViewControls3D({
       </ViewToolbar>
       {cube && (
         // ビューキューブ（右下、中心が端から 64 px、対角の半分が約 52 px）の右上
-        <div className="absolute right-2 bottom-[112px] flex items-center">
+        <div
+          data-testid="view-cube-controls"
+          className="absolute right-2 bottom-[112px] flex items-center"
+        >
           <ViewButton label={L.rollLeft} onClick={() => onRoll(-1)}>
             <RotateCcw size={15} aria-hidden />
           </ViewButton>

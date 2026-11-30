@@ -61,6 +61,19 @@ pnpm -C web dev
 
 `http://localhost:5173/?token=local-dev-token` を開きます。Vite は `/api` を `fune gui` に中継します。API のポートを変えるときは、Vite の起動時に `FUNE_API` に API の URL を設定します。固定トークンには英数字と `-_.~` を使えます。HTTP クライアントは `Authorization: Bearer local-dev-token` を送ります。
 
+## GUI のエンドツーエンドテスト
+
+```bash
+pnpm -C web install --frozen-lockfile
+pnpm -C web exec playwright install --with-deps chromium
+pnpm -C web e2e
+```
+
+テストは GUI と `fune` をビルドし、一時ディレクトリにデモプロジェクトを作り、OS が割り当てたポートで CLI の HTTP サーバーを起動します。CLI が表示した URL を開き、終了時にはサーバーを停止して一時プロジェクトを削除します。
+`pnpm -C web e2e --list` はアプリをビルド・起動せずにテストを一覧表示します。
+
+失敗時の HTML レポートは `pnpm -C web exec playwright show-report` で開けます。CI の `e2e` ジョブは `web/` または `crates/` 以下に変更があると実行し、失敗時にはレポートとトレースをアップロードします。
+
 ## ドキュメントのサイト
 
 `site/`（Astro と Starlight）が `docs/` から、ドキュメントのサイトを作ります。`pnpm -C site install --frozen-lockfile` のあと、

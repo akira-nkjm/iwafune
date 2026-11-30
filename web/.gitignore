@@ -1,3 +1,5 @@
 node_modules/
 dist/
 .react-router/
+playwright-report/
+test-results/
