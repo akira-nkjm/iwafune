@@ -20,12 +20,28 @@ export interface Ref {
 /** HTML から参照を集める。 */
 export function extractRefs(html: string): Ref[] {
   const refs: Ref[] = [];
-  const body = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (m) => {
-    // インラインのスクリプトの中身は読まず、src だけ見る。
-    const src = /\bsrc=(["'])(.*?)\1/i.exec(m)?.[2];
+  // インラインのスクリプトの中身は読まず、src だけ見る。正規表現で消すと終了タグの書き方（`</script >` など）で
+  // 取りこぼすので、位置で切り出す。
+  let body = "";
+  let at = 0;
+  const lower = html.toLowerCase();
+  while (at < html.length) {
+    const open = lower.indexOf("<script", at);
+    if (open < 0) {
+      body += html.slice(at);
+      break;
+    }
+    body += html.slice(at, open);
+    const openEnd = html.indexOf(">", open);
+    if (openEnd < 0) break;
+    const src = /\bsrc=(["'])(.*?)\1/i.exec(html.slice(open, openEnd + 1))?.[2];
     if (src) refs.push({ kind: "resource", url: src });
-    return "";
-  });
+    const close = lower.indexOf("</script", openEnd);
+    if (close < 0) break;
+    const closeEnd = html.indexOf(">", close);
+    if (closeEnd < 0) break;
+    at = closeEnd + 1;
+  }
   for (const m of body.matchAll(/<([a-z][a-z0-9-]*)\b([^>]*)>/gi)) {
     const tag = (m[1] ?? "").toLowerCase();
     const attrs = m[2] ?? "";
