@@ -69,7 +69,7 @@ m = C/D-1
 | [CDH](comm.md) | `cdh.data_budget` | S | データの生成とストレージ |
 | [通信](comm.md) | `comm.link_budget` | S | 回線の性能と余裕 |
 | | `comm.visibility` | T | 地上局のパス |
-| | `comm.data_throughput` | T | ダウンリンクの送信可能量と未送信データ |
+| | `comm.data_throughput` | T | ダウンリンクの送信可能量とストレージ要求に対する最大未送信量 |
 | [軌道](orbit.md) | `orbit.decay` | T | 抗力による減衰と軌道維持 |
 | | `orbit.eclipse_season` | T | beta 角と蝕の季節 |
 | | `orbit.geometry` | T | ミッションの幾何 |
@@ -88,7 +88,7 @@ m = C/D-1
 | | `propulsion.thruster_usage` | S | スラスタの作動時間と力積 |
 | | `propulsion.transfer_check` | S | 複数の重力源を考慮した遷移の伝播 |
 | [放射線](radiation.md) | `orbit.total_dose` | S | 部品のトータルドーズ |
-| | `orbit.trapped_dose` | S | 遮蔽の深さに対する捕捉粒子の線量 |
+| | `orbit.trapped_dose` | S | 遮蔽の深さに対する捕捉粒子の線量。微分スペクトルが 2 点で積分できない場合は警告 |
 | | `orbit.trapped_flux` | S | 捕捉粒子のフラックスとフルエンス |
 | [構造](structure.md) | `structure.cone_clearance` | S | プルームと視野のクリアランス |
 | | `structure.external_geometry` | S | 外表面と投影面積 |

@@ -1,6 +1,6 @@
 # Propulsion analyses
 
-The propulsion analyses answer four questions in concept design: how much velocity change (delta-v) the mission needs, what the transfers cost and on which dates, how much propellant must be loaded and whether it fits the tanks, and how the thrusters, the orbit and the mass properties change as the propellant is used.
+The propulsion analyses address these concept-design questions. They show how much velocity change (delta-v) the mission needs, what the transfers cost and on which dates, how much propellant fits in the tanks, and how thruster use, the orbit and mass properties change during the mission.
 
 | ID | Purpose | Main inputs | Main outputs |
 |---|---|---|---|
@@ -71,7 +71,7 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 \tag{2}
 ```
 
-If any maneuver is `propagated`, the solver runs twice. A nominal sequence with the analytic estimate fixes the mass at the start of each propagated maneuver, then the thrust is propagated from that mass and its delta-v, duration and final orbit replace the estimate. The propellant of a propagated maneuver is computed from its propagated delta-v with (1), not taken from the integration.
+If any maneuver is `propagated`, the solver runs twice. A nominal sequence with the analytic estimate fixes the mass at the start of each propagated maneuver, then the thrust is propagated from that mass and its delta-v, duration and final orbit replace the estimate. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant directly from the integration.
 
 ## propulsion.dv_budget — Delta-v budget
 
@@ -250,7 +250,7 @@ With `departure_by = "launcher"` the escape burn is not counted, but $C_3$, $v_\
 
 *The hyperbola turns the excess velocity by $\delta$. The required periapsis radius $r_\mathrm p$ follows from $\delta$ and the two excess speeds.*
 
-A hyperbola turns the velocity by $2\arcsin(1/e)$, $e=1+r_\mathrm pv_\infty^2/\mu$, each side contributing its own half turn. The periapsis radius $r_\mathrm p$ is where the half turns sum to the turn $\delta$ between the incoming and outgoing excess velocities. If $\delta$ exceeds the turn at $r_\mathrm{min}=R+h_\mathrm{min}$, the flyby uses $r_\mathrm{min}$ and charges the chord of the missing angle (a rough cost).
+A hyperbola turns the velocity by $2\arcsin(1/e)$, $e=1+r_\mathrm pv_\infty^2/\mu$, each side contributing its own half turn. The periapsis radius $r_\mathrm p$ is where the half turns sum to the turn $\delta$ between the incoming and outgoing excess velocities. If $\delta$ exceeds the turn at $r_\mathrm{min}=R+h_\mathrm{min}$, the warning reports the infeasible turn. A powered flyby uses $r_\mathrm{min}$ and charges the chord of the missing angle as an estimate of the additional periapsis burn.
 
 ```math
 \delta(r_\mathrm p)=\arcsin\frac1{1+r_\mathrm pv_\mathrm{in}^2/\mu}+\arcsin\frac1{1+r_\mathrm pv_\mathrm{out}^2/\mu},\qquad
@@ -272,13 +272,13 @@ For equal speeds, $r_\mathrm p=(\mu/v_\infty^2)(1/\sin(\delta/2)-1)$ and $\Delta
 
 ### Checks and verdicts
 
-All are warnings.
+A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune check` and the analysis reject it with `finite_burn` or `propagated`. The following checks are warnings.
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `dated_transfer_plane` | — | — | Departure declination above the parking inclination; plane change not counted |
 | `dated_transfer_timing` | — | — | Earlier maneuvers end after `departure` |
-| `swing_by_turn` | — | — | Needed turn exceeds the maximum at the minimum altitude |
+| `swing_by_turn` | — | — | Needed turn exceeds the maximum at the minimum altitude. For a powered flyby, the shortfall is charged at periapsis. For an unpowered flyby, it is reported and left out of the budget. |
 | `swing_by_unpowered` | — | — | Unpowered flyby with an uncounted burn above $10^{-3}$ m/s |
 | `finite_burn_arc` | — | — | Arc over half an orbit, loss not estimated |
 
@@ -564,7 +564,7 @@ How much propellant must be loaded for the design sequence, how much remains unu
 
 The design sequence applies (1) with the margin and the residual (see Common ground), the residual being the fraction $f_\mathrm r$ of the maneuver propellant left in tanks and lines. Propellants are grouped by name; with one name in the design, unnamed thrusters and tanks carry it.
 
-A thruster that names a tank draws all its propellant there (an unknown tank is an error). One that names none draws from the tanks of its propellant that no thruster names (all if all are named), split by volume. The residual is added to each thruster's load, so a tank serving one thruster carries $(1+f_\mathrm r)$ times what it uses. RCS unloading propellant is included only when the RCS thrusters name a tank: the per-leg propellant is split by mass flow $F/v_\mathrm e$ to each thruster's tank, multiplied by $(1+f_\mathrm r)$ and added to the tank load (`unloading_propellant`), so to `loaded_propellant` and `wet_mass`. It is not in `usable_propellant`, `residual_propellant` or the mass sequence. The module comment in `propellant.rs` still says it is not included; the code includes it.
+A thruster that names a tank draws all its propellant there (an unknown tank is an error). One that names none draws from the tanks of its propellant that no thruster names (all if all are named), split by volume. The residual is added to each thruster's load, so a tank serving one thruster carries $(1+f_\mathrm r)$ times what it uses. RCS unloading propellant is included only when the RCS thrusters name a tank: the per-leg propellant is split by mass flow $F/v_\mathrm e$ to each thruster's tank, multiplied by $(1+f_\mathrm r)$ and added to the tank load (`unloading_propellant`), so to `loaded_propellant` and `wet_mass`. It is not in `usable_propellant`, `residual_propellant` or the mass sequence.
 
 For the usable propellant $m_\mathrm u$ of the maneuvers (design mode), the residual $m_\mathrm r$, the unloading load $m_\mathrm{unl}$ (already times $(1+f_\mathrm r)$), and a tank's loaded mass $m_\mathrm{load}$, density $\rho$ and volume $V$:
 
@@ -576,7 +576,7 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 \tag{14}
 ```
 
-`wet_mass` is the start mass $m_0$ (dry plus usable plus residual) plus the unloading load. A propellant group uses the first density among its tanks and the maneuver loads only; each tank uses its own density and the unloading load. Per-tank verdicts need a named tank.
+`wet_mass` is the start mass $m_0$ (dry plus usable plus residual) plus the unloading load. Both the group and tank volume checks include the RCS unloading mass assigned to tanks. A group uses the first available density among its tanks. Each tank uses its own density. Per-tank verdicts apply when a thruster names a tank in the group.
 
 ### Outputs
 
@@ -618,7 +618,6 @@ Default margin 0.10 and residual 0.03, $m_\mathrm d=5.548$ kg, $v_\mathrm e=11\,
 
 - Volume and bulk density are taken as written; there is no ullage, pressurant, temperature or tank shape.
 - Without a named tank, RCS unloading propellant is in no tank and appears only as delta-v in `propulsion.dv_budget`.
-- The group volume check uses the maneuver loads only; unloading enters only the per-tank rows.
 
 ### Verification and source
 
@@ -647,7 +646,7 @@ Does the design sequence use more impulse, firing time or firings than each thru
 
 ### Equations
 
-The analysis uses the design sequence, so every burn carries the delta-v margin. The burn time of a burn is the time to expel its propellant at the thrust $F$ (from (1)), even for a `propagated` maneuver. A firing is one burn of an `impulsive` or `finite_burn` maneuver; a `low_thrust` or `propagated` maneuver counts as one continuous firing. A maneuver without a thruster is not counted for any thruster. For the burns $i$ of a thruster, with propellant $m_{\mathrm p,i}$ and burn time $t_{\mathrm b,i}$:
+For `propagated` maneuvers the analysis uses the integrated firing time and propellant, including the effect of constraints such as sunlight or duty cycle. For other methods it uses the design sequence with the delta-v margin and the burn time from (1). A firing is one burn of an `impulsive` or `finite_burn` maneuver; a `low_thrust` or `propagated` maneuver counts as one continuous firing. A maneuver without a thruster is not counted for any thruster. For the burns $i$ of a thruster, with propellant $m_{\mathrm p,i}$ and burn time $t_{\mathrm b,i}$:
 
 ```math
 T=\sum_it_{\mathrm b,i},\qquad J=FT=\sum_im_{\mathrm p,i}v_\mathrm e,\qquad
@@ -691,7 +690,7 @@ The estimate is cumulative. It does not resolve pulses inside a continuous burn 
 
 ### Verification and source
 
-`propulsion/tests.rs::thruster_usage_against_ratings` checks the sums and the margins. Source: [thruster_usage.rs](../../crates/lib/analysis/src/propulsion/thruster_usage.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs).
+`propulsion/tests.rs::thruster_usage_against_ratings` checks the sums and margins. `propulsion/propagated_tests.rs::thruster_usage_uses_integrated_firing_time_and_propellant` checks a sunlit-only raise against the integrated time and checks impulse from propellant times exhaust velocity. Source: [thruster_usage.rs](../../crates/lib/analysis/src/propulsion/thruster_usage.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs).
 
 ## propulsion.mass_properties — Mass properties with propellant
 

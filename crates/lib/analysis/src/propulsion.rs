@@ -1,5 +1,5 @@
 //! 推進系の解析。マヌーバの列（実行の順）を軌道の遷移の式（`sat_astro::transfer`）とロケット方程式
-//! （`sat_astro::rocket`）で順に計算し、4 つの解析が同じ入力 [`PropulsionInput`] から結果を出す。
+//! （`sat_astro::rocket`）で順に計算し、各解析が同じ入力 [`PropulsionInput`] から結果を出す。
 //!
 //! | モジュール | 責務 |
 //! |---|---|

@@ -530,7 +530,7 @@ $ fune requirement compliance
  ✔                R_BAT_TEMP       The battery shall stay above 0 degC in every analysis case.      ≥ 0 °C   cold_safe, eclipse_worst, hot_imaging   cold_safe · BAT minimum temperature …
  ? not verified   R_DEPLOY         The antenna shall be deployed within 30 minutes after separation.   ≤ 30.0 min   default   no analysis check or budget linked
  …
- ✖                R_STORAGE        The data held on board shall not exceed the OBC storage of 8 GB.   ≤ 8.00 GB   eclipse_worst, hot_imaging   hot_imaging: Total 54.1 GB against limit 8.00 GB
+ ✖                R_STORAGE        The data held on board shall not exceed the OBC storage of 8 GB.   ≤ 8.00 GB   eclipse_worst, hot_imaging   hot_imaging: Total 108 GB against limit 8.00 GB
 17 requirements: 13 ok, 0 warning, 1 violation, 3 not verified
 ```
 
@@ -600,6 +600,8 @@ $ fune maneuver add TCM --category station_keeping --method impulsive --delta-v 
 +method   = "impulsive"
 +delta_v  = { value = 15.0, unit = "m/s" }
 ```
+
+`--delta-v` で `impulsive` と `low_thrust` のマヌーバに ΔV の余裕を直接指定できます。`finite_burn` または `propagated` と組み合わせると、`fune check` と `fune analyze propulsion.maneuvers` の両方でエラーになります。
 
 `--thruster`、`--after`、`--altitude`、`--perigee-altitude`、`--apogee-altitude`、`--inclination`、`--body` は目標を記述します。`fune maneuver set` はマヌーバを置き換え、`rm` は削除し（あとのマヌーバは、その前のマヌーバにつなぎ直されます）、`rename` は名前を変え、`set-window` は日付探索の結果から、天体間の遷移の日付を書きます。
 
@@ -733,7 +735,7 @@ Use --json for the full result
 
 入力が不足しているとき、実行が失敗したとき、チェックが違反のときは、終了コードが 1 になります。入力が不足していると、コマンドは不足している入力を理由つきで 1 つずつ挙げ、それを直す `fune set` コマンドを示します（[チュートリアルのステップ 11](first-satellite.md#11-解析を実行して不足している入力を埋める)）。
 
-バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。
+バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。データバジェットは保持量と保持期間を示します。ハーネスの記録がなく、暫定見積もりの質量が正の場合、質量バジェットはその質量を別の行に示します。
 
 ```console
 $ fune budget power

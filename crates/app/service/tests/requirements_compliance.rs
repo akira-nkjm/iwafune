@@ -87,6 +87,7 @@ fn quantified_cases_are_judged_one_by_one_and_the_worst_decides() {
         "Mass"
     );
     let storage = row(&report, "R_STORAGE");
+    assert_eq!(storage.value.as_ref().unwrap().si, 432_532_224_000.0 * 2.0);
     let by_case: Vec<(Option<&str>, Option<Verdict>)> = storage
         .cases
         .iter()
@@ -128,7 +129,9 @@ fn keys_that_are_not_produced_and_unknown_targets_are_not_verified() {
     );
     write(
         "X_WHOLE",
-        &format!("{head}[verify]\nanalysis = \"cdh.data_budget\"\n"),
+        &format!(
+            "{head}[quantify]\ncases = [\"hot_imaging\"]\n[verify]\nanalysis = \"cdh.data_budget\"\n"
+        ),
     );
     write(
         "X_NONE",
@@ -150,7 +153,7 @@ fn keys_that_are_not_produced_and_unknown_targets_are_not_verified() {
         row(&report, "X_CASE").reason,
         Some(NotVerifiedReason::UnknownTarget)
     );
-    // キーを書かなければ解析の判定全体（データ量は既定のケースで違反）
+    // キーを書かなければ解析の判定全体（データ量は撮像ケースで違反）
     assert_eq!(row(&report, "X_WHOLE").verdict, Some(Verdict::Violation));
     // 判定を出さない解析
     let none = row(&report, "X_NONE");

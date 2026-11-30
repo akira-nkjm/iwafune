@@ -4,9 +4,9 @@ A budget sums one quantity over the whole design and compares it with a limit. T
 
 | Entry point | Purpose | Main inputs | Main outputs |
 |---|---|---|---|
-| `fune budget mass` | Track dry mass and loaded mass | Part masses, counts, growth, loaded propellant | Rows by allocation, dry and wet totals, margins |
+| `fune budget mass` | Track dry mass and loaded mass | Part masses, counts, growth, harness allowance, loaded propellant | Rows by allocation, dry and wet totals, margins |
 | `fune budget power` | Track mode consumption | Mode loads, growth, power allocations | Selected mode, rows by allocation, margin of every mode |
-| `fune budget data` | Track one day of generated data | Data rates, mode shares, data allocations | Daily volume and margin |
+| `fune budget data` | Track stored data | Data rates, mode shares, retention, data allocations | Stored volume, retention and margin |
 | `fune requirement compliance` | Judge requirements | Constraints, verification links, quantified cases | Verdict, decisive check and case for each requirement |
 
 ## Common ground
@@ -37,16 +37,17 @@ How much of the usable limit is taken by the design, how much of each allocation
 |---|---|---|---|---|
 | Mass of a part | $v_i$ | kg | Part attribute `mass` for the case side | required to count (else in `uncounted`) |
 | Mean sunlit power of a part in the mode | $v_i$ | W | Result of [mode load](power.md#powermode_load--mode-power-consumption), unit count included | no value: in `uncounted` |
-| Daily data of a part | $v_i$ | bit | Result of [`cdh.data_budget`](comm.md#cdhdata_budget--data-volume-and-storage), unit count included | — |
+| Stored data of a part | $v_i$ | bit | Daily data from [`cdh.data_budget`](comm.md#cdhdata_budget--data-volume-and-storage) over the retention period, unit count included | Retention of 1 day |
+| Harness allowance fraction | $a$ | 1 | `[harness].allowance` in `budget/policy.toml` | 0 if omitted |
 | Unit count | $n_i$ | 1 | Part `count` (mass only; power and data use 1) | 1 |
-| Growth | $g_i$ | 1 | `[growth]` by part maturity; data and loaded propellant use 0 | 0 |
+| Growth | $g_i$ | 1 | `[growth]` by part maturity; data, the harness allowance and loaded propellant use 0 | 0 |
 | System limit | $L$ | kg, W, bit | Tightest `at_most` requirement with `verify.budget` | none (no system verdict) |
 | System reserve | $s$ | 1 | `[<kind>].system_margin` | 0 |
 | Allocation | $L_j$ | kg, W, bit | `[<kind>.alloc]` entry for row $j$ | optional |
 
 ### Equations
 
-Mass sums the dry mass of the parts. If the design has propulsion, the loaded propellant (`propulsion.propellant`) is a separate row without growth, and a wet total includes it. Power sums the growth-adjusted mean sunlit load in one mode: the case mode, or the mode with the largest total (every mode is shown too). Data sums the daily data of the parts and compares one day of generation with the limit, so the retention time of `cdh.data_budget` does not enter.
+Mass sums the dry mass of the parts and, when there are no harness records, adds a separate harness allowance of $a$ times the counted part mass before growth. If the design has propulsion, the loaded propellant (`propulsion.propellant`) is a separate row without growth, and a wet total includes it. Power sums the growth-adjusted mean sunlit load in one mode: the case mode, or the mode with the largest total (every mode is shown too). The data budget compares the stored volume from `cdh.data_budget` with the usable limit. Each allocation uses its parts’ daily generation multiplied by retention in days.
 
 A part goes to the first of its own allocation, the nearest ancestor assembly with one, its subsystem, and the row `Other`.
 
@@ -71,6 +72,8 @@ Growth is applied once per item, and the system reserve once to the limit, not t
 | `total`, `margin`, `limit`, `system_margin` | kg, W, bit; 1 | $B_\mathrm{g}$, $M$, $L$, $s$ |
 | `rows` | kg, W, bit | Per row: $B$, $B_\mathrm{g}$, allocation, margin, verdict |
 | `mode`, `modes` | W | Mode used by the power budget, and total, usable amount and margin of every mode |
+| `retention` | time | Retention period used for stored data |
+| `harness_allowance` | kg | Separate harness mass row included in dry and wet totals |
 | `propellant` | kg | Loaded propellant, the wet total with margin and verdict, the tanks |
 | `limit_requirement`, `verdict`, `uncounted`, `missing`, `notes` | — | Requirement that set the limit, system verdict, parts left out, missing inputs, notes |
 
@@ -96,14 +99,13 @@ In the demo project, `fune budget mass`, `power` and `data` give the following.
 | Power: largest mode `DOWNLINK` | (1) | 18.72275 W |
 | Power: $U$ (`R_POWER` 24 W, reserve 15 %), $M$ | (1) | $24\times0.85=20.4$ W, 1.67725 W |
 | Power: `comm` row (11.27425 W, allocation 3 W) | (1) | −8.27425 W (violation; system `ok`) |
-| Data: 22132224000 bit (2.766528 GB), $U$ (`R_STORAGE` 8 GB, reserve 20 %), $M$ | (1) | $8\times0.8=6.4$ GB, 3.633472 GB |
+| Data: 2.766528 GB/day for 2 days, $U$ (`R_STORAGE` 8 GB, reserve 20 %), $M$ | (1) | 5.533056 GB stored, 6.4 GB usable, 0.866944 GB margin |
 
 ### Limits
 
-- The budgets only sum values. Peak load, generated power, the battery profile and retained data need the dedicated analyses.
+- The budgets only sum values. Peak load, generated power, the battery profile and the time evolution of the backlog need the dedicated analyses.
 - A mass total depends on the parts that have a mass and on the propellant result.
 - Allocation margins do not include the system reserve.
-- The data budget ignores the retention time.
 
 ### Verification and source
 
@@ -165,13 +167,13 @@ The row verdict is that of the decisive case, and a requirement is not `ok` if a
 
 ### Worked example
 
-The demo reports a violation for on-board storage (`R_STORAGE`).
+The demo includes a storage violation in the all-day imaging case.
 
 | Quantity | Equation | Value |
 |---|---|---|
 | `R_LINK_MARGIN` (`verify.check = "margin"`: `uhf_down`, `s_down`, `uhf_up` at `TOKYO_GS`) | margin order | all `ok`; decisive `uhf_down`, 3.05 dB |
-| `R_STORAGE` (`verify.budget = "data"`, 8 GB), `hot_imaging` data (`MISSION` all day) | — | 54.066528 GB |
-| `R_STORAGE` margin in `hot_imaging` | (1) of the rollup | $8(1-0.20)-54.066528=-47.666528$ GB (−381332224000 bit): violation, the other case is `ok` |
+| `R_STORAGE` (`verify.budget = "data"`, 8 GB), `hot_imaging` data (`MISSION` all day) | 54.066528 GB/day × 2 days | 108.133056 GB stored |
+| `R_STORAGE` margin in `hot_imaging` | (1) of the rollup | $8(1-0.20)-108.133056=-101.733056$ GB (−813864448000 bit): violation, the other case is `ok` |
 | `R_DEPLOY`, `R_MISSION`, `R_THRUST_POWER` | — | `no_link`, `design_input`, input `maneuvers` missing |
 
 ### Limits

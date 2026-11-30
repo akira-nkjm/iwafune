@@ -285,8 +285,32 @@ fn worst_case_table_takes_the_larger_total_and_stops_at_zero() {
             spectra: vec![],
             scope: String::new(),
         },
+        checks: vec![],
     };
     let t = out.worst_case_table();
     assert_eq!(t.len(), 2);
     assert_eq!((t[0].rate.value(), t[1].rate.value()), (5.0, 2.0));
+}
+
+/// 最初の区間に差分が無いと、正の差分が 2 区間あっても積分用の点が足りない。
+#[test]
+fn two_positive_differential_points_after_the_first_interval_warn() {
+    use super::spectrum::spectrum_from_integral;
+    use crate::spec::Verdict;
+
+    let energies = [1.0, 2.0, 3.0, 4.0];
+    let late = spectrum_from_integral(TrappedModel::Ae8Max, &energies, &[6.0, 6.0, 4.0, 0.0]);
+    assert!(late.spectrum.is_none());
+    let check = late.check.unwrap();
+    assert_eq!(check.key, "differential_spectrum");
+    assert_eq!(check.verdict, Verdict::Warning);
+    assert!(check.message.contains("electron spectrum (ae8max)"));
+
+    // 同じ差分が先頭からなら、外挿で 1 点増えて積分できる。粒子が無い場合も警告は不要。
+    let early = spectrum_from_integral(TrappedModel::Ae8Max, &energies, &[6.0, 4.0, 0.0, 0.0]);
+    assert!(early.spectrum.is_some());
+    assert!(early.check.is_none());
+    let empty = spectrum_from_integral(TrappedModel::Ae8Max, &energies, &[0.0; 4]);
+    assert!(empty.spectrum.is_none());
+    assert!(empty.check.is_none());
 }
