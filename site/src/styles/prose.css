@@ -168,7 +168,6 @@
   margin: 0;
   padding: 0.9rem 1rem 1rem;
   border: 1px solid var(--iw-line);
-  border-top: 3px solid var(--iw-accent);
   border-radius: var(--iw-radius-sm);
   background: var(--iw-panel);
   counter-increment: flow;
