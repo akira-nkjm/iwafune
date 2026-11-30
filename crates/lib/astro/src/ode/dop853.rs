@@ -51,8 +51,14 @@ const GROW_LIMIT: f64 = 6.0;
 pub(super) const MAX_REJECTIONS: usize = 50;
 
 /// 受理したときの刻みの縮み率（`h_new = h / 返り値`。PI 制御）。`fac11 = err^expo`、`facold` は直前の誤差。
-pub(super) fn accept_factor(fac11: f64, facold: f64) -> f64 {
-    (fac11 / facold.powf(BETA) / SAFETY).clamp(1.0 / GROW_LIMIT, 1.0 / SHRINK_LIMIT)
+/// 棄却の直後は刻みを拡大しない。
+pub(super) fn accept_factor(fac11: f64, facold: f64, after_rejection: bool) -> f64 {
+    let min = if after_rejection {
+        1.0
+    } else {
+        1.0 / GROW_LIMIT
+    };
+    (fac11 / facold.powf(BETA) / SAFETY).clamp(min, 1.0 / SHRINK_LIMIT)
 }
 
 /// 棄却したときの刻みの縮み率（`h_new = h / 返り値`）。
@@ -225,7 +231,6 @@ pub(super) fn integrate_at<S: OdeState>(
     let mut k0 = f(t, &y);
     let mut h = initial_step(cfg, f, t0, &y, &k0, t_end - t0);
     let mut facold = 1e-4_f64;
-    let mut last_rejected = false;
     let mut rejections = 0usize;
     let expo = error_exponent();
     for _ in 0..cfg.max_steps {
@@ -242,8 +247,8 @@ pub(super) fn integrate_at<S: OdeState>(
         let (mut step, err) = try_step(cfg, f, t, &y, &k0, h)?;
         let fac11 = err.powf(expo);
         if err <= 1.0 {
-            let fac = accept_factor(fac11, facold);
-            let mut h_next = (h / fac).min(cfg.max_step);
+            let fac = accept_factor(fac11, facold, rejections > 0);
+            let h_next = (h / fac).min(cfg.max_step);
             facold = err.max(1e-4);
             let t_new = if h == remaining { t_end } else { t + h };
             if idx < times.len() && times[idx] <= t_new {
@@ -261,10 +266,6 @@ pub(super) fn integrate_at<S: OdeState>(
             k0 = step.k[N_STAGES].clone();
             y = step.y1;
             t = t_new;
-            if last_rejected && h_next > h {
-                h_next = h;
-            }
-            last_rejected = false;
             rejections = 0;
             h = h_next;
         } else {
@@ -274,7 +275,6 @@ pub(super) fn integrate_at<S: OdeState>(
                     "DOP853 cannot meet the tolerance (t = {t})"
                 )));
             }
-            last_rejected = true;
             h /= reject_factor(fac11);
         }
     }

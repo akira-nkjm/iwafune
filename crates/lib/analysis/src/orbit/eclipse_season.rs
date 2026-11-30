@@ -144,6 +144,7 @@ fn shadow_durations(
     sun: sat_astro::math::Vec3,
     model: ShadowModel,
 ) -> Result<(f64, f64), AnalysisError> {
+    // 積分窓はケプラー周期。J2 を含む平均近点角の 1 周とは、低軌道で数秒ずれる。
     let period = orbit.period_s();
     ensure_positive("period", period)?;
     let times = sample_times(period, shadow_step_s(period))?;

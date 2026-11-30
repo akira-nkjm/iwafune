@@ -430,7 +430,7 @@ B_m=g_0\max_k|n_{l,k}|\sum_i M_{i,\mathrm{sub}}h_i,\\
 |---|---|---|---|
 | `interface:<mount>` | 最小の $\mathrm{MS}$ | 余裕が負 | —（幅は 0） |
 
-有限の余裕がない（許容値がないか、荷重が 0）ときは `ok` で、文は "No allowable values" です。取付部の項目がない取付部には検査がありません。設計経路では `fastener_allowable` を設定すると全取付部に項目があり、設定しなければどの取付部にもありません。
+有限の余裕がないときは `ok` です。設定された許容値に対応する荷重がすべて 0 なら "Zero load for all supplied allowable values"、許容値の設定がなければ "No allowable values" と表示します。取付部の項目がない取付部には検査がありません。設計経路では `fastener_allowable` を設定すると全取付部に項目があり、設定しなければどの取付部にもありません。
 
 ### 計算例
 

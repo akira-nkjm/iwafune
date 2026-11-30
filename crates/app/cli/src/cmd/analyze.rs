@@ -228,6 +228,9 @@ fn print_budget(b: &BudgetView, out: &Out) {
         query::english(&b.label, b.label_en.as_deref())
     ));
     println!("{}", out.dim(format!("{}{case}{mode}", b.analysis)));
+    if let Some(retention) = &b.retention {
+        println!("{}", out.dim(format!("Retention {}", retention.display)));
+    }
     let Some(total) = &b.total else {
         out.fail(format!("Missing inputs ({})", b.missing.len()));
         print_missing(&b.missing, out);
@@ -246,13 +249,23 @@ fn print_budget(b: &BudgetView, out: &Out) {
             opt_cell(&r.margin),
         ]);
     }
-    if let Some(BudgetPropellant::Counted { loaded, .. }) = &b.propellant {
-        // 推薬は成長余裕を掛けず、配分の行でもない
+    let propellant = match &b.propellant {
+        Some(BudgetPropellant::Counted { loaded, .. }) => Some(loaded),
+        _ => None,
+    };
+    // ハーネスの暫定見積もりと推薬は成長余裕を掛けず、配分の行でもない。
+    for (name, mass) in [
+        ("Harness allowance", b.harness_allowance.as_ref()),
+        ("Propellant", propellant),
+    ]
+    .into_iter()
+    .filter_map(|(name, mass)| Some((name, mass?)))
+    {
         t.row(vec![
             C::Text(String::new()),
-            C::Strong("Propellant".into()),
-            C::Num(loaded.display.clone()),
-            C::Num(loaded.display.clone()),
+            C::Strong(name.into()),
+            C::Num(mass.display.clone()),
+            C::Num(mass.display.clone()),
             C::Dim("—".into()),
             C::Dim("—".into()),
         ]);

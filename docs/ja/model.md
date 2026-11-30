@@ -280,7 +280,7 @@ AP-8/AE-8 のデータファイルは設計に含まれません。無ければ�
 
 `orbit.trapped_dose` は `AnalysisArea::Condition(ConditionTopic::Orbit)` です。軌道平均の AP-8/AE-8 のスペクトルを、SHIELDOSE-2 でアルミニウム遮蔽の後ろのシリコンの線量率に変換します。太陽極小と極大について、ケースごとに、アルミニウムの厚さ → 陽子、電子、制動放射、合計（SI の線量率。年あたりで表示）の表を作ります。
 入力は `orbit.trapped_flux` と同じ（設計の軌道の 1 日分。ケースの β が適用されます）で、任意の `thicknesses`、`geometry`（既定は中実のアルミニウム球の中心）、`nuclear`（既定は無し）が加わります。設計の設定も部品のデータもなく、出力の `used` が使ったものを記録します。扱うのは捕捉粒子だけです。
-データファイル（`fune data fetch radiation`）が無ければ入力不足です。`orbit.total_dose` は、自前の環境の表を持たない区間にこの表を使います（上記）。方法、幾何の正規化（球の係数 2）、限界、検証は [trapped-radiation.md](trapped-radiation.md) にあります。
+正の差分が先頭の区間より後から始まり、微分スペクトルが 2 点だけの場合は、その粒子の線量を除外したことを `differential_spectrum` の警告で報告します。データファイル（`fune data fetch radiation`）がなければ入力不足です。`orbit.total_dose` は、自前の環境の表を持たない区間にこの表を使います（上記）。方法、幾何の正規化（球の係数 2）、限界、検証は [trapped-radiation.md](trapped-radiation.md) にあります。
 
 #### 大気抵抗による高度減衰と軌道維持（`orbit.decay`）
 
@@ -1112,6 +1112,9 @@ default_case = "hot_imaging"
 
 - `data_downlink`（任意）は1 日のデータ量（`comm.data_throughput`）に数えるレートのダウンリンクを名指します。省略すると、名前順の最初のダウンリンクを使います。
   ほかのダウンリンクは数えず、解析はその名前を通知として報告します。`check` は、名前がリンクでなければエラー（`ref.link`）、リンクがダウンリンクでなければエラー（`setting.link_direction`）を報告します。
+- `usable_pass_fraction`（任意、0 から 1）は、パスのうちデータの送信に使える割合です。解析の既定値は 1 です。
+- `initial_backlog`（任意、Information）は、解析開始時点で未送信のデータ量です。解析の既定値は 0 です。
+  `storage` 判定は、最大未送信量と `verify.budget = "data"` を持つ最も厳しい `at_most` 要求を比べます。
 - `antenna`（任意。リンクごと）は、機体のアンテナを持つ部品です。その `antenna_gain` 属性を、そのリンクの機体側の利得として使います。
   省略すると、トランシーバ自身の `antenna_gain` を使います。`antenna_gain` を持たない部品はその部品を名指した入力不足として報告されます。`check` は、部品が無ければエラー（`ref.part`）を報告し、
   部品の名前を変えると、`part` とともに `antenna` も書き換えます（どちらも参照の索引 `Design::references` から）。
@@ -1127,7 +1130,7 @@ antenna   = "S_PATCH"
 band      = "s_band"
 ```
 
-両方のキーはほかの設定と同じ `SetSetting` で設定します。たとえば `fune set analysis.comm.data_downlink s_down` です。
+設定例は `fune set analysis.comm.usable_pass_fraction 0.8` と `fune set analysis.comm.initial_backlog "250 MB"` です。
 
 リンクは、`fune set` で 1 つのフィールドずつ作ることはできません。`direction`、`part`、`band` の無いリンクは読み込めないからです。リンクには専用の Op があります（すべて Op を通るので、手でファイルを書く必要はありません）。
 
@@ -1348,7 +1351,7 @@ payload_mass_by_c3 = { at = [0.0, 10.0, 20.0, 30.0], at_unit = "km^2/s^2", value
 
 - 質量: 打ち上げ質量 = 部品の質量 × 員数 × (1 + 成長の余裕) の和 + 積載した推進剤（`propulsion.propellant`。推進系があるとき）を、質量の限度と比べます。
   ロンチャが日付つきの遷移の出発の噴射を担うとき（§7.7）、積載した推進剤にはその噴射が含まれないので、打ち上げ質量は**投入時の質量**です（ロンチャが出発の漸近線に投入する機体）。
-  これは、推進剤を含む質量バジェットの合計と同じ質量です。部品の行は質量バジェットの行（`fune_projection::parts::mass_budget_items`）で、成長の余裕は `budget_rollup` が 1 度だけ適用し、推進剤は成長の余裕のない 1 行です。
+  部品と推進剤の集計は質量バジェットと共通です。ハーネスの暫定見積もりは質量バジェットだけに加えます。部品の行は質量バジェットの行（`fune_projection::parts::mass_budget_items`）で、成長の余裕は `budget_rollup` が 1 度だけ適用し、推進剤は成長の余裕のない 1 行です。
   判定はこの成長を含む質量を使います。素の和（成長の余裕なし）も報告し（`bare_mass`）、判定文は両方を示します（`Launch mass with growth allowance … (bare …) (limit … from …)`）。
   バジェットのシステムマージンは適用しません（バジェット自身の限度を下げるものです。打ち上げの限度はそのまま比べます）。
   限度は**すべての**候補の中で最も厳しいものです。スカラのカタログの値 `max_payload_mass`（ディスペンサのもの、なければロンチャのもの）、遷移の C3 での能力曲線（適用されるとき。上記。ディスペンサの曲線、なければロンチャの曲線）、
@@ -1750,7 +1753,7 @@ from.note   = "Rough estimate from the 3D layout"
 
 - ネットが「論理的な接続」であるのに対し、ハーネスは「実際の電線」です。1 つの束に複数のネットを載せられます。
 - 質量（長さ × 電線の単位長さあたりの質量 × 芯数）と電圧降下（電流 × 抵抗）は、区間ごとに計算します。電流はモードの消費電力とレール電圧から導きます。
-- 概念設計の初期には、ハーネスのファイルを書く必要はありません。そのあいだは`budget/policy.toml` の余裕の割合を代わりに使います。
+- ハーネスの記録がない間、質量バジェットでは、成長余裕を加える前に集計した部品の乾燥質量に `budget/policy.toml` の `[harness].allowance` を掛けます。見積もった質量は別の行に示し、乾燥と推薬込みの合計に含めます。
 
 ### 7.5 よくある操作で変わるファイル
 
@@ -1813,7 +1816,7 @@ delta_v  = { value = 15.0, unit = "m/s" }
 - 同じマヌーバのエンティティです。`after` で並びの中の位置を取り、名指すスラスタを噴射し、`propulsion.maneuvers`、`propulsion.dv_budget`、`propulsion.propellant`、`propulsion.thruster_usage`、`propulsion.mass_properties` は、ほかのマヌーバと同じように数えます
   （その時点の質量でのロケット方程式による推進剤、ΔV のマージン、`category` のバジェットの行）。軌道は変わらないので、それ以降のマヌーバは同じ軌道を見ます。
   `impulsive` は 1 回の噴射（有限噴射の損失なし）、`low_thrust` は連続噴射（遷移時間は噴射時間）です。スラスタが無ければ ΔV だけを数えます（注記 `no_thruster`）。結果は注記 `written_delta_v` を持ちます。
-- `[target]`、`via_altitude`、`[transfer]` とは組み合わせられません（`maneuver.delta_v_conflict`。エラー）。それらは軌道変更から ΔV を計算するからです。`finite_burn` と `propagated` は軌道が必要です（`maneuver.delta_v_method`。エラー）。
+- `[target]`、`via_altitude`、`[transfer]` とは組み合わせられません（`maneuver.delta_v_conflict`。エラー）。それらは軌道変更から ΔV を計算するからです。`finite_burn` と `propagated` には軌道変更が必要です。直接書いた `delta_v` と組み合わせると、`fune check`（`maneuver.delta_v_method`）と推進解析の両方でエラーになります。
   負の値や有限でない値はエラーで（`maneuver.delta_v_negative`）、単位は速度でなければなりません（`unit.dimension`）。繰り返しの回数はありません。余裕分ごとに 1 つのマヌーバを書きます（または合計を書きます）。
 - `fune maneuver add|set ... --delta-v "15 m/s"` で編集します（GUI のマヌーバのダイアログにも同じフィールドがあります。`set` はマヌーバ全体を書き換えるので、フラグを省くと削除されます）。
 
@@ -1892,7 +1895,7 @@ arrival   = "2029-09-25T00:00:00Z"
     - `min_altitude` は、天体の赤道半径の上の最小の近点高度です。正でなければならず（`maneuver.flyby_altitude`。表面以下の近点は決して受け付けません）、省略すると、天体の種類ごとの慣例が適用されます（`transfer::default_min_altitude_m`。唯一の場所）。
       金星、地球、火星は 300 km（感知できる大気と航法の不確かさの外）、水星は 200 km（大気なし）です。**巨大惑星には慣例がありません**（放射線帯、リング、大気の深さが異なるため）。省略するとエラーなので、高度を書いてください。これらは概念設計の慣例で、ミッションの値ではありません。
     - δ が最小高度での最大の転向を超えるとき、フライバイはこのモデルでは**この日付では不可能**です。結果は `feasible = false` と、必要な近点半径と高度（最小より低い、表面より低いこともある）、警告 `swing_by_turn` を持ちます。
-      近点での噴射は最小の半径で取り、不足する転向 `δ − δ_max` は弦 `2 |v∞out| sin(Δ/2)`（出る超過速度の変化）として請求するので、総 ΔV は今も各部分の和です。これは、最適化した解ではなく、費用の簡単な見積もりです。
+      動力ありの場合は最小半径で噴射し、不足する偏向 `δ − δ_max` の弦 `2 |v∞out| sin(Δ/2)`（出る超過速度の変化の見積もり）を近点の噴射に加えます。動力なしの場合は偏向を実現できないと警告し、不足分をバジェットから外します。
     - `powered = false` は、フライバイを無動力と宣言します。近点での噴射は数えません（速度が `1e-3 m/s` を超えて違うときは、`swing_by_unpowered` が警告します）。
     - 遷移の総 ΔV = 出発の噴射（`departure_by = "launcher"` でなければ）+ フライバイの噴射 + 捕獲の噴射です。フライバイの噴射は出発と捕獲のあいだのマヌーバの噴射で（中心天体 = フライバイの天体、`v_inf` = 入る超過速度）、バジェット、推進剤、スラスタの使用、質量の解析が、ほかの噴射と同じように数えます。
       有限噴射の遷移時間はそれらを無視します（飛行の途中にあるため）。注記 `swing_by` は、フライバイがパッチト・コニックスであることを述べます。フライバイは**瞬間的**です。フライバイ天体の影響圏の中にいる時間と双曲線の弧はモデル化しません。
@@ -1926,7 +1929,7 @@ arrival   = "2029-09-25T00:00:00Z"
     すべての日付はdv バジェットと同じソルバを通ります（マヌーバの写しに日付を書いた `plan::plan`。ランベルトの連鎖、フライバイの幾何、噴射。2 つ目のランベルトやフライバイのルーチンはありません）。そのため、報告された点の日付をマヌーバに書くと、`propulsion.maneuvers` と `propulsion.dv_budget` は同じ数値を報告します（出発の噴射 + フライバイの近点の噴射 + 捕獲の噴射。有限噴射の損失なし）。
     **格子は今も出発 × 到着**で、軸と層は同じです（そのため、直接の遷移の出力はバイト単位で変わりません。下の新しいフィールドは、フライバイが無ければ省かれます）。フライバイのある遷移では、各格子のセルは、**その出発と到着について ΔV を最小にするフライバイの日付での**値を持ちます。
     - 「セル」: フライバイの日付は出発と到着の日付のあいだの等間隔の格子（フライバイ 1 つで 24 点、2 つで順に 14 点、3 つで 10 点）と、書かれたフライバイの日付で初期化し、フライバイの日付だけを動かすコンパス探索が、最良の実行可能な初期値を絞り込みます（刻みを 4 回半分にします）。実行可能な日付だけを保ちます。
-    - 「実行可能」: すべてのフライバイが最小高度で超過速度を転向できなければなりません（フライバイの結果の `feasible`。モデルは、実行不可能な日付では不足する転向を ΔV として請求しますが、探索はそれらを除外します）。実行可能なフライバイの日付が無いセルは値を持ちません。結果は、除外した解の数（`flyby_search.infeasible_solves`）、実行可能な日付が無いセル（`infeasible_cells`。解が失敗しなければ `evaluated_cells = solved_cells + infeasible_cells`）、すべての連鎖の解（`chain_solves`）を数えます。`powered = false` と宣言したフライバイは、ΔV に近点での噴射を数えず（バジェットと同じ）、報告する ΔV は今もバジェットが数えるとおりです。しかし探索は、その噴射（`FlybyPass::powered_dv_m_s`。バジェットの `swing_by_unpowered` の検査が読む量）を目的関数に加えて日付を**選ぶ**ので、噴射の費用がただ払われない日付ではなく、弾道の日付（入りと出の超過速度が等しい）に向かいます。無動力のフライバイでは、絞り込みはその目的関数で続き、日付の刻みは 1 s まで下がります（`set-window` が書く日付の分解能。日付は全体を通して整数の秒なので、書かれたファイルは、報告された最小と残差を正確に再現します）。絞り込みの開始ごとに 3000 回の評価以内です。`flyby_search.unpowered_residual` は、最小での、数えられていない残りの噴射です。注記 `unpowered_flyby_not_ballistic` は、最良の点でも弾道のしきい値（`BALLISTIC_DV_M_S`。バジェットのもの）を超えるときだけ現れ、そのとき `propulsion.maneuvers` は、書かれた日付について `swing_by_unpowered` を警告します。テストケース: 最小は、3.4 km/s の数えられていない噴射を持つ 6.92 km/s（ΔV だけ）から、5.5e-5 m/s が残る 7.95 km/s になりました（連鎖の解が約 2 500 回増え、合計 57 000）。そのため `set-window` のあと、バジェットは `swing_by_unpowered` を出しません。動力つきのフライバイと直接の遷移は影響を受けません（目的関数は ΔV です）。注記 `written_flyby_infeasible` は、書かれた日付のフライバイが十分に転向できないことを示します。
+    - 「実行可能」: すべてのフライバイが最小高度で超過速度を転向できなければなりません（フライバイの結果の `feasible`。探索では動力の有無にかかわらず、実現できない日付を除外します）。実行可能なフライバイの日付が無いセルは値を持ちません。結果は、除外した解の数（`flyby_search.infeasible_solves`）、実行可能な日付が無いセル（`infeasible_cells`。解が失敗しなければ `evaluated_cells = solved_cells + infeasible_cells`）、すべての連鎖の解（`chain_solves`）を数えます。`powered = false` と宣言したフライバイは、ΔV に近点での噴射を数えず（バジェットと同じ）、報告する ΔV は今もバジェットが数えるとおりです。しかし探索は、その噴射（`FlybyPass::powered_dv_m_s`。バジェットの `swing_by_unpowered` の検査が読む量）を目的関数に加えて日付を**選ぶ**ので、噴射の費用がただ払われない日付ではなく、弾道の日付（入りと出の超過速度が等しい）に向かいます。無動力のフライバイでは、絞り込みはその目的関数で続き、日付の刻みは 1 s まで下がります（`set-window` が書く日付の分解能。日付は全体を通して整数の秒なので、書かれたファイルは、報告された最小と残差を正確に再現します）。絞り込みの開始ごとに 3000 回の評価以内です。`flyby_search.unpowered_residual` は、最小での、数えられていない残りの噴射です。注記 `unpowered_flyby_not_ballistic` は、最良の点でも弾道のしきい値（`BALLISTIC_DV_M_S`。バジェットのもの）を超えるときだけ現れ、そのとき `propulsion.maneuvers` は、書かれた日付について `swing_by_unpowered` を警告します。テストケース: 最小は、3.4 km/s の数えられていない噴射を持つ 6.92 km/s（ΔV だけ）から、5.5e-5 m/s が残る 7.95 km/s になりました（連鎖の解が約 2 500 回増え、合計 57 000）。そのため `set-window` のあと、バジェットは `swing_by_unpowered` を出しません。動力つきのフライバイと直接の遷移は影響を受けません（目的関数は ΔV です）。注記 `written_flyby_infeasible` は、書かれた日付のフライバイが十分に転向できないことを示します。
     - 「最小」: ΔV が最小の格子の（最大 6 個の）局所最小から、**すべての**日付にわたる探索（格子の間隔から 1 時間までの刻みでの 3ⁿ−1 の近傍にわたるコンパス、次に種つきのランダムな仕上げ、最後のコンパス）が、出発のウィンドウと飛行時間の範囲の内側で、それぞれを絞り込みます。`minimum_delta_v` は最良の結果です（格子の最小を決して上回らず、`flyby_dates` つき）。`minimum_c3` は格子のセルのうち C3 が最小のもの（絞り込まれません）。`written` は、書かれたフライバイの日付を含めて、書かれた日付で評価します。探索は決定論的です（固定の種）。絞り込みが評価の限度に達すると、注記 `refinement_incomplete` が現れます。
     - 「既定」: 各セルが内側の探索を走らせるので、軸の刻みは 100 ではなく 60（フライバイ 1 つ）、36（2 つ）、20（3 つ）です（設定 `departure_steps` と `arrival_steps` は今も上書きします。格子点の数の上限は 250 000 ではなく 10 000）。飛行時間の範囲は**書かれた**飛行時間の 0.5 から 1.5 倍です（2 つの端の天体のホーマンの時間は、ほかの惑星を通る飛行について何も言いません）。出発のウィンドウは従来どおりです（2 つの端の天体の 1 会合周期で、書かれた出発日を中心とします）。
     - 「費用」（テストケース、地球、金星、火星、解析的な暦、デバッグビルドで測定）: 既定の 60 × 60 の格子でフライバイ 1 つは、連鎖の解が約 55 000（1.6 s、リリースで 0.8 s）、36 × 36 でフライバイ 2 つ（金星、地球）は約 106 000 の解（4.4 s、リリースで 2.3 s）です。費用は飛行時間の範囲内のセルの数に、セルあたり約 40（フライバイ 1 つ）から 130（2 つ）の解を掛け、さらに絞り込みのための約 12 000 から 20 000 の解を加えたものになります。
@@ -1941,7 +1944,7 @@ arrival   = "2029-09-25T00:00:00Z"
   名前の変更でまとめて書き換えられます（RenamePart、RenameMode）。マヌーバを削除すると、その後のマヌーバは、削除したマヌーバの前のものにつなぎ直されます。
 - `propagated` は、推力を加えて軌道を伝播します（`sat_astro::orbit::propagate_powered`。力は最初の軌道の伝播方法に合わせ、
   質量は推進剤の流量で減ります）。目標の平均軌道長半径と傾斜角に達するまで噴射し、ΔV、継続時間、噴射時間、推進剤、最終の軌道を出力します
-  （`propulsion.maneuvers` の `propagation`）。スラスタが必要です（なければ入力不足）。近地点と遠地点の目標は、低推力と同じく、軌道長半径の円で近似します。
+  （`propulsion.maneuvers` の `propagation`）。`propulsion.thruster_usage` は、この噴射時間と推薬を定格と比べます。スラスタが必要です（なければ入力不足）。近地点と遠地点の目標は、低推力と同じく、軌道長半径の円で近似します。
 - マヌーバは最初の軌道の epoch で始まり、次のマヌーバは前のマヌーバの終わりの直後に始まります（待ち時間は、フェーズ #9 で加えられます）。
   この順序の「いつ、どの軌道で」は `propulsion.orbit_history` が与えます。数値的に伝播するマヌーバがあるとき、`orbit.eclipse_season`
   （とそれを使う `power.sizing`）は、この履歴から各サンプルの日の軌道を引きます（無ければ最初の軌道を保ちます）。
@@ -1954,7 +1957,7 @@ arrival   = "2029-09-25T00:00:00Z"
     （すべてが名指されているときは、その推進剤のすべてのタンクから、体積に応じて）。タンクを名指す RCS のスラスタはフェーズのアンローディングの推進剤（上の `m = m_day · T`。同時に噴射するので、最悪の方向に噴射するスラスタのあいだに、推進剤の流量 `F / (Isp · g₀)`（`sat_astro::rocket`）で分けます。それに残りの割合を加えます）を、そのタンクに持ち込みます。
     タンクが名指されなければ、0.9.0 と同じく、どのタンクの外にも残ります。
   - `propulsion.propellant` は `tanks`（タンクごとに 1 行。タンク部品の順）を得ます。`maneuver_propellant`、`unloading_propellant`、`loaded`（その和）、`volume`、`required_volume`、`capacity`（体積 × 密度）、`volume_margin`、
-    そこから引くスラスタ（`thrusters`）、スラスタがそれを名指すか（`named`）、どれかのタンクが名指される推進剤では、タンクごとの `tank_volume` の検査です。`loaded_propellant` と `wet_mass` は合計のままで、
+    そこから引くスラスタ（`thrusters`）、スラスタがそれを名指すか（`named`）、どれかのタンクが名指される推進剤では、タンクごとの `tank_volume` の検査です。推薬の種類ごとの `tank_volume` 検査でも、タンクに割り当てたアンロードの推薬を含めます。`loaded_propellant` と `wet_mass` は合計のままで、
     `unloading_propellant`（RCS のスラスタがタンクを名指さなければ 0）だけ増えます。`usable_propellant` と `residual_propellant` は、マヌーバの量のままです。アンローディングの推進剤は、マヌーバの並びのあとに加えます（ロケット方程式はそれを質量として運びません）。
   - 質量バジェットの推進剤の行（`BudgetView.propellant.tanks`、`fune budget mass`）は、タンクごとに、同じ積載した推進剤と体積のマージンを一覧します。`propulsion.mass_properties` は、各タンクの積載した推進剤を、そのタンク部品の重心に置きます
     （使ったあとは、その残りの割合）。
@@ -2072,6 +2075,8 @@ check    = "range_low:BAT:operating"
 | `power.energy_balance` / `dod` | `at_most`、Dimensionless | 電池の許容 DoD（`power.sizing` も）。**必須**: 無ければ解析は入力不足を報告します |
 | `comm.link_budget` / `margin` | `at_least`、Dimensionless（dB） | リンク × 局ごとの必要なマージン（`comm.data_throughput` は、ダウンリンクの局のうち最も厳しいものを使います）。無ければ解析の既定（3 dB）が適用されます |
 | `comm.link_budget` / `pfd` | `at_most`、Dimensionless（dB） | ダウンリンクの PFD の限度。無ければ PFD の検査はしません |
+| `aocs.sensor_fov` / `intrusion:<sensor>` | `at_most`、Dimensionless | センサの、全天体を合わせた侵入の割合の上限（0 から 1）。`intrusion` は全センサに適用されます。上限がなければ、侵入の割合が正のときに警告します |
+| `aocs.sensor_fov` / `intrusion:<sensor>:<body>` | `at_most`、Dimensionless | 天体 1 つ（`sun`、`earth_limb`、`moon`）だけの侵入の割合の上限。`intrusion:<sensor>` の要求は各天体にも効きます |
 | `aocs.slew_time` / `slew_time` | `at_most`、Time | 必要なスルーの時間。無ければ検査はしません |
 | `orbit.decay` / `max_lifetime` | `at_most`、Time | 寿命の限度。無ければ検査はしません |
 | `structure.modal_estimate` / `lateral`、`axial` と `structure.launch_fit` / `frequency:lateral`、`frequency:axial` | `at_least`、Frequency | 必要な固有振動数。要求は、どちらの解析に対しても検証できます。その値は**両方の**限度の候補です（選ばれたロンチャとディスペンサの最小を厳しくするだけ。§5.6。大きいほうが適用され、`structure.launch_fit` はどちらかを名指します）。デモには梁が無いので、要求は `structure.launch_fit`（有限要素のモードで判定。§5.6）に対して検証します。`structure.modal_estimate` に対しては「not verified」のままです |
@@ -2245,7 +2250,7 @@ modified      = 0.10
 new           = 0.20
 
 [harness]
-allowance = 0.05         # fraction allowed for subsystem mass while harness/ does not exist
+allowance = 0.05         # fraction of bare dry parts mass while there are no harness records
 ```
 
 配分のキーは系の ID か部品の ID です。系のディレクトリがまだ存在しなくても、配分はできます。組立品（`SAP_PX`）のような部品にも配分できますが、任意のフォルダの ID は受け付けません。
@@ -2253,13 +2258,15 @@ allowance = 0.05         # fraction allowed for subsystem mass while harness/ do
 **バジェットの限度は要求が持ちます**: `verify.budget = "<kind>"` の `at_most` の要求です（§7.9。複数なら最小が適用されます）。古い `limit` キーはもう読まず、`fune check` が報告します（`setting.moved_to_requirement`）。
 そのような要求が無い種類について、`fune check` は警告「limit not set」（`budget.limit_unset`）を出し、限度に対して判定せず、現在の合計を返します。バジェットのビューは限度を決めた要求を名指します（`limit_requirement`）。`fune init` は質量の限度を設定せず、SAFE モードに表示名を埋め込みません。
 
+**データバジェットの保持量。** データバジェットと `cdh.data_budget` は、どちらも `analysis/cdh.toml` の `retention` に指定した期間に生成される量を求めます。`fune set analysis.cdh.retention "2 d"` で設定します。既定値は 1 日です。バジェットは使った保持期間（`retention`）を示し、要求の上限からシステム余裕を引いた量と保持量を比べます。適合表は指定されたケースごとのバジェットの合計を使います。
+
 **質量バジェットの推進剤**: 質量バジェット（`fune budget mass`、`GET /budgets/mass`、概観の質量バジェット）は、部品の乾燥質量の行のあとに「Propellant」の行を出力します。
 その値は、推進解析 `propulsion.propellant` が積載する推進剤（余裕を含めて使う部分 + 残りの部分）だけから取り、成長マージンは適用せず、
-配分の行にもしません。合計は乾燥（`total`。部品だけ）と推進剤つき（`propellant.wet.total` = 乾燥 + 推進剤）の両方を与え、両方を
+配分の行にもしません。合計は乾燥（`total`。部品とハーネスの暫定見積もり）と推進剤つき（`propellant.wet.total` = 乾燥 + 推進剤）の両方を与え、両方を
 上限 × (1 − システムマージン) と比べます（判定は同じ `budget_rollup` を使います）。推進系（マヌーバ、または役割 `propulsion_thruster` や `propellant_tank` の部品）が無ければ、行は出力されず、理由 `no_propulsion` が返ります。
 推進の入力が不足していれば `missing`（足りない入力つき）、解析が失敗すれば `failed`（文言は CLI と Web にあります）です。`fune budget mass` は、推進剤つきの合計が違反なら、終了コード 1 で終わります。概観の質量マージンのカードは、推進剤が数えられるとき、推進剤つきの
 マージン、判定、充填率を示し、フッタに乾燥と推進剤つきの両方の合計を加えます。推進解析の乾燥質量（`analysis.propulsion.dry_mass`、無ければ部品の合計）には
-成長マージンが含まれないので、推進剤つきの合計は`propulsion.propellant` の `wet_mass` より成長マージンの分だけ大きくなります。
+成長マージンが含まれないので、推進剤つきの合計は`propulsion.propellant` の `wet_mass` より成長余裕とハーネスの暫定見積もりの分だけ大きくなります。
 
 ## 9. Derived の出力先
 

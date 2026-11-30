@@ -136,8 +136,8 @@ pub(super) fn integrate_segment<S: OdeState>(
             continue;
         }
         stats.accepted += 1;
+        let h_next = (h / accept_factor(fac11, facold, rejections > 0)).min(cfg.max_step);
         rejections = 0;
-        let h_next = (h / accept_factor(fac11, facold)).min(cfg.max_step);
         facold = err.max(1e-4);
         let t_new = if h == remaining { t1 } else { t + h };
         if event(t_new, &step.y1) <= 0.0 {
@@ -180,6 +180,24 @@ mod tests {
         assert!((seg.t - (-(0.3_f64).ln())).abs() < 1e-8, "{}", seg.t);
         assert!((seg.y[0] - 0.3).abs() < 1e-9, "{}", seg.y[0]);
         assert!(seg.stats.accepted >= 1 && seg.stats.rhs_evals >= 12);
+    }
+
+    #[test]
+    fn first_accepted_step_after_rejection_does_not_grow() {
+        // 初期刻みは傾きの不連続点をまたぐ。最初の受理刻みでイベントまで進み、次の刻みの提案を調べる。
+        let accepted_end = Cell::new(0.0_f64);
+        let f = |t: f64, _x: &[f64; 1]| [if t < 1.0 { 1.0 } else { 2.0 }];
+        let event = |t: f64, _x: &[f64; 1]| {
+            accepted_end.set(accepted_end.get().max(t));
+            0.1 - t
+        };
+        let seg = cfg()
+            .integrate_segment(f, 0.0, [0.0], 2.0, Some(2.0), event)
+            .unwrap();
+        assert!(seg.event && seg.stats.rejected > 0);
+        assert_eq!(seg.stats.accepted, 1);
+        assert!((seg.y[0] - 0.1).abs() < 1e-9);
+        assert!(seg.h_next <= accepted_end.get());
     }
 
     /// イベントで止めて、そこから続けても、止めずに積分した結果と同じ。

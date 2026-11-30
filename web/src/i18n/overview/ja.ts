@@ -19,6 +19,8 @@ export const overviewJa = {
     noProblems: "問題はありません",
     budgetError: (kind: string, msg: string) => `${kind} のバジェットを読めません: ${msg}`,
     budgetTitle: (label: string) => `${label}のバジェット`,
+    budgetRetention: (duration: string) => ` · 保持期間 ${duration}`,
+    budgetHarnessAllowance: "ハーネス質量の暫定見積もり",
     budgetMode: (mode: string) => ` · モード ${mode}`,
     budgetMargin: (v: string) => `余裕 ${v}`,
     budgetLimit: (limit: string, margin: string) => `/ 上限 ${limit}（システムマージン ${margin}）`,

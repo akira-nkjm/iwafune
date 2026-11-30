@@ -258,6 +258,7 @@ const labels: Record<string, string> = {
   capacity_per_day: "Downlink capacity per day",
   generated_per_day: "Generated per day",
   downlink_margin: "Downlink margin",
+  initial_backlog: "Initial backlog",
   usable_pass_fraction: "Usable fraction of passes",
   required_margin_db: "Required link margin",
   max_backlog: "Max backlog",

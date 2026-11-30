@@ -127,12 +127,23 @@ fn total_rows(ctx: &Ctx, view: &BudgetView, dry_total: f64, unit: &str) -> Vec<R
         ],
     };
     let cell = |q: &Option<crate::dto::QuantityView>| q.as_ref().map(|q| view_cell(q, unit));
-    let mut rows = vec![line(
+    let mut rows = Vec::new();
+    let mut bare = dry_total;
+    if let Some(mass) = &view.harness_allowance {
+        bare += mass.si;
+        rows.push(line(
+            RowStyle::Body,
+            Text::HarnessAllowance,
+            Some(view_cell(mass, unit)),
+            Some(view_cell(mass, unit)),
+        ));
+    }
+    rows.push(line(
         RowStyle::Total,
         Text::TotalDry,
-        Some(number_in(dry_total, unit)),
+        Some(number_in(bare, unit)),
         cell(&view.total),
-    )];
+    ));
     rows.push(line(RowStyle::Margin, Text::Limit, None, cell(&view.limit)));
     rows.push(line(
         RowStyle::Margin,

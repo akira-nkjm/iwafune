@@ -160,7 +160,7 @@ fn jensen_cain_north_pole_field_matches_hand_sum() {
 }
 
 /// 双極子の項は、Jensen & Cain のファイルの `g₁⁰ = 30411.2`・`g₁¹ = 2147.4`・`h₁¹ = −5798.9` の符号を反転した値で、
-/// 赤道の強さ `√(g10² + g11² + h11²) = 31033.7 nT`（0.310 G）。
+/// 双極子軸に対する赤道での強さは `√(g10² + g11² + h11²) ≈ 31033.52 nT`（0.310 G）。
 #[test]
 fn jensen_cain_dipole_terms_and_moment() {
     let Some(bytes) = cached_bytes("jensen_cain_62.dat") else {

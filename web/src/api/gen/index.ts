@@ -505,6 +505,7 @@ export type * from "./SensorFovOutput";
 export type * from "./SensorFovResult";
 export type * from "./SensorFovSensor";
 export type * from "./SensorFovTarget";
+export type * from "./SensorFovTargetLimit";
 export type * from "./SensorFovTargetResult";
 export type * from "./SequenceTiming";
 export type * from "./Series";

@@ -4,10 +4,10 @@
 //!
 //! 判定（どちらも警告）:
 //! - 偏向角が、近点の高度の下限での最大の偏向角を超える: この簡易モデルでは日付のままに曲がれない。足りない偏向の分の ΔV（簡易の見積もり）は
-//!   遷移の ΔV に含めてある。
+//!   動力ありなら近点の噴射に含め、動力なしなら実現できないと報告し、遷移の ΔV に足さない。
 //! - 動力なしと宣言した（`powered = false`）のに、入りと出の超過速度の大きさが合わない: 差の ΔV は数えない。
 //!
-//! 通過は一瞬で、天体の影響圏の中の時間・双曲線の弧は扱わない（遷移の軌道の `source = "transfer"` はスイングバイのある遷移を断る）。
+//! 通過は一瞬で、天体の影響圏の中の時間・双曲線の弧は扱わない。
 
 use super::input::{DatedTransferInput, FlybyInput};
 use crate::spec::{Check, Verdict, quantity_text};
@@ -40,7 +40,7 @@ pub struct FlybyResult {
     pub min_altitude: Qty<Length>,
     /// 下限の高度での最大の偏向角
     pub max_turn_angle: Qty<Angle>,
-    /// 近点の噴射の ΔV（入りと出の近点の速さの差。動力なしなら 0）
+    /// 入りと出の近点の速さの差に相当する ΔV（動力なしでも表示し、マヌーバの ΔV には足さない）
     pub delta_v: Qty<Velocity>,
     /// 実現できないときの、足りない偏向の分の ΔV（実現できるなら 0）
     pub shortfall_delta_v: Qty<Velocity>,
@@ -85,6 +85,11 @@ pub(super) fn checks(maneuver: &str, d: &DatedTransfer, t: &DatedTransferInput) 
     for (f, input) in d.flybys.iter().zip(&t.flybys) {
         let when = f.epoch.to_iso();
         if !f.feasible {
+            let accounting = if input.powered {
+                "is charged as part of the burn at periapsis"
+            } else {
+                "is required to make the turn achievable and is not added to the delta-v for this unpowered flyby"
+            };
             out.push(Check::new(
                 "swing_by_turn",
                 "Swing-by turn angle",
@@ -92,7 +97,7 @@ pub(super) fn checks(maneuver: &str, d: &DatedTransfer, t: &DatedTransferInput) 
                 format!(
                     "The {:?} flyby of {maneuver} on {when} needs a turn of {}, above the {} possible at the minimum altitude of {}; \
                      no periapsis at or above that altitude gives this turn in the patched-conic model with these dates. \
-                     The missing turn costs at least {} more (a change of the outgoing excess velocity, included in the delta-v)",
+                     The estimated additional delta-v of {} for the missing turn {accounting}",
                     f.body,
                     quantity_text::<Angle>(f.turn_angle_rad),
                     quantity_text::<Angle>(f.max_turn_rad),

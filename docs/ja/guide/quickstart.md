@@ -147,10 +147,10 @@ $ fune requirement compliance
 …
  ✔                R_MASS           The satellite total mass shall not exceed 12 kg.   ≤ 12.0 kg   default   Total 6.64 kg against limit 12.0 kg
 …
-16 requirements: 11 ok, 1 warning, 1 violation, 3 not verified
+17 requirements: 13 ok, 0 warning, 1 violation, 3 not verified
 ```
 
-デモにはすでに違反が 1 件（`R_STORAGE`）と警告が 1 件（`R_STT_SUN`）あるので、判定を読む練習ができます。各判定の意味は[解析](../analyses/index.md)を参照してください。
+デモでは、機上ストレージ（`R_STORAGE`）が違反になります。各判定の意味は[解析](../analyses/index.md)を参照してください。
 
 同じ解析を GUI で実行するには、サブシステムのページ（たとえば「構造」）を開きます。「概要」タブに KPI と判定が表示され、「解析結果」タブと「設定」タブでさらに詳しく見られます。
 

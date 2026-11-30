@@ -19,6 +19,6 @@ intrusion_fraction: number,
  */
 longest_intrusion: number, 
 /**
- * 侵入の区間（端はサンプル時刻）
+ * 侵入の区間（端は隣り合うサンプルの時刻の中点か、観測期間の端）
  */
 windows: Array<Window>, };

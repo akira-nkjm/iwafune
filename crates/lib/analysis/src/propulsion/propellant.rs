@@ -5,11 +5,11 @@
 //! - 推薬の名前（スラスタとタンクの `propellant`）ごとにまとめ、必要な容積 `m / ρ` をタンクの容積と比べる
 //!   （比の余裕 `ratio_margin`、警告の幅 [`super::input::TANK_MARGIN_WARNING`]）。名前の無いスラスタ・タンクは、
 //!   推薬が 1 種類だけならそれとみなす。
-//! - RCS でのアンロードの推薬は含めない（`aocs.rw_unloading` が 1 日の推薬を出す）。
+//! - RCS のスラスタがタンクを名指す場合は、そのアンロードの推薬をタンクと推薬の種類ごとの必要量に含める。
 
 use super::input::{DvCategory, PropulsionInput, TANK_MARGIN_WARNING};
 use super::sequence::{Options, Sequence, run};
-use super::tank_load::{self, PropellantTankRow, key_of, only_name, thruster_used_kg};
+use super::tank_load::{self, Draws, PropellantTankRow, key_of, only_name};
 use super::unloading;
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict, margin_verdict,
@@ -68,20 +68,26 @@ pub struct PropellantOutput {
 }
 
 /// 推薬の名前ごとに、使う推薬・スラスタ・タンクを集める。
-fn groups(input: &PropulsionInput, seq: &Sequence<'_>, residual: f64) -> Vec<PropellantGroup> {
+fn groups(
+    input: &PropulsionInput,
+    draws: &Draws<'_>,
+    rows: &[PropellantTankRow],
+) -> Vec<PropellantGroup> {
     let only = only_name(input);
     let mut by: BTreeMap<Option<String>, (Vec<String>, Vec<usize>, f64)> = BTreeMap::new();
     for t in &input.thrusters {
-        let used = thruster_used_kg(seq, &t.id);
         let e = by.entry(key_of(t.propellant.as_ref(), only)).or_default();
         e.0.push(t.id.clone());
-        e.2 += used * (1.0 + residual);
     }
-    for (i, t) in input.tanks.iter().enumerate() {
-        by.entry(key_of(t.propellant.as_ref(), only))
-            .or_default()
-            .1
-            .push(i);
+    for (i, t) in rows.iter().enumerate() {
+        let e = by.entry(key_of(t.propellant.as_ref(), only)).or_default();
+        e.1.push(i);
+        e.2 +=
+            draws.named.get(t.id.as_str()).copied().unwrap_or(0.0) + t.unloading_propellant.value();
+    }
+    // タンクの無い組も、名指しされない推薬の全量を判定に使う。
+    for (key, (required, _)) in &draws.pooled {
+        by.entry(key.clone()).or_default().2 += required;
     }
     by.into_iter()
         .map(|(name, (thrusters, tanks, required))| group(input, name, thrusters, &tanks, required))
@@ -262,7 +268,8 @@ fn evaluate(
     let usable = seq.used_propellant_kg();
     let residual = seq.residual_kg();
     let (unloading_kg, unloading_checks) = unloading_by_tank(input)?;
-    let tanks = tank_load::rows(input, &seq, opts.residual_fraction, &unloading_kg)?;
+    let draws = tank_load::draws(input, &seq, opts.residual_fraction)?;
+    let tanks = tank_load::rows(input, &draws, opts.residual_fraction, &unloading_kg);
     let unloading_loaded = tanks
         .iter()
         .fold(0.0, |a, t| a + t.unloading_propellant.value());
@@ -308,7 +315,7 @@ fn evaluate(
         wet_mass: Qty::from_raw(seq.initial_mass_kg + unloading_loaded),
         dv_margin: Fraction::new(opts.dv_scale - 1.0),
         residual_fraction: Fraction::new(opts.residual_fraction),
-        groups: groups(input, &seq, opts.residual_fraction),
+        groups: groups(input, &draws, &tanks),
         tanks,
         maneuvers_without_thruster: without,
         checks,

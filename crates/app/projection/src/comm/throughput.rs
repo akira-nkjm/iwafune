@@ -5,12 +5,12 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::{cdh, timeline};
 use fune_model::Target;
-use fune_model::design::LinkDirection;
+use fune_model::design::{BudgetKind, LinkDirection, setting_dims};
 use sat_analysis::comm::DataThroughputInput;
 use sat_analysis::comm::data_throughput::{DataThroughputLink, DataThroughputStationLink};
 use sat_analysis::spec::Analysis;
 use sat_astro::ground::GroundStation;
-use sat_units::typed::{DataRate, Decibel, Qty};
+use sat_units::typed::{DataRate, Decibel, Fraction, Qty};
 
 /// `comm.data_throughput`: 1 日分。発生量は `cdh.data_budget` を回して求める。
 pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, MissingInputs> {
@@ -46,15 +46,23 @@ pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, Missing
         .unwrap_or_default();
     let generated = generated_per_day(ctx, &mut m);
     let required_margin_db = tightest_margin(ctx, down.map(|(n, _)| n.as_str()), &stations);
+    let initial_backlog = crate::quantity::setting_opt(
+        &setting_dims::COMM_INITIAL_BACKLOG,
+        &[],
+        s.and_then(|s| s.initial_backlog.as_ref()),
+        &mut m,
+    );
     m.finish(|| {
         Some(DataThroughputInput {
             sampling: sampling?,
             stations,
             downlink_rate: rate?,
-            usable_pass_fraction: None,
+            usable_pass_fraction: s.and_then(|s| s.usable_pass_fraction).map(Fraction::new),
             generated_per_day: generated?,
-            initial_backlog: None,
-            storage_capacity: None,
+            initial_backlog,
+            storage_capacity: ctx
+                .budget_limit(BudgetKind::Data)
+                .map(|limit| Qty::from_raw(limit.si)),
             station_links,
             stations_without_band: without_band,
             downlink: down.map(|(name, _)| name.clone()),
