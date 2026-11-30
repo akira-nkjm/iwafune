@@ -430,7 +430,7 @@ The acceleration comes from the conditions first, then the applicable dispenser 
 |---|---|---|---|
 | `interface:<mount>` | Minimum $\mathrm{MS}$ | Margin below 0 | — (zero band) |
 
-With no finite margin (no allowable, or zero load) the check is `ok` with the text "No allowable values". A mount without an interface entry has no check. In the design path every mount has an entry when `fastener_allowable` is set, and none has one otherwise.
+With no finite margin the check is `ok`. It says "Zero load for all supplied allowable values" when the supplied allowables have zero corresponding load, and "No allowable values" when none are supplied. A mount without an interface entry has no check. In the design path every mount has an entry when `fastener_allowable` is set, and none has one otherwise.
 
 ### Worked example
 

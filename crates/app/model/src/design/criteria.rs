@@ -54,6 +54,13 @@ pub const CRITERIA: &[CriterionDecl] = &[
         feeds: "LinkBudgetLink.pfd_limit_db (downlinks only). Without it no PFD check is made",
     },
     CriterionDecl {
+        analysis: "aocs.sensor_fov",
+        check: family::INTRUSION,
+        kind: ConstraintKind::AtMost,
+        quantity: "Dimensionless",
+        feeds: "SensorFovSensor.max_intrusion_fraction per sensor (key intrusion:<sensor>, all bodies together) and max_intrusion_by_target per body (key intrusion:<sensor>:<body>). Without a limit positive intrusion warns",
+    },
+    CriterionDecl {
         analysis: "aocs.slew_time",
         check: "slew_time",
         kind: ConstraintKind::AtMost,

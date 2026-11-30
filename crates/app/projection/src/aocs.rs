@@ -13,7 +13,7 @@ use fune_model::path::SettingPath;
 use sat_analysis::aocs::disturbance::{
     DisturbanceGeometry, DisturbanceSpacecraft, DisturbanceSurface,
 };
-use sat_analysis::aocs::sensor_fov::SensorFovSensor;
+use sat_analysis::aocs::sensor_fov::{SensorFovSensor, SensorFovTarget, SensorFovTargetLimit};
 use sat_analysis::aocs::unload_time::{UnloadTimeField, UnloadTimeMtq};
 use sat_analysis::aocs::wheels::RwWheel;
 use sat_analysis::aocs::{RwUnloadingInput, SensorFovInput, SlewTimeInput, UnloadTimeInput};
@@ -261,6 +261,21 @@ pub fn sensor_fov(ctx: &Context<'_>) -> Result<SensorFovInput, MissingInputs> {
     sensor_fov_for_mode(ctx, timeline::case_mode_id(ctx).as_deref())
 }
 
+/// 天体ごとの侵入の上限（`intrusion:<センサ>:<天体>` の `at_most` の要求）。
+fn intrusion_limits(ctx: &Context<'_>, sensor: &str) -> Vec<SensorFovTargetLimit> {
+    SensorFovTarget::ALL
+        .into_iter()
+        .filter_map(|target| {
+            let key = sat_checkkey::sensor_target_intrusion(sensor, target.key());
+            let c = ctx.criterion("aocs.sensor_fov", &key)?;
+            Some(SensorFovTargetLimit {
+                target,
+                max_fraction: Fraction::new(c.si),
+            })
+        })
+        .collect()
+}
+
 /// 明示したモードの姿勢則で視野を評価する入力。センサの選択は通常の解析と同じ。
 pub fn sensor_fov_for_mode(
     ctx: &Context<'_>,
@@ -290,7 +305,10 @@ pub fn sensor_fov_for_mode(
                 exclusion_sun: angle(p, "exclusion_sun"),
                 exclusion_earth: angle(p, "exclusion_earth"),
                 exclusion_moon: angle(p, "exclusion_moon"),
-                max_intrusion_fraction: None,
+                max_intrusion_fraction: ctx
+                    .criterion("aocs.sensor_fov", &sat_checkkey::sensor_intrusion(&p.id))
+                    .map(|c| Fraction::new(c.si)),
+                max_intrusion_by_target: intrusion_limits(ctx, &p.id),
             })
         })
         .collect();

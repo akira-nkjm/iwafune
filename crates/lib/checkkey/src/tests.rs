@@ -13,6 +13,7 @@ fn builders_and_readers_agree_for_every_family() {
         ),
         (link_closes("TOKYO_GS"), vec![(Station, "TOKYO_GS")]),
         (sensor_intrusion("STT"), vec![(Part, "STT")]),
+        (sensor_target_intrusion("STT", "sun"), vec![(Part, "STT")]),
         (mount_interface("BUS_FRAME"), vec![(Part, "BUS_FRAME")]),
         (heater("HTR_BAT"), vec![(Part, "HTR_BAT")]),
         (
@@ -69,6 +70,12 @@ fn prefix_keys_are_read_as_far_as_they_go() {
     assert_eq!(names("margin:s_down", Station), Vec::<&str>::new());
     assert_eq!(names("pfd:s_down@T", Station), ["T"]);
     assert_eq!(names("range_low:BUS", ThermalNode), ["BUS"]);
+    assert_eq!(names("intrusion:STT", Part), ["STT"]);
+    assert_eq!(names("intrusion:STT:earth_limb", Part), ["STT"]);
+    assert_eq!(
+        renamed("intrusion:STT:sun", Part, "STT", "ST2").as_deref(),
+        Some("intrusion:ST2:sun")
+    );
     assert_eq!(
         renamed("range_high:BUS", ThermalNode, "BUS", "BODY").as_deref(),
         Some("range_high:BODY")

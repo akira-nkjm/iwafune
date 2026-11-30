@@ -2075,6 +2075,8 @@ check    = "range_low:BAT:operating"
 | `power.energy_balance` / `dod` | `at_most`、Dimensionless | 電池の許容 DoD（`power.sizing` も）。**必須**: 無ければ解析は入力不足を報告します |
 | `comm.link_budget` / `margin` | `at_least`、Dimensionless（dB） | リンク × 局ごとの必要なマージン（`comm.data_throughput` は、ダウンリンクの局のうち最も厳しいものを使います）。無ければ解析の既定（3 dB）が適用されます |
 | `comm.link_budget` / `pfd` | `at_most`、Dimensionless（dB） | ダウンリンクの PFD の限度。無ければ PFD の検査はしません |
+| `aocs.sensor_fov` / `intrusion:<sensor>` | `at_most`、Dimensionless | センサの、全天体を合わせた侵入の割合の上限（0 から 1）。`intrusion` は全センサに適用されます。上限がなければ、侵入の割合が正のときに警告します |
+| `aocs.sensor_fov` / `intrusion:<sensor>:<body>` | `at_most`、Dimensionless | 天体 1 つ（`sun`、`earth_limb`、`moon`）だけの侵入の割合の上限。`intrusion:<sensor>` の要求は各天体にも効きます |
 | `aocs.slew_time` / `slew_time` | `at_most`、Time | 必要なスルーの時間。無ければ検査はしません |
 | `orbit.decay` / `max_lifetime` | `at_most`、Time | 寿命の限度。無ければ検査はしません |
 | `structure.modal_estimate` / `lateral`、`axial` と `structure.launch_fit` / `frequency:lateral`、`frequency:axial` | `at_least`、Frequency | 必要な固有振動数。要求は、どちらの解析に対しても検証できます。その値は**両方の**限度の候補です（選ばれたロンチャとディスペンサの最小を厳しくするだけ。§5.6。大きいほうが適用され、`structure.launch_fit` はどちらかを名指します）。デモには梁が無いので、要求は `structure.launch_fit`（有限要素のモードで判定。§5.6）に対して検証します。`structure.modal_estimate` に対しては「not verified」のままです |

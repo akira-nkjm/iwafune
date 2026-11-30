@@ -5,7 +5,7 @@
 //! −ĥ 向きのトルクを最大にする組み合わせ。パルス幅の調整や最適配分はしない）。
 //! 捨てる向きのトルクは `T = Σ c_i`、時間 `t = H / T`、推薬 `m = Σ F_i t / (Isp_i g₀)`。
 //! −ĥ と直交するトルクと正味の推力は打ち消さずに残るので、副作用として返す。
-//! ĥ を与えなければ機体の ±x・±y・±z の 6 方向で評価し、最も時間がかかる方向を `worst` にする。
+//! ĥ を与えなければ機体の ±x・±y・±z の 6 方向で評価する。捨てられない向きを優先し、全方向が可能なら時間か推薬で選ぶ。
 
 use super::UnloadAssumption;
 use crate::aocs::thrusters::{Thruster, ThrusterTorque, thruster_torques};
@@ -86,13 +86,42 @@ fn evaluate(
     }
 }
 
-/// RCS でのアンロードを評価する。`momentum` [N·m·s]、`direction` は ĥ（機体、省略時は ±x・±y・±z）。
+/// RCS でのアンロード時間を評価する。`momentum` [N·m·s]、`direction` は ĥ（機体、省略時は ±x・±y・±z）。
+/// 捨てられない方向を優先し、全方向が可能なら最も時間がかかる方向を選ぶ。
 pub fn rcs_unload(
     momentum: f64,
     direction: Option<Vec3>,
     thrusters: &[Thruster],
     center_of_mass: Vec3,
 ) -> Result<UnloadTimeRcs, AnalysisError> {
+    let (directions, worst) = rcs_unload_by(
+        momentum,
+        direction,
+        thrusters,
+        center_of_mass,
+        RcsCriterion::Time,
+    )?;
+    Ok(UnloadTimeRcs {
+        directions,
+        worst,
+        assumption: UnloadAssumption::RcsSimultaneousFiring,
+    })
+}
+
+/// 全方向で捨てられるときの選択基準。
+pub(in crate::aocs) enum RcsCriterion {
+    Time,
+    Propellant,
+}
+
+/// 各方向の時間と推薬を求め、指定した基準で方向を選ぶ。
+pub(in crate::aocs) fn rcs_unload_by(
+    momentum: f64,
+    direction: Option<Vec3>,
+    thrusters: &[Thruster],
+    center_of_mass: Vec3,
+    criterion: RcsCriterion,
+) -> Result<(Vec<UnloadTimeRcsResult>, UnloadTimeRcsResult), AnalysisError> {
     let torques = thruster_torques(thrusters, center_of_mass)?;
     let cases: Vec<(String, Vec3)> = match direction {
         Some(d) => {
@@ -117,16 +146,15 @@ pub fn rcs_unload(
         .iter()
         .map(|(l, h)| evaluate(l, *h, momentum, thrusters, &torques))
         .collect();
-    // 捨てられない方向（time = None）を最悪とし、そうでなければ最も長い時間
-    let key = |r: &UnloadTimeRcsResult| r.time.map_or(f64::INFINITY, |t| t.value());
+    // 捨てられない向きがあれば、全方向をアンロードできる時間・推薬の見積もりは出せない。
+    let key = |r: &UnloadTimeRcsResult| match criterion {
+        RcsCriterion::Time => r.time.map_or(f64::INFINITY, Qty::value),
+        RcsCriterion::Propellant => r.propellant.map_or(f64::INFINITY, Qty::value),
+    };
     let worst = directions
         .iter()
         .max_by(|a, b| key(a).total_cmp(&key(b)))
         .cloned()
         .ok_or_else(|| AnalysisError::InvalidInput("No directions to evaluate".to_owned()))?;
-    Ok(UnloadTimeRcs {
-        directions,
-        worst,
-        assumption: UnloadAssumption::RcsSimultaneousFiring,
-    })
+    Ok((directions, worst))
 }

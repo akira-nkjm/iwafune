@@ -85,13 +85,14 @@ fn assert_follows(ws: &Workspace, requirement: &str, op: Op, expected_key: &str)
 fn part_names_in_check_keys_follow_a_part_rename() {
     let tmp = tempfile::tempdir().unwrap();
     let ws = workspace(&tmp);
-    // `intrusion:<センサ>`（デモの R_STT_SUN）
+    // `intrusion:<センサ>:<天体>`（デモの R_STT_SUN。名前の欄は部品、天体の欄はそのまま）
     assert_follows(
         &ws,
         "R_STT_SUN",
         rename_part("STT", "STT_A"),
-        "intrusion:STT_A",
+        "intrusion:STT_A:sun",
     );
+    assert_eq!(check_of(&ws, "R_STT_MOON"), "intrusion:STT_A:moon");
     // `heater:<ヒータ>`
     assert_follows(
         &ws,
