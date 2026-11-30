@@ -114,7 +114,7 @@ It must not do physics and must not invent modelling defaults. Defaults belong t
 **`fune-service`** ([lib.rs](../crates/app/service/src/lib.rs)) holds every function that the CLI and HTTP call, and their input and output types.
 It builds display strings with `sat_units::format` and puts them into the DTOs. It must not know about HTTP and must not own formatting rules.
 
-**`fune-server`** ([lib.rs](../crates/app/server/src/lib.rs)) is the axum router for `/api/v1`, error-to-status mapping, the Host allowlist and the embedded GUI.
+**`fune-server`** ([lib.rs](../crates/app/server/src/lib.rs)) is the axum router for `/api/v1`, error-to-status mapping, the Host allowlist, launch-token authentication and the embedded GUI.
 **`fune-cli`** ([main.rs](../crates/app/cli/src/main.rs)) parses arguments and prints tables, colours and diagnostics. Neither may contain logic.
 
 **`web/`** ([src](../web/src)) draws data and handles interaction. It must not do physics, dimensional computation, unit conversion, verdicts or aggregation,

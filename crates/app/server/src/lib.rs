@@ -1,22 +1,25 @@
 //! # fune-server — HTTP API（/api/v1）と SPA の配信
 //!
-//! ロジックは持たない。`fune_service` の関数を呼び、結果を JSON にするだけ。
+//! 設計のロジックは持たない。`fune_service` の関数を呼び、結果を JSON にするだけ。
 //!
 //! | モジュール | 責務 |
 //! |---|---|
 //! | `routes` | ルーティング |
 //! | `error` | サービスのエラー → HTTP の状態と JSON |
 //! | `host` | Host ヘッダーの許可リスト（DNS リバインディング対策） |
+//! | `session` | 起動トークンの生成と HTTP 認証 |
 //! | `spa` | ビルド済みの web/dist を同梱して配信 |
 
 mod error;
 mod host;
 mod routes;
+mod session;
 mod spa;
 
 pub use error::{ApiError, status_of};
 pub use host::HostPolicy;
 pub use routes::{AppState, router, router_with};
+pub use session::{TokenAuth, TokenError};
 
 use fune_service::Workspace;
 use std::net::{IpAddr, SocketAddr};
@@ -34,8 +37,9 @@ pub async fn serve(
     listener: TcpListener,
     workspace: Arc<Workspace>,
     hosts: HostPolicy,
+    auth: TokenAuth,
 ) -> std::io::Result<()> {
-    axum::serve(listener, router_with(workspace, hosts))
+    axum::serve(listener, router_with(workspace, hosts, auth))
         .with_graceful_shutdown(shutdown_signal())
         .await
 }

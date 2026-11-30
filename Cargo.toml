@@ -38,6 +38,7 @@ axum = "0.8.9"
 blake3 = "1.8.7"
 clap = { version = "4.6.7", features = ["derive", "env", "wrap_help"] }
 comfy-table = "8.0.1"
+getrandom = "0.4.3"
 libm = "0.2.16"
 mime_guess = "2.0.5"
 miette = { version = "7.6.0", features = ["fancy"] }

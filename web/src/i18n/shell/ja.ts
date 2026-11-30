@@ -45,6 +45,8 @@ export const shellJa = {
     errors: (n: number) => `エラー ${n}`,
     warnings: (n: number) => `警告 ${n}`,
     offline: "サーバーに接続できません",
+    sessionRequired: "GUI セッションが必要です",
+    sessionInstructions: "端末に fune gui が表示した URL を開いてください。",
     history: "変更履歴",
     historyTitle: "このセッションの変更",
     historyEmpty: "まだ変更はありません",

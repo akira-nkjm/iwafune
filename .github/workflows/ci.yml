@@ -182,9 +182,13 @@ jobs:
       # Not the default port (3000): on a shared machine a running server would answer instead of this build.
       - name: smoke (HTTP)
         run: |
+          FUNE_GUI_TOKEN=$(openssl rand -hex 32)
+          export FUNE_GUI_TOKEN
           ./target/release/fune -C fixtures/demo-6u gui --no-open --port 18787 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:18787/api/v1/project && break; sleep 1; done
-          curl -sf http://127.0.0.1:18787/api/v1/design > /dev/null
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in $(seq 1 30); do curl -sf -H "Authorization: Bearer $FUNE_GUI_TOKEN" http://127.0.0.1:18787/api/v1/project && break; sleep 1; done
+          curl -sf -H "Authorization: Bearer $FUNE_GUI_TOKEN" http://127.0.0.1:18787/api/v1/design > /dev/null
           curl -sf http://127.0.0.1:18787/ | grep -qi '<html'
       - uses: actions/upload-artifact@v7
         with:

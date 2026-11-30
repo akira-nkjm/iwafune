@@ -5,9 +5,11 @@ The GUI is a web application that `fune` serves from your project directory. It 
 Start it from inside a project:
 
 ```bash
-fune gui            # http://127.0.0.1:3000, or the next free port; opens the browser
+fune gui            # prints and opens the launch URL
 fune gui --no-open  # do not open the browser
 ```
+
+To open the GUI in another browser or profile, use the URL printed in the terminal, including `?token=…`. The GUI exchanges the token for a session cookie and removes it from the address bar. If you see “GUI session required”, open the URL printed by the running `fune gui` command.
 
 The GUI has English and Japanese dictionaries. This guide uses the English labels; the Japanese edition uses the Japanese labels, and gives the English label in brackets for the sidebar items.
 

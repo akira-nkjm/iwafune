@@ -106,7 +106,7 @@ pub fn post_json_response(
     use axum::http::Request;
     use tower::ServiceExt;
     let ws = fune_service::Workspace::open(root).unwrap();
-    let router = fune_server::router(std::sync::Arc::new(ws));
+    let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let req = Request::post(uri)
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))
@@ -129,7 +129,7 @@ pub fn get_json(rt: &tokio::runtime::Runtime, root: &Path, uri: &str) -> serde_j
     use axum::http::{Request, StatusCode};
     use tower::ServiceExt;
     let ws = fune_service::Workspace::open(root).unwrap();
-    let router = fune_server::router(std::sync::Arc::new(ws));
+    let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let req = Request::get(uri).body(Body::empty()).unwrap();
     let (status, text) = rt.block_on(async {
         let res = router.oneshot(req).await.unwrap();

@@ -80,7 +80,7 @@ fn refused_renames_change_nothing() {
             out.status
         );
         let ws = fune_service::Workspace::open(&http_root).unwrap();
-        let router = fune_server::router(std::sync::Arc::new(ws));
+        let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
         let body = json!({ "ops": [{ "op": op, "id": id, "to": to }] }).to_string();
         let req = Request::post("/api/v1/ops")
             .header("content-type", "application/json")

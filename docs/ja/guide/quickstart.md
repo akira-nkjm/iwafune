@@ -40,11 +40,11 @@ $ fune check
 
 ```console
 $ fune gui
-✔ Started the GUI: http://localhost:3000/
+✔ Started the GUI: http://localhost:3000/?token=…
 Project: /path/to/my-demo  (Ctrl-C to quit)
 ```
 
-ブラウザが開き、「概要」（Overview）ページが表示されます。ポート 3000 が使用中のときは、`fune gui` が次の空きポートを使い、その番号を表示します。`--no-open` でブラウザを開かないようにでき、`--port` でポートを選べます。コマンドは実行したままにして、以下のコマンドは 2 つ目の端末で実行します。終わったら、1 つ目の端末で Ctrl-C を押して止めます。
+ブラウザーが起動トークンを Cookie に交換して URL から消すと、「概要」（Overview）ページが表示されます。手動で開くときは、その起動時に端末へ表示された URL をトークンごと開いてください。ポート 3000 が使用中のときは、`fune gui` が次の空きポートを使い、その番号を表示します。`--no-open` でブラウザを開かないようにでき、`--port` でポートを選べます。コマンドは実行したままにして、以下のコマンドは 2 つ目の端末で実行します。終わったら、1 つ目の端末で Ctrl-C を押して止めます。
 
 <!-- screenshot: / as budgets — デモの Overview ページ。KPI カード、Mass budget と Power budget のパネル、Diagnostics パネル -->
 *デモのプロジェクトの「概要」ページ。*

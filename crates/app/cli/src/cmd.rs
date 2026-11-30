@@ -71,7 +71,8 @@ pub fn run(cli: &Cli, out: &Out) -> anyhow::Result<u8> {
             host,
             allow_host,
             no_open,
-        } => gui::run(&open(g)?, host, *port, allow_host, *no_open, out),
+            no_token,
+        } => gui::run(&open(g)?, host, *port, allow_host, *no_open, *no_token, out),
         Command::Analyze(a) if a.target == "ls" => analyze::ls(out),
         Command::Analyze(a) => analyze::run(&open(g)?, a, out),
         Command::Budget { kind, case, ops } => {

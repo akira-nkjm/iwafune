@@ -3,6 +3,7 @@
  * デモを一時ディレクトリにコピーして使うので、リポジトリの fixtures は書き換えない。
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -18,7 +19,7 @@ export type ProjectSpec =
   | { kind: "tutorial"; stopAt: string };
 
 /** 使ってはいけないポート（ほかの用途と取り違えないため）。 */
-export const FORBIDDEN_PORTS = new Set([3000, 5173, 4321, 3471]);
+export const FORBIDDEN_PORTS = new Set([3000, 5173, 4321, 4322, 3471]);
 
 /** プロジェクトの識別キー（同じキーのシナリオは 1 つのサーバーを共有する）。 */
 export function projectKey(spec: ProjectSpec): string {
@@ -90,14 +91,17 @@ async function freePort(): Promise<number> {
 /** 動いている GUI のサーバー。 */
 export interface Gui {
   base: string;
+  token: string;
   stop(): Promise<void>;
 }
 
 /** `fune -C <dir> gui --no-open --port <port>` を起動して、応答するまで待つ。 */
 export async function startGui(fune: string, dir: string): Promise<Gui> {
   const port = await freePort();
+  const token = randomBytes(32).toString("hex");
   const child: ChildProcess = spawn(fune, ["-C", dir, "gui", "--no-open", "--port", String(port)], {
     stdio: ["ignore", "ignore", "pipe"],
+    env: { ...process.env, FUNE_GUI_TOKEN: token },
   });
   let stderr = "";
   child.stderr?.on("data", (d: Buffer) => {
@@ -117,7 +121,10 @@ export async function startGui(fune: string, dir: string): Promise<Gui> {
   const ready = (async () => {
     for (let i = 0; i < 150; i++) {
       try {
-        if ((await fetch(`${base}/`)).ok) return;
+        const response = await fetch(`${base}/api/v1/session`, {
+          headers: { authorization: `Bearer ${token}` },
+        });
+        if (response.ok) return;
       } catch {
         // まだ起動中。
       }
@@ -133,5 +140,5 @@ export async function startGui(fune: string, dir: string): Promise<Gui> {
   }
   // 起動したあとの終了は、停止のときだけ。
   exited.catch(() => {});
-  return { base, stop };
+  return { base, token, stop };
 }

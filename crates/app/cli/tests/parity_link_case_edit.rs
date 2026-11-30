@@ -65,7 +65,7 @@ fn case_removal_matches_cli_and_refuses_referenced_cases() {
         "{stderr}"
     );
     let ws = fune_service::Workspace::open(&http_root).unwrap();
-    let router = fune_server::router(std::sync::Arc::new(ws));
+    let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
     let body = json!({ "ops": [{ "op": "remove_case", "id": "hot_imaging" }] }).to_string();
     let req = Request::post("/api/v1/ops")
         .header("content-type", "application/json")

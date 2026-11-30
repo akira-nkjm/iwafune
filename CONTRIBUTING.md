@@ -40,7 +40,7 @@ skeletons (`ui/skeleton`) only in `kit/feedback/Loading.tsx`; the animated logo 
 | `fune-ops` | Op (the only entry point for edits), plan / apply, to_cli | HTTP or display |
 | `fune-projection` | Mapping Resolved to the input types of the analyses, and listing missing inputs | Physics computation, modeling defaults |
 | `fune-service` | All the functions that the CLI and HTTP call, and their input and output types (TS generated with ts-rs). Display strings are built with `sat_units::format` and put into DTOs | Knowledge of HTTP, owning formatting rules itself. File I/O goes through store (the exceptions are the cache of external data and writing out TS) |
-| `fune-server` | axum routing and JSON conversion, serving the SPA, the Host allowlist | Logic |
+| `fune-server` | axum routing and JSON conversion, serving the SPA, the Host allowlist, GUI token authentication | Design logic |
 | `fune-cli` | Argument parsing and display (tables, colors, diagnostics) | Logic |
 | `web/` | Display and interaction | Physics computation, dimensional computation, unit conversion, interpreting IDs or paths by splitting strings (the API returns them as structure), verdicts and aggregation (how a KPI's representative value is chosen, how verdicts are counted, fill ratios; the API returns these) |
 

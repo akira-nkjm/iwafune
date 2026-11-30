@@ -115,7 +115,7 @@ The "May depend on" column is the same as `ALLOWED` in `crates/xtask`, and devia
 | `fune-projection` | model, units, astro, analysis, checkkey | Mapping Resolved to the input types of the analyses, and listing missing inputs | Physics computation, modeling defaults |
 | `fune-report` | units | Report export: the table, figure and value data model, the SVG chart writer, the Typst module and the file layout (see [report.md](report.md)) | Knowledge of the design or the analyses, file I/O |
 | `fune-service` | all of the above | All the functions that the CLI and HTTP call, and their input and output types (TS generated with ts-rs). Display strings are built with `sat_units::format` | Knowledge of HTTP, owning formatting rules itself |
-| `fune-server` | service | axum routing and JSON conversion, serving the SPA, the Host allowlist | Logic |
+| `fune-server` | service | axum routing and JSON conversion, serving the SPA, the Host allowlist, GUI token authentication | Design logic |
 | `fune-cli` | service, server | Argument parsing and display (tables, colors, diagnostics) of `fune`. Uses server for `fune gui` | Logic |
 | `web/` | the HTTP API only | Display and interaction of the GUI | Physics computation, dimensional computation, unit conversion, interpreting IDs or paths by splitting strings |
 
@@ -190,6 +190,7 @@ The correspondence between HTTP routes and the CLI and service (`crates/app/cli/
 
 | HTTP | CLI | service function |
 |---|---|---|
+| `GET /session`, `POST /session` | (none; server only) | Check session access, and exchange the launch token for a cookie |
 | `GET /project` | `fune status` | `query::project_info` |
 | `GET /design` | `fune {net,mode,case,source,harness,setting,catalog} ls`, `fune view ls` | `query::design_view` (one diagram: `query::view_layout`) |
 | `GET /maneuvers` | `fune maneuver ls` | `query::maneuvers` |
@@ -251,7 +252,10 @@ Warnings never fail. The determination of "the result fails" is a service functi
 
 `fune gui` starts the server inside the same binary and opens the browser.
 
-- By default it listens on `127.0.0.1:3000` and opens `http://localhost:3000/`; when that port is in use and `--port` is not given, it uses the next free port. This can be changed with `--port`, `--host` and `--no-open`. There is no authentication.
+- By default it listens on `127.0.0.1:3000` and opens `http://localhost:3000/?token=…`; when that port is in use and `--port` is not given, it uses the next free port. This can be changed with `--port`, `--host` and `--no-open`.
+- Each launch generates a token from the OS random source. Set `FUNE_GUI_TOKEN` to fix it. `--no-token` disables authentication and prints a terminal warning.
+- `/api/v1` requires a valid `Authorization: Bearer <token>` header or session cookie. Missing or invalid credentials get a 401. Token comparison runs in constant time.
+- The SPA sends the launch token as a bearer header to `POST /api/v1/session`, receives a cookie (`HttpOnly`, `SameSite=Strict`, `Path=/`, without `Secure` for HTTP), and removes the token from the address bar. When opened without the parameter, the SPA checks access with `GET /api/v1/session`. A 401 shows instructions to open the URL printed in the terminal.
 - The API is under `/api/v1`. A handler only reads the arguments, calls service, and turns the result into JSON. File I/O and analyses are moved to another thread with `spawn_blocking`.
 - Host allowlist: because the API can write design files, a request whose Host header is not in the allowlist is rejected with 403 (`host_not_allowed`) (a DNS rebinding defense).
   The allowed ones are `localhost`, `127.0.0.1` and `[::1]` (any port), the IP given with `--host` (except `0.0.0.0`), and the names added with `--allow-host`.
@@ -313,7 +317,7 @@ The following features each have a single fixed home (xtask verifies them).
 | Color values | `src/lib/tone.ts` (the colors in `index.css` are generated with `pnpm -C web tokens`. A test checks contrast) |
 
 Text goes in the Japanese and English dictionaries (`src/i18n/`). A test checks that the two dictionaries have the same entries.
-During development, `pnpm -C web dev` (port 5173) proxies `/api` to `127.0.0.1:3000`, where `fune gui --no-open` runs (this can be changed with `FUNE_API`).
+During development, `pnpm -C web dev` (port 5173) proxies `/api` to `127.0.0.1:3000`, where `fune gui --no-open` runs (this can be changed with `FUNE_API`). See the [development guide](development.md#web-development) for the launch URL on the Vite origin.
 
 ## 6. Analyses
 

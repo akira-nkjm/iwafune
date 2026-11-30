@@ -960,7 +960,7 @@ Checking the latest release...
 ✔ fune … is already the latest version
 ```
 
-**Start the GUI.** `fune gui` starts a local web server on the project and opens the browser. See the [GUI guide](gui.md).
+**Start the GUI.** `fune gui` starts a local web server on the project and prints and opens the launch URL with its token. See the [GUI guide](gui.md).
 
 | Option | Meaning |
 |---|---|
@@ -968,6 +968,9 @@ Checking the latest release...
 | `--host <HOST>` | Address to listen on (default `127.0.0.1`; `0.0.0.0` for all interfaces) |
 | `--allow-host <NAME>` | A name or IP that the server accepts in the `Host` header (repeatable). Needed when you reach the server by another name. Requests with another `Host` get a 403 |
 | `--no-open` | Do not open the browser |
+| `--no-token` | Disable token authentication. Any client that can reach the API can read and edit the project |
+
+Set `FUNE_GUI_TOKEN` to use a fixed token for development or scripts. HTTP clients send it in the `Authorization: Bearer <token>` header.
 
 ## Command reference
 
