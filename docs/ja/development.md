@@ -48,6 +48,8 @@ pnpm -C web lint && pnpm -C web typecheck && pnpm -C web test
 cargo test -p fune-service export_ts           # regenerate web/src/api/gen after changing API types
 ```
 
+`fune-cli`、`fune-service`、`fune-ops` の統合テストは、クレートごとに 1 つのテストプログラムとしてビルドします。`tests/it/main.rs` が隣のテストファイルをモジュールとして並べるので、クレートのリンクは 1 回で済み、テストは並列に走ります。テストファイルは `tests/it/` に足し、`main.rs` に `mod` の行を足します。1 つのファイルだけ実行するには `cargo test -p fune-cli --test it parity_text::` とします。同じプログラムのテストはプロセスを共有するので、プロセス全体の状態（環境変数、カレントディレクトリ、一度だけ登録するデータ）を変えてはいけません。取得した放射線データを読み込むテストのように変える必要があるものは、`tests/` の直下に独立したファイルのまま置きます。
+
 CI はアーキテクチャの検査、Rust の検査（フォーマット、clippy、パリティテストと生成した型の検査を含むテスト）、Web の検査（lint、型検査、テスト、ビルド）を実行します。`develop` と `main` への push では、さらにリリースバイナリをビルドし、CLI と HTTP サーバーをスモークテストで確かめます。
 
 ## Web の開発

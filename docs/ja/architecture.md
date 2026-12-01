@@ -186,7 +186,7 @@ CLI と HTTP は`fune-service` の同じ関数を呼びます。
   `fune analyze --ops`、`fune budget --ops`、`fune part show --ops` は、保存していない下書き（モードの表の編集など）から、解析、バジェット、部品の表示を作ります。
 - 例外は次のものだけです。`fune data fetch` の `--from <DIR>` オプション（6.5 節。HTTP は、サーバーのマシンの上のパスをあえて受け取りません）、`fune init`（サーバーはプロジェクトの中でしか動かないので、HTTP にはありません）、`fune gui`（サーバーを起動するコマンド）、`fune self-update`（CLI のバイナリ自身を置き換える。`fune_service::self_update` に実装があり、プロジェクトの外でも使える）、`fune skill`（設計データではなく、呼び出した人のディレクトリにエージェント用のスキルのファイルを書く。`fune_service::skill` に実装があり、プロジェクトの外でも使える）です。
 
-HTTP の経路と、CLI および service との対応です（`crates/app/cli/tests/route_table.rs` が `routes.rs` と突き合わせます。経路を足すときは、ここと、その表の定数を直します）。
+HTTP の経路と、CLI および service との対応です（`crates/app/cli/tests/it/route_table.rs` が `routes.rs` と突き合わせます。経路を足すときは、ここと、その表の定数を直します）。
 
 | HTTP | CLI | service の関数 |
 |---|---|---|
@@ -223,8 +223,8 @@ HTTP の経路と、CLI および service との対応です（`crates/app/cli/t
 
 テストは次のことを確かめます。
 
-- 同じ編集を `fune` の実行ファイルと HTTP で行うと、ファイルがバイト単位で同一になること（`crates/app/cli/tests/parity.rs`、`parity_text.rs`、`parity_command.rs`）。
-- `fune mode view` の `--json` が、同じ経路の HTTP の JSON と等しいこと（`crates/app/cli/tests/parity_pages.rs`）。
+- 同じ編集を `fune` の実行ファイルと HTTP で行うと、ファイルがバイト単位で同一になること（`crates/app/cli/tests/it/parity.rs`、`parity_text.rs`、`parity_command.rs`）。
+- `fune mode view` の `--json` が、同じ経路の HTTP の JSON と等しいこと（`crates/app/cli/tests/it/parity_pages.rs`）。
 - どの種類の Op でも、`to_cli` の文字列を clap で読み戻すと元の Op に戻ること（`crates/app/cli/src/cmd/roundtrip/`）。
   Op の種類を足すときは、サンプルを足すまでコンパイルが通りません。
 
@@ -480,6 +480,7 @@ AP-8/AE-8 のマップの古い係数ファイル（Jensen & Cain 1960、GSFC 12
 | レジストリ | すべての crate が [registry.md](architecture/registry.md) の crate の表に載っているか（`registry.rs`） |
 | 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
 | 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
+| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて `mod` の行で宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
 | projection の既定値 | `fune-projection` にモデル化の既定値がないか（`const DEFAULT_…`、`unwrap_or(` と `map_or(` の中の数のリテラル。`projection_defaults.rs`） |
 | レポートの JSON | `fune-service` の設計書の書き出しが、JSON をフィールド名で読まずに、型付きの解析の出力を読んでいるか（`serde_json`、`.get("…")`、`.pointer("…")`、`x["…"]`。設計書のファイルが 1 つも見つからない規則は、それ自体が違反。`report_json.rs`） |
 | Web: 文字列 | Web が ID やパスを `/` や `.` で分割していないか、打たれた文字列を `Number(` や `parseFloat(` で数にしていないか（`web_strings.rs`） |
