@@ -186,7 +186,7 @@ The CLI and HTTP call the same functions of `fune-service`.
   and `fune analyze --ops`, `fune budget --ops` and `fune part show --ops`, produce the analysis, budget or part view from the unsaved draft (such as an edit of the mode table).
 - The only exceptions are the `--from <DIR>` option of `fune data fetch` (§6.5; HTTP deliberately takes no path on the server's machine), `fune init` (the server only runs inside a project, so it is not available over HTTP), `fune gui` (the command that starts the server), `fune self-update` (it replaces the CLI binary itself; implemented in `fune_service::self_update` and available outside a project) and `fune skill` (it writes the agent skill file into the caller's directory, not design data; implemented in `fune_service::skill` and available outside a project).
 
-The correspondence between HTTP routes and the CLI and service (`crates/app/cli/tests/route_table.rs` checks it against `routes.rs`. When you add a route, fix this and the constant of that table).
+The correspondence between HTTP routes and the CLI and service (`crates/app/cli/tests/it/route_table.rs` checks it against `routes.rs`. When you add a route, fix this and the constant of that table).
 
 | HTTP | CLI | service function |
 |---|---|---|
@@ -223,8 +223,8 @@ The correspondence between HTTP routes and the CLI and service (`crates/app/cli/
 
 Tests verify the following.
 
-- When the same edit is made with the `fune` executable and with HTTP, the files are byte-for-byte identical (`crates/app/cli/tests/parity.rs`, `parity_text.rs`, `parity_command.rs`).
-- `--json` of `fune mode view` equals the HTTP JSON of the same route (`crates/app/cli/tests/parity_pages.rs`).
+- When the same edit is made with the `fune` executable and with HTTP, the files are byte-for-byte identical (`crates/app/cli/tests/it/parity.rs`, `parity_text.rs`, `parity_command.rs`).
+- `--json` of `fune mode view` equals the HTTP JSON of the same route (`crates/app/cli/tests/it/parity_pages.rs`).
 - For every kind of Op, reading the `to_cli` string back with clap returns the original Op (`crates/app/cli/src/cmd/roundtrip/`).
   When you add a kind of Op, it does not compile until you add a sample.
 
@@ -480,6 +480,7 @@ the conversions are in [trapped-radiation.md](trapped-radiation.md). The trapped
 | Registry | Whether every crate is listed in the crate table of [registry.md](architecture/registry.md) (`registry.rs`) |
 | Single home | Whether definitions whose home is fixed in the registry (integrators, constants such as μ and the Earth's radius, shadows, coordinate transforms, unit parsing, analysis registration, the propellant mass flow only in `sat_astro::rocket`, the fallback from a display name to the ID only in `fune_model::display_name`, etc.) appear in no other file, and some web rules of the same kind (`fetch(` only in the API client, number formatting, `queryKey: [`, `animate-pulse`, `tracking-tight`, the feedback components, budget kinds written as literals). A rule that matches nothing under its allowed paths is itself an error (`single_home.rs`, the rules in `single_home/rules.rs`) |
 | Write entry point | Whether only store and ops call `write::commit`, which writes design files (undo and redo are in `fune-ops`, replaying recorded Op results; the exceptions that do not go through an Op are `fmt` and the import of `catalog.lock`, with reasons written in an allowlist. `store_writes.rs`) |
+| Merged integration tests | Whether every file next to a `tests/it/main.rs` is declared there with a `mod` line (an undeclared file is not compiled, so its tests would silently stop running; `test_modules.rs`) |
 | Projection defaults | Whether `fune-projection` writes no modelling default (`const DEFAULT_…`, or a literal number in `unwrap_or(` and `map_or(`; `projection_defaults.rs`) |
 | Report JSON | Whether the report export in `fune-service` reads typed analysis outputs, not JSON by field name (`serde_json`, `.get("…")`, `.pointer("…")`, `x["…"]`; a rule that finds no report file is itself an error; `report_json.rs`) |
 | Web: strings | Whether the Web splits IDs or paths on `/` or `.`, or turns typed strings into numbers with `Number(` or `parseFloat(` (`web_strings.rs`) |

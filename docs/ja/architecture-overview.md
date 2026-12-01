@@ -169,7 +169,7 @@ sequenceDiagram
 同じ編集を CLI と HTTP で行うと、バイト単位で同一のファイルになる必要があります。これは習慣ではなく規則で、CI が確かめます。
 [crates/app/cli/tests](../../crates/app/cli/tests) の対等性のテスト（`parity.rs` と `parity_*.rs`）は、デモのコピーの上で `fune` のバイナリと HTTP のルーターを動かし、
 できたファイルをバイト単位で比べます。`parity_text.rs` は打たれた文字列を、`parity_command.rs` は名詞コマンドの引数を扱います。
-architecture.md の経路の表は、[route_table.rs](../../crates/app/cli/tests/route_table.rs) がルーターと突き合わせます。
+architecture.md の経路の表は、[route_table.rs](../../crates/app/cli/tests/it/route_table.rs) がルーターと突き合わせます。
 
 例外は [CONTRIBUTING.md](../../CONTRIBUTING.md) に挙げています。
 
@@ -362,9 +362,9 @@ CLI とサーバーは起動時に `install_cached_datasets` を呼んで、キ�
   [spec/tests.rs](../../crates/lib/analysis/src/spec/tests.rs) の `ratio_margin_by_hand` は、余裕の定義を手計算で確かめます。リファクタリングの前後で、デモの解析の数値は変わってはなりません。
 - 対等性のテスト: 3.1 節の CLI と HTTP の編集のテストと、経路の表のテストです。
 - スナップショットのテスト: デモの出力と DTO はスナップショットのファイルとして保存しています。
-  [crates/app/cli/tests/snapshots](../../crates/app/cli/tests/snapshots)（`snapshots_cli.rs` が実行）と [crates/app/service/tests/snapshots](../../crates/app/service/tests/snapshots) です。
+  [crates/app/cli/tests/it/snapshots](../../crates/app/cli/tests/it/snapshots)（`snapshots_cli.rs` が実行）と [crates/app/service/tests/it/snapshots](../../crates/app/service/tests/it/snapshots) です。
   出力が変わると、レビューで差分として見えます。
-- 契約のテスト: [export_ts.rs](../../crates/app/service/tests/export_ts.rs) が TypeScript の型を書き出し、CI は `git diff --exit-code web/src/api/gen` を実行します。
+- 契約のテスト: [export_ts.rs](../../crates/app/service/tests/it/export_ts.rs) が TypeScript の型を書き出し、CI は `git diff --exit-code web/src/api/gen` を実行します。
   サーバーには、経路、エラー、データについての独自のテストが [crates/app/server/tests](../../crates/app/server/tests) にあります。
 - デモの習慣: デモの設計 [fixtures/demo-6u](../../fixtures/demo-6u) は、`fune check` と `fune fmt --check` を通す必要があり、CLI でも編集します。
   リファクタリングの前後でデモの解析を実行し、数値を比べます。

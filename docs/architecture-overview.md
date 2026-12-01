@@ -172,7 +172,7 @@ The steps:
 The same edit made through the CLI and through HTTP must give byte-identical files. This is a rule, not a habit, and CI checks it.
 The parity tests under [crates/app/cli/tests](../crates/app/cli/tests) (`parity.rs` and the `parity_*.rs` files) run the `fune` binary and the HTTP router on copies of the demo
 and compare the resulting files byte by byte. `parity_text.rs` covers typed strings and `parity_command.rs` covers the arguments of noun commands.
-[route_table.rs](../crates/app/cli/tests/route_table.rs) checks the route table in architecture.md against the router.
+[route_table.rs](../crates/app/cli/tests/it/route_table.rs) checks the route table in architecture.md against the router.
 
 The exceptions are listed in [CONTRIBUTING.md](../CONTRIBUTING.md):
 
@@ -365,9 +365,9 @@ When you add a rule, add it to xtask too. When you add a feature, add one line t
   [spec/tests.rs](../crates/lib/analysis/src/spec/tests.rs) checks the margin definition by hand. A refactoring must leave the demo's analysis numbers unchanged.
 - **Parity tests.** The CLI and HTTP edit tests of section 3.1, and the route table test.
 - **Snapshot tests.** Printed output and DTOs of the demo are kept as snapshot files:
-  [crates/app/cli/tests/snapshots](../crates/app/cli/tests/snapshots) (run by `snapshots_cli.rs`) and [crates/app/service/tests/snapshots](../crates/app/service/tests/snapshots).
+  [crates/app/cli/tests/it/snapshots](../crates/app/cli/tests/it/snapshots) (run by `snapshots_cli.rs`) and [crates/app/service/tests/it/snapshots](../crates/app/service/tests/it/snapshots).
   A change in the output shows up as a diff in review.
-- **Contract tests.** [export_ts.rs](../crates/app/service/tests/export_ts.rs) writes the TypeScript types, and CI runs `git diff --exit-code web/src/api/gen`.
+- **Contract tests.** [export_ts.rs](../crates/app/service/tests/it/export_ts.rs) writes the TypeScript types, and CI runs `git diff --exit-code web/src/api/gen`.
   The server has its own route, error and data tests in [crates/app/server/tests](../crates/app/server/tests).
 - **The demo habit.** The demo design [fixtures/demo-6u](../fixtures/demo-6u) must pass `fune check` and `fune fmt --check`, and it is edited with the CLI too.
   Before and after a refactoring, run the demo analyses and compare the numbers.
