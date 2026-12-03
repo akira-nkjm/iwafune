@@ -47,6 +47,21 @@ fn verdict_helpers() {
     assert!(ensure_positive("capacity", f64::INFINITY).is_err());
 }
 
+/// 範囲の定義は端を含み、非有限は含まない（`ensure_*` と、メッセージを自分で作る検査が同じ定義を使う）。
+#[test]
+fn range_predicates_include_the_ends_and_refuse_non_finite() {
+    for v in [0.0, 0.3, 1.0] {
+        assert!(is_fraction(v) && ensure_fraction("x", v).is_ok(), "{v}");
+    }
+    for v in [-0.1, 1.0001, f64::NAN, f64::INFINITY] {
+        assert!(!is_fraction(v) && ensure_fraction("x", v).is_err(), "{v}");
+    }
+    assert!(is_non_negative(0.0) && is_non_negative(2.5));
+    assert!(
+        !is_non_negative(-1e-9) && !is_non_negative(f64::NAN) && !is_non_negative(f64::INFINITY)
+    );
+}
+
 /// 比の余裕 = 能力 / 要求 − 1: 200 N を 1.25 × 68.65 N で受けると 200 / 85.81 − 1 = 1.331。
 /// 要求が 0 なら無限大なので None（判定は ok）。
 #[test]
