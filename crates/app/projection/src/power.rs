@@ -267,13 +267,10 @@ fn mode_law_map(
         .collect()
 }
 
-/// 電源の解析の周回数（ケース、なければ設定。どちらも無ければ `None` で、既定は解析）。
+/// 電源の解析の周回数（ケース、なければ設定。優先順位は `timeline::series_orbits`）。
 fn power_orbits(ctx: &Context<'_>) -> Option<u32> {
-    if let Some((case, orbits)) = ctx.case.and_then(|c| Some((c, c.orbits?))) {
-        ctx.note(Target::case(case.id.as_str(), Some("orbits")));
-        return Some(orbits);
-    }
-    ctx.setting(
+    timeline::series_orbits(
+        ctx,
         power_key(&["orbits"]),
         ctx.design.analysis.power.as_ref().and_then(|p| p.orbits),
     )

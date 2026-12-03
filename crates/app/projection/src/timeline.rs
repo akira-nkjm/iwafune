@@ -5,6 +5,7 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::quantity::qty_opt;
 use fune_model::Target;
+use fune_model::path::SettingPath;
 use sat_analysis::spec::{SamplingSpan, daily_sampling, sampling};
 use sat_astro::timeline::{OrbitSampling, TimelineSpec};
 use sat_units::typed::{Angle, Qty};
@@ -29,6 +30,16 @@ pub fn modes_with_law(ctx: &Context<'_>) -> Vec<String> {
             .map(|mode| mode.id.to_string())
             .collect(),
     }
+}
+
+/// 時系列の周回数（ケースの `orbits`、なければ解析の設定 `setting`（値 `value`）。どちらも無ければ `None` で、既定は解析）。
+/// **周回数の優先順位はここだけ**（電源と熱が使う）。読んだ対象（ケースの欄か設定のキー）を記録する。
+pub fn series_orbits(ctx: &Context<'_>, setting: SettingPath, value: Option<u32>) -> Option<u32> {
+    if let Some((case, orbits)) = ctx.case.and_then(|c| Some((c, c.orbits?))) {
+        ctx.note(Target::case(case.id.as_str(), Some("orbits")));
+        return Some(orbits);
+    }
+    ctx.setting(setting, value)
 }
 
 /// 軌道 `orbits` 周分の時系列の仕様（モードの姿勢則を使う）。周回数が書かれていなければ `None`（既定は解析）。

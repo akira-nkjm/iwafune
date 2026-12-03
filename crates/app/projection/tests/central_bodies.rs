@@ -261,3 +261,34 @@ fn lunar_shadowing_removes_hot_case_input_but_not_the_sun_pointing_cold_case() {
         .unwrap();
     assert!(sp_py.mean.value() < 0.5, "{}", sp_py.mean.value());
 }
+
+/// 高度低下は地球の軌道だけ。月・火星・太陽の軌道では、解析の入力の誤りにせず、中心天体を対象にした「対象外」の不足入力で返す
+/// （ほかの不足を混ぜず、理由に地球の軌道だけだと書く）。地球の軌道は従来どおり入力を作る。
+#[test]
+fn decay_around_another_body_is_not_applicable() {
+    for body in [
+        CentralBodyKind::Moon,
+        CentralBodyKind::Mars,
+        CentralBodyKind::Sun,
+    ] {
+        let d = about(body);
+        let resolved = fune_model::resolve(&d);
+        let ctx = Context::new(&d, &resolved, None).unwrap();
+        let got: Vec<(String, String)> = orbit::decay(&ctx)
+            .unwrap_err()
+            .into_vec()
+            .into_iter()
+            .map(|m| (m.path, m.reason))
+            .collect();
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "conditions.orbit.central");
+        assert!(
+            got[0].1.starts_with("Not applicable") && got[0].1.contains("Earth only"),
+            "{got:?}"
+        );
+    }
+    let d = about(CentralBodyKind::Earth);
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::new(&d, &resolved, None).unwrap();
+    assert!(orbit::decay(&ctx).is_ok());
+}

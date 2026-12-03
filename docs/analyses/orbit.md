@@ -43,7 +43,7 @@ The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table,
 - **`libration`.** A periodic CR3BP orbit (`primary`, `secondary`, `point`, and for a halo `amplitude_z`, `branch`) carried on the ephemeris, not a force-model propagation.
 - **`transfer`.** The cruise arc of the `maneuver` that has a dated `[transfer]` (see [`propulsion.maneuvers`](propulsion.md#propulsionmaneuvers--maneuvers) and the [design model](../model.md)).
 
-`orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for the other three.
+`orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for the other three. `orbit.decay` also covers Earth orbits only: for an orbit around another body it reports the missing input `central` with the reason "Not applicable: the decay model covers orbits around the Earth only" instead of running.
 
 ### Propagators
 
@@ -423,6 +423,7 @@ The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108342 m² and a 550 
 
 ### Limits
 
+- The drag model is for Earth orbits only; an orbit around another body is reported as not applicable (the missing input `conditions.orbit.central`, not an input error).
 - The orbit average assumes a near-circular orbit of about 180–1,000 km, with eccentricity, perigee argument and drag area fixed (include tumbling in the area you write). The last days before re-entry are coarse.
 - Maintenance is integrated drag with instantaneous reboosts, not a thrust design; thruster limits are not checked.
 - The solar activity is a constant preset or a table value held for 27 days.

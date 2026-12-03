@@ -26,6 +26,8 @@ pub struct ThermalNodes {
     nodes: BTreeMap<String, ThermalNodeDef>,
     node_of: BTreeMap<String, String>,
     clashes: Vec<String>,
+    /// 熱容量の無い部品を取付先の節点にまとめた記録（部品, まとめた先の節点。[`ThermalNodes::lump_into`] の呼び出しの順）
+    lumps: Vec<(String, String)>,
 }
 
 impl ThermalNodes {
@@ -47,6 +49,28 @@ impl ThermalNodes {
     /// `[nodes]` のキーと名前がぶつかって節点を持てなかった部品（名前順）。
     pub fn clashes(&self) -> &[String] {
         &self.clashes
+    }
+
+    /// 熱容量の無い部品をまとめた記録（部品, まとめた先の節点）。
+    pub fn lumps(&self) -> &[(String, String)] {
+        &self.lumps
+    }
+
+    /// 既定の 1 部品 1 節点の部品 `part` を、節点 `node` にまとめる（`part` の節点はなくなり、`node` は複数の部品の節点になる）。
+    /// 熱容量を持たない部品を取付先の節点に寄せるのに使う（どの節点へ寄せるかは呼び出し側が決める）。
+    /// `part` が既定の節点でない、`node` が無い、または同じ節点のときは何もせず `false`。
+    pub fn lump_into(&mut self, part: &str, node: &str) -> bool {
+        if part == node || !self.is_per_part(part) || !self.contains(node) {
+            return false;
+        }
+        self.nodes.remove(part);
+        if let Some(def) = self.nodes.get_mut(node) {
+            def.parts.push(part.to_owned());
+            def.lumped = true;
+        }
+        self.node_of.insert(part.to_owned(), node.to_owned());
+        self.lumps.push((part.to_owned(), node.to_owned()));
+        true
     }
 
     /// 部品 `part` が既定の 1 部品 1 節点の節点（自分の名前の節点）か。
@@ -126,6 +150,21 @@ mod tests {
         assert_eq!(m.node_of("C"), Some("C"));
         assert!(m.is_per_part("C") && !m.is_per_part("A"));
         assert!(m.clashes().is_empty());
+    }
+
+    /// 既定の節点の部品を別の節点にまとめると、その部品の節点はなくなり、まとめた先は複数の部品の節点になる。
+    #[test]
+    fn a_per_part_node_can_be_lumped_into_another_node() {
+        let mut m = settings(&[("N", &["A", "B"])]).node_map(["A", "B", "C", "D"]);
+        assert!(m.lump_into("C", "D"));
+        assert_eq!(m.node_of("C"), Some("D"));
+        assert!(!m.contains("C") && !m.is_per_part("D"));
+        let d = m.iter().find(|(n, _)| *n == "D").unwrap().1;
+        assert_eq!(d.parts, ["D", "C"]);
+        assert_eq!(m.lumps(), [("C".to_owned(), "D".to_owned())]);
+        // まとめた節点の部品・自分自身・無い節点は動かさない
+        assert!(!m.lump_into("A", "D") && !m.lump_into("D", "D") && !m.lump_into("D", "X"));
+        assert_eq!(m.lumps().len(), 1);
     }
 
     #[test]

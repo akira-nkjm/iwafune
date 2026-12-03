@@ -652,7 +652,7 @@ $ fune harness set H_TEST --from OBC.CAN1 --to GPS.DATA --nets CAN_BUS --length 
 ✔ dry-run: 1 files would change (nothing written)
 ```
 
-属性と種類の定義です。`fune attr add` は新しい属性を定義します（型、次元、使える単位、列挙なら記号）。`fune kind add` は部品の種類を定義します（状態、必須と任意の属性、ポートのひな型）。どちらにも `ls`、`replace`、`rename`、`rm` があります。組み込みの定義は置き換えられません。
+属性と種類の定義です。`fune attr add` は新しい属性を定義します（型、次元、使える単位、列挙なら記号）。`fune kind add` は部品の種類を定義します（状態、必須と任意の属性、ポートのひな型）。`--extends` を省くと `component`（共通の属性と比熱の既定値）を継承し、`--extends none` で何も継承しない種類（機器でない種類など）になります。どちらにも `ls`、`replace`、`rename`、`rm` があります。組み込みの定義は置き換えられません。
 
 ```console
 $ fune attr add wheel_count --type scalar --dimension Dimensionless --label "Wheel count" --dry-run

@@ -50,8 +50,10 @@ pub(crate) fn thermal(keys: &[&str]) -> SettingPath {
 }
 
 /// 熱の節点と部品 → 節点の対応（解決後の設計の部品すべてに対して。決め方は `ThermalSettings::node_map`）。
+/// 熱容量が 0 の部品（質量 0）が自分の節点になるときは、取付先の熱容量のある節点にまとめる（[`capacity::lump_massless`]）。
 pub(crate) fn thermal_nodes(ctx: &Context<'_>, s: &ThermalSettings) -> ThermalNodes {
-    s.node_map(ctx.resolved.parts.keys().map(|p| p.as_str()))
+    let map = s.node_map(ctx.resolved.parts.keys().map(|p| p.as_str()));
+    capacity::lump_massless(ctx, map)
 }
 
 /// モードでの内部発熱の源（部品の平均電力・RF 出力・heat_fraction。発熱への変換は解析の中）。
@@ -262,7 +264,7 @@ fn transient_case<'a>(
     chosen
 }
 
-/// `thermal.transient`: 明示した熱条件（省略時は唯一の条件）で `orbits` 周。
+/// `thermal.transient`: 明示した熱条件（省略時は唯一の条件）で `orbits` 周（ケースの `orbits`、なければ `analysis.thermal.orbits`）。
 pub fn transient(ctx: &Context<'_>) -> Result<ThermalTransientInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let Some(s) = settings(ctx, &mut m) else {
@@ -273,7 +275,8 @@ pub fn transient(ctx: &Context<'_>) -> Result<ThermalTransientInput, MissingInpu
         return Err(m);
     };
     let mode = c.mode.as_deref();
-    let t = timeline::timeline(ctx, mode, s.orbits, &mut m).map(|mut t| {
+    let orbits = timeline::series_orbits(ctx, thermal(&["orbits"]), s.orbits);
+    let t = timeline::timeline(ctx, mode, orbits, &mut m).map(|mut t| {
         if c.beta.is_some() && ctx.beta_applies(dims::THERMAL_CASE_BETA.at(&[id]), &mut m) {
             t.sampling.beta = setting_opt(&dims::THERMAL_CASE_BETA, &[id], c.beta.as_ref(), &mut m);
         }

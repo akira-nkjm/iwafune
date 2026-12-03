@@ -123,6 +123,7 @@ pub struct KindAddArgs {
     pub label_en: Option<String>,
     #[arg(long)]
     pub description: Option<String>,
+    /// Kind to inherit (`kind add` defaults to `component`, which carries the common attributes and the default specific heat; `none` inherits nothing)
     #[arg(long)]
     pub extends: Option<String>,
     #[arg(long)]

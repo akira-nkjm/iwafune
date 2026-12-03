@@ -291,7 +291,7 @@ fn schema_edits() -> Vec<Edit> {
                 "--required",
                 "mass",
             ],
-            ops: json!([{ "op": "create_kind", "def": { "id": "wire2", "label": "Wire 2",
+            ops: json!([{ "op": "create_kind", "def": { "id": "wire2", "label": "Wire 2", "extends": "component",
                 "states": ["off", "on"], "required": ["mass"] } }]),
         },
     ]

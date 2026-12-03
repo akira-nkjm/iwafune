@@ -652,7 +652,7 @@ $ fune harness set H_TEST --from OBC.CAN1 --to GPS.DATA --nets CAN_BUS --length 
 ✔ dry-run: 1 files would change (nothing written)
 ```
 
-**Attribute and kind definitions.** `fune attr add` defines a new attribute (type, dimension, allowed units, and for enumerations the symbols). `fune kind add` defines a kind of part (states, required and optional attributes, port templates). Both also have `ls`, `replace`, `rename` and `rm`; the built-in ones cannot be replaced.
+**Attribute and kind definitions.** `fune attr add` defines a new attribute (type, dimension, allowed units, and for enumerations the symbols). `fune kind add` defines a kind of part (states, required and optional attributes, port templates); without `--extends` the kind inherits `component` (the common attributes and the default specific heat), and `--extends none` makes a kind that inherits nothing, such as a non-equipment kind. Both also have `ls`, `replace`, `rename` and `rm`; the built-in ones cannot be replaced.
 
 ```console
 $ fune attr add wheel_count --type scalar --dimension Dimensionless --label "Wheel count" --dry-run
