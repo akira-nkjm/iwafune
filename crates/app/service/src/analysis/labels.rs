@@ -67,6 +67,7 @@ pub fn channel_label(kind: ChannelKind, subject: Option<&str>) -> AnalysisLabel 
         K::Generation => label("発電の合計", "Total generation"),
         K::Sunlit => label("日照率", "Sunlit fraction"),
         K::PanelGeneration => label(format!("{s} の発電"), format!("{s} generation")),
+        K::JointAngle => label(format!("{s} の関節の角度"), format!("{s} joint angle")),
         K::Load => label("消費電力", "Load"),
         K::Soc => label("SOC", "SOC"),
         K::ChargePower => label("充電電力", "Charge power"),

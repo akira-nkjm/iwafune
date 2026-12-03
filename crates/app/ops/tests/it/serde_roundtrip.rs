@@ -4,11 +4,11 @@
 use fune_model::Id;
 use fune_model::builtin;
 use fune_model::design::{
-    Case, CatalogField, Distribution, Harness, Maturity, NetField, PartField, Pose, RecordKind,
-    RecordValue, Source, SourceKind, UncertaintySide,
+    Case, CatalogField, Distribution, Harness, Joint, JointLaw, Maturity, NetField, PartField,
+    Pose, RecordKind, RecordValue, Source, SourceKind, UncertaintySide,
 };
 use fune_model::value::{
-    Authored, Provenance, Quantity, Quaternion, Scalar, SettingValue, Value, Vector3,
+    Authored, Provenance, Quantity, Quaternion, RangeValue, Scalar, SettingValue, Value, Vector3,
 };
 use fune_ops::{ModeCell, Op, ViewNodePos};
 use std::collections::BTreeMap;
@@ -31,6 +31,7 @@ fn name(op: &Op) -> &'static str {
         Op::Place { .. } => "Place",
         Op::SetPort { .. } => "SetPort",
         Op::SetMountPoint { .. } => "SetMountPoint",
+        Op::SetJoint { .. } => "SetJoint",
         Op::CreateCatalogItem { .. } => "CreateCatalogItem",
         Op::SetCatalogValue { .. } => "SetCatalogValue",
         Op::UnsetCatalogValue { .. } => "UnsetCatalogValue",
@@ -224,6 +225,22 @@ fn part_ops() -> Vec<Op> {
                 position: Some(mm(1.0, 2.0, 3.0)),
                 orientation: None,
             }),
+        },
+        Op::SetJoint {
+            part: "SAP_PY".into(),
+            joint: Some(Joint {
+                track: Some(Vector3::unitless(1.0, 0.0, 0.0)),
+                range: Some(RangeValue {
+                    min: -180.0,
+                    max: 180.0,
+                    unit: "deg".into(),
+                }),
+                ..Joint::new(Vector3::unitless(0.0, 1.0, 0.0), JointLaw::SunTracking)
+            }),
+        },
+        Op::SetJoint {
+            part: "SAP_PY".into(),
+            joint: None,
         },
     ]
 }
@@ -605,7 +622,7 @@ fn every_op_round_trips_through_json() {
     let mut seen: Vec<&str> = ops.iter().map(name).collect();
     seen.sort();
     seen.dedup();
-    assert_eq!(seen.len(), 89, "some op kinds have no sample: {seen:?}");
+    assert_eq!(seen.len(), 90, "some op kinds have no sample: {seen:?}");
     for op in &ops {
         let json = serde_json::to_string(op).unwrap();
         let back: Op =
