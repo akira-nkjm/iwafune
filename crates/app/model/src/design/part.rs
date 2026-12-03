@@ -2,17 +2,14 @@
 
 use super::defs::{AttributeDef, KindDef, NetKind};
 use super::net::Net;
+pub use crate::catalog_ref::CatalogRef;
 use crate::enum_text::enum_text;
 pub use crate::field_names::{CatalogFieldName, PartFieldName};
 use crate::id::Id;
-pub use crate::path::{catalog_ref, split_catalog_ref};
 use crate::value::{Authored, Quaternion, Value, Vector3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
-
-/// カタログ品の参照（`<カタログ名>/<ID>`。例: `"local/rw_10mNms"`）。
-pub type CatalogRef = String;
 
 /// 製品ツリーのノード。Group と Part の ID は同じ名前空間で一意。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]

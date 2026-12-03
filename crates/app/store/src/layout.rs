@@ -205,7 +205,9 @@ pub fn entity_key(role: &FileRole) -> Option<EntityKey> {
         FileRole::Policy => EntityKey::Policy,
         FileRole::Attribute(id) => EntityKey::Attribute(id.clone()),
         FileRole::Kind(id) => EntityKey::Kind(id.clone()),
-        FileRole::Catalog { source, id, .. } => EntityKey::Catalog(format!("{source}/{id}")),
+        FileRole::Catalog { source, id, .. } => {
+            EntityKey::Catalog(fune_model::design::CatalogRef::new(source, id))
+        }
         FileRole::Part { id, .. } => EntityKey::Part(id.clone()),
         FileRole::Mode(id) => EntityKey::Mode(id.clone()),
         FileRole::Net(id) => EntityKey::Net(id.clone()),
@@ -234,7 +236,7 @@ pub fn file_target(role: &FileRole) -> Option<Target> {
         FileRole::Attribute(id) => Target::AttributeDef { id: id.clone() },
         FileRole::Kind(id) => Target::KindDef { id: id.clone() },
         FileRole::Catalog { source, id, .. } => Target::Catalog {
-            id: format!("{source}/{id}"),
+            id: fune_model::design::CatalogRef::new(source, id).to_string(),
             attr: None,
         },
         FileRole::Part { id, .. } => Target::Part { id: id.clone() },

@@ -227,7 +227,7 @@ impl Decoder<'_> {
                 g.kinds.insert(Id::new(id), v);
             }),
             FileRole::Catalog { source, dirs, id } => {
-                let _ = self.read_catalog(path, &format!("{source}/{id}"), dirs);
+                let _ = self.read_catalog(path, &fune_model::design::CatalogRef::new(source, id), dirs);
             }
             FileRole::Part { dirs, id } => self.read_part(path, dirs, id),
             FileRole::Mode(id) => self.read_into(path, |g, mut v: d::Mode| {

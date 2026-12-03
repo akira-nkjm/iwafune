@@ -383,7 +383,7 @@ pub(super) fn check_catalog(ctx: &mut Ctx) {
                 &entity,
                 &["kind"],
                 Some(Target::Catalog {
-                    id: item.id.clone(),
+                    id: item.id.to_string(),
                     attr: None,
                 }),
                 format!("Kind `{}` is not defined", item.kind),
@@ -394,7 +394,7 @@ pub(super) fn check_catalog(ctx: &mut Ctx) {
         for (attr, authored) in &item.attr {
             let keys = ["attr", attr.as_str()];
             let path = Some(Target::Catalog {
-                id: item.id.clone(),
+                id: item.id.to_string(),
                 attr: Some(AttrPath {
                     attr: attr.to_string(),
                     state: None,

@@ -143,7 +143,7 @@ fn field_value(field: &str, text: Option<&str>) -> Result<PartField> {
     Ok(match field.parse::<PartFieldName>().map_err(invalid)? {
         PartFieldName::Label => PartField::Label(owned),
         PartFieldName::Description => PartField::Description(owned),
-        PartFieldName::Catalog => PartField::Catalog(owned),
+        PartFieldName::Catalog => PartField::Catalog(owned.map(Into::into)),
         PartFieldName::Kind => PartField::Kind(owned),
         PartFieldName::Count => PartField::Count(match text {
             Some(t) => t
@@ -156,9 +156,12 @@ fn field_value(field: &str, text: Option<&str>) -> Result<PartField> {
             PartField::Redundancy(text.unwrap_or("none").parse().map_err(invalid)?)
         }
         PartFieldName::Maturity => PartField::Maturity(text.map(maturity).transpose()?),
-        PartFieldName::Candidates => {
-            PartField::Candidates(text.map(list_from_text).unwrap_or_default())
-        }
+        PartFieldName::Candidates => PartField::Candidates(
+            list_from_text(text.unwrap_or_default())
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+        ),
     })
 }
 
