@@ -13,5 +13,5 @@ line_loss         = { value = 2.0, unit = "dB" }
 [link.s_band]
 antenna_gain      = { value = 33.0, unit = "dBi" }  # 3 m parabolic dish
 noise_temperature = { value = 250.0, unit = "K" }
-g_over_t          = { value = 9.0, unit = "dB" }  # dB/K (sat-units cannot express dB/K as a formula, so it is written in dB)
+g_over_t          = { value = 9.0, unit = "dB/K" }
 line_loss         = { value = 1.0, unit = "dB" }

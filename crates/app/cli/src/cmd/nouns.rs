@@ -139,6 +139,7 @@ pub fn mode(c: &ModeCmd) -> Built<'_> {
             label,
             description,
             from,
+            fill,
             edit,
         } => (
             Op::CreateMode {
@@ -146,6 +147,7 @@ pub fn mode(c: &ModeCmd) -> Built<'_> {
                 label: label.clone(),
                 description: description.clone(),
                 copy_from: from.clone(),
+                fill: fill.clone(),
             },
             edit,
         ),

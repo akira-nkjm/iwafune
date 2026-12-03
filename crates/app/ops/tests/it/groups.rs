@@ -123,11 +123,6 @@ fn rejected(ops: &[Op]) -> OpError {
 
 #[test]
 fn invalid_targets_are_rejected_with_clear_errors() {
-    // 連鎖の先頭が無い（最上位に新しいフォルダは作らせない）
-    assert!(matches!(
-        rejected(&[mv("GPS", Some("NAV"), &["nothing"])]),
-        OpError::NotFound { .. }
-    ));
     // 部品の下にグループは作れない
     let e = rejected(&[mv("GPS", Some("NAV"), &["BUS_FRAME"])]);
     assert!(matches!(e, OpError::Invalid { .. }), "{e}");
@@ -164,4 +159,26 @@ fn invalid_targets_are_rejected_with_clear_errors() {
 fn cannot_move_a_part_under_itself_through_a_chain() {
     let e = rejected(&[mv("BUS_FRAME", Some("g"), &["BUS_FRAME"])]);
     assert!(matches!(e, OpError::Invalid { .. }), "{e}");
+}
+
+/// 連鎖の先頭が無ければ最上位のグループとして作る（`--group a` だけのときと同じ。`a/b` も 1 段ずつ作ったのと同じファイルになる）。
+#[test]
+fn missing_first_level_of_a_chain_is_created_at_the_top() {
+    let snap = snapshot();
+    let nested = plan(&snap, &[mv("GPS", Some("NAV"), &["nothing"])]).unwrap();
+    assert!(
+        nested
+            .changes
+            .iter()
+            .any(|c| c.path == "parts/nothing/NAV/GPS.toml")
+    );
+    assert_eq!(
+        nested.design.ancestors(&NodeRef::Group("NAV".into())),
+        vec![NodeRef::Group("nothing".into())]
+    );
+    // 名前の検査は 1 段ずつ作るときと同じ（部品の ID と衝突する名前は先頭の段でも作れない）
+    assert!(matches!(
+        rejected(&[mv("GPS", Some("NAV"), &["STT"])]),
+        OpError::Invalid { .. }
+    ));
 }

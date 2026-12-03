@@ -370,3 +370,21 @@ fn impulse_units_parse_as_newton_seconds() {
     // 角運動量（N·m·s）とは次元が違う
     assert_ne!(Impulse::DIM, AngularMomentum::DIM);
 }
+
+/// `dB/K`（G/T）は `/` を含む 1 個の記号で、`dB` と同じ値に換算できる（9 dB/K = 9 dB = 10^0.9 倍）。
+/// 式として分けた `dB/ K` や `dB/(K)`、`dB/K` に似た式は、これまでどおり対数単位の式として拒否する。
+#[test]
+fn db_per_kelvin_is_one_symbol_equal_to_db() {
+    let unit = parse_unit("dB/K").expect("dB/K");
+    assert!(unit.is_logarithmic());
+    assert_eq!(unit.dimension(), Dimension::DIMENSIONLESS);
+    assert_eq!(parse_unit(" dB/K "), Ok(unit));
+    close(
+        unit.convert(9.0, &parse_unit("one").unwrap()).unwrap(),
+        10f64.powf(0.9),
+    );
+    close(unit.convert(9.0, &parse_unit("dB").unwrap()).unwrap(), 9.0);
+    for input in ["dB / K", "dB/(K)", "dB/K^2", "dBm/K", "dBW/K", "kdB/K"] {
+        assert!(parse_unit(input).is_err(), "{input}");
+    }
+}

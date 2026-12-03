@@ -77,3 +77,32 @@ fn grouping_through_cli_and_http_writes_identical_files() {
     );
     assert!(cli_root.join("parts/aocs/RW_W.toml").exists());
 }
+
+/// `--group a/b` は系や既存のグループが無くても、無い段を作る（`--group a` だけのときと同じ）。1 段ずつ作ってから動かしたのと
+/// CLI でも HTTP でも同じファイルになる。
+#[test]
+fn nested_group_path_creates_the_missing_levels() {
+    let (_t1, nested) = demo_copy();
+    let (_t2, stepwise) = demo_copy();
+    let (_t3, http) = demo_copy();
+    let add = ["part", "add", "SPARE", "--kind", "structure"];
+    let with = |group: &'static str| {
+        let mut v = add.to_vec();
+        v.extend(["--group", group]);
+        v
+    };
+    run_cli(&nested, &with("fresh/inner"));
+    run_cli(&stepwise, &with("fresh"));
+    run_cli(&stepwise, &["part", "mv", "SPARE", "fresh/inner"]);
+    assert_same_files(&nested, &stepwise, "part add --group fresh/inner");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    post_json(
+        &rt,
+        &http,
+        "/api/v1/ops",
+        json!({ "ops": [{ "op": "create_part", "id": "SPARE", "group": "inner",
+            "group_under": ["fresh"], "kind": "structure" }] }),
+    );
+    assert_same_files(&nested, &http, "create_part with a new first level");
+    assert!(http.join("parts/fresh/inner/SPARE.toml").is_file());
+}

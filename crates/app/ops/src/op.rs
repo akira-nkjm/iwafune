@@ -243,7 +243,8 @@ pub enum Op {
         to: String,
     },
     // ---- モード
-    /// モードを足す（`copy_from` があればその表を写す）。
+    /// モードを足す（`copy_from` があればその表を写す）。`fill` があれば、状態の語彙にその状態がある部品の全部に
+    /// その状態（時間割合なし）を入れる（`copy_from` とは一緒に使えない。語彙にその状態が無い部品は未指定のまま）。
     CreateMode {
         id: String,
         #[serde(default)]
@@ -252,6 +253,8 @@ pub enum Op {
         description: Option<String>,
         #[serde(default)]
         copy_from: Option<String>,
+        #[serde(default)]
+        fill: Option<String>,
     },
     RemoveMode {
         id: String,

@@ -414,6 +414,7 @@ fn other_ops() -> Vec<Op> {
             label: Some("展開".into()),
             description: None,
             copy_from: Some("SAFE".into()),
+            fill: None,
         },
         Op::RemoveMode {
             id: "DEPLOY".into(),

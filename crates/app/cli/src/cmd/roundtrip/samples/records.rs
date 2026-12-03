@@ -85,6 +85,14 @@ pub(in super::super) fn system_ops() -> Vec<Op> {
             label: Some(s("Detumble")),
             description: Some(s("Right after separation")),
             copy_from: Some(s("SAFE")),
+            fill: None,
+        },
+        Op::CreateMode {
+            id: s("STANDBY"),
+            label: None,
+            description: None,
+            copy_from: None,
+            fill: Some(s("off")),
         },
         Op::RemoveMode { id: s("DOWNLINK") },
         Op::RenameMode {

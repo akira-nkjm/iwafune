@@ -6,6 +6,8 @@ mod common;
 mod configuration_selection;
 mod exit_codes;
 mod fix_commands;
+mod g_over_t_unit;
+mod help_set_paths;
 mod init;
 mod init_demo;
 mod joint_power;

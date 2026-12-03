@@ -25,7 +25,16 @@ export function AddModeDialog({
   const [label, setLabel] = useState("");
   const [copy, setCopy] = useState(table.modes[0]?.id ?? "");
   const ops: Op[] | null = id
-    ? [{ op: "create_mode", id, label: label || id, description: null, copy_from: copy || null }]
+    ? [
+        {
+          op: "create_mode",
+          id,
+          label: label || id,
+          description: null,
+          copy_from: copy || null,
+          fill: null,
+        },
+      ]
     : null;
   const failed = useOpCheck(ops).failed;
   return (

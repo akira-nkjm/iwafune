@@ -18,4 +18,12 @@ orientation: Quaternion | null,
 /**
  * この形態の姿勢として書く（機体座標はその形態の設計で読み、結果は形態の `[pose.<部品>]` に入る。省略は部品自身の姿勢）
  */
-configuration: string | null, base_revision: string | null, dry_run: boolean, };
+configuration: string | null, 
+/**
+ * 取付先を付け替えてから機体座標で置く（`fune part place --on`）。省略は今の取付のまま。形態とは一緒に使えない（今の取付と同じ場合を除く）
+ */
+on: string | null, 
+/**
+ * `on` の取付点（付け替えと一緒に渡す）
+ */
+point: string | null, base_revision: string | null, dry_run: boolean, };
