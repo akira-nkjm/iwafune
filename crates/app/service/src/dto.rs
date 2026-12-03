@@ -71,7 +71,7 @@ pub use overview::{
 mod pose;
 pub use mode_levels::{ModeLevels, ModeLevelsView};
 pub use net_class::{NetHub, PowerClass};
-pub use pose::{BodyPoseView, MountPointView, MountView, PoseQuantities};
+pub use pose::{BodyPoseView, JointView, MountPointView, MountView, PoseQuantities};
 mod power_modes;
 pub use power_modes::*;
 mod report;
@@ -108,9 +108,9 @@ pub use budget::{
 pub use catalog::{CatalogItemView, CatalogSourceView};
 pub use command::{
     AttrAddText, CaseFromEclipseRequest, CaseFromGeometryRequest, CaseFromSunDistanceRequest,
-    CatalogSourceAddText, CommandText, EclipseCaseAt, KindAddText, ManeuverWindowRequest,
-    ModeCellText, ModeSetText, NetSetText, NetUnsetText, PlaceText, SunDistanceCaseAt,
-    WindowObjective,
+    CatalogSourceAddText, CommandText, EclipseCaseAt, JointText, KindAddText,
+    ManeuverWindowRequest, ModeCellText, ModeSetText, NetSetText, NetUnsetText, PlaceText,
+    SunDistanceCaseAt, WindowObjective,
 };
 pub use common::{
     CheckReport, DiagnosticCounts, DiagnosticView, ErrorEnvelope, ErrorInfo, QuantityView,
@@ -131,10 +131,10 @@ pub use edit::{
     UnsetText,
 };
 pub use fune_model::design::{
-    AttributeDef, Case, CatalogField, CatalogItem, DepartureBy, Distribution, Harness, KindDef,
-    Maneuver, ManeuverCategory, ManeuverConstraints, ManeuverFlyby, ManeuverMethod, ManeuverTarget,
-    ManeuverTransfer, ModeSegment, ModeWhen, Net, NetField, NetKind, Phase, Pose, Requirement,
-    Source, SourceKind, StartFrom, StartRef, UncertaintySide,
+    AttributeDef, Case, CatalogField, CatalogItem, DepartureBy, Distribution, Harness, Joint,
+    JointLaw, KindDef, Maneuver, ManeuverCategory, ManeuverConstraints, ManeuverFlyby,
+    ManeuverMethod, ManeuverTarget, ManeuverTransfer, ModeSegment, ModeWhen, Net, NetField,
+    NetKind, Phase, Pose, Requirement, Source, SourceKind, StartFrom, StartRef, UncertaintySide,
 };
 pub use fune_model::design::{BudgetKind, SharedCatalogState, SharedCatalogStatus, StateAssign};
 pub use fune_model::design::{FindingKind, LinkDirection, ProjectField};
@@ -142,7 +142,9 @@ pub use fune_model::design::{PartField, RecordKind, RecordValue};
 pub use fune_model::design::{ViewEdge, ViewLayout, ViewNode, ViewPortSide};
 pub use fune_model::path::PortRef;
 pub use fune_model::resolve::{Evidence, Origin};
-pub use fune_model::value::{Provenance, Quantity, Quaternion, SettingValue, Value, Vector3};
+pub use fune_model::value::{
+    Provenance, Quantity, Quaternion, RangeValue, SettingValue, Value, Vector3,
+};
 pub use fune_model::{Diagnostic, Severity};
 pub use fune_ops::RemovedKeys;
 pub use fune_ops::{ModeCell, ModePosition, Op, ViewNodePos};

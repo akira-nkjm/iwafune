@@ -87,6 +87,8 @@ maneuver_steering = ["tangential", "inertial"]
 departure_by = ["spacecraft", "launcher"]
 constraint_kind = ["at_most", "at_least", "equal", "range"]
 mode_when = ["any", "sunlit", "eclipse"]
+attitude_law = ["sun_pointing", "nadir_pointing", "body_pointing", "inertial"]
+attitude_reference = ["sun", "orbit_normal", "velocity", "body"]
 start_from = ["eclipse_exit", "eclipse_entry"]
 libration_point = ["l1", "l2", "l3", "l4", "l5"]
 halo_branch = ["north", "south"]
@@ -243,9 +245,29 @@ label_en = "Sun pointing"
 label    = "地心指向"
 label_en = "Nadir pointing"
 
+[enum.attitude_law.body_pointing]
+label    = "天体指向"
+label_en = "Body pointing"
+
 [enum.attitude_law.inertial]
 label    = "慣性固定"
 label_en = "Inertial"
+
+[enum.attitude_reference.sun]
+label    = "太陽"
+label_en = "Sun"
+
+[enum.attitude_reference.orbit_normal]
+label    = "軌道面の法線"
+label_en = "Orbit normal"
+
+[enum.attitude_reference.velocity]
+label    = "進行方向"
+label_en = "Along track"
+
+[enum.attitude_reference.body]
+label    = "指定した天体"
+label_en = "Chosen body"
 
 [enum.mode_when.any]
 label    = "指定なし"

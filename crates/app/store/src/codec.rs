@@ -16,7 +16,8 @@
 
 use crate::profile::lay_out;
 use fune_model::value::{
-    Authored, Curve, Provenance, Quaternion, RangeValue, Scalar, Tensor3, Value, ValueType, Vector3,
+    Authored, Curve, Provenance, Quantity, Quaternion, RangeValue, Scalar, Tensor3, Value,
+    ValueType, Vector3,
 };
 use std::collections::BTreeMap;
 use toml_edit::{InlineTable, Item, Table};
@@ -306,6 +307,16 @@ pub fn encode_curve(c: &Curve, from: Option<&Provenance>) -> toml_edit::Value {
     toml_edit::Value::InlineTable(t)
 }
 
+/// 範囲（`{ min, max, unit }`。属性の値も関節の範囲も同じ形）。
+pub fn encode_range(r: &RangeValue, from: Option<&Provenance>) -> toml_edit::Value {
+    let mut t = InlineTable::new();
+    t.insert("min", float(r.min));
+    t.insert("max", float(r.max));
+    t.insert("unit", r.unit.as_str().into());
+    push_from(&mut t, from);
+    toml_edit::Value::InlineTable(t)
+}
+
 /// クォータニオン（`{ w, x, y, z }`）。
 pub fn encode_quaternion(q: &Quaternion) -> toml_edit::Value {
     let mut t = InlineTable::new();
@@ -313,6 +324,15 @@ pub fn encode_quaternion(q: &Quaternion) -> toml_edit::Value {
     t.insert("x", float(q.x));
     t.insert("y", float(q.y));
     t.insert("z", float(q.z));
+    toml_edit::Value::InlineTable(t)
+}
+
+/// 量（`{ value, unit }`。無次元でも単位の欄を書く。読み直す型 `Quantity` は単位の欄を持つ）。
+pub fn encode_quantity(q: &Quantity) -> toml_edit::Value {
+    let mut t = InlineTable::new();
+    t.insert("value", float(q.value));
+    t.insert("unit", q.unit.as_str().into());
+    push_from(&mut t, q.from.as_ref());
     toml_edit::Value::InlineTable(t)
 }
 
@@ -374,14 +394,7 @@ pub fn encode_value(value: &Authored<Value>) -> Item {
                 toml_edit::Value::InlineTable(t)
             }
         },
-        Value::Range(r) => {
-            let mut t = InlineTable::new();
-            t.insert("min", float(r.min));
-            t.insert("max", float(r.max));
-            t.insert("unit", r.unit.as_str().into());
-            push_from(&mut t, from);
-            toml_edit::Value::InlineTable(t)
-        }
+        Value::Range(r) => encode_range(r, from),
         Value::Curve(c) => encode_curve(c, from),
         Value::Table(id) => {
             let mut t = InlineTable::new();

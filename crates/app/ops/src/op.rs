@@ -6,8 +6,8 @@
 //! 変種が使う小さな型は `types`。どの変種をどのモジュールが解釈するかは `plan::dispatch`（変種を足すとそこがコンパイルできなくなる）。
 
 use fune_model::design::{
-    AttributeDef, Case, CatalogField, FindingKind, Harness, KindDef, LinkDirection, Maneuver,
-    Maturity, ModeSegment, ModeWhen, Net, NetField, PartField, Phase, Pose, ProjectField,
+    AttributeDef, Case, CatalogField, FindingKind, Harness, Joint, KindDef, LinkDirection,
+    Maneuver, Maturity, ModeSegment, ModeWhen, Net, NetField, PartField, Phase, Pose, ProjectField,
     RecordKind, RecordValue, Requirement, Source, StartRef,
 };
 use fune_model::value::{Provenance, Quantity, Quaternion, SettingValue, Value, Vector3};
@@ -123,6 +123,12 @@ pub enum Op {
         point: String,
         #[serde(default)]
         pose: Option<Pose>,
+    },
+    /// 1 軸の関節 `[joint]` を丸ごと書く（`joint` が None なら外す。書かれた姿勢は変えない）。
+    SetJoint {
+        part: String,
+        #[serde(default)]
+        joint: Option<Joint>,
     },
     // ---- カタログ品（このプロジェクトの `catalog/` だけ。共有カタログは読み取り専用）
     /// カタログ品を足す。`id` は `local/rw_30mNms`（カタログ名を省けば最初の `path` のカタログ）。

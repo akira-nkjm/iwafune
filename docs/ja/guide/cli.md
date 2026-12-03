@@ -283,7 +283,7 @@ $ fune units parse "18 mN*m*s"
 | 値と異なる単位の `--min`: `--min "1 s"` | "The unit of --min / --max must be the same as the value: g" |
 | 未知の出典: `--source nope` | "Source nope is not in sources/"（`ref.source`） |
 | 未知の属性や部品: `RW_X.nothing`、`NOPE.mass` | "attribute definition not found: nothing"、"target not found: Part NOPE" |
-| 列挙にない語: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, inertial" |
+| 列挙にない語: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, body_pointing, inertial"（語彙にない天体名も同じです。`analysis.aocs.law.NOMINAL.target atlantis`） |
 | テンソル | テキストでは入力できません。`fune apply` で JSON として渡します |
 | 要求が持つ限度: `fune setting set analysis.power.dod_max 0.3` | 判定基準なので要求が持つこと、`fune requirement set` で編集する要求を示すメッセージが出ます |
 
@@ -321,6 +321,7 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part rename-group` | フォルダの名前を変えます |
 | `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | 搭載先と、相対位置・姿勢を設定します。`--body-pos` と `--body-rot` は機体の座標を使います。`--configuration <ID>` は形態の姿勢を書きます |
 | `fune part point <PART> <POINT> --position "…"` | 部品の搭載点を追加します（`--rm` で削除） |
+| `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | 部品に 1 軸の関節（太陽電池パドルの駆動機構のような、書かれた姿勢の上に重なる回転）を付けるか、置き換えます。`--rm` で外します。`--law` は `sun_tracking`（`--track` を太陽に向ける）か `fixed`（`--angle`）です。今、関節を使うのは電源の解析だけです（`docs/ja/model.md` §7.12）。`fune part show` が関節を表示します |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | カタログの項目を追加します。ID には由来のカタログ名が付きます: `local/rw_30mNms` |
 | `fune catalog set <ITEM> <PATH> <VALUE>` | 属性かフィールドを書きます: `mass`、`power.on`、`label`、`manufacturer`、`maturity` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | 値の削除、項目の削除（部品が使っている間は拒否されます）、名前の変更、カタログの別のディレクトリへの移動 |

@@ -167,7 +167,7 @@ Within one orbit of each sample the Sun position is fixed, and the existing orbi
 The durations of umbra (light fraction 0) and of penumbra not including umbra (greater than 0 and less than 1) are aggregated with the existing trapezoidal rule for time fractions.
 The time accuracy of the boundaries is about the sample interval at each boundary. Short eclipses and penumbrae can hide between samples.
 The shadow is cast by a sphere of the central body (radius `CentralBody::radius_m`; `shadow::central_shadow_factor`), and the Sun position is as seen from the central body.
-Time hidden by the Earth while orbiting the Moon (lunar eclipse) and time hidden by the Moon while orbiting the Earth are not included. An orbit with the Sun as central body has no β or eclipse, so it is an input error
+The per-date table counts the central body's shadow only. The shadow of the central body's parent (the Earth for a Moon orbit, `Trajectory::extra_shadow_caster`) is counted for every orbit source in the time series (the sunlit fraction is the smaller of the two bodies' factors, always, with no setting: an Earth or planet orbit has the Sun as parent, which casts none, so those results do not change) and is searched separately by the season analysis (`parent_shadow`, below). Time hidden by the Moon while orbiting the Earth is not included. An orbit with the Sun as central body has no β or eclipse, so it is an input error
 (a heliocentric cruise is analysed through the Sun-distance cases below, not through the eclipse season).
 
 The output `points` is a list of date (UTC), β [rad], umbra [s] and penumbra [s], and `series` is the same values as series for graphs.
@@ -176,6 +176,7 @@ The output `points` is a list of date (UTC), β [rad], umbra [s] and penumbra [s
 Extrema are chosen among the samples; the true extremum between dates is not searched for.
 `eclipse_free_samples` is the number of samples with no eclipse (including a fractional end point), and
 `eclipse_free_duration` is an estimate of the eclipse-free period obtained by trapezoidal integration of the no-eclipse flag over the season grid.
+For an orbit about a moon it also outputs `parent_shadow`: the eclipses by the parent body found by a geometric search over the whole season (so a lunar eclipse is not missed between dates), each with its start, end, continuous duration (not limited to one orbit), umbra and penumbra time, time inside the parent's shadow and umbra, and the bodies that shadowed it (`shadowed_by`: `CentralBody` values such as `moon` and `earth`). `longest` and `max_eclipse_duration` keep their meaning (the central body's repeating eclipse).
 It also outputs the season interval `step`, the in-orbit interval `shadow_step` and the approximation `fixed_sun_per_orbit`.
 The verdict is informational only and no checks are attached. The KPIs list the longest eclipse and the lower and upper ends of the β range under the orbit topic.
 
@@ -224,6 +225,7 @@ The distances and angles are computed in one place, `sat_astro::timeline::geomet
 
 A case may carry `epoch` (ISO 8601, `cases.<ID>.epoch`): **the time at which the time-series analyses run in that case start on the case's orbit** (the orbit in effect for the case's phase, any source), instead of the orbit's own epoch.
 `Context::case_trajectory` is the one place that applies it (`Trajectory::starting_at`; every time-series projection in `timeline.rs` goes through it). A case without `epoch` behaves exactly as before.
+To analyse a lunar eclipse of a Moon orbiter, give a case an `epoch` inside the eclipse (the start or the dates of `parent_shadow.events` from `orbit.eclipse_season`) and a span long enough for the analysis: the sunlit fraction of that time series, and so the power, thermal and attitude results and the `eclipse_entry`/`eclipse_exit` anchors of modes and sequences, include the Earth's shadow.
 
 - **Periodic orbits** (Kepler elements): the elements are advanced to the epoch (the J2 secular drift of RAAN, argument of perigee and mean anomaly for `j2`, two-body for `kepler`) and the series starts there, so the Sun geometry (season, β, Sun distance for a heliocentric orbit) is that of the date. The epoch may be before or after the orbit's epoch.
 - **One-off orbits** (`transfer`, `state`, a span): the epoch must lie in `[orbit epoch, orbit epoch + span)`; the span becomes what remains (end of the span minus the epoch), so the window is clipped at the end of the orbit's span. An epoch outside the span, or exactly at its end (nothing left to analyse), is a missing input naming `cases.<ID>.epoch` with the span in the message; an unparsable epoch is also a missing input on that key.
@@ -434,6 +436,7 @@ pub struct Part {
     pub redundancy: Redundancy,            // none (default) / cold / warm
     pub mount: Option<Mount>,              // the mounting target Part and mount point
     pub pose: Option<Pose>,                // position and attitude relative to the mount point's frame (for a root, which has no mount: in the body frame)
+    pub joint: Option<Joint>,              // one-axis joint over the written pose (§7.12)
     pub mount_points: BTreeMap<Id<MountPoint>, Pose>,       // points where other parts attach to this one
     pub attr: BTreeMap<Id<AttributeDef>, Authored<Value>>,  // overrides of catalog values
     pub ports: BTreeMap<Id<Port>, PortBinding>,             // port → the net it belongs to
@@ -539,6 +542,7 @@ pub struct ResolvedPart {
     pub attr: BTreeMap<Id<AttributeDef>, ResolvedValue>,
     pub mount: Option<ResolvedMount>,      // the mounting target and the pose relative to it (the body-frame pose is composed by following the chain: `fune_projection::pose`)
     pub root_pose: Option<PoseSi>,         // the `[pose]` of a part with no mount (a root), in the body frame
+    pub joint: Option<JointSi>,            // the part's own `[joint]` in SI (§7.12)
 }
 
 pub struct ResolvedValue {
@@ -686,7 +690,7 @@ duration = { value = 10.0, unit = "min" }
   A name that does not exist is a check error (another sequence is never used silently). The sequence is chosen per analysis setting, not per analysis case.
 - The old form is still read as is (backward compatible) and is not rewritten by `fune fmt`. It cannot be written together with `[sequences.default]` (check error).
   Writing `default` with `fune sequence set default …` migrates it to `[sequences.default]` and removes `[[sequence]]`.
-- `anchor` puts the start of the sequence at an eclipse event: `from` is `eclipse_exit` (sunlit again after an eclipse) or `eclipse_entry`, and `offset` (a time; negative means before; default 0).
+- `anchor` puts the start of the sequence at an eclipse event: `from` is `eclipse_exit` (sunlit again after an eclipse) or `eclipse_entry`, and `offset` (a time; negative means before; default 0). An eclipse is a drop of the sunlit fraction below 1 in the time series, so for a Moon orbit it includes the Earth's shadow (a lunar eclipse), which can last for hours.
   The sequence starts at the first such event in the analysis span and repeats with its period (the sample step rounds the event). Without `anchor` it starts at the start of the analysis.
   If the event does not occur in the span (for example no eclipse), the sequence starts at the start of the span and the sequence's `checks` carry a warning (`sequence_anchor`).
 - The CLI and the GUI edit them with Ops: `SetSequence` (writes one named sequence in full; `fune sequence set <name> --segments "NOMINAL=76 min,MISSION=10 min" --anchor eclipse_exit --offset "5 min"`),
@@ -709,7 +713,8 @@ start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }   # op
   a `timing` warning is added to the case's `checks`. A fixed start that is outside the mode's own `when` also warns. `when`/`start` on a mode with no `max_duration` is a check warning (`mode.timing_unused`).
 - `fune mode timing <mode> --when sunlit --start eclipse_exit --offset "5 min"` (no flags removes it; `SetModeTiming`). Dimension and spelling are checked like other settings.
 
-Attitude laws are about the central body: `nadir_pointing` points `axis` at the central body (the generic meaning, whatever the body) and `inertial` fixes the attitude.
+Attitude laws are about the central body unless they name a body: `nadir_pointing` points `axis` at the central body (the generic meaning, whatever the body), `body_pointing` points `axis` at the body `target` (for example the Earth from a lunar orbit) and `inertial` fixes the attitude.
+The keys of `[law.<mode>]` are `law`, `target` (`body_pointing`), `axis`, `secondary` (`along_track` for `nadir_pointing`), `secondary_reference` (`sun`, `orbit_normal`, `velocity` or `body`), `secondary_target` (the body when the reference is `body`) and `orientation` (`inertial`); bodies use the names of the orbit's `central`. Without `secondary_reference` each law keeps its original reference (the orbit normal for `sun_pointing`, the velocity for `nadir_pointing` and `body_pointing`), so existing files do not change. Misplaced keys and a reference at the same body as the primary axis are `setting.law_key` warnings, and a missing `target` is a missing input. See `docs/analyses/aocs.md`.
 With the Sun as the central body, `sun_pointing` and `nadir_pointing` therefore point the same way (toward the Sun), and `nadir_body` of the thermal image's orbit data is the Sun direction as well.
 
 When an analysis case specifies a `mode`, that mode's `[law.<mode>]` is required, and the attitude law of a different mode is not substituted.
@@ -1643,6 +1648,7 @@ parts/
   `fune part place <ROOT> --root --position … --rotation …` (or the GUI's placement fields with no mount target) writes the root's `[pose]`; the same command with `--root` also un-mounts a mounted part, so un-mounting and giving the body pose are one command.
   Placing in vehicle coordinates (`--body-pos`, `POST /parts/{id}/place_body`, the 3-D drag) goes through the same inverse for a root, where the mount frame is the body frame itself, so the requested pose is written as the root's `[pose]` unchanged.
   *Change in behaviour:* a root's `[pose]` used to be ignored; a design that has one written now has it applied (numbers change). Designs whose roots have no `[pose]` are byte-identical in files and numbers.
+- **Joint of a part** (`[joint]`, §7.12). A part may carry one optional one-axis joint: a rotation about an axis whose angle is given by a law (follow the Sun, or a fixed angle) at each time, on top of the pose in effect (the written `[pose]` or a configuration's). Only the power analyses use it today (the solar panel incidence); everything else keeps the written pose.
 
 ```
 my-sat-design/
@@ -1985,6 +1991,10 @@ arrival   = "2029-09-25T00:00:00Z"
   "When and in which orbit" for this order is given by `propulsion.orbit_history`. When there is a numerically propagated maneuver, `orbit.eclipse_season`
   (and `power.sizing`, which uses it) looks up the orbit for each sample day from this history (if there is none, the first orbit is kept).
 - `propulsion.mass_properties` gives mass and center of mass with propellant loaded (beginning of life) and after use (end of life) (the propellant is a point mass at each tank part's center of mass, each tank with its own amount, see below).
+- **A written propellant load.** A `propellant_tank` part may carry the optional scalar attribute `propellant_mass` (a mass; `fune set XE_TANK.propellant_mass "112 g"`, `POST /ops/from_text`; no new Op). Without it, nothing changes: the load of the tank is what the maneuver sequence needs (back-computed from the delta-v with the margin and the residual fraction).
+  With it on any tank, the maneuver sequence starts from the dry mass plus the written loads, and each maneuver draws its propellant from the tanks, so `propulsion.propellant` reports what is used and left per tank and per maneuver (`load_basis`, `fill_ratio`, `used_propellant`, `remaining_propellant`, `residual_propellant`, `usable_surplus`, `surplus_delta_v`, `maneuver_draws`).
+  A tank that has no `propellant_mass` counts as empty then (write `0 kg` for an empty tank): `propulsion.propellant` reports the violation `load_unwritten` for a tank that needs propellant. The written load above the capacity (`tank_volume` × `propellant_density`) is a violation of `tank_volume`, and a load the sequence exhausts is the violation `propellant_exhausted`.
+  `loaded_propellant`, `wet_mass`, the mass budget's propellant row, the launch fit and `propulsion.mass_properties` all use the written load. Details: [propulsion analyses](analyses/propulsion.md).
 - **Which tank a thruster draws from.** A thruster part (role `propulsion_thruster`, or the AOCS `thruster` used as an RCS) may name the tank part it draws propellant from with the optional text attribute `tank`
   (`fune set MAIN_ENGINE.tank MAIN_TANK`, `POST /ops/from_text`; the value is a part with the role `propellant_tank`, e.g. `[attr.tank] value = "MAIN_TANK"`). A renamed tank is rewritten in `tank`, and a tank that is still named cannot be deleted
   (`ref.part`). Not writing `tank` keeps the results exactly as before: the propellant of the thrusters of one propellant (the `propellant` names, §7.7) is shared among that propellant's tanks by volume, and the RCS propellant of
@@ -2247,6 +2257,29 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
   `LEOP` selects `STOWED` (cases on that phase are judged stowed), and so does the launch selection (`conditions/launch.toml`, `configuration = "STOWED"`), so `structure.launch_fit` measures the stowed assembly.
 - The phase dialog on the Phases page sets the phase's `configuration` (a select of the existing configurations; blank means the base placement).
 - The GUI sets and clears the launch selection in the "Conditions" table of the Settings page, with a select of the existing configurations (the API returns them as the setting's `choices`, as for `conditions.orbit.source`). The key is listed even when it is not written. The empty choice is "Not set", which means the base placement. Choosing one sends the Op of `fune set conditions.launch.configuration <ID>`, and the empty choice sends the Op of `fune setting unset conditions.launch.configuration`, so the files are the same as those the CLI writes. A saved ID that is not in the design stays in the select marked "not in the design", and choosing another entry fixes it.
+
+### 7.12 [joint]: a part that moves during operation
+
+A part may move relative to the spacecraft body while it operates. The main case is a solar array paddle on a drive mechanism: the body keeps its attitude law (nadir pointing, say) while the paddle turns about a drive axis to follow the Sun. The general form is **one optional one-axis joint on a part, with a law that gives its angle at each time**. Two axes are two jointed parts chained through the mount chain (there is no second type). A configuration (§7.11) replaces a pose; a joint is a time-varying rotation on top of the pose in effect.
+
+```toml
+# parts/SAP_PY.toml (after [pose]; keys are written in this order)
+[joint]
+axis  = { x = 0.0, y = 1.0, z = 0.0 }                   # rotation axis in the part's own frame, through the origin of the part's pose
+law   = "sun_tracking"                                  # sun_tracking / fixed
+track = { x = 1.0, y = 0.0, z = 0.0 }                   # the part-frame direction to turn toward the Sun (sun_tracking)
+angle = { value = 0.0, unit = "deg" }                   # the fixed angle (fixed; sun_tracking does not use it)
+range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits (the form of a range value)
+```
+
+- **Angle convention.** The joint angle θ is a right-handed rotation about `axis` (a direction in the part's own frame; its length does not matter). θ = 0 is the pose in effect: the written `[pose]`, or the pose a configuration puts in its place (a configuration does not change the joint; the joint rotates whichever pose is in effect). Children mounted on the part follow through the mount chain, so the cells of the demo's paddle (separate parts mounted on `SAP_PY`) turn with it.
+- **`sun_tracking`.** θ(t) brings `R(axis, θ)·track` closest to the body-frame Sun direction `s(t)`. With the unit axis `a`, project both onto the plane perpendicular to the axis, `t⊥ = t − (t·a)a` and `s⊥ = s − (s·a)a`, and take `θ = atan2( a·(t⊥ × s⊥), t⊥·s⊥ )`. What is left is the part of the Sun that lies along the axis: the incidence angle on a surface whose normal is `track` is the Sun's angle out of the plane of rotation. If the Sun is along the axis (a projection shorter than 1e-9 of a unit vector) the angle is undefined: the angle of the previous sample is held (the first sample holds 0, inside the range). With `range`, the angle is the one inside `[min, max]` nearest to the ideal one, measured with wrap-around (an equivalent angle a full turn away is accepted; otherwise the nearer end, `min` on a tie). The angle follows the geometry during eclipse too.
+- **`fixed`.** θ = `angle` (default 0).
+- **Checks** (`fune check`): `joint.axis_zero` (zero axis), `joint.track_missing` (a `sun_tracking` joint without `track`), `joint.track_zero`, `joint.track_parallel` (`track` parallel to the axis: turning about the axis cannot move it), `joint.direction` (an axis or `track` with a unit or frame), `joint.range` (`min >= max`), `joint.angle_range` (a fixed angle outside the range), `joint.unused` (a warning: `track` with `fixed`, `angle` with `sun_tracking`), `unit.dimension` / `unit.parse` (the angle and the range are in angle units), and unknown keys are read errors. Every part with a joint also gets the **information `joint.scope`**: only the power analyses use the joint (below).
+- **What uses it today.** Only the power analyses: every solar panel's normal at each sample is `R(axis, θ(t))·normal`, in `power.solar_sunlit`, `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` (`docs/analyses/power.md`). **Everything else keeps the written pose**: shadows between parts, thermal, mass properties and inertia, disturbance torques, cone clearance, interference and the 3-D view. The power results say so (the check `joint_pose`). A design with no `[joint]` is unchanged in files and numbers.
+- **Several joints on one chain.** A solar panel part uses the joint found on itself or on an ancestor in its mount chain. If more than one joint lies on the chain of a solar surface, this stage does not compute it: the power projection reports a missing input that names the panel and the joints, and never uses one of them silently.
+- **Resolution.** `ResolvedPart.joint` carries the part's own joint in SI (`axis` and `track` as written, the angle and the range in rad). The projection expresses the axis and `track` in the body frame of the configuration in effect (`fune_projection::pose::to_body`, as for any direction).
+- **Reading and editing.** `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` replaces the joint as a whole; `fune part joint <PART> --rm` removes it. The range is written like a range value (`min .. max unit`). The Op is `SetJoint` (`POST /ops`), and the same typed text goes through `POST /ops/from_command` (`part_joint`); both produce the same file. `fune part show` and `PartRow.joint` show the joint. Undo and redo work as for any edit. The section is written after `[pose]` and before `[mount_points.*]`; `fune fmt` keeps this form.
 
 ## 8. Allocations and margin policy (budget/)
 

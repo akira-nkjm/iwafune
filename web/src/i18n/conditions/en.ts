@@ -137,6 +137,12 @@ export const conditionsEn: typeof conditionsJa = {
     eclipseSeries: "Beta angle and eclipse seasons",
     eclipseApproximation:
       "The Sun is fixed within each sampled orbit. Eclipse is umbra plus penumbra; the penumbra series excludes umbra. Extrema are selected from the sampled dates.",
+    parentEclipses: "Eclipses by the parent body",
+    parentEclipsesNone: "The parent body does not eclipse this orbit during the mission.",
+    parentEclipseStart: "Start",
+    parentEclipseDuration: "Eclipse",
+    parentEclipseUmbra: "In the parent's umbra",
+    parentEclipseBy: "Shadowed by",
     createEclipseCase: "Create this case",
     eclipseLongest: "Longest eclipse date",
     eclipseBetaMin: "Minimum beta date",

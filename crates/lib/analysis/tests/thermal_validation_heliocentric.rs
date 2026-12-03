@@ -41,6 +41,7 @@ fn helio_timeline(a: f64, e: f64, span_s: f64, step_s: f64) -> TimelineSpec {
     let law = AttitudeLaw::SunPointing {
         axis: Vec3::X,
         secondary: Vec3::Z,
+        reference: None,
     };
     TimelineSpec::new(orbit, law, Qty::from_raw(span_s), Qty::from_raw(step_s))
 }

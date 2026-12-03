@@ -2,6 +2,7 @@
 import type { Check } from "./Check";
 import type { EnergyBalanceCaseResult } from "./EnergyBalanceCaseResult";
 import type { EnergyBalanceSequence } from "./EnergyBalanceSequence";
+import type { JointAngleSummary } from "./JointAngleSummary";
 import type { ModeLoadOutput } from "./ModeLoadOutput";
 import type { Series } from "./Series";
 import type { ShadowingReport } from "./ShadowingReport";
@@ -53,6 +54,10 @@ series: Series,
  * パネルの面の日照割合（ほかの部品の影を引いた割合）の、日照中のサンプルでの最小と平均（`timeline.attitude` の姿勢則）。影を数えたときだけ付く
  */
 shadowing?: ShadowingReport | null, 
+/**
+ * 関節で動くパネルの、関節の角度の最小・最大（`timeline.attitude` の姿勢則の全サンプル。関節が無ければ省く）。時系列は `series` の `joint:<部品>`
+ */
+joint_angles?: Array<JointAngleSummary>, 
 /**
  * モードごとのケース。`max_dod` などの欄は解析期間ずっと続けたときの値、判定は `evaluation` の運用で
  */

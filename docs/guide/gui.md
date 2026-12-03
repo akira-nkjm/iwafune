@@ -62,6 +62,8 @@ Before you confirm, the dialog shows a box titled **Same operation as a command*
 - a line "Files changed:" that you can open to read the diff of each file, with the labels new, modified, deleted or renamed;
 - warnings, and the reason if the edit would be refused.
 
+The box keeps a fixed height from the moment the dialog opens (long output scrolls inside it), so the buttons below it stay where they are when the result arrives.
+
 The preview comes from a dry run, so nothing is written until you press the confirm button. Use it to learn the CLI, or to copy a command into a script. If the edit would leave a field of an existing record out, for example when you replace a case, the preview says "Removed from <file>: <keys> (not in the new record)".
 
 Small edits do not use a dialog. Where a value is shown with a pencil on hover, click it, type, and press Enter to save, or Escape to cancel. A value is typed as text, with its unit (for example `1.2 kg`), and the service reads it exactly as `fune set` does ([value syntax](cli.md#value-syntax)). An error is shown under the field, and nothing is written.
@@ -253,7 +255,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 | Thermal image | Thermal | Parts coloured by the temperature of their node in 3D, with a source choice (worst across all cases, a steady case, or a transient at a chosen time), playback and a colour scale. An orbit diagram shows the Sun side |
 | Couplings and surfaces | Thermal | The conduction and radiation couplings between nodes, the outer-surface coatings and the coatings table. Typing a value writes an override. The effect on node temperatures is shown before you save |
 | Analysis results | Thermal | One card per analysis with its verdicts, values and tables (the other subsystems show these in the Overview) |
-| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. AOCS shows the attitude law of each mode and the devices |
+| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. AOCS shows the attitude law of each mode (its kind, the body it points at, the axes and the secondary reference are chosen from lists in the edit popover) and the devices |
 | Time series | All | Graphs of the time-series analyses. They appear when such an analysis has run |
 | Settings | All | The settings of the subsystem, with the file they are in. Values are editable in place. Below the table, a collapsible block per analysis shows the input that was passed to it |
 
@@ -284,7 +286,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 **What it shows.** The settings under `conditions/` (orbit, ground stations, period) as a table, and the analyses that depend on them:
 
-- **Beta angle and eclipse seasons**: a chart over the year.
+- **Beta angle and eclipse seasons**: a chart over the year. For an orbit about a moon, a list of the eclipses by the parent body (lunar eclipses for a Moon orbit) with their start, length, time in the parent's umbra and the bodies that cast the shadow.
 - **Altitude history**: the decay of the orbit by drag, with presets for solar activity and, if the space-weather table is fetched, dated values. If the table is missing, the page says to fetch it in Settings.
 - **Visibility per ground station**, with the display name of the Ground station visibility analysis. The analysis card uses the same name.
 

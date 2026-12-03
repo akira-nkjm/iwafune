@@ -50,6 +50,7 @@ fn enum_text_matches_serde_names() {
     same_as_serde::<fune_model::builtin::Role>();
     same_as_serde::<Maturity>();
     same_as_serde::<fune_model::design::Redundancy>();
+    same_as_serde::<fune_model::design::JointLaw>();
     same_as_serde::<BudgetKind>();
     same_as_serde::<NetKind>();
     same_as_serde::<SourceKind>();
@@ -58,6 +59,7 @@ fn enum_text_matches_serde_names() {
     same_as_serde::<UncertaintySide>();
     same_as_serde::<ViewPortSide>();
     same_as_serde::<AttitudeLawKind>();
+    same_as_serde::<fune_model::design::AttitudeReferenceKind>();
     same_as_serde::<fune_model::design::ModeWhen>();
     same_as_serde::<fune_model::design::StartFrom>();
     same_as_serde::<fune_model::design::ThermalPresetKind>();

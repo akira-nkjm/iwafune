@@ -7,12 +7,13 @@
 //! 名前の変更（RenamePart・RenameMode）で一緒に書き換わる。
 
 use crate::design::acknowledged::AcknowledgedFinding;
+use crate::design::attitude_law::AttitudeLawSetting;
 use crate::design::modal_settings::ModalSettings;
 use crate::design::thermal_settings::ThermalSettings;
 use crate::design::timing::StartRef;
 use crate::enum_text::enum_text;
 use crate::path::{SettingPath, SettingScope};
-use crate::value::{Quantity, Quaternion, SettingValue, Vector3};
+use crate::value::{Quantity, SettingValue, Vector3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -204,49 +205,6 @@ pub struct SequenceSetting {
 pub struct ModeSegment {
     pub mode: String,
     pub duration: Quantity,
-}
-
-enum_text! {
-    /// 姿勢則の種類（sat_astro::attitude::AttitudeLaw に射影する）。
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-    pub enum AttitudeLawKind: "attitude law kind" {
-        SunPointing = "sun_pointing",
-        NadirPointing = "nadir_pointing",
-        Inertial = "inertial",
-    }
-}
-
-/// モードごとの姿勢則。軸は機体座標の単位ベクトル。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct AttitudeLawSetting {
-    pub law: AttitudeLawKind,
-    /// 太陽（sun_pointing）・地心（nadir_pointing）に向ける軸
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub axis: Option<Vector3>,
-    /// sun_pointing で軌道面の法線に合わせる軸
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secondary: Option<Vector3>,
-    /// nadir_pointing で速度方向に合わせる軸
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub along_track: Option<Vector3>,
-    /// inertial の機体 → ECI の回転
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub orientation: Option<Quaternion>,
-}
-
-impl AttitudeLawSetting {
-    /// 欄の名前 → 値の形の見本（まだ書かれていない欄を文字列から読むときの型だけに使う。既定値ではない）。
-    pub fn field_shape(field: &str) -> Option<crate::value::SettingValue> {
-        use crate::value::SettingValue;
-        match field {
-            "axis" | "secondary" | "along_track" => {
-                Some(SettingValue::Vector(Vector3::unitless(0.0, 0.0, 0.0)))
-            }
-            "orientation" => Some(SettingValue::Quaternion(Quaternion::IDENTITY)),
-            _ => None,
-        }
-    }
 }
 
 /// AOCS の解析（`analysis/aocs.toml`）。

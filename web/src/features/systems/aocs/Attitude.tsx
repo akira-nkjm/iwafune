@@ -98,34 +98,32 @@ export function Attitude({ item, edit }: { item: AocsAttitudeView; edit?: FieldE
   );
 }
 
+/** 選択肢で選ぶ欄 → 語彙の型（`GET /defs` の `labels.enum`）。ここに無い欄は文字列で入力する。 */
+const CHOICE_FIELDS: Record<string, string> = {
+  law: "attitude_law",
+  target: "central_body",
+  secondary_reference: "attitude_reference",
+  secondary_target: "central_body",
+};
+
 function LawField({ field, edit }: { field: AocsLawField; edit: FieldEdit }) {
   const dict = useT();
   const t = dict.systems.aocsModes;
-  const options = useEnumOptions("attitude_law");
   const commit = (value: string) => edit.set(field.path, value);
+  const vocabulary = CHOICE_FIELDS[field.field];
   return (
     <div className="grid gap-1 text-xs text-ink-3">
       <label htmlFor={field.path}>
         {t.fields[field.field as keyof typeof t.fields] ?? field.field}
       </label>
-      {field.field === "law" ? (
-        <select
-          id={field.path}
-          aria-label={field.path}
-          value={field.text}
+      {vocabulary ? (
+        <LawSelect
+          vocabulary={vocabulary}
+          field={field}
+          placeholder={field.field === "law" ? t.noLaw : t.notSet}
           disabled={edit.pending}
-          onChange={(e) => commit(e.target.value)}
-          className="rounded-control border border-line bg-panel px-2 py-1.5 text-ink"
-        >
-          <option value="" disabled>
-            {t.noLaw}
-          </option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+          onCommit={commit}
+        />
       ) : (
         <CommitInput
           id={field.path}
@@ -142,5 +140,46 @@ function LawField({ field, edit }: { field: AocsLawField; edit: FieldEdit }) {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * 語彙の選択肢から選ぶ欄。選択肢は API の語彙（`useEnumOptions`）で、手で並べない。保存された値が語彙に無いとき
+ * （手で書いた綴り違いなど）も、その綴りのまま選択済みの項目として見せる（黙って別の値に見せない）。
+ */
+function LawSelect({
+  vocabulary,
+  field,
+  placeholder,
+  disabled,
+  onCommit,
+}: {
+  vocabulary: string;
+  field: AocsLawField;
+  placeholder: string;
+  disabled: boolean;
+  onCommit: (value: string) => void;
+}) {
+  const options = useEnumOptions(vocabulary);
+  const unknown = field.text !== "" && !options.some((o) => o.value === field.text);
+  return (
+    <select
+      id={field.path}
+      aria-label={field.path}
+      value={field.text}
+      disabled={disabled}
+      onChange={(e) => onCommit(e.target.value)}
+      className="rounded-control border border-line bg-panel px-2 py-1.5 text-ink"
+    >
+      <option value="" disabled>
+        {placeholder}
+      </option>
+      {unknown && <option value={field.text}>{field.text}</option>}
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
   );
 }

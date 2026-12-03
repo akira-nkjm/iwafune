@@ -38,6 +38,7 @@ fn array(others: Vec<InterferenceBox>, enabled: Option<bool>) -> SolarArray {
         solar_flux: None,
         conversion_efficiency: None,
         shadowing: Some(ShadowingInput { boxes, enabled }),
+        joints: Vec::new(),
     }
 }
 

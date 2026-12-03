@@ -167,7 +167,7 @@ step = { value = 1, unit = "day" }
 本影の時間（日照の割合が 0）と、本影を含まない半影の時間（0 より大きく 1 より小さい）は、時間の割合に使う既存の台形則で集計します。
 境界の時間の精度は各境界でサンプルの間隔程度です。短い蝕や半影はサンプルの間に隠れることがあります。
 影は中心天体の球が落とし（半径は `CentralBody::radius_m`、`shadow::central_shadow_factor`）、太陽の位置は中心天体から見たものです。
-月を回っているときに地球に隠れる時間（月蝕）や、地球を回っているときに月に隠れる時間は含みません。太陽を中心天体とする軌道には β も蝕もないので、入力エラーです
+日付ごとの表が数えるのは中心天体の影だけです。中心天体の親の天体（月周回なら地球。`Trajectory::extra_shadow_caster`）の影は、時系列ではどの軌道の出どころでも数え（日照の割合は 2 天体の係数の小さいほうで、設定はありません。地球・惑星の周回は親が太陽で、太陽は影を作らないので、結果は変わりません）、季節の解析は別に探します（`parent_shadow`、下）。地球を回っているときに月に隠れる時間は含みません。太陽を中心天体とする軌道には β も蝕もないので、入力エラーです
 （太陽中心の巡航は、蝕の季節ではなく、下の太陽距離のケースで解析します）。
 
 出力の `points` は、日付（UTC）、β [rad]、本影 [s]、半影 [s] の一覧で、`series` は同じ値をグラフ用の系列にしたものです。
@@ -176,6 +176,7 @@ step = { value = 1, unit = "day" }
 極値はサンプルの中から選び、日付の間にある真の極値は探索しません。
 `eclipse_free_samples` は蝕の無いサンプルの数（端の点が端数のものを含む）で、
 `eclipse_free_duration` は、蝕の無いフラグを季節の格子で台形積分した、蝕の無い期間の推定値です。
+衛星を中心天体とする軌道では `parent_shadow` も出力します。季節全体を幾何で探した親の天体による蝕（月食を日付の間に見落としません）で、開始、終了、続く長さ（1 周に限りません）、本影・半影の時間、親の影・本影の中の時間、影を落とした天体（`shadowed_by`。`moon`、`earth` などの `CentralBody` の値）を持ちます。`longest` と `max_eclipse_duration` の意味は変わりません（中心天体の繰り返す蝕）。
 季節の間隔 `step`、軌道内の間隔 `shadow_step`、近似 `fixed_sun_per_orbit` も出力します。
 判定は情報としてのみで、検査は付きません。KPI は軌道トピックの下に、最長の蝕と β の範囲の下端と上端を並べます。
 
@@ -224,6 +225,7 @@ HTTP は `{ "id": "season_longest", "at": "longest", "mode": null }` を `POST /
 
 ケースは `epoch`（ISO 8601、`cases.<ID>.epoch`）を持てます。**そのケースで動く時系列の解析が、軌道自身の epoch の代わりに、ケースの軌道（ケースのフェーズで有効な軌道、どの source でも）の上でどの時刻から始まるか**を決めます。
 `Context::case_trajectory` がそれを適用する唯一の場所です（`Trajectory::starting_at`。`timeline.rs` のすべての時系列の projection が通ります）。`epoch` の無いケースはこれまでとまったく同じに動きます。
+月周回機の月食を解析するには、ケースの `epoch` を蝕の中（`orbit.eclipse_season` の `parent_shadow.events` の開始か日付）に置き、解析に足りる長さの期間を取ります。その時系列の日照率は地球の影を含み、電源・熱・姿勢系の結果と、モードや並びの `eclipse_entry`・`eclipse_exit` の起点にも反映されます。
 
 - 周期軌道（ケプラー要素）: 要素を epoch まで進め（`j2` なら RAAN、近地点引数、平均近点角の J2 による永年変化、`kepler` なら二体）、そこから系列が始まるので、太陽の幾何（季節、β、太陽中心軌道の太陽距離）はその日付のものになります。epoch は軌道の epoch の前でも後でも構いません。
 - ワンオフの軌道（`transfer`、`state`、スパンのあるもの）: epoch は `[軌道の epoch, 軌道の epoch + span)` の中にあります。スパンは残りの部分（スパンの終わり引く epoch）になり、窓は軌道のスパンの終わりで切られます。スパンの外の epoch や、ちょうど終わりの epoch（解析するものが残っていない）は、メッセージにスパンを書いた `cases.<ID>.epoch` の入力不足になります。解釈できない epoch もそのキーの入力不足です。
@@ -432,6 +434,7 @@ pub struct Part {
     pub redundancy: Redundancy,            // none (default) / cold / warm
     pub mount: Option<Mount>,              // the mounting target Part and mount point
     pub pose: Option<Pose>,                // position and attitude relative to the mount point's frame (for a root, which has no mount: in the body frame)
+    pub joint: Option<Joint>,              // one-axis joint over the written pose (§7.12)
     pub mount_points: BTreeMap<Id<MountPoint>, Pose>,       // points where other parts attach to this one
     pub attr: BTreeMap<Id<AttributeDef>, Authored<Value>>,  // overrides of catalog values
     pub ports: BTreeMap<Id<Port>, PortBinding>,             // port → the net it belongs to
@@ -536,6 +539,7 @@ pub struct ResolvedPart {
     pub attr: BTreeMap<Id<AttributeDef>, ResolvedValue>,
     pub mount: Option<ResolvedMount>,      // the mounting target and the pose relative to it (the body-frame pose is composed by following the chain: `fune_projection::pose`)
     pub root_pose: Option<PoseSi>,         // the `[pose]` of a part with no mount (a root), in the body frame
+    pub joint: Option<JointSi>,            // the part's own `[joint]` in SI (§7.12)
 }
 
 pub struct ResolvedValue {
@@ -682,6 +686,7 @@ duration = { value = 10.0, unit = "min" }
 - 古い形は引き続きそのまま読め（後方互換）、`fune fmt` は書き換えません。`[sequences.default]` と同時には書けません（check のエラー）。
   `fune sequence set default …` で `default` を書くと、`[sequences.default]` に移行し、`[[sequence]]` を削除します。
 - `anchor` は、並びの始まりを蝕のイベントに置きます。`from` は `eclipse_exit`（蝕のあとに再び日照になる）または `eclipse_entry` で、`offset` は時間です（負なら前。既定は 0）。
+  蝕は時系列の日照率が 1 を下回ることなので、月周回では地球の影（月食。数時間続くことがあります）も含みます。
   並びは解析スパンで最初のそのイベントから始まり、その周期で繰り返します（イベントはサンプルの刻みに丸めます）。`anchor` が無ければ解析の始まりから始まります。
   イベントがスパンの中で起きなければ（たとえば蝕が無い）、並びはスパンの始まりから始まり、並びの `checks` に警告（`sequence_anchor`）が付きます。
 - CLI と GUI は Op で編集します。`SetSequence`（名前つきの並び 1 つを丸ごと書きます。`fune sequence set <name> --segments "NOMINAL=76 min,MISSION=10 min" --anchor eclipse_exit --offset "5 min"`）、
@@ -703,7 +708,8 @@ start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }   # op
   ケースの `checks` に `timing` の警告が付きます。モード自身の `when` の外にある固定の始まりも警告されます。`max_duration` を持たないモードの `when`/`start` は check の警告（`mode.timing_unused`）です。
 - `fune mode timing <mode> --when sunlit --start eclipse_exit --offset "5 min"`（フラグを付けなければ削除します。`SetModeTiming`）。次元と綴りはほかの設定と同じく検査されます。
 
-姿勢則は中心天体に対するものです。`nadir_pointing` は `axis` を中心天体に向け（どの天体でも一般の意味）、`inertial` は姿勢を固定します。
+姿勢則は、天体を指定しなければ中心天体に対するものです。`nadir_pointing` は `axis` を中心天体に向け（どの天体でも一般の意味）、`body_pointing` は `axis` を天体 `target` に向け（たとえば月周回機から地球）、`inertial` は姿勢を固定します。
+`[law.<mode>]` のキーは `law`、`target`（`body_pointing`）、`axis`、`secondary`（`nadir_pointing` は `along_track`）、`secondary_reference`（`sun`、`orbit_normal`、`velocity`、`body`）、`secondary_target`（基準が `body` のときの天体）、`orientation`（`inertial`）です。天体は軌道の `central` と同じ名前を使います。`secondary_reference` を省略すると各姿勢則は従来の基準（`sun_pointing` は軌道面法線、`nadir_pointing` と `body_pointing` は速度方向）のままなので、既存のファイルは変わりません。種類に合わないキーや主軸と同じ天体を指す基準は警告（`setting.law_key`）、`target` が無いときは不足入力です。`docs/ja/analyses/aocs.md` を参照してください。
 太陽が中心天体のとき、`sun_pointing` と `nadir_pointing` は同じ方向（太陽の方）を向き、熱画像の軌道データの `nadir_body` も太陽の方向です。
 
 解析ケースが `mode` を指定したときは、そのモードの `[law.<mode>]` が必要で、別のモードの姿勢則は代わりに使いません。
@@ -1629,6 +1635,7 @@ parts/
   `fune part place <ROOT> --root --position … --rotation …`（または、取付先のない GUI の配置のフィールド）が、ルートの `[pose]` を書きます。`--root` つきの同じコマンドは取り付けられた部品の取付も解除するので、取付の解除と機体座標の姿勢の付与は 1 つのコマンドです。
   機体座標での配置（`--body-pos`、`POST /parts/{id}/place_body`、3D のドラッグ）は、ルートでは同じ逆変換を通ります（取付の座標系が機体座標そのものなので、要求された姿勢はルートの `[pose]` としてそのまま書かれます）。
   「動作の変更」: ルートの `[pose]` は以前は無視されていました。書かれている設計は、今はそれが適用されます（数値が変わります）。ルートに `[pose]` が無い設計は、ファイルも数値もバイト単位で同一です。
+- 部品の関節（`[joint]`、§7.12）。部品は任意で 1 軸の関節を 1 つ持てます。軸まわりの回転で、角度は則（太陽を追う、または固定角）が各時刻に与え、有効な姿勢（書かれた `[pose]` か形態の姿勢）の上に重なります。今、使うのは電源の解析（太陽電池の入射）だけで、ほかは書かれた姿勢のままです。
 ```
 my-sat-design/
 ├── parts/      the parts themselves          ports point to nets
@@ -1959,6 +1966,10 @@ arrival   = "2029-09-25T00:00:00Z"
   この順序の「いつ、どの軌道で」は `propulsion.orbit_history` が与えます。数値的に伝播するマヌーバがあるとき、`orbit.eclipse_season`
   （とそれを使う `power.sizing`）は、この履歴から各サンプルの日の軌道を引きます（無ければ最初の軌道を保ちます）。
 - `propulsion.mass_properties` は、推進剤を積んだとき（寿命の始め）と使ったあと（寿命の終わり）の質量と重心を与えます（推進剤は、各タンク部品の重心にある点質量で、各タンクは自分の量を持ちます。下記）。
+- 書いた推薬の搭載量。`propellant_tank` の部品は、任意のスカラー属性 `propellant_mass`（質量。`fune set XE_TANK.propellant_mass "112 g"`、`POST /ops/from_text`。新しい Op はありません）を持てます。書かなければ何も変わらず、タンクの積載量はマヌーバの列が必要とする量（ΔV からマージンと残留割合を含めて逆算した量）です。
+  どれかのタンクに書くと、マヌーバの列は乾燥質量に書いた搭載量を足した質量から始まり、各マヌーバがタンクから推薬を引くので、`propulsion.propellant` はタンクごと・マヌーバごとの使った量と残量を出します（`load_basis`、`fill_ratio`、`used_propellant`、`remaining_propellant`、`residual_propellant`、`usable_surplus`、`surplus_delta_v`、`maneuver_draws`）。
+  このとき `propellant_mass` のないタンクは空として数えます（空にするタンクには `0 kg` を書きます）。推薬が要るのに書いていないタンクは、`propulsion.propellant` が違反 `load_unwritten` にします。書いた搭載量が容量（`tank_volume` × `propellant_density`）を超えれば `tank_volume` の違反、列が使い切る搭載量は違反 `propellant_exhausted` です。
+  `loaded_propellant`、`wet_mass`、質量バジェットの推薬の行、打ち上げ機の確認、`propulsion.mass_properties` は、どれも書いた搭載量を使います。詳しくは[推進系の解析](analyses/propulsion.md)にあります。
 - スラスタがどのタンクから引くか。スラスタ部品（役割 `propulsion_thruster`、または RCS として使う姿勢系の `thruster`）は、任意のテキスト属性 `tank` で、推進剤を引くタンク部品を名指せます
   （`fune set MAIN_ENGINE.tank MAIN_TANK`、`POST /ops/from_text`。値は役割 `propellant_tank` の部品で、たとえば `[attr.tank] value = "MAIN_TANK"`）。名前を変えたタンクは `tank` で書き換えられ、まだ名指されているタンクは削除できません
   （`ref.part`）。`tank` を書かなければ、結果はこれまでとまったく同じです。1 つの推進剤のスラスタの推進剤（`propellant` の名前。§7.7）は、その推進剤のタンクのあいだで体積に応じて共有され、
@@ -2216,6 +2227,29 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
   `LEOP` は `STOWED` を選び（そのフェーズのケースは収納として判定されます）、打ち上げの選択（`conditions/launch.toml`、`configuration = "STOWED"`）も同じなので、`structure.launch_fit` は収納した組立品を測ります。
 - フェーズのページのフェーズのダイアログは、フェーズの `configuration` を設定します（既存の形態の選択。空は基準の配置を意味します）。
 - GUI では、設定ページの「前提条件」の表で打ち上げの選択を設定・解除できます。既存の形態から選びます（選択肢は API が設定の `choices` として返し、`conditions.orbit.source` と同じ仕組みです）。書かれていなくても欄は表示されます。空の選択肢は「未設定」で、基準の配置を意味します。選ぶと `fune set conditions.launch.configuration <ID>` と同じ Op、空にすると `fune setting unset conditions.launch.configuration` と同じ Op を送るので、CLI が書くファイルと同じになります。設計にない ID が保存されているときは、その ID が「設計にありません」と添えて選択肢に残り、別の形態を選べば直ります。
+
+### 7.12 [joint]: 運用中に動く部品
+
+部品は運用中に、機体に対して動くことがあります。主な例は駆動機構つきの太陽電池パドルで、機体は姿勢則（たとえばナディア指向）を保ったまま、パドルが駆動軸のまわりに回って太陽を追います。一般の形は、**部品に任意で 1 軸の関節を付け、各時刻の角度を則で与える**ことです。2 軸は、関節を持つ部品を取付の連鎖で 2 つ重ねて表します（新しい型は要りません）。形態（§7.11）は姿勢を置き換え、関節は有効な姿勢の上に重なる時間で変わる回転です。
+
+```toml
+# parts/SAP_PY.toml（[pose] の次。キーはこの順に書く）
+[joint]
+axis  = { x = 0.0, y = 1.0, z = 0.0 }                   # rotation axis in the part's own frame, through the origin of the part's pose
+law   = "sun_tracking"                                  # sun_tracking / fixed
+track = { x = 1.0, y = 0.0, z = 0.0 }                   # the part-frame direction to turn toward the Sun (sun_tracking)
+angle = { value = 0.0, unit = "deg" }                   # the fixed angle (fixed; sun_tracking does not use it)
+range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits (the form of a range value)
+```
+
+- 角度の決め方。関節の角度 θ は `axis`（部品の座標系の方向で、長さは問いません）まわりの右手系の回転です。θ = 0 は有効な姿勢、つまり書かれた `[pose]` か、形態がそれに替えた姿勢です（形態は関節を変えません。関節は有効な姿勢の上で回ります）。部品に取り付けた子は取付の連鎖でついてくるので、デモのパドルのセル（`SAP_PY` に取り付けた別の部品）はパドルとともに回ります。
+- `sun_tracking`。θ(t) は `R(axis, θ)·track` を機体座標の太陽方向 `s(t)` に最も近づける角度です。軸の単位ベクトルを `a` として、2 つを軸に垂直な面へ射影し（`t⊥ = t − (t·a)a`、`s⊥ = s − (s·a)a`）、`θ = atan2( a·(t⊥ × s⊥), t⊥·s⊥ )` を取ります。残るのは太陽の軸方向の成分で、法線が `track` の面の入射角は、太陽の回転面からの外れになります。太陽が軸の方向にあるとき（射影が単位ベクトルの 1e-9 より短いとき）は角度が決まらないので、1 つ前のサンプルの角度を保ちます（最初のサンプルは 0 を範囲に収めた角度）。`range` があれば、`[min, max]` の中で理想の角度に最も近い角度にします。近さは折り返して測り（1 周ぶん違う同じ向きの角度は受け入れ、なければ近いほうの端、同じ近さなら `min`）ます。蝕の間も幾何のとおりに追います。
+- `fixed`。θ = `angle`（既定は 0）です。
+- 検査（`fune check`）。`joint.axis_zero`（零の軸）、`joint.track_missing`（`track` の無い `sun_tracking`）、`joint.track_zero`、`joint.track_parallel`（`track` が軸と平行。軸のまわりに回しても動かせません）、`joint.direction`（単位や座標系を書いた軸・`track`）、`joint.range`（`min >= max`）、`joint.angle_range`（範囲の外の固定角）、`joint.unused`（警告。`fixed` の `track`、`sun_tracking` の `angle`）、`unit.dimension` / `unit.parse`（角度と範囲は角度の単位）。知らないキーは読み込みの誤りです。関節を持つ部品には**情報 `joint.scope`** も出ます。関節を使うのは電源の解析だけです（下）。
+- 今、使うもの。電源の解析だけです。`power.solar_sunlit`・`power.orbit_generation`・`power.energy_balance`・`power.sizing`・`power.thrust_balance` で、太陽電池の面の法線は各サンプルで `R(axis, θ(t))·normal` になります（`docs/ja/analyses/power.md`）。**ほかはすべて書かれた姿勢のまま**です。部品どうしの影、熱、質量特性と慣性、擾乱トルク、コーン検査、干渉、3D ビューが当てはまります。電源の結果は検査 `joint_pose` でそのことを伝えます。`[joint]` の無い設計はファイルも数値も変わりません。
+- 連鎖に関節が複数あるとき。太陽電池の部品は、自分自身か、取付の連鎖の祖先で見つけた関節を使います。1 つの面の連鎖に関節が 2 つ以上あるときは、この段階では計算しません。電源の射影が、面と関節を挙げた不足の入力を報告し、どれか 1 つを黙って使うことはありません。
+- 解決。`ResolvedPart.joint` が部品自身の関節を SI で持ちます（`axis` と `track` は書かれたまま、角度と範囲は rad）。射影は軸と `track` を、有効な形態の機体座標に直します（`fune_projection::pose::to_body`。ほかの方向と同じ）。
+- 読み書き。`fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` が関節を丸ごと置き換え、`fune part joint <PART> --rm` が外します。範囲は範囲の値と同じ書き方（`min .. max 単位`）です。Op は `SetJoint`（`POST /ops`）で、同じ打った文字列は `POST /ops/from_command`（`part_joint`）でも送れ、どちらも同じファイルになります。`fune part show` と `PartRow.joint` が関節を表示します。取り消しとやり直しはほかの編集と同じです。表は `[pose]` の次、`[mount_points.*]` の前に書き、`fune fmt` はこの形を保ちます。
 
 ## 8. 配分とマージンの方針（budget/）
 

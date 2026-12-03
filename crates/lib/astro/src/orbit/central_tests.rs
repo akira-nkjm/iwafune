@@ -1,7 +1,7 @@
 //! 地球以外の中心天体（月）の伝播・時系列・地上軌跡・パスのテスト。
 
 use super::*;
-use crate::attitude::AttitudeLaw;
+use crate::attitude::{AttitudeLaw, SecondaryReference};
 use crate::constants::{
     J2_EARTH, MU_EARTH, R_EARTH, R_MARS, R_MOON, SECONDS_PER_DAY, SUN_MEAN_MOTION,
 };
@@ -372,4 +372,63 @@ fn omit_earth_drops_only_the_automatic_earth_term() {
     assert!(has_earth(&f));
     f.omit_earth = true;
     assert!(!has_earth(&f));
+}
+
+/// 月 100 km の極軌道から、機体の +Z を地球へ、+X を太陽へ（副軸の基準）向ける。どのサンプルでも +Z·(地球の向き) = 1、
+/// 機体座標の太陽は (sin φ, 0, cos φ)（φ = 太陽と地球のなす角。副軸の +X が太陽と地球の張る面内で太陽側）。
+/// 同じ軌道のナディア指向では太陽の +Z 成分が −r̂·太陽 になるので、別の値になる。
+#[test]
+fn lunar_orbiter_pointing_at_the_earth() {
+    let span = lunar(90.0, Propagator::Kepler).period_s();
+    let build_with = |attitude: AttitudeLaw| {
+        let mut spec = TimelineSpec::new(
+            lunar(90.0, Propagator::Kepler),
+            attitude,
+            Qty::from_raw(span),
+            Qty::from_raw(300.0),
+        );
+        spec.shadow = ShadowModel::Cylindrical;
+        build(&spec).expect("timeline")
+    };
+    let earth_pointing = build_with(AttitudeLaw::BodyPointing {
+        target: CentralBody::Earth,
+        axis: crate::math::Vec3::Z,
+        secondary: crate::math::Vec3::X,
+        reference: Some(SecondaryReference::Body(CentralBody::Sun)),
+    });
+    let nadir = build_with(AttitudeLaw::NadirPointing {
+        axis: crate::math::Vec3::Z,
+        along_track: crate::math::Vec3::X,
+        reference: None,
+    });
+    for (s, n) in earth_pointing.iter().zip(&nadir) {
+        // 地球の向き（手計算: 地心から月 m、機体の月心の位置 r → (−m − r)/|−m − r|）
+        let m = crate::ephem::position_eci_m(crate::body::Body::Moon, s.epoch);
+        let d = (crate::math::Vec3::new(-m.x - s.r_eci.x, -m.y - s.r_eci.y, -m.z - s.r_eci.z))
+            .normalized()
+            .expect("nonzero");
+        let z = s.to_eci(crate::math::Vec3::Z);
+        assert!(
+            (z.dot(d) - 1.0).abs() < 1e-12,
+            "t = {}: {}",
+            s.t_s,
+            z.dot(d)
+        );
+        let sun = s.sun_dir_body();
+        let cos_phi = s.sun_dir_eci.dot(d);
+        assert!(sun.y.abs() < 1e-12, "{sun:?}");
+        assert!((sun.z - cos_phi).abs() < 1e-12, "{sun:?} vs {cos_phi}");
+        assert!((sun.x - (1.0 - cos_phi * cos_phi).sqrt()).abs() < 1e-9);
+        // ナディア指向の太陽の +Z 成分は −r̂·太陽
+        let nadir_z = n.sun_dir_body().z;
+        let r_hat = n.r_eci.normalized().expect("nonzero");
+        assert!((nadir_z + r_hat.dot(n.sun_dir_eci)).abs() < 1e-12);
+    }
+    // 少なくとも 1 点では、2 つの姿勢での太陽の +Z 成分が違う（地球の向きとナディアは別の向き）
+    assert!(
+        earth_pointing
+            .iter()
+            .zip(&nadir)
+            .any(|(s, n)| (s.sun_dir_body().z - n.sun_dir_body().z).abs() > 1e-3)
+    );
 }

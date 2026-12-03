@@ -24,13 +24,25 @@
 
 ### 姿勢則
 
-各モードの姿勢則は `analysis/aocs.toml` に `analysis.aocs.law.<MODE>.*` として書きます。フェーズは `phases.<ID>.law.<MODE>.*` でモードの項目全体を置き換えられます。キー `law` は必須です。そのほかのキーは機体座標のベクトル（またはクォータニオン）で、省略できます。
+各モードの姿勢則は `analysis/aocs.toml` に `analysis.aocs.law.<MODE>.*` として書きます。フェーズは `phases.<ID>.law.<MODE>.*` でモードの項目全体を置き換えられます。キー `law` は必須です。そのほかのキーは機体座標のベクトル（またはクォータニオン）か、決まった語彙の名前で、省略できます。
 
 | `law` | キー | 既定値 | 内容 |
 |---|---|---|---|
-| `sun_pointing` | `axis`、`secondary` | +Z、+X | `axis` を太陽へ向けます。`secondary` を軌道面法線 $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$ にできるだけ近づけます |
-| `nadir_pointing` | `axis`、`along_track` | +Z、+X | `axis` を中心天体の中心へ向けます。`along_track` を慣性速度 $\mathbf v$ にできるだけ近づけます |
+| `sun_pointing` | `axis`、`secondary`、`secondary_reference`、`secondary_target` | +Z、+X、`orbit_normal` | `axis` を太陽へ向けます。`secondary` を副軸の基準（既定は軌道面法線 $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$）にできるだけ近づけます |
+| `nadir_pointing` | `axis`、`along_track`、`secondary_reference`、`secondary_target` | +Z、+X、`velocity` | `axis` を中心天体の中心へ向けます。`along_track` を副軸の基準（既定は慣性速度 $\mathbf v$）にできるだけ近づけます |
+| `body_pointing` | `target`、`axis`、`secondary`、`secondary_reference`、`secondary_target` | （`target` は必須）、+Z、+X、`velocity` | `axis` を天体 `target` へ向けます。`secondary` を副軸の基準にできるだけ近づけます。`target` が中心天体なら、同じ軸・基準の `nadir_pointing` と完全に同じ結果です |
 | `inertial` | `orientation` | 恒等クォータニオン $(w,x,y,z)=(1,0,0,0)$ | 機体軸を ECI に対して固定します |
+
+`target` と `secondary_target` は天体で、軌道の `central` と同じ名前です（`earth`、`moon`、`sun`、`mercury`、`venus`、`mars`、`jupiter`、`saturn`、`uranus`、`neptune`）。`secondary_reference` は次のどれかです。
+
+| `secondary_reference` | 副軸を近づける方向 |
+|---|---|
+| `sun` | 機体から太陽へ向かう方向です |
+| `orbit_normal` | $\hat{\mathbf n}$ です |
+| `velocity` | 慣性速度 $\mathbf v$ の方向です |
+| `body` | 機体から天体 `secondary_target` へ向かう方向です |
+
+`secondary_reference` は省略できます。省略すると各姿勢則は上の表の基準のままなので、既存のファイルと結果は変わりません。`along_track` は、別の基準を選んでも `nadir_pointing` の副軸の名前のままです（名前を変えないので、既存のファイルの意味は変わりません）。`sun_pointing` と `body_pointing` は `secondary` を使います。姿勢則が使わないキー（たとえば `sun_pointing` の `target`）と、主軸と同じ天体を指す基準は、検査の警告（`setting.law_key`）です。`target` が無いとき、または `body` の `secondary_target` が無いときは、その姿勢則を読む解析の不足入力になります。
 
 ![円軌道に沿ったナディア指向則](../../assets/figures/aocs-attitude.svg)
 
@@ -44,7 +56,31 @@
 \hat{\mathbf z}=\hat{\mathbf x}\times\hat{\mathbf y}.\tag{1}
 ```
 
-機体側の三つ組は（`axis`、`secondary` または `along_track`）から、基準側の三つ組は（太陽またはナディアの方向、副軸の目標）から作ります。回転は前者を後者へ写すので、主軸は厳密に合い、副軸は主軸に垂直な成分だけが合います。副軸の目標が主目標とほぼ平行なときは、別の方向に取り替えます。デモの `MISSION` 則（`axis` = +Z、`along_track` = +Y）では、円軌道で +Z がナディア、+Y が速度、+X が軌道面法線を向きます。
+機体側の三つ組は二つの機体軸（`axis` と、`secondary` または `along_track`）から、基準側の三つ組は主軸の向け先の方向と副軸の基準から作ります。回転は前者を後者へ写すので、主軸は厳密に合い、副軸は主軸に垂直な成分だけが合います。つまり副軸は、二つの基準方向が張る面の中で、副軸の基準の側を向きます。デモの `MISSION` 則（`axis` = +Z、`along_track` = +Y）では、円軌道で +Z がナディア、+Y が速度、+X が軌道面法線を向きます。
+
+時刻 $t$ に機体から天体 $B$ へ向かう方向は、そのサンプルの時刻の暦から求めた中心天体に対する $B$ の位置から、中心天体に対する機体の位置 $\mathbf r$ を引いたものです。
+
+```math
+\hat{\mathbf d}_B=\frac{\mathbf p_B(t)-\mathbf p_C(t)-\mathbf r}{\lVert\mathbf p_B(t)-\mathbf p_C(t)-\mathbf r\rVert}.\tag{1a}
+```
+
+$\mathbf p_C$ は中心天体の位置です。$B=C$ なら分子は $-\mathbf r$（ナディアの方向）です。サンプルの太陽方向は、太陽についての同じ量です。
+
+**特異な幾何。** 副軸の基準が主軸の向け先の方向と平行だと、TRIAD は決まりません（たとえば β = ±90° で太陽が軌道面法線に沿う場合、動径方向の軌道で速度がナディアに沿う場合、主軸の向け先と基準が同じ天体を指す場合）。どの姿勢則も、この場合を 1 か所（`attitude::pick_secondary`）で扱います。基準と主軸の向け先の方向のなす角の正弦が $10^{-6}$ より大きいときだけ基準を使い、そうでなければ次のうち使える最初のものに取り替えます。どれも使えなければ、主軸に垂直な任意の方向を使います。
+
+| 副軸の基準 | 取り替え先（この順） |
+|---|---|
+| `orbit_normal` | 速度方向です |
+| `velocity` | $\hat{\mathbf n}\times\hat{\mathbf d}$ です（$\hat{\mathbf d}$ は主軸の向け先の方向。軌道面内で主軸に垂直です） |
+| `sun`、`body` | 軌道面法線、次に速度方向です |
+
+取り替えても主軸は変わらないので、主軸の向きはどのサンプルでも正確です。
+
+地上局を向く姿勢則と、姿勢から求めるアンテナの指向損失は、この姿勢則にはまだ含まれていません。
+
+**計算例（`attitude::tests::slew_between_sun_and_body_pointing_is_the_hand_rotation_angle`）。** 地球まわりの円軌道で $\mathbf r=(7000,0,0)$ km、$\mathbf v=(0,7.5,0)$ km/s とします。$\hat{\mathbf n}=+Z$ で、太陽は $+Y$ にあるとします。`axis` = +Z、`secondary` = +X のとき、`sun_pointing` は機体軸 $(X,Y,Z)$ を ECI の $(Z,X,Y)$ へ写します。主軸は $+Z\to+Y$、副軸は $+X\to+Z$（軌道面法線は太陽にすでに垂直です）で、$Y=Z\times X\to Y\times Z=X$ です。同じ軸で `earth` を向く `body_pointing`（基準は `velocity`）は、$(X,Y,Z)$ を $(+Y,-Z,-X)$ へ写します。主軸は $+Z\to-X$（ナディア）、副軸は $+X\to+Y$（速度）で、$Y\to(-X)\times Y=-Z$ です。前者の姿勢から後者の姿勢への回転は、$X\to-Z$、$Y\to-X$、$Z\to Y$ です。この行列の跡は 0 なので、回転角は $\arccos((0-1)/2)=120^\circ$ で、テストは `Quat::angle_to` の値と照らします。
+
+月周回機は 2 つ目の確認です（`orbit::central_tests::lunar_orbiter_pointing_at_the_earth`）。`body_pointing`、`target = "earth"`、`axis` = +Z、`secondary` = +X、`secondary_reference = "sun"` のとき、機体の +Z は全サンプルで $\hat{\mathbf z}\cdot\hat{\mathbf d}_\mathrm{Earth}=1$ を満たします。機体座標の太陽は $(\sin\varphi,0,\cos\varphi)$ です（$\varphi$ は機体から見た太陽と地球のなす角）。同じ軌道の `nadir_pointing`（月の中心）では、太陽の +Z 成分は $-\hat{\mathbf r}\cdot\hat{\mathbf s}$ になります。
 
 ### ホイールと方向別の容量
 

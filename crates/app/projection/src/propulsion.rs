@@ -34,7 +34,7 @@ use sat_analysis::propulsion::{
 };
 use sat_astro::force::thrust::ThrustSteering;
 use sat_units::typed::{
-    Force, Fraction, Impulse, Length, MassDensity, Power, Qty, Time, Velocity, Volume,
+    Force, Fraction, Impulse, Length, Mass, MassDensity, Power, Qty, Time, Velocity, Volume,
 };
 
 mod launch_window;
@@ -405,6 +405,7 @@ fn tanks(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<PropellantTank> {
                 density: ctx
                     .scalar(p, "propellant_density")
                     .map(Qty::<MassDensity>::from_raw),
+                loaded: ctx.scalar(p, "propellant_mass").map(Qty::<Mass>::from_raw),
             })
         })
         .collect()

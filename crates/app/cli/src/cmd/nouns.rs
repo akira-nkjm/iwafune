@@ -5,7 +5,7 @@
 use super::common::Built;
 use crate::args::{AcknowledgedCmd, EditOpts, ModeCmd, PartCmd, SequenceCmd, SettingCmd, ViewCmd};
 use fune_service::Workspace;
-use fune_service::dto::{ModeCellText, ModeSetText, Op, PlaceText, ViewNodePos};
+use fune_service::dto::{JointText, ModeCellText, ModeSetText, Op, PlaceText, ViewNodePos};
 use fune_service::edit::{self, SetText, UnsetText};
 use std::collections::BTreeMap;
 
@@ -67,6 +67,7 @@ pub fn part(c: &PartCmd) -> Built<'_> {
         ),
         PartCmd::Place(p) => (place_op(p)?, &p.edit),
         PartCmd::Point(p) => (super::common::point_op(p)?, &p.edit),
+        PartCmd::Joint(j) => (joint_op(j)?, &j.edit),
         PartCmd::Ls { .. } | PartCmd::Show { .. } => return Ok(None),
     };
     Ok(Some((op, e)))
@@ -93,6 +94,19 @@ fn place_op(p: &crate::args::PlaceArgs) -> anyhow::Result<Op> {
         orientation: p.orientation.clone(),
         rotation: p.rotation.clone(),
         configuration: p.configuration.clone(),
+    })?)
+}
+
+/// `fune part joint` → `SetJoint`（軸・則・方向・角度・範囲の文字列は GUI と同じ `edit::joint_op` が読む）。
+fn joint_op(j: &crate::args::JointArgs) -> anyhow::Result<Op> {
+    Ok(edit::joint_op(&JointText {
+        part: j.id.clone(),
+        axis: j.axis.clone(),
+        law: j.law.clone(),
+        track: j.track.clone(),
+        angle: j.angle.clone(),
+        range: j.range.clone(),
+        remove: j.rm,
     })?)
 }
 

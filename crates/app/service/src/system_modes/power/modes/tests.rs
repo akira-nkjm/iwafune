@@ -89,6 +89,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
             AttitudeLaw::SunPointing {
                 axis: Vec3::Z,
                 secondary: Vec3::X,
+                reference: None,
             },
             Qty::from_raw(20.0),
             Qty::from_raw(10.0),
@@ -98,6 +99,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
             solar_flux: None,
             conversion_efficiency: None,
             shadowing: None,
+            joints: Vec::new(),
         },
         batteries: Vec::new(),
         life: Some(SolarLife::Bol),
@@ -162,6 +164,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
         sequence: None,
         checks: Vec::new(),
         shadowing: None,
+        joint_angles: Vec::new(),
     };
     let modes = balance(&input, &out);
     let mode = &modes[0];

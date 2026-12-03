@@ -15,6 +15,27 @@ pub struct PoseQuantities {
     pub rotation: [QuantityView; 3],
 }
 
+/// 部品の 1 軸の関節の表示（書かれたまま。ベクトル・量・範囲は `fune part joint` に打つ文字列と同じ書き方。作るのは `query::pose::joint_view`）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct JointView {
+    /// 則（`sun_tracking` か `fixed`）
+    pub law: fune_model::design::JointLaw,
+    /// 回転軸（部品の座標系。`"0 1 0"`）
+    pub axis: String,
+    /// 太陽に向ける部品座標の方向（`sun_tracking`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub track: Option<String>,
+    /// 一定の角度（`"30 deg"`。`fixed`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub angle: Option<String>,
+    /// 動ける範囲（`"-180 .. 180 deg"`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub range: Option<String>,
+}
+
 /// 部品の取付点（ほかの部品を付ける点。`mount_points.<名前>`）。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct MountPointView {

@@ -308,6 +308,7 @@ impl Analysis for Sizing {
         // モードの負荷は 1 回の実行で 1 度だけ求める（SMAD の逆算も時系列の逆算も同じ出力を使う）
         let (loads, mode_loads) = loads(input)?;
         let mut checks: Vec<Check> = mismatch.into_iter().collect();
+        checks.extend(super::solar::joint_check(&input.array));
         let season = EclipseSeason::run(&input.season)?;
         let (period, te) = (
             input.season.orbit.period_s(),
