@@ -6,6 +6,7 @@ use crate::parts;
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::resolve::ResolvedPart;
+use sat_analysis::orbit::UnplannedPropulsion;
 use sat_analysis::propulsion::Propellant;
 use sat_analysis::propulsion::load::written_total;
 use sat_analysis::spec::Analysis;
@@ -16,6 +17,8 @@ use std::collections::BTreeMap;
 pub(crate) struct LaunchMass {
     tanks: BTreeMap<String, Qty<Mass>>,
     pub total_propellant: Option<Qty<Mass>>,
+    /// 搭載量を書いていないタンクの ID（マヌーバが無いとき、推薬は 0 として数えるので、その注意に使う）。
+    unwritten: Vec<String>,
 }
 
 impl LaunchMass {
@@ -33,9 +36,14 @@ impl LaunchMass {
             .collect();
         let total_propellant = written_total(tanks.values().copied());
         if total_propellant.is_some() || ctx.design.maneuvers.is_empty() {
+            let unwritten = parts::by_role(ctx, Role::PropellantTank)
+                .filter(|p| !tanks.contains_key(&p.id))
+                .map(|p| p.id.clone())
+                .collect();
             return Self {
                 tanks,
                 total_propellant,
+                unwritten,
             };
         }
         let input = match crate::propulsion::maneuvers(ctx) {
@@ -53,6 +61,7 @@ impl LaunchMass {
                     .into_iter()
                     .map(|row| (row.id, row.loaded))
                     .collect(),
+                unwritten: Vec::new(),
             },
             Err(e) => {
                 m.push(
@@ -62,6 +71,22 @@ impl LaunchMass {
                 Self::default()
             }
         }
+    }
+
+    /// マヌーバが無い設計の推薬の状態（書いた搭載量の合計と、書いていないタンク）。推薬を数える唯一の規則
+    /// （書いた搭載量だけを数え、書いていないタンクは 0）をここから渡す。推進系の部品が無ければ `None`。
+    pub fn without_maneuvers(
+        ctx: &Context<'_>,
+        m: &mut MissingInputs,
+    ) -> Option<UnplannedPropulsion> {
+        if !crate::propulsion::present(ctx) || !ctx.design.maneuvers.is_empty() {
+            return None;
+        }
+        let read = Self::read(ctx, m);
+        Some(UnplannedPropulsion {
+            written: read.total_propellant,
+            unwritten_tanks: read.unwritten,
+        })
     }
 
     pub fn propellant_at(&self, id: &str) -> Option<Qty<Mass>> {
