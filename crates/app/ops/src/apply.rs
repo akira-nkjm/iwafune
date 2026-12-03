@@ -40,14 +40,16 @@ pub struct ApplyOutcome {
 /// 履歴の保存に失敗しても編集は有効なまま進める。控えが古くなっても、取り消しは revision の確認で断られるので安全。
 fn record(root: &Path, ops: &[Op], planned: &crate::plan::Plan) {
     let mut history = Journal::load(root);
-    history.record(journal::Entry {
-        cli: ops.iter().flat_map(to_cli).collect(),
-        at: journal::now(),
-        before: planned.base_revision.clone(),
-        after: planned.revision.clone(),
-        changes: planned.changes.clone(),
-    });
-    let _ = history.save(root);
+    let _ = history.append_entry(
+        root,
+        journal::Entry {
+            cli: ops.iter().flat_map(to_cli).collect(),
+            at: journal::now(),
+            before: planned.base_revision.clone(),
+            after: planned.revision.clone(),
+            changes: planned.changes.clone(),
+        },
+    );
 }
 
 /// Op の列をプロジェクトに適用する。

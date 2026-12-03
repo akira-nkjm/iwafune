@@ -20,14 +20,14 @@ pub fn view(ws: &Workspace) -> Result<HistoryView> {
         can_redo: journal.redoable().is_some(),
         limit: u32::try_from(MAX_ENTRIES).unwrap_or(u32::MAX),
         entries: journal
-            .entries
+            .entries()
             .iter()
             .enumerate()
             .map(|(i, e)| HistoryEntryView {
                 cli: e.cli.clone(),
                 at: e.at,
                 files: e.changes.iter().map(|c| c.path.clone()).collect(),
-                undone: i >= journal.head,
+                undone: i >= journal.head(),
             })
             .collect(),
     })

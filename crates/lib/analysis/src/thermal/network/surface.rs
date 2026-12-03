@@ -5,7 +5,7 @@
 //! 面積割合の合計を 1 とみなす許容差は割合の合計の共通の基準 `modes::DUTY_TOLERANCE`。
 
 use crate::modes::DUTY_TOLERANCE;
-use crate::spec::AnalysisError;
+use crate::spec::{AnalysisError, is_fraction};
 use sat_astro::math::Vec3;
 use sat_units::typed::{Area, Qty};
 use serde::{Deserialize, Serialize};
@@ -52,7 +52,7 @@ pub struct ThermalSurface {
 impl ThermalSurface {
     /// 面の実効の (α, ε)。一様な値か、表面材の面積割合の加重和（モジュールの説明）。
     pub fn optics(&self) -> Result<(f64, f64), AnalysisError> {
-        let unit = |v: f64| (0.0..=1.0).contains(&v);
+        let unit = is_fraction;
         let (alpha, eps) = match (self.absorptivity, self.emissivity, self.coatings.is_empty()) {
             (Some(a), Some(e), true) => (a, e),
             (None, None, false) => {

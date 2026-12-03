@@ -96,21 +96,22 @@ export function wetTotal(p: BudgetPropellant | null | undefined): BudgetTotal | 
 }
 
 /**
- * 質量余裕のカード。推薬を数えたときは推薬込み（打ち上げの質量）の余裕・判定・塗りを出し、フッターに乾燥と推薬込みの
- * 両方の合計を添える。数えていなければ乾燥の値（値と判定は API のものを並べるだけ）。
+ * 質量余裕のカード。余裕・判定・塗りは API が決めた見出しの合計（推薬を数えたときは推薬込み）を並べるだけ。
+ * フッターには乾燥の合計を出し、推薬込みが見出しのときはその合計も添える。
  */
 function massCard(o: Dict["overview"], mass: BudgetState): OverviewCard {
   const b = mass.data;
-  const wet = wetTotal(b?.propellant);
-  const verdict = wet ? wet.verdict : b?.verdict;
+  const head = b?.headline;
+  const verdict = head?.total.verdict;
   const dry = b?.total?.display;
+  const wet = head?.basis === "wet" ? head.total.total.display : null;
   return {
     key: "mass",
     label: o.massMargin,
-    value: (wet ? wet.margin : b?.margin)?.display ?? "—",
-    fill: (wet ? wet.fill : b?.fill) ?? null,
+    value: head?.total.margin?.display ?? "—",
+    fill: head?.total.fill ?? null,
     tone: verdict ? verdictTone[verdict] : "accent",
-    footer: dry ? (wet ? o.massDryWet(dry, wet.total.display) : o.massTotal(dry)) : o.massBudget,
+    footer: dry ? (wet ? o.massDryWet(dry, wet) : o.massTotal(dry)) : o.massBudget,
     footerRight: b?.limit ? o.limit(b.limit.display) : "",
     to: b ? paths.system(b.system) : paths.overview(),
     loading: mass.pending,

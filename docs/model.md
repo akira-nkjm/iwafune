@@ -2342,7 +2342,7 @@ The basic rule for Derived is "do not save". Output destinations differ by purpo
 | Output | Location | Tracked in git | Purpose | Status |
 |---|---|---|---|---|
 | Things that can be computed immediately, such as budgets and mass properties | none (in memory) | — | GUI and CLI display. Recomputed every time | implemented |
-| The edit history for undo and redo | `.fune/history.json` | no | `fune history`, `fune undo` and `fune redo` (the files each edit changed, before and after) | implemented |
+| The edit history for undo and redo | `.fune/history.jsonl` | no | `fune history`, `fune undo` and `fune redo` (the files each edit changed, before and after) | implemented |
 | Tables and figures for a design report | `exports/report/` (`fune report export`, [report.md](report.md)) | your choice | files you include from your own Typst document. `exports/` is not read as design data | implemented |
 | Run results of analyses and SIM | `.fune/runs/<analysis>/<case>/<fingerprint>/` | no | cache, and manual re-runs | planned (nothing writes it yet) |
 | Results to keep | `results/<name>/` | yes | only those chosen with `fune results pin`. Shown at reviews and design reviews | planned (no `fune results` command yet; `results/` is already skipped when the design is read) |
@@ -2635,7 +2635,7 @@ my-sat-design/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
-└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.json), the write lock
+└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the write lock
 ```
 
 ### 11.1 Subdirectories of the catalog and of sources

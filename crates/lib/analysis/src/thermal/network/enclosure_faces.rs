@@ -25,23 +25,21 @@ const FACE_PLANE_TOLERANCE: f64 = 0.05;
 /// 外面の面が外殻の面と重なる面積の、箱の面の面積に対する下限。
 const FACE_OVERLAP_MIN: f64 = 0.5;
 
-/// 箱の面の外向き法線（`BOX_FACES` の順）。
-fn face_normal(i: usize) -> Vec3 {
-    let mut v = [0.0; 3];
-    v[i / 2] = if i.is_multiple_of(2) { 1.0 } else { -1.0 };
-    Vec3::new(v[0], v[1], v[2])
+/// 箱の面の外向き法線（`BOX_FACES` の順。箱の軸は座標軸）。
+fn face_normals() -> [Vec3; 6] {
+    OrientedBox::from_size(Vec3::ZERO, Quat::IDENTITY, Vec3::new(1.0, 1.0, 1.0))
+        .faces_in_box_order()
+        .map(|f| f.normal)
 }
 
 /// 外殻の 6 面（`BOX_FACES` の順）と許容距離。外殻の箱の位置が決まらなければ `None`。
 fn enclosure_faces(e: &ThermalEnclosure) -> Option<([BoxFace; 6], f64)> {
     let size = e.size.as_ref()?;
     let size = Vec3::new(size.x.value(), size.y.value(), size.z.value());
-    let faces =
-        OrientedBox::from_size(e.center.unwrap_or(Vec3::ZERO), Quat::IDENTITY, size).faces();
+    let faces = OrientedBox::from_size(e.center.unwrap_or(Vec3::ZERO), Quat::IDENTITY, size)
+        .faces_in_box_order();
     let tolerance = FACE_PLANE_TOLERANCE * size.x.min(size.y).min(size.z);
-    // `OrientedBox::faces` の順（軸ごとに負の側・正の側）から `BOX_FACES` の順（軸ごとに正の側・負の側）へ
-    let ordered = std::array::from_fn(|i| faces[2 * (i / 2) + usize::from(i.is_multiple_of(2))]);
-    Some((ordered, tolerance))
+    Some((faces, tolerance))
 }
 
 /// 外面 `s` が外殻の面 `face` の上にあるか。部品の箱が分からなければ決められないので真。
@@ -79,6 +77,7 @@ pub(super) fn face_nodes(
     } else {
         enclosure_faces(e)
     };
+    let normals = face_normals();
     let mut nodes: Vec<String> = Vec::with_capacity(6);
     for i in 0..6 {
         let want = exchange.area_m2[i];
@@ -88,7 +87,7 @@ pub(super) fn face_nodes(
                 let area = s.area.value() * f64::from(s.count);
                 s.normal
                     .normalized()
-                    .is_some_and(|n| n.dot(face_normal(i)) >= FACE_NORMAL_COS)
+                    .is_some_and(|n| n.dot(normals[i]) >= FACE_NORMAL_COS)
                     && (area - want).abs() <= FACE_AREA_TOLERANCE * want
             })
             .collect();

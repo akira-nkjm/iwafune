@@ -48,11 +48,11 @@ const BETA: f64 = 0.04;
 const SHRINK_LIMIT: f64 = 0.333;
 const GROW_LIMIT: f64 = 6.0;
 /// 連続して棄却してよい回数。
-pub(super) const MAX_REJECTIONS: usize = 50;
+const MAX_REJECTIONS: usize = 50;
 
 /// 受理したときの刻みの縮み率（`h_new = h / 返り値`。PI 制御）。`fac11 = err^expo`、`facold` は直前の誤差。
 /// 棄却の直後は刻みを拡大しない。
-pub(super) fn accept_factor(fac11: f64, facold: f64, after_rejection: bool) -> f64 {
+fn accept_factor(fac11: f64, facold: f64, after_rejection: bool) -> f64 {
     let min = if after_rejection {
         1.0
     } else {
@@ -62,12 +62,12 @@ pub(super) fn accept_factor(fac11: f64, facold: f64, after_rejection: bool) -> f
 }
 
 /// 棄却したときの刻みの縮み率（`h_new = h / 返り値`）。
-pub(super) fn reject_factor(fac11: f64) -> f64 {
+fn reject_factor(fac11: f64) -> f64 {
     (1.0 / SHRINK_LIMIT).min(fac11 / SAFETY)
 }
 
 /// 誤差ノルムの指数。
-pub(super) fn error_exponent() -> f64 {
+fn error_exponent() -> f64 {
     1.0 / ORDER - BETA * 0.2
 }
 
@@ -91,7 +91,7 @@ fn scale(cfg: &Dop853, y0: f64, y1: f64) -> f64 {
 }
 
 /// 1 ステップの試行。返り値は（ステップ、誤差ノルム）。追加段（密出力用）は受理後に計算する。
-pub(super) fn try_step<S: OdeState>(
+fn try_step<S: OdeState>(
     cfg: &Dop853,
     f: &impl Fn(f64, &S) -> S,
     t: f64,
@@ -162,7 +162,7 @@ fn error_norm<S: OdeState>(cfg: &Dop853, y0: &S, y1: &S, k: &[S], h: f64) -> f64
 }
 
 /// 初期刻み（Hairer の `hinit`）。
-pub(super) fn initial_step<S: OdeState>(
+fn initial_step<S: OdeState>(
     cfg: &Dop853,
     f: &impl Fn(f64, &S) -> S,
     t0: f64,
@@ -205,6 +205,92 @@ pub(super) fn not_finite(t: f64) -> AstroError {
     AstroError::InvalidInput(format!("Non-finite value during integration (t = {t})"))
 }
 
+/// 受理した刻みのあとに駆動側が返す指示。
+pub(super) enum Control {
+    /// 次の刻みへ進む
+    Continue,
+    /// ここで止める（イベントなど。止めた時刻の状態は駆動側のフックが持つ）
+    Stop,
+}
+
+/// 刻み制御の駆動の結果。
+pub(super) struct Driven<S> {
+    /// 最後に受理した刻みの終わりの状態（`Stop` で止めたときも同じ）
+    pub(super) y: S,
+    /// 次の刻みの提案
+    pub(super) h_next: f64,
+    /// 受理した刻みの数
+    pub(super) accepted: usize,
+    /// 棄却した刻みの数
+    pub(super) rejected: usize,
+}
+
+/// 適応刻みの受理・棄却・刻みの更新のループ（この 1 か所だけ。`integrate_at` と `integrate_segment` が共有する）。
+///
+/// `t0` から `t_end`（`t_end > t0`）まで進める。受理した刻みごとに `on_accept(&mut step, t_new)` を呼ぶ
+/// （`step.t0..t_new` が受理した刻み。密出力が要るなら、フックが `extend_for_dense` を呼ぶ）。
+/// `h_start` が `None` なら初期刻みを自動で決める。
+pub(super) fn drive<S: OdeState>(
+    cfg: &Dop853,
+    f: &impl Fn(f64, &S) -> S,
+    t0: f64,
+    x0: S,
+    t_end: f64,
+    h_start: Option<f64>,
+    mut on_accept: impl FnMut(&mut Step<S>, f64) -> Control,
+) -> Result<Driven<S>, AstroError> {
+    let (mut t, mut y) = (t0, x0);
+    let mut k0 = f(t, &y);
+    let mut h = h_start.map_or_else(
+        || initial_step(cfg, f, t0, &y, &k0, t_end - t0),
+        |h| h.min(cfg.max_step),
+    );
+    let (mut facold, mut rejections) = (1e-4_f64, 0usize);
+    let (mut accepted, mut rejected) = (0usize, 0usize);
+    let expo = error_exponent();
+    for _ in 0..cfg.max_steps {
+        h = h.min(t_end - t);
+        if 0.1 * h <= t.abs() * f64::EPSILON || h <= 0.0 {
+            return Err(AstroError::InvalidInput(format!(
+                "DOP853 step size became too small (t = {t})"
+            )));
+        }
+        let (mut step, err) = try_step(cfg, f, t, &y, &k0, h)?;
+        let fac11 = err.powf(expo);
+        if err > 1.0 {
+            rejections += 1;
+            rejected += 1;
+            if rejections > MAX_REJECTIONS {
+                return Err(AstroError::InvalidInput(format!(
+                    "DOP853 cannot meet the tolerance (t = {t})"
+                )));
+            }
+            h /= reject_factor(fac11);
+            continue;
+        }
+        accepted += 1;
+        let h_next = (h / accept_factor(fac11, facold, rejections > 0)).min(cfg.max_step);
+        rejections = 0;
+        facold = err.max(1e-4);
+        let t_new = if h == t_end - t { t_end } else { t + h };
+        let stopped = matches!(on_accept(&mut step, t_new), Control::Stop);
+        if stopped || t_new >= t_end {
+            return Ok(Driven {
+                y: step.y1,
+                h_next,
+                accepted,
+                rejected,
+            });
+        }
+        k0 = step.k[N_STAGES].clone();
+        (y, t, h) = (step.y1, t_new, h_next);
+    }
+    Err(AstroError::InvalidInput(format!(
+        "DOP853 exceeded the maximum step count {}",
+        cfg.max_steps
+    )))
+}
+
 /// `t0` から昇順の `times` までを積分し、各時刻での密出力の値を返す。
 pub(super) fn integrate_at<S: OdeState>(
     cfg: &Dop853,
@@ -226,62 +312,22 @@ pub(super) fn integrate_at<S: OdeState>(
     if idx == times.len() {
         return Ok(out);
     }
-    let mut t = t0;
-    let mut y = x0;
-    let mut k0 = f(t, &y);
-    let mut h = initial_step(cfg, f, t0, &y, &k0, t_end - t0);
-    let mut facold = 1e-4_f64;
-    let mut rejections = 0usize;
-    let expo = error_exponent();
-    for _ in 0..cfg.max_steps {
-        let remaining = t_end - t;
-        if remaining <= 0.0 {
-            return Ok(out);
-        }
-        h = h.min(remaining);
-        if 0.1 * h <= t.abs() * f64::EPSILON || h <= 0.0 {
-            return Err(AstroError::InvalidInput(format!(
-                "DOP853 step size became too small (t = {t})"
-            )));
-        }
-        let (mut step, err) = try_step(cfg, f, t, &y, &k0, h)?;
-        let fac11 = err.powf(expo);
-        if err <= 1.0 {
-            let fac = accept_factor(fac11, facold, rejections > 0);
-            let h_next = (h / fac).min(cfg.max_step);
-            facold = err.max(1e-4);
-            let t_new = if h == remaining { t_end } else { t + h };
-            if idx < times.len() && times[idx] <= t_new {
-                extend_for_dense(f, &mut step);
-                while idx < times.len() && times[idx] <= t_new {
-                    let ti = times[idx];
-                    out.push(if ti >= t_new {
-                        step.y1.clone()
-                    } else {
-                        step.interpolate(ti)
-                    });
-                    idx += 1;
-                }
+    drive(cfg, f, t0, x0, t_end, None, |step, t_new| {
+        if idx < times.len() && times[idx] <= t_new {
+            extend_for_dense(f, step);
+            while idx < times.len() && times[idx] <= t_new {
+                let ti = times[idx];
+                out.push(if ti >= t_new {
+                    step.y1.clone()
+                } else {
+                    step.interpolate(ti)
+                });
+                idx += 1;
             }
-            k0 = step.k[N_STAGES].clone();
-            y = step.y1;
-            t = t_new;
-            rejections = 0;
-            h = h_next;
-        } else {
-            rejections += 1;
-            if rejections > MAX_REJECTIONS {
-                return Err(AstroError::InvalidInput(format!(
-                    "DOP853 cannot meet the tolerance (t = {t})"
-                )));
-            }
-            h /= reject_factor(fac11);
         }
-    }
-    Err(AstroError::InvalidInput(format!(
-        "DOP853 exceeded the maximum step count {}",
-        cfg.max_steps
-    )))
+        Control::Continue
+    })?;
+    Ok(out)
 }
 
 pub(super) fn validate<S: OdeState>(

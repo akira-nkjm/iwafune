@@ -35,12 +35,18 @@ pub struct ThrusterTorque {
     pub isp: f64,
 }
 
+/// スラスタ `id` の推力 [N] と比推力 [s] が正の有限値か調べる。違えば `InvalidInput`。
+/// **スラスタの推力・比推力の入力検査はここだけ**（姿勢系の `Thruster` と推進系の `PropulsionThruster` が共有する）。
+pub fn ensure_thrust_and_isp(id: &str, thrust: f64, isp: f64) -> Result<(), AnalysisError> {
+    ensure_positive(&format!("Thruster {id} thrust"), thrust)?;
+    ensure_positive(&format!("Thruster {id} specific impulse"), isp)
+}
+
 impl Thruster {
     /// 値を調べ、重心 `center_of_mass` [m] まわりのトルクと推力を返す。推力・比推力が正でないか、向きがゼロなら `InvalidInput`。
     pub fn torque_about(&self, center_of_mass: Vec3) -> Result<ThrusterTorque, AnalysisError> {
         let (f, isp) = (self.thrust.value(), self.isp.value());
-        ensure_positive(&format!("Thruster {} thrust", self.id), f)?;
-        ensure_positive(&format!("Thruster {} specific impulse", self.id), isp)?;
+        ensure_thrust_and_isp(&self.id, f, isp)?;
         let d = self
             .direction
             .normalized()

@@ -102,8 +102,8 @@ pub use analysis::{
 };
 pub use attr_input::{AttrInput, AttrReadOnlyReason};
 pub use budget::{
-    BudgetPropellant, BudgetPropellantTank, BudgetRequest, BudgetRow, BudgetTotal, BudgetUncounted,
-    BudgetView,
+    BudgetBasis, BudgetHeadline, BudgetPropellant, BudgetPropellantTank, BudgetRequest, BudgetRow,
+    BudgetTotal, BudgetUncounted, BudgetView,
 };
 pub use catalog::{CatalogItemView, CatalogSourceView};
 pub use command::{

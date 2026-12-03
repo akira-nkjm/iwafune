@@ -4,7 +4,10 @@
 //! 入力が足りなければ、解析（`analysis::run_analysis`）と同じく `missing` に並べて返す（エラーにしない）。
 //! 質量の推薬（推進系の解析の積む推薬）と推薬込みの合計は [`propellant`]。
 
-use crate::dto::{BudgetKind, BudgetRequest, BudgetRow, BudgetUncounted, BudgetView, FillRatio};
+use crate::dto::{
+    BudgetBasis, BudgetHeadline, BudgetKind, BudgetPropellant, BudgetRequest, BudgetRow,
+    BudgetTotal, BudgetUncounted, BudgetView, FillRatio,
+};
 use crate::error::{Result, ServiceError};
 use crate::session::Session;
 use crate::units::quantity_auto;
@@ -315,6 +318,7 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
         margin: None,
         verdict: None,
         fill: None,
+        headline: None,
         rows: Vec::new(),
         modes: Vec::new(),
         propellant: None,
@@ -359,8 +363,28 @@ fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted) -> Result<
         .propellant
         .map(|load| propellant::view(load, &counted.items, limit, system_margin))
         .transpose()?;
+    view.headline = headline(view);
     view.modes = counted.modes;
     view.uncounted = counted.uncounted;
     view.mode = counted.mode;
     Ok(())
+}
+
+/// 見出しの合計: 推薬を数えたときは推薬込み、そうでなければ乾燥（質量以外はそのバジェットの合計）。合計が無ければ None。
+fn headline(view: &BudgetView) -> Option<BudgetHeadline> {
+    if let Some(BudgetPropellant::Counted { wet, .. }) = &view.propellant {
+        return Some(BudgetHeadline {
+            basis: BudgetBasis::Wet,
+            total: (**wet).clone(),
+        });
+    }
+    Some(BudgetHeadline {
+        basis: BudgetBasis::Dry,
+        total: BudgetTotal {
+            total: view.total.clone()?,
+            margin: view.margin.clone(),
+            verdict: view.verdict,
+            fill: view.fill,
+        },
+    })
 }

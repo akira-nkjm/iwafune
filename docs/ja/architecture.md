@@ -41,7 +41,7 @@ iwafune は小型衛星の概念設計のための道具です。1 組の設計�
 | `sources/` | 出典の台帳 |
 | `view/` | 系統図の配置など、見た目だけの情報 |
 | `catalog.lock` | 使っている共有カタログごとの commit。導出されるもの（`fune catalog fetch` と `update` が書く）で、git で管理する |
-| `.fune/` | 書き込みロック、編集の履歴（`history.json`、2.4 節）、共有カタログのキャッシュなどの作業ファイル。`fune init` が `.gitignore` に加える |
+| `.fune/` | 書き込みロック、編集の履歴（`history.jsonl`、2.4 節）、共有カタログのキャッシュなどの作業ファイル。`fune init` が `.gitignore` に加える |
 
 ファイルの書き方、値と単位の表し方、エンティティ間の関係は [model.md](model.md) にあります。
 デモの設計データは [fixtures/demo-6u](../../fixtures/demo-6u) です。
@@ -73,8 +73,8 @@ iwafune は小型衛星の概念設計のための道具です。1 組の設計�
 - 複数のファイルにまたがる変更は、一時ファイルに書いてから rename で入れ替えます。途中で失敗したときは、すでに入れ替えたファイルを元に戻してからエラーを返します。
 - revision は追跡ファイル（パスと本文）の BLAKE3 です。読んだときの revision が現在の revision と違えば、何も書きません（楽観ロック）。
 - 別のプロセスからの同時の書き込みは `.fune/lock` で防ぎます。
-- 編集の履歴（取り消しとやり直し）。適用した Op の列（ドライランを除く）は、変えたファイルの前後の中身を `.fune/history.json`（git の管理外。CLI と GUI が共有する。
-  ファイル、位置、上限は `fune_store::journal` が持つ）に記録します。直近 100 件の編集と、ファイルの中身の合計で最大 32 MiB までを保持し、古いものから捨てます。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、記録した中身を
+- 編集の履歴（取り消しとやり直し）。適用した Op の列（ドライランを除く）は、変えたファイルの前後の中身を `.fune/history.jsonl`（git の管理外。CLI と GUI が共有する。
+  ファイル、位置、上限は `fune_store::journal` が持つ）に記録します。ファイルは追記専用の JSON Lines で、1 行が 1 つのレコードです。各行は `type` で種類を名乗り、最初が `header`（形の版）、そのあとは適用した編集ごとの `entry` と、取り消し・やり直しのたびの `head`（新しい位置）です。編集の記録も位置の移動も 1 行を足すだけで、ファイル全体は書き直しません。読むときは行を順に再生します。再生で捨てられる行（上限で落ちた編集、捨てたやり直しの側、古い位置）が、残る行より多くなったときだけ、一時ファイルに書いて rename し直すので、サイズは有界です。最後の行が途中で切れている・読めない（追記の中断）ときはその行を無視して、次に足す前に切り落とします。ほかの壊れ方では、履歴は空として読みます。かつての `.fune/history.json` はもう読まず、新しいファイルを初めて書くときに削除します。直近 100 件の編集と、ファイルの中身の合計で最大 32 MiB までを保持し、古いものから捨てます。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、記録した中身を
   編集と同じロックと revision の確認のもとで、1 回の commit として書き戻します（`fune_ops::history`）。取り消しには、現在の revision がその編集の直後の revision と一致していること、やり直しには直前の revision と一致していることが必要です。そのあとに別の方法で
   （エディタ、`git checkout`、`fune fmt`、`fune catalog fetch|update`）ファイルが変えられていれば、何も書かず、競合としてコマンドが失敗します。編集が作ったファイルは削除され、削除したファイルは復元され、名前の変更は元に戻ります。
   新しい編集をすると、やり直しの側は消えます。取り消しとやり直しは新しい記録にならず、位置を動かすだけです。`fune fmt` とカタログの lock の取り込みは Op ではないので、記録されず、取り消せません。
@@ -480,7 +480,7 @@ AP-8/AE-8 のマップの古い係数ファイル（Jensen & Cain 1960、GSFC 12
 | 依存の向き | ワークスペースの crate が、3 節の表で許された crate にだけ依存しているか（`deps.rs` の `ALLOWED`。dev-dependencies は見ない） |
 | モジュールの循環 | crate の中のモジュールが循環していないか（`module_cycles.rs`） |
 | レジストリ | すべての crate が [registry.md](architecture/registry.md) の crate の表に載っているか（`registry.rs`） |
-| 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
+| 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、繰り返すモードの並びの中の位置は `spec::segment_at` だけ、向きつきボックスの面は `OrientedBox::faces` だけ、スラスタの推力と比推力の検査は `thrusters::ensure_thrust_and_isp` だけ、DOP853 の受理・棄却・刻み更新のループは `dop853::drive` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
 | 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
 | まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて `mod` の行で宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
 | projection の既定値 | `fune-projection` にモデル化の既定値がないか（`const DEFAULT_…`、`unwrap_or(` と `map_or(` の中の数のリテラル。`projection_defaults.rs`） |
