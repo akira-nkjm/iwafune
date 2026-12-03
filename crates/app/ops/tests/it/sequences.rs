@@ -285,6 +285,7 @@ fn copying_a_mode_copies_its_timing() {
             label: None,
             description: None,
             copy_from: Some("DOWNLINK".into()),
+            fill: None,
         },
     ];
     let p = plan(&snapshot(), &ops).unwrap();

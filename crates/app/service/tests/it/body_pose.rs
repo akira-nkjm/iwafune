@@ -59,3 +59,44 @@ fn body_pose_covers_mounted_parts_and_the_mount_root() {
         Some((1.0, Some("mm".into())))
     );
 }
+
+/// 取付の付け替えと一緒に機体座標で置く: 付け替えた取付で読み直した相対位置になり、取付点だけ渡す・無い取付先・
+/// 無い形態との組み合わせは断る。
+#[test]
+fn body_placement_with_a_new_mount() {
+    let ws = demo();
+    let mm = |x: f64, y: f64, z: f64| fune_model::value::Vector3 {
+        x,
+        y,
+        z,
+        unit: Some("mm".into()),
+        frame: None,
+    };
+    let op = fune_service::edit::place_body_mounted_op(
+        &ws,
+        "RW_X",
+        Some(("PANEL_MZ", None)),
+        &mm(10.0, 20.0, 30.0),
+        None,
+        None,
+    )
+    .unwrap();
+    let fune_ops::Op::Place {
+        on,
+        point,
+        position,
+        ..
+    } = op
+    else {
+        panic!("{op:?}")
+    };
+    assert_eq!((on.as_deref(), point), (Some("PANEL_MZ"), None));
+    // 位置の値（取付先の機体座標を引いた相対位置）は CLI のパリティテストで 2 段の結果と比べる
+    assert!(position.is_some());
+    let at = |mount: Option<(&str, Option<&str>)>, cfg: Option<&str>| {
+        fune_service::edit::place_body_mounted_op(&ws, "RW_X", mount, &mm(0.0, 0.0, 0.0), None, cfg)
+    };
+    assert!(at(Some(("", Some("RW_SLOT_X"))), None).is_err());
+    assert!(at(Some(("NOPE", None)), None).is_err());
+    assert!(at(Some(("PANEL_MZ", None)), Some("NOPE")).is_err());
+}

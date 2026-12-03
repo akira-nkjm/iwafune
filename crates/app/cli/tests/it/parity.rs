@@ -72,6 +72,11 @@ fn part_edits() -> Vec<Edit> {
                 { "mode": "NOMINAL", "part": "RW_W", "state": "on", "duty": { "peak": 0.1 } }] }]),
         },
         Edit {
+            name: "CreateModeFilled",
+            cli: &["mode", "add", "STANDBY", "--fill", "off"],
+            ops: json!([{ "op": "create_mode", "id": "STANDBY", "fill": "off" }]),
+        },
+        Edit {
             name: "Connect",
             cli: &["net", "connect", "RW_W.PWR", "P12V"],
             ops: json!([{ "op": "set_port", "part": "RW_W", "port": "PWR", "net": "P12V" }]),

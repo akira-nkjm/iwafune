@@ -146,11 +146,13 @@ pub(super) fn other_op(op: &Op) -> Vec<String> {
             label,
             description,
             copy_from,
+            fill,
         } => vec![
             Cmd::new(&["fune", "mode", "add", id])
                 .flag("label", label.as_deref())
                 .flag("description", description.as_deref())
                 .flag("from", copy_from.as_deref())
+                .flag("fill", fill.as_deref())
                 .done(),
         ],
         Op::RemoveMode { id } => vec![Cmd::new(&["fune", "mode", "rm", id]).done()],

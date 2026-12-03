@@ -308,7 +308,9 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
  phase        = "NOMINAL_OPS"
 ```
 
-`fune unset cases.<ID>.<field>` removes one field.
+The other collections of records are written the same way: `<COLLECTION>.<ID>.<field>`, where the collection is `cases`, `maneuvers`, `requirements`, `harness`, `sources` or `phases`. A nested field is written with dots (`requirements.<ID>.constraint.value`). The fields of a phase heading are `label`, `order`, `start`, `end`, `duration`, `modes` and `configuration`, for example `fune set phases.NOMINAL_OPS.duration "30 d"`. A wrong field name is refused with the list of the fields the collection has. If the design has a part or group with the same ID as a collection (a part named `harness`), a path with that first word is read as a part path, so `harness.power.on` is then the attribute of that part. `fune set --help` lists the same path forms.
+
+`fune unset <COLLECTION>.<ID>.<field>` removes one field.
 
 ## Parts and catalog
 
@@ -317,9 +319,9 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part add <ID> --catalog <ITEM> [--group <G>] [--count N] [--label L] [--mode-state S]` | Add a part from a catalog item. `--kind <KIND>` makes a blank part of a kind instead. A row is added to every mode, `off` by default |
 | `fune part rm <ID>` | Remove a part and its rows in the modes. Refused, with the list of errors, while another file still refers to it |
 | `fune part rename <OLD> <NEW>` | Rename a part. Every reference is rewritten |
-| `fune part mv <ID> <TARGET>` | Move a part to another subsystem, group or assembly. `aocs/RW` moves it into the group `RW` under `aocs`, creating the group |
+| `fune part mv <ID> <TARGET>` | Move a part to another subsystem, group or assembly. `aocs/RW` moves it into the group `RW` under `aocs`. Every level that does not exist is created, also the first one (`--group a/b` on a design without `a` creates the group `a` at the top and `b` under it, as `--group a` alone creates `a`); `part add --group` follows the same rule |
 | `fune part rename-group` | Rename a folder |
-| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates. `--configuration <ID>` writes the pose of a configuration |
+| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates; with `--on` too (`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`) the part is re-mounted first and the position is read with the new mount, the same files as `--on` followed by `--body-pos` as two commands (the old position and attitude are dropped, as with `--on` alone). `--configuration <ID>` writes the pose of a configuration |
 | `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | Replace `[mount.load]` on an existing mount. Use `--rm` to clear it and `fune part show` to inspect it. Set launch interface allowables with `fune catalog set` |
 | `fune part point <PART> <POINT> --position "…"` | Add or remove (`--rm`) a mount point on a part |
 | `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | Give a part a one-axis joint (a rotation over its written pose, such as a solar paddle drive) or replace it; `--rm` removes it. `--law` is `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`). Only the power analyses use the joint today (`docs/model.md` §7.12); `fune part show` lists it |
@@ -382,7 +384,7 @@ The text in brackets is a duty: the fraction of time in another state.
 
 | Command | What it does |
 |---|---|
-| `fune mode add <ID> [--label …] [--from <MODE>]` | Add a mode. `--from` copies the table of another mode |
+| `fune mode add <ID> [--label …] [--from <MODE> \| --fill <STATE>]` | Add a mode. `--from` copies the table of another mode. `--fill off` gives every part whose kind has that state the state (no duty); parts whose kind lacks it stay unspecified. With neither, the mode has no row for any part: a part without a state in a mode is not counted (it is not treated as 0 W) and `fune check` warns about each one with the command that sets it (`fune mode set <MODE> <PART> <STATE>`) |
 | `fune mode set <MODE> <PART> <STATE> [--duty state=fraction] [--active N] [--spare-state S]` | Set the state of a part in a mode. `--duty tx=0.1` means 10 % of the time in `tx` |
 | `fune mode unset <MODE> <PART>` | Remove a part's row from a mode |
 | `fune mode duration <MODE> --max-duration "90 min"` | Write a maximum duration (leave the flag out to remove it) |
@@ -820,6 +822,8 @@ $ fune undo
 ```
 
 `fune history` lists the edits (oldest first). `fune undo` restores the files that the last edit changed. `fune redo` re-applies an undone edit, and a new edit clears the redo side. Undo is refused (exit code 3) if the files changed since, by an editor, git, `fune fmt` or a catalog fetch. The history is shared with the GUI, whose change-history popover has Undo and Redo buttons.
+
+**The history is limited to the latest 100 edits.** Older entries are dropped as new ones are written, so a script of more than a hundred `fune` commands cannot be undone back to its start: the first edits are no longer in the list. The limit is fixed in the program and is not a project setting. For a long build script, collect the edits in one Op file and apply it with [`fune apply`](#apply-op-json): the whole file is one entry, and one `fune undo` takes all of it back. `fune apply --dry-run` shows the result first, and git (commit before a long script) is the way to return to an earlier state beyond the history.
 
 ## Export the design document
 

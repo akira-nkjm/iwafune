@@ -1212,7 +1212,7 @@ The demo's `R_PFD` holds a fictional limit of −135 dB for `s_down` to show the
 
 #### Ground stations described by G/T
 
-A downlink band that writes `g_over_t` (dB/K, written in `dB`) does not need `antenna_gain` or `noise_temperature`: the given G/T is used (`g_over_t_given` in the result). Without `g_over_t` both are required.
+A downlink band that writes `g_over_t` (dB/K; the unit is written `dB/K`, and a file that says `dB` is read the same) does not need `antenna_gain` or `noise_temperature`: the given G/T is used (`g_over_t_given` in the result). Without `g_over_t` both are required.
 An uplink needs the station's `antenna_gain` and `tx_power`; a station given as an EIRP alone can be written as `tx_power` = the EIRP and `antenna_gain = 0 dBi`. A catalog of ground stations is not provided.
 
 ### 5.5 Reverse-computed power sizing (`power.sizing`)
@@ -1692,7 +1692,7 @@ TRX    = { state = "rx", duty = { tx = 0.1 } }
 - `state` is chosen from the equipment states defined by the catalog (kind). Power values live on the catalog side and are not written here.
 - `duty = { tx = 0.1 }` means "10% of the orbit in tx, the rest in the base state (rx)".
 - A mode's power consumption is derived as the sum of "each part's power per state × time fraction". In the GUI it is edited in a "part × mode" table.
-- A part not written in the table is not treated as 0 W; an "unspecified" warning is issued instead.
+- A part not written in the table is not treated as 0 W; an "unspecified" warning is issued instead, with the command that sets it. `fune mode add <ID>` writes an empty table (every part unspecified) unless you ask: `--from <MODE>` copies a table, and `--fill <STATE>` gives every part whose kind has that state (usually `off`) that state, so a default is never assumed silently.
 
 Part redundancy and a mode's active count are written as follows.
 

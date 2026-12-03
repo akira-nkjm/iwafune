@@ -42,7 +42,7 @@ pub(super) fn target_dirs(
     walk_chain(design, &chain)
 }
 
-/// 連鎖（外側から）を辿る。先頭は既存のノード。既存の段は親が前の段であること、無い段は前の段がグループであること。
+/// 連鎖（外側から）を辿る。先頭は既存のノードか、無ければ最上位に作るグループ。既存の段は親が前の段であること、無い段は前の段がグループであること。
 fn walk_chain(design: &Design, chain: &[&str]) -> Result<(Vec<NodeRef>, Vec<String>), OpError> {
     let mut seen: Vec<String> = Vec::new();
     let mut existing: Vec<NodeRef> = Vec::new();
@@ -87,11 +87,7 @@ fn walk_chain(design: &Design, chain: &[&str]) -> Result<(Vec<NodeRef>, Vec<Stri
                             p.as_str()
                         )));
                     }
-                    _ if i == 0 => {
-                        return Err(OpError::not_found(format!(
-                            "`{seg}` (the first segment of a group path must be an existing subsystem or group)"
-                        )));
-                    }
+                    // 先頭の段が無ければ最上位のグループとして作る（`--group a` だけのときと同じ）
                     _ => {}
                 }
                 new_node_id(design, seg)?;

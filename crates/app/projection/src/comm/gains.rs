@@ -50,7 +50,7 @@ pub(super) fn ground_gain_db(
     }
 }
 
-/// 地上局が与えた G/T [dB/K]（`g_over_t`。単位は `dB`。あれば解析は利得・雑音温度から求めずにこれを使う）。
+/// 地上局が与えた G/T [dB/K]（`g_over_t`。単位は `dB/K` か `dB`。あれば解析は利得・雑音温度から求めずにこれを使う）。
 pub(super) fn given_g_over_t(
     ground: &fune_model::design::GroundLinkSettings,
     at: &[&str],
