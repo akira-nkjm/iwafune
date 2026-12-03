@@ -21,6 +21,7 @@ use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_astro::timeline::TimelineSpec;
 use sat_units::typed::{Area, Energy, Power, Time, Voltage};
 
+mod joints;
 mod sequence;
 mod sizing;
 mod thrust;
@@ -96,8 +97,10 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
             "No solar panel part (kind with role = solar_panel)",
         );
     }
+    let joints = joints::solar_joints(ctx, &panels, m);
     SolarArray {
         panels,
+        joints,
         solar_flux: None,
         conversion_efficiency: ctx.setting(
             power_key(&["conversion_efficiency"]),

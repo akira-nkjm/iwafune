@@ -53,6 +53,7 @@ fn input(panels: Vec<SolarPanel>, cases: Vec<EnergyBalanceCase>) -> EnergyBalanc
             solar_flux: Some(Qty::from_raw(1361.0)),
             conversion_efficiency: None,
             shadowing: None,
+            joints: Vec::new(),
         },
         life: Some(SolarLife::Bol),
         batteries: vec![battery_100wh()],
@@ -398,4 +399,39 @@ fn profiles_are_built_once_per_attitude_law() {
         &nadir,
         &profiles.get(&nadir_pointing_z()).unwrap()
     ));
+}
+
+/// 手計算: 太陽指向の +Z では太陽は機体の +Z。法線 +Y のパネルを、軸 +X・向ける方向 +Y の太陽追尾の関節に載せると、
+/// `atan2(a·(t × s), t·s) = atan2(X·(Y × Z), 0) = +90°` で法線は +Z に回り（R(X, 90°)·Y = Z）、
+/// 垂直入射の +Z のパネルと同じ発電になる。関節の角度は日照も蝕も一定の 90° で、系列と最小・最大に載り、注意 `joint_pose` が付く。
+#[test]
+fn a_tracking_joint_turns_the_panel_to_the_sun_like_a_panel_that_faces_it() {
+    use crate::power::solar::{SolarJoint, SolarJointLaw};
+    let facing = EnergyBalance::run(&input(vec![pz_panel()], vec![constant("c", 5.0)])).unwrap();
+    let mut side = pz_panel();
+    side.id = "DRIVEN".to_owned();
+    side.normal = Vec3::Y;
+    let mut moved = input(vec![side], vec![constant("c", 5.0)]);
+    moved.array.joints.push(SolarJoint {
+        id: "DRIVE".to_owned(),
+        axis: Vec3::X,
+        law: SolarJointLaw::SunTracking { track: Vec3::Y },
+        range: None,
+        panels: vec!["DRIVEN".to_owned()],
+    });
+    let out = EnergyBalance::run(&moved).unwrap();
+    assert!(
+        (out.orbit_average_generation.value() - facing.orbit_average_generation.value()).abs()
+            < 1e-9
+    );
+    let j = &out.joint_angles[0];
+    assert_eq!(j.id, "DRIVE");
+    let ninety = std::f64::consts::FRAC_PI_2;
+    assert!((j.min.value() - ninety).abs() < 1e-12 && (j.max.value() - ninety).abs() < 1e-12);
+    for channels in [&out.series.channels, &out.cases[0].series.channels] {
+        assert!(channels.iter().any(|c| c.key == "joint:DRIVE"));
+    }
+    assert_eq!(out.checks[0].key, "joint_pose");
+    // 関節の無い入力は何も足さない
+    assert!(facing.joint_angles.is_empty() && facing.checks.is_empty());
 }

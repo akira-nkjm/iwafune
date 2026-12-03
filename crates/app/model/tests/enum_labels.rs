@@ -58,6 +58,7 @@ const LABELLED: &[(&str, &[&str])] = &[
     ),
     ("departure_by", fune_model::design::DepartureBy::NAMES),
     ("constraint_kind", fune_model::design::ConstraintKind::NAMES),
+    ("condition_topic", fune_model::design::ConditionTopic::NAMES),
 ];
 
 #[test]

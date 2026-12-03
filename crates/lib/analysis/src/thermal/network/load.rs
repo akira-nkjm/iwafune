@@ -4,7 +4,7 @@
 //! 1. `heat_fraction` があれば 発熱 = 消費電力 × `heat_fraction`（RF 出力は見ない。従来の上書き）
 //! 2. 無ければ 発熱 = 消費電力 − RF 出力（`rf_output`。省略時 0 なので、すべて熱になる）
 
-use crate::spec::AnalysisError;
+use crate::spec::{AnalysisError, is_fraction};
 use sat_units::typed::{Power, Qty};
 use serde::{Deserialize, Serialize};
 
@@ -32,7 +32,7 @@ impl ThermalLoad {
     pub fn dissipation(&self) -> Result<Qty<Power>, AnalysisError> {
         let p = self.power.value();
         let per_unit = match self.heat_fraction {
-            Some(f) if p.is_finite() && f.is_finite() && (0.0..=1.0).contains(&f) => p * f,
+            Some(f) if p.is_finite() && is_fraction(f) => p * f,
             Some(_) => {
                 return Err(self.invalid("power must be finite and heat_fraction within 0 to 1"));
             }

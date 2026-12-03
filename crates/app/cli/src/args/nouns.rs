@@ -112,6 +112,34 @@ pub enum PartCmd {
     Place(PlaceArgs),
     /// Write or remove a mount point (where other parts attach)
     Point(super::records::PointArgs),
+    /// Give the part a one-axis joint (a rotation over its written pose, e.g. a solar paddle drive) or remove it
+    Joint(JointArgs),
+}
+
+/// `fune part joint`
+#[derive(Debug, Args)]
+pub struct JointArgs {
+    pub id: String,
+    /// Rotation axis in the part's own frame, through the origin of the part's pose (e.g. `"0 1 0"`)
+    #[arg(long, allow_hyphen_values = true, required_unless_present = "rm")]
+    pub axis: Option<String>,
+    /// Law that gives the angle: `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`)
+    #[arg(long, required_unless_present = "rm")]
+    pub law: Option<String>,
+    /// Part-frame direction to turn toward the Sun (e.g. `"1 0 0"`; required by `sun_tracking`)
+    #[arg(long, allow_hyphen_values = true)]
+    pub track: Option<String>,
+    /// Fixed angle (e.g. `"30 deg"`; for `fixed`, default 0). A right-handed rotation about the axis from the written pose
+    #[arg(long, allow_hyphen_values = true)]
+    pub angle: Option<String>,
+    /// Travel limits (e.g. `"-180 .. 180 deg"`); without it the joint turns freely
+    #[arg(long, allow_hyphen_values = true)]
+    pub range: Option<String>,
+    /// Remove the joint
+    #[arg(long, conflicts_with_all = ["axis", "law", "track", "angle", "range"])]
+    pub rm: bool,
+    #[command(flatten)]
+    pub edit: EditOpts,
 }
 
 /// `fune part place`

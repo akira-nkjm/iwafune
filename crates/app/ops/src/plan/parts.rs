@@ -8,7 +8,7 @@ use super::removal::{Removal, refuse};
 use crate::error::OpError;
 use fune_model::Design;
 use fune_model::builtin::STATE_OFF;
-use fune_model::design::{Mount, NodeRef, Part, PartField, Pose, StateAssign};
+use fune_model::design::{Joint, Mount, NodeRef, Part, PartField, Pose, StateAssign};
 use fune_model::id::{Id, validate_local_name};
 use fune_model::value::Value;
 use fune_store::Edits;
@@ -109,6 +109,17 @@ pub(super) fn set_mount_point(
     let file = existing_file(design, part)?;
     validate_local_name(point).map_err(|e| OpError::invalid(e.to_string()))?;
     Ok(wpart::set_mount_point(edits, &file, point, pose)?)
+}
+
+/// 関節 `[joint]` を書く（`joint` が None なら外す）。
+pub(super) fn set_joint(
+    edits: &mut Edits,
+    design: &Design,
+    part: &str,
+    joint: Option<&Joint>,
+) -> Result<(), OpError> {
+    let file = existing_file(design, part)?;
+    Ok(wpart::set_joint(edits, &file, joint)?)
 }
 
 /// `Place` の Op（取付と姿勢を丸ごと置き換える。`configuration` があればその形態の姿勢だけ）。

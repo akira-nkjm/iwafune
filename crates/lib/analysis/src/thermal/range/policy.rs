@@ -1,6 +1,7 @@
 //! 解析マージンの方針（予測温度の不確かさ・範囲の端の警告の幅・ヒータのデューティの警告）と、使った値。
 //! 書かれていない値の既定値はここだけ。温度範囲との比較と判定は親の `range`、ヒータの判定は `heater`。
 
+use crate::spec::{is_fraction, is_non_negative};
 use sat_units::typed::{Fraction, Qty, TemperatureDifference};
 use serde::{Deserialize, Serialize};
 
@@ -86,11 +87,10 @@ pub struct ThermalMarginUsed {
 impl ThermalMarginUsed {
     /// 入力を検査する（不確かさと警告の幅は 0 以上の有限の値、ヒータのデューティの警告は 0〜1）。
     pub(crate) fn validate(&self) -> Result<(), crate::spec::AnalysisError> {
-        let ok = |v: f64| v.is_finite() && v >= 0.0;
         let duty = self.heater_duty_warning.value();
-        if ok(self.uncertainty.value())
-            && ok(self.warning_band.value())
-            && (0.0..=1.0).contains(&duty)
+        if is_non_negative(self.uncertainty.value())
+            && is_non_negative(self.warning_band.value())
+            && is_fraction(duty)
         {
             Ok(())
         } else {

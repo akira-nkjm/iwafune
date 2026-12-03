@@ -95,15 +95,14 @@ fn an_incomplete_mode_law_is_a_missing_input_of_the_power_analyses() {
     laws.get_mut("MISSION").unwrap().law = AttitudeLawKind::BodyPointing;
     let resolved = fune_model::resolve(&d);
     let ctx = Context::new(&d, &resolved, None).unwrap();
-    for missing in [power::energy_balance(&ctx).err().expect("missing input")] {
-        let paths: Vec<String> = missing
-            .into_vec()
-            .iter()
-            .filter_map(|m| m.target.as_ref().map(ToString::to_string))
-            .collect();
-        assert!(
-            paths.contains(&"analysis.aocs.law.MISSION.target".to_owned()),
-            "{paths:?}"
-        );
-    }
+    let missing = power::energy_balance(&ctx).expect_err("missing input");
+    let paths: Vec<String> = missing
+        .into_vec()
+        .iter()
+        .filter_map(|m| m.target.as_ref().map(ToString::to_string))
+        .collect();
+    assert!(
+        paths.contains(&"analysis.aocs.law.MISSION.target".to_owned()),
+        "{paths:?}"
+    );
 }

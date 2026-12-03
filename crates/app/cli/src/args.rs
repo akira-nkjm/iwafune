@@ -17,8 +17,8 @@ pub use defs::{AttrAddArgs, AttrCmd, KindAddArgs, KindCmd};
 pub use ground::GroundCmd;
 pub use links::{LinkCmd, ProjectCmd};
 pub use nouns::{
-    AcknowledgedCmd, ModeCmd, ModeViewOpts, NetArgs, NetCmd, NetSetArgs, PartCmd, PlaceArgs,
-    SequenceCmd, SetArgs, SettingCmd, ViewCmd,
+    AcknowledgedCmd, JointArgs, ModeCmd, ModeViewOpts, NetArgs, NetCmd, NetSetArgs, PartCmd,
+    PlaceArgs, SequenceCmd, SetArgs, SettingCmd, ViewCmd,
 };
 pub use phases::{PhaseArgs, PhaseCmd};
 pub use records::{

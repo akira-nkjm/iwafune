@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { KpiSlot } from "@/analysis/kpi";
-import type { BudgetView, KpiKey, KpiView, OverviewKpi, QuantityView, System } from "@/api/types";
+import type {
+  BudgetTotal,
+  BudgetView,
+  KpiKey,
+  KpiView,
+  OverviewKpi,
+  QuantityView,
+  System,
+} from "@/api/types";
 import { dictionaries } from "@/i18n";
 import { type OverviewSources, overviewCards } from "./cards";
 
@@ -63,6 +71,15 @@ const budget = (rest: Partial<BudgetView>): BudgetView => ({
   margin: qty("5.16 kg"),
   verdict: "ok",
   fill: { ratio: 0.47, basis: "used_over_limit" },
+  headline: {
+    basis: "dry",
+    total: {
+      total: qty("5.64 kg"),
+      margin: qty("5.16 kg"),
+      verdict: "ok",
+      fill: { ratio: 0.47, basis: "used_over_limit" },
+    },
+  },
   rows: [],
   modes: [],
   propellant: null,
@@ -233,22 +250,25 @@ describe("overviewCards", () => {
   });
 
   it("推薬を数えた質量は推薬込みの余裕・判定・塗りを出し、フッターに乾燥と推薬込みの両方", () => {
+    const wetTotal: BudgetTotal = {
+      total: qty("5.71 kg"),
+      margin: qty("5.09 kg"),
+      verdict: "warning",
+      fill: { ratio: 0.48, basis: "used_over_limit" },
+    };
     const wet = overviewCards(o, {
       ...sources,
       budget: (kind) =>
         kind === "mass"
           ? {
               data: budget({
+                // 見出しにどちらの合計を使うかは API が決める（推薬込み）。画面は並べるだけ
+                headline: { basis: "wet", total: wetTotal },
                 propellant: {
                   status: "counted",
                   analysis: "propulsion.propellant",
                   loaded: qty("67.2 g"),
-                  wet: {
-                    total: qty("5.71 kg"),
-                    margin: qty("5.09 kg"),
-                    verdict: "warning",
-                    fill: { ratio: 0.48, basis: "used_over_limit" },
-                  },
+                  wet: wetTotal,
                 },
               }),
               pending: false,

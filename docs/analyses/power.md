@@ -181,6 +181,7 @@ How much power does each solar panel deliver to the bus while the spacecraft is 
 | Irradiance | $S$ | W/m² | Solar constant scaled by each sample's Sun distance | 1361 at 1 au if unknown |
 | Sun direction | $\hat{\mathbf s}$ | 1 | Orbit and attitude law of each mode, in the body frame | required |
 | Part boxes | — | m | Part `size`, placed by the configuration | shadowing on when boxes exist |
+| Joint of a panel | $\mathbf a,\mathbf t,\theta$ | 1, rad | `[joint]` on the panel's part or an ancestor in its mount chain, axis and direction in the body frame of the configuration in effect ([model.md §7.12](../model.md)) | none: the panel does not move |
 
 `analysis.power.shadowing = false` switches shadowing off. The typed input accepts a fixed `solar_flux` or a single body-frame Sun direction instead of an orbit.
 
@@ -208,6 +209,16 @@ f_{\mathrm{lit},i}=1-\frac{A_\mathrm{dark}}{A_\mathrm{face}}
 
 Only the part of a box that rises more than $10^{-4}$ m above the face plane shades. Boxes flush with the face and the panel's own box do not, and a part mounted on the face shades the area under it. The cell face is the panel's own box face whose normal matches the written one (cosine at least 0.999). A face that matches no box is unshaded and listed in `shadowing.unshadowed`.
 
+**Joint (moving panels).** A panel whose part, or an ancestor in its mount chain, has a `[joint]` turns about the joint axis. The normal at each sample is the written one rotated by the joint angle $\theta$, a right-handed rotation about the unit axis $\mathbf a$ (body frame), and the Sun direction of the same sample sets $\theta$. For a `sun_tracking` joint with the direction $\mathbf t$ to turn toward the Sun, project both onto the plane perpendicular to the axis, $\mathbf t_\perp=\mathbf t-(\mathbf t\cdot\mathbf a)\mathbf a$ and $\mathbf s_\perp=\hat{\mathbf s}-(\hat{\mathbf s}\cdot\mathbf a)\mathbf a$:
+
+```math
+\theta=\operatorname{atan2}\!\big(\mathbf a\cdot(\mathbf t_\perp\times\mathbf s_\perp),\ \mathbf t_\perp\cdot\mathbf s_\perp\big),\qquad
+\hat{\mathbf n}_i(t)=R(\mathbf a,\theta)\,\hat{\mathbf n}_{i,0}
+\tag{6a}
+```
+
+With the travel limits `range`, $\theta$ is the angle inside $[\theta_{\min},\theta_{\max}]$ nearest to this ideal one, measured with wrap-around (an equivalent angle a full turn away is used if it lies inside; otherwise the nearer end, the lower end on a tie). If the Sun is along the axis ($\mathbf s_\perp$ or $\mathbf t_\perp$ shorter than $10^{-9}$ for unit vectors) the angle is undefined: the previous sample's angle is held, and the first sample holds 0 (inside the range). The angle follows the geometry in eclipse too. A `fixed` joint has $\theta$ = `angle`. The $\hat{\mathbf n}_i$ of (6) is this moved normal. With a tracking panel, what remains of the incidence is the Sun's angle out of the plane of rotation $\varepsilon$, so $\cos\theta_i=\cos\varepsilon=\sqrt{1-(\hat{\mathbf s}\cdot\mathbf a)^2}$ when $\mathbf t$ is the panel normal.
+
 **Panel power.** On the bus, in W, with $\ell_i=1$ at BOL and $\nu=1$ here (grazing light and back faces give $f_\mathrm{lit}=0$):
 
 ```math
@@ -221,12 +232,15 @@ P_i=S\,A_i\,\eta_i\,k_i\,\ell_i\,\eta_\mathrm{bus}\;\max\left(0,\cos\theta_i\rig
 |---|---|---|
 | `cases[].bol`, `eol` | W | Mean sunlit power of the array, BOL and EOL |
 | `cases[].eol_min`, `eol_max` | W | Smallest and largest sampled sunlit EOL power |
-| `cases[].panels[]` | W, rad | Per panel: BOL and EOL mean power, `mean_sun_angle` |
+| `cases[].panels[]` | W, rad | Per panel: BOL and EOL mean power, `mean_sun_angle` (to the moved normal for a panel with a joint) |
+| `joint_angles[]` | rad | Per case (`case`) and jointed part (`joint_angles[]`): smallest and largest joint angle over the sunlit samples used. Absent without a joint |
 | Other outputs | — | `sunlit_samples` and the `shadowing` statistics (lit fraction per panel, casting parts) |
 
 ### Checks and verdicts
 
-No criterion is applied. A zero panel normal, a duplicated panel ID, an efficiency or factor outside 0 to 1, or a negative area is an input error.
+No criterion is applied. A zero panel normal, a duplicated panel ID, an efficiency or factor outside 0 to 1, or a negative area is an input error, and so is a joint with a zero axis, a zero or missing `track`, a range with `min >= max`, or a fixed angle outside the range.
+
+When a panel has a joint, `checks` carries `joint_pose`: the incidence follows the joint, but shadows between parts are computed for the written pose (verdict `warning` when shadowing is applied, otherwise `ok`), and everything outside the power analyses uses the written pose. `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` carry the same check.
 
 ### Worked example
 
@@ -246,6 +260,7 @@ The demo case `NOMINAL` points +X at the Sun. The orbit epoch is 2027-04-01 ($d=
 - Shading scales the power linearly with the lit area. There are no partial-cell effects, bypass diodes, mismatch, reflected light or temperature dependence.
 - The Sun is a point, so part shadows have no penumbra.
 - A nearly grazing Sun is sensitive to the 0.999 face match and the $10^{-4}$ m tolerance.
+- **Joints.** Only one joint per solar surface (two joints on one chain are a missing input). Shadows between parts are computed for the written pose, not for the moved panel, and the lit fraction of a jointed panel is the fraction of its written face. Thermal, mass properties, disturbance torques, cone clearance and interference also keep the written pose. The joint is ideal: no slew rate, no drive power, no stepping, and the angle is the ideal one at each sample.
 
 ### Verification and source
 
@@ -331,10 +346,11 @@ The peak is $\max_t P_\mathrm{gen}$ over all samples. Eclipse windows come from 
 | `panels[]` | W, 1 | Orbit average and share per panel |
 | `series` | s, W, 1 | `generation`, `sunlit`, and one `panel:<id>` channel per panel |
 | `shadowing` | 1 | Lit-fraction statistics of the panels, when part shadows were applied |
+| `joint_angles[]`, series `joint:<part>` | rad | Smallest and largest joint angle over all samples, and its time series, for each jointed part. Absent without a joint |
 
 ### Checks and verdicts
 
-No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span.
+No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span. With a jointed panel, `checks` carries `joint_pose` (see `power.solar_sunlit`).
 
 ### Worked example
 
@@ -348,11 +364,14 @@ The default demo case has $\beta=60°$, 15 orbits and step 30 s, with nadir poin
 | $E_\mathrm{orbit}=27.0523186\times5738.992815$ | (10) | 155 253.06 J (equals `energy_per_orbit`) |
 | Sunlit fraction, sunlit mean, peak | (10) | 0.78428, 34.449 W, 36.853 W |
 
+**Tracked paddle (hand calculation of the joint test).** A nadir-pointing spacecraft (+Z at nadir, +X along the velocity) in a circular orbit has +Y along the orbit normal, and the Sun's body-frame component along Y is constant over an orbit, $\hat{\mathbf s}\cdot\hat{\mathbf y}=-\sin\beta$; the rest turns once per orbit in the orbit plane. A panel facing the zenith ($-Z$) on a `sun_tracking` joint with axis $+Y$ and `track` $-Z$ turns its normal onto the in-plane component of the Sun, so in sunlight $\cos\theta_i=\cos\beta$ at every sample (6a). At $\beta=0$ the sunlit average is $\Phi A\eta=1361\times1\times0.3=408.3$ W (program 408.29999980 W: over the two orbits of the test the Sun stays within $0.0031°$ of the plane, which lowers the value by $\cos0.0031°$); at $\beta=30°$ it is $408.3\cos30°=353.6$ W (checked sample by sample against $\sqrt{1-(\hat{\mathbf s}\cdot\hat{\mathbf y})^2}$). The same panel fixed on the zenith has $\cos\theta=\max(0,\cos\psi)$, with $\psi$ the angle between the zenith and the Sun, which is in the orbit plane at $\beta=0$. The cylindrical shadow has half-width $\varepsilon=\arcsin(R_E/r)$ centred on $\psi=\pi$, so the sunlit arc is $|\psi|<\pi-\varepsilon$, and $\int_{-\pi/2}^{\pi/2}\cos\psi\,d\psi=2$ gives the sunlit average $\Phi A\eta/(\pi-\varepsilon)=408.3/(\pi-1.18715)=208.9$ W (program 208.27 W, 0.3 % lower, inside the two-sample bound $2/N_\mathrm{lit}=0.56\%$ that window edges allow). Tracking is worth $\pi-\varepsilon=1.954$ times the fixed panel here.
+
 ### Limits
 
 - Eclipse boundaries and the peak are sampled, so they depend on the step.
 - There is no atmosphere, no albedo input and no Earth shine on the panels.
 - When the span is shorter than one orbit, `energy_per_orbit` extrapolates the mean of the span to one period.
+- Joints: see the limits of `power.solar_sunlit`. The joint angle is reported over all samples, including eclipse.
 
 ### Verification and source
 
@@ -429,6 +448,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `cases[]`, `sequence`, `by_max_duration` | — | Continuous, sequence and duration-limited evaluations |
 | `min_soc`, `final_soc`, `max_dod`, `max_eclipse_dod` | 1 | Lowest and final state of charge, $D_\mathrm{max}$, largest SOC drop in one eclipse |
 | `energy_margin_per_orbit` | J | $M$ |
+| `joint_angles[]`, series `joint:<part>` | rad | For a jointed panel: the joint angle range over the samples of the `timeline.attitude` law, and its series (also in each case's series). Absent without a joint |
 | Other outputs | — | Orbit averages (`orbit_average_generation`, `orbit_average_load`, `orbit_average_balance`), peak charge and discharge power and current, `orbits[]`, and `series` (`generation`, `load`, `soc`, `charge_power`, `discharge_power`, `shunt_power`) |
 
 ### Checks and verdicts
@@ -459,6 +479,7 @@ The continuous `DOWNLINK` trace empties the battery, so the verdict uses the dur
 ### Limits
 
 - The model is a lumped energy store with no cell dynamics, temperature effect, capacity fade or converter losses beyond the constant efficiencies.
+- A jointed panel's generation uses the moved normal at every sample (`power.solar_sunlit`, equation 6a), in every attitude law the balance evaluates, and the output carries `joint_pose`. Shadows between parts keep the written pose.
 - Eclipse entry and exit and window starts are resolved to one sample step.
 - Duty fractions are averaged, so a short high-power burst inside a mode is not seen.
 
@@ -558,6 +579,7 @@ With the SMAD values the area margin would be −0.519, because SMAD assumes a r
 - The longest eclipse of the sampled mission days sets the case, with the Sun fixed within an orbit. An orbit around the Sun cannot be sized.
 - The time-series branch needs a span of at least one orbit and scales every panel by the same ratio.
 - The SMAD branch uses one sunlit mean, so it cannot see a power deficit within sunlight (fixed panels in nadir pointing, for example).
+- With a jointed panel the time-series branch uses the moved normal (`power.solar_sunlit`, equation 6a), and `checks` carries `joint_pose`. The SMAD branch uses the normal-incidence power of all panels and does not see the joint.
 
 ### Verification and source
 
@@ -637,6 +659,7 @@ The battery empties, and the `dod`, `energy_balance` and `depleted` checks all r
 - This electrical proxy does not propagate the maneuver and does not follow individual pulses.
 - With sunlit-only firing a duty below 1 is treated as full duty in sunlight, which overstates the load. With unrestricted firing the contiguous block is a conservative case.
 - The load pattern is the same in every orbit, so a gradual change of orbit during the burn is not seen.
+- Jointed panels follow the balance's generation (`power.solar_sunlit`, equation 6a); the output `checks` carries `joint_pose`.
 
 ### Verification and source
 
