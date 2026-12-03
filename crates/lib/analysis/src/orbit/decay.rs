@@ -161,6 +161,7 @@ impl Analysis for OrbitDecay {
                     base: &input.orbit,
                     cd_a_over_m,
                     weather,
+                    max_step: MAX_STEP_S,
                 };
                 run_case(input, &used, &model, condition, initial)
             })
@@ -363,5 +364,7 @@ fn altitude_series(track: &DecayTrack) -> Series {
 
 #[cfg(test)]
 mod station_keeping_tests;
+#[cfg(test)]
+mod step_tests;
 #[cfg(test)]
 mod tests;

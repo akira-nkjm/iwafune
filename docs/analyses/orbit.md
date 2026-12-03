@@ -349,7 +349,7 @@ The `decay` keys are in `conditions/orbit.toml`. $Y=31557600$ s is a Julian year
 
 ### Equations
 
-Drag shrinks the orbit. The model follows the semi-major axis $a$ through the loss of orbital energy, $\dot a=2a^2(\mathbf v\cdot\mathbf a_\mathrm D)/\mu$, averaged over one two-body revolution sampled at 12 steps. The velocity $\mathbf v$ is inertial, while the drag acceleration $\mathbf a_\mathrm D$ uses the velocity relative to the atmosphere, which rotates with the Earth (King-Hele's $\dot a=-\rho\sqrt{\mu a}/\mathcal B$ for a non-rotating, constant-density atmosphere).
+Drag shrinks the orbit. The model follows the semi-major axis $a$ through the loss of orbital energy, $\dot a=2a^2(\mathbf v\cdot\mathbf a_\mathrm D)/\mu$, averaged over one two-body revolution sampled at 12 points, and that revolution is averaged again over three phases of the Earth's rotation (see below). The velocity $\mathbf v$ is inertial, while the drag acceleration $\mathbf a_\mathrm D$ uses the velocity relative to the atmosphere, which rotates with the Earth (King-Hele's $\dot a=-\rho\sqrt{\mu a}/\mathcal B$ for a non-rotating, constant-density atmosphere).
 Eccentricity, argument of perigee, inclination and the drag area are held fixed, and $\Omega$ drifts at the $J_2$ rate of (1). The model is for near-circular Earth orbits roughly 180–1,000 km high.
 
 The density comes from NRLMSISE-00 with the 10.7 cm flux $F_{10.7}$, its 81-day average $\bar F_{10.7}$ (sfu) and the Ap index. The always-run presets are the ECSS-E-ST-10-04C table 6-3 values $(F_{10.7},\bar F_{10.7},\mathrm{Ap})=(65,65,0)$, $(140,140,15)$, $(250,250,45)$ for low, moderate and high activity. With the data set `space_weather` installed (`fune data fetch space_weather`), a fourth condition `dated` looks the values up every 27 days.
@@ -371,7 +371,9 @@ With $\mathcal B$ the ballistic coefficient (kg/m²), $\rho$ the density, $\bold
 \end{aligned}\tag{8}
 ```
 
-The state $(a,\Omega,\Delta v)$ is integrated by Runge–Kutta, and the time at which the perigee altitude $a(1-e)-R$ reaches $h_\mathrm{entry}$ is the lifetime (absent if there is no re-entry within the span).
+The density has a small dependence on the Earth's rotation phase (the longitude terms of NRLMSISE-00): for the same inertial orbit the revolution average swings by about 0.4 % over one day. A step of up to 10 days (the cap) is close to a whole number of sidereal days, so a step that sampled only one phase would pick nearly the same phase every time, and the swing would beat into a bias of about 1 km in the 25-year altitude. The average therefore takes the revolution mean at three phases spread evenly over the day centred on the step time, which cuts the swing to about 0.09 %, and the step cap stays at 10 days (the altitude and lifetime then change by only metres when the cap is halved).
+
+The state $(a,\Omega,\Delta v)$ is integrated by fixed-step Runge–Kutta (the step is the drop of at most 1,000 m per step, between 10 minutes and the 10-day cap, and is cut at the dated weather samples), and the time at which the perigee altitude $a(1-e)-R$ reaches $h_\mathrm{entry}$ is the lifetime (absent if there is no re-entry within the span).
 $\Delta v_\mathrm{hold}$ is the integral of $\dot V_\mathrm{hold}$, the delta-v rate that cancels the along-track drag, over the hold span; with a band, $a$ is reset to $a_0$ (an instantaneous reboost, counted as a burn) when $a\le a_0-b$.
 The delta-v the propellant can give follows from the wet mass $m_0$ (the dry mass plus the load in effect of `propulsion.propellant`, a written `propellant_mass` if any), the usable propellant $m_\mathrm p$ and the specific impulse $I_\mathrm{sp}$ of the lowest-$I_\mathrm{sp}$ thruster named by `station_keeping` maneuvers (else the one propellant group with thrusters; otherwise `station_keeping_thruster` warns):
 
@@ -409,11 +411,11 @@ The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108342 m² and a 550 
 | Quantity | Equation | Value |
 |---|---|---|
 | $\mathcal B$ | (8) | $5.548/(2.2\times0.108342)=23.276$ kg/m² |
-| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.202\times10^{-3}$ m/s; the program prints $-4.2074\times10^{-3}$ m/s (0.12 % apart) |
-| `decay_per_day`, lifetime, high | — | 363.5 m; 21,011,503 s = 243.19 d. `lifetime_vs_mission` margin $243.19/365.25-1=-0.334$: warns |
-| Lifetime, moderate | — | 93,695,309 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.98 m/day |
-| $\Delta v_\mathrm{yr}$ | (8) | 11.6039 m/s (moderate), 63.1960 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
-| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.6039=11.855$ yr (moderate) |
+| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.202\times10^{-3}$ m/s; the program prints $-4.2117\times10^{-3}$ m/s (0.23 % apart; the density is the revolution mean over the Earth's rotation phases, not the value at one phase) |
+| `decay_per_day`, lifetime, high | — | 363.9 m; 21,008,250 s = 243.15 d. `lifetime_vs_mission` margin $243.15/365.25-1=-0.334$: warns |
+| Lifetime, moderate | — | 93,700,688 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.82 m/day |
+| $\Delta v_\mathrm{yr}$ | (8) | 11.5840 m/s (moderate), 63.2182 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
+| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.5840=11.876$ yr (moderate) |
 | `max_lifetime` margin | — | $25.0/2.97-1=7.42$ (moderate preset; no dated data in this run) |
 
 ### Limits
@@ -421,11 +423,12 @@ The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108342 m² and a 550 
 - The orbit average assumes a near-circular orbit of about 180–1,000 km, with eccentricity, perigee argument and drag area fixed (include tumbling in the area you write). The last days before re-entry are coarse.
 - Maintenance is integrated drag with instantaneous reboosts, not a thrust design; thruster limits are not checked.
 - The solar activity is a constant preset or a table value held for 27 days.
+- The integration step is capped at 10 days; the Earth-rotation phase average is what makes the result independent of that cap to about 0.1 % of the altitude lost (a 25-year case changes by metres when the cap is halved).
 - The box area and $C_\mathrm D=2.2$ (Vallado §8.6.2) dominate the uncertainty together with the density model.
 
 ### Verification and source
 
-`equatorial_rates_match_king_hele_by_hand` in `orbit/decay/tests.rs` compares density, $\dot a$ and the cancelling thrust for an equatorial circular orbit with the King-Hele form to $10^{-5}$; other tests check the area rules, published magnitudes, the dated lookup and the propellant selection.
+`equatorial_rates_match_king_hele_by_hand` in `orbit/decay/tests.rs` compares density, $\dot a$ and the cancelling thrust for an equatorial circular orbit with the King-Hele form to $10^{-5}$; `step_cap_does_not_change_the_result` in `orbit/decay/step_tests.rs` halves the step cap and requires the final altitude and the lifetime to move by less than the measured residual swing ($\varepsilon$) times the altitude lost or the lifetime (`averaging_earth_phases_removes_most_of_the_daily_swing` measures $\varepsilon$); other tests check the area rules, published magnitudes, the dated lookup and the propellant selection.
 Source: [analysis](../../crates/lib/analysis/src/orbit/decay.rs), [orbit averages](../../crates/lib/analysis/src/orbit/decay/rates.rs), [integration](../../crates/lib/analysis/src/orbit/decay/simulate.rs).
 
 ## References

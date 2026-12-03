@@ -29,6 +29,8 @@ pub(super) struct Model<'a> {
     pub base: &'a OrbitSpec,
     pub cd_a_over_m: f64,
     pub weather: Weather<'a>,
+    /// 刻みの上限 [s]（解析は [`MAX_STEP_S`]。刻みへの依存を調べる試験が変える）
+    pub max_step: f64,
 }
 
 impl Model<'_> {
@@ -106,9 +108,9 @@ impl Model<'_> {
         let mut dt = if drop > 0.0 {
             max_drop / drop
         } else {
-            MAX_STEP_S
+            self.max_step
         };
-        dt = dt.clamp(MIN_STEP_S, MAX_STEP_S).min(end - t);
+        dt = dt.clamp(MIN_STEP_S, self.max_step).min(end - t);
         if let Some(next) = self.weather.next_change(t).filter(|n| *n - t > 1.0) {
             dt = dt.min(next - t);
         }
