@@ -14,6 +14,7 @@ mod configurations;
 mod defs;
 mod ids;
 mod launch;
+mod laws;
 mod maneuvers;
 mod modes;
 mod moved;

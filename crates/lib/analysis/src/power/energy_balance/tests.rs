@@ -278,6 +278,7 @@ fn sun_pointing_plus_x_lights_the_plus_x_panel_fully() {
     i.timeline.attitude = AttitudeLaw::SunPointing {
         axis: Vec3::X,
         secondary: Vec3::Z,
+        reference: None,
     };
     let out = EnergyBalance::run(&i).unwrap();
     let full = 0.0827 * 0.295 * 0.73 * 1361.0;
@@ -325,10 +326,12 @@ fn case_attitude_overrides_the_timeline_law() {
     i.timeline.attitude = AttitudeLaw::NadirPointing {
         axis: Vec3::Z,
         along_track: Vec3::Y,
+        reference: None,
     };
     i.cases[1].attitude = Some(AttitudeLaw::SunPointing {
         axis: Vec3::X,
         secondary: Vec3::Z,
+        reference: None,
     });
     let out = EnergyBalance::run(&i).unwrap();
     let full = 0.0827 * 0.295 * 0.73 * 1361.0;

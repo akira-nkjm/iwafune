@@ -39,7 +39,7 @@ pub struct Labels {
     /// 属性の系（AttributeDef の `section`）
     #[serde(default)]
     pub section: BTreeMap<String, Label>,
-    /// 列挙の型（`maturity`・`net_kind`・`source_kind`・`distribution`・`evidence`・`origin`・`severity`・`attitude_law`・
+    /// 列挙の型（`maturity`・`net_kind`・`source_kind`・`distribution`・`evidence`・`origin`・`severity`・`attitude_law`・`attitude_reference`・
     /// `propagator`・`orbit_source`・`libration_point`・`halo_branch`・`link_direction`・`uncertainty_side`・`value_type`・`budget_kind`・`maneuver_category`・`maneuver_method`・`central_body`・`maneuver_steering`・`departure_by`・`constraint_kind`）→ 値 → 表示名
     #[serde(default, rename = "enum")]
     pub enums: BTreeMap<String, BTreeMap<String, Label>>,

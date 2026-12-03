@@ -9,7 +9,7 @@ pub use evaluator::TimelineEvaluator;
 pub use orbit_plane::{OrbitPlaneTrack, orbit_plane_track};
 
 use crate::AstroError;
-use crate::attitude::{AttitudeLaw, body_to_eci};
+use crate::attitude::{AttitudeContext, AttitudeLaw, body_to_eci};
 use crate::ephem::Body;
 use crate::math::{Quat, Vec3};
 use crate::orbit::{OrbitState, Trajectory, raan_for_beta};
@@ -231,7 +231,15 @@ fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
         sun_dir_eci,
         sun_distance_m,
         sunlit,
-        q_body_to_eci: body_to_eci(&spec.attitude, state, sun_dir_eci),
+        q_body_to_eci: body_to_eci(
+            &spec.attitude,
+            &AttitudeContext {
+                central,
+                epoch,
+                state,
+                sun_dir_eci,
+            },
+        ),
     }
 }
 

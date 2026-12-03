@@ -283,7 +283,7 @@ $ fune units parse "18 mN*m*s"
 | 値と異なる単位の `--min`: `--min "1 s"` | "The unit of --min / --max must be the same as the value: g" |
 | 未知の出典: `--source nope` | "Source nope is not in sources/"（`ref.source`） |
 | 未知の属性や部品: `RW_X.nothing`、`NOPE.mass` | "attribute definition not found: nothing"、"target not found: Part NOPE" |
-| 列挙にない語: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, inertial" |
+| 列挙にない語: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, body_pointing, inertial"（語彙にない天体名も同じです。`analysis.aocs.law.NOMINAL.target atlantis`） |
 | テンソル | テキストでは入力できません。`fune apply` で JSON として渡します |
 | 要求が持つ限度: `fune setting set analysis.power.dod_max 0.3` | 判定基準なので要求が持つこと、`fune requirement set` で編集する要求を示すメッセージが出ます |
 

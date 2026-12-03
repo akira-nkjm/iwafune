@@ -24,13 +24,25 @@ The mode of the analysis case selects the attitude law. `aocs.rw_unloading` and 
 
 ### Attitude laws
 
-The law of each mode is set in `analysis/aocs.toml` as `analysis.aocs.law.<MODE>.*`. A phase can replace the whole entry of a mode with `phases.<ID>.law.<MODE>.*`. The key `law` is required. The other keys are optional vectors in the body frame (or a quaternion).
+The law of each mode is set in `analysis/aocs.toml` as `analysis.aocs.law.<MODE>.*`. A phase can replace the whole entry of a mode with `phases.<ID>.law.<MODE>.*`. The key `law` is required. The other keys are optional vectors in the body frame (or a quaternion), or names from a fixed vocabulary.
 
 | `law` | Keys | Defaults | What it does |
 |---|---|---|---|
-| `sun_pointing` | `axis`, `secondary` | +Z, +X | `axis` points at the Sun. `secondary` is turned as close as possible to the orbit normal $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$ |
-| `nadir_pointing` | `axis`, `along_track` | +Z, +X | `axis` points at the centre of the central body. `along_track` is turned as close as possible to the inertial velocity $\mathbf v$ |
+| `sun_pointing` | `axis`, `secondary`, `secondary_reference`, `secondary_target` | +Z, +X, `orbit_normal` | `axis` points at the Sun. `secondary` is turned as close as possible to the secondary reference (by default the orbit normal $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$) |
+| `nadir_pointing` | `axis`, `along_track`, `secondary_reference`, `secondary_target` | +Z, +X, `velocity` | `axis` points at the centre of the central body. `along_track` is turned as close as possible to the secondary reference (by default the inertial velocity $\mathbf v$) |
+| `body_pointing` | `target`, `axis`, `secondary`, `secondary_reference`, `secondary_target` | (`target` required), +Z, +X, `velocity` | `axis` points at the body `target`. `secondary` is turned as close as possible to the secondary reference. With `target` equal to the central body the result is exactly that of `nadir_pointing` with the same axes and reference |
 | `inertial` | `orientation` | identity quaternion $(w,x,y,z)=(1,0,0,0)$ | The body axes stay fixed relative to ECI |
+
+`target` and `secondary_target` are bodies, with the same names as the orbit's `central` (`earth`, `moon`, `sun`, `mercury`, `venus`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`). `secondary_reference` is one of:
+
+| `secondary_reference` | Direction the secondary axis is brought closest to |
+|---|---|
+| `sun` | From the spacecraft to the Sun |
+| `orbit_normal` | $\hat{\mathbf n}$ |
+| `velocity` | The inertial velocity $\mathbf v$ |
+| `body` | From the spacecraft to the body `secondary_target` |
+
+Writing `secondary_reference` is optional: each law keeps the reference of the table above when it is absent, so existing files and their results do not change. `along_track` stays the name of the secondary body axis of `nadir_pointing` even when another reference is chosen (it is not renamed, so existing files keep their meaning); `sun_pointing` and `body_pointing` use `secondary`. A key that the law does not use (for example `target` on `sun_pointing`) and a reference that points at the same body as the primary axis are check warnings (`setting.law_key`). A missing `target`, or a missing `secondary_target` for `body`, is a missing input of the analyses that read the law.
 
 ![Nadir-pointing law along a circular orbit](../assets/figures/aocs-attitude.svg)
 
@@ -44,7 +56,31 @@ The two-vector laws use the TRIAD construction (`sat_astro::attitude::align_two_
 \hat{\mathbf z}=\hat{\mathbf x}\times\hat{\mathbf y}.\tag{1}
 ```
 
-The body triad is built from (`axis`, `secondary` or `along_track`) and the reference triad from (Sun or nadir direction, target of the secondary). The rotation maps the first onto the second, so the primary axis is matched exactly and the secondary only in its component perpendicular to the primary. A secondary target nearly parallel to the primary is replaced by a fallback direction. For a circular orbit under the demo's `MISSION` law (`axis` = +Z, `along_track` = +Y), +Z points to nadir, +Y along the velocity and +X along the orbit normal.
+The body triad is built from the two body axes (`axis`, and `secondary` or `along_track`) and the reference triad from the direction of the primary target and the secondary reference. The rotation maps the first onto the second, so the primary axis is matched exactly and the secondary only in its component perpendicular to the primary: the secondary body axis lies in the plane of the two reference directions, on the side of the secondary reference. For a circular orbit under the demo's `MISSION` law (`axis` = +Z, `along_track` = +Y), +Z points to nadir, +Y along the velocity and +X along the orbit normal.
+
+The direction from the spacecraft to a body $B$ at time $t$ is the position of $B$ relative to the central body (from the ephemeris of the epoch of the sample) minus the position $\mathbf r$ of the spacecraft relative to the central body:
+
+```math
+\hat{\mathbf d}_B=\frac{\mathbf p_B(t)-\mathbf p_C(t)-\mathbf r}{\lVert\mathbf p_B(t)-\mathbf p_C(t)-\mathbf r\rVert}.\tag{1a}
+```
+
+$\mathbf p_C$ is the position of the central body, and for $B=C$ the numerator is $-\mathbf r$ (the nadir direction). The Sun direction of the sample is the same quantity for the Sun.
+
+**Degenerate geometry.** TRIAD is undefined when the secondary reference is parallel to the primary direction (for example the Sun along the orbit normal at $\beta=\pm90^\circ$, the velocity along the nadir on a radial path, or a target and a reference that point at the same body). Every law handles this in one place (`attitude::pick_secondary`): a reference is used only if the sine of the angle between it and the primary direction is more than $10^{-6}$. Otherwise the first usable one of the following replaces it, and the last resort is any direction perpendicular to the primary.
+
+| Secondary reference | Replaced by, in order |
+|---|---|
+| `orbit_normal` | The velocity direction |
+| `velocity` | $\hat{\mathbf n}\times\hat{\mathbf d}$, with $\hat{\mathbf d}$ the primary direction (in the orbital plane, perpendicular to the primary) |
+| `sun`, `body` | The orbit normal, then the velocity direction |
+
+The replacement does not change the primary axis, so the pointing of the primary axis stays exact at every sample.
+
+Pointing at a ground station, and antenna pointing loss derived from the attitude, are not part of these laws yet.
+
+**Worked example (`attitude::tests::slew_between_sun_and_body_pointing_is_the_hand_rotation_angle`).** Take a circular orbit with $\mathbf r=(7000,0,0)$ km and $\mathbf v=(0,7.5,0)$ km/s about the Earth, so that $\hat{\mathbf n}=+Z$, and the Sun along $+Y$. With `axis` = +Z and `secondary` = +X, `sun_pointing` maps the body axes $(X,Y,Z)$ to $(Z,X,Y)$ of ECI: the primary $+Z\to+Y$, the secondary $+X\to+Z$ (the orbit normal, already perpendicular to the Sun), and $Y=Z\times X\to Y\times Z=X$. `body_pointing` at `earth` with the same axes (reference `velocity`) maps $(X,Y,Z)$ to $(+Y,-Z,-X)$: the primary $+Z\to-X$ (nadir), the secondary $+X\to+Y$ (velocity), and $Y\to(-X)\times Y=-Z$. The rotation from the first attitude to the second maps $X\to-Z$, $Y\to-X$, $Z\to Y$. Its matrix has trace 0, so the rotation angle is $\arccos((0-1)/2)=120^\circ$, the value the test checks against `Quat::angle_to`.
+
+A lunar orbiter is a second check (`orbit::central_tests::lunar_orbiter_pointing_at_the_earth`). With `body_pointing`, `target = "earth"`, `axis` = +Z, `secondary` = +X and `secondary_reference = "sun"`, the body +Z satisfies $\hat{\mathbf z}\cdot\hat{\mathbf d}_\mathrm{Earth}=1$ at every sample. The Sun in the body frame is $(\sin\varphi,0,\cos\varphi)$ with $\varphi$ the angle between the Sun and the Earth as seen from the spacecraft, while `nadir_pointing` (the Moon's centre) gives the Sun's +Z component $-\hat{\mathbf r}\cdot\hat{\mathbf s}$.
 
 ### Wheels and directional capacity
 

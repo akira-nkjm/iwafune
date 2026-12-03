@@ -182,13 +182,14 @@ pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingIn
             load: EnergyBalanceLoad::Mode {
                 mode: md.id.to_string(),
             },
-            attitude: mode_law(ctx, md.id.as_str()),
+            attitude: mode_law(ctx, md.id.as_str(), &mut m),
             max_duration: max_duration(md, &mut m),
             timing: sequence::mode_timing(md, &mut m),
         })
         .collect();
     let (sequence, sequence_timing) = sequence::active(ctx, &mut m);
     let base_mode = base_mode(ctx);
+    let mode_attitudes = mode_law_map(ctx, &mut m);
     m.finish(|| {
         Some(EnergyBalanceInput {
             timeline: t?,
@@ -201,7 +202,7 @@ pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingIn
             sequence,
             sequence_timing,
             base_mode,
-            mode_attitudes: mode_law_map(ctx),
+            mode_attitudes,
         })
     })
 }
@@ -254,11 +255,12 @@ fn attitude_timeline(
 /// モードごとの姿勢則（書かれているモードだけ）。
 fn mode_law_map(
     ctx: &Context<'_>,
+    m: &mut MissingInputs,
 ) -> std::collections::BTreeMap<String, sat_astro::attitude::AttitudeLaw> {
     ctx.design
         .modes
         .values()
-        .filter_map(|md| Some((md.id.to_string(), mode_law(ctx, md.id.as_str())?)))
+        .filter_map(|md| Some((md.id.to_string(), mode_law(ctx, md.id.as_str(), m)?)))
         .collect()
 }
 
@@ -315,8 +317,13 @@ fn batteries(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<EnergyBalanceBatte
 }
 
 /// モードの姿勢則（`analysis.aocs.law.<モード>`）。書かれていなければ None（時系列の姿勢則を使う）。
-fn mode_law(ctx: &Context<'_>, mode: &str) -> Option<sat_astro::attitude::AttitudeLaw> {
+/// 書かれていても向け先が足りなければ不足入力（`Context::complete_law`）。
+fn mode_law(
+    ctx: &Context<'_>,
+    mode: &str,
+    m: &mut MissingInputs,
+) -> Option<sat_astro::attitude::AttitudeLaw> {
     let law = *ctx.laws().get(mode)?;
     ctx.note(ctx.law_target(mode));
-    Some(crate::context::law_of(law))
+    ctx.complete_law(mode, law, m)
 }

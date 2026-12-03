@@ -17,6 +17,7 @@
 //! | `criteria` | 判定の基準の置き場所（基準は要求だけが持つ。宣言の表 `CRITERIA` と、要求からの引き当て `Design::budget_limit`・`Design::criterion`） |
 //! | `project` | `fune.toml` |
 //! | `shared_catalog` | 共有カタログの固定（`catalog.lock`）と読み込みの状態の判定（`Design::shared_catalog_statuses`） |
+//! | `attitude_law` | 姿勢則の設定（`[law.<モード>]`。種類・向ける天体・軸・副軸の基準・欄の検査） |
 //! | `conditions` / `analysis` | `conditions/`・`analysis/` の型付きの設定。解析の系の一覧 `AnalysisSystem` |
 //! | `thermal_nodes` | 熱の節点（既定は 1 部品 1 節点、`[nodes]` で部品をまとめる）と部品 → 節点の対応（`ThermalSettings::node_map`） |
 //! | `thermal_settings` | 熱の解析の設定（`analysis/thermal.toml`。環境条件・プリセット・解析マージン・表面材・発熱の場所・節点間の明示の結合と外殻の放射） |
@@ -29,6 +30,7 @@
 
 pub mod acknowledged;
 pub mod analysis;
+pub mod attitude_law;
 pub mod budget;
 pub mod conditions;
 pub mod configuration;
@@ -62,6 +64,7 @@ pub mod view;
 
 pub use acknowledged::{AcknowledgedFinding, FindingKind};
 pub use analysis::*;
+pub use attitude_law::*;
 pub use budget::*;
 pub use conditions::*;
 pub use configuration::*;

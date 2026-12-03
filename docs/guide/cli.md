@@ -283,7 +283,7 @@ $ fune units parse "18 mN*m*s"
 | `--min` in another unit than the value: `--min "1 s"` | "The unit of --min / --max must be the same as the value: g" |
 | An unknown source: `--source nope` | "Source nope is not in sources/" (`ref.source`) |
 | An unknown attribute or part: `RW_X.nothing`, `NOPE.mass` | "attribute definition not found: nothing", "target not found: Part NOPE" |
-| A word that is not in the enumeration: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, inertial" |
+| A word that is not in the enumeration: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, body_pointing, inertial" (the same for a body name that is not in the vocabulary: `analysis.aocs.law.NOMINAL.target atlantis`) |
 | A tensor | Not possible as text. Pass it as JSON with `fune apply` |
 | A limit that lives in a requirement: `fune setting set analysis.power.dod_max 0.3` | The message says that it is a verdict criterion held by a requirement, and which one to edit with `fune requirement set` |
 
