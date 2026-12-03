@@ -491,6 +491,7 @@ With zero beam mass, the tip-only lateral and axial frequencies are $\sqrt{3EI/(
 |---|---|---|
 | `results` | Hz, 1 | Frequency by element and type, optional required frequency and margin |
 | `checks` | 1 | Comparisons where limits exist |
+| check `modal_estimate_scope` | — | States why there is no axial or lateral verdict (verdict ok; it only informs). Present when the input has no beam |
 
 ### Checks and verdicts
 
@@ -498,7 +499,7 @@ With zero beam mass, the tip-only lateral and axial frequencies are $\sqrt{3EI/(
 |---|---|---|---|
 | Frequency limit | $f/f_{\mathrm{req}}-1$, $f$ the estimate in Hz | Margin below 0 | — (zero band) |
 
-The design path returns local panel rows with no requirement check.
+The design path returns local panel rows with no requirement check. It has no whole-body beam, so it gives no axial or lateral verdict, and the check `modal_estimate_scope` says so and points to `structure.modal_fem`. The whole-body frequencies come from the finite-element analysis, and [launch fit](#structurelaunch_fit--launch-vehicle-fit) compares them with the launcher's requirement.
 
 ### Worked example
 
@@ -539,7 +540,7 @@ What are the lowest coupled modes of the structure under the selected launch sup
 |---|---|---|---|---|
 | Panel geometry, elasticity, mass | $a,b,t,E,\nu,\rho,m$ | m, m, m, Pa, 1, kg/m³, kg | Panel `size`, `thickness`, `material` (as in modal estimate), `mass`, `count`, mount tree, `analysis.structure.modal.tie.<part>` | Required. Mass: density × thickness × area. Tie optional |
 | Frame geometry and section | — | m | Structure part `size`, `member_width`, `member_wall`, `material`, `mass` | No width: no member stiffness. No wall: solid |
-| Mesh interval, merge tolerance | $h,\delta$ | m | `analysis.structure.modal.mesh_size`, `analysis.structure.modal.joint_tolerance` | Smaller of 0.025 m and shortest panel side / 4. 0.001 m |
+| Mesh interval, merge tolerance | $h,\delta$ | m | `analysis.structure.modal.mesh_size`, `analysis.structure.modal.joint_tolerance` | Smaller of 0.025 m and shortest panel side / 4. Larger of 0.001 m and half the thickest panel thickness + 0.0005 m |
 | Launch support | — | — | `conditions.launch.launch_constraint`, `conditions.launch.launch_constraint_face` or catalog attributes | Required, with face where needed |
 | Requested mode count | $n$ | 1 | Library `mode_count` | 6 standalone, 12 for launch fit |
 
@@ -555,13 +556,13 @@ Panel mid-surfaces are modelled with four-node flat shell elements (six DOFs per
 
 *The element used for every panel.*
 
-**Mass and mesh.** The mass matrix is lumped: each shell gives a quarter of its mass to every node with rotary inertia $(m_e/4)t^2/12$, and beam and component masses are translational only. Panels (role `panel`) on a common grid per axis (cells at most $h$) share nodes at edges and T-junctions, so they are rigidly joined. Skewed panels join only where nodes coincide. Parts of role `structure` with a `member_width` become beam members along their box edges. A component mass is tied to the panel named in `analysis.structure.modal.tie`, else the first panel or frame on its mount chain, else the nearest panel, and added to the nodes of the containing element without stiffness. Loaded propellant is a separate point mass at the tank origin and follows the tank’s attachment. Modal masses exclude growth allowances.
+**Mass and mesh.** The mass matrix is lumped: each shell gives a quarter of its mass to every node with rotary inertia $(m_e/4)t^2/12$, and beam and component masses are translational only. Panels (role `panel`) on a common grid per axis (cells at most $h$) share nodes at edges and T-junctions, so they are rigidly joined. Positions closer than the merge tolerance $\delta$ are one grid line. In a box of thick plates butted together, a panel's edge lies half a thickness from its neighbour's mid-surface, so $\delta$ must exceed $t_{\max}/2$ for the edges to join. When `joint_tolerance` is not written, $\delta=\max(1\,\mathrm{mm},\;t_{\max}/2+0.5\,\mathrm{mm})$ with $t_{\max}$ the thickest panel, so the 0.5 mm allowance absorbs rounding and small placement errors. A written value is used as it is. Skewed panels join only where nodes coincide. Parts of role `structure` with a `member_width` become beam members along their box edges. A component mass is tied to the panel named in `analysis.structure.modal.tie`, else the first panel or frame on its mount chain, else the nearest panel, and added to the nodes of the containing element without stiffness. Loaded propellant is a separate point mass at the tank origin and follows the tank’s attachment. Modal masses exclude growth allowances.
 
 ![Shell-panel grid, frame members and support rails with axial and lateral restraints](../assets/figures/structure-fem.svg)
 
 *Shared panel nodes join the shells. The rail support fixes transverse translations at the nodes of the four axial edges and axial translation at their corners.*
 
-**Boundary conditions.** The support type and face come from `conditions.launch.launch_constraint`, else the dispenser, else the launcher. The launch axis is body $Z$. Each type fixes DOFs of the nodes on faces or edges of the bounding box of all nodes, within the joint tolerance:
+**Boundary conditions.** The support type and face come from `conditions.launch.launch_constraint`, else the dispenser, else the launcher. The launch axis is body $Z$. Each type fixes DOFs of the nodes on faces or edges of the bounding box of all nodes, within the joint tolerance (at most half the mesh interval, so a thick panel does not fix the next column of nodes):
 
 | Type | Fixed DOFs |
 |---|---|
@@ -572,6 +573,8 @@ Panel mid-surfaces are modelled with four-node flat shell elements (six DOFs per
 | `free` | None. Six rigid-body modes appear |
 
 Types other than `rails` and `free` need a face, and a face parallel to $Z$ for `tabs`.
+
+**Rails without a node on the edge.** If no node lies on a rail edge (or at its corner) within the tolerance, which happens when panel edges stop short of the outer box edge, the rails fix the nearest nodes: those within the tolerance of the smallest distance found, provided that distance is at most one tenth of the shorter side of the box across the launch axis. The result carries a check `modal_fem_rail_reach` (verdict `ok`) that lists each edge or corner served this way with its distance. If no node is within that reach the analysis stops with an error that names the edge and says to make the panel edges meet at the corners, raise `analysis.structure.modal.joint_tolerance` or choose another support. It never falls back to another support type.
 
 With the global stiffness $\mathbf K$ and diagonal mass $\mathbf M$ assembled in body axes, the modes solve the generalised eigenproblem on the free DOFs. $\boldsymbol\phi$ is a mass-normalised mode, $\lambda$ its eigenvalue in s⁻² and $f$ its frequency in Hz. For axis $d$, $\mathbf r_d$ selects free translational DOFs on that axis and $M_{\mathrm{tot}}$ is total model mass in kg including mass at fixed DOFs. The fractions of one axis add up to at most 1 over all modes.
 
@@ -589,9 +592,17 @@ The lowest $n$ modes come from shifted inverse subspace iteration with Rayleigh�
 | Output | Unit | Meaning |
 |---|---|---|
 | `modes`, `lowest_axial`, `lowest_lateral` | Hz, 1 | Frequencies, classes, dominant axis and effective mass fractions |
+| `checks` | 1 | Cautions about the model (see below). Absent when there are none |
 | Other outputs | — | `model`, `iterations`, `cluster_split`, `joints`, `attachments`, `frames`, `total_mass`, optional `detail`. See `fune analyze structure.modal_fem --json` |
 
 ### Checks and verdicts
+
+| Check | Verdict | When |
+|---|---|---|
+| `modal_fem_unconnected_panels` | Warning | A panel shares no node with any other panel or frame member. The text names the panels, the tolerance used and whether it was written or the default |
+| `modal_fem_rail_reach` | `ok` | Rails used the nearest nodes (see above) |
+
+Panels that are not joined move as loose plates, so a model made only of such panels gives rigid-body modes and no first frequency. Close the gap in the placement or raise `analysis.structure.modal.joint_tolerance`.
 
 The standalone analysis reports modes without a launcher frequency check. Frequency compliance is evaluated by [launch fit](#structurelaunch_fit--launch-vehicle-fit).
 
@@ -612,9 +623,12 @@ Run `fune -C target-wt/structure-demo analyze structure.modal_fem --json`. The d
 
 - Joints and restraints are idealised, rigid and linear, and frame members omit eccentricity and beam shear deformation.
 - Frequencies depend on mesh, boundary assumptions and simplified mass distribution. Without a member section they tend to be low.
+- A written `joint_tolerance` below half the panel thickness joins nothing in a box of butted plates. The warning above says so.
 - The plate constants used in verification ($\lambda^2=35.99$ and $3.494$) were taken from memory and are not independently checked against the literature.
 
 ### Verification and source
+
+`modal_fem/tests/panel_box.rs` builds a closed box of six butted plates (cube of 0.3 m, 6 mm aluminium, mid-surfaces offset by half a thickness). With the written tolerance 1 mm nothing joins and the warning names all six panels. With the default tolerance all twelve edges join and, on rails, the first frequency lies between two plate estimates: the simply supported square plate ($\lambda^2=2\pi^2$, an expected lower side because the neighbouring plates restrain edge rotation) and a Rayleigh upper bound. The upper bound uses the clamped trial shape $w=\sin^2(\pi x/a)\sin^2(\pi y/a)$ for one plate with the others at rest, which satisfies the supports and joints. Integrating by hand gives $\lambda^2=\pi^2\sqrt{128/9}\approx37.2$ for $a=L-t$, independent of $\nu$. The model gives 419 Hz between 340 Hz and 640 Hz.
 
 `modal_fem/tests/plates.rs` compares the simply supported first mode with the closed form $f_{11}$ of the modal estimate (2% at the default mesh) and the first-mode effective mass with the continuum value $64/\pi^4$. Source: [FEM analysis](../../crates/lib/analysis/src/structure/modal_fem.rs), [mesh](../../crates/lib/analysis/src/structure/modal_fem/mesh.rs).
 
