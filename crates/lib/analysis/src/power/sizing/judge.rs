@@ -1,11 +1,11 @@
 //! 判定に使う必要量の選び方（時系列の逆算か SMAD の式か）と、余裕の判定。
 use super::calculate::{margin_check, strings};
 use super::{
-    SizingBasis, SizingInput, SizingMode, SizingSmad, SizingStrings, SizingTimeSeries, SizingUsed,
-    modes,
+    SizingBasis, SizingCandidate, SizingInput, SizingMode, SizingSmad, SizingStrings,
+    SizingTimeSeries, SizingUsed, modes,
 };
-use crate::spec::{AnalysisError, Check, ratio_margin};
-use sat_units::typed::{Area, Energy, Fraction, Qty};
+use crate::spec::{AnalysisError, Check, Verdict, quantity_text, ratio_margin};
+use sat_units::typed::{Angle, Area, Energy, Fraction, Qty, Time};
 use std::collections::BTreeMap;
 
 /// 面積と容量の余裕の判定のキーと表示名。
@@ -66,6 +66,48 @@ impl Chosen {
     }
 }
 
+/// どの日付・β の条件で逆算したか（`key = "condition"`）。面積と容量を決めた候補日を書く。
+pub(super) fn condition_check(ts: &SizingTimeSeries) -> Check {
+    let day = |c: &SizingCandidate| {
+        format!(
+            "{} ({}, {}, β = {})",
+            c.epoch.to_iso(),
+            kinds(c),
+            quantity_text::<Time>(c.eclipse_length.value()),
+            quantity_text::<Angle>(c.beta.value())
+        )
+    };
+    let find = |f: fn(&SizingCandidate) -> bool| ts.candidates.iter().find(|c| f(c));
+    let (area, battery) = (find(|c| c.governs_area), find(|c| c.governs_capacity));
+    let who = match (area, battery) {
+        (Some(a), Some(b)) if a.epoch == b.epoch => {
+            format!("the array and the battery by {}", day(a))
+        }
+        (a, b) => format!(
+            "the array by {}, the battery by {}",
+            a.map_or_else(String::new, day),
+            b.map_or_else(String::new, day)
+        ),
+    };
+    Check::new(
+        "condition",
+        "Condition",
+        Verdict::Ok,
+        format!(
+            "Sized at the worst of {} season days: {who}",
+            ts.candidates.len()
+        ),
+    )
+}
+
+fn kinds(c: &SizingCandidate) -> String {
+    c.kinds
+        .iter()
+        .map(|k| k.text())
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+
 /// 判定に使う必要量を選ぶ。時系列の逆算ができればその値をモードに入れて使い、できなければ SMAD の値と注意。
 pub(super) fn choose(
     series: Result<SizingTimeSeries, String>,
@@ -75,6 +117,7 @@ pub(super) fn choose(
 ) -> (Chosen, Option<SizingTimeSeries>) {
     match series {
         Ok(ts) => {
+            checks.push(condition_check(&ts));
             modes::attach_series(modes, &ts);
             (Chosen::series(&ts), Some(ts))
         }

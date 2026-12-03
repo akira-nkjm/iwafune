@@ -432,7 +432,7 @@ fn a_tracking_joint_turns_the_panel_to_the_sun_like_a_panel_that_faces_it() {
     for channels in [&out.series.channels, &out.cases[0].series.channels] {
         assert!(channels.iter().any(|c| c.key == "joint:DRIVE"));
     }
-    assert_eq!(out.checks[0].key, "joint_pose");
+    assert!(out.checks.iter().any(|c| c.key == "joint_pose"));
     // 関節の無い入力は何も足さない
-    assert!(facing.joint_angles.is_empty() && facing.checks.is_empty());
+    assert!(facing.joint_angles.is_empty() && facing.checks.iter().all(|c| c.key == "condition"));
 }

@@ -324,7 +324,7 @@ impl Analysis for Sizing {
                 battery: &battery,
                 used: &used,
                 design_area: design_area.value(),
-                longest: &season.longest,
+                candidates: &season.candidates(),
                 loads: &loads,
                 mode_loads: &mode_loads,
                 smad: &modes,
@@ -365,7 +365,9 @@ mod modes;
 mod series;
 use calculate::{design, loads, used};
 use judge::{choose, margin_checks, mode_checks, smad_strings, smad_totals};
-pub use series::{AREA_TOLERANCE, SizingSeriesTarget, SizingTimeSeries, worst_season};
+pub use series::{
+    AREA_TOLERANCE, SizingCandidate, SizingSeriesTarget, SizingTimeSeries, worst_season,
+};
 
 #[cfg(test)]
 mod tests;

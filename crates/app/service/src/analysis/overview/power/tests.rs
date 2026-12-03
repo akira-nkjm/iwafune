@@ -131,22 +131,32 @@ fn energy_balance_checks_are_labelled_with_their_case() {
         (
             None,
             vec![
-                "Nominal",
-                "Imaging",
-                "Downlink",
-                "Safe mode",
-                "Mode sequence",
+                Some("Nominal"),
+                Some("Imaging"),
+                Some("Downlink"),
+                Some("Safe mode"),
+                None,
+                Some("Mode sequence"),
             ],
         ),
-        (Some("hot_imaging"), vec!["Imaging", "Mode sequence"]),
+        (
+            Some("hot_imaging"),
+            vec![Some("Imaging"), None, Some("Mode sequence")],
+        ),
     ] {
         let page = page(case);
         let groups = &of(&page, "power.energy_balance").checks;
         let got: Vec<_> = groups.iter().map(|g| g.scope.as_deref()).collect();
-        assert_eq!(got, scopes.into_iter().map(Some).collect::<Vec<_>>());
+        assert_eq!(got, scopes);
         for g in groups {
             let keys: Vec<_> = g.checks.iter().map(|c| c.key.as_str()).collect();
-            assert_eq!(keys, ["dod", "energy_balance"]);
+            // 持ち主のない 1 まとまりは、どの条件で計算したかを知らせる情報（`condition`）
+            let expected: &[&str] = if g.scope.is_none() {
+                &["condition"]
+            } else {
+                &["dod", "energy_balance"]
+            };
+            assert_eq!(keys, expected);
         }
         // サイジングの判定は出力の最上位（持ち主なし）の 1 まとまり
         let sizing = &of(&page, "power.sizing").checks;
