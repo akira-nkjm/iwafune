@@ -210,6 +210,7 @@ pub(super) fn propulsion(orbit: &OrbitSpec, dry_kg: f64) -> PropulsionInput {
             volume: Qty::from_raw(1e-3),
             propellant: None,
             density: Some(Qty::from_raw(1000.0)),
+            loaded: None,
         }],
         thruster_tanks: Default::default(),
         maneuvers: vec![ManeuverInput {
