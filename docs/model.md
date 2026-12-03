@@ -1546,7 +1546,7 @@ with each mode's effective mass fraction per axis and class (rigid, axial, later
 It is an order-of-magnitude and trend tool, not a detailed model. How the model is built from the design (`fune_projection::structure::modal_fem`):
 
 - **Panels.** Every part of role `panel` is a rectangular mid-surface: its box centre is the centre, the thinnest box extent is the normal, the other two extents are the sides, `thickness` and the material (`analysis/structure.toml`, read by the same code as `structure.modal_estimate`) give the stiffness.
-  A panel whose box follows the body axes (a multiple of 90°) is meshed on the common grid. **A panel whose box is turned by any other rotation is modelled too** (see *Skewed panels* below). Joints are found from sizes and positions with a tolerance (default 1 mm, `joint_tolerance`) and listed in `joints`.
+  A panel whose box follows the body axes (a multiple of 90°) is meshed on the common grid. **A panel whose box is turned by any other rotation is modelled too** (see *Skewed panels* below). Joints are found from sizes and positions with a tolerance (`joint_tolerance`) and listed in `joints`. When it is not written, the tolerance is the larger of 1 mm and half the thickest panel thickness + 0.5 mm, so that thick plates butted together (edges half a thickness from the neighbour's mid-surface) are joined; a written value is used as it is. A panel that shares no node with any other panel or frame member is reported in the `checks` of the result.
   If a panel has a `mass`, the mass matrix uses it (a lightened panel) while the stiffness still comes from density and thickness; otherwise the mass is density × thickness × area.
 - **Frame.** Parts of role `structure` are read by `fune_projection::structure::modal_fem::frame`. **Without** the optional attributes `member_width` (outer side of a square section, mm) and `member_wall` (wall thickness, mm; no wall means a solid bar) the frame adds **mass only**, spread over the whole model in proportion to the area each node carries (it is "frame stiffness not modelled": no `frames` entry appears in the output, and the frequencies tend to be on the **low** side).
   **With `member_width`** the frame also needs its `size` (the box; its sides must follow the body axes) and a `material`, and it becomes **beam members along the 12 edges of its box** (the rails and end-frame members of a CubeSat-like structure):
@@ -1577,7 +1577,7 @@ It is an order-of-magnitude and trend tool, not a detailed model. How the model 
   ```toml
   [modal]
   mesh_size       = { value = 20.0, unit = "mm" }   # element size; default min(shortest panel edge / 4, 25 mm)
-  joint_tolerance = { value = 1.0, unit = "mm" }    # edges and planes closer than this are the same; default 1 mm
+  joint_tolerance = { value = 1.0, unit = "mm" }    # edges and planes closer than this are the same; default max(1 mm, half the thickest panel + 0.5 mm)
   [modal.tie]
   OBC = "PANEL_MZ"                                    # part -> panel; overrides the mount chain and the nearest panel
   ```

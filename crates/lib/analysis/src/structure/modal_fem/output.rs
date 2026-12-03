@@ -1,6 +1,7 @@
 //! `structure.modal_fem` の出力の型。
 
 use super::input::{ModalFemAxis, ModalFemFace, ModalFemSkipped};
+use crate::spec::Check;
 use sat_units::typed::{Fraction, Frequency, Length, Mass, Qty};
 use serde::{Deserialize, Serialize};
 
@@ -142,4 +143,8 @@ pub struct ModalFemOutput {
     pub cluster_split: bool,
     /// モデルの全質量（パネル + 集中質量 + 分布質量）
     pub total_mass: Qty<Mass>,
+    /// 結果の読み方の注意（つながらないパネル、レールの支持に最も近い節点を使ったこと）。無ければ空
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<Check>>"))]
+    pub checks: Vec<Check>,
 }

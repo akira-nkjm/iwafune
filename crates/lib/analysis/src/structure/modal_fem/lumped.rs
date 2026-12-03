@@ -7,7 +7,7 @@
 use super::attachment::{Attachment, FOOTPRINT_SAMPLES};
 use super::frame_tie;
 use super::input::{ModalFemInput, ModalFemLumped};
-use super::mesh::{DEFAULT_MERGE_TOLERANCE, Mesh, PanelMesh};
+use super::mesh::{Mesh, PanelMesh, merge_tolerance};
 use crate::spec::AnalysisError;
 
 /// 点からパネルの長方形までの最も近い点（面内の局所の座標 (u, v) と距離）。
@@ -116,9 +116,7 @@ pub fn attach(
     input: &ModalFemInput,
     out: &mut [f64],
 ) -> Result<Vec<Attachment>, AnalysisError> {
-    let tol = input
-        .merge_tolerance
-        .map_or(DEFAULT_MERGE_TOLERANCE, |t| t.value());
+    let tol = merge_tolerance(input);
     let mut list = Vec::new();
     for l in &input.lumped {
         let pos = l.position.map(|x| x.value());

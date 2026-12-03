@@ -134,6 +134,12 @@ pub struct ModalEstimateOutput {
     pub checks: Vec<Check>,
 }
 
+/// 梁（機体全体の片持ち梁）が入力に無いときの検査（判定は ok。知らせるだけ）の文。パネルの式だけで軸・横の判定が出ない理由と、代わりの解析を示す。
+/// 梁が無いことを知らせる検査のキー。
+pub const NO_BEAM_CHECK: &str = "modal_estimate_scope";
+
+pub const NO_BEAM_NOTE: &str = "No whole-body beam in the input, so this estimate gives panel frequencies only (each panel simply supported, mounted mass smeared) and no axial or lateral verdict. Axial and lateral frequencies of the whole body come from structure.modal_fem, which structure.launch_fit compares with the launcher's frequency requirement";
+
 /// 簡易固有振動数。
 pub struct ModalEstimate;
 
@@ -175,7 +181,15 @@ impl Analysis for ModalEstimate {
         if results.is_empty() {
             return Err(AnalysisError::InvalidInput("No panels or beams".to_owned()));
         }
-        let checks = results.iter().filter_map(check).collect();
+        let mut checks: Vec<Check> = results.iter().filter_map(check).collect();
+        if input.beams.is_empty() {
+            checks.push(Check::new(
+                NO_BEAM_CHECK,
+                "Axial and lateral frequencies",
+                Verdict::Ok,
+                NO_BEAM_NOTE.to_owned(),
+            ));
+        }
         Ok(ModalEstimateOutput { results, checks })
     }
 }
@@ -384,5 +398,9 @@ mod tests {
         .unwrap();
         assert_eq!(out.checks[0].verdict, Verdict::Violation);
         assert!(out.results[0].margin.unwrap().value() < 0.0);
+        // 梁が無いので、軸・横の判定が出ない理由を注記する
+        let scope = out.checks.iter().find(|c| c.key == NO_BEAM_CHECK).unwrap();
+        assert_eq!(scope.verdict, Verdict::Ok);
+        assert_eq!(scope.message, NO_BEAM_NOTE);
     }
 }

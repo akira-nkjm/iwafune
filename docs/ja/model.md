@@ -1535,7 +1535,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
 これは桁と傾向を見るツールで、詳細なモデルではありません。設計からモデルをどう作るか（`fune_projection::structure::modal_fem`）は次のとおりです。
 
 - パネル。役割 `panel` のすべての部品は矩形の中央面です。箱の中心が中心、最も薄い箱の広がりが法線、ほかの 2 つの広がりが辺で、`thickness` と材料（`analysis/structure.toml`。`structure.modal_estimate` と同じコードが読みます）が剛性を与えます。
-  箱が機体の軸に従うパネル（90° の倍数）は、共通格子でメッシュ化されます。**箱がほかの回転で回されたパネルもモデル化されます**（下の「傾いたパネル」を参照）。接合は大きさと位置から許容誤差（既定 1 mm、`joint_tolerance`）で見つけ、`joints` に挙げます。
+  箱が機体の軸に従うパネル（90° の倍数）は、共通格子でメッシュ化されます。**箱がほかの回転で回されたパネルもモデル化されます**（下の「傾いたパネル」を参照）。接合は大きさと位置から許容誤差（`joint_tolerance`）で見つけ、`joints` に挙げます。書かないときの許容誤差は、1 mm と、最も厚いパネルの板厚の半分 + 0.5 mm のうち大きいほうです（厚い板を突き合わせた箱は、端が相手の中央面から板厚の半分だけ離れるので、それでも結合します）。書いた値はそのまま使います。ほかのパネルにもフレームの部材にも節点を共有しないパネルは、結果の `checks` に挙がります。
   パネルが `mass` を持てば、質量行列はそれを使い（肉抜きしたパネル）、剛性は今も密度と厚さから来ます。そうでなければ、質量は密度 × 厚さ × 面積です。
 - フレーム。役割 `structure` の部品は、`fune_projection::structure::modal_fem::frame` が読みます。任意の属性 `member_width`（正方形断面の外側の辺、mm）と `member_wall`（壁厚、mm。壁が無ければ中実の棒）が**無ければ**、フレームは**質量だけ**を加え、各節点が担う面積に比例してモデル全体に広げます（「フレームの剛性はモデル化しない」。出力に `frames` の項目は現れず、振動数は**低め**に出る傾向があります）。
   **`member_width` があれば**、フレームには `size`（箱。辺は機体の軸に従わなければなりません）と `material` も要り、**箱の 12 本の辺に沿った梁の部材**になります（CubeSat のような構造のレールとエンドフレームの部材）。
@@ -1565,7 +1565,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
   ```toml
   [modal]
   mesh_size       = { value = 20.0, unit = "mm" }   # element size; default min(shortest panel edge / 4, 25 mm)
-  joint_tolerance = { value = 1.0, unit = "mm" }    # edges and planes closer than this are the same; default 1 mm
+  joint_tolerance = { value = 1.0, unit = "mm" }    # edges and planes closer than this are the same; default max(1 mm, half the thickest panel + 0.5 mm)
   [modal.tie]
   OBC = "PANEL_MZ"                                    # part -> panel; overrides the mount chain and the nearest panel
   ```
