@@ -371,6 +371,8 @@ An analysis runs as follows (`fune_service::analysis::run_analysis`. `fune analy
    lines up the verdicts inside the output, and attaches the worst verdict. An analysis does not hold display names and returns only keys (`ChannelKind`, enumeration values, `span_fallback`)
    (the Japanese and English display names are in `fune_service::analysis::labels`).
 
+For arrays of output records, the service also returns `table_columns`. It maps each table’s JSON Pointer to the column keys in declaration order. The GUI uses that order when it renders the array as a table.
+
 How the input is given is selected by the request's `source`. `design` (the default) builds it from the design, `patched` (JSON Merge Patch) temporarily overrides part of the built input,
 and `given` (the CLI's `--input`) provides the whole input.
 

@@ -16,6 +16,7 @@ mod history;
 mod kpis;
 mod launch_window;
 mod list_settings;
+mod moon_transfer;
 mod net_class;
 mod part_row_judgments;
 mod power_modes;

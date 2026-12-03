@@ -8,9 +8,11 @@ import { refreshingDim } from "@/kit/feedback/Refreshable";
 import { Pill } from "@/kit/status/Pill";
 import { VerdictPill } from "@/kit/status/VerdictPill";
 import { DataTable } from "@/kit/table/DataTable";
+import { TableDetailRow } from "@/kit/table/TableDetailRow";
 import { Td } from "@/kit/table/Td";
 import { Th } from "@/kit/table/Th";
 import { cn } from "@/lib/cn";
+import { QuantityText } from "@/quantity/QuantityText";
 import { AnalysisRowDetail } from "./AnalysisRowDetail";
 import { kpiText } from "./kpi";
 
@@ -154,11 +156,9 @@ export function AnalysisTableRow({
         </Td>
       </tr>
       {open && (
-        <tr id={detailId}>
-          <td colSpan={COLUMNS} className="px-3 pt-2 pb-4">
-            <AnalysisRowDetail result={result} design={design} detailType={entry.detail_type} />
-          </td>
-        </tr>
+        <TableDetailRow id={detailId} colSpan={COLUMNS} className="pb-4">
+          <AnalysisRowDetail result={result} design={design} detailType={entry.detail_type} />
+        </TableDetailRow>
       )}
     </>
   );
@@ -211,9 +211,9 @@ function MainResults({ kpis }: { kpis: AnalysisOverview["main"] }) {
       {kpis.map((k) => (
         <li key={k.key} className="flex items-baseline gap-1.5">
           <span className="text-ink-3">{localized(k.label, k.label_en)}</span>
-          <span className="num font-medium text-ink">
+          <QuantityText className="font-medium text-ink">
             {kpiText(k, (n) => t.kpiTally(n.checked, n.flagged, n.acknowledged))}
-          </span>
+          </QuantityText>
         </li>
       ))}
     </ul>

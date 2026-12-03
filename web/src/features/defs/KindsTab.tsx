@@ -49,6 +49,7 @@ export function KindsTab({ design }: { design: DesignView }) {
       }
     >
       <DataTable
+        compact
         head={
           <>
             <Th>{tk.id}</Th>

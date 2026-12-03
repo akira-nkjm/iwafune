@@ -91,13 +91,25 @@ pub(super) fn checks(seq: &Sequence<'_>, input: &PropulsionInput, i: usize) -> V
     }
     let inclination = leg.planned.from.inclination_rad;
     if d.departure_declination_rad.abs() > inclination {
+        let id = leg.maneuver.id.as_str();
+        let (title, what) = if d.parent_child && leg.planned.to.central != d.parent {
+            // 親 → 子: 出発は駐車軌道の近点で、軌道面が子のその日の位置を含まなければ届かない
+            (
+                "Target body declination",
+                format!("The target body of {id} is at a declination of"),
+            )
+        } else {
+            (
+                "Departure asymptote declination",
+                format!("The departure asymptote of {id} has a declination of"),
+            )
+        };
         out.push(Check::new(
             "dated_transfer_plane",
-            "Departure asymptote declination",
+            title,
             Verdict::Warning,
             format!(
-                "The departure asymptote of {} has a declination of {}, above the parking orbit inclination of {}, so the parking orbit plane cannot reach it without a plane change (not counted)",
-                leg.maneuver.id,
+                "{what} {}, above the parking orbit inclination of {}, so the parking orbit plane cannot reach it without a plane change (not counted)",
                 quantity_text::<Angle>(d.departure_declination_rad.abs()),
                 quantity_text::<Angle>(inclination),
             ),

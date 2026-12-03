@@ -283,6 +283,14 @@ fn link_budget_has_an_input_and_a_result_table_per_link() {
     }
     let first = all[0]["caption"].as_str().unwrap();
     assert!(first.starts_with("Link budget inputs: "), "{first}");
+    assert!(
+        all.iter()
+            .any(|t| t["caption"].as_str().unwrap().contains("S band"))
+    );
+    assert!(
+        all.iter()
+            .any(|t| t["caption"].as_str().unwrap().contains("UHF band"))
+    );
 }
 
 #[test]

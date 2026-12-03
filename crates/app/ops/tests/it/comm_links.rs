@@ -57,10 +57,14 @@ fn create_writes_the_three_fields_that_make_a_link_load() {
     let p = plan(&snap, &[create("x_up")]).unwrap();
     assert_eq!(p.changes.len(), 1);
     let after = p.changes[0].after.as_deref().unwrap();
-    assert!(
-        after.ends_with(
-            "[link.x_up]\ndirection = \"up\"\npart      = \"UHF_TRX\"\nband      = \"uhf\"\n"
-        ),
+    // 帯域の表示名の表が続いても、追加した回線の表には必須の欄だけを書きます。
+    let written = after
+        .trim_end()
+        .split("\n\n")
+        .find(|table| table.starts_with("[link.x_up]"));
+    assert_eq!(
+        written,
+        Some("[link.x_up]\ndirection = \"up\"\npart      = \"UHF_TRX\"\nband      = \"uhf\""),
         "{after}"
     );
     assert_eq!(format_text("analysis/comm.toml", after).unwrap(), after);

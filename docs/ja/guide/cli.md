@@ -573,6 +573,10 @@ $ fune set analysis.comm.link.s_down.pointing_loss "1.5 dB" --dry-run
 +pointing_loss       = { value = 1.5, unit = "dB" }
 ```
 
+`fune set analysis.comm.band.s_band.label "S band"` で帯域に表示名を付けます。
+`fune setting ls` では、その帯域を使う回線に表示名が出ます。`--band` には帯域 ID を渡します。
+`fune report export` の回線バジェットの表では、帯域の表示名と周波数が出ます。
+
 `fune ground rename|rm` と `fune link rename|rm` は、参照（解析が使う地上局の一覧、ダウンリンクの選択、要求のチェック）を整合させます。要求のチェックが参照しているリンクや地上局の削除は、拒否されます。
 
 ```console

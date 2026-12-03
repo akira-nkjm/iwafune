@@ -251,6 +251,16 @@ fn check_comm(ctx: &mut Ctx) {
             format!("Ground station `{station}` (conditions/ground/)"),
         );
     }
+    let band_ids = design.comm_band_ids();
+    for (id, band) in &c.bands {
+        if band.label.is_some() && !band_ids.contains(id.as_str()) {
+            s.warning(
+                &["band", id, "label"],
+                "ref.band",
+                format!("No ground station has performance for band `{id}`"),
+            );
+        }
+    }
     for (name, link) in &c.links {
         check_link(&mut s, design, &c.stations, name, link);
     }

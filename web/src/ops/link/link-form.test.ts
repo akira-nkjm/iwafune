@@ -36,14 +36,17 @@ describe("回線の欄 → fune link add の引数", () => {
       tree: [{ ...fixture.tree[0], id: "UHF_TRX", label: "UHF transceiver" } as never],
       add_choices: {
         transceivers: ["STX", "UHF_TRX"],
-        bands: ["s_band", "uhf"],
+        bands: [
+          { value: "s_band", label: "S band", label_en: null },
+          { value: "uhf", label: "uhf", label_en: null },
+        ],
         thermal_cases: [],
       },
     };
     expect(transceiverOptions(design).map((o) => o.value)).toEqual(["STX", "UHF_TRX"]);
     expect(transceiverOptions(design)[0]?.label).toBe("STX");
     expect(bandOptions(design.add_choices)).toEqual([
-      { value: "s_band", label: "s_band" },
+      { value: "s_band", label: "S band (s_band)" },
       { value: "uhf", label: "uhf" },
     ]);
   });
@@ -55,6 +58,7 @@ describe("開いた回線の直し", () => {
     direction: "down",
     part: "STX",
     band: "s_band",
+    band_name: "S band",
     file: "analysis/comm.toml",
     group: "analysis.comm.link.s_down",
   };

@@ -33,7 +33,7 @@ pub(super) fn build(ctx: &Ctx, out: &mut Out) -> Result<()> {
     };
     for (inp, res) in input.links.iter().zip(&output.links) {
         let subject = format!("{}@{}", inp.name, inp.station);
-        let scenario = scenario(ctx.lang, inp);
+        let scenario = scenario(ctx, inp);
         let verdict = verdict_of(&run.result, &subject);
         out.tables.push(input_table(ctx, inp, &subject, &scenario));
         out.tables
@@ -43,10 +43,18 @@ pub(super) fn build(ctx: &Ctx, out: &mut Out) -> Result<()> {
 }
 
 /// 題に入れる場面（回線・向き・地上局・周波数）。
-fn scenario(lang: ReportLang, link: &LinkBudgetLink) -> String {
-    let direction = direction_label(lang, link.direction);
-    let band = display(link.rf.frequency.value(), "Frequency");
-    format!("{} ({direction}) @ {}, {band}", link.name, link.station)
+fn scenario(ctx: &Ctx, link: &LinkBudgetLink) -> String {
+    let direction = direction_label(ctx.lang, link.direction);
+    let frequency = display(link.rf.frequency.value(), "Frequency");
+    let design = &ctx.snapshot().design;
+    let band = design
+        .analysis
+        .comm
+        .as_ref()
+        .and_then(|comm| comm.links.get(&link.name))
+        .map(|setting| fune_model::display_name::band_name(design, &setting.band));
+    let radio = band.map_or_else(|| frequency.clone(), |band| format!("{band}, {frequency}"));
+    format!("{} ({direction}) @ {}, {radio}", link.name, link.station)
 }
 
 /// 回線の向きの表示名。語彙は解析の表示名（`analysis::labels`）のもので、英語は文中に置くので小文字にする。

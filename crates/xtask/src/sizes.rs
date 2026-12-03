@@ -1,7 +1,7 @@
 //! 大きさの警告（CONTRIBUTING.md の目安: 1 ファイル 400 行・1 関数 60 行）。エラーにはせず、`warning:` として出すだけ。
 //!
 //! - ファイル: 400 行を超える Rust / TS（生成物と係数表は除く）。
-//! - 関数: 60 行を超える Rust の関数（テスト以外のコード。データの表と NRLMSISE の移植は [`LONG_FN_EXEMPT`] で除く）。
+//! - 関数: 60 行を超える Rust の関数（テスト以外のコード。データの表・NRLMSISE の移植・Op の網羅的な振り分けは [`LONG_FN_EXEMPT`] で除く）。
 
 use crate::scan::{function_lengths, production_text};
 use std::path::{Path, PathBuf};
@@ -32,6 +32,10 @@ const LONG_FN_EXEMPT: &[(&str, &str)] = &[
     (
         "crates/xtask/src/single_home/rules",
         "data tables of the single-home rules (one entry per rule)",
+    ),
+    (
+        "crates/app/ops/src/plan/dispatch.rs",
+        "the exhaustive dispatch of every Op variant to the module that interprets it (one arm per variant, no catch-all, so a new variant fails to compile until it is routed)",
     ),
 ];
 

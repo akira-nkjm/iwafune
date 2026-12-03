@@ -1,24 +1,10 @@
 //! 部品の置き先（グループ・組立品）の解釈。親の連鎖（`under`）つきの指定から `parts/` の下のディレクトリの列を作る。
 
+use super::ids::new_node_id;
 use crate::error::OpError;
 use fune_model::Design;
 use fune_model::design::NodeRef;
-use fune_model::id::{clash, validate_node_id};
 use fune_store::layout::dirs_for_parent;
-
-/// 新しいノード（部品・グループ）の ID として使えるか（規則と、大文字小文字を無視した一意性 `id::clash`）。
-pub(super) fn new_node_id(design: &Design, id: &str) -> Result<(), OpError> {
-    validate_node_id(id).map_err(|e| OpError::invalid(e.to_string()))?;
-    let nodes = design
-        .parts
-        .keys()
-        .map(|k| k.as_str())
-        .chain(design.groups.keys().map(|k| k.as_str()));
-    if clash(nodes, id).is_some() {
-        return Err(OpError::exists(format!("ID `{id}`")));
-    }
-    Ok(())
-}
 
 /// 置き先の指定 → (置き先の既存のノードの連鎖, `parts/` の下のディレクトリの列)。
 /// `under` が空なら従来どおり（`to` が既存ならそこ、無ければ最上位に作るグループ）。

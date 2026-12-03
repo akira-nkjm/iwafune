@@ -1,11 +1,13 @@
+import { useQuery } from "@tanstack/react-query";
 import { AnalysisCard } from "@/analysis/AnalysisCard";
 import { AnalysisKpis } from "@/analysis/AnalysisKpis";
 import { ResultTable } from "@/analysis/ResultTable";
 import { analysisOutput } from "@/api/analysis-output";
-import { useAnalyses, useConditionAnalyses, useDesign } from "@/api/queries";
+import { q, useAnalyses, useConditionAnalyses, useDesign } from "@/api/queries";
 import type { GroundStationView, SettingView } from "@/api/types";
 import { SettingsTable } from "@/features/project/SettingsTable";
 import { useT } from "@/i18n";
+import { analysisTitle } from "@/i18n/analysis-names";
 import { Empty } from "@/kit/feedback/Empty";
 import { SkeletonPanel } from "@/kit/feedback/Loading";
 import { QueryState } from "@/kit/feedback/QueryState";
@@ -23,7 +25,9 @@ export function OrbitPage() {
   const t = useT();
   const m = t.conditions;
   const design = useDesign();
-  const [vis] = useAnalyses(["comm.visibility"], null);
+  const visibilityId = "comm.visibility";
+  const [vis] = useAnalyses([visibilityId], null);
+  const entry = useQuery(q.analyses()).data?.find((e) => e.info.id === visibilityId);
   const d = design.data;
   const stations = analysisOutput(vis?.result, "comm.visibility")?.stations ?? [];
   return (
@@ -49,16 +53,20 @@ export function OrbitPage() {
         </QueryState>
         <OrbitAnalyses />
         {stations.length > 0 && (
-          <TablePanel title={m.visibilityPerStation} caption="comm.visibility">
+          <TablePanel
+            title={m.visibilityPerStation}
+            caption={analysisTitle(entry?.info, visibilityId)}
+          >
             <ResultTable
               rows={stations}
               at={["stations"]}
               dims={vis?.result?.dims}
               labels={vis?.result?.labels}
+              columns={vis?.result?.table_columns}
             />
           </TablePanel>
         )}
-        {vis && <AnalysisCard state={vis} entry={undefined} design={d} />}
+        {vis && <AnalysisCard state={vis} entry={entry} design={d} />}
       </PageBody>
     </>
   );

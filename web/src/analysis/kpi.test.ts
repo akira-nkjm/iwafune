@@ -46,6 +46,7 @@ const result = (id: string, kpis: KpiView[]): AnalysisRunResult => ({
   input: null,
   output: {},
   dims: {},
+  table_columns: {},
   labels: {},
   missing: [],
   error: null,
