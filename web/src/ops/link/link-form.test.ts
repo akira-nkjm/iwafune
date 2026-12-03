@@ -15,7 +15,13 @@ import {
 } from "./link-form";
 
 describe("回線の欄 → fune link add の引数", () => {
-  const full = { id: " x_up ", direction: "up", part: "UHF_TRX", band: "uhf" };
+  const full = {
+    id: " x_up ",
+    direction: "up",
+    part: "UHF_TRX",
+    band: "uhf",
+    data_rate: " 64 kbit/s ",
+  };
 
   it("4 つの欄が揃うまでは送らず、揃ったら打った文字列をそのまま渡す（読むのは service）", () => {
     expect(linkAddCommand(emptyLink())).toBeNull();
@@ -59,6 +65,8 @@ describe("開いた回線の直し", () => {
     part: "STX",
     band: "s_band",
     band_name: "S band",
+    data_rate: null,
+    data_rate_override: null,
     file: "analysis/comm.toml",
     group: "analysis.comm.link.s_down",
   };
@@ -70,6 +78,7 @@ describe("開いた回線の直し", () => {
       direction: "down",
       part: "STX",
       band: "s_band",
+      data_rate: "",
     });
   });
 
@@ -101,7 +110,21 @@ describe("開いた回線の直し", () => {
     expect(linkEditOps(view, { ...linkFields(view), id: "s_dl" }, [null, null, null])).toEqual([
       { op: "rename_comm_link", id: "s_down", to: "s_dl" },
     ]);
-    expect(LINK_FIELDS).toEqual(["direction", "part", "band"]);
+    expect(LINK_FIELDS).toEqual(["direction", "part", "band", "data_rate"]);
+  });
+
+  it("回線のレートを書き、空欄に戻すと上書きを消す", () => {
+    const path = "analysis.comm.link.s_down.data_rate";
+    const draft = { ...linkFields(view), data_rate: " 64 kbit/s " };
+    expect(linkFieldText(view, draft, "data_rate")).toMatchObject({
+      path,
+      value: "64 kbit/s",
+    });
+    expect(linkEditOps(view, draft, [null, null, null, null])).toBeNull();
+
+    const overridden = { ...view, data_rate_override: "64 kbit/s" };
+    expect(linkFieldText(overridden, linkFields(overridden), "data_rate")).toBeNull();
+    expect(linkEditOps(overridden, { ...draft, data_rate: " " }, [])).toEqual([set(path)]);
   });
 
   it("選択肢に無い今の値は、黙って変えないよう先頭に足す", () => {

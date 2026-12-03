@@ -93,6 +93,8 @@ const link: LinkView = {
   part: "STX",
   band: "s_band",
   band_name: "S band",
+  data_rate: null,
+  data_rate_override: null,
   file: "analysis/comm.toml",
   group: "analysis.comm.link.s_down",
 };
@@ -112,4 +114,13 @@ it("送受信機でなくなった部品の値も、選択肢の先頭に残す"
     <LinkDialog design={design} editing={{ ...link, part: "OLD_PART" }} onOpenChange={() => {}} />,
   );
   expect(html).toContain(">OLD_PART</option>");
+});
+
+it("データレートの欄に回線の上書きを表示し、送受信機の値を使うときは空欄にする", () => {
+  const render = (editing: LinkView) =>
+    renderToStaticMarkup(<LinkDialog design={design} editing={editing} onOpenChange={() => {}} />);
+  expect(render(link)).toMatch(/<input[^>]*id="link-data-rate"[^>]*value=""/);
+  expect(render({ ...link, data_rate_override: "64 kbit/s" })).toMatch(
+    /<input[^>]*id="link-data-rate"[^>]*value="64 kbit\/s"/,
+  );
 });

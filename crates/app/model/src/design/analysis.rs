@@ -287,6 +287,9 @@ pub struct CommLinkSettings {
     pub part: String,
     /// 地上局側の帯域（`conditions/ground/<ID>.toml` の `[link.<名前>]`）
     pub band: String,
+    /// 回線のデータレート（省略すると向きに応じた送受信機の属性を使う）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_rate: Option<Quantity>,
     /// 衛星側のアンテナ（部品 ID。省略すると送受信機の `antenna_gain` を使う）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antenna: Option<String>,

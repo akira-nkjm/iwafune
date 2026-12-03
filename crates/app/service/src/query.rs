@@ -112,7 +112,7 @@ pub fn design_view(ws: &Workspace) -> Result<DesignView> {
         phases: phases::phases(d),
         configurations: configurations::configurations(d),
         stations: ground::stations(d),
-        links: comm_links::links(d),
+        links: comm_links::links(d, &s.resolved),
         add_choices: add_choices::add_choices(d),
         requirements: requirements::requirements(d),
         sources: sources::sources(d),

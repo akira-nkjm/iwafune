@@ -179,6 +179,8 @@ setting_quantities! {
     CDH_RETENTION: Time = Analysis["cdh", "retention"];
     /// 解析開始時点で未送信のデータ量
     COMM_INITIAL_BACKLOG: Information = Analysis["comm", "initial_backlog"];
+    /// 回線のデータレート
+    COMM_DATA_RATE: DataRate = Analysis["comm", "link", ANY, "data_rate"];
     /// 所要 Eb/N0（`[link.<回線>]`。dB）
     COMM_EBN0_REQUIRED: Dimensionless = Analysis["comm", "link", ANY, "ebn0_required"];
     /// 指向損失

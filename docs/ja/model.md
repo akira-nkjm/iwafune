@@ -1122,6 +1122,8 @@ default_case = "hot_imaging"
 `verify.check = "margin"`（すべてのリンクと局）、`"margin:<link>"`（そのリンクのすべての局）、または `"margin:<link>@<station>"`（1 つの組）です。組を覆う最も厳しいものがその組に適用され、
 何も無ければ、解析の既定（3 dB）が適用されます。`comm.data_throughput` は、ダウンリンクの局のうち最も厳しいマージンを使います。`ebn0_required` はリンクの設定のままです。変調と BER から決まる設計の値だからです。
 
+- `data_rate`（任意。リンクごと）は正のデータレートです。`{ value = 64.0, unit = "kbit/s" }` のように書きます。
+  省略時は下りに送受信機の `data_rate_down`、上りに `data_rate_up` を使います。`fune check` は単位、次元、値を検査します。
 - `data_downlink`（任意）は1 日のデータ量（`comm.data_throughput`）に数えるレートのダウンリンクを名指します。省略すると、名前順の最初のダウンリンクを使います。
   ほかのダウンリンクは数えず、解析はその名前を通知として報告します。`check` は、名前がリンクでなければエラー（`ref.link`）、リンクがダウンリンクでなければエラー（`setting.link_direction`）を報告します。
 - `usable_pass_fraction`（任意、0 から 1）は、パスのうちデータの送信に使える割合です。解析の既定値は 1 です。
@@ -1147,7 +1149,7 @@ band      = "s_band"
 リンクは、`fune set` で 1 つのフィールドずつ作ることはできません。`direction`、`part`、`band` の無いリンクは読み込めないからです。リンクには専用の Op があります（すべて Op を通るので、手でファイルを書く必要はありません）。
 
 - `fune link add <name> --direction down|up --part <part> --band <band>`（Op は `create_comm_link`。GUI は入力した文字列を `{ "command": "link_add", … }` として `POST /ops/from_command` に送ります）は、
-  その 3 つのキーだけで `[link.<name>]` を書きます（必要なら `analysis/comm.toml` を作ります）。残りは `fune set analysis.comm.link.<name>.<key> …` で設定します。
+  必須のキーと、`--data-rate "64 kbit/s"` があれば `data_rate` を `[link.<name>]` に書きます（必要なら `analysis/comm.toml` を作ります）。残りは `fune set analysis.comm.link.<name>.<key> …` で設定します。
   名前は ID の規則に従い、既存のリンクと衝突してはいけません（大文字小文字の違いだけでも衝突します）。存在しない部品は最終検査で拒否され（`ref.part`）、挙げられた局が持たないバンドは警告だけです（`ref.band`）。
 - `fune link rename <name> <new>`（Op は `rename_comm_link`）は、テーブルの名前を変え、`data_downlink` と、そのリンクを名指す要求の `verify.check`
   （`margin:<link>`、`margin:<link>@<station>`、`pfd:<link>`、`pfd:<link>@<station>`）を書き換えます。キーの形式は解析のもので、`sat-checkkey` クレートで 1 度だけ定義され、解析（キーの構築）と `Verification::{check_names, check_with_renamed}`（キーの中の名前の読み取りと書き換え）の両方が使います。

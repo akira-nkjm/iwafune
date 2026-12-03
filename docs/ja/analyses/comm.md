@@ -38,7 +38,7 @@
 
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| 周波数、ビットレート | $f,R$ | Hz, bit/s | 送受信機の `frequency_*`, `data_rate_*` | 必須 |
+| 周波数、ビットレート | $f,R$ | Hz, bit/s | 周波数は送受信機の `frequency_*`。レートは `link.data_rate` | レートの省略時は下りに `data_rate_down`、上りに `data_rate_up` |
 | 送信電力 | $P_\mathrm{tx}$ | W | 下り: 送受信機の `tx_power`。上り: `band.tx_power` | 必須 |
 | アンテナ利得 | $G_\mathrm{tx},G_\mathrm{rx}$ | dBi | 衛星側: `antenna_gain`。地上側: `band.antenna_gain` | 必須 |
 | 給電損失 | $L_\mathrm{tx},L_\mathrm{rx}$ | dB | `link.line_loss`, `band.line_loss` | 0 |
@@ -127,11 +127,12 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 
 - 斜距離は平均高度と 1 つのマスク角で求めます。離心率と地球の扁平は見ません。
 - 地球周回以外の距離は、局ではなく地球の中心までです。極値はサンプルの極値です。
+- 周波数は送受信機の属性で設定します。
 - 大気や降雨の変動、アンテナの追尾、干渉、太陽付近での雑音の上昇は対象外です。
 
 ### 検証とソース
 
-手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
+`comm_link_rate.rs` は同じ送受信機の回線で、レート比による余裕の差を手計算と比べます。手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
 
 ## comm.visibility 地上局の可視
 
@@ -228,7 +229,7 @@ m_\mathrm{occ}=\frac{d_\mathrm{seg}-R_\mathrm{b}}{d_\mathrm{b}}
 
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| ダウンリンクのレート、無線設定 | $R$ | bit/s | `analysis.comm.data_downlink` が link を指名する。送受信機の `data_rate_down` と、[回線設計](#commlink_budget-回線設計)の無線設定 | 名前順で最初の下り |
+| ダウンリンクのレート、無線設定 | $R$ | bit/s | `analysis.comm.data_downlink` が link を指名する。選んだ回線の `data_rate`（省略時は送受信機の `data_rate_down`）と、[回線設計](#commlink_budget-回線設計)の無線設定 | 名前順で最初の下り |
 | 要求リンク余裕 | $M_\mathrm{req}$ | dB | 下りの帯域を持つ局の `margin` 基準のうち最も厳しいもの | 3 |
 | 探索窓 | $T,\Delta t$ | s | 可視と同じ | 可視と同じ |
 | 1 日の生成量 | $G$ | bit/day | `cdh.data_budget` の `total_per_day` | 計算できること |
@@ -291,13 +292,14 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 
 ### 限界
 
+- 送信量には選んだダウンリンクを使います。次の段階では、データの種類をダウンリンクに割り当てて複数の回線を評価します。
 - 生成は一様で、下りのレートは一定です。レート適応と局の運用計画はモデル化していません。
 - 成立の判定は局ごとに 1 つの仰角のしきい値で行います。
 - 模擬した待ちデータはストレージ容量で制限しません。要求に上限があるとき、`storage` 判定はその上限と模擬した最大未送信量を比べます。`cdh.data_budget` は、1 日の平均生成量から指定期間の保持量を見積もります。
 
 ### 検証とソース
 
-`data_throughput/tests.rs` の `backlog_hand_calculation` と `capacity_is_rate_times_assigned_time` は待ちデータと送信可能量を手計算と比べ、成立する仰角そのものは `comm/link.rs` の `min_elevation_uses_the_central_body_radius` が確かめます。実装は[送信量](../../../crates/lib/analysis/src/comm/data_throughput.rs)、[成立](../../../crates/lib/analysis/src/comm/data_throughput/closure.rs)、[待ちデータの推移](../../../crates/lib/analysis/src/comm/data_throughput/backlog.rs)です。
+`comm_link_rate.rs` は指定した回線のレートから求めた送信量を手計算と比べます。`data_throughput/tests.rs` の `backlog_hand_calculation` と `capacity_is_rate_times_assigned_time` は待ちデータと送信可能量を手計算と比べ、成立する仰角そのものは `comm/link.rs` の `min_elevation_uses_the_central_body_radius` が確かめます。実装は[送信量](../../../crates/lib/analysis/src/comm/data_throughput.rs)、[成立](../../../crates/lib/analysis/src/comm/data_throughput/closure.rs)、[待ちデータの推移](../../../crates/lib/analysis/src/comm/data_throughput/backlog.rs)です。
 
 ## cdh.data_budget データ量とストレージ
 

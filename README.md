@@ -181,7 +181,7 @@ and refuses (exit code 3) if you edited it, unless you pass `--force`.
 ## Analyses
 
 `fune analyze ls` lists the analyses of your version. Each takes typed SI inputs built from the design and returns key numbers and verdicts.
-The areas are AOCS, C&DH, communications, orbit (including radiation), power, propulsion, structure and thermal. Propulsion compares thruster use with ratings and includes assigned reaction-control unloading propellant in tank volume checks.
+The areas are AOCS, C&DH, communications, orbit (including radiation), power, propulsion, structure and thermal. Communication analyses use link-specific data rates when configured. Propulsion compares thruster use with ratings and includes assigned reaction-control unloading propellant in tank volume checks.
 [docs/analyses/index.md](docs/analyses/index.md) lists every analysis with a page for each area: the questions it answers, its inputs, formulas, verdict rules and checks.
 
 ## Working in a team

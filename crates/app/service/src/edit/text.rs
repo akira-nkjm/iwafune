@@ -8,6 +8,7 @@
 use crate::error::{Result, ServiceError};
 use crate::preview::snapshot_with;
 use crate::workspace::Workspace;
+use fune_model::design::setting_dims::{COMM_DATA_RATE, pattern_matches};
 use fune_model::design::setting_lists::list_field_shape;
 use fune_model::design::{CommBandSettings, Maturity, NetKind, PartField, PartFieldName};
 use fune_model::path::{ParamPath, SettingPath, parse};
@@ -172,6 +173,9 @@ pub fn maturity(text: &str) -> Result<Maturity> {
 
 /// 設定の値。今の値（`Design::setting`）の型に合わせ、書かれていなければ文字列から推し量る（`setting_from_text`）。
 fn setting_value(ws: &Workspace, path: &SettingPath, text: &SetText) -> Result<SettingValue> {
+    if pattern_matches(COMM_DATA_RATE.scope, COMM_DATA_RATE.pattern, path) {
+        return quantity_from_text(&text.value).map(SettingValue::Quantity);
+    }
     let snapshot = snapshot_with(ws, &text.ops)?;
     let like = snapshot
         .design

@@ -14,6 +14,7 @@ pub fn link(c: &LinkCmd) -> anyhow::Result<(Op, &EditOpts)> {
                 direction: a.direction.clone(),
                 part: a.part.clone(),
                 band: a.band.clone(),
+                data_rate: a.data_rate.clone(),
             })?,
             &a.edit,
         ),

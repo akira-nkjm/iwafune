@@ -8,6 +8,7 @@ use ts_rs::TS;
 /// 前後の空白は除く。向きは `down` / `up`。部品・帯域の実在は適用のときの検査が見る。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(default)]
+#[ts(optional_fields = nullable)]
 pub struct LinkAddText {
     pub id: String,
     /// `down`（下り）か `up`（上り）
@@ -16,6 +17,8 @@ pub struct LinkAddText {
     pub part: String,
     /// 地上局側の帯域（`conditions/ground/<ID>.toml` の `[link.<帯域>]`）
     pub band: String,
+    /// 回線のデータレート（単位付きの文字列）
+    pub data_rate: Option<String>,
 }
 
 /// `fune catalog source add-local <名前> --path <ディレクトリ>` の引数（fune.toml にこのプロジェクトの中のカタログを足す）。
