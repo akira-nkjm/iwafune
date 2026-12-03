@@ -34,6 +34,7 @@ fn create(id: &str) -> Op {
         direction: LinkDirection::Up,
         part: "UHF_TRX".into(),
         band: "uhf".into(),
+        data_rate: None,
     }
 }
 
@@ -129,6 +130,7 @@ fn create_refuses_duplicates_bad_names_and_unknown_parts_or_bands() {
         direction: LinkDirection::Down,
         part: part.into(),
         band: band.into(),
+        data_rate: None,
     };
     // 無い部品は最後の検査（`ref.part`）が拒む。空の部品・帯域は拒む
     match plan(&snap, &[with("NOPE", "uhf")]) {

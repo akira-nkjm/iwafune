@@ -2,17 +2,14 @@
 
 use super::defs::{AttributeDef, KindDef, NetKind};
 use super::net::Net;
+pub use crate::catalog_ref::CatalogRef;
 use crate::enum_text::enum_text;
 pub use crate::field_names::{CatalogFieldName, PartFieldName};
 use crate::id::Id;
-pub use crate::path::{catalog_ref, split_catalog_ref};
-use crate::value::{Authored, Quaternion, Value, Vector3};
+use crate::value::{Authored, Quantity, Quaternion, Value, Vector3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
-
-/// カタログ品の参照（`<カタログ名>/<ID>`。例: `"local/rw_10mNms"`）。
-pub type CatalogRef = String;
 
 /// 製品ツリーのノード。Group と Part の ID は同じ名前空間で一意。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -68,6 +65,41 @@ pub struct Mount {
     pub on: Id<Part>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub load: Option<MountLoad>,
+}
+
+/// 部品を保持する接続の許容荷重。力は締結 1 本あたり、モーメントは接続全体。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(default, deny_unknown_fields)]
+#[ts(optional_fields = nullable)]
+pub struct MountLoad {
+    pub fastener_count: Option<u32>,
+    pub allowable_shear: Option<Quantity>,
+    pub allowable_tension: Option<Quantity>,
+    pub allowable_moment: Option<Quantity>,
+    pub ultimate_shear: Option<Quantity>,
+    pub ultimate_tension: Option<Quantity>,
+    pub ultimate_moment: Option<Quantity>,
+}
+
+impl MountLoad {
+    /// 許容値のファイルでの名前、次元、値を正規の順で返す。
+    pub fn allowables(&self) -> [(&'static str, &'static str, Option<&Quantity>); 6] {
+        [
+            ("allowable_shear", "Force", self.allowable_shear.as_ref()),
+            (
+                "allowable_tension",
+                "Force",
+                self.allowable_tension.as_ref(),
+            ),
+            ("allowable_moment", "Torque", self.allowable_moment.as_ref()),
+            ("ultimate_shear", "Force", self.ultimate_shear.as_ref()),
+            ("ultimate_tension", "Force", self.ultimate_tension.as_ref()),
+            ("ultimate_moment", "Torque", self.ultimate_moment.as_ref()),
+        ]
+    }
 }
 
 /// 親の座標系に対する相対位置・姿勢。`orientation` は子の座標系のベクトルを親の座標系へ回す回転。

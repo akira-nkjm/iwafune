@@ -5,7 +5,9 @@
 use super::common::Built;
 use crate::args::{AcknowledgedCmd, EditOpts, ModeCmd, PartCmd, SequenceCmd, SettingCmd, ViewCmd};
 use fune_service::Workspace;
-use fune_service::dto::{JointText, ModeCellText, ModeSetText, Op, PlaceText, ViewNodePos};
+use fune_service::dto::{
+    JointText, ModeCellText, ModeSetText, MountLoadText, Op, PlaceText, ViewNodePos,
+};
 use fune_service::edit::{self, SetText, UnsetText};
 use std::collections::BTreeMap;
 
@@ -67,6 +69,20 @@ pub fn part(c: &PartCmd) -> Built<'_> {
         ),
         PartCmd::Place(p) => (place_op(p)?, &p.edit),
         PartCmd::Point(p) => (super::common::point_op(p)?, &p.edit),
+        PartCmd::MountLoad(m) => (
+            edit::mount_load_op(&MountLoadText {
+                part: m.id.clone(),
+                rm: m.rm,
+                fastener_count: m.fastener_count.clone(),
+                allowable_shear: m.allowable_shear.clone(),
+                allowable_tension: m.allowable_tension.clone(),
+                allowable_moment: m.allowable_moment.clone(),
+                ultimate_shear: m.ultimate_shear.clone(),
+                ultimate_tension: m.ultimate_tension.clone(),
+                ultimate_moment: m.ultimate_moment.clone(),
+            })?,
+            &m.edit,
+        ),
         PartCmd::Joint(j) => (joint_op(j)?, &j.edit),
         PartCmd::Ls { .. } | PartCmd::Show { .. } => return Ok(None),
     };

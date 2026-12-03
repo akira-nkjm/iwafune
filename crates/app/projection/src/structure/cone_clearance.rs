@@ -6,7 +6,7 @@
 //! （形態を選べば、その配置で判定する）。軸や半頂角が読めない担い手は、不足入力にせず、そのまま解析へ渡して理由つきで一覧に残す。
 
 use super::acknowledged::acknowledgements;
-use super::body_boxes::{boxes, placed};
+use crate::body_boxes::{boxes, placed};
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::parts::{SENSOR_ROLES, direction_body};

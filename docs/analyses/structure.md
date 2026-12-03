@@ -114,7 +114,7 @@ For `BUS_FRAME` the offset is $\mathbf d=(-0.001616,-0.009822,-0.003231)$ m. For
 
 ### Verification and source
 
-`mass_properties.rs` tests a single box, two point masses (parallel axis), nonzero products of inertia, a rotated box that swaps axes, the principal axes of a rotated rod, and count scaling with the mass check, all against hand results. Source: [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs), [projection](../../crates/app/projection/src/structure.rs), [symmetric eigenanalysis](../../crates/lib/astro/src/math/eigen.rs).
+`mass_properties.rs` tests a single box, two point masses (parallel axis), nonzero products of inertia, a rotated box that swaps axes, the principal axes of a rotated rod, and count scaling with the mass check, all against hand results. Source: [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs), [projection](../../crates/app/projection/src/mass_geometry.rs), [symmetric eigenanalysis](../../crates/lib/astro/src/math/eigen.rs).
 
 ## structure.external_geometry — External geometry
 
@@ -376,85 +376,66 @@ Run `fune -C target-wt/structure-demo analyze structure.cone_clearance --json` (
 
 ### What it answers
 
-What forces does each mount carry under the specified launch accelerations, and how much margin remains against the entered allowable?
+How much load does each connection carry at launch, and what margin remains against the specified allowables?
 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
-| Part masses, mount tree | Carried mass $M_m$ | Forces $F_a,F_l,F_r$ | `interface:<mount>` |
-| Load factors $n_a,n_l$ | Forces, moment (5) | Moment $B_m$ | |
-| Allowables, safety factor | Margin of safety (5) | Margin $\mathrm{MS}$ | |
+| Dry and loaded masses, mount tree | Subtree mass | Axial, lateral and resultant loads | `interface:<mount>`, `connection:<part>` |
+| Mount points and subtree centres of mass | Bending moment (5) | Interface moment | |
+| Fastener counts, allowables and safety factors | Margin of safety (5) | Per-fastener forces and margins | |
 
 ### Inputs
 
-| Quantity | Symbol | Unit | Design data | Default |
-|---|---|---|---|---|
-| Part mass and mount | $M_i$ | kg | `mass`, `count`, mount parent | No mass omits the part. A root mounts on `LV` |
-| Axial and lateral load factors | $n_a,n_l$ | 1 | `conditions.launch.load_axial`, `conditions.launch.load_lateral` or catalog `launch_load_axial`, `launch_load_lateral` | Required |
-| Yield safety factor | $s$ | 1 | `conditions.launch.safety_factor_yield` | 1.25 |
-| Lateral allowable | $L_l$ | N | `analysis.structure.fastener_allowable` | Optional |
-| Height, axial and moment allowables | $h_i,L_a,L_m$ | m, N, N·m | Library inputs `cg_height`, `allowable_axial`, `allowable_moment` | Not supplied by the projection. Height 0 |
+| Quantity | Unit | Design data and defaults |
+|---|---|---|
+| Part and tank mass | kg | Dry `mass × count` and the tank's effective load from `propulsion.propellant`. The load is a point mass at the tank origin and is counted once per tank record. |
+| Axial and lateral acceleration | g₀ | `conditions.launch.load_axial` and `load_lateral`, then dispenser and launcher catalog `launch_load_axial` and `launch_load_lateral`. Required. |
+| Connection allowables and fastener count | N, N·m, 1 | `[mount.load]` on the carried part. Omitted count assumes a single fastener. `analysis.structure.fastener_allowable` is the default yield shear allowable when neither shear allowable is written. |
+| Launch interface allowables | N, N·m | `launch_allowable_axial`, `launch_allowable_lateral`, `launch_allowable_moment` and corresponding `launch_ultimate_*` values from the selected dispenser or, in its absence, the selected launcher. These are whole-interface allowables. |
+| Safety factors | 1 | `conditions.launch.safety_factor_yield` applies to `allowable_*` and the default shear allowable (default 1.25). `safety_factor_ultimate` applies to `ultimate_*` only (default 1.4). |
 
 ### Equations
 
-The launch accelerations act statically on the masses, and every mount carries all mass above it in the mount tree. The design path compares the single `fastener_allowable` with the whole lateral force of each mount and reads the yield factor as the only active factor. The design's `safety_factor_ultimate` and the material `yield_strength` and `ultimate_strength` do not feed this analysis. With several library cases, the axial and lateral loads use separate maxima over cases and the resultant uses the largest same-case vector length.
-
-![Mount tree of the paddle and panel PANEL_PY with the mass each mount carries](../assets/figures/structure-static-load-tree.svg)
-
-*The mass carried by a mount is the sum of all masses mounted above it. The values are those of the demo.*
-
-$g_0$ is 9.80665 m/s². $M_m$ is the subtree mass in kg at mount $m$, that is, the sum of the carried masses of the parts mounted directly on it. $F_a,F_l$ are axial and lateral force at the mount and $F_r$ the resultant force of part $i$, in N. $B_m$ is the lateral bending moment in N·m from the parts $i$ mounted directly on $m$, with carried masses $M_{i,\mathrm{sub}}$ and supplied heights $h_i$. $n_{a,k},n_{l,k}$ are load factors in case $k$. $L$ is an allowable and $D$ the unfactored demand in matching units. $\mathrm{MS}$ is the dimensionless margin of safety, computed for each supplied allowable with a nonzero load, and the minimum is taken.
+A connection carries its part and all descendants. Let $M_m$ be the carried mass, $g_0=9.80665$ m/s², $n_{a,k}$ and $n_{l,k}$ the case load factors, and $N$ the number of fasteners. The height $h_i$ is the absolute difference in body-axis $Z$ between subtree centre of mass and mount point. For `LV`, the height runs from the body origin to the whole vehicle's launch centre of mass. The reported bending moment of a receiving part sums the modeled connection moments.
 
 ```math
 \begin{aligned}
-F_a&=M_m g_0\max_k|n_{a,k}|,\qquad F_l=M_m g_0\max_k|n_{l,k}|,\\
-F_r&=M_i g_0\max_k\sqrt{n_{a,k}^2+n_{l,k}^2},\qquad
-B_m=g_0\max_k|n_{l,k}|\sum_i M_{i,\mathrm{sub}}h_i,\\
-\mathrm{MS}&=\frac{L}{sD}-1.
+F_a &= M_m g_0\max_k |n_{a,k}|,\quad F_l = M_m g_0\max_k |n_{l,k}|,\\
+F_{r,i} &= M_i g_0\max_k\sqrt{n_{a,k}^2+n_{l,k}^2},\quad
+B_m = g_0\max_k|n_{l,k}|\sum_i M_{i,\mathrm{sub}}h_i,\\
+D_a &= F_a/N,\quad D_l=F_l/N,\quad D_m=B_m,\quad
+\mathrm{MS}=L/(sD)-1.
 \end{aligned}\tag{5}
 ```
 
-The acceleration comes from the conditions first, then the applicable dispenser or launcher value, converted to multiples of $g_0$. Counted masses are accumulated up the mount chain, and a cycle is rejected. The design projection supplies one launch case and no heights.
+The model assumes equal sharing of axial and lateral forces across fasteners. It checks shear, tension and whole-connection moment independently and uses the lowest applicable margin across both allowable bases. Catalog forces use the whole `LV` load directly.
 
 ### Outputs
 
-| Output | Unit | Meaning |
-|---|---|---|
-| `items` | N | Axial, lateral and resultant force per part |
-| `mounts` | kg, N, N·m, 1 | Carried mass, load components, moment and margins |
-| `safety_factor`, `checks` | 1 | Applied factor and interface verdicts |
+| Output | Meaning |
+|---|---|
+| `items` | Axial, lateral and resultant forces in N from each part's launch mass. |
+| `mounts` | Receiving-part totals and individual connection rows identified by `part`. Connection rows include `tension_per_fastener` and `shear_per_fastener`. |
+| `safety_factor`, `safety_factor_ultimate`, `checks` | Yield factor, ultimate factor when used, and check results. |
 
 ### Checks and verdicts
 
-| Check | Margin | Violation | Warning |
-|---|---|---|---|
-| `interface:<mount>` | Minimum $\mathrm{MS}$ | Margin below 0 | — (zero band) |
+A negative margin violates the allowable. A zero corresponding load leaves the margin absent. When no child of a receiving part has `[mount.load]`, the legacy row compares the default shear allowable with the whole lateral force and leaves the internal moment at zero. If any child has mount load data, the receiving row reports totals and the individual rows carry the checks. An internal check with a missing count adds a single-fastener note when it carries **more than 25%** of total launch mass. This note by itself cannot cause a violation.
 
-With no finite margin the check is `ok`. It says "Zero load for all supplied allowable values" when the supplied allowables have zero corresponding load, and "No allowable values" when none are supplied. A mount without an interface entry has no check. In the design path every mount has an entry when `fastener_allowable` is set, and none has one otherwise.
+The `LV` row has no margin or pass/fail verdict when the selected catalog interface gives no allowable. Its check reports the missing allowable and any catalog support type, such as `rails`. The design-wide default no longer applies to `LV`.
 
 ### Worked example
 
-Run `fune -C target-wt/structure-demo analyze structure.static_load --json`. The demo applies 6 and 2 times $g_0$, the factor is 1.25 (the written ultimate factor of 1.4 has no effect) and the allowable is 1500 N. The `PANEL_PY` mount carries `SAP_PY` (0.18 kg plus 0.052 kg of cells), `SP_PY` (0.1 kg) and `SS_PY` (0.035 kg).
-
-| Quantity | Equation | Value |
-|---|---|---|
-| `LV` carried mass | — | 5.548 kg |
-| `LV` $F_l$ | (5) | $5.548\times9.80665\times2=108.8145884$ N |
-| `LV` $\mathrm{MS}$ | (5) | $1500/(1.25\times108.8145884)-1=10.0279331$ |
-| `LV` $F_a$ | (5) | 326.4437652 N (no axial allowable) |
-| `PANEL_PY` carried mass | — | $0.367$ kg |
-| `PANEL_PY` $F_l$ | (5) | $0.367\times9.80665\times2=7.1980811$ N |
-| `PANEL_PY` $\mathrm{MS}$ | (5) | $1500/(1.25\times7.1980811)-1=165.711$ |
+A 1 kg bracket supports a tank of dry mass 2 kg and loaded propellant 2 kg. The bracket and tank origins are 1 m and 3 m along $Z$ from the bracket mount point. At 6 g axial and 2 g lateral, a mount with four fasteners carries 5 kg. Its demand is 73.549875 N in tension and 24.516625 N in shear per fastener. The bending moment is $(1\times1+4\times3)\times2g_0=254.9729$ N·m. An 80 N yield shear allowable gives $80/(1.25\times24.516625)-1\approx1.611$. Ultimate tension and moment allowables of 100 N and 300 N·m with factor 1.5 give margins of approximately −0.094 and −0.216.
 
 ### Limits
 
-- Joint stresses, load sharing among fasteners, material yield or ultimate limits, vibration and buckling are not resolved.
-- The demo allowable is the shear load of one screw, applied to the whole lateral force of a mount.
-- The design projection supplies no moment arms or loaded propellant.
+The scalar moment models lateral acceleration acting through a body-axis height. It omits axial eccentricity, joint stiffness, preload, prying, the distribution of bending within a bolt group, and shear–tension interaction. Material strengths do not imply connection allowables. The launch analyses use tank loads allocated by the propulsion analysis. A propulsion requirement with no assigned tank contributes to the launch-fit mass total, with no location for the static or modal model.
 
 ### Verification and source
 
-`static_load/tests.rs` checks a hand-calculated mount tree and moment (0.6 kg on a 0.4 kg panel on a frame at 7 g and 3 g: 41.19 N, 68.65 N, 29.42 N and 1.471 N·m), a zero-load margin that is absent, with the axial margin $50/(1.25\cdot1\cdot9.80665\cdot2)-1=1.0394$, and rejection of a mount cycle. Source: [quasi-static loads](../../crates/lib/analysis/src/structure/static_load.rs), [projection](../../crates/app/projection/src/structure.rs), [launch values](../../crates/app/projection/src/launch.rs).
+The projection tests check the worked example, the tank mass along the mount chain, catalog allowables and the legacy default. Library tests check the multi-case load envelope, zero-load margins and cycle rejection. [Projection](../../crates/app/projection/src/structure/static_load.rs) · [Static-load analysis](../../crates/lib/analysis/src/structure/static_load.rs).
 
 ## structure.modal_estimate — Natural frequency estimate
 
@@ -480,6 +461,8 @@ What first-mode frequencies follow from idealised panel and cantilever models? W
 | Minimum frequencies | $f_{\mathrm{req}}$ | Hz | `min_frequency_lateral`, `min_frequency_axial` (launcher or dispenser), verification requirements | No check without a limit. Beams only |
 
 ### Equations
+
+Loaded propellant is smeared over the nearest panel on its tank’s mount chain. Frame-mounted tank mass falls outside the local panel model.
 
 The panel is a uniform isotropic thin plate (Kirchhoff theory) with four simply supported edges. Directly mounted part masses are smeared uniformly over its area. The first mode is the lowest out-of-plane mode, one half-wave in each direction, which is Leissa's formula with $m=n=1$. Panel dimensions, modulus and density must be positive and $0\le\nu<0.5$. $D$ is plate flexural rigidity in N·m, $\mu$ areal density in kg/m² and $f_{11}$ the first panel frequency in Hz.
 
@@ -572,7 +555,7 @@ Panel mid-surfaces are modelled with four-node flat shell elements (six DOFs per
 
 *The element used for every panel.*
 
-**Mass and mesh.** The mass matrix is lumped: each shell gives a quarter of its mass to every node with rotary inertia $(m_e/4)t^2/12$, and beam and component masses are translational only. Panels (role `panel`) on a common grid per axis (cells at most $h$) share nodes at edges and T-junctions, so they are rigidly joined. Skewed panels join only where nodes coincide. Parts of role `structure` with a `member_width` become beam members along their box edges. A component mass is tied to the panel named in `analysis.structure.modal.tie`, else the first panel or frame on its mount chain, else the nearest panel, and added to the nodes of the containing element without stiffness.
+**Mass and mesh.** The mass matrix is lumped: each shell gives a quarter of its mass to every node with rotary inertia $(m_e/4)t^2/12$, and beam and component masses are translational only. Panels (role `panel`) on a common grid per axis (cells at most $h$) share nodes at edges and T-junctions, so they are rigidly joined. Skewed panels join only where nodes coincide. Parts of role `structure` with a `member_width` become beam members along their box edges. A component mass is tied to the panel named in `analysis.structure.modal.tie`, else the first panel or frame on its mount chain, else the nearest panel, and added to the nodes of the containing element without stiffness. Loaded propellant is a separate point mass at the tank origin and follows the tank’s attachment. Modal masses exclude growth allowances.
 
 ![Shell-panel grid, frame members and support rails with axial and lateral restraints](../assets/figures/structure-fem.svg)
 
@@ -620,10 +603,10 @@ Run `fune -C target-wt/structure-demo analyze structure.modal_fem --json`. The d
 |---|---|---|
 | DOFs | — | 502 nodes: $502\times6=3012$, 136 fixed, $3012-136=2876$ free |
 | Elements | — | 500 shell elements, 116 beam members on 12 edges of `BUS_FRAME` |
-| Model mass, iterations | — | 5.548 kg, 8 iterations, six modes |
-| Mode 1 | (7) | 145.0441 Hz, local (largest mass fraction 0.00426875, below 0.05) |
-| Mode 2 | (7) | 158.2735 Hz, first lateral, $\eta_X=0.0757410$ |
-| Mode 4 | (7) | 232.7674 Hz, first axial, $\eta_Z=0.0511796$ |
+| Model mass, iterations | — | 5.61521868 kg, 8 iterations, six modes |
+| Mode 1 | (7) | 145.0441 Hz, local (largest mass fraction 0.00421765, below 0.05) |
+| Mode 2 | (7) | 158.2735 Hz, first lateral, $\eta_X=0.0748343$ |
+| Mode 4 | (7) | 232.7674 Hz, first axial, $\eta_Z=0.0505814$ |
 
 ### Limits
 

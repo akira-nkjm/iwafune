@@ -16,4 +16,12 @@ margin_axial: number | null, margin_lateral: number | null, margin_moment: numbe
 /**
  * 3 つの安全余裕のうち最小（許容値が 1 つも無ければ `None`）
  */
-min_margin: number | null, verdict: Verdict, };
+min_margin: number | null, verdict: Verdict | null, 
+/**
+ * 個別の取付を判定する場合の部品。
+ */
+part?: string | null, 
+/**
+ * 締結 1 本の軸方向・横方向の荷重。
+ */
+tension_per_fastener?: number | null, shear_per_fastener?: number | null, };

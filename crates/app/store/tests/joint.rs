@@ -14,6 +14,7 @@ fn part() -> Part {
     let mut p = Part::new("SAP");
     p.kind = Some("structure".into());
     p.mount = Some(Mount {
+        load: None,
         on: "BUS".into(),
         point: Some("HINGE".into()),
     });

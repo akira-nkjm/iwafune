@@ -52,8 +52,12 @@ pub(crate) fn part_row(
         structural: rp.system == Some(fune_model::design::AnalysisSystem::Structure),
         diagnostics: part_diagnostics(diagnostics, &rp.id),
         unset_count: unset_count(rp),
-        catalog: rp.catalog.clone(),
-        candidates: part.map(|p| p.candidates.clone()).unwrap_or_default(),
+        catalog: rp.catalog.as_ref().map(ToString::to_string),
+        candidates: part
+            .into_iter()
+            .flat_map(|p| &p.candidates)
+            .map(ToString::to_string)
+            .collect(),
         count: rp.count,
         redundancy: rp.redundancy,
         maturity: rp.maturity,

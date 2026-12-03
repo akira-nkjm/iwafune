@@ -109,8 +109,8 @@ pub use catalog::{CatalogItemView, CatalogSourceView};
 pub use command::{
     AttrAddText, CaseFromEclipseRequest, CaseFromGeometryRequest, CaseFromSunDistanceRequest,
     CatalogSourceAddText, CommandText, EclipseCaseAt, JointText, KindAddText,
-    ManeuverWindowRequest, ModeCellText, ModeSetText, NetSetText, NetUnsetText, PlaceText,
-    SunDistanceCaseAt, WindowObjective,
+    ManeuverWindowRequest, ModeCellText, ModeSetText, MountLoadText, NetSetText, NetUnsetText,
+    PlaceText, SunDistanceCaseAt, WindowObjective,
 };
 pub use common::{
     CheckReport, DiagnosticCounts, DiagnosticView, ErrorEnvelope, ErrorInfo, QuantityView,
@@ -138,7 +138,7 @@ pub use fune_model::design::{
 };
 pub use fune_model::design::{BudgetKind, SharedCatalogState, SharedCatalogStatus, StateAssign};
 pub use fune_model::design::{FindingKind, LinkDirection, ProjectField};
-pub use fune_model::design::{PartField, RecordKind, RecordValue};
+pub use fune_model::design::{MountLoad, PartField, RecordKind, RecordValue};
 pub use fune_model::design::{ViewEdge, ViewLayout, ViewNode, ViewPortSide};
 pub use fune_model::path::PortRef;
 pub use fune_model::resolve::{Evidence, Origin};

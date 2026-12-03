@@ -18,6 +18,7 @@ pub enum CommandText {
     PartPlace(PlaceText),
     /// `fune part joint <ID> --axis "0 1 0" --law sun_tracking --track "1 0 0" --range "-180 .. 180 deg"`（関節を丸ごと置き換える。`--rm` は `remove`）
     PartJoint(JointText),
+    PartMountLoad(MountLoadText),
     /// `fune mode set <モード> <部品> <状態> --duty tx=0.1`・`fune mode unset <モード> <部品>`。
     /// GUI のモード表は変えたセルをまとめて送り、1 つの `SetModeStates` になる
     ModeSet(ModeSetText),
@@ -63,7 +64,9 @@ pub enum CommandText {
         offset: Option<String>,
     },
     /// `fune sequence rm <名前>`。
-    SequenceRemove { name: String },
+    SequenceRemove {
+        name: String,
+    },
     /// `fune attr add <ID> --dimension … --units …`
     AttrAdd(AttrAddText),
     /// `fune kind add <ID> --states off,on --required mass --port PWR=power`
@@ -88,11 +91,18 @@ pub enum CommandText {
         value: Option<String>,
     },
     /// `fune phase copy-orbit <ID>`（設計の軌道の今の値をフェーズの `[orbit]` へ丸ごと写す。上書きの出発点）
-    PhaseCopyOrbit { phase: String },
+    PhaseCopyOrbit {
+        phase: String,
+    },
     /// `fune phase unset-orbit <ID>`（フェーズの軌道の上書きを丸ごと消す）
-    PhaseUnsetOrbit { phase: String },
+    PhaseUnsetOrbit {
+        phase: String,
+    },
     /// `fune phase unset-law <ID> <モード>`（そのモードの姿勢則の上書きを丸ごと消す）
-    PhaseUnsetLaw { phase: String, mode: String },
+    PhaseUnsetLaw {
+        phase: String,
+        mode: String,
+    },
     /// `fune case set-phase <ケース> <フェーズ>`（`phase` が無ければ `unset-phase` で外す）
     CasePhase {
         case: String,
@@ -194,6 +204,22 @@ pub struct PlaceText {
     /// 省略か空なら部品自身の取付と姿勢
     #[serde(default)]
     pub configuration: Option<String>,
+}
+
+/// 取付の許容荷重を編集する入力（量と員数は利用者の文字列）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(optional_fields = nullable)]
+pub struct MountLoadText {
+    pub part: String,
+    pub rm: bool,
+    pub fastener_count: Option<String>,
+    pub allowable_shear: Option<String>,
+    pub allowable_tension: Option<String>,
+    pub allowable_moment: Option<String>,
+    pub ultimate_shear: Option<String>,
+    pub ultimate_tension: Option<String>,
+    pub ultimate_moment: Option<String>,
 }
 
 /// `fune part joint` の引数（関節を丸ごと置き換える。`remove` なら外す）。

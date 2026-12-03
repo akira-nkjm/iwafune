@@ -2,19 +2,19 @@
 
 use crate::dto::{CatalogItemChange, CatalogItemChangeKind, CatalogValueChange};
 use crate::query::catalog::item_view;
-use fune_model::design::{CatalogItem, Design};
+use fune_model::design::{CatalogItem, CatalogRef, Design};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 前後の設計で、共有カタログの品の変わったもの（ID 順）。
 pub(super) fn between(before: &Design, after: &Design) -> Vec<CatalogItemChange> {
-    let shared = |d: &Design| -> BTreeSet<String> {
+    let shared = |d: &Design| -> BTreeSet<CatalogRef> {
         d.catalog
             .keys()
             .filter(|id| d.shared_catalog_of(id).is_some())
             .cloned()
             .collect()
     };
-    let ids: BTreeSet<String> = shared(before).union(&shared(after)).cloned().collect();
+    let ids: BTreeSet<CatalogRef> = shared(before).union(&shared(after)).cloned().collect();
     ids.into_iter()
         .filter_map(|id| {
             let old = before.catalog.get(&id).map(|i| fields(before, i));
@@ -31,7 +31,11 @@ pub(super) fn between(before: &Design, after: &Design) -> Vec<CatalogItemChange>
                 }
                 (None, None) => return None,
             };
-            Some(CatalogItemChange { id, change, values })
+            Some(CatalogItemChange {
+                id: id.to_string(),
+                change,
+                values,
+            })
         })
         .collect()
 }

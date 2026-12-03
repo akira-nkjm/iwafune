@@ -36,6 +36,9 @@ pub struct LinkAddArgs {
     /// Band of the ground station (`[link.<band>]` in conditions/ground/<ID>.toml)
     #[arg(long)]
     pub band: String,
+    /// Optional data rate with units (for example "64 kbit/s")
+    #[arg(long)]
+    pub data_rate: Option<String>,
     #[command(flatten)]
     pub edit: EditOpts,
 }

@@ -27,8 +27,8 @@
 //! 語彙（[`Referent`]・[`RefSite`]）は `sites`。参照先の種類ごとの組み立ては、このファイル（部品・グループ・ネット・カタログ・地上局・定義）と
 //! `modes`（モード・フェーズ・形態）・`records`（運用のエンティティ）・`views`（図の線）・`checks`（要求の判定のキー）。
 
+use super::CatalogRef;
 use super::{Design, EntityKind, LaunchInterface};
-use crate::path::split_catalog_ref;
 
 mod checks;
 mod modes;
@@ -61,7 +61,7 @@ impl Design {
             Referent::Net(id) => self.net_refs(id),
             Referent::Catalog(reference) => self.catalog_refs(|r| r == reference),
             Referent::CatalogSource(name) => {
-                self.catalog_refs(|r| split_catalog_ref(r).is_some_and(|(s, _)| s == name))
+                self.catalog_refs(|r| CatalogRef::split(r).is_some_and(|(s, _)| s == name))
             }
             Referent::Station(id) => self.station_refs(id),
             Referent::Kind(id) => self.kind_refs(id),

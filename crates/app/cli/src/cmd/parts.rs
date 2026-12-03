@@ -140,6 +140,7 @@ fn part_show(ws: &Workspace, id: &str, req: &PartViewRequest, out: &Out) -> anyh
         t.print();
     }
     print_placement(r, req.configuration.as_deref(), out);
+    print_mount_load(r, out);
     print_joint(r, out);
     if !r.ports.is_empty() {
         let mut t = out.table(&["Port", "Net"]);
@@ -155,6 +156,29 @@ fn part_show(ws: &Workspace, id: &str, req: &PartViewRequest, out: &Out) -> anyh
         eprint!("{}", diag::render(&p.diagnostics, out.color));
     }
     Ok(0)
+}
+
+/// 取付に書かれた締結本数と許容荷重。
+fn print_mount_load(r: &PartRow, out: &Out) {
+    let Some(load) = r.mount.as_ref().and_then(|mount| mount.load.as_ref()) else {
+        return;
+    };
+    let mut t = out.table(&["Mount load", "Value"]);
+    if let Some(count) = load.fastener_count {
+        t.row(vec![
+            C::Text("fastener_count".into()),
+            C::Num(count.to_string()),
+        ]);
+    }
+    for (key, _, quantity) in load.allowables() {
+        if let Some(q) = quantity {
+            t.row(vec![
+                C::Text(key.into()),
+                C::Num(query::quantity_to_text(q)),
+            ]);
+        }
+    }
+    t.print();
 }
 
 /// 関節の表（`[joint]`。書かれたまま）。関節が無ければ出さない。

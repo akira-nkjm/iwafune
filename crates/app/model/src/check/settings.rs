@@ -359,7 +359,7 @@ pub(super) fn check_materials(ctx: &mut Ctx) {
     });
     let items = design.catalog.values().map(|c| {
         let target = Target::Catalog {
-            id: c.id.clone(),
+            id: c.id.to_string(),
             attr: Some(crate::path::AttrPath {
                 attr: "material".to_owned(),
                 state: None,

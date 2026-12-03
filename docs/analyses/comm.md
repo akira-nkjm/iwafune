@@ -38,7 +38,7 @@ For each link and ground station, how much $E_b/N_0$ margin is left at the farth
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Frequency, bit rate | $f,R$ | Hz, bit/s | Transceiver `frequency_*`, `data_rate_*` | required |
+| Frequency, bit rate | $f,R$ | Hz, bit/s | Frequency from transceiver `frequency_*`. Rate from `link.data_rate` | Rate defaults to transceiver `data_rate_down` or `data_rate_up` by direction |
 | Transmit power | $P_\mathrm{tx}$ | W | Downlink: transceiver `tx_power`. Uplink: `band.tx_power` | required |
 | Antenna gain | $G_\mathrm{tx},G_\mathrm{rx}$ | dBi | Spacecraft: `antenna_gain`. Ground: `band.antenna_gain` | required |
 | Feed loss | $L_\mathrm{tx},L_\mathrm{rx}$ | dB | `link.line_loss`, `band.line_loss` | 0 |
@@ -127,11 +127,12 @@ The demo `s_down` (S-band downlink, `TOKYO_GS`): 2 W, 6.5 dBi, 2245 MHz, 2 Mbit/
 
 - The slant range uses the mean altitude and one mask angle. It ignores eccentricity and the oblateness of the Earth.
 - Away from the Earth the distance is to the centre of the Earth, not to the station. The extremes are sampled extremes.
+- Frequency is set on the transceiver.
 - Variable atmospheric and rain loss, antenna tracking, interference and the rise of noise near the Sun are outside the model.
 
 ### Verification and source
 
-`hand_calculated_downlink` in `link_budget/tests.rs` compares a downlink with a hand calculation. The implementation is in the [link equations](../../crates/lib/analysis/src/comm/link.rs) and the [link budget](../../crates/lib/analysis/src/comm/link_budget.rs).
+`comm_link_rate.rs` checks the margin difference from the rate ratio for links sharing a transceiver. `hand_calculated_downlink` in `link_budget/tests.rs` compares a downlink with a hand calculation. The implementation is in the [link equations](../../crates/lib/analysis/src/comm/link.rs) and the [link budget](../../crates/lib/analysis/src/comm/link_budget.rs).
 
 ## comm.visibility — Ground station visibility
 
@@ -228,7 +229,7 @@ Can the selected downlink carry the data that the spacecraft generates in a day,
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Downlink rate, radio settings | $R$ | bit/s | `analysis.comm.data_downlink` names the link; transceiver `data_rate_down` and the radio settings of the [link budget](#commlink_budget--link-budget) | first downlink in name order |
+| Downlink rate, radio settings | $R$ | bit/s | `analysis.comm.data_downlink` names the link; the selected link’s `data_rate` (or transceiver `data_rate_down` if omitted) and the radio settings of the [link budget](#commlink_budget--link-budget) | first downlink in name order |
 | Required link margin | $M_\mathrm{req}$ | dB | Tightest `margin` criterion over the stations that have the downlink band | 3 |
 | Search window | $T,\Delta t$ | s | As in visibility | as in visibility |
 | Daily generation | $G$ | bit/day | `total_per_day` of `cdh.data_budget` | must be computable |
@@ -291,13 +292,14 @@ The rate in contact (2 Mbit/s) is above the generation rate (256160 bit/s), but 
 
 ### Limits
 
+- Capacity comes from the selected downlink. Assigning data types to downlinks and evaluating capacity across those links is a next step.
 - Generation is uniform and the downlink rate is constant. Rate adaptation and station scheduling are not modelled.
 - Closure is judged at one elevation threshold per station.
 - The simulated queue is not limited by the storage capacity. If the requirement supplies a capacity, the `storage` check compares it with the largest simulated backlog. The retention estimate in `cdh.data_budget` uses average daily generation over a specified duration.
 
 ### Verification and source
 
-`backlog_hand_calculation` and `capacity_is_rate_times_assigned_time` in `data_throughput/tests.rs` check the queue and the capacity by hand, and `min_elevation_uses_the_central_body_radius` in `comm/link.rs` checks the closure elevation. The implementation is in [throughput](../../crates/lib/analysis/src/comm/data_throughput.rs), [closure](../../crates/lib/analysis/src/comm/data_throughput/closure.rs) and [queue evolution](../../crates/lib/analysis/src/comm/data_throughput/backlog.rs).
+`comm_link_rate.rs` checks the volume downlinked using the named link’s rate. `backlog_hand_calculation` and `capacity_is_rate_times_assigned_time` in `data_throughput/tests.rs` check the queue and the capacity by hand, and `min_elevation_uses_the_central_body_radius` in `comm/link.rs` checks the closure elevation. The implementation is in [throughput](../../crates/lib/analysis/src/comm/data_throughput.rs), [closure](../../crates/lib/analysis/src/comm/data_throughput/closure.rs) and [queue evolution](../../crates/lib/analysis/src/comm/data_throughput/backlog.rs).
 
 ## cdh.data_budget — Data volume and storage
 

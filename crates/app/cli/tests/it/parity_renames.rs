@@ -113,12 +113,14 @@ fn comm_link_add_rename_remove_match_cli() {
             "UHF_TRX",
             "--band",
             "uhf",
+            "--data-rate",
+            "64 kbit/s",
         ],
     );
     http_command(
         &rt,
         &http_root,
-        json!({ "command": "link_add", "id": " x_up ", "direction": "up", "part": "UHF_TRX ", "band": " uhf" }),
+        json!({ "command": "link_add", "id": " x_up ", "direction": "up", "part": "UHF_TRX ", "band": " uhf", "data_rate": " 64 kbit/s " }),
     );
     assert_same_files(&cli_root, &http_root, "link add");
     run_cli(&cli_root, &["fmt", "--check"]);

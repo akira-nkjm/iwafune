@@ -10,6 +10,7 @@ pub use sourced::{MAX_HEADER_DEPTH, hide_empty_header, is_sourced, lay_out, spre
 /// 整数のまま書くキー（ID・員数・回数・フェーズの並び順 `order`・日付の探索の格子の点の数・板の升の数 `u`・`v`）。
 pub const INTEGER_KEYS: &[&str] = &[
     "count",
+    "fastener_count",
     "active",
     "cores",
     "schema",

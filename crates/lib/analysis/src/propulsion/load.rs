@@ -21,14 +21,18 @@ pub enum LoadBasis {
 
 /// 書いた搭載量の合計 [kg]（書いたタンクが 1 つも無ければ `None`。書いてないタンクは 0 として数える）。
 pub(super) fn written_total_kg(input: &PropulsionInput) -> Option<f64> {
-    input.tanks.iter().any(|t| t.loaded.is_some()).then(|| {
-        input
-            .tanks
-            .iter()
-            .filter_map(|t| t.loaded)
-            .map(|m| m.value())
-            .sum()
-    })
+    written_total(input.tanks.iter().filter_map(|t| t.loaded)).map(sat_units::typed::Qty::value)
+}
+
+/// 書いた搭載量の合計。値のないタンクは含めない。
+pub fn written_total(
+    loads: impl Iterator<Item = sat_units::typed::Qty<sat_units::typed::Mass>>,
+) -> Option<sat_units::typed::Qty<sat_units::typed::Mass>> {
+    let mut loads = loads.peekable();
+    loads.peek()?;
+    Some(sat_units::typed::Qty::from_raw(
+        loads.map(sat_units::typed::Qty::value).sum(),
+    ))
 }
 
 /// 搭載量の決め方。

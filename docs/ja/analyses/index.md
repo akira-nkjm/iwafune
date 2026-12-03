@@ -67,7 +67,7 @@ m = C/D-1
 | | `aocs.slew_time` | S | スルーの所要時間 |
 | | `aocs.unload_time` | S | 角運動量のアンローディングの所要時間 |
 | [CDH](comm.md) | `cdh.data_budget` | S | データの生成とストレージ |
-| [通信](comm.md) | `comm.link_budget` | S | 回線の性能と余裕 |
+| [通信](comm.md) | `comm.link_budget` | S | 回線ごとのデータレートでの性能と余裕 |
 | | `comm.visibility` | T | 地上局のパス |
 | | `comm.data_throughput` | T | ダウンリンクの送信可能量とストレージ要求に対する最大未送信量 |
 | [軌道](orbit.md) | `orbit.decay` | T | 抗力による減衰と軌道維持 |
@@ -97,7 +97,7 @@ m = C/D-1
 | | `structure.mass_properties` | S | 質量、重心、慣性 |
 | | `structure.modal_estimate` | S | 固有振動数の推定 |
 | | `structure.modal_fem` | S | 有限要素法による固有振動数 |
-| | `structure.static_load` | S | 準静的荷重 |
+| | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕 |
 | [熱](thermal.md) | `thermal.steady` | S | 定常温度 |
 | | `thermal.transient` | T | 温度の履歴 |
 

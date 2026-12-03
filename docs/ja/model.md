@@ -1122,6 +1122,8 @@ default_case = "hot_imaging"
 `verify.check = "margin"`（すべてのリンクと局）、`"margin:<link>"`（そのリンクのすべての局）、または `"margin:<link>@<station>"`（1 つの組）です。組を覆う最も厳しいものがその組に適用され、
 何も無ければ、解析の既定（3 dB）が適用されます。`comm.data_throughput` は、ダウンリンクの局のうち最も厳しいマージンを使います。`ebn0_required` はリンクの設定のままです。変調と BER から決まる設計の値だからです。
 
+- `data_rate`（任意。リンクごと）は正のデータレートです。`{ value = 64.0, unit = "kbit/s" }` のように書きます。
+  省略時は下りに送受信機の `data_rate_down`、上りに `data_rate_up` を使います。`fune check` は単位、次元、値を検査します。
 - `data_downlink`（任意）は1 日のデータ量（`comm.data_throughput`）に数えるレートのダウンリンクを名指します。省略すると、名前順の最初のダウンリンクを使います。
   ほかのダウンリンクは数えず、解析はその名前を通知として報告します。`check` は、名前がリンクでなければエラー（`ref.link`）、リンクがダウンリンクでなければエラー（`setting.link_direction`）を報告します。
 - `usable_pass_fraction`（任意、0 から 1）は、パスのうちデータの送信に使える割合です。解析の既定値は 1 です。
@@ -1147,7 +1149,7 @@ band      = "s_band"
 リンクは、`fune set` で 1 つのフィールドずつ作ることはできません。`direction`、`part`、`band` の無いリンクは読み込めないからです。リンクには専用の Op があります（すべて Op を通るので、手でファイルを書く必要はありません）。
 
 - `fune link add <name> --direction down|up --part <part> --band <band>`（Op は `create_comm_link`。GUI は入力した文字列を `{ "command": "link_add", … }` として `POST /ops/from_command` に送ります）は、
-  その 3 つのキーだけで `[link.<name>]` を書きます（必要なら `analysis/comm.toml` を作ります）。残りは `fune set analysis.comm.link.<name>.<key> …` で設定します。
+  必須のキーと、`--data-rate "64 kbit/s"` があれば `data_rate` を `[link.<name>]` に書きます（必要なら `analysis/comm.toml` を作ります）。残りは `fune set analysis.comm.link.<name>.<key> …` で設定します。
   名前は ID の規則に従い、既存のリンクと衝突してはいけません（大文字小文字の違いだけでも衝突します）。存在しない部品は最終検査で拒否され（`ref.part`）、挙げられた局が持たないバンドは警告だけです（`ref.band`）。
 - `fune link rename <name> <new>`（Op は `rename_comm_link`）は、テーブルの名前を変え、`data_downlink` と、そのリンクを名指す要求の `verify.check`
   （`margin:<link>`、`margin:<link>@<station>`、`pfd:<link>`、`pfd:<link>@<station>`）を書き換えます。キーの形式は解析のもので、`sat-checkkey` クレートで 1 度だけ定義され、解析（キーの構築）と `Verification::{check_names, check_with_renamed}`（キーの中の名前の読み取りと書き換え）の両方が使います。
@@ -1317,12 +1319,14 @@ bus_voltage = { value = 28.0, unit = "V" }
 | `payload_mass_by_c3` | Mass（C3 `SpecificEnergy` の曲線） | kg, g | ロンチャが、出発 C3 の関数として投入できる質量（下記） |
 | `launch_envelope` | Length（ベクトル） | mm, m | 機体の軸 x、y、z に沿って許される収納の箱（z が打ち上げ軸） |
 | `launch_load_axial`, `launch_load_lateral` | Acceleration | g0, m/s^2 | 準静的な荷重倍率 |
+| `launch_allowable_axial`、`launch_allowable_lateral`、`launch_ultimate_axial`、`launch_ultimate_lateral` | Force | N | 打ち上げ接点全体の降伏と終局の許容力 |
+| `launch_allowable_moment`、`launch_ultimate_moment` | Torque | N·m | 打ち上げ接点全体の許容曲げモーメント |
 | `min_frequency_axial`, `min_frequency_lateral` | Frequency | Hz | 最小の 1 次固有振動数 |
 | `max_tip_off_rate` | AngularVelocity | deg/s, rad/s | 分離時の最大の角速度（保存のみ。まだ読む解析はありません） |
 | `launch_constraint` | 列挙 | `base_fixed`, `rails`, `tabs`, `fixed`, `free` | `structure.modal_fem`（§5.10）で、インタフェースが衛星をどう支えるか |
 | `launch_constraint_face` | 列挙 | `+x`, `-x`, `+y`, `-y`, `+z`, `-z` | `base_fixed`、`tabs`、`fixed` が拘束する機体の箱の面（`-z` が打ち上げ軸のロンチャ側） |
 
-設計は部品の `catalog` と同じ参照の形（`<catalog>/<id>`。`split_catalog_ref` が読む）で、`conditions/launch.toml` でそれらを選びます。
+設計は部品の `catalog` と同じ参照の形（`<catalog>/<id>`。`fune_model::design::CatalogRef` が読みます）で、`conditions/launch.toml` でそれらを選びます。
 ```toml
 launcher   = "local/lv_alpha"        # item of kind `launcher`
 dispenser  = "local/disp_6u_rs"      # optional; item of kind `dispenser`
@@ -1633,6 +1637,7 @@ parts/
   `fune part place <ROOT> --root --position … --rotation …`（または、取付先のない GUI の配置のフィールド）が、ルートの `[pose]` を書きます。`--root` つきの同じコマンドは取り付けられた部品の取付も解除するので、取付の解除と機体座標の姿勢の付与は 1 つのコマンドです。
   機体座標での配置（`--body-pos`、`POST /parts/{id}/place_body`、3D のドラッグ）は、ルートでは同じ逆変換を通ります（取付の座標系が機体座標そのものなので、要求された姿勢はルートの `[pose]` としてそのまま書かれます）。
   「動作の変更」: ルートの `[pose]` は以前は無視されていました。書かれている設計は、今はそれが適用されます（数値が変わります）。ルートに `[pose]` が無い設計は、ファイルも数値もバイト単位で同一です。
+- 取付の許容荷重は、取り付ける部品の `[mount.load]` に書きます。`fastener_count` は正の整数です。`allowable_shear` と `allowable_tension`、`ultimate_shear` と `ultimate_tension` は締結具あたりの許容力です。`allowable_moment` と `ultimate_moment` は接続全体の許容曲げモーメントです。各許容値は、単位の付いた正の量です。`allowable_*` は降伏、`ultimate_*` は終局の許容値です。 取付先と取付点を維持した姿勢編集では設定を引き継ぎます。取付先または取付点を変更した場合は新しい接続の許容値を設定します。
 - 部品の関節（`[joint]`、§7.12）。部品は任意で 1 軸の関節を 1 つ持てます。軸まわりの回転で、角度は則（太陽を追う、または固定角）が各時刻に与え、有効な姿勢（書かれた `[pose]` か形態の姿勢）の上に重なります。今、使うのは電源の解析（太陽電池の入射）だけで、ほかは書かれた姿勢のままです。
 ```
 my-sat-design/

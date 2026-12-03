@@ -16,4 +16,8 @@ part: string,
 /**
  * 地上局側の帯域（`conditions/ground/<ID>.toml` の `[link.<帯域>]`）
  */
-band: string, };
+band: string, 
+/**
+ * 回線のデータレート（単位付きの文字列）
+ */
+data_rate?: string | null, };

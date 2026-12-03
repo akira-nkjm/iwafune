@@ -301,6 +301,17 @@ fn check_link(
         "ref.part",
         format!("Part `{}`", link.part),
     );
+    if link
+        .data_rate
+        .as_ref()
+        .is_some_and(|q| q.si().is_ok_and(|rate| !(rate.is_finite() && rate > 0.0)))
+    {
+        s.error(
+            &["link", name, "data_rate"],
+            "setting.range",
+            "Link data rate must be finite and positive".into(),
+        );
+    }
     if let Some(antenna) = &link.antenna {
         s.reference(
             &["link", name, "antenna"],

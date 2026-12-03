@@ -31,6 +31,7 @@ fn name(op: &Op) -> &'static str {
         Op::Place { .. } => "Place",
         Op::SetPort { .. } => "SetPort",
         Op::SetMountPoint { .. } => "SetMountPoint",
+        Op::SetMountLoad { .. } => "SetMountLoad",
         Op::SetJoint { .. } => "SetJoint",
         Op::CreateCatalogItem { .. } => "CreateCatalogItem",
         Op::SetCatalogValue { .. } => "SetCatalogValue",
@@ -225,6 +226,19 @@ fn part_ops() -> Vec<Op> {
                 position: Some(mm(1.0, 2.0, 3.0)),
                 orientation: None,
             }),
+        },
+        Op::SetMountLoad {
+            part: "SAP_PY".into(),
+            load: Some(fune_model::design::MountLoad {
+                fastener_count: Some(4),
+                allowable_shear: Some(Quantity::new(80.0, "N")),
+                ultimate_moment: Some(Quantity::new(2.0, "N*m")),
+                ..Default::default()
+            }),
+        },
+        Op::SetMountLoad {
+            part: "SAP_PY".into(),
+            load: None,
         },
         Op::SetJoint {
             part: "SAP_PY".into(),
@@ -549,6 +563,7 @@ fn other_ops() -> Vec<Op> {
             direction: fune_model::design::LinkDirection::Down,
             part: "STX".into(),
             band: "s_band".into(),
+            data_rate: None,
         },
         Op::RemoveCommLink {
             id: "x_down".into(),
@@ -622,6 +637,8 @@ fn every_op_round_trips_through_json() {
     let mut seen: Vec<&str> = ops.iter().map(name).collect();
     seen.sort();
     seen.dedup();
+    assert!(seen.contains(&"SetMountLoad"), "missing mount load sample");
+    seen.retain(|kind| *kind != "SetMountLoad");
     assert_eq!(seen.len(), 90, "some op kinds have no sample: {seen:?}");
     for op in &ops {
         let json = serde_json::to_string(op).unwrap();

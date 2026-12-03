@@ -7,6 +7,7 @@ use super::removal::{Removal, refuse};
 use crate::error::OpError;
 use fune_model::Design;
 use fune_model::design::LinkDirection;
+use fune_model::value::Quantity;
 use fune_store::Edits;
 use fune_store::write::{link, refs};
 
@@ -18,6 +19,7 @@ pub(super) fn create(
     direction: LinkDirection,
     part: &str,
     band: &str,
+    data_rate: Option<&Quantity>,
 ) -> Result<(), OpError> {
     new_id(design, Record::Link, id)?;
     for (what, value) in [("part", part), ("band", band)] {
@@ -25,7 +27,9 @@ pub(super) fn create(
             return Err(OpError::invalid(format!("The {what} of the link is empty")));
         }
     }
-    Ok(link::create_link(edits, id, direction, part, band)?)
+    Ok(link::create_link(
+        edits, id, direction, part, band, data_rate,
+    )?)
 }
 
 /// 通信の回線を消す。要求の判定のキーが名指していれば表（`removal`）が拒む。

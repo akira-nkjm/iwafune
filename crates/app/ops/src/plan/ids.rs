@@ -93,7 +93,7 @@ impl Record {
             Record::Group => of(&design.groups, |k| k.as_str()),
             Record::Attribute => of(&design.attributes, |k| k.as_str()),
             Record::Kind => of(&design.kinds, |k| k.as_str()),
-            Record::CatalogItem => design.catalog.keys().map(String::as_str).collect(),
+            Record::CatalogItem => design.catalog.keys().map(|id| id.as_str()).collect(),
             Record::Catalog => design
                 .project
                 .catalogs

@@ -1,7 +1,7 @@
 //! 打ち上げ機とディスペンサー（種別 `launcher`・`dispenser` のカタログ品）の選択と、その属性の名前。
 //!
 //! 選ぶのは `conditions/launch.toml` の `launcher`・`dispenser`（部品の `catalog` と同じ `<カタログ>/<ID>` の形で、読み方は
-//! [`crate::path::split_catalog_ref`] のまま）。**衛星の部品ではない**ので、部品・バジェット・図には入らない。
+//! [`crate::design::CatalogRef`] のまま）。**衛星の部品ではない**ので、部品・バジェット・図には入らない。
 //! 属性の値を SI にするのは [`crate::resolve::resolve_catalog_item`]（部品の値と同じ）で、どの属性をどの解析が使うかは projection が決める。
 
 use super::{CatalogItem, Design};
@@ -37,6 +37,27 @@ pub mod attr {
     pub const PAYLOAD_MASS_BY_C3: &str = "payload_mass_by_c3";
     /// 収納外形の許容（箱。機体座標の x, y, z）
     pub const ENVELOPE: &str = "launch_envelope";
+    /// 接点全体の許容荷重。
+    pub const ALLOWABLE_AXIAL: &str = "launch_allowable_axial";
+    /// 接点全体の許容荷重。
+    pub const ALLOWABLE_LATERAL: &str = "launch_allowable_lateral";
+    /// 接点全体の許容荷重。
+    pub const ALLOWABLE_MOMENT: &str = "launch_allowable_moment";
+    /// 接点全体の許容荷重。
+    pub const ULTIMATE_AXIAL: &str = "launch_ultimate_axial";
+    /// 接点全体の許容荷重。
+    pub const ULTIMATE_LATERAL: &str = "launch_ultimate_lateral";
+    /// 接点全体の許容荷重。
+    pub const ULTIMATE_MOMENT: &str = "launch_ultimate_moment";
+    /// 接点全体の許容値に使う属性。
+    pub const INTERFACE_ALLOWABLES: &[&str] = &[
+        ALLOWABLE_AXIAL,
+        ALLOWABLE_LATERAL,
+        ALLOWABLE_MOMENT,
+        ULTIMATE_AXIAL,
+        ULTIMATE_LATERAL,
+        ULTIMATE_MOMENT,
+    ];
     /// 準静的荷重（機軸方向。`g0`）
     pub const LOAD_AXIAL: &str = "launch_load_axial";
     /// 準静的荷重（直交方向。`g0`）

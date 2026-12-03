@@ -9,11 +9,12 @@ export interface NewLink {
   direction: string;
   part: string;
   band: string;
+  data_rate: string;
 }
 
 /** 空の欄（足りない入力が回線の ID を名指ししていれば、`initialId` で始める） */
 export function emptyLink(initialId?: string | null): NewLink {
-  return { id: initialId ?? "", direction: "", part: "", band: "" };
+  return { id: initialId ?? "", direction: "", part: "", band: "", data_rate: "" };
 }
 
 /**
@@ -39,12 +40,18 @@ export function bandOptions(choices: AddChoices): SelectOption[] {
 }
 
 /** 開いて直せる回線の欄（`fune set <回線の設定のパス>.<欄> <値>` で 1 つずつ書く。ID は名前の変更 `RenameCommLink`） */
-export const LINK_FIELDS = ["direction", "part", "band"] as const;
+export const LINK_FIELDS = ["direction", "part", "band", "data_rate"] as const;
 export type LinkField = (typeof LINK_FIELDS)[number];
 
 /** 今の回線を欄の形にする（開いて直すダイアログの初期値） */
 export function linkFields(view: LinkView): NewLink {
-  return { id: view.id, direction: view.direction, part: view.part, band: view.band };
+  return {
+    id: view.id,
+    direction: view.direction,
+    part: view.part,
+    band: view.band,
+    data_rate: view.data_rate_override ?? "",
+  };
 }
 
 /**
@@ -53,7 +60,8 @@ export function linkFields(view: LinkView): NewLink {
  */
 export function linkFieldText(view: LinkView, next: NewLink, field: LinkField): SetText | null {
   const value = next[field].trim();
-  if (!value || value === view[field]) return null;
+  const current = field === "data_rate" ? view.data_rate_override : view[field];
+  if (!value || value === current) return null;
   return {
     item: null,
     path: `${view.group}.${field}`,
@@ -88,6 +96,9 @@ export function linkEditOps(
     const op = fieldOps[i];
     if (!op) return null;
     ops.push(op);
+  }
+  if (view.data_rate_override != null && !next.data_rate.trim()) {
+    ops.push({ op: "set_setting", path: `${view.group}.data_rate`, value: null });
   }
   const to = linkRenamedTo(view, next);
   if (to) ops.push({ op: "rename_comm_link", id: view.id, to });

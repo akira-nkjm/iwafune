@@ -67,7 +67,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `aocs.slew_time` | S | Slew duration |
 | | `aocs.unload_time` | S | Momentum unloading duration |
 | [CDH](comm.md#cdhdata_budget--data-volume-and-storage) | `cdh.data_budget` | S | Data generation and storage |
-| [Communications](comm.md) | `comm.link_budget` | S | Link performance and margin |
+| [Communications](comm.md) | `comm.link_budget` | S | Link performance and margin at each link’s data rate |
 | | `comm.visibility` | T | Ground-station passes |
 | | `comm.data_throughput` | T | Downlink capacity and peak backlog against the storage requirement |
 | [Orbit](orbit.md) | `orbit.decay` | T | Drag decay and station keeping |
@@ -97,7 +97,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `structure.mass_properties` | S | Mass, centre of mass and inertia |
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
 | | `structure.modal_fem` | S | Finite-element natural frequencies |
-| | `structure.static_load` | S | Quasi-static loads |
+| | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant |
 | [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures |
 | | `thermal.transient` | T | Temperature history |
 

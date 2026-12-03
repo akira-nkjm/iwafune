@@ -114,6 +114,8 @@ pub enum PartCmd {
     Point(super::records::PointArgs),
     /// Give the part a one-axis joint (a rotation over its written pose, e.g. a solar paddle drive) or remove it
     Joint(JointArgs),
+    /// Set or remove the fastener count and allowables for an existing mount
+    MountLoad(MountLoadArgs),
 }
 
 /// `fune part joint`
@@ -138,6 +140,38 @@ pub struct JointArgs {
     /// Remove the joint
     #[arg(long, conflicts_with_all = ["axis", "law", "track", "angle", "range"])]
     pub rm: bool,
+    #[command(flatten)]
+    pub edit: EditOpts,
+}
+
+/// `fune part mount-load`
+#[derive(Debug, Args)]
+pub struct MountLoadArgs {
+    pub id: String,
+    /// Clear all mount load fields
+    #[arg(long)]
+    pub rm: bool,
+    /// Number of fasteners
+    #[arg(long, allow_hyphen_values = true)]
+    pub fastener_count: Option<String>,
+    /// Yield shear force per fastener
+    #[arg(long, allow_hyphen_values = true)]
+    pub allowable_shear: Option<String>,
+    /// Yield tension force per fastener
+    #[arg(long, allow_hyphen_values = true)]
+    pub allowable_tension: Option<String>,
+    /// Yield bending moment for the connection
+    #[arg(long, allow_hyphen_values = true)]
+    pub allowable_moment: Option<String>,
+    /// Ultimate shear force per fastener
+    #[arg(long, allow_hyphen_values = true)]
+    pub ultimate_shear: Option<String>,
+    /// Ultimate tension force per fastener
+    #[arg(long, allow_hyphen_values = true)]
+    pub ultimate_tension: Option<String>,
+    /// Ultimate bending moment for the connection
+    #[arg(long, allow_hyphen_values = true)]
+    pub ultimate_moment: Option<String>,
     #[command(flatten)]
     pub edit: EditOpts,
 }

@@ -157,7 +157,7 @@ fn unset_and_field_ops() -> Vec<Op> {
         },
         Op::SetField {
             part: s("RW_X"),
-            field: PartField::Candidates(vec![s("local/a"), s("local/b")]),
+            field: PartField::Candidates(vec!["local/a".into(), "local/b".into()]),
         },
         Op::SetField {
             part: s("RW_X"),
@@ -224,6 +224,19 @@ fn place_ops() -> Vec<Op> {
             part: s("PANEL_MZ"),
             point: s("SLOT_9"),
             pose: None,
+        },
+        Op::SetMountLoad {
+            part: "SAP_PY".into(),
+            load: Some(fune_service::dto::MountLoad {
+                fastener_count: Some(4),
+                allowable_shear: Some(Quantity::new(80.0, "N")),
+                ultimate_moment: Some(Quantity::new(2.0, "N*m")),
+                ..Default::default()
+            }),
+        },
+        Op::SetMountLoad {
+            part: "SAP_PY".into(),
+            load: None,
         },
         Op::SetJoint {
             part: s("SAP_PY"),
