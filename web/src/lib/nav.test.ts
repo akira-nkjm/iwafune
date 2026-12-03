@@ -115,9 +115,24 @@ describe("paths", () => {
 
   it("前提条件の URL と解析区分の開き先", () => {
     expect(paths.orbit()).toBe("/conditions/orbit");
+    expect(paths.orbit("viewer")).toBe("/conditions/orbit/viewer");
+    expect(paths.ground()).toBe("/conditions/ground");
     expect(paths.cases()).toBe("/conditions/cases");
     expect(paths.area({ kind: "condition", value: "orbit" })).toBe(paths.orbit());
     expect(paths.area({ kind: "system", value: "power" })).toBe(paths.system("power"));
+  });
+  it("軌道と地上局は別のページで、軌道にはビューワーのタブがある", () => {
+    const items = nav(fixture.defs.systems).find((s) => s.id === "conditions")?.items ?? [];
+    const orbit = items.find((i) => i.key === "orbit");
+    const ground = items.find((i) => i.key === "ground");
+    expect(orbit?.to).toBe(paths.orbit());
+    expect(ground?.to).toBe(paths.ground());
+    expect(orbit && navItemTitle(orbit, en)).toBe("Orbit");
+    expect(orbit && navItemTitle(orbit, ja)).toBe("軌道");
+    expect(ground && navItemTitle(ground, en)).toBe("Ground stations");
+    expect(ground && navItemTitle(ground, ja)).toBe("地上局");
+    expect(matches(paths.orbit("viewer"))).toBe(true);
+    expect(matches(paths.ground())).toBe(true);
   });
   it("作る URL はどれも routes.ts のルートに当たる", () => {
     const urls = [
@@ -126,6 +141,8 @@ describe("paths", () => {
       paths.addComponent(),
       paths.catalogItem("local/rw"),
       paths.defs("attributes"),
+      paths.orbit("viewer"),
+      paths.ground(),
       paths.defs("kinds"),
       paths.system("power", { tab: "series", kase: "hot" }),
     ];

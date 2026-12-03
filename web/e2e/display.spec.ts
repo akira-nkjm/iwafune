@@ -16,12 +16,16 @@ async function expectTablesToFit(main: Locator) {
   expect(overflow).toEqual(overflow.map(() => 0));
 }
 
-test("project, phase, maneuver and orbit tables fit at 1400 px", async ({ page, gui }) => {
+test("project, phase, maneuver, orbit and ground station tables fit at 1400 px", async ({
+  page,
+  gui,
+}) => {
   for (const path of [
     "/conditions/phases",
     "/project/defs",
     "/project/sources",
     "/conditions/orbit",
+    "/conditions/ground",
     "/systems/propulsion",
   ]) {
     await test.step(path, async () => {

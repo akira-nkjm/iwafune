@@ -10,6 +10,7 @@ import {
   Milestone,
   Network,
   Orbit,
+  RadioTower,
   Ruler,
   Settings,
   Table2,
@@ -58,6 +59,9 @@ function withSearch(path: string, search: Record<string, string | null | undefin
 /** 要求のページのタブ（適合表は既定のタブで、URL に足さない） */
 export type RequirementsTab = "list";
 
+/** 軌道のページのタブ（既定のタブは今までの軌道の内容で、URL に足さない） */
+export type OrbitTab = "viewer";
+
 /** 定義のページのタブ（単位は既定のタブで、URL に区間を足さない） */
 export type DefsTab = "attributes" | "kinds";
 
@@ -96,7 +100,9 @@ export const paths = {
   /** 解析の区分に対応するページ。 */
   area: (area: AnalysisArea): string =>
     area.kind === "system" ? paths.system(area.value) : paths.orbit(),
-  orbit: () => "/conditions/orbit",
+  /** 軌道のページ。`tab` が無ければ既定のタブ（設定と解析） */
+  orbit: (tab?: OrbitTab) => (tab ? `/conditions/orbit/${tab}` : "/conditions/orbit"),
+  ground: () => "/conditions/ground",
   cases: () => "/conditions/cases",
   phases: () => "/conditions/phases",
   /** フェーズのページで、その ID の行を強調して開く */
@@ -164,6 +170,7 @@ export const nav = (systems: readonly System[]): NavSection[] => [
     heading: true,
     items: [
       { to: paths.orbit(), key: "orbit", icon: Orbit },
+      { to: paths.ground(), key: "ground", icon: RadioTower },
       { to: paths.cases(), key: "cases", icon: Workflow },
       { to: paths.phases(), key: "phases", icon: Milestone },
     ],
