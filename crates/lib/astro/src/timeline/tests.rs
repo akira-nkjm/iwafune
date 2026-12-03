@@ -191,18 +191,10 @@ fn shadow_edges_give_the_analytic_eclipse_duration() {
     let mut sp = spec(ShadowModel::Cylindrical);
     sp.sampling.step = Qty::from_raw(60.0);
     let ev = TimelineEvaluator::new(&sp).expect("evaluator");
-    let samples = build(&sp).expect("timeline");
-    let mut edges = Vec::new();
-    for w in samples.windows(2) {
-        let found = ev.shadow_edges(w[0].t_s, w[1].t_s);
-        if !found.is_empty() {
-            edges.push((w[0].sunlit, found));
-        }
-    }
-    // 円柱影は 1 → 0 の跳びなので、2 つの境が同じ時刻に重なる
+    let edges = ev.shadow_edges(0.0, sp.sampling.span.value());
+    // 円柱影では本影と半影の接触が重なるので、各接触は 1 回ずつ返す。
     assert_eq!(edges.len(), 2, "{edges:?}");
-    let (entry, exit) = (edges[0].1[0], edges[1].1[0]);
-    assert!((edges[0].1[0] - edges[0].1[1]).abs() < 1e-3);
+    let (entry, exit) = (edges[0], edges[1]);
     let r = R_EARTH + 550e3;
     let expected =
         sp.sampling.orbit.cycle().length_s() * (R_EARTH / r).asin() / core::f64::consts::PI;

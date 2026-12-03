@@ -21,7 +21,7 @@ pub struct ScaledJudgement {
     /// 判定に使う 1 周あたりのエネルギー余裕 [J]（電池の効率込み、容量の上下限で切る前）。回り切った周回が無ければ None
     pub margin: Option<f64>,
     /// 判定に使う運用での、刻みごとのエネルギーの増分 [J]（[`crate::power::battery::BatteryTrace::delta_unclamped`]。
-    /// 容量の上下限で切る前なので容量によらない。最長継続時間の評価では最悪の開始のもの）
+    /// 容量の上下限で切る前なので容量によらない。最長継続時間の評価では最悪の開始のもので、窓の端で分けた分も含む）
     pub delta: Vec<f64>,
 }
 

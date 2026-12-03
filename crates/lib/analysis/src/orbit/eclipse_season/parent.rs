@@ -2,18 +2,20 @@
 //! 年に数回の月食を見落とすので、幾何から候補の期間を絞り（`sat_astro::shadow::extra_shadow_windows`）、
 //! その期間だけ軌道を細かく伝播して蝕の連続した区間を数える。影の合成は時系列と同じ `sat_astro::shadow::shadow_factors`。
 
-use super::shadow_step_s;
+use super::orbit_shadow_step_s;
 use crate::propulsion::OrbitHistory;
 use crate::spec::AnalysisError;
 use sat_astro::ephem::{Body, CentralBody};
+use sat_astro::math::Vec3;
 use sat_astro::orbit::{OrbitSpec, Trajectory};
 use sat_astro::shadow::{
-    ShadowFactors, ShadowModel, WINDOW_SCAN_STEP_S, extra_shadow_windows, shadow_factors,
+    ShadowModel, WINDOW_SCAN_STEP_S, caster_position_m, extra_shadow_windows, shadow_intervals,
 };
 use sat_astro::time::Epoch;
 use sat_astro::timeline::sample_times;
 use sat_units::typed::{Qty, Time};
 use serde::{Deserialize, Serialize};
+use std::ops::Range;
 
 /// 親の天体の影を含む蝕の連続した 1 区間（日照率が 1 を下回り続けた間。中心天体の影の蝕が前後でつながれば含む。
 /// 1 周より長くなりうる）。
@@ -110,73 +112,76 @@ fn window_events(
     to: f64,
 ) -> Result<Vec<ParentEclipse>, AnalysisError> {
     let (seg, dt0) = history.locate(from)?;
-    let step = shadow_step_s(seg.orbit.period_s());
-    let times = sample_times(to - from, step)?;
-    let offsets: Vec<f64> = times.iter().map(|t| dt0 + t).collect();
-    let states = seg.orbit.states_at(&offsets)?;
-    let factors: Vec<(Epoch, ShadowFactors)> = states
-        .iter()
-        .zip(&offsets)
-        .map(|(s, &o)| {
-            let epoch = seg.orbit.epoch.plus_seconds(o);
-            let sun = central.relative_position_m(Body::Sun, epoch);
-            (
-                epoch,
-                shadow_factors(
-                    central,
-                    Some(body),
-                    epoch,
-                    s.r_eci,
-                    sun,
-                    ShadowModel::Conical,
-                ),
-            )
+    let step = orbit_shadow_step_s(&seg.orbit).min(WINDOW_SCAN_STEP_S);
+    let span = dt0..dt0 + (to - from);
+    let times: Vec<_> = sample_times(to - from, step)?
+        .into_iter()
+        .map(|t| dt0 + t)
+        .collect();
+    let track = seg.orbit.track_over(span, step)?;
+    let positions = |t| {
+        let epoch = seg.orbit.epoch.plus_seconds(t);
+        (
+            track.state_at(t).r_eci,
+            central.relative_position_m(Body::Sun, epoch),
+            epoch,
+        )
+    };
+    let local = shadow_intervals(&times, central.radius_m(), ShadowModel::Conical, |t| {
+        let (r, sun, _) = positions(t);
+        (r, sun, Vec3::ZERO)
+    });
+    let parent = shadow_intervals(&times, body.radius_m(), ShadowModel::Conical, |t| {
+        let (r, sun, epoch) = positions(t);
+        (r, sun, caster_position_m(central, body, epoch))
+    });
+    let events = union(local.outer.iter().chain(&parent.outer))
+        .into_iter()
+        .filter_map(|event| {
+            let parent_shadow = overlap(&parent.outer, &event);
+            if parent_shadow <= 0.0 {
+                return None;
+            }
+            let umbra = overlap(&union(local.umbra.iter().chain(&parent.umbra)), &event);
+            let duration = event.end - event.start;
+            let mut shadowed_by = Vec::new();
+            if overlap(&local.outer, &event) > 0.0 {
+                shadowed_by.push(central);
+            }
+            shadowed_by.push(body);
+            Some(ParentEclipse {
+                start: seg.orbit.epoch.plus_seconds(event.start),
+                end: seg.orbit.epoch.plus_seconds(event.end),
+                duration: Qty::from_raw(duration),
+                umbra: Qty::from_raw(umbra),
+                penumbra: Qty::from_raw(duration - umbra),
+                parent_shadow: Qty::from_raw(parent_shadow),
+                parent_umbra: Qty::from_raw(overlap(&parent.umbra, &event)),
+                shadowed_by,
+            })
         })
         .collect();
-    let mut events = Vec::new();
-    let mut i = 0;
-    while i < factors.len() {
-        if factors[i].1.sunlit() >= 1.0 {
-            i += 1;
-            continue;
-        }
-        let j = (i..factors.len())
-            .find(|&k| factors[k].1.sunlit() >= 1.0)
-            .unwrap_or(factors.len());
-        if factors[i..j].iter().any(|(_, f)| f.caster < 1.0) {
-            events.push(event(&factors[i..j], &times[i..j], step, body, central));
-        }
-        i = j;
-    }
     Ok(events)
 }
 
-/// サンプルの連続した列（各サンプルは `step` の長さを代表する）から蝕の区間を作る。
-fn event(
-    run: &[(Epoch, ShadowFactors)],
-    times: &[f64],
-    step: f64,
-    body: CentralBody,
-    central: CentralBody,
-) -> ParentEclipse {
-    let time_of = |pred: &dyn Fn(&ShadowFactors) -> bool| {
-        Qty::from_raw(step * run.iter().filter(|(_, f)| pred(f)).count() as f64)
-    };
-    let mut shadowed_by = Vec::new();
-    if run.iter().any(|(_, f)| f.central < 1.0) {
-        shadowed_by.push(central);
+/// 両天体の影を合わせ、連続する区間にする。
+fn union<'a>(ranges: impl Iterator<Item = &'a Range<f64>>) -> Vec<Range<f64>> {
+    let mut sorted: Vec<_> = ranges.cloned().collect();
+    sorted.sort_unstable_by(|a, b| a.start.total_cmp(&b.start));
+    let mut out: Vec<Range<f64>> = Vec::new();
+    for r in sorted {
+        match out.last_mut() {
+            Some(last) if last.end >= r.start => last.end = last.end.max(r.end),
+            _ => out.push(r),
+        }
     }
-    shadowed_by.push(body);
-    let (start, end) = (run[0].0, run[run.len() - 1].0.plus_seconds(step));
-    let duration = times[times.len() - 1] - times[0] + step;
-    ParentEclipse {
-        start,
-        end,
-        duration: Qty::from_raw(duration),
-        umbra: time_of(&|f| f.sunlit() <= 0.0),
-        penumbra: time_of(&|f| f.sunlit() > 0.0 && f.sunlit() < 1.0),
-        parent_shadow: time_of(&|f| f.caster < 1.0),
-        parent_umbra: time_of(&|f| f.caster <= 0.0),
-        shadowed_by,
-    }
+    out
+}
+
+/// 連続した蝕の中の、指定された影の区間の長さ。
+fn overlap(ranges: &[Range<f64>], event: &Range<f64>) -> f64 {
+    ranges
+        .iter()
+        .map(|r| (r.end.min(event.end) - r.start.max(event.start)).max(0.0))
+        .sum()
 }
