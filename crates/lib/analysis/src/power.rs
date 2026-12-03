@@ -3,6 +3,7 @@
 //! | モジュール | 責務 |
 //! |---|---|
 //! | [`solar`] | 太陽電池の発電モデルと時系列（日照時・軌道上・収支で共有） |
+//! | [`condition`] | 時系列の解析を回した条件（日付と β）。結果の `condition` と注意になる |
 //! | [`battery`] | 電池の充放電の積分（収支が使う） |
 //! | [`mode_load`] | `power.mode_load` モード別消費電力（収支もモードの負荷をここで求める） |
 //! | [`solar_sunlit`] | `power.solar_sunlit` 日照時の発電 |
@@ -12,6 +13,7 @@
 //! | [`thrust_balance`] | `power.thrust_balance` 数値伝播のマヌーバの噴射のモードで回す電力収支（電力収支の計算をそのまま使う） |
 
 pub mod battery;
+pub mod condition;
 pub mod energy_balance;
 pub mod mode_load;
 pub mod orbit_generation;
@@ -22,6 +24,7 @@ pub mod solar_sunlit;
 pub(crate) mod testkit;
 pub mod thrust_balance;
 
+pub use condition::RunCondition;
 pub use energy_balance::{EnergyBalance, EnergyBalanceInput, EnergyBalanceOutput};
 pub use mode_load::{ModeLoad, ModeLoadInput, ModeLoadOutput};
 pub use orbit_generation::{OrbitGeneration, OrbitGenerationInput, OrbitGenerationOutput};

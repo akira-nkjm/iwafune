@@ -26,6 +26,6 @@ energy_margin_per_orbit: number,
  */
 required_capacity: number, 
 /**
- * 二分法で収支を評価した回数（上端を探す分を含む）
+ * 二分法で収支を評価した回数（上端を探す分を含む。面積を決めた候補日の分）
  */
 evaluations: number, };

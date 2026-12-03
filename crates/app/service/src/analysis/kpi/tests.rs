@@ -221,6 +221,7 @@ fn energy_balance_kpis_use_the_judged_operation() {
     let output = |sequence: Value| {
         json!({
             "life": "eol", "period": 5736.0, "complete_orbits": 15, "span_fallback": null,
+            "condition": {"epoch": "2027-04-01T00:00:00Z", "beta": null, "beta_imposed": false},
             "orbit_average_generation": 20.0, "sunlit_fraction": 0.6,
             "series": {"t": [], "channels": []},
             "eclipses": [], "dod_limit": 0.3, "min_allowed_soc": 0.7,

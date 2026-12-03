@@ -273,6 +273,8 @@ It is zero for $|\beta|\ge\arcsin(R/a)$. The conical result is 0 to 30 s from th
 
 The cost includes the geometric scan over the season, orbit propagation in candidate windows and evaluations to refine the contacts.
 
+**Candidate days.** An analysis that has to look at the worst of the season rather than a single day (`power.sizing`) takes its days from `EclipseSeasonOutput::candidates`, which is the only place that chooses them: the day of the longest eclipse (first), the days of the largest and the smallest signed beta, the day of the smallest $\lvert\beta\rvert$ (the largest $\lvert\beta\rvert$ is one of the two signed ends) and, for a Moon orbit, the longest eclipse that involves the parent body. A day that fits several descriptions is one candidate that lists all its kinds. The parent-body candidate starts at the eclipse's start, with the beta angle of the nearest sampled day. The list is a function of the output; it is not a field of it.
+
 ### Outputs
 
 | Output | Unit | Meaning |

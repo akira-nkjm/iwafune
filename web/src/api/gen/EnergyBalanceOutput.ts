@@ -4,6 +4,7 @@ import type { EnergyBalanceCaseResult } from "./EnergyBalanceCaseResult";
 import type { EnergyBalanceSequence } from "./EnergyBalanceSequence";
 import type { JointAngleSummary } from "./JointAngleSummary";
 import type { ModeLoadOutput } from "./ModeLoadOutput";
+import type { RunCondition } from "./RunCondition";
 import type { Series } from "./Series";
 import type { ShadowingReport } from "./ShadowingReport";
 import type { SolarLife } from "./SolarLife";
@@ -26,6 +27,10 @@ dod_limit: number,
  * 許容する SOC の下限。
  */
 min_allowed_soc: number, period: number, 
+/**
+ * 回した条件（時系列の始めの日付と β。ケースを選ばなければ軌道の元期の日付）
+ */
+condition: RunCondition, 
 /**
  * 回り切った周回の数（0 なら平均は全期間）
  */

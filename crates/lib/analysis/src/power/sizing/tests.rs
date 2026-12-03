@@ -284,6 +284,7 @@ fn per_mode_checks_compare_hand_checkable_requirements() {
 }
 
 mod assumptions;
+mod season;
 mod series;
 
 /// 逆算が使うモードの負荷は `power.mode_load` の出力そのもの（逆算の中で 1 回だけ求めて下へ渡す）。

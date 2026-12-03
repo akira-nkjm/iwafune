@@ -275,7 +275,7 @@ fn tracked_paddle_at_zero_beta_gives_normal_incidence() {
             .count(),
         1
     );
-    assert_eq!(out.checks[0].key, "joint_pose");
+    assert!(out.checks.iter().any(|c| c.key == "joint_pose"));
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn fixed_zenith_panel_gives_the_half_sine_average() {
     // 動かさないパネルは追尾より小さい（1/(π − ε) ≈ 0.51 倍）
     let tracked = OrbitGeneration::run(&orbit_input(0.0, true)).unwrap();
     assert!(got < 0.6 * tracked.sunlit_average.value());
-    assert!(out.joint_angles.is_empty() && out.checks.is_empty());
+    assert!(out.joint_angles.is_empty() && out.checks.iter().all(|c| c.key == "condition"));
 }
 
 /// `power.solar_sunlit` も動く法線で平均を出し、関節の角度の最小・最大と、法線と太陽のなす角（β = 0 で 0 の近く）を載せる。
