@@ -143,7 +143,7 @@ sequenceDiagram
     S->>O: apply
     O->>T: lock, load, check revision, plan
     O->>T: write::commit (canonical TOML)
-    O->>T: record in .fune/history.json
+    O->>T: append to .fune/history.jsonl
     S-->>F: new revision, changed files, CLI command
     F->>F: GUI refetches what the edit invalidated
 ```
@@ -161,7 +161,7 @@ The steps:
    loads the design, and compares the revision the caller read with the current one. A mismatch is a conflict: the CLI exits with code 3 and HTTP answers 409. Nothing is written.
 5. **Write.** `fune_store::write::commit` ([commit.rs](../crates/app/store/src/write/commit.rs)) writes all changed files together. Only the lines of changed values are rewritten
    (with `toml_edit`), so comments, key order and the written unit are kept. New files are in canonical form, the same form `fune fmt` produces. Either every file changes or none does.
-6. **Record.** The changed files, with their contents before and after, go to `.fune/history.json` (git-ignored). `fune undo` and `fune redo` (`POST /undo`, `POST /redo`) replay them
+6. **Record.** The changed files, with their contents before and after, are appended to `.fune/history.jsonl` (git-ignored, one JSON record per line). `fune undo` and `fune redo` (`POST /undo`, `POST /redo`) replay them
    under the same lock and revision check.
 7. **Refetch.** The response carries the new revision. The GUI invalidates the design-derived queries (`refreshDerived` in [refresh.ts](../web/src/api/refresh.ts), the list in
    [keys.ts](../web/src/api/keys.ts)) and reads the server's new answers. The server keeps no state in memory: each read re-reads the directory

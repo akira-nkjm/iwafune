@@ -104,7 +104,7 @@ The Layout page has a selector labelled "Placement configuration", with "Base" a
 
 `Ctrl+Z` (`⌘Z`) undoes the last edit, and `Ctrl+Y` (`⇧⌘Z`) redoes it. Both work anywhere in the window, except in a text field, where they undo the typing. You can also press the **Undo** and **Redo** buttons in the header of the "Change history" popover in the sidebar, or the buttons in the toolbar of the System diagram page.
 
-The history is the one `fune undo` and `fune redo` use, so you can undo a CLI edit from the GUI and the other way round. The list in the popover shows what was done in this browser tab; it starts empty when you reload the page, while the undo history itself is kept in the project (`.fune/history.json`). An undo is refused if the files changed some other way since the edit.
+The history is the one `fune undo` and `fune redo` use, so you can undo a CLI edit from the GUI and the other way round. The list in the popover shows what was done in this browser tab; it starts empty when you reload the page, while the undo history itself is kept in the project (`.fune/history.jsonl`). An undo is refused if the files changed some other way since the edit.
 
 ### Tables and trees
 
