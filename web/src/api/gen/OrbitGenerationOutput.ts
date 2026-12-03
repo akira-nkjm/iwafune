@@ -2,6 +2,7 @@
 import type { Check } from "./Check";
 import type { JointAngleSummary } from "./JointAngleSummary";
 import type { OrbitGenerationPanel } from "./OrbitGenerationPanel";
+import type { RunCondition } from "./RunCondition";
 import type { Series } from "./Series";
 import type { ShadowingReport } from "./ShadowingReport";
 import type { SolarLife } from "./SolarLife";
@@ -20,6 +21,10 @@ life: SolarLife,
  * 軌道周期
  */
 period: number, 
+/**
+ * 回した条件（時系列の始めの日付と β。ケースを選ばなければ軌道の元期の日付）
+ */
+condition: RunCondition, 
 /**
  * 回り切った周回の数（0 なら平均は全期間）
  */

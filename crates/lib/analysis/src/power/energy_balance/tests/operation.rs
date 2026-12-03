@@ -257,5 +257,5 @@ fn battery_mismatch_appears_once_with_cases_and_a_sequence() {
     assert!(out.sequence.is_some());
     let json = serde_json::to_string(&out).unwrap();
     assert_eq!(json.matches("\"battery_mismatch\"").count(), 1);
-    assert_eq!(out.checks[0].key, "battery_mismatch");
+    assert!(out.checks.iter().any(|c| c.key == "battery_mismatch"));
 }

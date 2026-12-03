@@ -9,7 +9,7 @@ pub mod trapped_flux;
 pub use decay::{OrbitDecay, OrbitDecayInput, OrbitDecayOutput};
 pub use eclipse_season::{
     EclipseSeason, EclipseSeasonInput, EclipseSeasonOutput, EclipseSeasonPoint, ParentEclipse,
-    ParentShadowSearch,
+    ParentShadowSearch, SeasonCandidate, SeasonCandidateKind,
 };
 pub use geometry::{
     Dated, DatedRange, Geometry, GeometryInput, GeometryLeg, GeometryLegInput, GeometryOutput,

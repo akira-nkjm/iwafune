@@ -43,6 +43,8 @@ pub struct OrbitGenerationOutput {
     pub life: SolarLife,
     /// 軌道周期
     pub period: Qty<Time>,
+    /// 回した条件（時系列の始めの日付と β。ケースを選ばなければ軌道の元期の日付）
+    pub condition: super::RunCondition,
     /// 回り切った周回の数（0 なら平均は全期間）
     pub complete_orbits: usize,
     /// 軌道平均の発電（`life`）
@@ -130,6 +132,7 @@ fn summarize(
     OrbitGenerationOutput {
         life,
         period: Qty::from_raw(period_s),
+        condition: super::RunCondition::of(&input.timeline),
         complete_orbits: ranges.len(),
         orbit_average: Qty::from_raw(orbit_average),
         orbit_average_bol: Qty::from_raw(orbit_mean(
@@ -154,7 +157,9 @@ fn summarize(
         series: generation_series(input, profile, gen_life),
         shadowing: profile.shadowing.clone(),
         joint_angles: profile.joints.iter().map(|j| j.summary(None)).collect(),
-        checks: joint_check(&input.array).into_iter().collect(),
+        checks: std::iter::once(super::RunCondition::of(&input.timeline).check())
+            .chain(joint_check(&input.array))
+            .collect(),
         span_fallback: span_note(cycle, ranges.len(), SpanFallback::OrbitMeanOverSpan),
     }
 }

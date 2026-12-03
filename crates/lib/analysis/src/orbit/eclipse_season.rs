@@ -3,8 +3,10 @@
 //! 幾何で候補の期間を絞って別に探し、`parent_shadow` に連続した区間で出す。
 //! 数値伝播のマヌーバがあれば、サンプル日の軌道はマヌーバの順の軌道の推移（`propulsion::orbit_history`）から引く。
 
+mod candidates;
 mod parent;
 
+pub use candidates::{SeasonCandidate, SeasonCandidateKind};
 pub use parent::{ParentEclipse, ParentShadowSearch};
 
 use crate::propulsion::{OrbitHistory, PropulsionInput, orbit_history};
