@@ -14,7 +14,6 @@ import { verdictTone } from "@/kit/status/verdict-tone";
 import { paths } from "@/lib/nav";
 import { MassTotals, PropellantRow, UnallocatedMassRow } from "./BudgetPropellant";
 import { BudgetUncountedNote } from "./BudgetUncounted";
-import { wetTotal } from "./cards";
 
 /**
  * バジェット 1 種類（配分と現状）。行ごとの目盛りバーは API の塗りの比（`BudgetRow.fill`。成長余裕込み / 配分）。
@@ -40,15 +39,14 @@ export function BudgetPanel({ kind }: { kind: BudgetKind }) {
 function BudgetBody({ v }: { v: BudgetView }) {
   const t = useT();
   const design = useDesign();
-  const wet = wetTotal(v.propellant);
-  const head = wet ? { verdict: wet.verdict, margin: wet.margin } : v;
+  const head = v.headline?.total;
   return (
     <Panel>
       <PanelHeader
         title={t.overview.budgetTitle(localized(v.label, v.label_en))}
         caption={`${v.analysis}${v.mode ? t.overview.budgetMode(v.mode) : ""}${v.retention ? t.overview.budgetRetention(v.retention.display) : ""}`}
         right={
-          head.verdict && (
+          head?.verdict && (
             <VerdictPill
               verdict={head.verdict}
               text={head.margin ? t.overview.budgetMargin(head.margin.display) : undefined}

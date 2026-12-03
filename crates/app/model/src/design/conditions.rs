@@ -423,20 +423,6 @@ impl ConditionTopic {
     pub fn setting_path(self) -> crate::path::SettingPath {
         crate::path::SettingPath::conditions(&[self.as_str()])
     }
-
-    /// 日本語の表示名。
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Orbit => "軌道",
-        }
-    }
-
-    /// 英語の表示名。
-    pub fn label_en(self) -> &'static str {
-        match self {
-            Self::Orbit => "Orbit",
-        }
-    }
 }
 
 impl OrbitSettings {
