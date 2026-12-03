@@ -112,6 +112,34 @@ impl ForceConfig {
     }
 }
 
+/// 要素で書いた軌道を数値伝播するときの、地球の帯球調和（ゾーナル）の既定の次数。2 は J2 だけ
+/// （解析的な伝播 [`crate::orbit::Propagator::J2`] と力の意味をそろえる。平均 ⇄ 接触の換算も J2 の 1 次）。
+pub const ELEMENT_ORBIT_ZONAL_DEGREE: u8 = 2;
+
+impl ForceConfig {
+    /// 機体の値（面積質量比・反射係数）が要らない、要素で書いた軌道の数値伝播の力モデル（**この力の組は、ここだけ**）。
+    /// 抗力・太陽輻射圧は入れない。
+    /// - 重力場: 中心天体の帯球調和を `zonal_degree` 次まで（1 以下は点質量、2 は J2、3 以上は EGM96 の位数 0 で地球だけ。
+    ///   地球以外で 3 以上は [`AstroError::InvalidInput`]）。
+    /// - 第三体: 地球は太陽と月、月・惑星は太陽（地球は自動で第三体に入るので、月の周回では親の地球が入る）、
+    ///   太陽は惑星の点質量（[`Self::deep_space_defaults`] と同じ。次数は無視）。
+    pub fn element_orbit_defaults(
+        central: CentralBody,
+        zonal_degree: u8,
+    ) -> Result<Self, AstroError> {
+        let mut config = Self::deep_space_defaults(central);
+        if central != CentralBody::Sun {
+            config.gravity = match zonal_degree {
+                0 | 1 => GravityModel::PointMass,
+                2 => GravityModel::J2,
+                degree => GravityModel::Harmonics { degree, order: 0 },
+            };
+        }
+        validate_about(central, &config)?;
+        Ok(config)
+    }
+}
+
 /// 力の項（[`acceleration_breakdown`] の内訳の名前）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
