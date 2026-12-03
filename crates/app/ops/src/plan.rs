@@ -16,7 +16,7 @@
 //! | `ground` | 地上局の Op（足す・消す・名前を変える） |
 //! | `check_keys` | 要求の判定のキーが名指すエンティティ（部品・局・回線・熱の節点）の削除の拒否 |
 //! | `remount` | 基準の取付の付け替えで形態の上書きが古い取付点に対するものになるときの警告（`configuration.mount_changed`） |
-//! | `removed` | 置き換える Op が既存のレコードから落としたキーの一覧（`RemovedKeys`。結果に載せて、書かなかった欄が黙って消えるのを知らせる） |
+//! | `removed` | 置き換える Op が既存のレコードから落としたキーの一覧と、部品・ネットの削除が図の配置から刈り込んだノードと線（`RemovedKeys`。結果に載せて、書かなかった欄が黙って消えるのを知らせる） |
 //! | `renamed` | 名前の変更の Op を適用前の診断に写す（元からある error を新しい error と取り違えない） |
 //! | `renames` | ネット・ハーネス・解析ケース・出典・マヌーバの名前の変更の Op |
 //! | `link` | 通信の回線の Op（足す・消す・名前を変える） |
@@ -112,10 +112,11 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
     let mut removed = Vec::new();
     for op in ops {
         remounts.extend(remount::remount_of(&design, op));
-        let before = removed::replaces_record(op).then(|| edits.files().clone());
+        let only_views = removed::prunes_views(op);
+        let before = (removed::replaces_record(op) || only_views).then(|| edits.files().clone());
         interpret(&mut edits, &design, op)?;
         if let Some(before) = before {
-            removed.extend(removed::between(&before, edits.files()));
+            removed.extend(removed::between(&before, edits.files(), only_views));
         }
         design = design_of(edits.files());
     }

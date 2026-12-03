@@ -2482,6 +2482,14 @@ The key that points to a line is `net:start terminal>end terminal`. A terminal i
 The key is determined only by the nets and terminals and contains neither the order of the automatic layout nor coordinates, so it points to the same line even after reordering.
 For terminals of a card that groups items of the same kind, the name of the part with the smallest ID among the grouped parts is used.
 
+A diagram follows the parts and nets it names (the reference index; the key format has one home, `fune_model::design::ViewEdgeKey`).
+**Renaming** a part or a net rewrites every key in the view files that contains the old ID: the `[nodes]` key and the keys in `[edge]` (the `part.port` ends of a part,
+the nets and the `(net)` junction ends of a net; the nets of a bundled line are put back in ID order), so a renamed card keeps its position and its hand-drawn routes.
+**Deleting** a part or a net removes its `[nodes]` entry and every `[edge]` line that passes through it (a bundled line that includes a deleted net goes too),
+without refusing, because the layout is derived presentation: `fune check` shows no `view.unknown_node` afterwards. The pruned keys are listed in the plan's `removed`
+(`POST /ops` with `dry_run`, `fune … --dry-run`), and undo restores the view file byte for byte. An emptied `[nodes]` or `[edge]` table is dropped and the file itself stays.
+A key that does not have the form above is not read and is left as it is.
+
 Saved positions and routes take priority over the automatic layout. `SetViewEdge` / `UnsetViewEdge` write and delete a single route, and
 `ResetView` deletes both `[nodes]` and `[edge]` for that diagram. The CLI commands are
 `fune view edge-set electrical <key> --points "x,y x,y …" [--source-side …] [--target-side …] [--source-offset …] [--target-offset …]`,

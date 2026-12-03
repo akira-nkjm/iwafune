@@ -31,6 +31,18 @@ describe("手で引いた線の経路", () => {
       waypointKey({ ...edge, nets: ["a", "b:c"] }),
     );
   });
+  it("キーの書式は Rust 側（`ViewEdgeKey`）のテストと同じ文字列で固定する", () => {
+    const edge = buildModel(fixture, { layers: new Set(["power"]), mergeSiblings: false }).edges[0];
+    if (!edge) throw new Error("missing edge");
+    // 束ねた線のネットは ID 順。分岐点の端は `(ネット)`
+    expect(waypointKey({ ...edge, nets: ["P5V", "P12V"], ends: "(P5V)>CAM.PWR" })).toBe(
+      "P12V+P5V:(P5V)>CAM.PWR",
+    );
+    expect(waypointKey({ ...edge, nets: ["P12V"], ends: "PCDU.OUT3>RW_X.PWR" })).toBe(
+      "P12V:PCDU.OUT3>RW_X.PWR",
+    );
+  });
+
   it("区間のドラッグと折れの追加・削除で、端の点と直交が保たれる", () => {
     const pts = [
       { x: 0, y: 0 },

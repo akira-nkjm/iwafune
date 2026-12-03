@@ -32,3 +32,4 @@ mod source_dirs;
 mod source_fields;
 mod sourced;
 mod ts_types;
+mod view_refs;
