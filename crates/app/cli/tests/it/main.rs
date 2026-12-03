@@ -13,6 +13,7 @@ mod launch_departure;
 mod orbit_decay;
 mod parity;
 mod parity_acknowledged;
+mod parity_attitude_law;
 mod parity_attr_shape;
 mod parity_case_fields;
 mod parity_catalog;

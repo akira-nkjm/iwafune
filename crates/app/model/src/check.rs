@@ -15,6 +15,7 @@ mod defs;
 mod ids;
 mod joints;
 mod launch;
+mod laws;
 mod maneuvers;
 mod modes;
 mod moved;

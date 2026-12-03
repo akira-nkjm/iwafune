@@ -26,6 +26,10 @@ const LABELLED: &[(&str, &[&str])] = &[
     ("origin", Origin::NAMES),
     ("severity", Severity::NAMES),
     ("attitude_law", AttitudeLawKind::NAMES),
+    (
+        "attitude_reference",
+        fune_model::design::AttitudeReferenceKind::NAMES,
+    ),
     ("mode_when", fune_model::design::ModeWhen::NAMES),
     ("start_from", fune_model::design::StartFrom::NAMES),
     (

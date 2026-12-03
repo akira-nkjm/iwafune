@@ -67,12 +67,39 @@ const item: AocsModeView = {
   sensor_fov: { ...ok, verdict: "warning" },
 };
 
+/** 姿勢則の欄が選択肢に使う語彙（API の `labels.enum`）を足した defs。 */
+function defsWithVocabulary() {
+  const entry = (label: string, label_en: string) => ({ label, label_en });
+  return {
+    ...fixture.defs,
+    labels: {
+      ...fixture.defs.labels,
+      enum: {
+        attitude_law: {
+          sun_pointing: entry("太陽指向", "Sun pointing"),
+          body_pointing: entry("天体指向", "Body pointing"),
+        },
+        central_body: { earth: entry("地球", "Earth"), moon: entry("月", "Moon") },
+        attitude_reference: {
+          sun: entry("太陽", "Sun"),
+          velocity: entry("進行方向", "Along track"),
+        },
+      },
+      enum_order: {
+        attitude_law: ["sun_pointing", "body_pointing"],
+        central_body: ["earth", "moon"],
+        attitude_reference: ["sun", "velocity"],
+      },
+    },
+  };
+}
+
 type View = "card" | "connected" | "details" | "editor";
 
 function render(value = item, lang: "ja" | "en" = "ja", view: View = "card") {
   setLang(lang);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(keys.defs, fixture.defs);
+  qc.setQueryData(keys.defs, defsWithVocabulary());
   qc.setQueryData(keys.systemModes("aocs", "[]"), {
     system: "aocs",
     modes: [
@@ -238,5 +265,64 @@ describe("AOCS mode cards", () => {
     );
     expect(html).toContain("analysis.aocs.law.NOMINAL");
     expect(html).toContain("Invalid attitude");
+  });
+
+  describe("body pointing editor", () => {
+    const bodyItem: AocsModeView = {
+      ...item,
+      attitude: {
+        law: "body_pointing",
+        fields: [
+          { field: "law", path: "analysis.aocs.law.NOMINAL.law", text: "body_pointing" },
+          { field: "target", path: "analysis.aocs.law.NOMINAL.target", text: "earth" },
+          { field: "axis", path: "analysis.aocs.law.NOMINAL.axis", text: "0 0 1" },
+          { field: "secondary", path: "analysis.aocs.law.NOMINAL.secondary", text: "1 0 0" },
+          {
+            field: "secondary_reference",
+            path: "analysis.aocs.law.NOMINAL.secondary_reference",
+            text: "sun",
+          },
+        ],
+        axes: [
+          { body: "[0, 0, 1]", target: "地球", target_en: "Earth" },
+          { body: "[1, 0, 0]", target: "太陽", target_en: "Sun" },
+        ],
+      },
+    };
+    const selected = (html: string, path: string) => {
+      const select = html.match(new RegExp(`<select[^>]*aria-label="${path}"[^>]*>.*?</select>`));
+      return select?.[0] ?? "";
+    };
+
+    it("offers the target body and the secondary reference as selects with the saved value chosen", () => {
+      const html = render(bodyItem, "en", "editor");
+      const target = selected(html, "analysis.aocs.law.NOMINAL.target");
+      expect(target).toContain('value="earth"');
+      expect(target).toContain('value="moon"');
+      expect(target).toContain('<option value="earth" selected="">earth (Earth)</option>');
+      const reference = selected(html, "analysis.aocs.law.NOMINAL.secondary_reference");
+      expect(reference).toContain("Along track");
+      expect(reference).toContain('<option value="sun" selected="">sun (Sun)</option>');
+      expect(html).toContain("Secondary axis reference");
+    });
+
+    it("shows a saved value that is not in the vocabulary as it is", () => {
+      const odd: AocsModeView = {
+        ...bodyItem,
+        attitude: {
+          ...bodyItem.attitude,
+          fields: bodyItem.attitude.fields.map((f) =>
+            f.field === "target" ? { ...f, text: "atlantis" } : f,
+          ),
+        },
+      };
+      const target = selected(render(odd, "en", "editor"), "analysis.aocs.law.NOMINAL.target");
+      expect(target).toContain('<option value="atlantis" selected="">atlantis</option>');
+    });
+
+    it("labels the primary and secondary targets in both languages", () => {
+      expect(render(bodyItem, "ja", "editor")).toContain("地球");
+      expect(render(bodyItem, "en", "editor")).toContain("Earth");
+    });
   });
 });

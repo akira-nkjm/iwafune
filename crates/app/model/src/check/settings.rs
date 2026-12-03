@@ -153,6 +153,20 @@ pub(super) fn phase_orbit_scope<'c, 'a>(ctx: &'c mut Ctx<'a>, phase: &str) -> Sc
     }
 }
 
+/// フェーズの `[law.<モード>]` の検査の窓口（診断の位置と対象はフェーズのファイルのもの）。
+pub(super) fn phase_law_scope<'c, 'a>(
+    ctx: &'c mut Ctx<'a>,
+    phase: &str,
+    mode: &str,
+) -> Scope<'c, 'a> {
+    Scope {
+        ctx,
+        entity: EntityKey::Phase(phase.to_owned()),
+        prefix: SettingPath::analysis(&["aocs", "law", mode]),
+        phase: Some((phase.to_owned(), vec!["law".to_owned(), mode.to_owned()])),
+    }
+}
+
 /// `conditions/` の全体。`entries` は `Design::setting_entries`。
 pub(super) fn check_conditions(ctx: &mut Ctx, entries: &[SettingEntry]) {
     let design = ctx.design;

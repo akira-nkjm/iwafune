@@ -258,6 +258,101 @@ fn editing_law_axes_and_inertial_orientation_recomputes_the_card() {
     );
 }
 
+/// SAFE の姿勢則を `(欄, 値)` の列で書き換えたプレビューのカード。
+fn edited_card(edits: &[(&str, &str)]) -> crate::dto::AocsModeView {
+    let ws = demo();
+    let mut ops = Vec::new();
+    for (field, value) in edits {
+        ops.push(
+            crate::edit::set_op(
+                &ws,
+                &SetText {
+                    path: format!("analysis.aocs.law.SAFE.{field}"),
+                    value: (*value).into(),
+                    ops: ops.clone(),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+        );
+    }
+    let s = crate::preview::snapshot_with(&ws, &ops).unwrap();
+    aocs::mode_view(&s, "SAFE").unwrap()
+}
+
+#[test]
+fn body_pointing_card_carries_the_target_and_reference_labels_in_both_languages() {
+    let view = edited_card(&[
+        ("law", "body_pointing"),
+        ("target", "moon"),
+        ("secondary_reference", "body"),
+        ("secondary_target", "earth"),
+    ]);
+    let names: Vec<&str> = view
+        .attitude
+        .fields
+        .iter()
+        .map(|f| f.field.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "law",
+            "target",
+            "axis",
+            "secondary",
+            "secondary_reference",
+            "secondary_target"
+        ]
+    );
+    let axes: Vec<(&str, &str)> = view
+        .attitude
+        .axes
+        .iter()
+        .map(|a| (a.target.as_str(), a.target_en.as_str()))
+        .collect();
+    assert_eq!(axes, [("月", "Moon"), ("地球", "Earth")]);
+    assert_eq!(view.rw.status, AnalysisRunStatus::Ok);
+}
+
+#[test]
+fn reference_defaults_are_shown_as_the_effective_kind() {
+    let sun = edited_card(&[]);
+    let text = |view: &crate::dto::AocsModeView| {
+        view.attitude
+            .fields
+            .iter()
+            .find(|f| f.field == "secondary_reference")
+            .map(|f| f.text.clone())
+    };
+    assert_eq!(text(&sun).as_deref(), Some("orbit_normal"));
+    assert_eq!(sun.attitude.axes[1].target_en, "Orbit normal");
+    let nadir = edited_card(&[("law", "nadir_pointing")]);
+    assert_eq!(text(&nadir).as_deref(), Some("velocity"));
+    assert_eq!(nadir.attitude.axes[1].target_en, "Along track");
+}
+
+#[test]
+fn body_pointing_without_a_target_is_a_missing_input_that_the_editor_can_fix() {
+    let view = edited_card(&[("law", "body_pointing")]);
+    assert!(view.attitude.axes.is_empty());
+    let target = view
+        .attitude
+        .fields
+        .iter()
+        .find(|f| f.field == "target")
+        .expect("the target field is offered");
+    assert_eq!(target.path, "analysis.aocs.law.SAFE.target");
+    assert_eq!(target.text, "");
+    assert_eq!(view.rw.status, AnalysisRunStatus::MissingInputs);
+    assert!(
+        view.rw
+            .missing
+            .iter()
+            .any(|m| m.path == "analysis.aocs.law.SAFE.target")
+    );
+}
+
 #[test]
 fn eclipse_devices_use_the_inherited_and_overridden_states() {
     let mut s = demo().snapshot().unwrap();

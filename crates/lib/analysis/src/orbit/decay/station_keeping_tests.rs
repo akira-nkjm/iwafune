@@ -35,6 +35,7 @@ fn tank(id: &str, propellant: &str) -> PropellantTank {
         volume: Qty::from_raw(1e-3),
         propellant: Some(propellant.into()),
         density: Some(Qty::from_raw(1000.0)),
+        loaded: None,
     }
 }
 

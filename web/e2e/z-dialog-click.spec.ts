@@ -49,3 +49,64 @@ test("打った直後でも、確定は 1 回の押下で効く（最後に打�
   await expect(dialog).toHaveCount(0);
   await expect(gui.main.getByText("E2E_CLICK_APPLY").first()).toBeVisible();
 });
+
+/** 検証の結果（プレビュー）が届いても、押すボタンの位置は変わらない（届く前・届いた後・落ち着いたあとで同じ） */
+const stable = [
+  {
+    name: "add component",
+    nav: "nav-components",
+    opener: "add-component",
+    async fill(dialog: Locator) {
+      await dialog.locator("#add-part-id").fill("E2E_STABLE");
+      await dialog.locator("[cmdk-input]").fill("local/rw_10mNms");
+      await dialog.getByRole("listbox").getByRole("option").click();
+    },
+  },
+  {
+    name: "add analysis case",
+    nav: "nav-cases",
+    opener: "add-case",
+    async fill(dialog: Locator) {
+      await dialog.locator("#case-id").fill("e2e_stable_case");
+    },
+  },
+];
+
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 700 },
+]) {
+  test.describe(`${width}×${height}`, () => {
+    test.use({ viewport: { width, height } });
+    for (const { name, nav, opener, fill } of stable) {
+      test(`${name}: the footer does not move when the validation result arrives`, async ({
+        page,
+        gui,
+      }) => {
+        await gui.open(gui.sidebar.getByTestId(nav));
+        await gui.main.getByTestId(opener).click();
+        const dialog = page.getByRole("dialog").filter({ has: page.locator("form") });
+        await expect(footerButtons(dialog).first()).toBeVisible();
+        const top = async () => (await footerButtons(dialog).first().boundingBox())?.y;
+        // 最後の入力を終えた直後（検証の結果はまだ届いていない）の位置を基準にする。
+        await fill(dialog);
+        const opened = await top();
+        // 結果が届いて落ち着くまで、位置が同じであること。
+        const seen: (number | undefined)[] = [];
+        const sampler = setInterval(() => {
+          void top().then((y) => seen.push(y));
+        }, 20);
+        try {
+          await expect(dialog.locator('button[type="submit"]')).toBeEnabled();
+          await page.waitForTimeout(1000);
+        } finally {
+          clearInterval(sampler);
+        }
+        const settled = await top();
+        expect(opened).toBeDefined();
+        expect(settled).toBe(opened);
+        expect(seen.filter((y) => y !== undefined && y !== opened)).toEqual([]);
+      });
+    }
+  });
+}
