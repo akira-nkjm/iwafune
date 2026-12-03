@@ -23,7 +23,6 @@ export const phasesEn: typeof phasesJa = {
     orbitFrom: (maneuver: string) => `Orbit from ${maneuver}`,
     lawFor: (modes: string) => `Attitude law: ${modes}`,
     cases: "Analysis cases",
-    file: "File",
     none: "None",
     editOverrides: "Edit overrides",
     overridesNote:

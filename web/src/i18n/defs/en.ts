@@ -3,7 +3,6 @@ import type { defsJa } from "./ja";
 
 export const defsEn: typeof defsJa = {
   defs: {
-    eyebrow: "Design",
     title: "Units & definitions",
     subtitle:
       "Units from sat-units, attribute definitions (quantity kinds) and kind definitions (part types)",

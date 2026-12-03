@@ -11,16 +11,17 @@ import { AttributesTab } from "./AttributesTab";
 import { KindsTab } from "./KindsTab";
 import { UnitsTab } from "./UnitsTab";
 
-/** 設計 / 単位と定義: 単位の一覧・属性定義・種別定義 */
+/** プロジェクト / 単位と定義: 単位の一覧・属性定義・種別定義 */
 export function DefsPage() {
   const { tab } = useParams();
   const design = useDesign();
-  const td = useT().defs;
+  const dict = useT();
+  const td = dict.defs;
   const d = design.data;
   const t = tab === "attributes" || tab === "kinds" ? tab : "units";
   return (
     <>
-      <PageHeader eyebrow={td.eyebrow} title={td.title} subtitle={td.subtitle} />
+      <PageHeader eyebrow={dict.nav.sections.project} title={td.title} subtitle={td.subtitle} />
       <PageTabs
         tabs={[
           { to: paths.defs(), label: td.tabUnits },

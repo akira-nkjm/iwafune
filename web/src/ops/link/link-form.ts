@@ -1,4 +1,5 @@
 import type { AddChoices, CommandText, DesignView, LinkView, Op, SetText } from "@/api/types";
+import { choiceLabel } from "@/kit/forms/choice-label";
 import type { SelectOption } from "@/kit/forms/NativeSelect";
 import { idWithName } from "@/lib/design";
 
@@ -34,7 +35,7 @@ export function transceiverOptions(design: DesignView): SelectOption[] {
 
 /** 地上局側の帯域の選択肢（API の `add_choices.bands`） */
 export function bandOptions(choices: AddChoices): SelectOption[] {
-  return choices.bands.map((b) => ({ value: b, label: b }));
+  return choices.bands.map((band) => ({ value: band.value, label: choiceLabel(band) }));
 }
 
 /** 開いて直せる回線の欄（`fune set <回線の設定のパス>.<欄> <値>` で 1 つずつ書く。ID は名前の変更 `RenameCommLink`） */
@@ -94,7 +95,11 @@ export function linkEditOps(
 }
 
 /** 選択肢に今の値が無ければ（部品が送受信機でなくなった・帯域の性能を消したなど）先頭に足す（開いた回線の値を黙って変えない） */
-export function withCurrent(options: SelectOption[], current: string | null): SelectOption[] {
+export function withCurrent(
+  options: SelectOption[],
+  current: string | null,
+  label = current,
+): SelectOption[] {
   if (!current || options.some((o) => o.value === current)) return options;
-  return [{ value: current, label: current }, ...options];
+  return [{ value: current, label: label ?? current }, ...options];
 }

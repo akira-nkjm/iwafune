@@ -371,6 +371,8 @@ Web がしないことは次のとおりです。
    出力の中の判定を並べ、最も悪い判定を付けます。解析は表示名を持たず、キー（`ChannelKind`、列挙型の値、`span_fallback`）だけを返します
    （日本語と英語の表示名は `fune_service::analysis::labels` にあります）。
 
+出力にレコードの配列があるときは、service が `table_columns` も返します。表の JSON Pointer ごとに、宣言順に列のキーを並べます。GUI はその順序で表を表示します。
+
 入力の与え方はリクエストの `source` で選びます。`design`（既定）は設計から組み立て、`patched`（JSON Merge Patch）は組み立てた入力の一部を一時的に上書きし、
 `given`（CLI の `--input`）は入力の全体を与えます。
 

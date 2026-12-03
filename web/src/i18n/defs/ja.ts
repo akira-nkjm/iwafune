@@ -1,7 +1,6 @@
 /** 設計 / 単位と定義 の文言（日本語） */
 export const defsJa = {
   defs: {
-    eyebrow: "設計",
     title: "単位と定義",
     subtitle: "sat-units の単位、属性（量の種類）と種別（部品の型）の定義",
     tabUnits: "単位",

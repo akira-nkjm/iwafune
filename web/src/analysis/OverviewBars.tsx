@@ -2,6 +2,7 @@ import type { OverviewChart, Verdict } from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { VerdictPill } from "@/kit/status/VerdictPill";
 import { cn } from "@/lib/cn";
+import { QuantityText } from "@/quantity/QuantityText";
 
 /** 塗りの色: 判定があれば判定の色、無ければアクセント */
 const fillClass: Record<Verdict | "none", string> = {
@@ -57,11 +58,11 @@ export function OverviewBars({ chart }: { chart: OverviewChart }) {
                 )}
               </span>
               <span className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:col-span-1">
-                <span className="num font-medium text-ink">{value}</span>
+                <QuantityText className="font-medium text-ink">{value}</QuantityText>
                 {b.reference && (
                   <span className="num text-ink-3">
                     / {localized(b.reference.label.label, b.reference.label.label_en)}{" "}
-                    {b.reference.value.display}
+                    <QuantityText>{b.reference.value.display}</QuantityText>
                   </span>
                 )}
                 {note && <span className="text-ink-3">{note}</span>}

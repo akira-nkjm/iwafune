@@ -1105,6 +1105,12 @@ default_case = "hot_imaging"
 
 `stations` は使う地上局を挙げ、各 `[link.<name>]` は 1 つのリンクです
 （`direction` = `down` または `up`、`part` = トランシーバの部品、`band` = `conditions/ground/<ID>.toml` の `[link.<band>]` の下のバンド、加えて損失と `ebn0_required`）。
+
+`analysis/comm.toml` の任意の `[band.<ID>]` 表に、帯域の表示名 `label`（文字列）を書けます。
+同じ帯域 ID を使う回線と地上局で表示名を共有します。表示名が未設定か空白だけの場合は ID を表示します。
+`fune set analysis.comm.band.<ID>.label "S band"` か、通信ページの「設定」タブで編集します。
+表示名を書いた帯域の性能設定を持つ地上局がなければ、`fune check` が警告を出します（`ref.band`）。
+
 リンクバジェットは、その局がそのバンドを持つ、リンク × 地上局のすべての組について評価します。
 必要なリンクマージンは基準なので、要求が持ちます（§7.9）。`verify.analysis = "comm.link_budget"` で、`at_least` の制約と
 `verify.check = "margin"`（すべてのリンクと局）、`"margin:<link>"`（そのリンクのすべての局）、または `"margin:<link>@<station>"`（1 つの組）です。組を覆う最も厳しいものがその組に適用され、
@@ -2207,7 +2213,7 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
   収納した広がり（`size` を持つ 36 個の箱すべて）: x は -56.5（`SS_MX`）から 60.2（`SAP_PY`）で 116.7 mm、ディスペンサの 125 mm に対して（マージン 7.1 %）。y は -119.5（`SS_MY`）から 119.5（`SS_PY`）で 239.0 mm、245 mm に対して（2.5 %）。z は -185（`EPT`）から 184（`PANEL_PZ`）で 369 mm、380 mm に対して（3.0 %）です。
   `LEOP` は `STOWED` を選び（そのフェーズのケースは収納として判定されます）、打ち上げの選択（`conditions/launch.toml`、`configuration = "STOWED"`）も同じなので、`structure.launch_fit` は収納した組立品を測ります。
 - フェーズのページのフェーズのダイアログは、フェーズの `configuration` を設定します（既存の形態の選択。空は基準の配置を意味します）。
-- 打ち上げの選択のための GUI のコントロールは、#374 の後の段階です。
+- GUI では、設定ページの「前提条件」の表で打ち上げの選択を設定・解除できます。既存の形態から選びます（選択肢は API が設定の `choices` として返し、`conditions.orbit.source` と同じ仕組みです）。書かれていなくても欄は表示されます。空の選択肢は「未設定」で、基準の配置を意味します。選ぶと `fune set conditions.launch.configuration <ID>` と同じ Op、空にすると `fune setting unset conditions.launch.configuration` と同じ Op を送るので、CLI が書くファイルと同じになります。設計にない ID が保存されているときは、その ID が「設計にありません」と添えて選択肢に残り、別の形態を選べば直ります。
 
 ## 8. 配分とマージンの方針（budget/）
 

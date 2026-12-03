@@ -25,6 +25,17 @@ pub fn name_with_id(label: Option<&str>, id: &str) -> String {
     }
 }
 
+/// 通信帯域の表示名。同じ帯域を使う地上局と回線で共有し、表示名がなければ ID を使います。
+pub fn band_name(design: &crate::Design, id: &str) -> String {
+    let label = design
+        .analysis
+        .comm
+        .as_ref()
+        .and_then(|comm| comm.bands.get(id))
+        .and_then(|band| band.label.as_deref());
+    name_or_id(label, id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
