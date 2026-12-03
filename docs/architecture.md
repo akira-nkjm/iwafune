@@ -41,7 +41,7 @@ One entity is one file, and the file name is the ID.
 | `sources/` | The ledger of sources |
 | `view/` | Information that is only appearance, such as the layout of the system diagram |
 | `catalog.lock` | The commit of each shared catalog in use. It is derived (written by `fune catalog fetch` and `update`) and is tracked by git |
-| `.fune/` | Working files such as the write lock, the edit history (`history.json`, §2.4) and the cache of shared catalogs. `fune init` adds it to `.gitignore` |
+| `.fune/` | Working files such as the write lock, the edit history (`history.jsonl`, §2.4) and the cache of shared catalogs. `fune init` adds it to `.gitignore` |
 
 How to write files, how values and units are expressed, and the relationships between entities are in [model.md](model.md).
 The demo design data is [fixtures/demo-6u](../fixtures/demo-6u).
@@ -73,8 +73,8 @@ Only fune-store reads and writes files.
 - A change spanning several files is written to temporary files and then swapped in with rename. If it fails midway, the files already replaced are restored before the error is returned.
 - The revision is the BLAKE3 of the tracked files (path and body). If the revision at read time differs from the current revision, nothing is written (optimistic locking).
 - Concurrent writes from other processes are prevented by `.fune/lock`.
-- **Edit history (undo and redo).** Every applied Op list (not a dry run) records the files it changed, with their contents before and after, in `.fune/history.json` (git-ignored; shared by the CLI and the GUI;
-  `fune_store::journal` keeps the file, the position and the limits). It keeps the last 100 edits and at most 32 MiB of file contents (the oldest are dropped first). `fune undo` and `fune redo` (`POST /undo`, `POST /redo`) write the recorded contents back
+- **Edit history (undo and redo).** Every applied Op list (not a dry run) records the files it changed, with their contents before and after, in `.fune/history.jsonl` (git-ignored; shared by the CLI and the GUI;
+  `fune_store::journal` keeps the file, the position and the limits). The file is append-only JSON Lines, one record per line, each tagged with `type`: a `header` (format version) first, then one `entry` per applied edit and one `head` (the new position) per undo or redo. Recording an edit or moving the position appends one line and never rewrites the file; reading replays the lines in order. The file is rewritten (to a temporary file, then renamed) only when the lines that replay discards (dropped by the limits, a discarded redo side, superseded positions) outweigh the lines that are kept, so its size stays bounded. A truncated or unreadable last line (an interrupted append) is ignored and cut off before the next append; any other damage makes the history read as empty. The old `.fune/history.json` is no longer read and is deleted when the new file is first written. It keeps the last 100 edits and at most 32 MiB of file contents (the oldest are dropped first). `fune undo` and `fune redo` (`POST /undo`, `POST /redo`) write the recorded contents back
   as one commit under the same lock and revision check as an edit (`fune_ops::history`): undo needs the current revision to equal the revision right after that edit, redo the one right before it. If the files were changed any other way since
   (an editor, `git checkout`, `fune fmt`, `fune catalog fetch|update`), nothing is written and the command fails with a conflict. Files the edit created are removed, deleted files are restored, and renames are reversed.
   A new edit clears the redo side. Undo and redo themselves are not new entries; they move the position. `fune fmt` and the catalog lock import are not Ops, so they are not recorded and cannot be undone.

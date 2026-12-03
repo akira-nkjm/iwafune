@@ -3,7 +3,7 @@
 //!
 //! 取り消しは「編集の後の revision」、やり直しは「編集の前の revision」と今の revision が一致するときだけ通す。
 //! 違えば履歴を通さずに設計ファイルが書き換わっているので、何も書かずに [`OpError::HistoryMismatch`] で断る。
-//! 戻す・やり直すこと自体は履歴に新しい編集として積まず、位置（`head`）だけを動かす。
+//! 戻す・やり直すこと自体は履歴に新しい編集として積まず、位置（`head`）だけを動かす（履歴ファイルには位置の 1 行を足す）。
 
 use crate::apply::LOCK_WAIT;
 use crate::error::OpError;
@@ -68,12 +68,12 @@ fn step(root: &Path, direction: Direction) -> Result<StepOutcome, OpError> {
     }
     let changes = reversed(&entry, direction);
     commit(root, &changes)?;
-    match direction {
-        Direction::Undo => history.head -= 1,
-        Direction::Redo => history.head += 1,
-    }
-    // 保存に失敗しても書き戻しは済んでいる。控えが古くなっても次の確認で断られるので安全。
-    let _ = history.save(root);
+    let head = match direction {
+        Direction::Undo => history.head() - 1,
+        Direction::Redo => history.head() + 1,
+    };
+    // 位置の記録に失敗しても書き戻しは済んでいる。控えが古くなっても次の確認で断られるので安全。
+    let _ = history.move_head(root, head);
     Ok(StepOutcome {
         direction,
         cli: entry.cli,
