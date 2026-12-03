@@ -11,7 +11,7 @@ use sat_astro::math::Vec3;
 use sat_astro::orbit::{OrbitSpec, Propagator, sso_inclination_rad};
 use sat_astro::time::Epoch;
 
-fn epoch() -> Epoch {
+pub(super) fn epoch() -> Epoch {
     Epoch::parse("2027-04-01T00:00:00Z").unwrap()
 }
 
@@ -74,6 +74,7 @@ fn equatorial_rates_match_king_hele_by_hand() {
         base: &orbit,
         cd_a_over_m: b,
         weather: Weather::Constant(AtmosphereModel::Exponential),
+        max_step: simulate::MAX_STEP_S,
     };
     let a = R_EARTH + h;
     let m = model.mean(0.0, a, 0.0).unwrap();
