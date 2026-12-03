@@ -2238,7 +2238,7 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
   The stowed extent (all 36 boxes with a size): x from -56.5 (`SS_MX`) to 60.2 (`SAP_PY`) = 116.7 mm against the dispenser's 125 mm (margin 7.1 %); y from -119.5 (`SS_MY`) to 119.5 (`SS_PY`) = 239.0 mm against 245 mm (2.5 %); z from -185 (`EPT`) to 184 (`PANEL_PZ`) = 369 mm against 380 mm (3.0 %).
   `LEOP` selects `STOWED` (cases on that phase are judged stowed), and so does the launch selection (`conditions/launch.toml`, `configuration = "STOWED"`), so `structure.launch_fit` measures the stowed assembly.
 - The phase dialog on the Phases page sets the phase's `configuration` (a select of the existing configurations; blank means the base placement).
-- A GUI control for the launch selection is a later stage of #374.
+- The GUI sets and clears the launch selection in the "Conditions" table of the Settings page, with a select of the existing configurations (the API returns them as the setting's `choices`, as for `conditions.orbit.source`). The key is listed even when it is not written. The empty choice is "Not set", which means the base placement. Choosing one sends the Op of `fune set conditions.launch.configuration <ID>`, and the empty choice sends the Op of `fune setting unset conditions.launch.configuration`, so the files are the same as those the CLI writes. A saved ID that is not in the design stays in the select marked "not in the design", and choosing another entry fixes it.
 
 ## 8. Allocations and margin policy (budget/)
 
