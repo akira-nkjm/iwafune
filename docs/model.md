@@ -436,6 +436,7 @@ pub struct Part {
     pub redundancy: Redundancy,            // none (default) / cold / warm
     pub mount: Option<Mount>,              // the mounting target Part and mount point
     pub pose: Option<Pose>,                // position and attitude relative to the mount point's frame (for a root, which has no mount: in the body frame)
+    pub joint: Option<Joint>,              // one-axis joint over the written pose (§7.12)
     pub mount_points: BTreeMap<Id<MountPoint>, Pose>,       // points where other parts attach to this one
     pub attr: BTreeMap<Id<AttributeDef>, Authored<Value>>,  // overrides of catalog values
     pub ports: BTreeMap<Id<Port>, PortBinding>,             // port → the net it belongs to
@@ -541,6 +542,7 @@ pub struct ResolvedPart {
     pub attr: BTreeMap<Id<AttributeDef>, ResolvedValue>,
     pub mount: Option<ResolvedMount>,      // the mounting target and the pose relative to it (the body-frame pose is composed by following the chain: `fune_projection::pose`)
     pub root_pose: Option<PoseSi>,         // the `[pose]` of a part with no mount (a root), in the body frame
+    pub joint: Option<JointSi>,            // the part's own `[joint]` in SI (§7.12)
 }
 
 pub struct ResolvedValue {
@@ -1643,6 +1645,7 @@ parts/
   `fune part place <ROOT> --root --position … --rotation …` (or the GUI's placement fields with no mount target) writes the root's `[pose]`; the same command with `--root` also un-mounts a mounted part, so un-mounting and giving the body pose are one command.
   Placing in vehicle coordinates (`--body-pos`, `POST /parts/{id}/place_body`, the 3-D drag) goes through the same inverse for a root, where the mount frame is the body frame itself, so the requested pose is written as the root's `[pose]` unchanged.
   *Change in behaviour:* a root's `[pose]` used to be ignored; a design that has one written now has it applied (numbers change). Designs whose roots have no `[pose]` are byte-identical in files and numbers.
+- **Joint of a part** (`[joint]`, §7.12). A part may carry one optional one-axis joint: a rotation about an axis whose angle is given by a law (follow the Sun, or a fixed angle) at each time, on top of the pose in effect (the written `[pose]` or a configuration's). Only the power analyses use it today (the solar panel incidence); everything else keeps the written pose.
 
 ```
 my-sat-design/
@@ -2247,6 +2250,29 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
   `LEOP` selects `STOWED` (cases on that phase are judged stowed), and so does the launch selection (`conditions/launch.toml`, `configuration = "STOWED"`), so `structure.launch_fit` measures the stowed assembly.
 - The phase dialog on the Phases page sets the phase's `configuration` (a select of the existing configurations; blank means the base placement).
 - The GUI sets and clears the launch selection in the "Conditions" table of the Settings page, with a select of the existing configurations (the API returns them as the setting's `choices`, as for `conditions.orbit.source`). The key is listed even when it is not written. The empty choice is "Not set", which means the base placement. Choosing one sends the Op of `fune set conditions.launch.configuration <ID>`, and the empty choice sends the Op of `fune setting unset conditions.launch.configuration`, so the files are the same as those the CLI writes. A saved ID that is not in the design stays in the select marked "not in the design", and choosing another entry fixes it.
+
+### 7.12 [joint]: a part that moves during operation
+
+A part may move relative to the spacecraft body while it operates. The main case is a solar array paddle on a drive mechanism: the body keeps its attitude law (nadir pointing, say) while the paddle turns about a drive axis to follow the Sun. The general form is **one optional one-axis joint on a part, with a law that gives its angle at each time**. Two axes are two jointed parts chained through the mount chain (there is no second type). A configuration (§7.11) replaces a pose; a joint is a time-varying rotation on top of the pose in effect.
+
+```toml
+# parts/SAP_PY.toml (after [pose]; keys are written in this order)
+[joint]
+axis  = { x = 0.0, y = 1.0, z = 0.0 }                   # rotation axis in the part's own frame, through the origin of the part's pose
+law   = "sun_tracking"                                  # sun_tracking / fixed
+track = { x = 1.0, y = 0.0, z = 0.0 }                   # the part-frame direction to turn toward the Sun (sun_tracking)
+angle = { value = 0.0, unit = "deg" }                   # the fixed angle (fixed; sun_tracking does not use it)
+range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits (the form of a range value)
+```
+
+- **Angle convention.** The joint angle θ is a right-handed rotation about `axis` (a direction in the part's own frame; its length does not matter). θ = 0 is the pose in effect: the written `[pose]`, or the pose a configuration puts in its place (a configuration does not change the joint; the joint rotates whichever pose is in effect). Children mounted on the part follow through the mount chain, so the cells of the demo's paddle (separate parts mounted on `SAP_PY`) turn with it.
+- **`sun_tracking`.** θ(t) brings `R(axis, θ)·track` closest to the body-frame Sun direction `s(t)`. With the unit axis `a`, project both onto the plane perpendicular to the axis, `t⊥ = t − (t·a)a` and `s⊥ = s − (s·a)a`, and take `θ = atan2( a·(t⊥ × s⊥), t⊥·s⊥ )`. What is left is the part of the Sun that lies along the axis: the incidence angle on a surface whose normal is `track` is the Sun's angle out of the plane of rotation. If the Sun is along the axis (a projection shorter than 1e-9 of a unit vector) the angle is undefined: the angle of the previous sample is held (the first sample holds 0, inside the range). With `range`, the angle is the one inside `[min, max]` nearest to the ideal one, measured with wrap-around (an equivalent angle a full turn away is accepted; otherwise the nearer end, `min` on a tie). The angle follows the geometry during eclipse too.
+- **`fixed`.** θ = `angle` (default 0).
+- **Checks** (`fune check`): `joint.axis_zero` (zero axis), `joint.track_missing` (a `sun_tracking` joint without `track`), `joint.track_zero`, `joint.track_parallel` (`track` parallel to the axis: turning about the axis cannot move it), `joint.direction` (an axis or `track` with a unit or frame), `joint.range` (`min >= max`), `joint.angle_range` (a fixed angle outside the range), `joint.unused` (a warning: `track` with `fixed`, `angle` with `sun_tracking`), `unit.dimension` / `unit.parse` (the angle and the range are in angle units), and unknown keys are read errors. Every part with a joint also gets the **information `joint.scope`**: only the power analyses use the joint (below).
+- **What uses it today.** Only the power analyses: every solar panel's normal at each sample is `R(axis, θ(t))·normal`, in `power.solar_sunlit`, `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` (`docs/analyses/power.md`). **Everything else keeps the written pose**: shadows between parts, thermal, mass properties and inertia, disturbance torques, cone clearance, interference and the 3-D view. The power results say so (the check `joint_pose`). A design with no `[joint]` is unchanged in files and numbers.
+- **Several joints on one chain.** A solar panel part uses the joint found on itself or on an ancestor in its mount chain. If more than one joint lies on the chain of a solar surface, this stage does not compute it: the power projection reports a missing input that names the panel and the joints, and never uses one of them silently.
+- **Resolution.** `ResolvedPart.joint` carries the part's own joint in SI (`axis` and `track` as written, the angle and the range in rad). The projection expresses the axis and `track` in the body frame of the configuration in effect (`fune_projection::pose::to_body`, as for any direction).
+- **Reading and editing.** `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` replaces the joint as a whole; `fune part joint <PART> --rm` removes it. The range is written like a range value (`min .. max unit`). The Op is `SetJoint` (`POST /ops`), and the same typed text goes through `POST /ops/from_command` (`part_joint`); both produce the same file. `fune part show` and `PartRow.joint` show the joint. Undo and redo work as for any edit. The section is written after `[pose]` and before `[mount_points.*]`; `fune fmt` keeps this form.
 
 ## 8. Allocations and margin policy (budget/)
 

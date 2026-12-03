@@ -6,6 +6,7 @@
 //! | [`Mat3`]（積・逆行列・外積行列・軸まわりの回転）と対称行列の固有値分解 [`Mat3::symmetric_eigen`] | `math/mat3.rs`・`math/eigen.rs` |
 //! | [`Quat`] | `math/quat.rs` |
 //! | 固定軸 X → Y → Z の回転角 ⇄ [`Quat`]（`Quat::{from_fixed_xyz, to_fixed_xyz}`） | `math/euler.rs` |
+//! | 1 軸の関節の角度（軸まわりに向きを合わせる角度・角度の範囲への収め方 `joint::{align_angle, clamp_angle, rotate_about}`。**関節の角度の数学はここだけ**） | `math/joint.rs` |
 //! | 密行列の連立一次方程式 [`solve_dense`] | `math/dense.rs` |
 //! | 対称行列のスカイライン格納と LDLᵀ 分解 [`Skyline`]・[`SkylineLdl`] | `math/skyline.rs` |
 //! | 密対称行列の固有値分解・一般化固有値問題 [`symmetric_eigen`]・[`generalized_symmetric_eigen`] | `math/sym_eigen.rs` |
@@ -19,6 +20,7 @@
 mod dense;
 mod eigen;
 mod euler;
+pub mod joint;
 mod mat3;
 pub mod planar;
 pub mod quadrature;

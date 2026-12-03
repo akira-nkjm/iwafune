@@ -104,6 +104,7 @@ fn resolve_part(design: &Design, part: &Part) -> ResolvedPart {
         attr,
         mount: resolve_mount(design, part, None),
         root_pose: resolve_root_pose(design, part, None),
+        joint: part.joint.as_ref().map(super::joint::joint_si),
         ports: resolve_ports(design, part, catalog),
         evidence,
     }

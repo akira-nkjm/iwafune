@@ -2,13 +2,16 @@
 
 use super::text::Cmd;
 use crate::op::Op;
-use fune_model::design::{Case, Harness, Maneuver, Pose, RecordValue, Source};
-use fune_model::value::{list_to_text, quantity_to_text, quaternion_to_text, vector_to_text};
+use fune_model::design::{Case, Harness, Joint, Maneuver, Pose, RecordValue, Source};
+use fune_model::value::{
+    list_to_text, quantity_to_text, quaternion_to_text, range_to_text, vector_to_text,
+};
 
 /// 取付点・ケース・出典・ハーネスの Op のコマンド。該当しなければ None。
 pub(super) fn record_op(op: &Op) -> Option<Vec<String>> {
     Some(vec![match op {
         Op::SetMountPoint { part, point, pose } => mount_point(part, point, pose.as_ref()),
+        Op::SetJoint { part, joint } => joint_cmd(part, joint.as_ref()),
         Op::SetCase { case } => case_cmd(case),
         Op::SetRecordField {
             record,
@@ -82,6 +85,20 @@ fn mount_point(part: &str, point: &str, pose: Option<&Pose>) -> String {
     let ori = pose.orientation.as_ref().map(quaternion_to_text);
     cmd.flag("position", pos.as_deref())
         .flag("orientation", ori.as_deref())
+        .done()
+}
+
+/// `fune part joint <部品> --axis … --law … [--track …] [--angle …] [--range …]`（外すなら `--rm`）。
+fn joint_cmd(part: &str, joint: Option<&Joint>) -> String {
+    let cmd = Cmd::new(&["fune", "part", "joint", part]);
+    let Some(j) = joint else {
+        return cmd.switch("rm", true).done();
+    };
+    cmd.flag("axis", Some(&vector_to_text(&j.axis)))
+        .flag("law", Some(j.law.as_str()))
+        .flag("track", j.track.as_ref().map(vector_to_text).as_deref())
+        .flag("angle", j.angle.as_ref().map(quantity_to_text).as_deref())
+        .flag("range", j.range.as_ref().map(range_to_text).as_deref())
         .done()
 }
 

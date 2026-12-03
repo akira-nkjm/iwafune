@@ -8,6 +8,7 @@ use super::{
 use crate::modes::find_mode;
 use crate::power::battery::{self, BatteryTrace};
 use crate::power::mode_load::evaluate_mode;
+use crate::power::solar::joint_angle_channels;
 use crate::spec::{
     AnalysisError, Channel, ChannelKind, Check, Series, SpanFallback, orbit_mean, orbit_segment,
     span_fallback,
@@ -296,5 +297,8 @@ fn case_series(ctx: &Context, load: Vec<f64>, soc: Vec<f64>, trace: &BatteryTrac
             .about(&panel.id),
         );
     }
+    series
+        .channels
+        .extend(joint_angle_channels(&ctx.profile.joints));
     series
 }

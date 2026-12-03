@@ -126,6 +126,18 @@ pub(crate) fn body_pose_view(
     })
 }
 
+/// 部品の関節の表示（書かれたまま。文字列は `fune part joint` に打つ書き方）。
+pub(crate) fn joint_view(joint: &fune_model::design::Joint) -> crate::dto::JointView {
+    use fune_model::value::{quantity_to_text, range_to_text, vector_to_text};
+    crate::dto::JointView {
+        law: joint.law,
+        axis: vector_to_text(&joint.axis),
+        track: joint.track.as_ref().map(vector_to_text),
+        angle: joint.angle.as_ref().map(quantity_to_text),
+        range: joint.range.as_ref().map(range_to_text),
+    }
+}
+
 /// 部品の取付点（名前の順。位置はそれぞれの書かれた単位）。
 pub(crate) fn mount_points(part: Option<&Part>) -> Vec<MountPointView> {
     part.map(|p| {
