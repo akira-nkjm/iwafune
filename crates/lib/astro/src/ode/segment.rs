@@ -3,10 +3,7 @@
 //! 熱のように、入力が区間ごとに滑らかで、途中でスイッチが切り替わる（サーモスタット）系向け。
 //! 切り替えの時刻は 1 刻みの中の密出力の補間に対する二分法（`math::bisect`）で求めるので、刻みの端に量子化されない。
 
-use super::dop853::{
-    MAX_REJECTIONS, accept_factor, error_exponent, extend_for_dense, initial_step, reject_factor,
-    try_step, validate,
-};
+use super::dop853::{Control, drive, extend_for_dense, validate};
 use super::{Dop853, OdeState};
 use crate::AstroError;
 use crate::math::bisect;
@@ -106,55 +103,22 @@ pub(super) fn integrate_segment<S: OdeState>(
     if event(t0, &x0) <= 0.0 {
         return done(t0, x0, true, h_start.unwrap_or(f64::INFINITY), stats, 0);
     }
-    let (mut t, mut y) = (t0, x0);
-    let mut k0 = fc(t, &y);
-    let mut h = h_start.map_or_else(
-        || initial_step(cfg, &fc, t0, &y, &k0, t1 - t0),
-        |h| h.min(cfg.max_step),
-    );
-    let (mut facold, mut rejections) = (1e-4_f64, 0usize);
-    let expo = error_exponent();
-    for _ in 0..cfg.max_steps {
-        let remaining = t1 - t;
-        h = h.min(remaining);
-        if 0.1 * h <= t.abs() * f64::EPSILON || h <= 0.0 {
-            return Err(AstroError::InvalidInput(format!(
-                "DOP853 step size became too small (t = {t})"
-            )));
-        }
-        let (mut step, err) = try_step(cfg, &fc, t, &y, &k0, h)?;
-        let fac11 = err.powf(expo);
-        if err > 1.0 {
-            rejections += 1;
-            stats.rejected += 1;
-            if rejections > MAX_REJECTIONS {
-                return Err(AstroError::InvalidInput(format!(
-                    "DOP853 cannot meet the tolerance (t = {t})"
-                )));
-            }
-            h /= reject_factor(fac11);
-            continue;
-        }
-        stats.accepted += 1;
-        let h_next = (h / accept_factor(fac11, facold, rejections > 0)).min(cfg.max_step);
-        rejections = 0;
-        facold = err.max(1e-4);
-        let t_new = if h == remaining { t1 } else { t + h };
+    let located = Cell::new(None);
+    let run = drive(cfg, &fc, t0, x0, t1, h_start, |step, t_new| {
         if event(t_new, &step.y1) <= 0.0 {
-            extend_for_dense(&fc, &mut step);
-            let (te, ye) = locate(event, &step, t_new);
-            return done(te, ye, true, h_next, stats, evals.get());
+            extend_for_dense(&fc, step);
+            located.set(Some(locate(event, step, t_new)));
+            Control::Stop
+        } else {
+            Control::Continue
         }
-        k0 = step.k[super::dop853_coeffs::N_STAGES].clone();
-        (y, t, h) = (step.y1, t_new, h_next);
-        if t >= t1 {
-            return done(t1, y, false, h_next, stats, evals.get());
-        }
+    })?;
+    stats.accepted = run.accepted;
+    stats.rejected = run.rejected;
+    match located.take() {
+        Some((te, ye)) => done(te, ye, true, run.h_next, stats, evals.get()),
+        None => done(t1, run.y, false, run.h_next, stats, evals.get()),
     }
-    Err(AstroError::InvalidInput(format!(
-        "DOP853 exceeded the maximum step count {}",
-        cfg.max_steps
-    )))
 }
 
 #[cfg(test)]
@@ -239,5 +203,28 @@ mod tests {
             .integrate_segment(f, 1.0, [1.0], 2.0, None, |_t, _x: &[f64; 1]| -1.0)
             .unwrap();
         assert!(at_start.event && at_start.t == 1.0);
+    }
+
+    /// 同じ問題を `integrate_at` と `integrate_segment` で解くと、刻み制御が 1 つなので同じ刻みを受理し、
+    /// 終点の状態はビットまで一致する。厳密解（二体問題の円軌道）との差は、受理した刻みの数 × 1 刻みの許容誤差
+    /// （位置の誤差は周期の分だけ増えるので 2π を掛ける）の範囲に入る。
+    #[test]
+    fn both_entry_points_share_the_step_control() {
+        let f = |_t: f64, x: &[f64; 4]| {
+            let r3 = (x[0] * x[0] + x[1] * x[1]).powf(1.5);
+            [x[2], x[3], -x[0] / r3, -x[1] / r3]
+        };
+        let tau = core::f64::consts::TAU;
+        let x0 = [1.0, 0.0, 0.0, 1.0];
+        let by_times = cfg().integrate_at(f, 0.0, x0, &[tau]).unwrap();
+        let by_segment = cfg()
+            .integrate_segment(f, 0.0, x0, tau, None, |_t, _x: &[f64; 4]| 1.0)
+            .unwrap();
+        assert!(!by_segment.event && by_segment.t == tau);
+        assert_eq!(by_times[0], by_segment.y);
+        let c = cfg();
+        let bound = by_segment.stats.accepted as f64 * (c.atol + c.rtol * 1.0) * tau;
+        let err = ((by_segment.y[0] - 1.0).powi(2) + by_segment.y[1].powi(2)).sqrt();
+        assert!(err < bound, "error {err} vs bound {bound}");
     }
 }

@@ -21,6 +21,22 @@ pub(in crate::single_home) const RULES: &[Rule] = &[
         &["crates/lib/astro/src/ode.rs"],
         "integrators",
     ),
+    // DOP853 の適応刻み制御（受理・棄却・刻みの更新のループ）は `dop853::drive` の 1 か所だけ
+    (
+        "try_step(",
+        &["crates/lib/astro/src/ode/dop853.rs"],
+        "the DOP853 step-control loop (`dop853::drive`)",
+    ),
+    (
+        "accept_factor(",
+        &["crates/lib/astro/src/ode/dop853.rs"],
+        "the DOP853 step-control loop (`dop853::drive`)",
+    ),
+    (
+        "reject_factor(",
+        &["crates/lib/astro/src/ode/dop853.rs"],
+        "the DOP853 step-control loop (`dop853::drive`)",
+    ),
     // 定数（値の手書き）
     (
         "3.986_004_418e14",
