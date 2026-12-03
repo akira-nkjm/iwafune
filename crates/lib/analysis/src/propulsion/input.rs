@@ -174,7 +174,7 @@ pub struct ManeuverInput {
     /// 数値伝播（`propagated`）で効く制約
     #[serde(default, skip_serializing_if = "ThrustConstraints::is_default")]
     pub thrust: ThrustConstraints,
-    /// 日付つきの惑星間遷移（`target.body` が兄弟の天体のときだけ）
+    /// 日付つきの惑星間遷移（`target.body` が兄弟の天体か、親子の天体（地球 ⇄ 月）のときだけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub transfer: Option<DatedTransferInput>,

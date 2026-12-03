@@ -1853,18 +1853,20 @@ arrival   = "2029-09-25T00:00:00Z"
 - `[transfer]`（`departure` と `arrival`。どちらも必須）は、天体間の ΔV を、その日付での 2 つの天体の位置のあいだのランベルト問題から求めます
   （`sat_astro::transfer::dated_transfer`。0 周、黄道の北について順行）。ホーマンの見積もりの代わりです。`[transfer]` が無ければ、上のホーマンによる計算が変わらずに走ります。
   同じマヌーバのエンティティと `method`（`impulsive` または `finite_burn`。`low_thrust` と `propagated` は `check` のエラー）で、`target.body` が必要です。
-  範囲: 同じ親を回る 2 つの異なる天体（惑星 ⇄ 惑星）で、出発天体はこのマヌーバの前の軌道の中心天体です。
-  日付つきの地球 ⇄ 月は対応しません（`maneuver.transfer_bodies`）。出発の噴射はパーキング軌道（このマヌーバの前の軌道）の近点で、捕獲の噴射は目標の軌道の近点です。
+  範囲: 同じ親を回る 2 つの異なる天体（惑星 ⇄ 惑星）か、天体とその子の天体（地球 ⇄ 月）で、出発天体はこのマヌーバの前の軌道の中心天体です。
+  親 ⇄ 子の遷移は、ランベルトの弧ではなく、パーキング軌道の近点から始まる（または到着の近点で終わる）親のまわりの 1 本の円錐曲線で、月のその日の実際の位置に届きます
+  （`sat_astro::transfer::dated_parent_child_transfer`）。月の中心を狙うパッチドコニックで、影響圏の通過は飛ばず、第三の天体の摂動は無く、出発は月の軌道面の中で同一面とみなします。
+  最小エネルギーの楕円の半周より長い飛行時間（遠点を過ぎる到着）はエラーで、`[[transfer.flybys]]` は拒否されます。`propulsion.transfer_check`、`transfer` の軌道の出どころ、`propulsion.launch_window` はこの遷移を扱いません。出発の噴射はパーキング軌道（このマヌーバの前の軌道）の近点で、捕獲の噴射は目標の軌道の近点です。
   ホーマンの見積もりと同じで、影響圏は点です。軌道面は変えません。出発の漸近線の赤緯がパーキング軌道の傾斜角を超えると、結果は警告を持ちます。
   日付の文字列は `conditions.orbit.epoch` と同じ形式です。UTC、TT、TDB は区別しません（うるう秒と UTC/TT の差は無視します。概念設計の精度の範囲内です）。
   - 検査（特に断らなければすべてエラー）: 2 つの日付が揃っていること（`maneuver.transfer_dates`）、目標の天体（`maneuver.transfer_body`）、`propagated` を使わないこと（`maneuver.transfer_method`。モデルによる）。
     日付が解析できること（`maneuver.transfer_epoch`）、暦の範囲内（`maneuver.transfer_ephemeris`。1800 から 2050。DE440 が入っていればより広い）、到着が出発の後（`maneuver.transfer_order`）、
-    兄弟の天体であること（`maneuver.transfer_bodies`。暦を持つ `fune_projection::maneuver_dates` が行い、`fune_service::workspace::Snapshot::of` が `fune check` に付け加えます）。
+    兄弟の天体か、天体とその子の天体であること（`maneuver.transfer_bodies`。暦を持つ `fune_projection::maneuver_dates` が行い、`fune_service::workspace::Snapshot::of` が `fune check` に付け加えます）。
   - それ以外では、マヌーバは日付を持ちません。マヌーバは前のマヌーバが終わった時に始まり、最初の軌道の epoch から数えます（下記）。その時刻が `departure` より後なら、`propulsion.maneuvers` と
     `propulsion.dv_budget` は警告（`dated_transfer_timing`）を持ちます。日付は動かしません。2 つ目の警告 `dated_transfer_plane` は、出発の赤緯が駐機の傾斜角を超える場合です。
   - 天体の位置は、DE440 が入っていればそれ（`fune data`）、そうでなければ解析的な要素（VSOP87A、Standish）から取るので、ΔV は少し違うことがあります。結果の `ephemeris` が、どちらを使ったかを示します
     （両方の日付が DE440 でまかなわれたときだけ `de440`）。結果（`propulsion.maneuvers` の `dated_transfer`、`propulsion.dv_budget` の `dated_transfers`）は、飛行時間、特性エネルギー C3、
-    出発と到着の超過速度、出発の漸近線の赤緯を持ちます。噴射はホーマンの見積もりと同じく `v_inf` を持ち、注記は `patched_conic` の代わりに `dated_lambert` です。
+    出発と到着の超過速度、出発の漸近線の赤緯（地球 → 月では到着の日の月の赤緯）を持ちます。噴射はホーマンの見積もりと同じく `v_inf` を持ち、注記は `patched_conic` の代わりに `dated_lambert` です。
   - `fune maneuver add|set ... --body mars --depart 2028-12-10T00:00:00Z --arrive 2029-09-25T00:00:00Z` で編集します（両方か、どちらも無しか。`set` はマヌーバ全体を書き換えるので、省くと `[transfer]` が削除されます）。
   - `departure_by`（任意。書かなければ `spacecraft`、または `launcher`。フラグ `--departure-by`。2 つの日付が必要です。GUI のマヌーバのダイアログに、日付の隣にあります）。
     `launcher` では、ロンチャが機体を出発の漸近線に投入するので、出発の噴射は機体のものではありません。`sat_analysis::propulsion::plan` はそれを噴射の一覧から外します
