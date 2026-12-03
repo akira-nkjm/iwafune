@@ -61,6 +61,7 @@ fn forces_of(p: &Propagator) -> ForceConfig {
         Propagator::Kepler => ForceConfig::gravity_only(GravityModel::PointMass),
         Propagator::J2 => ForceConfig::gravity_only(GravityModel::J2),
         Propagator::Numerical { forces } => forces.clone(),
+        Propagator::NumericalMean { forces } => (**forces).clone(),
     }
 }
 
@@ -100,7 +101,7 @@ impl<'a> Walker<'a> {
                 osculating_state_from_mean(spec.central, &spec.mean_elements_at(dt)?)?
             }
             Propagator::Kepler => elements_to_state(&spec.mean_elements_at(dt)?, spec.central.gm()),
-            Propagator::Numerical { .. } => spec.state_at(dt)?,
+            Propagator::Numerical { .. } | Propagator::NumericalMean { .. } => spec.state_at(dt)?,
         })
     }
 

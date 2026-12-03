@@ -4,11 +4,13 @@ mod configuration;
 mod law;
 mod orbit;
 mod orbit_source;
+mod propagation;
 
 pub use crate::orbit_central::central_body;
 pub use law::{IncompleteLaw, law_of};
 
 use crate::missing::MissingInputs;
+use crate::propagation::{PropagationLog, PropagationReport};
 use crate::quantity::{setting, setting_opt};
 use crate::reads::ReadLog;
 use fune_model::Target;
@@ -39,6 +41,8 @@ pub struct Context<'a> {
     pub case: Option<&'a Case>,
     /// 読んだものの記録先（無ければ記録しない）
     reads: Option<&'a ReadLog>,
+    /// 軌道の伝播をどう扱ったかの記録先（無ければ記録しない。`propagator = "numerical"` の軌道を解析が数値・解析的のどちらで扱ったか）
+    propagation: Option<&'a PropagationLog>,
     /// 効いているフェーズの指定（[`Context::in_phase`]。あればケースのフェーズより優先する）
     phase_override: Option<&'a Phase>,
 }
@@ -54,6 +58,7 @@ impl<'a> Context<'a> {
             launch_analysis: false,
             case: None,
             reads: None,
+            propagation: None,
             phase_override: None,
         }
     }
@@ -74,6 +79,19 @@ impl<'a> Context<'a> {
     pub fn with_reads(mut self, reads: Option<&'a ReadLog>) -> Self {
         self.reads = reads;
         self
+    }
+
+    /// 軌道の伝播の扱いを `propagation` に記録する文脈にする。
+    pub fn with_propagation(mut self, propagation: Option<&'a PropagationLog>) -> Self {
+        self.propagation = propagation;
+        self
+    }
+
+    /// 軌道の伝播の扱いを記録する（記録先が無ければ何もしない）。
+    pub(crate) fn record_propagation(&self, report: PropagationReport) {
+        if let Some(log) = self.propagation {
+            log.record(report);
+        }
     }
 
     /// 記録先（同じ記録先で別のケースの文脈を作るとき）。

@@ -49,6 +49,8 @@ pub mod outline;
 pub mod parts;
 pub mod pose;
 pub mod power;
+pub mod propagation;
+pub mod propagation_check;
 pub mod propulsion;
 pub mod quantity;
 pub mod reads;
@@ -64,4 +66,5 @@ pub use dispatch::{
 };
 pub use fix::{CatalogFix, Choice, Fix, ListKind, RefKind};
 pub use missing::{MissingInput, MissingInputs};
+pub use propagation::{PropagationLog, PropagationReport};
 pub use reads::ReadLog;

@@ -405,7 +405,7 @@ The physics and mathematics building blocks that analyses use are in sat-astro, 
 | `rocket`, `transfer` | The rocket equation (propellant ⇄ ΔV and burn time), ΔV of orbit transfers (two-burn at perigee and apogee, and Hohmann; plane change; bi-elliptic; Edelbaum's low thrust; Robbins' approximation of finite-burn loss) |
 
 The input specifications (`OrbitSpec`, `GroundStation`, etc.) take typed quantities, and internal functions pass f64 SI values.
-The orbit propagation that the design data passes to analyses is chosen by the `propagator` setting of the orbit condition: `kepler` (two-body only), `j2` (two-body plus the secular term of J2, the default) or `numerical` ([model.md](model.md)).
+The orbit propagation that the design data passes to analyses is chosen by the `propagator` setting of the orbit condition: `kepler` (two-body only), `j2` (two-body plus the secular term of J2, the default) or `numerical` ([model.md](model.md)). `numerical` applies to the time-series analyses of an orbit written as elements; the long-span analyses stay analytic and every result says which propagation it used.
 
 ### 6.5 External data (release datasets)
 

@@ -20,6 +20,7 @@ pub use trapped_flux::{INSTALL_HINT as RADIATION_INSTALL_HINT, trapped_flux};
 /// 軌道・Mission duration・任意の季節刻み。
 pub fn eclipse_season(ctx: &Context<'_>) -> Result<EclipseSeasonInput, MissingInputs> {
     let mut m = MissingInputs::new();
+    ctx.record_analytic_orbit();
     let orbit = ctx.orbit(&mut m);
     let o = ctx.orbit_settings();
     ctx.note(ctx.orbit_target(&["eclipse_season", "step"]));
@@ -59,6 +60,7 @@ pub fn eclipse_season(ctx: &Context<'_>) -> Result<EclipseSeasonInput, MissingIn
 pub fn geometry(ctx: &Context<'_>) -> Result<GeometryInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let phases = ctx.design.ordered_phases();
+    ctx.record_analytic_orbit();
     let legs: Vec<Option<GeometryLegInput>> = if phases.is_empty() {
         vec![ctx.trajectory(&mut m).map(|orbit| GeometryLegInput {
             phase: None,
@@ -70,6 +72,7 @@ pub fn geometry(ctx: &Context<'_>) -> Result<GeometryInput, MissingInputs> {
             .into_iter()
             .map(|p| {
                 let c = ctx.in_phase(p);
+                c.record_analytic_orbit();
                 let target = Target::phase(p.id.as_str(), Some("duration"));
                 ctx.note(target.clone());
                 let duration =
@@ -93,6 +96,7 @@ pub fn geometry(ctx: &Context<'_>) -> Result<GeometryInput, MissingInputs> {
 /// 軌道（ケースを指定しない）とミッション期間。
 pub fn sun_distance(ctx: &Context<'_>) -> Result<SunDistanceInput, MissingInputs> {
     let mut m = MissingInputs::new();
+    ctx.record_analytic_orbit();
     let orbit = ctx.orbit(&mut m);
     // ミッション期間は要求が与える（`input = "mission_duration"`）。無ければ入力不足
     let duration = m.need(
@@ -117,6 +121,7 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
     if decay_out_of_scope(ctx, &mut m) {
         return Err(m);
     }
+    ctx.record_analytic_orbit();
     let orbit = ctx.orbit(&mut m);
     let mission_duration = ctx.mission_duration();
     let s = DecaySettings::read(ctx, o.and_then(|o| o.decay.as_ref()), &mut m);

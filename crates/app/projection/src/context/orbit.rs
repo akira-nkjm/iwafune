@@ -186,7 +186,8 @@ impl<'a> Context<'a> {
         let propagator = match o.propagator {
             Some(PropagatorKind::Kepler) => Propagator::Kepler,
             Some(PropagatorKind::J2) => Propagator::J2,
-            // 数値伝播は力モデルの既定が無いので使わない（検証が `setting.not_applied` で知らせる）
+            // 数値伝播は時系列のサンプルだけ（`Context::case_trajectory`）。要素を読む解析は書かれた平均要素を J2 で解析的に伝播する
+            // （長い期間を伝播する解析は `Context::record_analytic_orbit` でそのことを結果に載せる）
             Some(PropagatorKind::Numerical) | None => Propagator::default(),
         };
         let elements = OrbitElements::with_defaults(a?, inc?, o.eccentricity, raan?, argp, ma);

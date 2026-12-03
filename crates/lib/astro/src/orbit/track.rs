@@ -56,7 +56,7 @@ impl OrbitSpec {
             Propagator::Kepler | Propagator::J2 => Ok(OrbitTrack {
                 kind: Kind::Analytic(Analytic::new(self)?),
             }),
-            Propagator::Numerical { .. } => {
+            Propagator::Numerical { .. } | Propagator::NumericalMean { .. } => {
                 let t: Vec<_> = step_offsets(span.end - span.start, max_grid_s)
                     .into_iter()
                     .map(|t| span.start + t)

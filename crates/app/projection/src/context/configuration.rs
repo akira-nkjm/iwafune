@@ -17,6 +17,7 @@ impl<'a> Context<'a> {
         let explicit = self.explicit_configuration();
         Ok(Self::new(self.design, self.base, case)?
             .with_reads(self.reads)
+            .with_propagation(self.propagation)
             .select_configuration(is_launch_analysis(id), explicit))
     }
 
