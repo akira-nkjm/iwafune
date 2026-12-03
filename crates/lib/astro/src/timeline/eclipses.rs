@@ -33,6 +33,81 @@ pub fn shadow_scan_step_s(orbit: &Trajectory, nominal: f64) -> f64 {
     }
 }
 
+/// 影を作る天体 1 つ分の探索の入力: 天体とその位置（時刻 [s] → 機体・太陽・遮蔽天体の中心天体からの位置）。
+struct Caster<'a> {
+    body: CentralBody,
+    positions: Box<dyn Fn(f64) -> (Vec3, Vec3, Vec3) + 'a>,
+}
+
+/// 軌道の影を作る天体: 中心天体（太陽を回る軌道は除く）、あれば中心天体のほかに日陰を作る天体
+/// （月の周回の地球、回転座標系の軌跡の主天体）。**影を作る天体の選び方と位置はここだけ**（時系列の蝕の境界と [`eclipse_intervals`] が使う）。
+fn casters<'a>(orbit: &'a Trajectory, track: &'a OrbitTrack) -> Vec<Caster<'a>> {
+    let central = orbit.central();
+    let mut out = Vec::new();
+    if central != CentralBody::Sun {
+        out.push(Caster {
+            body: central,
+            positions: Box::new(move |t| {
+                let epoch = orbit.epoch().plus_seconds(t);
+                (
+                    track.state_at(t).r_eci,
+                    central.relative_position_m(Body::Sun, epoch),
+                    Vec3::ZERO,
+                )
+            }),
+        });
+    }
+    if let Some(caster) = orbit.extra_shadow_caster() {
+        out.push(Caster {
+            body: caster,
+            positions: Box::new(move |t| {
+                let epoch = orbit.epoch().plus_seconds(t);
+                (
+                    track.state_at(t).r_eci,
+                    central.relative_position_m(Body::Sun, epoch),
+                    caster_position_m(central, caster, epoch),
+                )
+            }),
+        });
+    }
+    out
+}
+
+/// 天体 1 つが作る影の連続区間（時刻は軌道の元期からの秒）。
+#[derive(Debug, Clone)]
+pub struct CasterShadow {
+    /// 影を作る天体
+    pub caster: CentralBody,
+    /// 半影と本影を含む区間
+    pub outer: Vec<Range<f64>>,
+    /// 本影だけの区間（円柱影では `outer` と同じ）
+    pub umbra: Vec<Range<f64>>,
+}
+
+/// 軌道の元期から `span_s` 秒の間の影の区間を、影を作る天体ごとに求める（時系列の蝕の境界と同じ走査の刻み・同じ探索）。
+/// `track` は `orbit.track(span_s, …)` の表。区間の端は時系列のサンプルに入る蝕の境界と同じ。
+pub fn eclipse_intervals(
+    orbit: &Trajectory,
+    track: &OrbitTrack,
+    span_s: f64,
+    model: ShadowModel,
+) -> Result<Vec<CasterShadow>, AstroError> {
+    let step = shadow_scan_step_s(orbit, orbit.table_step_s().min(WINDOW_SCAN_STEP_S));
+    let times = grid(orbit, span_s, step)?;
+    Ok(casters(orbit, track)
+        .into_iter()
+        .map(|c| {
+            let ShadowIntervals { outer, umbra } =
+                shadow_intervals(&times, c.body.radius_m(), model, &c.positions);
+            CasterShadow {
+                caster: c.body,
+                outer,
+                umbra,
+            }
+        })
+        .collect())
+}
+
 /// 蝕の接触と、日照率やそのしきい値を積分する時刻。
 #[derive(Default)]
 pub(super) struct EclipseTimes {
@@ -47,38 +122,18 @@ impl EclipseTimes {
         track: &OrbitTrack,
         base: &[f64],
     ) -> Result<Self, AstroError> {
-        let central = orbit.central();
         let span = spec.sampling.span.value();
         let step = shadow_scan_step_s(orbit, orbit.table_step_s().min(WINDOW_SCAN_STEP_S));
         let mut result = Self::default();
-        if central != CentralBody::Sun {
-            let positions = |t| {
-                let epoch = orbit.epoch().plus_seconds(t);
-                (
-                    track.state_at(t).r_eci,
-                    central.relative_position_m(Body::Sun, epoch),
-                    Vec3::ZERO,
-                )
-            };
+        for caster in casters(orbit, track) {
+            let times = grid(orbit, span, step)?;
             result.add(
                 spec.shadow,
-                central.radius_m(),
-                &grid(orbit, span, step)?,
-                positions,
+                caster.body.radius_m(),
+                &times,
+                &caster.positions,
                 base,
             );
-        }
-        if let Some(caster) = orbit.extra_shadow_caster() {
-            let positions = |t| {
-                let epoch = orbit.epoch().plus_seconds(t);
-                (
-                    track.state_at(t).r_eci,
-                    central.relative_position_m(Body::Sun, epoch),
-                    caster_position_m(central, caster, epoch),
-                )
-            };
-            let times = grid(orbit, span, step)?;
-            result.add(spec.shadow, caster.radius_m(), &times, positions, base);
         }
         sort_unique(&mut result.edges);
         sort_unique(&mut result.samples);

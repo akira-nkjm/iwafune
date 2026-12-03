@@ -6,7 +6,7 @@ mod evaluator;
 pub mod geometry;
 mod orbit_plane;
 
-pub use eclipses::{SUNLIT_THRESHOLD, shadow_scan_step_s};
+pub use eclipses::{CasterShadow, SUNLIT_THRESHOLD, eclipse_intervals, shadow_scan_step_s};
 pub use evaluator::TimelineEvaluator;
 pub use orbit_plane::{OrbitPlaneTrack, orbit_plane_track};
 

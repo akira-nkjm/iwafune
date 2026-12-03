@@ -39,6 +39,7 @@ mod parity_mount_load;
 mod parity_orbit_libration;
 mod parity_orbit_source;
 mod parity_orbit_state;
+mod parity_orbit_view;
 mod parity_pages;
 mod parity_phase;
 mod parity_project;

@@ -486,6 +486,16 @@ $ fune phase ls
 
 `fune phase add|set|rm|rename` write the heading fields. The orbit and attitude-law overrides of a phase are written with `set-field`, `unset-field`, `copy-orbit`, `unset-orbit` and `unset-law`. `fune phase show <ID>` prints one phase. `fune phase rm NOMINAL_OPS` is refused while cases refer to the phase.
 
+**Orbit viewer data.** `fune orbit view` prints what the orbit viewer draws, for each phase (or the design orbit when there are no phases): the kind of orbit, the central body, the span, the period, the altitude range, how many samples were taken and how many eclipse intervals fall in the sampled orbit, and the views that make sense for the central body (`space`, `ground_track` for Earth and Moon orbits, `ecliptic` for heliocentric ones). Below the table it lists the maneuver and flyby marks of dated transfers and the ground stations. `--json` prints the whole view, the same JSON as `GET /orbit/view`: sampled positions in metres, ground tracks in degrees split at the ±180° longitude line, eclipse intervals, marks, the bodies to draw and the stations. A phase whose orbit cannot be built is listed with the inputs it lacks.
+
+```console
+$ fune orbit view
+ #   Phase                                Kind    Central   Start                  Duration   Period     Altitude   Samples   Eclipses   Views
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1   Launch and early operations (LEOP)   orbit   Earth     2027-04-01T00:00:00Z     30.0 d   95.6 min     550 km       181          4   space ground_track
+ …
+```
+
 **Configurations.** A configuration is a named overlay of part poses, such as stowed and deployed. `fune configuration ls` lists the configurations and the parts each one moves. `add`, `set`, `rm`, `rename` and `unset-pose` edit them; the poses are written with `fune part place <PART> --configuration <ID>`.
 
 ```console
@@ -1018,6 +1028,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune harness ls\|set\|rm\|rename` | Harness segments |
 | `fune maneuver ls\|add\|set\|rm\|rename\|set-window` | Maneuvers |
 | `fune phase ls\|show\|add\|set\|rm\|rename\|set-field\|unset-field\|copy-orbit\|unset-orbit\|unset-law` | Mission phases |
+| `fune orbit view` | The data of the orbit viewer (read only) |
 | `fune configuration ls\|show\|add\|set\|rm\|rename\|unset-pose` | Configurations: named overlays of part poses, e.g. stowed and deployed |
 | `fune ground add\|rm\|rename` | Ground stations |
 | `fune link add\|rm\|rename` | Communication links |

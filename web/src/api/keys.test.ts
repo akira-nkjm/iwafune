@@ -19,6 +19,7 @@ describe("query keys", () => {
       keys.analyzedModes("power", "hot_imaging", "[]"),
       keys.systemModes("power", "[]", "totals"),
       keys.budget("mass"),
+      keys.orbitView,
     ];
     for (const k of affected) {
       expect(
@@ -39,6 +40,7 @@ describe("query keys", () => {
       keys.analysis("comm.visibility", null),
       keys.analysis("x", "hot", "[]"),
       keys.analyzedModes("power", "hot", "[]"),
+      keys.orbitView,
     ]) {
       expect(startsWith(k, keys.analysisResults)).toBe(true);
     }

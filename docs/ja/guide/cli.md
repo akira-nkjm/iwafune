@@ -486,6 +486,16 @@ $ fune phase ls
 
 `fune phase add|set|rm|rename` は見出しのフィールドを書きます。フェーズの軌道と姿勢則の上書きは`set-field`、`unset-field`、`copy-orbit`、`unset-orbit`、`unset-law` で書きます。`fune phase show <ID>` は 1 つのフェーズを表示します。`fune phase rm NOMINAL_OPS` は、ケースがそのフェーズを参照している間は拒否されます。
 
+**軌道ビューアのデータ。** `fune orbit view` は、軌道ビューアが描くものをフェーズごと（フェーズが無い設計は設計の軌道）に表示します。軌道の種類、中心天体、期間、周期、高度の範囲、取ったサンプルの数、サンプルした 1 周の中の蝕の区間の数、中心天体で意味のある見方（`space`、地球と月の軌道なら `ground_track`、日心の軌道なら `ecliptic`）です。表の下に、日付つきの遷移のマヌーバと通過の印、地上局を並べます。`--json` はビュー全体を出し、`GET /orbit/view` と同じ JSON です。サンプルした位置はメートル、地上軌跡は度で日付変更線で分け、蝕の区間、印、描く天体、地上局が入ります。軌道を作れないフェーズは、足りない入力とともに一覧に出ます。
+
+```console
+$ fune orbit view
+ #   Phase                                Kind    Central   Start                  Duration   Period     Altitude   Samples   Eclipses   Views
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1   Launch and early operations (LEOP)   orbit   Earth     2027-04-01T00:00:00Z     30.0 d   95.6 min     550 km       181          4   space ground_track
+ …
+```
+
 形態（configuration）は収納状態や展開状態のような、部品の姿勢に名前を付けた重ね合わせです。`fune configuration ls` は形態の一覧と、それぞれが動かす部品を表示します。`add`、`set`、`rm`、`rename`、`unset-pose` で編集します。姿勢は `fune part place <PART> --configuration <ID>` で書きます。
 
 ```console
@@ -1018,6 +1028,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune harness ls\|set\|rm\|rename` | ハーネスのセグメント |
 | `fune maneuver ls\|add\|set\|rm\|rename\|set-window` | マヌーバ |
 | `fune phase ls\|show\|add\|set\|rm\|rename\|set-field\|unset-field\|copy-orbit\|unset-orbit\|unset-law` | ミッションのフェーズ |
+| `fune orbit view` | 軌道ビューアのデータ（読み取り専用） |
 | `fune configuration ls\|show\|add\|set\|rm\|rename\|unset-pose` | 形態: 収納状態や展開状態など、部品の姿勢に名前を付けた重ね合わせ |
 | `fune ground add\|rm\|rename` | 地上局 |
 | `fune link add\|rm\|rename` | 通信リンク |

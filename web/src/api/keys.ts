@@ -28,6 +28,11 @@ export const keys = {
   /** 熱の結合・表面の表。`opsJson` は保存していない編集（下書き）を当てたもの（空なら保存済みの設計）。解析の結果と同じく編集で無効化する */
   thermalTables: (kase: string | null, opsJson: string) =>
     ["analysis", "thermal_tables", kase, opsJson] as const,
+  /**
+   * 軌道ビューアの表示（`GET /orbit/view`。ミッション全体の軌道・地上軌跡・蝕・印・天体・地上局）。設計から導出されるので、
+   * 解析の結果と同じ先頭（`analysisResults`）に置き、編集と天体の暦の読み込みで無効化する
+   */
+  orbitView: ["analysis", "orbit_view"] as const,
   diagnostics: ["diagnostics"] as const,
   /** 編集の履歴（`GET /history`。取り消し・やり直しができるか）。編集・取り消し・やり直しのたびに変わる */
   history: ["history"] as const,
@@ -136,6 +141,7 @@ const has = (set: ReadonlySet<string>, v: unknown) => typeof v === "string" && s
  * - `analysis(id, case, ops, configuration)` と `analysisDetail` = `analysis, ID, ケース, ops|detail, 形態`（形態は 5 番目のときだけ）
  * - `analyzedModes(system, case, ops)` = `analysis, system_modes, 系, ケース, ops`
  * - `thermalTables(case, ops)` = `analysis, thermal_tables, ケース, ops`
+ * - `orbitView` = `analysis, orbit_view`（ID を持たない）
  */
 export function refersToRetired(key: readonly unknown[], r: Retired): boolean {
   if (isEmpty(r)) return false;
@@ -148,5 +154,6 @@ export function refersToRetired(key: readonly unknown[], r: Retired): boolean {
   if (key[0] !== "analysis") return false;
   if (key[1] === "system_modes") return has(r.cases, key[3]);
   if (key[1] === "thermal_tables") return has(r.cases, key[2]);
+  if (key[1] === "orbit_view") return false;
   return has(r.cases, key[2]) || (key.length === 5 && has(r.configurations, key[4]));
 }

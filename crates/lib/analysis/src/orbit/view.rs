@@ -1,0 +1,269 @@
+//! 軌道ビューア向けの間引きサンプル: 区間（フェーズで効いている軌道）の位置の列・地上軌跡・蝕の区間と、天体の位置の列。
+//! 伝播は `sat_astro::orbit::Trajectory`、蝕の区間は `sat_astro::timeline::eclipse_intervals`、地上軌跡の換算は
+//! `sat_astro::ground::ground_track_of`、天体の位置は `sat_astro::ephem` が持つ（ここは**どの時刻を取るか**と、表示のための区切りだけ）。
+//!
+//! サンプルの取り方（上限は [`MAX_POINTS`]）:
+//! - 周期的な軌道（要素・ラグランジュ点）は**代表の 1 周**（元期から周期まで）。繰り返しはビューアが回す（[`SampledPath::repeats`]）。
+//! - 1 回限りの軌道（遷移・状態ベクトル・弧の連鎖）は期間の全体。弧の境（通過の日）は必ず点にする。
+//! - どちらも、まず期間を [`BASE_INTERVALS`] 等分し、中心から見た向きの変わりが [`MAX_TURN_DEG`] を超える区間（離心軌道の近点など）に
+//!   点を足す（足す点は残りの枠まで）。点の数は軌道の形だけで決まり、期間の長さに比例しない。
+//!
+//! 時刻はすべて軌道の元期からの秒（天体の位置の列は呼び手が決めた原点から）。天体の位置の列の点の数は [`body_path_points`]（下限 [`BODY_PATH_POINTS`]、上限 [`MAX_POINTS`]）。
+
+use crate::spec::{AnalysisError, ensure_positive};
+use sat_astro::ephem::CentralBody;
+use sat_astro::ground::{GroundTrackPoint, ground_track_of};
+use sat_astro::math::Vec3;
+use sat_astro::orbit::Trajectory;
+use sat_astro::shadow::ShadowModel;
+use sat_astro::time::Epoch;
+use sat_astro::timeline::{eclipse_intervals, sample_times};
+
+/// 最初に期間を等分する区間の数。
+pub const BASE_INTERVALS: usize = 180;
+/// 1 区間の位置の向きの変わりの上限 [deg]（中心から見た 2 点の位置ベクトルの角）。超える区間に点を足す。
+pub const MAX_TURN_DEG: f64 = 3.0;
+/// 1 区間の点の数の上限（折れ目の点を含む）。
+pub const MAX_POINTS: usize = 720;
+/// 天体の位置の列の点の数の下限（公転 1 周あたりの点の数で増やす）。
+pub const BODY_PATH_POINTS: usize = 120;
+/// 天体の位置の列の、公転 1 周あたりの点の数。
+pub const BODY_POINTS_PER_ORBIT: f64 = 48.0;
+
+/// 間引いた軌道の位置の列。
+#[derive(Debug, Clone)]
+pub struct SampledPath {
+    /// 元期からの経過 [s]（昇順。先頭は 0、末尾は `span_s`）
+    pub t_s: Vec<f64>,
+    /// 中心天体からの位置 [m]（向きは ECI）
+    pub r_m: Vec<Vec3>,
+    /// 取った期間の長さ [s]（周期的な軌道は周期、1 回限りの軌道は期間）
+    pub span_s: f64,
+    /// 周期的な軌道か（真なら、この列がフェーズの期間の中で繰り返す）
+    pub repeats: bool,
+}
+
+/// 蝕の種類。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EclipseKind {
+    /// 本影
+    Umbra,
+    /// 半影（本影を除いた区間）
+    Penumbra,
+}
+
+/// 蝕の区間 1 つ。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EclipseWindow {
+    /// 影を作る天体
+    pub caster: CentralBody,
+    pub kind: EclipseKind,
+    /// 元期からの経過 [s]
+    pub start_s: f64,
+    pub end_s: f64,
+}
+
+/// 区間の表示用のサンプル。
+#[derive(Debug, Clone)]
+pub struct LegView {
+    pub path: SampledPath,
+    /// 地上軌跡（地球・月のまわりだけ。ほかは `None`）。時刻は `path.t_s` と同じ
+    pub ground_track: Option<Vec<GroundTrackPoint>>,
+    /// 取った期間の中の蝕の区間（影を作る天体ごと、時刻の順）
+    pub eclipses: Vec<EclipseWindow>,
+}
+
+/// 軌道 `orbit` の表示用のサンプルを作る（軌道の伝播は 1 回の表 [`Trajectory::track`] で、位置・蝕とも同じ表から取る）。
+pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
+    let cycle = orbit.cycle();
+    let span_s = cycle.length_s();
+    ensure_positive("span", span_s)?;
+    let track = orbit.track(span_s, orbit.table_step_s())?;
+    let mut t_s = sample_times(span_s, span_s / BASE_INTERVALS as f64)?;
+    t_s.extend(
+        orbit
+            .breakpoints_s()
+            .into_iter()
+            .filter(|t| *t > 0.0 && *t < span_s),
+    );
+    t_s.sort_unstable_by(f64::total_cmp);
+    t_s.dedup();
+    let mut points: Vec<(f64, Vec3)> = t_s.iter().map(|&t| (t, track.state_at(t).r_eci)).collect();
+    refine(&mut points, |t| track.state_at(t).r_eci);
+    let (t_s, r_m): (Vec<f64>, Vec<Vec3>) = points.into_iter().unzip();
+    let ground_track = match orbit.central() {
+        CentralBody::Earth | CentralBody::Moon => {
+            Some(ground_track_of(orbit.central(), orbit.epoch(), &t_s, &r_m)?)
+        }
+        _ => None,
+    };
+    let shadows = eclipse_intervals(orbit, &track, span_s, ShadowModel::default())?;
+    let mut eclipses = Vec::new();
+    for s in shadows {
+        eclipses.extend(eclipse_windows(s.caster, EclipseKind::Umbra, &s.umbra));
+        eclipses.extend(penumbra_windows(s.caster, &s.outer, &s.umbra));
+    }
+    eclipses.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
+    Ok(LegView {
+        path: SampledPath {
+            t_s,
+            r_m,
+            span_s,
+            repeats: cycle.period_s().is_some(),
+        },
+        ground_track,
+        eclipses,
+    })
+}
+
+/// 中心から見た向きの変わりが [`MAX_TURN_DEG`] を超える区間に、等分の時刻の点を足す（足す点は [`MAX_POINTS`] まで）。
+fn refine(points: &mut Vec<(f64, Vec3)>, at: impl Fn(f64) -> Vec3) {
+    let limit = MAX_TURN_DEG.to_radians();
+    let extras: Vec<usize> = points
+        .windows(2)
+        .map(|w| ((turn_rad(w[0].1, w[1].1) / limit).ceil() as usize).saturating_sub(1))
+        .collect();
+    let wanted: usize = extras.iter().sum();
+    let room = MAX_POINTS.saturating_sub(points.len());
+    if wanted == 0 || room == 0 {
+        return;
+    }
+    // 枠に収まらないときは、どの区間も同じ割合で減らす
+    let scale = (room as f64 / wanted as f64).min(1.0);
+    let mut added = Vec::new();
+    for (w, n) in points.windows(2).zip(&extras) {
+        let n = (*n as f64 * scale).floor() as usize;
+        for k in 1..=n {
+            let t = w[0].0 + (w[1].0 - w[0].0) * k as f64 / (n + 1) as f64;
+            added.push((t, at(t)));
+        }
+    }
+    points.extend(added);
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+}
+
+/// 中心から見た 2 つの位置の向きの角 [rad]。
+fn turn_rad(a: Vec3, b: Vec3) -> f64 {
+    let (na, nb) = (a.norm(), b.norm());
+    if na == 0.0 || nb == 0.0 {
+        return 0.0;
+    }
+    (a.dot(b) / (na * nb)).clamp(-1.0, 1.0).acos()
+}
+
+fn eclipse_windows(
+    caster: CentralBody,
+    kind: EclipseKind,
+    ranges: &[std::ops::Range<f64>],
+) -> Vec<EclipseWindow> {
+    ranges
+        .iter()
+        .map(|r| EclipseWindow {
+            caster,
+            kind,
+            start_s: r.start,
+            end_s: r.end,
+        })
+        .collect()
+}
+
+/// 半影の区間（外側の区間から本影の区間を除いたもの）。
+fn penumbra_windows(
+    caster: CentralBody,
+    outer: &[std::ops::Range<f64>],
+    umbra: &[std::ops::Range<f64>],
+) -> Vec<EclipseWindow> {
+    let mut out = Vec::new();
+    for o in outer {
+        let mut from = o.start;
+        for u in umbra.iter().filter(|u| u.end > o.start && u.start < o.end) {
+            if u.start > from {
+                out.extend(eclipse_windows(
+                    caster,
+                    EclipseKind::Penumbra,
+                    &[from..u.start],
+                ));
+            }
+            from = from.max(u.end);
+        }
+        if o.end > from {
+            out.extend(eclipse_windows(
+                caster,
+                EclipseKind::Penumbra,
+                &[from..o.end],
+            ));
+        }
+    }
+    out
+}
+
+/// 地上軌跡を日付変更線（経度 ±180°）で区切った線分（経度・緯度 [deg] の点の列）。経度が ±180° をまたぐ 2 点の間は、
+/// 緯度を線形に補間した境の点（経度 +180° と −180°）を両側の線分に足す（描くとき、線が横に長く走らない）。
+pub fn split_at_date_line(track: &[GroundTrackPoint]) -> Vec<Vec<[f64; 2]>> {
+    let mut out: Vec<Vec<[f64; 2]>> = Vec::new();
+    let mut prev: Option<[f64; 2]> = None;
+    for p in track {
+        let cur = [p.lon_rad.to_degrees(), p.lat_rad.to_degrees()];
+        match (prev, out.last_mut()) {
+            (Some(a), Some(seg)) if (cur[0] - a[0]).abs() > 180.0 => {
+                // 東向きは 179° → −179°（経度を +360° して補間）、西向きは逆
+                let east = cur[0] < a[0];
+                let b_lon = if east { cur[0] + 360.0 } else { cur[0] - 360.0 };
+                let edge = if east { 180.0 } else { -180.0 };
+                let f = (edge - a[0]) / (b_lon - a[0]);
+                let lat = a[1] + f * (cur[1] - a[1]);
+                seg.push([edge, lat]);
+                out.push(vec![[-edge, lat], cur]);
+            }
+            (_, Some(seg)) => seg.push(cur),
+            _ => out.push(vec![cur]),
+        }
+        prev = Some(cur);
+    }
+    out
+}
+
+/// 天体 `body` が太陽を回る周期 [s]（月は地球と同じ。太陽は `None`）。位置の列の点の数と、日心の図で惑星の軌道を 1 周分見せる長さを決める。
+pub fn heliocentric_period_s(body: CentralBody) -> Option<f64> {
+    let n = body
+        .sun_mean_motion_rad_s()
+        .or_else(|| body.parent()?.sun_mean_motion_rad_s())?;
+    Some(core::f64::consts::TAU / n)
+}
+
+/// 天体の位置の列の点の数: 公転 1 周あたり [`BODY_POINTS_PER_ORBIT`] 点（周期が分かるとき）で、[`BODY_PATH_POINTS`] 以上
+/// [`MAX_POINTS`] 以下。
+pub fn body_path_points(span_s: f64, period_s: Option<f64>) -> usize {
+    let wanted = period_s
+        .filter(|p| *p > 0.0)
+        .map_or(0.0, |p| (span_s / p * BODY_POINTS_PER_ORBIT).ceil());
+    (wanted as usize).clamp(BODY_PATH_POINTS, MAX_POINTS)
+}
+
+/// 天体 `body` の中心天体 `central` から見た位置の列（向きは ECI）。`origin` から `from_s` 秒後を始めに `span_s` 秒を
+/// `points` 点（2 以上）で等分する（時刻は `origin` からの秒）。
+pub fn body_path(
+    central: CentralBody,
+    body: CentralBody,
+    origin: Epoch,
+    (from_s, span_s): (f64, f64),
+    points: usize,
+) -> Result<(Vec<f64>, Vec<Vec3>), AnalysisError> {
+    ensure_positive("span", span_s)?;
+    let step = span_s / (points.max(2) - 1) as f64;
+    let t_s: Vec<f64> = sample_times(span_s, step)?
+        .into_iter()
+        .map(|t| from_s + t)
+        .collect();
+    let r_m = t_s
+        .iter()
+        .map(|&t| {
+            let e = origin.plus_seconds(t);
+            body.position_eci_m(e) - central.position_eci_m(e)
+        })
+        .collect();
+    Ok((t_s, r_m))
+}
+
+#[cfg(test)]
+mod tests;

@@ -195,6 +195,7 @@ HTTP の経路と、CLI および service との対応です（`crates/app/cli/t
 | `GET /design` | `fune {net,mode,case,source,harness,setting,catalog} ls`, `fune view ls` | `query::design_view`（1 つの図は `query::view_layout`） |
 | `GET /maneuvers` | `fune maneuver ls` | `query::maneuvers` |
 | `GET /phases` | `fune phase ls` | `query::phases` |
+| `GET /orbit/view` | `fune orbit view` | `query::orbit_view` |
 | `GET /configurations` | `fune configuration ls` | `query::configurations` |
 | `GET /requirements` | `fune requirement ls` | `query::requirements` |
 | `GET /requirements/compliance` | `fune requirement compliance` | `requirements::compliance` |
@@ -268,7 +269,7 @@ warning で失敗することはありません。「結果が失敗している
 
 | パス | 内容 |
 |---|---|
-| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | 読み出し（概要と revision、設計全体、部品、1 つの値、定義、診断、カタログの項目 1 つ、マヌーバの一覧（実行の順で、`fune maneuver ls` と同じ）、フェーズ、コンフィギュレーション、要求の一覧と要求の適合表（`fune requirement ls\|compliance` と同じ）） |
+| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/orbit/view`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | 読み出し（概要と revision、設計全体、部品、1 つの値、定義、診断、カタログの項目 1 つ、マヌーバの一覧（実行の順で、`fune maneuver ls` と同じ）、フェーズ、軌道ビューアのデータ（`fune orbit view` と同じ）、コンフィギュレーション、要求の一覧と要求の適合表（`fune requirement ls\|compliance` と同じ）） |
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | 編集（4.3 節） |
 | `POST /undo`, `POST /redo`, `GET /history` | 直前の編集の取り消しとやり直し、編集の履歴（2.4 節） |
 | `POST /parts/{id}` | 保存していない編集（`ops`）を、書かずに当てた部品（`GET` と同じ形。`fune part show --ops`） |

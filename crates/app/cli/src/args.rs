@@ -5,6 +5,7 @@ mod defs;
 mod ground;
 mod links;
 mod nouns;
+mod orbit;
 mod phases;
 mod records;
 mod report;
@@ -20,6 +21,7 @@ pub use nouns::{
     AcknowledgedCmd, JointArgs, ModeCmd, ModeViewOpts, NetArgs, NetCmd, NetSetArgs, PartCmd,
     PlaceArgs, SequenceCmd, SetArgs, SettingCmd, ViewCmd,
 };
+pub use orbit::OrbitCmd;
 pub use phases::{PhaseArgs, PhaseCmd};
 pub use records::{
     CaseArgs, CaseCmd, CatalogCmd, CatalogSourceCmd, HarnessArgs, HarnessCmd, ManeuverArgs,
@@ -197,6 +199,9 @@ pub enum Command {
     /// Mission phases (phases/)
     #[command(subcommand)]
     Phase(PhaseCmd),
+    /// Orbits as the orbit viewer draws them (read only)
+    #[command(subcommand)]
+    Orbit(OrbitCmd),
     /// Configurations: named overlays of part poses, e.g. stowed and deployed (configurations/)
     #[command(subcommand)]
     Configuration(ConfigurationCmd),
