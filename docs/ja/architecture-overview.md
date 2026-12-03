@@ -140,7 +140,7 @@ sequenceDiagram
     S->>O: apply
     O->>T: lock, load, check revision, plan
     O->>T: write::commit (canonical TOML)
-    O->>T: record in .fune/history.json
+    O->>T: append to .fune/history.jsonl
     S-->>F: new revision, changed files, CLI command
     F->>F: GUI refetches what the edit invalidated
 ```
@@ -158,7 +158,7 @@ sequenceDiagram
    設計を読み、呼び出し側が読んだ revision と現在の revision を比べます。食い違えば競合で、CLI は終了コード 3、HTTP は 409 を返します。何も書きません。
 5. 書き込み: `fune_store::write::commit`（[commit.rs](../../crates/app/store/src/write/commit.rs)）は、変わったファイルをまとめて書きます。値を変えた行だけを（`toml_edit` で）書き換えるので、
    コメント、キーの順序、書かれた単位が残ります。新しいファイルは `fune fmt` と同じ正規形で作ります。すべてのファイルが変わるか、どれも変わらないかのどちらかです。
-6. 記録: 変わったファイルの前後の中身を `.fune/history.json`（git の管理外）に残します。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、
+6. 記録: 変わったファイルの前後の中身を `.fune/history.jsonl`（git の管理外。1 行 1 レコード）に追記します。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、
    同じロックと revision の確認のもとでそれを再生します。
 7. 読み直し: 応答には新しい revision が入っています。GUI は設計から導かれる問い合わせ（[refresh.ts](../../web/src/api/refresh.ts) の `refreshDerived`、一覧は
    [keys.ts](../../web/src/api/keys.ts)）を無効にして、サーバーの新しい答えを読みます。サーバーはメモリに状態を持たず、読むたびにディレクトリを読み直します

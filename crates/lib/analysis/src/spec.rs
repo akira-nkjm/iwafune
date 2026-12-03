@@ -359,6 +359,9 @@ pub use sampling::{
     step_for_period,
 };
 
+mod sequence;
+pub use sequence::segment_at;
+
 mod orbit;
 pub use orbit::{
     SUNLIT_THRESHOLD, SpanFallback, is_sunlit, longest_window, masked_time_mean, orbit_mean,
