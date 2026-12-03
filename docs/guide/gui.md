@@ -335,7 +335,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 - **External data**: the optional data sets (the DE440 ephemeris, the space-weather table, the radiation data). Each row shows the ID of the data set, its state ("Installed", "Cached" or "Missing"), its size, when it was fetched, what uses it and its licence or attribution.
 - **Settings tables**, grouped "Conditions", "Analysis" and "Budget", each with the columns Key, Value and File. The Analysis settings include the usable pass fraction and initial backlog for communication, even when those values are unset.
 
-**What you can edit.** A value in a settings table is edited in place; a key with "Not set" accepts a typed value. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row.
+**What you can edit.** A value in a settings table is edited in place; a key with "Not set" accepts a typed value. The launch configuration (`conditions.launch.configuration`) is a select of the existing configurations instead of free text (as for the orbit source): "Not set" clears it and means the base placement, and a saved ID that is not in the design is shown as "not in the design" until you choose another. The structure analyses that use the launch selection are refreshed after the change. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row.
 
 **Typical task.** Fetch the space-weather table before you run the orbit lifetime analysis with dated values.
 

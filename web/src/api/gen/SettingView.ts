@@ -33,6 +33,7 @@ key: string, value: ValueData,
  */
 display: string | null, file: string | null, 
 /**
- * 選んで入れる欄の選択肢（`conditions.orbit.source`・`conditions.orbit.maneuver`。空なら自由入力）
+ * 選んで入れる欄の選択肢（`conditions.orbit.source`・`conditions.orbit.maneuver`・`conditions.launch.configuration`。空なら自由入力。
+ * 保存してある値が選択肢に無いこともある（消した形態など）。service は無い値を足さない）
  */
 choices: Array<Choice>, };

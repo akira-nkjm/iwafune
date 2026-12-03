@@ -34,6 +34,8 @@ export const projectJa = {
     },
     noSettings: "設定がありません",
     unset: "未設定",
+    choiceUnknown: (value: string) => `${value}（設計にありません）`,
+    unsetSummary: (path: string) => `${path} の設定を消す`,
     key: "キー",
     value: "値",
     file: "ファイル",

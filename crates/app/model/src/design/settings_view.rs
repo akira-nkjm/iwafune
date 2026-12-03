@@ -48,6 +48,16 @@ impl Design {
                         orbit.entry(key).or_insert(Json::Null);
                     }
                 }
+                // 打ち上げ条件の形態は、書かれていなくても欄を出す（基準の配置のまま選び直せるように。値の既定値は付けない）。
+                if let Some(conditions) = v.as_object_mut() {
+                    let launch = conditions.entry("launch").or_insert(Json::Null);
+                    if launch.is_null() {
+                        *launch = Json::Object(Map::new());
+                    }
+                    if let Some(launch) = launch.as_object_mut() {
+                        launch.entry("configuration").or_insert(Json::Null);
+                    }
+                }
                 // 地上局の `id` はファイル名で決まるので設定の値ではない。
                 if let Some(ground) = v.get_mut("ground").and_then(Json::as_object_mut) {
                     for station in ground.values_mut().filter_map(Json::as_object_mut) {
