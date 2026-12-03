@@ -298,6 +298,23 @@ pub(in crate::single_home) const RULES: &[Rule] = &[
         "view factors (faces of a box)",
     ),
     (
+        "-> [BoxFace; 6]",
+        &["crates/lib/analysis/src/structure/interference/obb/shape.rs"],
+        "the six faces of an oriented box (centre, normal, extents; `OrientedBox::{faces, faces_in_box_order}`)",
+    ),
+    // 繰り返すモードの並びの中の位置（電力の並び・熱の発熱区間）
+    (
+        "fn segment_at(",
+        &["crates/lib/analysis/src/spec/sequence.rs"],
+        "position in a repeating mode sequence (`spec::segment_at`)",
+    ),
+    // スラスタの推力・比推力の入力検査（姿勢系と推進系）
+    (
+        "fn ensure_thrust_and_isp(",
+        &["crates/lib/analysis/src/aocs/thrusters.rs"],
+        "thruster thrust and specific impulse check (`aocs::thrusters::ensure_thrust_and_isp`)",
+    ),
+    (
         "fn gebhart(",
         &["crates/lib/analysis/src/thermal/enclosure.rs"],
         "Gebhart factors of an enclosure",
