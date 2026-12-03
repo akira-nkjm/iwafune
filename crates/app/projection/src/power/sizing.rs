@@ -12,7 +12,7 @@ use fune_model::builtin::Role;
 use fune_model::design::setting_dims as dims;
 use sat_analysis::power::sizing::{Sizing, SizingCell, SizingInput, SizingOptions};
 use sat_analysis::spec::Analysis;
-use sat_units::typed::Qty;
+use sat_units::typed::{Fraction, Qty};
 
 /// 軌道・期間・時系列と姿勢則・モード・パネルと電池・電源設定。時系列の逆算に使う最長継続時間・
 /// モードの並び・基本のモードは `power.energy_balance` と同じものを渡す。
@@ -113,9 +113,11 @@ fn options(ctx: &Context<'_>, m: &mut MissingInputs) -> SizingOptions {
         ctx.note(power_key(&["conversion_efficiency"]));
     }
     SizingOptions {
-        sunlit_efficiency: sunlit.or_else(|| power.and_then(|p| p.conversion_efficiency)),
-        eclipse_efficiency: s.and_then(|s| s.eclipse_efficiency),
-        battery_efficiency: s.and_then(|s| s.battery_efficiency),
+        sunlit_efficiency: sunlit
+            .or_else(|| power.and_then(|p| p.conversion_efficiency))
+            .map(Fraction::new),
+        eclipse_efficiency: s.and_then(|s| s.eclipse_efficiency).map(Fraction::new),
+        battery_efficiency: s.and_then(|s| s.battery_efficiency).map(Fraction::new),
         annual_degradation: s.and_then(|s| s.annual_degradation),
         inherent_degradation: s.and_then(|s| s.inherent_degradation),
         battery_strings: s.and_then(|s| s.battery_strings),

@@ -65,6 +65,7 @@ mod tests {
     use crate::power::orbit_generation::{OrbitGeneration, OrbitGenerationInput};
     use crate::power::testkit::{leo, leo_timeline, sun_pointing_z};
     use crate::spec::Analysis;
+    use sat_units::typed::Fraction;
 
     /// ケースの β が無ければ、軌道の元期の日付と軌道の β（`beta_angle_rad`）。ケースの β があればその β。
     #[test]
@@ -100,7 +101,7 @@ mod tests {
             panels: vec![SolarPanel {
                 id: "SAP".into(),
                 area: Qty::from_raw(1.0),
-                cell_efficiency: 0.3,
+                cell_efficiency: Fraction::new(0.3),
                 packing_factor: None,
                 eol_factor: None,
                 normal: Vec3::Z,

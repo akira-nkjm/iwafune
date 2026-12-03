@@ -66,11 +66,11 @@ fn input() -> DataBudgetInput {
         mode_shares: vec![
             DataBudgetModeShare {
                 mode: "NOM".to_owned(),
-                fraction: 0.9,
+                fraction: Fraction::new(0.9),
             },
             DataBudgetModeShare {
                 mode: "OBS".to_owned(),
-                fraction: 0.1,
+                fraction: Fraction::new(0.1),
             },
         ],
         storage: vec![DataBudgetStorage {

@@ -60,7 +60,7 @@
 | 伝導 | $G_{ij},h$ | W/K、W/(m²·K) | `analysis.thermal.contact_conductance`、`.conductive.<node>.<node>`、`.contact_conductance_per_area` | 取付の値は必須、ほかは任意 |
 | 放射の交換 | $E_{ij}$ | m² | `analysis.thermal.radiative_coupling`、`.radiative.<node>.<node>`、`.enclosure.emissivity`、`.view_factors.emissivity` | 書かなければなし |
 | 環境 | $S,a,I,\beta$ | W/m²、1、W/m²、rad | `analysis.thermal.case.<id>.solar_flux`、`.albedo`、`.planet_ir`、`.beta`、`.preset`、軌道、モードの姿勢 | 条件と軌道は必須 |
-| 発熱 | $\bar P_p,\bar P_{\mathrm{RF},p},f_p$ | W、W、1 | `analysis.thermal.case.<id>.mode`、状態ごとの `power`、`rf_output`、`heat_fraction`、`analysis.thermal.heat_node.<part>` | RF は 0 W。熱は部品の節点へ |
+| 発熱 | $\bar P_p,\bar P_{\mathrm{RF},p},f_p$ | W、W、1（% で表示） | `analysis.thermal.case.<id>.mode`、状態ごとの `power`、`rf_output`、`heat_fraction`、`analysis.thermal.heat_node.<part>` | RF は 0 W。熱は部品の節点へ |
 | サーモスタット | $T_{\mathrm{on}},T_{\mathrm{off}},P_{\max}$ | K、K、W | ヒータの `setpoint`（`{ min, max }`）、オン状態の `power`、`count` | `setpoint` がなければ通常の負荷 |
 | 温度限度 | $L,U$ | K | `temp_survival`、`temp_op`、`temp_perf`、`range_low:<node>:<kind>` と `range_high:<node>:<kind>` への要求 | なければ判定しない |
 | 余裕の方針、その他 | $u,b,T_{\mathrm{space}}$ | K | `analysis.thermal.margin.uncertainty`、`.warning_band`。ライブラリ: 宇宙の温度、デューティ警告 | 0、5、3 K。デューティ警告 0.8 |

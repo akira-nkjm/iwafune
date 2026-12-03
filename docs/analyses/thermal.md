@@ -60,7 +60,7 @@ What temperature does each node reach under orbit-averaged heating, and how much
 | Conduction | $G_{ij},h$ | W/K, W/(m²·K) | `analysis.thermal.contact_conductance`, `.conductive.<node>.<node>`, `.contact_conductance_per_area` | Mount value required, others optional |
 | Radiation exchange | $E_{ij}$ | m² | `analysis.thermal.radiative_coupling`, `.radiative.<node>.<node>`, `.enclosure.emissivity`, `.view_factors.emissivity` | None unless written |
 | Environment | $S,a,I,\beta$ | W/m², 1, W/m², rad | `analysis.thermal.case.<id>.solar_flux`, `.albedo`, `.planet_ir`, `.beta`, `.preset`, orbit, mode attitude | Condition and orbit required |
-| Dissipation | $\bar P_p,\bar P_{\mathrm{RF},p},f_p$ | W, W, 1 | `analysis.thermal.case.<id>.mode`, state `power`, `rf_output`, `heat_fraction`, `analysis.thermal.heat_node.<part>` | RF 0 W. Heat to the part's node |
+| Dissipation | $\bar P_p,\bar P_{\mathrm{RF},p},f_p$ | W, W, 1 (shown as %) | `analysis.thermal.case.<id>.mode`, state `power`, `rf_output`, `heat_fraction`, `analysis.thermal.heat_node.<part>` | RF 0 W. Heat to the part's node |
 | Thermostat | $T_{\mathrm{on}},T_{\mathrm{off}},P_{\max}$ | K, K, W | Heater `setpoint` (`{ min, max }`), on-state `power`, `count` | No `setpoint`: ordinary load |
 | Temperature limits | $L,U$ | K | `temp_survival`, `temp_op`, `temp_perf`, requirements on `range_low:<node>:<kind>`, `range_high:<node>:<kind>` | None: no check |
 | Margin policy, other | $u,b,T_{\mathrm{space}}$ | K | `analysis.thermal.margin.uncertainty`, `.warning_band`. Library: space temperature, duty warning | 0, 5, 3 K. Duty warning 0.8 |

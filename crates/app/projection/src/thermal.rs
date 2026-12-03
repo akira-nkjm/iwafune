@@ -100,7 +100,7 @@ fn mode_loads(
                 states: p.states.clone(),
                 power: state_values::<Power>(ctx, p, "power")?,
                 rf_output: state_values::<Power>(ctx, p, "rf_output").unwrap_or_default(),
-                heat_fraction: ctx.scalar(p, "heat_fraction"),
+                heat_fraction: ctx.scalar(p, "heat_fraction").map(Fraction::new),
             })
         })
         .collect();

@@ -19,7 +19,7 @@ use sat_analysis::power::{
 };
 use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_astro::timeline::TimelineSpec;
-use sat_units::typed::{Area, Energy, Power, Time, Voltage};
+use sat_units::typed::{Area, Energy, Fraction, Power, Time, Voltage};
 
 mod joints;
 mod sequence;
@@ -47,7 +47,7 @@ pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInpu
                 redundancy: crate::parts::redundancy(p),
                 states: p.states.clone(),
                 power: state_values::<Power>(ctx, p, "power")?,
-                growth_margin: parts::growth(ctx.design, p),
+                growth_margin: parts::growth(ctx.design, p).map(Fraction::new),
             })
         })
         .collect();
@@ -84,9 +84,9 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
             Some(SolarPanel {
                 id: p.id.clone(),
                 area: area?,
-                cell_efficiency: eff?,
-                packing_factor: ctx.scalar(p, "packing_factor"),
-                eol_factor: ctx.scalar(p, "eol_factor"),
+                cell_efficiency: Fraction::new(eff?),
+                packing_factor: ctx.scalar(p, "packing_factor").map(Fraction::new),
+                eol_factor: ctx.scalar(p, "eol_factor").map(Fraction::new),
                 normal: normal?,
             })
         })
@@ -102,14 +102,16 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
         panels,
         joints,
         solar_flux: None,
-        conversion_efficiency: ctx.setting(
-            power_key(&["conversion_efficiency"]),
-            ctx.design
-                .analysis
-                .power
-                .as_ref()
-                .and_then(|p| p.conversion_efficiency),
-        ),
+        conversion_efficiency: ctx
+            .setting(
+                power_key(&["conversion_efficiency"]),
+                ctx.design
+                    .analysis
+                    .power
+                    .as_ref()
+                    .and_then(|p| p.conversion_efficiency),
+            )
+            .map(Fraction::new),
         shadowing: crate::structure::shadowing(
             ctx,
             AnalysisSystem::Power,
@@ -306,10 +308,10 @@ fn batteries(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<EnergyBalanceBatte
             Some(EnergyBalanceBattery {
                 capacity: parts::extensive_qty::<Energy>(ctx, cell, "capacity", why, m)?,
                 voltage: parts::part_qty::<Voltage>(ctx, cell, "voltage", why, m)?,
-                charge_efficiency: ctx.scalar(cell, "charge_efficiency"),
-                discharge_efficiency: ctx.scalar(cell, "discharge_efficiency"),
+                charge_efficiency: ctx.scalar(cell, "charge_efficiency").map(Fraction::new),
+                discharge_efficiency: ctx.scalar(cell, "discharge_efficiency").map(Fraction::new),
                 initial_soc,
-                dod_limit: dod?,
+                dod_limit: Fraction::new(dod?),
                 max_charge_power: None,
             })
         })

@@ -60,7 +60,7 @@ pub struct DataBudgetStorage {
 pub struct DataBudgetModeShare {
     pub mode: String,
     /// 0〜1。合計は 1 以下（足りない分はデータを出さない時間とみなし、警告する）
-    pub fraction: f64,
+    pub fraction: Fraction,
 }
 
 /// データ量とストレージの入力。
@@ -199,14 +199,14 @@ impl Analysis for DataBudget {
             let (mut hk, mut mission) = (0.0, 0.0);
             for (i, r) in rates.iter().enumerate() {
                 let (h, m) = (r[0] * p.hk_factor, r[1] * p.compression);
-                part_rates[i].0 += share.fraction * h;
-                part_rates[i].1 += share.fraction * m;
+                part_rates[i].0 += share.fraction.value() * h;
+                part_rates[i].1 += share.fraction.value() * m;
                 hk += h;
                 mission += m;
             }
             modes.push(DataBudgetModeResult {
                 mode: share.mode.clone(),
-                fraction: Fraction::new(share.fraction),
+                fraction: share.fraction,
                 hk_rate: Qty::from_raw(hk),
                 mission_rate: Qty::from_raw(mission),
             });
@@ -252,9 +252,9 @@ fn validate(input: &DataBudgetInput) -> Result<(f64, Params), AnalysisError> {
     ensure_non_negative("Compression ratio", p.compression)?;
     ensure_non_negative("HK overhead", p.hk_factor - 1.0)?;
     for s in &input.mode_shares {
-        ensure_fraction(&format!("Fraction of mode {}", s.mode), s.fraction)?;
+        ensure_fraction(&format!("Fraction of mode {}", s.mode), s.fraction.value())?;
     }
-    let sum: f64 = input.mode_shares.iter().map(|s| s.fraction).sum();
+    let sum: f64 = input.mode_shares.iter().map(|s| s.fraction.value()).sum();
     if sum > 1.0 + DUTY_TOLERANCE {
         return Err(AnalysisError::InvalidInput(
             "The mode fractions add up to more than 1".to_owned(),

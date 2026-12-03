@@ -20,7 +20,7 @@ pub(super) fn evaluate(
     let reference = array
         .normal_incidence_power(array.flux(None), SolarLife::Eol)
         .value();
-    let normal_density = reference / area * used.life_factor * used.inherent_degradation;
+    let normal_density = reference / area * used.life_factor.value() * used.inherent_degradation;
     if !(normal_density.is_finite() && normal_density > 0.0) {
         return Err(AnalysisError::InvalidInput(
             "EOL generation per unit area is not positive".into(),

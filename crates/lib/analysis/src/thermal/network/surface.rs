@@ -7,7 +7,7 @@
 use crate::modes::DUTY_TOLERANCE;
 use crate::spec::{AnalysisError, is_fraction};
 use sat_astro::math::Vec3;
-use sat_units::typed::{Area, Qty};
+use sat_units::typed::{Area, Fraction, Qty};
 use serde::{Deserialize, Serialize};
 
 /// 面の一部を覆う表面材（塗装・テープ・太陽電池セルなど）。
@@ -17,7 +17,7 @@ pub struct ThermalCoating {
     /// 表面材の ID
     pub id: String,
     /// 面の面積のうちこの表面材の割合（0〜1。面の表面材の合計は 1）
-    pub area_fraction: f64,
+    pub area_fraction: Fraction,
     /// 太陽光の吸収率 α
     pub absorptivity: f64,
     /// 赤外の放射率 ε
@@ -58,14 +58,18 @@ impl ThermalSurface {
             (None, None, false) => {
                 let mut sum = (0.0, 0.0, 0.0);
                 for c in &self.coatings {
-                    if !(unit(c.area_fraction) && unit(c.absorptivity) && unit(c.emissivity)) {
+                    if !(unit(c.area_fraction.value())
+                        && unit(c.absorptivity)
+                        && unit(c.emissivity))
+                    {
                         return Err(
                             self.invalid("coating area fractions, α and ε must be within 0 to 1")
                         );
                     }
-                    sum.0 += c.area_fraction;
-                    sum.1 += c.area_fraction * c.absorptivity;
-                    sum.2 += c.area_fraction * c.emissivity;
+                    let share = c.area_fraction.value();
+                    sum.0 += share;
+                    sum.1 += share * c.absorptivity;
+                    sum.2 += share * c.emissivity;
                 }
                 if (sum.0 - 1.0).abs() > DUTY_TOLERANCE {
                     return Err(self.invalid("coating area fractions must sum to 1"));
@@ -112,7 +116,7 @@ mod tests {
     fn coat(f: f64, a: f64, e: f64) -> ThermalCoating {
         ThermalCoating {
             id: "c".into(),
-            area_fraction: f,
+            area_fraction: Fraction::new(f),
             absorptivity: a,
             emissivity: e,
         }

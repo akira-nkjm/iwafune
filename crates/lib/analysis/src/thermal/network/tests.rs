@@ -1,4 +1,5 @@
 use super::*;
+use sat_units::typed::Fraction;
 
 pub(crate) fn node(id: &str, fixed: Option<f64>) -> ThermalNode {
     ThermalNode {
@@ -59,7 +60,7 @@ fn loads_count_by_hand() {
             power: Qty::from_raw(2.0),
             count: 3,
             rf_output: None,
-            heat_fraction: Some(0.5),
+            heat_fraction: Some(Fraction::new(0.5)),
         }])
         .unwrap();
     assert_eq!(q, vec![3.0]); // 2 W × 3 台 × 0.5

@@ -78,7 +78,7 @@ pub fn surface(
 pub fn coating(id: &str, fraction: f64, alpha: f64, eps: f64) -> ThermalCoating {
     ThermalCoating {
         id: id.to_owned(),
-        area_fraction: fraction,
+        area_fraction: Fraction::new(fraction),
         absorptivity: alpha,
         emissivity: eps,
     }
@@ -137,7 +137,7 @@ pub fn load(node: &str, watts: f64) -> ThermalLoad {
         node: node.to_owned(),
         power: Qty::from_raw(watts),
         rf_output: None,
-        heat_fraction: Some(1.0),
+        heat_fraction: Some(Fraction::new(1.0)),
     }
 }
 

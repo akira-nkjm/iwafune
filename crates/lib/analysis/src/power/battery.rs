@@ -21,15 +21,15 @@ pub struct EnergyBalanceBattery {
     pub voltage: Qty<Voltage>,
     /// 充電効率（0〜1、バス側の電力 × 効率 = 蓄える電力）。省略時 1（損失なし）
     #[serde(default)]
-    pub charge_efficiency: Option<f64>,
+    pub charge_efficiency: Option<Fraction>,
     /// 放電効率（0〜1、蓄えた電力 × 効率 = バス側の電力）。省略時 1（損失なし）
     #[serde(default)]
-    pub discharge_efficiency: Option<f64>,
+    pub discharge_efficiency: Option<Fraction>,
     /// 初期の SOC（0〜1）。省略時 1（満充電）
     #[serde(default)]
     pub initial_soc: Option<f64>,
     /// 許容する DoD の上限（0〜1）
-    pub dod_limit: f64,
+    pub dod_limit: Fraction,
     /// 充電電力の上限（バス側）。省略時は上限なし
     #[serde(default)]
     pub max_charge_power: Option<Qty<Power>>,
@@ -84,7 +84,7 @@ impl CombinedBattery {
             BatteryField::ChargeEfficiency => quantity_text::<Fraction>(b.charge_eff()),
             BatteryField::DischargeEfficiency => quantity_text::<Fraction>(b.discharge_eff()),
             BatteryField::InitialSoc => quantity_text::<Fraction>(b.start_soc()),
-            BatteryField::DodLimit => quantity_text::<Fraction>(b.dod_limit),
+            BatteryField::DodLimit => quantity_text::<Fraction>(b.dod_limit.value()),
         };
         let fields = self
             .mismatched
@@ -134,7 +134,7 @@ impl EnergyBalanceBattery {
                 differs(Self::discharge_eff),
             ),
             (BatteryField::InitialSoc, differs(Self::start_soc)),
-            (BatteryField::DodLimit, differs(|b| b.dod_limit)),
+            (BatteryField::DodLimit, differs(|b| b.dod_limit.value())),
         ]
         .into_iter()
         .filter_map(|(field, differ)| differ.then_some(field))
@@ -147,12 +147,12 @@ impl EnergyBalanceBattery {
 
     /// 充電効率（省略時 1）。
     pub fn charge_eff(&self) -> f64 {
-        self.charge_efficiency.unwrap_or(1.0)
+        self.charge_efficiency.map_or(1.0, Fraction::value)
     }
 
     /// 放電効率（省略時 1）。
     pub fn discharge_eff(&self) -> f64 {
-        self.discharge_efficiency.unwrap_or(1.0)
+        self.discharge_efficiency.map_or(1.0, Fraction::value)
     }
 
     /// 初期の SOC（省略時 1 = 満充電）。
@@ -172,7 +172,7 @@ fn validate_battery(b: &EnergyBalanceBattery) -> Result<(), AnalysisError> {
         ensure_positive(name, v)?;
     }
     ensure_fraction("Initial SOC", b.start_soc())?;
-    ensure_fraction("DoD limit", b.dod_limit)?;
+    ensure_fraction("DoD limit", b.dod_limit.value())?;
     if let Some(p) = b.max_charge_power {
         ensure_non_negative("Charge power limit", p.value())?;
     }
@@ -294,10 +294,10 @@ mod tests {
         EnergyBalanceBattery {
             capacity: Qty::from_raw(36_000.0), // 10 Wh
             voltage: Qty::from_raw(8.0),
-            charge_efficiency: Some(0.9),
-            discharge_efficiency: Some(0.95),
+            charge_efficiency: Some(Fraction::new(0.9)),
+            discharge_efficiency: Some(Fraction::new(0.95)),
             initial_soc: Some(1.0),
-            dod_limit: 0.3,
+            dod_limit: Fraction::new(0.3),
             max_charge_power: None,
         }
     }

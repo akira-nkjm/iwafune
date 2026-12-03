@@ -5,7 +5,7 @@
 //! 2. 無ければ 発熱 = 消費電力 − RF 出力（`rf_output`。省略時 0 なので、すべて熱になる）
 
 use crate::spec::{AnalysisError, is_fraction};
-use sat_units::typed::{Power, Qty};
+use sat_units::typed::{Fraction, Power, Qty};
 use serde::{Deserialize, Serialize};
 
 /// 節点への内部発熱の源（部品など）。発熱は [`ThermalLoad::dissipation`] で求める。
@@ -24,14 +24,14 @@ pub struct ThermalLoad {
     pub rf_output: Option<Qty<Power>>,
     /// 消費電力のうち熱になる割合（0〜1）。書けば RF 出力より優先する
     #[serde(default)]
-    pub heat_fraction: Option<f64>,
+    pub heat_fraction: Option<Fraction>,
 }
 
 impl ThermalLoad {
     /// 員数を掛けた内部発熱（決め方はモジュールの説明）。検査と計算はここだけ。
     pub fn dissipation(&self) -> Result<Qty<Power>, AnalysisError> {
         let p = self.power.value();
-        let per_unit = match self.heat_fraction {
+        let per_unit = match self.heat_fraction.map(Fraction::value) {
             Some(f) if p.is_finite() && is_fraction(f) => p * f,
             Some(_) => {
                 return Err(self.invalid("power must be finite and heat_fraction within 0 to 1"));
@@ -64,7 +64,7 @@ mod tests {
             node: "n".into(),
             power: Qty::from_raw(power),
             rf_output: rf.map(Qty::from_raw),
-            heat_fraction: fraction,
+            heat_fraction: fraction.map(Fraction::new),
         }
     }
 

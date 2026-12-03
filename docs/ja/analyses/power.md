@@ -93,7 +93,7 @@ $T$ は軌道周期（s）です。期間は $N$ 周で、$N$ はケースの `o
 | 1 台の状態別電力 | $p_{is}$ | W | 部品の属性 `power`、状態ごと | 時間割合が正の状態には必須 |
 | 状態の時間割合 | $f_{is}$ | 1 | `modes/<ID>.toml` の `state`、`duty`、任意の `[eclipse]` | 基本状態が残りを取る |
 | 状態ごとの台数 | $n_{is}$ | 1 | 部品の `count`、`redundancy`、モードの `active`、`spare_state` | `count` は 1、全台稼働 |
-| 成長余裕 | $g_i$ | 1 | 部品の `maturity` を `budget/policy.toml` の `[growth]` で引く | 0 |
+| 成長余裕 | $g_i$ | 1（% で表示） | 部品の `maturity` を `budget/policy.toml` の `[growth]` で引く | 0 |
 
 型付きの入力に `default_growth_margin`（既定 0）もあり、部品に余裕が書かれていないときに使います。
 
@@ -176,8 +176,8 @@ P_\mathrm{peak}=\sum_i (1+g_i)\left(\max_{s:\,f_{is}>0}\,a_i\,p_{is}\;+\;(N_i-a_
 |---|---|---|---|---|
 | パネル面積 | $A_i$ | m² | `solar_panel` の `area` に `count` を掛けた値 | 必須 |
 | パネル法線 | $\hat{\mathbf n}_i$ | 1 | `normal`（部品座標）を機体座標に変換 | 必須 |
-| セル効率、実装率、EOL 係数 | $\eta_i,k_i,\ell_i$ | 1 | `cell_efficiency`、`packing_factor`、`eol_factor` | 必須、1、1 |
-| バスへの変換効率 | $\eta_\mathrm{bus}$ | 1 | `analysis.power.conversion_efficiency` | 1 |
+| セル効率、実装率、EOL 係数 | $\eta_i,k_i,\ell_i$ | 1（% で表示） | `cell_efficiency`、`packing_factor`、`eol_factor` | 必須、1、1 |
+| バスへの変換効率 | $\eta_\mathrm{bus}$ | 1（% で表示） | `analysis.power.conversion_efficiency` | 1 |
 | 日射強度 | $S$ | W/m² | 太陽定数を各サンプルの太陽距離で換算 | 距離が不明なら 1 au で 1361 |
 | 太陽方向 | $\hat{\mathbf s}$ | 1 | 各モードの軌道と姿勢則から、機体座標系で | 必須 |
 | 部品の箱 | — | m | 部品の `size`、形態による配置 | 箱があれば遮蔽を有効にする |
@@ -397,8 +397,8 @@ E_\mathrm{orbit}=\bar P\,T,\qquad
 |---|---|---|---|---|
 | 発電、負荷 | $P_\mathrm{gen},P_\mathrm{load}$ | W | モードの姿勢則での `power.orbit_generation`（EOL）、成長余裕込みの `power.mode_load`（日照中と蝕中） | そこと同じ |
 | 容量、電圧 | $C,V$ | J、V | `battery` の `capacity` に `count` を掛けた値（部品は加算）、`voltage` | 必須 |
-| 効率、初期の充電状態 | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1 | `charge_efficiency`、`discharge_efficiency`、`analysis.power.initial_soc` | 1 |
-| 許容 DoD | $D_\mathrm{lim}$ | 1 | `power.energy_balance` の `dod` で検証する `at_most` の要求 | 必須 |
+| 効率、初期の充電状態 | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1（% で表示） | `charge_efficiency`、`discharge_efficiency`、`analysis.power.initial_soc` | 1 |
+| 許容 DoD | $D_\mathrm{lim}$ | 1（% で表示） | `power.energy_balance` の `dod` で検証する `at_most` の要求 | 必須 |
 | 充電電力の上限 | $P_\mathrm{lim}$ | W | 型付きの入力 `max_charge_power` | 上限なし |
 
 そのほかの入力は次のとおりです。`analysis.power.base_mode`（なければ並びの最初のモード）、`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`（`anchor` を持つ）、モードの `max_duration`、`when`、`start`、型付きの `load_growth`（既定は成長余裕を含める）です。
@@ -508,7 +508,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 |---|---|---|---|---|
 | 軌道、ミッション寿命、季節の刻み | $T$、$y$ | s、yr、s | 軌道、`input = "mission_duration"` の `at_least` の要求、`conditions.orbit.eclipse_season.step` | 期間は必須、1 d |
 | パネル、電池、モード、姿勢則 | — | — | これまでの解析と同じ | 同じ規則 |
-| 日照経路、蝕の経路、電池の効率 | $X_\mathrm{d},X_\mathrm{e},X_\mathrm{bat}$ | 1 | `analysis.power.sizing.sunlit_efficiency`、`eclipse_efficiency`、`battery_efficiency` | `conversion_efficiency`、なければ 0.8、0.6、先頭の電池の放電効率 |
+| 日照経路、蝕の経路、電池の効率 | $X_\mathrm{d},X_\mathrm{e},X_\mathrm{bat}$ | 1（% で表示） | `analysis.power.sizing.sunlit_efficiency`、`eclipse_efficiency`、`battery_efficiency` | `conversion_efficiency`、なければ 0.8、0.6、先頭の電池の放電効率 |
 | 年あたりの劣化、固有の劣化 | $a_\mathrm{yr},k_\mathrm{inh}$ | 1/yr、1 | `analysis.power.sizing.annual_degradation`、`inherent_degradation` | 0、1 |
 | 電池の組数 | $N_\mathrm{bat}$ | 1 | `analysis.power.sizing.battery_strings` | 1 |
 | 太陽距離 | $d$ | m | `analysis.power.sizing.sun_distance` | 地球と月は 1 au、それ以外はミッション中の最大 |
