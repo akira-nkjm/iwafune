@@ -16,6 +16,8 @@ pub enum CommandText {
     NetUnset(NetUnsetText),
     /// `fune part place <ID> --on … --point … --position "0 0 12 mm" --orientation "1 0 0 0"`（`--root` は `on` を省く）
     PartPlace(PlaceText),
+    /// `fune part joint <ID> --axis "0 1 0" --law sun_tracking --track "1 0 0" --range "-180 .. 180 deg"`（関節を丸ごと置き換える。`--rm` は `remove`）
+    PartJoint(JointText),
     /// `fune mode set <モード> <部品> <状態> --duty tx=0.1`・`fune mode unset <モード> <部品>`。
     /// GUI のモード表は変えたセルをまとめて送り、1 つの `SetModeStates` になる
     ModeSet(ModeSetText),
@@ -192,6 +194,27 @@ pub struct PlaceText {
     /// 省略か空なら部品自身の取付と姿勢
     #[serde(default)]
     pub configuration: Option<String>,
+}
+
+/// `fune part joint` の引数（関節を丸ごと置き換える。`remove` なら外す）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(optional_fields = nullable)]
+pub struct JointText {
+    /// 部品 ID
+    pub part: String,
+    /// 回転軸（部品の座標系。`"0 1 0"`。読み方は `edit::vector_from_text`）
+    pub axis: Option<String>,
+    /// 則（`sun_tracking` か `fixed`）
+    pub law: Option<String>,
+    /// 太陽に向ける部品座標の方向（`"1 0 0"`。`sun_tracking` のとき）
+    pub track: Option<String>,
+    /// 一定の角度（`"30 deg"`。`fixed` のとき。省略は 0）
+    pub angle: Option<String>,
+    /// 動ける範囲（`"-180 .. 180 deg"`。属性の範囲の値と同じ書き方）。省略は制限なし
+    pub range: Option<String>,
+    /// 関節を外す（`--rm`。ほかの欄は書けない）
+    pub remove: bool,
 }
 
 /// モード表のセルの編集（`fune mode set|unset` の引数の列）。

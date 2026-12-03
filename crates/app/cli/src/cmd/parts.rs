@@ -140,6 +140,7 @@ fn part_show(ws: &Workspace, id: &str, req: &PartViewRequest, out: &Out) -> anyh
         t.print();
     }
     print_placement(r, req.configuration.as_deref(), out);
+    print_joint(r, out);
     if !r.ports.is_empty() {
         let mut t = out.table(&["Port", "Net"]);
         for port in &r.ports {
@@ -154,6 +155,26 @@ fn part_show(ws: &Workspace, id: &str, req: &PartViewRequest, out: &Out) -> anyh
         eprint!("{}", diag::render(&p.diagnostics, out.color));
     }
     Ok(0)
+}
+
+/// 関節の表（`[joint]`。書かれたまま）。関節が無ければ出さない。
+fn print_joint(r: &PartRow, out: &Out) {
+    let Some(j) = &r.joint else {
+        return;
+    };
+    let mut t = out.table(&["Joint", "Value"]);
+    t.row(vec![C::Text("law".into()), C::Text(j.law.to_string())]);
+    t.row(vec![C::Text("axis".into()), C::Text(j.axis.clone())]);
+    for (name, value) in [
+        ("track", &j.track),
+        ("angle", &j.angle),
+        ("range", &j.range),
+    ] {
+        if let Some(v) = value {
+            t.row(vec![C::Text(name.into()), C::Text(v.clone())]);
+        }
+    }
+    t.print();
 }
 
 /// 配置の表（取付・取付点に対する位置・機体座標の位置と姿勢。`--configuration` があればその形態のもの）。取付も機体座標の姿勢も無ければ出さない。

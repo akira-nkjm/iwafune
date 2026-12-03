@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `part` | Part・Group・NodeRef・Mount・Pose・PortBinding・CatalogItem |
 //! | `defs` | AttributeDef・KindDef・BudgetKind・NetKind |
+//! | `joint` | 部品の 1 軸の関節（`[joint]`。則 `JointLaw`・角度の範囲） |
 //! | `configuration` | 形態（部品の姿勢を上書きする名前つきの層。有効な姿勢を決める `Design::pose_in`） |
 //! | `mode` | Mode・StateAssign（運用モードの表） |
 //! | `phase` | フェーズ（ミッションの段階。軌道と姿勢則の上書き・並び `Design::ordered_phases`） |
@@ -34,6 +35,7 @@ pub mod conditions;
 pub mod configuration;
 pub mod criteria;
 pub mod defs;
+pub mod joint;
 pub mod launch;
 pub mod maneuver;
 mod maneuver_flyby;
@@ -69,6 +71,7 @@ pub use criteria::{
     CRITERIA, Criterion, CriterionDecl, declared, declared_for_requirement, key_covers,
 };
 pub use defs::*;
+pub use joint::*;
 pub use launch::LaunchInterface;
 pub use maneuver::*;
 pub use maneuver_flyby::ManeuverFlyby;

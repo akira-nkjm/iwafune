@@ -321,6 +321,7 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part rename-group` | Rename a folder |
 | `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates. `--configuration <ID>` writes the pose of a configuration |
 | `fune part point <PART> <POINT> --position "…"` | Add or remove (`--rm`) a mount point on a part |
+| `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | Give a part a one-axis joint (a rotation over its written pose, such as a solar paddle drive) or replace it; `--rm` removes it. `--law` is `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`). Only the power analyses use the joint today (`docs/model.md` §7.12); `fune part show` lists it |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | Add a catalog item. The ID has an origin: `local/rw_30mNms` |
 | `fune catalog set <ITEM> <PATH> <VALUE>` | Write an attribute or a field: `mass`, `power.on`, `label`, `manufacturer`, `maturity` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | Remove a value, remove an item (refused while a part uses it), rename it, or move it to another directory of the catalog |

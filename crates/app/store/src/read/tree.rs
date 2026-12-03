@@ -5,7 +5,7 @@ use crate::codec::decode_value;
 use crate::layout;
 use fune_model::Severity;
 use fune_model::design::{
-    CatalogItem, Group, Maturity, Mount, NetKind, NodeRef, Part, PortBinding, Pose,
+    CatalogItem, Group, Joint, Maturity, Mount, NetKind, NodeRef, Part, PortBinding, Pose,
 };
 use fune_model::id::{Id, validate_entity_id};
 use fune_model::value::{Authored, Value};
@@ -30,6 +30,7 @@ struct PartDoc {
     maturity: Option<Maturity>,
     mount: Option<Mount>,
     pose: Option<Pose>,
+    joint: Option<Joint>,
     #[serde(default)]
     mount_points: BTreeMap<String, Pose>,
     #[serde(default)]
@@ -196,6 +197,7 @@ impl Decoder<'_> {
             maturity: doc.maturity,
             mount: doc.mount,
             pose: doc.pose,
+            joint: doc.joint,
             mount_points: doc.mount_points,
             attr,
             ports: doc.ports,
