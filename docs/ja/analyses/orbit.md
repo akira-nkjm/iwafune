@@ -43,7 +43,7 @@
 - `libration` は円制限三体問題の周期軌道（`primary`、`secondary`、`point`、ハローでは `amplitude_z` と `branch`）を天体暦の上に載せたもので、力モデルによる伝播ではありません。
 - `transfer` は、日付つきの `[transfer]` を持つ `maneuver` の巡航弧です（[`propulsion.maneuvers`](propulsion.md) と[設計モデル](../../model.md)を参照）。
 
-`orbit.eclipse_season` と `orbit.decay` は要素が必要で、ほかの 3 つの出どころでは `source` を不足入力として報告します。
+`orbit.eclipse_season` と `orbit.decay` は要素が必要で、ほかの 3 つの出どころでは `source` を不足入力として報告します。`orbit.decay` は地球周回軌道だけが対象でもあり、ほかの天体を回る軌道では実行せず、不足入力 `central` に「Not applicable: the decay model covers orbits around the Earth only」という理由をつけて返します。
 
 ### 伝播器
 
@@ -425,6 +425,7 @@ T_\mathrm{hold,life}=\frac{\Delta v_\mathrm{avail}}{\Delta v_\mathrm{yr}}\,Y\tag
 
 ### 限界
 
+- 抗力のモデルは地球周回軌道だけが対象です。ほかの天体を回る軌道は対象外として返します（入力エラーではなく、不足入力 `conditions.orbit.central` です）。
 - 軌道平均が前提とするのは、高度およそ 180 km から 1,000 km の近円軌道で、離心率、近地点引数、抗力面積は固定です（姿勢の変化は書く面積に含めてください）。再突入の直前の数日は粗い結果です。
 - 維持は積分した抗力と瞬時の引き上げで表し、推力の設計ではありません。スラスタ側の制約は検査しません。
 - 太陽活動は一定のプリセットか、27 日間保持する表の値です。

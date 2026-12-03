@@ -5,7 +5,7 @@ use fune_model::Design;
 use fune_projection::{Context, MissingInputs, thermal};
 use fune_store::FileSet;
 use fune_store::read::design_of;
-use sat_analysis::spec::{Analysis, AnalysisError};
+use sat_analysis::spec::Analysis;
 use sat_analysis::thermal::steady::ThermalSteadyCase;
 use sat_analysis::thermal::transient::ThermalInitial;
 use sat_analysis::thermal::{
@@ -140,7 +140,7 @@ fn a_node_named_like_an_unlisted_part_stops_the_analysis() {
 }
 
 /// 質量が無い部品は、まとめた節点の部品と同じく不足入力（`D.mass`）。比熱を書かない部品は属性の既定値（900 J/(kg·K)）で熱容量を持つ
-/// （E は 2 kg で 2 × 900 = 1800 J/K）。質量 0 の部品は熱容量が 0 になり、解析が入力の誤りにする（節点の名前を挙げる）。
+/// （E は 2 kg で 2 × 900 = 1800 J/K）。質量 0 の部品は熱容量が 0 になり、取付先に熱容量のある節点があればそこにまとめ（`thermal_massless.rs`）、無ければ不足入力 `Z.mass` にする。
 #[test]
 fn parts_without_mass_or_specific_heat() {
     let files = |parts: &[(&str, &str)]| {
@@ -169,11 +169,16 @@ fn parts_without_mass_or_specific_heat() {
     assert_eq!(targets, ["D.mass"]);
     let e_only = steady(&files(&[("E", "2.0")])).unwrap();
     assert_eq!(capacities(&e_only), [("E".into(), 1800.0)]);
-    let with_zero = steady(&files(&[("E", "2.0"), ("Z", "0.0")])).unwrap();
-    let Err(AnalysisError::InvalidInput(msg)) = ThermalSteady::run(&with_zero) else {
-        panic!("a node without heat capacity must be refused");
-    };
-    assert!(msg.contains("Node Z"), "{msg}");
+    // 取付先の無い質量 0 の部品はまとめる先が無いので、不足入力（`Z.mass`）にする（解析に入力の誤りとして断らせない）
+    let zero = steady(&files(&[("E", "2.0"), ("Z", "0.0")])).unwrap_err();
+    let zero = zero.into_vec();
+    assert_eq!(zero.len(), 1, "{zero:?}");
+    assert_eq!(zero[0].path, "Z.mass");
+    assert!(
+        zero[0].reason.contains("heat capacity"),
+        "{}",
+        zero[0].reason
+    );
 }
 
 /// 閉じた 2 節点（A 900 J/K、B 450 J/K、間の伝導 G = 0.5 W/K、外面も外部入熱も無い）の緩和。

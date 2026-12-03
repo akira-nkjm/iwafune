@@ -360,7 +360,7 @@ flowchart LR
 | Allocation | 配分 | `budget/allocation.toml` | バジェットの種類（質量、電力、データ）ごとのシステムマージンと、系（または部品）ごとの配分。上限は要求（`verify.budget`、§7.9）が持ち、ここのキーではありません |
 | BudgetPolicy | マージンの方針 | `budget/policy.toml` | 成熟度ごとの成長マージン、不確かさの既定の幅、ハーネスの余裕 |
 | AttributeDef | 量の種類 | `defs/attribute/<id>.toml` | 値の型、次元、使える単位、表示単位、値の範囲、状態ごとに引くか、どのバジェットに入るか、方向か（`unit_vector`。部品座標の単位ベクトルで、3D では軸として描きます）、視野の半角ならそれが回りにある方向の属性（`fov_axis`。たとえば組み込みの `fov_half_angle` は `fov_axis = "boresight"` を持ち、3D はそこから視野の円錐を描きます）。`fune attr add` は `--unit-vector` と `--fov-axis <attribute>` を受け取ります。Web は属性 ID を知りません。テキスト属性は `references = "part"`（と `reference_roles`。`fune attr add --references part --reference-roles a,b`）で部品を名指しでき、GUI はその部品を選択肢として出します |
-| KindDef | 部品の種別 | `defs/kind/<id>.toml` | 親の種別、必須と任意の属性、機器の状態の語彙（off / standby / on …）、ポートのテンプレート、役割 |
+| KindDef | 部品の種別 | `defs/kind/<id>.toml` | 親の種別、必須と任意の属性、機器の状態の語彙（off / standby / on …）、ポートのテンプレート、役割。`extends` を書かない種別ファイルは何も継承しません（`component` の属性、たとえば比熱の既定値は付きません）。そのため `fune kind add` は `--extends` を省くと `extends = "component"` を書き、`--extends none` で何も継承しない種別（デモの `wire` のようなもの）を作ります |
 | CatalogItem | 購入品または設計品の定義（ElementDefinition） | 共有カタログ、または `catalog/[<dir>/…]<id>.toml`（§11.1） | 種別、型番、成熟度、タグ（`tags = ["flight_proven", "domestic"]`。製造元でも種別でもない自由な分類で、空なら書きません。`fune catalog set <item> tags a,b` / `unset`。タグは空でなく、前後に空白がなく、`,` を含まず、同じ品の中で重複しません）、属性値、ポートの値、形状、データシートの出典（出典の ID。§7.8） |
 | Group | 系または入れ子のフォルダ | `parts/` の下の、同名のファイルが無いディレクトリ（最上位は通常、系の ID） | なし（系の表示名は組み込みの語彙の項目です。配分は `budget/allocation.toml` にあります） |
 | Part | 製品ツリーでの使用（ElementUsage） | `parts/<…>/<ID>.toml` | 定義（カタログ / 種別）、トレードの候補、員数と冗長、取付先と相対姿勢、上書きの値、ポートが属するネット |
@@ -752,7 +752,7 @@ start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }   # op
 書かれた `albedo`、`planet_ir`、`preset` は使わず（プリセットの値は地球軌道を表すため）、太陽束は各時刻の太陽距離から求めます
 （最悪ケースの束には、書かれた `solar_flux` をそのまま使います）。姿勢固定の定常ケース（`Fixed`）は `solar_flux` が必要です（慣例の距離はありません）。使った値は出力の `environment` に出ます
 （`albedo` は 0、`planet_ir` は 0、`solar_flux` は null で距離から求めたもの）。`thermal.steady` は 1 周（または太陽距離のケースでは、その距離での定常状態。§1.1「太陽中心の巡航」）で平均し、
-`thermal.transient` は `orbits` 周を走らせます（書かれていなければ 1 周）。この場合、軌道の表示座標（`orbit_plane`、下記）に太陽側はありません。
+`thermal.transient` は `orbits` 周を走らせます（ケースの `orbits`、なければ `analysis.thermal.orbits`、それもなければ 1 周）。この場合、軌道の表示座標（`orbit_plane`、下記）に太陽側はありません。
 
 #### 温度範囲（3 種類）と判定
 
@@ -823,7 +823,7 @@ ELEC = ["OBC", "PCDU", "GPS"]     # one node of Σ mass × count × specific hea
 - `[nodes]` のキーが、`[nodes]` に挙げられていない部品の ID に等しく（かつその部品自身の一覧がそのキーでない）ときは、check のエラーです（`thermal.node_name_clash`）。その部品が同名の節点になるためです。キーの名前を変えるか、その部品を挙げてください。
   （別の節点に挙げられた部品の ID、またはキー自身の一覧にある部品の ID に等しいキーは問題ありません。）
 - 節点には正の熱容量が要ります。`mass` を持たない部品（すべての component 種別の必須属性）は、挙げられた部品と同じく入力不足 `<part>.mass` になります。`specific_heat` を持たない部品は属性の既定値を使い、
-  `count` は容量に掛かります。質量 0 の部品は容量 0 の節点になりますが、解析はそれを節点を名指した入力エラーとして拒否します。`fune check` は、どの解析が走る前にもそれを報告します。警告 `thermal.zero_capacity` を部品に（まとめた節点のすべての部品が質量 0 のときは `analysis.thermal.nodes.<NODE>` に）出し、設計に `analysis/thermal.toml` があるときだけです。部品に質量を与えるか、質量を持つ部品と一緒に `[nodes]` に挙げてください。（`count = 0` は 1 として読むので、容量 0 の節点にはなりません。）
+  `count` は容量に掛かります。`[nodes]` に挙げていない質量 0 の部品は容量 0 の節点になるので、**取付先の部品の節点にまとめます**。取付の連鎖をたどって、節点の容量が正になる最初の部品を見つけ、その節点に入れます（外面、取付の結合、発熱も一緒に動くので、同じ発熱を親に書いたときと熱の出入りは同じです。部品自身の熱容量は 0 なので節点の容量は変わりません）。`fune check` はまとめた部品ごとに通知 `thermal.massless_lumped` を出します。まとめる先の取付先が無い質量 0 の部品は、熱の解析の不足入力 `<part>.mass` のままで、`fune check` は、どの解析が走る前にもそれを報告します。警告 `thermal.zero_capacity` を部品に（まとめた節点のすべての部品が質量 0 のときは `analysis.thermal.nodes.<NODE>` に）出し、設計に `analysis/thermal.toml` があるときだけです。部品に質量を与えるか、質量を持つ部品と一緒に `[nodes]` に挙げてください。（`count = 0` は 1 として読むので、容量 0 の節点にはなりません。）
   組織上の部品や純粋に論理的な部品という別の概念はありません。グループと組立品は部品ではなく、すべての部品は質量を持つ物理的な構成品です。ロンチャやディスペンサは衛星の部品ではなく、節点ではありません。
 - `[conductive.*]`、`[radiative.*]`、`[heat_node]`、要求の検査キー `range_high:<node>:<kind>`/`range_low:<node>:<kind>` の節点名は、部品 ID または `[nodes]` のキーです。部品ごとの節点である部品の名前を変えると、これらの名前が書き換わり
   （結合、`[heat_node]` の値、検査キー）、要求の検査キーがその名前を指しているあいだは、削除は拒否されます。解析の入力は部品ごとの節点に `per_part` を付けます（表示専用で、GUI が「部品ごと」と「まとめたもの」を区別できます）。

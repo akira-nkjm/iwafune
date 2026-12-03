@@ -55,6 +55,15 @@ pub(super) fn attr_cmd(verb: &str, def: &AttributeDef) -> String {
         .done()
 }
 
+/// `--extends` の値（`add` で継承なしのときだけ、継承なしを表す綴り）。
+fn extends_flag<'a>(verb: &str, def: &'a KindDef) -> Option<&'a str> {
+    match def.extends.as_ref() {
+        Some(e) => Some(e.as_str()),
+        None if verb == "add" => Some(fune_model::builtin::NO_BASE_KIND),
+        None => None,
+    }
+}
+
 /// `fune kind add|replace <ID> …`（`replace` は丸ごとの置き換え。旗は `add` と同じ）
 pub(super) fn kind_cmd(verb: &str, def: &KindDef) -> String {
     let ids = |v: &[fune_model::Id<AttributeDef>]| {
@@ -69,7 +78,8 @@ pub(super) fn kind_cmd(verb: &str, def: &KindDef) -> String {
         .flag("label", Some(&def.label))
         .flag("label-en", def.label_en.as_deref())
         .flag("description", def.description.as_deref())
-        .flag("extends", def.extends.as_ref().map(|e| e.as_str()))
+        // `add` は省くと `component` を継承するので、継承なしは `none` と書く（打ち直しても同じ定義になる）
+        .flag("extends", extends_flag(verb, def))
         .flag("role", def.role.map(|r| r.as_str()))
         .flag("states", list(&def.states).as_deref())
         .flag("required", ids(&def.required).as_deref())

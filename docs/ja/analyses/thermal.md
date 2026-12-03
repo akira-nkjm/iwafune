@@ -28,7 +28,7 @@
 *節点は、1 つの温度を持つ部品または部品の集まりです。板は格子状のセル節点に分けられます。*
 
 - 部品と節点の対応: `analysis/thermal.toml` の `[nodes]` に書かない部品は部品と同じ名前の節点を 1 つずつ持ちます。書いた部品はその節点にだけ属します。節点名は書いていない部品の ID と同じにできません。
-- 集約: 節点の熱容量は $C_i=\sum_p N_p m_p c_p$ で、$N_p$ は員数、$m_p$ は 1 台の質量、$c_p$ は比熱です。自由節点の熱容量は正でなければなりません。質量が 0 の部品が自分だけの節点を作ると、`fune check` が警告 `thermal.zero_capacity` を示し、どちらの解析も入力の誤りとして拒否します。
+- 集約: 節点の熱容量は $C_i=\sum_p N_p m_p c_p$ で、$N_p$ は員数、$m_p$ は 1 台の質量、$c_p$ は比熱です。自由節点の熱容量は正でなければなりません。`[nodes]` に挙げていない質量 0 の部品は、取付先の部品の節点にまとめます（取付の連鎖をたどって、熱容量が正の最初の節点に入れます）。外面、取付の結合、発熱も一緒に動くので、熱収支は同じ発熱を親に書いたときと同じになり、`fune check` はまとめた部品ごとに通知 `thermal.massless_lumped` を示します。まとめる先の取付先が無い質量 0 の部品には `fune check` が警告 `thermal.zero_capacity` を示し、どちらの解析も不足入力 `<part>.mass` として報告します。
 - 分割した板: `[subdivide.<part>]` に `u` と `v` を書くと、1 つの部品が `PART[i,j]`（添字は 0 から）という名のセル節点の一様な格子に分かれます。格子は箱の長い 2 辺の平面にあり、最も薄い辺が法線です。面内の軸は法線から巡回順に決まります。法線が $x$ なら $(u,v)=(y,z)$、$y$ なら $(z,x)$、$z$ なら $(x,y)$ です。セルの扱いは `thermal.steady` の式にあります。
 
 ![外面節点と内部節点の、伝導と放射の結合、環境入熱、放熱](../../assets/figures/thermal-network.svg)
@@ -197,7 +197,7 @@ M_{\mathrm{low}}=T_{\min}-L-u,\qquad M_{\mathrm{high}}=U-T_{\max}-u.\tag{4}
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 環境の選択 | — | — | `cases.<id>.thermal_case`、`analysis.common.default_case`、`analysis.thermal.case.<id>` | 条件が 1 つならそれ、そうでなければ必須 |
-| 期間 | $t_{\mathrm{end}}$ | s | 軌道と `analysis.thermal.orbits` | 3 周（太陽を回る周期軌道は 1 周）。一回限りの軌道は自分の期間 |
+| 期間 | $t_{\mathrm{end}}$ | s | 軌道。ケースの `orbits`、なければ `analysis.thermal.orbits` | 3 周（太陽を回る周期軌道は 1 周）。一回限りの軌道は自分の期間 |
 | 出力の間隔 | $\Delta t_{\mathrm{out}}$ | s | `analysis.thermal.time_step` | 30 s と 1 周期 / 200 の大きいほう |
 | 初期温度 | $T_i(0)$ | K | `analysis.thermal.initial_temperature` | 軌道平均の定常解 |
 | 積分器の設定 | — | 1、K、s | ライブラリの入力 `rel_tol`、`abs_tol`、`max_step` | $10^{-8}$、$10^{-6}$ K、制限なし |

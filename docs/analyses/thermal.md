@@ -28,7 +28,7 @@ A thermal condition is one `[case.<id>]` table in `analysis/thermal.toml`. It ho
 *A node is a part or a group of parts with one temperature. A plate can be split into a grid of cell nodes.*
 
 - **Parts to nodes.** Every part has a node of its own, named after the part, unless it is listed in `[nodes]` of `analysis/thermal.toml`. A listed part belongs to that node only. A node name must not equal the ID of an unlisted part.
-- **Lumping.** The node capacity is $C_i=\sum_p N_p m_p c_p$ with the count $N_p$, the unit mass $m_p$ and the specific heat $c_p$ of each part. A free node needs a positive capacity. A zero-mass part in its own node gives the warning `thermal.zero_capacity` in `fune check`, and both analyses refuse it as an input error.
+- **Lumping.** The node capacity is $C_i=\sum_p N_p m_p c_p$ with the count $N_p$, the unit mass $m_p$ and the specific heat $c_p$ of each part. A free node needs a positive capacity. A zero-mass part that is not listed in `[nodes]` is lumped into the node of the part it is mounted on (the mount chain is followed to the first node with a positive capacity), carrying its surfaces, mount couplings and dissipation, so the energy balance equals that of the same dissipation written on the parent; `fune check` names each such part as the note `thermal.massless_lumped`. A zero-mass part with no such ancestor gives the warning `thermal.zero_capacity` in `fune check`, and both analyses report it as the missing input `<part>.mass`.
 - **Subdivided plates.** `[subdivide.<part>]` with `u` and `v` splits one part into a uniform grid of cell nodes named `PART[i,j]` (indices start at 0). The grid lies in the plane of the two longest box dimensions, and the thinnest dimension is the normal. The in-plane axes follow the normal cyclically: normal $x$ gives $(u,v)=(y,z)$, normal $y$ gives $(z,x)$, normal $z$ gives $(x,y)$. The cell rules are under Equations of `thermal.steady`.
 
 ![Exterior and interior nodes with conductive and radiative links, environmental inputs and heat rejection](../assets/figures/thermal-network.svg)
@@ -197,7 +197,7 @@ The network, geometry, optics, environment, dissipation, limits and margins are 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Environment selection | — | — | `cases.<id>.thermal_case`, `analysis.common.default_case`, `analysis.thermal.case.<id>` | The sole condition, else required |
-| Span | $t_{\mathrm{end}}$ | s | Orbit and `analysis.thermal.orbits` | 3 orbits (1 for a Sun-centred periodic orbit). A one-off trajectory uses its span |
+| Span | $t_{\mathrm{end}}$ | s | Orbit; the case's `orbits`, else `analysis.thermal.orbits` | 3 orbits (1 for a Sun-centred periodic orbit). A one-off trajectory uses its span |
 | Output interval | $\Delta t_{\mathrm{out}}$ | s | `analysis.thermal.time_step` | Larger of 30 s and one cycle / 200 |
 | Initial temperature | $T_i(0)$ | K | `analysis.thermal.initial_temperature` | Orbit-average steady solution |
 | Integrator controls | — | 1, K, s | Library inputs `rel_tol`, `abs_tol`, `max_step` | $10^{-8}$, $10^{-6}$ K, no limit |
