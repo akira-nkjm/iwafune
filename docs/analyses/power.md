@@ -347,10 +347,11 @@ The peak is $\max_t P_\mathrm{gen}$ over all samples. Eclipse windows come from 
 | `series` | s, W, 1 | `generation`, `sunlit`, and one `panel:<id>` channel per panel |
 | `shadowing` | 1 | Lit-fraction statistics of the panels, when part shadows were applied |
 | `joint_angles[]`, series `joint:<part>` | rad | Smallest and largest joint angle over all samples, and its time series, for each jointed part. Absent without a joint |
+| `condition` | —, rad | The date (the orbit's epoch) and the beta angle the series was computed for, and whether the case imposed the beta angle (`beta_imposed`) |
 
 ### Checks and verdicts
 
-No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span. With a jointed panel, `checks` carries `joint_pose` (see `power.solar_sunlit`).
+No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span. With a jointed panel, `checks` carries `joint_pose` (see `power.solar_sunlit`). `checks` always carries the information `condition`, which says the date and beta angle the numbers belong to: a run without a case uses the orbit's epoch and the beta angle of the orbit on that date, and a case with a beta angle uses that one. The season (other dates, other beta angles) is not scanned here; `power.sizing` does that.
 
 ### Worked example
 
@@ -449,6 +450,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `min_soc`, `final_soc`, `max_dod`, `max_eclipse_dod` | 1 | Lowest and final state of charge, $D_\mathrm{max}$, largest SOC drop in one eclipse |
 | `energy_margin_per_orbit` | J | $M$ |
 | `joint_angles[]`, series `joint:<part>` | rad | For a jointed panel: the joint angle range over the samples of the `timeline.attitude` law, and its series (also in each case's series). Absent without a joint |
+| `condition` | —, rad | The date (the orbit's epoch) and the beta angle the balance was computed for, and whether the case imposed the beta angle (`beta_imposed`) |
 | Other outputs | — | Orbit averages (`orbit_average_generation`, `orbit_average_load`, `orbit_average_balance`), peak charge and discharge power and current, `orbits[]`, and `series` (`generation`, `load`, `soc`, `charge_power`, `discharge_power`, `shunt_power`) |
 
 ### Checks and verdicts
@@ -459,7 +461,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `energy_balance` | $M$ in J | $M<0$ | no complete orbit in the span |
 | `depleted` | — | battery empty with negative net power at a sample | — |
 
-The warnings `battery_mismatch`, `sequence_anchor` and `timing` can also appear.
+The warnings `battery_mismatch`, `sequence_anchor` and `timing` can also appear. The information `condition` is always present: it names the date and beta angle of the run (the orbit's epoch and the orbit's beta angle when no case is chosen, or the case's beta angle), because one date and one beta angle are evaluated and the season is not scanned. `power.sizing` evaluates several season days.
 
 ### Worked example
 
@@ -491,12 +493,12 @@ The continuous `DOWNLINK` trace empties the battery, so the verdict uses the dur
 
 ### What it answers
 
-How large must the solar array and the battery be to support all operating modes at the longest eclipse of the mission? The analysis gives a closed-form estimate in the style of the SMAD textbook (Space Mission Analysis and Design) and a time-series estimate that uses the energy balance, which the verdicts prefer.
+How large must the solar array and the battery be to support all operating modes at the worst day of the mission? The analysis gives a closed-form estimate in the style of the SMAD textbook (Space Mission Analysis and Design) at the longest eclipse, and a time-series estimate that uses the energy balance on a few candidate days of the season (the longest eclipse, the extremes of the beta angle and, around a moon, the longest eclipse that involves the parent body). The array is sized by the day that needs the most area and the battery by the day that needs the most energy; the verdicts prefer the time-series estimate.
 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
-| Longest eclipse, orbit | Generation per area (14) | Required area $A_\mathrm{req}$ | `sap_margin` |
+| Season candidate days, orbit | Generation per area (14) | Required area $A_\mathrm{req}$ | `sap_margin` |
 | Loads, efficiencies | SMAD requirement (15) | Required capacity $C_\mathrm{req}$ | `battery_margin` |
 | Panels, battery, life | Time-series branch (13) | Margins (design over required) | `time_series` |
 
@@ -515,7 +517,7 @@ Other inputs: `analysis.power.sizing.bus_voltage` with the panel attributes `cel
 
 ### Equations
 
-The longest eclipse of the mission sets the case: `orbit.eclipse_season` measures the eclipse (umbra plus penumbra of the central body, Sun fixed over an orbit) on each sampled day. A long eclipse by the central body's parent (a lunar eclipse for a Moon orbiter) is not periodic and is not this longest eclipse; it is listed in the season's `parent_shadow`, and the time-series back-calculation sees it only when the worst day's orbit overlaps it. The longest gives $t_\mathrm{e}$, the date and the beta angle, and the sunlit time is $t_\mathrm{d}=T-t_\mathrm{e}$. Both branches use the grown mode loads $P_\mathrm{d}$ (sunlight) and $P_\mathrm{e}$ (eclipse). The life $y$ is the mission duration in Julian years.
+`orbit.eclipse_season` measures the eclipse (umbra plus penumbra of the central body, Sun fixed over an orbit) on each sampled day. Its longest gives the SMAD branch's $t_\mathrm{e}$ (and the sunlit time $t_\mathrm{d}=T-t_\mathrm{e}$). Both branches use the grown mode loads $P_\mathrm{d}$ (sunlight) and $P_\mathrm{e}$ (eclipse). The life $y$ is the mission duration in Julian years.
 
 **Generation per area.** With $k_\mathrm{life}=(1-a_\mathrm{yr})^{y}\,k_\mathrm{inh}$, the normal-incidence EOL panel power $P_\mathrm{ref}$ (before bus conversion, at the sizing irradiance), the panel area $A_\mathrm{des}$ and the incidence factor $k_\mathrm{inc}$ (the mode's sunlit average generation over $P_\mathrm{ref}$):
 
@@ -535,7 +537,18 @@ C_\mathrm{req}=\frac{P_\mathrm{e}t_\mathrm{e}}{D_\mathrm{lim}\,X_\mathrm{bat}}
 
 The governing modes have the largest value (`area_mode`, `capacity_mode`).
 
-**Time-series branch.** The energy balance (13) runs at the longest-eclipse date and beta angle with the attitude laws, part shadows, finite-duration operations and the sequence. Generation is scaled by the ratio of a trial area to the design area. For each operation the required area is the smallest one whose energy margin $M$ is at least 0, found by bisection with a probe battery that cannot empty, and the largest over the operations is taken. At that area the required capacity follows in closed form from the unclipped energy increments (see [series.rs](../../crates/lib/analysis/src/power/sizing/series.rs) and `required_capacity` in `battery.rs`). If this branch cannot judge, the verdict uses SMAD with a `time_series` warning.
+**Season candidate days.** A fixed panel does not generate the same on every day, and the longest eclipse is not always the worst day, so the time-series branch runs on each candidate day of the season (`EclipseSeasonOutput::candidates`, the single home of the choice). A day that fits several descriptions is one candidate with all its kinds.
+
+| Kind | Day | Why |
+|---|---|---|
+| `longest_eclipse` | Longest central-body eclipse (always the first candidate) | Most energy through the battery |
+| `beta_max`, `beta_min` | Largest and smallest signed beta angle | A body-mounted panel sees the Sun differently on the two sides of the orbit plane, so the two ends are looked at separately |
+| `beta_abs_min` | Smallest $\lvert\beta\rvert$ | The Sun is near the orbit plane (the largest $\lvert\beta\rvert$ is one of the two signed ends) |
+| `parent_eclipse` | Longest eclipse that involves the parent body (a lunar eclipse for a Moon orbiter), when `parent_shadow` finds one | It lasts hours and sets the battery |
+
+**Time-series branch.** For each candidate day, the energy balance (13) runs at that date and beta angle (the orbit's epoch and beta angle are replaced; the span, step, shadow model and the attitude laws are kept) with each mode's own attitude law (`analysis.aocs.law`), the joints, part shadows, finite-duration operations and the sequence: the same input as `power.energy_balance`, built by the same projection. Generation is scaled by the ratio of a trial area to the design area. On a sample day the required area of an operation is the smallest area whose energy margin $M$ is at least 0, found by bisection with a probe battery that cannot empty; the required area is the largest over the operations and over the sample-day candidates. At that area, each candidate's required capacity follows in closed form from the unclipped energy increments (see [series.rs](../../crates/lib/analysis/src/power/sizing/series.rs) and `required_capacity` in `battery.rs`) and the required capacity is the largest over the candidates and operations. The two can come from different days. If this branch cannot judge, the verdict uses SMAD with a `time_series` warning.
+
+The parent-body eclipse candidate does not size the array: the eclipse spans several orbits, so there is no per-orbit balance to close, and the array is sized by the other days (the recharge after the eclipse is covered by that balance). It sizes the battery only. Its time series starts one orbit before the eclipse begins (the battery is full at the start) and spans whole orbits that hold the eclipse and one orbit after it (at least the configured span), so the whole eclipse is inside the series and the deepest discharge is found. Its beta angle is that of the nearest sampled day.
 
 The cell counts are $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$ in series and $\lceil I_\mathrm{req}/(I_\mathrm{cell}\,k_\mathrm{EOL}\,k_\mathrm{life}\,k_\mathrm{inc})\rceil$ in parallel, with $I_\mathrm{req}=P_\mathrm{req}/V_\mathrm{bus}$.
 
@@ -547,6 +560,7 @@ The cell counts are $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$ in series and 
 | `design_area`, `design_capacity` | m², J | Installed sizes |
 | `sap_margin`, `battery_margin` | 1 | Design over required, minus 1 |
 | `area_mode`, `capacity_mode`, `basis` | — | Governing operations and basis (`time_series` or `smad`) |
+| `time_series.candidates[]` | m², J, s, rad | The evaluated season days: `kinds`, `epoch`, `beta`, `eclipse_length`, the `span` of the series, the day's `required_area` (absent for a day that does not size the array) and `required_capacity` with the operations that set them, and `governs_area` / `governs_capacity` for the day that sets the array and the battery. `time_series.epoch` and `beta` are the day that sets the area |
 | Other outputs | — | `smad`, `time_series`, `modes[]`, `sunlit_duration`, `eclipse_duration`, `longest`, `used`, `strings`, `shadowed` (see `fune analyze power.sizing --json`) |
 
 ### Checks and verdicts
@@ -556,6 +570,7 @@ The cell counts are $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$ in series and 
 | `sap_margin`, `battery_margin` | design over required minus 1 | negative | — |
 | `mode_checks` | the same, per mode | negative | — |
 | `time_series` | — | — | the SMAD values are used |
+| `condition` | — | — | (information) the day that sets the array and the day that sets the battery, with date, kind, eclipse duration and beta angle |
 
 Zero or more passes, and a required value of 0 passes. In the user interface the KPIs are called `Solar Cells margin` and `Battery margin`.
 
@@ -569,21 +584,25 @@ The mission is one year. The longest eclipse is on 2027-06-02 at $\beta=0.2817$ 
 | $C_\mathrm{req}=18.72275\times2116.62/(0.30\times0.97)$ | (15) | 136 181.6 J |
 | $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W (0.229414 m² is the sum of $A_ik_i$); $\rho=81.056/0.29896\times0.231805$ ($A_\mathrm{des}=0.29896$ m², $k_\mathrm{inc}=0.231805$) | (14) | 62.85 W/m² |
 | $A_\mathrm{req}=39.036/62.85$ | (15) | 0.6211 m² (program `smad`: 0.62112 m², 136 181.63 J) |
-| Time-series branch, same mode | (13) | 0.1606914 m² and 98 760.03 J |
+| Time-series branch, same mode, longest-eclipse day (2027-06-02, also the smallest $\beta$ and $\lvert\beta\rvert$) | (13) | 0.1606914 m² and 98 760.03 J |
+| The other candidate, the largest $\beta$ (2028-02-10, $\beta=0.4540$ rad, eclipse 2061.3 s) | (13) | 0.1431106 m² and 91 776.14 J |
 | Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.860 for the area, +0.640 for the capacity |
+
+The `DOWNLINK` mode points to the nadir and the demo panels are body-mounted, so most of the panel area looks along the orbit normal and more beta angle means more generation and a shorter eclipse: the longest-eclipse day needs the most area and the most energy, and sets both. A panel that faces the zenith generates $\propto\cos\beta$ on every day, and then the day of the largest $\lvert\beta\rvert$ sets the array (the test `the_day_of_the_largest_beta_sizes_a_zenith_panel`).
 
 With the SMAD values the area margin would be −0.519, because SMAD assumes a round trip of $X_\mathrm{e}=0.6$ (against $0.95\times0.97$ in the battery model) and adds the eclipse energy to the array requirement.
 
 ### Limits
 
-- The longest eclipse of the sampled mission days sets the case, with the Sun fixed within an orbit. An orbit around the Sun cannot be sized.
+- The candidate days are taken from the sampled mission days (the step is `conditions.orbit.eclipse_season.step`, 1 day by default), with the Sun fixed within an orbit; a day between samples is not looked at. The day that is worst for the panel layout is not always one of the extremes of the beta angle (a panel whose generation is not monotonic in $\beta$); only the listed days are evaluated. An orbit around the Sun cannot be sized.
+- The parent-body eclipse candidate is the longest one that `orbit.eclipse_season` finds; the battery is not sized for the other (shorter) ones, and the array is not sized for any of them.
 - The time-series branch needs a span of at least one orbit and scales every panel by the same ratio.
 - The SMAD branch uses one sunlit mean, so it cannot see a power deficit within sunlight (fixed panels in nadir pointing, for example).
 - With a jointed panel the time-series branch uses the moved normal (`power.solar_sunlit`, equation 6a), and `checks` carries `joint_pose`. The SMAD branch uses the normal-incidence power of all panels and does not see the joint.
 
 ### Verification and source
 
-`sizing/tests.rs` checks the SMAD formulas by hand (`smad_by_hand`), and `sizing/tests/series.rs` that a sized design passes the forward energy balance (`sized_design_passes_every_judged_operation`). Sources: [sizing.rs](../../crates/lib/analysis/src/power/sizing.rs), [calculate.rs](../../crates/lib/analysis/src/power/sizing/calculate.rs).
+`sizing/tests.rs` checks the SMAD formulas by hand (`smad_by_hand`), and `sizing/tests/series.rs` that a sized design passes the forward energy balance (`sized_design_passes_every_judged_operation`), and `sizing/tests/season.rs` the candidate days: the largest-beta day for a zenith panel (hand-checked $\bar P=F\eta\cos\beta/\pi$), the parent-body eclipse for the battery (bounded by the umbra and the whole eclipse) and the per-mode attitude laws. Sources: [sizing.rs](../../crates/lib/analysis/src/power/sizing.rs), [calculate.rs](../../crates/lib/analysis/src/power/sizing/calculate.rs).
 
 ## power.thrust_balance — Energy balance while thrusting
 

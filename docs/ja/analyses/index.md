@@ -26,7 +26,7 @@ flowchart LR
 
 **ケース。** ケースはモードとミッションのフェーズを選べます。また、epoch、太陽の beta 角、周回数、太陽距離、読む不確かさの側（`nominal`、`min`、`max`）を上書きできます。各解析は自分のモデルに関わる欄だけを読みます。モードは部品の状態、デューティ、稼働台数を割り当てます。姿勢則はモードに従えます。フェーズは自分の軌道、姿勢則、配置を持てます。
 
-**既定のケース。** 明示した `--case` が優先されます。それが無いとき、`analysis.common.default_case` は `power.orbit_generation`、`aocs.rw_unloading`、`aocs.sensor_fov`、`thermal.transient` に対してケース全体を選びます。`power.energy_balance` と `power.sizing` に対しては最上位の姿勢則のためのモードだけを与えます。ほかの解析はケースが無いときに自分の振る舞いを適用します。
+**既定のケース。** 明示した `--case` が優先されます。それが無いとき、`analysis.common.default_case` は `power.orbit_generation`、`aocs.rw_unloading`、`aocs.sensor_fov`、`thermal.transient` に対してケース全体を選びます。`power.energy_balance` と `power.sizing` に対しては最上位の姿勢則のためのモードだけを与えます。ほかの解析はケースが無いときに自分の振る舞いを適用します。`power.orbit_generation` と `power.energy_balance` は 1 つの日付と 1 つの β 角を評価し、結果に、それを示す情報の検査 `condition` が載ります（軌道の元期とその日の軌道の β 角、またはケースが指定する β 角）。`power.sizing` は季節の複数の日の最悪で見積もり、その `condition` の検査はアレイを決めた日と電池を決めた日を示します。
 
 **配置。** 配置（configuration）は基準の設計の上に部品の姿勢を重ねたものです。明示した `--configuration` が優先されます。無いときは、`structure.launch_fit`、`structure.static_load`、`structure.modal_estimate`、`structure.modal_fem` が `conditions/launch.toml` に書かれた配置を使います。ほかの解析は、有効なケースのフェーズの配置を使います。何も選ばれていなければ、基準の姿勢を使います。解決と設定キーは[設計データのモデル](../../model.md)と[設計の考え方](../../guide/concepts.md)にあります。
 

@@ -325,3 +325,55 @@ fn earth_orbit_has_no_parent_shadow_search() {
     assert!(r.parent_shadow.is_none());
     assert!(!serde_json::to_string(&r).unwrap().contains("parent_shadow"));
 }
+
+/// 候補日: 最長蝕の日が先頭で、β の最大・最小・|β| の最小の日は季節の点から選ばれ、同じ日は 1 つにまとまる。
+/// 手計算: 候補の β は季節の点の β の最大・最小、|β| 最小の候補の |β| は全点の |β| の最小（点を数え直して比べる）。
+#[test]
+fn season_candidates_are_the_extreme_days() {
+    let r = EclipseSeason::run(&EclipseSeasonInput {
+        orbit: orbit(),
+        duration: Qty::from_raw(365.0 * 86400.0),
+        step: None,
+        maneuvers: None,
+    })
+    .unwrap();
+    let c = r.candidates();
+    assert!(c[0].is(SeasonCandidateKind::LongestEclipse));
+    assert_eq!(c[0].epoch, r.longest.epoch);
+    let of = |k| c.iter().find(|x| x.is(k)).unwrap();
+    let betas: Vec<f64> = r.points.iter().map(|p| p.beta.value()).collect();
+    let max = betas.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let min = betas.iter().copied().fold(f64::INFINITY, f64::min);
+    let abs_min = betas.iter().map(|b| b.abs()).fold(f64::INFINITY, f64::min);
+    assert_eq!(of(SeasonCandidateKind::BetaMax).beta.value(), max);
+    assert_eq!(of(SeasonCandidateKind::BetaMin).beta.value(), min);
+    assert_eq!(
+        of(SeasonCandidateKind::BetaAbsMin).beta.value().abs(),
+        abs_min
+    );
+    // 同じ日は 1 つ（日付が重ならない）で、種類は空でない
+    for (i, a) in c.iter().enumerate() {
+        assert!(!a.kinds.is_empty());
+        assert!(c[i + 1..].iter().all(|b| b.epoch != a.epoch));
+    }
+    // 地球の周回には親の天体の影の候補が無い
+    assert!(c.iter().all(|x| x.parent.is_none()));
+}
+
+/// 月周回: 親の天体（地球）の影を含む最長の蝕が最後の候補で、区間をそのまま持つ。
+#[test]
+fn lunar_orbit_has_a_parent_eclipse_candidate() {
+    let r = EclipseSeason::run(&EclipseSeasonInput {
+        orbit: lunar("2029-06-24T00:00:00Z", 100e3),
+        duration: Qty::from_raw(4.0 * 86400.0),
+        step: None,
+        maneuvers: None,
+    })
+    .unwrap();
+    let event = r.parent_shadow.as_ref().unwrap().longest.clone().unwrap();
+    let last = r.candidates().pop().unwrap();
+    assert_eq!(last.kinds, vec![SeasonCandidateKind::ParentEclipse]);
+    assert_eq!(last.epoch, event.start);
+    assert_eq!(last.eclipse, event.duration);
+    assert_eq!(last.parent.unwrap().end, event.end);
+}

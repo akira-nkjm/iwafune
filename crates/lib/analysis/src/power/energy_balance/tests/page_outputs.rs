@@ -108,7 +108,7 @@ fn output_limits_mode_loads_and_eclipses_by_hand() {
 fn unequal_batteries_put_one_warning_on_the_output() {
     let mut i = input(Vec::new(), vec![constant("a", 5.0), constant("b", 9.5)]);
     let first = EnergyBalance::run(&i).unwrap();
-    assert!(first.checks.is_empty());
+    assert!(first.checks.iter().all(|c| c.key == "condition"));
     let mut other = i.batteries[0].clone();
     other.voltage = Qty::from_raw(16.0);
     i.batteries.push(other);

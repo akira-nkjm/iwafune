@@ -143,6 +143,11 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
         dod_limit: Fraction::new(0.4),
         min_allowed_soc: Fraction::new(0.6),
         period: Qty::from_raw(20.0),
+        condition: sat_analysis::power::RunCondition {
+            epoch: sat_astro::time::Epoch::parse("2027-04-01T00:00:00Z").unwrap(),
+            beta: None,
+            beta_imposed: false,
+        },
         complete_orbits: 1,
         span_fallback: None,
         orbit_average_generation: Qty::from_raw(30.0),

@@ -347,10 +347,11 @@ E_\mathrm{orbit}=\bar P\,T,\qquad
 | `series` | s、W、1 | `generation`、`sunlit`、パネルごとの `panel:<id>` |
 | `shadowing` | 1 | 部品の影を適用したときの、パネルの日照割合の統計 |
 | `joint_angles[]`、`series` の `joint:<部品>` | rad | 関節を持つ部品ごとの、全サンプルでの関節の角度の最小・最大と時系列。関節が無ければ出ません |
+| `condition` | —、rad | 時系列を計算した日付（軌道の元期）と β 角、ケースが β 角を指定したか（`beta_imposed`） |
 
 ### 検査と判定
 
-発電に判定の基準は適用しません。解析期間が 1 周より短く、平均が期間全体にわたるときは、サービスが `span` の警告を付けます。関節のあるパネルがあれば `checks` に `joint_pose` が載ります（`power.solar_sunlit` を参照）。
+発電に判定の基準は適用しません。解析期間が 1 周より短く、平均が期間全体にわたるときは、サービスが `span` の警告を付けます。関節のあるパネルがあれば `checks` に `joint_pose` が載ります（`power.solar_sunlit` を参照）。`checks` には情報 `condition` が必ず載り、数値がどの日付・β 角のものかを知らせます。ケースを選ばない実行は軌道の元期の日付と、その日の軌道の β 角を使い、β 角を持つケースはその β 角を使います。季節（ほかの日付、ほかの β 角）はここでは走査しません。走査するのは `power.sizing` です。
 
 ### 計算例
 
@@ -449,6 +450,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `min_soc`、`final_soc`、`max_dod`、`max_eclipse_dod` | 1 | 最低と最終の充電状態、$D_\mathrm{max}$、1 回の蝕での最大の SOC の低下 |
 | `energy_margin_per_orbit` | J | $M$ |
 | `joint_angles[]`、`series` の `joint:<部品>` | rad | 関節のあるパネルについて、`timeline.attitude` の姿勢則のサンプルでの関節の角度の範囲と時系列（各ケースの時系列にも載ります）。関節が無ければ出ません |
+| `condition` | —、rad | 収支を計算した日付（軌道の元期）と β 角、ケースが β 角を指定したか（`beta_imposed`） |
 | そのほかの出力 | — | 周回平均（`orbit_average_generation`、`orbit_average_load`、`orbit_average_balance`）、充電と放電のピーク電力と電流、`orbits[]`、`series`（`generation`、`load`、`soc`、`charge_power`、`discharge_power`、`shunt_power`） |
 
 ### 検査と判定
@@ -459,7 +461,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `energy_balance` | J 単位の $M$ | $M<0$ | 解析期間に回り切った周回がない |
 | `depleted` | — | サンプルで電池が空のまま正味電力が負 | — |
 
-警告 `battery_mismatch`、`sequence_anchor`、`timing` も出ることがあります。
+警告 `battery_mismatch`、`sequence_anchor`、`timing` も出ることがあります。情報 `condition` は必ず載り、実行した日付と β 角（ケースを選ばなければ軌道の元期と軌道の β 角、ケースがあればそのケースの β 角）を知らせます。評価するのは 1 つの日付と 1 つの β 角で、季節は走査しないためです。複数の季節の日を評価するのは `power.sizing` です。
 
 ### 計算例
 
@@ -491,12 +493,12 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 
 ### 何に答えるか
 
-ミッションで最も長い蝕のもとで、すべての運用モードを支えるには、太陽電池アレイと電池がどれだけの大きさが必要かに答えます。解析は教科書 SMAD（Space Mission Analysis and Design）の形の閉じた式による見積もりと、エネルギー収支を使う時系列の見積もりを出し、判定では時系列を優先します。
+ミッションで最も厳しい日のもとで、すべての運用モードを支えるには、太陽電池アレイと電池がどれだけの大きさが必要かに答えます。解析は、教科書 SMAD（Space Mission Analysis and Design）の形の閉じた式による最長の蝕での見積もりと、季節のいくつかの候補日（最長の蝕、β 角の両端、月周回なら親の天体が関わる最長の蝕）でエネルギー収支を使う時系列の見積もりを出します。アレイは面積が最も大きくなる日で、電池はエネルギーが最も大きくなる日で決め、判定では時系列を優先します。
 
 <!-- flow -->
 | 入力 | 式 | 出力 | 判定 |
 |---|---|---|---|
-| 最長の蝕、軌道 | 単位面積あたりの発電 (14) | 必要面積 $A_\mathrm{req}$ | `sap_margin` |
+| 季節の候補日、軌道 | 単位面積あたりの発電 (14) | 必要面積 $A_\mathrm{req}$ | `sap_margin` |
 | 負荷、効率 | SMAD の必要量 (15) | 必要容量 $C_\mathrm{req}$ | `battery_margin` |
 | パネル、電池、寿命 | 時系列の側 (13) | 余裕（設計値 / 必要値） | `time_series` |
 
@@ -515,7 +517,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 
 ### 式
 
-ミッションで最も長い蝕が見積もりの条件になります。`orbit.eclipse_season` が、サンプルした各日の蝕（中心天体の影による本影と半影の合計、太陽は 1 周のあいだ固定）を測ります。中心天体の親の天体による長い蝕（月周回機の月食）は周期的ではなく、この最長の蝕には入りません。季節の `parent_shadow` に一覧があり、時系列の逆算は、最悪の日の軌道がそれと重なるときだけ見ます。最長のものから $t_\mathrm{e}$、日付、β 角が決まり、日照時間は $t_\mathrm{d}=T-t_\mathrm{e}$ です。2 つの側とも成長余裕込みのモード負荷（日照中は $P_\mathrm{d}$、蝕中は $P_\mathrm{e}$）を使います。寿命 $y$ はミッション期間をユリウス年で表した値です。
+`orbit.eclipse_season` が、サンプルした各日の蝕（中心天体の影による本影と半影の合計、太陽は 1 周のあいだ固定）を測ります。その最長のものが SMAD の側の $t_\mathrm{e}$ を決め、日照時間は $t_\mathrm{d}=T-t_\mathrm{e}$ です。2 つの側とも成長余裕込みのモード負荷（日照中は $P_\mathrm{d}$、蝕中は $P_\mathrm{e}$）を使います。寿命 $y$ はミッション期間をユリウス年で表した値です。
 
 **単位面積あたりの発電。** $k_\mathrm{life}=(1-a_\mathrm{yr})^{y}\,k_\mathrm{inh}$、垂直入射・EOL・バスへの変換前・見積もり用の日射強度でのパネル電力 $P_\mathrm{ref}$、パネルの面積 $A_\mathrm{des}$、入射係数 $k_\mathrm{inc}$（モードの日照中の平均発電を $P_\mathrm{ref}$ で割った値）を使います。
 
@@ -535,7 +537,18 @@ C_\mathrm{req}=\frac{P_\mathrm{e}t_\mathrm{e}}{D_\mathrm{lim}\,X_\mathrm{bat}}
 
 面積と容量を決めるモードは値が最大のモードです（`area_mode`、`capacity_mode`）。
 
-**時系列の側。** 最長の蝕の日付と β 角で、姿勢則、部品の影、継続時間に制限のある運用、並びを使ってエネルギー収支 (13) を動かします。発電は試す面積と設計面積の比で拡大縮小します。運用ごとの必要面積は、エネルギー余裕 $M$ が 0 以上になる最小の面積で、空にならない試験用の電池を使って二分法で求め、運用の中で最大の値を取ります。その面積での必要容量は、切る前のエネルギー増分から閉じた形で求めます（[series.rs](../../../crates/lib/analysis/src/power/sizing/series.rs) と `battery.rs` の `required_capacity` を参照してください）。この側で判定できないときは、判定に SMAD を使い、`time_series` の警告を付けます。
+**季節の候補日。** 固定パネルの発電は日によって変わり、最長の蝕の日が最も厳しい日とは限らないので、時系列の側は季節の候補日（`EclipseSeasonOutput::candidates`。候補日の選び方の正本）ごとに動かします。複数の説明に当たる日は、その種類をすべて持つ 1 つの候補になります。
+
+| 種類 | 日 | 理由 |
+|---|---|---|
+| `longest_eclipse` | 中心天体の蝕が最長の日（必ず先頭） | 電池を通るエネルギーが最大 |
+| `beta_max`、`beta_min` | 符号つきの β 角が最大・最小の日 | 機体に固定したパネルは軌道面の両側で太陽の見え方が違うので、両端を別々に見る |
+| `beta_abs_min` | $\lvert\beta\rvert$ が最小の日 | 太陽が軌道面の近くを通る（$\lvert\beta\rvert$ の最大は符号つきの両端のどちらか） |
+| `parent_eclipse` | 親の天体が関わる最長の蝕の日（月周回の月食）。`parent_shadow` が見つけたときだけ | 数時間続き、電池を決める |
+
+**時系列の側。** 候補日ごとに、その日付と β 角（軌道の元期と β 角を置き換え、期間・刻み・影のモデルと姿勢則はそのまま）で、モードごとの姿勢則（`analysis.aocs.law`）、関節、部品の影、継続時間に制限のある運用、並びを使ってエネルギー収支 (13) を動かします。入力は `power.energy_balance` と同じで、同じ射影で作ります。発電は試す面積と設計面積の比で拡大縮小します。サンプル日の候補での運用ごとの必要面積は、エネルギー余裕 $M$ が 0 以上になる最小の面積で、空にならない試験用の電池を使って二分法で求めます。必要面積は、運用と候補日のうち最大の値です。その面積での候補日ごとの必要容量は、切る前のエネルギー増分から閉じた形で求め（[series.rs](../../../crates/lib/analysis/src/power/sizing/series.rs) と `battery.rs` の `required_capacity` を参照してください）、必要容量は候補日と運用のうち最大の値です。2 つは別の日になることがあります。この側で判定できないときは、判定に SMAD を使い、`time_series` の警告を付けます。
+
+親の天体が関わる蝕の候補日はアレイを決めません。蝕が複数周にわたるので閉じるべき 1 周の収支がなく、アレイはほかの日で決めます（蝕のあとの充電もその収支で賄えます）。決めるのは電池だけです。その時系列は蝕が始まる 1 周前から始め（始めは電池が満充電）、蝕とそのあとの 1 周を含む整数周回の期間（設定された期間より短くはしない）にするので、蝕の全体が時系列に入り、最深の放電が見つかります。β 角は最も近いサンプル日のものです。
 
 セルの数は、直列が $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$、並列が $\lceil I_\mathrm{req}/(I_\mathrm{cell}\,k_\mathrm{EOL}\,k_\mathrm{life}\,k_\mathrm{inc})\rceil$ で、$I_\mathrm{req}=P_\mathrm{req}/V_\mathrm{bus}$ です。
 
@@ -547,6 +560,7 @@ C_\mathrm{req}=\frac{P_\mathrm{e}t_\mathrm{e}}{D_\mathrm{lim}\,X_\mathrm{bat}}
 | `design_area`、`design_capacity` | m²、J | 搭載している大きさ |
 | `sap_margin`、`battery_margin` | 1 | 設計値を必要値で割って 1 を引いた値 |
 | `area_mode`、`capacity_mode`、`basis` | — | 決定した運用と基準（`time_series` か `smad`） |
+| `time_series.candidates[]` | m²、J、s、rad | 評価した季節の日: `kinds`、`epoch`、`beta`、`eclipse_length`、時系列の `span`、その日の `required_area`（アレイを決めない日は無し）と `required_capacity` とそれぞれを決めた運用、アレイと電池を決めた日を示す `governs_area` / `governs_capacity`。`time_series.epoch` と `beta` は面積を決めた日です |
 | そのほかの出力 | — | `smad`、`time_series`、`modes[]`、`sunlit_duration`、`eclipse_duration`、`longest`、`used`、`strings`、`shadowed`（`fune analyze power.sizing --json` を参照） |
 
 ### 検査と判定
@@ -556,6 +570,7 @@ C_\mathrm{req}=\frac{P_\mathrm{e}t_\mathrm{e}}{D_\mathrm{lim}\,X_\mathrm{bat}}
 | `sap_margin`、`battery_margin` | 設計値 / 必要値 − 1 | 負 | — |
 | `mode_checks` | モードごとに同じ | 負 | — |
 | `time_series` | — | — | SMAD の値を使った |
+| `condition` | — | — | （情報）アレイを決めた日と電池を決めた日。日付、種類、蝕の長さ、β 角 |
 
 0 以上なら合格で、必要値が 0 のときも合格です。ユーザーインターフェースでは KPI の名前は `Solar Cells margin` と `Battery margin` です。
 
@@ -569,21 +584,25 @@ C_\mathrm{req}=\frac{P_\mathrm{e}t_\mathrm{e}}{D_\mathrm{lim}\,X_\mathrm{bat}}
 | $C_\mathrm{req}=18.72275\times2116.62/(0.30\times0.97)$ | (15) | 136 181.6 J |
 | $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W（0.229414 m² はパネルの $A_ik_i$ の和）、$\rho=81.056/0.29896\times0.231805$（$A_\mathrm{des}=0.29896$ m²、$k_\mathrm{inc}=0.231805$） | (14) | 62.85 W/m² |
 | $A_\mathrm{req}=39.036/62.85$ | (15) | 0.6211 m²（プログラムの `smad`: 0.62112 m²、136 181.63 J） |
-| 時系列の側、同じモード | (13) | 0.1606914 m² と 98 760.03 J |
+| 時系列の側、同じモード、最長の蝕の日（2027-06-02。β 角と $\lvert\beta\rvert$ が最小の日でもある） | (13) | 0.1606914 m² と 98 760.03 J |
+| もう 1 つの候補、β 角が最大の日（2028-02-10、$\beta=0.4540$ rad、蝕 2061.3 s） | (13) | 0.1431106 m² と 91 776.14 J |
 | `time_series` の基準での余裕（搭載 0.29896 m²、162 000 J） | — | 面積が +0.860、容量が +0.640 |
+
+`DOWNLINK` はナディア指向で、デモのパネルは機体に固定されていて面積の大半が軌道面の法線を向くので、β 角が大きいほど発電が増え、蝕も短くなります。そのため最長の蝕の日が面積もエネルギーも最大で、両方を決めます。天頂を向くパネルは毎日 $\propto\cos\beta$ で発電するので、その場合は $\lvert\beta\rvert$ が最大の日がアレイを決めます（テスト `the_day_of_the_largest_beta_sizes_a_zenith_panel`）。
 
 SMAD の値を使うと面積の余裕は −0.519 になります。SMAD の側はアレイから蝕中の負荷までの往復を $X_\mathrm{e}=0.6$（電池モデルは $0.95\times0.97$）と仮定し、蝕中のエネルギーをアレイの要求にも加えるためです。
 
 ### 限界
 
-- サンプルしたミッションの日のうち最長の蝕が条件を決め、太陽は 1 周のあいだ固定です。太陽を回る軌道は見積もれません。
+- 候補日はサンプルしたミッションの日（刻みは `conditions.orbit.eclipse_season.step`、既定は 1 日）から選び、太陽は 1 周のあいだ固定です。サンプルの間の日は見ません。パネルの配置にとって最も厳しい日が β 角の両端とは限らない（発電が $\beta$ に単調でないパネル）ので、評価するのは挙げた日だけです。太陽を回る軌道は見積もれません。
+- 親の天体が関わる蝕の候補は `orbit.eclipse_season` が見つけた最長のもので、ほかの（短い）蝕では電池を決めず、どの蝕でもアレイは決めません。
 - 時系列の側には 1 周以上の期間が必要で、すべてのパネルを同じ比で拡大縮小します。
 - SMAD の側は日照中の平均を 1 つだけ使うので、日照中の電力不足（ナディア指向の固定パネルなど）は見えません。
 - 関節のあるパネルでは、時系列の側が動いた法線を使い（`power.solar_sunlit`、式 6a）、`checks` に `joint_pose` が載ります。SMAD の側は全パネルの垂直入射の電力を使うので、関節は見えません。
 
 ### 検証とソース
 
-`sizing/tests.rs` は SMAD の式を手計算（`smad_by_hand`）で、`sizing/tests/series.rs` は見積もった設計が前向きのエネルギー収支に合格すること（`sized_design_passes_every_judged_operation`）を検証します。ソースは [sizing.rs](../../../crates/lib/analysis/src/power/sizing.rs)、[calculate.rs](../../../crates/lib/analysis/src/power/sizing/calculate.rs) です。
+`sizing/tests.rs` は SMAD の式を手計算（`smad_by_hand`）で、`sizing/tests/series.rs` は見積もった設計が前向きのエネルギー収支に合格すること（`sized_design_passes_every_judged_operation`）を、`sizing/tests/season.rs` は候補日を検証します。天頂向きのパネルでの β 角が最大の日（手計算 $\bar P=F\eta\cos\beta/\pi$）、親の天体が関わる蝕での電池（本影と蝕全体で挟む）、モードごとの姿勢則です。ソースは [sizing.rs](../../../crates/lib/analysis/src/power/sizing.rs)、[calculate.rs](../../../crates/lib/analysis/src/power/sizing/calculate.rs) です。
 
 ## power.thrust_balance 噴射中のエネルギー収支
 
