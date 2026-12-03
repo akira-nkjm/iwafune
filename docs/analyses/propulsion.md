@@ -6,7 +6,7 @@ The propulsion analyses address these concept-design questions. They show how mu
 |---|---|---|---|
 | `propulsion.dv_budget` | Sum delta-v by category, with a margin | Maneuvers, written allowances, reaction-control unloading | Nominal and margined delta-v |
 | `propulsion.maneuvers` | Compute each burn or transfer | Initial orbit, target orbit, dates, thruster | Burns, transfer time, burn time, propellant |
-| `propulsion.transfer_check` | Re-propagate a dated interplanetary cruise | Dated transfers | Arrival miss, closest approach, velocity difference |
+| `propulsion.transfer_check` | Re-propagate a dated interplanetary cruise (not Earth-Moon) | Dated transfers | Arrival miss, closest approach, velocity difference |
 | `propulsion.launch_window` | Search departure and arrival dates | Body pair, flybys, search settings | Date grids, minimum points |
 | `propulsion.orbit_history` | Follow the orbit through the maneuver sequence | Initial orbit, maneuvers | Dated orbit segments and mass |
 | `propulsion.propellant` | Size the propellant and the tanks | Maneuvers, margins, tanks | Loads, residuals, volume margins |
@@ -182,7 +182,7 @@ For each maneuver in order: delta-v, elapsed time, burn time, propellant, and th
 |---|---|---|---|
 | Initial and target orbit | Speeds and burns (5) | Delta-v $\Delta v$, `ideal_delta_v` | `dated_transfer_plane` |
 | Method, thruster | Low thrust (6), finite burn (7) | Transfer time, burn time | `dated_transfer_timing` |
-| Transfer dates, flybys | Lambert arc, escape and capture (8) | $C_3$, $v_\infty$, declination | `swing_by_turn`, `swing_by_unpowered` |
+| Transfer dates, flybys | Lambert arc, escape and capture (8), conic about the parent for a moon (8a) | $C_3$, $v_\infty$, declination | `swing_by_turn`, `swing_by_unpowered` |
 | Powered-flight constraints | Flyby (9) | Propellant, masses | `finite_burn_arc` |
 
 ### Inputs
@@ -195,7 +195,7 @@ For each maneuver in order: delta-v, elapsed time, burn time, propellant, and th
 | Intermediate apoapsis, written allowance | $r_\mathrm b,\Delta v$ | m, m/s | `via_altitude`; `delta_v` (not with a target, `via_altitude` or `transfer`) | optional |
 | Thruster | $F,I_\mathrm{sp}$ | N, s | `thruster`; `thrust`, `isp` | for `propagated` |
 | Powered-flight constraints | | | `[constraints]`: `sunlit_only`, `duty`, `steering` (`propagated` only), `mode` | off, 1, tangential |
-| Transfer dates | | | `transfer.departure`, `arrival`, `departure_by` | undated: Hohmann; `spacecraft` |
+| Transfer dates | | | `transfer.departure`, `arrival`, `departure_by` (between sibling bodies, or a body and its own moon) | undated: Hohmann; `spacecraft` |
 | Flybys | $h_\mathrm{min}$ | m | `[[transfer.flybys]]`: `body`, `date`, `min_altitude`, `powered` | `powered = true`; 200 km (Mercury), 300 km (Venus, Earth, Mars); none for the giant planets |
 
 Constraints other than for `propagated` are ignored (`ignored_constraints`).
@@ -244,6 +244,18 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 \tag{8}
 ```
 
+**Between a body and its own moon (Earth to Moon, Moon to Earth).** The transfer orbit is a single conic about the parent that starts at (or ends at) the periapsis of the parking (or arrival) orbit, so it is not a Lambert arc between two bodies. Let $\mathbf r_\mathrm M,\mathbf v_\mathrm M$ be the moon's state about the parent from the ephemeris on the arrival date (parent to child) or the departure date (child to parent), $R=\lVert\mathbf r_\mathrm M\rVert$, $q$ the periapsis radius of the parent-side orbit and $T$ the time of flight. The conic has periapsis radius $q$ and reaches radius $R$ after exactly $T$. The one unknown is the eccentricity $e$, found by bracketed bisection on Kepler's time equation (ellipse, parabola by Barker's equation, hyperbola). The transfer plane is the moon's orbit plane (it contains $\mathbf r_\mathrm M$ and $\mathbf v_\mathrm M$), prograde, and the parking orbit is taken to lie in it (coplanar departure; no plane-change burn).
+
+```math
+T=\frac{E-e\sin E}{n}\ (e<1),\quad T=\frac{e\sinh F-F}{n}\ (e>1),\quad
+\mathbf v_\infty=\mathbf v_R-\mathbf v_\mathrm M,\quad
+v_{\mathrm p}=\sqrt{\frac{\mu(1+e)}{q}},\quad
+\Delta v_\mathrm{parent}=\left|v_\mathrm p-v(q,a_\mathrm{orbit})\right|.
+\tag{8a}
+```
+
+Here $\mathbf v_R$ is the conic's velocity at $R$ (radial part $\pm\sqrt{\mu/p}\,e\sin\theta$, outward going up and inward coming down, tangential part $\sqrt{\mu/p}(1+e\cos\theta)$ in the moon's plane). The moon-side burn is the hyperbolic periapsis burn (8) with that $v_\infty$, the same function the interplanetary capture uses. The result reports $C_3=v_\mathrm p^2-2\mu/q$ (parent to child) or $v_\infty^2$ (child to parent), and as `departure_declination` the declination of the moon on the arrival date against the parent's equator (parent to child), which is the smallest parking inclination whose plane can contain the moon's position, or the asymptote declination against the moon's equator (child to parent). The excess speed at the end flown on the parent's conic is reported as 0. **Arrival after apoapsis is not supported**: a time of flight longer than the half period of the minimum-energy ellipse between $q$ and $R$ (the Hohmann half period) is an error that states this, and a time so short that $e$ would exceed 1000 is an error too; nothing is clamped. `[[transfer.flybys]]` is rejected for such a transfer. The target is the moon's centre, so the passage through the sphere of influence is not flown, and the moon's own pull on the coast and the Sun's pull are not modelled.
+
 With `departure_by = "launcher"` the escape burn is not counted, but $C_3$, $v_\infty$ and the declination stay in the result. With `[[transfer.flybys]]` the transfer is a chain of Lambert arcs patched instantaneously at each flyby.
 
 ![Flyby asymptotes and turn angle](../assets/figures/propulsion-flyby.svg)
@@ -267,7 +279,7 @@ For equal speeds, $r_\mathrm p=(\mu/v_\infty^2)(1/\sin(\delta/2)-1)$ and $\Delta
 | `delta_v`, `ideal_delta_v` | m/s | Delta-v with finite-burn loss, and without |
 | `transfer_time`, `burn_time`, `propellant` | s, s, kg | Elapsed time, thrusting time, propellant |
 | `mass_before`, `mass_after`, `before`, `after` | kg, m, rad | Mass, orbit before and after |
-| `dated_transfer` | various | Time of flight, $C_3$, $v_\infty$, declination, flybys |
+| `dated_transfer` | various | Time of flight, $C_3$, $v_\infty$, declination, flybys (for a moon transfer, $v_\infty$ of the parent-side end is 0) |
 | Other outputs | | `burns[]`, `propagation`, `total_delta_v`, `total_propellant`, `initial_mass` |
 
 ### Checks and verdicts
@@ -276,7 +288,7 @@ A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune ch
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `dated_transfer_plane` | — | — | Departure declination above the parking inclination; plane change not counted |
+| `dated_transfer_plane` | — | — | Departure declination above the parking inclination (for a moon: the moon's declination on its date); plane change not counted |
 | `dated_transfer_timing` | — | — | Earlier maneuvers end after `departure` |
 | `swing_by_turn` | — | — | Needed turn exceeds the maximum at the minimum altitude. For a powered flyby, the shortfall is charged at periapsis. For an unpowered flyby, it is reported and left out of the budget. |
 | `swing_by_unpowered` | — | — | Unpowered flyby with an uncounted burn above $10^{-3}$ m/s |
@@ -295,15 +307,28 @@ Demo `fixtures/demo-6u` ($\mu=3.986004418\times10^{14}$ m³/s², dry mass 5.548 
 | Capture into a 300 km Mars orbit ($\mu_\mathrm M=4.282837\times10^{13}$, $r=3\,696\,190$ m, $v_\infty=3171.190$ m/s) | (8) | $5764.615-3403.993=2360.622$ m/s |
 | Venus flyby, $v_\infty=5$ km/s, $\delta=60^\circ$ | (9) | $r_\mathrm p=\mu/v_\infty^2=12\,994\,360$ m, no burn |
 
+Earth to Moon, dated (the test `hand_calculation_to_child`): parking orbit 200 km circular ($q=6\,578\,137$ m), Moon state given as literals $\mathbf r_\mathrm M=(-2.9,2.1,1.2)\times10^8$ m, $\mathbf v_\mathrm M=(-500,-800,450)$ m/s ($R=377\,624.152$ km, declination $18.5285^\circ$), eccentricity chosen as $e=0.97$ and the time of flight computed from it.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| $a=q/(1-e)$, $\cos E=(1-R/a)/e$ | (8a) | $219\,271.233$ km, $E$ from $-0.99554948$ |
+| $T=(E-e\sin E)/n$ | (8a) | $286\,722.438$ s (3.3185 d); the solver returns $e=0.97$ from this $T$ |
+| $v_\mathrm p$, circular speed, burn | (8a) | $10\,925.732-7784.262=3141.470$ m/s |
+| $v_\infty$ at the Moon ($v_r=506.982$, $v_t=190.324$ m/s in the Moon's plane, minus $\mathbf v_\mathrm M$) | (8a) | $951.778$ m/s |
+| Capture into a 100 km lunar orbit ($\mu_\mathrm{Moon}=4.9028\times10^{12}$, $r=1\,837\,400$ m) | (8) | $\sqrt{951.778^2+2\mu/r}-\sqrt{\mu/r}=865.006$ m/s |
+
+For a 4-day transfer on analytic-series dates the same function gives 3127.6 m/s and 845.5 m/s when the Moon is near perigee on arrival (364 252 km) and 3142.1 m/s and 834.8 m/s near apogee (404 645 km): the same time of flight needs a faster departure for the farther Moon, while the faster Moon at perigee gives a larger $v_\infty$ and capture burn. Literature: the Apollo translunar injection burns gave 3.05 to 3.25 km/s (Wikipedia, "Trans-lunar injection", citing NASA's "Apollo By the Numbers"; read for this page). A lunar-orbit-insertion figure could not be read from an accessible source, so that burn rests on the hand calculation and the limit below.
+
 ### Limits
 
 - Apsides are aligned and the plane change goes with one burn. Undated interbody transfers are a Hohmann estimate; dated ones are patched conics.
+- A dated transfer between a body and its moon is a patched conic aimed at the moon's centre: the sphere-of-influence passage is not flown, there is no third-body perturbation on the coast, the departure is coplanar with the moon's orbit plane (the reported declination is only a lower bound for the parking inclination, since the plane's inclination to the equator is larger), arrival after apoapsis is not supported, and flybys are rejected. `propulsion.transfer_check` (a Sun-and-planets cruise check) and the `transfer` orbit source do not take such a transfer, and `propulsion.launch_window` does not search it (it lists none).
 - Analytic low thrust (6) ignores `sunlit_only` and `duty`; finite burn is a first-order loss.
 - `propagated` checks one observable and cannot do interbody transfers.
 
 ### Verification and source
 
-Tests compare with hand calculations and literature, for example `lambert_matches_vallado_example_7_5`. Source: [maneuvers.rs](../../crates/lib/analysis/src/propulsion/maneuvers.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs), [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs).
+Tests compare with hand calculations and literature, for example `lambert_matches_vallado_example_7_5`. For a moon transfer, `hand_calculation_to_child` and `hand_calculation_to_parent` (above), `circular_moon_at_hohmann_time_reproduces_the_patched_conic` (a circular Moon at the mean distance with the Hohmann time of flight reproduces the undated patched-conic burns to a relative $10^{-9}$, the rounding of the shared formulas) and `perigee_and_apogee_arrivals_differ_as_expected` in [child](../../crates/lib/astro/src/transfer/child.rs). Source: [maneuvers.rs](../../crates/lib/analysis/src/propulsion/maneuvers.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs), [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs).
 
 ## propulsion.transfer_check — Transfer check (n-body)
 

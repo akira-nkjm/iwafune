@@ -280,6 +280,16 @@ impl Context<'_> {
                 Some(&format!("transfer.{key}")),
             ));
         }
+        if sat_astro::transfer::is_parent_child(from, to) {
+            m.push(
+                self.orbit_target(&["maneuver"]),
+                format!(
+                    "Maneuver {} is a transfer between a body and its own moon, which is not available as a transfer orbit (only transfers between bodies orbiting the same parent)",
+                    x.id
+                ),
+            );
+            return None;
+        }
         match sat_astro::transfer::cruise_trajectory(from, to, departure, arrival, flybys) {
             Ok(orbit) => Some(orbit),
             Err(e) => {

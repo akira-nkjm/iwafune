@@ -49,6 +49,11 @@ pub struct DatedTransfer {
     pub cruise_state: OrbitState,
     /// 天体の位置の出所（出発・到着の両方が DE440 のときだけ `De440`）
     pub ephemeris: EphemerisSource,
+    /// 親と子の遷移（[`super::child`]。地球 ⇄ 月）。遷移の軌道は親のまわりの 1 本の円錐曲線で、`legs` の弧の両端は
+    /// 円錐曲線の端（駐車軌道の近点・到着の近点）と子の状態、`c3_m2_s2` は親の端の近点の速さのエネルギー、
+    /// `departure_declination_rad` は親 → 子では子の到着の日の赤緯（子に届く軌道面の最小の傾斜角）、
+    /// 親のまわりを飛ばない端の超過速度ベクトル（親 → 子の出発・子 → 親の到着）は零
+    pub parent_child: bool,
 }
 
 impl DatedTransfer {
@@ -62,17 +67,8 @@ fn iso(epoch: Epoch) -> String {
     epoch.to_iso()
 }
 
-/// 2 天体が親を共有する別々の天体で、日付が暦の中にあり順序が正しいことを確かめて、親を返す。
-fn validate(
-    from: CentralBody,
-    to: CentralBody,
-    depart: Epoch,
-    arrive: Epoch,
-) -> Result<CentralBody, AstroError> {
-    let parent = match (from.parent(), to.parent()) {
-        (Some(a), Some(b)) if a == b && from != to => a,
-        _ => return Err(AstroError::NotSiblingBodies { from, to }),
-    };
+/// 日付が暦の中にあり、到着が出発より後であることを確かめる。**日付の検査はここだけ**（親子の遷移 [`super::child`] も使う）。
+pub(super) fn check_dates(depart: Epoch, arrive: Epoch) -> Result<(), AstroError> {
     for epoch in [depart, arrive] {
         if !covers(epoch) {
             return Err(AstroError::OutsideEphemeris { epoch: iso(epoch) });
@@ -84,6 +80,21 @@ fn validate(
             arrive: iso(arrive),
         });
     }
+    Ok(())
+}
+
+/// 2 天体が親を共有する別々の天体で、日付が暦の中にあり順序が正しいことを確かめて、親を返す。
+fn validate(
+    from: CentralBody,
+    to: CentralBody,
+    depart: Epoch,
+    arrive: Epoch,
+) -> Result<CentralBody, AstroError> {
+    let parent = match (from.parent(), to.parent()) {
+        (Some(a), Some(b)) if a == b && from != to => a,
+        _ => return Err(AstroError::NotSiblingBodies { from, to }),
+    };
+    check_dates(depart, arrive)?;
     Ok(parent)
 }
 
@@ -296,6 +307,7 @@ pub fn dated_transfer_via(
         } else {
             EphemerisSource::Analytic
         },
+        parent_child: false,
     })
 }
 
