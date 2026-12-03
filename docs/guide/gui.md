@@ -284,7 +284,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 **What it shows.** The settings under `conditions/` (orbit, ground stations, period) as a table, and the analyses that depend on them:
 
-- **Beta angle and eclipse seasons**: a chart over the year.
+- **Beta angle and eclipse seasons**: a chart over the year. For an orbit about a moon, a list of the eclipses by the parent body (lunar eclipses for a Moon orbit) with their start, length, time in the parent's umbra and the bodies that cast the shadow.
 - **Altitude history**: the decay of the orbit by drag, with presets for solar activity and, if the space-weather table is fetched, dated values. If the table is missing, the page says to fetch it in Settings.
 - **Visibility per ground station**, with the display name of the Ground station visibility analysis. The analysis card uses the same name.
 

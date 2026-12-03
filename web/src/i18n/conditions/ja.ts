@@ -127,6 +127,12 @@ export const conditionsJa = {
     eclipseSeries: "β と蝕の季節変動",
     eclipseApproximation:
       "各サンプル日の1周では太陽位置を固定。蝕は本影と半影の合計、半影の系列は本影を含まない時間です。極値はサンプル日の中から選びます。",
+    parentEclipses: "親の天体による蝕",
+    parentEclipsesNone: "ミッション期間中、親の天体による蝕はありません。",
+    parentEclipseStart: "開始",
+    parentEclipseDuration: "蝕",
+    parentEclipseUmbra: "親の本影の中",
+    parentEclipseBy: "影を落とした天体",
     createEclipseCase: "このケースを作る",
     eclipseLongest: "最長蝕の日",
     eclipseBetaMin: "β 最小の日",

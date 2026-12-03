@@ -6,6 +6,11 @@
 use crate::constants::{R_EARTH, R_SUN};
 use crate::ephem::CentralBody;
 use crate::math::Vec3;
+mod parent;
+
+pub use parent::{
+    ShadowFactors, WINDOW_SCAN_STEP_S, caster_position_m, extra_shadow_windows, shadow_factors,
+};
 use serde::{Deserialize, Serialize};
 
 /// 影のモデル。
