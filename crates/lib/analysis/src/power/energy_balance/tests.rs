@@ -377,6 +377,7 @@ fn eclipse_assignment_reaches_balance_loads() {
     assert_eq!(eclipse.value(), 5.0);
 }
 
+mod eclipses;
 mod operation;
 mod page_outputs;
 mod timing;

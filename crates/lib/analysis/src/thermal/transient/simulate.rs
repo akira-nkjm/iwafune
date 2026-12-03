@@ -11,6 +11,7 @@ use crate::thermal::environment::ResolvedEnvironment;
 use crate::thermal::network::Compiled;
 use crate::thermal::orbit_heat::{Geometry, absorbed};
 use sat_astro::ode::{Dop853, OdeStats};
+use sat_astro::shadow::ShadowModel;
 use sat_astro::timeline::TimelineEvaluator;
 
 /// 区間の端をまとめる幅 [s]（これより近い端は同じ時刻とみなす）。
@@ -32,6 +33,7 @@ pub(super) struct Simulation<'a> {
     pub timeline: &'a TimelineEvaluator<'a>,
     pub space_k: f64,
     pub cfg: Dop853,
+    pub shadow: ShadowModel,
 }
 
 /// 積分の結果。
@@ -148,7 +150,12 @@ impl Simulation<'_> {
         while t < b {
             let q_fixed = control.heat(base);
             let f = |tn: f64, x: &Vec<f64>| {
-                let mut q = absorbed(self.net, self.env, &self.geometry(Self::inside(a, b, tn)));
+                let t_heat = if self.shadow == ShadowModel::Cylindrical {
+                    Self::inside(a, b, tn)
+                } else {
+                    tn
+                };
+                let mut q = absorbed(self.net, self.env, &self.geometry(t_heat));
                 for (qi, fi) in q.iter_mut().zip(&q_fixed) {
                     *qi += fi;
                 }

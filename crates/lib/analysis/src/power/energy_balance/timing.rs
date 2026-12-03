@@ -229,13 +229,12 @@ fn fixed(
     r: &EventStart,
     when: TimeWindow,
 ) -> Option<Selection> {
-    let tol = 1e-9 * t[t.len() - 1].abs().max(1.0);
     let mut starts: Vec<usize> = event_samples(lit, r.from)
         .into_iter()
         .filter_map(|e| {
             // 基準の時刻 + オフセット以後の最初のサンプル。ずらす 1 周の外に丸められるものは含めない
             let target = t[e] + r.offset.value();
-            let k = t.partition_point(|&x| x < target - tol);
+            let k = t.partition_point(|&x| x < target);
             all.contains(&k).then_some(k)
         })
         .collect();

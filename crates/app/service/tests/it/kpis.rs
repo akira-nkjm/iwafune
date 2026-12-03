@@ -28,7 +28,7 @@ fn display(k: &KpiView) -> &str {
 /// 発電・RW のアンロード・センサの視野・熱の非定常は既定のケース（hot_imaging、MISSION モード）を使う。
 /// #24 より前は姿勢則の表の最初（DOWNLINK）を黙って使っていたので、この 4 つの値はそこから変わった。
 #[test]
-fn demo_kpis_show_the_same_values_as_before() {
+fn demo_kpis_match_the_worked_examples() {
     let ws = demo();
     let expected: &[(&str, &[(KpiKey, &str)])] = &[
         ("power.mode_load", &[(KpiKey::ModeLoad, "18.7 W")]),
@@ -47,9 +47,10 @@ fn demo_kpis_show_the_same_values_as_before() {
         // #138 から撮像は日照中だけ（`when = "sunlit"`）で、1 周の軌道平均の収支は 15.8 W → 15.0 W（最悪の撮像が日陰でなくなる）。
         // 最大 DoD は継続時間の長いダウンリンク（指定なし）のまま。
         // #424 部品どうしの影（発電が 28.3 → 27.1 W に下がる）で、軌道平均の収支は 15.0 W → 14.2 W、最大 DoD は 15.1 % のまま
+        // #563 で蝕と最長継続時間の境界を詰め、収支 13.6 → 13.0 W、DoD 17.0 → 17.1 %。
         (
             "power.energy_balance",
-            &[(KpiKey::OrbitBalance, "13.6 W"), (KpiKey::MaxDod, "17.0 %")],
+            &[(KpiKey::OrbitBalance, "13.0 W"), (KpiKey::MaxDod, "17.1 %")],
         ),
         // #388 段階 4: 空力・太陽輻射圧の面積と腕を部品の箱から出す（デモの `cp_offset_*` は消した）。16.2 h → 17.6 h、
         // 2.39 → 2.25 mN·m·s。合計は残留磁気トルク（約 8e-7 N·m）が支配し、空力は 1.9e-8 → 5.9e-9 N·m、
@@ -99,9 +100,10 @@ fn demo_kpis_show_the_same_values_as_before() {
                 // 正味（α 0.91 → 0.6）で数え、電池を断熱してヒータの設定温度を 20〜25 °C にし、カメラと +Z 面の結合と白塗装で冷やした。
                 // 最高 40.3 → 29.5 °C（高温の +X のパネル）、最低 -17.2 → -13.7 °C（低温の -X のパネル）。低温のケースでは電池・カメラのヒータが容量いっぱい（飽和）
                 (KpiKey::MaxTemperature, "29.5 °C"),
-                (KpiKey::MinTemperature, "-10.9 °C"),
+                // #563 で蝕の前後の入熱を詰め、最低温度が約 0.06 K 下がり、ヒータのデューティが増えた。
+                (KpiKey::MinTemperature, "-11.0 °C"),
                 (KpiKey::NodesInRange, "—"),
-                (KpiKey::MaxHeaterDuty, "70.9 %"),
+                (KpiKey::MaxHeaterDuty, "71.4 %"),
             ],
         ),
         (
