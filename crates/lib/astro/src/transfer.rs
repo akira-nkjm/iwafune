@@ -16,6 +16,8 @@
 //! - Lambert の問題（[`lambert()`]）: 2 点と飛行時間から両端の速度（普遍変数。[`lambert`] モジュール）。
 //! - 日付を決めた惑星間の遷移（[`dated_transfer`]）: 出発・到着の日の天体の状態から日心の Lambert を解き、
 //!   v∞・C3・出発の赤緯・両端の噴射を求める（[`dated`] モジュール）。
+//! - 日付を決めた、天体とその子の天体の間の遷移（[`dated_parent_child_transfer`]。地球 ⇄ 月）: 親のまわりの 1 本の円錐曲線を、
+//!   近点の半径と子のその日の位置（飛行時間ちょうど）から解き、両端の噴射・超過速度・赤緯を求める（[`child`] モジュール）。
 //! - 途中の天体のスイングバイ（[`dated_transfer_via`]・[`flyby_geometry`]）: 日付つきの遷移を、天体の組ごとの Lambert の弧（脚。[`lambert_chain`]）の
 //!   つなぎにし、通過ごとに入り・出の超過速度から偏向角・近点の半径・近点の噴射を求める（[`flyby`] モジュール。動力あり・なし、近点の高度の下限）。
 //! - 日付つきの遷移の巡航の軌道（[`cruise_orbit`]）: 同じ Lambert の弧（[`lambert_arc`]）を、親のまわりの二体の軌道（接触要素）にする。
@@ -31,12 +33,14 @@ use crate::AstroError;
 use crate::rocket::{burn_time, propellant_for};
 use core::f64::consts::PI;
 
+pub mod child;
 pub mod cruise;
 pub mod dated;
 pub mod flyby;
 pub mod lambert;
 pub mod leg;
 pub mod patched;
+pub use child::{MAX_ECCENTRICITY, dated_parent_child_transfer, is_parent_child};
 pub use cruise::{CruiseCheck, CruiseSample, check_cruise, check_cruise_leg};
 pub use dated::{
     DatedTransfer, LambertArc, cruise_orbit, dated_transfer, dated_transfer_via, lambert_arc,

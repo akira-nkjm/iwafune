@@ -185,6 +185,10 @@ fn check_leg(leg: &Leg<'_>) -> Result<Vec<TransferCheckResult>, AnalysisError> {
     else {
         return Ok(Vec::new());
     };
+    // 親と子（地球 ⇄ 月）の遷移は、親のまわりの 1 本の円錐曲線で太陽と惑星の点質量の巡航ではない（確認の対象外。空の結果）
+    if dated.parent_child {
+        return Ok(Vec::new());
+    }
     let (from, to) = (leg.planned.from.central, leg.planned.to.central);
     if dated.flybys.is_empty() {
         let c = check_cruise(dated, from, to, t.departure)?;

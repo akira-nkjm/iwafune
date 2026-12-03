@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `propulsion.dv_budget` | 区分ごとに ΔV を足し、マージンを掛ける | マヌーバ、直接書いた余裕、リアクション制御のアンロード | 公称と、マージン込みの ΔV |
 | `propulsion.maneuvers` | 噴射と遷移を 1 つずつ計算する | 初期軌道、目標軌道、日付、スラスタ | 噴射、遷移時間、噴射時間、推薬 |
-| `propulsion.transfer_check` | 日付つきの惑星間巡航を伝播し直す | 日付つきの遷移 | 到着のずれ、最接近、速度の差 |
+| `propulsion.transfer_check` | 日付つきの惑星間巡航を伝播し直す（地球 ⇄ 月は対象外） | 日付つきの遷移 | 到着のずれ、最接近、速度の差 |
 | `propulsion.launch_window` | 出発と到着の日付を探索する | 天体の組、フライバイ、探索の設定 | 日付の格子、最小の点 |
 | `propulsion.orbit_history` | マヌーバの順に軌道をたどる | 初期軌道、マヌーバ | 日付つきの軌道区間と質量 |
 | `propulsion.propellant` | 推薬とタンクの大きさを決める | マヌーバ、マージン、タンク | 積載量、残留、容積の余裕 |
@@ -182,7 +182,7 @@ $H_\mathrm{day}$ は 1 日に捨てる運動量（N·m·s）です。$m_\mathrm{
 |---|---|---|---|
 | 初期軌道と目標軌道 | 速さと噴射 (5) | ΔV $\Delta v$、`ideal_delta_v` | `dated_transfer_plane` |
 | 方式、スラスタ | 低推力 (6)、有限噴射 (7) | 遷移時間、噴射時間 | `dated_transfer_timing` |
-| 遷移の日付、フライバイ | Lambert の弧、脱出と捕獲 (8) | $C_3$、$v_\infty$、赤緯 | `swing_by_turn`、`swing_by_unpowered` |
+| 遷移の日付、フライバイ | Lambert の弧、脱出と捕獲 (8)、月の遷移の親のまわりの円錐曲線 (8a) | $C_3$、$v_\infty$、赤緯 | `swing_by_turn`、`swing_by_unpowered` |
 | 推力つき飛行の制約 | フライバイ (9) | 推薬、質量 | `finite_burn_arc` |
 
 ### 入力
@@ -195,7 +195,7 @@ $H_\mathrm{day}$ は 1 日に捨てる運動量（N·m·s）です。$m_\mathrm{
 | 中間の遠地点、直接書いた余裕 | $r_\mathrm b,\Delta v$ | m、m/s | `via_altitude`、`delta_v`（目標、`via_altitude`、`transfer` とは併用不可） | 任意 |
 | スラスタ | $F,I_\mathrm{sp}$ | N、s | `thruster`、`thrust`、`isp` | `propagated` では必須 |
 | 推力つき飛行の制約 | | | `[constraints]`: `sunlit_only`、`duty`、`steering`（`propagated` のみ）、`mode` | off、1、tangential |
-| 遷移の日付 | | | `transfer.departure`、`arrival`、`departure_by` | 日付なしならホーマン。`spacecraft` |
+| 遷移の日付 | | | `transfer.departure`、`arrival`、`departure_by`（兄弟の天体の間、または天体とその子の天体の間） | 日付なしならホーマン。`spacecraft` |
 | フライバイ | $h_\mathrm{min}$ | m | `[[transfer.flybys]]` の `body`、`date`、`min_altitude`、`powered` | `powered = true`。水星 200 km、金星・地球・火星 300 km。巨大惑星には既定がない |
 
 `propagated` 以外では制約を無視します（`ignored_constraints`）。
@@ -244,6 +244,18 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 \tag{8}
 ```
 
+**天体とその子の天体の間（地球 → 月、月 → 地球）。** 遷移の軌道は、パーキング軌道（または到着の軌道）の近点から始まる（または終わる）親のまわりの 1 本の円錐曲線で、2 つの天体の間の Lambert の弧ではありません。月の状態 $\mathbf r_\mathrm M,\mathbf v_\mathrm M$ を、到着の日（親 → 子）か出発の日（子 → 親）の暦から取り、$R=\lVert\mathbf r_\mathrm M\rVert$、親側の軌道の近点の半径を $q$、飛行時間を $T$ とします。円錐曲線は近点の半径が $q$ で、ちょうど $T$ で半径 $R$ に届きます。未知数は離心率 $e$ ひとつで、Kepler の時間の式を、区間を挟んだ二分法で解きます（楕円、放物線は Barker の式、双曲線）。遷移の面は月の軌道面（$\mathbf r_\mathrm M$ と $\mathbf v_\mathrm M$ を含む面）で順行、パーキング軌道もこの面にあるとみなします（同一面の出発。面の変更の噴射は足しません）。
+
+```math
+T=\frac{E-e\sin E}{n}\ (e<1),\quad T=\frac{e\sinh F-F}{n}\ (e>1),\quad
+\mathbf v_\infty=\mathbf v_R-\mathbf v_\mathrm M,\quad
+v_{\mathrm p}=\sqrt{\frac{\mu(1+e)}{q}},\quad
+\Delta v_\mathrm{parent}=\left|v_\mathrm p-v(q,a_\mathrm{orbit})\right|.
+\tag{8a}
+```
+
+$\mathbf v_R$ は $R$ での円錐曲線の速度です（動径成分は $\pm\sqrt{\mu/p}\,e\sin\theta$ で、上りは外向き、下りは内向き。接線成分は月の面の中で $\sqrt{\mu/p}(1+e\cos\theta)$）。月側の噴射は、この $v_\infty$ での双曲線の近点の噴射（式 8）で、惑星間の捕獲と同じ関数です。結果には $C_3$（親 → 子は $v_\mathrm p^2-2\mu/q$、子 → 親は $v_\infty^2$）と、`departure_declination` として、親 → 子では到着の日の月の、親の赤道に対する赤緯（月の位置を含む面を持つ最小のパーキング軌道の傾斜角）、子 → 親では月の赤道に対する漸近線の赤緯を載せます。親の円錐曲線の端の超過速度は 0 と報告します。**遠点を過ぎる到着は扱いません**: $q$ と $R$ を結ぶ最小エネルギーの楕円の半周（ホーマンの半周）より長い飛行時間はそのことを述べるエラーで、$e$ が 1000 を超えるほど短い時間もエラーです。黙って丸めることはしません。この遷移では `[[transfer.flybys]]` は拒否されます。狙うのは月の中心で、影響圏の通過は飛ばず、月と太陽の引力の摂動は扱いません。
+
 `departure_by = "launcher"` では脱出噴射を数えませんが、$C_3$、$v_\infty$、赤緯は結果に残ります。`[[transfer.flybys]]` があると、遷移は Lambert の弧の連鎖で、各フライバイで瞬間的につなぎます。
 
 ![フライバイの漸近線と偏向角](../../assets/figures/propulsion-flyby.svg)
@@ -267,7 +279,7 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 | `delta_v`、`ideal_delta_v` | m/s | 有限噴射の損失込みの ΔV と、損失を除いた ΔV |
 | `transfer_time`、`burn_time`、`propellant` | s、s、kg | 経過時間、噴射の時間、推薬 |
 | `mass_before`、`mass_after`、`before`、`after` | kg、m、rad | 質量と、前後の軌道 |
-| `dated_transfer` | 各種 | 飛行時間、$C_3$、$v_\infty$、赤緯、フライバイ |
+| `dated_transfer` | 各種 | 飛行時間、$C_3$、$v_\infty$、赤緯、フライバイ（月の遷移では、親側の端の $v_\infty$ は 0） |
 | そのほかの出力 | | `burns[]`、`propagation`、`total_delta_v`、`total_propellant`、`initial_mass` |
 
 ### 検査と判定
@@ -276,7 +288,7 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 
 | 検査 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
-| `dated_transfer_plane` | — | — | 出発の赤緯がパーキング軌道の傾斜角を超える。面の変更は数えない |
+| `dated_transfer_plane` | — | — | 出発の赤緯（月の遷移では、その日の月の赤緯）がパーキング軌道の傾斜角を超える。面の変更は数えない |
 | `dated_transfer_timing` | — | — | 前のマヌーバの終わりが `departure` より後 |
 | `swing_by_turn` | — | — | 必要な偏向が最小高度での最大の偏向を超えます。動力ありの場合は不足分を近点の噴射に加え、動力なしの場合は報告してバジェットから外します。 |
 | `swing_by_unpowered` | — | — | 動力なしのフライバイで、数えなかった噴射が $10^{-3}$ m/s を超える |
@@ -295,15 +307,28 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 | 高度 300 km の火星軌道への捕獲（$\mu_\mathrm M=4.282837\times10^{13}$、$r=3\,696\,190$ m、$v_\infty=3171.190$ m/s） | (8) | $5764.615-3403.993=2360.622$ m/s |
 | 金星のフライバイ、$v_\infty=5$ km/s、$\delta=60^\circ$ | (9) | $r_\mathrm p=\mu/v_\infty^2=12\,994\,360$ m、噴射なし |
 
+日付つきの地球 → 月（テスト `hand_calculation_to_child`）: 高度 200 km の円のパーキング軌道（$q=6\,578\,137$ m）、月の状態は文字どおりの値 $\mathbf r_\mathrm M=(-2.9,2.1,1.2)\times10^8$ m、$\mathbf v_\mathrm M=(-500,-800,450)$ m/s（$R=377\,624.152$ km、赤緯 $18.5285^\circ$）で、離心率を $e=0.97$ と決め、飛行時間をそこから出します。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| $a=q/(1-e)$、$\cos E=(1-R/a)/e$ | (8a) | $219\,271.233$ km、$E$ は $-0.99554948$ から |
+| $T=(E-e\sin E)/n$ | (8a) | $286\,722.438$ s（3.3185 日）。この $T$ から解は $e=0.97$ に戻ります |
+| $v_\mathrm p$、円の速さ、噴射 | (8a) | $10\,925.732-7784.262=3141.470$ m/s |
+| 月での $v_\infty$（月の面の中で $v_r=506.982$、$v_t=190.324$ m/s から $\mathbf v_\mathrm M$ を引く） | (8a) | $951.778$ m/s |
+| 高度 100 km の月周回軌道への捕獲（$\mu_\mathrm{Moon}=4.9028\times10^{12}$、$r=1\,837\,400$ m） | (8) | $\sqrt{951.778^2+2\mu/r}-\sqrt{\mu/r}=865.006$ m/s |
+
+解析式の暦の日付での 4 日の遷移では、到着のときの月が近地点に近い（364 252 km）と 3127.6 m/s と 845.5 m/s、遠地点に近い（404 645 km）と 3142.1 m/s と 834.8 m/s です。同じ飛行時間で遠い月に届くには出発が速くなり、近地点で速い月は $v_\infty$ と捕獲の噴射を大きくします。文献: アポロの月遷移軌道投入（TLI）の噴射は 3.05〜3.25 km/s です（Wikipedia "Trans-lunar injection"、NASA "Apollo By the Numbers" を引用。この文書のために読みました）。月周回軌道投入の値は、読める出典が見つからなかったので、その噴射は手計算と下の極限だけに基づきます。
+
 ### 限界
 
 - 近点線は揃っていて、面の変更は 1 回の噴射にしか合わせません。日付のない天体間の遷移はホーマンの見積もりで、日付つきはパッチドコニックです。
+- 天体とその子の天体の間の日付つきの遷移は、月の中心を狙うパッチドコニックです。影響圏の通過は飛ばず、巡航中の第三の天体の摂動は無く、出発は月の軌道面と同一面です（報告する赤緯は、パーキング軌道の傾斜角の下限にすぎません。面の赤道に対する傾斜角はそれより大きくなります）。遠点を過ぎる到着は扱わず、フライバイは拒否します。`propulsion.transfer_check`（太陽と惑星の巡航の確認）と `transfer` の軌道の出どころはこの遷移を扱わず、`propulsion.launch_window` は探索しません（一覧は空です）。
 - 解析的な低推力（式 6）は `sunlit_only` と `duty` を守りません。有限噴射は一次の損失です。
 - `propagated` は 1 つの観測量しか検査せず、天体間の遷移はできません。
 
 ### 検証とソース
 
-手計算と文献との比較があり、例として `lambert_matches_vallado_example_7_5` があります。ソースは [maneuvers.rs](../../../crates/lib/analysis/src/propulsion/maneuvers.rs)、[sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs)、[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) です。
+手計算と文献との比較があり、例として `lambert_matches_vallado_example_7_5` があります。月の遷移には、`hand_calculation_to_child` と `hand_calculation_to_parent`（上記）、`circular_moon_at_hohmann_time_reproduces_the_patched_conic`（平均距離の円軌道の月とホーマンの飛行時間で、日付なしのパッチドコニックの噴射に相対 $10^{-9}$ で一致します。共通の式の丸めの範囲です）、`perigee_and_apogee_arrivals_differ_as_expected` があります（[child](../../../crates/lib/astro/src/transfer/child.rs)）。ソースは [maneuvers.rs](../../../crates/lib/analysis/src/propulsion/maneuvers.rs)、[sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs)、[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) です。
 
 ## propulsion.transfer_check 遷移の多体の確認
 

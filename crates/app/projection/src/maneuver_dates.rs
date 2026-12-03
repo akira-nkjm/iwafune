@@ -1,7 +1,7 @@
 //! 日付つきの惑星間遷移（マヌーバの `[transfer]`）の日付の読み方と検査。
 //!
 //! 暦（`sat_astro::ephem`）と日付の読み方（`sat_astro::time::Epoch`）を持つのは sat-astro で、fune-model は
-//! sat-astro に依存しない。そのため、日付が読めるか・暦の範囲か・出発が到着より前か・遷移の両端が兄弟の天体か
+//! sat-astro に依存しない。そのため、日付が読めるか・暦の範囲か・出発が到着より前か・遷移の両端が兄弟の天体か親子の天体か
 //! の検査はここが持つ（`fune check` の診断は service が model の検査にこれを足す。`transfer` が書かれているか・
 //! 目標の天体があるかは model の `check::maneuvers`）。射影（`propulsion::maneuver`）も同じ読み方を使う。
 
@@ -10,6 +10,7 @@ use fune_model::design::{EntityKey, Maneuver};
 use fune_model::{Design, Diagnostic, Target};
 use sat_astro::ephem::{CentralBody, covers};
 use sat_astro::time::Epoch;
+use sat_astro::transfer::is_parent_child;
 
 /// 読んだ出発・到着の日付。
 pub type Dates = (Epoch, Epoch);
@@ -127,17 +128,21 @@ fn check_one(
     }
     if let Some(to) = m.target.body.map(central_body) {
         let from = central_before(design, m);
-        if !(from != to && from.parent().is_some() && from.parent() == to.parent()) {
-            push(
-                "maneuver.transfer_bodies",
-                "",
-                format!(
-                    "Dated transfers need two bodies orbiting the same parent (planet to planet); {from:?} to {to:?} is not supported"
-                ),
-            );
+        if let Some(why) = bodies_problem(from, to) {
+            push("maneuver.transfer_bodies", "", why);
         }
     }
     check_flybys(design, m, (departure, arrival), out);
+}
+
+/// 遷移の両端の天体の問題（同じ親を回る別々の天体、または親と子の関係でなければ、理由の英語の 1 文）。
+fn bodies_problem(from: CentralBody, to: CentralBody) -> Option<String> {
+    let siblings = from != to && from.parent().is_some() && from.parent() == to.parent();
+    (!(siblings || is_parent_child(from, to))).then(|| {
+        format!(
+            "Dated transfers need two bodies orbiting the same parent (planet to planet) or a body and its own moon; {from:?} to {to:?} is not supported"
+        )
+    })
 }
 
 /// 途中のスイングバイの診断（`transfer.flybys`）: 日付が読める・暦の範囲・出発と到着の間で順に増える・
@@ -280,16 +285,22 @@ mod tests {
     }
 
     #[test]
-    fn only_sibling_bodies_are_supported() {
-        // 地球 → 月（親子）と、同じ天体どうし
-        assert_eq!(
-            codes(maneuver("M", None, CentralBodyKind::Moon, GOOD)),
-            ["maneuver.transfer_bodies"]
-        );
+    fn only_sibling_or_parent_child_bodies_are_supported() {
+        // 地球 → 月（親子）は通り、同じ天体どうし・親子でも兄弟でもない組は誤り
+        assert!(codes(maneuver("M", None, CentralBodyKind::Moon, GOOD)).is_empty());
         assert_eq!(
             codes(maneuver("M", None, CentralBodyKind::Earth, GOOD)),
             ["maneuver.transfer_bodies"]
         );
+        let mut d = Design::default();
+        let a = maneuver("A", None, CentralBodyKind::Mars, GOOD);
+        let b = maneuver("B", Some("A"), CentralBodyKind::Moon, GOOD);
+        for m in [&a, &b] {
+            d.maneuvers.insert(m.id.clone(), m.clone());
+        }
+        // 火星に着いたあとの火星 → 月は、親子でも兄弟でもない
+        let diags: Vec<_> = check(&d).into_iter().map(|x| x.code).collect();
+        assert_eq!(diags, ["maneuver.transfer_bodies"]);
     }
 
     /// 出発の天体は、前のマヌーバが替えた中心天体（火星に着いたあとの火星 → 地球は兄弟、火星 → 火星は誤り）。
