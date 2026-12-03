@@ -14,7 +14,7 @@ mod earth_range;
 mod ground_track;
 
 pub use earth_range::{EarthRange, earth_range, earth_range_with_sep};
-pub use ground_track::{GroundTrackPoint, ground_track};
+pub use ground_track::{GroundTrackPoint, ground_track, ground_track_of};
 
 /// 地上局。
 #[derive(Debug, Clone, Serialize, Deserialize)]

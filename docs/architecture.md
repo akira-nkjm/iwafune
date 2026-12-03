@@ -195,6 +195,7 @@ The correspondence between HTTP routes and the CLI and service (`crates/app/cli/
 | `GET /design` | `fune {net,mode,case,source,harness,setting,catalog} ls`, `fune view ls` | `query::design_view` (one diagram: `query::view_layout`) |
 | `GET /maneuvers` | `fune maneuver ls` | `query::maneuvers` |
 | `GET /phases` | `fune phase ls` | `query::phases` |
+| `GET /orbit/view` | `fune orbit view` | `query::orbit_view` |
 | `GET /configurations` | `fune configuration ls` | `query::configurations` |
 | `GET /requirements` | `fune requirement ls` | `query::requirements` |
 | `GET /requirements/compliance` | `fune requirement compliance` | `requirements::compliance` |
@@ -268,7 +269,7 @@ Warnings never fail. The determination of "the result fails" is a service functi
 
 | Path | Contents |
 |---|---|
-| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | Reads (overview and revision, the whole design, parts, one value, definitions, diagnostics, one catalog item, the list of maneuvers (in execution order; the same as `fune maneuver ls`), phases, configurations, the list of requirements and the requirement compliance table (the same as `fune requirement ls\|compliance`)) |
+| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/orbit/view`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | Reads (overview and revision, the whole design, parts, one value, definitions, diagnostics, one catalog item, the list of maneuvers (in execution order; the same as `fune maneuver ls`), phases, the data of the orbit viewer (the same as `fune orbit view`), configurations, the list of requirements and the requirement compliance table (the same as `fune requirement ls\|compliance`)) |
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | Edits (§4.3) |
 | `POST /undo`, `POST /redo`, `GET /history` | Undo and redo the last edit, and the edit history (§2.4) |
 | `POST /parts/{id}` | A part with unsaved edits (`ops`) applied without writing (the same shape as `GET`. `fune part show --ops`) |

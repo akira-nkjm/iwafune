@@ -1,0 +1,162 @@
+//! `fune orbit view`（読み取り。HTTP の `GET /orbit/view` と同じ関数）。
+
+use super::common::Handled;
+use crate::args::OrbitCmd;
+use crate::output::{C, Out};
+use fune_service::dto::{OrbitView, OrbitViewPhase};
+use fune_service::{Workspace, query};
+
+/// `fune orbit view`
+pub fn read(ws: &Workspace, cmd: &OrbitCmd, out: &Out) -> Handled {
+    match cmd {
+        OrbitCmd::View => view(ws, out),
+    }
+}
+
+fn view(ws: &Workspace, out: &Out) -> Handled {
+    let v = query::orbit_view(ws)?;
+    if out.json {
+        out.json(&v)?;
+        return Ok(Some(0));
+    }
+    print_phases(&v, out);
+    print_marks(&v, out);
+    Ok(Some(0))
+}
+
+fn print_phases(v: &OrbitView, out: &Out) {
+    let mut t = out.table(&[
+        "#", "Phase", "Kind", "Central", "Start", "Duration", "Period", "Altitude", "Samples",
+        "Eclipses", "Views",
+    ]);
+    for (i, p) in v.phases.iter().enumerate() {
+        let eclipses = v.eclipses.iter().filter(|e| e.phase as usize == i).count();
+        t.row(vec![
+            C::Num((i + 1).to_string()),
+            C::Strong(phase_name(p)),
+            C::Text(word(&p.kind)),
+            C::Text(body(v, p)),
+            C::Text(p.start.clone().unwrap_or_default()),
+            C::Num(
+                p.duration
+                    .as_ref()
+                    .map(|d| d.display.clone())
+                    .unwrap_or_default(),
+            ),
+            C::Num(
+                p.period
+                    .as_ref()
+                    .map(|d| d.display.clone())
+                    .unwrap_or_default(),
+            ),
+            C::Num(altitude(p)),
+            C::Num(
+                p.path
+                    .as_ref()
+                    .map_or(String::new(), |x| x.t_s.len().to_string()),
+            ),
+            C::Num(eclipses.to_string()),
+            C::Dim(views(v, p)),
+        ]);
+    }
+    t.print();
+    for p in v.phases.iter().filter(|p| p.path.is_none()) {
+        let why = p.error.clone().unwrap_or_else(|| {
+            p.missing
+                .iter()
+                .map(|m| format!("{} ({})", m.path, m.reason))
+                .collect::<Vec<_>>()
+                .join("; ")
+        });
+        println!(
+            "  {} {why}",
+            out.dim(format!("{}: no orbit:", phase_name(p)))
+        );
+    }
+}
+
+fn print_marks(v: &OrbitView, out: &Out) {
+    if !v.events.is_empty() {
+        out.heading("Marks");
+        let mut t = out.table(&["Maneuver", "Name", "Kind", "Date", "Body", "Phase"]);
+        for e in &v.events {
+            t.row(vec![
+                C::Strong(e.id.clone()),
+                C::Text(e.name.clone()),
+                C::Text(word(&e.kind)),
+                C::Text(e.epoch.clone()),
+                C::Text(
+                    query::english(&e.body_name.label, e.body_name.label_en.as_deref()).to_owned(),
+                ),
+                C::Dim(
+                    e.phase
+                        .map_or(String::new(), |i| phase_name(&v.phases[i as usize])),
+                ),
+            ]);
+        }
+        t.print();
+    }
+    if !v.stations.is_empty() {
+        out.heading("Ground stations");
+        let mut t = out.table(&["ID", "Name", "Latitude", "Longitude", "Min elevation"]);
+        for s in &v.stations {
+            t.row(vec![
+                C::Strong(s.id.clone()),
+                C::Text(s.name.clone()),
+                C::Num(format!("{:.4} deg", s.latitude_deg)),
+                C::Num(format!("{:.4} deg", s.longitude_deg)),
+                C::Num(s.min_elevation.display.clone()),
+            ]);
+        }
+        t.print();
+    }
+}
+
+/// 区間の見出し（フェーズの名前。設計の軌道は `design orbit`）。
+fn phase_name(p: &OrbitViewPhase) -> String {
+    match (&p.id, &p.name) {
+        (Some(id), Some(name)) => query::name_with_id(Some(name), id),
+        _ => "design orbit".to_owned(),
+    }
+}
+
+fn altitude(p: &OrbitViewPhase) -> String {
+    p.altitude
+        .as_ref()
+        .or(p.sun_distance.as_ref())
+        .map(|r| {
+            if r.min.display == r.max.display {
+                r.min.display.clone()
+            } else {
+                format!("{} to {}", r.min.display, r.max.display)
+            }
+        })
+        .unwrap_or_default()
+}
+
+fn body(v: &OrbitView, p: &OrbitViewPhase) -> String {
+    v.frames
+        .iter()
+        .find(|f| f.central == p.central)
+        .map_or_else(
+            || word(&p.central),
+            |f| query::english(&f.name.label, f.name.label_en.as_deref()).to_owned(),
+        )
+}
+
+/// 語彙の値の綴り（JSON と同じ `snake_case`）。
+fn word(value: &impl serde::Serialize) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// この区間の中心天体のフレームで意味のある見方。
+fn views(v: &OrbitView, p: &OrbitViewPhase) -> String {
+    v.frames
+        .iter()
+        .find(|f| f.central == p.central && p.path.is_some())
+        .map(|f| f.views.iter().map(word).collect::<Vec<_>>().join(" "))
+        .unwrap_or_default()
+}

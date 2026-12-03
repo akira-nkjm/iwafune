@@ -26,6 +26,12 @@ const TABLE: &[(&str, &str, &[&str], &str)] = &[
     ),
     (
         "GET",
+        "/orbit/view",
+        &["orbit", "view"],
+        "query::orbit_view",
+    ),
+    (
+        "GET",
         "/configurations",
         &["configuration", "ls"],
         "query::configurations (`configuration show` picks one)",

@@ -320,3 +320,42 @@ fn lunar_orbiter_enters_the_earth_umbra_during_a_lunar_eclipse() {
     let week = lunar_sunlit("2029-07-03T02:00:00Z", 2.0);
     assert!(week.contains(&1.0));
 }
+
+/// `eclipse_intervals` の本影の端は、同じ軌道の時系列のサンプルに入る蝕の境界と同じ時刻で、区間の中のサンプルは日照率 0、
+/// 外側のサンプルは 0 より大きい（端の許容は境界を詰める時刻幅 `SHADOW_EDGE_TOL_S`）。
+#[test]
+fn eclipse_intervals_agree_with_the_timeline_samples() {
+    let sp = spec(ShadowModel::Conical);
+    let orbit = sp.sampling.orbit.clone();
+    let span = orbit.cycle().length_s();
+    let track = orbit.track(span, orbit.table_step_s()).expect("track");
+    let shadows = eclipse_intervals(&orbit, &track, span, ShadowModel::Conical).expect("intervals");
+    assert_eq!(shadows.len(), 1);
+    assert_eq!(shadows[0].caster, CentralBody::Earth);
+    assert_eq!(shadows[0].umbra.len(), 1);
+    let samples = build(&sp).expect("timeline");
+    let tol = crate::shadow::SHADOW_EDGE_TOL_S;
+    for u in &shadows[0].umbra {
+        for edge in [u.start, u.end] {
+            assert!(
+                samples.iter().any(|s| (s.t_s - edge).abs() <= tol),
+                "no sample at the umbra edge {edge}"
+            );
+        }
+        for s in samples
+            .iter()
+            .filter(|s| s.t_s > u.start + tol && s.t_s < u.end - tol)
+        {
+            assert!(s.sunlit < 1e-9, "{} at {}", s.sunlit, s.t_s);
+        }
+        for s in samples
+            .iter()
+            .filter(|s| s.t_s < u.start - tol || s.t_s > u.end + tol)
+        {
+            assert!(s.sunlit > 0.0, "{} at {}", s.sunlit, s.t_s);
+        }
+    }
+    // 外側（半影を含む）の区間は本影を含む
+    let o = &shadows[0].outer[0];
+    assert!(o.start <= shadows[0].umbra[0].start && shadows[0].umbra[0].end <= o.end);
+}

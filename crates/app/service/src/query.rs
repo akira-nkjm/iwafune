@@ -12,6 +12,7 @@
 //! | `maneuvers` | マヌーバ（実行の順・目標の要素・編集の欄の初期値） |
 //! | `configurations` | 形態（ID 順・姿勢を上書きしている部品・編集の欄の初期値） |
 //! | `orbit_choices` | 軌道の設定の選ぶ欄（`source`・`maneuver`）の選択肢 |
+//! | `orbit_view` | 軌道ビューア（フェーズごとの軌道の間引きサンプル・地上軌跡・蝕・印・描く天体・地上局・見方） |
 //! | `phases` | フェーズ（並びの順・軌道と姿勢則の上書きの欄・編集の欄の初期値） |
 //! | `requirements` | 要求（制約の文・編集の欄の初期値。ID 順） |
 //! | `catalog` | カタログ品（値・パス・使っている部品・書き換えられるか） |
@@ -27,6 +28,7 @@ pub(crate) mod ground;
 pub(crate) mod maneuvers;
 mod net_class;
 pub(crate) mod orbit_choices;
+pub(crate) mod orbit_view;
 mod parts;
 pub(crate) mod phases;
 pub(crate) mod pose;
@@ -145,6 +147,16 @@ pub fn requirements(ws: &Workspace) -> Result<Vec<crate::dto::RequirementView>> 
 /// フェーズの一覧（並びの順。`GET /phases`・`fune phase ls|show`）。
 pub fn phases(ws: &Workspace) -> Result<Vec<crate::dto::PhaseView>> {
     Ok(phases::phases(&ws.snapshot()?.design))
+}
+
+/// 軌道ビューアの表示（`GET /orbit/view`・`fune orbit view`）。
+pub fn orbit_view(ws: &Workspace) -> Result<crate::dto::OrbitView> {
+    Ok(orbit_view::orbit_view(&ws.snapshot()?))
+}
+
+/// [`orbit_view`] を、保存していない編集を当てたスナップショットで（検証用。`preview::snapshot_with` で作る）。
+pub fn orbit_view_in(s: &Snapshot) -> crate::dto::OrbitView {
+    orbit_view::orbit_view(s)
 }
 
 /// マヌーバの一覧（実行の順。`GET /maneuvers`・`fune maneuver ls`）。

@@ -19,6 +19,7 @@
 //! | `command` | 名詞のコマンドに打った引数（`CommandText`。`fune net set`・`fune part place`・`fune mode set` など） |
 //! | `maneuver` | マヌーバの表示（`ManeuverView`）と `fune maneuver add\|set` の引数（`ManeuverText`） |
 //! | `configuration` | 形態の表示（`ConfigurationView`）と `fune configuration add\|set` の引数（`ConfigurationText`） |
+//! | `orbit_view` | 軌道ビューアの表示（`OrbitView`。区間・蝕・印・天体・地上局・見方） |
 //! | `phase` | フェーズの表示（`PhaseView`）と `fune phase add\|set` の引数（`PhaseText`） |
 //! | `comm_links` | 通信の回線の表示（`LinkView`） |
 //! | `ground` | 地上局の表示（`GroundStationView`）と `fune ground add` の引数（`GroundAddText`） |
@@ -54,11 +55,18 @@ mod history;
 pub use format::{FormatDesignRequest, FormatDesignResult};
 mod kpi;
 mod maneuver;
+mod orbit_view;
 mod phase;
 mod requirement;
 pub use configuration::{ConfigurationText, ConfigurationView};
 pub use kpi::{FillBasis, FillRatio, KpiDef, KpiKey, KpiTally, KpiView, OverviewKpi};
 pub use maneuver::{ManeuverTargetView, ManeuverText, ManeuverView};
+pub use orbit_view::{
+    OrbitView, OrbitViewBodies, OrbitViewBody, OrbitViewBodyPath, OrbitViewBodyRole,
+    OrbitViewEclipse, OrbitViewEclipseKind, OrbitViewEvent, OrbitViewEventKind, OrbitViewFrame,
+    OrbitViewGroundTrack, OrbitViewKind, OrbitViewLimits, OrbitViewName, OrbitViewPath,
+    OrbitViewPhase, OrbitViewPhaseKind, OrbitViewRange, OrbitViewStation,
+};
 pub use phase::{PhaseFieldView, PhaseLawView, PhaseText, PhaseView};
 pub use requirement::{
     ComplianceCase, ComplianceReport, ComplianceRow, ComplianceSummary, ConstraintView,

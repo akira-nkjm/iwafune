@@ -35,6 +35,13 @@ pub async fn phases(
     blocking(&s, query::phases).await.map(Json)
 }
 
+/// GET `/orbit/view`（軌道ビューアの表示。`fune orbit view`）
+pub async fn orbit_view(
+    State(s): State<AppState>,
+) -> Result<Json<fune_service::dto::OrbitView>, ApiError> {
+    blocking(&s, query::orbit_view).await.map(Json)
+}
+
 /// GET `/configurations`（ID 順。`fune configuration ls|show`）
 pub async fn configurations(
     State(s): State<AppState>,

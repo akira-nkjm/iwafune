@@ -38,6 +38,7 @@ mod maneuvers;
 mod nets;
 mod nouns;
 mod ops;
+mod orbit;
 mod output_tables;
 mod pages;
 mod parts;
@@ -138,6 +139,7 @@ fn read_more(command: &Command, ws: &Workspace, out: &Out) -> anyhow::Result<Opt
         Command::Harness(c) => read::harness(ws, c, out),
         Command::Maneuver(c) => maneuvers::ls(ws, c, out),
         Command::Phase(c) => phases::read(ws, c, out),
+        Command::Orbit(c) => orbit::read(ws, c, out),
         Command::Configuration(c) => configurations::read(ws, c, out),
         Command::Requirement(c) => requirements::read(ws, c, out),
         Command::Catalog(c) => catalog::read(ws, c, out),
