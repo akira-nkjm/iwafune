@@ -151,6 +151,8 @@ pub enum ChannelKind {
     Sunlit,
     /// パネル 1 枚の発電（`subject` はパネル）
     PanelGeneration,
+    /// 太陽電池の関節の角度（`subject` は関節を持つ部品）
+    JointAngle,
     /// 消費電力
     Load,
     /// 電池の SOC

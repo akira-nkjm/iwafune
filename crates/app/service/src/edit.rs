@@ -21,6 +21,7 @@
 //! | `project` | `fune project set\|unset` の引数（[`project_field_op`]） |
 //! | `group` | `fune part mv|add` の置き先 `aocs/RW`（[`group_target`]。ID の列に読む） |
 //! | `thermal` | 熱の結合・表面材・面の割合の下書き（[`thermal_set_ops`]。`fune set|unset analysis.thermal.…` と同じ `SetSetting` の列） |
+//! | `joint` | `fune part joint` の引数（[`joint_op`]。関節 `[joint]` を丸ごと書く `SetJoint`） |
 //! | `place` | `fune part place` の取付・位置・姿勢（[`place_op`]。姿勢の角度 `--rotation` は [`rotation_from_text`]）と、機体座標での配置（`--body-pos`・`POST /parts/{id}/place_body`） |
 
 use crate::diff;
@@ -41,6 +42,7 @@ mod eclipse;
 mod geometry_cases;
 mod ground;
 mod group;
+mod joint;
 mod link;
 mod maneuver;
 mod phase;
@@ -70,6 +72,7 @@ pub use fune_ops::{to_cli, to_cli_script};
 pub use geometry_cases::cases_from_geometry_ops;
 pub use ground::ground_add_op;
 pub use group::group_target;
+pub use joint::joint_op;
 pub use link::link_add_op;
 pub use maneuver::maneuver_op;
 pub use phase::{

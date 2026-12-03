@@ -12,6 +12,7 @@ mod ground;
 mod ground_guards;
 mod groups;
 mod history;
+mod joint_ops;
 mod launch;
 mod maneuvers;
 mod modes;

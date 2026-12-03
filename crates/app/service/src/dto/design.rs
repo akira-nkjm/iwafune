@@ -135,6 +135,10 @@ pub struct PartRow {
     pub mount: Option<MountView>,
     /// 自分に他の部品を付ける点（名前の順。GUI の配置の欄は取付先のこの一覧から取付点を選ぶ）
     pub mount_points: Vec<MountPointView>,
+    /// 部品自身の 1 軸の関節（書かれたまま。無ければ省く。部品の姿勢は形態と関節が重なる前の姿勢で、`mount`・`body` に出る）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub joint: Option<super::JointView>,
     /// 機体座標での位置・姿勢（取付のある部品と、取付の根。どちらでもない未配置の部品は null）
     pub body: Option<BodyPoseView>,
     /// 機器の状態の語彙（kind から）
