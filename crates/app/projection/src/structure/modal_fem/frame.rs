@@ -2,8 +2,8 @@
 //! フレームは、箱（`size`、機体の軸に平行）の辺の部材をモデルにする（材料は [`super::super::panel`] と同じ読み方）。
 //! 断面を持たないフレームは質量だけで、全体に配る（解析の `distributed_mass`）。断面の寸法から面積・断面二次モーメントを出すのは解析（`ModalFemMemberSection::properties`）。
 
-use super::super::body_boxes::placed;
 use super::super::panel;
+use crate::body_boxes::placed;
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::outline::axis_aligned_extents;

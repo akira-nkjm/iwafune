@@ -15,6 +15,7 @@ fn builders_and_readers_agree_for_every_family() {
         (sensor_intrusion("STT"), vec![(Part, "STT")]),
         (sensor_target_intrusion("STT", "sun"), vec![(Part, "STT")]),
         (mount_interface("BUS_FRAME"), vec![(Part, "BUS_FRAME")]),
+        (mount_connection("PANEL"), vec![(Part, "PANEL")]),
         (heater("HTR_BAT"), vec![(Part, "HTR_BAT")]),
         (
             modal_frequency(family::PANEL, "PANEL_PX"),

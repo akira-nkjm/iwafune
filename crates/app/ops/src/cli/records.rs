@@ -11,6 +11,7 @@ use fune_model::value::{
 pub(super) fn record_op(op: &Op) -> Option<Vec<String>> {
     Some(vec![match op {
         Op::SetMountPoint { part, point, pose } => mount_point(part, point, pose.as_ref()),
+        Op::SetMountLoad { part, load } => mount_load(part, load.as_ref()),
         Op::SetJoint { part, joint } => joint_cmd(part, joint.as_ref()),
         Op::SetCase { case } => case_cmd(case),
         Op::SetRecordField {
@@ -100,6 +101,23 @@ fn joint_cmd(part: &str, joint: Option<&Joint>) -> String {
         .flag("angle", j.angle.as_ref().map(quantity_to_text).as_deref())
         .flag("range", j.range.as_ref().map(range_to_text).as_deref())
         .done()
+}
+
+/// `fune part mount-load` のコマンド。
+fn mount_load(part: &str, load: Option<&fune_model::design::MountLoad>) -> String {
+    let cmd = Cmd::new(&["fune", "part", "mount-load", part]);
+    let Some(load) = load else {
+        return cmd.switch("rm", true).done();
+    };
+    let count = load.fastener_count.map(|n| n.to_string());
+    let mut cmd = cmd.flag("fastener-count", count.as_deref());
+    for (key, _, value) in load.allowables() {
+        cmd = cmd.flag(
+            &key.replace('_', "-"),
+            value.map(quantity_to_text).as_deref(),
+        );
+    }
+    cmd.done()
 }
 
 fn case_cmd(case: &Case) -> String {

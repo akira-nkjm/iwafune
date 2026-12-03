@@ -37,6 +37,27 @@ pub mod attr {
     pub const PAYLOAD_MASS_BY_C3: &str = "payload_mass_by_c3";
     /// 収納外形の許容（箱。機体座標の x, y, z）
     pub const ENVELOPE: &str = "launch_envelope";
+    /// 接点全体の許容荷重。
+    pub const ALLOWABLE_AXIAL: &str = "launch_allowable_axial";
+    /// 接点全体の許容荷重。
+    pub const ALLOWABLE_LATERAL: &str = "launch_allowable_lateral";
+    /// 接点全体の許容荷重。
+    pub const ALLOWABLE_MOMENT: &str = "launch_allowable_moment";
+    /// 接点全体の許容荷重。
+    pub const ULTIMATE_AXIAL: &str = "launch_ultimate_axial";
+    /// 接点全体の許容荷重。
+    pub const ULTIMATE_LATERAL: &str = "launch_ultimate_lateral";
+    /// 接点全体の許容荷重。
+    pub const ULTIMATE_MOMENT: &str = "launch_ultimate_moment";
+    /// 接点全体の許容値に使う属性。
+    pub const INTERFACE_ALLOWABLES: &[&str] = &[
+        ALLOWABLE_AXIAL,
+        ALLOWABLE_LATERAL,
+        ALLOWABLE_MOMENT,
+        ULTIMATE_AXIAL,
+        ULTIMATE_LATERAL,
+        ULTIMATE_MOMENT,
+    ];
     /// 準静的荷重（機軸方向。`g0`）
     pub const LOAD_AXIAL: &str = "launch_load_axial";
     /// 準静的荷重（直交方向。`g0`）

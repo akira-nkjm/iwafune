@@ -52,6 +52,10 @@ pub struct MountView {
     pub on: String,
     /// 取付点（書かれていなければ取付先の原点）
     pub point: Option<String>,
+    /// 取付に書かれた許容荷重。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub load: Option<fune_model::design::MountLoad>,
     /// 取付点に対する相対位置 [m]（書かれていなければ原点）
     pub position: [f64; 3],
     /// 取付点に対する相対位置の書かれたまま（値と単位）。GUI はこの単位で見せて送る（ファイルの単位を保つ。CLI で同じ単位を打つのと同じ）

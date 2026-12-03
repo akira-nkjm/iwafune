@@ -1327,6 +1327,8 @@ and a part whose kind is (or extends) one of them is an error (`part.launch_kind
 | `payload_mass_by_c3` | Mass (curve over C3, `SpecificEnergy`) | kg, g | the mass the launcher can inject as a function of the departure C3 (below) |
 | `launch_envelope` | Length (vector) | mm, m | the allowed stowed box along the body axes x, y, z (z is the launch axis) |
 | `launch_load_axial`, `launch_load_lateral` | Acceleration | g0, m/s^2 | quasi-static load factors |
+| `launch_allowable_axial`, `launch_allowable_lateral`, `launch_ultimate_axial`, `launch_ultimate_lateral` | Force | N | Yield and ultimate force allowables for the whole launch interface |
+| `launch_allowable_moment`, `launch_ultimate_moment` | Torque | N·m | Bending allowables for the whole launch interface |
 | `min_frequency_axial`, `min_frequency_lateral` | Frequency | Hz | minimum first natural frequencies |
 | `max_tip_off_rate` | AngularVelocity | deg/s, rad/s | maximum angular rate at separation (stored; no analysis reads it yet) |
 | `launch_constraint` | enumeration | `base_fixed`, `rails`, `tabs`, `fixed`, `free` | how the interface supports the satellite for `structure.modal_fem` (§5.10) |
@@ -1648,6 +1650,7 @@ parts/
   `fune part place <ROOT> --root --position … --rotation …` (or the GUI's placement fields with no mount target) writes the root's `[pose]`; the same command with `--root` also un-mounts a mounted part, so un-mounting and giving the body pose are one command.
   Placing in vehicle coordinates (`--body-pos`, `POST /parts/{id}/place_body`, the 3-D drag) goes through the same inverse for a root, where the mount frame is the body frame itself, so the requested pose is written as the root's `[pose]` unchanged.
   *Change in behaviour:* a root's `[pose]` used to be ignored; a design that has one written now has it applied (numbers change). Designs whose roots have no `[pose]` are byte-identical in files and numbers.
+- **Mount load data** is optional on the carried part in `[mount.load]`. `fastener_count` is a positive integer. `allowable_shear`, `allowable_tension`, `ultimate_shear` and `ultimate_tension` are forces per fastener. `allowable_moment` and `ultimate_moment` are whole-connection bending moments. Each allowable is a positive quantity with units. `allowable_*` represents yield and `ultimate_*` represents ultimate load. Pose edits preserve the load data when the mount target and point stay the same. A different target or point starts a new connection and clears those values.
 - **Joint of a part** (`[joint]`, §7.12). A part may carry one optional one-axis joint: a rotation about an axis whose angle is given by a law (follow the Sun, or a fixed angle) at each time, on top of the pose in effect (the written `[pose]` or a configuration's). Only the power analyses use it today (the solar panel incidence); everything else keeps the written pose.
 
 ```

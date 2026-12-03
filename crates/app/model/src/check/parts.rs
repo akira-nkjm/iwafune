@@ -230,6 +230,9 @@ fn check_mount(ctx: &mut Ctx, part: &Part, entity: &EntityKey) {
     let id = part.id.to_string();
     let target = || Some(Target::Mount { part: id.clone() });
     if let Some(mount) = &part.mount {
+        if let Some(load) = &mount.load {
+            check_mount_load(ctx, entity, &id, load);
+        }
         match design.parts.get(mount.on.as_str()) {
             None => ctx.error(
                 "ref.mount",
@@ -273,6 +276,38 @@ fn check_mount(ctx: &mut Ctx, part: &Part, entity: &EntityKey) {
             &keys,
             Some(Target::pose(&id, Some(name))),
             pose,
+        );
+    }
+}
+
+fn check_mount_load(ctx: &mut Ctx, entity: &EntityKey, id: &str, load: &crate::design::MountLoad) {
+    let target = || {
+        Some(Target::Mount {
+            part: id.to_owned(),
+        })
+    };
+    if load.fastener_count == Some(0) {
+        ctx.error(
+            "mount.fastener_count",
+            entity,
+            &["mount", "load", "fastener_count"],
+            target(),
+            "Fastener count must be at least one",
+        );
+    }
+    for (key, dimension, quantity) in load.allowables() {
+        let Some(q) = quantity else { continue };
+        let message = match q.si_as(dimension) {
+            Ok(value) if value.is_finite() && value > 0.0 => continue,
+            Ok(_) => format!("{key} must be finite and positive"),
+            Err(err) => format!("{key}: {err}"),
+        };
+        ctx.error(
+            "mount.allowable",
+            entity,
+            &["mount", "load", key],
+            target(),
+            message,
         );
     }
 }

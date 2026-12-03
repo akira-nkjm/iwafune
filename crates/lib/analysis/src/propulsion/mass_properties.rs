@@ -59,10 +59,10 @@ pub struct PropellantMassOutput {
 pub struct PropellantMassProperties;
 
 /// 推薬の点質量の項目（員数 1、外形なし）。
-fn point(id: &str, mass: f64, position: Vec3) -> MassPropertiesItem {
+pub fn propellant_point(id: &str, mass: Qty<Mass>, position: Vec3) -> MassPropertiesItem {
     MassPropertiesItem {
         id: format!("{id}:propellant"),
-        mass: Qty::from_raw(mass),
+        mass,
         count: 1,
         position,
         size: None,
@@ -115,7 +115,7 @@ impl Analysis for PropellantMassProperties {
                 tanks
                     .iter()
                     .filter(|t| pick(t) > 0.0)
-                    .map(|t| point(&t.id, pick(t), t.position)),
+                    .map(|t| propellant_point(&t.id, Qty::from_raw(pick(t)), t.position)),
             );
             mass_properties(&all)
         };

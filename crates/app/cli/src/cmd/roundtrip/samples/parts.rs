@@ -225,6 +225,19 @@ fn place_ops() -> Vec<Op> {
             point: s("SLOT_9"),
             pose: None,
         },
+        Op::SetMountLoad {
+            part: "SAP_PY".into(),
+            load: Some(fune_service::dto::MountLoad {
+                fastener_count: Some(4),
+                allowable_shear: Some(Quantity::new(80.0, "N")),
+                ultimate_moment: Some(Quantity::new(2.0, "N*m")),
+                ..Default::default()
+            }),
+        },
+        Op::SetMountLoad {
+            part: "SAP_PY".into(),
+            load: None,
+        },
         Op::SetJoint {
             part: s("SAP_PY"),
             joint: Some(Joint {

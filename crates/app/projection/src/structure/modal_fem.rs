@@ -9,10 +9,11 @@
 
 mod frame;
 
-use super::body_boxes::placed;
 use super::panel;
+use crate::body_boxes::placed;
 use crate::context::Context;
 use crate::launch::{LaunchValues, TextSet, launch_path};
+use crate::launch_mass::LaunchMass;
 use crate::missing::MissingInputs;
 use crate::outline::axis_aligned_extents;
 use crate::parts::{extensive, mass_or_missing};
@@ -23,6 +24,7 @@ use fune_model::design::AnalysisSystem;
 use fune_model::design::launch::attr;
 use fune_model::design::setting_dims as dims;
 use sat_analysis::plate_grid::thinnest_axis;
+use sat_analysis::propulsion::mass_properties::propellant_point;
 use sat_analysis::structure::modal_fem::{
     ModalFemAxis, ModalFemFace, ModalFemFrame, ModalFemInput, ModalFemLumped, ModalFemPanel,
     ModalFemSupport, ModalFemSupportError,
@@ -36,6 +38,17 @@ const LAUNCH_AXIS: ModalFemAxis = ModalFemAxis::Z;
 /// `structure.modal_fem`: パネル・集中質量・フレーム・拘束と、設定 `[modal]`。
 pub fn modal_fem(ctx: &Context<'_>) -> Result<ModalFemInput, MissingInputs> {
     let mut m = MissingInputs::new();
+    let mass = LaunchMass::read(ctx, &mut m);
+    m.finish(|| Some(()))?;
+    modal_fem_with_mass(ctx, &mass)
+}
+
+/// 計算済みの搭載推薬を用いて有限要素モデルを組む。
+pub(crate) fn modal_fem_with_mass(
+    ctx: &Context<'_>,
+    mass: &LaunchMass,
+) -> Result<ModalFemInput, MissingInputs> {
+    let mut m = MissingInputs::new();
     let panels = read_panels(ctx, &mut m);
     let frames = frame::read(ctx, &mut m);
     if crate::parts::by_role(ctx, Role::Panel).next().is_none() {
@@ -45,7 +58,7 @@ pub fn modal_fem(ctx: &Context<'_>) -> Result<ModalFemInput, MissingInputs> {
         );
     }
     let ties = Ties::read(ctx, &panels, &frames.frames, &mut m);
-    let lumped = lumped(ctx, &ties, &mut m);
+    let lumped = lumped(ctx, &ties, mass, &mut m);
     let support = support(ctx, &mut m);
     let settings = ctx
         .design
@@ -199,35 +212,57 @@ impl Ties {
 
 /// 質量を持つ部品（パネルとフレームを除く。軸に沿わず飛ばしたパネルは含む）を、重心（部品の原点）の集中質量にする。
 /// 外形（`size`）が機体の軸に沿っていれば、その投影の範囲に配る。質量は員数を掛けた素の質量。
-fn lumped(ctx: &Context<'_>, ties: &Ties, m: &mut MissingInputs) -> Vec<ModalFemLumped> {
-    ctx.resolved
+fn lumped(
+    ctx: &Context<'_>,
+    ties: &Ties,
+    launch_mass: &LaunchMass,
+    m: &mut MissingInputs,
+) -> Vec<ModalFemLumped> {
+    let mut rows = Vec::new();
+    for p in ctx
+        .resolved
         .parts
         .values()
         .filter(|p| p.role != Some(Role::Structure) && !ties.modelled.contains(&p.id))
-        .filter_map(|p| {
-            let mass = extensive(p, mass_or_missing(ctx, p, m)?);
-            let at = placed(ctx, p);
-            let target = ties.target_of(ctx, &p.id);
+    {
+        let dry = mass_or_missing(ctx, p, m);
+        let propellant = launch_mass.propellant_at(&p.id);
+        if dry.is_none() && propellant.is_none() {
+            continue;
+        }
+        let at = placed(ctx, p);
+        let target = ties.target_of(ctx, &p.id);
+        let make = |id: String, mass: Qty<Mass>, footprint| ModalFemLumped {
+            id,
+            position: [at.position.x, at.position.y, at.position.z].map(Qty::from_raw),
+            mass,
+            footprint,
+            panel: match &target {
+                Some(Tie::Panel(id)) => Some(id.clone()),
+                _ => None,
+            },
+            frame: match &target {
+                Some(Tie::Frame(id)) => Some(id.clone()),
+                _ => None,
+            },
+        };
+        if let Some(kg) = dry {
             let footprint = at
                 .size
                 .and_then(|s| axis_aligned_extents(ctx.resolved, &p.id, [s.x, s.y, s.z]))
                 .map(|e| e.map(Qty::<Length>::from_raw));
-            Some(ModalFemLumped {
-                id: p.id.clone(),
-                position: [at.position.x, at.position.y, at.position.z].map(Qty::from_raw),
-                mass: Qty::<Mass>::from_raw(mass),
+            rows.push(make(
+                p.id.clone(),
+                Qty::from_raw(extensive(p, kg)),
                 footprint,
-                panel: match &target {
-                    Some(Tie::Panel(id)) => Some(id.clone()),
-                    _ => None,
-                },
-                frame: match target {
-                    Some(Tie::Frame(id)) => Some(id),
-                    _ => None,
-                },
-            })
-        })
-        .collect()
+            ));
+        }
+        if let Some(kg) = propellant {
+            let point = propellant_point(&p.id, kg, at.position);
+            rows.push(make(point.id, point.mass, None));
+        }
+    }
+    rows
 }
 
 /// 打ち上げ時の拘束（属性 `launch_constraint`・`launch_constraint_face`。優先は `launch.toml` → ディスペンサー → 打ち上げ機）。
