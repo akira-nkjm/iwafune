@@ -45,7 +45,7 @@ use weather::Weather;
 
 mod checks;
 mod output;
-pub use output::{DecayCase, DecayUsed, DragAreaSource, StationKeeping};
+pub use output::{DecayCase, DecayUsed, DragAreaSource, StationKeeping, UnplannedPropulsion};
 
 /// 1 年 [s]（ユリウス年）。
 pub const YEAR_S: f64 = SECONDS_PER_JULIAN_CENTURY / 100.0;
@@ -94,6 +94,9 @@ pub struct OrbitDecayInput {
     /// 軌道維持に使う推進系（推進系の解析と同じ入力。使える推薬は `propulsion.propellant` が決める。
     /// 無ければ推薬の寿命を求めない）
     pub propulsion: Option<PropulsionInput>,
+    /// 推進系の部品はあるがマヌーバが無い設計の推薬の状態（無ければ判定に出さない。それ以外の設計では常に `None`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unplanned_propulsion: Option<UnplannedPropulsion>,
     /// 宇宙天気の表から日付で引いた列（無ければプリセットだけ）
     #[serde(default)]
     pub dated_weather: Option<DecayWeatherSchedule>,

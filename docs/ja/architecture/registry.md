@@ -30,7 +30,7 @@
 | 機能 | 場所 | 備考 |
 |---|---|---|
 | 取付部の静荷重と許容値 | `Mount.load`、`MountLoad`、`Op::SetMountLoad`、`fune_service::edit::mount_load`、`fune_projection::structure::static_load`、`sat_analysis::structure::static_load` | 取付ごとの締結本数と許容値、打ち上げ接点のカタログ値、締結ごとの荷重と余裕。重心と座標は既存の質量特性と姿勢の関数を使います。 |
-| 打ち上げ時の推薬質量 | `fune_projection::launch_mass::LaunchMass`、`PropellantOutput.tanks[].loaded` | タンクの搭載量は推進系の質量特性と同じ出力を使い、静荷重、振動、打ち上げ適合に渡します。 |
+| 打ち上げ時の推薬質量 | `fune_projection::launch_mass::LaunchMass`、`PropellantOutput.tanks[].loaded` | タンクの搭載量は推進系の質量特性と同じ出力を使い、静荷重、振動、打ち上げ適合に渡します。`LaunchMass::without_maneuvers` は、推進系の部品があってマヌーバがない設計の推薬を数える唯一の規則（書いた搭載量だけを数え、書いていないタンクは 0）で、`orbit.decay` の判定 `station_keeping_unplanned` が使います。 |
 | 解析の表の列順 | `fune_service::analysis::dims`, `AnalysisRunResult.table_columns`, `web/src/analysis/ResultTable.tsx` | 型付きの書き出しから欄の順を集め、表の JSON Pointer ごとに返します。 |
 | 通信帯域の表示名 | `CommSettings.bands`, `CommBandSettings`, `fune_model::display_name::band_name`, `fune_service::query::comm_links` | 同じ帯域 ID を使う回線と地上局で任意の表示名を共有します。既存の設定 Op で編集します。 |
 | 表と量の幅に応じた表示 | `web/src/kit/table/{DataTable,TableDetailRow}.tsx`, `web/src/quantity/QuantityText.tsx` | 密な表は文字を折り返し、入れ子の表は独立してスクロールします。量はひとまとまりにします。 |
@@ -812,4 +812,5 @@ kind の役割（kind）: `obc` `pcdu` `battery` `solar_panel` `reaction_wheel` 
 | 2026-12-04 | 通信解析、回線の編集とビューに回線ごとの任意のデータレートを追加しました（#553） | 同じ送受信機の回線で異なるレートを使えるようにします |
 | 2026-12-04 | 軌道寿命の解析が 10 日の刻みの上限に左右されないようにした（#547）。`rates::mean_drag` が 1 周の平均を、刻みの時刻の前後 1 日に振った地球の自転の位相 `EARTH_PHASES`（3）点で平均する（`mean_drag_at` が位相 1 点の平均）、`simulate::Model` に `max_step` を追加（解析は `MAX_STEP_S` を渡す）、試験 `decay/step_tests.rs` を追加。積分器は増やしていない。**リリースノート: デモの低活動 25 年の最後の高度が 481.130 km から 482.107 km に変わる（約 1 km。従来の値は刻みの上限に依存していた）、初期の低下率は 0.24 % 小さくなり、高活動の寿命は -0.016 %、1 日の低下量は +0.10 % 変わる。系列の間隔と出力の形は変わらない** | 密度の地球の自転の位相への 1 日周期の依存を、10 日の刻みがほぼ 1 つの位相でしか引かず、25 年後の高度に約 1 km の偏りを残したため（刻みの上限 10 日と 5 日で最後の高度が 1.1 km 違った） |
 | 2026-12-04 | 蝕の探索を共有し、時系列に境界付近のサンプルを追加し、継続時間を制限した運用の境界で積分を分割（#563） | 粗い格子では電力と熱の解析が蝕をまたぐことがありました。 |
+| 2026-12-04 | 推進系の部品があってマヌーバがない設計で、軌道寿命の解析がマヌーバの不足で止まらないようにした（#565）。`OrbitDecayInput.unplanned_propulsion`（`UnplannedPropulsion`。それ以外では JSON に出ない）、判定 `station_keeping_unplanned`、その場合の推薬を数える唯一の規則 `LaunchMass::without_maneuvers`。抗力の質量は変えない（乾燥質量のまま） | マヌーバのある設計とデモは変わらない |
 | 2026-12-04 | 厚いパネルを突き合わせた箱の固有値解析（#564）。`structure.modal_fem` は `joint_tolerance` を書かないとき、結合の許容差をパネルの板厚から決める（`mesh::merge_tolerance`: 1 mm と、最も厚いパネルの板厚の半分 + 0.5 mm のうち大きいほう。メッシュ、質量の取り付け、支持が同じ関数を使う）。節点を共有しないパネルは警告の検査にする（`cautions`、`ModalFemOutput.checks`）。レール支持は、辺の上に節点がなければ箱の辺の 10 分の 1 以内の最も近い節点を使って距離を注記し（`modal_fem_rail_reach`）、なければ直し方を述べる誤りにする。`structure.modal_estimate` には、軸方向・横方向の判定が出ない理由を述べる検査 `modal_estimate_scope`（判定は ok）を足した（設計経路には梁がない）。デモ: `structure.modal_estimate` にこの検査が加わるほかは、すべての解析がバイト単位で同一。 | 厚い板を突き合わせた箱は（端が相手の中央面から板厚の半分だけ離れるので）何も結合せず、振動数が出ず、レールにも節点が見つからないのに、理由を知らせなかったため |

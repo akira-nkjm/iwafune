@@ -3,6 +3,7 @@ import type { DecayWeatherSchedule } from "./DecayWeatherSchedule";
 import type { InterferenceBox } from "./InterferenceBox";
 import type { OrbitSpec } from "./OrbitSpec";
 import type { PropulsionInput } from "./PropulsionInput";
+import type { UnplannedPropulsion } from "./UnplannedPropulsion";
 
 /**
  * 高度低下の解析の入力。
@@ -53,6 +54,10 @@ max_lifetime: number | null,
  * 無ければ推薬の寿命を求めない）
  */
 propulsion: PropulsionInput | null, 
+/**
+ * 推進系の部品はあるがマヌーバが無い設計の推薬の状態（無ければ判定に出さない。それ以外の設計では常に `None`）
+ */
+unplanned_propulsion?: UnplannedPropulsion | null, 
 /**
  * 宇宙天気の表から日付で引いた列（無ければプリセットだけ）
  */

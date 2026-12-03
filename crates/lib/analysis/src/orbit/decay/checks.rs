@@ -1,9 +1,10 @@
 //! 高度低下の判定: 近円軌道の前提・ミッション期間に対する寿命・廃棄の寿命の上限・推薬の寿命。
 //! 判定文の数は `spec::quantity_text` で書く。条件は ID（`low`・`moderate`・`high`・`dated`）で名指す。
 
+use super::UnplannedPropulsion;
 use super::{DATED, DecayCase, DecayUsed, MODERATE, NEAR_CIRCULAR_ECCENTRICITY, OrbitDecayInput};
 use crate::spec::{Check, Verdict, quantity_text, ratio_margin};
-use sat_units::typed::{Dimensionless, Time};
+use sat_units::typed::{Dimensionless, Mass, Time};
 
 /// すべての判定（書かれた要求があるものだけ）。
 pub(super) fn checks(
@@ -15,6 +16,9 @@ pub(super) fn checks(
     let mut out = Vec::new();
     if let Some(names) = undetermined {
         out.push(thruster_check(names));
+    }
+    if let Some(u) = &input.unplanned_propulsion {
+        out.push(unplanned_check(u));
     }
     let e = input.orbit.elements.eccentricity;
     if e > NEAR_CIRCULAR_ECCENTRICITY {
@@ -51,6 +55,39 @@ fn thruster_check(names: &[String]) -> Check {
             "There are several propellants ({}), so the station-keeping thruster cannot be chosen and the ΔV and duration the propellant can sustain are not computed. \
              Add a maneuver with category station_keeping and a thruster",
             names.join(", ")
+        ),
+    )
+}
+
+/// マヌーバが無い推進系の設計: 軌道維持の ΔV を求めないこと、抗力の質量は乾燥質量でタンクの推薬を含まないこと、
+/// タンクに書いた搭載量（書いていないタンクは 0）を知らせる。搭載量を書いていないタンクがあれば注意（そのタンクの推薬は無いものとして扱う）。
+fn unplanned_check(u: &UnplannedPropulsion) -> Check {
+    let load = u.written.map_or_else(
+        || "no tank has a written propellant load (counted as 0 kg)".to_owned(),
+        |w| {
+            format!(
+                "the propellant written on the tanks is {}",
+                quantity_text::<Mass>(w.value())
+            )
+        },
+    );
+    let (verdict, tanks) = if u.unwritten_tanks.is_empty() {
+        (Verdict::Ok, String::new())
+    } else {
+        (
+            Verdict::Warning,
+            format!(
+                "; tank {} has neither a written load nor maneuvers, so it holds no propellant in this result",
+                u.unwritten_tanks.join(", ")
+            ),
+        )
+    };
+    Check::new(
+        "station_keeping_unplanned",
+        "Propellant without maneuvers",
+        verdict,
+        format!(
+            "There are no maneuvers, so the station-keeping delta-v the propellant can give is not computed. The drag mass is the dry mass of the parts, which does not include the propellant: {load}{tanks}"
         ),
     )
 }
