@@ -9,7 +9,8 @@
 //! | `shell` | 4 節点のシェル要素（曲げ MITC4・面内 Q4・ドリリングの罰金）と質量 |
 //! | `beam` | フレームの部材（2 節点の Euler–Bernoulli 梁）と正方形の断面の性質 |
 //! | `masses`・`lumped`・`frame_tie`・`attachment` | 質量行列（パネル・分布質量・フレームの質量・集中質量の取り付け。フレームに付いた部品は `frame_tie`） |
-//! | `supports` | 拘束の種類 → 固定する自由度 |
+//! | `supports` | 拘束の種類 → 固定する自由度（レールで辺の上に節点が無いときは、最も近い節点を使い、距離を結果に残す） |
+//! | `cautions` | つながらないパネルの注意（結果の `checks`） |
 //! | `assemble` | 剛性行列（スカイライン）の組み立て（要素の局所の行列を局所軸で機体の軸に回す）と自由度の番号 |
 //! | `solve` | 固有値（`sat_astro::math::lowest_modes`） |
 //! | `classify` | 有効質量の割合とモードの分類 |
@@ -24,6 +25,7 @@
 mod assemble;
 mod attachment;
 mod beam;
+mod cautions;
 mod classify;
 mod frame_tie;
 mod input;
@@ -46,13 +48,17 @@ pub use input::{
     ModalFemMemberSection, ModalFemPanel, ModalFemSkipped, ModalFemSupport, ModalFemSupportError,
     ModalFemTarget,
 };
-pub use mesh::{DEFAULT_MERGE_TOLERANCE, DEFAULT_MESH_CAP, DEFAULT_MESH_DIVISIONS};
+pub use mesh::{
+    DEFAULT_MERGE_TOLERANCE, DEFAULT_MESH_CAP, DEFAULT_MESH_DIVISIONS, MERGE_TOLERANCE_ALLOWANCE,
+    merge_tolerance,
+};
 pub use output::{
     ModalFemAttachment, ModalFemFrameModel, ModalFemJoint, ModalFemMode, ModalFemModeClass,
     ModalFemModelSize, ModalFemOutput, ModalFemSkewedPanel,
 };
 pub use shapes::{ModalFemModeShape, ModalFemShapeNorm, ModalFemShapes};
 pub use shell::SHEAR_CORRECTION;
+pub use supports::RAIL_REACH_FRACTION;
 
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Detailed, System};
 use beam::BeamProps;
@@ -104,10 +110,10 @@ fn solve_model(
     validate::check(input)?;
     let mesh = mesh::build(input)?;
     let node_masses = masses::build(&mesh, input)?;
-    let tol = input
-        .merge_tolerance
-        .map_or(DEFAULT_MERGE_TOLERANCE, Qty::value);
-    let fixed = supports::fixed_dofs(&mesh, &input.support, input.launch_axis, tol)?;
+    // 拘束の節点選びの許容差は、要素の半分を超えない（厚いパネルで許容差が大きくなっても、隣の節点の列まで拘束しない）
+    let support_tol = mesh::merge_tolerance(input).min(mesh.mesh_size / 2.0);
+    let constraint = supports::fixed_dofs(&mesh, &input.support, input.launch_axis, support_tol)?;
+    let fixed = constraint.fixed;
     let sys = assemble::assemble(
         &mesh,
         &shell_props(input),
@@ -125,7 +131,7 @@ fn solve_model(
     let solved = solve::solve(&sys, count)?;
     let total = node_masses.total();
     let data = classify::classify(&sys, &solved, total, input.launch_axis);
-    let out = output(
+    let mut out = output(
         &mesh,
         &fixed,
         &node_masses,
@@ -133,6 +139,10 @@ fn solve_model(
         &solved,
         &input.skipped_panels,
     );
+    out.checks = cautions::unconnected_check(&mesh, input)
+        .into_iter()
+        .chain(constraint.checks)
+        .collect();
     Ok((
         out,
         with_shapes.then(|| shapes::shapes(&mesh, &sys, &solved)),
@@ -232,6 +242,7 @@ fn output(
         iterations: solved.iterations as u32,
         cluster_split: solved.cluster_split,
         total_mass: Qty::from_raw(node_masses.total()),
+        checks: Vec::new(),
     }
 }
 
