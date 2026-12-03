@@ -434,6 +434,8 @@ export type * from "./OverviewCheckGroup";
 export type * from "./OverviewKpi";
 export type * from "./OverviewReference";
 export type * from "./ParamPath";
+export type * from "./ParentEclipse";
+export type * from "./ParentShadowSearch";
 export type * from "./ParseQuantityRequest";
 export type * from "./ParsedQuantity";
 export type * from "./PartField";

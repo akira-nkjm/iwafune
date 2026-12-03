@@ -82,7 +82,7 @@ export function OpDialog({
           }}
         >
           {children}
-          {live && <OpPreview ops={ops} />}
+          {live && <OpPreview ops={ops} reserve />}
           {apply.isError && <p className="text-neg-ink text-xs">{apply.error.message}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

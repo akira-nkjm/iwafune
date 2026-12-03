@@ -26,11 +26,8 @@ test("an edit is saved, undone, redone and restored byte for byte", async ({
   const mass = massCell.getByRole("button");
   await expect(mass).toHaveText(original.display ?? "");
   const input = massCell.getByRole("textbox");
-  // 開いた直後の再描画と重なると、クリックが編集の開始に届かないことがある。入力欄が出るまで押し直す。
-  await expect(async () => {
-    if (!(await input.isVisible())) await mass.click();
-    await expect(input).toBeVisible({ timeout: 3_000 });
-  }).toPass({ timeout: 60_000 });
+  await mass.click();
+  await expect(input).toBeVisible();
   await input.fill(changed);
   // 値の解釈はデバッグビルドで混み合うと遅れるので、プレビューは長めに待つ。
   await expect(input).toHaveAccessibleDescription(/^=/, { timeout: 60_000 });

@@ -167,7 +167,7 @@ Within one orbit of each sample the Sun position is fixed, and the existing orbi
 The durations of umbra (light fraction 0) and of penumbra not including umbra (greater than 0 and less than 1) are aggregated with the existing trapezoidal rule for time fractions.
 The time accuracy of the boundaries is about the sample interval at each boundary. Short eclipses and penumbrae can hide between samples.
 The shadow is cast by a sphere of the central body (radius `CentralBody::radius_m`; `shadow::central_shadow_factor`), and the Sun position is as seen from the central body.
-Time hidden by the Earth while orbiting the Moon (lunar eclipse) and time hidden by the Moon while orbiting the Earth are not included. An orbit with the Sun as central body has no β or eclipse, so it is an input error
+The per-date table counts the central body's shadow only. The shadow of the central body's parent (the Earth for a Moon orbit, `Trajectory::extra_shadow_caster`) is counted for every orbit source in the time series (the sunlit fraction is the smaller of the two bodies' factors, always, with no setting: an Earth or planet orbit has the Sun as parent, which casts none, so those results do not change) and is searched separately by the season analysis (`parent_shadow`, below). Time hidden by the Moon while orbiting the Earth is not included. An orbit with the Sun as central body has no β or eclipse, so it is an input error
 (a heliocentric cruise is analysed through the Sun-distance cases below, not through the eclipse season).
 
 The output `points` is a list of date (UTC), β [rad], umbra [s] and penumbra [s], and `series` is the same values as series for graphs.
@@ -176,6 +176,7 @@ The output `points` is a list of date (UTC), β [rad], umbra [s] and penumbra [s
 Extrema are chosen among the samples; the true extremum between dates is not searched for.
 `eclipse_free_samples` is the number of samples with no eclipse (including a fractional end point), and
 `eclipse_free_duration` is an estimate of the eclipse-free period obtained by trapezoidal integration of the no-eclipse flag over the season grid.
+For an orbit about a moon it also outputs `parent_shadow`: the eclipses by the parent body found by a geometric search over the whole season (so a lunar eclipse is not missed between dates), each with its start, end, continuous duration (not limited to one orbit), umbra and penumbra time, time inside the parent's shadow and umbra, and the bodies that shadowed it (`shadowed_by`: `CentralBody` values such as `moon` and `earth`). `longest` and `max_eclipse_duration` keep their meaning (the central body's repeating eclipse).
 It also outputs the season interval `step`, the in-orbit interval `shadow_step` and the approximation `fixed_sun_per_orbit`.
 The verdict is informational only and no checks are attached. The KPIs list the longest eclipse and the lower and upper ends of the β range under the orbit topic.
 
@@ -224,6 +225,7 @@ The distances and angles are computed in one place, `sat_astro::timeline::geomet
 
 A case may carry `epoch` (ISO 8601, `cases.<ID>.epoch`): **the time at which the time-series analyses run in that case start on the case's orbit** (the orbit in effect for the case's phase, any source), instead of the orbit's own epoch.
 `Context::case_trajectory` is the one place that applies it (`Trajectory::starting_at`; every time-series projection in `timeline.rs` goes through it). A case without `epoch` behaves exactly as before.
+To analyse a lunar eclipse of a Moon orbiter, give a case an `epoch` inside the eclipse (the start or the dates of `parent_shadow.events` from `orbit.eclipse_season`) and a span long enough for the analysis: the sunlit fraction of that time series, and so the power, thermal and attitude results and the `eclipse_entry`/`eclipse_exit` anchors of modes and sequences, include the Earth's shadow.
 
 - **Periodic orbits** (Kepler elements): the elements are advanced to the epoch (the J2 secular drift of RAAN, argument of perigee and mean anomaly for `j2`, two-body for `kepler`) and the series starts there, so the Sun geometry (season, β, Sun distance for a heliocentric orbit) is that of the date. The epoch may be before or after the orbit's epoch.
 - **One-off orbits** (`transfer`, `state`, a span): the epoch must lie in `[orbit epoch, orbit epoch + span)`; the span becomes what remains (end of the span minus the epoch), so the window is clipped at the end of the orbit's span. An epoch outside the span, or exactly at its end (nothing left to analyse), is a missing input naming `cases.<ID>.epoch` with the span in the message; an unparsable epoch is also a missing input on that key.
@@ -688,7 +690,7 @@ duration = { value = 10.0, unit = "min" }
   A name that does not exist is a check error (another sequence is never used silently). The sequence is chosen per analysis setting, not per analysis case.
 - The old form is still read as is (backward compatible) and is not rewritten by `fune fmt`. It cannot be written together with `[sequences.default]` (check error).
   Writing `default` with `fune sequence set default …` migrates it to `[sequences.default]` and removes `[[sequence]]`.
-- `anchor` puts the start of the sequence at an eclipse event: `from` is `eclipse_exit` (sunlit again after an eclipse) or `eclipse_entry`, and `offset` (a time; negative means before; default 0).
+- `anchor` puts the start of the sequence at an eclipse event: `from` is `eclipse_exit` (sunlit again after an eclipse) or `eclipse_entry`, and `offset` (a time; negative means before; default 0). An eclipse is a drop of the sunlit fraction below 1 in the time series, so for a Moon orbit it includes the Earth's shadow (a lunar eclipse), which can last for hours.
   The sequence starts at the first such event in the analysis span and repeats with its period (the sample step rounds the event). Without `anchor` it starts at the start of the analysis.
   If the event does not occur in the span (for example no eclipse), the sequence starts at the start of the span and the sequence's `checks` carry a warning (`sequence_anchor`).
 - The CLI and the GUI edit them with Ops: `SetSequence` (writes one named sequence in full; `fune sequence set <name> --segments "NOMINAL=76 min,MISSION=10 min" --anchor eclipse_exit --offset "5 min"`),

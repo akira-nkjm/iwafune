@@ -191,3 +191,136 @@ fn shadow_step_follows_the_period() {
         .len();
     assert!((1200..=1202).contains(&n), "{n}");
 }
+
+fn lunar(start: &str, altitude: f64) -> OrbitSpec {
+    let mut o = OrbitSpec::circular_about(
+        CentralBody::Moon,
+        Epoch::parse(start).unwrap(),
+        Qty::from_raw(altitude),
+        Qty::from_raw(1.0),
+        Qty::ZERO,
+    );
+    o.propagator = Propagator::Kepler;
+    o
+}
+
+/// 総月食（2029-06-26、極大 03:23:22 TD、本影食分 1.8436、総食の長さ 101.9 分。NASA の月食カタログ LE2001-2100）の周辺 4 日。
+/// 高度 100 km の月の極軌道が地球の本影に入る時間を、円錐の幾何の手計算の幅と比べる。
+///
+/// 手計算（極大の時刻の暦の値から）: 月の距離 x での本影の半径は `R_u = R_E − x (R_S − R_E)/D`（円錐の頂点に向かって細る）。
+/// 月が影の軸を横切る速さは `v = 月の速さの軸に垂直な成分 − x·(太陽の見かけの角速度)`。
+/// 軌道の半径を `r = R_M + h` とすると、軌道の位置は月の中心から `r` 以内にあるので、本影の中にいる時間は
+/// 軌道がまるごと入る間 `2(R_u − r)/v` 以上、軌道のどこかが入りうる間 `2(R_u + r)/v` 以下（衝突係数 0 の弦。中心を通らない食はこれより短い）。
+#[test]
+fn lunar_eclipse_umbra_time_is_within_the_hand_calculated_bounds() {
+    use sat_astro::constants::{R_EARTH, R_MOON, R_SUN};
+    let o = lunar("2029-06-24T00:00:00Z", 100e3);
+    let r = EclipseSeason::run(&EclipseSeasonInput {
+        orbit: o.clone(),
+        duration: Qty::from_raw(4.0 * 86400.0),
+        step: None,
+        maneuvers: None,
+    })
+    .unwrap();
+    let search = r.parent_shadow.expect("the Moon's parent is the Earth");
+    assert_eq!(search.body, CentralBody::Earth);
+    assert_eq!(search.events.len(), 1);
+    let event = search.longest.clone().unwrap();
+    assert_eq!(
+        event.shadowed_by,
+        vec![CentralBody::Moon, CentralBody::Earth]
+    );
+    // 極大の時刻（TD と UT の差 77 秒は、幅の評価に効かない）が区間に入る
+    let greatest = Epoch::parse("2029-06-26T03:22:00Z").unwrap();
+    assert!(event.start.seconds_since(greatest) < 0.0 && event.end.seconds_since(greatest) > 0.0);
+    // 区間は 1 周より長い（1 周に切らない）
+    assert!(event.duration.value() > o.period_s());
+    // 手計算の幅
+    let x = CentralBody::Moon.position_eci_m(greatest).norm();
+    let ru = R_EARTH - x * (R_SUN - R_EARTH) / AU;
+    let vm = CentralBody::Moon.velocity_eci_m_s(greatest);
+    let axis = CentralBody::Moon.position_eci_m(greatest) / x;
+    let v_perp = (vm - axis * vm.dot(axis)).norm();
+    let v = v_perp - x * core::f64::consts::TAU / (365.25 * 86400.0);
+    let rad = R_MOON + 100e3;
+    let (lower, upper) = (2.0 * (ru - rad) / v, 2.0 * (ru + rad) / v);
+    let t = event.parent_umbra.value();
+    assert!(t >= lower && t <= upper, "{t} not in {lower}..{upper}");
+    // 総食の長さ（月の円盤が丸ごと本影に入る間、NASA の 101.9 分）以上
+    assert!(t >= 101.9 * 60.0, "{t}");
+    // 本影は半影（本影を含む）の一部、蝕の区間は影の全体を含む
+    assert!(event.parent_umbra.value() <= event.parent_shadow.value());
+    assert!(event.parent_shadow.value() <= event.duration.value());
+}
+
+/// 1 年の季節で見つけた月食を、時系列（別の経路）と突き合わせる: 時系列で軌道 1 周より長く続く蝕は月食だけなので、
+/// その区間の数と時刻は、季節の探索の区間（1 周より長いもの）と一致する。
+#[test]
+fn season_events_agree_with_the_timeline() {
+    use sat_astro::attitude::AttitudeLaw;
+    use sat_astro::math::Vec3;
+    use sat_astro::orbit::Trajectory;
+    use sat_astro::timeline::{TimelineSpec, build};
+    let o = lunar("2029-01-01T00:00:00Z", 100e3);
+    let year = 365.0 * 86400.0;
+    let r = EclipseSeason::run(&EclipseSeasonInput {
+        orbit: o.clone(),
+        duration: Qty::from_raw(year),
+        step: Some(Qty::from_raw(30.0 * 86400.0)),
+        maneuvers: None,
+    })
+    .unwrap();
+    let search = r.parent_shadow.unwrap();
+    let long: Vec<_> = search
+        .events
+        .iter()
+        .filter(|e| e.duration.value() > o.period_s())
+        .collect();
+    assert!(!long.is_empty());
+    let sp = TimelineSpec::new(
+        Trajectory::Elements(o.clone()),
+        AttitudeLaw::SunPointing {
+            axis: Vec3::Z,
+            secondary: Vec3::Y,
+        },
+        Qty::from_raw(year),
+        Qty::from_raw(60.0),
+    );
+    let samples = build(&sp).unwrap();
+    // 時系列の、1 周より長く続く蝕の区間
+    let mut runs: Vec<(f64, f64)> = Vec::new();
+    let mut start = None;
+    for s in &samples {
+        match (s.sunlit < 1.0, start) {
+            (true, None) => start = Some(s.t_s),
+            (false, Some(a)) => {
+                if s.t_s - a > o.period_s() {
+                    runs.push((a, s.t_s));
+                }
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(runs.len(), long.len(), "{runs:?}");
+    for (run, e) in runs.iter().zip(&long) {
+        let (a, b) = (e.start.seconds_since(o.epoch), e.end.seconds_since(o.epoch));
+        // 両者の刻み（60 s と 6 s）の分だけずれうる
+        assert!((run.0 - a).abs() <= 60.0 + 6.0, "{run:?} {a} {b}");
+        assert!((run.1 - b).abs() <= 60.0 + 6.0, "{run:?} {a} {b}");
+    }
+}
+
+/// 地球の周回は親が太陽なので、親の影の探索は行わず出力にも出ない。
+#[test]
+fn earth_orbit_has_no_parent_shadow_search() {
+    let r = EclipseSeason::run(&EclipseSeasonInput {
+        orbit: orbit(),
+        duration: Qty::from_raw(10.0 * 86400.0),
+        step: None,
+        maneuvers: None,
+    })
+    .unwrap();
+    assert!(r.parent_shadow.is_none());
+    assert!(!serde_json::to_string(&r).unwrap().contains("parent_shadow"));
+}
