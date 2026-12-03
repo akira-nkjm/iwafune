@@ -3,26 +3,18 @@
 //! （ローカルのカタログは、品が 1 つも無いときだけ。ファイルを残して出所だけ外すと品が読めなくなるため）。
 //! 取得と catalog.lock は `fune catalog fetch`（service の `shared_catalog`）の仕事で、ここでは触らない。
 
+use super::ids::{Record, found};
+use super::removal::{Removal, refuse};
 use crate::error::OpError;
-use crate::op::Op;
 use fune_model::Design;
-use fune_model::design::{CatalogSource, RefSite, Referent};
+use fune_model::design::CatalogSource;
 use fune_model::id::{clash, validate_entity_id};
 use fune_model::path::split_catalog_ref;
 use fune_store::Edits;
 use fune_store::layout::parse_local_catalog_path;
 use fune_store::write::project::{add_catalog_source, remove_catalog_source};
 
-pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    match op {
-        Op::AddCatalogSource { name, git, rev } => add(edits, design, name, git, rev.as_deref()),
-        Op::AddLocalCatalog { name, path } => add_local(edits, design, name, path),
-        Op::RemoveCatalogSource { name } => remove(edits, design, name),
-        _ => Err(OpError::invalid("Not a catalog source op")),
-    }
-}
-
-fn add(
+pub(super) fn add(
     edits: &mut Edits,
     design: &Design,
     name: &str,
@@ -62,7 +54,12 @@ fn new_catalog_name(design: &Design, name: &str) -> Result<(), OpError> {
 
 /// このプロジェクトの中のカタログを足す。置き場所の読み方（規則・予約された場所・ほかのカタログとの入れ子）は
 /// `fune_store::layout::parse_local_catalog_path`。ディレクトリは作らない（品を足すとき作られる）。
-fn add_local(edits: &mut Edits, design: &Design, name: &str, path: &str) -> Result<(), OpError> {
+pub(super) fn add_local(
+    edits: &mut Edits,
+    design: &Design,
+    name: &str,
+    path: &str,
+) -> Result<(), OpError> {
     new_catalog_name(design, name)?;
     let path = parse_local_catalog_path(design, path).map_err(OpError::invalid)?;
     let source = CatalogSource {
@@ -74,10 +71,12 @@ fn add_local(edits: &mut Edits, design: &Design, name: &str, path: &str) -> Resu
     Ok(add_catalog_source(edits, &source)?)
 }
 
-fn remove(edits: &mut Edits, design: &Design, name: &str) -> Result<(), OpError> {
-    let Some(source) = design.project.catalogs.iter().find(|c| c.name == name) else {
-        return Err(OpError::not_found(format!("Catalog `{name}`")));
-    };
+pub(super) fn remove(edits: &mut Edits, design: &Design, name: &str) -> Result<(), OpError> {
+    let source = found(
+        design.project.catalogs.iter().find(|c| c.name == name),
+        Record::Catalog,
+        name,
+    )?;
     if let Some(dir) = source.local_dir() {
         let items = design
             .catalog
@@ -91,32 +90,7 @@ fn remove(edits: &mut Edits, design: &Design, name: &str) -> Result<(), OpError>
             )));
         }
     }
-    let users = users(design.references(Referent::CatalogSource(name)));
-    if !users.is_empty() {
-        return Err(OpError::invalid(format!(
-            "Items of catalog `{name}` are used by {} so it cannot be removed. Re-point or delete the users first",
-            users.join(", ")
-        )));
-    }
+    refuse(design, Removal::CatalogSource, name)?;
     remove_catalog_source(edits, name)?;
     Ok(())
-}
-
-/// 品を使っているものの呼び名（重ねない。部品は `catalog` と `candidates` の両方に書いていても 1 つ）。
-fn users(sites: Vec<RefSite>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for site in sites {
-        let text = match site {
-            RefSite::PartCatalog { part } | RefSite::PartCandidate { part } => {
-                format!("part {part}")
-            }
-            RefSite::HarnessWire { harness } => format!("harness {harness}"),
-            RefSite::LaunchSelection { which } => format!("conditions.launch.{which}"),
-            _ => continue,
-        };
-        if !out.contains(&text) {
-            out.push(text);
-        }
-    }
-    out
 }
