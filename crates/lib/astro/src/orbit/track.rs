@@ -43,12 +43,24 @@ impl OrbitSpec {
     /// 積分して表にする（解析的な伝播は格子を使わない）。格子の点は `step_offsets(span_s, 格子の刻み)` なので、
     /// 刻みが `max_grid_s` の整数倍のサンプルの時刻は格子の点に重なる。
     pub fn track(&self, span_s: f64, max_grid_s: f64) -> Result<OrbitTrack, AstroError> {
+        self.track_over(0.0..span_s, max_grid_s)
+    }
+
+    /// 任意の期間の軌道の表を作る。時刻は元期から測る。
+    pub fn track_over(
+        &self,
+        span: std::ops::Range<f64>,
+        max_grid_s: f64,
+    ) -> Result<OrbitTrack, AstroError> {
         match &self.propagator {
             Propagator::Kepler | Propagator::J2 => Ok(OrbitTrack {
                 kind: Kind::Analytic(Analytic::new(self)?),
             }),
             Propagator::Numerical { .. } => {
-                let t = step_offsets(span_s, max_grid_s);
+                let t: Vec<_> = step_offsets(span.end - span.start, max_grid_s)
+                    .into_iter()
+                    .map(|t| span.start + t)
+                    .collect();
                 let s = self.states_at(&t)?;
                 Ok(OrbitTrack {
                     kind: Kind::Table { t, s },

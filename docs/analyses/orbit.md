@@ -119,6 +119,8 @@ A case's `beta` override (element orbits only) replaces the RAAN at the epoch so
 
 Time-series analyses share one grid description, `OrbitSampling` (orbit, span, step, optional beta), with defaults in `analysis::spec::sampling`. The grid $0,\Delta t,2\Delta t,\dots$ always ends exactly at the span.
 
+The timeline adds samples around the central body and parent shadow contacts. Orbit-state sampling and ground station searches continue to use the base grid.
+
 | Sampling | Span | Step $\Delta t$ |
 |---|---|---|
 | Series (the usual case) | Orbit count (default 3) times the period $P$; one-off orbits use the whole span | $\max(30\ \mathrm{s},P/200)$ |
@@ -248,15 +250,13 @@ How the beta angle and the time in umbra and penumbra change over the mission, a
 
 On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored). The per-date table counts the shadow of the central body only; the shadow of the central body's parent (the Earth for a Moon orbit) is searched separately, below. An Earth orbit has no parent shadow (its parent is the Sun, which casts none), and the Moon's shadow on an Earth orbiter is not counted.
 
-The season is sampled at $\Delta t$ from 0 to $T$. On each date $\beta$ comes from (4) with the orbit in effect (the orbit history of `propulsion.maneuvers` when maneuvers are propagated), and one revolution is propagated at a step $\max(5\ \mathrm{s},P/1200)$ with $f$ from (3) at each point.
-At the sample times $t_j$ of the revolution, $I_j$ is 1 in the selected shadow state and 0 otherwise, the sums are trapezoidal, and $P$ is the Kepler period:
+The season is sampled at $\Delta t$ from 0 to $T$. On each date, $\beta$ comes from (4) using the orbit in effect. The in-orbit search scans the signed disc-overlap margins from (3) and refines their extrema and contacts. The nominal scan interval is $\max(5\ \mathrm{s},P/1200)$, reduced for a fast periapsis. Bisection narrows each contact to a 1 µs time bracket.
 
 ```math
-T_I=P\,\frac{\sum_j(t_{j+1}-t_j)(I_j+I_{j+1})/2}{t_N-t_0},\qquad
-T_\mathrm{eclipse}=T_\mathrm{umbra}+T_\mathrm{penumbra}\tag{6}
+T_\mathrm{eclipse}=\sum_i (t_{\mathrm{out},i}-t_{\mathrm{in},i})=T_\mathrm{umbra}+T_\mathrm{penumbra}\tag{6}
 ```
 
-Umbra is the state $f\le0$ and penumbra is $0<f<1$ (including the annular case). The longest eclipse, the smallest $\beta$ and the largest $\beta$ are chosen among the dates (ties take the first), and the eclipse-free duration is the trapezoid integral of the no-eclipse indicator over the season grid.
+Umbra is the interval of full occultation. Penumbra is the interval between the outer contacts less the umbra, including annular cases. The longest eclipse and the beta extrema are selected across the sampled dates, and eclipse-free duration is the trapezoid integral of the no-eclipse indicator on the season grid.
 
 For a circular orbit of radius $a$ with the Sun fixed, the cylindrical model has the closed form (figure above; Montenbruck and Gill, section 3.4.1):
 
@@ -269,9 +269,9 @@ It is zero for $|\beta|\ge\arcsin(R/a)$. The conical result is 0 to 30 s from th
 **Eclipses by the parent body.** An orbit about a moon (the central body whose parent is not the Sun; `Trajectory::extra_shadow_caster`) also passes through the parent's shadow, for example a lunar eclipse. These events are rare (a few a year) and last hours, so one orbit per date would miss them, and they are not periodic, so they are kept out of the per-date table (and out of `longest` and `max_eclipse_duration`, which the power sizing reads as a repeating eclipse). They are found in two steps:
 
 1. Scan the whole season every 300 s with the geometry only (no orbit). Seen from the central body's centre, the Sun and the parent are disks of angular radii $a$ and $b$ at angular separation $c$, at distances $d_\odot$ and $d_\mathrm{p}$. The shadow reaches a point within the apoapsis radius $r_\mathrm{max}$ of the centre only if the gap $g=c-(a+b)-r_\mathrm{max}(1/d_\mathrm{p}+1/d_\odot)$ is not positive. A scan interval is a candidate when the smaller of its two end gaps is at most the change of the gap over the interval (the smooth gap cannot dip below its end values by more than that). Neighbouring candidates are joined, and each is widened by one orbit period on both sides so that an eclipse by the central body itself that joins the event is complete.
-2. In each window, propagate the orbit at the in-orbit step (as in the table) with the Sun and the parent taken at each sample's own time (the fixed-Sun approximation is not used here), combine the two shadows as the timeline does (`shadow_factors`: the smaller illumination fraction), and cut the samples into runs of continuous eclipse ($\nu<1$). A run that contains any sample shadowed by the parent is an event. Its duration is the number of samples times the step, so it is not limited to one orbit.
+2. In each candidate window, use the same contact search as the timeline with moving Sun and parent positions. Join overlapping or adjacent shadows into continuous eclipses. Report those that include the parent’s shadow and clip them to the season. With propagated maneuvers each candidate window uses the orbit in effect at its start.
 
-The cost is one ephemeris evaluation pair per 300 s of the season plus one orbit propagation per window sample, a few thousand samples per eclipse. An eclipse is missed only if the shadow comes within reach of the orbit for less than one scan interval without the smooth separation $c$ dipping below the candidate bound, which a 300 s step against a relative motion of about 1 km/s (300 km) at a shadow several thousand kilometres wide does not allow. A season that ends inside an eclipse reports the part inside the season. With propagated maneuvers each window uses the orbit in effect at its start.
+The cost includes the geometric scan over the season, orbit propagation in candidate windows and evaluations to refine the contacts.
 
 ### Outputs
 
@@ -281,7 +281,7 @@ The cost is one ephemeris evaluation pair per 300 s of the season plus one orbit
 | `longest`, `max_eclipse_duration` | date, s | The sample with the longest umbra plus penumbra |
 | `beta_min`, `beta_max` | rad | Smallest and largest signed beta, with dates |
 | `eclipse_free_samples`, `eclipse_free_duration` | count, s | Dates with no eclipse, and the estimated eclipse-free time |
-| `step`, `shadow_step`, `fixed_sun_per_orbit` | s | Season step, in-orbit step, and the fixed-Sun approximation flag |
+| `step`, `shadow_step`, `fixed_sun_per_orbit` | s | Season step, nominal in-orbit search interval, and the fixed-Sun approximation flag |
 | `series` | rad, s | Beta, umbra, penumbra against time |
 | `parent_shadow` | — | Only when the central body's parent casts a shadow (a Moon orbit). `body` (the parent), `scan_step`, `windows`, `events`, `longest` |
 | `parent_shadow.events[]` | date, s | `start`, `end`, `duration` (continuous eclipse, can exceed one orbit), `umbra`, `penumbra`, `parent_shadow` and `parent_umbra` (time inside the parent's shadow and umbra), `shadowed_by` (the bodies that shadowed it: the central body and the parent) |
@@ -297,19 +297,19 @@ The 550 km sun-synchronous demo orbit with a mission of 31,557,600 s.
 | Quantity | Equation | Value |
 |---|---|---|
 | $\beta$ range | (4) | 0.281730 rad (2027-06-02) to 0.454015 rad (2028-02-10) |
-| Longest sample | (6) | 2027-05-20T00:00:00Z, $\beta=0.286739$ rad ($16.429^\circ$), 2,100 s of umbra and 20 s of penumbra: 2,120 s, or 35.33 min |
+| Longest sample | (6) | 2027-06-02T00:00:00Z, $\beta=0.281730$ rad, 2099.02 s of umbra and 17.59 s of penumbra, totaling 2116.62 s |
 | $\rho$, $\cos\rho$ | — | $\arcsin(6378137/6928137)=67.016^\circ$, $\sqrt{a^2-R^2}/a=0.390475$ |
-| $\varphi$ | (7) | With $\cos\beta=0.959171$ the argument is $0.390475/0.959171=0.407094$, giving $65.977^\circ$ |
-| $T_\mathrm{cyl}$ | (7) | $P\varphi/180^\circ=2103.6$ s with $P=5738.99$ s |
-| Umbra, umbra plus penumbra | (7) | With the Sun's angular radius $\alpha=0.2633^\circ$ (at 1.012 AU) the umbra ends at $\rho-\alpha$ and the penumbra at $\rho+\alpha$. Replacing $\rho$ gives 2094.8 s and 2112.4 s |
+| $\varphi$ | (7) | With $\cos\beta=0.960575$ the argument is $0.390475/0.960575=0.406501$, giving $66.015^\circ$ |
+| $T_\mathrm{cyl}$ | (7) | $P\varphi/180^\circ=2104.8$ s with $P=5738.99$ s |
+| Umbra, umbra plus penumbra | (7) | With the Sun's angular radius $\alpha=0.2633^\circ$ (at 1.012 AU) the umbra ends at $\rho-\alpha$ and the penumbra at $\rho+\alpha$. Replacing $\rho$ gives 2096.0 s and 2113.6 s |
 
-The program's 2,100 s and 2,120 s agree with these within the 5 s grid, since each boundary is placed to the nearest sample.
+The hand calculation uses a fixed circular orbit and an approximate solar angular radius. It differs by about 3 s from the contacts of (3) on the propagated orbit.
 
 ### Limits
 
 - The parent's shadow is a sphere of the parent's mean equatorial radius with no atmosphere enlargement (catalogued lunar eclipses use a slightly larger shadow, so their totality is a little longer). Only one extra shadow-casting body is counted; simultaneous occultation by several bodies (the central body's other moons, the Moon's shadow on an Earth orbiter) is not.
 - Eclipses by the parent are not in the per-date table, `longest`, `max_eclipse_duration` or the power sizing's periodic eclipse; they are in `parent_shadow`, and any time-series analysis run on a case whose `epoch` falls in one shows it through the timeline's sunlit fraction.
-- The boundary resolution is the in-orbit step, and the date of the longest eclipse is limited by the season step. Short eclipses and penumbrae can hide between dates, because extremes are chosen among the samples, not searched between them.
+- The in-orbit search assumes that the scan resolves consecutive extrema of the shadow margin. The date of the longest eclipse is limited by the season step.
 - The integration window uses the Kepler period $P$. With $J_2$, the secular change in mean anomaly shifts the time for one revolution by a few seconds at 550 km, so the window can differ from a full revolution by that amount.
 
 ### Verification and source

@@ -119,9 +119,9 @@ fn energy_balance_shows_dod_per_case_against_the_limit() {
         assert!((b.fill - dod / (0.3 * 1.5)).abs() < 1e-9);
         assert_eq!(b.verdict, Some(sat_analysis::spec::Verdict::Ok));
     }
-    // 判定と同じ運用の値: DOWNLINK は最長継続時間で評価した 17.0 %（連続なら 100 %。#491 ヒーターの増分で 15.1 % から増えた）
+    // 判定と同じ運用の値: DOWNLINK は最長継続時間で評価した 17.1 %（蝕の境界を解像する前は 17.0 %。連続なら 100 %）
     let downlink = bars.iter().find(|b| b.key == "DOWNLINK").unwrap();
-    assert_eq!(downlink.value.as_ref().unwrap().display, "17.0 %");
+    assert_eq!(downlink.value.as_ref().unwrap().display, "17.1 %");
     assert_eq!(downlink.label.label, "Downlink");
 }
 
@@ -161,16 +161,16 @@ fn sizing_compares_current_with_required() {
     let o = of(&page, "power.sizing");
     assert_eq!(bar_keys(o), ["area", "capacity"]);
     let bars = &o.chart.as_ref().unwrap().bars;
-    // デモ: 設計 2990 cm² / 必要 1602 cm²、設計 45.0 Wh / 必要 27.1 Wh（判定の文と同じ）。
+    // デモ: 設計 2990 cm² / 必要 1607 cm²、設計 45.0 Wh / 必要 27.4 Wh（判定の文と同じ）。
     // #424 部品どうしの影で発電が下がるので、必要な面積と容量が増えた（1295 → 1375 cm²、22.9 → 23.8 Wh）
-    // #491 ヒーターの電力を上げた分の負荷で、さらに増えた（1375 → 1602 cm²、23.8 → 27.1 Wh）
+    // #491 ヒーターの負荷で増え、#563 で最悪日と蝕での充放電を詰めた（1602 → 1607 cm²、27.1 → 27.4 Wh）
     assert_eq!(bars[0].value.as_ref().unwrap().display, "2990 cm²");
     assert_eq!(
         bars[0].reference.as_ref().unwrap().value.display,
-        "1602 cm²"
+        "1607 cm²"
     );
     assert_eq!(bars[1].value.as_ref().unwrap().display, "45.0 Wh");
-    assert_eq!(bars[1].reference.as_ref().unwrap().value.display, "27.1 Wh");
+    assert_eq!(bars[1].reference.as_ref().unwrap().value.display, "27.4 Wh");
     let ratio: f64 = 2990.0 / 1295.0;
     assert!((bars[0].fill - (ratio / 1.5).min(1.0)).abs() < 1e-3);
     assert_eq!(bars[0].reference.as_ref().unwrap().label.label, "必要");
