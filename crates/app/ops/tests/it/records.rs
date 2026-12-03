@@ -204,6 +204,7 @@ fn every_op_has_a_cli_form() {
             label: None,
             description: None,
             copy_from: None,
+            fill: None,
         },
         Op::RemoveMode { id: "M".into() },
         Op::RenameMode {

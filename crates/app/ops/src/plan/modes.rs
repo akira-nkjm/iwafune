@@ -14,23 +14,30 @@ use fune_store::Edits;
 use fune_store::layout;
 use fune_store::write::{entities, project::set_mode_order, refs, sequences};
 
-/// モードを足す（`copy_from` があればその表・最長継続時間・時刻の指定を写す）。
+/// モードを足す（`copy_from` があればその表・最長継続時間・時刻の指定を写す。`fill` があれば、語彙にその状態がある部品に
+/// その状態を入れる）。どちらも無ければ表は空で、全部の部品が未指定になる（未指定は 0 W とは数えない）。
 pub(super) fn create(
     edits: &mut Edits,
     design: &Design,
     id: &str,
-    label: &Option<String>,
-    description: &Option<String>,
+    (label, description): (&Option<String>, &Option<String>),
     copy_from: Option<&str>,
+    fill: Option<&str>,
 ) -> Result<(), OpError> {
     new_id(design, Record::Mode, id)?;
-    let states = match copy_from {
-        Some(src) => design
+    if copy_from.is_some() && fill.is_some() {
+        return Err(OpError::invalid(
+            "Give at most one of --from (copy a mode) and --fill (one state for every part)",
+        ));
+    }
+    let states = match (copy_from, fill) {
+        (Some(src), _) => design
             .modes
             .get(src)
             .map(|m| m.states.clone())
             .ok_or_else(|| OpError::not_found(format!("Source mode `{src}`")))?,
-        None => Default::default(),
+        (None, Some(state)) => filled_states(design, state)?,
+        (None, None) => Default::default(),
     };
     let source = copy_from.and_then(|src| design.modes.get(src));
     let mode = Mode {
@@ -51,6 +58,25 @@ pub(super) fn create(
         set_mode_order(edits, &order)?;
     }
     Ok(())
+}
+
+/// 語彙に `state` がある部品の全部に `state`（時間割合なし）を割り当てた表。どの部品にも無い状態名は打ち間違いとして断る。
+fn filled_states(
+    design: &Design,
+    state: &str,
+) -> Result<std::collections::BTreeMap<Id<fune_model::design::Part>, StateAssign>, OpError> {
+    let table: std::collections::BTreeMap<_, _> = design
+        .parts
+        .values()
+        .filter(|p| design.part_states(p).iter().any(|s| s == state))
+        .map(|p| (p.id.clone(), StateAssign::new(state)))
+        .collect();
+    if table.is_empty() {
+        return Err(OpError::invalid(format!(
+            "No part has the state `{state}` in its kind, so --fill {state} would fill nothing"
+        )));
+    }
+    Ok(table)
 }
 
 pub(super) fn remove(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {

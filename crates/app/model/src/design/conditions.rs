@@ -336,7 +336,7 @@ pub struct GroundLinkSettings {
     /// 受信系の雑音温度
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noise_temperature: Option<Quantity>,
-    /// G/T（dB/K。sat-units は `dB/K` を式にできないので単位は `dB` と書く）
+    /// G/T（単位は `dB/K`。`dB` と書いたファイルも読める。換算は同じ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub g_over_t: Option<Quantity>,
     /// アップリンクの送信電力

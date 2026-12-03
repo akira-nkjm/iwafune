@@ -109,6 +109,7 @@ fn mode_edits_preserve_display_order() {
                 label: None,
                 description: None,
                 copy_from: Some("NOMINAL".into()),
+                fill: None,
             },
         ],
     )
@@ -183,9 +184,52 @@ fn create_mode_without_order_keeps_it_omitted() {
             label: None,
             description: None,
             copy_from: None,
+            fill: None,
         }],
     )
     .unwrap();
     assert!(result.design.project.modes.is_none());
     assert!(result.changes.iter().all(|c| c.path != "fune.toml"));
+}
+
+fn create_mode(copy_from: Option<&str>, fill: Option<&str>) -> Op {
+    Op::CreateMode {
+        id: "STANDBY".into(),
+        label: None,
+        description: None,
+        copy_from: copy_from.map(Into::into),
+        fill: fill.map(Into::into),
+    }
+}
+
+/// `fill` は語彙にその状態がある部品の全部に入れる。時間割合は付けない。`fill` なしは今までどおり空の表（未指定）。
+/// `from` との併用と、どの部品にも無い状態名は断る。コマンドに戻すと `--fill` が付く。
+#[test]
+fn creating_a_mode_can_fill_every_part_with_one_state() {
+    let snap = snapshot();
+    let with = |op: Op| plan(&snap, &[op]).unwrap().design.modes["STANDBY"].clone();
+    let empty = with(create_mode(None, None));
+    assert!(empty.states.is_empty());
+    let filled = with(create_mode(None, Some("off")));
+    let wanted: Vec<_> = snap
+        .design
+        .parts
+        .values()
+        .filter(|p| snap.design.part_states(p).iter().any(|s| s == "off"))
+        .map(|p| p.id.to_string())
+        .collect();
+    assert!(!wanted.is_empty());
+    let got: Vec<_> = filled.states.keys().map(|k| k.to_string()).collect();
+    assert_eq!(got, wanted);
+    assert!(
+        filled
+            .states
+            .values()
+            .all(|a| a.state == "off" && a.duty.is_empty())
+    );
+    assert!(plan(&snap, &[create_mode(Some("NOMINAL"), Some("off"))]).is_err());
+    assert!(plan(&snap, &[create_mode(None, Some("no_such_state"))]).is_err());
+    let cli = to_cli(&create_mode(None, Some("off")));
+    assert_eq!(cli.len(), 1);
+    assert!(cli[0].contains("--fill off"), "{cli:?}");
 }

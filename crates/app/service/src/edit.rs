@@ -81,7 +81,7 @@ pub use phase::{
     case_epoch_op, case_phase_op, copy_orbit_op, phase_field_op, phase_op, unset_law_op,
     unset_orbit_op,
 };
-pub use place::{place_body, place_body_op, place_op, rotation_from_text};
+pub use place::{place_body, place_body_mounted_op, place_body_op, place_op, rotation_from_text};
 pub use project::project_field_op;
 pub use requirement::requirement_op;
 pub use sun_distance::case_from_sun_distance_op;

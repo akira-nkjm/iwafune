@@ -99,3 +99,40 @@ fn root_placement_matches_cli() {
     let cfg = std::fs::read_to_string(http_root.join("configurations/SHIFTED.toml")).unwrap();
     assert!(cfg.contains("[pose.BUS_FRAME]"), "{cfg}");
 }
+
+/// 取付の付け替えと機体座標の配置を 1 つにする（`--on … --body-pos …`・`POST /parts/{id}/place_body` の `on`）: 付け替え →
+/// 機体座標の配置の 2 段と、CLI も HTTP もバイト単位で同じファイルになる。形態の中では取付を変えられない。
+#[test]
+fn remount_with_body_position_matches_two_steps_and_http() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t1, one) = demo_copy();
+    let (_t2, two) = demo_copy();
+    let (_t3, http) = demo_copy();
+    run_cli(
+        &one,
+        &[
+            "part",
+            "place",
+            "RW_X",
+            "--on",
+            "PANEL_MZ",
+            "--body-pos",
+            "10 20 30 mm",
+        ],
+    );
+    run_cli(&two, &["part", "place", "RW_X", "--on", "PANEL_MZ"]);
+    run_cli(
+        &two,
+        &["part", "place", "RW_X", "--body-pos", "10 20 30 mm"],
+    );
+    assert_same_files(&one, &two, "--on --body-pos = two steps");
+    post_json(
+        &rt,
+        &http,
+        "/api/v1/parts/RW_X/place_body",
+        json!({ "on": "PANEL_MZ", "position": { "x": 10.0, "y": 20.0, "z": 30.0, "unit": "mm" } }),
+    );
+    assert_same_files(&one, &http, "place_body with on");
+    let text = std::fs::read_to_string(http.join("parts/aocs/RW/RW_X.toml")).unwrap();
+    assert!(text.contains("z = 213.0"), "{text}");
+}
