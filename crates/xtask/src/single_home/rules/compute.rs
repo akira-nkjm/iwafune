@@ -273,7 +273,7 @@ pub(in crate::single_home) const RULES: &[Rule] = &[
     ),
     (
         "SUNLIT_THRESHOLD: f64",
-        &["crates/lib/analysis/src/spec.rs"],
+        &["crates/lib/astro/src/timeline/eclipses.rs"],
         "the sunlit threshold",
     ),
     (

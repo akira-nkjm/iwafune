@@ -362,9 +362,9 @@ Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_im
 | $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(4.3306\times10^{-4})^2+(3.3475\times10^{-4})^2}$ | (6) | $1.9683\times10^{-9}$ N·m (program $1.96826\times10^{-9}$) |
 | Largest term (residual magnetic), peak | | $8.39\times10^{-7}$ N·m |
-| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0080550663, 0.0011382686, 0.0006262517 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0080550663-0.0011382686}{0.0006262517}\times5738.992815=11.0448\times5738.99$ | (9) | 63385.8 s, 11.04 orbits |
-| Unloads per day $86400/63385.8$, cyclic share of the capacity | (9) | 1.3631, 14.1 % |
+| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0080550255, 0.0011383476, 0.0006262679 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0080550255-0.0011383476}{0.0006262679}\times5738.992815=11.0443\times5738.99$ | (9) | 63383.0 s, 11.04 orbits |
+| Unloads per day $86400/63383.0$, cyclic share of the capacity | (9) | 1.3631, 14.1 % |
 | `first_saturation`, wheel torque margin | | null, 1527 (utilisation 0.065 %) |
 
 The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 99.3 % of the secular direction on one wheel axis.

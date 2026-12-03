@@ -152,18 +152,18 @@ A node's range of each kind (storage, operating, performance) is the intersectio
 
 ### Worked example
 
-Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo writes 0.5 W/K per mount and 0.002 m² per mounted pair. In `cold` (mode `SAFE`, 1322 W/m², albedo 0.25, infrared 216 W/m², β 0°, Sun pointing, 550 km) every case converged in 5 Newton iterations. `BAT` (3 W) is regulated at 293.15 K with neighbours `BUS` 271.55042 K and `PANEL_MZ` 268.63878 K. `PANEL_PZ` at $T=272.15895$ K has one surface (0.0226 m², $\epsilon=0.85$, $e=1$).
+Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo writes 0.5 W/K per mount and 0.002 m² per mounted pair. In `cold` (mode `SAFE`, 1322 W/m², albedo 0.25, infrared 216 W/m², β 0°, Sun pointing, 550 km) the Newton solver finds the steady equilibrium. `BAT` (3 W) is regulated at 293.15 K with neighbours `BUS` 271.48840 K and `PANEL_MZ` 268.58095 K. `PANEL_PZ` at $T=272.15207$ K has one surface (0.0226 m², $\epsilon=0.85$, $e=1$).
 
 | Quantity | Equation | Value |
 |---|---|---|
-| `BAT` conduction to `BUS`, `PANEL_MZ`: $0.05\,(271.55042-293.15)$, $0.03\,(268.63878-293.15)$ | (1) | −1.07998, −0.73534 W |
-| `BAT` radiation to `BUS`: $\sigma\cdot0.002\,(271.55042^4-293.15^4)$ | (1) | −0.22087 W |
-| `BAT` sum, so the heater supplies | (1) | 2.03619 W (program 2.036190585 W, duty 0.678730195) |
-| `PANEL_PZ` conduction to `CAM`, `BUS` | (1) | +4.955258, −0.304264 W |
-| `PANEL_PZ` radiation to `BUS`, `CAM`; enclosure radiation | (1) | +0.003566, +0.129375 W |
-| `PANEL_PZ` radiation to space: $0.85\,\sigma\cdot0.0226\,(T^4-3^4)$ | (1) | −5.976261 W |
+| `BAT` conduction to `BUS`, `PANEL_MZ`: $0.05\,(271.48840-293.15)$, $0.03\,(268.58095-293.15)$ | (1) | −1.08308, −0.73707 W |
+| `BAT` radiation to `BUS`: $\sigma\cdot0.002\,(271.48840^4-293.15^4)$ | (1) | −0.22144 W |
+| `BAT` sum, so the heater supplies | (1) | 2.04159 W (program 2.041589526 W, duty 0.680529842) |
+| `PANEL_PZ` conduction to `CAM`, `BUS` | (1) | +4.989642, −0.331836 W |
+| `PANEL_PZ` radiation to `BUS`, `CAM`; enclosure radiation | (1) | +0.003129, +0.122396 W |
+| `PANEL_PZ` radiation to space: $0.85\,\sigma\cdot0.0226\,(T^4-3^4)$ | (1) | −5.975657 W |
 | `PANEL_PZ` absorbed external heat, and sum of all terms | (2) | +1.192327 W, 0.000000 W |
-| `CAM` in `hot`: $287.455044-278.15-5$ ($u=5$ K) | (4) | 4.305044 K, `warning` (below 5 K) |
+| `CAM` in `hot`: $287.468467-278.15-5$ ($u=5$ K) | (4) | 4.318467 K, `warning` (below 5 K) |
 
 ### Limits
 
@@ -204,7 +204,7 @@ The network, geometry, optics, environment, dissipation, limits and margins are 
 
 ### Equations
 
-The design passes one heat phase from the selected condition's mode (the library also accepts repeating phases with their own modes and durations, default 86 400 s). Internal heat is constant in each phase. The external heat of equation (2) is evaluated inside the integrator at each trial time from the orbit, Sun, attitude law and eclipse, so it is continuous between output samples. The integrator advances equation (1) with the Dormand–Prince 8(5,3) method (DOP853, Hairer and Wanner) under adaptive error control. The output interval only sets the reporting times and segment boundaries. Each interval is split at phase boundaries and eclipse boundaries, which are found by bisecting the sunlit fraction, so a jump is never read from the wrong side.
+The design passes one heat phase from the selected condition's mode (the library also accepts repeating phases with their own modes and durations, default 86 400 s). Internal heat is constant in each phase. The external heat of equation (2) is evaluated inside the integrator at each trial time from the orbit, Sun, attitude law and eclipse, so it is continuous between output samples. The integrator advances equation (1) with the Dormand–Prince 8(5,3) method (DOP853, Hairer and Wanner) under adaptive error control. The reporting grid includes additional times around the central body and parent shadow contacts. The integration splits at phase changes and at the contacts located by the same geometric search as the season analysis.
 
 **Thermostats.** Heaters are bang-bang with hysteresis, and the mode is read per phase. An enabled thermostat switches on when its node falls to $T_{\mathrm{on}}$ and off when it rises to $T_{\mathrm{off}}$, and keeps its state in between. A heater whose node starts below $T_{\mathrm{on}}$ starts on, and inside the dead band it starts off. After each accepted step the event margin ($T_{\mathrm{off}}-T_i$ for an on heater, $T_i-T_{\mathrm{on}}$ for an off one) is tested, the crossing is located by bisection on the dense output, and the integration restarts from the switched state.
 
@@ -235,26 +235,26 @@ Range checks use (4) with the extrema of the sampled series, and the range selec
 | `range_low:<node>:<kind>` | $M_{\mathrm{low}}$ (4) | $<0$ | $<b$ |
 | `range_high:<node>:<kind>` | $M_{\mathrm{high}}$ (4) | $<0$ | $<b$ |
 | `heater:<part>` | Last-cycle duty | Saturated: enabled at the end, no off interval in the last cycle, on for some time, node's maximum stays below $T_{\mathrm{on}}$ | Last-cycle duty $>0.8$ |
-| `shadow_loss` | As in the steady analysis, simple average over the samples | — | $>2\,\%$ |
+| `shadow_loss` | As in the steady analysis, time-weighted using the actual sample intervals | — | $>2\,\%$ |
 | `plate_step:<part>` | Smallest cell time constant $C_i/\sum_jG_{ij}$ (conduction only) of a split plate | — | $<0.1\,\Delta t_{\mathrm{out}}$ (many small explicit steps) |
 
 The design warnings for the modes apply as well.
 
 ### Worked example
 
-Run `fune -C <copy of fixtures/demo-6u> analyze thermal.transient --json`. The demo selects `hot_imaging` (condition `hot`, mode `MISSION`), starts all nodes at 293.15 K and runs 5 orbits of 5738.99 s sampled every 30 s. The final time is 28694.964075 s with 958 samples including the end point. The integrator used 977 smooth segments, 1230 accepted and 68 rejected steps, 16 heater events and 16618 right-hand-side evaluations.
+Run `fune -C <copy of fixtures/demo-6u> analyze thermal.transient --json`. The demo selects `hot_imaging` (condition `hot`, mode `MISSION`), starts all nodes at 293.15 K and propagates the 5738.99 s orbit through 28694.964075 s. The 30 s reporting grid includes additional samples around the eclipse contacts.
 
 | Quantity | Equation | Value |
 |---|---|---|
 | `HTR_BAT` (capacity 3 W) switch count | | 17 |
-| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3483121993, 0.3611319628 |
-| `HTR_BAT` mean power: $3\times0.3483121993$ | (5) | 1.044936598 W |
+| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3483121605, 0.3611318339 |
+| `HTR_BAT` mean power: $3\times0.3483121605$ | (5) | 1.044936482 W |
 | `CAM` sampled maximum | | 297.541419 K at 2640 s |
 | `CAM` upper-side margin: $303.15-297.541419-5$ (performance ceiling 303.15 K, $u=5$ K) | (4) | 0.608581 K, a `warning` (raw `margin_high` 5.608581 K) |
 
 ### Limits
 
-- Output samples can miss a thermal peak between reporting times. The eclipse boundary search compares only the two end samples, so a brief eclipse inside one output interval is missed, and a heater crossing followed by a return inside one step is missed.
+- Output samples can miss a thermal peak between reporting times. A heater crossing followed by a return inside one integration step can also be missed.
 - There is no implicit integrator, so strong links to small capacities and finely subdivided plates force very small steps.
 - A saturated thermostat cannot hold its band.
 - The thermostat's thermal duty is not fed back to the electrical budget.

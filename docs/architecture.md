@@ -394,12 +394,12 @@ The physics and mathematics building blocks that analyses use are in sat-astro, 
 | `orbit` | Orbital elements, propagation (Kepler, the secular term of J2, numerical integration of force models), sun-synchronous inclination, β angle. Central bodies are the Earth, Moon, Sun and planets |
 | `ephem` | Positions of the Sun, Moon and planets. Analytical expressions (a truncated VSOP87A for the Sun, Meeus for the Moon, Standish's tables for planets) and, if registered, JPL DE440 |
 | `force` | Gravity field (EGM96, up to degree 70; coefficients embedded), third bodies, solar radiation pressure, atmospheric drag, solid tides, relativistic corrections |
-| `shadow` | Shadows (cylindrical and conical). Eclipse determination is only here |
+| `shadow` | Cylindrical and conical shadow geometry and contact search, shared by the timeline and eclipse season |
 | `earth`, `time` | ECI ⇄ ECEF, geodetic coordinates, precession, epoch and sidereal time |
 | `geomag`, `atmosphere` | Geomagnetism (tilted dipole, spherical-harmonic Gauss models, McIlwain's L and B/B₀), atmospheric density (exponential atmosphere, NRLMSISE-00), daily tables of space weather (F10.7, Ap) |
 | `radiation` | The AP-8 and AE-8 trapped-particle maps, the field each map is paired with, the position as (L, B/B₀), and the SHIELDOSE-2 shielding tables; the data are received as bytes and registered once per process |
 | `ground` | Ground station elevation angle, pass detection, ground track |
-| `attitude`, `illumination`, `timeline` | Attitude laws (sun pointing, nadir pointing, body pointing, inertial fixed), solar incidence on faces, time series on orbit |
+| `attitude`, `illumination`, `timeline` | Attitude laws (sun pointing, nadir pointing, body pointing, inertial fixed), solar incidence on faces, time series with extra samples at eclipse contacts |
 | `view_factor` | View factors between rectangles (closed forms and a numerical integration with occlusion). The only home of view factors |
 | `math`, `constants`, `body`, `kepler`, `state` | Vectors, matrices, quaternions and the eigen and linear solvers; physical and celestial constants; the shared state and body types |
 | `rocket`, `transfer` | The rocket equation (propellant ⇄ ΔV and burn time), ΔV of orbit transfers (two-burn at perigee and apogee, and Hohmann; plane change; bi-elliptic; Edelbaum's low thrust; Robbins' approximation of finite-burn loss) |

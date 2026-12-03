@@ -13,7 +13,7 @@ use crate::thermal::environment::ResolvedEnvironment;
 use crate::thermal::network::Compiled;
 use sat_astro::math::Vec3;
 use sat_astro::orbit::semi_major_axis_from_altitude;
-use sat_astro::timeline::{TimelineSample, TimelineSpec};
+use sat_astro::timeline::{TimelineSample, TimelineSpec, time_mean};
 use sat_units::typed::{Fraction, Power, Qty};
 
 /// 節点ごとの外部入熱 [W] と、影を数えたときの面の日照割合の報告。
@@ -92,20 +92,15 @@ pub(crate) fn shadow_loss_check(report: &ShadowingReport, key: &str) -> Option<C
     ))
 }
 
-/// 時系列のサンプル（日照中のもの）の太陽方向についての、面の日照割合の報告（影の損失はサンプルの単純平均）。
+/// 時系列のサンプル（日照中のもの）の太陽方向についての、面の日照割合の報告（影の損失は時間平均）。
 pub(crate) fn sample_shadowing(
     net: &Compiled,
     env: &ResolvedEnvironment,
     samples: &[TimelineSample],
 ) -> Option<ShadowingReport> {
     let geometry: Vec<Geometry> = samples.iter().map(Geometry::from_sample).collect();
-    shadowing_report(net, env, &geometry, &|v| {
-        if v.is_empty() {
-            0.0
-        } else {
-            v.iter().sum::<f64>() / v.len() as f64
-        }
-    })
+    let times: Vec<_> = samples.iter().map(|s| s.t_s).collect();
+    shadowing_report(net, env, &geometry, &|v| time_mean(&times, v))
 }
 
 /// 時系列の入熱の周回平均 [W]（`crate::spec::orbit_mean`。完全な周回が無ければ全期間の平均）と、影の報告。

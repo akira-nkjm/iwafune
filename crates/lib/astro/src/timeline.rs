@@ -1,10 +1,12 @@
 //! 軌道上の時系列（時刻・位置・速度・太陽方向・日陰・機体姿勢）。
 //! **時系列を使う解析（電源・姿勢・センサ・通信・熱）は、自分でループを書かずにこれを使う。**
 
+mod eclipses;
 mod evaluator;
 pub mod geometry;
 mod orbit_plane;
 
+pub use eclipses::{SUNLIT_THRESHOLD, shadow_scan_step_s};
 pub use evaluator::TimelineEvaluator;
 pub use orbit_plane::{OrbitPlaneTrack, orbit_plane_track};
 
@@ -72,7 +74,6 @@ impl OrbitSampling {
     }
 
     /// サンプルの時刻ごとの位置・速度（β を当てた軌道で伝播する）。姿勢の要らない集計（地磁気の平均など）はこれを使う。
-    /// 時系列（[`build`]）もこれから作る。
     pub fn states(&self) -> Result<Vec<OrbitPoint>, AstroError> {
         let orbit = self.resolved_orbit()?;
         let times = self.times()?;
@@ -194,12 +195,7 @@ impl TimelineSample {
 
 /// 時系列を作る。
 pub fn build(spec: &TimelineSpec) -> Result<Vec<TimelineSample>, AstroError> {
-    Ok(spec
-        .sampling
-        .states()?
-        .iter()
-        .map(|p| sample(spec, p))
-        .collect())
+    TimelineEvaluator::new(spec)?.samples()
 }
 
 /// 1 点のサンプルを作る。
