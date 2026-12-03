@@ -4,7 +4,7 @@
 use super::subdir::{dir_below, file_in_dir, parse_subdir, shared_sub_dir, split_below};
 use super::{FileRole, IGNORED_DIRS, PROJECT_DIRS, RESERVED_DIRS, SHARED_ITEMS_DIR};
 use fune_model::Design;
-use fune_model::design::{CatalogSource, EntityKey, split_catalog_ref};
+use fune_model::design::{CatalogRef, CatalogSource, EntityKey};
 
 /// カタログ品の置き場所。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub enum CatalogLocation {
 
 /// カタログ品の参照（`"local/rw_10mNms"`）→ 置き場所。
 pub fn catalog_location(design: &Design, reference: &str) -> CatalogLocation {
-    let Some((source, id)) = split_catalog_ref(reference) else {
+    let Some((source, id)) = CatalogRef::split(reference) else {
         return CatalogLocation::Unknown;
     };
     match design.project.catalogs.iter().find(|c| c.name == source) {
@@ -29,7 +29,7 @@ pub fn catalog_location(design: &Design, reference: &str) -> CatalogLocation {
                 let base = path.trim_end_matches('/').to_string();
                 let file = design
                     .source_map
-                    .file_of(&EntityKey::Catalog(reference.to_string()))
+                    .file_of(&EntityKey::Catalog(reference.into()))
                     .map_or_else(|| file_in_dir(&base, &[], id), str::to_string);
                 CatalogLocation::Local { file, base }
             }
@@ -45,7 +45,7 @@ pub fn catalog_location(design: &Design, reference: &str) -> CatalogLocation {
 /// 共有カタログの品はキャッシュの `catalog/` からの列。
 pub fn catalog_item_dir(design: &Design, reference: &str) -> Vec<String> {
     let prefix = || -> Option<String> {
-        let (source, _) = split_catalog_ref(reference)?;
+        let (source, _) = CatalogRef::split(reference)?;
         let c: &CatalogSource = design.project.catalogs.iter().find(|c| c.name == source)?;
         match c.local_dir() {
             Some(path) => Some(path.trim_end_matches('/').to_string()),
@@ -54,7 +54,7 @@ pub fn catalog_item_dir(design: &Design, reference: &str) -> Vec<String> {
     };
     dir_below(
         design,
-        &EntityKey::Catalog(reference.to_string()),
+        &EntityKey::Catalog(reference.into()),
         prefix().as_deref(),
     )
 }

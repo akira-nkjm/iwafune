@@ -158,17 +158,17 @@ fn sync_section(
 /// 新しいファイルの見出しと 1 フィールドの書き込みで共通。
 fn field_item(field: &PartField) -> Option<Item> {
     match field {
-        PartField::Label(v)
-        | PartField::Description(v)
-        | PartField::Catalog(v)
-        | PartField::Kind(v) => v.as_deref().map(string),
+        PartField::Label(v) | PartField::Description(v) | PartField::Kind(v) => {
+            v.as_deref().map(string)
+        }
+        PartField::Catalog(v) => v.as_deref().map(string),
         PartField::Redundancy(fune_model::design::Redundancy::None) => None,
         PartField::Redundancy(r) => Some(string(r.as_str())),
         PartField::Count(1) => None,
         PartField::Count(n) => Some(Item::Value(i64::from(*n).into())),
         PartField::Maturity(m) => m.map(|m| string(m.as_str())),
         PartField::Candidates(c) if c.is_empty() => None,
-        PartField::Candidates(c) => Some(strings(c.iter().map(String::as_str))),
+        PartField::Candidates(c) => Some(strings(c.iter().map(|id| id.as_str()))),
     }
 }
 

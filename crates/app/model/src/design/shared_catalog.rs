@@ -3,9 +3,9 @@
 //! lock の型の serde の形がそのままファイルの形（読み書きは fune-store）。fune.toml・lock・キャッシュの突き合わせ
 //! （状態の判定）は [`Design::shared_catalog_statuses`] だけ（検査 `check::catalogs` と service の表示が使う）。
 
+use super::CatalogRef;
 use super::{CatalogSource, Design};
 use crate::enum_text::enum_text;
-use crate::path::split_catalog_ref;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -87,6 +87,19 @@ pub struct SharedCatalogStatus {
 }
 
 impl Design {
+    /// カタログ名の無い品の ID には、最初のローカルカタログの名前を補う。
+    /// 区切りのある不正な参照はそのまま返し、後の検査で元の文字列を示す。
+    pub fn qualify_catalog_ref(&self, text: &str) -> Option<CatalogRef> {
+        if !CatalogRef::is_unqualified(text) {
+            return Some(text.into());
+        }
+        self.project
+            .catalogs
+            .iter()
+            .find(|c| c.local_dir().is_some())
+            .map(|c| CatalogRef::new(&c.name, text))
+    }
+
     /// 共有カタログ（fune.toml の順）の lock とキャッシュの状態。**突き合わせの判定はここだけ。**
     pub fn shared_catalog_statuses(&self) -> Vec<SharedCatalogStatus> {
         self.project
@@ -134,7 +147,7 @@ impl Design {
     /// 出所付きの参照（カタログ品の `lab/rw_18mNms`・出典の `lab/ds_rw`）が共有カタログのものなら、そのカタログ。
     /// このプロジェクトのカタログ（`path = …`）の品・プロジェクトの出典（`/` を含まない ID）は None。
     pub fn shared_catalog_of(&self, reference: &str) -> Option<&CatalogSource> {
-        let (name, _) = split_catalog_ref(reference)?;
+        let (name, _) = CatalogRef::split(reference)?;
         self.project
             .catalogs
             .iter()

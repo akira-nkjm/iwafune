@@ -34,7 +34,7 @@ pub struct Harness {
     pub nets: Vec<Id<Net>>,
     /// 線材（カタログ品）
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wire: Option<String>,
+    pub wire: Option<super::CatalogRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cores: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

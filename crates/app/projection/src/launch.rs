@@ -86,7 +86,7 @@ impl<'a> LaunchValues<'a> {
                 return None;
             };
             self.ctx.note(Target::Catalog {
-                id: c.item.id.clone(),
+                id: c.item.id.to_string(),
                 attr: Some(AttrPath {
                     attr: attr_id.to_owned(),
                     state: None,
@@ -153,7 +153,7 @@ impl<'a> LaunchValues<'a> {
                     return None;
                 };
                 self.ctx.note(Target::Catalog {
-                    id: c.item.id.clone(),
+                    id: c.item.id.to_string(),
                     attr: Some(AttrPath {
                         attr: (*attr_id).to_owned(),
                         state: None,

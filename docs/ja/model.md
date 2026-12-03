@@ -1324,7 +1324,7 @@ bus_voltage = { value = 28.0, unit = "V" }
 | `launch_constraint` | 列挙 | `base_fixed`, `rails`, `tabs`, `fixed`, `free` | `structure.modal_fem`（§5.10）で、インタフェースが衛星をどう支えるか |
 | `launch_constraint_face` | 列挙 | `+x`, `-x`, `+y`, `-y`, `+z`, `-z` | `base_fixed`、`tabs`、`fixed` が拘束する機体の箱の面（`-z` が打ち上げ軸のロンチャ側） |
 
-設計は部品の `catalog` と同じ参照の形（`<catalog>/<id>`。`split_catalog_ref` が読む）で、`conditions/launch.toml` でそれらを選びます。
+設計は部品の `catalog` と同じ参照の形（`<catalog>/<id>`。`fune_model::design::CatalogRef` が読みます）で、`conditions/launch.toml` でそれらを選びます。
 ```toml
 launcher   = "local/lv_alpha"        # item of kind `launcher`
 dispenser  = "local/disp_6u_rs"      # optional; item of kind `dispenser`

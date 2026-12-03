@@ -20,10 +20,10 @@ use std::collections::BTreeMap;
 struct PartDoc {
     label: Option<String>,
     description: Option<String>,
-    catalog: Option<String>,
+    catalog: Option<fune_model::design::CatalogRef>,
     kind: Option<String>,
     #[serde(default)]
-    candidates: Vec<String>,
+    candidates: Vec<fune_model::design::CatalogRef>,
     count: Option<u32>,
     #[serde(default)]
     redundancy: fune_model::design::Redundancy,
@@ -126,7 +126,12 @@ impl Decoder<'_> {
     }
 
     /// カタログ品のファイル 1 つ。`dirs` はカタログのディレクトリからのディレクトリの列（置き場所だけ）。
-    pub(super) fn read_catalog(&mut self, path: &str, reference: &str, dirs: &[String]) -> bool {
+    pub(super) fn read_catalog(
+        &mut self,
+        path: &str,
+        reference: &fune_model::design::CatalogRef,
+        dirs: &[String],
+    ) -> bool {
         let taken = self.design.catalog.contains_key(reference);
         let labels = ("Catalog", &format!("Catalog item `{reference}`")[..]);
         if !self.check_location(path, dirs, labels, taken) {
@@ -137,7 +142,7 @@ impl Decoder<'_> {
         };
         let attr = self.read_attrs(path, doc.attr);
         let item = CatalogItem {
-            id: reference.to_string(),
+            id: reference.clone(),
             kind: Id::new(doc.kind),
             label: doc.label,
             label_en: doc.label_en,
@@ -150,7 +155,7 @@ impl Decoder<'_> {
             attr,
             ports: doc.ports,
         };
-        self.design.catalog.insert(reference.to_string(), item);
+        self.design.catalog.insert(reference.clone(), item);
         true
     }
 
