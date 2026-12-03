@@ -555,6 +555,17 @@ display_unit = "kg/m^3"
 min          = 0.0
 section      = "propulsion"
 
+[propellant_mass]
+label        = "搭載推薬量"
+label_en     = "Loaded propellant"
+description  = "タンクに積む推薬の質量（書くと、推進系のマヌーバの列は乾燥質量 + 書いた搭載量から始まり、各マヌーバがここから推薬を引く。書かなければ、列が必要とする量を積む）"
+type         = "scalar"
+dimension    = "Mass"
+units        = ["kg", "g"]
+display_unit = "g"
+min          = 0.0
+section      = "propulsion"
+
 [tank_volume]
 label        = "タンク容積"
 label_en     = "Tank volume"

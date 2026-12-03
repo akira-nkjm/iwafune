@@ -72,6 +72,7 @@ pub(super) fn input(maneuvers: Vec<ManeuverInput>) -> PropulsionInput {
             volume: Qty::from_raw(1e-3),
             propellant: Some("hydrazine".to_owned()),
             density: Some(Qty::from_raw(1000.0)),
+            loaded: None,
         }],
         thruster_tanks: Default::default(),
         maneuvers,

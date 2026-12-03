@@ -653,7 +653,7 @@ Does the launch configuration meet the mass, stowed envelope and minimum global 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Launch selection | — | — | `conditions.launch.launcher`, `conditions.launch.dispenser`, `conditions.launch.configuration` | Launcher or dispenser required |
-| Mass and growth | $M_i,g_i,M_{\mathrm{prop}}$ | kg, 1, kg | `mass`, `count`, maturity and `budget/policy.toml` `[growth]`, computed loaded propellant | Growth 0 if unmatched, propellant 0 kg without propulsion |
+| Mass and growth | $M_i,g_i,M_{\mathrm{prop}}$ | kg, 1, kg | `mass`, `count`, maturity and `budget/policy.toml` `[growth]`, loaded propellant of `propulsion.propellant` (a written `propellant_mass` if any) | Growth 0 if unmatched, propellant 0 kg without propulsion |
 | Mass capacity | $M_{\mathrm{lim}}$ | kg | `max_payload_mass`, mass budget requirement, applicable `payload_mass_by_c3` | Compared only if a limit or curve exists |
 | Envelope | $L_d,S_d$ | m | `launch_envelope`, part `size` and placements, or root box | Optional limit. Measurable size if judged |
 | Frequency minimum and evidence | $f_{\mathrm{req}},f_d$ | Hz | `min_frequency_lateral`, `min_frequency_axial`, verification requirements, FEM and modal estimate | Optional per direction |

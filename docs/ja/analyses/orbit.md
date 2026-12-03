@@ -360,7 +360,7 @@ $\mathcal B$ は弾道係数（kg/m²）、$\rho$ は密度、$\boldsymbol\omega
 
 状態 $(a,\Omega,\Delta v)$ を Runge–Kutta 法で積分し、近地点高度 $a(1-e)-R$ が $h_\mathrm{entry}$ に達する時刻が寿命です（期間内に再突入しなければ出力されません）。
 $\Delta v_\mathrm{hold}$ は、抗力の進行方向成分を打ち消す ΔV の率 $\dot V_\mathrm{hold}$ を維持期間にわたって積分した値です。幅があるときは $a\le a_0-b$ で $a_0$ へ戻します（瞬時の引き上げで、回数を数えます）。
-推薬が与えられる ΔV は、湿潤質量 $m_0$、使える推薬量 $m_\mathrm p$、比推力 $I_\mathrm{sp}$ で決まります。比推力は、区分が `station_keeping` でスラスタを名指すマヌーバのうち最も低いものを使い、なければスラスタを持つ推薬群がちょうど 1 つの場合のその群を使います（決められなければ `station_keeping_thruster` が警告します）。
+推薬が与えられる ΔV は、湿潤質量 $m_0$（乾燥質量に `propulsion.propellant` で効く搭載量、書いてあれば `propellant_mass` を足した値）、使える推薬量 $m_\mathrm p$、比推力 $I_\mathrm{sp}$ で決まります。比推力は、区分が `station_keeping` でスラスタを名指すマヌーバのうち最も低いものを使い、なければスラスタを持つ推薬群がちょうど 1 つの場合のその群を使います（決められなければ `station_keeping_thruster` が警告します）。
 
 ```math
 \Delta v_\mathrm{avail}=I_\mathrm{sp}\,g_0\ln\frac{m_0}{m_0-m_\mathrm p},\qquad

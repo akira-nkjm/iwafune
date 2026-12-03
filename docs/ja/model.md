@@ -1957,6 +1957,10 @@ arrival   = "2029-09-25T00:00:00Z"
   この順序の「いつ、どの軌道で」は `propulsion.orbit_history` が与えます。数値的に伝播するマヌーバがあるとき、`orbit.eclipse_season`
   （とそれを使う `power.sizing`）は、この履歴から各サンプルの日の軌道を引きます（無ければ最初の軌道を保ちます）。
 - `propulsion.mass_properties` は、推進剤を積んだとき（寿命の始め）と使ったあと（寿命の終わり）の質量と重心を与えます（推進剤は、各タンク部品の重心にある点質量で、各タンクは自分の量を持ちます。下記）。
+- 書いた推薬の搭載量。`propellant_tank` の部品は、任意のスカラー属性 `propellant_mass`（質量。`fune set XE_TANK.propellant_mass "112 g"`、`POST /ops/from_text`。新しい Op はありません）を持てます。書かなければ何も変わらず、タンクの積載量はマヌーバの列が必要とする量（ΔV からマージンと残留割合を含めて逆算した量）です。
+  どれかのタンクに書くと、マヌーバの列は乾燥質量に書いた搭載量を足した質量から始まり、各マヌーバがタンクから推薬を引くので、`propulsion.propellant` はタンクごと・マヌーバごとの使った量と残量を出します（`load_basis`、`fill_ratio`、`used_propellant`、`remaining_propellant`、`residual_propellant`、`usable_surplus`、`surplus_delta_v`、`maneuver_draws`）。
+  このとき `propellant_mass` のないタンクは空として数えます（空にするタンクには `0 kg` を書きます）。推薬が要るのに書いていないタンクは、`propulsion.propellant` が違反 `load_unwritten` にします。書いた搭載量が容量（`tank_volume` × `propellant_density`）を超えれば `tank_volume` の違反、列が使い切る搭載量は違反 `propellant_exhausted` です。
+  `loaded_propellant`、`wet_mass`、質量バジェットの推薬の行、打ち上げ機の確認、`propulsion.mass_properties` は、どれも書いた搭載量を使います。詳しくは[推進系の解析](analyses/propulsion.md)にあります。
 - スラスタがどのタンクから引くか。スラスタ部品（役割 `propulsion_thruster`、または RCS として使う姿勢系の `thruster`）は、任意のテキスト属性 `tank` で、推進剤を引くタンク部品を名指せます
   （`fune set MAIN_ENGINE.tank MAIN_TANK`、`POST /ops/from_text`。値は役割 `propellant_tank` の部品で、たとえば `[attr.tank] value = "MAIN_TANK"`）。名前を変えたタンクは `tank` で書き換えられ、まだ名指されているタンクは削除できません
   （`ref.part`）。`tank` を書かなければ、結果はこれまでとまったく同じです。1 つの推進剤のスラスタの推進剤（`propellant` の名前。§7.7）は、その推進剤のタンクのあいだで体積に応じて共有され、

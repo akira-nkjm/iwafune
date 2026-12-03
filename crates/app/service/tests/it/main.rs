@@ -20,6 +20,7 @@ mod moon_transfer;
 mod net_class;
 mod part_row_judgments;
 mod power_modes;
+mod propellant_load;
 mod propellant_tanks;
 mod report_export;
 mod report_typst;
