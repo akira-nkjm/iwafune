@@ -346,7 +346,7 @@ $|\beta|\ge\arcsin(R/a)$ では 0 です。高度 550 km の軌道では、円�
 | 積分期間、再突入高度 | $T_\mathrm{span}$、$h_\mathrm{entry}$ | s、m | `decay.span`、`decay.reentry_altitude` | 25 ユリウス年、120,000 m |
 | 許容高度低下、維持期間 | $b$、$T_\mathrm{hold}$ | m、s | `decay.band`、`input = "mission_duration"` の要求 | 連続維持、1 ユリウス年 |
 | 廃棄寿命の上限 | $T_\mathrm{max}$ | s | `orbit.decay` の判定基準 `max_lifetime` | 任意 |
-| 推薬、スラスタ | — | kg、s | [推進解析](propulsion.md) | 任意 |
+| 推薬、スラスタ | — | kg、s | [推進解析](propulsion.md)。推進系の部品があってマヌーバがない設計では ΔV を求めません（後述） | 任意 |
 | 日付別の太陽活動 | — | sfu、1 | 導入済みの `space_weather` データセット | プリセットは常に計算 |
 
 ### 式
@@ -403,6 +403,9 @@ T_\mathrm{hold,life}=\frac{\Delta v_\mathrm{avail}}{\Delta v_\mathrm{yr}}\,Y\tag
 | `lifetime_vs_mission` | 最短の寿命（再突入しなければ期間）をミッション期間で割って 1 を引いた値 | — | 最短がミッション期間を下回る場合と、それより短い期間で再突入しない場合 |
 | `propellant_life` | 最短の維持寿命をミッション期間で割って 1 を引いた値 | — | 最短の維持寿命がミッション期間を下回る場合 |
 | `max_lifetime` | $T_\mathrm{max}$ を寿命で割って 1 を引いた値 | 寿命が上限より長い場合 | 上限より短い期間で再突入しない場合 |
+| `station_keeping_unplanned` | — | — | 推進系の部品があってマヌーバがなく、`propellant_mass` を書いていないタンクがある場合 |
+
+抗力の質量 $m$ は、マヌーバの有無にかかわらず部品の乾燥質量で、推薬を含みません。推進系の部品があってマヌーバがない設計でも、マヌーバがないことを理由に止まりません。推薬が与える ΔV はマヌーバから決まるので求めず、`station_keeping_unplanned` がそのことと、タンクに書いた推薬の量（搭載量を書いていないタンクは 0 kg として数えます）を知らせます。搭載量を書いていないタンクがあり、マヌーバもないときは、そのタンクを名指しして警告にし、それ以外は情報です。タンクの搭載量は打ち上げの解析と同じ射影（`LaunchMass`）が読みます。
 
 寿命の判定にはミッション期間が必要で、`max_lifetime` は `dated` があればそれを、なければ `moderate` を使います。近地点が再突入高度以下の場合と、中心天体が地球以外の場合は入力エラーです。
 

@@ -739,6 +739,7 @@ export type * from "./UnloadTimeRcsResult";
 export type * from "./UnloadingInput";
 export type * from "./UnloadingLeg";
 export type * from "./UnloadingNote";
+export type * from "./UnplannedPropulsion";
 export type * from "./UnsetText";
 export type * from "./ValueAnswer";
 export type * from "./ValueData";

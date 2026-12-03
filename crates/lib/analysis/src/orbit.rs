@@ -6,7 +6,7 @@ pub mod sun_distance;
 pub mod total_dose;
 pub mod trapped_dose;
 pub mod trapped_flux;
-pub use decay::{OrbitDecay, OrbitDecayInput, OrbitDecayOutput};
+pub use decay::{OrbitDecay, OrbitDecayInput, OrbitDecayOutput, UnplannedPropulsion};
 pub use eclipse_season::{
     EclipseSeason, EclipseSeasonInput, EclipseSeasonOutput, EclipseSeasonPoint, ParentEclipse,
     ParentShadowSearch, SeasonCandidate, SeasonCandidateKind,

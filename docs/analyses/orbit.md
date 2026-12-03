@@ -346,7 +346,7 @@ The `decay` keys are in `conditions/orbit.toml`. $Y=31557600$ s is a Julian year
 | Span, re-entry altitude | $T_\mathrm{span}$, $h_\mathrm{entry}$ | s, m | `decay.span`, `decay.reentry_altitude` | 25 Julian years, 120,000 m |
 | Band, hold span | $b$, $T_\mathrm{hold}$ | m, s | `decay.band`; `input = "mission_duration"` requirement | continuous hold, 1 Julian year |
 | Disposal limit | $T_\mathrm{max}$ | s | `orbit.decay` criterion `max_lifetime` | optional |
-| Propellant, thrusters | — | kg, s | [Propulsion](propulsion.md) | optional |
+| Propellant, thrusters | — | kg, s | [Propulsion](propulsion.md); with propulsion parts but no maneuver the delta-v is not computed (see below) | optional |
 | Dated solar activity | — | sfu, 1 | Installed `space_weather` data set | presets always run |
 
 ### Equations
@@ -403,6 +403,9 @@ Results are given per condition (`low`, `moderate`, `high`, and `dated` if avail
 | `lifetime_vs_mission` | Shortest lifetime (span if no re-entry) over the mission duration, minus 1 | — | Shortest below the mission duration, or no re-entry in a span shorter than it |
 | `propellant_life` | Shortest hold life over the mission duration, minus 1 | — | Shortest hold life below the mission duration |
 | `max_lifetime` | $T_\mathrm{max}$ over the lifetime, minus 1 | Lifetime above the limit | No re-entry in a span shorter than the limit |
+| `station_keeping_unplanned` | — | — | Propulsion parts but no maneuver, and a tank without a written `propellant_mass` |
+
+The drag mass $m$ is always the dry mass of the parts: it never includes the propellant, with or without maneuvers. A design with propulsion parts but no maneuver does not stop for a missing maneuver. The delta-v the propellant can give comes from the maneuvers, so it is not computed, and `station_keeping_unplanned` says so and states the propellant written on the tanks (a tank without a written load counts as 0 kg). It is a warning when a tank has neither a written load nor maneuvers (that tank is named), and otherwise informational. The tank loads are read by the same projection as the launch analyses (`LaunchMass`).
 
 The lifetime checks need a mission duration, and `max_lifetime` uses `dated` if present, else `moderate`. A perigee at or below the re-entry altitude, or a body other than Earth, is an input error.
 

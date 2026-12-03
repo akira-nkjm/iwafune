@@ -9,6 +9,7 @@ mod budget_uncounted;
 mod comm_links;
 mod common_report;
 mod configuration_placement;
+mod decay_without_maneuvers;
 mod default_case;
 mod export_ts;
 mod fixes;
