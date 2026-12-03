@@ -3,7 +3,7 @@
 
 use super::Edits;
 use super::acknowledged;
-use super::doc::{drop_if_empty, rename_key, replace_in_array, set, string, table_opt};
+use super::doc::{rename_key, replace_in_array, set, string, table_opt};
 use super::part::{rename_mount_target, set_port};
 use crate::error::StoreError;
 use crate::layout;
@@ -15,10 +15,13 @@ use fune_model::value::Value;
 use toml_edit::Item;
 
 mod defs;
+mod forget;
 mod records;
 mod thermal;
+mod views;
 
 pub use defs::{rename_attribute, rename_kind};
+pub use forget::{forget_net, forget_part};
 pub use records::{
     rename_case, rename_harness, rename_link, rename_maneuver, rename_net, rename_source,
 };
@@ -144,57 +147,6 @@ pub fn rename_station(
     rename_sites(edits, design, Referent::Station(from), to, None)
 }
 
-/// 部品の削除に伴い、モードの行・形態の姿勢の行と配分を消す。ほかの参照（ネットの端・取付・解析の設定）は残すので、
-/// 参照先が無くなれば検査の誤りになり、削除の計画が拒まれる。
-pub fn forget_part(edits: &mut Edits, design: &Design, id: &str) -> Result<(), StoreError> {
-    for site in design.references(Referent::Part(id)) {
-        match site {
-            RefSite::ModeRow { mode } => {
-                super::entities::set_mode_row(edits, &layout::mode_file(&mode), id, false, None)?;
-                super::entities::set_mode_row(edits, &layout::mode_file(&mode), id, true, None)?;
-            }
-            RefSite::ConfigurationPose { configuration } => {
-                edits.edit(&layout::configuration_file(&configuration), |doc| {
-                    if let Some(t) = table_opt(doc, &["pose"]) {
-                        t.remove(id);
-                    }
-                    drop_if_empty(doc, &["pose"]);
-                    Ok(())
-                })?;
-            }
-            RefSite::Allocation { kind } => edits.edit(layout::ALLOCATION_FILE, |doc| {
-                if let Some(t) = table_opt(doc, &[kind.as_str(), "alloc"]) {
-                    t.remove(id);
-                }
-                Ok(())
-            })?,
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
-/// ネットの削除に伴い、部品のポートとハーネスから外す。
-pub fn forget_net(edits: &mut Edits, design: &Design, net: &str) -> Result<(), StoreError> {
-    for site in design.references(Referent::Net(net)) {
-        match site {
-            RefSite::PortNet { part, port } => {
-                set_port(edits, &part_file(design, &part)?, &port, None)?;
-            }
-            RefSite::HarnessNet { harness } => {
-                edits.edit(&layout::harness_file(&harness), |doc| {
-                    if let Some(array) = doc.get_mut("nets").and_then(Item::as_array_mut) {
-                        array.retain(|v| v.as_str() != Some(net));
-                    }
-                    Ok(())
-                })?;
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
 /// `referent` の参照元をすべて `to` に書き換える。
 fn rename_sites(
     edits: &mut Edits,
@@ -223,15 +175,16 @@ fn rename_sites(
         | Referent::ThermalNode(id) => id,
     };
     for site in design.references(referent) {
-        rename_at(edits, design, &site, (from, to), moved)?;
+        rename_at(edits, design, referent, &site, (from, to), moved)?;
     }
     Ok(())
 }
 
-/// 参照元 1 つを書き換える（参照元の置き場所で 3 つに分ける）。
+/// 参照元 1 つを書き換える（参照元の置き場所で分ける。`referent` は線のキーが部品とネットのどちらの名前を持つかの区別に使う）。
 fn rename_at(
     edits: &mut Edits,
     design: &Design,
+    referent: Referent,
     site: &RefSite,
     names: (&str, &str),
     moved: Option<&Moved>,
@@ -244,6 +197,7 @@ fn rename_at(
         | RefSite::MountOn { .. }
         | RefSite::Allocation { .. }
         | RefSite::ViewNode { .. } => rename_key_at(edits, design, site, names, moved),
+        RefSite::ViewEdge { view, key } => views::rename_edge(edits, view, key, referent, names),
         RefSite::CommLink { .. }
         | RefSite::CommLinkAntenna { .. }
         | RefSite::ThermalNode { .. }
