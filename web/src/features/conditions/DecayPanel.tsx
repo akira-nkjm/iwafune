@@ -25,7 +25,13 @@ export function DecayPanel({ result }: { result: AnalysisRunResult }) {
           ? m.decayWeatherTable(version.first_date, version.last_date, version.fetched_at ?? "—")
           : m.decayNoWeatherTable}
       </p>
-      <ResultTable rows={out.cases} at={["cases"]} dims={result.dims} labels={result.labels} />
+      <ResultTable
+        rows={out.cases}
+        at={["cases"]}
+        dims={result.dims}
+        labels={result.labels}
+        columns={result.table_columns}
+      />
       <div className="grid gap-4 xl:grid-cols-2">
         {out.cases.map((c, i) =>
           collectSeries(c.series).map((s) => (

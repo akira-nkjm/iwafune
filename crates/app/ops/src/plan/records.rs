@@ -1,68 +1,68 @@
 //! 解析ケース・出典・ハーネス・マヌーバの Op の解釈（ID の検査 → store の書き込み）。
 
-use super::referrers::refuse_if_referenced;
+use super::ids::{Record, absent, found, require, writable_id};
+use super::removal::{Removal, refuse};
 use super::subdir::{move_file, placed_file};
 use crate::error::OpError;
-use crate::op::Op;
 use fune_model::Design;
-use fune_model::design::{Maneuver, RefSite, Referent, Source};
-use fune_model::id::{clash, validate_entity_id};
+use fune_model::design::{Case, Harness, Maneuver, Source};
 use fune_store::Edits;
 use fune_store::layout;
 use fune_store::write::records::{MANEUVER_SECTIONS, write_record, write_record_with_sections};
 
-pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    match op {
-        Op::SetCase { case } => {
-            let id = case.id.as_str();
-            set_id(design.cases.keys().map(|k| k.as_str()), id, "Analysis case")?;
-            Ok(write_record(edits, &layout::case_file(id), case)?)
-        }
-        Op::RemoveCase { id } => {
-            refuse_if_referenced("Analysis case", id, &design.references(Referent::Case(id)))?;
-            remove(
-                edits,
-                design.cases.contains_key(id.as_str()),
-                &layout::case_file(id),
-                "Analysis case",
-                id,
-            )
-        }
-        Op::SetSource { source, dir } => set_source(edits, design, source, dir.as_deref()),
-        Op::RemoveSource { id } => writable_source(design, id).and_then(|()| {
-            refuse_if_referenced("Source", id, &design.references(Referent::Source(id)))?;
-            remove(
-                edits,
-                design.sources.contains_key(id.as_str()),
-                &layout::source_file(design, id),
-                "Source",
-                id,
-            )
-        }),
-        Op::MoveSource { id, dir } => move_source(edits, design, id, dir),
-        Op::SetHarness { harness } => {
-            let id = harness.id.as_str();
-            set_id(design.harnesses.keys().map(|k| k.as_str()), id, "Harness")?;
-            Ok(write_record(edits, &layout::harness_file(id), harness)?)
-        }
-        Op::RemoveHarness { id } => remove(
-            edits,
-            design.harnesses.contains_key(id.as_str()),
-            &layout::harness_file(id),
-            "Harness",
-            id,
-        ),
-        Op::CreateManeuver { maneuver } => {
-            let id = maneuver.id.as_str();
-            if design.maneuvers.contains_key(id) {
-                return Err(OpError::exists(format!("Maneuver `{id}`")));
-            }
-            set_maneuver(edits, design, maneuver)
-        }
-        Op::SetManeuver { maneuver } => set_maneuver(edits, design, maneuver),
-        Op::RemoveManeuver { id } => remove_maneuver(edits, design, id),
-        _ => Err(OpError::invalid("This op is not handled here")),
-    }
+/// 解析ケースを書く（`case.id` が対象）。
+pub(super) fn set_case(edits: &mut Edits, design: &Design, case: &Case) -> Result<(), OpError> {
+    let id = case.id.as_str();
+    writable_id(design, Record::Case, id)?;
+    Ok(write_record(edits, &layout::case_file(id), case)?)
+}
+
+pub(super) fn remove_case(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
+    refuse(design, Removal::Case, id)?;
+    remove(edits, design, Record::Case, id, &layout::case_file(id))
+}
+
+pub(super) fn remove_source(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
+    writable_source(design, id)?;
+    refuse(design, Removal::Source, id)?;
+    remove(
+        edits,
+        design,
+        Record::Source,
+        id,
+        &layout::source_file(design, id),
+    )
+}
+
+/// ハーネス区間を書く（`harness.id` が対象）。
+pub(super) fn set_harness(
+    edits: &mut Edits,
+    design: &Design,
+    harness: &Harness,
+) -> Result<(), OpError> {
+    let id = harness.id.as_str();
+    writable_id(design, Record::Harness, id)?;
+    Ok(write_record(edits, &layout::harness_file(id), harness)?)
+}
+
+pub(super) fn remove_harness(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
+    remove(
+        edits,
+        design,
+        Record::Harness,
+        id,
+        &layout::harness_file(id),
+    )
+}
+
+/// マヌーバを足す（同じ ID があれば拒む）。
+pub(super) fn create_maneuver(
+    edits: &mut Edits,
+    design: &Design,
+    maneuver: &Maneuver,
+) -> Result<(), OpError> {
+    absent(design, Record::Maneuver, maneuver.id.as_str())?;
+    set_maneuver(edits, design, maneuver)
 }
 
 /// 共有カタログの出典（`<カタログ名>/<ID>`）は読み取り専用（共有カタログのリポジトリで直す）。
@@ -77,7 +77,7 @@ pub(super) fn writable_source(design: &Design, id: &str) -> Result<(), OpError> 
 }
 
 /// 出典を書く。既にあれば今のファイルに、無ければ `dir`（`sources/` からの相対。省けば直下）の下に作る。
-fn set_source(
+pub(super) fn set_source(
     edits: &mut Edits,
     design: &Design,
     source: &Source,
@@ -85,7 +85,7 @@ fn set_source(
 ) -> Result<(), OpError> {
     let id = source.id.as_str();
     writable_source(design, id)?;
-    set_id(design.sources.keys().map(|k| k.as_str()), id, "Source")?;
+    writable_id(design, Record::Source, id)?;
     let current = design
         .sources
         .contains_key(id)
@@ -102,11 +102,14 @@ fn set_source(
 }
 
 /// 出典を別のディレクトリへ移す（ID は変わらないので、参照は書き換えない）。
-fn move_source(edits: &mut Edits, design: &Design, id: &str, dir: &str) -> Result<(), OpError> {
+pub(super) fn move_source(
+    edits: &mut Edits,
+    design: &Design,
+    id: &str,
+    dir: &str,
+) -> Result<(), OpError> {
     writable_source(design, id)?;
-    if !design.sources.contains_key(id) {
-        return Err(OpError::not_found(format!("Source `{id}`")));
-    }
+    require(design, Record::Source, id)?;
     let file = layout::source_file(design, id);
     move_file(
         edits,
@@ -118,9 +121,13 @@ fn move_source(edits: &mut Edits, design: &Design, id: &str, dir: &str) -> Resul
     )
 }
 
-fn set_maneuver(edits: &mut Edits, design: &Design, m: &Maneuver) -> Result<(), OpError> {
+pub(super) fn set_maneuver(
+    edits: &mut Edits,
+    design: &Design,
+    m: &Maneuver,
+) -> Result<(), OpError> {
     let id = m.id.as_str();
-    set_id(design.maneuvers.keys().map(|k| k.as_str()), id, "Maneuver")?;
+    writable_id(design, Record::Maneuver, id)?;
     let file = layout::maneuver_file(id);
     Ok(write_record_with_sections(
         edits,
@@ -131,17 +138,11 @@ fn set_maneuver(edits: &mut Edits, design: &Design, m: &Maneuver) -> Result<(), 
 }
 
 /// マヌーバを消し、それを `after` にしていたマヌーバを、消したマヌーバの `after` につなぎ直す。
-fn remove_maneuver(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
-    let Some(gone) = design.maneuvers.get(id) else {
-        return Err(OpError::not_found(format!("Maneuver `{id}`")));
-    };
+pub(super) fn remove_maneuver(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
+    let gone = found(design.maneuvers.get(id), Record::Maneuver, id)?;
     // 前のマヌーバ（`after`）は下でつなぎ直す。つなぎ直せない参照（設計とフェーズの軌道の `maneuver`）があれば消さない
-    let sites: Vec<RefSite> = design
-        .references(Referent::Maneuver(id))
-        .into_iter()
-        .filter(|s| !matches!(s, RefSite::ManeuverAfter { .. }))
-        .collect();
-    refuse_if_referenced("Maneuver", id, &sites)?;
+    // （表 `removal` は `after` を数えない）
+    refuse(design, Removal::Maneuver, id)?;
     edits.remove(&layout::maneuver_file(id))?;
     for m in design
         .maneuvers
@@ -158,36 +159,15 @@ fn remove_maneuver(edits: &mut Edits, design: &Design, id: &str) -> Result<(), O
     Ok(())
 }
 
-/// 書き込む（無ければ作る）ID として使えるか。同じ綴りの既存のものは書き換え、大文字小文字だけが違う既存の ID とは
-/// 重ねない（一意性の規則は `id::clash`。部品・モード・ネット・カタログ品と同じ）。
-pub(super) fn set_id<'a>(
-    existing: impl Iterator<Item = &'a str>,
-    id: &str,
-    what: &str,
-) -> Result<(), OpError> {
-    validate_entity_id(id).map_err(|e| OpError::invalid(e.to_string()))?;
-    let existing: Vec<&str> = existing.collect();
-    if existing.contains(&id) {
-        return Ok(());
-    }
-    match clash(existing, id) {
-        Some(other) => Err(OpError::exists(format!(
-            "{what} `{id}` (differs from `{other}` only in letter case)"
-        ))),
-        None => Ok(()),
-    }
-}
-
+/// 記録のファイルを消す（無ければ拒む）。
 pub(super) fn remove(
     edits: &mut Edits,
-    exists: bool,
-    file: &str,
-    what: &str,
+    design: &Design,
+    record: Record,
     id: &str,
+    file: &str,
 ) -> Result<(), OpError> {
-    if !exists {
-        return Err(OpError::not_found(format!("{what} `{id}`")));
-    }
+    require(design, record, id)?;
     edits.remove(file)?;
     Ok(())
 }

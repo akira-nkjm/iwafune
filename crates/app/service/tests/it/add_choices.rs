@@ -12,7 +12,13 @@ fn the_demo_offers_its_transceivers_bands_and_thermal_cases() {
     // 送受信機の役割の部品だけ（役割の無い部品や、アンテナは入らない）。ID の順
     assert_eq!(c.transceivers, ["STX", "UHF_TRX"]);
     // 地上局が性能を持つ帯域（重複なし。名前の順）
-    assert_eq!(c.bands, ["s_band", "uhf"]);
+    assert_eq!(
+        c.bands
+            .iter()
+            .map(|b| (b.value.as_str(), b.label.as_str()))
+            .collect::<Vec<_>>(),
+        [("s_band", "S band"), ("uhf", "UHF band")]
+    );
     // 設計の熱の環境条件の名前の順
     let mut sorted = c.thermal_cases.clone();
     sorted.sort();

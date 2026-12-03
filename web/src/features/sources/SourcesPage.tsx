@@ -77,6 +77,7 @@ export function SourcesTable({
   return (
     <Panel pad={false}>
       <DataTable
+        compact
         head={
           <>
             <Th>{m.id}</Th>
@@ -89,7 +90,6 @@ export function SourcesTable({
             <Th>{m.sha256}</Th>
             <Th>{m.date}</Th>
             <Th>{m.by}</Th>
-            <Th>{m.file}</Th>
             {/* sr-only は絶対配置なので、表のスクロール枠の外へ出てページの幅を広げないよう、Th を基準にする */}
             <Th className="relative">
               <span className="sr-only">{m.edit}</span>
@@ -99,12 +99,16 @@ export function SourcesTable({
       >
         {sources.map((s) => (
           <tr key={s.id}>
-            <Td mono>{s.id}</Td>
+            <Td mono>
+              <span title={s.file}>{s.id}</span>
+            </Td>
             <Td>{label("source_kind", s.kind)}</Td>
             <Td>{s.label ?? "—"}</Td>
             <Td className="max-w-[280px]">
               {s.link ? (
-                <ExternalLink href={s.link} label={m.open} />
+                <span title={s.ref ?? s.link}>
+                  <ExternalLink href={s.link} label={m.open} />
+                </span>
               ) : (
                 <span className="font-mono text-[12px] text-ink-2">{s.ref ?? "—"}</span>
               )}
@@ -123,9 +127,6 @@ export function SourcesTable({
             </Td>
             <Td mono>{s.date ?? "—"}</Td>
             <Td>{s.by ?? "—"}</Td>
-            <Td mono className="text-ink-4">
-              {s.file}
-            </Td>
             <Td>
               {s.editable ? (
                 <Button

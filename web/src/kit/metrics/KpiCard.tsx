@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { QuantityText } from "@/quantity/QuantityText";
 import { Loading, SkeletonBlock } from "../feedback/Loading";
 import { Panel } from "../panel/Panel";
 import { TickBar, type TickTone } from "./TickBar";
@@ -41,15 +42,15 @@ export function KpiCard({
           <SkeletonBlock className="h-7 w-32" />
         </Loading>
       ) : (
-        <div className="num line-clamp-2 font-semibold text-[24px] text-ink leading-tight [overflow-wrap:anywhere]">
-          {value}
+        <div className="num line-clamp-2 font-semibold text-[24px] text-ink leading-tight ">
+          <QuantityText>{value}</QuantityText>
         </div>
       )}
       <TickBar ratio={loading ? 0 : ratio} tone={tone} marker={marker} label={barLabel} />
       {/* 左右が収まらなければ折り返す（切り詰めて重ねない） */}
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11.5px]">
         <span className="min-w-0 text-ink-3">{footer}</span>
-        <span className="num font-medium text-ink">{footerRight}</span>
+        <QuantityText className="font-medium text-ink">{footerRight}</QuantityText>
       </div>
     </>
   );

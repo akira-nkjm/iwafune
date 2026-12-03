@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { QuantityText } from "@/quantity/QuantityText";
 import { Loading, SkeletonBlock } from "../feedback/Loading";
 import { Panel } from "../panel/Panel";
 
@@ -29,7 +30,9 @@ export function StatStrip({ items, className }: { items: StatItem[]; className?:
                   <SkeletonBlock className="h-6 w-20" />
                 </Loading>
               ) : (
-                <span className="num truncate font-semibold text-[16px] text-ink">{it.value}</span>
+                <QuantityText className="truncate font-semibold text-[16px] text-ink">
+                  {it.value}
+                </QuantityText>
               )}
               {it.extra}
             </dd>

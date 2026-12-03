@@ -10,7 +10,7 @@
 //! | `dto` | 画面と CLI 向けの表示用の型（部品の表示・量の表示など） |
 //! | `query` | 読み取りの関数（設計全体・部品・カタログ品・定義・診断） |
 //! | `edit` | 編集の関数（Op の適用と、人が打った文字列 → Op。CLI と GUI が同じ `set_op`・`unset_op`・`command_ops` を通す） |
-//! | `history` | 編集の取り消し・やり直し（`fune undo`・`fune redo`・`POST /undo`・`POST /redo`。履歴は `.fune/history.json`、適用は fune-ops） |
+//! | `history` | 編集の取り消し・やり直し（`fune undo`・`fune redo`・`POST /undo`・`POST /redo`。履歴は `.fune/history.jsonl`、適用は fune-ops） |
 //! | `preview` | 保存していない編集（Op の列）を書き込まずに当てた設計（下書きのまま解析・バジェットを見る） |
 //! | `units` | 単位の一覧・入力文字列の解析 |
 //! | `stale_acknowledgements` | 古くなった承知（幾何の所見の承知済みの組が今のどの所見にも当たらない）の診断。解析を回して所見を知り、`Snapshot::of` が `fune check` の診断に足す（`analysis` に依存しない葉） |

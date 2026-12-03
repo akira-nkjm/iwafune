@@ -1105,6 +1105,12 @@ default_case = "hot_imaging"
 
 `stations` は使う地上局を挙げ、各 `[link.<name>]` は 1 つのリンクです
 （`direction` = `down` または `up`、`part` = トランシーバの部品、`band` = `conditions/ground/<ID>.toml` の `[link.<band>]` の下のバンド、加えて損失と `ebn0_required`）。
+
+`analysis/comm.toml` の任意の `[band.<ID>]` 表に、帯域の表示名 `label`（文字列）を書けます。
+同じ帯域 ID を使う回線と地上局で表示名を共有します。表示名が未設定か空白だけの場合は ID を表示します。
+`fune set analysis.comm.band.<ID>.label "S band"` か、通信ページの「設定」タブで編集します。
+表示名を書いた帯域の性能設定を持つ地上局がなければ、`fune check` が警告を出します（`ref.band`）。
+
 リンクバジェットは、その局がそのバンドを持つ、リンク × 地上局のすべての組について評価します。
 必要なリンクマージンは基準なので、要求が持ちます（§7.9）。`verify.analysis = "comm.link_budget"` で、`at_least` の制約と
 `verify.check = "margin"`（すべてのリンクと局）、`"margin:<link>"`（そのリンクのすべての局）、または `"margin:<link>@<station>"`（1 つの組）です。組を覆う最も厳しいものがその組に適用され、
@@ -2277,7 +2283,7 @@ Derived の基本の規則は「保存しない」です。出力先は目的に
 | 出力 | 場所 | git で追跡 | 目的 | 状態 |
 |---|---|---|---|---|
 | バジェットや質量特性のように、すぐに計算できるもの | なし（メモリ上） | — | GUI と CLI の表示。毎回再計算 | 実装済み |
-| 取り消しとやり直しのための編集履歴 | `.fune/history.json` | しない | `fune history`、`fune undo`、`fune redo`（各編集が変えたファイルの前後） | 実装済み |
+| 取り消しとやり直しのための編集履歴 | `.fune/history.jsonl` | しない | `fune history`、`fune undo`、`fune redo`（各編集が変えたファイルの前後） | 実装済み |
 | 設計レポートの表と図 | `exports/report/`（`fune report export`。[report.md](report.md)） | 任意 | 自分の Typst 文書から取り込むファイル。`exports/` は設計データとしては読みません | 実装済み |
 | 解析と SIM の実行結果 | `.fune/runs/<analysis>/<case>/<fingerprint>/` | しない | キャッシュと手動の再実行 | 計画中（まだ何も書きません） |
 | 残す結果 | `results/<name>/` | する | `fune results pin` で選んだものだけ。レビューと設計審査で示す | 計画中（`fune results` コマンドはまだありません。`results/` は設計を読むときにすでに読み飛ばされます） |
@@ -2562,7 +2568,7 @@ my-sat-design/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
-└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.json), the write lock
+└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the write lock
 ```
 
 ### 11.1 カタログと出典のサブディレクトリ

@@ -74,6 +74,7 @@ struct Outcome {
     status: AnalysisRunStatus,
     dims: BTreeMap<String, String>,
     labels: BTreeMap<String, AnalysisLabel>,
+    table_columns: BTreeMap<String, Vec<String>>,
     input: Option<Value>,
     output: Option<Value>,
     missing: Vec<MissingInput>,
@@ -93,6 +94,7 @@ impl Outcome {
             status: AnalysisRunStatus::Failed,
             dims: BTreeMap::new(),
             labels: BTreeMap::new(),
+            table_columns: BTreeMap::new(),
             input: None,
             output: None,
             missing: Vec::new(),
@@ -199,6 +201,7 @@ fn finish(id: &str, (case, case_source, side): CaseInfo, outcome: Outcome) -> An
         error: outcome.error,
         dims: outcome.dims,
         labels: outcome.labels,
+        table_columns: outcome.table_columns,
         space_weather: outcome.space_weather,
         detail: outcome.detail,
         overview: crate::dto::AnalysisOverview::default(),
@@ -317,11 +320,12 @@ fn evaluate(
     match sat_analysis::catalog::run_json_detailed(id, input.clone(), detail) {
         Ok((mut output, detail)) => {
             channels::fix_channels(&mut output);
-            let (dims, labels) = output_meta(id, &output);
+            let (dims, labels, table_columns) = output_meta(id, &output);
             Outcome {
                 status: AnalysisRunStatus::Ok,
                 dims,
                 labels,
+                table_columns,
                 input: Some(input),
                 output: Some(output),
                 missing: Vec::new(),
@@ -370,10 +374,7 @@ fn project<'a>(
 
 /// 出力の量の葉ごとの次元（JSON Pointer → 次元名）と、語彙の値の表示名（JSON Pointer → 表示名）。
 /// 型付きの出力に戻して `dims::meta_of` で集める（[`meta_labels`]）。
-fn output_meta(
-    id: &str,
-    output: &Value,
-) -> (BTreeMap<String, String>, BTreeMap<String, AnalysisLabel>) {
+fn output_meta(id: &str, output: &Value) -> OutputDisplay {
     struct Collect(dims::OutputMeta);
     impl fune_projection::OutputVisitor for Collect {
         fn visit<T: serde::Serialize>(&mut self, value: &T) {
@@ -382,19 +383,23 @@ fn output_meta(
     }
     let mut c = Collect(dims::OutputMeta::default());
     if fune_projection::visit_output(id, output, &mut c).is_err() {
-        return (BTreeMap::new(), BTreeMap::new());
+        return OutputDisplay::default();
     }
     meta_labels(c.0)
 }
 
+type OutputDisplay = (
+    BTreeMap<String, String>,
+    BTreeMap<String, AnalysisLabel>,
+    BTreeMap<String, Vec<String>>,
+);
+
 /// 集めた次元と列挙の値から、列挙の値の表示名を引く（`labels::value_label`）。
-fn meta_labels(
-    meta: dims::OutputMeta,
-) -> (BTreeMap<String, String>, BTreeMap<String, AnalysisLabel>) {
+fn meta_labels(meta: dims::OutputMeta) -> OutputDisplay {
     let labels = meta
         .variants
         .iter()
         .filter_map(|(at, (ty, value))| Some((at.clone(), labels::value_label(ty, value)?)))
         .collect();
-    (meta.dims, labels)
+    (meta.dims, labels, meta.table_columns)
 }

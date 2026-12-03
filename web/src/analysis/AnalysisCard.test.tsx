@@ -17,6 +17,7 @@ const result: AnalysisRunResult = {
   input: null,
   output: { eclipses: [{ start: 0, end: 2100 }], period: 5700 },
   dims: {},
+  table_columns: {},
   labels: {},
   missing: [],
   error: null,

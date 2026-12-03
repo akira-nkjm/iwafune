@@ -2,7 +2,7 @@
 //! 列挙の値ごとに JSON Pointer → (型名, 綴り) を集める。
 //! `Qty::serialize`（トルクの欄は `TorqueKind::serialize`）が書き出す直前に記録する次元・種類（`sat_units::take_last_dimension`）を、数値の葉の位置と結び付けるだけ。
 //! 列挙は serde が書き出しに渡す型名で見分ける（表示名は `analysis::labels`）。
-//! 出力の JSON そのものは `serde_json` が作る（ここは位置と次元・列挙しか作らない）。
+//! 表の列順も型付きの書き出しから得る。出力の JSON そのものは `serde_json` が作る。
 
 use serde::ser::{self, Serialize};
 use std::collections::BTreeMap;
@@ -13,6 +13,8 @@ use std::fmt;
 pub struct OutputMeta {
     /// JSON Pointer → 次元名（`{ "/a/0/b": "Power" }`）
     pub dims: BTreeMap<String, String>,
+    /// 表の JSON Pointer → 書き出した順の欄名
+    pub table_columns: BTreeMap<String, Vec<String>>,
     /// JSON Pointer → (型名, 値の綴り)。外部タグの単位の値（`"gravity_gradient"`）と、内部タグの列挙のタグ（`kind`）
     pub variants: BTreeMap<String, (&'static str, String)>,
 }
@@ -47,6 +49,8 @@ struct Recorder {
     path: Vec<String>,
     /// 書き出し中の構造体の型名（内側ほど後ろ）。内部タグの列挙はこの名前で書き出される
     structs: Vec<&'static str>,
+    /// 配列の要素がある位置（内側ほど後ろ）
+    row_depths: Vec<usize>,
     meta: OutputMeta,
 }
 
@@ -57,10 +61,24 @@ impl Recorder {
     }
 
     fn pointer(&self) -> String {
-        self.path
-            .iter()
+        Self::pointer_at(&self.path)
+    }
+
+    fn pointer_at(path: &[String]) -> String {
+        path.iter()
             .map(|s| format!("/{}", pointer_token(s)))
             .collect()
+    }
+
+    fn column(&mut self, key: &str) {
+        let depth = self.path.len();
+        if self.row_depths.last() == Some(&depth) {
+            let table = Self::pointer_at(&self.path[..depth - 1]);
+            let columns = self.meta.table_columns.entry(table).or_default();
+            if !columns.iter().any(|column| column == key) {
+                columns.push(key.to_owned());
+            }
+        }
     }
 
     fn leaf(&mut self) {
@@ -226,7 +244,10 @@ impl Seq<'_> {
     fn element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
         let i = self.index;
         self.index += 1;
-        self.r.nested(i.to_string(), value)
+        self.r.row_depths.push(self.r.path.len() + 1);
+        let result = self.r.nested(i.to_string(), value);
+        self.r.row_depths.pop();
+        result
     }
 
     fn finish(self) -> Result<(), Error> {
@@ -300,6 +321,7 @@ impl ser::SerializeMap for Map<'_> {
     }
     fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
         let key = self.key.take().unwrap_or_default();
+        self.r.column(&key);
         self.r.nested(key, value)
     }
     fn end(self) -> Result<(), Error> {
@@ -315,6 +337,7 @@ impl ser::SerializeStruct for &mut Recorder {
         key: &'static str,
         value: &T,
     ) -> Result<(), Error> {
+        self.column(key);
         if key == TAG
             && let (Some(&ty), Ok(serde_json::Value::String(tag))) =
                 (self.structs.last(), serde_json::to_value(value))
@@ -325,6 +348,11 @@ impl ser::SerializeStruct for &mut Recorder {
             self.path.pop();
         }
         self.nested(key.to_owned(), value)
+    }
+    fn skip_field(&mut self, key: &'static str) -> Result<(), Error> {
+        // 省略された欄も位置を記録し、後続の行に値があるときに元の順で並べる。
+        self.column(key);
+        Ok(())
     }
     fn end(self) -> Result<(), Error> {
         self.structs.pop();

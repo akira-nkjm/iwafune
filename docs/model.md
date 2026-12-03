@@ -1112,6 +1112,12 @@ default_case = "hot_imaging"
 
 `stations` lists the ground stations to use, and each `[link.<name>]` is one link
 (`direction` = `down` or `up`, `part` = the transceiver part, `band` = the band under `conditions/ground/<ID>.toml` `[link.<band>]`, plus losses and `ebn0_required`).
+
+An optional `[band.<ID>]` table in `analysis/comm.toml` holds the band's `label` (text).
+Links and stations that use the same band ID share its name. A missing or blank label displays the ID.
+Set it with `fune set analysis.comm.band.<ID>.label "S band"` or edit it in the Communication Settings tab.
+`fune check` warns if a labeled band has no performance settings at any ground station (`ref.band`).
+
 The link budget is evaluated for every link × ground station pair whose station has that band.
 The required link margin is a criterion, so it is held by a requirement (§7.9): `verify.analysis = "comm.link_budget"` with an `at_least` constraint and
 `verify.check = "margin"` (every link and station), `"margin:<link>"` (that link at every station) or `"margin:<link>@<station>"` (one pair). The tightest one that covers a pair applies to that pair;
@@ -2310,7 +2316,7 @@ The basic rule for Derived is "do not save". Output destinations differ by purpo
 | Output | Location | Tracked in git | Purpose | Status |
 |---|---|---|---|---|
 | Things that can be computed immediately, such as budgets and mass properties | none (in memory) | — | GUI and CLI display. Recomputed every time | implemented |
-| The edit history for undo and redo | `.fune/history.json` | no | `fune history`, `fune undo` and `fune redo` (the files each edit changed, before and after) | implemented |
+| The edit history for undo and redo | `.fune/history.jsonl` | no | `fune history`, `fune undo` and `fune redo` (the files each edit changed, before and after) | implemented |
 | Tables and figures for a design report | `exports/report/` (`fune report export`, [report.md](report.md)) | your choice | files you include from your own Typst document. `exports/` is not read as design data | implemented |
 | Run results of analyses and SIM | `.fune/runs/<analysis>/<case>/<fingerprint>/` | no | cache, and manual re-runs | planned (nothing writes it yet) |
 | Results to keep | `results/<name>/` | yes | only those chosen with `fune results pin`. Shown at reviews and design reviews | planned (no `fune results` command yet; `results/` is already skipped when the design is read) |
@@ -2603,7 +2609,7 @@ my-sat-design/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
-└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.json), the write lock
+└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the write lock
 ```
 
 ### 11.1 Subdirectories of the catalog and of sources

@@ -55,7 +55,7 @@ describe("解析の出力の読み取り", () => {
     const t = collectTables(out);
     expect(t.map((x) => x.path)).toEqual(["cases"]);
     expect(t[0]!.at).toEqual(["cases"]);
-    expect(tableColumns(t[0]!.rows)).toEqual(["id", "max_dod"]);
+    expect(tableColumns(t[0]!.rows, ["id", "max_dod", "samples"])).toEqual(["id", "max_dod"]);
   });
 });
 
@@ -120,12 +120,9 @@ describe("部品の干渉（structure.interference）の出力の形", () => {
   it("重なっている組と判定しなかった部品は表になり、深さは次元つきの数、向きは 1 つのセルになる", () => {
     const tables = collectTables(interference);
     expect(tables.map((t) => t.key)).toEqual(["overlaps", "skipped"]);
-    expect(tableColumns(tables[0]?.rows ?? [])).toEqual([
-      "first",
-      "second",
-      "depth",
-      "separation_axis",
-    ]);
+    expect(
+      tableColumns(tables[0]?.rows ?? [], ["depth", "first", "second", "separation_axis"]),
+    ).toEqual(["depth", "first", "second", "separation_axis"]);
     expect(collectScalars(interference).map((s) => s.key)).toEqual([
       "tolerance",
       "parts_judged",

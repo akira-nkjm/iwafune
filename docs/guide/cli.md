@@ -573,6 +573,10 @@ $ fune set analysis.comm.link.s_down.pointing_loss "1.5 dB" --dry-run
 +pointing_loss       = { value = 1.5, unit = "dB" }
 ```
 
+Set a band's display name with `fune set analysis.comm.band.s_band.label "S band"`.
+`fune setting ls` shows the name for links that use the band. Pass the band ID to `--band`.
+The link budget tables in `fune report export` show the band's name with the frequency.
+
 `fune ground rename|rm` and `fune link rename|rm` keep the references (the list of stations the analysis uses, the downlink choice and the requirement checks) consistent. Removing a link or a station that a requirement check refers to is refused:
 
 ```console

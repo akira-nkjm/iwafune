@@ -88,7 +88,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 |---|---|
 | `#mass-table()` | Items per subsystem with quantity, unit mass, mass, growth and mass with growth; subtotals; total; limit; margin; propellant and wet total when counted |
 | `#mode-power-table()` | Components by modes (mean power without growth margin, with the state and time fraction under it); totals per mode without and with growth margin; eclipse totals when they differ; peak |
-| `#link-budget(link: auto)` | An input table and a result table per link × station (`link: "<name>@<station>"` picks one). The caption names the link, its direction, the station and the frequency |
+| `#link-budget(link: auto)` | An input table and a result table per link × station (`link: "<name>@<station>"` picks one). The caption names the link, its direction, the station, the band name and the frequency |
 | `#thermal-result(case: auto)` | Nodes by the steady-state cases (hot, cold, …) with min, max over the cases, the allowable range (operating, else the first kind) and the node's verdict |
 | `#thermal-history(case: auto)` | Figure: all node temperatures on one axis, eclipse bands (from `power.orbit_generation` of the same case), the allowable ranges as dashed lines |
 | `#power-history(case: auto)` | Figure: generation and load, and the battery state of charge with its lower limit, with eclipse bands |
