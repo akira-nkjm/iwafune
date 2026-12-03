@@ -69,6 +69,8 @@ pub use unloading::{DvUnloading, DvUnloadingLeg};
 #[cfg(test)]
 mod dated_tests;
 #[cfg(test)]
+mod moon_tests;
+#[cfg(test)]
 mod propagated_tests;
 #[cfg(test)]
 mod swing_by_tests;

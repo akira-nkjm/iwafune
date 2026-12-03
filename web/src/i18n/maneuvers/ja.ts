@@ -15,7 +15,6 @@ export const maneuversJa = {
     after: "前のマヌーバ",
     target: "目標の軌道",
     constraints: "制約（粗い段階では無視）",
-    file: "ファイル",
     none: "なし",
     targetKeys: {
       body: "目標の天体",

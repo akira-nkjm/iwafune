@@ -159,7 +159,8 @@ fn bad_transfers_are_errors() {
     assert!(Maneuvers::run(&i).is_err(), "arrival before departure");
     i = mars_input(97.0, "1996-11-07T00:00:00Z");
     i.maneuvers[0].target.body = Some(CentralBody::Moon);
-    assert!(Maneuvers::run(&i).is_err(), "Earth to Moon");
+    // 地球 → 月は日付つきで解けるが、309 日は遠点を過ぎる長さ（`moon_tests` で月の遷移を見る）
+    assert!(Maneuvers::run(&i).is_err(), "Earth to Moon in 309 days");
     i = mars_input(97.0, "1996-11-07T00:00:00Z");
     i.maneuvers[0].method = TransferMethod::LowThrust;
     assert!(Maneuvers::run(&i).is_err(), "low thrust between bodies");

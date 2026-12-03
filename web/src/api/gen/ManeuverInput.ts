@@ -31,6 +31,6 @@ ignored_constraints: Array<string>,
  */
 thrust?: ThrustConstraints, 
 /**
- * 日付つきの惑星間遷移（`target.body` が兄弟の天体のときだけ）
+ * 日付つきの惑星間遷移（`target.body` が兄弟の天体か、親子の天体（地球 ⇄ 月）のときだけ）
  */
 transfer?: DatedTransferInput, };

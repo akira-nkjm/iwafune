@@ -1,3 +1,4 @@
+import { QuantityText } from "./QuantityText";
 import { useFormatted } from "./use-formatted";
 
 /** SI の値を、サーバーが選んだ単位と桁で出す。届くまでは fallback。suffix は dB のように数に添える文字 */
@@ -16,9 +17,9 @@ export function Formatted({
 }) {
   const text = useFormatted(si, dimension, unit);
   return (
-    <span className="num">
+    <QuantityText>
       {text ?? fallback}
       {suffix ? ` ${suffix}` : ""}
-    </span>
+    </QuantityText>
   );
 }

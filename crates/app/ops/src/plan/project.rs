@@ -1,15 +1,11 @@
 //! `fune.toml` の `[project]` の Op（`SetProjectField`）の解釈。`name` は空にできない。`schema` と `toml` は書き換えない。
 
 use crate::error::OpError;
-use crate::op::Op;
 use fune_model::design::ProjectField;
 use fune_store::Edits;
 use fune_store::write::project::set_project_field;
 
-pub(super) fn interpret(edits: &mut Edits, op: &Op) -> Result<(), OpError> {
-    let Op::SetProjectField { field } = op else {
-        return Err(OpError::invalid("Not a project op"));
-    };
+pub(super) fn set_field(edits: &mut Edits, field: &ProjectField) -> Result<(), OpError> {
     match field {
         ProjectField::Name(name) => check_text("The project name", name)?,
         ProjectField::Label(Some(label)) => check_text("The display name", label)?,

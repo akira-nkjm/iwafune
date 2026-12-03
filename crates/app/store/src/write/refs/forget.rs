@@ -5,7 +5,7 @@
 //!   （`[nodes]` のノードと、その部品やネットを通る `[edge]` の線。配置は導出した見た目だけなので、黙って刈り込む。
 //!   削除の計画の `removed` に載るので、プレビューにも出る）。
 //! - 残す: ほかの参照（ネットの端・取付・解析の設定・要求など）。参照先が無くなれば検査の誤りになり、削除の計画が拒まれる
-//!   （拒む方針は fune-ops の `plan/referrers.rs`）。
+//!   （拒む方針は fune-ops の `plan/removal.rs`）。
 
 use super::views::{prune_edge, prune_node};
 use super::{Edits, part_file};
@@ -66,7 +66,7 @@ fn forget_site(
             Ok(())
         }),
         RefSite::PortNet { part, port } => {
-            super::set_port(edits, &part_file(design, part)?, port, None)
+            crate::write::part::set_port(edits, &part_file(design, part)?, port, None)
         }
         RefSite::HarnessNet { harness } => edits.edit(&layout::harness_file(harness), |doc| {
             if let Some(array) = doc.get_mut("nets").and_then(Item::as_array_mut) {

@@ -1105,6 +1105,12 @@ default_case = "hot_imaging"
 
 `stations` は使う地上局を挙げ、各 `[link.<name>]` は 1 つのリンクです
 （`direction` = `down` または `up`、`part` = トランシーバの部品、`band` = `conditions/ground/<ID>.toml` の `[link.<band>]` の下のバンド、加えて損失と `ebn0_required`）。
+
+`analysis/comm.toml` の任意の `[band.<ID>]` 表に、帯域の表示名 `label`（文字列）を書けます。
+同じ帯域 ID を使う回線と地上局で表示名を共有します。表示名が未設定か空白だけの場合は ID を表示します。
+`fune set analysis.comm.band.<ID>.label "S band"` か、通信ページの「設定」タブで編集します。
+表示名を書いた帯域の性能設定を持つ地上局がなければ、`fune check` が警告を出します（`ref.band`）。
+
 リンクバジェットは、その局がそのバンドを持つ、リンク × 地上局のすべての組について評価します。
 必要なリンクマージンは基準なので、要求が持ちます（§7.9）。`verify.analysis = "comm.link_budget"` で、`at_least` の制約と
 `verify.check = "margin"`（すべてのリンクと局）、`"margin:<link>"`（そのリンクのすべての局）、または `"margin:<link>@<station>"`（1 つの組）です。組を覆う最も厳しいものがその組に適用され、
@@ -1853,18 +1859,20 @@ arrival   = "2029-09-25T00:00:00Z"
 - `[transfer]`（`departure` と `arrival`。どちらも必須）は、天体間の ΔV を、その日付での 2 つの天体の位置のあいだのランベルト問題から求めます
   （`sat_astro::transfer::dated_transfer`。0 周、黄道の北について順行）。ホーマンの見積もりの代わりです。`[transfer]` が無ければ、上のホーマンによる計算が変わらずに走ります。
   同じマヌーバのエンティティと `method`（`impulsive` または `finite_burn`。`low_thrust` と `propagated` は `check` のエラー）で、`target.body` が必要です。
-  範囲: 同じ親を回る 2 つの異なる天体（惑星 ⇄ 惑星）で、出発天体はこのマヌーバの前の軌道の中心天体です。
-  日付つきの地球 ⇄ 月は対応しません（`maneuver.transfer_bodies`）。出発の噴射はパーキング軌道（このマヌーバの前の軌道）の近点で、捕獲の噴射は目標の軌道の近点です。
+  範囲: 同じ親を回る 2 つの異なる天体（惑星 ⇄ 惑星）か、天体とその子の天体（地球 ⇄ 月）で、出発天体はこのマヌーバの前の軌道の中心天体です。
+  親 ⇄ 子の遷移は、ランベルトの弧ではなく、パーキング軌道の近点から始まる（または到着の近点で終わる）親のまわりの 1 本の円錐曲線で、月のその日の実際の位置に届きます
+  （`sat_astro::transfer::dated_parent_child_transfer`）。月の中心を狙うパッチドコニックで、影響圏の通過は飛ばず、第三の天体の摂動は無く、出発は月の軌道面の中で同一面とみなします。
+  最小エネルギーの楕円の半周より長い飛行時間（遠点を過ぎる到着）はエラーで、`[[transfer.flybys]]` は拒否されます。`propulsion.transfer_check`、`transfer` の軌道の出どころ、`propulsion.launch_window` はこの遷移を扱いません。出発の噴射はパーキング軌道（このマヌーバの前の軌道）の近点で、捕獲の噴射は目標の軌道の近点です。
   ホーマンの見積もりと同じで、影響圏は点です。軌道面は変えません。出発の漸近線の赤緯がパーキング軌道の傾斜角を超えると、結果は警告を持ちます。
   日付の文字列は `conditions.orbit.epoch` と同じ形式です。UTC、TT、TDB は区別しません（うるう秒と UTC/TT の差は無視します。概念設計の精度の範囲内です）。
   - 検査（特に断らなければすべてエラー）: 2 つの日付が揃っていること（`maneuver.transfer_dates`）、目標の天体（`maneuver.transfer_body`）、`propagated` を使わないこと（`maneuver.transfer_method`。モデルによる）。
     日付が解析できること（`maneuver.transfer_epoch`）、暦の範囲内（`maneuver.transfer_ephemeris`。1800 から 2050。DE440 が入っていればより広い）、到着が出発の後（`maneuver.transfer_order`）、
-    兄弟の天体であること（`maneuver.transfer_bodies`。暦を持つ `fune_projection::maneuver_dates` が行い、`fune_service::workspace::Snapshot::of` が `fune check` に付け加えます）。
+    兄弟の天体か、天体とその子の天体であること（`maneuver.transfer_bodies`。暦を持つ `fune_projection::maneuver_dates` が行い、`fune_service::workspace::Snapshot::of` が `fune check` に付け加えます）。
   - それ以外では、マヌーバは日付を持ちません。マヌーバは前のマヌーバが終わった時に始まり、最初の軌道の epoch から数えます（下記）。その時刻が `departure` より後なら、`propulsion.maneuvers` と
     `propulsion.dv_budget` は警告（`dated_transfer_timing`）を持ちます。日付は動かしません。2 つ目の警告 `dated_transfer_plane` は、出発の赤緯が駐機の傾斜角を超える場合です。
   - 天体の位置は、DE440 が入っていればそれ（`fune data`）、そうでなければ解析的な要素（VSOP87A、Standish）から取るので、ΔV は少し違うことがあります。結果の `ephemeris` が、どちらを使ったかを示します
     （両方の日付が DE440 でまかなわれたときだけ `de440`）。結果（`propulsion.maneuvers` の `dated_transfer`、`propulsion.dv_budget` の `dated_transfers`）は、飛行時間、特性エネルギー C3、
-    出発と到着の超過速度、出発の漸近線の赤緯を持ちます。噴射はホーマンの見積もりと同じく `v_inf` を持ち、注記は `patched_conic` の代わりに `dated_lambert` です。
+    出発と到着の超過速度、出発の漸近線の赤緯（地球 → 月では到着の日の月の赤緯）を持ちます。噴射はホーマンの見積もりと同じく `v_inf` を持ち、注記は `patched_conic` の代わりに `dated_lambert` です。
   - `fune maneuver add|set ... --body mars --depart 2028-12-10T00:00:00Z --arrive 2029-09-25T00:00:00Z` で編集します（両方か、どちらも無しか。`set` はマヌーバ全体を書き換えるので、省くと `[transfer]` が削除されます）。
   - `departure_by`（任意。書かなければ `spacecraft`、または `launcher`。フラグ `--departure-by`。2 つの日付が必要です。GUI のマヌーバのダイアログに、日付の隣にあります）。
     `launcher` では、ロンチャが機体を出発の漸近線に投入するので、出発の噴射は機体のものではありません。`sat_analysis::propulsion::plan` はそれを噴射の一覧から外します
@@ -2205,7 +2213,7 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
   収納した広がり（`size` を持つ 36 個の箱すべて）: x は -56.5（`SS_MX`）から 60.2（`SAP_PY`）で 116.7 mm、ディスペンサの 125 mm に対して（マージン 7.1 %）。y は -119.5（`SS_MY`）から 119.5（`SS_PY`）で 239.0 mm、245 mm に対して（2.5 %）。z は -185（`EPT`）から 184（`PANEL_PZ`）で 369 mm、380 mm に対して（3.0 %）です。
   `LEOP` は `STOWED` を選び（そのフェーズのケースは収納として判定されます）、打ち上げの選択（`conditions/launch.toml`、`configuration = "STOWED"`）も同じなので、`structure.launch_fit` は収納した組立品を測ります。
 - フェーズのページのフェーズのダイアログは、フェーズの `configuration` を設定します（既存の形態の選択。空は基準の配置を意味します）。
-- 打ち上げの選択のための GUI のコントロールは、#374 の後の段階です。
+- GUI では、設定ページの「前提条件」の表で打ち上げの選択を設定・解除できます。既存の形態から選びます（選択肢は API が設定の `choices` として返し、`conditions.orbit.source` と同じ仕組みです）。書かれていなくても欄は表示されます。空の選択肢は「未設定」で、基準の配置を意味します。選ぶと `fune set conditions.launch.configuration <ID>` と同じ Op、空にすると `fune setting unset conditions.launch.configuration` と同じ Op を送るので、CLI が書くファイルと同じになります。設計にない ID が保存されているときは、その ID が「設計にありません」と添えて選択肢に残り、別の形態を選べば直ります。
 
 ## 8. 配分とマージンの方針（budget/）
 
@@ -2275,7 +2283,7 @@ Derived の基本の規則は「保存しない」です。出力先は目的に
 | 出力 | 場所 | git で追跡 | 目的 | 状態 |
 |---|---|---|---|---|
 | バジェットや質量特性のように、すぐに計算できるもの | なし（メモリ上） | — | GUI と CLI の表示。毎回再計算 | 実装済み |
-| 取り消しとやり直しのための編集履歴 | `.fune/history.json` | しない | `fune history`、`fune undo`、`fune redo`（各編集が変えたファイルの前後） | 実装済み |
+| 取り消しとやり直しのための編集履歴 | `.fune/history.jsonl` | しない | `fune history`、`fune undo`、`fune redo`（各編集が変えたファイルの前後） | 実装済み |
 | 設計レポートの表と図 | `exports/report/`（`fune report export`。[report.md](report.md)） | 任意 | 自分の Typst 文書から取り込むファイル。`exports/` は設計データとしては読みません | 実装済み |
 | 解析と SIM の実行結果 | `.fune/runs/<analysis>/<case>/<fingerprint>/` | しない | キャッシュと手動の再実行 | 計画中（まだ何も書きません） |
 | 残す結果 | `results/<name>/` | する | `fune results pin` で選んだものだけ。レビューと設計審査で示す | 計画中（`fune results` コマンドはまだありません。`results/` は設計を読むときにすでに読み飛ばされます） |
@@ -2560,7 +2568,7 @@ my-sat-design/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
-└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.json), the write lock
+└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the write lock
 ```
 
 ### 11.1 カタログと出典のサブディレクトリ

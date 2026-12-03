@@ -52,7 +52,11 @@ export function LinkDialog({
   const set = (key: keyof typeof link) => (e: { target: { value: string } }) =>
     setLink((l) => ({ ...l, [key]: e.target.value }));
   const parts = withCurrent(transceiverOptions(design), editing?.part ?? null);
-  const bands = withCurrent(bandOptions(design.add_choices), editing?.band ?? null);
+  const bands = withCurrent(
+    bandOptions(design.add_choices),
+    editing?.band ?? null,
+    editing?.band_name,
+  );
   return (
     <OpDialog
       open

@@ -2,60 +2,72 @@
 //! 共有カタログ（`git = …`）の品は読み取り専用（部品での上書きか、共有カタログへの PR を案内する）。
 
 use super::attr::{AttrTarget, unset_attr, write_attr};
+use super::ids::{Record, found, new_among, require};
 use super::subdir::{move_file, parse_dir};
 use crate::error::OpError;
-use crate::op::Op;
-use fune_model::design::{CatalogItem, Maturity, split_catalog_ref};
-use fune_model::id::{Id, clash, validate_entity_id};
+use fune_model::design::{CatalogField, CatalogItem, Maturity, split_catalog_ref};
+use fune_model::id::Id;
 use fune_model::resolve::Origin;
-use fune_model::value::Authored;
+use fune_model::value::{Authored, Provenance, Value};
 use fune_model::{Design, resolve};
 use fune_store::Edits;
 use fune_store::layout::{CatalogLocation, catalog_item_dir, catalog_location, file_in_dir};
 use fune_store::write::{catalog as wcatalog, refs};
 use std::collections::BTreeMap;
 
-pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    match op {
-        Op::CreateCatalogItem { .. } => create(edits, design, op),
-        Op::SetCatalogValue {
-            item,
-            attr,
-            state,
-            value,
-            from,
-        } => {
-            let (reference, file) = existing(design, item)?;
-            let current = &design.catalog[&reference];
-            let target = AttrTarget {
-                file: &file,
-                current: current.attr.get(attr.as_str()).map(|a| &a.value),
-                states: design.kind_states(current.kind.as_str()),
-                owner: &reference,
-            };
-            write_attr(
-                edits,
-                design,
-                target,
-                attr,
-                state.as_deref(),
-                value,
-                from.clone(),
-            )
-        }
-        Op::UnsetCatalogValue { item, attr, state } => {
-            let (reference, file) = existing(design, item)?;
-            unset_attr(edits, &file, &reference, attr, state.as_deref())
-        }
-        Op::SetCatalogField { item, field } => {
-            let (_, file) = existing(design, item)?;
-            Ok(wcatalog::set_catalog_field(edits, &file, field)?)
-        }
-        Op::RemoveCatalogItem { id } => remove(edits, design, id),
-        Op::RenameCatalogItem { from, to } => rename(edits, design, from, to),
-        Op::MoveCatalogItem { item, dir } => mv(edits, design, item, dir),
-        _ => Err(OpError::invalid("Not a catalog item op")),
-    }
+/// カタログ品を足す Op（`CreateCatalogItem`）の欄。
+pub(super) struct NewItem<'a> {
+    pub id: &'a str,
+    pub kind: &'a str,
+    pub label: &'a Option<String>,
+    pub label_en: &'a Option<String>,
+    pub maturity: &'a Option<Maturity>,
+    pub copy_from_part: &'a Option<String>,
+    pub dir: Option<&'a str>,
+}
+
+/// 属性の値を書く（`state` があれば状態ごとの値の 1 セル）。
+pub(super) fn set_value(
+    edits: &mut Edits,
+    design: &Design,
+    item: &str,
+    attr: &str,
+    state: Option<&str>,
+    value: &Value,
+    from: Option<Provenance>,
+) -> Result<(), OpError> {
+    let (reference, file) = existing(design, item)?;
+    let current = &design.catalog[&reference];
+    let target = AttrTarget {
+        file: &file,
+        current: current.attr.get(attr).map(|a| &a.value),
+        states: design.kind_states(current.kind.as_str()),
+        owner: &reference,
+    };
+    write_attr(edits, design, target, attr, state, value, from)
+}
+
+/// 属性の値を消す。
+pub(super) fn unset_value(
+    edits: &mut Edits,
+    design: &Design,
+    item: &str,
+    attr: &str,
+    state: Option<&str>,
+) -> Result<(), OpError> {
+    let (reference, file) = existing(design, item)?;
+    unset_attr(edits, &file, &reference, attr, state)
+}
+
+/// 型付きのフィールドを書く。
+pub(super) fn set_field(
+    edits: &mut Edits,
+    design: &Design,
+    item: &str,
+    field: &CatalogField,
+) -> Result<(), OpError> {
+    let (_, file) = existing(design, item)?;
+    Ok(wcatalog::set_catalog_field(edits, &file, field)?)
 }
 
 /// `rw_30mNms` のようにカタログ名を省いた参照には、最初の `path` のカタログの名前を補う。
@@ -93,9 +105,7 @@ fn existing(design: &Design, text: &str) -> Result<(String, String), OpError> {
     let reference = full_ref(design, text)?;
     // 共有カタログの品は読み込まれていなくても「読み取り専用」と答える（NotFound より先に）。
     let (file, _) = writable(design, &reference)?;
-    if !design.catalog.contains_key(&reference) {
-        return Err(OpError::not_found(format!("Catalog item `{reference}`")));
-    }
+    require(design, Record::CatalogItem, &reference)?;
     Ok((reference, file))
 }
 
@@ -105,22 +115,23 @@ fn new_ref(design: &Design, text: &str, dir: &[String]) -> Result<(String, Strin
     let reference = full_ref(design, text)?;
     let (source, id) = split_catalog_ref(&reference)
         .ok_or_else(|| OpError::invalid(format!("`{reference}` must be `<catalog>/<id>`")))?;
-    validate_entity_id(id).map_err(|e| OpError::invalid(e.to_string()))?;
     let same_source = design
         .catalog
         .keys()
         .filter_map(|k| split_catalog_ref(k).filter(|(s, _)| *s == source))
         .map(|(_, i)| i);
-    if clash(same_source, id).is_some() {
-        return Err(OpError::exists(format!("Catalog item `{reference}`")));
-    }
+    new_among(
+        same_source,
+        id,
+        &format!("{} `{reference}`", Record::CatalogItem.what()),
+    )?;
     let (_, base) = writable(design, &reference)?;
     let file = file_in_dir(&base, dir, id);
     Ok((reference, file))
 }
 
-fn create(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    let Op::CreateCatalogItem {
+pub(super) fn create(edits: &mut Edits, design: &Design, new: NewItem) -> Result<(), OpError> {
+    let NewItem {
         id,
         kind,
         label,
@@ -128,15 +139,10 @@ fn create(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
         maturity,
         copy_from_part,
         dir,
-    } = op
-    else {
-        return Err(OpError::invalid("Not a CreateCatalogItem op"));
-    };
-    let dirs = parse_dir(dir.as_deref())?;
+    } = new;
+    let dirs = parse_dir(dir)?;
     let (reference, file) = new_ref(design, id, &dirs)?;
-    if design.kind(kind).is_none() {
-        return Err(OpError::not_found(format!("Kind `{kind}`")));
-    }
+    found(design.kind(kind), Record::Kind, kind)?;
     let mut item = CatalogItem {
         id: reference,
         kind: Id::new(kind),
@@ -159,14 +165,9 @@ fn create(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
 
 /// 部品の今の値（カタログ値＋上書き。既定値で埋めたものは除く）とポートの雛形をカタログ品に写す。
 fn promote(design: &Design, part_id: &str, item: &mut CatalogItem) -> Result<(), OpError> {
-    let part = design
-        .parts
-        .get(part_id)
-        .ok_or_else(|| OpError::not_found(format!("Part `{part_id}`")))?;
+    let part = found(design.parts.get(part_id), Record::Part, part_id)?;
     let resolved = resolve(design);
-    let Some(rp) = resolved.parts.get(part_id) else {
-        return Err(OpError::not_found(format!("Part `{part_id}`")));
-    };
+    let rp = found(resolved.parts.get(part_id), Record::Part, part_id)?;
     for (attr, value) in &rp.attr {
         let written = matches!(value.origin, Origin::Catalog | Origin::Override);
         if let (true, Some(v)) = (written, &value.authored) {
@@ -196,7 +197,7 @@ fn promote(design: &Design, part_id: &str, item: &mut CatalogItem) -> Result<(),
     Ok(())
 }
 
-fn remove(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
+pub(super) fn remove(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
     let (reference, file) = existing(design, id)?;
     let users = design.catalog_users(&reference);
     if !users.is_empty() {
@@ -209,7 +210,12 @@ fn remove(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
     Ok(())
 }
 
-fn rename(edits: &mut Edits, design: &Design, from: &str, to: &str) -> Result<(), OpError> {
+pub(super) fn rename(
+    edits: &mut Edits,
+    design: &Design,
+    from: &str,
+    to: &str,
+) -> Result<(), OpError> {
     let (from_ref, from_file) = existing(design, from)?;
     // 同じカタログの中の名前の変更はディレクトリを変えない
     let same_dir = split_catalog_ref(&from_ref).map(|(s, _)| s)
@@ -229,7 +235,7 @@ fn rename(edits: &mut Edits, design: &Design, from: &str, to: &str) -> Result<()
 }
 
 /// カタログ品を別のディレクトリへ移す（ID は変わらないので、参照は書き換えない）。
-fn mv(edits: &mut Edits, design: &Design, item: &str, dir: &str) -> Result<(), OpError> {
+pub(super) fn mv(edits: &mut Edits, design: &Design, item: &str, dir: &str) -> Result<(), OpError> {
     let (reference, file) = existing(design, item)?;
     let (_, base) = writable(design, &reference)?;
     let (_, id) = split_catalog_ref(&reference)

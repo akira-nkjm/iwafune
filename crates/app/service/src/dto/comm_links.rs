@@ -13,6 +13,8 @@ pub struct LinkView {
     pub part: String,
     /// 地上局側の帯域
     pub band: String,
+    /// 帯域の表示名（未設定なら ID）。
+    pub band_name: String,
     /// 設定ファイル（ルートからの相対パス）
     pub file: String,
     /// この回線の設定（`SettingView.group`。`analysis.comm.link.<名前>`）

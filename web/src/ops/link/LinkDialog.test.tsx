@@ -48,7 +48,14 @@ vi.mock("@/ops/OpDialog", () => ({
 
 const design: DesignView = {
   ...fixture,
-  add_choices: { transceivers: ["STX", "UHF_TRX"], bands: ["s_band", "uhf"], thermal_cases: [] },
+  add_choices: {
+    transceivers: ["STX", "UHF_TRX"],
+    bands: [
+      { value: "s_band", label: "S band", label_en: null },
+      { value: "uhf", label: "uhf", label_en: null },
+    ],
+    thermal_cases: [],
+  },
 };
 
 it("向き・送受信機・帯域は API が返した選択肢だけを選ばせ、揃うまで確定できない（Op が無い）", () => {
@@ -57,7 +64,7 @@ it("向き・送受信機・帯域は API が返した選択肢だけを選ば�
   expect(html).toContain(">down（ダウンリンク）</option>");
   expect(html).toContain(">STX</option>");
   expect(html).toContain(">UHF_TRX</option>");
-  expect(html).toContain(">s_band</option>");
+  expect(html).toContain(">S band (s_band)</option>");
   expect(html).toContain('data-ops="null"');
 });
 
@@ -85,6 +92,7 @@ const link: LinkView = {
   direction: "down",
   part: "STX",
   band: "s_band",
+  band_name: "S band",
   file: "analysis/comm.toml",
   group: "analysis.comm.link.s_down",
 };

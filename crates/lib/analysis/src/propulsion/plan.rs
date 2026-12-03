@@ -9,6 +9,8 @@
 //!   `transfer`（出発・到着の日）があれば、遷移は両端の天体のその日の位置からの Lambert（`sat_astro::transfer::dated_transfer`。
 //!   噴射は同じく軌道の近点。結果は [`super::dated`]）。途中のスイングバイ（`transfer.flybys`）は、前後の脚をつなぎ、通過ごとの近点の噴射を
 //!   出発と到着の噴射の間に足す（`sat_astro::transfer::dated_transfer_via`。動力なしと宣言した通過は数えない）。
+//!   天体と**その子の天体**（地球 ⇄ 月）の間は、親のまわりの 1 本の円錐曲線を月のその日の位置・速度に合わせて解く
+//!   （`sat_astro::transfer::dated_parent_child_transfer`。通過は持てない）。
 //! - 数値伝播: 最初は低推力と同じ見積もり。伝播の結果（[`Ideal::Propagated`]）で `sequence` が置き換える。
 
 use super::input::{
@@ -19,7 +21,8 @@ use sat_astro::ephem::CentralBody;
 use sat_astro::orbit::OrbitSpec;
 use sat_astro::transfer::{
     Apsides, DatedTransfer, FlybyStop, ImpulsiveBurn, ImpulsiveTransfer, NEGLIGIBLE_DV_M_S,
-    PatchedBurn, apse_transfer, bi_elliptic, dated_transfer_via, edelbaum, patched_conic,
+    PatchedBurn, apse_transfer, bi_elliptic, dated_parent_child_transfer, dated_transfer_via,
+    edelbaum, is_parent_child, patched_conic,
 };
 use sat_units::typed::{Length, Qty};
 use serde::{Deserialize, Serialize};
@@ -288,15 +291,7 @@ fn interbody(from: Orbit, body: CentralBody, m: &ManeuverInput) -> Result<Planne
     let capture = Apsides::new(rp, ra);
     let (departure, arrival, coast_s, dated) = match &m.transfer {
         Some(t) => {
-            let d = dated_transfer_via(
-                from.central,
-                from.apsides,
-                body,
-                Some(capture),
-                t.departure,
-                t.arrival,
-                &flyby_stops(t),
-            )?;
+            let d = dated(from, body, capture, t, m)?;
             (d.departure, d.arrival, d.transfer_time_s, Some(d))
         }
         None => {
@@ -351,6 +346,42 @@ fn interbody(from: Orbit, body: CentralBody, m: &ManeuverInput) -> Result<Planne
         launcher_departure,
         mid_burns,
     })
+}
+
+/// 日付つきの遷移を解く。親と子（地球 ⇄ 月）は親のまわりの 1 本の円錐曲線（`dated_parent_child_transfer`。通過は持てない）、
+/// 兄弟の天体は日心の Lambert（`dated_transfer_via`）。
+fn dated(
+    from: Orbit,
+    body: CentralBody,
+    capture: Apsides,
+    t: &DatedTransferInput,
+    m: &ManeuverInput,
+) -> Result<DatedTransfer, AnalysisError> {
+    if is_parent_child(from.central, body) {
+        if !t.flybys.is_empty() {
+            return Err(AnalysisError::InvalidInput(format!(
+                "Maneuver {}: swing-bys are not supported on a transfer between a body and its own moon",
+                m.id
+            )));
+        }
+        return Ok(dated_parent_child_transfer(
+            from.central,
+            from.apsides,
+            body,
+            Some(capture),
+            t.departure,
+            t.arrival,
+        )?);
+    }
+    Ok(dated_transfer_via(
+        from.central,
+        from.apsides,
+        body,
+        Some(capture),
+        t.departure,
+        t.arrival,
+        &flyby_stops(t),
+    )?)
 }
 
 /// 噴射 1 回の（噴射・場所）。
