@@ -20,7 +20,7 @@ Contents:
 - [Overview](#overview)
 - [Design](#design): Components, Catalog, Layout, System diagram, Modes, Requirements
 - [Subsystems](#subsystems)
-- [Conditions](#conditions): Orbit & stations, Analysis cases, Phases
+- [Conditions](#conditions): Orbit, Ground stations, Analysis cases, Phases
 - [Project](#project): Diagnostics, Settings, Units & definitions, Sources
 - [Typical tasks and where to do them](#typical-tasks-and-where-to-do-them)
 
@@ -36,7 +36,7 @@ The **sidebar** has the project name, a search box, the navigation and, at the b
 | (top) | Overview |
 | Design | Components, Catalog, Layout, System diagram, Modes, Requirements |
 | Subsystems | One page per subsystem |
-| Conditions | Orbit & stations, Analysis cases, Phases |
+| Conditions | Orbit, Ground stations, Analysis cases, Phases |
 | Project | Diagnostics, Settings, Units & definitions, Sources |
 
 What you should see after `fune gui`: the Overview page, with the counts of parts, modes, nets and cases under the title.
@@ -282,19 +282,28 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 ## Conditions
 
-### Orbit & stations
+### Orbit
 
-**What it shows.** The settings under `conditions/` (orbit, ground stations, period) as a table, and the analyses that depend on them:
+**What it shows.** Two tabs. **Overview** (the default) holds the orbit and launch settings under `conditions/` as a table, and the analyses that depend on the orbit:
 
 - **Beta angle and eclipse seasons**: a chart over the year. For an orbit about a moon, a list of the eclipses by the parent body (lunar eclipses for a Moon orbit) with their start, length, time in the parent's umbra and the bodies that cast the shadow.
 - **Altitude history**: the decay of the orbit by drag, with presets for solar activity and, if the space-weather table is fetched, dated values. If the table is missing, the page says to fetch it in Settings.
-- **Visibility per ground station**, with the display name of the Ground station visibility analysis. The analysis card uses the same name.
+- The orbit and radiation analyses (trapped particle flux and fluence, dose).
+
+**Viewer** is where the mission view (the orbit of each phase, in 2D and 3D) will appear. For now it only says so. A link on the Overview tab leads to the visibility of the orbit from each ground station, which is on the Ground stations page.
 
 **What you can edit.**
 
 - "Create this case" turns the longest-eclipse date or the minimum-beta date into an analysis case (it asks for a case ID and an optional mode).
-- **Add ground station** asks for an ID, a latitude and a longitude with units, and optionally the altitude and the minimum elevation. A latitude outside -90 to 90 deg, or a minimum elevation outside 0 to 90 deg, is refused. Each station can be renamed or removed; removal is refused while the communication analysis lists it. Per-band performance is written in the settings.
 - Orbit values are edited in the settings table, in place.
+
+### Ground stations
+
+**What it shows.** The ground stations of `conditions/ground/` as one table each, and the **Visibility per ground station** table with the display name of the Ground station visibility analysis (the analysis card uses the same name).
+
+**What you can edit.**
+
+- **Add ground station** asks for an ID, a latitude and a longitude with units, and optionally the altitude and the minimum elevation. A latitude outside -90 to 90 deg, or a minimum elevation outside 0 to 90 deg, is refused. Each station can be renamed or removed; removal is refused while the communication analysis lists it. Per-band performance is written in the settings.
 
 **Typical task.** Add the ground station that you will use for the link budget, then check its visibility.
 
