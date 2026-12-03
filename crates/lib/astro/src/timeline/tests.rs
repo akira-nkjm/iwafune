@@ -302,6 +302,7 @@ fn lunar_sunlit(start: &str, hours: f64) -> Vec<f64> {
         AttitudeLaw::SunPointing {
             axis: Vec3::Z,
             secondary: Vec3::Y,
+            reference: None,
         },
         Qty::from_raw(hours * 3600.0),
         Qty::from_raw(30.0),
