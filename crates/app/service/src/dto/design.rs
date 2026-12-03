@@ -390,7 +390,8 @@ pub struct SettingView {
     /// 値の表示文字列（未設定なら null。文言は CLI と Web が作る）
     pub display: Option<String>,
     pub file: Option<String>,
-    /// 選んで入れる欄の選択肢（`conditions.orbit.source`・`conditions.orbit.maneuver`。空なら自由入力）
+    /// 選んで入れる欄の選択肢（`conditions.orbit.source`・`conditions.orbit.maneuver`・`conditions.launch.configuration`。空なら自由入力。
+    /// 保存してある値が選択肢に無いこともある（消した形態など）。service は無い値を足さない）
     pub choices: Vec<fune_projection::Choice>,
 }
 

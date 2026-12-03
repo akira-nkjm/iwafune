@@ -1,4 +1,5 @@
 import { type FieldEdit, useSettingEdit } from "@/api/field-edit";
+import { useUnsetText } from "@/api/ops";
 import type { SettingView } from "@/api/types";
 import { useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
@@ -19,18 +20,65 @@ export type SettingRow = Pick<
   "key" | "field" | "value" | "display" | "file" | "choices"
 >;
 
-/** API が選択肢を返した欄（軌道の `source`・`maneuver`）: 選んで入れる（未入力は空の選択肢。選び直すとその値を書く） */
-function ChoiceCell({ row, onPick }: { row: SettingRow; onPick: (value: string) => void }) {
-  const t = useT();
+/**
+ * API が選択肢を返した欄（軌道の `source`・`maneuver`、打ち上げ条件の `configuration`）の選択（見た目だけ）。
+ * 空の選択肢は「未設定」で、`onClear` があれば設定を消す（なければ何もしない）。保存してある値が選択肢に無いときは、
+ * 設計にないと添えて選択肢に残す（選び直せば直る）。
+ */
+export function ChoiceSelect({
+  row,
+  none,
+  unknown,
+  onPick,
+  onClear,
+}: {
+  row: SettingRow;
+  /** 空の選択肢の文言 */
+  none: string;
+  /** 選択肢に無い保存値の見せ方 */
+  unknown: (value: string) => string;
+  onPick: (value: string) => void;
+  onClear?: () => void;
+}) {
   const current = row.value.type === "text" || row.value.type === "enum" ? row.value.value : "";
+  const options = row.choices.map((c) => ({ value: c.value, label: choiceLabel(c) }));
+  if (current && !row.choices.some((c) => c.value === current))
+    options.push({ value: current, label: unknown(current) });
   return (
     <NativeSelect
       aria-label={row.key}
       value={current}
-      placeholder={t.project.unset}
-      options={row.choices.map((c) => ({ value: c.value, label: choiceLabel(c) }))}
-      onChange={(e) => e.target.value && onPick(e.target.value)}
+      placeholder={none}
+      options={options}
+      onChange={(e) => (e.target.value ? onPick(e.target.value) : onClear?.())}
       className="max-w-72"
+    />
+  );
+}
+
+/** 設計の設定の選択の欄: 選ぶと `fune set`、空にすると `fune setting unset` と同じ Op を送る。書き先が別（フェーズの上書き）なら選ぶだけ */
+function ChoiceCell({
+  row,
+  onPick,
+  clearable,
+}: {
+  row: SettingRow;
+  onPick: (value: string) => void;
+  clearable: boolean;
+}) {
+  const t = useT();
+  const unset = useUnsetText();
+  return (
+    <ChoiceSelect
+      row={row}
+      none={t.project.unset}
+      unknown={t.project.choiceUnknown}
+      onPick={onPick}
+      onClear={
+        clearable
+          ? () => unset.mutate({ path: row.key, summary: t.project.unsetSummary(row.key) })
+          : undefined
+      }
     />
   );
 }
@@ -97,7 +145,11 @@ export function SettingsTable({
                   onCommit={(t) => set(s.key, t)}
                 />
               ) : s.choices.length > 0 ? (
-                <ChoiceCell row={s} onPick={(value) => set(s.key, value)} />
+                <ChoiceCell
+                  row={s}
+                  onPick={(value) => set(s.key, value)}
+                  clearable={edit === undefined}
+                />
               ) : v.type === "unset" ? (
                 <UnsetCell row={s} onCommit={(t) => set(s.key, t)} />
               ) : v.type === "bool" ? (

@@ -35,6 +35,8 @@ export const projectEn: typeof projectJa = {
     },
     noSettings: "No settings",
     unset: "Not set",
+    choiceUnknown: (value: string) => `${value} (not in the design)`,
+    unsetSummary: (path: string) => `Clear ${path}`,
     key: "Key",
     value: "Value",
     file: "File",

@@ -2205,7 +2205,7 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
   収納した広がり（`size` を持つ 36 個の箱すべて）: x は -56.5（`SS_MX`）から 60.2（`SAP_PY`）で 116.7 mm、ディスペンサの 125 mm に対して（マージン 7.1 %）。y は -119.5（`SS_MY`）から 119.5（`SS_PY`）で 239.0 mm、245 mm に対して（2.5 %）。z は -185（`EPT`）から 184（`PANEL_PZ`）で 369 mm、380 mm に対して（3.0 %）です。
   `LEOP` は `STOWED` を選び（そのフェーズのケースは収納として判定されます）、打ち上げの選択（`conditions/launch.toml`、`configuration = "STOWED"`）も同じなので、`structure.launch_fit` は収納した組立品を測ります。
 - フェーズのページのフェーズのダイアログは、フェーズの `configuration` を設定します（既存の形態の選択。空は基準の配置を意味します）。
-- 打ち上げの選択のための GUI のコントロールは、#374 の後の段階です。
+- GUI では、設定ページの「前提条件」の表で打ち上げの選択を設定・解除できます。既存の形態から選びます（選択肢は API が設定の `choices` として返し、`conditions.orbit.source` と同じ仕組みです）。書かれていなくても欄は表示されます。空の選択肢は「未設定」で、基準の配置を意味します。選ぶと `fune set conditions.launch.configuration <ID>` と同じ Op、空にすると `fune setting unset conditions.launch.configuration` と同じ Op を送るので、CLI が書くファイルと同じになります。設計にない ID が保存されているときは、その ID が「設計にありません」と添えて選択肢に残り、別の形態を選べば直ります。
 
 ## 8. 配分とマージンの方針（budget/）
 

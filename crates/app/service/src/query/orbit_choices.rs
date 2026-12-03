@@ -23,6 +23,20 @@ pub(crate) fn orbit_choices(design: &Design, key: &str) -> Vec<Choice> {
     }
 }
 
+/// 設計の形態（`configurations/`。ID 順）の選択肢。打ち上げ条件の `configuration` など、形態を指す欄が選ぶ。
+/// 表示名は形態の一覧（`query::configurations`）と同じ（名前が無ければ ID）。
+pub(crate) fn configuration_choices(design: &Design) -> Vec<Choice> {
+    design
+        .configurations
+        .values()
+        .map(|c| Choice {
+            value: c.id.to_string(),
+            label: fune_model::display_name::name_or_id(c.label.as_deref(), c.id.as_str()),
+            label_en: c.label_en.clone(),
+        })
+        .collect()
+}
+
 /// 語彙（列挙 `T`、表示名は labels.toml の `ty`）の値を、宣言の順に選択肢にする。
 fn vocabulary<T: EnumText>(ty: &str) -> Vec<Choice> {
     T::ALL
