@@ -192,3 +192,17 @@ fn moving_along_the_axis_by_the_depth_separates_the_boxes() {
     assert!(separation(&a, &shifted(s.depth() + 1e-6)).distance > 0.0);
     assert!(separation(&a, &shifted(s.depth() - 1e-6)).distance < 0.0);
 }
+
+/// 手計算: 辺 2 × 3 × 4 m の箱の面は、`BOX_FACES` の順（+X, −X, +Y, −Y, +Z, −Z）で外向きの軸の単位ベクトルを法線に持ち、
+/// 面積は残りの 2 辺の積（+X・−X は 3 × 4 = 12、+Y・−Y は 2 × 4 = 8、+Z・−Z は 2 × 3 = 6 m²）。
+#[test]
+fn faces_in_box_order_follow_the_view_factor_order() {
+    let b = OrientedBox::from_size(Vec3::ZERO, Quat::IDENTITY, Vec3::new(2.0, 3.0, 4.0));
+    let faces = b.faces_in_box_order();
+    let normals = [Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z];
+    let areas = [12.0, 12.0, 8.0, 8.0, 6.0, 6.0];
+    for i in 0..6 {
+        assert!((faces[i].normal - normals[i]).norm() < 1e-15);
+        assert!((faces[i].area() - areas[i]).abs() < 1e-12);
+    }
+}

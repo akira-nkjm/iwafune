@@ -177,6 +177,13 @@ impl OrientedBox {
         })
     }
 
+    /// 6 つの面を、形態係数や外殻の面の呼び名（`sat_astro::view_factor::BOX_FACES`）の順（軸ごとに正の側・負の側）で。
+    /// **`faces` の順（負の側・正の側）からこの順への入れ替えはここだけ**（熱の外殻の面の割り当てと、面ごとの面積が使う）。
+    pub fn faces_in_box_order(&self) -> [BoxFace; 6] {
+        let faces = self.faces();
+        std::array::from_fn(|i| faces[2 * (i / 2) + usize::from(i.is_multiple_of(2))])
+    }
+
     /// 向き `direction`（単位ベクトル）に沿って見た箱の輪郭（凸多角形）。座標は [`plane_basis`] の `(e1, e2)` での成分。
     /// 8 つの頂点の凸包なので頂点は最大 6 つ。面に垂直なら長方形、辺に沿って真横から見れば線分（面積 0）。
     pub fn silhouette(&self, direction: Vec3) -> ConvexPolygon {

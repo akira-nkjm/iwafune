@@ -1,7 +1,8 @@
 //! 推進系の解析の共通の入力と列挙。モデル化の既定値もここに置く。
 
 use crate::aocs::RwUnloadingInput;
-use crate::spec::{AnalysisError, ensure_fraction, ensure_positive};
+use crate::aocs::thrusters::ensure_thrust_and_isp;
+use crate::spec::{AnalysisError, ensure_fraction};
 use sat_astro::ephem::CentralBody;
 use sat_astro::force::thrust::ThrustSteering;
 use sat_astro::orbit::OrbitSpec;
@@ -256,11 +257,7 @@ pub struct PropulsionThruster {
 impl PropulsionThruster {
     /// 推力と比推力が正か調べ、有効排気速度 [m/s] を返す。
     pub(super) fn exhaust_velocity(&self) -> Result<f64, AnalysisError> {
-        ensure_positive(&format!("Thruster {} thrust", self.id), self.thrust.value())?;
-        ensure_positive(
-            &format!("Thruster {} specific impulse", self.id),
-            self.isp.value(),
-        )?;
+        ensure_thrust_and_isp(&self.id, self.thrust.value(), self.isp.value())?;
         Ok(sat_astro::rocket::exhaust_velocity(self.isp.value()))
     }
 }

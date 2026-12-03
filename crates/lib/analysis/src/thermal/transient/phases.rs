@@ -1,7 +1,7 @@
 //! 内部発熱の区間（モードなど）を節点ごとの配列にし、時刻から引く。サーモスタットが働くかも区間ごと（モードごと）に決める。
 
 use super::{DEFAULT_PHASE_DURATION_S, ThermalHeatPhase};
-use crate::spec::{AnalysisError, Check};
+use crate::spec::{AnalysisError, Check, segment_at};
 use crate::thermal::network::{Compiled, ThermalHeater, enabled_flags};
 
 /// 内部発熱の区間を節点ごとの配列にしたもの。
@@ -66,9 +66,7 @@ impl Phases {
         if self.steps.is_empty() {
             return None;
         }
-        let tau = t_s.rem_euclid(self.cycle_s);
-        let i = self.steps.iter().position(|(end, _)| tau < *end);
-        Some(i.unwrap_or(self.steps.len() - 1))
+        segment_at(self.steps.iter().map(|(end, _)| *end), self.cycle_s, t_s)
     }
 
     /// 時刻 `t_s` の発熱。

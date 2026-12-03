@@ -539,3 +539,7 @@ label_en = "Spacecraft"
 [enum.departure_by.launcher]
 label    = "打ち上げ機"
 label_en = "Launcher"
+
+[enum.condition_topic.orbit]
+label    = "軌道"
+label_en = "Orbit"
