@@ -192,7 +192,8 @@ fn demo_kpis_show_the_same_values_as_before() {
     }
 }
 
-/// 従来の乾燥荷重の表示を保ち、現在のデモではカタログ許容値のない LV を余裕の候補から外す。
+/// 従来の乾燥荷重の表示を保つ。デモではディスペンサーの許容値で LV が判定され、最小の余裕（LV）が KPI になる。
+/// 許容値のない LV を余裕の候補から外すことは、射影のテスト（`tests/static_load.rs`）で確かめる。
 #[test]
 fn static_load_kpi_uses_the_rated_mounts() {
     let ws = demo();
@@ -212,15 +213,16 @@ fn static_load_kpi_uses_the_rated_mounts() {
     assert_eq!(display(&legacy.kpis[0]), "1003 %");
 
     let wet = analysis::run_analysis(&ws, "structure.static_load", &Default::default()).unwrap();
-    let check = wet
+    let lv = wet.checks.iter().find(|c| c.key == "interface:LV").unwrap();
+    assert!(lv.margin.is_some());
+    let least = wet
         .checks
         .iter()
-        .find(|c| c.key == "interface:BUS_FRAME")
-        .unwrap();
-    let lv = wet.checks.iter().find(|c| c.key == "interface:LV").unwrap();
-    assert_eq!(lv.margin, None);
+        .filter_map(|c| c.margin)
+        .min_by(f64::total_cmp);
+    assert_eq!(lv.margin, least);
     assert_eq!(wet.kpis[0].key, KpiKey::MinSafetyMargin);
-    assert_eq!(wet.kpis[0].value.as_ref().map(|q| q.si), check.margin);
+    assert_eq!(wet.kpis[0].value.as_ref().map(|q| q.si), lv.margin);
 }
 
 /// 判定を数える新しい KPI（重なりの組・遮られた円錐）の数。デモの値を出力（`structure.interference` の重なり 6 組 /
