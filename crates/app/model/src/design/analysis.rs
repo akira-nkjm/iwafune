@@ -11,8 +11,8 @@ use crate::design::modal_settings::ModalSettings;
 use crate::design::thermal_settings::ThermalSettings;
 use crate::design::timing::StartRef;
 use crate::enum_text::enum_text;
-use crate::path::SettingPath;
-use crate::value::{Quantity, Quaternion, Vector3};
+use crate::path::{SettingPath, SettingScope};
+use crate::value::{Quantity, Quaternion, SettingValue, Vector3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -384,6 +384,33 @@ pub struct CommSettings {
     /// 回線の名前 → 設定
     #[serde(default, rename = "link", skip_serializing_if = "BTreeMap::is_empty")]
     pub links: BTreeMap<String, CommLinkSettings>,
+    /// 地上局間で共有する帯域の表示設定（`[band.<ID>]`）。
+    #[serde(default, rename = "band", skip_serializing_if = "BTreeMap::is_empty")]
+    pub bands: BTreeMap<String, CommBandSettings>,
+}
+
+/// 帯域の表示設定。通信の計算では使いません。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct CommBandSettings {
+    /// 帯域の表示名。未設定や空白だけなら ID を使います。
+    pub label: Option<String>,
+}
+
+impl CommBandSettings {
+    /// 帯域ラベルは、未設定でも文字列として読みます。
+    pub fn field_shape(path: &SettingPath) -> Option<SettingValue> {
+        match (path.scope, path.segments.as_slice()) {
+            (SettingScope::Analysis, [system, band, _, field])
+                if system == AnalysisSystem::Comm.as_str()
+                    && band == "band"
+                    && field == "label" =>
+            {
+                Some(SettingValue::Text(String::new()))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// 材料の物性（`[material.<名前>]`）。

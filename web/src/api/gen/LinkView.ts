@@ -14,6 +14,10 @@ part: string,
  */
 band: string, 
 /**
+ * 帯域の表示名（未設定なら ID）。
+ */
+band_name: string, 
+/**
  * 設定ファイル（ルートからの相対パス）
  */
 file: string, 

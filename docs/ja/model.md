@@ -1105,6 +1105,12 @@ default_case = "hot_imaging"
 
 `stations` は使う地上局を挙げ、各 `[link.<name>]` は 1 つのリンクです
 （`direction` = `down` または `up`、`part` = トランシーバの部品、`band` = `conditions/ground/<ID>.toml` の `[link.<band>]` の下のバンド、加えて損失と `ebn0_required`）。
+
+`analysis/comm.toml` の任意の `[band.<ID>]` 表に、帯域の表示名 `label`（文字列）を書けます。
+同じ帯域 ID を使う回線と地上局で表示名を共有します。表示名が未設定か空白だけの場合は ID を表示します。
+`fune set analysis.comm.band.<ID>.label "S band"` か、通信ページの「設定」タブで編集します。
+表示名を書いた帯域の性能設定を持つ地上局がなければ、`fune check` が警告を出します（`ref.band`）。
+
 リンクバジェットは、その局がそのバンドを持つ、リンク × 地上局のすべての組について評価します。
 必要なリンクマージンは基準なので、要求が持ちます（§7.9）。`verify.analysis = "comm.link_budget"` で、`at_least` の制約と
 `verify.check = "margin"`（すべてのリンクと局）、`"margin:<link>"`（そのリンクのすべての局）、または `"margin:<link>@<station>"`（1 つの組）です。組を覆う最も厳しいものがその組に適用され、

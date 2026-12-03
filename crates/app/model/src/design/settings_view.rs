@@ -20,6 +20,15 @@ pub struct SettingEntry {
 }
 
 impl Design {
+    /// いずれかの地上局が性能を持つ帯域の ID。
+    pub fn comm_band_ids(&self) -> std::collections::BTreeSet<&str> {
+        self.conditions
+            .ground
+            .values()
+            .flat_map(|station| station.links.keys().map(String::as_str))
+            .collect()
+    }
+
     /// 設定を種類ごとに JSON にする（キーはパス記法の区切りと同じ）。
     pub fn settings_json(&self, scope: SettingScope) -> Json {
         let to = |v: Result<Json, serde_json::Error>| v.unwrap_or(Json::Null);
@@ -50,7 +59,11 @@ impl Design {
             SettingScope::Analysis => {
                 // 共通設定は未作成でも設定一覧に欄を出す。
                 let mut analysis = self.analysis.clone();
-                analysis.comm.get_or_insert_default();
+                let comm = analysis.comm.get_or_insert_default();
+                // 地上局に現れる帯域には、表示名が未設定でも編集欄を出す。
+                for id in self.comm_band_ids() {
+                    comm.bands.entry(id.to_owned()).or_default();
+                }
                 analysis
                     .common
                     .get_or_insert_default()

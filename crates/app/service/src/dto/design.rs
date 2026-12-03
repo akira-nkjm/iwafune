@@ -547,7 +547,7 @@ pub struct AddChoices {
     /// 回線の衛星側にできる部品（役割が送受信機の部品の ID。`fune link add --part` に渡せる）
     pub transceivers: Vec<String>,
     /// 回線の地上局側の帯域（どれかの地上局が性能を持つ帯域。`fune link add --band` に渡せる）
-    pub bands: Vec<String>,
+    pub bands: Vec<fune_projection::Choice>,
     /// 解析ケースの熱の環境条件（`analysis/thermal.toml` の `[case.<名前>]`。`fune case set --thermal-case` に渡せる）
     pub thermal_cases: Vec<String>,
 }

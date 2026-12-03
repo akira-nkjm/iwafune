@@ -78,6 +78,7 @@ const result: AnalysisRunResult = {
   input: null,
   output: {},
   dims: {},
+  table_columns: {},
   labels: {},
   missing: [],
   error: null,

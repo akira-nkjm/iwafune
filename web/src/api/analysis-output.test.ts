@@ -31,6 +31,7 @@ const result: AnalysisRunResult = {
   error: null,
   overview: { main: [], checks: [], chart: null, hidden_tables: [] },
   dims: {},
+  table_columns: {},
   labels: {},
 };
 

@@ -1,6 +1,7 @@
 import type { AnalysisRunResult, DesignView } from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { VerdictPill } from "@/kit/status/VerdictPill";
+import { QuantityText } from "@/quantity/QuantityText";
 import { ChecksList } from "./ChecksList";
 import { AnalysisDetail, hasDetailView } from "./detail/AnalysisDetail";
 import { fieldLabel } from "./fields";
@@ -56,9 +57,11 @@ export function AnalysisRowDetail({
                       {localized(k.label, k.label_en)}
                     </dt>
                     <dd className="num min-w-0 max-w-full text-right font-medium text-ink">
-                      {kpiText(k, (n) =>
-                        dict.systems.kpiTally(n.checked, n.flagged, n.acknowledged),
-                      )}
+                      <QuantityText>
+                        {kpiText(k, (n) =>
+                          dict.systems.kpiTally(n.checked, n.flagged, n.acknowledged),
+                        )}
+                      </QuantityText>
                     </dd>
                     {k.verdict && (
                       <span className="shrink-0">
@@ -100,6 +103,7 @@ export function AnalysisRowDetail({
                   at={table.at}
                   dims={result.dims}
                   labels={result.labels}
+                  columns={result.table_columns}
                 />
               </div>
             ))}

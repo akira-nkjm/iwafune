@@ -16,6 +16,7 @@ pub(crate) fn links(design: &Design) -> Vec<LinkView> {
             direction: l.direction,
             part: l.part.clone(),
             band: l.band.clone(),
+            band_name: fune_model::display_name::band_name(design, &l.band),
             file: fune_store::layout::analysis_file(AnalysisSystem::Comm),
             group: SettingPath::analysis(&["comm", "link", id]).to_string(),
         })

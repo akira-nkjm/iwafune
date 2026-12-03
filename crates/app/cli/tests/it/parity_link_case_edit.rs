@@ -33,6 +33,40 @@ fn link_field_edits_match_cli() {
     run_cli(&cli_root, &["fmt", "--check"]);
 }
 
+/// 帯域の表示名を消してから、数字だけの名前を書いても文字列として保存する。
+#[test]
+fn band_label_edits_match_cli() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t1, cli_root) = demo_copy();
+    let (_t2, http_root) = demo_copy();
+    let path = "analysis.comm.band.s_band.label";
+    run_cli(&cli_root, &["unset", path]);
+    let unset = post_json(
+        &rt,
+        &http_root,
+        "/api/v1/ops/unset_from_text",
+        json!({ "path": path }),
+    );
+    post_json(&rt, &http_root, "/api/v1/ops", json!({ "ops": [unset] }));
+    assert_same_files(&cli_root, &http_root, path);
+
+    run_cli(&cli_root, &["set", path, "123"]);
+    let set = post_json(
+        &rt,
+        &http_root,
+        "/api/v1/ops/from_text",
+        json!({ "path": path, "value": "123" }),
+    );
+    post_json(&rt, &http_root, "/api/v1/ops", json!({ "ops": [set] }));
+    assert_same_files(&cli_root, &http_root, path);
+    let ws = fune_service::Workspace::open(&http_root).unwrap();
+    let view = fune_service::query::design_view(&ws).unwrap();
+    let link = view.links.iter().find(|link| link.id == "s_down").unwrap();
+    assert_eq!(link.band, "s_band");
+    assert_eq!(link.band_name, "123");
+    run_cli(&cli_root, &["fmt", "--check"]);
+}
+
 /// 参照されていないケースは消せる。参照されている（要求の `quantify.cases`）ケースは、
 /// CLI も HTTP も 参照元を挙げて拒み、ファイルは変わらない。
 #[test]

@@ -69,7 +69,7 @@ fn records_enum_values_with_their_type() {
 fn assert_torque_fields<T: Serialize>(id: &str, output: &T, pointers: &[&str]) {
     let dims = dims_of(output);
     let json = serde_json::to_value(output).unwrap();
-    let (api_dims, _) = super::super::output_meta(id, &json);
+    let (api_dims, _, _) = super::super::output_meta(id, &json);
     assert_eq!(api_dims, dims);
     for &pointer in pointers {
         assert_eq!(dims[pointer], "Torque", "{pointer}");
@@ -238,4 +238,52 @@ fn thermal_margin_fields_record_temperature_difference() {
     // 温度そのものは Temperature のまま
     let t = dims_of(&Qty::<sat_units::typed::Temperature>::from_raw(293.15));
     assert_eq!(t[""], "Temperature");
+}
+
+#[test]
+fn dose_table_columns_follow_the_typed_output() {
+    // JSON 自体のキーの並びに関係なく、宣言順を返します。
+    let output = serde_json::json!({
+        "cases": [{
+            "solar": "minimum", "proton_model": "ap8min", "electron_model": "ae8min",
+            "table": [{
+                "bremsstrahlung": 0.1, "electrons": 0.2, "protons": 0.3,
+                "shielding": 0.002, "total": 0.6
+            }]
+        }],
+        "used": {
+            "span": 86400.0, "step": 60.0, "samples": 1440, "samples_without_l": 0,
+            "geometry": "sphere_centre", "geometry_source": "default", "detector": "silicon",
+            "nuclear": "none", "nuclear_source": "default", "thickness_source": "default",
+            "integration_points": 100, "spectra": [], "scope": ""
+        }
+    });
+    let (_, _, columns) = super::super::output_meta("orbit.trapped_dose", &output);
+    assert_eq!(
+        columns["/cases"],
+        ["solar", "proton_model", "electron_model", "table"]
+    );
+    assert_eq!(
+        columns["/cases/0/table"],
+        [
+            "shielding",
+            "protons",
+            "electrons",
+            "bremsstrahlung",
+            "total"
+        ]
+    );
+}
+
+#[test]
+fn skipped_fields_keep_their_column_position() {
+    #[derive(serde::Serialize)]
+    struct Row {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        z: Option<u32>,
+        a: u32,
+    }
+
+    let meta = super::meta_of(&[Row { z: None, a: 0 }, Row { z: Some(1), a: 2 }]);
+    assert_eq!(meta.table_columns[""], ["z", "a"]);
 }

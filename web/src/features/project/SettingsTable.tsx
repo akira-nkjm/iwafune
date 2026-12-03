@@ -72,6 +72,7 @@ export function SettingsTable({
   if (settings.length === 0) return <Empty>{empty ?? t.project.noSettings}</Empty>;
   return (
     <DataTable
+      compact
       head={
         <>
           <Th>{t.project.key}</Th>
@@ -107,12 +108,17 @@ export function SettingsTable({
                   onChange={(next) => set(s.key, String(next))}
                 />
               ) : v.type === "text" || v.type === "enum" ? (
-                <CommitInput
-                  label={s.key}
-                  value={v.value}
-                  onCommit={(text) => set(s.key, text)}
-                  className="max-w-72"
-                />
+                <>
+                  <CommitInput
+                    label={s.key}
+                    value={v.value}
+                    onCommit={(text) => set(s.key, text)}
+                    className="max-w-72"
+                  />
+                  {s.display && s.display !== v.value && (
+                    <div className="mt-0.5 text-ink-3 text-xs">{s.display}</div>
+                  )}
+                </>
               ) : (
                 <span className="font-mono text-[12px]">{s.display ?? "—"}</span>
               )}

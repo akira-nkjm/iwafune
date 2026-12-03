@@ -26,7 +26,6 @@ export const sourcesEn: typeof sourcesJa = {
     dateHint: "In the form 2026-10-15",
     by: "By",
     note: "Note",
-    file: "File",
     none: "Not set",
     addTitle: "Add source",
     editTitle: (id: string) => `Edit ${id}`,
