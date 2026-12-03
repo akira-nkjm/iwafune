@@ -66,7 +66,6 @@ operational constraints of ground stations, data requirements, document metadata
 
 ## App features planned (not yet made into Issues)
 
-- Build end-to-end tests (Playwright) for the main GUI edits and analyses, and add them to CI.
 - File watching and notification to the GUI (so that the GUI follows edits made in an outside editor or the CLI right away).
 - A page showing the difference from the base branch (changes in values and budgets).
 - A view that lines up trade candidates (`candidates`) for comparison.
