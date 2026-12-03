@@ -540,6 +540,7 @@ pub(in super::super) fn record_ops() -> Vec<Op> {
             direction: LinkDirection::Down,
             part: s("STX"),
             band: s("s_band"),
+            data_rate: Some(Quantity::new(64.0, "kbit/s")),
         },
         Op::RemoveCommLink { id: s("x_down") },
         Op::RenameCommLink {

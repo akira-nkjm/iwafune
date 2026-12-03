@@ -7,7 +7,7 @@ use super::entities::set_setting;
 use crate::error::StoreError;
 use crate::layout;
 use fune_model::design::{AnalysisSystem, LinkDirection};
-use fune_model::value::SettingValue;
+use fune_model::value::{Quantity, SettingValue};
 use toml_edit::Item;
 
 /// 回線を作る（`direction`・`part`・`band` の順に書く。ファイルが無ければ作る）。名前の重複の検査は呼ぶ側（fune-ops）。
@@ -17,6 +17,7 @@ pub fn create_link(
     direction: LinkDirection,
     part: &str,
     band: &str,
+    data_rate: Option<&Quantity>,
 ) -> Result<(), StoreError> {
     let file = layout::analysis_file(AnalysisSystem::Comm);
     for (key, value) in [
@@ -30,6 +31,15 @@ pub fn create_link(
             &file,
             &keys,
             Some(&SettingValue::Text(value.to_owned())),
+        )?;
+    }
+    if let Some(rate) = data_rate {
+        let keys = ["link", id, "data_rate"].map(str::to_owned);
+        set_setting(
+            edits,
+            &file,
+            &keys,
+            Some(&SettingValue::Quantity(rate.clone())),
         )?;
     }
     Ok(())

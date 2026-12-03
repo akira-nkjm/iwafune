@@ -289,7 +289,16 @@ pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(
             direction,
             part,
             band,
-        } => link::create(edits, design, id, *direction, part, band),
+            data_rate,
+        } => link::create(
+            edits,
+            design,
+            id,
+            *direction,
+            part,
+            band,
+            data_rate.as_ref(),
+        ),
         Op::RemoveCommLink { id } => link::remove(edits, design, id),
         Op::RenameCommLink { id, to } => link::rename(edits, design, id, to),
         // ---- プロジェクト

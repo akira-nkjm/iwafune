@@ -85,6 +85,9 @@ export const conditionsEn: typeof conditionsJa = {
       part: "Transceiver (spacecraft side)",
       noPart: "There is no transceiver part. Add one first.",
       band: "Band (ground station side)",
+      dataRate: "Data rate",
+      dataRateHint:
+        "Enter a rate with units, such as 64 kbit/s. Leave blank to use the transceiver rate.",
       bandHint: "Choose from the bands a ground station has a performance for.",
       noBand:
         "No ground station has a band performance. Write one in the station's settings first.",

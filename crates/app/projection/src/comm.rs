@@ -205,7 +205,13 @@ fn rf_params(
     let ground = ground_link(ctx, station_id, &link.band, m)?;
     let at = [station_id, link.band.as_str()];
     let down = link.direction == LinkDirection::Down;
-    let (frequency, rate) = frequency_and_rate(ctx, part, down, m);
+    let freq_attr = if down {
+        "frequency_down"
+    } else {
+        "frequency_up"
+    };
+    let frequency = crate::parts::part_qty(ctx, part, freq_attr, "Transceiver values", m);
+    let rate = link_data_rate(ctx, name, link, "Transceiver values", m);
     let sat_gain = sat_gain_db(ctx, name, link, part, m);
     let g_over_t = if down {
         given_g_over_t(ground, &at, m)
@@ -257,23 +263,29 @@ fn rf_params(
     Some((rf, rate?))
 }
 
-/// 送受信機の周波数とデータレート（下りは `*_down`、上りは `*_up`）。
-fn frequency_and_rate(
+/// 回線のデータレート。回線に書かれた値を優先し、省略時だけ向きに応じた送受信機の属性を読む。
+pub fn link_data_rate(
     ctx: &Context<'_>,
-    part: &ResolvedPart,
-    down: bool,
+    name: &str,
+    link: &CommLinkSettings,
+    part_reason: &str,
     m: &mut MissingInputs,
-) -> (Option<Qty<Frequency>>, Option<Qty<DataRate>>) {
-    let (freq_attr, rate_attr) = if down {
-        ("frequency_down", "data_rate_down")
-    } else {
-        ("frequency_up", "data_rate_up")
+) -> Option<Qty<DataRate>> {
+    if let Some(rate) = &link.data_rate {
+        return setting(
+            &dims::COMM_DATA_RATE,
+            &[name],
+            Some(rate),
+            "Link data rate",
+            m,
+        );
+    }
+    let attr = match link.direction {
+        LinkDirection::Down => "data_rate_down",
+        LinkDirection::Up => "data_rate_up",
     };
-    let why = "Transceiver values";
-    (
-        crate::parts::part_qty::<Frequency>(ctx, part, freq_attr, why, m),
-        crate::parts::part_qty::<DataRate>(ctx, part, rate_attr, why, m),
-    )
+    let part = ctx.resolved.parts.get(link.part.as_str())?;
+    crate::parts::part_qty(ctx, part, attr, part_reason, m)
 }
 
 /// 送信電力（送信側）と雑音温度（受信側）。下りは衛星が送信、上りは地上局が送信。`at` は (地上局, 帯域)、
