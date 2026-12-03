@@ -10,7 +10,7 @@ use super::context::mode_generation;
 use super::timing::sequence_origin;
 use super::{Context, EnergyBalanceCaseResult, EnergyBalanceEvaluation, EnergyBalanceInput};
 use crate::power::battery::BatteryTrace;
-use crate::spec::{AnalysisError, Check, Verdict, ensure_positive, masked_time_mean};
+use crate::spec::{AnalysisError, Check, Verdict, ensure_positive, masked_time_mean, segment_at};
 use sat_units::typed::{Power, Qty, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -134,12 +134,11 @@ fn along_sequence(
         })
         .collect();
     let t = &ctx.profile.t;
-    let last = columns.len().saturating_sub(1);
     let (mut load, mut generation) = (Vec::with_capacity(t.len()), Vec::with_capacity(t.len()));
     for (k, &tk) in t.iter().enumerate() {
-        let phase = (tk - origin).rem_euclid(cycle);
-        let i = ends.iter().position(|&e| phase < e).unwrap_or(last);
-        let Some(((sun, ecl), g)) = columns.get(i) else {
+        let Some(((sun, ecl), g)) =
+            segment_at(ends.iter().copied(), cycle, tk - origin).and_then(|i| columns.get(i))
+        else {
             continue;
         };
         load.push(if ctx.profile.lit[k] {
