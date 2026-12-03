@@ -24,7 +24,10 @@ impl OrbitSpec {
             Propagator::Numerical { .. } => {
                 osculating_elements(&self.state_at(dt)?, self.central.gm())?
             }
-            Propagator::Kepler | Propagator::J2 => self.mean_elements_at(dt)?,
+            // 平均要素の数値伝播は、書かれた平均要素を J2 の永年変化で進める（その平均要素から接触の状態を作り直して積分する）
+            Propagator::Kepler | Propagator::J2 | Propagator::NumericalMean { .. } => {
+                self.mean_elements_at(dt)?
+            }
         };
         Ok(OrbitSpec {
             epoch: start,

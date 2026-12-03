@@ -453,6 +453,7 @@ fn cone_skip_reason(r: ConeSkipReason) -> AnalysisLabel {
 }
 
 mod orbit;
+pub(super) use orbit::orbit_propagation;
 mod propulsion;
 
 fn link_closure(kind: &str) -> Option<AnalysisLabel> {

@@ -17,6 +17,7 @@ pub mod cr3bp;
 mod local_time;
 mod mean;
 mod numerical;
+mod numerical_mean;
 mod powered;
 mod short_period;
 mod state_spec;
@@ -122,6 +123,13 @@ pub enum Propagator {
     /// 要素は元期の**接触要素**として初期状態にする（[`Propagator::J2`] の平均要素とは意味が違い、
     /// 同じ数値でも長半径の差で周回あたり ~90 km 進行方向にずれる）。
     Numerical { forces: crate::force::ForceConfig },
+    /// 要素を **J2 の平均要素** として読み、元期の接触の状態（[`mean_to_osculating_state`]）から力モデルを数値積分する。
+    /// 要素（長半径・周期・β・季節）は書かれた平均要素のまま解析的に読める（[`OrbitSpec::mean_elements_at`] は J2 の永年変化）。
+    /// 作るのは [`OrbitSpec::with_numerical_mean`] だけ（換算できない軌道は作れない）。
+    // 力の設定は箱に入れる（`Numerical` と並べて持つと列挙の大きさが増え、`Propagator` を持つ型の大きさの差が大きくなる）
+    NumericalMean {
+        forces: Box<crate::force::ForceConfig>,
+    },
 }
 
 /// 古典軌道要素（SI・rad）。内部計算と [`osculating_elements`] の結果に使う。
@@ -190,9 +198,11 @@ impl OrbitSpec {
     pub fn state_at(&self, t_s: f64) -> Result<OrbitState, AstroError> {
         match &self.propagator {
             Propagator::Kepler | Propagator::J2 => Ok(analytic::Analytic::new(self)?.state_at(t_s)),
-            Propagator::Numerical { .. } => self.states_at(&[t_s])?.pop().ok_or_else(|| {
-                AstroError::InvalidInput("Numerical propagation returned no result".into())
-            }),
+            Propagator::Numerical { .. } | Propagator::NumericalMean { .. } => {
+                self.states_at(&[t_s])?.pop().ok_or_else(|| {
+                    AstroError::InvalidInput("Numerical propagation returned no result".into())
+                })
+            }
         }
     }
     /// 昇順の時刻列 `times_s`（元期からの秒）での状態をまとめて求める（数値伝播は 1 回の積分で密出力を使う）。
@@ -206,6 +216,7 @@ impl OrbitSpec {
                 let x0 = elements_to_state(&self.kepler_elements()?, self.central.gm());
                 numerical::states_at(self.central, forces, self.epoch, x0, times_s)
             }
+            Propagator::NumericalMean { forces } => self.mean_numerical_states_at(forces, times_s),
         }
     }
     /// 軌道周期 [s]（Kepler 周期 2π√(a³/μ)、μ は中心天体）。
@@ -260,7 +271,10 @@ impl OrbitSpec {
     /// 元期から `t_s` 秒後の平均要素（ECI 基準。J2・数値伝播なら J2 永年項込み、Kepler なら二体）。
     pub fn mean_elements_at(&self, t_s: f64) -> Result<KeplerElements, AstroError> {
         let mut analytic_spec = self.clone();
-        if matches!(self.propagator, Propagator::Numerical { .. }) {
+        if matches!(
+            self.propagator,
+            Propagator::Numerical { .. } | Propagator::NumericalMean { .. }
+        ) {
             analytic_spec.propagator = Propagator::J2;
         }
         analytic::Analytic::new(&analytic_spec)?.mean_elements_at(t_s)

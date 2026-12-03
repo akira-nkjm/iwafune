@@ -143,9 +143,11 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   (shown as an `ok` check "Analysis span"; it is never present for a periodic orbit). The number of orbits is still used for Kepler-element orbits, including the one-orbit default about the Sun.
 
 `propagator` is the orbit propagation (`kepler`, `j2`, `numerical`; `j2` if omitted). Projection maps `kepler` and `j2` directly onto `sat_astro::orbit::Propagator`.
-`numerical` is **not used** by analyses: the force model of numerical propagation (drag and solar radiation pressure need values of the spacecraft) has no conventional default in sat-astro,
-and projection does not invent defaults, so time-series analyses propagate with the J2 secular terms (`j2`). Writing it makes `check` notify with a warning (`setting.not_applied`)
-(`numerical` reads the elements as osculating elements, so the same numbers give a different orbit from `j2`). `orbit.decay` does not use the propagator kind and finds the altitude decay with its own integration.
+`numerical` applies to the **time-series analyses** of an orbit written as elements: they sample a trajectory integrated numerically from the elements, read as $J_2$ mean elements and converted to the osculating state at the epoch,
+with the default forces of an element orbit (J2 gravity, and the Sun and the Moon as third bodies; no drag or solar radiation pressure, which need values of the spacecraft). Quantities read from the elements (beta, period, altitude, season),
+`orbit.eclipse_season`, `orbit.decay`, `orbit.sun_distance`, `orbit.geometry` and the propulsion analyses stay analytic (J2 secular terms). Each result says which propagation it used in its `orbit_propagation` check (names the propagator and the forces; the analytic analyses say so in one sentence).
+An orbit that the conversion rejects (near the equatorial plane, near the critical inclination, eccentricity of 0.5 or more) falls back to `j2` with a `check` warning (`setting.not_applied`) that gives the reason; no analysis fails because of it.
+Writing `numerical` for an orbit that is applied produces no diagnostic. The default stays `j2`, and a design that does not write `numerical` gives the same numbers as before. See [orbit conventions](analyses/orbit.md#common-ground).
 
 The **mission duration is held by a requirement** (§7.9), not by `conditions/orbit.toml`: the requirement `input = "mission_duration"` ("the mission shall last at least 1 year") gives
 its `at_least` value to the analyses that need the span (`Design::mission_duration`). The old key `conditions.orbit.duration` is no longer read (see "Moved settings" in §7.9).
@@ -904,7 +906,7 @@ The output samples stay at the timeline's sample times; the integrator takes wha
   (where the sunlit fraction leaves 1 or reaches 0; for the cylindrical shadow model the boundary is a jump, for the default conical model the penumbra begins and ends there with a kink).
   The timeline and season analysis share the geometric contact search. It refines contact brackets to 1 µs and adds samples for eclipses contained between base grid points.
 - **External heat between samples (implemented: continuous evaluation).** The heat absorbed on the outer surfaces is evaluated inside the right-hand side at the integrator's own times, from the orbit, the Sun, the attitude law and the shadow at that time
-  (`TimelineEvaluator::at`; Kepler and J2 are evaluated directly, a numerical propagator is integrated once on a grid of at most 1/100 of the period and interpolated with cubic Hermite polynomials, which agrees with a direct propagation within a metre).
+  (`TimelineEvaluator::at`; Kepler and J2 are evaluated directly, a numerical propagator, including an element orbit with `propagator = "numerical"`, is integrated once on a grid of at most 1/100 of the period and interpolated with cubic Hermite polynomials, which agrees with a direct propagation within a metre).
   The incidence angle, the central-body view factor and illumination are evaluated between reporting samples. The reporting grid includes extra times around eclipse contacts
   (the old sample-and-hold evaluation held the value at the start of each sample interval). For cylindrical shadows, heat is evaluated just inside the segment ends (5 µs) to read the correct side of a jump.
   Other kinks of the input (for example a face turning away from the Sun, where its absorbed heat reaches 0 with a changed slope) are not located: the error control takes smaller steps there.

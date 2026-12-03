@@ -193,15 +193,8 @@ pub(super) fn check_orbit(s: &mut Scope, o: &OrbitSettings) {
             "The sun-synchronous inclination is computed for Earth orbits only. Set inclination instead".into(),
         );
     }
-    if o.propagator == Some(crate::design::PropagatorKind::Numerical) {
-        s.warning(
-            &["propagator"],
-            "setting.not_applied",
-            "propagator = \"numerical\" is not used by the analyses. There is no default force model, so time-series analyses propagate with the J2 secular terms (j2). \
-             Choose kepler or j2 to analyze with that propagation (numerical propagation reads the elements as osculating elements, so the same numbers give a different orbit than j2)"
-                .into(),
-        );
-    }
+    // `propagator = "numerical"` は要素の軌道の時系列に効く。数値伝播にできない軌道（J2 のまま）の警告は、
+    // 換算を持つ sat-astro を使える fune-projection の `propagation::check` が出す（model は sat-astro に依存しない）
     if o.eccentricity.is_some_and(|e| !(0.0..1.0).contains(&e)) {
         s.error(
             &["eccentricity"],
