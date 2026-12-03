@@ -62,6 +62,8 @@ Before you confirm, the dialog shows a box titled **Same operation as a command*
 - a line "Files changed:" that you can open to read the diff of each file, with the labels new, modified, deleted or renamed;
 - warnings, and the reason if the edit would be refused.
 
+The box keeps a fixed height from the moment the dialog opens (long output scrolls inside it), so the buttons below it stay where they are when the result arrives.
+
 The preview comes from a dry run, so nothing is written until you press the confirm button. Use it to learn the CLI, or to copy a command into a script. If the edit would leave a field of an existing record out, for example when you replace a case, the preview says "Removed from <file>: <keys> (not in the new record)".
 
 Small edits do not use a dialog. Where a value is shown with a pencil on hover, click it, type, and press Enter to save, or Escape to cancel. A value is typed as text, with its unit (for example `1.2 kg`), and the service reads it exactly as `fune set` does ([value syntax](cli.md#value-syntax)). An error is shown under the field, and nothing is written.

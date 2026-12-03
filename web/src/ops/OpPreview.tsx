@@ -6,16 +6,37 @@ import { cn } from "@/lib/cn";
 import { withNote } from "@/lib/design";
 import { useOpCheck } from "./use-op-check";
 
+/** 通常の形の枠。高さは固定（はみ出しは中でスクロール） */
+const FRAME =
+  "h-40 min-w-0 space-y-1.5 overflow-y-auto rounded-control border border-line bg-panel-2 p-2.5";
+
 /**
  * 確定前のプレビュー: dry_run で同じ操作の CLI コマンドと変わるファイルを出す。弾かれたら理由を出す。
  * GUI でできることは CLI でもできることを、操作の前に確かめられるようにする。
  * 問い合わせ中は前の結果を薄くして出しておく。`compact` はコマンドを 1 行にまとめる（編集のたびに出る帯で、
  * コマンドの数が変わっても高さが変わらないように。2 つ目からは「ほか N 件」とし、全文はコピーと title で見る）。
+ * 通常の形は高さを固定し、はみ出しは中でスクロールする（結果が届いたときに下のボタンが動いて、押そうとしたクリックが外れないように。#559）。
  */
-export function OpPreview({ ops, compact = false }: { ops: Op[] | null; compact?: boolean }) {
+export function OpPreview({
+  ops,
+  compact = false,
+  reserve = false,
+}: {
+  ops: Op[] | null;
+  compact?: boolean;
+  /** 操作がまだ無い間も、通常の形の枠（高さ）を空けておく。操作が決まったとき、下のボタンが動かないように */
+  reserve?: boolean;
+}) {
   const t = useT();
   const check = useOpCheck(ops);
-  if (!ops || ops.length === 0) return null;
+  if (!ops || ops.length === 0) {
+    return reserve && !compact ? (
+      <div className={cn(FRAME, "text-ink-3")}>
+        <span className="font-medium text-ink-2 text-xs">{t.cli.sameOp}</span>
+        <p className="font-mono text-[11.5px]">—</p>
+      </div>
+    ) : null;
+  }
   const cli = check.result?.cli ?? [];
   const changed = check.result?.changed ?? [];
   const waiting = check.pending && cli.length === 0;
@@ -23,7 +44,7 @@ export function OpPreview({ ops, compact = false }: { ops: Op[] | null; compact?
     <div
       className={cn(
         "min-w-0 rounded-control border border-line bg-panel-2 transition-opacity",
-        compact ? "space-y-1 px-2.5 py-2" : "space-y-1.5 p-2.5",
+        compact ? "space-y-1 px-2.5 py-2" : FRAME,
         refreshingDim(check.pending && cli.length > 0),
       )}
     >
