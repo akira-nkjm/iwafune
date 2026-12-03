@@ -1112,6 +1112,12 @@ default_case = "hot_imaging"
 
 `stations` lists the ground stations to use, and each `[link.<name>]` is one link
 (`direction` = `down` or `up`, `part` = the transceiver part, `band` = the band under `conditions/ground/<ID>.toml` `[link.<band>]`, plus losses and `ebn0_required`).
+
+An optional `[band.<ID>]` table in `analysis/comm.toml` holds the band's `label` (text).
+Links and stations that use the same band ID share its name. A missing or blank label displays the ID.
+Set it with `fune set analysis.comm.band.<ID>.label "S band"` or edit it in the Communication Settings tab.
+`fune check` warns if a labeled band has no performance settings at any ground station (`ref.band`).
+
 The link budget is evaluated for every link × ground station pair whose station has that band.
 The required link margin is a criterion, so it is held by a requirement (§7.9): `verify.analysis = "comm.link_budget"` with an `at_least` constraint and
 `verify.check = "margin"` (every link and station), `"margin:<link>"` (that link at every station) or `"margin:<link>@<station>"` (one pair). The tightest one that covers a pair applies to that pair;

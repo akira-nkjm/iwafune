@@ -140,17 +140,17 @@ export function collectTables(
   return out;
 }
 
-/** 表の列: 行のどれかに出てくる、セルに入るキー（出てきた順） */
-export function tableColumns(rows: readonly JsonObject[]): string[] {
-  const cols: string[] = [];
+/** API の列順で、セルに入る欄を出す。 */
+export function tableColumns(rows: readonly JsonObject[], order: readonly string[]): string[] {
+  const cols = new Set<string>();
   const nested = new Set<string>();
-  for (const r of rows.slice(0, 50)) {
+  for (const r of rows) {
     for (const [k, v] of Object.entries(r)) {
       if (Array.isArray(v) && v.some((x) => isObject(x) && !isVec3(x))) nested.add(k);
-      if (!cols.includes(k) && (isLeaf(v) || Array.isArray(v))) cols.push(k);
+      if (isLeaf(v) || Array.isArray(v)) cols.add(k);
     }
   }
-  return cols.filter((k) => !nested.has(k) && k !== "checks");
+  return order.filter((k) => cols.has(k) && !nested.has(k) && k !== "checks");
 }
 
 /** 行の中の入れ子の表（オブジェクトの配列） */

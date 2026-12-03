@@ -13,6 +13,7 @@ import { Td } from "@/kit/table/Td";
 import { Th } from "@/kit/table/Th";
 import { SEARCH } from "@/lib/nav";
 import { OpDialog } from "@/ops/OpDialog";
+import { QuantityText } from "@/quantity/QuantityText";
 import { PageBody } from "@/shell/PageBody";
 import { PageHeader } from "@/shell/PageHeader";
 import { Button } from "@/ui/button";
@@ -106,6 +107,7 @@ function PhasesTable({
   return (
     <Panel pad={false}>
       <DataTable
+        compact
         head={
           <>
             <Th>{t.position}</Th>
@@ -117,7 +119,6 @@ function PhasesTable({
             <Th>{t.modes}</Th>
             <Th>{t.overrides}</Th>
             <Th>{t.cases}</Th>
-            <Th>{t.file}</Th>
             <Th />
           </>
         }
@@ -152,12 +153,16 @@ function PhaseRow({
       className={selected ? "bg-panel-2" : undefined}
     >
       <Td mono>{p.position}</Td>
-      <Td mono>{p.id}</Td>
+      <Td mono>
+        <span title={p.file}>{p.id}</span>
+      </Td>
       <Td>{p.label}</Td>
       {/* 長くなる欄（条件・モード・上書き）は折り返す。折り返さないと表が横にはみ出し、右端の編集と削除が隠れる */}
       <Td className="max-w-56 whitespace-normal text-ink-2">{p.start ?? "—"}</Td>
       <Td className="max-w-56 whitespace-normal text-ink-2">{p.end ?? "—"}</Td>
-      <Td mono>{p.duration?.display ?? "—"}</Td>
+      <Td mono>
+        <QuantityText>{p.duration?.display ?? "—"}</QuantityText>
+      </Td>
       <Td mono className="max-w-48 whitespace-normal">
         {p.modes.length > 0 ? p.modes.join(" ") : "—"}
       </Td>
@@ -167,13 +172,10 @@ function PhaseRow({
       <Td mono className="max-w-48 whitespace-normal text-ink-3">
         {p.cases.length > 0 ? p.cases.join(" ") : "—"}
       </Td>
-      <Td mono className="text-ink-4">
-        {p.file}
-      </Td>
       <Td>
         <span className="flex gap-1">
           <Button
-            size="sm"
+            size="icon-xs"
             variant="ghost"
             aria-label={t.edit}
             onClick={() => onOpen({ kind: "edit", text: p.text })}
@@ -181,7 +183,7 @@ function PhaseRow({
             <Pencil size={13} />
           </Button>
           <Button
-            size="sm"
+            size="icon-xs"
             variant="ghost"
             aria-label={t.remove}
             onClick={() => onOpen({ kind: "remove", id: p.id })}
@@ -208,9 +210,14 @@ function Overrides({ p, onEdit }: { p: PhaseView; onEdit: () => void }) {
         <span>{p.orbit_from ? t.orbitFrom(p.orbit_from) : t.orbitReplaced}</span>
       )}
       {p.laws.length > 0 && <span>{t.lawFor(p.laws.map((l) => l.mode).join(", "))}</span>}
-      <Button size="sm" variant="ghost" onClick={onEdit}>
+      <Button
+        size="icon-xs"
+        variant="ghost"
+        aria-label={t.editOverrides}
+        title={t.editOverrides}
+        onClick={onEdit}
+      >
         <Pencil size={13} />
-        {t.editOverrides}
       </Button>
     </span>
   );

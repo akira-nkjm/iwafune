@@ -7,16 +7,25 @@ export function DataTable({
   children,
   className,
   stickyHead,
+  compact,
 }: {
   head: ReactNode;
   children: ReactNode;
   className?: string;
   /** スクロールする器の中でヘッダを固定する */
   stickyHead?: boolean;
+  /** 長い値を折り返す密な表。数と単位は量の表示部品がまとめる。 */
+  compact?: boolean;
 }) {
   return (
     <div className={cn("min-w-0 overflow-auto", className)}>
-      <table className="w-full caption-bottom border-collapse text-md">
+      <table
+        className={cn(
+          "w-full caption-bottom border-collapse text-md",
+          compact &&
+            "[&>thead>tr>th]:px-1.5 [&>tbody>tr>td]:px-1.5 [&>thead>tr>th]:whitespace-normal [&>tbody>tr>td]:whitespace-normal [&>thead>tr>th]:[overflow-wrap:anywhere] [&>tbody>tr>td]:[overflow-wrap:anywhere]",
+        )}
+      >
         <thead className={cn(stickyHead && "sticky top-0 z-10")}>
           <tr className="border-line border-y bg-panel-2">{head}</tr>
         </thead>

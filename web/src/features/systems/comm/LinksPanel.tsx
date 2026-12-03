@@ -51,7 +51,9 @@ function LinkRow({ link, design }: { link: LinkView; design: DesignView }) {
       <Td mono>{link.id}</Td>
       <Td>{label("link_direction", link.direction)}</Td>
       <Td mono>{link.part}</Td>
-      <Td mono>{link.band}</Td>
+      <Td>
+        <span title={link.band}>{link.band_name}</span>
+      </Td>
       <Td>
         <div className="flex items-center justify-end gap-1.5">
           <DetailAction

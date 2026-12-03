@@ -17,7 +17,6 @@ export const maneuversEn: typeof maneuversJa = {
     after: "After",
     target: "Target orbit",
     constraints: "Constraints (ignored at coarse levels)",
-    file: "File",
     none: "None",
     targetKeys: {
       body: "Target body",

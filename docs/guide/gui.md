@@ -257,11 +257,13 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 | Time series | All | Graphs of the time-series analyses. They appear when such an analysis has run |
 | Settings | All | The settings of the subsystem, with the file they are in. Values are editable in place. Below the table, a collapsible block per analysis shows the input that was passed to it |
 
+Open **View data** to see the analysis tables in the order defined by their output types. Use the disclosure button in a row to open its nested breakdown. The number and unit of a displayed quantity stay on the same line.
+
 Each analysis is described in the [analysis pages](../analyses/index.md).
 
 **What you can edit.** Settings in place, and the fixes for missing inputs (see above). Two pages have more:
 
-- The **Communication** page has an "Add a link" button and a list "Comm links". Add a link asks for a direction, a transceiver part and a band that a ground station has a performance for. Each link in the list has an edit and a remove button. Editing can rename the link: the downlink choice and the requirement checks that name it are rewritten. Removing is refused while a requirement check names the link. Losses and the modulation are written in the Settings tab.
+- The **Communication** page has an "Add a link" button and a list "Comm links". Add a link asks for a direction, a transceiver part and a band that a ground station has a performance for. Each link in the list has an edit and a remove button. Editing can rename the link: the downlink choice and the requirement checks that name it are rewritten. Removing is refused while a requirement check names the link. The band picker shows display names alongside their IDs. Edit the band name at `analysis.comm.band.<ID>.label` in the Settings tab, which also holds losses and modulation.
 - The **Structure** page lists "Geometry findings": box overlaps and parts in a cone. You can "Acknowledge" a finding with a reason, which stops it being a warning but keeps it in the list, and "Withdraw" the acknowledgement.
 
 **Typical task.** Fill the missing inputs of the energy balance on the Power page, using the row actions, until the row shows a verdict. The [tutorial](first-satellite.md#11-run-an-analysis-and-fix-the-missing-inputs) does the same with the CLI.
@@ -274,7 +276,7 @@ Each analysis is described in the [analysis pages](../analyses/index.md).
 
 ### Maneuvers (Propulsion)
 
-The Maneuvers tab lists each maneuver with its category, method, thruster and target. **Add a maneuver** opens a dialog with the same fields as `fune maneuver add`. Maneuvers keep an order: removing one re-links the next to the one before it. A written delta-v allowance applies to impulsive and low-thrust maneuvers. Choosing it with finite burn or numerical propagation produces an analysis error.
+The Maneuvers tab lists each maneuver with its category, method, thruster and target. Hover over its ID for the file location. **Add a maneuver** opens a dialog with the same fields as `fune maneuver add`. Maneuvers keep an order: removing one re-links the next to the one before it. A written delta-v allowance applies to impulsive and low-thrust maneuvers. Choosing it with finite burn or numerical propagation produces an analysis error.
 
 ## Conditions
 
@@ -284,7 +286,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 - **Beta angle and eclipse seasons**: a chart over the year.
 - **Altitude history**: the decay of the orbit by drag, with presets for solar activity and, if the space-weather table is fetched, dated values. If the table is missing, the page says to fetch it in Settings.
-- **Visibility per ground station**.
+- **Visibility per ground station**, with the display name of the Ground station visibility analysis. The analysis card uses the same name.
 
 **What you can edit.**
 
@@ -309,7 +311,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 ### Phases
 
-**What it shows.** Phases lists `phases/` in order, with name, order, "Starts when", "Ends when", duration, modes used, the overrides and the cases that name the phase.
+**What it shows.** Phases lists `phases/` in order, with name, order, "Starts when", "Ends when", duration, modes used, the overrides and the cases that name the phase. Hover over a phase ID for its file location.
 
 **What you can edit.** **Add phase**, **Edit** and **Remove** work as elsewhere; removing is refused while a case names the phase. **Edit overrides** opens a dialog for the orbit override (copy the design orbit, then edit values one by one) and the attitude-law override of each mode. The overrides apply only to cases that name the phase.
 
@@ -342,7 +344,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 ### Units & definitions
 
-**What it shows.** Three tabs: **Units** (every unit with its dimension and SI factor, and "Try a unit", which parses what you type and shows the dimension and the SI value), **Attributes** (the attribute definitions, built-in and your own) and **Kinds** (the kind definitions).
+**What it shows.** Three tabs: **Units** (every unit with its dimension and formatted SI factor, and "Try a unit", which parses what you type and shows the dimension and the SI value), **Attributes** (the attribute definitions, built-in and your own) and **Kinds** (the kind definitions).
 
 **What you can edit.** "Add attribute" and "Add kind" define your own, and you can rename them. Built-in definitions cannot be renamed or removed.
 
@@ -350,7 +352,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 ### Sources
 
-**What it shows.** The register `sources/`: ID, kind, name, reference, revision, retrieval date, SHA-256, distribution, date and author. "Open" follows a reference.
+**What it shows.** The register `sources/`: ID, kind, name, reference, revision, retrieval date, SHA-256, distribution, date and author. Hover over the source ID for its file location. "Open" follows a reference.
 
 **What you can edit.** **Add source** and **Edit** write a source. Sources of a shared catalog are read-only ("Shared"). To remove a source, use `fune source rm`, which is refused while a value cites it.
 

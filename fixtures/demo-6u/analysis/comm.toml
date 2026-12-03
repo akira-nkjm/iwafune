@@ -35,3 +35,9 @@ atmospheric_loss    = { value = 0.4, unit = "dB" }
 implementation_loss = { value = 1.5, unit = "dB" }
 line_loss           = { value = 0.5, unit = "dB" }
 occupied_bandwidth  = { value = 2.0, unit = "MHz" }
+
+[band.s_band]
+label = "S band"
+
+[band.uhf]
+label = "UHF band"

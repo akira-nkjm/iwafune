@@ -48,6 +48,7 @@ export function AttributesTab({ design }: { design: DesignView }) {
       }
     >
       <DataTable
+        compact
         head={
           <>
             <Th>{ta.id}</Th>

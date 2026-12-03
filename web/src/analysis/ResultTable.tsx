@@ -4,6 +4,7 @@ import type { AnalysisLabel, Verdict } from "@/api/types";
 import { useT } from "@/i18n";
 import { VerdictPill } from "@/kit/status/VerdictPill";
 import { DataTable } from "@/kit/table/DataTable";
+import { TableDetailRow } from "@/kit/table/TableDetailRow";
 import { Td } from "@/kit/table/Td";
 import { Th } from "@/kit/table/Th";
 import { FieldValue } from "./FieldValue";
@@ -18,6 +19,7 @@ export function ResultTable({
   at,
   dims,
   labels,
+  columns,
   depth = 0,
 }: {
   rows: JsonObject[];
@@ -26,10 +28,11 @@ export function ResultTable({
   dims: Record<string, string> | undefined;
   /** 語彙の値の表示名（API の labels。JSON Pointer → 表示名） */
   labels?: { [key in string]: AnalysisLabel } | undefined;
+  columns: Record<string, string[] | undefined> | undefined;
   depth?: number;
 }) {
   const tr = useT();
-  const cols = tableColumns(rows);
+  const cols = tableColumns(rows, columns?.[jsonPointer(at)] ?? []);
   // 表の持ち主のキー（`["cases", 0, "x"]` の入れ子なら x）。同じキーの欄が解析ごとに違う意味のとき、表示名を分ける
   const scope = [...at].reverse().find((s): s is string => typeof s === "string");
   const [open, setOpen] = useState<Set<number>>(new Set());
@@ -42,6 +45,7 @@ export function ResultTable({
   };
   return (
     <DataTable
+      compact
       className={depth > 0 ? "rounded-control border border-line" : undefined}
       head={
         <>
@@ -103,20 +107,19 @@ export function ResultTable({
             </tr>
             {open.has(i) &&
               nested.map(([k, sub]) => (
-                <tr key={k}>
-                  <td colSpan={cols.length + 1} className="bg-panel-2/50 px-3 py-2">
-                    <div className="mb-1 font-medium text-[11px] text-ink-3">
-                      {fieldLabel(k)}（{sub.length}）
-                    </div>
-                    <ResultTable
-                      rows={sub}
-                      at={[...at, i, k]}
-                      dims={dims}
-                      labels={labels}
-                      depth={depth + 1}
-                    />
-                  </td>
-                </tr>
+                <TableDetailRow key={k} colSpan={cols.length + 1} className="bg-panel-2/50">
+                  <div className="mb-1 font-medium text-[11px] text-ink-3">
+                    {fieldLabel(k)}（{sub.length}）
+                  </div>
+                  <ResultTable
+                    rows={sub}
+                    at={[...at, i, k]}
+                    dims={dims}
+                    labels={labels}
+                    columns={columns}
+                    depth={depth + 1}
+                  />
+                </TableDetailRow>
               ))}
           </Fragment>
         );

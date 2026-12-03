@@ -45,6 +45,7 @@ mod tests {
             output: None,
             dims: Default::default(),
             labels: Default::default(),
+            table_columns: Default::default(),
             missing: vec![],
             error: None,
             overview: Default::default(),

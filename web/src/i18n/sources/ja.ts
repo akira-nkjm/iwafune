@@ -23,7 +23,6 @@ export const sourcesJa = {
     dateHint: "2026-10-15 の形",
     by: "記入者",
     note: "メモ",
-    file: "ファイル",
     none: "指定しない",
     addTitle: "出典を追加",
     editTitle: (id: string) => `${id} を編集`,
