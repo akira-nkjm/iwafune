@@ -1,6 +1,11 @@
 //! β と蝕の季節変動。各サンプル日の1周では太陽位置を固定し、中心天体（地球・月・惑星。半径は `CentralBody::radius_m`）の
-//! 円錐影を集計する。月周回で地球に隠される（月食）時間は数えない。
+//! 円錐影を集計する（その表の蝕は中心天体の影だけ）。中心天体の親の天体（月周回の地球）の影による蝕（月食）は、
+//! 幾何で候補の期間を絞って別に探し、`parent_shadow` に連続した区間で出す。
 //! 数値伝播のマヌーバがあれば、サンプル日の軌道はマヌーバの順の軌道の推移（`propulsion::orbit_history`）から引く。
+
+mod parent;
+
+pub use parent::{ParentEclipse, ParentShadowSearch};
 
 use crate::propulsion::{OrbitHistory, PropulsionInput, orbit_history};
 use crate::spec::{
@@ -75,6 +80,9 @@ pub struct EclipseSeasonOutput {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maneuvers: Vec<String>,
     pub series: Series,
+    /// 親の天体（月周回の地球）の影を含む蝕の探索の結果。親の天体が影を落とさない軌道（地球・惑星の周回）では出さない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_shadow: Option<ParentShadowSearch>,
 }
 
 /// 軌道条件の季節解析。
@@ -121,6 +129,7 @@ impl Analysis for EclipseSeason {
         let shadow_step = shadow_step_s(input.orbit.period_s());
         let mut out = summarize(points, times, step, shadow_step)?;
         out.maneuvers = used;
+        out.parent_shadow = parent::search(&history, &input.orbit, input.duration.value())?;
         Ok(out)
     }
 }
@@ -204,6 +213,7 @@ fn summarize(
         fixed_sun_per_orbit: true,
         maneuvers: Vec::new(),
         series: Series { t: times, channels },
+        parent_shadow: None,
         points,
     })
 }

@@ -212,9 +212,10 @@ fn check_aocs(ctx: &mut Ctx) {
     let mut s = scope(ctx, AnalysisSystem::Aocs.setting_path());
     s.fraction(&["usable_momentum_fraction"], a.usable_momentum_fraction);
     s.fraction(&["unload_dipole_fraction"], a.unload_dipole_fraction);
-    for mode in a.law.keys() {
+    for (mode, law) in &a.law {
         let exists = mode_exists(design, mode);
         s.reference(&["law", mode], exists, "ref.mode", format!("Mode `{mode}`"));
+        super::laws::check_law(&mut s, &["law", mode], law);
     }
 }
 

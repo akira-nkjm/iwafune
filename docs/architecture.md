@@ -399,7 +399,7 @@ The physics and mathematics building blocks that analyses use are in sat-astro, 
 | `geomag`, `atmosphere` | Geomagnetism (tilted dipole, spherical-harmonic Gauss models, McIlwain's L and B/B₀), atmospheric density (exponential atmosphere, NRLMSISE-00), daily tables of space weather (F10.7, Ap) |
 | `radiation` | The AP-8 and AE-8 trapped-particle maps, the field each map is paired with, the position as (L, B/B₀), and the SHIELDOSE-2 shielding tables; the data are received as bytes and registered once per process |
 | `ground` | Ground station elevation angle, pass detection, ground track |
-| `attitude`, `illumination`, `timeline` | Attitude laws (sun pointing, nadir pointing, inertial fixed), solar incidence on faces, time series on orbit |
+| `attitude`, `illumination`, `timeline` | Attitude laws (sun pointing, nadir pointing, body pointing, inertial fixed), solar incidence on faces, time series on orbit |
 | `view_factor` | View factors between rectangles (closed forms and a numerical integration with occlusion). The only home of view factors |
 | `math`, `constants`, `body`, `kepler`, `state` | Vectors, matrices, quaternions and the eigen and linear solvers; physical and celestial constants; the shared state and body types |
 | `rocket`, `transfer` | The rocket equation (propellant ⇄ ΔV and burn time), ΔV of orbit transfers (two-burn at perigee and apogee, and Hohmann; plane change; bi-elliptic; Edelbaum's low thrust; Robbins' approximation of finite-burn loss) |

@@ -56,12 +56,13 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
     }
     // 設計寿命はミッション期間（`input = "mission_duration"` の要求）。季節の解析の期間も同じ要求から作るので同じ値
     let design_life = season.as_ref().map(|s| s.duration);
+    let mode_laws = mode_law_map(ctx, &mut m);
     m.finish(|| {
         Some(SizingInput {
             season: season?,
             design_life,
             timeline: timeline?,
-            mode_laws: mode_law_map(ctx),
+            mode_laws,
             loads,
             mode,
             cells: cells(ctx),

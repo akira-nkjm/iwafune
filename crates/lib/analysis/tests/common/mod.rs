@@ -193,6 +193,7 @@ pub fn timeline(span_s: f64, step_s: f64, beta_deg: f64) -> TimelineSpec {
     let attitude = AttitudeLaw::SunPointing {
         axis: Vec3::X,
         secondary: Vec3::Z,
+        reference: None,
     };
     let mut tl = TimelineSpec::new(
         orbit,

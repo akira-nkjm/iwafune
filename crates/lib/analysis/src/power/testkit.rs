@@ -33,6 +33,7 @@ pub(crate) fn sun_pointing_z() -> AttitudeLaw {
     AttitudeLaw::SunPointing {
         axis: Vec3::Z,
         secondary: Vec3::X,
+        reference: None,
     }
 }
 
@@ -41,5 +42,6 @@ pub(crate) fn nadir_pointing_z() -> AttitudeLaw {
     AttitudeLaw::NadirPointing {
         axis: Vec3::Z,
         along_track: Vec3::X,
+        reference: None,
     }
 }
