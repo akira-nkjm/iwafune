@@ -132,7 +132,9 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
         }
     };
     let mass = crate::structure::summary(ctx, &mut m).map(|s| s.total_mass);
-    let propulsion = if crate::propulsion::present(ctx) {
+    // マヌーバが無い推進系の設計は、軌道維持の ΔV を求めず（推進系の入力を付けない）、推薬の状態だけを知らせる
+    let unplanned_propulsion = crate::launch_mass::LaunchMass::without_maneuvers(ctx, &mut m);
+    let propulsion = if unplanned_propulsion.is_none() && crate::propulsion::present(ctx) {
         crate::propulsion::maneuvers(ctx)
             .map_err(|e| m.extend(e))
             .ok()
@@ -160,6 +162,7 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
                 .criterion("orbit.decay", "max_lifetime")
                 .map(|c| Qty::from_raw(c.si)),
             propulsion,
+            unplanned_propulsion,
             dated_weather: None,
         })
     })

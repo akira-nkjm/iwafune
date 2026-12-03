@@ -50,6 +50,7 @@ pub(super) fn cubesat_3u(altitude_m: f64) -> OrbitDecayInput {
         band: None,
         max_lifetime: None,
         propulsion: None,
+        unplanned_propulsion: None,
         dated_weather: None,
     }
 }
