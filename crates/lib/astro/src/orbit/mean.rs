@@ -30,12 +30,24 @@ pub fn mean_semi_major_axis_m(
     }
     let r = state.r_eci.norm();
     let ar3 = (el.a_m / r).powi(3);
+    let sp = short_period_delta_a_m(central.j2(), central.radius_m(), &el, ar3, cos_two_u(state));
+    Ok(el.a_m - sp)
+}
+
+/// J2 の 1 次の短周期項のうち長半径の分（接触 − 平均）[m]。`el` は項を評価する点の長半径・離心率・傾斜角、
+/// `ar3` は `(a/r)³`、`cos2u` は `cos 2u`（`u` は昇交点からの引数）。**長半径の短周期項の式はここだけ**
+/// （[`mean_semi_major_axis_m`] と、全要素の換算 `short_period` が使う）。
+pub(super) fn short_period_delta_a_m(
+    j2: f64,
+    re: f64,
+    el: &KeplerElements,
+    ar3: f64,
+    cos2u: f64,
+) -> f64 {
     let (si, ci) = el.i_rad.sin_cos();
     let eta3 = (1.0 - el.e * el.e).powf(-1.5);
-    let k = central.j2() * central.radius_m().powi(2) / el.a_m;
-    let cos2u = cos_two_u(state);
-    let sp = k * ((3.0 * ci * ci - 1.0) / 2.0 * (ar3 - eta3) + 1.5 * si * si * ar3 * cos2u);
-    Ok(el.a_m - sp)
+    let k = j2 * re.powi(2) / el.a_m;
+    k * ((3.0 * ci * ci - 1.0) / 2.0 * (ar3 - eta3) + 1.5 * si * si * ar3 * cos2u)
 }
 
 /// 平均要素（[`super::Propagator::J2`] の要素の意味）→ 接触の位置・速度。長半径だけ J2 の短周期項を足す
