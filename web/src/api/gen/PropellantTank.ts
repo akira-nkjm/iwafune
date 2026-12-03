@@ -15,4 +15,9 @@ propellant: string | null,
 /**
  * 推薬の密度（無ければ容積の判定をしない）
  */
-density: number | null, };
+density: number | null, 
+/**
+ * 書いた搭載量（推薬の質量）。書いたタンクがあれば、マヌーバの列はその合計から始まる（[`super::load`]）。書かなければ
+ * 必要な量を積む
+ */
+loaded?: number, };
