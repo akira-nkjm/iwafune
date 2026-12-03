@@ -54,8 +54,21 @@ fn definition_edits_match_cli() {
                 "--required",
                 "mass",
             ],
-            json!([{ "op": "create_kind", "def": { "id": "wire2", "label": "Wire 2",
+            json!([{ "op": "create_kind", "def": { "id": "wire2", "label": "Wire 2", "extends": "component",
                 "states": ["off", "on"], "required": ["mass"] } }]),
+        ),
+        // `--extends none` は何も継承しない種別（`kind add` は省くと `component` を継承する）
+        (
+            vec![
+                "kind",
+                "add",
+                "plain",
+                "--extends",
+                "none",
+                "--required",
+                "mass",
+            ],
+            json!([{ "op": "create_kind", "def": { "id": "plain", "label": "plain", "required": ["mass"] } }]),
         ),
         (
             vec![

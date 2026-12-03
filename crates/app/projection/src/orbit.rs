@@ -5,8 +5,8 @@ mod trapped_flux;
 
 use crate::{Context, MissingInputs};
 use fune_model::Target;
-use fune_model::design::OrbitDecaySettings;
 use fune_model::design::setting_dims as dims;
+use fune_model::design::{CentralBodyKind, OrbitDecaySettings, OrbitSource};
 use fune_model::value::Quantity;
 use sat_analysis::orbit::decay::OrbitDecayInput;
 use sat_analysis::orbit::{EclipseSeasonInput, GeometryInput, GeometryLegInput, SunDistanceInput};
@@ -113,8 +113,11 @@ pub fn sun_distance(ctx: &Context<'_>) -> Result<SunDistanceInput, MissingInputs
 /// 推進系が無ければ付けず、有れば足りない入力も並べる）。宇宙天気の表から引いた列は service が足す（ここは表を読まない）。
 pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let orbit = ctx.orbit(&mut m);
     let o = ctx.orbit_settings();
+    if decay_out_of_scope(ctx, &mut m) {
+        return Err(m);
+    }
+    let orbit = ctx.orbit(&mut m);
     let mission_duration = ctx.mission_duration();
     let s = DecaySettings::read(ctx, o.and_then(|o| o.decay.as_ref()), &mut m);
     // 面積が書かれていなければ、部品の箱（有効な形態の配置）から解析が出す
@@ -166,6 +169,29 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
             dated_weather: None,
         })
     })
+}
+
+/// 大気の抗力のモデルは地球の軌道だけ。ほかの天体なら対象外の理由を不足入力に記録して `true`（入力の誤りにしない。ほかの不足と混ぜない）。
+/// 要素でない軌道は、先に `Context::orbit` が出どころの対象外として返す。
+fn decay_out_of_scope(ctx: &Context<'_>, m: &mut MissingInputs) -> bool {
+    let o = ctx.orbit_settings();
+    let elements = o.is_some_and(|o| o.source_kind() == OrbitSource::Elements);
+    let Some(body) = o
+        .filter(|_| elements)
+        .and_then(|o| o.central)
+        .filter(|b| *b != CentralBodyKind::Earth)
+    else {
+        return false;
+    };
+    ctx.note(ctx.orbit_target(&["central"]));
+    m.push(
+        ctx.orbit_target(&["central"]),
+        format!(
+            "Not applicable: the decay model covers orbits around the Earth only, but the orbit in effect has central = \"{}\"",
+            body.as_str()
+        ),
+    );
+    true
 }
 
 /// `[decay]` の設定を型付きの量に読んだもの（書かれていなければ `None`）。

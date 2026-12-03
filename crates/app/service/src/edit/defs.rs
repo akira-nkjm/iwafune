@@ -66,8 +66,13 @@ fn attr_def(t: &AttrAddText) -> Result<AttributeDef> {
 }
 
 /// `fune kind add <ID> …` → `CreateKind`。状態・属性の一覧は `list_from_text`、ポートの雛形は [`port_template_from_text`]。
+/// `--extends` を省くと機器の共通の種別（`component`）を継承する（比熱の既定値などが付く）。継承しない種別は `--extends none`。
 pub fn kind_add_op(t: &KindAddText) -> Result<Op> {
-    Ok(Op::CreateKind { def: kind_def(t)? })
+    let mut def = kind_def(t)?;
+    if given(&t.extends).is_none() {
+        def.extends = Some(fune_model::builtin::BASE_KIND.into());
+    }
+    Ok(Op::CreateKind { def })
 }
 
 /// `fune kind replace <ID> …` → `UpdateKind`（旗は `add` と同じ。丸ごとの置き換え）。
@@ -89,7 +94,7 @@ fn kind_def(t: &KindAddText) -> Result<KindDef> {
         "label": given(&t.label).unwrap_or(id),
         "label_en": given(&t.label_en),
         "description": given(&t.description),
-        "extends": given(&t.extends),
+        "extends": given(&t.extends).filter(|e| !e.eq_ignore_ascii_case(fune_model::builtin::NO_BASE_KIND)),
         "role": given(&t.role),
         "states": list(&t.states),
         "required": list(&t.required),
@@ -146,6 +151,37 @@ mod tests {
             ..t
         };
         assert!(attr_add_op(&bad_type).is_err());
+    }
+
+    /// `kind add` は継承元を省くと `component`（比熱の既定値が付く）、`--extends none` で継承なし。`replace` は書いたとおり（省くと継承なし）。
+    #[test]
+    fn kind_add_extends_component_unless_told_not_to() {
+        let add = |extends: Option<&str>| {
+            let t = KindAddText {
+                id: "plate".into(),
+                extends: extends.map(Into::into),
+                ..Default::default()
+            };
+            let Op::CreateKind { def } = kind_add_op(&t).unwrap() else {
+                panic!()
+            };
+            def.extends.map(|e| e.as_str().to_owned())
+        };
+        assert_eq!(add(None).as_deref(), Some("component"));
+        assert_eq!(add(Some(" ")).as_deref(), Some("component"));
+        assert_eq!(
+            add(Some("reaction_wheel")).as_deref(),
+            Some("reaction_wheel")
+        );
+        assert_eq!(add(Some("none")), None);
+        let t = KindAddText {
+            id: "plate".into(),
+            ..Default::default()
+        };
+        let Op::UpdateKind { def } = kind_replace_op(&t).unwrap() else {
+            panic!()
+        };
+        assert_eq!(def.extends, None);
     }
 
     /// 種別の状態・属性の一覧は `list_from_text`（カンマで分け、空白を除く）、ポートは `名前=種類`。
