@@ -309,9 +309,19 @@ pub fn default_count() -> u32 {
     1
 }
 
+/// `v` が 0〜1 の有限値か（割合・効率・比の範囲の定義。**ここだけ**。メッセージを自分で作る検査は [`ensure_fraction`] でなくこれを使う）。
+pub fn is_fraction(v: f64) -> bool {
+    v.is_finite() && (0.0..=1.0).contains(&v)
+}
+
+/// `v` が 0 以上の有限値か（[`ensure_non_negative`] の範囲の定義）。
+pub fn is_non_negative(v: f64) -> bool {
+    v.is_finite() && v >= 0.0
+}
+
 /// `v` が 0〜1 の有限値か調べる（割合・効率・比）。違えば `name` を含む `InvalidInput`。
 pub fn ensure_fraction(name: &str, v: f64) -> Result<(), AnalysisError> {
-    if v.is_finite() && (0.0..=1.0).contains(&v) {
+    if is_fraction(v) {
         Ok(())
     } else {
         Err(AnalysisError::InvalidInput(format!(
@@ -333,7 +343,7 @@ pub fn ensure_positive(name: &str, v: f64) -> Result<(), AnalysisError> {
 
 /// `v` が 0 以上の有限値か調べる（面積・成長余裕・倍率など）。違えば `name` を含む `InvalidInput`。
 pub fn ensure_non_negative(name: &str, v: f64) -> Result<(), AnalysisError> {
-    if v.is_finite() && v >= 0.0 {
+    if is_non_negative(v) {
         Ok(())
     } else {
         Err(AnalysisError::InvalidInput(format!(

@@ -1,6 +1,7 @@
 //! 質量のバジェットの推薬（推進系の解析の積む推薬）と、乾燥・推薬込みの合計と判定。高度低下の軌道維持も同じ推進系の解析の推薬を使う。
 use fune_service::dto::{
-    BudgetKind, BudgetPropellant, BudgetRequest, BudgetView, RunAnalysisRequest, Verdict,
+    BudgetBasis, BudgetKind, BudgetPropellant, BudgetRequest, BudgetView, RunAnalysisRequest,
+    Verdict,
 };
 use fune_service::{Workspace, analysis, budget};
 use serde_json::{Value, json};
@@ -185,4 +186,41 @@ fn harness_allowance_only_without_records() {
         other => panic!("Expected loaded propellant, got {other:?}"),
     };
     assert!((wet(none.propellant) - wet(base.propellant) - expected).abs() < 1e-12);
+}
+
+/// 見出しの合計はサービスが決める: 推薬を数えたときは推薬込み（wet）、数えなかったとき・質量以外は乾燥（上の合計と同じ値）。
+#[test]
+fn headline_is_wet_when_propellant_is_counted_else_dry() {
+    let ws = demo();
+    let v = mass(&ws, Vec::new());
+    let Some(BudgetPropellant::Counted { wet, .. }) = &v.propellant else {
+        panic!("{:?}", v.propellant);
+    };
+    let h = v.headline.as_ref().unwrap();
+    assert_eq!(h.basis, BudgetBasis::Wet);
+    assert_eq!(h.total.total.si, wet.total.si);
+    assert_eq!(h.total.verdict, wet.verdict);
+    assert_eq!(
+        h.total.margin.as_ref().map(|m| m.si),
+        wet.margin.as_ref().map(|m| m.si)
+    );
+    assert_eq!(
+        h.total.fill.as_ref().map(|f| f.ratio),
+        wet.fill.as_ref().map(|f| f.ratio)
+    );
+    // 推進系が無ければ乾燥
+    let none = mass(&ws, ops(without_propulsion()));
+    let h = none.headline.as_ref().unwrap();
+    assert_eq!(h.basis, BudgetBasis::Dry);
+    assert_eq!(h.total.total.si, none.total.as_ref().unwrap().si);
+    assert_eq!(h.total.verdict, none.verdict);
+    assert_eq!(
+        h.total.margin.as_ref().map(|m| m.si),
+        none.margin.as_ref().map(|m| m.si)
+    );
+    // 質量以外は推薬を持たないので乾燥（そのバジェットの合計）
+    let power = budget::budget(&ws, BudgetKind::Power, &BudgetRequest::default()).unwrap();
+    let h = power.headline.as_ref().unwrap();
+    assert_eq!(h.basis, BudgetBasis::Dry);
+    assert_eq!(h.total.verdict, power.verdict);
 }
