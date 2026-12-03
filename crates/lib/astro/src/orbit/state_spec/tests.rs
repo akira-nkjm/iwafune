@@ -2,7 +2,7 @@ use super::*;
 use crate::constants::AU;
 use crate::force::GravityModel;
 use crate::math::Vec3;
-use crate::orbit::{OrbitSpec, Propagator};
+use crate::orbit::{NUMERICAL_INTEGRATOR, OrbitSpec, Propagator};
 use sat_units::typed::Qty;
 
 fn epoch() -> Epoch {
@@ -181,4 +181,96 @@ fn invalid_values_are_rejected() {
         order: 4,
     };
     assert!(egm.validate().is_err());
+}
+
+fn leo_mean_orbit(e: f64) -> OrbitSpec {
+    use crate::orbit::OrbitElements;
+    OrbitSpec::new(
+        Epoch::parse("2027-04-01T00:00:00Z").expect("epoch"),
+        OrbitElements::with_defaults(
+            Qty::from_raw(crate::constants::R_EARTH + 550e3),
+            Qty::from_raw(97.6_f64.to_radians()),
+            Some(e),
+            Some(Qty::from_raw(0.3)),
+            Some(Qty::from_raw(1.0)),
+            Some(Qty::from_raw(0.5)),
+        ),
+        Propagator::J2,
+    )
+}
+
+/// 要素の軌道を数値の軌道にする: 点質量だけの力なら、数周期にわたって Kepler の解と一致する。
+/// 許容は積分器の許容から導く: 1 ステップの局所誤差は位置で `σr = atol + rtol·r`、速度で `σv = atol + rtol·v`。
+/// 速度の誤差 σv は along-track に `3 σv Δt`（接線方向の速度誤差による周期のずれ）で増えるので、
+/// ステップ数 K（刻みは 100 s 以上と見込む。上限 600 s なので実際はもっと少ない）にわたる和は `K σr + 3 σv K T/2`。
+/// 表の格子の間は 3 次のエルミート補間（`(2π/100)⁴/384 · a`、[`StateSpec::table_step_s`] の導出）を足す。
+#[test]
+fn element_orbit_with_two_body_forces_reproduces_kepler() {
+    let orbit = leo_mean_orbit(0.05);
+    let (a, v) = (
+        orbit.elements.semi_major_axis.value(),
+        (CentralBody::Earth.gm() / orbit.elements.semi_major_axis.value()).sqrt(),
+    );
+    let span = 5.0 * orbit.period_s();
+    let forces = ForceConfig::gravity_only(GravityModel::PointMass);
+    let traj = crate::orbit::Trajectory::State(
+        StateSpec::from_mean_elements(&orbit, Some(forces), span).unwrap(),
+    );
+    let integ = NUMERICAL_INTEGRATOR;
+    let steps = (span / 100.0).ceil();
+    let sigma_r = integ.atol + integ.rtol * a * (1.0 + 0.05);
+    let sigma_v = integ.atol + integ.rtol * v * 1.1;
+    let hermite = (TAU / 100.0).powi(4) / 384.0 * a * 1.1;
+    let bound = steps * sigma_r + 3.0 * sigma_v * steps * span / 2.0 + hermite;
+    let track = traj.track(span, 60.0).unwrap();
+    // 参照は二体の解析解（J2 の永年項を入れない）
+    let kepler = OrbitSpec {
+        propagator: Propagator::Kepler,
+        ..orbit.clone()
+    };
+    let mut worst: f64 = 0.0;
+    for k in 0..=400 {
+        let t = span * k as f64 / 400.0 + 0.37;
+        let t = t.min(span);
+        let d = (track.state_at(t).r_eci - kepler.state_at(t).unwrap().r_eci).norm();
+        worst = worst.max(d);
+    }
+    println!("kepler reproduction: worst {worst:e} m, bound {bound:e} m");
+    assert!(worst < bound, "{worst} >= {bound}");
+}
+
+/// 既定の力（J2 + 太陽・月）の要素の軌道の元期の状態は、平均 → 接触の換算の状態で、
+/// 周期的でない（1 回限りの期間を持つ）軌道になる。
+#[test]
+fn element_orbit_starts_from_the_converted_state_and_is_one_off() {
+    let orbit = leo_mean_orbit(0.001);
+    let spec = StateSpec::from_mean_elements(&orbit, None, 6000.0).unwrap();
+    let mean = orbit.kepler_elements().unwrap();
+    let osc =
+        crate::orbit::mean_to_osculating_state(CentralBody::Earth, orbit.epoch, &mean).unwrap();
+    assert_eq!(spec.state, osc);
+    assert_ne!(
+        spec.state,
+        crate::orbit::elements_to_state(&mean, CentralBody::Earth.gm())
+    );
+    assert_eq!(
+        spec.forces,
+        ForceConfig::element_orbit_defaults(
+            CentralBody::Earth,
+            crate::force::ELEMENT_ORBIT_ZONAL_DEGREE
+        )
+        .unwrap()
+    );
+    let traj = crate::orbit::Trajectory::State(spec);
+    assert_eq!(traj.cycle().period_s(), None);
+    assert!(traj.elements().is_none());
+    // 一度作った表を使い回す: 表の点は直接の積分と一致し、格子の間は補間で 1 m 以内
+    let track = traj.track(6000.0, 60.0).unwrap();
+    let direct = traj.states_at(&[0.0, 1234.5, 3000.0]).unwrap();
+    for (t, d) in [0.0, 1234.5, 3000.0].iter().zip(&direct) {
+        let s = track.state_at(*t);
+        assert!((s.r_eci - d.r_eci).norm() < 1.0, "t={t}");
+    }
+    // 値の検査は作るときに働く
+    assert!(StateSpec::from_mean_elements(&orbit, None, -1.0).is_err());
 }

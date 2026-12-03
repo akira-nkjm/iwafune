@@ -18,6 +18,7 @@ mod local_time;
 mod mean;
 mod numerical;
 mod powered;
+mod short_period;
 mod state_spec;
 mod synodic;
 mod track;
@@ -34,6 +35,10 @@ pub use local_time::{
 pub use mean::{mean_semi_major_axis_m, orbit_averaged_elements, osculating_state_from_mean};
 pub use numerical::{HELIOCENTRIC_INTEGRATOR, NUMERICAL_INTEGRATOR, propagate_states};
 pub use powered::{PoweredArc, PoweredSample, PoweredTarget, ThrustArc, propagate_powered};
+pub use short_period::{
+    mean_to_osculating_elements, mean_to_osculating_state, osculating_to_mean_elements,
+    osculating_to_mean_first_order,
+};
 pub use state_spec::StateSpec;
 pub use synodic::{HaloSpec, SynodicSpec};
 pub use track::OrbitTrack;
