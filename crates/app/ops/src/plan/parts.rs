@@ -122,6 +122,27 @@ pub(super) fn set_joint(
     Ok(wpart::set_joint(edits, &file, joint)?)
 }
 
+/// 取付の許容荷重を書き替える。
+pub(super) fn set_mount_load(
+    edits: &mut Edits,
+    design: &Design,
+    id: &str,
+    load: Option<&fune_model::design::MountLoad>,
+) -> Result<(), OpError> {
+    let file = existing_file(design, id)?;
+    if design
+        .parts
+        .get(id)
+        .and_then(|p| p.mount.as_ref())
+        .is_none()
+    {
+        return Err(OpError::invalid(format!(
+            "Part `{id}` has no mount. Set launcher interface allowables on the launch catalog item"
+        )));
+    }
+    Ok(wpart::set_mount_load(edits, &file, load)?)
+}
+
 /// `Place` の Op（取付と姿勢を丸ごと置き換える。`configuration` があればその形態の姿勢だけ）。
 pub(super) fn place(
     edits: &mut Edits,
@@ -143,6 +164,12 @@ pub(super) fn place(
     let mount = on.map(|on| Mount {
         on: Id::new(on),
         point: point.map(str::to_owned),
+        load: design
+            .parts
+            .get(*part)
+            .and_then(|p| p.mount.as_ref())
+            .filter(|m| m.on.as_str() == on && m.point.as_deref() == *point)
+            .and_then(|m| m.load.clone()),
     });
     let pose = (position.is_some() || orientation.is_some()).then(|| Pose {
         position: (*position).clone(),

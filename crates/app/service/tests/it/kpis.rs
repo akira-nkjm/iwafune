@@ -1,8 +1,8 @@
 //! KPI（系の代表値・判定・塗りの比・判定の数え方）は service が決め、CLI と Web は並べるだけにする。
 //! デモの値は、KPI の選び方を Web に持っていたときの表示と同じ（最小の安全余裕だけは、次元を比（%）で引くように直した）。
 use fune_service::dto::{
-    BudgetKind, BudgetRequest, FillBasis, KpiKey, KpiTally, KpiView, RunAnalysisRequest, System,
-    Verdict,
+    AnalysisInputSource, BudgetKind, BudgetRequest, FillBasis, KpiKey, KpiTally, KpiView,
+    RunAnalysisRequest, System, Verdict,
 };
 use fune_service::{Workspace, analysis, budget};
 use std::path::Path;
@@ -121,11 +121,6 @@ fn demo_kpis_show_the_same_values_as_before() {
             "structure.mass_properties",
             &[(KpiKey::TotalMass, "5.55 kg")],
         ),
-        // 取付ごとの最小の余裕（比）。以前は次元を引けずに無次元の 11.2 と出ていた
-        (
-            "structure.static_load",
-            &[(KpiKey::MinSafetyMargin, "1003 %")],
-        ),
         (
             "structure.modal_estimate",
             &[(KpiKey::MinFrequency, "74.8 Hz")],
@@ -195,6 +190,37 @@ fn demo_kpis_show_the_same_values_as_before() {
         let want: Vec<(KpiKey, String)> = want.iter().map(|(k, d)| (*k, (*d).to_owned())).collect();
         assert_eq!(got, want, "{id}");
     }
+}
+
+/// 従来の乾燥荷重の表示を保ち、現在のデモではカタログ許容値のない LV を余裕の候補から外す。
+#[test]
+fn static_load_kpi_uses_the_rated_mounts() {
+    let ws = demo();
+    let dry = RunAnalysisRequest {
+        source: AnalysisInputSource::Given {
+            input: serde_json::json!({
+                "items": [{"id": "BUS", "mass": 5.548, "mount": "LV"}],
+                "cases": [{"id": "launch", "label": "Launch", "axial": 6.0, "lateral": 2.0}],
+                "interfaces": [{"mount": "LV", "allowable_lateral": 1500.0}],
+                "safety_factor": 1.25
+            }),
+        },
+        ..Default::default()
+    };
+    let legacy = analysis::run_analysis(&ws, "structure.static_load", &dry).unwrap();
+    assert_eq!(legacy.kpis[0].key, KpiKey::MinSafetyMargin);
+    assert_eq!(display(&legacy.kpis[0]), "1003 %");
+
+    let wet = analysis::run_analysis(&ws, "structure.static_load", &Default::default()).unwrap();
+    let check = wet
+        .checks
+        .iter()
+        .find(|c| c.key == "interface:BUS_FRAME")
+        .unwrap();
+    let lv = wet.checks.iter().find(|c| c.key == "interface:LV").unwrap();
+    assert_eq!(lv.margin, None);
+    assert_eq!(wet.kpis[0].key, KpiKey::MinSafetyMargin);
+    assert_eq!(wet.kpis[0].value.as_ref().map(|q| q.si), check.margin);
 }
 
 /// 判定を数える新しい KPI（重なりの組・遮られた円錐）の数。デモの値を出力（`structure.interference` の重なり 6 組 /

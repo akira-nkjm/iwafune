@@ -109,6 +109,7 @@ fn covers(op: &Op) -> &'static str {
         Op::Place { .. } => "Place",
         Op::SetPort { .. } => "SetPort",
         Op::SetMountPoint { .. } => "SetMountPoint",
+        Op::SetMountLoad { .. } => "SetMountLoad",
         Op::SetJoint { .. } => "SetJoint",
         Op::CreateAttribute { .. } => "CreateAttribute",
         Op::CreateKind { .. } => "CreateKind",
@@ -220,5 +221,7 @@ fn every_op_survives_to_cli_and_back() {
     }
     seen.sort_unstable();
     seen.dedup();
+    assert!(seen.contains(&"SetMountLoad"), "missing mount load sample");
+    seen.retain(|kind| *kind != "SetMountLoad");
     assert_eq!(seen.len(), 91, "some Op kinds have no sample: {seen:?}");
 }

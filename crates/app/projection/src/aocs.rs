@@ -5,7 +5,7 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::parts::{self, SENSOR_ROLES, by_role, direction_body};
 use crate::quantity::{setting, setting_opt, vec_si};
-use crate::{structure, timeline};
+use crate::{body_boxes, mass_geometry, timeline};
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::design::setting_dims as dims;
@@ -104,7 +104,7 @@ fn surfaces(
     let derived = [(&aero, &aero_area, &aero_cp), (&srp, &srp_area, &srp_cp)]
         .iter()
         .any(|(surface, area, cp)| surface.is_some() && (area.is_none() || cp.is_none()));
-    let boxes = structure::boxes(ctx).boxes;
+    let boxes = body_boxes::boxes(ctx).boxes;
     if derived && boxes.is_empty() {
         m.push(
             Target::any_part("size"),
@@ -192,7 +192,7 @@ pub fn rw_unloading_for_mode(
     let t = timeline::timeline(ctx, mode, None, &mut m);
     let wheels = wheels(ctx, &mut m);
     let thrusters = thrust::thrusters(ctx, &mut m);
-    let summary = structure::summary(ctx, &mut m);
+    let summary = mass_geometry::summary(ctx, &mut m);
     let sc = summary.as_ref().map(|mp| DisturbanceSpacecraft {
         thrust: thrust::disturbance(ctx, mode, &thrusters, mp, &mut m),
         ..spacecraft(ctx, mp, &mut m)
@@ -234,7 +234,7 @@ pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> 
     let center_of_mass = if thrusters.is_empty() {
         None
     } else {
-        structure::summary(ctx, &mut m).map(|s| s.center_of_mass)
+        mass_geometry::summary(ctx, &mut m).map(|s| s.center_of_mass)
     };
     m.finish(|| {
         Some(UnloadTimeInput {
@@ -330,7 +330,7 @@ pub fn sensor_fov_for_mode(
 pub fn slew_time(ctx: &Context<'_>) -> Result<SlewTimeInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let wheels = wheels(ctx, &mut m);
-    let summary = structure::summary(ctx, &mut m);
+    let summary = mass_geometry::summary(ctx, &mut m);
     let s = settings(ctx);
     let angle = setting(
         &dims::AOCS_SLEW_ANGLE,

@@ -97,7 +97,7 @@ m = C/D-1
 | | `structure.mass_properties` | S | 質量、重心、慣性 |
 | | `structure.modal_estimate` | S | 固有振動数の推定 |
 | | `structure.modal_fem` | S | 有限要素法による固有振動数 |
-| | `structure.static_load` | S | 準静的荷重 |
+| | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕 |
 | [熱](thermal.md) | `thermal.steady` | S | 定常温度 |
 | | `thermal.transient` | T | 温度の履歴 |
 

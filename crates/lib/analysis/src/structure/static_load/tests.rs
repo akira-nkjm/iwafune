@@ -41,8 +41,10 @@ fn hand_calculated_tree() {
             allowable_axial: Some(Qty::from_raw(200.0)),
             allowable_lateral: None,
             allowable_moment: Some(Qty::from_raw(1.0)),
+            ..StaticLoadInterface::default()
         }],
         safety_factor: None,
+        safety_factor_ultimate: None,
     };
     let out = StaticLoad::run(&input).unwrap();
     let frame = out.mounts.iter().find(|m| m.mount == "FRAME").unwrap();
@@ -74,6 +76,7 @@ fn mount_cycle_is_rejected() {
         }],
         interfaces: vec![],
         safety_factor: None,
+        safety_factor_ultimate: None,
     };
     assert!(StaticLoad::run(&input).is_err());
 }
@@ -95,8 +98,10 @@ fn zero_load_has_no_margin() {
             allowable_axial: Some(Qty::from_raw(50.0)),
             allowable_lateral: Some(Qty::from_raw(10.0)),
             allowable_moment: None,
+            ..StaticLoadInterface::default()
         }],
         safety_factor: None,
+        safety_factor_ultimate: None,
     };
     let out = StaticLoad::run(&input).unwrap();
     let lv = &out.mounts[0];
@@ -104,7 +109,7 @@ fn zero_load_has_no_margin() {
     let ax = lv.margin_axial.unwrap().value();
     assert!((ax - (50.0 / (1.25 * G0 * 2.0) - 1.0)).abs() < 1e-12);
     assert_eq!(lv.min_margin, lv.margin_axial);
-    assert_eq!(lv.verdict, Verdict::Ok);
+    assert_eq!(lv.verdict, Some(Verdict::Ok));
     let json = serde_json::to_value(lv).unwrap();
     assert!(json["margin_lateral"].is_null());
 

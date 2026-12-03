@@ -685,6 +685,66 @@ display_unit = "g0"
 min          = 0.0
 section      = "structure"
 
+[launch_allowable_axial]
+label        = "打ち上げ接点の軸方向の降伏許容力"
+label_en     = "Launch interface yield axial force allowable"
+type         = "scalar"
+dimension    = "Force"
+units        = ["N"]
+display_unit = "N"
+min          = 0.0
+section      = "structure"
+
+[launch_allowable_lateral]
+label        = "打ち上げ接点の横方向の降伏許容力"
+label_en     = "Launch interface yield lateral force allowable"
+type         = "scalar"
+dimension    = "Force"
+units        = ["N"]
+display_unit = "N"
+min          = 0.0
+section      = "structure"
+
+[launch_allowable_moment]
+label        = "打ち上げ接点の降伏許容曲げモーメント"
+label_en     = "Launch interface yield bending moment allowable"
+type         = "scalar"
+dimension    = "Torque"
+units        = ["N*m"]
+display_unit = "N*m"
+min          = 0.0
+section      = "structure"
+
+[launch_ultimate_axial]
+label        = "打ち上げ接点の軸方向の終局許容力"
+label_en     = "Launch interface ultimate axial force allowable"
+type         = "scalar"
+dimension    = "Force"
+units        = ["N"]
+display_unit = "N"
+min          = 0.0
+section      = "structure"
+
+[launch_ultimate_lateral]
+label        = "打ち上げ接点の横方向の終局許容力"
+label_en     = "Launch interface ultimate lateral force allowable"
+type         = "scalar"
+dimension    = "Force"
+units        = ["N"]
+display_unit = "N"
+min          = 0.0
+section      = "structure"
+
+[launch_ultimate_moment]
+label        = "打ち上げ接点の終局許容曲げモーメント"
+label_en     = "Launch interface ultimate bending moment allowable"
+type         = "scalar"
+dimension    = "Torque"
+units        = ["N*m"]
+display_unit = "N*m"
+min          = 0.0
+section      = "structure"
+
 [min_frequency_axial]
 label        = "最低固有振動数（機軸方向）"
 label_en     = "Minimum natural frequency (axial)"

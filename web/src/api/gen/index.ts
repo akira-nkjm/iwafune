@@ -395,6 +395,8 @@ export type * from "./ModeTable";
 export type * from "./ModeTiming";
 export type * from "./ModeValuesView";
 export type * from "./ModeWhen";
+export type * from "./MountLoad";
+export type * from "./MountLoadText";
 export type * from "./MountPointView";
 export type * from "./MountView";
 export type * from "./MtqFieldGap";

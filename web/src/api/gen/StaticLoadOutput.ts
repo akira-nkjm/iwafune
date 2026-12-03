@@ -14,7 +14,7 @@ mounts: Array<StaticLoadMountResult>,
 /**
  * 余裕の計算に使った安全率（入力が無ければ既定値）
  */
-safety_factor: number, 
+safety_factor: number, safety_factor_ultimate?: number | null, 
 /**
  * 許容値のある取付部ごとの判定（key は `interface:<mount>`）
  */

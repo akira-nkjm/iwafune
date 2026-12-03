@@ -7,8 +7,8 @@
 
 use fune_model::design::{
     AttributeDef, Case, CatalogField, FindingKind, Harness, Joint, KindDef, LinkDirection,
-    Maneuver, Maturity, ModeSegment, ModeWhen, Net, NetField, PartField, Phase, Pose, ProjectField,
-    RecordKind, RecordValue, Requirement, Source, StartRef,
+    Maneuver, Maturity, ModeSegment, ModeWhen, MountLoad, Net, NetField, PartField, Phase, Pose,
+    ProjectField, RecordKind, RecordValue, Requirement, Source, StartRef,
 };
 use fune_model::value::{Provenance, Quaternion, SettingValue, Value, Vector3};
 use serde::{Deserialize, Serialize};
@@ -109,6 +109,12 @@ pub enum Op {
         orientation: Option<Quaternion>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         configuration: Option<String>,
+    },
+    /// `[mount.load]` を丸ごと書く（None なら消す）。
+    SetMountLoad {
+        part: String,
+        #[serde(default)]
+        load: Option<MountLoad>,
     },
     /// ポートのネット所属（`net` が None なら外す）。
     SetPort {

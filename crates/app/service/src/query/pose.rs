@@ -85,6 +85,9 @@ pub(crate) fn mount_view(
     Some(MountView {
         on: m.on.clone(),
         point: m.point.clone(),
+        load: part
+            .and_then(|p| p.mount.as_ref())
+            .and_then(|m| m.load.clone()),
         position: m.pose.position,
         authored_position: pose.and_then(|p| p.position.clone()),
         orientation: m.pose.orientation,

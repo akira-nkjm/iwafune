@@ -6,10 +6,11 @@ use crate::context::Context;
 use crate::launch::{
     LaunchValues, LauncherDeparture, capability, frequency_limits, mass_limits, need_selection,
 };
+use crate::launch_mass::LaunchMass;
 use crate::missing::MissingInputs;
 use fune_model::Target;
 use fune_model::design::launch::attr;
-use sat_analysis::propulsion::{DepartureProvider, Maneuvers, Propellant};
+use sat_analysis::propulsion::{DepartureProvider, Maneuvers};
 use sat_analysis::spec::Analysis;
 use sat_analysis::structure::interference::InterferenceBox;
 use sat_analysis::structure::launch_fit::{
@@ -20,7 +21,6 @@ use sat_analysis::structure::modal_estimate::ModalEstimateKind;
 use sat_analysis::structure::modal_fem::ModalFemModeClass;
 use sat_analysis::structure::{ModalEstimate, ModalFem};
 use sat_astro::math::Vec3;
-use sat_units::typed::{Mass, Qty};
 
 /// 固有振動数の見積もりの並びと、出どころごとの「探した範囲」「使えなかった理由」。
 #[derive(Default)]
@@ -41,8 +41,8 @@ fn direction_of(class: ModalFemModeClass) -> Option<Option<LaunchFitDirection>> 
 }
 
 /// 簡易固有振動数の結果（`structure.modal_estimate`。梁の一次は機体全体、パネルの面外は局所）。見積もれなければ空。
-fn beam_modes(ctx: &Context<'_>) -> Vec<LaunchFitMode> {
-    let Ok(input) = crate::structure::modal_estimate(ctx) else {
+fn beam_modes(ctx: &Context<'_>, mass: &LaunchMass) -> Vec<LaunchFitMode> {
+    let Ok(input) = crate::structure::modal_estimate_with_mass(ctx, mass) else {
         return Vec::new();
     };
     ModalEstimate::run(&input).map_or_else(
@@ -67,13 +67,13 @@ fn beam_modes(ctx: &Context<'_>) -> Vec<LaunchFitMode> {
 
 /// 粗い有限要素の結果（`structure.modal_fem`。モードの数は [`FEM_MODE_COUNT`]）。剛体のモードは除く。
 /// 組み立てられない・解けないときは、その理由だけを返す（`launch_fit` の不足入力にはしない。有限要素は任意の入力）。
-fn finite_element(ctx: &Context<'_>) -> FrequencySources {
+fn finite_element(ctx: &Context<'_>, mass: &LaunchMass) -> FrequencySources {
     let source = LaunchFitSource::FiniteElement;
     let unavailable = |reason: String| FrequencySources {
         unavailable: vec![LaunchFitSourceNote { source, reason }],
         ..FrequencySources::default()
     };
-    let mut input = match crate::structure::modal_fem(ctx) {
+    let mut input = match crate::structure::modal_fem_with_mass(ctx, mass) {
         Ok(input) => input,
         Err(missing) => {
             let reasons: Vec<String> = missing.into_vec().into_iter().map(|m| m.reason).collect();
@@ -110,34 +110,10 @@ fn finite_element(ctx: &Context<'_>) -> FrequencySources {
 }
 
 /// 固有振動数の見積もりの出どころ（梁の見積もり・有限要素）をまとめる。どの出どころが効くかの規則は解析にある。
-fn frequency_sources(ctx: &Context<'_>) -> FrequencySources {
-    let mut all = finite_element(ctx);
-    all.modes.extend(beam_modes(ctx));
+fn frequency_sources(ctx: &Context<'_>, mass: &LaunchMass) -> FrequencySources {
+    let mut all = finite_element(ctx, mass);
+    all.modes.extend(beam_modes(ctx, mass));
     all
-}
-
-/// 積む推薬（推進系が無ければ `None`。推薬は `propulsion.propellant` の積む量）。
-fn propellant(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<Qty<Mass>> {
-    if !crate::propulsion::present(ctx) {
-        return None;
-    }
-    let input = match crate::propulsion::maneuvers(ctx) {
-        Ok(input) => input,
-        Err(e) => {
-            m.extend(e);
-            return None;
-        }
-    };
-    match Propellant::run(&input) {
-        Ok(out) => Some(out.loaded_propellant),
-        Err(e) => {
-            m.push(
-                Target::any_part("propellant"),
-                format!("Cannot compute the loaded propellant ({e})"),
-            );
-            None
-        }
-    }
 }
 
 /// 出発を打ち上げ機が受け持つ最初の遷移の C3（実行の順。無ければ、または求められなければ `None`。
@@ -214,7 +190,7 @@ pub fn launch_fit(ctx: &Context<'_>) -> Result<LaunchFitInput, MissingInputs> {
     if parts.is_empty() {
         m.push(Target::any_part("mass"), "No part with a mass");
     }
-    let propellant = propellant(ctx, &mut m);
+    let launch_mass = LaunchMass::read(ctx, &mut m);
     let envelope = launch.vec3(attr::ENVELOPE).map(|f| LaunchFitEnvelope {
         origin: f.origin,
         size: Vec3::new(f.value[0], f.value[1], f.value[2]),
@@ -227,10 +203,10 @@ pub fn launch_fit(ctx: &Context<'_>) -> Result<LaunchFitInput, MissingInputs> {
     let max_mass = mass_limits(ctx, &launch);
     let capability = launcher_departure(ctx, &mut m).and_then(|d| capability(&launch, &d));
     m.finish(|| {
-        let sources = frequency_sources(ctx);
+        let sources = frequency_sources(ctx, &launch_mass);
         Some(LaunchFitInput {
             parts,
-            propellant_mass: propellant,
+            propellant_mass: launch_mass.total_propellant,
             size,
             part_boxes,
             max_mass,

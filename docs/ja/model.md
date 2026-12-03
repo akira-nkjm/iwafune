@@ -1313,6 +1313,8 @@ bus_voltage = { value = 28.0, unit = "V" }
 | `payload_mass_by_c3` | Mass（C3 `SpecificEnergy` の曲線） | kg, g | ロンチャが、出発 C3 の関数として投入できる質量（下記） |
 | `launch_envelope` | Length（ベクトル） | mm, m | 機体の軸 x、y、z に沿って許される収納の箱（z が打ち上げ軸） |
 | `launch_load_axial`, `launch_load_lateral` | Acceleration | g0, m/s^2 | 準静的な荷重倍率 |
+| `launch_allowable_axial`、`launch_allowable_lateral`、`launch_ultimate_axial`、`launch_ultimate_lateral` | Force | N | 打ち上げ接点全体の降伏と終局の許容力 |
+| `launch_allowable_moment`、`launch_ultimate_moment` | Torque | N·m | 打ち上げ接点全体の許容曲げモーメント |
 | `min_frequency_axial`, `min_frequency_lateral` | Frequency | Hz | 最小の 1 次固有振動数 |
 | `max_tip_off_rate` | AngularVelocity | deg/s, rad/s | 分離時の最大の角速度（保存のみ。まだ読む解析はありません） |
 | `launch_constraint` | 列挙 | `base_fixed`, `rails`, `tabs`, `fixed`, `free` | `structure.modal_fem`（§5.10）で、インタフェースが衛星をどう支えるか |
@@ -1629,6 +1631,7 @@ parts/
   `fune part place <ROOT> --root --position … --rotation …`（または、取付先のない GUI の配置のフィールド）が、ルートの `[pose]` を書きます。`--root` つきの同じコマンドは取り付けられた部品の取付も解除するので、取付の解除と機体座標の姿勢の付与は 1 つのコマンドです。
   機体座標での配置（`--body-pos`、`POST /parts/{id}/place_body`、3D のドラッグ）は、ルートでは同じ逆変換を通ります（取付の座標系が機体座標そのものなので、要求された姿勢はルートの `[pose]` としてそのまま書かれます）。
   「動作の変更」: ルートの `[pose]` は以前は無視されていました。書かれている設計は、今はそれが適用されます（数値が変わります）。ルートに `[pose]` が無い設計は、ファイルも数値もバイト単位で同一です。
+- 取付の許容荷重は、取り付ける部品の `[mount.load]` に書きます。`fastener_count` は正の整数です。`allowable_shear` と `allowable_tension`、`ultimate_shear` と `ultimate_tension` は締結具あたりの許容力です。`allowable_moment` と `ultimate_moment` は接続全体の許容曲げモーメントです。各許容値は、単位の付いた正の量です。`allowable_*` は降伏、`ultimate_*` は終局の許容値です。 取付先と取付点を維持した姿勢編集では設定を引き継ぎます。取付先または取付点を変更した場合は新しい接続の許容値を設定します。
 - 部品の関節（`[joint]`、§7.12）。部品は任意で 1 軸の関節を 1 つ持てます。軸まわりの回転で、角度は則（太陽を追う、または固定角）が各時刻に与え、有効な姿勢（書かれた `[pose]` か形態の姿勢）の上に重なります。今、使うのは電源の解析（太陽電池の入射）だけで、ほかは書かれた姿勢のままです。
 ```
 my-sat-design/

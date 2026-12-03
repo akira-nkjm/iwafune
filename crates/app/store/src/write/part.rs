@@ -3,10 +3,10 @@
 use super::Edits;
 use super::doc::{self, set, set_opt, string, strings, table_mut, table_opt};
 use super::joint::joint_table;
-use crate::codec::{encode_cell, encode_quaternion, encode_value, encode_vector};
+use crate::codec::{encode_cell, encode_quantity, encode_quaternion, encode_value, encode_vector};
 use crate::error::StoreError;
 use crate::profile as format;
-use fune_model::design::{Joint, Mount, Part, PartField, PartFieldName, Pose};
+use fune_model::design::{Joint, Mount, MountLoad, Part, PartField, PartFieldName, Pose};
 use fune_model::value::{Authored, Scalar, Value};
 use toml_edit::{DocumentMut, Item, Table};
 
@@ -16,6 +16,22 @@ fn mount_table(mount: &Mount) -> Table {
     t.insert("on", string(mount.on.as_str()));
     if let Some(point) = &mount.point {
         t.insert("point", string(point));
+    }
+    if let Some(load) = &mount.load {
+        t.insert("load", Item::Table(load_table(load)));
+    }
+    t
+}
+
+fn load_table(load: &MountLoad) -> Table {
+    let mut t = Table::new();
+    if let Some(count) = load.fastener_count {
+        t.insert("fastener_count", toml_edit::value(i64::from(count)));
+    }
+    for (key, _, quantity) in load.allowables() {
+        if let Some(q) = quantity {
+            t.insert(key, Item::Value(encode_quantity(q)));
+        }
     }
     t
 }
@@ -331,6 +347,22 @@ pub fn place(
     edit_part(edits, file, |doc| {
         sync_section(doc, "mount", mount.map(mount_table))?;
         sync_section(doc, "pose", pose.map(pose_table))?;
+        Ok(())
+    })
+}
+
+/// 取付の許容荷重だけを書き替える。
+pub fn set_mount_load(
+    edits: &mut Edits,
+    file: &str,
+    load: Option<&MountLoad>,
+) -> Result<(), StoreError> {
+    edit_part(edits, file, |doc| {
+        if let Some(load) = load {
+            sync_table(table_mut(doc, &["mount", "load"])?, load_table(load));
+        } else if let Some(mount) = table_opt(doc, &["mount"]) {
+            mount.remove("load");
+        }
         Ok(())
     })
 }

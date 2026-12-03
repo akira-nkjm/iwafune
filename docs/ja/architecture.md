@@ -165,7 +165,7 @@ CLI と HTTP は`fune-service` の同じ関数を呼びます。
 | Op の適用 | 各編集コマンド、`fune apply ops.json` | `POST /ops` | `edit::apply` |
 | 打たれた値の文字列 → Op | `fune set`, `fune setting set`, `fune catalog set` | `POST /ops/from_text` | `edit::set_op` |
 | 削除するパス → Op | `fune unset`, `fune setting unset`, `fune catalog unset` | `POST /ops/unset_from_text` | `edit::unset_op` |
-| 名詞コマンドに打たれた引数 → Op | `fune net set\|unset`, `fune part place`, `fune mode set\|unset`, `fune attr add\|replace`, `fune kind add\|replace`, `fune maneuver add\|set`, `fune requirement add\|set`, `fune ground add`, `fune catalog source add` | `POST /ops/from_command` | `edit::command_ops` |
+| 名詞コマンドに打たれた引数 → Op | `fune net set\|unset`, `fune part place`, `fune mode set\|unset`, `fune attr add\|replace`, `fune kind add\|replace`, `fune maneuver add\|set`, `fune requirement add\|set`, `fune ground add`, `fune catalog source add`, `fune part mount-load` | `POST /ops/from_command` | `edit::command_ops` |
 | 整形 | `fune fmt [--check]` | `POST /fmt` | `format::format_design` |
 | 直前の編集の取り消しとやり直し | `fune undo`, `fune redo` | `POST /undo`, `POST /redo` | `history::{undo, redo}` |
 | 編集の履歴 | `fune history` | `GET /history` | `history::view` |

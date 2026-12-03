@@ -320,6 +320,7 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part mv <ID> <TARGET>` | 部品を別のサブシステム、グループ、組立品へ移します。`aocs/RW` は、`aocs` の下のグループ `RW` へ移し、グループがなければ作ります |
 | `fune part rename-group` | フォルダの名前を変えます |
 | `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | 搭載先と、相対位置・姿勢を設定します。`--body-pos` と `--body-rot` は機体の座標を使います。`--configuration <ID>` は形態の姿勢を書きます |
+| `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | 既存の `[mount.load]` を置き換えます。`--rm` で削除します。`fune part show` で確認できます。打ち上げ接点の許容値は `fune catalog set` で書きます |
 | `fune part point <PART> <POINT> --position "…"` | 部品の搭載点を追加します（`--rm` で削除） |
 | `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | 部品に 1 軸の関節（太陽電池パドルの駆動機構のような、書かれた姿勢の上に重なる回転）を付けるか、置き換えます。`--rm` で外します。`--law` は `sun_tracking`（`--track` を太陽に向ける）か `fixed`（`--angle`）です。今、関節を使うのは電源の解析だけです（`docs/ja/model.md` §7.12）。`fune part show` が関節を表示します |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | カタログの項目を追加します。ID には由来のカタログ名が付きます: `local/rw_30mNms` |

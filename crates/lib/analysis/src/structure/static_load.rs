@@ -6,13 +6,12 @@
 //!   （先に付く部品の重心も `cg_height` にあるとみなす）。
 //! - 安全余裕 MS = 許容荷重 / (安全率 × 荷重) − 1。0 以上なら可。
 
-use crate::spec::quantity_text;
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict,
-    ensure_non_negative, ensure_positive, ratio_margin, ratio_margin_verdict,
+    ensure_non_negative, ensure_positive,
 };
 use sat_astro::constants::G0;
-use sat_units::typed::{Dimensionless, Force, Fraction, Length, Mass, Qty, Torque};
+use sat_units::typed::{Force, Fraction, Length, Mass, Qty, Torque};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -58,7 +57,7 @@ impl StaticLoadCase {
 }
 
 /// 取付部の許容荷重。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StaticLoadInterface {
     /// 取付先の ID（[`StaticLoadItem::mount`] と同じ）
@@ -69,6 +68,20 @@ pub struct StaticLoadInterface {
     pub allowable_lateral: Option<Qty<Force>>,
     #[serde(default)]
     pub allowable_moment: Option<Qty<Torque>>,
+    /// 取付先全体ではなく、この部品の接続だけを判定する場合の部品 ID。
+    #[serde(default)]
+    pub part: Option<String>,
+    /// 締結の本数。省略は 1 本。
+    #[serde(default)]
+    pub fastener_count: Option<u32>,
+    #[serde(default)]
+    pub ultimate_axial: Option<Qty<Force>>,
+    #[serde(default)]
+    pub ultimate_lateral: Option<Qty<Force>>,
+    #[serde(default)]
+    pub ultimate_moment: Option<Qty<Torque>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub support: Option<String>,
 }
 
 /// 準静的荷重の入力。
@@ -82,10 +95,16 @@ pub struct StaticLoadInput {
     /// 安全率（既定 [`DEFAULT_SAFETY_FACTOR`]）
     #[serde(default)]
     pub safety_factor: Option<f64>,
+    #[serde(default)]
+    pub safety_factor_ultimate: Option<f64>,
 }
 
 /// 安全率の既定値。
 pub const DEFAULT_SAFETY_FACTOR: f64 = 1.25;
+/// 終局許容値の安全率の既定値。
+pub const DEFAULT_ULTIMATE_SAFETY_FACTOR: f64 = 1.4;
+/// 締結本数の記載がない場合に注意を出す機体質量の割合。
+const SINGLE_FASTENER_MASS_SHARE: f64 = 0.25;
 
 /// 安全余裕 MS の警告の幅。0 なので、MS ≥ 0 なら ok、負なら違反の二段階（[`crate::spec::ratio_margin_verdict`]）。
 pub const MS_WARNING_BAND: Fraction = Fraction::new(0.0);
@@ -149,7 +168,15 @@ pub struct StaticLoadMountResult {
     pub margin_moment: Option<Fraction>,
     /// 3 つの安全余裕のうち最小（許容値が 1 つも無ければ `None`）
     pub min_margin: Option<Fraction>,
-    pub verdict: Verdict,
+    pub verdict: Option<Verdict>,
+    /// 個別の取付を判定する場合の部品。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    /// 締結 1 本の軸方向・横方向の荷重。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tension_per_fastener: Option<Qty<Force>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shear_per_fastener: Option<Qty<Force>>,
 }
 
 /// 準静的荷重の出力。
@@ -161,6 +188,8 @@ pub struct StaticLoadOutput {
     pub mounts: Vec<StaticLoadMountResult>,
     /// 余裕の計算に使った安全率（入力が無ければ既定値）
     pub safety_factor: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safety_factor_ultimate: Option<f64>,
     /// 許容値のある取付部ごとの判定（key は `interface:<mount>`）
     pub checks: Vec<Check>,
 }
@@ -210,14 +239,20 @@ impl Analysis for StaticLoad {
             })
             .collect();
         let mounts = mount_results(input, &carried, n_ax, n_lat);
+        let total_mass = input.items.iter().map(StaticLoadItem::total_mass).sum();
         let checks = mounts
             .iter()
-            .filter_map(|m| interface_check(input, m))
+            .filter_map(|m| interface_check(input, m, total_mass))
             .collect();
         Ok(StaticLoadOutput {
             items,
             mounts,
             safety_factor: input.safety_factor(),
+            safety_factor_ultimate: input
+                .interfaces
+                .iter()
+                .any(StaticLoadInterface::has_ultimate)
+                .then(|| input.ultimate_factor()),
             checks,
         })
     }
@@ -228,6 +263,43 @@ impl StaticLoadInput {
     pub fn safety_factor(&self) -> f64 {
         self.safety_factor.unwrap_or(DEFAULT_SAFETY_FACTOR)
     }
+
+    fn ultimate_factor(&self) -> f64 {
+        self.safety_factor_ultimate
+            .unwrap_or(DEFAULT_ULTIMATE_SAFETY_FACTOR)
+    }
+
+    fn interface(&self, mount: &str, part: Option<&str>) -> Option<&StaticLoadInterface> {
+        self.interfaces
+            .iter()
+            .find(|i| i.mount == mount && i.part.as_deref() == part)
+    }
+}
+
+impl StaticLoadInterface {
+    fn yield_limits(&self) -> [Option<f64>; 3] {
+        [
+            self.allowable_axial.map(Qty::value),
+            self.allowable_lateral.map(Qty::value),
+            self.allowable_moment.map(Qty::value),
+        ]
+    }
+
+    fn ultimate_limits(&self) -> [Option<f64>; 3] {
+        [
+            self.ultimate_axial.map(Qty::value),
+            self.ultimate_lateral.map(Qty::value),
+            self.ultimate_moment.map(Qty::value),
+        ]
+    }
+
+    fn has_ultimate(&self) -> bool {
+        self.ultimate_limits().iter().any(Option::is_some)
+    }
+
+    fn has_limits(&self) -> bool {
+        self.has_ultimate() || self.yield_limits().iter().any(Option::is_some)
+    }
 }
 
 fn validate(input: &StaticLoadInput) -> Result<(), AnalysisError> {
@@ -235,6 +307,26 @@ fn validate(input: &StaticLoadInput) -> Result<(), AnalysisError> {
         return Err(AnalysisError::InvalidInput("No load cases".to_owned()));
     }
     ensure_positive("Safety factor", input.safety_factor())?;
+    if input
+        .interfaces
+        .iter()
+        .any(StaticLoadInterface::has_ultimate)
+    {
+        ensure_positive("Ultimate safety factor", input.ultimate_factor())?;
+    }
+    for i in &input.interfaces {
+        if let Some(count) = i.fastener_count {
+            ensure_positive("Fastener count", f64::from(count))?;
+        }
+        for allow in i
+            .yield_limits()
+            .into_iter()
+            .chain(i.ultimate_limits())
+            .flatten()
+        {
+            ensure_positive("Interface allowable", allow)?;
+        }
+    }
     for it in &input.items {
         ensure_non_negative(&format!("Mass of part {}", it.id), it.mass.value())?;
     }
@@ -273,84 +365,8 @@ fn carried_masses(items: &[StaticLoadItem]) -> Result<BTreeMap<&str, f64>, Analy
     Ok(carried)
 }
 
-fn mount_results(
-    input: &StaticLoadInput,
-    carried: &BTreeMap<&str, f64>,
-    n_ax: f64,
-    n_lat: f64,
-) -> Vec<StaticLoadMountResult> {
-    let mut mounts: Vec<&str> = input.items.iter().map(|it| it.mount.as_str()).collect();
-    mounts.sort_unstable();
-    mounts.dedup();
-    mounts
-        .into_iter()
-        .map(|m| {
-            let children = input.items.iter().filter(|it| it.mount == m);
-            let (mut mass, mut moment) = (0.0, 0.0);
-            for c in children {
-                let cm = carried.get(c.id.as_str()).copied().unwrap_or(0.0);
-                mass += cm;
-                moment += cm * G0 * n_lat * c.cg_height.map_or(0.0, Qty::value);
-            }
-            let (axial, lateral) = (mass * G0 * n_ax, mass * G0 * n_lat);
-            let iface = input.interfaces.iter().find(|i| i.mount == m);
-            let sf = input.safety_factor();
-            let ms = |allow: Option<f64>, load: f64| allow.and_then(|a| ratio_margin(a, sf * load));
-            let margin_axial = ms(iface.and_then(|i| i.allowable_axial).map(Qty::value), axial);
-            let margin_lateral = ms(
-                iface.and_then(|i| i.allowable_lateral).map(Qty::value),
-                lateral,
-            );
-            let margin_moment = ms(
-                iface.and_then(|i| i.allowable_moment).map(Qty::value),
-                moment,
-            );
-            let min_margin = [margin_axial, margin_lateral, margin_moment]
-                .into_iter()
-                .flatten()
-                .reduce(|a, b| if b < a { b } else { a });
-            StaticLoadMountResult {
-                mount: m.to_owned(),
-                carried_mass: Qty::from_raw(mass),
-                axial: Qty::from_raw(axial),
-                lateral: Qty::from_raw(lateral),
-                moment: Qty::from_raw(moment),
-                margin_axial,
-                margin_lateral,
-                margin_moment,
-                min_margin,
-                verdict: ratio_margin_verdict(min_margin, MS_WARNING_BAND),
-            }
-        })
-        .collect()
-}
-
-fn interface_check(input: &StaticLoadInput, m: &StaticLoadMountResult) -> Option<Check> {
-    let iface = input.interfaces.iter().find(|i| i.mount == m.mount)?;
-    let text = if let Some(worst) = m.min_margin {
-        format!(
-            "Minimum margin of safety MS = {} (safety factor {})",
-            quantity_text::<Fraction>(worst.value()),
-            quantity_text::<Dimensionless>(input.safety_factor())
-        )
-    } else if iface.allowable_axial.is_some()
-        || iface.allowable_lateral.is_some()
-        || iface.allowable_moment.is_some()
-    {
-        "Zero load for all supplied allowable values".to_owned()
-    } else {
-        "No allowable values".to_owned()
-    };
-    Some(
-        Check::new(
-            &sat_checkkey::mount_interface(&m.mount),
-            &format!("{} mount", m.mount),
-            m.verdict,
-            text,
-        )
-        .with_ratio_margin(m.min_margin),
-    )
-}
+mod results;
+use results::{interface_check, mount_results};
 
 #[cfg(test)]
 mod tests;

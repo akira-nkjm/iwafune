@@ -82,6 +82,9 @@ pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(
                 orientation,
             },
         ),
+        Op::SetMountLoad { part, load } => {
+            parts::set_mount_load(edits, design, part, load.as_ref())
+        }
         Op::SetPort { part, port, net } => {
             parts::set_port(edits, design, part, port, net.as_deref())
         }

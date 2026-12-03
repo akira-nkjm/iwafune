@@ -1,7 +1,7 @@
 //! 影を数えるための入力。部品の箱（[`super::boxes`]。いま有効な形態の配置）と、設計の設定（`analysis.<系>.shadowing`）を、
 //! 電源と熱の解析の入力（`ShadowingInput`）に写すだけ。影の規則と既定（箱があれば数える）は sat-analysis が持つ。
 
-use super::body_boxes::boxes;
+use crate::body_boxes::boxes;
 use crate::context::Context;
 use fune_model::design::AnalysisSystem;
 use sat_analysis::structure::external_geometry::ShadowingInput;

@@ -97,7 +97,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `structure.mass_properties` | S | Mass, centre of mass and inertia |
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
 | | `structure.modal_fem` | S | Finite-element natural frequencies |
-| | `structure.static_load` | S | Quasi-static loads |
+| | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant |
 | [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures |
 | | `thermal.transient` | T | Temperature history |
 

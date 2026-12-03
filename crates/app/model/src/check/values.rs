@@ -233,6 +233,18 @@ fn shape_findings(def: &AttributeDef, value: &Value) -> Vec<Finding> {
 
 /// 値域（SI）の外なら warning。
 fn domain(def: &AttributeDef, v: f64) -> Option<Finding> {
+    if crate::design::launch::attr::INTERFACE_ALLOWABLES.contains(&def.id.as_str())
+        && (!v.is_finite() || v <= 0.0)
+    {
+        return Some((
+            Severity::Error,
+            "launch.interface_allowable",
+            format!(
+                "Launch interface allowable `{}` must be finite and positive",
+                def.id
+            ),
+        ));
+    }
     let outside = def.min.is_some_and(|m| v < m) || def.max.is_some_and(|m| v > m);
     outside.then(|| {
         (
