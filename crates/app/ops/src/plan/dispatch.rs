@@ -88,6 +88,7 @@ pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(
         Op::SetMountPoint { part, point, pose } => {
             parts::set_mount_point(edits, design, part, point, pose.as_ref())
         }
+        Op::SetJoint { part, joint } => parts::set_joint(edits, design, part, joint.as_ref()),
         // ---- カタログ品
         Op::CreateCatalogItem {
             id,

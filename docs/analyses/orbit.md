@@ -360,7 +360,7 @@ With $\mathcal B$ the ballistic coefficient (kg/m²), $\rho$ the density, $\bold
 
 The state $(a,\Omega,\Delta v)$ is integrated by Runge–Kutta, and the time at which the perigee altitude $a(1-e)-R$ reaches $h_\mathrm{entry}$ is the lifetime (absent if there is no re-entry within the span).
 $\Delta v_\mathrm{hold}$ is the integral of $\dot V_\mathrm{hold}$, the delta-v rate that cancels the along-track drag, over the hold span; with a band, $a$ is reset to $a_0$ (an instantaneous reboost, counted as a burn) when $a\le a_0-b$.
-The delta-v the propellant can give follows from the wet mass $m_0$, the usable propellant $m_\mathrm p$ and the specific impulse $I_\mathrm{sp}$ of the lowest-$I_\mathrm{sp}$ thruster named by `station_keeping` maneuvers (else the one propellant group with thrusters; otherwise `station_keeping_thruster` warns):
+The delta-v the propellant can give follows from the wet mass $m_0$ (the dry mass plus the load in effect of `propulsion.propellant`, a written `propellant_mass` if any), the usable propellant $m_\mathrm p$ and the specific impulse $I_\mathrm{sp}$ of the lowest-$I_\mathrm{sp}$ thruster named by `station_keeping` maneuvers (else the one propellant group with thrusters; otherwise `station_keeping_thruster` warns):
 
 ```math
 \Delta v_\mathrm{avail}=I_\mathrm{sp}\,g_0\ln\frac{m_0}{m_0-m_\mathrm p},\qquad

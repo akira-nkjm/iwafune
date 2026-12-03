@@ -118,6 +118,10 @@ pub struct Part {
     pub maturity: Option<Maturity>,
     pub mount: Option<Mount>,
     pub pose: Option<Pose>,
+    /// 1 軸の関節（書かれた姿勢の上に重ねる、時間で変わる回転。無ければ姿勢は一定）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub joint: Option<super::joint::Joint>,
     /// 自分に他の部品を付ける点
     pub mount_points: BTreeMap<String, Pose>,
     /// カタログ値への上書き
@@ -142,6 +146,7 @@ impl Part {
             maturity: None,
             mount: None,
             pose: None,
+            joint: None,
             mount_points: BTreeMap::new(),
             attr: BTreeMap::new(),
             ports: BTreeMap::new(),

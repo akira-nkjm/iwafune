@@ -3,7 +3,10 @@
 //! 軌道と姿勢則の時系列（`sat_astro::timeline`）に沿って発電を求める。発電モデルは [`super::solar`]。
 //! 軌道平均は回り切った周回（[`crate::spec::orbit_ranges`]）のサンプルの平均（1 周未満なら全期間）。
 
-use super::solar::{SolarArray, SolarLife, SolarProfile, eclipses};
+use super::solar::{
+    JointAngleSummary, SolarArray, SolarLife, SolarProfile, eclipses, joint_angle_channels,
+    joint_check,
+};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, Series,
     SpanFallback, System, longest_window, masked_time_mean, orbit_mean, orbit_ranges, span_note,
@@ -65,6 +68,12 @@ pub struct OrbitGenerationOutput {
     /// パネルの面の日照割合（ほかの部品の影を引いた割合）の、日照中のサンプルでの最小と平均。影を数えたときだけ付く
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadowing: Option<crate::structure::external_geometry::ShadowingReport>,
+    /// 関節で動くパネルの、関節の角度の最小・最大（全サンプル。関節が無ければ省く）。時系列は `series` の `joint:<部品>`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joint_angles: Vec<JointAngleSummary>,
+    /// 結果にかかる注意（関節があるとき、影と関節の外が書かれた姿勢のままであること。無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<crate::spec::Check>,
     /// 1 周に満たないときの代わりの集計（回り切った周回があれば `None`。service が注意 `span` にする）
     pub span_fallback: Option<SpanFallback>,
 }
@@ -144,6 +153,8 @@ fn summarize(
         panels,
         series: generation_series(input, profile, gen_life),
         shadowing: profile.shadowing.clone(),
+        joint_angles: profile.joints.iter().map(|j| j.summary(None)).collect(),
+        checks: joint_check(&input.array).into_iter().collect(),
         span_fallback: span_note(cycle, ranges.len(), SpanFallback::OrbitMeanOverSpan),
     }
 }
@@ -169,11 +180,13 @@ fn generation_series(
             .about(&p.id),
         );
     }
+    channels.extend(joint_angle_channels(&profile.joints));
     Series {
         t: profile.t.clone(),
         channels,
     }
 }
+
 fn panel_shares(
     input: &OrbitGenerationInput,
     profile: &SolarProfile,
@@ -222,6 +235,7 @@ mod tests {
             solar_flux: Some(Qty::from_raw(1361.0)),
             conversion_efficiency: None,
             shadowing: None,
+            joints: Vec::new(),
         }
     }
 

@@ -653,7 +653,7 @@ f=\frac{\sqrt{\max(0,\lambda)}}{2\pi},\qquad
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 打ち上げの選択 | — | — | `conditions.launch.launcher`、`conditions.launch.dispenser`、`conditions.launch.configuration` | 打ち上げ機かディスペンサーが必須 |
-| 質量と成長余裕 | $M_i,g_i,M_{\mathrm{prop}}$ | kg, 1, kg | `mass`、`count`、成熟度と `budget/policy.toml` の `[growth]`、計算した搭載推薬 | 該当しなければ成長余裕 0、推進系がなければ推薬 0 kg |
+| 質量と成長余裕 | $M_i,g_i,M_{\mathrm{prop}}$ | kg, 1, kg | `mass`、`count`、成熟度と `budget/policy.toml` の `[growth]`、`propulsion.propellant` の搭載推薬（`propellant_mass` を書いてあればその量） | 該当しなければ成長余裕 0、推進系がなければ推薬 0 kg |
 | 質量の能力 | $M_{\mathrm{lim}}$ | kg | `max_payload_mass`、質量バジェットの要求、該当する `payload_mass_by_c3` | 上限か曲線があるときだけ比較 |
 | 外形 | $L_d,S_d$ | m | `launch_envelope`、部品の `size` と配置、または根の箱 | 上限は任意。判定するときは測れる寸法が必須 |
 | 振動数の下限と根拠 | $f_{\mathrm{req}},f_d$ | Hz | `min_frequency_lateral`、`min_frequency_axial`、検証の要求、FEM と modal_estimate | 方向ごとに任意 |

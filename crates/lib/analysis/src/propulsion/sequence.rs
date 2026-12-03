@@ -4,7 +4,8 @@
 //!   マージン込みの設計値なら `1 + マージン`）を引き、噴射時間は `m_p v_e / F`（`burn_time`）。
 //! - 有限噴射は噴射ごとに、その時点の質量で損失込みの ΔV を求める（`sat_astro::transfer::finite_burn`）。噴射の位置の
 //!   平均運動は `√(μ / r³)`（その半径の円軌道）。
-//! - 初期質量（ウェット）は、最後に残る質量が「乾燥質量 + 残る推薬（使う推薬 × 残る割合）」になるまで繰り返して決める。
+//! - 初期質量（ウェット）は、タンクに搭載量を書いてあれば「乾燥質量 + 書いた搭載量の合計」（[`super::load`]。公称も設計も同じ質量から始まる）。
+//!   書いてなければ、最後に残る質量が「乾燥質量 + 残る推薬（使う推薬 × 残る割合）」になるまで繰り返して決める。
 //! - スラスタの無いマヌーバは ΔV だけを求め、質量を変えない。
 //! - 数値伝播（`propagated`）のマヌーバがあれば、まず Edelbaum の見積もりで公称の列を作ってマヌーバの前の質量を決め、
 //!   その質量で推力を入れて伝播し（`flight`）、伝播の ΔV・時間・終わりの軌道で計画を置き換えて列を作り直す。
@@ -14,6 +15,7 @@
 use super::flight::{Flight, LegStep, walk};
 use super::history::OrbitHistory;
 use super::input::{ManeuverInput, PropulsionInput, PropulsionThruster, TransferMethod};
+use super::load::written_total_kg;
 use super::plan::{BurnSite, Ideal, ManeuverNote, Orbit, Planned, plan};
 use crate::spec::{AnalysisError, ensure_positive};
 use sat_astro::ephem::CentralBody;
@@ -174,7 +176,7 @@ pub(super) fn run(input: &PropulsionInput, opts: Options) -> Result<Sequence<'_>
     Ok(seq)
 }
 
-/// 計画の列を当てる。初期質量は乾燥質量と残る推薬に合うまで繰り返して決める。
+/// 計画の列を当てる。初期質量は、搭載量を書いてあれば乾燥質量 + 書いた搭載量。書いてなければ、乾燥質量と残る推薬に合うまで繰り返して決める。
 fn iterate<'a>(
     input: &'a PropulsionInput,
     (plans, final_orbit): (Vec<Step<'a>>, Orbit),
@@ -182,6 +184,21 @@ fn iterate<'a>(
 ) -> Result<Sequence<'a>, AnalysisError> {
     let dry = input.dry_mass.value();
     ensure_positive("Dry mass", dry)?;
+    let finish = |legs: Vec<Leg<'a>>, m0: f64, end: f64| Sequence {
+        legs,
+        initial_mass_kg: m0,
+        final_mass_kg: end,
+        dry_mass_kg: dry,
+        final_orbit,
+        history: OrbitHistory::constant(input.initial_orbit.clone()),
+        flights: Vec::new(),
+    };
+    if let Some(load) = written_total_kg(input) {
+        let m0 = dry + load;
+        let legs = forward(&plans, m0, opts.dv_scale)?;
+        let end = legs.last().map_or(m0, |l| l.mass_after_kg);
+        return Ok(finish(legs, m0, end));
+    }
     let r = opts.residual_fraction;
     let mut m0 = dry;
     for _ in 0..MAX_ITERATIONS {
@@ -189,15 +206,7 @@ fn iterate<'a>(
         let end = legs.last().map_or(m0, |l| l.mass_after_kg);
         let target = (dry + r * m0) / (1.0 + r);
         if (end - target).abs() <= MASS_TOLERANCE * m0 {
-            return Ok(Sequence {
-                legs,
-                initial_mass_kg: m0,
-                final_mass_kg: end,
-                dry_mass_kg: dry,
-                final_orbit,
-                history: OrbitHistory::constant(input.initial_orbit.clone()),
-                flights: Vec::new(),
-            });
+            return Ok(finish(legs, m0, end));
         }
         if !(end > 0.0 && end.is_finite()) {
             break;
