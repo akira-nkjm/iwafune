@@ -6,12 +6,12 @@
 //!
 //! | 参照先 | 参照元（[`RefSite`]） |
 //! |---|---|
-//! | 部品 | スラスタの `[attr.tank]`（推薬を取るタンク）・要求の `[verify].check` が名指す部品（`intrusion:<部品>`・`heater:<部品>`・`interface:<取付先>`・`panel:<部品>` など）・モードの `[states]` と `[eclipse]` のキー・ネットの `source` / `master`・ハーネスの `from` / `to`・子部品の `mount.on`・配分のキー・`analysis/comm.toml` の `[link.*].part` / `antenna`・`analysis/thermal.toml` の `[nodes]` と `[surface]` と `[heat_node]` と `[subdivide]` のキー・図の `[nodes]` のキー・マヌーバの `thruster`・形態の `[pose]` のキー・`analysis/structure.toml` の `[[acknowledged]]` の `first` / `second` |
+//! | 部品 | スラスタの `[attr.tank]`（推薬を取るタンク）・要求の `[verify].check` が名指す部品（`intrusion:<部品>`・`heater:<部品>`・`interface:<取付先>`・`panel:<部品>` など）・モードの `[states]` と `[eclipse]` のキー・ネットの `source` / `master`・ハーネスの `from` / `to`・子部品の `mount.on`・配分のキー・`analysis/comm.toml` の `[link.*].part` / `antenna`・`analysis/thermal.toml` の `[nodes]` と `[surface]` と `[heat_node]` と `[subdivide]` のキー・図の `[nodes]` と `[edge]` のキー（線のキーの端の `部品.ポート`）・マヌーバの `thruster`・形態の `[pose]` のキー・`analysis/structure.toml` の `[[acknowledged]]` の `first` / `second` |
 //! | グループ | 配分のキー・図の `[nodes]` のキー |
 //! | モード | ケースの `mode`・`analysis/power.toml` の `[mode_share]` のキーと `[[sequence]]`・`[[sequences.<名前>.segments]]` の `mode` と `base_mode`・`analysis/aocs.toml` の `[law]` のキー・`analysis/thermal.toml` の `[case.*].mode`・マヌーバの `[constraints].mode`・フェーズの `modes` と `[law]` のキー |
 //! | フェーズ | ケースの `phase` |
 //! | 形態 | 打ち上げ条件の `configuration`・フェーズの `configuration`・`analysis/structure.toml` の `[[acknowledged]]` の `configuration` |
-//! | ネット | 部品のポートの `net`・ハーネスの `nets`・図の `[nodes]` のキー |
+//! | ネット | 部品のポートの `net`・ハーネスの `nets`・図の `[nodes]` のキーと `[edge]` のキー（線のキーのネットと分岐点の端） |
 //! | カタログ品 | 部品の `catalog`・`candidates`・ハーネスの `wire`・`conditions/launch.toml` の `launcher`・`dispenser` |
 //! | カタログ（`[[catalog]]` の名前。出所を外すのを拒むためだけ。書き換えはしない） | 部品の `catalog`・`candidates`・ハーネスの `wire`・打ち上げ条件の `launcher`・`dispenser` のうち `<名前>/…` のもの |
 //! | 地上局 | `analysis/comm.toml` の `stations`・要求の `[verify].check` が名指す局（`margin:<回線>@<局>`・`link_closes:<局>`） |
@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 
 mod checks;
 mod records;
+mod views;
 
 /// 部品が自分の属性として書いたタンクの部品の ID（`[attr.tank]`。カタログ品の値は部品を指せないので見ない）。
 pub fn tank_of(part: &super::Part) -> Option<&str> {
@@ -136,6 +137,9 @@ pub enum RefSite {
     ThermalNodeName,
     /// 図の配置のノード（`view/<図>.toml` の `[nodes]` のキー）
     ViewNode { view: String },
+    /// 図の手で引いた線のキー（`view/<図>.toml` の `[edge]` のキー。`key` はそのキーそのもの。部品の端・ネットを含む。
+    /// キーの書式と書き換えは [`super::ViewEdgeKey`] だけが持つ）
+    ViewEdge { view: String, key: String },
     /// 解析ケースのモード（`cases/<ケース>.toml` の `mode`）
     CaseMode { case: String },
     /// 電源の時間割合のキー（`analysis/power.toml` の `[mode_share]`）
@@ -300,6 +304,7 @@ impl Design {
                 }),
         );
         out.extend(self.node_refs(id));
+        out.extend(self.view_edge_refs(|k| k.mentions_part(id)));
         if let Some(comm) = &self.analysis.comm {
             out.extend(
                 comm.links
@@ -542,6 +547,7 @@ impl Design {
                 .filter(|v| v.nodes.contains_key(id))
                 .map(|v| RefSite::ViewNode { view: v.id.clone() }),
         );
+        out.extend(self.view_edge_refs(|k| k.mentions_net(id)));
         out
     }
 

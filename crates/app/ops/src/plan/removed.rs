@@ -38,10 +38,20 @@ pub(super) fn replaces_record(op: &Op) -> bool {
     )
 }
 
-/// 置き換えの前後で、既存のファイルから消えたキー。
-pub(super) fn between(before: &FileSet, after: &FileSet) -> Vec<RemovedKeys> {
+/// Op が部品・ネットを消し、図の配置（`view/`）からそのノードと線を刈り込むものか。
+/// 配置は導出した見た目だけなので、消すのを拒まず黙って刈り込み、刈り込んだキーを計画の `removed` に載せる
+/// （消した部品が配置に残って検査の `view.unknown_node` になるのを避け、プレビューにも出す）。
+pub(super) fn prunes_views(op: &Op) -> bool {
+    matches!(op, Op::RemovePart { .. } | Op::RemoveNet { .. })
+}
+
+/// 置き換えの前後で、既存のファイルから消えたキー。`only_views` なら図の配置のファイルだけ見る
+/// （部品・ネットを消す Op が、モードの行などの消えた行まで載せないため）。
+pub(super) fn between(before: &FileSet, after: &FileSet, only_views: bool) -> Vec<RemovedKeys> {
+    let views = format!("{}/", fune_store::layout::VIEW_DIR);
     after
         .iter()
+        .filter(|(path, _)| !only_views || path.starts_with(&views))
         .filter_map(|(path, now)| {
             let was = before.get(path).filter(|was| *was != now)?;
             let keys = removed_keys(was, now);

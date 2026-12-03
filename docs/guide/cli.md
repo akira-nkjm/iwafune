@@ -687,7 +687,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 
 (The demo already acknowledges this pair, so the dry run replaces the reason.)
 
-**Diagram layout.** The system diagrams of the GUI place their nodes automatically. `fune view set <DIAGRAM> <NODE> --pos X,Y` fixes a node, `fune view edge-set` fixes the route of a line, `fune view ls <DIAGRAM>` lists what is fixed, and `fune view reset <DIAGRAM>` returns to automatic layout. The layout is stored in `view/`. Dragging a node in the GUI writes the same thing.
+**Diagram layout.** The system diagrams of the GUI place their nodes automatically. `fune view set <DIAGRAM> <NODE> --pos X,Y` fixes a node, `fune view edge-set` fixes the route of a line, `fune view ls <DIAGRAM>` lists what is fixed, and `fune view reset <DIAGRAM>` returns to automatic layout. The layout is stored in `view/`. Removing a part or a net (`fune part rm`, `fune net rm`) drops its node and the lines through it from the layout, and renaming one (`fune part rename`, `fune net rename`) rewrites the keys of its node and lines, so a renamed card keeps its place and its routes. Dragging a node in the GUI writes the same thing.
 
 ```console
 $ fune view set electrical RW_X --pos 420,120 --dry-run
