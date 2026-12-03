@@ -5,7 +5,7 @@ use super::attr::{AttrTarget, unset_attr, write_attr};
 use super::ids::{Record, found, new_among, require};
 use super::subdir::{move_file, parse_dir};
 use crate::error::OpError;
-use fune_model::design::{CatalogField, CatalogItem, Maturity, split_catalog_ref};
+use fune_model::design::{CatalogField, CatalogItem, CatalogRef, Maturity};
 use fune_model::id::Id;
 use fune_model::resolve::Origin;
 use fune_model::value::{Authored, Provenance, Value};
@@ -70,20 +70,11 @@ pub(super) fn set_field(
     Ok(wcatalog::set_catalog_field(edits, &file, field)?)
 }
 
-/// `rw_30mNms` のようにカタログ名を省いた参照には、最初の `path` のカタログの名前を補う。
-fn full_ref(design: &Design, text: &str) -> Result<String, OpError> {
-    if text.contains('/') {
-        return Ok(text.to_string());
-    }
-    design
-        .project
-        .catalogs
-        .iter()
-        .find(|c| c.local_dir().is_some())
-        .map(|c| format!("{}/{text}", c.name))
-        .ok_or_else(|| {
-            OpError::invalid("fune.toml has no catalog for this project ([[catalog]] path = …)")
-        })
+/// 古い Op でカタログ名を省いた場合の互換処理。
+fn qualify(design: &Design, text: &str) -> Result<CatalogRef, OpError> {
+    design.qualify_catalog_ref(text).ok_or_else(|| {
+        OpError::invalid("fune.toml has no catalog for this project ([[catalog]] path = …)")
+    })
 }
 
 /// 書き換えられるカタログ品の（ファイル, カタログのディレクトリ）。
@@ -101,8 +92,8 @@ fn writable(design: &Design, reference: &str) -> Result<(String, String), OpErro
 }
 
 /// 既にあり、書き換えられるカタログ品（参照, ファイル）。
-fn existing(design: &Design, text: &str) -> Result<(String, String), OpError> {
-    let reference = full_ref(design, text)?;
+fn existing(design: &Design, text: &str) -> Result<(CatalogRef, String), OpError> {
+    let reference = qualify(design, text)?;
     // 共有カタログの品は読み込まれていなくても「読み取り専用」と答える（NotFound より先に）。
     let (file, _) = writable(design, &reference)?;
     require(design, Record::CatalogItem, &reference)?;
@@ -111,14 +102,14 @@ fn existing(design: &Design, text: &str) -> Result<(String, String), OpError> {
 
 /// 新しいカタログ品の（参照, ファイル）。ファイルは `dir`（カタログのディレクトリからの名前の列）の下。
 /// 参照として使えるか（ID の規則と、同じカタログの中での大文字小文字を無視した一意性）を確かめる。
-fn new_ref(design: &Design, text: &str, dir: &[String]) -> Result<(String, String), OpError> {
-    let reference = full_ref(design, text)?;
-    let (source, id) = split_catalog_ref(&reference)
+fn new_ref(design: &Design, text: &str, dir: &[String]) -> Result<(CatalogRef, String), OpError> {
+    let reference = qualify(design, text)?;
+    let (source, id) = CatalogRef::split(&reference)
         .ok_or_else(|| OpError::invalid(format!("`{reference}` must be `<catalog>/<id>`")))?;
     let same_source = design
         .catalog
         .keys()
-        .filter_map(|k| split_catalog_ref(k).filter(|(s, _)| *s == source))
+        .filter_map(|k| CatalogRef::split(k).filter(|(s, _)| *s == source))
         .map(|(_, i)| i);
     new_among(
         same_source,
@@ -218,8 +209,8 @@ pub(super) fn rename(
 ) -> Result<(), OpError> {
     let (from_ref, from_file) = existing(design, from)?;
     // 同じカタログの中の名前の変更はディレクトリを変えない
-    let same_dir = split_catalog_ref(&from_ref).map(|(s, _)| s)
-        == split_catalog_ref(&full_ref(design, to)?).map(|(s, _)| s);
+    let same_dir = CatalogRef::split(&from_ref).map(|(s, _)| s)
+        == CatalogRef::split(&qualify(design, to)?).map(|(s, _)| s);
     let dirs = if same_dir {
         catalog_item_dir(design, &from_ref)
     } else {
@@ -238,7 +229,7 @@ pub(super) fn rename(
 pub(super) fn mv(edits: &mut Edits, design: &Design, item: &str, dir: &str) -> Result<(), OpError> {
     let (reference, file) = existing(design, item)?;
     let (_, base) = writable(design, &reference)?;
-    let (_, id) = split_catalog_ref(&reference)
+    let (_, id) = CatalogRef::split(&reference)
         .ok_or_else(|| OpError::invalid(format!("`{reference}` must be `<catalog>/<id>`")))?;
     move_file(edits, &format!("`{reference}`"), &file, &base, id, dir)
 }

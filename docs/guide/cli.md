@@ -575,6 +575,14 @@ $ fune set analysis.comm.link.s_down.pointing_loss "1.5 dB" --dry-run
 +pointing_loss       = { value = 1.5, unit = "dB" }
 ```
 
+Set an optional data rate when adding a link or edit it later. Clearing it restores the transceiver’s rate for the link’s direction.
+
+```console
+$ fune link add x_down --direction down --part STX --band s_band --data-rate "64 kbit/s"
+$ fune set analysis.comm.link.x_down.data_rate "128 kbit/s"
+$ fune unset analysis.comm.link.x_down.data_rate
+```
+
 Set a band's display name with `fune set analysis.comm.band.s_band.label "S band"`.
 `fune setting ls` shows the name for links that use the band. Pass the band ID to `--band`.
 The link budget tables in `fune report export` show the band's name with the frequency.

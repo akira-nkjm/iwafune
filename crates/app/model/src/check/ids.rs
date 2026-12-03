@@ -8,7 +8,7 @@
 //! | カタログ品（出所ごと。`<出所>/<ID>` の ID の部分） | `validate_entity_id` |
 
 use super::Ctx;
-use crate::design::{EntityKey, split_catalog_ref};
+use crate::design::{CatalogRef, EntityKey};
 use crate::id::{IdError, duplicates, validate_entity_id, validate_node_id};
 use crate::path::SettingPath;
 use crate::target::Target;
@@ -101,7 +101,7 @@ fn check_source_ids(ctx: &mut Ctx) {
         let (space, local) = match design.shared_catalog_of(&full) {
             Some(c) => (
                 c.name.as_str(),
-                split_catalog_ref(&full).map_or(full.clone(), |(_, i)| i.to_owned()),
+                CatalogRef::split(&full).map_or(full.clone(), |(_, i)| i.to_owned()),
             ),
             None => ("", full.clone()),
         };
@@ -124,10 +124,10 @@ fn check_catalog_ids(ctx: &mut Ctx) {
             .catalog
             .keys()
             .filter_map(|reference| {
-                let (s, id) = split_catalog_ref(reference)?;
+                let (s, id) = CatalogRef::split(reference)?;
                 (s == source.name).then(|| {
                     let target = Target::Catalog {
-                        id: reference.clone(),
+                        id: reference.to_string(),
                         attr: None,
                     };
                     (id.to_owned(), EntityKey::Catalog(reference.clone()), target)

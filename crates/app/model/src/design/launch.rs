@@ -1,7 +1,7 @@
 //! 打ち上げ機とディスペンサー（種別 `launcher`・`dispenser` のカタログ品）の選択と、その属性の名前。
 //!
 //! 選ぶのは `conditions/launch.toml` の `launcher`・`dispenser`（部品の `catalog` と同じ `<カタログ>/<ID>` の形で、読み方は
-//! [`crate::path::split_catalog_ref`] のまま）。**衛星の部品ではない**ので、部品・バジェット・図には入らない。
+//! [`crate::design::CatalogRef`] のまま）。**衛星の部品ではない**ので、部品・バジェット・図には入らない。
 //! 属性の値を SI にするのは [`crate::resolve::resolve_catalog_item`]（部品の値と同じ）で、どの属性をどの解析が使うかは projection が決める。
 
 use super::{CatalogItem, Design};

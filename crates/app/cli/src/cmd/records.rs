@@ -150,7 +150,7 @@ fn harness_of(a: &HarnessArgs) -> anyhow::Result<Harness> {
             .into_iter()
             .map(|n| n.as_str().into())
             .collect(),
-        wire: a.wire.clone(),
+        wire: a.wire.as_deref().map(Into::into),
         cores: a.cores,
         length: a
             .length
@@ -230,6 +230,8 @@ fn maneuver_text(a: &ManeuverArgs) -> ManeuverText {
 
 /// `fune catalog add|set|unset|rm|rename|mv|source add|source rm`
 pub fn catalog<'a>(ws: &fune_service::Workspace, c: &'a CatalogCmd) -> Built<'a> {
+    let reference =
+        |text| -> anyhow::Result<String> { Ok(edit::catalog_item_ref(ws, text, &[])?.to_string()) };
     Ok(match c {
         CatalogCmd::Add {
             id,
@@ -242,7 +244,7 @@ pub fn catalog<'a>(ws: &fune_service::Workspace, c: &'a CatalogCmd) -> Built<'a>
             edit: opts,
         } => Some((
             Op::CreateCatalogItem {
-                id: id.clone(),
+                id: reference(id)?,
                 kind: kind.clone(),
                 label: label.clone(),
                 label_en: label_en.clone(),
@@ -267,15 +269,17 @@ pub fn catalog<'a>(ws: &fune_service::Workspace, c: &'a CatalogCmd) -> Built<'a>
             )?,
             opts,
         )),
-        CatalogCmd::Rm { id, edit: opts } => Some((Op::RemoveCatalogItem { id: id.clone() }, opts)),
+        CatalogCmd::Rm { id, edit: opts } => {
+            Some((Op::RemoveCatalogItem { id: reference(id)? }, opts))
+        }
         CatalogCmd::Rename {
             from,
             to,
             edit: opts,
         } => Some((
             Op::RenameCatalogItem {
-                from: from.clone(),
-                to: to.clone(),
+                from: reference(from)?,
+                to: reference(to)?,
             },
             opts,
         )),
@@ -285,7 +289,7 @@ pub fn catalog<'a>(ws: &fune_service::Workspace, c: &'a CatalogCmd) -> Built<'a>
             edit: opts,
         } => Some((
             Op::MoveCatalogItem {
-                item: id.clone(),
+                item: reference(id)?,
                 dir: target.clone(),
             },
             opts,

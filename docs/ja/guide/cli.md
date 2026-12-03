@@ -575,6 +575,14 @@ $ fune set analysis.comm.link.s_down.pointing_loss "1.5 dB" --dry-run
 +pointing_loss       = { value = 1.5, unit = "dB" }
 ```
 
+回線ごとのデータレートは追加時に指定でき、後から変更や解除もできます。解除すると回線の向きに応じた送受信機のレートに戻ります。
+
+```console
+$ fune link add x_down --direction down --part STX --band s_band --data-rate "64 kbit/s"
+$ fune set analysis.comm.link.x_down.data_rate "128 kbit/s"
+$ fune unset analysis.comm.link.x_down.data_rate
+```
+
 `fune set analysis.comm.band.s_band.label "S band"` で帯域に表示名を付けます。
 `fune setting ls` では、その帯域を使う回線に表示名が出ます。`--band` には帯域 ID を渡します。
 `fune report export` の回線バジェットの表では、帯域の表示名と周波数が出ます。

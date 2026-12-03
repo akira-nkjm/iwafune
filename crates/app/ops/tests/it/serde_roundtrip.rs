@@ -563,6 +563,7 @@ fn other_ops() -> Vec<Op> {
             direction: fune_model::design::LinkDirection::Down,
             part: "STX".into(),
             band: "s_band".into(),
+            data_rate: None,
         },
         Op::RemoveCommLink {
             id: "x_down".into(),

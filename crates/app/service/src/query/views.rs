@@ -253,7 +253,7 @@ pub(crate) fn harnesses(design: &Design) -> Vec<HarnessView> {
             from: h.from.clone(),
             to: h.to.clone(),
             nets: h.nets.iter().map(ToString::to_string).collect(),
-            wire: h.wire.clone(),
+            wire: h.wire.as_ref().map(ToString::to_string),
             cores: h.cores.unwrap_or(1),
             length: h
                 .length

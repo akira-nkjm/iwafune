@@ -355,10 +355,8 @@ pub(super) fn value_cmds(
 fn set_field(part: &str, field: &PartField) -> String {
     let path = format!("{part}.{}", field.name());
     let text: Option<String> = match field {
-        PartField::Label(v)
-        | PartField::Description(v)
-        | PartField::Catalog(v)
-        | PartField::Kind(v) => v.clone(),
+        PartField::Label(v) | PartField::Description(v) | PartField::Kind(v) => v.clone(),
+        PartField::Catalog(v) => v.as_ref().map(ToString::to_string),
         PartField::Count(n) => Some(n.to_string()),
         PartField::Redundancy(r) => Some(r.as_str().to_string()),
         PartField::Maturity(m) => m.map(|m| m.as_str().to_string()),

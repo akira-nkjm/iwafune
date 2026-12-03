@@ -44,7 +44,12 @@ export function LinkDialog({
   // 直した欄ごとに Op にする（`LINK_FIELDS` の順）
   const text = (field: (typeof LINK_FIELDS)[number]) =>
     editing ? linkFieldText(editing, link, field) : null;
-  const edited = [useTextOp(text("direction")), useTextOp(text("part")), useTextOp(text("band"))];
+  const edited = [
+    useTextOp(text("direction")),
+    useTextOp(text("part")),
+    useTextOp(text("band")),
+    useTextOp(text("data_rate")),
+  ];
   const fieldOps = edited.map((m) => m.op);
   const ops = editing ? linkEditOps(editing, link, fieldOps) : added.ops;
   const failed = useOpCheck(ops).failed;
@@ -112,6 +117,9 @@ export function LinkDialog({
             options={bands}
             onChange={set("band")}
           />
+        </Field>
+        <Field label={tl.dataRate} htmlFor="link-data-rate" hint={tl.dataRateHint}>
+          <TextInput id="link-data-rate" mono value={link.data_rate} onChange={set("data_rate")} />
         </Field>
       </div>
     </OpDialog>

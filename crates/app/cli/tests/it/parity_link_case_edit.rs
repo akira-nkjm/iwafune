@@ -30,7 +30,59 @@ fn link_field_edits_match_cli() {
     }
     let text = std::fs::read_to_string(http_root.join("analysis/comm.toml")).unwrap();
     assert!(text.contains("modulation          = \"QPSK\""), "{text}");
+    let before_rate = snapshot_files(&cli_root);
+    let path = "analysis.comm.link.s_down.data_rate";
+    run_cli(&cli_root, &["set", path, "64 kbit/s"]);
+    let op = post_json(
+        &rt,
+        &http_root,
+        "/api/v1/ops/from_text",
+        json!({ "path": path, "value": "64 kbit/s" }),
+    );
+    post_json(&rt, &http_root, "/api/v1/ops", json!({ "ops": [op] }));
+    assert_same_files(&cli_root, &http_root, path);
+    assert_ne!(snapshot_files(&cli_root), before_rate);
     run_cli(&cli_root, &["fmt", "--check"]);
+
+    run_cli(&cli_root, &["unset", path]);
+    let op = post_json(
+        &rt,
+        &http_root,
+        "/api/v1/ops/unset_from_text",
+        json!({ "path": path }),
+    );
+    assert_eq!(
+        op,
+        json!({ "op": "set_setting", "path": path, "value": null })
+    );
+    post_json(&rt, &http_root, "/api/v1/ops", json!({ "ops": [op] }));
+    assert_same_files(&cli_root, &http_root, path);
+    assert_eq!(snapshot_files(&cli_root), before_rate);
+    run_cli(&cli_root, &["fmt", "--check"]);
+}
+
+/// 手で書いたレートが正でないか、次元や単位が違えば check が拒む。
+#[test]
+fn check_rejects_invalid_link_rates() {
+    let (_tmp, root) = demo_copy();
+    let file = root.join("analysis/comm.toml");
+    let original = std::fs::read_to_string(&file).unwrap();
+    for (value, unit, code) in [
+        (-1.0, "kbit/s", "setting.range"),
+        (0.0, "kbit/s", "setting.range"),
+        (64.0, "s", "unit.dimension"),
+        (64.0, "not_a_unit", "unit.parse"),
+    ] {
+        let line = format!("[link.s_down]\ndata_rate = {{ value = {value}, unit = \"{unit}\" }}");
+        let text = original.replace("[link.s_down]", &line);
+        assert_ne!(text, original);
+        std::fs::write(&file, text).unwrap();
+        let check = fune().arg("-C").arg(&root).arg("check").output().unwrap();
+        assert_eq!(check.status.code(), Some(1));
+        let diagnostic = String::from_utf8_lossy(&check.stderr);
+        assert!(diagnostic.contains(code), "{diagnostic}");
+        assert!(diagnostic.contains("data_rate"), "{diagnostic}");
+    }
 }
 
 /// 帯域の表示名を消してから、数字だけの名前を書いても文字列として保存する。

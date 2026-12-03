@@ -157,7 +157,7 @@ fn unset_and_field_ops() -> Vec<Op> {
         },
         Op::SetField {
             part: s("RW_X"),
-            field: PartField::Candidates(vec![s("local/a"), s("local/b")]),
+            field: PartField::Candidates(vec!["local/a".into(), "local/b".into()]),
         },
         Op::SetField {
             part: s("RW_X"),

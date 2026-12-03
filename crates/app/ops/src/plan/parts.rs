@@ -30,7 +30,7 @@ pub(super) struct NewPart<'a> {
 /// 部品を足す。
 pub(super) fn create(edits: &mut Edits, design: &Design, new: NewPart) -> Result<(), OpError> {
     let mut part = Part::new(new.id);
-    part.catalog = new.catalog.map(str::to_owned);
+    part.catalog = new.catalog.map(Into::into);
     part.kind = new.kind.map(Id::new);
     part.count = new.count.unwrap_or(1);
     part.label = new.label.map(str::to_owned);

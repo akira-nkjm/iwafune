@@ -4,6 +4,7 @@
 use super::text::Cmd;
 use crate::op::Op;
 use fune_model::design::ProjectField;
+use fune_model::value::quantity_to_text;
 
 /// 該当しなければ None。
 pub(super) fn rename_op(op: &Op) -> Option<Vec<String>> {
@@ -18,10 +19,15 @@ pub(super) fn rename_op(op: &Op) -> Option<Vec<String>> {
             direction,
             part,
             band,
+            data_rate,
         } => Cmd::new(&["fune", "link", "add", id])
             .flag("direction", Some(direction.as_str()))
             .flag("part", Some(part))
             .flag("band", Some(band))
+            .flag(
+                "data-rate",
+                data_rate.as_ref().map(quantity_to_text).as_deref(),
+            )
             .done(),
         Op::RemoveCommLink { id } => Cmd::new(&["fune", "link", "rm", id]).done(),
         Op::RenameCommLink { id, to } => Cmd::new(&["fune", "link", "rename", id, to]).done(),

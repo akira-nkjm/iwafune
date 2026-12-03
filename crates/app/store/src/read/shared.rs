@@ -10,7 +10,7 @@ use super::files::FileSet;
 use crate::error::StoreError;
 use crate::layout::{self, LOCK_FILE, SHARED_CATALOG_DIRS, SHARED_ITEMS_DIR, SOURCES_DIR};
 use fune_model::design::source::is_location;
-use fune_model::design::{CatalogItem, CatalogLock, EntityKey, catalog_ref};
+use fune_model::design::{CatalogItem, CatalogLock, CatalogRef, EntityKey};
 use fune_model::value::{Provenance, Value};
 use std::fs;
 use std::path::Path;
@@ -139,7 +139,7 @@ impl Decoder<'_> {
             return;
         };
         let path = format!("{dir}/{rel}");
-        let reference = catalog_ref(name, &id);
+        let reference = CatalogRef::new(name, &id);
         if sub == SHARED_ITEMS_DIR {
             let duplicate = self.design.catalog.contains_key(&reference);
             if !duplicate {
@@ -156,7 +156,7 @@ impl Decoder<'_> {
             if !self.design.sources.contains_key(reference.as_str()) {
                 self.design
                     .source_map
-                    .insert_file(EntityKey::Source(reference.clone()), &path);
+                    .insert_file(EntityKey::Source(reference.to_string()), &path);
             }
             self.read_source(&path, &reference, &dirs);
         }
@@ -168,7 +168,7 @@ impl Decoder<'_> {
 fn qualify_item(item: &mut CatalogItem, name: &str) {
     let qualify = |id: &mut Option<String>| {
         if let Some(text) = id.as_mut() {
-            *text = catalog_ref(name, text);
+            *text = CatalogRef::new(name, text).to_string();
         }
     };
     qualify(&mut item.source);
@@ -187,6 +187,6 @@ fn qualify_item(item: &mut CatalogItem, name: &str) {
 
 fn qualify_from(from: &mut Option<Provenance>, name: &str) {
     if let Some(source) = from.as_mut().and_then(|f| f.source.as_mut()) {
-        *source = catalog_ref(name, source);
+        *source = CatalogRef::new(name, source).to_string();
     }
 }

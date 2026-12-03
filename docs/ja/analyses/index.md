@@ -67,7 +67,7 @@ m = C/D-1
 | | `aocs.slew_time` | S | スルーの所要時間 |
 | | `aocs.unload_time` | S | 角運動量のアンローディングの所要時間 |
 | [CDH](comm.md) | `cdh.data_budget` | S | データの生成とストレージ |
-| [通信](comm.md) | `comm.link_budget` | S | 回線の性能と余裕 |
+| [通信](comm.md) | `comm.link_budget` | S | 回線ごとのデータレートでの性能と余裕 |
 | | `comm.visibility` | T | 地上局のパス |
 | | `comm.data_throughput` | T | ダウンリンクの送信可能量とストレージ要求に対する最大未送信量 |
 | [軌道](orbit.md) | `orbit.decay` | T | 抗力による減衰と軌道維持 |

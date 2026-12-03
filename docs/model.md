@@ -1128,6 +1128,8 @@ The required link margin is a criterion, so it is held by a requirement (§7.9):
 `verify.check = "margin"` (every link and station), `"margin:<link>"` (that link at every station) or `"margin:<link>@<station>"` (one pair). The tightest one that covers a pair applies to that pair;
 with none, the analysis default (3 dB) applies. `comm.data_throughput` uses the tightest margin of its downlink's stations. `ebn0_required` stays a link setting: it follows from the modulation and the BER, a design value.
 
+- `data_rate` (optional, per link) is a positive data-rate quantity, for example `{ value = 64.0, unit = "kbit/s" }`.
+  When omitted, downlinks use the transceiver’s `data_rate_down` and uplinks use `data_rate_up`. `fune check` validates the unit, dimension and value.
 - `data_downlink` (optional) names the downlink whose rate counts toward the daily data volume (`comm.data_throughput`). If omitted, the first downlink by name is used.
   The other downlinks are not counted, and the analysis reports their names as a notice. `check` reports an error (`ref.link`) if the name is not a link and an error (`setting.link_direction`) if the link is not a downlink.
 - `usable_pass_fraction` (optional, 0 to 1) is the fraction of a pass available for data transmission. The analysis defaults to 1.
@@ -1154,7 +1156,7 @@ Examples: `fune set analysis.comm.usable_pass_fraction 0.8` and `fune set analys
 A link cannot be built one field at a time with `fune set`, because a link without `direction`, `part` and `band` does not load. Links have their own Ops (all through Ops, so no file needs to be written by hand):
 
 - `fune link add <name> --direction down|up --part <part> --band <band>` (Op `create_comm_link`; the GUI sends the typed text to `POST /ops/from_command` as `{ "command": "link_add", … }`)
-  writes `[link.<name>]` with just those three keys (creating `analysis/comm.toml` if needed); the rest is set with `fune set analysis.comm.link.<name>.<key> …`.
+  writes the required keys and accepts `--data-rate "64 kbit/s"` to include a rate (creating `analysis/comm.toml` if needed). Other fields are set with `fune set analysis.comm.link.<name>.<key> …`.
   The name follows the ID rules and must not collide with an existing link (a difference only in letter case collides). A missing part is refused by the final check (`ref.part`); a band that a listed station lacks is only a warning (`ref.band`).
 - `fune link rename <name> <new>` (Op `rename_comm_link`) renames the table and rewrites `data_downlink` and the `verify.check` of requirements that name the link
   (`margin:<link>`, `margin:<link>@<station>`, `pfd:<link>`, `pfd:<link>@<station>`). The key format is the analysis's and is defined once in the `sat-checkkey` crate, which both the analyses (building keys) and `Verification::{check_names, check_with_renamed}` (reading and rewriting the names in a key) use.
@@ -1332,7 +1334,7 @@ and a part whose kind is (or extends) one of them is an error (`part.launch_kind
 | `launch_constraint` | enumeration | `base_fixed`, `rails`, `tabs`, `fixed`, `free` | how the interface supports the satellite for `structure.modal_fem` (§5.10) |
 | `launch_constraint_face` | enumeration | `+x`, `-x`, `+y`, `-y`, `+z`, `-z` | the face of the body box that `base_fixed`, `tabs` and `fixed` constrain (`-z` is the launcher side of the launch axis) |
 
-The design selects them in `conditions/launch.toml` with the same reference form as a part's `catalog` (`<catalog>/<id>`, read by `split_catalog_ref`):
+The design selects them in `conditions/launch.toml` with the same reference form as a part's `catalog` (`<catalog>/<id>`, read by `fune_model::design::CatalogRef`):
 
 ```toml
 launcher   = "local/lv_alpha"        # item of kind `launcher`

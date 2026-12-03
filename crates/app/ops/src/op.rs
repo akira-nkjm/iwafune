@@ -10,7 +10,7 @@ use fune_model::design::{
     Maneuver, Maturity, ModeSegment, ModeWhen, MountLoad, Net, NetField, PartField, Phase, Pose,
     ProjectField, RecordKind, RecordValue, Requirement, Source, StartRef,
 };
-use fune_model::value::{Provenance, Quaternion, SettingValue, Value, Vector3};
+use fune_model::value::{Provenance, Quantity, Quaternion, SettingValue, Value, Vector3};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -548,6 +548,9 @@ pub enum Op {
         direction: LinkDirection,
         part: String,
         band: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        data_rate: Option<Quantity>,
     },
     /// 通信の回線を消す（`data_downlink` がその回線なら外す。要求の判定のキーが名指していれば拒む）。
     RemoveCommLink {

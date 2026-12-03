@@ -442,3 +442,37 @@ fn configuration_pose_is_read_only_by_the_resolution() {
         assert_eq!(errors.len(), 1);
     }
 }
+
+#[test]
+fn catalog_reference_format_has_one_home() {
+    let rules: Vec<_> = SHARED.iter().flat_map(|rules| rules.iter()).collect();
+    let home = "crates/app/model/src/catalog_ref.rs";
+    let other = "crates/app/ops/src/plan/catalog.rs";
+    let examples = [
+        "reference.split_once('/')",
+        r#"format!("{catalog}/{item}")"#,
+    ];
+    for code in examples {
+        let mut errors = Vec::new();
+        for rule in &rules {
+            check_rule(home, code, rule, &mut errors);
+        }
+        assert!(errors.is_empty());
+        for rule in &rules {
+            check_rule(other, code, rule, &mut errors);
+        }
+        assert_eq!(errors.len(), 1);
+    }
+
+    let missing = dead_rules(&[]);
+    assert!(
+        missing
+            .iter()
+            .any(|e| e.contains("the catalog reference parser"))
+    );
+    assert!(
+        missing
+            .iter()
+            .any(|e| e.contains("the catalog reference constructor"))
+    );
+}

@@ -2,6 +2,7 @@
 //!
 //! store が読み込みのときに作る。model は位置を引くだけで、ファイルの形式は知らない。
 
+use super::CatalogRef;
 pub use crate::diagnostic::Loc;
 use crate::path::SettingPath;
 use std::collections::BTreeMap;
@@ -14,7 +15,7 @@ pub enum EntityKey {
     Policy,
     Attribute(String),
     Kind(String),
-    Catalog(String),
+    Catalog(CatalogRef),
     Part(String),
     Mode(String),
     Net(String),
