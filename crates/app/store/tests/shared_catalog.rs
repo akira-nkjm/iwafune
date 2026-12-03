@@ -213,7 +213,7 @@ fn scan_reads_the_cache_of_the_locked_commit() {
     write(&format!("{cache}/README.toml"), "x = 1\n");
     write(".fune/catalogs/lab/ffffffffffff/catalog/other.toml", RW);
     let after = fune_store::load(root).unwrap().design;
-    let items: Vec<&String> = after.catalog.keys().collect();
+    let items: Vec<&str> = after.catalog.keys().map(|id| id.as_str()).collect();
     assert_eq!(items, ["lab/rw"]);
     assert!(after.sources.contains_key("lab/ds_rw"));
     assert_ne!(before.revision, after.revision);

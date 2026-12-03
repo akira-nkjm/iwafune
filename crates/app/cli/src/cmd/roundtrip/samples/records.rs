@@ -278,7 +278,7 @@ pub(in super::super) fn record_ops() -> Vec<Op> {
         from: PortRef::new("PCDU", "OUT3"),
         to: PortRef::new("RW_X", "PWR"),
         nets: vec!["P12V".into(), "CAN_BUS".into()],
-        wire: Some(s("local/awg22")),
+        wire: Some("local/awg22".into()),
         cores: Some(2),
         length: Some(Quantity::new(0.35, "m")),
     };

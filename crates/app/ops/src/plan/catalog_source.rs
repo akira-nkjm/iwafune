@@ -7,9 +7,9 @@ use super::ids::{Record, found};
 use super::removal::{Removal, refuse};
 use crate::error::OpError;
 use fune_model::Design;
+use fune_model::design::CatalogRef;
 use fune_model::design::CatalogSource;
 use fune_model::id::{clash, validate_entity_id};
-use fune_model::path::split_catalog_ref;
 use fune_store::Edits;
 use fune_store::layout::parse_local_catalog_path;
 use fune_store::write::project::{add_catalog_source, remove_catalog_source};
@@ -81,7 +81,7 @@ pub(super) fn remove(edits: &mut Edits, design: &Design, name: &str) -> Result<(
         let items = design
             .catalog
             .keys()
-            .filter(|r| split_catalog_ref(r).is_some_and(|(s, _)| s == name))
+            .filter(|r| CatalogRef::split(r).is_some_and(|(s, _)| s == name))
             .count();
         if items > 0 {
             return Err(OpError::invalid(format!(
