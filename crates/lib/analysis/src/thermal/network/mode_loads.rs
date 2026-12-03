@@ -3,7 +3,7 @@
 use super::ThermalLoad;
 use crate::modes::{ModeDef, StateValues, UnlistedParts, evaluate};
 use crate::spec::{AnalysisError, Check};
-use sat_units::typed::{Power, Qty};
+use sat_units::typed::{Fraction, Power, Qty};
 use serde::{Deserialize, Serialize};
 
 /// モード発熱の部品（単体値と員数）。
@@ -31,7 +31,7 @@ pub struct ThermalModePart {
     pub rf_output: StateValues<Power>,
     /// 熱になる割合（書けば RF 出力より優先。`ThermalLoad::dissipation`）。
     #[serde(default)]
-    pub heat_fraction: Option<f64>,
+    pub heat_fraction: Option<Fraction>,
 }
 
 /// 熱ケースで評価するモードと部品。
@@ -147,7 +147,7 @@ mod tests {
                 .into(),
             },
             rf_output: StateValues::default(),
-            heat_fraction: Some(0.5),
+            heat_fraction: Some(Fraction::new(0.5)),
             redundancy: crate::modes::Redundancy::None,
             states: Vec::new(),
         };
@@ -184,7 +184,7 @@ mod tests {
         assert!(checks.is_empty());
         assert_eq!(loads[0].power.value(), 32.0); // 3 × 10 + 1 × 2 W、熱への変換前
         assert_eq!(loads[0].count, 1); // 台数を二重に掛けない
-        assert_eq!(loads[0].heat_fraction, Some(0.5));
+        assert_eq!(loads[0].heat_fraction, Some(Fraction::new(0.5)));
     }
 
     /// 手計算: 受信 0.6 W・送信 9.5 W（RF 2 W）の送信機を rx に置き tx 10 % → 電力の平均 0.9·0.6 + 0.1·9.5 = 1.49 W、

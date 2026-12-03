@@ -93,7 +93,7 @@ What does each mode draw on average, in sunlight and in eclipse, and what is the
 | Power of one unit in a state | $p_{is}$ | W | Part attribute `power`, per state | required for states with a positive share |
 | Time share of a state | $f_{is}$ | 1 | `modes/<ID>.toml`: `state`, `duty`, optional `[eclipse]` | base state takes the rest |
 | Units in a state | $n_{is}$ | 1 | Part `count`, `redundancy`; mode `active`, `spare_state` | `count` 1, all active |
-| Growth margin | $g_i$ | 1 | Part `maturity` in `budget/policy.toml` `[growth]` | 0 |
+| Growth margin | $g_i$ | 1 (shown as %) | Part `maturity` in `budget/policy.toml` `[growth]` | 0 |
 
 The typed input also has `default_growth_margin` (0), used when a part carries no margin.
 
@@ -176,8 +176,8 @@ How much power does each solar panel deliver to the bus while the spacecraft is 
 |---|---|---|---|---|
 | Panel area | $A_i$ | m² | `solar_panel` `area` times `count` | required |
 | Panel normal | $\hat{\mathbf n}_i$ | 1 | `normal` (part frame), rotated to the body | required |
-| Cell efficiency, packing, EOL factor | $\eta_i,k_i,\ell_i$ | 1 | `cell_efficiency`, `packing_factor`, `eol_factor` | required, 1, 1 |
-| Conversion to the bus | $\eta_\mathrm{bus}$ | 1 | `analysis.power.conversion_efficiency` | 1 |
+| Cell efficiency, packing, EOL factor | $\eta_i,k_i,\ell_i$ | 1 (shown as %) | `cell_efficiency`, `packing_factor`, `eol_factor` | required, 1, 1 |
+| Conversion to the bus | $\eta_\mathrm{bus}$ | 1 (shown as %) | `analysis.power.conversion_efficiency` | 1 |
 | Irradiance | $S$ | W/m² | Solar constant scaled by each sample's Sun distance | 1361 at 1 au if unknown |
 | Sun direction | $\hat{\mathbf s}$ | 1 | Orbit and attitude law of each mode, in the body frame | required |
 | Part boxes | — | m | Part `size`, placed by the configuration | shadowing on when boxes exist |
@@ -397,8 +397,8 @@ Does the battery stay within its allowed depth of discharge (DoD), and does each
 |---|---|---|---|---|
 | Generation, load | $P_\mathrm{gen},P_\mathrm{load}$ | W | `power.orbit_generation` (EOL) for the mode's law; `power.mode_load` (sunlit, eclipse) with growth | as there |
 | Capacity, voltage | $C,V$ | J, V | `battery` `capacity` times `count` (parts add), `voltage` | required |
-| Efficiencies, initial state of charge | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1 | `charge_efficiency`, `discharge_efficiency`, `analysis.power.initial_soc` | 1 |
-| Allowed DoD | $D_\mathrm{lim}$ | 1 | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
+| Efficiencies, initial state of charge | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1 (shown as %) | `charge_efficiency`, `discharge_efficiency`, `analysis.power.initial_soc` | 1 |
+| Allowed DoD | $D_\mathrm{lim}$ | 1 (shown as %) | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
 | Charge power limit | $P_\mathrm{lim}$ | W | Typed input `max_charge_power` | no limit |
 
 Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default).
@@ -508,7 +508,7 @@ How large must the solar array and the battery be to support all operating modes
 |---|---|---|---|---|
 | Orbit, mission life, season step | $T$, $y$ | s, yr, s | Orbit; requirement `at_least` with `input = "mission_duration"`; `conditions.orbit.eclipse_season.step` | duration required; 1 d |
 | Panels, batteries, modes, laws | — | — | As in the preceding analyses | same rules |
-| Sunlit, eclipse, battery efficiency | $X_\mathrm{d},X_\mathrm{e},X_\mathrm{bat}$ | 1 | `analysis.power.sizing.sunlit_efficiency`, `eclipse_efficiency`, `battery_efficiency` | `conversion_efficiency` else 0.8; 0.6; first battery's discharge efficiency |
+| Sunlit, eclipse, battery efficiency | $X_\mathrm{d},X_\mathrm{e},X_\mathrm{bat}$ | 1 (shown as %) | `analysis.power.sizing.sunlit_efficiency`, `eclipse_efficiency`, `battery_efficiency` | `conversion_efficiency` else 0.8; 0.6; first battery's discharge efficiency |
 | Yearly, inherent degradation | $a_\mathrm{yr},k_\mathrm{inh}$ | 1/yr, 1 | `analysis.power.sizing.annual_degradation`, `inherent_degradation` | 0, 1 |
 | Battery strings | $N_\mathrm{bat}$ | 1 | `analysis.power.sizing.battery_strings` | 1 |
 | Sun distance | $d$ | m | `analysis.power.sizing.sun_distance` | 1 au for Earth and Moon; else the largest in the mission |

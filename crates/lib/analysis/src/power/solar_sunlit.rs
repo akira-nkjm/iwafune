@@ -278,14 +278,15 @@ fn lit_sun_directions(s: &SunSamples) -> Vec<Vec3> {
 mod tests {
     use super::*;
     use crate::power::solar::SolarPanel;
+    use sat_units::typed::Fraction;
 
     fn input(sun: Vec3) -> SolarSunlitInput {
         let panel = |id: &str, normal: Vec3| SolarPanel {
             id: id.to_owned(),
             area: Qty::from_raw(1.0),
-            cell_efficiency: 0.3,
-            packing_factor: Some(1.0),
-            eol_factor: Some(0.8),
+            cell_efficiency: Fraction::new(0.3),
+            packing_factor: Some(Fraction::new(1.0)),
+            eol_factor: Some(Fraction::new(0.8)),
             normal,
         };
         SolarSunlitInput {

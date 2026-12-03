@@ -4,8 +4,8 @@ use super::*;
 #[test]
 fn default_path_efficiencies_are_the_named_constants() {
     let o = Sizing::run(&input()).unwrap();
-    assert_eq!(o.used.sunlit_efficiency, 0.8);
-    assert_eq!(o.used.eclipse_efficiency, 0.6);
+    assert_eq!(o.used.sunlit_efficiency.value(), 0.8);
+    assert_eq!(o.used.eclipse_efficiency.value(), 0.6);
     assert_eq!(DEFAULT_SUNLIT_EFFICIENCY, 0.8);
     assert_eq!(DEFAULT_ECLIPSE_EFFICIENCY, 0.6);
 }
@@ -21,17 +21,17 @@ fn design_life_replaces_the_season_span_when_given() {
     assert_eq!(span.used.lifetime_source, SizingLifetimeSource::SeasonSpan);
     let days = 1.0 / 365.25;
     assert!((span.used.lifetime_years - days).abs() < 1e-12);
-    assert!((span.used.life_factor - 0.97_f64.powf(days)).abs() < 1e-12);
+    assert!((span.used.life_factor.value() - 0.97_f64.powf(days)).abs() < 1e-12);
 
     i.design_life = Some(Qty::from_raw(10.0 * 365.25 * 86400.0));
     let life = Sizing::run(&i).unwrap();
     assert_eq!(life.used.lifetime_source, SizingLifetimeSource::DesignLife);
     assert!((life.used.lifetime_years - 10.0).abs() < 1e-12);
     let hand = 0.97_f64.powi(10); // 0.737424…
-    assert!((life.used.life_factor - hand).abs() < 1e-12);
+    assert!((life.used.life_factor.value() - hand).abs() < 1e-12);
     let ratio = life.smad.required_area.value() / span.smad.required_area.value();
     assert!(
-        (ratio - span.used.life_factor / hand).abs() < 1e-9,
+        (ratio - span.used.life_factor.value() / hand).abs() < 1e-9,
         "{ratio}"
     );
     assert!(ratio > 1.0);

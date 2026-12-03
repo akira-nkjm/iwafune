@@ -39,7 +39,7 @@ fn case(id: &str, other_w: f64, heaters: Vec<ThermalHeater>) -> ThermalSteadyCas
             node: "n".to_owned(),
             power: Qty::from_raw(other_w),
             rf_output: None,
-            heat_fraction: Some(1.0),
+            heat_fraction: Some(Fraction::new(1.0)),
         }],
         mode_loads: None,
         heaters,

@@ -1308,6 +1308,7 @@ Overrides are in `[sizing]` of `analysis/power.toml`. All are optional, and the 
 The solar flux is found from `illumination::solar_flux_w_m2` with `sun_distance` (the flux formula exists only there) and is used in both the SMAD and the time-series reverse computations
 (at 2 AU it is 1/4, and the required area is 4 times). When a part's `packing_factor` and `eol_factor` are omitted they are 1, as in the existing generation model.
 No sizing-specific defaults are provided for DoD, cell efficiency, area or battery capacity.
+Ratios between 0 and 1 (the efficiencies and the factors above) are still written as decimals such as `0.8`; the analysis holds them as `Fraction`, so tables and verdict texts show them as percentages (`80.0 %`) and `used` in the JSON output stays the number `0.8`.
 
 ```toml
 # analysis/power.toml (the DoD limit is the requirement verified by power.energy_balance / dod, not a key here)

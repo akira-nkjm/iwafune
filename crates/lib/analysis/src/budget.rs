@@ -101,7 +101,7 @@ pub struct BudgetRollup {
     /// 上限（与えたとき）
     pub limit: Option<f64>,
     /// システム余裕（0〜1）
-    pub system_margin: f64,
+    pub system_margin: Fraction,
     /// 使ってよい量 = limit × (1 − system_margin)
     pub allowed: Option<f64>,
     /// 余裕 = allowed − total_with_growth（負なら超過）
@@ -124,7 +124,7 @@ impl BudgetRollup {
                     quantity_text::<K>(self.total_with_growth),
                     quantity_text::<K>(allowed),
                     quantity_text::<K>(limit),
-                    quantity_text::<Fraction>(self.system_margin)
+                    quantity_text::<Fraction>(self.system_margin.value())
                 ),
             )
             .with_margin(self.margin),
@@ -181,7 +181,7 @@ pub fn budget_rollup(
         by_group,
         rows,
         limit,
-        system_margin,
+        system_margin: Fraction::new(system_margin),
         allowed,
         margin,
         verdict: margin.map(|m| Verdict::from_ok(m >= 0.0)),

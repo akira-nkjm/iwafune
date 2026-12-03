@@ -127,7 +127,7 @@ pub(super) fn evaluate(
         .iter()
         .map(ScaledBalance::new)
         .collect::<Result<Vec<_>, _>>()?;
-    let degradation = basis.used.life_factor * basis.used.inherent_degradation;
+    let degradation = basis.used.life_factor.value() * basis.used.inherent_degradation;
     let per_area = degradation / basis.design_area;
     let mut found = Vec::with_capacity(scaled.len());
     for (i, (candidate, s)) in basis.candidates.iter().zip(&scaled).enumerate() {

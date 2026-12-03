@@ -1,4 +1,4 @@
-/** 前提条件（軌道と地上局・解析ケース）の文言（日本語） */
+/** 前提条件（軌道・地上局・解析ケース）の文言（日本語） */
 export const conditionsJa = {
   conditions: {
     eyebrow: "前提条件",
@@ -122,8 +122,14 @@ export const conditionsJa = {
       removeConfirm: "消す",
       actions: "操作",
     },
-    orbit: "軌道と地上局",
-    orbitSubtitle: "conditions/ の設定（軌道・地上局・期間）と、地上局の可視",
+    orbit: "軌道",
+    orbitSubtitle: "conditions/ の設定（軌道・期間）と、軌道に依存する解析",
+    orbitTabs: { overview: "概要", viewer: "ビューワー" },
+    viewerEmpty: "ミッションのビュー（フェーズごとの軌道と、2D・3D の表示）をここに出す予定です。",
+    visibilityOnGround: "地上局ごとの可視は「地上局」のページにあります。",
+    ground: "地上局",
+    groundSubtitle: "conditions/ground/ の地上局と、地上局ごとの可視",
+    noStationSettings: "地上局がありません",
     conditionsSettings: "前提条件の設定",
     conditionsSettingsCaption: "キーが conditions. で始まる設定",
     noConditionsSettings: "conditions/ の設定がありません",

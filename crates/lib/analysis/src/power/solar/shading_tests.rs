@@ -30,9 +30,9 @@ fn array(others: Vec<InterferenceBox>, enabled: Option<bool>) -> SolarArray {
         panels: vec![SolarPanel {
             id: "P".to_owned(),
             area: Qty::from_raw(1.0),
-            cell_efficiency: 0.3,
-            packing_factor: Some(1.0),
-            eol_factor: Some(1.0),
+            cell_efficiency: Fraction::new(0.3),
+            packing_factor: Some(Fraction::new(1.0)),
+            eol_factor: Some(Fraction::new(1.0)),
             normal: Vec3::Z,
         }],
         solar_flux: None,

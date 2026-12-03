@@ -1302,6 +1302,7 @@ SMAD との比 `area_ratio` と `capacity_ratio`）、日照と蝕の期間、�
 太陽束は`sun_distance` を使って `illumination::solar_flux_w_m2` から求め（束の式はそこにしかありません）、SMAD と時系列の逆算の両方で使います
 （2 AU では 1/4 で、必要な面積は 4 倍です）。部品の `packing_factor` と `eol_factor` が省略されていれば、既存の発電モデルと同じく 1 です。
 DoD、セルの効率、面積、電池容量には、サイジング専用の既定値はありません。
+0〜1 の割合（上の効率や係数）は、これまでどおり `0.8` のように小数で書きます。解析は `Fraction` で持つので、表や判定の文では % 表示（`80.0 %`）になり、JSON 出力の `used` は数値 `0.8` のままです。
 ```toml
 # analysis/power.toml (the DoD limit is the requirement verified by power.energy_balance / dod, not a key here)
 [sizing]

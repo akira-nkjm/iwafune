@@ -8,7 +8,7 @@ use crate::power::energy_balance::{
 };
 use crate::power::mode_load::{ModeLoadInput, ModeLoadPart};
 use crate::spec::{Analysis, Verdict};
-use sat_units::typed::Qty;
+use sat_units::typed::{Fraction, Qty};
 
 /// 電池から見た電力 [W] = バス側 / 放電効率 0.95。
 pub(super) fn from_battery(bus_w: f64) -> f64 {
@@ -30,7 +30,7 @@ pub(super) fn loads() -> ModeLoadInput {
                 .map(|(s, w)| ((*s).to_owned(), Qty::from_raw(*w)))
                 .collect(),
         },
-        growth_margin: Some(0.0),
+        growth_margin: Some(Fraction::new(0.0)),
         redundancy: crate::modes::Redundancy::None,
         states: Vec::new(),
     };
@@ -61,7 +61,7 @@ pub(super) fn loads() -> ModeLoadInput {
                 vec![set("OBC", "off", &[("on", 0.5)]), set("CAM", "off", &[])],
             ),
         ],
-        default_growth_margin: Some(0.0),
+        default_growth_margin: Some(Fraction::new(0.0)),
     }
 }
 

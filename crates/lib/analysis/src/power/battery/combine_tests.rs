@@ -5,10 +5,10 @@ fn battery() -> EnergyBalanceBattery {
     EnergyBalanceBattery {
         capacity: Qty::from_raw(36_000.0), // 10 Wh
         voltage: Qty::from_raw(8.0),
-        charge_efficiency: Some(0.9),
-        discharge_efficiency: Some(0.95),
+        charge_efficiency: Some(Fraction::new(0.9)),
+        discharge_efficiency: Some(Fraction::new(0.95)),
         initial_soc: Some(1.0),
-        dod_limit: 0.3,
+        dod_limit: Fraction::new(0.3),
         max_charge_power: None,
     }
 }
@@ -20,7 +20,7 @@ fn identical_batteries_sum_capacity_without_a_mismatch() {
     assert_eq!(total.battery.capacity.value(), 72_000.0);
     assert_eq!(total.battery.voltage.value(), 8.0);
     assert_eq!(total.battery.charge_eff(), 0.9);
-    assert_eq!(total.battery.dod_limit, 0.3);
+    assert_eq!(total.battery.dod_limit.value(), 0.3);
     assert!(total.mismatched.is_empty());
     assert!(total.mismatch_check().is_none());
 }
@@ -49,7 +49,7 @@ fn omitted_efficiency_equals_one_and_is_not_a_mismatch() {
     let mut a = battery();
     a.charge_efficiency = None;
     let mut b = battery();
-    b.charge_efficiency = Some(1.0);
+    b.charge_efficiency = Some(Fraction::new(1.0));
     assert!(
         EnergyBalanceBattery::combine(&[a, b])
             .unwrap()
@@ -74,7 +74,7 @@ fn charge_power_limits_add_and_one_unlimited_pack_leaves_it_unlimited() {
 #[test]
 fn differing_efficiency_prints_the_first_value_as_a_quantity() {
     let mut other = battery();
-    other.charge_efficiency = Some(0.8);
+    other.charge_efficiency = Some(Fraction::new(0.8));
     let check = EnergyBalanceBattery::combine(&[battery(), other])
         .unwrap()
         .mismatch_check()
