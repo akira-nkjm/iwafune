@@ -125,7 +125,7 @@ pub(super) fn apply(
         .checks
         .retain(|c| !matches!(c.key.as_str(), "dod" | "energy_balance" | "depleted"));
     result.checks.extend(verdicts(
-        ctx.battery.dod_limit,
+        ctx.battery.dod_limit.value(),
         &Judged {
             max_dod: duration.max_dod_from_start.value(),
             margin: duration.energy_margin_per_orbit,

@@ -23,7 +23,7 @@ use sat_analysis::thermal::{
     ThermalRangeKind, ThermalRangeSide, ThermalRanges, ThermalRequiredBound, ThermalRequiredRange,
     ThermalTempRange,
 };
-use sat_units::typed::Qty;
+use sat_units::typed::{Fraction, Qty};
 use std::collections::BTreeMap;
 
 /// 温度範囲の属性: 保管 = `temp_survival`（非動作の範囲）、動作 = `temp_op`、性能 = `temp_perf`。
@@ -385,7 +385,7 @@ fn coatings(s: &ThermalSettings, part: &str, m: &mut MissingInputs) -> Option<Ve
         };
         out.push(ThermalCoating {
             id: id.clone(),
-            area_fraction: *f,
+            area_fraction: Fraction::new(*f),
             absorptivity,
             emissivity,
         });

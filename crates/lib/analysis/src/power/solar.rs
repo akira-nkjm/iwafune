@@ -32,7 +32,7 @@ use crate::structure::external_geometry::{
 use sat_astro::illumination::{solar_flux_or_nominal_w_m2, solar_incidence};
 use sat_astro::math::Vec3;
 use sat_astro::timeline::{TimelineSample, Window, shadow_windows};
-use sat_units::typed::{Area, Irradiance, Power, Qty};
+use sat_units::typed::{Area, Fraction, Irradiance, Power, Qty};
 use serde::{Deserialize, Serialize};
 
 /// 太陽電池パネル 1 枚。
@@ -44,13 +44,13 @@ pub struct SolarPanel {
     /// セルを貼る面の面積
     pub area: Qty<Area>,
     /// セル効率（0〜1）
-    pub cell_efficiency: f64,
+    pub cell_efficiency: Fraction,
     /// 実装率（面積のうちセルが占める割合、0〜1）。省略時 1
     #[serde(default)]
-    pub packing_factor: Option<f64>,
+    pub packing_factor: Option<Fraction>,
     /// EOL 係数（寿命末期の出力 / 初期の出力、0〜1）。省略時 1（劣化なし）
     #[serde(default)]
-    pub eol_factor: Option<f64>,
+    pub eol_factor: Option<Fraction>,
     /// 発電面の外向き法線（機体座標系。長さは問わず、正規化して使う）
     pub normal: Vec3,
 }
@@ -65,7 +65,7 @@ pub struct SolarArray {
     pub solar_flux: Option<Qty<Irradiance>>,
     /// パネル → バスの変換効率（MPPT・配線など、0〜1）。省略時は 1
     #[serde(default)]
-    pub conversion_efficiency: Option<f64>,
+    pub conversion_efficiency: Option<Fraction>,
     /// 部品の箱。あれば、パネルの面の日照割合（ほかの部品の影を引いた割合）を発電に掛ける。省略時は影を数えない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadowing: Option<ShadowingInput>,
@@ -89,18 +89,18 @@ pub enum SolarLife {
 impl SolarPanel {
     /// 実装率（省略時 1）。
     pub fn packing(&self) -> f64 {
-        self.packing_factor.unwrap_or(1.0)
+        self.packing_factor.map_or(1.0, Fraction::value)
     }
 
     /// EOL 係数（省略時 1）。
     pub fn eol(&self) -> f64 {
-        self.eol_factor.unwrap_or(1.0)
+        self.eol_factor.map_or(1.0, Fraction::value)
     }
 
     fn validate(&self) -> Result<(), AnalysisError> {
         let name = |what: &str| format!("Solar panel {} {what}", self.id);
         ensure_non_negative(&name("area"), self.area.value())?;
-        ensure_fraction(&name("cell efficiency"), self.cell_efficiency)?;
+        ensure_fraction(&name("cell efficiency"), self.cell_efficiency.value())?;
         ensure_fraction(&name("packing factor"), self.packing())?;
         ensure_fraction(&name("EOL factor"), self.eol())?;
         if self.normal.normalized().is_none() {
@@ -115,7 +115,7 @@ impl SolarPanel {
             SolarLife::Bol => 1.0,
             SolarLife::Eol => self.eol(),
         };
-        flux * self.area * (self.cell_efficiency * self.packing() * life_factor * incidence)
+        flux * self.area * (self.cell_efficiency.value() * self.packing() * life_factor * incidence)
     }
 }
 
@@ -140,7 +140,7 @@ impl SolarArray {
 
     /// パネル → バスの変換効率（省略時 1）。
     pub fn conversion_efficiency(&self) -> f64 {
-        self.conversion_efficiency.unwrap_or(1.0)
+        self.conversion_efficiency.map_or(1.0, Fraction::value)
     }
 
     /// 太陽光の強さ。上書きがあればそれ、無ければ太陽までの距離 [m] から、距離も無ければ 1 AU の太陽定数。
@@ -359,9 +359,9 @@ mod tests {
         SolarPanel {
             id: id.to_owned(),
             area: Qty::from_raw(1.0),
-            cell_efficiency: 0.3,
-            packing_factor: Some(1.0),
-            eol_factor: Some(0.8),
+            cell_efficiency: Fraction::new(0.3),
+            packing_factor: Some(Fraction::new(1.0)),
+            eol_factor: Some(Fraction::new(0.8)),
             normal,
         }
     }
@@ -406,7 +406,7 @@ mod tests {
     #[test]
     fn conversion_and_flux_override() {
         let mut a = array(vec![panel("PZ", Vec3::Z)]);
-        a.conversion_efficiency = Some(0.9);
+        a.conversion_efficiency = Some(Fraction::new(0.9));
         a.solar_flux = Some(Qty::from_raw(1322.0));
         let p = a.panel_powers(Vec3::Z, 1.0, a.flux(Some(1.0e11)), SolarLife::Bol);
         assert!((p[0].value() - 1322.0 * 0.3 * 0.9).abs() < 1e-9);
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn validation_rejects_bad_panels() {
         let mut p = panel("PZ", Vec3::Z);
-        p.cell_efficiency = 1.5;
+        p.cell_efficiency = Fraction::new(1.5);
         assert!(array(vec![p]).validate().is_err());
         assert!(array(vec![panel("A", Vec3::ZERO)]).validate().is_err());
         assert!(

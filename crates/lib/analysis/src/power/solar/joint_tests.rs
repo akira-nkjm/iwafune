@@ -20,9 +20,9 @@ fn panel(id: &str, normal: Vec3) -> SolarPanel {
     SolarPanel {
         id: id.to_owned(),
         area: Qty::from_raw(AREA),
-        cell_efficiency: EFFICIENCY,
-        packing_factor: Some(1.0),
-        eol_factor: Some(0.8),
+        cell_efficiency: Fraction::new(EFFICIENCY),
+        packing_factor: Some(Fraction::new(1.0)),
+        eol_factor: Some(Fraction::new(0.8)),
         normal,
     }
 }

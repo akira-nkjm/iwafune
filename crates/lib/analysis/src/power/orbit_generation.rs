@@ -232,9 +232,9 @@ mod tests {
             panels: vec![SolarPanel {
                 id: "PZ".to_owned(),
                 area: Qty::from_raw(1.0),
-                cell_efficiency: 0.3,
-                packing_factor: Some(1.0),
-                eol_factor: Some(0.8),
+                cell_efficiency: Fraction::new(0.3),
+                packing_factor: Some(Fraction::new(1.0)),
+                eol_factor: Some(Fraction::new(0.8)),
                 normal: Vec3::Z,
             }],
             solar_flux: Some(Qty::from_raw(1361.0)),

@@ -62,7 +62,7 @@ fn input() -> ThermalSteadyInput {
                 node: "box".to_owned(),
                 power: Qty::from_raw(5.0),
                 rf_output: None,
-                heat_fraction: Some(1.0),
+                heat_fraction: Some(Fraction::new(1.0)),
             }],
         }],
         margin: ThermalMarginPolicy::default(),

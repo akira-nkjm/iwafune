@@ -320,7 +320,7 @@ How much housekeeping (HK) and mission data does the spacecraft generate in a da
 |---|---|---|---|---|
 | Per-unit data rates | $r_{i,s}$ | bit/s | Part attributes `hk_rate`, `mission_rate`, by state | at least one part needs a rate |
 | Mode assignments | — | — | `modes/<ID>.toml`: part state, duty, active count, spare state | a part with a rate but no assignment counts as 0 in that mode, with a warning |
-| Mode share | $w_m$ | 1 | `analysis.power.mode_share.<mode>`; with a case mode, that mode has share 1 | required |
+| Mode share | $w_m$ | 1 (shown as %) | `analysis.power.mode_share.<mode>`; with a case mode, that mode has share 1 | required |
 | HK overhead | $o$ | 1 | `analysis.cdh.packet_overhead` | 0 |
 | Mission compression | $q$ | 1 | `analysis.cdh.compression_ratio` (compressed over uncompressed) | 1 |
 | Storage, reserve | $C,s$ | bit, 1 | Part with role `obc`: `storage_capacity` times `count`; `analysis.cdh.storage_margin` | capacity required; reserve 0.20 |

@@ -6,6 +6,7 @@ use crate::thermal::network::{
     tests::{node, plate_of},
 };
 use crate::thermal::orbit_heat::fixtures::{cube, leo_timeline};
+use sat_units::typed::Fraction;
 
 /// 1 次遅れ: C = 900 J/K の節点を G = 1 W/K で 300 K の境界につなぎ、350 K から冷やす。
 /// T(t) = 300 + 50·exp(−t/900)。外面なしなので入熱は 0。
@@ -69,7 +70,7 @@ fn phases_cycle() {
             node: "a".to_owned(),
             power: Qty::from_raw(w),
             rf_output: None,
-            heat_fraction: Some(1.0),
+            heat_fraction: Some(Fraction::new(1.0)),
         }]
     };
     let p = Phases::new(
@@ -109,7 +110,7 @@ fn orbit_average_start_is_near_periodic() {
         node: "cube".to_owned(),
         power: Qty::from_raw(2.0),
         rf_output: None,
-        heat_fraction: Some(1.0),
+        heat_fraction: Some(Fraction::new(1.0)),
     }];
     let input = ThermalTransientInput {
         network: cube(5.0),
@@ -171,7 +172,7 @@ fn single_phase_duration_defaults_without_changing_the_result() {
             node: "cube".to_owned(),
             power: Qty::from_raw(2.0),
             rf_output: None,
-            heat_fraction: Some(1.0),
+            heat_fraction: Some(Fraction::new(1.0)),
         }];
         ThermalTransient::run(&ThermalTransientInput {
             network: cube(5.0),

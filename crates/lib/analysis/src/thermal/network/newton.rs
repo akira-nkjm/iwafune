@@ -126,6 +126,7 @@ mod tests {
     use super::*;
     use sat_astro::constants::SIGMA_SB;
     use sat_astro::math::Vec3;
+    use sat_units::typed::Fraction;
     use sat_units::typed::Qty;
 
     fn cond(a: &str, b: &str, g: f64) -> ThermalConductiveLink {
@@ -157,7 +158,7 @@ mod tests {
                 node: "box".to_owned(),
                 power: Qty::from_raw(10.0),
                 rf_output: None,
-                heat_fraction: Some(1.0),
+                heat_fraction: Some(Fraction::new(1.0)),
             }])
             .unwrap();
         let s = c.solve_steady(&q, 3.0, 290.0).unwrap();
@@ -170,7 +171,7 @@ mod tests {
             node: "box".to_owned(),
             power: Qty::from_raw(10.0),
             rf_output: None,
-            heat_fraction: Some(f),
+            heat_fraction: Some(Fraction::new(f)),
         };
         let q = c.loads(&[half(0.5)]).unwrap();
         let s = c.solve_steady(&q, 3.0, 290.0).unwrap();
