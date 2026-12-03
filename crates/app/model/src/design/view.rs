@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
 
+mod key;
+pub use key::{EdgeEnd, ViewEdgeKey};
+
 /// 1 つの図の配置（`view/<名前>.toml`）。ノードの ID は部品・グループ・ネットの ID。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

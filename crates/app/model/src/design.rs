@@ -91,7 +91,7 @@ pub use system::*;
 pub use thermal_nodes::*;
 pub use thermal_settings::*;
 pub use timing::*;
-pub use view::{ViewEdge, ViewLayout, ViewNode, ViewPortSide};
+pub use view::{EdgeEnd, ViewEdge, ViewEdgeKey, ViewLayout, ViewNode, ViewPortSide};
 
 use crate::chain::chain;
 use crate::diagnostic::Diagnostic;
