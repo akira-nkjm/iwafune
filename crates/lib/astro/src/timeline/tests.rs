@@ -1,7 +1,9 @@
 use super::*;
 use crate::constants::R_EARTH;
+use crate::ephem::CentralBody;
 use crate::ephem::sun_direction_eci;
 use crate::orbit::{OrbitSpec, Propagator, beta_angle_rad};
+use crate::shadow::central_shadow_factor;
 
 fn polar_orbit_with_beta_zero() -> OrbitSpec {
     let epoch = Epoch::parse("2027-06-01T00:00:00Z").expect("epoch");
@@ -280,4 +282,46 @@ fn earth_moon_l1_is_in_the_earth_umbra_during_a_total_lunar_eclipse() {
         central_shadow_factor(CentralBody::Moon, s.r_eci, r_sun, sp.shadow),
         1.0
     );
+}
+
+/// 低い月周回軌道の日照率を、時刻 `start` から `hours` 時間の間 30 s ごとに求める。
+fn lunar_sunlit(start: &str, hours: f64) -> Vec<f64> {
+    let epoch = Epoch::parse(start).expect("epoch");
+    let mut o = OrbitSpec::circular_about(
+        CentralBody::Moon,
+        epoch,
+        Qty::from_raw(100e3),
+        Qty::from_raw(1.0),
+        Qty::ZERO,
+    );
+    o.propagator = Propagator::Kepler;
+    let sp = TimelineSpec::new(
+        Trajectory::Elements(o),
+        AttitudeLaw::SunPointing {
+            axis: Vec3::Z,
+            secondary: Vec3::Y,
+        },
+        Qty::from_raw(hours * 3600.0),
+        Qty::from_raw(30.0),
+    );
+    build(&sp)
+        .expect("timeline")
+        .iter()
+        .map(|s| s.sunlit)
+        .collect()
+}
+
+/// 総月食（2029-06-26、極大 03:23:22 TD、本影食分 1.8436。NASA の月食カタログ LE2001-2100）の間、
+/// 低い月周回軌道は地球の本影に入り続け、1 週間後には（月自身の影の蝕だけで）入らない。
+#[test]
+fn lunar_orbiter_enters_the_earth_umbra_during_a_lunar_eclipse() {
+    // 本影は月の裏側ではなく、地球が太陽を隠す間ずっと続く。軌道 1 周（約 2 時間）の間に月の日陰を出ても、本影の中なので 0 のまま。
+    let during = lunar_sunlit("2029-06-26T02:00:00Z", 2.0);
+    assert!(
+        during.iter().all(|&f| f == 0.0),
+        "umbra throughout totality"
+    );
+    // 1 週間後は、軌道の一部が月自身の影に入るだけで、全周が蝕にはならない
+    let week = lunar_sunlit("2029-07-03T02:00:00Z", 2.0);
+    assert!(week.contains(&1.0));
 }

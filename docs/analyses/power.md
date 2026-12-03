@@ -291,7 +291,7 @@ How much power does the array deliver over an orbit, including eclipse and parti
 
 ### Equations
 
-The central body blocks sunlight. From the spacecraft the Sun is a disk of angular radius $a$ and the body a disk of angular radius $b$, and the illumination fraction $\nu$ is the part of the Sun disk the body does not cover. This conical model is the default and resolves the penumbra. The typed input also offers a cylindrical shadow ($\nu=0$ inside, 1 outside); the design data always uses the conical one. If the trajectory defines another shadow-casting body, $\nu$ is the smaller of the two factors, and a Sun-centred orbit has no shadow. $\nu$ multiplies the incidence in (6), and the part-shadow fraction $f_\mathrm{lit}$ multiplies it again.
+The central body blocks sunlight. From the spacecraft the Sun is a disk of angular radius $a$ and the body a disk of angular radius $b$, and the illumination fraction $\nu$ is the part of the Sun disk the body does not cover. This conical model is the default and resolves the penumbra. The typed input also offers a cylindrical shadow ($\nu=0$ inside, 1 outside); the design data always uses the conical one. If the trajectory defines another shadow-casting body, $\nu$ is the smaller of the two factors (for an orbit about a moon this is the moon's parent, so a Moon orbiter loses the Sun to the Earth during a lunar eclipse, for hours; set a case `epoch` inside the eclipse to see it, and `orbit.eclipse_season` lists the eclipses), and a Sun-centred orbit has no shadow. $\nu$ multiplies the incidence in (6), and the part-shadow fraction $f_\mathrm{lit}$ multiplies it again.
 
 ![Apparent disks and illumination fraction](../assets/figures/power-eclipse-disks.svg)
 
@@ -514,7 +514,7 @@ Other inputs: `analysis.power.sizing.bus_voltage` with the panel attributes `cel
 
 ### Equations
 
-The longest eclipse of the mission sets the case: `orbit.eclipse_season` measures the eclipse (umbra plus penumbra, Sun fixed over an orbit) on each sampled day. The longest gives $t_\mathrm{e}$, the date and the beta angle, and the sunlit time is $t_\mathrm{d}=T-t_\mathrm{e}$. Both branches use the grown mode loads $P_\mathrm{d}$ (sunlight) and $P_\mathrm{e}$ (eclipse). The life $y$ is the mission duration in Julian years.
+The longest eclipse of the mission sets the case: `orbit.eclipse_season` measures the eclipse (umbra plus penumbra of the central body, Sun fixed over an orbit) on each sampled day. A long eclipse by the central body's parent (a lunar eclipse for a Moon orbiter) is not periodic and is not this longest eclipse; it is listed in the season's `parent_shadow`, and the time-series back-calculation sees it only when the worst day's orbit overlaps it. The longest gives $t_\mathrm{e}$, the date and the beta angle, and the sunlit time is $t_\mathrm{d}=T-t_\mathrm{e}$. Both branches use the grown mode loads $P_\mathrm{d}$ (sunlight) and $P_\mathrm{e}$ (eclipse). The life $y$ is the mission duration in Julian years.
 
 **Generation per area.** With $k_\mathrm{life}=(1-a_\mathrm{yr})^{y}\,k_\mathrm{inh}$, the normal-incidence EOL panel power $P_\mathrm{ref}$ (before bus conversion, at the sizing irradiance), the panel area $A_\mathrm{des}$ and the incidence factor $k_\mathrm{inc}$ (the mode's sunlit average generation over $P_\mathrm{ref}$):
 

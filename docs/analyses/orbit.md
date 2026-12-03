@@ -232,7 +232,8 @@ How the beta angle and the time in umbra and penumbra change over the mission, a
 | Element orbit | Beta angle (4) | Beta extremes $\beta_\mathrm{min}$, $\beta_\mathrm{max}$ | — |
 | Mission duration | Illumination fraction (3) | Longest eclipse $T_\mathrm{eclipse}$ | |
 | Season step | Time per orbit (6) | Eclipse-free duration | |
-| | Cylindrical check (7) | | |
+| | Cylindrical check (7) | Eclipses by the parent body | |
+| | Parent-body search | | |
 
 ### Inputs
 
@@ -245,7 +246,7 @@ How the beta angle and the time in umbra and penumbra change over the mission, a
 
 ### Equations
 
-On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored) and does not count eclipse of a Moon orbiter by the Earth or of an Earth orbiter by the Moon.
+On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored). The per-date table counts the shadow of the central body only; the shadow of the central body's parent (the Earth for a Moon orbit) is searched separately, below. An Earth orbit has no parent shadow (its parent is the Sun, which casts none), and the Moon's shadow on an Earth orbiter is not counted.
 
 The season is sampled at $\Delta t$ from 0 to $T$. On each date $\beta$ comes from (4) with the orbit in effect (the orbit history of `propulsion.maneuvers` when maneuvers are propagated), and one revolution is propagated at a step $\max(5\ \mathrm{s},P/1200)$ with $f$ from (3) at each point.
 At the sample times $t_j$ of the revolution, $I_j$ is 1 in the selected shadow state and 0 otherwise, the sums are trapezoidal, and $P$ is the Kepler period:
@@ -265,6 +266,13 @@ T_\mathrm{cyl}=\frac{P}{\pi}\arccos\frac{\sqrt{a^2-R^2}}{a\cos\beta}\tag{7}
 
 It is zero for $|\beta|\ge\arcsin(R/a)$. The conical result is 0 to 30 s from this for a 550 km orbit.
 
+**Eclipses by the parent body.** An orbit about a moon (the central body whose parent is not the Sun; `Trajectory::extra_shadow_caster`) also passes through the parent's shadow, for example a lunar eclipse. These events are rare (a few a year) and last hours, so one orbit per date would miss them, and they are not periodic, so they are kept out of the per-date table (and out of `longest` and `max_eclipse_duration`, which the power sizing reads as a repeating eclipse). They are found in two steps:
+
+1. Scan the whole season every 300 s with the geometry only (no orbit). Seen from the central body's centre, the Sun and the parent are disks of angular radii $a$ and $b$ at angular separation $c$, at distances $d_\odot$ and $d_\mathrm{p}$. The shadow reaches a point within the apoapsis radius $r_\mathrm{max}$ of the centre only if the gap $g=c-(a+b)-r_\mathrm{max}(1/d_\mathrm{p}+1/d_\odot)$ is not positive. A scan interval is a candidate when the smaller of its two end gaps is at most the change of the gap over the interval (the smooth gap cannot dip below its end values by more than that). Neighbouring candidates are joined, and each is widened by one orbit period on both sides so that an eclipse by the central body itself that joins the event is complete.
+2. In each window, propagate the orbit at the in-orbit step (as in the table) with the Sun and the parent taken at each sample's own time (the fixed-Sun approximation is not used here), combine the two shadows as the timeline does (`shadow_factors`: the smaller illumination fraction), and cut the samples into runs of continuous eclipse ($\nu<1$). A run that contains any sample shadowed by the parent is an event. Its duration is the number of samples times the step, so it is not limited to one orbit.
+
+The cost is one ephemeris evaluation pair per 300 s of the season plus one orbit propagation per window sample, a few thousand samples per eclipse. An eclipse is missed only if the shadow comes within reach of the orbit for less than one scan interval without the smooth separation $c$ dipping below the candidate bound, which a 300 s step against a relative motion of about 1 km/s (300 km) at a shadow several thousand kilometres wide does not allow. A season that ends inside an eclipse reports the part inside the season. With propagated maneuvers each window uses the orbit in effect at its start.
+
 ### Outputs
 
 | Output | Unit | Meaning |
@@ -275,6 +283,8 @@ It is zero for $|\beta|\ge\arcsin(R/a)$. The conical result is 0 to 30 s from th
 | `eclipse_free_samples`, `eclipse_free_duration` | count, s | Dates with no eclipse, and the estimated eclipse-free time |
 | `step`, `shadow_step`, `fixed_sun_per_orbit` | s | Season step, in-orbit step, and the fixed-Sun approximation flag |
 | `series` | rad, s | Beta, umbra, penumbra against time |
+| `parent_shadow` | — | Only when the central body's parent casts a shadow (a Moon orbit). `body` (the parent), `scan_step`, `windows`, `events`, `longest` |
+| `parent_shadow.events[]` | date, s | `start`, `end`, `duration` (continuous eclipse, can exceed one orbit), `umbra`, `penumbra`, `parent_shadow` and `parent_umbra` (time inside the parent's shadow and umbra), `shadowed_by` (the bodies that shadowed it: the central body and the parent) |
 
 ### Checks and verdicts
 
@@ -297,13 +307,16 @@ The program's 2,100 s and 2,120 s agree with these within the 5 s grid, since ea
 
 ### Limits
 
+- The parent's shadow is a sphere of the parent's mean equatorial radius with no atmosphere enlargement (catalogued lunar eclipses use a slightly larger shadow, so their totality is a little longer). Only one extra shadow-casting body is counted; simultaneous occultation by several bodies (the central body's other moons, the Moon's shadow on an Earth orbiter) is not.
+- Eclipses by the parent are not in the per-date table, `longest`, `max_eclipse_duration` or the power sizing's periodic eclipse; they are in `parent_shadow`, and any time-series analysis run on a case whose `epoch` falls in one shows it through the timeline's sunlit fraction.
 - The boundary resolution is the in-orbit step, and the date of the longest eclipse is limited by the season step. Short eclipses and penumbrae can hide between dates, because extremes are chosen among the samples, not searched between them.
 - The integration window uses the Kepler period $P$. With $J_2$, the secular change in mean anomaly shifts the time for one revolution by a few seconds at 550 km, so the window can differ from a full revolution by that amount.
 
 ### Verification and source
 
 `cylindrical_shadow_matches_hand_calculation` in `orbit/eclipse_season/tests.rs` checks (7) for $\beta=0^\circ,30^\circ,60^\circ$ and that the conical umbra is within 30 s of it; `no_eclipse_above_critical_beta` checks that no eclipse is found for $|\beta|>\arcsin(R/a)$.
-Source: [analysis](../../crates/lib/analysis/src/orbit/eclipse_season.rs), [shadow](../../crates/lib/astro/src/shadow.rs), [beta](../../crates/lib/astro/src/orbit/beta.rs).
+The parent-body search is verified in `orbit/eclipse_season/tests.rs`. `lunar_eclipse_umbra_time_is_within_the_hand_calculated_bounds` takes the total lunar eclipse of 2029-06-26 (greatest eclipse 03:23:22 TD, umbral magnitude 1.8436, total phase 101.9 min; NASA, [Five Millennium Catalog of Lunar Eclipses](https://eclipse.gsfc.nasa.gov/LEcat5/LE2001-2100.html), page LE2001-2100, read when this was written) and a 100 km polar lunar orbit. The umbra radius at the Moon's distance $x$ is $R_u=R_E-x(R_\odot-R_E)/D$ (4,658 km at $x=373{,}263$ km, about 4,600 km at the mean distance), the Moon crosses the axis at $v=982$ m/s, and the time inside the umbra lies between $2(R_u-r)/v=5{,}744$ s (the whole orbit of radius $r=R_M+h$ inside) and $2(R_u+r)/v=13{,}228$ s (any part inside; the central chord). The program gives 7,957 s, above the 101.9 min (6,114 s) totality and inside the bounds; the orbit's own motion (1.6 km/s) interleaves with the Moon's occultation, so no sharper bound exists without the pass geometry. `season_events_agree_with_the_timeline` cross-checks a year of events against the runs of eclipse longer than one orbit in an independent timeline. `windows_contain_the_catalogued_lunar_eclipses` in `shadow/parent/tests.rs` checks the search against the 2029 catalogue entries (2029-06-26 and 2029-12-20, 22:43:12 TD) and that the Moon's centre is sunlit outside every window.
+Source: [analysis](../../crates/lib/analysis/src/orbit/eclipse_season.rs), [parent-body search](../../crates/lib/analysis/src/orbit/eclipse_season/parent.rs), [shadow](../../crates/lib/astro/src/shadow.rs), [parent shadow](../../crates/lib/astro/src/shadow/parent.rs), [beta](../../crates/lib/astro/src/orbit/beta.rs).
 
 ## orbit.decay — Drag decay and station keeping
 
