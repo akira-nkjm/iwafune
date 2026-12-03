@@ -320,7 +320,7 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 |---|---|---|---|---|
 | 1 台あたりのデータレート | $r_{i,s}$ | bit/s | 部品の属性 `hk_rate`, `mission_rate`（状態ごと） | 少なくとも 1 つの部品にレートが必要 |
 | モードの割り当て | — | — | `modes/<ID>.toml`: 部品の状態、デューティ、稼働台数、予備の状態 | レートを持つのに割り当てが無い部品は、そのモードでは 0 として数え、警告する |
-| モードの割合 | $w_m$ | 1 | `analysis.power.mode_share.<mode>`。モードを持つケースでは、そのモードが割合 1 | 必須 |
+| モードの割合 | $w_m$ | 1（% で表示） | `analysis.power.mode_share.<mode>`。モードを持つケースでは、そのモードが割合 1 | 必須 |
 | HK のオーバーヘッド | $o$ | 1 | `analysis.cdh.packet_overhead` | 0 |
 | ミッションデータの圧縮 | $q$ | 1 | `analysis.cdh.compression_ratio`（圧縮後 / 圧縮前） | 1 |
 | ストレージ、予備 | $C,s$ | bit, 1 | `obc` の役割を持つ部品の `storage_capacity` に `count` を掛けたもの。`analysis.cdh.storage_margin` | 容量は必須、予備は 0.20 |

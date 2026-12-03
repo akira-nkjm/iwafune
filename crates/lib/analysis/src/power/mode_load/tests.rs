@@ -14,7 +14,7 @@ fn part(id: &str, group: &str, states: &[(&str, f64)], growth: Option<f64>) -> M
                 .map(|(s, w)| ((*s).to_owned(), Qty::from_raw(*w)))
                 .collect(),
         },
-        growth_margin: growth,
+        growth_margin: growth.map(Fraction::new),
         redundancy: crate::modes::Redundancy::None,
         states: Vec::new(),
     }
@@ -49,7 +49,7 @@ fn input() -> ModeLoadInput {
             ],
             eclipse: Vec::new(),
         }],
-        default_growth_margin: Some(0.2),
+        default_growth_margin: Some(Fraction::new(0.2)),
     }
 }
 
@@ -123,7 +123,7 @@ fn redundant_input(redundancy: modes::Redundancy) -> ModeLoadInput {
             assignments: vec![assignment],
             eclipse: vec![],
         }],
-        default_growth_margin: Some(0.0),
+        default_growth_margin: Some(Fraction::new(0.0)),
     }
 }
 
@@ -224,6 +224,6 @@ fn default_growth_margin_is_applied_by_the_analysis() {
     let mut input = ModeLoadInput::default();
     assert_eq!(input.default_growth_margin(), DEFAULT_GROWTH_MARGIN);
     assert_eq!(DEFAULT_GROWTH_MARGIN, 0.0);
-    input.default_growth_margin = Some(0.2);
+    input.default_growth_margin = Some(Fraction::new(0.2));
     assert_eq!(input.default_growth_margin(), 0.2);
 }

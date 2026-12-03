@@ -2,6 +2,7 @@ use super::*;
 use crate::thermal::network::tests::node;
 use crate::thermal::network::{Compiled, ThermalConductiveLink, ThermalLoad, ThermalNetwork};
 use sat_astro::math::{Quat, Vec3};
+use sat_units::typed::Fraction;
 
 fn frame(id: &str, c: [f64; 3], size: [f64; 3]) -> InterferenceBox {
     InterferenceBox {
@@ -88,7 +89,7 @@ fn loads_are_spread_by_area() {
             power: Qty::from_raw(3.0),
             count: 3,
             rf_output: None,
-            heat_fraction: Some(1.0),
+            heat_fraction: Some(Fraction::new(1.0)),
         }])
         .unwrap();
     assert!(q[..6].iter().all(|x| (x - 1.5).abs() < 1e-12));

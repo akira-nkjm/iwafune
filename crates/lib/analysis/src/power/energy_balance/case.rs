@@ -146,7 +146,7 @@ pub(super) fn balance(
         )
     };
     checks.extend(verdicts(
-        ctx.battery.dod_limit,
+        ctx.battery.dod_limit.value(),
         &Judged {
             max_dod: 1.0 - min_soc,
             margin,

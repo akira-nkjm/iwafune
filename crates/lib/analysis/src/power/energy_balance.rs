@@ -327,8 +327,8 @@ impl Context<'_> {
         EnergyBalanceOutput {
             life: self.input.life(),
             mode_loads,
-            dod_limit: Fraction::new(self.battery.dod_limit),
-            min_allowed_soc: Fraction::new(1.0 - self.battery.dod_limit),
+            dod_limit: self.battery.dod_limit,
+            min_allowed_soc: Fraction::new(1.0 - self.battery.dod_limit.value()),
             period: Qty::from_raw(self.period_s()),
             condition: super::RunCondition::of(&self.input.timeline),
             complete_orbits: self.ranges.len(),

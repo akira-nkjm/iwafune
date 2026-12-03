@@ -15,9 +15,9 @@ use sat_astro::timeline::TimelineSpec;
 /// 日照も蝕も同じ負荷（100 W）にして、蝕の長さの違いが負荷の違いに混ざらないようにする。
 fn flat_load(mut i: SizingInput) -> SizingInput {
     i.loads.modes[0].eclipse = vec![assignment("on")];
-    i.options.sunlit_efficiency = Some(1.0);
-    i.options.eclipse_efficiency = Some(0.81);
-    i.options.battery_efficiency = Some(0.9);
+    i.options.sunlit_efficiency = Some(Fraction::new(1.0));
+    i.options.eclipse_efficiency = Some(Fraction::new(0.81));
+    i.options.battery_efficiency = Some(Fraction::new(0.9));
     i
 }
 

@@ -12,9 +12,10 @@ pub(super) fn smad_requirements(
 ) -> Result<(f64, f64, f64), AnalysisError> {
     ensure_positive("Sunlit time", td)?;
     ensure_non_negative("Eclipse time", te)?;
-    let generation = (pe * te / u.eclipse_efficiency + pd * td / u.sunlit_efficiency) / td;
+    let generation =
+        (pe * te / u.eclipse_efficiency.value() + pd * td / u.sunlit_efficiency.value()) / td;
     let area = generation / density;
-    let capacity = pe * te / (u.dod_max.value() * u.battery_efficiency);
+    let capacity = pe * te / (u.dod_max.value() * u.battery_efficiency.value());
     ensure_non_negative("Required generation", generation)?;
     ensure_non_negative("Required area", area)?;
     ensure_non_negative("Required capacity", capacity)?;
@@ -59,15 +60,17 @@ pub(super) fn used(
     let annual = o.annual_degradation.unwrap_or(0.0);
     ensure_fraction("Annual degradation rate", annual)?;
     let u = SizingUsed {
-        sunlit_efficiency: o.sunlit_eff(),
-        eclipse_efficiency: o.eclipse_eff(),
-        battery_efficiency: o.battery_efficiency.unwrap_or(battery.discharge_eff()),
+        sunlit_efficiency: Fraction::new(o.sunlit_eff()),
+        eclipse_efficiency: Fraction::new(o.eclipse_eff()),
+        battery_efficiency: o
+            .battery_efficiency
+            .unwrap_or(Fraction::new(battery.discharge_eff())),
         annual_degradation: annual,
         inherent_degradation: o.inherent_degradation.unwrap_or(1.0),
         lifetime_years,
         lifetime_source,
-        life_factor: (1.0 - annual).powf(lifetime_years),
-        dod_max: Fraction::new(battery.dod_limit),
+        life_factor: Fraction::new((1.0 - annual).powf(lifetime_years)),
+        dod_max: battery.dod_limit,
         battery_strings: o.battery_strings.unwrap_or(1),
         sun_distance: distance,
         sun_distance_source,
@@ -77,8 +80,8 @@ pub(super) fn used(
             .panels
             .iter()
             .map(|p| SolarPanel {
-                packing_factor: Some(p.packing()),
-                eol_factor: Some(p.eol()),
+                packing_factor: Some(Fraction::new(p.packing())),
+                eol_factor: Some(Fraction::new(p.eol())),
                 ..p.clone()
             })
             .collect(),
@@ -113,9 +116,9 @@ fn sun_distance_used(
 
 fn validate_used(u: &SizingUsed) -> Result<(), AnalysisError> {
     for (name, v) in [
-        ("Sunlit path efficiency", u.sunlit_efficiency),
-        ("Eclipse path efficiency", u.eclipse_efficiency),
-        ("Battery efficiency", u.battery_efficiency),
+        ("Sunlit path efficiency", u.sunlit_efficiency.value()),
+        ("Eclipse path efficiency", u.eclipse_efficiency.value()),
+        ("Battery efficiency", u.battery_efficiency.value()),
         ("Inherent degradation", u.inherent_degradation),
         ("Allowed DoD", u.dod_max.value()),
     ] {
@@ -221,7 +224,7 @@ pub(super) fn strings(
     }
     ensure_positive("Cell voltage", v.value())?;
     ensure_positive("Cell current", i.value())?;
-    let eol = first.eol() * u.life_factor * u.inherent_degradation * incidence;
+    let eol = first.eol() * u.life_factor.value() * u.inherent_degradation * incidence;
     let current = watts / bus.value();
     let series = (bus.value() / v.value()).ceil();
     let parallel = (current / (i.value() * eol)).ceil();

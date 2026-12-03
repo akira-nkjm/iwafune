@@ -9,9 +9,9 @@ use crate::spec::Verdict;
 
 /// SMAD の経路の効率を電力収支のモデル（変換効率 1・充放電効率 0.9）に揃える: Xd = 1、Xe = 1·0.9·0.9、Xbattery = 0.9。
 fn matched(mut i: SizingInput) -> SizingInput {
-    i.options.sunlit_efficiency = Some(1.0);
-    i.options.eclipse_efficiency = Some(0.81);
-    i.options.battery_efficiency = Some(0.9);
+    i.options.sunlit_efficiency = Some(Fraction::new(1.0));
+    i.options.eclipse_efficiency = Some(Fraction::new(0.81));
+    i.options.battery_efficiency = Some(Fraction::new(0.9));
     i
 }
 
