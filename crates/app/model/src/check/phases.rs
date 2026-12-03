@@ -5,7 +5,7 @@
 //! `modes`（空でなければ）に無ければ警告する。
 
 use super::Ctx;
-use super::settings::{check_orbit, phase_orbit_scope};
+use super::settings::{check_orbit, phase_law_scope, phase_orbit_scope};
 use super::system::check_dim;
 use crate::design::settings_view::entries_under;
 use crate::design::{Case, EntityKey, Phase};
@@ -56,7 +56,8 @@ fn check_mode_refs(ctx: &mut Ctx, phase: &Phase, entity: &EntityKey) {
             );
         }
     }
-    for mode in phase.law.keys() {
+    for (mode, law) in &phase.law {
+        super::laws::check_law(&mut phase_law_scope(ctx, id, mode), &[], law);
         if !design.modes.contains_key(mode.as_str()) {
             let field = format!("law.{mode}");
             ctx.error(

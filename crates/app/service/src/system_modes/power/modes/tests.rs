@@ -89,6 +89,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
             AttitudeLaw::SunPointing {
                 axis: Vec3::Z,
                 secondary: Vec3::X,
+                reference: None,
             },
             Qty::from_raw(20.0),
             Qty::from_raw(10.0),

@@ -713,7 +713,8 @@ start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }   # op
   a `timing` warning is added to the case's `checks`. A fixed start that is outside the mode's own `when` also warns. `when`/`start` on a mode with no `max_duration` is a check warning (`mode.timing_unused`).
 - `fune mode timing <mode> --when sunlit --start eclipse_exit --offset "5 min"` (no flags removes it; `SetModeTiming`). Dimension and spelling are checked like other settings.
 
-Attitude laws are about the central body: `nadir_pointing` points `axis` at the central body (the generic meaning, whatever the body) and `inertial` fixes the attitude.
+Attitude laws are about the central body unless they name a body: `nadir_pointing` points `axis` at the central body (the generic meaning, whatever the body), `body_pointing` points `axis` at the body `target` (for example the Earth from a lunar orbit) and `inertial` fixes the attitude.
+The keys of `[law.<mode>]` are `law`, `target` (`body_pointing`), `axis`, `secondary` (`along_track` for `nadir_pointing`), `secondary_reference` (`sun`, `orbit_normal`, `velocity` or `body`), `secondary_target` (the body when the reference is `body`) and `orientation` (`inertial`); bodies use the names of the orbit's `central`. Without `secondary_reference` each law keeps its original reference (the orbit normal for `sun_pointing`, the velocity for `nadir_pointing` and `body_pointing`), so existing files do not change. Misplaced keys and a reference at the same body as the primary axis are `setting.law_key` warnings, and a missing `target` is a missing input. See `docs/analyses/aocs.md`.
 With the Sun as the central body, `sun_pointing` and `nadir_pointing` therefore point the same way (toward the Sun), and `nadir_body` of the thermal image's orbit data is the Sun direction as well.
 
 When an analysis case specifies a `mode`, that mode's `[law.<mode>]` is required, and the attitude law of a different mode is not substituted.

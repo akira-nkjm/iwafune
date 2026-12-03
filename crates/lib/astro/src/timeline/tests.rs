@@ -27,6 +27,7 @@ fn spec(shadow: ShadowModel) -> TimelineSpec {
         attitude: AttitudeLaw::SunPointing {
             axis: Vec3::Z,
             secondary: Vec3::Y,
+            reference: None,
         },
         shadow,
     }
@@ -270,6 +271,7 @@ fn earth_moon_l1_is_in_the_earth_umbra_during_a_total_lunar_eclipse() {
         AttitudeLaw::SunPointing {
             axis: Vec3::Z,
             secondary: Vec3::Y,
+            reference: None,
         },
         Qty::from_raw(0.0),
         Qty::from_raw(60.0),
@@ -300,6 +302,7 @@ fn lunar_sunlit(start: &str, hours: f64) -> Vec<f64> {
         AttitudeLaw::SunPointing {
             axis: Vec3::Z,
             secondary: Vec3::Y,
+            reference: None,
         },
         Qty::from_raw(hours * 3600.0),
         Qty::from_raw(30.0),

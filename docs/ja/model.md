@@ -708,7 +708,8 @@ start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }   # op
   ケースの `checks` に `timing` の警告が付きます。モード自身の `when` の外にある固定の始まりも警告されます。`max_duration` を持たないモードの `when`/`start` は check の警告（`mode.timing_unused`）です。
 - `fune mode timing <mode> --when sunlit --start eclipse_exit --offset "5 min"`（フラグを付けなければ削除します。`SetModeTiming`）。次元と綴りはほかの設定と同じく検査されます。
 
-姿勢則は中心天体に対するものです。`nadir_pointing` は `axis` を中心天体に向け（どの天体でも一般の意味）、`inertial` は姿勢を固定します。
+姿勢則は、天体を指定しなければ中心天体に対するものです。`nadir_pointing` は `axis` を中心天体に向け（どの天体でも一般の意味）、`body_pointing` は `axis` を天体 `target` に向け（たとえば月周回機から地球）、`inertial` は姿勢を固定します。
+`[law.<mode>]` のキーは `law`、`target`（`body_pointing`）、`axis`、`secondary`（`nadir_pointing` は `along_track`）、`secondary_reference`（`sun`、`orbit_normal`、`velocity`、`body`）、`secondary_target`（基準が `body` のときの天体）、`orientation`（`inertial`）です。天体は軌道の `central` と同じ名前を使います。`secondary_reference` を省略すると各姿勢則は従来の基準（`sun_pointing` は軌道面法線、`nadir_pointing` と `body_pointing` は速度方向）のままなので、既存のファイルは変わりません。種類に合わないキーや主軸と同じ天体を指す基準は警告（`setting.law_key`）、`target` が無いときは不足入力です。`docs/ja/analyses/aocs.md` を参照してください。
 太陽が中心天体のとき、`sun_pointing` と `nadir_pointing` は同じ方向（太陽の方）を向き、熱画像の軌道データの `nadir_body` も太陽の方向です。
 
 解析ケースが `mode` を指定したときは、そのモードの `[law.<mode>]` が必要で、別のモードの姿勢則は代わりに使いません。

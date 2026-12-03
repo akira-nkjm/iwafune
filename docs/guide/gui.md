@@ -255,7 +255,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 | Thermal image | Thermal | Parts coloured by the temperature of their node in 3D, with a source choice (worst across all cases, a steady case, or a transient at a chosen time), playback and a colour scale. An orbit diagram shows the Sun side |
 | Couplings and surfaces | Thermal | The conduction and radiation couplings between nodes, the outer-surface coatings and the coatings table. Typing a value writes an override. The effect on node temperatures is shown before you save |
 | Analysis results | Thermal | One card per analysis with its verdicts, values and tables (the other subsystems show these in the Overview) |
-| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. AOCS shows the attitude law of each mode and the devices |
+| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. AOCS shows the attitude law of each mode (its kind, the body it points at, the axes and the secondary reference are chosen from lists in the edit popover) and the devices |
 | Time series | All | Graphs of the time-series analyses. They appear when such an analysis has run |
 | Settings | All | The settings of the subsystem, with the file they are in. Values are editable in place. Below the table, a collapsible block per analysis shows the input that was passed to it |
 

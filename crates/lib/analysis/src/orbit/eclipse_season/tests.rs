@@ -282,6 +282,7 @@ fn season_events_agree_with_the_timeline() {
         AttitudeLaw::SunPointing {
             axis: Vec3::Z,
             secondary: Vec3::Y,
+            reference: None,
         },
         Qty::from_raw(year),
         Qty::from_raw(60.0),

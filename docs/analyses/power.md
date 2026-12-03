@@ -31,13 +31,14 @@ flowchart LR
 
 Panel normals are given in the frame of their part and rotated into the spacecraft body frame by the selected configuration. An attitude law gives the rotation from the body frame to the inertial frame (ECI) at each sample. The Sun direction in the body frame, $\hat{\mathbf s}$, is the inertial Sun direction rotated back by it.
 
-The laws are read from `analysis.aocs.law.<mode>`, and a phase's `[law.<mode>]` replaces the design entry for that mode. Three kinds exist.
+The laws are read from `analysis.aocs.law.<mode>`, and a phase's `[law.<mode>]` replaces the design entry for that mode. Four kinds exist.
 
 - `sun_pointing` aligns the body axis `axis` with the Sun and the secondary axis `secondary` with the orbit normal (the velocity direction if the two are nearly parallel).
 - `nadir_pointing` aligns `axis` with the direction to the central body and `along_track` with the velocity.
+- `body_pointing` aligns `axis` with the direction to the body `target` (for example the Earth, for a lunar orbiter) and `secondary` with the velocity.
 - `inertial` holds a fixed quaternion `orientation`.
 
-The primary axis is aligned exactly and the secondary as closely as that allows. Without further input the primary axis is +Z, the secondary axis is +X, and the inertial quaternion is the identity. If no mode is named and the design does not hold exactly one law, the law is reported as a missing input.
+The primary axis is aligned exactly and the secondary as closely as that allows. The direction the secondary axis is brought to can be chosen with `secondary_reference` (the Sun, the orbit normal, the velocity or a body); see [AOCS: attitude laws](aocs.md#attitude-laws). Without further input the primary axis is +Z, the secondary axis is +X, and the inertial quaternion is the identity. If no mode is named and the design does not hold exactly one law, the law is reported as a missing input.
 
 ### Beta angle
 

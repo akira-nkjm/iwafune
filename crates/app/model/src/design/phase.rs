@@ -5,7 +5,7 @@
 //! 射影はそのケースの間だけ設計の軌道・姿勢則の代わりにフェーズの値を使う（`fune_projection::Context::orbit_settings`・
 //! `Context::attitude_law`）。serde の形がそのままファイルの形（`id` はファイル名から決まるので書かない）。
 
-use super::analysis::AttitudeLawSetting;
+use super::attitude_law::AttitudeLawSetting;
 use super::conditions::OrbitSettings;
 use super::configuration::Configuration;
 use super::mode::Mode;
