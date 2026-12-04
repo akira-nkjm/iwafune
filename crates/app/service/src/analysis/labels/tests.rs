@@ -66,3 +66,35 @@ fn values_are_looked_up_by_type_and_spelling() {
     assert_eq!(l.label, "解析期間");
     assert!(m.label.contains("全期間の平均") && m.label_en.contains("whole span"));
 }
+
+/// 中心天体の縁の表示名は軌道の中心天体に従う（地球周回は従来の名前のまま。鍵は `earth_limb` のまま）。
+#[test]
+fn the_limb_is_named_after_the_central_body() {
+    let earth = value_label("SensorFovTarget", "earth_limb").unwrap();
+    assert_eq!(
+        (earth.label.as_str(), earth.label_en.as_str()),
+        ("地球の縁", "Earth limb")
+    );
+    let same = value_label_about("SensorFovTarget", "earth_limb", CentralBody::Earth).unwrap();
+    assert_eq!(same, earth);
+    let moon = value_label_about("SensorFovTarget", "earth_limb", CentralBody::Moon).unwrap();
+    assert_eq!(
+        (moon.label.as_str(), moon.label_en.as_str()),
+        ("月の縁", "Moon limb")
+    );
+    let mars = value_label_about("SensorFovTarget", "earth_limb", CentralBody::Mars).unwrap();
+    assert_eq!(mars.label_en, "Mars limb");
+    // 時系列の名前も同じ
+    let a = channel_label_about(ChannelKind::EarthLimbAngle, Some("STT"), CentralBody::Moon);
+    assert_eq!(a.label, "STT と月の縁のなす角");
+    assert_eq!(a.label_en, "Angle from STT to the moon limb");
+    assert_eq!(
+        channel_label(ChannelKind::EarthLimbAngle, Some("STT")).label_en,
+        "Angle from STT to the earth limb"
+    );
+    // 縁以外の天体の名前は中心天体で変わらない
+    assert_eq!(
+        value_label_about("SensorFovTarget", "sun", CentralBody::Moon),
+        value_label("SensorFovTarget", "sun")
+    );
+}

@@ -383,8 +383,9 @@ min          = 0.0
 section      = "aocs"
 
 [exclusion_moon]
-label        = "月の禁止角"
-label_en     = "Moon exclusion angle"
+label        = "ほかの明るい天体の禁止角（月など）"
+label_en     = "Other bright body exclusion angle (Moon, etc.)"
+description  = "太陽と中心天体の縁以外の明るい天体への禁止角。地球周回では月、月周回では地球に使う（属性の名前は従来どおり）"
 type         = "scalar"
 dimension    = "Angle"
 units        = ["deg", "rad"]

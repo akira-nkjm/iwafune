@@ -56,7 +56,7 @@
 
 標準のリンク方程式です（Friis, 1946）。損失は設計が与える固定値で、解析は計算しません。
 
-**距離。** 地球周回では、仰角 $e$ での斜距離を使います。最遠はマスク仰角、最近は天頂（$d=h$）です。月や惑星を回る軌道では、地球中心から衛星までの距離を期間内でサンプルし、最大と最小を使います。
+**距離。** 地球周回では、仰角 $e$ での斜距離を使います。最遠はマスク仰角、最近は天頂（$d=h$）です。月を回る軌道では、局から衛星までの距離を期間内でサンプルします。使うのは衛星が局から見えるサンプル（仰角がマスク以上で、見通しが月にさえぎられない。`comm.visibility` と同じ）だけで、その最大と最小を使います。期間はミッション期間（無ければ 1 年）、刻みは次の地球中心の距離と同じです。期間中に一度も衛星が見えない局は接触がないので、その局の回線は地球中心の距離に戻ります（結果の `distance_model` が示します）。惑星や太陽を回る軌道と、高度を持たない軌道（状態ベクトル、ラグランジュ点）では、地球中心から衛星までの距離を期間内でサンプルし、最大と最小を使います。
 
 ```math
 d(e)=\sqrt{(R_\mathrm{b}+h)^2-R_\mathrm{b}^2\cos^2 e}-R_\mathrm{b}\sin e,\qquad h=a-R_\mathrm{b}
@@ -95,6 +95,7 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 | 出力 | 単位 | 意味 |
 |---|---|---|
 | `slant_range`, `range_min` | m | 最遠と最近の距離 |
+| `distance_model` | — | `earth_orbit`（斜距離）、`station_to_body`（月周回。見えている間の局からの距離）、`earth_to_body`（地球中心） |
 | `eirp_dbw`, `fspl_db`, `extra_loss_db`, `g_over_t_dbk` | dBW, dB, dB, dB/K | $I$, $L_\mathrm{fs}$, $L_\mathrm{extra}$, $\Gamma$ |
 | `c_over_n0_dbhz`, `eb_n0_db`, `margin_db` | dBHz, dB, dB | $N$, $Q$, $M$ |
 | `max_data_rate`, `light_time` | bit/s, s | $R_\mathrm{max}$ と片道の光の伝搬時間 $d/c$ |
@@ -126,13 +127,14 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 ### 限界
 
 - 斜距離は平均高度と 1 つのマスク角で求めます。離心率と地球の扁平は見ません。
-- 地球周回以外の距離は、局ではなく地球の中心までです。極値はサンプルの極値です。
+- 月を回る軌道の距離は、衛星が見えている間の局からの距離です。地球中心までの距離との差は最大で地球の半径 6378 km で、月までの 356 000〜407 000 km に対して、自由空間損失で最大 20 log10(1 + 6378/356 000) = 0.15 dB です。惑星や太陽を回る軌道と、高度を持たない軌道では、距離は今も地球の中心までです（火星より遠くでは差が 0.01 % 以下）。極値はサンプルの極値で、刻みが真の最大を取りこぼす量は軌道半径の小さな割合です（100 km の月周回、1 年の刻みで約 70 km、距離の 0.02 %）。
+- 距離は 1 日のパスではなく期間全体で、衛星が見えるサンプルについて取るので、最悪値は期間中で最も遠い見える時刻です。`comm.data_throughput` は今も地球中心の距離で成立を判定します。
 - 周波数は送受信機の属性で設定します。
 - 大気や降雨の変動、アンテナの追尾、干渉、太陽付近での雑音の上昇は対象外です。
 
 ### 検証とソース
 
-`comm_link_rate.rs` は同じ送受信機の回線で、レート比による余裕の差を手計算と比べます。手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
+`comm_link_rate.rs` は同じ送受信機の回線で、レート比による余裕の差を手計算と比べます。手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。`link_budget/station_range_tests.rs` は、月周回の回線の距離が最大の距離の時刻での局から衛星までの距離に等しいこと（地球中心の距離との差は地球の半径以内）、自由空間損失が地球中心の値と 0.17 dB 未満しか違わないこと、月が一度も見えない局が戻ることを確かめます。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
 
 ## comm.visibility 地上局の可視
 
@@ -205,12 +207,13 @@ m_\mathrm{occ}=\frac{d_\mathrm{seg}-R_\mathrm{b}}{d_\mathrm{b}}
 ### 限界
 
 - 屈折、地形、マスク以外の水平線の遮蔽はモデル化していません。
+- 月周回では、パスは月がマスクより上にある窓（地球の自転による 1 日 1 回の窓）を、局から見て衛星が月の裏にある空白で切ったものです。軌道面が地球の方向を含む極軌道では、1 周のうち隠れる部分は $2\arcsin(R_\mathrm{M}/r)/2\pi$ で、高度 100 km では 39.4 % です。局が地球の中心から離れていること、地球の自転、月の動きで、各境は数度ずれます。
 - サンプルの水準がすべてマスクより下で、局所最大もない短いパスは、見落とすことがあります。探索の許容は補間した軌道に対するもので、伝播の誤差は含みません。
 - 窓は 1 日です。軌道が繰り返さない限り、パスも繰り返しません。1 日が地上軌跡の繰り返し周期を代表するとは限りません。
 
 ### 検証とソース
 
-`ground/tests.rs` の `equatorial_passes_match_closed_form` は赤道のパスを閉じた式と比べ、`visibility.rs` の `gaps_include_edges` と `combined_does_not_double_count` は空白の規則と結合を手計算で確かめます。実装は[可視](../../../crates/lib/analysis/src/comm/visibility.rs)、[パスの集計](../../../crates/lib/analysis/src/comm/passes.rs)、[地上の幾何と探索](../../../crates/lib/astro/src/ground.rs)です。
+`ground/tests.rs` の `equatorial_passes_match_closed_form` は赤道のパスを閉じた式と比べ、`lunar_orbiter_passes_follow_the_moon_and_are_cut_behind_it` と `lunar_orbiter_is_never_seen_while_the_moon_is_below_the_horizon` は月周回を月の仰角と隠れる割合に対して確かめ（見える割合 60.5 %、手計算 60.6 %）、`station_range_is_the_distance_from_the_station_while_visible` は距離の範囲を別の手順の数え上げと比べ、`visibility.rs` の `gaps_include_edges` と `combined_does_not_double_count` は空白の規則と結合を手計算で確かめます。実装は[可視](../../../crates/lib/analysis/src/comm/visibility.rs)、[パスの集計](../../../crates/lib/analysis/src/comm/passes.rs)、[地上の幾何と探索](../../../crates/lib/astro/src/ground.rs)です。
 
 ## comm.data_throughput ダウンリンクの送信可能量と未送信データ
 

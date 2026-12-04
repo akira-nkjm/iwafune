@@ -217,3 +217,19 @@ fn mars_orbit_checks_only_sun_and_limb() {
             .all(|c| !c.key.ends_with(":moon") && !c.key.ends_with(":earth"))
     );
 }
+
+/// 出力は、地球以外を回る軌道のときだけ中心天体を書く（地球周回の出力は従来と同じ。表示名が天体に合うように使われる）。
+#[test]
+fn the_output_names_a_central_body_only_away_from_the_earth() {
+    let run = |central| {
+        SensorFov::run(&SensorFovInput {
+            timeline: inertial_timeline(central, 0.5, 0.0, 60.0),
+            sensors: vec![sensor("S", Vec3::X)],
+        })
+        .unwrap()
+    };
+    assert_eq!(run(CentralBody::Earth).central, None);
+    assert_eq!(run(CentralBody::Moon).central, Some(CentralBody::Moon));
+    let json = serde_json::to_value(run(CentralBody::Earth)).unwrap();
+    assert!(json.get("central").is_none());
+}

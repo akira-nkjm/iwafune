@@ -148,6 +148,10 @@ pub struct SensorFovOutput {
     /// 時系列: `<センサ>:<天体>`（視線とのなす角。天体は `sun`・`earth_limb`・`moon`・`earth` のうち軌道が調べるもの）
     pub series: Series,
     pub checks: Vec<Check>,
+    /// 軌道の中心天体（地球以外のときだけ。中心天体の縁の表示名が天体に合うように、表示を作る側が使う。地球周回の出力は従来と同じ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub central: Option<CentralBody>,
 }
 
 /// センサ 1 つの結果。
@@ -222,6 +226,7 @@ impl Analysis for SensorFov {
             sensors,
             series,
             checks,
+            central: (central != CentralBody::Earth).then_some(central),
         })
     }
 }
@@ -237,7 +242,7 @@ fn validate(s: &SensorFovSensor) -> Result<(), AnalysisError> {
         ("FoV half angle", s.fov_half_angle),
         ("Sun exclusion angle", s.exclusion_sun),
         ("Earth exclusion angle", s.exclusion_earth),
-        ("Moon exclusion angle", s.exclusion_moon),
+        ("Other bright body exclusion angle", s.exclusion_moon),
     ];
     for (what, a) in angles {
         if let Some(a) = a {
