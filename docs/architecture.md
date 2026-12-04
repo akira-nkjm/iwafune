@@ -246,7 +246,7 @@ Missing input is not an error, so both analyses and budgets return 200 with `mis
 `fune check` exits with 1 if there is an error (also for warnings with `--deny-warnings`).
 
 The exit code of the `fune` executable follows one convention: 0 is success; 1 is "the design or the result fails" (check errors, and for reads that judge a result: a missing input, a failed run or a violation verdict) or an internal error; 2 is invalid input or not found (an error that is not a service error, such as an unreadable file passed to `--ops`, also exits with 2); 3 is a conflict.
-Warnings never fail. The determination of "the result fails" is a service function, so that `--json` and the table agree and HTTP can show the same verdicts: `analysis::fails` (`fune analyze`: the run is not `ok`, or a check is a violation), `budget::failure::fails` (`fune budget`), `system_modes::fails` (`fune mode view`) and `requirements::fails` (`fune requirement compliance`).
+Warnings never fail. The determination of "the result fails" is a service function, so that `--json` and the table agree and HTTP can show the same verdicts: `analysis::fails` (`fune analyze`: the run is not `ok`, or a check is a violation), `budget::failure::fails` (`fune budget`, including missing or failed propellant results for mass), `system_modes::fails` (`fune mode view`) and `requirements::fails` (`fune requirement compliance`).
 
 ## 5. Server and Web app
 
@@ -274,7 +274,7 @@ Warnings never fail. The determination of "the result fails" is a service functi
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | Edits (§4.3) |
 | `POST /undo`, `POST /redo`, `GET /history` | Undo and redo the last edit, and the edit history (§2.4) |
 | `POST /parts/{id}` | A part with unsaved edits (`ops`) applied without writing (the same shape as `GET`. `fune part show --ops`) |
-| `POST /parts/{id}/place_body` | Converts a placement in body coordinates into a `Place` relative to the mount target and applies it |
+| `POST /parts/{id}/place_body` | Converts a body-coordinate placement with length units into a `Place` relative to the mount target. If `base_revision` is omitted, uses the calculation snapshot revision. Returns 400 for a non-length unit or 409 on a revision mismatch |
 | `GET /units`, `POST /units/parse`, `/units/format` | The list of units, parsing of input (dimension and SI conversion), display strings of SI values |
 | `GET /analyses`, `POST /analyses/{id}`, `GET`/`POST /budgets/{kind}` | The list and execution of analyses, budgets (§6. The `case` and `ops` of POST specify the analysis case and the draft) |
 | `POST /system_modes/{system}` | The per-subsystem mode view (values, totals and verdicts of power, C&DH, thermal and AOCS; the `ops`, `case`, `analyzed` and `summary` of the request select the draft and the view) |
@@ -387,7 +387,7 @@ Verdicts are produced by the analysis. A `Check` has a key, a label, a verdict (
 The three-level verdict on a margin is decided by `spec::margin_verdict` (the width of the warning is a named constant per analysis), and numbers inside verdict text are written with `spec::quantity_text::<dimension type>` (internally the formatting of sat-units).
 The definition of a ratio margin is only `spec::ratio_margin` (`capability / requirement − 1`).
 Aggregation and verdicts of budgets (mass, power, data volume) are done by `sat_analysis::budget::budget_rollup`.
-The service only lines up parts and analysis results as items and assigns them to the rows of the allocation in `budget/allocation.toml`. The growth margin is decided from the part's maturity and `budget/policy.toml`. The mass budget adds a policy-based harness row when there are no harness records. The data budget uses the stored volume and retention computed by `sat_analysis::cdh::data_budget`. The communication projection reads the data budget's requirement limit for the simulated backlog check.
+The service only lines up parts and analysis results as items and assigns them to the rows of the allocation in `budget/allocation.toml`. It converts written allocations with `Quantity::si_as` in the budget dimension and reports conversion errors. The growth margin is decided from the part's maturity and `budget/policy.toml`. The mass budget adds a policy-based harness row when there are no harness records. The data budget uses the stored volume and retention computed by `sat_analysis::cdh::data_budget`. The communication projection reads the data budget's requirement limit for the simulated backlog check.
 Budgets can also specify an analysis case (the `case` of `POST /budgets/{kind}`, `fune budget --case`). Power is counted with the case's mode, and data volume only with the case's mode.
 Parts that belong to no subsystem and have no explicit allocation to the part are gathered into an "Other" row (the row's `node` is null. The wording is built by the CLI and the Web).
 
@@ -449,7 +449,8 @@ and monthly predictions beyond that). Because it is updated every day, it is put
 - Look-up by date is `fune data space-weather <date> [--activity low|moderate|high]` and `GET /data/space_weather?date=…&activity=…`.
   F10.7 is the previous day's observed value, the 81-day average is the centered average for that day, and Ap is the daily mean of that day (and, if the 3-hour values are complete, also the 3-hour Ap history of NRLMSISE-00).
   Values outside the table's range or blank fall back to the solar activity presets (the long-term values of ECSS-E-ST-10-04C Table 6-3), and the source of each value and the version of the table used
-  (fetch time, SHA-256, and the last day of observation and prediction) are returned. The analysis keeps this version in its result. If F10.7 and Ap are given by hand (`AtmosphereModel::Nrlmsise00`), they take precedence.
+  (fetch time, SHA-256, and the last day of observation and prediction) are returned. If F10.7 and Ap are given by hand (`AtmosphereModel::Nrlmsise00`), they take precedence.
+- For `orbit.decay`, `fune_service::analysis::weather` builds the dated series after applying input patches. It uses the effective epoch and covers the longer of the lifetime integration and station-keeping spans. A patch that sets or clears `dated_weather` takes precedence. The analysis result records the table version when the run uses the generated series.
 
 ### 6.7 Geomagnetic field coefficients (format of the distribution file)
 

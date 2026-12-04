@@ -331,6 +331,8 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune catalog set <ITEM> <PATH> <VALUE>` | 属性かフィールドを書きます: `mass`、`power.on`、`label`、`manufacturer`、`maturity` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | 値の削除、項目の削除（部品が使っている間は拒否されます）、名前の変更、カタログの別のディレクトリへの移動 |
 
+`--body-pos` の単位には `mm` などの長さの単位を指定します。単位を省略すると m になります。位置を計算してから保存するまでに設計が変わると、終了コード 3 を返します。
+
 熱解析の `joint_pose` は、関節に従う外部入力と、書かれた姿勢で扱う熱結合・形状を示します。
 
 部品を追加して、変わるファイルを見てみます。
@@ -550,7 +552,7 @@ requirement.source_missing
 
 末尾の警告は `--source <ID>` を求めています。そのほかのオプションは`--statement-en`、`--label`、`--tolerance`、`--min`/`--max`（範囲）、`--all-cases true|false`、`--cases a,b`、`--input mission_duration` です。`fune requirement set` は要求全体を置き換えます。`fune requirement rm` は要求を削除します。
 
-適合表は判定を集めたものです。違反があると、終了コード 1 で終わります。
+適合表は判定を集めたものです。違反があると、終了コード 1 で終わります。集計対象の部品（電力では集計したモードの部品）が未計上の場合、推薬の入力が不足している場合、または推薬解析が失敗した場合は、違反が確認されていないケースを未検証とし、理由を示します。
 
 ```console
 $ fune requirement compliance
@@ -775,7 +777,11 @@ Use --json for the full result
 
 入力が不足しているとき、実行が失敗したとき、チェックが違反のときは、終了コードが 1 になります。入力が不足していると、コマンドは不足している入力を理由つきで 1 つずつ挙げ、それを直す `fune set` コマンドを示します（[チュートリアルのステップ 11](first-satellite.md#11-解析を実行して不足している入力を埋める)）。
 
+`fune analyze orbit.decay` では、宇宙天気の表が導入されていれば、有効な元期から軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。この列を使った解析では表の版を表示し、JSON では `space_weather` に含めます。`--input` を使う場合は、渡した入力の `dated_weather` に従います。
+
 バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。データバジェットは保持量と保持期間を示します。ハーネスの記録がなく、暫定見積もりの質量が正の場合、質量バジェットはその質量を別の行に示します。
+
+配分の単位を換算できない場合や、次元が合わない場合は、入力エラーです（終了コード 2）。推薬の入力不足や推薬解析の失敗があると、質量バジェットは表でも JSON でも終了コード 1 になります。
 
 ```console
 $ fune budget power

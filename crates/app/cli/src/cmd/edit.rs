@@ -1,10 +1,12 @@
 //! 編集のコマンドの共通部分: Op の列を `fune_service::edit::apply` に渡し、結果（変わったファイル・差分・診断）を表示する。
 //! 名詞ごとの引数 → Op の対応は `nouns`。
 
-use crate::args::EditOpts;
+use crate::args::{EditOpts, PlaceArgs};
 use crate::diag;
 use crate::output::Out;
-use fune_service::dto::{ApplyRequest, ApplyResult, FileChangeKind, HistoryAction, Op};
+use fune_service::dto::{
+    ApplyRequest, ApplyResult, FileChangeKind, HistoryAction, Op, PlaceBodyRequest,
+};
 use fune_service::edit;
 use fune_service::{Workspace, edit::apply};
 use std::path::Path;
@@ -66,6 +68,31 @@ pub fn run_ops(ws: &Workspace, ops: Vec<Op>, e: &EditOpts, out: &Out) -> anyhow:
     };
     let r = apply(ws, &req)?;
     print_apply(&r, out)?;
+    Ok(0)
+}
+
+/// 機体座標での配置を依頼し、結果を表示する。
+pub fn run_body_place(
+    ws: &Workspace,
+    p: &PlaceArgs,
+    position: &str,
+    out: &Out,
+) -> anyhow::Result<u8> {
+    let req = PlaceBodyRequest {
+        position: edit::vector_from_text(position)?,
+        orientation: p
+            .body_rot
+            .as_deref()
+            .map(edit::quaternion_from_text)
+            .transpose()?,
+        configuration: p.configuration.clone(),
+        on: p.on.clone(),
+        point: p.point.clone(),
+        base_revision: p.edit.base_revision.clone(),
+        dry_run: p.edit.dry_run,
+    };
+    let result = edit::place_body(ws, &p.id, &req)?;
+    print_apply(&result, out)?;
     Ok(0)
 }
 
