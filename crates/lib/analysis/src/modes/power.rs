@@ -37,16 +37,23 @@ pub fn power_states(a: &StateAssignment, p: Population<'_>) -> Result<PowerState
     Ok(out)
 }
 
-/// 割り当て `a` で電源の入っている台数（停止状態でない状態に時間割合のある台数の最大。cold の予備機は数えない、
-/// warm の予備機は数える）。電源の状態の読み方の一部なので [`power_states`] と同じくここに置く。
+/// 割り当て `a` で電源の入っている台数: 稼働台（停止状態でない状態に時間割合があれば）と、停止状態でない予備機の和。
+/// 稼働台の duty の状態は時間で入れ替わるので足さず、予備機は同時に通電しているので足す（cold の予備機は停止状態なので数えない）。
+/// 電源の状態の読み方の一部なので [`power_states`] と同じくここに置く。
 pub fn powered_units(a: &StateAssignment, p: Population<'_>) -> Result<u32, AnalysisError> {
-    let mut units = 0;
-    for (state, fraction, count) in counted_states(a, p)? {
-        if fraction > 0.0 && state != OFF_STATE {
-            units = units.max(count);
-        }
-    }
-    Ok(units)
+    let states = counted_states(a, p)?;
+    // `counted_states` は稼働台の duty の状態を先に、予備機を後ろに並べる
+    let duty = a.fractions()?.len().min(states.len());
+    let powered =
+        |(state, fraction, _): &&(String, f64, u32)| *fraction > 0.0 && state != OFF_STATE;
+    let active = states[..duty]
+        .iter()
+        .filter(powered)
+        .map(|s| s.2)
+        .max()
+        .unwrap_or(0);
+    let spares: u32 = states[duty..].iter().filter(powered).map(|s| s.2).sum();
+    Ok(active + spares)
 }
 
 #[cfg(test)]
@@ -105,6 +112,15 @@ mod tests {
         assert_eq!(powered_units(&assign("on", &[], Some(1)), cold).unwrap(), 1);
         assert_eq!(powered_units(&assign("on", &[], None), cold).unwrap(), 2);
         assert_eq!(powered_units(&assign("off", &[], None), cold).unwrap(), 0);
+        // warm: 稼働 1 台と、予備状態（on）で通電している予備 2 台で 3 台。稼働台の duty（off と on）は足さない
+        let warm = population(3, Redundancy::Warm, &states);
+        let mut spare_on = assign("off", &[("on", 0.5)], Some(1));
+        spare_on.spare_state = Some("on".to_owned());
+        assert_eq!(powered_units(&spare_on, warm).unwrap(), 3);
+        // 予備状態が off なら稼働台だけ
+        let mut spare_off = assign("on", &[], Some(1));
+        spare_off.spare_state = Some("off".to_owned());
+        assert_eq!(powered_units(&spare_off, warm).unwrap(), 1);
         let none = population(0, Redundancy::None, &states);
         assert!(read(assign("on", &[], None), none).is_unknown());
     }
