@@ -252,7 +252,9 @@ fn solve_case(
     margin: &ThermalMarginUsed,
 ) -> Result<ThermalSteadyCaseResult, AnalysisError> {
     let heat = exposure_heat(net, &case.environment, &case.exposure)?;
-    let absorbed = heat.q;
+    let absorbed = heat.q.clone();
+    let solver = heat.network(net);
+    let net = &*solver;
     let mut internal = net.loads(&case.loads)?;
     let q: Vec<f64> = absorbed.iter().zip(&internal).map(|(a, b)| a + b).collect();
     let modes = [case.mode_loads.as_ref().map(|l| &l.mode)];

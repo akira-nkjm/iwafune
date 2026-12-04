@@ -24,6 +24,7 @@ mod mount_contact;
 mod mounts;
 mod newton;
 mod ranges;
+mod space;
 mod subdivide;
 mod surface;
 mod view_factors;
@@ -184,7 +185,7 @@ pub(crate) struct Surface {
     pub normal: Vec3,
     pub alpha: f64,
     pub eps: f64,
-    /// ほかの部品に覆われていない割合（1 = 覆われていない）。覆われた面積は、アルベド・惑星の赤外の入熱と宇宙への放射をやめる
+    /// 書かれた姿勢での、ほかの部品に覆われていない割合（1 = 覆われていない。関節の姿勢ごとの値は `Surface::exposed_in`）。覆われた面積は、アルベド・惑星の赤外の入熱と宇宙への放射をやめる
     /// （直達日射は日照割合が覆いを含む）。影を数えないとき（覆いを調べないとき）は 1
     pub exposed: f64,
     /// 入力の外面（`ThermalNetwork::surfaces`）の添字。板を升に分けると 1 つの外面が升ごとの複数の `Surface` になる
@@ -206,7 +207,7 @@ pub(crate) struct Compiled {
     /// (i, j, σ·R [W/K⁴])
     pub rad: Vec<(usize, usize, f64)>,
     pub surfaces: Vec<Surface>,
-    /// 節点ごとの宇宙への放射係数 Σ ε σ A [W/K⁴]
+    /// 書かれた姿勢での、節点ごとの宇宙への放射係数 Σ ε σ A · 開いている割合 [W/K⁴]（関節の姿勢ごとの値は `Compiled::space_at`）
     pub space: Vec<f64>,
     /// 使う結合の一覧（出力に載せる）
     pub couplings: ThermalCouplings,
@@ -347,34 +348,9 @@ impl Compiled {
         Ok(q)
     }
 
-    /// 節点ごとの正味の熱流入 [W]。`q` は外部入熱と内部発熱の和。
+    /// 節点ごとの正味の熱流入 [W]。`q` は外部入熱と内部発熱の和。宇宙への放射は書かれた姿勢の係数 `space`。
     pub fn net_heat(&self, t: &[f64], q: &[f64], space_k: f64) -> Vec<f64> {
-        let t_space4 = space_k.powi(4);
-        let mut f: Vec<f64> = (0..self.len())
-            .map(|i| q[i] - self.space[i] * (t[i].powi(4) - t_space4))
-            .collect();
-        for &(i, j, g) in &self.cond {
-            let flow = g * (t[j] - t[i]);
-            f[i] += flow;
-            f[j] -= flow;
-        }
-        for &(i, j, sr) in &self.rad {
-            let flow = sr * (t[j].powi(4) - t[i].powi(4));
-            f[i] += flow;
-            f[j] -= flow;
-        }
-        f
-    }
-
-    /// 温度の時間微分 [K/s]（境界節点は 0）。`sat_astro::ode` に渡す。
-    pub fn derivative(&self, t: &[f64], q: &[f64], space_k: f64) -> Vec<f64> {
-        let f = self.net_heat(t, q, space_k);
-        (0..self.len())
-            .map(|i| match self.fixed[i] {
-                Some(_) => 0.0,
-                None => f[i] / self.capacity[i],
-            })
-            .collect()
+        self.net_heat_with(&self.space, t, q, space_k)
     }
 }
 

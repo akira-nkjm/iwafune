@@ -138,7 +138,9 @@ fn demo_kpis_match_the_worked_examples() {
                 // （電池のヒータの平均の電力は 932 → 938 mW と増えるのに、最後の 1 周のデューティは減る。サーモスタットの閾値に近い量なので、
                 // 入る時間の割合は温度の小さな差で動く。法線の向きだけでこの値が決まる）
                 (KpiKey::TransientMaxTemperature, "46.4 °C"),
-                (KpiKey::TransientMaxHeaterDuty, "25.9 %"),
+                // #546 覆いと向き合う面が関節の姿勢に従う: 最後の 1 周のデューティ 0.2592 → 0.2584（パドルのセルが別の角度で `PANEL_PY` の真上に重なり、
+                // 本体のパネルへの吸収と放射が減る）。最高温度は 46.4 °C のまま
+                (KpiKey::TransientMaxHeaterDuty, "25.8 %"),
             ],
         ),
         (

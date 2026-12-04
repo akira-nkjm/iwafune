@@ -4,7 +4,7 @@ use super::phases::Phases;
 use super::{ThermalInitial, ThermalTransientInput};
 use crate::spec::AnalysisError;
 use crate::thermal::network::{Compiled, HeaterSpec, INITIAL_GUESS_K};
-use crate::thermal::orbit_heat::mean_absorbed;
+use crate::thermal::orbit_heat::mean_heat;
 use sat_astro::timeline::TimelineSpec;
 
 /// 初期温度 [K]（節点の順。固定温度の節点はその温度）。
@@ -28,12 +28,19 @@ pub(super) fn initial(
             t
         }
         ThermalInitial::OrbitAverageSteady => {
-            let ext = mean_absorbed(net, &input.environment, timeline)?;
-            let q: Vec<f64> = ext.iter().zip(phases.mean()).map(|(a, b)| a + b).collect();
+            let ext = mean_heat(net, &input.environment, timeline)?;
+            let solver = ext.network(net);
+            let q: Vec<f64> = ext
+                .q
+                .iter()
+                .zip(phases.mean())
+                .map(|(a, b)| a + b)
+                .collect();
             let space_k = input.environment.space_temperature().value();
             // ヒータは最初の区間のサーモスタットで、下側の設定温度に保つ電力を出した定常解から始める
             let enabled = phases.enabled_at(0.0);
-            net.solve_steady_heated(&q, space_k, INITIAL_GUESS_K, heaters, enabled)?
+            solver
+                .solve_steady_heated(&q, space_k, INITIAL_GUESS_K, heaters, enabled)?
                 .solution
                 .temps
         }
