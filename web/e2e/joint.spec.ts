@@ -22,6 +22,10 @@ test("a joint is added, edited and removed on the component page", async ({
   project.cli("part", "joint", part, "--rm");
   const before = await projectFiles(project.dir);
   expect(joint()).toBeUndefined();
+  // 外の CLI で設計が進んだので、GUI は読み直す（開いたままの画面は古い revision を持ち、確定前の検査が競合で弾かれる）
+  // （読み込み中の問い合わせを途中で切ると失敗として数えられるので、落ち着くのを待ってから）
+  await page.waitForLoadState("networkidle");
+  await page.reload();
 
   await gui.open(gui.sidebar.getByTestId("nav-components"));
   await gui.main.locator('a[href$="?view=table"]').click();
