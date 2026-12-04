@@ -12,7 +12,11 @@ name: string,
 /**
  * 測地緯度 [deg]、経度 [deg]（東が正）
  */
-latitude_deg: number, longitude_deg: number, altitude: QuantityView, 
+latitude_deg: number, longitude_deg: number, 
+/**
+ * 地球固定座標の位置 [m]。
+ */
+position_ecef_m: [number, number, number], altitude: QuantityView, 
 /**
  * 運用できる最低仰角（可視範囲の描画用に度の数値も持つ）
  */

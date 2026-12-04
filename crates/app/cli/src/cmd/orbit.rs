@@ -22,6 +22,7 @@ fn view(ws: &Workspace, out: &Out) -> Handled {
     print_phases(&v, out);
     print_rotating(&v, out);
     print_marks(&v, out);
+    print_visibility(&v, out);
     Ok(Some(0))
 }
 
@@ -144,6 +145,38 @@ fn print_marks(v: &OrbitView, out: &Out) {
             ]);
         }
         t.print();
+    }
+}
+
+/// 表示した期間での局ごとの可視。
+fn print_visibility(v: &OrbitView, out: &Out) {
+    if v.stations.is_empty() {
+        return;
+    }
+    out.heading("Ground station visibility over sampled spans");
+    let mut table = out.table(&["Phase", "Station", "Intervals", "Total visible"]);
+    for phase in &v.phases {
+        let Some(overlay) = &phase.earth_overlay else {
+            continue;
+        };
+        for station in &overlay.visibility {
+            table.row(vec![
+                C::Text(phase_name(phase)),
+                C::Text(station.station_id.clone()),
+                C::Num(station.intervals.len().to_string()),
+                C::Num(station.total_visible.display.clone()),
+            ]);
+        }
+    }
+    table.print();
+    for phase in &v.phases {
+        if let Some(reason) = phase
+            .earth_overlay
+            .as_ref()
+            .and_then(|o| o.visibility_error.as_deref())
+        {
+            println!("  {}: {reason}", phase_name(phase));
+        }
     }
 }
 

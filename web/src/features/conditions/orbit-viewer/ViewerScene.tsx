@@ -6,6 +6,8 @@ import { SceneShell } from "@/kit/scene3d/SceneShell";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Tone } from "@/lib/tone";
+import type { SurfaceOverlay } from "./overlay-model";
+import { SurfaceFootprint, SurfaceStations } from "./SurfaceOverlays";
 import { type EclipseLine, unit, type Vec3 } from "./view-model";
 
 /** 描く区間 1 つ分の軌道（中心天体の半径を 1 とした座標。J2000 の慣性系で、Z が赤道の法線） */
@@ -35,6 +37,7 @@ export interface ViewerSceneProps {
   bodies?: readonly Vec3[];
   /** 球面の格子線を描くか（既定は描く。回転座標系では軸が天体の自転軸でないので描かない） */
   graticule?: boolean;
+  surface?: SurfaceOverlay;
   home: number;
   zoom: ZoomRequest | null;
   roll: RollRequest | null;
@@ -44,7 +47,7 @@ export interface ViewerSceneProps {
 const GRID_DEG = 30;
 const CIRCLE_POINTS = 96;
 
-/** 球面の格子線（緯線と、極から極への経線）。中心天体の半径を 1 とした座標で、慣性系に固定 */
+/** 球面の格子線（緯線と、極から極への経線）。中心天体の半径を 1 とした座標 */
 function graticule(): Vec3[][] {
   const lines: Vec3[][] = [];
   const turn = (i: number) => (i / CIRCLE_POINTS) * 2 * Math.PI;
@@ -85,7 +88,7 @@ const PLANE_RATIO = 1.1;
 /**
  * 軌道の 3D 図: 中心天体（球と格子線）・赤道面・描く区間の軌道（蝕の区間は軌道の上に太い帯）・太陽の向き・衛星。
  * 枠（Canvas・照明・視点の操作・ビューキューブ）は `kit/scene3d/SceneShell`（配置のページと同じ）。座標は API のサンプルを
- * 中心天体の半径で割っただけで、中心天体は慣性系に固定して描く（自転は描かない）。
+ * 中心天体の半径で割り、地球の球面には API の自転角を適用する。
  */
 export function ViewerScene({
   layers,
@@ -97,6 +100,7 @@ export function ViewerScene({
   graticule = true,
   central = { radius: 1 },
   bodies = [],
+  surface,
   home,
   zoom,
   roll,
@@ -138,14 +142,31 @@ export function ViewerScene({
         </>
       }
     >
-      <mesh>
-        <sphereGeometry args={[0.995 * central.radius, 48, 24]} />
-        {central.tone ? (
-          <meshBasicMaterial color={tone[central.tone]} />
-        ) : (
-          <meshStandardMaterial color={palette.sunken} roughness={1} />
-        )}
-      </mesh>
+      <group rotation-z={surface?.rotation ?? 0}>
+        <mesh>
+          <sphereGeometry args={[0.995 * central.radius, 48, 24]} />
+          {central.tone ? (
+            <meshBasicMaterial color={tone[central.tone]} />
+          ) : (
+            <meshStandardMaterial color={palette.sunken} roughness={1} />
+          )}
+        </mesh>
+        {graticule &&
+          GRATICULE.map((points, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 固定の格子線
+            <Line key={i} points={points} color={ui.ink4} lineWidth={1} />
+          ))}
+      </group>
+      {surface && <SurfaceStations surface={surface} satellite={satellite?.position} />}
+      {satellite &&
+        surface?.footprints.map((f) => (
+          <SurfaceFootprint
+            key={f.id}
+            radius={f.radius}
+            satellite={satellite.position}
+            color={f.tone}
+          />
+        ))}
       {bodies.map((position, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
         <mesh key={i} position={position}>
@@ -153,11 +174,6 @@ export function ViewerScene({
           <meshBasicMaterial color={ui.ink3} />
         </mesh>
       ))}
-      {graticule &&
-        GRATICULE.map((points, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: 固定の格子線
-          <Line key={i} points={points} color={ui.ink4} lineWidth={1} />
-        ))}
       {marks.map((position, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
         <mesh key={i} position={position}>

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import type { OrbitView } from "../src/api/gen/OrbitView";
 import { test } from "./fixtures";
 
 test.use({ viewport: { width: 1400, height: 900 }, locale: "en-US" });
@@ -15,6 +16,7 @@ const horizontalOverflow = (page: Page) =>
 test("the orbit viewer lists the phases, switches to the ground track and moves the time", async ({
   page,
   gui,
+  project,
 }) => {
   await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
   await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
@@ -46,11 +48,15 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
   const slider = gui.main.getByRole("slider", { name: "Time from the start of the phase" });
   const readout = gui.main.getByTestId("viewer-readout");
   await expect(readout).toBeVisible();
+  const date = readout.getByTestId("viewer-date");
+  await expect(date).toBeVisible();
+  const originalDate = await date.textContent();
   const elapsedBefore = (await readout.textContent()) ?? "";
   const xBefore = await point.getAttribute("cx");
   await slider.focus();
   await slider.press("End");
   await expect(readout).not.toHaveText(elapsedBefore);
+  await expect(date).not.toHaveText(originalDate ?? "");
   await expect(point).not.toHaveAttribute("cx", xBefore ?? "");
   await slider.press("Home");
   await expect(readout).toHaveText(elapsedBefore);
@@ -64,6 +70,28 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
   ).toBeVisible();
   await toggles.first().click();
   await expect(map).toBeVisible();
+
+  // API から局が見える時刻を選び、地図と読み出しを確かめる。
+  const view = JSON.parse(project.cli("orbit", "view", "--json")) as OrbitView;
+  const contact = view.phases.flatMap((phase) =>
+    (phase.earth_overlay?.visibility ?? []).flatMap((station) =>
+      station.intervals.map((interval) => ({ phase, station, interval })),
+    ),
+  )[0];
+  if (!contact?.phase.path || !contact.phase.name) throw new Error("Demo contact is missing");
+  const station = view.stations.find((s) => s.id === contact.station.station_id);
+  if (!station) throw new Error("Demo station is missing");
+  await phases.getByRole("button", { name: `Move the time of ${contact.phase.name}` }).click();
+  const target = (contact.interval.start_s + contact.interval.end_s) / 2;
+  await slider.fill(String(target));
+  await expect(readout.getByTestId("viewer-visible-stations")).toContainText(station.name);
+  await expect(map.getByTestId("station-visibility").locator("polyline").first()).toBeVisible();
+  const footprint = gui.main.getByRole("switch", { name: "Visibility footprint" });
+  await expect(footprint).not.toBeChecked();
+  await footprint.click();
+  await expect(map.getByTestId("visibility-footprint").first()).toBeVisible();
+  await gui.main.getByRole("switch", { name: "Stations and visibility" }).click();
+  await expect(map.getByTestId("station-visibility")).toHaveCount(0);
 
   // 3D に戻せる。
   await gui.main.getByRole("radio", { name: "3D", exact: true }).click();

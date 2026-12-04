@@ -1,26 +1,31 @@
-import type { OrbitViewEclipseKind, OrbitViewPhase } from "@/api/types";
+import type { OrbitViewEclipseKind, OrbitViewPhase, OrbitViewStation } from "@/api/types";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { toneVar } from "@/lib/tone";
 import { Formatted } from "@/quantity/Formatted";
+import { sampleIndex, stationTone, visibleStationsAt } from "./overlay-model";
 
-/**
- * 時刻の読み出し: フェーズ・フェーズの始めからの経過（API の整形）・フェーズの始めの日（API の ISO 8601）・蝕の中か。
- * 経過は `Formatted`（単位と桁はサーバーが選ぶ）。日はフェーズの始めの日をそのまま出す（時刻ごとの日付は API が持たない）。
- */
+/** 時刻の読み出し。日付と距離は最も近いサンプル、可視はその時刻の区間を読む。 */
 export function ViewerReadout({
   title,
   phase,
+  stations,
   t,
   eclipse,
 }: {
   title: string;
   phase: OrbitViewPhase;
+  stations: readonly OrbitViewStation[];
   /** 区間の始めからの時刻 [s] */
   t: number;
   /** 蝕の中か（`undefined` なら蝕の行を出さない。太陽が中心のとき） */
   eclipse?: OrbitViewEclipseKind | null;
 }) {
   const m = useT().conditions.viewer;
+  const i = sampleIndex(phase, t);
+  const date = phase.readouts?.dates[i];
+  const distances = phase.readouts?.distances;
+  const visible = visibleStationsAt(phase, stations, t);
   return (
     <dl
       data-testid="viewer-readout"
@@ -34,6 +39,26 @@ export function ViewerReadout({
       </dd>
       <dt>{m.readout.start}</dt>
       <dd className="num min-w-0 break-all text-ink">{phase.start ?? "—"}</dd>
+      {date && (
+        <>
+          <dt>{m.readout.date}</dt>
+          <dd className="num min-w-0 break-all text-ink">
+            <time data-testid="viewer-date" dateTime={date}>
+              {date}
+            </time>
+          </dd>
+        </>
+      )}
+      {stations.length > 0 && (
+        <>
+          <dt>{m.readout.visibleStations}</dt>
+          <dd className="min-w-0 break-words text-ink" data-testid="viewer-visible-stations">
+            {phase.earth_overlay?.visibility_error
+              ? m.readout.visibilityUnavailable
+              : visible.map((s) => s.name).join(", ") || m.readout.noVisibleStations}
+          </dd>
+        </>
+      )}
       {eclipse !== undefined && (
         <>
           <dt>{m.readout.eclipse}</dt>
@@ -42,11 +67,23 @@ export function ViewerReadout({
       )}
       {phase.sun_distance && (
         <>
-          <dt>{m.readout.sunDistance}</dt>
-          <dd className="num min-w-0 text-ink" data-testid="viewer-sun-distance">
+          <dt>{m.readout.sunDistanceRange}</dt>
+          <dd className="num min-w-0 text-ink">
             {phase.sun_distance.min.display === phase.sun_distance.max.display
               ? phase.sun_distance.min.display
               : `${phase.sun_distance.min.display} – ${phase.sun_distance.max.display}`}
+          </dd>
+        </>
+      )}
+      {distances && (
+        <>
+          <dt>{m.readout.sunDistance}</dt>
+          <dd className="num min-w-0 text-ink" data-testid="viewer-sun-distance">
+            {distances.sun[i]}
+          </dd>
+          <dt>{m.readout.earthDistance}</dt>
+          <dd className="num min-w-0 text-ink" data-testid="viewer-earth-distance">
+            {distances.earth[i]}
           </dd>
         </>
       )}
@@ -54,16 +91,20 @@ export function ViewerReadout({
   );
 }
 
-/** 凡例: 蝕（本影・半影）・太陽の向き・衛星（地上軌跡では直下点）・地上局（地上軌跡だけ） */
+/** 凡例: 蝕（本影・半影）・太陽の向き・衛星（地上軌跡では直下点）・地上局と可視範囲 */
 export function ViewerLegend({
   track,
   helio = false,
   partner,
+  stations,
+  footprint,
 }: {
   track: boolean;
   /** 日心の見方（太陽・惑星・印の凡例。蝕と太陽の向きは出さない） */
   helio?: boolean;
   partner?: string;
+  stations: readonly OrbitViewStation[];
+  footprint: boolean;
 }) {
   const m = useT().conditions.viewer;
   if (helio) {
@@ -87,15 +128,31 @@ export function ViewerLegend({
         </Item>
       )}
       <Item swatch="size-2.5 rounded-full bg-ink">{m.legend.satellite}</Item>
-      {track && <Item swatch="size-2 rotate-45 bg-ink">{m.legend.station}</Item>}
+      {stations.length > 0 && (
+        <Item swatch={cn("w-4 border-ink border-t", track && "border-dashed")}>
+          {m.legend.visibility}
+        </Item>
+      )}
+      {stations.map((s, i) => (
+        <Item key={s.id} swatch="size-2 rotate-45" color={toneVar[stationTone(i)]}>
+          {s.name}
+        </Item>
+      ))}
+      {footprint && (
+        <Item swatch="size-2.5 rounded-full border border-dashed">{m.overlays.footprint}</Item>
+      )}
     </ul>
   );
 }
 
-function Item({ swatch, children }: { swatch: string; children: string }) {
+function Item({ swatch, color, children }: { swatch: string; color?: string; children: string }) {
   return (
     <li className="flex items-center gap-1.5">
-      <span aria-hidden className={cn("inline-block shrink-0", swatch)} />
+      <span
+        aria-hidden
+        style={{ backgroundColor: color }}
+        className={cn("inline-block shrink-0", swatch)}
+      />
       {children}
     </li>
   );

@@ -54,6 +54,41 @@ export const earthPhase: OrbitViewPhase = {
     ],
     t_s: [[0, 1000, 1500], [1500, 2000, 4000], [4000]],
   },
+  readouts: {
+    dates: [
+      "2031-05-02T00:00:00Z",
+      "2031-05-02T00:16:40Z",
+      "2031-05-02T00:33:20Z",
+      "2031-05-02T00:50:00Z",
+      "2031-05-02T01:06:40Z",
+    ],
+    distances: null,
+  },
+  earth_overlay: {
+    rotation_rad: [6.2, 6.3, 6.4, 6.5, 6.6],
+    visibility_error: null,
+    visibility: [
+      {
+        station_id: "GS1",
+        total_visible: qv(400, "s", "Time"),
+        intervals: [{ start_s: 1400, end_s: 1800, max_elevation: qv(45, "deg", "Angle") }],
+      },
+    ],
+    map_units_per_deg: 4,
+    footprints: [
+      {
+        station_ids: ["GS1"],
+        radius_rad: [0.1, 0.2, 0.3, 0.4, 0.5],
+        map_outline: [
+          "M400 0l1 2",
+          "M600 80l1 2",
+          "M-600 40l1 2",
+          "M-500 -20l1 2",
+          "M-400 -80l1 2",
+        ],
+      },
+    ],
+  },
   maneuvers: [],
   missing: [],
   error: null,
@@ -73,6 +108,8 @@ const missing: OrbitViewPhase = {
   altitude: null,
   path: null,
   ground_track: null,
+  readouts: null,
+  earth_overlay: null,
   missing: [
     {
       part: null,
@@ -163,6 +200,7 @@ export const orbitViewFixture: OrbitView = {
       name: "Ground One",
       latitude_deg: 35,
       longitude_deg: 139,
+      position_ecef_m: [-3_957_793, 3_440_259, 3_641_977],
       altitude: qv(0, "m", "Length"),
       min_elevation: qv(5, "deg", "Angle"),
       min_elevation_deg: 5,
@@ -208,6 +246,20 @@ const cruisePhase: OrbitViewPhase = {
     repeats: false,
   },
   ground_track: null,
+  earth_overlay: null,
+  readouts: {
+    dates: [
+      "2031-05-03T03:46:40Z",
+      "2031-05-06T01:13:20Z",
+      "2031-05-08T22:40:00Z",
+      "2031-05-11T20:06:40Z",
+      "2031-05-14T17:33:20Z",
+    ],
+    distances: {
+      sun: ["1 AU", "1.13 AU", "1.26 AU", "1.39 AU", "1.52 AU"],
+      earth: ["1 Mm", "0.5 AU", "1 AU", "1.5 AU", "2 AU"],
+    },
+  },
   maneuvers: [
     {
       id: "MARS_TRANSFER",

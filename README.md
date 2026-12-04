@@ -107,7 +107,7 @@ fune gui --no-open  # do not open the browser
 Open the full URL printed in the terminal, including `?token=…`. The browser exchanges the token for a session and removes it from the address bar. Each launch generates a fresh token.
 
 The sidebar has Overview, Design (Components, Catalog, Layout, System diagram, Modes, Requirements), one page per subsystem,
-Conditions (Orbit, Ground stations, Analysis cases, Phases) and Project (Diagnostics, Settings, Units & definitions, Sources); the [GUI guide](docs/guide/gui.md) goes through them.
+Conditions (Orbit, including a viewer with ground contacts and visibility footprints, Ground stations, Analysis cases, Phases) and Project (Diagnostics, Settings, Units & definitions, Sources); the [GUI guide](docs/guide/gui.md) goes through them.
 Pages show the CLI command for an edit, so you can learn one from the other. The CLI examples below use the demo; the [CLI guide](docs/guide/cli.md) covers every command.
 
 ### Walk through
