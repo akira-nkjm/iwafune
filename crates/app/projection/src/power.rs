@@ -12,7 +12,7 @@ use sat_analysis::power::energy_balance::{
     EnergyBalance, EnergyBalanceBattery, EnergyBalanceCase, EnergyBalanceLoad,
 };
 use sat_analysis::power::mode_load::ModeLoadPart;
-use sat_analysis::power::solar::{SolarArray, SolarPanel};
+use sat_analysis::power::solar::{SolarAlbedo, SolarArray, SolarPanel};
 use sat_analysis::power::solar_sunlit::{SolarSunlitCase, SolarSunlitSun};
 use sat_analysis::power::{
     EnergyBalanceInput, ModeLoadInput, OrbitGenerationInput, SolarSunlitInput,
@@ -106,6 +106,7 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
     SolarArray {
         panels,
         joints,
+        albedo: albedo(ctx, m),
         solar_flux: None,
         conversion_efficiency: ctx
             .setting(
@@ -119,6 +120,39 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
             .map(Fraction::new),
         shadowing,
     }
+}
+
+/// アルベドの入射（`analysis.power.albedo.enabled = true` のときだけ。書かれていなければオフ）。値は書かれたままで、既定値は解析が持つ。
+/// 中心天体が既定のアルベドを持たず値も無ければ、不足入力にする（熱のアルベドは読まない）。
+fn albedo(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<SolarAlbedo> {
+    let settings = ctx
+        .design
+        .analysis
+        .power
+        .as_ref()
+        .and_then(|p| p.albedo.as_ref());
+    ctx.note(power_key(&["albedo", "enabled"]));
+    let settings = settings.filter(|a| a.enabled == Some(true))?;
+    ctx.note(power_key(&["albedo", "value"]));
+    ctx.note(power_key(&["albedo", "response"]));
+    // 実際の中心天体は軌道の組み立てが決める（ラグランジュ点の軌道は `primary`/`secondary` から）。軌道の不足入力は
+    // 時系列の射影が報告するので、ここでは捨てる。軌道が決まらなければ判断しない。
+    let central = ctx
+        .trajectory(&mut MissingInputs::new())
+        .map(|t| t.central());
+    if let Some(central) = central
+        && settings.value.is_none()
+        && central.default_albedo().is_none()
+    {
+        m.push(
+            power_key(&["albedo", "value"]),
+            format!("Albedo of central body {central:?}"),
+        );
+    }
+    Some(SolarAlbedo {
+        value: settings.value.map(Fraction::new),
+        response: settings.response.map(Fraction::new),
+    })
 }
 
 /// `analysis.power.<…>`（`analysis/power.toml` のキー）。

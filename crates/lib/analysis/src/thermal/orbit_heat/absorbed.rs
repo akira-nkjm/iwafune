@@ -6,7 +6,9 @@ use crate::structure::external_geometry::LitSurfaces;
 use crate::thermal::environment::ResolvedEnvironment;
 use crate::thermal::joints::JointPose;
 use crate::thermal::network::{Compiled, Surface};
-use sat_astro::illumination::{body_view_factor, solar_incidence};
+use sat_astro::illumination::{
+    albedo_irradiance_w_m2, body_view_factor, solar_incidence, sub_satellite_sun_cos,
+};
 use sat_astro::math::Vec3;
 
 /// 外面 1 枚の吸収熱 [W]。`lit` は面の日照割合（直達日射にだけ掛ける。ほかの部品に覆われた範囲を除いてある）、
@@ -25,8 +27,9 @@ fn surface_absorbed(
         return solar;
     };
     let f = body_view_factor(normal, r, env.body_radius_m);
-    let cos_sun = r.normalized().map_or(0.0, |u| u.dot(g.sun_dir).max(0.0));
-    let albedo = s.alpha * flux * env.albedo * f * cos_sun * s.area_m2 * exposed;
+    let cos_sun = sub_satellite_sun_cos(r, g.sun_dir);
+    let albedo =
+        albedo_irradiance_w_m2(s.alpha, flux, env.albedo, f, cos_sun) * s.area_m2 * exposed;
     let ir = s.eps * env.ir.emitted_w_m2(env.albedo, flux, cos_sun) * f * s.area_m2 * exposed;
     solar + albedo + ir
 }

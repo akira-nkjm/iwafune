@@ -48,6 +48,7 @@ fn input(base: Option<&str>) -> EnergyBalanceInput {
     EnergyBalanceInput {
         timeline: leo_timeline(sun_pointing_z(), 2.0, 10.0),
         array: SolarArray {
+            albedo: None,
             panels: vec![SolarPanel {
                 id: "PZ".to_owned(),
                 area: Qty::from_raw(1.0),

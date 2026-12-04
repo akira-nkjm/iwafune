@@ -48,6 +48,7 @@ fn tracking(axis: Vec3, track: Vec3, panels: &[&str]) -> SolarJoint {
 
 fn array(panels: Vec<SolarPanel>, joints: Vec<SolarJoint>) -> SolarArray {
     SolarArray {
+        albedo: None,
         panels,
         solar_flux: Some(Qty::from_raw(FLUX)),
         conversion_efficiency: None,

@@ -26,6 +26,8 @@ pub const K_BOLTZMANN: f64 = 1.380_649e-23;
 pub const SIGMA_SB: f64 = 5.670_374_419e-8;
 /// 地球の平均アルベド
 pub const EARTH_ALBEDO: f64 = 0.30;
+/// 月の幾何アルベド（NASA GSFC Moon Fact Sheet）
+pub const MOON_ALBEDO: f64 = 0.12;
 /// 地球の赤外放射（大気上端の平均）[W/m²]
 pub const EARTH_IR: f64 = 237.0;
 /// 標準重力加速度 [m/s²]

@@ -121,6 +121,10 @@ fn check_power(ctx: &mut Ctx) {
     s.fraction(&["dod_max"], p.dod_max);
     s.fraction(&["initial_soc"], p.initial_soc);
     s.fraction(&["conversion_efficiency"], p.conversion_efficiency);
+    if let Some(a) = &p.albedo {
+        s.fraction(&["albedo", "value"], a.value);
+        s.fraction(&["albedo", "response"], a.response);
+    }
     for (mode, share) in &p.mode_share {
         let keys = ["mode_share", mode.as_str()];
         s.reference(

@@ -739,7 +739,7 @@ start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }   # op
 **セルごと（#456）。** 分割された板（§「板の中の温度分布」）では、覆われた割合、向かい合う形態係数、開いた割合 `(1 − covered)(1 − ΣF)` は、面全体ではなく、板の 2 つの大きな面の各セルの矩形で評価します。板の半分を覆う部品は、その半分のセルと環境のやり取りを止め、セルの宇宙への放射は、そのセル自身の開いた割合で小さくなります（セルごとの `Surface::exposed`）。向かい合う部品は面ごとに選び、セルから向かい合う部品への形態係数は、セルの矩形に適用した同じ `rect_view_factor` です。和はセルごとに 1 で頭打ちにします（そのため、向かい合う部品が複数積み重なると、面積で重みづけしたセルの和は、頭打ちにした面全体の値より小さくなりえます）。面よりはるかに小さい隙間で面から離れて立つ部品（パネルの 0.45 mm 上のセル）では、セルごとの形態係数のほうが面全体の値より正確です（求積は矩形あたり 10 × 10 点をサンプル化するので、幅が `gap` の境界層は、セルごとに 10 × 10 点のほうがよく解像されます）。デモの `PANEL_PY`（100 mm × 366 mm。その上に載る太陽電池パネルの 0.45 mm 下）では、面全体の値は 0.9978、8 × 8 セルの平均は 0.9945で、0.45 mm 離れた同じ 100 mm × 366 mm の 2 つの矩形についての閉形式の 0.9943（Howell C-11）に対するものでした。そのため、そのような面の開いた割合は、板を分割すると上がります（0.0021 から 0.0051）。これはモデルの変化ではなく、数値誤差の変化です。
 同じスイッチが制御します。`analysis.thermal.shadowing = false` なら、何も覆われず向かい合わず、数値は以前のものです。
 `thermal.steady`（ケースごと）と `thermal.transient` は、影が適用されたときだけ `shadowing`（日照のサンプルでの各面の最小と平均の日照の割合）を持ちます。各面はさらに `covered_area`、`covered`（割合）、`covered_by`（接する部品）、`facing` と `facing_by`（遮られる割合とその前にある部品）、`exposed` を出し、`coverers` は、覆うすべての部品と向かい合う部品を挙げます。
-既定のアルベドと赤外放射は天体ごとです（`sat_analysis::thermal::planet`）。
+既定のアルベドと赤外放射は天体ごとです（`sat_analysis::thermal::planet`。アルベドの値そのものは `CentralBody::default_albedo` で、電源の任意のアルベド（§5.5）も同じ値を使います）。
 
 | 天体 | アルベド | 赤外放射 |
 |---|---|---|
@@ -1233,7 +1233,7 @@ PFD の限度は、要求が持つ基準です。`verify.analysis = "comm.link_b
 パネルはその部品の箱で（部品 ID で対応づけ）、その面は、法線が書かれた `normal` に合う箱の面です。箱や該当する面を持たない部品は `λ = 1` を保ち、出力の `shadowing.unshadowed` に挙がります。
 **部品に大きさがあれば、既定でオン**です（#388 での所有者の規則: 既定で切り替え、デモの変化を受け入れる）。`analysis.power.shadowing = false` でオフになり、以前の式を正確に復元します（パネルの電力に 1 を掛け、再計算はしません）。設定は `fune_projection::structure::shadowing` を通して読み、既定（`DEFAULT_SHADOWING`）は解析に属します。
 `power.solar_sunlit`（ケースごと）、`power.orbit_generation`、`power.energy_balance` の出力は、影が適用されたときだけ `shadowing` を持ちます。各パネルについて、パネルが照らされたサンプル（日照のサンプルで `n̂·ŝ > 0`。それらのサンプルの単純平均）にわたる `λ` の最小と平均、およびその数です。
-`power.sizing` は、幾何ではなくパネルの面積をスケールするので（日照の割合は、現在の箱が与えるままです）、必要な面積と容量には**現在のレイアウトの影が含まれます**。出力フィールド `shadowed` がそれを示し、日照の割合は `power.orbit_generation` / `power.energy_balance` の `shadowing` にあります。太陽は点光源で、アルベドは発電しません（反射光に影はありません）。
+`power.sizing` は、幾何ではなくパネルの面積をスケールするので（日照の割合は、現在の箱が与えるままです）、必要な面積と容量には**現在のレイアウトの影が含まれます**。出力フィールド `shadowed` がそれを示し、日照の割合は `power.orbit_generation` / `power.energy_balance` の `shadowing` にあります。太陽は点光源で、アルベドは（オンにしたとき。次の段落）影を掛けません（反射光は広がった光源だからです）。
 
 最長の蝕は同じ軌道、周期、季節の step で `orbit.eclipse_season` を呼びます（本影と半影の和）。
 日照の時間は、軌道周期から最長の蝕を引いたもので、寿命は、ミッション期間をユリウス年に換算したものです。
@@ -1317,6 +1317,25 @@ eclipse_efficiency = 0.6
 annual_degradation = 0.02
 bus_voltage = { value = 28.0, unit = "V" }
 ```
+
+**太陽電池へのアルベド（#608）。** 上の発電は直達の太陽光だけを数えます。`analysis.power.albedo.enabled = true` で、パネルの入射から発電を求めるすべての解析（共有の時系列を通じた `power.orbit_generation`・`power.energy_balance`・`power.sizing`・`power.thrust_balance`、および `power.solar_sunlit` の時系列のケース。太陽の方向だけを与える `power.solar_sunlit` のケースは中心天体を持たないので足しません）に、中心天体が反射した太陽光を足します。**既定はオフ**（表が無い、または `enabled` が無いか `false`）で、オフなら結果はいままでとバイト単位で同じです。
+
+```toml
+# analysis/power.toml
+[albedo]
+enabled  = true   # 無いか false なら直達だけ
+value    = 0.30   # 任意: 中心天体のアルベド（0〜1）
+response = 1.0    # 任意: 反射光へのセルの感度（0〜1）
+```
+
+| キー | 意味 | 既定値 |
+|---|---|---|
+| `analysis.power.albedo.enabled` | 反射光を足す | オフ |
+| `analysis.power.albedo.value` | 中心天体のアルベド（0〜1。範囲外は `fune check` が拒みます） | 天体の既定値（`CentralBody::default_albedo`: 地球 0.30、月 0.12、太陽 0）。既定値の無い天体で値も無ければ、射影が不足入力として報告します |
+| `analysis.power.albedo.response` | 反射光に対するセルの応答の、太陽光に対する比（0〜1。反射光のスペクトルは太陽光と違います。範囲外は `fune check` が拒みます） | 1（太陽光と同じ。使った値は結果に出ます） |
+
+値は `fune set analysis.power.albedo.enabled true` で書きます（`POST /ops/from_text` でも同じ）。**電源の解析は熱のケースのアルベド（`analysis.thermal.case.<id>.albedo`）を読みません。** 電源の結果が、どんな熱のケースがあるかに依らないようにするためです。中心天体が太陽のとき（日心の巡航）は反射光が無いので、アルベドは 0 で、書いた値は使いません。
+法線 `n̂` のパネルの面（直達と同じく関節の角度で動かします）の反射光による電力は、入射 `E = response · Φ · a · F · max(0, cos ζ)`（`sat_astro::illumination::albedo_irradiance_w_m2`。熱の外面と同じ関数）に、直達と同じ換算を掛けたものです。`F` は面の中心天体への形態係数、`ζ` は直下点の太陽天頂角です。直達の電力に足され、結果には反射光のぶんを別に出し（`power.orbit_generation` と `power.solar_sunlit` の `albedo`、`power.energy_balance` の `orbit_average_albedo`、情報の検査 `albedo`）、オンのときだけ付きます。反射光には部品の影と覆いを掛けません。
 
 ### 5.6 ロンチャ、ディスペンサ、打ち上げ適合（#5）
 
