@@ -155,6 +155,9 @@ pub struct PowerSettings {
     /// （部品に寸法があるとき。`false` で従来の式のまま）。熱の外面は `analysis.thermal.shadowing`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadowing: Option<bool>,
+    /// 太陽電池の発電に、中心天体のアルベド（反射した太陽光）を足す設定（`[albedo]`）。省略時はオフ（直達の太陽光だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub albedo: Option<PowerAlbedoSettings>,
     /// 軌道平均で各モードにいる時間の割合（モード ID → 割合。合計 1）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mode_share: BTreeMap<String, f64>,
@@ -171,6 +174,22 @@ pub struct PowerSettings {
     /// 最長継続時間の評価で下に敷く基本のモード（モード ID）。省略時は並びの最初の区間のモード
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_mode: Option<String>,
+}
+
+/// 電源のアルベド設定（`analysis/power.toml` の `[albedo]`）。どれも任意。`enabled` が `true` のときだけアルベドを足す
+/// （省略・`false` は従来の直達だけ）。他の 2 つの既定値は解析が持つ。**熱の解析ケースのアルベドは読まない。**
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PowerAlbedoSettings {
+    /// アルベドを足すか（省略時 `false`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// 中心天体のアルベド（0〜1）。省略時は中心天体ごとの既定値
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
+    /// 反射光に対するセルの感度（0〜1。太陽光に対する発電に掛ける）。省略時 1
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response: Option<f64>,
 }
 
 /// 電源の逆算設定（`analysis/power.toml` の `[sizing]`）。

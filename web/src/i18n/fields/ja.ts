@@ -138,6 +138,8 @@ const labels: Record<string, string> = {
   sunlit_fraction: "日照率",
   max_eclipse_duration: "最長の蝕",
   share: "比率",
+  direct_orbit_average: "軌道平均（直達）",
+  orbit_average_albedo: "軌道平均の発電のうちアルベド",
   orbit_average_generation: "軌道平均の発電",
   load_sunlit: "日照時の負荷",
   load_eclipse: "蝕時の負荷",

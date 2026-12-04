@@ -140,6 +140,8 @@ const labels: Record<string, string> = {
   sunlit_fraction: "Sunlit fraction",
   max_eclipse_duration: "Longest eclipse",
   share: "Share",
+  direct_orbit_average: "Orbit average, direct light",
+  orbit_average_albedo: "Orbit-average generation from albedo",
   orbit_average_generation: "Orbit-average generation",
   load_sunlit: "Load (sunlit)",
   load_eclipse: "Load (eclipse)",

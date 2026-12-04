@@ -49,6 +49,7 @@ fn input(panels: Vec<SolarPanel>, cases: Vec<EnergyBalanceCase>) -> EnergyBalanc
     EnergyBalanceInput {
         timeline: leo_timeline(sun_pointing_z(), 2.0, 10.0),
         array: SolarArray {
+            albedo: None,
             panels,
             solar_flux: Some(Qty::from_raw(1361.0)),
             conversion_efficiency: None,
