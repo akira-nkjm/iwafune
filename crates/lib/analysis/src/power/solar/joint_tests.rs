@@ -42,6 +42,7 @@ fn tracking(axis: Vec3, track: Vec3, panels: &[&str]) -> SolarJoint {
         law: SolarJointLaw::SunTracking { track },
         range: None,
         panels: panels.iter().map(|p| (*p).to_owned()).collect(),
+        motion: None,
     }
 }
 
@@ -158,6 +159,7 @@ fn fixed_joint_turns_the_panel_by_its_angle() {
         },
         range: None,
         panels: vec!["P".to_owned()],
+        motion: None,
     };
     let a = array(vec![panel("P", Vec3::X)], vec![joint]);
     // 法線は 60° 回って (cos 60°, sin 60°, 0)。太陽が x なら cos 60° = 0.5 倍

@@ -4,6 +4,7 @@
 //! `power.sizing` の時系列の逆算は面積の比。発電は面積に比例する）。
 
 use super::{EnergyBalanceBattery, EnergyBalanceInput, SolarProfile};
+use crate::power::solar::SolarShading;
 use crate::spec::{AnalysisError, orbit_ranges};
 use sat_astro::attitude::AttitudeLaw;
 use sat_astro::orbit::Cycle;
@@ -27,13 +28,22 @@ pub(super) fn with_law(input: &EnergyBalanceInput, law: &AttitudeLaw) -> Timelin
 /// （時系列は軌道・期間・刻み・β・パネルが同じなら姿勢則だけで決まる。ケース・モード・並びが同じ姿勢則を使い回す）。
 pub(super) struct Profiles<'a> {
     input: &'a EnergyBalanceInput,
+    shading: Option<Rc<SolarShading<'a>>>,
     built: RefCell<Vec<(AttitudeLaw, Rc<SolarProfile>)>>,
 }
 
 impl<'a> Profiles<'a> {
     pub(super) fn new(input: &'a EnergyBalanceInput) -> Self {
+        Self::with_shading(input, input.array.shading().map(Rc::new))
+    }
+
+    pub(super) fn with_shading(
+        input: &'a EnergyBalanceInput,
+        shading: Option<Rc<SolarShading<'a>>>,
+    ) -> Self {
         Self {
             input,
+            shading,
             built: RefCell::default(),
         }
     }
@@ -44,9 +54,10 @@ impl<'a> Profiles<'a> {
             return Ok(Rc::clone(found));
         }
         let spec = with_law(self.input, law);
-        let built = Rc::new(SolarProfile::build(
+        let built = Rc::new(SolarProfile::with_shading(
             &self.input.array,
             &timeline::build(&spec)?,
+            self.shading.as_deref(),
         ));
         self.built
             .borrow_mut()

@@ -1,6 +1,6 @@
 //! 部品の関節（`[joint]`）の検査。軸と向ける方向は零でない無次元の方向、太陽追尾は `track` が要り軸と平行でない、
 //! 角度と範囲は角度の単位で `min < max`、一定の角度は範囲の中。関節を持つ部品には情報 `joint.scope` を 1 つ出す
-//! （電源の解析は角度を、質量特性と姿勢の解析は可動範囲を使い、ほかの解析は書かれた姿勢のままだと知らせる）。
+//! （電源の解析は入射と影に角度を、質量特性は可動範囲を使い、姿勢の解析は可動範囲の最悪値を使い、書かれた姿勢を使う解析を知らせます）。
 
 use super::Ctx;
 use crate::design::{EntityKey, Joint, JointLaw, Part};
@@ -64,10 +64,10 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
         &["joint"],
         target(),
         format!(
-            "Part `{}` has a joint. The power analyses (solar array incidence) follow its angle, the mass properties \
-             report the range over its travel, and the attitude analyses (slew time, reaction wheel unloading frequency) \
-             take the worst case over that range; shadows between parts, thermal, cone clearance and interference, \
-             RCS unloading, and the headline mass properties, use the written pose",
+            "Part `{}` has a joint. Power follows its angle for solar incidence and part shadows. Mass properties \
+             report the range over its travel, and the attitude analyses (slew time, reaction wheel unloading frequency, \
+             disturbance torques) take the worst case over that range. Thermal external inputs, covered faces, cone clearance, \
+             interference, RCS unloading, and the headline mass properties, use the written pose",
             part.id
         ),
     );

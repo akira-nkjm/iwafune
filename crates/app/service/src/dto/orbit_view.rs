@@ -6,6 +6,13 @@
 //! 区間の始め・終わり（`start_s`・`end_s`）、印（`events[].t_s`）、天体の位置の列（`bodies[].bodies[].path.t_s`）は
 //! **ミッションの時計**（`OrbitView::epoch` からの秒）。区間の時刻を時計に直すのは `start_s` を足すだけ。
 
+mod overlays;
+
+pub use overlays::{
+    OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewFootprint, OrbitViewReadouts,
+    OrbitViewStationVisibility, OrbitViewVisibilityInterval,
+};
+
 use super::QuantityView;
 use fune_projection::MissingInput;
 use sat_analysis::orbit::GeometrySpanBasis;
@@ -141,6 +148,8 @@ pub struct OrbitViewPhase {
     pub sun_distance: Option<OrbitViewRange>,
     pub path: Option<OrbitViewPath>,
     pub ground_track: Option<OrbitViewGroundTrack>,
+    pub readouts: Option<OrbitViewReadouts>,
+    pub earth_overlay: Option<OrbitViewEarthOverlay>,
     /// この区間に属するマヌーバ（区間の軌道設定が名指す `orbit.maneuver`。フェーズとマヌーバの関係はこれだけ。無ければ空）
     pub maneuvers: Vec<OrbitViewManeuver>,
     /// 軌道を作れなかった理由（不足入力）。作れたなら空
@@ -261,6 +270,8 @@ pub struct OrbitViewStation {
     /// 測地緯度 [deg]、経度 [deg]（東が正）
     pub latitude_deg: f64,
     pub longitude_deg: f64,
+    /// 地球固定座標の位置 [m]。
+    pub position_ecef_m: [f64; 3],
     pub altitude: QuantityView,
     /// 運用できる最低仰角（可視範囲の描画用に度の数値も持つ）
     pub min_elevation: QuantityView,

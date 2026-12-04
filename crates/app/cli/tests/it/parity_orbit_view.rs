@@ -19,6 +19,27 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
     let before = snapshot_files(&root);
     let v = same(&rt, &root);
     assert_eq!(v["phases"].as_array().unwrap().len(), 3);
+    // デモの compact JSON はオーバーレイ追加前に 88,891 バイト。
+    let bytes = serde_json::to_vec(&v).unwrap().len();
+    assert!(bytes < 2 * 88_891, "{bytes} bytes");
+    let first = &v["phases"][0];
+    let samples = first["path"]["t_s"].as_array().unwrap().len();
+    assert_eq!(
+        first["readouts"]["dates"].as_array().unwrap().len(),
+        samples
+    );
+    let overlay = &first["earth_overlay"];
+    assert_eq!(overlay["rotation_rad"].as_array().unwrap().len(), samples);
+    assert_eq!(
+        overlay["visibility"][0]["station_id"],
+        v["stations"][0]["id"]
+    );
+    assert!(
+        !overlay["visibility"][0]["intervals"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     // 回転座標系: デモは地球まわりの周期的な軌道だけなので太陽–地球の座標系 1 つ（JSON は HTTP と同じ）
     let frames = v["rotating_frames"].as_array().unwrap();
     assert_eq!(frames.len(), 1);
@@ -31,10 +52,16 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
         .output()
         .unwrap();
     assert!(text.status.success());
+    let summary = String::from_utf8(text.stdout).unwrap();
+    assert!(summary.contains("Sun–Earth rotating frame"));
+    assert!(summary.contains("Ground station visibility over sampled spans"));
+    assert!(summary.contains("Total visible"));
     assert!(
-        String::from_utf8(text.stdout)
-            .unwrap()
-            .contains("Sun–Earth rotating frame")
+        summary.contains(
+            overlay["visibility"][0]["total_visible"]["display"]
+                .as_str()
+                .unwrap()
+        )
     );
     // 読み取りはファイルを書かない
     assert_eq!(before, snapshot_files(&root));
@@ -70,5 +97,13 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
         .find(|p| p["id"] == "CRUISE")
         .unwrap();
     assert_eq!(cruise["central"], "sun");
+    assert!(cruise["earth_overlay"].is_null());
+    let distances = &cruise["readouts"]["distances"];
+    let samples = cruise["path"]["t_s"].as_array().unwrap().len();
+    for body in ["sun", "earth"] {
+        let values = distances[body].as_array().unwrap();
+        assert_eq!(values.len(), samples);
+        assert_ne!(values.first(), values.last());
+    }
     assert_eq!(v["events"].as_array().unwrap().len(), 2);
 }

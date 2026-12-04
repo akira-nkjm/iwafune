@@ -256,17 +256,12 @@ fn body_positions(
 }
 
 /// 地上局（地球のまわりの軌道があるときだけ）。
-pub(super) fn stations(ctx: &Context<'_>, built: &[Built]) -> Vec<OrbitViewStation> {
-    let around_earth = built.iter().any(|b| {
-        b.sampled
-            .as_ref()
-            .is_some_and(|s| s.orbit.central() == CentralBody::Earth)
-    });
-    if !around_earth {
-        return Vec::new();
-    }
-    fune_projection::orbit_view::stations(ctx)
-        .into_iter()
+pub(super) fn stations(
+    ctx: &Context<'_>,
+    stations: &[sat_astro::ground::GroundStation],
+) -> Vec<OrbitViewStation> {
+    stations
+        .iter()
         .map(|g| {
             let label = ctx
                 .design
@@ -278,10 +273,15 @@ pub(super) fn stations(ctx: &Context<'_>, built: &[Built]) -> Vec<OrbitViewStati
                 name: fune_model::display_name::name_or_id(label, &g.id),
                 latitude_deg: g.latitude.value().to_degrees(),
                 longitude_deg: g.longitude.value().to_degrees(),
+                position_ecef_m: metres(sat_astro::earth::geodetic_to_ecef(
+                    g.latitude.value(),
+                    g.longitude.value(),
+                    g.altitude.value(),
+                )),
                 altitude: quantity_auto(g.altitude.value(), Length::name()),
                 min_elevation: quantity_auto(g.min_elevation.value(), Angle::name()),
                 min_elevation_deg: g.min_elevation.value().to_degrees(),
-                id: g.id,
+                id: g.id.clone(),
             }
         })
         .collect()

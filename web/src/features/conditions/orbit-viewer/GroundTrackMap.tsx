@@ -1,6 +1,7 @@
 import type { OrbitViewStation } from "@/api/types";
 import { useT } from "@/i18n";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
+import { type footprintsAt, stationTone } from "./overlay-model";
 import type { EclipseLine, LonLat } from "./view-model";
 
 /** 描く区間 1 つ分の地上軌跡 */
@@ -11,6 +12,7 @@ export interface TrackLayer {
   segments: readonly (readonly LonLat[])[];
   /** 地上軌跡の上の蝕の区間（本影・半影） */
   eclipses: readonly EclipseLine<LonLat>[];
+  visibility: readonly { id: string; tone: Tone; segments: readonly LonLat[][] }[];
 }
 
 // 等距円筒図法: 経度 1° と緯度 1° を同じ長さ（2 単位）にする。図の周りに軸の目盛りの余白を取る
@@ -41,10 +43,12 @@ const tick = (deg: number) => `${deg < 0 ? "−" : ""}${Math.abs(deg)}°`;
 export function GroundTrackMap({
   layers,
   stations,
+  footprints,
   point,
 }: {
   layers: readonly TrackLayer[];
   stations: readonly OrbitViewStation[];
+  footprints: ReturnType<typeof footprintsAt>;
   /** 時刻の直下点（その区間の色で描く） */
   point: { lonLat: LonLat; tone: Tone } | null;
 }) {
@@ -80,10 +84,37 @@ export function GroundTrackMap({
               strokeWidth={1.75}
             />
           ))}
+          {l.visibility.map((station, i) => (
+            <g key={station.id} data-testid="station-visibility" stroke={toneVar[station.tone]}>
+              {station.segments.map((segment, j) => (
+                <polyline
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+                  key={j}
+                  points={polyline(segment)}
+                  strokeWidth={3.5}
+                  strokeDasharray="5 4"
+                  strokeDashoffset={i * 3}
+                />
+              ))}
+            </g>
+          ))}
         </g>
       ))}
-      {stations.map((s) => (
-        <Station key={s.id} station={s} />
+      {footprints.map((f) => (
+        <path
+          key={f.id}
+          data-testid="visibility-footprint"
+          d={f.outline}
+          transform={`translate(${px(0)} ${py(0)}) scale(${SCALE / f.mapUnitsPerDeg} ${-SCALE / f.mapUnitsPerDeg})`}
+          fill="none"
+          stroke={toneVar[f.tone]}
+          strokeWidth={1.5}
+          strokeDasharray="3 3"
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+      {stations.map((s, i) => (
+        <Station key={s.id} station={s} tone={stationTone(i)} />
       ))}
       {point && (
         <circle
@@ -145,7 +176,7 @@ function Graticule({ lon, lat }: { lon: string; lat: string }) {
 }
 
 /** 地上局の記号（ひし形）と名前（右の端に近いときは左へ向けて書く） */
-function Station({ station }: { station: OrbitViewStation }) {
+function Station({ station, tone }: { station: OrbitViewStation; tone: Tone }) {
   const x = r1(px(station.longitude_deg));
   const y = r1(py(station.latitude_deg));
   const left = station.longitude_deg > 120;
@@ -153,7 +184,7 @@ function Station({ station }: { station: OrbitViewStation }) {
     <g>
       <path
         d={`M${x} ${y - 4}L${x + 4} ${y}L${x} ${y + 4}L${x - 4} ${y}Z`}
-        fill={uiVar.ink}
+        fill={toneVar[tone]}
         stroke="none"
       />
       <text

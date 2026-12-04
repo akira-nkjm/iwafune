@@ -2,11 +2,13 @@
 import type { CentralBody } from "./CentralBody";
 import type { GeometrySpanBasis } from "./GeometrySpanBasis";
 import type { MissingInput } from "./MissingInput";
+import type { OrbitViewEarthOverlay } from "./OrbitViewEarthOverlay";
 import type { OrbitViewGroundTrack } from "./OrbitViewGroundTrack";
 import type { OrbitViewManeuver } from "./OrbitViewManeuver";
 import type { OrbitViewPath } from "./OrbitViewPath";
 import type { OrbitViewPhaseKind } from "./OrbitViewPhaseKind";
 import type { OrbitViewRange } from "./OrbitViewRange";
+import type { OrbitViewReadouts } from "./OrbitViewReadouts";
 import type { QuantityView } from "./QuantityView";
 
 /**
@@ -52,7 +54,7 @@ altitude: OrbitViewRange | null,
 /**
  * 中心の太陽からの距離の範囲（中心天体が太陽のとき）
  */
-sun_distance: OrbitViewRange | null, path: OrbitViewPath | null, ground_track: OrbitViewGroundTrack | null, 
+sun_distance: OrbitViewRange | null, path: OrbitViewPath | null, ground_track: OrbitViewGroundTrack | null, readouts: OrbitViewReadouts | null, earth_overlay: OrbitViewEarthOverlay | null, 
 /**
  * この区間に属するマヌーバ（区間の軌道設定が名指す `orbit.maneuver`。フェーズとマヌーバの関係はこれだけ。無ければ空）
  */

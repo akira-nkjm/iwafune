@@ -28,7 +28,7 @@ on the same data.
 - Define operating modes and see which part is on, off or duty-cycled in each.
 - Track mass, power and stored data budgets against allocations and margins.
 - Draw the electrical system (power and signal) and place parts in an editable 3D layout.
-- Run subsystem analyses, and read pass/warning/violation verdicts and the inputs still missing.
+- Run subsystem analyses, and read pass/warning/violation verdicts and the inputs still missing. Solar generation accounts for shadows cast by parts that move on a joint.
 - Save analysis settings as cases and compare them.
 - Use the CLI and the GUI interchangeably: both make the same edits, and the result is plain files in git.
 
@@ -107,7 +107,7 @@ fune gui --no-open  # do not open the browser
 Open the full URL printed in the terminal, including `?token=…`. The browser exchanges the token for a session and removes it from the address bar. Each launch generates a fresh token.
 
 The sidebar has Overview, Design (Components, Catalog, Layout, System diagram, Modes, Requirements), one page per subsystem,
-Conditions (Orbit, Ground stations, Analysis cases, Phases) and Project (Diagnostics, Settings, Units & definitions, Sources); the [GUI guide](docs/guide/gui.md) goes through them.
+Conditions (Orbit, including a viewer with ground contacts and visibility footprints, Ground stations, Analysis cases, Phases) and Project (Diagnostics, Settings, Units & definitions, Sources); the [GUI guide](docs/guide/gui.md) goes through them.
 Pages show the CLI command for an edit, so you can learn one from the other. The CLI examples below use the demo; the [CLI guide](docs/guide/cli.md) covers every command.
 
 ### Walk through

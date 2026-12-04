@@ -180,12 +180,12 @@ impl LitSurfaces {
                     .position(|p| p.id == id)
                     .and_then(|owner| {
                         let face = geometry.face_toward(owner, normal)?;
-                        let mounted = lumped_into(input, &geometry, id, &|part| {
-                            surfaces.iter().any(|(s, _)| *s == part)
-                        });
                         if footprint == Footprint::Blocks {
                             return Some(FaceOccluders::new(&geometry, owner, &face, None));
                         }
+                        let mounted = lumped_into(input, &geometry, id, &|part| {
+                            surfaces.iter().any(|(s, _)| *s == part)
+                        });
                         // 面の部品に取り付けられ、自分の外面を持たない部品は、面の光学特性に含まれる（覆いに数えない。取付の連鎖で決め、接している距離に頼らない）。
                         // 自分の外面を持つ部品は含まれない: 面の下はその部品に覆われたものとして、日射と環境とのやり取りを二重に数えない（#472）
                         Some(
@@ -296,6 +296,14 @@ impl LitSurfaces {
 
     /// 光を受けた向き（サンプルの光源の向き。日陰のサンプルは呼び出し側が除く）ごとの日照割合の最小と平均。
     pub fn summary(&self, directions: &[Vec3]) -> ShadowingReport {
+        self.summary_at(directions.iter().map(|&d| (self, d)))
+    }
+
+    /// サンプルごとの姿勢と光源の向きで日照割合を集計する。面と箱の ID は基準姿勢と同じ順で渡す。
+    pub(crate) fn summary_at<'a>(
+        &self,
+        samples: impl Iterator<Item = (&'a Self, Vec3)> + Clone,
+    ) -> ShadowingReport {
         let mut parts = Vec::new();
         let mut unshadowed = Vec::new();
         let mut casters = std::collections::BTreeSet::new();
@@ -305,17 +313,18 @@ impl LitSurfaces {
                 unshadowed.push(self.ids[i].clone());
                 continue;
             };
-            let lit: Vec<f64> = directions
-                .iter()
-                .filter(|d| face.receives_light(**d))
-                .map(|d| self.lit(i, *d))
-                .collect();
-            for d in directions {
-                casters.extend(
-                    face.casters(*d)
-                        .into_iter()
-                        .map(|j| self.part_ids[j].as_str()),
-                );
+            let mut lit = Vec::new();
+            for (pose, d) in samples.clone() {
+                if let Some(face) = &pose.faces[i] {
+                    if face.receives_light(d) {
+                        lit.push(pose.lit(i, d));
+                    }
+                    casters.extend(
+                        face.casters(d)
+                            .into_iter()
+                            .map(|j| pose.part_ids[j].as_str()),
+                    );
+                }
             }
             let n = lit.len();
             let covered_by: std::collections::BTreeSet<&str> = face

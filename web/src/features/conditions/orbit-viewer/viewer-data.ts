@@ -4,6 +4,7 @@
  */
 import type { OrbitView, OrbitViewFrame } from "@/api/types";
 import type { TrackLayer } from "./GroundTrackMap";
+import { stationTone } from "./overlay-model";
 import type { PathLayer } from "./ViewerScene";
 import {
   bodiesOf,
@@ -17,6 +18,7 @@ import {
   scale3,
   subSatellitePoint,
   sunDirection,
+  trackLinesBetween,
   type Vec3,
   vecAt,
 } from "./view-model";
@@ -52,9 +54,14 @@ export function pathLayers(
 }
 
 /** 地上軌跡の層（描く区間ごと。軌跡の無い区間は出さない） */
-export function trackLayers(view: OrbitView, enabled: readonly number[]): TrackLayer[] {
+export function trackLayers(
+  view: OrbitView,
+  enabled: readonly number[],
+  showStations: boolean,
+): TrackLayer[] {
   return enabled.flatMap((index) => {
-    const track = view.phases[index]?.ground_track;
+    const phase = view.phases[index];
+    const track = phase?.ground_track;
     if (!track) return [];
     return [
       {
@@ -62,6 +69,15 @@ export function trackLayers(view: OrbitView, enabled: readonly number[]): TrackL
         tone: phaseTone(index),
         segments: track.segments as LonLat[][],
         eclipses: eclipseLinesTrack(track, view.eclipses, index),
+        visibility: showStations
+          ? (phase?.earth_overlay?.visibility ?? []).map((station) => ({
+              id: station.station_id,
+              tone: stationTone(view.stations.findIndex((s) => s.id === station.station_id)),
+              segments: station.intervals.flatMap((iv) =>
+                trackLinesBetween(track, iv.start_s, iv.end_s),
+              ),
+            }))
+          : [],
       },
     ];
   });

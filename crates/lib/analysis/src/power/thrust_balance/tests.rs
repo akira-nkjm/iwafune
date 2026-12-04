@@ -158,6 +158,7 @@ fn a_fixed_joint_that_turns_the_panel_edge_on_removes_the_generation() {
         },
         range: None,
         panels: vec!["PZ".to_owned()],
+        motion: None,
     });
     let turned = ThrustBalance::run(&ThrustBalanceInput {
         balance,
