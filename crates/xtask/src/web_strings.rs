@@ -10,7 +10,8 @@
 //!
 //! どちらもテスト以外の `web/src/` のコード（生成物 `api/gen/` を除く）だけを見る。
 
-use std::path::Path;
+use crate::source_scan::{for_each_file, is_web_production};
+use std::path::{Path, PathBuf};
 
 /// パスや ID の区切りで分ける書き方。
 const SPLITTERS: &[&str] = &[
@@ -71,22 +72,13 @@ fn prefix_match(line: &str) -> Option<&str> {
 }
 
 /// 違反を `errors` に積む。`files` はワークスペースのファイル一覧。
-pub fn check(root: &Path, files: &[std::path::PathBuf], errors: &mut Vec<String>) {
-    for file in files {
-        let rel = file.trim_prefix(root);
-        let rel = rel.to_string_lossy().replace('\\', "/");
-        if !is_web_production(&rel) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(file) else {
-            continue;
-        };
-        let numbers_allowed = NUMBER_READERS_ALLOWED.contains(&rel.as_str());
-        for (n, line) in text.lines().enumerate() {
+pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
+    for_each_file(root, files, is_web_production, |rel, lines| {
+        let numbers_allowed = NUMBER_READERS_ALLOWED.contains(&rel);
+        for (line_number, line) in lines {
             if !numbers_allowed && let Some(what) = number_reader(line) {
                 errors.push(format!(
-                    "{rel}:{}: `{what}` reads a string as a number. Send the text of an input field as typed to the API (`POST /ops/from_text`, `/ops/from_command`) and let the service read it (CONTRIBUTING.md rule 5)",
-                    n + 1
+                    "{rel}:{line_number}: `{what}` reads a string as a number. Send the text of an input field as typed to the API (`POST /ops/from_text`, `/ops/from_command`) and let the service read it (CONTRIBUTING.md rule 5)"
                 ));
             }
             let found = SPLITTERS
@@ -96,21 +88,11 @@ pub fn check(root: &Path, files: &[std::path::PathBuf], errors: &mut Vec<String>
                 .or_else(|| prefix_match(line).map(|p| format!(".startsWith(\"{p}\")")));
             if let Some(what) = found {
                 errors.push(format!(
-                    "{rel}:{}: `{what}` splits a string. Use the API structures (PortRef, PartRow.dir, SettingView.scope, ...) for IDs and paths (CONTRIBUTING.md)",
-                    n + 1
+                    "{rel}:{line_number}: `{what}` splits a string. Use the API structures (PortRef, PartRow.dir, SettingView.scope, ...) for IDs and paths (CONTRIBUTING.md)"
                 ));
             }
         }
-    }
-}
-
-/// `web/src/` のテスト以外の TS（生成物とテストの補助を除く）。[`crate::web_pages`] も使う。
-pub(crate) fn is_web_production(rel: &str) -> bool {
-    let code = rel.ends_with(".ts") || rel.ends_with(".tsx");
-    code && rel.starts_with("web/src/")
-        && !rel.contains("/gen/")
-        && !rel.starts_with("web/src/test/")
-        && !rel.contains(".test.")
+    });
 }
 
 #[cfg(test)]
