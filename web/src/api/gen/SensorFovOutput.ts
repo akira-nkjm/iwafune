@@ -8,6 +8,6 @@ import type { Series } from "./Series";
  */
 export type SensorFovOutput = { sensors: Array<SensorFovResult>, 
 /**
- * 時系列: `<センサ>:sun`・`<センサ>:earth_limb`・`<センサ>:moon`（視線とのなす角）
+ * 時系列: `<センサ>:<天体>`（視線とのなす角。天体は `sun`・`earth_limb`・`moon`・`earth` のうち軌道が調べるもの）
  */
 series: Series, checks: Array<Check>, };
