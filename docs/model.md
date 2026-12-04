@@ -743,7 +743,7 @@ Parts mounted on the surface's part (the chain of `mount` contains it) that have
 **Per cell (#456).** For a subdivided plate (§ "Temperature distribution inside a plate") the covered fraction, the facing view factors and the open fraction `(1 − covered)(1 − ΣF)` are evaluated on each cell rectangle of the plate's two big faces, not on the whole face: a part covering half of the plate stops the exchange of those cells with the environment, and the cell's emission to space is reduced by its own open fraction (`Surface::exposed` per cell). The facing parts are chosen per face; the view factor of a cell to a facing part is the same `rect_view_factor` applied to the cell rectangle, and the sum is capped at 1 per cell (so, with several stacked facing parts, the area-weighted cell sum can be below the capped whole-face value). For a part standing off the face by a gap much smaller than the face (a cell 0.45 mm above its panel), the cell-wise view factors are more accurate than the whole-face one (the quadrature samples 10 × 10 points per rectangle, so the boundary layer of width `gap` is resolved better by 10 × 10 points per cell): in the demo's `PANEL_PY` (100 mm × 366 mm, 0.45 mm below the solar panel mounted on it) the whole-face value was 0.9978 and the mean of the 8 × 8 cells 0.9945, against the closed form 0.9943 for two equal 100 mm × 366 mm rectangles 0.45 mm apart (Howell C-11); the open fraction of such a face therefore rises (0.0021 to 0.0051) when the plate is subdivided, a change of the numerical error, not of the model.
 The same switch controls it: with `analysis.thermal.shadowing = false` nothing is covered or facing and the numbers are the old ones.
 `thermal.steady` (per case) and `thermal.transient` carry `shadowing` (minimum and mean lit fraction of each surface over the sunlit samples) only when shadows were applied; each surface also gives `covered_area`, `covered` (the fraction) and `covered_by` (the parts touching it), `facing` and `facing_by` (the blocked fraction and parts in front of it) and `exposed`, and `coverers` lists all the covering and facing parts.
-The default albedo and infrared emission are per body (`sat_analysis::thermal::planet`):
+The default albedo and infrared emission are per body (`sat_analysis::thermal::planet`; the albedo itself is `CentralBody::default_albedo`, which the power analyses' optional albedo, §5.5, uses too):
 
 | Body | Albedo | Infrared emission |
 |---|---|---|
@@ -1239,7 +1239,7 @@ For a mode that includes missing assignments or power values, the analysis stops
 The panel is its part's box (matched by part ID), and its face is the box face whose normal matches the written `normal`. A part with no box or no matching face keeps `λ = 1` and is listed in the output's `shadowing.unshadowed`.
 It is **on by default whenever parts have sizes** (the owner's rule for #388: switch by default, accept the demo's changes); `analysis.power.shadowing = false` turns it off and restores the previous formula exactly (the panel power is multiplied by 1, not recomputed). The setting is read through `fune_projection::structure::shadowing`; the default (`DEFAULT_SHADOWING`) belongs to the analysis.
 The outputs of `power.solar_sunlit` (per case), `power.orbit_generation` and `power.energy_balance` carry `shadowing` only when shadows were applied: for each panel the minimum and the mean of `λ` over the samples in which the panel was lit (sunlit sample and `n̂·ŝ > 0`; a plain mean over those samples) and their number.
-`power.sizing` scales the panel area, not the geometry (the lit fractions stay as the current boxes give them), so its required area and capacity **include the shadows of the current layout**; the output field `shadowed` says so, and the lit fractions are in the `shadowing` of `power.orbit_generation` / `power.energy_balance`. The Sun is a point source and the albedo is not generated (no shadows on reflected light).
+`power.sizing` scales the panel area, not the geometry (the lit fractions stay as the current boxes give them), so its required area and capacity **include the shadows of the current layout**; the output field `shadowed` says so, and the lit fractions are in the `shadowing` of `power.orbit_generation` / `power.energy_balance`. The Sun is a point source; the albedo, when it is switched on (next paragraph), has no shadows (reflected light is an extended source).
 
 The longest eclipse calls `orbit.eclipse_season` with the same orbit, period and season step (the sum of umbra and penumbra).
 The sunlit time is the orbital period minus the longest eclipse, and the lifetime is the mission duration converted to Julian years.
@@ -1324,6 +1324,25 @@ eclipse_efficiency = 0.6
 annual_degradation = 0.02
 bus_voltage = { value = 28.0, unit = "V" }
 ```
+
+**Albedo on the solar cells (#608).** The generation above counts direct sunlight only. `analysis.power.albedo.enabled = true` adds the sunlight reflected by the central body to every analysis that computes generation from the panel incidence (`power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` through the shared time series, and the timeline cases of `power.solar_sunlit`; a `power.solar_sunlit` case that only gives a Sun direction has no central body and takes none). It is **off by default** (a missing table, or `enabled` absent or `false`), and then every result is the same as before, byte for byte.
+
+```toml
+# analysis/power.toml
+[albedo]
+enabled  = true   # absent or false: direct sunlight only
+value    = 0.30   # optional: the central body's albedo (0 to 1)
+response = 1.0    # optional: cell response to reflected light (0 to 1)
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `analysis.power.albedo.enabled` | Adds the reflected light | off |
+| `analysis.power.albedo.value` | Albedo of the central body, 0 to 1 (`fune check` rejects other values) | the body's default (`CentralBody::default_albedo`: Earth 0.30, Moon 0.12, Sun 0); a body with no default and no written value is a missing input reported by projection |
+| `analysis.power.albedo.response` | The cells' response to reflected light relative to sunlight, 0 to 1 (the reflected spectrum differs from sunlight); `fune check` rejects other values | 1 (the same as sunlight; the result says the factor in use) |
+
+The set values are written with `fune set analysis.power.albedo.enabled true` (the same over `POST /ops/from_text`). **The power analyses never read the albedo of a thermal case** (`analysis.thermal.case.<id>.albedo`): a power result does not depend on which thermal cases exist. With the Sun as the central body (a heliocentric cruise) there is no reflected light, so the albedo is 0 and a written value is not used.
+For a panel face of normal `n̂` (moved by the joint angle like the direct light) the reflected-light power is the direct-light chain applied to the irradiance `E = response · Φ · a · F · max(0, cos ζ)` (`sat_astro::illumination::albedo_irradiance_w_m2`, the same function as the thermal outer surfaces), where `F` is the face's view factor of the central body and `ζ` is the Sun's zenith angle at the sub-satellite point. It adds to the direct power; the results list the albedo part separately (`albedo` of `power.orbit_generation` and `power.solar_sunlit`, `orbit_average_albedo` of `power.energy_balance`, and the information check `albedo`) and only when the option is on. Part shadows and covers are not applied to reflected light.
 
 ### 5.6 Launch vehicle, dispenser and launch fit (#5)
 

@@ -58,6 +58,48 @@ pub fn body_view_factor(normal_eci: Vec3, r_eci_m: Vec3, body_radius_m: f64) -> 
     partial_view_factor(h, theta)
 }
 
+/// 直下点の太陽天頂角の cos（夜側は 0 に切る）。`r_eci_m` は中心天体の中心から衛星への位置 [m]、`sun_dir` は同じ座標系の太陽方向（単位ベクトル）。
+/// 中心天体のアルベドと、天体の赤外放射（月の昼側）が使う。位置が 0 なら 0。
+pub fn sub_satellite_sun_cos(r_eci_m: Vec3, sun_dir: Vec3) -> f64 {
+    r_eci_m
+        .normalized()
+        .map_or(0.0, |u| u.dot(sun_dir).max(0.0))
+}
+
+/// 中心天体のアルベド（反射した太陽光）の面への入射 [W/m²] = `coefficient · flux · albedo · F · cos_sun`。
+/// `F` は面の形態係数（[`body_view_factor`]）、`cos_sun` は直下点の太陽天頂角の cos（[`sub_satellite_sun_cos`]）。
+/// `coefficient` は入射に掛ける係数（熱は太陽光の吸収率、電源はセルの反射光への感度。1 なら入射そのもの）。
+/// **アルベドの入射の式はここだけ**（熱の外面と電源の太陽電池が使う。掛ける順は呼び出し側の結果を変えないよう固定）。
+pub fn albedo_irradiance_w_m2(
+    coefficient: f64,
+    flux_w_m2: f64,
+    albedo: f64,
+    view_factor: f64,
+    cos_sun: f64,
+) -> f64 {
+    coefficient * flux_w_m2 * albedo * view_factor * cos_sun
+}
+
+/// [`albedo_irradiance_w_m2`] を、面の外向き法線 `normal_eci`・衛星の位置 `r_eci_m`・天体の半径・太陽方向から求める。
+/// `normal_eci`・`r_eci_m`・`sun_dir` は同じ座標系（機体座標系でも ECI でもよい）。
+pub fn body_albedo_irradiance_w_m2(
+    coefficient: f64,
+    flux_w_m2: f64,
+    albedo: f64,
+    normal_eci: Vec3,
+    r_eci_m: Vec3,
+    body_radius_m: f64,
+    sun_dir: Vec3,
+) -> f64 {
+    albedo_irradiance_w_m2(
+        coefficient,
+        flux_w_m2,
+        albedo,
+        body_view_factor(normal_eci, r_eci_m, body_radius_m),
+        sub_satellite_sun_cos(r_eci_m, sun_dir),
+    )
+}
+
 /// 地平線が面を横切る場合の形態係数（Howell C-9 の式）。
 fn partial_view_factor(h: f64, theta: f64) -> f64 {
     let pi = core::f64::consts::PI;
@@ -86,6 +128,32 @@ mod tests {
         assert_eq!(solar_incidence(Vec3::X, -Vec3::X, 1.0), 0.0);
         let s = Vec3::new(1.0, 1.0, 0.0).normalized().expect("nonzero");
         assert!((solar_incidence(Vec3::X, s, 0.5) - 0.5 / 2.0_f64.sqrt()).abs() < 1e-15);
+    }
+
+    /// 直下点が真昼（太陽が衛星の真上の向き）で、地球を向く平板（法線 = ナディア）の入射 = `S·a·F`。
+    /// 高度 550 km では天体全体が面の前にあるので `F = cos 0 · sin²λ = (R/(R+h))²`
+    /// （R = `R_EARTH`、R + h = R + 550 km）≈ 0.84750、`S = 1361`、`a = 0.30`（`EARTH_ALBEDO`）から `E = 1361·0.30·0.84750 = 346.03 W/m²`。
+    #[test]
+    fn albedo_irradiance_on_nadir_plate_at_the_subsolar_point() {
+        let r = Vec3::new(R_EARTH + 550.0e3, 0.0, 0.0);
+        let f_hand = (R_EARTH / (R_EARTH + 550.0e3)).powi(2);
+        assert!((f_hand - 0.8475).abs() < 1e-4);
+        let e = body_albedo_irradiance_w_m2(
+            1.0,
+            SOLAR_CONSTANT,
+            crate::constants::EARTH_ALBEDO,
+            -Vec3::X,
+            r,
+            R_EARTH,
+            Vec3::X,
+        );
+        assert!((e - SOLAR_CONSTANT * 0.30 * f_hand).abs() < 1e-9);
+        assert!((e - 346.0).abs() < 0.1);
+        // 夜側（太陽が反対）は 0、係数は線形に掛かる
+        let night = body_albedo_irradiance_w_m2(1.0, 1361.0, 0.3, -Vec3::X, r, R_EARTH, -Vec3::X);
+        assert_eq!(night, 0.0);
+        let half = body_albedo_irradiance_w_m2(0.5, 1361.0, 0.3, -Vec3::X, r, R_EARTH, Vec3::X);
+        assert!((half - 0.5 * e).abs() < 1e-9);
     }
 
     #[test]
