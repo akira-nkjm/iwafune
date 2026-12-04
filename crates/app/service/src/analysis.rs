@@ -171,14 +171,18 @@ fn execute(
             .clone(),
         _ => run_inner(id, req, snapshot, case.as_deref())?,
     };
-    let mut result = finish(id, (case, case_source, side), outcome);
+    let mut result = finish(id, (case, case_source, side), outcome)?;
     overview::add_system_parts(&mut result, session, req.case.as_deref());
     Ok(result)
 }
 
 /// 実行の途中の値から結果を組み立てる（判定・KPI・表示用の補足）。JSON の実行と型付きの実行が同じ組み立てを通る。
-fn finish(id: &str, (case, case_source, side): CaseInfo, outcome: Outcome) -> AnalysisRunResult {
-    let checks = checks::collect_checks(outcome.output.as_ref());
+fn finish(
+    id: &str,
+    (case, case_source, side): CaseInfo,
+    outcome: Outcome,
+) -> Result<AnalysisRunResult> {
+    let checks = checks::collect_checks(outcome.output.as_ref())?;
     let verdict = sat_analysis::spec::Verdict::worst(checks.iter().map(|c| c.verdict));
     let kpis = kpi::kpis(
         id,
@@ -222,7 +226,7 @@ fn finish(id: &str, (case, case_source, side): CaseInfo, outcome: Outcome) -> An
     result.part_heat = part_heat::part_heat(&result);
     result.part_findings = part_findings::part_findings(&result);
     result.overview = overview::overview(&result, None, Vec::new());
-    result
+    Ok(result)
 }
 
 /// projection のケース選択を DTO に写す。上段の姿勢則専用の ID は全体に渡さない。

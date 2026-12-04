@@ -21,6 +21,17 @@ impl CentralBody {
         }
     }
 
+    /// 親の天体を回る 2 つの天体の軌道面のあいだの角 [rad]（J2000 の平均の傾斜角と昇交点黄経から決めた軌道面の法線どうしの角。
+    /// 地球と惑星だけ。どちらかが月・太陽なら `None`）。惑星間の低推力の遷移の面の変更に使う。
+    pub fn orbit_plane_angle_rad(self, other: CentralBody) -> Option<f64> {
+        let n = |b: CentralBody| match b {
+            CentralBody::Sun | CentralBody::Moon => None,
+            planet => planets::orbit_normal_ecliptic(planet.as_body()),
+        };
+        let cos = n(self)?.dot(n(other)?).clamp(-1.0, 1.0);
+        Some(cos.acos())
+    }
+
     /// 中心天体が太陽を回る平均運動 [rad/s]（太陽同期軌道の「太陽」の追従率）。
     /// 地球は [`SUN_MEAN_MOTION`]（恒星年でなく回帰年。従来の値）。惑星は日心軌道の長半径から
     /// `√(GM☉/a³)`（惑星の質量は無視）。月（地球とともに太陽を回る）と太陽は `None`。

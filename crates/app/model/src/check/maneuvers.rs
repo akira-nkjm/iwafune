@@ -94,7 +94,7 @@ fn check_duty(ctx: &mut Ctx, m: &Maneuver, entity: &EntityKey) {
 }
 
 /// 日付つきの遷移（`[transfer]`）: 出発・到着の両方の日付が要り、目標の天体（`target.body`）が要る。
-/// 天体間の遷移で使えない計算の段階（低推力は `maneuver.body_method`、数値伝播はここ）は誤り。
+/// 日付つきの遷移で使えない計算の段階（低推力・数値伝播。日付なしの天体間の遷移の低推力は渦巻きの見積もりで使える）は誤り。
 fn check_transfer(ctx: &mut Ctx, m: &Maneuver, entity: &EntityKey) {
     let Some(tr) = &m.transfer else {
         return;
@@ -135,13 +135,22 @@ fn check_transfer(ctx: &mut Ctx, m: &Maneuver, entity: &EntityKey) {
         );
     }
     check_flybys(ctx, m, tr, entity);
-    if m.method == ManeuverMethod::Propagated {
+    let why = match m.method {
+        ManeuverMethod::Propagated => {
+            Some("Dated transfers between bodies are computed with impulsive or finite_burn")
+        }
+        ManeuverMethod::LowThrust => Some(
+            "A dated low-thrust transfer between bodies is not available yet (remove [transfer] for a spiral estimate, or use impulsive or finite_burn)",
+        ),
+        _ => None,
+    };
+    if let Some(why) = why {
         ctx.error(
             "maneuver.transfer_method",
             entity,
             &["method"],
             Some(Target::maneuver(id, Some("method"))),
-            "Dated transfers between bodies are computed with impulsive or finite_burn",
+            why,
         );
     }
 }
@@ -298,13 +307,14 @@ fn check_target(ctx: &mut Ctx, m: &Maneuver, entity: &EntityKey) {
                 "Specify an orbit around the target body (altitude or perigee_altitude)",
             );
         }
-        if m.method == ManeuverMethod::LowThrust {
+        // 低推力は日付なしの渦巻きの見積もりなら使える（日付つきは `check_transfer`。親子の組は暦を持つ projection が見る）
+        if m.method == ManeuverMethod::Propagated && m.transfer.is_none() {
             ctx.error(
                 "maneuver.body_method",
                 entity,
                 &["method"],
                 target(),
-                "Transfers between bodies are computed with impulsive or finite_burn",
+                "Transfers between bodies are computed with impulsive, finite_burn or low_thrust (propagated is not supported)",
             );
         }
     }

@@ -183,7 +183,7 @@ $H_\mathrm{day}$ は 1 日に捨てる運動量（N·m·s）です。$m_\mathrm{
 | 入力 | 式 | 出力 | 判定 |
 |---|---|---|---|
 | 初期軌道と目標軌道 | 速さと噴射 (5) | ΔV $\Delta v$、`ideal_delta_v` | `dated_transfer_plane` |
-| 方式、スラスタ | 低推力 (6)、有限噴射 (7) | 遷移時間、噴射時間 | `dated_transfer_timing` |
+| 方式、スラスタ | 低推力 (6)、天体間の渦巻き (6a)、有限噴射 (7) | 遷移時間、噴射時間 | `dated_transfer_timing` |
 | 遷移の日付、フライバイ | Lambert の弧、脱出と捕獲 (8)、月の遷移の親のまわりの円錐曲線 (8a) | $C_3$、$v_\infty$、赤緯 | `swing_by_turn`、`swing_by_unpowered` |
 | 推力つき飛行の制約 | フライバイ (9) | 推薬、質量 | `finite_burn_arc` |
 
@@ -227,6 +227,15 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 \tag{6}
 ```
 
+**天体間の低推力**（日付なしの `target.body` と `method = "low_thrust"`）。それぞれの中心天体のまわりの 3 つの連続噴射（渦巻き）を順につなぎます。推力は一定で、太陽からの距離では変えません。(i) 出発の天体のまわりで、現在の軌道 $a_0$ から脱出します。これは (6) の $a_1\to\infty$、つまり $v_1\to0$・$\Delta i=0$ の極限で、円軌道の速さになります。(ii) 共通の親のまわりで、2 つの天体の軌道半径 $r_1,r_2$（ホーマンの見積もりと同じ半径）の間を Edelbaum の式 (6) で渡ります。$\Delta i$ は 2 つの軌道面の法線のなす角で、法線は Standish の表の J2000 の平均の傾斜角と昇交点から決めます（地球は約 0°、火星は 1.85°）。(iii) 到着の天体のまわりで、目標の軌道 $a_2$ へ捕獲されます（(i) と同じ極限）。注記は `low_thrust_spiral`（常に）、`low_thrust_circular_approximation`（離心軌道。長半径の円で置き換えます）、`via_altitude_ignored` です。区間ごとに式 (1) で推薬を順に引き、遷移時間は噴射時間の合計です。マヌーバのあとの軌道は、到着の天体のまわりの目標の軌道です。
+
+```math
+\Delta v_\mathrm{esc}=\sqrt{\mu_1/a_0},\qquad
+\Delta v_\mathrm{helio}=\sqrt{v_{r_1}^2+v_{r_2}^2-2v_{r_1}v_{r_2}\cos\left(\tfrac\pi2\Delta i\right)},\qquad
+\Delta v_\mathrm{cap}=\sqrt{\mu_2/a_2}.
+\tag{6a}
+```
+
 **有限噴射**（Robbins 1966）。向きを固定した噴射が弧 $\phi=nt_\mathrm b$（$n=\sqrt{\mu/r^3}$ は噴射半径での値）を掃くので、推力のうち速度方向の成分だけが役に立ちます。$\phi>\pi$ のとき、または繰り返しが収束しないときは、理想の ΔV を使います。
 
 ```math
@@ -237,7 +246,7 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 
 **数値伝播。** 状態と ΔV を、最初の軌道の力モデルで、見積もり（式 6）から積分します。`steering` は `tangential`（速度の向き。傾斜角も変えるときは面の外へ偏揺れさせます）か `inertial` です。`duty` $d$ は噴射した時間を噴射してよい時間の $d$ 倍までにし、`sunlit_only` は日照中だけ噴射します。停止は 1 つの観測量が目標を横切ったとき（$|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$ なら平均の長半径、そうでなければ接触傾斜角）か、時間の上限です（`propagation_not_reached`）。
 
-**天体間の遷移とフライバイ。** `target.body` が中心天体と違えば、軌道は円で同一平面とみなします（兄弟の天体の間は太陽のまわり、親子の間は親のまわりのホーマン）。傾斜角の変更は無視し（`plane_change_ignored`）、対応するのは `impulsive` と `finite_burn` だけです。`transfer` を書くと、各弧は `departure` の出発天体と `arrival` の目標天体の間の Lambert の問題です（DE440 または解析式の暦。`ephemeris` を参照）。周回数 0 の順行の解（普遍変数。Curtis アルゴリズム 5.2、Vallado アルゴリズム 58。[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) を参照）が弧の速度 $\mathbf v_1,\mathbf v_2$ を与えます。超過速度は $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$、$\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$ で、パーキング軌道または捕獲軌道の近点半径 $r_\mathrm p$（長半径 $a_\mathrm{orbit}$、$\mu$ はその天体のもの）での噴射の費用は次のとおりです。
+**天体間の遷移とフライバイ。** `target.body` が中心天体と違えば、軌道は円で同一平面とみなします（兄弟の天体の間は太陽のまわり、親子の間は親のまわりのホーマン）。傾斜角の変更は無視し（`plane_change_ignored`）、対応するのは `impulsive` と `finite_burn` です（日付なしで兄弟の天体の間の `low_thrust` は渦巻きの見積もり (6a) です。`propagated`、日付つきの `low_thrust`、親子の組の `low_thrust` はエラーです）。`transfer` を書くと、各弧は `departure` の出発天体と `arrival` の目標天体の間の Lambert の問題です（DE440 または解析式の暦。`ephemeris` を参照）。周回数 0 の順行の解（普遍変数。Curtis アルゴリズム 5.2、Vallado アルゴリズム 58。[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) を参照）が弧の速度 $\mathbf v_1,\mathbf v_2$ を与えます。超過速度は $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$、$\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$ で、パーキング軌道または捕獲軌道の近点半径 $r_\mathrm p$（長半径 $a_\mathrm{orbit}$、$\mu$ はその天体のもの）での噴射の費用は次のとおりです。
 
 ```math
 C_3=\lVert\mathbf v_{\infty,\mathrm{dep}}\rVert^2,\qquad
@@ -309,6 +318,17 @@ $\mathbf v_R$ は $R$ での円錐曲線の速度です（動径成分は $\pm\s
 | 高度 300 km の火星軌道への捕獲（$\mu_\mathrm M=4.282837\times10^{13}$、$r=3\,696\,190$ m、$v_\infty=3171.190$ m/s） | (8) | $5764.615-3403.993=2360.622$ m/s |
 | 金星のフライバイ、$v_\infty=5$ km/s、$\delta=60^\circ$ | (9) | $r_\mathrm p=\mu/v_\infty^2=12\,994\,360$ m、噴射なし |
 
+火星への低推力 (6a): `RAISE` と `DEORBIT` を外して `SPIRAL` を足したコピー（`fune maneuver add SPIRAL --category insertion --method low_thrust --thruster EPT --body mars --altitude "300 km"`）。$\mu_\mathrm{Sun}=1.32712440018\times10^{20}$ m³/s²、軌道半径は 1.0000026 AU と 1.5237104 AU なので $v_{r_1}=29\,784.653$、$v_{r_2}=24\,129.143$ m/s、$\Delta i=1.850^\circ$ です。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| 550 km からの脱出（$a_0=6\,928\,137$ m） | (6a) | $\sqrt{\mu/a_0}=7585.0885$ m/s（プログラム 7585.08854） |
+| 太陽のまわり | (6a) | $\sqrt{5655.510^2+4v_{r_1}v_{r_2}\sin^2(\pi\Delta i/4)}=5816.57$ m/s（プログラム 5816.5736） |
+| 火星の 300 km への捕獲（$a_2=3\,696\,190$ m） | (6a) | $\sqrt{4.282837\times10^{13}/a_2}=3403.9928$ m/s |
+| 合計・推薬・時間 | (1) | 16 805.655 m/s、$5.548(e^{16805.655/11767.98}-1)=17.591$ kg、$17.591\cdot11767.98/0.0012=1.725\times10^8$ s（5.47 年） |
+
+6U のデモではこれは飛べません。結果はキセノン 17.6 kg と 5 年半で、この見積もりが返したい答えそのものです。
+
 日付つきの地球 → 月（テスト `hand_calculation_to_child`）: 高度 200 km の円のパーキング軌道（$q=6\,578\,137$ m）、月の状態は文字どおりの値 $\mathbf r_\mathrm M=(-2.9,2.1,1.2)\times10^8$ m、$\mathbf v_\mathrm M=(-500,-800,450)$ m/s（$R=377\,624.152$ km、赤緯 $18.5285^\circ$）で、離心率を $e=0.97$ と決め、飛行時間をそこから出します。
 
 | 量 | 式 | 値 |
@@ -326,11 +346,12 @@ $\mathbf v_R$ は $R$ での円錐曲線の速度です（動径成分は $\pm\s
 - 近点線は揃っていて、面の変更は 1 回の噴射にしか合わせません。日付のない天体間の遷移はホーマンの見積もりで、日付つきはパッチドコニックです。
 - 天体とその子の天体の間の日付つきの遷移は、月の中心を狙うパッチドコニックです。影響圏の通過は飛ばず、巡航中の第三の天体の摂動は無く、出発は月の軌道面と同一面です（報告する赤緯は、パーキング軌道の傾斜角の下限にすぎません。面の赤道に対する傾斜角はそれより大きくなります）。遠点を過ぎる到着は扱わず、フライバイは拒否します。`propulsion.transfer_check`（太陽と惑星の巡航の確認）と `transfer` の軌道の出どころはこの遷移を扱わず、`propulsion.launch_window` は探索しません（一覧は空です）。
 - 解析的な低推力（式 6）は `sunlit_only` と `duty` を守りません。有限噴射は一次の損失です。
+- 天体間の渦巻き (6a) は、円軌道どうし・ほぼ同一平面の見積もりです。脱出と捕獲は無限遠までとするので、わずかに大きめに出ます（実際の渦巻きは影響圏の縁で終わります）。推力は一定で、太陽電池の電力が太陽からの距離で落ちる効果は入れません。面の角は日付でなく J2000 の平均の軌道面のものです。軌跡も日付もないので、蝕・電力・熱・通信の解析は、マヌーバの前後の軌道を使い続けます。推薬と所要時間の目安です。日付つきの低推力と、形を仮定した軌跡はまだありません。
 - `propagated` は 1 つの観測量しか検査せず、天体間の遷移はできません。
 
 ### 検証とソース
 
-手計算と文献との比較があり、例として `lambert_matches_vallado_example_7_5` があります。月の遷移には、`hand_calculation_to_child` と `hand_calculation_to_parent`（上記）、`circular_moon_at_hohmann_time_reproduces_the_patched_conic`（平均距離の円軌道の月とホーマンの飛行時間で、日付なしのパッチドコニックの噴射に相対 $10^{-9}$ で一致します。共通の式の丸めの範囲です）、`perigee_and_apogee_arrivals_differ_as_expected` があります（[child](../../../crates/lib/astro/src/transfer/child.rs)）。ソースは [maneuvers.rs](../../../crates/lib/analysis/src/propulsion/maneuvers.rs)、[sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs)、[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) です。
+手計算と文献との比較があり、例として `lambert_matches_vallado_example_7_5` があります。天体間の渦巻きには `spiral_tests.rs`（astro: 脱出の極限と円軌道の速さの比較、$a_1$ を非常に大きくした `edelbaum`。解析: 地球 → 火星の 3 区間・推薬・時間の手計算）と、`heliocentric_spiral_matches_edelbaum_about_the_sun`（太陽のまわりを 1.000 → 1.524 AU まで推力を入れて数値伝播すると 5655.99 m/s で、式 (6) の 5655.51 m/s と 0.01 % で一致します。1 つの惑星のまわりの同じ比較は `propagated_raise_matches_low_thrust_within_one_percent`）があります。月の遷移には、`hand_calculation_to_child` と `hand_calculation_to_parent`（上記）、`circular_moon_at_hohmann_time_reproduces_the_patched_conic`（平均距離の円軌道の月とホーマンの飛行時間で、日付なしのパッチドコニックの噴射に相対 $10^{-9}$ で一致します。共通の式の丸めの範囲です）、`perigee_and_apogee_arrivals_differ_as_expected` があります（[child](../../../crates/lib/astro/src/transfer/child.rs)）。ソースは [maneuvers.rs](../../../crates/lib/analysis/src/propulsion/maneuvers.rs)、[sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs)、[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) です。
 
 ## propulsion.transfer_check 遷移の多体の確認
 

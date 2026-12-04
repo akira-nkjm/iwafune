@@ -44,7 +44,13 @@ describe("rewriteLink", () => {
     expect(rewriteLink("/crates/a.rs", ctx("docs/guide/x.md"))).toBe(`${GH}/crates/a.rs`);
   });
   it("外部 URL・見出し・メール・リポジトリの外はそのまま", () => {
-    for (const u of ["https://example.org/a", "#top", "mailto:a@b.c", "//cdn/x", "../../../x.md"]) {
+    for (const u of [
+      "https://example.org/a",
+      "#heading",
+      "mailto:a@b.c",
+      "//cdn/x",
+      "../../../x.md",
+    ]) {
       expect(rewriteLink(u, ctx("docs/guide/x.md"))).toBe(u);
     }
   });
@@ -57,6 +63,11 @@ describe("rewriteImage", () => {
     );
     expect(rewriteImage("../../assets/figures/a.svg", ctx("docs/ja/analyses/power.md"))).toBe(
       "/iwafune/docs-files/assets/figures/a.svg",
+    );
+  });
+  it("画像のクエリは除き、見出しは保つ", () => {
+    expect(rewriteImage("/docs/assets/a.svg?size=2#detail", ctx("docs/guide/x.md"))).toBe(
+      "/iwafune/docs-files/assets/a.svg#detail",
     );
   });
   it("外部と docs の外はそのまま", () => {
