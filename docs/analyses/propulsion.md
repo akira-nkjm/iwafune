@@ -183,7 +183,7 @@ For each maneuver in order: delta-v, elapsed time, burn time, propellant, and th
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
 | Initial and target orbit | Speeds and burns (5) | Delta-v $\Delta v$, `ideal_delta_v` | `dated_transfer_plane` |
-| Method, thruster | Low thrust (6), finite burn (7) | Transfer time, burn time | `dated_transfer_timing` |
+| Method, thruster | Low thrust (6), spiral between bodies (6a), finite burn (7) | Transfer time, burn time | `dated_transfer_timing` |
 | Transfer dates, flybys | Lambert arc, escape and capture (8), conic about the parent for a moon (8a) | $C_3$, $v_\infty$, declination | `swing_by_turn`, `swing_by_unpowered` |
 | Powered-flight constraints | Flyby (9) | Propellant, masses | `finite_burn_arc` |
 
@@ -227,6 +227,15 @@ The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. The
 \tag{6}
 ```
 
+**Low thrust between bodies** (undated `target.body`, `method = "low_thrust"`). Three continuous spirals in a row, each about its own central body, with the thrust constant (it does not change with the distance from the Sun). (i) Escape from the current orbit $a_0$ about the departure body. This is (6) with $a_1\to\infty$, so $v_1\to0$ and $\Delta i=0$, which leaves the circular speed. (ii) Edelbaum (6) about the common parent between the two bodies' orbit radii $r_1,r_2$ (the same radii as the Hohmann estimate), with $\Delta i$ the angle between the two orbit normals. The normals come from the mean inclination and ascending node at J2000 in the Standish table (Earth about 0°, Mars 1.85°). (iii) Capture into the target orbit $a_2$ about the arrival body, the same limit as (i). The notes `low_thrust_spiral` (always), `low_thrust_circular_approximation` (an eccentric orbit, replaced by a circle of its semi-major axis) and `via_altitude_ignored` apply. Each leg burns its propellant in order with (1); the transfer time is the sum of the burn times. After the maneuver the orbit is the target orbit about the arrival body.
+
+```math
+\Delta v_\mathrm{esc}=\sqrt{\mu_1/a_0},\qquad
+\Delta v_\mathrm{helio}=\sqrt{v_{r_1}^2+v_{r_2}^2-2v_{r_1}v_{r_2}\cos\left(\tfrac\pi2\Delta i\right)},\qquad
+\Delta v_\mathrm{cap}=\sqrt{\mu_2/a_2}.
+\tag{6a}
+```
+
 **Finite burn** (Robbins 1966). A fixed-direction burn sweeps the arc $\phi=nt_\mathrm b$ ($n=\sqrt{\mu/r^3}$ at the burn radius), so only the thrust along the velocity helps. If $\phi>\pi$ or the iteration does not converge, the ideal delta-v is used.
 
 ```math
@@ -237,7 +246,7 @@ The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. The
 
 **Propagated.** State and delta-v are integrated with the first orbit's force model from the estimate (6). `steering` is `tangential` (along the velocity, yawed out of the plane when the inclination changes) or `inertial`. `duty` $d$ caps the fired time at $d$ times the allowed time, and `sunlit_only` fires only when sunlit. It stops when one observable crosses its target (the mean semi-major axis if $|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$, else the osculating inclination), or at a time cap (`propagation_not_reached`).
 
-**Transfers and flybys.** If `target.body` differs from the central body, the orbits are circular and coplanar (Hohmann about the Sun between siblings, about the parent between parent and child), the inclination change is ignored (`plane_change_ignored`) and only `impulsive` and `finite_burn` apply. With `transfer`, each arc is Lambert's problem between the departure body on `departure` and the target body on `arrival` (DE440 or an analytic series, see `ephemeris`). The zero-revolution prograde solution (universal variables; Curtis, algorithm 5.2; Vallado, algorithm 58; see [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs)) gives the arc velocities $\mathbf v_1,\mathbf v_2$. The excess velocities are $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$ and $\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$, and burns at periapsis radius $r_\mathrm p$ of the parking or capture orbit (semi-major axis $a_\mathrm{orbit}$, $\mu$ of that body) cost:
+**Transfers and flybys.** If `target.body` differs from the central body, the orbits are circular and coplanar (Hohmann about the Sun between siblings, about the parent between parent and child), the inclination change is ignored (`plane_change_ignored`) and `impulsive` and `finite_burn` apply (an undated `low_thrust` between sibling bodies is the spiral estimate (6a); `propagated`, a dated `low_thrust` and a low-thrust parent-child pair are errors). With `transfer`, each arc is Lambert's problem between the departure body on `departure` and the target body on `arrival` (DE440 or an analytic series, see `ephemeris`). The zero-revolution prograde solution (universal variables; Curtis, algorithm 5.2; Vallado, algorithm 58; see [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs)) gives the arc velocities $\mathbf v_1,\mathbf v_2$. The excess velocities are $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$ and $\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$, and burns at periapsis radius $r_\mathrm p$ of the parking or capture orbit (semi-major axis $a_\mathrm{orbit}$, $\mu$ of that body) cost:
 
 ```math
 C_3=\lVert\mathbf v_{\infty,\mathrm{dep}}\rVert^2,\qquad
@@ -309,6 +318,17 @@ Demo `fixtures/demo-6u` ($\mu=3.986004418\times10^{14}$ m³/s², dry mass 5.548 
 | Capture into a 300 km Mars orbit ($\mu_\mathrm M=4.282837\times10^{13}$, $r=3\,696\,190$ m, $v_\infty=3171.190$ m/s) | (8) | $5764.615-3403.993=2360.622$ m/s |
 | Venus flyby, $v_\infty=5$ km/s, $\delta=60^\circ$ | (9) | $r_\mathrm p=\mu/v_\infty^2=12\,994\,360$ m, no burn |
 
+Low thrust to Mars (6a): a copy with `RAISE` and `DEORBIT` removed and `SPIRAL` added (`fune maneuver add SPIRAL --category insertion --method low_thrust --thruster EPT --body mars --altitude "300 km"`). $\mu_\mathrm{Sun}=1.32712440018\times10^{20}$ m³/s², orbit radii 1.0000026 AU and 1.5237104 AU, so $v_{r_1}=29\,784.653$ and $v_{r_2}=24\,129.143$ m/s, $\Delta i=1.850^\circ$.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| Escape from 550 km ($a_0=6\,928\,137$ m) | (6a) | $\sqrt{\mu/a_0}=7585.0885$ m/s (program 7585.08854) |
+| About the Sun | (6a) | $\sqrt{5655.510^2+4v_{r_1}v_{r_2}\sin^2(\pi\Delta i/4)}=5816.57$ m/s (program 5816.5736) |
+| Capture into 300 km about Mars ($a_2=3\,696\,190$ m) | (6a) | $\sqrt{4.282837\times10^{13}/a_2}=3403.9928$ m/s |
+| Total, propellant, time | (1) | 16 805.655 m/s; $5.548(e^{16805.655/11767.98}-1)=17.591$ kg; $17.591\cdot11767.98/0.0012=1.725\times10^8$ s (5.47 yr) |
+
+The 6U demo cannot fly this: the result is 17.6 kg of xenon and five and a half years, which is the kind of answer the estimate is for.
+
 Earth to Moon, dated (the test `hand_calculation_to_child`): parking orbit 200 km circular ($q=6\,578\,137$ m), Moon state given as literals $\mathbf r_\mathrm M=(-2.9,2.1,1.2)\times10^8$ m, $\mathbf v_\mathrm M=(-500,-800,450)$ m/s ($R=377\,624.152$ km, declination $18.5285^\circ$), eccentricity chosen as $e=0.97$ and the time of flight computed from it.
 
 | Quantity | Equation | Value |
@@ -326,11 +346,12 @@ For a 4-day transfer on analytic-series dates the same function gives 3127.6 m/s
 - Apsides are aligned and the plane change goes with one burn. Undated interbody transfers are a Hohmann estimate; dated ones are patched conics.
 - A dated transfer between a body and its moon is a patched conic aimed at the moon's centre: the sphere-of-influence passage is not flown, there is no third-body perturbation on the coast, the departure is coplanar with the moon's orbit plane (the reported declination is only a lower bound for the parking inclination, since the plane's inclination to the equator is larger), arrival after apoapsis is not supported, and flybys are rejected. `propulsion.transfer_check` (a Sun-and-planets cruise check) and the `transfer` orbit source do not take such a transfer, and `propulsion.launch_window` does not search it (it lists none).
 - Analytic low thrust (6) ignores `sunlit_only` and `duty`; finite burn is a first-order loss.
+- The spiral between bodies (6a) is an estimate between circular, nearly coplanar orbits: escape and capture are taken to infinity, so they over-estimate slightly (the real spiral ends at the edge of the sphere of influence); the thrust is constant although the power from a solar array falls with the distance from the Sun; the plane angle is the one of the J2000 mean orbit planes, not of the dates; and there is no trajectory and there are no dates. The eclipse, power, thermal and communication analyses therefore keep using the orbit before and after the maneuver. It is a measure of propellant and duration. A dated low-thrust transfer and a shape-based trajectory are not available yet.
 - `propagated` checks one observable and cannot do interbody transfers.
 
 ### Verification and source
 
-Tests compare with hand calculations and literature, for example `lambert_matches_vallado_example_7_5`. For a moon transfer, `hand_calculation_to_child` and `hand_calculation_to_parent` (above), `circular_moon_at_hohmann_time_reproduces_the_patched_conic` (a circular Moon at the mean distance with the Hohmann time of flight reproduces the undated patched-conic burns to a relative $10^{-9}$, the rounding of the shared formulas) and `perigee_and_apogee_arrivals_differ_as_expected` in [child](../../crates/lib/astro/src/transfer/child.rs). Source: [maneuvers.rs](../../crates/lib/analysis/src/propulsion/maneuvers.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs), [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs).
+Tests compare with hand calculations and literature, for example `lambert_matches_vallado_example_7_5`. The spiral between bodies: `spiral_tests.rs` (astro: the escape limit against the circular speed and `edelbaum` with a very large $a_1$; analysis: the three legs, propellant and time of the Earth-to-Mars case by hand), and `heliocentric_spiral_matches_edelbaum_about_the_sun` (thrust-propelled numerical propagation about the Sun from 1.000 to 1.524 AU gives 5655.99 m/s against 5655.51 m/s from (6), 0.01 %; the same comparison about one planet is `propagated_raise_matches_low_thrust_within_one_percent`). For a moon transfer, `hand_calculation_to_child` and `hand_calculation_to_parent` (above), `circular_moon_at_hohmann_time_reproduces_the_patched_conic` (a circular Moon at the mean distance with the Hohmann time of flight reproduces the undated patched-conic burns to a relative $10^{-9}$, the rounding of the shared formulas) and `perigee_and_apogee_arrivals_differ_as_expected` in [child](../../crates/lib/astro/src/transfer/child.rs). Source: [maneuvers.rs](../../crates/lib/analysis/src/propulsion/maneuvers.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs), [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs).
 
 ## propulsion.transfer_check — Transfer check (n-body)
 

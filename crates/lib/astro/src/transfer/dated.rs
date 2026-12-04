@@ -10,7 +10,7 @@
 use super::flyby::{FlybyPass, FlybyStop, default_min_altitude_m, flyby_geometry};
 use super::lambert::lambert_about_normal;
 use super::patched::{PatchedBurn, capture_burn};
-use super::{Apsides, check_mu};
+use super::{Apsides, check_mu, sibling_parent};
 use crate::AstroError;
 use crate::ephem::{
     CentralBody, EphemerisSource, covers, ecliptic_normal_eci, orientation::pole_eci, source_at,
@@ -90,10 +90,7 @@ fn validate(
     depart: Epoch,
     arrive: Epoch,
 ) -> Result<CentralBody, AstroError> {
-    let parent = match (from.parent(), to.parent()) {
-        (Some(a), Some(b)) if a == b && from != to => a,
-        _ => return Err(AstroError::NotSiblingBodies { from, to }),
-    };
+    let parent = sibling_parent(from, to).ok_or(AstroError::NotSiblingBodies { from, to })?;
     check_dates(depart, arrive)?;
     Ok(parent)
 }

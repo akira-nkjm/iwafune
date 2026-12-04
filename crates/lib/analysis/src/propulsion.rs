@@ -6,6 +6,7 @@
 //! | [`input`] | 共通の入力（軌道・乾燥質量・スラスタ・タンク・マヌーバ・マージン・アンロード）と列挙 |
 //! | `plan` | マヌーバごとの前後の軌道と、方式（インパルス・有限噴射・低推力）ごとの理想の ΔV（質量によらない部分） |
 //! | `sequence` | 質量を減らしながらマヌーバを順に当てる（有限噴射の損失・推薬・噴射時間）。初期質量は乾燥質量に合うまで繰り返す。数値伝播のマヌーバは見積もりの列の質量で伝播して置き換える |
+//! | `spiral` | 天体間の低推力（`transfer` なし）の渦巻き 3 区間（脱出・親のまわり・捕獲。式は `sat_astro::transfer::interplanetary_spiral`）の計画 |
 //! | `flight` | 数値伝播（`propagated`）のマヌーバを推力を入れて伝播し、マヌーバの順に軌道の推移を作る |
 //! | [`history`] | 軌道の推移（いつ・どの軌道にいるか）と時刻からの引き方 |
 //! | [`dated`] | 日付つきの惑星間遷移（マヌーバの `transfer`）の結果（C3・超過速度・赤緯・飛行時間・暦の出所）と判定 |
@@ -42,6 +43,7 @@ pub mod orbit_history;
 mod plan;
 pub mod propellant;
 mod sequence;
+mod spiral;
 pub mod tank_group;
 pub mod tank_load;
 mod tank_pool;
@@ -87,6 +89,8 @@ mod load_tests;
 mod moon_tests;
 #[cfg(test)]
 mod propagated_tests;
+#[cfg(test)]
+mod spiral_tests;
 #[cfg(test)]
 mod swing_by_tests;
 #[cfg(test)]
