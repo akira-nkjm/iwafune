@@ -54,6 +54,7 @@ export const earthPhase: OrbitViewPhase = {
     ],
     t_s: [[0, 1000, 1500], [1500, 2000, 4000], [4000]],
   },
+  maneuvers: [],
   missing: [],
   error: null,
 };
@@ -170,18 +171,146 @@ export const orbitViewFixture: OrbitView = {
   limits: { max_points: 720, base_intervals: 180, max_turn_deg: 3, body_points: 64 },
 };
 
-/** 日心のフレームだけを持つ見え方（日心の表示はまだない旨の空の表示を確かめる） */
-export const heliocentricFixture: OrbitView = {
-  ...orbitViewFixture,
-  frames: [
+/** 日心の遷移（地球 → 火星の巡航）の図のための値。1 AU = 1.5e11 m。区間は始め 100000 s・期間 1e6 s（ミッションの時計） */
+const AU = 1.5e11;
+const CRUISE_T = [0, 250_000, 500_000, 750_000, 1_000_000];
+/** 黄道の座標: 動径が 1.0 → 1.52 AU、角度が 0 → 135° の弧（5 点） */
+const CRUISE_ECLIPTIC: [number, number, number][] = CRUISE_T.map((_, k) => {
+  const f = k / 4;
+  const r = AU * (1 + 0.52 * f);
+  const a = (135 * f * Math.PI) / 180;
+  return [r * Math.cos(a), r * Math.sin(a), 0];
+});
+const cruisePhase: OrbitViewPhase = {
+  ...earthPhase,
+  id: "CRUISE",
+  name: "Cruise",
+  kind: "transfer",
+  central: "sun",
+  start: "2031-05-03T03:46:40Z",
+  end: "2031-05-14T17:33:20Z",
+  start_s: 100_000,
+  end_s: 1_100_000,
+  duration: { ...qv(12, "d", "Time", 1_000_000), display: "12 d" },
+  span_basis: "one_cycle",
+  period: null,
+  altitude: null,
+  sun_distance: {
+    min: { ...qv(1, "AU", "Length", AU), display: "1 AU" },
+    max: { ...qv(1.52, "AU", "Length", 1.52 * AU), display: "1.52 AU" },
+  },
+  // 赤道の座標は図には使わない（黄道の座標と同じ長さの列であればよい）
+  path: {
+    t_s: CRUISE_T,
+    position_m: CRUISE_ECLIPTIC,
+    ecliptic_m: CRUISE_ECLIPTIC,
+    span_s: 1_000_000,
+    repeats: false,
+  },
+  ground_track: null,
+  maneuvers: [
     {
-      central: "sun",
-      name: { label: "太陽", label_en: "Sun" },
-      views: ["space", "ecliptic"],
-      phases: [0],
+      id: "MARS_TRANSFER",
+      name: "Mars transfer",
+      delta_v: { ...qv(3.6, "km/s", "Velocity", 3600), display: "3.6 km/s" },
     },
   ],
-  phases: [{ ...earthPhase, central: "sun" }],
+};
+
+const sunFrame: OrbitViewFrame = {
+  central: "sun",
+  name: { label: "太陽", label_en: "Sun" },
+  views: ["space", "ecliptic"],
+  phases: [1],
+};
+
+/** 惑星の軌道の輪: 動径 `r`、4 分の 1 周ごとの 5 点で 1 周（ミッションの時計。始めは区間の始め） */
+function planetBody(
+  body: "earth" | "mars",
+  label: [string, string],
+  r: number,
+  radius: number,
+): OrbitView["bodies"][number]["bodies"][number] {
+  const ring: [number, number, number][] = [0, 1, 2, 3, 4].map((k) => [
+    r * Math.cos((k * Math.PI) / 2),
+    r * Math.sin((k * Math.PI) / 2),
+    0,
+  ]);
+  return {
+    body,
+    name: { label: label[0], label_en: label[1] },
+    role: "other",
+    radius: qv(radius / 1000, "km", "Length", radius),
+    path: {
+      t_s: [0, 1, 2, 3, 4].map((k) => 100_000 + k * 2_000_000),
+      position_m: ring,
+      ecliptic_m: ring,
+    },
+  };
+}
+
+const sunBodies: OrbitView["bodies"][number] = {
+  central: "sun",
+  bodies: [
+    {
+      body: "sun",
+      name: { label: "太陽", label_en: "Sun" },
+      role: "central",
+      radius: qv(696_000, "km", "Length", 696_000_000),
+      path: null,
+    },
+    planetBody("earth", ["地球", "Earth"], AU, 6_400_000),
+    planetBody("mars", ["火星", "Mars"], 1.52 * AU, 3_400_000),
+  ],
+};
+
+const cruiseEvents: OrbitView["events"] = [
+  {
+    id: "MARS_TRANSFER",
+    name: "Mars transfer",
+    kind: "maneuver",
+    epoch: "2031-05-03T03:46:40Z",
+    t_s: 100_000,
+    phase: 1,
+    body: "earth",
+    body_name: { label: "地球", label_en: "Earth" },
+    central: "sun",
+    position_m: CRUISE_ECLIPTIC[0] ?? null,
+    ecliptic_m: CRUISE_ECLIPTIC[0] ?? null,
+  },
+  {
+    id: "MARS_TRANSFER",
+    name: "Mars transfer",
+    kind: "arrival",
+    epoch: "2031-05-14T17:33:20Z",
+    t_s: 1_100_000,
+    phase: 1,
+    body: "mars",
+    body_name: { label: "火星", label_en: "Mars" },
+    central: "sun",
+    position_m: CRUISE_ECLIPTIC[4] ?? null,
+    ecliptic_m: CRUISE_ECLIPTIC[4] ?? null,
+  },
+];
+
+/** 日心のフレームだけを持つ見え方（日心の遷移 1 区間。太陽・地球・火星の輪、出発と到着の印） */
+export const heliocentricFixture: OrbitView = {
+  ...orbitViewFixture,
+  frames: [{ ...sunFrame, phases: [0] }],
+  phases: [cruisePhase],
+  eclipses: [],
+  events: cruiseEvents.map((e) => ({ ...e, phase: 0 })),
+  bodies: [sunBodies],
+  stations: [],
+};
+
+/** 地球まわりの区間と日心の遷移の両方を持つ見え方（フレームの切り替え: 地球 [0] と 太陽 [1]） */
+export const helioMissionFixture: OrbitView = {
+  ...orbitViewFixture,
+  frames: [{ ...earthFrame, phases: [0] }, sunFrame],
+  phases: [earthPhase, cruisePhase],
+  events: cruiseEvents,
+  bodies: [...orbitViewFixture.bodies, sunBodies],
 };
 
 /** 回転座標系（太陽–地球。原点は地球）を 1 つ持つ見え方。位置の列は円軌道の点を 90° 回したもの（x → −y、y → x）、

@@ -17,7 +17,8 @@ export function ViewerReadout({
   phase: OrbitViewPhase;
   /** 区間の始めからの時刻 [s] */
   t: number;
-  eclipse: OrbitViewEclipseKind | null;
+  /** 蝕の中か（`undefined` なら蝕の行を出さない。太陽が中心のとき） */
+  eclipse?: OrbitViewEclipseKind | null;
 }) {
   const m = useT().conditions.viewer;
   return (
@@ -33,15 +34,49 @@ export function ViewerReadout({
       </dd>
       <dt>{m.readout.start}</dt>
       <dd className="num min-w-0 break-all text-ink">{phase.start ?? "—"}</dd>
-      <dt>{m.readout.eclipse}</dt>
-      <dd className="text-ink">{eclipse ? m.eclipse[eclipse] : m.readout.sunlit}</dd>
+      {eclipse !== undefined && (
+        <>
+          <dt>{m.readout.eclipse}</dt>
+          <dd className="text-ink">{eclipse ? m.eclipse[eclipse] : m.readout.sunlit}</dd>
+        </>
+      )}
+      {phase.sun_distance && (
+        <>
+          <dt>{m.readout.sunDistance}</dt>
+          <dd className="num min-w-0 text-ink" data-testid="viewer-sun-distance">
+            {phase.sun_distance.min.display === phase.sun_distance.max.display
+              ? phase.sun_distance.min.display
+              : `${phase.sun_distance.min.display} – ${phase.sun_distance.max.display}`}
+          </dd>
+        </>
+      )}
     </dl>
   );
 }
 
 /** 凡例: 蝕（本影・半影）・太陽の向き・衛星（地上軌跡では直下点）・地上局（地上軌跡だけ） */
-export function ViewerLegend({ track, partner }: { track: boolean; partner?: string }) {
+export function ViewerLegend({
+  track,
+  helio = false,
+  partner,
+}: {
+  track: boolean;
+  /** 日心の見方（太陽・惑星・印の凡例。蝕と太陽の向きは出さない） */
+  helio?: boolean;
+  partner?: string;
+}) {
   const m = useT().conditions.viewer;
+  if (helio) {
+    return (
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-ink-3 text-xs">
+        <Item swatch="size-2.5 rounded-full bg-cat-gold">{m.helio.legend.sun}</Item>
+        <Item swatch="size-2.5 rounded-full bg-ink-3">{m.helio.legend.planet}</Item>
+        <Item swatch="h-0.5 w-4 border-ink-4 border-t border-dashed">{m.helio.legend.orbit}</Item>
+        <Item swatch="size-2 rotate-45 bg-ink">{m.helio.legend.mark}</Item>
+        <Item swatch="size-2.5 rounded-full bg-ink">{m.legend.satellite}</Item>
+      </ul>
+    );
+  }
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-ink-3 text-xs">
       <Item swatch="h-1.5 w-4 rounded-full bg-ink/55">{m.eclipse.umbra}</Item>

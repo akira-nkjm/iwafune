@@ -1,5 +1,4 @@
 import { useId } from "react";
-import { useT } from "@/i18n";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
 import { useFormatted } from "@/quantity/use-formatted";
 import { edgeArrow, niceTicks, type Pt, type Window } from "./rotating-model";
@@ -21,18 +20,32 @@ export interface PlaneMark {
   point: Pt;
 }
 
-export interface RotatingPlaneProps {
+/** 名前つきの天体の記号（惑星など。位置が無ければ描かない） */
+export interface PlaneBody {
+  key: string;
+  name: string;
+  point: Pt | null;
+}
+
+export interface EquiPlaneProps {
   layers: readonly PlaneLayer[];
   /** 原点のまわりを回る天体の軌跡（輪） */
   rings: readonly (readonly Pt[])[];
   marks: readonly PlaneMark[];
-  /** 原点の天体の名前と半径 [m] */
-  origin: { name: string; radius: number };
-  /** 組のもう一方の天体の名前と、時刻の位置（無ければ null） */
-  partner: { name: string; point: Pt | null } | null;
+  /** 原点の天体の名前と半径 [m]（`tone` があればその色で塗る。太陽など） */
+  origin: { name: string; radius: number; tone?: Tone };
+  /** 組のもう一方の天体の名前と、時刻の位置（無ければ null。回転座標系だけ。図の外なら縁へ向けた矢印） */
+  partner?: { name: string; point: Pt | null } | null;
+  /** そのほかの天体（日心の図の惑星。時刻の位置に記号と名前） */
+  bodies?: readonly PlaneBody[];
   /** 時刻の衛星（その区間の色） */
   satellite: { point: Pt; tone: Tone } | null;
   window: Window;
+  /** 図の読み上げ名と軸の名前 */
+  label: string;
+  axes: { x: string; y: string };
+  /** `data-testid` の接頭辞（`rotating` なら `rotating-plane`・`rotating-path` …） */
+  testPrefix: string;
 }
 
 // 正方形の図（x と y を同じ縮尺で描く）。軸の目盛りの余白を左と下に取る
@@ -43,20 +56,23 @@ const VIEW_H = PAD.top + PLOT + PAD.bottom;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /**
- * 回転座標系の x–y 平面の図（SVG）: 原点の天体・組のもう一方の天体の向き（図の外なら縁へ向けた矢印）・
- * 原点のまわりを回る天体の輪・描く区間の軌跡（蝕の区間は軌跡の下の帯）・印・時刻の衛星。
+ * x–y 平面の図（SVG。回転座標系の図と日心の図が共有する）: 原点の天体・組のもう一方の天体の向き（図の外なら縁へ向けた矢印）・
+ * そのほかの天体・輪（天体の軌跡）・描く区間の軌跡（蝕の区間は軌跡の下の帯）・印・時刻の衛星。
  * x と y は同じ縮尺。軸の目盛りの距離は `useFormatted`（API の整形）。点は API の位置 [m] をそのまま図の座標に写す。
  */
-export function RotatingPlane({
+export function EquiPlane({
   layers,
   rings,
   marks,
   origin,
-  partner,
+  partner = null,
+  bodies = [],
   satellite,
   window: w,
-}: RotatingPlaneProps) {
-  const m = useT().conditions.viewer;
+  label,
+  axes,
+  testPrefix,
+}: EquiPlaneProps) {
   const clip = useId().replace(/:/g, "");
   const k = PLOT / (2 * w.half);
   const px = (x: number) => PAD.left + (x - w.cx + w.half) * k;
@@ -69,10 +85,10 @@ export function RotatingPlane({
   return (
     <svg
       role="img"
-      aria-label={m.rotating.plane}
+      aria-label={label}
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
       className="h-auto w-full bg-panel-2"
-      data-testid="rotating-plane"
+      data-testid={`${testPrefix}-plane`}
     >
       <defs>
         <clipPath id={clip}>
@@ -93,10 +109,10 @@ export function RotatingPlane({
           </g>
         ))}
         <text x={PAD.left + PLOT / 2} y={VIEW_H - 3} textAnchor="middle">
-          {m.rotating.axisX}
+          {axes.x}
         </text>
         <text transform={`translate(11 ${PAD.top + PLOT / 2}) rotate(-90)`} textAnchor="middle">
-          {m.rotating.axisY}
+          {axes.y}
         </text>
       </g>
       <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round">
@@ -106,7 +122,7 @@ export function RotatingPlane({
           <polyline
             // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
             key={i}
-            data-testid="rotating-ring"
+            data-testid={`${testPrefix}-ring`}
             points={line(pts)}
             stroke={uiVar.ink4}
             strokeWidth={1}
@@ -126,7 +142,7 @@ export function RotatingPlane({
               />
             ))}
             <polyline
-              data-testid="rotating-path"
+              data-testid={`${testPrefix}-path`}
               points={line(l.points)}
               stroke={toneVar[l.tone]}
               strokeWidth={1.75}
@@ -137,25 +153,41 @@ export function RotatingPlane({
           cx={ox}
           cy={oy}
           r={Math.max(origin.radius * k, 3)}
-          fill={uiVar.ink4}
-          fillOpacity={0.35}
+          fill={origin.tone ? toneVar[origin.tone] : uiVar.ink4}
+          fillOpacity={origin.tone ? 1 : 0.35}
           stroke={uiVar.ink3}
         />
+        {bodies.map(
+          (b) =>
+            b.point && (
+              <circle
+                key={b.key}
+                data-testid={`${testPrefix}-body`}
+                cx={r1(px(b.point[0]))}
+                cy={r1(py(b.point[1]))}
+                r={4}
+                fill={uiVar.ink3}
+                stroke={uiVar.ink}
+              />
+            ),
+        )}
         {partner?.point && !arrow && (
           <circle cx={px(partner.point[0])} cy={py(partner.point[1])} r={5} fill={uiVar.ink3} />
         )}
-        {arrow && <Arrow from={[ox, oy]} to={[px(arrow[0]), py(arrow[1])]} />}
+        {arrow && (
+          <Arrow from={[ox, oy]} to={[px(arrow[0]), py(arrow[1])]} testPrefix={testPrefix} />
+        )}
         {marks.map((mk) => (
           <path
             key={mk.key}
-            data-testid="rotating-mark"
+            data-testid={`${testPrefix}-mark`}
             d={`M${px(mk.point[0])} ${py(mk.point[1]) - 5}l5 5l-5 5l-5 -5Z`}
             fill={uiVar.ink}
           />
         ))}
         {satellite && (
           <circle
-            data-testid="rotating-satellite"
+            data-testid={`${testPrefix}-satellite`}
             cx={r1(px(satellite.point[0]))}
             cy={r1(py(satellite.point[1]))}
             r={5}
@@ -169,8 +201,17 @@ export function RotatingPlane({
         <text x={ox + 6} y={oy - 6}>
           {origin.name}
         </text>
+        {bodies.map(
+          (b) =>
+            b.point && (
+              <text key={b.key} x={px(b.point[0]) + 7} y={py(b.point[1]) - 6}>
+                {b.name}
+              </text>
+            ),
+        )}
         {partner && (
           <PartnerLabel
+            testPrefix={testPrefix}
             name={partner.name}
             at={
               arrow
@@ -212,13 +253,21 @@ function TickText({
 }
 
 /** 組のもう一方の天体の名前（記号・矢印の先の近く。縁に寄るときは内側へ） */
-function PartnerLabel({ name, at }: { name: string; at: [number, number] | null }) {
+function PartnerLabel({
+  name,
+  at,
+  testPrefix,
+}: {
+  name: string;
+  at: [number, number] | null;
+  testPrefix: string;
+}) {
   if (!at) return null;
   const left = at[0] > PAD.left + PLOT * 0.7;
   const down = at[1] < PAD.top + 14;
   return (
     <text
-      data-testid="rotating-partner"
+      data-testid={`${testPrefix}-partner`}
       x={left ? at[0] - 8 : at[0] + 8}
       y={down ? at[1] + 14 : at[1] - 6}
       textAnchor={left ? "end" : "start"}
@@ -229,7 +278,15 @@ function PartnerLabel({ name, at }: { name: string; at: [number, number] | null 
 }
 
 /** 矢印（線と矢じり） */
-function Arrow({ from, to }: { from: [number, number]; to: [number, number] }) {
+function Arrow({
+  from,
+  to,
+  testPrefix,
+}: {
+  from: [number, number];
+  to: [number, number];
+  testPrefix: string;
+}) {
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const n = Math.hypot(dx, dy) || 1;
   const [ux, uy] = [dx / n, dy / n];
@@ -239,7 +296,7 @@ function Arrow({ from, to }: { from: [number, number]; to: [number, number] }) {
     <g stroke={uiVar.ink3} strokeWidth={1.5} fill={uiVar.ink3}>
       <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} />
       <path
-        data-testid="rotating-partner-arrow"
+        data-testid={`${testPrefix}-partner-arrow`}
         d={`M${to[0]} ${to[1]}L${base[0] - uy * 4} ${base[1] + ux * 4}L${base[0] + uy * 4} ${base[1] - ux * 4}Z`}
         stroke="none"
       />

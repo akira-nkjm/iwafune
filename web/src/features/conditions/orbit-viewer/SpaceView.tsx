@@ -4,7 +4,7 @@ import { ViewerScene, type ViewerSceneProps } from "./ViewerScene";
 
 export type SpaceViewProps = Pick<
   ViewerSceneProps,
-  "layers" | "extent" | "sun" | "satellite" | "rings" | "marks" | "graticule"
+  "layers" | "extent" | "sun" | "satellite" | "rings" | "marks" | "graticule" | "central" | "bodies"
 >;
 
 /**

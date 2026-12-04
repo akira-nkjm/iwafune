@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { earthPhase, heliocentricFixture, orbitViewFixture as view } from "@/test/orbit-view";
+import {
+  earthPhase,
+  heliocentricFixture,
+  helioMissionFixture,
+  orbitViewFixture as view,
+} from "@/test/orbit-view";
 import {
   bracket,
   currentPhase,
   eclipseAt,
   eclipseLines3d,
   eclipseLinesTrack,
-  hasHeliocentricFrame,
+  isHeliocentric,
   isViewable,
   missionTime,
   phaseTone,
@@ -154,10 +159,11 @@ describe("区間の切り替えと選び", () => {
     if (!frame) throw new Error("fixture");
     expect(viewableIndices(view, frame)).toEqual([0]);
     expect(viewerFrames(view)).toHaveLength(1);
-    // 日心のフレーム（見方に黄道面を持つ）は今は出さない
-    expect(viewerFrames(heliocentricFixture)).toEqual([]);
-    expect(hasHeliocentricFrame(heliocentricFixture)).toBe(true);
-    expect(hasHeliocentricFrame(view)).toBe(false);
+    // 日心のフレーム（見方に黄道面を持つ）も見られる（日心の見方で）
+    expect(viewerFrames(heliocentricFixture).map((f) => f.central)).toEqual(["sun"]);
+    expect(viewerFrames(heliocentricFixture).every(isHeliocentric)).toBe(true);
+    expect(viewerFrames(view).some(isHeliocentric)).toBe(false);
+    expect(viewerFrames(helioMissionFixture).map((f) => f.central)).toEqual(["earth", "sun"]);
   });
 
   it("区間の色は添字から決まり、足りなければ繰り返す", () => {
