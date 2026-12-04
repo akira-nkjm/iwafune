@@ -231,7 +231,7 @@ fn prepare_body_placement(
         ws,
         &s,
         id,
-        req.on.as_deref().map(|on| (on, req.point.as_deref())),
+        mount_of(req),
         &req.position,
         req.orientation.as_ref(),
         req.configuration.as_deref(),
@@ -241,6 +241,17 @@ fn prepare_body_placement(
         base_revision: Some(req.base_revision.clone().unwrap_or(s.design.revision.0)),
         dry_run: req.dry_run,
     })
+}
+
+/// 依頼の取付先・取付点（[`place_body_mounted_in`] の `mount`）。取付先を書かずに取付点だけ書いたときは、
+/// 黙って捨てずに空の取付先として渡し、そちらの検査（"--point needs --on …"）で断る。形態の中は取付を変えないので従来どおり。
+fn mount_of(req: &PlaceBodyRequest) -> Option<(&str, Option<&str>)> {
+    let point = req.point.as_deref();
+    match (req.on.as_deref(), req.configuration.is_some()) {
+        (Some(on), _) => Some((on, point)),
+        (None, false) if point.is_some_and(|p| !p.trim().is_empty()) => Some(("", point)),
+        (None, _) => None,
+    }
 }
 
 /// ファイルに書く数値を 6 桁の小数に丸める（逆変換の丸め誤差でファイルが揺れないように）。
@@ -284,6 +295,36 @@ mod tests {
                 "on: {on:?}"
             );
             assert_eq!(ws.snapshot().unwrap().design.revision.0, moved.revision);
+        }
+    }
+
+    /// 機体座標の配置で、取付先なしの取付点は断る（CLI と HTTP は同じ `prepare_body_placement`）。形態の中は従来どおり。
+    #[test]
+    fn body_placement_refuses_a_point_without_on() {
+        let dir = tempfile::tempdir().unwrap();
+        super::super::init_demo(dir.path(), None).unwrap();
+        let ws = Workspace::open(dir.path()).unwrap();
+        let req = |configuration: Option<&str>| PlaceBodyRequest {
+            position: vector_from_text("10 20 30 mm").unwrap(),
+            orientation: None,
+            configuration: configuration.map(str::to_owned),
+            on: None,
+            point: Some("RW_SLOT_X".into()),
+            base_revision: None,
+            dry_run: false,
+        };
+        let err = prepare_body_placement(&ws, "RW_Z", &req(None)).unwrap_err();
+        assert!(err.to_string().contains("--point needs --on"), "{err}");
+        let cfg = ws
+            .snapshot()
+            .unwrap()
+            .design
+            .configurations
+            .keys()
+            .next()
+            .cloned();
+        if let Some(c) = cfg {
+            assert!(prepare_body_placement(&ws, "RW_Z", &req(Some(c.as_str()))).is_ok());
         }
     }
 
