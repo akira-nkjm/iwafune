@@ -807,7 +807,7 @@ M=\sum_im_i,\qquad
 | `dry`、`bol`、`eol` | kg、m、kg·m² | 総質量、重心、テンソル、主慣性モーメントと主軸 |
 | `tanks[]` | kg、m | 推薬の点質量ごとの `bol`、`eol`、`position` |
 | `com_shift` | m | BOL と EOL の重心の距離 |
-| `joint_sweeps` | m、kg·m²、rad | `dry`、`bol`、`eol` のそれぞれで、関節ごとの可動範囲にわたる重心と主慣性モーメントの範囲（`structure.mass_properties` と同じ）。関節に動かされる部品の上のタンクは、推薬も一緒に動きます。関節を持つ部品がなければ出力に出ません |
+| `joint_sweeps` | m、kg·m²、rad | `dry`、`bol`、`eol` のそれぞれで、関節ごとの可動範囲にわたる重心と主慣性モーメントの範囲（`structure.mass_properties` と同じ）。関節に動かされる部品の上のタンクは、推薬も一緒に動きます。それぞれに、主慣性モーメントの差が最大の標本 `largest_principal_spread` も載ります。関節を持つ部品がなければ出力に出ません |
 
 ### 検査と判定
 

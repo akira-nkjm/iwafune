@@ -43,6 +43,7 @@ fn sun_pointing_box(srp: DisturbanceSurface) -> RwUnloadingInput {
             atmosphere: Default::default(),
             density_scale: None,
             thrust: None,
+            joint_envelope: None,
         },
         wheels: wheels(),
         usable_momentum_fraction: None,

@@ -10,6 +10,7 @@ mod g_over_t_unit;
 mod help_set_paths;
 mod init;
 mod init_demo;
+mod joint_attitude;
 mod joint_power;
 mod launch_departure;
 mod orbit_decay;
