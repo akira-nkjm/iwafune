@@ -9,10 +9,12 @@
 //! |---|---|
 //! | `bodies` | 描く天体（フレームごと）・印・地上局 |
 //! | `maneuvers` | 区間に属するマヌーバ（名前と ΔV） |
+//! | `overlays` | 自転・地上局の可視・読み出し |
 //! | `rotating` | 回転座標系（2 天体が共に回る座標系）の軌跡・印・天体 |
 
 mod bodies;
 mod maneuvers;
+mod overlays;
 mod rotating;
 
 use crate::dto::{
@@ -29,6 +31,7 @@ use sat_analysis::orbit::view::{
 };
 use sat_analysis::orbit::{GeometrySpanBasis, geometry::leg_span};
 use sat_astro::ephem::{CentralBody, eci_to_ecliptic_j2000};
+use sat_astro::ground::GroundStation;
 use sat_astro::math::Vec3;
 use sat_astro::orbit::Trajectory;
 use sat_astro::time::Epoch;
@@ -62,9 +65,18 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
     let events = bodies::events(&s.design, &built, &marks);
     let epoch = mission_epoch(&built, &events);
     let delta_v = maneuvers::delta_v_by_id(&ctx, &built);
+    let stations = if built.iter().any(|b| {
+        b.sampled
+            .as_ref()
+            .is_some_and(|s| s.orbit.central() == CentralBody::Earth)
+    }) {
+        input::stations(&ctx)
+    } else {
+        Vec::new()
+    };
     let phases: Vec<OrbitViewPhase> = built
         .iter()
-        .map(|b| phase(&s.design, b, epoch, &delta_v))
+        .map(|b| phase(&s.design, b, epoch, &delta_v, &stations))
         .collect();
     let events = bodies::event_views(&events, epoch);
     let frames = bodies::frames(&built, epoch, &events);
@@ -77,7 +89,7 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
         events,
         bodies: frames.bodies,
         rotating_frames,
-        stations: bodies::stations(&ctx, &built),
+        stations: bodies::stations(&ctx, &stations),
         limits: OrbitViewLimits {
             max_points: MAX_POINTS as u32,
             base_intervals: BASE_INTERVALS as u32,
@@ -140,6 +152,7 @@ fn phase(
     b: &Built,
     epoch: Option<Epoch>,
     delta_v: &std::collections::BTreeMap<String, f64>,
+    stations: &[GroundStation],
 ) -> OrbitViewPhase {
     let name = b.leg.phase.as_deref().map(|id| {
         let label = design.phases.get(id).and_then(|p| p.label.as_deref());
@@ -171,29 +184,31 @@ fn phase(
             .filter(|_| central == CentralBody::Sun)
             .and_then(|s| range(&s.view.path.r_m, 0.0)),
         path: s.map(|s| path(&s.view, central)),
-        ground_track: s.and_then(|s| {
-            s.view.ground_track.as_ref().map(|t| {
-                let split = split_at_date_line(t);
-                OrbitViewGroundTrack {
-                    segments: split
-                        .iter()
-                        .map(|seg| {
-                            seg.iter()
-                                .map(|&[lon, lat, _]| [round4(lon), round4(lat)])
-                                .collect()
-                        })
-                        .collect(),
-                    t_s: split
-                        .iter()
-                        .map(|seg| seg.iter().map(|p| round4(p[2])).collect())
-                        .collect(),
-                }
-            })
-        }),
+        ground_track: s.and_then(|s| ground_track(&s.view)),
+        readouts: s.map(overlays::readouts),
+        earth_overlay: s.and_then(|s| overlays::earth_overlay(s, stations)),
         maneuvers: maneuvers::of_phase(design, b, delta_v),
         missing: b.missing.clone(),
         error: b.error.clone(),
     }
+}
+
+fn ground_track(view: &LegView) -> Option<OrbitViewGroundTrack> {
+    let split = split_at_date_line(view.ground_track.as_ref()?);
+    Some(OrbitViewGroundTrack {
+        segments: split
+            .iter()
+            .map(|seg| {
+                seg.iter()
+                    .map(|&[lon, lat, _]| [round4(lon), round4(lat)])
+                    .collect()
+            })
+            .collect(),
+        t_s: split
+            .iter()
+            .map(|seg| seg.iter().map(|p| round4(p[2])).collect())
+            .collect(),
+    })
 }
 
 fn kind(source: OrbitSource) -> OrbitViewPhaseKind {

@@ -12,6 +12,7 @@ import {
 } from "@/test/orbit-view";
 import type { ViewerInitial } from "./FrameViewer";
 import { ViewerBody } from "./OrbitViewer";
+import type { SurfaceOverlay } from "./overlay-model";
 
 // three.js の場面（WebGL）は node では描かない。渡された層と太陽・衛星の有無だけを印にする
 vi.mock("./LazySpaceView", () => ({
@@ -25,6 +26,7 @@ vi.mock("./LazySpaceView", () => ({
     bodies?: unknown[];
     central?: { radius: number; tone?: string };
     graticule?: boolean;
+    surface?: SurfaceOverlay;
   }) => (
     <div
       data-testid="scene-stub"
@@ -36,6 +38,10 @@ vi.mock("./LazySpaceView", () => ({
       data-graticule={p.graticule === false ? "no" : "yes"}
       data-sun={p.sun ? "yes" : "no"}
       data-satellite={p.satellite ? "yes" : "no"}
+      data-spin={p.surface?.rotation}
+      data-stations={p.surface?.stations.length}
+      data-links={p.surface?.stations.filter((s) => s.visible).length}
+      data-footprints={p.surface?.footprints.length}
     />
   ),
 }));
@@ -117,6 +123,33 @@ describe("軌道ビューアのタブ", () => {
     expect(html).toContain(m.eclipse.umbra);
     // 周期的な軌道の注記
     expect(html).toContain(m.repeats);
+  });
+
+  it("地上局の可視は地図と読み出しと 3D に反映し、可視範囲は切り替えで描く", () => {
+    const map = render(orbitViewFixture, { mode: "ground_track", time: 1600 });
+    expect(map).toContain('data-testid="station-visibility"');
+    expect(map).not.toContain('data-testid="visibility-footprint"');
+    expect(map).toContain('data-testid="viewer-visible-stations">Ground One</dd>');
+    expect(map).toContain('data-testid="viewer-date" dateTime="2031-05-02T00:33:20Z"');
+    const footprint = render(orbitViewFixture, {
+      mode: "ground_track",
+      time: 1600,
+      footprint: true,
+    });
+    expect(footprint).toContain('data-testid="visibility-footprint" d="M-600 40l1 2"');
+
+    const space = render(orbitViewFixture, { time: 1500, footprint: true });
+    expect(space).toContain('data-spin="6.35"');
+    expect(space).toContain('data-stations="1"');
+    expect(space).toContain('data-links="1"');
+    expect(space).toContain('data-footprints="1"');
+    expect(render(orbitViewFixture, { time: 1000 })).toContain('data-links="0"');
+  });
+
+  it("日心の読み出しは軌道の始めでそのサンプルの太陽と地球の距離を表示する", () => {
+    const html = render(heliocentricFixture, { time: 0 });
+    expect(html).toContain('data-testid="viewer-sun-distance">1 AU</dd>');
+    expect(html).toContain('data-testid="viewer-earth-distance">1 Mm</dd>');
   });
 
   it("描くフェーズをすべて外すと、案内を出し、時刻は動かせない", () => {

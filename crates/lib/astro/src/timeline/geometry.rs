@@ -112,7 +112,7 @@ struct Positions {
 
 /// 時刻 `epoch` での軌道の状態 `state`（中心天体からの相対）を、地心の位置にする（`(中心天体からの相対位置, 地心の位置)`）。
 fn positions(orbit: &Trajectory, epoch: Epoch, state: &OrbitState) -> (Vec3, Positions) {
-    let probe = orbit.central().position_eci_m(epoch) + state.r_eci;
+    let probe = earth_centered(orbit.central(), epoch, state.r_eci);
     let sun = CentralBody::Sun.position_eci_m(epoch);
     (state.r_eci, Positions { probe, sun })
 }
@@ -192,11 +192,24 @@ pub fn body_views_at(
 
 /// 天体 `body` の中心までの距離 [m]（探査機の状態から。[`body_views_at`] の距離と同じ式）。
 fn distance_of(orbit: &Trajectory, epoch: Epoch, state: &OrbitState, body: CentralBody) -> f64 {
-    let (r, pos) = positions(orbit, epoch, state);
-    if body == orbit.central() {
-        r.norm()
+    body_distance_from_position_m(orbit.central(), epoch, state.r_eci, body)
+}
+
+fn earth_centered(central: CentralBody, epoch: Epoch, relative_m: Vec3) -> Vec3 {
+    central.position_eci_m(epoch) + relative_m
+}
+
+/// 中心天体からの慣性位置が既知のときの、天体 `body` までの距離 [m]。
+pub fn body_distance_from_position_m(
+    central: CentralBody,
+    epoch: Epoch,
+    relative_m: Vec3,
+    body: CentralBody,
+) -> f64 {
+    if body == central {
+        relative_m.norm()
     } else {
-        (body.position_eci_m(epoch) - pos.probe).norm()
+        (body.position_eci_m(epoch) - earth_centered(central, epoch, relative_m)).norm()
     }
 }
 

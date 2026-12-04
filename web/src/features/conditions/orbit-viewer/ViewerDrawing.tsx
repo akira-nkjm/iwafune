@@ -6,6 +6,7 @@ import { Segmented } from "@/kit/selection/Segmented";
 import { GroundTrackMap } from "./GroundTrackMap";
 import { HeliocentricDrawing } from "./HeliocentricDrawing";
 import { LazySpaceView } from "./LazySpaceView";
+import { footprintsAt, type OverlayOptions, surfaceAt } from "./overlay-model";
 import { RotatingDrawing } from "./RotatingDrawing";
 import type { PlaneDim, ViewMode } from "./rotating-model";
 import { sceneExtent } from "./view-model";
@@ -99,6 +100,7 @@ export function Drawing({
   radius,
   rotating,
   planeDim,
+  overlays,
 }: {
   view: OrbitView;
   frame: OrbitViewFrame;
@@ -109,6 +111,7 @@ export function Drawing({
   radius: number | null;
   rotating: OrbitViewRotatingFrame | undefined;
   planeDim: PlaneDim;
+  overlays: OverlayOptions;
 }) {
   const m = useT().conditions.viewer;
   if (enabled.length === 0 || mode === undefined)
@@ -136,33 +139,46 @@ export function Drawing({
       />
     );
   if (mode === "ground_track")
-    return <Track view={view} frame={frame} enabled={enabled} current={current} t={t} />;
+    return <Track view={view} enabled={enabled} current={current} t={t} overlays={overlays} />;
   return radius === null ? null : (
-    <Space view={view} frame={frame} enabled={enabled} current={current} t={t} radius={radius} />
+    <Space
+      view={view}
+      frame={frame}
+      enabled={enabled}
+      current={current}
+      t={t}
+      radius={radius}
+      overlays={overlays}
+    />
   );
 }
 
 function Track({
   view,
-  frame,
   enabled,
   current,
   t,
+  overlays,
 }: {
   view: OrbitView;
-  frame: OrbitViewFrame;
   enabled: readonly number[];
   current: number | null;
   t: number;
+  overlays: OverlayOptions;
 }) {
-  const layers = useMemo(() => trackLayers(view, enabled), [view, enabled]);
-  // 地上局は地球に固定した座標（緯度・経度）なので、地球まわりの図だけに出す
-  const stations = frame.central === "earth" ? view.stations : [];
+  const showStations = overlays.stations;
+  const layers = useMemo(
+    () => trackLayers(view, enabled, showStations),
+    [view, enabled, showStations],
+  );
+  const phase = current === null ? undefined : view.phases[current];
+  const stations = showStations && phase?.earth_overlay ? view.stations : [];
   return (
     <div className="overflow-hidden rounded-control border border-line">
       <GroundTrackMap
         layers={layers}
         stations={stations}
+        footprints={overlays.footprint ? footprintsAt(phase, view.stations, t) : []}
         point={current === null ? null : pointAt(view, current, t)}
       />
     </div>
@@ -176,6 +192,7 @@ function Space({
   current,
   t,
   radius,
+  overlays,
 }: {
   view: OrbitView;
   frame: OrbitViewFrame;
@@ -183,6 +200,7 @@ function Space({
   current: number | null;
   t: number;
   radius: number;
+  overlays: OverlayOptions;
 }) {
   const m = useT().conditions.viewer;
   const layers = useMemo(() => pathLayers(view, enabled, radius), [view, enabled, radius]);
@@ -198,6 +216,13 @@ function Space({
         extent={extent}
         sun={current === null ? null : sunAt(view, frame, current, t)}
         satellite={current === null ? null : satelliteAt(view, current, t, radius)}
+        surface={surfaceAt(
+          current === null ? undefined : view.phases[current],
+          view.stations,
+          t,
+          radius,
+          overlays,
+        )}
       />
     </section>
   );

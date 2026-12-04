@@ -8,6 +8,7 @@ import type {
 } from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { Segmented } from "@/kit/selection/Segmented";
+import { Switch } from "@/kit/selection/Switch";
 import { HelioBodyNames } from "./HeliocentricDrawing";
 import { PhaseList } from "./PhaseList";
 import { RotatingNotes } from "./RotatingDrawing";
@@ -60,6 +61,7 @@ export interface ViewerInitial {
   /** 平面の図（回転座標系・日心）の描き方 */
   planeDim?: PlaneDim;
   time?: number;
+  footprint?: boolean;
 }
 
 /**
@@ -89,6 +91,8 @@ export function FrameViewer({
   const [mode, setMode] = useState<ViewMode | null>(initial?.mode ?? null);
   const [rotatingPick, setRotatingPick] = useState<number | null>(initial?.rotatingFrame ?? null);
   const [planeDim, setPlaneDim] = useState<PlaneDim>(initial?.planeDim ?? "plane");
+  const [showStations, setShowStations] = useState(true);
+  const [showFootprint, setShowFootprint] = useState(initial?.footprint ?? false);
   const [time, setTime] = useState(initial?.time ?? 0);
   // 3D は中心天体の半径が分かるときだけ。回転座標系は API が出した座標系があるときだけ
   const rotating = useMemo(() => rotatingFramesOf(view, frame), [view, frame]);
@@ -115,6 +119,9 @@ export function FrameViewer({
 
   const current = currentPhase(enabled, selected);
   const phase = current === null ? undefined : view.phases[current];
+  const stationReadout = phase?.earth_overlay && view.stations.length > 0 ? view.stations : [];
+  const showOverlayControls =
+    stationReadout.length > 0 && (shown === "space" || shown === "ground_track");
   const span = spanOf(phase);
   const t = Math.min(time, span);
   const play = usePlayback({ t, setT: setTime, span, repeats: phase?.path?.repeats ?? false });
@@ -188,6 +195,26 @@ export function FrameViewer({
           />
         )}
         {shown === "heliocentric" && <HelioControls dim={planeDim} onDim={setPlaneDim} />}
+        {showOverlayControls && (
+          <div className="flex flex-wrap gap-4">
+            <Switch
+              value={showStations}
+              onChange={setShowStations}
+              aria-label={m.overlays.stations}
+            >
+              {m.overlays.stations}
+            </Switch>
+            {phase?.earth_overlay?.footprints.length ? (
+              <Switch
+                value={showFootprint}
+                onChange={setShowFootprint}
+                aria-label={m.overlays.footprint}
+              >
+                {m.overlays.footprint}
+              </Switch>
+            ) : null}
+          </div>
+        )}
         <Drawing
           view={view}
           frame={frame}
@@ -198,6 +225,7 @@ export function FrameViewer({
           radius={radius}
           rotating={rotatingFrame}
           planeDim={planeDim}
+          overlays={{ stations: showStations, footprint: showFootprint }}
         />
         <TimeControl
           t={t}
@@ -213,6 +241,7 @@ export function FrameViewer({
             <ViewerReadout
               title={phaseTitle(phase, m.phases)}
               phase={phase}
+              stations={stationReadout}
               t={readoutT}
               eclipse={helio ? undefined : eclipseAt(view.eclipses, current, readoutT)}
             />
@@ -224,6 +253,8 @@ export function FrameViewer({
         <ViewerLegend
           track={shown === "ground_track"}
           helio={shown === "heliocentric"}
+          stations={showOverlayControls && showStations ? stationReadout : []}
+          footprint={showOverlayControls && showFootprint}
           partner={shown === "rotating" && rotatingFrame ? partnerName(rotatingFrame) : undefined}
         />
         {shown === "rotating" && rotatingFrame ? (
@@ -236,7 +267,7 @@ export function FrameViewer({
             }}
           />
         ) : (
-          <p className="text-ink-3 text-xs">{caption(shown, m)}</p>
+          <p className="text-ink-3 text-xs">{caption(shown, m, !!phase?.earth_overlay)}</p>
         )}
         {shown === "heliocentric" && planeDim === "3d" && (
           <HelioBodyNames view={view} frame={frame} />
@@ -250,7 +281,8 @@ export function FrameViewer({
 function caption(
   mode: ViewMode | undefined,
   m: { caption3d: string; captionTrack: string; helio: { caption: string } },
-): string {
+  earth: boolean,
+): string | null {
   if (mode === "heliocentric") return m.helio.caption;
-  return mode === "ground_track" ? m.captionTrack : m.caption3d;
+  return mode === "ground_track" ? m.captionTrack : earth ? m.caption3d : null;
 }
