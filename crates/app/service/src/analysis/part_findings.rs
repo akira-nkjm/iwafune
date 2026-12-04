@@ -1,6 +1,6 @@
 //! 幾何の所見に関わる部品ごとの状態（`dto::PartFinding`）。**どの部品が所見に関わり、どの状態（承知でない所見が残る／すべて承知済み）かを決めるのはここだけ。**
 //! 3D の配置は部品の ID で色を引くだけにする。所見に関わらない部品は載せない（Web は色を付けない）。
-//! 所見は `structure.interference` の重なっている 2 つの部品と、`structure.cone_clearance` の担い手と円錐に入る部品。
+//! 所見は `structure.interference` の重なっている 2 つの部品と、`structure.cone_clearance` の担い手と円錐に入る部品（関節の可動範囲だけで起きるものも含む）。
 
 use crate::dto::{AnalysisRunResult, AnalysisRunStatus, FindingState, PartFinding};
 use sat_analysis::spec::Analysis;
@@ -18,12 +18,21 @@ pub(crate) fn part_findings(result: &AnalysisRunResult) -> Option<Vec<PartFindin
     // 所見 1 件 = (関わる 2 つの部品, 承知済みか)
     let findings: Vec<(String, String, bool)> = if result.id == Interference::ID {
         let o: InterferenceOutput = serde_json::from_value(output).ok()?;
+        let range = o
+            .joint_overlaps
+            .into_iter()
+            .map(|p| (p.first, p.second, p.acknowledged));
         o.overlaps
             .into_iter()
             .map(|p| (p.first, p.second, p.acknowledged))
+            .chain(range)
             .collect()
     } else if result.id == ConeClearance::ID {
         let o: ConeClearanceOutput = serde_json::from_value(output).ok()?;
+        let range = o
+            .joint_obstructions
+            .into_iter()
+            .map(|x| (x.carrier, x.part, x.acknowledged));
         o.cones
             .into_iter()
             .flat_map(|c| {
@@ -32,6 +41,7 @@ pub(crate) fn part_findings(result: &AnalysisRunResult) -> Option<Vec<PartFindin
                     .into_iter()
                     .map(move |x| (id.clone(), x.part, x.acknowledged))
             })
+            .chain(range)
             .collect()
     } else {
         return None;

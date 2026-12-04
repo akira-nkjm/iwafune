@@ -55,6 +55,8 @@ fn demo_kpis_match_the_worked_examples() {
             "power.energy_balance",
             &[(KpiKey::OrbitBalance, "13.1 W"), (KpiKey::MaxDod, "17.1 %")],
         ),
+        // #546 太陽センサを動かして重心が数 mm 動いたので（x 1.62 → 1.24 mm、y 9.8 → 6.6 mm、z 3.2 → -2.7 mm）、太陽輻射圧の腕が
+        // 0.0935 → 0.0973 m、重力傾斜のトルクも変わり、ピークは 2.25 → 2.29 mN·m·s（周期は 17.6 h のまま。下の値はこの後）
         // #388 段階 4: 空力・太陽輻射圧の面積と腕を部品の箱から出す（デモの `cp_offset_*` は消した）。16.2 h → 17.6 h、
         // 2.39 → 2.25 mN·m·s。合計は残留磁気トルク（約 8e-7 N·m）が支配し、空力は 1.9e-8 → 5.9e-9 N·m、
         // 太陽輻射圧は 4.5e-9 → 8.8e-8 N·m（+X 側の面積 約 0.145〜0.166 m² × Cr 1.3 × P 4.5e-6 N/m² × 腕 約 0.09 m
@@ -64,14 +66,16 @@ fn demo_kpis_match_the_worked_examples() {
             "aocs.rw_unloading",
             &[
                 (KpiKey::UnloadInterval, "17.6 h"),
-                (KpiKey::PeakMomentum, "2.25 mN·m·s"),
+                (KpiKey::PeakMomentum, "2.29 mN·m·s"),
             ],
         ),
         // #168 から RCS のアンロード時間も KPI にしたが、デモにスラスタは無いので出ない
         ("aocs.unload_time", &[(KpiKey::MtqUnloadTime, "25.4 min")]),
         ("aocs.sensor_fov", &[(KpiKey::SensorIntrusion, "100 %")]),
         // −X 側の太陽センサーの置き直し（#374）で I_xx が 0.11236 → 0.11226 kg·m² になり、30.06 → 30.04 s（表示 30.1 → 30.0 s）
-        ("aocs.slew_time", &[(KpiKey::SlewTime, "30.0 s")]),
+        // #546 太陽センサ（SS_PY を -Z 面の SS_MZ へ、SS_PX・SS_MX を y = -80 mm へ）を動かして I_xx が 0.11228 → 0.11277 kg·m² になり、
+        // 30.05 → 30.14 s（表示 30.0 → 30.1 s。手計算は `crates/app/projection/tests/demo.rs`）
+        ("aocs.slew_time", &[(KpiKey::SlewTime, "30.1 s")]),
         (
             "cdh.data_budget",
             &[
@@ -103,11 +107,17 @@ fn demo_kpis_match_the_worked_examples() {
                 // 正味（α 0.91 → 0.6）で数え、電池を断熱してヒータの設定温度を 20〜25 °C にし、カメラと +Z 面の結合と白塗装で冷やした。
                 // 最高 40.3 → 29.5 °C（高温の +X のパネル）、最低 -17.2 → -13.7 °C（低温の -X のパネル）。低温のケースでは電池・カメラのヒータが容量いっぱい（飽和）
                 // パドルの太陽追尾（関節）で、ナディア指向の区間にパドルのセルが多くの日射を吸収し、取付から機体へ伝わるので、29.5 → 29.6 °C
-                (KpiKey::MaxTemperature, "29.6 °C"),
+                // #546 太陽センサ SS_PY（旧）を +Y 面の節点から -Z 面の節点 PANEL_MZ へ移したので、+Y 面の節点は温度範囲を持つ部品が無くなり
+                // （範囲の組は 13 → 12）、-Z 面の節点は暖かくなった（35 g の部品と 9 cm² の外面が加わる）。最高 29.6 → 29.7 °C、
+                // 最低 -11.0 → -10.9 °C、ヒータの最大のデューティ 71.4 → 70.6 %（カメラのヒータ）
+                // #546 太陽センサの外面の法線は部品の座標系で書くので、機体の座標系へ回してから熱に使う。4 つとも法線を部品の +Z（視軸、外向き）に直した
+                // （直す前は SS_MX・SS_MY・SS_PX が機体の -Z、SS_MZ が +Z を向き、外面の日射・放射が違う向きで数えられていた）:
+                // 最高 29.7 → 29.9 °C、最低 -10.9 → -11.0 °C、ヒータの最大のデューティ 70.6 → 71.0 %
+                (KpiKey::MaxTemperature, "29.9 °C"),
                 // #563 で蝕の前後の入熱を詰め、最低温度が約 0.06 K 下がり、ヒータのデューティが増えた。
                 (KpiKey::MinTemperature, "-11.0 °C"),
                 (KpiKey::NodesInRange, "—"),
-                (KpiKey::MaxHeaterDuty, "71.4 %"),
+                (KpiKey::MaxHeaterDuty, "71.0 %"),
             ],
         ),
         (
@@ -121,8 +131,14 @@ fn demo_kpis_match_the_worked_examples() {
                 // 最高 58.3 → 45.9 °C（+X のパネル）、ヒータの最大のデューティ 30.5 → 54.3 %（電池のヒータが設定温度を守るので多く働く）
                 // パドルの太陽追尾（関節）で、ナディア指向の区間にパドルが吸収する日射が増えて機体が暖かくなり、
                 // 最高 45.9 → 46.2 °C、ヒータの最大のデューティ 36.1 → 23.0 %（電池のヒータが働く時間が減る）
-                (KpiKey::TransientMaxTemperature, "46.2 °C"),
-                (KpiKey::TransientMaxHeaterDuty, "23.0 %"),
+                // #546 太陽センサを動かした（上の定常と同じ理由）: 最高は 46.2 °C のまま、ヒータの最大のデューティ 23.0 → 26.7 %
+                // （電池のヒータの平均の電力は 941 → 932 mW と減るが、入っている時間の割合は増える。サーモスタットの閾値に近い量なので、わずかな温度差で動く。
+                // 部品ごとの寄与までは分けていない）
+                // #546 太陽センサの法線を機体の外向きに直した（上の定常と同じ）: 最高 46.2 → 46.4 °C、ヒータの最大のデューティ 26.7 → 25.9 %
+                // （電池のヒータの平均の電力は 932 → 938 mW と増えるのに、最後の 1 周のデューティは減る。サーモスタットの閾値に近い量なので、
+                // 入る時間の割合は温度の小さな差で動く。法線の向きだけでこの値が決まる）
+                (KpiKey::TransientMaxTemperature, "46.4 °C"),
+                (KpiKey::TransientMaxHeaterDuty, "25.9 %"),
             ],
         ),
         (
@@ -135,11 +151,13 @@ fn demo_kpis_match_the_worked_examples() {
         ),
         // 構造の新しい解析（#384 干渉・#397 円錐の遮り・#388 外形・打ち上げ適合）の代表値。
         // 干渉と円錐の遮りは判定を数える KPI なので値は「—」で、数は `demo_new_analyses_kpis` が見る
-        // 打ち上げ適合の最小の余裕: 外形が収納形態の全部品の箱になり（#374）、y が最小。手計算: 245 / 239 − 1 = 2.51 %
-        // （x は 125 / 116.7 − 1 = 7.1 %、z は 380 / 369 − 1 = 3.0 %、質量は 12 / 6.30 − 1 = 90 %）
+        // 打ち上げ適合の最小の余裕: 外形が収納形態の全部品の箱になり（#374）、y が最小だった（245 / 239 − 1 = 2.51 %）。
+        // #546 太陽センサ SS_PY を -Z 面の SS_MZ へ移したので、z が最小になった。手計算: 380 / 374 − 1 = 1.60 %
+        // （z は -190（SS_MZ の外面）から 184（PANEL_PZ）で 374 mm。x は 125 / 116.7 − 1 = 7.1 %、y は -119.5 から 116（収納したパドル）で
+        // 245 / 235.5 − 1 = 4.0 %、質量は 12 / 6.30 − 1 = 90 %）
         (
             "structure.launch_fit",
-            &[(KpiKey::LaunchFitMargin, "2.51 %")],
+            &[(KpiKey::LaunchFitMargin, "1.60 %")],
         ),
         (
             "structure.interference",
@@ -152,7 +170,8 @@ fn demo_kpis_match_the_worked_examples() {
         (
             "structure.external_geometry",
             // #472: ±Y のセルを ±X と同じく 0.5 mm 持ち上げたので、投影面積の平均が 1082 → 1083 cm²（箱が 0.5 mm 外へ出る分）
-            &[(KpiKey::MeanProjectedArea, "1083 cm²")],
+            // #546 太陽センサ SS_PY を +Y 面から -Z 面へ移し、SS_PX・SS_MX を y = -80 mm へ移した（箱の位置が変わるので 1083.4 → 1083.8 cm²）
+            &[(KpiKey::MeanProjectedArea, "1084 cm²")],
         ),
         // 有限要素の固有値解析（#370）の最低の固有振動数（剛体を除く最初のモード）。解析の出力の最初のモードの値
         // 値を 70.0 Hz から 145 Hz に更新（#370）: デモのフレーム（BUS_FRAME）に部材の断面（member_width 8 mm・member_wall 1.5 mm）を足し、
@@ -233,8 +252,9 @@ fn static_load_kpi_uses_the_rated_mounts() {
     assert_eq!(wet.kpis[0].value.as_ref().map(|q| q.si), lv.margin);
 }
 
-/// 判定を数える新しい KPI（重なりの組・遮られた円錐）の数。デモの値を出力（`structure.interference` の重なり 6 組 /
-/// 判定した 573 組のうち、承知済みの 1 組（ヒンジの縁）を除いた警告 5 組。パネルの角 12 組は縁の接触で、重なりに数えない。
+/// 判定を数える新しい KPI（重なりの組・遮られた円錐）の数。デモの値を出力（`structure.interference` の重なり 5 組 /
+/// 判定した 573 組のうち、承知済みの 1 組（ヒンジの縁）を除いた警告 4 組（太陽センサ 3 つと太陽電池パネルの重ね、`EPT` と `PANEL_MZ`）。
+/// 太陽センサ `SS_PY` を -Z 面の `SS_MZ` へ移したので、`SS_PY`–`SP_PY` の 5.30 mm と、関節の可動範囲で `SS_PY` に当たる 2 組が無くなった。パネルの角 12 組は縁の接触で、重なりに数えない。
 /// `structure.cone_clearance` の遮られた円錐 2 / 判定した 7）と手で突き合わせた。
 #[test]
 fn demo_new_analyses_kpis_count_checks() {
@@ -244,7 +264,7 @@ fn demo_new_analyses_kpis_count_checks() {
         overlaps.tally,
         Some(KpiTally {
             checked: 573,
-            flagged: 5,
+            flagged: 4,
             acknowledged: Some(1)
         })
     );
@@ -261,7 +281,7 @@ fn demo_new_analyses_kpis_count_checks() {
     assert_eq!(cones.verdict, Some(Verdict::Warning));
 }
 
-/// 概要のカードに使う判定・塗りの比・判定の数え方。判定は解析の判定（節点と温度範囲の種類の組 13 件のうち 2 件が、
+/// 概要のカードに使う判定・塗りの比・判定の数え方。判定は解析の判定（節点と温度範囲の種類の組 12 件のうち 2 件が、
 /// 不確かさ 5 K を含めて範囲の外か端（ヒータのサーモスタットで冷たいケースの下限側が持ち上がる）。判定は上限側・下限側に分かれるが、数えるのは組ごとに 1 つ（両側の悪いほう）。温度範囲はケースのモードでの部品の電源の状態で選ぶので、電源を切るモードの
 /// CAM の動作・性能の範囲は違反にならない）。
 #[test]
@@ -285,7 +305,7 @@ fn demo_verdicts_fills_and_tallies() {
     assert_eq!(
         range.tally,
         Some(KpiTally {
-            checked: 13,
+            checked: 12,
             // #424 部品どうしの影: 高温のケースでカメラ（CAM）の性能の範囲の上限の警告が無くなる（最高 21.3 → 18.6 °C）ので 4 → 3。
             // #446: 展開パドルが遮った日射を吸収するようになり、CAM が再び上限を超える（最高 24.0 °C 前後）ので 3 → 4
             // #472: パネルの二重の放射を無くし、デモの熱設計を見直した（電池のヒータを 20〜25 °C に）ので、違反は無くなり、範囲の端（警告）は
@@ -295,8 +315,8 @@ fn demo_verdicts_fills_and_tallies() {
             acknowledged: None
         })
     );
-    // 当てはまる割合は（判定した数 − 印の付いた数）/ 判定した数: 上の 1 に合わせて 12/13（#424 で 10/13 に、#446 で 9/13 に戻り、#472 で 11/13、#491 で 12/13）
-    assert!((range.fill.unwrap().ratio - 12.0 / 13.0).abs() < 1e-12);
+    // 当てはまる割合は（判定した数 − 印の付いた数）/ 判定した数: 上の 1 に合わせて 11/12（#546 で太陽センサを `PANEL_PY` の節点から外して温度範囲を持つ部品が無くなり、13 組から 12 組に。それまでは 12/13（#424 で 10/13 に、#446 で 9/13 に戻り、#472 で 11/13、#491 で 12/13）
+    assert!((range.fill.unwrap().ratio - 11.0 / 12.0).abs() < 1e-12);
     // 判定の対象でない KPI（発生量・角運動量）は判定を持たない
     assert!(kpis(&ws, "cdh.data_budget", None)[0].verdict.is_none());
     assert!(kpis(&ws, "aocs.rw_unloading", None)[1].verdict.is_none());
@@ -452,8 +472,10 @@ fn geometry_findings_return_the_state_per_part() {
     // パネルの角は縁の接触（所見ではない）なので、パネルは色が付かない
     assert_eq!(state(&overlaps, "PANEL_MX"), None);
     assert_eq!(state(&overlaps, "SAP_PY"), Some(Acknowledged));
-    // `SP_PY` はヒンジの縁（承知済み）と太陽センサ `SS_PY`（承知でない）の両方に関わるので `open`
-    assert_eq!(state(&overlaps, "SP_PY"), Some(Open));
+    // `SP_PY` が関わる重なりは承知済みのヒンジの縁だけ（太陽センサは -Z 面の `SS_MZ` に移した）
+    assert_eq!(state(&overlaps, "SP_PY"), Some(Acknowledged));
+    // 太陽センサと太陽電池パネルの重ねは承知でない
+    assert_eq!(state(&overlaps, "SP_PX"), Some(Open));
     assert_eq!(state(&overlaps, "EPT"), Some(Open));
     assert_eq!(state(&overlaps, "CAM"), None);
     let stowed = run("structure.cone_clearance", Some("STOWED"));

@@ -13,6 +13,10 @@ use crate::value::units::expect_dimension;
 /// この検査を通った `track` は解析で角度が決まらないことがない。
 pub const JOINT_TRACK_PARALLEL_SIN: f64 = 1e-6;
 
+/// 範囲の幅の上限 [rad]（4 周 = 8π）。回転の関節で 1 周を超える範囲は意味がなく、数周を超えるのは単位の取り違えでしか起きない。
+/// 解析の走査が受け付ける幅（`sat_analysis::structure::joint_range::MAX_TRAVEL`）と同じ値（projection のテストが一致を確かめる）。
+pub const JOINT_RANGE_MAX_WIDTH_RAD: f64 = 8.0 * std::f64::consts::PI;
+
 /// 角度が範囲の中にあるとみなす許容差 [rad]（書かれた単位の丸め）。
 const RANGE_TOLERANCE_RAD: f64 = 1e-9;
 
@@ -67,9 +71,11 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
             "Part `{}` has a joint. Power follows its angle for solar incidence and part shadows, and the thermal external inputs \
              (direct solar, albedo, planetary infrared, and the direct-solar shadows between parts) follow it too. Mass properties \
              report the range over its travel, and the attitude analyses (slew time, reaction wheel unloading frequency, \
-             disturbance torques) take the worst case over that range. Thermal covered and facing faces, internal view factors, \
-             enclosure radiation, conduction and the thermal image, cone clearance, interference, RCS unloading, and the headline \
-             mass properties, use the written pose",
+             disturbance torques) take the worst case over that range. Interference and cone clearance sweep the same range \
+             and report parts that overlap, or enter a sensor, antenna or plume cone, at some angle (each joint on its own; \
+             a contact that exists only between two samples can be missed by the step limit the result states). Thermal covered \
+             and facing faces, internal view factors, enclosure radiation, conduction and the thermal image, RCS unloading, \
+             and the headline mass properties, use the written pose",
             part.id
         ),
     );
@@ -197,7 +203,21 @@ fn check_range(
         );
         return None;
     }
-    Some([unit.to_si(range.min), unit.to_si(range.max)])
+    let si = [unit.to_si(range.min), unit.to_si(range.max)];
+    if si[1] - si[0] > JOINT_RANGE_MAX_WIDTH_RAD {
+        ctx.error(
+            "joint.range",
+            entity,
+            &keys,
+            target(),
+            format!(
+                "The joint range is wider than four turns (min {}, max {} {}): a joint travel does not span that much, check the angle unit",
+                range.min, range.max, range.unit
+            ),
+        );
+        return None;
+    }
+    Some(si)
 }
 
 /// 一定の角度: 角度の単位、有限、範囲の中。

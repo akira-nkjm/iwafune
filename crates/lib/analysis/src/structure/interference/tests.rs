@@ -1,6 +1,7 @@
 //! `structure.interference` のテスト（手計算との比較）。
 
 use super::*;
+use crate::spec::Verdict;
 use crate::structure::acknowledged::Acknowledgement;
 
 fn unit_box(id: &str, center: [f64; 3]) -> InterferenceBox {
@@ -20,6 +21,7 @@ fn input(boxes: Vec<InterferenceBox>) -> InterferenceInput {
         unsized_parts: Vec::new(),
         tolerance: None,
         acknowledged: Vec::new(),
+        joints: Vec::new(),
     }
 }
 

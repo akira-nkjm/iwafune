@@ -172,7 +172,8 @@ impl Motion {
             Verdict::Ok,
             format!(
                 "Direct solar, albedo, and planetary infrared use the joint-dependent surface normals. {shadows} \
-                 Covered and facing faces, internal view factors, enclosure radiation, conductive couplings, and the thermal image use the written pose."
+                 Covered and facing faces, internal view factors, enclosure radiation, conductive couplings, and the thermal image use the written pose; \
+                 interference and cone clearance are reported over the joint range by their own analyses."
             ),
         ))
     }

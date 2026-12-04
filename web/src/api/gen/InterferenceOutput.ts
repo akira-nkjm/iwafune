@@ -3,8 +3,10 @@ import type { Check } from "./Check";
 import type { EdgeContact } from "./EdgeContact";
 import type { InterferenceClearance } from "./InterferenceClearance";
 import type { InterferencePair } from "./InterferencePair";
+import type { InterferenceRangePair } from "./InterferenceRangePair";
 import type { InterferenceRepeated } from "./InterferenceRepeated";
 import type { InterferenceSkipped } from "./InterferenceSkipped";
+import type { JointRangeSweep } from "./JointRangeSweep";
 
 /**
  * 干渉の確認の出力。
@@ -46,6 +48,15 @@ skipped: Array<InterferenceSkipped>,
  * 員数が 2 以上の部品
  */
 repeated: Array<InterferenceRepeated>, 
+/**
+ * 関節の可動範囲のどこかで重なる組（最悪の深い順。承知済みも入る）。書かれた姿勢では重なっていない組と、書かれた姿勢でも
+ * 重なっていて範囲で重なり方が変わる組（`at_written_pose`。その行は `overlaps` にもあり、変わらない）
+ */
+joint_overlaps?: Array<InterferenceRangePair>, 
+/**
+ * 走査した関節（見落としの上限もここ）
+ */
+joint_sweeps?: Array<JointRangeSweep>, 
 /**
  * 判定（重なりは組ごとの警告。重なりが無ければ ok の 1 つ）
  */

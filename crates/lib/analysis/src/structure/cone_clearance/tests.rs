@@ -1,6 +1,7 @@
 //! `structure.cone_clearance` のテスト（手計算との比較）。担い手の表の規則（頂点・自身の箱・取付の連鎖・半頂角が無い担い手・距離の上限）を確かめる。
 
 use super::*;
+use crate::spec::Verdict;
 use crate::structure::acknowledged::Acknowledgement;
 use sat_astro::math::Quat;
 
@@ -36,6 +37,7 @@ fn input(boxes: Vec<InterferenceBox>, carriers: Vec<ConeCarrier>) -> ConeClearan
         carriers,
         range: None,
         acknowledged: Vec::new(),
+        joints: Vec::new(),
     }
 }
 

@@ -36,8 +36,8 @@ expression: "stdout(&[\"-C\", root.to_str().unwrap(), \"part\", \"ls\"])"
  SP_PY        power        solar_panel           local/sp_1u3u           1    100 g             —   not set            
  SS_MX        aocs         sun_sensor            local/fss_60            1   35.0 g   130 mW (on)   -40.0 °C … 85.0 °C 
  SS_MY        aocs         sun_sensor            local/fss_60            1   35.0 g   130 mW (on)   -40.0 °C … 85.0 °C 
+ SS_MZ        aocs         sun_sensor            local/fss_60            1   35.0 g   130 mW (on)   -40.0 °C … 85.0 °C 
  SS_PX        aocs         sun_sensor            local/fss_60            1   35.0 g   130 mW (on)   -40.0 °C … 85.0 °C 
- SS_PY        aocs         sun_sensor            local/fss_60            1   35.0 g   130 mW (on)   -40.0 °C … 85.0 °C 
  STT          aocs         star_tracker          local/stt_nano          1    280 g   1.10 W (on)   -20.0 °C … 50.0 °C 
  STX          comm         transceiver           local/sband_tx_2m       1    250 g   9.50 W (tx)   -20.0 °C … 50.0 °C 
  UHF_TRX      comm         transceiver           local/uhf_trx_9k6       1   90.0 g   3.80 W (tx)   -30.0 °C … 60.0 °C 
