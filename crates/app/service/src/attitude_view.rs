@@ -17,16 +17,12 @@ pub(crate) fn view(ctx: &Context<'_>, mode: &str) -> AocsAttitudeView {
         .setting_path()
         .child(&["law", mode])
         .to_string();
-    let setting = ctx
-        .design
-        .analysis
-        .aocs
-        .as_ref()
-        .and_then(|s| s.law.get(mode));
     // 読んだ設定の記録（`attitude_law` が残す）はここでも残す。不足は表示に使わない
     let _ = ctx.attitude_law(Some(mode), &mut MissingInputs::new());
+    // 姿勢則の種類・欄・軸は、どれも効いている姿勢則（フェーズが上書きしていればフェーズの値）から作る。
+    // 種類だけ設計の値だと、上書きされたときに欄・軸と食い違う
     let effective = ctx.laws().get(mode).copied();
-    view_of(&prefix, setting, effective)
+    view_of(&prefix, effective, effective)
 }
 
 /// フェーズの `[law.<モード>]` の姿勢則と実効軸（欄のパスは `fune phase set-field` の `law.<モード>.<キー>`）。
@@ -234,5 +230,57 @@ fn axis_view(body: Vec3, target: &str, target_en: &str) -> AocsAxisView {
         body: vector(body),
         target: target.into(),
         target_en: target_en.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fune_model::design::{Case, Phase};
+    use fune_model::id::Id;
+
+    /// フェーズがそのモードの姿勢則を上書きしているとき、姿勢則の種類・欄・軸は、どれも上書きした側（効いている値）から作る。
+    #[test]
+    fn law_kind_follows_the_phase_override_like_fields_and_axes() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+        let mut d = fune_store::load(&root).unwrap().design;
+        let design_kind = d.analysis.aocs.as_ref().unwrap().law["NOMINAL"].law;
+        assert_ne!(design_kind, AttitudeLawKind::Inertial);
+        let inertial: AttitudeLawSetting =
+            serde_json::from_value(serde_json::json!({ "law": "inertial" })).unwrap();
+        d.phases.insert(
+            Id::new("OVERRIDE"),
+            Phase {
+                id: Id::new("OVERRIDE"),
+                law: [("NOMINAL".to_owned(), inertial)].into(),
+                ..Phase::default()
+            },
+        );
+        d.cases.insert(
+            Id::new("override"),
+            Case {
+                id: Id::new("override"),
+                label: None,
+                description: None,
+                mode: Some(Id::new("NOMINAL")),
+                phase: Some(Id::new("OVERRIDE")),
+                side: None,
+                thermal_case: None,
+                beta: None,
+                orbits: None,
+                sun_distance: None,
+                epoch: None,
+            },
+        );
+        let resolved = fune_model::resolve(&d);
+        let with = Context::new(&d, &resolved, Some("override")).unwrap();
+        let v = view(&with, "NOMINAL");
+        assert_eq!(v.law, Some(AttitudeLawKind::Inertial));
+        assert_eq!(v.fields[0].text, "inertial");
+        assert!(v.fields.iter().any(|f| f.field == "orientation"));
+        // 上書きの無いケースは設計の姿勢則のまま
+        let without = Context::new(&d, &resolved, None).unwrap();
+        assert_eq!(view(&without, "NOMINAL").law, Some(design_kind));
     }
 }

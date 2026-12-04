@@ -640,6 +640,7 @@ export type * from "./StartFrom";
 export type * from "./StartRef";
 export type * from "./StateAssign";
 export type * from "./StateAssignment";
+export type * from "./StateBounds";
 export type * from "./StateRepr";
 export type * from "./StateValues";
 export type * from "./StaticLoadCase";

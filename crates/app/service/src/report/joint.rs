@@ -116,7 +116,16 @@ fn definition_row(ctx: &Ctx, id: &str, j: &JointView, used: Option<&OrbitGenerat
     };
     let target = match j.law {
         JointLaw::SunTracking => j.track.clone().unwrap_or_default(),
-        JointLaw::Fixed => j.angle.clone().unwrap_or_else(|| "0 deg".to_owned()),
+        // 角度を省いた固定の関節の既定値（0）はモデルの解決（`ResolvedJoint.angle`）が持つ。ここでは書かない
+        JointLaw::Fixed => j.angle.clone().unwrap_or_else(|| {
+            // 解決した関節が見つからなければ、数を作らずに未算出の印にする
+            ctx.snapshot()
+                .resolved
+                .parts
+                .get(id)
+                .and_then(|p| p.joint.as_ref())
+                .map_or_else(|| "-".to_owned(), |r| display(r.angle, "Angle"))
+        }),
     };
     let range = j
         .range

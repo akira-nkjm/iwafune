@@ -92,7 +92,7 @@ fn value_cell(v: Option<&ValueView>) -> C {
 /// 一覧の表では、状態ごとの値は `on`（無ければ最大の状態）だけを出す。
 fn compact_cell(v: Option<&ValueView>) -> C {
     let Some(ValueView {
-        value: ValueData::ByState { states },
+        value: ValueData::ByState { states, .. },
         ..
     }) = v
     else {

@@ -90,10 +90,10 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 |---|---|
 | `#mass-table()` | サブシステムごとの項目と、個数、単体質量、質量、成長マージン、マージンを含む質量。小計、合計、上限、マージン。推進剤を数えるときは推進剤と湿質量の合計 |
 | `#mode-power-table()` | モードごとの部品（成長マージンなしの平均電力。その下に状態と時間の割合）。成長マージンなしと込みのモードごとの合計。異なる場合は蝕中の合計。ピーク |
-| `#link-budget(link: auto)` | リンク × 局ごとの入力表と結果表（`link: "<name>@<station>"` で 1 つを選びます）。キャプションにリンク、方向、局、帯域の表示名、周波数が出ます |
+| `#link-budget(link: auto)` | リンク × 局ごとの入力表と結果表（`link: "<name>@<station>"` で 1 つを選びます）。キャプションにリンク、方向、局、帯域の表示名、周波数が出ます。地表の電力束密度とその限度の単位は dBW/m²（基準帯域あたり）、余裕は dB です |
 | `#thermal-result(case: auto)` | 定常ケース（高温、低温など）ごとのノードの、最小、ケースにわたる最大、許容範囲（動作時。なければ最初の種類）、ノードの判定 |
-| `#thermal-history(case: auto)` | 図。すべてのノードの温度を 1 つの軸に、蝕の帯（同じケースの `power.orbit_generation` から）、許容範囲を破線で示します |
-| `#power-history(case: auto)` | 図。発電と負荷、下限つきのバッテリー充電状態を、蝕の帯とともに示します |
+| `#thermal-history(case: auto)` | 図。すべてのノードの温度を 1 つの軸に、蝕の帯（同じケースの `power.orbit_generation` から）、許容範囲を破線で示します（動作の範囲、なければそのノードにある最初の種類。凡例には使った種類を書きます） |
+| `#power-history(case: auto)` | 図。発電と負荷、下限つきのバッテリー充電状態を、蝕の帯とともに示します。描くのは先頭のモードだけで、ケースにモードが複数あるとき（解析ケースのない設計）は、どのモードを描いたかをキャプションに書きます |
 | `#joint-table(case: auto)` | 関節（`joints` 項目）。`[joint]` を持つ部品ごとに 1 行で、軸（部品の座標系）、則、向ける方向か固定角、可動範囲、そのケースの軌道で使った角度の最小と最大（`power.orbit_generation` の `joint_angles`）を示します。関節のある設計だけに書き出します |
 | `#joint-mass-table()` | 走査した関節ごとの、可動範囲での重心（3 座標）と主慣性モーメント（3 つ）、および書かれた姿勢に対する主慣性モーメントの変化の最大（`structure.mass_properties` の `joint_sweeps`。`fixed` の関節は走査しません） |
 | `#value("<key>", unit: true)` | 本文用に、単位つきの 1 つの値。キー: `part.<ID>.mass`（1 台あたり）、`budget.mass.{total,limit,margin}`、`kpi.<analysis>.<kpi>[@<case>]` |

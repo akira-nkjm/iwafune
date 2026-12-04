@@ -133,7 +133,7 @@ function BudgetRowItem({ row: r }: { row: BudgetRow }) {
       <TickBar
         ticks={36}
         ratio={r.fill?.ratio ?? null}
-        tone={verdictTone[r.verdict]}
+        tone={r.verdict ? verdictTone[r.verdict] : undefined}
         label={`${title}: ${r.with_growth.display}${r.allocated ? ` / ${r.allocated.display}` : ""}`}
       />
       <span className="num whitespace-nowrap text-right text-ink-2">

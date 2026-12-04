@@ -153,16 +153,17 @@ pub fn apply(ws: &Workspace, req: &ApplyRequest) -> Result<ApplyResult> {
     })
 }
 
-/// 変わったファイルの一覧（同じ本文の削除と新規の組は移動とみなす）。
+/// 変わったファイルの一覧（同じ本文の削除と新規の組は移動とみなす。1 つの削除は 1 つの新規の移動元にしかならない）。
 pub(crate) fn changed_files(changes: &[fune_store::FileChange]) -> Vec<ChangedFile> {
     let mut out = Vec::new();
     let mut moved_from: Vec<&str> = Vec::new();
     for c in changes {
         let (kind, from) = match (&c.before, &c.after) {
-            (None, Some(after)) => match changes
-                .iter()
-                .find(|d| d.after.is_none() && d.before.as_ref() == Some(after))
-            {
+            (None, Some(after)) => match changes.iter().find(|d| {
+                d.after.is_none()
+                    && d.before.as_ref() == Some(after)
+                    && !moved_from.contains(&d.path.as_str())
+            }) {
                 Some(d) => {
                     moved_from.push(&d.path);
                     (FileChangeKind::Renamed, Some(d.path.clone()))
@@ -291,4 +292,47 @@ fn missing_ancestors(dir: &Path) -> Vec<PathBuf> {
         .collect();
     missing.reverse();
     missing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fune_store::FileChange;
+
+    fn change(path: &str, before: Option<&str>, after: Option<&str>) -> FileChange {
+        FileChange {
+            path: path.into(),
+            before: before.map(Into::into),
+            after: after.map(Into::into),
+        }
+    }
+
+    /// 消した 1 つのファイルは、同じ内容の複数の新規のうち 1 つだけの移動元になる（残りは作成）。
+    #[test]
+    fn one_deleted_file_is_the_source_of_one_move_only() {
+        let files = changed_files(&[
+            change("old.toml", Some("x = 1\n"), None),
+            change("a.toml", None, Some("x = 1\n")),
+            change("b.toml", None, Some("x = 1\n")),
+        ]);
+        let kinds: Vec<_> = files.iter().map(|f| (f.path.as_str(), f.change)).collect();
+        assert_eq!(
+            kinds,
+            [
+                ("a.toml", FileChangeKind::Renamed),
+                ("b.toml", FileChangeKind::Created)
+            ]
+        );
+        assert_eq!(files[0].from.as_deref(), Some("old.toml"));
+        assert_eq!(files[1].from, None);
+        // 削除が 2 つなら、新規 2 つはそれぞれ別の削除から移る
+        let two = changed_files(&[
+            change("o1.toml", Some("x = 1\n"), None),
+            change("o2.toml", Some("x = 1\n"), None),
+            change("a.toml", None, Some("x = 1\n")),
+            change("b.toml", None, Some("x = 1\n")),
+        ]);
+        let from: Vec<_> = two.iter().map(|f| f.from.as_deref()).collect();
+        assert_eq!(from, [Some("o1.toml"), Some("o2.toml")]);
+    }
 }

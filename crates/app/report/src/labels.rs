@@ -81,6 +81,7 @@ pub enum Text {
     Pfd,
     PfdLimit,
     PfdMargin,
+    PfdUnit,
     RequiredMargin,
     LinkNote,
     // 温度
@@ -89,6 +90,7 @@ pub enum Text {
     ThermalNote,
     ThermalHistoryCaption,
     PowerHistoryCaption,
+    PowerHistoryFirstMode,
     Time,
     Temperature,
     Power,
@@ -228,6 +230,10 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         ),
         PfdLimit => ("PFD の限度", "PFD limit"),
         PfdMargin => ("PFD の余裕", "PFD margin"),
+        PfdUnit => (
+            "dBW/m²（基準帯域あたり）",
+            "dBW/m² (per reference bandwidth)",
+        ),
         RequiredMargin => ("要求余裕", "Required margin"),
         LinkNote => (
             "回線余裕 = Eb/N0 − 所要 Eb/N0。判定は要求余裕に対して行う。",
@@ -246,6 +252,10 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         PowerHistoryCaption => (
             "発電・消費電力と電池の充電状態の時間変化（{}）",
             "Generation, load and battery state of charge over time ({})",
+        ),
+        PowerHistoryFirstMode => (
+            "{}。モードが複数あるため、先頭のモード（{}）だけを描いています",
+            "{}. The case has several modes; only the first mode ({}) is drawn",
         ),
         Time => ("経過時間", "Elapsed time"),
         Temperature => ("温度", "Temperature"),

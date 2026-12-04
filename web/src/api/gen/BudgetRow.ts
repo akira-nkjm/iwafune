@@ -36,7 +36,11 @@ with_growth: QuantityView, allocated: QuantityView | null,
 /**
  * 配分 − 成長余裕込み
  */
-margin: QuantityView | null, verdict: Verdict, 
+margin: QuantityView | null, 
+/**
+ * 判定（配分が無い行は判定しないので null。合計の `BudgetView.verdict` と同じ扱い）
+ */
+verdict: Verdict | null, 
 /**
  * 塗りの比（成長余裕込み / 配分。配分が無ければ null）
  */

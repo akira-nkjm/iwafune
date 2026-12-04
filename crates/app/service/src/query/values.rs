@@ -1,6 +1,6 @@
 //! 解決済みの値・書かれた量 → 表示用の型。表示文字列はすべて `crate::units`（中身は `sat_units::format`）で作る。
 
-use crate::dto::{QuantityView, ValueData, ValueView};
+use crate::dto::{QuantityView, StateBounds, ValueData, ValueView};
 use crate::units::{number_text, quantity_auto, quantity_from_authored, quantity_from_si};
 use fune_model::resolve::{ResolvedValue, SiScalar, SiValue};
 use fune_model::value::{Quantity, Value};
@@ -53,15 +53,33 @@ fn scalar_data(s: &SiScalar, rv: &ResolvedValue) -> ValueData {
     }
 }
 
+/// 状態ごとの値（状態ごとに書かれた下限・上限は `bounds` に残す）。
+fn by_state_data(m: &BTreeMap<String, SiScalar>, rv: &ResolvedValue) -> ValueData {
+    let states = m
+        .iter()
+        .map(|(state, s)| (state.clone(), si_view(s.value, rv)))
+        .collect();
+    let bounds: BTreeMap<String, StateBounds> = m
+        .iter()
+        .filter(|(_, s)| s.min.is_some() || s.max.is_some())
+        .map(|(state, s)| {
+            let bounds = StateBounds {
+                min: s.min.map(|v| si_view(v, rv)),
+                max: s.max.map(|v| si_view(v, rv)),
+            };
+            (state.clone(), bounds)
+        })
+        .collect();
+    ValueData::ByState {
+        states,
+        bounds: (!bounds.is_empty()).then_some(bounds),
+    }
+}
+
 fn value_data(v: &SiValue, rv: &ResolvedValue) -> ValueData {
     match v {
         SiValue::Scalar(s) => scalar_data(s, rv),
-        SiValue::ByState(m) => ValueData::ByState {
-            states: m
-                .iter()
-                .map(|(state, s)| (state.clone(), si_view(s.value, rv)))
-                .collect::<BTreeMap<_, _>>(),
-        },
+        SiValue::ByState(m) => by_state_data(m, rv),
         SiValue::Vec3(si) => {
             let (x, y, z, unit, frame) = match &rv.authored {
                 Some(Value::Vec3(a)) => (
@@ -122,22 +140,29 @@ fn value_data(v: &SiValue, rv: &ResolvedValue) -> ValueData {
     }
 }
 
+/// 公称値の表示に、書かれた下限・上限（`(下限 … 上限)`。片方だけなら書かれていない側は `—`）を添える。
+fn with_bounds(nominal: &str, min: &Option<QuantityView>, max: &Option<QuantityView>) -> String {
+    match (min, max) {
+        (None, None) => nominal.to_owned(),
+        (lo, hi) => format!(
+            "{nominal} ({} … {})",
+            lo.as_ref().map_or("—", |q| q.display.as_str()),
+            hi.as_ref().map_or("—", |q| q.display.as_str())
+        ),
+    }
+}
+
 /// 値の表示文字列。未設定なら None（「未設定」の文言は CLI と Web が作る。`ValueData::Unset` が構造）。
 pub(crate) fn display_of(v: &ValueData) -> Option<String> {
     Some(match v {
         ValueData::Unset => return None,
-        ValueData::Scalar { nominal, min, max } => match (min, max) {
-            (None, None) => nominal.display.clone(),
-            (lo, hi) => format!(
-                "{} ({} … {})",
-                nominal.display,
-                lo.as_ref().map_or("—", |q| q.display.as_str()),
-                hi.as_ref().map_or("—", |q| q.display.as_str())
-            ),
-        },
-        ValueData::ByState { states } => states
+        ValueData::Scalar { nominal, min, max } => with_bounds(&nominal.display, min, max),
+        ValueData::ByState { states, bounds } => states
             .iter()
-            .map(|(s, q)| format!("{s} {}", q.display))
+            .map(|(s, q)| match bounds.as_ref().and_then(|b| b.get(s)) {
+                Some(b) => format!("{s} {}", with_bounds(&q.display, &b.min, &b.max)),
+                None => format!("{s} {}", q.display),
+            })
             .collect::<Vec<_>>()
             .join(" / "),
         ValueData::Vector { x, y, z, unit, .. } => {
@@ -177,4 +202,53 @@ pub(crate) fn display_of(v: &ValueData) -> Option<String> {
         ValueData::Bool { value } => value.to_string(),
         ValueData::Table { id } => format!("table:{id}"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fune_model::resolve::{ResolvedValue, SiScalar, SiValue};
+
+    /// 状態ごとの値に書いた下限・上限は、状態ごとに API の値に残り、表示文字列にも出る（書いていない状態は出ない）。
+    #[test]
+    fn by_state_bounds_reach_the_view() {
+        let rv = ResolvedValue {
+            value: fune_model::resolve::Cell::Unset,
+            origin: fune_model::resolve::Origin::Unset,
+            evidence: fune_model::resolve::Evidence::Unsourced,
+            dimension: Some("Power".into()),
+            display_unit: "W".into(),
+            authored: None,
+            from: None,
+            loc: None,
+        };
+        let scalar = |value, min, max| SiScalar { value, min, max };
+        let m = BTreeMap::from([
+            ("idle".to_owned(), scalar(1.0, None, None)),
+            ("on".to_owned(), scalar(2.0, Some(1.5), Some(2.5))),
+        ]);
+        let plain = BTreeMap::from([("on".to_owned(), scalar(2.0, None, None))]);
+        let ValueData::ByState { bounds, .. } = value_data(&SiValue::ByState(plain), &rv) else {
+            panic!()
+        };
+        assert!(bounds.is_none());
+        let ValueData::ByState { states, bounds } = value_data(&SiValue::ByState(m), &rv) else {
+            panic!()
+        };
+        assert_eq!(states.len(), 2);
+        let bounds = bounds.unwrap();
+        assert_eq!(bounds.len(), 1);
+        let on = &bounds["on"];
+        assert_eq!(on.min.as_ref().map(|q| q.si), Some(1.5));
+        assert_eq!(on.max.as_ref().map(|q| q.si), Some(2.5));
+        let shown = display_of(&ValueData::ByState {
+            states,
+            bounds: Some(bounds),
+        })
+        .unwrap();
+        assert!(
+            shown.starts_with("idle 1.00 W / on 2.00 W (1.50 W … 2.50 W)"),
+            "{shown}"
+        );
+    }
 }

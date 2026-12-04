@@ -17,7 +17,6 @@ use fune_model::id::Id;
 use fune_model::path::SettingPath;
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
-use sat_analysis::spec::Verdict;
 use sat_units::typed::{Information, Qty, Time};
 use std::rc::Rc;
 
@@ -215,10 +214,6 @@ fn rollup(items: &[BudgetItem], limit: Option<f64>, margin: f64) -> Result<Budge
     budget_rollup(items, limit, margin).map_err(analysis_error)
 }
 
-fn verdict(r: &BudgetRollup) -> Verdict {
-    r.verdict.unwrap_or(Verdict::Ok)
-}
-
 /// 配分の行（配分のキーの順、そのあとに配分の無い行、最後に「その他」）。行ごとの判定も `budget_rollup` で行う。
 fn rows(design: &Design, kind: BudgetKind, items: &[BudgetItem]) -> Result<Vec<BudgetRow>> {
     let alloc = design.budget.allocation.get(kind);
@@ -284,7 +279,7 @@ fn rows(design: &Design, kind: BudgetKind, items: &[BudgetItem]) -> Result<Vec<B
             with_growth: q(r.total_with_growth),
             allocated: allocated.map(q),
             margin: r.margin.map(q),
-            verdict: verdict(&r),
+            verdict: r.verdict,
             fill: FillRatio::used_over_limit(r.total_with_growth, allocated),
         });
     }

@@ -175,6 +175,6 @@ pub use units::{
     DimensionInfo, FormatItem, FormatRequest, FormatResponse, ParseQuantityRequest, ParsedQuantity,
     UnitInfo, UnitMapping, UnitsCatalog, UnitsQuery,
 };
-pub use value::{ValueData, ValueView};
+pub use value::{StateBounds, ValueData, ValueView};
 
 pub use crate::export::{ExportError, export_ts};

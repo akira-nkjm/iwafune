@@ -26,12 +26,14 @@ pub fn catalog_item_ref(ws: &Workspace, text: &str, ops: &[Op]) -> Result<Catalo
 }
 
 /// 品の中のパス（`mass`・`power.on`・`label`）→ 属性と状態。品のパラメーターパス（`local/rw_10mNms.power.on`。
-/// `CatalogItemView.paths` の値で、GUI はこれを送る）も受け、品が `item` と違えば拒む。読み方は `fune_model::path`。
-fn item_path(item: &str, path: &str) -> Result<AttrPath> {
+/// `CatalogItemView.paths` の値で、GUI はこれを送る）も受け、品が `item`（カタログ名を補った形。補い方は [`catalog_item_ref`]）と
+/// 違えば拒む。読み方は `fune_model::path`。
+fn item_path(item: &CatalogRef, path: &str) -> Result<AttrPath> {
     match parse_catalog_attr(path) {
-        Ok((owner, p)) if owner == item => Ok(p),
+        Ok((owner, p)) if owner == item.as_str() => Ok(p),
         Ok((owner, _)) => Err(invalid(format!(
-            "`{path}` is a path of catalog item `{owner}` (the item being edited is `{item}`)"
+            "`{path}` is a path of catalog item `{owner}` (the item being edited is `{item}`)",
+            item = item.as_str()
         ))),
         Err(_) => AttrPath::parse(path).map_err(invalid),
     }
@@ -47,17 +49,21 @@ fn field_name(p: &AttrPath) -> Option<CatalogFieldName> {
 
 /// `fune catalog set <品> <属性[.状態] | フィールド> <値>`。`t.path` は品の中のパス。
 pub(super) fn catalog_set_op(ws: &Workspace, item: &str, t: &SetText) -> Result<Op> {
-    let path = item_path(item, &t.path)?;
+    // 品の名前は 1 回だけ補い（1 つのスナップショット）、検査にも Op にも同じ値を使う
+    let item = catalog_item_ref(ws, item, &t.ops)?;
+    let path = item_path(&item, &t.path)?;
     if let Some(name) = field_name(&path) {
         let field = catalog_field(name, Some(&t.value))?;
-        let item = catalog_item_ref(ws, item, &t.ops)?.to_string();
-        return Ok(Op::SetCatalogField { item, field });
+        return Ok(Op::SetCatalogField {
+            item: item.to_string(),
+            field,
+        });
     }
     let AttrPath { attr, state } = path;
     let value = attr_value(ws, &attr, AttrSlot::of(state.as_deref()), t)?;
     let from = t.provenance();
     Ok(Op::SetCatalogValue {
-        item: catalog_item_ref(ws, item, &t.ops)?.to_string(),
+        item: item.to_string(),
         attr,
         state,
         value,
@@ -67,15 +73,18 @@ pub(super) fn catalog_set_op(ws: &Workspace, item: &str, t: &SetText) -> Result<
 
 /// `fune catalog unset <品> <属性[.状態] | フィールド>`。
 pub(super) fn catalog_unset_op(ws: &Workspace, item: &str, path: &str) -> Result<Op> {
-    let path = item_path(item, path)?;
+    let item = catalog_item_ref(ws, item, &[])?;
+    let path = item_path(&item, path)?;
     if let Some(name) = field_name(&path) {
         let field = catalog_field(name, None)?;
-        let item = catalog_item_ref(ws, item, &[])?.to_string();
-        return Ok(Op::SetCatalogField { item, field });
+        return Ok(Op::SetCatalogField {
+            item: item.to_string(),
+            field,
+        });
     }
     let AttrPath { attr, state } = path;
     Ok(Op::UnsetCatalogValue {
-        item: catalog_item_ref(ws, item, &[])?.to_string(),
+        item: item.to_string(),
         attr,
         state,
     })
@@ -193,6 +202,20 @@ mod tests {
             catalog_unset_op(&ws, item, "label.on").unwrap(),
             Op::UnsetCatalogValue { .. }
         ));
+        // 片方だけカタログ名がついていても同じ品（省いた側は最初のローカルカタログで補う）
+        assert_eq!(
+            catalog_unset_op(&ws, "rw_10mNms", "local/rw_10mNms.power.peak").unwrap(),
+            catalog_unset_op(&ws, item, "power.peak").unwrap()
+        );
+        let text = SetText {
+            path: "local/rw_10mNms.label_en".into(),
+            value: "Updated label".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            catalog_set_op(&ws, "rw_10mNms", &text).unwrap(),
+            catalog_set_op(&ws, item, &text).unwrap()
+        );
         // 別の品のパスは拒む
         assert!(catalog_unset_op(&ws, item, "local/obc_m7.mass").is_err());
     }

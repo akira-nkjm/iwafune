@@ -7,7 +7,7 @@ use super::common::{
 };
 use super::{Ctx, Out};
 use crate::analysis::channels::display_series;
-use crate::dto::{DisplayChannel, ReportItem};
+use crate::dto::{DisplayChannel, ReportItem, ReportLang};
 use crate::error::Result;
 use fune_report::chart::{self, Chart, Limit, Panel, Series};
 use fune_report::files::figure_path;
@@ -17,6 +17,7 @@ use sat_analysis::power::{EnergyBalance, OrbitGeneration};
 use sat_analysis::spec::ChannelKind;
 use sat_analysis::thermal::range::ThermalRangeKind;
 use sat_analysis::thermal::transient::{ThermalTransient, ThermalTransientNodeResult};
+use sat_astro::ephem::CentralBody;
 use sat_astro::timeline::Window;
 use sat_units::parse_unit;
 
@@ -59,7 +60,7 @@ pub(super) fn thermal(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()
     let panel = Panel {
         y_label: format!("{} [{}]", t(ctx.lang, Text::Temperature), label_of("degC")),
         series: series_list,
-        limits: temperature_limits(ctx, &output.nodes),
+        limits: temperature_limits(ctx.lang, &output.nodes),
     };
     let chart = Chart {
         x_label: format!("{} [{}]", t(ctx.lang, Text::Time), label_of(&tu)),
@@ -94,7 +95,11 @@ pub(super) fn power(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> 
         unavailable(ctx, out, ReportItem::PowerHistory, case, caption, reason);
         return Ok(());
     };
-    let series = display_series(&entry.series);
+    // 図に描くのは先頭のモードだけ。モードが複数あるときは、そのことと描いたモードを説明に書く
+    let first = (entry.id.as_str(), entry.label.as_str());
+    let caption = first_mode_caption(ctx.lang, caption, output.cases.len(), first);
+    // 電力の系列に縁の角のチャンネルは無いので、中心天体は名前に効かない
+    let series = display_series(&entry.series, CentralBody::default());
     let t_si = &series.t;
     let tu = time_unit(t_si);
     let x: Vec<f64> = t_si
@@ -132,6 +137,21 @@ pub(super) fn power(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> 
     Ok(())
 }
 
+/// 電力の図の説明。図に描くのは先頭のモード（`id`・`label`）だけなので、ケースが複数（`cases`。解析ケースが無く、
+/// モードごとに 1 つ）のときは、そのことと描いたモードを書く（1 つだけなら書かない）。
+fn first_mode_caption(
+    lang: ReportLang,
+    caption: String,
+    cases: usize,
+    (id, label): (&str, &str),
+) -> String {
+    if cases < 2 {
+        return caption;
+    }
+    let mode = if label.is_empty() { id } else { label };
+    tr(lang, Text::PowerHistoryFirstMode, &[&caption, mode])
+}
+
 /// 横軸の単位（経過時間の最大に合う単位）。
 fn time_unit(t_si: &[f64]) -> String {
     pick_unit_largest("Time", t_si.iter().copied())
@@ -167,27 +187,31 @@ fn eclipse_intervals(ctx: &Ctx, case: Option<&str>) -> Result<Vec<Window>> {
     })
 }
 
-/// 節点の許容範囲（動作の範囲。同じ範囲の節点はまとめて 1 本）。
-fn temperature_limits(ctx: &Ctx, nodes: &[ThermalTransientNodeResult]) -> Vec<Limit> {
-    let mut groups: Vec<(f64, f64, Vec<&str>)> = Vec::new();
+/// 節点の許容範囲（動作の範囲があれば動作、無ければ最初に出てくる種類。同じ種類・同じ範囲の節点はまとめて 1 本）。
+/// 凡例には実際に使った種類の呼び名を書く。
+fn temperature_limits(lang: ReportLang, nodes: &[ThermalTransientNodeResult]) -> Vec<Limit> {
+    let mut groups: Vec<(f64, f64, ThermalRangeKind, Vec<&str>)> = Vec::new();
     for n in nodes {
         let pick = n
             .ranges
             .iter()
             .find(|r| r.kind == ThermalRangeKind::Operating)
             .or_else(|| n.ranges.first());
-        let Some(range) = pick.map(|r| &r.range) else {
+        let Some((range, kind)) = pick.map(|r| (&r.range, r.kind)) else {
             continue;
         };
         let (lo, hi) = (range.min.value(), range.max.value());
-        match groups.iter_mut().find(|g| g.0 == lo && g.1 == hi) {
-            Some(g) => g.2.push(&n.node),
-            None => groups.push((lo, hi, vec![&n.node])),
+        match groups
+            .iter_mut()
+            .find(|g| g.0 == lo && g.1 == hi && g.2 == kind)
+        {
+            Some(g) => g.3.push(&n.node),
+            None => groups.push((lo, hi, kind, vec![&n.node])),
         }
     }
     groups
         .into_iter()
-        .map(|(lo, hi, names)| {
+        .map(|(lo, hi, kind, names)| {
             let c = |v: f64| parse_unit("degC").map_or(v, |u| u.from_si(v));
             let span = format!(
                 "{} – {} {}",
@@ -197,10 +221,10 @@ fn temperature_limits(ctx: &Ctx, nodes: &[ThermalTransientNodeResult]) -> Vec<Li
             );
             Limit {
                 label: tr(
-                    ctx.lang,
+                    lang,
                     Text::AllowableLegend,
                     &[
-                        t(ctx.lang, Text::RangeOperating),
+                        super::thermal::range_kind_label(lang, kind),
                         &format!("{} [{span}]", names.join(", ")),
                     ],
                 ),
@@ -275,4 +299,74 @@ fn unavailable(
         notes: footer(ctx),
         unavailable: Some(tr(ctx.lang, Text::NotAvailable, &[reason])),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sat_analysis::spec::Verdict;
+    use sat_analysis::thermal::range::{ThermalRangeMargin, ThermalTempRange};
+    use sat_units::typed::Qty;
+
+    fn node(name: &str, ranges: &[(ThermalRangeKind, f64, f64)]) -> ThermalTransientNodeResult {
+        let k = |v: f64| Qty::from_raw(v);
+        ThermalTransientNodeResult {
+            node: name.into(),
+            cell: None,
+            min: k(280.0),
+            max: k(300.0),
+            mean: k(290.0),
+            time_of_min: Qty::from_raw(0.0),
+            time_of_max: Qty::from_raw(0.0),
+            ranges: ranges
+                .iter()
+                .map(|&(kind, lo, hi)| ThermalRangeMargin {
+                    kind,
+                    range: ThermalTempRange {
+                        min: k(lo),
+                        max: k(hi),
+                    },
+                    margin_low: Qty::from_raw(0.0),
+                    margin_high: Qty::from_raw(0.0),
+                    verdict: Verdict::Ok,
+                    excluded: Vec::new(),
+                    required: Vec::new(),
+                })
+                .collect(),
+            verdict: Verdict::Ok,
+        }
+    }
+
+    /// 先頭のモードだけを描くことは、ケースが複数のときだけ説明に書く。
+    #[test]
+    fn power_caption_says_when_only_the_first_mode_is_drawn() {
+        let c = || "Power over time (Default case)".to_owned();
+        assert_eq!(
+            first_mode_caption(ReportLang::En, c(), 1, ("N", "Nominal")),
+            c()
+        );
+        let many = first_mode_caption(ReportLang::En, c(), 4, ("N", "Nominal"));
+        assert!(many.starts_with(&c()) && many.contains("only the first mode (Nominal)"));
+        assert!(
+            first_mode_caption(ReportLang::Ja, c(), 4, ("N", "通常"))
+                .contains("先頭のモード（通常）")
+        );
+    }
+
+    /// 動作の範囲があればそれを、無ければ代わりに使った種類（保存・性能）を凡例に書く。種類が違えば同じ範囲でも別の線にする。
+    #[test]
+    fn temperature_legend_names_the_range_kind_actually_used() {
+        use ThermalRangeKind::{Operating, Performance, Storage};
+        let nodes = [
+            node("A", &[(Storage, 250.0, 330.0), (Operating, 263.15, 313.15)]),
+            node("B", &[(Storage, 253.15, 333.15)]),
+            node("C", &[(Performance, 253.15, 333.15)]),
+        ];
+        let limits = temperature_limits(ReportLang::En, &nodes);
+        assert_eq!(limits.len(), 3);
+        assert!(limits[0].label.contains("operating") && limits[0].label.contains('A'));
+        assert!(limits[1].label.contains("storage") && !limits[1].label.contains("operating"));
+        assert!(limits[2].label.contains("performance"));
+        assert!((limits[1].lo.unwrap() + 20.0).abs() < 1e-9);
+    }
 }
