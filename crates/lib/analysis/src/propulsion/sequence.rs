@@ -309,6 +309,15 @@ fn apply<'a>(
             fire(&mut leg, engine, at, *dv, dv_scale)?;
             leg.transfer_time_s = leg.burn_time_s;
         }
+        Ideal::Spiral(legs) => {
+            // 区間は連続噴射で、噴射時間の合計が遷移の時間（推力は一定。太陽からの距離で変えない）
+            for (i, l) in legs.iter().enumerate() {
+                leg.ideal_delta_v_m_s += l.delta_v_m_s;
+                let at = (planned.site(i), l.radius_m);
+                fire(&mut leg, engine, at, l.delta_v_m_s, dv_scale)?;
+            }
+            leg.transfer_time_s = leg.burn_time_s;
+        }
         Ideal::Propagated {
             delta_v_m_s,
             duration_s,
