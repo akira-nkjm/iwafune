@@ -102,6 +102,16 @@ pub struct OrbitViewRange {
     pub max: QuantityView,
 }
 
+/// 区間に属するマヌーバ（区間の軌道が取るマヌーバ。日付の無いマヌーバは時刻が決まらず印にならないので、ΔV を添えて名前だけ挙げる）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewManeuver {
+    pub id: String,
+    /// 表示名（無ければ ID）
+    pub name: String,
+    /// ΔV（`propulsion.maneuvers` の値。解析が回らない・このマヌーバが入らないときは `None`）
+    pub delta_v: Option<QuantityView>,
+}
+
 /// 区間 1 つ（フェーズ。フェーズが無い設計は設計の軌道 1 つ）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct OrbitViewPhase {
@@ -131,6 +141,8 @@ pub struct OrbitViewPhase {
     pub sun_distance: Option<OrbitViewRange>,
     pub path: Option<OrbitViewPath>,
     pub ground_track: Option<OrbitViewGroundTrack>,
+    /// この区間に属するマヌーバ（区間の軌道設定が名指す `orbit.maneuver`。フェーズとマヌーバの関係はこれだけ。無ければ空）
+    pub maneuvers: Vec<OrbitViewManeuver>,
     /// 軌道を作れなかった理由（不足入力）。作れたなら空
     pub missing: Vec<MissingInput>,
     /// 軌道は作れたがサンプルを取れなかったときの理由（英語の 1 文）
@@ -263,7 +275,7 @@ pub enum OrbitViewRotatingRole {
     Origin,
     /// 組のもう一方の天体（原点が副天体なら主天体が −x、原点が主天体なら副天体が +x にある）
     Partner,
-    /// 原点の天体のまわりを回る天体（太陽–地球の座標系での月の軌跡）
+    /// 原点の天体のまわりを回る天体（太陽–地球の座標系での月の軌跡。軌跡は公転 1 周）
     Companion,
 }
 
@@ -295,7 +307,9 @@ pub struct OrbitViewRotatingBody {
     pub role: OrbitViewRotatingRole,
     /// 赤道半径（描画に使う [m]）
     pub radius: QuantityView,
-    /// 原点からの位置の列（原点そのものは `None`。時刻はミッションの時計、軸は回転座標系。`ecliptic_m` は無い）
+    /// 原点からの位置の列（原点そのものは `None`。時刻はミッションの時計、軸は回転座標系。`ecliptic_m` は無い）。
+    /// 原点・組のもう一方の天体は区間の期間の全体、原点のまわりを回る天体（`Companion`）は**公転 1 周**
+    /// （見せる期間の始めから `orbital_period_s` 分。何周も重ねて太い帯にしない）
     pub path: Option<OrbitViewBodyPath>,
 }
 

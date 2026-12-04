@@ -6,6 +6,7 @@ import { getT } from "@/i18n";
 import {
   earthFrame,
   heliocentricFixture,
+  helioMissionFixture,
   orbitViewFixture,
   rotatingFixture,
 } from "@/test/orbit-view";
@@ -21,6 +22,8 @@ vi.mock("./LazySpaceView", () => ({
     extent: number;
     rings?: unknown[];
     marks?: unknown[];
+    bodies?: unknown[];
+    central?: { radius: number; tone?: string };
     graticule?: boolean;
   }) => (
     <div
@@ -28,6 +31,8 @@ vi.mock("./LazySpaceView", () => ({
       data-layers={p.layers.length}
       data-rings={p.rings?.length ?? 0}
       data-marks={p.marks?.length ?? 0}
+      data-bodies={p.bodies?.length ?? 0}
+      data-central={p.central ? "yes" : "no"}
       data-graticule={p.graticule === false ? "no" : "yes"}
       data-sun={p.sun ? "yes" : "no"}
       data-satellite={p.satellite ? "yes" : "no"}
@@ -136,10 +141,95 @@ describe("軌道ビューアのタブ", () => {
     expect(html).not.toContain('role="switch"');
   });
 
-  it("日心のフレームだけなら、日心の表示はまだない旨", () => {
+  it("日心のフレームだけでも描ける: 見方の切り替えは出ず、黄道面の図が初めの表示", () => {
     const html = render(heliocentricFixture);
-    expect(html).toContain(m.heliocentric);
+    expect(html).toContain('data-testid="helio-plane"');
     expect(html).not.toContain('data-testid="orbit-3d"');
+    expect(html).not.toContain(`aria-label="${m.views}"`);
+    // 描き方（平面と 3D）の切り替え
+    expect(html).toContain(`aria-label="${m.helio.dims}"`);
+    expect(html).toContain(m.helio.caption);
+  });
+
+  it("日心の平面: 太陽・惑星の名前と輪・遷移の軌跡・出発と到着の印・宇宙機・黄道の軸", () => {
+    const html = render(heliocentricFixture, { time: 500_000 });
+    expect(html).toContain(`aria-label="${m.helio.plane}"`);
+    expect(html).toContain(m.helio.axisX);
+    expect(html).toContain(">太陽</text>");
+    expect(html).toContain(">地球</text>");
+    expect(html).toContain(">火星</text>");
+    // 惑星の記号は 2 つ、輪も 2 つ。遷移の軌跡は 1 本
+    expect(html.match(/data-testid="helio-body"/g)).toHaveLength(2);
+    expect(html.match(/data-testid="helio-ring"/g)).toHaveLength(2);
+    expect(html.match(/data-testid="helio-path"/g)).toHaveLength(1);
+    expect(html.match(/data-testid="helio-mark"/g)).toHaveLength(2);
+    expect(html).toContain(m.helio.mark.maneuver("Mars transfer", "地球"));
+    expect(html).toContain(m.helio.mark.arrival("Mars transfer", "火星"));
+    expect(html).toContain('data-testid="helio-satellite"');
+    // 宇宙機は時刻とともに動く（区間の始め → 終わり）
+    const cx = (time: number) =>
+      render(heliocentricFixture, { time }).match(
+        /data-testid="helio-satellite"[^>]*cx="([^"]+)"/,
+      )?.[1];
+    expect(cx(0)).toBeDefined();
+    expect(cx(0)).not.toBe(cx(1_000_000));
+    // 回転座標系の図とは別（太陽の向きの矢印は無い）
+    expect(html).not.toContain('data-testid="rotating-plane"');
+    expect(html).not.toContain('data-testid="helio-partner-arrow"');
+  });
+
+  it("日心のフレームが先頭なら、地球まわりの区間は『地球の表示にある』と挙げる", () => {
+    const [earth, sun] = helioMissionFixture.frames;
+    if (!earth || !sun) throw new Error("fixture");
+    const html = render({ ...helioMissionFixture, frames: [sun, earth] });
+    expect(html).toContain('data-testid="helio-plane"');
+    expect(html).toContain(m.helio.otherFrame("地球"));
+    expect(html).not.toContain(`aria-label="${m.phaseShow("Early orbit")}"`);
+    expect(html).toContain(`aria-label="${m.phaseShow("Cruise")}"`);
+  });
+
+  it("日心の読み出し: 蝕の行は出さず、太陽からの距離の範囲（API の整形）を出す", () => {
+    const html = render(heliocentricFixture, { time: 500_000 });
+    expect(html).toContain(m.readout.sunDistance);
+    expect(html).toContain("1 AU – 1.52 AU");
+    expect(html).not.toContain(m.readout.eclipse);
+    expect(html).not.toContain(m.eclipse.umbra);
+  });
+
+  it("日心の 3D: 軌跡・輪・印・惑星の位置・太陽の球を渡し、格子線と太陽の向きは出さない。天体の名前を添える", () => {
+    const html = render(heliocentricFixture, { planeDim: "3d", time: 500_000 });
+    expect(html).toContain('data-testid="scene-stub"');
+    expect(html).toContain('data-layers="1"');
+    expect(html).toContain('data-rings="2"');
+    expect(html).toContain('data-marks="2"');
+    expect(html).toContain('data-bodies="2"');
+    expect(html).toContain('data-central="yes"');
+    expect(html).toContain('data-graticule="no"');
+    expect(html).toContain('data-sun="no"');
+    expect(html).toContain('data-satellite="yes"');
+    expect(html).toContain(`${m.helio.bodies}: 太陽, 地球, 火星`);
+    expect(html).not.toContain('data-testid="helio-plane"');
+  });
+
+  it("日心の遷移のフェーズの一覧: 属するマヌーバを名前と API の整形済みの ΔV で挙げる", () => {
+    const html = render(heliocentricFixture);
+    expect(html).toContain('data-testid="phase-maneuvers"');
+    expect(html).toContain("Mars transfer");
+    expect(html).toContain(`${m.deltaV} 3.6 km/s`);
+    // 地球まわりの区間にはマヌーバの一覧は無い
+    expect(render()).not.toContain('data-testid="phase-maneuvers"');
+  });
+
+  it("地球まわりと日心の両方があれば、中心天体の切り替えが出て、初めは先頭のフレーム。ほかのフレームの区間は、その旨を添えて挙げる", () => {
+    const html = render(helioMissionFixture);
+    expect(html).toContain(`aria-label="${m.frame}"`);
+    expect(html).toContain('data-testid="orbit-3d"');
+    // 地球のフレームでは、日心の遷移の区間は描けず、日心の表示にある旨と切り替えのボタン
+    expect(html).toContain('data-testid="phase-elsewhere"');
+    expect(html).toContain(m.helio.otherFrame("太陽"));
+    expect(html).toContain(`aria-label="${m.helio.showFrame("太陽")}"`);
+    expect(html).not.toContain(`aria-label="${m.phaseShow("Cruise")}"`);
+    expect(html).toContain(`aria-label="${m.phaseShow("Early orbit")}"`);
   });
 
   it("軌道が 1 つも無ければ、その旨", () => {
@@ -184,7 +274,7 @@ describe("軌道ビューアのタブ", () => {
   });
 
   it("回転座標系の 3D: 軌跡・輪・印を渡し、格子線は描かない", () => {
-    const html = render(rotatingFixture, { mode: "rotating", rotatingDim: "3d", time: 1000 });
+    const html = render(rotatingFixture, { mode: "rotating", planeDim: "3d", time: 1000 });
     expect(html).toContain('data-testid="scene-stub"');
     expect(html).toContain('data-layers="1"');
     expect(html).toContain('data-rings="1"');

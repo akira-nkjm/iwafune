@@ -463,3 +463,30 @@ fn every_central_body_builds_without_a_panic() {
         );
     }
 }
+
+/// 区間に属するマヌーバ: 遷移の巡航は軌道設定が名指すマヌーバを名前つきで持ち、地球まわりの区間は持たない。
+/// ΔV は `propulsion.maneuvers` の値（出れば正の速度、解析が回らなければ `None`。ここでは名前と関係だけを確かめる）。
+#[test]
+fn a_cruise_phase_lists_the_maneuver_it_takes_its_orbit_from() {
+    let v = view_with(cruise_ops(
+        Vec::new(),
+        "2028-12-10T00:00:00Z",
+        "2029-09-25T00:00:00Z",
+    ));
+    for p in &v.phases {
+        match p.id.as_deref() {
+            Some("CRUISE") => {
+                assert_eq!(p.maneuvers.len(), 1);
+                let m = &p.maneuvers[0];
+                assert_eq!(
+                    (m.id.as_str(), m.name.as_str()),
+                    ("MARS_TRANSFER", "Mars transfer")
+                );
+                if let Some(dv) = &m.delta_v {
+                    assert!(dv.si > 0.0, "{dv:?}");
+                }
+            }
+            _ => assert!(p.maneuvers.is_empty(), "{:?}", p.id),
+        }
+    }
+}

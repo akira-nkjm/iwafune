@@ -7,31 +7,42 @@ import type {
   OrbitViewRotatingFrame,
 } from "@/api/types";
 import { localized, useT } from "@/i18n";
-import { Empty } from "@/kit/feedback/Empty";
 import { Segmented } from "@/kit/selection/Segmented";
-import { GroundTrackMap } from "./GroundTrackMap";
-import { LazySpaceView } from "./LazySpaceView";
+import { HelioBodyNames } from "./HeliocentricDrawing";
 import { PhaseList } from "./PhaseList";
-import { RotatingDrawing, RotatingNotes } from "./RotatingDrawing";
-import { partnerOf, type RotatingDim, rotatingFramesOf, type ViewMode } from "./rotating-model";
+import { RotatingNotes } from "./RotatingDrawing";
+import { type PlaneDim, partnerOf, rotatingFramesOf, type ViewMode } from "./rotating-model";
 import { TimeControl } from "./TimeControl";
 import { usePlayback, useSampled } from "./use-playback";
+import { Drawing, HelioControls, modeLabel, RotatingControls } from "./ViewerDrawing";
 import { ViewerLegend, ViewerReadout } from "./ViewerInfo";
 import {
   currentPhase,
   earthViews,
   eclipseAt,
-  hasHeliocentricFrame,
+  isHeliocentric,
   phaseTitle,
-  sceneExtent,
   spanOf,
   togglePhase,
   viewableIndices,
 } from "./view-model";
-import { centralRadius, pathLayers, pointAt, satelliteAt, sunAt, trackLayers } from "./viewer-data";
+import { centralRadius } from "./viewer-data";
 
 /** 時刻の読み出しを更新する間隔 [ms]（再生中。読み出しの整形は API を呼ぶので間引く） */
 const READOUT_MS = 250;
+
+/** ほかのフレームの区間（`phases` の添字 → そのフレーム） */
+function otherFramePhases(
+  frames: readonly OrbitViewFrame[],
+  frame: OrbitViewFrame,
+): Map<number, OrbitViewFrame> {
+  const out = new Map<number, OrbitViewFrame>();
+  for (const f of frames) {
+    if (f.central === frame.central) continue;
+    for (const i of f.phases) out.set(i, f);
+  }
+  return out;
+}
 
 /** 組のもう一方の天体の表示名（凡例の「…の向き」に使う） */
 function partnerName(rf: OrbitViewRotatingFrame): string | undefined {
@@ -46,7 +57,8 @@ export interface ViewerInitial {
   mode?: ViewMode;
   /** 回転座標系の見方のとき、どの座標系か（`OrbitView::rotating_frames` の添字）と、描き方 */
   rotatingFrame?: number;
-  rotatingDim?: RotatingDim;
+  /** 平面の図（回転座標系・日心）の描き方 */
+  planeDim?: PlaneDim;
   time?: number;
 }
 
@@ -76,19 +88,30 @@ export function FrameViewer({
   const [selected, setSelected] = useState<number | null>(initial?.selected ?? null);
   const [mode, setMode] = useState<ViewMode | null>(initial?.mode ?? null);
   const [rotatingPick, setRotatingPick] = useState<number | null>(initial?.rotatingFrame ?? null);
-  const [rotatingDim, setRotatingDim] = useState<RotatingDim>(initial?.rotatingDim ?? "plane");
+  const [planeDim, setPlaneDim] = useState<PlaneDim>(initial?.planeDim ?? "plane");
   const [time, setTime] = useState(initial?.time ?? 0);
   // 3D は中心天体の半径が分かるときだけ。回転座標系は API が出した座標系があるときだけ
   const rotating = useMemo(() => rotatingFramesOf(view, frame), [view, frame]);
-  const modes: ViewMode[] = [
-    ...earthViews(frame).filter((v) => v !== "space" || radius !== null),
-    ...(rotating.length > 0 ? (["rotating"] as const) : []),
-  ];
+  // 太陽が中心のフレームは、黄道面（と 3D）の日心の見方だけ
+  const helio = isHeliocentric(frame);
+  const modes: ViewMode[] = helio
+    ? ["heliocentric"]
+    : [
+        ...earthViews(frame).filter((v) => v !== "space" || radius !== null),
+        ...(rotating.length > 0 ? (["rotating"] as const) : []),
+      ];
   const shown: ViewMode | undefined = modes.find((v) => v === mode) ?? modes[0];
   const rotatingIndex =
     rotatingPick !== null && rotating.includes(rotatingPick) ? rotatingPick : rotating[0];
   const rotatingFrame =
     rotatingIndex === undefined ? undefined : view.rotating_frames[rotatingIndex];
+
+  // フレームが複数あるとき、ほかのフレームの区間も一覧に出す（描けないので、どのフレームの表示にあるかを添える）
+  const elsewhere = useMemo(() => otherFramePhases(frames, frame), [frames, frame]);
+  const listed = useMemo(
+    () => [...frame.phases, ...elsewhere.keys()].sort((a, b) => a - b),
+    [frame, elsewhere],
+  );
 
   const current = currentPhase(enabled, selected);
   const phase = current === null ? undefined : view.phases[current];
@@ -131,12 +154,14 @@ export function FrameViewer({
         )}
         <PhaseList
           view={view}
-          indices={frame.phases}
+          indices={listed}
+          elsewhere={elsewhere}
           enabled={enabled}
           current={current}
           design={design}
           onToggle={toggle}
           onPick={pick}
+          onFrame={onFrame}
         />
       </aside>
       <section className="flex min-w-0 flex-col gap-3">
@@ -158,10 +183,11 @@ export function FrameViewer({
             indices={rotating}
             selected={rotatingIndex}
             onPick={setRotatingPick}
-            dim={rotatingDim}
-            onDim={setRotatingDim}
+            dim={planeDim}
+            onDim={setPlaneDim}
           />
         )}
+        {shown === "heliocentric" && <HelioControls dim={planeDim} onDim={setPlaneDim} />}
         <Drawing
           view={view}
           frame={frame}
@@ -171,7 +197,7 @@ export function FrameViewer({
           t={t}
           radius={radius}
           rotating={rotatingFrame}
-          rotatingDim={rotatingDim}
+          planeDim={planeDim}
         />
         <TimeControl
           t={t}
@@ -188,7 +214,7 @@ export function FrameViewer({
               title={phaseTitle(phase, m.phases)}
               phase={phase}
               t={readoutT}
-              eclipse={eclipseAt(view.eclipses, current, readoutT)}
+              eclipse={helio ? undefined : eclipseAt(view.eclipses, current, readoutT)}
             />
             {phase.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}
           </>
@@ -197,6 +223,7 @@ export function FrameViewer({
         )}
         <ViewerLegend
           track={shown === "ground_track"}
+          helio={shown === "heliocentric"}
           partner={shown === "rotating" && rotatingFrame ? partnerName(rotatingFrame) : undefined}
         />
         {shown === "rotating" && rotatingFrame ? (
@@ -209,170 +236,21 @@ export function FrameViewer({
             }}
           />
         ) : (
-          <p className="text-ink-3 text-xs">
-            {shown === "ground_track" ? m.captionTrack : m.caption3d}
-          </p>
+          <p className="text-ink-3 text-xs">{caption(shown, m)}</p>
         )}
-        {hasHeliocentricFrame(view) && <p className="text-ink-3 text-xs">{m.heliocentric}</p>}
+        {shown === "heliocentric" && planeDim === "3d" && (
+          <HelioBodyNames view={view} frame={frame} />
+        )}
       </section>
     </div>
   );
 }
 
-/** 見方の切り替えの文字 */
-function modeLabel(
-  v: ViewMode,
-  m: { view3d: string; viewTrack: string; rotating: { view: string } },
-) {
-  if (v === "space") return m.view3d;
-  return v === "rotating" ? m.rotating.view : m.viewTrack;
-}
-
-/** 回転座標系の見方の操作: 座標系の選び（2 つ以上あるとき）と、描き方（x–y 平面か 3D） */
-function RotatingControls({
-  view,
-  indices,
-  selected,
-  onPick,
-  dim,
-  onDim,
-}: {
-  view: OrbitView;
-  indices: readonly number[];
-  selected: number | undefined;
-  onPick: (i: number) => void;
-  dim: RotatingDim;
-  onDim: (d: RotatingDim) => void;
-}) {
-  const m = useT().conditions.viewer;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {indices.length > 1 && (
-        <Segmented
-          size="sm"
-          label={m.rotating.frames}
-          value={selected === undefined ? null : `${selected}`}
-          options={indices.map((i) => {
-            const name = view.rotating_frames[i]?.name;
-            return { value: `${i}`, label: name ? localized(name.label, name.label_en) : `${i}` };
-          })}
-          onChange={(v) => onPick(Number.parseInt(v, 10))}
-        />
-      )}
-      <Segmented
-        size="sm"
-        label={m.rotating.dims}
-        value={dim}
-        options={[
-          { value: "plane", label: m.rotating.dimPlane },
-          { value: "3d", label: m.view3d },
-        ]}
-        onChange={onDim}
-      />
-    </div>
-  );
-}
-
-/** 描画の領域: 3D・地上軌跡・回転座標系。描くフェーズが無ければ案内 */
-function Drawing({
-  view,
-  frame,
-  mode,
-  enabled,
-  current,
-  t,
-  radius,
-  rotating,
-  rotatingDim,
-}: {
-  view: OrbitView;
-  frame: OrbitViewFrame;
-  mode: ViewMode | undefined;
-  enabled: readonly number[];
-  current: number | null;
-  t: number;
-  radius: number | null;
-  rotating: OrbitViewRotatingFrame | undefined;
-  rotatingDim: RotatingDim;
-}) {
-  const m = useT().conditions.viewer;
-  if (enabled.length === 0 || mode === undefined)
-    return <Empty className="rounded-control border border-line">{m.nothingShown}</Empty>;
-  if (mode === "rotating")
-    return rotating ? (
-      <RotatingDrawing
-        view={view}
-        frame={rotating}
-        enabled={enabled}
-        current={current}
-        t={t}
-        dim={rotatingDim}
-      />
-    ) : null;
-  if (mode === "ground_track")
-    return <Track view={view} frame={frame} enabled={enabled} current={current} t={t} />;
-  return radius === null ? null : (
-    <Space view={view} frame={frame} enabled={enabled} current={current} t={t} radius={radius} />
-  );
-}
-
-function Track({
-  view,
-  frame,
-  enabled,
-  current,
-  t,
-}: {
-  view: OrbitView;
-  frame: OrbitViewFrame;
-  enabled: readonly number[];
-  current: number | null;
-  t: number;
-}) {
-  const layers = useMemo(() => trackLayers(view, enabled), [view, enabled]);
-  // 地上局は地球に固定した座標（緯度・経度）なので、地球まわりの図だけに出す
-  const stations = frame.central === "earth" ? view.stations : [];
-  return (
-    <div className="overflow-hidden rounded-control border border-line">
-      <GroundTrackMap
-        layers={layers}
-        stations={stations}
-        point={current === null ? null : pointAt(view, current, t)}
-      />
-    </div>
-  );
-}
-
-function Space({
-  view,
-  frame,
-  enabled,
-  current,
-  t,
-  radius,
-}: {
-  view: OrbitView;
-  frame: OrbitViewFrame;
-  enabled: readonly number[];
-  current: number | null;
-  t: number;
-  radius: number;
-}) {
-  const m = useT().conditions.viewer;
-  const layers = useMemo(() => pathLayers(view, enabled, radius), [view, enabled, radius]);
-  const extent = useMemo(() => sceneExtent(view, enabled, radius), [view, enabled, radius]);
-  return (
-    <section
-      aria-label={m.scene}
-      data-testid="orbit-3d"
-      className="relative h-[min(60vh,560px)] min-h-[320px] overflow-hidden rounded-control border border-line"
-    >
-      <LazySpaceView
-        layers={layers}
-        extent={extent}
-        sun={current === null ? null : sunAt(view, frame, current, t)}
-        satellite={current === null ? null : satelliteAt(view, current, t, radius)}
-      />
-    </section>
-  );
+/** 見方ごとの説明（回転座標系は `RotatingNotes`） */
+function caption(
+  mode: ViewMode | undefined,
+  m: { caption3d: string; captionTrack: string; helio: { caption: string } },
+): string {
+  if (mode === "heliocentric") return m.helio.caption;
+  return mode === "ground_track" ? m.captionTrack : m.caption3d;
 }

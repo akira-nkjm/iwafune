@@ -96,6 +96,7 @@ central_body = ["earth", "moon", "sun", "mercury", "venus", "mars", "jupiter", "
 distribution = ["public", "on_request", "restricted"]
 uncertainty_side = ["nominal", "min", "max"]
 link_direction = ["down", "up"]
+joint_law = ["sun_tracking", "fixed"]
 
 [enum.maturity.off_the_shelf]
 label    = "既製品"
@@ -236,6 +237,14 @@ label_en = "Warning"
 [enum.severity.info]
 label    = "情報"
 label_en = "Info"
+
+[enum.joint_law.sun_tracking]
+label    = "太陽追尾"
+label_en = "Sun tracking"
+
+[enum.joint_law.fixed]
+label    = "固定"
+label_en = "Fixed"
 
 [enum.attitude_law.sun_pointing]
 label    = "太陽指向"

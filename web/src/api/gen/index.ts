@@ -452,6 +452,7 @@ export type * from "./OrbitViewFrame";
 export type * from "./OrbitViewGroundTrack";
 export type * from "./OrbitViewKind";
 export type * from "./OrbitViewLimits";
+export type * from "./OrbitViewManeuver";
 export type * from "./OrbitViewName";
 export type * from "./OrbitViewPath";
 export type * from "./OrbitViewPhase";

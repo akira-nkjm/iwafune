@@ -29,6 +29,10 @@ export interface ViewerSceneProps {
   rings?: readonly (readonly Vec3[])[];
   /** 印の位置（回転座標系。半径を 1 とした座標） */
   marks?: readonly Vec3[];
+  /** 中心の天体の球の半径（場面の座標。既定は 1 = 中心天体の半径）と、色（あれば塗りつぶし。日心の図の太陽） */
+  central?: { radius: number; tone?: Tone };
+  /** 中心のほかの天体の位置（日心の図の惑星。場面の座標）。小さな球で描く */
+  bodies?: readonly Vec3[];
   /** 球面の格子線を描くか（既定は描く。回転座標系では軸が天体の自転軸でないので描かない） */
   graticule?: boolean;
   home: number;
@@ -91,6 +95,8 @@ export function ViewerScene({
   rings = [],
   marks = [],
   graticule = true,
+  central = { radius: 1 },
+  bodies = [],
   home,
   zoom,
   roll,
@@ -133,9 +139,20 @@ export function ViewerScene({
       }
     >
       <mesh>
-        <sphereGeometry args={[0.995, 48, 24]} />
-        <meshStandardMaterial color={palette.sunken} roughness={1} />
+        <sphereGeometry args={[0.995 * central.radius, 48, 24]} />
+        {central.tone ? (
+          <meshBasicMaterial color={tone[central.tone]} />
+        ) : (
+          <meshStandardMaterial color={palette.sunken} roughness={1} />
+        )}
       </mesh>
+      {bodies.map((position, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+        <mesh key={i} position={position}>
+          <sphereGeometry args={[size * 0.02, 16, 12]} />
+          <meshBasicMaterial color={ui.ink3} />
+        </mesh>
+      ))}
       {graticule &&
         GRATICULE.map((points, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 固定の格子線

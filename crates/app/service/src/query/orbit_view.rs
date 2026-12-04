@@ -8,9 +8,11 @@
 //! | モジュール | 中身 |
 //! |---|---|
 //! | `bodies` | 描く天体（フレームごと）・印・地上局 |
+//! | `maneuvers` | 区間に属するマヌーバ（名前と ΔV） |
 //! | `rotating` | 回転座標系（2 天体が共に回る座標系）の軌跡・印・天体 |
 
 mod bodies;
+mod maneuvers;
 mod rotating;
 
 use crate::dto::{
@@ -59,7 +61,11 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
     let marks = input::transfers(&s.design);
     let events = bodies::events(&s.design, &built, &marks);
     let epoch = mission_epoch(&built, &events);
-    let phases: Vec<OrbitViewPhase> = built.iter().map(|b| phase(&s.design, b, epoch)).collect();
+    let delta_v = maneuvers::delta_v_by_id(&ctx, &built);
+    let phases: Vec<OrbitViewPhase> = built
+        .iter()
+        .map(|b| phase(&s.design, b, epoch, &delta_v))
+        .collect();
     let events = bodies::event_views(&events, epoch);
     let frames = bodies::frames(&built, epoch, &events);
     let rotating_frames = rotating::rotating_frames(&built, epoch, &events);
@@ -129,7 +135,12 @@ fn mission_epoch(built: &[Built], events: &[bodies::Event]) -> Option<Epoch> {
 }
 
 /// 区間 1 つの表示。
-fn phase(design: &fune_model::design::Design, b: &Built, epoch: Option<Epoch>) -> OrbitViewPhase {
+fn phase(
+    design: &fune_model::design::Design,
+    b: &Built,
+    epoch: Option<Epoch>,
+    delta_v: &std::collections::BTreeMap<String, f64>,
+) -> OrbitViewPhase {
     let name = b.leg.phase.as_deref().map(|id| {
         let label = design.phases.get(id).and_then(|p| p.label.as_deref());
         fune_model::display_name::name_or_id(label, id)
@@ -179,6 +190,7 @@ fn phase(design: &fune_model::design::Design, b: &Built, epoch: Option<Epoch>) -
                 }
             })
         }),
+        maneuvers: maneuvers::of_phase(design, b, delta_v),
         missing: b.missing.clone(),
         error: b.error.clone(),
     }

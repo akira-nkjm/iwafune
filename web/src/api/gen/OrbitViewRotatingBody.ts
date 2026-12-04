@@ -14,6 +14,8 @@ export type OrbitViewRotatingBody = { body: CentralBody, name: OrbitViewName, ro
  */
 radius: QuantityView, 
 /**
- * 原点からの位置の列（原点そのものは `None`。時刻はミッションの時計、軸は回転座標系。`ecliptic_m` は無い）
+ * 原点からの位置の列（原点そのものは `None`。時刻はミッションの時計、軸は回転座標系。`ecliptic_m` は無い）。
+ * 原点・組のもう一方の天体は区間の期間の全体、原点のまわりを回る天体（`Companion`）は**公転 1 周**
+ * （見せる期間の始めから `orbital_period_s` 分。何周も重ねて太い帯にしない）
  */
 path: OrbitViewBodyPath | null, };

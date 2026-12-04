@@ -2,15 +2,15 @@ import { useMemo, useState } from "react";
 import type { OrbitView, OrbitViewRotatingFrame } from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { Segmented } from "@/kit/selection/Segmented";
+import { EquiPlane } from "./EquiPlane";
 import { LazySpaceView } from "./LazySpaceView";
-import { RotatingPlane } from "./RotatingPlane";
 import {
   companionsOf,
   originOf,
+  type PlaneDim,
   partnerAtPhase,
   partnerOf,
   planeWindow,
-  type RotatingDim,
   rotatingPath,
   toPlane,
 } from "./rotating-model";
@@ -36,7 +36,7 @@ export function RotatingDrawing({
   enabled: readonly number[];
   current: number | null;
   t: number;
-  dim: RotatingDim;
+  dim: PlaneDim;
 }) {
   return dim === "plane" ? (
     <Plane view={view} frame={frame} enabled={enabled} current={current} t={t} />
@@ -129,7 +129,10 @@ function Plane({
         />
       )}
       <div className="overflow-hidden rounded-control border border-line">
-        <RotatingPlane
+        <EquiPlane
+          testPrefix="rotating"
+          label={m.rotating.plane}
+          axes={{ x: m.rotating.axisX, y: m.rotating.axisY }}
           layers={layers}
           rings={rings}
           marks={marks}

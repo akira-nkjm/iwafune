@@ -8,11 +8,11 @@ import { SkeletonPanel } from "@/kit/feedback/Loading";
 import { QueryState } from "@/kit/feedback/QueryState";
 import { FrameViewer, type ViewerInitial } from "./FrameViewer";
 import { PhaseList } from "./PhaseList";
-import { hasHeliocentricFrame, isViewable, viewableIndices, viewerFrames } from "./view-model";
+import { isViewable, viewableIndices, viewerFrames } from "./view-model";
 
 /**
  * ビューワーのタブ: ミッションの軌道（`GET /orbit/view`）を、フェーズの一覧・3D・地上軌跡・時刻の操作で見せる。
- * 物理は計算せず、API のサンプルを描くだけ。日心の見方は次の段階（今は出さずに、その旨を添える）。
+ * 物理は計算せず、API のサンプルを描くだけ。太陽が中心のフェーズは日心の見方（黄道面と 3D）、複数の中心天体があれば切り替える。
  */
 export function OrbitViewer() {
   const t = useT().conditions.viewer;
@@ -65,7 +65,7 @@ export function ViewerBody({
   );
 }
 
-/** 描けるフェーズが無いときの表示: 描けない理由（不足入力と直し方・サンプルの失敗）、日心だけなら日心の表示はまだない旨 */
+/** 描けるフェーズが無いときの表示: 描けない理由（不足入力と直し方・サンプルの失敗） */
 function ViewerEmpty({ view, design }: { view: OrbitView; design: DesignView | undefined }) {
   const m = useT().conditions.viewer;
   const reasons = view.phases
@@ -74,27 +74,21 @@ function ViewerEmpty({ view, design }: { view: OrbitView; design: DesignView | u
       const p = view.phases[i];
       return p !== undefined && !isViewable(p);
     });
-  const heliocentric = hasHeliocentricFrame(view);
-  if (reasons.length === 0 && !heliocentric) return <Empty>{m.none}</Empty>;
+  if (reasons.length === 0) return <Empty>{m.none}</Empty>;
   return (
     <div className="flex flex-col gap-3">
-      {reasons.length > 0 && (
-        <>
-          <p className="text-ink-3 text-sm">{m.empty}</p>
-          <div className="max-w-xl">
-            <PhaseList
-              view={view}
-              indices={reasons}
-              enabled={[]}
-              current={null}
-              design={design}
-              onToggle={noop}
-              onPick={noop}
-            />
-          </div>
-        </>
-      )}
-      {heliocentric && <p className="text-ink-3 text-sm">{m.heliocentric}</p>}
+      <p className="text-ink-3 text-sm">{m.empty}</p>
+      <div className="max-w-xl">
+        <PhaseList
+          view={view}
+          indices={reasons}
+          enabled={[]}
+          current={null}
+          design={design}
+          onToggle={noop}
+          onPick={noop}
+        />
+      </div>
     </div>
   );
 }

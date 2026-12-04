@@ -60,26 +60,21 @@ export function unviewableReason(phase: OrbitViewPhase): "missing" | "error" | n
   return null;
 }
 
-/** 見方（`frames[].views`）のうち 3D と 2D の地上軌跡だけ（日心の黄道面は次の段階） */
+/** 見方（`frames[].views`）のうち 3D と 2D の地上軌跡だけ（日心の黄道面は `isHeliocentric` で別に扱う） */
 export type EarthView = Extract<OrbitViewKind, "space" | "ground_track">;
 
 export function earthViews(frame: OrbitViewFrame): EarthView[] {
   return frame.views.filter((v): v is EarthView => v === "space" || v === "ground_track");
 }
 
-/** 日心（見方に黄道面を持つ）フレームか。日心の見方は次の段階なので、今は出さない */
+/** 日心（見方に黄道面を持つ）フレームか。日心の見方（黄道面と 3D）で見る */
 export function isHeliocentric(frame: OrbitViewFrame): boolean {
   return frame.views.includes("ecliptic");
 }
 
-/** 3D か地上軌跡で見られるフレーム（日心でなく、中心天体の見方を持つもの。名前では選ばず、API の見方で決める） */
+/** ビューアで見られるフレーム（中心天体の見方か日心の見方を持つもの。名前では選ばず、API の見方で決める） */
 export function viewerFrames(view: OrbitView): OrbitViewFrame[] {
-  return view.frames.filter((f) => !isHeliocentric(f) && earthViews(f).length > 0);
-}
-
-/** 日心のフレームがあるか（空の表示に「日心の表示はまだ」と添える） */
-export function hasHeliocentricFrame(view: OrbitView): boolean {
-  return view.frames.some(isHeliocentric);
+  return view.frames.filter((f) => isHeliocentric(f) || earthViews(f).length > 0);
 }
 
 /** フレームの区間（`phases` の添字に対応する区間）のうち描けるものの添字 */
