@@ -168,7 +168,10 @@ test("the orbit viewer draws a dated interplanetary transfer in the heliocentric
   await gui.main.getByRole("radio", { name: "3D", exact: true }).click();
   await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
   await expect(plane).toHaveCount(0);
-  await expect(gui.main.getByTestId("helio-bodies")).toContainText("Sun, Earth, Mars");
+  // 軌跡が届く範囲の惑星を全部出すので（内側の惑星も入る）、名前ごとに確かめる。
+  for (const body of ["Sun", "Earth", "Mars"]) {
+    await expect(gui.main.getByTestId("helio-bodies")).toContainText(body);
+  }
 
   // 地球のフレームに戻せる。
   await gui.main.getByRole("radio", { name: "Earth", exact: true }).click();
