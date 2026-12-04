@@ -14,7 +14,7 @@ import {
   rotatingPath,
   toPlane,
 } from "./rotating-model";
-import { eclipseAt, eclipseLines3d, phaseTone, scale3, type Vec3, vecAt } from "./view-model";
+import { eclipseAt, orbitLayers, phaseTone, scale3, type Vec3, vecAt } from "./view-model";
 
 /** 窓の決め方: 描く軌跡に合わせる、または原点のまわりを回る天体の輪も収める */
 type Fit = "paths" | "all";
@@ -75,16 +75,7 @@ function Plane({
     [frame],
   );
   const layers = useMemo(
-    () =>
-      shownPaths(view, frame, enabled).map(({ index, path }) => ({
-        index,
-        tone: phaseTone(index),
-        points: toPlane(path.position_m),
-        eclipses: eclipseLines3d(path, view.eclipses, index).map((l) => ({
-          kind: l.kind,
-          points: toPlane(l.points),
-        })),
-      })),
+    () => orbitLayers(shownPaths(view, frame, enabled), view.eclipses, toPlane),
     [view, frame, enabled],
   );
   const window = useMemo(
@@ -176,16 +167,7 @@ function Space({
   const k = radius > 0 ? 1 / radius : 1;
   const paths = useMemo(() => shownPaths(view, frame, enabled), [view, frame, enabled]);
   const layers = useMemo(
-    () =>
-      paths.map(({ index, path }) => ({
-        index,
-        tone: phaseTone(index),
-        points: scale3(path.position_m, k),
-        eclipses: eclipseLines3d(path, view.eclipses, index).map((l) => ({
-          kind: l.kind,
-          points: scale3(l.points, k),
-        })),
-      })),
+    () => orbitLayers(paths, view.eclipses, (points) => scale3(points, k)),
     [paths, view.eclipses, k],
   );
   const extent = useMemo(() => {

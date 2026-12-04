@@ -5,6 +5,7 @@ import {
   helioMissionFixture,
   orbitViewFixture as view,
 } from "@/test/orbit-view";
+import { toPlane } from "./rotating-model";
 import {
   bracket,
   currentPhase,
@@ -14,6 +15,7 @@ import {
   isHeliocentric,
   isViewable,
   missionTime,
+  orbitLayers,
   phaseTone,
   scale3,
   sceneExtent,
@@ -92,6 +94,50 @@ describe("蝕の区間の線", () => {
     expect(eclipseAt(view.eclipses, 0, 1500)).toBe("umbra");
     expect(eclipseAt(view.eclipses, 0, 2600)).toBeNull();
     expect(eclipseAt(view.eclipses, 1, 1700)).toBeNull();
+  });
+});
+
+describe("軌道の層", () => {
+  it("選んだ区間の順と色を保ち、対応する蝕だけを平面へ写す", () => {
+    if (!path) throw new Error("fixture");
+    const layers = orbitLayers(
+      [
+        { index: 4, path },
+        { index: 0, path },
+      ],
+      view.eclipses,
+      toPlane,
+    );
+    expect(layers.map(({ index, tone }) => ({ index, tone }))).toEqual([
+      { index: 4, tone: phaseTone(4) },
+      { index: 0, tone: phaseTone(0) },
+    ]);
+    expect(layers[0]?.eclipses).toEqual([]);
+    expect(layers[1]?.eclipses.map(({ kind }) => kind)).toEqual(["penumbra", "umbra"]);
+    expect(layers[1]?.eclipses[1]?.points).toEqual([
+      [-3_500_000, 3_500_000],
+      [-7_000_000, 0],
+      [-3_500_000, -3_500_000],
+    ]);
+  });
+
+  it("軌道の点と補間した蝕の両端を同じ縮尺で 3D に写す", () => {
+    if (!path) throw new Error("fixture");
+    const [layer] = orbitLayers([{ index: 0, path }], view.eclipses, (points) =>
+      scale3(points, 0.5),
+    );
+    expect(layer?.points).toEqual([
+      [3_500_000, 0, 0],
+      [0, 3_500_000, 0],
+      [-3_500_000, 0, 0],
+      [0, -3_500_000, 0],
+      [3_500_000, 0, 0],
+    ]);
+    expect(layer?.eclipses[1]?.points).toEqual([
+      [-1_750_000, 1_750_000, 0],
+      [-3_500_000, 0, 0],
+      [-1_750_000, -1_750_000, 0],
+    ]);
   });
 });
 
