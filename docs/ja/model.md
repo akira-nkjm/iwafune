@@ -2266,6 +2266,7 @@ range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits
 - 連鎖に関節が複数あるとき。太陽電池の部品は、自分自身か、取付の連鎖の祖先で見つけた関節を使います。1 つの面の連鎖に関節が 2 つ以上あるときは、この段階では計算しません。電源の射影が、面と関節を挙げた不足の入力を報告し、どれか 1 つを黙って使うことはありません。熱解析は取付の連鎖に沿って親の関節から回転を合成します。
 - 解決。`ResolvedPart.joint` が部品自身の関節を SI で持ちます（`axis` と `track` は書かれたまま、角度と範囲は rad）。射影は軸と `track` を、有効な形態の機体座標に直します（`fune_projection::pose::to_body`。ほかの方向と同じ）。
 - 読み書き。`fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` が関節を丸ごと置き換え、`fune part joint <PART> --rm` が外します。範囲は範囲の値と同じ書き方（`min .. max 単位`）です。Op は `SetJoint`（`POST /ops`）で、同じ打った文字列は `POST /ops/from_command`（`part_joint`）でも送れ、どちらも同じファイルになります。GUI のコンポーネントのページには「関節」のセクションがあり、足す・編集・外すで、この文字列をそのまま送ります。`fune part show` と `PartRow.joint` が関節を表示します。取り消しとやり直しはほかの編集と同じです。表は `[pose]` の次、`[mount_points.*]` の前に書き、`fune fmt` はこの形を保ちます。
+- デモ（`fixtures/demo-6u`）。展開式のパドル `SAP_PY` は `sun_tracking` の関節を持ちます。軸 `0 1 0` はパドルの長さの方向（ヒンジから先端へ。部品原点を通る）、`track` は `1 0 0`（セルが向く方向）、範囲は `-90 .. 90 deg` です。`NOMINAL` と `SAFE` は +X を太陽に向けるので、関節は 0° のままです。`MISSION` と `DOWNLINK` はナディア指向で、パドルは太陽の機体座標 X-Z 面内の成分を追います（軸方向の成分は、軸まわりの回転では追えません）。畳んだ `STOWED` 形態は姿勢を置き換え、θ = 0 がその姿勢なので、打ち上げの解析は変わりません。
 
 ## 8. 配分とマージンの方針（budget/）
 

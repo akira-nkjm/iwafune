@@ -17,7 +17,7 @@ typst compile exports/report/example.typ            # a complete example that in
 |---|---|
 | `--out <dir>` | 出力ディレクトリ。既定はプロジェクトルート下の `exports/report`。前回の書き出しの古い `figs/*.svg` は削除されます。 |
 | `--case <ID>` | ケースに依存する項目に使う解析ケース（`cases/<ID>.toml`）。複数回指定できます。既定は解析の既定ケース（`analysis/common.toml` の `default_case`）を 1 回です。 |
-| `--item <name>` | `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history` のいずれか。複数回指定できます。既定はすべてです。 |
+| `--item <name>` | `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`joints` のいずれか。複数回指定できます。既定はすべてです（`joints` は、設計に `[joint]` を持つ部品があるときだけ）。 |
 | `--lang ja\|en` | 見出し、キャプション、注記の言語（既定は `en`）。設計に由来する名前（部品、モード、ケース）は、書いたとおりに出ます。 |
 
 同じ操作が `POST /api/v1/report/export` で、本体は `{ items?, cases?, lang? }` です。サーバーはファイルの内容（`files[].path` と `files[].content`、`revision`、`unavailable`）を返し、何も書き込みません。
@@ -29,7 +29,7 @@ CLI は、同じサービス関数が返したものを書き込みます。そ�
 ```
 exports/report/
   data.json        every exported table, figure summary and citable value (SI values and display strings)
-  iwafune.typ      the Typst module (the same file every time; no language-dependent text)
+  iwafune.typ      the Typst module (the same file for the same items; no language-dependent text; the joint functions are added only when `joints` is exported)
   example.typ      a document that includes everything that was exported
   figs/
     thermal-history-<case>.svg
@@ -44,7 +44,7 @@ exports/report/
   "revision": "b3:5e54…",
   "project": "IWAFUNE 6U (demo)",
   "lang": "en",
-  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history"],
+  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history", "joints"],
   "cases": ["hot_imaging"],
   "tables": [
     {
@@ -82,6 +82,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 #thermal-result(case: "hot_imaging")
 #thermal-history(case: "hot_imaging")
 #power-history(case: "hot_imaging")
+#joint-table()
+#joint-mass-table()
 ```
 
 | 関数 | 項目 |
@@ -92,6 +94,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | `#thermal-result(case: auto)` | 定常ケース（高温、低温など）ごとのノードの、最小、ケースにわたる最大、許容範囲（動作時。なければ最初の種類）、ノードの判定 |
 | `#thermal-history(case: auto)` | 図。すべてのノードの温度を 1 つの軸に、蝕の帯（同じケースの `power.orbit_generation` から）、許容範囲を破線で示します |
 | `#power-history(case: auto)` | 図。発電と負荷、下限つきのバッテリー充電状態を、蝕の帯とともに示します |
+| `#joint-table(case: auto)` | 関節（`joints` 項目）。`[joint]` を持つ部品ごとに 1 行で、軸（部品の座標系）、則、向ける方向か固定角、可動範囲、そのケースの軌道で使った角度の最小と最大（`power.orbit_generation` の `joint_angles`）を示します。関節のある設計だけに書き出します |
+| `#joint-mass-table()` | 走査した関節ごとの、可動範囲での重心（3 座標）と主慣性モーメント（3 つ）、および書かれた姿勢に対する主慣性モーメントの変化の最大（`structure.mass_properties` の `joint_sweeps`。`fixed` の関節は走査しません） |
 | `#value("<key>", unit: true)` | 本文用に、単位つきの 1 つの値。キー: `part.<ID>.mass`（1 台あたり）、`budget.mass.{total,limit,margin}`、`kpi.<analysis>.<kpi>[@<case>]` |
 | `#value-si("<key>")` | その値の SI の数値 |
 | `revision` | ファイルを書き出した設計のリビジョン（`fune status` と比べて、古い表を見つけます） |

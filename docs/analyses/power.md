@@ -255,7 +255,7 @@ The demo case `NOMINAL` points +X at the Sun. The orbit epoch is 2027-04-01 ($d=
 | `SP_PX` lit fraction ($A=0.0827$ m², $k=0.73$; sensor box 0.03 m × 0.03 m; face $0.226\times0.366=0.082716$ m²) | (5) | $1-0.0009/0.082716=0.989119$ |
 | `SP_PX` power: $1363.63\times0.0827\times0.295\times0.73\times0.9\times0.989119$ | (6) | 21.619 W (program 21.619074) |
 | Array: four modules and `SP_PX` | (6) | 43.471975 W BOL, 38.255338 W EOL (sampled EOL 38.2520 to 38.2572 W) |
-| Nadir-pointing laws (`MISSION`, `DOWNLINK`), mean sunlit BOL | (6) | 19.30 W (Sun direction turns in the body frame) |
+| Nadir-pointing laws (`MISSION`, `DOWNLINK`), mean sunlit BOL | (6), (6a) | 24.66 W (Sun direction turns in the body frame; the sun-tracking joint of `SAP_PY` turns the four cell modules toward the Sun, and the same laws without the joint give 19.30 W). `NOMINAL` and `SAFE` point +X at the Sun, so the joint stays at 0° and they keep 43.47 W |
 
 ### Limits
 
@@ -366,9 +366,11 @@ The default demo case has $\beta=60°$, 15 orbits and step 30 s, with nadir poin
 |---|---|---|
 | Cylindrical eclipse fraction: $\arccos(2.7052\times10^{6}/3.4641\times10^{6})/\pi$, with $\sqrt{h^2+2R_Eh}=2.7052\times10^{6}$ m and $a\cos\beta=3.4641\times10^{6}$ m | — | $\arccos(0.78095)/\pi=0.21474$, so $0.21474\times5738.99=1232$ s |
 | Longest sampled eclipse | (8) | 1240.04 s at the conical shadow’s 0.5 illumination threshold. The cylindrical estimate holds the Sun fixed. |
-| Orbit average | (10) | 27.0532418 W EOL, 30.7423 W BOL (ratio 0.88, the common EOL factor) |
-| $E_\mathrm{orbit}=27.0532418\times5738.992815$ | (10) | 155 258.36 J (equals `energy_per_orbit`) |
-| Sunlit fraction, sunlit mean, peak | (10) | 0.78441, 34.448 W, 36.853 W |
+| Orbit average | (10) | 27.7720539 W EOL, 31.5592 BOL (ratio 0.88, the common EOL factor) |
+| $E_\mathrm{orbit}=27.7720539\times5738.992815$ | (10) | 159 383.62 J (equals `energy_per_orbit`) |
+| Sunlit fraction, sunlit mean, peak | (10) | 0.78441, 35.362 W, 36.856 W |
+
+The demo's `SAP_PY` has a sun-tracking joint (axis $+Y$, `track` $+X$, range ±90°). Over this orbit it turns between −30.1° and +30.1° (`joint_angles`), which raises the orbit average from 27.0532 W (the same design without the joint) to 27.7721 W, +2.7 %. The four cell modules gain 4 % to 6 % (3.264 W to between 3.385 W and 3.471 W; `CELL_MOD_1` gains least because of a shadow). The body panel `SP_PX` loses 0.12 W because the turned paddle now shades it, and `SP_PY`, which the paddle shaded, gains 0.09 W (`shadowing`).
 
 **Tracked paddle (hand calculation of the joint test).** A nadir-pointing spacecraft (+Z at nadir, +X along the velocity) in a circular orbit has +Y along the orbit normal, and the Sun's body-frame component along Y is constant over an orbit, $\hat{\mathbf s}\cdot\hat{\mathbf y}=-\sin\beta$; the rest turns once per orbit in the orbit plane. A panel facing the zenith ($-Z$) on a `sun_tracking` joint with axis $+Y$ and `track` $-Z$ turns its normal onto the in-plane component of the Sun, so in sunlight $\cos\theta_i=\cos\beta$ at every sample (6a). At $\beta=0$ the sunlit average is $\Phi A\eta=1361\times1\times0.3=408.3$ W (program 408.29999980 W: over the two orbits of the test the Sun stays within $0.0031°$ of the plane, which lowers the value by $\cos0.0031°$); at $\beta=30°$ it is $408.3\cos30°=353.6$ W (checked sample by sample against $\sqrt{1-(\hat{\mathbf s}\cdot\hat{\mathbf y})^2}$). The same panel fixed on the zenith has $\cos\theta=\max(0,\cos\psi)$, with $\psi$ the angle between the zenith and the Sun, which is in the orbit plane at $\beta=0$. The cylindrical shadow has half-width $\varepsilon=\arcsin(R_E/r)$ centred on $\psi=\pi$, so the sunlit arc is $|\psi|<\pi-\varepsilon$, and $\int_{-\pi/2}^{\pi/2}\cos\psi\,d\psi=2$ gives the sunlit average $\Phi A\eta/(\pi-\varepsilon)=408.3/(\pi-1.18715)=208.9$ W (the test compares the trapezoidal time mean with this value). Tracking is worth $\pi-\varepsilon=1.954$ times the fixed panel here.
 
@@ -480,7 +482,7 @@ The demo battery has $C=162\,000$ J, $s_0=0.90$, $\eta_\mathrm{ch}=0.95$, $\eta_
 | $D_\mathrm{max}=1-0.8499734$ | (12) | 0.1500266, below 0.30; `dod` margin $0.30/0.1500266-1=0.99965$ |
 | Largest drop in one eclipse (2080.94 s): $8.58985\times2080.94/0.97/162\,000$ | (12) | 0.11375 (`max_eclipse_dod` 0.11340: penumbra edges deliver a little power) |
 | Energy margin per orbit (smallest of 15 orbits) | (13) | $M=84\,364.14$ J, check passes |
-| `DOWNLINK` (18.72275 W, nadir pointing), duration-limited on `NOMINAL` (`max_duration` 15 min), worst start | (12), (13) | $\min s=0.8285166$, $D_\mathrm{max}=0.1715$, $M=75\,213.0$ J, passes |
+| `DOWNLINK` (18.72275 W, nadir pointing), duration-limited on `NOMINAL` (`max_duration` 15 min), worst start | (12), (13) | $\min s=0.8285187$, $D_\mathrm{max}=0.1715$, $M=75\,221.6$ J, passes |
 
 The continuous `DOWNLINK` trace empties the battery, so the verdict uses the duration-limited run.
 
@@ -588,15 +590,15 @@ The mission is one year. The longest eclipse is on 2027-06-02 at $\beta=0.2817$ 
 |---|---|---|
 | $P_\mathrm{req}=\dfrac{18.72275\times2116.62/0.6+18.72275\times3622.3778/0.9}{3622.3778}$ | (15) | 39.036 W |
 | $C_\mathrm{req}=18.72275\times2116.62/(0.30\times0.97)$ | (15) | 136 181.6 J |
-| $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W (0.229414 m² is the sum of $A_ik_i$); $\rho=81.056/0.29896\times0.231805$ ($A_\mathrm{des}=0.29896$ m², $k_\mathrm{inc}=0.231805$) | (14) | 62.85 W/m² |
-| $A_\mathrm{req}=39.036/62.85$ | (15) | 0.6211 m² (program `smad`: 0.62112 m², 136 181.63 J) |
-| Time-series branch, same mode, longest-eclipse day (2027-06-02, also the smallest $\beta$ and $\lvert\beta\rvert$) | (13) | 0.1606914 m² and 98 760.03 J |
-| The other candidate, the largest $\beta$ (2028-02-10, $\beta=0.4540$ rad, eclipse 2061.3 s) | (13) | 0.1431106 m² and 91 776.14 J |
-| Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.860 for the area, +0.640 for the capacity |
+| $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W (0.229414 m² is the sum of $A_ik_i$); $\rho=81.056/0.29896\times0.296329$ ($A_\mathrm{des}=0.29896$ m², $k_\mathrm{inc}=0.296329$, which includes the tracking paddle) | (14) | 80.34 W/m² |
+| $A_\mathrm{req}=39.036/80.34$ | (15) | 0.4859 m² (program `smad`: 0.48588 m², 136 181.63 J) |
+| Time-series branch, same mode, longest-eclipse day (2027-06-02, also the smallest $\beta$ and $\lvert\beta\rvert$) | (13) | 0.1553949 m² and 96 751.07 J |
+| The other candidate, the largest $\beta$ (2028-02-10, $\beta=0.4540$ rad, eclipse 2061.3 s) | (13) | 0.1373718 m² and 91 777.96 J |
+| Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.924 for the area, +0.674 for the capacity |
 
 The `DOWNLINK` mode points to the nadir and the demo panels are body-mounted, so most of the panel area looks along the orbit normal and more beta angle means more generation and a shorter eclipse: the longest-eclipse day needs the most area and the most energy, and sets both. A panel that faces the zenith generates $\propto\cos\beta$ on every day, and then the day of the largest $\lvert\beta\rvert$ sets the array (the test `the_day_of_the_largest_beta_sizes_a_zenith_panel`).
 
-With the SMAD values the area margin would be −0.519, because SMAD assumes a round trip of $X_\mathrm{e}=0.6$ (against $0.95\times0.97$ in the battery model) and adds the eclipse energy to the array requirement.
+With the SMAD values the area margin would be −0.385, because SMAD assumes a round trip of $X_\mathrm{e}=0.6$ (against $0.95\times0.97$ in the battery model) and adds the eclipse energy to the array requirement.
 
 ### Limits
 

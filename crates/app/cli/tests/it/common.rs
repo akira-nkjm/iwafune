@@ -42,6 +42,15 @@ pub fn demo_copy() -> (tempfile::TempDir, PathBuf) {
     (tmp, root)
 }
 
+/// 関節の無いデモのコピー（デモは `SAP_PY` に太陽追尾の関節を持つ。関節を足す・外す試験は、関節の無い設計から始める）。
+/// 外した記録（`.fune`）は残さない。
+pub fn demo_copy_without_joint() -> (tempfile::TempDir, PathBuf) {
+    let (tmp, root) = demo_copy();
+    run_cli(&root, &["part", "joint", "SAP_PY", "--rm"]);
+    std::fs::remove_dir_all(root.join(".fune")).unwrap();
+    (tmp, root)
+}
+
 /// ディレクトリの中のすべてのファイル（相対パス → 中身）。
 pub fn snapshot_files(root: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     let mut out = std::collections::BTreeMap::new();

@@ -8,9 +8,10 @@ use std::path::PathBuf;
 pub enum ReportCmd {
     /// Write the report tables and figures (data.json, SVG figures, and a Typst module) for your own Typst document
     ///
-    /// Exports six items from the design data and the analyses: the mass table, the power-by-mode table, the link budget
+    /// Exports items from the design data and the analyses: the mass table, the power-by-mode table, the link budget
     /// tables (inputs and results per link), the thermal result table, the temperature history figure and the generation
-    /// and battery history figure. Nothing in the design changes. The files are written to --out; include them from your
+    /// and battery history figure, and, for a design with joints, the joint tables (the joints with the angle used over
+    /// the orbit, and the centre of mass and principal moments over their range). Nothing in the design changes. The files are written to --out; include them from your
     /// own .typ with `#import "iwafune.typ": *` (see example.typ).
     Export(ReportExportArgs),
 }
@@ -25,8 +26,8 @@ pub struct ReportExportArgs {
     /// Without it, the analyses' default case is used once
     #[arg(long = "case", value_name = "ID")]
     pub cases: Vec<String>,
-    /// Item to export (mass, mode-power, link-budget, thermal-result, thermal-history, power-history; repeat for several).
-    /// Without it, all six
+    /// Item to export (mass, mode-power, link-budget, thermal-result, thermal-history, power-history, joints; repeat for several).
+    /// Without it, every item (joints only if the design has a joint)
     #[arg(long = "item", value_name = "NAME")]
     pub items: Vec<String>,
     /// Language of headings, captions and notes
