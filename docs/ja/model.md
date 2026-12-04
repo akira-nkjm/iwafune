@@ -144,11 +144,11 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
 
 `propagator` は軌道の伝播方法です（`kepler`、`j2`、`numerical`。省略すると `j2`）。projection は `kepler` と `j2` を `sat_astro::orbit::Propagator` にそのまま対応づけます。
 `numerical` は、要素で書いた軌道の**時系列の解析**に効きます。要素を $J_2$ の平均要素として読み、元期で接触状態に換算してから数値積分した軌道をサンプルします。
-力は要素軌道の既定（J2 重力と、第三体の太陽と月。抗力と太陽輻射圧には機体の値が要るので入れません）です。要素から読む量（β、周期、高度、季節）と
+力は要素軌道のもの（J2 重力、第三体の太陽と月、設計の機体の値から求める大気抵抗と太陽輻射圧。値は `orbit.decay` と同じ質量・抗力の面積、`analysis.aocs.drag_coefficient`（なければ 2.2）、`analysis.aocs.srp_coefficient`（なければ 1.3）、`analysis.aocs.srp_area`（なければ抗力の面積）です）です。値が足りない力だけを外し、判定 `orbit_propagation` と `fune check` の情報（`propagation.force_left_out`）で伝えます。要素から読む量（β、周期、高度、季節）と
 `orbit.eclipse_season`、`orbit.decay`、`orbit.sun_distance`、`orbit.geometry`、推進系の解析は解析的なまま（J2 の永年項）です。結果には、どの伝播を使ったかを `orbit_propagation` の判定で示します
-（プロパゲータと力を示します。解析的な解析は、そのことを 1 文で伝えます）。
+（プロパゲータ、使った力、外した力を示します。解析的な解析は、そのことを 1 文で伝えます）。
 換算が受けない軌道（赤道面に近い、臨界傾斜角に近い、離心率が 0.5 以上）は `j2` に戻り、`check` が理由つきの警告（`setting.not_applied`）で知らせます。要求したせいで失敗する解析はありません。
-数値伝播になる軌道では診断は出ません。既定は `j2` のままで、`numerical` を書かない設計は今までと同じ数値になります。[軌道の規約](analyses/orbit.md#共通の前提)も参照してください。
+数値伝播になる軌道では、値が足りず力を外すときの情報 `propagation.force_left_out` のほかに診断は出ません。ケースの `epoch` へは平均要素を J2 の永年項だけで進めるので、その前に抗力で失う高度は持ち越しません。既定は `j2` のままで、`numerical` を書かない設計は今までと同じ数値になります。[軌道の規約](analyses/orbit.md#共通の前提)も参照してください。
 
 **ミッション期間は要求が持ちます**（§7.9）。`conditions/orbit.toml` には置きません。要求 `input = "mission_duration"`（「ミッションは少なくとも 1 年続く」）が、
 その `at_least` の値を、期間を必要とする解析に渡します（`Design::mission_duration`）。古いキー `conditions.orbit.duration` はもう読みません（§7.9 の「移した設定」を参照）。

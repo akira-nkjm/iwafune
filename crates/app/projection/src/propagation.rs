@@ -4,7 +4,7 @@
 //! 戻す軌道の `fune check` の警告は `propagation_check`。記録は入力の組み立てを変えない。
 //! 何も記録されない（`propagator = "numerical"` でない・軌道を伝播しない解析）ときは結果に何も足さない。
 
-use sat_astro::force::ForceConfig;
+use sat_astro::force::{ForceConfig, LeftOutForce};
 use std::sync::{Mutex, PoisonError};
 
 /// 解析が `propagator = "numerical"` の軌道をどう扱ったか。強さの順（数値 > 戻し > 解析的）に 1 つだけ残す。
@@ -14,8 +14,11 @@ pub enum PropagationReport {
     Analytic,
     /// 数値伝播にしたかったが、換算できない軌道なので J2 のまま（理由は sat-astro の誤り）。
     FellBack { reason: String },
-    /// 時系列の軌道を数値伝播した（力は `forces`）。
-    Numerical { forces: ForceConfig },
+    /// 時系列の軌道を数値伝播した（力は `forces`。機体の値が足りず外した力は `left_out`）。
+    Numerical {
+        forces: ForceConfig,
+        left_out: Vec<LeftOutForce>,
+    },
 }
 
 impl PropagationReport {
