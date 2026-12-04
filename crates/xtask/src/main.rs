@@ -32,6 +32,7 @@ mod report_json;
 mod scan;
 mod single_home;
 mod sizes;
+mod source_scan;
 mod store_writes;
 mod test_modules;
 mod web_colors;

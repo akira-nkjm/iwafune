@@ -7,7 +7,8 @@
 //! テスト以外の `web/src/` のコード（生成物 `api/gen/` を除く）だけを見る。まだ API に寄せていないところは
 //! [`ALLOWED`] に理由付きで置く（Issue の完了で空にする）。
 
-use std::path::Path;
+use crate::source_scan::{for_each_file, is_web_production};
+use std::path::{Path, PathBuf};
 
 /// 役割名の比較を許すファイルと理由。
 const ALLOWED: &[(&str, &str)] = &[];
@@ -103,25 +104,17 @@ fn role_string(line: &str) -> Option<&'static str> {
 }
 
 /// 違反を `errors` に積む。`files` はワークスペースのファイル一覧。
-pub fn check(root: &Path, files: &[std::path::PathBuf], errors: &mut Vec<String>) {
-    for file in files {
-        let rel = file.trim_prefix(root);
-        let rel = rel.to_string_lossy().replace('\\', "/");
-        if !crate::web_strings::is_web_production(&rel) || ALLOWED.iter().any(|(f, _)| *f == rel) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(file) else {
-            continue;
-        };
-        for (n, line) in text.lines().enumerate() {
+pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
+    let in_scope = |rel: &str| is_web_production(rel) && !ALLOWED.iter().any(|(f, _)| *f == rel);
+    for_each_file(root, files, in_scope, |rel, lines| {
+        for (line_number, line) in lines {
             if let Some(what) = role_string(line) {
                 errors.push(format!(
-                    "{rel}:{}: found {what}; judgements decided by the meaning of a role are returned by the API (service puts them in, like `PartRow.maneuver_thruster`; layer responsibilities in CONTRIBUTING.md)",
-                    n + 1
-                ));
+                "{rel}:{line_number}: found {what}; judgements decided by the meaning of a role are returned by the API (service puts them in, like `PartRow.maneuver_thruster`; layer responsibilities in CONTRIBUTING.md)"
+            ));
             }
         }
-    }
+    });
 }
 
 #[cfg(test)]
