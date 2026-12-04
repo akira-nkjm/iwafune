@@ -2,14 +2,15 @@
 //!
 //! ケースごとに、太陽方向を直接与えるか（機体座標系）、軌道と姿勢則の時系列を与える。
 //! 時系列のケースは日照中（[`crate::spec::is_sunlit`]）の時間だけの時間平均（台形則）と最小・最大を出し、
-//! **全日照（日照率 1）として**発電を評価する（姿勢による差だけを見るため）。発電モデルは [`super::solar`]。
+//! 日照中の発電は **全日照（日照率 1）として**評価する（姿勢による差だけを見るため）。発電モデルは [`super::solar`]。
 //! 入力に部品の箱があれば、パネルの面の日照割合（ほかの部品の影）も掛け、日照中のサンプルの最小・平均を `shadowing` に出す。
 
 use super::solar::{JointAngleSummary, JointTrace, SolarArray, SolarLife, joint_check, total};
+use super::solar::{ShadowSamples, SolarShading};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, System, is_sunlit, masked_time_mean,
 };
-use crate::structure::external_geometry::{LitSurfaces, ShadowingReport};
+use crate::structure::external_geometry::ShadowingReport;
 use sat_astro::math::Vec3;
 use sat_astro::timeline::{self, TimelineSpec};
 use sat_units::typed::{Angle, Power, Qty};
@@ -53,7 +54,7 @@ pub struct SolarSunlitOutput {
     /// ケースの行（`cases[]`）の欄にしないのは、関節の無い設計の表の欄を変えないため）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joint_angles: Vec<SolarSunlitJointAngles>,
-    /// 結果にかかる注意（関節があるとき、影と関節の外が書かれた姿勢のままであること。無ければ省く）
+    /// 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。無ければ省く）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<crate::spec::Check>,
 }
@@ -158,7 +159,7 @@ struct SunSamples {
 
 fn evaluate_case(
     array: &SolarArray,
-    shading: Option<&LitSurfaces>,
+    shading: Option<&SolarShading<'_>>,
     case: &SolarSunlitCase,
 ) -> Result<CaseEvaluation, AnalysisError> {
     let samples = match &case.sun {
@@ -193,7 +194,7 @@ fn evaluate_case(
 /// 日照中の時間平均（台形則、`crate::spec::masked_time_mean`）と最小・最大。
 fn summarize(
     array: &SolarArray,
-    shading: Option<&LitSurfaces>,
+    shading: Option<&SolarShading<'_>>,
     case: &SolarSunlitCase,
     s: &SunSamples,
 ) -> CaseEvaluation {
@@ -203,6 +204,7 @@ fn summarize(
     let mut angle = vec![Vec::with_capacity(s.t.len()); n];
     let mut traces = empty_traces(array, s.t.len());
     let mut state = array.joint_state();
+    let mut shadow_samples = ShadowSamples::new();
     let (mut eol_min, mut eol_max) = (f64::INFINITY, 0.0_f64);
     for (&(sun, flux), &lit) in s.points.iter().zip(&s.lit) {
         // 関節は時系列の順に進める（太陽が軸の方向のサンプルは 1 つ前の角度を保つ）
@@ -211,9 +213,13 @@ fn summarize(
         for (trace, &a) in traces.iter_mut().zip(state.angles()) {
             trace.angle.push(a);
         }
-        let pb = array.panel_powers_at(shading, &normals, sun, 1.0, flux, SolarLife::Bol);
-        let pe = array.panel_powers_at(shading, &normals, sun, 1.0, flux, SolarLife::Eol);
+        let pose = shading.filter(|_| lit).map(|sh| sh.at(&state));
+        let pb = array.panel_powers_at(pose.as_deref(), &normals, sun, 1.0, flux, SolarLife::Bol);
+        let pe = array.panel_powers_at(pose.as_deref(), &normals, sun, 1.0, flux, SolarLife::Eol);
         if lit {
+            if let Some(pose) = pose {
+                shadow_samples.push((pose, sun));
+            }
             let te = total(&pe).value();
             eol_min = eol_min.min(te);
             eol_max = eol_max.max(te);
@@ -247,7 +253,7 @@ fn summarize(
         eol_max: Qty::from_raw(eol_max),
         panels,
         sunlit_samples: lit_count,
-        shadowing: shading.map(|sh| sh.summary(&lit_sun_directions(s))),
+        shadowing: shading.map(|sh| sh.summary(&shadow_samples)),
     };
     (result, joints)
 }
@@ -261,16 +267,6 @@ fn empty_traces(array: &SolarArray, capacity: usize) -> Vec<JointTrace> {
             id: j.id.clone(),
             angle: Vec::with_capacity(capacity),
         })
-        .collect()
-}
-
-/// 日照中のサンプルの太陽方向（機体座標系）。
-fn lit_sun_directions(s: &SunSamples) -> Vec<Vec3> {
-    s.points
-        .iter()
-        .zip(&s.lit)
-        .filter(|(_, lit)| **lit)
-        .map(|(p, _)| p.0)
         .collect()
 }
 

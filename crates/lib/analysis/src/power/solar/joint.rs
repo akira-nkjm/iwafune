@@ -8,8 +8,7 @@
 //!   蝕の間も幾何のとおりに追う（太陽方向は日照率に関わらず時系列に入っている）。
 //! - `Fixed`: 一定の角度。
 //!
-//! 1 つのパネルを動かせる関節は 1 つ（連鎖に複数あれば射影が不足の入力にする）。部品どうしの影は書かれた姿勢のまま
-//! （[`joint_check`] の注意が結果に載る）。
+//! 面や箱を動かす関節は 1 つです（連鎖に複数あれば射影が不足入力にします）。影の姿勢にも同じ角度を使います。
 
 use super::{SolarArray, SolarPanel};
 use crate::spec::{AnalysisError, Check, Verdict};
@@ -52,6 +51,20 @@ pub struct SolarJoint {
     pub range: Option<SolarJointRange>,
     /// この関節で動くパネル（`SolarArray::panels` の ID）
     pub panels: Vec<String>,
+    /// この関節で動く影の幾何。箱の情報がない入力では省略
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub motion: Option<SolarJointMotion>,
+}
+
+/// 影の箱を回す中心と、関節に従って動く箱。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SolarJointMotion {
+    /// 関節を持つ部品の原点（機体座標）[m]
+    pub pivot: Vec3,
+    /// この関節で動く箱（関節を持つ部品自身と、取り付けた部品）
+    pub boxes: Vec<String>,
 }
 
 /// 関節の角度の最小・最大（出力）。
@@ -223,7 +236,6 @@ impl JointTrace {
 }
 
 /// 関節で動く太陽電池があることと、そのときの影・書かれた姿勢の扱いの注意（`key = "joint_pose"`）。関節が無ければ `None`。
-/// 影を数えているときは、影は書かれた姿勢の面で数えたとして警告にする（動いたあとの面の影ではない）。数えていなければ情報。
 /// 電源の解析の結果（`checks`）が載せる。
 pub fn joint_check(array: &SolarArray) -> Option<Check> {
     if array.joints.is_empty() {
@@ -235,22 +247,21 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
         .map(|j| j.id.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    let (verdict, shadows) = if array.shadowing.is_some() {
-        (
-            Verdict::Warning,
-            "the shadows between parts are computed for the written pose, not for the moved panels",
-        )
+    let shadows = if !array.shadowing.as_ref().is_some_and(|s| s.is_enabled()) {
+        "Part shadows are disabled or unavailable"
+    } else if array.joints.iter().any(|j| j.motion.is_some()) {
+        "Shadows between parts follow the joint pose (tracking angles are quantised for shadows)"
     } else {
-        (Verdict::Ok, "shadows between parts are not counted")
+        "Part shadows use the supplied box poses (no joint motion was supplied for the boxes)"
     };
     Some(Check::new(
         "joint_pose",
         "Joint pose",
-        verdict,
+        Verdict::Ok,
         format!(
-            "Solar panels move with the joint on {ids}: the incidence follows the joint angle at every sample, but {shadows}. \
-             Everything outside the power analyses (thermal, cone clearance, interference, RCS unloading, the headline mass \
-             properties) uses the written pose, except that the attitude analyses (slew time, reaction wheel unloading frequency) \
+            "Power uses the joint angle on {ids} for solar incidence. {shadows}. Thermal external inputs, \
+             covered faces, cone clearance, interference, RCS unloading and headline mass properties use the written pose, \
+             except that the attitude analyses (slew time, reaction wheel unloading frequency, disturbance torques) \
              take the worst case over the joint range"
         ),
     ))

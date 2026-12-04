@@ -7,6 +7,6 @@ import type { ThrustBalanceResult } from "./ThrustBalanceResult";
  */
 export type ThrustBalanceOutput = { thrusts: Array<ThrustBalanceResult>, 
 /**
- * 結果にかかる注意（関節があるとき、影と関節の外が書かれた姿勢のままであること。無ければ省く）
+ * 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。無ければ省く）
  */
 checks?: Array<Check>, };

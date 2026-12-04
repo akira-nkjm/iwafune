@@ -599,6 +599,7 @@ export type * from "./SolarCondition";
 export type * from "./SolarConjunction";
 export type * from "./SolarJoint";
 export type * from "./SolarJointLaw";
+export type * from "./SolarJointMotion";
 export type * from "./SolarJointRange";
 export type * from "./SolarLife";
 export type * from "./SolarPanel";

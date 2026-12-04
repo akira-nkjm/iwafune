@@ -74,7 +74,7 @@ m = C/D-1
 | | `orbit.eclipse_season` | T | beta 角と蝕の季節 |
 | | `orbit.geometry` | T | ミッションの幾何 |
 | [電源](power.md) | `power.mode_load` | S | モード別の負荷 |
-| | `power.solar_sunlit` | S | 姿勢ごとの日照中の発電 |
+| | `power.solar_sunlit` | S | 姿勢ごとの日照中の発電（関節に従う影） |
 | | `power.orbit_generation` | T | 発電と蝕の履歴 |
 | | `power.energy_balance` | T | 電池の充電状態とエネルギー収支 |
 | | `power.sizing` | S | 必要なパネル面積と電池容量 |

@@ -14,26 +14,27 @@
 //! 箱が無い（または影を切った）ときは、掛けない（従来の式のまま）。
 //!
 //! **関節**（[`joint`]）: パネルが 1 軸の関節で動くとき、サンプルごとの法線は `R(axis, θ)·normal`（θ はそのサンプルの太陽方向から。
-//! [`SolarArray::panel_normals`]）。日照率を除く入射は、日照中の `n̂·ŝ` をこの法線で求める。影は書かれた姿勢の面のまま。
+//! [`SolarArray::panel_normals`]）。日照率を除く入射は、日照中の `n̂·ŝ` をこの法線で求める。影にも同じ関節角度を使います。
 
 mod joint;
+mod shading;
 
 pub use joint::{
-    JointAngleSummary, JointState, JointTrace, SolarJoint, SolarJointLaw, SolarJointRange,
-    joint_angle_channels, joint_check,
+    JointAngleSummary, JointState, JointTrace, SolarJoint, SolarJointLaw, SolarJointMotion,
+    SolarJointRange, joint_angle_channels, joint_check,
 };
 
 use crate::spec::{
     AnalysisError, SUNLIT_THRESHOLD, ensure_fraction, ensure_non_negative, is_sunlit,
 };
-use crate::structure::external_geometry::{
-    Footprint, LitSurfaces, ShadowingInput, ShadowingReport,
-};
+use crate::structure::external_geometry::{LitSurfaces, ShadowingInput, ShadowingReport};
 use sat_astro::illumination::{solar_flux_or_nominal_w_m2, solar_incidence};
 use sat_astro::math::Vec3;
 use sat_astro::timeline::{TimelineSample, Window, shadow_windows};
 use sat_units::typed::{Area, Fraction, Irradiance, Power, Qty};
 use serde::{Deserialize, Serialize};
+pub(crate) use shading::ShadowSamples;
+pub use shading::SolarShading;
 
 /// 太陽電池パネル 1 枚。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -151,13 +152,8 @@ impl SolarArray {
 
     /// 影を数えるための、パネルの面の日照割合の評価器（[`SolarArray::shadowing`] があって使える箱があるときだけ）。
     /// 時系列では 1 度だけ作って使い回す（向きごとの結果の使い回しを持つ）。
-    pub fn shading(&self) -> Option<LitSurfaces> {
-        let input = self.shadowing.as_ref()?;
-        LitSurfaces::new(
-            input,
-            Footprint::Blocks,
-            self.panels.iter().map(|p| (p.id.as_str(), p.normal)),
-        )
+    pub fn shading(&self) -> Option<SolarShading<'_>> {
+        SolarShading::new(self)
     }
 
     /// パネルごとの発電（バス側）[W]。`sun_dir_body` は機体座標系の太陽方向（正規化して使う）、`sunlit` は日照率。
@@ -176,7 +172,7 @@ impl SolarArray {
     /// 太陽方向 1 つだけの評価なので、関節は最初の角度から太陽方向へ 1 回進めた角度で動く（太陽が軸の方向なら最初の角度）。
     pub fn panel_powers_shaded(
         &self,
-        shading: Option<&LitSurfaces>,
+        shading: Option<&SolarShading<'_>>,
         sun_dir_body: Vec3,
         sunlit: f64,
         flux: Qty<Irradiance>,
@@ -185,7 +181,8 @@ impl SolarArray {
         let mut state = self.joint_state();
         self.advance_joints(&mut state, sun_dir_body);
         let normals = self.panel_normals(&state);
-        self.panel_powers_at(shading, &normals, sun_dir_body, sunlit, flux, life)
+        let pose = shading.map(|s| s.at(&state));
+        self.panel_powers_at(pose.as_deref(), &normals, sun_dir_body, sunlit, flux, life)
     }
 
     /// パネルごとの発電（バス側）[W]。法線 `normals`（[`SolarArray::panel_normals`]。パネルの順）で入射を求める。
@@ -276,19 +273,35 @@ pub struct SolarProfile {
 impl SolarProfile {
     /// 時系列のサンプルから作る。**パネルの法線の動き（関節）はここで 1 回だけ進める**（太陽が軸の方向のサンプルは 1 つ前の角度を保つ）。
     pub fn build(array: &SolarArray, samples: &[TimelineSample]) -> Self {
+        Self::with_shading(array, samples, array.shading().as_ref())
+    }
+
+    /// 同じ太陽電池の組について、姿勢則を変えても影の前処理を使い回します。
+    pub(crate) fn with_shading(
+        array: &SolarArray,
+        samples: &[TimelineSample],
+        shading: Option<&SolarShading<'_>>,
+    ) -> Self {
         let mut panel_bol = vec![Vec::with_capacity(samples.len()); array.panels.len()];
         let mut angles = vec![Vec::with_capacity(samples.len()); array.joints.len()];
-        let shading = array.shading();
+        let mut shadow_samples = ShadowSamples::new();
         let mut state = array.joint_state();
         for s in samples {
-            array.advance_joints(&mut state, s.sun_dir_body());
+            let sun = s.sun_dir_body();
+            array.advance_joints(&mut state, sun);
             let normals = array.panel_normals(&state);
+            let pose = shading.filter(|_| s.sunlit > 0.0).map(|sh| sh.at(&state));
             for (i, p) in array
-                .sample_powers(shading.as_ref(), &normals, s, SolarLife::Bol)
+                .sample_powers(pose.as_deref(), &normals, s, SolarLife::Bol)
                 .iter()
                 .enumerate()
             {
                 panel_bol[i].push(p.value());
+            }
+            if is_sunlit(s)
+                && let Some(pose) = pose
+            {
+                shadow_samples.push((pose, sun));
             }
             for (trace, &a) in angles.iter_mut().zip(state.angles()) {
                 trace.push(a);
@@ -303,13 +316,8 @@ impl SolarProfile {
                 angle,
             })
             .collect();
-        let sunward: Vec<Vec3> = samples
-            .iter()
-            .filter(|s| is_sunlit(s))
-            .map(TimelineSample::sun_dir_body)
-            .collect();
         Self {
-            shadowing: shading.map(|s| s.summary(&sunward)),
+            shadowing: shading.map(|s| s.summary(&shadow_samples)),
             eclipses: eclipses(samples),
             t: samples.iter().map(|s| s.t_s).collect(),
             sunlit: samples.iter().map(|s| s.sunlit).collect(),
