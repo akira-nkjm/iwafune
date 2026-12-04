@@ -3,16 +3,32 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { getT } from "@/i18n";
-import { earthFrame, heliocentricFixture, orbitViewFixture } from "@/test/orbit-view";
+import {
+  earthFrame,
+  heliocentricFixture,
+  orbitViewFixture,
+  rotatingFixture,
+} from "@/test/orbit-view";
 import type { ViewerInitial } from "./FrameViewer";
 import { ViewerBody } from "./OrbitViewer";
 
 // three.js の場面（WebGL）は node では描かない。渡された層と太陽・衛星の有無だけを印にする
 vi.mock("./LazySpaceView", () => ({
-  LazySpaceView: (p: { layers: unknown[]; sun: unknown; satellite: unknown; extent: number }) => (
+  LazySpaceView: (p: {
+    layers: unknown[];
+    sun: unknown;
+    satellite: unknown;
+    extent: number;
+    rings?: unknown[];
+    marks?: unknown[];
+    graticule?: boolean;
+  }) => (
     <div
       data-testid="scene-stub"
       data-layers={p.layers.length}
+      data-rings={p.rings?.length ?? 0}
+      data-marks={p.marks?.length ?? 0}
+      data-graticule={p.graticule === false ? "no" : "yes"}
       data-sun={p.sun ? "yes" : "no"}
       data-satellite={p.satellite ? "yes" : "no"}
     />
@@ -129,5 +145,59 @@ describe("軌道ビューアのタブ", () => {
   it("軌道が 1 つも無ければ、その旨", () => {
     const html = render({ ...orbitViewFixture, frames: [], phases: [], eclipses: [] });
     expect(html).toContain(m.none);
+  });
+
+  it("API が回転座標系を出さなければ、見方の切り替えに回転座標系は出ない", () => {
+    const html = render();
+    expect(html).not.toContain(`>${m.rotating.view}</button>`);
+  });
+
+  it("API が回転座標系を出すと、3D・地上軌跡の隣に切り替えが増える（初めの表示は 3D のまま）", () => {
+    const html = render(rotatingFixture);
+    expect(html).toContain(`>${m.rotating.view}</button>`);
+    expect(html).toContain('data-testid="orbit-3d"');
+    expect(html).not.toContain('data-testid="rotating-plane"');
+  });
+
+  it("回転座標系の平面: 軌跡・原点・太陽の向きの矢印・印の名前・衛星・軸の名前と、座標系の説明", () => {
+    const html = render(rotatingFixture, { mode: "rotating", time: 1000 });
+    expect(html).toContain('data-testid="rotating-plane"');
+    expect(html).toContain(`aria-label="${m.rotating.plane}"`);
+    // 描く区間は 1 つ（回転座標系にある区間だけ）
+    expect(html.match(/data-testid="rotating-path"/g)).toHaveLength(1);
+    expect(html).toContain('data-testid="rotating-satellite"');
+    // 太陽は図の外（−x に 1.5e11 m）なので矢印。名前を添える
+    expect(html).toContain('data-testid="rotating-partner-arrow"');
+    expect(html).toContain(">太陽</text>");
+    expect(html).toContain(">地球</text>");
+    // 印は名前つき（API の印の名前）
+    expect(html).toContain('data-testid="rotating-mark"');
+    expect(html).toContain("Departure burn");
+    // 月の輪は初めの窓（軌跡に合わせる）では図の外だが、輪の線は図に載っている（切り替えで収める）
+    expect(html).toContain('data-testid="rotating-ring"');
+    expect(html).toContain(m.rotating.fitPaths);
+    // 説明: 座標系の名前・原点・太陽が −x、1 周期だけの注記
+    expect(html).toContain(m.rotating.captionAway("太陽–地球 回転座標系", "地球", "太陽"));
+    expect(html).toContain(m.rotating.onePeriod("Early orbit"));
+    expect(html).toContain(m.rotating.partnerDirection("太陽"));
+    expect(html).not.toContain('data-testid="ground-track-map"');
+  });
+
+  it("回転座標系の 3D: 軌跡・輪・印を渡し、格子線は描かない", () => {
+    const html = render(rotatingFixture, { mode: "rotating", rotatingDim: "3d", time: 1000 });
+    expect(html).toContain('data-testid="scene-stub"');
+    expect(html).toContain('data-layers="1"');
+    expect(html).toContain('data-rings="1"');
+    expect(html).toContain('data-marks="1"');
+    expect(html).toContain('data-graticule="no"');
+    expect(html).toContain('data-sun="yes"');
+    expect(html).toContain('data-satellite="yes"');
+    expect(html).not.toContain('data-testid="rotating-plane"');
+  });
+
+  it("描くフェーズを外すと、回転座標系でも案内を出す", () => {
+    const html = render(rotatingFixture, { mode: "rotating", enabled: [] });
+    expect(html).toContain(m.nothingShown);
+    expect(html).not.toContain('data-testid="rotating-plane"');
   });
 });

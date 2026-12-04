@@ -178,6 +178,26 @@ export const conditionsEn: typeof conditionsJa = {
       caption3d:
         "The bodies are fixed in the inertial frame (rotation is not drawn). Ground stations are shown on the ground track.",
       captionTrack: "Coastlines are not drawn (the graticule only).",
+      rotating: {
+        view: "Rotating frame",
+        frames: "Rotating frame",
+        dims: "Drawing",
+        dimPlane: "Plane (x–y)",
+        plane: "Trajectory in the rotating frame, projected on the x–y plane",
+        space: "3D view of the trajectory in the rotating frame",
+        axisX: "x",
+        axisY: "y",
+        fit: "Window",
+        fitPaths: "Fit to the trajectory",
+        fitRings: "Include the orbit of the companion",
+        partnerDirection: (name: string) => `${name} direction`,
+        captionAway: (frame: string, origin: string, partner: string) =>
+          `${frame}: the origin is the ${origin} and ${partner} lies on the −x axis (+x points away from ${partner}); z is along the orbital angular momentum, so the x–y plane is the orbital plane. Both axes have the same scale. The dashed ring is the orbit of a companion of the ${origin}.`,
+        captionToward: (frame: string, origin: string, partner: string) =>
+          `${frame}: the origin is the ${origin} and +x points toward ${partner}; z is along the orbital angular momentum, so the x–y plane is the orbital plane. Both axes have the same scale.`,
+        onePeriod: (phases: string) =>
+          `${phases}: a periodic orbit is drawn for one period only. In a rotating frame the repeats do not overlap, so this view is most useful for one-off trajectories and long spans.`,
+      },
       heliocentric: "The heliocentric view is not available yet.",
       empty: "No phase has an orbit that could be built. These inputs are missing.",
       nothingShown: "Choose a phase to draw.",

@@ -40,13 +40,17 @@ export function ViewerReadout({
 }
 
 /** 凡例: 蝕（本影・半影）・太陽の向き・衛星（地上軌跡では直下点）・地上局（地上軌跡だけ） */
-export function ViewerLegend({ track }: { track: boolean }) {
+export function ViewerLegend({ track, partner }: { track: boolean; partner?: string }) {
   const m = useT().conditions.viewer;
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-ink-3 text-xs">
       <Item swatch="h-1.5 w-4 rounded-full bg-ink/55">{m.eclipse.umbra}</Item>
       <Item swatch="h-1.5 w-4 rounded-full bg-ink/25">{m.eclipse.penumbra}</Item>
-      {!track && <Item swatch="size-2.5 rounded-full bg-cat-gold">{m.legend.sun}</Item>}
+      {!track && (
+        <Item swatch="size-2.5 rounded-full bg-cat-gold">
+          {partner === undefined ? m.legend.sun : m.rotating.partnerDirection(partner)}
+        </Item>
+      )}
       <Item swatch="size-2.5 rounded-full bg-ink">{m.legend.satellite}</Item>
       {track && <Item swatch="size-2 rotate-45 bg-ink">{m.legend.station}</Item>}
     </ul>

@@ -21,10 +21,16 @@ export interface ViewerSceneProps {
   layers: readonly PathLayer[];
   /** 軌道の広がり（中心天体の半径に対する最大の距離。場面の大きさを決める） */
   extent: number;
-  /** 太陽の向き（単位ベクトル。無ければ描かない）と、その時刻が蝕の中か */
+  /** 太陽の向き（単位ベクトル。無ければ描かない）と、その時刻が蝕の中か。回転座標系では組のもう一方の天体の向き */
   sun: { dir: Vec3; inEclipse: boolean } | null;
   /** 衛星の位置（半径を 1 とした座標）と、その区間の色 */
   satellite: { position: Vec3; tone: Tone } | null;
+  /** 中心天体のまわりを回る天体の軌跡（回転座標系の輪。半径を 1 とした座標。場面の大きさには入れない） */
+  rings?: readonly (readonly Vec3[])[];
+  /** 印の位置（回転座標系。半径を 1 とした座標） */
+  marks?: readonly Vec3[];
+  /** 球面の格子線を描くか（既定は描く。回転座標系では軸が天体の自転軸でないので描かない） */
+  graticule?: boolean;
   home: number;
   zoom: ZoomRequest | null;
   roll: RollRequest | null;
@@ -82,6 +88,9 @@ export function ViewerScene({
   extent,
   sun,
   satellite,
+  rings = [],
+  marks = [],
+  graticule = true,
   home,
   zoom,
   roll,
@@ -116,6 +125,10 @@ export function ViewerScene({
             />
           </mesh>
           {sun && <SunArrow {...sun} length={size * SUN_ARROW_RATIO} />}
+          {rings.map((points, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+            <Line key={i} points={points as Vec3[]} color={ui.ink4} lineWidth={1} dashed />
+          ))}
         </>
       }
     >
@@ -123,9 +136,17 @@ export function ViewerScene({
         <sphereGeometry args={[0.995, 48, 24]} />
         <meshStandardMaterial color={palette.sunken} roughness={1} />
       </mesh>
-      {GRATICULE.map((points, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: 固定の格子線
-        <Line key={i} points={points} color={ui.ink4} lineWidth={1} />
+      {graticule &&
+        GRATICULE.map((points, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 固定の格子線
+          <Line key={i} points={points} color={ui.ink4} lineWidth={1} />
+        ))}
+      {marks.map((position, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+        <mesh key={i} position={position}>
+          <octahedronGeometry args={[size * 0.025]} />
+          <meshBasicMaterial color={ui.ink} />
+        </mesh>
       ))}
       {layers.map((l) => (
         <PathLines key={l.index} layer={l} ink={ui.ink} ink3={ui.ink3} color={tone[l.tone]} />

@@ -5,6 +5,7 @@ import type { OrbitViewEvent } from "./OrbitViewEvent";
 import type { OrbitViewFrame } from "./OrbitViewFrame";
 import type { OrbitViewLimits } from "./OrbitViewLimits";
 import type { OrbitViewPhase } from "./OrbitViewPhase";
+import type { OrbitViewRotatingFrame } from "./OrbitViewRotatingFrame";
 import type { OrbitViewStation } from "./OrbitViewStation";
 
 /**
@@ -18,4 +19,8 @@ epoch: string | null, frames: Array<OrbitViewFrame>,
 /**
  * 区間（フェーズの並びの順。フェーズが無い設計は設計の軌道 1 つ）
  */
-phases: Array<OrbitViewPhase>, eclipses: Array<OrbitViewEclipse>, events: Array<OrbitViewEvent>, bodies: Array<OrbitViewBodies>, stations: Array<OrbitViewStation>, limits: OrbitViewLimits, };
+phases: Array<OrbitViewPhase>, eclipses: Array<OrbitViewEclipse>, events: Array<OrbitViewEvent>, bodies: Array<OrbitViewBodies>, 
+/**
+ * 回転座標系（見せる意味のある組だけ。規則は `sat_analysis::orbit::view::rotating_pairs`。無ければ空）
+ */
+rotating_frames: Array<OrbitViewRotatingFrame>, stations: Array<OrbitViewStation>, limits: OrbitViewLimits, };

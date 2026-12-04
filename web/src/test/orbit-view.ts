@@ -1,4 +1,9 @@
-import type { OrbitView, OrbitViewFrame, OrbitViewPhase } from "@/api/types";
+import type {
+  OrbitView,
+  OrbitViewFrame,
+  OrbitViewPhase,
+  OrbitViewRotatingFrame,
+} from "@/api/types";
 import { qv } from "./fixture";
 
 /** 円軌道（半径 7000 km、XY 平面）の 5 点。区間の始めからの時刻は 0〜4000 s */
@@ -122,6 +127,7 @@ export const orbitViewFixture: OrbitView = {
     },
   ],
   events: [],
+  rotating_frames: [],
   bodies: [
     {
       central: "earth",
@@ -176,4 +182,73 @@ export const heliocentricFixture: OrbitView = {
     },
   ],
   phases: [{ ...earthPhase, central: "sun" }],
+};
+
+/** 回転座標系（太陽–地球。原点は地球）を 1 つ持つ見え方。位置の列は円軌道の点を 90° 回したもの（x → −y、y → x）、
+ *  太陽は −x の遠く、月の輪は半径 3.8e8 m の円、印は 1 つ（区間 0） */
+const rotated = POSITIONS.map(([x, y, z]): [number, number, number] => [-y, x, z]);
+const moonRing: [number, number, number][] = [
+  [3.8e8, 0, 0],
+  [0, 3.8e8, 0],
+  [-3.8e8, 0, 0],
+  [0, -3.8e8, 0],
+  [3.8e8, 0, 0],
+];
+export const sunEarthFrame: OrbitViewRotatingFrame = {
+  primary: "sun",
+  secondary: "earth",
+  origin: "earth",
+  name: { label: "太陽–地球 回転座標系", label_en: "Sun–Earth rotating frame" },
+  phases: [{ phase: 0, position_m: rotated, one_period_only: true }],
+  marks: [{ event: 0, position_m: [2_000_000, 1_000_000, 0] }],
+  bodies: [
+    {
+      body: "earth",
+      name: { label: "地球", label_en: "Earth" },
+      role: "origin",
+      radius: qv(6400, "km", "Length", 6_400_000),
+      path: null,
+    },
+    {
+      body: "sun",
+      name: { label: "太陽", label_en: "Sun" },
+      role: "partner",
+      radius: qv(696_000, "km", "Length", 696_000_000),
+      path: {
+        t_s: [0, 10_000],
+        position_m: [
+          [-1.5e11, 0, 0],
+          [-1.5e11, 0, 0],
+        ],
+        ecliptic_m: null,
+      },
+    },
+    {
+      body: "moon",
+      name: { label: "月", label_en: "Moon" },
+      role: "companion",
+      radius: qv(1737, "km", "Length", 1_737_000),
+      path: { t_s: [0, 2500, 5000, 7500, 10_000], position_m: moonRing, ecliptic_m: null },
+    },
+  ],
+};
+
+export const rotatingFixture: OrbitView = {
+  ...orbitViewFixture,
+  events: [
+    {
+      id: "BURN",
+      name: "Departure burn",
+      kind: "maneuver",
+      epoch: "2031-05-02T00:10:00Z",
+      t_s: 600,
+      phase: 0,
+      body: "earth",
+      body_name: { label: "地球", label_en: "Earth" },
+      central: "earth",
+      position_m: [R, 0, 0],
+      ecliptic_m: null,
+    },
+  ],
+  rotating_frames: [sunEarthFrame],
 };

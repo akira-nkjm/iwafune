@@ -8,8 +8,10 @@
 //! | モジュール | 中身 |
 //! |---|---|
 //! | `bodies` | 描く天体（フレームごと）・印・地上局 |
+//! | `rotating` | 回転座標系（2 天体が共に回る座標系）の軌跡・印・天体 |
 
 mod bodies;
+mod rotating;
 
 use crate::dto::{
     OrbitView, OrbitViewEclipse, OrbitViewEclipseKind, OrbitViewGroundTrack, OrbitViewLimits,
@@ -60,6 +62,7 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
     let phases: Vec<OrbitViewPhase> = built.iter().map(|b| phase(&s.design, b, epoch)).collect();
     let events = bodies::event_views(&events, epoch);
     let frames = bodies::frames(&built, epoch, &events);
+    let rotating_frames = rotating::rotating_frames(&built, epoch, &events);
     OrbitView {
         epoch: epoch.map(|e| e.to_iso()),
         frames: frames.frames,
@@ -67,6 +70,7 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
         eclipses: eclipses(&built),
         events,
         bodies: frames.bodies,
+        rotating_frames,
         stations: bodies::stations(&ctx, &built),
         limits: OrbitViewLimits {
             max_points: MAX_POINTS as u32,
