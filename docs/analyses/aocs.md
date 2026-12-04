@@ -98,6 +98,20 @@ H_\mathrm{cap}(\hat{\mathbf d})=\min_{i:\,|q_i|>10^{-15}}\frac{h_i}{|q_i|}.\tag{
 
 The same function with $\tau_{\max,i}$ in place of $h_i$ gives the torque available along a direction. For three orthogonal wheels with $h_i=0.016$ N·m·s, the direction $(1,1,1)/\sqrt3$ gives $q_i=1/\sqrt3$ and $H_\mathrm{cap}=0.016\sqrt3$ N·m·s (a unit test of `wheels.rs`).
 
+### What the attitude analyses take from a joint's range
+
+A part with a `[joint]` moves, and so do the inertia and the centre of mass. `structure.mass_properties` reports the envelope over each joint's range ([structure.md](structure.md)); the attitude analyses do not read the written pose for these quantities but the value from that envelope that makes the result larger or slower. The choice is made in one place (`sat_analysis::structure::mass_properties::attitude`).
+
+| Used by | Quantity | Value taken | Why it is conservative |
+|---|---|---|---|
+| `aocs.slew_time` | Moment of inertia about body $X$, $Y$, $Z$ | The largest diagonal term of $\mathbf J$ over the range, for each axis | The slew time grows with $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$; the analysis evaluates the three body axes |
+| Gravity gradient (`aocs.rw_unloading`) | Inertia tensor | The tensor of the sample where $\lambda_3-\lambda_1$ is largest | The torque (6) scales with the difference of principal moments |
+| Aerodynamic and solar-pressure torque, thrust error (`aocs.rw_unloading`) | Centre of mass | The corner of the centre-of-mass box (the per-axis minimum and maximum over the range, with the written pose) with the largest torque | The torque is linear in the arm, so the largest is at a corner. For a surface the arm is the written offset from the written-pose centre of mass; the centre of pressure is fixed in the body, so it becomes $\mathbf l+(\mathbf r_{\mathrm{cm},0}-\mathbf r_{\mathrm{cm}})$, and the corner maximises $\lVert\mathbf l\times\hat{\mathbf f}\rVert$ with $\hat{\mathbf f}$ the force direction. For the thrust error, the corner maximises $\lVert\sum f_i(\mathbf r_i-\mathbf r_{\mathrm{cm}})\times\mathbf F_i\rVert$ |
+
+Each result then carries an information check (`joint_envelope_inertia` for the slew time; `joint_envelope_gravity_gradient` and `joint_envelope_arm` for the unloading frequency) that names the joint, says that the worst value over its range was used, the angle at which it occurs and the written-pose value. The value is taken only if it is larger than the written-pose value; if the range changes nothing the check says so. A design with no joint, or only a `fixed` joint, has no check and the same numbers as before. Several joints are swept one at a time and the worst of them is used; the combined extremes are not searched (the check `joint_envelope_combined` says so). The envelope is found on a grid of at most 5°, so a sampled extremum can be a little smaller than the true one (the step error in [structure.md](structure.md)). `aocs.unload_time` and the RCS part of `aocs.rw_unloading` keep the written-pose centre of mass (see their limits).
+
+**Panel on a drive.** Take the bus-and-panel design of [structure.md](structure.md) (the panel on a drive) with the demo wheels ($H=0.008$ N·m·s, $\tau=0.001$ N·m) and a 90° slew. The moment about $X$ is $0.088333$ kg·m² at the written pose and $3.705$ kg·m² at $\theta=\pm90°$; about $Y$ the written $3.6675$ is the largest, and about $Z$ it is $3.740833$. Both $X$ values give a trapezoid ($H^2/(J\tau)=0.72$ and $0.017$ rad, below $\pi/2$), $T=\theta J/H+H/\tau$: $25.344$ s at the written pose and $735.475$ s with the envelope. The principal-moment difference is $3.740833-0.088333=3.6525$ kg·m² at $\theta=0$ and $3.740833-0.050833=3.69$ kg·m² at $\pm90°$, the largest, so the gravity-gradient tensor is $\operatorname{diag}(3.705,0.050833,3.740833)$. The centre of mass runs on a circle of radius 0.2 m, so the box is $x,y\in[-0.2,0.2]$ m.
+
 ## aocs.sensor_fov — Sensor FoV and exclusion angles
 
 ### What it answers
@@ -201,11 +215,11 @@ It computes the time of a rest-to-rest rotation about each body axis, limited by
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Slew angle | $\theta$ | rad | `analysis.aocs.slew_angle` (at most 180°) | Required |
-| Inertia tensor | $\mathbf I$ | kg·m² | Mass properties of the parts in the configuration in effect | Required |
+| Inertia tensor | $\mathbf I$ | kg·m² | Mass properties of the parts in the configuration in effect. With a joint, the diagonal terms are the largest over the joint range ([see Common ground](#what-the-attitude-analyses-take-from-a-joints-range)) | Required |
 | Wheels | $h_i$, $\tau_{\max,i}$ | N·m·s, N·m | Wheel attributes and `usable_momentum_fraction` | Wheel values required, fraction 0.8 |
 | Time limit | $T_\mathrm{req}$ | s | Requirement with `verify.analysis = "aocs.slew_time"`, `verify.check = "slew_time"`, `at_most` | No check if absent |
 
-The inertia tensor sums, over parts, the inertia of a uniform cuboid with the part's `size` and mass ($m(b^2+c^2)/12$ on the diagonal), rotated into the body frame and shifted to the centre of mass with the parallel-axis theorem. A part without a size is a point mass, and the part origin is taken as box centre and centre of mass. The design projection evaluates body $X$, $Y$ and $Z$.
+The inertia tensor sums, over parts, the inertia of a uniform cuboid with the part's `size` and mass ($m(b^2+c^2)/12$ on the diagonal), rotated into the body frame and shifted to the centre of mass with the parallel-axis theorem. A part without a size is a point mass, and the part origin is taken as box centre and centre of mass. The design projection evaluates body $X$, $Y$ and $Z$, so it needs the moment about each body axis, and with a joint it takes the largest of each over the joint range.
 
 ### Equations
 
@@ -241,8 +255,9 @@ The two cases give the same $T=2H/\tau$ at $\theta=H^2/(J\tau)$, so the time is 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `slew_time` | $T_\mathrm{req}/T-1$ (worst axis) | $T>T_\mathrm{req}$ | None |
+| `joint_envelope_inertia` (a design with a joint) | — | — (information) | None |
 
-The check exists only when the design has an `at_most` requirement bound to `slew_time`.
+`slew_time` exists only when the design has an `at_most` requirement bound to `slew_time`. `joint_envelope_inertia` names, for each axis whose moment grew, the joint, the angle at which the largest moment occurs and the written-pose value. `joint_envelope_combined` is added when several joints are swept.
 
 ### Worked example
 
@@ -263,10 +278,11 @@ Run `fune -C <demo copy> analyze aocs.slew_time --json`. The slew angle is 90°,
 - The model assumes zero rate at both ends and a fixed axis. It omits gyroscopic coupling, cross-axis torque, disturbances, wheel friction and torque ramps, and settling time.
 - A slew about a non-principal axis uses only $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$.
 - The wheels are assumed empty at the start.
+- With a joint, the moment about each body axis is the largest over the range of that joint, so the slew time is an upper bound for that axis. The axes use different angles, and several joints are swept one at a time (the combined extremes are not searched).
 
 ### Verification and source
 
-`aocs/slew_time/tests.rs` checks the trapezoidal case by hand (27.635 s for $J=0.1$), the triangular case by hand (8.3554 s) and the meeting point at $\theta=H^2/(J\tau)$. Main sources: [analysis](../../crates/lib/analysis/src/aocs/slew_time.rs), [wheels](../../crates/lib/analysis/src/aocs/wheels.rs) and [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs).
+`aocs/slew_time/tests.rs` checks the trapezoidal case by hand (27.635 s for $J=0.1$), the triangular case by hand (8.3554 s) and the meeting point at $\theta=H^2/(J\tau)$. `structure/mass_properties/attitude/tests.rs` checks the joint case by hand (Common ground). Main sources: [analysis](../../crates/lib/analysis/src/aocs/slew_time.rs), [wheels](../../crates/lib/analysis/src/aocs/wheels.rs) and [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs).
 
 ## aocs.rw_unloading — RW unloading frequency
 
@@ -286,10 +302,10 @@ Disturbance torques push momentum into the wheels. The analysis estimates how mu
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Orbit, attitude law, inertia | $\mathbf I$ | kg·m² | Effective orbit, law of the case's mode, mass properties | Required |
+| Orbit, attitude law, inertia | $\mathbf I$ | kg·m² | Effective orbit, law of the case's mode, mass properties. With a joint, the tensor at the largest difference of principal moments over the range ([see Common ground](#what-the-attitude-analyses-take-from-a-joints-range)) | Required |
 | Wheels, usable fraction | $h_i$, $\tau_{\max,i}$, $\kappa$ | N·m·s, N·m, 1 | See Common ground | Wheels required, $\kappa=0.8$ |
 | Drag, reflectivity coefficients | $C_\mathrm D$, $C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`, `srp_coefficient` | Term omitted if absent |
-| Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame) | From part boxes at each sample |
+| Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame; the offset is from the written-pose centre of mass). With a joint, the arm is taken at the worst centre of mass over the range | From part boxes at each sample |
 | Residual dipole | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole` (body frame) | 0 |
 | Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, fraction of time in state `on` | None |
 
@@ -357,6 +373,9 @@ The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf 
 | `unload_interval` (library requirement) | Interval/requirement $-1$ | Below it | None |
 | `environment_models` (not Earth) | — | — | Atmosphere or field without a model (Mars, Jupiter) |
 | `rcs_direction` | — | At least one direction cannot be unloaded. The analysis reports an infeasible direction and omits the propellant and $\Delta v$ estimates | None |
+| `joint_envelope_gravity_gradient`, `joint_envelope_arm` (a design with a joint) | — | — (information) | None |
+
+The two information checks name the joint, the angle and the value used against the written-pose value; `joint_envelope_combined` is added when several joints are swept.
 
 ### Worked example
 
@@ -379,6 +398,7 @@ The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 9
 - The secular rate is extrapolated from representative orbits starting at zero momentum.
 - The atmosphere has no solar-activity dependence, so drag torque can be off by large factors. Solar pressure uses one coefficient, and the magnetic model is a centred dipole.
 - Box silhouettes approximate the surface.
+- With a joint, the aerodynamic, solar-pressure and thrust-error arms use the centre-of-mass box of the swept range (see Common ground), which is wider than the true path of the centre of mass. The box silhouettes and the thruster positions stay at the written pose, so a thruster or a surface on the moving part is not moved.
 
 ### Verification and source
 
@@ -458,6 +478,7 @@ Run `fune -C <demo copy> analyze aocs.unload_time --json`. The demo has three MT
 - The mean-field approximation does not schedule the dump along the orbit. $\eta$ is a single number and is not computed from the field direction, and the weakest-axis dipole is a conservative approximation of the directional authority.
 - The RCS rule reports off-axis torque and net force without cancelling them, and the net force is not converted to a velocity change.
 - The momentum to dump is a full usable wheel, not the accumulated disturbance of `aocs.rw_unloading`.
+- A joint does not change this analysis: the RCS torque arms use the written-pose centre of mass. A larger arm gives more control torque, so there is no single conservative centre of mass to take from the range.
 
 ### Verification and source
 

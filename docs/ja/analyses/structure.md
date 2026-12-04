@@ -91,7 +91,7 @@ M_i &= N_i m_i,\qquad M=\sum_i M_i,\qquad
 | `summary` | kg, m, kg·m², 1 | 総質量、重心、テンソル、主慣性モーメントと主軸 |
 | `items` | kg, 1, kg·m² | 部品群の質量、全体に占める割合、機体の重心まわりの寄与 |
 | `checks` | kg または 1 | 該当する質量と位置の検査 |
-| `joint_sweeps[]` | m, kg·m², rad, 1 | 質量が載った関節ごとに、範囲（`travel_min`、`travel_max`）、`samples`、`angle_step`、`center_of_mass`・`inertia_diagonal`・`principal_moments` の範囲（`min`、`max`、`min_angle`、`max_angle`）、`principal_change`（3 つの主慣性モーメントの（最大 − 最小）÷ 書かれた姿勢の値の最大）。関節を持つ部品がなければ出力に出ません |
+| `joint_sweeps[]` | m, kg·m², rad, 1 | 質量が載った関節ごとに、範囲（`travel_min`、`travel_max`）、`samples`、`angle_step`、`center_of_mass`・`inertia_diagonal`・`principal_moments` の範囲（`min`、`max`、`min_angle`、`max_angle`）、`principal_change`（3 つの主慣性モーメントの（最大 − 最小）÷ 書かれた姿勢の値の最大）、`largest_principal_spread`（最大と最小の主慣性モーメントの差が最大の標本。`spread`、その `angle`、その慣性テンソル `inertia`。書かれた姿勢も候補）。関節を持つ部品がなければ出力に出ません |
 
 ### 検査と判定
 
@@ -130,11 +130,11 @@ M_i &= N_i m_i,\qquad M=\sum_i M_i,\qquad
 - 箱の寸法からは質量分布の不均一、内部の空洞、部品の重心の偏りは分かりません。
 - 同じ点に重ねて表した員数分は、実際の間隔を省いています。
 - 慣性乗積は箱に対しては厳密ですが、結果の精度は各箱の配置の精度までです。
-- 範囲は、部品の原点を通る 1 つの軸まわりに回る剛体について、上の刻みの誤差を含みます。複数の関節は 1 つずつ走査し、組み合わせません。`fixed` の関節は適用せず、見出しも範囲も書かれた姿勢を使います。姿勢系の解析（スルー時間、ホイールの選定、重力傾斜とスラスタのトルク）は、範囲ではなく見出しの慣性と重心を使います。
+- 範囲は、部品の原点を通る 1 つの軸まわりに回る剛体について、上の刻みの誤差を含みます。複数の関節は 1 つずつ走査し、組み合わせません。`fixed` の関節は適用せず、見出しも範囲も書かれた姿勢を使います。姿勢系の解析は、見出しではなくこの範囲から最悪の値を取ります（[aocs.md](aocs.md)）。
 
 ### 検証とソース
 
-`mass_properties.rs` のテストが、手計算の結果と比べています。対象は単一の箱、2 つの質点（平行軸の定理）、0 でない慣性乗積、軸を入れ替える回転した箱、回転した棒の主軸、員数の掛け算と質量検査です。`mass_properties/joint_sweep/tests.rs` は、上の駆動機構の上のパネルの手計算、取り付いた部品、書いた範囲、関節のない設計（新しい項目がなく、`summary` が同じ）、複数の関節の注意、刻みの誤差を 0.05° の走査と比べます。実装は[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)、[射影](../../../crates/app/projection/src/mass_geometry.rs)、[対称行列の固有値分解](../../../crates/lib/astro/src/math/eigen.rs)です。
+`mass_properties.rs` のテストが、手計算の結果と比べています。対象は単一の箱、2 つの質点（平行軸の定理）、0 でない慣性乗積、軸を入れ替える回転した箱、回転した棒の主軸、員数の掛け算と質量検査です。`mass_properties/joint_sweep/tests.rs` は、上の駆動機構の上のパネルの手計算、取り付いた部品、書いた範囲、関節のない設計（新しい項目がなく、`summary` が同じ）、複数の関節の注意、刻みの誤差を 0.05° の走査と比べます。`mass_properties/attitude/tests.rs` は、姿勢の解析が範囲から取る値（aocs.md）を同じ手計算の値で確かめます。実装は[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)、[射影](../../../crates/app/projection/src/mass_geometry.rs)、[対称行列の固有値分解](../../../crates/lib/astro/src/math/eigen.rs)です。
 
 ## structure.external_geometry 外形
 

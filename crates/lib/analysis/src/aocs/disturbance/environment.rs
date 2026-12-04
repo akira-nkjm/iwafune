@@ -75,6 +75,7 @@ mod tests {
             atmosphere: Default::default(),
             density_scale: None,
             thrust: None,
+            joint_envelope: None,
         }
     }
 

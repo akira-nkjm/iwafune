@@ -14,6 +14,7 @@ use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict, ensure_positive,
     quantity_text, ratio_margin,
 };
+use crate::structure::mass_properties::attitude::{AttitudeJointNotes, inertia_check};
 use sat_astro::math::{Mat3, Vec3};
 use sat_units::typed::{
     Angle, AngularMomentum, AngularVelocity, Fraction, MomentOfInertia, Qty, Time, Torque,
@@ -43,6 +44,11 @@ pub struct SlewTimeInput {
     /// 姿勢変更の時間の要求上限（省略時は判定しない）
     #[serde(default)]
     pub required_time: Option<Qty<Time>>,
+    /// `inertia` が関節の可動範囲の最悪値であることの記録（関節が無ければ空。判定文の元。
+    /// 値の求め方は [`crate::structure::mass_properties::attitude`]）
+    #[serde(default, skip_serializing_if = "AttitudeJointNotes::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<AttitudeJointNotes>"))]
+    pub joint_notes: AttitudeJointNotes,
 }
 
 /// 角速度の形。**表示名は持たない**（service の語彙が引く）。
@@ -157,7 +163,8 @@ impl Analysis for SlewTime {
             .max_by(|a, b| a.time.value().total_cmp(&b.time.value()))
             .cloned()
             .ok_or_else(|| AnalysisError::InvalidInput("No axes to evaluate".to_owned()))?;
-        let checks = verdicts(input.required_time, &worst);
+        let mut checks = verdicts(input.required_time, &worst);
+        checks.extend(inertia_check(&input.joint_notes));
         Ok(SlewTimeOutput {
             angle: input.angle,
             usable_momentum_fraction: usable,

@@ -98,6 +98,20 @@ H_\mathrm{cap}(\hat{\mathbf d})=\min_{i:\,|q_i|>10^{-15}}\frac{h_i}{|q_i|}.\tag{
 
 $h_i$ の代わりに $\tau_{\max,i}$ を使った同じ関数で、ある方向に出せるトルクも求められます。直交 3 台で $h_i=0.016$ N·m·s のとき、方向 $(1,1,1)/\sqrt3$ では $q_i=1/\sqrt3$ で、$H_\mathrm{cap}=0.016\sqrt3$ N·m·s です（`wheels.rs` の単体テスト）。
 
+### 姿勢の解析が関節の可動範囲から取る値
+
+`[joint]` を持つ部品は動くので、慣性と重心も動きます。`structure.mass_properties` は関節ごとの可動範囲にわたる範囲を報告します（[structure.md](structure.md)）。姿勢の解析は、これらの量に書かれた姿勢の値を使わず、その範囲から結果が大きくなる側、遅くなる側の値を使います。選び方は 1 か所にあります（`sat_analysis::structure::mass_properties::attitude`）。
+
+| 使う解析 | 量 | 取る値 | 保守側である理由 |
+|---|---|---|---|
+| `aocs.slew_time` | 機体の $X$、$Y$、$Z$ まわりの慣性モーメント | 軸ごとに、可動範囲での $\mathbf J$ の対角成分の最大 | 姿勢変更の時間は $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$ とともに増えます。解析は機体の 3 軸を評価します |
+| 重力傾斜トルク（`aocs.rw_unloading`） | 慣性テンソル | $\lambda_3-\lambda_1$ が最大になる標本のテンソル | トルク (6) は主慣性モーメントの差に比例します |
+| 空力・太陽光圧のトルク、推力誤差（`aocs.rw_unloading`） | 重心 | 重心の箱（可動範囲での軸ごとの最小と最大。書かれた姿勢を含む）の頂点のうち、トルクが最大になる点 | トルクは腕に線形なので、最大は頂点で出ます。面では、腕は書かれた姿勢の重心からの書かれたずれで、圧力中心は機体に固定なので $\mathbf l+(\mathbf r_{\mathrm{cm},0}-\mathbf r_{\mathrm{cm}})$ になり、$\hat{\mathbf f}$ を力の向きとして $\lVert\mathbf l\times\hat{\mathbf f}\rVert$ が最大の頂点を取ります。推力誤差では $\lVert\sum f_i(\mathbf r_i-\mathbf r_{\mathrm{cm}})\times\mathbf F_i\rVert$ が最大の頂点を取ります |
+
+結果には情報の判定が付きます（姿勢変更の時間は `joint_envelope_inertia`、アンロードの頻度は `joint_envelope_gravity_gradient` と `joint_envelope_arm`）。関節、可動範囲での最悪値を使ったこと、それが出る角度、書かれた姿勢の値を示します。値は書かれた姿勢の値より大きいときだけ取ります。範囲が何も変えないときは、そう述べます。関節の無い設計や `fixed` の関節だけの設計は、判定が付かず、数値も従来のままです。複数の関節は 1 つずつ走査し、そのうち最悪のものを使います。組み合わせた極値は探しません（判定 `joint_envelope_combined` がそう述べます）。包絡は 5° 以下の刻みの格子で求めるので、サンプルの極値は真の極値よりわずかに小さいことがあります（刻みの誤差は [structure.md](structure.md)）。`aocs.unload_time` と `aocs.rw_unloading` の RCS の部分は、書かれた姿勢の重心のままです（それぞれの限界を参照）。
+
+**駆動機構の上のパネル。** [structure.md](structure.md) の本体とパネルの設計（駆動機構の上のパネル）に、デモのホイール（$H=0.008$ N·m·s、$\tau=0.001$ N·m）と 90° の姿勢変更を当てます。$X$ まわりの慣性モーメントは、書かれた姿勢で $0.088333$ kg·m²、$\theta=\pm90°$ で $3.705$ kg·m² です。$Y$ まわりは書かれた姿勢の $3.6675$ が最大で、$Z$ まわりは $3.740833$ です。$X$ の 2 つの値はどちらも台形です（$H^2/(J\tau)=0.72$ と $0.017$ rad で、$\pi/2$ より小さい）。$T=\theta J/H+H/\tau$ は、書かれた姿勢で $25.344$ s、包絡で $735.475$ s です。主慣性モーメントの差は、$\theta=0$ で $3.740833-0.088333=3.6525$ kg·m²、$\pm90°$ で $3.740833-0.050833=3.69$ kg·m² と最大なので、重力傾斜のテンソルは $\operatorname{diag}(3.705,0.050833,3.740833)$ です。重心は半径 0.2 m の円の上を動くので、箱は $x,y\in[-0.2,0.2]$ m です。
+
 ## aocs.sensor_fov センサの視野と禁止角
 
 ### 何に答えるか
@@ -201,11 +215,11 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 回転角 | $\theta$ | rad | `analysis.aocs.slew_angle`（180° 以下） | 必須 |
-| 慣性テンソル | $\mathbf I$ | kg·m² | 有効な形態の部品の質量特性 | 必須 |
+| 慣性テンソル | $\mathbf I$ | kg·m² | 有効な形態の部品の質量特性。関節があるときは、対角成分は関節の可動範囲での最大（[共通の前提](#姿勢の解析が関節の可動範囲から取る値)） | 必須 |
 | ホイール | $h_i$、$\tau_{\max,i}$ | N·m·s、N·m | ホイールの属性と `usable_momentum_fraction` | ホイールの値は必須、割合は 0.8 |
 | 時間の上限 | $T_\mathrm{req}$ | s | `verify.analysis = "aocs.slew_time"`、`verify.check = "slew_time"`、`at_most` の要求 | なければ判定しない |
 
-慣性テンソルは、部品の `size` と質量を持つ一様な直方体の慣性（対角は $m(b^2+c^2)/12$）を機体座標へ回し、平行軸の定理で重心まわりへ移して、部品について足したものです。`size` のない部品は質点で、部品の原点を箱の中心かつ部品の重心とします。設計の射影は機体の $X$、$Y$、$Z$ を評価します。
+慣性テンソルは、部品の `size` と質量を持つ一様な直方体の慣性（対角は $m(b^2+c^2)/12$）を機体座標へ回し、平行軸の定理で重心まわりへ移して、部品について足したものです。`size` のない部品は質点で、部品の原点を箱の中心かつ部品の重心とします。設計の射影は機体の $X$、$Y$、$Z$ を評価するので、機体の各軸まわりの慣性モーメントが要り、関節があるときはそれぞれ可動範囲での最大を取ります。
 
 ### 式
 
@@ -241,8 +255,9 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 | 判定 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
 | `slew_time` | $T_\mathrm{req}/T-1$（最も遅い軸） | $T>T_\mathrm{req}$ | なし |
+| `joint_envelope_inertia`（関節のある設計） | — | —（情報） | なし |
 
-この判定は、設計に `slew_time` へ結びつけた `at_most` の要求があるときだけ出ます。
+`slew_time` は、設計に `slew_time` へ結びつけた `at_most` の要求があるときだけ出ます。`joint_envelope_inertia` は、慣性モーメントが大きくなった軸ごとに、関節、最大が出る角度、書かれた姿勢での値を示します。複数の関節を走査したときは `joint_envelope_combined` も加わります。
 
 ### 計算例
 
@@ -263,10 +278,11 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 - 両端で角速度が 0、軸が固定という前提です。軸間のジャイロ結合、軸をまたぐトルク、擾乱、ホイールの摩擦とトルクの立ち上がり、整定時間は含みません。
 - 主軸でない軸まわりの姿勢変更は $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$ だけを使います。
 - ホイールは始めに空とします。
+- 関節があるときは、機体の各軸まわりの慣性モーメントを、その関節の可動範囲での最大にするので、その軸の姿勢変更の時間は上限側です。軸ごとに角度が異なり、複数の関節は 1 つずつ走査します（組み合わせた極値は探しません）。
 
 ### 検証とソース
 
-`aocs/slew_time/tests.rs` が台形の場合の手計算（$J=0.1$ で 27.635 s）、三角形の場合の手計算（8.3554 s）、$\theta=H^2/(J\tau)$ での接続を確かめます。主なソースは[解析](../../../crates/lib/analysis/src/aocs/slew_time.rs)、[ホイール](../../../crates/lib/analysis/src/aocs/wheels.rs)、[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)です。
+`aocs/slew_time/tests.rs` が台形の場合の手計算（$J=0.1$ で 27.635 s）、三角形の場合の手計算（8.3554 s）、$\theta=H^2/(J\tau)$ での接続を確かめます。`structure/mass_properties/attitude/tests.rs` が関節のある場合の手計算を確かめます（共通の前提）。主なソースは[解析](../../../crates/lib/analysis/src/aocs/slew_time.rs)、[ホイール](../../../crates/lib/analysis/src/aocs/wheels.rs)、[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)です。
 
 ## aocs.rw_unloading RW アンロードの頻度
 
@@ -286,10 +302,10 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| 軌道、姿勢則、慣性 | $\mathbf I$ | kg·m² | 有効な軌道、ケースのモードの姿勢則、質量特性 | 必須 |
+| 軌道、姿勢則、慣性 | $\mathbf I$ | kg·m² | 有効な軌道、ケースのモードの姿勢則、質量特性。関節があるときは、可動範囲で主慣性モーメントの差が最大になる姿勢のテンソル（[共通の前提](#姿勢の解析が関節の可動範囲から取る値)） | 必須 |
 | ホイール、使える割合 | $h_i$、$\tau_{\max,i}$、$\kappa$ | N·m·s、N·m、1 | 共通の前提を参照 | ホイールは必須、$\kappa=0.8$ |
 | 抗力、反射の係数 | $C_\mathrm D$、$C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`、`srp_coefficient` | なければ項を省く |
-| 面積、圧力中心のずれ | $A_\mathrm D$、$A_\mathrm R$、$\mathbf l_\mathrm D$、$\mathbf l_\mathrm R$ | m²、m | `analysis.aocs.aero_area`、`srp_area`、`cp_offset_aero`、`cp_offset_srp`（機体座標） | サンプルごとに部品の箱から |
+| 面積、圧力中心のずれ | $A_\mathrm D$、$A_\mathrm R$、$\mathbf l_\mathrm D$、$\mathbf l_\mathrm R$ | m²、m | `analysis.aocs.aero_area`、`srp_area`、`cp_offset_aero`、`cp_offset_srp`（機体座標。書かれた姿勢の重心からのずれ）。関節があるときは、可動範囲で最悪の重心で腕を取ります | サンプルごとに部品の箱から |
 | 残留ダイポール | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole`（機体座標） | 0 |
 | スラスタ | $f_i$、$\mathbf r_i$、$\mathbf F_i$ | 1、m、N | 役割 `thruster` の部品、配置、状態 `on` の時間の割合 | なし |
 
@@ -357,6 +373,9 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 | `unload_interval`（ライブラリの要求） | 間隔/要求 − 1 | 要求を下回る | なし |
 | `environment_models`（地球以外） | — | — | 大気や磁場がありモデルがない（火星、木星） |
 | `rcs_direction` | — | アンロードできない方向があります。その方向を示し、推薬量と $\Delta v$ の見積もりは省きます | なし |
+| `joint_envelope_gravity_gradient`、`joint_envelope_arm`（関節のある設計） | — | —（情報） | なし |
+
+2 つの情報の判定は、使った関節と角度と値を、書かれた姿勢の値と並べて示します。複数の関節を走査したときは `joint_envelope_combined` も加わります。
 
 ### 計算例
 
@@ -379,6 +398,7 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 - 永年成分の増加率は、角運動量 0 から始めた代表の周回から外挿したものです。
 - 大気は太陽活動に依存しないので、抗力トルクは大きく外れることがあります。太陽光圧は係数 1 つで、磁場モデルは中心ダイポールです。
 - 箱の影絵は面の近似です。
+- 関節があるときの空力・太陽光圧・推力誤差の腕は、走査した範囲の重心の箱（共通の前提）で取ります。重心が実際にたどる経路より広い箱です。箱の影絵とスラスタの位置は書かれた姿勢のままなので、動く部品の上のスラスタや面は動かしません。
 
 ### 検証とソース
 
@@ -458,6 +478,7 @@ m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}
 - 平均磁場の近似は、軌道に沿ったアンロードの配分をしません。$\eta$ は 1 つの数で、磁場の向きから計算していません。最も弱い軸のダイポールは、方向ごとの制御能力の保守的な近似です。
 - RCS の規則は、軸外のトルクと正味の力を打ち消さずに報告し、正味の力は速度の変化に換算しません。
 - 捨てる角運動量は使える容量いっぱいのホイール 1 台分で、`aocs.rw_unloading` の蓄積した擾乱ではありません。
+- 関節はこの解析を変えません。RCS のトルクの腕は書かれた姿勢の重心を使います。腕が長いほど制御トルクが大きくなるので、可動範囲から取れる保守側の重心が 1 つに決まらないためです。
 
 ### 検証とソース
 

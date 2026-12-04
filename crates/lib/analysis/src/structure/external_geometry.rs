@@ -49,7 +49,8 @@ pub enum BodyAxis {
 }
 
 impl BodyAxis {
-    const ALL: [Self; 3] = [Self::X, Self::Y, Self::Z];
+    /// 3 軸（x, y, z の順）。
+    pub const ALL: [Self; 3] = [Self::X, Self::Y, Self::Z];
 
     fn direction(self) -> Vec3 {
         match self {

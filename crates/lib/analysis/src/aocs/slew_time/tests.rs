@@ -21,6 +21,7 @@ fn input(angle_deg: f64) -> SlewTimeInput {
         angle: Qty::from_raw(angle_deg.to_radians()),
         axis: None,
         required_time: None,
+        joint_notes: Default::default(),
     }
 }
 
