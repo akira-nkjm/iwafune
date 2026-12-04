@@ -43,7 +43,7 @@ export function AttrTable({
             label={attrLabel(defs, id)}
             source={<OriginBadge origin={origin} source={v?.source} evidence={v?.evidence} />}
             action={
-              origin === "override" ? (
+              origin === "override" && !disabled ? (
                 <ResetButton title={t.resetTitle} onClick={() => edit.unset(id)} />
               ) : null
             }
