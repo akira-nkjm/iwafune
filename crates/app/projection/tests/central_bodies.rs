@@ -2,11 +2,13 @@
 //! 熱（定常・非定常）と β・蝕の季節解析が月の環境の値で動くこと。既定値の無い天体（火星）は環境の値を不足入力にする。
 
 use fune_model::Design;
-use fune_model::design::CentralBodyKind;
+use fune_model::design::{CentralBodyKind, PropagatorKind};
 use fune_model::value::Quantity;
-use fune_projection::{Context, aocs, orbit, power, thermal};
+use fune_projection::{Context, aocs, comm, orbit, power, thermal};
 use sat_analysis::aocs::unload_time::{MtqFieldGap, MtqFieldReason};
 use sat_analysis::aocs::{RwUnloading, UnloadTime};
+use sat_analysis::comm::link_budget::LinkDistanceModel;
+use sat_analysis::comm::{DataThroughput, LinkBudget};
 use sat_analysis::orbit::EclipseSeason;
 use sat_analysis::spec::{Analysis, Verdict};
 use sat_analysis::thermal::{ThermalSteady, ThermalTransient};
@@ -38,6 +40,54 @@ fn about(body: CentralBodyKind) -> Design {
         c.planet_ir = None;
     }
     d
+}
+
+/// パスの探索をケースの元期・β で変えても、月周回の成立判定は回線バジェットと同じ期間と距離で行う。
+#[test]
+fn lunar_throughput_uses_the_link_budget_range_and_margin() {
+    let mut design = about(CentralBodyKind::Moon);
+    design.conditions.orbit.as_mut().unwrap().propagator = Some(PropagatorKind::Kepler);
+    design
+        .requirements
+        .get_mut("R_MISSION")
+        .unwrap()
+        .constraint
+        .value = Some(Quantity::new(2.0, "d"));
+    design.cases.get_mut("hot_imaging").unwrap().epoch = Some("2027-04-02T00:00:00Z".to_owned());
+    design.analysis.comm.as_mut().unwrap().data_downlink = Some("s_down".to_owned());
+
+    for (min_elevation, model) in [
+        (10.0, LinkDistanceModel::StationToBody),
+        (90.0, LinkDistanceModel::EarthToBody),
+    ] {
+        let station = design.analysis.comm.as_ref().unwrap().stations[0].clone();
+        design
+            .conditions
+            .ground
+            .get_mut(&station)
+            .unwrap()
+            .min_elevation = Some(Quantity::new(min_elevation, "deg"));
+        let resolved = fune_model::resolve(&design);
+        let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+        let budget = LinkBudget::run(&comm::link_budget(&ctx).unwrap()).unwrap();
+        let input = comm::data_throughput(&ctx).unwrap();
+        assert_ne!(
+            input.sampling.orbit.epoch(),
+            input.range_orbit.as_ref().unwrap().epoch()
+        );
+        let throughput = DataThroughput::run(&input).unwrap();
+        let closure = &throughput.station_closures[0];
+        let link = budget
+            .links
+            .iter()
+            .find(|l| {
+                Some(l.name.as_str()) == input.downlink.as_deref() && l.station == closure.station
+            })
+            .unwrap();
+        assert_eq!(link.distance_model, model);
+        assert_eq!(closure.range.slant_range, Some(link.slant_range));
+        assert_eq!(closure.range.margin_db, Some(link.margin_db));
+    }
 }
 
 /// 月周回: 熱の定常・非定常が月のアルベド 0.12 と地方時で変わる赤外（夜側 ≈ 5.4 W/m²）で動き、高温のケースは

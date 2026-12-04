@@ -1197,8 +1197,7 @@ The distance used for the link depends on the central body of `conditions.orbit`
 
 `comm.visibility` and `comm.data_throughput` find passes from the real geocentric position of a spacecraft around another body (a daily pass of the Earth's rotation, above the station's `min_elevation`).
 The central body occults the spacecraft: while the line from the station to the spacecraft passes through the sphere of the body (equatorial radius), the spacecraft is not visible and the pass is cut (so a Moon or Mars orbiter has several passes a day).
-The occultation by Earth's own horizon is the elevation; atmospheric refraction and the bodies' oblateness are not modelled. `comm.data_throughput` judges the link closure at the maximum Earth distance within its one-day window (the link closes down to the horizon or never), not per elevation.
-The mission-wide worst distance is the link budget's job.
+The occultation by Earth's own horizon is the elevation; atmospheric refraction and the bodies' oblateness are not modelled. For a lunar orbit, `comm.data_throughput` evaluates closure at the same mission-span range as the link budget for that downlink and station, including its Earth-centre fallback. For other time-sampled distances, throughput uses the maximum Earth distance within its pass-search window. A station with sufficient margin keeps its visible passes.
 
 #### Power flux density at the ground (PFD)
 
