@@ -5,6 +5,7 @@ export const systemsEn: typeof systemsJa = {
   systems: {
     power: {
       budgetSunlit: "Where sunlit power goes",
+      balanceChecks: "Power balance checks",
       budgetEclipse: "Eclipse power (from battery)",
       budgetSunlitCaption:
         "Where the sunlit-average generation goes: subsystems, battery charge and surplus. One scale for all modes; click a row to select that mode.",

@@ -175,9 +175,7 @@ fn request_cases(snapshot: &Snapshot, req: &ReportRequest) -> Result<Vec<Option<
     }
     let mut out: Vec<Option<String>> = Vec::new();
     for id in &req.cases {
-        if !snapshot.design.cases.contains_key(id.as_str()) {
-            return Err(ServiceError::not_found("case", id));
-        }
+        snapshot.require_case(id)?;
         if !out.contains(&Some(id.clone())) {
             out.push(Some(id.clone()));
         }
