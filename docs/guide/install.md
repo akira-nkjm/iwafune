@@ -65,7 +65,7 @@ curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-
 
 `cargo install cargo-binstall` builds it from source and works too.
 
-Install `fune`. The command needs `git`, and puts the binary in `~/.cargo/bin`, which rustup has added to your `PATH`:
+Install `fune`. The command needs `git`, and puts the binary in `~/.cargo/bin`, which rustup has added to your `PATH`. With a Rust from another package manager, add that directory yourself (`export PATH="$HOME/.cargo/bin:$PATH"` in your shell profile) so that `cargo binstall` and `fune` are found:
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli

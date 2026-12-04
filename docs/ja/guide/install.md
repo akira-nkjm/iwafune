@@ -65,7 +65,7 @@ curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-
 
 `cargo install cargo-binstall` でソースからビルドしても構いません。
 
-`fune` を入れます。このコマンドには `git` が要ります。バイナリは `~/.cargo/bin` に置かれ、ここには rustup が `PATH` を通しています。
+`fune` を入れます。このコマンドには `git` が要ります。バイナリは `~/.cargo/bin` に置かれ、ここには rustup が `PATH` を通しています。ほかのパッケージマネージャで入れた Rust では、`cargo binstall` と `fune` が見つかるように、このディレクトリを自分で `PATH` に足します（シェルの設定ファイルに `export PATH="$HOME/.cargo/bin:$PATH"`）。
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli

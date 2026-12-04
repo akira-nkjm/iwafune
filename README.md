@@ -64,7 +64,7 @@ Its installer script fetches a prebuilt `cargo-binstall`; `cargo install cargo-b
 curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
 ```
 
-Install `fune`. This needs `git`, and puts the binary in `~/.cargo/bin`:
+Install `fune`. This needs `git`, and puts the binary in `~/.cargo/bin`. rustup adds that directory to your `PATH`; with a Rust from another package manager, add it yourself (`export PATH="$HOME/.cargo/bin:$PATH"` in your shell profile) so that `cargo binstall` and `fune` are found:
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli
