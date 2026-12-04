@@ -6,15 +6,12 @@ use crate::AstroError;
 use crate::force::ForceConfig;
 
 impl OrbitSpec {
-    /// 要素を J2 の平均要素として読み、力モデルを数値伝播する軌道にした同じ軌道（[`Propagator::NumericalMean`]）。
-    /// 力は [`ForceConfig::element_orbit_defaults`]（[`crate::force::ELEMENT_ORBIT_ZONAL_DEGREE`] 次まで。抗力・太陽輻射圧なし）。
+    /// 要素を J2 の平均要素として読み、力モデル `forces` を数値伝播する軌道にした同じ軌道（[`Propagator::NumericalMean`]）。
+    /// 力の組は呼ぶ側が [`ForceConfig::element_orbit_with_craft`]（機体の値があれば抗力・太陽輻射圧つき）で作って渡す。
     /// 平均 → 接触の換算（[`StateSpec::from_mean_elements`]）が受けない軌道（赤道面に近い・臨界傾斜角・離心率 0.5 以上など）と、
     /// 力の設定が中心天体で使えないときは、理由を `Err` で返す（呼ぶ側が J2 に戻す）。**数値伝播にするかどうかの判定はここだけ。**
-    pub fn with_numerical_mean(&self) -> Result<Self, AstroError> {
-        let forces = ForceConfig::element_orbit_defaults(
-            self.central,
-            crate::force::ELEMENT_ORBIT_ZONAL_DEGREE,
-        )?;
+    /// 元期を変えたときの平均要素の持ち越し（`Trajectory::starting_at`）は J2 の永年項だけで、抗力による高度の低下は持ち越さない。
+    pub fn with_numerical_mean(&self, forces: ForceConfig) -> Result<Self, AstroError> {
         // 換算できるかを、期間 1 s の状態ベクトルの軌道を作って確かめる（積分はしない）
         StateSpec::from_mean_elements(self, Some(forces.clone()), 1.0)?;
         let mut spec = self.clone();

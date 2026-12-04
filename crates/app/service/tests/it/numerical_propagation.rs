@@ -34,7 +34,7 @@ fn note(r: &AnalysisRunResult) -> Option<&fune_service::dto::CheckView> {
     r.checks.iter().find(|c| c.key == "orbit_propagation")
 }
 
-/// 時系列の解析は、プロパゲータと力を名指す ok の判定を持つ。
+/// 時系列の解析は、プロパゲータと力（設計の機体の値の抗力・太陽輻射圧を含む）を名指す ok の判定を持つ。
 #[test]
 fn time_series_results_name_the_propagator_and_the_forces() {
     let ws = demo();
@@ -48,7 +48,7 @@ fn time_series_results_name_the_propagator_and_the_forces() {
         assert_eq!(c.verdict, Verdict::Ok, "{id}");
         assert!(c.message_en.as_deref().is_some_and(|m| {
             m.contains("propagator = \"numerical\"")
-                && m.contains("J2 gravity, third bodies Sun and Moon")
+                && m.contains("J2 gravity, third bodies Sun and Moon, atmospheric drag, solar radiation pressure")
         }));
     }
 }
@@ -99,5 +99,39 @@ fn a_critical_inclination_falls_back_with_a_warning() {
             .as_deref()
             .is_some_and(|m| m.contains("critical inclination") && m.contains("j2")),
         "{c:?}"
+    );
+}
+
+/// 値が足りず外した力は、判定の文に理由つきで残る（黙って外さない）。月の周回は大気のモデルが無く、抗力だけが外れる。
+#[test]
+fn a_force_left_out_is_named_with_its_reason() {
+    let ws = demo();
+    let mut all = numerical();
+    all.extend(ops(json!([
+        { "op": "set_setting", "path": "conditions.orbit.central",
+          "value": { "type": "text", "value": "moon" } },
+        { "op": "set_setting", "path": "conditions.orbit.ltdn", "value": null },
+        { "op": "set_setting", "path": "conditions.orbit.sun_synchronous",
+          "value": { "type": "bool", "value": false } },
+        { "op": "set_setting", "path": "conditions.orbit.inclination",
+          "value": { "type": "quantity", "value": { "value": 80.0, "unit": "deg" } } }
+    ])));
+    let r = run(&ws, "power.orbit_generation", all);
+    assert!(r.error.is_none(), "{:?}", r.error);
+    let c = note(&r).expect("note");
+    assert_eq!(c.verdict, Verdict::Ok);
+    let en = c.message_en.as_deref().unwrap_or_default();
+    assert!(en.contains("solar radiation pressure"), "{en}");
+    assert!(
+        en.contains(
+            "atmospheric drag left out: the atmosphere model covers orbits about the Earth only"
+        ),
+        "{en}"
+    );
+    assert!(
+        c.message
+            .contains("大気抵抗（大気のモデルは地球の軌道だけ）"),
+        "{}",
+        c.message
     );
 }

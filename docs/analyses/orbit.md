@@ -64,11 +64,47 @@ The period used for sampling is the Kepler period $2\pi/n$, not that of the drif
 
 The analyses use only part of the numerical propagator:
 
-- An orbit written as elements is propagated analytically, as `kepler` or `j2` (`j2` if omitted), unless it says `propagator = "numerical"`. Then the **time-series analyses** (power, thermal, ground-station visibility and throughput, AOCS series, trapped-particle environment over a day) sample a numerically integrated trajectory. The written elements are read as $J_2$ **mean elements** and converted to the osculating state at the epoch (first-order short-period terms, `sat_astro::orbit::short_period`), then integrated with the default forces of an element orbit: $J_2$ gravity and the Sun and the Moon as third bodies. Drag and solar radiation pressure are not included, because they need spacecraft values; the analyses never add a force model on their own. The trajectory is integrated once per analysis run into a table (grid step of at most 1/100 of the period, cubic Hermite interpolation between the grid points), so a numerical run costs about the same as an analytic one.
+- An orbit written as elements is propagated analytically, as `kepler` or `j2` (`j2` if omitted), unless it says `propagator = "numerical"`. Then the **time-series analyses** (power, thermal, ground-station visibility and throughput, AOCS series, trapped-particle environment over a day) sample a numerically integrated trajectory. The written elements are read as $J_2$ **mean elements** and converted to the osculating state at the epoch (first-order short-period terms, `sat_astro::orbit::short_period`), then integrated with the forces of an element orbit: $J_2$ gravity, the Sun and the Moon as third bodies, and atmospheric drag and solar radiation pressure from the spacecraft values of the design ([forces of an element orbit](#forces-of-the-numerical-propagator-of-an-element-orbit)). The analyses never add a force model on their own. The trajectory is integrated once per analysis run into a table (grid step of at most 1/100 of the period, cubic Hermite interpolation between the grid points), so a numerical run costs about the same as an analytic one.
 - **What stays analytic.** Everything read from the written elements keeps the mean elements and the analytic model: the beta angle, the period used for sampling, the altitude and the semi-major axis, `orbit.eclipse_season`, `orbit.decay`, `orbit.sun_distance`, `orbit.geometry`, and the maneuver and orbit-history chain of the propulsion analyses. The analyses that run over a long span and read the elements say so in a check (`orbit_propagation`, "This analysis reads the orbit from its elements and propagates the written mean elements analytically…"). A case's `beta` still sets the RAAN of the mean elements before they are converted.
-- **Nothing switches silently.** Every analysis that sampled the numerical trajectory carries an `ok` check `orbit_propagation` that names the propagator and the forces. An orbit that the mean to osculating conversion rejects (near the equatorial plane, near the critical inclination, or eccentricity of 0.5 or more) falls back to `j2`: `fune check` warns (`setting.not_applied`) with the reason, and the analyses carry the same reason in a `warning` check. No analysis fails because of the request. A phase's own `[orbit]` is handled the same way.
+- **Nothing switches silently.** Every analysis that sampled the numerical trajectory carries an `ok` check `orbit_propagation` that names the propagator, the forces used and the forces left out with the reason. An orbit that the mean to osculating conversion rejects (near the equatorial plane, near the critical inclination, or eccentricity of 0.5 or more) falls back to `j2`: `fune check` warns (`setting.not_applied`) with the reason, and the analyses carry the same reason in a `warning` check. No analysis fails because of the request. A phase's own `[orbit]` is handled the same way.
 - A $J_2$ mean orbit and the numerical orbit differ by the short-period terms, about $J_2 (R/a)^2 a$ (6.3 km at 550 km), mostly radially (the orbit-averaged radius is a few kilometres larger than the mean semi-major axis). This moves the eclipse entry and exit by seconds, more at high beta where the shadow edge is crossed at a shallow angle.
-- A state orbit, a maneuver with `method = "propagated"` and `propulsion.transfer_check` use the numerical propagator with the default forces above only. In their own input the elements of `Propagator::Numerical` are read as osculating, so the same numbers would give a different orbit (an element orbit with `propagator = "numerical"` reads them as mean elements, above).
+- A state orbit, a maneuver with `method = "propagated"` and `propulsion.transfer_check` use the numerical propagator with the default forces of an orbit about its central body only (no drag, no solar radiation pressure). In their own input the elements of `Propagator::Numerical` are read as osculating, so the same numbers would give a different orbit (an element orbit with `propagator = "numerical"` reads them as mean elements, above).
+
+#### Forces of the numerical propagator of an element orbit
+
+| Force | Needs | When a value is missing |
+|---|---|---|
+| Central gravity ($J_2$) and third bodies (Sun and Moon about the Earth) | nothing | always on |
+| Atmospheric drag (Earth orbits only) | mass, drag area, $C_d$ | this force is left out |
+| Solar radiation pressure | mass, area, reflectivity coefficient $C_r$ | this force is left out |
+
+The values come from the same places as `orbit.decay`, with no second rule for any of them:
+
+- **Mass** is the total mass of the parts (the `structure.mass_properties` total).
+- **Drag area** is `drag_area` of `[decay]` in `conditions/orbit.toml` if written, else the orbit-averaged projected area of the part boxes (the rule of `orbit.decay`, `area_source`).
+- **$C_d$** is `drag_coefficient` of `analysis/aocs.toml`, else 2.2 (the default of `orbit.decay`).
+- **$C_r$** is `srp_coefficient` of `analysis/aocs.toml`, else 1.3. $C_r$ is 1 for a perfectly absorbing surface and 2 for a perfect specular reflector (Montenbruck and Gill, *Satellite Orbits*, section 3.4); 1.3 is the conventional value for a box-shaped spacecraft.
+- **Solar-pressure area** is `srp_area` of `analysis/aocs.toml` if written, else the drag area (the design has no other single area; the note does not say which, so write `srp_area` when the two differ).
+
+Drag is the cannonball model, $\mathbf{a}=-\tfrac12\rho\,C_d\,(A/m)\,|\mathbf{v}_{rel}|\,\mathbf{v}_{rel}$ with the velocity relative to the co-rotating atmosphere and the exponential atmosphere (Vallado, 4th ed., Table 8-4). The density depends on altitude only, not on solar activity; `orbit.decay` has the solar-activity conditions. The table of the model ends at 1000 km and the top layer continues above it, so no altitude limit is added (the density there is negligible). Solar radiation pressure is the cannonball model, $a=P\,C_r\,(A/m)$ with $P=S/c$ scaled to the distance from the Sun and switched off in the conical shadow of the central body. Neither is applied about a body without an atmosphere model (drag) or about the Sun (solar pressure).
+
+**Left out, never silently.** A force whose values are missing is dropped alone and the rest are applied. The `orbit_propagation` check names the forces used and the forces left out with the reason ("atmospheric drag left out: no drag area"), and `fune check` reports the same as an information (`propagation.force_left_out`), not a warning, because the design is valid.
+
+**Limits.**
+
+- The written elements stay the mean elements at the epoch. A case `epoch` moves them with the $J_2$ secular terms only; drag does not act on that step, so the altitude lost to drag between the design epoch and a distant case epoch is not carried. `orbit.decay` remains the analysis for that.
+- The long-span analyses (`orbit.eclipse_season`, `orbit.decay`, ...) stay analytic.
+- The drag is not an input of the conversion from mean to osculating elements, and the area is constant (no attitude dependence).
+
+**Worked comparison (the 6U demo, 550 km sun-synchronous orbit; `propagator` set to `numerical` on a scratch copy with `fune set conditions.orbit.propagator numerical`).** The demo has mass 5.55 kg, drag area 0.108 m² (area-to-mass ratio 0.0195 m²/kg), $C_d$ 2.2, $C_r$ 1.3, so all three forces apply. Drag decelerates the satellite by $a_d=\tfrac12\rho C_d (A/m) v^2\approx 4\times10^{-7}$ m/s² ($\rho=3.19\times10^{-13}$ kg/m³ at 550 km, $v=7.59$ km/s). A constant tangential deceleration moves the satellite along track by $\tfrac32 a_d t^2$ (the energy loss shortens the period; the direct displacement $\tfrac12 a_d t^2$ is a third of that), about 4 km after one day, or 0.6 s of eclipse timing; the oblateness of the Earth puts the orbit at a higher altitude near the poles, so the orbit average is 0.8 to 0.85 of this. The effect on the analyses is correspondingly small, while the short-period terms of the numerical orbit against the analytic $J_2$ orbit shift the eclipse by seconds:
+
+| KPI | analytic (`j2`) | numerical, gravity and third bodies | numerical, with drag and solar pressure |
+|---|---|---|---|
+| `power.orbit_generation` sunlit fraction | 78.441 % | 78.593 % | 78.592 % |
+| `power.energy_balance` orbit balance | 12.995 W | 13.013 W | 13.012 W |
+| `comm.visibility` contact per day | 1202.3 s | 1212.4 s | 1212.4 s |
+
+At 550 km and a span of an orbit to a day, drag and solar pressure change the result less than the short-period terms do. Their along-track effect grows with the square of the span and with the area-to-mass ratio, so for a lower orbit or a span of days read it against `orbit.decay`.
 
 ### Positions of the Sun, Moon and planets
 

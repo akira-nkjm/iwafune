@@ -2,6 +2,10 @@
 
 use super::{ForceConfig, GravityModel};
 
+/// 抗力・太陽輻射圧の英語名（使っている力の句と、外した力の句 [`super::LeftOutForce::describe`] が同じ名前を使う）。
+pub(super) const DRAG_NAME: &str = "atmospheric drag";
+pub(super) const SRP_NAME: &str = "solar radiation pressure";
+
 impl ForceConfig {
     /// 使っている力を並べた英語の句（例: `J2 gravity, third bodies Sun and Moon`）。使わない項（抗力・太陽輻射圧・潮汐・相対論）は
     /// 入っているときだけ足す。
@@ -18,8 +22,8 @@ impl ForceConfig {
             parts.push(format!("third bodies {}", names.join(" and ")));
         }
         for (on, name) in [
-            (self.drag.is_some(), "atmospheric drag"),
-            (self.srp.is_some(), "solar radiation pressure"),
+            (self.drag.is_some(), DRAG_NAME),
+            (self.srp.is_some(), SRP_NAME),
             (self.solid_tide, "solid Earth tides"),
             (self.relativity, "relativity"),
         ] {
