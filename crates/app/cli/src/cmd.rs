@@ -54,7 +54,7 @@ mod skill;
 mod thermal;
 mod units;
 
-use crate::args::{Cli, Command};
+use crate::args::{Cli, Command, PartCmd, PlaceArgs};
 use crate::output::Out;
 use fune_service::Workspace;
 
@@ -105,6 +105,12 @@ pub fn run(cli: &Cli, out: &Out) -> anyhow::Result<u8> {
         Command::Status => read::status(&open(g)?, out),
         Command::Check { deny_warnings } => read::check(&open(g)?, *deny_warnings, out),
         Command::Get { path, state } => read::get(&open(g)?, path, state.as_deref(), out),
+        Command::Part(PartCmd::Place(
+            p @ PlaceArgs {
+                body_pos: Some(position),
+                ..
+            },
+        )) => edit::run_body_place(&open(g)?, p, position, out),
         command => {
             let ws = open(g)?;
             if let Some(code) = read_more(command, &ws, out)? {

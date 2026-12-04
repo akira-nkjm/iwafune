@@ -331,6 +331,8 @@ The other collections of records are written the same way: `<COLLECTION>.<ID>.<f
 | `fune catalog set <ITEM> <PATH> <VALUE>` | Write an attribute or a field: `mass`, `power.on`, `label`, `manufacturer`, `maturity` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | Remove a value, remove an item (refused while a part uses it), rename it, or move it to another directory of the catalog |
 
+`--body-pos` takes a length unit such as `mm` and defaults to metres if the unit is omitted. If the design changes between calculating the position and saving it, the command exits with code 3.
+
 The thermal analyses report `joint_pose` to identify which external inputs follow the joint and which thermal couplings and geometry use the written pose.
 
 An example. Add a part and see which files change:
