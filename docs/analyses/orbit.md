@@ -393,7 +393,9 @@ The `decay` keys are in `conditions/orbit.toml`. $Y=31557600$ s is a Julian year
 Drag shrinks the orbit. The model follows the semi-major axis $a$ through the loss of orbital energy, $\dot a=2a^2(\mathbf v\cdot\mathbf a_\mathrm D)/\mu$, averaged over one two-body revolution sampled at 12 points, and that revolution is averaged again over three phases of the Earth's rotation (see below). The velocity $\mathbf v$ is inertial, while the drag acceleration $\mathbf a_\mathrm D$ uses the velocity relative to the atmosphere, which rotates with the Earth (King-Hele's $\dot a=-\rho\sqrt{\mu a}/\mathcal B$ for a non-rotating, constant-density atmosphere).
 Eccentricity, argument of perigee, inclination and the drag area are held fixed, and $\Omega$ drifts at the $J_2$ rate of (1). The model is for near-circular Earth orbits roughly 180–1,000 km high.
 
-The density comes from NRLMSISE-00 with the 10.7 cm flux $F_{10.7}$, its 81-day average $\bar F_{10.7}$ (sfu) and the Ap index. The always-run presets are the ECSS-E-ST-10-04C table 6-3 values $(F_{10.7},\bar F_{10.7},\mathrm{Ap})=(65,65,0)$, $(140,140,15)$, $(250,250,45)$ for low, moderate and high activity. With the data set `space_weather` installed (`fune data fetch space_weather`), a fourth condition `dated` looks the values up every 27 days.
+The density comes from NRLMSISE-00 with the 10.7 cm flux $F_{10.7}$, its 81-day average $\bar F_{10.7}$ (sfu) and the Ap index. The always-run presets are the ECSS-E-ST-10-04C table 6-3 values $(F_{10.7},\bar F_{10.7},\mathrm{Ap})=(65,65,0)$, $(140,140,15)$, $(250,250,45)$ for low, moderate and high activity.
+
+With the data set `space_weather` installed (`fune data fetch space_weather`), the `dated` condition uses samples every 27 days from the effective orbit epoch through $\max(T_\mathrm{span},T_\mathrm{hold})$, including the end of that interval. The series is generated after any input patch. A patch that supplies `dated_weather` uses that series, and `dated_weather: null` disables the dated condition.
 
 ![Altitude decay and re-entry](../assets/figures/orbit-decay.svg)
 
@@ -432,7 +434,10 @@ Results are given per condition (`low`, `moderate`, `high`, and `dated` if avail
 | `lifetime`, `reentry_epoch` | s, date | Time and date at which the perigee reaches $h_\mathrm{entry}$, absent if not within the span |
 | `decay_per_day`, `initial_decay_rate` | m, m/s | Initial altitude loss per day and the rate $-\dot a$ at the epoch |
 | `station_keeping` | m/s, s | Annual and total delta-v, burn count, interval, delta-v per burn, propellant life |
+| `weather_sources` | — | Dated series sample counts by source for F10.7 and Ap, with the first use of forecasts and presets |
 | Other outputs | | `decay_first_year`, `final_altitude`, `initial_density`, `series`, `used` (see `fune analyze orbit.decay --json`) |
+
+The analysis response includes `space_weather` when the run uses the series generated from the installed table.
 
 ### Checks and verdicts
 

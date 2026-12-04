@@ -107,9 +107,15 @@ pub struct OrbitDecayInput {
 }
 
 impl OrbitDecayInput {
-    /// 積分の期間の上限 [s]（書かれていなければ既定値）。日付で引く列の長さにも使う。
+    /// 軌道寿命の積分期間の上限 [s]（書かれていなければ既定値）。
     pub fn span_s(&self) -> f64 {
         self.span.map_or(DEFAULT_SPAN_S, |q| q.value())
+    }
+
+    /// 軌道維持の積算期間 [s]（ミッション期間が無ければ既定値）。
+    pub fn station_keeping_span_s(&self) -> f64 {
+        self.mission_duration
+            .map_or(DEFAULT_STATION_KEEPING_SPAN_S, |q| q.value())
     }
 }
 
@@ -197,9 +203,7 @@ fn used_values(input: &OrbitDecayInput) -> Result<(DecayUsed, Option<Vec<String>
     let span = input.span_s();
     ensure_positive("Integration span", span)?;
     let reentry = reentry_altitude(input)?;
-    let station_keeping_span = input
-        .mission_duration
-        .map_or(DEFAULT_STATION_KEEPING_SPAN_S, |q| q.value());
+    let station_keeping_span = input.station_keeping_span_s();
     ensure_positive("Mission duration", station_keeping_span)?;
     if let Some(b) = input.band {
         ensure_positive("Station-keeping altitude band", b.value())?;

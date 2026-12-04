@@ -14,7 +14,7 @@ use crate::units::quantity_auto;
 use crate::workspace::{Snapshot, Workspace};
 use fune_model::design::{Allocation, AnalysisSystem, Design, NodeRef};
 use fune_model::id::Id;
-use fune_model::value::units::to_si;
+use fune_model::path::SettingPath;
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
 use sat_analysis::spec::Verdict;
@@ -201,10 +201,6 @@ fn mass_items(ctx: &Context<'_>) -> Vec<BudgetItem> {
     fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new())
 }
 
-fn si(x: &fune_model::value::Quantity) -> Option<f64> {
-    to_si(x.value, &x.unit).ok()
-}
-
 /// 配分の上限（SI。**上限は要求が持つ**: `verify.budget` がこの種類の要求のうち最も厳しいもの。`Design::budget_limit`）と
 /// システム余裕（比。配分が無ければ 0）。
 pub(crate) fn allocated(design: &Design, kind: BudgetKind) -> (Option<f64>, f64) {
@@ -224,12 +220,9 @@ fn verdict(r: &BudgetRollup) -> Verdict {
 }
 
 /// 配分の行（配分のキーの順、そのあとに配分の無い行、最後に「その他」）。行ごとの判定も `budget_rollup` で行う。
-fn rows(
-    design: &Design,
-    alloc: Option<&Allocation>,
-    items: &[BudgetItem],
-    dim: &str,
-) -> Result<Vec<BudgetRow>> {
+fn rows(design: &Design, kind: BudgetKind, items: &[BudgetItem]) -> Result<Vec<BudgetRow>> {
+    let alloc = design.budget.allocation.get(kind);
+    let dim = kind.dimension();
     let q = |v: f64| quantity_auto(v, dim);
     let placed: Vec<(Option<String>, &BudgetItem)> = items
         .iter()
@@ -251,10 +244,18 @@ fn rows(
             .filter(|(k, _)| *k == key)
             .map(|(_, i)| (*i).clone())
             .collect();
-        let allocated = key
+        let written = key
             .as_ref()
-            .and_then(|k| alloc.and_then(|a| a.alloc.get(k)))
-            .and_then(si);
+            .zip(alloc)
+            .and_then(|(node, a)| a.alloc.get(node).map(|q| (node, q)));
+        let allocated = written
+            .map(|(node, q)| {
+                q.si_as(dim).map_err(|e| {
+                    let path = SettingPath::budget(&[kind.as_str(), "alloc", node]);
+                    ServiceError::InvalidInput(format!("{path}: {e}"))
+                })
+            })
+            .transpose()?;
         let r = rollup(&group, allocated, 0.0)?;
         out.push(BudgetRow {
             label: key.as_ref().map(|k| {
@@ -337,12 +338,7 @@ fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted) -> Result<
     let dim = view.kind.dimension();
     let q = |v: f64| quantity_auto(v, dim);
     let (limit, system_margin) = allocated(design, view.kind);
-    view.rows = rows(
-        design,
-        design.budget.allocation.get(view.kind),
-        &counted.items,
-        dim,
-    )?;
+    view.rows = rows(design, view.kind, &counted.items)?;
     if view.kind == BudgetKind::Mass
         && let Some(item) = harness::allowance(design, &counted.items)?
     {

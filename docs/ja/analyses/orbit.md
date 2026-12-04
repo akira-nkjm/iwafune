@@ -393,7 +393,9 @@ $|\beta|\ge\arcsin(R/a)$ では 0 です。高度 550 km の軌道では、円�
 抗力が軌道を縮めます。モデルは軌道エネルギーの損失を通して軌道長半径 $a$ を追跡し、$\dot a=2a^2(\mathbf v\cdot\mathbf a_\mathrm D)/\mu$ を、1 周を 12 点でサンプル化した二体軌道で平均し、その 1 周の平均を地球の自転の位相 3 点でさらに平均します（下記）。$\mathbf v$ は慣性速度で、抗力加速度 $\mathbf a_\mathrm D$ は地球とともに回る大気に対する相対速度で求めます（大気が回転せず密度が一定なら King-Hele の $\dot a=-\rho\sqrt{\mu a}/\mathcal B$ です）。
 離心率、近地点引数、軌道傾斜角、抗力面積は固定し、$\Omega$ は式 (1) の $J_2$ の変化率で動かします。モデルが対象とするのは、高度およそ 180 km から 1,000 km の地球の近円軌道です。
 
-密度は NRLMSISE-00 から、10.7 cm 太陽電波フラックス $F_{10.7}$、その 81 日平均 $\bar F_{10.7}$（sfu）、Ap 指数で求めます。常に計算するプリセットは ECSS-E-ST-10-04C の表 6-3 の値で、低・中・高活動の $(F_{10.7},\bar F_{10.7},\mathrm{Ap})$ は $(65,65,0)$、$(140,140,15)$、$(250,250,45)$ です。データセット `space_weather`（`fune data fetch space_weather`）が導入済みなら、4 つ目の条件 `dated` が 27 日ごとに値を引きます。
+密度は NRLMSISE-00 から、10.7 cm 太陽電波フラックス $F_{10.7}$、その 81 日平均 $\bar F_{10.7}$（sfu）、Ap 指数で求めます。常に計算するプリセットは ECSS-E-ST-10-04C の表 6-3 の値で、低・中・高活動の $(F_{10.7},\bar F_{10.7},\mathrm{Ap})$ は $(65,65,0)$、$(140,140,15)$、$(250,250,45)$ です。
+
+データセット `space_weather`（`fune data fetch space_weather`）が導入済みなら、日付別の条件 `dated` では入力の上書きを適用した後の軌道の元期から $\max(T_\mathrm{span},T_\mathrm{hold})$ まで、27 日ごとと期間の末尾のサンプルを使います。上書きで `dated_weather` を指定するとその列を使い、`null` を指定すると日付別の条件を省きます。
 
 ![高度低下と再突入](../../assets/figures/orbit-decay.svg)
 
@@ -432,7 +434,10 @@ T_\mathrm{hold,life}=\frac{\Delta v_\mathrm{avail}}{\Delta v_\mathrm{yr}}\,Y\tag
 | `lifetime`, `reentry_epoch` | s, date | 近地点が $h_\mathrm{entry}$ に達する時間と日付。期間内に達しなければ出力なし |
 | `decay_per_day`, `initial_decay_rate` | m, m/s | 元期の 1 日あたりの高度低下と、元期の変化率 $-\dot a$ |
 | `station_keeping` | m/s, s | 年間 ΔV と合計 ΔV、引き上げの回数と間隔、1 回あたりの ΔV、推薬寿命 |
+| `weather_sources` | — | 日付別の列に含まれる F10.7 と Ap の出どころごとのサンプル数と、予測値や既定値を最初に使った時刻 |
 | その他の出力 | | `decay_first_year`、`final_altitude`、`initial_density`、`series`、`used`（`fune analyze orbit.decay --json` を参照） |
+
+導入した表から作った列を使った解析結果には、表の版 `space_weather` が含まれます。
 
 ### 検査と判定
 

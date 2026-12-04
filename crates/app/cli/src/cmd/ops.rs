@@ -22,10 +22,6 @@ fn one<'a>(built: Option<(Op, &'a EditOpts)>) -> Option<Edit<'a>> {
 /// 編集のコマンドなら Op の列を作る（読み取りのコマンドなら None）。
 pub fn edit_of<'a>(ws: &Workspace, command: &'a Command) -> anyhow::Result<Option<Edit<'a>>> {
     Ok(match command {
-        Command::Part(crate::args::PartCmd::Place(p)) if p.body_pos.is_some() => Some(Edit {
-            ops: vec![body_place_op(ws, p)?],
-            opts: &p.edit,
-        }),
         Command::Part(c) => one(nouns::part(c)?),
         Command::Mode(c) => one(nouns::mode(c)?),
         Command::Sequence(c) => one(nouns::sequence(c)?),
@@ -152,23 +148,4 @@ pub fn ops_from_file(file: &std::path::Path) -> anyhow::Result<Vec<Op>> {
     };
     serde_json::from_str(&text)
         .map_err(|e| anyhow::anyhow!("{}: cannot read as an array of Ops: {e}", file.display()))
-}
-
-/// `fune part place <ID> --body-pos "x y z mm" [--body-rot "w x y z"]` → 機体座標から直した `Place`。
-fn body_place_op(ws: &Workspace, p: &crate::args::PlaceArgs) -> anyhow::Result<Op> {
-    let position = edit::vector_from_text(p.body_pos.as_deref().unwrap_or_default())?;
-    let orientation = p
-        .body_rot
-        .as_deref()
-        .map(edit::quaternion_from_text)
-        .transpose()?;
-    let mount = p.on.as_deref().map(|on| (on, p.point.as_deref()));
-    Ok(edit::place_body_mounted_op(
-        ws,
-        &p.id,
-        mount,
-        &position,
-        orientation.as_ref(),
-        p.configuration.as_deref(),
-    )?)
 }
