@@ -18,6 +18,7 @@ fn input() -> ThermalSteadyInput {
     });
     ThermalSteadyInput {
         network: ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![panel, node("box", None)],

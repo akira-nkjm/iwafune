@@ -171,6 +171,8 @@ Use "Search parts" (ID, kind or catalog item) and the system filter to narrow th
 | State per mode | The state of the part in each mode, with a link to the mode table |
 | Harnesses | The cable segments that touch the part |
 
+Thermal external heat follows the joint. Thermal image playback displays parts in their written pose.
+
 **What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". Rename rewrites every reference in one step.
 
 **Typical task.** Add a part from the catalog, then set its mass override: Add, choose the item, give an ID, confirm; then open the part and click the mass value.

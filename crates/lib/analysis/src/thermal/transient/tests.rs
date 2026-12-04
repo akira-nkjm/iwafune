@@ -14,6 +14,7 @@ use sat_units::typed::Fraction;
 fn first_order_cooling() {
     let input = ThermalTransientInput {
         network: ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![node("sink", Some(300.0)), node("box", None)],
@@ -53,6 +54,7 @@ fn first_order_cooling() {
 #[test]
 fn phases_cycle() {
     let net = Compiled::new(&ThermalNetwork {
+        joints: Vec::new(),
         plates: Vec::new(),
         mounts: None,
         nodes: vec![node("a", None)],
@@ -204,6 +206,7 @@ fn single_phase_duration_defaults_without_changing_the_result() {
 #[test]
 fn phase_boundaries_inside_an_interval() {
     let net = Compiled::new(&ThermalNetwork {
+        joints: Vec::new(),
         plates: Vec::new(),
         mounts: None,
         nodes: vec![node("a", None)],
@@ -282,6 +285,7 @@ fn plate_detail_is_min_max_and_end_per_cell() {
     use crate::thermal::plate_view::{ThermalPlateQuantity, ThermalPlateTemperatures};
     let input = ThermalTransientInput {
         network: ThermalNetwork {
+            joints: Vec::new(),
             plates: vec![plate_of("box")],
             mounts: None,
             nodes: vec![node("sink", Some(300.0)), node("box", None)],

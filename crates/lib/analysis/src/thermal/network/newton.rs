@@ -141,6 +141,7 @@ mod tests {
     #[test]
     fn two_node_conduction() {
         let net = ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![node("sink", Some(300.0)), node("box", None)],
@@ -183,6 +184,7 @@ mod tests {
     #[test]
     fn single_node_radiation_balance() {
         let net = ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![node("plate", None)],
@@ -215,6 +217,7 @@ mod tests {
     #[test]
     fn isolated_node_is_rejected() {
         let net = ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![node("a", None)],

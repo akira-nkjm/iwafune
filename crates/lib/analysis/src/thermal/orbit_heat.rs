@@ -13,6 +13,7 @@ use crate::thermal::environment::ResolvedEnvironment;
 pub use crate::thermal::environment::{
     DEFAULT_SPACE_TEMPERATURE_K, ThermalEnvironment, ThermalEnvironmentUsed,
 };
+use crate::thermal::joints::JointPose;
 use crate::thermal::network::{Compiled, Surface};
 use sat_astro::ephem::CentralBody;
 use sat_astro::illumination::{body_view_factor, solar_flux_w_m2, solar_incidence};
@@ -82,17 +83,18 @@ impl Geometry {
 /// `exposed` は覆われていない割合（アルベドと惑星の赤外にだけ掛ける）。
 fn surface_absorbed(
     s: &Surface,
+    normal: Vec3,
     lit: f64,
     exposed: f64,
     env: &ResolvedEnvironment,
     g: &Geometry,
 ) -> f64 {
     let flux = env.solar_flux_w_m2.unwrap_or(g.solar_flux_w_m2);
-    let solar = s.alpha * flux * s.area_m2 * solar_incidence(s.normal, g.sun_dir, g.sunlit) * lit;
+    let solar = s.alpha * flux * s.area_m2 * solar_incidence(normal, g.sun_dir, g.sunlit) * lit;
     let Some(r) = g.r_m else {
         return solar;
     };
-    let f = body_view_factor(s.normal, r, env.body_radius_m);
+    let f = body_view_factor(normal, r, env.body_radius_m);
     let cos_sun = r.normalized().map_or(0.0, |u| u.dot(g.sun_dir).max(0.0));
     let albedo = s.alpha * flux * env.albedo * f * cos_sun * s.area_m2 * exposed;
     let ir = s.eps * env.ir.emitted_w_m2(env.albedo, flux, cos_sun) * f * s.area_m2 * exposed;
@@ -110,53 +112,52 @@ pub(crate) enum Blockers {
 }
 
 /// 節点ごとの外部入熱 [W]。
-pub(crate) fn absorbed(net: &Compiled, env: &ResolvedEnvironment, g: &Geometry) -> Vec<f64> {
-    absorbed_with(net, env, g, Blockers::All)
-}
-
-/// 節点ごとの外部入熱 [W]。`blockers` は影と、ほかの部品に覆われた面積を、どの部品について数えるか。
-pub(crate) fn absorbed_with(
+pub(crate) fn absorbed(
     net: &Compiled,
     env: &ResolvedEnvironment,
     g: &Geometry,
+    poses: &[JointPose],
+) -> Vec<f64> {
+    absorbed_with(net, env, g, poses, Blockers::All)
+}
+
+/// 節点ごとの外部入熱 [W]。`blockers` は影と覆いに数える部品を選ぶ。
+fn absorbed_with(
+    net: &Compiled,
+    env: &ResolvedEnvironment,
+    g: &Geometry,
+    poses: &[JointPose],
     blockers: Blockers,
 ) -> Vec<f64> {
+    let moved = net
+        .shading
+        .as_ref()
+        .filter(|_| !net.motion.is_empty() && g.sunlit > 0.0)
+        .map(|s| net.motion.shading(s, g.sun_dir, poses));
+    let shadow = moved.as_deref().or(net.shading.as_ref());
     let mut q = vec![0.0; net.len()];
     for s in &net.surfaces {
-        let (lit, exposed) = match (&net.shading, blockers) {
-            (None, _) => (1.0, 1.0),
-            // 光を受ける面だけ影を評価する（受けない面は直達日射が 0 なので、日照割合は効かない）
-            (Some(shading), Blockers::All) => (
-                if g.sunlit > 0.0 && s.normal.dot(g.sun_dir) > 0.0 {
-                    match s.cell {
-                        Some(c) => shading.lit_cell(s.input, c, g.sun_dir),
-                        None => shading.lit(s.input, g.sun_dir),
-                    }
-                } else {
-                    1.0
-                },
-                s.exposed,
-            ),
-            (Some(shading), Blockers::SurfacedOnly) => match s.cell {
-                Some(c) => (
-                    if g.sunlit > 0.0 && s.normal.dot(g.sun_dir) > 0.0 {
-                        shading.lit_surfaced_only_cell(s.input, c, g.sun_dir)
-                    } else {
-                        1.0
-                    },
-                    shading.exposed_surfaced_only_cell(s.input, c),
-                ),
-                None => (
-                    if g.sunlit > 0.0 && s.normal.dot(g.sun_dir) > 0.0 {
-                        shading.lit_surfaced_only(s.input, g.sun_dir)
-                    } else {
-                        1.0
-                    },
-                    shading.exposed_surfaced_only(s.input),
-                ),
-            },
+        let normal = net.motion.normal(s.input, s.normal, poses);
+        let lit = if g.sunlit > 0.0 && normal.dot(g.sun_dir) > 0.0 {
+            shadow.map_or(1.0, |l| match (blockers, s.cell) {
+                (Blockers::All, None) => l.lit(s.input, g.sun_dir),
+                (Blockers::All, Some(c)) => l.lit_cell(s.input, c, g.sun_dir),
+                (Blockers::SurfacedOnly, None) => l.lit_surfaced_only(s.input, g.sun_dir),
+                (Blockers::SurfacedOnly, Some(c)) => {
+                    l.lit_surfaced_only_cell(s.input, c, g.sun_dir)
+                }
+            })
+        } else {
+            1.0
         };
-        q[s.node] += surface_absorbed(s, lit, exposed, env, g);
+        let exposed = match (&net.shading, blockers) {
+            (Some(l), Blockers::SurfacedOnly) => match s.cell {
+                Some(c) => l.exposed_surfaced_only_cell(s.input, c),
+                None => l.exposed_surfaced_only(s.input),
+            },
+            _ => s.exposed,
+        };
+        q[s.node] += surface_absorbed(s, normal, lit, exposed, env, g);
     }
     q
 }
@@ -203,6 +204,7 @@ mod tests {
 
     fn plate(normal: Vec3) -> Compiled {
         Compiled::new(&ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![node("p", None)],
@@ -370,6 +372,7 @@ pub(crate) mod fixtures {
         n.parts[0].mass = Qty::from_raw(mass_kg);
         let faces = [Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z];
         ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![n],

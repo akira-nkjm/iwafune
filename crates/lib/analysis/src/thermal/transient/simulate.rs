@@ -1,13 +1,14 @@
 //! 時間積分の本体。出力のサンプルの間を、滑らかな区間に分けて `Dop853` で積分する。
 //!
 //! - 区間はサンプルの時刻・発熱の区間（モード）の切り替わり・日陰の境（日照率が折れ曲がる時刻。`TimelineEvaluator::shadow_edges`）で分ける。
-//! - 外部入熱は右辺の中で時刻ごとに求める（`TimelineEvaluator::at` の幾何から `absorbed`。サンプルの間も連続）。
+//! - 外部入熱は右辺の中で時刻ごとに求める（`TimelineEvaluator::at` の幾何とその時刻の関節の姿勢を `absorbed` に渡す）。
 //! - ヒータは測る節点の温度が設定温度に届く時刻をイベントとして求めて区間を止め、切り替えて続ける（`HeaterControl`）。
 
 use super::heater_control::HeaterControl;
 use super::phases::Phases;
 use crate::spec::AnalysisError;
 use crate::thermal::environment::ResolvedEnvironment;
+use crate::thermal::joints::JointPose;
 use crate::thermal::network::Compiled;
 use crate::thermal::orbit_heat::{Geometry, absorbed};
 use sat_astro::ode::{Dop853, OdeStats};
@@ -51,6 +52,7 @@ struct Progress {
     h: Option<f64>,
     cost: OdeStats,
     segments: usize,
+    pose: Vec<JointPose>,
 }
 
 impl Simulation<'_> {
@@ -67,9 +69,12 @@ impl Simulation<'_> {
             h: None,
             cost: OdeStats::default(),
             segments: 0,
+            pose: Vec::new(),
         };
         for (i, &ti) in t.iter().enumerate() {
-            let q_ext = absorbed(self.net, self.env, &self.geometry(ti));
+            let g = self.geometry(ti);
+            progress.pose = self.net.motion.at(g.sun_dir, &progress.pose);
+            let q_ext = absorbed(self.net, self.env, &g, &progress.pose);
             absorbed_total.push(q_ext.iter().sum());
             let t_next = t.get(i + 1).copied();
             // 区間の始めの状態（働くか・設定温度に届いているか）を決めてから、その時刻の発熱を記録する
@@ -155,7 +160,10 @@ impl Simulation<'_> {
                 } else {
                     tn
                 };
-                let mut q = absorbed(self.net, self.env, &self.geometry(t_heat));
+                let g = self.geometry(t_heat);
+                // 試行時刻は前後しうるため、関節の記憶は出力サンプルでだけ進める。
+                let pose = self.net.motion.at(g.sun_dir, &progress.pose);
+                let mut q = absorbed(self.net, self.env, &g, &pose);
                 for (qi, fi) in q.iter_mut().zip(&q_fixed) {
                     *qi += fi;
                 }

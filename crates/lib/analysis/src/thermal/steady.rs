@@ -188,6 +188,7 @@ impl Analysis for ThermalSteady {
             .collect();
         checks.extend(steady_checks(&per_case, margin.heater_duty_warning.value()));
         checks.extend(warnings);
+        checks.extend(net.motion.joint_pose_check(net.shading.is_some()));
         // 影の損失の警告は 1 つ（警告が出るケースのうち、割合が最大のケース）
         let worst = cases
             .iter()

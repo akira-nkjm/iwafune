@@ -68,6 +68,11 @@ pub fn rotate_about(axis: Vec3, angle_rad: f64, v: Vec3) -> Vec3 {
     Quat::from_axis_angle(axis, angle_rad).rotate(v)
 }
 
+/// 支点 `pivot` を通る軸のまわりに、回転 `rotation` で点を回す。
+pub fn rotate_point(rotation: Quat, pivot: Vec3, point: Vec3) -> Vec3 {
+    pivot + rotation.rotate(point - pivot)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -329,6 +329,8 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune catalog set <ITEM> <PATH> <VALUE>` | 属性かフィールドを書きます: `mass`、`power.on`、`label`、`manufacturer`、`maturity` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | 値の削除、項目の削除（部品が使っている間は拒否されます）、名前の変更、カタログの別のディレクトリへの移動 |
 
+熱解析の `joint_pose` は、関節に従う外部入力と、書かれた姿勢で扱う熱結合・形状を示します。
+
 部品を追加して、変わるファイルを見てみます。
 
 ```console

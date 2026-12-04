@@ -8,11 +8,7 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::pose;
 use fune_model::Target;
-use fune_model::design::JointLaw;
-use fune_model::resolve::JointSi;
-use sat_analysis::power::solar::{SolarJoint, SolarJointLaw, SolarJointRange, SolarPanel};
-use sat_astro::math::Vec3;
-use sat_units::typed::Qty;
+use sat_analysis::power::solar::{SolarJoint, SolarPanel};
 use std::collections::BTreeMap;
 
 /// 入力に載ったパネル `panels` を動かす関節（関節を持つ部品の ID 順）。
@@ -52,28 +48,12 @@ fn solar_joint(
     panels: Vec<String>,
     m: &mut MissingInputs,
 ) -> Option<SolarJoint> {
-    let joint: &JointSi = ctx.resolved.parts.get(id)?.joint.as_ref()?;
-    let body = |v: [f64; 3]| pose::to_body(ctx.resolved, id, Vec3::new(v[0], v[1], v[2]));
-    let law = match joint.law {
-        JointLaw::SunTracking => SolarJointLaw::SunTracking {
-            track: body(m.need(
-                joint.track,
-                Target::Part { id: id.to_owned() },
-                "A sun_tracking joint needs `track` (the part-frame direction to turn toward the Sun)",
-            )?),
-        },
-        JointLaw::Fixed => SolarJointLaw::Fixed {
-            angle: Qty::from_raw(joint.angle),
-        },
-    };
+    let (_, axis, law, range) = pose::joint_motion(ctx, id, m)?;
     Some(SolarJoint {
         id: id.to_owned(),
-        axis: body(joint.axis),
+        axis,
         law,
-        range: joint.range.map(|[min, max]| SolarJointRange {
-            min: Qty::from_raw(min),
-            max: Qty::from_raw(max),
-        }),
+        range,
         panels,
     })
 }

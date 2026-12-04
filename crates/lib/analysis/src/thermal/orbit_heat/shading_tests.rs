@@ -24,6 +24,7 @@ pub(super) fn boxed(id: &str, c: [f64; 3], size: [f64; 3]) -> InterferenceBox {
 pub(super) fn network(enabled: Option<bool>, cells: Option<[u32; 2]>) -> ThermalNetwork {
     let frame = boxed("P", [0.0, 0.0, 0.0], [1.0, 1.0, 0.01]);
     ThermalNetwork {
+        joints: Vec::new(),
         mounts: None,
         nodes: vec![node("P", None)],
         conductive: vec![],

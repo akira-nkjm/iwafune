@@ -2,6 +2,7 @@
 import type { ShadowingInput } from "./ShadowingInput";
 import type { ThermalConductiveLink } from "./ThermalConductiveLink";
 import type { ThermalEnclosure } from "./ThermalEnclosure";
+import type { ThermalJoint } from "./ThermalJoint";
 import type { ThermalMounts } from "./ThermalMounts";
 import type { ThermalNode } from "./ThermalNode";
 import type { ThermalPlate } from "./ThermalPlate";
@@ -13,6 +14,10 @@ import type { ThermalViewFactors } from "./ThermalViewFactors";
  * 熱ネットワーク。
  */
 export type ThermalNetwork = { 
+/**
+ * 関節で動く外面と影の箱。
+ */
+joints?: Array<ThermalJoint>, 
 /**
  * 取付から作る既定の熱結合（明示の `conductive`・`radiative` と外殻の放射が、対ごとに置き換える。優先順位は `couplings`）。
  */

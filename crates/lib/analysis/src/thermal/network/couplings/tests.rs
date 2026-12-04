@@ -39,6 +39,7 @@ pub(in crate::thermal::network) fn mounts(
 
 pub(in crate::thermal::network) fn net(nodes: &[&str]) -> ThermalNetwork {
     ThermalNetwork {
+        joints: Vec::new(),
         plates: Vec::new(),
         mounts: None,
         nodes: nodes.iter().map(|n| node(n, None)).collect(),

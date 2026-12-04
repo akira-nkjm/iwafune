@@ -8,8 +8,9 @@ use super::{
 use crate::spec::{
     AnalysisError, Check, SUNLIT_THRESHOLD, Verdict, orbit_mean, orbit_ranges, quantity_text,
 };
-use crate::structure::external_geometry::{ShadowLoss, ShadowingReport};
+use crate::structure::external_geometry::{LitSurfaces, ShadowLoss, ShadowingReport};
 use crate::thermal::environment::ResolvedEnvironment;
+use crate::thermal::joints::JointPose;
 use crate::thermal::network::Compiled;
 use sat_astro::math::Vec3;
 use sat_astro::orbit::semi_major_axis_from_altitude;
@@ -25,6 +26,50 @@ pub(crate) struct ExternalHeat {
 /// 影を落とす・面を覆う部品が外面を持たないときの警告を出す、それらが遮った入熱の割合（影と覆いを数えた入熱の合計に対する）の下限。**この値はここだけ。**
 pub const SHADOW_LOSS_WARNING_FRACTION: f64 = 0.02;
 
+/// 出力サンプルの順に、角度が未定義のときに使う前の姿勢を更新する。
+fn joint_samples<'a>(
+    net: &'a Compiled,
+    geo: &'a [Geometry],
+) -> impl Iterator<Item = (&'a Geometry, Vec<JointPose>)> {
+    geo.iter().scan(Vec::new(), |previous, g| {
+        *previous = net.motion.at(g.sun_dir, previous);
+        Some((g, previous.clone()))
+    })
+}
+
+/// 覆い・向き合う面の報告に、関節の姿勢で測った日照割合と影を落とす部品を加える。
+fn joint_shadow_summary(
+    net: &Compiled,
+    shading: &LitSurfaces,
+    geo: &[Geometry],
+) -> ShadowingReport {
+    let mut report = shading.summary(&[]);
+    let mut sums = vec![0.0; report.parts.len()];
+    let mut casters = std::collections::BTreeSet::new();
+    for (g, poses) in joint_samples(net, geo).filter(|(g, _)| g.sunlit >= SUNLIT_THRESHOLD) {
+        let moved = net.motion.shading(shading, g.sun_dir, &poses);
+        for ((part, sum), lit) in report
+            .parts
+            .iter_mut()
+            .zip(&mut sums)
+            .zip(moved.posed_lit(g.sun_dir, &mut casters))
+        {
+            if let Some(lit) = lit {
+                part.min = Fraction::new(part.min.value().min(lit));
+                *sum += lit;
+                part.samples = part.samples.saturating_add(1);
+            }
+        }
+    }
+    for (part, sum) in report.parts.iter_mut().zip(sums) {
+        if part.samples > 0 {
+            part.mean = Fraction::new(sum / f64::from(part.samples));
+        }
+    }
+    report.casters = casters.into_iter().collect();
+    report
+}
+
 /// 面の日照割合（影）と覆われた面積の報告: 日照中のサンプルの太陽方向について、面ごとの最小と平均、影を落とす部品、
 /// 外面を持たない部品が遮って吸収されない入熱（外面を持つ部品の影と覆いだけを数えた入熱の合計 − すべての影と覆いを数えた入熱の合計。`mean` でサンプルを 1 つの値にする）。
 /// 網に部品の箱が無ければ `None`。
@@ -35,22 +80,30 @@ pub(crate) fn shadowing_report(
     mean: &dyn Fn(&[f64]) -> f64,
 ) -> Option<ShadowingReport> {
     let shading = net.shading.as_ref()?;
-    let sunward: Vec<Vec3> = geo
-        .iter()
-        .filter(|g| g.sunlit >= SUNLIT_THRESHOLD)
-        .map(|g| g.sun_dir)
-        .collect();
-    let mut report = shading.summary(&sunward);
-    let total = |blockers: Blockers| -> Vec<f64> {
-        geo.iter()
-            .map(|g| absorbed_with(net, env, g, blockers).iter().sum())
-            .collect()
+    let mut report = if net.motion.is_empty() {
+        let sunward: Vec<Vec3> = geo
+            .iter()
+            .filter(|g| g.sunlit >= SUNLIT_THRESHOLD)
+            .map(|g| g.sun_dir)
+            .collect();
+        shading.summary(&sunward)
+    } else {
+        joint_shadow_summary(net, shading, geo)
     };
+    let (with, without): (Vec<f64>, Vec<f64>) = joint_samples(net, geo)
+        .map(|(g, poses)| {
+            (
+                absorbed_with(net, env, g, &poses, Blockers::All)
+                    .iter()
+                    .sum::<f64>(),
+                absorbed_with(net, env, g, &poses, Blockers::SurfacedOnly)
+                    .iter()
+                    .sum::<f64>(),
+            )
+        })
+        .unzip();
     // 外面を持たない部品が遮った分: 外面を持つ部品の影と覆いだけの入熱 − すべての影と覆いの入熱
-    let (with, without) = (
-        mean(&total(Blockers::All)),
-        mean(&total(Blockers::SurfacedOnly)),
-    );
+    let (with, without) = (mean(&with), mean(&without));
     let parts: Vec<String> = report
         .casters
         .iter()
@@ -112,7 +165,9 @@ pub(crate) fn mean_heat(
     let env = env.resolve(spec.orbit().central())?;
     let (t, geo) = timeline_geometry(spec)?;
     let ranges = orbit_ranges(&t, spec.orbit().cycle());
-    let per_sample: Vec<Vec<f64>> = geo.iter().map(|g| absorbed(net, &env, g)).collect();
+    let per_sample: Vec<Vec<f64>> = joint_samples(net, &geo)
+        .map(|(g, poses)| absorbed(net, &env, g, &poses))
+        .collect();
     let q = (0..net.len())
         .map(|i| {
             let v: Vec<f64> = per_sample.iter().map(|q| q[i]).collect();
@@ -170,7 +225,7 @@ pub(crate) fn exposure_heat(
                 r_m: r,
             };
             Ok(ExternalHeat {
-                q: absorbed(net, &env, &g),
+                q: absorbed(net, &env, &g, &net.motion.at(g.sun_dir, &[])),
                 shadowing: shadowing_report(net, &env, &[g], &|v| {
                     v.first().copied().unwrap_or(0.0)
                 }),

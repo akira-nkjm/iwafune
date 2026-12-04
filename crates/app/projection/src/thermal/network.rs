@@ -49,6 +49,9 @@ pub(super) fn network(
         );
     }
     let mounts = links(ctx, s, &map, m);
+    let surfaces = surfaces(ctx, s, &map, m);
+    let shadowing = crate::structure::shadowing(ctx, AnalysisSystem::Thermal, s.shadowing);
+    let joints = super::joints::joints(ctx, &surfaces, shadowing.as_ref(), m);
     ThermalNetwork {
         plates: super::plates::plates(ctx, s, &map, m),
         nodes: nodes(ctx, &map, analysis, m),
@@ -57,8 +60,9 @@ pub(super) fn network(
         radiative: radiative(s, m),
         enclosure: enclosure(ctx, s),
         view_factors: view_factors(ctx, s),
-        surfaces: surfaces(ctx, s, &map, m),
-        shadowing: crate::structure::shadowing(ctx, AnalysisSystem::Thermal, s.shadowing),
+        surfaces,
+        shadowing,
+        joints,
     }
 }
 
