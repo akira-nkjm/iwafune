@@ -11,11 +11,13 @@
 //!   出発と到着の噴射の間に足す（`sat_astro::transfer::dated_transfer_via`。動力なしと宣言した通過は数えない）。
 //!   天体と**その子の天体**（地球 ⇄ 月）の間は、親のまわりの 1 本の円錐曲線を月のその日の位置・速度に合わせて解く
 //!   （`sat_astro::transfer::dated_parent_child_transfer`。通過は持てない）。
+//! - 低推力で目標に別の天体を書き、`transfer` が無いとき: 脱出・親のまわり・捕獲の 3 区間の渦巻きの見積もり（[`super::spiral`]）。
 //! - 数値伝播: 最初は低推力と同じ見積もり。伝播の結果（[`Ideal::Propagated`]）で `sequence` が置き換える。
 
 use super::input::{
     DatedTransferInput, DepartureProvider, ManeuverInput, OrbitTarget, TransferMethod,
 };
+use super::spiral::{SpiralLeg, legs};
 use crate::spec::AnalysisError;
 use sat_astro::ephem::CentralBody;
 use sat_astro::orbit::OrbitSpec;
@@ -37,6 +39,8 @@ const CIRCULAR_ECCENTRICITY: f64 = 1e-3;
 pub enum ManeuverNote {
     /// 中間の遠地点を通るバイエリプティック遷移で計算した
     BiElliptic,
+    /// 天体間の低推力の遷移を、円軌道どうしの渦巻き 3 区間（脱出・親のまわり・捕獲）の見積もりで計算した（軌跡・日付・推力の変化は扱わない）
+    LowThrustSpiral,
     /// 低推力では中間の遠地点を使わない
     ViaAltitudeIgnored,
     /// 低推力の Edelbaum の式は円軌道どうしの式なので、長半径の円軌道で近似した
@@ -122,6 +126,8 @@ pub(super) enum Ideal {
     Impulsive(ImpulsiveTransfer),
     /// 低推力の連続噴射の ΔV [m/s]
     LowThrust(f64),
+    /// 天体間の低推力の渦巻き（区間ごとの連続噴射。区間は順に脱出・親のまわり・捕獲）
+    Spiral(Vec<SpiralLeg>),
     /// 推力を入れた数値伝播で求めた ΔV [m/s] と遷移の時間 [s]
     Propagated { delta_v_m_s: f64, duration_s: f64 },
 }
@@ -269,26 +275,22 @@ fn written(from: Orbit, delta_v_m_s: f64, m: &ManeuverInput) -> Result<Planned, 
 /// `perigee_altitude`（と `apogee_altitude`）で、高度は `body` の半径から数える。
 fn interbody(from: Orbit, body: CentralBody, m: &ManeuverInput) -> Result<Planned, AnalysisError> {
     let invalid = |why: &str| AnalysisError::InvalidInput(format!("Maneuver {}: {why}", m.id));
-    if matches!(
-        m.method,
-        TransferMethod::LowThrust | TransferMethod::Propagated
-    ) {
-        return Err(invalid(
-            "Transfers between bodies are computed with impulsive or finite_burn (low_thrust and propagated are not supported)",
-        ));
-    }
-    let t = &m.target;
-    let r = |h: Qty<Length>| body.radius_m() + h.value();
-    let (rp, ra) = match (t.altitude, t.perigee_altitude) {
-        (Some(h), _) => (r(h), r(h)),
-        (None, Some(p)) => (r(p), t.apogee_altitude.map_or(r(p), r)),
-        (None, None) => {
+    match (m.method, &m.transfer) {
+        (TransferMethod::Propagated, _) => {
             return Err(invalid(
-                "Specify an orbit around the target body (altitude or perigee_altitude)",
+                "Transfers between bodies are computed with impulsive, finite_burn or low_thrust (propagated is not supported)",
             ));
         }
-    };
-    let capture = Apsides::new(rp, ra);
+        (TransferMethod::LowThrust, Some(_)) => {
+            return Err(invalid(
+                "A dated low-thrust transfer between bodies is not available yet (remove [transfer] for a spiral estimate, or use impulsive or finite_burn)",
+            ));
+        }
+        (TransferMethod::LowThrust, None) => return spiral_plan(from, body, m),
+        _ => {}
+    }
+    let t = &m.target;
+    let capture = capture_apsides(body, t, m)?;
     let (departure, arrival, coast_s, dated) = match &m.transfer {
         Some(t) => {
             let d = dated(from, body, capture, t, m)?;
@@ -345,6 +347,75 @@ fn interbody(from: Orbit, body: CentralBody, m: &ManeuverInput) -> Result<Planne
         dated,
         launcher_departure,
         mid_burns,
+    })
+}
+
+/// 別の天体 `body` を回る捕獲の軌道（`altitude`（円）か `perigee_altitude`（と `apogee_altitude`）。高度は `body` の半径から数える）。
+pub(super) fn capture_apsides(
+    body: CentralBody,
+    t: &OrbitTarget,
+    m: &ManeuverInput,
+) -> Result<Apsides, AnalysisError> {
+    let r = |h: Qty<Length>| body.radius_m() + h.value();
+    let (rp, ra) = match (t.altitude, t.perigee_altitude) {
+        (Some(h), _) => (r(h), r(h)),
+        (None, Some(p)) => (r(p), t.apogee_altitude.map_or(r(p), r)),
+        (None, None) => {
+            return Err(AnalysisError::InvalidInput(format!(
+                "Maneuver {}: Specify an orbit around the target body (altitude or perigee_altitude)",
+                m.id
+            )));
+        }
+    };
+    Ok(Apsides::new(rp, ra))
+}
+
+/// 天体間の低推力（`transfer` なし）: 脱出・親のまわり・捕獲の渦巻き 3 区間（[`super::spiral`]）。マヌーバのあとの軌道は目標の軌道。
+/// 面の角の扱い・推力は一定であることは `spiral` と `sat_astro::transfer::interplanetary_spiral`。
+fn spiral_plan(
+    from: Orbit,
+    body: CentralBody,
+    m: &ManeuverInput,
+) -> Result<Planned, AnalysisError> {
+    let t = &m.target;
+    let capture = capture_apsides(body, t, m)?;
+    let to = Orbit {
+        central: body,
+        apsides: capture,
+        inclination_rad: t.inclination.map_or(from.inclination_rad, |i| i.value()),
+    };
+    let (a_from, a_to) = (
+        from.apsides.semi_major_axis_m(),
+        capture.semi_major_axis_m(),
+    );
+    let legs = legs(from.central, a_from, body, a_to)
+        .map_err(|e| AnalysisError::InvalidInput(format!("Maneuver {}: {e}", m.id)))?;
+    let mut notes = vec![ManeuverNote::LowThrustSpiral];
+    if m.via_altitude.is_some() {
+        notes.push(ManeuverNote::ViaAltitudeIgnored);
+    }
+    if from.eccentricity() > CIRCULAR_ECCENTRICITY || to.eccentricity() > CIRCULAR_ECCENTRICITY {
+        notes.push(ManeuverNote::LowThrustCircularApproximation);
+    }
+    if t.inclination.is_some() {
+        notes.push(ManeuverNote::PlaneChangeIgnored);
+    }
+    let sites = legs
+        .iter()
+        .map(|l| BurnSite {
+            central: l.central,
+            v_inf_m_s: None,
+        })
+        .collect();
+    Ok(Planned {
+        from,
+        to,
+        ideal: Ideal::Spiral(legs),
+        sites,
+        notes,
+        dated: None,
+        launcher_departure: false,
+        mid_burns: 0..0,
     })
 }
 

@@ -15,6 +15,7 @@ mod init_demo;
 mod joint_attitude;
 mod joint_power;
 mod launch_departure;
+mod low_thrust_spiral;
 mod orbit_decay;
 mod parity;
 mod parity_acknowledged;

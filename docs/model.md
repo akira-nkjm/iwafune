@@ -1896,17 +1896,19 @@ arrival   = "2029-09-25T00:00:00Z"
 
 - The target elements that can be written are `body`, `altitude`, `perigee_altitude`, `apogee_altitude` and `inclination` (changes in RAAN are not handled yet).
 - If `body` (the spelling of the central body) differs from the previous orbit's central body, the transfer between bodies is computed by patched conics
-  (`sat_astro::transfer::patched_conic`; `method` is `impulsive` or `finite_burn`). The bodies' orbits are regarded as circular and coplanar,
+  (`sat_astro::transfer::patched_conic`; `method` is `impulsive` or `finite_burn`, or `low_thrust` as described below). The bodies' orbits are regarded as circular and coplanar,
   and are connected by a Hohmann transfer. Departure is at the periapsis of the previous orbit (for Earth → Moon, a burn at the periapsis of the transfer ellipse; for Earth → Mars, a hyperbolic escape),
   and capture is a burn at the periapsis of the target orbit (`altitude`, or `perigee_altitude` and `apogee_altitude`; altitudes are from `body`'s radius; if not written, a `check` error).
   Only parent-child pairs (Earth ⇄ Moon) and bodies orbiting the same parent (Earth ⇄ Mars) are supported; Moon → Mars is split into a maneuver at an intermediate body.
   Inclination changes and launch windows (the timing of the encounter) are not counted (notes `plane_change_ignored` and `patched_conic`). Later maneuvers are computed around the target body.
   The output's burns and orbits carry the non-Earth central body `central` and the hyperbolic excess velocity `v_inf`.
   With a `[transfer]` table (below) the transfer is instead solved from the positions of the bodies on two dates.
+  With `method = "low_thrust"` and no `[transfer]`, the transfer between two bodies that orbit the same parent (planet ⇄ planet) is a spiral estimate instead: three continuous burns (escape about the departure body, Edelbaum about the parent, capture about the arrival body; note `low_thrust_spiral`; constant thrust, no trajectory or dates; see `docs/analyses/propulsion.md`, equation 6a).
+  `propagated`, a dated low-thrust transfer (`maneuver.transfer_method`) and a low-thrust parent ⇄ child pair such as Earth ⇄ Moon (`maneuver.body_method`) are `check` errors.
   Writing `via_altitude` (top level) makes impulsive and finite-burn computations use a bi-elliptic transfer with that altitude as the intermediate apoapsis.
 - `[transfer]` (`departure` and `arrival`, both required) makes the ΔV between the bodies come from Lambert's problem between the positions of the two bodies on those dates
   (`sat_astro::transfer::dated_transfer`; zero revolutions, prograde about the ecliptic north) instead of the Hohmann estimate. Without `[transfer]` the Hohmann-based calculation above runs unchanged.
-  It is the same maneuver entity and `method` (`impulsive` or `finite_burn`; `low_thrust` and `propagated` are `check` errors) and needs `target.body`.
+  It is the same maneuver entity and `method` (`impulsive` or `finite_burn`; `low_thrust` and `propagated` are `check` errors, `maneuver.transfer_method`) and needs `target.body`.
   Scope: two different bodies that orbit the same parent (planet ⇄ planet), or a body and its own moon (Earth ⇄ Moon), as the departure body is the central body of the orbit before this maneuver.
   A parent ⇄ child transfer is one conic about the parent that starts on the parking orbit periapsis (or ends at the arrival periapsis) and reaches the moon's real position on its date
   (`sat_astro::transfer::dated_parent_child_transfer`), not a Lambert arc. It is a patched conic aimed at the moon's centre: no sphere-of-influence passage, no third-body perturbation, a coplanar departure in the moon's orbit plane.

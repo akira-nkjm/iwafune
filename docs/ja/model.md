@@ -1880,6 +1880,8 @@ arrival   = "2029-09-25T00:00:00Z"
   傾斜角の変更と打ち上げのウィンドウ（出会いのタイミング）は数えません（注記 `plane_change_ignored` と `patched_conic`）。後のマヌーバは目標の天体のまわりで計算します。
   出力の噴射と軌道は、地球以外の中心天体 `central` と双曲線の超過速度 `v_inf` を持ちます。
   `[transfer]` テーブル（下記）があれば、遷移は代わりに、2 つの日付の天体の位置から解きます。
+  `method = "low_thrust"` で `[transfer]` がないときは、同じ親を回る天体の間（惑星 ⇄ 惑星）の遷移は渦巻きの見積もりになります。3 つの連続噴射（出発の天体のまわりの脱出、親のまわりの Edelbaum、到着の天体のまわりの捕獲。注記 `low_thrust_spiral`。推力は一定で、軌跡も日付もありません。`docs/ja/analyses/propulsion.md` の式 6a）です。
+  `propagated`、日付つきの低推力（`maneuver.transfer_method`）、地球 ⇄ 月のような親子の組の低推力（`maneuver.body_method`）は `check` のエラーです。
   `via_altitude`（最上位）を書くと、インパルスと有限噴射の計算は、その高度を中間の遠点とするバイ・エリプティック遷移を使います。
 - `[transfer]`（`departure` と `arrival`。どちらも必須）は、天体間の ΔV を、その日付での 2 つの天体の位置のあいだのランベルト問題から求めます
   （`sat_astro::transfer::dated_transfer`。0 周、黄道の北について順行）。ホーマンの見積もりの代わりです。`[transfer]` が無ければ、上のホーマンによる計算が変わらずに走ります。

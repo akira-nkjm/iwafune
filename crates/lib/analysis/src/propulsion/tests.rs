@@ -370,14 +370,14 @@ fn transfer_to_the_moon_then_maneuver_about_the_moon() {
     close(insertion, pc.total_m_s(), 1e-6);
 }
 
-/// 天体間の遷移は低推力では計算せず、捕獲の軌道を書かなければ止まる。
+/// 天体間の遷移は数値伝播では計算せず（日付なしの低推力は渦巻きの見積もり。`spiral_tests`）、捕獲の軌道を書かなければ止まる。
 #[test]
 fn interbody_transfer_needs_impulsive_and_a_capture_orbit() {
     use sat_astro::ephem::CentralBody;
     let mut m = maneuver(
         "TMI",
         DvCategory::Insertion,
-        TransferMethod::LowThrust,
+        TransferMethod::Propagated,
         300.0,
     );
     m.target.body = Some(CentralBody::Mars);

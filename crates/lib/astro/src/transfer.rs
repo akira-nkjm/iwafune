@@ -8,6 +8,8 @@
 //! - バイエリプティック遷移（[`bi_elliptic`]）: 中間の遠点 `r_b` を通る 3 回噴射（同 §6.3.2）。平面変更は `r_b` で行う。
 //! - 低推力（[`edelbaum`]）: 円軌道どうしで高度と傾斜角を同時に変える Edelbaum の式
 //!   `Δv = √(v₀² + v₁² − 2 v₀ v₁ cos(π Δi / 2))`（Edelbaum, ARS Journal 31(8), 1961）。
+//! - 惑星間の低推力（[`interplanetary_spiral`]。[`spiral`] モジュール）: 出発の天体の脱出の渦巻き・共通の親のまわりの渦巻き（Edelbaum）・到着の天体の
+//!   捕獲の渦巻きの 3 区間。脱出・捕獲の ΔV は Edelbaum の式の `a₁ → ∞` の極限（[`escape_spiral_m_s`]。円軌道の速さ）。
 //! - 有限噴射（[`finite_burn`]）: 向きを固定した噴射が弧 `Φ = n t_b` を掃く間、推力の進行方向の成分だけが効くとして
 //!   `Δv_有限 = Δv_インパルス · (Φ/2) / sin(Φ/2)`（Robbins, AIAA Journal 4(8), 1966。小さい弧で `1 + Φ²/24`）。
 //!
@@ -40,6 +42,7 @@ pub mod flyby;
 pub mod lambert;
 pub mod leg;
 pub mod patched;
+pub mod spiral;
 pub use child::{MAX_ECCENTRICITY, dated_parent_child_transfer, is_parent_child};
 pub use cruise::{CruiseCheck, CruiseSample, check_cruise, check_cruise_leg};
 pub use dated::{
@@ -53,6 +56,7 @@ pub use patched::{
     PatchedBurn, PatchedConic, hyperbolic_periapsis_dv_m_s, hyperbolic_periapsis_speed_m_s,
     patched_conic,
 };
+pub use spiral::{SpiralTransfer, escape_spiral_m_s, interplanetary_spiral};
 
 /// ΔV がこれ以下の噴射は数えない [m/s]（同じ軌道どうしの丸めの誤差）。
 pub const NEGLIGIBLE_DV_M_S: f64 = 1e-9;
@@ -388,5 +392,7 @@ mod flyby_tests;
 mod interplanetary_tests;
 #[cfg(test)]
 mod leg_tests;
+#[cfg(test)]
+mod spiral_tests;
 #[cfg(test)]
 mod tests;

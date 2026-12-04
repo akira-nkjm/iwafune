@@ -202,3 +202,49 @@ fn lunar_spiral_matches_edelbaum_about_the_moon() {
         out.delta_v_m_s
     );
 }
+
+/// 太陽のまわりの渦巻き（地球と火星の軌道の長半径 1.000 → 1.524 AU、点質量）でも、ΔV は太陽の μ の Edelbaum と 0.1 % 以内（実測 0.01 %）
+/// （惑星間の低推力の渦巻きの見積もり `transfer::interplanetary_spiral` の中の区間と同じ式。推力は太陽の重力の 2e-3 倍と小さい）。
+#[test]
+fn heliocentric_spiral_matches_edelbaum_about_the_sun() {
+    let sun = CentralBody::Sun;
+    let a0 = CentralBody::Earth.orbit_radius_m().unwrap();
+    let a1 = CentralBody::Mars.orbit_radius_m().unwrap();
+    let el = KeplerElements {
+        a_m: a0,
+        e: 0.0,
+        i_rad: 0.0,
+        raan_rad: 0.0,
+        argp_rad: 0.0,
+        mean_anomaly_rad: 0.0,
+    };
+    let x0 = elements_to_state(&el, sun.gm());
+    let forces = ForceConfig::gravity_only(GravityModel::PointMass);
+    // 1000 kg・10 mN（1e-5 m/s²）: 約 14 年かかるので、上限と制御の刻みを惑星間に合わせる
+    let thrust = ThrustArc {
+        max_duration_s: 40.0 * 365.25 * 86_400.0,
+        control_step_s: 86_400.0,
+        ..arc(false)
+    };
+    let target = PoweredTarget {
+        semi_major_axis_m: a1,
+        inclination_rad: 0.0,
+    };
+    let out = propagate_powered(
+        sun,
+        &forces,
+        Epoch { j2000_s: 0.0 },
+        x0,
+        1000.0,
+        &thrust,
+        &target,
+    )
+    .unwrap();
+    let analytic = edelbaum(sun.gm(), a0, a1, 0.0).unwrap();
+    assert!(out.reached);
+    assert!(
+        (out.delta_v_m_s - analytic).abs() < 1e-3 * analytic,
+        "{} vs {analytic}",
+        out.delta_v_m_s
+    );
+}
