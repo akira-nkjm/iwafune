@@ -98,6 +98,8 @@ Q_s=A\left[\alpha S f_\odot [\hat{\mathbf n}\cdot\hat{\mathbf s}]_+\,\ell
 
 The flux is the written or preset $S$, or $S_1(\mathrm{AU}/d)^2$, $S_1=1361$ W/m². Albedo uses the solar zenith cosine at the sub-satellite point as a proxy for the lit planet. The Moon's $I$ is the larger of the dayside re-emission $(1-a)S[\hat{\mathbf r}\cdot\hat{\mathbf s}]_+$ and a nightside floor of $0.95\sigma(100\ \mathrm{K})^4\approx5.39$ W/m². For the demo orbit (550 km) a nadir-facing face has $F_{\mathrm{body}}=(6378.137/6928.137)^2=0.8475$.
 
+**What is counted.** Only the Sun and the central body are sources. The shadow of a moon's parent changes the sunlit fraction, but the parent's own infrared and reflected sunlight are not added. For an orbit about the Moon this leaves out the Earth. The far-sphere view factor at the mean Earth–Moon distance ($d=384\,400$ km) is $(R_E/d)^2=2.75\times10^{-4}$, so a face looking at the Earth would receive $237\,(R_E/d)^2=0.065$ W/m² of infrared and, with the Earth fully lit, $1361\cdot0.30\,(R_E/d)^2=0.112$ W/m² of albedo, 0.178 W/m² in all. That is $1.3\times10^{-4}$ of the direct flux (1361 W/m²) and $1.4\times10^{-4}$ of the Moon's own terms for a nadir face at 100 km on the hot dayside (about 1264 W/m²). Only on the lunar night side, where the Moon's own infrared is $0.95\sigma(100\ \mathrm{K})^4\cdot0.894=4.8$ W/m², does it reach 3.7 %. It moves the equilibrium of a face that has nothing else by $q/(4\sigma T^3)\approx0.1$ K at 200 K (0.23 K at 150 K), 20 to 50 times below the default warning band of 5 K, so it is not worth a second flux routine and is documented as a limit. The Earth is the only parent in the body tables that emits: the other bodies have the Sun as parent, which is counted directly. The Earth–Moon distance varies by about ±5.5 %, which changes these numbers by about ±11 %.
+
 ![Sunlight, a planet with its shadow and a spacecraft on its orbit, with the direct sunlight, albedo and infrared paths](../assets/figures/thermal-orbit-input.svg)
 
 *Direct sunlight uses the Sun direction and the face normal. Albedo and infrared use the planet view factor (the angle between the normal and the nadir) and, for albedo, the Sun angle at the sub-satellite point.*
@@ -170,6 +172,7 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo
 - Orbit averaging removes the temperature swing (see `thermal.transient`).
 - The box approximation omits inclined blockers, and stacked facing boxes overcount. The facing-part list includes every box in the sum, even when the sum is capped at 1. The cavity model omits reflections off third faces, and the enclosure ignores blockers inside.
 - Albedo uses one sub-satellite Sun angle for the whole visible disc, and presets are design conditions to check against the mission.
+- Only the central body's albedo and infrared are counted. For an orbit about the Moon the Earth's infrared and reflected sunlight (about 0.18 W/m² at most, see "What is counted") are left out.
 - A split plate has no through-thickness gradient.
 
 ### Verification and source
