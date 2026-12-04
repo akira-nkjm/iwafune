@@ -2841,6 +2841,8 @@ fune.toml の共有カタログ（`git = …`）ごとに、lock は取得した
 lock の commit がキャッシュにあれば、取得元に接続しなくても読めます。衛星のリポジトリの CI では
 `fune catalog fetch --locked` に続けて `fune check` を走らせます（README の「Shared catalogs」）。
 
+取得または更新で git の呼び出しが期限を過ぎると、処理はエラーで終わり、プロジェクトのロックを解放します。期限は [CLI ガイド](guide/cli.md) を参照してください。
+
 ### 12.4 読み込みと参照
 
 - 品は `<name>/<ID>`（`lab/rw_18mNms`）として入ります。部品の `catalog` と `candidates` は、この ID で参照します。

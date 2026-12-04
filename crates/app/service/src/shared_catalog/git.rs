@@ -2,9 +2,30 @@
 //! 端末で聞き返させない（`GIT_TERMINAL_PROMPT=0`。GUI から呼んでも止まらない）。
 
 use crate::error::{Result, ServiceError};
-use std::io::Write;
+use std::io::{self, Read, Write};
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::thread::{self, ScopedJoinHandle};
+use std::time::{Duration, Instant};
+
+/// 共有カタログの git を 1 回呼ぶときの上限。遅い回線での最初の取得を切らないよう、長めに取る。
+const GIT_TIMEOUT: Duration = Duration::from_secs(300);
+
+#[derive(Debug, thiserror::Error)]
+enum GitError {
+    #[error("{0}")]
+    Exited(String),
+    #[error("{0}")]
+    Execution(String),
+}
+
+impl From<GitError> for ServiceError {
+    fn from(error: GitError) -> Self {
+        Self::Data(error.to_string())
+    }
+}
 
 /// 取得元の写し（`.fune/catalogs/<名前>/repo.git`）。
 pub(super) struct Mirror {
@@ -28,35 +49,39 @@ impl Mirror {
     pub(super) fn resolve(&self, url: &str, rev: Option<&str>) -> Result<String> {
         let url = operand(url)?;
         let target = operand(rev.unwrap_or("HEAD"))?;
-        match self.run(&["fetch", "--quiet", "--no-tags", "--force", url, target]) {
-            Ok(_) => self.commit_of("FETCH_HEAD"),
+        let fetched = match self.run(&["fetch", "--quiet", "--no-tags", "--force", url, target]) {
+            Ok(_) => "FETCH_HEAD",
             // commit を直に取れない取得元もあるので、ブランチとタグをまとめて取ってから引く
-            Err(_) if rev.is_some_and(looks_like_commit) => {
+            Err(GitError::Exited(_)) if rev.is_some_and(looks_like_commit) => {
                 self.fetch_all(url)?;
-                self.commit_of(target)
+                target
             }
-            Err(e) => Err(e),
-        }
+            Err(e) => return Err(e.into()),
+        };
+        Ok(self.commit_of(fetched)?)
     }
 
     /// commit が写しに無ければ取得元から取る。
     pub(super) fn ensure(&self, url: &str, commit: &str) -> Result<()> {
         let url = operand(url)?;
         let commit = operand(commit)?;
-        if self.commit_of(commit).is_ok() {
-            return Ok(());
+        match self.commit_of(commit) {
+            Ok(_) => return Ok(()),
+            Err(GitError::Exited(_)) => (),
+            Err(error) => return Err(error.into()),
         }
-        if self
-            .run(&["fetch", "--quiet", "--no-tags", "--force", url, commit])
-            .is_err()
-        {
-            self.fetch_all(url)?;
+        match self.run(&["fetch", "--quiet", "--no-tags", "--force", url, commit]) {
+            Ok(_) => (),
+            Err(GitError::Exited(_)) => self.fetch_all(url)?,
+            Err(error) => return Err(error.into()),
         }
-        self.commit_of(commit).map(|_| ()).map_err(|_| {
-            ServiceError::Data(format!(
+        match self.commit_of(commit) {
+            Ok(_) => Ok(()),
+            Err(GitError::Exited(_)) => Err(ServiceError::Data(format!(
                 "Commit `{commit}` in catalog.lock is not in the source {url}"
-            ))
-        })
+            ))),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// commit の中の `dir` の下のファイル（ディレクトリの下も。`<dir>/<パス>`, 本文）。ディレクトリが無ければ空。
@@ -89,8 +114,8 @@ impl Mirror {
         Ok(blobs.into_iter().map(|(p, _)| p).zip(contents).collect())
     }
 
-    fn commit_of(&self, rev: &str) -> Result<String> {
-        let rev = operand(rev)?;
+    // 呼び出し元で git に渡せる値か確かめた rev（または FETCH_HEAD）を解決する。
+    fn commit_of(&self, rev: &str) -> Result<String, GitError> {
         let out = self.run(&[
             "rev-parse",
             "--verify",
@@ -100,14 +125,14 @@ impl Mirror {
         Ok(String::from_utf8_lossy(&out).trim().to_owned())
     }
 
-    fn fetch_all(&self, url: &str) -> Result<()> {
+    fn fetch_all(&self, url: &str) -> Result<(), GitError> {
         let refs = ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"];
         let mut args = vec!["fetch", "--quiet", "--force", url];
         args.extend(refs);
         self.run(&args).map(|_| ())
     }
 
-    fn run(&self, args: &[&str]) -> Result<Vec<u8>> {
+    fn run(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
         git(Some(&self.dir), args, None)
     }
 }
@@ -149,8 +174,19 @@ fn split_batch(out: &[u8]) -> Result<Vec<Vec<u8>>> {
 }
 
 /// `git [--git-dir <dir>] <args>` を実行して標準出力を返す（失敗は標準エラーの文）。
-fn git(dir: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>> {
-    let mut cmd = Command::new("git");
+fn git(dir: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>, GitError> {
+    run_git(Command::new("git"), dir, args, stdin, GIT_TIMEOUT)
+}
+
+fn run_git(
+    mut cmd: Command,
+    dir: Option<&Path>,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+    timeout: Duration,
+) -> Result<Vec<u8>, GitError> {
+    #[cfg(unix)]
+    cmd.process_group(0);
     if let Some(dir) = dir {
         cmd.arg("--git-dir").arg(dir);
     }
@@ -163,35 +199,102 @@ fn git(dir: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd
+    let child = cmd
         .spawn()
-        .map_err(|e| ServiceError::Data(format!("Cannot run git (install git): {e}")))?;
-    // 出力を読みながら書く（大きな入力で出力の管が詰まって止まらないよう、書くのは別のスレッド）
-    let writer = match (stdin, child.stdin.take()) {
-        (Some(input), Some(mut pipe)) => {
-            let input = input.to_vec();
-            Some(std::thread::spawn(move || pipe.write_all(&input)))
+        .map_err(|e| GitError::Execution(format!("Cannot run git (install git): {e}")))?;
+    let command = args.first().copied().unwrap_or_default();
+    collect_git_output(child, command, stdin, timeout)
+}
+
+fn collect_git_output(
+    mut child: Child,
+    command: &str,
+    stdin: Option<&[u8]>,
+    timeout: Duration,
+) -> Result<Vec<u8>, GitError> {
+    let deadline = Instant::now() + timeout;
+    thread::scope(|scope| {
+        // 標準入力と出力を同時に処理して、互いのパイプが詰まるのを防ぐ。
+        let mut input = child.stdin.take();
+        let output = child.stdout.take();
+        let errors = child.stderr.take();
+        let writer = scope.spawn(move || match (stdin, input.as_mut()) {
+            (Some(bytes), Some(pipe)) => pipe.write_all(bytes),
+            _ => Ok(()),
+        });
+        let stdout = scope.spawn(move || read_pipe(output));
+        let stderr = scope.spawn(move || read_pipe(errors));
+        let status = wait_for_git(&mut child, deadline, || {
+            writer.is_finished() && stdout.is_finished() && stderr.is_finished()
+        });
+        if !matches!(status, Ok(Some(_))) {
+            stop_git(&mut child);
         }
-        _ => None,
-    };
-    let out = child
-        .wait_with_output()
-        .map_err(|e| ServiceError::Data(format!("Cannot wait for git to finish: {e}")))?;
-    if let Some(writer) = writer {
-        writer
-            .join()
-            .map_err(|_| ServiceError::Data("Cannot write to git".into()))?
-            .map_err(|e| ServiceError::Data(format!("Cannot write to git: {e}")))?;
+        let written = join_pipe(writer, "write to git");
+        let output = join_pipe(stdout, "read git stdout");
+        let errors = join_pipe(stderr, "read git stderr");
+
+        let status = status
+            .map_err(|e| GitError::Execution(format!("Cannot wait for git to finish: {e}")))?
+            .ok_or_else(|| {
+                GitError::Execution(format!("git {command} timed out after {timeout:?}"))
+            })?;
+        written?;
+        let errors = errors?;
+        if !status.success() {
+            let stderr = String::from_utf8_lossy(&errors);
+            return Err(GitError::Exited(format!(
+                "git {command} failed: {}",
+                stderr.trim()
+            )));
+        }
+        output
+    })
+}
+
+fn read_pipe(pipe: Option<impl Read>) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if let Some(mut pipe) = pipe {
+        pipe.read_to_end(&mut bytes)?;
     }
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(ServiceError::Data(format!(
-            "git {} failed: {}",
-            args.first().copied().unwrap_or_default(),
-            stderr.trim()
-        )));
+    Ok(bytes)
+}
+
+fn join_pipe<T>(thread: ScopedJoinHandle<'_, io::Result<T>>, action: &str) -> Result<T, GitError> {
+    thread
+        .join()
+        .map_err(|_| GitError::Execution(format!("Cannot {action}")))?
+        .map_err(|e| GitError::Execution(format!("Cannot {action}: {e}")))
+}
+
+fn wait_for_git(
+    child: &mut Child,
+    deadline: Instant,
+    pipes_drained: impl Fn() -> bool,
+) -> io::Result<Option<ExitStatus>> {
+    loop {
+        // 子孫がパイプを持つ間は git を回収せず、期限に達したときに同じプロセスグループを止める。
+        if pipes_drained()
+            && let Some(status) = child.try_wait()?
+        {
+            return Ok(Some(status));
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Ok(None);
+        }
+        thread::sleep(remaining.min(Duration::from_millis(10)));
     }
-    Ok(out.stdout)
+}
+
+fn stop_git(child: &mut Child) {
+    #[cfg(unix)]
+    let _ = rustix::process::kill_process_group(
+        rustix::process::Pid::from_child(child),
+        rustix::process::Signal::KILL,
+    );
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn path_arg(path: &Path) -> String {
@@ -205,6 +308,44 @@ pub(super) fn io_error(path: &Path, e: &std::io::Error) -> ServiceError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    fn assert_git_times_out(after_spawning: &str, stdin: Option<&[u8]>) {
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::Instant;
+
+        let dir = tempfile::tempdir().unwrap();
+        let git = dir.path().join("git");
+        std::fs::write(
+            &git,
+            format!("#!/bin/sh\n(sleep 1; touch survived) &\n{after_spawning}\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let mut cmd = Command::new(git);
+        cmd.current_dir(dir.path());
+
+        let start = Instant::now();
+        let error = run_git(cmd, None, &["fetch"], stdin, Duration::from_millis(200))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("git fetch timed out after 200ms"), "{error}");
+        assert!(start.elapsed() < Duration::from_secs(1));
+        std::thread::sleep(Duration::from_millis(1100).saturating_sub(start.elapsed()));
+        assert!(!dir.path().join("survived").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn times_out_git_and_its_child() {
+        assert_git_times_out("wait", None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn times_out_pipes_left_open_by_a_descendant_after_git_exits() {
+        assert_git_times_out("exit 0", Some(&vec![0; 1024 * 1024]));
+    }
 
     #[test]
     fn splits_cat_file_batch_output() {

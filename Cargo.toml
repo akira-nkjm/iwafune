@@ -44,6 +44,7 @@ mime_guess = "2.0.5"
 miette = { version = "7.6.0", features = ["fancy"] }
 open = "5.4.5"
 owo-colors = { version = "4.4.0", features = ["supports-colors"] }
+rustix = { version = "1.1.6", features = ["process"] }
 rust-embed = "8.13.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

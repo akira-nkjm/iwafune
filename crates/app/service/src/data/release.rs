@@ -8,7 +8,7 @@ use crate::dto::DataItem;
 use crate::error::{Result, ServiceError};
 use std::path::Path;
 use std::process::Command;
-use std::sync::OnceLock;
+use std::sync::{Mutex, PoisonError};
 
 /// バイト列を受け取って、使う側（sat-astro など）に登録する関数。失敗は理由の文で返す（状態に出す）。
 pub(super) type Installer = fn(Vec<u8>) -> std::result::Result<(), String>;
@@ -41,8 +41,8 @@ pub(super) struct ReleaseSpec {
 /// 表の 1 行と、プロセスの中での状態。
 pub(super) struct Dataset {
     pub(super) spec: ReleaseSpec,
-    /// 登録を試みた結果（一度だけ試す）
-    installed: OnceLock<std::result::Result<(), String>>,
+    /// 最後の登録結果。成功するまでは再試行できる。
+    installed: Mutex<Option<std::result::Result<(), String>>>,
     /// SHA-256 を確かめた結果（GUI の設定画面は開くたびに状態を問い合わせる）
     verified: VerifyCache,
 }
@@ -51,7 +51,7 @@ impl Dataset {
     pub(super) const fn new(spec: ReleaseSpec) -> Self {
         Self {
             spec,
-            installed: OnceLock::new(),
+            installed: Mutex::new(None),
             verified: VerifyCache::new(),
         }
     }
@@ -68,10 +68,11 @@ impl Dataset {
             })?),
             None => None,
         };
-        let install_error = match self.installed.get() {
-            Some(Err(e)) => Some(e.clone()),
-            _ => None,
-        };
+        let registration = self
+            .installed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         Ok(DataItem {
             id: spec.id.to_owned(),
             path: path.display().to_string(),
@@ -79,8 +80,8 @@ impl Dataset {
             size: size.and_then(|b| crate::units::auto_from(b as f64, "B", "Information")),
             sha256_expected: Some(spec.sha256.to_owned()),
             verified,
-            installed: matches!(self.installed.get(), Some(Ok(()))),
-            install_error,
+            installed: matches!(registration, Some(Ok(()))),
+            install_error: registration.and_then(std::result::Result::err),
             source: format!("gh release download {} --repo {}", spec.tag, spec.repo),
             fetched_at: None,
             used_by: spec.used_by.to_owned(),
@@ -116,16 +117,21 @@ impl Dataset {
         Ok(())
     }
 
-    /// キャッシュにファイルがあれば読み込んで登録する（プロセスで一度だけ）。
+    /// キャッシュにファイルがあれば読み込んで登録する。成功した登録はプロセス内で使い続ける。
     pub(super) fn install_cached(&self, dir: &Path) {
+        let mut installed = self
+            .installed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let path = dir.join(self.spec.file);
-        if !path.is_file() {
+        if matches!(*installed, Some(Ok(()))) || !path.is_file() {
             return;
         }
-        let _ = self.installed.get_or_init(|| {
-            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            (self.spec.installer)(bytes)
-        });
+        *installed = Some(
+            std::fs::read(&path)
+                .map_err(|e| format!("{}: {e}", path.display()))
+                .and_then(self.spec.installer),
+        );
     }
 }
 

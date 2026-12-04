@@ -433,6 +433,7 @@ git やバイナリに入れるには大きすぎる、または制約の強い�
 - 表のどの行もファイル（リリースと同じ名前）を置いたディレクトリから `fune data fetch <id> --from <DIR>` でインストールできます（CLI 専用のオプションです。HTTP はサーバーの上のパスを受け取りません。CONTRIBUTING.md の対等性の例外を参照してください）。
   大きさと SHA-256 はダウンロードのときと同じに確かめます。放射線の行（`ap8min` から `shieldose2` まで）は、群の ID `radiation` でまとめて取得することもできます（`data/radiation.rs` の `GROUP_IDS`）。
 - CLI とサーバーは起動時にキャッシュを 1 度読み（`install_cached_datasets`）、sat-astro に登録します。ファイルを読むのは `fune_service::data` で、sat-astro はバイト列を受け取るだけです。
+  リリースのデータの登録に失敗した場合、検証に通ったファイルを取得し直すと、同じプロセスで登録を再試行します。 登録に成功したデータセットはプロセス内で保持します。
 - 登録したあとは、1849 年から 2150 年までは DE440 を使い、それ以外には解析式を使います。今どちらを使っているかは、`fune data status` と `GET /data/status` で分かります。
 - 放射線のファイルがなければ、`orbit.trapped_flux` と `orbit.trapped_dose` は、理由に `fune data fetch radiation` を挙げた入力不足を報告し、`orbit.total_dose` は、データができる前と同じに動きます。
 

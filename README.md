@@ -254,7 +254,7 @@ The commit is pinned in `catalog.lock` (commit it); fetched files are cached und
       - run: fune check
 ```
 
-`fune catalog fetch --locked` never rewrites `catalog.lock`. fune calls the `git` command, so authentication is whatever your git configuration provides; the image includes `git`.
+`fune catalog fetch --locked` never rewrites `catalog.lock`. fune calls the `git` command, so authentication is whatever your git configuration provides; the image includes `git`. A git command that exceeds its deadline ends the fetch or update with a timeout error.
 
 ## Optional data
 
@@ -267,7 +267,7 @@ fune data fetch radiation       # AP-8/AE-8 trapped-radiation tables, geomagneti
                                 # shielding tables (needs gh; or `--from <DIR>` to install from a directory that holds the files)
 ```
 
-All of them go to the user cache. [docs/guide/install.md](docs/guide/install.md) says which analyses need which data. The sources and attribution of the radiation data are in [docs/trapped-radiation.md](docs/trapped-radiation.md).
+All of them go to the user cache. Fetching a release dataset again retries a failed registration in the running server. [docs/guide/install.md](docs/guide/install.md) says which analyses need which data. The sources and attribution of the radiation data are in [docs/trapped-radiation.md](docs/trapped-radiation.md).
 
 ## Learn more
 

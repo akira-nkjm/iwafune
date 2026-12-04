@@ -190,6 +190,8 @@ fune data fetch radiation --from <DIR>
 
 `fune data fetch` checks size and SHA-256, with `--from` too. After a fetch, `fune data status` shows `✔ SHA-256 matches` for that row. The sources and attribution of the radiation data are in [Trapped radiation data](../trapped-radiation.md). You can also fetch the data from the GUI: see [Settings](gui.md#settings).
 
+If a release dataset fails to register, fetching it again retries registration in the running server.
+
 ## Uninstall
 
 Remove the binary, and the data cache if you no longer want it:
