@@ -267,7 +267,7 @@ fune data fetch radiation       # AP-8/AE-8 trapped-radiation tables, geomagneti
                                 # shielding tables (needs gh; or `--from <DIR>` to install from a directory that holds the files)
 ```
 
-All of them go to the user cache. Fetching a release dataset again retries a failed registration in the running server. [docs/guide/install.md](docs/guide/install.md) says which analyses need which data. The sources and attribution of the radiation data are in [docs/trapped-radiation.md](docs/trapped-radiation.md).
+All of them go to the user cache. If the running server failed to register a release dataset, fetch it again from the GUI's Settings to retry the registration without a restart (`fune data fetch` in another process fills the cache only; the server reads it when it next starts). [docs/guide/install.md](docs/guide/install.md) says which analyses need which data. The sources and attribution of the radiation data are in [docs/trapped-radiation.md](docs/trapped-radiation.md).
 
 ## Learn more
 
