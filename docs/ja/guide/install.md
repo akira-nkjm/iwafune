@@ -88,7 +88,7 @@ cargo run -p fune-cli -- -C fixtures/demo-6u part ls
 
 ```console
 $ fune --version
-fune 0.10.0
+fune 0.11.0
 $ fune --help
 The `fune` command-line interface: argument parsing and output only (tables, colors, diagnostics)
 
@@ -112,7 +112,7 @@ Commands:
 ```console
 $ fune self-update --check
 Checking the latest release...
-✔ fune 0.10.0 is already the latest version
+✔ fune 0.11.0 is already the latest version
 ```
 
 新しいリリースがあるときは、出力にそう表示されます。更新するには `fune self-update` を実行します。古い版も含めて特定の版を入れるには、`fune self-update --version <major.minor.patch>` を使います。
