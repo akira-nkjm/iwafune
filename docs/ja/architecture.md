@@ -296,6 +296,7 @@ UI の部品には Tailwind CSS 4 と Radix を、系統図には @xyflow/react 
   サブシステムのページはそのサブシステムに関わる部品を、そのサブシステムの属性の列だけで一覧し、セルで編集でき、同じページに解析の結果を表示します。
 - サブシステムごとのモード表示は Rust で計算します。`POST /system_modes/{system}`（`fune_service::system_modes`、`fune mode view <system>`）は、モードのタブの値、合計、判定を返します。これは、既存の projection と解析から作ります。リクエストでは下書き（`ops`）、解析ケース（`case`）、
   解析を実行するか（`analyzed`。Power では、Power の解析を型付きで実行して作る `SystemModeView.power` が加わります）、足もとに何行返すか（`summary`）を選びます。
+  解析付きの電源モード表示では、設計書の書き出しと同じ service の関数で明示されたケース ID を確かめます。電力収支の最上位の判定は `SystemModesView.checks` に載ります。
   姿勢系のカードの値（運動量の蓄積、アンローディングの頻度、MTQ のアンローディング時間、センサの視野の判定）は、`fune_projection::aocs::{rw_unloading_for_mode, sensor_fov_for_mode}` が評価します。
   これらはモードを明示的に受け取り、既定のケースの軌道条件を保ったまま姿勢則だけを選ぶので、通常の解析のケースの選択、入力、数値は変わりません。Web は、Rust が返したものを描くだけです。
 - モードのセルは下書きとして編集します。モードの表のセルの編集は下書き（`features/modes/draft/draft.ts`）として持ち、`fune mode set|unset` の引数 → Op として送ります。同じ下書きを、上の表示に `ops` として渡すので、合計と判定は保存していない編集に追随します。保存はほかの編集と同じく Op を適用します。

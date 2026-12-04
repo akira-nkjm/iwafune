@@ -4,7 +4,7 @@
 
 use crate::common;
 
-use common::{demo_copy, fune, get_json, post_json};
+use common::{demo_copy, fune, get_json, post_json, post_json_response, run_cli};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -17,6 +17,89 @@ fn cli_json(root: &Path, args: &[&str]) -> Value {
     let mut full = vec!["--json"];
     full.extend_from_slice(args);
     serde_json::from_slice(&cli(root, &full).1).unwrap()
+}
+
+#[test]
+fn aocs_missing_a_mode_attitude_law_exits_with_one() {
+    let (_t, root) = demo_copy();
+    run_cli(&root, &["unset", "analysis.aocs.law.SAFE"]);
+    let args = ["mode", "view", "aocs"];
+    let (code, json) = cli(&root, &["--json", "mode", "view", "aocs"]);
+    let view: Value = serde_json::from_slice(&json).unwrap();
+    assert!(view["modes"].as_array().unwrap().iter().any(|mode| {
+        let aocs = &mode["aocs"];
+        aocs["attitude"]["law"].is_null()
+            && aocs["sensor_fov"]["status"] == "missing_inputs"
+            && aocs["sensor_fov"]["verdict"].is_null()
+    }));
+    assert_eq!(code, Some(1));
+    assert_eq!(cli(&root, &args).0, Some(1));
+}
+
+#[test]
+fn analyzed_power_rejects_an_unknown_case_in_cli_and_http() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t, root) = demo_copy();
+    let args = ["mode", "view", "power", "--analyzed", "--case", "NO_SUCH"];
+    let (status, http) = post_json_response(
+        &rt,
+        &root,
+        "/api/v1/system_modes/power",
+        json!({"analyzed": true, "case": "NO_SUCH"}),
+    );
+    assert_eq!(status, axum::http::StatusCode::NOT_FOUND);
+    assert_eq!(http["error"]["code"], "not_found");
+    assert_eq!(cli_json(&root, &args), http);
+    assert_eq!(cli(&root, &args).0, Some(2));
+}
+
+#[test]
+fn analyzed_power_displays_balance_checks_at_view_level() {
+    let (_t, root) = demo_copy();
+    run_cli(
+        &root,
+        &[
+            "part",
+            "add",
+            "BAT_ALT",
+            "--catalog",
+            "local/bat_2s2p",
+            "--group",
+            "power",
+        ],
+    );
+    run_cli(&root, &["set", "BAT_ALT.voltage", "8 V"]);
+    let result = cli_json(&root, &["analyze", "power.energy_balance"]);
+    let warning = result["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["key"] == "battery_mismatch" && check["scope"].is_null())
+        .unwrap();
+    assert_eq!(warning["verdict"], "warning");
+    let args = ["mode", "view", "power", "--analyzed"];
+    let view = cli_json(&root, &args);
+    assert!(
+        view["checks"].as_array().is_some_and(|checks| checks
+            .iter()
+            .filter(|check| *check == warning)
+            .count()
+            == 1)
+    );
+    let (code, table) = cli(&root, &args);
+    assert_eq!(code, Some(0));
+    assert!(
+        String::from_utf8(table)
+            .unwrap()
+            .contains(warning["message"].as_str().unwrap())
+    );
+    assert!(
+        view["modes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|mode| mode["power"]["verdict"] == "ok")
+    );
 }
 
 /// 電源の解析を含む見方（`--analyzed`・`--case`）と合計だけの足もと（`--totals-only`）は HTTP の依頼と同じ JSON。
