@@ -87,6 +87,7 @@ pub fn channel_label(kind: ChannelKind, subject: Option<&str>) -> AnalysisLabel 
         K::SunAngle => sensor_angle(s, SensorFovTarget::Sun),
         K::EarthLimbAngle => sensor_angle(s, SensorFovTarget::EarthLimb),
         K::MoonAngle => sensor_angle(s, SensorFovTarget::Moon),
+        K::EarthAngle => sensor_angle(s, SensorFovTarget::Earth),
         K::NodeTemperature => label(s, s),
         K::AbsorbedHeat => label("外部入熱", "Absorbed heat"),
         K::HeaterPower => label(format!("{s} の発熱"), format!("{s} heater power")),
@@ -153,6 +154,7 @@ fn sensor_target(t: SensorFovTarget) -> AnalysisLabel {
         SensorFovTarget::Sun => label("太陽", "Sun"),
         SensorFovTarget::EarthLimb => label("地球の縁", "Earth limb"),
         SensorFovTarget::Moon => label("月", "Moon"),
+        SensorFovTarget::Earth => label("地球", "Earth"),
     }
 }
 
