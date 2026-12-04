@@ -28,7 +28,7 @@ on the same data.
 - Define operating modes and see which part is on, off or duty-cycled in each.
 - Track mass, power and stored data budgets against allocations and margins.
 - Draw the electrical system (power and signal) and place parts in an editable 3D layout.
-- Run subsystem analyses, and read pass/warning/violation verdicts and the inputs still missing.
+- Run subsystem analyses, and read pass/warning/violation verdicts and the inputs still missing. Solar generation accounts for shadows cast by parts that move on a joint.
 - Save analysis settings as cases and compare them.
 - Use the CLI and the GUI interchangeably: both make the same edits, and the result is plain files in git.
 

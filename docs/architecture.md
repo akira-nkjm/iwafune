@@ -337,6 +337,8 @@ During development, `pnpm -C web dev` (port 5173) proxies `/api` to `127.0.0.1:3
 
 The classification (steady-state or time series) is the `KIND` of each analysis in `sat_analysis`. The per-analysis pages, with inputs, equations and checks, are in the [analysis reference](analyses/index.md).
 
+Power shares the joint angle state between solar incidence and part shadows. It caches the geometry by joint angle and uses the same occlusion solver as thermal.
+
 `fune analyze ls` and `GET /analyses` return the same list.
 
 `structure.modal_fem` (#370, stage 2) meshes axis-aligned rectangular panels with one common grid per body axis, so panels sharing an edge or meeting at a T-junction are joined rigidly at shared nodes (the joined pairs and the panel each lumped mass was attached to are in the output).

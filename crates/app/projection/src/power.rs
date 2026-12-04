@@ -97,7 +97,12 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
             "No solar panel part (kind with role = solar_panel)",
         );
     }
-    let joints = joints::solar_joints(ctx, &panels, m);
+    let shadowing = crate::structure::shadowing(
+        ctx,
+        AnalysisSystem::Power,
+        ctx.design.analysis.power.as_ref().and_then(|p| p.shadowing),
+    );
+    let joints = joints::solar_joints(ctx, &panels, shadowing.as_ref(), m);
     SolarArray {
         panels,
         joints,
@@ -112,11 +117,7 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
                     .and_then(|p| p.conversion_efficiency),
             )
             .map(Fraction::new),
-        shadowing: crate::structure::shadowing(
-            ctx,
-            AnalysisSystem::Power,
-            ctx.design.analysis.power.as_ref().and_then(|p| p.shadowing),
-        ),
+        shadowing,
     }
 }
 

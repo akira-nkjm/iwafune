@@ -74,7 +74,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `orbit.eclipse_season` | T | Beta-angle and eclipse seasons |
 | | `orbit.geometry` | T | Mission geometry |
 | [Power](power.md) | `power.mode_load` | S | Operating-mode loads |
-| | `power.solar_sunlit` | S | Sunlit generation by attitude |
+| | `power.solar_sunlit` | S | Sunlit generation by attitude, including shadows from joint motion |
 | | `power.orbit_generation` | T | Generation and eclipse history |
 | | `power.energy_balance` | T | Battery charge and energy balance |
 | | `power.sizing` | S | Required array area and battery capacity |

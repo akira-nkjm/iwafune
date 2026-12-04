@@ -419,6 +419,7 @@ fn a_tracking_joint_turns_the_panel_to_the_sun_like_a_panel_that_faces_it() {
         law: SolarJointLaw::SunTracking { track: Vec3::Y },
         range: None,
         panels: vec!["DRIVEN".to_owned()],
+        motion: None,
     });
     let out = EnergyBalance::run(&moved).unwrap();
     assert!(

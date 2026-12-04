@@ -1,5 +1,5 @@
 //! 関節の入口から出口まで（デモの一時コピー）: 太陽電池パドル `SAP_PY` に太陽追尾の関節を CLI で付け、電源の解析が
-//! 動く法線で発電を出すこと、結果が「影と関節の外は書かれた姿勢のまま」と伝えること、関節の無い設計は変わらないこと。
+//! 動く法線と影で発電を出すこと、結果が関節を使う範囲を伝えること、関節の無い設計は変わらないこと。
 //!
 //! 手計算の向き: デモの既定のケースはナディア指向（+Z がナディア、+Y が速度方向）で β = 60°。軌道面の法線は機体の x 軸で、
 //! パドルのセル（法線 +X）は書かれた姿勢のままだと入射が cos(入射) = sin β = 0.866 で一定。回転軸 y（速度方向）のまわりに
@@ -51,15 +51,9 @@ fn tracked_over_fixed(beta_rad: f64, fraction: f64) -> f64 {
     mean / beta_rad.sin()
 }
 
-#[test]
-fn a_sun_tracking_paddle_raises_the_generation_and_says_what_it_did_not_move() {
-    let (_t, root) = demo_copy();
-    let before = analyze(&root, "power.orbit_generation");
-    assert!(!has_check(&before, "joint_pose"));
-    assert!(before["output"].get("joint_angles").is_none());
-
+fn add_tracking_paddle(root: &Path) {
     run_cli(
-        &root,
+        root,
         &[
             "part",
             "joint",
@@ -74,6 +68,21 @@ fn a_sun_tracking_paddle_raises_the_generation_and_says_what_it_did_not_move() {
             "-180 .. 180 deg",
         ],
     );
+}
+
+#[test]
+fn a_sun_tracking_paddle_raises_generation_by_the_incidence_factor() {
+    let (_t, root) = demo_copy();
+    // この比較では入射余弦だけを照合するため、固定時と追尾時の両方で影を切ります。
+    run_cli(
+        &root,
+        &["setting", "set", "analysis.power.shadowing", "false"],
+    );
+    let before = analyze(&root, "power.orbit_generation");
+    assert!(!has_check(&before, "joint_pose"));
+    assert!(before["output"].get("joint_angles").is_none());
+
+    add_tracking_paddle(&root);
     let after = analyze(&root, "power.orbit_generation");
 
     // 関節の無いパネル（本体の面）は変わらない。パドルのセルは増え、増え方は垂直入射の 1/sin β 倍を超えない
@@ -114,11 +123,31 @@ fn a_sun_tracking_paddle_raises_the_generation_and_says_what_it_did_not_move() {
         "ratio {got} vs hand calculation {expect}"
     );
 
-    // 関節の角度の系列があり、結果が「影は書かれた姿勢のまま」と伝える（注意で、関節の外も書かれた姿勢のままと書く）
+    // 関節の角度の系列があります。
     let channels = a["series"]["channels"].as_array().unwrap();
     assert!(channels.iter().any(|c| c["key"] == "joint:SAP_PY"
         && c["kind"] == "joint_angle"
         && c["dimension"] == "Angle"));
+}
+
+#[test]
+fn paddle_motion_includes_mounted_cells_and_shades_a_body_cell() {
+    let (_t, root) = demo_copy();
+    let before = analyze(&root, "power.orbit_generation");
+    add_tracking_paddle(&root);
+    let after = analyze(&root, "power.orbit_generation");
+    let motion = &after["input"]["array"]["joints"][0]["motion"];
+    assert_eq!(
+        motion["boxes"],
+        serde_json::json!([
+            "CELL_MOD_1",
+            "CELL_MOD_2",
+            "CELL_MOD_3",
+            "CELL_MOD_4",
+            "SAP_PY"
+        ])
+    );
+    assert!(panel(&after, "SP_PX") < panel(&before, "SP_PX"));
     let note = after["checks"]
         .as_array()
         .unwrap()
@@ -126,9 +155,11 @@ fn a_sun_tracking_paddle_raises_the_generation_and_says_what_it_did_not_move() {
         .find(|c| c["key"] == "joint_pose")
         .expect("the power result carries the joint_pose note");
     let message = note["message"].as_str().unwrap();
-    assert_eq!(note["verdict"], "warning");
+    assert_eq!(note["verdict"], "ok");
     assert!(
-        message.contains("shadows between parts") && message.contains("written pose"),
+        message.contains("Shadows between parts follow the joint pose")
+            && message.contains("covered faces")
+            && message.contains("written pose"),
         "{message}"
     );
 }
