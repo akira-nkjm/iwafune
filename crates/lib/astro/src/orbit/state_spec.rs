@@ -12,11 +12,13 @@
 //! - 積分器: 太陽が原点なら [`HELIOCENTRIC_INTEGRATOR`]（刻みの上限 1 日）、それ以外は [`NUMERICAL_INTEGRATOR`]（600 s）。
 //! - 任意の時刻の表（[`StateSpec::table_step_s`]）: 近点での 1 周の時間の [`TABLE_STEPS_PER_ORBIT`] 分の 1。
 
+use super::elements_to_state;
 use super::numerical::{HELIOCENTRIC_INTEGRATOR, NUMERICAL_INTEGRATOR, propagate_states};
+use super::short_period::mean_to_osculating_state;
 use super::track::TABLE_STEPS_PER_ORBIT;
 use crate::AstroError;
 use crate::ephem::CentralBody;
-use crate::force::ForceConfig;
+use crate::force::{ELEMENT_ORBIT_ZONAL_DEGREE, ForceConfig, GravityModel};
 use crate::ode::Dop853;
 use crate::state::OrbitState;
 use crate::time::Epoch;
@@ -56,6 +58,38 @@ impl StateSpec {
             forces: forces.unwrap_or_else(|| ForceConfig::deep_space_defaults(central)),
             span_s,
         }
+    }
+
+    /// 要素で書かれた軌道 `orbit`（要素は J2 の平均要素の意味）を、**数値伝播する状態ベクトルの軌道**にする。
+    /// 元期の接触の状態は平均 → 接触の換算（[`mean_to_osculating_state`]。力が点質量だけなら換算せず要素そのまま）で作り、力は書かなければ
+    /// [`ForceConfig::element_orbit_defaults`]（[`ELEMENT_ORBIT_ZONAL_DEGREE`] 次まで）。期間 `span_s` が表の長さで、
+    /// 任意の時刻の表は [`super::Trajectory::track`]（[`StateSpec::table_step_s`] の格子）が 1 回の積分で作る。
+    /// 値の検査（要素・力・期間）もここで行う。解析はまだこれを使わない（`Propagator::Numerical` は今まで通り接触要素）。
+    pub fn from_mean_elements(
+        orbit: &super::OrbitSpec,
+        forces: Option<ForceConfig>,
+        span_s: f64,
+    ) -> Result<Self, AstroError> {
+        let forces = match forces {
+            Some(f) => f,
+            None => ForceConfig::element_orbit_defaults(orbit.central, ELEMENT_ORBIT_ZONAL_DEGREE)?,
+        };
+        let mean = orbit.kepler_elements()?;
+        // 点質量だけの力なら平均と接触の区別が無い（短周期項は J2 の重力場から来る）
+        let state = if forces.gravity == GravityModel::PointMass {
+            elements_to_state(&mean, orbit.central.gm())
+        } else {
+            mean_to_osculating_state(orbit.central, orbit.epoch, &mean)?
+        };
+        let spec = Self {
+            epoch: orbit.epoch,
+            central: orbit.central,
+            state,
+            forces,
+            span_s,
+        };
+        spec.validate()?;
+        Ok(spec)
     }
 
     /// 値を検査する（期間は正の有限、位置・速度は有限で位置は 0 でない、力の設定は原点の天体で使えるもの）。

@@ -16,6 +16,7 @@ import { SEARCH } from "@/lib/nav";
 import { ManeuverDialog } from "@/ops/maneuver/ManeuverDialog";
 import { emptyManeuverText } from "@/ops/maneuver/maneuver-form";
 import { OpDialog } from "@/ops/OpDialog";
+import { QuantityText } from "@/quantity/QuantityText";
 import { Button } from "@/ui/button";
 
 /** 開いているダイアログ（追加・編集・削除） */
@@ -104,6 +105,7 @@ function ManeuversTable({
   return (
     <Panel pad={false} className="flex min-h-0 flex-col">
       <DataTable
+        compact
         stickyHead
         className="min-h-0 flex-1"
         head={
@@ -117,7 +119,6 @@ function ManeuversTable({
             <Th>{t.after}</Th>
             <Th>{t.target}</Th>
             <Th>{t.constraints}</Th>
-            <Th>{t.file}</Th>
             <Th />
           </>
         }
@@ -160,7 +161,9 @@ function ManeuverRow({
       className={selected ? "bg-panel-2" : undefined}
     >
       <Td mono>{m.order}</Td>
-      <Td mono>{m.id}</Td>
+      <Td mono>
+        <span title={m.file}>{m.id}</span>
+      </Td>
       <Td>{m.label}</Td>
       <Td>{label("maneuver_category", m.category)}</Td>
       <Td>{label("maneuver_method", m.method)}</Td>
@@ -178,12 +181,14 @@ function ManeuverRow({
           )}
           {m.target.map((x) => (
             <span key={x.key}>
-              <span className="text-ink-3">{t.targetKeys[x.key] ?? x.key}</span> {x.value.display}
+              <span className="text-ink-3">{t.targetKeys[x.key] ?? x.key}</span>{" "}
+              <QuantityText>{x.value.display}</QuantityText>
             </span>
           ))}
           {m.delta_v && (
             <span>
-              <span className="text-ink-3">{t.targetKeys.delta_v}</span> {m.delta_v.display}
+              <span className="text-ink-3">{t.targetKeys.delta_v}</span>{" "}
+              <QuantityText>{m.delta_v.display}</QuantityText>
             </span>
           )}
           {m.text.depart && m.text.arrive && (
@@ -203,13 +208,10 @@ function ManeuverRow({
       <Td mono className="text-ink-3">
         {m.constraints.length > 0 ? m.constraints.join(", ") : t.none}
       </Td>
-      <Td mono className="text-ink-4">
-        {m.file}
-      </Td>
       <Td>
         <span className="flex gap-1">
           <Button
-            size="sm"
+            size="icon-xs"
             variant="ghost"
             aria-label={t.edit}
             onClick={() => onOpen({ kind: "edit", text: m.text })}
@@ -217,7 +219,7 @@ function ManeuverRow({
             <Pencil size={13} />
           </Button>
           <Button
-            size="sm"
+            size="icon-xs"
             variant="ghost"
             aria-label={t.remove}
             onClick={() => onOpen({ kind: "remove", id: m.id })}

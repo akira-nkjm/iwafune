@@ -2,6 +2,11 @@ import { useDryRun } from "@/api/ops";
 import type { Op } from "@/api/types";
 import { useDebounced } from "@/lib/use-debounced";
 
+/** 待った値（`debounced`）が今の ops と同じ中身か。違う間は確定できない（待っている古い値を検査した結果で確定しない） */
+export function opsSettled(debounced: Op[] | null, ops: Op[] | null): boolean {
+  return JSON.stringify(debounced) === JSON.stringify(ops);
+}
+
 /**
  * Op を確定する前の検査。規則（ID の書き方・重複・時間割合の合計など）は持たず、POST /ops の dry_run に任せる。
  * 同じ ops の dry_run は 1 回だけ問い合わせる（OpPreview と同じクエリを共有する）。
@@ -13,7 +18,7 @@ import { useDebounced } from "@/lib/use-debounced";
 export function useOpCheck(ops: Op[] | null) {
   const debounced = useDebounced(ops, 250);
   const dry = useDryRun(debounced);
-  const settled = JSON.stringify(debounced) === JSON.stringify(ops);
+  const settled = opsSettled(debounced, ops);
   const diagnostics = dry.error?.diagnostics.filter((d) => d.severity === "error") ?? [];
   const previewError = dry.error
     ? diagnostics.length > 0

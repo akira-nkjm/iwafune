@@ -49,6 +49,16 @@ impl Pulsating {
     }
 }
 
+/// 副天体の主天体まわりの状態 `secondary`（慣性系）で決まる 2 天体の回転座標系へ、慣性系のベクトル `r_m` [m] を写す。
+/// 軸は上の規約の `e_x`（主天体 → 副天体）・`e_y`・`e_z`（公転の角運動量）で、**正規化も重心への平行移動もしない**
+/// （長さは m のまま。`r_m` は原点にしたい天体からの位置とすれば、回転系で見た同じ天体が原点になる）。
+/// 軸の基底は [`Cr3bp::rotating_to_inertial`]・[`Cr3bp::inertial_to_rotating`] と同じ `Pulsating`。
+/// 副天体の位置が 0、または角運動量が 0（直線運動）なら `None`。
+pub fn inertial_to_rotating_m(secondary: &OrbitState, r_m: Vec3) -> Option<Vec3> {
+    let f = Pulsating::new(0.0, secondary)?;
+    Some(f.rot.transpose().mul_vec(r_m))
+}
+
 impl Cr3bp {
     /// 回転系の正規化した状態を、主天体中心の慣性系の状態 [m, m/s] にする。`secondary` は副天体の主天体まわりの状態。
     /// 副天体の位置が 0、または角運動量が 0（直線運動）なら `None`。

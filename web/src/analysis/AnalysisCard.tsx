@@ -117,6 +117,7 @@ export function AnalysisCard({
                         at={table.at}
                         dims={r.dims}
                         labels={r.labels}
+                        columns={r.table_columns}
                       />
                     </div>
                   ))}

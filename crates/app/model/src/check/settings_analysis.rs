@@ -212,9 +212,10 @@ fn check_aocs(ctx: &mut Ctx) {
     let mut s = scope(ctx, AnalysisSystem::Aocs.setting_path());
     s.fraction(&["usable_momentum_fraction"], a.usable_momentum_fraction);
     s.fraction(&["unload_dipole_fraction"], a.unload_dipole_fraction);
-    for mode in a.law.keys() {
+    for (mode, law) in &a.law {
         let exists = mode_exists(design, mode);
         s.reference(&["law", mode], exists, "ref.mode", format!("Mode `{mode}`"));
+        super::laws::check_law(&mut s, &["law", mode], law);
     }
 }
 
@@ -250,6 +251,16 @@ fn check_comm(ctx: &mut Ctx) {
             "ref.station",
             format!("Ground station `{station}` (conditions/ground/)"),
         );
+    }
+    let band_ids = design.comm_band_ids();
+    for (id, band) in &c.bands {
+        if band.label.is_some() && !band_ids.contains(id.as_str()) {
+            s.warning(
+                &["band", id, "label"],
+                "ref.band",
+                format!("No ground station has performance for band `{id}`"),
+            );
+        }
     }
     for (name, link) in &c.links {
         check_link(&mut s, design, &c.stations, name, link);
@@ -290,6 +301,17 @@ fn check_link(
         "ref.part",
         format!("Part `{}`", link.part),
     );
+    if link
+        .data_rate
+        .as_ref()
+        .is_some_and(|q| q.si().is_ok_and(|rate| !(rate.is_finite() && rate > 0.0)))
+    {
+        s.error(
+            &["link", name, "data_rate"],
+            "setting.range",
+            "Link data rate must be finite and positive".into(),
+        );
+    }
     if let Some(antenna) = &link.antenna {
         s.reference(
             &["link", name, "antenna"],

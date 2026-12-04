@@ -7,7 +7,8 @@
 //! 括弧の外では従来どおり左結合（`W/K*s` は `(W/K)*s`）。空文字列は無次元。affine 単位（`degC`/`degF`）
 //! は単独でのみ有効で、式や接頭辞と組み合わせると [`UnitError::AffineInArithmetic`]。
 //! 対数単位（`dB`/`dBi`/`dBm`/`dBW`/`mag`）も同じく単独でのみ有効で、`dBm/Hz` のような式や
-//! `kdB` のような接頭辞は [`UnitError::LogarithmicInArithmetic`]。
+//! `kdB` のような接頭辞は [`UnitError::LogarithmicInArithmetic`]。G/T の `dB/K` だけは `/` を含む 1 個の記号として
+//! 表にあり（換算は `dB` と同じ）、式の `dB/K` ではない（`dB/(K)` や `dB / K` は式なので拒否）。
 //!
 //! 冪は符号付き整数（`m^-3`）か、括弧で囲んだ整数・分数（`Hz^(1/2)`、`s^(-1/2)`、`m^(2)`）。
 //! 雑音密度（`V/Hz^(1/2)`）や角度ランダムウォーク（`deg/h^(1/2)`）を綴るためのもの。
@@ -40,7 +41,8 @@ pub fn parse_unit(input: &str) -> Result<Unit, UnitError> {
     if expression.is_empty() {
         return Ok(DIMENSIONLESS_UNIT);
     }
-    if !expression.contains(['*', '/', '^', '(', ')']) {
+    // `/` を含む記号（`dB/K`）は式ではなく表の 1 個の記号として読む（それ以外の記号は `/` を含まない）
+    if !expression.contains(['*', '/', '^', '(', ')']) || named_unit(expression).is_some() {
         return parse_symbol(expression);
     }
     Parser::new(expression).parse()

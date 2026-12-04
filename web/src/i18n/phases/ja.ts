@@ -21,7 +21,6 @@ export const phasesJa = {
     orbitFrom: (maneuver: string) => `軌道は ${maneuver} から`,
     lawFor: (modes: string) => `姿勢則: ${modes}`,
     cases: "解析ケース",
-    file: "ファイル",
     none: "なし",
     editOverrides: "上書きを編集",
     overridesNote:

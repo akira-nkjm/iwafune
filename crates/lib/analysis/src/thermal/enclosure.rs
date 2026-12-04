@@ -8,7 +8,8 @@
 //! 面 i から面 j への正味の熱流は `σ ε_i A_i B_ij (T_i⁴ − T_j⁴)`。
 
 use crate::structure::interference::InterferenceBox;
-use sat_astro::math::{Vec3, solve_dense};
+use crate::structure::interference::obb::{BoxFace, OrientedBox};
+use sat_astro::math::{Quat, Vec3, solve_dense};
 use sat_astro::view_factor::box_faces;
 use sat_units::typed::{Length, Qty};
 use serde::{Deserialize, Serialize};
@@ -103,16 +104,15 @@ pub fn box_exchange(size_m: [f64; 3], emissivity: f64) -> Option<BoxExchange> {
         return None;
     }
     let view: Vec<Vec<f64>> = box_faces(size_m).iter().map(|r| r.to_vec()).collect();
-    let area_m2: Vec<f64> = (0..6)
-        .map(|i| {
-            let (p, q) = match i / 2 {
-                0 => (1, 2),
-                1 => (0, 2),
-                _ => (0, 1),
-            };
-            size_m[p] * size_m[q]
-        })
-        .collect();
+    let area_m2: Vec<f64> = OrientedBox::from_size(
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        Vec3::new(size_m[0], size_m[1], size_m[2]),
+    )
+    .faces_in_box_order()
+    .iter()
+    .map(BoxFace::area)
+    .collect();
     let exchange_m2 = exchange_areas(&view, &area_m2, &[emissivity; 6])?;
     Some(BoxExchange {
         area_m2,

@@ -107,3 +107,20 @@ it("部品の一覧と詳細は形態ごとにキャッシュを分け、基準�
     vi.unstubAllGlobals();
   }
 });
+
+it("軌道ビューアの表示は GET /orbit/view で取り、キーは解析の結果と同じ先頭に置く", async () => {
+  const view = { epoch: null, frames: [], phases: [], eclipses: [], events: [], bodies: [] };
+  const fetcher = vi.fn(async (_path: string) => new Response(JSON.stringify(view)));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient();
+  try {
+    const query = q.orbitView();
+    expect(query.queryKey).toEqual(keys.orbitView);
+    expect(query.queryKey[0]).toBe(keys.analysisResults[0]);
+    expect(await client.fetchQuery(query)).toEqual(view);
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/api/v1/orbit/view"]);
+  } finally {
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

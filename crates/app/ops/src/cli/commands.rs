@@ -146,11 +146,13 @@ pub(super) fn other_op(op: &Op) -> Vec<String> {
             label,
             description,
             copy_from,
+            fill,
         } => vec![
             Cmd::new(&["fune", "mode", "add", id])
                 .flag("label", label.as_deref())
                 .flag("description", description.as_deref())
                 .flag("from", copy_from.as_deref())
+                .flag("fill", fill.as_deref())
                 .done(),
         ],
         Op::RemoveMode { id } => vec![Cmd::new(&["fune", "mode", "rm", id]).done()],
@@ -355,10 +357,8 @@ pub(super) fn value_cmds(
 fn set_field(part: &str, field: &PartField) -> String {
     let path = format!("{part}.{}", field.name());
     let text: Option<String> = match field {
-        PartField::Label(v)
-        | PartField::Description(v)
-        | PartField::Catalog(v)
-        | PartField::Kind(v) => v.clone(),
+        PartField::Label(v) | PartField::Description(v) | PartField::Kind(v) => v.clone(),
+        PartField::Catalog(v) => v.as_ref().map(ToString::to_string),
         PartField::Count(n) => Some(n.to_string()),
         PartField::Redundancy(r) => Some(r.as_str().to_string()),
         PartField::Maturity(m) => m.map(|m| m.as_str().to_string()),

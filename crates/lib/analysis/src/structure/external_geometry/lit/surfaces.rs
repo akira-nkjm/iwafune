@@ -121,6 +121,9 @@ pub struct LitSurfaces {
     part_ids: Vec<String>,
     /// 面ごとの前処理。箱の面に合わなければ `None`
     faces: Vec<Option<FaceOccluders>>,
+    /// 箱の順と各面で接地面を日照へ含める箱。
+    parts: Vec<crate::structure::external_geometry::PartBox>,
+    credited: Vec<Vec<bool>>,
     /// 面ごとの、覆われた割合（向きによらない。覆いを調べないとき・箱の面に合わないときは 0）
     covered: Vec<f64>,
     /// 面ごとの、環境に開いている割合（覆いと向き合う箱を数えたもの。数えないときは 1）
@@ -171,28 +174,32 @@ impl LitSurfaces {
         }
         let geometry = ExternalGeometry::from_boxes(&input.boxes)?;
         let surfaces: Vec<(&str, Vec3)> = surfaces.into_iter().collect();
+        let mut credited = Vec::with_capacity(surfaces.len());
         let (ids, faces): (Vec<String>, Vec<_>) = surfaces
             .iter()
             .map(|&(id, normal)| {
+                let mounted = if footprint == Footprint::Credited {
+                    lumped_into(input, &geometry, id, &|part| {
+                        surfaces.iter().any(|(s, _)| *s == part)
+                    })
+                } else {
+                    Vec::new()
+                };
                 let face = geometry
                     .parts()
                     .iter()
                     .position(|p| p.id == id)
                     .and_then(|owner| {
                         let face = geometry.face_toward(owner, normal)?;
-                        let mounted = lumped_into(input, &geometry, id, &|part| {
-                            surfaces.iter().any(|(s, _)| *s == part)
-                        });
-                        if footprint == Footprint::Blocks {
-                            return Some(FaceOccluders::new(&geometry, owner, &face, None));
-                        }
-                        // 面の部品に取り付けられ、自分の外面を持たない部品は、面の光学特性に含まれる（覆いに数えない。取付の連鎖で決め、接している距離に頼らない）。
-                        // 自分の外面を持つ部品は含まれない: 面の下はその部品に覆われたものとして、日射と環境とのやり取りを二重に数えない（#472）
-                        Some(
+                        Some(if footprint == Footprint::Blocks {
+                            FaceOccluders::new(&geometry, owner, &face, None)
+                        } else {
+                            // 取付の連鎖と外面の有無で、接地面を日照に含めるかを決める（#472）。
                             FaceOccluders::new(&geometry, owner, &face, Some(&mounted))
-                                .with_covers(&geometry, owner, &face, &mounted),
-                        )
+                                .with_covers(&geometry, owner, &face, &mounted)
+                        })
                     });
+                credited.push(mounted);
                 (id.to_owned(), face)
             })
             .unzip();
@@ -221,6 +228,8 @@ impl LitSurfaces {
             ids,
             part_ids,
             faces,
+            parts: geometry.parts().to_vec(),
+            credited,
             covered,
             exposed,
             reports_covers: footprint == Footprint::Credited,
@@ -296,6 +305,14 @@ impl LitSurfaces {
 
     /// 光を受けた向き（サンプルの光源の向き。日陰のサンプルは呼び出し側が除く）ごとの日照割合の最小と平均。
     pub fn summary(&self, directions: &[Vec3]) -> ShadowingReport {
+        self.summary_at(directions.iter().map(|&d| (self, d)))
+    }
+
+    /// サンプルごとの姿勢と光源の向きで日照割合を集計する。面と箱の ID は基準姿勢と同じ順で渡す。
+    pub(crate) fn summary_at<'a>(
+        &self,
+        samples: impl Iterator<Item = (&'a Self, Vec3)> + Clone,
+    ) -> ShadowingReport {
         let mut parts = Vec::new();
         let mut unshadowed = Vec::new();
         let mut casters = std::collections::BTreeSet::new();
@@ -305,17 +322,18 @@ impl LitSurfaces {
                 unshadowed.push(self.ids[i].clone());
                 continue;
             };
-            let lit: Vec<f64> = directions
-                .iter()
-                .filter(|d| face.receives_light(**d))
-                .map(|d| self.lit(i, *d))
-                .collect();
-            for d in directions {
-                casters.extend(
-                    face.casters(*d)
-                        .into_iter()
-                        .map(|j| self.part_ids[j].as_str()),
-                );
+            let mut lit = Vec::new();
+            for (pose, d) in samples.clone() {
+                if let Some(face) = &pose.faces[i] {
+                    if face.receives_light(d) {
+                        lit.push(pose.lit(i, d));
+                    }
+                    casters.extend(
+                        face.casters(d)
+                            .into_iter()
+                            .map(|j| pose.part_ids[j].as_str()),
+                    );
+                }
             }
             let n = lit.len();
             let covered_by: std::collections::BTreeSet<&str> = face
@@ -366,4 +384,5 @@ impl LitSurfaces {
 }
 
 mod cells;
+mod pose;
 use cells::{exposed_per_cell, split_cells};

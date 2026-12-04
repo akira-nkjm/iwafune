@@ -24,13 +24,25 @@ The mode of the analysis case selects the attitude law. `aocs.rw_unloading` and 
 
 ### Attitude laws
 
-The law of each mode is set in `analysis/aocs.toml` as `analysis.aocs.law.<MODE>.*`. A phase can replace the whole entry of a mode with `phases.<ID>.law.<MODE>.*`. The key `law` is required. The other keys are optional vectors in the body frame (or a quaternion).
+The law of each mode is set in `analysis/aocs.toml` as `analysis.aocs.law.<MODE>.*`. A phase can replace the whole entry of a mode with `phases.<ID>.law.<MODE>.*`. The key `law` is required. The other keys are optional vectors in the body frame (or a quaternion), or names from a fixed vocabulary.
 
 | `law` | Keys | Defaults | What it does |
 |---|---|---|---|
-| `sun_pointing` | `axis`, `secondary` | +Z, +X | `axis` points at the Sun. `secondary` is turned as close as possible to the orbit normal $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$ |
-| `nadir_pointing` | `axis`, `along_track` | +Z, +X | `axis` points at the centre of the central body. `along_track` is turned as close as possible to the inertial velocity $\mathbf v$ |
+| `sun_pointing` | `axis`, `secondary`, `secondary_reference`, `secondary_target` | +Z, +X, `orbit_normal` | `axis` points at the Sun. `secondary` is turned as close as possible to the secondary reference (by default the orbit normal $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$) |
+| `nadir_pointing` | `axis`, `along_track`, `secondary_reference`, `secondary_target` | +Z, +X, `velocity` | `axis` points at the centre of the central body. `along_track` is turned as close as possible to the secondary reference (by default the inertial velocity $\mathbf v$) |
+| `body_pointing` | `target`, `axis`, `secondary`, `secondary_reference`, `secondary_target` | (`target` required), +Z, +X, `velocity` | `axis` points at the body `target`. `secondary` is turned as close as possible to the secondary reference. With `target` equal to the central body the result is exactly that of `nadir_pointing` with the same axes and reference |
 | `inertial` | `orientation` | identity quaternion $(w,x,y,z)=(1,0,0,0)$ | The body axes stay fixed relative to ECI |
+
+`target` and `secondary_target` are bodies, with the same names as the orbit's `central` (`earth`, `moon`, `sun`, `mercury`, `venus`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`). `secondary_reference` is one of:
+
+| `secondary_reference` | Direction the secondary axis is brought closest to |
+|---|---|
+| `sun` | From the spacecraft to the Sun |
+| `orbit_normal` | $\hat{\mathbf n}$ |
+| `velocity` | The inertial velocity $\mathbf v$ |
+| `body` | From the spacecraft to the body `secondary_target` |
+
+Writing `secondary_reference` is optional: each law keeps the reference of the table above when it is absent, so existing files and their results do not change. `along_track` stays the name of the secondary body axis of `nadir_pointing` even when another reference is chosen (it is not renamed, so existing files keep their meaning); `sun_pointing` and `body_pointing` use `secondary`. A key that the law does not use (for example `target` on `sun_pointing`) and a reference that points at the same body as the primary axis are check warnings (`setting.law_key`). A missing `target`, or a missing `secondary_target` for `body`, is a missing input of the analyses that read the law.
 
 ![Nadir-pointing law along a circular orbit](../assets/figures/aocs-attitude.svg)
 
@@ -44,7 +56,31 @@ The two-vector laws use the TRIAD construction (`sat_astro::attitude::align_two_
 \hat{\mathbf z}=\hat{\mathbf x}\times\hat{\mathbf y}.\tag{1}
 ```
 
-The body triad is built from (`axis`, `secondary` or `along_track`) and the reference triad from (Sun or nadir direction, target of the secondary). The rotation maps the first onto the second, so the primary axis is matched exactly and the secondary only in its component perpendicular to the primary. A secondary target nearly parallel to the primary is replaced by a fallback direction. For a circular orbit under the demo's `MISSION` law (`axis` = +Z, `along_track` = +Y), +Z points to nadir, +Y along the velocity and +X along the orbit normal.
+The body triad is built from the two body axes (`axis`, and `secondary` or `along_track`) and the reference triad from the direction of the primary target and the secondary reference. The rotation maps the first onto the second, so the primary axis is matched exactly and the secondary only in its component perpendicular to the primary: the secondary body axis lies in the plane of the two reference directions, on the side of the secondary reference. For a circular orbit under the demo's `MISSION` law (`axis` = +Z, `along_track` = +Y), +Z points to nadir, +Y along the velocity and +X along the orbit normal.
+
+The direction from the spacecraft to a body $B$ at time $t$ is the position of $B$ relative to the central body (from the ephemeris of the epoch of the sample) minus the position $\mathbf r$ of the spacecraft relative to the central body:
+
+```math
+\hat{\mathbf d}_B=\frac{\mathbf p_B(t)-\mathbf p_C(t)-\mathbf r}{\lVert\mathbf p_B(t)-\mathbf p_C(t)-\mathbf r\rVert}.\tag{1a}
+```
+
+$\mathbf p_C$ is the position of the central body, and for $B=C$ the numerator is $-\mathbf r$ (the nadir direction). The Sun direction of the sample is the same quantity for the Sun.
+
+**Degenerate geometry.** TRIAD is undefined when the secondary reference is parallel to the primary direction (for example the Sun along the orbit normal at $\beta=\pm90^\circ$, the velocity along the nadir on a radial path, or a target and a reference that point at the same body). Every law handles this in one place (`attitude::pick_secondary`): a reference is used only if the sine of the angle between it and the primary direction is more than $10^{-6}$. Otherwise the first usable one of the following replaces it, and the last resort is any direction perpendicular to the primary.
+
+| Secondary reference | Replaced by, in order |
+|---|---|
+| `orbit_normal` | The velocity direction |
+| `velocity` | $\hat{\mathbf n}\times\hat{\mathbf d}$, with $\hat{\mathbf d}$ the primary direction (in the orbital plane, perpendicular to the primary) |
+| `sun`, `body` | The orbit normal, then the velocity direction |
+
+The replacement does not change the primary axis, so the pointing of the primary axis stays exact at every sample.
+
+Pointing at a ground station, and antenna pointing loss derived from the attitude, are not part of these laws yet.
+
+**Worked example (`attitude::tests::slew_between_sun_and_body_pointing_is_the_hand_rotation_angle`).** Take a circular orbit with $\mathbf r=(7000,0,0)$ km and $\mathbf v=(0,7.5,0)$ km/s about the Earth, so that $\hat{\mathbf n}=+Z$, and the Sun along $+Y$. With `axis` = +Z and `secondary` = +X, `sun_pointing` maps the body axes $(X,Y,Z)$ to $(Z,X,Y)$ of ECI: the primary $+Z\to+Y$, the secondary $+X\to+Z$ (the orbit normal, already perpendicular to the Sun), and $Y=Z\times X\to Y\times Z=X$. `body_pointing` at `earth` with the same axes (reference `velocity`) maps $(X,Y,Z)$ to $(+Y,-Z,-X)$: the primary $+Z\to-X$ (nadir), the secondary $+X\to+Y$ (velocity), and $Y\to(-X)\times Y=-Z$. The rotation from the first attitude to the second maps $X\to-Z$, $Y\to-X$, $Z\to Y$. Its matrix has trace 0, so the rotation angle is $\arccos((0-1)/2)=120^\circ$, the value the test checks against `Quat::angle_to`.
+
+A lunar orbiter is a second check (`orbit::central_tests::lunar_orbiter_pointing_at_the_earth`). With `body_pointing`, `target = "earth"`, `axis` = +Z, `secondary` = +X and `secondary_reference = "sun"`, the body +Z satisfies $\hat{\mathbf z}\cdot\hat{\mathbf d}_\mathrm{Earth}=1$ at every sample. The Sun in the body frame is $(\sin\varphi,0,\cos\varphi)$ with $\varphi$ the angle between the Sun and the Earth as seen from the spacecraft, while `nadir_pointing` (the Moon's centre) gives the Sun's +Z component $-\hat{\mathbf r}\cdot\hat{\mathbf s}$.
 
 ### Wheels and directional capacity
 
@@ -62,11 +98,25 @@ H_\mathrm{cap}(\hat{\mathbf d})=\min_{i:\,|q_i|>10^{-15}}\frac{h_i}{|q_i|}.\tag{
 
 The same function with $\tau_{\max,i}$ in place of $h_i$ gives the torque available along a direction. For three orthogonal wheels with $h_i=0.016$ N·m·s, the direction $(1,1,1)/\sqrt3$ gives $q_i=1/\sqrt3$ and $H_\mathrm{cap}=0.016\sqrt3$ N·m·s (a unit test of `wheels.rs`).
 
+### What the attitude analyses take from a joint's range
+
+A part with a `[joint]` moves, and so do the inertia and the centre of mass. `structure.mass_properties` reports the envelope over each joint's range ([structure.md](structure.md)); the attitude analyses do not read the written pose for these quantities but the value from that envelope that makes the result larger or slower. The choice is made in one place (`sat_analysis::structure::mass_properties::attitude`).
+
+| Used by | Quantity | Value taken | Why it is conservative |
+|---|---|---|---|
+| `aocs.slew_time` | Moment of inertia about body $X$, $Y$, $Z$ | The largest diagonal term of $\mathbf J$ over the range, for each axis | The slew time grows with $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$; the analysis evaluates the three body axes |
+| Gravity gradient (`aocs.rw_unloading`) | Inertia tensor | The tensor of the sample where $\lambda_3-\lambda_1$ is largest | The torque (6) scales with the difference of principal moments |
+| Aerodynamic and solar-pressure torque, thrust error (`aocs.rw_unloading`) | Centre of mass | The corner of the centre-of-mass box (the per-axis minimum and maximum over the range, with the written pose) with the largest torque | The torque is linear in the arm, so the largest is at a corner. For a surface the arm is the written offset from the written-pose centre of mass; the centre of pressure is fixed in the body, so it becomes $\mathbf l+(\mathbf r_{\mathrm{cm},0}-\mathbf r_{\mathrm{cm}})$, and the corner maximises $\lVert\mathbf l\times\hat{\mathbf f}\rVert$ with $\hat{\mathbf f}$ the force direction. For the thrust error, the corner maximises $\lVert\sum f_i(\mathbf r_i-\mathbf r_{\mathrm{cm}})\times\mathbf F_i\rVert$ |
+
+Each result then carries an information check (`joint_envelope_inertia` for the slew time; `joint_envelope_gravity_gradient` and `joint_envelope_arm` for the unloading frequency) that names the joint, says that the worst value over its range was used, the angle at which it occurs and the written-pose value. The value is taken only if it is larger than the written-pose value; if the range changes nothing the check says so. A design with no joint, or only a `fixed` joint, has no check and the same numbers as before. Several joints are swept one at a time and the worst of them is used; the combined extremes are not searched (the check `joint_envelope_combined` says so). The envelope is found on a grid of at most 5°, so a sampled extremum can be a little smaller than the true one (the step error in [structure.md](structure.md)). `aocs.unload_time` and the RCS part of `aocs.rw_unloading` keep the written-pose centre of mass (see their limits).
+
+**Panel on a drive.** Take the bus-and-panel design of [structure.md](structure.md) (the panel on a drive) with the demo wheels ($H=0.008$ N·m·s, $\tau=0.001$ N·m) and a 90° slew. The moment about $X$ is $0.088333$ kg·m² at the written pose and $3.705$ kg·m² at $\theta=\pm90°$; about $Y$ the written $3.6675$ is the largest, and about $Z$ it is $3.740833$. Both $X$ values give a trapezoid ($H^2/(J\tau)=0.72$ and $0.017$ rad, below $\pi/2$), $T=\theta J/H+H/\tau$: $25.344$ s at the written pose and $735.475$ s with the envelope. The principal-moment difference is $3.740833-0.088333=3.6525$ kg·m² at $\theta=0$ and $3.740833-0.050833=3.69$ kg·m² at $\pm90°$, the largest, so the gravity-gradient tensor is $\operatorname{diag}(3.705,0.050833,3.740833)$. The centre of mass runs on a circle of radius 0.2 m, so the box is $x,y\in[-0.2,0.2]$ m.
+
 ## aocs.sensor_fov — Sensor FoV and exclusion angles
 
 ### What it answers
 
-It finds the fraction of an orbit during which the Sun, the limb of the central body or the Moon comes closer to a sensor boresight than the exclusion angle, and when it happens.
+It finds the fraction of an orbit during which the Sun, the limb of the central body or another bright body (the Moon, or the Earth around the Moon) comes closer to a sensor boresight than the exclusion angle, and when it happens.
 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
@@ -83,21 +133,25 @@ It finds the fraction of an orbit during which the Sun, the limb of the central 
 | Boresight | $\hat{\mathbf b}$ | 1 | `boresight` of parts with role `star_tracker`, `sun_sensor` or `camera` | Required |
 | Sun exclusion | $\theta_\mathrm{ex,Sun}$ | rad | `exclusion_sun` | Not checked if absent |
 | Central-body exclusion | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | Not checked if absent |
-| Moon exclusion | $\theta_\mathrm{ex,Moon}$ | rad | `exclusion_moon` | Not checked if absent |
+| Other-bright-body exclusion | $\theta_\mathrm{ex,body}$ | rad | `exclusion_moon` (used for the Moon around the Earth and for the Earth around the Moon) | Not checked if absent |
 
-`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. A dimensionless `at_most` requirement on `aocs.sensor_fov` sets an intrusion limit $f_\mathrm{max}$ (0 to 1). With `intrusion:<sensor>` it limits all bodies together; with `intrusion:<sensor>:<body>` (`sun`, `earth_limb`, `moon`) it limits that body alone. The tightest matching limit applies to each check.
+`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. A dimensionless `at_most` requirement on `aocs.sensor_fov` sets an intrusion limit $f_\mathrm{max}$ (0 to 1). With `intrusion:<sensor>` it limits all bodies together; with `intrusion:<sensor>:<body>` (`sun`, `earth_limb`, `moon`, `earth`) it limits that body alone. The tightest matching limit applies to each check.
 
 ### Equations
 
-At every sample the analysis computes, in the body frame, the angle between the boresight and the direction to each body. The Sun and the Moon are points, and the central body is a disc seen from the spacecraft. Let $\hat{\mathbf s}$, $\hat{\mathbf g}$ and $\hat{\mathbf m}$ be the unit directions to the Sun, to the centre of the central body (nadir) and to the Moon, $r$ the distance from the centre of the central body and $R$ its radius (m). Angles are in rad.
+At every sample the analysis computes, in the body frame, the angle between the boresight and the direction to each body. The Sun is a point, and the central body is a disc seen from the spacecraft. Let $\hat{\mathbf s}$, $\hat{\mathbf g}$ and $\hat{\mathbf m}$ be the unit directions to the Sun, to the centre of the central body (nadir) and to another bright body, $r$ the distance from the centre of the central body and $R$ its radius (m). Angles are in rad.
 
 ```math
 \theta_\mathrm{Sun}=\angle(\hat{\mathbf b},\hat{\mathbf s}),\qquad
 \theta_\mathrm{limb}=\angle(\hat{\mathbf b},\hat{\mathbf g})-\arcsin\frac{R}{\max(r,R)},\qquad
-\theta_\mathrm{Moon}=\angle(\hat{\mathbf b},\hat{\mathbf m}).\tag{4}
+\theta_\mathrm{body}=\angle(\hat{\mathbf b},\hat{\mathbf m})-\rho_\mathrm{body}.\tag{4}
 ```
 
-The second term of $\theta_\mathrm{limb}$ is the apparent angular radius of the disc. An angle below the exclusion angle is an intrusion, with two gates: the Sun counts only when the illumination factor is at least 0.5, and the Moon only when the line to it does not pass through the central body. The limb always counts, and a negative limb angle means the boresight is inside the disc. The intrusion fraction of a body is the trapezoidal time average of the 0/1 flags over the span, and each window covers a run of flagged samples up to the midpoints between adjacent flagged and unflagged samples, clipped to the observation span. The window durations sum to the intrusion fraction times the span. The minimum angle is taken over all samples. Per sensor the same is done with the union of the flags of all checked bodies.
+The second term of $\theta_\mathrm{limb}$ is the apparent angular radius of the disc.
+
+The other bright bodies are derived from the orbit's central body with the body tables, not listed by hand: the parent of the central body when it is not the Sun (the Earth around the Moon), and the natural satellites of the central body (the Moon around the Earth). Their positions relative to the central body are differences of `CentralBody::position_eci_m`. A parent is a disc: $\rho_\mathrm{body}=\arcsin(R_\mathrm{body}/d)$ with $d$ the distance from the spacecraft, so the Earth seen from lunar orbit (about 1° in radius) is handled like the central body. A satellite is a point ($\rho_\mathrm{body}=0$), as the Moon has always been. A central body with no parent other than the Sun and no natural satellites (Mars, for example) has only the Sun and the limb. They all use the attribute `exclusion_moon` (see Inputs). The central-body limb keeps the name `earth_limb` and the attribute `exclusion_earth` whatever the central body is (they are the check key and the file key), but its display name follows the central body of the orbit in effect: "Earth limb" for an Earth orbit and "Moon limb" for a lunar orbit, built from the central-body vocabulary. The output carries the central body (`central`) only when it is not the Earth, so an Earth-orbit result is unchanged. The attribute `exclusion_moon` is labelled as the exclusion angle of the other bright bodies (its name stays).
+
+An angle below the exclusion angle is an intrusion, with two gates: the Sun counts only when the illumination factor is at least 0.5, and another bright body only when the line to it does not pass through the central body. The limb always counts, and a negative limb angle means the boresight is inside the disc. The intrusion fraction of a body is the trapezoidal time average of the 0/1 flags over the span, and each window covers a run of flagged samples up to the midpoints between adjacent flagged and unflagged samples, clipped to the observation span. The window durations sum to the intrusion fraction times the span. The minimum angle is taken over all samples. Per sensor the same is done with the union of the flags of all checked bodies.
 
 A boresight blocked by the spacecraft's own parts is judged statically by [structure.cone_clearance](structure.md#structurecone_clearance--plume-and-field-of-view-clearance), which reads the same `boresight` and `fov_half_angle`. The two analyses do not feed each other.
 
@@ -108,7 +162,7 @@ A boresight blocked by the spacecraft's own parts is judged statically by [struc
 | `sensors[].fov_half_angle` | rad | Reported half-angle for reference |
 | `sensors[].targets[]` | rad, 1, s | Per body: exclusion angle, minimum angle, intrusion fraction, longest intrusion, windows |
 | `sensors[].intrusion_fraction`, `intrusions` | 1, s | Union over bodies: fraction of the span and merged windows |
-| `series` | rad | Angle series `<sensor>:sun`, `<sensor>:earth_limb`, `<sensor>:moon` |
+| `series` | rad | Angle series `<sensor>:<body>` for the bodies the orbit checks: `sun` and `earth_limb` always, then `moon` (Earth orbit) or `earth` (lunar orbit) |
 
 ### Checks and verdicts
 
@@ -135,12 +189,13 @@ The limb angle is below the 0.4363323 rad exclusion, so every sample is flagged.
 ### Limits
 
 - The sampling step limits the resolution of short windows. An isolated interior sample accounts for half of each adjacent step. At either end of the span it accounts for half of the single adjacent step.
-- The Sun and Moon are points, the limb is a sphere, and the Sun and Moon directions come from the ephemeris.
+- The Sun and a natural satellite (the Moon) are points, the limb and a parent (the Earth around the Moon) are spheres, and the directions come from the ephemeris. The Moon is not given a disc, to keep results for Earth orbits unchanged (its radius is about 0.26°).
+- Only the Earth and the Moon are checked as other bright bodies. Large moons of other planets, and the planets seen from the Sun, are not.
 - Structure obstruction is not modelled here.
 
 ### Verification and source
 
-`aocs/sensor_fov/tests.rs` derives the limb angle at 500 km by hand ($\arcsin(6378.137/6878.137)$) and checks a sun-pointing sensor against the illumination fraction and the verdict rules. Main sources: [analysis](../../crates/lib/analysis/src/aocs/sensor_fov.rs), [projection](../../crates/app/projection/src/aocs.rs) and [attitude laws](../../crates/lib/astro/src/attitude.rs).
+`aocs/sensor_fov/tests.rs` derives the limb angle at 500 km by hand ($\arcsin(6378.137/6878.137)$) and checks a sun-pointing sensor against the illumination fraction and the verdict rules. `aocs/sensor_fov/bodies_tests.rs` checks lunar orbit by hand: the Earth direction from the Moon and its angular radius $\arcsin(R_\oplus/d)$, a sensor on the Earth direction (inside the disc) and one on the opposite side (no intrusion), the far-side arc hidden by the Moon ($2\arcsin(R_\mathrm{M}/r)/2\pi$ of the orbit), the unchanged Earth-orbit bodies, and an orbit about Mars. Main sources: [analysis](../../crates/lib/analysis/src/aocs/sensor_fov.rs), [projection](../../crates/app/projection/src/aocs.rs) and [attitude laws](../../crates/lib/astro/src/attitude.rs).
 
 ## aocs.slew_time — Slew time
 
@@ -160,11 +215,11 @@ It computes the time of a rest-to-rest rotation about each body axis, limited by
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Slew angle | $\theta$ | rad | `analysis.aocs.slew_angle` (at most 180°) | Required |
-| Inertia tensor | $\mathbf I$ | kg·m² | Mass properties of the parts in the configuration in effect | Required |
+| Inertia tensor | $\mathbf I$ | kg·m² | Mass properties of the parts in the configuration in effect. With a joint, the diagonal terms are the largest over the joint range ([see Common ground](#what-the-attitude-analyses-take-from-a-joints-range)) | Required |
 | Wheels | $h_i$, $\tau_{\max,i}$ | N·m·s, N·m | Wheel attributes and `usable_momentum_fraction` | Wheel values required, fraction 0.8 |
 | Time limit | $T_\mathrm{req}$ | s | Requirement with `verify.analysis = "aocs.slew_time"`, `verify.check = "slew_time"`, `at_most` | No check if absent |
 
-The inertia tensor sums, over parts, the inertia of a uniform cuboid with the part's `size` and mass ($m(b^2+c^2)/12$ on the diagonal), rotated into the body frame and shifted to the centre of mass with the parallel-axis theorem. A part without a size is a point mass, and the part origin is taken as box centre and centre of mass. The design projection evaluates body $X$, $Y$ and $Z$.
+The inertia tensor sums, over parts, the inertia of a uniform cuboid with the part's `size` and mass ($m(b^2+c^2)/12$ on the diagonal), rotated into the body frame and shifted to the centre of mass with the parallel-axis theorem. A part without a size is a point mass, and the part origin is taken as box centre and centre of mass. The design projection evaluates body $X$, $Y$ and $Z$, so it needs the moment about each body axis, and with a joint it takes the largest of each over the joint range.
 
 ### Equations
 
@@ -200,8 +255,9 @@ The two cases give the same $T=2H/\tau$ at $\theta=H^2/(J\tau)$, so the time is 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `slew_time` | $T_\mathrm{req}/T-1$ (worst axis) | $T>T_\mathrm{req}$ | None |
+| `joint_envelope_inertia` (a design with a joint) | — | — (information) | None |
 
-The check exists only when the design has an `at_most` requirement bound to `slew_time`.
+`slew_time` exists only when the design has an `at_most` requirement bound to `slew_time`. `joint_envelope_inertia` names, for each axis whose moment grew, the joint, the angle at which the largest moment occurs and the written-pose value. `joint_envelope_combined` is added when several joints are swept.
 
 ### Worked example
 
@@ -222,10 +278,11 @@ Run `fune -C <demo copy> analyze aocs.slew_time --json`. The slew angle is 90°,
 - The model assumes zero rate at both ends and a fixed axis. It omits gyroscopic coupling, cross-axis torque, disturbances, wheel friction and torque ramps, and settling time.
 - A slew about a non-principal axis uses only $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$.
 - The wheels are assumed empty at the start.
+- With a joint, the moment about each body axis is the largest over the range of that joint, so the slew time is an upper bound for that axis. The axes use different angles, and several joints are swept one at a time (the combined extremes are not searched).
 
 ### Verification and source
 
-`aocs/slew_time/tests.rs` checks the trapezoidal case by hand (27.635 s for $J=0.1$), the triangular case by hand (8.3554 s) and the meeting point at $\theta=H^2/(J\tau)$. Main sources: [analysis](../../crates/lib/analysis/src/aocs/slew_time.rs), [wheels](../../crates/lib/analysis/src/aocs/wheels.rs) and [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs).
+`aocs/slew_time/tests.rs` checks the trapezoidal case by hand (27.635 s for $J=0.1$), the triangular case by hand (8.3554 s) and the meeting point at $\theta=H^2/(J\tau)$. `structure/mass_properties/attitude/tests.rs` checks the joint case by hand (Common ground). Main sources: [analysis](../../crates/lib/analysis/src/aocs/slew_time.rs), [wheels](../../crates/lib/analysis/src/aocs/wheels.rs) and [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs).
 
 ## aocs.rw_unloading — RW unloading frequency
 
@@ -245,10 +302,10 @@ Disturbance torques push momentum into the wheels. The analysis estimates how mu
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Orbit, attitude law, inertia | $\mathbf I$ | kg·m² | Effective orbit, law of the case's mode, mass properties | Required |
+| Orbit, attitude law, inertia | $\mathbf I$ | kg·m² | Effective orbit, law of the case's mode, mass properties. With a joint, the tensor at the largest difference of principal moments over the range ([see Common ground](#what-the-attitude-analyses-take-from-a-joints-range)) | Required |
 | Wheels, usable fraction | $h_i$, $\tau_{\max,i}$, $\kappa$ | N·m·s, N·m, 1 | See Common ground | Wheels required, $\kappa=0.8$ |
 | Drag, reflectivity coefficients | $C_\mathrm D$, $C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`, `srp_coefficient` | Term omitted if absent |
-| Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame) | From part boxes at each sample |
+| Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame; the offset is from the written-pose centre of mass). With a joint, the arm is taken at the worst centre of mass over the range | From part boxes at each sample |
 | Residual dipole | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole` (body frame) | 0 |
 | Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, fraction of time in state `on` | None |
 
@@ -316,6 +373,9 @@ The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf 
 | `unload_interval` (library requirement) | Interval/requirement $-1$ | Below it | None |
 | `environment_models` (not Earth) | — | — | Atmosphere or field without a model (Mars, Jupiter) |
 | `rcs_direction` | — | At least one direction cannot be unloaded. The analysis reports an infeasible direction and omits the propellant and $\Delta v$ estimates | None |
+| `joint_envelope_gravity_gradient`, `joint_envelope_arm` (a design with a joint) | — | — (information) | None |
+
+The two information checks name the joint, the angle and the value used against the written-pose value; `joint_envelope_combined` is added when several joints are swept.
 
 ### Worked example
 
@@ -326,9 +386,9 @@ Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_im
 | $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(4.3306\times10^{-4})^2+(3.3475\times10^{-4})^2}$ | (6) | $1.9683\times10^{-9}$ N·m (program $1.96826\times10^{-9}$) |
 | Largest term (residual magnetic), peak | | $8.39\times10^{-7}$ N·m |
-| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0080550663, 0.0011382686, 0.0006262517 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0080550663-0.0011382686}{0.0006262517}\times5738.992815=11.0448\times5738.99$ | (9) | 63385.8 s, 11.04 orbits |
-| Unloads per day $86400/63385.8$, cyclic share of the capacity | (9) | 1.3631, 14.1 % |
+| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0080550255, 0.0011383476, 0.0006262679 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0080550255-0.0011383476}{0.0006262679}\times5738.992815=11.0443\times5738.99$ | (9) | 63383.0 s, 11.04 orbits |
+| Unloads per day $86400/63383.0$, cyclic share of the capacity | (9) | 1.3631, 14.1 % |
 | `first_saturation`, wheel torque margin | | null, 1527 (utilisation 0.065 %) |
 
 The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 99.3 % of the secular direction on one wheel axis.
@@ -338,6 +398,8 @@ The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 9
 - The secular rate is extrapolated from representative orbits starting at zero momentum.
 - The atmosphere has no solar-activity dependence, so drag torque can be off by large factors. Solar pressure uses one coefficient, and the magnetic model is a centred dipole.
 - Box silhouettes approximate the surface.
+- With a joint, the aerodynamic, solar-pressure and thrust-error arms use the centre-of-mass box of the swept range (see Common ground), which is wider than the true path of the centre of mass. The box silhouettes and the thruster positions stay at the written pose, so a thruster or a surface on the moving part is not moved.
+- For orbits about other bodies, the analysis skips the Earth's atmosphere and magnetic field. For a lunar orbit the `environment_models` check explains the zero aerodynamic and residual magnetic torques.
 
 ### Verification and source
 
@@ -401,7 +463,7 @@ The sum $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ is the largest dip
 | `mtq_field_model` (added when the MTQ was skipped) | — | The body has no field and the RCS does not cover the missing field | The field exists without a model and the RCS does not cover it |
 | `mtq_time`, `rcs_time` (library time limit only) | limit/time $-1$ | Time above the limit, or margin $-1$ when the direction cannot be unloaded | None |
 
-`mtq_field_model` is `ok` when the RCS covers all six directions. The design projection gives no time limit.
+`mtq_field_model` is `ok` when the RCS covers every direction. For a lunar design with magnetorquers and no thrusters, it reports a violation and the result contains no unloading time. The design projection gives no time limit.
 
 ### Worked example
 
@@ -417,6 +479,7 @@ Run `fune -C <demo copy> analyze aocs.unload_time --json`. The demo has three MT
 - The mean-field approximation does not schedule the dump along the orbit. $\eta$ is a single number and is not computed from the field direction, and the weakest-axis dipole is a conservative approximation of the directional authority.
 - The RCS rule reports off-axis torque and net force without cancelling them, and the net force is not converted to a velocity change.
 - The momentum to dump is a full usable wheel, not the accumulated disturbance of `aocs.rw_unloading`.
+- A joint does not change this analysis: the RCS torque arms use the written-pose centre of mass. A larger arm gives more control torque, so there is no single conservative centre of mass to take from the range.
 
 ### Verification and source
 

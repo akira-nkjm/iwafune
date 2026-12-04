@@ -57,9 +57,8 @@ fn start_at_eclipse_entry_is_evaluated_only_there() {
     assert_eq!(d.starts, 1);
     // 窓は蝕入りから始まり、600 s がまるごと日陰（蝕は 600 s より長い）
     assert!((d.eclipse_overlap.value() - 600.0).abs() < 1e-6);
-    // 電池は台形則で積分する。窓の最初の刻み（日照のサンプル → 窓の最初のサンプル）は充電側で満充電に切られ、
-    // 最後の刻み（窓の最後 → 基本のモード）は半分だけ放電するので、放電は 59 刻み + 半刻み = 595 s 分
-    let expect = from_battery(19.0) * 595.0 / 360_000.0;
+    // 積分をモードの終了で分けるので、最後の半刻みを失わず 600 s 分を放電する。
+    let expect = eclipse_dod();
     assert!((d.max_dod_from_start.value() - expect).abs() < 1e-9);
     // 開始が 1 つなので最良も同じ
     assert!((d.best_max_dod.value() - expect).abs() < 1e-9);
@@ -140,12 +139,8 @@ fn a_sequence_anchored_at_eclipse_exit_starts_there() {
     };
     let load_at = |out: &crate::power::energy_balance::EnergyBalanceOutput, t: f64| {
         let b = &out.sequence.as_ref().unwrap().balance;
-        let k = b
-            .series
-            .t
-            .iter()
-            .position(|&x| (x - t).abs() < 1e-6)
-            .unwrap();
+        // 日陰の境界からのオフセットは、基本格子に一致するとは限らない。
+        let k = b.series.t.partition_point(|&x| x < t);
         b.series
             .channels
             .iter()

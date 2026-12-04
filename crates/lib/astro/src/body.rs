@@ -111,6 +111,32 @@ impl CentralBody {
         }
     }
 
+    /// 暦に載っている中心天体のすべて。
+    pub const ALL: [CentralBody; 10] = [
+        CentralBody::Earth,
+        CentralBody::Moon,
+        CentralBody::Sun,
+        CentralBody::Mercury,
+        CentralBody::Venus,
+        CentralBody::Mars,
+        CentralBody::Jupiter,
+        CentralBody::Saturn,
+        CentralBody::Uranus,
+        CentralBody::Neptune,
+    ];
+
+    /// この天体を回る天然衛星（[`CentralBody::parent`] がこの天体の天体）。地球なら月。
+    /// 太陽は空。太陽の「子」は惑星で、衛星ではない。
+    pub fn natural_satellites(self) -> Vec<CentralBody> {
+        if self == CentralBody::Sun {
+            return Vec::new();
+        }
+        Self::ALL
+            .into_iter()
+            .filter(|b| b.parent() == Some(self))
+            .collect()
+    }
+
     /// 設計で使う太陽距離の慣例値 [m]: 地球と月（地球と同じ日心距離）は 1 AU。それ以外は `None`
     /// （日心距離の変化が大きいので、解析が太陽距離か太陽光の強さを入力として求める）。
     pub fn nominal_sun_distance_m(self) -> Option<f64> {

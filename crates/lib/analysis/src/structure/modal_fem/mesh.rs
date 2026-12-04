@@ -20,8 +20,27 @@ pub use crate::plate_grid::in_plane_axes;
 pub const DEFAULT_MESH_CAP: f64 = 0.025;
 /// 既定の要素の大きさを決める「最短の辺を何分割するか」。
 pub const DEFAULT_MESH_DIVISIONS: f64 = 4.0;
-/// 辺・面の位置を一致とみなす既定の許容差 [m]。
+/// 辺・面の位置を一致とみなす許容差の下限（既定の最小値）[m]。薄いパネルでは丸めと配置のずれを吸収するこの値が既定になる。
 pub const DEFAULT_MERGE_TOLERANCE: f64 = 1.0e-3;
+/// 厚いパネルを突き合わせた箱では、パネルの端が相手の中央面から板厚の半分だけ離れる。この距離を超える許容差にするための余裕 [m]
+/// （板厚の半分に足す。丸めと配置のわずかなずれを吸収する幅で、既定の最小値の半分）。
+pub const MERGE_TOLERANCE_ALLOWANCE: f64 = 0.5e-3;
+
+/// 使う許容差 [m]。**許容差の決め方はここだけ**（メッシュ・集中質量の取り付け・拘束が同じ値を使う）。
+/// 設定が書かれていればその値のまま。無ければ「[`DEFAULT_MERGE_TOLERANCE`] と、最も厚いパネルの板厚の半分 + [`MERGE_TOLERANCE_ALLOWANCE`] の大きいほう」。
+pub fn merge_tolerance(input: &ModalFemInput) -> f64 {
+    if let Some(t) = input.merge_tolerance {
+        return t.value();
+    }
+    let half_thickest = input
+        .panels
+        .iter()
+        .map(|p| p.thickness.value())
+        .filter(|t| t.is_finite())
+        .fold(0.0, f64::max)
+        / 2.0;
+    DEFAULT_MERGE_TOLERANCE.max(half_thickest + MERGE_TOLERANCE_ALLOWANCE)
+}
 
 /// 1 枚のパネルの格子。局所の座標 (u, v, n) の点の機体座標は `origin + u·frame[0] + v·frame[1] + n·frame[2]`。
 #[derive(Debug, Clone)]
@@ -213,9 +232,7 @@ fn invalid(msg: String) -> AnalysisError {
 
 /// 入力からメッシュを作る。
 pub fn build(input: &ModalFemInput) -> Result<Mesh, AnalysisError> {
-    let tol = input
-        .merge_tolerance
-        .map_or(DEFAULT_MERGE_TOLERANCE, |t| t.value());
+    let tol = merge_tolerance(input);
     let h = input
         .mesh_size
         .map_or_else(|| grid::default_mesh_size(&input.panels), |m| m.value());

@@ -37,6 +37,7 @@ fn legacy() -> Design {
                         direction: LinkDirection::Down,
                         part: "STX".into(),
                         band: "s_band".into(),
+                        data_rate: None,
                         antenna: None,
                         modulation: None,
                         ebn0_required: None,

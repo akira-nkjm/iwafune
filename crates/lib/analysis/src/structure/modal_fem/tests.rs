@@ -8,6 +8,7 @@ mod beam_element;
 mod box_model;
 mod frame;
 mod invariance;
+mod panel_box;
 mod plates;
 mod shapes;
 mod skewed;

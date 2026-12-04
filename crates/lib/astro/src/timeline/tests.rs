@@ -1,7 +1,9 @@
 use super::*;
 use crate::constants::R_EARTH;
+use crate::ephem::CentralBody;
 use crate::ephem::sun_direction_eci;
 use crate::orbit::{OrbitSpec, Propagator, beta_angle_rad};
+use crate::shadow::central_shadow_factor;
 
 fn polar_orbit_with_beta_zero() -> OrbitSpec {
     let epoch = Epoch::parse("2027-06-01T00:00:00Z").expect("epoch");
@@ -25,6 +27,7 @@ fn spec(shadow: ShadowModel) -> TimelineSpec {
         attitude: AttitudeLaw::SunPointing {
             axis: Vec3::Z,
             secondary: Vec3::Y,
+            reference: None,
         },
         shadow,
     }
@@ -188,18 +191,10 @@ fn shadow_edges_give_the_analytic_eclipse_duration() {
     let mut sp = spec(ShadowModel::Cylindrical);
     sp.sampling.step = Qty::from_raw(60.0);
     let ev = TimelineEvaluator::new(&sp).expect("evaluator");
-    let samples = build(&sp).expect("timeline");
-    let mut edges = Vec::new();
-    for w in samples.windows(2) {
-        let found = ev.shadow_edges(w[0].t_s, w[1].t_s);
-        if !found.is_empty() {
-            edges.push((w[0].sunlit, found));
-        }
-    }
-    // 円柱影は 1 → 0 の跳びなので、2 つの境が同じ時刻に重なる
+    let edges = ev.shadow_edges(0.0, sp.sampling.span.value());
+    // 円柱影では本影と半影の接触が重なるので、各接触は 1 回ずつ返す。
     assert_eq!(edges.len(), 2, "{edges:?}");
-    let (entry, exit) = (edges[0].1[0], edges[1].1[0]);
-    assert!((edges[0].1[0] - edges[0].1[1]).abs() < 1e-3);
+    let (entry, exit) = (edges[0], edges[1]);
     let r = R_EARTH + 550e3;
     let expected =
         sp.sampling.orbit.cycle().length_s() * (R_EARTH / r).asin() / core::f64::consts::PI;
@@ -268,6 +263,7 @@ fn earth_moon_l1_is_in_the_earth_umbra_during_a_total_lunar_eclipse() {
         AttitudeLaw::SunPointing {
             axis: Vec3::Z,
             secondary: Vec3::Y,
+            reference: None,
         },
         Qty::from_raw(0.0),
         Qty::from_raw(60.0),
@@ -280,4 +276,86 @@ fn earth_moon_l1_is_in_the_earth_umbra_during_a_total_lunar_eclipse() {
         central_shadow_factor(CentralBody::Moon, s.r_eci, r_sun, sp.shadow),
         1.0
     );
+}
+
+/// 低い月周回軌道の日照率を、時刻 `start` から `hours` 時間の間 30 s ごとに求める。
+fn lunar_sunlit(start: &str, hours: f64) -> Vec<f64> {
+    let epoch = Epoch::parse(start).expect("epoch");
+    let mut o = OrbitSpec::circular_about(
+        CentralBody::Moon,
+        epoch,
+        Qty::from_raw(100e3),
+        Qty::from_raw(1.0),
+        Qty::ZERO,
+    );
+    o.propagator = Propagator::Kepler;
+    let sp = TimelineSpec::new(
+        Trajectory::Elements(o),
+        AttitudeLaw::SunPointing {
+            axis: Vec3::Z,
+            secondary: Vec3::Y,
+            reference: None,
+        },
+        Qty::from_raw(hours * 3600.0),
+        Qty::from_raw(30.0),
+    );
+    build(&sp)
+        .expect("timeline")
+        .iter()
+        .map(|s| s.sunlit)
+        .collect()
+}
+
+/// 総月食（2029-06-26、極大 03:23:22 TD、本影食分 1.8436。NASA の月食カタログ LE2001-2100）の間、
+/// 低い月周回軌道は地球の本影に入り続け、1 週間後には（月自身の影の蝕だけで）入らない。
+#[test]
+fn lunar_orbiter_enters_the_earth_umbra_during_a_lunar_eclipse() {
+    // 本影は月の裏側ではなく、地球が太陽を隠す間ずっと続く。軌道 1 周（約 2 時間）の間に月の日陰を出ても、本影の中なので 0 のまま。
+    let during = lunar_sunlit("2029-06-26T02:00:00Z", 2.0);
+    assert!(
+        during.iter().all(|&f| f == 0.0),
+        "umbra throughout totality"
+    );
+    // 1 週間後は、軌道の一部が月自身の影に入るだけで、全周が蝕にはならない
+    let week = lunar_sunlit("2029-07-03T02:00:00Z", 2.0);
+    assert!(week.contains(&1.0));
+}
+
+/// `eclipse_intervals` の本影の端は、同じ軌道の時系列のサンプルに入る蝕の境界と同じ時刻で、区間の中のサンプルは日照率 0、
+/// 外側のサンプルは 0 より大きい（端の許容は境界を詰める時刻幅 `SHADOW_EDGE_TOL_S`）。
+#[test]
+fn eclipse_intervals_agree_with_the_timeline_samples() {
+    let sp = spec(ShadowModel::Conical);
+    let orbit = sp.sampling.orbit.clone();
+    let span = orbit.cycle().length_s();
+    let track = orbit.track(span, orbit.table_step_s()).expect("track");
+    let shadows = eclipse_intervals(&orbit, &track, span, ShadowModel::Conical).expect("intervals");
+    assert_eq!(shadows.len(), 1);
+    assert_eq!(shadows[0].caster, CentralBody::Earth);
+    assert_eq!(shadows[0].umbra.len(), 1);
+    let samples = build(&sp).expect("timeline");
+    let tol = crate::shadow::SHADOW_EDGE_TOL_S;
+    for u in &shadows[0].umbra {
+        for edge in [u.start, u.end] {
+            assert!(
+                samples.iter().any(|s| (s.t_s - edge).abs() <= tol),
+                "no sample at the umbra edge {edge}"
+            );
+        }
+        for s in samples
+            .iter()
+            .filter(|s| s.t_s > u.start + tol && s.t_s < u.end - tol)
+        {
+            assert!(s.sunlit < 1e-9, "{} at {}", s.sunlit, s.t_s);
+        }
+        for s in samples
+            .iter()
+            .filter(|s| s.t_s < u.start - tol || s.t_s > u.end + tol)
+        {
+            assert!(s.sunlit > 0.0, "{} at {}", s.sunlit, s.t_s);
+        }
+    }
+    // 外側（半影を含む）の区間は本影を含む
+    let o = &shadows[0].outer[0];
+    assert!(o.start <= shadows[0].umbra[0].start && shadows[0].umbra[0].end <= o.end);
 }

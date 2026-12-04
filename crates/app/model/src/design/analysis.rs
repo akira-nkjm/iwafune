@@ -7,12 +7,13 @@
 //! 名前の変更（RenamePart・RenameMode）で一緒に書き換わる。
 
 use crate::design::acknowledged::AcknowledgedFinding;
+use crate::design::attitude_law::AttitudeLawSetting;
 use crate::design::modal_settings::ModalSettings;
 use crate::design::thermal_settings::ThermalSettings;
 use crate::design::timing::StartRef;
 use crate::enum_text::enum_text;
-use crate::path::SettingPath;
-use crate::value::{Quantity, Quaternion, Vector3};
+use crate::path::{SettingPath, SettingScope};
+use crate::value::{Quantity, SettingValue, Vector3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -206,49 +207,6 @@ pub struct ModeSegment {
     pub duration: Quantity,
 }
 
-enum_text! {
-    /// 姿勢則の種類（sat_astro::attitude::AttitudeLaw に射影する）。
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-    pub enum AttitudeLawKind: "attitude law kind" {
-        SunPointing = "sun_pointing",
-        NadirPointing = "nadir_pointing",
-        Inertial = "inertial",
-    }
-}
-
-/// モードごとの姿勢則。軸は機体座標の単位ベクトル。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct AttitudeLawSetting {
-    pub law: AttitudeLawKind,
-    /// 太陽（sun_pointing）・地心（nadir_pointing）に向ける軸
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub axis: Option<Vector3>,
-    /// sun_pointing で軌道面の法線に合わせる軸
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secondary: Option<Vector3>,
-    /// nadir_pointing で速度方向に合わせる軸
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub along_track: Option<Vector3>,
-    /// inertial の機体 → ECI の回転
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub orientation: Option<Quaternion>,
-}
-
-impl AttitudeLawSetting {
-    /// 欄の名前 → 値の形の見本（まだ書かれていない欄を文字列から読むときの型だけに使う。既定値ではない）。
-    pub fn field_shape(field: &str) -> Option<crate::value::SettingValue> {
-        use crate::value::SettingValue;
-        match field {
-            "axis" | "secondary" | "along_track" => {
-                Some(SettingValue::Vector(Vector3::unitless(0.0, 0.0, 0.0)))
-            }
-            "orientation" => Some(SettingValue::Quaternion(Quaternion::IDENTITY)),
-            _ => None,
-        }
-    }
-}
-
 /// AOCS の解析（`analysis/aocs.toml`）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -329,6 +287,9 @@ pub struct CommLinkSettings {
     pub part: String,
     /// 地上局側の帯域（`conditions/ground/<ID>.toml` の `[link.<名前>]`）
     pub band: String,
+    /// 回線のデータレート（省略すると向きに応じた送受信機の属性を使う）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_rate: Option<Quantity>,
     /// 衛星側のアンテナ（部品 ID。省略すると送受信機の `antenna_gain` を使う）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antenna: Option<String>,
@@ -384,6 +345,33 @@ pub struct CommSettings {
     /// 回線の名前 → 設定
     #[serde(default, rename = "link", skip_serializing_if = "BTreeMap::is_empty")]
     pub links: BTreeMap<String, CommLinkSettings>,
+    /// 地上局間で共有する帯域の表示設定（`[band.<ID>]`）。
+    #[serde(default, rename = "band", skip_serializing_if = "BTreeMap::is_empty")]
+    pub bands: BTreeMap<String, CommBandSettings>,
+}
+
+/// 帯域の表示設定。通信の計算では使いません。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct CommBandSettings {
+    /// 帯域の表示名。未設定や空白だけなら ID を使います。
+    pub label: Option<String>,
+}
+
+impl CommBandSettings {
+    /// 帯域ラベルは、未設定でも文字列として読みます。
+    pub fn field_shape(path: &SettingPath) -> Option<SettingValue> {
+        match (path.scope, path.segments.as_slice()) {
+            (SettingScope::Analysis, [system, band, _, field])
+                if system == AnalysisSystem::Comm.as_str()
+                    && band == "band"
+                    && field == "label" =>
+            {
+                Some(SettingValue::Text(String::new()))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// 材料の物性（`[material.<名前>]`）。

@@ -22,7 +22,7 @@ pub struct ModeLoadInput {
     pub modes: Vec<ModeDef>,
     /// 部品に `growth_margin` が無いときの成長余裕（0.2 = +20 %）。省略時は [`DEFAULT_GROWTH_MARGIN`]
     #[serde(default)]
-    pub default_growth_margin: Option<f64>,
+    pub default_growth_margin: Option<Fraction>,
 }
 
 /// 部品にも入力にも成長余裕が書かれていないときの成長余裕。余裕を見込まない（0 %）。
@@ -32,7 +32,8 @@ pub const DEFAULT_GROWTH_MARGIN: f64 = 0.0;
 impl ModeLoadInput {
     /// 部品に成長余裕が無いときの成長余裕（省略時は [`DEFAULT_GROWTH_MARGIN`]）。
     pub fn default_growth_margin(&self) -> f64 {
-        self.default_growth_margin.unwrap_or(DEFAULT_GROWTH_MARGIN)
+        self.default_growth_margin
+            .map_or(DEFAULT_GROWTH_MARGIN, Fraction::value)
     }
 }
 
@@ -60,7 +61,7 @@ pub struct ModeLoadPart {
     pub power: StateValues<Power>,
     /// 成長余裕（0.2 = +20 %）。省略時は `default_growth_margin`
     #[serde(default)]
-    pub growth_margin: Option<f64>,
+    pub growth_margin: Option<Fraction>,
 }
 
 impl ModeLoadPart {
@@ -198,7 +199,7 @@ pub(crate) fn validate(input: &ModeLoadInput) -> Result<(), AnalysisError> {
             )));
         }
         if let Some(g) = p.growth_margin {
-            ensure_non_negative(&format!("Growth margin of part {}", p.id), g)?;
+            ensure_non_negative(&format!("Growth margin of part {}", p.id), g.value())?;
         }
     }
     Ok(())
@@ -264,7 +265,9 @@ fn evaluate_sunlit(input: &ModeLoadInput, mode: &ModeDef) -> Result<ModeLoadMode
         let Some(assignment) = mode.assignment(&part.id) else {
             continue;
         };
-        let growth = part.growth_margin.unwrap_or(input.default_growth_margin());
+        let growth = part
+            .growth_margin
+            .map_or(input.default_growth_margin(), Fraction::value);
         let result = part_result(part, assignment, mean.map(Qty::<Power>::from_raw), growth)?;
         accumulate(&mut out, part, &result, growth);
         out.parts.push(result);

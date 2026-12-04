@@ -10,4 +10,4 @@ export type StaticLoadInput = { items: Array<StaticLoadItem>, cases: Array<Stati
 /**
  * 安全率（既定 [`DEFAULT_SAFETY_FACTOR`]）
  */
-safety_factor: number | null, };
+safety_factor: number | null, safety_factor_ultimate: number | null, };

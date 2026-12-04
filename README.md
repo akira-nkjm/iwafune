@@ -28,7 +28,7 @@ on the same data.
 - Define operating modes and see which part is on, off or duty-cycled in each.
 - Track mass, power and stored data budgets against allocations and margins.
 - Draw the electrical system (power and signal) and place parts in an editable 3D layout.
-- Run subsystem analyses, and read pass/warning/violation verdicts and the inputs still missing.
+- Run subsystem analyses, and read pass/warning/violation verdicts and the inputs still missing. Solar generation accounts for shadows cast by parts that move on a joint.
 - Save analysis settings as cases and compare them.
 - Use the CLI and the GUI interchangeably: both make the same edits, and the result is plain files in git.
 
@@ -107,7 +107,7 @@ fune gui --no-open  # do not open the browser
 Open the full URL printed in the terminal, including `?token=…`. The browser exchanges the token for a session and removes it from the address bar. Each launch generates a fresh token.
 
 The sidebar has Overview, Design (Components, Catalog, Layout, System diagram, Modes, Requirements), one page per subsystem,
-Conditions (Orbit & stations, Analysis cases, Phases) and Project (Diagnostics, Settings, Units & definitions, Sources); the [GUI guide](docs/guide/gui.md) goes through them.
+Conditions (Orbit, including a viewer with ground contacts and visibility footprints, Ground stations, Analysis cases, Phases) and Project (Diagnostics, Settings, Units & definitions, Sources); the [GUI guide](docs/guide/gui.md) goes through them.
 Pages show the CLI command for an edit, so you can learn one from the other. The CLI examples below use the demo; the [CLI guide](docs/guide/cli.md) covers every command.
 
 ### Walk through
@@ -146,7 +146,7 @@ $ fune analyze comm.link_budget
  conditions.orbit    Orbit settings (conditions/orbit.toml)
 ```
 
-Fill these in from the GUI (Orbit & stations, the subsystem page) or with `fune setting` / `fune apply`; the file shapes are in [docs/model.md](docs/model.md).
+Fill these in from the GUI (Orbit, Ground stations, the subsystem page) or with `fune setting` / `fune apply`; the file shapes are in [docs/model.md](docs/model.md).
 `fune check` also warns about required attributes that are not set (for example a reaction wheel without `max_torque`) and budget limits that are not set (a budget limit is an `at_most` requirement: `fune requirement add R_MASS --statement "..." --quantity Mass --kind at_most --value "3 kg" --budget mass`).
 
 ## Everyday commands
@@ -181,7 +181,7 @@ and refuses (exit code 3) if you edited it, unless you pass `--force`.
 ## Analyses
 
 `fune analyze ls` lists the analyses of your version. Each takes typed SI inputs built from the design and returns key numbers and verdicts.
-The areas are AOCS, C&DH, communications, orbit (including radiation), power, propulsion, structure and thermal. Propulsion compares thruster use with ratings and includes assigned reaction-control unloading propellant in tank volume checks.
+The areas are AOCS, C&DH, communications, orbit (including radiation), power, propulsion, structure and thermal. Communication analyses use link-specific data rates when configured. Propulsion compares thruster use with ratings and includes assigned reaction-control unloading propellant in tank volume checks. Thermal analyses use moving joint poses for external heating and direct-solar shadows.
 [docs/analyses/index.md](docs/analyses/index.md) lists every analysis with a page for each area: the questions it answers, its inputs, formulas, verdict rules and checks.
 
 ## Working in a team

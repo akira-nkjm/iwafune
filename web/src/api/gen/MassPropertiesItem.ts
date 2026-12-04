@@ -30,4 +30,9 @@ orientation: Quat | null,
 /**
  * 部品の重心まわりの慣性テンソル（部品座標系）[kg·m²]。与えると箱の近似より優先する
  */
-inertia: Mat3 | null, };
+inertia: Mat3 | null, 
+/**
+ * この部品を動かす関節（関節を持つ部品の ID。部品自身か取付の祖先）。可動範囲の走査（[`joint_sweep`]）だけが読み、
+ * 見出しの質量特性は読まない。関節が無ければ空で、入力にも出さない
+ */
+moved_by?: Array<string>, };

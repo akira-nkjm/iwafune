@@ -23,7 +23,7 @@ exclusion_sun: number | null,
  */
 exclusion_earth: number | null, 
 /**
- * 月の禁止角（省略時は判定しない）
+ * 月の禁止角。月以外の明るい天体（月周回の地球など）にも同じ値を使う（省略時は判定しない）
  */
 exclusion_moon: number | null, 
 /**

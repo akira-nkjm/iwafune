@@ -2,16 +2,18 @@
 //!
 //! - 乾燥の部品（タンクの部品の質量を含む）は `structure.mass_properties` と同じ項目。質量特性の計算は
 //!   [`crate::structure::mass_properties`]（質量特性はそこだけ）に任せ、ここは推薬の点質量を足すだけ。
-//! - 寿命初期の推薬は `propulsion.propellant` のタンクごとの積む量（`tanks`。スラスタが名指したタンクはその分、名指さなければ同じ推薬の
-//!   タンクへ容積の比で分けた量。RCS が名指したタンクにはアンロードの推薬も入る）で、タンクの部品の重心に点質量として置く（液面・ブラダの形は扱わない）。
-//! - 寿命末期は残る推薬だけ（積む量に「残る / 積む」の比を掛けて、同じタンクに置く）。
+//! - 寿命初期の推薬は `propulsion.propellant` のタンクごとの積む量（`tanks`。搭載量を書いたタンクはその量。書いてなければ、スラスタが名指したタンクは
+//!   その分、名指さなければ同じ推薬のタンクへ容積の比で分けた量。RCS が名指したタンクにはアンロードの推薬も入る）で、タンクの部品の重心に点質量として置く
+//!   （液面・ブラダの形は扱わない）。
+//! - 寿命末期はタンクごとの残る推薬（`tanks[].remaining`。書いた搭載量なら搭載量 − 使った量、書いてなければ残る割合の分）を同じタンクに置く。
 //! - タンクの部品が質量特性の項目に無ければ、乾燥の重心に置いて警告する。
 
 use super::input::PropulsionInput;
 use super::propellant::Propellant;
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use crate::structure::{
-    MassPropertiesInput, MassPropertiesItem, MassPropertiesSummary, mass_properties,
+    MassPropertiesInput, MassPropertiesItem, MassPropertiesJointSweep, MassPropertiesSummary,
+    joint_sweeps, mass_properties, sweep_checks,
 };
 use sat_astro::math::Vec3;
 use sat_units::typed::{Length, Mass, Qty};
@@ -52,21 +54,48 @@ pub struct PropellantMassOutput {
     /// 寿命初期から末期への重心の移動の大きさ
     pub com_shift: Qty<Length>,
     pub checks: Vec<Check>,
+    /// 関節の可動範囲にわたる質量特性の範囲（乾燥・寿命初期・寿命末期のそれぞれ。計算は `structure` の走査と同じ。
+    /// タンクの推薬は、タンクの部品を動かす関節に一緒に動く）。関節が無ければ出力に出さない
+    #[serde(default, skip_serializing_if = "PropellantJointSweeps::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<PropellantJointSweeps>"))]
+    pub joint_sweeps: PropellantJointSweeps,
+}
+
+/// 3 つの状態の関節の走査。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct PropellantJointSweeps {
+    pub dry: Vec<MassPropertiesJointSweep>,
+    pub bol: Vec<MassPropertiesJointSweep>,
+    pub eol: Vec<MassPropertiesJointSweep>,
+}
+
+impl PropellantJointSweeps {
+    fn is_empty(&self) -> bool {
+        self.dry.is_empty() && self.bol.is_empty() && self.eol.is_empty()
+    }
 }
 
 /// 寿命初期と末期の質量と重心。
 pub struct PropellantMassProperties;
 
 /// 推薬の点質量の項目（員数 1、外形なし）。
-fn point(id: &str, mass: f64, position: Vec3) -> MassPropertiesItem {
+/// `moved_by` はタンクの部品を動かす関節（推薬はタンクと一緒に動く）。
+pub fn propellant_point(
+    id: &str,
+    mass: Qty<Mass>,
+    position: Vec3,
+    moved_by: &[String],
+) -> MassPropertiesItem {
     MassPropertiesItem {
         id: format!("{id}:propellant"),
-        mass: Qty::from_raw(mass),
+        mass,
         count: 1,
         position,
         size: None,
         orientation: None,
         inertia: None,
+        moved_by: moved_by.to_vec(),
     }
 }
 
@@ -87,19 +116,12 @@ impl Analysis for PropellantMassProperties {
         let items = &input.structure.items;
         let dry = mass_properties(items)?;
         let prop = Propellant::run(&input.propulsion)?;
-        // 残る分の比（マヌーバの分: 残る / 積む。アンロードの分も同じ割合で残るので、全体にこの比を使う）
-        let maneuver_loaded = prop.usable_propellant.value() + prop.residual_propellant.value();
-        let eol_ratio = if maneuver_loaded > 0.0 {
-            prop.residual_propellant.value() / maneuver_loaded
-        } else {
-            0.0
-        };
         let mut checks = Vec::new();
         let tanks: Vec<TankLoad> = prop
             .tanks
             .iter()
-            .map(|row| (row.id.clone(), row.loaded.value()))
-            .map(|(id, bol)| {
+            .map(|row| (row.id.clone(), row.loaded.value(), row.remaining_propellant.value()))
+            .map(|(id, bol, eol)| {
                 let position = items.iter().find(|it| it.id == id).map_or_else(
                     || {
                         checks.push(Check::new(
@@ -112,21 +134,30 @@ impl Analysis for PropellantMassProperties {
                     },
                     |it| it.position,
                 );
-                TankLoad { bol: Qty::from_raw(bol), eol: Qty::from_raw(bol * eol_ratio), position, id }
+                TankLoad { bol: Qty::from_raw(bol), eol: Qty::from_raw(eol), position, id }
             })
             .collect();
-        let with = |pick: fn(&TankLoad) -> f64| -> Result<MassPropertiesSummary, AnalysisError> {
+        let with = |pick: fn(&TankLoad) -> f64| -> Result<_, AnalysisError> {
             let mut all = items.clone();
-            all.extend(
-                tanks
+            all.extend(tanks.iter().filter(|t| pick(t) > 0.0).map(|t| {
+                let moved_by = items
                     .iter()
-                    .filter(|t| pick(t) > 0.0)
-                    .map(|t| point(&t.id, pick(t), t.position)),
-            );
-            mass_properties(&all)
+                    .find(|it| it.id == t.id)
+                    .map_or(&[][..], |it| it.moved_by.as_slice());
+                propellant_point(&t.id, Qty::from_raw(pick(t)), t.position, moved_by)
+            }));
+            Ok((mass_properties(&all)?, all))
         };
-        let bol = with(|t| t.bol.value())?;
-        let eol = with(|t| t.eol.value())?;
+        let (bol, bol_items) = with(|t| t.bol.value())?;
+        let (eol, eol_items) = with(|t| t.eol.value())?;
+        let sweeps = PropellantJointSweeps {
+            dry: joint_sweeps(items, &input.structure.joints)?,
+            bol: joint_sweeps(&bol_items, &input.structure.joints)?,
+            eol: joint_sweeps(&eol_items, &input.structure.joints)?,
+        };
+        checks.extend(sweep_checks(&sweeps.dry, Some("dry")));
+        checks.extend(sweep_checks(&sweeps.bol, Some("bol")));
+        checks.extend(sweep_checks(&sweeps.eol, Some("eol")));
         let com_shift = Qty::from_raw((bol.center_of_mass - eol.center_of_mass).norm());
         Ok(PropellantMassOutput {
             dry,
@@ -135,6 +166,7 @@ impl Analysis for PropellantMassProperties {
             tanks,
             com_shift,
             checks,
+            joint_sweeps: sweeps,
         })
     }
 }
@@ -153,6 +185,7 @@ mod tests {
             size: None,
             orientation: None,
             inertia: None,
+            moved_by: Vec::new(),
         }
     }
 
@@ -163,6 +196,7 @@ mod tests {
             items: vec![item("BUS", 9.0, 0.0), item("TANK", 1.0, 0.1)],
             max_mass: None,
             com_box: None,
+            joints: Vec::new(),
         };
         let propulsion = input(vec![raise()]);
         let out = PropellantMassProperties::run(&PropellantMassInput {
@@ -183,5 +217,31 @@ mod tests {
                 < 1e-12
         );
         assert!(out.checks.is_empty());
+    }
+
+    /// 書いた搭載量 0.8 kg: 寿命初期の推薬は 0.8 kg、寿命末期は残り（0.8 − 使った量）を同じタンクの点質量として置く。
+    #[test]
+    fn a_written_load_gives_the_bol_load_and_the_remaining_at_eol() {
+        let structure = MassPropertiesInput {
+            items: vec![item("BUS", 9.0, 0.0), item("TANK", 1.0, 0.1)],
+            max_mass: None,
+            com_box: None,
+            joints: Vec::new(),
+        };
+        let mut propulsion = input(vec![raise()]);
+        propulsion.tanks[0].loaded = Some(Qty::from_raw(0.8));
+        let used = Propellant::run(&propulsion)
+            .unwrap()
+            .usable_propellant
+            .value();
+        let out = PropellantMassProperties::run(&PropellantMassInput {
+            structure,
+            propulsion,
+        })
+        .unwrap();
+        assert!((out.tanks[0].bol.value() - 0.8).abs() < 1e-12);
+        assert!((out.tanks[0].eol.value() - (0.8 - used)).abs() < 1e-12);
+        assert!((out.bol.total_mass.value() - 10.8).abs() < 1e-12);
+        assert!((out.eol.total_mass.value() - (10.8 - used)).abs() < 1e-12);
     }
 }

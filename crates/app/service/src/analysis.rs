@@ -13,6 +13,7 @@
 //! | `patch` | 入力への JSON Merge Patch（RFC 7396。`source: patched` の入力の上書き） |
 //! | `typed` | 型付きの実行（入力・出力を型のまま返す。電源のモードの見方・概要の隠す表が使う） |
 //! | `cached` | 実行の記憶（`session::Session`）を使う実行（同じ解析・ケースは 1 回だけ。JSON の結果と型付きの結果） |
+//! | `propagation` | `propagator = "numerical"` の要素の軌道を、解析が数値・J2・解析的のどれで伝播したかの注意 |
 //! | `weather` | 高度低下の入力に宇宙天気の表から日付で引いた列を足し、使った表の版を返す |
 
 use crate::dto::{
@@ -25,6 +26,7 @@ use crate::workspace::Workspace;
 use fune_model::design::UncertaintySide;
 use fune_projection::configuration_policy::ConfigurationSource;
 use fune_projection::{Context, MissingInput, ProjectionError, project_json_with_configuration};
+use sat_astro::ephem::CentralBody;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -44,6 +46,7 @@ pub(crate) mod overview;
 mod part_findings;
 mod part_heat;
 mod patch;
+mod propagation;
 mod typed;
 mod weather;
 
@@ -74,6 +77,7 @@ struct Outcome {
     status: AnalysisRunStatus,
     dims: BTreeMap<String, String>,
     labels: BTreeMap<String, AnalysisLabel>,
+    table_columns: BTreeMap<String, Vec<String>>,
     input: Option<Value>,
     output: Option<Value>,
     missing: Vec<MissingInput>,
@@ -85,6 +89,8 @@ struct Outcome {
     space_weather: Option<crate::dto::SpaceWeatherVersion>,
     /// 重い任意の出力（頼まれて、解析が持つときだけ）
     detail: Option<Value>,
+    /// 軌道の伝播の扱い（[`propagation::orbit_propagation_checks`]）
+    propagation: Option<fune_projection::PropagationReport>,
 }
 
 impl Outcome {
@@ -93,6 +99,7 @@ impl Outcome {
             status: AnalysisRunStatus::Failed,
             dims: BTreeMap::new(),
             labels: BTreeMap::new(),
+            table_columns: BTreeMap::new(),
             input: None,
             output: None,
             missing: Vec::new(),
@@ -101,6 +108,7 @@ impl Outcome {
             configuration: None,
             space_weather: None,
             detail: None,
+            propagation: None,
         }
     }
 }
@@ -110,6 +118,8 @@ struct Projected {
     input: Value,
     case_mode: Option<String>,
     space_weather: Option<crate::dto::SpaceWeatherVersion>,
+    /// 要素の軌道の `propagator = "numerical"` を解析がどう扱ったか（射影が記録したもの）
+    propagation: Option<fune_projection::PropagationReport>,
 }
 
 /// 解析を実行する（`POST /analyses/{id}`）。足りない入力は `missing` に入れて返す（エラーにしない）。
@@ -181,6 +191,9 @@ fn finish(id: &str, (case, case_source, side): CaseInfo, outcome: Outcome) -> An
     // 軌道の説明は判定でも KPI の材料でもない（結果の判定の一覧にだけ足す）
     let mut checks = checks;
     checks.extend(checks::orbit_model_checks(outcome.input.as_ref()));
+    checks.extend(propagation::orbit_propagation_checks(
+        outcome.propagation.as_ref(),
+    ));
     let (configuration, configuration_source) = outcome.configuration.unzip();
     let mut result = AnalysisRunResult {
         checks,
@@ -199,6 +212,7 @@ fn finish(id: &str, (case, case_source, side): CaseInfo, outcome: Outcome) -> An
         error: outcome.error,
         dims: outcome.dims,
         labels: outcome.labels,
+        table_columns: outcome.table_columns,
         space_weather: outcome.space_weather,
         detail: outcome.detail,
         overview: crate::dto::AnalysisOverview::default(),
@@ -265,14 +279,16 @@ fn run_inner(
                 input: input.clone(),
                 case_mode: None,
                 space_weather: None,
+                propagation: None,
             },
             None,
         ),
         source => {
             let snapshot = snapshot
                 .ok_or_else(|| ServiceError::Internal("No design for the analysis".to_owned()))?;
+            let log = fune_projection::PropagationLog::new();
             let (projected, configuration) =
-                project(snapshot, id, case, req.configuration.as_deref());
+                project(snapshot, id, case, req.configuration.as_deref(), &log);
             let configuration = configuration.map(|(id, source)| (id.to_owned(), source));
             match projected {
                 Ok(mut p) => {
@@ -310,6 +326,7 @@ fn evaluate(
         input,
         case_mode,
         space_weather,
+        propagation,
     }: Projected,
     configuration: Option<(String, ConfigurationSource)>,
     detail: bool,
@@ -317,11 +334,12 @@ fn evaluate(
     match sat_analysis::catalog::run_json_detailed(id, input.clone(), detail) {
         Ok((mut output, detail)) => {
             channels::fix_channels(&mut output);
-            let (dims, labels) = output_meta(id, &output);
+            let (dims, labels, table_columns) = output_meta(id, &output);
             Outcome {
                 status: AnalysisRunStatus::Ok,
                 dims,
                 labels,
+                table_columns,
                 input: Some(input),
                 output: Some(output),
                 missing: Vec::new(),
@@ -330,12 +348,14 @@ fn evaluate(
                 configuration,
                 space_weather,
                 detail,
+                propagation,
             }
         }
         Err(e) => Outcome {
             input: Some(input),
             configuration,
             space_weather,
+            propagation,
             ..Outcome::failed(e.to_string())
         },
     }
@@ -348,21 +368,24 @@ fn project<'a>(
     id: &str,
     case: Option<&str>,
     explicit: Option<&'a str>,
+    log: &'a fune_projection::PropagationLog,
 ) -> (
     Result<Projected, ProjectionError>,
     Option<(&'a str, ConfigurationSource)>,
 ) {
     let ctx = match Context::new(&snapshot.design, &snapshot.resolved, case) {
-        Ok(ctx) => ctx,
+        Ok(ctx) => ctx.with_propagation(Some(log)),
         Err(missing) => return (Err(missing.into()), None),
     };
     let (input, configuration) = project_json_with_configuration(id, &ctx, explicit);
+    let case_mode = ctx.case_mode().map(|m| m.id.to_string());
     let projected = input.map(|input| {
         let (input, space_weather) = weather::attach(id, input);
         Projected {
             input,
-            case_mode: ctx.case_mode().map(|m| m.id.to_string()),
+            case_mode,
             space_weather,
+            propagation: log.report(),
         }
     });
     (projected, configuration)
@@ -370,10 +393,7 @@ fn project<'a>(
 
 /// 出力の量の葉ごとの次元（JSON Pointer → 次元名）と、語彙の値の表示名（JSON Pointer → 表示名）。
 /// 型付きの出力に戻して `dims::meta_of` で集める（[`meta_labels`]）。
-fn output_meta(
-    id: &str,
-    output: &Value,
-) -> (BTreeMap<String, String>, BTreeMap<String, AnalysisLabel>) {
+fn output_meta(id: &str, output: &Value) -> OutputDisplay {
     struct Collect(dims::OutputMeta);
     impl fune_projection::OutputVisitor for Collect {
         fn visit<T: serde::Serialize>(&mut self, value: &T) {
@@ -382,19 +402,25 @@ fn output_meta(
     }
     let mut c = Collect(dims::OutputMeta::default());
     if fune_projection::visit_output(id, output, &mut c).is_err() {
-        return (BTreeMap::new(), BTreeMap::new());
+        return OutputDisplay::default();
     }
-    meta_labels(c.0)
+    meta_labels(c.0, channels::central_of_output(output))
 }
 
+type OutputDisplay = (
+    BTreeMap<String, String>,
+    BTreeMap<String, AnalysisLabel>,
+    BTreeMap<String, Vec<String>>,
+);
+
 /// 集めた次元と列挙の値から、列挙の値の表示名を引く（`labels::value_label`）。
-fn meta_labels(
-    meta: dims::OutputMeta,
-) -> (BTreeMap<String, String>, BTreeMap<String, AnalysisLabel>) {
+fn meta_labels(meta: dims::OutputMeta, central: CentralBody) -> OutputDisplay {
     let labels = meta
         .variants
         .iter()
-        .filter_map(|(at, (ty, value))| Some((at.clone(), labels::value_label(ty, value)?)))
+        .filter_map(|(at, (ty, value))| {
+            Some((at.clone(), labels::value_label_about(ty, value, central)?))
+        })
         .collect();
-    (meta.dims, labels)
+    (meta.dims, labels, meta.table_columns)
 }

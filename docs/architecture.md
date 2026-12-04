@@ -41,7 +41,7 @@ One entity is one file, and the file name is the ID.
 | `sources/` | The ledger of sources |
 | `view/` | Information that is only appearance, such as the layout of the system diagram |
 | `catalog.lock` | The commit of each shared catalog in use. It is derived (written by `fune catalog fetch` and `update`) and is tracked by git |
-| `.fune/` | Working files such as the write lock, the edit history (`history.json`, §2.4) and the cache of shared catalogs. `fune init` adds it to `.gitignore` |
+| `.fune/` | Working files such as the write lock, the edit history (`history.jsonl`, §2.4) and the cache of shared catalogs. `fune init` adds it to `.gitignore` |
 
 How to write files, how values and units are expressed, and the relationships between entities are in [model.md](model.md).
 The demo design data is [fixtures/demo-6u](../fixtures/demo-6u).
@@ -73,8 +73,8 @@ Only fune-store reads and writes files.
 - A change spanning several files is written to temporary files and then swapped in with rename. If it fails midway, the files already replaced are restored before the error is returned.
 - The revision is the BLAKE3 of the tracked files (path and body). If the revision at read time differs from the current revision, nothing is written (optimistic locking).
 - Concurrent writes from other processes are prevented by `.fune/lock`.
-- **Edit history (undo and redo).** Every applied Op list (not a dry run) records the files it changed, with their contents before and after, in `.fune/history.json` (git-ignored; shared by the CLI and the GUI;
-  `fune_store::journal` keeps the file, the position and the limits). It keeps the last 100 edits and at most 32 MiB of file contents (the oldest are dropped first). `fune undo` and `fune redo` (`POST /undo`, `POST /redo`) write the recorded contents back
+- **Edit history (undo and redo).** Every applied Op list (not a dry run) records the files it changed, with their contents before and after, in `.fune/history.jsonl` (git-ignored; shared by the CLI and the GUI;
+  `fune_store::journal` keeps the file, the position and the limits). The file is append-only JSON Lines, one record per line, each tagged with `type`: a `header` (format version) first, then one `entry` per applied edit and one `head` (the new position) per undo or redo. Recording an edit or moving the position appends one line and never rewrites the file; reading replays the lines in order. The file is rewritten (to a temporary file, then renamed) only when the lines that replay discards (dropped by the limits, a discarded redo side, superseded positions) outweigh the lines that are kept, so its size stays bounded. A truncated or unreadable last line (an interrupted append) is ignored and cut off before the next append; any other damage makes the history read as empty. The old `.fune/history.json` is no longer read and is deleted when the new file is first written. It keeps the last 100 edits and at most 32 MiB of file contents (the oldest are dropped first). `fune undo` and `fune redo` (`POST /undo`, `POST /redo`) write the recorded contents back
   as one commit under the same lock and revision check as an edit (`fune_ops::history`): undo needs the current revision to equal the revision right after that edit, redo the one right before it. If the files were changed any other way since
   (an editor, `git checkout`, `fune fmt`, `fune catalog fetch|update`), nothing is written and the command fails with a conflict. Files the edit created are removed, deleted files are restored, and renames are reversed.
   A new edit clears the redo side. Undo and redo themselves are not new entries; they move the position. `fune fmt` and the catalog lock import are not Ops, so they are not recorded and cannot be undone.
@@ -165,7 +165,7 @@ The CLI and HTTP call the same functions of `fune-service`.
 | Apply Ops | each edit command, `fune apply ops.json` | `POST /ops` | `edit::apply` |
 | Typed value string → Op | `fune set`, `fune setting set`, `fune catalog set` | `POST /ops/from_text` | `edit::set_op` |
 | Path to remove → Op | `fune unset`, `fune setting unset`, `fune catalog unset` | `POST /ops/unset_from_text` | `edit::unset_op` |
-| Arguments typed into a noun command → Op | `fune net set\|unset`, `fune part place`, `fune mode set\|unset`, `fune attr add\|replace`, `fune kind add\|replace`, `fune maneuver add\|set`, `fune requirement add\|set`, `fune ground add`, `fune catalog source add` | `POST /ops/from_command` | `edit::command_ops` |
+| Arguments typed into a noun command → Op | `fune net set\|unset`, `fune part place`, `fune mode set\|unset`, `fune attr add\|replace`, `fune kind add\|replace`, `fune maneuver add\|set`, `fune requirement add\|set`, `fune ground add`, `fune catalog source add`, `fune part mount-load` | `POST /ops/from_command` | `edit::command_ops` |
 | Formatting | `fune fmt [--check]` | `POST /fmt` | `format::format_design` |
 | Undo / redo the last edit | `fune undo`, `fune redo` | `POST /undo`, `POST /redo` | `history::{undo, redo}` |
 | Edit history | `fune history` | `GET /history` | `history::view` |
@@ -186,7 +186,7 @@ The CLI and HTTP call the same functions of `fune-service`.
   and `fune analyze --ops`, `fune budget --ops` and `fune part show --ops`, produce the analysis, budget or part view from the unsaved draft (such as an edit of the mode table).
 - The only exceptions are the `--from <DIR>` option of `fune data fetch` (§6.5; HTTP deliberately takes no path on the server's machine), `fune init` (the server only runs inside a project, so it is not available over HTTP), `fune gui` (the command that starts the server), `fune self-update` (it replaces the CLI binary itself; implemented in `fune_service::self_update` and available outside a project) and `fune skill` (it writes the agent skill file into the caller's directory, not design data; implemented in `fune_service::skill` and available outside a project).
 
-The correspondence between HTTP routes and the CLI and service (`crates/app/cli/tests/route_table.rs` checks it against `routes.rs`. When you add a route, fix this and the constant of that table).
+The correspondence between HTTP routes and the CLI and service (`crates/app/cli/tests/it/route_table.rs` checks it against `routes.rs`. When you add a route, fix this and the constant of that table).
 
 | HTTP | CLI | service function |
 |---|---|---|
@@ -195,6 +195,7 @@ The correspondence between HTTP routes and the CLI and service (`crates/app/cli/
 | `GET /design` | `fune {net,mode,case,source,harness,setting,catalog} ls`, `fune view ls` | `query::design_view` (one diagram: `query::view_layout`) |
 | `GET /maneuvers` | `fune maneuver ls` | `query::maneuvers` |
 | `GET /phases` | `fune phase ls` | `query::phases` |
+| `GET /orbit/view` | `fune orbit view` | `query::orbit_view` |
 | `GET /configurations` | `fune configuration ls` | `query::configurations` |
 | `GET /requirements` | `fune requirement ls` | `query::requirements` |
 | `GET /requirements/compliance` | `fune requirement compliance` | `requirements::compliance` |
@@ -223,8 +224,8 @@ The correspondence between HTTP routes and the CLI and service (`crates/app/cli/
 
 Tests verify the following.
 
-- When the same edit is made with the `fune` executable and with HTTP, the files are byte-for-byte identical (`crates/app/cli/tests/parity.rs`, `parity_text.rs`, `parity_command.rs`).
-- `--json` of `fune mode view` equals the HTTP JSON of the same route (`crates/app/cli/tests/parity_pages.rs`).
+- When the same edit is made with the `fune` executable and with HTTP, the files are byte-for-byte identical (`crates/app/cli/tests/it/parity.rs`, `parity_text.rs`, `parity_command.rs`).
+- `--json` of `fune mode view` equals the HTTP JSON of the same route (`crates/app/cli/tests/it/parity_pages.rs`).
 - For every kind of Op, reading the `to_cli` string back with clap returns the original Op (`crates/app/cli/src/cmd/roundtrip/`).
   When you add a kind of Op, it does not compile until you add a sample.
 
@@ -268,7 +269,7 @@ Warnings never fail. The determination of "the result fails" is a service functi
 
 | Path | Contents |
 |---|---|
-| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | Reads (overview and revision, the whole design, parts, one value, definitions, diagnostics, one catalog item, the list of maneuvers (in execution order; the same as `fune maneuver ls`), phases, configurations, the list of requirements and the requirement compliance table (the same as `fune requirement ls\|compliance`)) |
+| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/orbit/view`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | Reads (overview and revision, the whole design, parts, one value, definitions, diagnostics, one catalog item, the list of maneuvers (in execution order; the same as `fune maneuver ls`), phases, the data of the orbit viewer (the same as `fune orbit view`, including spin, station visibility, footprints and sample readouts), configurations, the list of requirements and the requirement compliance table (the same as `fune requirement ls\|compliance`)) |
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | Edits (§4.3) |
 | `POST /undo`, `POST /redo`, `GET /history` | Undo and redo the last edit, and the edit history (§2.4) |
 | `POST /parts/{id}` | A part with unsaved edits (`ops`) applied without writing (the same shape as `GET`. `fune part show --ops`) |
@@ -327,14 +328,18 @@ During development, `pnpm -C web dev` (port 5173) proxies `/api` to `127.0.0.1:3
 |---|---|---|
 | AOCS | `aocs.unload_time` (time needed to unload with MTQ and RCS), `aocs.slew_time` (time needed to change attitude with RW) | `aocs.rw_unloading` (disturbance torque (including thrust error; aerodynamic and solar-pressure torque from the projected area and centroid of the part boxes) and RW unloading frequency, daily propellant dumped by RCS and its ΔV equivalent), `aocs.sensor_fov` (sensor FoV and exclusion angles) |
 | C&DH | `cdh.data_budget` (data volume and storage) | — |
-| Communications | `comm.link_budget` (link budget) | `comm.visibility` (ground station visibility), `comm.data_throughput` (data transmitted and stored) |
+| Communications | `comm.link_budget` (link budget at each link’s data rate) | `comm.visibility` (ground station visibility), `comm.data_throughput` (data transmitted and stored) |
 | Orbit conditions | `orbit.total_dose` (total ionising dose per part from an environment table, the user's or else the computed trapped-particle table, with the margin to its tolerance; no radiation transport of its own), `orbit.trapped_flux` (orbit-averaged and peak trapped proton/electron flux and the mission fluence from AP-8/AE-8; needs the data of `fune data fetch radiation`, see [trapped-radiation.md](trapped-radiation.md)), `orbit.trapped_dose` (dose versus aluminium shielding depth from those spectra with SHIELDOSE-2, with a warning for a two-point differential spectrum. Its table also serves as the environment of `orbit.total_dose` for a leg without a user table) | `orbit.eclipse_season` (beta angle and eclipse seasons), `orbit.decay` (drag decay and station keeping), `orbit.geometry` (Sun and Earth distance and angles per phase) |
-| Power | `power.mode_load` (power consumption per mode), `power.solar_sunlit` (generation while sunlit), `power.sizing` (the solar array area and battery capacity needed, against the longest eclipse) | `power.orbit_generation` (on-orbit generation), `power.energy_balance` (power balance and DoD), `power.thrust_balance` (power balance during firing of numerically propagated maneuvers) |
+| Power | `power.mode_load` (power consumption per mode), `power.solar_sunlit` (generation while sunlit), `power.sizing` (the solar array area and battery capacity needed, against the worst of several season days) | `power.orbit_generation` (on-orbit generation), `power.energy_balance` (power balance and DoD), `power.thrust_balance` (power balance during firing of numerically propagated maneuvers) |
 | Propulsion | `propulsion.maneuvers` (ΔV, burn time, propellant and orbits before and after for each maneuver), `propulsion.dv_budget` (the breakdown, total and margin of ΔV by category, and the ΔV of RCS unloading), `propulsion.propellant` (wet and dry mass and the tank volume margin including assigned RCS unloading propellant), `propulsion.thruster_usage` (total impulse, cumulative firing time, firing count and ratings. Uses integrated time and propellant for propagated maneuvers), `propulsion.mass_properties` (mass and center of mass with propellant loaded and after use), `propulsion.launch_window` (departure × arrival date grid for interplanetary maneuvers, with the flyby dates optimised per cell for a transfer with swing-bys: C3, excess speeds, declination and ΔV per grid point, the minimum points and the gap of the written dates), `propulsion.transfer_check` (re-propagates each dated interplanetary transfer under the gravity of the Sun and planets: miss distance on the arrival date, closest approach, arrival excess-speed difference and the trajectory; judged only with DE440) | `propulsion.orbit_history` (the orbit history in maneuver order. For numerically propagated maneuvers, the altitude, inclination and mass of the propagation with thrust) |
 | Structure | `structure.mass_properties` (mass properties), `structure.static_load` (quasi-static load), `structure.modal_estimate` (simple natural frequency. No FEM), `structure.modal_fem` (coarse finite-element modes of the whole body from axis-aligned panels, lumped masses and a support type; built from design data in the launch configuration; the support comes from the launcher or dispenser attribute `launch_constraint`), `structure.launch_fit` (mass, stowed envelope and natural frequencies against the launcher and dispenser; the whole-body frequencies come from `structure.modal_fem` first and `structure.modal_estimate` as the fallback, and the finite-element model is an optional input), `structure.interference` (overlaps between the boxes of parts; warnings only), `structure.cone_clearance` (parts inside a thruster plume cone or a sensor field-of-view cone; warnings only), `structure.external_geometry` (projected and exposed areas of the part boxes; report only) | — |
 | Thermal | `thermal.steady` (multi-node steady-state temperature) | `thermal.transient` (multi-node transient temperature) |
 
+The thermal projection supplies the mount chain and joint geometry. Both thermal analyses apply the angle law shared with power to external heating normals and shadow boxes. The thermal network and image use the written pose for covers, facing faces, internal radiation, conduction and displayed geometry.
+
 The classification (steady-state or time series) is the `KIND` of each analysis in `sat_analysis`. The per-analysis pages, with inputs, equations and checks, are in the [analysis reference](analyses/index.md).
+
+Power shares the joint angle state between solar incidence and part shadows. It caches the geometry by joint angle and uses the same occlusion solver as thermal.
 
 `fune analyze ls` and `GET /analyses` return the same list.
 
@@ -371,6 +376,8 @@ An analysis runs as follows (`fune_service::analysis::run_analysis`. `fune analy
    lines up the verdicts inside the output, and attaches the worst verdict. An analysis does not hold display names and returns only keys (`ChannelKind`, enumeration values, `span_fallback`)
    (the Japanese and English display names are in `fune_service::analysis::labels`).
 
+For arrays of output records, the service also returns `table_columns`. It maps each table’s JSON Pointer to the column keys in declaration order. The GUI uses that order when it renders the array as a table.
+
 How the input is given is selected by the request's `source`. `design` (the default) builds it from the design, `patched` (JSON Merge Patch) temporarily overrides part of the built input,
 and `given` (the CLI's `--input`) provides the whole input.
 
@@ -392,18 +399,18 @@ The physics and mathematics building blocks that analyses use are in sat-astro, 
 | `orbit` | Orbital elements, propagation (Kepler, the secular term of J2, numerical integration of force models), sun-synchronous inclination, β angle. Central bodies are the Earth, Moon, Sun and planets |
 | `ephem` | Positions of the Sun, Moon and planets. Analytical expressions (a truncated VSOP87A for the Sun, Meeus for the Moon, Standish's tables for planets) and, if registered, JPL DE440 |
 | `force` | Gravity field (EGM96, up to degree 70; coefficients embedded), third bodies, solar radiation pressure, atmospheric drag, solid tides, relativistic corrections |
-| `shadow` | Shadows (cylindrical and conical). Eclipse determination is only here |
+| `shadow` | Cylindrical and conical shadow geometry and contact search, shared by the timeline and eclipse season |
 | `earth`, `time` | ECI ⇄ ECEF, geodetic coordinates, precession, epoch and sidereal time |
 | `geomag`, `atmosphere` | Geomagnetism (tilted dipole, spherical-harmonic Gauss models, McIlwain's L and B/B₀), atmospheric density (exponential atmosphere, NRLMSISE-00), daily tables of space weather (F10.7, Ap) |
 | `radiation` | The AP-8 and AE-8 trapped-particle maps, the field each map is paired with, the position as (L, B/B₀), and the SHIELDOSE-2 shielding tables; the data are received as bytes and registered once per process |
 | `ground` | Ground station elevation angle, pass detection, ground track |
-| `attitude`, `illumination`, `timeline` | Attitude laws (sun pointing, nadir pointing, inertial fixed), solar incidence on faces, time series on orbit |
+| `attitude`, `illumination`, `timeline` | Attitude laws (sun pointing, nadir pointing, body pointing, inertial fixed), solar incidence on faces, time series with extra samples at eclipse contacts |
 | `view_factor` | View factors between rectangles (closed forms and a numerical integration with occlusion). The only home of view factors |
 | `math`, `constants`, `body`, `kepler`, `state` | Vectors, matrices, quaternions and the eigen and linear solvers; physical and celestial constants; the shared state and body types |
 | `rocket`, `transfer` | The rocket equation (propellant ⇄ ΔV and burn time), ΔV of orbit transfers (two-burn at perigee and apogee, and Hohmann; plane change; bi-elliptic; Edelbaum's low thrust; Robbins' approximation of finite-burn loss) |
 
 The input specifications (`OrbitSpec`, `GroundStation`, etc.) take typed quantities, and internal functions pass f64 SI values.
-The orbit propagation that the design data passes to analyses is chosen by the `propagator` setting of the orbit condition: `kepler` (two-body only), `j2` (two-body plus the secular term of J2, the default) or `numerical` ([model.md](model.md)).
+The orbit propagation that the design data passes to analyses is chosen by the `propagator` setting of the orbit condition: `kepler` (two-body only), `j2` (two-body plus the secular term of J2, the default) or `numerical` ([model.md](model.md)). `numerical` applies to the time-series analyses of an orbit written as elements; the long-span analyses stay analytic and every result says which propagation it used.
 
 ### 6.5 External data (release datasets)
 
@@ -478,8 +485,9 @@ the conversions are in [trapped-radiation.md](trapped-radiation.md). The trapped
 | Dependency direction | Whether the workspace's crates depend only on the crates allowed in the table of §3 (`ALLOWED` in `deps.rs`; dev-dependencies are not looked at) |
 | Module cycles | Whether modules inside a crate form cycles (`module_cycles.rs`) |
 | Registry | Whether every crate is listed in the crate table of [registry.md](architecture/registry.md) (`registry.rs`) |
-| Single home | Whether definitions whose home is fixed in the registry (integrators, constants such as μ and the Earth's radius, shadows, coordinate transforms, unit parsing, analysis registration, the propellant mass flow only in `sat_astro::rocket`, the fallback from a display name to the ID only in `fune_model::display_name`, etc.) appear in no other file, and some web rules of the same kind (`fetch(` only in the API client, number formatting, `queryKey: [`, `animate-pulse`, `tracking-tight`, the feedback components, budget kinds written as literals). A rule that matches nothing under its allowed paths is itself an error (`single_home.rs`, the rules in `single_home/rules.rs`) |
+| Single home | Whether definitions whose home is fixed in the registry (integrators, constants such as μ and the Earth's radius, shadows, coordinate transforms, unit parsing, analysis registration, the propellant mass flow only in `sat_astro::rocket`, the position in a repeating mode sequence only in `spec::segment_at`, the faces of an oriented box only in `OrientedBox::faces`, the thruster thrust and specific impulse check only in `thrusters::ensure_thrust_and_isp`, the DOP853 accept/reject/step-size loop only in `dop853::drive`, the fallback from a display name to the ID only in `fune_model::display_name`, catalog reference splitting and composition only in `fune_model::design::CatalogRef`, etc.) appear in no other file, and some web rules of the same kind (`fetch(` only in the API client, number formatting, `queryKey: [`, `animate-pulse`, `tracking-tight`, the feedback components, budget kinds written as literals). A rule that matches nothing under its allowed paths is itself an error (`single_home.rs`, the rules in `single_home/rules.rs`) |
 | Write entry point | Whether only store and ops call `write::commit`, which writes design files (undo and redo are in `fune-ops`, replaying recorded Op results; the exceptions that do not go through an Op are `fmt` and the import of `catalog.lock`, with reasons written in an allowlist. `store_writes.rs`) |
+| Merged integration tests | Whether every file next to a `tests/it/main.rs` is declared there with a `mod` line (an undeclared file is not compiled, so its tests would silently stop running; `test_modules.rs`) |
 | Projection defaults | Whether `fune-projection` writes no modelling default (`const DEFAULT_…`, or a literal number in `unwrap_or(` and `map_or(`; `projection_defaults.rs`) |
 | Report JSON | Whether the report export in `fune-service` reads typed analysis outputs, not JSON by field name (`serde_json`, `.get("…")`, `.pointer("…")`, `x["…"]`; a rule that finds no report file is itself an error; `report_json.rs`) |
 | Web: strings | Whether the Web splits IDs or paths on `/` or `.`, or turns typed strings into numbers with `Number(` or `parseFloat(` (`web_strings.rs`) |

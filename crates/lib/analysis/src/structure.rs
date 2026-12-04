@@ -31,8 +31,9 @@ pub use external_geometry::{
 pub use interference::{Interference, InterferenceInput, InterferenceOutput};
 pub use launch_fit::{LaunchFit, LaunchFitInput, LaunchFitOutput};
 pub use mass_properties::{
-    MassProperties, MassPropertiesInput, MassPropertiesItem, MassPropertiesOutput,
-    MassPropertiesSummary, mass_properties,
+    MassProperties, MassPropertiesInput, MassPropertiesItem, MassPropertiesJoint,
+    MassPropertiesJointSweep, MassPropertiesOutput, MassPropertiesSummary, joint_sweeps,
+    mass_properties, sweep_checks,
 };
 pub use modal_estimate::{ModalEstimate, ModalEstimateInput, ModalEstimateOutput};
 pub use modal_fem::{ModalFem, ModalFemInput, ModalFemOutput, ModalFemShapes};

@@ -1,27 +1,30 @@
 //! センサ FoV と禁止角（`aocs.sensor_fov`）。
 //!
 //! 軌道と姿勢則の時系列（`sat_astro::timeline`）の各点で、センサの視線（機体座標系）と
-//! 太陽・中心天体（地球）の縁・月のなす角を求め、禁止角を下回る時間（侵入）の割合を時間平均（台形則）で数える。
+//! 太陽・中心天体の縁・そのほかの明るい天体のなす角を求め、禁止角を下回る時間（侵入）の割合を時間平均（台形則）で数える。
 //!
 //! - 太陽: 日陰中（[`crate::spec::is_sunlit`] が偽）は侵入としない。
-//! - 中心天体の縁（`earth_limb`）: `視線と中心方向のなす角 − 見込み半角 asin(R/|r|)`。R は `TimelineSpec.orbit.central`
-//!   の半径。負なら視線が円盤の中。
-//! - 月: 衛星から月への方向（`CentralBody::relative_position_m`）。中心天体の陰にあるとき
-//!   （`sat_astro::shadow::occulted_by`）は侵入としない。
+//! - 中心天体の縁（`earth_limb`。中心天体が月でも鍵はこの名前）: `視線と中心方向のなす角 − 見込み半角 asin(R/|r|)`。
+//!   R は `TimelineSpec.orbit.central` の半径。負なら視線が円盤の中。
+//! - そのほかの明るい天体は軌道から決める（[`SensorFovTarget::for_orbit`]）: 中心天体の親（太陽でないとき。月周回の地球）と、
+//!   中心天体を回る天然衛星（地球周回の月）。位置は中心天体からの相対（`CentralBody::position_eci_m` の差）。
+//!   親は見込み半角 `asin(R/d)` の円盤として縁までの角を取り、衛星は従来どおり中心方向との角を取る（点）。
+//!   どれも中心天体の陰にあるとき（`sat_astro::shadow::occulted_by`）は侵入としない。禁止角は月の禁止角の属性（`exclusion_moon`）を使う。
 
 use crate::spec::quantity_text;
 use crate::spec::ratio_margin;
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, Check, Series,
-    System, Verdict, ensure_fraction, ensure_non_negative, is_sunlit, longest_window,
-    time_fraction,
+    System, Verdict, ensure_fraction, ensure_non_negative, longest_window, time_fraction,
 };
-use sat_astro::ephem::{Body, CentralBody};
+use sat_astro::ephem::CentralBody;
 use sat_astro::math::Vec3;
-use sat_astro::shadow::occulted_by;
-use sat_astro::timeline::{self, TimelineSample, TimelineSpec, Window, sample_weighted_windows};
+use sat_astro::timeline::{self, TimelineSpec, Window, sample_weighted_windows};
 use sat_units::typed::{Angle, Fraction, Qty, Time};
 use serde::{Deserialize, Serialize};
+
+mod geometry;
+use geometry::Geometry;
 
 /// センサ FoV と禁止角の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,7 +50,7 @@ pub struct SensorFovSensor {
     /// 地球の縁の禁止角（省略時は判定しない）
     #[serde(default)]
     pub exclusion_earth: Option<Qty<Angle>>,
-    /// 月の禁止角（省略時は判定しない）
+    /// 月の禁止角。月以外の明るい天体（月周回の地球など）にも同じ値を使う（省略時は判定しない）
     #[serde(default)]
     pub exclusion_moon: Option<Qty<Angle>>,
     /// 侵入してよい時間の割合の上限（0〜1）。省略時は侵入があれば警告
@@ -73,12 +76,39 @@ pub struct SensorFovTargetLimit {
 #[serde(rename_all = "snake_case")]
 pub enum SensorFovTarget {
     Sun,
+    /// 中心天体の縁（中心天体が月でもこの名前）
     EarthLimb,
     Moon,
+    /// 月周回など、中心天体の親が地球のときの地球
+    Earth,
 }
 
 impl SensorFovTarget {
-    pub const ALL: [SensorFovTarget; 3] = [Self::Sun, Self::EarthLimb, Self::Moon];
+    /// 取りうる天体のすべて（軌道ごとに調べる天体は [`SensorFovTarget::for_orbit`]）。
+    pub const ALL: [SensorFovTarget; 4] = [Self::Sun, Self::EarthLimb, Self::Moon, Self::Earth];
+
+    /// 暦の天体 `body` に対応する天体（太陽と中心天体の縁を除く）。対応が無い天体は `None`。
+    pub fn of_body(body: CentralBody) -> Option<Self> {
+        match body {
+            CentralBody::Moon => Some(Self::Moon),
+            CentralBody::Earth => Some(Self::Earth),
+            _ => None,
+        }
+    }
+
+    /// 軌道の中心天体から決めた、調べる天体の並び: 太陽、中心天体の縁、そして親（太陽でないとき）と天然衛星。
+    /// 地球周回は太陽・地球の縁・月、月周回は太陽・月の縁・地球。
+    pub fn for_orbit(central: CentralBody) -> Vec<Self> {
+        let parent = central.parent().filter(|p| *p != CentralBody::Sun);
+        let bright = parent
+            .into_iter()
+            .chain(central.natural_satellites())
+            .filter_map(Self::of_body);
+        [Self::Sun, Self::EarthLimb]
+            .into_iter()
+            .chain(bright)
+            .collect()
+    }
 
     /// 判定のキーと時系列のキーに使う天体の名前。
     pub fn key(self) -> &'static str {
@@ -86,6 +116,7 @@ impl SensorFovTarget {
             Self::Sun => "sun",
             Self::EarthLimb => "earth_limb",
             Self::Moon => "moon",
+            Self::Earth => "earth",
         }
     }
 
@@ -95,6 +126,7 @@ impl SensorFovTarget {
             Self::Sun => ChannelKind::SunAngle,
             Self::EarthLimb => ChannelKind::EarthLimbAngle,
             Self::Moon => ChannelKind::MoonAngle,
+            Self::Earth => ChannelKind::EarthAngle,
         }
     }
 
@@ -102,7 +134,8 @@ impl SensorFovTarget {
         match self {
             Self::Sun => s.exclusion_sun,
             Self::EarthLimb => s.exclusion_earth,
-            Self::Moon => s.exclusion_moon,
+            // 月以外の明るい天体も同じ属性を使う
+            Self::Moon | Self::Earth => s.exclusion_moon,
         }
     }
 }
@@ -112,9 +145,13 @@ impl SensorFovTarget {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SensorFovOutput {
     pub sensors: Vec<SensorFovResult>,
-    /// 時系列: `<センサ>:sun`・`<センサ>:earth_limb`・`<センサ>:moon`（視線とのなす角）
+    /// 時系列: `<センサ>:<天体>`（視線とのなす角。天体は `sun`・`earth_limb`・`moon`・`earth` のうち軌道が調べるもの）
     pub series: Series,
     pub checks: Vec<Check>,
+    /// 軌道の中心天体（地球以外のときだけ。中心天体の縁の表示名が天体に合うように、表示を作る側が使う。地球周回の出力は従来と同じ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub central: Option<CentralBody>,
 }
 
 /// センサ 1 つの結果。
@@ -155,10 +192,10 @@ impl Analysis for SensorFov {
     const TITLE: &'static str = "センサ FoV と禁止角";
     const AREA: AnalysisArea = AnalysisArea::System(System::Aocs);
     const KIND: AnalysisKind = AnalysisKind::TimeSeries;
-    const DESCRIPTION: &'static str = "センサの視野への太陽・地球・月の侵入を時系列で調べる";
+    const DESCRIPTION: &'static str =
+        "センサの視野への太陽・中心天体の縁・月や地球の侵入を時系列で調べる";
     const TITLE_EN: &'static str = "Sensor FoV and exclusion angles";
-    const DESCRIPTION_EN: &'static str =
-        "Time series of Sun, Earth and Moon intrusion into sensor fields of view";
+    const DESCRIPTION_EN: &'static str = "Time series of Sun, central-body limb and Moon or Earth intrusion into sensor fields of view";
     type Input = SensorFovInput;
     type Output = SensorFovOutput;
 
@@ -169,6 +206,7 @@ impl Analysis for SensorFov {
         let samples = timeline::build(&input.timeline)?;
         let central = input.timeline.orbit().central();
         let geometry: Vec<Geometry> = samples.iter().map(|s| Geometry::at(central, s)).collect();
+        let targets = SensorFovTarget::for_orbit(central);
         let t: Vec<f64> = samples.iter().map(|s| s.t_s).collect();
         let mut series = Series {
             t: t.clone(),
@@ -176,7 +214,7 @@ impl Analysis for SensorFov {
         };
         let mut sensors = Vec::new();
         for s in &input.sensors {
-            sensors.push(evaluate_sensor(s, &t, &geometry, &mut series));
+            sensors.push(evaluate_sensor(s, &targets, &t, &geometry, &mut series));
         }
         let checks = input
             .sensors
@@ -188,6 +226,7 @@ impl Analysis for SensorFov {
             sensors,
             series,
             checks,
+            central: (central != CentralBody::Earth).then_some(central),
         })
     }
 }
@@ -203,7 +242,7 @@ fn validate(s: &SensorFovSensor) -> Result<(), AnalysisError> {
         ("FoV half angle", s.fov_half_angle),
         ("Sun exclusion angle", s.exclusion_sun),
         ("Earth exclusion angle", s.exclusion_earth),
-        ("Moon exclusion angle", s.exclusion_moon),
+        ("Other bright body exclusion angle", s.exclusion_moon),
     ];
     for (what, a) in angles {
         if let Some(a) = a {
@@ -223,50 +262,9 @@ fn validate(s: &SensorFovSensor) -> Result<(), AnalysisError> {
     Ok(())
 }
 
-/// 1 点での天体の方向（機体座標系）。
-struct Geometry {
-    sun_body: Vec3,
-    sun_visible: bool,
-    nadir_body: Vec3,
-    /// 地球の見込み半角 [rad]
-    earth_radius_rad: f64,
-    moon_body: Vec3,
-    moon_visible: bool,
-}
-
-impl Geometry {
-    /// `central` は軌道の中心天体。位置はどれも中心天体から（`TimelineSample.r_eci` と同じ）。
-    fn at(central: CentralBody, s: &TimelineSample) -> Self {
-        let radius = central.radius_m();
-        let earth_radius_rad = (radius / s.r_eci.norm().max(radius)).asin();
-        let r_moon = central.relative_position_m(Body::Moon, s.epoch);
-        // 中心天体の陰にある月は侵入としない（`sat_astro::shadow::occulted_by`）
-        let hidden = occulted_by(Vec3::ZERO, radius, s.r_eci, r_moon);
-        let to_moon_eci = r_moon - s.r_eci;
-        Self {
-            sun_body: s.sun_dir_body(),
-            sun_visible: is_sunlit(s),
-            nadir_body: s.nadir_body(),
-            earth_radius_rad,
-            moon_body: s.to_body(to_moon_eci),
-            moon_visible: !hidden,
-        }
-    }
-
-    /// 視線 `b` と天体のなす角 [rad] と、侵入を数えてよいか。
-    fn angle(&self, target: SensorFovTarget, b: Vec3) -> (f64, bool) {
-        match target {
-            SensorFovTarget::Sun => (b.angle_to(self.sun_body), self.sun_visible),
-            SensorFovTarget::EarthLimb => {
-                (b.angle_to(self.nadir_body) - self.earth_radius_rad, true)
-            }
-            SensorFovTarget::Moon => (b.angle_to(self.moon_body), self.moon_visible),
-        }
-    }
-}
-
 fn evaluate_sensor(
     s: &SensorFovSensor,
+    order: &[SensorFovTarget],
     t: &[f64],
     geometry: &[Geometry],
     series: &mut Series,
@@ -274,7 +272,7 @@ fn evaluate_sensor(
     let b = s.boresight.normalized().unwrap_or(Vec3::Z);
     let mut any = vec![false; t.len()];
     let mut targets = Vec::new();
-    for target in SensorFovTarget::ALL {
+    for &target in order {
         let (angles, countable): (Vec<f64>, Vec<bool>) =
             geometry.iter().map(|g| g.angle(target, b)).unzip();
         let key = format!("{}:{}", s.id, target.key());
@@ -363,5 +361,7 @@ fn intrusion_check(key: &str, label: &str, fraction: Fraction, limit: Option<Fra
     Check::new(key, label, v, msg).with_ratio_margin(margin)
 }
 
+#[cfg(test)]
+mod bodies_tests;
 #[cfg(test)]
 mod tests;

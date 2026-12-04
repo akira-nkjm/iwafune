@@ -47,9 +47,9 @@ pub const DEFAULT_ECLIPSE_EFFICIENCY: f64 = 0.6;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SizingOptions {
-    pub sunlit_efficiency: Option<f64>,
-    pub eclipse_efficiency: Option<f64>,
-    pub battery_efficiency: Option<f64>,
+    pub sunlit_efficiency: Option<Fraction>,
+    pub eclipse_efficiency: Option<Fraction>,
+    pub battery_efficiency: Option<Fraction>,
     pub annual_degradation: Option<f64>,
     pub inherent_degradation: Option<f64>,
     pub battery_strings: Option<u32>,
@@ -62,13 +62,14 @@ pub struct SizingOptions {
 impl SizingOptions {
     /// 日照経路の効率 Xd（省略時 [`DEFAULT_SUNLIT_EFFICIENCY`]）。
     pub fn sunlit_eff(&self) -> f64 {
-        self.sunlit_efficiency.unwrap_or(DEFAULT_SUNLIT_EFFICIENCY)
+        self.sunlit_efficiency
+            .map_or(DEFAULT_SUNLIT_EFFICIENCY, Fraction::value)
     }
 
     /// 蝕経路の効率 Xe（省略時 [`DEFAULT_ECLIPSE_EFFICIENCY`]）。
     pub fn eclipse_eff(&self) -> f64 {
         self.eclipse_efficiency
-            .unwrap_or(DEFAULT_ECLIPSE_EFFICIENCY)
+            .map_or(DEFAULT_ECLIPSE_EFFICIENCY, Fraction::value)
     }
 }
 
@@ -114,16 +115,17 @@ pub struct SizingInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SizingUsed {
-    pub sunlit_efficiency: f64,
-    pub eclipse_efficiency: f64,
-    pub battery_efficiency: f64,
+    pub sunlit_efficiency: Fraction,
+    pub eclipse_efficiency: Fraction,
+    pub battery_efficiency: Fraction,
     pub annual_degradation: f64,
     pub inherent_degradation: f64,
     pub lifetime_years: f64,
     /// `lifetime_years` をどこから取ったか
     #[serde(default)]
     pub lifetime_source: SizingLifetimeSource,
-    pub life_factor: f64,
+    /// 経年劣化の係数 `(1 − 年あたりの劣化率)^寿命`（劣化率は 0〜1 を検査済みで寿命は正なので 0〜1 に収まる）
+    pub life_factor: Fraction,
     pub dod_max: Fraction,
     pub battery_strings: u32,
     pub sun_distance: Qty<Length>,
@@ -308,6 +310,7 @@ impl Analysis for Sizing {
         // モードの負荷は 1 回の実行で 1 度だけ求める（SMAD の逆算も時系列の逆算も同じ出力を使う）
         let (loads, mode_loads) = loads(input)?;
         let mut checks: Vec<Check> = mismatch.into_iter().collect();
+        checks.extend(super::solar::joint_check(&input.array));
         let season = EclipseSeason::run(&input.season)?;
         let (period, te) = (
             input.season.orbit.period_s(),
@@ -323,7 +326,7 @@ impl Analysis for Sizing {
                 battery: &battery,
                 used: &used,
                 design_area: design_area.value(),
-                longest: &season.longest,
+                candidates: &season.candidates(),
                 loads: &loads,
                 mode_loads: &mode_loads,
                 smad: &modes,
@@ -364,7 +367,9 @@ mod modes;
 mod series;
 use calculate::{design, loads, used};
 use judge::{choose, margin_checks, mode_checks, smad_strings, smad_totals};
-pub use series::{AREA_TOLERANCE, SizingSeriesTarget, SizingTimeSeries, worst_season};
+pub use series::{
+    AREA_TOLERANCE, SizingCandidate, SizingSeriesTarget, SizingTimeSeries, worst_season,
+};
 
 #[cfg(test)]
 mod tests;

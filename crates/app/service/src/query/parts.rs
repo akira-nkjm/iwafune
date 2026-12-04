@@ -52,8 +52,12 @@ pub(crate) fn part_row(
         structural: rp.system == Some(fune_model::design::AnalysisSystem::Structure),
         diagnostics: part_diagnostics(diagnostics, &rp.id),
         unset_count: unset_count(rp),
-        catalog: rp.catalog.clone(),
-        candidates: part.map(|p| p.candidates.clone()).unwrap_or_default(),
+        catalog: rp.catalog.as_ref().map(ToString::to_string),
+        candidates: part
+            .into_iter()
+            .flat_map(|p| &p.candidates)
+            .map(ToString::to_string)
+            .collect(),
         count: rp.count,
         redundancy: rp.redundancy,
         maturity: rp.maturity,
@@ -72,6 +76,9 @@ pub(crate) fn part_row(
             .collect(),
         mount: super::pose::mount_view(design, part, rp_posed, (&unit, configuration)),
         mount_points: super::pose::mount_points(part),
+        joint: part
+            .and_then(|p| p.joint.as_ref())
+            .map(super::pose::joint_view),
         body: super::pose::body_pose_view(design, posed, (part, rp_posed), (&unit, configuration)),
         states: rp.states.clone(),
         file: file_of(design, EntityKey::Part(rp.id.clone())),

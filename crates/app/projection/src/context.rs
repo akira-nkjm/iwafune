@@ -1,27 +1,27 @@
 //! 解析ケースの文脈: 設計・解決済みの値・ケースと、どの解析でも使う入力（軌道・地上局・姿勢則・モード）の組み立て。
 
 mod configuration;
+mod law;
 mod orbit;
 mod orbit_source;
+mod propagation;
 
 pub use crate::orbit_central::central_body;
+pub use law::{IncompleteLaw, law_of};
 
 use crate::missing::MissingInputs;
+use crate::propagation::{PropagationLog, PropagationReport};
 use crate::quantity::{setting, setting_opt};
 use crate::reads::ReadLog;
 use fune_model::Target;
 use fune_model::design::setting_dims as dims;
-use fune_model::design::{
-    AnalysisSystem, AttitudeLawKind, AttitudeLawSetting, Case, Design, Mode, Phase,
-};
+use fune_model::design::{AnalysisSystem, AttitudeLawSetting, Case, Design, Mode, Phase};
 use fune_model::design::{BudgetKind, Criterion};
 use fune_model::path::SettingPath;
 use fune_model::resolve::Resolved;
 use fune_model::value::{Quaternion, Vector3};
 use sat_analysis::modes::{ModeDef, StateAssignment};
-use sat_astro::attitude::{
-    AttitudeLaw, DEFAULT_INERTIAL_ORIENTATION, DEFAULT_PRIMARY_AXIS, DEFAULT_SECONDARY_AXIS,
-};
+use sat_astro::attitude::AttitudeLaw;
 use sat_astro::ground::GroundStation;
 use sat_astro::math::{Quat, Vec3};
 use sat_units::typed::{Qty, Time};
@@ -41,6 +41,8 @@ pub struct Context<'a> {
     pub case: Option<&'a Case>,
     /// 読んだものの記録先（無ければ記録しない）
     reads: Option<&'a ReadLog>,
+    /// 軌道の伝播をどう扱ったかの記録先（無ければ記録しない。`propagator = "numerical"` の軌道を解析が数値・解析的のどちらで扱ったか）
+    propagation: Option<&'a PropagationLog>,
     /// 効いているフェーズの指定（[`Context::in_phase`]。あればケースのフェーズより優先する）
     phase_override: Option<&'a Phase>,
 }
@@ -56,6 +58,7 @@ impl<'a> Context<'a> {
             launch_analysis: false,
             case: None,
             reads: None,
+            propagation: None,
             phase_override: None,
         }
     }
@@ -76,6 +79,19 @@ impl<'a> Context<'a> {
     pub fn with_reads(mut self, reads: Option<&'a ReadLog>) -> Self {
         self.reads = reads;
         self
+    }
+
+    /// 軌道の伝播の扱いを `propagation` に記録する文脈にする。
+    pub fn with_propagation(mut self, propagation: Option<&'a PropagationLog>) -> Self {
+        self.propagation = propagation;
+        self
+    }
+
+    /// 軌道の伝播の扱いを記録する（記録先が無ければ何もしない）。
+    pub(crate) fn record_propagation(&self, report: PropagationReport) {
+        if let Some(log) = self.propagation {
+            log.record(report);
+        }
     }
 
     /// 記録先（同じ記録先で別のケースの文脈を作るとき）。
@@ -257,6 +273,17 @@ impl<'a> Context<'a> {
         }
     }
 
+    /// モードの姿勢則の 1 つの欄（`key`）の対象（`law_target` の下）。
+    pub fn law_key_target(&self, mode: &str, key: &str) -> Target {
+        match self.phase().filter(|p| p.law.contains_key(mode)) {
+            Some(p) => Target::phase(p.id.as_str(), Some(&format!("law.{mode}.{key}"))),
+            None => AnalysisSystem::Aocs
+                .setting_path()
+                .child(&["law", mode, key])
+                .into(),
+        }
+    }
+
     /// 指定モードの姿勢則。モード未指定なら唯一の姿勢則だけを使い、選べなければ不足入力。
     pub fn attitude_law(&self, mode: Option<&str>, m: &mut MissingInputs) -> Option<AttitudeLaw> {
         let laws = self.laws();
@@ -281,28 +308,27 @@ impl<'a> Context<'a> {
             );
             return None;
         };
-        Some(law_of(setting))
+        self.complete_law(key.unwrap_or_default(), setting, m)
     }
-}
 
-/// 姿勢則の設定 → 姿勢則（書かれていない軸は既定の軸）。**設定を姿勢則にするのはここだけ**（フェーズの上書きの表示も使う）。
-pub fn law_of(s: &AttitudeLawSetting) -> AttitudeLaw {
-    let v = |x: &Option<Vector3>, d: Vec3| x.as_ref().map_or(d, vec3);
-    match s.law {
-        AttitudeLawKind::SunPointing => AttitudeLaw::SunPointing {
-            axis: v(&s.axis, DEFAULT_PRIMARY_AXIS),
-            secondary: v(&s.secondary, DEFAULT_SECONDARY_AXIS),
-        },
-        AttitudeLawKind::NadirPointing => AttitudeLaw::NadirPointing {
-            axis: v(&s.axis, DEFAULT_PRIMARY_AXIS),
-            along_track: v(&s.along_track, DEFAULT_SECONDARY_AXIS),
-        },
-        AttitudeLawKind::Inertial => AttitudeLaw::Inertial {
-            q_body_to_eci: s
-                .orientation
-                .as_ref()
-                .map_or(DEFAULT_INERTIAL_ORIENTATION, quat),
-        },
+    /// 姿勢則の設定 → 姿勢則。足りない向け先は、モードと欄の名前を示す不足入力にする（黙って別の姿勢則にしない）。
+    pub fn complete_law(
+        &self,
+        mode: &str,
+        setting: &AttitudeLawSetting,
+        m: &mut MissingInputs,
+    ) -> Option<AttitudeLaw> {
+        match law_of(setting) {
+            Ok(law) => Some(law),
+            Err(incomplete) => {
+                let field = incomplete.key();
+                m.push(
+                    self.law_key_target(mode, field),
+                    format!("The attitude law needs `{field}`"),
+                );
+                None
+            }
+        }
     }
 }
 

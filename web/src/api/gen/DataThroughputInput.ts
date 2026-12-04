@@ -2,6 +2,7 @@
 import type { DataThroughputStationLink } from "./DataThroughputStationLink";
 import type { GroundStation } from "./GroundStation";
 import type { OrbitSampling } from "./OrbitSampling";
+import type { Trajectory } from "./Trajectory";
 
 /**
  * データ送信量と蓄積の入力。
@@ -10,7 +11,15 @@ export type DataThroughputInput = {
 /**
  * 軌道・期間・パス探索の刻み・β（時系列と同じサンプルの取り方。開始は軌道の元期）
  */
-sampling: OrbitSampling, stations: Array<GroundStation>, 
+sampling: OrbitSampling, 
+/**
+ * 月周回の回線距離を測る元の軌道（回線バジェットと同じ）。省略時は `sampling.orbit`。
+ */
+range_orbit?: Trajectory, 
+/**
+ * 月周回の回線距離を評価するミッション期間（既定は回線バジェットと同じ）。
+ */
+range_duration?: number, stations: Array<GroundStation>, 
 /**
  * ダウンリンクのデータレート
  */

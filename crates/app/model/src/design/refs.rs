@@ -6,12 +6,12 @@
 //!
 //! | 参照先 | 参照元（[`RefSite`]） |
 //! |---|---|
-//! | 部品 | スラスタの `[attr.tank]`（推薬を取るタンク）・要求の `[verify].check` が名指す部品（`intrusion:<部品>`・`heater:<部品>`・`interface:<取付先>`・`panel:<部品>` など）・モードの `[states]` と `[eclipse]` のキー・ネットの `source` / `master`・ハーネスの `from` / `to`・子部品の `mount.on`・配分のキー・`analysis/comm.toml` の `[link.*].part` / `antenna`・`analysis/thermal.toml` の `[nodes]` と `[surface]` と `[heat_node]` と `[subdivide]` のキー・図の `[nodes]` のキー・マヌーバの `thruster`・形態の `[pose]` のキー・`analysis/structure.toml` の `[[acknowledged]]` の `first` / `second` |
+//! | 部品 | スラスタの `[attr.tank]`（推薬を取るタンク）・要求の `[verify].check` が名指す部品（`intrusion:<部品>`・`heater:<部品>`・`interface:<取付先>`・`panel:<部品>` など）・モードの `[states]` と `[eclipse]` のキー・ネットの `source` / `master`・ハーネスの `from` / `to`・子部品の `mount.on`・配分のキー・`analysis/comm.toml` の `[link.*].part` / `antenna`・`analysis/thermal.toml` の `[nodes]` と `[surface]` と `[heat_node]` と `[subdivide]` のキー・図の `[nodes]` と `[edge]` のキー（線のキーの端の `部品.ポート`）・マヌーバの `thruster`・形態の `[pose]` のキー・`analysis/structure.toml` の `[[acknowledged]]` の `first` / `second` |
 //! | グループ | 配分のキー・図の `[nodes]` のキー |
 //! | モード | ケースの `mode`・`analysis/power.toml` の `[mode_share]` のキーと `[[sequence]]`・`[[sequences.<名前>.segments]]` の `mode` と `base_mode`・`analysis/aocs.toml` の `[law]` のキー・`analysis/thermal.toml` の `[case.*].mode`・マヌーバの `[constraints].mode`・フェーズの `modes` と `[law]` のキー |
 //! | フェーズ | ケースの `phase` |
 //! | 形態 | 打ち上げ条件の `configuration`・フェーズの `configuration`・`analysis/structure.toml` の `[[acknowledged]]` の `configuration` |
-//! | ネット | 部品のポートの `net`・ハーネスの `nets`・図の `[nodes]` のキー |
+//! | ネット | 部品のポートの `net`・ハーネスの `nets`・図の `[nodes]` のキーと `[edge]` のキー（線のキーのネットと分岐点の端） |
 //! | カタログ品 | 部品の `catalog`・`candidates`・ハーネスの `wire`・`conditions/launch.toml` の `launcher`・`dispenser` |
 //! | カタログ（`[[catalog]]` の名前。出所を外すのを拒むためだけ。書き換えはしない） | 部品の `catalog`・`candidates`・ハーネスの `wire`・打ち上げ条件の `launcher`・`dispenser` のうち `<名前>/…` のもの |
 //! | 地上局 | `analysis/comm.toml` の `stations`・要求の `[verify].check` が名指す局（`margin:<回線>@<局>`・`link_closes:<局>`） |
@@ -23,14 +23,20 @@
 //! | 通信の回線 | `analysis/comm.toml` の `data_downlink`・要求の `[verify].check` が名指す回線（`margin:<回線>@<局>`） |
 //! | 種別（名前の変更と、プロジェクト独自の定義の削除の拒否に使う） | 部品とカタログ品の `kind`・種別の `extends` |
 //! | 属性（同上） | 種別の `required` / `optional`・部品とカタログ品の属性の値 |
+//!
+//! 語彙（[`Referent`]・[`RefSite`]）は `sites`。参照先の種類ごとの組み立ては、このファイル（部品・グループ・ネット・カタログ・地上局・定義）と
+//! `modes`（モード・フェーズ・形態）・`records`（運用のエンティティ）・`views`（図の線）・`checks`（要求の判定のキー）。
 
-use super::{BudgetKind, Design, EntityKind, LaunchInterface};
-use crate::enum_text::enum_text;
-use crate::path::{PortRef, split_catalog_ref};
-use serde::{Deserialize, Serialize};
+use super::CatalogRef;
+use super::{Design, EntityKind, LaunchInterface};
 
 mod checks;
+mod modes;
 mod records;
+mod sites;
+mod views;
+
+pub use sites::{HarnessEnd, NetEnd, RefSite, Referent};
 
 /// 部品が自分の属性として書いたタンクの部品の ID（`[attr.tank]`。カタログ品の値は部品を指せないので見ない）。
 pub fn tank_of(part: &super::Part) -> Option<&str> {
@@ -42,189 +48,6 @@ pub fn tank_of(part: &super::Part) -> Option<&str> {
 
 /// スラスタが推薬を取るタンクを書く属性の ID（組み込みの属性。**この綴りの正本はここ**）。
 pub const TANK_ATTR: &str = "tank";
-
-/// 参照される ID。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Referent<'a> {
-    Part(&'a str),
-    Group(&'a str),
-    Mode(&'a str),
-    /// フェーズの ID（`phases/<ID>.toml`）
-    Phase(&'a str),
-    /// 形態の ID（`configurations/<ID>.toml`）
-    Configuration(&'a str),
-    Net(&'a str),
-    /// カタログ品の参照（`"local/rw_10mNms"`）
-    Catalog(&'a str),
-    /// カタログの名前（`[[catalog]]` の `name`。その出所の品の参照すべて。外すのを拒むための索引）
-    CatalogSource(&'a str),
-    /// 地上局の ID（`conditions/ground/<ID>.toml`）
-    Station(&'a str),
-    /// 種別の ID（定義の削除を拒むためと、名前の変更で書き換えるための索引）
-    Kind(&'a str),
-    /// 属性の ID（同上）
-    Attribute(&'a str),
-    /// ハーネス区間の ID（参照元は無い）
-    Harness(&'a str),
-    /// 解析ケースの ID
-    Case(&'a str),
-    /// 出典の ID（`sources/<ID>.toml`）
-    Source(&'a str),
-    /// マヌーバの ID
-    Maneuver(&'a str),
-    /// 通信の回線の名前（`analysis/comm.toml` の `[link.<名前>]`）
-    Link(&'a str),
-    /// 熱の節点の名前（`analysis/thermal.toml` の `[nodes]` のキー。部品の ID ではない）
-    ThermalNode(&'a str),
-}
-
-enum_text! {
-    /// ネットのポートの参照を持つキー（`nets/<ネット>.toml`）。
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-    pub enum NetEnd: "net end" {
-        Source = "source",
-        Master = "master",
-    }
-}
-
-enum_text! {
-    /// ハーネスの端のキー（`harness/<区間>.toml`）。
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-    pub enum HarnessEnd: "harness end" {
-        From = "from",
-        To = "to",
-    }
-}
-
-/// 参照元 1 つ。どのファイルのどのキーかは store（`layout`）が決める。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RefSite {
-    /// モードの表の行（`modes/<モード>.toml` の `[states]`・`[eclipse]` のキー）
-    ModeRow { mode: String },
-    /// 形態の姿勢の行（`configurations/<形態>.toml` の `[pose]` のキー）
-    ConfigurationPose { configuration: String },
-    /// ネットの供給元・マスター（値はポートの参照 `port`）
-    NetPort {
-        net: String,
-        end: NetEnd,
-        port: PortRef,
-    },
-    /// ハーネスの端（値はポートの参照 `port`）
-    HarnessPort {
-        harness: String,
-        end: HarnessEnd,
-        port: PortRef,
-    },
-    /// 子部品の取付先（`part` の `mount.on`）
-    MountOn { part: String },
-    /// 配分のキー（`budget/allocation.toml` の `[<種類>.alloc]`）
-    Allocation { kind: BudgetKind },
-    /// 回線の部品（`analysis/comm.toml` の `[link.<回線>].part`）
-    CommLink { link: String },
-    /// 回線の衛星側アンテナの部品（`analysis/comm.toml` の `[link.<回線>].antenna`）
-    CommLinkAntenna { link: String },
-    /// 熱の節点に入れた部品（`analysis/thermal.toml` の `[nodes]` の `<節点> = [...]`）
-    ThermalNode { node: String },
-    /// 外面の表面材を書いた部品（`analysis/thermal.toml` の `[surface.<部品>]` のキー）
-    ThermalSurface,
-    /// 発熱の場所を書いた部品（`analysis/thermal.toml` の `[heat_node]` のキー）
-    ThermalHeatNode,
-    /// 面内の分け方を書いた部品（`analysis/thermal.toml` の `[subdivide.<部品>]` のキー）
-    ThermalSubdivide,
-    /// 部品の ID を節点の名前として書いた設定（既定の 1 部品 1 節点の節点。`[conductive.*]`・`[radiative.*]` の両端と
-    /// `[heat_node]` の値）。部品の名前の変更が一緒に書き換える
-    ThermalNodeName,
-    /// 図の配置のノード（`view/<図>.toml` の `[nodes]` のキー）
-    ViewNode { view: String },
-    /// 解析ケースのモード（`cases/<ケース>.toml` の `mode`）
-    CaseMode { case: String },
-    /// 電源の時間割合のキー（`analysis/power.toml` の `[mode_share]`）
-    PowerModeShare,
-    /// 電源のモードの並びの区間（`[[sequence]]` の `index` 番目の `mode`）
-    PowerSequence { index: usize },
-    /// 電源の名前付きのモードの並びの区間（`[[sequences.<名前>.segments]]` の `index` 番目の `mode`）
-    PowerNamedSequence { sequence: String, index: usize },
-    /// 電源の基本のモード（`analysis/power.toml` の `base_mode`）
-    PowerBaseMode,
-    /// 姿勢則のキー（`analysis/aocs.toml` の `[law]`）
-    AttitudeLaw,
-    /// 熱の環境条件のモード（`analysis/thermal.toml` の `[case.<条件>].mode`）
-    ThermalCaseMode { case: String },
-    /// 部品のポートのネット（`ports.<ポート>.net`）
-    PortNet { part: String, port: String },
-    /// ハーネスが通すネット（`nets`）
-    HarnessNet { harness: String },
-    /// 部品の選択中のカタログ品（`catalog`）
-    PartCatalog { part: String },
-    /// 部品のトレード候補（`candidates`）
-    PartCandidate { part: String },
-    /// ハーネスの線材（`wire`）
-    HarnessWire { harness: String },
-    /// 打ち上げ条件が選んだ品（`conditions/launch.toml` の `launcher`・`dispenser`）
-    LaunchSelection { which: LaunchInterface },
-    /// マヌーバのスラスタ（`maneuvers/<マヌーバ>.toml` の `thruster`）
-    ManeuverThruster { maneuver: String },
-    /// スラスタの部品が推薬を取るタンク（部品の属性 `tank` の値。`parts/<…>.toml` の `[attr.tank]`）
-    PartTank { part: String },
-    /// マヌーバの噴射するモード（`[constraints].mode`）
-    ManeuverMode { maneuver: String },
-    /// 解析ケースのフェーズ（`cases/<ケース>.toml` の `phase`）
-    CasePhase { case: String },
-    /// 打ち上げ条件の形態（`conditions/launch.toml` の `configuration`）
-    LaunchConfiguration,
-    /// フェーズの形態（`phases/<フェーズ>.toml` の `configuration`）
-    PhaseConfiguration { phase: String },
-    /// フェーズが使うモード（`phases/<フェーズ>.toml` の `modes`）
-    PhaseMode { phase: String },
-    /// フェーズの姿勢則のキー（`phases/<フェーズ>.toml` の `[law]`）
-    PhaseLaw { phase: String },
-    /// 通信の解析が使う地上局（`analysis/comm.toml` の `stations`）
-    CommStation,
-    /// 要求の判定のキーが名指すエンティティ（`requirements/<要求>.toml` の `[verify].check` に入る部品・回線・局・熱の節点の名前。
-    /// キーの書式は `sat_checkkey`。名前の変更ではキーを書き換える。`entity` は名指されている種類）
-    RequirementCheck {
-        requirement: String,
-        entity: EntityKind,
-    },
-    /// 部品の種別（`kind`）
-    PartKind { part: String },
-    /// カタログ品の種別（`kind`。`item` は `local/rw_10mNms` の形）
-    CatalogKind { item: String },
-    /// 種別の継承元（`extends`）
-    KindExtends { kind: String },
-    /// 種別が挙げる属性（`required`・`optional`）
-    KindAttribute { kind: String },
-    /// 部品が値を書いた属性（`[attr.<ID>]`）
-    PartAttribute { part: String },
-    /// カタログ品が値を書いた属性
-    CatalogAttribute { item: String },
-    /// 共通設定の既定のケース（`analysis/common.toml` の `default_case`）
-    CommonDefaultCase,
-    /// 要求が量化するケース（`requirements/<要求>.toml` の `[quantify].cases`）
-    RequirementCase { requirement: String },
-    /// 部品の属性の値の出典（`[attr.<属性>]` の `from.source`。状態ごとのセルの出典も）
-    PartValueSource { part: String, attr: String },
-    /// カタログ品の属性の値の出典（`item` は `local/rw_10mNms` の形）
-    CatalogValueSource { item: String, attr: String },
-    /// カタログ品の既定の出典（`source`）
-    CatalogItemSource { item: String },
-    /// カタログ品のデータシートの出典（`datasheet`）
-    CatalogItemDatasheet { item: String },
-    /// 要求の出典（`source`）
-    RequirementSource { requirement: String },
-    /// マヌーバの前（`after`）
-    ManeuverAfter { maneuver: String },
-    /// 設計の軌道が巡航の軌道を取る遷移のマヌーバ（`conditions/orbit.toml` の `maneuver`）
-    OrbitManeuver,
-    /// フェーズの軌道が巡航の軌道を取る遷移のマヌーバ（`phases/<フェーズ>.toml` の `[orbit]` の `maneuver`）
-    PhaseOrbitManeuver { phase: String },
-    /// 通信の解析の下りの回線（`analysis/comm.toml` の `data_downlink`）
-    CommDataDownlink,
-    /// 承知済みの組の部品（`analysis/structure.toml` の `[[acknowledged]]` の `index` 番目の `first` / `second`）
-    AcknowledgedPart { index: usize },
-    /// 承知済みの組の形態（`analysis/structure.toml` の `[[acknowledged]]` の `index` 番目の `configuration`）
-    AcknowledgedConfiguration { index: usize },
-}
 
 impl Design {
     /// `to` を参照している場所（参照元の種類の順、同じ種類の中は ID の順）。
@@ -238,7 +61,7 @@ impl Design {
             Referent::Net(id) => self.net_refs(id),
             Referent::Catalog(reference) => self.catalog_refs(|r| r == reference),
             Referent::CatalogSource(name) => {
-                self.catalog_refs(|r| split_catalog_ref(r).is_some_and(|(s, _)| s == name))
+                self.catalog_refs(|r| CatalogRef::split(r).is_some_and(|(s, _)| s == name))
             }
             Referent::Station(id) => self.station_refs(id),
             Referent::Kind(id) => self.kind_refs(id),
@@ -300,6 +123,7 @@ impl Design {
                 }),
         );
         out.extend(self.node_refs(id));
+        out.extend(self.view_edge_refs(|k| k.mentions_part(id)));
         if let Some(comm) = &self.analysis.comm {
             out.extend(
                 comm.links
@@ -355,7 +179,7 @@ impl Design {
     }
 
     /// 承知済みの組（`analysis/structure.toml` の `[[acknowledged]]`）のうち `hit` に当たるもの（番号の順）。`part` は部品の参照か（偽は形態の参照）。
-    fn acknowledged_refs(
+    pub(super) fn acknowledged_refs(
         &self,
         hit: impl Fn(&super::AcknowledgedFinding) -> bool,
         part: bool,
@@ -398,123 +222,6 @@ impl Design {
         alloc.chain(views).collect()
     }
 
-    fn mode_refs(&self, id: &str) -> Vec<RefSite> {
-        let mut out: Vec<RefSite> = self
-            .cases
-            .values()
-            .filter(|c| c.mode.as_ref().is_some_and(|m| m.as_str() == id))
-            .map(|c| RefSite::CaseMode {
-                case: c.id.to_string(),
-            })
-            .collect();
-        let analysis = &self.analysis;
-        if let Some(p) = &analysis.power {
-            if p.mode_share.contains_key(id) {
-                out.push(RefSite::PowerModeShare);
-            }
-            out.extend(
-                p.sequence
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, s)| s.mode == id)
-                    .map(|(index, _)| RefSite::PowerSequence { index }),
-            );
-            for (name, s) in &p.sequences {
-                out.extend(
-                    s.segments
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, seg)| seg.mode == id)
-                        .map(|(index, _)| RefSite::PowerNamedSequence {
-                            sequence: name.clone(),
-                            index,
-                        }),
-                );
-            }
-            if p.base_mode.as_deref() == Some(id) {
-                out.push(RefSite::PowerBaseMode);
-            }
-        }
-        if analysis
-            .aocs
-            .as_ref()
-            .is_some_and(|a| a.law.contains_key(id))
-        {
-            out.push(RefSite::AttitudeLaw);
-        }
-        if let Some(t) = &analysis.thermal {
-            out.extend(
-                t.cases
-                    .iter()
-                    .filter(|(_, c)| c.mode.as_deref() == Some(id))
-                    .map(|(case, _)| RefSite::ThermalCaseMode { case: case.clone() }),
-            );
-        }
-        out.extend(
-            self.maneuvers
-                .values()
-                .filter(|m| {
-                    m.constraints
-                        .mode
-                        .as_ref()
-                        .is_some_and(|x| x.as_str() == id)
-                })
-                .map(|m| RefSite::ManeuverMode {
-                    maneuver: m.id.to_string(),
-                }),
-        );
-        for p in self.phases.values() {
-            if p.modes.iter().any(|m| m.as_str() == id) {
-                out.push(RefSite::PhaseMode {
-                    phase: p.id.to_string(),
-                });
-            }
-            if p.law.contains_key(id) {
-                out.push(RefSite::PhaseLaw {
-                    phase: p.id.to_string(),
-                });
-            }
-        }
-        out
-    }
-
-    /// フェーズを指しているケース。
-    fn phase_refs(&self, id: &str) -> Vec<RefSite> {
-        self.cases
-            .values()
-            .filter(|c| c.phase.as_ref().is_some_and(|p| p.as_str() == id))
-            .map(|c| RefSite::CasePhase {
-                case: c.id.to_string(),
-            })
-            .collect()
-    }
-
-    /// 形態を指している打ち上げ条件とフェーズ。
-    fn configuration_refs(&self, id: &str) -> Vec<RefSite> {
-        let matches = |c: Option<&crate::Id<super::configuration::Configuration>>| {
-            c.is_some_and(|c| c.as_str() == id)
-        };
-        let launch = matches(
-            self.conditions
-                .launch
-                .as_ref()
-                .and_then(|s| s.configuration.as_ref()),
-        );
-        launch
-            .then_some(RefSite::LaunchConfiguration)
-            .into_iter()
-            .chain(
-                self.phases
-                    .values()
-                    .filter(|p| matches(p.configuration.as_ref()))
-                    .map(|p| RefSite::PhaseConfiguration {
-                        phase: p.id.to_string(),
-                    }),
-            )
-            .chain(self.acknowledged_refs(|a| a.configuration.as_deref() == Some(id), false))
-            .collect()
-    }
-
     fn net_refs(&self, id: &str) -> Vec<RefSite> {
         let mut out = Vec::new();
         for part in self.parts.values() {
@@ -542,6 +249,7 @@ impl Design {
                 .filter(|v| v.nodes.contains_key(id))
                 .map(|v| RefSite::ViewNode { view: v.id.clone() }),
         );
+        out.extend(self.view_edge_refs(|k| k.mentions_net(id)));
         out
     }
 

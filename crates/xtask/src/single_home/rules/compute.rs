@@ -21,6 +21,22 @@ pub(in crate::single_home) const RULES: &[Rule] = &[
         &["crates/lib/astro/src/ode.rs"],
         "integrators",
     ),
+    // DOP853 の適応刻み制御（受理・棄却・刻みの更新のループ）は `dop853::drive` の 1 か所だけ
+    (
+        "try_step(",
+        &["crates/lib/astro/src/ode/dop853.rs"],
+        "the DOP853 step-control loop (`dop853::drive`)",
+    ),
+    (
+        "accept_factor(",
+        &["crates/lib/astro/src/ode/dop853.rs"],
+        "the DOP853 step-control loop (`dop853::drive`)",
+    ),
+    (
+        "reject_factor(",
+        &["crates/lib/astro/src/ode/dop853.rs"],
+        "the DOP853 step-control loop (`dop853::drive`)",
+    ),
     // 定数（値の手書き）
     (
         "3.986_004_418e14",
@@ -257,7 +273,7 @@ pub(in crate::single_home) const RULES: &[Rule] = &[
     ),
     (
         "SUNLIT_THRESHOLD: f64",
-        &["crates/lib/analysis/src/spec.rs"],
+        &["crates/lib/astro/src/timeline/eclipses.rs"],
         "the sunlit threshold",
     ),
     (
@@ -296,6 +312,23 @@ pub(in crate::single_home) const RULES: &[Rule] = &[
         "fn box_faces(",
         &["crates/lib/astro/src/view_factor.rs"],
         "view factors (faces of a box)",
+    ),
+    (
+        "-> [BoxFace; 6]",
+        &["crates/lib/analysis/src/structure/interference/obb/shape.rs"],
+        "the six faces of an oriented box (centre, normal, extents; `OrientedBox::{faces, faces_in_box_order}`)",
+    ),
+    // 繰り返すモードの並びの中の位置（電力の並び・熱の発熱区間）
+    (
+        "fn segment_at(",
+        &["crates/lib/analysis/src/spec/sequence.rs"],
+        "position in a repeating mode sequence (`spec::segment_at`)",
+    ),
+    // スラスタの推力・比推力の入力検査（姿勢系と推進系）
+    (
+        "fn ensure_thrust_and_isp(",
+        &["crates/lib/analysis/src/aocs/thrusters.rs"],
+        "thruster thrust and specific impulse check (`aocs::thrusters::ensure_thrust_and_isp`)",
     ),
     (
         "fn gebhart(",

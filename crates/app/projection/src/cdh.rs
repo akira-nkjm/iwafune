@@ -66,7 +66,7 @@ pub fn mode_shares(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetMo
     if let Some(mode) = ctx.case_mode() {
         return vec![DataBudgetModeShare {
             mode: mode.id.to_string(),
-            fraction: 1.0,
+            fraction: Fraction::new(1.0),
         }];
     }
     let shares = ctx.design.analysis.power.as_ref().map(|p| &p.mode_share);
@@ -75,7 +75,7 @@ pub fn mode_shares(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetMo
             .iter()
             .map(|(mode, fraction)| DataBudgetModeShare {
                 mode: mode.clone(),
-                fraction: *fraction,
+                fraction: Fraction::new(*fraction),
             })
             .collect(),
         _ => {

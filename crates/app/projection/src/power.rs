@@ -19,8 +19,9 @@ use sat_analysis::power::{
 };
 use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_astro::timeline::TimelineSpec;
-use sat_units::typed::{Area, Energy, Power, Time, Voltage};
+use sat_units::typed::{Area, Energy, Fraction, Power, Time, Voltage};
 
+mod joints;
 mod sequence;
 mod sizing;
 mod thrust;
@@ -46,7 +47,7 @@ pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInpu
                 redundancy: crate::parts::redundancy(p),
                 states: p.states.clone(),
                 power: state_values::<Power>(ctx, p, "power")?,
-                growth_margin: parts::growth(ctx.design, p),
+                growth_margin: parts::growth(ctx.design, p).map(Fraction::new),
             })
         })
         .collect();
@@ -83,9 +84,9 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
             Some(SolarPanel {
                 id: p.id.clone(),
                 area: area?,
-                cell_efficiency: eff?,
-                packing_factor: ctx.scalar(p, "packing_factor"),
-                eol_factor: ctx.scalar(p, "eol_factor"),
+                cell_efficiency: Fraction::new(eff?),
+                packing_factor: ctx.scalar(p, "packing_factor").map(Fraction::new),
+                eol_factor: ctx.scalar(p, "eol_factor").map(Fraction::new),
                 normal: normal?,
             })
         })
@@ -96,22 +97,27 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
             "No solar panel part (kind with role = solar_panel)",
         );
     }
+    let shadowing = crate::structure::shadowing(
+        ctx,
+        AnalysisSystem::Power,
+        ctx.design.analysis.power.as_ref().and_then(|p| p.shadowing),
+    );
+    let joints = joints::solar_joints(ctx, &panels, shadowing.as_ref(), m);
     SolarArray {
         panels,
+        joints,
         solar_flux: None,
-        conversion_efficiency: ctx.setting(
-            power_key(&["conversion_efficiency"]),
-            ctx.design
-                .analysis
-                .power
-                .as_ref()
-                .and_then(|p| p.conversion_efficiency),
-        ),
-        shadowing: crate::structure::shadowing(
-            ctx,
-            AnalysisSystem::Power,
-            ctx.design.analysis.power.as_ref().and_then(|p| p.shadowing),
-        ),
+        conversion_efficiency: ctx
+            .setting(
+                power_key(&["conversion_efficiency"]),
+                ctx.design
+                    .analysis
+                    .power
+                    .as_ref()
+                    .and_then(|p| p.conversion_efficiency),
+            )
+            .map(Fraction::new),
+        shadowing,
     }
 }
 
@@ -182,13 +188,14 @@ pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingIn
             load: EnergyBalanceLoad::Mode {
                 mode: md.id.to_string(),
             },
-            attitude: mode_law(ctx, md.id.as_str()),
+            attitude: mode_law(ctx, md.id.as_str(), &mut m),
             max_duration: max_duration(md, &mut m),
             timing: sequence::mode_timing(md, &mut m),
         })
         .collect();
     let (sequence, sequence_timing) = sequence::active(ctx, &mut m);
     let base_mode = base_mode(ctx);
+    let mode_attitudes = mode_law_map(ctx, &mut m);
     m.finish(|| {
         Some(EnergyBalanceInput {
             timeline: t?,
@@ -201,7 +208,7 @@ pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingIn
             sequence,
             sequence_timing,
             base_mode,
-            mode_attitudes: mode_law_map(ctx),
+            mode_attitudes,
         })
     })
 }
@@ -254,21 +261,19 @@ fn attitude_timeline(
 /// モードごとの姿勢則（書かれているモードだけ）。
 fn mode_law_map(
     ctx: &Context<'_>,
+    m: &mut MissingInputs,
 ) -> std::collections::BTreeMap<String, sat_astro::attitude::AttitudeLaw> {
     ctx.design
         .modes
         .values()
-        .filter_map(|md| Some((md.id.to_string(), mode_law(ctx, md.id.as_str())?)))
+        .filter_map(|md| Some((md.id.to_string(), mode_law(ctx, md.id.as_str(), m)?)))
         .collect()
 }
 
-/// 電源の解析の周回数（ケース、なければ設定。どちらも無ければ `None` で、既定は解析）。
+/// 電源の解析の周回数（ケース、なければ設定。優先順位は `timeline::series_orbits`）。
 fn power_orbits(ctx: &Context<'_>) -> Option<u32> {
-    if let Some((case, orbits)) = ctx.case.and_then(|c| Some((c, c.orbits?))) {
-        ctx.note(Target::case(case.id.as_str(), Some("orbits")));
-        return Some(orbits);
-    }
-    ctx.setting(
+    timeline::series_orbits(
+        ctx,
         power_key(&["orbits"]),
         ctx.design.analysis.power.as_ref().and_then(|p| p.orbits),
     )
@@ -304,10 +309,10 @@ fn batteries(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<EnergyBalanceBatte
             Some(EnergyBalanceBattery {
                 capacity: parts::extensive_qty::<Energy>(ctx, cell, "capacity", why, m)?,
                 voltage: parts::part_qty::<Voltage>(ctx, cell, "voltage", why, m)?,
-                charge_efficiency: ctx.scalar(cell, "charge_efficiency"),
-                discharge_efficiency: ctx.scalar(cell, "discharge_efficiency"),
+                charge_efficiency: ctx.scalar(cell, "charge_efficiency").map(Fraction::new),
+                discharge_efficiency: ctx.scalar(cell, "discharge_efficiency").map(Fraction::new),
                 initial_soc,
-                dod_limit: dod?,
+                dod_limit: Fraction::new(dod?),
                 max_charge_power: None,
             })
         })
@@ -315,8 +320,13 @@ fn batteries(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<EnergyBalanceBatte
 }
 
 /// モードの姿勢則（`analysis.aocs.law.<モード>`）。書かれていなければ None（時系列の姿勢則を使う）。
-fn mode_law(ctx: &Context<'_>, mode: &str) -> Option<sat_astro::attitude::AttitudeLaw> {
+/// 書かれていても向け先が足りなければ不足入力（`Context::complete_law`）。
+fn mode_law(
+    ctx: &Context<'_>,
+    mode: &str,
+    m: &mut MissingInputs,
+) -> Option<sat_astro::attitude::AttitudeLaw> {
     let law = *ctx.laws().get(mode)?;
     ctx.note(ctx.law_target(mode));
-    Some(crate::context::law_of(law))
+    ctx.complete_law(mode, law, m)
 }

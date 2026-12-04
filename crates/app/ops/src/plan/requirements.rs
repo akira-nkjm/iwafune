@@ -1,45 +1,41 @@
 //! 要求の Op の解釈（ID の検査 → store の書き込み）。参照（出典・ケース・解析）の実在は適用後の `check` が見る。
 
-use super::records::{remove, set_id};
+use super::ids::{Record, absent, writable_id};
+use super::records::remove;
 use crate::error::OpError;
-use crate::op::Op;
 use fune_model::Design;
+use fune_model::design::Requirement;
 use fune_store::Edits;
 use fune_store::layout;
 use fune_store::write::records::{REQUIREMENT_SECTIONS, write_record_with_sections};
 
-pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    match op {
-        Op::CreateRequirement { requirement } => {
-            let id = requirement.id.as_str();
-            if design.requirements.contains_key(id) {
-                return Err(OpError::exists(format!("Requirement `{id}`")));
-            }
-            set(edits, design, requirement)
-        }
-        Op::SetRequirement { requirement } => set(edits, design, requirement),
-        Op::RemoveRequirement { id } => remove(
-            edits,
-            design.requirements.contains_key(id.as_str()),
-            &layout::requirement_file(id),
-            "Requirement",
-            id,
-        ),
-        _ => Err(OpError::invalid("This op is not handled here")),
-    }
-}
-
-fn set(
+/// 要求を足す（同じ ID があれば拒む）。
+pub(super) fn create(
     edits: &mut Edits,
     design: &Design,
-    r: &fune_model::design::Requirement,
+    requirement: &Requirement,
 ) -> Result<(), OpError> {
-    let id = r.id.as_str();
-    set_id(
-        design.requirements.keys().map(|k| k.as_str()),
+    absent(design, Record::Requirement, requirement.id.as_str())?;
+    set(edits, design, requirement)
+}
+
+pub(super) fn remove_requirement(
+    edits: &mut Edits,
+    design: &Design,
+    id: &str,
+) -> Result<(), OpError> {
+    remove(
+        edits,
+        design,
+        Record::Requirement,
         id,
-        "Requirement",
-    )?;
+        &layout::requirement_file(id),
+    )
+}
+
+pub(super) fn set(edits: &mut Edits, design: &Design, r: &Requirement) -> Result<(), OpError> {
+    let id = r.id.as_str();
+    writable_id(design, Record::Requirement, id)?;
     let file = layout::requirement_file(id);
     Ok(write_record_with_sections(
         edits,

@@ -4,4 +4,4 @@ import type { ForceConfig } from "./ForceConfig";
 /**
  * 伝播の方法。
  */
-export type Propagator = { "method": "kepler" } | { "method": "j2" } | { "method": "numerical", forces: ForceConfig, };
+export type Propagator = { "method": "kepler" } | { "method": "j2" } | { "method": "numerical", forces: ForceConfig, } | { "method": "numerical_mean", forces: ForceConfig, };

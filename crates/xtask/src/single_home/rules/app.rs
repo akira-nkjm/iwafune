@@ -18,6 +18,51 @@ pub(in crate::single_home) const RULES: &[Rule] = &[
         &["crates/app/model/src/enum_text.rs"],
         "enum spellings (`enum_text!`)",
     ),
+    // カタログ参照の形は CatalogRef だけが読み書きする。
+    (
+        "struct CatalogRef(",
+        &["crates/app/model/src/catalog_ref.rs"],
+        "the catalog reference type",
+    ),
+    (
+        "fn split(reference: &str)",
+        &["crates/app/model/src/catalog_ref.rs"],
+        "the catalog reference parser",
+    ),
+    (
+        "fn new(catalog: &str, item: &str)",
+        &["crates/app/model/src/catalog_ref.rs"],
+        "the catalog reference constructor",
+    ),
+    (
+        "fn qualify_catalog_ref(",
+        &["crates/app/model/src/design/shared_catalog.rs"],
+        "how a default catalog origin is chosen",
+    ),
+    (
+        "split_once('/')",
+        &[
+            "crates/app/model/src/catalog_ref.rs",
+            "crates/app/store/src/read/shared.rs", // キャッシュの相対ファイルパス
+            "crates/lib/units/src/parse.rs",       // 単位の分子と分母
+        ],
+        "how catalog references are split",
+    ),
+    (
+        r#"format!("{catalog}/{"#,
+        &["crates/app/model/src/catalog_ref.rs"],
+        "how catalog references are composed",
+    ),
+    (
+        r#"format!("{source}/{id}""#,
+        &["crates/app/model/src/catalog_ref.rs"],
+        "how catalog references are composed",
+    ),
+    (
+        r#"format!("{}/{}""#,
+        &["crates/app/model/src/catalog_ref.rs"],
+        "how catalog references are composed",
+    ),
     // 値の文字列の書式（読む向きと書く向き）
     (
         "fn value_to_text",

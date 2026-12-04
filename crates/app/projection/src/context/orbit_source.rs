@@ -61,12 +61,8 @@ impl Context<'_> {
         }
     }
 
-    /// 解析ケースの時刻から始まる軌道。**時系列の解析がサンプルを取る軌道は、これだけ**（`timeline.rs`）。ケースに `epoch` があれば、
-    /// [`Context::trajectory`] の軌道をその時刻から始まる同じ軌道にし（`Trajectory::starting_at`）、無ければ [`Context::trajectory`] そのもの。
-    /// ケースの `beta`・`sun_distance` は軌道の要素に当てる指定なので、`epoch` より先に効く（β は始めの時刻での値を指す）。
-    /// 1 回限りの期間を持つ軌道では、`epoch` が期間の外（または終わり）なら不足入力としてケースの `epoch` を指す。
-    /// 距離の最悪値を取る解析（回線の距離）は期間全体を見るので、これを使わず [`Context::trajectory`] を使う。
-    pub fn case_trajectory(&self, m: &mut MissingInputs) -> Option<Trajectory> {
+    /// [`Context::case_trajectory`] の、伝播の指定を当てる前の軌道（ケースの `epoch` から始める）。
+    pub(crate) fn start_at_case_epoch(&self, m: &mut MissingInputs) -> Option<Trajectory> {
         let orbit = self.trajectory(m)?;
         let Some((case, text)) = self.case.and_then(|c| Some((c, c.epoch.as_deref()?))) else {
             return Some(orbit);
@@ -279,6 +275,16 @@ impl Context<'_> {
                 x.id.as_str(),
                 Some(&format!("transfer.{key}")),
             ));
+        }
+        if sat_astro::transfer::is_parent_child(from, to) {
+            m.push(
+                self.orbit_target(&["maneuver"]),
+                format!(
+                    "Maneuver {} is a transfer between a body and its own moon, which is not available as a transfer orbit (only transfers between bodies orbiting the same parent)",
+                    x.id
+                ),
+            );
+            return None;
         }
         match sat_astro::transfer::cruise_trajectory(from, to, departure, arrival, flybys) {
             Ok(orbit) => Some(orbit),

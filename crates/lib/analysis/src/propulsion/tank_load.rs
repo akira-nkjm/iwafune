@@ -11,7 +11,10 @@
 //! 容積の判定（`Check`）は、スラスタがタンクを名指した推薬の組のタンクにだけ付ける（名指さなければ組の判定と同じ値になる）。
 
 use super::input::{PropulsionInput, TANK_MARGIN_WARNING};
+use super::load::LoadBasis;
 use super::sequence::Sequence;
+use super::tank_pool::{is_named, key_of, only_name, pool_for};
+use super::tank_use::TankAccount;
 use crate::spec::{AnalysisError, Check, Verdict, margin_verdict, quantity_text, ratio_margin};
 use sat_units::typed::{Fraction, Mass, MassDensity, Qty, Volume};
 use serde::{Deserialize, Serialize};
@@ -33,36 +36,30 @@ pub struct PropellantTankRow {
     pub maneuver_propellant: Qty<Mass>,
     /// RCS でのアンロードに積む推薬（使う分 + 残る分。RCS のスラスタがこのタンクを名指したときだけ 0 でない）
     pub unloading_propellant: Qty<Mass>,
-    /// 積む推薬（マヌーバ + アンロード）
+    /// 積む推薬。搭載量を書いたタンクはその量（`load_basis` が `written`）。書かなければ必要な量（マヌーバ + アンロード）
     pub loaded: Qty<Mass>,
+    /// `loaded` が書いた量か、必要な量か
+    pub load_basis: LoadBasis,
+    /// 容量に対する搭載量の割合（密度が無ければ `None`）
+    pub fill_ratio: Option<Fraction>,
+    /// 設計の列（とアンロード）が引く推薬（マージン込み。残る分は含めない）
+    pub used_propellant: Qty<Mass>,
+    /// 列のあとにタンクに残る推薬 = 搭載量 − 使った量（必要な量を積むなら残る割合の分だけ。足りなければ負）
+    pub remaining_propellant: Qty<Mass>,
+    /// 残る推薬のうち使えない分（残る割合 × 使った量。必要な量を積むなら残る量と同じ）
+    pub residual_propellant: Qty<Mass>,
+    /// 残る推薬のうち使える余り = 残る − 残留（必要な量を積むなら 0。負なら足りない）
+    pub usable_surplus: Qty<Mass>,
     /// タンクの容積
     pub volume: Qty<Volume>,
     pub density: Option<Qty<MassDensity>>,
-    /// 積む推薬の容積（密度が無ければ `None`）
+    /// 必要な推薬（マヌーバ + アンロード）の容積（密度が無ければ `None`）
     pub required_volume: Option<Qty<Volume>>,
     /// 入れられる推薬の質量 = 容積 × 密度（密度が無ければ `None`）
     pub capacity: Option<Qty<Mass>>,
-    /// 容積の余裕 = タンク / 必要 − 1（必要が 0 か判定できなければ `None`）
+    /// 容積の余裕 = タンク / 積む量の容積 − 1（積む量が 0 か判定できなければ `None`。積む量は `loaded`）
     pub volume_margin: Option<Fraction>,
     pub checks: Vec<Check>,
-}
-
-/// 推薬の名前（無ければ、種類が 1 つだけのときのその名前）。
-pub(super) fn key_of(name: Option<&String>, only: Option<&String>) -> Option<String> {
-    name.or(only).cloned()
-}
-
-/// 推薬の名前が 1 種類だけならその名前（スラスタにもタンクにも名前の無いものをその推薬とみなす）。
-pub(super) fn only_name(input: &PropulsionInput) -> Option<&String> {
-    let mut names: Vec<&String> = input
-        .thrusters
-        .iter()
-        .filter_map(|t| t.propellant.as_ref())
-        .chain(input.tanks.iter().filter_map(|t| t.propellant.as_ref()))
-        .collect();
-    names.sort();
-    names.dedup();
-    (names.len() == 1).then(|| names[0])
 }
 
 /// スラスタ `id` のマヌーバが使う推薬 [kg]（マージン込み。残る分は含めない）。
@@ -123,24 +120,6 @@ pub(super) fn draws<'a>(
     Ok(d)
 }
 
-/// 名指さないスラスタの推薬の分け先のタンク（添字）: 同じ推薬のタンクのうち名指されていないもの（全部名指されていれば、その推薬のタンク全部）。
-fn pool_tanks(input: &PropulsionInput, only: Option<&String>, i: usize) -> Vec<usize> {
-    let key = |j: usize| key_of(input.tanks[j].propellant.as_ref(), only);
-    let k = key(i);
-    let same: Vec<usize> = (0..input.tanks.len()).filter(|&j| key(j) == k).collect();
-    let free: Vec<usize> = same
-        .iter()
-        .copied()
-        .filter(|&j| !is_named(input, &input.tanks[j].id))
-        .collect();
-    if free.is_empty() { same } else { free }
-}
-
-/// スラスタがこのタンクを名指しているか。
-fn is_named(input: &PropulsionInput, tank: &str) -> bool {
-    input.thruster_tanks.values().any(|t| t == tank)
-}
-
 /// タンク `i` の、名指さないスラスタの推薬の取り分 [kg] と、そのスラスタ（分け先でなければ 0 と空）。容積の比 `v / Σv`。
 fn pooled_share(
     input: &PropulsionInput,
@@ -148,11 +127,11 @@ fn pooled_share(
     only: Option<&String>,
     i: usize,
 ) -> (f64, Vec<String>) {
-    let tanks = pool_tanks(input, only, i);
+    let key = key_of(input.tanks[i].propellant.as_ref(), only);
+    let tanks = pool_for(input, only, &key);
     if !tanks.contains(&i) {
         return (0.0, Vec::new());
     }
-    let key = key_of(input.tanks[i].propellant.as_ref(), only);
     let Some((required, thrusters)) = d.pooled.get(&key) else {
         return (0.0, Vec::new());
     };
@@ -164,14 +143,64 @@ fn pooled_share(
     )
 }
 
-/// タンクごとの内訳（入力のタンクの順）。`unloading_kg` は RCS が名指したタンクごとのアンロードの推薬 [kg]（マージン・残る分なし）。
-pub(super) fn rows(
+/// タンク 1 つの、必要な推薬と効く搭載量 [kg]。
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Need {
+    /// マヌーバに積む推薬（マージン込み + 残る分）
+    pub maneuver: f64,
+    /// RCS でのアンロードに積む推薬（使う分 + 残る分）
+    pub unloading: f64,
+    /// 効く搭載量: 書いた量（書いてなければ 0）か、必要な量（マヌーバ + アンロード）
+    pub loaded: f64,
+}
+
+impl Need {
+    /// 必要な推薬（マヌーバ + アンロード）。
+    pub fn needed(&self) -> f64 {
+        self.maneuver + self.unloading
+    }
+}
+
+/// タンクごとの必要な推薬と効く搭載量（入力のタンクの順）。`unloading_kg` は RCS が名指したタンクごとのアンロードの推薬 [kg]
+/// （マージン・残る分なし）。搭載量を書いたタンクがあれば（[`LoadBasis::Written`]）、効く搭載量は書いた量（`load` の唯一の置き場）。
+pub(super) fn needs(
     input: &PropulsionInput,
     d: &Draws<'_>,
     residual: f64,
     unloading_kg: &BTreeMap<String, f64>,
+) -> Vec<Need> {
+    let only = only_name(input);
+    let basis = super::load::basis(input);
+    (0..input.tanks.len())
+        .map(|i| {
+            let tank = &input.tanks[i];
+            let (share, _) = pooled_share(input, d, only, i);
+            let maneuver = share + d.named.get(tank.id.as_str()).copied().unwrap_or(0.0);
+            let unloading = unloading_kg
+                .get(&tank.id)
+                .map_or(0.0, |u| u * (1.0 + residual));
+            let loaded = match basis {
+                LoadBasis::Required => maneuver + unloading,
+                LoadBasis::Written => tank.loaded.map_or(0.0, |m| m.value()),
+            };
+            Need {
+                maneuver,
+                unloading,
+                loaded,
+            }
+        })
+        .collect()
+}
+
+/// タンクごとの内訳（入力のタンクの順）。`needs` は [`needs`]、`account` は設計の列の使い方（[`super::tank_use::account`]）。
+pub(super) fn rows(
+    input: &PropulsionInput,
+    d: &Draws<'_>,
+    needs: &[Need],
+    account: &[TankAccount],
 ) -> Vec<PropellantTankRow> {
     let only = only_name(input);
+    let basis = super::load::basis(input);
     let group_has_named = |i: usize| {
         let k = key_of(input.tanks[i].propellant.as_ref(), only);
         input
@@ -182,13 +211,8 @@ pub(super) fn rows(
     (0..input.tanks.len())
         .map(|i| {
             let tank = &input.tanks[i];
-            let (share, pooled) = pooled_share(input, d, only, i);
-            let named = d.named.get(tank.id.as_str()).copied().unwrap_or(0.0);
-            let maneuver = share + named;
-            let unloading = unloading_kg
-                .get(&tank.id)
-                .map_or(0.0, |u| u * (1.0 + residual));
-            let loaded = maneuver + unloading;
+            let (_, pooled) = pooled_share(input, d, only, i);
+            let (need, acct) = (needs[i], &account[i]);
             let mut thrusters = d
                 .named_by
                 .get(tank.id.as_str())
@@ -200,27 +224,41 @@ pub(super) fn rows(
                 }
             }
             thrusters.extend(pooled);
-            let required_volume = tank.density.map(|rho| loaded / rho.value());
-            let margin = required_volume.and_then(|v| ratio_margin(tank.volume.value(), v));
-            let checks = if group_has_named(i) {
-                volume_check(&tank.id, tank.volume.value(), required_volume, margin)
+            let loaded_volume = tank.density.map(|rho| need.loaded / rho.value());
+            let margin = loaded_volume.and_then(|v| ratio_margin(tank.volume.value(), v));
+            let checks = if group_has_named(i) || basis == LoadBasis::Written {
+                volume_check(
+                    &tank.id,
+                    tank.volume.value(),
+                    (loaded_volume, basis),
+                    margin,
+                )
             } else {
                 Vec::new()
             };
+            let capacity = tank.density.map(|rho| tank.volume.value() * rho.value());
             PropellantTankRow {
                 id: tank.id.clone(),
                 propellant: tank.propellant.clone(),
                 thrusters,
                 named: is_named(input, &tank.id),
-                maneuver_propellant: Qty::from_raw(maneuver),
-                unloading_propellant: Qty::from_raw(unloading),
-                loaded: Qty::from_raw(loaded),
+                maneuver_propellant: Qty::from_raw(need.maneuver),
+                unloading_propellant: Qty::from_raw(need.unloading),
+                loaded: Qty::from_raw(need.loaded),
+                load_basis: basis,
+                fill_ratio: capacity
+                    .filter(|c| *c > 0.0)
+                    .map(|c| Fraction::new(need.loaded / c)),
+                used_propellant: Qty::from_raw(acct.used),
+                remaining_propellant: Qty::from_raw(acct.remaining),
+                residual_propellant: Qty::from_raw(acct.residual),
+                usable_surplus: Qty::from_raw(acct.surplus),
                 volume: tank.volume,
                 density: tank.density,
-                required_volume: required_volume.map(Qty::from_raw),
-                capacity: tank
+                required_volume: tank
                     .density
-                    .map(|rho| Qty::from_raw(tank.volume.value() * rho.value())),
+                    .map(|rho| Qty::from_raw(need.needed() / rho.value())),
+                capacity: capacity.map(Qty::from_raw),
                 volume_margin: margin,
                 checks,
             }
@@ -228,14 +266,22 @@ pub(super) fn rows(
         .collect()
 }
 
+/// 容積の判定の文の動詞（書いた搭載量は `loaded`、必要な量は `needs`）。
+pub(super) fn load_verb(basis: LoadBasis) -> &'static str {
+    match basis {
+        LoadBasis::Written => "loaded",
+        LoadBasis::Required => "needs",
+    }
+}
+
 /// タンク 1 つの容積の判定（密度が無ければ判定しない。組の判定が密度の警告を出す）。
 fn volume_check(
     id: &str,
     volume: f64,
-    required: Option<f64>,
+    (loaded, basis): (Option<f64>, LoadBasis),
     margin: Option<Fraction>,
 ) -> Vec<Check> {
-    let Some(v) = required else {
+    let Some(v) = loaded else {
         return Vec::new();
     };
     let verdict = margin.map_or(Verdict::Ok, |m| {
@@ -247,7 +293,8 @@ fn volume_check(
             "Tank volume",
             verdict,
             format!(
-                "Tank {id}: needs {} / tank {}",
+                "Tank {id}: {} {} / tank {}",
+                load_verb(basis),
                 quantity_text::<Volume>(v),
                 quantity_text::<Volume>(volume)
             ),

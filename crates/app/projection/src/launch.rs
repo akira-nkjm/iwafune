@@ -80,23 +80,48 @@ impl<'a> LaunchValues<'a> {
 
     /// 属性 `attr_id` の値をもつ最初の品の値（ディスペンサー → 打ち上げ機）。
     fn first(&self, attr_id: &str) -> Option<Found<&SiValue>> {
-        self.chosen.iter().find_map(|c| {
-            let v = c.values.get(attr_id)?;
-            let Cell::Set(value) = &v.value else {
-                return None;
-            };
-            self.ctx.note(Target::Catalog {
-                id: c.item.id.clone(),
-                attr: Some(AttrPath {
-                    attr: attr_id.to_owned(),
-                    state: None,
-                }),
-            });
-            Some(Found {
-                value,
-                origin: format!("{} {}", c.which, c.item.id),
-            })
+        self.chosen
+            .iter()
+            .find_map(|c| self.chosen_attribute(c, attr_id))
+    }
+
+    fn chosen_attribute<'b>(&self, c: &'b Chosen<'_>, attr_id: &str) -> Option<Found<&'b SiValue>> {
+        let v = c.values.get(attr_id)?;
+        let Cell::Set(value) = &v.value else {
+            return None;
+        };
+        self.ctx.note(Target::Catalog {
+            id: c.item.id.to_string(),
+            attr: Some(AttrPath {
+                attr: attr_id.to_owned(),
+                state: None,
+            }),
+        });
+        Some(Found {
+            value,
+            origin: format!("{} {}", c.which, c.item.id),
         })
+    }
+
+    /// 静荷重の接点は最も近い品だけから読み、異なる接点の値を混ぜない。
+    pub fn interface_scalar(&self, attr_id: &str) -> Option<Found<f64>> {
+        let f = self.chosen_attribute(self.chosen.first()?, attr_id)?;
+        match f.value {
+            SiValue::Scalar(s) => Some(Found {
+                value: s.value,
+                origin: f.origin,
+            }),
+            _ => None,
+        }
+    }
+
+    /// 静荷重の接点で選ばれた品の拘束の種類。
+    pub fn interface_support(&self) -> Option<String> {
+        let f = self.chosen_attribute(self.chosen.first()?, attr::CONSTRAINT)?;
+        match f.value {
+            SiValue::Enum(text) => Some(text.clone()),
+            _ => None,
+        }
     }
 
     /// スカラーの属性（SI）。
@@ -153,7 +178,7 @@ impl<'a> LaunchValues<'a> {
                     return None;
                 };
                 self.ctx.note(Target::Catalog {
-                    id: c.item.id.clone(),
+                    id: c.item.id.to_string(),
                     attr: Some(AttrPath {
                         attr: (*attr_id).to_owned(),
                         state: None,

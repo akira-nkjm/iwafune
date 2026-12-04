@@ -41,7 +41,7 @@ iwafune は小型衛星の概念設計のための道具です。1 組の設計�
 | `sources/` | 出典の台帳 |
 | `view/` | 系統図の配置など、見た目だけの情報 |
 | `catalog.lock` | 使っている共有カタログごとの commit。導出されるもの（`fune catalog fetch` と `update` が書く）で、git で管理する |
-| `.fune/` | 書き込みロック、編集の履歴（`history.json`、2.4 節）、共有カタログのキャッシュなどの作業ファイル。`fune init` が `.gitignore` に加える |
+| `.fune/` | 書き込みロック、編集の履歴（`history.jsonl`、2.4 節）、共有カタログのキャッシュなどの作業ファイル。`fune init` が `.gitignore` に加える |
 
 ファイルの書き方、値と単位の表し方、エンティティ間の関係は [model.md](model.md) にあります。
 デモの設計データは [fixtures/demo-6u](../../fixtures/demo-6u) です。
@@ -73,8 +73,8 @@ iwafune は小型衛星の概念設計のための道具です。1 組の設計�
 - 複数のファイルにまたがる変更は、一時ファイルに書いてから rename で入れ替えます。途中で失敗したときは、すでに入れ替えたファイルを元に戻してからエラーを返します。
 - revision は追跡ファイル（パスと本文）の BLAKE3 です。読んだときの revision が現在の revision と違えば、何も書きません（楽観ロック）。
 - 別のプロセスからの同時の書き込みは `.fune/lock` で防ぎます。
-- 編集の履歴（取り消しとやり直し）。適用した Op の列（ドライランを除く）は、変えたファイルの前後の中身を `.fune/history.json`（git の管理外。CLI と GUI が共有する。
-  ファイル、位置、上限は `fune_store::journal` が持つ）に記録します。直近 100 件の編集と、ファイルの中身の合計で最大 32 MiB までを保持し、古いものから捨てます。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、記録した中身を
+- 編集の履歴（取り消しとやり直し）。適用した Op の列（ドライランを除く）は、変えたファイルの前後の中身を `.fune/history.jsonl`（git の管理外。CLI と GUI が共有する。
+  ファイル、位置、上限は `fune_store::journal` が持つ）に記録します。ファイルは追記専用の JSON Lines で、1 行が 1 つのレコードです。各行は `type` で種類を名乗り、最初が `header`（形の版）、そのあとは適用した編集ごとの `entry` と、取り消し・やり直しのたびの `head`（新しい位置）です。編集の記録も位置の移動も 1 行を足すだけで、ファイル全体は書き直しません。読むときは行を順に再生します。再生で捨てられる行（上限で落ちた編集、捨てたやり直しの側、古い位置）が、残る行より多くなったときだけ、一時ファイルに書いて rename し直すので、サイズは有界です。最後の行が途中で切れている・読めない（追記の中断）ときはその行を無視して、次に足す前に切り落とします。ほかの壊れ方では、履歴は空として読みます。かつての `.fune/history.json` はもう読まず、新しいファイルを初めて書くときに削除します。直近 100 件の編集と、ファイルの中身の合計で最大 32 MiB までを保持し、古いものから捨てます。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、記録した中身を
   編集と同じロックと revision の確認のもとで、1 回の commit として書き戻します（`fune_ops::history`）。取り消しには、現在の revision がその編集の直後の revision と一致していること、やり直しには直前の revision と一致していることが必要です。そのあとに別の方法で
   （エディタ、`git checkout`、`fune fmt`、`fune catalog fetch|update`）ファイルが変えられていれば、何も書かず、競合としてコマンドが失敗します。編集が作ったファイルは削除され、削除したファイルは復元され、名前の変更は元に戻ります。
   新しい編集をすると、やり直しの側は消えます。取り消しとやり直しは新しい記録にならず、位置を動かすだけです。`fune fmt` とカタログの lock の取り込みは Op ではないので、記録されず、取り消せません。
@@ -165,7 +165,7 @@ CLI と HTTP は`fune-service` の同じ関数を呼びます。
 | Op の適用 | 各編集コマンド、`fune apply ops.json` | `POST /ops` | `edit::apply` |
 | 打たれた値の文字列 → Op | `fune set`, `fune setting set`, `fune catalog set` | `POST /ops/from_text` | `edit::set_op` |
 | 削除するパス → Op | `fune unset`, `fune setting unset`, `fune catalog unset` | `POST /ops/unset_from_text` | `edit::unset_op` |
-| 名詞コマンドに打たれた引数 → Op | `fune net set\|unset`, `fune part place`, `fune mode set\|unset`, `fune attr add\|replace`, `fune kind add\|replace`, `fune maneuver add\|set`, `fune requirement add\|set`, `fune ground add`, `fune catalog source add` | `POST /ops/from_command` | `edit::command_ops` |
+| 名詞コマンドに打たれた引数 → Op | `fune net set\|unset`, `fune part place`, `fune mode set\|unset`, `fune attr add\|replace`, `fune kind add\|replace`, `fune maneuver add\|set`, `fune requirement add\|set`, `fune ground add`, `fune catalog source add`, `fune part mount-load` | `POST /ops/from_command` | `edit::command_ops` |
 | 整形 | `fune fmt [--check]` | `POST /fmt` | `format::format_design` |
 | 直前の編集の取り消しとやり直し | `fune undo`, `fune redo` | `POST /undo`, `POST /redo` | `history::{undo, redo}` |
 | 編集の履歴 | `fune history` | `GET /history` | `history::view` |
@@ -186,7 +186,7 @@ CLI と HTTP は`fune-service` の同じ関数を呼びます。
   `fune analyze --ops`、`fune budget --ops`、`fune part show --ops` は、保存していない下書き（モードの表の編集など）から、解析、バジェット、部品の表示を作ります。
 - 例外は次のものだけです。`fune data fetch` の `--from <DIR>` オプション（6.5 節。HTTP は、サーバーのマシンの上のパスをあえて受け取りません）、`fune init`（サーバーはプロジェクトの中でしか動かないので、HTTP にはありません）、`fune gui`（サーバーを起動するコマンド）、`fune self-update`（CLI のバイナリ自身を置き換える。`fune_service::self_update` に実装があり、プロジェクトの外でも使える）、`fune skill`（設計データではなく、呼び出した人のディレクトリにエージェント用のスキルのファイルを書く。`fune_service::skill` に実装があり、プロジェクトの外でも使える）です。
 
-HTTP の経路と、CLI および service との対応です（`crates/app/cli/tests/route_table.rs` が `routes.rs` と突き合わせます。経路を足すときは、ここと、その表の定数を直します）。
+HTTP の経路と、CLI および service との対応です（`crates/app/cli/tests/it/route_table.rs` が `routes.rs` と突き合わせます。経路を足すときは、ここと、その表の定数を直します）。
 
 | HTTP | CLI | service の関数 |
 |---|---|---|
@@ -195,6 +195,7 @@ HTTP の経路と、CLI および service との対応です（`crates/app/cli/t
 | `GET /design` | `fune {net,mode,case,source,harness,setting,catalog} ls`, `fune view ls` | `query::design_view`（1 つの図は `query::view_layout`） |
 | `GET /maneuvers` | `fune maneuver ls` | `query::maneuvers` |
 | `GET /phases` | `fune phase ls` | `query::phases` |
+| `GET /orbit/view` | `fune orbit view` | `query::orbit_view` |
 | `GET /configurations` | `fune configuration ls` | `query::configurations` |
 | `GET /requirements` | `fune requirement ls` | `query::requirements` |
 | `GET /requirements/compliance` | `fune requirement compliance` | `requirements::compliance` |
@@ -223,8 +224,8 @@ HTTP の経路と、CLI および service との対応です（`crates/app/cli/t
 
 テストは次のことを確かめます。
 
-- 同じ編集を `fune` の実行ファイルと HTTP で行うと、ファイルがバイト単位で同一になること（`crates/app/cli/tests/parity.rs`、`parity_text.rs`、`parity_command.rs`）。
-- `fune mode view` の `--json` が、同じ経路の HTTP の JSON と等しいこと（`crates/app/cli/tests/parity_pages.rs`）。
+- 同じ編集を `fune` の実行ファイルと HTTP で行うと、ファイルがバイト単位で同一になること（`crates/app/cli/tests/it/parity.rs`、`parity_text.rs`、`parity_command.rs`）。
+- `fune mode view` の `--json` が、同じ経路の HTTP の JSON と等しいこと（`crates/app/cli/tests/it/parity_pages.rs`）。
 - どの種類の Op でも、`to_cli` の文字列を clap で読み戻すと元の Op に戻ること（`crates/app/cli/src/cmd/roundtrip/`）。
   Op の種類を足すときは、サンプルを足すまでコンパイルが通りません。
 
@@ -268,7 +269,7 @@ warning で失敗することはありません。「結果が失敗している
 
 | パス | 内容 |
 |---|---|
-| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | 読み出し（概要と revision、設計全体、部品、1 つの値、定義、診断、カタログの項目 1 つ、マヌーバの一覧（実行の順で、`fune maneuver ls` と同じ）、フェーズ、コンフィギュレーション、要求の一覧と要求の適合表（`fune requirement ls\|compliance` と同じ）） |
+| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/orbit/view`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | 読み出し（概要と revision、設計全体、部品、1 つの値、定義、診断、カタログの項目 1 つ、マヌーバの一覧（実行の順で、`fune maneuver ls` と同じ）、フェーズ、軌道ビューワーのデータ（`fune orbit view` と同じ。自転・局の可視・可視範囲・サンプルの読み出しを含みます）、コンフィギュレーション、要求の一覧と要求の適合表（`fune requirement ls\|compliance` と同じ）） |
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | 編集（4.3 節） |
 | `POST /undo`, `POST /redo`, `GET /history` | 直前の編集の取り消しとやり直し、編集の履歴（2.4 節） |
 | `POST /parts/{id}` | 保存していない編集（`ops`）を、書かずに当てた部品（`GET` と同じ形。`fune part show --ops`） |
@@ -327,14 +328,18 @@ Web がしないことは次のとおりです。
 |---|---|---|
 | 姿勢系 | `aocs.unload_time`（MTQ と RCS でアンローディングするのに要する時間）, `aocs.slew_time`（RW で姿勢を変えるのに要する時間） | `aocs.rw_unloading`（外乱トルク（スラスタの誤差を含む。部品の箱の投影面積と重心から求める空力トルクと太陽輻射圧トルク）と RW のアンローディングの頻度、RCS が 1 日に放出する推進剤とその ΔV 換算）, `aocs.sensor_fov`（センサの視野と除外角） |
 | C&DH | `cdh.data_budget`（データ量と記憶容量） | — |
-| 通信 | `comm.link_budget`（回線設計） | `comm.visibility`（地上局の可視性）, `comm.data_throughput`（送信したデータ量と蓄積したデータ量） |
+| 通信 | `comm.link_budget`（回線ごとのデータレートを使う回線設計） | `comm.visibility`（地上局の可視性）, `comm.data_throughput`（送信したデータ量と蓄積したデータ量） |
 | 軌道条件 | `orbit.total_dose`（環境表から求める部品ごとのトータルドーズ。環境表はユーザーのもの、なければ計算した捕捉粒子の表で、許容値までの余裕を出す。放射線の輸送計算は持たない）, `orbit.trapped_flux`（AP-8/AE-8 による、軌道平均とピークの捕捉陽子・電子のフラックスと、ミッション全体のフルエンス。`fune data fetch radiation` のデータが必要。[trapped-radiation.md](trapped-radiation.md) を参照）, `orbit.trapped_dose`（それらのスペクトルから SHIELDOSE-2 で求める、アルミ遮蔽の深さに対する線量。微分スペクトルが 2 点だけで積分できない場合は警告します。この表は、ユーザーの表のない leg に対する `orbit.total_dose` の環境にも使われる） | `orbit.eclipse_season`（ベータ角と蝕の季節）, `orbit.decay`（大気抵抗による減衰と軌道維持）, `orbit.geometry`（フェーズごとの太陽と地球の距離と角度） |
-| Power | `power.mode_load`（モードごとの消費電力）, `power.solar_sunlit`（日照中の発電）, `power.sizing`（最長の蝕に対して必要な太陽電池の面積とバッテリの容量） | `power.orbit_generation`（軌道上の発電）, `power.energy_balance`（電力収支と DoD）, `power.thrust_balance`（数値伝播するマヌーバの噴射中の電力収支） |
+| Power | `power.mode_load`（モードごとの消費電力）, `power.solar_sunlit`（日照中の発電）, `power.sizing`（季節の複数の日の最悪に対して必要な太陽電池の面積とバッテリの容量） | `power.orbit_generation`（軌道上の発電）, `power.energy_balance`（電力収支と DoD）, `power.thrust_balance`（数値伝播するマヌーバの噴射中の電力収支） |
 | 推進 | `propulsion.maneuvers`（マヌーバごとの ΔV、噴射時間、推進剤、前後の軌道）, `propulsion.dv_budget`（ΔV の分類ごとの内訳、合計、余裕と、RCS のアンローディングの ΔV）, `propulsion.propellant`（ウェット質量と乾燥質量、割り当てた RCS アンロード推薬も含めたタンクの容積の余裕）, `propulsion.thruster_usage`（総インパルス、累積噴射時間、噴射回数と定格。数値伝播では積分した噴射時間と推薬を使います）, `propulsion.mass_properties`（推進剤を積んだときと使用後の質量と重心）, `propulsion.launch_window`（惑星間のマヌーバの、出発日 × 到着日の格子。スイングバイのある遷移では、セルごとにフライバイの日付を最適化する。格子点ごとの C3、超過速度、赤緯、ΔV と、最小点、書かれた日付とのずれ）, `propulsion.transfer_check`（日付つきの惑星間の遷移を、太陽と惑星の重力のもとで再伝播する。到着日の外れ距離、最接近、到着時の超過速度の差、軌道。DE440 を使うときだけ判定する） | `propulsion.orbit_history`（マヌーバの順の軌道の履歴。数値伝播するマヌーバでは、推力つきの伝播の高度、傾斜角、質量） |
 | 構造 | `structure.mass_properties`（質量特性）, `structure.static_load`（準静的荷重）, `structure.modal_estimate`（簡易の固有振動数。FEM ではない）, `structure.modal_fem`（軸に平行なパネル、集中質量、支持の種類からなる機体全体の粗い有限要素モード。打ち上げ形態の設計データから作る。支持は、ランチャーかディスペンサーの属性 `launch_constraint` から得る）, `structure.launch_fit`（ランチャーとディスペンサーに対する、質量、収納時の外形、固有振動数。機体全体の振動数は、まず `structure.modal_fem` から、なければ `structure.modal_estimate` から得る。有限要素モデルは任意の入力）, `structure.interference`（部品の箱の重なり。警告のみ）, `structure.cone_clearance`（スラスタのプルームの円錐かセンサの視野の円錐に入る部品。警告のみ）, `structure.external_geometry`（部品の箱の投影面積と露出面積。報告のみ） | — |
 | 熱 | `thermal.steady`（多節点の定常温度） | `thermal.transient`（多節点の過渡温度） |
 
+熱解析の外部入力の射影は取付の連鎖と部品の姿勢を渡し、解析は電源と共通の角度の則で法線と影の箱を動かします。熱ネットワークの覆い・向き合う面・内部放射・伝導と熱画像の形状は書かれた姿勢から作ります。
+
 定常か時系列かの分類は`sat_analysis` の各解析の `KIND` です。入力、式、検査を載せた解析ごとのページは、[解析リファレンス](analyses/index.md)にあります。
+
+電源解析は関節角度の状態を入射と影で共有し、影の前処理を角度ごとに使い回します。影の幾何は熱解析と共有します。
 
 `fune analyze ls` と `GET /analyses` は同じ一覧を返します。
 
@@ -371,6 +376,8 @@ Web がしないことは次のとおりです。
    出力の中の判定を並べ、最も悪い判定を付けます。解析は表示名を持たず、キー（`ChannelKind`、列挙型の値、`span_fallback`）だけを返します
    （日本語と英語の表示名は `fune_service::analysis::labels` にあります）。
 
+出力にレコードの配列があるときは、service が `table_columns` も返します。表の JSON Pointer ごとに、宣言順に列のキーを並べます。GUI はその順序で表を表示します。
+
 入力の与え方はリクエストの `source` で選びます。`design`（既定）は設計から組み立て、`patched`（JSON Merge Patch）は組み立てた入力の一部を一時的に上書きし、
 `given`（CLI の `--input`）は入力の全体を与えます。
 
@@ -392,18 +399,18 @@ service は部品と解析の結果を項目として並べ、`budget/allocation
 | `orbit` | 軌道要素、伝播（ケプラー、J2 の永年項、力のモデルの数値積分）、太陽同期の傾斜角、β 角。中心天体は地球、月、太陽、惑星 |
 | `ephem` | 太陽、月、惑星の位置。解析式（太陽は打ち切った VSOP87A、月は Meeus、惑星は Standish の表）と、登録されていれば JPL DE440 |
 | `force` | 重力場（EGM96、次数 70 まで。係数は埋め込み）、第三体、太陽輻射圧、大気抵抗、固体潮汐、相対論の補正 |
-| `shadow` | 影（円柱と円錐）。蝕の判定はここだけ |
+| `shadow` | 円柱影・円錐影の幾何と接触の探索。時系列と季節の解析で共有 |
 | `earth`, `time` | ECI ⇄ ECEF、測地座標、歳差、元期と恒星時 |
 | `geomag`, `atmosphere` | 地磁気（傾斜双極子、球面調和関数の Gauss モデル、McIlwain の L と B/B₀）、大気密度（指数大気、NRLMSISE-00）、宇宙天気（F10.7、Ap）の日ごとの表 |
 | `radiation` | AP-8 と AE-8 の捕捉粒子のマップ、各マップが組になる場、位置を (L, B/B₀) で表すこと、SHIELDOSE-2 の遮蔽の表。データはバイト列として受け取り、プロセスごとに 1 度登録する |
 | `ground` | 地上局の仰角、パスの検出、地上軌跡 |
-| `attitude`, `illumination`, `timeline` | 姿勢則（太陽指向、ナディア指向、慣性固定）、面への太陽入射、軌道上の時系列 |
+| `attitude`, `illumination`, `timeline` | 姿勢則（太陽指向、ナディア指向、天体指向、慣性固定）、面への太陽入射、蝕の境界付近にサンプルを足す軌道上の時系列 |
 | `view_factor` | 長方形どうしの形態係数（閉じた式と、遮蔽つきの数値積分）。形態係数の置き場所はここだけ |
 | `math`, `constants`, `body`, `kepler`, `state` | ベクトル、行列、クォータニオン、固有値と連立一次方程式のソルバー、物理定数と天体の定数、共有の状態と天体の型 |
 | `rocket`, `transfer` | ロケット方程式（推進剤 ⇄ ΔV と噴射時間）、軌道遷移の ΔV（近地点と遠地点での 2 回の噴射とホーマン、平面変更、バイエリプティック、Edelbaum の低推力、Robbins による有限噴射の損失の近似） |
 
 入力の仕様（`OrbitSpec`、`GroundStation` など）は型付きの量を受け取り、内部の関数は f64 の SI の値を受け渡します。
-設計データが解析に渡す軌道伝播は、軌道条件の `propagator` の設定で選びます。`kepler`（二体のみ）、`j2`（二体に J2 の永年項を加えたもの。既定）、`numerical` のどれかです（[model.md](model.md)）。
+設計データが解析に渡す軌道伝播は、軌道条件の `propagator` の設定で選びます。`kepler`（二体のみ）、`j2`（二体に J2 の永年項を加えたもの。既定）、`numerical` のどれかです（[model.md](model.md)）。`numerical` は要素で書いた軌道の時系列の解析に効き、長い期間の解析は解析的なままで、結果はどの伝播を使ったかを示します。
 
 ### 6.5 外部データ（リリースで配布するデータ）
 
@@ -478,8 +485,9 @@ AP-8/AE-8 のマップの古い係数ファイル（Jensen & Cain 1960、GSFC 12
 | 依存の向き | ワークスペースの crate が、3 節の表で許された crate にだけ依存しているか（`deps.rs` の `ALLOWED`。dev-dependencies は見ない） |
 | モジュールの循環 | crate の中のモジュールが循環していないか（`module_cycles.rs`） |
 | レジストリ | すべての crate が [registry.md](architecture/registry.md) の crate の表に載っているか（`registry.rs`） |
-| 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
+| 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、繰り返すモードの並びの中の位置は `spec::segment_at` だけ、向きつきボックスの面は `OrientedBox::faces` だけ、スラスタの推力と比推力の検査は `thrusters::ensure_thrust_and_isp` だけ、DOP853 の受理・棄却・刻み更新のループは `dop853::drive` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、カタログ参照の分割と組み立ては `fune_model::design::CatalogRef` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
 | 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
+| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて `mod` の行で宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
 | projection の既定値 | `fune-projection` にモデル化の既定値がないか（`const DEFAULT_…`、`unwrap_or(` と `map_or(` の中の数のリテラル。`projection_defaults.rs`） |
 | レポートの JSON | `fune-service` の設計書の書き出しが、JSON をフィールド名で読まずに、型付きの解析の出力を読んでいるか（`serde_json`、`.get("…")`、`.pointer("…")`、`x["…"]`。設計書のファイルが 1 つも見つからない規則は、それ自体が違反。`report_json.rs`） |
 | Web: 文字列 | Web が ID やパスを `/` や `.` で分割していないか、打たれた文字列を `Number(` や `parseFloat(` で数にしていないか（`web_strings.rs`） |

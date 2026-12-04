@@ -51,6 +51,12 @@ pnpm -C web lint && pnpm -C web typecheck && pnpm -C web test
 cargo test -p fune-service export_ts           # regenerate web/src/api/gen after changing API types
 ```
 
+The integration tests of `fune-cli`, `fune-service` and `fune-ops` are built as one test program per crate: `tests/it/main.rs` lists
+the test files next to it as modules, so the crate is linked once and its tests run in parallel. Add a test file under `tests/it/` and
+add its `mod` line to `main.rs`. Run one file with `cargo test -p fune-cli --test it parity_text::`. Tests in one program share the
+process, so a test must not change process-wide state (environment variables, the current directory, datasets registered once);
+a test that has to, such as the ones that load the fetched radiation data, stays a file of its own directly under `tests/`.
+
 ## Web development
 
 Start the API and Vite in separate terminals.

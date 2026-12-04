@@ -26,6 +26,10 @@ const LABELLED: &[(&str, &[&str])] = &[
     ("origin", Origin::NAMES),
     ("severity", Severity::NAMES),
     ("attitude_law", AttitudeLawKind::NAMES),
+    (
+        "attitude_reference",
+        fune_model::design::AttitudeReferenceKind::NAMES,
+    ),
     ("mode_when", fune_model::design::ModeWhen::NAMES),
     ("start_from", fune_model::design::StartFrom::NAMES),
     (
@@ -40,6 +44,7 @@ const LABELLED: &[(&str, &[&str])] = &[
     ),
     ("halo_branch", fune_model::design::HaloBranchKind::NAMES),
     ("link_direction", LinkDirection::NAMES),
+    ("joint_law", fune_model::design::JointLaw::NAMES),
     ("uncertainty_side", UncertaintySide::NAMES),
     ("value_type", ValueType::NAMES),
     (
@@ -54,6 +59,7 @@ const LABELLED: &[(&str, &[&str])] = &[
     ),
     ("departure_by", fune_model::design::DepartureBy::NAMES),
     ("constraint_kind", fune_model::design::ConstraintKind::NAMES),
+    ("condition_topic", fune_model::design::ConditionTopic::NAMES),
 ];
 
 #[test]

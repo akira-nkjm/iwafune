@@ -48,7 +48,14 @@ vi.mock("@/ops/OpDialog", () => ({
 
 const design: DesignView = {
   ...fixture,
-  add_choices: { transceivers: ["STX", "UHF_TRX"], bands: ["s_band", "uhf"], thermal_cases: [] },
+  add_choices: {
+    transceivers: ["STX", "UHF_TRX"],
+    bands: [
+      { value: "s_band", label: "S band", label_en: null },
+      { value: "uhf", label: "uhf", label_en: null },
+    ],
+    thermal_cases: [],
+  },
 };
 
 it("向き・送受信機・帯域は API が返した選択肢だけを選ばせ、揃うまで確定できない（Op が無い）", () => {
@@ -57,7 +64,7 @@ it("向き・送受信機・帯域は API が返した選択肢だけを選ば�
   expect(html).toContain(">down（ダウンリンク）</option>");
   expect(html).toContain(">STX</option>");
   expect(html).toContain(">UHF_TRX</option>");
-  expect(html).toContain(">s_band</option>");
+  expect(html).toContain(">S band (s_band)</option>");
   expect(html).toContain('data-ops="null"');
 });
 
@@ -85,6 +92,9 @@ const link: LinkView = {
   direction: "down",
   part: "STX",
   band: "s_band",
+  band_name: "S band",
+  data_rate: null,
+  data_rate_override: null,
   file: "analysis/comm.toml",
   group: "analysis.comm.link.s_down",
 };
@@ -104,4 +114,13 @@ it("送受信機でなくなった部品の値も、選択肢の先頭に残す"
     <LinkDialog design={design} editing={{ ...link, part: "OLD_PART" }} onOpenChange={() => {}} />,
   );
   expect(html).toContain(">OLD_PART</option>");
+});
+
+it("データレートの欄に回線の上書きを表示し、送受信機の値を使うときは空欄にする", () => {
+  const render = (editing: LinkView) =>
+    renderToStaticMarkup(<LinkDialog design={design} editing={editing} onOpenChange={() => {}} />);
+  expect(render(link)).toMatch(/<input[^>]*id="link-data-rate"[^>]*value=""/);
+  expect(render({ ...link, data_rate_override: "64 kbit/s" })).toMatch(
+    /<input[^>]*id="link-data-rate"[^>]*value="64 kbit\/s"/,
+  );
 });

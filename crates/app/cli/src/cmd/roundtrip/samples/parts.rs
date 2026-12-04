@@ -1,7 +1,9 @@
 //! 往復の検査の見本（部品の木・値・解除と欄・配置の Op）。
 
 use super::{mm, quat, s, scalar};
-use fune_service::dto::{Op, PartField, Pose, Provenance, Value};
+use fune_service::dto::{
+    Joint, JointLaw, Op, PartField, Pose, Provenance, Quantity, RangeValue, Value, Vector3,
+};
 use serde_json::json;
 
 pub(in super::super) fn part_ops() -> Vec<Op> {
@@ -155,7 +157,7 @@ fn unset_and_field_ops() -> Vec<Op> {
         },
         Op::SetField {
             part: s("RW_X"),
-            field: PartField::Candidates(vec![s("local/a"), s("local/b")]),
+            field: PartField::Candidates(vec!["local/a".into(), "local/b".into()]),
         },
         Op::SetField {
             part: s("RW_X"),
@@ -222,6 +224,42 @@ fn place_ops() -> Vec<Op> {
             part: s("PANEL_MZ"),
             point: s("SLOT_9"),
             pose: None,
+        },
+        Op::SetMountLoad {
+            part: "SAP_PY".into(),
+            load: Some(fune_service::dto::MountLoad {
+                fastener_count: Some(4),
+                allowable_shear: Some(Quantity::new(80.0, "N")),
+                ultimate_moment: Some(Quantity::new(2.0, "N*m")),
+                ..Default::default()
+            }),
+        },
+        Op::SetMountLoad {
+            part: "SAP_PY".into(),
+            load: None,
+        },
+        Op::SetJoint {
+            part: s("SAP_PY"),
+            joint: Some(Joint {
+                track: Some(Vector3::unitless(1.0, 0.0, 0.0)),
+                range: Some(RangeValue {
+                    min: -170.5,
+                    max: 170.5,
+                    unit: s("deg"),
+                }),
+                ..Joint::new(Vector3::unitless(0.0, 1.0, 0.0), JointLaw::SunTracking)
+            }),
+        },
+        Op::SetJoint {
+            part: s("SAP_PY"),
+            joint: Some(Joint {
+                angle: Some(Quantity::new(30.0, "deg")),
+                ..Joint::new(Vector3::unitless(0.0, 0.0, 1.0), JointLaw::Fixed)
+            }),
+        },
+        Op::SetJoint {
+            part: s("SAP_PY"),
+            joint: None,
         },
     ]
 }

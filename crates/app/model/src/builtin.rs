@@ -9,7 +9,7 @@ pub use crate::role::{Role, STATE_MAIN, STATE_OFF, STATE_THRUSTER_FIRING};
 
 pub use labels::{
     DEFAULT_SECTION, LABELS_TOML, Label, Labels, enum_label, labels, role_label, role_other_label,
-    sections, state_label,
+    rotating_frame_label, sections, state_label,
 };
 
 use crate::design::{AttributeDef, KindDef};
@@ -24,6 +24,10 @@ pub const KINDS_TOML: &str = include_str!("builtin/kinds.toml");
 
 /// 全機器の継承元の種別 ID。
 pub const BASE_KIND: &str = "component";
+
+/// `fune kind add --extends none`: 継承元を持たない種別（機器でないもの）を作る綴り。
+/// `kind add` は `--extends` を省くと [`BASE_KIND`] を継承する（比熱などの既定値は継承元の属性の一覧に載る）。
+pub const NO_BASE_KIND: &str = "none";
 
 /// 組み込みの属性定義。
 pub fn attributes() -> &'static BTreeMap<Id<AttributeDef>, AttributeDef> {

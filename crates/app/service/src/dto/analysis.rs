@@ -112,6 +112,9 @@ pub struct AnalysisRunResult {
     /// 出力の中の語彙の値（列挙）の表示名（JSON Pointer → 表示名。例: `"/disturbances/0/key"`）。
     /// 解析は値の綴り（`gravity_gradient`）だけを返すので、表示はこれを使う
     pub labels: std::collections::BTreeMap<String, AnalysisLabel>,
+    /// 表の JSON Pointer → 出力型の欄の順。
+    #[serde(default)]
+    pub table_columns: std::collections::BTreeMap<String, Vec<String>>,
     /// 足りない入力（`status` が `missing_inputs` のとき）
     pub missing: Vec<MissingInput>,
     /// 解析が失敗したときの理由

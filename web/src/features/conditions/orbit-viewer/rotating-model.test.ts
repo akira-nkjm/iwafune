@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { earthFrame, orbitViewFixture, rotatingFixture, sunEarthFrame } from "@/test/orbit-view";
+import {
+  companionsOf,
+  edgeArrow,
+  niceTicks,
+  partnerAt,
+  partnerAtPhase,
+  partnerOf,
+  planeWindow,
+  rotatingFramesOf,
+  rotatingPath,
+  toPlane,
+  xPointsAway,
+} from "./rotating-model";
+
+describe("回転座標系の見方の選び", () => {
+  it("原点が中心天体で、フレームの区間を含む座標系だけを選ぶ", () => {
+    expect(rotatingFramesOf(rotatingFixture, earthFrame)).toEqual([0]);
+    // API が座標系を出さなければ、見方は出ない
+    expect(rotatingFramesOf(orbitViewFixture, earthFrame)).toEqual([]);
+    // 区間が違えば出ない
+    expect(rotatingFramesOf(rotatingFixture, { ...earthFrame, phases: [1, 2] })).toEqual([]);
+    // 原点が違うフレームには出ない
+    expect(rotatingFramesOf(rotatingFixture, { ...earthFrame, central: "moon" })).toEqual([]);
+  });
+
+  it("区間の位置の列は API の回転座標系の位置（時刻は元の区間のまま、同じ添字）", () => {
+    const path = rotatingPath(rotatingFixture, sunEarthFrame, 0);
+    expect(path?.t_s).toEqual(rotatingFixture.phases[0]?.path?.t_s);
+    expect(path?.position_m[0]).toEqual([-0, 7_000_000, 0]);
+    expect(path?.position_m[1]).toEqual([-7_000_000, 0, 0]);
+    // 座標系に無い区間・位置の列の長さが時刻と合わない区間は無い
+    expect(rotatingPath(rotatingFixture, sunEarthFrame, 1)).toBeNull();
+    const broken = {
+      ...sunEarthFrame,
+      phases: [
+        { phase: 0, position_m: [[1, 2, 3]] as [number, number, number][], one_period_only: false },
+      ],
+    };
+    expect(rotatingPath(rotatingFixture, broken, 0)).toBeNull();
+  });
+});
+
+describe("組のもう一方の天体・輪・+x の向き", () => {
+  it("役割で引く: 組のもう一方（太陽）・原点のまわりを回る天体（月）", () => {
+    expect(partnerOf(sunEarthFrame)?.body).toBe("sun");
+    expect(companionsOf(sunEarthFrame).map((b) => b.body)).toEqual(["moon"]);
+  });
+
+  it("太陽は −x の遠く。時刻はミッションの時計（区間の始めからの秒に区間の始めを足す）", () => {
+    expect(partnerAt(sunEarthFrame, 5000)).toEqual([-1.5e11, 0, 0]);
+    expect(partnerAtPhase(rotatingFixture, sunEarthFrame, 0, 5000)).toEqual([-1.5e11, 0, 0]);
+  });
+
+  it("原点が副天体なら +x は主天体から遠ざかり、原点が主天体なら +x は副天体へ向かう", () => {
+    expect(xPointsAway(sunEarthFrame)).toBe(true);
+    expect(xPointsAway({ ...sunEarthFrame, primary: "earth", secondary: "moon" })).toBe(false);
+  });
+});
+
+describe("平面への射影と図の窓", () => {
+  it("射影は z を捨てるだけ", () => {
+    expect(
+      toPlane([
+        [1, 2, 3],
+        [-4, 5, 6],
+      ]),
+    ).toEqual([
+      [1, 2],
+      [-4, 5],
+    ]);
+  });
+
+  it("窓は点と原点を収める正方形（x と y の広がりの大きいほうに合わせる）", () => {
+    const w = planeWindow(
+      [
+        [10, 0],
+        [30, 5],
+      ],
+      1,
+    );
+    expect(w.cx).toBe(15);
+    expect(w.cy).toBe(2.5);
+    // 広がりは x が 30（原点を含む）、y が 5: 半幅は 30 / 2 × 1.12
+    expect(w.half).toBeCloseTo(16.8, 9);
+    // 点が無ければ、下限（原点の天体の半径）
+    expect(planeWindow([], 6_400_000).half).toBe(6_400_000);
+  });
+
+  it("目盛りは 1・2・5 の倍数で、窓の中だけ", () => {
+    expect(niceTicks(-8, 8)).toEqual([-5, 0, 5]);
+    const ticks = niceTicks(-1.3e9, 0.7e9);
+    expect(ticks.every((v) => v >= -1.3e9 && v <= 0.7e9)).toBe(true);
+    expect(ticks).toContain(0);
+    expect(niceTicks(1, 1)).toEqual([]);
+  });
+
+  it("窓の外の天体は、原点からその向きへ縁の手前まで矢印を描く。窓の中なら記号（矢印なし）", () => {
+    const w = { cx: 0, cy: 0, half: 100 };
+    // −x の遠く: 矢印は −x へ、縁（−100）の 0.9 倍のところまで
+    const a = edgeArrow([0, 0], [-1.5e11, 0], w);
+    expect(a?.[0]).toBeCloseTo(-90, 9);
+    expect(a?.[1]).toBeCloseTo(0, 9);
+    // 斜めの向きは、近いほうの境で止まる
+    const b = edgeArrow([0, 0], [1e9, 5e8], w);
+    expect(b?.[0]).toBeCloseTo(90, 9);
+    expect(b?.[1]).toBeCloseTo(45, 9);
+    expect(edgeArrow([0, 0], [50, 10], w)).toBeNull();
+  });
+});

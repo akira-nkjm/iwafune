@@ -1,7 +1,12 @@
 //! 取付の連鎖 ⇄ 機体座標での位置と姿勢。合成と逆変換は sat-astro の数学（`Quat`）で行う（姿勢の合成と逆変換はここだけ）。
 
+use crate::context::Context;
+use crate::missing::MissingInputs;
 use fune_model::resolve::{PoseSi, Resolved};
+use fune_model::{Target, design::JointLaw};
+use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange};
 use sat_astro::math::{Quat, Vec3};
+use sat_units::typed::Qty;
 
 /// 部品の機体座標での原点の位置 [m] と姿勢（部品 → 機体）。部品が無ければ None。取付の根は自分の `[pose]`
 /// （書かれていなければ原点・恒等）。
@@ -66,4 +71,42 @@ fn pose_of(p: &PoseSi) -> (Vec3, Quat) {
 /// 部品座標のベクトル → 機体座標（方向。正規化はしない）。
 pub fn to_body(resolved: &Resolved, part: &str, v: Vec3) -> Vec3 {
     body_pose(resolved, part).map_or(v, |(_, q)| q.rotate(v))
+}
+
+/// 部品を動かす関節を持つ部品の ID（部品自身と取付の祖先のうち `[joint]` を持つもの。近いほうから）。
+/// **関節がどの部品を動かすか（関節を持つ部品とその取付の子孫すべて）はここだけ**: 太陽電池の面の関節（`power::joints`）と
+/// 質量特性の可動範囲（`mass_geometry`）と熱の外部入熱（`thermal::joints`）が共有する。
+pub fn moving_joints<'a>(resolved: &'a Resolved, part: &'a str) -> Vec<&'a str> {
+    std::iter::once(part)
+        .chain(resolved.mount_ancestors(part))
+        .filter(|id| resolved.parts.get(*id).is_some_and(|p| p.joint.is_some()))
+        .collect()
+}
+
+/// 関節の支点・軸・角度の則・可動範囲を、有効な形態の機体座標系で渡す。
+pub(crate) fn joint_motion(
+    ctx: &Context<'_>,
+    id: &str,
+    m: &mut MissingInputs,
+) -> Option<(Vec3, Vec3, SolarJointLaw, Option<SolarJointRange>)> {
+    let joint = ctx.resolved.parts.get(id)?.joint.as_ref()?;
+    let (pivot, frame) = body_pose(ctx.resolved, id)?;
+    let body = |[x, y, z]: [f64; 3]| frame.rotate(Vec3::new(x, y, z));
+    let law = match joint.law {
+        JointLaw::SunTracking => SolarJointLaw::SunTracking {
+            track: body(m.need(
+                joint.track,
+                Target::Part { id: id.to_owned() },
+                "A sun_tracking joint needs `track` (the part-frame direction to turn toward the Sun)",
+            )?),
+        },
+        JointLaw::Fixed => SolarJointLaw::Fixed {
+            angle: Qty::from_raw(joint.angle),
+        },
+    };
+    let range = joint.range.map(|[min, max]| SolarJointRange {
+        min: Qty::from_raw(min),
+        max: Qty::from_raw(max),
+    });
+    Some((pivot, body(joint.axis), law, range))
 }

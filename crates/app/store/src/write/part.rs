@@ -2,10 +2,11 @@
 
 use super::Edits;
 use super::doc::{self, set, set_opt, string, strings, table_mut, table_opt};
-use crate::codec::{encode_cell, encode_quaternion, encode_value, encode_vector};
+use super::joint::joint_table;
+use crate::codec::{encode_cell, encode_quantity, encode_quaternion, encode_value, encode_vector};
 use crate::error::StoreError;
 use crate::profile as format;
-use fune_model::design::{Mount, Part, PartField, PartFieldName, Pose};
+use fune_model::design::{Joint, Mount, MountLoad, Part, PartField, PartFieldName, Pose};
 use fune_model::value::{Authored, Scalar, Value};
 use toml_edit::{DocumentMut, Item, Table};
 
@@ -15,6 +16,22 @@ fn mount_table(mount: &Mount) -> Table {
     t.insert("on", string(mount.on.as_str()));
     if let Some(point) = &mount.point {
         t.insert("point", string(point));
+    }
+    if let Some(load) = &mount.load {
+        t.insert("load", Item::Table(load_table(load)));
+    }
+    t
+}
+
+fn load_table(load: &MountLoad) -> Table {
+    let mut t = Table::new();
+    if let Some(count) = load.fastener_count {
+        t.insert("fastener_count", toml_edit::value(i64::from(count)));
+    }
+    for (key, _, quantity) in load.allowables() {
+        if let Some(q) = quantity {
+            t.insert(key, Item::Value(encode_quantity(q)));
+        }
     }
     t
 }
@@ -116,7 +133,7 @@ fn put(table: &mut Table, key: &str, item: Item) {
 }
 
 /// 部品ファイルの見出しの表の正規の順。
-pub const PART_SECTIONS: &[&str] = &["mount", "pose", "mount_points", "attr", "ports"];
+pub const PART_SECTIONS: &[&str] = &["mount", "pose", "joint", "mount_points", "attr", "ports"];
 
 /// 部品ファイルを編集する（新しく足した表は正規の位置に置く）。
 fn edit_part<T>(
@@ -157,17 +174,17 @@ fn sync_section(
 /// 新しいファイルの見出しと 1 フィールドの書き込みで共通。
 fn field_item(field: &PartField) -> Option<Item> {
     match field {
-        PartField::Label(v)
-        | PartField::Description(v)
-        | PartField::Catalog(v)
-        | PartField::Kind(v) => v.as_deref().map(string),
+        PartField::Label(v) | PartField::Description(v) | PartField::Kind(v) => {
+            v.as_deref().map(string)
+        }
+        PartField::Catalog(v) => v.as_deref().map(string),
         PartField::Redundancy(fune_model::design::Redundancy::None) => None,
         PartField::Redundancy(r) => Some(string(r.as_str())),
         PartField::Count(1) => None,
         PartField::Count(n) => Some(Item::Value(i64::from(*n).into())),
         PartField::Maturity(m) => m.map(|m| string(m.as_str())),
         PartField::Candidates(c) if c.is_empty() => None,
-        PartField::Candidates(c) => Some(strings(c.iter().map(String::as_str))),
+        PartField::Candidates(c) => Some(strings(c.iter().map(|id| id.as_str()))),
     }
 }
 
@@ -180,7 +197,7 @@ fn insert_header(top: &mut Table, part: &Part) {
     }
 }
 
-/// 新しい部品ファイルの本文（正規形: 見出しのキー → mount → pose → mount_points → attr → ports）。
+/// 新しい部品ファイルの本文（正規形: 見出しのキー → mount → pose → joint → mount_points → attr → ports）。
 pub fn new_part_text(part: &Part) -> String {
     let mut doc = DocumentMut::new();
     let top = doc.as_table_mut();
@@ -190,6 +207,9 @@ pub fn new_part_text(part: &Part) -> String {
     }
     if let Some(p) = &part.pose {
         top.insert("pose", Item::Table(pose_table(p)));
+    }
+    if let Some(j) = &part.joint {
+        top.insert("joint", Item::Table(joint_table(j)));
     }
     if !part.mount_points.is_empty() {
         let mut points = Table::new();
@@ -328,6 +348,29 @@ pub fn place(
         sync_section(doc, "mount", mount.map(mount_table))?;
         sync_section(doc, "pose", pose.map(pose_table))?;
         Ok(())
+    })
+}
+
+/// 取付の許容荷重だけを書き替える。
+pub fn set_mount_load(
+    edits: &mut Edits,
+    file: &str,
+    load: Option<&MountLoad>,
+) -> Result<(), StoreError> {
+    edit_part(edits, file, |doc| {
+        if let Some(load) = load {
+            sync_table(table_mut(doc, &["mount", "load"])?, load_table(load));
+        } else if let Some(mount) = table_opt(doc, &["mount"]) {
+            mount.remove("load");
+        }
+        Ok(())
+    })
+}
+
+/// 関節 `[joint]` を書く（None なら消す）。
+pub fn set_joint(edits: &mut Edits, file: &str, joint: Option<&Joint>) -> Result<(), StoreError> {
+    edit_part(edits, file, |doc| {
+        sync_section(doc, "joint", joint.map(joint_table))
     })
 }
 

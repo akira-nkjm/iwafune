@@ -1,4 +1,5 @@
 use super::*;
+use sat_units::typed::Fraction;
 
 pub(crate) fn node(id: &str, fixed: Option<f64>) -> ThermalNode {
     ThermalNode {
@@ -42,6 +43,7 @@ pub(crate) fn plate_of(part: &str) -> ThermalPlate {
 #[test]
 fn loads_count_by_hand() {
     let net = Compiled::new(&ThermalNetwork {
+        joints: Vec::new(),
         plates: Vec::new(),
         mounts: None,
         nodes: vec![node("n", None)],
@@ -59,7 +61,7 @@ fn loads_count_by_hand() {
             power: Qty::from_raw(2.0),
             count: 3,
             rf_output: None,
-            heat_fraction: Some(0.5),
+            heat_fraction: Some(Fraction::new(0.5)),
         }])
         .unwrap();
     assert_eq!(q, vec![3.0]); // 2 W × 3 台 × 0.5
@@ -95,6 +97,7 @@ fn node_aggregates_parts() {
     let r = n.ranges().operating.unwrap();
     assert_eq!((r.min.value(), r.max.value()), (253.0, 343.0));
     let c = Compiled::new(&ThermalNetwork {
+        joints: Vec::new(),
         plates: Vec::new(),
         mounts: None,
         nodes: vec![n],
@@ -131,6 +134,7 @@ fn a_node_without_heat_capacity_is_refused() {
     assert!(!boundary.lacks_heat_capacity());
     for n in [zero_mass, zero_count, empty] {
         let net = ThermalNetwork {
+            joints: Vec::new(),
             mounts: None,
             nodes: vec![n],
             conductive: vec![],

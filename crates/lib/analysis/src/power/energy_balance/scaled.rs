@@ -9,6 +9,7 @@ use super::{
     EnergyBalanceBattery, EnergyBalanceEvaluation, EnergyBalanceInput, SolarProfile, case,
     duration, sequence,
 };
+use crate::power::solar::SolarShading;
 use crate::spec::AnalysisError;
 use sat_astro::orbit::Cycle;
 use std::rc::Rc;
@@ -21,7 +22,7 @@ pub struct ScaledJudgement {
     /// 判定に使う 1 周あたりのエネルギー余裕 [J]（電池の効率込み、容量の上下限で切る前）。回り切った周回が無ければ None
     pub margin: Option<f64>,
     /// 判定に使う運用での、刻みごとのエネルギーの増分 [J]（[`crate::power::battery::BatteryTrace::delta_unclamped`]。
-    /// 容量の上下限で切る前なので容量によらない。最長継続時間の評価では最悪の開始のもの）
+    /// 容量の上下限で切る前なので容量によらない。最長継続時間の評価では最悪の開始のもので、窓の端で分けた分も含む）
     pub delta: Vec<f64>,
 }
 
@@ -43,11 +44,19 @@ pub struct ScaledBalance<'a> {
 impl<'a> ScaledBalance<'a> {
     /// 入力を検査し、姿勢則ごとの時系列を作る。
     pub fn new(input: &'a EnergyBalanceInput) -> Result<Self, AnalysisError> {
+        Self::with_shading(input, input.array.shading().map(Rc::new))
+    }
+
+    /// 太陽電池と箱が同じ候補日の間で影の前処理を使い回します。
+    pub(crate) fn with_shading(
+        input: &'a EnergyBalanceInput,
+        shading: Option<Rc<SolarShading<'a>>>,
+    ) -> Result<Self, AnalysisError> {
         let battery = EnergyBalanceBattery::combine(&input.batteries)?.battery;
         input.array.validate()?;
         crate::power::mode_load::validate(&input.loads)?;
         sequence::validate(input)?;
-        let profiles = Profiles::new(input);
+        let profiles = Profiles::with_shading(input, shading);
         let own = input
             .cases
             .iter()

@@ -11,10 +11,6 @@ pub(super) const ALLOWED: &[(&str, &str)] = &[
         "Japanese and English display name of the fallback role group (Label / label_en)",
     ),
     (
-        "crates/app/model/src/design/conditions.rs",
-        "Japanese display name of a condition group (label / label_en)",
-    ),
-    (
         "crates/app/report/src/labels.rs",
         "bilingual report headings, captions and notes, pair(ja, en)",
     ),

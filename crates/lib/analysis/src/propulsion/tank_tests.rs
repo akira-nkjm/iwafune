@@ -158,6 +158,7 @@ fn item(id: &str, mass: f64, z: f64) -> MassPropertiesItem {
         size: None,
         orientation: None,
         inertia: None,
+        moved_by: Vec::new(),
     }
 }
 
@@ -179,6 +180,7 @@ fn center_of_mass_with_two_tanks_at_different_positions() {
         ],
         max_mass: None,
         com_box: None,
+        joints: Vec::new(),
     };
     let out = PropellantMassProperties::run(&PropellantMassInput {
         structure,

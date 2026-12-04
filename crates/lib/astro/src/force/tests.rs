@@ -285,3 +285,39 @@ fn srp_pressure_and_relative_wind() {
     let v = Vec3::new(0.0, crate::constants::OMEGA_EARTH * r.x, 0.0);
     assert!(earth_relative_wind_eci(r, v).norm() < 1e-9);
 }
+
+#[test]
+fn element_orbit_defaults_need_no_spacecraft_values() {
+    // 地球: 帯球調和は次数で選ぶ。第三体は太陽と月。抗力・SRP・潮汐・相対論は入れない
+    let j2 = ForceConfig::element_orbit_defaults(CentralBody::Earth, 2).unwrap();
+    assert_eq!(j2.gravity, GravityModel::J2);
+    assert_eq!(j2.third_bodies, vec![Body::Sun, Body::Moon]);
+    assert!(j2.srp.is_none() && j2.drag.is_none() && !j2.solid_tide && !j2.relativity);
+    assert_eq!(j2, ForceConfig::deep_space_defaults(CentralBody::Earth));
+    let z4 = ForceConfig::element_orbit_defaults(CentralBody::Earth, 4).unwrap();
+    assert_eq!(
+        z4.gravity,
+        GravityModel::Harmonics {
+            degree: 4,
+            order: 0
+        }
+    );
+    assert_eq!(
+        ForceConfig::element_orbit_defaults(CentralBody::Earth, 1)
+            .unwrap()
+            .gravity,
+        GravityModel::PointMass
+    );
+    // 高次の帯球項は J2 に J3・J4 を足した分だけ違う（J2 の摂動の 1e-3 の程度）
+    let s = leo();
+    let a2 = acceleration_eci(&j2, epoch(), &s);
+    let a4 = acceleration_eci(&z4, epoch(), &s);
+    let rel = (a4 - a2).norm() / (a2 - point_mass(MU_EARTH, s.r_eci)).norm();
+    assert!(rel > 1e-5 && rel < 1e-2, "{rel}");
+    // 月の周回は太陽（地球は自動で第三体）、地球以外の高次は選べない、EGM96 の上限を超える次数は拒む
+    let moon = ForceConfig::element_orbit_defaults(CentralBody::Moon, 2).unwrap();
+    assert_eq!(moon.third_bodies, vec![Body::Sun]);
+    assert!(!moon.omit_earth);
+    assert!(ForceConfig::element_orbit_defaults(CentralBody::Moon, 3).is_err());
+    assert!(ForceConfig::element_orbit_defaults(CentralBody::Earth, EGM96_MAX_DEGREE + 1).is_err());
+}

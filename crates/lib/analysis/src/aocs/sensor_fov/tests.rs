@@ -1,8 +1,27 @@
 use super::*;
 use crate::power::testkit::{leo_timeline, nadir_pointing_z, sun_pointing_z};
+use crate::spec::is_sunlit;
 use sat_astro::constants::R_EARTH;
 use sat_astro::timeline::time_mean;
 use sat_units::typed::Fraction;
+
+use geometry::Bright;
+
+const EARTH_ORBIT_TARGETS: [SensorFovTarget; 3] = [
+    SensorFovTarget::Sun,
+    SensorFovTarget::EarthLimb,
+    SensorFovTarget::Moon,
+];
+
+/// 点として扱う月（地球周回）の見え方。
+fn moon(dir_body: Vec3, visible: bool) -> Bright {
+    Bright {
+        target: SensorFovTarget::Moon,
+        dir_body,
+        radius_rad: 0.0,
+        visible,
+    }
+}
 
 #[test]
 fn earth_limb_angle_by_hand() {
@@ -13,9 +32,8 @@ fn earth_limb_angle_by_hand() {
         sun_body: Vec3::X,
         sun_visible: true,
         nadir_body: -Vec3::Z,
-        earth_radius_rad: (R_EARTH / r).asin(),
-        moon_body: Vec3::Y,
-        moon_visible: false,
+        central_radius_rad: (R_EARTH / r).asin(),
+        bright: vec![moon(Vec3::Y, false)],
     };
     let (a, _) = g.angle(SensorFovTarget::EarthLimb, Vec3::Z);
     let expect = std::f64::consts::PI - (R_EARTH / r).asin();
@@ -56,16 +74,15 @@ fn isolated_intrusions_match_trapezoidal_sample_weights() {
         sun_body: Vec3::Z,
         sun_visible,
         nadir_body: Vec3::X,
-        earth_radius_rad: 0.5,
-        moon_body: Vec3::Y,
-        moon_visible: false,
+        central_radius_rad: 0.5,
+        bright: vec![moon(Vec3::Y, false)],
     });
     let s = sensor("STT", Vec3::Z);
     let mut series = Series {
         t: t.to_vec(),
         channels: Vec::new(),
     };
-    let result = evaluate_sensor(&s, &t, &geometry, &mut series);
+    let result = evaluate_sensor(&s, &EARTH_ORBIT_TARGETS, &t, &geometry, &mut series);
     let sun = &result.targets[0];
     let edges: Vec<_> = sun
         .windows
@@ -168,9 +185,8 @@ fn per_body_limit_judges_only_that_body() {
         sun_body: -Vec3::Z,
         sun_visible: true,
         nadir_body: Vec3::Z,
-        earth_radius_rad: 0.5,
-        moon_body: -Vec3::Z,
-        moon_visible: false,
+        central_radius_rad: 0.5,
+        bright: vec![moon(-Vec3::Z, false)],
     });
     let mut s = sensor("STT", Vec3::Z);
     s.exclusion_earth = Some(Qty::from_raw(1.0));
@@ -178,7 +194,7 @@ fn per_body_limit_judges_only_that_body() {
         t: t.to_vec(),
         channels: Vec::new(),
     };
-    let r = evaluate_sensor(&s, &t, &geometry, &mut series);
+    let r = evaluate_sensor(&s, &EARTH_ORBIT_TARGETS, &t, &geometry, &mut series);
     assert_eq!(r.intrusion_fraction.value(), 1.0);
     let zero = Fraction::new(0.0);
     let by_body =

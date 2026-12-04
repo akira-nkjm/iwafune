@@ -7,8 +7,13 @@ use clap::{Args, Subcommand};
 /// `fune set`
 #[derive(Debug, Args)]
 pub struct SetArgs {
-    /// Path (`RW_X.mass`, `RW_X.power.on`, `RW_X.label`, `analysis.power.dod_max`, or one field of an analysis case: `cases.<ID>.<field>`
-    /// with label, description, mode, phase, side, thermal_case, beta, orbits, sun_distance or epoch)
+    /// Path. A part: `RW_X.mass` (attribute), `RW_X.power.on` (the cell of a per-state attribute), `RW_X.label` (field).
+    /// A setting: `conditions.…`, `analysis.power.dod_max`, `budget.…`. One field of a record: `<COLLECTION>.<ID>.<field>` where the collection is one of
+    /// `cases` (label, description, mode, phase, side, thermal_case, beta, orbits, sun_distance, epoch),
+    /// `maneuvers`, `requirements` (nested fields as `constraint.value`), `harness`, `sources` or
+    /// `phases` (label, order, start, end, duration, modes, configuration; e.g. `phases.COMMISSIONING.duration`).
+    /// A part or group with the same ID as a collection wins, so `harness.power.on` is then a part path.
+    /// A wrong field name is rejected with the list of fields the collection has
     pub path: String,
     /// Value (e.g. `"620 g"`, `"-20 .. 60 degC"`, `"0 0 1"`). A list setting (`analysis.thermal.nodes.<NODE>`, `analysis.comm.stations`)
     /// takes comma-separated words (`"BAT_A, BAT_B"`) or a TOML array of strings (`'["BAT_A", "BAT_B"]'`)
@@ -63,7 +68,7 @@ pub enum PartCmd {
         #[arg(long)]
         kind: Option<String>,
         /// Subsystem, group or assembly to place it in; directly under parts/ if omitted.
-        /// `aocs/RW` puts it in the group RW under aocs (the group is created if it does not exist)
+        /// `aocs/RW` puts it in the group RW under aocs. Every level that does not exist is created (a first level that is not a subsystem or group becomes a new top-level group, as with `--group <NAME>`)
         #[arg(long)]
         group: Option<String>,
         #[arg(long)]
@@ -83,7 +88,7 @@ pub enum PartCmd {
         edit: EditOpts,
     },
     /// Move a part to another subsystem, group or assembly (`--root` for directly under parts/).
-    /// `aocs/RW` moves it into the group RW under aocs, creating the group if needed; moving the last part out removes the empty group
+    /// `aocs/RW` moves it into the group RW under aocs, creating every missing level if needed; moving the last part out removes the empty group
     /// (move parts back to the subsystem with `fune part mv <id> aocs`)
     Mv {
         id: String,
@@ -112,6 +117,68 @@ pub enum PartCmd {
     Place(PlaceArgs),
     /// Write or remove a mount point (where other parts attach)
     Point(super::records::PointArgs),
+    /// Give the part a one-axis joint (a rotation over its written pose, e.g. a solar paddle drive) or remove it
+    Joint(JointArgs),
+    /// Set or remove the fastener count and allowables for an existing mount
+    MountLoad(MountLoadArgs),
+}
+
+/// `fune part joint`
+#[derive(Debug, Args)]
+pub struct JointArgs {
+    pub id: String,
+    /// Rotation axis in the part's own frame, through the origin of the part's pose (e.g. `"0 1 0"`)
+    #[arg(long, allow_hyphen_values = true, required_unless_present = "rm")]
+    pub axis: Option<String>,
+    /// Law that gives the angle: `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`)
+    #[arg(long, required_unless_present = "rm")]
+    pub law: Option<String>,
+    /// Part-frame direction to turn toward the Sun (e.g. `"1 0 0"`; required by `sun_tracking`)
+    #[arg(long, allow_hyphen_values = true)]
+    pub track: Option<String>,
+    /// Fixed angle (e.g. `"30 deg"`; for `fixed`, default 0). A right-handed rotation about the axis from the written pose
+    #[arg(long, allow_hyphen_values = true)]
+    pub angle: Option<String>,
+    /// Travel limits (e.g. `"-180 .. 180 deg"`); without it the joint turns freely
+    #[arg(long, allow_hyphen_values = true)]
+    pub range: Option<String>,
+    /// Remove the joint
+    #[arg(long, conflicts_with_all = ["axis", "law", "track", "angle", "range"])]
+    pub rm: bool,
+    #[command(flatten)]
+    pub edit: EditOpts,
+}
+
+/// `fune part mount-load`
+#[derive(Debug, Args)]
+pub struct MountLoadArgs {
+    pub id: String,
+    /// Clear all mount load fields
+    #[arg(long)]
+    pub rm: bool,
+    /// Number of fasteners
+    #[arg(long, allow_hyphen_values = true)]
+    pub fastener_count: Option<String>,
+    /// Yield shear force per fastener
+    #[arg(long, allow_hyphen_values = true)]
+    pub allowable_shear: Option<String>,
+    /// Yield tension force per fastener
+    #[arg(long, allow_hyphen_values = true)]
+    pub allowable_tension: Option<String>,
+    /// Yield bending moment for the connection
+    #[arg(long, allow_hyphen_values = true)]
+    pub allowable_moment: Option<String>,
+    /// Ultimate shear force per fastener
+    #[arg(long, allow_hyphen_values = true)]
+    pub ultimate_shear: Option<String>,
+    /// Ultimate tension force per fastener
+    #[arg(long, allow_hyphen_values = true)]
+    pub ultimate_tension: Option<String>,
+    /// Ultimate bending moment for the connection
+    #[arg(long, allow_hyphen_values = true)]
+    pub ultimate_moment: Option<String>,
+    #[command(flatten)]
+    pub edit: EditOpts,
 }
 
 /// `fune part place`
@@ -138,8 +205,10 @@ pub struct PlaceArgs {
     /// Written to the file as a quaternion. Cannot be combined with `--orientation`
     #[arg(long, allow_hyphen_values = true, conflicts_with = "orientation")]
     pub rotation: Option<String>,
-    /// Position in vehicle coordinates (e.g. `"30 0 -100 mm"`); the mount target and point stay as they are, and the result is written as a relative position and attitude (for a root, as its own position and attitude)
-    #[arg(long, allow_hyphen_values = true, conflicts_with_all = ["on", "point", "root", "position", "orientation", "rotation"])]
+    /// Position in vehicle coordinates (e.g. `"30 0 -100 mm"`); the result is written as a relative position and attitude (for a root, as its own position and attitude).
+    /// The mount stays as it is, unless `--on` (and `--point`) is given too: then the part is re-mounted first and the position is read in vehicle coordinates
+    /// with the new mount (the same files as `fune part place <ID> --on <PART>` followed by `fune part place <ID> --body-pos …`; the attitude stays as the mount gives it unless `--body-rot` is given)
+    #[arg(long, allow_hyphen_values = true, conflicts_with_all = ["root", "position", "orientation", "rotation"])]
     pub body_pos: Option<String>,
     /// Attitude in vehicle coordinates (part to vehicle, `"w x y z"`); use with `--body-pos`
     #[arg(long, allow_hyphen_values = true, requires = "body_pos")]
@@ -186,15 +255,23 @@ pub enum ModeCmd {
         #[command(flatten)]
         opts: ModeViewOpts,
     },
-    /// Add a mode (`--from` copies the table of another mode)
+    /// Add a mode (`--from` copies the table of another mode, `--fill` fills it with one state)
+    ///
+    /// Without `--from` or `--fill` the new mode has no state for any part. A part without a state in a mode is not counted
+    /// (it is not treated as 0 W) and each one is reported as a warning; set them with `fune mode set <MODE> <PART> <STATE>`.
     Add {
         id: String,
         #[arg(long)]
         label: Option<String>,
         #[arg(long)]
         description: Option<String>,
+        /// Copy the table (states, longest duration and timing) of this mode
         #[arg(long)]
         from: Option<String>,
+        /// Give every part whose kind has this state (e.g. `off`) that state in the new mode; parts whose kind lacks it stay unspecified
+        /// and are reported. Cannot be combined with `--from`
+        #[arg(long, conflicts_with = "from")]
+        fill: Option<String>,
         #[command(flatten)]
         edit: EditOpts,
     },

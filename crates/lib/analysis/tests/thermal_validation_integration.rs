@@ -34,7 +34,7 @@ fn max_abs_diff(a: &[f64], b: &[f64]) -> f64 {
 
 /// 2 節点（0.5 kg と 5 g、熱容量が 100 倍違う）を許容誤差の組 `ladder` で走らせ、許容を半分にしたときの変化・
 /// 厳しい許容（1e-14）の結果との差・刻みの数を調べる。`slack` は許容の大きさに対する許す倍率。
-fn convergence(shadow: ShadowModel, slack: f64) -> (Vec<f64>, Vec<u32>) {
+fn convergence(shadow: ShadowModel, step: f64, slack: f64) -> (Vec<f64>, Vec<u32>) {
     let build = || {
         let mut net = network(
             vec![al_node("big", 0.5), al_node("small", 0.005)],
@@ -52,7 +52,7 @@ fn convergence(shadow: ShadowModel, slack: f64) -> (Vec<f64>, Vec<u32>) {
     };
     let period = timeline(1.0, 30.0, 0.0).orbit().cycle().length_s();
     let run = |rel: f64, abs: f64| {
-        let mut tl = timeline(2.0 * period, 30.0, 0.0);
+        let mut tl = timeline(2.0 * period, step, 0.0);
         tl.shadow = shadow;
         let out =
             transient_with_tolerance(build(), tl, env(SOLAR, 0.0), uniform(290.0), (rel, abs));
@@ -98,7 +98,7 @@ fn convergence(shadow: ShadowModel, slack: f64) -> (Vec<f64>, Vec<u32>) {
 /// 許容を厳しくしても刻みは減らない（費用の報告が使える）。
 #[test]
 fn halving_the_tolerance_changes_the_result_by_less_than_the_tolerance() {
-    let (errors, steps) = convergence(ShadowModel::Cylindrical, 1.0);
+    let (errors, steps) = convergence(ShadowModel::Cylindrical, 30.0, 1.0);
     assert!(errors.iter().all(|e| *e < 1e-9), "{errors:?}");
     assert!(steps.windows(2).all(|w| w[1] >= w[0]), "{steps:?}");
 }
@@ -107,7 +107,9 @@ fn halving_the_tolerance_changes_the_result_by_less_than_the_tolerance() {
 /// 区間の端でそこを分けても、刻みの誤差推定が許容の数倍まで見逃す。許容の 3 倍の中に入ることを確かめる。
 #[test]
 fn conical_shadow_converges_within_a_few_tolerances() {
-    let (errors, _) = convergence(ShadowModel::Conical, 3.0);
+    // 半影付近は時系列が細分するため、基本格子を半周にして長い区間で適応刻みを検証する。
+    let period = timeline(1.0, 30.0, 0.0).orbit().cycle().length_s();
+    let (errors, _) = convergence(ShadowModel::Conical, period / 2.0, 3.0);
     assert!(errors[4] < errors[0] / 10.0, "{errors:?}");
 }
 
@@ -140,7 +142,20 @@ fn temperature_stops_rising_at_the_analytic_eclipse_entry_and_exit() {
     let mut tl = timeline(6900.0, step, 0.0);
     tl.shadow = ShadowModel::Cylindrical;
     let out = transient(net, tl.clone(), env(SOLAR, 0.0), vec![], uniform(290.0));
-    let (t, v) = (&out.series.t, values(&out.series, "n"));
+    // 基本格子の温度だけで区間を調べ、足した境界時刻を手計算に使わない。
+    let t = tl.sampling.times().unwrap();
+    let temperatures = values(&out.series, "n");
+    let v: Vec<_> = t
+        .iter()
+        .map(|time| {
+            let k = out
+                .series
+                .t
+                .binary_search_by(|x| x.total_cmp(time))
+                .unwrap();
+            temperatures[k]
+        })
+        .collect();
     let rate = alpha * SOLAR * a / c;
     let full = rate * step;
     // 蝕に入るサンプルの間隔: 温度変化が満額より小さくなった最初と、そのあと再び動き始めた最初

@@ -31,13 +31,14 @@ flowchart LR
 
 Panel normals are given in the frame of their part and rotated into the spacecraft body frame by the selected configuration. An attitude law gives the rotation from the body frame to the inertial frame (ECI) at each sample. The Sun direction in the body frame, $\hat{\mathbf s}$, is the inertial Sun direction rotated back by it.
 
-The laws are read from `analysis.aocs.law.<mode>`, and a phase's `[law.<mode>]` replaces the design entry for that mode. Three kinds exist.
+The laws are read from `analysis.aocs.law.<mode>`, and a phase's `[law.<mode>]` replaces the design entry for that mode. Four kinds exist.
 
 - `sun_pointing` aligns the body axis `axis` with the Sun and the secondary axis `secondary` with the orbit normal (the velocity direction if the two are nearly parallel).
 - `nadir_pointing` aligns `axis` with the direction to the central body and `along_track` with the velocity.
+- `body_pointing` aligns `axis` with the direction to the body `target` (for example the Earth, for a lunar orbiter) and `secondary` with the velocity.
 - `inertial` holds a fixed quaternion `orientation`.
 
-The primary axis is aligned exactly and the secondary as closely as that allows. Without further input the primary axis is +Z, the secondary axis is +X, and the inertial quaternion is the identity. If no mode is named and the design does not hold exactly one law, the law is reported as a missing input.
+The primary axis is aligned exactly and the secondary as closely as that allows. The direction the secondary axis is brought to can be chosen with `secondary_reference` (the Sun, the orbit normal, the velocity or a body); see [AOCS: attitude laws](aocs.md#attitude-laws). Without further input the primary axis is +Z, the secondary axis is +X, and the inertial quaternion is the identity. If no mode is named and the design does not hold exactly one law, the law is reported as a missing input.
 
 ### Beta angle
 
@@ -51,7 +52,7 @@ An analysis case can set `beta`. The right ascension of the ascending node is th
 
 ### Orbit sampling
 
-The time-series analyses sample the orbit at $0,\Delta t,2\Delta t,\dots$ up to the span, with the last sample exactly on the span end. The step is
+The time-series analyses sample the orbit on a base grid at $0,\Delta t,2\Delta t,\dots$ up to the span, with the last sample exactly on the span end. The step is
 
 ```math
 \Delta t=\max\left(30\ \mathrm{s},\ T/200\right)
@@ -62,7 +63,7 @@ where $T$ is the orbital period in s. The span is $N$ orbits: the case's `orbits
 
 ### Illumination and eclipse
 
-Each sample carries an illumination fraction $\nu$ between 0 and 1 from the shadow of the central body (see `power.orbit_generation`). A sample is sunlit when $\nu\ge0.5$ and in eclipse otherwise, in all power analyses. An eclipse window runs from its first to its last eclipse sample, so $n$ samples last $(n-1)\,\Delta t$, and reported eclipse lengths can be short by up to one step.
+The illumination fraction $\nu$ is the smaller of the fractions from the central body and its parent. Power treats $\nu\ge0.5$ as sunlight. The timeline adds geometrically located umbra and penumbra contacts, penumbra quadrature points and samples on both sides of $\nu=0.5$ to the base grid. A short umbra also gets an interior sample. Eclipse windows use the samples just inside the contacts, and averages and energy integrals use the elapsed time between samples.
 
 ### Orbit averages
 
@@ -92,7 +93,7 @@ What does each mode draw on average, in sunlight and in eclipse, and what is the
 | Power of one unit in a state | $p_{is}$ | W | Part attribute `power`, per state | required for states with a positive share |
 | Time share of a state | $f_{is}$ | 1 | `modes/<ID>.toml`: `state`, `duty`, optional `[eclipse]` | base state takes the rest |
 | Units in a state | $n_{is}$ | 1 | Part `count`, `redundancy`; mode `active`, `spare_state` | `count` 1, all active |
-| Growth margin | $g_i$ | 1 | Part `maturity` in `budget/policy.toml` `[growth]` | 0 |
+| Growth margin | $g_i$ | 1 (shown as %) | Part `maturity` in `budget/policy.toml` `[growth]` | 0 |
 
 The typed input also has `default_growth_margin` (0), used when a part carries no margin.
 
@@ -175,11 +176,12 @@ How much power does each solar panel deliver to the bus while the spacecraft is 
 |---|---|---|---|---|
 | Panel area | $A_i$ | m² | `solar_panel` `area` times `count` | required |
 | Panel normal | $\hat{\mathbf n}_i$ | 1 | `normal` (part frame), rotated to the body | required |
-| Cell efficiency, packing, EOL factor | $\eta_i,k_i,\ell_i$ | 1 | `cell_efficiency`, `packing_factor`, `eol_factor` | required, 1, 1 |
-| Conversion to the bus | $\eta_\mathrm{bus}$ | 1 | `analysis.power.conversion_efficiency` | 1 |
+| Cell efficiency, packing, EOL factor | $\eta_i,k_i,\ell_i$ | 1 (shown as %) | `cell_efficiency`, `packing_factor`, `eol_factor` | required, 1, 1 |
+| Conversion to the bus | $\eta_\mathrm{bus}$ | 1 (shown as %) | `analysis.power.conversion_efficiency` | 1 |
 | Irradiance | $S$ | W/m² | Solar constant scaled by each sample's Sun distance | 1361 at 1 au if unknown |
 | Sun direction | $\hat{\mathbf s}$ | 1 | Orbit and attitude law of each mode, in the body frame | required |
 | Part boxes | — | m | Part `size`, placed by the configuration | shadowing on when boxes exist |
+| Joint of a panel | $\mathbf a,\mathbf t,\theta$ | 1, rad | `[joint]` on the panel's part or an ancestor in its mount chain, axis and direction in the body frame of the configuration in effect ([model.md §7.12](../model.md)) | none: the panel does not move |
 
 `analysis.power.shadowing = false` switches shadowing off. The typed input accepts a fixed `solar_flux` or a single body-frame Sun direction instead of an orbit.
 
@@ -207,6 +209,18 @@ f_{\mathrm{lit},i}=1-\frac{A_\mathrm{dark}}{A_\mathrm{face}}
 
 Only the part of a box that rises more than $10^{-4}$ m above the face plane shades. Boxes flush with the face and the panel's own box do not, and a part mounted on the face shades the area under it. The cell face is the panel's own box face whose normal matches the written one (cosine at least 0.999). A face that matches no box is unshaded and listed in `shadowing.unshadowed`.
 
+**Joint (moving panels).** A panel whose part, or an ancestor in its mount chain, has a `[joint]` turns about the joint axis. The normal at each sample is the written one rotated by the joint angle $\theta$, a right-handed rotation about the unit axis $\mathbf a$ (body frame), and the Sun direction of the same sample sets $\theta$. For a `sun_tracking` joint with the direction $\mathbf t$ to turn toward the Sun, project both onto the plane perpendicular to the axis, $\mathbf t_\perp=\mathbf t-(\mathbf t\cdot\mathbf a)\mathbf a$ and $\mathbf s_\perp=\hat{\mathbf s}-(\hat{\mathbf s}\cdot\mathbf a)\mathbf a$:
+
+```math
+\theta=\operatorname{atan2}\!\big(\mathbf a\cdot(\mathbf t_\perp\times\mathbf s_\perp),\ \mathbf t_\perp\cdot\mathbf s_\perp\big),\qquad
+\hat{\mathbf n}_i(t)=R(\mathbf a,\theta)\,\hat{\mathbf n}_{i,0}
+\tag{6a}
+```
+
+With the travel limits `range`, $\theta$ is the angle inside $[\theta_{\min},\theta_{\max}]$ nearest to this ideal one, measured with wrap-around (an equivalent angle a full turn away is used if it lies inside; otherwise the nearer end, the lower end on a tie). If the Sun is along the axis ($\mathbf s_\perp$ or $\mathbf t_\perp$ shorter than $10^{-9}$ for unit vectors) the angle is undefined: the previous sample's angle is held, and the first sample holds 0 (inside the range). The angle follows the geometry in eclipse too. A `fixed` joint has $\theta$ = `angle`. The $\hat{\mathbf n}_i$ of (6) is this moved normal. With a tracking panel, what remains of the incidence is the Sun's angle out of the plane of rotation $\varepsilon$, so $\cos\theta_i=\cos\varepsilon=\sqrt{1-(\hat{\mathbf s}\cdot\mathbf a)^2}$ when $\mathbf t$ is the panel normal.
+
+**Shadows with a joint.** The jointed part and everything mounted on it rotate about the axis through that part's origin in the effective configuration. The same angle state drives incidence and shadows. Both the receiving cell faces and the opaque boxes move, so the body can shade a moving panel and the panel can shade cells on the body. Fixed joints use the written angle exactly. For tracking, the shadow geometry uses the nearest 5° grid point, clipped to the travel limits, with no interpolation. Prepared geometry is cached by the resulting joint angles for the run. Incidence still uses the unrounded angle.
+
 **Panel power.** On the bus, in W, with $\ell_i=1$ at BOL and $\nu=1$ here (grazing light and back faces give $f_\mathrm{lit}=0$):
 
 ```math
@@ -220,12 +234,15 @@ P_i=S\,A_i\,\eta_i\,k_i\,\ell_i\,\eta_\mathrm{bus}\;\max\left(0,\cos\theta_i\rig
 |---|---|---|
 | `cases[].bol`, `eol` | W | Mean sunlit power of the array, BOL and EOL |
 | `cases[].eol_min`, `eol_max` | W | Smallest and largest sampled sunlit EOL power |
-| `cases[].panels[]` | W, rad | Per panel: BOL and EOL mean power, `mean_sun_angle` |
+| `cases[].panels[]` | W, rad | Per panel: BOL and EOL mean power, `mean_sun_angle` (to the moved normal for a panel with a joint) |
+| `joint_angles[]` | rad | Per case (`case`) and jointed part (`joint_angles[]`): smallest and largest joint angle over the sunlit samples used. Absent without a joint |
 | Other outputs | — | `sunlit_samples` and the `shadowing` statistics (lit fraction per panel, casting parts) |
 
 ### Checks and verdicts
 
-No criterion is applied. A zero panel normal, a duplicated panel ID, an efficiency or factor outside 0 to 1, or a negative area is an input error.
+No criterion is applied. A zero panel normal, a duplicated panel ID, an efficiency or factor outside 0 to 1, or a negative area is an input error, and so is a joint with a zero axis, a zero or missing `track`, a range with `min >= max`, or a fixed angle outside the range.
+
+With a joint in the power input, `checks` carries the informational `joint_pose` note. It describes how the power analysis uses the joint (solar incidence and shadows between parts follow the joint angle) and which calculations use the written pose (thermal covered faces and the like; the thermal external inputs follow the joint too, see [Thermal](thermal.md)); the attitude analyses take the worst case over the joint range instead (see [aocs.md](aocs.md)). `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` carry the same note.
 
 ### Worked example
 
@@ -237,18 +254,22 @@ The demo case `NOMINAL` points +X at the Sun. The orbit epoch is 2027-04-01 ($d=
 | `CELL_MOD_1` ($A=0.01509$ m², $k=1$, $\cos\theta=1$): $1363.63\times0.01509\times0.295\times0.9$ | (6) | 5.4632 W BOL (program 5.463227), 4.8076 W EOL |
 | `SP_PX` lit fraction ($A=0.0827$ m², $k=0.73$; sensor box 0.03 m × 0.03 m; face $0.226\times0.366=0.082716$ m²) | (5) | $1-0.0009/0.082716=0.989119$ |
 | `SP_PX` power: $1363.63\times0.0827\times0.295\times0.73\times0.9\times0.989119$ | (6) | 21.619 W (program 21.619074) |
-| Array: four modules and `SP_PX` | (6) | 43.471982 W BOL, 38.255344 W EOL (sampled EOL 38.2521 to 38.2572 W) |
-| Nadir-pointing laws (`MISSION`, `DOWNLINK`), mean sunlit BOL | (6) | 19.29 W (Sun direction turns in the body frame) |
+| Array: four modules and `SP_PX` | (6) | 43.471975 W BOL, 38.255338 W EOL (sampled EOL 38.2520 to 38.2572 W) |
+| Nadir-pointing laws (`MISSION`, `DOWNLINK`), mean sunlit BOL | (6) | 19.30 W (Sun direction turns in the body frame) |
 
 ### Limits
 
 - Shading scales the power linearly with the lit area. There are no partial-cell effects, bypass diodes, mismatch, reflected light or temperature dependence.
 - The Sun is a point, so part shadows have no penumbra.
 - A nearly grazing Sun is sensitive to the 0.999 face match and the $10^{-4}$ m tolerance.
+- **Joints.** Each solar surface or shadow box supports one joint along its mount chain. A longer chain of joints is reported as a missing input. The joint law assumes instantaneous motion and omits drive power. For older typed inputs that omit `motion`, the affected boxes use their supplied poses. The thermal external inputs follow the joint too (see [Thermal](thermal.md)); thermal covered and facing faces, cone clearance, interference, RCS unloading and the headline mass properties keep the written pose. The mass properties add the envelope over the joint range (see `structure.mass_properties`), and the slew time and the disturbance torques of the AOCS analyses take the worst case over that range (see `docs/analyses/aocs.md`).
+- **Quantisation error.** The shadow pose of each tracking joint (the thermal direct-solar shadows use the same step) differs from the exact one by at most 2.5°. For a fixed receiving face and a caster which stays entirely on the source side of the face, a corner at radius $R$ moves by at most $2R\sin(1.25°)$. Projection along the rays can stretch that displacement by at most $1/|\hat{\mathbf n}\cdot\hat{\mathbf s}|$. For a strip with one moving edge across a cell of width $w$, the resulting fraction error is at most the projected displacement divided by $w$. For a strip with both edges moving, sum the two edge displacements. For a moving receiver, work in its local frame. If caster vertices move by at most $D$, the unit Sun vector changes by at most $E$, the maximum caster height is $H$, and both incidence cosines are at least $\mu>0$, each projected vertex moves by at most $D/\mu+HE(1/\mu+1/\mu^2)$. This follows by writing the ray projection as the in-plane position minus $h\,\mathbf s_\parallel/s_n$ at height $h$. A receiver rotation adds its chord displacement to $D$ and changes the Sun vector by at most $2\sin(1.25°)$. If the projected hull moves by at most $d$, the area belonging to only one of the two hulls is bounded by the sum of their exterior strips of width $d$, $(L+L')d+2\pi d^2$, where $L$ and $L'$ are their perimeters. Sum that bound over casters and divide by the receiving area to bound the fraction error. Near grazing incidence or when contact or the source-side classification changes, the fraction can change by up to 1.
+
+A flat panel that turns about an axis perpendicular to overhead sunlight casts a strip on the fixed body cell. A 0.5 m plate width rotated into the projection shades half of a 1 m cell.
 
 ### Verification and source
 
-`solar.rs` tests one square metre at normal incidence (1 m² × 0.3 × 1361 W/m² = 408.3 W, EOL 326.64 W) and the cosine law at 60°. Sources: [solar_sunlit.rs](../../crates/lib/analysis/src/power/solar_sunlit.rs), [solar.rs](../../crates/lib/analysis/src/power/solar.rs) (panel model).
+`solar/shading_tests.rs` checks the strip, a cell moving out of full body shadow, and the edge-displacement bound against exact evaluation at angles between grid points. `solar.rs` tests one square metre at normal incidence (1 m² × 0.3 × 1361 W/m² = 408.3 W, EOL 326.64 W) and the cosine law at 60°. Sources: [solar_sunlit.rs](../../crates/lib/analysis/src/power/solar_sunlit.rs), [solar.rs](../../crates/lib/analysis/src/power/solar.rs) (panel model).
 
 ## power.orbit_generation — Orbital power generation
 
@@ -276,7 +297,7 @@ How much power does the array deliver over an orbit, including eclipse and parti
 
 ### Equations
 
-The central body blocks sunlight. From the spacecraft the Sun is a disk of angular radius $a$ and the body a disk of angular radius $b$, and the illumination fraction $\nu$ is the part of the Sun disk the body does not cover. This conical model is the default and resolves the penumbra. The typed input also offers a cylindrical shadow ($\nu=0$ inside, 1 outside); the design data always uses the conical one. If the trajectory defines another shadow-casting body, $\nu$ is the smaller of the two factors, and a Sun-centred orbit has no shadow. $\nu$ multiplies the incidence in (6), and the part-shadow fraction $f_\mathrm{lit}$ multiplies it again.
+The central body blocks sunlight. From the spacecraft the Sun is a disk of angular radius $a$ and the body a disk of angular radius $b$, and the illumination fraction $\nu$ is the part of the Sun disk the body does not cover. This conical model is the default and resolves the penumbra. The typed input also offers a cylindrical shadow ($\nu=0$ inside, 1 outside); the design data always uses the conical one. If the trajectory defines another shadow-casting body, $\nu$ is the smaller of the two factors (for an orbit about a moon this is the moon's parent, so a Moon orbiter loses the Sun to the Earth during a lunar eclipse, for hours; set a case `epoch` inside the eclipse to see it, and `orbit.eclipse_season` lists the eclipses), and a Sun-centred orbit has no shadow. $\nu$ multiplies the incidence in (6), and the part-shadow fraction $f_\mathrm{lit}$ multiplies it again.
 
 ![Apparent disks and illumination fraction](../assets/figures/power-eclipse-disks.svg)
 
@@ -308,7 +329,7 @@ A_\cap=a^{2}\arccos\frac{c^{2}+a^{2}-b^{2}}{2ca}+b^{2}\arccos\frac{c^{2}+b^{2}-a
 \tag{9}
 ```
 
-**Orbit average.** The array power is $P_\mathrm{gen}(t)=\sum_i P_i(t)$, sampled with step (1) for BOL and EOL. The orbit average $\bar P$ follows the common ground. With $T$ the period (or the span of an orbit that does not repeat), and $m=1$ for sunlit samples and 0 otherwise,
+**Orbit average.** The array power is $P_\mathrm{gen}(t)=\sum_i P_i(t)$, evaluated on the contact-refined grid for BOL and EOL. The orbit average $\bar P$ follows the common ground. With $T$ the period (or the span of an orbit that does not repeat), and $m=1$ for sunlit samples and 0 otherwise,
 
 ```math
 E_\mathrm{orbit}=\bar P\,T,\qquad
@@ -330,10 +351,12 @@ The peak is $\max_t P_\mathrm{gen}$ over all samples. Eclipse windows come from 
 | `panels[]` | W, 1 | Orbit average and share per panel |
 | `series` | s, W, 1 | `generation`, `sunlit`, and one `panel:<id>` channel per panel |
 | `shadowing` | 1 | Lit-fraction statistics of the panels, when part shadows were applied |
+| `joint_angles[]`, series `joint:<part>` | rad | Smallest and largest joint angle over all samples, and its time series, for each jointed part. Absent without a joint |
+| `condition` | —, rad | The date (the orbit's epoch) and the beta angle the series was computed for, and whether the case imposed the beta angle (`beta_imposed`) |
 
 ### Checks and verdicts
 
-No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span.
+No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span. With a jointed panel, `checks` carries `joint_pose` (see `power.solar_sunlit`). `checks` always carries the information `condition`, which says the date and beta angle the numbers belong to: a run without a case uses the orbit's epoch and the beta angle of the orbit on that date, and a case with a beta angle uses that one. The season (other dates, other beta angles) is not scanned here; `power.sizing` does that.
 
 ### Worked example
 
@@ -342,16 +365,20 @@ The default demo case has $\beta=60°$, 15 orbits and step 30 s, with nadir poin
 | Quantity | Equation | Value |
 |---|---|---|
 | Cylindrical eclipse fraction: $\arccos(2.7052\times10^{6}/3.4641\times10^{6})/\pi$, with $\sqrt{h^2+2R_Eh}=2.7052\times10^{6}$ m and $a\cos\beta=3.4641\times10^{6}$ m | — | $\arccos(0.78095)/\pi=0.21474$, so $0.21474\times5738.99=1232$ s |
-| Longest sampled eclipse | (8) | 1230 s (42 eclipse samples at 30 s), within one step of 1232 s |
-| Orbit average | (10) | 27.0523186 W EOL, 30.7413 W BOL (ratio 0.88, the common EOL factor) |
-| $E_\mathrm{orbit}=27.0523186\times5738.992815$ | (10) | 155 253.06 J (equals `energy_per_orbit`) |
-| Sunlit fraction, sunlit mean, peak | (10) | 0.78428, 34.449 W, 36.853 W |
+| Longest sampled eclipse | (8) | 1240.04 s at the conical shadow’s 0.5 illumination threshold. The cylindrical estimate holds the Sun fixed. |
+| Orbit average | (10) | 27.0532418 W EOL, 30.7423 W BOL (ratio 0.88, the common EOL factor) |
+| $E_\mathrm{orbit}=27.0532418\times5738.992815$ | (10) | 155 258.36 J (equals `energy_per_orbit`) |
+| Sunlit fraction, sunlit mean, peak | (10) | 0.78441, 34.448 W, 36.853 W |
+
+**Tracked paddle (hand calculation of the joint test).** A nadir-pointing spacecraft (+Z at nadir, +X along the velocity) in a circular orbit has +Y along the orbit normal, and the Sun's body-frame component along Y is constant over an orbit, $\hat{\mathbf s}\cdot\hat{\mathbf y}=-\sin\beta$; the rest turns once per orbit in the orbit plane. A panel facing the zenith ($-Z$) on a `sun_tracking` joint with axis $+Y$ and `track` $-Z$ turns its normal onto the in-plane component of the Sun, so in sunlight $\cos\theta_i=\cos\beta$ at every sample (6a). At $\beta=0$ the sunlit average is $\Phi A\eta=1361\times1\times0.3=408.3$ W (program 408.29999980 W: over the two orbits of the test the Sun stays within $0.0031°$ of the plane, which lowers the value by $\cos0.0031°$); at $\beta=30°$ it is $408.3\cos30°=353.6$ W (checked sample by sample against $\sqrt{1-(\hat{\mathbf s}\cdot\hat{\mathbf y})^2}$). The same panel fixed on the zenith has $\cos\theta=\max(0,\cos\psi)$, with $\psi$ the angle between the zenith and the Sun, which is in the orbit plane at $\beta=0$. The cylindrical shadow has half-width $\varepsilon=\arcsin(R_E/r)$ centred on $\psi=\pi$, so the sunlit arc is $|\psi|<\pi-\varepsilon$, and $\int_{-\pi/2}^{\pi/2}\cos\psi\,d\psi=2$ gives the sunlit average $\Phi A\eta/(\pi-\varepsilon)=408.3/(\pi-1.18715)=208.9$ W (the test compares the trapezoidal time mean with this value). Tracking is worth $\pi-\varepsilon=1.954$ times the fixed panel here.
 
 ### Limits
 
-- Eclipse boundaries and the peak are sampled, so they depend on the step.
-- There is no atmosphere, no albedo input and no Earth shine on the panels.
+- Eclipse contacts are refined geometrically. The sampled generation peak and the resolution of attitude changes still depend on sample spacing.
+- There is no atmosphere, no albedo input and no Earth shine on the panels. The size of what is left out, for the 550 km orbit of the demo ($F_{\mathrm{body}}=0.8475$ for a nadir-facing face, albedo 0.30, $\beta=0°$): a face looking at the Earth would receive $1361\cdot0.30\cdot0.8475=346$ W/m² at the sub-solar point (25 % of the direct flux) and about 110 W/m² averaged over the orbit (8 % of 1361 W/m²), but only the visible light that the cells convert counts, and such a face is a back side or a body-mounted cell. A panel that points at the Sun gets almost none: its view of the Earth only opens when the Sun is more than about 23° from the sub-satellite point, with a small view factor, and the orbit mean is about 3.5 W/m² (0.26 % of 1361 W/m²; 5.6 W/m² averaged over the sunlit part, at most 18 W/m²). For tracked or sun-pointing arrays the gain is a fraction of a percent, and it grows only for fixed, Earth-facing cells.
+- An optional albedo term would need the central body's albedo and the same view factor and Sun-angle rule as the thermal analyses (`body_view_factor` in `sat_astro::illumination` and the cosine of the sub-satellite Sun angle), the spectral response of the cells to reflected light (the Earth's spectrum is redder than the Sun's), and the cell-side incidence for a two-sided or body-mounted panel. The albedo itself is an input of the thermal condition (`analysis.thermal.case.<id>.albedo`), so the power analyses would need either to read that value or to have their own input; this is left to a separate change, and the power results do not include it.
 - When the span is shorter than one orbit, `energy_per_orbit` extrapolates the mean of the span to one period.
+- Joints: see the limits of `power.solar_sunlit`. The joint angle is reported over all samples, including eclipse.
 
 ### Verification and source
 
@@ -376,8 +403,8 @@ Does the battery stay within its allowed depth of discharge (DoD), and does each
 |---|---|---|---|---|
 | Generation, load | $P_\mathrm{gen},P_\mathrm{load}$ | W | `power.orbit_generation` (EOL) for the mode's law; `power.mode_load` (sunlit, eclipse) with growth | as there |
 | Capacity, voltage | $C,V$ | J, V | `battery` `capacity` times `count` (parts add), `voltage` | required |
-| Efficiencies, initial state of charge | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1 | `charge_efficiency`, `discharge_efficiency`, `analysis.power.initial_soc` | 1 |
-| Allowed DoD | $D_\mathrm{lim}$ | 1 | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
+| Efficiencies, initial state of charge | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1 (shown as %) | `charge_efficiency`, `discharge_efficiency`, `analysis.power.initial_soc` | 1 |
+| Allowed DoD | $D_\mathrm{lim}$ | 1 (shown as %) | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
 | Charge power limit | $P_\mathrm{lim}$ | W | Typed input `max_charge_power` | no limit |
 
 Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default).
@@ -428,6 +455,8 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `cases[]`, `sequence`, `by_max_duration` | — | Continuous, sequence and duration-limited evaluations |
 | `min_soc`, `final_soc`, `max_dod`, `max_eclipse_dod` | 1 | Lowest and final state of charge, $D_\mathrm{max}$, largest SOC drop in one eclipse |
 | `energy_margin_per_orbit` | J | $M$ |
+| `joint_angles[]`, series `joint:<part>` | rad | For a jointed panel: the joint angle range over the samples of the `timeline.attitude` law, and its series (also in each case's series). Absent without a joint |
+| `condition` | —, rad | The date (the orbit's epoch) and the beta angle the balance was computed for, and whether the case imposed the beta angle (`beta_imposed`) |
 | Other outputs | — | Orbit averages (`orbit_average_generation`, `orbit_average_load`, `orbit_average_balance`), peak charge and discharge power and current, `orbits[]`, and `series` (`generation`, `load`, `soc`, `charge_power`, `discharge_power`, `shunt_power`) |
 
 ### Checks and verdicts
@@ -438,27 +467,28 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `energy_balance` | $M$ in J | $M<0$ | no complete orbit in the span |
 | `depleted` | — | battery empty with negative net power at a sample | — |
 
-The warnings `battery_mismatch`, `sequence_anchor` and `timing` can also appear.
+The warnings `battery_mismatch`, `sequence_anchor` and `timing` can also appear. The information `condition` is always present: it names the date and beta angle of the run (the orbit's epoch and the orbit's beta angle when no case is chosen, or the case's beta angle), because one date and one beta angle are evaluated and the season is not scanned. `power.sizing` evaluates several season days.
 
 ### Worked example
 
-The demo battery has $C=162\,000$ J, $s_0=0.90$, $\eta_\mathrm{ch}=0.95$, $\eta_\mathrm{dis}=0.97$ and $D_\mathrm{lim}=0.30$. The first 900 s of the unmodified orbit are an eclipse and later eclipses last 2040 s to 2070 s. `NOMINAL` loads 8.58985 W in sunlight and eclipse and generates 38.253 W in sunlight.
+The demo battery has $C=162\,000$ J, $s_0=0.90$, $\eta_\mathrm{ch}=0.95$, $\eta_\mathrm{dis}=0.97$ and $D_\mathrm{lim}=0.30$. The first 918.37 s of the unmodified orbit are in eclipse. The longest eclipse is 2080.94 s. `NOMINAL` loads 8.58985 W in sunlight and eclipse and generates 38.253 W in sunlight.
 
 | Quantity | Equation | Value |
 |---|---|---|
-| Eclipse step $\Delta E=-8.58985\times30/0.97$; sunlit step $0.95\times(38.2533-8.58985)\times30$ | (11) | $-265.665$ J; 845.41 J (match the printed series) |
-| Lowest state of charge after 30 eclipse steps: $E=0.90\times162\,000-30\times265.665$ | (12) | 137 830 J, so $s=0.85080$ (`min_soc` 0.8508027) |
-| $D_\mathrm{max}=1-0.8508027$ | (12) | 0.1491973, below 0.30; `dod` margin $0.30/0.1491973-1=1.0108$ |
-| Largest drop in one eclipse (2070 s): $8.58985\times2070/0.97/162\,000$ | (12) | 0.11315 (`max_eclipse_dod` 0.11312: penumbra edges deliver a little power) |
-| Energy margin per orbit (smallest of 15 orbits) | (13) | $M=84\,188.68$ J, check passes |
-| `DOWNLINK` (18.72275 W, nadir pointing), duration-limited on `NOMINAL` (`max_duration` 15 min), worst of 192 starts | (12), (13) | $\min s=0.8297695$, $D_\mathrm{max}=0.1702$, $M=75\,184.7$ J, passes |
+| Eclipse step $\Delta E=-8.58985\times30/0.97$; a 30 s sunlit interval $0.95\times(38.2533-8.58985)\times30$ | (11) | $-265.665$ J; 845.41 J (fully lit or fully dark approximation) |
+| Treating the initial eclipse as full umbra gives $E=0.90\times162\,000-8.58985\times918.37/0.97$ | (12) | $s\simeq0.84980$ (the penumbra supplies some power, so `min_soc` is 0.8499734) |
+| $D_\mathrm{max}=1-0.8499734$ | (12) | 0.1500266, below 0.30; `dod` margin $0.30/0.1500266-1=0.99965$ |
+| Largest drop in one eclipse (2080.94 s): $8.58985\times2080.94/0.97/162\,000$ | (12) | 0.11375 (`max_eclipse_dod` 0.11340: penumbra edges deliver a little power) |
+| Energy margin per orbit (smallest of 15 orbits) | (13) | $M=84\,364.14$ J, check passes |
+| `DOWNLINK` (18.72275 W, nadir pointing), duration-limited on `NOMINAL` (`max_duration` 15 min), worst start | (12), (13) | $\min s=0.8285166$, $D_\mathrm{max}=0.1715$, $M=75\,213.0$ J, passes |
 
 The continuous `DOWNLINK` trace empties the battery, so the verdict uses the duration-limited run.
 
 ### Limits
 
 - The model is a lumped energy store with no cell dynamics, temperature effect, capacity fade or converter losses beyond the constant efficiencies.
-- Eclipse entry and exit and window starts are resolved to one sample step.
+- A jointed panel's generation uses the moved normal at every sample (`power.solar_sunlit`, equation 6a), in every attitude law the balance evaluates, and the output carries `joint_pose`. Shadows use the corresponding joint pose.
+- Eclipse entry and exit use refined contacts. Duration-limited runs choose candidate starts at sample times and split integration at the start and end of the operation.
 - Duty fractions are averaged, so a short high-power burst inside a mode is not seen.
 
 ### Verification and source
@@ -469,12 +499,12 @@ The continuous `DOWNLINK` trace empties the battery, so the verdict uses the dur
 
 ### What it answers
 
-How large must the solar array and the battery be to support all operating modes at the longest eclipse of the mission? The analysis gives a closed-form estimate in the style of the SMAD textbook (Space Mission Analysis and Design) and a time-series estimate that uses the energy balance, which the verdicts prefer.
+How large must the solar array and the battery be to support all operating modes at the worst day of the mission? The analysis gives a closed-form estimate in the style of the SMAD textbook (Space Mission Analysis and Design) at the longest eclipse, and a time-series estimate that uses the energy balance on a few candidate days of the season (the longest eclipse, the extremes of the beta angle and, around a moon, the longest eclipse that involves the parent body). The array is sized by the day that needs the most area and the battery by the day that needs the most energy; the verdicts prefer the time-series estimate.
 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
-| Longest eclipse, orbit | Generation per area (14) | Required area $A_\mathrm{req}$ | `sap_margin` |
+| Season candidate days, orbit | Generation per area (14) | Required area $A_\mathrm{req}$ | `sap_margin` |
 | Loads, efficiencies | SMAD requirement (15) | Required capacity $C_\mathrm{req}$ | `battery_margin` |
 | Panels, battery, life | Time-series branch (13) | Margins (design over required) | `time_series` |
 
@@ -484,7 +514,7 @@ How large must the solar array and the battery be to support all operating modes
 |---|---|---|---|---|
 | Orbit, mission life, season step | $T$, $y$ | s, yr, s | Orbit; requirement `at_least` with `input = "mission_duration"`; `conditions.orbit.eclipse_season.step` | duration required; 1 d |
 | Panels, batteries, modes, laws | — | — | As in the preceding analyses | same rules |
-| Sunlit, eclipse, battery efficiency | $X_\mathrm{d},X_\mathrm{e},X_\mathrm{bat}$ | 1 | `analysis.power.sizing.sunlit_efficiency`, `eclipse_efficiency`, `battery_efficiency` | `conversion_efficiency` else 0.8; 0.6; first battery's discharge efficiency |
+| Sunlit, eclipse, battery efficiency | $X_\mathrm{d},X_\mathrm{e},X_\mathrm{bat}$ | 1 (shown as %) | `analysis.power.sizing.sunlit_efficiency`, `eclipse_efficiency`, `battery_efficiency` | `conversion_efficiency` else 0.8; 0.6; first battery's discharge efficiency |
 | Yearly, inherent degradation | $a_\mathrm{yr},k_\mathrm{inh}$ | 1/yr, 1 | `analysis.power.sizing.annual_degradation`, `inherent_degradation` | 0, 1 |
 | Battery strings | $N_\mathrm{bat}$ | 1 | `analysis.power.sizing.battery_strings` | 1 |
 | Sun distance | $d$ | m | `analysis.power.sizing.sun_distance` | 1 au for Earth and Moon; else the largest in the mission |
@@ -493,7 +523,7 @@ Other inputs: `analysis.power.sizing.bus_voltage` with the panel attributes `cel
 
 ### Equations
 
-The longest eclipse of the mission sets the case: `orbit.eclipse_season` measures the eclipse (umbra plus penumbra, Sun fixed over an orbit) on each sampled day. The longest gives $t_\mathrm{e}$, the date and the beta angle, and the sunlit time is $t_\mathrm{d}=T-t_\mathrm{e}$. Both branches use the grown mode loads $P_\mathrm{d}$ (sunlight) and $P_\mathrm{e}$ (eclipse). The life $y$ is the mission duration in Julian years.
+`orbit.eclipse_season` measures the eclipse (umbra plus penumbra of the central body, Sun fixed over an orbit) on each sampled day. Its longest gives the SMAD branch's $t_\mathrm{e}$ (and the sunlit time $t_\mathrm{d}=T-t_\mathrm{e}$). Both branches use the grown mode loads $P_\mathrm{d}$ (sunlight) and $P_\mathrm{e}$ (eclipse). The life $y$ is the mission duration in Julian years.
 
 **Generation per area.** With $k_\mathrm{life}=(1-a_\mathrm{yr})^{y}\,k_\mathrm{inh}$, the normal-incidence EOL panel power $P_\mathrm{ref}$ (before bus conversion, at the sizing irradiance), the panel area $A_\mathrm{des}$ and the incidence factor $k_\mathrm{inc}$ (the mode's sunlit average generation over $P_\mathrm{ref}$):
 
@@ -513,7 +543,18 @@ C_\mathrm{req}=\frac{P_\mathrm{e}t_\mathrm{e}}{D_\mathrm{lim}\,X_\mathrm{bat}}
 
 The governing modes have the largest value (`area_mode`, `capacity_mode`).
 
-**Time-series branch.** The energy balance (13) runs at the longest-eclipse date and beta angle with the attitude laws, part shadows, finite-duration operations and the sequence. Generation is scaled by the ratio of a trial area to the design area. For each operation the required area is the smallest one whose energy margin $M$ is at least 0, found by bisection with a probe battery that cannot empty, and the largest over the operations is taken. At that area the required capacity follows in closed form from the unclipped energy increments (see [series.rs](../../crates/lib/analysis/src/power/sizing/series.rs) and `required_capacity` in `battery.rs`). If this branch cannot judge, the verdict uses SMAD with a `time_series` warning.
+**Season candidate days.** A fixed panel does not generate the same on every day, and the longest eclipse is not always the worst day, so the time-series branch runs on each candidate day of the season (`EclipseSeasonOutput::candidates`, the single home of the choice). A day that fits several descriptions is one candidate with all its kinds.
+
+| Kind | Day | Why |
+|---|---|---|
+| `longest_eclipse` | Longest central-body eclipse (always the first candidate) | Most energy through the battery |
+| `beta_max`, `beta_min` | Largest and smallest signed beta angle | A body-mounted panel sees the Sun differently on the two sides of the orbit plane, so the two ends are looked at separately |
+| `beta_abs_min` | Smallest $\lvert\beta\rvert$ | The Sun is near the orbit plane (the largest $\lvert\beta\rvert$ is one of the two signed ends) |
+| `parent_eclipse` | Longest eclipse that involves the parent body (a lunar eclipse for a Moon orbiter), when `parent_shadow` finds one | It lasts hours and sets the battery |
+
+**Time-series branch.** For each candidate day, the energy balance (13) runs at that date and beta angle (the orbit's epoch and beta angle are replaced; the span, step, shadow model and the attitude laws are kept) with each mode's own attitude law (`analysis.aocs.law`), the joints, part shadows, finite-duration operations and the sequence: the same input as `power.energy_balance`, built by the same projection. Generation is scaled by the ratio of a trial area to the design area. On a sample day the required area of an operation is the smallest area whose energy margin $M$ is at least 0, found by bisection with a probe battery that cannot empty; the required area is the largest over the operations and over the sample-day candidates. At that area, each candidate's required capacity follows in closed form from the unclipped energy increments (see [series.rs](../../crates/lib/analysis/src/power/sizing/series.rs) and `required_capacity` in `battery.rs`) and the required capacity is the largest over the candidates and operations. The two can come from different days. If this branch cannot judge, the verdict uses SMAD with a `time_series` warning.
+
+The parent-body eclipse candidate does not size the array: the eclipse spans several orbits, so there is no per-orbit balance to close, and the array is sized by the other days (the recharge after the eclipse is covered by that balance). It sizes the battery only. Its time series starts one orbit before the eclipse begins (the battery is full at the start) and spans whole orbits that hold the eclipse and one orbit after it (at least the configured span), so the whole eclipse is inside the series and the deepest discharge is found. Its beta angle is that of the nearest sampled day.
 
 The cell counts are $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$ in series and $\lceil I_\mathrm{req}/(I_\mathrm{cell}\,k_\mathrm{EOL}\,k_\mathrm{life}\,k_\mathrm{inc})\rceil$ in parallel, with $I_\mathrm{req}=P_\mathrm{req}/V_\mathrm{bus}$.
 
@@ -525,6 +566,7 @@ The cell counts are $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$ in series and 
 | `design_area`, `design_capacity` | m², J | Installed sizes |
 | `sap_margin`, `battery_margin` | 1 | Design over required, minus 1 |
 | `area_mode`, `capacity_mode`, `basis` | — | Governing operations and basis (`time_series` or `smad`) |
+| `time_series.candidates[]` | m², J, s, rad | The evaluated season days: `kinds`, `epoch`, `beta`, `eclipse_length`, the `span` of the series, the day's `required_area` (absent for a day that does not size the array) and `required_capacity` with the operations that set them, and `governs_area` / `governs_capacity` for the day that sets the array and the battery. `time_series.epoch` and `beta` are the day that sets the area |
 | Other outputs | — | `smad`, `time_series`, `modes[]`, `sunlit_duration`, `eclipse_duration`, `longest`, `used`, `strings`, `shadowed` (see `fune analyze power.sizing --json`) |
 
 ### Checks and verdicts
@@ -534,33 +576,39 @@ The cell counts are $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$ in series and 
 | `sap_margin`, `battery_margin` | design over required minus 1 | negative | — |
 | `mode_checks` | the same, per mode | negative | — |
 | `time_series` | — | — | the SMAD values are used |
+| `condition` | — | — | (information) the day that sets the array and the day that sets the battery, with date, kind, eclipse duration and beta angle |
 
 Zero or more passes, and a required value of 0 passes. In the user interface the KPIs are called `Solar Cells margin` and `Battery margin`.
 
 ### Worked example
 
-The mission is one year. The longest eclipse is on 2027-05-20 at $\beta=0.2867$ rad: $t_\mathrm{e}=2100+20=2120$ s and $t_\mathrm{d}=5738.9928-2120=3618.9928$ s. The sunlit efficiency is 0.9, $X_\mathrm{e}=0.6$, $X_\mathrm{bat}=0.97$ and $D_\mathrm{lim}=0.30$. The `DOWNLINK` load is 18.72275 W in both periods.
+The mission is one year. The longest eclipse is on 2027-06-02 at $\beta=0.2817$ rad: $t_\mathrm{e}=2099.02+17.59\simeq2116.62$ s and $t_\mathrm{d}=5738.9928-2116.62=3622.3778$ s. The sunlit efficiency is 0.9, $X_\mathrm{e}=0.6$, $X_\mathrm{bat}=0.97$ and $D_\mathrm{lim}=0.30$. The `DOWNLINK` load is 18.72275 W in both periods.
 
 | Quantity | Equation | Value |
 |---|---|---|
-| $P_\mathrm{req}=\dfrac{18.72275\times2120/0.6+18.72275\times3618.9928/0.9}{3618.9928}$ | (15) | 39.083 W |
-| $C_\mathrm{req}=18.72275\times2120/(0.30\times0.97)$ | (15) | 136 399.4 J |
-| $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W (0.229414 m² is the sum of $A_ik_i$); $\rho=81.056/0.29896\times0.231778$ ($A_\mathrm{des}=0.29896$ m², $k_\mathrm{inc}=0.231778$) | (14) | 62.84 W/m² |
-| $A_\mathrm{req}=39.083/62.84$ | (15) | 0.6219 m² (program `smad`: 0.62193 m², 136 399.42 J) |
-| Time-series branch, same mode (18 evaluations) | (13) | 0.1602182 m² and 97 403.87 J |
-| Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.866 for the area, +0.663 for the capacity |
+| $P_\mathrm{req}=\dfrac{18.72275\times2116.62/0.6+18.72275\times3622.3778/0.9}{3622.3778}$ | (15) | 39.036 W |
+| $C_\mathrm{req}=18.72275\times2116.62/(0.30\times0.97)$ | (15) | 136 181.6 J |
+| $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W (0.229414 m² is the sum of $A_ik_i$); $\rho=81.056/0.29896\times0.231805$ ($A_\mathrm{des}=0.29896$ m², $k_\mathrm{inc}=0.231805$) | (14) | 62.85 W/m² |
+| $A_\mathrm{req}=39.036/62.85$ | (15) | 0.6211 m² (program `smad`: 0.62112 m², 136 181.63 J) |
+| Time-series branch, same mode, longest-eclipse day (2027-06-02, also the smallest $\beta$ and $\lvert\beta\rvert$) | (13) | 0.1606914 m² and 98 760.03 J |
+| The other candidate, the largest $\beta$ (2028-02-10, $\beta=0.4540$ rad, eclipse 2061.3 s) | (13) | 0.1431106 m² and 91 776.14 J |
+| Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.860 for the area, +0.640 for the capacity |
+
+The `DOWNLINK` mode points to the nadir and the demo panels are body-mounted, so most of the panel area looks along the orbit normal and more beta angle means more generation and a shorter eclipse: the longest-eclipse day needs the most area and the most energy, and sets both. A panel that faces the zenith generates $\propto\cos\beta$ on every day, and then the day of the largest $\lvert\beta\rvert$ sets the array (the test `the_day_of_the_largest_beta_sizes_a_zenith_panel`).
 
 With the SMAD values the area margin would be −0.519, because SMAD assumes a round trip of $X_\mathrm{e}=0.6$ (against $0.95\times0.97$ in the battery model) and adds the eclipse energy to the array requirement.
 
 ### Limits
 
-- The longest eclipse of the sampled mission days sets the case, with the Sun fixed within an orbit. An orbit around the Sun cannot be sized.
+- The candidate days are taken from the sampled mission days (the step is `conditions.orbit.eclipse_season.step`, 1 day by default), with the Sun fixed within an orbit; a day between samples is not looked at. The day that is worst for the panel layout is not always one of the extremes of the beta angle (a panel whose generation is not monotonic in $\beta$); only the listed days are evaluated. An orbit around the Sun cannot be sized.
+- The parent-body eclipse candidate is the longest one that `orbit.eclipse_season` finds; the battery is not sized for the other (shorter) ones, and the array is not sized for any of them.
 - The time-series branch needs a span of at least one orbit and scales every panel by the same ratio.
 - The SMAD branch uses one sunlit mean, so it cannot see a power deficit within sunlight (fixed panels in nadir pointing, for example).
+- With a jointed panel the time-series branch uses the moved normal (`power.solar_sunlit`, equation 6a), and `checks` carries `joint_pose`. The SMAD branch uses the normal-incidence power of all panels and does not see the joint.
 
 ### Verification and source
 
-`sizing/tests.rs` checks the SMAD formulas by hand (`smad_by_hand`), and `sizing/tests/series.rs` that a sized design passes the forward energy balance (`sized_design_passes_every_judged_operation`). Sources: [sizing.rs](../../crates/lib/analysis/src/power/sizing.rs), [calculate.rs](../../crates/lib/analysis/src/power/sizing/calculate.rs).
+`sizing/tests.rs` checks the SMAD formulas by hand (`smad_by_hand`), and `sizing/tests/series.rs` that a sized design passes the forward energy balance (`sized_design_passes_every_judged_operation`), and `sizing/tests/season.rs` the candidate days: the largest-beta day for a zenith panel (hand-checked $\bar P=F\eta\cos\beta/\pi$), the parent-body eclipse for the battery (bounded by the umbra and the whole eclipse) and the per-mode attitude laws. Sources: [sizing.rs](../../crates/lib/analysis/src/power/sizing.rs), [calculate.rs](../../crates/lib/analysis/src/power/sizing/calculate.rs).
 
 ## power.thrust_balance — Energy balance while thrusting
 
@@ -636,6 +684,7 @@ The battery empties, and the `dod`, `energy_balance` and `depleted` checks all r
 - This electrical proxy does not propagate the maneuver and does not follow individual pulses.
 - With sunlit-only firing a duty below 1 is treated as full duty in sunlight, which overstates the load. With unrestricted firing the contiguous block is a conservative case.
 - The load pattern is the same in every orbit, so a gradual change of orbit during the burn is not seen.
+- Jointed panels follow the balance's generation (`power.solar_sunlit`, equation 6a); the output `checks` carries `joint_pose`.
 
 ### Verification and source
 

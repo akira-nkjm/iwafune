@@ -383,8 +383,9 @@ min          = 0.0
 section      = "aocs"
 
 [exclusion_moon]
-label        = "月の禁止角"
-label_en     = "Moon exclusion angle"
+label        = "ほかの明るい天体の禁止角（月など）"
+label_en     = "Other bright body exclusion angle (Moon, etc.)"
+description  = "太陽と中心天体の縁以外の明るい天体への禁止角。地球周回では月、月周回では地球に使う（属性の名前は従来どおり）"
 type         = "scalar"
 dimension    = "Angle"
 units        = ["deg", "rad"]
@@ -555,6 +556,17 @@ display_unit = "kg/m^3"
 min          = 0.0
 section      = "propulsion"
 
+[propellant_mass]
+label        = "搭載推薬量"
+label_en     = "Loaded propellant"
+description  = "タンクに積む推薬の質量（書くと、推進系のマヌーバの列は乾燥質量 + 書いた搭載量から始まり、各マヌーバがここから推薬を引く。書かなければ、列が必要とする量を積む）"
+type         = "scalar"
+dimension    = "Mass"
+units        = ["kg", "g"]
+display_unit = "g"
+min          = 0.0
+section      = "propulsion"
+
 [tank_volume]
 label        = "タンク容積"
 label_en     = "Tank volume"
@@ -671,6 +683,66 @@ type         = "scalar"
 dimension    = "Acceleration"
 units        = ["g0", "m/s^2"]
 display_unit = "g0"
+min          = 0.0
+section      = "structure"
+
+[launch_allowable_axial]
+label        = "打ち上げ接点の軸方向の降伏許容力"
+label_en     = "Launch interface yield axial force allowable"
+type         = "scalar"
+dimension    = "Force"
+units        = ["N"]
+display_unit = "N"
+min          = 0.0
+section      = "structure"
+
+[launch_allowable_lateral]
+label        = "打ち上げ接点の横方向の降伏許容力"
+label_en     = "Launch interface yield lateral force allowable"
+type         = "scalar"
+dimension    = "Force"
+units        = ["N"]
+display_unit = "N"
+min          = 0.0
+section      = "structure"
+
+[launch_allowable_moment]
+label        = "打ち上げ接点の降伏許容曲げモーメント"
+label_en     = "Launch interface yield bending moment allowable"
+type         = "scalar"
+dimension    = "Torque"
+units        = ["N*m"]
+display_unit = "N*m"
+min          = 0.0
+section      = "structure"
+
+[launch_ultimate_axial]
+label        = "打ち上げ接点の軸方向の終局許容力"
+label_en     = "Launch interface ultimate axial force allowable"
+type         = "scalar"
+dimension    = "Force"
+units        = ["N"]
+display_unit = "N"
+min          = 0.0
+section      = "structure"
+
+[launch_ultimate_lateral]
+label        = "打ち上げ接点の横方向の終局許容力"
+label_en     = "Launch interface ultimate lateral force allowable"
+type         = "scalar"
+dimension    = "Force"
+units        = ["N"]
+display_unit = "N"
+min          = 0.0
+section      = "structure"
+
+[launch_ultimate_moment]
+label        = "打ち上げ接点の終局許容曲げモーメント"
+label_en     = "Launch interface ultimate bending moment allowable"
+type         = "scalar"
+dimension    = "Torque"
+units        = ["N*m"]
+display_unit = "N*m"
 min          = 0.0
 section      = "structure"
 

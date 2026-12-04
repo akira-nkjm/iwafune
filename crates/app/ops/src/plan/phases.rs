@@ -1,70 +1,55 @@
 //! フェーズ（`phases/<ID>.toml`）の Op の解釈。足す・書く・消す・名前を変える・軌道と姿勢則の値を書く・ケースのフェーズを書く。
 //! 参照（モード・ケースのフェーズ）の実在は適用後の `check` が見る（消したフェーズをケースが指していれば拒まれる）。
 
-use super::others::new_flat_id;
-use super::records::{remove, set_id};
-use super::referrers::refuse_if_referenced;
+use super::ids::{Record, absent, found, new_id, writable_id};
+use super::records::remove;
+use super::removal::{Removal, refuse};
 use crate::error::OpError;
-use crate::op::Op;
 use fune_model::Design;
-use fune_model::design::{Case, Phase, Referent};
+use fune_model::design::{Case, Phase};
 use fune_model::value::SettingValue;
 use fune_store::Edits;
 use fune_store::layout;
 use fune_store::write::records::{PHASE_SECTIONS, write_record, write_record_with_sections};
 use fune_store::write::{entities, refs};
 
-pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    match op {
-        Op::CreatePhase { phase } => {
-            let id = phase.id.as_str();
-            if design.phases.contains_key(id) {
-                return Err(OpError::exists(format!("Phase `{id}`")));
-            }
-            set_phase(edits, design, phase)
-        }
-        Op::SetPhase { phase } => set_phase(edits, design, phase),
-        Op::RemovePhase { id } => {
-            refuse_if_referenced("Phase", id, &design.references(Referent::Phase(id)))?;
-            remove(
-                edits,
-                design.phases.contains_key(id.as_str()),
-                &layout::phase_file(id),
-                "Phase",
-                id,
-            )
-        }
-        Op::RenamePhase { id, to } => {
-            existing_phase(design, id)?;
-            new_flat_id(design.phases.keys().map(|k| k.as_str()), to, "Phase")?;
-            Ok(refs::rename_phase(edits, design, id, to)?)
-        }
-        Op::SetPhaseField { phase, path, value } => {
-            set_phase_field(edits, design, phase, path, value.as_ref())
-        }
-        Op::CopyPhaseOrbit { phase } => copy_phase_orbit(edits, design, phase),
-        Op::UnsetPhaseOrbit { phase } => {
-            let current = existing_phase(design, phase)?;
-            rewrite(
-                edits,
-                Phase {
-                    orbit: None,
-                    ..current.clone()
-                },
-            )
-        }
-        Op::UnsetPhaseLaw { phase, mode } => unset_phase_law(edits, design, phase, mode),
-        Op::SetCasePhase { case, phase } => set_case_phase(edits, design, case, phase.as_deref()),
-        Op::SetCaseEpoch { case, epoch } => set_case_epoch(edits, design, case, epoch.as_deref()),
-        _ => Err(OpError::invalid("This op is not handled here")),
-    }
+/// フェーズを足す（同じ ID があれば拒む）。
+pub(super) fn create(edits: &mut Edits, design: &Design, phase: &Phase) -> Result<(), OpError> {
+    absent(design, Record::Phase, phase.id.as_str())?;
+    set_phase(edits, design, phase)
+}
+
+/// フェーズを消す（ケースの `phase` が指していれば表 `removal` が拒む）。
+pub(super) fn remove_phase(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
+    refuse(design, Removal::Phase, id)?;
+    remove(edits, design, Record::Phase, id, &layout::phase_file(id))
+}
+
+pub(super) fn rename(
+    edits: &mut Edits,
+    design: &Design,
+    id: &str,
+    to: &str,
+) -> Result<(), OpError> {
+    existing_phase(design, id)?;
+    new_id(design, Record::Phase, to)?;
+    Ok(refs::rename_phase(edits, design, id, to)?)
+}
+
+/// フェーズの軌道の上書き（`[orbit]`）を丸ごと消す。
+pub(super) fn unset_orbit(edits: &mut Edits, design: &Design, phase: &str) -> Result<(), OpError> {
+    let current = existing_phase(design, phase)?;
+    rewrite(
+        edits,
+        Phase {
+            orbit: None,
+            ..current.clone()
+        },
+    )
 }
 
 fn existing_phase<'a>(design: &'a Design, id: &str) -> Result<&'a Phase, OpError> {
-    design
-        .phases
-        .get(id)
-        .ok_or_else(|| OpError::not_found(format!("Phase `{id}`")))
+    found(design.phases.get(id), Record::Phase, id)
 }
 
 /// 今のフェーズをそのまま（軌道と姿勢則の表も含めて）書き直す。
@@ -78,7 +63,11 @@ fn rewrite(edits: &mut Edits, p: Phase) -> Result<(), OpError> {
 }
 
 /// 設計の軌道を、フェーズの `[orbit]` へ丸ごと写す。
-fn copy_phase_orbit(edits: &mut Edits, design: &Design, phase: &str) -> Result<(), OpError> {
+pub(super) fn copy_phase_orbit(
+    edits: &mut Edits,
+    design: &Design,
+    phase: &str,
+) -> Result<(), OpError> {
     let current = existing_phase(design, phase)?;
     let Some(orbit) = design.conditions.orbit.clone() else {
         return Err(OpError::invalid(
@@ -95,7 +84,7 @@ fn copy_phase_orbit(edits: &mut Edits, design: &Design, phase: &str) -> Result<(
 }
 
 /// フェーズのモードの姿勢則の上書きを丸ごと消す（無ければ拒む）。
-fn unset_phase_law(
+pub(super) fn unset_phase_law(
     edits: &mut Edits,
     design: &Design,
     phase: &str,
@@ -112,9 +101,9 @@ fn unset_phase_law(
 
 /// フェーズを書く。軌道（`orbit`）と姿勢則（`law`）が空なら、今のフェーズのものを残す（見出しの欄だけを書き換える
 /// `fune phase set` と GUI の編集がこれを使う。軌道と姿勢則の値は `SetPhaseField` で書く）。
-fn set_phase(edits: &mut Edits, design: &Design, p: &Phase) -> Result<(), OpError> {
+pub(super) fn set_phase(edits: &mut Edits, design: &Design, p: &Phase) -> Result<(), OpError> {
     let id = p.id.as_str();
-    set_id(design.phases.keys().map(|k| k.as_str()), id, "Phase")?;
+    writable_id(design, Record::Phase, id)?;
     let current = design.phases.get(id);
     let merged = Phase {
         orbit: p
@@ -137,7 +126,7 @@ fn set_phase(edits: &mut Edits, design: &Design, p: &Phase) -> Result<(), OpErro
 }
 
 /// `orbit.<キー>` か `law.<モード>.<キー>` の値を 1 つ書く（先頭がそれ以外なら拒む）。
-fn set_phase_field(
+pub(super) fn set_phase_field(
     edits: &mut Edits,
     design: &Design,
     phase: &str,
@@ -169,15 +158,13 @@ fn set_phase_field(
 }
 
 /// ケースの `phase` だけを書き換える（ケースのファイルを値に合わせる。ほかの欄は今のまま）。
-fn set_case_phase(
+pub(super) fn set_case_phase(
     edits: &mut Edits,
     design: &Design,
     case: &str,
     phase: Option<&str>,
 ) -> Result<(), OpError> {
-    let Some(current) = design.cases.get(case) else {
-        return Err(OpError::not_found(format!("Analysis case `{case}`")));
-    };
+    let current = found(design.cases.get(case), Record::Case, case)?;
     let updated = Case {
         phase: phase.map(Into::into),
         ..current.clone()
@@ -186,15 +173,13 @@ fn set_case_phase(
 }
 
 /// ケースの `epoch` だけを書き換える（ほかの欄はそのまま）。
-fn set_case_epoch(
+pub(super) fn set_case_epoch(
     edits: &mut Edits,
     design: &Design,
     case: &str,
     epoch: Option<&str>,
 ) -> Result<(), OpError> {
-    let Some(current) = design.cases.get(case) else {
-        return Err(OpError::not_found(format!("Analysis case `{case}`")));
-    };
+    let current = found(design.cases.get(case), Record::Case, case)?;
     let updated = Case {
         epoch: epoch.map(str::to_owned),
         ..current.clone()

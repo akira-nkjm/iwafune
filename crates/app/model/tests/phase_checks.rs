@@ -74,9 +74,12 @@ fn modes_and_laws_must_exist() {
                 "GHOST2".into(),
                 AttitudeLawSetting {
                     law: AttitudeLawKind::Inertial,
+                    target: None,
                     axis: None,
                     secondary: None,
                     along_track: None,
+                    secondary_reference: None,
+                    secondary_target: None,
                     orientation: None,
                 },
             );

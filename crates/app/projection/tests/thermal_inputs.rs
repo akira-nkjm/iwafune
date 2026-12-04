@@ -46,7 +46,7 @@ fn coatings_presets_and_margin_reach_the_analysis() {
     let shares: Vec<(&str, f64)> = px
         .coatings
         .iter()
-        .map(|c| (c.id.as_str(), c.area_fraction))
+        .map(|c| (c.id.as_str(), c.area_fraction.value()))
         .collect();
     assert_eq!(shares, [("black_paint", 0.14), ("white_paint", 0.86)]);
     let (a, e) = px.optics().unwrap();

@@ -13,7 +13,9 @@ mod catalogs;
 mod configurations;
 mod defs;
 mod ids;
+mod joints;
 mod launch;
+mod laws;
 mod maneuvers;
 mod modes;
 mod moved;
@@ -40,6 +42,7 @@ pub const SHARE_TOLERANCE: f64 = 1e-9;
 
 /// 大きさ 1 とみなす許容差（方向ベクトル・姿勢のクォータニオン）。**単位の大きさの判定の基準はここだけ。**
 pub const UNIT_NORM_TOLERANCE: f64 = 1e-3;
+pub use joints::JOINT_TRACK_PARALLEL_SIN;
 pub use values::{Finding, check_quantity_dimension, check_value_against};
 
 use crate::design::{Design, EntityKey};
@@ -55,6 +58,7 @@ pub fn check(design: &Design) -> Vec<Diagnostic> {
     defs::check_defs(&mut ctx);
     ids::check_ids(&mut ctx);
     parts::check_parts(&mut ctx);
+    joints::check_joints(&mut ctx);
     parts::check_catalog(&mut ctx);
     catalogs::check_shared_catalogs(&mut ctx);
     modes::check_modes(&mut ctx);

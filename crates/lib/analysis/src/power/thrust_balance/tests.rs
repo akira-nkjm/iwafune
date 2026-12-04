@@ -19,7 +19,7 @@ fn part(id: &str, w: f64) -> ModeLoadPart {
             default: None,
             by_state: [("on".to_owned(), Qty::from_raw(w))].into(),
         },
-        growth_margin: Some(0.0),
+        growth_margin: Some(Fraction::new(0.0)),
         redundancy: Redundancy::None,
         states: Vec::new(),
     }
@@ -51,29 +51,30 @@ fn input(base: Option<&str>) -> EnergyBalanceInput {
             panels: vec![SolarPanel {
                 id: "PZ".to_owned(),
                 area: Qty::from_raw(1.0),
-                cell_efficiency: 0.3,
-                packing_factor: Some(1.0),
-                eol_factor: Some(0.8),
+                cell_efficiency: Fraction::new(0.3),
+                packing_factor: Some(Fraction::new(1.0)),
+                eol_factor: Some(Fraction::new(0.8)),
                 normal: Vec3::Z,
             }],
             solar_flux: Some(Qty::from_raw(1361.0)),
             conversion_efficiency: None,
             shadowing: None,
+            joints: Vec::new(),
         },
         life: Some(SolarLife::Bol),
         batteries: vec![EnergyBalanceBattery {
             capacity: Qty::from_raw(360_000.0),
             voltage: Qty::from_raw(8.0),
-            charge_efficiency: Some(0.9),
-            discharge_efficiency: Some(0.95),
+            charge_efficiency: Some(Fraction::new(0.9)),
+            discharge_efficiency: Some(Fraction::new(0.95)),
             initial_soc: Some(1.0),
-            dod_limit: 0.3,
+            dod_limit: Fraction::new(0.3),
             max_charge_power: None,
         }],
         loads: ModeLoadInput {
             parts: vec![part("OBC", 2.0), part("EPT", 30.0)],
             modes: vec![mode("BASE", &["OBC"]), mode("THRUST", &["OBC", "EPT"])],
-            default_growth_margin: Some(0.0),
+            default_growth_margin: Some(Fraction::new(0.0)),
         },
         load_growth: Some(LoadGrowth::Included),
         cases: Vec::new(),
@@ -128,4 +129,49 @@ fn duty_runs_a_block_sequence_with_the_average_load() {
 fn a_base_mode_is_needed_when_the_thruster_rests() {
     assert!(run(None, thrust(true, None)).is_err());
     assert!(run(Some("BASE"), thrust(false, Some(1.5))).is_err());
+}
+
+/// 手計算: 固定の関節で +Z のパネルを X まわりに 90° 回すと法線は R(X, 90°)·Z = −Y で、太陽指向の +Z の太陽に対して
+/// 縁を向け、発電は 0。関節の無いときは日照中ずっと 408.3 W。噴射の結果の最上位に注意 `joint_pose` が付く。
+#[test]
+fn a_fixed_joint_that_turns_the_panel_edge_on_removes_the_generation() {
+    use crate::power::solar::{SolarJoint, SolarJointLaw};
+    let t = ThrustLoad {
+        maneuver: "RAISE".to_owned(),
+        mode: "THRUST".to_owned(),
+        sunlit_only: Some(true),
+        duty: None,
+    };
+    let plain = ThrustBalance::run(&ThrustBalanceInput {
+        balance: input(Some("BASE")),
+        thrusts: vec![t.clone()],
+    })
+    .unwrap();
+    assert!(plain.checks.is_empty());
+    assert!(plain.thrusts[0].balance.orbit_average_generation.value() > 100.0);
+    let mut balance = input(Some("BASE"));
+    balance.array.joints.push(SolarJoint {
+        id: "DRIVE".to_owned(),
+        axis: Vec3::X,
+        law: SolarJointLaw::Fixed {
+            angle: Qty::from_raw(std::f64::consts::FRAC_PI_2),
+        },
+        range: None,
+        panels: vec!["PZ".to_owned()],
+        motion: None,
+    });
+    let turned = ThrustBalance::run(&ThrustBalanceInput {
+        balance,
+        thrusts: vec![t],
+    })
+    .unwrap();
+    assert!(
+        turned.thrusts[0]
+            .balance
+            .orbit_average_generation
+            .value()
+            .abs()
+            < 1e-9
+    );
+    assert_eq!(turned.checks[0].key, "joint_pose");
 }

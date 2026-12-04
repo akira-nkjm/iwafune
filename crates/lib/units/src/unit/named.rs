@@ -25,7 +25,9 @@ pub const NAMED_UNIT_SYMBOLS: &[&str] = &[
     // affine 単位（単独でのみ有効）
     "degC", "degF", //
     // 対数単位（単独でのみ有効）
-    "dB", "dBi", "dBm", "dBW", "mag",
+    "dB", "dBi", "dBm", "dBW", "mag", //
+    // G/T の記号（`/` を含むが 1 個の記号。式ではない）
+    "dB/K",
 ];
 
 /// 記号 1 個に対応する単位を引く。SI 接頭辞と `*` `/` `^` の複合式は
@@ -128,7 +130,8 @@ pub fn named_unit(symbol: &str) -> Option<Unit> {
         // 対数単位（単独でのみ有効。算術・接頭辞・複合式では拒否する）。
         // いずれも電力比（10 log10）。dBi は等方性アンテナ比の利得で、換算は dB と同じだが
         // 読み手の意図を残すため記号を分ける。
-        "dB" | "dBi" => Some(Unit::logarithmic(Dimension::DIMENSIONLESS, 1.0, 10.0)),
+        // `dB/K` は G/T の記号で、`dB` を `K` で割る式ではない（対数単位は式に入れられない）。換算は dB と同じ。
+        "dB" | "dBi" | "dB/K" => Some(Unit::logarithmic(Dimension::DIMENSIONLESS, 1.0, 10.0)),
         "dBm" => Some(Unit::logarithmic(power(), 1.0e-3, 10.0)),
         "dBW" => Some(Unit::logarithmic(power(), 1.0, 10.0)),
         // 天体の等級。比 = 10^(-0.4 m)（Pogson）なので factor = -2.5。無次元の比で、

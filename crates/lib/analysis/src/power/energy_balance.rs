@@ -13,7 +13,9 @@
 
 pub use super::battery::EnergyBalanceBattery;
 use super::mode_load::ModeLoadInput;
-use super::solar::{SolarArray, SolarLife, SolarProfile};
+use super::solar::{
+    JointAngleSummary, SolarArray, SolarLife, SolarProfile, joint_angle_channels, joint_check,
+};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, Check, Series,
     SpanFallback, System, orbit_mean, span_note, time_fraction,
@@ -129,6 +131,8 @@ pub struct EnergyBalanceOutput {
     /// 許容する SOC の下限。
     pub min_allowed_soc: Fraction,
     pub period: Qty<Time>,
+    /// 回した条件（時系列の始めの日付と β。ケースを選ばなければ軌道の元期の日付）
+    pub condition: super::RunCondition,
     /// 回り切った周回の数（0 なら平均は全期間）
     pub complete_orbits: usize,
     /// 1 周に満たないときの代わりの集計（回り切った周回があれば `None`）
@@ -144,6 +148,9 @@ pub struct EnergyBalanceOutput {
     /// パネルの面の日照割合（ほかの部品の影を引いた割合）の、日照中のサンプルでの最小と平均（`timeline.attitude` の姿勢則）。影を数えたときだけ付く
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadowing: Option<crate::structure::external_geometry::ShadowingReport>,
+    /// 関節で動くパネルの、関節の角度の最小・最大（`timeline.attitude` の姿勢則の全サンプル。関節が無ければ省く）。時系列は `series` の `joint:<部品>`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joint_angles: Vec<JointAngleSummary>,
     /// モードごとのケース。`max_dod` などの欄は解析期間ずっと続けたときの値、判定は `evaluation` の運用で
     pub cases: Vec<EnergyBalanceCaseResult>,
     /// モードの並びで回した収支（並びが無ければ None）
@@ -320,9 +327,10 @@ impl Context<'_> {
         EnergyBalanceOutput {
             life: self.input.life(),
             mode_loads,
-            dod_limit: Fraction::new(self.battery.dod_limit),
-            min_allowed_soc: Fraction::new(1.0 - self.battery.dod_limit),
+            dod_limit: self.battery.dod_limit,
+            min_allowed_soc: Fraction::new(1.0 - self.battery.dod_limit.value()),
             period: Qty::from_raw(self.period_s()),
+            condition: super::RunCondition::of(&self.input.timeline),
             complete_orbits: self.ranges.len(),
             span_fallback: span_note(
                 self.cycle,
@@ -337,16 +345,22 @@ impl Context<'_> {
             eclipses: p.eclipses.clone(),
             sunlit_fraction: time_fraction(&p.t, &p.lit, &self.ranges),
             series: Series {
-                channels: vec![
+                channels: [
                     Channel::of::<Power>("generation", ChannelKind::Generation, self.generation),
                     Channel::of::<Fraction>("sunlit", ChannelKind::Sunlit, p.sunlit.clone()),
-                ],
+                ]
+                .into_iter()
+                .chain(joint_angle_channels(&p.joints))
+                .collect(),
                 t: p.t.clone(),
             },
             shadowing: p.shadowing.clone(),
+            joint_angles: p.joints.iter().map(|j| j.summary(None)).collect(),
             cases,
             sequence,
-            checks: Vec::new(),
+            checks: std::iter::once(super::RunCondition::of(&self.input.timeline).check())
+                .chain(joint_check(&self.input.array))
+                .collect(),
         }
     }
 }

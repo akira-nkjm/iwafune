@@ -47,6 +47,9 @@ pub struct BudgetView {
     pub verdict: Option<Verdict>,
     /// 塗りの比（合計 / 上限。上限か合計が無ければ null）
     pub fill: Option<FillRatio>,
+    /// 見出しに出す合計（質量で推薬を数えたときは推薬込み、それ以外は上の `total`・`margin`・`verdict`・`fill` と同じ値）。
+    /// 合計を数えられなかったときは null。どちらを見出しにするかはここで決め、画面は並べるだけ
+    pub headline: Option<BudgetHeadline>,
     /// 行（系や配分された部品）
     pub rows: Vec<BudgetRow>,
     /// 電力のモードごとの行（電力のときだけ。ほかは空）。`node` はモード ID、`allocated` はシステム余裕を
@@ -148,6 +151,25 @@ pub struct BudgetPropellantTank {
     pub capacity: Option<QuantityView>,
     /// 容積の余裕（比。`display` は `"10.0 %"`。判定できなければ null）
     pub margin: Option<QuantityView>,
+}
+
+/// 見出しの合計がどちらの合計か（`BudgetHeadline.basis`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum BudgetBasis {
+    /// 乾燥（推薬を含まない。質量以外のバジェットも）
+    Dry,
+    /// 推薬込み（質量で推薬を数えたとき）
+    Wet,
+}
+
+/// バジェットの見出しの合計（`BudgetView.headline`）。質量で推薬を数えたときは推薬込み（打ち上げの質量）、それ以外は乾燥。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct BudgetHeadline {
+    /// どちらの合計か
+    pub basis: BudgetBasis,
+    /// 合計・余裕・判定・塗りの比
+    pub total: BudgetTotal,
 }
 
 /// 合計と上限の比較（推薬込みの合計など）。

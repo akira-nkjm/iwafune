@@ -283,7 +283,7 @@ $ fune units parse "18 mN*m*s"
 | 値と異なる単位の `--min`: `--min "1 s"` | "The unit of --min / --max must be the same as the value: g" |
 | 未知の出典: `--source nope` | "Source nope is not in sources/"（`ref.source`） |
 | 未知の属性や部品: `RW_X.nothing`、`NOPE.mass` | "attribute definition not found: nothing"、"target not found: Part NOPE" |
-| 列挙にない語: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, inertial" |
+| 列挙にない語: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, body_pointing, inertial"（語彙にない天体名も同じです。`analysis.aocs.law.NOMINAL.target atlantis`） |
 | テンソル | テキストでは入力できません。`fune apply` で JSON として渡します |
 | 要求が持つ限度: `fune setting set analysis.power.dod_max 0.3` | 判定基準なので要求が持つこと、`fune requirement set` で編集する要求を示すメッセージが出ます |
 
@@ -292,6 +292,8 @@ $ fune units parse "18 mN*m*s"
 ### 設定とレコード
 
 `fune set` は設定も書きます。パスは `conditions.`、`analysis.`、`budget.` で始まります。たとえば `fune set conditions.orbit.altitude "550 km"` です（`fune setting set conditions.orbit.altitude "550 km"` と同じです）。`fune setting ls` はすべての設定を値とファイルつきで表示します。`fune setting unset <PATH>` は設定を 1 つ消します。
+
+地球以外の要素軌道の昇交点は `raan` で指定します。その軌道に `ltdn` を書くと、`fune check` が `setting.not_applied` を報告します。
 
 解析ケースのフィールドは `cases.<ID>.<field>` で書きます。フィールドは `label`、`description`、`mode`、`phase`、`side`（`nominal`、`min`、`max`）、`thermal_case`、`beta`、`orbits`、`sun_distance`、`epoch` です。変わるのは 1 つのフィールドだけなので、ケースの編集にはこの方法を使います（[ケース](#ケースフェーズ形態)）。
 
@@ -308,7 +310,9 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
  phase        = "NOMINAL_OPS"
 ```
 
-`fune unset cases.<ID>.<field>` は、フィールドを 1 つ消します。
+ほかのレコードの集まりも同じ形で書きます。`<COLLECTION>.<ID>.<field>` で、集まりは `cases`、`maneuvers`、`requirements`、`harness`、`sources`、`phases` です。入れ子のフィールドは `.` でつなぎます（`requirements.<ID>.constraint.value`）。フェーズの見出しのフィールドは `label`、`order`、`start`、`end`、`duration`、`modes`、`configuration` で、たとえば `fune set phases.NOMINAL_OPS.duration "30 d"` と書きます。ない名前のフィールドは、その集まりにあるフィールドの一覧をつけて拒否されます。集まりと同じ ID の部品かグループが設計にあると（`harness` という名前の部品など）、その語で始まるパスは部品のパスとして読むので、`harness.power.on` はその部品の属性です。`fune set --help` も同じパスの形を挙げています。
+
+`fune unset <COLLECTION>.<ID>.<field>` は、フィールドを 1 つ消します。
 
 ## 部品とカタログ
 
@@ -317,13 +321,17 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part add <ID> --catalog <ITEM> [--group <G>] [--count N] [--label L] [--mode-state S]` | カタログの項目から部品を追加します。`--kind <KIND>` を使うと、種類だけの空の部品を作ります。すべてのモードに行が追加され、既定は `off` です |
 | `fune part rm <ID>` | 部品とモードの中のその行を削除します。ほかのファイルがまだ参照しているときは、エラーの一覧つきで拒否されます |
 | `fune part rename <OLD> <NEW>` | 部品の名前を変えます。参照はすべて書き換わります |
-| `fune part mv <ID> <TARGET>` | 部品を別のサブシステム、グループ、組立品へ移します。`aocs/RW` は、`aocs` の下のグループ `RW` へ移し、グループがなければ作ります |
+| `fune part mv <ID> <TARGET>` | 部品を別のサブシステム、グループ、組立品へ移します。`aocs/RW` は、`aocs` の下のグループ `RW` へ移します。ない段はすべて作ります。最初の段もです（`a` がない設計で `--group a/b` と書くと、最上位にグループ `a` を、その下に `b` を作ります。`--group a` だけのときに `a` を作るのと同じです）。`part add --group` も同じ規則です |
 | `fune part rename-group` | フォルダの名前を変えます |
-| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | 搭載先と、相対位置・姿勢を設定します。`--body-pos` と `--body-rot` は機体の座標を使います。`--configuration <ID>` は形態の姿勢を書きます |
+| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | 搭載先と、相対位置・姿勢を設定します。`--body-pos` と `--body-rot` は機体の座標を使います。`--on` と一緒に書く（`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`）と、先に取り付け直し、新しい搭載先で位置を読みます。`--on` のあとに `--body-pos` を 2 つのコマンドで打ったのと同じファイルになります（`--on` だけのときと同じく、前の位置と姿勢は消えます）。`--configuration <ID>` は形態の姿勢を書きます |
+| `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | 既存の `[mount.load]` を置き換えます。`--rm` で削除します。`fune part show` で確認できます。打ち上げ接点の許容値は `fune catalog set` で書きます |
 | `fune part point <PART> <POINT> --position "…"` | 部品の搭載点を追加します（`--rm` で削除） |
+| `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | 部品に 1 軸の関節（太陽電池パドルの駆動機構のような、書かれた姿勢の上に重なる回転）を付けるか、置き換えます。`--rm` で外します。`--law` は `sun_tracking`（`--track` を太陽に向ける）か `fixed`（`--angle`）です。電源解析では入射と影が関節に従い、質量特性は可動範囲を報告し、姿勢の解析はその範囲の最悪値を使います（`docs/ja/model.md` §7.12）。`fune part show` が関節を表示します |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | カタログの項目を追加します。ID には由来のカタログ名が付きます: `local/rw_30mNms` |
 | `fune catalog set <ITEM> <PATH> <VALUE>` | 属性かフィールドを書きます: `mass`、`power.on`、`label`、`manufacturer`、`maturity` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | 値の削除、項目の削除（部品が使っている間は拒否されます）、名前の変更、カタログの別のディレクトリへの移動 |
+
+熱解析の `joint_pose` は、関節に従う外部入力と、書かれた姿勢で扱う熱結合・形状を示します。
 
 部品を追加して、変わるファイルを見てみます。
 
@@ -380,7 +388,7 @@ $ fune mode table
 
 | コマンド | 内容 |
 |---|---|
-| `fune mode add <ID> [--label …] [--from <MODE>]` | モードを追加します。`--from` は、別のモードの表をコピーします |
+| `fune mode add <ID> [--label …] [--from <MODE> \| --fill <STATE>]` | モードを追加します。`--from` は、別のモードの表をコピーします。`--fill off` は、種類にその状態がある部品すべてにその状態（時間割合なし）を入れます。種類にその状態がない部品は未指定のままです。どちらも付けないと、どの部品の行もないモードになります。モードに状態がない部品は数えられず（0 W とは扱いません）、`fune check` が 1 つずつ、設定するコマンド（`fune mode set <MODE> <PART> <STATE>`）をつけて警告します |
 | `fune mode set <MODE> <PART> <STATE> [--duty state=fraction] [--active N] [--spare-state S]` | モードの中の部品の状態を設定します。`--duty tx=0.1` は、時間の 10 % を `tx` で過ごすという意味です |
 | `fune mode unset <MODE> <PART>` | モードから部品の行を削除します |
 | `fune mode duration <MODE> --max-duration "90 min"` | 最大継続時間を書きます（フラグを省くと削除します） |
@@ -482,6 +490,22 @@ $ fune phase ls
 
 `fune phase add|set|rm|rename` は見出しのフィールドを書きます。フェーズの軌道と姿勢則の上書きは`set-field`、`unset-field`、`copy-orbit`、`unset-orbit`、`unset-law` で書きます。`fune phase show <ID>` は 1 つのフェーズを表示します。`fune phase rm NOMINAL_OPS` は、ケースがそのフェーズを参照している間は拒否されます。
 
+**軌道ビューアのデータ。** `fune orbit view` は、軌道ビューアが描くものをフェーズごと（フェーズが無い設計は設計の軌道）に表示します。軌道の種類、中心天体、期間、周期、高度の範囲、取ったサンプルの数、サンプルした 1 周の中の蝕の区間の数、中心天体で意味のある見方（`space`、地球と月の軌道なら `ground_track`、日心の軌道なら `ecliptic`）です。表の下に、出せる**回転座標系**、日付つきの遷移のマヌーバと通過の印、地上局を並べます。回転座標系は、2 つの天体（主天体とその副天体）と一緒に回る座標系です。原点は区間の中心天体、+x は主天体から副天体へ向かい、z は 2 天体の公転の角運動量の向き、y は右手系になるよう決め、位置はメートルのままです。出す規則は次のとおりです。親のある天体のまわりの区間（太陽のまわりの地球、地球のまわりの月の軌道、太陽のまわりの惑星）には、親と天体の座標系（太陽–地球 回転座標系では太陽が −x）を出します。地球のまわりで、軌道が月の平均距離の半分以上まで届く区間には、地球–月の座標系（月が +x）も出します。太陽のまわりの区間には出しません。一覧には、座標系の名前、原点、+x の向き、その座標系で描く区間を示します。「one period only」の付いた区間は、周期的な軌道を 1 周期だけサンプルしたものです。`--json` はビュー全体を出し、`GET /orbit/view` と同じ JSON です。サンプルした位置はメートル、地上軌跡は度で日付変更線で分け（点ごとの時刻も、サンプルした位置と同じ軸で入ります）、蝕の区間、印、描く天体、地上局、`rotating_frames` が入ります（座標系ごとに、区間のサンプルと同じ添字の回転座標系での位置、印の位置、区間の期間にわたる原点・組のもう一方の天体の位置と、表示する期間の最初の日から 1 周分の、原点のまわりを回る天体の位置です）。各フェーズには `maneuvers` も入ります。フェーズが軌道を取るマヌーバの名前と、マヌーバ解析の ΔV です。軌道を作れないフェーズは、足りない入力とともに一覧に出ます。
+
+地上局ごとの可視の表には、フェーズの表示期間内の可視区間の数と可視時間の合計が出ます。`--json` の `readouts` は軌道サンプルと同じ添字の日時（UTC）と、遠方の軌道における整形済みの太陽距離と地球距離です。地球のフェーズでは `earth_overlay` に自転角 [rad]、局ごとの可視区間（開始・終了の時刻と最大仰角）、最低仰角ごとの可視範囲（角半径と日付変更線で分けた地図の折れ線）が入ります。局の地球固定座標は `position_ecef_m` です。
+
+```console
+$ fune orbit view
+ #   Phase                                Kind    Central   Start                  Duration   Period     Altitude   Samples   Eclipses   Views
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1   Launch and early operations (LEOP)   orbit   Earth     2027-04-01T00:00:00Z     30.0 d   95.6 min     550 km       181          4   space ground_track
+ …
+Rotating frames
+ Frame                      Origin   +x points           Phases
+──────────────────────────────────────────────────────────────────────────────────
+ Sun–Earth rotating frame   earth    from sun to earth   Launch and early operations (LEOP) (one period only), …
+```
+
 形態（configuration）は収納状態や展開状態のような、部品の姿勢に名前を付けた重ね合わせです。`fune configuration ls` は形態の一覧と、それぞれが動かす部品を表示します。`add`、`set`、`rm`、`rename`、`unset-pose` で編集します。姿勢は `fune part place <PART> --configuration <ID>` で書きます。
 
 ```console
@@ -573,6 +597,18 @@ $ fune set analysis.comm.link.s_down.pointing_loss "1.5 dB" --dry-run
 +pointing_loss       = { value = 1.5, unit = "dB" }
 ```
 
+回線ごとのデータレートは追加時に指定でき、後から変更や解除もできます。解除すると回線の向きに応じた送受信機のレートに戻ります。
+
+```console
+$ fune link add x_down --direction down --part STX --band s_band --data-rate "64 kbit/s"
+$ fune set analysis.comm.link.x_down.data_rate "128 kbit/s"
+$ fune unset analysis.comm.link.x_down.data_rate
+```
+
+`fune set analysis.comm.band.s_band.label "S band"` で帯域に表示名を付けます。
+`fune setting ls` では、その帯域を使う回線に表示名が出ます。`--band` には帯域 ID を渡します。
+`fune report export` の回線バジェットの表では、帯域の表示名と周波数が出ます。
+
 `fune ground rename|rm` と `fune link rename|rm` は、参照（解析が使う地上局の一覧、ダウンリンクの選択、要求のチェック）を整合させます。要求のチェックが参照しているリンクや地上局の削除は、拒否されます。
 
 ```console
@@ -638,7 +674,7 @@ $ fune harness set H_TEST --from OBC.CAN1 --to GPS.DATA --nets CAN_BUS --length 
 ✔ dry-run: 1 files would change (nothing written)
 ```
 
-属性と種類の定義です。`fune attr add` は新しい属性を定義します（型、次元、使える単位、列挙なら記号）。`fune kind add` は部品の種類を定義します（状態、必須と任意の属性、ポートのひな型）。どちらにも `ls`、`replace`、`rename`、`rm` があります。組み込みの定義は置き換えられません。
+属性と種類の定義です。`fune attr add` は新しい属性を定義します（型、次元、使える単位、列挙なら記号）。`fune kind add` は部品の種類を定義します（状態、必須と任意の属性、ポートのひな型）。`--extends` を省くと `component`（共通の属性と比熱の既定値）を継承し、`--extends none` で何も継承しない種類（機器でない種類など）になります。どちらにも `ls`、`replace`、`rename`、`rm` があります。組み込みの定義は置き換えられません。
 
 ```console
 $ fune attr add wheel_count --type scalar --dimension Dimensionless --label "Wheel count" --dry-run
@@ -687,7 +723,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 
 （デモではこの組はすでに確認済みなので、ドライランでは理由が置き換わります。）
 
-図の配置です。GUI の「システム図」ページは節点を自動で配置します。`fune view set <DIAGRAM> <NODE> --pos X,Y` は節点を固定し、`fune view edge-set` は線の経路を固定し、`fune view ls <DIAGRAM>` は固定したものを一覧にし、`fune view reset <DIAGRAM>` は自動配置に戻します。配置は `view/` に保存されます。GUI で節点をドラッグしたときも、同じものが書かれます。
+図の配置です。GUI の「システム図」ページは節点を自動で配置します。`fune view set <DIAGRAM> <NODE> --pos X,Y` は節点を固定し、`fune view edge-set` は線の経路を固定し、`fune view ls <DIAGRAM>` は固定したものを一覧にし、`fune view reset <DIAGRAM>` は自動配置に戻します。配置は `view/` に保存されます。部品やネットを消す（`fune part rm`、`fune net rm`）と、その節点と通る線が配置から外れ、名前を変える（`fune part rename`、`fune net rename`）と、節点と線のキーが書き換わるので、名前を変えたカードは位置と経路を保ちます。GUI で節点をドラッグしたときも、同じものが書かれます。
 
 ```console
 $ fune view set electrical RW_X --pos 420,120 --dry-run
@@ -806,6 +842,8 @@ $ fune undo
 ```
 
 `fune history` は編集を古い順に一覧にします。`fune undo` は直前の編集が変えたファイルを元に戻します。`fune redo` は取り消した編集をもう一度適用します。新しい編集をすると、やり直しの側は消えます。そのあとでエディタ、git、`fune fmt`、カタログの取得でファイルが変わっていると、取り消しは拒否されます（終了コード 3）。履歴は GUI と共有されます。GUI では「変更履歴」のポップオーバーに「元に戻す」と「やり直す」のボタンがあります。
+
+**履歴に残るのは、最新の 100 件の編集までです。** 新しい編集を書くたびに古いものから消えるので、100 を超える `fune` コマンドのスクリプトは、最初まで取り消せません（最初の編集は一覧から消えています）。この上限はプログラムに固定されていて、プロジェクトの設定にはありません。長い構築スクリプトでは、編集を 1 つの Op ファイルにまとめて [`fune apply`](#op-json-を適用する) で適用してください。ファイル全体が 1 件の履歴になり、`fune undo` 1 回で全部を元に戻せます。`fune apply --dry-run` で先に結果を確かめられます。履歴の範囲を超えて前の状態に戻すには git を使います（長いスクリプトの前にコミットします）。
 
 ## 設計文書を書き出す
 
@@ -1000,6 +1038,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune harness ls\|set\|rm\|rename` | ハーネスのセグメント |
 | `fune maneuver ls\|add\|set\|rm\|rename\|set-window` | マヌーバ |
 | `fune phase ls\|show\|add\|set\|rm\|rename\|set-field\|unset-field\|copy-orbit\|unset-orbit\|unset-law` | ミッションのフェーズ |
+| `fune orbit view` | 軌道ビューアのデータ（読み取り専用） |
 | `fune configuration ls\|show\|add\|set\|rm\|rename\|unset-pose` | 形態: 収納状態や展開状態など、部品の姿勢に名前を付けた重ね合わせ |
 | `fune ground add\|rm\|rename` | 地上局 |
 | `fune link add\|rm\|rename` | 通信リンク |

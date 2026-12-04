@@ -12,6 +12,7 @@
 //! | `maneuvers` | マヌーバ（実行の順・目標の要素・編集の欄の初期値） |
 //! | `configurations` | 形態（ID 順・姿勢を上書きしている部品・編集の欄の初期値） |
 //! | `orbit_choices` | 軌道の設定の選ぶ欄（`source`・`maneuver`）の選択肢 |
+//! | `orbit_view` | 軌道ビューア（フェーズごとの軌道の間引きサンプル・地上軌跡・蝕・印・描く天体・地上局・見方） |
 //! | `phases` | フェーズ（並びの順・軌道と姿勢則の上書きの欄・編集の欄の初期値） |
 //! | `requirements` | 要求（制約の文・編集の欄の初期値。ID 順） |
 //! | `catalog` | カタログ品（値・パス・使っている部品・書き換えられるか） |
@@ -27,6 +28,7 @@ pub(crate) mod ground;
 pub(crate) mod maneuvers;
 mod net_class;
 pub(crate) mod orbit_choices;
+pub(crate) mod orbit_view;
 mod parts;
 pub(crate) mod phases;
 pub(crate) mod pose;
@@ -54,6 +56,7 @@ pub fn enum_label<T: std::fmt::Display>(ty: &str, value: &T) -> String {
 
 /// 表示名と ID の組み方（CLI が見出しに使う。規則は `fune_model::display_name` だけ）。
 pub use fune_model::display_name::name_with_id;
+pub use fune_model::value::quantity_to_text;
 
 /// 日英の表示名の組から CLI に出す側を選ぶ（**この規則はここだけ**）。英語があればそれ、無い（または空の）ときは
 /// もう一方（作者が書いた表示名など、英語の無いもの）。GUI は DTO の両方の欄を持ち、言語の切り替えで選ぶ。
@@ -112,7 +115,7 @@ pub fn design_view(ws: &Workspace) -> Result<DesignView> {
         phases: phases::phases(d),
         configurations: configurations::configurations(d),
         stations: ground::stations(d),
-        links: comm_links::links(d),
+        links: comm_links::links(d, &s.resolved),
         add_choices: add_choices::add_choices(d),
         requirements: requirements::requirements(d),
         sources: sources::sources(d),
@@ -144,6 +147,16 @@ pub fn requirements(ws: &Workspace) -> Result<Vec<crate::dto::RequirementView>> 
 /// フェーズの一覧（並びの順。`GET /phases`・`fune phase ls|show`）。
 pub fn phases(ws: &Workspace) -> Result<Vec<crate::dto::PhaseView>> {
     Ok(phases::phases(&ws.snapshot()?.design))
+}
+
+/// 軌道ビューアの表示（`GET /orbit/view`・`fune orbit view`）。
+pub fn orbit_view(ws: &Workspace) -> Result<crate::dto::OrbitView> {
+    Ok(orbit_view::orbit_view(&ws.snapshot()?))
+}
+
+/// [`orbit_view`] を、保存していない編集を当てたスナップショットで（検証用。`preview::snapshot_with` で作る）。
+pub fn orbit_view_in(s: &Snapshot) -> crate::dto::OrbitView {
+    orbit_view::orbit_view(s)
 }
 
 /// マヌーバの一覧（実行の順。`GET /maneuvers`・`fune maneuver ls`）。

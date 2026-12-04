@@ -1,7 +1,7 @@
 //! `structure.external_geometry` の射影。寸法を持つ部品の箱（[`super::boxes`]。姿勢は取付の連鎖から。形態を選べれば、その配置に追従する）。
 //! 箱が 1 つも無ければ、外形は出せないので入力の不足にする（寸法を持たない部品は一覧にするだけで、不足入力にはしない）。
 
-use super::body_boxes::boxes;
+use crate::body_boxes::boxes;
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use fune_model::Target;

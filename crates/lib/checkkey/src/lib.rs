@@ -43,6 +43,7 @@ pub mod family {
     pub const PFD: &str = "pfd";
     pub const LINK_CLOSES: &str = "link_closes";
     pub const INTRUSION: &str = "intrusion";
+    pub const CONNECTION: &str = "connection";
     pub const INTERFACE: &str = "interface";
     pub const HEATER: &str = "heater";
     pub const PANEL: &str = "panel";
@@ -91,6 +92,10 @@ const FAMILIES: &[Family] = &[
     Family {
         name: family::INTRUSION,
         slots: &[(':', Entity(Part)), (':', Plain)],
+    },
+    Family {
+        name: family::CONNECTION,
+        slots: &[(':', Entity(Part))],
     },
     Family {
         name: family::INTERFACE,
@@ -183,6 +188,11 @@ pub fn sensor_target_intrusion(part: &str, target: &str) -> String {
 }
 
 /// 取付部の荷重の判定のキー `interface:<取付先>`。
+pub fn mount_connection(part: &str) -> String {
+    build(family::CONNECTION, &[part])
+}
+
+/// 取付先全体の判定のキー。
 pub fn mount_interface(mount: &str) -> String {
     build(family::INTERFACE, &[mount])
 }

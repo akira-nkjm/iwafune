@@ -46,6 +46,7 @@ const result = (id: string): AnalysisRunResult => ({
   input: null,
   output: { margin: 3.05 },
   dims: {},
+  table_columns: {},
   labels: {},
   missing: [],
   error: null,

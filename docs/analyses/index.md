@@ -26,7 +26,7 @@ An analysis is either steady (one set of values) or a time series (values over t
 
 **Cases.** A case can select a mode and a mission phase, and give overrides: an epoch, a solar beta angle, an orbit count, a Sun distance and the side of the uncertainty to read (`nominal`, `min` or `max`). Each analysis reads only the fields that matter for its model. A mode assigns part states, duty cycles and active unit counts. An attitude law can follow the mode. A phase can supply its own orbit, laws and configuration.
 
-**Default case.** An explicit `--case` takes precedence. Otherwise `analysis.common.default_case` selects the whole case for `power.orbit_generation`, `aocs.rw_unloading`, `aocs.sensor_fov` and `thermal.transient`. For `power.energy_balance` and `power.sizing` it supplies only the mode for the top-level attitude law. Other analyses apply their own behavior when no case is given.
+**Default case.** An explicit `--case` takes precedence. Otherwise `analysis.common.default_case` selects the whole case for `power.orbit_generation`, `aocs.rw_unloading`, `aocs.sensor_fov` and `thermal.transient`. For `power.energy_balance` and `power.sizing` it supplies only the mode for the top-level attitude law. Other analyses apply their own behavior when no case is given. `power.orbit_generation` and `power.energy_balance` evaluate one date and one beta angle, and their results carry the information check `condition` naming them (the orbit's epoch and the beta angle of the orbit on that date, or the beta angle the case sets); `power.sizing` evaluates the worst of several season days and its `condition` check names the day that sets the array and the day that sets the battery.
 
 **Configurations.** A configuration overlays part poses on the base design. An explicit `--configuration` takes precedence. Without it, `structure.launch_fit`, `structure.static_load`, `structure.modal_estimate` and `structure.modal_fem` use the configuration named in `conditions/launch.toml`. Other analyses use the configuration of the effective case's phase. Without a selection, the base poses apply. The [design data model](../model.md) and the [design concepts](../guide/concepts.md) describe resolution and the setting keys.
 
@@ -67,14 +67,14 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `aocs.slew_time` | S | Slew duration |
 | | `aocs.unload_time` | S | Momentum unloading duration |
 | [CDH](comm.md#cdhdata_budget--data-volume-and-storage) | `cdh.data_budget` | S | Data generation and storage |
-| [Communications](comm.md) | `comm.link_budget` | S | Link performance and margin |
+| [Communications](comm.md) | `comm.link_budget` | S | Link performance and margin at each link’s data rate |
 | | `comm.visibility` | T | Ground-station passes |
-| | `comm.data_throughput` | T | Downlink capacity and peak backlog against the storage requirement |
+| | `comm.data_throughput` | T | Downlink closure, capacity and peak backlog against the storage requirement |
 | [Orbit](orbit.md) | `orbit.decay` | T | Drag decay and station keeping |
 | | `orbit.eclipse_season` | T | Beta-angle and eclipse seasons |
 | | `orbit.geometry` | T | Mission geometry |
 | [Power](power.md) | `power.mode_load` | S | Operating-mode loads |
-| | `power.solar_sunlit` | S | Sunlit generation by attitude |
+| | `power.solar_sunlit` | S | Sunlit generation by attitude, including shadows from joint motion |
 | | `power.orbit_generation` | T | Generation and eclipse history |
 | | `power.energy_balance` | T | Battery charge and energy balance |
 | | `power.sizing` | S | Required array area and battery capacity |
@@ -97,9 +97,9 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `structure.mass_properties` | S | Mass, centre of mass and inertia |
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
 | | `structure.modal_fem` | S | Finite-element natural frequencies |
-| | `structure.static_load` | S | Quasi-static loads |
-| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures |
-| | `thermal.transient` | T | Temperature history |
+| | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant |
+| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat |
+| | `thermal.transient` | T | Temperature history with joint-dependent external heat |
 
 [Budgets and compliance](budgets.md) covers the mass, power and data rollups and the requirements table. These are separate entry points (`fune budget` and `fune requirement compliance`), and they do not appear in `fune analyze ls`.
 

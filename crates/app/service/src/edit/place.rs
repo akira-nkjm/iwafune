@@ -8,7 +8,7 @@ use super::text::{given, invalid, quaternion_from_text, vector_from_text};
 use crate::dto::{ApplyRequest, ApplyResult, PlaceBodyRequest, PlaceText};
 use crate::error::{Result, ServiceError};
 use crate::query::pose;
-use crate::workspace::Workspace;
+use crate::workspace::{Snapshot, Workspace};
 use fune_model::value::units::{expect_dimension, to_si, unit_info};
 use fune_model::value::{Quaternion, Vector3};
 use fune_ops::Op;
@@ -74,7 +74,67 @@ pub fn place_body_op(
     orientation: Option<&Quaternion>,
     configuration: Option<&str>,
 ) -> Result<Op> {
+    place_body_mounted_op(ws, id, None, position, orientation, configuration)
+}
+
+/// 取付先（と取付点）の付け替えを 1 つの操作にした機体座標の配置（`fune part place --on … --body-pos …`、
+/// `POST /parts/{id}/place_body` の `on`・`point`）。「取付だけ付け替える `Place`（位置・姿勢は書かない）→ 機体座標で配置」の
+/// 2 段と同じ結果になる: 付け替えた設計で機体座標を読み、その取付点に対する位置・姿勢を書く `Place`（取付先・取付点つき）を返す。
+/// その `Place` は取付も位置・姿勢も丸ごと置き換えるので、1 つの Op で 2 段の結果と同じファイルになる。
+/// `mount` が `None` なら取付はそのまま（[`place_body_op`]）。形態の中では取付を変えられない（形態の姿勢は基準の取付点に対する
+/// 相対なので）。今の取付と違う取付先を形態と一緒に渡すとエラーにする。
+pub fn place_body_mounted_op(
+    ws: &Workspace,
+    id: &str,
+    mount: Option<(&str, Option<&str>)>,
+    position: &Vector3,
+    orientation: Option<&Quaternion>,
+    configuration: Option<&str>,
+) -> Result<Op> {
     let s = ws.snapshot()?;
+    let Some((on, point)) = mount.filter(|(on, _)| !on.trim().is_empty()) else {
+        if mount.is_some_and(|(_, point)| point.is_some_and(|p| !p.trim().is_empty())) {
+            return Err(invalid(
+                "--point needs --on when placing in vehicle coordinates",
+            ));
+        }
+        return place_body_in(&s, id, position, orientation, configuration);
+    };
+    let (on, point) = (on.trim(), point.map(str::trim).filter(|p| !p.is_empty()));
+    if let Some(cfg) = configuration {
+        // 形態の中: 取付は基準のまま。違う取付先が渡されたら黙って無視せずに断る
+        pose::require_configuration(&s.design, Some(cfg))?;
+        let now = s.design.parts.get(id).and_then(|p| p.mount.as_ref());
+        let same = now.is_some_and(|m| {
+            m.on.as_str() == on && point.is_none_or(|p| m.point.as_deref() == Some(p))
+        });
+        if !same {
+            return Err(invalid(format!(
+                "Cannot re-mount part `{id}` inside configuration `{cfg}`: a configuration pose is relative to the base mount. Re-mount without --configuration"
+            )));
+        }
+        return place_body_in(&s, id, position, orientation, configuration);
+    }
+    let remount = Op::Place {
+        part: id.to_owned(),
+        on: Some(on.to_owned()),
+        point: point.map(str::to_owned),
+        position: None,
+        orientation: None,
+        configuration: None,
+    };
+    let moved = crate::preview::snapshot_with(ws, &[remount])?;
+    place_body_in(&moved, id, position, orientation, None)
+}
+
+/// `s`（付け替え済みでもよい設計）で機体座標を読んで `Place` の Op を作る（[`place_body_op`] の本体）。
+fn place_body_in(
+    s: &Snapshot,
+    id: &str,
+    position: &Vector3,
+    orientation: Option<&Quaternion>,
+    configuration: Option<&str>,
+) -> Result<Op> {
     pose::require_configuration(&s.design, configuration)?;
     let resolved = pose::resolved_in(&s.resolved, configuration);
     let rp = resolved
@@ -135,9 +195,10 @@ pub fn place_body_op(
 
 /// 機体座標での配置を適用する（`POST /parts/{id}/place_body`）。
 pub fn place_body(ws: &Workspace, id: &str, req: &PlaceBodyRequest) -> Result<ApplyResult> {
-    let op = place_body_op(
+    let op = place_body_mounted_op(
         ws,
         id,
+        req.on.as_deref().map(|on| (on, req.point.as_deref())),
         &req.position,
         req.orientation.as_ref(),
         req.configuration.as_deref(),

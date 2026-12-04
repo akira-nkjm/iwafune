@@ -7,4 +7,12 @@ export type StaticLoadInterface = {
 /**
  * 取付先の ID（[`StaticLoadItem::mount`] と同じ）
  */
-mount: string, allowable_axial: number | null, allowable_lateral: number | null, allowable_moment: number | null, };
+mount: string, allowable_axial: number | null, allowable_lateral: number | null, allowable_moment: number | null, 
+/**
+ * 取付先全体ではなく、この部品の接続だけを判定する場合の部品 ID。
+ */
+part: string | null, 
+/**
+ * 締結の本数。省略は 1 本。
+ */
+fastener_count: number | null, ultimate_axial: number | null, ultimate_lateral: number | null, ultimate_moment: number | null, support?: string | null, };

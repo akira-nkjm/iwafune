@@ -1,5 +1,5 @@
 //! 回線バジェット（`comm.link_budget`）。回線ごとに EIRP・自由空間損失・G/T・C/N0・Eb/N0 と余裕を求める。
-//! 計算の部品は [`crate::comm::link`]、距離の求め方（地球を回る衛星の斜距離／他の天体を回る衛星の地球からの距離）は [`range`]。
+//! 計算の部品は [`crate::comm::link`]、距離の求め方（地球を回る衛星の斜距離／月を回る衛星の局からの距離／他の天体を回る衛星の地球からの距離）は [`range`]。
 //!
 //! - 回線余裕は最大の距離（最低仰角の斜距離、または期間中の地球からの最大距離）で判定する。
 //! - 下りは、最小の距離（天頂、または期間中の最小距離）での地表の電力束密度（PFD）も求める。限度値 `pfd_limit_db` が
@@ -10,10 +10,10 @@
 
 mod at_range;
 mod conjunction;
-mod range;
+pub(super) mod range;
 
 pub use conjunction::{DEFAULT_CONJUNCTION_ANGLE, SolarConjunction};
-pub use range::{DEFAULT_RANGE_SPAN, LinkDistanceModel};
+pub use range::{DEFAULT_RANGE_SPAN, LinkDistanceModel, uses_station_range};
 
 use crate::comm::link::{
     DEFAULT_PFD_REFERENCE_BANDWIDTH, RfLinkParams, pfd_dbw_m2, required_margin,
@@ -23,9 +23,9 @@ use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, margin_verdict,
 };
 use at_range::at_range;
-use range::{deep_space_range, link_range};
+use range::{deep_space_range, link_range, station_ranges};
 use sat_astro::ephem::CentralBody;
-use sat_astro::ground::EarthRange;
+use sat_astro::ground::{EarthRange, GroundStation, StationRange};
 use sat_astro::orbit::Trajectory;
 use sat_astro::time::Epoch;
 use sat_units::typed::{
@@ -33,6 +33,7 @@ use sat_units::typed::{
     Time,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// 回線の向き。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +101,9 @@ pub struct LinkBudgetInput {
     /// 距離を評価する期間（ミッション期間。省略時 [`DEFAULT_RANGE_SPAN`]。中心天体が地球でない回線だけ使う）
     #[serde(default)]
     pub duration: Option<Qty<Time>>,
+    /// 回線の相手の地上局の位置（月を回る衛星の回線が、局から衛星までの距離を求めるのに使う。地球を回る衛星の入力には書かない）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stations: Vec<GroundStation>,
 }
 
 impl LinkBudgetInput {
@@ -117,11 +121,12 @@ pub struct LinkBudgetLinkResult {
     /// 相手の地上局の ID（入力の `station`）
     pub station: String,
     pub direction: LinkBudgetDirection,
-    /// 回線余裕を判定した距離（最大の距離。地球を回る衛星は最低仰角の斜距離、ほかの天体を回る衛星は期間中の地球からの最大距離）
+    /// 回線余裕を判定した距離（最大の距離。地球を回る衛星は最低仰角の斜距離、月を回る衛星は局から見える間の局からの最大距離、
+    /// ほかの天体を回る衛星は期間中の地球（地心）からの最大距離。どれかは `distance_model`）
     pub slant_range: Qty<Length>,
     /// 距離の求め方
     pub distance_model: LinkDistanceModel,
-    /// 最小の距離（地球を回る衛星は天頂の斜距離 = 高度、ほかの天体を回る衛星は期間中の最小距離）。PFD はこの距離で求める
+    /// 最小の距離（地球を回る衛星は天頂の斜距離 = 高度、ほかの天体を回る衛星は期間中の最小距離。月を回る衛星は局から見える間の最小）。PFD はこの距離で求める
     pub range_min: Qty<Length>,
     /// 最小の距離になった時刻（ほかの天体を回る衛星だけ）
     pub range_min_epoch: Option<Epoch>,
@@ -210,9 +215,15 @@ impl Analysis for LinkBudget {
         let mut checks = Vec::with_capacity(input.links.len());
         let required = input.required_margin_db();
         let deep = deep_space_range(&input.links, input.orbit.as_ref(), input.duration)?;
+        let from_stations = station_ranges(
+            &input.links,
+            &input.stations,
+            input.orbit.as_ref(),
+            input.duration,
+        )?;
         for link in &input.links {
             let required = link.required_margin_db.unwrap_or(required);
-            let result = evaluate(link, required, deep.as_ref())?;
+            let result = evaluate(link, required, deep.as_ref(), &from_stations)?;
             checks.push(margin_check(&result, required));
             checks.extend(pfd_check(&result));
             links.push(result);
@@ -232,6 +243,7 @@ fn evaluate(
     link: &LinkBudgetLink,
     required_margin: Decibel,
     deep: Option<&EarthRange>,
+    from_stations: &BTreeMap<String, Option<StationRange>>,
 ) -> Result<LinkBudgetLinkResult, AnalysisError> {
     link.rf.validate(&link.name)?;
     let rate = link.data_rate.value();
@@ -242,11 +254,17 @@ fn evaluate(
             link.name
         )));
     }
-    let range = link_range(link, deep)?;
+    let range = link_range(
+        link.central,
+        link.altitude,
+        link.elevation,
+        deep,
+        from_stations.get(&link.station).and_then(Option::as_ref),
+    )?;
     let far = at_range(link, required_margin, range.max_m);
     let eval = far.eval;
     // 最小の距離（最良の端）。地球を回る衛星の最小は天頂で、天頂での余裕は PFD と違い判定に使わないので、ほかの天体を回る衛星だけ求める
-    let near = (range.model == LinkDistanceModel::EarthToBody)
+    let near = (range.model != LinkDistanceModel::EarthOrbit)
         .then(|| at_range(link, required_margin, range.min_m));
     let pfd = pfd_of(link, eval.eirp_dbw, &range);
     Ok(LinkBudgetLinkResult {
@@ -351,5 +369,7 @@ fn margin_check(result: &LinkBudgetLinkResult, required: Decibel) -> Check {
 
 #[cfg(test)]
 mod deep_space_tests;
+#[cfg(test)]
+mod station_range_tests;
 #[cfg(test)]
 mod tests;

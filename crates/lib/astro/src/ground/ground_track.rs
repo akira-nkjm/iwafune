@@ -38,7 +38,21 @@ pub fn ground_track(
     let times = sample_times(span_s, step_s)?;
     let offset = start.seconds_since(orbit.epoch());
     let abs: Vec<f64> = times.iter().map(|t| t + offset).collect();
-    let fixed = match orbit.central() {
+    let states = orbit.states_at(&abs)?;
+    let positions: Vec<Vec3> = states.iter().map(|s| s.r_eci).collect();
+    ground_track_of(orbit.central(), start, &times, &positions)
+}
+
+/// 中心天体 `central` のまわりの位置 `r_eci_m[i]`（`start` から `times_s[i]` 秒後。向きは ECI）の地上軌跡。
+/// 位置をすでに求めてある呼び手（サンプルの位置と地上軌跡を同じ状態から作る表示）が、再び伝播せずに使う。
+/// **ECI → 中心天体固定の緯度・経度・高度への換算はここだけ**（[`ground_track`] も使う）。時刻と位置の長さが違えば短い方に合わせる。
+pub fn ground_track_of(
+    central: CentralBody,
+    start: Epoch,
+    times_s: &[f64],
+    r_eci_m: &[Vec3],
+) -> Result<Vec<GroundTrackPoint>, AstroError> {
+    let fixed = match central {
         CentralBody::Earth => geodetic_from_eci,
         CentralBody::Moon => selenographic_from_eci,
         other => {
@@ -47,12 +61,11 @@ pub fn ground_track(
             )));
         }
     };
-    let states = orbit.states_at(&abs)?;
-    Ok(times
+    Ok(times_s
         .iter()
-        .zip(states.iter())
-        .map(|(&t_s, s)| {
-            let (lat_rad, lon_rad, alt_m) = fixed(s.r_eci, start.plus_seconds(t_s));
+        .zip(r_eci_m.iter())
+        .map(|(&t_s, &r)| {
+            let (lat_rad, lon_rad, alt_m) = fixed(r, start.plus_seconds(t_s));
             GroundTrackPoint {
                 t_s,
                 lat_rad,

@@ -6,10 +6,10 @@
 |---|---|---|---|
 | `propulsion.dv_budget` | 区分ごとに ΔV を足し、マージンを掛ける | マヌーバ、直接書いた余裕、リアクション制御のアンロード | 公称と、マージン込みの ΔV |
 | `propulsion.maneuvers` | 噴射と遷移を 1 つずつ計算する | 初期軌道、目標軌道、日付、スラスタ | 噴射、遷移時間、噴射時間、推薬 |
-| `propulsion.transfer_check` | 日付つきの惑星間巡航を伝播し直す | 日付つきの遷移 | 到着のずれ、最接近、速度の差 |
+| `propulsion.transfer_check` | 日付つきの惑星間巡航を伝播し直す（地球 ⇄ 月は対象外） | 日付つきの遷移 | 到着のずれ、最接近、速度の差 |
 | `propulsion.launch_window` | 出発と到着の日付を探索する | 天体の組、フライバイ、探索の設定 | 日付の格子、最小の点 |
 | `propulsion.orbit_history` | マヌーバの順に軌道をたどる | 初期軌道、マヌーバ | 日付つきの軌道区間と質量 |
-| `propulsion.propellant` | 推薬とタンクの大きさを決める | マヌーバ、マージン、タンク | 積載量、残留、容積の余裕 |
+| `propulsion.propellant` | 推薬とタンクの大きさを決める。書いた搭載量があれば、それを使い減らす | マヌーバ、マージン、タンク、書いた搭載量 | 積載量、タンクとマヌーバごとの使用量と残量、残留、容積の余裕 |
 | `propulsion.thruster_usage` | 使用量をスラスタの定格と比べる | 設計の噴射、定格 | インパルス、噴射時間、噴射回数 |
 | `propulsion.mass_properties` | 推薬を質量特性に加える | 部品、タンクの位置、積載量 | 寿命初期と寿命末期の質量、重心、慣性 |
 
@@ -22,7 +22,7 @@
 - 最初の軌道は設計の軌道（`conditions/orbit.toml`）で、ケプラー要素に直して使います。時刻、慣性軸、伝播法は[軌道の共通の前提](orbit.md)にあります。
 - マヌーバは `maneuvers/` のファイルです。順序は `Design::ordered_maneuvers` で決まり、`after` のないマヌーバが ID 順に先頭に並び、続くマヌーバは `after` でつなぎます。データモデルは[設計モデル §7.7](../../model.md)にあります。
 - 乾燥質量は `analysis.propulsion.dry_mass` です。設定がなければ部品の質量特性の総質量を使います。`propulsion.mass_properties` は常に部品の項目を使います。
-- スラスタは役割 `propulsion_thruster` の部品と、マヌーバが `thruster` で指す部品で、`thrust`（N）と `isp`（s）が必須です。タンクは役割 `propellant_tank` の部品で、`tank_volume` が必須です。
+- スラスタは役割 `propulsion_thruster` の部品と、マヌーバが `thruster` で指す部品で、`thrust`（N）と `isp`（s）が必須です。タンクは役割 `propellant_tank` の部品で、`tank_volume` が必須、`propellant_mass`（搭載量）は任意です。
 - `thruster` のないマヌーバは ΔV だけを求めます（注記 `no_thruster`）。
 - 設定は `analysis.propulsion.dry_mass`、`dv_margin`（既定 0.10）、`residual_fraction`（既定 0.03）、`[launch_window]` の表です。既定値は projection ではなく `crates/lib/analysis/src/propulsion/input.rs` に置いてあります。
 
@@ -62,7 +62,9 @@ t_\mathrm b = \frac{m_\mathrm p}{\dot m_\mathrm p}.
 
 設計モードでは、ΔV が $\Delta v_i$ の噴射ごとに $m_\mathrm p = m(1-e^{-s\Delta v_i/v_\mathrm e})$ を使います。ΔV のマージン $f_\mathrm{dv}$ は噴射 1 回ごとに掛かり、フライバイの噴射と直接書いた余裕も対象です。有限噴射の損失の見積もりは倍率を掛ける前の ΔV で行います。`propulsion.dv_budget` ではマージンが合計に掛かり、計算したアンロードの ΔV も含みます。推薬の解析はアンロードの推薬を別に足します。
 
-初期質量は入力ではありません。列の最後に残る質量が乾燥質量に残留推薬を足した値になるまで $m_0$ を繰り返し更新します。残留推薬は使った推薬の $f_\mathrm r$ 倍です（収束しなければ「The propellant mass does not converge」の誤りにします）。
+列がどの搭載量から始まるかは 1 か所（`load.rs`。`sequence.rs` が使います）で決めます。**搭載量を書かないとき**（どのタンクにも `propellant_mass` がない）、初期質量は入力ではなく、列が必要とする量を逆算して積みます（下記）。**搭載量を書くとき**（どれかのタンクに `propellant_mass` がある）、初期質量は乾燥質量に書いた搭載量の合計を足した値 $m_0=m_\mathrm d+\sum m_{\mathrm{load},k}$ で、公称の列も設計の列も同じ質量から始まります。各マヌーバはその質量から式 (1) で推薬を引き、残留割合は初期質量を決めません（残った推薬を使えない分と余りに分けるだけです。`propulsion.propellant` を参照）。`propellant_mass` のないタンクは、この合計では空として数え、そのタンクに推薬が要るときは `propulsion.propellant` が違反にします（空にするタンクには `0 kg` を書きます）。列を読む解析（`propulsion.maneuvers`、`propulsion.dv_budget`、`propulsion.orbit_history`、`propulsion.thruster_usage`、質量バジェットと打ち上げ機の確認が使うウェット質量）は、どれも同じ搭載量を見ます。
+
+搭載量を書かないときは、列の最後に残る質量が乾燥質量に残留推薬を足した値になるまで $m_0$ を繰り返し更新します。残留推薬は使った推薬の $f_\mathrm r$ 倍です（収束しなければ「The propellant mass does not converge」の誤りにします）。
 
 ```math
 m_\mathrm{end}=m_\mathrm d+f_\mathrm r\,(m_0-m_\mathrm{end})
@@ -182,7 +184,7 @@ $H_\mathrm{day}$ は 1 日に捨てる運動量（N·m·s）です。$m_\mathrm{
 |---|---|---|---|
 | 初期軌道と目標軌道 | 速さと噴射 (5) | ΔV $\Delta v$、`ideal_delta_v` | `dated_transfer_plane` |
 | 方式、スラスタ | 低推力 (6)、有限噴射 (7) | 遷移時間、噴射時間 | `dated_transfer_timing` |
-| 遷移の日付、フライバイ | Lambert の弧、脱出と捕獲 (8) | $C_3$、$v_\infty$、赤緯 | `swing_by_turn`、`swing_by_unpowered` |
+| 遷移の日付、フライバイ | Lambert の弧、脱出と捕獲 (8)、月の遷移の親のまわりの円錐曲線 (8a) | $C_3$、$v_\infty$、赤緯 | `swing_by_turn`、`swing_by_unpowered` |
 | 推力つき飛行の制約 | フライバイ (9) | 推薬、質量 | `finite_burn_arc` |
 
 ### 入力
@@ -195,7 +197,7 @@ $H_\mathrm{day}$ は 1 日に捨てる運動量（N·m·s）です。$m_\mathrm{
 | 中間の遠地点、直接書いた余裕 | $r_\mathrm b,\Delta v$ | m、m/s | `via_altitude`、`delta_v`（目標、`via_altitude`、`transfer` とは併用不可） | 任意 |
 | スラスタ | $F,I_\mathrm{sp}$ | N、s | `thruster`、`thrust`、`isp` | `propagated` では必須 |
 | 推力つき飛行の制約 | | | `[constraints]`: `sunlit_only`、`duty`、`steering`（`propagated` のみ）、`mode` | off、1、tangential |
-| 遷移の日付 | | | `transfer.departure`、`arrival`、`departure_by` | 日付なしならホーマン。`spacecraft` |
+| 遷移の日付 | | | `transfer.departure`、`arrival`、`departure_by`（兄弟の天体の間、または天体とその子の天体の間） | 日付なしならホーマン。`spacecraft` |
 | フライバイ | $h_\mathrm{min}$ | m | `[[transfer.flybys]]` の `body`、`date`、`min_altitude`、`powered` | `powered = true`。水星 200 km、金星・地球・火星 300 km。巨大惑星には既定がない |
 
 `propagated` 以外では制約を無視します（`ignored_constraints`）。
@@ -244,6 +246,18 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 \tag{8}
 ```
 
+**天体とその子の天体の間（地球 → 月、月 → 地球）。** 遷移の軌道は、パーキング軌道（または到着の軌道）の近点から始まる（または終わる）親のまわりの 1 本の円錐曲線で、2 つの天体の間の Lambert の弧ではありません。月の状態 $\mathbf r_\mathrm M,\mathbf v_\mathrm M$ を、到着の日（親 → 子）か出発の日（子 → 親）の暦から取り、$R=\lVert\mathbf r_\mathrm M\rVert$、親側の軌道の近点の半径を $q$、飛行時間を $T$ とします。円錐曲線は近点の半径が $q$ で、ちょうど $T$ で半径 $R$ に届きます。未知数は離心率 $e$ ひとつで、Kepler の時間の式を、区間を挟んだ二分法で解きます（楕円、放物線は Barker の式、双曲線）。遷移の面は月の軌道面（$\mathbf r_\mathrm M$ と $\mathbf v_\mathrm M$ を含む面）で順行、パーキング軌道もこの面にあるとみなします（同一面の出発。面の変更の噴射は足しません）。
+
+```math
+T=\frac{E-e\sin E}{n}\ (e<1),\quad T=\frac{e\sinh F-F}{n}\ (e>1),\quad
+\mathbf v_\infty=\mathbf v_R-\mathbf v_\mathrm M,\quad
+v_{\mathrm p}=\sqrt{\frac{\mu(1+e)}{q}},\quad
+\Delta v_\mathrm{parent}=\left|v_\mathrm p-v(q,a_\mathrm{orbit})\right|.
+\tag{8a}
+```
+
+$\mathbf v_R$ は $R$ での円錐曲線の速度です（動径成分は $\pm\sqrt{\mu/p}\,e\sin\theta$ で、上りは外向き、下りは内向き。接線成分は月の面の中で $\sqrt{\mu/p}(1+e\cos\theta)$）。月側の噴射は、この $v_\infty$ での双曲線の近点の噴射（式 8）で、惑星間の捕獲と同じ関数です。結果には $C_3$（親 → 子は $v_\mathrm p^2-2\mu/q$、子 → 親は $v_\infty^2$）と、`departure_declination` として、親 → 子では到着の日の月の、親の赤道に対する赤緯（月の位置を含む面を持つ最小のパーキング軌道の傾斜角）、子 → 親では月の赤道に対する漸近線の赤緯を載せます。親の円錐曲線の端の超過速度は 0 と報告します。**遠点を過ぎる到着は扱いません**: $q$ と $R$ を結ぶ最小エネルギーの楕円の半周（ホーマンの半周）より長い飛行時間はそのことを述べるエラーで、$e$ が 1000 を超えるほど短い時間もエラーです。黙って丸めることはしません。この遷移では `[[transfer.flybys]]` は拒否されます。狙うのは月の中心で、影響圏の通過は飛ばず、月と太陽の引力の摂動は扱いません。
+
 `departure_by = "launcher"` では脱出噴射を数えませんが、$C_3$、$v_\infty$、赤緯は結果に残ります。`[[transfer.flybys]]` があると、遷移は Lambert の弧の連鎖で、各フライバイで瞬間的につなぎます。
 
 ![フライバイの漸近線と偏向角](../../assets/figures/propulsion-flyby.svg)
@@ -267,8 +281,8 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 | `delta_v`、`ideal_delta_v` | m/s | 有限噴射の損失込みの ΔV と、損失を除いた ΔV |
 | `transfer_time`、`burn_time`、`propellant` | s、s、kg | 経過時間、噴射の時間、推薬 |
 | `mass_before`、`mass_after`、`before`、`after` | kg、m、rad | 質量と、前後の軌道 |
-| `dated_transfer` | 各種 | 飛行時間、$C_3$、$v_\infty$、赤緯、フライバイ |
-| そのほかの出力 | | `burns[]`、`propagation`、`total_delta_v`、`total_propellant`、`initial_mass` |
+| `dated_transfer` | 各種 | 飛行時間、$C_3$、$v_\infty$、赤緯、フライバイ（月の遷移では、親側の端の $v_\infty$ は 0） |
+| そのほかの出力 | | `burns[]`、`propagation`、`total_delta_v`、`total_propellant`、`initial_mass`（列の初期質量。共通の前提を参照。搭載量を書くと、乾燥質量に書いた搭載量を足した値） |
 
 ### 検査と判定
 
@@ -276,7 +290,7 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 
 | 検査 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
-| `dated_transfer_plane` | — | — | 出発の赤緯がパーキング軌道の傾斜角を超える。面の変更は数えない |
+| `dated_transfer_plane` | — | — | 出発の赤緯（月の遷移では、その日の月の赤緯）がパーキング軌道の傾斜角を超える。面の変更は数えない |
 | `dated_transfer_timing` | — | — | 前のマヌーバの終わりが `departure` より後 |
 | `swing_by_turn` | — | — | 必要な偏向が最小高度での最大の偏向を超えます。動力ありの場合は不足分を近点の噴射に加え、動力なしの場合は報告してバジェットから外します。 |
 | `swing_by_unpowered` | — | — | 動力なしのフライバイで、数えなかった噴射が $10^{-3}$ m/s を超える |
@@ -295,15 +309,28 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 | 高度 300 km の火星軌道への捕獲（$\mu_\mathrm M=4.282837\times10^{13}$、$r=3\,696\,190$ m、$v_\infty=3171.190$ m/s） | (8) | $5764.615-3403.993=2360.622$ m/s |
 | 金星のフライバイ、$v_\infty=5$ km/s、$\delta=60^\circ$ | (9) | $r_\mathrm p=\mu/v_\infty^2=12\,994\,360$ m、噴射なし |
 
+日付つきの地球 → 月（テスト `hand_calculation_to_child`）: 高度 200 km の円のパーキング軌道（$q=6\,578\,137$ m）、月の状態は文字どおりの値 $\mathbf r_\mathrm M=(-2.9,2.1,1.2)\times10^8$ m、$\mathbf v_\mathrm M=(-500,-800,450)$ m/s（$R=377\,624.152$ km、赤緯 $18.5285^\circ$）で、離心率を $e=0.97$ と決め、飛行時間をそこから出します。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| $a=q/(1-e)$、$\cos E=(1-R/a)/e$ | (8a) | $219\,271.233$ km、$E$ は $-0.99554948$ から |
+| $T=(E-e\sin E)/n$ | (8a) | $286\,722.438$ s（3.3185 日）。この $T$ から解は $e=0.97$ に戻ります |
+| $v_\mathrm p$、円の速さ、噴射 | (8a) | $10\,925.732-7784.262=3141.470$ m/s |
+| 月での $v_\infty$（月の面の中で $v_r=506.982$、$v_t=190.324$ m/s から $\mathbf v_\mathrm M$ を引く） | (8a) | $951.778$ m/s |
+| 高度 100 km の月周回軌道への捕獲（$\mu_\mathrm{Moon}=4.9028\times10^{12}$、$r=1\,837\,400$ m） | (8) | $\sqrt{951.778^2+2\mu/r}-\sqrt{\mu/r}=865.006$ m/s |
+
+解析式の暦の日付での 4 日の遷移では、到着のときの月が近地点に近い（364 252 km）と 3127.6 m/s と 845.5 m/s、遠地点に近い（404 645 km）と 3142.1 m/s と 834.8 m/s です。同じ飛行時間で遠い月に届くには出発が速くなり、近地点で速い月は $v_\infty$ と捕獲の噴射を大きくします。文献: アポロの月遷移軌道投入（TLI）の噴射は 3.05〜3.25 km/s です（Wikipedia "Trans-lunar injection"、NASA "Apollo By the Numbers" を引用。この文書のために読みました）。月周回軌道投入の値は、読める出典が見つからなかったので、その噴射は手計算と下の極限だけに基づきます。
+
 ### 限界
 
 - 近点線は揃っていて、面の変更は 1 回の噴射にしか合わせません。日付のない天体間の遷移はホーマンの見積もりで、日付つきはパッチドコニックです。
+- 天体とその子の天体の間の日付つきの遷移は、月の中心を狙うパッチドコニックです。影響圏の通過は飛ばず、巡航中の第三の天体の摂動は無く、出発は月の軌道面と同一面です（報告する赤緯は、パーキング軌道の傾斜角の下限にすぎません。面の赤道に対する傾斜角はそれより大きくなります）。遠点を過ぎる到着は扱わず、フライバイは拒否します。`propulsion.transfer_check`（太陽と惑星の巡航の確認）と `transfer` の軌道の出どころはこの遷移を扱わず、`propulsion.launch_window` は探索しません（一覧は空です）。
 - 解析的な低推力（式 6）は `sunlit_only` と `duty` を守りません。有限噴射は一次の損失です。
 - `propagated` は 1 つの観測量しか検査せず、天体間の遷移はできません。
 
 ### 検証とソース
 
-手計算と文献との比較があり、例として `lambert_matches_vallado_example_7_5` があります。ソースは [maneuvers.rs](../../../crates/lib/analysis/src/propulsion/maneuvers.rs)、[sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs)、[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) です。
+手計算と文献との比較があり、例として `lambert_matches_vallado_example_7_5` があります。月の遷移には、`hand_calculation_to_child` と `hand_calculation_to_parent`（上記）、`circular_moon_at_hohmann_time_reproduces_the_patched_conic`（平均距離の円軌道の月とホーマンの飛行時間で、日付なしのパッチドコニックの噴射に相対 $10^{-9}$ で一致します。共通の式の丸めの範囲です）、`perigee_and_apogee_arrivals_differ_as_expected` があります（[child](../../../crates/lib/astro/src/transfer/child.rs)）。ソースは [maneuvers.rs](../../../crates/lib/analysis/src/propulsion/maneuvers.rs)、[sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs)、[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) です。
 
 ## propulsion.transfer_check 遷移の多体の確認
 
@@ -540,14 +567,15 @@ t_j=\sum_{i<j}T_i,\qquad h_\mathrm p=a(1-e)-R,\qquad h_\mathrm a=a(1+e)-R .
 
 ### 何に答えるか
 
-設計の列のためにどれだけの推薬を積み、使わずに残る量はいくらで、タンクに収まるでしょうか。
+設計の列のためにどれだけの推薬を積み、使わずに残る量はいくらで、タンクに収まるでしょうか。搭載量を書いたとき（タンクに `propellant_mass` がある）は、それをマヌーバごとにどう使って減らし、最後にいくら残り、途中で足りなくならないでしょうか。
 
 <!-- flow -->
 | 入力 | 式 | 出力 | 判定 |
 |---|---|---|---|
 | 乾燥質量、マヌーバ | 設計の列 (1)、(2) | 使う推薬 $m_\mathrm u$、残留 $m_\mathrm r$ | `tank_volume` |
 | マージン、残留割合 | 積載量、容積、余裕 (14) | 積載量 $m_\mathrm{load}$、`wet_mass` | `tank`、`density` |
-| タンクの容積、密度 | | 容積の余裕 $\mathcal R_V$ | `thruster`、`tank_unused` |
+| タンクの容積、密度 | マヌーバごとの引き出し (15) | 容積の余裕 $\mathcal R_V$、マヌーバごとの引き出し | `thruster`、`tank_unused` |
+| 書いた搭載量（任意） | 残量、残留、余り (16) | 使った量、残量、使える余り、余りの $\Delta v$ | `load_unwritten`、`propellant_exhausted`、`propellant_margin` |
 
 ### 入力
 
@@ -556,6 +584,7 @@ t_j=\sum_{i<j}T_i,\qquad h_\mathrm p=a(1-e)-R,\qquad h_\mathrm a=a(1+e)-R .
 | 乾燥質量、マヌーバ | $m_\mathrm d$ | kg | `analysis.propulsion.dry_mass`、または部品の総質量と、マヌーバの列 | 必須 |
 | マージン、残留 | $f_\mathrm{dv},f_\mathrm r$ | 1 | `analysis.propulsion.dv_margin`、`residual_fraction` | 0.10、0.03 |
 | タンクの容積 | $V$ | m³ | 役割 `propellant_tank` の部品の `tank_volume` | 必須 |
+| 書いた搭載量 | $m_\mathrm{load}$ | kg | 役割 `propellant_tank` の部品の `propellant_mass`（`fune set XE_TANK.propellant_mass "112 g"`） | なければ、必要な量を積む |
 | 推薬の名前、密度 | $\rho$ | kg/m³ | タンクの `propellant`、`propellant_density`、スラスタの `propellant` | 容積の検査には密度が要る |
 | スラスタのタンク | | | 役割 `propulsion_thruster` または RCS の `thruster` の部品の `tank` | 書かなければ、同じ推薬の任意のタンク |
 | RCS のアンロード | | | `propulsion.dv_budget` と同じ。RCS のスラスタがタンクを指すと供給される | 任意 |
@@ -578,6 +607,24 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 
 `wet_mass` は初期質量 $m_0$（乾燥質量に使う推薬と残留を足した値）にアンロードの積載量を足した値です。推薬の組とタンクごとの容積検査には、タンクに割り当てたアンロードの積載量も含めます。組ではタンクの中で最初に見つかった密度を使い、タンクごとにはそのタンクの密度を使います。タンクごとの判定は、組の中のタンクをスラスタが名指す場合に行います。
 
+**書いた搭載量。** どれかのタンクに `propellant_mass` があると、そのタンクで効く搭載量は書いた値です（`load_basis` は `written`。書かなければ `required` で、上の説明はそのまま成り立ちます）。列は $m_0=m_\mathrm d+\sum m_\mathrm{load}$ から始まり（共通の前提）、`loaded_propellant` は書いた搭載量の合計、`wet_mass` は $m_0$ です（アンロードの推薬は、それを入れるタンクの搭載量に含まれます）。設計の各マヌーバは、推薬 $m_{\mathrm p,i}$ を、スラスタが名指すタンクから、名指さなければその推薬のタンクのうちどのスラスタにも指されていないものから、容積の比で分けて引きます（上と同じ）。引き方は書いた量によらないので、あるタンクが空になっても別のタンクに残っていることがあります。タンク $k$ の $i$ 番目のマヌーバまでの累積の引き出しを $u_k(i)$ とします（RCS のアンロードの推薬は質量の列に入れず、最後のマヌーバのあとに引きます）。
+
+```math
+m_{\mathrm{rem},k}(i)=m_{\mathrm{load},k}-u_k(i),\qquad
+m_{\mathrm{res},k}=f_\mathrm r\,u_k,\qquad
+m_{\mathrm{sur},k}=m_{\mathrm{rem},k}-m_{\mathrm{res},k}=m_{\mathrm{load},k}-(1+f_\mathrm r)\,u_k .
+\tag{15}
+```
+
+残留はこれまでの意味のまま、使った推薬の割合 $f_\mathrm r$ です（搭載量の割合ではありません）。列をちょうど終えられる搭載量は $(1+f_\mathrm r)\,u$ で、逆算した搭載量と同じです。使える余り $m_\mathrm{sur}$ はそれを超えて残った分で、搭載量の余裕です。組の余りが列の最後にもたらす追加の $\Delta v$ は、終わりの質量 $m_\mathrm{end}=m_\mathrm d+\sum_k m_{\mathrm{rem},k}$ と、その組から最後に推薬を引いたスラスタの排気速度 $v_\mathrm e$ で次の式です（余りが 0 以下なら 0）。
+
+```math
+\Delta v_\mathrm{sur}=v_\mathrm e\ln\frac{m_\mathrm{end}}{m_\mathrm{end}-m_\mathrm{sur}} .
+\tag{16}
+```
+
+搭載量を書かないときの搭載量はちょうど $(1+f_\mathrm r)\,u$ なので、残量は残留に等しく、余りは 0 です。密度のないタンクは容量と比べられません（`density` の警告）。容積の余裕は効く搭載量に一般化され、$\mathcal R_V=V/V_\mathrm{load}-1$、$V_\mathrm{load}=m_\mathrm{load}/\rho$ です（必要な量を積むときは (14) と同じ値で、判定の文は "needs" でなく "loaded" になります）。
+
 ### 出力
 
 | 出力 | 単位 | 意味 |
@@ -586,6 +633,12 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 | `usable_propellant`、`residual_propellant` | kg | 設計で使う推薬と、使わずに残る推薬 |
 | `loaded_propellant`、`unloading_propellant`、`wet_mass` | kg | 積載の合計（使う推薬、残留、アンロードの積載量）、そのうちアンロード分、乾燥質量に積載量を足した値 |
 | `groups[]`、`tanks[]` | kg、m³、1 | 推薬とタンクごとの、積載量、容積、`capacity`、余裕 |
+| `load_basis` | | `written` か `required`。`loaded_propellant` の出どころ（組とタンクにもあります） |
+| `remaining_propellant`、`usable_surplus` | kg | 列のあと（アンロードを引いたあと）にタンクに残る推薬と、残留を超えて残る量（書かなければ 0、足りなければ負） |
+| `groups[]`、`tanks[]` の `loaded_propellant`（タンクは `loaded`）、`fill_ratio`、`used_propellant`、`remaining_propellant`、`residual_propellant`、`usable_surplus`、`groups[]` の `surplus_delta_v` | kg、1、m/s | 効く搭載量、容量に対する割合、引き出し (15)、(16)。`required` と `required_volume` は列が必要とする量のままです |
+| `maneuver_draws[]` | kg | マヌーバごとの、前後の質量、`drawn_propellant`、引いたタンクごとの量とそのタンクの残り |
+
+搭載量を書いたとき、`residual_propellant` は使えない分 $f_\mathrm r\,m_\mathrm u$ で、残った分の全部ではありません。上の欄は、搭載量を書かなくても同じ意味で出ます。
 
 ### 検査と判定
 
@@ -593,9 +646,12 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 
 | 検査 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
-| `tank_volume`（組、およびスラスタがタンクを指すときはタンクごと） | $\mathcal R_V$ | $\mathcal R_V<0$ | $\mathcal R_V<0.10$ |
+| `tank_volume`（組、およびスラスタがタンクを指すか搭載量を書いたときはタンクごと） | $\mathcal R_V$ | $\mathcal R_V<0$（書いた搭載量が容量を超える） | $\mathcal R_V<0.10$ |
+| `propellant_exhausted`（書いた搭載量） | $m_\mathrm{sur}$ | タンクが足りない。累積の引き出し $(1+f_\mathrm r)\,u_k(i)$ が搭載量を超える最初のマヌーバと不足量を示す（アンロードの推薬だけが超えるなら、そのことを示す） | — |
+| `propellant_margin`（書いた搭載量） | $m_\mathrm{load}/((1+f_\mathrm r)\,u)-1$ | — | 0.10（`PROPELLANT_MARGIN_WARNING`）未満 |
+| `load_unwritten`（書いた搭載量） | — | 推薬が要るタンクに `propellant_mass` がなく、別のタンクにはある | — |
 | `tank` | — | 推薬が要るのに、その推薬を入れるタンクがない | — |
-| `density` | — | — | どのタンクにも密度がなく、容積を検査しない |
+| `density` | — | — | どのタンクにも密度がなく、容積を検査しない（書いた搭載量でも同じ） |
 | `thruster` | — | — | スラスタのないマヌーバの推薬は求めない |
 | `tank_unused` | — | — | スラスタがタンクを指すが、このタンクはどれにも指されていない |
 | `unloading_tank` | — | — | RCS のスラスタがタンクを指すが、アンロードの入力がない |
@@ -614,14 +670,29 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 | $\mathcal R_V$ | (14) | $8\times10^{-5}/4.80133\times10^{-5}-1=0.66620$、合格 |
 | `wet_mass` | | 5.61521868 kg |
 
+**搭載量を書くとき。** 同じ設計で満タン、`fune set XE_TANK.propellant_mass "112 g"` を書きます（80 mL × 1400 kg/m³ で、容量は 0.112 kg）。列は $m_0=5.548+0.112=5.660$ kg から始まり、設計の $\Delta v$ と $v_\mathrm e$ は上と同じです。始めの質量が重いので、同じ ΔV でも推薬が増えます。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| 終わりの質量 | (1) | $m_\mathrm{end}=5.660\,e^{-137.5701/11\,767.98}=5.594219$ kg |
+| $m_\mathrm u$ | (1) | $5.660-5.594219=0.065781$ kg（プログラムは 0.06578131）。逆算では 0.065261 kg |
+| $m_\mathrm{rem}$ | (15) | $0.112-0.065781=0.046219$ kg |
+| $m_\mathrm{res}$、$m_\mathrm{sur}$ | (15) | $0.03\times0.065781=0.001973$ kg、$0.046219-0.001973=0.044245$ kg |
+| $\Delta v_\mathrm{sur}$ | (16) | $11\,767.98\ln(5.594219/5.549974)=93.44$ m/s |
+| $\mathcal R_V$ | (14) | $0$。満タンなので警告（0.10 未満） |
+| `wet_mass` | | 5.660 kg。逆算では 5.615 kg |
+
+`maneuver_draws` には、RAISE が 0.014385 kg を引いて 0.097615 kg が残り、DEORBIT が 0.051397 kg を引いて 0.046219 kg が残る様子が並びます。逆算した搭載量（0.06721868 kg）を書くと逆算のときの数値に戻り、残量は残留に等しく、余りは 0 です。
+
 ### 限界
 
 - 容積とバルク密度は書かれた値のまま使います。ullage、加圧剤、温度、タンクの形は扱いません。
+- 搭載量を書いたとき、同じ推薬を共有するタンクからの引き出しは、各タンクの量ではなく容積の比で分けます。空になるタンクは、ほかのタンクに振り替えず報告します。質量の列は必要な推薬のまま進みます（そのとき残量は負になります）。アンロードの推薬は、最後のマヌーバのあとに書いた搭載量から引き、これまでどおり質量の列からは引きません。
 - タンクを指さなければ、RCS のアンロードの推薬はどのタンクにも入らず、`propulsion.dv_budget` に ΔV として現れるだけです。
 
 ### 検証とソース
 
-`propulsion/tests.rs`（`propellant_with_margin_and_residual_by_hand`）と `propulsion/tank_tests.rs` が、積載量と余裕を確かめます。ソースは [propellant.rs](../../../crates/lib/analysis/src/propulsion/propellant.rs)、[tank_load.rs](../../../crates/lib/analysis/src/propulsion/tank_load.rs)、[unloading.rs](../../../crates/lib/analysis/src/propulsion/unloading.rs) です。
+`propulsion/tests.rs`（`propellant_with_margin_and_residual_by_hand`）と `propulsion/tank_tests.rs` が、積載量と余裕を確かめます。`propulsion/load_tests.rs` は、書いた搭載量を 1 段ずつ追い（質量、引き出し、残量、余りの ΔV）、書いた搭載量を逆算した搭載量に等しくした極限、足りない搭載量の不足量、2 つのスラスタが 2 つのタンクを指す場合、容積の比の分け方を確かめます。ソースは [propellant.rs](../../../crates/lib/analysis/src/propulsion/propellant.rs)、[load.rs](../../../crates/lib/analysis/src/propulsion/load.rs)、[tank_use.rs](../../../crates/lib/analysis/src/propulsion/tank_use.rs)、[tank_group.rs](../../../crates/lib/analysis/src/propulsion/tank_group.rs)、[load_checks.rs](../../../crates/lib/analysis/src/propulsion/load_checks.rs)、[tank_load.rs](../../../crates/lib/analysis/src/propulsion/tank_load.rs)、[unloading.rs](../../../crates/lib/analysis/src/propulsion/unloading.rs) です。
 
 ## propulsion.thruster_usage スラスタの使い方
 
@@ -704,18 +775,19 @@ $J$ は総インパルス（N·s）、$T$ は累積の噴射時間（s）で、$
 | 乾燥側の部品 | 質量、重心、慣性 (16) | BOL と EOL の質量、重心、慣性 | `tank_position` |
 | タンクの積載量 | | 主慣性モーメントと主軸 | |
 | タンクの位置 | | 重心の移動 `com_shift` | |
+| 関節、可動範囲 | 可動範囲の走査 | 関節ごとの可動範囲にわたる範囲 | `joint_envelope_*` |
 
 ### 入力
 
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 乾燥側の部品 | $m_i,\mathbf r_i,\mathbf I_i$ | kg、m、kg·m² | 有効な形態の部品の質量特性（`structure.mass_properties` と同じ） | 必須 |
-| タンクの積載量 | | kg | `propulsion.propellant` の `tanks[].loaded` | 計算する |
+| タンクの積載量 | | kg | `propulsion.propellant` の `tanks[].loaded` と `tanks[].remaining_propellant` | 計算する |
 | タンクの位置 | $\mathbf r_\mathrm t$ | m | タンクの部品の重心 | 乾燥側の重心（警告つき） |
 
 ### 式
 
-各タンクは積載量を、タンクの部品の重心にある点質量として持ちます。乾燥質量は `analysis.propulsion.dry_mass` ではなく、乾燥側の項目の部品の合計です。BOL では、各タンクが積載質量（マヌーバとアンロード）を持ちます。EOL では各タンクの積載量に、残留をマヌーバの積載推薬で割った比 $m_\mathrm r/(m_\mathrm u+m_\mathrm r)$ を掛けます（マヌーバの推薬がなければ 0）。アンロードの積載量にも同じ比を掛けます。BOL と EOL のそれぞれで、積載量が正のタンクごとに点質量の項目 `<tank>:propellant` を足し、式 (16) を計算し直します。
+各タンクは積載量を、タンクの部品の重心にある点質量として持ちます。乾燥質量は `analysis.propulsion.dry_mass` ではなく、乾燥側の項目の部品の合計です。BOL では、各タンクが積載質量（`propulsion.propellant` の `tanks[].loaded`。書いた搭載量、または必要なマヌーバとアンロードの量）を持ちます。EOL では各タンクが残量（`tanks[].remaining_propellant`）を持ちます。搭載量を書かないときは、タンクの積載量に、残留をマヌーバの積載推薬で割った比 $m_\mathrm r/(m_\mathrm u+m_\mathrm r)$ を掛けた値です（マヌーバの推薬がなければ 0）。アンロードの積載量にも同じ比を掛けます。搭載量を書いたときは、搭載量からそのタンクが引かれた量を引いた値で、余りも含みます (15)。BOL と EOL のそれぞれで、積載量が正のタンクごとに点質量の項目 `<tank>:propellant` を足し、式 (16) を計算し直します。
 
 項目 $i$（乾燥側の部品と推薬の点質量）について、総質量 $M$、重心 $\mathbf r_\mathrm{CM}$、偏差 $\mathbf d_i=\mathbf r_i-\mathbf r_\mathrm{CM}$、単位行列 $\mathbf 1$ とします。慣性テンソルは重心まわり（kg·m²）です。$\mathbf I_i$ は項目自身の慣性を機体座標系に回したものです（外形のある項目は箱の慣性、与えられたテンソル、点質量は 0）。
 
@@ -735,6 +807,7 @@ M=\sum_im_i,\qquad
 | `dry`、`bol`、`eol` | kg、m、kg·m² | 総質量、重心、テンソル、主慣性モーメントと主軸 |
 | `tanks[]` | kg、m | 推薬の点質量ごとの `bol`、`eol`、`position` |
 | `com_shift` | m | BOL と EOL の重心の距離 |
+| `joint_sweeps` | m、kg·m²、rad | `dry`、`bol`、`eol` のそれぞれで、関節ごとの可動範囲にわたる重心と主慣性モーメントの範囲（`structure.mass_properties` と同じ）。関節に動かされる部品の上のタンクは、推薬も一緒に動きます。それぞれに、主慣性モーメントの差が最大の標本 `largest_principal_spread` も載ります。関節を持つ部品がなければ出力に出ません |
 
 ### 検査と判定
 
@@ -743,6 +816,7 @@ M=\sum_im_i,\qquad
 | 検査 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
 | `tank_position` | — | — | タンクが質量特性の項目にない |
+| `joint_envelope_dry`、`_bol`、`_eol` | — | — | —（判定は `ok`。関節ごとの範囲、サンプル数、主慣性モーメントの最大の変化） |
 
 ### 計算例
 
@@ -759,7 +833,7 @@ M=\sum_im_i,\qquad
 
 ### 限界
 
-点質量のモデルは流体の分布、スロッシング、充填形状の変化を扱いません。タンク本体は乾燥側の項目に入っていて、タンクの推薬自身の慣性はありません。
+点質量のモデルは流体の分布、スロッシング、充填形状の変化を扱いません。タンク本体は乾燥側の項目に入っていて、タンクの推薬自身の慣性はありません。関節の範囲は `structure.mass_properties` と同じ関数が求めます（推薬の点質量を足し、タンクと一緒に動かします）。関節は 1 つずつ走査し、`fixed` の関節は適用せず、刻みの誤差の上限もそちらに書いたとおりです。
 
 ### 検証とソース
 

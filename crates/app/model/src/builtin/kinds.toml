@@ -173,16 +173,16 @@ label_en = "Propellant tank"
 extends  = "component"
 role     = "propellant_tank"
 required = ["tank_volume", "propellant"]
-optional = ["propellant_density"]
+optional = ["propellant_density", "propellant_mass"]
 
 # 打ち上げ機とディスペンサー。衛星の部品ではない（`extends` を持たず、質量バジェットや部品の一覧に入らない）。
 # 設計は `conditions/launch.toml` の `launcher`・`dispenser` で、このカタログ品を選ぶ。属性はどれも任意で、書いたものだけが限度になる。
 [launcher]
 label    = "打ち上げ機"
 label_en = "Launch vehicle"
-optional = ["max_payload_mass", "payload_mass_by_c3", "launch_envelope", "launch_load_axial", "launch_load_lateral", "min_frequency_axial", "min_frequency_lateral", "max_tip_off_rate", "launch_constraint", "launch_constraint_face"]
+optional = ["max_payload_mass", "payload_mass_by_c3", "launch_envelope", "launch_load_axial", "launch_load_lateral", "launch_allowable_axial", "launch_allowable_lateral", "launch_allowable_moment", "launch_ultimate_axial", "launch_ultimate_lateral", "launch_ultimate_moment", "min_frequency_axial", "min_frequency_lateral", "max_tip_off_rate", "launch_constraint", "launch_constraint_face"]
 
 [dispenser]
 label    = "ディスペンサー"
 label_en = "Dispenser"
-optional = ["max_payload_mass", "payload_mass_by_c3", "launch_envelope", "launch_load_axial", "launch_load_lateral", "min_frequency_axial", "min_frequency_lateral", "max_tip_off_rate", "launch_constraint", "launch_constraint_face"]
+optional = ["max_payload_mass", "payload_mass_by_c3", "launch_envelope", "launch_load_axial", "launch_load_lateral", "launch_allowable_axial", "launch_allowable_lateral", "launch_allowable_moment", "launch_ultimate_axial", "launch_ultimate_lateral", "launch_ultimate_moment", "min_frequency_axial", "min_frequency_lateral", "max_tip_off_rate", "launch_constraint", "launch_constraint_face"]

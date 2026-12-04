@@ -29,6 +29,8 @@ fn input() -> DataThroughputInput {
             Qty::from_raw(2.0 * SECONDS_PER_DAY),
             Qty::from_raw(30.0),
         ),
+        range_orbit: None,
+        range_duration: None,
         stations: vec![tokyo()],
         downlink_rate: Qty::from_raw(9600.0),
         usable_pass_fraction: Some(Fraction::new(0.8)),

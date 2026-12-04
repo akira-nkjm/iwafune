@@ -1,7 +1,8 @@
 //! 推進系の解析の共通の入力と列挙。モデル化の既定値もここに置く。
 
 use crate::aocs::RwUnloadingInput;
-use crate::spec::{AnalysisError, ensure_fraction, ensure_positive};
+use crate::aocs::thrusters::ensure_thrust_and_isp;
+use crate::spec::{AnalysisError, ensure_fraction};
 use sat_astro::ephem::CentralBody;
 use sat_astro::force::thrust::ThrustSteering;
 use sat_astro::orbit::OrbitSpec;
@@ -22,6 +23,10 @@ pub const DEFAULT_RESIDUAL_FRACTION: f64 = 0.03;
 
 /// タンクの容積の余裕がこれ未満なら警告（容積の比の余裕 `ratio_margin`）。
 pub const TANK_MARGIN_WARNING: f64 = 0.10;
+
+/// 書いた搭載量の、必要な量（使う推薬 × (1 + 残る割合)）に対する余裕（搭載量 / 必要 − 1）がこれ未満なら警告
+/// （負なら推薬が足りない違反）。`TANK_MARGIN_WARNING` はタンクの容積の余裕、これは推薬の残りの余裕。
+pub const PROPELLANT_MARGIN_WARNING: f64 = 0.10;
 
 /// 定格（総インパルス・累積噴射時間・噴射回数）に対する余裕がこれ未満なら警告。
 pub const RATING_MARGIN_WARNING: f64 = 0.25;
@@ -174,7 +179,7 @@ pub struct ManeuverInput {
     /// 数値伝播（`propagated`）で効く制約
     #[serde(default, skip_serializing_if = "ThrustConstraints::is_default")]
     pub thrust: ThrustConstraints,
-    /// 日付つきの惑星間遷移（`target.body` が兄弟の天体のときだけ）
+    /// 日付つきの惑星間遷移（`target.body` が兄弟の天体か、親子の天体（地球 ⇄ 月）のときだけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub transfer: Option<DatedTransferInput>,
@@ -252,11 +257,7 @@ pub struct PropulsionThruster {
 impl PropulsionThruster {
     /// 推力と比推力が正か調べ、有効排気速度 [m/s] を返す。
     pub(super) fn exhaust_velocity(&self) -> Result<f64, AnalysisError> {
-        ensure_positive(&format!("Thruster {} thrust", self.id), self.thrust.value())?;
-        ensure_positive(
-            &format!("Thruster {} specific impulse", self.id),
-            self.isp.value(),
-        )?;
+        ensure_thrust_and_isp(&self.id, self.thrust.value(), self.isp.value())?;
         Ok(sat_astro::rocket::exhaust_velocity(self.isp.value()))
     }
 }
@@ -274,6 +275,11 @@ pub struct PropellantTank {
     /// 推薬の密度（無ければ容積の判定をしない）
     #[serde(default)]
     pub density: Option<Qty<MassDensity>>,
+    /// 書いた搭載量（推薬の質量）。書いたタンクがあれば、マヌーバの列はその合計から始まる（[`super::load`]）。書かなければ
+    /// 必要な量を積む
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub loaded: Option<Qty<Mass>>,
 }
 
 /// RCS でのアンロードの 1 区間（フェーズ 1 つ。フェーズが無い設計や、どのフェーズにも期間が無い設計はミッション期間の 1 区間）。

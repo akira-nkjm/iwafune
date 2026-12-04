@@ -6,10 +6,10 @@ The propulsion analyses address these concept-design questions. They show how mu
 |---|---|---|---|
 | `propulsion.dv_budget` | Sum delta-v by category, with a margin | Maneuvers, written allowances, reaction-control unloading | Nominal and margined delta-v |
 | `propulsion.maneuvers` | Compute each burn or transfer | Initial orbit, target orbit, dates, thruster | Burns, transfer time, burn time, propellant |
-| `propulsion.transfer_check` | Re-propagate a dated interplanetary cruise | Dated transfers | Arrival miss, closest approach, velocity difference |
+| `propulsion.transfer_check` | Re-propagate a dated interplanetary cruise (not Earth-Moon) | Dated transfers | Arrival miss, closest approach, velocity difference |
 | `propulsion.launch_window` | Search departure and arrival dates | Body pair, flybys, search settings | Date grids, minimum points |
 | `propulsion.orbit_history` | Follow the orbit through the maneuver sequence | Initial orbit, maneuvers | Dated orbit segments and mass |
-| `propulsion.propellant` | Size the propellant and the tanks | Maneuvers, margins, tanks | Loads, residuals, volume margins |
+| `propulsion.propellant` | Size the propellant and the tanks, or draw down a written load | Maneuvers, margins, tanks, written loads | Loads, use and remaining per tank and maneuver, residuals, volume margins |
 | `propulsion.thruster_usage` | Compare use with thruster ratings | Design burns, ratings | Impulse, firing time, firing count |
 | `propulsion.mass_properties` | Add the propellant to the mass properties | Parts, tank placement, loads | Mass, centre of mass, inertia at beginning and end of life |
 
@@ -22,7 +22,7 @@ The power available while a thruster fires is analysed by [`power.thrust_balance
 - The first orbit is the design orbit (`conditions/orbit.toml`), reduced to its Kepler elements. See [orbit conventions](orbit.md#common-ground) for epochs, inertial axes and propagators.
 - The maneuvers are the files under `maneuvers/`. `Design::ordered_maneuvers` fixes the order: maneuvers with no `after` first in ID order, then each one linked by `after`. The data model is in [design model §7.7](../model.md).
 - The dry mass is `analysis.propulsion.dry_mass`, or the total mass of the part mass properties when absent. `propulsion.mass_properties` always uses the part items.
-- Thrusters are parts with the role `propulsion_thruster`, plus any part a maneuver names in `thruster`; `thrust` (N) and `isp` (s) are required. Tanks are parts with the role `propellant_tank`; `tank_volume` is required.
+- Thrusters are parts with the role `propulsion_thruster`, plus any part a maneuver names in `thruster`; `thrust` (N) and `isp` (s) are required. Tanks are parts with the role `propellant_tank`; `tank_volume` is required, and `propellant_mass` (the loaded propellant) is optional.
 - Without a `thruster`, a maneuver gets its delta-v only (note `no_thruster`).
 - The settings are `analysis.propulsion.dry_mass`, `dv_margin` (default 0.10), `residual_fraction` (default 0.03) and the `[launch_window]` table. The defaults live in `crates/lib/analysis/src/propulsion/input.rs`, not in the projection.
 
@@ -62,7 +62,9 @@ The analyses share one sequence solver (`sequence.rs`); only `propulsion.launch_
 
 In design mode every burn of delta-v $\Delta v_i$ uses $m_\mathrm p = m(1-e^{-s\Delta v_i/v_\mathrm e})$, so the margin $f_\mathrm{dv}$ multiplies each burn, including a flyby burn and a written allowance. The loss estimate of a finite burn uses the unscaled delta-v. In `propulsion.dv_budget` the margin instead multiplies the total, including the computed unloading delta-v. The propellant analysis adds the unloading propellant separately.
 
-The start mass is not an input. The solver iterates on $m_0$ until the final mass equals the dry mass plus the residual propellant, which is $f_\mathrm r$ times the propellant used (it fails with "The propellant mass does not converge" otherwise):
+Which load the sequence starts from is decided in one place (`load.rs`, used by `sequence.rs`). **Without a written load** (no tank has `propellant_mass`) the start mass is not an input: the load is back-computed as what the sequence needs, as below. **With a written load** (any tank has `propellant_mass`) the start mass is the dry mass plus the sum of the written loads, $m_0=m_\mathrm d+\sum m_{\mathrm{load},k}$, for the nominal and the design sequence alike; each maneuver draws its propellant from that mass by (1), and the residual fraction no longer shapes the start mass (it only splits the remaining propellant, see `propulsion.propellant`). A tank without `propellant_mass` counts as empty in that sum, and `propulsion.propellant` reports a violation for such a tank when propellant is needed in it (write `0 kg` for a tank that is meant to be empty). Every analysis that reads the sequence (`propulsion.maneuvers`, `propulsion.dv_budget`, `propulsion.orbit_history`, `propulsion.thruster_usage`, and the wet mass used by the mass budget and the launch fit) therefore sees the same load.
+
+Without a written load the solver iterates on $m_0$ until the final mass equals the dry mass plus the residual propellant, which is $f_\mathrm r$ times the propellant used (it fails with "The propellant mass does not converge" otherwise):
 
 ```math
 m_\mathrm{end}=m_\mathrm d+f_\mathrm r\,(m_0-m_\mathrm{end})
@@ -182,7 +184,7 @@ For each maneuver in order: delta-v, elapsed time, burn time, propellant, and th
 |---|---|---|---|
 | Initial and target orbit | Speeds and burns (5) | Delta-v $\Delta v$, `ideal_delta_v` | `dated_transfer_plane` |
 | Method, thruster | Low thrust (6), finite burn (7) | Transfer time, burn time | `dated_transfer_timing` |
-| Transfer dates, flybys | Lambert arc, escape and capture (8) | $C_3$, $v_\infty$, declination | `swing_by_turn`, `swing_by_unpowered` |
+| Transfer dates, flybys | Lambert arc, escape and capture (8), conic about the parent for a moon (8a) | $C_3$, $v_\infty$, declination | `swing_by_turn`, `swing_by_unpowered` |
 | Powered-flight constraints | Flyby (9) | Propellant, masses | `finite_burn_arc` |
 
 ### Inputs
@@ -195,7 +197,7 @@ For each maneuver in order: delta-v, elapsed time, burn time, propellant, and th
 | Intermediate apoapsis, written allowance | $r_\mathrm b,\Delta v$ | m, m/s | `via_altitude`; `delta_v` (not with a target, `via_altitude` or `transfer`) | optional |
 | Thruster | $F,I_\mathrm{sp}$ | N, s | `thruster`; `thrust`, `isp` | for `propagated` |
 | Powered-flight constraints | | | `[constraints]`: `sunlit_only`, `duty`, `steering` (`propagated` only), `mode` | off, 1, tangential |
-| Transfer dates | | | `transfer.departure`, `arrival`, `departure_by` | undated: Hohmann; `spacecraft` |
+| Transfer dates | | | `transfer.departure`, `arrival`, `departure_by` (between sibling bodies, or a body and its own moon) | undated: Hohmann; `spacecraft` |
 | Flybys | $h_\mathrm{min}$ | m | `[[transfer.flybys]]`: `body`, `date`, `min_altitude`, `powered` | `powered = true`; 200 km (Mercury), 300 km (Venus, Earth, Mars); none for the giant planets |
 
 Constraints other than for `propagated` are ignored (`ignored_constraints`).
@@ -244,6 +246,18 @@ v_\mathrm p=\sqrt{v_\infty^2+\frac{2\mu}{r_\mathrm p}},\qquad
 \tag{8}
 ```
 
+**Between a body and its own moon (Earth to Moon, Moon to Earth).** The transfer orbit is a single conic about the parent that starts at (or ends at) the periapsis of the parking (or arrival) orbit, so it is not a Lambert arc between two bodies. Let $\mathbf r_\mathrm M,\mathbf v_\mathrm M$ be the moon's state about the parent from the ephemeris on the arrival date (parent to child) or the departure date (child to parent), $R=\lVert\mathbf r_\mathrm M\rVert$, $q$ the periapsis radius of the parent-side orbit and $T$ the time of flight. The conic has periapsis radius $q$ and reaches radius $R$ after exactly $T$. The one unknown is the eccentricity $e$, found by bracketed bisection on Kepler's time equation (ellipse, parabola by Barker's equation, hyperbola). The transfer plane is the moon's orbit plane (it contains $\mathbf r_\mathrm M$ and $\mathbf v_\mathrm M$), prograde, and the parking orbit is taken to lie in it (coplanar departure; no plane-change burn).
+
+```math
+T=\frac{E-e\sin E}{n}\ (e<1),\quad T=\frac{e\sinh F-F}{n}\ (e>1),\quad
+\mathbf v_\infty=\mathbf v_R-\mathbf v_\mathrm M,\quad
+v_{\mathrm p}=\sqrt{\frac{\mu(1+e)}{q}},\quad
+\Delta v_\mathrm{parent}=\left|v_\mathrm p-v(q,a_\mathrm{orbit})\right|.
+\tag{8a}
+```
+
+Here $\mathbf v_R$ is the conic's velocity at $R$ (radial part $\pm\sqrt{\mu/p}\,e\sin\theta$, outward going up and inward coming down, tangential part $\sqrt{\mu/p}(1+e\cos\theta)$ in the moon's plane). The moon-side burn is the hyperbolic periapsis burn (8) with that $v_\infty$, the same function the interplanetary capture uses. The result reports $C_3=v_\mathrm p^2-2\mu/q$ (parent to child) or $v_\infty^2$ (child to parent), and as `departure_declination` the declination of the moon on the arrival date against the parent's equator (parent to child), which is the smallest parking inclination whose plane can contain the moon's position, or the asymptote declination against the moon's equator (child to parent). The excess speed at the end flown on the parent's conic is reported as 0. **Arrival after apoapsis is not supported**: a time of flight longer than the half period of the minimum-energy ellipse between $q$ and $R$ (the Hohmann half period) is an error that states this, and a time so short that $e$ would exceed 1000 is an error too; nothing is clamped. `[[transfer.flybys]]` is rejected for such a transfer. The target is the moon's centre, so the passage through the sphere of influence is not flown, and the moon's own pull on the coast and the Sun's pull are not modelled.
+
 With `departure_by = "launcher"` the escape burn is not counted, but $C_3$, $v_\infty$ and the declination stay in the result. With `[[transfer.flybys]]` the transfer is a chain of Lambert arcs patched instantaneously at each flyby.
 
 ![Flyby asymptotes and turn angle](../assets/figures/propulsion-flyby.svg)
@@ -267,8 +281,8 @@ For equal speeds, $r_\mathrm p=(\mu/v_\infty^2)(1/\sin(\delta/2)-1)$ and $\Delta
 | `delta_v`, `ideal_delta_v` | m/s | Delta-v with finite-burn loss, and without |
 | `transfer_time`, `burn_time`, `propellant` | s, s, kg | Elapsed time, thrusting time, propellant |
 | `mass_before`, `mass_after`, `before`, `after` | kg, m, rad | Mass, orbit before and after |
-| `dated_transfer` | various | Time of flight, $C_3$, $v_\infty$, declination, flybys |
-| Other outputs | | `burns[]`, `propagation`, `total_delta_v`, `total_propellant`, `initial_mass` |
+| `dated_transfer` | various | Time of flight, $C_3$, $v_\infty$, declination, flybys (for a moon transfer, $v_\infty$ of the parent-side end is 0) |
+| Other outputs | | `burns[]`, `propagation`, `total_delta_v`, `total_propellant`, `initial_mass` (the start mass of the sequence, see Common ground: with a written load, the dry mass plus the written loads) |
 
 ### Checks and verdicts
 
@@ -276,7 +290,7 @@ A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune ch
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `dated_transfer_plane` | — | — | Departure declination above the parking inclination; plane change not counted |
+| `dated_transfer_plane` | — | — | Departure declination above the parking inclination (for a moon: the moon's declination on its date); plane change not counted |
 | `dated_transfer_timing` | — | — | Earlier maneuvers end after `departure` |
 | `swing_by_turn` | — | — | Needed turn exceeds the maximum at the minimum altitude. For a powered flyby, the shortfall is charged at periapsis. For an unpowered flyby, it is reported and left out of the budget. |
 | `swing_by_unpowered` | — | — | Unpowered flyby with an uncounted burn above $10^{-3}$ m/s |
@@ -295,15 +309,28 @@ Demo `fixtures/demo-6u` ($\mu=3.986004418\times10^{14}$ m³/s², dry mass 5.548 
 | Capture into a 300 km Mars orbit ($\mu_\mathrm M=4.282837\times10^{13}$, $r=3\,696\,190$ m, $v_\infty=3171.190$ m/s) | (8) | $5764.615-3403.993=2360.622$ m/s |
 | Venus flyby, $v_\infty=5$ km/s, $\delta=60^\circ$ | (9) | $r_\mathrm p=\mu/v_\infty^2=12\,994\,360$ m, no burn |
 
+Earth to Moon, dated (the test `hand_calculation_to_child`): parking orbit 200 km circular ($q=6\,578\,137$ m), Moon state given as literals $\mathbf r_\mathrm M=(-2.9,2.1,1.2)\times10^8$ m, $\mathbf v_\mathrm M=(-500,-800,450)$ m/s ($R=377\,624.152$ km, declination $18.5285^\circ$), eccentricity chosen as $e=0.97$ and the time of flight computed from it.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| $a=q/(1-e)$, $\cos E=(1-R/a)/e$ | (8a) | $219\,271.233$ km, $E$ from $-0.99554948$ |
+| $T=(E-e\sin E)/n$ | (8a) | $286\,722.438$ s (3.3185 d); the solver returns $e=0.97$ from this $T$ |
+| $v_\mathrm p$, circular speed, burn | (8a) | $10\,925.732-7784.262=3141.470$ m/s |
+| $v_\infty$ at the Moon ($v_r=506.982$, $v_t=190.324$ m/s in the Moon's plane, minus $\mathbf v_\mathrm M$) | (8a) | $951.778$ m/s |
+| Capture into a 100 km lunar orbit ($\mu_\mathrm{Moon}=4.9028\times10^{12}$, $r=1\,837\,400$ m) | (8) | $\sqrt{951.778^2+2\mu/r}-\sqrt{\mu/r}=865.006$ m/s |
+
+For a 4-day transfer on analytic-series dates the same function gives 3127.6 m/s and 845.5 m/s when the Moon is near perigee on arrival (364 252 km) and 3142.1 m/s and 834.8 m/s near apogee (404 645 km): the same time of flight needs a faster departure for the farther Moon, while the faster Moon at perigee gives a larger $v_\infty$ and capture burn. Literature: the Apollo translunar injection burns gave 3.05 to 3.25 km/s (Wikipedia, "Trans-lunar injection", citing NASA's "Apollo By the Numbers"; read for this page). A lunar-orbit-insertion figure could not be read from an accessible source, so that burn rests on the hand calculation and the limit below.
+
 ### Limits
 
 - Apsides are aligned and the plane change goes with one burn. Undated interbody transfers are a Hohmann estimate; dated ones are patched conics.
+- A dated transfer between a body and its moon is a patched conic aimed at the moon's centre: the sphere-of-influence passage is not flown, there is no third-body perturbation on the coast, the departure is coplanar with the moon's orbit plane (the reported declination is only a lower bound for the parking inclination, since the plane's inclination to the equator is larger), arrival after apoapsis is not supported, and flybys are rejected. `propulsion.transfer_check` (a Sun-and-planets cruise check) and the `transfer` orbit source do not take such a transfer, and `propulsion.launch_window` does not search it (it lists none).
 - Analytic low thrust (6) ignores `sunlit_only` and `duty`; finite burn is a first-order loss.
 - `propagated` checks one observable and cannot do interbody transfers.
 
 ### Verification and source
 
-Tests compare with hand calculations and literature, for example `lambert_matches_vallado_example_7_5`. Source: [maneuvers.rs](../../crates/lib/analysis/src/propulsion/maneuvers.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs), [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs).
+Tests compare with hand calculations and literature, for example `lambert_matches_vallado_example_7_5`. For a moon transfer, `hand_calculation_to_child` and `hand_calculation_to_parent` (above), `circular_moon_at_hohmann_time_reproduces_the_patched_conic` (a circular Moon at the mean distance with the Hohmann time of flight reproduces the undated patched-conic burns to a relative $10^{-9}$, the rounding of the shared formulas) and `perigee_and_apogee_arrivals_differ_as_expected` in [child](../../crates/lib/astro/src/transfer/child.rs). Source: [maneuvers.rs](../../crates/lib/analysis/src/propulsion/maneuvers.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs), [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs).
 
 ## propulsion.transfer_check — Transfer check (n-body)
 
@@ -540,14 +567,15 @@ The history lists discrete analytic changes and sampled powered arcs. It does no
 
 ### What it answers
 
-How much propellant must be loaded for the design sequence, how much remains unused, and does it fit in the tanks?
+How much propellant must be loaded for the design sequence, how much remains unused, and does it fit in the tanks? When the load is written instead (a tank carries `propellant_mass`), how is it drawn down maneuver by maneuver, how much is left at the end, and does the sequence run out?
 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
 | Dry mass, maneuvers | Design sequence (1), (2) | Usable propellant $m_\mathrm u$, residual $m_\mathrm r$ | `tank_volume` |
 | Margin, residual fraction | Load, volume, margin (14) | Loaded propellant $m_\mathrm{load}$, `wet_mass` | `tank`, `density` |
-| Tank volume, density | | Volume margin $\mathcal R_V$ | `thruster`, `tank_unused` |
+| Tank volume, density | Draw-down per maneuver (15) | Volume margin $\mathcal R_V$, per-maneuver draws | `thruster`, `tank_unused` |
+| Written load (optional) | Remaining, residual, surplus (16) | Used, remaining, usable surplus, surplus $\Delta v$ | `load_unwritten`, `propellant_exhausted`, `propellant_margin` |
 
 ### Inputs
 
@@ -556,6 +584,7 @@ How much propellant must be loaded for the design sequence, how much remains unu
 | Dry mass, maneuvers | $m_\mathrm d$ | kg | `analysis.propulsion.dry_mass` or the part total; maneuver sequence | required |
 | Margin, residual | $f_\mathrm{dv},f_\mathrm r$ | 1 | `analysis.propulsion.dv_margin`, `residual_fraction` | 0.10, 0.03 |
 | Tank volume | $V$ | m³ | `tank_volume` of a `propellant_tank` part | required |
+| Written load | $m_\mathrm{load}$ | kg | `propellant_mass` of a `propellant_tank` part (`fune set XE_TANK.propellant_mass "112 g"`) | absent: load what is needed |
 | Propellant name, density | $\rho$ | kg/m³ | `propellant`, `propellant_density` of the tank; `propellant` of the thruster | density needed for the volume check |
 | Thruster's tank | | | `tank` of a `propulsion_thruster` or RCS `thruster` part | unnamed: any tank with the same propellant |
 | RCS unloading | | | As in `propulsion.dv_budget`, when an RCS thruster names a tank | optional |
@@ -578,6 +607,24 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 
 `wet_mass` is the start mass $m_0$ (dry plus usable plus residual) plus the unloading load. Both the group and tank volume checks include the RCS unloading mass assigned to tanks. A group uses the first available density among its tanks. Each tank uses its own density. Per-tank verdicts apply when a thruster names a tank in the group.
 
+**A written load.** When any tank has `propellant_mass`, the load in effect of a tank is that value (`load_basis` is `written`; otherwise `required` and everything above holds unchanged). The sequence starts from $m_0=m_\mathrm d+\sum m_\mathrm{load}$ (Common ground), so `loaded_propellant` is the sum of the written loads and `wet_mass` is $m_0$, unloading load included (the unloading propellant is part of the written load of the tank it goes to). Each design maneuver draws its propellant $m_{\mathrm p,i}$ from the tank its thruster names, or, for a thruster that names none, from the tanks of its propellant that no thruster names, split by volume (as above). The draw does not depend on the written amounts, so a tank can run out while another still holds propellant. With the cumulative draw $u_k(i)$ of tank $k$ after maneuver $i$ (the RCS unloading propellant, not part of the mass sequence, is drawn after the last maneuver):
+
+```math
+m_{\mathrm{rem},k}(i)=m_{\mathrm{load},k}-u_k(i),\qquad
+m_{\mathrm{res},k}=f_\mathrm r\,u_k,\qquad
+m_{\mathrm{sur},k}=m_{\mathrm{rem},k}-m_{\mathrm{res},k}=m_{\mathrm{load},k}-(1+f_\mathrm r)\,u_k .
+\tag{15}
+```
+
+The residual keeps today's meaning: the fraction $f_\mathrm r$ of the propellant used (not of the load), so the load that just completes the sequence is $(1+f_\mathrm r)\,u$, the same as the back-computed load. The usable surplus $m_\mathrm{sur}$ is what is left beyond that; it is the margin of the load. The extra delta-v the surplus of a group would give at the end of the sequence is, with the end mass $m_\mathrm{end}=m_\mathrm d+\sum_k m_{\mathrm{rem},k}$ and the exhaust velocity $v_\mathrm e$ of the thruster that last drew from the group (zero when the surplus is zero or negative):
+
+```math
+\Delta v_\mathrm{sur}=v_\mathrm e\ln\frac{m_\mathrm{end}}{m_\mathrm{end}-m_\mathrm{sur}} .
+\tag{16}
+```
+
+Without a written load the load is exactly $(1+f_\mathrm r)\,u$, so the remaining amount equals the residual and the surplus is 0. A tank without a density cannot be checked against its capacity (the `density` warning). The volume margin generalises to the load in effect: $\mathcal R_V=V/V_\mathrm{load}-1$ with $V_\mathrm{load}=m_\mathrm{load}/\rho$ (equal to (14) when the load is the required one; the verdict text then reads "loaded" instead of "needs").
+
 ### Outputs
 
 | Output | Unit | Meaning |
@@ -586,6 +633,12 @@ V_\mathrm{req}=\frac{m_\mathrm{load}}{\rho},\qquad
 | `usable_propellant`, `residual_propellant` | kg | Design propellant used, and left unused |
 | `loaded_propellant`, `unloading_propellant`, `wet_mass` | kg | Total loaded (usable + residual + unloading load), its unloading part, and dry mass plus loaded |
 | `groups[]`, `tanks[]` | kg, m³, 1 | Per propellant and tank: loads, volume, `capacity`, margin |
+| `load_basis` | | `written` or `required`: where `loaded_propellant` comes from (also per group and tank) |
+| `remaining_propellant`, `usable_surplus` | kg | Propellant left in the tanks after the sequence (unloading drawn), and what is left beyond the residual (0 without a written load; negative when short) |
+| `groups[]`, `tanks[]`: `loaded_propellant` or `loaded`, `fill_ratio`, `used_propellant`, `remaining_propellant`, `residual_propellant`, `usable_surplus`; `groups[]`: `surplus_delta_v` | kg, 1, m/s | The load in effect, its ratio to the capacity, and the draw-down (15), (16). `required` and `required_volume` stay what the sequence needs |
+| `maneuver_draws[]` | kg | Per maneuver: mass before and after, `drawn_propellant`, and per tank the amount drawn and the propellant left in it |
+
+With a written load, `residual_propellant` is $f_\mathrm r\,m_\mathrm u$ (the unusable part), not the whole of what is left. The fields above are present with the same meaning without a written load.
 
 ### Checks and verdicts
 
@@ -593,9 +646,12 @@ The margin verdict is: violation below 0, warning below 0.10 (`TANK_MARGIN_WARNI
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `tank_volume` (group, and per tank when thrusters name tanks) | $\mathcal R_V$ | $\mathcal R_V<0$ | $\mathcal R_V<0.10$ |
+| `tank_volume` (group, and per tank when thrusters name tanks or a load is written) | $\mathcal R_V$ | $\mathcal R_V<0$ (a written load above the capacity) | $\mathcal R_V<0.10$ |
+| `propellant_exhausted` (written load) | $m_\mathrm{sur}$ | A tank is short: the first maneuver whose cumulative draw $(1+f_\mathrm r)\,u_k(i)$ exceeds the load is named with the shortfall (or the unloading propellant, if only it does) | — |
+| `propellant_margin` (written load) | $m_\mathrm{load}/((1+f_\mathrm r)\,u)-1$ | — | Below 0.10 (`PROPELLANT_MARGIN_WARNING`) |
+| `load_unwritten` (written load) | — | A tank that needs propellant has no `propellant_mass` while another tank has | — |
 | `tank` | — | Propellant needed but no tank holds it | — |
-| `density` | — | — | No tank has a density; volume not checked |
+| `density` | — | — | No tank has a density; volume not checked (also for a written load) |
 | `thruster` | — | — | A maneuver has no thruster; no propellant computed |
 | `tank_unused` | — | — | Thrusters name tanks, but none names this one |
 | `unloading_tank` | — | — | An RCS thruster names a tank, but there is no unloading input |
@@ -614,14 +670,29 @@ Default margin 0.10 and residual 0.03, $m_\mathrm d=5.548$ kg, $v_\mathrm e=11\,
 | $\mathcal R_V$ | (14) | $8\times10^{-5}/4.80133\times10^{-5}-1=0.66620$, a pass |
 | `wet_mass` | | 5.61521868 kg |
 
+**With a written load.** Write the full tank, `fune set XE_TANK.propellant_mass "112 g"` (80 mL × 1400 kg/m³; the capacity is 0.112 kg), on the same design. The sequence starts from $m_0=5.548+0.112=5.660$ kg, the same $\Delta v_\mathrm{design}$ and $v_\mathrm e$ as above. The heavier start costs more propellant for the same delta-v.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| End mass | (1) | $m_\mathrm{end}=5.660\,e^{-137.5701/11\,767.98}=5.594219$ kg |
+| $m_\mathrm u$ | (1) | $5.660-5.594219=0.065781$ kg (program 0.06578131), against 0.065261 kg back-computed |
+| $m_\mathrm{rem}$ | (15) | $0.112-0.065781=0.046219$ kg |
+| $m_\mathrm{res}$, $m_\mathrm{sur}$ | (15) | $0.03\times0.065781=0.001973$ kg, $0.046219-0.001973=0.044245$ kg |
+| $\Delta v_\mathrm{sur}$ | (16) | $11\,767.98\ln(5.594219/5.549974)=93.44$ m/s |
+| $\mathcal R_V$ | (14) | $0$: a full tank, a warning (below 0.10) |
+| `wet_mass` | | 5.660 kg, against 5.615 kg back-computed |
+
+By maneuver, `maneuver_draws` lists RAISE drawing 0.014385 kg (0.097615 kg left) and DEORBIT drawing 0.051397 kg (0.046219 kg left). Writing the back-computed load (0.06721868 kg) returns the back-computed numbers, with the remaining amount equal to the residual and the surplus 0.
+
 ### Limits
 
 - Volume and bulk density are taken as written; there is no ullage, pressurant, temperature or tank shape.
+- With a written load the draw from tanks that share a propellant is split by volume, not by what each tank holds, and a tank that runs out is reported rather than redistributed. The mass sequence carries on with the propellant it needs (the remaining amount then goes negative). The unloading propellant is drawn from the written load after the last maneuver and, as before, is not subtracted in the mass sequence.
 - Without a named tank, RCS unloading propellant is in no tank and appears only as delta-v in `propulsion.dv_budget`.
 
 ### Verification and source
 
-`propulsion/tests.rs` (`propellant_with_margin_and_residual_by_hand`) and `propulsion/tank_tests.rs` check the loads and margins. Source: [propellant.rs](../../crates/lib/analysis/src/propulsion/propellant.rs), [tank_load.rs](../../crates/lib/analysis/src/propulsion/tank_load.rs), [unloading.rs](../../crates/lib/analysis/src/propulsion/unloading.rs).
+`propulsion/tests.rs` (`propellant_with_margin_and_residual_by_hand`) and `propulsion/tank_tests.rs` check the loads and margins. `propulsion/load_tests.rs` follows a written load step by step (masses, draws, remaining, surplus delta-v), the limit with the written load equal to the back-computed one, the shortfall of a short load, two tanks named by two thrusters and the volume split. Source: [propellant.rs](../../crates/lib/analysis/src/propulsion/propellant.rs), [load.rs](../../crates/lib/analysis/src/propulsion/load.rs), [tank_use.rs](../../crates/lib/analysis/src/propulsion/tank_use.rs), [tank_group.rs](../../crates/lib/analysis/src/propulsion/tank_group.rs), [tank_load.rs](../../crates/lib/analysis/src/propulsion/tank_load.rs), [load_checks.rs](../../crates/lib/analysis/src/propulsion/load_checks.rs), [unloading.rs](../../crates/lib/analysis/src/propulsion/unloading.rs).
 
 ## propulsion.thruster_usage — Thruster usage
 
@@ -704,18 +775,19 @@ Mass, centre of mass and inertia of the spacecraft with the tanks loaded (beginn
 | Dry parts | Mass, centre of mass, inertia (16) | Mass, centre of mass, inertia at BOL and EOL | `tank_position` |
 | Tank loads | | Principal moments and axes | |
 | Tank position | | Centre-of-mass shift `com_shift` | |
+| Joints, ranges | Sweep over the range | Envelope over each joint range | `joint_envelope_*` |
 
 ### Inputs
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Dry parts | $m_i,\mathbf r_i,\mathbf I_i$ | kg, m, kg·m² | Part mass properties of the effective configuration (as `structure.mass_properties`) | required |
-| Tank loads | | kg | `propulsion.propellant`, `tanks[].loaded` | computed |
+| Tank loads | | kg | `propulsion.propellant`, `tanks[].loaded` and `tanks[].remaining_propellant` | computed |
 | Tank position | $\mathbf r_\mathrm t$ | m | Centre of mass of the tank part | dry centre of mass, with a warning |
 
 ### Equations
 
-Each tank holds its load as a point mass at the centre of mass of the tank part. The part total of the dry items, not `analysis.propulsion.dry_mass`, is the dry mass here. At BOL each tank has its loaded mass (maneuvers and unloading). At EOL each tank load is multiplied by one ratio, the residual divided by the loaded maneuver propellant, $m_\mathrm r/(m_\mathrm u+m_\mathrm r)$ (zero if there is no maneuver propellant); the unloading load is scaled by the same ratio. For BOL and EOL a point-mass item `<tank>:propellant` is added for each tank with a positive load, and (16) is recomputed.
+Each tank holds its load as a point mass at the centre of mass of the tank part. The part total of the dry items, not `analysis.propulsion.dry_mass`, is the dry mass here. At BOL each tank has its loaded mass (`tanks[].loaded` of `propulsion.propellant`: the written load, or the maneuvers and unloading it needs). At EOL each tank holds its remaining propellant (`tanks[].remaining_propellant`). Without a written load this is the tank load multiplied by one ratio, the residual divided by the loaded maneuver propellant, $m_\mathrm r/(m_\mathrm u+m_\mathrm r)$ (zero if there is no maneuver propellant); the unloading load is scaled by the same ratio. With a written load it is the load minus what the tank was drawn for (15), surplus included. For BOL and EOL a point-mass item `<tank>:propellant` is added for each tank with a positive load, and (16) is recomputed.
 
 For items $i$ (the dry parts and the propellant point masses), with total mass $M$, centre of mass $\mathbf r_\mathrm{CM}$, offsets $\mathbf d_i=\mathbf r_i-\mathbf r_\mathrm{CM}$ and the identity $\mathbf 1$ (inertia tensors in kg·m² about the centre of mass), where $\mathbf I_i$ is the own inertia of an item, rotated into the body frame (a box inertia for an item with a size, a given tensor, or zero for a point mass):
 
@@ -735,6 +807,7 @@ The last term is the parallel-axis theorem. The principal moments and axes come 
 | `dry`, `bol`, `eol` | kg, m, kg·m² | Total mass, centre of mass, tensor, principal moments and axes |
 | `tanks[]` | kg, m | `bol`, `eol` and `position` of each propellant point mass |
 | `com_shift` | m | Distance between the BOL and EOL centres of mass |
+| `joint_sweeps` | m, kg·m², rad | `dry`, `bol` and `eol`: for each joint, the envelope of the centre of mass and the principal moments over its range, as in `structure.mass_properties`. A tank on a jointed part carries its propellant with it. Each also carries `largest_principal_spread`, the sample with the largest difference of principal moments. Absent when no part has a joint |
 
 ### Checks and verdicts
 
@@ -743,6 +816,7 @@ There is no mass-property limit here.
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `tank_position` | — | — | A tank is not among the mass-properties items |
+| `joint_envelope_dry`, `_bol`, `_eol` | — | — | — (verdict `ok`: the range, the samples and the largest change of a principal moment, per joint) |
 
 ### Worked example
 
@@ -759,7 +833,7 @@ The program prints these masses and $y$ values.
 
 ### Limits
 
-The point-mass model omits the fluid distribution, slosh and the change of the fill geometry. The tank hardware is part of the dry items, and a tank's propellant has no inertia of its own.
+The point-mass model omits the fluid distribution, slosh and the change of the fill geometry. The tank hardware is part of the dry items, and a tank's propellant has no inertia of its own. The joint envelope is the one of `structure.mass_properties` (the same function, with the propellant points added, which move with their tank): joints are swept one at a time, a `fixed` joint is not applied, and the step error is bounded as described there.
 
 ### Verification and source
 

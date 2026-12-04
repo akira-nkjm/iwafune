@@ -78,7 +78,7 @@ pub fn surface(
 pub fn coating(id: &str, fraction: f64, alpha: f64, eps: f64) -> ThermalCoating {
     ThermalCoating {
         id: id.to_owned(),
-        area_fraction: fraction,
+        area_fraction: Fraction::new(fraction),
         absorptivity: alpha,
         emissivity: eps,
     }
@@ -97,6 +97,7 @@ pub fn cube_surfaces(node: &str, a: f64, alpha: f64, eps: f64) -> Vec<ThermalSur
 /// 節点と外面だけの熱ネットワーク（結合なし）。
 pub fn network(nodes: Vec<ThermalNode>, surfaces: Vec<ThermalSurface>) -> ThermalNetwork {
     ThermalNetwork {
+        joints: Vec::new(),
         plates: Vec::new(),
         mounts: None,
         nodes,
@@ -137,7 +138,7 @@ pub fn load(node: &str, watts: f64) -> ThermalLoad {
         node: node.to_owned(),
         power: Qty::from_raw(watts),
         rf_output: None,
-        heat_fraction: Some(1.0),
+        heat_fraction: Some(Fraction::new(1.0)),
     }
 }
 
@@ -193,6 +194,7 @@ pub fn timeline(span_s: f64, step_s: f64, beta_deg: f64) -> TimelineSpec {
     let attitude = AttitudeLaw::SunPointing {
         axis: Vec3::X,
         secondary: Vec3::Z,
+        reference: None,
     };
     let mut tl = TimelineSpec::new(
         orbit,

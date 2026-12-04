@@ -100,7 +100,7 @@ fn source_uses<'a>(ctx: &Ctx<'a>) -> Vec<SourceUse<'a>> {
         let id = item.id.as_str();
         let entity = EntityKey::Catalog(item.id.clone());
         let whole = Target::Catalog {
-            id: item.id.clone(),
+            id: item.id.to_string(),
             attr: None,
         };
         for (key, field) in [("source", &item.source), ("datasheet", &item.datasheet)] {
@@ -117,7 +117,7 @@ fn source_uses<'a>(ctx: &Ctx<'a>) -> Vec<SourceUse<'a>> {
         }
         for (attr, v) in &item.attr {
             let target = |state: Option<&str>| Target::Catalog {
-                id: item.id.clone(),
+                id: item.id.to_string(),
                 attr: Some(AttrPath {
                     attr: attr.to_string(),
                     state: state.map(str::to_owned),

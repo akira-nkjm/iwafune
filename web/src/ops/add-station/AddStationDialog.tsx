@@ -41,7 +41,7 @@ function groundAddCommand(s: NewStation): CommandText | null {
 }
 
 /**
- * 地上局の追加（CreateGroundStation）。軌道と地上局のページのボタンと、足りない入力の行（`AddListItem`）から開く。
+ * 地上局の追加（CreateGroundStation）。地上局のページのボタンと、足りない入力の行（`AddListItem`）から開く。
  * `initialId` は足りない入力が名指しした局の ID（API の `Fix::AddListItem.id`）で、欄の初期値にする。
  */
 export function AddStationDialog({

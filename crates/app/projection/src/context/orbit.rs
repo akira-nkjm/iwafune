@@ -163,14 +163,13 @@ impl<'a> Context<'a> {
         };
         // 書かれていない要素は None のまま渡す（慣例の値は `OrbitElements::with_defaults` が持つ）。
         // RAAN は LTDN からも求める。外側の None は「求められない」（不足として記録済み）。
-        self.note(
-            self.orbit_target(&[if o.ltdn.is_some() && o.raan.is_none() {
-                "ltdn"
-            } else {
-                "raan"
-            }]),
-        );
-        let raan = match (o.raan.as_ref(), o.ltdn.as_deref(), epoch) {
+        let ltdn = o.ltdn.as_deref().filter(|_| o.central_supports_ltdn());
+        self.note(self.orbit_target(&[if ltdn.is_some() && o.raan.is_none() {
+            "ltdn"
+        } else {
+            "raan"
+        }]));
+        let raan = match (o.raan.as_ref(), ltdn, epoch) {
             (Some(q), _, _) => self
                 .orbit_setting(&dims::ORBIT_RAAN, Some(q), "", m)
                 .map(Some),
@@ -186,7 +185,8 @@ impl<'a> Context<'a> {
         let propagator = match o.propagator {
             Some(PropagatorKind::Kepler) => Propagator::Kepler,
             Some(PropagatorKind::J2) => Propagator::J2,
-            // 数値伝播は力モデルの既定が無いので使わない（検証が `setting.not_applied` で知らせる）
+            // 数値伝播は時系列のサンプルだけ（`Context::case_trajectory`）。要素を読む解析は書かれた平均要素を J2 で解析的に伝播する
+            // （長い期間を伝播する解析は `Context::record_analytic_orbit` でそのことを結果に載せる）
             Some(PropagatorKind::Numerical) | None => Propagator::default(),
         };
         let elements = OrbitElements::with_defaults(a?, inc?, o.eccentricity, raan?, argp, ma);

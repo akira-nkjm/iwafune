@@ -283,7 +283,7 @@ $ fune units parse "18 mN*m*s"
 | `--min` in another unit than the value: `--min "1 s"` | "The unit of --min / --max must be the same as the value: g" |
 | An unknown source: `--source nope` | "Source nope is not in sources/" (`ref.source`) |
 | An unknown attribute or part: `RW_X.nothing`, `NOPE.mass` | "attribute definition not found: nothing", "target not found: Part NOPE" |
-| A word that is not in the enumeration: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, inertial" |
+| A word that is not in the enumeration: `analysis.aocs.law.NOMINAL.law foo` | "unknown variant foo, expected one of sun_pointing, nadir_pointing, body_pointing, inertial" (the same for a body name that is not in the vocabulary: `analysis.aocs.law.NOMINAL.target atlantis`) |
 | A tensor | Not possible as text. Pass it as JSON with `fune apply` |
 | A limit that lives in a requirement: `fune setting set analysis.power.dod_max 0.3` | The message says that it is a verdict criterion held by a requirement, and which one to edit with `fune requirement set` |
 
@@ -292,6 +292,8 @@ Some mistakes are accepted and reported as a warning by `fune check`, because th
 ### Settings and records
 
 `fune set` also writes settings. The path starts with `conditions.`, `analysis.` or `budget.`, for example `fune set conditions.orbit.altitude "550 km"` (the same as `fune setting set conditions.orbit.altitude "550 km"`). `fune setting ls` lists every setting with its value and file; `fune setting unset <PATH>` removes one.
+
+Use `raan` to specify the node of an element orbit about a body other than Earth. If the orbit contains `ltdn`, `fune check` reports `setting.not_applied`.
 
 Fields of an analysis case are written with `cases.<ID>.<field>`. The fields are `label`, `description`, `mode`, `phase`, `side` (`nominal`, `min` or `max`), `thermal_case`, `beta`, `orbits`, `sun_distance` and `epoch`. Because only one field changes, this is the way to edit a case ([Cases](#cases-phases-and-configurations)):
 
@@ -308,7 +310,9 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
  phase        = "NOMINAL_OPS"
 ```
 
-`fune unset cases.<ID>.<field>` removes one field.
+The other collections of records are written the same way: `<COLLECTION>.<ID>.<field>`, where the collection is `cases`, `maneuvers`, `requirements`, `harness`, `sources` or `phases`. A nested field is written with dots (`requirements.<ID>.constraint.value`). The fields of a phase heading are `label`, `order`, `start`, `end`, `duration`, `modes` and `configuration`, for example `fune set phases.NOMINAL_OPS.duration "30 d"`. A wrong field name is refused with the list of the fields the collection has. If the design has a part or group with the same ID as a collection (a part named `harness`), a path with that first word is read as a part path, so `harness.power.on` is then the attribute of that part. `fune set --help` lists the same path forms.
+
+`fune unset <COLLECTION>.<ID>.<field>` removes one field.
 
 ## Parts and catalog
 
@@ -317,13 +321,17 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part add <ID> --catalog <ITEM> [--group <G>] [--count N] [--label L] [--mode-state S]` | Add a part from a catalog item. `--kind <KIND>` makes a blank part of a kind instead. A row is added to every mode, `off` by default |
 | `fune part rm <ID>` | Remove a part and its rows in the modes. Refused, with the list of errors, while another file still refers to it |
 | `fune part rename <OLD> <NEW>` | Rename a part. Every reference is rewritten |
-| `fune part mv <ID> <TARGET>` | Move a part to another subsystem, group or assembly. `aocs/RW` moves it into the group `RW` under `aocs`, creating the group |
+| `fune part mv <ID> <TARGET>` | Move a part to another subsystem, group or assembly. `aocs/RW` moves it into the group `RW` under `aocs`. Every level that does not exist is created, also the first one (`--group a/b` on a design without `a` creates the group `a` at the top and `b` under it, as `--group a` alone creates `a`); `part add --group` follows the same rule |
 | `fune part rename-group` | Rename a folder |
-| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates. `--configuration <ID>` writes the pose of a configuration |
+| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates; with `--on` too (`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`) the part is re-mounted first and the position is read with the new mount, the same files as `--on` followed by `--body-pos` as two commands (the old position and attitude are dropped, as with `--on` alone). `--configuration <ID>` writes the pose of a configuration |
+| `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | Replace `[mount.load]` on an existing mount. Use `--rm` to clear it and `fune part show` to inspect it. Set launch interface allowables with `fune catalog set` |
 | `fune part point <PART> <POINT> --position "…"` | Add or remove (`--rm`) a mount point on a part |
+| `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | Give a part a one-axis joint (a rotation over its written pose, such as a solar paddle drive) or replace it; `--rm` removes it. `--law` is `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`). Power uses the joint for incidence and shadows. Mass properties report the range over its travel, and the attitude analyses take the worst case over that range (`docs/model.md` §7.12). `fune part show` lists it |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | Add a catalog item. The ID has an origin: `local/rw_30mNms` |
 | `fune catalog set <ITEM> <PATH> <VALUE>` | Write an attribute or a field: `mass`, `power.on`, `label`, `manufacturer`, `maturity` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | Remove a value, remove an item (refused while a part uses it), rename it, or move it to another directory of the catalog |
+
+The thermal analyses report `joint_pose` to identify which external inputs follow the joint and which thermal couplings and geometry use the written pose.
 
 An example. Add a part and see which files change:
 
@@ -380,7 +388,7 @@ The text in brackets is a duty: the fraction of time in another state.
 
 | Command | What it does |
 |---|---|
-| `fune mode add <ID> [--label …] [--from <MODE>]` | Add a mode. `--from` copies the table of another mode |
+| `fune mode add <ID> [--label …] [--from <MODE> \| --fill <STATE>]` | Add a mode. `--from` copies the table of another mode. `--fill off` gives every part whose kind has that state the state (no duty); parts whose kind lacks it stay unspecified. With neither, the mode has no row for any part: a part without a state in a mode is not counted (it is not treated as 0 W) and `fune check` warns about each one with the command that sets it (`fune mode set <MODE> <PART> <STATE>`) |
 | `fune mode set <MODE> <PART> <STATE> [--duty state=fraction] [--active N] [--spare-state S]` | Set the state of a part in a mode. `--duty tx=0.1` means 10 % of the time in `tx` |
 | `fune mode unset <MODE> <PART>` | Remove a part's row from a mode |
 | `fune mode duration <MODE> --max-duration "90 min"` | Write a maximum duration (leave the flag out to remove it) |
@@ -482,6 +490,22 @@ $ fune phase ls
 
 `fune phase add|set|rm|rename` write the heading fields. The orbit and attitude-law overrides of a phase are written with `set-field`, `unset-field`, `copy-orbit`, `unset-orbit` and `unset-law`. `fune phase show <ID>` prints one phase. `fune phase rm NOMINAL_OPS` is refused while cases refer to the phase.
 
+**Orbit viewer data.** `fune orbit view` prints what the orbit viewer draws, for each phase (or the design orbit when there are no phases): the kind of orbit, the central body, the span, the period, the altitude range, how many samples were taken and how many eclipse intervals fall in the sampled orbit, and the views that make sense for the central body (`space`, `ground_track` for Earth and Moon orbits, `ecliptic` for heliocentric ones). Below the table it lists the **rotating frames** on offer, the maneuver and flyby marks of dated transfers and the ground stations. A rotating frame turns with two bodies (a primary and its secondary): the origin is the central body of the phases, +x points from the primary to the secondary, z is along the orbital angular momentum of the pair and y completes the right-handed set; positions stay in metres. The rule: a phase about a body that has a parent (the Earth about the Sun, a Moon orbit about the Earth, a planet about the Sun) offers the parent–body frame (the Sun–Earth rotating frame has the Sun on −x); a phase about the Earth whose path reaches at least half of the Moon's mean distance also offers the Earth–Moon frame (the Moon on +x); a phase about the Sun offers none. The list names the frame, its origin, the direction of +x and the phases drawn in it; a phase marked *one period only* is a periodic orbit sampled over one period. `--json` prints the whole view, the same JSON as `GET /orbit/view`: sampled positions in metres, ground tracks in degrees split at the ±180° longitude line (with the time of every point, on the same axis as the sampled positions), eclipse intervals, marks, the bodies to draw, the stations and `rotating_frames` (for each frame the phases' positions in the frame, index-aligned with the phase's own samples, the positions of the marks, and the origin and the other body of the pair over the span of the phases, and the companions of the origin over one revolution from the first epoch shown). Each phase also carries `maneuvers`: the maneuver the phase takes its orbit from, with its name and its delta-v from the Maneuvers analysis. A phase whose orbit cannot be built is listed with the inputs it lacks.
+
+The station visibility table gives each station’s interval count and total visible time over each phase’s sampled span. In JSON, `readouts` carries UTC dates and, for distant trajectories, formatted Sun and Earth distances aligned to the path samples. Earth-centred phases also carry `earth_overlay` with spin angles in radians, per-station visibility intervals with formatted peak elevations, and a footprint for each distinct minimum elevation. A footprint includes its angular radius and the map polyline split at the ±180° longitude line. Stations carry their Earth-fixed positions in `position_ecef_m`.
+
+```console
+$ fune orbit view
+ #   Phase                                Kind    Central   Start                  Duration   Period     Altitude   Samples   Eclipses   Views
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1   Launch and early operations (LEOP)   orbit   Earth     2027-04-01T00:00:00Z     30.0 d   95.6 min     550 km       181          4   space ground_track
+ …
+Rotating frames
+ Frame                      Origin   +x points           Phases
+──────────────────────────────────────────────────────────────────────────────────
+ Sun–Earth rotating frame   earth    from sun to earth   Launch and early operations (LEOP) (one period only), …
+```
+
 **Configurations.** A configuration is a named overlay of part poses, such as stowed and deployed. `fune configuration ls` lists the configurations and the parts each one moves. `add`, `set`, `rm`, `rename` and `unset-pose` edit them; the poses are written with `fune part place <PART> --configuration <ID>`.
 
 ```console
@@ -573,6 +597,18 @@ $ fune set analysis.comm.link.s_down.pointing_loss "1.5 dB" --dry-run
 +pointing_loss       = { value = 1.5, unit = "dB" }
 ```
 
+Set an optional data rate when adding a link or edit it later. Clearing it restores the transceiver’s rate for the link’s direction.
+
+```console
+$ fune link add x_down --direction down --part STX --band s_band --data-rate "64 kbit/s"
+$ fune set analysis.comm.link.x_down.data_rate "128 kbit/s"
+$ fune unset analysis.comm.link.x_down.data_rate
+```
+
+Set a band's display name with `fune set analysis.comm.band.s_band.label "S band"`.
+`fune setting ls` shows the name for links that use the band. Pass the band ID to `--band`.
+The link budget tables in `fune report export` show the band's name with the frequency.
+
 `fune ground rename|rm` and `fune link rename|rm` keep the references (the list of stations the analysis uses, the downlink choice and the requirement checks) consistent. Removing a link or a station that a requirement check refers to is refused:
 
 ```console
@@ -638,7 +674,7 @@ $ fune harness set H_TEST --from OBC.CAN1 --to GPS.DATA --nets CAN_BUS --length 
 ✔ dry-run: 1 files would change (nothing written)
 ```
 
-**Attribute and kind definitions.** `fune attr add` defines a new attribute (type, dimension, allowed units, and for enumerations the symbols). `fune kind add` defines a kind of part (states, required and optional attributes, port templates). Both also have `ls`, `replace`, `rename` and `rm`; the built-in ones cannot be replaced.
+**Attribute and kind definitions.** `fune attr add` defines a new attribute (type, dimension, allowed units, and for enumerations the symbols). `fune kind add` defines a kind of part (states, required and optional attributes, port templates); without `--extends` the kind inherits `component` (the common attributes and the default specific heat), and `--extends none` makes a kind that inherits nothing, such as a non-equipment kind. Both also have `ls`, `replace`, `rename` and `rm`; the built-in ones cannot be replaced.
 
 ```console
 $ fune attr add wheel_count --type scalar --dimension Dimensionless --label "Wheel count" --dry-run
@@ -687,7 +723,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 
 (The demo already acknowledges this pair, so the dry run replaces the reason.)
 
-**Diagram layout.** The system diagrams of the GUI place their nodes automatically. `fune view set <DIAGRAM> <NODE> --pos X,Y` fixes a node, `fune view edge-set` fixes the route of a line, `fune view ls <DIAGRAM>` lists what is fixed, and `fune view reset <DIAGRAM>` returns to automatic layout. The layout is stored in `view/`. Dragging a node in the GUI writes the same thing.
+**Diagram layout.** The system diagrams of the GUI place their nodes automatically. `fune view set <DIAGRAM> <NODE> --pos X,Y` fixes a node, `fune view edge-set` fixes the route of a line, `fune view ls <DIAGRAM>` lists what is fixed, and `fune view reset <DIAGRAM>` returns to automatic layout. The layout is stored in `view/`. Removing a part or a net (`fune part rm`, `fune net rm`) drops its node and the lines through it from the layout, and renaming one (`fune part rename`, `fune net rename`) rewrites the keys of its node and lines, so a renamed card keeps its place and its routes. Dragging a node in the GUI writes the same thing.
 
 ```console
 $ fune view set electrical RW_X --pos 420,120 --dry-run
@@ -806,6 +842,8 @@ $ fune undo
 ```
 
 `fune history` lists the edits (oldest first). `fune undo` restores the files that the last edit changed. `fune redo` re-applies an undone edit, and a new edit clears the redo side. Undo is refused (exit code 3) if the files changed since, by an editor, git, `fune fmt` or a catalog fetch. The history is shared with the GUI, whose change-history popover has Undo and Redo buttons.
+
+**The history is limited to the latest 100 edits.** Older entries are dropped as new ones are written, so a script of more than a hundred `fune` commands cannot be undone back to its start: the first edits are no longer in the list. The limit is fixed in the program and is not a project setting. For a long build script, collect the edits in one Op file and apply it with [`fune apply`](#apply-op-json): the whole file is one entry, and one `fune undo` takes all of it back. `fune apply --dry-run` shows the result first, and git (commit before a long script) is the way to return to an earlier state beyond the history.
 
 ## Export the design document
 
@@ -1000,6 +1038,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune harness ls\|set\|rm\|rename` | Harness segments |
 | `fune maneuver ls\|add\|set\|rm\|rename\|set-window` | Maneuvers |
 | `fune phase ls\|show\|add\|set\|rm\|rename\|set-field\|unset-field\|copy-orbit\|unset-orbit\|unset-law` | Mission phases |
+| `fune orbit view` | The data of the orbit viewer (read only) |
 | `fune configuration ls\|show\|add\|set\|rm\|rename\|unset-pose` | Configurations: named overlays of part poses, e.g. stowed and deployed |
 | `fune ground add\|rm\|rename` | Ground stations |
 | `fune link add\|rm\|rename` | Communication links |

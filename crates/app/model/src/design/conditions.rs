@@ -336,7 +336,7 @@ pub struct GroundLinkSettings {
     /// 受信系の雑音温度
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noise_temperature: Option<Quantity>,
-    /// G/T（dB/K。sat-units は `dB/K` を式にできないので単位は `dB` と書く）
+    /// G/T（単位は `dB/K`。`dB` と書いたファイルも読める。換算は同じ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub g_over_t: Option<Quantity>,
     /// アップリンクの送信電力
@@ -358,10 +358,10 @@ pub struct LaunchSettings {
     /// 打ち上げ機のカタログ品（部品の `catalog` と同じ `<カタログ>/<ID>` の形。種別は `launcher`）。
     /// ここに書かない荷重などは、この品の値（ディスペンサーがあればその値が先）から取る
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub launcher: Option<String>,
+    pub launcher: Option<super::CatalogRef>,
     /// ディスペンサーのカタログ品（同じ形。種別は `dispenser`）。打ち上げ機より衛星に近い接点なので、同じ属性があれば打ち上げ機より先に使う
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dispenser: Option<String>,
+    pub dispenser: Option<super::CatalogRef>,
     /// 打ち上げの解析が使う形態。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub configuration: Option<Id<Configuration>>,
@@ -423,23 +423,14 @@ impl ConditionTopic {
     pub fn setting_path(self) -> crate::path::SettingPath {
         crate::path::SettingPath::conditions(&[self.as_str()])
     }
-
-    /// 日本語の表示名。
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Orbit => "軌道",
-        }
-    }
-
-    /// 英語の表示名。
-    pub fn label_en(self) -> &'static str {
-        match self {
-            Self::Orbit => "Orbit",
-        }
-    }
 }
 
 impl OrbitSettings {
+    /// 降交点地方時を使える中心天体か（中心天体の省略は地球）。
+    pub fn central_supports_ltdn(&self) -> bool {
+        matches!(self.central, None | Some(CentralBodyKind::Earth))
+    }
+
     /// 効く出どころ（書かれていなければ `elements`）。**出どころの既定はここだけ。**
     pub fn source_kind(&self) -> OrbitSource {
         self.source.unwrap_or(OrbitSource::Elements)

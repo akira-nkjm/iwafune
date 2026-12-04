@@ -19,7 +19,7 @@ use crate::maneuver_dates;
 use crate::missing::MissingInputs;
 use crate::parts::{self, by_role};
 use crate::quantity::{qty_opt, setting_opt};
-use crate::{aocs, structure};
+use crate::{aocs, mass_geometry};
 use fune_model::Target;
 use fune_model::builtin::{Role, STATE_THRUSTER_FIRING};
 use fune_model::design::DepartureBy as ModelDepartureBy;
@@ -34,7 +34,7 @@ use sat_analysis::propulsion::{
 };
 use sat_astro::force::thrust::ThrustSteering;
 use sat_units::typed::{
-    Force, Fraction, Impulse, Length, MassDensity, Power, Qty, Time, Velocity, Volume,
+    Force, Fraction, Impulse, Length, Mass, MassDensity, Power, Qty, Time, Velocity, Volume,
 };
 
 mod launch_window;
@@ -138,7 +138,7 @@ fn input(ctx: &Context<'_>, with_unloading: bool) -> Result<PropulsionInput, Mis
         &mut m,
     ) {
         Some(d) => Some(d),
-        None => structure::summary(ctx, &mut m).map(|mp| mp.total_mass),
+        None => mass_geometry::summary(ctx, &mut m).map(|mp| mp.total_mass),
     };
     let ordered = ctx.design.ordered_maneuvers();
     if ordered.is_empty() {
@@ -323,7 +323,7 @@ pub fn has_propagated(ctx: &Context<'_>) -> bool {
 /// `propulsion.mass_properties`（乾燥の部品の質量特性の入力と推進系の入力）。
 pub fn mass_properties(ctx: &Context<'_>) -> Result<PropellantMassInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let structure = structure::mass_properties(ctx)
+    let structure = mass_geometry::mass_properties(ctx)
         .map_err(|e| m.extend(e))
         .ok();
     let propulsion = maneuvers(ctx).map_err(|e| m.extend(e)).ok();
@@ -405,9 +405,28 @@ fn tanks(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<PropellantTank> {
                 density: ctx
                     .scalar(p, "propellant_density")
                     .map(Qty::<MassDensity>::from_raw),
+                loaded: written_tank_load(ctx, p, m),
             })
         })
         .collect()
+}
+
+/// タンクに書いた搭載推薬。推進系と打ち上げ時の質量が共有する。
+pub(crate) fn written_tank_load(
+    ctx: &Context<'_>,
+    part: &ResolvedPart,
+    m: &mut MissingInputs,
+) -> Option<Qty<Mass>> {
+    let attr = "propellant_mass";
+    let kg = ctx.scalar(part, attr)?;
+    if !kg.is_finite() || kg < 0.0 {
+        m.push(
+            Target::attr(&part.id, attr),
+            "Loaded propellant mass must be finite and nonnegative",
+        );
+        return None;
+    }
+    Some(Qty::from_raw(kg))
 }
 
 /// RCS でのアンロードの入力（区間ごとの `aocs.rw_unloading` の射影と長さ）。足せなければ理由。

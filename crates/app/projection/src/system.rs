@@ -125,8 +125,9 @@ mod topic_tests {
                 topic.setting_path().scope,
                 fune_model::path::SettingScope::Conditions
             );
-            assert!(!topic.label().is_empty());
-            assert!(!topic.label_en().is_empty());
+            // 表示名の対は語彙の表（`labels.toml` の `enum.condition_topic`）にある
+            let label = fune_model::builtin::enum_label("condition_topic", topic.as_str());
+            assert!(label.is_some_and(|l| !l.label.is_empty() && l.label_en.is_some()));
         }
         let area = AnalysisArea::Condition(AnalysisConditionTopic::Orbit);
         assert_eq!(area_key(area), ConditionTopic::Orbit.as_str());

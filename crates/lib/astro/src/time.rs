@@ -47,10 +47,15 @@ impl Epoch {
     }
     /// グリニッジ平均恒星時 [rad]。
     pub fn gmst_rad(&self) -> f64 {
+        self.gmst_unwrapped_rad().rem_euclid(core::f64::consts::TAU)
+    }
+
+    /// グリニッジ恒星時 [rad]。元期をまたいで補間できるよう周回を折り返さない。
+    pub fn gmst_unwrapped_rad(&self) -> f64 {
         // IAU 1982（Vallado eq. 3-47）。T は J2000 からのユリウス世紀（UT1 ≈ UTC とみなす）。
         let t = self.julian_centuries();
         let gmst_s = GMST_C0_S + t * (GMST_C1_S + t * (GMST_C2_S + t * GMST_C3_S));
-        (gmst_s * core::f64::consts::TAU / SECONDS_PER_DAY).rem_euclid(core::f64::consts::TAU)
+        gmst_s * core::f64::consts::TAU / SECONDS_PER_DAY
     }
     /// UTC の年間通日（1 月 1 日 = 1）と、その日の 0 時からの秒。
     pub fn day_of_year_and_seconds(&self) -> (u16, f64) {

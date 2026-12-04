@@ -3,8 +3,7 @@
 use crate::dto::{CatalogItemView, CatalogSourceView};
 use crate::query::values::value_view;
 use crate::query::views::parameter_paths;
-use fune_model::design::{CatalogItem, Design};
-use fune_model::path::split_catalog_ref;
+use fune_model::design::{CatalogItem, CatalogRef, Design};
 use fune_model::resolve::resolve_catalog_item;
 use fune_model::value::list_to_text;
 use fune_store::layout::{CatalogLocation, catalog_item_dir, catalog_location};
@@ -39,10 +38,10 @@ pub(crate) fn list(design: &Design) -> Vec<CatalogItemView> {
 
 /// カタログ品 1 つ。書き換えられるか（`editable`）は fune-ops と同じ `catalog_location` で決める。
 pub(crate) fn item_view(design: &Design, item: &CatalogItem) -> CatalogItemView {
-    let (scope, name) = split_catalog_ref(&item.id).unwrap_or(("", item.id.as_str()));
+    let (scope, name) = CatalogRef::split(&item.id).unwrap_or(("", item.id.as_str()));
     let states = design.kind_states(item.kind.as_str()).to_vec();
     CatalogItemView {
-        id: item.id.clone(),
+        id: item.id.to_string(),
         scope: scope.to_owned(),
         name: name.to_owned(),
         dir: catalog_item_dir(design, &item.id),
@@ -109,7 +108,7 @@ mod tests {
         );
         for (name, editable) in listed {
             let local = matches!(
-                catalog_location(&design, &format!("{name}/rw")),
+                catalog_location(&design, &CatalogRef::new(&name, "rw")),
                 CatalogLocation::Local { .. }
             );
             assert_eq!(local, editable, "{name}");
@@ -127,7 +126,7 @@ mod tests {
         design.kinds.insert(custom.id.clone(), custom);
         let system_of = |kind: &str| {
             let item: CatalogItem = serde_json::from_value(serde_json::json!({
-                "id": format!("local/{kind}"), "kind": kind, "attr": {}, "ports": {}
+                "id": CatalogRef::new("local", kind), "kind": kind, "attr": {}, "ports": {}
             }))
             .expect("item");
             item_view(&design, &item).system

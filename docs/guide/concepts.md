@@ -178,7 +178,7 @@ flowchart LR
 - **All or nothing.** An edit that touches several files is written as one. If the check after the edit shows a new error, nothing is written.
 - **Conflict protection.** An edit is refused if the design changed since you read it (`--base-revision`, exit code 3).
 - **Safe removal.** Removing a case, phase, mode, configuration, source or maneuver that something still refers to is refused. The message lists what refers to it, so you can change those first.
-- **History.** Every applied edit is recorded, so `fune undo` and `fune redo` (or `Ctrl+Z` and `Ctrl+Y` in the GUI, `⌘Z` and `⇧⌘Z` on a Mac) work for CLI and GUI edits alike. The history keeps the last 100 edits, in `.fune/history.json`.
+- **History.** Every applied edit is recorded, so `fune undo` and `fune redo` (or `Ctrl+Z` and `Ctrl+Y` in the GUI, `⌘Z` and `⇧⌘Z` on a Mac) work for CLI and GUI edits alike. The history keeps the last 100 edits, in `.fune/history.jsonl`.
 - **What-if.** `fune analyze` and `fune budget` accept `--ops`, a file of Ops that are applied in memory only, so you can see a result without changing the files.
 - **Parity.** The same edit from the CLI and from the GUI writes the same bytes.
 
