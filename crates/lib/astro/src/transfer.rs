@@ -32,6 +32,7 @@
 //! 値は SI（m・m/s・s・rad・kg・N）。重力定数 `mu` は中心天体のもの [m³/s²]。
 
 use crate::AstroError;
+use crate::ephem::CentralBody;
 use crate::rocket::{burn_time, propellant_for};
 use core::f64::consts::PI;
 
@@ -60,6 +61,14 @@ pub use spiral::{SpiralTransfer, escape_spiral_m_s, interplanetary_spiral};
 
 /// ΔV がこれ以下の噴射は数えない [m/s]（同じ軌道どうしの丸めの誤差）。
 pub const NEGLIGIBLE_DV_M_S: f64 = 1e-9;
+
+/// 同じ親を回る別々の天体（兄弟。惑星どうし）なら、その親。**兄弟の判定はここだけ**。
+pub fn sibling_parent(a: CentralBody, b: CentralBody) -> Option<CentralBody> {
+    match (a.parent(), b.parent()) {
+        (Some(p), Some(q)) if p == q && a != b => Some(p),
+        _ => None,
+    }
+}
 
 /// 軌道の近点と遠点の半径 [m]（中心天体の中心から）。円軌道は 2 つが等しい。
 #[derive(Debug, Clone, Copy, PartialEq)]

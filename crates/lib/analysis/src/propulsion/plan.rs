@@ -367,6 +367,13 @@ pub(super) fn capture_apsides(
             )));
         }
     };
+    // 地表の中心より下の高度が、遠地点との平均で正の長半径になるのを防ぐ（`Apsides::new` が小さい方を近点にする）
+    if !(rp.is_finite() && ra.is_finite() && rp > 0.0) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Maneuver {}: The target orbit radii must be positive finite values (periapsis {rp} m, apoapsis {ra} m from the body's centre)",
+            m.id
+        )));
+    }
     Ok(Apsides::new(rp, ra))
 }
 

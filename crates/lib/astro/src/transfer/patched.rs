@@ -101,7 +101,7 @@ pub fn patched_conic(
             )
         })?;
         to_parent(from, departure, to, capture)
-    } else if let (Some(p), true) = (from.parent(), from.parent() == to.parent()) {
+    } else if let Some(p) = super::sibling_parent(from, to) {
         let mu = p.gm();
         check_mu(mu)?;
         let (r1, r2) = (radius_of(from)?, radius_of(to)?);

@@ -128,7 +128,7 @@ fn refused_combinations_are_check_errors() {
     // 火星への日付なしの低推力は通る
     let (_t, root) = spiral_setup(&[]);
     assert!(check_codes(&root).is_empty());
-    // 地球 → 月（親子）
+    // 火星に着いたあとの月（親子でも兄弟でもない。出発の天体は実行の順で決まる）
     run_cli(
         &root,
         &[
@@ -145,6 +145,8 @@ fn refused_combinations_are_check_errors() {
             "moon",
             "--altitude",
             "100 km",
+            "--after",
+            "SPIRAL",
         ],
     );
     assert_eq!(check_codes(&root), ["maneuver.body_method"]);

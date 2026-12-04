@@ -8,7 +8,7 @@
 //!
 //! 出発・到着は影響圏の大きさを無視して無限遠とみなすので、実際の（有限の影響圏までの）渦巻きよりわずかに大きめに出る。
 
-use super::{Apsides, check_mu, combined_burn_m_s, edelbaum};
+use super::{Apsides, check_mu, combined_burn_m_s, edelbaum, sibling_parent};
 use crate::AstroError;
 use crate::ephem::CentralBody;
 
@@ -49,14 +49,11 @@ pub fn interplanetary_spiral(
     to: CentralBody,
     arrival_a_m: f64,
 ) -> Result<SpiralTransfer, AstroError> {
-    let parent = match (from.parent(), to.parent()) {
-        (Some(p), Some(q)) if p == q && from != to => p,
-        _ => {
-            return Err(AstroError::InvalidInput(format!(
-                "A low-thrust transfer between bodies needs two different bodies orbiting the same parent (planet to planet); {from:?} to {to:?} is not supported"
-            )));
-        }
-    };
+    let parent = sibling_parent(from, to).ok_or_else(|| {
+        AstroError::InvalidInput(format!(
+            "A low-thrust transfer between bodies needs two different bodies orbiting the same parent (planet to planet); {from:?} to {to:?} is not supported"
+        ))
+    })?;
     let radius = |b: CentralBody| {
         b.orbit_radius_m()
             .ok_or_else(|| AstroError::InvalidInput(format!("{b:?} does not orbit another body")))

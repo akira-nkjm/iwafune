@@ -149,6 +149,12 @@ fn unsupported_combinations_are_errors() {
         .transfer
         .clone();
     assert!(err(dated).contains("dated low-thrust transfer"));
+    // 近地点の高度が天体の中心より下（遠地点との平均は正の長半径になる）
+    let mut below = earth_to_mars(TransferMethod::LowThrust);
+    below.target.altitude = None;
+    below.target.perigee_altitude = Some(Qty::from_raw(-4_000e3));
+    below.target.apogee_altitude = Some(Qty::from_raw(20_000e3));
+    assert!(err(below).contains("must be positive"));
     // 目標の軌道が無い
     let mut none = earth_to_mars(TransferMethod::LowThrust);
     none.target.altitude = None;
