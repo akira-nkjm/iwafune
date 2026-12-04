@@ -11,9 +11,8 @@
 //!
 //! どれもテスト以外の `web/src/` のコード（生成物 `api/gen/` とテストの補助 `test/` を除く）だけを見る。
 
-use std::path::Path;
-
-use crate::web_strings::is_web_production;
+use crate::source_scan::{NumberedLines, for_each_file, is_web_production};
+use std::path::{Path, PathBuf};
 
 /// ページの URL の接頭辞（`routes.ts` の区分。概要の `/` は区間が無いので見ない）。
 const PAGE_PREFIXES: &[&str] = &["/design/", "/systems/", "/conditions/", "/project/"];
@@ -127,30 +126,21 @@ fn unlisted_edge<'a>(rel: &'a str, line: &'a str) -> Option<(&'a str, &'a str)> 
 }
 
 /// 違反を `errors` に積む。`files` はワークスペースのファイル一覧。
-pub fn check(root: &Path, files: &[std::path::PathBuf], errors: &mut Vec<String>) {
-    for file in files {
-        let rel = file.trim_prefix(root);
-        let rel = rel.to_string_lossy().replace('\\', "/");
-        if !is_web_production(&rel) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(file) else {
-            continue;
-        };
-        errors.extend(problems(&rel, &text));
-    }
+pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
+    for_each_file(root, files, is_web_production, |rel, lines| {
+        errors.extend(file_problems(rel, lines));
+    });
 }
 
 /// 1 ファイルの違反の文言。
-fn problems(rel: &str, text: &str) -> Vec<String> {
+fn file_problems(rel: &str, lines: NumberedLines<'_>) -> Vec<String> {
     let urls_allowed = rel == URL_HOME;
     let features_allowed = FEATURE_IMPORTERS.iter().any(|d| rel.starts_with(d));
     let mut out = Vec::new();
-    for (n, line) in text.lines().enumerate() {
+    for (line_number, line) in lines {
         if !urls_allowed && let Some(prefix) = page_url(line) {
             out.push(format!(
-                "{rel}:{}: hard-coded page URL (`{prefix}...`). Build URLs with `paths` in {URL_HOME} (IDs are encoded there too)",
-                n + 1
+                "{rel}:{line_number}: hard-coded page URL (`{prefix}...`). Build URLs with `paths` in {URL_HOME} (IDs are encoded there too)"
             ));
         }
         if !imports_feature(line) {
@@ -158,13 +148,11 @@ fn problems(rel: &str, text: &str) -> Vec<String> {
         }
         if !features_allowed {
             out.push(format!(
-                "{rel}:{}: imports `@/features/`. Only features/ and routes/ may depend on page contents (pass things to the shell from the page registration routes/pages.ts)",
-                n + 1
+                "{rel}:{line_number}: imports `@/features/`. Only features/ and routes/ may depend on page contents (pass things to the shell from the page registration routes/pages.ts)"
             ));
         } else if let Some((from, target)) = unlisted_edge(rel, line) {
             out.push(format!(
-                "{rel}:{}: import between page contents (features/{from} -> features/{target}). Move what several pages use to a shared place (analysis/, kit/, lib/, api/, ...) or add it with a reason to FEATURE_EDGES in web_pages.rs of xtask",
-                n + 1
+                "{rel}:{line_number}: import between page contents (features/{from} -> features/{target}). Move what several pages use to a shared place (analysis/, kit/, lib/, api/, ...) or add it with a reason to FEATURE_EDGES in web_pages.rs of xtask"
             ));
         }
     }
@@ -174,6 +162,11 @@ fn problems(rel: &str, text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::source_scan::numbered_lines;
+
+    fn problems(rel: &str, text: &str) -> Vec<String> {
+        file_problems(rel, numbered_lines(text))
+    }
 
     #[test]
     fn page_urls_are_found_but_api_paths_are_not() {

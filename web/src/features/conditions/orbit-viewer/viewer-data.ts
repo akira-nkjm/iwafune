@@ -10,10 +10,10 @@ import {
   bodiesOf,
   bodyOf,
   eclipseAt,
-  eclipseLines3d,
   eclipseLinesTrack,
   type LonLat,
   missionTime,
+  orbitLayers,
   phaseTone,
   scale3,
   subSatellitePoint,
@@ -36,21 +36,11 @@ export function pathLayers(
   radius: number,
 ): PathLayer[] {
   const k = 1 / radius;
-  return enabled.flatMap((index) => {
+  const paths = enabled.flatMap((index) => {
     const path = view.phases[index]?.path;
-    if (!path) return [];
-    return [
-      {
-        index,
-        tone: phaseTone(index),
-        points: scale3(path.position_m, k),
-        eclipses: eclipseLines3d(path, view.eclipses, index).map((l) => ({
-          kind: l.kind,
-          points: scale3(l.points, k),
-        })),
-      },
-    ];
+    return path ? [{ index, path }] : [];
   });
+  return orbitLayers(paths, view.eclipses, (points) => scale3(points, k));
 }
 
 /** 地上軌跡の層（描く区間ごと。軌跡の無い区間は出さない） */

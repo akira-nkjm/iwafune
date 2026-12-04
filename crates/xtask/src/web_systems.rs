@@ -12,10 +12,11 @@
 //! テスト以外の `web/src/` のコード（生成物 `api/gen/` を除く）だけを見る。比較を許すファイルは [`ALLOWED`] に理由付きで置く。
 //! 役割名の比較は [`crate::web_roles`]。
 
+use crate::source_scan::{for_each_file, is_web_production};
 use crate::web_roles::{
     comparisons, ends_with_quote, last_segment, starts_with_quote, trailing_ident,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 系の名前の比較を許すファイルと理由。登録表は系をキーに持つだけで比較は書かないので、いまは空。
 const ALLOWED: &[(&str, &str)] = &[];
@@ -59,33 +60,24 @@ fn flagged(line: &str) -> bool {
 }
 
 /// 違反を `errors` に積む。`files` はワークスペースのファイル一覧。
-pub fn check(root: &Path, files: &[std::path::PathBuf], errors: &mut Vec<String>) {
+pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
     check_tables_in_use(root, errors);
-    for file in files {
-        let rel = file.trim_prefix(root);
-        let rel = rel.to_string_lossy().replace('\\', "/");
-        if !crate::web_strings::is_web_production(&rel) || ALLOWED.iter().any(|(f, _)| *f == rel) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(file) else {
-            continue;
-        };
+    let in_scope = |rel: &str| is_web_production(rel) && !ALLOWED.iter().any(|(f, _)| *f == rel);
+    for_each_file(root, files, in_scope, |rel, lines| {
         let table_ok = TABLES.iter().any(|(f, _)| *f == rel);
-        for (n, line) in text.lines().enumerate() {
+        for (line_number, line) in lines {
             if !table_ok && system_table(line) {
                 errors.push(format!(
-                    "{rel}:{}: found a table keyed by subsystem (`Record<System, …>`); per-system registrations live only in `features/systems/dedicated.tsx` and `lib/systems.ts`",
-                    n + 1
-                ));
+                "{rel}:{line_number}: found a table keyed by subsystem (`Record<System, …>`); per-system registrations live only in `features/systems/dedicated.tsx` and `lib/systems.ts`"
+            ));
             }
             if flagged(line) {
                 errors.push(format!(
-                    "{rel}:{}: found a comparison with a subsystem name string; the API returns what depends on the subsystem (a flag on the DTO, like `PartRow.structural`), or register a dedicated view in `features/systems/dedicated.tsx` (layer responsibilities in CONTRIBUTING.md)",
-                    n + 1
-                ));
+                "{rel}:{line_number}: found a comparison with a subsystem name string; the API returns what depends on the subsystem (a flag on the DTO, like `PartRow.structural`), or register a dedicated view in `features/systems/dedicated.tsx` (layer responsibilities in CONTRIBUTING.md)"
+            ));
             }
         }
-    }
+    });
 }
 
 /// [`TABLES`] の各ファイルに系の表が実際にあるか（規則が何にも当たっていない状態を誤りにする）。
