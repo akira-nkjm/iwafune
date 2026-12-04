@@ -148,6 +148,34 @@ mod tests {
         assert_eq!(CentralBody::Sun.synodic_period_s(CentralBody::Earth), None);
     }
 
+    /// 天然衛星は表の親子関係から引く: 地球は月、月・火星・太陽は無し。`ALL` は全天体を重複なく並べる。
+    #[test]
+    fn natural_satellites_follow_the_parent_table() {
+        assert_eq!(
+            CentralBody::Earth.natural_satellites(),
+            vec![CentralBody::Moon]
+        );
+        assert!(CentralBody::Moon.natural_satellites().is_empty());
+        assert!(CentralBody::Mars.natural_satellites().is_empty());
+        assert!(CentralBody::Sun.natural_satellites().is_empty());
+        // 網羅の `match` で天体ごとの位置を決め、`ALL` がその並びと一致する（天体を足すとここが落ちる）
+        let index = |b: CentralBody| match b {
+            CentralBody::Earth => 0,
+            CentralBody::Moon => 1,
+            CentralBody::Sun => 2,
+            CentralBody::Mercury => 3,
+            CentralBody::Venus => 4,
+            CentralBody::Mars => 5,
+            CentralBody::Jupiter => 6,
+            CentralBody::Saturn => 7,
+            CentralBody::Uranus => 8,
+            CentralBody::Neptune => 9,
+        };
+        for (i, b) in CentralBody::ALL.into_iter().enumerate() {
+            assert_eq!(index(b), i);
+        }
+    }
+
     #[test]
     fn orbit_radii_and_parents() {
         let au = |b: CentralBody| b.orbit_radius_m().expect("radius") / AU;
