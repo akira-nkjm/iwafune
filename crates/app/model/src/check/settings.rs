@@ -202,15 +202,20 @@ pub(super) fn check_orbit(s: &mut Scope, o: &OrbitSettings) {
             "Eccentricity must be at least 0 and less than 1".into(),
         );
     }
-    if o.ltdn
-        .as_deref()
-        .is_some_and(|t| crate::value::parse_clock_hours(t).is_none())
-    {
-        s.error(
-            &["ltdn"],
-            "setting.format",
-            "The local time of the descending node must be written as `HH:MM`".into(),
-        );
+    if let Some(ltdn) = &o.ltdn {
+        if o.source_kind() == crate::design::OrbitSource::Elements && !o.central_supports_ltdn() {
+            s.warning(
+                &["ltdn"],
+                "setting.not_applied",
+                "`ltdn` applies to Earth orbits only and has no effect here. Set `raan` to specify the node".into(),
+            );
+        } else if crate::value::parse_clock_hours(ltdn).is_none() {
+            s.error(
+                &["ltdn"],
+                "setting.format",
+                "The local time of the descending node must be written as `HH:MM`".into(),
+            );
+        }
     }
     // 以前の書き方（軌道維持の推薬を `[decay]` に書く）は壊さずに警告して、推進系へ移すよう促す
     if o.decay.as_ref().is_some_and(|d| d.propellant.is_some()) {

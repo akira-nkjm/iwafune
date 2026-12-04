@@ -10,10 +10,10 @@
 
 mod at_range;
 mod conjunction;
-mod range;
+pub(super) mod range;
 
 pub use conjunction::{DEFAULT_CONJUNCTION_ANGLE, SolarConjunction};
-pub use range::{DEFAULT_RANGE_SPAN, LinkDistanceModel};
+pub use range::{DEFAULT_RANGE_SPAN, LinkDistanceModel, uses_station_range};
 
 use crate::comm::link::{
     DEFAULT_PFD_REFERENCE_BANDWIDTH, RfLinkParams, pfd_dbw_m2, required_margin,
@@ -254,7 +254,13 @@ fn evaluate(
             link.name
         )));
     }
-    let range = link_range(link, deep, from_stations)?;
+    let range = link_range(
+        link.central,
+        link.altitude,
+        link.elevation,
+        deep,
+        from_stations.get(&link.station).and_then(Option::as_ref),
+    )?;
     let far = at_range(link, required_margin, range.max_m);
     let eval = far.eval;
     // 最小の距離（最良の端）。地球を回る衛星の最小は天頂で、天頂での余裕は PFD と違い判定に使わないので、ほかの天体を回る衛星だけ求める

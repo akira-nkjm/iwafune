@@ -163,14 +163,13 @@ impl<'a> Context<'a> {
         };
         // 書かれていない要素は None のまま渡す（慣例の値は `OrbitElements::with_defaults` が持つ）。
         // RAAN は LTDN からも求める。外側の None は「求められない」（不足として記録済み）。
-        self.note(
-            self.orbit_target(&[if o.ltdn.is_some() && o.raan.is_none() {
-                "ltdn"
-            } else {
-                "raan"
-            }]),
-        );
-        let raan = match (o.raan.as_ref(), o.ltdn.as_deref(), epoch) {
+        let ltdn = o.ltdn.as_deref().filter(|_| o.central_supports_ltdn());
+        self.note(self.orbit_target(&[if ltdn.is_some() && o.raan.is_none() {
+            "ltdn"
+        } else {
+            "raan"
+        }]));
+        let raan = match (o.raan.as_ref(), ltdn, epoch) {
             (Some(q), _, _) => self
                 .orbit_setting(&dims::ORBIT_RAAN, Some(q), "", m)
                 .map(Some),

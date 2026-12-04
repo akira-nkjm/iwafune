@@ -51,6 +51,10 @@ A topic's settings location is looked up with `ConditionTopic::setting_path()`. 
 `sat_astro::ephem::CentralBody` (projection's `context::central_body` maps them). Sun-synchronous (`sun_synchronous`) applies to Earth only;
 writing it for any other body is a `check` error (`setting.central`).
 
+For an Earth orbit written as elements, `ltdn` sets the local time of the descending node in `HH:MM` when `raan` is omitted.
+For an element orbit about any other body, `fune check` warns with `setting.not_applied` and analyses use the written `raan`, defaulting to 0°.
+This also applies to a phase's `[orbit]`.
+
 `source` is where the orbit comes from (`elements`, `transfer`, `state` or `libration`; `elements` if omitted and then **never written to the file**, so existing files are unchanged; the display name is `orbit_source` in labels.toml).
 It is valid in `conditions/orbit.toml` and in a phase's `[orbit]` (§7.10), and it is edited with the existing ops only (`fune set conditions.orbit.source transfer`, `fune phase set-field <ID> orbit.source transfer`; there is no orbit field on the phase itself).
 Analyses read an orbit through `fune_projection::Context::trajectory` (state at a time, central body, epoch and the length of one cycle); only analyses that really need Kepler elements read `Context::orbit`.
@@ -1193,8 +1197,7 @@ The distance used for the link depends on the central body of `conditions.orbit`
 
 `comm.visibility` and `comm.data_throughput` find passes from the real geocentric position of a spacecraft around another body (a daily pass of the Earth's rotation, above the station's `min_elevation`).
 The central body occults the spacecraft: while the line from the station to the spacecraft passes through the sphere of the body (equatorial radius), the spacecraft is not visible and the pass is cut (so a Moon or Mars orbiter has several passes a day).
-The occultation by Earth's own horizon is the elevation; atmospheric refraction and the bodies' oblateness are not modelled. `comm.data_throughput` judges the link closure at the maximum Earth distance within its one-day window (the link closes down to the horizon or never), not per elevation.
-The mission-wide worst distance is the link budget's job.
+The occultation by Earth's own horizon is the elevation; atmospheric refraction and the bodies' oblateness are not modelled. For a lunar orbit, `comm.data_throughput` evaluates closure at the same mission-span range as the link budget for that downlink and station, including its Earth-centre fallback. For other time-sampled distances, throughput uses the maximum Earth distance within its pass-search window. A station with sufficient margin keeps its visible passes.
 
 #### Power flux density at the ground (PFD)
 

@@ -17,6 +17,7 @@ mod history;
 mod kpis;
 mod launch_window;
 mod list_settings;
+mod lunar_environment;
 mod moon_transfer;
 mod net_class;
 mod numerical_propagation;

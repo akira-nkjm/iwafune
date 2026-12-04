@@ -293,6 +293,8 @@ $ fune units parse "18 mN*m*s"
 
 `fune set` は設定も書きます。パスは `conditions.`、`analysis.`、`budget.` で始まります。たとえば `fune set conditions.orbit.altitude "550 km"` です（`fune setting set conditions.orbit.altitude "550 km"` と同じです）。`fune setting ls` はすべての設定を値とファイルつきで表示します。`fune setting unset <PATH>` は設定を 1 つ消します。
 
+地球以外の要素軌道の昇交点は `raan` で指定します。その軌道に `ltdn` を書くと、`fune check` が `setting.not_applied` を報告します。
+
 解析ケースのフィールドは `cases.<ID>.<field>` で書きます。フィールドは `label`、`description`、`mode`、`phase`、`side`（`nominal`、`min`、`max`）、`thermal_case`、`beta`、`orbits`、`sun_distance`、`epoch` です。変わるのは 1 つのフィールドだけなので、ケースの編集にはこの方法を使います（[ケース](#ケースフェーズ形態)）。
 
 ```console

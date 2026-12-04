@@ -1,8 +1,8 @@
 //! `comm.data_throughput` の射影（1 日の送信量。数える下り回線の選び方と、局ごとの回線の条件）。
 
 use super::{
-    CommLinkSettings, CommSettings, comm, link_data_rate, rf_params, settings, split_by_band,
-    with_band,
+    CommLinkSettings, CommSettings, comm, link_data_rate, mission_duration, rf_params, settings,
+    split_by_band, with_band,
 };
 use crate::context::Context;
 use crate::missing::MissingInputs;
@@ -11,6 +11,7 @@ use fune_model::Target;
 use fune_model::design::{BudgetKind, LinkDirection, setting_dims};
 use sat_analysis::comm::DataThroughputInput;
 use sat_analysis::comm::data_throughput::{DataThroughputLink, DataThroughputStationLink};
+use sat_analysis::comm::link_budget::uses_station_range;
 use sat_analysis::spec::Analysis;
 use sat_astro::ground::GroundStation;
 use sat_units::typed::{Decibel, Fraction, Qty};
@@ -22,6 +23,11 @@ pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, Missing
     let ids = s.map(|s| s.stations.clone()).unwrap_or_default();
     let stations = ctx.stations(&ids, &mut m);
     let sampling = timeline::day_sampling(ctx, &mut m);
+    let uses_mission_range = sampling
+        .as_ref()
+        .is_some_and(|s| uses_station_range(s.orbit.central()));
+    let range_duration = uses_mission_range.then(|| mission_duration(ctx)).flatten();
+    let range_orbit = uses_mission_range.then(|| ctx.trajectory(&mut m)).flatten();
     let (down, other_downlinks) = data_downlink(s, &mut m);
     let rate =
         down.and_then(|(name, l)| link_data_rate(ctx, name, l, "Downlink data rate", &mut m));
@@ -50,6 +56,8 @@ pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, Missing
     m.finish(|| {
         Some(DataThroughputInput {
             sampling: sampling?,
+            range_orbit,
+            range_duration,
             stations,
             downlink_rate: rate?,
             usable_pass_fraction: s.and_then(|s| s.usable_pass_fraction).map(Fraction::new),

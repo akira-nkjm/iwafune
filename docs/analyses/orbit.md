@@ -38,7 +38,7 @@ The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table,
 
 - **`elements`.** Mean elements at `epoch` about `central` (Earth by default): `semi_major_axis` or `altitude`, `inclination` or `sun_synchronous = true`; an unwritten `eccentricity`, `raan`, `arg_perigee` or `mean_anomaly` is 0, and an explicit `inclination` or `raan` wins over a derived value.
 - **Sun-synchronous.** For Earth, the inclination is the one at which the $J_2$ nodal rate $\dot\Omega$ of (1) equals $n_\odot=2\pi/(365.2422\ \mathrm{d})$, that is $\cos i=-n_\odot/\bigl(\tfrac32\,nJ_2(R/p)^2\bigr)$ (no solution if $|\cos i|>1$). For another body write `inclination`.
-- **Local time.** `ltdn` (`"HH:MM"`, descending node, Earth only) sets the RAAN when `raan` is not written. It is apparent solar time and is fixed at the epoch.
+- **Local time.** For Earth element orbits, `ltdn` (`"HH:MM"`) sets the RAAN from the apparent solar time of the descending node at the epoch when `raan` is omitted. For element orbits about other bodies, the analysis ignores `ltdn` and uses the written RAAN or the default of 0°.
 - **`state`.** `position` and `velocity` (centre-relative, ECI axes) at `epoch`, with a one-off `span`; no elements or altitude.
 - **`libration`.** A periodic CR3BP orbit (`primary`, `secondary`, `point`, and for a halo `amplitude_z`, `branch`) carried on the ephemeris, not a force-model propagation.
 - **`transfer`.** The cruise arc of the `maneuver` that has a dated `[transfer]` (see [`propulsion.maneuvers`](propulsion.md#propulsionmaneuvers--maneuvers) and the [design model](../model.md)).
