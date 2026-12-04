@@ -9,6 +9,51 @@ use common::{assert_same_files, demo_copy, post_json, run_cli};
 use serde_json::{Value, json};
 use std::path::Path;
 
+#[test]
+fn body_placement_cli_rejects_non_length_units() {
+    let (_tmp, root) = demo_copy();
+    let result = common::fune()
+        .arg("-C")
+        .arg(&root)
+        .args(["--json", "part", "place", "RW_Z", "--body-pos", "1 0 0 s"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        result.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    let error: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(error["error"]["code"], "invalid_input");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Length")
+    );
+}
+
+#[test]
+fn body_placement_http_rejects_non_length_units() {
+    let (_tmp, root) = demo_copy();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (status, error) = common::post_json_response(
+        &rt,
+        &root,
+        "/api/v1/parts/RW_Z/place_body",
+        json!({ "position": { "x": 1.0, "y": 0.0, "z": 0.0, "unit": "s" } }),
+    );
+    assert_eq!(status, axum::http::StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["error"]["code"], "invalid_input");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Length")
+    );
+}
+
 fn http_command(rt: &tokio::runtime::Runtime, root: &Path, body: Value) {
     let ops = post_json(rt, root, "/api/v1/ops/from_command", body);
     post_json(rt, root, "/api/v1/ops", json!({ "ops": ops }));

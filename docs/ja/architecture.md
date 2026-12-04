@@ -246,7 +246,7 @@ HTTP の失敗は `{ "error": { "code", "message" }, "diagnostics": [...] }` と
 `fune check` は、error があれば 1 で終了します（`--deny-warnings` を付けたときは warning でも同じです）。
 
 `fune` の実行ファイルの終了コードは1 つの約束に従います。0 は成功です。1 は「設計か結果が失敗している」（検査の error、結果を判定する読み出しでは、入力の不足、実行の失敗、violation の判定）か内部エラーです。2 は不正な入力か、見つからないことです（`--ops` に渡した読めないファイルのように、service のエラーでないものも 2 で終了します）。3 は競合です。
-warning で失敗することはありません。「結果が失敗している」という判定は service の関数が行うので、`--json` と表が一致し、HTTP も同じ判定を示せます。`analysis::fails`（`fune analyze`: 実行が `ok` でない、または検査が violation）、`budget::failure::fails`（`fune budget`）、`system_modes::fails`（`fune mode view`）、`requirements::fails`（`fune requirement compliance`）です。
+warning で失敗することはありません。「結果が失敗している」という判定は service の関数が行うので、`--json` と表が一致し、HTTP も同じ判定を示せます。`analysis::fails`（`fune analyze`: 実行が `ok` でない、または検査が violation）、`budget::failure::fails`（`fune budget`。質量では推薬解析の入力不足と失敗を含みます）、`system_modes::fails`（`fune mode view`）、`requirements::fails`（`fune requirement compliance`）です。
 
 ## 5. サーバーと Web アプリ
 
@@ -274,7 +274,7 @@ warning で失敗することはありません。「結果が失敗している
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | 編集（4.3 節） |
 | `POST /undo`, `POST /redo`, `GET /history` | 直前の編集の取り消しとやり直し、編集の履歴（2.4 節） |
 | `POST /parts/{id}` | 保存していない編集（`ops`）を、書かずに当てた部品（`GET` と同じ形。`fune part show --ops`） |
-| `POST /parts/{id}/place_body` | 機体座標での配置を、取り付け先からの相対の `Place` に変換して適用する |
+| `POST /parts/{id}/place_body` | 長さの単位で指定した機体座標での配置を、取り付け先からの相対の `Place` に変換します。`base_revision` を省略すると計算に使った設計の版を使います。長さ以外の単位には 400、版が一致しなければ 409 を返します |
 | `GET /units`, `POST /units/parse`, `/units/format` | 単位の一覧、入力の解析（次元と SI への換算）、SI の値の表示文字列 |
 | `GET /analyses`, `POST /analyses/{id}`, `GET`/`POST /budgets/{kind}` | 解析とバジェットの一覧と実行（6 節。POST の `case` と `ops` で、解析ケースと下書きを指定する） |
 | `POST /system_modes/{system}` | サブシステムごとのモード表示（電力、C&DH、熱、姿勢系の値、合計、判定。リクエストの `ops`、`case`、`analyzed`、`summary` で、下書きと表示を選ぶ） |
@@ -386,7 +386,7 @@ Web がしないことは次のとおりです。
 余裕の 3 段階の判定は `spec::margin_verdict` が決め（警告の幅は解析ごとの名前付きの定数です）、判定の文の中の数値は `spec::quantity_text::<dimension type>` で書きます（内部は sat-units の整形です）。
 比の余裕の定義は `spec::ratio_margin`（`capability / requirement − 1`）だけにあります。
 バジェット（質量、電力、データ量）の集計と判定は、`sat_analysis::budget::budget_rollup` が行います。質量バジェットは、ハーネスの記録がないときに方針に基づく暫定見積もりの行を加えます。データバジェットは `sat_analysis::cdh::data_budget` で求めた保持量と保持期間を使います。通信の射影は未送信量の判定にデータバジェットの要求上限を渡します。
-service は部品と解析の結果を項目として並べ、`budget/allocation.toml` の配分の行に割り当てるだけです。成長の余裕は部品の成熟度と `budget/policy.toml` から決めます。
+service は部品と解析の結果を項目として並べ、`budget/allocation.toml` の配分の行に割り当てます。配分は `Quantity::si_as` でバジェットの次元に従って換算し、換算できなければエラーを返します。成長の余裕は部品の成熟度と `budget/policy.toml` から決めます。
 バジェットでも解析ケースを指定できます（`POST /budgets/{kind}` の `case`、`fune budget --case`）。電力はケースのモードで数え、データ量はケースのモードだけで数えます。
 どのサブシステムにも属さず、部品への明示的な配分もない部品は、「Other」の行にまとめます（行の `node` は null で、文言は CLI と Web が作ります）。
 
@@ -448,7 +448,8 @@ NRLMSISE-00 の F10.7 と Ap を日付で引くための表です（CelesTrak �
 - 日付による検索は`fune data space-weather <date> [--activity low|moderate|high]` と `GET /data/space_weather?date=…&activity=…` です。
   F10.7 は前日の観測値、81 日平均はその日を中心とした平均、Ap はその日の日平均です（3 時間値がそろっていれば、NRLMSISE-00 の 3 時間 Ap の履歴も含みます）。
   表の範囲の外の値と空白は、太陽活動のプリセット（ECSS-E-ST-10-04C の表 6-3 の長期の値）に戻り、各値の出どころと、使った表のバージョン
-  （取得時刻、SHA-256、観測と予測の最後の日）を返します。解析はこのバージョンを結果に残します。F10.7 と Ap を手で与えた場合（`AtmosphereModel::Nrlmsise00`）は、それが優先されます。
+  （取得時刻、SHA-256、観測と予測の最後の日）を返します。F10.7 と Ap を手で与えた場合（`AtmosphereModel::Nrlmsise00`）は、それが優先されます。
+- `orbit.decay` では、`fune_service::analysis::weather` が入力の上書きを適用した後の元期から、軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。上書きで `dated_weather` を指定または削除した場合は、その指定が優先されます。作った列を使った解析結果に表の版を記録します。
 
 ### 6.7 地磁気の係数（配布ファイルの形式）
 
