@@ -7,7 +7,7 @@ use crate::spec::{
 use crate::thermal::heater::{ThermalHeaterSteady, steady_checks};
 use crate::thermal::network::{
     Compiled, INITIAL_GUESS_K, ThermalCell, ThermalCouplings, ThermalHeater, ThermalLoad,
-    ThermalModeLoads, ThermalNetwork, ThermalNode, enabled_flags,
+    ThermalModeLoads, ThermalNetwork, ThermalNode, unit_counts,
 };
 use crate::thermal::network::{HeaterSpec, HeaterSteady};
 use crate::thermal::orbit_heat::{
@@ -259,13 +259,13 @@ fn solve_case(
     let q: Vec<f64> = absorbed.iter().zip(&internal).map(|(a, b)| a + b).collect();
     let modes = [case.mode_loads.as_ref().map(|l| &l.mode)];
     let specs = net.heaters(&case.heaters)?;
-    let enabled = enabled_flags(&case.heaters, modes[0])?;
+    let units = unit_counts(&case.heaters, modes[0])?;
     let heated = net.solve_steady_heated(
         &q,
         case.environment.space_temperature().value(),
         INITIAL_GUESS_K,
         &specs,
-        &enabled,
+        &units,
     )?;
     let sol = heated.solution;
     let heaters = heater_results(&specs, &heated.heaters, &case.heaters, &sol.temps);
@@ -318,8 +318,8 @@ fn heater_results(
             node: input.node.clone(),
             state: h.state,
             power: Qty::from_raw(h.power_w),
-            capacity: Qty::from_raw(spec.max_w),
-            duty_fraction: Fraction::new(h.power_w / spec.max_w),
+            capacity: Qty::from_raw(h.capacity_w),
+            duty_fraction: Fraction::new(h.power_w / h.capacity_w),
             set_point: Qty::from_raw(spec.on_below),
             node_temperature: Qty::from_raw(temps[spec.node]),
         })

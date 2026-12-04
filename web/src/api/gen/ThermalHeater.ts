@@ -26,7 +26,7 @@ off_above: number,
  */
 power: number, 
 /**
- * 員数（省略で 1）。オンのときの発熱は `power × count`
+ * 員数（省略で 1）。オンのときの発熱は `power × 通電している台数`（モードで `active` を決めなければ全台）
  */
 count: number, 
 /**

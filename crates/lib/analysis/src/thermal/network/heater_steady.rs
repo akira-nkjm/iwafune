@@ -21,6 +21,8 @@ pub(crate) struct HeaterSteady {
     pub state: ThermalHeaterState,
     /// 出している電力 [W]（オフ・無効は 0、飽和は容量）
     pub power_w: f64,
+    /// 容量 [W]（通電している台数の分。サーモスタットを切っているときは参考に全台の分）
+    pub capacity_w: f64,
 }
 
 /// ヒータありの定常解。
@@ -32,22 +34,23 @@ pub(crate) struct HeatedSolution {
 }
 
 impl Compiled {
-    /// ヒータ `heaters`（`enabled` は働くか。入力の順）を含めた定常解。`q` はヒータを含まない入熱 [W]。
+    /// ヒータ `heaters`（`units` は通電している台数、0 は働かない。入力の順）を含めた定常解。`q` はヒータを含まない入熱 [W]。
     pub(crate) fn solve_steady_heated(
         &self,
         q: &[f64],
         space_k: f64,
         guess: f64,
         heaters: &[HeaterSpec],
-        enabled: &[bool],
+        units: &[u32],
     ) -> Result<HeatedSolution, AnalysisError> {
         use ThermalHeaterState::{Disabled, Off, Regulating, Saturated};
-        let mut state: Vec<ThermalHeaterState> = enabled
+        let mut state: Vec<ThermalHeaterState> = units
             .iter()
-            .map(|e| if *e { Off } else { Disabled })
+            .map(|u| if *u > 0 { Off } else { Disabled })
             .collect();
         for _ in 0..(4 * heaters.len() + 8) {
-            let (solution, power) = self.solve_with_states(q, space_k, guess, heaters, &state)?;
+            let (solution, power) =
+                self.solve_with_states(q, space_k, guess, heaters, units, &state)?;
             let mut changed = false;
             for (i, h) in heaters.iter().enumerate() {
                 let t = solution.temps[h.node];
@@ -55,7 +58,7 @@ impl Compiled {
                     Disabled => Disabled,
                     Off if t < h.on_below - STATE_TOLERANCE_K => Regulating,
                     Regulating if power[i] < 0.0 => Off,
-                    Regulating if power[i] > h.max_w => Saturated,
+                    Regulating if power[i] > h.capacity_w(units[i]) => Saturated,
                     Saturated if t > h.on_below + STATE_TOLERANCE_K => Regulating,
                     s => s,
                 };
@@ -66,9 +69,11 @@ impl Compiled {
                 let heaters = state
                     .iter()
                     .zip(&power)
-                    .map(|(s, p)| HeaterSteady {
+                    .zip(heaters.iter().zip(units))
+                    .map(|((s, p), (h, u))| HeaterSteady {
                         state: *s,
                         power_w: *p,
+                        capacity_w: h.capacity_w(*u),
                     })
                     .collect();
                 return Ok(HeatedSolution { solution, heaters });
@@ -87,14 +92,15 @@ impl Compiled {
         space_k: f64,
         guess: f64,
         heaters: &[HeaterSpec],
+        units: &[u32],
         state: &[ThermalHeaterState],
     ) -> Result<(SteadySolution, Vec<f64>), AnalysisError> {
         let mut held = self.clone();
         let mut q = q.to_vec();
-        for (h, s) in heaters.iter().zip(state) {
+        for ((h, s), u) in heaters.iter().zip(state).zip(units) {
             match s {
                 ThermalHeaterState::Regulating => held.fixed[h.node] = Some(h.on_below),
-                ThermalHeaterState::Saturated => q[h.node] += h.max_w,
+                ThermalHeaterState::Saturated => q[h.node] += h.capacity_w(*u),
                 ThermalHeaterState::Disabled | ThermalHeaterState::Off => {}
             }
         }
@@ -103,9 +109,10 @@ impl Compiled {
         let power = heaters
             .iter()
             .zip(state)
-            .map(|(h, s)| match s {
+            .zip(units)
+            .map(|((h, s), u)| match s {
                 ThermalHeaterState::Regulating => -flow[h.node],
-                ThermalHeaterState::Saturated => h.max_w,
+                ThermalHeaterState::Saturated => h.capacity_w(*u),
                 ThermalHeaterState::Disabled | ThermalHeaterState::Off => 0.0,
             })
             .collect();
