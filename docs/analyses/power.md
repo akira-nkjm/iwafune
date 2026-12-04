@@ -181,9 +181,11 @@ How much power does each solar panel deliver to the bus while the spacecraft is 
 | Irradiance | $S$ | W/m² | Solar constant scaled by each sample's Sun distance | 1361 at 1 au if unknown |
 | Sun direction | $\hat{\mathbf s}$ | 1 | Orbit and attitude law of each mode, in the body frame | required |
 | Part boxes | — | m | Part `size`, placed by the configuration | shadowing on when boxes exist |
+| Albedo (optional) | $a$ | 1 (shown as %) | `analysis.power.albedo.value`; used only when `analysis.power.albedo.enabled` is true | the central body's default (Earth 0.30, Moon 0.12). The thermal cases' albedo is not read |
+| Cell response to reflected light | $r$ | 1 (shown as %) | `analysis.power.albedo.response` | 1 |
 | Joint of a panel | $\mathbf a,\mathbf t,\theta$ | 1, rad | `[joint]` on the panel's part or an ancestor in its mount chain, axis and direction in the body frame of the configuration in effect ([model.md §7.12](../model.md)) | none: the panel does not move |
 
-`analysis.power.shadowing = false` switches shadowing off. The typed input accepts a fixed `solar_flux` or a single body-frame Sun direction instead of an orbit.
+`analysis.power.shadowing = false` switches shadowing off. `analysis.power.albedo.enabled = true` adds the sunlight reflected by the central body (equation 6b); it is off by default, and then no result changes. The typed input accepts a fixed `solar_flux` or a single body-frame Sun direction instead of an orbit.
 
 ### Equations
 
@@ -228,19 +230,32 @@ P_i=S\,A_i\,\eta_i\,k_i\,\ell_i\,\eta_\mathrm{bus}\;\max\left(0,\cos\theta_i\rig
 \tag{6}
 ```
 
+**Albedo (optional).** With the albedo on, a case that comes from an orbit (a timeline case) adds the sunlight reflected by the central body. The irradiance on a face is the same as the thermal analyses use (`sat_astro::illumination::albedo_irradiance_w_m2`): $S$ as in (4), the albedo $a$, the face's view factor of the body $F_i$ (`body_view_factor`, with the moved normal for a jointed panel) and the cosine of the Sun's zenith angle at the sub-satellite point, $\hat{\mathbf r}\cdot\hat{\mathbf s}$ with $\mathbf r$ the position from the body's centre, clipped at 0 (the night side gives no reflection):
+
+```math
+E_{\mathrm{alb},i}=r\,S\,a\,F_i\,\max\left(0,\hat{\mathbf r}\cdot\hat{\mathbf s}\right),\qquad
+P_{\mathrm{alb},i}=E_{\mathrm{alb},i}\,A_i\,\eta_i\,k_i\,\ell_i\,\eta_\mathrm{bus}
+\tag{6b}
+```
+
+The conversion chain is that of equation (6), and $P_i+P_{\mathrm{alb},i}$ is the panel power. $F_i$ already contains the face's cosine to the body, so there is no further incidence factor. For a flat face looking at the centre of the body from a height $h$ with the whole body in front of it, $F=\left(R/(R+h)\right)^2$: at the sub-solar point at 550 km (albedo 0.30) $E=1361\cdot0.30\cdot0.8475=346$ W/m². The factor $\nu$ of the Sun's eclipse is not applied to reflected light (as in the thermal analyses), and part shadows and covers are not applied to it either, because the reflected light is an extended source. A case that gives only a Sun direction has no central body and takes no albedo; with the Sun as the central body the albedo is 0.
+
 ### Outputs
 
 | Output | Unit | Meaning |
 |---|---|---|
-| `cases[].bol`, `eol` | W | Mean sunlit power of the array, BOL and EOL |
+| `cases[].bol`, `eol` | W | Mean sunlit power of the array, BOL and EOL (with the albedo on, these include the reflected light) |
 | `cases[].eol_min`, `eol_max` | W | Smallest and largest sampled sunlit EOL power |
 | `cases[].panels[]` | W, rad | Per panel: BOL and EOL mean power, `mean_sun_angle` (to the moved normal for a panel with a joint) |
+| `albedo[]` | W | Only with the albedo on: per timeline case (`case`), the part of `bol` and `eol` that is reflected light, and the same per panel (`panels[]`). Direct light is the total minus this part |
 | `joint_angles[]` | rad | Per case (`case`) and jointed part (`joint_angles[]`): smallest and largest joint angle over the sunlit samples used. Absent without a joint |
 | Other outputs | — | `sunlit_samples` and the `shadowing` statistics (lit fraction per panel, casting parts) |
 
 ### Checks and verdicts
 
 No criterion is applied. A zero panel normal, a duplicated panel ID, an efficiency or factor outside 0 to 1, or a negative area is an input error, and so is a joint with a zero axis, a zero or missing `track`, a range with `min >= max`, or a fixed angle outside the range.
+
+With the albedo on, `checks` carries the informational `albedo` note: the albedo and where it came from (written or the body's default), the response factor, and that part shadows and covers are not applied to reflected light.
 
 With a joint in the power input, `checks` carries the informational `joint_pose` note. It describes how the power analysis uses the joint (solar incidence and shadows between parts follow the joint angle) and which calculations use the written pose (thermal internal radiation and the like; the thermal external inputs, including the covered and facing faces, follow the joint too, see [Thermal](thermal.md)); the attitude analyses take the worst case over the joint range instead (see [aocs.md](aocs.md)). `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` carry the same note.
 
@@ -259,7 +274,7 @@ The demo case `NOMINAL` points +X at the Sun. The orbit epoch is 2027-04-01 ($d=
 
 ### Limits
 
-- Shading scales the power linearly with the lit area. There are no partial-cell effects, bypass diodes, mismatch, reflected light or temperature dependence.
+- Shading scales the power linearly with the lit area. There are no partial-cell effects, bypass diodes, mismatch or temperature dependence, and reflected light only through the optional albedo term (off by default).
 - The Sun is a point, so part shadows have no penumbra.
 - A nearly grazing Sun is sensitive to the 0.999 face match and the $10^{-4}$ m tolerance.
 - **Joints.** Each solar surface or shadow box supports one joint along its mount chain. A longer chain of joints is reported as a missing input. The joint law assumes instantaneous motion and omits drive power. For older typed inputs that omit `motion`, the affected boxes use their supplied poses. The thermal external inputs follow the joint too (see [Thermal](thermal.md)); thermal internal radiation and conduction, RCS unloading and the headline mass properties keep the written pose. Interference and cone clearance keep the written pose as their result and add the overlaps and cone intrusions over the joint range (see `structure.interference` and `structure.cone_clearance`). The mass properties add the envelope over the joint range (see `structure.mass_properties`), and the slew time and the disturbance torques of the AOCS analyses take the worst case over that range (see `docs/analyses/aocs.md`).
@@ -269,7 +284,7 @@ A flat panel that turns about an axis perpendicular to overhead sunlight casts a
 
 ### Verification and source
 
-`solar/shading_tests.rs` checks the strip, a cell moving out of full body shadow, and the edge-displacement bound against exact evaluation at angles between grid points. `solar.rs` tests one square metre at normal incidence (1 m² × 0.3 × 1361 W/m² = 408.3 W, EOL 326.64 W) and the cosine law at 60°. Sources: [solar_sunlit.rs](../../crates/lib/analysis/src/power/solar_sunlit.rs), [solar.rs](../../crates/lib/analysis/src/power/solar.rs) (panel model).
+`solar/shading_tests.rs` checks the strip, a cell moving out of full body shadow, and the edge-displacement bound against exact evaluation at angles between grid points. `solar/albedo_tests.rs` checks the albedo term against the hand calculation $S\,a\,F$ for a nadir-facing face at the sub-solar point (346.04 W/m², 84.09 W on a 1 m² panel with $\eta=0.3$, $k=0.9$, $\eta_\mathrm{bus}=0.9$), the zero reflection on the night side, the default and the range of the albedo, that a sun-tracking panel gains less than 1 % of its direct generation, and that with the option off (or the response 0) the generation equals the old values and no albedo field is written. `solar.rs` tests one square metre at normal incidence (1 m² × 0.3 × 1361 W/m² = 408.3 W, EOL 326.64 W) and the cosine law at 60°. Sources: [solar_sunlit.rs](../../crates/lib/analysis/src/power/solar_sunlit.rs), [solar.rs](../../crates/lib/analysis/src/power/solar.rs) (panel model).
 
 ## power.orbit_generation — Orbital power generation
 
@@ -288,7 +303,7 @@ How much power does the array deliver over an orbit, including eclipse and parti
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Array | — | — | Same panel inputs as `power.solar_sunlit` | same defaults |
+| Array | — | — | Same panel inputs as `power.solar_sunlit`, including the optional albedo (`analysis.power.albedo.*`, equation 6b) | same defaults; albedo off |
 | Orbit and span | $T$ | s | The case's orbit, `orbits` | 3 orbits; orbit required |
 | Attitude law | — | — | `analysis.aocs.law.<mode>` of the case's mode | required |
 | Beta angle | $\beta$ | rad | Case `beta` | orbit as written |
@@ -349,6 +364,7 @@ The peak is $\max_t P_\mathrm{gen}$ over all samples. Eclipse windows come from 
 | `sunlit_fraction`, `complete_orbits` | 1 | Share of sunlit time and number of complete orbits |
 | `max_eclipse_duration`, `eclipses` | s | Longest eclipse and all windows |
 | `panels[]` | W, 1 | Orbit average and share per panel |
+| `albedo` | W, J | Only with the albedo on: the part of the totals above that is reflected light (`orbit_average`, `energy_per_orbit`, `peak`, and `panels[]` per panel) and the direct part of the orbit average (`direct_orbit_average`). The totals include the reflected light |
 | `series` | s, W, 1 | `generation`, `sunlit`, and one `panel:<id>` channel per panel |
 | `shadowing` | 1 | Lit-fraction statistics of the panels, when part shadows were applied |
 | `joint_angles[]`, series `joint:<part>` | rad | Smallest and largest joint angle over all samples, and its time series, for each jointed part. Absent without a joint |
@@ -356,7 +372,7 @@ The peak is $\max_t P_\mathrm{gen}$ over all samples. Eclipse windows come from 
 
 ### Checks and verdicts
 
-No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span. With a jointed panel, `checks` carries `joint_pose` (see `power.solar_sunlit`). `checks` always carries the information `condition`, which says the date and beta angle the numbers belong to: a run without a case uses the orbit's epoch and the beta angle of the orbit on that date, and a case with a beta angle uses that one. The season (other dates, other beta angles) is not scanned here; `power.sizing` does that.
+No criterion is applied to the generation. The service adds a `span` warning when the span is shorter than one orbit and the averages cover the whole span. With a jointed panel, `checks` carries `joint_pose` (see `power.solar_sunlit`). With the albedo on, `checks` carries `albedo` (see `power.solar_sunlit`). `checks` always carries the information `condition`, which says the date and beta angle the numbers belong to: a run without a case uses the orbit's epoch and the beta angle of the orbit on that date, and a case with a beta angle uses that one. The season (other dates, other beta angles) is not scanned here; `power.sizing` does that.
 
 ### Worked example
 
@@ -370,6 +386,8 @@ The default demo case has $\beta=60°$, 15 orbits and step 30 s, with nadir poin
 | $E_\mathrm{orbit}=27.7820305\times5738.992815$ | (10) | 159 440.87 J (equals `energy_per_orbit`) |
 | Sunlit fraction, sunlit mean, peak | (10) | 0.78441, 35.375 W, 36.856 W |
 
+With `analysis.power.albedo.enabled = true` (a scratch copy of the demo; the albedo is the Earth's 0.30 and the response 1) the orbit average becomes 28.5420 W EOL: 27.7820 W direct (unchanged) plus 0.7600 W of reflected light (+2.7 %), `energy_per_orbit` 163 802 J of which 4 361.5 J is reflected, and the peak 38.708 W. The reflected light is spread over the body-mounted panels (0.2364 W each on `SP_MX` and `SP_PX`, 0.0946 W each on `SP_MY` and `SP_PY`); the four cell modules on the tracked paddle receive 0.0245 W each, 0.7 % of their 3.5 W.
+
 The demo's `SAP_PY` has a sun-tracking joint (axis $+Y$, `track` $+X$, range ±90°). Over this orbit it turns between −30.1° and +30.1° (`joint_angles`), which raises the orbit average from 27.0532 W (the same design without the joint) to 27.7820 W, +2.7 %. The four cell modules gain 4 % to 6 % (3.264 W to between 3.386 W and 3.471 W; `CELL_MOD_1` gains least because of a shadow). The body panel `SP_PX` loses 0.12 W because the turned paddle now shades it, and `SP_PY`, which the paddle shaded, gains 0.10 W (`shadowing`).
 
 **Tracked paddle (hand calculation of the joint test).** A nadir-pointing spacecraft (+Z at nadir, +X along the velocity) in a circular orbit has +Y along the orbit normal, and the Sun's body-frame component along Y is constant over an orbit, $\hat{\mathbf s}\cdot\hat{\mathbf y}=-\sin\beta$; the rest turns once per orbit in the orbit plane. A panel facing the zenith ($-Z$) on a `sun_tracking` joint with axis $+Y$ and `track` $-Z$ turns its normal onto the in-plane component of the Sun, so in sunlight $\cos\theta_i=\cos\beta$ at every sample (6a). At $\beta=0$ the sunlit average is $\Phi A\eta=1361\times1\times0.3=408.3$ W (program 408.29999980 W: over the two orbits of the test the Sun stays within $0.0031°$ of the plane, which lowers the value by $\cos0.0031°$); at $\beta=30°$ it is $408.3\cos30°=353.6$ W (checked sample by sample against $\sqrt{1-(\hat{\mathbf s}\cdot\hat{\mathbf y})^2}$). The same panel fixed on the zenith has $\cos\theta=\max(0,\cos\psi)$, with $\psi$ the angle between the zenith and the Sun, which is in the orbit plane at $\beta=0$. The cylindrical shadow has half-width $\varepsilon=\arcsin(R_E/r)$ centred on $\psi=\pi$, so the sunlit arc is $|\psi|<\pi-\varepsilon$, and $\int_{-\pi/2}^{\pi/2}\cos\psi\,d\psi=2$ gives the sunlit average $\Phi A\eta/(\pi-\varepsilon)=408.3/(\pi-1.18715)=208.9$ W (the test compares the trapezoidal time mean with this value). Tracking is worth $\pi-\varepsilon=1.954$ times the fixed panel here.
@@ -377,8 +395,8 @@ The demo's `SAP_PY` has a sun-tracking joint (axis $+Y$, `track` $+X$, range ±9
 ### Limits
 
 - Eclipse contacts are refined geometrically. The sampled generation peak and the resolution of attitude changes still depend on sample spacing.
-- There is no atmosphere, no albedo input and no Earth shine on the panels. The size of what is left out, for the 550 km orbit of the demo ($F_{\mathrm{body}}=0.8475$ for a nadir-facing face, albedo 0.30, $\beta=0°$): a face looking at the Earth would receive $1361\cdot0.30\cdot0.8475=346$ W/m² at the sub-solar point (25 % of the direct flux) and about 110 W/m² averaged over the orbit (8 % of 1361 W/m²), but only the visible light that the cells convert counts, and such a face is a back side or a body-mounted cell. A panel that points at the Sun gets almost none: its view of the Earth only opens when the Sun is more than about 23° from the sub-satellite point, with a small view factor, and the orbit mean is about 3.5 W/m² (0.26 % of 1361 W/m²; 5.6 W/m² averaged over the sunlit part, at most 18 W/m²). For tracked or sun-pointing arrays the gain is a fraction of a percent, and it grows only for fixed, Earth-facing cells.
-- An optional albedo term would need the central body's albedo and the same view factor and Sun-angle rule as the thermal analyses (`body_view_factor` in `sat_astro::illumination` and the cosine of the sub-satellite Sun angle), the spectral response of the cells to reflected light (the Earth's spectrum is redder than the Sun's), and the cell-side incidence for a two-sided or body-mounted panel. The albedo itself is an input of the thermal condition (`analysis.thermal.case.<id>.albedo`), so the power analyses would need either to read that value or to have their own input; this is left to a separate change, and the power results do not include it.
+- There is no atmosphere and no Earth shine on the panels, and the albedo is **off by default** (`analysis.power.albedo.enabled`): with it off the panels receive direct sunlight only, which underestimates generation (the safe side). The size of what is left out, for the 550 km orbit of the demo ($F_{\mathrm{body}}=0.8475$ for a nadir-facing face, albedo 0.30, $\beta=0°$): a face looking at the Earth would receive $1361\cdot0.30\cdot0.8475=346$ W/m² at the sub-solar point (25 % of the direct flux) and about 110 W/m² averaged over the orbit (8 % of 1361 W/m²). A panel that points at the Sun gets almost none: its view of the Earth only opens when the Sun is more than about 23° from the sub-satellite point, with a small view factor, and the orbit mean is about 3.5 W/m² (0.26 % of 1361 W/m²; 5.6 W/m² averaged over the sunlit part, at most 18 W/m²). For tracked or sun-pointing arrays the gain is a fraction of a percent, and it grows only for fixed, Earth-facing cells.
+- **Albedo term (on request).** It uses the albedo and view-factor rule of the thermal analyses (one function, `sat_astro::illumination::albedo_irradiance_w_m2`), the central body's default albedo unless `analysis.power.albedo.value` is written (the thermal cases' albedo is not read), and a response factor for reflected light that defaults to 1: the reflected spectrum differs from sunlight (the Earth's is redder), but no typical value is built in, so write `analysis.power.albedo.response` if you know it. The view factor is that of a one-sided diffuse face, so a two-sided panel needs both faces as panels. Part shadows and covers are **not** applied to reflected light (it is an extended source, so a box blocks only a part of the view; the direct light keeps its shadows), and the Sun's eclipse factor is not applied either (as in the thermal analyses; behind the body the sub-satellite cosine is 0 or less). The body is a sphere with uniform albedo, there is no phase dependence, and a case that gives only a Sun direction has no central body and takes none.
 - When the span is shorter than one orbit, `energy_per_orbit` extrapolates the mean of the span to one period.
 - Joints: see the limits of `power.solar_sunlit`. The joint angle is reported over all samples, including eclipse.
 
@@ -459,6 +477,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `energy_margin_per_orbit` | J | $M$ |
 | `joint_angles[]`, series `joint:<part>` | rad | For a jointed panel: the joint angle range over the samples of the `timeline.attitude` law, and its series (also in each case's series). Absent without a joint |
 | `condition` | —, rad | The date (the orbit's epoch) and the beta angle the balance was computed for, and whether the case imposed the beta angle (`beta_imposed`) |
+| `orbit_average_albedo` | W | Only with the albedo on: the part of `orbit_average_generation` that is reflected light. The generation of every case includes the reflected light, so the balance follows (see `power.solar_sunlit`) |
 | Other outputs | — | Orbit averages (`orbit_average_generation`, `orbit_average_load`, `orbit_average_balance`), peak charge and discharge power and current, `orbits[]`, and `series` (`generation`, `load`, `soc`, `charge_power`, `discharge_power`, `shunt_power`) |
 
 ### Checks and verdicts
@@ -606,6 +625,7 @@ With the SMAD values the area margin would be −0.385, because SMAD assumes a r
 - The parent-body eclipse candidate is the longest one that `orbit.eclipse_season` finds; the battery is not sized for the other (shorter) ones, and the array is not sized for any of them.
 - The time-series branch needs a span of at least one orbit and scales every panel by the same ratio.
 - The SMAD branch uses one sunlit mean, so it cannot see a power deficit within sunlight (fixed panels in nadir pointing, for example).
+- With the albedo on (`analysis.power.albedo`), the time-series branch includes the reflected light in the generation (the required area is for direct plus reflected light), while the SMAD branch uses the normal-incidence power of the panels and does not see it.
 - With a jointed panel the time-series branch uses the moved normal (`power.solar_sunlit`, equation 6a), and `checks` carries `joint_pose`. The SMAD branch uses the normal-incidence power of all panels and does not see the joint.
 
 ### Verification and source
@@ -687,6 +707,7 @@ The battery empties, and the `dod`, `energy_balance` and `depleted` checks all r
 - With sunlit-only firing a duty below 1 is treated as full duty in sunlight, which overstates the load. With unrestricted firing the contiguous block is a conservative case.
 - The load pattern is the same in every orbit, so a gradual change of orbit during the burn is not seen.
 - Jointed panels follow the balance's generation (`power.solar_sunlit`, equation 6a); the output `checks` carries `joint_pose`.
+- With the albedo on (`analysis.power.albedo`), the balance's generation includes the reflected light (equation 6b), and the output `checks` carries `albedo`.
 
 ### Verification and source
 

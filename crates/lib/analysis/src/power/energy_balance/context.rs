@@ -54,10 +54,12 @@ impl<'a> Profiles<'a> {
             return Ok(Rc::clone(found));
         }
         let spec = with_law(self.input, law);
+        let albedo = self.input.array.albedo_model(spec.orbit().central())?;
         let built = Rc::new(SolarProfile::with_shading(
             &self.input.array,
             &timeline::build(&spec)?,
             self.shading.as_deref(),
+            albedo.as_ref(),
         ));
         self.built
             .borrow_mut()

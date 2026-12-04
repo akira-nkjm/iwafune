@@ -3,6 +3,9 @@
 //! 軌道と姿勢則の時系列（`sat_astro::timeline`）に沿って発電を求める。発電モデルは [`super::solar`]。
 //! 軌道平均は回り切った周回（[`crate::spec::orbit_ranges`]）のサンプルの平均（1 周未満なら全期間）。
 
+mod albedo;
+pub use albedo::{OrbitGenerationAlbedo, OrbitGenerationAlbedoPanel};
+
 use super::solar::{
     JointAngleSummary, SolarArray, SolarLife, SolarProfile, eclipses, joint_angle_channels,
     joint_check,
@@ -73,9 +76,13 @@ pub struct OrbitGenerationOutput {
     /// 関節で動くパネルの、関節の角度の最小・最大（全サンプル。関節が無ければ省く）。時系列は `series` の `joint:<部品>`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joint_angles: Vec<JointAngleSummary>,
-    /// 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。無ければ省く）
+    /// 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。アルベドを足したとき、その値。無ければ省く）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<crate::spec::Check>,
+    /// アルベドによる発電の内訳（アルベドを足したときだけ付く。ここまでの発電の欄はアルベドを含む合計）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub albedo: Option<OrbitGenerationAlbedo>,
     /// 1 周に満たないときの代わりの集計（回り切った周回があれば `None`。service が注意 `span` にする）
     pub span_fallback: Option<SpanFallback>,
 }
@@ -110,7 +117,8 @@ impl Analysis for OrbitGeneration {
         input.array.validate()?;
         let samples = timeline::build(&input.timeline)?;
         let cycle = input.timeline.orbit().cycle();
-        let profile = SolarProfile::build(&input.array, &samples);
+        let model = input.array.albedo_model(input.timeline.orbit().central())?;
+        let profile = SolarProfile::build(&input.array, &samples, model.as_ref());
         Ok(summarize(input, &profile, eclipses(&samples), cycle))
     }
 }
@@ -159,7 +167,9 @@ fn summarize(
         joint_angles: profile.joints.iter().map(|j| j.summary(None)).collect(),
         checks: std::iter::once(super::RunCondition::of(&input.timeline).check())
             .chain(joint_check(&input.array))
+            .chain(profile.albedo.map(|m| m.check(false)))
             .collect(),
+        albedo: albedo::report(input, profile, &ranges, orbit_average, period_s),
         span_fallback: span_note(cycle, ranges.len(), SpanFallback::OrbitMeanOverSpan),
     }
 }
@@ -241,6 +251,7 @@ mod tests {
             conversion_efficiency: None,
             shadowing: None,
             joints: Vec::new(),
+            albedo: None,
         }
     }
 
@@ -260,7 +271,7 @@ mod tests {
             .iter()
             .map(|&x| if x % 100.0 < 60.0 { 1.0 } else { 0.0 })
             .collect();
-        let mut p = SolarProfile::build(&array(), &[]);
+        let mut p = SolarProfile::build(&array(), &[], None);
         p.panel_bol = vec![sunlit.iter().map(|s| 408.3 * s).collect()];
         p.t = t;
         p.lit = sunlit.iter().map(|&s| s > 0.5).collect();

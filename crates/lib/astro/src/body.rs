@@ -153,6 +153,17 @@ impl CentralBody {
             .map(crate::illumination::solar_flux_w_m2)
     }
 
+    /// 中心天体の既定のアルベド（反射率。地球 [`EARTH_ALBEDO`]、月 [`MOON_ALBEDO`]、太陽は反射が無いので 0）。値を持たない天体は `None`。
+    /// **天体ごとの既定のアルベドはここだけ**（熱の外面と電源の太陽電池が使う）。
+    pub fn default_albedo(self) -> Option<f64> {
+        match self {
+            CentralBody::Earth => Some(EARTH_ALBEDO),
+            CentralBody::Moon => Some(MOON_ALBEDO),
+            CentralBody::Sun => Some(0.0),
+            _ => None,
+        }
+    }
+
     /// 大気のモデル（[`crate::atmosphere::density_about_kg_m3`]）が使えるか。地球だけがモデルを持つ。
     /// 月・水星は大気が無い（水星の外気圏は無視できる）。それ以外は大気があるがモデルが無い。
     pub fn atmosphere_model(self) -> EnvironmentModel {

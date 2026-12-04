@@ -139,6 +139,10 @@ pub struct EnergyBalanceOutput {
     pub span_fallback: Option<SpanFallback>,
     /// 軌道平均の発電（`timeline.attitude` の姿勢則。ケースで姿勢則を替えたときはケースの値を見る）
     pub orbit_average_generation: Qty<Power>,
+    /// `orbit_average_generation` のうちアルベド（中心天体が反射した太陽光）のぶん。アルベドを足したときだけ付く
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub orbit_average_albedo: Option<Qty<Power>>,
     /// 日照の割合（0〜1）
     pub sunlit_fraction: Fraction,
     /// 共通の影の判定による蝕区間。
@@ -342,6 +346,9 @@ impl Context<'_> {
                 &self.generation,
                 &self.ranges,
             )),
+            orbit_average_albedo: p
+                .total_albedo(self.input.life())
+                .map(|a| Qty::from_raw(orbit_mean(&p.t, &a, &self.ranges))),
             eclipses: p.eclipses.clone(),
             sunlit_fraction: time_fraction(&p.t, &p.lit, &self.ranges),
             series: Series {
@@ -360,6 +367,7 @@ impl Context<'_> {
             sequence,
             checks: std::iter::once(super::RunCondition::of(&self.input.timeline).check())
                 .chain(joint_check(&self.input.array))
+                .chain(p.albedo.map(|m| m.check(false)))
                 .collect(),
         }
     }
