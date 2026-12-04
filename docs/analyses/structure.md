@@ -39,6 +39,7 @@ Where is the spacecraft's centre of mass and how is its inertia distributed abou
 | Part masses, counts | Centre of mass (1) | Total mass $M$ | `mass` |
 | Boxes, poses | Box inertia, parallel axis (1) | Centre of mass $\mathbf r_{\mathrm{cm}}$ | |
 | Mass cap | Principal axes | Inertia $\mathbf J$, principal moments | |
+| Joints, ranges | Sweep over the range (1a) | Envelope over each joint range | `joint_envelope` |
 
 ### Inputs
 
@@ -48,6 +49,8 @@ Where is the spacecraft's centre of mass and how is its inertia distributed abou
 | Box dimensions and pose | $a_i,b_i,c_i,\mathbf r_i,\mathbf R_i$ | m, m, m, m, 1 | `size`, mount chain and configuration | Point mass without size, origin and identity rotation if unplaced |
 | Mass cap | $M_{\mathrm{lim}}$ | kg | Mass budget requirement, `constraint.value` | Optional |
 | Centre-of-mass box, intrinsic inertia | — | m, kg·m² | Library inputs `com_box`, `inertia` | Unset by the design projection |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: no envelope. A `sun_tracking` joint without `range` is a full turn; a `fixed` joint has one angle and is not swept |
+| Parts moved by a joint | — | — | The jointed part and everything mounted on it (the mount chain; the same rule as the solar panels) | — |
 
 ### Equations
 
@@ -71,6 +74,16 @@ M_i &= N_i m_i,\qquad M=\sum_i M_i,\qquad
 
 Masses and box sides must be 0 or more and the total mass positive. The principal moments and axes come from diagonalising the symmetric $\mathbf J$ with the cyclic Jacobi method. The moments are returned in ascending order and the axes are right-handed.
 
+**Over a joint range.** The result above, and the headline `summary`, are for the written pose ($\theta=0$). A part with a `[joint]` turns about its axis $\mathbf a$ (body frame) through its origin $\mathbf p$, and everything mounted on it turns with it. For each joint with a range, the analysis turns those parts rigidly, $\mathbf r_i\to\mathbf p+\mathbf R(\mathbf a,\theta)(\mathbf r_i-\mathbf p)$ and $\mathbf R_i\to\mathbf R(\mathbf a,\theta)\mathbf R_i$ (the rotation is `Quat::from_axis_angle`, right-handed, as in the power analyses), and evaluates (1) again:
+
+```math
+\mathbf r_{\mathrm{cm}}(\theta),\quad J_{xx}(\theta),J_{yy}(\theta),J_{zz}(\theta),\quad \lambda_1(\theta)\le\lambda_2(\theta)\le\lambda_3(\theta)\tag{1a}
+```
+
+over a grid of angles that includes both ends of the range, with a step no larger than $h_{\max}=5°$ (a full turn has 73 samples). The envelope is the minimum and maximum of each coordinate of $\mathbf r_{\mathrm{cm}}$, of each diagonal term of $\mathbf J$ and of each sorted principal moment (the $k$-th smallest with the $k$-th smallest), with the angle at which it occurs (to the step). The written pose is always part of the envelope, whatever the range. Joints are swept one at a time, with the others at the written pose; the combined extremes of several joints are not searched (a note says so).
+
+*Step error.* For a rigid part turning about a fixed axis, each coordinate of $\mathbf r_{\mathrm{cm}}$ is a trigonometric polynomial of degree 1 in $\theta$ and each component of $\mathbf J$ one of degree 2 (constant, $\cos\theta,\sin\theta$ for the centre of mass; also $\cos2\theta,\sin2\theta$ for the inertia). The nearest sample to a true extremum is within $h/2$ of it, and Bernstein's inequality $\lVert T''\rVert\le n^2\lVert T\rVert$ bounds the curvature there, so a sampled extremum misses the true one by at most $n^2Ah^2/8$, with $A$ the half-range of that quantity over a full turn ($n=1$ for $\mathbf r_{\mathrm{cm}}$, $n=2$ for $J$; for $h=5°$ the centre-of-mass bound is $9.5\times10^{-4}A$ and the inertia bound is $3.8\times10^{-3}A$). A principal moment is an eigenvalue, so Weyl's inequality makes it Lipschitz in $\theta$ with the constant $\lVert\mathbf J'\rVert_2\le2\max_\theta\lVert\mathbf J(\theta)-\mathbf J(0)\rVert_2$, and the error is at most $\max_\theta\lVert\mathbf J(\theta)-\mathbf J(0)\rVert_2\,h$ (a crossing of two moments is a kink, so no second-order bound exists). The test below checks all three against a 0.05° sweep.
+
 ### Outputs
 
 | Output | Unit | Meaning |
@@ -78,6 +91,7 @@ Masses and box sides must be 0 or more and the total mass positive. The principa
 | `summary` | kg, m, kg·m², 1 | Total mass, centre of mass, tensor, principal moments and axes |
 | `items` | kg, 1, kg·m² | Group mass, fraction of total and contribution about the spacecraft centre |
 | `checks` | kg or 1 | Applicable mass and position checks |
+| `joint_sweeps[]` | m, kg·m², rad, 1 | Per joint with a mass on it: the range, `samples`, `angle_step`, and the envelope (`min`, `max`, `min_angle`, `max_angle`) of `center_of_mass`, `inertia_diagonal` and `principal_moments`, and `principal_change`, the largest of (max − min) / written-pose value over the three principal moments. Absent when no part has a joint |
 
 ### Checks and verdicts
 
@@ -86,7 +100,10 @@ Masses and box sides must be 0 or more and the total mass positive. The principa
 | `mass` (optional) | $M_{\mathrm{lim}}-M$ in kg, un-grown total of mass × count, no system margin | Margin below 0 | — |
 | Centre-of-mass box (library, optional) | Smallest of half-extent / absolute offset − 1 over axes with nonzero offset | An offset beyond its half-extent | — |
 
-`mass` is the only check the design projection produces.
+| `joint_envelope` (one per joint) | — | — | — (verdict `ok`: it reports the range, the samples, the largest change of a principal moment and of the centre of mass) |
+| `joint_envelope_combined` | — | — | — (verdict `ok`: with several joints, says that they are swept one at a time) |
+
+`mass` is the only check that can fail; the joint checks are information. Neither joint check exists for a design without a joint.
 
 ### Worked example
 
@@ -104,6 +121,8 @@ Run `fune -C target-wt/structure-demo analyze structure.mass_properties --json` 
 | `CELL_MOD_1` $xx$ term (0.013 kg, box 0.3018 × 0.05 × 0.0003 m, turned 90° about $Y$) | (1) | $0.000101382+0.000232444=0.000333825$ kg·m² |
 | Vehicle $J_{xx}$ | (1) | 0.112280794 kg·m² |
 
+**Panel on a drive (hand calculation of the joint test).** A 9 kg bus box $0.2\times0.3\times0.1$ m at the origin and a 1 kg thin panel $0.6\times0.4$ m at $(2,0,0)$ m on a joint about $Z$ through the origin ($M=10$ kg). The centre of mass is $0.2(\cos\theta,\sin\theta,0)$ m: a circle of radius $mr/M=0.2$ m, so $x$ runs from $-0.2$ to $0.2$ m. The bus is $\operatorname{diag}(0.075,0.0375,0.0975)$ and the panel $\operatorname{diag}(0.16,0.36,0.52)/12$ kg·m². At $\theta=0$ the offsets are $0.2$ m (bus) and $1.8$ m (panel), so $J_{xx}=0.075+0.16/12=0.088333$, $J_{yy}=0.0375+9(0.04)+0.03+3.24=3.6675$, $J_{zz}=0.0975+0.36+0.52/12+3.24=3.740833$ kg·m². At $\theta=90°$ the panel lies along $Y$ and its own inertia swaps: $J_{xx}=0.075+0.36+0.03+3.24=3.705$, $J_{yy}=0.0375+0.16/12=0.050833$, $J_{zz}$ unchanged. The program's diagonal envelope has these as minimum and maximum, at $0$ and $\pm90°$. A part mounted on the panel moves with it: a 0.5 kg point at $(3,0,0)$ m takes the $x$ minimum to $-3.5/10.5$ m, and held fixed it would give $(-2+1.5)/10.5$ m.
+
 For `BUS_FRAME` the offset is $\mathbf d=(-0.001616,-0.009822,-0.003231)$ m. For the turned `CELL_MOD_1` the long side lies along body $Z$, so its local $zz$ moment is the body $xx$ moment.
 
 ### Limits
@@ -111,10 +130,11 @@ For `BUS_FRAME` the offset is $\mathbf d=(-0.001616,-0.009822,-0.003231)$ m. For
 - Box dimensions do not capture non-uniform mass distribution, internal cavities or offsets of a part's centre of mass.
 - Repeated copies at one point omit their physical spacing.
 - Products of inertia are exact for the boxes but only as good as each box's placement.
+- The envelope is for rigid parts turning about one axis through the part origin, with the step error above. Several joints are swept one at a time, not in combination. A `fixed` joint is not applied: the headline and the envelope use the written pose. The AOCS analyses (slew time, wheel sizing, gravity-gradient and thruster torques) still use the headline inertia and centre of mass, not the envelope.
 
 ### Verification and source
 
-`mass_properties.rs` tests a single box, two point masses (parallel axis), nonzero products of inertia, a rotated box that swaps axes, the principal axes of a rotated rod, and count scaling with the mass check, all against hand results. Source: [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs), [projection](../../crates/app/projection/src/mass_geometry.rs), [symmetric eigenanalysis](../../crates/lib/astro/src/math/eigen.rs).
+`mass_properties.rs` tests a single box, two point masses (parallel axis), nonzero products of inertia, a rotated box that swaps axes, the principal axes of a rotated rod, and count scaling with the mass check, all against hand results. `mass_properties/joint_sweep/tests.rs` checks the panel-on-a-drive hand values above, the mounted part, a written range, a design without a joint (no new field, the same summary), the note for several joints, and the step error against a 0.05° sweep. Source: [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs), [projection](../../crates/app/projection/src/mass_geometry.rs), [symmetric eigenanalysis](../../crates/lib/astro/src/math/eigen.rs).
 
 ## structure.external_geometry — External geometry
 
