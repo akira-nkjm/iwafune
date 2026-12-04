@@ -298,6 +298,12 @@ fn a_heliocentric_transfer_gets_the_ecliptic_view_marks_and_planets() {
     let t = |k| v.events.iter().find(|e| e.kind == k).unwrap().t_s;
     assert!(t(OrbitViewEventKind::Maneuver) <= cruise.start_s.unwrap());
     assert!(t(OrbitViewEventKind::Arrival) >= cruise.end_s.unwrap() - 3.0 * 86_400.0 * 30.0);
+    // 日心の巡航は回転座標系を出さない（出発・到着の天体の組は区間ごとに変わる。規則は `rotating_pairs`）
+    assert!(
+        v.rotating_frames
+            .iter()
+            .all(|f| f.origin != CentralBody::Sun)
+    );
 }
 
 #[test]

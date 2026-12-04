@@ -255,6 +255,68 @@ pub struct OrbitViewStation {
     pub min_elevation_deg: f64,
 }
 
+/// 回転座標系の中の天体の役割。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum OrbitViewRotatingRole {
+    /// 原点の天体（軌道の中心天体）
+    Origin,
+    /// 組のもう一方の天体（原点が副天体なら主天体が −x、原点が主天体なら副天体が +x にある）
+    Partner,
+    /// 原点の天体のまわりを回る天体（太陽–地球の座標系での月の軌跡）
+    Companion,
+}
+
+/// 回転座標系の中の区間の軌跡。`position_m[i]` の時刻は `OrbitView::phases[phase].path.t_s[i]`（同じ添字。蝕の区間もその軸）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewRotatingPhase {
+    /// `OrbitView::phases` の添字
+    pub phase: u32,
+    /// 原点（軌道の中心天体）からの位置 [m]（回転座標系の軸。`path.position_m` の 1 点ごとの回転）
+    pub position_m: Vec<[f64; 3]>,
+    /// 周期的な軌道の 1 周だけを取っている（回転座標系では軌道が閉じず、1 周の形は期間の全体を表さない）
+    pub one_period_only: bool,
+}
+
+/// 回転座標系の中の印（`OrbitView::events` の 1 つ）の位置。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewRotatingMark {
+    /// `OrbitView::events` の添字（名前・種類・時刻はそちら）
+    pub event: u32,
+    /// 原点からの位置 [m]（回転座標系の軸）
+    pub position_m: [f64; 3],
+}
+
+/// 回転座標系の中の天体。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewRotatingBody {
+    pub body: CentralBody,
+    pub name: OrbitViewName,
+    pub role: OrbitViewRotatingRole,
+    /// 赤道半径（描画に使う [m]）
+    pub radius: QuantityView,
+    /// 原点からの位置の列（原点そのものは `None`。時刻はミッションの時計、軸は回転座標系。`ecliptic_m` は無い）
+    pub path: Option<OrbitViewBodyPath>,
+}
+
+/// 2 天体が共に回る座標系（回転座標系）での見方。原点は区間の中心天体、x 軸は主天体から副天体へ、z 軸は副天体の公転の角運動量、
+/// y 軸は z × x（右手系）。長さは m のまま。どの組を見せるかの規則は `sat_analysis::orbit::view::rotating_pairs`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewRotatingFrame {
+    pub primary: CentralBody,
+    pub secondary: CentralBody,
+    /// 原点の天体（`primary` か `secondary`。見せる区間の中心天体）
+    pub origin: CentralBody,
+    /// 表示名（「太陽–地球 回転座標系」。天体名は語彙 `central_body`）
+    pub name: OrbitViewName,
+    /// この座標系で見せる区間（`OrbitView::phases` の順）
+    pub phases: Vec<OrbitViewRotatingPhase>,
+    /// この座標系の区間にある印
+    pub marks: Vec<OrbitViewRotatingMark>,
+    /// 原点・組のもう一方の天体・原点のまわりを回る天体（区間の期間の全体にわたる位置の列）
+    pub bodies: Vec<OrbitViewRotatingBody>,
+}
+
 /// 軌道ビューアの表示全体。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct OrbitView {
@@ -266,6 +328,8 @@ pub struct OrbitView {
     pub eclipses: Vec<OrbitViewEclipse>,
     pub events: Vec<OrbitViewEvent>,
     pub bodies: Vec<OrbitViewBodies>,
+    /// 回転座標系（見せる意味のある組だけ。規則は `sat_analysis::orbit::view::rotating_pairs`。無ければ空）
+    pub rotating_frames: Vec<OrbitViewRotatingFrame>,
     pub stations: Vec<OrbitViewStation>,
     pub limits: OrbitViewLimits,
 }

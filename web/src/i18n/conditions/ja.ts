@@ -171,6 +171,26 @@ export const conditionsJa = {
       caption3d:
         "天体は慣性系に固定して描いています（自転は描きません）。地上局は地上軌跡に表示します。",
       captionTrack: "海岸線は描いていません（格子線だけです）。",
+      rotating: {
+        view: "回転座標系",
+        frames: "回転座標系",
+        dims: "描き方",
+        dimPlane: "平面（x–y）",
+        plane: "回転座標系の軌道を x–y 平面に射影した図",
+        space: "回転座標系の軌道の 3D 図",
+        axisX: "x",
+        axisY: "y",
+        fit: "表示範囲",
+        fitPaths: "軌道に合わせる",
+        fitRings: "周回する天体の軌道も収める",
+        partnerDirection: (name: string) => `${name}の向き`,
+        captionAway: (frame: string, origin: string, partner: string) =>
+          `${frame}: 原点は${origin}で、${partner}は −x 軸の上にあります（+x は${partner}から遠ざかる向き）。z は公転の角運動量の向きで、x–y 平面が公転面です。x と y は同じ縮尺です。破線の輪は、${origin}のまわりを回る天体の軌道です。`,
+        captionToward: (frame: string, origin: string, partner: string) =>
+          `${frame}: 原点は${origin}で、+x は${partner}へ向かう向きです。z は公転の角運動量の向きで、x–y 平面が公転面です。x と y は同じ縮尺です。`,
+        onePeriod: (phases: string) =>
+          `${phases}: 周期的な軌道は 1 周期だけを描いています。回転座標系では繰り返しが重ならないので、この表示は 1 回限りの軌道や長い期間で役に立ちます。`,
+      },
       heliocentric: "日心の軌道の表示はまだありません。",
       empty: "軌道を作れたフェーズがありません。次の入力が足りません。",
       nothingShown: "描くフェーズを選んでください。",
