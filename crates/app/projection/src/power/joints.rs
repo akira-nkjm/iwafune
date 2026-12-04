@@ -23,7 +23,7 @@ pub(super) fn solar_joints(
 ) -> Vec<SolarJoint> {
     let mut moved: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for panel in panels {
-        let found = chain_joints(ctx, &panel.id);
+        let found = pose::moving_joints(ctx.resolved, &panel.id);
         match found.as_slice() {
             [] => {}
             [only] => moved.entry(only).or_default().push(panel.id.clone()),
@@ -42,19 +42,6 @@ pub(super) fn solar_joints(
     moved
         .into_iter()
         .filter_map(|(id, panels)| solar_joint(ctx, id, panels, m))
-        .collect()
-}
-
-/// パネルの部品とその取付の祖先のうち、関節を持つ部品の ID（近いほうから）。
-fn chain_joints<'a>(ctx: &'a Context<'_>, part: &'a str) -> Vec<&'a str> {
-    std::iter::once(part)
-        .chain(ctx.resolved.mount_ancestors(part))
-        .filter(|id| {
-            ctx.resolved
-                .parts
-                .get(*id)
-                .is_some_and(|p| p.joint.is_some())
-        })
         .collect()
 }
 

@@ -775,6 +775,7 @@ Mass, centre of mass and inertia of the spacecraft with the tanks loaded (beginn
 | Dry parts | Mass, centre of mass, inertia (16) | Mass, centre of mass, inertia at BOL and EOL | `tank_position` |
 | Tank loads | | Principal moments and axes | |
 | Tank position | | Centre-of-mass shift `com_shift` | |
+| Joints, ranges | Sweep over the range | Envelope over each joint range | `joint_envelope_*` |
 
 ### Inputs
 
@@ -806,6 +807,7 @@ The last term is the parallel-axis theorem. The principal moments and axes come 
 | `dry`, `bol`, `eol` | kg, m, kg·m² | Total mass, centre of mass, tensor, principal moments and axes |
 | `tanks[]` | kg, m | `bol`, `eol` and `position` of each propellant point mass |
 | `com_shift` | m | Distance between the BOL and EOL centres of mass |
+| `joint_sweeps` | m, kg·m², rad | `dry`, `bol` and `eol`: for each joint, the envelope of the centre of mass and the principal moments over its range, as in `structure.mass_properties`. A tank on a jointed part carries its propellant with it. Absent when no part has a joint |
 
 ### Checks and verdicts
 
@@ -814,6 +816,7 @@ There is no mass-property limit here.
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `tank_position` | — | — | A tank is not among the mass-properties items |
+| `joint_envelope_dry`, `_bol`, `_eol` | — | — | — (verdict `ok`: the range, the samples and the largest change of a principal moment, per joint) |
 
 ### Worked example
 
@@ -830,7 +833,7 @@ The program prints these masses and $y$ values.
 
 ### Limits
 
-The point-mass model omits the fluid distribution, slosh and the change of the fill geometry. The tank hardware is part of the dry items, and a tank's propellant has no inertia of its own.
+The point-mass model omits the fluid distribution, slosh and the change of the fill geometry. The tank hardware is part of the dry items, and a tank's propellant has no inertia of its own. The joint envelope is the one of `structure.mass_properties` (the same function, with the propellant points added, which move with their tank): joints are swept one at a time, a `fixed` joint is not applied, and the step error is bounded as described there.
 
 ### Verification and source
 

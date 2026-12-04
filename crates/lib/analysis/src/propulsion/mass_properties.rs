@@ -12,7 +12,8 @@ use super::input::PropulsionInput;
 use super::propellant::Propellant;
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use crate::structure::{
-    MassPropertiesInput, MassPropertiesItem, MassPropertiesSummary, mass_properties,
+    MassPropertiesInput, MassPropertiesItem, MassPropertiesJointSweep, MassPropertiesSummary,
+    joint_sweeps, mass_properties, sweep_checks,
 };
 use sat_astro::math::Vec3;
 use sat_units::typed::{Length, Mass, Qty};
@@ -53,13 +54,39 @@ pub struct PropellantMassOutput {
     /// 寿命初期から末期への重心の移動の大きさ
     pub com_shift: Qty<Length>,
     pub checks: Vec<Check>,
+    /// 関節の可動範囲にわたる質量特性の範囲（乾燥・寿命初期・寿命末期のそれぞれ。計算は `structure` の走査と同じ。
+    /// タンクの推薬は、タンクの部品を動かす関節に一緒に動く）。関節が無ければ出力に出さない
+    #[serde(default, skip_serializing_if = "PropellantJointSweeps::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<PropellantJointSweeps>"))]
+    pub joint_sweeps: PropellantJointSweeps,
+}
+
+/// 3 つの状態の関節の走査。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct PropellantJointSweeps {
+    pub dry: Vec<MassPropertiesJointSweep>,
+    pub bol: Vec<MassPropertiesJointSweep>,
+    pub eol: Vec<MassPropertiesJointSweep>,
+}
+
+impl PropellantJointSweeps {
+    fn is_empty(&self) -> bool {
+        self.dry.is_empty() && self.bol.is_empty() && self.eol.is_empty()
+    }
 }
 
 /// 寿命初期と末期の質量と重心。
 pub struct PropellantMassProperties;
 
 /// 推薬の点質量の項目（員数 1、外形なし）。
-pub fn propellant_point(id: &str, mass: Qty<Mass>, position: Vec3) -> MassPropertiesItem {
+/// `moved_by` はタンクの部品を動かす関節（推薬はタンクと一緒に動く）。
+pub fn propellant_point(
+    id: &str,
+    mass: Qty<Mass>,
+    position: Vec3,
+    moved_by: &[String],
+) -> MassPropertiesItem {
     MassPropertiesItem {
         id: format!("{id}:propellant"),
         mass,
@@ -68,6 +95,7 @@ pub fn propellant_point(id: &str, mass: Qty<Mass>, position: Vec3) -> MassProper
         size: None,
         orientation: None,
         inertia: None,
+        moved_by: moved_by.to_vec(),
     }
 }
 
@@ -109,18 +137,27 @@ impl Analysis for PropellantMassProperties {
                 TankLoad { bol: Qty::from_raw(bol), eol: Qty::from_raw(eol), position, id }
             })
             .collect();
-        let with = |pick: fn(&TankLoad) -> f64| -> Result<MassPropertiesSummary, AnalysisError> {
+        let with = |pick: fn(&TankLoad) -> f64| -> Result<_, AnalysisError> {
             let mut all = items.clone();
-            all.extend(
-                tanks
+            all.extend(tanks.iter().filter(|t| pick(t) > 0.0).map(|t| {
+                let moved_by = items
                     .iter()
-                    .filter(|t| pick(t) > 0.0)
-                    .map(|t| propellant_point(&t.id, Qty::from_raw(pick(t)), t.position)),
-            );
-            mass_properties(&all)
+                    .find(|it| it.id == t.id)
+                    .map_or(&[][..], |it| it.moved_by.as_slice());
+                propellant_point(&t.id, Qty::from_raw(pick(t)), t.position, moved_by)
+            }));
+            Ok((mass_properties(&all)?, all))
         };
-        let bol = with(|t| t.bol.value())?;
-        let eol = with(|t| t.eol.value())?;
+        let (bol, bol_items) = with(|t| t.bol.value())?;
+        let (eol, eol_items) = with(|t| t.eol.value())?;
+        let sweeps = PropellantJointSweeps {
+            dry: joint_sweeps(items, &input.structure.joints)?,
+            bol: joint_sweeps(&bol_items, &input.structure.joints)?,
+            eol: joint_sweeps(&eol_items, &input.structure.joints)?,
+        };
+        checks.extend(sweep_checks(&sweeps.dry, Some("dry")));
+        checks.extend(sweep_checks(&sweeps.bol, Some("bol")));
+        checks.extend(sweep_checks(&sweeps.eol, Some("eol")));
         let com_shift = Qty::from_raw((bol.center_of_mass - eol.center_of_mass).norm());
         Ok(PropellantMassOutput {
             dry,
@@ -129,6 +166,7 @@ impl Analysis for PropellantMassProperties {
             tanks,
             com_shift,
             checks,
+            joint_sweeps: sweeps,
         })
     }
 }
@@ -147,6 +185,7 @@ mod tests {
             size: None,
             orientation: None,
             inertia: None,
+            moved_by: Vec::new(),
         }
     }
 
@@ -157,6 +196,7 @@ mod tests {
             items: vec![item("BUS", 9.0, 0.0), item("TANK", 1.0, 0.1)],
             max_mass: None,
             com_box: None,
+            joints: Vec::new(),
         };
         let propulsion = input(vec![raise()]);
         let out = PropellantMassProperties::run(&PropellantMassInput {
@@ -186,6 +226,7 @@ mod tests {
             items: vec![item("BUS", 9.0, 0.0), item("TANK", 1.0, 0.1)],
             max_mass: None,
             com_box: None,
+            joints: Vec::new(),
         };
         let mut propulsion = input(vec![raise()]);
         propulsion.tanks[0].loaded = Some(Qty::from_raw(0.8));

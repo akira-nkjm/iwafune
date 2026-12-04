@@ -258,7 +258,7 @@ fn lumped(
             ));
         }
         if let Some(kg) = propellant {
-            let point = propellant_point(&p.id, kg, at.position);
+            let point = propellant_point(&p.id, kg, at.position, &[]);
             rows.push(make(point.id, point.mass, None));
         }
     }
