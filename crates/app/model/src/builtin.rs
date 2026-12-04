@@ -9,7 +9,7 @@ pub use crate::role::{Role, STATE_MAIN, STATE_OFF, STATE_THRUSTER_FIRING};
 
 pub use labels::{
     DEFAULT_SECTION, LABELS_TOML, Label, Labels, enum_label, labels, role_label, role_other_label,
-    sections, state_label,
+    rotating_frame_label, sections, state_label,
 };
 
 use crate::design::{AttributeDef, KindDef};

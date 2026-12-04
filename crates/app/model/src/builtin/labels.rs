@@ -30,6 +30,9 @@ pub struct Labels {
     /// 種別に役割の無い部品をまとめたグループの表示名（機器の一覧の「その他」）
     #[serde(default)]
     pub role_other: Option<Label>,
+    /// 2 天体が共に回る座標系の語（「太陽–地球 回転座標系」の「回転座標系」。軌道ビューア）
+    #[serde(default)]
+    pub rotating_frame: Option<Label>,
     /// 画面で系（section）を並べる順
     #[serde(default)]
     pub section_order: Vec<String>,
@@ -69,6 +72,14 @@ pub fn sections() -> Vec<(&'static str, &'static Label)> {
 /// 列挙の値の表示名（`enum_label("budget_kind", "mass")`）。型の名前は [`Labels::enums`] のキー。
 pub fn enum_label(ty: &str, value: &str) -> Option<&'static Label> {
     labels().enums.get(ty)?.get(value)
+}
+
+/// 回転座標系の語の表示名（軌道ビューアの回転座標系の名前に使う）。
+pub fn rotating_frame_label() -> Label {
+    labels().rotating_frame.clone().unwrap_or_else(|| Label {
+        label: "回転座標系".to_owned(),
+        label_en: Some("rotating frame".to_owned()),
+    })
 }
 
 /// 機器の状態の表示名（無ければ None。プロジェクト独自の状態は ID をそのまま出す）。

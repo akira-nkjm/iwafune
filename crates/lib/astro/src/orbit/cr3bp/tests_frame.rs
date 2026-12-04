@@ -121,3 +121,68 @@ fn degenerate_secondary_state_is_rejected() {
     };
     assert!(cr.rotating_to_inertial(&radial, &[0.0; 6]).is_none());
 }
+
+/// 副天体の状態（離心・傾斜）。
+fn tilted_secondary() -> OrbitState {
+    OrbitState {
+        r_eci: Vec3::new(1.2e11, -4.0e10, 2.0e10),
+        v_eci: Vec3::new(8.0e3, 2.6e4, -1.0e3),
+    }
+}
+
+/// 主天体は −x（距離 d）、副天体は +x に相当する位置: 副天体を原点にすれば主天体は (−d, 0, 0)、主天体を原点にすれば副天体は (d, 0, 0)。
+/// 副天体の軌道面の法線は +z、副天体の速度の向きは y 成分が正。
+#[test]
+fn rotating_axes_put_the_primary_on_minus_x_and_the_normal_on_z() {
+    let sec = tilted_secondary();
+    let d = sec.r_eci.norm();
+    let primary = inertial_to_rotating_m(&sec, -sec.r_eci).expect("primary");
+    assert!(
+        (primary.x + d).abs() < 1e-12 * d
+            && primary.y.abs() < 1e-12 * d
+            && primary.z.abs() < 1e-12 * d
+    );
+    let secondary = inertial_to_rotating_m(&sec, sec.r_eci).expect("secondary");
+    assert!(
+        (secondary.x - d).abs() < 1e-12 * d
+            && secondary.y.abs() < 1e-12 * d
+            && secondary.z.abs() < 1e-12 * d
+    );
+    let normal = sec.r_eci.cross(sec.v_eci).normalized().expect("normal");
+    let z = inertial_to_rotating_m(&sec, normal).expect("z");
+    assert!((z.z - 1.0).abs() < 1e-12 && z.x.abs() < 1e-12 && z.y.abs() < 1e-12);
+    let v = inertial_to_rotating_m(&sec, sec.v_eci).expect("v");
+    assert!(v.y > 0.0, "right-handed: the secondary moves toward +y");
+}
+
+/// 回転と同じ: 長さと内積を変えない。
+#[test]
+fn rotating_meter_transform_preserves_norms_and_angles() {
+    let sec = tilted_secondary();
+    let (a, b) = (
+        Vec3::new(3.0e8, -1.0e9, 7.0e8),
+        Vec3::new(-2.0e9, 5.0e8, 1.0e8),
+    );
+    let (ra, rb) = (
+        inertial_to_rotating_m(&sec, a).expect("a"),
+        inertial_to_rotating_m(&sec, b).expect("b"),
+    );
+    assert!((ra.norm() - a.norm()).abs() < 1e-6 * a.norm());
+    assert!((ra.dot(rb) - a.dot(b)).abs() < 1e-9 * a.norm() * b.norm());
+}
+
+/// 脈動座標系の変換（正規化・重心基準）から、長さを d に戻して副天体を原点にずらしたものと同じ（同じ基底を使っている）。
+#[test]
+fn rotating_meter_transform_agrees_with_the_pulsating_transform() {
+    let cr = sun_earth();
+    let sec = tilted_secondary();
+    let d = sec.r_eci.norm();
+    let s = OrbitState {
+        r_eci: Vec3::new(1.5e11, -3.0e10, 5.0e9),
+        v_eci: Vec3::new(0.0, 0.0, 0.0),
+    };
+    let x = cr.inertial_to_rotating(&sec, &s).expect("rotating");
+    let expected = Vec3::new(x[0] - (1.0 - cr.mu()), x[1], x[2]) * d;
+    let got = inertial_to_rotating_m(&sec, s.r_eci - sec.r_eci).expect("m");
+    assert!((got - expected).norm() < 1e-9 * d);
+}

@@ -3,7 +3,7 @@
 
 use crate::common;
 
-use common::{cli_json, demo_copy, get_json, run_cli, snapshot_files};
+use common::{cli_json, demo_copy, fune, get_json, run_cli, snapshot_files};
 use serde_json::Value;
 
 fn same(rt: &tokio::runtime::Runtime, root: &std::path::Path) -> Value {
@@ -19,6 +19,23 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
     let before = snapshot_files(&root);
     let v = same(&rt, &root);
     assert_eq!(v["phases"].as_array().unwrap().len(), 3);
+    // 回転座標系: デモは地球まわりの周期的な軌道だけなので太陽–地球の座標系 1 つ（JSON は HTTP と同じ）
+    let frames = v["rotating_frames"].as_array().unwrap();
+    assert_eq!(frames.len(), 1);
+    assert_eq!(frames[0]["name"]["label_en"], "Sun–Earth rotating frame");
+    assert_eq!(frames[0]["origin"], "earth");
+    let text = fune()
+        .arg("-C")
+        .arg(&root)
+        .args(["orbit", "view"])
+        .output()
+        .unwrap();
+    assert!(text.status.success());
+    assert!(
+        String::from_utf8(text.stdout)
+            .unwrap()
+            .contains("Sun–Earth rotating frame")
+    );
     // 読み取りはファイルを書かない
     assert_eq!(before, snapshot_files(&root));
     run_cli(

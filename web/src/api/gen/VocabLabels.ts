@@ -15,6 +15,10 @@ role_system: { [key in Role]?: string | null },
  */
 role_other: VocabLabel | null, 
 /**
+ * 2 天体が共に回る座標系の語（「太陽–地球 回転座標系」の「回転座標系」。軌道ビューア）
+ */
+rotating_frame: VocabLabel | null, 
+/**
  * 画面で系（section）を並べる順
  */
 section_order: Array<string>, 

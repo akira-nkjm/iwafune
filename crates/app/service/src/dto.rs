@@ -65,7 +65,9 @@ pub use orbit_view::{
     OrbitView, OrbitViewBodies, OrbitViewBody, OrbitViewBodyPath, OrbitViewBodyRole,
     OrbitViewEclipse, OrbitViewEclipseKind, OrbitViewEvent, OrbitViewEventKind, OrbitViewFrame,
     OrbitViewGroundTrack, OrbitViewKind, OrbitViewLimits, OrbitViewName, OrbitViewPath,
-    OrbitViewPhase, OrbitViewPhaseKind, OrbitViewRange, OrbitViewStation,
+    OrbitViewPhase, OrbitViewPhaseKind, OrbitViewRange, OrbitViewRotatingBody,
+    OrbitViewRotatingFrame, OrbitViewRotatingMark, OrbitViewRotatingPhase, OrbitViewRotatingRole,
+    OrbitViewStation,
 };
 pub use phase::{PhaseFieldView, PhaseLawView, PhaseText, PhaseView};
 pub use requirement::{
