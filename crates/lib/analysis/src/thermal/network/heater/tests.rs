@@ -73,8 +73,8 @@ fn solve(
     heaters: &[ThermalHeater],
 ) -> super::super::heater_steady::HeatedSolution {
     let specs = net.heaters(heaters).unwrap();
-    let enabled = vec![true; heaters.len()];
-    net.solve_steady_heated(q, 0.0, 290.0, &specs, &enabled)
+    let units: Vec<u32> = heaters.iter().map(|h| h.count).collect();
+    net.solve_steady_heated(q, 0.0, 290.0, &specs, &units)
         .unwrap()
 }
 
@@ -130,16 +130,24 @@ fn enabled_by_mode_state() {
         eclipse: Vec::new(),
     };
     let h = heater("H", "n", 280.0, 285.0, 5.0);
-    assert!(!h.enabled_in(Some(&mode("off", &[]))).unwrap());
-    assert!(h.enabled_in(Some(&mode("on", &[]))).unwrap());
-    assert!(h.enabled_in(Some(&mode("off", &[("on", 0.2)]))).unwrap());
-    assert!(!h.enabled_in(Some(&mode("off", &[("on", 0.0)]))).unwrap());
-    assert!(h.enabled_in(None).unwrap());
+    assert_eq!(h.powered_units_in(Some(&mode("off", &[]))).unwrap(), 0);
+    assert_eq!(h.powered_units_in(Some(&mode("on", &[]))).unwrap(), 1);
+    assert_eq!(
+        h.powered_units_in(Some(&mode("off", &[("on", 0.2)])))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        h.powered_units_in(Some(&mode("off", &[("on", 0.0)])))
+            .unwrap(),
+        0
+    );
+    assert_eq!(h.powered_units_in(None).unwrap(), 1);
     let other = ModeDef {
         assignments: Vec::new(),
         ..mode("off", &[])
     };
-    assert!(h.enabled_in(Some(&other)).unwrap());
+    assert_eq!(h.powered_units_in(Some(&other)).unwrap(), 1);
 }
 
 #[test]
@@ -197,7 +205,7 @@ fn single_node_required_power_by_hand() {
         .heaters(&[heater("H", "n", 280.0, 285.0, 30.0)])
         .unwrap();
     let disabled = net
-        .solve_steady_heated(&[3.0], 0.0, 290.0, &specs, &[false])
+        .solve_steady_heated(&[3.0], 0.0, 290.0, &specs, &[0])
         .unwrap();
     assert_eq!(disabled.heaters[0].state, ThermalHeaterState::Disabled);
     let t_cold = (3.0 / (0.8 * SIGMA_SB * 0.1)).powf(0.25);

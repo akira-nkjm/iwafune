@@ -2,18 +2,18 @@
 
 use super::{DEFAULT_PHASE_DURATION_S, ThermalHeatPhase};
 use crate::spec::{AnalysisError, Check, segment_at};
-use crate::thermal::network::{Compiled, ThermalHeater, enabled_flags};
+use crate::thermal::network::{Compiled, ThermalHeater, unit_counts};
 
 /// 内部発熱の区間を節点ごとの配列にしたもの。
 pub(super) struct Phases {
     /// (区間の終わり（周期の中の時刻）[s], 節点ごとの発熱 [W])
     pub(super) steps: Vec<(f64, Vec<f64>)>,
-    /// 区間ごとの、ヒータのサーモスタットが働くか（`steps` と同じ順）
-    enabled: Vec<Vec<bool>>,
+    /// 区間ごとの、ヒータの通電台数（0 はサーモスタットを切っている。`steps` と同じ順）
+    units: Vec<Vec<u32>>,
     cycle_s: f64,
     zero: Vec<f64>,
-    /// 発熱の区間が無いときのサーモスタット（すべて働く）
-    all_enabled: Vec<bool>,
+    /// 発熱の区間が無いときの通電台数（全台）
+    all_units: Vec<u32>,
     pub(super) checks: Vec<Check>,
 }
 
@@ -24,7 +24,7 @@ impl Phases {
         heaters: &[ThermalHeater],
     ) -> Result<Self, AnalysisError> {
         let mut steps = Vec::with_capacity(phases.len());
-        let mut enabled = Vec::with_capacity(phases.len());
+        let mut units = Vec::with_capacity(phases.len());
         let mut end = 0.0;
         let mut checks = Vec::new();
         for (i, p) in phases.iter().enumerate() {
@@ -46,18 +46,18 @@ impl Phases {
                 }));
             }
             steps.push((end, net.loads(&loads)?));
-            enabled.push(enabled_flags(
+            units.push(unit_counts(
                 heaters,
                 p.mode_loads.as_ref().map(|l| &l.mode),
             )?);
         }
         Ok(Self {
             steps,
-            enabled,
+            units,
             checks,
             cycle_s: end,
             zero: vec![0.0; net.len()],
-            all_enabled: vec![true; heaters.len()],
+            all_units: heaters.iter().map(|h| h.count).collect(),
         })
     }
 
@@ -74,10 +74,10 @@ impl Phases {
         self.index_at(t_s).map_or(&self.zero, |i| &self.steps[i].1)
     }
 
-    /// 時刻 `t_s` のヒータのサーモスタットが働くか。
-    pub(super) fn enabled_at(&self, t_s: f64) -> &[bool] {
+    /// 時刻 `t_s` のヒータの通電台数（0 はサーモスタットを切っている）。
+    pub(super) fn units_at(&self, t_s: f64) -> &[u32] {
         self.index_at(t_s)
-            .map_or(&self.all_enabled, |i| &self.enabled[i])
+            .map_or(&self.all_units, |i| &self.units[i])
     }
 
     /// 区間 `(a, b)` の中にある、発熱の区間の切り替わりの時刻（昇順）。区間が無ければ空。

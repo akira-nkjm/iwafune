@@ -33,7 +33,7 @@ pub use couplings::{
     ThermalConductanceUsed, ThermalCouplingSource, ThermalCouplings, ThermalEnclosureFace,
     ThermalEnclosureUsed, ThermalExchangeUsed,
 };
-pub(crate) use heater::{HeaterSpec, enabled_flags};
+pub(crate) use heater::{HeaterSpec, unit_counts};
 pub use heater::{ThermalHeater, ThermalHeaterState};
 pub(crate) use heater_steady::HeaterSteady;
 pub use load::ThermalLoad;

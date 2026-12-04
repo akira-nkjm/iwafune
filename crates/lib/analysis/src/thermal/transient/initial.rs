@@ -38,9 +38,9 @@ pub(super) fn initial(
                 .collect();
             let space_k = input.environment.space_temperature().value();
             // ヒータは最初の区間のサーモスタットで、下側の設定温度に保つ電力を出した定常解から始める
-            let enabled = phases.enabled_at(0.0);
+            let units = phases.units_at(0.0);
             solver
-                .solve_steady_heated(&q, space_k, INITIAL_GUESS_K, heaters, enabled)?
+                .solve_steady_heated(&q, space_k, INITIAL_GUESS_K, heaters, units)?
                 .solution
                 .temps
         }
