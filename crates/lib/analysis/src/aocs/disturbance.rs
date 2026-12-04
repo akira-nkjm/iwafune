@@ -18,6 +18,7 @@ use super::thrusters::Thruster;
 use crate::spec::{
     AnalysisError, ChannelKind, ensure_fraction, ensure_non_negative, ensure_positive,
 };
+use crate::structure::mass_properties::attitude::{AttitudeJointNotes, CenterOfMassRange};
 use sat_astro::atmosphere::{AtmosphereModel, density_about_kg_m3};
 use sat_astro::body::EnvironmentModel;
 use sat_astro::ephem::CentralBody;
@@ -57,6 +58,21 @@ pub struct DisturbanceSpacecraft {
     /// 推力誤差（噴射するスラスタ）。省略時は推力誤差のトルクを考えない（種類の一覧にも出さない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thrust: Option<ThrustDisturbance>,
+    /// 関節の可動範囲での重心の包絡と使った値の記録（関節が無ければ省略 = 書かれた姿勢の腕）。腕は包絡の頂点のうちトルクが最大の点で求め、
+    /// 慣性（重力傾斜）は呼び出し側が `inertia` に入れる（[`crate::structure::mass_properties::attitude`]）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub joint_envelope: Option<DisturbanceJointEnvelope>,
+}
+
+/// 擾乱トルクが関節の可動範囲の最悪値を使うための値。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct DisturbanceJointEnvelope {
+    /// 重心の包絡（空力・太陽輻射圧・推力誤差の腕に使う）
+    pub center_of_mass: CenterOfMassRange,
+    /// 使った値の記録（判定文の元）
+    pub notes: AttitudeJointNotes,
 }
 
 /// 推力誤差の擾乱: 噴射するスラスタと重心。
@@ -81,11 +97,16 @@ pub struct FiringThruster {
 impl ThrustDisturbance {
     /// 時間平均の推力誤差のトルク `Σ f_i τ_i` [N·m]（機体座標系）。スラスタの値が不正なら `InvalidInput`。
     pub fn torque(&self) -> Result<Vec3, AnalysisError> {
+        self.torque_at(self.center_of_mass)
+    }
+
+    /// 重心を `center_of_mass` [m] に置いたときの時間平均の推力誤差のトルク [N·m]。
+    pub fn torque_at(&self, center_of_mass: Vec3) -> Result<Vec3, AnalysisError> {
         let mut total = Vec3::ZERO;
         for f in &self.firing {
             let share = f.firing_fraction.value();
             ensure_fraction(&format!("Thruster {} burn fraction", f.thruster.id), share)?;
-            total += f.thruster.torque_about(self.center_of_mass)?.torque * share;
+            total += f.thruster.torque_about(center_of_mass)?.torque * share;
         }
         Ok(total)
     }
@@ -228,9 +249,17 @@ impl DisturbanceSpacecraft {
     /// 値を調べて、時系列の点ごとにトルクを求める評価器にする（箱の幾何と、向きごとの投影の使い回しを持つ）。
     pub fn model(&self) -> Result<DisturbanceModel<'_>, AnalysisError> {
         self.validate()?;
+        // 推力誤差は時間によらない一定のトルク。関節があれば重心の包絡の頂点のうち最大のもの
+        let thrust = self.thrust.as_ref().map(|t| match &self.joint_envelope {
+            Some(e) => e
+                .center_of_mass
+                .worst_at_corners(|c| t.torque_at(c).unwrap_or(Vec3::ZERO)),
+            None => t.torque().unwrap_or(Vec3::ZERO),
+        });
         Ok(DisturbanceModel {
             sc: self,
             surface: SurfaceModel::new(self.geometry.as_ref()),
+            thrust,
         })
     }
 }
@@ -239,6 +268,8 @@ impl DisturbanceSpacecraft {
 pub struct DisturbanceModel<'a> {
     sc: &'a DisturbanceSpacecraft,
     surface: SurfaceModel,
+    /// 推力誤差のトルク（推力誤差が無ければ `None`）
+    thrust: Option<Vec3>,
 }
 
 impl DisturbanceModel<'_> {
@@ -253,11 +284,7 @@ impl DisturbanceModel<'_> {
             gravity_gradient: gravity_gradient(&sc.inertia, r_body, central.gm()),
             magnetic: magnetic(sc.residual_dipole(), s.to_body(b_eci)),
             // 値は validate で調べてある（不正なら 0 にせず、解析の前にエラーになる）
-            thrust: sc
-                .thrust
-                .as_ref()
-                .and_then(|t| t.torque().ok())
-                .unwrap_or(Vec3::ZERO),
+            thrust: self.thrust.unwrap_or(Vec3::ZERO),
             ..Default::default()
         };
         // 大気のモデルは地球だけ（ほかの天体は 0 のまま。理由は [`DisturbanceSpacecraft::environment_check`]）
@@ -270,7 +297,8 @@ impl DisturbanceModel<'_> {
                 density_about_kg_m3(central, &sc.atmosphere, s.r_eci, s.epoch) * sc.density_scale();
             let wind = s.to_body(earth_relative_wind_eci(s.r_eci, s.v_eci));
             // 力は流れの向きに沿う。投影は流れの向き（機体座標系）で見る
-            let sample = self.surface.evaluate(surface, wind);
+            let mut sample = self.surface.evaluate(surface, wind);
+            sample.cp_offset = self.worst_arm(sample.cp_offset, wind);
             out.aero = aero(
                 surface.coefficient * sample.area,
                 sample.cp_offset,
@@ -284,7 +312,8 @@ impl DisturbanceModel<'_> {
             // 蝕の中は圧力が 0 でトルクも 0（投影は解かない）
             if pressure > 0.0 {
                 let sun = s.sun_dir_body();
-                let sample = self.surface.evaluate(surface, sun);
+                let mut sample = self.surface.evaluate(surface, sun);
+                sample.cp_offset = self.worst_arm(sample.cp_offset, sun);
                 out.srp = srp(
                     surface.coefficient * sample.area,
                     sample.cp_offset,
@@ -295,6 +324,14 @@ impl DisturbanceModel<'_> {
             }
         }
         out
+    }
+
+    /// 力の向き `direction` に対する腕。関節があれば重心の包絡の頂点のうちトルクが最大になる腕（無ければそのまま）。
+    fn worst_arm(&self, arm: Vec3, direction: Vec3) -> Vec3 {
+        self.sc
+            .joint_envelope
+            .as_ref()
+            .map_or(arm, |e| e.center_of_mass.worst_arm(arm, direction))
     }
 }
 

@@ -8,7 +8,12 @@ use crate::quantity::qty_opt;
 use fune_model::Target;
 use fune_model::design::BudgetKind;
 use fune_model::design::JointLaw;
-use sat_analysis::structure::mass_properties::{MassPropertiesItem, MassPropertiesSummary};
+use sat_analysis::structure::mass_properties::attitude::{
+    AttitudeMassProperties, attitude_mass_properties,
+};
+use sat_analysis::structure::mass_properties::{
+    MassPropertiesItem, MassPropertiesSummary, joint_sweeps,
+};
 use sat_analysis::structure::{
     MassPropertiesInput, MassPropertiesJoint, mass_properties as compute,
 };
@@ -98,4 +103,35 @@ pub fn summary(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<MassPropertie
             None
         }
     }
+}
+
+/// 姿勢の解析に渡す質量特性: 書かれた姿勢の質量特性と、関節の可動範囲での最悪値（慣性・重心の包絡。値の選び方は
+/// `sat_analysis::structure::mass_properties::attitude`）。関節が無い設計では最悪値も書かれた姿勢の値のまま。
+pub fn attitude(
+    ctx: &Context<'_>,
+    m: &mut MissingInputs,
+) -> Option<(MassPropertiesSummary, AttitudeMassProperties)> {
+    let items = items(ctx, m);
+    let summary = match compute(&items) {
+        Ok(s) => s,
+        Err(e) => {
+            m.push(
+                Target::any_part("mass"),
+                format!("Cannot compute the mass properties ({e})"),
+            );
+            return None;
+        }
+    };
+    let sweeps = match joint_sweeps(&items, &joints(ctx)) {
+        Ok(s) => s,
+        Err(e) => {
+            m.push(
+                Target::any_part("mass"),
+                format!("Cannot sweep the joint range ({e})"),
+            );
+            return None;
+        }
+    };
+    let basis = attitude_mass_properties(&summary, &sweeps);
+    Some((summary, basis))
 }
