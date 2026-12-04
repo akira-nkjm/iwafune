@@ -21,6 +21,7 @@ mod moon_transfer;
 mod net_class;
 mod numerical_propagation;
 mod orbit_view;
+mod orbit_view_rotating;
 mod part_row_judgments;
 mod power_modes;
 mod propellant_load;

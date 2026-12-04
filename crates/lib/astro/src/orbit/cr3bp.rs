@@ -43,6 +43,7 @@ mod tests_richardson;
 
 pub use corrector::{CorrectorConfig, Fixed, PeriodicGuess, PeriodicOrbit};
 pub use dynamics::{State6, State42};
+pub use frame::inertial_to_rotating_m;
 pub use halo_guess::{Branch, HaloGuess, HaloOrbit, RichardsonCoefficients};
 pub use points::{LibrationPoint, LinearModes};
 pub use sampling::SampledOrbit;

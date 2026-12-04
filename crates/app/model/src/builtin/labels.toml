@@ -426,6 +426,10 @@ label_en = "Curve"
 label    = "表"
 label_en = "Table"
 
+[rotating_frame]
+label = "回転座標系"
+label_en = "rotating frame"
+
 [role_other]
 label = "その他"
 label_en = "Other"

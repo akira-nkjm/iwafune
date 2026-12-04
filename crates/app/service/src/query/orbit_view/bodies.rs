@@ -153,15 +153,15 @@ fn views(central: CentralBody) -> Vec<OrbitViewKind> {
 }
 
 /// フレームの区間がまたぐ期間（ミッションの時計）と、軌道の最大の半径。
-struct Span {
-    origin: Epoch,
-    from_s: f64,
-    span_s: f64,
-    max_radius_m: f64,
+pub(super) struct Span {
+    pub origin: Epoch,
+    pub from_s: f64,
+    pub span_s: f64,
+    pub max_radius_m: f64,
 }
 
 impl Span {
-    fn of(built: &[Built], legs: &[usize], origin: Epoch) -> Self {
+    pub fn of(built: &[Built], legs: &[usize], origin: Epoch) -> Self {
         let mut from = f64::INFINITY;
         let mut to = f64::NEG_INFINITY;
         let mut max_r = 0.0_f64;
