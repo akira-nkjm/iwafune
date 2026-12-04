@@ -181,6 +181,23 @@ export function eclipseLines3d(
     .filter((l) => l.points.length >= 2);
 }
 
+/** 選んだ区間の順で軌道の層を作り、蝕の両端を補間してから軌道と同じ座標に写す */
+export function orbitLayers<P>(
+  paths: readonly { index: number; path: OrbitViewPath }[],
+  eclipses: readonly OrbitViewEclipse[],
+  transform: (points: readonly Vec3[]) => P[],
+) {
+  return paths.map(({ index, path }) => ({
+    index,
+    tone: phaseTone(index),
+    points: transform(path.position_m),
+    eclipses: eclipseLines3d(path, eclipses, index).map(({ kind, points }) => ({
+      kind,
+      points: transform(points),
+    })),
+  }));
+}
+
 /** 区間 `phase` の蝕の区間を、地上軌跡の上の線にする（線分は日付変更線で分かれているので、線分ごとに切り出す） */
 export function eclipseLinesTrack(
   track: OrbitViewGroundTrack,
