@@ -133,7 +133,7 @@ fn absorbed_with(
         .shading
         .as_ref()
         .filter(|_| !net.motion.is_empty() && g.sunlit > 0.0)
-        .map(|s| net.motion.shading(s, g.sun_dir, poses));
+        .and_then(|s| net.motion.shading(s, poses));
     let shadow = moved.as_deref().or(net.shading.as_ref());
     let mut q = vec![0.0; net.len()];
     for s in &net.surfaces {

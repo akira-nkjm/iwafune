@@ -2,7 +2,8 @@
 
 use super::{JointState, SolarArray, SolarJointLaw};
 use crate::structure::external_geometry::{Footprint, LitSurfaces, ShadowingReport};
-use sat_astro::math::{Quat, Vec3};
+use sat_astro::math::Vec3;
+use sat_astro::math::joint::RigidMotion;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
@@ -50,11 +51,7 @@ impl<'a> SolarShading<'a> {
             .iter()
             .map(|&i| {
                 let j = &self.array.joints[i];
-                let angle = state.angles()[i];
-                match j.law {
-                    SolarJointLaw::Fixed { .. } => angle,
-                    SolarJointLaw::SunTracking { .. } => nearest_tracking_angle(angle, j.range),
-                }
+                shadow_angle(&j.law, j.range, state.angles()[i])
             })
             .collect();
         if angles.iter().all(|&a| a == 0.0) {
@@ -83,14 +80,14 @@ impl<'a> SolarShading<'a> {
             let Some(motion) = &joint.motion else {
                 continue;
             };
-            let q = Quat::from_axis_angle(joint.axis, angle);
+            let moved = RigidMotion::about(joint.axis, angle, motion.pivot);
+            let q = moved.rotation;
             for b in input
                 .boxes
                 .iter_mut()
                 .filter(|b| motion.boxes.contains(&b.id))
             {
-                b.position = motion.pivot + q.rotate(b.position - motion.pivot);
-                b.orientation = q.mul(b.orientation).normalized();
+                (b.position, b.orientation) = moved.pose(b.position, b.orientation);
             }
             for (id, n) in &mut normals {
                 if joint.panels.iter().any(|p| p == *id) {
@@ -105,6 +102,19 @@ impl<'a> SolarShading<'a> {
     pub(crate) fn summary(&self, samples: &ShadowSamples) -> ShadowingReport {
         self.reference
             .summary_at(samples.iter().map(|(pose, sun)| (pose.as_ref(), *sun)))
+    }
+}
+
+/// 影の幾何に使う関節の角度。太陽追尾は最寄りの 5° の格子点に丸め（可動範囲の端を越える場合は端）、一定の角度はそのまま使う。
+/// **影の姿勢の丸めは電源と熱で共有するこの関数だけ**。
+pub(crate) fn shadow_angle(
+    law: &SolarJointLaw,
+    range: Option<super::SolarJointRange>,
+    angle: f64,
+) -> f64 {
+    match law {
+        SolarJointLaw::Fixed { .. } => angle,
+        SolarJointLaw::SunTracking { .. } => nearest_tracking_angle(angle, range),
     }
 }
 

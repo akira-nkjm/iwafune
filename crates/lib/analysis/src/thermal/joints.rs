@@ -1,13 +1,13 @@
 //! 外部入熱に使う関節の姿勢。角度の則は電源と共有し、親関節から順に姿勢を合成する。
 
-use crate::power::solar::{SolarJointLaw, SolarJointRange};
+use crate::power::solar::{SolarJointLaw, SolarJointRange, shadow_angle};
 use crate::spec::{AnalysisError, Check, Verdict};
 use crate::structure::external_geometry::LitSurfaces;
-use sat_astro::math::joint::rotate_point;
-use sat_astro::math::{Quat, Vec3};
+use sat_astro::math::Vec3;
+use sat_astro::math::joint::RigidMotion;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 /// 外面または影の箱を動かす関節。軸・支点・追尾方向は、書かれた姿勢の機体座標系。
@@ -27,29 +27,21 @@ pub struct ThermalJoint {
     pub parts: Vec<String>,
 }
 
-/// ある時刻の関節の角度と、書かれた姿勢からの剛体変換（回転と並進）。
+/// ある時刻の関節の角度と、書かれた姿勢からの剛体運動（親の関節の動きを含む）。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct JointPose {
     angle: f64,
-    rotation: Quat,
-    offset: Vec3,
+    motion: RigidMotion,
 }
 
-#[derive(Debug, Clone)]
-struct ShadowPose {
-    angles: Vec<f64>,
-    sun: Vec3,
-    shading: Rc<LitSurfaces>,
-}
-
-/// 部品と関節の対応。影の幾何は直前と同じ角度・太陽方向でだけ使い回す。
+/// 部品と関節の対応。影の幾何は丸めた角度の組ごとに 1 度だけ作って使い回す。
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Motion {
     joints: Vec<ThermalJoint>,
     parents: Vec<Option<usize>>,
     parts: BTreeMap<String, usize>,
     surfaces: Vec<Option<usize>>,
-    shadow: RefCell<Option<ShadowPose>>,
+    shadows: RefCell<HashMap<Vec<u64>, Rc<LitSurfaces>>>,
 }
 
 impl Motion {
@@ -104,27 +96,31 @@ impl Motion {
         self.joints.is_empty()
     }
 
-    /// 角度を求め、子関節の軸・支点・追尾方向に親の動きを重ねる。未定義の角度は前の出力サンプルでの角度を保つ。
-    pub(crate) fn at(&self, sun: Vec3, previous: &[JointPose]) -> Vec<JointPose> {
+    /// 親の姿勢（子の軸・支点・追尾方向を動かす）から各関節の角度を決めて姿勢を合成する。
+    fn compose(&self, mut angle_of: impl FnMut(usize, RigidMotion) -> f64) -> Vec<JointPose> {
         let mut poses: Vec<JointPose> = Vec::with_capacity(self.joints.len());
         for (i, (j, parent)) in self.joints.iter().zip(&self.parents).enumerate() {
-            let (frame, offset) = parent.map_or((Quat::IDENTITY, Vec3::ZERO), |p| {
-                (poses[p].rotation, poses[p].offset)
-            });
-            let previous = previous
-                .get(i)
-                .map_or_else(|| j.law.initial_angle(j.range), |p| p.angle);
-            let angle = j
-                .law
-                .angle_for(j.axis, j.range, frame.rotate_inverse(sun), previous);
-            let rotation = Quat::from_axis_angle(j.axis, angle);
+            let parent = parent.map_or(RigidMotion::IDENTITY, |p| poses[p].motion);
+            let angle = angle_of(i, parent);
             poses.push(JointPose {
                 angle,
-                rotation: frame.mul(rotation).normalized(),
-                offset: offset + frame.rotate(rotate_point(rotation, j.pivot, Vec3::ZERO)),
+                motion: RigidMotion::about(j.axis, angle, j.pivot).under(parent),
             });
         }
         poses
+    }
+
+    /// 太陽方向 `sun`（機体座標）での関節の姿勢。角度の則は電源と同じ `SolarJointLaw::angle_for`
+    /// （追尾の角度を求める計算はそこだけ）。未定義の角度は前の出力サンプルでの角度を保つ。
+    pub(crate) fn at(&self, sun: Vec3, previous: &[JointPose]) -> Vec<JointPose> {
+        self.compose(|i, parent| {
+            let j = &self.joints[i];
+            let kept = previous
+                .get(i)
+                .map_or_else(|| j.law.initial_angle(j.range), |p| p.angle);
+            j.law
+                .angle_for(j.axis, j.range, parent.rotation.rotate_inverse(sun), kept)
+        })
     }
 
     /// 外面の法線を関節の姿勢へ回す。
@@ -133,46 +129,40 @@ impl Motion {
             .get(input)
             .copied()
             .flatten()
-            .map_or(normal, |i| poses[i].rotation.rotate(normal))
+            .map_or(normal, |i| poses[i].motion.rotation.rotate(normal))
     }
 
-    /// 動かした影の箱と受光面。覆いは `shading` の書かれた姿勢から引き継ぐ。
+    /// 動かした影の箱と受光面。影の姿勢の角度は電源と同じ丸め（`shadow_angle`）で、丸めた角度の組ごとに使い回す。
+    /// 動く箱が書かれた姿勢のままなら `None`（`shading` をそのまま使う）。覆いは `shading` の書かれた姿勢から引き継ぐ。
     pub(super) fn shading(
         &self,
         shading: &LitSurfaces,
-        sun: Vec3,
         poses: &[JointPose],
-    ) -> Rc<LitSurfaces> {
-        if let Some(last) = self.shadow.borrow().as_ref()
-            && last.sun == sun
-            && last
-                .angles
-                .iter()
-                .copied()
-                .eq(poses.iter().map(|p| p.angle))
-        {
-            return Rc::clone(&last.shading);
-        }
-        let moved = Rc::new(shading.at_pose(sun, |id, mut shape| {
-            if let Some(&i) = self.parts.get(id) {
-                let p = poses[i];
-                shape.center = p.offset + p.rotation.rotate(shape.center);
-                shape.orientation = p.rotation.mul(shape.orientation).normalized();
-            }
-            shape
-        }));
-        *self.shadow.borrow_mut() = Some(ShadowPose {
-            angles: poses.iter().map(|p| p.angle).collect(),
-            sun,
-            shading: Rc::clone(&moved),
+    ) -> Option<Rc<LitSurfaces>> {
+        let snapped = self.compose(|i, _| {
+            let j = &self.joints[i];
+            shadow_angle(&j.law, j.range, poses[i].angle)
         });
-        moved
+        if snapped.iter().all(|p| p.angle == 0.0) {
+            return None;
+        }
+        let key: Vec<u64> = snapped.iter().map(|p| p.angle.to_bits()).collect();
+        let mut cache = self.shadows.borrow_mut();
+        Some(Rc::clone(cache.entry(key).or_insert_with(|| {
+            Rc::new(shading.at_pose(|id, mut shape| {
+                if let Some(&i) = self.parts.get(id) {
+                    (shape.center, shape.orientation) =
+                        snapped[i].motion.pose(shape.center, shape.orientation);
+                }
+                shape
+            }))
+        })))
     }
 
     /// 関節に従う入熱と、書かれた姿勢で扱う量を結果に示す。
     pub(crate) fn joint_pose_check(&self, shadows: bool) -> Option<Check> {
         let shadows = if shadows {
-            "Direct-solar shadows between parts follow the rotated geometry."
+            "Direct-solar shadows between parts follow the rotated geometry (tracking angles are quantised for shadows, as in power)."
         } else {
             "This analysis has no active part shadow geometry."
         };

@@ -16,6 +16,7 @@ use sat_astro::math::Vec3;
 use sat_astro::orbit::semi_major_axis_from_altitude;
 use sat_astro::timeline::{TimelineSample, TimelineSpec, time_mean};
 use sat_units::typed::{Fraction, Power, Qty};
+use std::rc::Rc;
 
 /// 節点ごとの外部入熱 [W] と、影を数えたときの面の日照割合の報告。
 pub(crate) struct ExternalHeat {
@@ -37,37 +38,21 @@ fn joint_samples<'a>(
     })
 }
 
-/// 覆い・向き合う面の報告に、関節の姿勢で測った日照割合と影を落とす部品を加える。
+/// 覆い・向き合う面の報告に、関節の姿勢で測った日照割合と影を落とす部品を加える（集計は書かれた姿勢と同じ `summary_at`）。
 fn joint_shadow_summary(
     net: &Compiled,
     shading: &LitSurfaces,
     geo: &[Geometry],
 ) -> ShadowingReport {
-    let mut report = shading.summary(&[]);
-    let mut sums = vec![0.0; report.parts.len()];
-    let mut casters = std::collections::BTreeSet::new();
-    for (g, poses) in joint_samples(net, geo).filter(|(g, _)| g.sunlit >= SUNLIT_THRESHOLD) {
-        let moved = net.motion.shading(shading, g.sun_dir, &poses);
-        for ((part, sum), lit) in report
-            .parts
-            .iter_mut()
-            .zip(&mut sums)
-            .zip(moved.posed_lit(g.sun_dir, &mut casters))
-        {
-            if let Some(lit) = lit {
-                part.min = Fraction::new(part.min.value().min(lit));
-                *sum += lit;
-                part.samples = part.samples.saturating_add(1);
-            }
-        }
-    }
-    for (part, sum) in report.parts.iter_mut().zip(sums) {
-        if part.samples > 0 {
-            part.mean = Fraction::new(sum / f64::from(part.samples));
-        }
-    }
-    report.casters = casters.into_iter().collect();
-    report
+    let posed: Vec<(Option<Rc<LitSurfaces>>, Vec3)> = joint_samples(net, geo)
+        .filter(|(g, _)| g.sunlit >= SUNLIT_THRESHOLD)
+        .map(|(g, poses)| (net.motion.shading(shading, &poses), g.sun_dir))
+        .collect();
+    shading.summary_at(
+        posed
+            .iter()
+            .map(|(pose, sun)| (pose.as_deref().unwrap_or(shading), *sun)),
+    )
 }
 
 /// 面の日照割合（影）と覆われた面積の報告: 日照中のサンプルの太陽方向について、面ごとの最小と平均、影を落とす部品、

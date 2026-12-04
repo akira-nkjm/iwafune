@@ -342,3 +342,49 @@ fn moving_receiver_enters_a_stationary_shadow() {
     assert!((moved.nodes[0].absorbed.value() - 0.75 * ABSORBED).abs() < 1e-9);
     assert_eq!(moved.shadowing.unwrap().casters, ["blocker"]);
 }
+
+fn tracked_shadow(law: SolarJointLaw, sun_deg: f64) -> f64 {
+    let mut net = plate(Vec3::Z);
+    net.shadowing = Some(ShadowingInput {
+        enabled: None,
+        boxes: vec![
+            box_at("front", Vec3::ZERO, Vec3::new(0.1, 0.1, 0.01)),
+            box_at(
+                "blocker",
+                Vec3::new(-0.06, 0.0, 0.1),
+                Vec3::new(0.06, 0.1, 0.01),
+            ),
+        ],
+    });
+    net.joints.push(joint(Vec3::Y, law, &["blocker"]));
+    let a = sun_deg.to_radians();
+    let exposure = ThermalExposure::Fixed {
+        sun_dir_body: Some(Vec3::new(a.sin(), 0.0, a.cos())),
+        nadir_body: None,
+        altitude: Qty::from_raw(500e3),
+        central: CentralBody::Earth,
+    };
+    // 受光面は動かさないので、日照割合に依らない入射の余弦 cos a を割って日照割合を取り出す。
+    steady(net, env(SOLAR, 3.0), exposure, vec![]).nodes[0]
+        .absorbed
+        .value()
+        / (ABSORBED * a.cos())
+}
+
+/// 影の姿勢は電源と同じ 5° の格子に丸める。太陽が +Z から 1° なら丸めた角度は 0 で、箱は書かれた姿勢のまま
+/// （固定角 0 と同じ日照割合）。10° は格子点なので、同じ角度の固定の関節と同じ日照割合になる。
+#[test]
+fn tracking_shadows_use_the_five_degree_grid() {
+    let track = |deg: f64| tracked_shadow(SolarJointLaw::SunTracking { track: Vec3::Z }, deg);
+    let fixed = |angle: f64, sun: f64| {
+        tracked_shadow(
+            SolarJointLaw::Fixed {
+                angle: Qty::from_raw(angle.to_radians()),
+            },
+            sun,
+        )
+    };
+    assert!((track(1.0) - fixed(0.0, 1.0)).abs() < 1e-12);
+    assert!((track(10.0) - fixed(10.0, 10.0)).abs() < 1e-9);
+    assert!((track(10.0) - fixed(0.0, 10.0)).abs() > 1e-3);
+}
