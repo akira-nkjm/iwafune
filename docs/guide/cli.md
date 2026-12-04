@@ -331,6 +331,8 @@ The other collections of records are written the same way: `<COLLECTION>.<ID>.<f
 | `fune catalog set <ITEM> <PATH> <VALUE>` | Write an attribute or a field: `mass`, `power.on`, `label`, `manufacturer`, `maturity` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | Remove a value, remove an item (refused while a part uses it), rename it, or move it to another directory of the catalog |
 
+`--body-pos` takes a length unit such as `mm` and defaults to metres if the unit is omitted. If the design changes between calculating the position and saving it, the command exits with code 3.
+
 The thermal analyses report `joint_pose` to identify which external inputs follow the joint and which thermal couplings and geometry use the written pose.
 
 An example. Add a part and see which files change:
@@ -546,7 +548,7 @@ requirement.source_missing
 
 The warning at the end asks for `--source <ID>`. Further options: `--statement-en`, `--label`, `--tolerance`, `--min`/`--max` (a range), `--all-cases true|false`, `--cases a,b`, `--input mission_duration`. `fune requirement set` replaces a whole requirement. `fune requirement rm` removes one.
 
-**The compliance table** collects the verdicts. It exits with 1 on a violation:
+**The compliance table** collects the verdicts. It exits with code 1 on a violation. Budget cases that would otherwise pass are not verified when parts are uncounted in the evaluated budget (for power, in its mode), propulsion inputs are missing, or the propellant analysis fails. The table gives the reason.
 
 ```console
 $ fune requirement compliance
@@ -774,6 +776,8 @@ The exit code is 1 if an input is missing, the run fails or a check is a violati
 For `fune analyze orbit.decay`, an installed space-weather table supplies a dated series from the effective epoch through the longer of the lifetime integration and station-keeping spans. When the run uses this series, the command prints the table version and includes it as `space_weather` in JSON. With `--input`, the supplied input controls `dated_weather`.
 
 **Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
+
+An invalid or dimensionally incompatible allocation unit is an input error (exit code 2). The mass budget exits with code 1 if propulsion inputs are missing or the propellant analysis fails, in both table and JSON output.
 
 ```console
 $ fune budget power
