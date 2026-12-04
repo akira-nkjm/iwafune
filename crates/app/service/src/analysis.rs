@@ -296,9 +296,13 @@ fn run_inner(
             let configuration = configuration.map(|(id, source)| (id.to_owned(), source));
             match projected {
                 Ok(mut p) => {
-                    if let AnalysisInputSource::Patched { patch } = source {
+                    let patch = if let AnalysisInputSource::Patched { patch } = source {
                         p.input = patch::merge_patch(p.input, patch);
-                    }
+                        Some(patch)
+                    } else {
+                        None
+                    };
+                    (p.input, p.space_weather) = weather::attach(id, p.input, patch);
                     (p, configuration)
                 }
                 Err(ProjectionError::Missing(m)) => {
@@ -358,7 +362,6 @@ fn evaluate(
         Err(e) => Outcome {
             input: Some(input),
             configuration,
-            space_weather,
             propagation,
             ..Outcome::failed(e.to_string())
         },
@@ -366,7 +369,6 @@ fn evaluate(
 }
 
 /// 設計（依頼の `ops` があれば書き込まずに当てたもの）から解析の入力を組み立てる。ケースのモードも添える。
-/// 外部データの要る解析には、ここでキャッシュの表から引いた値を足す（`weather::attach`）。
 fn project<'a>(
     snapshot: &'a crate::workspace::Snapshot,
     id: &str,
@@ -383,14 +385,11 @@ fn project<'a>(
     };
     let (input, configuration) = project_json_with_configuration(id, &ctx, explicit);
     let case_mode = ctx.case_mode().map(|m| m.id.to_string());
-    let projected = input.map(|input| {
-        let (input, space_weather) = weather::attach(id, input);
-        Projected {
-            input,
-            case_mode,
-            space_weather,
-            propagation: log.report(),
-        }
+    let projected = input.map(|input| Projected {
+        input,
+        case_mode,
+        space_weather: None,
+        propagation: log.report(),
     });
     (projected, configuration)
 }

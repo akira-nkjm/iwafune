@@ -448,7 +448,8 @@ and monthly predictions beyond that). Because it is updated every day, it is put
 - Look-up by date is `fune data space-weather <date> [--activity low|moderate|high]` and `GET /data/space_weather?date=…&activity=…`.
   F10.7 is the previous day's observed value, the 81-day average is the centered average for that day, and Ap is the daily mean of that day (and, if the 3-hour values are complete, also the 3-hour Ap history of NRLMSISE-00).
   Values outside the table's range or blank fall back to the solar activity presets (the long-term values of ECSS-E-ST-10-04C Table 6-3), and the source of each value and the version of the table used
-  (fetch time, SHA-256, and the last day of observation and prediction) are returned. The analysis keeps this version in its result. If F10.7 and Ap are given by hand (`AtmosphereModel::Nrlmsise00`), they take precedence.
+  (fetch time, SHA-256, and the last day of observation and prediction) are returned. If F10.7 and Ap are given by hand (`AtmosphereModel::Nrlmsise00`), they take precedence.
+- For `orbit.decay`, `fune_service::analysis::weather` builds the dated series after applying input patches. It uses the effective epoch and covers the longer of the lifetime integration and station-keeping spans. A patch that sets or clears `dated_weather` takes precedence. The analysis result records the table version when the run uses the generated series.
 
 ### 6.7 Geomagnetic field coefficients (format of the distribution file)
 

@@ -327,9 +327,9 @@ The propellant lifetime is the ΔV obtained by using all the usable propellant (
 Area and Cd are constant (attitude and panel orientation are accounted for by how the area is given). The one-orbit average picks up the daily change in universal time, so ΔV fluctuates by about 1% depending on the step.
 
 **Solar activity conditions**: three conditions that hold the long-term values of ECSS-E-ST-10-04C Table 6-3 constant over the whole period (low F10.7 = 65, Ap = 0; medium 140, 15; high 250, 45), plus,
-when a space-weather table is present (`fune data fetch space_weather`), the condition `dated` looked up by date. The service adds to the input a series looked up with `space_weather_at` every 27 days, and
-leaves the version of the table used (source, retrieval time, SHA-256, range) in the result's `space_weather`. Outside the table and for missing values the medium preset is used, and
-the number of sources for each of F10.7 and Ap, and the time at which forecast values or presets began to be used, are returned in `weather_sources` (the table's monthly forecasts have no Ap).
+when a space-weather table is present (`fune data fetch space_weather`), the condition `dated` looked up by date. After applying any input patch, the service builds a series with `space_weather_at` every 27 days from the effective epoch through the longer of the lifetime integration and station-keeping spans. A patch that sets `dated_weather` supplies the series, and a patch that sets it to `null` disables the dated condition.
+When a run uses the generated series, the result's `space_weather` records the table's source, retrieval time, SHA-256 and range. Outside the table and for missing values the medium preset is used.
+`weather_sources` covers the whole series and gives counts by source for F10.7 and Ap, along with the first use of forecast values and presets (the table's monthly forecasts have no Ap).
 
 **Verdict**: a caution is issued if any condition reenters earlier than the mission duration (orbit maintenance is needed). The lifetime limit is judged with the representative condition (`dated`, or medium if absent)
 (keeping the low preset for decades is an extreme assumption that ignores the solar cycle, so it is not used). If it does not reenter within the integration span, a caution is issued when the span is shorter than the limit.
