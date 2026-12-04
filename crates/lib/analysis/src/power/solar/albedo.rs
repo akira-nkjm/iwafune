@@ -193,12 +193,14 @@ impl SolarProfile {
 
     /// 組全体の発電に含まれるアルベドのぶんの時系列 [W]。アルベドがオフなら `None`。
     pub fn total_albedo(&self, life: SolarLife) -> Option<Vec<f64>> {
+        // オフなら時系列ぶんの領域を取らずに返す
+        self.albedo?;
         let mut sum = vec![0.0; self.t.len()];
         for i in 0..self.panel_albedo_bol.len() {
             for (a, p) in sum.iter_mut().zip(self.panel_albedo(i, life)?) {
                 *a += p;
             }
         }
-        self.albedo.map(|_| sum)
+        Some(sum)
     }
 }
