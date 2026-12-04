@@ -274,7 +274,7 @@ warning で失敗することはありません。「結果が失敗している
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | 編集（4.3 節） |
 | `POST /undo`, `POST /redo`, `GET /history` | 直前の編集の取り消しとやり直し、編集の履歴（2.4 節） |
 | `POST /parts/{id}` | 保存していない編集（`ops`）を、書かずに当てた部品（`GET` と同じ形。`fune part show --ops`） |
-| `POST /parts/{id}/place_body` | 機体座標での配置を、取り付け先からの相対の `Place` に変換して適用する |
+| `POST /parts/{id}/place_body` | 長さの単位で指定した機体座標での配置を、取り付け先からの相対の `Place` に変換します。`base_revision` を省略すると計算に使った設計の版を使います。長さ以外の単位には 400、版が一致しなければ 409 を返します |
 | `GET /units`, `POST /units/parse`, `/units/format` | 単位の一覧、入力の解析（次元と SI への換算）、SI の値の表示文字列 |
 | `GET /analyses`, `POST /analyses/{id}`, `GET`/`POST /budgets/{kind}` | 解析とバジェットの一覧と実行（6 節。POST の `case` と `ops` で、解析ケースと下書きを指定する） |
 | `POST /system_modes/{system}` | サブシステムごとのモード表示（電力、C&DH、熱、姿勢系の値、合計、判定。リクエストの `ops`、`case`、`analyzed`、`summary` で、下書きと表示を選ぶ） |
