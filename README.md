@@ -16,8 +16,6 @@
   <b>Design data in git</b> · <b>CLI and GUI as equals</b> · <b>Subsystem analyses with verdicts</b>
 </p>
 
-**Documentation: <https://akira-nkjm.github.io/iwafune/>**
-
 iwafune is a workbench for the conceptual design of small satellites. The design lives in a git-friendly
 directory of TOML files. You edit it from either the `fune` CLI or a web GUI, and run subsystem analyses
 on the same data.
@@ -45,14 +43,35 @@ Each release attaches the `fune` binary with the GUI embedded:
 | `fune-<version>-x86_64-linux-gnu.tar.gz` | x86_64 Linux with glibc 2.39 or later (Ubuntu 24.04 or newer, including WSL) |
 | `fune-<version>-universal-apple-darwin.tar.gz` | macOS on Apple Silicon and Intel |
 
-With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), which downloads the release binary instead of
-building it:
+The shortest route is through Rust's `cargo`, starting from a machine with no Rust at all.
+
+Install the latest stable Rust with [rustup](https://rustup.rs/), then open a new terminal (or run `. "$HOME/.cargo/env"`) so that `cargo` is on your `PATH`.
+If Rust is already installed, bring it up to date with `rustup update stable` instead:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), which downloads release binaries instead of building them.
+Its installer script fetches a prebuilt `cargo-binstall`; `cargo install cargo-binstall` builds it from source and works too:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+```
+
+Install `fune`. This needs `git`, and puts the binary in `~/.cargo/bin`:
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli
 ```
 
-Or download the release by hand, with the GitHub CLI or from the Releases page:
+Check that it runs:
+
+```bash
+fune --version
+```
+
+Without Rust, download the release by hand, with the GitHub CLI or from the Releases page:
 
 ```bash
 gh release download --repo akira-nkjm/iwafune --pattern 'fune-*-x86_64-linux-gnu.tar.gz*'
