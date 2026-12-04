@@ -21,6 +21,7 @@ pub mod cell;
 pub mod enclosure;
 pub mod environment;
 pub mod heater;
+mod joints;
 pub mod network;
 pub mod orbit_heat;
 pub mod planet;
@@ -32,6 +33,7 @@ pub mod transient;
 
 pub use enclosure::{ThermalBoxSize, ThermalEnclosure};
 pub use heater::{ThermalHeaterRun, ThermalHeaterSteady};
+pub use joints::ThermalJoint;
 pub use network::{
     ThermalCoating, ThermalConductiveLink, ThermalHeater, ThermalHeaterState, ThermalLoad,
     ThermalNetwork, ThermalNode, ThermalRadiativeLink, ThermalSurface,

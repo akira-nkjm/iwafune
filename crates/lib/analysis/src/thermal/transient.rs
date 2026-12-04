@@ -230,6 +230,9 @@ impl Analysis for ThermalTransient {
             .as_ref()
             .and_then(|r| shadow_loss_check(r, "shadow_loss"));
         output.checks.extend(loss);
+        output
+            .checks
+            .extend(net.motion.joint_pose_check(net.shading.is_some()));
         output.couplings = net.couplings;
         output
             .checks

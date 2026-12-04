@@ -98,8 +98,8 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
 | | `structure.modal_fem` | S | Finite-element natural frequencies |
 | | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant |
-| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures |
-| | `thermal.transient` | T | Temperature history |
+| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat |
+| | `thermal.transient` | T | Temperature history with joint-dependent external heat |
 
 [Budgets and compliance](budgets.md) covers the mass, power and data rollups and the requirements table. These are separate entry points (`fune budget` and `fune requirement compliance`), and they do not appear in `fune analyze ls`.
 

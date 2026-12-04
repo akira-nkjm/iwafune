@@ -90,53 +90,61 @@ impl JointState {
     }
 }
 
-impl SolarJoint {
-    /// 動ける範囲の中の最初の角度（太陽追尾は 0 を範囲に収めたもの。一定の角度はその角度）。
-    fn initial_angle(&self) -> f64 {
-        match &self.law {
-            SolarJointLaw::Fixed { angle } => angle.value(),
-            SolarJointLaw::SunTracking { .. } => self.fit(0.0),
+impl SolarJointLaw {
+    /// 最初の角度。太陽追尾は 0 を可動範囲に収める。
+    pub(crate) fn initial_angle(&self, range: Option<SolarJointRange>) -> f64 {
+        match self {
+            Self::Fixed { angle } => angle.value(),
+            Self::SunTracking { .. } => fit(range, 0.0),
         }
     }
 
-    /// 角度を動ける範囲に収める（範囲が無ければそのまま）。
-    fn fit(&self, ideal: f64) -> f64 {
-        self.range
-            .map_or(ideal, |r| clamp_angle(ideal, r.min.value(), r.max.value()))
-    }
-
-    /// 太陽方向 `sun`（機体座標）での角度。決まらなければ `previous` を保つ。
-    fn angle_for(&self, sun: Vec3, previous: f64) -> f64 {
-        match &self.law {
-            SolarJointLaw::Fixed { angle } => angle.value(),
-            SolarJointLaw::SunTracking { track } => {
-                align_angle(self.axis, *track, sun).map_or(previous, |ideal| self.fit(ideal))
+    /// 太陽方向に対する角度。角度が決まらなければ直前の角度を保つ。
+    pub(crate) fn angle_for(
+        &self,
+        axis: Vec3,
+        range: Option<SolarJointRange>,
+        sun: Vec3,
+        previous: f64,
+    ) -> f64 {
+        match self {
+            Self::Fixed { angle } => angle.value(),
+            Self::SunTracking { track } => {
+                align_angle(axis, *track, sun).map_or(previous, |ideal| fit(range, ideal))
             }
         }
     }
 
-    fn validate(&self) -> Result<(), AnalysisError> {
-        let name = |what: &str| format!("Solar joint {} {what}", self.id);
-        let bad = |what: &str| Err(AnalysisError::InvalidInput(name(what)));
-        if self.axis.normalized().is_none() {
+    /// 軸と角度の則の入力を検査する。
+    pub(crate) fn validate(
+        &self,
+        axis: Vec3,
+        range: Option<SolarJointRange>,
+        kind: &str,
+        id: &str,
+    ) -> Result<(), AnalysisError> {
+        let bad = |what: &str| {
+            Err(AnalysisError::InvalidInput(format!(
+                "{kind} joint {id} {what}"
+            )))
+        };
+        if axis.normalized().is_none() {
             return bad("axis is a zero vector");
         }
-        if let SolarJointLaw::SunTracking { track } = &self.law
+        if let SolarJointLaw::SunTracking { track } = self
             && track.normalized().is_none()
         {
             return bad("track is a zero vector");
         }
-        if let Some(r) = &self.range {
+        if let Some(r) = range {
             let (min, max) = (r.min.value(), r.max.value());
             if !(min.is_finite() && max.is_finite() && min < max) {
                 return bad("range needs min < max");
             }
         }
-        if let SolarJointLaw::Fixed { angle } = &self.law {
+        if let SolarJointLaw::Fixed { angle } = self {
             let a = angle.value();
-            let inside = self
-                .range
-                .is_none_or(|r| a >= r.min.value() && a <= r.max.value());
+            let inside = range.is_none_or(|r| a >= r.min.value() && a <= r.max.value());
             if !(a.is_finite() && inside) {
                 return bad("angle is outside its range");
             }
@@ -145,18 +153,29 @@ impl SolarJoint {
     }
 }
 
+/// 理想の角度を可動範囲に収める。
+fn fit(range: Option<SolarJointRange>, ideal: f64) -> f64 {
+    range.map_or(ideal, |r| clamp_angle(ideal, r.min.value(), r.max.value()))
+}
+
 impl SolarArray {
     /// 関節の最初の角度。
     pub fn joint_state(&self) -> JointState {
         JointState {
-            angles: self.joints.iter().map(SolarJoint::initial_angle).collect(),
+            angles: self
+                .joints
+                .iter()
+                .map(|j| j.law.initial_angle(j.range))
+                .collect(),
         }
     }
 
     /// 時系列の次のサンプルへ進める（機体座標の太陽方向 `sun_dir_body`。長さは問わない）。
     pub fn advance_joints(&self, state: &mut JointState, sun_dir_body: Vec3) {
         for (joint, angle) in self.joints.iter().zip(&mut state.angles) {
-            *angle = joint.angle_for(sun_dir_body, *angle);
+            *angle = joint
+                .law
+                .angle_for(joint.axis, joint.range, sun_dir_body, *angle);
         }
     }
 
@@ -183,7 +202,7 @@ impl SolarArray {
         let mut ids = BTreeSet::new();
         let mut moved = BTreeSet::new();
         for j in &self.joints {
-            j.validate()?;
+            j.law.validate(j.axis, j.range, "Solar", &j.id)?;
             if !ids.insert(j.id.as_str()) {
                 return Err(AnalysisError::InvalidInput(format!(
                     "Solar joint ID {} is duplicated",
@@ -259,10 +278,11 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
         "Joint pose",
         Verdict::Ok,
         format!(
-            "Power uses the joint angle on {ids} for solar incidence. {shadows}. Thermal external inputs, \
-             covered faces, cone clearance, interference, RCS unloading and headline mass properties use the written pose, \
-             except that the attitude analyses (slew time, reaction wheel unloading frequency, disturbance torques) \
-             take the worst case over the joint range"
+            "Power uses the joint angle on {ids} for solar incidence. {shadows}. Thermal external heating (direct solar, albedo, \
+             planetary infrared and the direct-solar shadows between parts) follows the joint too. Thermal covered faces, facing faces, \
+             internal view factors, enclosure radiation, conduction and the thermal image, cone clearance, interference, RCS unloading \
+             and the headline mass properties use the written pose, except that the attitude analyses (slew time, reaction wheel \
+             unloading frequency, disturbance torques) take the worst case over the joint range"
         ),
     ))
 }

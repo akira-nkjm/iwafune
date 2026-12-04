@@ -21,6 +21,7 @@
 
 use super::{MassPropertiesItem, mass_properties};
 use crate::spec::{AnalysisError, Check, Verdict, quantity_text};
+use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Mat3, Quat, Vec3};
 use sat_units::typed::{Angle, Fraction, Length, MomentOfInertia, Qty};
 use serde::{Deserialize, Serialize};
@@ -166,14 +167,16 @@ fn rotated(
     joint: &MassPropertiesJoint,
     angle: f64,
 ) -> Vec<MassPropertiesItem> {
-    let q = Quat::from_axis_angle(joint.axis, angle);
+    let motion = RigidMotion::about(joint.axis, angle, joint.pivot);
     items
         .iter()
         .map(|it| {
             let mut it = it.clone();
             if it.moved_by.contains(&joint.id) {
-                it.position = joint.pivot + q.rotate(it.position - joint.pivot);
-                it.orientation = Some(q.mul(it.orientation.unwrap_or(Quat::IDENTITY)).normalized());
+                let (position, orientation) =
+                    motion.pose(it.position, it.orientation.unwrap_or(Quat::IDENTITY));
+                it.position = position;
+                it.orientation = Some(orientation);
             }
             it
         })

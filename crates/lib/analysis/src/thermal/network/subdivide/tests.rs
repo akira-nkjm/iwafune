@@ -27,6 +27,7 @@ fn plate(cells: [u32; 2]) -> ThermalPlate {
 
 fn network(cells: [u32; 2], g: f64) -> ThermalNetwork {
     ThermalNetwork {
+        joints: Vec::new(),
         plates: vec![plate(cells)],
         mounts: None,
         nodes: vec![node("P", None), node("B", None)],

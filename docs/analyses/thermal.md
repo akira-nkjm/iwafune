@@ -57,6 +57,7 @@ What temperature does each node reach under orbit-averaged heating, and how much
 | Plate cells, conductivity | $n_u,n_v,k$ | 1, 1, W/(m·K) | `analysis.thermal.subdivide.<part>.u`, `.v`, `size`, `material`, `analysis.structure.material.<name>.thermal_conductivity` | Unsplit. All required to split |
 | Surface area, normal, optics | $A,\hat{\mathbf n},\alpha,\epsilon$ | m², 1, 1, 1 | `area`, `normal`, `count`, `absorptivity`, `emissivity`, or `analysis.thermal.surface.<part>.<coating>` and `analysis.thermal.coating.<coating>.absorptivity`, `.emissivity` | Required for surfaces |
 | Box obscuration | $\ell,c,F_{ab},e$ | 1 | `analysis.thermal.shadowing`, part `size` and placement | Enabled when boxes exist |
+| Joint of a surface or shadow box | $\theta$ | rad | `[joint]` on the part or a mount ancestor | Written pose without a joint |
 | Conduction | $G_{ij},h$ | W/K, W/(m²·K) | `analysis.thermal.contact_conductance`, `.conductive.<node>.<node>`, `.contact_conductance_per_area` | Mount value required, others optional |
 | Radiation exchange | $E_{ij}$ | m² | `analysis.thermal.radiative_coupling`, `.radiative.<node>.<node>`, `.enclosure.emissivity`, `.view_factors.emissivity` | None unless written |
 | Environment | $S,a,I,\beta$ | W/m², 1, W/m², rad | `analysis.thermal.case.<id>.solar_flux`, `.albedo`, `.planet_ir`, `.beta`, `.preset`, orbit, mode attitude | Condition and orbit required |
@@ -103,6 +104,8 @@ The flux is the written or preset $S$, or $S_1(\mathrm{AU}/d)^2$, $S_1=1361$ W/m
 ![Sunlight, a planet with its shadow and a spacecraft on its orbit, with the direct sunlight, albedo and infrared paths](../assets/figures/thermal-orbit-input.svg)
 
 *Direct sunlight uses the Sun direction and the face normal. Albedo and infrared use the planet view factor (the angle between the normal and the nadir) and, for albedo, the Sun angle at the sub-satellite point.*
+
+A `[joint]` on a surface part or a mount ancestor rotates the effective configuration’s normal for direct solar, albedo and planetary infrared. The fixed angle, tracking law and travel limits are shared with power. Rotations along a mount chain are composed from parent to child. When the Sun lies along the axis, the joint holds its angle from the preceding output sample. If the tracking angle is undefined and there is no preceding sample, as in a fixed exposure without a Sun direction, it uses the initial angle within the travel limits. When enabled, direct-solar shadowing rotates the receiver faces and casting boxes with the same joint poses, using the same box rotation and the same shadow-angle rounding as the power shadows (see [Power](power.md)): the normals use the exact angle, while the shadow geometry of a tracking joint uses the nearest 5° grid angle (a fixed angle is used as is), prepared once per angle and reused.
 
 **Exposure.** Part boxes reduce the heat on a face: other boxes above the face plane cast shadows along the Sun direction, boxes in contact cover it, and parallel boxes over a gap block part of its view (view factor $F_{ab}$, summed and capped at 1). Without a box, $\ell=e=1$.
 
@@ -169,6 +172,8 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo
 
 ### Limits
 
+- Covered and facing faces, internal view factors and enclosure radiation, conductive links, and GUI thermal image geometry use the written pose. Covered regions stay fixed in the face’s local coordinates. The `joint_pose` check records this scope.
+- The grid rounding of tracking shadows changes a lit fraction by at most the bound stated under Quantisation error in [Power](power.md); near grazing incidence the fraction can change by up to 1.
 - Orbit averaging removes the temperature swing (see `thermal.transient`).
 - The box approximation omits inclined blockers, and stacked facing boxes overcount. The facing-part list includes every box in the sum, even when the sum is capped at 1. The cavity model omits reflections off third faces, and the enclosure ignores blockers inside.
 - Albedo uses one sub-satellite Sun angle for the whole visible disc, and presets are design conditions to check against the mission.
@@ -178,6 +183,8 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo
 ### Verification and source
 
 `thermal_validation_equilibrium.rs` compares plates and a cube with closed-form equilibria, and `thermal_validation_orbit.rs` checks a nadir plate by hand. Sources: [steady analysis](../../crates/lib/analysis/src/thermal/steady.rs) and [orbit heating](../../crates/lib/analysis/src/thermal/orbit_heat.rs).
+
+`thermal_validation_joints.rs` checks the orbit mean, fixed angle, planetary heat and moving shadows against hand calculations, and verifies transient energy conservation across eclipse contacts.
 
 ## thermal.transient — Thermal (transient)
 
@@ -207,7 +214,7 @@ The network, geometry, optics, environment, dissipation, limits and margins are 
 
 ### Equations
 
-The design passes one heat phase from the selected condition's mode (the library also accepts repeating phases with their own modes and durations, default 86 400 s). Internal heat is constant in each phase. The external heat of equation (2) is evaluated inside the integrator at each trial time from the orbit, Sun, attitude law and eclipse, so it is continuous between output samples. The integrator advances equation (1) with the Dormand–Prince 8(5,3) method (DOP853, Hairer and Wanner) under adaptive error control. The reporting grid includes additional times around the central body and parent shadow contacts. The integration splits at phase changes and at the contacts located by the same geometric search as the season analysis.
+The design passes one heat phase from the selected condition's mode (the library also accepts repeating phases with their own modes and durations, default 86 400 s). Internal heat is constant in each phase. The external heat of equation (2) is evaluated inside the integrator at each trial time from the orbit, Sun, attitude law and eclipse, including the joint pose between output samples. The integrator advances equation (1) with the Dormand–Prince 8(5,3) method (DOP853, Hairer and Wanner) under adaptive error control. The reporting grid includes additional times around the central body and parent shadow contacts. The integration splits at phase changes and at the contacts located by the same geometric search as the season analysis.
 
 **Thermostats.** Heaters are bang-bang with hysteresis, and the mode is read per phase. An enabled thermostat switches on when its node falls to $T_{\mathrm{on}}$ and off when it rises to $T_{\mathrm{off}}$, and keeps its state in between. A heater whose node starts below $T_{\mathrm{on}}$ starts on, and inside the dead band it starts off. After each accepted step the event margin ($T_{\mathrm{off}}-T_i$ for an on heater, $T_i-T_{\mathrm{on}}$ for an off one) is tested, the crossing is located by bisection on the dense output, and the integration restarts from the switched state.
 

@@ -33,8 +33,8 @@ use sat_astro::math::Vec3;
 use sat_astro::timeline::{TimelineSample, Window, shadow_windows};
 use sat_units::typed::{Area, Fraction, Irradiance, Power, Qty};
 use serde::{Deserialize, Serialize};
-pub(crate) use shading::ShadowSamples;
 pub use shading::SolarShading;
+pub(crate) use shading::{ShadowSamples, shadow_angle};
 
 /// 太陽電池パネル 1 枚。
 #[derive(Debug, Clone, Serialize, Deserialize)]

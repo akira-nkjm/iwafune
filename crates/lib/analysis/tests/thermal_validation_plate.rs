@@ -92,6 +92,7 @@ fn chain(ranges: bool) -> ThermalNetwork {
         });
     }
     ThermalNetwork {
+        joints: Vec::new(),
         plates: vec![plate([4, 1], vec![on_top("H", -0.15), on_top("S", 0.15)])],
         mounts: Some(ThermalMounts {
             mounts: vec![["H".into(), "P".into()], ["S".into(), "P".into()]],
@@ -185,6 +186,7 @@ fn range_checks_use_the_hottest_and_coldest_cells() {
 /// 外面（α 0.5・ε 0.8、0.04 m²）と内部発熱 5 W を持つ板（`cells` があれば分ける）と、板に明示の伝導 0.7 W/K で結ばれた箱 B。
 fn heated_plate(cells: Option<[u32; 2]>) -> ThermalNetwork {
     ThermalNetwork {
+        joints: Vec::new(),
         plates: cells
             .map(|c| vec![plate(c, Vec::new())])
             .unwrap_or_default(),

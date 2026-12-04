@@ -98,8 +98,8 @@ m = C/D-1
 | | `structure.modal_estimate` | S | 固有振動数の推定 |
 | | `structure.modal_fem` | S | 有限要素法による固有振動数 |
 | | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕 |
-| [熱](thermal.md) | `thermal.steady` | S | 定常温度 |
-| | `thermal.transient` | T | 温度の履歴 |
+| [熱](thermal.md) | `thermal.steady` | S | 関節に従う外部入力による定常温度 |
+| | `thermal.transient` | T | 関節に従う外部入力による温度の履歴 |
 
 [バジェットと適合](budgets.md)は質量、電力、データの集計と要求の表を扱います。これらは別の入口（`fune budget` と `fune requirement compliance`）で、`fune analyze ls` には出ません。
 

@@ -335,6 +335,8 @@ Web がしないことは次のとおりです。
 | 構造 | `structure.mass_properties`（質量特性）, `structure.static_load`（準静的荷重）, `structure.modal_estimate`（簡易の固有振動数。FEM ではない）, `structure.modal_fem`（軸に平行なパネル、集中質量、支持の種類からなる機体全体の粗い有限要素モード。打ち上げ形態の設計データから作る。支持は、ランチャーかディスペンサーの属性 `launch_constraint` から得る）, `structure.launch_fit`（ランチャーとディスペンサーに対する、質量、収納時の外形、固有振動数。機体全体の振動数は、まず `structure.modal_fem` から、なければ `structure.modal_estimate` から得る。有限要素モデルは任意の入力）, `structure.interference`（部品の箱の重なり。警告のみ）, `structure.cone_clearance`（スラスタのプルームの円錐かセンサの視野の円錐に入る部品。警告のみ）, `structure.external_geometry`（部品の箱の投影面積と露出面積。報告のみ） | — |
 | 熱 | `thermal.steady`（多節点の定常温度） | `thermal.transient`（多節点の過渡温度） |
 
+熱解析の外部入力の射影は取付の連鎖と部品の姿勢を渡し、解析は電源と共通の角度の則で法線と影の箱を動かします。熱ネットワークの覆い・向き合う面・内部放射・伝導と熱画像の形状は書かれた姿勢から作ります。
+
 定常か時系列かの分類は`sat_analysis` の各解析の `KIND` です。入力、式、検査を載せた解析ごとのページは、[解析リファレンス](analyses/index.md)にあります。
 
 電源解析は関節角度の状態を入射と影で共有し、影の前処理を角度ごとに使い回します。影の幾何は熱解析と共有します。

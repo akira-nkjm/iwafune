@@ -68,6 +68,56 @@ pub fn rotate_about(axis: Vec3, angle_rad: f64, v: Vec3) -> Vec3 {
     Quat::from_axis_angle(axis, angle_rad).rotate(v)
 }
 
+/// 関節が動かす部品の剛体運動 `p' = rotation·p + offset`（書かれた姿勢の機体座標から、ある角度での機体座標へ）。
+/// **部品の箱・位置・姿勢を関節の角度へ回す計算はここだけ**（質量特性の走査、電源と熱の影の幾何が共有する）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RigidMotion {
+    pub rotation: Quat,
+    pub offset: Vec3,
+}
+
+impl RigidMotion {
+    /// 動かさない運動。
+    pub const IDENTITY: Self = Self {
+        rotation: Quat::IDENTITY,
+        offset: Vec3::ZERO,
+    };
+
+    /// 支点 `pivot` を通る軸のまわりの回転 `rotation`。
+    pub fn about_pivot(rotation: Quat, pivot: Vec3) -> Self {
+        Self {
+            rotation,
+            offset: pivot - rotation.rotate(pivot),
+        }
+    }
+
+    /// 支点 `pivot` を通る軸 `axis` のまわりに `angle_rad`（右手系）回す運動。
+    pub fn about(axis: Vec3, angle_rad: f64, pivot: Vec3) -> Self {
+        Self::about_pivot(Quat::from_axis_angle(axis, angle_rad), pivot)
+    }
+
+    /// この運動のあとに親の運動が加わった運動 `parent ∘ self`（子の関節の軸と支点は書かれた姿勢で与え、親が動かす）。
+    pub fn under(self, parent: Self) -> Self {
+        Self {
+            rotation: parent.rotation.mul(self.rotation).normalized(),
+            offset: parent.offset + parent.rotation.rotate(self.offset),
+        }
+    }
+
+    /// 点の動いたあとの位置。
+    pub fn point(&self, p: Vec3) -> Vec3 {
+        self.offset + self.rotation.rotate(p)
+    }
+
+    /// 箱の中心と姿勢（部品 → 機体）を動かす。
+    pub fn pose(&self, position: Vec3, orientation: Quat) -> (Vec3, Quat) {
+        (
+            self.point(position),
+            self.rotation.mul(orientation).normalized(),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
