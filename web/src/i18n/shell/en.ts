@@ -69,6 +69,10 @@ export const shellEn: typeof shellJa = {
     sameOp: "Same operation as a command",
     more: (n: number) => `+${n} more`,
     checking: "Checking…",
+    changedElsewhereReloading: "The design changed elsewhere. Reloading…",
+    changedElsewhere:
+      "The design changed elsewhere and could not be rechecked. Reload to check again.",
+    reload: "Reload",
     changedFiles: "Files changed:",
     removedKeys: (path: string, keys: string) =>
       `Removed from ${path}: ${keys} (not in the new record)`,

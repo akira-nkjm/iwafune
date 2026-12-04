@@ -15,9 +15,9 @@ export class ApiError extends Error {
     this.diagnostics = diagnostics;
   }
 
-  /** 版ずれ（409）か */
-  get conflict(): boolean {
-    return this.status === 409;
+  /** 版ずれ（base_revision が今の設計と違う）か。409 は ID の重複などでも返るので、コード（`revision_conflict`）で見分ける（見分ける場所はここだけ） */
+  get revisionConflict(): boolean {
+    return this.status === 409 && this.code === "revision_conflict";
   }
 }
 
