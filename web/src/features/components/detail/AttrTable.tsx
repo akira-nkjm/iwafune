@@ -15,11 +15,14 @@ export function AttrTable({
   defs,
   part,
   attrIds,
+  disabled,
 }: {
   /** 属性の定義（値の型・次元・表示名） */
   defs: DefsView;
   part: PartRow;
   attrIds: string[];
+  /** 編集を止める（詳細が届く前。届くと区分が並び直り、欄が作り直されて編集中の状態が消えるため） */
+  disabled?: boolean;
 }) {
   const t = useT().components.attr;
   const edit = useAttrEdit({ kind: "part", owner: part });
@@ -44,6 +47,7 @@ export function AttrTable({
                 <ResetButton title={t.resetTitle} onClick={() => edit.unset(id)} />
               ) : null
             }
+            disabled={disabled}
             onCommit={(state, text) => edit.set(id, state, text)}
           />
         );
