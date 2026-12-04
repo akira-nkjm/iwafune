@@ -94,9 +94,10 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<
     let mut ran = false;
     if let Some(o) = run::<Interference, InterferenceOutput>(ctx, placement) {
         ran = true;
-        out.entry(FindingKind::Interference)
-            .or_default()
-            .extend(o.overlaps.into_iter().map(|p| (p.first, p.second)));
+        let pairs = out.entry(FindingKind::Interference).or_default();
+        pairs.extend(o.overlaps.into_iter().map(|p| (p.first, p.second)));
+        // 関節の可動範囲だけで重なる組も、生きている所見（承知は範囲でも効く）
+        pairs.extend(o.joint_overlaps.into_iter().map(|p| (p.first, p.second)));
         edge_contacts.extend(o.edge_contacts.into_iter().map(|e| (e.first, e.second)));
     }
     if let Some(o) = run::<ConeClearance, ConeClearanceOutput>(ctx, placement) {
@@ -109,6 +110,12 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<
                     .into_iter()
                     .map(move |x| (id.clone(), x.part))
             }));
+        // 関節の可動範囲だけで円錐に入る部品も、生きている所見（承知は範囲でも効く）
+        out.entry(FindingKind::ConeClearance).or_default().extend(
+            o.joint_obstructions
+                .into_iter()
+                .map(|x| (x.carrier, x.part)),
+        );
     }
     ran.then_some(Placed {
         placement,

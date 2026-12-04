@@ -234,7 +234,8 @@ Which unrelated part boxes overlap more than the tolerance, and which shallow, s
 |---|---|---|---|
 | Boxes, mount chains | Projection radius, gap (3) | Penetration $d_{\mathrm{pen}}$ | `overlap:<first>:<second>` |
 | Tolerance $\delta$ | Penetration depth (3) | Overlaps, edge contacts | `interference` |
-| Accepted findings | Edge-contact test | Minimum clearance | |
+| Accepted findings | Edge-contact test | Minimum clearance | `joint_clearance` |
+| Joints, ranges | Sweep over the range (3a) | Overlaps over each joint range | |
 
 ### Inputs
 
@@ -243,6 +244,8 @@ Which unrelated part boxes overlap more than the tolerance, and which shallow, s
 | Oriented boxes and mount relationships | $\mathbf r_A,\hat{\mathbf u}_{Ai},h_{Ai}$ | m, 1, m | `size`, poses, mount chains | Parts without usable boxes are skipped |
 | Penetration tolerance | $\delta$ | m | `analysis.structure.interference_tolerance` | 0.0001 m |
 | Accepted findings | — | — | `analysis.structure.acknowledged`, `finding = "interference"` | None |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: written pose only. A `sun_tracking` joint without `range` is a full turn; a `fixed` joint is evaluated at its written `angle` only (nothing is added when that angle is 0) |
+| Parts moved by a joint | — | — | The jointed part and everything mounted on it (`pose::moving_joints`) | — |
 
 ### Equations
 
@@ -265,13 +268,26 @@ Unordered pairs are scanned in ID order. Pairs on one mount chain (one part an a
 
 **Edge contact.** Panel boxes are centred on the face of their mount, so they overlap by half a thickness at shared corners. An overlap is reported as an edge contact, even beyond the tolerance, if it is a sliver along one edge of both boxes. Let $e_k$ be the length along axis $k$ of the interval of the other box's projection that overlaps the box range, $t$ the smaller of the two boxes' shortest sides and $\epsilon=\max(\delta,10^{-9}\,\mathrm{m})$. In both boxes the axis with the longest interval is the edge direction and the other two are the cross section. Both cross-section intervals must satisfy $e_k\le t+\epsilon$ and end at the box edge within $\epsilon$. The edge-direction length must be at least 4 times the larger cross-section interval, and the smaller volume bound $\prod_k e_k$ at most 2% of the smaller box volume. Other overlaps are reported by decreasing depth and matched with acknowledged pairs in either order.
 
+**Over a joint range.** The result above is for the written pose ($\theta=0$) and is not changed. For each joint with a range the analysis also turns the boxes the joint moves (the jointed part and its mount-chain descendants) about the axis $\mathbf a$ through the pivot $\mathbf p$ with `RigidMotion`, the same motion the mass properties sweep, the power shadows and the thermal shadows use, $\mathbf r_i\to\mathbf p+\mathbf R(\mathbf a,\theta)(\mathbf r_i-\mathbf p)$ and $\mathbf R_i\to\mathbf R(\mathbf a,\theta)\mathbf R_i$, on the **same grid of angles as the mass properties sweep** (`structure::joint_range`: both ends of the range, step at most 5°), and judges every pair of one moved box and one box that does not move by (3), with the same tolerance, the same edge-contact rule and the same mount-chain exclusions. Pairs in which both boxes move together do not change and are not swept. Joints are swept one at a time with the others at the written pose; the combined extremes of several joints are not searched (the check `joint_clearance_combined` says so). The extra work is cut by two tests that only skip pairs that cannot touch: a pair is skipped for the whole joint if the sphere around the moved box, swept about the pivot, misses the sphere around the other box, and at each angle if the two spheres around the boxes are apart.
+
+**Step error.** A point at distance $R$ from the axis moves by the chord $2R\sin(\Delta\theta/2)$ when the joint turns by $\Delta\theta$. With grid step $h$ every angle of the range lies within $h/2$ of a sample, so no point of a moved box is farther than
+
+```math
+m=2R\sin\frac{h}{4}
+\tag{3a}
+```
+
+from where it is at the nearest sample (between two adjacent samples it moves $2R\sin(h/2)$). $R$ is the largest distance from the axis of the spheres around the moved boxes (reported as `reach`). An overlap deeper than $\delta+m$ at some angle is therefore also found at a sample, because penetration changes by at most the displacement of the box. A contact that exists only between two samples and is shallower than that can be missed, and the ends of a reported interval are uncertain by one step; the result states $m$ per joint (`miss_margin`) and each range finding repeats it. This is not a completeness claim.
+
 ### Outputs
 
 | Output | Unit | Meaning |
 |---|---|---|
 | `parts_judged`, `pairs_judged`, `pairs_in_mount_chain` | 1 | Counts of usable parts, comparisons and mount exclusions |
-| `overlaps` | m, 1 | Penetration, separating direction and acknowledgement |
+| `overlaps` | m, 1 | Penetration, separating direction and acknowledgement (written pose) |
 | `edge_contacts`, `min_clearance` | m | Slivers, and the smallest gap among pairs that do not overlap by more than the tolerance |
+| `joint_overlaps[]` | m, rad | Pairs that overlap at some angle of a joint range: `first`, `second`, `at_written_pose` (the pair also overlaps at the written pose, has its row in `overlaps` and is listed only if the overlap changes over the range), acknowledgement, and per joint `by_joint[]`: `intervals` (`from_angle` to `to_angle`: sample angles, ends uncertain by one step), `worst_depth`, `worst_angle`, `separation_axis`. Worst first. Absent without a joint |
+| `joint_sweeps[]` | rad, m | Per swept joint: range, `samples`, `angle_step`, `items_swept` (pairs compared), `reach`, `miss_margin`. Absent without a joint |
 | `skipped`, `repeated`, `checks` | — | Coverage and verdicts |
 
 ### Checks and verdicts
@@ -279,9 +295,11 @@ Unordered pairs are scanned in ID order. Pairs on one mount chain (one part an a
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `overlap:<first>:<second>` | — | None | Each unacknowledged overlap |
-| `interference` | — | None | `ok` summary if there are no overlaps, even with fewer than two boxes |
+| `interference` | — | None | `ok` summary if there are no overlaps, even with fewer than two boxes (it also says when the joint ranges were swept) |
+| `joint_clearance` (one per swept joint) | — | None | `ok`: the range, the samples, the pairs compared and the step limit $m$ |
+| `joint_clearance_combined` | — | None | `ok`: with several joints, says that they are swept one at a time |
 
-An acknowledged overlap stays in the output with an `ok` check whose text starts with the reason. Edge contacts and contacts within the tolerance produce no check.
+**An overlap over a joint range follows the rule of an overlap at the written pose.** A pair that is clear at the written pose but overlaps at some swept angle gets the same check key `overlap:<first>:<second>` (the pair is the same finding) with a warning whose text names the joint, the angle intervals, the worst depth and its angle, and $m$. A pair that also overlaps at the written pose keeps its row and check; if the overlap changes over the range, the check text gains the range. An acknowledgement is per pair, so an acknowledged pair stays acknowledged over the range (an `ok` check that starts with the reason), and `acknowledged.stale` counts a range-only pair as a live finding. An acknowledged overlap stays in the output with an `ok` check whose text starts with the reason. Edge contacts and contacts within the tolerance produce no check, over the range either.
 
 ### Worked example
 
@@ -298,16 +316,19 @@ Run `fune -C target-wt/structure-demo analyze structure.interference --json` (ba
 | `PANEL_MX`–`PANEL_MY` | (3) | 0.75 mm, edge contact (length 488 times the cross section, volume 0.17% of the smaller box), no check |
 | Minimum clearance | — | 0 m (first pair `PANEL_MZ`–`SAP_PY`) |
 
+**Panel on a joint (hand calculation of the joint test).** A panel box $1.0\times0.02\times0.2$ m centred at $(0.5,0,0)$ m on a joint about $Z$ through the origin, and a fixed cube of side 0.1 m centred at $(0.8,0.2,0)$ m (its lower face at $y=0.15$ m, $x$ from 0.75 to 0.85 m). At $\theta=0$ they are 0.14 m apart. The upper face of the panel ($0.01$ m from its mid-plane) meets the lower right corner $(0.85,0.15)$ of the cube when $0.15\cos\theta-0.85\sin\theta=0.01$, that is $\theta_0=\arccos(0.01/R)-\operatorname{atan2}(0.85,0.15)$ with $R=\sqrt{0.15^2+0.85^2}$, about 9.3°. The lower face leaves the upper left corner $(0.75,0.25)$ at $\theta_1=\arccos(-0.01/R')-\operatorname{atan2}(0.75,0.25)$, $R'=\sqrt{0.25^2+0.75^2}$, about 19.2°. With a range of 0 to 30° (step 5°) the program reports one interval, 10° to 15°: it starts within one step of $\theta_0$ and ends within one step of $\theta_1$ (the samples inside the overlap). The depth at a sample is the gap along the panel normal, $0.01+0.05(\cos\theta+\sin\theta)-|0.2\cos\theta-0.8\sin\theta|$, and the test compares the reported worst depth and angle with it. The sphere around the panel reaches $0.5+\sqrt{0.5^2+0.01^2+0.1^2}$ m from the axis, which gives $m$ by (3a).
+
 ### Limits
 
 - Bounding boxes can overpredict interference.
 - Minimum clearance is a separating-axis gap, which can differ from the shortest Euclidean distance.
-- The edge heuristic does not inspect real mating geometry, and the scan has one placement and no swept paths.
+- The edge heuristic does not inspect real mating geometry.
 - A child that sticks out of its ancestor's box is not seen, because ancestors are not judged.
+- Joint ranges are sampled (step error (3a) above): a contact between two samples shallower than $\delta+m$ can be missed. Several joints are swept one at a time, not in combination. A `fixed` joint is evaluated at its written angle only, and the headline result (the written pose) does not apply that angle. Stops, cable runs and the timing of a motion are not modelled: an angle in the range is treated as reachable.
 
 ### Verification and source
 
-`interference/tests.rs` checks cube penetration and axis, the tolerance boundary, the smallest clearance, excluded ancestors, acknowledgements, panel-corner slivers versus a sensor sunk into a panel, and input-order independence. Source: [interference analysis](../../crates/lib/analysis/src/structure/interference.rs), [box separation](../../crates/lib/analysis/src/structure/interference/obb.rs), [edge classification](../../crates/lib/analysis/src/structure/interference/edge_contact.rs).
+`interference/tests.rs` checks cube penetration and axis, the tolerance boundary, the smallest clearance, excluded ancestors, acknowledgements, panel-corner slivers versus a sensor sunk into a panel, and input-order independence. `interference/range_tests.rs` checks the panel-on-a-joint hand values above (start and end of the interval within one step, the worst depth and angle), the step-error bound against a 0.1° sweep, a clear range, acknowledged pairs, a `fixed` joint, a pair that already overlaps at the written pose, pairs that move together, the shared grid, and a design without a joint (no new field); the projection test `interference_joint.rs` checks that the moved boxes, the carriers and the joint pivot, axis and range come from `pose::moving_joints` and `pose::joint_motion`. Source: [interference analysis](../../crates/lib/analysis/src/structure/interference.rs), [box separation](../../crates/lib/analysis/src/structure/interference/obb.rs), [edge classification](../../crates/lib/analysis/src/structure/interference/edge_contact.rs), [joint sweep](../../crates/lib/analysis/src/structure/interference/swept.rs), [shared joint grid](../../crates/lib/analysis/src/structure/joint_range.rs).
 
 ## structure.cone_clearance — Plume and field-of-view clearance
 
@@ -320,7 +341,8 @@ Does a spacecraft part box enter a thruster plume, sensor field of view or anten
 |---|---|---|---|
 | Carrier axis, half-angle | Apex (4) | Apex $\mathbf p_0$ | `obstruction:<carrier>:<part>` |
 | Carrier, obstacle boxes | Cone membership (4) | Obstruction distance, angle | `cone_clearance` |
-| Range $R_{\mathrm c}$ | Nearest in-cone point | | |
+| Range $R_{\mathrm c}$ | Nearest in-cone point | | `joint_clearance` |
+| Joints, ranges | Sweep over the range | Intrusions over each joint range | |
 
 ### Inputs
 
@@ -330,6 +352,8 @@ Does a spacecraft part box enter a thruster plume, sensor field of view or anten
 | Carrier and obstacle boxes | $B_i$ | m | `size`, mount pose and configuration | Unsized obstacles skipped. Unsized carrier uses part origin |
 | Range | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | Diagonal of the body-aligned bounding box of usable boxes and carrier origins |
 | Accepted findings | — | — | `analysis.structure.acknowledged`, `finding = "cone_clearance"` | None |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)) | None: written pose only. A `sun_tracking` joint without `range` is a full turn; a `fixed` joint is evaluated at its written `angle` only |
+| Parts moved by a joint | — | — | The jointed part and everything mounted on it (`pose::moving_joints`); a carrier on such a part turns its cone | — |
 
 A carrier without an axis, with a zero axis, without a half-angle or with one outside $(0,\pi/2)$ is listed in `skipped_carriers` and not judged.
 
@@ -352,12 +376,18 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 
 **Search.** In coordinates centred on the apex, a box that contains the apex has distance and angle zero. Otherwise the least angle to the axis is angle 0 if the forward axis hits the box (slab ray test), else it lies on one of the 12 box edges. If it is within the half-angle, the nearest in-cone point of the box (from vertices, edge and face candidates) gives the obstruction distance. A box beyond $R_{\mathrm c}$ is not reported. The reported minimum angle uses the entire box, even where the range clips it. Obstructions are sorted by distance, then part ID.
 
+**Over a joint range.** The result above is for the written pose and is not changed. For each joint with a range the analysis repeats the test of (4) at the angles of the **same grid as the mass properties sweep** (`structure::joint_range`), turning with `RigidMotion` either the boxes the joint moves (obstacles) or, when the carrier is on the jointed part or mounted on it, the cone (the apex as a point, the axis as a rotation; the half-angle and the range do not change). A carrier and a box that move together do not change and are not swept; the carrier's own box and its mount-chain relatives are excluded as before. Joints are swept one at a time with the others at the written pose (the check `joint_clearance_combined` says so). Pairs are skipped without testing only when they cannot touch (the sphere about the apex with radius $R_{\mathrm c}$ against the sphere around the box, for the whole joint when swept about the pivot and at each angle). The measure is the existing one: the least angle to the axis (smaller is deeper; 0 when the axis hits the box) and the nearest in-cone distance; the worst sample is the one with the smallest angle, then the smallest distance.
+
+**Step error.** As for interference: with grid step $h$ and $R$ the largest distance from the axis of the moved items (the box spheres, or the apex distance plus $R_{\mathrm c}$ for a moved cone), the moved item is at most $m=2R\sin(h/4)$ from where it is at the nearest sample. An intrusion deeper than $m$ in that sense is found at a sample; a shallower one between two samples can be missed, and interval ends are uncertain by one step. The result states $m$ per joint (`miss_margin`) and in every range finding.
+
 ### Outputs
 
 | Output | Unit | Meaning |
 |---|---|---|
 | `range`, `cones` | m, rad, 1 | Range and each cone's apex, angle and axis |
-| `cones[].obstructions` | m, rad | Nearest in-cone distance, least angle and acknowledgement |
+| `cones[].obstructions` | m, rad | Nearest in-cone distance, least angle and acknowledgement (written pose) |
+| `joint_obstructions[]` | m, rad | Parts that enter a cone at some angle of a joint range: `carrier`, `part`, `at_written_pose` (the part is also in the cone at the written pose, has its row in `obstructions` and is listed only if it changes over the range), acknowledgement, and per joint `by_joint[]`: `intervals` (`from_angle` to `to_angle`: sample angles, ends uncertain by one step), `worst_min_angle`, `worst_min_distance`, `worst_angle`. Absent without a joint |
+| `joint_sweeps[]` | rad, m | Per swept joint: range, `samples`, `angle_step`, `items_swept`, `reach`, `miss_margin`. Absent without a joint |
 | `skipped_carriers`, `skipped`, `checks` | — | Missing data and findings |
 
 ### Checks and verdicts
@@ -365,9 +395,10 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `obstruction:<carrier>:<part>` | — | None | Each unacknowledged hit, including tangency within tolerance |
-| `cone_clearance` | — | None | `ok` summary if there are no hits |
+| `cone_clearance` | — | None | `ok` summary if there are no hits (it also says when the joint ranges were swept) |
+| `joint_clearance` (one per swept joint), `joint_clearance_combined` | — | None | `ok`: the range, the samples, the pairs compared and the step limit; with several joints, that they are swept one at a time |
 
-An acknowledgement matches an ordered pair (carrier, part) and records the same hit with `ok`. One that names a configuration applies only when that configuration is in effect. There is no signed clearance margin.
+**A hit over a joint range follows the rule of a hit at the written pose.** A part that is outside a cone at the written pose but inside it at some swept angle gets the same check key `obstruction:<carrier>:<part>` with a warning that names the joint, the angle intervals, the nearest angle and distance and the step limit. A part that is also in the cone at the written pose keeps its row and check, and the text gains the range if it changes. An acknowledgement matches an ordered pair (carrier, part) and records the same hit with `ok`, over the range too. One that names a configuration applies only when that configuration is in effect. There is no signed clearance margin.
 
 ### Worked example
 
@@ -387,10 +418,13 @@ Run `fune -C target-wt/structure-demo analyze structure.cone_clearance --json` (
 - With an oblique axis the support-offset apex can lie outside the default range.
 - The mount-chain exclusion hides obstruction by the carrier's own mount.
 - Sidelobes, reflections, plume spread beyond the cone and changes between configurations are not modelled.
+- Joint ranges are sampled (step error above): an intrusion between two samples shallower than $m$ can be missed. Several joints are swept one at a time. A `fixed` joint is evaluated at its written angle only, and the headline result does not apply that angle. Stops and the timing of a motion are not modelled: any angle in the range counts as reachable.
+
+**Cone swept by a joint (hand calculation of the joint test).** A sensor at the origin with its axis along $+X$ and half-angle 30°, and a 1 mm box on a joint about $Z$ through $(3,0.4,0)$ m, at $(3,2.4,0)$ m at $\theta=0$ (38.7° from the axis, outside). Its centre is $(3-2\sin\theta,\;0.4+2\cos\theta)$ and crosses the cone edge $y=x\tan30°$ at $\theta=30°+\arccos\!\big((3\tan30°-0.4)\cos30°/2\big)\approx84.8°$. With a range of 0 to 90° the first sample inside is 85°, within one step, and the worst sample is the end of the range, 90° (centre $(1,0.4)$, 21.8° from the axis). For a moving cone, a sensor at the origin on a joint about $Z$ through the origin with half-angle 20° and a fixed 1 mm box at 47° (3 m): the cone reaches it when $\theta+20°\ge47°$, $\theta=27°$, and the nearest sample to 47° is 45°, 2° from the axis.
 
 ### Verification and source
 
-`cone_clearance/cone/tests.rs` checks on-axis distance, edge tangency just inside and outside the cone, a minimum on an interior face (distance 4 for a cube at $(3,2.5,0)$), a box behind the apex, radial cut-off, a thin plate and a rotated box. Source: [cone analysis](../../crates/lib/analysis/src/structure/cone_clearance.rs), [cone geometry](../../crates/lib/analysis/src/structure/cone_clearance/cone.rs), [projection](../../crates/app/projection/src/structure/cone_clearance.rs).
+`cone_clearance/range_tests.rs` checks the two hand calculations above (first sample within one step, worst sample and angle), a cone that does not reach the part, an acknowledged pair, a `fixed` joint, a carrier and a part that move together, and a design without a joint (no new field). `cone_clearance/cone/tests.rs` checks on-axis distance, edge tangency just inside and outside the cone, a minimum on an interior face (distance 4 for a cube at $(3,2.5,0)$), a box behind the apex, radial cut-off, a thin plate and a rotated box. Source: [cone analysis](../../crates/lib/analysis/src/structure/cone_clearance.rs), [cone geometry](../../crates/lib/analysis/src/structure/cone_clearance/cone.rs), [joint sweep](../../crates/lib/analysis/src/structure/cone_clearance/swept.rs), [projection](../../crates/app/projection/src/structure/cone_clearance.rs), [joint projection](../../crates/app/projection/src/structure/joints.rs).
 
 ## structure.static_load — Quasi-static loads
 

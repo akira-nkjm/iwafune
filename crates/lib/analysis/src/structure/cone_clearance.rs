@@ -22,19 +22,23 @@
 //!
 //! 幾何は [`cone`]（円錐と向きつきの箱の厳密な交差）。箱は干渉の確認と同じ `OrientedBox`・`InterferenceBox`。
 
+mod checks;
 pub mod cone;
+pub mod range_report;
+mod swept;
 
-use super::acknowledged::{Acknowledgement, find, note};
+use super::acknowledged::{Acknowledgement, find};
 use super::interference::obb::OrientedBox;
 use super::interference::{
     InterferenceBox, InterferenceSkipped, count, on_mount_chain, usable_boxes,
 };
-use crate::spec::quantity_text;
 use crate::spec::{
-    Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict,
-    ensure_non_negative,
+    Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, ensure_non_negative,
 };
+use crate::structure::joint_range::{JointRangeSweep, SweptJoint};
+use checks::checks;
 use cone::{Cone, contact};
+use range_report::{ConeRangeObstruction, merge};
 use sat_astro::math::Vec3;
 use sat_units::typed::{Angle, Length, Qty};
 use serde::{Deserialize, Serialize};
@@ -51,17 +55,6 @@ pub enum ConeKind {
     FieldOfView,
     /// アンテナのビーム（ボアサイトのまわり。半頂角はビーム幅の半分）
     Beam,
-}
-
-impl ConeKind {
-    /// 判定文の名前（小文字、先頭を大文字にしたもの）。
-    fn text(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Plume => ("plume", "Plume"),
-            Self::FieldOfView => ("field of view", "Field of view"),
-            Self::Beam => ("antenna beam", "Antenna beam"),
-        }
-    }
 }
 
 /// 円錐を持つもの 1 つ（スラスタ・センサなど）。
@@ -100,6 +93,11 @@ pub struct ConeClearanceInput {
     /// 承知済みの（担い手, 部品）の組（いま見ている配置に効くもの）
     #[serde(default)]
     pub acknowledged: Vec<Acknowledgement>,
+    /// 可動範囲を走査する関節（無ければ書かれた姿勢だけ。固定の関節は書かれた角度の 1 つだけ）。担い手や箱が動く関節の
+    /// `moves` に入っていれば、円錐の頂点・軸や箱がその関節の角度へ動く
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<SweptJoint>>"))]
+    pub joints: Vec<SweptJoint>,
 }
 
 /// 判定しなかった担い手の理由。
@@ -191,6 +189,15 @@ pub struct ConeClearanceOutput {
     pub skipped_carriers: Vec<ConeCarrierSkipped>,
     /// 寸法が無いので判定しなかった部品
     pub skipped: Vec<InterferenceSkipped>,
+    /// 関節の可動範囲のどこかで円錐に入る部品（最悪の最小の角度が小さい順。承知済みも入る）。書かれた姿勢では入っていない部品と、
+    /// 書かれた姿勢でも入っていて範囲で入り方が変わる部品（`at_written_pose`。その行は各円錐の `obstructions` にもあり、変わらない）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<ConeRangeObstruction>>"))]
+    pub joint_obstructions: Vec<ConeRangeObstruction>,
+    /// 走査した関節（見落としの上限もここ）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<JointRangeSweep>>"))]
+    pub joint_sweeps: Vec<JointRangeSweep>,
     /// 判定（円錐に入る部品ごとの警告。無ければ ok の 1 つ）
     pub checks: Vec<Check>,
 }
@@ -224,36 +231,74 @@ impl Analysis for ConeClearance {
             .collect();
         let mut carriers: Vec<&ConeCarrier> = input.carriers.iter().collect();
         carriers.sort_by(|a, b| a.id.cmp(&b.id));
-        let mut cones = Vec::new();
-        let mut skipped_carriers = Vec::new();
-        for c in carriers {
-            match cone_of(c, &judged, &placed, range) {
-                Ok(cone) => cones.push(report(
-                    c,
-                    &cone,
-                    (&judged, &placed),
-                    (range, &input.acknowledged),
-                )),
-                Err(reason) => skipped_carriers.push(ConeCarrierSkipped {
-                    id: c.id.clone(),
-                    kind: c.kind,
-                    reason,
-                }),
-            }
-        }
-        let checks = checks(&cones, skipped_carriers.len(), judged.len(), range);
+        let (cones, made, skipped_carriers) = judge_carriers(input, (&judged, &placed), range);
+        let swept = swept::sweep_joints(&made, &judged, &placed, &input.joints)?;
+        let joint_obstructions = merge(&cones, &judged, &swept, &input.acknowledged);
+        let joint_sweeps: Vec<JointRangeSweep> = swept.into_iter().map(|j| j.sweep).collect();
+        let checks = checks(
+            &cones,
+            skipped_carriers.len(),
+            judged.len(),
+            range,
+            (&joint_obstructions, &joint_sweeps),
+        );
         Ok(ConeClearanceOutput {
             range,
             range_is_default: input.range.is_none(),
             parts_with_box: count(judged.len()),
             cones_judged: count(cones.len()),
-            cones_obstructed: count(cones.iter().filter(|c| !c.obstructions.is_empty()).count()),
+            cones_obstructed: count(
+                cones
+                    .iter()
+                    .filter(|c| {
+                        !c.obstructions.is_empty()
+                            || joint_obstructions.iter().any(|o| o.carrier == c.id)
+                    })
+                    .count(),
+            ),
             cones,
             skipped_carriers,
             skipped,
+            joint_obstructions,
+            joint_sweeps,
             checks,
         })
     }
+}
+
+/// 担い手ごとに（ID の昇順）、円錐を作って書かれた姿勢で判定する。判定した円錐の結果と、円錐（走査に使う）、判定しなかった担い手。
+#[allow(clippy::type_complexity)]
+fn judge_carriers<'a>(
+    input: &'a ConeClearanceInput,
+    (judged, placed): (&[&InterferenceBox], &[OrientedBox]),
+    range: Qty<Length>,
+) -> (
+    Vec<ConeReport>,
+    Vec<(&'a ConeCarrier, Cone)>,
+    Vec<ConeCarrierSkipped>,
+) {
+    let mut carriers: Vec<&ConeCarrier> = input.carriers.iter().collect();
+    carriers.sort_by(|a, b| a.id.cmp(&b.id));
+    let (mut cones, mut made, mut skipped) = (Vec::new(), Vec::new(), Vec::new());
+    for c in carriers {
+        match cone_of(c, judged, placed, range) {
+            Ok(cone) => {
+                cones.push(report(
+                    c,
+                    &cone,
+                    (judged, placed),
+                    (range, &input.acknowledged),
+                ));
+                made.push((c, cone));
+            }
+            Err(reason) => skipped.push(ConeCarrierSkipped {
+                id: c.id.clone(),
+                kind: c.kind,
+                reason,
+            }),
+        }
+    }
+    (cones, made, skipped)
 }
 
 /// 距離の上限の既定: 全部品の箱と担い手の位置を含む、軸平行な箱の対角線 [m]。
@@ -370,59 +415,7 @@ fn report(
     }
 }
 
-/// 判定。円錐に入る部品は（担い手, 部品）ごとの警告で、無ければ ok の 1 つ。**どれも違反にはしない。**
-fn checks(cones: &[ConeReport], skipped: usize, parts: usize, range: Qty<Length>) -> Vec<Check> {
-    let warnings: Vec<Check> = cones.iter().flat_map(obstruction_checks).collect();
-    if !warnings.is_empty() {
-        return warnings;
-    }
-    let message = if cones.is_empty() {
-        format!(
-            "No plume, field of view or antenna beam could be judged ({skipped} carriers skipped, see the list)"
-        )
-    } else {
-        format!(
-            "No part box lies inside the {} cones judged (range {}, {parts} parts with a box, {skipped} carriers skipped; boxes are an approximation of the real shapes)",
-            cones.len(),
-            quantity_text::<Length>(range.value())
-        )
-    };
-    vec![Check::new(
-        "cone_clearance",
-        "Plume and field-of-view clearance",
-        Verdict::Ok,
-        message,
-    )]
-}
-
-/// 円錐 1 つの警告（入る部品ごと）。
-fn obstruction_checks(c: &ConeReport) -> Vec<Check> {
-    c.obstructions
-        .iter()
-        .map(|o| {
-            // 承知済みは判定を `ok` にして、承知であることと理由を文の頭に残す
-            let (verdict, head) = match &o.reason {
-                Some(reason) => (Verdict::Ok, note(reason)),
-                None => (Verdict::Warning, String::new()),
-            };
-            Check::new(
-                &sat_checkkey::cone_obstruction(&c.id, &o.part),
-                &format!("{} of {} reaches {}", c.kind.text().1, c.id, o.part),
-                verdict,
-                format!(
-                    "{head}The box of {} lies inside the {} cone of {} (half angle {}, range {}): {} from the axis at the nearest, {} from the apex at the nearest. Boxes are larger than the real shapes, so the real part may not be in the cone (box approximation)",
-                    o.part,
-                    c.kind.text().0,
-                    c.id,
-                    quantity_text::<Angle>(c.half_angle.value()),
-                    quantity_text::<Length>(c.range.value()),
-                    quantity_text::<Angle>(o.min_angle.value()),
-                    quantity_text::<Length>(o.min_distance.value())
-                ),
-            )
-        })
-        .collect()
-}
-
+#[cfg(test)]
+mod range_tests;
 #[cfg(test)]
 mod tests;
