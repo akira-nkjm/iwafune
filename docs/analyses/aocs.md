@@ -102,7 +102,7 @@ The same function with $\tau_{\max,i}$ in place of $h_i$ gives the torque availa
 
 ### What it answers
 
-It finds the fraction of an orbit during which the Sun, the limb of the central body or the Moon comes closer to a sensor boresight than the exclusion angle, and when it happens.
+It finds the fraction of an orbit during which the Sun, the limb of the central body or another bright body (the Moon, or the Earth around the Moon) comes closer to a sensor boresight than the exclusion angle, and when it happens.
 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
@@ -119,21 +119,25 @@ It finds the fraction of an orbit during which the Sun, the limb of the central 
 | Boresight | $\hat{\mathbf b}$ | 1 | `boresight` of parts with role `star_tracker`, `sun_sensor` or `camera` | Required |
 | Sun exclusion | $\theta_\mathrm{ex,Sun}$ | rad | `exclusion_sun` | Not checked if absent |
 | Central-body exclusion | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | Not checked if absent |
-| Moon exclusion | $\theta_\mathrm{ex,Moon}$ | rad | `exclusion_moon` | Not checked if absent |
+| Other-bright-body exclusion | $\theta_\mathrm{ex,body}$ | rad | `exclusion_moon` (used for the Moon around the Earth and for the Earth around the Moon) | Not checked if absent |
 
-`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. A dimensionless `at_most` requirement on `aocs.sensor_fov` sets an intrusion limit $f_\mathrm{max}$ (0 to 1). With `intrusion:<sensor>` it limits all bodies together; with `intrusion:<sensor>:<body>` (`sun`, `earth_limb`, `moon`) it limits that body alone. The tightest matching limit applies to each check.
+`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. A dimensionless `at_most` requirement on `aocs.sensor_fov` sets an intrusion limit $f_\mathrm{max}$ (0 to 1). With `intrusion:<sensor>` it limits all bodies together; with `intrusion:<sensor>:<body>` (`sun`, `earth_limb`, `moon`, `earth`) it limits that body alone. The tightest matching limit applies to each check.
 
 ### Equations
 
-At every sample the analysis computes, in the body frame, the angle between the boresight and the direction to each body. The Sun and the Moon are points, and the central body is a disc seen from the spacecraft. Let $\hat{\mathbf s}$, $\hat{\mathbf g}$ and $\hat{\mathbf m}$ be the unit directions to the Sun, to the centre of the central body (nadir) and to the Moon, $r$ the distance from the centre of the central body and $R$ its radius (m). Angles are in rad.
+At every sample the analysis computes, in the body frame, the angle between the boresight and the direction to each body. The Sun is a point, and the central body is a disc seen from the spacecraft. Let $\hat{\mathbf s}$, $\hat{\mathbf g}$ and $\hat{\mathbf m}$ be the unit directions to the Sun, to the centre of the central body (nadir) and to another bright body, $r$ the distance from the centre of the central body and $R$ its radius (m). Angles are in rad.
 
 ```math
 \theta_\mathrm{Sun}=\angle(\hat{\mathbf b},\hat{\mathbf s}),\qquad
 \theta_\mathrm{limb}=\angle(\hat{\mathbf b},\hat{\mathbf g})-\arcsin\frac{R}{\max(r,R)},\qquad
-\theta_\mathrm{Moon}=\angle(\hat{\mathbf b},\hat{\mathbf m}).\tag{4}
+\theta_\mathrm{body}=\angle(\hat{\mathbf b},\hat{\mathbf m})-\rho_\mathrm{body}.\tag{4}
 ```
 
-The second term of $\theta_\mathrm{limb}$ is the apparent angular radius of the disc. An angle below the exclusion angle is an intrusion, with two gates: the Sun counts only when the illumination factor is at least 0.5, and the Moon only when the line to it does not pass through the central body. The limb always counts, and a negative limb angle means the boresight is inside the disc. The intrusion fraction of a body is the trapezoidal time average of the 0/1 flags over the span, and each window covers a run of flagged samples up to the midpoints between adjacent flagged and unflagged samples, clipped to the observation span. The window durations sum to the intrusion fraction times the span. The minimum angle is taken over all samples. Per sensor the same is done with the union of the flags of all checked bodies.
+The second term of $\theta_\mathrm{limb}$ is the apparent angular radius of the disc.
+
+The other bright bodies are derived from the orbit's central body with the body tables, not listed by hand: the parent of the central body when it is not the Sun (the Earth around the Moon), and the natural satellites of the central body (the Moon around the Earth). Their positions relative to the central body are differences of `CentralBody::position_eci_m`. A parent is a disc: $\rho_\mathrm{body}=\arcsin(R_\mathrm{body}/d)$ with $d$ the distance from the spacecraft, so the Earth seen from lunar orbit (about 1° in radius) is handled like the central body. A satellite is a point ($\rho_\mathrm{body}=0$), as the Moon has always been. A central body with no parent other than the Sun and no natural satellites (Mars, for example) has only the Sun and the limb. They all use the attribute `exclusion_moon` (see Inputs). The central-body limb keeps the name `earth_limb` and the attribute `exclusion_earth` whatever the central body is.
+
+An angle below the exclusion angle is an intrusion, with two gates: the Sun counts only when the illumination factor is at least 0.5, and another bright body only when the line to it does not pass through the central body. The limb always counts, and a negative limb angle means the boresight is inside the disc. The intrusion fraction of a body is the trapezoidal time average of the 0/1 flags over the span, and each window covers a run of flagged samples up to the midpoints between adjacent flagged and unflagged samples, clipped to the observation span. The window durations sum to the intrusion fraction times the span. The minimum angle is taken over all samples. Per sensor the same is done with the union of the flags of all checked bodies.
 
 A boresight blocked by the spacecraft's own parts is judged statically by [structure.cone_clearance](structure.md#structurecone_clearance--plume-and-field-of-view-clearance), which reads the same `boresight` and `fov_half_angle`. The two analyses do not feed each other.
 
@@ -144,7 +148,7 @@ A boresight blocked by the spacecraft's own parts is judged statically by [struc
 | `sensors[].fov_half_angle` | rad | Reported half-angle for reference |
 | `sensors[].targets[]` | rad, 1, s | Per body: exclusion angle, minimum angle, intrusion fraction, longest intrusion, windows |
 | `sensors[].intrusion_fraction`, `intrusions` | 1, s | Union over bodies: fraction of the span and merged windows |
-| `series` | rad | Angle series `<sensor>:sun`, `<sensor>:earth_limb`, `<sensor>:moon` |
+| `series` | rad | Angle series `<sensor>:<body>` for the bodies the orbit checks: `sun` and `earth_limb` always, then `moon` (Earth orbit) or `earth` (lunar orbit) |
 
 ### Checks and verdicts
 
@@ -171,12 +175,13 @@ The limb angle is below the 0.4363323 rad exclusion, so every sample is flagged.
 ### Limits
 
 - The sampling step limits the resolution of short windows. An isolated interior sample accounts for half of each adjacent step. At either end of the span it accounts for half of the single adjacent step.
-- The Sun and Moon are points, the limb is a sphere, and the Sun and Moon directions come from the ephemeris.
+- The Sun and a natural satellite (the Moon) are points, the limb and a parent (the Earth around the Moon) are spheres, and the directions come from the ephemeris. The Moon is not given a disc, to keep results for Earth orbits unchanged (its radius is about 0.26°).
+- Only the Earth and the Moon are checked as other bright bodies. Large moons of other planets, and the planets seen from the Sun, are not.
 - Structure obstruction is not modelled here.
 
 ### Verification and source
 
-`aocs/sensor_fov/tests.rs` derives the limb angle at 500 km by hand ($\arcsin(6378.137/6878.137)$) and checks a sun-pointing sensor against the illumination fraction and the verdict rules. Main sources: [analysis](../../crates/lib/analysis/src/aocs/sensor_fov.rs), [projection](../../crates/app/projection/src/aocs.rs) and [attitude laws](../../crates/lib/astro/src/attitude.rs).
+`aocs/sensor_fov/tests.rs` derives the limb angle at 500 km by hand ($\arcsin(6378.137/6878.137)$) and checks a sun-pointing sensor against the illumination fraction and the verdict rules. `aocs/sensor_fov/bodies_tests.rs` checks lunar orbit by hand: the Earth direction from the Moon and its angular radius $\arcsin(R_\oplus/d)$, a sensor on the Earth direction (inside the disc) and one on the opposite side (no intrusion), the far-side arc hidden by the Moon ($2\arcsin(R_\mathrm{M}/r)/2\pi$ of the orbit), the unchanged Earth-orbit bodies, and an orbit about Mars. Main sources: [analysis](../../crates/lib/analysis/src/aocs/sensor_fov.rs), [projection](../../crates/app/projection/src/aocs.rs) and [attitude laws](../../crates/lib/astro/src/attitude.rs).
 
 ## aocs.slew_time — Slew time
 

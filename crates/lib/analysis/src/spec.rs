@@ -191,6 +191,8 @@ pub enum ChannelKind {
     EarthLimbAngle,
     /// センサの視線と月のなす角
     MoonAngle,
+    /// センサの視線と地球のなす角（月周回など、中心天体の親が地球のとき）
+    EarthAngle,
     /// 節点の温度（`subject` は節点）
     NodeTemperature,
     /// 外部入熱の合計
