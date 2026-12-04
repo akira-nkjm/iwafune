@@ -1,24 +1,10 @@
 //! 部品の置き先（グループ・組立品）の解釈。親の連鎖（`under`）つきの指定から `parts/` の下のディレクトリの列を作る。
 
+use super::ids::new_node_id;
 use crate::error::OpError;
 use fune_model::Design;
 use fune_model::design::NodeRef;
-use fune_model::id::{clash, validate_node_id};
 use fune_store::layout::dirs_for_parent;
-
-/// 新しいノード（部品・グループ）の ID として使えるか（規則と、大文字小文字を無視した一意性 `id::clash`）。
-pub(super) fn new_node_id(design: &Design, id: &str) -> Result<(), OpError> {
-    validate_node_id(id).map_err(|e| OpError::invalid(e.to_string()))?;
-    let nodes = design
-        .parts
-        .keys()
-        .map(|k| k.as_str())
-        .chain(design.groups.keys().map(|k| k.as_str()));
-    if clash(nodes, id).is_some() {
-        return Err(OpError::exists(format!("ID `{id}`")));
-    }
-    Ok(())
-}
 
 /// 置き先の指定 → (置き先の既存のノードの連鎖, `parts/` の下のディレクトリの列)。
 /// `under` が空なら従来どおり（`to` が既存ならそこ、無ければ最上位に作るグループ）。
@@ -56,7 +42,7 @@ pub(super) fn target_dirs(
     walk_chain(design, &chain)
 }
 
-/// 連鎖（外側から）を辿る。先頭は既存のノード。既存の段は親が前の段であること、無い段は前の段がグループであること。
+/// 連鎖（外側から）を辿る。先頭は既存のノードか、無ければ最上位に作るグループ。既存の段は親が前の段であること、無い段は前の段がグループであること。
 fn walk_chain(design: &Design, chain: &[&str]) -> Result<(Vec<NodeRef>, Vec<String>), OpError> {
     let mut seen: Vec<String> = Vec::new();
     let mut existing: Vec<NodeRef> = Vec::new();
@@ -101,11 +87,7 @@ fn walk_chain(design: &Design, chain: &[&str]) -> Result<(Vec<NodeRef>, Vec<Stri
                             p.as_str()
                         )));
                     }
-                    _ if i == 0 => {
-                        return Err(OpError::not_found(format!(
-                            "`{seg}` (the first segment of a group path must be an existing subsystem or group)"
-                        )));
-                    }
+                    // 先頭の段が無ければ最上位のグループとして作る（`--group a` だけのときと同じ）
                     _ => {}
                 }
                 new_node_id(design, seg)?;

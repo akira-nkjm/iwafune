@@ -87,6 +87,8 @@ maneuver_steering = ["tangential", "inertial"]
 departure_by = ["spacecraft", "launcher"]
 constraint_kind = ["at_most", "at_least", "equal", "range"]
 mode_when = ["any", "sunlit", "eclipse"]
+attitude_law = ["sun_pointing", "nadir_pointing", "body_pointing", "inertial"]
+attitude_reference = ["sun", "orbit_normal", "velocity", "body"]
 start_from = ["eclipse_exit", "eclipse_entry"]
 libration_point = ["l1", "l2", "l3", "l4", "l5"]
 halo_branch = ["north", "south"]
@@ -94,6 +96,7 @@ central_body = ["earth", "moon", "sun", "mercury", "venus", "mars", "jupiter", "
 distribution = ["public", "on_request", "restricted"]
 uncertainty_side = ["nominal", "min", "max"]
 link_direction = ["down", "up"]
+joint_law = ["sun_tracking", "fixed"]
 
 [enum.maturity.off_the_shelf]
 label    = "既製品"
@@ -235,6 +238,14 @@ label_en = "Warning"
 label    = "情報"
 label_en = "Info"
 
+[enum.joint_law.sun_tracking]
+label    = "太陽追尾"
+label_en = "Sun tracking"
+
+[enum.joint_law.fixed]
+label    = "固定"
+label_en = "Fixed"
+
 [enum.attitude_law.sun_pointing]
 label    = "太陽指向"
 label_en = "Sun pointing"
@@ -243,9 +254,29 @@ label_en = "Sun pointing"
 label    = "地心指向"
 label_en = "Nadir pointing"
 
+[enum.attitude_law.body_pointing]
+label    = "天体指向"
+label_en = "Body pointing"
+
 [enum.attitude_law.inertial]
 label    = "慣性固定"
 label_en = "Inertial"
+
+[enum.attitude_reference.sun]
+label    = "太陽"
+label_en = "Sun"
+
+[enum.attitude_reference.orbit_normal]
+label    = "軌道面の法線"
+label_en = "Orbit normal"
+
+[enum.attitude_reference.velocity]
+label    = "進行方向"
+label_en = "Along track"
+
+[enum.attitude_reference.body]
+label    = "指定した天体"
+label_en = "Chosen body"
 
 [enum.mode_when.any]
 label    = "指定なし"
@@ -395,6 +426,10 @@ label_en = "Curve"
 label    = "表"
 label_en = "Table"
 
+[rotating_frame]
+label = "回転座標系"
+label_en = "rotating frame"
+
 [role_other]
 label = "その他"
 label_en = "Other"
@@ -539,3 +574,7 @@ label_en = "Spacecraft"
 [enum.departure_by.launcher]
 label    = "打ち上げ機"
 label_en = "Launcher"
+
+[enum.condition_topic.orbit]
+label    = "軌道"
+label_en = "Orbit"

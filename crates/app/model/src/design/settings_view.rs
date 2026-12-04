@@ -20,6 +20,15 @@ pub struct SettingEntry {
 }
 
 impl Design {
+    /// いずれかの地上局が性能を持つ帯域の ID。
+    pub fn comm_band_ids(&self) -> std::collections::BTreeSet<&str> {
+        self.conditions
+            .ground
+            .values()
+            .flat_map(|station| station.links.keys().map(String::as_str))
+            .collect()
+    }
+
     /// 設定を種類ごとに JSON にする（キーはパス記法の区切りと同じ）。
     pub fn settings_json(&self, scope: SettingScope) -> Json {
         let to = |v: Result<Json, serde_json::Error>| v.unwrap_or(Json::Null);
@@ -39,6 +48,16 @@ impl Design {
                         orbit.entry(key).or_insert(Json::Null);
                     }
                 }
+                // 打ち上げ条件の形態は、書かれていなくても欄を出す（基準の配置のまま選び直せるように。値の既定値は付けない）。
+                if let Some(conditions) = v.as_object_mut() {
+                    let launch = conditions.entry("launch").or_insert(Json::Null);
+                    if launch.is_null() {
+                        *launch = Json::Object(Map::new());
+                    }
+                    if let Some(launch) = launch.as_object_mut() {
+                        launch.entry("configuration").or_insert(Json::Null);
+                    }
+                }
                 // 地上局の `id` はファイル名で決まるので設定の値ではない。
                 if let Some(ground) = v.get_mut("ground").and_then(Json::as_object_mut) {
                     for station in ground.values_mut().filter_map(Json::as_object_mut) {
@@ -50,7 +69,11 @@ impl Design {
             SettingScope::Analysis => {
                 // 共通設定は未作成でも設定一覧に欄を出す。
                 let mut analysis = self.analysis.clone();
-                analysis.comm.get_or_insert_default();
+                let comm = analysis.comm.get_or_insert_default();
+                // 地上局に現れる帯域には、表示名が未設定でも編集欄を出す。
+                for id in self.comm_band_ids() {
+                    comm.bands.entry(id.to_owned()).or_default();
+                }
                 analysis
                     .common
                     .get_or_insert_default()

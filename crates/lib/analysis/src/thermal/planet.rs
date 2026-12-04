@@ -11,6 +11,9 @@
 //!
 //! ここに無い天体（水星・金星・火星・木星型惑星）は既定値を持たず、解析がアルベドと赤外放射の入力を求める。
 //! 地球周回で月から受けるアルベド・赤外は地球の数万分の 1 以下なので扱わない。
+//! 月周回で地球から受けるアルベド・赤外（親天体の項）も数えない: 月の距離での遠方の球の値は合計 0.18 W/m² ほどで、
+//! 直達の太陽光の 1.4 万分の 1、月の昼側の項の 1.4 万分の 1 しかないので、概念設計の熱収支には効かない（テスト
+//! `earth_at_the_moon_is_negligible` が根拠の数値を固定する。限界は `docs/analyses/thermal.md`）。
 
 use sat_astro::constants::{EARTH_ALBEDO, EARTH_IR, SIGMA_SB};
 use sat_astro::ephem::CentralBody;
@@ -101,5 +104,31 @@ mod tests {
                 .emitted_w_m2(0.3, 1361.0, 1.0),
             EARTH_IR
         );
+    }
+
+    /// 月周回で地球から受ける熱（親天体の項）を数えない根拠。月の距離 `A_MOON` での地球の見込み `(R/d)²` は 2.753e-4 で、
+    /// 赤外 `237·(R/d)² ≈ 0.0652 W/m²`、アルベド（満地球）`S·a·(R/d)² ≈ 0.1124 W/m²`、合計 ≈ 0.1777 W/m²。
+    /// 直達の太陽光 1361 W/m² の 1.3e-4、高度 100 km の月の昼側の項（≈ 1264 W/m²）の 1.4e-4、夜側の赤外（≈ 4.8 W/m²）の 3.7 %。
+    #[test]
+    fn earth_at_the_moon_is_negligible() {
+        use sat_astro::constants::{A_MOON, R_EARTH, R_MOON, SOLAR_CONSTANT};
+        let view = (R_EARTH / A_MOON).powi(2);
+        let ir = EARTH_IR * view;
+        let albedo = SOLAR_CONSTANT * EARTH_ALBEDO * view;
+        assert!((view - 2.753e-4).abs() < 1e-6, "{view}");
+        assert!((ir - 0.0652).abs() < 1e-4, "{ir}");
+        assert!((albedo - 0.1124).abs() < 1e-4, "{albedo}");
+        // 月の側の項（高度 100 km の直下を向く面、昼は正午の高温 1414 W/m²）
+        let f = (R_MOON / (R_MOON + 100.0e3)).powi(2);
+        let moon = planet_environment(CentralBody::Moon).unwrap();
+        let hot = (moon.ir.emitted_w_m2(moon.albedo, 1414.0, 1.0) + 1414.0 * moon.albedo) * f;
+        let night = moon.ir.emitted_w_m2(moon.albedo, 1414.0, 0.0) * f;
+        let earth = ir + albedo;
+        assert!(earth / SOLAR_CONSTANT < 1.4e-4);
+        assert!(earth / hot < 1.5e-4, "{}", earth / hot);
+        assert!((earth / night - 0.0369).abs() < 1e-3, "{}", earth / night);
+        // 吸収と放射が釣り合う面の温度差（ε = α = 1、T = 200 K）: ΔT = q / (4σT³) < 0.1 K
+        let dt = earth / (4.0 * SIGMA_SB * 200.0_f64.powi(3));
+        assert!(dt < 0.1, "{dt}");
     }
 }

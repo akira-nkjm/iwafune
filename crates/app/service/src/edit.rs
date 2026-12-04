@@ -21,6 +21,7 @@
 //! | `project` | `fune project set\|unset` の引数（[`project_field_op`]） |
 //! | `group` | `fune part mv|add` の置き先 `aocs/RW`（[`group_target`]。ID の列に読む） |
 //! | `thermal` | 熱の結合・表面材・面の割合の下書き（[`thermal_set_ops`]。`fune set|unset analysis.thermal.…` と同じ `SetSetting` の列） |
+//! | `joint` | `fune part joint` の引数（[`joint_op`]。関節 `[joint]` を丸ごと書く `SetJoint`） |
 //! | `place` | `fune part place` の取付・位置・姿勢（[`place_op`]。姿勢の角度 `--rotation` は [`rotation_from_text`]）と、機体座標での配置（`--body-pos`・`POST /parts/{id}/place_body`） |
 
 use crate::diff;
@@ -41,8 +42,11 @@ mod eclipse;
 mod geometry_cases;
 mod ground;
 mod group;
+mod joint;
 mod link;
 mod maneuver;
+mod mount_load;
+pub use mount_load::mount_load_op;
 mod phase;
 mod place;
 mod project;
@@ -56,7 +60,7 @@ mod thermal;
 mod window;
 
 pub use case::case_set_op;
-pub use catalog::{catalog_local_add_op, catalog_source_add_op};
+pub use catalog::{catalog_item_ref, catalog_local_add_op, catalog_source_add_op};
 pub use command::{
     command_ops, duty_from_text, mode_duration_op, mode_move_op, mode_set_op, mode_timing_op,
     net_set_ops, net_unset_op, sequence_set_op,
@@ -70,13 +74,14 @@ pub use fune_ops::{to_cli, to_cli_script};
 pub use geometry_cases::cases_from_geometry_ops;
 pub use ground::ground_add_op;
 pub use group::group_target;
+pub use joint::joint_op;
 pub use link::link_add_op;
 pub use maneuver::maneuver_op;
 pub use phase::{
     case_epoch_op, case_phase_op, copy_orbit_op, phase_field_op, phase_op, unset_law_op,
     unset_orbit_op,
 };
-pub use place::{place_body, place_body_op, place_op, rotation_from_text};
+pub use place::{place_body, place_body_mounted_op, place_body_op, place_op, rotation_from_text};
 pub use project::project_field_op;
 pub use requirement::requirement_op;
 pub use sun_distance::case_from_sun_distance_op;
@@ -108,7 +113,7 @@ pub fn set_op(ws: &Workspace, t: &SetText) -> Result<Op> {
 /// `item` があれば `UnsetCatalogValue`・`SetCatalogField`（空）、無ければ `UnsetValue`・`SetField`（空）・`SetSetting`（消す）。
 pub fn unset_op(ws: &Workspace, t: &UnsetText) -> Result<Op> {
     match &t.item {
-        Some(item) => catalog::catalog_unset_op(item, &t.path),
+        Some(item) => catalog::catalog_unset_op(ws, item, &t.path),
         None => match record_field::record_path(ws, &t.path, &[])? {
             Some((kind, id, field)) => record_field::record_field_op(kind, &id, &field, None),
             None => text::param_unset_op(&t.path),

@@ -17,7 +17,7 @@ Normals and illumination directions use the spacecraft body frame. Surface norma
 
 Both analyses build a time series of the spacecraft state (position, Sun direction, sunlit fraction, attitude) from the selected orbit. The attitude comes from the thermal condition's mode, `analysis.aocs.law.<mode>`, or the phase's `law.<mode>` override. With no thermal mode, exactly one attitude law must apply. See the [design model](../model.md#51-condition-selection-for-analysis-cases) and the [power analyses](power.md) for the shared orbit and attitude inputs.
 
-The sunlit fraction $f_\odot$ is 1 in full sunlight and 0 in the umbra. It comes from the conical Earth-shadow model, which varies continuously through the penumbra (Montenbruck and Gill). With the Sun as central body there is no eclipse ($f_\odot = 1$).
+The sunlit fraction $f_\odot$ is 1 in full sunlight and 0 in the umbra. It comes from the conical shadow of the central body, which varies continuously through the penumbra (Montenbruck and Gill); for an orbit about a moon it is the smaller of that and the conical shadow of the moon's parent (the Earth for a Moon orbit, a lunar eclipse), taken at each sample's time. With the Sun as central body there is no eclipse ($f_\odot = 1$).
 
 A thermal condition is one `[case.<id>]` table in `analysis/thermal.toml`. It holds the environment values (`solar_flux`, `albedo`, `planet_ir`, an optional `preset`), a `mode`, and an optional `beta`. The mode selects the attitude and the mode-average heat loads. The β angle (Sun elevation above the orbital plane) overrides the analysis case's β on orbits given by elements. Nothing else distinguishes a hot from a cold condition: hot pairs strong heating with a high-dissipation mode, cold or safe mode pairs weak heating with low dissipation and a long eclipse. `thermal.steady` solves every condition. `thermal.transient` solves the one chosen by the analysis case's `thermal_case`. The selected configuration sets the positions of the part boxes, which drive obscuration, contact area, facing-surface view factors and cavity geometry.
 
@@ -28,7 +28,7 @@ A thermal condition is one `[case.<id>]` table in `analysis/thermal.toml`. It ho
 *A node is a part or a group of parts with one temperature. A plate can be split into a grid of cell nodes.*
 
 - **Parts to nodes.** Every part has a node of its own, named after the part, unless it is listed in `[nodes]` of `analysis/thermal.toml`. A listed part belongs to that node only. A node name must not equal the ID of an unlisted part.
-- **Lumping.** The node capacity is $C_i=\sum_p N_p m_p c_p$ with the count $N_p$, the unit mass $m_p$ and the specific heat $c_p$ of each part. A free node needs a positive capacity. A zero-mass part in its own node gives the warning `thermal.zero_capacity` in `fune check`, and both analyses refuse it as an input error.
+- **Lumping.** The node capacity is $C_i=\sum_p N_p m_p c_p$ with the count $N_p$, the unit mass $m_p$ and the specific heat $c_p$ of each part. A free node needs a positive capacity. A zero-mass part that is not listed in `[nodes]` is lumped into the node of the part it is mounted on (the mount chain is followed to the first node with a positive capacity), carrying its surfaces, mount couplings and dissipation, so the energy balance equals that of the same dissipation written on the parent; `fune check` names each such part as the note `thermal.massless_lumped`. A zero-mass part with no such ancestor gives the warning `thermal.zero_capacity` in `fune check`, and both analyses report it as the missing input `<part>.mass`.
 - **Subdivided plates.** `[subdivide.<part>]` with `u` and `v` splits one part into a uniform grid of cell nodes named `PART[i,j]` (indices start at 0). The grid lies in the plane of the two longest box dimensions, and the thinnest dimension is the normal. The in-plane axes follow the normal cyclically: normal $x$ gives $(u,v)=(y,z)$, normal $y$ gives $(z,x)$, normal $z$ gives $(x,y)$. The cell rules are under Equations of `thermal.steady`.
 
 ![Exterior and interior nodes with conductive and radiative links, environmental inputs and heat rejection](../assets/figures/thermal-network.svg)
@@ -57,10 +57,11 @@ What temperature does each node reach under orbit-averaged heating, and how much
 | Plate cells, conductivity | $n_u,n_v,k$ | 1, 1, W/(m·K) | `analysis.thermal.subdivide.<part>.u`, `.v`, `size`, `material`, `analysis.structure.material.<name>.thermal_conductivity` | Unsplit. All required to split |
 | Surface area, normal, optics | $A,\hat{\mathbf n},\alpha,\epsilon$ | m², 1, 1, 1 | `area`, `normal`, `count`, `absorptivity`, `emissivity`, or `analysis.thermal.surface.<part>.<coating>` and `analysis.thermal.coating.<coating>.absorptivity`, `.emissivity` | Required for surfaces |
 | Box obscuration | $\ell,c,F_{ab},e$ | 1 | `analysis.thermal.shadowing`, part `size` and placement | Enabled when boxes exist |
+| Joint of a surface or shadow box | $\theta$ | rad | `[joint]` on the part or a mount ancestor | Written pose without a joint |
 | Conduction | $G_{ij},h$ | W/K, W/(m²·K) | `analysis.thermal.contact_conductance`, `.conductive.<node>.<node>`, `.contact_conductance_per_area` | Mount value required, others optional |
 | Radiation exchange | $E_{ij}$ | m² | `analysis.thermal.radiative_coupling`, `.radiative.<node>.<node>`, `.enclosure.emissivity`, `.view_factors.emissivity` | None unless written |
 | Environment | $S,a,I,\beta$ | W/m², 1, W/m², rad | `analysis.thermal.case.<id>.solar_flux`, `.albedo`, `.planet_ir`, `.beta`, `.preset`, orbit, mode attitude | Condition and orbit required |
-| Dissipation | $\bar P_p,\bar P_{\mathrm{RF},p},f_p$ | W, W, 1 | `analysis.thermal.case.<id>.mode`, state `power`, `rf_output`, `heat_fraction`, `analysis.thermal.heat_node.<part>` | RF 0 W. Heat to the part's node |
+| Dissipation | $\bar P_p,\bar P_{\mathrm{RF},p},f_p$ | W, W, 1 (shown as %) | `analysis.thermal.case.<id>.mode`, state `power`, `rf_output`, `heat_fraction`, `analysis.thermal.heat_node.<part>` | RF 0 W. Heat to the part's node |
 | Thermostat | $T_{\mathrm{on}},T_{\mathrm{off}},P_{\max}$ | K, K, W | Heater `setpoint` (`{ min, max }`), on-state `power`, `count` | No `setpoint`: ordinary load |
 | Temperature limits | $L,U$ | K | `temp_survival`, `temp_op`, `temp_perf`, requirements on `range_low:<node>:<kind>`, `range_high:<node>:<kind>` | None: no check |
 | Margin policy, other | $u,b,T_{\mathrm{space}}$ | K | `analysis.thermal.margin.uncertainty`, `.warning_band`. Library: space temperature, duty warning | 0, 5, 3 K. Duty warning 0.8 |
@@ -98,9 +99,13 @@ Q_s=A\left[\alpha S f_\odot [\hat{\mathbf n}\cdot\hat{\mathbf s}]_+\,\ell
 
 The flux is the written or preset $S$, or $S_1(\mathrm{AU}/d)^2$, $S_1=1361$ W/m². Albedo uses the solar zenith cosine at the sub-satellite point as a proxy for the lit planet. The Moon's $I$ is the larger of the dayside re-emission $(1-a)S[\hat{\mathbf r}\cdot\hat{\mathbf s}]_+$ and a nightside floor of $0.95\sigma(100\ \mathrm{K})^4\approx5.39$ W/m². For the demo orbit (550 km) a nadir-facing face has $F_{\mathrm{body}}=(6378.137/6928.137)^2=0.8475$.
 
+**What is counted.** Only the Sun and the central body are sources. The shadow of a moon's parent changes the sunlit fraction, but the parent's own infrared and reflected sunlight are not added. For an orbit about the Moon this leaves out the Earth. The far-sphere view factor at the mean Earth–Moon distance ($d=384\,400$ km) is $(R_E/d)^2=2.75\times10^{-4}$, so a face looking at the Earth would receive $237\,(R_E/d)^2=0.065$ W/m² of infrared and, with the Earth fully lit, $1361\cdot0.30\,(R_E/d)^2=0.112$ W/m² of albedo, 0.178 W/m² in all. That is $1.3\times10^{-4}$ of the direct flux (1361 W/m²) and $1.4\times10^{-4}$ of the Moon's own terms for a nadir face at 100 km on the hot dayside (about 1264 W/m²). Only on the lunar night side, where the Moon's own infrared is $0.95\sigma(100\ \mathrm{K})^4\cdot0.894=4.8$ W/m², does it reach 3.7 %. It moves the equilibrium of a face that has nothing else by $q/(4\sigma T^3)\approx0.1$ K at 200 K (0.23 K at 150 K), 20 to 50 times below the default warning band of 5 K, so it is not worth a second flux routine and is documented as a limit. The Earth is the only parent in the body tables that emits: the other bodies have the Sun as parent, which is counted directly. The Earth–Moon distance varies by about ±5.5 %, which changes these numbers by about ±11 %.
+
 ![Sunlight, a planet with its shadow and a spacecraft on its orbit, with the direct sunlight, albedo and infrared paths](../assets/figures/thermal-orbit-input.svg)
 
 *Direct sunlight uses the Sun direction and the face normal. Albedo and infrared use the planet view factor (the angle between the normal and the nadir) and, for albedo, the Sun angle at the sub-satellite point.*
+
+A `[joint]` on a surface part or a mount ancestor rotates the effective configuration’s normal for direct solar, albedo and planetary infrared. The fixed angle, tracking law and travel limits are shared with power. Rotations along a mount chain are composed from parent to child. When the Sun lies along the axis, the joint holds its angle from the preceding output sample. If the tracking angle is undefined and there is no preceding sample, as in a fixed exposure without a Sun direction, it uses the initial angle within the travel limits. When enabled, direct-solar shadowing rotates the receiver faces and casting boxes with the same joint poses, using the same box rotation and the same shadow-angle rounding as the power shadows (see [Power](power.md)): the normals use the exact angle, while the shadow geometry of a tracking joint uses the nearest 5° grid angle (a fixed angle is used as is), prepared once per angle and reused.
 
 **Exposure.** Part boxes reduce the heat on a face: other boxes above the face plane cast shadows along the Sun direction, boxes in contact cover it, and parallel boxes over a gap block part of its view (view factor $F_{ab}$, summed and capped at 1). Without a box, $\ell=e=1$.
 
@@ -152,29 +157,34 @@ A node's range of each kind (storage, operating, performance) is the intersectio
 
 ### Worked example
 
-Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo writes 0.5 W/K per mount and 0.002 m² per mounted pair. In `cold` (mode `SAFE`, 1322 W/m², albedo 0.25, infrared 216 W/m², β 0°, Sun pointing, 550 km) every case converged in 5 Newton iterations. `BAT` (3 W) is regulated at 293.15 K with neighbours `BUS` 271.55042 K and `PANEL_MZ` 268.63878 K. `PANEL_PZ` at $T=272.15895$ K has one surface (0.0226 m², $\epsilon=0.85$, $e=1$).
+Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo writes 0.5 W/K per mount and 0.002 m² per mounted pair. In `cold` (mode `SAFE`, 1322 W/m², albedo 0.25, infrared 216 W/m², β 0°, Sun pointing, 550 km) the Newton solver finds the steady equilibrium. `BAT` (3 W) is regulated at 293.15 K with neighbours `BUS` 271.48840 K and `PANEL_MZ` 268.58095 K. `PANEL_PZ` at $T=272.15207$ K has one surface (0.0226 m², $\epsilon=0.85$, $e=1$).
 
 | Quantity | Equation | Value |
 |---|---|---|
-| `BAT` conduction to `BUS`, `PANEL_MZ`: $0.05\,(271.55042-293.15)$, $0.03\,(268.63878-293.15)$ | (1) | −1.07998, −0.73534 W |
-| `BAT` radiation to `BUS`: $\sigma\cdot0.002\,(271.55042^4-293.15^4)$ | (1) | −0.22087 W |
-| `BAT` sum, so the heater supplies | (1) | 2.03619 W (program 2.036190585 W, duty 0.678730195) |
-| `PANEL_PZ` conduction to `CAM`, `BUS` | (1) | +4.955258, −0.304264 W |
-| `PANEL_PZ` radiation to `BUS`, `CAM`; enclosure radiation | (1) | +0.003566, +0.129375 W |
-| `PANEL_PZ` radiation to space: $0.85\,\sigma\cdot0.0226\,(T^4-3^4)$ | (1) | −5.976261 W |
+| `BAT` conduction to `BUS`, `PANEL_MZ`: $0.05\,(271.48840-293.15)$, $0.03\,(268.58095-293.15)$ | (1) | −1.08308, −0.73707 W |
+| `BAT` radiation to `BUS`: $\sigma\cdot0.002\,(271.48840^4-293.15^4)$ | (1) | −0.22144 W |
+| `BAT` sum, so the heater supplies | (1) | 2.04159 W (program 2.041589526 W, duty 0.680529842) |
+| `PANEL_PZ` conduction to `CAM`, `BUS` | (1) | +4.989642, −0.331836 W |
+| `PANEL_PZ` radiation to `BUS`, `CAM`; enclosure radiation | (1) | +0.003129, +0.122396 W |
+| `PANEL_PZ` radiation to space: $0.85\,\sigma\cdot0.0226\,(T^4-3^4)$ | (1) | −5.975657 W |
 | `PANEL_PZ` absorbed external heat, and sum of all terms | (2) | +1.192327 W, 0.000000 W |
-| `CAM` in `hot`: $287.455044-278.15-5$ ($u=5$ K) | (4) | 4.305044 K, `warning` (below 5 K) |
+| `CAM` in `hot`: $287.468467-278.15-5$ ($u=5$ K) | (4) | 4.318467 K, `warning` (below 5 K) |
 
 ### Limits
 
+- Covered and facing faces, internal view factors and enclosure radiation, conductive links, and GUI thermal image geometry use the written pose. Covered regions stay fixed in the face’s local coordinates. The `joint_pose` check records this scope.
+- The grid rounding of tracking shadows changes a lit fraction by at most the bound stated under Quantisation error in [Power](power.md); near grazing incidence the fraction can change by up to 1.
 - Orbit averaging removes the temperature swing (see `thermal.transient`).
 - The box approximation omits inclined blockers, and stacked facing boxes overcount. The facing-part list includes every box in the sum, even when the sum is capped at 1. The cavity model omits reflections off third faces, and the enclosure ignores blockers inside.
 - Albedo uses one sub-satellite Sun angle for the whole visible disc, and presets are design conditions to check against the mission.
+- Only the central body's albedo and infrared are counted. For an orbit about the Moon the Earth's infrared and reflected sunlight (about 0.18 W/m² at most, see "What is counted") are left out.
 - A split plate has no through-thickness gradient.
 
 ### Verification and source
 
 `thermal_validation_equilibrium.rs` compares plates and a cube with closed-form equilibria, and `thermal_validation_orbit.rs` checks a nadir plate by hand. Sources: [steady analysis](../../crates/lib/analysis/src/thermal/steady.rs) and [orbit heating](../../crates/lib/analysis/src/thermal/orbit_heat.rs).
+
+`thermal_validation_joints.rs` checks the orbit mean, fixed angle, planetary heat and moving shadows against hand calculations, and verifies transient energy conservation across eclipse contacts.
 
 ## thermal.transient — Thermal (transient)
 
@@ -197,14 +207,14 @@ The network, geometry, optics, environment, dissipation, limits and margins are 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Environment selection | — | — | `cases.<id>.thermal_case`, `analysis.common.default_case`, `analysis.thermal.case.<id>` | The sole condition, else required |
-| Span | $t_{\mathrm{end}}$ | s | Orbit and `analysis.thermal.orbits` | 3 orbits (1 for a Sun-centred periodic orbit). A one-off trajectory uses its span |
+| Span | $t_{\mathrm{end}}$ | s | Orbit; the case's `orbits`, else `analysis.thermal.orbits` | 3 orbits (1 for a Sun-centred periodic orbit). A one-off trajectory uses its span |
 | Output interval | $\Delta t_{\mathrm{out}}$ | s | `analysis.thermal.time_step` | Larger of 30 s and one cycle / 200 |
 | Initial temperature | $T_i(0)$ | K | `analysis.thermal.initial_temperature` | Orbit-average steady solution |
 | Integrator controls | — | 1, K, s | Library inputs `rel_tol`, `abs_tol`, `max_step` | $10^{-8}$, $10^{-6}$ K, no limit |
 
 ### Equations
 
-The design passes one heat phase from the selected condition's mode (the library also accepts repeating phases with their own modes and durations, default 86 400 s). Internal heat is constant in each phase. The external heat of equation (2) is evaluated inside the integrator at each trial time from the orbit, Sun, attitude law and eclipse, so it is continuous between output samples. The integrator advances equation (1) with the Dormand–Prince 8(5,3) method (DOP853, Hairer and Wanner) under adaptive error control. The output interval only sets the reporting times and segment boundaries. Each interval is split at phase boundaries and eclipse boundaries, which are found by bisecting the sunlit fraction, so a jump is never read from the wrong side.
+The design passes one heat phase from the selected condition's mode (the library also accepts repeating phases with their own modes and durations, default 86 400 s). Internal heat is constant in each phase. The external heat of equation (2) is evaluated inside the integrator at each trial time from the orbit, Sun, attitude law and eclipse, including the joint pose between output samples. The integrator advances equation (1) with the Dormand–Prince 8(5,3) method (DOP853, Hairer and Wanner) under adaptive error control. The reporting grid includes additional times around the central body and parent shadow contacts. The integration splits at phase changes and at the contacts located by the same geometric search as the season analysis.
 
 **Thermostats.** Heaters are bang-bang with hysteresis, and the mode is read per phase. An enabled thermostat switches on when its node falls to $T_{\mathrm{on}}$ and off when it rises to $T_{\mathrm{off}}$, and keeps its state in between. A heater whose node starts below $T_{\mathrm{on}}$ starts on, and inside the dead band it starts off. After each accepted step the event margin ($T_{\mathrm{off}}-T_i$ for an on heater, $T_i-T_{\mathrm{on}}$ for an off one) is tested, the crossing is located by bisection on the dense output, and the integration restarts from the switched state.
 
@@ -235,26 +245,26 @@ Range checks use (4) with the extrema of the sampled series, and the range selec
 | `range_low:<node>:<kind>` | $M_{\mathrm{low}}$ (4) | $<0$ | $<b$ |
 | `range_high:<node>:<kind>` | $M_{\mathrm{high}}$ (4) | $<0$ | $<b$ |
 | `heater:<part>` | Last-cycle duty | Saturated: enabled at the end, no off interval in the last cycle, on for some time, node's maximum stays below $T_{\mathrm{on}}$ | Last-cycle duty $>0.8$ |
-| `shadow_loss` | As in the steady analysis, simple average over the samples | — | $>2\,\%$ |
+| `shadow_loss` | As in the steady analysis, time-weighted using the actual sample intervals | — | $>2\,\%$ |
 | `plate_step:<part>` | Smallest cell time constant $C_i/\sum_jG_{ij}$ (conduction only) of a split plate | — | $<0.1\,\Delta t_{\mathrm{out}}$ (many small explicit steps) |
 
 The design warnings for the modes apply as well.
 
 ### Worked example
 
-Run `fune -C <copy of fixtures/demo-6u> analyze thermal.transient --json`. The demo selects `hot_imaging` (condition `hot`, mode `MISSION`), starts all nodes at 293.15 K and runs 5 orbits of 5738.99 s sampled every 30 s. The final time is 28694.964075 s with 958 samples including the end point. The integrator used 977 smooth segments, 1230 accepted and 68 rejected steps, 16 heater events and 16618 right-hand-side evaluations.
+Run `fune -C <copy of fixtures/demo-6u> analyze thermal.transient --json`. The demo selects `hot_imaging` (condition `hot`, mode `MISSION`), starts all nodes at 293.15 K and propagates the 5738.99 s orbit through 28694.964075 s. The 30 s reporting grid includes additional samples around the eclipse contacts.
 
 | Quantity | Equation | Value |
 |---|---|---|
 | `HTR_BAT` (capacity 3 W) switch count | | 17 |
-| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3483121993, 0.3611319628 |
-| `HTR_BAT` mean power: $3\times0.3483121993$ | (5) | 1.044936598 W |
+| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3483121605, 0.3611318339 |
+| `HTR_BAT` mean power: $3\times0.3483121605$ | (5) | 1.044936482 W |
 | `CAM` sampled maximum | | 297.541419 K at 2640 s |
 | `CAM` upper-side margin: $303.15-297.541419-5$ (performance ceiling 303.15 K, $u=5$ K) | (4) | 0.608581 K, a `warning` (raw `margin_high` 5.608581 K) |
 
 ### Limits
 
-- Output samples can miss a thermal peak between reporting times. The eclipse boundary search compares only the two end samples, so a brief eclipse inside one output interval is missed, and a heater crossing followed by a return inside one step is missed.
+- Output samples can miss a thermal peak between reporting times. A heater crossing followed by a return inside one integration step can also be missed.
 - There is no implicit integrator, so strong links to small capacities and finely subdivided plates force very small steps.
 - A saturated thermostat cannot hold its band.
 - The thermostat's thermal duty is not fed back to the electrical budget.

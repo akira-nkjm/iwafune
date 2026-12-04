@@ -7,7 +7,7 @@
 //! | 対象 | 候補 |
 //! |---|---|
 //! | 部品の属性・フィールド | `SetValue`（部品がカタログ品を選んでいれば品の側の書き先も。量には入力の例、列挙・真偽には選べる値） |
-//! | 設定 | `SetValue`（次元は `setting_dimension`。`conditions.launch` の欄が列挙の属性と同じ名前なら、選べる値は属性定義の語彙）。回線の部品・アンテナの欄は `PickRef`（部品）、打ち上げ機・ディスペンサーは `PickRef`（カタログ品）、`data_downlink` は `PickRef`（回線）、軌道の `maneuver` は `PickRef`（日付つきの遷移を持つマヌーバ）。軌道の `source` は候補なし（対象外の理由） |
+//! | 設定 | `SetValue`（次元は `setting_dimension`。`conditions.launch` の欄が列挙の属性と同じ名前なら、選べる値は属性定義の語彙）。回線の部品・アンテナの欄は `PickRef`（部品）、打ち上げ機・ディスペンサーは `PickRef`（カタログ品）、`data_downlink` は `PickRef`（回線）、軌道の `maneuver` は `PickRef`（日付つきの遷移を持つマヌーバ）。軌道の `source` と `central` は候補なし（対象外の理由） |
 //! | 役割のどれかの部品 | その役割の部品が無ければ `AddPart` と `AssignPart`、有って値が無ければ `SetValueOnPart` |
 //! | マヌーバの `thruster`・スラスタの `tank`（推薬を取るタンク） | `PickRef`（部品。`tank` の候補は役割 `propellant_tank`） |
 //! | モード・マヌーバ・地上局・回線・ケースの一覧の空 | `AddListItem` |
@@ -145,7 +145,10 @@ fn setting_fixes(design: &Design, site: (&Target, &MissingInput), s: &SettingPat
         return vec![add_item(ListKind::GroundStation, id, &command)];
     }
     // 軌道の出どころ（`source`）は書かなくてよい欄で、足りない入力として挙がるのは「この解析には対象外」の理由だけ（直す候補は無い）
-    if pattern_matches(SettingScope::Conditions, &["orbit", "source"], s) {
+    // 中心天体（`central`）も同じ（高度低下が地球の軌道だけだという対象外の理由で、天体を書き換えさせない）
+    if pattern_matches(SettingScope::Conditions, &["orbit", "source"], s)
+        || pattern_matches(SettingScope::Conditions, &["orbit", "central"], s)
+    {
         return Vec::new();
     }
     if let Some(fix) = refs::catalog_item(design, s)

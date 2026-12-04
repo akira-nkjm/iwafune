@@ -51,6 +51,10 @@ A topic's settings location is looked up with `ConditionTopic::setting_path()`. 
 `sat_astro::ephem::CentralBody` (projection's `context::central_body` maps them). Sun-synchronous (`sun_synchronous`) applies to Earth only;
 writing it for any other body is a `check` error (`setting.central`).
 
+For an Earth orbit written as elements, `ltdn` sets the local time of the descending node in `HH:MM` when `raan` is omitted.
+For an element orbit about any other body, `fune check` warns with `setting.not_applied` and analyses use the written `raan`, defaulting to 0°.
+This also applies to a phase's `[orbit]`.
+
 `source` is where the orbit comes from (`elements`, `transfer`, `state` or `libration`; `elements` if omitted and then **never written to the file**, so existing files are unchanged; the display name is `orbit_source` in labels.toml).
 It is valid in `conditions/orbit.toml` and in a phase's `[orbit]` (§7.10), and it is edited with the existing ops only (`fune set conditions.orbit.source transfer`, `fune phase set-field <ID> orbit.source transfer`; there is no orbit field on the phase itself).
 Analyses read an orbit through `fune_projection::Context::trajectory` (state at a time, central body, epoch and the length of one cycle); only analyses that really need Kepler elements read `Context::orbit`.
@@ -138,14 +142,16 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
 - **Analyses that need Kepler elements** (`orbit.eclipse_season`, `orbit.decay`, `power.sizing`'s season, the element-editing maneuvers and `propulsion.orbit_history`'s starting orbit) are **not applicable** to an orbit whose source is not `elements`:
   projection answers with a missing input on `<orbit>.source` (for a phase orbit `phases.<ID>.orbit.source`) whose reason starts with "Not applicable", with no fix candidate. A case's `beta` and `sun_distance`, and a thermal condition's `beta`, are overrides of Kepler elements
   and become missing inputs on their own keys for such an orbit. The analyses' own rejections of an orbit about the Sun (`orbit.eclipse_season`) or off Earth (`orbit.decay`) stay in the analyses.
-- **One-off orbits.** A trajectory with a span has `Cycle::OneOff`: the time-series analyses sample the span itself (the `orbits` count is ignored; step `max(30 s, span / 200)`, so a 290-day cruise has 200 samples; a thermal `time_step` is not made finer than that step),
+- **One-off orbits.** A trajectory with a span has `Cycle::OneOff`: the time-series analyses sample the span itself (the `orbits` count is ignored; step `max(30 s, span / 200)`; a thermal `time_step` is not made finer than that step),
   "per orbit" quantities (orbit averages, energy per orbit, per-orbit unloading) are computed over the whole span, the Earth distance of `comm.link_budget` is evaluated over the span, and the output's `span_fallback` is `one_off_span`
   (shown as an `ok` check "Analysis span"; it is never present for a periodic orbit). The number of orbits is still used for Kepler-element orbits, including the one-orbit default about the Sun.
 
 `propagator` is the orbit propagation (`kepler`, `j2`, `numerical`; `j2` if omitted). Projection maps `kepler` and `j2` directly onto `sat_astro::orbit::Propagator`.
-`numerical` is **not used** by analyses: the force model of numerical propagation (drag and solar radiation pressure need values of the spacecraft) has no conventional default in sat-astro,
-and projection does not invent defaults, so time-series analyses propagate with the J2 secular terms (`j2`). Writing it makes `check` notify with a warning (`setting.not_applied`)
-(`numerical` reads the elements as osculating elements, so the same numbers give a different orbit from `j2`). `orbit.decay` does not use the propagator kind and finds the altitude decay with its own integration.
+`numerical` applies to the **time-series analyses** of an orbit written as elements: they sample a trajectory integrated numerically from the elements, read as $J_2$ mean elements and converted to the osculating state at the epoch,
+with the forces of an element orbit: J2 gravity, the Sun and the Moon as third bodies, and atmospheric drag and solar radiation pressure from the spacecraft values of the design (the mass and drag area of `orbit.decay`, `analysis.aocs.drag_coefficient` or 2.2, `analysis.aocs.srp_coefficient` or 1.3, and `analysis.aocs.srp_area` or the drag area). A force whose values are missing is left out alone, which the `orbit_propagation` check and an information of `fune check` (`propagation.force_left_out`) state. Quantities read from the elements (beta, period, altitude, season),
+`orbit.eclipse_season`, `orbit.decay`, `orbit.sun_distance`, `orbit.geometry` and the propulsion analyses stay analytic (J2 secular terms). Each result says which propagation it used in its `orbit_propagation` check (names the propagator, the forces used and the forces left out; the analytic analyses say so in one sentence).
+An orbit that the conversion rejects (near the equatorial plane, near the critical inclination, eccentricity of 0.5 or more) falls back to `j2` with a `check` warning (`setting.not_applied`) that gives the reason; no analysis fails because of it.
+Writing `numerical` for an orbit that is applied produces no diagnostic, except the information `propagation.force_left_out` when a force is left out for a missing value. A case `epoch` moves the mean elements with the J2 secular terms only, so the altitude lost to drag before it is not carried. The default stays `j2`, and a design that does not write `numerical` gives the same numbers as before. See [orbit conventions](analyses/orbit.md#common-ground).
 
 The **mission duration is held by a requirement** (§7.9), not by `conditions/orbit.toml`: the requirement `input = "mission_duration"` ("the mission shall last at least 1 year") gives
 its `at_least` value to the analyses that need the span (`Design::mission_duration`). The old key `conditions.orbit.duration` is no longer read (see "Moved settings" in §7.9).
@@ -167,7 +173,7 @@ Within one orbit of each sample the Sun position is fixed, and the existing orbi
 The durations of umbra (light fraction 0) and of penumbra not including umbra (greater than 0 and less than 1) are aggregated with the existing trapezoidal rule for time fractions.
 The time accuracy of the boundaries is about the sample interval at each boundary. Short eclipses and penumbrae can hide between samples.
 The shadow is cast by a sphere of the central body (radius `CentralBody::radius_m`; `shadow::central_shadow_factor`), and the Sun position is as seen from the central body.
-Time hidden by the Earth while orbiting the Moon (lunar eclipse) and time hidden by the Moon while orbiting the Earth are not included. An orbit with the Sun as central body has no β or eclipse, so it is an input error
+The per-date table counts the central body's shadow only. The shadow of the central body's parent (the Earth for a Moon orbit, `Trajectory::extra_shadow_caster`) is counted for every orbit source in the time series (the sunlit fraction is the smaller of the two bodies' factors, always, with no setting: an Earth or planet orbit has the Sun as parent, which casts none, so those results do not change) and is searched separately by the season analysis (`parent_shadow`, below). Time hidden by the Moon while orbiting the Earth is not included. An orbit with the Sun as central body has no β or eclipse, so it is an input error
 (a heliocentric cruise is analysed through the Sun-distance cases below, not through the eclipse season).
 
 The output `points` is a list of date (UTC), β [rad], umbra [s] and penumbra [s], and `series` is the same values as series for graphs.
@@ -176,6 +182,7 @@ The output `points` is a list of date (UTC), β [rad], umbra [s] and penumbra [s
 Extrema are chosen among the samples; the true extremum between dates is not searched for.
 `eclipse_free_samples` is the number of samples with no eclipse (including a fractional end point), and
 `eclipse_free_duration` is an estimate of the eclipse-free period obtained by trapezoidal integration of the no-eclipse flag over the season grid.
+For an orbit about a moon it also outputs `parent_shadow`: the eclipses by the parent body found by a geometric search over the whole season (so a lunar eclipse is not missed between dates), each with its start, end, continuous duration (not limited to one orbit), umbra and penumbra time, time inside the parent's shadow and umbra, and the bodies that shadowed it (`shadowed_by`: `CentralBody` values such as `moon` and `earth`). `longest` and `max_eclipse_duration` keep their meaning (the central body's repeating eclipse).
 It also outputs the season interval `step`, the in-orbit interval `shadow_step` and the approximation `fixed_sun_per_orbit`.
 The verdict is informational only and no checks are attached. The KPIs list the longest eclipse and the lower and upper ends of the β range under the orbit topic.
 
@@ -224,13 +231,14 @@ The distances and angles are computed in one place, `sat_astro::timeline::geomet
 
 A case may carry `epoch` (ISO 8601, `cases.<ID>.epoch`): **the time at which the time-series analyses run in that case start on the case's orbit** (the orbit in effect for the case's phase, any source), instead of the orbit's own epoch.
 `Context::case_trajectory` is the one place that applies it (`Trajectory::starting_at`; every time-series projection in `timeline.rs` goes through it). A case without `epoch` behaves exactly as before.
+To analyse a lunar eclipse of a Moon orbiter, give a case an `epoch` inside the eclipse (the start or the dates of `parent_shadow.events` from `orbit.eclipse_season`) and a span long enough for the analysis: the sunlit fraction of that time series, and so the power, thermal and attitude results and the `eclipse_entry`/`eclipse_exit` anchors of modes and sequences, include the Earth's shadow.
 
 - **Periodic orbits** (Kepler elements): the elements are advanced to the epoch (the J2 secular drift of RAAN, argument of perigee and mean anomaly for `j2`, two-body for `kepler`) and the series starts there, so the Sun geometry (season, β, Sun distance for a heliocentric orbit) is that of the date. The epoch may be before or after the orbit's epoch.
 - **One-off orbits** (`transfer`, `state`, a span): the epoch must lie in `[orbit epoch, orbit epoch + span)`; the span becomes what remains (end of the span minus the epoch), so the window is clipped at the end of the orbit's span. An epoch outside the span, or exactly at its end (nothing left to analyse), is a missing input naming `cases.<ID>.epoch` with the span in the message; an unparsable epoch is also a missing input on that key.
   For a `state` orbit the state at the epoch is propagated once with the existing numerical propagation and becomes the new initial state.
 - **Precedence with the other overrides.** `epoch` is applied last, to the orbit as the other overrides leave it: the case's `sun_distance` first replaces the orbit by a circle, then the series starts at the epoch on it; the case's `beta` replaces the RAAN so that β holds **at the start time** (so an explicit `beta` always wins over the geometry that the epoch alone would give).
   `beta` and `sun_distance` stay not applicable to non-`elements` orbits; `epoch` is applicable to every source. Analyses that read the orbit as Kepler elements rather than as a time series (`orbit.eclipse_season`, `orbit.decay`, `power.sizing`'s season) do not read `epoch`; the orbit averages of `thermal.steady` start at it like any time series (the same result over a whole periodic cycle, the remaining span for a one-off orbit).
-- **Worst-case calculations do not read `epoch`.** The link budget keeps the farthest Earth distance over the whole span of the phase's orbit (`distance_model = earth_to_body`, with `range_max_epoch`), and the power sizing keeps the farthest Sun distance over the mission duration (below). A case is a way to choose what a time series shows, not to weaken a worst-case sizing.
+- **Worst-case calculations do not read `epoch`.** The link budget keeps the farthest Earth distance over the whole span of the phase's orbit (`distance_model = earth_to_body` or `station_to_body`, with `range_max_epoch`), and the power sizing keeps the farthest Sun distance over the mission duration (below). A case is a way to choose what a time series shows, not to weaken a worst-case sizing.
 
 `fune case from-geometry [--phase <ID>] [--prefix <name>] [--mode <mode>]` (service `cases_from_geometry_ops`; HTTP `POST /ops/cases_from_geometry` with `{ "phase": "NOMINAL_OPS", "prefix": null, "mode": null }` returns the Ops, saved with `POST /ops`)
 generalises the creation of cases from a date: it reads the leg of the phase from `orbit.geometry` (one geometry for every source; the leg's span as above) and writes three cases whose `epoch` is the day of
@@ -359,7 +367,7 @@ flowchart LR
 | Allocation | Allocation | `budget/allocation.toml` | system margin and the allocation per subsystem (or per part) for each of mass, power and data. The limits are requirements (`verify.budget`, §7.9), not keys here |
 | BudgetPolicy | Margin policy | `budget/policy.toml` | growth margin per maturity, default width of uncertainty, harness allowance |
 | AttributeDef | Quantity kind | `defs/attribute/<id>.toml` | value type, dimension, allowed units, display unit, value range, whether it is looked up by state, which budget it enters, whether it is a direction (`unit_vector`: a unit vector in the part frame, drawn as an axis in 3D), and for a field-of-view half angle the direction attribute it is around (`fov_axis`, e.g. the built-in `fov_half_angle` has `fov_axis = "boresight"`; 3D draws the view cone from it). `fune attr add` takes `--unit-vector` and `--fov-axis <attribute>`; the Web does not know the attribute IDs. A text attribute can name a part with `references = "part"` (and `reference_roles`, with `fune attr add --references part --reference-roles a,b`): the GUI offers those parts to choose from |
-| KindDef | Part kind | `defs/kind/<id>.toml` | parent kind, required and optional attributes, vocabulary of equipment states (off / standby / on …), port templates, role |
+| KindDef | Part kind | `defs/kind/<id>.toml` | parent kind, required and optional attributes, vocabulary of equipment states (off / standby / on …), port templates, role. A kind file without `extends` inherits nothing (the attributes of `component`, such as the default specific heat, are not added), so `fune kind add` writes `extends = "component"` when `--extends` is omitted; `--extends none` makes a kind that inherits nothing (like the demo's `wire`) |
 | CatalogItem | Definition of a purchased or designed item (ElementDefinition) | shared catalog or `catalog/[<dir>/…]<id>.toml` (§11.1) | kind, model number, maturity, tags (`tags = ["flight_proven", "domestic"]`: a free classification that is neither manufacturer nor kind; omitted when empty; `fune catalog set <item> tags a,b` / `unset`; a tag is non-empty, has no leading or trailing whitespace and no `,`, and is not duplicated within the same item), attribute values, port values, shape, the datasheet source (a source ID; §7.8) |
 | Group | Subsystem or nested folder | a directory under `parts/` that has no same-named file (the top level is usually a subsystem ID) | none (the subsystem's display name is a built-in vocabulary entry; allocations are in `budget/allocation.toml`) |
 | Part | A use in the product tree (ElementUsage) | `parts/<…>/<ID>.toml` | definition (catalog / kind), trade candidates, count and redundancy, mounting target and relative attitude, override values, the nets the ports belong to |
@@ -434,6 +442,7 @@ pub struct Part {
     pub redundancy: Redundancy,            // none (default) / cold / warm
     pub mount: Option<Mount>,              // the mounting target Part and mount point
     pub pose: Option<Pose>,                // position and attitude relative to the mount point's frame (for a root, which has no mount: in the body frame)
+    pub joint: Option<Joint>,              // one-axis joint over the written pose (§7.12)
     pub mount_points: BTreeMap<Id<MountPoint>, Pose>,       // points where other parts attach to this one
     pub attr: BTreeMap<Id<AttributeDef>, Authored<Value>>,  // overrides of catalog values
     pub ports: BTreeMap<Id<Port>, PortBinding>,             // port → the net it belongs to
@@ -539,6 +548,7 @@ pub struct ResolvedPart {
     pub attr: BTreeMap<Id<AttributeDef>, ResolvedValue>,
     pub mount: Option<ResolvedMount>,      // the mounting target and the pose relative to it (the body-frame pose is composed by following the chain: `fune_projection::pose`)
     pub root_pose: Option<PoseSi>,         // the `[pose]` of a part with no mount (a root), in the body frame
+    pub joint: Option<JointSi>,            // the part's own `[joint]` in SI (§7.12)
 }
 
 pub struct ResolvedValue {
@@ -641,7 +651,7 @@ were evaluated under is written in the case's `evaluation`.
   `max_dod` (from the minimum SOC over the whole analysis span, including the initial transient; reference),
   `best_max_dod` (the best start, after the window), `base_max_dod` (the base mode only), `worst_start`, `worst_start_in_orbit`,
   `eclipse_overlap`, and `orbit_average_balance` and `energy_margin_per_orbit` (one orbit from the window's rise; when inserted once per orbit).
-  The window is rounded to the sample step, and the load and the power generation under that mode's attitude law are used for samples inside the window.
+  The battery integration splits at the window’s start and end. Inside the window it uses the load and generation under that mode’s attitude law.
 - **Mode sequence** (`sequence`): the sequence in use (see "Named sequences" below; `[[sequence]]` in the old form) is repeated to cover the analysis span, and the integration uses the load of the mode of the segment into which the remainder falls
   after dividing the elapsed time from the start of the sequence (the start of the analysis, or the sequence's anchor) by one period (sunlit and eclipse, and eclipse overrides, are evaluated as in `mode_load`) and the generation under the attitude law. The result is the output's
   `sequence.balance` (the same shape as a case; `load_sunlit` and `load_eclipse` are averages over the sunlit and eclipse samples), which holds the
@@ -686,7 +696,7 @@ duration = { value = 10.0, unit = "min" }
   A name that does not exist is a check error (another sequence is never used silently). The sequence is chosen per analysis setting, not per analysis case.
 - The old form is still read as is (backward compatible) and is not rewritten by `fune fmt`. It cannot be written together with `[sequences.default]` (check error).
   Writing `default` with `fune sequence set default …` migrates it to `[sequences.default]` and removes `[[sequence]]`.
-- `anchor` puts the start of the sequence at an eclipse event: `from` is `eclipse_exit` (sunlit again after an eclipse) or `eclipse_entry`, and `offset` (a time; negative means before; default 0).
+- `anchor` puts the start of the sequence at an eclipse event: `from` is `eclipse_exit` (sunlit again after an eclipse) or `eclipse_entry`, and `offset` (a time; negative means before; default 0). An eclipse is a drop of the sunlit fraction below 1 in the time series, so for a Moon orbit it includes the Earth's shadow (a lunar eclipse), which can last for hours.
   The sequence starts at the first such event in the analysis span and repeats with its period (the sample step rounds the event). Without `anchor` it starts at the start of the analysis.
   If the event does not occur in the span (for example no eclipse), the sequence starts at the start of the span and the sequence's `checks` carry a warning (`sequence_anchor`).
 - The CLI and the GUI edit them with Ops: `SetSequence` (writes one named sequence in full; `fune sequence set <name> --segments "NOMINAL=76 min,MISSION=10 min" --anchor eclipse_exit --offset "5 min"`),
@@ -709,7 +719,8 @@ start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }   # op
   a `timing` warning is added to the case's `checks`. A fixed start that is outside the mode's own `when` also warns. `when`/`start` on a mode with no `max_duration` is a check warning (`mode.timing_unused`).
 - `fune mode timing <mode> --when sunlit --start eclipse_exit --offset "5 min"` (no flags removes it; `SetModeTiming`). Dimension and spelling are checked like other settings.
 
-Attitude laws are about the central body: `nadir_pointing` points `axis` at the central body (the generic meaning, whatever the body) and `inertial` fixes the attitude.
+Attitude laws are about the central body unless they name a body: `nadir_pointing` points `axis` at the central body (the generic meaning, whatever the body), `body_pointing` points `axis` at the body `target` (for example the Earth from a lunar orbit) and `inertial` fixes the attitude.
+The keys of `[law.<mode>]` are `law`, `target` (`body_pointing`), `axis`, `secondary` (`along_track` for `nadir_pointing`), `secondary_reference` (`sun`, `orbit_normal`, `velocity` or `body`), `secondary_target` (the body when the reference is `body`) and `orientation` (`inertial`); bodies use the names of the orbit's `central`. Without `secondary_reference` each law keeps its original reference (the orbit normal for `sun_pointing`, the velocity for `nadir_pointing` and `body_pointing`), so existing files do not change. Misplaced keys and a reference at the same body as the primary axis are `setting.law_key` warnings, and a missing `target` is a missing input. See `docs/analyses/aocs.md`.
 With the Sun as the central body, `sun_pointing` and `nadir_pointing` therefore point the same way (toward the Sun), and `nadir_body` of the thermal image's orbit data is the Sun direction as well.
 
 When an analysis case specifies a `mode`, that mode's `[law.<mode>]` is required, and the attitude law of a different mode is not substituted.
@@ -752,7 +763,7 @@ With the Sun as the central body (an interplanetary cruise) the albedo and the p
 Any written `albedo`, `planet_ir` and `preset` are not used (the preset values describe an Earth orbit), the solar flux is found from the Sun distance at each time
 (or a written `solar_flux` is used as it is, for a worst-case flux), and a fixed-orientation steady case (`Fixed`) needs `solar_flux` (there is no conventional distance). The values used appear in the output's `environment`
 (`albedo` 0, `planet_ir` 0, `solar_flux` null = from the distance). `thermal.steady` averages over one orbit (or is the steady state at the distance of a Sun-distance case, §1.1 "Heliocentric cruise"),
-and `thermal.transient` runs `orbits` orbits (one if not written). The orbit display frame (`orbit_plane`, below) has no Sun side in this case.
+and `thermal.transient` runs `orbits` orbits (the case's `orbits`, else `analysis.thermal.orbits`, else one). The orbit display frame (`orbit_plane`, below) has no Sun side in this case.
 
 #### Temperature ranges (three kinds) and verdicts
 
@@ -823,7 +834,7 @@ all go through it. Node names and part IDs share one namespace, so the rules are
 - A `[nodes]` key that equals the ID of a part that `[nodes]` does not list (and the part's own list is not that key) is a check error (`thermal.node_name_clash`): the part would be a node of the same name. Rename the key or list the part.
   (A key equal to the ID of a part that is listed in another node, or in the key's own list, is fine.)
 - A node needs a positive heat capacity. A part without `mass` (a required attribute of every component kind) is a missing input `<part>.mass`, exactly as for a listed part; a part without `specific_heat` uses the attribute's default;
-  `count` multiplies the capacity. A part of zero mass would be a node of zero capacity, which the analysis refuses as an input error naming the node. `fune check` reports it before any analysis runs, as the warning `thermal.zero_capacity` on the part (or on `analysis.thermal.nodes.<NODE>` when every part of a lumped node has zero mass), only when the design has `analysis/thermal.toml`; give the part a mass or list it in `[nodes]` with a part that has one. (`count = 0` is read as 1, so it never makes a node of zero capacity.)
+  `count` multiplies the capacity. A part of zero mass that is not listed in `[nodes]` would be a node of zero capacity, so it is **lumped into the node of the part it is mounted on**: the mount chain is followed to the first part whose node has a positive capacity, and the part joins that node (its outer surface, mount couplings and dissipation go with it, so the heat flows are those of the same dissipation written on the parent; its own heat capacity is zero, so the node capacity does not change). `fune check` names every such part as the note `thermal.massless_lumped`. A zero-mass part with no such mount ancestor stays a missing input `<part>.mass` of the thermal analyses, and `fune check` reports it before any analysis runs as the warning `thermal.zero_capacity` on the part (or on `analysis.thermal.nodes.<NODE>` when every part of a lumped node has zero mass), only when the design has `analysis/thermal.toml`; give the part a mass or list it in `[nodes]` with a part that has one. (`count = 0` is read as 1, so it never makes a node of zero capacity.)
   There is no separate notion of an organisational or purely logical part: groups and assemblies are not parts, and every part is a physical component with a mass. A launcher or dispenser is not a satellite part and is not a node.
 - Node names in `[conductive.*]`, `[radiative.*]`, `[heat_node]` and in the requirement check keys `range_high:<node>:<kind>`/`range_low:<node>:<kind>` are part IDs or `[nodes]` keys. Renaming a part that is a per-part node rewrites those names
   (couplings, `[heat_node]` values, check keys) and removing it is refused while a requirement check key names it. The analysis input marks per-part nodes with `per_part` (display only, so the GUI can tell "per part" from "lumped").
@@ -897,11 +908,11 @@ The output samples stay at the timeline's sample times; the integrator takes wha
   The values used and the cost are returned in the output's `integration`: `smooth_segments`, `accepted_steps`, `rejected_steps`, `rhs_evaluations` and `events` (the heater switchings that stopped an integration).
 - **Where the integration is split.** The right-hand side must be smooth inside one integration for the error control to work, so it is split at every sample time, at every change of the heat phase (mode), and at the eclipse boundaries
   (where the sunlit fraction leaves 1 or reaches 0; for the cylindrical shadow model the boundary is a jump, for the default conical model the penumbra begins and ends there with a kink).
-  The boundaries are located by bisection of the sunlit fraction (`sat_astro::timeline::TimelineEvaluator::shadow_edges`, tolerance 1 µs) between two samples. A short eclipse that begins and ends inside one sample interval is not found.
+  The timeline and season analysis share the geometric contact search. It refines contact brackets to 1 µs and adds samples for eclipses contained between base grid points.
 - **External heat between samples (implemented: continuous evaluation).** The heat absorbed on the outer surfaces is evaluated inside the right-hand side at the integrator's own times, from the orbit, the Sun, the attitude law and the shadow at that time
-  (`TimelineEvaluator::at`; Kepler and J2 are evaluated directly, a numerical propagator is integrated once on a grid of at most 1/100 of the period and interpolated with cubic Hermite polynomials, which agrees with a direct propagation within a metre).
-  At the sample times it equals the timeline's own value. So the incidence angle, the view factor of the central body and the eclipse entry and exit are resolved between samples, and the sample step only sets the output interval
-  (the old sample-and-hold evaluation held the value at the start of each sample interval). Segment ends are evaluated just inside the segment (5 µs), so a jump of the sunlit fraction is never read from the wrong side.
+  (`TimelineEvaluator::at`; Kepler and J2 are evaluated directly, a numerical propagator, including an element orbit with `propagator = "numerical"`, is integrated once on a grid of at most 1/100 of the period and interpolated with cubic Hermite polynomials, which agrees with a direct propagation within a metre).
+  The incidence angle, the central-body view factor and illumination are evaluated between reporting samples. The reporting grid includes extra times around eclipse contacts
+  (the old sample-and-hold evaluation held the value at the start of each sample interval). For cylindrical shadows, heat is evaluated just inside the segment ends (5 µs) to read the correct side of a jump.
   Other kinks of the input (for example a face turning away from the Sun, where its absorbed heat reaches 0 with a changed slope) are not located: the error control takes smaller steps there.
 - **Heater switching by event location.** While a heater is on, the margin `off_above − T` of its node is watched, and while it is off `T − on_below`; the smallest margin of the active heaters is the event function. When it reaches 0 inside a step, the crossing time is found by bisection
   (`sat_astro::math::bisect`) on the step's dense output, the segment stops there, the heater switches and the integration continues. The temperature at a switching equals the set point within `1e-5 K`, so the node no longer leaves the band by one sub-step of drift,
@@ -1112,11 +1123,19 @@ default_case = "hot_imaging"
 
 `stations` lists the ground stations to use, and each `[link.<name>]` is one link
 (`direction` = `down` or `up`, `part` = the transceiver part, `band` = the band under `conditions/ground/<ID>.toml` `[link.<band>]`, plus losses and `ebn0_required`).
+
+An optional `[band.<ID>]` table in `analysis/comm.toml` holds the band's `label` (text).
+Links and stations that use the same band ID share its name. A missing or blank label displays the ID.
+Set it with `fune set analysis.comm.band.<ID>.label "S band"` or edit it in the Communication Settings tab.
+`fune check` warns if a labeled band has no performance settings at any ground station (`ref.band`).
+
 The link budget is evaluated for every link × ground station pair whose station has that band.
 The required link margin is a criterion, so it is held by a requirement (§7.9): `verify.analysis = "comm.link_budget"` with an `at_least` constraint and
 `verify.check = "margin"` (every link and station), `"margin:<link>"` (that link at every station) or `"margin:<link>@<station>"` (one pair). The tightest one that covers a pair applies to that pair;
 with none, the analysis default (3 dB) applies. `comm.data_throughput` uses the tightest margin of its downlink's stations. `ebn0_required` stays a link setting: it follows from the modulation and the BER, a design value.
 
+- `data_rate` (optional, per link) is a positive data-rate quantity, for example `{ value = 64.0, unit = "kbit/s" }`.
+  When omitted, downlinks use the transceiver’s `data_rate_down` and uplinks use `data_rate_up`. `fune check` validates the unit, dimension and value.
 - `data_downlink` (optional) names the downlink whose rate counts toward the daily data volume (`comm.data_throughput`). If omitted, the first downlink by name is used.
   The other downlinks are not counted, and the analysis reports their names as a notice. `check` reports an error (`ref.link`) if the name is not a link and an error (`setting.link_direction`) if the link is not a downlink.
 - `usable_pass_fraction` (optional, 0 to 1) is the fraction of a pass available for data transmission. The analysis defaults to 1.
@@ -1143,7 +1162,7 @@ Examples: `fune set analysis.comm.usable_pass_fraction 0.8` and `fune set analys
 A link cannot be built one field at a time with `fune set`, because a link without `direction`, `part` and `band` does not load. Links have their own Ops (all through Ops, so no file needs to be written by hand):
 
 - `fune link add <name> --direction down|up --part <part> --band <band>` (Op `create_comm_link`; the GUI sends the typed text to `POST /ops/from_command` as `{ "command": "link_add", … }`)
-  writes `[link.<name>]` with just those three keys (creating `analysis/comm.toml` if needed); the rest is set with `fune set analysis.comm.link.<name>.<key> …`.
+  writes the required keys and accepts `--data-rate "64 kbit/s"` to include a rate (creating `analysis/comm.toml` if needed). Other fields are set with `fune set analysis.comm.link.<name>.<key> …`.
   The name follows the ID rules and must not collide with an existing link (a difference only in letter case collides). A missing part is refused by the final check (`ref.part`); a band that a listed station lacks is only a warning (`ref.band`).
 - `fune link rename <name> <new>` (Op `rename_comm_link`) renames the table and rewrites `data_downlink` and the `verify.check` of requirements that name the link
   (`margin:<link>`, `margin:<link>@<station>`, `pfd:<link>`, `pfd:<link>@<station>`). The key format is the analysis's and is defined once in the `sat-checkkey` crate, which both the analyses (building keys) and `Verification::{check_names, check_with_renamed}` (reading and rewriting the names in a key) use.
@@ -1156,14 +1175,17 @@ A link cannot be built one field at a time with `fune set`, because a link witho
 The distance used for the link depends on the central body of `conditions.orbit` (`central`). The result says which model was used (`distance_model`).
 
 - **`earth_orbit`** (Earth): the slant range from the station to the spacecraft. The link margin is judged at the longest distance (the station's `min_elevation`), and the shortest distance (zenith, equal to the altitude) is reported as `range_min`.
-- **`earth_to_body`** (Moon, a planet or the Sun): the distance from Earth to the spacecraft, `|r_body(t) − r_earth(t) + r_spacecraft(t)|`, with the body position from the ephemeris (`sat_astro::ephem`) and the spacecraft position from the orbit around the body.
+- **`station_to_body`** (Moon): the distance from the station to the spacecraft, from the same geometry as `comm.visibility` (the station on the rotating Earth, the geocentric position of the spacecraft from the Moon's ephemeris and the orbit around the Moon).
+  Only the samples at which the spacecraft is visible count: the elevation is at or above the station's `min_elevation`, and the line of sight does not pass through the Moon (the same level as a pass). The margin is judged at the maximum of those distances, `range_min` is the minimum, and the epochs of both are reported. The span and the step are those of `earth_to_body` below, with the epoch of the orbit as the start.
+  A station that never sees the spacecraft in the span has no such distance, and its link falls back to `earth_to_body` (the field `distance_model` shows it). This model needs the position of the station, so the projection hands it over only for orbits about another body.
+- **`earth_to_body`** (a planet or the Sun, an orbit with no altitude, and the Moon when no station sees the spacecraft): the distance from Earth to the spacecraft, `|r_body(t) − r_earth(t) + r_spacecraft(t)|`, with the body position from the ephemeris (`sat_astro::ephem`) and the spacecraft position from the orbit around the body.
   It is evaluated over the mission duration (the requirement with `input = "mission_duration"`; one year when there is none; a planet's synodic period can be longer, so write the duration for Mars and beyond), or over the whole span of a one-off orbit (`transfer`, `state`), of the phase's orbit in effect for the case.
   The analysis case's `epoch` does not change it: the range is a worst case over the whole span. The extremes are the sample extremes at the usual step (`max(30 s, span / 200)`), so the margin is evaluated at a distance up to about 2·10⁻⁴ (relative) short of the true maximum for a heliocentric cruise (`orbit.geometry` reports the refined extremes).
   An orbit given by a state vector has no altitude, so a link about another body does not need one (`LinkBudgetLink.altitude` is optional; an Earth-orbit link without an altitude is an input error). Before, such a design reported "No links".
-  The margin is judged at the **maximum** distance (`slant_range`); `range_min`, `range_min_epoch` and `range_max_epoch` report the minimum and the epochs of the extremes. Approximation: the distance is measured to Earth's centre, not to the station (an error of up to Earth's radius, about 1.7 % at the Moon and 0.01 % or less beyond Mars; the elevation, see below, uses the real station position).
+  The margin is judged at the **maximum** distance (`slant_range`); `range_min`, `range_min_epoch` and `range_max_epoch` report the minimum and the epochs of the extremes. Approximation: this distance is measured to Earth's centre, not to the station (an error of up to Earth's radius, 0.01 % or less beyond Mars; for the Moon the `station_to_body` model above replaces it, and the difference was up to 1.7 % of the distance, 0.15 dB in the free-space loss).
 - `light_time` is the one-way light time at the maximum distance. Atmospheric and rain losses are the link's `atmospheric_loss` as before.
 
-**Deep-space links.** For `earth_to_body` the result also shows the other end of the range, so that the worst and the best case are both visible
+**Deep-space links.** For `station_to_body` and `earth_to_body` the result also shows the other end of the range, so that the worst and the best case are both visible
 (the keys are absent for an `earth_orbit` link, whose output is unchanged). Everything uses the one link equation; only the distance changes:
 
 - `margin_db_at_range_min` is the link margin at the **minimum** distance (the best case; the verdict stays on `margin_db` at the maximum). It is higher than `margin_db` by `20·log10(range_max / range_min)`.
@@ -1175,8 +1197,7 @@ The distance used for the link depends on the central body of `conditions.orbit`
 
 `comm.visibility` and `comm.data_throughput` find passes from the real geocentric position of a spacecraft around another body (a daily pass of the Earth's rotation, above the station's `min_elevation`).
 The central body occults the spacecraft: while the line from the station to the spacecraft passes through the sphere of the body (equatorial radius), the spacecraft is not visible and the pass is cut (so a Moon or Mars orbiter has several passes a day).
-The occultation by Earth's own horizon is the elevation; atmospheric refraction and the bodies' oblateness are not modelled. `comm.data_throughput` judges the link closure at the maximum Earth distance within its one-day window (the link closes down to the horizon or never), not per elevation.
-The mission-wide worst distance is the link budget's job.
+The occultation by Earth's own horizon is the elevation; atmospheric refraction and the bodies' oblateness are not modelled. For a lunar orbit, `comm.data_throughput` evaluates closure at the same mission-span range as the link budget for that downlink and station, including its Earth-centre fallback. For other time-sampled distances, throughput uses the maximum Earth distance within its pass-search window. A station with sufficient margin keeps its visible passes.
 
 #### Power flux density at the ground (PFD)
 
@@ -1199,7 +1220,7 @@ The demo's `R_PFD` holds a fictional limit of −135 dB for `s_down` to show the
 
 #### Ground stations described by G/T
 
-A downlink band that writes `g_over_t` (dB/K, written in `dB`) does not need `antenna_gain` or `noise_temperature`: the given G/T is used (`g_over_t_given` in the result). Without `g_over_t` both are required.
+A downlink band that writes `g_over_t` (dB/K; the unit is written `dB/K`, and a file that says `dB` is read the same) does not need `antenna_gain` or `noise_temperature`: the given G/T is used (`g_over_t_given` in the result). Without `g_over_t` both are required.
 An uplink needs the station's `antenna_gain` and `tx_power`; a station given as an EIRP alone can be written as `tx_power` = the EIRP and `antenna_gain = 0 dBi`. A catalog of ground stations is not provided.
 
 ### 5.5 Reverse-computed power sizing (`power.sizing`)
@@ -1293,6 +1314,7 @@ Overrides are in `[sizing]` of `analysis/power.toml`. All are optional, and the 
 The solar flux is found from `illumination::solar_flux_w_m2` with `sun_distance` (the flux formula exists only there) and is used in both the SMAD and the time-series reverse computations
 (at 2 AU it is 1/4, and the required area is 4 times). When a part's `packing_factor` and `eol_factor` are omitted they are 1, as in the existing generation model.
 No sizing-specific defaults are provided for DoD, cell efficiency, area or battery capacity.
+Ratios between 0 and 1 (the efficiencies and the factors above) are still written as decimals such as `0.8`; the analysis holds them as `Fraction`, so tables and verdict texts show them as percentages (`80.0 %`) and `used` in the JSON output stays the number `0.8`.
 
 ```toml
 # analysis/power.toml (the DoD limit is the requirement verified by power.energy_balance / dod, not a key here)
@@ -1314,12 +1336,14 @@ and a part whose kind is (or extends) one of them is an error (`part.launch_kind
 | `payload_mass_by_c3` | Mass (curve over C3, `SpecificEnergy`) | kg, g | the mass the launcher can inject as a function of the departure C3 (below) |
 | `launch_envelope` | Length (vector) | mm, m | the allowed stowed box along the body axes x, y, z (z is the launch axis) |
 | `launch_load_axial`, `launch_load_lateral` | Acceleration | g0, m/s^2 | quasi-static load factors |
+| `launch_allowable_axial`, `launch_allowable_lateral`, `launch_ultimate_axial`, `launch_ultimate_lateral` | Force | N | Yield and ultimate force allowables for the whole launch interface |
+| `launch_allowable_moment`, `launch_ultimate_moment` | Torque | N·m | Bending allowables for the whole launch interface |
 | `min_frequency_axial`, `min_frequency_lateral` | Frequency | Hz | minimum first natural frequencies |
 | `max_tip_off_rate` | AngularVelocity | deg/s, rad/s | maximum angular rate at separation (stored; no analysis reads it yet) |
 | `launch_constraint` | enumeration | `base_fixed`, `rails`, `tabs`, `fixed`, `free` | how the interface supports the satellite for `structure.modal_fem` (§5.10) |
 | `launch_constraint_face` | enumeration | `+x`, `-x`, `+y`, `-y`, `+z`, `-z` | the face of the body box that `base_fixed`, `tabs` and `fixed` constrain (`-z` is the launcher side of the launch axis) |
 
-The design selects them in `conditions/launch.toml` with the same reference form as a part's `catalog` (`<catalog>/<id>`, read by `split_catalog_ref`):
+The design selects them in `conditions/launch.toml` with the same reference form as a part's `catalog` (`<catalog>/<id>`, read by `fune_model::design::CatalogRef`):
 
 ```toml
 launcher   = "local/lv_alpha"        # item of kind `launcher`
@@ -1531,7 +1555,7 @@ with each mode's effective mass fraction per axis and class (rigid, axial, later
 It is an order-of-magnitude and trend tool, not a detailed model. How the model is built from the design (`fune_projection::structure::modal_fem`):
 
 - **Panels.** Every part of role `panel` is a rectangular mid-surface: its box centre is the centre, the thinnest box extent is the normal, the other two extents are the sides, `thickness` and the material (`analysis/structure.toml`, read by the same code as `structure.modal_estimate`) give the stiffness.
-  A panel whose box follows the body axes (a multiple of 90°) is meshed on the common grid. **A panel whose box is turned by any other rotation is modelled too** (see *Skewed panels* below). Joints are found from sizes and positions with a tolerance (default 1 mm, `joint_tolerance`) and listed in `joints`.
+  A panel whose box follows the body axes (a multiple of 90°) is meshed on the common grid. **A panel whose box is turned by any other rotation is modelled too** (see *Skewed panels* below). Joints are found from sizes and positions with a tolerance (`joint_tolerance`) and listed in `joints`. When it is not written, the tolerance is the larger of 1 mm and half the thickest panel thickness + 0.5 mm, so that thick plates butted together (edges half a thickness from the neighbour's mid-surface) are joined; a written value is used as it is. A panel that shares no node with any other panel or frame member is reported in the `checks` of the result.
   If a panel has a `mass`, the mass matrix uses it (a lightened panel) while the stiffness still comes from density and thickness; otherwise the mass is density × thickness × area.
 - **Frame.** Parts of role `structure` are read by `fune_projection::structure::modal_fem::frame`. **Without** the optional attributes `member_width` (outer side of a square section, mm) and `member_wall` (wall thickness, mm; no wall means a solid bar) the frame adds **mass only**, spread over the whole model in proportion to the area each node carries (it is "frame stiffness not modelled": no `frames` entry appears in the output, and the frequencies tend to be on the **low** side).
   **With `member_width`** the frame also needs its `size` (the box; its sides must follow the body axes) and a `material`, and it becomes **beam members along the 12 edges of its box** (the rails and end-frame members of a CubeSat-like structure):
@@ -1562,7 +1586,7 @@ It is an order-of-magnitude and trend tool, not a detailed model. How the model 
   ```toml
   [modal]
   mesh_size       = { value = 20.0, unit = "mm" }   # element size; default min(shortest panel edge / 4, 25 mm)
-  joint_tolerance = { value = 1.0, unit = "mm" }    # edges and planes closer than this are the same; default 1 mm
+  joint_tolerance = { value = 1.0, unit = "mm" }    # edges and planes closer than this are the same; default max(1 mm, half the thickest panel + 0.5 mm)
   [modal.tie]
   OBC = "PANEL_MZ"                                    # part -> panel; overrides the mount chain and the nearest panel
   ```
@@ -1635,6 +1659,8 @@ parts/
   `fune part place <ROOT> --root --position … --rotation …` (or the GUI's placement fields with no mount target) writes the root's `[pose]`; the same command with `--root` also un-mounts a mounted part, so un-mounting and giving the body pose are one command.
   Placing in vehicle coordinates (`--body-pos`, `POST /parts/{id}/place_body`, the 3-D drag) goes through the same inverse for a root, where the mount frame is the body frame itself, so the requested pose is written as the root's `[pose]` unchanged.
   *Change in behaviour:* a root's `[pose]` used to be ignored; a design that has one written now has it applied (numbers change). Designs whose roots have no `[pose]` are byte-identical in files and numbers.
+- **Mount load data** is optional on the carried part in `[mount.load]`. `fastener_count` is a positive integer. `allowable_shear`, `allowable_tension`, `ultimate_shear` and `ultimate_tension` are forces per fastener. `allowable_moment` and `ultimate_moment` are whole-connection bending moments. Each allowable is a positive quantity with units. `allowable_*` represents yield and `ultimate_*` represents ultimate load. Pose edits preserve the load data when the mount target and point stay the same. A different target or point starts a new connection and clears those values.
+- **Joint of a part** (`[joint]`, §7.12). A part may carry one optional one-axis joint: a rotation about an axis whose angle is given by a law (follow the Sun, or a fixed angle) at each time, on top of the pose in effect (the written `[pose]` or a configuration's). The power analyses use its angle (solar incidence and shadows between parts), the thermal analyses use it for the external heat (direct solar, albedo, planetary infrared and the direct-solar shadows between parts), the mass properties report the envelope over its range, and the attitude analyses (slew time, reaction wheel unloading frequency) take the worst case from it; everything else keeps the written pose.
 
 ```
 my-sat-design/
@@ -1675,7 +1701,7 @@ TRX    = { state = "rx", duty = { tx = 0.1 } }
 - `state` is chosen from the equipment states defined by the catalog (kind). Power values live on the catalog side and are not written here.
 - `duty = { tx = 0.1 }` means "10% of the orbit in tx, the rest in the base state (rx)".
 - A mode's power consumption is derived as the sum of "each part's power per state × time fraction". In the GUI it is edited in a "part × mode" table.
-- A part not written in the table is not treated as 0 W; an "unspecified" warning is issued instead.
+- A part not written in the table is not treated as 0 W; an "unspecified" warning is issued instead, with the command that sets it. `fune mode add <ID>` writes an empty table (every part unspecified) unless you ask: `--from <MODE>` copies a table, and `--fill <STATE>` gives every part whose kind has that state (usually `off`) that state, so a default is never assumed silently.
 
 Part redundancy and a mode's active count are written as follows.
 
@@ -1878,18 +1904,20 @@ arrival   = "2029-09-25T00:00:00Z"
 - `[transfer]` (`departure` and `arrival`, both required) makes the ΔV between the bodies come from Lambert's problem between the positions of the two bodies on those dates
   (`sat_astro::transfer::dated_transfer`; zero revolutions, prograde about the ecliptic north) instead of the Hohmann estimate. Without `[transfer]` the Hohmann-based calculation above runs unchanged.
   It is the same maneuver entity and `method` (`impulsive` or `finite_burn`; `low_thrust` and `propagated` are `check` errors) and needs `target.body`.
-  Scope: two different bodies that orbit the same parent (planet ⇄ planet), as the departure body is the central body of the orbit before this maneuver.
-  Earth ⇄ Moon with dates is not supported (`maneuver.transfer_bodies`). The departure burn is at the periapsis of the parking orbit (the orbit before this maneuver) and the capture burn at the periapsis of the target orbit,
+  Scope: two different bodies that orbit the same parent (planet ⇄ planet), or a body and its own moon (Earth ⇄ Moon), as the departure body is the central body of the orbit before this maneuver.
+  A parent ⇄ child transfer is one conic about the parent that starts on the parking orbit periapsis (or ends at the arrival periapsis) and reaches the moon's real position on its date
+  (`sat_astro::transfer::dated_parent_child_transfer`), not a Lambert arc. It is a patched conic aimed at the moon's centre: no sphere-of-influence passage, no third-body perturbation, a coplanar departure in the moon's orbit plane.
+  A time of flight longer than the half period of the minimum-energy ellipse (arrival after apoapsis) is an error, and `[[transfer.flybys]]` is rejected for it. `propulsion.transfer_check`, the `transfer` orbit source and `propulsion.launch_window` do not take such a transfer. The departure burn is at the periapsis of the parking orbit (the orbit before this maneuver) and the capture burn at the periapsis of the target orbit,
   as for the Hohmann estimate; the sphere of influence is a point. The planes are not changed: the result carries a warning when the declination of the departure asymptote exceeds the parking orbit inclination.
   The date strings use the same form as `conditions.orbit.epoch`; UTC, TT and TDB are not distinguished (the leap seconds and the UTC/TT difference are ignored, which is within the precision of concept design).
   - Checks (all errors unless noted): both dates present (`maneuver.transfer_dates`), a target body (`maneuver.transfer_body`), `propagated` not used (`maneuver.transfer_method`; by model);
     dates parse (`maneuver.transfer_epoch`), inside the ephemeris range (`maneuver.transfer_ephemeris`; 1800 to 2050, wider when DE440 is installed), arrival after departure (`maneuver.transfer_order`),
-    and sibling bodies (`maneuver.transfer_bodies`; by `fune_projection::maneuver_dates`, which has the ephemeris, and appended to `fune check` by `fune_service::workspace::Snapshot::of`).
+    and sibling bodies or a body and its own moon (`maneuver.transfer_bodies`; by `fune_projection::maneuver_dates`, which has the ephemeris, and appended to `fune check` by `fune_service::workspace::Snapshot::of`).
   - Maneuvers otherwise carry no dates; a maneuver starts when the previous one ends, counted from the first orbit's epoch (below). When that time is later than `departure`, `propulsion.maneuvers` and
     `propulsion.dv_budget` carry a warning (`dated_transfer_timing`); the date is not moved. A second warning, `dated_transfer_plane`, is for the departure declination above the parking inclination.
   - Body positions come from DE440 when it is installed (`fune data`) and from the analytic elements (VSOP87A, Standish) otherwise, so the ΔV can differ slightly; the result's `ephemeris` says which was used
     (`de440` only when both dates were served by DE440). The result (`dated_transfer` of `propulsion.maneuvers`, `dated_transfers` of `propulsion.dv_budget`) has the time of flight, the characteristic energy C3,
-    the departure and arrival excess speeds, and the departure asymptote declination; the burns carry `v_inf` as for the Hohmann estimate, and the note is `dated_lambert` instead of `patched_conic`.
+    the departure and arrival excess speeds, and the departure asymptote declination (for Earth to Moon, the Moon's declination on the arrival date); the burns carry `v_inf` as for the Hohmann estimate, and the note is `dated_lambert` instead of `patched_conic`.
   - Edit with `fune maneuver add|set ... --body mars --depart 2028-12-10T00:00:00Z --arrive 2029-09-25T00:00:00Z` (both or neither; `set` rewrites the whole maneuver, so leaving them out removes `[transfer]`).
   - **`departure_by`** (optional; `spacecraft` when not written, or `launcher`; flag `--departure-by`, which needs the two dates; the GUI maneuver dialog has it next to the dates).
     With `launcher`, the launcher injects the spacecraft onto the departure asymptote, so the departure burn is not the spacecraft's: `sat_analysis::propulsion::plan` leaves it out of the burn list
@@ -1975,6 +2003,10 @@ arrival   = "2029-09-25T00:00:00Z"
   "When and in which orbit" for this order is given by `propulsion.orbit_history`. When there is a numerically propagated maneuver, `orbit.eclipse_season`
   (and `power.sizing`, which uses it) looks up the orbit for each sample day from this history (if there is none, the first orbit is kept).
 - `propulsion.mass_properties` gives mass and center of mass with propellant loaded (beginning of life) and after use (end of life) (the propellant is a point mass at each tank part's center of mass, each tank with its own amount, see below).
+- **A written propellant load.** A `propellant_tank` part may carry the optional scalar attribute `propellant_mass` (a mass; `fune set XE_TANK.propellant_mass "112 g"`, `POST /ops/from_text`; no new Op). Without it, nothing changes: the load of the tank is what the maneuver sequence needs (back-computed from the delta-v with the margin and the residual fraction).
+  With it on any tank, the maneuver sequence starts from the dry mass plus the written loads, and each maneuver draws its propellant from the tanks, so `propulsion.propellant` reports what is used and left per tank and per maneuver (`load_basis`, `fill_ratio`, `used_propellant`, `remaining_propellant`, `residual_propellant`, `usable_surplus`, `surplus_delta_v`, `maneuver_draws`).
+  A tank that has no `propellant_mass` counts as empty then (write `0 kg` for an empty tank): `propulsion.propellant` reports the violation `load_unwritten` for a tank that needs propellant. The written load above the capacity (`tank_volume` × `propellant_density`) is a violation of `tank_volume`, and a load the sequence exhausts is the violation `propellant_exhausted`.
+  `loaded_propellant`, `wet_mass`, the mass budget's propellant row, the launch fit and `propulsion.mass_properties` all use the written load. Details: [propulsion analyses](analyses/propulsion.md).
 - **Which tank a thruster draws from.** A thruster part (role `propulsion_thruster`, or the AOCS `thruster` used as an RCS) may name the tank part it draws propellant from with the optional text attribute `tank`
   (`fune set MAIN_ENGINE.tank MAIN_TANK`, `POST /ops/from_text`; the value is a part with the role `propellant_tank`, e.g. `[attr.tank] value = "MAIN_TANK"`). A renamed tank is rewritten in `tank`, and a tank that is still named cannot be deleted
   (`ref.part`). Not writing `tank` keeps the results exactly as before: the propellant of the thrusters of one propellant (the `propellant` names, §7.7) is shared among that propellant's tanks by volume, and the RCS propellant of
@@ -2236,7 +2268,30 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
   The stowed extent (all 36 boxes with a size): x from -56.5 (`SS_MX`) to 60.2 (`SAP_PY`) = 116.7 mm against the dispenser's 125 mm (margin 7.1 %); y from -119.5 (`SS_MY`) to 119.5 (`SS_PY`) = 239.0 mm against 245 mm (2.5 %); z from -185 (`EPT`) to 184 (`PANEL_PZ`) = 369 mm against 380 mm (3.0 %).
   `LEOP` selects `STOWED` (cases on that phase are judged stowed), and so does the launch selection (`conditions/launch.toml`, `configuration = "STOWED"`), so `structure.launch_fit` measures the stowed assembly.
 - The phase dialog on the Phases page sets the phase's `configuration` (a select of the existing configurations; blank means the base placement).
-- A GUI control for the launch selection is a later stage of #374.
+- The GUI sets and clears the launch selection in the "Conditions" table of the Settings page, with a select of the existing configurations (the API returns them as the setting's `choices`, as for `conditions.orbit.source`). The key is listed even when it is not written. The empty choice is "Not set", which means the base placement. Choosing one sends the Op of `fune set conditions.launch.configuration <ID>`, and the empty choice sends the Op of `fune setting unset conditions.launch.configuration`, so the files are the same as those the CLI writes. A saved ID that is not in the design stays in the select marked "not in the design", and choosing another entry fixes it.
+
+### 7.12 [joint]: a part that moves during operation
+
+A part may move relative to the spacecraft body while it operates. The main case is a solar array paddle on a drive mechanism: the body keeps its attitude law (nadir pointing, say) while the paddle turns about a drive axis to follow the Sun. The general form is **one optional one-axis joint on a part, with a law that gives its angle at each time**. Two axes are two jointed parts chained through the mount chain (there is no second type). A configuration (§7.11) replaces a pose; a joint is a time-varying rotation on top of the pose in effect.
+
+```toml
+# parts/SAP_PY.toml (after [pose]; keys are written in this order)
+[joint]
+axis  = { x = 0.0, y = 1.0, z = 0.0 }                   # rotation axis in the part's own frame, through the origin of the part's pose
+law   = "sun_tracking"                                  # sun_tracking / fixed
+track = { x = 1.0, y = 0.0, z = 0.0 }                   # the part-frame direction to turn toward the Sun (sun_tracking)
+angle = { value = 0.0, unit = "deg" }                   # the fixed angle (fixed; sun_tracking does not use it)
+range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits (the form of a range value)
+```
+
+- **Angle convention.** The joint angle θ is a right-handed rotation about `axis` (a direction in the part's own frame; its length does not matter). θ = 0 is the pose in effect: the written `[pose]`, or the pose a configuration puts in its place (a configuration does not change the joint; the joint rotates whichever pose is in effect). Children mounted on the part follow through the mount chain, so the cells of the demo's paddle (separate parts mounted on `SAP_PY`) turn with it.
+- **`sun_tracking`.** θ(t) brings `R(axis, θ)·track` closest to the body-frame Sun direction `s(t)`. With the unit axis `a`, project both onto the plane perpendicular to the axis, `t⊥ = t − (t·a)a` and `s⊥ = s − (s·a)a`, and take `θ = atan2( a·(t⊥ × s⊥), t⊥·s⊥ )`. What is left is the part of the Sun that lies along the axis: the incidence angle on a surface whose normal is `track` is the Sun's angle out of the plane of rotation. If the Sun is along the axis (a projection shorter than 1e-9 of a unit vector) the angle is undefined: the angle of the previous sample is held (the first sample holds 0, inside the range). With `range`, the angle is the one inside `[min, max]` nearest to the ideal one, measured with wrap-around (an equivalent angle a full turn away is accepted; otherwise the nearer end, `min` on a tie). The angle follows the geometry during eclipse too.
+- **`fixed`.** θ = `angle` (default 0).
+- **Checks** (`fune check`): `joint.axis_zero` (zero axis), `joint.track_missing` (a `sun_tracking` joint without `track`), `joint.track_zero`, `joint.track_parallel` (`track` parallel to the axis: turning about the axis cannot move it), `joint.direction` (an axis or `track` with a unit or frame), `joint.range` (`min >= max`), `joint.angle_range` (a fixed angle outside the range), `joint.unused` (a warning: `track` with `fixed`, `angle` with `sun_tracking`), `unit.dimension` / `unit.parse` (the angle and the range are in angle units), and unknown keys are read errors. Every part with a joint also gets the **information `joint.scope`**: how power, thermal, mass properties and the attitude analyses use the joint (below).
+- **What uses it today.** The power analyses: every solar panel's normal at each sample is `R(axis, θ(t))·normal`, in `power.solar_sunlit`, `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` For shadows, the joint rotates the attached boxes and receiving faces about the axis through the part origin (`docs/analyses/power.md`). **The mass properties** (`structure.mass_properties`, `propulsion.mass_properties`) keep the written pose as their result and add, for each joint with a mass on it, the envelope of the centre of mass and the principal moments over the joint's range (`range`; a full turn without one; a `fixed` joint is not swept), with the part and everything mounted on it turned about the axis through the part origin (`docs/analyses/structure.md`). **The attitude analyses take the worst case from that envelope** (`aocs.slew_time`: the largest moment about each body axis; the gravity-gradient torque: the tensor at the largest difference of principal moments; the aerodynamic, solar-pressure and thrust-error arms: the centre of mass in the range that gives the largest torque), say which joint, angle and value they used in an information check, and use the per-joint envelopes independently (`docs/analyses/aocs.md`). **The thermal analyses** (`thermal.steady`, `thermal.transient`, the orbit heat series) turn the normal of every external surface of the part and of everything mounted on it to the joint angle in effect at each sample, for direct solar, albedo and planetary infrared, and, when part shadows are on, rotate the boxes and receiving faces for the direct-solar shadows (`docs/analyses/thermal.md`). **Everything else keeps the written pose**: thermal covered and facing faces, internal view factors, enclosure radiation, conduction and the thermal image, RCS unloading, cone clearance, interference, the headline mass properties and the 3-D view. The power and thermal results say so (the check `joint_pose`). A design with no `[joint]` is unchanged in files and numbers.
+- **Several joints on one chain.** A solar panel part uses the joint found on itself or on an ancestor in its mount chain. If more than one joint lies on the chain of a solar surface, this stage does not compute it: the power projection reports a missing input that names the panel and the joints, and never uses one of them silently. The thermal analyses compose the rotations from parent to child along the mount chain.
+- **Resolution.** `ResolvedPart.joint` carries the part's own joint in SI (`axis` and `track` as written, the angle and the range in rad). The projection expresses the axis and `track` in the body frame of the configuration in effect (`fune_projection::pose::to_body`, as for any direction).
+- **Reading and editing.** `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` replaces the joint as a whole; `fune part joint <PART> --rm` removes it. The range is written like a range value (`min .. max unit`). The Op is `SetJoint` (`POST /ops`), and the same typed text goes through `POST /ops/from_command` (`part_joint`); both produce the same file. The component page of the GUI has a Joint section with Add, Edit and Remove that sends exactly this text. `fune part show` and `PartRow.joint` show the joint. Undo and redo work as for any edit. The section is written after `[pose]` and before `[mount_points.*]`; `fune fmt` keeps this form.
 
 ## 8. Allocations and margin policy (budget/)
 
@@ -2308,7 +2363,7 @@ The basic rule for Derived is "do not save". Output destinations differ by purpo
 | Output | Location | Tracked in git | Purpose | Status |
 |---|---|---|---|---|
 | Things that can be computed immediately, such as budgets and mass properties | none (in memory) | — | GUI and CLI display. Recomputed every time | implemented |
-| The edit history for undo and redo | `.fune/history.json` | no | `fune history`, `fune undo` and `fune redo` (the files each edit changed, before and after) | implemented |
+| The edit history for undo and redo | `.fune/history.jsonl` | no | `fune history`, `fune undo` and `fune redo` (the files each edit changed, before and after) | implemented |
 | Tables and figures for a design report | `exports/report/` (`fune report export`, [report.md](report.md)) | your choice | files you include from your own Typst document. `exports/` is not read as design data | implemented |
 | Run results of analyses and SIM | `.fune/runs/<analysis>/<case>/<fingerprint>/` | no | cache, and manual re-runs | planned (nothing writes it yet) |
 | Results to keep | `results/<name>/` | yes | only those chosen with `fune results pin`. Shown at reviews and design reviews | planned (no `fune results` command yet; `results/` is already skipped when the design is read) |
@@ -2476,6 +2531,14 @@ The key that points to a line is `net:start terminal>end terminal`. A terminal i
 The key is determined only by the nets and terminals and contains neither the order of the automatic layout nor coordinates, so it points to the same line even after reordering.
 For terminals of a card that groups items of the same kind, the name of the part with the smallest ID among the grouped parts is used.
 
+A diagram follows the parts and nets it names (the reference index; the key format has one home, `fune_model::design::ViewEdgeKey`).
+**Renaming** a part or a net rewrites every key in the view files that contains the old ID: the `[nodes]` key and the keys in `[edge]` (the `part.port` ends of a part,
+the nets and the `(net)` junction ends of a net; the nets of a bundled line are put back in ID order), so a renamed card keeps its position and its hand-drawn routes.
+**Deleting** a part or a net removes its `[nodes]` entry and every `[edge]` line that passes through it (a bundled line that includes a deleted net goes too),
+without refusing, because the layout is derived presentation: `fune check` shows no `view.unknown_node` afterwards. The pruned keys are listed in the plan's `removed`
+(`POST /ops` with `dry_run`, `fune … --dry-run`), and undo restores the view file byte for byte. An emptied `[nodes]` or `[edge]` table is dropped and the file itself stays.
+A key that does not have the form above is not read and is left as it is.
+
 Saved positions and routes take priority over the automatic layout. `SetViewEdge` / `UnsetViewEdge` write and delete a single route, and
 `ResetView` deletes both `[nodes]` and `[edge]` for that diagram. The CLI commands are
 `fune view edge-set electrical <key> --points "x,y x,y …" [--source-side …] [--target-side …] [--source-offset …] [--target-offset …]`,
@@ -2593,7 +2656,7 @@ my-sat-design/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
-└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.json), the write lock
+└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the write lock
 ```
 
 ### 11.1 Subdirectories of the catalog and of sources

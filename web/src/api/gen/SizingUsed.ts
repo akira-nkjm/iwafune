@@ -10,7 +10,11 @@ export type SizingUsed = { sunlit_efficiency: number, eclipse_efficiency: number
 /**
  * `lifetime_years` をどこから取ったか
  */
-lifetime_source: SizingLifetimeSource, life_factor: number, dod_max: number, battery_strings: number, sun_distance: number, 
+lifetime_source: SizingLifetimeSource, 
+/**
+ * 経年劣化の係数 `(1 − 年あたりの劣化率)^寿命`（劣化率は 0〜1 を検査済みで寿命は正なので 0〜1 に収まる）
+ */
+life_factor: number, dod_max: number, battery_strings: number, sun_distance: number, 
 /**
  * `sun_distance` の出どころ。設定と中心天体の慣例値（従来の出どころ）は書き出さず、期間の最大のときだけ書き出す
  */

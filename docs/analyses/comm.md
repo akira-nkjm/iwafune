@@ -13,7 +13,7 @@ These analyses answer three questions about the radio link and the data it carri
 
 **Orbit.** All three comm analyses read the orbit in `conditions/orbit.toml`, or the orbit of the phase that applies to the case. Spacecraft states are propagated in an inertial frame. For a ground station they are translated to Earth-centred coordinates (for a spacecraft around the Moon or a planet, the position of that body is added) and rotated into the Earth-fixed frame.
 
-**Case.** An explicit case can select a phase orbit. `comm.visibility` and `comm.data_throughput` also read the case `epoch` (the start of the search window) and the case `beta`. For an orbit given by elements, `beta` replaces the right ascension of the ascending node. `comm.link_budget` uses the phase orbit but ignores the case epoch and `beta`. Its Earth-distance window always starts at the epoch of the orbit, because the margin is a worst case over the whole span.
+**Case.** An explicit case can select a phase orbit. `comm.visibility` and `comm.data_throughput` also read the case `epoch` (the start of the search window) and the case `beta`. For an orbit given by elements, `beta` replaces the right ascension of the ascending node. `comm.link_budget` uses the phase orbit but ignores the case epoch and `beta`. The link budget and the lunar throughput closure measure range from the epoch of the orbit over the mission span. The case epoch and `beta` still apply to the throughput pass search.
 
 **Stations.** Ground stations are chosen by `analysis.comm.stations`. An empty or absent list selects every station in `conditions/ground/`. A station is described by geodetic latitude, longitude, altitude (default 0 m above the reference ellipsoid) and a minimum elevation, the mask (default 0 rad).
 
@@ -38,7 +38,7 @@ For each link and ground station, how much $E_b/N_0$ margin is left at the farth
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Frequency, bit rate | $f,R$ | Hz, bit/s | Transceiver `frequency_*`, `data_rate_*` | required |
+| Frequency, bit rate | $f,R$ | Hz, bit/s | Frequency from transceiver `frequency_*`. Rate from `link.data_rate` | Rate defaults to transceiver `data_rate_down` or `data_rate_up` by direction |
 | Transmit power | $P_\mathrm{tx}$ | W | Downlink: transceiver `tx_power`. Uplink: `band.tx_power` | required |
 | Antenna gain | $G_\mathrm{tx},G_\mathrm{rx}$ | dBi | Spacecraft: `antenna_gain`. Ground: `band.antenna_gain` | required |
 | Feed loss | $L_\mathrm{tx},L_\mathrm{rx}$ | dB | `link.line_loss`, `band.line_loss` | 0 |
@@ -56,7 +56,7 @@ For each link and ground station, how much $E_b/N_0$ margin is left at the farth
 
 This is the standard link equation (Friis, 1946). The losses are fixed values that the design supplies, and the analysis does not compute them.
 
-**Distance.** For an Earth orbit, the slant range at elevation $e$ is used. The farthest distance is at the mask elevation, and the nearest is at zenith ($d=h$). For orbits around the Moon or a planet, the Earth-centre-to-spacecraft distance is sampled over the span, and its maximum and minimum are used.
+**Distance.** For an Earth orbit, the slant range at elevation $e$ is used. The farthest distance is at the mask elevation, and the nearest is at zenith ($d=h$). For an orbit around the Moon, the station-to-spacecraft distance is sampled over the span, only at the samples where the spacecraft is visible from the station (elevation at or above the mask, and the line of sight not blocked by the Moon, as in `comm.visibility`), and its maximum and minimum are used. The span is the mission duration, one year if there is none, and the step is that of the Earth-centre distance below. A station that never sees the spacecraft in the span has no contact, so its link uses the Earth-centre distance instead (the result's `distance_model` says which). For an orbit around a planet or the Sun, and for an orbit with no altitude (state vector, libration), the Earth-centre-to-spacecraft distance is sampled over the span, and its maximum and minimum are used.
 
 ```math
 d(e)=\sqrt{(R_\mathrm{b}+h)^2-R_\mathrm{b}^2\cos^2 e}-R_\mathrm{b}\sin e,\qquad h=a-R_\mathrm{b}
@@ -95,6 +95,7 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 | Output | Unit | Meaning |
 |---|---|---|
 | `slant_range`, `range_min` | m | Farthest and nearest distance |
+| `distance_model` | — | `earth_orbit` (slant range), `station_to_body` (lunar orbit, distance from the station while visible) or `earth_to_body` (Earth centre) |
 | `eirp_dbw`, `fspl_db`, `extra_loss_db`, `g_over_t_dbk` | dBW, dB, dB, dB/K | $I$, $L_\mathrm{fs}$, $L_\mathrm{extra}$, $\Gamma$ |
 | `c_over_n0_dbhz`, `eb_n0_db`, `margin_db` | dBHz, dB, dB | $N$, $Q$, $M$ |
 | `max_data_rate`, `light_time` | bit/s, s | $R_\mathrm{max}$ and the one-way light time $d/c$ |
@@ -126,12 +127,14 @@ The demo `s_down` (S-band downlink, `TOKYO_GS`): 2 W, 6.5 dBi, 2245 MHz, 2 Mbit/
 ### Limits
 
 - The slant range uses the mean altitude and one mask angle. It ignores eccentricity and the oblateness of the Earth.
-- Away from the Earth the distance is to the centre of the Earth, not to the station. The extremes are sampled extremes.
+- Around the Moon the distance is from the station while the spacecraft is visible. It differs from the distance to the centre of the Earth by at most the Earth's radius, 6378 km out of 356 000 to 407 000 km, so by at most 20 log10(1 + 6378/356 000) = 0.15 dB in the free-space loss. Around a planet or the Sun, and for an orbit with no altitude, the distance is still to the centre of the Earth (the difference is 0.01 % or less beyond Mars). The extremes are sampled extremes: the step can miss the true maximum by a small fraction of the orbit radius (about 70 km, 0.02 % of the distance, for a 100 km lunar orbit with the one-year step).
+- The distance is taken over the whole span at the sample times where the spacecraft is visible, not over the passes of one day, so the worst case is the farthest visible moment of the span.
+- Frequency is set on the transceiver.
 - Variable atmospheric and rain loss, antenna tracking, interference and the rise of noise near the Sun are outside the model.
 
 ### Verification and source
 
-`hand_calculated_downlink` in `link_budget/tests.rs` compares a downlink with a hand calculation. The implementation is in the [link equations](../../crates/lib/analysis/src/comm/link.rs) and the [link budget](../../crates/lib/analysis/src/comm/link_budget.rs).
+`comm_link_rate.rs` checks the margin difference from the rate ratio for links sharing a transceiver. `hand_calculated_downlink` in `link_budget/tests.rs` compares a downlink with a hand calculation. `link_budget/station_range_tests.rs` checks that the distance of a lunar link equals the station-to-spacecraft distance at the epoch of its maximum (within the Earth's radius of the Earth-centre distance), that the free-space loss differs from the Earth-centre value by less than 0.17 dB, and that a station that never sees the Moon falls back. The implementation is in the [link equations](../../crates/lib/analysis/src/comm/link.rs) and the [link budget](../../crates/lib/analysis/src/comm/link_budget.rs).
 
 ## comm.visibility — Ground station visibility
 
@@ -204,12 +207,13 @@ The demo propagates the 550 km sun-synchronous orbit with a 30 s step for 86400 
 ### Limits
 
 - Refraction, terrain and horizon obstructions other than the mask are not modelled.
+- For a lunar orbiter the passes are the windows in which the Moon is above the mask (a daily window, from the Earth's rotation), cut by the gaps in which the spacecraft is behind the Moon as seen from the station. For a polar orbit whose plane contains the Earth direction, the hidden part of each revolution is $2\arcsin(R_\mathrm{M}/r)/2\pi$, 39.4 % at 100 km altitude. A station away from the Earth's centre, the Earth's rotation and the Moon's motion shift each boundary by a few degrees.
 - A short pass whose sampled levels are all below the mask and have no local maximum can be missed. The search tolerance concerns the interpolated orbit, not the propagation error.
 - The window is one day, so passes repeat only if the orbit does. A day is not necessarily representative of a ground-track repeat cycle.
 
 ### Verification and source
 
-`equatorial_passes_match_closed_form` in `ground/tests.rs` compares equatorial passes with a closed form, and `gaps_include_edges` and `combined_does_not_double_count` in `visibility.rs` check the gap rule and the merge by hand. The implementation is in [visibility](../../crates/lib/analysis/src/comm/visibility.rs), [pass aggregation](../../crates/lib/analysis/src/comm/passes.rs) and [ground geometry and search](../../crates/lib/astro/src/ground.rs).
+`equatorial_passes_match_closed_form` in `ground/tests.rs` compares equatorial passes with a closed form, `lunar_orbiter_passes_follow_the_moon_and_are_cut_behind_it` and `lunar_orbiter_is_never_seen_while_the_moon_is_below_the_horizon` check a lunar orbiter against the Moon's elevation and the hidden fraction (visible 60.5 % against the hand value 60.6 %), `station_range_is_the_distance_from_the_station_while_visible` checks the distance range against a separate count, and `gaps_include_edges` and `combined_does_not_double_count` in `visibility.rs` check the gap rule and the merge by hand. The implementation is in [visibility](../../crates/lib/analysis/src/comm/visibility.rs), [pass aggregation](../../crates/lib/analysis/src/comm/passes.rs) and [ground geometry and search](../../crates/lib/astro/src/ground.rs).
 
 ## comm.data_throughput — Downlink capacity and backlog
 
@@ -228,9 +232,10 @@ Can the selected downlink carry the data that the spacecraft generates in a day,
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Downlink rate, radio settings | $R$ | bit/s | `analysis.comm.data_downlink` names the link; transceiver `data_rate_down` and the radio settings of the [link budget](#commlink_budget--link-budget) | first downlink in name order |
+| Downlink rate, radio settings | $R$ | bit/s | `analysis.comm.data_downlink` names the link; the selected link’s `data_rate` (or transceiver `data_rate_down` if omitted) and the radio settings of the [link budget](#commlink_budget--link-budget) | first downlink in name order |
 | Required link margin | $M_\mathrm{req}$ | dB | Tightest `margin` criterion over the stations that have the downlink band | 3 |
 | Search window | $T,\Delta t$ | s | As in visibility | as in visibility |
+| Lunar closure range span | — | s | Same mission duration or one-off trajectory span as the link budget | Same as the link budget |
 | Daily generation | $G$ | bit/day | `total_per_day` of `cdh.data_budget` | must be computable |
 | Usable fraction of a pass, initial backlog | $u,B_0$ | 1, bit | `analysis.comm.usable_pass_fraction`, `analysis.comm.initial_backlog` | 1, 0 |
 | Storage capacity | $C$ | bit | Tightest `at_most` requirement with `verify.budget = "data"` | optional |
@@ -239,7 +244,7 @@ Can the selected downlink carry the data that the spacecraft generates in a day,
 
 Only one downlink contributes capacity (other downlinks are named in a notice), and a station with no settings for its band is not counted. Data are generated at a constant rate $g=G/D$. During a contact the transmitter sends at the effective rate $Ru$ and can serve both the queued data and the data generated at that moment. Between contacts the queue grows at $g$. One transmitter works at a time, so when two stations see the spacecraft at once, the pass that starts first keeps the interval and the later pass gets only the time after it ends.
 
-Before the queue is simulated, each station is limited to the elevations where the downlink closes with the required margin. This uses the link equations (2) to (7) of the [link budget](#commlink_budget--link-budget) at the full rate $R$ and the slant range of its equation (1). For an Earth orbit the closure elevation is found by bisection between horizon and zenith, so a link that fails at zenith never closes. For an Earth-centre distance the margin is judged at the largest sampled distance, and the link closes from the horizon or never. Stations that never close are dropped, and the mask of the others is raised to the larger of its own mask and the closure elevation. Passes are found and sorted by AOS as in visibility, and each pass gets the time after the end of the previously assigned pass (a fully covered pass gets none).
+Before the queue is simulated, each station is limited to the elevations where the downlink closes with the required margin. This uses the link equations (2) to (7) of the [link budget](#commlink_budget--link-budget) at the full rate $R$ and the slant range of its equation (1). For an Earth orbit the closure elevation is found by bisection between horizon and zenith, so a link that fails at zenith never closes. For a lunar orbit, throughput evaluates the selected downlink at the same maximum visible station range as the link budget, with the same Earth-centre fallback if the station never sees the spacecraft during the range span. Other trajectories that use time-sampled distances use their maximum Earth-centre distance within the pass-search window. For these time-sampled models, a station with sufficient margin keeps all its visible passes. Stations that never close are dropped, and the mask of the others is raised to the larger of its own mask and the closure elevation. Passes are found and sorted by AOS as in visibility, and each pass gets the time after the end of the previously assigned pass (a fully covered pass gets none).
 
 $D=86400$ s is one day. $t_i$ is the time assigned to pass $i$ in s, and $B$ is the backlog in bit. For an interval of duration $\delta t$ in s, the rate is $r=Ru$ during contact and $r=0$ otherwise. $V_\mathrm{sent}$ is the data sent in the interval, in bit. Intervals are split at day boundaries.
 
@@ -257,6 +262,7 @@ The daily margin shown as `downlink_margin` is the ratio $V_\mathrm{cap/day}/G-1
 | Output | Unit | Meaning |
 |---|---|---|
 | `link_closure`, `station_closures` | rad | Aggregate and per-station closure: `closes_above` with the elevation, `never_closes`, `not_evaluated`, `no_band_settings` |
+| `station_closures[].slant_range`, `station_closures[].margin_db` | m, dB | Lunar closure distance and link margin ($E_b/N_0$ minus required $E_b/N_0$) for the station |
 | `passes`, `days` | s, bit | Per pass: assigned time and capacity. Per day: generated, capacity, sent data, backlog at the end |
 | `capacity_per_day`, `generated_per_day` | bit/day | Nominal service and demand |
 | `downlink_margin` | 1 | $V_\mathrm{cap/day}/G-1$ |
@@ -291,13 +297,14 @@ The rate in contact (2 Mbit/s) is above the generation rate (256160 bit/s), but 
 
 ### Limits
 
+- Capacity comes from the selected downlink. Assigning data types to downlinks and evaluating capacity across those links is a next step.
 - Generation is uniform and the downlink rate is constant. Rate adaptation and station scheduling are not modelled.
 - Closure is judged at one elevation threshold per station.
 - The simulated queue is not limited by the storage capacity. If the requirement supplies a capacity, the `storage` check compares it with the largest simulated backlog. The retention estimate in `cdh.data_budget` uses average daily generation over a specified duration.
 
 ### Verification and source
 
-`backlog_hand_calculation` and `capacity_is_rate_times_assigned_time` in `data_throughput/tests.rs` check the queue and the capacity by hand, and `min_elevation_uses_the_central_body_radius` in `comm/link.rs` checks the closure elevation. The implementation is in [throughput](../../crates/lib/analysis/src/comm/data_throughput.rs), [closure](../../crates/lib/analysis/src/comm/data_throughput/closure.rs) and [queue evolution](../../crates/lib/analysis/src/comm/data_throughput/backlog.rs).
+`comm_link_rate.rs` checks the volume downlinked using the named link’s rate. `lunar_throughput_uses_the_link_budget_range_and_margin` in `central_bodies.rs` checks exact agreement for a visible lunar downlink and for the Earth-centre fallback. `backlog_hand_calculation` and `capacity_is_rate_times_assigned_time` in `data_throughput/tests.rs` check the queue and the capacity by hand, and `min_elevation_uses_the_central_body_radius` in `comm/link.rs` checks the closure elevation. The implementation is in [throughput](../../crates/lib/analysis/src/comm/data_throughput.rs), [closure](../../crates/lib/analysis/src/comm/data_throughput/closure.rs) and [queue evolution](../../crates/lib/analysis/src/comm/data_throughput/backlog.rs).
 
 ## cdh.data_budget — Data volume and storage
 
@@ -318,7 +325,7 @@ How much housekeeping (HK) and mission data does the spacecraft generate in a da
 |---|---|---|---|---|
 | Per-unit data rates | $r_{i,s}$ | bit/s | Part attributes `hk_rate`, `mission_rate`, by state | at least one part needs a rate |
 | Mode assignments | — | — | `modes/<ID>.toml`: part state, duty, active count, spare state | a part with a rate but no assignment counts as 0 in that mode, with a warning |
-| Mode share | $w_m$ | 1 | `analysis.power.mode_share.<mode>`; with a case mode, that mode has share 1 | required |
+| Mode share | $w_m$ | 1 (shown as %) | `analysis.power.mode_share.<mode>`; with a case mode, that mode has share 1 | required |
 | HK overhead | $o$ | 1 | `analysis.cdh.packet_overhead` | 0 |
 | Mission compression | $q$ | 1 | `analysis.cdh.compression_ratio` (compressed over uncompressed) | 1 |
 | Storage, reserve | $C,s$ | bit, 1 | Part with role `obc`: `storage_capacity` times `count`; `analysis.cdh.storage_margin` | capacity required; reserve 0.20 |

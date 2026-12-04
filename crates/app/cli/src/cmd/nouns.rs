@@ -5,7 +5,9 @@
 use super::common::Built;
 use crate::args::{AcknowledgedCmd, EditOpts, ModeCmd, PartCmd, SequenceCmd, SettingCmd, ViewCmd};
 use fune_service::Workspace;
-use fune_service::dto::{ModeCellText, ModeSetText, Op, PlaceText, ViewNodePos};
+use fune_service::dto::{
+    JointText, ModeCellText, ModeSetText, MountLoadText, Op, PlaceText, ViewNodePos,
+};
 use fune_service::edit::{self, SetText, UnsetText};
 use std::collections::BTreeMap;
 
@@ -67,6 +69,21 @@ pub fn part(c: &PartCmd) -> Built<'_> {
         ),
         PartCmd::Place(p) => (place_op(p)?, &p.edit),
         PartCmd::Point(p) => (super::common::point_op(p)?, &p.edit),
+        PartCmd::MountLoad(m) => (
+            edit::mount_load_op(&MountLoadText {
+                part: m.id.clone(),
+                rm: m.rm,
+                fastener_count: m.fastener_count.clone(),
+                allowable_shear: m.allowable_shear.clone(),
+                allowable_tension: m.allowable_tension.clone(),
+                allowable_moment: m.allowable_moment.clone(),
+                ultimate_shear: m.ultimate_shear.clone(),
+                ultimate_tension: m.ultimate_tension.clone(),
+                ultimate_moment: m.ultimate_moment.clone(),
+            })?,
+            &m.edit,
+        ),
+        PartCmd::Joint(j) => (joint_op(j)?, &j.edit),
         PartCmd::Ls { .. } | PartCmd::Show { .. } => return Ok(None),
     };
     Ok(Some((op, e)))
@@ -96,6 +113,19 @@ fn place_op(p: &crate::args::PlaceArgs) -> anyhow::Result<Op> {
     })?)
 }
 
+/// `fune part joint` → `SetJoint`（軸・則・方向・角度・範囲の文字列は GUI と同じ `edit::joint_op` が読む）。
+fn joint_op(j: &crate::args::JointArgs) -> anyhow::Result<Op> {
+    Ok(edit::joint_op(&JointText {
+        part: j.id.clone(),
+        axis: j.axis.clone(),
+        law: j.law.clone(),
+        track: j.track.clone(),
+        angle: j.angle.clone(),
+        range: j.range.clone(),
+        remove: j.rm,
+    })?)
+}
+
 /// `fune mode set|unset` の 1 セル → `SetModeStates`（割合の読み方は GUI のモード表と同じ `edit::mode_set_op`）。
 fn mode_cell_op(cell: ModeCellText) -> anyhow::Result<Op> {
     Ok(edit::mode_set_op(&ModeSetText { cells: vec![cell] })?)
@@ -109,6 +139,7 @@ pub fn mode(c: &ModeCmd) -> Built<'_> {
             label,
             description,
             from,
+            fill,
             edit,
         } => (
             Op::CreateMode {
@@ -116,6 +147,7 @@ pub fn mode(c: &ModeCmd) -> Built<'_> {
                 label: label.clone(),
                 description: description.clone(),
                 copy_from: from.clone(),
+                fill: fill.clone(),
             },
             edit,
         ),

@@ -13,14 +13,15 @@ fn sap(area: f64, normal: Vec3) -> SolarArray {
         panels: vec![SolarPanel {
             id: "SAP".into(),
             area: Qty::from_raw(area),
-            cell_efficiency: 0.3,
-            packing_factor: Some(0.9),
-            eol_factor: Some(0.8),
+            cell_efficiency: Fraction::new(0.3),
+            packing_factor: Some(Fraction::new(0.9)),
+            eol_factor: Some(Fraction::new(0.8)),
             normal,
         }],
         solar_flux: None,
         conversion_efficiency: None,
         shadowing: None,
+        joints: Vec::new(),
     }
 }
 
@@ -57,7 +58,7 @@ fn input() -> SizingInput {
                 assignments: vec![assignment("on")],
                 eclipse: vec![assignment("eclipse")],
             }],
-            default_growth_margin: Some(0.0),
+            default_growth_margin: Some(Fraction::new(0.0)),
         },
         mode: None,
         design_life: None,
@@ -70,10 +71,10 @@ fn input() -> SizingInput {
         batteries: vec![EnergyBalanceBattery {
             capacity: Qty::from_raw(360_000.0),
             voltage: Qty::from_raw(28.0),
-            charge_efficiency: Some(0.9),
-            discharge_efficiency: Some(0.9),
+            charge_efficiency: Some(Fraction::new(0.9)),
+            discharge_efficiency: Some(Fraction::new(0.9)),
             initial_soc: Some(1.0),
-            dod_limit: 0.3,
+            dod_limit: Fraction::new(0.3),
             max_charge_power: None,
         }],
         options: SizingOptions {
@@ -107,7 +108,7 @@ fn smad_by_hand() {
     i.options.battery_strings = Some(2);
     let u = used(&i, &i.batteries[0]).unwrap();
     let cos30 = (std::f64::consts::PI / 6.0).cos();
-    let density = 1361.0 * 0.3 * 0.9 * 0.8 * u.life_factor * 0.77 * cos30;
+    let density = 1361.0 * 0.3 * 0.9 * 0.8 * u.life_factor.value() * 0.77 * cos30;
     // Te = 1800 s, Td = 3600 s:
     // P = (60*1800/0.6 + 100*3600/0.8)/3600 = 175 W
     // A = 175/(1361*0.3*0.9*0.8*0.98^5*0.77*cos30°) = 0.987585… m²
@@ -146,9 +147,9 @@ fn shared_season_and_inverse_margins() {
     assert!(result.sap_margin.unwrap().value().abs() < 2.0 * AREA_TOLERANCE);
     assert!(result.battery_margin.unwrap().value().abs() < 1e-3);
     assert!(result.smad.sap_margin.is_some());
-    assert_eq!(result.used.sunlit_efficiency, 0.8);
-    assert_eq!(result.used.eclipse_efficiency, 0.6);
-    assert_eq!(result.used.battery_efficiency, 0.9);
+    assert_eq!(result.used.sunlit_efficiency.value(), 0.8);
+    assert_eq!(result.used.eclipse_efficiency.value(), 0.6);
+    assert_eq!(result.used.battery_efficiency.value(), 0.9);
 }
 
 #[test]
@@ -222,7 +223,7 @@ fn rejects_missing_parts_and_invalid_options() {
     assert!(Sizing::run(&i).is_err());
     for value in [0.0, -1.0, f64::NAN, 1.1] {
         i = input();
-        i.options.eclipse_efficiency = Some(value);
+        i.options.eclipse_efficiency = Some(Fraction::new(value));
         assert!(Sizing::run(&i).is_err());
     }
 }
@@ -283,6 +284,7 @@ fn per_mode_checks_compare_hand_checkable_requirements() {
 }
 
 mod assumptions;
+mod season;
 mod series;
 
 /// 逆算が使うモードの負荷は `power.mode_load` の出力そのもの（逆算の中で 1 回だけ求めて下へ渡す）。

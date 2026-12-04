@@ -7,9 +7,7 @@ use sat_units::typed::{Fraction, Qty, Time};
 use serde::{Deserialize, Serialize};
 use std::ops::{Range, RangeInclusive};
 
-/// 日照とみなす日照率の下限（半影の中央）。これ以上を「日照中」、未満を「日陰」として区間や平均を数える。
-/// **日照の閾値はこれだけ**（電源・姿勢で共有する。日陰の区間は `sat_astro::timeline::shadow_windows` にこれを渡す）。
-pub const SUNLIT_THRESHOLD: f64 = 0.5;
+pub use sat_astro::timeline::SUNLIT_THRESHOLD;
 
 /// 時系列の 1 点が日照中か（日照率 ≥ [`SUNLIT_THRESHOLD`]）。**日照中かどうかの判定はこれを使う。**
 pub fn is_sunlit(s: &TimelineSample) -> bool {

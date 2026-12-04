@@ -15,6 +15,10 @@ role_system: { [key in Role]?: string | null },
  */
 role_other: VocabLabel | null, 
 /**
+ * 2 天体が共に回る座標系の語（「太陽–地球 回転座標系」の「回転座標系」。軌道ビューア）
+ */
+rotating_frame: VocabLabel | null, 
+/**
  * 画面で系（section）を並べる順
  */
 section_order: Array<string>, 
@@ -27,8 +31,8 @@ state: { [key in string]: VocabLabel },
  */
 section: { [key in string]: VocabLabel }, 
 /**
- * 列挙の型（`maturity`・`net_kind`・`source_kind`・`distribution`・`evidence`・`origin`・`severity`・`attitude_law`・
- * `propagator`・`orbit_source`・`libration_point`・`halo_branch`・`link_direction`・`uncertainty_side`・`value_type`・`budget_kind`・`maneuver_category`・`maneuver_method`・`central_body`・`maneuver_steering`・`departure_by`・`constraint_kind`）→ 値 → 表示名
+ * 列挙の型（`maturity`・`net_kind`・`source_kind`・`distribution`・`evidence`・`origin`・`severity`・`attitude_law`・`attitude_reference`・
+ * `propagator`・`orbit_source`・`libration_point`・`halo_branch`・`link_direction`・`uncertainty_side`・`value_type`・`budget_kind`・`maneuver_category`・`maneuver_method`・`central_body`・`maneuver_steering`・`departure_by`・`constraint_kind`・`condition_topic` ほか）→ 値 → 表示名
  */
 enum: { [key in string]: { [key in string]: VocabLabel } }, 
 /**

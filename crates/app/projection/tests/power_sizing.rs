@@ -3,6 +3,7 @@ use fune_model::Design;
 use fune_model::design::{AnalysisSettings, PowerSettings, PowerSizingSettings};
 use fune_model::value::Quantity;
 use fune_projection::{Context, power::sizing};
+use sat_units::typed::Fraction;
 
 #[test]
 fn reports_missing_parts_orbit_and_modes() {
@@ -99,7 +100,7 @@ fn projects_existing_parts_counts_and_options() {
         );
     }
     assert_eq!(
-        projected.options.sunlit_efficiency,
+        projected.options.sunlit_efficiency.map(Fraction::value),
         d.analysis.power.as_ref().unwrap().conversion_efficiency
     );
     assert!(projected.options.eclipse_efficiency.is_none());
@@ -111,9 +112,12 @@ fn projects_existing_parts_counts_and_options() {
             fune_projection::parts::extensive(source, source.scalar("area").unwrap())
         );
         assert_eq!(
-            panel.cell_efficiency,
+            panel.cell_efficiency.value(),
             source.scalar("cell_efficiency").unwrap()
         );
-        assert_eq!(panel.eol_factor, source.scalar("eol_factor"));
+        assert_eq!(
+            panel.eol_factor.map(Fraction::value),
+            source.scalar("eol_factor")
+        );
     }
 }

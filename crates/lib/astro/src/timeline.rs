@@ -1,19 +1,21 @@
 //! 軌道上の時系列（時刻・位置・速度・太陽方向・日陰・機体姿勢）。
 //! **時系列を使う解析（電源・姿勢・センサ・通信・熱）は、自分でループを書かずにこれを使う。**
 
+mod eclipses;
 mod evaluator;
 pub mod geometry;
 mod orbit_plane;
 
+pub use eclipses::{CasterShadow, SUNLIT_THRESHOLD, eclipse_intervals, shadow_scan_step_s};
 pub use evaluator::TimelineEvaluator;
 pub use orbit_plane::{OrbitPlaneTrack, orbit_plane_track};
 
 use crate::AstroError;
-use crate::attitude::{AttitudeLaw, body_to_eci};
+use crate::attitude::{AttitudeContext, AttitudeLaw, body_to_eci};
 use crate::ephem::Body;
 use crate::math::{Quat, Vec3};
 use crate::orbit::{OrbitState, Trajectory, raan_for_beta};
-use crate::shadow::{ShadowModel, body_shadow_factor, central_shadow_factor};
+use crate::shadow::{ShadowModel, shadow_factors};
 use crate::time::Epoch;
 use sat_units::typed::{Angle, Qty, Time};
 use serde::{Deserialize, Serialize};
@@ -72,7 +74,6 @@ impl OrbitSampling {
     }
 
     /// サンプルの時刻ごとの位置・速度（β を当てた軌道で伝播する）。姿勢の要らない集計（地磁気の平均など）はこれを使う。
-    /// 時系列（[`build`]）もこれから作る。
     pub fn states(&self) -> Result<Vec<OrbitPoint>, AstroError> {
         let orbit = self.resolved_orbit()?;
         let times = self.times()?;
@@ -194,12 +195,7 @@ impl TimelineSample {
 
 /// 時系列を作る。
 pub fn build(spec: &TimelineSpec) -> Result<Vec<TimelineSample>, AstroError> {
-    Ok(spec
-        .sampling
-        .states()?
-        .iter()
-        .map(|p| sample(spec, p))
-        .collect())
+    TimelineEvaluator::new(spec)?.samples()
 }
 
 /// 1 点のサンプルを作る。
@@ -209,18 +205,16 @@ fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
     let central = spec.orbit().central();
     let r_sun = central.relative_position_m(Body::Sun, epoch);
     let to_sun = r_sun - state.r_eci;
-    let mut sunlit = central_shadow_factor(central, state.r_eci, r_sun, spec.shadow);
-    // 中心天体のほかに日陰を作る天体があれば、いちばん暗い方（回転座標系の軌跡。既定の軌道には無い）
-    if let Some(caster) = spec.orbit().extra_shadow_caster() {
-        let at = caster.position_eci_m(epoch) - central.position_eci_m(epoch);
-        sunlit = sunlit.min(body_shadow_factor(
-            state.r_eci,
-            r_sun,
-            at,
-            caster.radius_m(),
-            spec.shadow,
-        ));
-    }
+    // 中心天体のほかに日陰を作る天体（月の周回の地球、回転座標系の軌跡の主天体）があれば、いちばん暗い方
+    let sunlit = shadow_factors(
+        central,
+        spec.orbit().extra_shadow_caster(),
+        epoch,
+        state.r_eci,
+        r_sun,
+        spec.shadow,
+    )
+    .sunlit();
     let sun_distance_m = to_sun.norm();
     let sun_dir_eci = to_sun.normalized().unwrap_or(Vec3::X);
     TimelineSample {
@@ -231,7 +225,15 @@ fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
         sun_dir_eci,
         sun_distance_m,
         sunlit,
-        q_body_to_eci: body_to_eci(&spec.attitude, state, sun_dir_eci),
+        q_body_to_eci: body_to_eci(
+            &spec.attitude,
+            &AttitudeContext {
+                central,
+                epoch,
+                state,
+                sun_dir_eci,
+            },
+        ),
     }
 }
 

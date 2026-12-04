@@ -24,13 +24,25 @@
 
 ### 姿勢則
 
-各モードの姿勢則は `analysis/aocs.toml` に `analysis.aocs.law.<MODE>.*` として書きます。フェーズは `phases.<ID>.law.<MODE>.*` でモードの項目全体を置き換えられます。キー `law` は必須です。そのほかのキーは機体座標のベクトル（またはクォータニオン）で、省略できます。
+各モードの姿勢則は `analysis/aocs.toml` に `analysis.aocs.law.<MODE>.*` として書きます。フェーズは `phases.<ID>.law.<MODE>.*` でモードの項目全体を置き換えられます。キー `law` は必須です。そのほかのキーは機体座標のベクトル（またはクォータニオン）か、決まった語彙の名前で、省略できます。
 
 | `law` | キー | 既定値 | 内容 |
 |---|---|---|---|
-| `sun_pointing` | `axis`、`secondary` | +Z、+X | `axis` を太陽へ向けます。`secondary` を軌道面法線 $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$ にできるだけ近づけます |
-| `nadir_pointing` | `axis`、`along_track` | +Z、+X | `axis` を中心天体の中心へ向けます。`along_track` を慣性速度 $\mathbf v$ にできるだけ近づけます |
+| `sun_pointing` | `axis`、`secondary`、`secondary_reference`、`secondary_target` | +Z、+X、`orbit_normal` | `axis` を太陽へ向けます。`secondary` を副軸の基準（既定は軌道面法線 $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$）にできるだけ近づけます |
+| `nadir_pointing` | `axis`、`along_track`、`secondary_reference`、`secondary_target` | +Z、+X、`velocity` | `axis` を中心天体の中心へ向けます。`along_track` を副軸の基準（既定は慣性速度 $\mathbf v$）にできるだけ近づけます |
+| `body_pointing` | `target`、`axis`、`secondary`、`secondary_reference`、`secondary_target` | （`target` は必須）、+Z、+X、`velocity` | `axis` を天体 `target` へ向けます。`secondary` を副軸の基準にできるだけ近づけます。`target` が中心天体なら、同じ軸・基準の `nadir_pointing` と完全に同じ結果です |
 | `inertial` | `orientation` | 恒等クォータニオン $(w,x,y,z)=(1,0,0,0)$ | 機体軸を ECI に対して固定します |
+
+`target` と `secondary_target` は天体で、軌道の `central` と同じ名前です（`earth`、`moon`、`sun`、`mercury`、`venus`、`mars`、`jupiter`、`saturn`、`uranus`、`neptune`）。`secondary_reference` は次のどれかです。
+
+| `secondary_reference` | 副軸を近づける方向 |
+|---|---|
+| `sun` | 機体から太陽へ向かう方向です |
+| `orbit_normal` | $\hat{\mathbf n}$ です |
+| `velocity` | 慣性速度 $\mathbf v$ の方向です |
+| `body` | 機体から天体 `secondary_target` へ向かう方向です |
+
+`secondary_reference` は省略できます。省略すると各姿勢則は上の表の基準のままなので、既存のファイルと結果は変わりません。`along_track` は、別の基準を選んでも `nadir_pointing` の副軸の名前のままです（名前を変えないので、既存のファイルの意味は変わりません）。`sun_pointing` と `body_pointing` は `secondary` を使います。姿勢則が使わないキー（たとえば `sun_pointing` の `target`）と、主軸と同じ天体を指す基準は、検査の警告（`setting.law_key`）です。`target` が無いとき、または `body` の `secondary_target` が無いときは、その姿勢則を読む解析の不足入力になります。
 
 ![円軌道に沿ったナディア指向則](../../assets/figures/aocs-attitude.svg)
 
@@ -44,7 +56,31 @@
 \hat{\mathbf z}=\hat{\mathbf x}\times\hat{\mathbf y}.\tag{1}
 ```
 
-機体側の三つ組は（`axis`、`secondary` または `along_track`）から、基準側の三つ組は（太陽またはナディアの方向、副軸の目標）から作ります。回転は前者を後者へ写すので、主軸は厳密に合い、副軸は主軸に垂直な成分だけが合います。副軸の目標が主目標とほぼ平行なときは、別の方向に取り替えます。デモの `MISSION` 則（`axis` = +Z、`along_track` = +Y）では、円軌道で +Z がナディア、+Y が速度、+X が軌道面法線を向きます。
+機体側の三つ組は二つの機体軸（`axis` と、`secondary` または `along_track`）から、基準側の三つ組は主軸の向け先の方向と副軸の基準から作ります。回転は前者を後者へ写すので、主軸は厳密に合い、副軸は主軸に垂直な成分だけが合います。つまり副軸は、二つの基準方向が張る面の中で、副軸の基準の側を向きます。デモの `MISSION` 則（`axis` = +Z、`along_track` = +Y）では、円軌道で +Z がナディア、+Y が速度、+X が軌道面法線を向きます。
+
+時刻 $t$ に機体から天体 $B$ へ向かう方向は、そのサンプルの時刻の暦から求めた中心天体に対する $B$ の位置から、中心天体に対する機体の位置 $\mathbf r$ を引いたものです。
+
+```math
+\hat{\mathbf d}_B=\frac{\mathbf p_B(t)-\mathbf p_C(t)-\mathbf r}{\lVert\mathbf p_B(t)-\mathbf p_C(t)-\mathbf r\rVert}.\tag{1a}
+```
+
+$\mathbf p_C$ は中心天体の位置です。$B=C$ なら分子は $-\mathbf r$（ナディアの方向）です。サンプルの太陽方向は、太陽についての同じ量です。
+
+**特異な幾何。** 副軸の基準が主軸の向け先の方向と平行だと、TRIAD は決まりません（たとえば β = ±90° で太陽が軌道面法線に沿う場合、動径方向の軌道で速度がナディアに沿う場合、主軸の向け先と基準が同じ天体を指す場合）。どの姿勢則も、この場合を 1 か所（`attitude::pick_secondary`）で扱います。基準と主軸の向け先の方向のなす角の正弦が $10^{-6}$ より大きいときだけ基準を使い、そうでなければ次のうち使える最初のものに取り替えます。どれも使えなければ、主軸に垂直な任意の方向を使います。
+
+| 副軸の基準 | 取り替え先（この順） |
+|---|---|
+| `orbit_normal` | 速度方向です |
+| `velocity` | $\hat{\mathbf n}\times\hat{\mathbf d}$ です（$\hat{\mathbf d}$ は主軸の向け先の方向。軌道面内で主軸に垂直です） |
+| `sun`、`body` | 軌道面法線、次に速度方向です |
+
+取り替えても主軸は変わらないので、主軸の向きはどのサンプルでも正確です。
+
+地上局を向く姿勢則と、姿勢から求めるアンテナの指向損失は、この姿勢則にはまだ含まれていません。
+
+**計算例（`attitude::tests::slew_between_sun_and_body_pointing_is_the_hand_rotation_angle`）。** 地球まわりの円軌道で $\mathbf r=(7000,0,0)$ km、$\mathbf v=(0,7.5,0)$ km/s とします。$\hat{\mathbf n}=+Z$ で、太陽は $+Y$ にあるとします。`axis` = +Z、`secondary` = +X のとき、`sun_pointing` は機体軸 $(X,Y,Z)$ を ECI の $(Z,X,Y)$ へ写します。主軸は $+Z\to+Y$、副軸は $+X\to+Z$（軌道面法線は太陽にすでに垂直です）で、$Y=Z\times X\to Y\times Z=X$ です。同じ軸で `earth` を向く `body_pointing`（基準は `velocity`）は、$(X,Y,Z)$ を $(+Y,-Z,-X)$ へ写します。主軸は $+Z\to-X$（ナディア）、副軸は $+X\to+Y$（速度）で、$Y\to(-X)\times Y=-Z$ です。前者の姿勢から後者の姿勢への回転は、$X\to-Z$、$Y\to-X$、$Z\to Y$ です。この行列の跡は 0 なので、回転角は $\arccos((0-1)/2)=120^\circ$ で、テストは `Quat::angle_to` の値と照らします。
+
+月周回機は 2 つ目の確認です（`orbit::central_tests::lunar_orbiter_pointing_at_the_earth`）。`body_pointing`、`target = "earth"`、`axis` = +Z、`secondary` = +X、`secondary_reference = "sun"` のとき、機体の +Z は全サンプルで $\hat{\mathbf z}\cdot\hat{\mathbf d}_\mathrm{Earth}=1$ を満たします。機体座標の太陽は $(\sin\varphi,0,\cos\varphi)$ です（$\varphi$ は機体から見た太陽と地球のなす角）。同じ軌道の `nadir_pointing`（月の中心）では、太陽の +Z 成分は $-\hat{\mathbf r}\cdot\hat{\mathbf s}$ になります。
 
 ### ホイールと方向別の容量
 
@@ -62,11 +98,25 @@ H_\mathrm{cap}(\hat{\mathbf d})=\min_{i:\,|q_i|>10^{-15}}\frac{h_i}{|q_i|}.\tag{
 
 $h_i$ の代わりに $\tau_{\max,i}$ を使った同じ関数で、ある方向に出せるトルクも求められます。直交 3 台で $h_i=0.016$ N·m·s のとき、方向 $(1,1,1)/\sqrt3$ では $q_i=1/\sqrt3$ で、$H_\mathrm{cap}=0.016\sqrt3$ N·m·s です（`wheels.rs` の単体テスト）。
 
+### 姿勢の解析が関節の可動範囲から取る値
+
+`[joint]` を持つ部品は動くので、慣性と重心も動きます。`structure.mass_properties` は関節ごとの可動範囲にわたる範囲を報告します（[structure.md](structure.md)）。姿勢の解析は、これらの量に書かれた姿勢の値を使わず、その範囲から結果が大きくなる側、遅くなる側の値を使います。選び方は 1 か所にあります（`sat_analysis::structure::mass_properties::attitude`）。
+
+| 使う解析 | 量 | 取る値 | 保守側である理由 |
+|---|---|---|---|
+| `aocs.slew_time` | 機体の $X$、$Y$、$Z$ まわりの慣性モーメント | 軸ごとに、可動範囲での $\mathbf J$ の対角成分の最大 | 姿勢変更の時間は $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$ とともに増えます。解析は機体の 3 軸を評価します |
+| 重力傾斜トルク（`aocs.rw_unloading`） | 慣性テンソル | $\lambda_3-\lambda_1$ が最大になる標本のテンソル | トルク (6) は主慣性モーメントの差に比例します |
+| 空力・太陽光圧のトルク、推力誤差（`aocs.rw_unloading`） | 重心 | 重心の箱（可動範囲での軸ごとの最小と最大。書かれた姿勢を含む）の頂点のうち、トルクが最大になる点 | トルクは腕に線形なので、最大は頂点で出ます。面では、腕は書かれた姿勢の重心からの書かれたずれで、圧力中心は機体に固定なので $\mathbf l+(\mathbf r_{\mathrm{cm},0}-\mathbf r_{\mathrm{cm}})$ になり、$\hat{\mathbf f}$ を力の向きとして $\lVert\mathbf l\times\hat{\mathbf f}\rVert$ が最大の頂点を取ります。推力誤差では $\lVert\sum f_i(\mathbf r_i-\mathbf r_{\mathrm{cm}})\times\mathbf F_i\rVert$ が最大の頂点を取ります |
+
+結果には情報の判定が付きます（姿勢変更の時間は `joint_envelope_inertia`、アンロードの頻度は `joint_envelope_gravity_gradient` と `joint_envelope_arm`）。関節、可動範囲での最悪値を使ったこと、それが出る角度、書かれた姿勢の値を示します。値は書かれた姿勢の値より大きいときだけ取ります。範囲が何も変えないときは、そう述べます。関節の無い設計や `fixed` の関節だけの設計は、判定が付かず、数値も従来のままです。複数の関節は 1 つずつ走査し、そのうち最悪のものを使います。組み合わせた極値は探しません（判定 `joint_envelope_combined` がそう述べます）。包絡は 5° 以下の刻みの格子で求めるので、サンプルの極値は真の極値よりわずかに小さいことがあります（刻みの誤差は [structure.md](structure.md)）。`aocs.unload_time` と `aocs.rw_unloading` の RCS の部分は、書かれた姿勢の重心のままです（それぞれの限界を参照）。
+
+**駆動機構の上のパネル。** [structure.md](structure.md) の本体とパネルの設計（駆動機構の上のパネル）に、デモのホイール（$H=0.008$ N·m·s、$\tau=0.001$ N·m）と 90° の姿勢変更を当てます。$X$ まわりの慣性モーメントは、書かれた姿勢で $0.088333$ kg·m²、$\theta=\pm90°$ で $3.705$ kg·m² です。$Y$ まわりは書かれた姿勢の $3.6675$ が最大で、$Z$ まわりは $3.740833$ です。$X$ の 2 つの値はどちらも台形です（$H^2/(J\tau)=0.72$ と $0.017$ rad で、$\pi/2$ より小さい）。$T=\theta J/H+H/\tau$ は、書かれた姿勢で $25.344$ s、包絡で $735.475$ s です。主慣性モーメントの差は、$\theta=0$ で $3.740833-0.088333=3.6525$ kg·m²、$\pm90°$ で $3.740833-0.050833=3.69$ kg·m² と最大なので、重力傾斜のテンソルは $\operatorname{diag}(3.705,0.050833,3.740833)$ です。重心は半径 0.2 m の円の上を動くので、箱は $x,y\in[-0.2,0.2]$ m です。
+
 ## aocs.sensor_fov センサの視野と禁止角
 
 ### 何に答えるか
 
-太陽、中心天体の縁、月が、センサの視線に禁止角より近づく時間が 1 周のどれだけを占めるか、またそれがいつ起こるかを求めます。
+太陽、中心天体の縁、そのほかの明るい天体（地球周回では月、月周回では地球）が、センサの視線に禁止角より近づく時間が 1 周のどれだけを占めるか、またそれがいつ起こるかを求めます。
 
 <!-- flow -->
 | 入力 | 式 | 出力 | 判定 |
@@ -83,21 +133,25 @@ $h_i$ の代わりに $\tau_{\max,i}$ を使った同じ関数で、ある方向
 | 視線 | $\hat{\mathbf b}$ | 1 | 役割 `star_tracker`、`sun_sensor`、`camera` の部品の `boresight` | 必須 |
 | 太陽の禁止角 | $\theta_\mathrm{ex,Sun}$ | rad | `exclusion_sun` | なければ判定しない |
 | 中心天体の禁止角 | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | なければ判定しない |
-| 月の禁止角 | $\theta_\mathrm{ex,Moon}$ | rad | `exclusion_moon` | なければ判定しない |
+| そのほかの明るい天体の禁止角 | $\theta_\mathrm{ex,body}$ | rad | `exclusion_moon`（地球周回の月にも、月周回の地球にも使います） | なければ判定しない |
 
-`fov_half_angle` は出力に載せるだけで、どの判定にも入りません。明るい天体を視野から外したいときは、半角を禁止角に含めてください。`aocs.sensor_fov` を確かめる無次元の `at_most` の要求が、侵入の上限 $f_\mathrm{max}$（0 から 1）を与えます。`intrusion:<sensor>` では全天体を合わせた侵入、`intrusion:<sensor>:<body>`（`sun`、`earth_limb`、`moon`）ではその天体だけの侵入を制限します。判定ごとに、当てはまる要求のうち最も厳しい上限が適用されます。
+`fov_half_angle` は出力に載せるだけで、どの判定にも入りません。明るい天体を視野から外したいときは、半角を禁止角に含めてください。`aocs.sensor_fov` を確かめる無次元の `at_most` の要求が、侵入の上限 $f_\mathrm{max}$（0 から 1）を与えます。`intrusion:<sensor>` では全天体を合わせた侵入、`intrusion:<sensor>:<body>`（`sun`、`earth_limb`、`moon`、`earth`）ではその天体だけの侵入を制限します。判定ごとに、当てはまる要求のうち最も厳しい上限が適用されます。
 
 ### 式
 
-各サンプルで、機体座標の視線と各天体の方向の角を求めます。太陽と月は点で、中心天体は宇宙機から円盤に見える球です。$\hat{\mathbf s}$、$\hat{\mathbf g}$、$\hat{\mathbf m}$ を太陽、中心天体の中心（ナディア）、月への単位方向、$r$ を中心天体の中心からの距離、$R$ をその半径（m）とします。角の単位は rad です。
+各サンプルで、機体座標の視線と各天体の方向の角を求めます。太陽は点で、中心天体は宇宙機から円盤に見える球です。$\hat{\mathbf s}$、$\hat{\mathbf g}$、$\hat{\mathbf m}$ を太陽、中心天体の中心（ナディア）、そのほかの明るい天体への単位方向、$r$ を中心天体の中心からの距離、$R$ をその半径（m）とします。角の単位は rad です。
 
 ```math
 \theta_\mathrm{Sun}=\angle(\hat{\mathbf b},\hat{\mathbf s}),\qquad
 \theta_\mathrm{limb}=\angle(\hat{\mathbf b},\hat{\mathbf g})-\arcsin\frac{R}{\max(r,R)},\qquad
-\theta_\mathrm{Moon}=\angle(\hat{\mathbf b},\hat{\mathbf m}).\tag{4}
+\theta_\mathrm{body}=\angle(\hat{\mathbf b},\hat{\mathbf m})-\rho_\mathrm{body}.\tag{4}
 ```
 
-$\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。禁止角より小さい角は侵入で、ゲートが 2 つあります。太陽は照度係数が 0.5 以上のときだけ数え、月は月への線が中心天体を通らないときだけ数えます。縁は常に数え、縁の角が負なら視線は円盤の内側です。天体ごとの侵入の割合は、0/1 のフラグの全期間にわたる台形則の時間平均で、侵入区間はフラグが立ったサンプルの連続区間です。境界はフラグが変わるサンプル間の中点とし、観測期間の端で切ります。区間長の和は侵入の割合と観測期間の積に等しくなります。最小角は全サンプルで取ります。センサごとには、判定する全天体のフラグの和集合で同じことをします。
+$\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
+
+そのほかの明るい天体は、手で並べずに、軌道の中心天体から天体の表で決めます。中心天体の親（太陽でないとき。月周回の地球）と、中心天体を回る天然衛星（地球周回の月）です。中心天体からの位置は `CentralBody::position_eci_m` の差です。親は円盤で、$\rho_\mathrm{body}=\arcsin(R_\mathrm{body}/d)$（$d$ は宇宙機からの距離）を引きます。月周回で見る地球（角半径およそ 1°）は、中心天体と同じ扱いになります。衛星は点（$\rho_\mathrm{body}=0$）で、月は従来どおりです。太陽以外の親も天然衛星も持たない中心天体（たとえば火星）は、太陽と縁だけを調べます。禁止角はどれも属性 `exclusion_moon` を使います（入力の表を参照）。中心天体の縁は、中心天体が何でも名前 `earth_limb`、属性 `exclusion_earth` のままです（判定のキーとファイルのキーだからです）。ただし表示名は、その時点の軌道の中心天体に従います。地球周回は「地球の縁」、月周回は「月の縁」で、天体の語彙から作ります。出力が中心天体（`central`）を持つのは地球以外のときだけなので、地球周回の結果は変わりません。属性 `exclusion_moon` の表示名は、そのほかの明るい天体の禁止角とします（名前は変わりません）。
+
+禁止角より小さい角は侵入で、ゲートが 2 つあります。太陽は照度係数が 0.5 以上のときだけ数え、そのほかの明るい天体は、その天体への線が中心天体を通らないときだけ数えます。縁は常に数え、縁の角が負なら視線は円盤の内側です。天体ごとの侵入の割合は、0/1 のフラグの全期間にわたる台形則の時間平均で、侵入区間はフラグが立ったサンプルの連続区間です。境界はフラグが変わるサンプル間の中点とし、観測期間の端で切ります。区間長の和は侵入の割合と観測期間の積に等しくなります。最小角は全サンプルで取ります。センサごとには、判定する全天体のフラグの和集合で同じことをします。
 
 自機の部品で視線がさえぎられるかは、同じ `boresight` と `fov_half_angle` を読む[structure.cone_clearance](structure.md#structurecone_clearance-噴流と視野の遮り)が静的に判定します。2 つの解析は互いに入力になりません。
 
@@ -108,7 +162,7 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。禁
 | `sensors[].fov_half_angle` | rad | 参考として示す視野の半角 |
 | `sensors[].targets[]` | rad、1、s | 天体ごとに、禁止角、最小角、侵入の割合、最長の侵入、侵入区間 |
 | `sensors[].intrusion_fraction`、`intrusions` | 1、s | 天体の和集合での、期間に対する割合と統合した侵入区間 |
-| `series` | rad | 角の時系列 `<sensor>:sun`、`<sensor>:earth_limb`、`<sensor>:moon` |
+| `series` | rad | 軌道が調べる天体の角の時系列 `<sensor>:<body>`: `sun` と `earth_limb` は常に、続いて `moon`（地球周回）か `earth`（月周回） |
 
 ### 検査と判定
 
@@ -135,12 +189,13 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。禁
 ### 限界
 
 - サンプルの刻みが短い区間の分解能を決めます。期間内側のサンプルだけにフラグが立つと、前後の刻みの半分ずつを数えます。期間の端のサンプルでは、隣の刻みの半分を数えます。
-- 太陽と月は点、縁は球で、太陽と月の方向は暦から得ます。
+- 太陽と天然衛星（月）は点、縁と親（月周回の地球）は球で、方向は暦から得ます。月に円盤を持たせないのは、地球周回の結果を変えないためです（月の角半径はおよそ 0.26°）。
+- そのほかの明るい天体として調べるのは地球と月だけです。ほかの惑星の大きな衛星や、太陽から見た惑星は調べません。
 - 構造物による遮蔽は、ここでは扱いません。
 
 ### 検証とソース
 
-`aocs/sensor_fov/tests.rs` が高度 500 km の縁の角を手計算（$\arcsin(6378.137/6878.137)$）で導き、太陽指向のセンサを照度の割合と照らし、判定の規則を確かめます。主なソースは[解析](../../../crates/lib/analysis/src/aocs/sensor_fov.rs)、[射影](../../../crates/app/projection/src/aocs.rs)、[姿勢則](../../../crates/lib/astro/src/attitude.rs)です。
+`aocs/sensor_fov/tests.rs` が高度 500 km の縁の角を手計算（$\arcsin(6378.137/6878.137)$）で導き、太陽指向のセンサを照度の割合と照らし、判定の規則を確かめます。`aocs/sensor_fov/bodies_tests.rs` は月周回を手計算で確かめます。月から見た地球の方向と角半径 $\arcsin(R_\oplus/d)$、地球方向（円盤の内側）と反対向きのセンサ（侵入なし）、月に隠れる裏側の弧（周回の $2\arcsin(R_\mathrm{M}/r)/2\pi$）、地球周回の天体が変わらないこと、火星の周回です。主なソースは[解析](../../../crates/lib/analysis/src/aocs/sensor_fov.rs)、[射影](../../../crates/app/projection/src/aocs.rs)、[姿勢則](../../../crates/lib/astro/src/attitude.rs)です。
 
 ## aocs.slew_time 姿勢変更の時間
 
@@ -160,11 +215,11 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。禁
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 回転角 | $\theta$ | rad | `analysis.aocs.slew_angle`（180° 以下） | 必須 |
-| 慣性テンソル | $\mathbf I$ | kg·m² | 有効な形態の部品の質量特性 | 必須 |
+| 慣性テンソル | $\mathbf I$ | kg·m² | 有効な形態の部品の質量特性。関節があるときは、対角成分は関節の可動範囲での最大（[共通の前提](#姿勢の解析が関節の可動範囲から取る値)） | 必須 |
 | ホイール | $h_i$、$\tau_{\max,i}$ | N·m·s、N·m | ホイールの属性と `usable_momentum_fraction` | ホイールの値は必須、割合は 0.8 |
 | 時間の上限 | $T_\mathrm{req}$ | s | `verify.analysis = "aocs.slew_time"`、`verify.check = "slew_time"`、`at_most` の要求 | なければ判定しない |
 
-慣性テンソルは、部品の `size` と質量を持つ一様な直方体の慣性（対角は $m(b^2+c^2)/12$）を機体座標へ回し、平行軸の定理で重心まわりへ移して、部品について足したものです。`size` のない部品は質点で、部品の原点を箱の中心かつ部品の重心とします。設計の射影は機体の $X$、$Y$、$Z$ を評価します。
+慣性テンソルは、部品の `size` と質量を持つ一様な直方体の慣性（対角は $m(b^2+c^2)/12$）を機体座標へ回し、平行軸の定理で重心まわりへ移して、部品について足したものです。`size` のない部品は質点で、部品の原点を箱の中心かつ部品の重心とします。設計の射影は機体の $X$、$Y$、$Z$ を評価するので、機体の各軸まわりの慣性モーメントが要り、関節があるときはそれぞれ可動範囲での最大を取ります。
 
 ### 式
 
@@ -200,8 +255,9 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。禁
 | 判定 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
 | `slew_time` | $T_\mathrm{req}/T-1$（最も遅い軸） | $T>T_\mathrm{req}$ | なし |
+| `joint_envelope_inertia`（関節のある設計） | — | —（情報） | なし |
 
-この判定は、設計に `slew_time` へ結びつけた `at_most` の要求があるときだけ出ます。
+`slew_time` は、設計に `slew_time` へ結びつけた `at_most` の要求があるときだけ出ます。`joint_envelope_inertia` は、慣性モーメントが大きくなった軸ごとに、関節、最大が出る角度、書かれた姿勢での値を示します。複数の関節を走査したときは `joint_envelope_combined` も加わります。
 
 ### 計算例
 
@@ -222,10 +278,11 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。禁
 - 両端で角速度が 0、軸が固定という前提です。軸間のジャイロ結合、軸をまたぐトルク、擾乱、ホイールの摩擦とトルクの立ち上がり、整定時間は含みません。
 - 主軸でない軸まわりの姿勢変更は $J=\hat{\mathbf e}^\mathsf T\mathbf I\hat{\mathbf e}$ だけを使います。
 - ホイールは始めに空とします。
+- 関節があるときは、機体の各軸まわりの慣性モーメントを、その関節の可動範囲での最大にするので、その軸の姿勢変更の時間は上限側です。軸ごとに角度が異なり、複数の関節は 1 つずつ走査します（組み合わせた極値は探しません）。
 
 ### 検証とソース
 
-`aocs/slew_time/tests.rs` が台形の場合の手計算（$J=0.1$ で 27.635 s）、三角形の場合の手計算（8.3554 s）、$\theta=H^2/(J\tau)$ での接続を確かめます。主なソースは[解析](../../../crates/lib/analysis/src/aocs/slew_time.rs)、[ホイール](../../../crates/lib/analysis/src/aocs/wheels.rs)、[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)です。
+`aocs/slew_time/tests.rs` が台形の場合の手計算（$J=0.1$ で 27.635 s）、三角形の場合の手計算（8.3554 s）、$\theta=H^2/(J\tau)$ での接続を確かめます。`structure/mass_properties/attitude/tests.rs` が関節のある場合の手計算を確かめます（共通の前提）。主なソースは[解析](../../../crates/lib/analysis/src/aocs/slew_time.rs)、[ホイール](../../../crates/lib/analysis/src/aocs/wheels.rs)、[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)です。
 
 ## aocs.rw_unloading RW アンロードの頻度
 
@@ -245,10 +302,10 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。禁
 
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| 軌道、姿勢則、慣性 | $\mathbf I$ | kg·m² | 有効な軌道、ケースのモードの姿勢則、質量特性 | 必須 |
+| 軌道、姿勢則、慣性 | $\mathbf I$ | kg·m² | 有効な軌道、ケースのモードの姿勢則、質量特性。関節があるときは、可動範囲で主慣性モーメントの差が最大になる姿勢のテンソル（[共通の前提](#姿勢の解析が関節の可動範囲から取る値)） | 必須 |
 | ホイール、使える割合 | $h_i$、$\tau_{\max,i}$、$\kappa$ | N·m·s、N·m、1 | 共通の前提を参照 | ホイールは必須、$\kappa=0.8$ |
 | 抗力、反射の係数 | $C_\mathrm D$、$C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`、`srp_coefficient` | なければ項を省く |
-| 面積、圧力中心のずれ | $A_\mathrm D$、$A_\mathrm R$、$\mathbf l_\mathrm D$、$\mathbf l_\mathrm R$ | m²、m | `analysis.aocs.aero_area`、`srp_area`、`cp_offset_aero`、`cp_offset_srp`（機体座標） | サンプルごとに部品の箱から |
+| 面積、圧力中心のずれ | $A_\mathrm D$、$A_\mathrm R$、$\mathbf l_\mathrm D$、$\mathbf l_\mathrm R$ | m²、m | `analysis.aocs.aero_area`、`srp_area`、`cp_offset_aero`、`cp_offset_srp`（機体座標。書かれた姿勢の重心からのずれ）。関節があるときは、可動範囲で最悪の重心で腕を取ります | サンプルごとに部品の箱から |
 | 残留ダイポール | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole`（機体座標） | 0 |
 | スラスタ | $f_i$、$\mathbf r_i$、$\mathbf F_i$ | 1、m、N | 役割 `thruster` の部品、配置、状態 `on` の時間の割合 | なし |
 
@@ -316,6 +373,9 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 | `unload_interval`（ライブラリの要求） | 間隔/要求 − 1 | 要求を下回る | なし |
 | `environment_models`（地球以外） | — | — | 大気や磁場がありモデルがない（火星、木星） |
 | `rcs_direction` | — | アンロードできない方向があります。その方向を示し、推薬量と $\Delta v$ の見積もりは省きます | なし |
+| `joint_envelope_gravity_gradient`、`joint_envelope_arm`（関節のある設計） | — | —（情報） | なし |
+
+2 つの情報の判定は、使った関節と角度と値を、書かれた姿勢の値と並べて示します。複数の関節を走査したときは `joint_envelope_combined` も加わります。
 
 ### 計算例
 
@@ -326,9 +386,9 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 | $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(4.3306\times10^{-4})^2+(3.3475\times10^{-4})^2}$ | (6) | $1.9683\times10^{-9}$ N·m（プログラム $1.96826\times10^{-9}$） |
 | 最大の項（残留磁気）のピーク | | $8.39\times10^{-7}$ N·m |
-| $H_\mathrm{cap}$、$H_\mathrm c$、$\lVert\mathbf H_\mathrm{sec}\rVert$（$P=5738.992815$ s） | (8)、(9) | 0.0080550663、0.0011382686、0.0006262517 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0080550663-0.0011382686}{0.0006262517}\times5738.992815=11.0448\times5738.99$ | (9) | 63385.8 s、11.04 周 |
-| 1 日あたりのアンロード $86400/63385.8$、容量に対する周期成分の割合 | (9) | 1.3631、14.1 % |
+| $H_\mathrm{cap}$、$H_\mathrm c$、$\lVert\mathbf H_\mathrm{sec}\rVert$（$P=5738.992815$ s） | (8)、(9) | 0.0080550255、0.0011383476、0.0006262679 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0080550255-0.0011383476}{0.0006262679}\times5738.992815=11.0443\times5738.99$ | (9) | 63383.0 s、11.04 周 |
+| 1 日あたりのアンロード $86400/63383.0$、容量に対する周期成分の割合 | (9) | 1.3631、14.1 % |
 | `first_saturation`、ホイールのトルク余裕 | | null、1527（利用率 0.065 %） |
 
 容量が 1 台のホイールの 0.008 N·m·s を超えるのは、最悪の姿勢で永年成分の方向の 99.3 % が 1 つのホイール軸に乗るためです。
@@ -338,6 +398,8 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 - 永年成分の増加率は、角運動量 0 から始めた代表の周回から外挿したものです。
 - 大気は太陽活動に依存しないので、抗力トルクは大きく外れることがあります。太陽光圧は係数 1 つで、磁場モデルは中心ダイポールです。
 - 箱の影絵は面の近似です。
+- 関節があるときの空力・太陽光圧・推力誤差の腕は、走査した範囲の重心の箱（共通の前提）で取ります。重心が実際にたどる経路より広い箱です。箱の影絵とスラスタの位置は書かれた姿勢のままなので、動く部品の上のスラスタや面は動かしません。
+- 地球以外の軌道では地球の大気と磁場を評価しません。月周回では `environment_models` の判定が空力トルクと残留磁気トルクが 0 になる理由を示します。
 
 ### 検証とソース
 
@@ -401,7 +463,7 @@ m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}
 | `mtq_field_model`（MTQ を省いたときに加わる） | — | 天体に磁場がなく、RCS が磁場の欠けを補わない | 磁場はあるがモデルがなく、RCS が補わない |
 | `mtq_time`、`rcs_time`（ライブラリの時間の上限があるときだけ） | 上限/時間 − 1 | 時間が上限を超える。その方向で捨てられないときは余裕 −1 | なし |
 
-`mtq_field_model` は、RCS が 6 方向すべてを補えるとき `ok` です。設計の射影は時間の上限を与えません。
+`mtq_field_model` は、RCS がすべての方向を補えるとき `ok` です。月周回の機体に MTQ がありスラスタがない場合は違反を報告し、アンロード時間を出しません。設計の射影は時間の上限を与えません。
 
 ### 計算例
 
@@ -417,6 +479,7 @@ m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}
 - 平均磁場の近似は、軌道に沿ったアンロードの配分をしません。$\eta$ は 1 つの数で、磁場の向きから計算していません。最も弱い軸のダイポールは、方向ごとの制御能力の保守的な近似です。
 - RCS の規則は、軸外のトルクと正味の力を打ち消さずに報告し、正味の力は速度の変化に換算しません。
 - 捨てる角運動量は使える容量いっぱいのホイール 1 台分で、`aocs.rw_unloading` の蓄積した擾乱ではありません。
+- 関節はこの解析を変えません。RCS のトルクの腕は書かれた姿勢の重心を使います。腕が長いほど制御トルクが大きくなるので、可動範囲から取れる保守側の重心が 1 つに決まらないためです。
 
 ### 検証とソース
 

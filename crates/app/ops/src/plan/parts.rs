@@ -1,137 +1,186 @@
 //! 部品の Op の解釈（前提の確認 → store の編集）。
 
 use super::attr::{AttrTarget, unset_attr, write_attr};
-use super::check_keys::refuse_if_checked_by_requirements;
 use super::configurations::{Placement, place_in};
-use super::groups::{new_node_id, target_dirs};
+use super::groups::target_dirs;
+use super::ids::{Record, found, new_node_id, require};
+use super::removal::{Removal, refuse};
 use crate::error::OpError;
-use crate::op::Op;
 use fune_model::Design;
 use fune_model::builtin::STATE_OFF;
-use fune_model::design::{Mount, NodeRef, Part, Pose, Referent, StateAssign};
+use fune_model::design::{Joint, Mount, NodeRef, Part, PartField, Pose, StateAssign};
 use fune_model::id::{Id, validate_local_name};
 use fune_model::value::Value;
 use fune_store::Edits;
 use fune_store::layout::{self, part_path};
 use fune_store::write::{entities, part as wpart, refs};
 
-pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    match op {
-        Op::CreatePart { .. } => create_part_op(edits, design, op),
-        Op::RemovePart { id } => remove_part(edits, design, id),
-        Op::RenamePart { id, to } => {
-            existing_file(design, id)?;
-            new_node_id(design, to)?;
-            Ok(refs::rename_part(edits, design, id, to)?)
-        }
-        Op::RenameGroup { id, to } => {
-            if !design.groups.keys().any(|g| g.as_str() == id) {
-                return Err(OpError::not_found(format!("Group `{id}`")));
-            }
-            new_node_id(design, to)?;
-            Ok(refs::rename_group(edits, design, id, to)?)
-        }
-        Op::MovePart { id, to, under } => move_part(edits, design, id, to.as_deref(), under),
-        Op::SetValue {
-            part,
-            attr,
-            state,
-            value,
-            from,
-        } => set_value(
-            edits,
-            design,
-            part,
-            attr,
-            state.as_deref(),
-            value,
-            from.clone(),
-        ),
-        Op::UnsetValue { part, attr, state } => {
-            let file = existing_file(design, part)?;
-            unset_attr(edits, &file, part, attr, state.as_deref())
-        }
-        Op::SetField { part, field } => {
-            let file = existing_file(design, part)?;
-            Ok(wpart::set_field(edits, &file, field)?)
-        }
-        Op::Place { .. } => place_op(edits, design, op),
-        Op::SetPort { part, port, net } => {
-            let file = existing_file(design, part)?;
-            validate_local_name(port).map_err(|e| OpError::invalid(e.to_string()))?;
-            Ok(wpart::set_port(edits, &file, port, net.as_deref())?)
-        }
-        Op::SetMountPoint { part, point, pose } => {
-            let file = existing_file(design, part)?;
-            validate_local_name(point).map_err(|e| OpError::invalid(e.to_string()))?;
-            Ok(wpart::set_mount_point(edits, &file, point, pose.as_ref())?)
-        }
-        _ => Err(OpError::invalid("Not a part op")),
+/// 部品を足す Op（`CreatePart`）の欄。
+pub(super) struct NewPart<'a> {
+    pub id: &'a str,
+    pub group: Option<&'a str>,
+    pub group_under: &'a [String],
+    pub catalog: Option<&'a str>,
+    pub kind: Option<&'a str>,
+    pub count: Option<u32>,
+    pub label: Option<&'a str>,
+    pub mode_state: Option<&'a str>,
+}
+
+/// 部品を足す。
+pub(super) fn create(edits: &mut Edits, design: &Design, new: NewPart) -> Result<(), OpError> {
+    let mut part = Part::new(new.id);
+    part.catalog = new.catalog.map(Into::into);
+    part.kind = new.kind.map(Id::new);
+    part.count = new.count.unwrap_or(1);
+    part.label = new.label.map(str::to_owned);
+    let target = (new.group, new.group_under);
+    create_part(edits, design, part, target, new.mode_state)
+}
+
+/// 部品の名前を変える。
+pub(super) fn rename(
+    edits: &mut Edits,
+    design: &Design,
+    id: &str,
+    to: &str,
+) -> Result<(), OpError> {
+    existing_file(design, id)?;
+    new_node_id(design, to)?;
+    Ok(refs::rename_part(edits, design, id, to)?)
+}
+
+/// グループの名前を変える。
+pub(super) fn rename_group(
+    edits: &mut Edits,
+    design: &Design,
+    id: &str,
+    to: &str,
+) -> Result<(), OpError> {
+    require(design, Record::Group, id)?;
+    new_node_id(design, to)?;
+    Ok(refs::rename_group(edits, design, id, to)?)
+}
+
+/// 属性の上書きを消す（`state` があればそのセルだけ）。
+pub(super) fn unset_value(
+    edits: &mut Edits,
+    design: &Design,
+    part: &str,
+    attr: &str,
+    state: Option<&str>,
+) -> Result<(), OpError> {
+    let file = existing_file(design, part)?;
+    unset_attr(edits, &file, part, attr, state)
+}
+
+/// 型付きのフィールドを書く。
+pub(super) fn set_field(
+    edits: &mut Edits,
+    design: &Design,
+    part: &str,
+    field: &PartField,
+) -> Result<(), OpError> {
+    let file = existing_file(design, part)?;
+    Ok(wpart::set_field(edits, &file, field)?)
+}
+
+/// ポートのネット所属を書く（`net` が None なら外す）。
+pub(super) fn set_port(
+    edits: &mut Edits,
+    design: &Design,
+    part: &str,
+    port: &str,
+    net: Option<&str>,
+) -> Result<(), OpError> {
+    let file = existing_file(design, part)?;
+    validate_local_name(port).map_err(|e| OpError::invalid(e.to_string()))?;
+    Ok(wpart::set_port(edits, &file, port, net)?)
+}
+
+/// 取付点を書く（`pose` が None なら消す）。
+pub(super) fn set_mount_point(
+    edits: &mut Edits,
+    design: &Design,
+    part: &str,
+    point: &str,
+    pose: Option<&Pose>,
+) -> Result<(), OpError> {
+    let file = existing_file(design, part)?;
+    validate_local_name(point).map_err(|e| OpError::invalid(e.to_string()))?;
+    Ok(wpart::set_mount_point(edits, &file, point, pose)?)
+}
+
+/// 関節 `[joint]` を書く（`joint` が None なら外す）。
+pub(super) fn set_joint(
+    edits: &mut Edits,
+    design: &Design,
+    part: &str,
+    joint: Option<&Joint>,
+) -> Result<(), OpError> {
+    let file = existing_file(design, part)?;
+    Ok(wpart::set_joint(edits, &file, joint)?)
+}
+
+/// 取付の許容荷重を書き替える。
+pub(super) fn set_mount_load(
+    edits: &mut Edits,
+    design: &Design,
+    id: &str,
+    load: Option<&fune_model::design::MountLoad>,
+) -> Result<(), OpError> {
+    let file = existing_file(design, id)?;
+    if design
+        .parts
+        .get(id)
+        .and_then(|p| p.mount.as_ref())
+        .is_none()
+    {
+        return Err(OpError::invalid(format!(
+            "Part `{id}` has no mount. Set launcher interface allowables on the launch catalog item"
+        )));
     }
+    Ok(wpart::set_mount_load(edits, &file, load)?)
 }
 
-/// `CreatePart` の Op から部品を組み立てて足す。
-fn create_part_op(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    let Op::CreatePart {
-        id,
-        group,
-        group_under,
-        catalog,
-        kind,
-        count,
-        label,
-        mode_state,
-    } = op
-    else {
-        return Err(OpError::invalid("Not a CreatePart op"));
-    };
-    let mut part = Part::new(id.as_str());
-    part.catalog = catalog.clone();
-    part.kind = kind.as_deref().map(Id::new);
-    part.count = count.unwrap_or(1);
-    part.label = label.clone();
-    let target = (group.as_deref(), group_under.as_slice());
-    create_part(edits, design, part, target, mode_state.as_deref())
-}
-
-/// `Place` の Op（取付と姿勢を丸ごと置き換える）。
-fn place_op(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    let Op::Place {
+/// `Place` の Op（取付と姿勢を丸ごと置き換える。`configuration` があればその形態の姿勢だけ）。
+pub(super) fn place(
+    edits: &mut Edits,
+    design: &Design,
+    configuration: Option<&str>,
+    placement: &Placement,
+) -> Result<(), OpError> {
+    if let Some(configuration) = configuration {
+        return place_in(edits, design, configuration, placement);
+    }
+    let Placement {
         part,
         on,
         point,
         position,
         orientation,
-        configuration,
-    } = op
-    else {
-        return Err(OpError::invalid("Not a Place op"));
-    };
-    if let Some(configuration) = configuration {
-        let placement = Placement {
-            part,
-            on: on.as_deref(),
-            point: point.as_deref(),
-            position,
-            orientation,
-        };
-        return place_in(edits, design, configuration, &placement);
-    }
+    } = placement;
     let file = existing_file(design, part)?;
-    let mount = on.as_ref().map(|on| Mount {
+    let mount = on.map(|on| Mount {
         on: Id::new(on),
-        point: point.clone(),
+        point: point.map(str::to_owned),
+        load: design
+            .parts
+            .get(*part)
+            .and_then(|p| p.mount.as_ref())
+            .filter(|m| m.on.as_str() == on && m.point.as_deref() == *point)
+            .and_then(|m| m.load.clone()),
     });
     let pose = (position.is_some() || orientation.is_some()).then(|| Pose {
-        position: position.clone(),
-        orientation: orientation.clone(),
+        position: (*position).clone(),
+        orientation: (*orientation).clone(),
     });
     Ok(wpart::place(edits, &file, mount.as_ref(), pose.as_ref())?)
 }
 
 /// 部品のファイル（無ければ NotFound）。
 pub(super) fn existing_file(design: &Design, id: &str) -> Result<String, OpError> {
-    layout::part_file(design, id).ok_or_else(|| OpError::not_found(format!("Part `{id}`")))
+    found(layout::part_file(design, id), Record::Part, id)
 }
 
 fn create_part(
@@ -171,7 +220,7 @@ fn create_part(
     Ok(())
 }
 
-fn remove_part(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
+pub(super) fn remove(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {
     let file = existing_file(design, id)?;
     let children: Vec<&str> = design
         .parts
@@ -186,17 +235,12 @@ fn remove_part(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpErr
         )));
     }
     // 要求の判定のキー（`intrusion:<部品>`・`heater:<部品>` など）が名指す部品は消さない（キーは書き換えられない）
-    refuse_if_checked_by_requirements(
-        "Part",
-        id,
-        &design.references(Referent::Part(id)),
-        "deleted",
-    )?;
+    refuse(design, Removal::Part, id)?;
     edits.remove(&file)?;
     Ok(refs::forget_part(edits, design, id)?)
 }
 
-fn move_part(
+pub(super) fn mv(
     edits: &mut Edits,
     design: &Design,
     id: &str,
@@ -225,7 +269,7 @@ fn move_part(
     Ok(edits.rename_dir(old_dir, new_dir)?)
 }
 
-fn set_value(
+pub(super) fn set_value(
     edits: &mut Edits,
     design: &Design,
     part_id: &str,
@@ -235,10 +279,7 @@ fn set_value(
     from: Option<fune_model::value::Provenance>,
 ) -> Result<(), OpError> {
     let file = existing_file(design, part_id)?;
-    let part = design
-        .parts
-        .get(part_id)
-        .ok_or_else(|| OpError::not_found(format!("Part `{part_id}`")))?;
+    let part = found(design.parts.get(part_id), Record::Part, part_id)?;
     let target = AttrTarget {
         file: &file,
         current: part.attr.get(attr).map(|a| &a.value),

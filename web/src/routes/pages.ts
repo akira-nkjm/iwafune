@@ -50,6 +50,10 @@ export const pages = {
     () => import("@/features/conditions/OrbitPage"),
     (m) => m.OrbitPage,
   ),
+  ground: page(
+    () => import("@/features/conditions/GroundPage"),
+    (m) => m.GroundPage,
+  ),
   cases: page(
     () => import("@/features/conditions/CasesPage"),
     (m) => m.CasesPage,
@@ -98,6 +102,7 @@ export const preloadPlan: PreloadPlan = {
     pages.defs,
     pages.system,
     pages.orbit,
+    pages.ground,
     pages.cases,
     pages.phases,
     pages.diagnostics,

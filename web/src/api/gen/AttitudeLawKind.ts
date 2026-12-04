@@ -3,4 +3,4 @@
 /**
  * 姿勢則の種類（sat_astro::attitude::AttitudeLaw に射影する）。
  */
-export type AttitudeLawKind = "sun_pointing" | "nadir_pointing" | "inertial";
+export type AttitudeLawKind = "sun_pointing" | "nadir_pointing" | "body_pointing" | "inertial";

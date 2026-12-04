@@ -6,6 +6,17 @@
 use crate::constants::{R_EARTH, R_SUN};
 use crate::ephem::CentralBody;
 use crate::math::Vec3;
+mod parent;
+mod search;
+
+pub use search::{
+    MAX_SHADOW_STEPS_PER_ORBIT, SHADOW_EDGE_TOL_S, SHADOW_STEP_S, ShadowIntervals,
+    shadow_intervals, shadow_step_s,
+};
+
+pub use parent::{
+    ShadowFactors, WINDOW_SCAN_STEP_S, caster_position_m, extra_shadow_windows, shadow_factors,
+};
 use serde::{Deserialize, Serialize};
 
 /// 影のモデル。
@@ -80,15 +91,21 @@ pub fn occulted_by(
 }
 
 fn cylindrical(r_sat: Vec3, r_sun: Vec3, radius: f64) -> f64 {
+    if cylinder_margin(r_sat, r_sun, radius) < 0.0 {
+        0.0
+    } else {
+        1.0
+    }
+}
+
+/// 円柱の影に入ると負になる距離。
+fn cylinder_margin(r_sat: Vec3, r_sun: Vec3, radius: f64) -> f64 {
     let Some(s) = r_sun.normalized() else {
-        return 1.0;
+        return f64::INFINITY;
     };
     let along = r_sat.dot(s);
-    if along >= 0.0 {
-        return 1.0;
-    }
     let perp = (r_sat - s * along).norm();
-    if perp < radius { 0.0 } else { 1.0 }
+    along.max(perp - radius)
 }
 
 /// 中心 `occ_center`・半径 `occ_radius` の球による円錐影（月食にも使える形）。
@@ -103,11 +120,7 @@ fn conical(r_sat: Vec3, r_sun: Vec3, occ_center: Vec3, occ_radius: f64) -> f64 {
     if d_sun <= R_SUN {
         return 1.0;
     }
-    let a = (R_SUN / d_sun).asin();
-    let b = (occ_radius / d_occ).asin();
-    let c = (to_sun.dot(to_occ) / (d_sun * d_occ))
-        .clamp(-1.0, 1.0)
-        .acos();
+    let (a, b, c) = disk_angles(to_sun, to_occ, d_sun, d_occ, occ_radius);
     if c >= a + b {
         1.0
     } else if c <= b - a {
@@ -117,6 +130,16 @@ fn conical(r_sat: Vec3, r_sun: Vec3, occ_center: Vec3, occ_radius: f64) -> f64 {
     } else {
         1.0 - circle_overlap_area(a, b, c) / (core::f64::consts::PI * a * a)
     }
+}
+
+/// 見かけの太陽・遮蔽天体の角半径と、円盤中心のなす角。
+fn disk_angles(to_sun: Vec3, to_occ: Vec3, d_sun: f64, d_occ: f64, radius: f64) -> (f64, f64, f64) {
+    let a = (R_SUN / d_sun).asin();
+    let b = (radius / d_occ).asin();
+    let c = (to_sun.dot(to_occ) / (d_sun * d_occ))
+        .clamp(-1.0, 1.0)
+        .acos();
+    (a, b, c)
 }
 
 /// 角半径 a・b の 2 円（中心間 c）の重なり面積。

@@ -2,11 +2,13 @@
 //! 熱（定常・非定常）と β・蝕の季節解析が月の環境の値で動くこと。既定値の無い天体（火星）は環境の値を不足入力にする。
 
 use fune_model::Design;
-use fune_model::design::CentralBodyKind;
+use fune_model::design::{CentralBodyKind, PropagatorKind};
 use fune_model::value::Quantity;
-use fune_projection::{Context, aocs, orbit, power, thermal};
+use fune_projection::{Context, aocs, comm, orbit, power, thermal};
 use sat_analysis::aocs::unload_time::{MtqFieldGap, MtqFieldReason};
 use sat_analysis::aocs::{RwUnloading, UnloadTime};
+use sat_analysis::comm::link_budget::LinkDistanceModel;
+use sat_analysis::comm::{DataThroughput, LinkBudget};
 use sat_analysis::orbit::EclipseSeason;
 use sat_analysis::spec::{Analysis, Verdict};
 use sat_analysis::thermal::{ThermalSteady, ThermalTransient};
@@ -38,6 +40,54 @@ fn about(body: CentralBodyKind) -> Design {
         c.planet_ir = None;
     }
     d
+}
+
+/// パスの探索をケースの元期・β で変えても、月周回の成立判定は回線バジェットと同じ期間と距離で行う。
+#[test]
+fn lunar_throughput_uses_the_link_budget_range_and_margin() {
+    let mut design = about(CentralBodyKind::Moon);
+    design.conditions.orbit.as_mut().unwrap().propagator = Some(PropagatorKind::Kepler);
+    design
+        .requirements
+        .get_mut("R_MISSION")
+        .unwrap()
+        .constraint
+        .value = Some(Quantity::new(2.0, "d"));
+    design.cases.get_mut("hot_imaging").unwrap().epoch = Some("2027-04-02T00:00:00Z".to_owned());
+    design.analysis.comm.as_mut().unwrap().data_downlink = Some("s_down".to_owned());
+
+    for (min_elevation, model) in [
+        (10.0, LinkDistanceModel::StationToBody),
+        (90.0, LinkDistanceModel::EarthToBody),
+    ] {
+        let station = design.analysis.comm.as_ref().unwrap().stations[0].clone();
+        design
+            .conditions
+            .ground
+            .get_mut(&station)
+            .unwrap()
+            .min_elevation = Some(Quantity::new(min_elevation, "deg"));
+        let resolved = fune_model::resolve(&design);
+        let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+        let budget = LinkBudget::run(&comm::link_budget(&ctx).unwrap()).unwrap();
+        let input = comm::data_throughput(&ctx).unwrap();
+        assert_ne!(
+            input.sampling.orbit.epoch(),
+            input.range_orbit.as_ref().unwrap().epoch()
+        );
+        let throughput = DataThroughput::run(&input).unwrap();
+        let closure = &throughput.station_closures[0];
+        let link = budget
+            .links
+            .iter()
+            .find(|l| {
+                Some(l.name.as_str()) == input.downlink.as_deref() && l.station == closure.station
+            })
+            .unwrap();
+        assert_eq!(link.distance_model, model);
+        assert_eq!(closure.range.slant_range, Some(link.slant_range));
+        assert_eq!(closure.range.margin_db, Some(link.margin_db));
+    }
 }
 
 /// 月周回: 熱の定常・非定常が月のアルベド 0.12 と地方時で変わる赤外（夜側 ≈ 5.4 W/m²）で動き、高温のケースは
@@ -115,17 +165,17 @@ fn mars_orbit_requires_environment_values() {
     );
 }
 
-/// 地球以外の中心天体で `sun_synchronous = true`・`ltdn` を使うと、地球の値を黙って入れず、
-/// `sun_synchronous`・`ltdn` を不足入力として名指しする。地球は従来どおり値が入る。
+/// 地球以外の中心天体で `sun_synchronous = true` を使うと、その欄を不足入力として名指しする。
+/// 地球は従来どおり太陽同期の傾斜角と LTDN からの RAAN が入る。
 #[test]
-fn non_earth_sun_synchronous_and_ltdn_are_reported_not_earths_value() {
+fn non_earth_sun_synchronous_is_reported_as_missing() {
     let paths = |body: CentralBodyKind| -> Vec<String> {
         let mut d = about(body);
         let o = d.conditions.orbit.as_mut().expect("orbit");
         o.sun_synchronous = Some(true);
         o.inclination = None;
         o.raan = None;
-        o.ltdn = Some("10:30".into());
+        o.ltdn = (body == CentralBodyKind::Earth).then(|| "10:30".into());
         let resolved = fune_model::resolve(&d);
         let ctx = Context::new(&d, &resolved, Some("hot_imaging")).unwrap();
         let mut m = fune_projection::MissingInputs::new();
@@ -135,12 +185,27 @@ fn non_earth_sun_synchronous_and_ltdn_are_reported_not_earths_value() {
     };
     for body in [CentralBodyKind::Moon, CentralBodyKind::Mars] {
         let missing = paths(body);
-        for key in ["sun_synchronous", "ltdn"] {
-            let path = format!("conditions.orbit.{key}");
-            assert!(missing.contains(&path), "{body:?}: {missing:?}");
-        }
+        assert_eq!(missing, ["conditions.orbit.sun_synchronous"], "{body:?}");
     }
     assert!(paths(CentralBodyKind::Earth).is_empty());
+}
+
+/// 月周回では LTDN が RAAN の既定値にも明示した値にも影響しない。
+#[test]
+fn lunar_ltdn_leaves_the_default_or_written_raan() {
+    for raan in [None, Some(1.0)] {
+        let mut design = about(CentralBodyKind::Moon);
+        let orbit = design.conditions.orbit.as_mut().unwrap();
+        orbit.ltdn = Some("10:30".into());
+        orbit.raan = raan.map(|value| Quantity::new(value, "rad"));
+
+        let resolved = fune_model::resolve(&design);
+        let ctx = Context::new(&design, &resolved, None).unwrap();
+        let mut missing = fune_projection::MissingInputs::new();
+        let spec = ctx.orbit(&mut missing).expect("lunar orbit");
+        assert!(missing.is_empty());
+        assert_eq!(spec.elements.raan.value(), raan.unwrap_or(0.0));
+    }
 }
 
 /// 月・火星のまわりで RW アンロード頻度を解くと、空力・磁気トルクが 0 になる理由が判定に出る
@@ -260,4 +325,35 @@ fn lunar_shadowing_removes_hot_case_input_but_not_the_sun_pointing_cold_case() {
         .find(|p| p.id == "SP_PY")
         .unwrap();
     assert!(sp_py.mean.value() < 0.5, "{}", sp_py.mean.value());
+}
+
+/// 高度低下は地球の軌道だけ。月・火星・太陽の軌道では、解析の入力の誤りにせず、中心天体を対象にした「対象外」の不足入力で返す
+/// （ほかの不足を混ぜず、理由に地球の軌道だけだと書く）。地球の軌道は従来どおり入力を作る。
+#[test]
+fn decay_around_another_body_is_not_applicable() {
+    for body in [
+        CentralBodyKind::Moon,
+        CentralBodyKind::Mars,
+        CentralBodyKind::Sun,
+    ] {
+        let d = about(body);
+        let resolved = fune_model::resolve(&d);
+        let ctx = Context::new(&d, &resolved, None).unwrap();
+        let got: Vec<(String, String)> = orbit::decay(&ctx)
+            .unwrap_err()
+            .into_vec()
+            .into_iter()
+            .map(|m| (m.path, m.reason))
+            .collect();
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "conditions.orbit.central");
+        assert!(
+            got[0].1.starts_with("Not applicable") && got[0].1.contains("Earth only"),
+            "{got:?}"
+        );
+    }
+    let d = about(CentralBodyKind::Earth);
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::new(&d, &resolved, None).unwrap();
+    assert!(orbit::decay(&ctx).is_ok());
 }

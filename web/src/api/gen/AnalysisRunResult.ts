@@ -61,6 +61,10 @@ dims: Record<string, string>,
  */
 labels: { [key in string]: AnalysisLabel }, 
 /**
+ * 表の JSON Pointer → 出力型の欄の順。
+ */
+table_columns: { [key in string]: Array<string> }, 
+/**
  * 足りない入力（`status` が `missing_inputs` のとき）
  */
 missing: Array<MissingInput>, 

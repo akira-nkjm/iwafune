@@ -3,7 +3,7 @@ use super::super::tests::node;
 use super::*;
 use crate::thermal::enclosure::ThermalBoxSize;
 use crate::thermal::network::{Compiled, ThermalLoad, ThermalMounts, ThermalSurface};
-use sat_units::typed::Qty;
+use sat_units::typed::{Fraction, Qty};
 
 pub(super) fn cond(a: &str, b: &str, g: f64) -> ThermalConductiveLink {
     ThermalConductiveLink {
@@ -39,6 +39,7 @@ pub(in crate::thermal::network) fn mounts(
 
 pub(in crate::thermal::network) fn net(nodes: &[&str]) -> ThermalNetwork {
     ThermalNetwork {
+        joints: Vec::new(),
         plates: Vec::new(),
         mounts: None,
         nodes: nodes.iter().map(|n| node(n, None)).collect(),
@@ -94,7 +95,7 @@ fn explicit_conductance_replaces_the_mount_value() {
             power: Qty::from_raw(10.0),
             count: 1,
             rf_output: None,
-            heat_fraction: Some(1.0),
+            heat_fraction: Some(Fraction::new(1.0)),
         }])
         .unwrap();
     let s = c.solve_steady(&q, 3.0, 290.0).unwrap();

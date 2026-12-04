@@ -1,11 +1,14 @@
 //! 最長継続時間での評価: 基本のモードを回し続け、その上でケースのモードを最長継続時間だけ 1 回続けたときの DoD。
 //!
 //! 開始時刻はモードの時刻の指定（`start`・`when`。[`super::timing`]）に従って選び、指定が無いときは 1 周の中で
-//! サンプルごとにずらして DoD が最大の開始を取る（蝕に重なる開始が最悪になりやすい）。窓はサンプルの刻みで丸める
-//! （窓の中のサンプル `t_k ≤ t < t_k + 最長継続時間` にモードの負荷・発電を使い、刻みの間は線形補間）。
+//! サンプルごとにずらして DoD が最大の開始を取る（蝕に重なる開始が最悪になりやすい）。窓の開始と終了で積分を分ける。
+//! 窓の中と外はそれぞれのモードの負荷・発電を使い、刻みの間は線形補間する。
 //!
 //! 判定に使う DoD・電池切れは窓から後だけの値（解析の始めの過渡を含まない。始めの過渡は基本のモードの連続のケースが判定する）。
 
+mod window;
+
+use self::window::{Window, WindowTrace};
 use super::case::{lit_load, mode_loads};
 use super::context::mode_generation;
 use super::timing::{DurationTiming, ModeTiming, TimeWindow, anchor_name, select_starts};
@@ -17,7 +20,6 @@ use crate::power::battery::{self, BatteryTrace};
 use crate::spec::{
     AnalysisError, Channel, ChannelKind, Check, Series, Verdict, ensure_positive, quantity_text,
 };
-use sat_astro::timeline::time_mean;
 use sat_units::typed::{Energy, Fraction, Power, Qty, Time};
 use serde::{Deserialize, Serialize};
 
@@ -123,7 +125,7 @@ pub(super) fn apply(
         .checks
         .retain(|c| !matches!(c.key.as_str(), "dod" | "energy_balance" | "depleted"));
     result.checks.extend(verdicts(
-        ctx.battery.dod_limit,
+        ctx.battery.dod_limit.value(),
         &Judged {
             max_dod: duration.max_dod_from_start.value(),
             margin: duration.energy_margin_per_orbit,
@@ -163,43 +165,13 @@ fn timing_basis(how: DurationTiming, t: &ModeTiming) -> String {
     }
 }
 
-/// 正味電力の列（基本のモードと窓の中のモード）と、窓。
-struct Window<'a> {
-    base_net: Vec<f64>,
-    mode_net: Vec<f64>,
-    base: &'a BaseMode,
-    mode_load: &'a [f64],
-    duration: f64,
-}
-
-impl Window<'_> {
-    /// 開始 `k` の窓にサンプル `j` が入るか。
-    fn contains(&self, t: &[f64], k: usize, j: usize) -> bool {
-        j >= k && t[j] < t[k] + self.duration
-    }
-
-    fn net(&self, t: &[f64], k: usize, j: usize) -> f64 {
-        if self.contains(t, k, j) {
-            self.mode_net[j]
-        } else {
-            self.base_net[j]
-        }
-    }
-
-    fn load(&self, t: &[f64], k: usize, j: usize) -> f64 {
-        if self.contains(t, k, j) {
-            self.mode_load[j]
-        } else {
-            self.base.load[j]
-        }
-    }
-}
-
 /// 開始 `k` の窓で、基本のモードの積分の途中（`k − 1`）から積分し直した分。
 struct Run {
     /// 積分し直した最初のサンプル
     from: usize,
     trace: BatteryTrace,
+    net_energy: Vec<f64>,
+    increments: Vec<f64>,
     /// 積分し直した分（窓の立ち上がりから後）の最小 SOC。最悪の開始はこれで選ぶ
     tail_min: f64,
     /// 解析期間全体の最小 SOC
@@ -234,18 +206,21 @@ impl BaseRun {
         let from = k.saturating_sub(1);
         let mut battery = ctx.battery.clone();
         battery.initial_soc = Some(self.trace.energy[from] / capacity);
-        let net: Vec<f64> = (from..t.len()).map(|j| w.net(t, k, j)).collect();
-        let trace = battery::simulate(&battery, &t[from..], &net);
-        let tail = trace
-            .energy
-            .iter()
-            .fold(f64::INFINITY, |m, e| m.min(e / capacity));
+        let WindowTrace {
+            trace,
+            net_energy,
+            increments,
+            minimum,
+        } = w.trace(&battery, t, (from, k));
+        let tail = minimum / capacity;
         let before = from
             .checked_sub(1)
             .map_or(f64::INFINITY, |i| self.prefix_min[i]);
         Run {
             from,
             trace,
+            net_energy,
+            increments,
             tail_min: tail.min(1.0),
             min_soc: tail.min(before).min(1.0),
         }
@@ -291,7 +266,7 @@ fn sweep(
     let base_min = base_run.prefix_min.last().copied().unwrap_or(1.0).min(1.0);
     let delta = base_run.trace.delta_unclamped[..r.from]
         .iter()
-        .chain(&r.trace.delta_unclamped)
+        .chain(&r.increments)
         .copied()
         .collect();
     let mut summary = summarize(
@@ -316,14 +291,14 @@ fn summarize(
     let t = &ctx.profile.t;
     let n = t.len();
     let capacity = ctx.battery.capacity.value();
-    let in_window: Vec<usize> = (k..n).filter(|&j| w.contains(t, k, j)).collect();
-    let eclipse_overlap: f64 = in_window
+    let end = (t[k] + w.duration).min(t[n - 1]);
+    let eclipse_overlap = ctx
+        .profile
+        .eclipses
         .iter()
-        .filter(|&&j| j + 1 < n && !ctx.profile.lit[j])
-        .map(|&j| t[j + 1] - t[j])
-        // 空の和は -0.0 になる（`Sum` の単位元）ので 0.0 から足す
+        .map(|e| (end.min(e.end.value()) - t[k].max(e.start.value())).max(0.0))
         .fold(0.0, |total, dt| total + dt);
-    let (balance, margin) = orbit_after(ctx, w, k, r);
+    let (balance, margin) = orbit_after(ctx, r);
     let load: Vec<f64> = (0..n).map(|j| w.load(t, k, j)).collect();
     let soc: Vec<f64> = base_trace.energy[..r.from]
         .iter()
@@ -363,18 +338,17 @@ fn summarize(
 
 /// 開始 `k` から 1 周の平均の収支 [W] と、エネルギー余裕 [J]（1 周が期間に収まらなければ None）。
 /// 1 周は窓の立ち上がりの刻み（`r.from`）から測る。終わりが刻みの途中なら、最後の刻みの増分を時間の割合で按分する。
-fn orbit_after(ctx: &Context, w: &Window, k: usize, r: &Run) -> (f64, Option<f64>) {
+fn orbit_after(ctx: &Context, r: &Run) -> (f64, Option<f64>) {
     let t = &ctx.profile.t;
     let (from, period) = (r.from, ctx.period_s());
     let tol = 1e-9 * period.abs().max(1.0);
     let end = (from + 1..t.len()).find(|&j| t[j] - t[from] >= period - tol);
     let last = end.unwrap_or(t.len() - 1);
-    let net: Vec<f64> = (from..=last).map(|j| w.net(t, k, j)).collect();
-    let mean = time_mean(&t[from..=last], &net);
-    let balance = if mean.is_finite() {
-        mean
+    let elapsed = t[last] - t[from];
+    let balance = if elapsed > 0.0 {
+        r.net_energy[last - from] / elapsed
     } else {
-        net.first().copied().unwrap_or(0.0)
+        0.0
     };
     let Some(end) = end else {
         return (balance, None);

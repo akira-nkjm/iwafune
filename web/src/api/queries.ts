@@ -23,6 +23,7 @@ import type {
   HistoryView,
   ModeSummaryScope,
   Op,
+  OrbitView,
   PartQuery,
   PartRow,
   PartsQuery,
@@ -185,6 +186,13 @@ export const q = {
   /** 外部データ（DE440）の状態。取得は `api/data.ts` の `useFetchData` */
   dataStatus: () =>
     queryOptions({ queryKey: keys.dataStatus, queryFn: () => api<DataStatus>("/data/status") }),
+  /** 軌道ビューアの表示（フェーズごとの軌道の間引きサンプル・地上軌跡・蝕・印・天体・地上局・見方。保存された設計から作る） */
+  orbitView: () =>
+    queryOptions({
+      queryKey: keys.orbitView,
+      queryFn: () => api<OrbitView>("/orbit/view"),
+      placeholderData: keepPreviousData,
+    }),
   /** 要求適合表（要求ごとに、確かめる先の解析・バジェットを量化したケースで実行して判定を集める。重いので 30 秒は使い回す） */
   compliance: () =>
     queryOptions({

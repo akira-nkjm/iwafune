@@ -135,6 +135,10 @@ pub struct PartRow {
     pub mount: Option<MountView>,
     /// 自分に他の部品を付ける点（名前の順。GUI の配置の欄は取付先のこの一覧から取付点を選ぶ）
     pub mount_points: Vec<MountPointView>,
+    /// 部品自身の 1 軸の関節（書かれたまま。無ければ省く。部品の姿勢は形態と関節が重なる前の姿勢で、`mount`・`body` に出る）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub joint: Option<super::JointView>,
     /// 機体座標での位置・姿勢（取付のある部品と、取付の根。どちらでもない未配置の部品は null）
     pub body: Option<BodyPoseView>,
     /// 機器の状態の語彙（kind から）
@@ -390,7 +394,8 @@ pub struct SettingView {
     /// 値の表示文字列（未設定なら null。文言は CLI と Web が作る）
     pub display: Option<String>,
     pub file: Option<String>,
-    /// 選んで入れる欄の選択肢（`conditions.orbit.source`・`conditions.orbit.maneuver`。空なら自由入力）
+    /// 選んで入れる欄の選択肢（`conditions.orbit.source`・`conditions.orbit.maneuver`・`conditions.launch.configuration`。空なら自由入力。
+    /// 保存してある値が選択肢に無いこともある（消した形態など）。service は無い値を足さない）
     pub choices: Vec<fune_projection::Choice>,
 }
 
@@ -547,7 +552,7 @@ pub struct AddChoices {
     /// 回線の衛星側にできる部品（役割が送受信機の部品の ID。`fune link add --part` に渡せる）
     pub transceivers: Vec<String>,
     /// 回線の地上局側の帯域（どれかの地上局が性能を持つ帯域。`fune link add --band` に渡せる）
-    pub bands: Vec<String>,
+    pub bands: Vec<fune_projection::Choice>,
     /// 解析ケースの熱の環境条件（`analysis/thermal.toml` の `[case.<名前>]`。`fune case set --thermal-case` に渡せる）
     pub thermal_cases: Vec<String>,
 }

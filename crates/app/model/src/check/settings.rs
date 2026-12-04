@@ -153,6 +153,20 @@ pub(super) fn phase_orbit_scope<'c, 'a>(ctx: &'c mut Ctx<'a>, phase: &str) -> Sc
     }
 }
 
+/// フェーズの `[law.<モード>]` の検査の窓口（診断の位置と対象はフェーズのファイルのもの）。
+pub(super) fn phase_law_scope<'c, 'a>(
+    ctx: &'c mut Ctx<'a>,
+    phase: &str,
+    mode: &str,
+) -> Scope<'c, 'a> {
+    Scope {
+        ctx,
+        entity: EntityKey::Phase(phase.to_owned()),
+        prefix: SettingPath::analysis(&["aocs", "law", mode]),
+        phase: Some((phase.to_owned(), vec!["law".to_owned(), mode.to_owned()])),
+    }
+}
+
 /// `conditions/` の全体。`entries` は `Design::setting_entries`。
 pub(super) fn check_conditions(ctx: &mut Ctx, entries: &[SettingEntry]) {
     let design = ctx.design;
@@ -179,15 +193,8 @@ pub(super) fn check_orbit(s: &mut Scope, o: &OrbitSettings) {
             "The sun-synchronous inclination is computed for Earth orbits only. Set inclination instead".into(),
         );
     }
-    if o.propagator == Some(crate::design::PropagatorKind::Numerical) {
-        s.warning(
-            &["propagator"],
-            "setting.not_applied",
-            "propagator = \"numerical\" is not used by the analyses. There is no default force model, so time-series analyses propagate with the J2 secular terms (j2). \
-             Choose kepler or j2 to analyze with that propagation (numerical propagation reads the elements as osculating elements, so the same numbers give a different orbit than j2)"
-                .into(),
-        );
-    }
+    // `propagator = "numerical"` は要素の軌道の時系列に効く。数値伝播にできない軌道（J2 のまま）の警告は、
+    // 換算を持つ sat-astro を使える fune-projection の `propagation::check` が出す（model は sat-astro に依存しない）
     if o.eccentricity.is_some_and(|e| !(0.0..1.0).contains(&e)) {
         s.error(
             &["eccentricity"],
@@ -195,15 +202,20 @@ pub(super) fn check_orbit(s: &mut Scope, o: &OrbitSettings) {
             "Eccentricity must be at least 0 and less than 1".into(),
         );
     }
-    if o.ltdn
-        .as_deref()
-        .is_some_and(|t| crate::value::parse_clock_hours(t).is_none())
-    {
-        s.error(
-            &["ltdn"],
-            "setting.format",
-            "The local time of the descending node must be written as `HH:MM`".into(),
-        );
+    if let Some(ltdn) = &o.ltdn {
+        if o.source_kind() == crate::design::OrbitSource::Elements && !o.central_supports_ltdn() {
+            s.warning(
+                &["ltdn"],
+                "setting.not_applied",
+                "`ltdn` applies to Earth orbits only and has no effect here. Set `raan` to specify the node".into(),
+            );
+        } else if crate::value::parse_clock_hours(ltdn).is_none() {
+            s.error(
+                &["ltdn"],
+                "setting.format",
+                "The local time of the descending node must be written as `HH:MM`".into(),
+            );
+        }
     }
     // 以前の書き方（軌道維持の推薬を `[decay]` に書く）は壊さずに警告して、推進系へ移すよう促す
     if o.decay.as_ref().is_some_and(|d| d.propellant.is_some()) {
@@ -345,7 +357,7 @@ pub(super) fn check_materials(ctx: &mut Ctx) {
     });
     let items = design.catalog.values().map(|c| {
         let target = Target::Catalog {
-            id: c.id.clone(),
+            id: c.id.to_string(),
             attr: Some(crate::path::AttrPath {
                 attr: "material".to_owned(),
                 state: None,

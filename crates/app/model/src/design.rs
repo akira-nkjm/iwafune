@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `part` | Part・Group・NodeRef・Mount・Pose・PortBinding・CatalogItem |
 //! | `defs` | AttributeDef・KindDef・BudgetKind・NetKind |
+//! | `joint` | 部品の 1 軸の関節（`[joint]`。則 `JointLaw`・角度の範囲） |
 //! | `configuration` | 形態（部品の姿勢を上書きする名前つきの層。有効な姿勢を決める `Design::pose_in`） |
 //! | `mode` | Mode・StateAssign（運用モードの表） |
 //! | `phase` | フェーズ（ミッションの段階。軌道と姿勢則の上書き・並び `Design::ordered_phases`） |
@@ -17,6 +18,7 @@
 //! | `criteria` | 判定の基準の置き場所（基準は要求だけが持つ。宣言の表 `CRITERIA` と、要求からの引き当て `Design::budget_limit`・`Design::criterion`） |
 //! | `project` | `fune.toml` |
 //! | `shared_catalog` | 共有カタログの固定（`catalog.lock`）と読み込みの状態の判定（`Design::shared_catalog_statuses`） |
+//! | `attitude_law` | 姿勢則の設定（`[law.<モード>]`。種類・向ける天体・軸・副軸の基準・欄の検査） |
 //! | `conditions` / `analysis` | `conditions/`・`analysis/` の型付きの設定。解析の系の一覧 `AnalysisSystem` |
 //! | `thermal_nodes` | 熱の節点（既定は 1 部品 1 節点、`[nodes]` で部品をまとめる）と部品 → 節点の対応（`ThermalSettings::node_map`） |
 //! | `thermal_settings` | 熱の解析の設定（`analysis/thermal.toml`。環境条件・プリセット・解析マージン・表面材・発熱の場所・節点間の明示の結合と外殻の放射） |
@@ -29,11 +31,13 @@
 
 pub mod acknowledged;
 pub mod analysis;
+pub mod attitude_law;
 pub mod budget;
 pub mod conditions;
 pub mod configuration;
 pub mod criteria;
 pub mod defs;
+pub mod joint;
 pub mod launch;
 pub mod maneuver;
 mod maneuver_flyby;
@@ -62,6 +66,7 @@ pub mod view;
 
 pub use acknowledged::{AcknowledgedFinding, FindingKind};
 pub use analysis::*;
+pub use attitude_law::*;
 pub use budget::*;
 pub use conditions::*;
 pub use configuration::*;
@@ -69,6 +74,7 @@ pub use criteria::{
     CRITERIA, Criterion, CriterionDecl, declared, declared_for_requirement, key_covers,
 };
 pub use defs::*;
+pub use joint::*;
 pub use launch::LaunchInterface;
 pub use maneuver::*;
 pub use maneuver_flyby::ManeuverFlyby;
@@ -91,7 +97,7 @@ pub use system::*;
 pub use thermal_nodes::*;
 pub use thermal_settings::*;
 pub use timing::*;
-pub use view::{ViewEdge, ViewLayout, ViewNode, ViewPortSide};
+pub use view::{EdgeEnd, ViewEdge, ViewEdgeKey, ViewLayout, ViewNode, ViewPortSide};
 
 use crate::chain::chain;
 use crate::diagnostic::Diagnostic;

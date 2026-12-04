@@ -39,8 +39,11 @@ pub const ANALYSIS_DIR: &str = "analysis";
 pub const COMMON_ANALYSIS_FILE: &str = "analysis/common.toml";
 /// 内部の作業ディレクトリ（ロック・キャッシュ）。
 pub const WORK_DIR: &str = ".fune";
-/// 編集の履歴（取り消し・やり直しのための、変えたファイルの前後の中身。作業ディレクトリの下で git の管理外）。
-pub const HISTORY_FILE: &str = ".fune/history.json";
+/// 編集の履歴（取り消し・やり直しのための、変えたファイルの前後の中身。1 行 1 レコードの JSON Lines で、
+/// 作業ディレクトリの下にあり git の管理外）。
+pub const HISTORY_FILE: &str = ".fune/history.jsonl";
+/// 履歴のかつての置き場所（1 つの JSON）。もう読まず、新しい履歴を初めて書くときに消す。
+pub const LEGACY_HISTORY_FILE: &str = ".fune/history.json";
 /// 共有カタログの固定（`[[catalog]] git = …` の解決した commit。`fune catalog fetch`・`update` が書き、git で管理する）。
 pub const LOCK_FILE: &str = "catalog.lock";
 /// 共有カタログのキャッシュの置き場所（作業ディレクトリの下。`<名前>/repo.git` と `<名前>/<commit>/`）。
@@ -202,7 +205,9 @@ pub fn entity_key(role: &FileRole) -> Option<EntityKey> {
         FileRole::Policy => EntityKey::Policy,
         FileRole::Attribute(id) => EntityKey::Attribute(id.clone()),
         FileRole::Kind(id) => EntityKey::Kind(id.clone()),
-        FileRole::Catalog { source, id, .. } => EntityKey::Catalog(format!("{source}/{id}")),
+        FileRole::Catalog { source, id, .. } => {
+            EntityKey::Catalog(fune_model::design::CatalogRef::new(source, id))
+        }
         FileRole::Part { id, .. } => EntityKey::Part(id.clone()),
         FileRole::Mode(id) => EntityKey::Mode(id.clone()),
         FileRole::Net(id) => EntityKey::Net(id.clone()),
@@ -231,7 +236,7 @@ pub fn file_target(role: &FileRole) -> Option<Target> {
         FileRole::Attribute(id) => Target::AttributeDef { id: id.clone() },
         FileRole::Kind(id) => Target::KindDef { id: id.clone() },
         FileRole::Catalog { source, id, .. } => Target::Catalog {
-            id: format!("{source}/{id}"),
+            id: fune_model::design::CatalogRef::new(source, id).to_string(),
             attr: None,
         },
         FileRole::Part { id, .. } => Target::Part { id: id.clone() },

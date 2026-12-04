@@ -143,7 +143,7 @@ sequenceDiagram
     S->>O: apply
     O->>T: lock, load, check revision, plan
     O->>T: write::commit (canonical TOML)
-    O->>T: record in .fune/history.json
+    O->>T: append to .fune/history.jsonl
     S-->>F: new revision, changed files, CLI command
     F->>F: GUI refetches what the edit invalidated
 ```
@@ -161,7 +161,7 @@ The steps:
    loads the design, and compares the revision the caller read with the current one. A mismatch is a conflict: the CLI exits with code 3 and HTTP answers 409. Nothing is written.
 5. **Write.** `fune_store::write::commit` ([commit.rs](../crates/app/store/src/write/commit.rs)) writes all changed files together. Only the lines of changed values are rewritten
    (with `toml_edit`), so comments, key order and the written unit are kept. New files are in canonical form, the same form `fune fmt` produces. Either every file changes or none does.
-6. **Record.** The changed files, with their contents before and after, go to `.fune/history.json` (git-ignored). `fune undo` and `fune redo` (`POST /undo`, `POST /redo`) replay them
+6. **Record.** The changed files, with their contents before and after, are appended to `.fune/history.jsonl` (git-ignored, one JSON record per line). `fune undo` and `fune redo` (`POST /undo`, `POST /redo`) replay them
    under the same lock and revision check.
 7. **Refetch.** The response carries the new revision. The GUI invalidates the design-derived queries (`refreshDerived` in [refresh.ts](../web/src/api/refresh.ts), the list in
    [keys.ts](../web/src/api/keys.ts)) and reads the server's new answers. The server keeps no state in memory: each read re-reads the directory
@@ -172,7 +172,7 @@ The steps:
 The same edit made through the CLI and through HTTP must give byte-identical files. This is a rule, not a habit, and CI checks it.
 The parity tests under [crates/app/cli/tests](../crates/app/cli/tests) (`parity.rs` and the `parity_*.rs` files) run the `fune` binary and the HTTP router on copies of the demo
 and compare the resulting files byte by byte. `parity_text.rs` covers typed strings and `parity_command.rs` covers the arguments of noun commands.
-[route_table.rs](../crates/app/cli/tests/route_table.rs) checks the route table in architecture.md against the router.
+[route_table.rs](../crates/app/cli/tests/it/route_table.rs) checks the route table in architecture.md against the router.
 
 The exceptions are listed in [CONTRIBUTING.md](../CONTRIBUTING.md):
 
@@ -365,9 +365,9 @@ When you add a rule, add it to xtask too. When you add a feature, add one line t
   [spec/tests.rs](../crates/lib/analysis/src/spec/tests.rs) checks the margin definition by hand. A refactoring must leave the demo's analysis numbers unchanged.
 - **Parity tests.** The CLI and HTTP edit tests of section 3.1, and the route table test.
 - **Snapshot tests.** Printed output and DTOs of the demo are kept as snapshot files:
-  [crates/app/cli/tests/snapshots](../crates/app/cli/tests/snapshots) (run by `snapshots_cli.rs`) and [crates/app/service/tests/snapshots](../crates/app/service/tests/snapshots).
+  [crates/app/cli/tests/it/snapshots](../crates/app/cli/tests/it/snapshots) (run by `snapshots_cli.rs`) and [crates/app/service/tests/it/snapshots](../crates/app/service/tests/it/snapshots).
   A change in the output shows up as a diff in review.
-- **Contract tests.** [export_ts.rs](../crates/app/service/tests/export_ts.rs) writes the TypeScript types, and CI runs `git diff --exit-code web/src/api/gen`.
+- **Contract tests.** [export_ts.rs](../crates/app/service/tests/it/export_ts.rs) writes the TypeScript types, and CI runs `git diff --exit-code web/src/api/gen`.
   The server has its own route, error and data tests in [crates/app/server/tests](../crates/app/server/tests).
 - **The demo habit.** The demo design [fixtures/demo-6u](../fixtures/demo-6u) must pass `fune check` and `fune fmt --check`, and it is edited with the CLI too.
   Before and after a refactoring, run the demo analyses and compare the numbers.

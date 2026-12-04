@@ -102,6 +102,24 @@ fn an_orbit_without_a_source_is_unchanged() {
 }
 
 #[test]
+fn lunar_ltdn_warns_on_both_design_and_phase_orbits() {
+    let orbit = OrbitSettings {
+        central: Some(CentralBodyKind::Moon),
+        ltdn: Some("10:30".into()),
+        ..OrbitSettings::default()
+    };
+    for (design, path) in [
+        (design_orbit(orbit.clone()), "conditions.orbit.ltdn"),
+        (phase_orbit(orbit), "phases.CRUISE.orbit.ltdn"),
+    ] {
+        assert_eq!(
+            found(&design),
+            [("setting.not_applied".into(), Severity::Warning, path.into())]
+        );
+    }
+}
+
+#[test]
 fn a_transfer_orbit_with_a_dated_maneuver_is_clean() {
     assert!(found(&design_orbit(transfer(Some("DATED")))).is_empty());
     assert!(found(&phase_orbit(transfer(Some("DATED")))).is_empty());

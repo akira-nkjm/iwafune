@@ -23,7 +23,7 @@ use sat_analysis::thermal::{
     ThermalRangeKind, ThermalRangeSide, ThermalRanges, ThermalRequiredBound, ThermalRequiredRange,
     ThermalTempRange,
 };
-use sat_units::typed::Qty;
+use sat_units::typed::{Fraction, Qty};
 use std::collections::BTreeMap;
 
 /// 温度範囲の属性: 保管 = `temp_survival`（非動作の範囲）、動作 = `temp_op`、性能 = `temp_perf`。
@@ -49,6 +49,9 @@ pub(super) fn network(
         );
     }
     let mounts = links(ctx, s, &map, m);
+    let surfaces = surfaces(ctx, s, &map, m);
+    let shadowing = crate::structure::shadowing(ctx, AnalysisSystem::Thermal, s.shadowing);
+    let joints = super::joints::joints(ctx, &surfaces, shadowing.as_ref(), m);
     ThermalNetwork {
         plates: super::plates::plates(ctx, s, &map, m),
         nodes: nodes(ctx, &map, analysis, m),
@@ -57,8 +60,9 @@ pub(super) fn network(
         radiative: radiative(s, m),
         enclosure: enclosure(ctx, s),
         view_factors: view_factors(ctx, s),
-        surfaces: surfaces(ctx, s, &map, m),
-        shadowing: crate::structure::shadowing(ctx, AnalysisSystem::Thermal, s.shadowing),
+        surfaces,
+        shadowing,
+        joints,
     }
 }
 
@@ -156,17 +160,27 @@ pub(super) fn nodes(
     m: &mut MissingInputs,
 ) -> Vec<ThermalNode> {
     map.iter()
-        .map(|(id, def)| ThermalNode {
-            cell: None,
-            id: id.to_owned(),
-            parts: def
-                .parts
-                .iter()
-                .filter_map(|pid| node_part(ctx, id, pid, m))
-                .collect(),
-            per_part: !def.lumped,
-            fixed_temperature: None,
-            required: required_ranges(ctx, analysis, id),
+        .map(|(id, def)| {
+            let node = ThermalNode {
+                cell: None,
+                id: id.to_owned(),
+                parts: def
+                    .parts
+                    .iter()
+                    .filter_map(|pid| node_part(ctx, id, pid, m))
+                    .collect(),
+                per_part: !def.lumped,
+                fixed_temperature: None,
+                required: required_ranges(ctx, analysis, id),
+            };
+            // 質量も比熱も分かるのに熱容量が無い部品（質量 0 で、取付先にも熱容量のある節点が無い）は、解析に断らせずに不足入力として返す
+            if !def.lumped && node.parts.len() == def.parts.len() && node.lacks_heat_capacity() {
+                m.push(
+                    Target::attr(id, "mass"),
+                    "Mass above zero (heat capacity of the thermal node: the part has none and is not mounted on a part with heat capacity to lump into)",
+                );
+            }
+            node
         })
         .collect()
 }
@@ -198,7 +212,7 @@ fn required_ranges(
 }
 
 /// 節点に入る部品 1 つ（1 個あたりの質量・比熱と員数、モードでの電源の状態を数える冗長の方式と語彙）。
-fn node_part(
+pub(super) fn node_part(
     ctx: &Context<'_>,
     node: &str,
     pid: &str,
@@ -375,7 +389,7 @@ fn coatings(s: &ThermalSettings, part: &str, m: &mut MissingInputs) -> Option<Ve
         };
         out.push(ThermalCoating {
             id: id.clone(),
-            area_fraction: *f,
+            area_fraction: Fraction::new(*f),
             absorptivity,
             emissivity,
         });

@@ -1,0 +1,61 @@
+//! 軌道ビューワーの自転・可視・読み出し。
+
+use crate::dto::QuantityView;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// 軌道の `path.t_s` と同じ添字で引く読み出し。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewReadouts {
+    /// 日付（ISO 8601、UTC）。
+    pub dates: Vec<String>,
+    /// 遠方の軌道での太陽・地球までの距離。表示単位も含む。
+    pub distances: Option<OrbitViewDistances>,
+}
+
+/// 軌道と同じ添字の整形済みの距離。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewDistances {
+    pub sun: Vec<String>,
+    pub earth: Vec<String>,
+}
+
+/// 地球まわりの表示用データ。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewEarthOverlay {
+    /// 固定座標を慣性座標へ回す z 軸の角 [rad]。軌道と同じ添字、周回で折り返さない。
+    pub rotation_rad: Vec<f64>,
+    pub visibility: Vec<OrbitViewStationVisibility>,
+    /// 可視を求められなかった理由。
+    pub visibility_error: Option<String>,
+    /// 最低仰角ごとの可視範囲。
+    pub footprints: Vec<OrbitViewFootprint>,
+    /// 地図の輪郭座標の 1 度あたりの描画単位。
+    pub map_units_per_deg: u32,
+}
+
+/// サンプルした期間の局ごとの可視。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewStationVisibility {
+    pub station_id: String,
+    pub intervals: Vec<OrbitViewVisibilityInterval>,
+    pub total_visible: QuantityView,
+}
+
+/// 可視の区間（軌道と同じくフェーズの開始からの秒）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewVisibilityInterval {
+    pub start_s: f64,
+    pub end_s: f64,
+    pub max_elevation: QuantityView,
+}
+
+/// 同じ最低仰角を持つ局の可視範囲（球の近似）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewFootprint {
+    pub station_ids: Vec<String>,
+    /// 直下点から縁までの角 [rad]。軌道と同じ添字。
+    pub radius_rad: Vec<f64>,
+    /// SVG の折れ線。x は東経、y は北緯。日付変更線で分割済み。軌道と同じ添字。
+    pub map_outline: Vec<String>,
+}

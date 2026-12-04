@@ -345,6 +345,8 @@ export function usePlaceBody() {
         position,
         orientation,
         configuration: configuration ?? undefined,
+        on: null,
+        point: null,
         base_revision: revision,
         dry_run: false,
       };

@@ -3,4 +3,4 @@
 /**
  * 禁止角を調べる天体。
  */
-export type SensorFovTarget = "sun" | "earth_limb" | "moon";
+export type SensorFovTarget = "sun" | "earth_limb" | "moon" | "earth";

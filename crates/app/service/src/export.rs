@@ -49,6 +49,7 @@ pub fn export_ts(dir: &Path) -> Result<Vec<PathBuf>, ExportError> {
         DiagnosticCounts,
         CheckReport,
         ProjectInfo,
+        OrbitView,
         DesignView,
         SystemModesView,
         SystemModesRequest,

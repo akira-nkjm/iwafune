@@ -1,0 +1,152 @@
+//! 取付先と個別接続の荷重包絡、許容値に対する余裕と判定。
+
+use super::*;
+use crate::spec::{quantity_text, ratio_margin, ratio_margin_verdict};
+use sat_units::typed::Dimensionless;
+
+pub(super) fn mount_results(
+    input: &StaticLoadInput,
+    carried: &BTreeMap<&str, f64>,
+    n_ax: f64,
+    n_lat: f64,
+) -> Vec<StaticLoadMountResult> {
+    let mut groups: BTreeMap<&str, Vec<&StaticLoadItem>> = BTreeMap::new();
+    for item in &input.items {
+        groups.entry(&item.mount).or_default().push(item);
+    }
+    let mut rows = Vec::new();
+    let loads = |children: &[&StaticLoadItem]| {
+        let mut mass = 0.0;
+        let mut moment = 0.0;
+        for c in children {
+            let cm = carried.get(c.id.as_str()).copied().unwrap_or_default();
+            mass += cm;
+            moment += cm * G0 * n_lat * c.cg_height.map_or(0.0, Qty::value);
+        }
+        (mass, mass * G0 * n_ax, mass * G0 * n_lat, moment)
+    };
+    for (mount, children) in groups {
+        rows.push(mount_result(input, mount, None, loads(&children)));
+        for child in children {
+            if input.interface(mount, Some(&child.id)).is_some() {
+                rows.push(mount_result(input, mount, Some(&child.id), loads(&[child])));
+            }
+        }
+    }
+    rows
+}
+
+fn mount_result(
+    input: &StaticLoadInput,
+    mount: &str,
+    part: Option<&str>,
+    (mass, axial, lateral, moment): (f64, f64, f64, f64),
+) -> StaticLoadMountResult {
+    let interface = input.interface(mount, part);
+    let count = f64::from(interface.and_then(|i| i.fastener_count).unwrap_or(1));
+    let tension = axial / count;
+    let shear = lateral / count;
+    let margins = if let Some(i) = interface {
+        let yield_limits = i.yield_limits();
+        let ultimate_limits = i.ultimate_limits();
+        std::array::from_fn(|index| {
+            let demand = [tension, shear, moment][index];
+            [
+                yield_limits[index].and_then(|a| ratio_margin(a, input.safety_factor() * demand)),
+                ultimate_limits[index]
+                    .and_then(|a| ratio_margin(a, input.ultimate_factor() * demand)),
+            ]
+            .into_iter()
+            .flatten()
+            .min_by(|a, b| a.value().total_cmp(&b.value()))
+        })
+    } else {
+        [None; 3]
+    };
+    let [margin_axial, margin_lateral, margin_moment] = margins;
+    let min_margin = margins
+        .into_iter()
+        .flatten()
+        .min_by(|a, b| a.value().total_cmp(&b.value()));
+    let legacy_mount = mount != LAUNCH_VEHICLE_MOUNT
+        && part.is_none()
+        && !input
+            .interfaces
+            .iter()
+            .any(|i| i.mount == mount && i.part.is_some());
+    let verdict = (legacy_mount || interface.is_some_and(StaticLoadInterface::has_limits))
+        .then(|| ratio_margin_verdict(min_margin, MS_WARNING_BAND));
+    StaticLoadMountResult {
+        mount: mount.to_owned(),
+        carried_mass: Qty::from_raw(mass),
+        axial: Qty::from_raw(axial),
+        lateral: Qty::from_raw(lateral),
+        moment: Qty::from_raw(moment),
+        margin_axial,
+        margin_lateral,
+        margin_moment,
+        min_margin,
+        verdict,
+        part: part.map(str::to_owned),
+        tension_per_fastener: part.map(|_| Qty::from_raw(tension)),
+        shear_per_fastener: part.map(|_| Qty::from_raw(shear)),
+    }
+}
+
+pub(super) fn interface_check(
+    input: &StaticLoadInput,
+    row: &StaticLoadMountResult,
+    total_mass: f64,
+) -> Option<Check> {
+    let iface = input.interface(&row.mount, row.part.as_deref())?;
+    let one_fastener = row.mount != LAUNCH_VEHICLE_MOUNT
+        && iface.fastener_count.is_none()
+        && row.carried_mass.value() > SINGLE_FASTENER_MASS_SHARE * total_mass;
+    if !iface.has_limits() && !one_fastener && row.mount != LAUNCH_VEHICLE_MOUNT {
+        return None;
+    }
+    let mut text = margin_message(input, iface, row.min_margin);
+    if let Some(support) = &iface.support {
+        text.push_str(&format!(". Catalog support: {support}"));
+    }
+    if one_fastener {
+        text.push_str(". No fastener count is given. The result assumes a single fastener");
+    }
+    let (key, label) = match &row.part {
+        Some(part) => (
+            sat_checkkey::mount_connection(part),
+            format!("{part} mount on {}", row.mount),
+        ),
+        None => (
+            sat_checkkey::mount_interface(&row.mount),
+            format!("{} mount", row.mount),
+        ),
+    };
+    Some(
+        Check::new(&key, &label, row.verdict.unwrap_or(Verdict::Warning), text)
+            .with_ratio_margin(row.min_margin),
+    )
+}
+
+fn margin_message(
+    input: &StaticLoadInput,
+    iface: &StaticLoadInterface,
+    margin: Option<Fraction>,
+) -> String {
+    if let Some(worst) = margin {
+        let factor = quantity_text::<Dimensionless>(input.safety_factor());
+        let worst = quantity_text::<Fraction>(worst.value());
+        if iface.has_ultimate() {
+            let ultimate = quantity_text::<Dimensionless>(input.ultimate_factor());
+            format!(
+                "Minimum margin of safety MS = {worst} (yield factor {factor}, ultimate factor {ultimate})"
+            )
+        } else {
+            format!("Minimum margin of safety MS = {worst} (safety factor {factor})")
+        }
+    } else if iface.has_limits() {
+        "Zero load for all supplied allowable values".to_owned()
+    } else {
+        "No allowable values are given".to_owned()
+    }
+}

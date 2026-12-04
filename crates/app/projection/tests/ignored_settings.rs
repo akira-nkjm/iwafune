@@ -24,7 +24,8 @@ fn propagator_of(kind: PropagatorKind) -> Propagator {
         .propagator
 }
 
-/// kepler と j2 は書いたとおりに伝播する。numerical は解析に使わず J2 になる（使わないことは check が知らせる）。
+/// kepler と j2 は書いたとおりに伝播する。numerical は、要素を読む解析（`Context::orbit`）では書かれた平均要素の J2 のまま
+/// （時系列の軌道だけが数値伝播になる。`numerical_propagation.rs`）。
 #[test]
 fn propagator_kinds_map_to_the_astro_propagator() {
     assert_eq!(propagator_of(PropagatorKind::Kepler), Propagator::Kepler);
@@ -40,14 +41,19 @@ fn codes(design: &Design) -> Vec<Severity> {
         .collect()
 }
 
-/// 使わない値を書くと `check` が知らせる: numerical は warning。side は解析に効くので、nominal 以外でもここには出ない。
+/// 使わない値を書くと `check` が知らせる。numerical は要素の軌道で数値伝播になるので警告は出ない（戻る軌道だけの警告は
+/// `numerical_propagation.rs`）。side は解析に効くので、nominal 以外でもここには出ない。
 #[test]
 fn unapplied_settings_are_reported_by_check() {
     let mut design = demo();
     assert!(codes(&design).is_empty());
     design.conditions.orbit.as_mut().unwrap().propagator = Some(PropagatorKind::Numerical);
-    assert_eq!(codes(&design), [Severity::Warning]);
+    assert!(codes(&design).is_empty());
     design.cases.values_mut().next().unwrap().side = Some(UncertaintySide::Max);
+    assert!(codes(&design).is_empty());
+    // 軌道の出どころが使わない欄は警告のまま
+    let orbit = design.conditions.orbit.as_mut().unwrap();
+    orbit.maneuver = Some("X".into());
     assert_eq!(codes(&design), [Severity::Warning]);
 }
 

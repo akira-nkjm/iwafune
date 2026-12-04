@@ -225,7 +225,13 @@ fn transient_conserves_energy() {
             trapezoid(t, &q_total)
         };
         let t4: Vec<f64> = temp.iter().map(|x| x.powi(4)).collect();
-        let q_rad = eps * SIGMA_SB * 6.0 * a * a * simpson(t, &t4);
+        // 日陰の出入りがあると蝕の境界のサンプルが足されて刻みが一様でなくなるので、シンプソン則（等間隔）は使えない。
+        let t4_integral = if beta > 60.0 {
+            simpson(t, &t4)
+        } else {
+            trapezoid(t, &t4)
+        };
+        let q_rad = eps * SIGMA_SB * 6.0 * a * a * t4_integral;
         let stored = c * (temp[temp.len() - 1] - temp[0]);
         let err = q_in - q_rad - stored;
         let scale = if beta > 60.0 {

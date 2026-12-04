@@ -38,12 +38,12 @@ The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table,
 
 - **`elements`.** Mean elements at `epoch` about `central` (Earth by default): `semi_major_axis` or `altitude`, `inclination` or `sun_synchronous = true`; an unwritten `eccentricity`, `raan`, `arg_perigee` or `mean_anomaly` is 0, and an explicit `inclination` or `raan` wins over a derived value.
 - **Sun-synchronous.** For Earth, the inclination is the one at which the $J_2$ nodal rate $\dot\Omega$ of (1) equals $n_\odot=2\pi/(365.2422\ \mathrm{d})$, that is $\cos i=-n_\odot/\bigl(\tfrac32\,nJ_2(R/p)^2\bigr)$ (no solution if $|\cos i|>1$). For another body write `inclination`.
-- **Local time.** `ltdn` (`"HH:MM"`, descending node, Earth only) sets the RAAN when `raan` is not written. It is apparent solar time and is fixed at the epoch.
+- **Local time.** For Earth element orbits, `ltdn` (`"HH:MM"`) sets the RAAN from the apparent solar time of the descending node at the epoch when `raan` is omitted. For element orbits about other bodies, the analysis ignores `ltdn` and uses the written RAAN or the default of 0°.
 - **`state`.** `position` and `velocity` (centre-relative, ECI axes) at `epoch`, with a one-off `span`; no elements or altitude.
 - **`libration`.** A periodic CR3BP orbit (`primary`, `secondary`, `point`, and for a halo `amplitude_z`, `branch`) carried on the ephemeris, not a force-model propagation.
 - **`transfer`.** The cruise arc of the `maneuver` that has a dated `[transfer]` (see [`propulsion.maneuvers`](propulsion.md#propulsionmaneuvers--maneuvers) and the [design model](../model.md)).
 
-`orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for the other three.
+`orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for the other three. `orbit.decay` also covers Earth orbits only: for an orbit around another body it reports the missing input `central` with the reason "Not applicable: the decay model covers orbits around the Earth only" instead of running.
 
 ### Propagators
 
@@ -64,8 +64,47 @@ The period used for sampling is the Kepler period $2\pi/n$, not that of the drif
 
 The analyses use only part of the numerical propagator:
 
-- An orbit written as elements is always propagated analytically, as `kepler` or `j2`. `propagator = "numerical"` is accepted in the file but not applied: the orbit is propagated as `j2`, and `fune check` warns (`setting.not_applied`). Drag and solar radiation pressure need spacecraft values and have no default force model, so the analyses never switch to the numerical propagator on their own.
-- A state orbit, a maneuver with `method = "propagated"` and `propulsion.transfer_check` use the numerical propagator with the default forces above only. It reads elements as osculating, so the same numbers would give a different orbit.
+- An orbit written as elements is propagated analytically, as `kepler` or `j2` (`j2` if omitted), unless it says `propagator = "numerical"`. Then the **time-series analyses** (power, thermal, ground-station visibility and throughput, AOCS series, trapped-particle environment over a day) sample a numerically integrated trajectory. The written elements are read as $J_2$ **mean elements** and converted to the osculating state at the epoch (first-order short-period terms, `sat_astro::orbit::short_period`), then integrated with the forces of an element orbit: $J_2$ gravity, the Sun and the Moon as third bodies, and atmospheric drag and solar radiation pressure from the spacecraft values of the design ([forces of an element orbit](#forces-of-the-numerical-propagator-of-an-element-orbit)). The analyses never add a force model on their own. The trajectory is integrated once per analysis run into a table (grid step of at most 1/100 of the period, cubic Hermite interpolation between the grid points), so a numerical run costs about the same as an analytic one.
+- **What stays analytic.** Everything read from the written elements keeps the mean elements and the analytic model: the beta angle, the period used for sampling, the altitude and the semi-major axis, `orbit.eclipse_season`, `orbit.decay`, `orbit.sun_distance`, `orbit.geometry`, and the maneuver and orbit-history chain of the propulsion analyses. The analyses that run over a long span and read the elements say so in a check (`orbit_propagation`, "This analysis reads the orbit from its elements and propagates the written mean elements analytically…"). A case's `beta` still sets the RAAN of the mean elements before they are converted.
+- **Nothing switches silently.** Every analysis that sampled the numerical trajectory carries an `ok` check `orbit_propagation` that names the propagator, the forces used and the forces left out with the reason. An orbit that the mean to osculating conversion rejects (near the equatorial plane, near the critical inclination, or eccentricity of 0.5 or more) falls back to `j2`: `fune check` warns (`setting.not_applied`) with the reason, and the analyses carry the same reason in a `warning` check. No analysis fails because of the request. A phase's own `[orbit]` is handled the same way.
+- A $J_2$ mean orbit and the numerical orbit differ by the short-period terms, about $J_2 (R/a)^2 a$ (6.3 km at 550 km), mostly radially (the orbit-averaged radius is a few kilometres larger than the mean semi-major axis). This moves the eclipse entry and exit by seconds, more at high beta where the shadow edge is crossed at a shallow angle.
+- A state orbit, a maneuver with `method = "propagated"` and `propulsion.transfer_check` use the numerical propagator with the default forces of an orbit about its central body only (no drag, no solar radiation pressure). In their own input the elements of `Propagator::Numerical` are read as osculating, so the same numbers would give a different orbit (an element orbit with `propagator = "numerical"` reads them as mean elements, above).
+
+#### Forces of the numerical propagator of an element orbit
+
+| Force | Needs | When a value is missing |
+|---|---|---|
+| Central gravity ($J_2$) and third bodies (Sun and Moon about the Earth) | nothing | always on |
+| Atmospheric drag (Earth orbits only) | mass, drag area, $C_d$ | this force is left out |
+| Solar radiation pressure | mass, area, reflectivity coefficient $C_r$ | this force is left out |
+
+The values come from the same places as `orbit.decay`, with no second rule for any of them:
+
+- **Mass** is the total mass of the parts (the `structure.mass_properties` total).
+- **Drag area** is `drag_area` of `[decay]` in `conditions/orbit.toml` if written, else the orbit-averaged projected area of the part boxes (the rule of `orbit.decay`, `area_source`).
+- **$C_d$** is `drag_coefficient` of `analysis/aocs.toml`, else 2.2 (the default of `orbit.decay`).
+- **$C_r$** is `srp_coefficient` of `analysis/aocs.toml`, else 1.3. $C_r$ is 1 for a perfectly absorbing surface and 2 for a perfect specular reflector (Montenbruck and Gill, *Satellite Orbits*, section 3.4); 1.3 is the conventional value for a box-shaped spacecraft.
+- **Solar-pressure area** is `srp_area` of `analysis/aocs.toml` if written, else the drag area (the design has no other single area; the note does not say which, so write `srp_area` when the two differ).
+
+Drag is the cannonball model, $\mathbf{a}=-\tfrac12\rho\,C_d\,(A/m)\,|\mathbf{v}_{rel}|\,\mathbf{v}_{rel}$ with the velocity relative to the co-rotating atmosphere and the exponential atmosphere (Vallado, 4th ed., Table 8-4). The density depends on altitude only, not on solar activity; `orbit.decay` has the solar-activity conditions. The table of the model ends at 1000 km and the top layer continues above it, so no altitude limit is added (the density there is negligible). Solar radiation pressure is the cannonball model, $a=P\,C_r\,(A/m)$ with $P=S/c$ scaled to the distance from the Sun and switched off in the conical shadow of the central body. Neither is applied about a body without an atmosphere model (drag) or about the Sun (solar pressure).
+
+**Left out, never silently.** A force whose values are missing is dropped alone and the rest are applied. The `orbit_propagation` check names the forces used and the forces left out with the reason ("atmospheric drag left out: no drag area"), and `fune check` reports the same as an information (`propagation.force_left_out`), not a warning, because the design is valid.
+
+**Limits.**
+
+- The written elements stay the mean elements at the epoch. A case `epoch` moves them with the $J_2$ secular terms only; drag does not act on that step, so the altitude lost to drag between the design epoch and a distant case epoch is not carried. `orbit.decay` remains the analysis for that.
+- The long-span analyses (`orbit.eclipse_season`, `orbit.decay`, ...) stay analytic.
+- The drag is not an input of the conversion from mean to osculating elements, and the area is constant (no attitude dependence).
+
+**Worked comparison (the 6U demo, 550 km sun-synchronous orbit; `propagator` set to `numerical` on a scratch copy with `fune set conditions.orbit.propagator numerical`).** The demo has mass 5.55 kg, drag area 0.108 m² (area-to-mass ratio 0.0195 m²/kg), $C_d$ 2.2, $C_r$ 1.3, so all three forces apply. Drag decelerates the satellite by $a_d=\tfrac12\rho C_d (A/m) v^2\approx 4\times10^{-7}$ m/s² ($\rho=3.19\times10^{-13}$ kg/m³ at 550 km, $v=7.59$ km/s). A constant tangential deceleration moves the satellite along track by $\tfrac32 a_d t^2$ (the energy loss shortens the period; the direct displacement $\tfrac12 a_d t^2$ is a third of that), about 4 km after one day, or 0.6 s of eclipse timing; the oblateness of the Earth puts the orbit at a higher altitude near the poles, so the orbit average is 0.8 to 0.85 of this. The effect on the analyses is correspondingly small, while the short-period terms of the numerical orbit against the analytic $J_2$ orbit shift the eclipse by seconds:
+
+| KPI | analytic (`j2`) | numerical, gravity and third bodies | numerical, with drag and solar pressure |
+|---|---|---|---|
+| `power.orbit_generation` sunlit fraction | 78.441 % | 78.593 % | 78.592 % |
+| `power.energy_balance` orbit balance | 12.995 W | 13.013 W | 13.012 W |
+| `comm.visibility` contact per day | 1202.3 s | 1212.4 s | 1212.4 s |
+
+At 550 km and a span of an orbit to a day, drag and solar pressure change the result less than the short-period terms do. Their along-track effect grows with the square of the span and with the area-to-mass ratio, so for a lower orbit or a span of days read it against `orbit.decay`.
 
 ### Positions of the Sun, Moon and planets
 
@@ -118,6 +157,8 @@ A case's `beta` override (element orbits only) replaces the RAAN at the epoch so
 ### Orbit sampling
 
 Time-series analyses share one grid description, `OrbitSampling` (orbit, span, step, optional beta), with defaults in `analysis::spec::sampling`. The grid $0,\Delta t,2\Delta t,\dots$ always ends exactly at the span.
+
+The timeline adds samples around the central body and parent shadow contacts. Orbit-state sampling and ground station searches continue to use the base grid.
 
 | Sampling | Span | Step $\Delta t$ |
 |---|---|---|
@@ -232,7 +273,8 @@ How the beta angle and the time in umbra and penumbra change over the mission, a
 | Element orbit | Beta angle (4) | Beta extremes $\beta_\mathrm{min}$, $\beta_\mathrm{max}$ | — |
 | Mission duration | Illumination fraction (3) | Longest eclipse $T_\mathrm{eclipse}$ | |
 | Season step | Time per orbit (6) | Eclipse-free duration | |
-| | Cylindrical check (7) | | |
+| | Cylindrical check (7) | Eclipses by the parent body | |
+| | Parent-body search | | |
 
 ### Inputs
 
@@ -245,17 +287,15 @@ How the beta angle and the time in umbra and penumbra change over the mission, a
 
 ### Equations
 
-On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored) and does not count eclipse of a Moon orbiter by the Earth or of an Earth orbiter by the Moon.
+On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored). The per-date table counts the shadow of the central body only; the shadow of the central body's parent (the Earth for a Moon orbit) is searched separately, below. An Earth orbit has no parent shadow (its parent is the Sun, which casts none), and the Moon's shadow on an Earth orbiter is not counted.
 
-The season is sampled at $\Delta t$ from 0 to $T$. On each date $\beta$ comes from (4) with the orbit in effect (the orbit history of `propulsion.maneuvers` when maneuvers are propagated), and one revolution is propagated at a step $\max(5\ \mathrm{s},P/1200)$ with $f$ from (3) at each point.
-At the sample times $t_j$ of the revolution, $I_j$ is 1 in the selected shadow state and 0 otherwise, the sums are trapezoidal, and $P$ is the Kepler period:
+The season is sampled at $\Delta t$ from 0 to $T$. On each date, $\beta$ comes from (4) using the orbit in effect. The in-orbit search scans the signed disc-overlap margins from (3) and refines their extrema and contacts. The nominal scan interval is $\max(5\ \mathrm{s},P/1200)$, reduced for a fast periapsis. Bisection narrows each contact to a 1 µs time bracket.
 
 ```math
-T_I=P\,\frac{\sum_j(t_{j+1}-t_j)(I_j+I_{j+1})/2}{t_N-t_0},\qquad
-T_\mathrm{eclipse}=T_\mathrm{umbra}+T_\mathrm{penumbra}\tag{6}
+T_\mathrm{eclipse}=\sum_i (t_{\mathrm{out},i}-t_{\mathrm{in},i})=T_\mathrm{umbra}+T_\mathrm{penumbra}\tag{6}
 ```
 
-Umbra is the state $f\le0$ and penumbra is $0<f<1$ (including the annular case). The longest eclipse, the smallest $\beta$ and the largest $\beta$ are chosen among the dates (ties take the first), and the eclipse-free duration is the trapezoid integral of the no-eclipse indicator over the season grid.
+Umbra is the interval of full occultation. Penumbra is the interval between the outer contacts less the umbra, including annular cases. The longest eclipse and the beta extrema are selected across the sampled dates, and eclipse-free duration is the trapezoid integral of the no-eclipse indicator on the season grid.
 
 For a circular orbit of radius $a$ with the Sun fixed, the cylindrical model has the closed form (figure above; Montenbruck and Gill, section 3.4.1):
 
@@ -265,6 +305,15 @@ T_\mathrm{cyl}=\frac{P}{\pi}\arccos\frac{\sqrt{a^2-R^2}}{a\cos\beta}\tag{7}
 
 It is zero for $|\beta|\ge\arcsin(R/a)$. The conical result is 0 to 30 s from this for a 550 km orbit.
 
+**Eclipses by the parent body.** An orbit about a moon (the central body whose parent is not the Sun; `Trajectory::extra_shadow_caster`) also passes through the parent's shadow, for example a lunar eclipse. These events are rare (a few a year) and last hours, so one orbit per date would miss them, and they are not periodic, so they are kept out of the per-date table (and out of `longest` and `max_eclipse_duration`, which the power sizing reads as a repeating eclipse). They are found in two steps:
+
+1. Scan the whole season every 300 s with the geometry only (no orbit). Seen from the central body's centre, the Sun and the parent are disks of angular radii $a$ and $b$ at angular separation $c$, at distances $d_\odot$ and $d_\mathrm{p}$. The shadow reaches a point within the apoapsis radius $r_\mathrm{max}$ of the centre only if the gap $g=c-(a+b)-r_\mathrm{max}(1/d_\mathrm{p}+1/d_\odot)$ is not positive. A scan interval is a candidate when the smaller of its two end gaps is at most the change of the gap over the interval (the smooth gap cannot dip below its end values by more than that). Neighbouring candidates are joined, and each is widened by one orbit period on both sides so that an eclipse by the central body itself that joins the event is complete.
+2. In each candidate window, use the same contact search as the timeline with moving Sun and parent positions. Join overlapping or adjacent shadows into continuous eclipses. Report those that include the parent’s shadow and clip them to the season. With propagated maneuvers each candidate window uses the orbit in effect at its start.
+
+The cost includes the geometric scan over the season, orbit propagation in candidate windows and evaluations to refine the contacts.
+
+**Candidate days.** An analysis that has to look at the worst of the season rather than a single day (`power.sizing`) takes its days from `EclipseSeasonOutput::candidates`, which is the only place that chooses them: the day of the longest eclipse (first), the days of the largest and the smallest signed beta, the day of the smallest $\lvert\beta\rvert$ (the largest $\lvert\beta\rvert$ is one of the two signed ends) and, for a Moon orbit, the longest eclipse that involves the parent body. A day that fits several descriptions is one candidate that lists all its kinds. The parent-body candidate starts at the eclipse's start, with the beta angle of the nearest sampled day. The list is a function of the output; it is not a field of it.
+
 ### Outputs
 
 | Output | Unit | Meaning |
@@ -273,8 +322,10 @@ It is zero for $|\beta|\ge\arcsin(R/a)$. The conical result is 0 to 30 s from th
 | `longest`, `max_eclipse_duration` | date, s | The sample with the longest umbra plus penumbra |
 | `beta_min`, `beta_max` | rad | Smallest and largest signed beta, with dates |
 | `eclipse_free_samples`, `eclipse_free_duration` | count, s | Dates with no eclipse, and the estimated eclipse-free time |
-| `step`, `shadow_step`, `fixed_sun_per_orbit` | s | Season step, in-orbit step, and the fixed-Sun approximation flag |
+| `step`, `shadow_step`, `fixed_sun_per_orbit` | s | Season step, nominal in-orbit search interval, and the fixed-Sun approximation flag |
 | `series` | rad, s | Beta, umbra, penumbra against time |
+| `parent_shadow` | — | Only when the central body's parent casts a shadow (a Moon orbit). `body` (the parent), `scan_step`, `windows`, `events`, `longest` |
+| `parent_shadow.events[]` | date, s | `start`, `end`, `duration` (continuous eclipse, can exceed one orbit), `umbra`, `penumbra`, `parent_shadow` and `parent_umbra` (time inside the parent's shadow and umbra), `shadowed_by` (the bodies that shadowed it: the central body and the parent) |
 
 ### Checks and verdicts
 
@@ -287,23 +338,26 @@ The 550 km sun-synchronous demo orbit with a mission of 31,557,600 s.
 | Quantity | Equation | Value |
 |---|---|---|
 | $\beta$ range | (4) | 0.281730 rad (2027-06-02) to 0.454015 rad (2028-02-10) |
-| Longest sample | (6) | 2027-05-20T00:00:00Z, $\beta=0.286739$ rad ($16.429^\circ$), 2,100 s of umbra and 20 s of penumbra: 2,120 s, or 35.33 min |
+| Longest sample | (6) | 2027-06-02T00:00:00Z, $\beta=0.281730$ rad, 2099.02 s of umbra and 17.59 s of penumbra, totaling 2116.62 s |
 | $\rho$, $\cos\rho$ | — | $\arcsin(6378137/6928137)=67.016^\circ$, $\sqrt{a^2-R^2}/a=0.390475$ |
-| $\varphi$ | (7) | With $\cos\beta=0.959171$ the argument is $0.390475/0.959171=0.407094$, giving $65.977^\circ$ |
-| $T_\mathrm{cyl}$ | (7) | $P\varphi/180^\circ=2103.6$ s with $P=5738.99$ s |
-| Umbra, umbra plus penumbra | (7) | With the Sun's angular radius $\alpha=0.2633^\circ$ (at 1.012 AU) the umbra ends at $\rho-\alpha$ and the penumbra at $\rho+\alpha$. Replacing $\rho$ gives 2094.8 s and 2112.4 s |
+| $\varphi$ | (7) | With $\cos\beta=0.960575$ the argument is $0.390475/0.960575=0.406501$, giving $66.015^\circ$ |
+| $T_\mathrm{cyl}$ | (7) | $P\varphi/180^\circ=2104.8$ s with $P=5738.99$ s |
+| Umbra, umbra plus penumbra | (7) | With the Sun's angular radius $\alpha=0.2633^\circ$ (at 1.012 AU) the umbra ends at $\rho-\alpha$ and the penumbra at $\rho+\alpha$. Replacing $\rho$ gives 2096.0 s and 2113.6 s |
 
-The program's 2,100 s and 2,120 s agree with these within the 5 s grid, since each boundary is placed to the nearest sample.
+The hand calculation uses a fixed circular orbit and an approximate solar angular radius. It differs by about 3 s from the contacts of (3) on the propagated orbit.
 
 ### Limits
 
-- The boundary resolution is the in-orbit step, and the date of the longest eclipse is limited by the season step. Short eclipses and penumbrae can hide between dates, because extremes are chosen among the samples, not searched between them.
+- The parent's shadow is a sphere of the parent's mean equatorial radius with no atmosphere enlargement (catalogued lunar eclipses use a slightly larger shadow, so their totality is a little longer). Only one extra shadow-casting body is counted; simultaneous occultation by several bodies (the central body's other moons, the Moon's shadow on an Earth orbiter) is not.
+- Eclipses by the parent are not in the per-date table, `longest`, `max_eclipse_duration` or the power sizing's periodic eclipse; they are in `parent_shadow`, and any time-series analysis run on a case whose `epoch` falls in one shows it through the timeline's sunlit fraction.
+- The in-orbit search assumes that the scan resolves consecutive extrema of the shadow margin. The date of the longest eclipse is limited by the season step.
 - The integration window uses the Kepler period $P$. With $J_2$, the secular change in mean anomaly shifts the time for one revolution by a few seconds at 550 km, so the window can differ from a full revolution by that amount.
 
 ### Verification and source
 
 `cylindrical_shadow_matches_hand_calculation` in `orbit/eclipse_season/tests.rs` checks (7) for $\beta=0^\circ,30^\circ,60^\circ$ and that the conical umbra is within 30 s of it; `no_eclipse_above_critical_beta` checks that no eclipse is found for $|\beta|>\arcsin(R/a)$.
-Source: [analysis](../../crates/lib/analysis/src/orbit/eclipse_season.rs), [shadow](../../crates/lib/astro/src/shadow.rs), [beta](../../crates/lib/astro/src/orbit/beta.rs).
+The parent-body search is verified in `orbit/eclipse_season/tests.rs`. `lunar_eclipse_umbra_time_is_within_the_hand_calculated_bounds` takes the total lunar eclipse of 2029-06-26 (greatest eclipse 03:23:22 TD, umbral magnitude 1.8436, total phase 101.9 min; NASA, [Five Millennium Catalog of Lunar Eclipses](https://eclipse.gsfc.nasa.gov/LEcat5/LE2001-2100.html), page LE2001-2100, read when this was written) and a 100 km polar lunar orbit. The umbra radius at the Moon's distance $x$ is $R_u=R_E-x(R_\odot-R_E)/D$ (4,658 km at $x=373{,}263$ km, about 4,600 km at the mean distance), the Moon crosses the axis at $v=982$ m/s, and the time inside the umbra lies between $2(R_u-r)/v=5{,}744$ s (the whole orbit of radius $r=R_M+h$ inside) and $2(R_u+r)/v=13{,}228$ s (any part inside; the central chord). The program gives 7,957 s, above the 101.9 min (6,114 s) totality and inside the bounds; the orbit's own motion (1.6 km/s) interleaves with the Moon's occultation, so no sharper bound exists without the pass geometry. `season_events_agree_with_the_timeline` cross-checks a year of events against the runs of eclipse longer than one orbit in an independent timeline. `windows_contain_the_catalogued_lunar_eclipses` in `shadow/parent/tests.rs` checks the search against the 2029 catalogue entries (2029-06-26 and 2029-12-20, 22:43:12 TD) and that the Moon's centre is sunlit outside every window.
+Source: [analysis](../../crates/lib/analysis/src/orbit/eclipse_season.rs), [parent-body search](../../crates/lib/analysis/src/orbit/eclipse_season/parent.rs), [shadow](../../crates/lib/astro/src/shadow.rs), [parent shadow](../../crates/lib/astro/src/shadow/parent.rs), [beta](../../crates/lib/astro/src/orbit/beta.rs).
 
 ## orbit.decay — Drag decay and station keeping
 
@@ -331,12 +385,12 @@ The `decay` keys are in `conditions/orbit.toml`. $Y=31557600$ s is a Julian year
 | Span, re-entry altitude | $T_\mathrm{span}$, $h_\mathrm{entry}$ | s, m | `decay.span`, `decay.reentry_altitude` | 25 Julian years, 120,000 m |
 | Band, hold span | $b$, $T_\mathrm{hold}$ | m, s | `decay.band`; `input = "mission_duration"` requirement | continuous hold, 1 Julian year |
 | Disposal limit | $T_\mathrm{max}$ | s | `orbit.decay` criterion `max_lifetime` | optional |
-| Propellant, thrusters | — | kg, s | [Propulsion](propulsion.md) | optional |
+| Propellant, thrusters | — | kg, s | [Propulsion](propulsion.md); with propulsion parts but no maneuver the delta-v is not computed (see below) | optional |
 | Dated solar activity | — | sfu, 1 | Installed `space_weather` data set | presets always run |
 
 ### Equations
 
-Drag shrinks the orbit. The model follows the semi-major axis $a$ through the loss of orbital energy, $\dot a=2a^2(\mathbf v\cdot\mathbf a_\mathrm D)/\mu$, averaged over one two-body revolution sampled at 12 steps. The velocity $\mathbf v$ is inertial, while the drag acceleration $\mathbf a_\mathrm D$ uses the velocity relative to the atmosphere, which rotates with the Earth (King-Hele's $\dot a=-\rho\sqrt{\mu a}/\mathcal B$ for a non-rotating, constant-density atmosphere).
+Drag shrinks the orbit. The model follows the semi-major axis $a$ through the loss of orbital energy, $\dot a=2a^2(\mathbf v\cdot\mathbf a_\mathrm D)/\mu$, averaged over one two-body revolution sampled at 12 points, and that revolution is averaged again over three phases of the Earth's rotation (see below). The velocity $\mathbf v$ is inertial, while the drag acceleration $\mathbf a_\mathrm D$ uses the velocity relative to the atmosphere, which rotates with the Earth (King-Hele's $\dot a=-\rho\sqrt{\mu a}/\mathcal B$ for a non-rotating, constant-density atmosphere).
 Eccentricity, argument of perigee, inclination and the drag area are held fixed, and $\Omega$ drifts at the $J_2$ rate of (1). The model is for near-circular Earth orbits roughly 180–1,000 km high.
 
 The density comes from NRLMSISE-00 with the 10.7 cm flux $F_{10.7}$, its 81-day average $\bar F_{10.7}$ (sfu) and the Ap index. The always-run presets are the ECSS-E-ST-10-04C table 6-3 values $(F_{10.7},\bar F_{10.7},\mathrm{Ap})=(65,65,0)$, $(140,140,15)$, $(250,250,45)$ for low, moderate and high activity. With the data set `space_weather` installed (`fune data fetch space_weather`), a fourth condition `dated` looks the values up every 27 days.
@@ -358,9 +412,11 @@ With $\mathcal B$ the ballistic coefficient (kg/m²), $\rho$ the density, $\bold
 \end{aligned}\tag{8}
 ```
 
-The state $(a,\Omega,\Delta v)$ is integrated by Runge–Kutta, and the time at which the perigee altitude $a(1-e)-R$ reaches $h_\mathrm{entry}$ is the lifetime (absent if there is no re-entry within the span).
+The density has a small dependence on the Earth's rotation phase (the longitude terms of NRLMSISE-00): for the same inertial orbit the revolution average swings by about 0.4 % over one day. A step of up to 10 days (the cap) is close to a whole number of sidereal days, so a step that sampled only one phase would pick nearly the same phase every time, and the swing would beat into a bias of about 1 km in the 25-year altitude. The average therefore takes the revolution mean at three phases spread evenly over the day centred on the step time, which cuts the swing to about 0.09 %, and the step cap stays at 10 days (the altitude and lifetime then change by only metres when the cap is halved).
+
+The state $(a,\Omega,\Delta v)$ is integrated by fixed-step Runge–Kutta (the step is the drop of at most 1,000 m per step, between 10 minutes and the 10-day cap, and is cut at the dated weather samples), and the time at which the perigee altitude $a(1-e)-R$ reaches $h_\mathrm{entry}$ is the lifetime (absent if there is no re-entry within the span).
 $\Delta v_\mathrm{hold}$ is the integral of $\dot V_\mathrm{hold}$, the delta-v rate that cancels the along-track drag, over the hold span; with a band, $a$ is reset to $a_0$ (an instantaneous reboost, counted as a burn) when $a\le a_0-b$.
-The delta-v the propellant can give follows from the wet mass $m_0$, the usable propellant $m_\mathrm p$ and the specific impulse $I_\mathrm{sp}$ of the lowest-$I_\mathrm{sp}$ thruster named by `station_keeping` maneuvers (else the one propellant group with thrusters; otherwise `station_keeping_thruster` warns):
+The delta-v the propellant can give follows from the wet mass $m_0$ (the dry mass plus the load in effect of `propulsion.propellant`, a written `propellant_mass` if any), the usable propellant $m_\mathrm p$ and the specific impulse $I_\mathrm{sp}$ of the lowest-$I_\mathrm{sp}$ thruster named by `station_keeping` maneuvers (else the one propellant group with thrusters; otherwise `station_keeping_thruster` warns):
 
 ```math
 \Delta v_\mathrm{avail}=I_\mathrm{sp}\,g_0\ln\frac{m_0}{m_0-m_\mathrm p},\qquad
@@ -386,6 +442,9 @@ Results are given per condition (`low`, `moderate`, `high`, and `dated` if avail
 | `lifetime_vs_mission` | Shortest lifetime (span if no re-entry) over the mission duration, minus 1 | — | Shortest below the mission duration, or no re-entry in a span shorter than it |
 | `propellant_life` | Shortest hold life over the mission duration, minus 1 | — | Shortest hold life below the mission duration |
 | `max_lifetime` | $T_\mathrm{max}$ over the lifetime, minus 1 | Lifetime above the limit | No re-entry in a span shorter than the limit |
+| `station_keeping_unplanned` | — | — | Propulsion parts but no maneuver, and a tank without a written `propellant_mass` |
+
+The drag mass $m$ is always the dry mass of the parts: it never includes the propellant, with or without maneuvers. A design with propulsion parts but no maneuver does not stop for a missing maneuver. The delta-v the propellant can give comes from the maneuvers, so it is not computed, and `station_keeping_unplanned` says so and states the propellant written on the tanks (a tank without a written load counts as 0 kg). It is a warning when a tank has neither a written load nor maneuvers (that tank is named), and otherwise informational. The tank loads are read by the same projection as the launch analyses (`LaunchMass`).
 
 The lifetime checks need a mission duration, and `max_lifetime` uses `dated` if present, else `moderate`. A perigee at or below the re-entry altitude, or a body other than Earth, is an input error.
 
@@ -396,23 +455,25 @@ The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108342 m² and a 550 
 | Quantity | Equation | Value |
 |---|---|---|
 | $\mathcal B$ | (8) | $5.548/(2.2\times0.108342)=23.276$ kg/m² |
-| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.202\times10^{-3}$ m/s; the program prints $-4.2074\times10^{-3}$ m/s (0.12 % apart) |
-| `decay_per_day`, lifetime, high | — | 363.5 m; 21,011,503 s = 243.19 d. `lifetime_vs_mission` margin $243.19/365.25-1=-0.334$: warns |
-| Lifetime, moderate | — | 93,695,309 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.98 m/day |
-| $\Delta v_\mathrm{yr}$ | (8) | 11.6039 m/s (moderate), 63.1960 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
-| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.6039=11.855$ yr (moderate) |
+| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.202\times10^{-3}$ m/s; the program prints $-4.2117\times10^{-3}$ m/s (0.23 % apart; the density is the revolution mean over the Earth's rotation phases, not the value at one phase) |
+| `decay_per_day`, lifetime, high | — | 363.9 m; 21,008,250 s = 243.15 d. `lifetime_vs_mission` margin $243.15/365.25-1=-0.334$: warns |
+| Lifetime, moderate | — | 93,700,688 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.82 m/day |
+| $\Delta v_\mathrm{yr}$ | (8) | 11.5840 m/s (moderate), 63.2182 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
+| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.5840=11.876$ yr (moderate) |
 | `max_lifetime` margin | — | $25.0/2.97-1=7.42$ (moderate preset; no dated data in this run) |
 
 ### Limits
 
+- The drag model is for Earth orbits only; an orbit around another body is reported as not applicable (the missing input `conditions.orbit.central`, not an input error).
 - The orbit average assumes a near-circular orbit of about 180–1,000 km, with eccentricity, perigee argument and drag area fixed (include tumbling in the area you write). The last days before re-entry are coarse.
 - Maintenance is integrated drag with instantaneous reboosts, not a thrust design; thruster limits are not checked.
 - The solar activity is a constant preset or a table value held for 27 days.
+- The integration step is capped at 10 days; the Earth-rotation phase average is what makes the result independent of that cap to about 0.1 % of the altitude lost (a 25-year case changes by metres when the cap is halved).
 - The box area and $C_\mathrm D=2.2$ (Vallado §8.6.2) dominate the uncertainty together with the density model.
 
 ### Verification and source
 
-`equatorial_rates_match_king_hele_by_hand` in `orbit/decay/tests.rs` compares density, $\dot a$ and the cancelling thrust for an equatorial circular orbit with the King-Hele form to $10^{-5}$; other tests check the area rules, published magnitudes, the dated lookup and the propellant selection.
+`equatorial_rates_match_king_hele_by_hand` in `orbit/decay/tests.rs` compares density, $\dot a$ and the cancelling thrust for an equatorial circular orbit with the King-Hele form to $10^{-5}$; `step_cap_does_not_change_the_result` in `orbit/decay/step_tests.rs` halves the step cap and requires the final altitude and the lifetime to move by less than the measured residual swing ($\varepsilon$) times the altitude lost or the lifetime (`averaging_earth_phases_removes_most_of_the_daily_swing` measures $\varepsilon$); other tests check the area rules, published magnitudes, the dated lookup and the propellant selection.
 Source: [analysis](../../crates/lib/analysis/src/orbit/decay.rs), [orbit averages](../../crates/lib/analysis/src/orbit/decay/rates.rs), [integration](../../crates/lib/analysis/src/orbit/decay/simulate.rs).
 
 ## References

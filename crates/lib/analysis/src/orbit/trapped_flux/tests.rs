@@ -179,6 +179,22 @@ fn orbit_outside_the_map_has_no_flux() {
 }
 
 #[test]
+fn lunar_orbit_is_rejected_even_with_earth_field_data() {
+    let fx = Fixture::new();
+    let mut input = equatorial_input(2.0, 1200.0);
+    input.sampling.orbit = OrbitSpec::circular_about(
+        CentralBody::Moon,
+        input.sampling.orbit.epoch(),
+        Qty::from_raw(100e3),
+        Qty::ZERO,
+        Qty::ZERO,
+    )
+    .into();
+    let err = compute(&input, &fx.tables()).expect_err("lunar orbit");
+    assert!(err.to_string().contains("must be about the Earth"));
+}
+
+#[test]
 fn missing_tables_and_bad_duration_are_reported() {
     let none = RadiationTables::default();
     let err = compute(&equatorial_input(2.0, 1200.0), &none).expect_err("no tables");

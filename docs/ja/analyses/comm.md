@@ -13,7 +13,7 @@
 
 **軌道。** 三つの通信解析は `conditions/orbit.toml` の軌道か、ケースに適用されるフェーズの軌道を読みます。衛星の状態は慣性系で伝播します。地上局に対しては地球中心の座標に直し（月や惑星を回る衛星は、その天体の位置を足します）、地球固定座標へ回転します。
 
-**ケース。** 明示したケースはフェーズの軌道を選べます。`comm.visibility` と `comm.data_throughput` はケースの `epoch`（探索窓の開始）と `beta` も読みます。要素で与えた軌道では、`beta` が昇交点赤経を置き換えます。`comm.link_budget` はフェーズの軌道を使いますが、ケースの epoch と beta は使いません。余裕は期間全体の最悪値なので、地球距離の窓は常に軌道の元期から始まります。
+**ケース。** 明示したケースはフェーズの軌道を選べます。`comm.visibility` と `comm.data_throughput` はケースの `epoch`（探索窓の開始）と `beta` も読みます。要素で与えた軌道では、`beta` が昇交点赤経を置き換えます。`comm.link_budget` はフェーズの軌道を使いますが、ケースの epoch と beta は使いません。回線設計と月周回の送信量の成立判定では、軌道の元期からミッション期間にわたって距離を求めます。送信量のパス探索にはケースの `epoch` と `beta` が効きます。
 
 **地上局。** 地上局は `analysis.comm.stations` で選びます。リストが空か無ければ、`conditions/ground/` のすべての局を使います。局は測地緯度、経度、高度（既定は参照楕円体上 0 m）と最低仰角（マスク。既定 0 rad）で表します。
 
@@ -38,7 +38,7 @@
 
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| 周波数、ビットレート | $f,R$ | Hz, bit/s | 送受信機の `frequency_*`, `data_rate_*` | 必須 |
+| 周波数、ビットレート | $f,R$ | Hz, bit/s | 周波数は送受信機の `frequency_*`。レートは `link.data_rate` | レートの省略時は下りに `data_rate_down`、上りに `data_rate_up` |
 | 送信電力 | $P_\mathrm{tx}$ | W | 下り: 送受信機の `tx_power`。上り: `band.tx_power` | 必須 |
 | アンテナ利得 | $G_\mathrm{tx},G_\mathrm{rx}$ | dBi | 衛星側: `antenna_gain`。地上側: `band.antenna_gain` | 必須 |
 | 給電損失 | $L_\mathrm{tx},L_\mathrm{rx}$ | dB | `link.line_loss`, `band.line_loss` | 0 |
@@ -56,7 +56,7 @@
 
 標準のリンク方程式です（Friis, 1946）。損失は設計が与える固定値で、解析は計算しません。
 
-**距離。** 地球周回では、仰角 $e$ での斜距離を使います。最遠はマスク仰角、最近は天頂（$d=h$）です。月や惑星を回る軌道では、地球中心から衛星までの距離を期間内でサンプルし、最大と最小を使います。
+**距離。** 地球周回では、仰角 $e$ での斜距離を使います。最遠はマスク仰角、最近は天頂（$d=h$）です。月を回る軌道では、局から衛星までの距離を期間内でサンプルします。使うのは衛星が局から見えるサンプル（仰角がマスク以上で、見通しが月にさえぎられない。`comm.visibility` と同じ）だけで、その最大と最小を使います。期間はミッション期間（無ければ 1 年）、刻みは次の地球中心の距離と同じです。期間中に一度も衛星が見えない局は接触がないので、その局の回線は地球中心の距離に戻ります（結果の `distance_model` が示します）。惑星や太陽を回る軌道と、高度を持たない軌道（状態ベクトル、ラグランジュ点）では、地球中心から衛星までの距離を期間内でサンプルし、最大と最小を使います。
 
 ```math
 d(e)=\sqrt{(R_\mathrm{b}+h)^2-R_\mathrm{b}^2\cos^2 e}-R_\mathrm{b}\sin e,\qquad h=a-R_\mathrm{b}
@@ -95,6 +95,7 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 | 出力 | 単位 | 意味 |
 |---|---|---|
 | `slant_range`, `range_min` | m | 最遠と最近の距離 |
+| `distance_model` | — | `earth_orbit`（斜距離）、`station_to_body`（月周回。見えている間の局からの距離）、`earth_to_body`（地球中心） |
 | `eirp_dbw`, `fspl_db`, `extra_loss_db`, `g_over_t_dbk` | dBW, dB, dB, dB/K | $I$, $L_\mathrm{fs}$, $L_\mathrm{extra}$, $\Gamma$ |
 | `c_over_n0_dbhz`, `eb_n0_db`, `margin_db` | dBHz, dB, dB | $N$, $Q$, $M$ |
 | `max_data_rate`, `light_time` | bit/s, s | $R_\mathrm{max}$ と片道の光の伝搬時間 $d/c$ |
@@ -126,12 +127,14 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 ### 限界
 
 - 斜距離は平均高度と 1 つのマスク角で求めます。離心率と地球の扁平は見ません。
-- 地球周回以外の距離は、局ではなく地球の中心までです。極値はサンプルの極値です。
+- 月を回る軌道の距離は、衛星が見えている間の局からの距離です。地球中心までの距離との差は最大で地球の半径 6378 km で、月までの 356 000〜407 000 km に対して、自由空間損失で最大 20 log10(1 + 6378/356 000) = 0.15 dB です。惑星や太陽を回る軌道と、高度を持たない軌道では、距離は今も地球の中心までです（火星より遠くでは差が 0.01 % 以下）。極値はサンプルの極値で、刻みが真の最大を取りこぼす量は軌道半径の小さな割合です（100 km の月周回、1 年の刻みで約 70 km、距離の 0.02 %）。
+- 距離は 1 日のパスではなく期間全体で、衛星が見えるサンプルについて取るので、最悪値は期間中で最も遠い見える時刻です。
+- 周波数は送受信機の属性で設定します。
 - 大気や降雨の変動、アンテナの追尾、干渉、太陽付近での雑音の上昇は対象外です。
 
 ### 検証とソース
 
-手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
+`comm_link_rate.rs` は同じ送受信機の回線で、レート比による余裕の差を手計算と比べます。手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。`link_budget/station_range_tests.rs` は、月周回の回線の距離が最大の距離の時刻での局から衛星までの距離に等しいこと（地球中心の距離との差は地球の半径以内）、自由空間損失が地球中心の値と 0.17 dB 未満しか違わないこと、月が一度も見えない局が戻ることを確かめます。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
 
 ## comm.visibility 地上局の可視
 
@@ -204,12 +207,13 @@ m_\mathrm{occ}=\frac{d_\mathrm{seg}-R_\mathrm{b}}{d_\mathrm{b}}
 ### 限界
 
 - 屈折、地形、マスク以外の水平線の遮蔽はモデル化していません。
+- 月周回では、パスは月がマスクより上にある窓（地球の自転による 1 日 1 回の窓）を、局から見て衛星が月の裏にある空白で切ったものです。軌道面が地球の方向を含む極軌道では、1 周のうち隠れる部分は $2\arcsin(R_\mathrm{M}/r)/2\pi$ で、高度 100 km では 39.4 % です。局が地球の中心から離れていること、地球の自転、月の動きで、各境は数度ずれます。
 - サンプルの水準がすべてマスクより下で、局所最大もない短いパスは、見落とすことがあります。探索の許容は補間した軌道に対するもので、伝播の誤差は含みません。
 - 窓は 1 日です。軌道が繰り返さない限り、パスも繰り返しません。1 日が地上軌跡の繰り返し周期を代表するとは限りません。
 
 ### 検証とソース
 
-`ground/tests.rs` の `equatorial_passes_match_closed_form` は赤道のパスを閉じた式と比べ、`visibility.rs` の `gaps_include_edges` と `combined_does_not_double_count` は空白の規則と結合を手計算で確かめます。実装は[可視](../../../crates/lib/analysis/src/comm/visibility.rs)、[パスの集計](../../../crates/lib/analysis/src/comm/passes.rs)、[地上の幾何と探索](../../../crates/lib/astro/src/ground.rs)です。
+`ground/tests.rs` の `equatorial_passes_match_closed_form` は赤道のパスを閉じた式と比べ、`lunar_orbiter_passes_follow_the_moon_and_are_cut_behind_it` と `lunar_orbiter_is_never_seen_while_the_moon_is_below_the_horizon` は月周回を月の仰角と隠れる割合に対して確かめ（見える割合 60.5 %、手計算 60.6 %）、`station_range_is_the_distance_from_the_station_while_visible` は距離の範囲を別の手順の数え上げと比べ、`visibility.rs` の `gaps_include_edges` と `combined_does_not_double_count` は空白の規則と結合を手計算で確かめます。実装は[可視](../../../crates/lib/analysis/src/comm/visibility.rs)、[パスの集計](../../../crates/lib/analysis/src/comm/passes.rs)、[地上の幾何と探索](../../../crates/lib/astro/src/ground.rs)です。
 
 ## comm.data_throughput ダウンリンクの送信可能量と未送信データ
 
@@ -228,9 +232,10 @@ m_\mathrm{occ}=\frac{d_\mathrm{seg}-R_\mathrm{b}}{d_\mathrm{b}}
 
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
-| ダウンリンクのレート、無線設定 | $R$ | bit/s | `analysis.comm.data_downlink` が link を指名する。送受信機の `data_rate_down` と、[回線設計](#commlink_budget-回線設計)の無線設定 | 名前順で最初の下り |
+| ダウンリンクのレート、無線設定 | $R$ | bit/s | `analysis.comm.data_downlink` が link を指名する。選んだ回線の `data_rate`（省略時は送受信機の `data_rate_down`）と、[回線設計](#commlink_budget-回線設計)の無線設定 | 名前順で最初の下り |
 | 要求リンク余裕 | $M_\mathrm{req}$ | dB | 下りの帯域を持つ局の `margin` 基準のうち最も厳しいもの | 3 |
 | 探索窓 | $T,\Delta t$ | s | 可視と同じ | 可視と同じ |
+| 月周回の成立判定の距離を評価する期間 | — | s | 回線設計と同じミッション期間、または 1 回限りの軌道の期間 | 回線設計と同じ |
 | 1 日の生成量 | $G$ | bit/day | `cdh.data_budget` の `total_per_day` | 計算できること |
 | パスの使用可能な割合、初期の未送信量 | $u,B_0$ | 1, bit | `analysis.comm.usable_pass_fraction`、`analysis.comm.initial_backlog` | 1、0 |
 | ストレージ容量 | $C$ | bit | `verify.budget = "data"` を持つ最も厳しい `at_most` 要求 | 任意 |
@@ -239,7 +244,7 @@ m_\mathrm{occ}=\frac{d_\mathrm{seg}-R_\mathrm{b}}{d_\mathrm{b}}
 
 送信可能量に数えるのは 1 本のダウンリンクだけで（ほかの下りは通知に名前だけ出します）、下りの帯域の設定を持たない局は数えません。データは一定の速度 $g=G/D$ で生成されます。交信中、送信機は有効レート $Ru$ で送り、待っているデータと、その時点で生成されるデータの両方を送れます。交信のない間は、待ちデータが $g$ で増えます。送信機は同時に 1 台しか働かないので、2 局が同時に見えるときは、先に始まったパスが区間を取り、後のパスは前のパスが終わった後の時間だけを得ます。
 
-待ちデータを模擬する前に、各局を要求余裕で下りが成立する仰角より上に絞ります。これはフルレート $R$ での[回線設計](#commlink_budget-回線設計)の式 (2) から (7) と、その節の式 (1) の斜距離から求めます。地球周回では成立する仰角を水平線と天頂の間の二分法で求め、天頂で成立しない回線は成立しません。地心距離のモデルでは窓の中でサンプルした最大の地球距離で余裕を評価し、回線は水平線から成立するか、成立しないかのどちらかです。成立しない局は除き、残った局のマスクを自分のマスクと成立する仰角の大きいほうへ引き上げます。パスは可視と同じく求めて AOS の順に並べ、各パスに直前に割り当てたパスが終わった後の時間を割り当てます（完全に重なったパスには割り当てません）。
+待ちデータを模擬する前に、各局を要求余裕で下りが成立する仰角より上に絞ります。これはフルレート $R$ での[回線設計](#commlink_budget-回線設計)の式 (2) から (7) と、その節の式 (1) の斜距離から求めます。地球周回では成立する仰角を水平線と天頂の間の二分法で求め、天頂で成立しない回線は成立しません。月周回では、選んだ下り回線を回線設計と同じ、局から見える間の最大距離で評価します。距離を評価する期間中に局から一度も見えないときは、回線設計と同じ地心距離に切り替えます。ほかの軌道で距離を時系列で求める場合は、パスの探索期間中の最大の地心距離を使います。時系列の距離で余裕が足りる局は、見えるパスをすべて数えます。成立しない局は除き、残った局のマスクを自分のマスクと成立する仰角の大きいほうへ引き上げます。パスは可視と同じく求めて AOS の順に並べ、各パスに直前に割り当てたパスが終わった後の時間を割り当てます（完全に重なったパスには割り当てません）。
 
 $D=86400$ s は 1 日です。$t_i$ はパス $i$ に割り当てた時間（s）、$B$ は未送信量（bit）です。継続時間 $\delta t$（s）の区間で、レートは交信中が $r=Ru$、それ以外が $r=0$ です。$V_\mathrm{sent}$ はその区間で送ったデータ（bit）です。区間は日の境界で分けます。
 
@@ -257,6 +262,7 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 | 出力 | 単位 | 意味 |
 |---|---|---|
 | `link_closure`, `station_closures` | rad | 全体と局ごとの成立状況。`closes_above`（仰角つき）、`never_closes`、`not_evaluated`、`no_band_settings` |
+| `station_closures[].slant_range`、`station_closures[].margin_db` | m, dB | 月周回の局ごとの成立判定の距離と回線余裕（$E_b/N_0$ から所要 $E_b/N_0$ を引いた値） |
 | `passes`, `days` | s, bit | パスごとに、割り当て時間と送信可能量。日ごとに、生成量、送信可能量、送信量、日末の未送信量 |
 | `capacity_per_day`, `generated_per_day` | bit/day | 公称の供給と需要 |
 | `downlink_margin` | 1 | $V_\mathrm{cap/day}/G-1$ |
@@ -291,13 +297,14 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 
 ### 限界
 
+- 送信量には選んだダウンリンクを使います。次の段階では、データの種類をダウンリンクに割り当てて複数の回線を評価します。
 - 生成は一様で、下りのレートは一定です。レート適応と局の運用計画はモデル化していません。
 - 成立の判定は局ごとに 1 つの仰角のしきい値で行います。
 - 模擬した待ちデータはストレージ容量で制限しません。要求に上限があるとき、`storage` 判定はその上限と模擬した最大未送信量を比べます。`cdh.data_budget` は、1 日の平均生成量から指定期間の保持量を見積もります。
 
 ### 検証とソース
 
-`data_throughput/tests.rs` の `backlog_hand_calculation` と `capacity_is_rate_times_assigned_time` は待ちデータと送信可能量を手計算と比べ、成立する仰角そのものは `comm/link.rs` の `min_elevation_uses_the_central_body_radius` が確かめます。実装は[送信量](../../../crates/lib/analysis/src/comm/data_throughput.rs)、[成立](../../../crates/lib/analysis/src/comm/data_throughput/closure.rs)、[待ちデータの推移](../../../crates/lib/analysis/src/comm/data_throughput/backlog.rs)です。
+`comm_link_rate.rs` は指定した回線のレートから求めた送信量を手計算と比べます。`central_bodies.rs` の `lunar_throughput_uses_the_link_budget_range_and_margin` は、月周回で局から見える場合と地心距離に切り替わる場合の両方で、成立判定の距離と余裕が回線設計と一致することを確かめます。`data_throughput/tests.rs` の `backlog_hand_calculation` と `capacity_is_rate_times_assigned_time` は待ちデータと送信可能量を手計算と比べ、成立する仰角そのものは `comm/link.rs` の `min_elevation_uses_the_central_body_radius` が確かめます。実装は[送信量](../../../crates/lib/analysis/src/comm/data_throughput.rs)、[成立](../../../crates/lib/analysis/src/comm/data_throughput/closure.rs)、[待ちデータの推移](../../../crates/lib/analysis/src/comm/data_throughput/backlog.rs)です。
 
 ## cdh.data_budget データ量とストレージ
 
@@ -318,7 +325,7 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 |---|---|---|---|---|
 | 1 台あたりのデータレート | $r_{i,s}$ | bit/s | 部品の属性 `hk_rate`, `mission_rate`（状態ごと） | 少なくとも 1 つの部品にレートが必要 |
 | モードの割り当て | — | — | `modes/<ID>.toml`: 部品の状態、デューティ、稼働台数、予備の状態 | レートを持つのに割り当てが無い部品は、そのモードでは 0 として数え、警告する |
-| モードの割合 | $w_m$ | 1 | `analysis.power.mode_share.<mode>`。モードを持つケースでは、そのモードが割合 1 | 必須 |
+| モードの割合 | $w_m$ | 1（% で表示） | `analysis.power.mode_share.<mode>`。モードを持つケースでは、そのモードが割合 1 | 必須 |
 | HK のオーバーヘッド | $o$ | 1 | `analysis.cdh.packet_overhead` | 0 |
 | ミッションデータの圧縮 | $q$ | 1 | `analysis.cdh.compression_ratio`（圧縮後 / 圧縮前） | 1 |
 | ストレージ、予備 | $C,s$ | bit, 1 | `obc` の役割を持つ部品の `storage_capacity` に `count` を掛けたもの。`analysis.cdh.storage_margin` | 容量は必須、予備は 0.20 |

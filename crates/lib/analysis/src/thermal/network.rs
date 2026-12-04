@@ -146,6 +146,9 @@ pub struct ThermalRadiativeLink {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalNetwork {
+    /// 関節で動く外面と影の箱。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joints: Vec<crate::thermal::ThermalJoint>,
     /// 取付から作る既定の熱結合（明示の `conductive`・`radiative` と外殻の放射が、対ごとに置き換える。優先順位は `couplings`）。
     #[serde(default)]
     pub mounts: Option<ThermalMounts>,
@@ -209,6 +212,7 @@ pub(crate) struct Compiled {
     pub couplings: ThermalCouplings,
     /// 外面（`surfaces` と同じ順）の日照割合の評価器。影を数えないときは `None`
     pub shading: Option<LitSurfaces>,
+    pub motion: crate::thermal::joints::Motion,
     /// 板を升に分けたあとの節点（結果は入力ではなくこの順・この ID で並ぶ。板が無ければ入力の節点と同じ）
     pub nodes: Vec<ThermalNode>,
     /// 板の部品 ID → 升の節点の添字と面積の割合（発熱・初期温度・外面を配る）
@@ -241,6 +245,10 @@ impl Compiled {
             space: vec![0.0; ids.len()],
             couplings: ThermalCouplings::default(),
             shading: None,
+            motion: crate::thermal::joints::Motion::new(
+                &net.joints,
+                net.surfaces.iter().map(|s| s.id.as_str()),
+            )?,
             groups: plan
                 .groups
                 .iter()

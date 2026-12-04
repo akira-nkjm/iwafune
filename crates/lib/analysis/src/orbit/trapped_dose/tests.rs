@@ -245,6 +245,26 @@ fn inputs_are_checked() {
 }
 
 #[test]
+fn lunar_orbit_is_rejected_even_with_earth_field_data() {
+    let Some(shield) = data() else {
+        eprintln!("SKIPPED: shieldose2.dat is not in IWAFUNE_DATA_DIR");
+        return;
+    };
+    let fx = Fixture::new();
+    let mut input = input(None);
+    input.sampling.orbit = OrbitSpec::circular_about(
+        sat_astro::ephem::CentralBody::Moon,
+        input.sampling.orbit.epoch(),
+        Qty::from_raw(100e3),
+        Qty::ZERO,
+        Qty::ZERO,
+    )
+    .into();
+    let err = compute(&input, &fx.tables(), &shield).expect_err("lunar orbit");
+    assert!(err.to_string().contains("must be about the Earth"));
+}
+
+#[test]
 fn worst_case_table_takes_the_larger_total_and_stops_at_zero() {
     let p = |t: f64, total: f64| TrappedDosePoint {
         shielding: Qty::from_raw(t),

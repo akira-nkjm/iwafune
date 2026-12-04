@@ -88,7 +88,7 @@ The second command builds `fune` and lists the parts of the demo project. You sh
 
 ```console
 $ fune --version
-fune 0.10.0
+fune 0.11.0
 $ fune --help
 The `fune` command-line interface: argument parsing and output only (tables, colors, diagnostics)
 
@@ -112,7 +112,7 @@ To try the program on a design, follow the [quickstart](quickstart.md).
 ```console
 $ fune self-update --check
 Checking the latest release...
-✔ fune 0.10.0 is already the latest version
+✔ fune 0.11.0 is already the latest version
 ```
 
 If a newer release exists, the output says so. Run `fune self-update` to update. To install an exact version, even an older one, use `fune self-update --version <major.minor.patch>`.

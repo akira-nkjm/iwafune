@@ -111,6 +111,7 @@ const item: AnalysisTableItem = {
       mode_loads: { modes: [{ id: "NOMINAL", total: 7 }] },
     },
     dims: {},
+    table_columns: {},
     labels: {},
     missing: [],
     error: null,
@@ -212,7 +213,7 @@ describe("analysis table", () => {
     expect(html).toContain("width:25%");
     expect(html).toContain("left:calc(50% - 1px)");
     expect(html).toContain("14.1 %");
-    expect(html).toContain("/ 上限 30.0 %");
+    expect(html).toMatch(/\/ 上限 <span[^>]*>30\.0 %<\/span>/);
     expect(html).toContain("上限の 47.0 %");
     expect(html).toContain("bg-pos");
     const plain = renderToStaticMarkup(

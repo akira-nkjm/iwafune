@@ -22,14 +22,14 @@ fn battery_validation() {
     let mut b = EnergyBalanceBattery {
         capacity: Qty::from_raw(36_000.0),
         voltage: Qty::from_raw(8.0),
-        charge_efficiency: Some(0.9),
-        discharge_efficiency: Some(0.95),
+        charge_efficiency: Some(Fraction::new(0.9)),
+        discharge_efficiency: Some(Fraction::new(0.95)),
         initial_soc: Some(1.0),
-        dod_limit: 0.3,
+        dod_limit: Fraction::new(0.3),
         max_charge_power: None,
     };
     assert!(EnergyBalanceBattery::combine(&[b.clone()]).is_ok());
-    b.discharge_efficiency = Some(0.0);
+    b.discharge_efficiency = Some(Fraction::new(0.0));
     assert!(EnergyBalanceBattery::combine(&[b.clone()]).is_err());
 }
 
@@ -37,10 +37,10 @@ fn battery_100wh() -> EnergyBalanceBattery {
     EnergyBalanceBattery {
         capacity: Qty::from_raw(360_000.0),
         voltage: Qty::from_raw(8.0),
-        charge_efficiency: Some(0.9),
-        discharge_efficiency: Some(0.95),
+        charge_efficiency: Some(Fraction::new(0.9)),
+        discharge_efficiency: Some(Fraction::new(0.95)),
         initial_soc: Some(1.0),
-        dod_limit: 0.3,
+        dod_limit: Fraction::new(0.3),
         max_charge_power: None,
     }
 }
@@ -53,6 +53,7 @@ fn input(panels: Vec<SolarPanel>, cases: Vec<EnergyBalanceCase>) -> EnergyBalanc
             solar_flux: Some(Qty::from_raw(1361.0)),
             conversion_efficiency: None,
             shadowing: None,
+            joints: Vec::new(),
         },
         life: Some(SolarLife::Bol),
         batteries: vec![battery_100wh()],
@@ -83,9 +84,9 @@ fn pz_panel() -> SolarPanel {
     SolarPanel {
         id: "PZ".to_owned(),
         area: Qty::from_raw(1.0),
-        cell_efficiency: 0.3,
-        packing_factor: Some(1.0),
-        eol_factor: Some(0.8),
+        cell_efficiency: Fraction::new(0.3),
+        packing_factor: Some(Fraction::new(1.0)),
+        eol_factor: Some(Fraction::new(0.8)),
         normal: Vec3::Z,
     }
 }
@@ -177,7 +178,7 @@ fn sunlit_and_eclipse_modes() {
             default: None,
             by_state: [("on".to_owned(), Qty::from_raw(w))].into(),
         },
-        growth_margin: Some(0.0),
+        growth_margin: Some(Fraction::new(0.0)),
         redundancy: crate::modes::Redundancy::None,
         states: Vec::new(),
     };
@@ -214,7 +215,7 @@ fn sunlit_and_eclipse_modes() {
             mode("MIS", vec![on("OBC"), on("CAM")]),
             mode("SAFE", vec![on("OBC")]),
         ],
-        default_growth_margin: Some(0.0),
+        default_growth_margin: Some(Fraction::new(0.0)),
     };
     let c = &EnergyBalance::run(&i).unwrap().cases[0];
     assert!((c.load_sunlit.value() - 10.0).abs() < 1e-12);
@@ -232,9 +233,9 @@ fn px_panel() -> SolarPanel {
     SolarPanel {
         id: "SP_PX".to_owned(),
         area: Qty::from_raw(0.0827),
-        cell_efficiency: 0.295,
-        packing_factor: Some(0.73),
-        eol_factor: Some(0.88),
+        cell_efficiency: Fraction::new(0.295),
+        packing_factor: Some(Fraction::new(0.73)),
+        eol_factor: Some(Fraction::new(0.88)),
         normal: Vec3::X,
     }
 }
@@ -278,6 +279,7 @@ fn sun_pointing_plus_x_lights_the_plus_x_panel_fully() {
     i.timeline.attitude = AttitudeLaw::SunPointing {
         axis: Vec3::X,
         secondary: Vec3::Z,
+        reference: None,
     };
     let out = EnergyBalance::run(&i).unwrap();
     let full = 0.0827 * 0.295 * 0.73 * 1361.0;
@@ -325,10 +327,12 @@ fn case_attitude_overrides_the_timeline_law() {
     i.timeline.attitude = AttitudeLaw::NadirPointing {
         axis: Vec3::Z,
         along_track: Vec3::Y,
+        reference: None,
     };
     i.cases[1].attitude = Some(AttitudeLaw::SunPointing {
         axis: Vec3::X,
         secondary: Vec3::Z,
+        reference: None,
     });
     let out = EnergyBalance::run(&i).unwrap();
     let full = 0.0827 * 0.295 * 0.73 * 1361.0;
@@ -345,7 +349,7 @@ fn battery_combination_by_hand() {
     let mut b = a.clone();
     b.capacity = Qty::from_raw(180_000.0);
     b.voltage = Qty::from_raw(16.0);
-    b.charge_efficiency = Some(0.8);
+    b.charge_efficiency = Some(Fraction::new(0.8));
     let total = EnergyBalanceBattery::combine(&[a, b]).unwrap().battery;
     assert_eq!(total.capacity.value(), 540_000.0); // 100 Wh + 50 Wh
     assert_eq!(total.voltage.value(), 8.0); // 先頭の公称電圧
@@ -373,6 +377,7 @@ fn eclipse_assignment_reaches_balance_loads() {
     assert_eq!(eclipse.value(), 5.0);
 }
 
+mod eclipses;
 mod operation;
 mod page_outputs;
 mod timing;
@@ -395,4 +400,40 @@ fn profiles_are_built_once_per_attitude_law() {
         &nadir,
         &profiles.get(&nadir_pointing_z()).unwrap()
     ));
+}
+
+/// 手計算: 太陽指向の +Z では太陽は機体の +Z。法線 +Y のパネルを、軸 +X・向ける方向 +Y の太陽追尾の関節に載せると、
+/// `atan2(a·(t × s), t·s) = atan2(X·(Y × Z), 0) = +90°` で法線は +Z に回り（R(X, 90°)·Y = Z）、
+/// 垂直入射の +Z のパネルと同じ発電になる。関節の角度は日照も蝕も一定の 90° で、系列と最小・最大に載り、注意 `joint_pose` が付く。
+#[test]
+fn a_tracking_joint_turns_the_panel_to_the_sun_like_a_panel_that_faces_it() {
+    use crate::power::solar::{SolarJoint, SolarJointLaw};
+    let facing = EnergyBalance::run(&input(vec![pz_panel()], vec![constant("c", 5.0)])).unwrap();
+    let mut side = pz_panel();
+    side.id = "DRIVEN".to_owned();
+    side.normal = Vec3::Y;
+    let mut moved = input(vec![side], vec![constant("c", 5.0)]);
+    moved.array.joints.push(SolarJoint {
+        id: "DRIVE".to_owned(),
+        axis: Vec3::X,
+        law: SolarJointLaw::SunTracking { track: Vec3::Y },
+        range: None,
+        panels: vec!["DRIVEN".to_owned()],
+        motion: None,
+    });
+    let out = EnergyBalance::run(&moved).unwrap();
+    assert!(
+        (out.orbit_average_generation.value() - facing.orbit_average_generation.value()).abs()
+            < 1e-9
+    );
+    let j = &out.joint_angles[0];
+    assert_eq!(j.id, "DRIVE");
+    let ninety = std::f64::consts::FRAC_PI_2;
+    assert!((j.min.value() - ninety).abs() < 1e-12 && (j.max.value() - ninety).abs() < 1e-12);
+    for channels in [&out.series.channels, &out.cases[0].series.channels] {
+        assert!(channels.iter().any(|c| c.key == "joint:DRIVE"));
+    }
+    assert!(out.checks.iter().any(|c| c.key == "joint_pose"));
+    // 関節の無い入力は何も足さない
+    assert!(facing.joint_angles.is_empty() && facing.checks.iter().all(|c| c.key == "condition"));
 }

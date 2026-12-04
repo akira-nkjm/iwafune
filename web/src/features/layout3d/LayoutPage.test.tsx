@@ -88,6 +88,7 @@ const mass: AnalysisRunResult = {
   verdict: null,
   kpis: [],
   dims: {},
+  table_columns: {},
   labels: {},
   missing: [],
   error: null,

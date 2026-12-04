@@ -9,7 +9,7 @@ import { OpDialog } from "@/ops/OpDialog";
 import { RenameDialog } from "@/ops/RenameDialog";
 import { Button } from "@/ui/button";
 
-/** 軌道と地上局のページの「地上局を足す」ボタン（ダイアログは `ops/add-station`。足りない入力の行からも同じものを開く） */
+/** 地上局のページの「地上局を足す」ボタン（ダイアログは `ops/add-station`。足りない入力の行からも同じものを開く） */
 export function AddStationButton() {
   const ts = useT().conditions.stations;
   const [adding, setAdding] = useState(false);

@@ -5,11 +5,13 @@
 //! 合成（クォータニオンの積）は projection が sat-astro の数学で行う（数学はそこだけに置くため）。
 
 mod compute;
+mod joint;
 
 pub use compute::{evidence_of, pose_si, resolve, resolve_catalog_item, si_value};
+pub use joint::joint_si;
 
 use crate::chain::{Chain, chain};
-use crate::design::{CatalogRef, Loc, Maturity, NetKind, NodeRef, UncertaintySide};
+use crate::design::{CatalogRef, JointLaw, Loc, Maturity, NetKind, NodeRef, UncertaintySide};
 use crate::enum_text::enum_text;
 use crate::id::Id;
 use crate::role::Role;
@@ -64,6 +66,10 @@ pub struct ResolvedPart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub root_pose: Option<PoseSi>,
+    /// 1 軸の関節（部品自身の `[joint]`。SI。無ければ None）。形態は姿勢を置き換えるだけで、関節は基準と同じ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub joint: Option<JointSi>,
     pub ports: BTreeMap<String, ResolvedPort>,
     /// 属性の根拠の最弱値
     pub evidence: Evidence,
@@ -203,6 +209,24 @@ impl PoseSi {
         position: [0.0; 3],
         orientation: [1.0, 0.0, 0.0, 0.0],
     };
+}
+
+/// SI の関節（`[joint]`）。軸と `track` は部品の座標系の方向（書かれたまま。長さは問わない）、角度は rad。
+/// 角度 θ は軸まわりの右手系の回転で、`θ = 0` が書かれた姿勢（形態の姿勢を含む）。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+pub struct JointSi {
+    pub axis: [f64; 3],
+    pub law: JointLaw,
+    /// 太陽に向ける方向（`sun_tracking`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub track: Option<[f64; 3]>,
+    /// 一定の角度 [rad]（`fixed`。省略は 0）
+    pub angle: f64,
+    /// 動ける範囲 `[min, max]` [rad]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub range: Option<[f64; 2]>,
 }
 
 /// 取付 1 段（取付先・取付点の姿勢・取付点に対する自分の姿勢）。

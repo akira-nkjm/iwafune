@@ -41,9 +41,12 @@ fn with_phases() -> Design {
                 "NOMINAL".to_owned(),
                 AttitudeLawSetting {
                     law: AttitudeLawKind::Inertial,
+                    target: None,
                     axis: None,
                     secondary: None,
                     along_track: None,
+                    secondary_reference: None,
+                    secondary_target: None,
                     orientation: None,
                 },
             )]

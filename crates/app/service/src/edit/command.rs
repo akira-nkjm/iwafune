@@ -16,6 +16,8 @@ pub fn command_ops(t: &CommandText) -> Result<Vec<Op>> {
         CommandText::NetSet(t) => net_set_ops(t)?,
         CommandText::NetUnset(t) => vec![net_unset_op(t)?],
         CommandText::PartPlace(t) => vec![super::place::place_op(t)?],
+        CommandText::PartMountLoad(t) => vec![super::mount_load_op(t)?],
+        CommandText::PartJoint(t) => vec![super::joint::joint_op(t)?],
         CommandText::ThermalSet(t) => super::thermal::thermal_set_ops(t)?,
         CommandText::ModeMove {
             id,

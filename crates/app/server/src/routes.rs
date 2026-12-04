@@ -2,7 +2,7 @@
 //!
 //! | モジュール | パス |
 //! |---|---|
-//! | `design` | `/project` `/design` `/system_modes/{system}`（POST） `/thermal/tables`（POST。熱の結合・表面の表。下書きを当てる） `/maneuvers` `/phases` `/configurations` `/requirements` `/requirements/compliance` `/parts` `/parts/{id}`（POST は下書きを当てた部品） `/values/{path}` `/defs` `/diagnostics` |
+//! | `design` | `/project` `/design` `/system_modes/{system}`（POST） `/thermal/tables`（POST。熱の結合・表面の表。下書きを当てる） `/maneuvers` `/phases` `/orbit/view`（軌道ビューアの表示） `/configurations` `/requirements` `/requirements/compliance` `/parts` `/parts/{id}`（POST は下書きを当てた部品） `/values/{path}` `/defs` `/diagnostics` |
 //! | `edit` | `/ops` `/ops/from_text` `/ops/unset_from_text` `/ops/from_command` `/ops/case_from_eclipse` `/ops/case_from_sun_distance` `/ops/cases_from_geometry` `/ops/maneuver_window` `/parts/{id}/place_body` `/fmt` |
 //! | `history` | `/history` `/undo` `/redo` |
 //! | `units` | `/units` `/units/parse` `/units/format` |
@@ -78,6 +78,7 @@ fn api_routes() -> Router<AppState> {
         .route("/thermal/tables", post(design::thermal_tables))
         .route("/maneuvers", get(design::maneuvers))
         .route("/phases", get(design::phases))
+        .route("/orbit/view", get(design::orbit_view))
         .route("/configurations", get(design::configurations))
         .route("/requirements", get(design::requirements))
         .route("/requirements/compliance", get(design::compliance))

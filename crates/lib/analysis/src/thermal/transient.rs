@@ -23,7 +23,7 @@ use crate::thermal::range::{
     node_checks, range_margins, worst_verdict,
 };
 use sat_astro::timeline::{
-    OrbitPlaneTrack, TimelineEvaluator, TimelineSpec, build, orbit_plane_track, time_mean,
+    OrbitPlaneTrack, TimelineEvaluator, TimelineSpec, orbit_plane_track, time_mean,
 };
 use sat_units::typed::{Power, Qty, Temperature, Time};
 use serde::{Deserialize, Serialize};
@@ -190,7 +190,8 @@ impl Analysis for ThermalTransient {
         let env = input.environment.resolve(central)?;
         let cfg = integration::integrator(input)?;
         let evaluator = TimelineEvaluator::new(timeline)?;
-        let t = timeline.sampling.times()?;
+        let samples = evaluator.samples()?;
+        let t: Vec<_> = samples.iter().map(|s| s.t_s).collect();
         let space_k = input.environment.space_temperature().value();
         let temps = initial(&net, input, timeline, &phases, &specs)?;
         let t0 = t.first().copied().unwrap_or(0.0);
@@ -205,6 +206,7 @@ impl Analysis for ThermalTransient {
             timeline: &evaluator,
             space_k,
             cfg,
+            shadow: timeline.shadow,
         };
         let run = sim.run(&t, temps, &mut control)?;
         let integration = ThermalIntegration::new(&sim.cfg, input, run.segments, &run.cost);
@@ -221,7 +223,6 @@ impl Analysis for ThermalTransient {
         );
         output.integration = integration;
         let shadow_below = crate::spec::SUNLIT_THRESHOLD;
-        let samples = build(timeline)?;
         output.orbit_plane = orbit_plane_track(&samples, central, shadow_below);
         output.shadowing = sample_shadowing(&net, &env, &samples);
         let loss = output
@@ -229,6 +230,9 @@ impl Analysis for ThermalTransient {
             .as_ref()
             .and_then(|r| shadow_loss_check(r, "shadow_loss"));
         output.checks.extend(loss);
+        output
+            .checks
+            .extend(net.motion.joint_pose_check(net.shading.is_some()));
         output.couplings = net.couplings;
         output
             .checks

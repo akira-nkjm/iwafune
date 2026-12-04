@@ -140,7 +140,7 @@ sequenceDiagram
     S->>O: apply
     O->>T: lock, load, check revision, plan
     O->>T: write::commit (canonical TOML)
-    O->>T: record in .fune/history.json
+    O->>T: append to .fune/history.jsonl
     S-->>F: new revision, changed files, CLI command
     F->>F: GUI refetches what the edit invalidated
 ```
@@ -158,7 +158,7 @@ sequenceDiagram
    設計を読み、呼び出し側が読んだ revision と現在の revision を比べます。食い違えば競合で、CLI は終了コード 3、HTTP は 409 を返します。何も書きません。
 5. 書き込み: `fune_store::write::commit`（[commit.rs](../../crates/app/store/src/write/commit.rs)）は、変わったファイルをまとめて書きます。値を変えた行だけを（`toml_edit` で）書き換えるので、
    コメント、キーの順序、書かれた単位が残ります。新しいファイルは `fune fmt` と同じ正規形で作ります。すべてのファイルが変わるか、どれも変わらないかのどちらかです。
-6. 記録: 変わったファイルの前後の中身を `.fune/history.json`（git の管理外）に残します。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、
+6. 記録: 変わったファイルの前後の中身を `.fune/history.jsonl`（git の管理外。1 行 1 レコード）に追記します。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、
    同じロックと revision の確認のもとでそれを再生します。
 7. 読み直し: 応答には新しい revision が入っています。GUI は設計から導かれる問い合わせ（[refresh.ts](../../web/src/api/refresh.ts) の `refreshDerived`、一覧は
    [keys.ts](../../web/src/api/keys.ts)）を無効にして、サーバーの新しい答えを読みます。サーバーはメモリに状態を持たず、読むたびにディレクトリを読み直します
@@ -169,7 +169,7 @@ sequenceDiagram
 同じ編集を CLI と HTTP で行うと、バイト単位で同一のファイルになる必要があります。これは習慣ではなく規則で、CI が確かめます。
 [crates/app/cli/tests](../../crates/app/cli/tests) の対等性のテスト（`parity.rs` と `parity_*.rs`）は、デモのコピーの上で `fune` のバイナリと HTTP のルーターを動かし、
 できたファイルをバイト単位で比べます。`parity_text.rs` は打たれた文字列を、`parity_command.rs` は名詞コマンドの引数を扱います。
-architecture.md の経路の表は、[route_table.rs](../../crates/app/cli/tests/route_table.rs) がルーターと突き合わせます。
+architecture.md の経路の表は、[route_table.rs](../../crates/app/cli/tests/it/route_table.rs) がルーターと突き合わせます。
 
 例外は [CONTRIBUTING.md](../../CONTRIBUTING.md) に挙げています。
 
@@ -362,9 +362,9 @@ CLI とサーバーは起動時に `install_cached_datasets` を呼んで、キ�
   [spec/tests.rs](../../crates/lib/analysis/src/spec/tests.rs) の `ratio_margin_by_hand` は、余裕の定義を手計算で確かめます。リファクタリングの前後で、デモの解析の数値は変わってはなりません。
 - 対等性のテスト: 3.1 節の CLI と HTTP の編集のテストと、経路の表のテストです。
 - スナップショットのテスト: デモの出力と DTO はスナップショットのファイルとして保存しています。
-  [crates/app/cli/tests/snapshots](../../crates/app/cli/tests/snapshots)（`snapshots_cli.rs` が実行）と [crates/app/service/tests/snapshots](../../crates/app/service/tests/snapshots) です。
+  [crates/app/cli/tests/it/snapshots](../../crates/app/cli/tests/it/snapshots)（`snapshots_cli.rs` が実行）と [crates/app/service/tests/it/snapshots](../../crates/app/service/tests/it/snapshots) です。
   出力が変わると、レビューで差分として見えます。
-- 契約のテスト: [export_ts.rs](../../crates/app/service/tests/export_ts.rs) が TypeScript の型を書き出し、CI は `git diff --exit-code web/src/api/gen` を実行します。
+- 契約のテスト: [export_ts.rs](../../crates/app/service/tests/it/export_ts.rs) が TypeScript の型を書き出し、CI は `git diff --exit-code web/src/api/gen` を実行します。
   サーバーには、経路、エラー、データについての独自のテストが [crates/app/server/tests](../../crates/app/server/tests) にあります。
 - デモの習慣: デモの設計 [fixtures/demo-6u](../../fixtures/demo-6u) は、`fune check` と `fune fmt --check` を通す必要があり、CLI でも編集します。
   リファクタリングの前後でデモの解析を実行し、数値を比べます。

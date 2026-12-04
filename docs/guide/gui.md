@@ -20,7 +20,7 @@ Contents:
 - [Overview](#overview)
 - [Design](#design): Components, Catalog, Layout, System diagram, Modes, Requirements
 - [Subsystems](#subsystems)
-- [Conditions](#conditions): Orbit & stations, Analysis cases, Phases
+- [Conditions](#conditions): Orbit, Ground stations, Analysis cases, Phases
 - [Project](#project): Diagnostics, Settings, Units & definitions, Sources
 - [Typical tasks and where to do them](#typical-tasks-and-where-to-do-them)
 
@@ -36,7 +36,7 @@ The **sidebar** has the project name, a search box, the navigation and, at the b
 | (top) | Overview |
 | Design | Components, Catalog, Layout, System diagram, Modes, Requirements |
 | Subsystems | One page per subsystem |
-| Conditions | Orbit & stations, Analysis cases, Phases |
+| Conditions | Orbit, Ground stations, Analysis cases, Phases |
 | Project | Diagnostics, Settings, Units & definitions, Sources |
 
 What you should see after `fune gui`: the Overview page, with the counts of parts, modes, nets and cases under the title.
@@ -61,6 +61,8 @@ Before you confirm, the dialog shows a box titled **Same operation as a command*
 - the `fune` command (or commands) that make the same edit, with a **Copy command** button;
 - a line "Files changed:" that you can open to read the diff of each file, with the labels new, modified, deleted or renamed;
 - warnings, and the reason if the edit would be refused.
+
+The box keeps a fixed height from the moment the dialog opens (long output scrolls inside it), so the buttons below it stay where they are when the result arrives.
 
 The preview comes from a dry run, so nothing is written until you press the confirm button. Use it to learn the CLI, or to copy a command into a script. If the edit would leave a field of an existing record out, for example when you replace a case, the preview says "Removed from <file>: <keys> (not in the new record)".
 
@@ -104,7 +106,7 @@ The Layout page has a selector labelled "Placement configuration", with "Base" a
 
 `Ctrl+Z` (`⌘Z`) undoes the last edit, and `Ctrl+Y` (`⇧⌘Z`) redoes it. Both work anywhere in the window, except in a text field, where they undo the typing. You can also press the **Undo** and **Redo** buttons in the header of the "Change history" popover in the sidebar, or the buttons in the toolbar of the System diagram page.
 
-The history is the one `fune undo` and `fune redo` use, so you can undo a CLI edit from the GUI and the other way round. The list in the popover shows what was done in this browser tab; it starts empty when you reload the page, while the undo history itself is kept in the project (`.fune/history.json`). An undo is refused if the files changed some other way since the edit.
+The history is the one `fune undo` and `fune redo` use, so you can undo a CLI edit from the GUI and the other way round. The list in the popover shows what was done in this browser tab; it starts empty when you reload the page, while the undo history itself is kept in the project (`.fune/history.jsonl`). An undo is refused if the files changed some other way since the edit.
 
 ### Tables and trees
 
@@ -164,11 +166,14 @@ Use "Search parts" (ID, kind or catalog item) and the system filter to narrow th
 | Basics | Kind, catalog item, the selected candidate among "Trade candidates", quantity, redundancy, maturity, system and location |
 | Attribute tables | One table per subsystem (Mass, AOCS, Power, Thermal, …) with each value, where it comes from (catalog, override, source), and the reset button that removes an override and brings back the catalog value. Click a value to edit it. **Add parameter** adds an attribute, with source, location in the source and note |
 | Placement | "Mounted on", "Mounting part", "Mount point", the offset and the orientation (angles about X, Y, Z), the derived body-frame pose, and pose overrides by configuration |
+| Joint | The one-axis joint of the part: the law (Sun tracking or Fixed), the axis in the part's own frame, the tracked direction or the fixed angle, and the range. A part without a joint says so and offers **Add joint**; a part with one offers **Edit** and **Remove**. The dialog takes the same text as `fune part joint` (axis `0 1 0`, angle `30 deg`, range `-180 .. 180 deg`), shows the same command before you confirm, and shows only the fields the chosen law uses. Power analyses account for the joint in solar incidence and part shadows |
 | Connections | The ports and the net each one is on |
 | State per mode | The state of the part in each mode, with a link to the mode table |
 | Harnesses | The cable segments that touch the part |
 
-**What you can edit.** Values (click them), placement, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". Rename rewrites every reference in one step.
+Thermal external heat follows the joint. Thermal image playback displays parts in their written pose.
+
+**What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". Rename rewrites every reference in one step.
 
 **Typical task.** Add a part from the catalog, then set its mass override: Add, choose the item, give an ID, confirm; then open the part and click the mass value.
 
@@ -253,15 +258,17 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 | Thermal image | Thermal | Parts coloured by the temperature of their node in 3D, with a source choice (worst across all cases, a steady case, or a transient at a chosen time), playback and a colour scale. An orbit diagram shows the Sun side |
 | Couplings and surfaces | Thermal | The conduction and radiation couplings between nodes, the outer-surface coatings and the coatings table. Typing a value writes an override. The effect on node temperatures is shown before you save |
 | Analysis results | Thermal | One card per analysis with its verdicts, values and tables (the other subsystems show these in the Overview) |
-| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. AOCS shows the attitude law of each mode and the devices |
+| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. AOCS shows the attitude law of each mode (its kind, the body it points at, the axes and the secondary reference are chosen from lists in the edit popover) and the devices |
 | Time series | All | Graphs of the time-series analyses. They appear when such an analysis has run |
 | Settings | All | The settings of the subsystem, with the file they are in. Values are editable in place. Below the table, a collapsible block per analysis shows the input that was passed to it |
+
+Open **View data** to see the analysis tables in the order defined by their output types. Use the disclosure button in a row to open its nested breakdown. The number and unit of a displayed quantity stay on the same line.
 
 Each analysis is described in the [analysis pages](../analyses/index.md).
 
 **What you can edit.** Settings in place, and the fixes for missing inputs (see above). Two pages have more:
 
-- The **Communication** page has an "Add a link" button and a list "Comm links". Add a link asks for a direction, a transceiver part and a band that a ground station has a performance for. Each link in the list has an edit and a remove button. Editing can rename the link: the downlink choice and the requirement checks that name it are rewritten. Removing is refused while a requirement check names the link. Losses and the modulation are written in the Settings tab.
+- The **Communication** page has an "Add a link" button and a list "Comm links". Add a link asks for a direction, a transceiver part and a band that a ground station has a performance for. Each link in the list has an edit and a remove button. Editing can rename the link: the downlink choice and the requirement checks that name it are rewritten. Removing is refused while a requirement check names the link. The band picker shows display names alongside their IDs. Edit the band name at `analysis.comm.band.<ID>.label` in the Settings tab, which also holds losses and modulation. In the add or edit dialog, enter a **Data rate** with units, such as `64 kbit/s`. Save the field blank to use the transceiver’s rate.
 - The **Structure** page lists "Geometry findings": box overlaps and parts in a cone. You can "Acknowledge" a finding with a reason, which stops it being a warning but keeps it in the list, and "Withdraw" the acknowledgement.
 
 **Typical task.** Fill the missing inputs of the energy balance on the Power page, using the row actions, until the row shows a verdict. The [tutorial](first-satellite.md#11-run-an-analysis-and-fix-the-missing-inputs) does the same with the CLI.
@@ -274,23 +281,42 @@ Each analysis is described in the [analysis pages](../analyses/index.md).
 
 ### Maneuvers (Propulsion)
 
-The Maneuvers tab lists each maneuver with its category, method, thruster and target. **Add a maneuver** opens a dialog with the same fields as `fune maneuver add`. Maneuvers keep an order: removing one re-links the next to the one before it. A written delta-v allowance applies to impulsive and low-thrust maneuvers. Choosing it with finite burn or numerical propagation produces an analysis error.
+The Maneuvers tab lists each maneuver with its category, method, thruster and target. Hover over its ID for the file location. **Add a maneuver** opens a dialog with the same fields as `fune maneuver add`. Maneuvers keep an order: removing one re-links the next to the one before it. A written delta-v allowance applies to impulsive and low-thrust maneuvers. Choosing it with finite burn or numerical propagation produces an analysis error.
 
 ## Conditions
 
-### Orbit & stations
+### Orbit
 
-**What it shows.** The settings under `conditions/` (orbit, ground stations, period) as a table, and the analyses that depend on them:
+**What it shows.** Two tabs. **Overview** (the default) holds the orbit and launch settings under `conditions/` as a table, and the analyses that depend on the orbit:
 
-- **Beta angle and eclipse seasons**: a chart over the year.
+- **Beta angle and eclipse seasons**: a chart over the year. For an orbit about a moon, a list of the eclipses by the parent body (lunar eclipses for a Moon orbit) with their start, length, time in the parent's umbra and the bodies that cast the shadow.
 - **Altitude history**: the decay of the orbit by drag, with presets for solar activity and, if the space-weather table is fetched, dated values. If the table is missing, the page says to fetch it in Settings.
-- **Visibility per ground station**.
+- The orbit and radiation analyses (trapped particle flux and fluence, dose).
+
+**Viewer** draws the orbit of each phase for the central body (the Earth, or a Moon or planet orbit) from the same samples as `fune orbit view`:
+
+- **Phase list.** Each phase has a switch (draw it or not), a colour, its name, its kind, its period, its altitude range and its duration. Choose a phase name to move the time of that phase. Under a phase that takes its orbit from a maneuver (a transfer) the list names that maneuver with its delta-v, as the Maneuvers analysis computes it (a maneuver without a date cannot be a mark in the drawing, so the list is where the viewer names it). A phase whose orbit cannot be built (or sampled) has no switch and says why, with the usual missing-input list and its fix links. When several central bodies are present (the Earth and the Sun, say), a switch above the list chooses one; the phases of the other central bodies stay in the list, marked with the view they belong to, and choosing the mark switches to that view.
+- **3D.** The central body as a sphere with a latitude and longitude grid and a faint equatorial plane, the orbit of each drawn phase, the eclipses as thick bands on the orbit (the umbra darker than the penumbra), the Sun direction at the time you chose (dimmed while the satellite is in the umbra) and the satellite. The view turns, moves and zooms like the placement page (drag, wheel, view cube, buttons). The Earth grid and ground stations rotate with the slider. A line connects each visible station to the spacecraft.
+- **Ground track.** A longitude and latitude map with a graticule, the track of each drawn phase, the eclipses on the track, the ground stations with their names (Earth only), dashed station visibility intervals and the sub-satellite point. The legend identifies the stations by colour. Coastlines are not drawn.
+- **Overlays.** For Earth orbits, **Stations and visibility** shows stations and contact geometry by default. Turn on **Visibility footprint** to draw the outline on the sphere or ground-track map for each distinct station minimum elevation. The footprint approximates the ground as a sphere. The pass search uses station positions, altitudes and elevation thresholds.
+- **Rotating frame.** The switch offers a rotating frame when the API says one makes sense for the central body. The frame turns with two bodies, so the direction to the first one stays fixed. In the **Sun–Earth rotating frame** (the origin is the Earth) the Sun lies on the −x axis, +x points away from the Sun, z is along the orbital angular momentum of the pair and the x–y plane is the orbital plane. The **Earth–Moon rotating frame** has the Earth at the origin and +x pointing to the Moon (for an orbit about the Moon the origin is the Moon and the Earth is on −x). A trajectory that swings by the Moon, loops out to a million kilometres and back, or sits near a libration point can be read in these frames, because the Moon, the Sun and the Earth stay on the axes. Choose **Plane (x–y)** for the trajectory projected on the orbital plane (both axes have the same scale; the tick labels are distances formatted by the server) or **3D** for the same frame on the 3D scene. Either draws the origin body, the direction of the other body of the pair (a marker, or an arrow toward the edge when the body is outside the window), the dashed ring of a companion of the origin (the Moon in the Sun–Earth frame; the ring is one revolution of the companion, starting at the first epoch shown, so a long span does not pile many revolutions into a band), the trajectory of each drawn phase with its eclipses, the marks of dated transfers (plane only, with their names) and the satellite at the chosen time. The plane fits the drawn trajectories; **Include the orbit of the companion** widens the window to the ring. A periodic orbit is drawn for one period only, and the page says so: its repeats do not overlap in a rotating frame, so the views are most useful for one-off trajectories (a state vector, a transfer, a libration orbit) and long spans. The frames are not offered for an orbit about the Sun. `fune orbit view` lists them.
+- **Heliocentric.** A central body of the Sun (a dated transfer to another planet, with or without swing-bys) has this one view instead of the 3D and ground-track views. The origin is the Sun and the axes are the J2000 mean ecliptic frame. Choose **Ecliptic plane (x–y)** for the trajectories projected on the ecliptic plane (both axes have the same scale; the tick labels are distances formatted by the server) or **3D** for the same coordinates on the 3D scene. Either draws the Sun at the origin, the dashed orbit of each planet within reach of the trajectory, each planet where it is at the chosen time, the trajectory of each drawn phase, the departure, flyby and arrival marks (plane only, named with the maneuver and the body) and the spacecraft at the chosen time. The readout shows the range of the distance from the Sun over the phase. The Sun and the planets are not drawn to scale. The plane shares its drawing with the rotating-frame plane.
+- **Time.** The slider covers the phase whose name you chose (one revolution for a periodic orbit, which repeats through the phase; the whole span for a one-off orbit). **Play** advances it, with a choice of speed; it never starts by itself, also when the system asks for reduced motion. The readout shows the phase, the time elapsed since its start, the phase start, the nearest sample date (UTC), whether the time is in an eclipse, and which ground stations can see the spacecraft at the selected time. Far phases also show the nearest sample’s Sun and Earth distances. Positions between the samples are interpolated linearly for drawing only.
+
+Not drawn yet: free panning of the planes, labels on the marks and the planets in the 3D views (the heliocentric 3D view lists the body names under the scene), a marker for the companion's position at the chosen time, maneuvers without a date (they are listed under their phase only when the phase takes its orbit from them), and the coastlines. A link on the Overview tab leads to the visibility of the orbit from each ground station, which is on the Ground stations page.
 
 **What you can edit.**
 
 - "Create this case" turns the longest-eclipse date or the minimum-beta date into an analysis case (it asks for a case ID and an optional mode).
-- **Add ground station** asks for an ID, a latitude and a longitude with units, and optionally the altitude and the minimum elevation. A latitude outside -90 to 90 deg, or a minimum elevation outside 0 to 90 deg, is refused. Each station can be renamed or removed; removal is refused while the communication analysis lists it. Per-band performance is written in the settings.
 - Orbit values are edited in the settings table, in place.
+
+### Ground stations
+
+**What it shows.** The ground stations of `conditions/ground/` as one table each, and the **Visibility per ground station** table with the display name of the Ground station visibility analysis (the analysis card uses the same name).
+
+**What you can edit.**
+
+- **Add ground station** asks for an ID, a latitude and a longitude with units, and optionally the altitude and the minimum elevation. A latitude outside -90 to 90 deg, or a minimum elevation outside 0 to 90 deg, is refused. Each station can be renamed or removed; removal is refused while the communication analysis lists it. Per-band performance is written in the settings.
 
 **Typical task.** Add the ground station that you will use for the link budget, then check its visibility.
 
@@ -309,7 +335,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 ### Phases
 
-**What it shows.** Phases lists `phases/` in order, with name, order, "Starts when", "Ends when", duration, modes used, the overrides and the cases that name the phase.
+**What it shows.** Phases lists `phases/` in order, with name, order, "Starts when", "Ends when", duration, modes used, the overrides and the cases that name the phase. Hover over a phase ID for its file location.
 
 **What you can edit.** **Add phase**, **Edit** and **Remove** work as elsewhere; removing is refused while a case names the phase. **Edit overrides** opens a dialog for the orbit override (copy the design orbit, then edit values one by one) and the attitude-law override of each mode. The overrides apply only to cases that name the phase.
 
@@ -333,7 +359,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 - **External data**: the optional data sets (the DE440 ephemeris, the space-weather table, the radiation data). Each row shows the ID of the data set, its state ("Installed", "Cached" or "Missing"), its size, when it was fetched, what uses it and its licence or attribution.
 - **Settings tables**, grouped "Conditions", "Analysis" and "Budget", each with the columns Key, Value and File. The Analysis settings include the usable pass fraction and initial backlog for communication, even when those values are unset.
 
-**What you can edit.** A value in a settings table is edited in place; a key with "Not set" accepts a typed value. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row.
+**What you can edit.** A value in a settings table is edited in place; a key with "Not set" accepts a typed value. The launch configuration (`conditions.launch.configuration`) is a select of the existing configurations instead of free text (as for the orbit source): "Not set" clears it and means the base placement, and a saved ID that is not in the design is shown as "not in the design" until you choose another. The structure analyses that use the launch selection are refreshed after the change. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row.
 
 **Typical task.** Fetch the space-weather table before you run the orbit lifetime analysis with dated values.
 
@@ -342,7 +368,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 ### Units & definitions
 
-**What it shows.** Three tabs: **Units** (every unit with its dimension and SI factor, and "Try a unit", which parses what you type and shows the dimension and the SI value), **Attributes** (the attribute definitions, built-in and your own) and **Kinds** (the kind definitions).
+**What it shows.** Three tabs: **Units** (every unit with its dimension and formatted SI factor, and "Try a unit", which parses what you type and shows the dimension and the SI value), **Attributes** (the attribute definitions, built-in and your own) and **Kinds** (the kind definitions).
 
 **What you can edit.** "Add attribute" and "Add kind" define your own, and you can rename them. Built-in definitions cannot be renamed or removed.
 
@@ -350,7 +376,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 
 ### Sources
 
-**What it shows.** The register `sources/`: ID, kind, name, reference, revision, retrieval date, SHA-256, distribution, date and author. "Open" follows a reference.
+**What it shows.** The register `sources/`: ID, kind, name, reference, revision, retrieval date, SHA-256, distribution, date and author. Hover over the source ID for its file location. "Open" follows a reference.
 
 **What you can edit.** **Add source** and **Edit** write a source. Sources of a shared catalog are read-only ("Shared"). To remove a source, use `fune source rm`, which is refused while a value cites it.
 
@@ -365,6 +391,7 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 | Change a value | Components, a part, click the value | `fune set <PART>.<ATTR> "<value>"` |
 | Put a part in a mode | Modes, click the cell | `fune mode set <MODE> <PART> <STATE>` |
 | Place a part | Layout, or Components, Placement | `fune part place <ID> --on <PART> …` |
+| Give a part a joint | Components, Joint | `fune part joint <ID> --axis … --law …` |
 | Connect two ports | System diagram, drag | `fune net connect <PART>.<PORT> <NET>` |
 | Read a budget | Overview | `fune budget mass\|power\|data` |
 | Run an analysis for a case | A subsystem page, the case selector | `fune analyze <ID> --case <CASE>` |

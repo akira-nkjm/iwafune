@@ -9,7 +9,7 @@ fn db(v: f64) -> Decibel {
     Decibel::new(v)
 }
 
-fn uhf_down() -> LinkBudgetLink {
+pub(super) fn uhf_down() -> LinkBudgetLink {
     LinkBudgetLink {
         name: "UHF down".to_owned(),
         station: "A".to_owned(),
@@ -49,6 +49,7 @@ fn hand_calculated_downlink() {
         required_margin_db: None,
         orbit: None,
         duration: None,
+        stations: Vec::new(),
     })
     .unwrap();
     let r = &out.links[0];
@@ -83,6 +84,7 @@ fn low_margin_is_flagged() {
         required_margin_db: None,
         orbit: None,
         duration: None,
+        stations: Vec::new(),
     })
     .unwrap();
     assert!(out.links[0].margin_db.value() < 0.0);
@@ -99,6 +101,7 @@ fn earth_orbit_range_is_the_slant_range() {
         required_margin_db: None,
         orbit: None,
         duration: None,
+        stations: Vec::new(),
     };
     let r = &LinkBudget::run(&input).unwrap().links[0];
     assert_eq!(r.distance_model, LinkDistanceModel::EarthOrbit);
@@ -129,6 +132,7 @@ fn moon_orbiter_uses_the_earth_to_moon_range() {
         required_margin_db: None,
         orbit: Some(orbit.into()),
         duration: Some(Qty::from_raw(30.0 * SECONDS_PER_DAY)),
+        stations: Vec::new(),
     };
     let r = &LinkBudget::run(&input).unwrap().links[0];
     assert_eq!(r.distance_model, LinkDistanceModel::EarthToBody);
@@ -151,6 +155,7 @@ fn another_body_needs_the_orbit() {
         required_margin_db: None,
         orbit: None,
         duration: None,
+        stations: Vec::new(),
     };
     assert!(LinkBudget::run(&input).is_err());
 }
@@ -171,6 +176,7 @@ fn pfd_is_checked_only_when_a_limit_is_written() {
             required_margin_db: None,
             orbit: None,
             duration: None,
+            stations: Vec::new(),
         })
         .unwrap()
     };
@@ -225,6 +231,7 @@ fn every_link_and_station_pair_is_evaluated() {
         required_margin_db: None,
         orbit: None,
         duration: None,
+        stations: Vec::new(),
     })
     .unwrap();
     let margins: Vec<(String, f64)> = out
@@ -274,6 +281,7 @@ fn given_g_over_t_is_used_and_reported() {
             required_margin_db: None,
             orbit: None,
             duration: None,
+            stations: Vec::new(),
         })
         .unwrap()
         .links
@@ -300,6 +308,7 @@ fn receiver_needs_g_over_t_or_gain_and_noise() {
             required_margin_db: None,
             orbit: None,
             duration: None,
+            stations: Vec::new(),
         })
     };
     assert!(run(None, None, None).is_err());

@@ -5,13 +5,13 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::parts::{self, SENSOR_ROLES, by_role, direction_body};
 use crate::quantity::{setting, setting_opt, vec_si};
-use crate::{structure, timeline};
+use crate::{body_boxes, mass_geometry, timeline};
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::design::setting_dims as dims;
 use fune_model::path::SettingPath;
 use sat_analysis::aocs::disturbance::{
-    DisturbanceGeometry, DisturbanceSpacecraft, DisturbanceSurface,
+    DisturbanceGeometry, DisturbanceJointEnvelope, DisturbanceSpacecraft, DisturbanceSurface,
 };
 use sat_analysis::aocs::sensor_fov::{SensorFovSensor, SensorFovTarget, SensorFovTargetLimit};
 use sat_analysis::aocs::unload_time::{UnloadTimeField, UnloadTimeMtq};
@@ -20,6 +20,7 @@ use sat_analysis::aocs::{RwUnloadingInput, SensorFovInput, SlewTimeInput, Unload
 use sat_analysis::spec::SamplingSpan;
 use sat_analysis::structure::interference::InterferenceBox;
 use sat_analysis::structure::mass_properties::MassPropertiesSummary;
+use sat_analysis::structure::mass_properties::attitude::AttitudeMassProperties;
 use sat_astro::math::Vec3;
 use sat_units::typed::{
     Angle, AngularMomentum, Area, Fraction, MagneticDipoleMoment, Qty, Time, Torque,
@@ -104,7 +105,7 @@ fn surfaces(
     let derived = [(&aero, &aero_area, &aero_cp), (&srp, &srp_area, &srp_cp)]
         .iter()
         .any(|(surface, area, cp)| surface.is_some() && (area.is_none() || cp.is_none()));
-    let boxes = structure::boxes(ctx).boxes;
+    let boxes = body_boxes::boxes(ctx).boxes;
     if derived && boxes.is_empty() {
         m.push(
             Target::any_part("size"),
@@ -122,6 +123,7 @@ fn surfaces(
 fn spacecraft(
     ctx: &Context<'_>,
     summary: &MassPropertiesSummary,
+    basis: &AttitudeMassProperties,
     m: &mut MissingInputs,
 ) -> DisturbanceSpacecraft {
     let s = settings(ctx);
@@ -131,7 +133,8 @@ fn spacecraft(
     };
     let (aero, srp, geometry) = surfaces(ctx, summary.center_of_mass, m);
     DisturbanceSpacecraft {
-        inertia: summary.inertia,
+        // 関節があれば、重力傾斜は主慣性モーメントの差が最大の姿勢の慣性、腕は重心の包絡の最悪値（`attitude`）
+        inertia: basis.gravity_gradient_inertia,
         aero,
         srp,
         geometry,
@@ -143,6 +146,12 @@ fn spacecraft(
         atmosphere: Default::default(),
         density_scale: None,
         thrust: None,
+        joint_envelope: basis
+            .center_of_mass
+            .map(|center_of_mass| DisturbanceJointEnvelope {
+                center_of_mass,
+                notes: basis.notes.clone(),
+            }),
     }
 }
 
@@ -192,12 +201,14 @@ pub fn rw_unloading_for_mode(
     let t = timeline::timeline(ctx, mode, None, &mut m);
     let wheels = wheels(ctx, &mut m);
     let thrusters = thrust::thrusters(ctx, &mut m);
-    let summary = structure::summary(ctx, &mut m);
-    let sc = summary.as_ref().map(|mp| DisturbanceSpacecraft {
+    let attitude = mass_geometry::attitude(ctx, &mut m);
+    let sc = attitude.as_ref().map(|(mp, basis)| DisturbanceSpacecraft {
         thrust: thrust::disturbance(ctx, mode, &thrusters, mp, &mut m),
-        ..spacecraft(ctx, mp, &mut m)
+        ..spacecraft(ctx, mp, basis, &mut m)
     });
-    let rcs = summary.as_ref().and_then(|mp| thrust::rcs(&thrusters, mp));
+    let rcs = attitude
+        .as_ref()
+        .and_then(|(mp, _)| thrust::rcs(&thrusters, mp));
     m.finish(|| {
         Some(RwUnloadingInput {
             timeline: t?,
@@ -234,7 +245,7 @@ pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> 
     let center_of_mass = if thrusters.is_empty() {
         None
     } else {
-        structure::summary(ctx, &mut m).map(|s| s.center_of_mass)
+        mass_geometry::summary(ctx, &mut m).map(|s| s.center_of_mass)
     };
     m.finish(|| {
         Some(UnloadTimeInput {
@@ -326,11 +337,11 @@ pub fn sensor_fov_for_mode(
     })
 }
 
-/// `aocs.slew_time`: 設定の角度（`slew_angle`）を、機体の x・y・z の最悪の軸まわりに回る時間。慣性は質量特性から。
+/// `aocs.slew_time`: 設定の角度（`slew_angle`）を、機体の x・y・z の最悪の軸まわりに回る時間。慣性は質量特性から（関節があれば可動範囲での最悪値）。
 pub fn slew_time(ctx: &Context<'_>) -> Result<SlewTimeInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let wheels = wheels(ctx, &mut m);
-    let summary = structure::summary(ctx, &mut m);
+    let attitude = mass_geometry::attitude(ctx, &mut m);
     let s = settings(ctx);
     let angle = setting(
         &dims::AOCS_SLEW_ANGLE,
@@ -344,13 +355,16 @@ pub fn slew_time(ctx: &Context<'_>) -> Result<SlewTimeInput, MissingInputs> {
         .criterion("aocs.slew_time", "slew_time")
         .map(|c| Qty::<Time>::from_raw(c.si));
     m.finish(|| {
+        let (_, basis) = attitude?;
         Some(SlewTimeInput {
-            inertia: summary?.inertia,
+            // 関節があれば、機体の軸ごとの可動範囲での最大の慣性（遅くなる側）
+            inertia: basis.slew_inertia,
             wheels,
             usable_momentum_fraction: usable_momentum_fraction(ctx),
             angle: angle?,
             axis: None,
             required_time,
+            joint_notes: basis.notes,
         })
     })
 }

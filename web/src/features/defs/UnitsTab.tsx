@@ -12,6 +12,7 @@ import { DataTable } from "@/kit/table/DataTable";
 import { TablePanel } from "@/kit/table/TablePanel";
 import { Td } from "@/kit/table/Td";
 import { Th } from "@/kit/table/Th";
+import { Formatted } from "@/quantity/Formatted";
 import { QuantityInput } from "@/quantity/QuantityInput";
 import { useDimensionLabel } from "@/quantity/use-dimension-label";
 
@@ -65,6 +66,7 @@ export function UnitsTab({ design }: { design: DesignView | undefined }) {
         >
           {(data) => (
             <DataTable
+              compact
               head={
                 <>
                   <Th>{tu.symbol}</Th>
@@ -81,8 +83,13 @@ export function UnitsTab({ design }: { design: DesignView | undefined }) {
                   <Td>{dimensionLabel(u.dimension)}</Td>
                   <Td className="text-ink-3">{mappingLabel[u.mapping]}</Td>
                   <Td align="right" mono>
-                    {u.scale}
-                    {u.offset !== 0 ? ` + ${u.offset}` : ""}
+                    <Formatted si={u.scale} dimension="Dimensionless" fallback={u.scale_text} />
+                    {u.offset !== 0 && (
+                      <>
+                        {" "}
+                        + <Formatted si={u.offset} dimension="Dimensionless" fallback="…" />
+                      </>
+                    )}
                   </Td>
                   <Td mono className="text-ink-3">
                     {usedBy(u.dimension).join(", ")}

@@ -45,12 +45,16 @@ use weather::Weather;
 
 mod checks;
 mod output;
-pub use output::{DecayCase, DecayUsed, DragAreaSource, StationKeeping};
+pub use output::{DecayCase, DecayUsed, DragAreaSource, StationKeeping, UnplannedPropulsion};
 
 /// 1 年 [s]（ユリウス年）。
 pub const YEAR_S: f64 = SECONDS_PER_JULIAN_CENTURY / 100.0;
 /// 抗力係数の既定値（自由分子流の中の箱形の衛星の慣例値 2.2。Vallado, 4th ed., §8.6.2）。
 pub const DEFAULT_DRAG_COEFFICIENT: f64 = 2.2;
+/// 太陽輻射圧の反射係数 Cr の既定値（1.3）。Cr は完全吸収で 1、完全鏡面反射で 2（Montenbruck & Gill, *Satellite Orbits*, §3.4）。
+/// 1.3 は箱形で一部が反射する機体の慣例の値（設計が `analysis.aocs.srp_coefficient` を書けばその値）。
+/// 要素の軌道の数値伝播（`fune_projection` の `craft_forces`）が抗力係数の既定と並べて使う。
+pub const DEFAULT_REFLECTIVITY_COEFFICIENT: f64 = 1.3;
 /// 積分の期間の上限の既定値（25 年。IADC のデブリ低減ガイドラインの廃棄後 25 年）。
 pub const DEFAULT_SPAN_S: f64 = 25.0 * YEAR_S;
 /// 再突入とみなす高度の既定値（120 km。これより下は数時間で落ちる）。
@@ -94,6 +98,9 @@ pub struct OrbitDecayInput {
     /// 軌道維持に使う推進系（推進系の解析と同じ入力。使える推薬は `propulsion.propellant` が決める。
     /// 無ければ推薬の寿命を求めない）
     pub propulsion: Option<PropulsionInput>,
+    /// 推進系の部品はあるがマヌーバが無い設計の推薬の状態（無ければ判定に出さない。それ以外の設計では常に `None`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unplanned_propulsion: Option<UnplannedPropulsion>,
     /// 宇宙天気の表から日付で引いた列（無ければプリセットだけ）
     #[serde(default)]
     pub dated_weather: Option<DecayWeatherSchedule>,
@@ -161,6 +168,7 @@ impl Analysis for OrbitDecay {
                     base: &input.orbit,
                     cd_a_over_m,
                     weather,
+                    max_step: MAX_STEP_S,
                 };
                 run_case(input, &used, &model, condition, initial)
             })
@@ -225,11 +233,19 @@ fn used_values(input: &OrbitDecayInput) -> Result<(DecayUsed, Option<Vec<String>
 
 /// 抗力の面積と出どころ。書かれていればその値、無ければ部品の箱の全方向の平均の投影面積。
 fn drag_area(input: &OrbitDecayInput) -> Result<(Qty<Area>, DragAreaSource), AnalysisError> {
-    if let Some(a) = input.drag_area {
+    drag_area_of(input.drag_area, &input.body_boxes)
+}
+
+/// 抗力の面積と出どころ（**「抗力の面積」の決め方はここだけ**。高度低下と要素の軌道の数値伝播の抗力が共有する）。
+/// `given` が書かれていればその値、無ければ部品の箱 `boxes` の和集合の、全方向の平均の投影面積（報告 `structure.external_geometry` と同じ関数）。
+pub fn drag_area_of(
+    given: Option<Qty<Area>>,
+    boxes: &[InterferenceBox],
+) -> Result<(Qty<Area>, DragAreaSource), AnalysisError> {
+    if let Some(a) = given {
         return Ok((a, DragAreaSource::Given));
     }
-    // 全方向の平均の投影面積は報告（`structure.external_geometry`）と同じ関数で出す
-    let geometry = ExternalGeometry::from_boxes(&input.body_boxes).ok_or_else(|| {
+    let geometry = ExternalGeometry::from_boxes(boxes).ok_or_else(|| {
         AnalysisError::InvalidInput("Either a drag area or a part with a size is required".into())
     })?;
     Ok((
@@ -363,5 +379,7 @@ fn altitude_series(track: &DecayTrack) -> Series {
 
 #[cfg(test)]
 mod station_keeping_tests;
+#[cfg(test)]
+mod step_tests;
 #[cfg(test)]
 mod tests;

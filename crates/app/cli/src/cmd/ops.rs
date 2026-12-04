@@ -162,9 +162,11 @@ fn body_place_op(ws: &Workspace, p: &crate::args::PlaceArgs) -> anyhow::Result<O
         .as_deref()
         .map(edit::quaternion_from_text)
         .transpose()?;
-    Ok(edit::place_body_op(
+    let mount = p.on.as_deref().map(|on| (on, p.point.as_deref()));
+    Ok(edit::place_body_mounted_op(
         ws,
         &p.id,
+        mount,
         &position,
         orientation.as_ref(),
         p.configuration.as_deref(),

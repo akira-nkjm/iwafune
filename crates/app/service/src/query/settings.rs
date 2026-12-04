@@ -24,24 +24,41 @@ pub(crate) fn settings(design: &Design) -> Vec<SettingView> {
 pub(crate) fn setting_view(design: &Design, e: &SettingEntry) -> SettingView {
     let value = e.value.as_ref().map_or(ValueData::Unset, value_data);
     let (group, keys, _) = split_setting(&e.path);
+    let band = match (e.path.scope, e.path.segments.as_slice(), &value) {
+        (SettingScope::Analysis, [system, link, _, field], ValueData::Text { value })
+            if system == AnalysisSystem::Comm.as_str() && link == "link" && field == "band" =>
+        {
+            Some(value.as_str())
+        }
+        _ => None,
+    };
+    let display = band.map_or_else(
+        || display_of(&value),
+        |id| Some(fune_model::display_name::band_name(design, id)),
+    );
     SettingView {
         scope: e.path.scope,
         system: setting_system(&e.path),
         group: group.to_string(),
         field: keys.join("."),
         key: e.path.to_string(),
-        display: display_of(&value),
+        display,
         value,
         file: fune_store::layout::locate_setting(design, &e.path).map(|l| l.file),
         choices: choices_of(design, &e.path),
     }
 }
 
-/// 選んで入れる欄（設計の軌道の `source`・`maneuver`）の選択肢。
+/// 選んで入れる欄（設計の軌道の `source`・`maneuver`、打ち上げ条件の `configuration`）の選択肢。
 fn choices_of(design: &Design, path: &SettingPath) -> Vec<fune_projection::Choice> {
     match (path.scope, path.segments.as_slice()) {
         (SettingScope::Conditions, [orbit, key]) if orbit == "orbit" => {
             super::orbit_choices::orbit_choices(design, key)
+        }
+        (SettingScope::Conditions, [launch, key])
+            if launch == "launch" && key == "configuration" =>
+        {
+            super::orbit_choices::configuration_choices(design)
         }
         _ => Vec::new(),
     }
@@ -167,5 +184,22 @@ mod tests {
             assert!(keys.is_empty() && file.is_none(), "{scope:?}");
             assert!(setting_system(&path).is_none());
         }
+    }
+}
+
+#[cfg(test)]
+mod launch_configuration_tests {
+    use super::*;
+
+    /// 打ち上げ条件の形態は、何も書かれていない設計でも欄が出る（未設定。選択肢は設計の形態）ので、GUI で選んで入れられる。
+    #[test]
+    fn launch_configuration_is_listed_even_when_unset() {
+        let views = settings(&Design::default());
+        let s = views
+            .iter()
+            .find(|s| s.key == "conditions.launch.configuration")
+            .expect("listed");
+        assert!(matches!(s.value, ValueData::Unset));
+        assert!(s.choices.is_empty());
     }
 }

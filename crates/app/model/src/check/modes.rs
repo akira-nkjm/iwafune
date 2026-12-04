@@ -71,8 +71,8 @@ pub(super) fn check_modes(ctx: &mut Ctx) {
                     &["states"],
                     Some(Target::mode(mode.id.as_str(), Some(part.id.as_str()))),
                     format!(
-                        "Mode `{}` has no state for part `{}` (this is not treated as 0 W)",
-                        mode.id, part.id
+                        "Mode `{}` has no state for part `{}` (this is not treated as 0 W); set one with `fune mode set {} {} <STATE>`",
+                        mode.id, part.id, mode.id, part.id
                     ),
                 );
             }

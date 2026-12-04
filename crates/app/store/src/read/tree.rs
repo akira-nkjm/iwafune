@@ -5,7 +5,7 @@ use crate::codec::decode_value;
 use crate::layout;
 use fune_model::Severity;
 use fune_model::design::{
-    CatalogItem, Group, Maturity, Mount, NetKind, NodeRef, Part, PortBinding, Pose,
+    CatalogItem, Group, Joint, Maturity, Mount, NetKind, NodeRef, Part, PortBinding, Pose,
 };
 use fune_model::id::{Id, validate_entity_id};
 use fune_model::value::{Authored, Value};
@@ -20,16 +20,17 @@ use std::collections::BTreeMap;
 struct PartDoc {
     label: Option<String>,
     description: Option<String>,
-    catalog: Option<String>,
+    catalog: Option<fune_model::design::CatalogRef>,
     kind: Option<String>,
     #[serde(default)]
-    candidates: Vec<String>,
+    candidates: Vec<fune_model::design::CatalogRef>,
     count: Option<u32>,
     #[serde(default)]
     redundancy: fune_model::design::Redundancy,
     maturity: Option<Maturity>,
     mount: Option<Mount>,
     pose: Option<Pose>,
+    joint: Option<Joint>,
     #[serde(default)]
     mount_points: BTreeMap<String, Pose>,
     #[serde(default)]
@@ -125,7 +126,12 @@ impl Decoder<'_> {
     }
 
     /// カタログ品のファイル 1 つ。`dirs` はカタログのディレクトリからのディレクトリの列（置き場所だけ）。
-    pub(super) fn read_catalog(&mut self, path: &str, reference: &str, dirs: &[String]) -> bool {
+    pub(super) fn read_catalog(
+        &mut self,
+        path: &str,
+        reference: &fune_model::design::CatalogRef,
+        dirs: &[String],
+    ) -> bool {
         let taken = self.design.catalog.contains_key(reference);
         let labels = ("Catalog", &format!("Catalog item `{reference}`")[..]);
         if !self.check_location(path, dirs, labels, taken) {
@@ -136,7 +142,7 @@ impl Decoder<'_> {
         };
         let attr = self.read_attrs(path, doc.attr);
         let item = CatalogItem {
-            id: reference.to_string(),
+            id: reference.clone(),
             kind: Id::new(doc.kind),
             label: doc.label,
             label_en: doc.label_en,
@@ -149,7 +155,7 @@ impl Decoder<'_> {
             attr,
             ports: doc.ports,
         };
-        self.design.catalog.insert(reference.to_string(), item);
+        self.design.catalog.insert(reference.clone(), item);
         true
     }
 
@@ -196,6 +202,7 @@ impl Decoder<'_> {
             maturity: doc.maturity,
             mount: doc.mount,
             pose: doc.pose,
+            joint: doc.joint,
             mount_points: doc.mount_points,
             attr,
             ports: doc.ports,

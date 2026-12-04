@@ -175,14 +175,18 @@ impl Trajectory {
         }
     }
 
-    /// 中心天体のほかに日陰を作る天体（既定は無し。日陰を作る天体は中心天体だけ）。回転座標系の軌跡は、主天体が太陽でなければ主天体
-    /// （地球–月系の月の向こうの点に、地球が影を落とす）。**中心天体以外の日陰の天体を決めるのはここだけ**（時系列の日照率が使う）。
+    /// 中心天体のほかに日陰を作る天体。**中心天体以外の日陰の天体を決めるのはここだけ**（時系列の日照率と季節解析が使う）。
+    /// ケプラー要素と状態ベクトルの軌道は、中心天体の親の天体が太陽でなければその天体（月の周回に地球の影。
+    /// 地球・惑星の周回の親は太陽で、太陽は影を作らないので無し）。回転座標系の軌跡は、主天体が太陽でなければ主天体
+    /// （地球–月系の月の向こうの点に、地球が影を落とす）。
     pub fn extra_shadow_caster(&self) -> Option<CentralBody> {
         match self {
             Self::Synodic(s) => s.extra_shadow_caster(),
             Self::Spanned { orbit, .. } => orbit.extra_shadow_caster(),
             Self::Arcs(c) => c.first().extra_shadow_caster(),
-            Self::Elements(_) | Self::State(_) => None,
+            Self::Elements(_) | Self::State(_) => {
+                self.central().parent().filter(|p| *p != CentralBody::Sun)
+            }
         }
     }
 

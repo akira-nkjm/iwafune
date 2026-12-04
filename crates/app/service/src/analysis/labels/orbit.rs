@@ -1,13 +1,17 @@
-//! 軌道の高度低下（`orbit.decay`）・ミッション幾何（`orbit.geometry`）と宇宙天気の列挙の表示名。
+//! 軌道の高度低下（`orbit.decay`）・ミッション幾何（`orbit.geometry`）と宇宙天気の列挙の表示名、
+//! 軌道の伝播の注意（`propagator = "numerical"`。key `orbit_propagation`）の項目名と文。
 
 use super::label;
 use crate::dto::AnalysisLabel;
+use fune_projection::PropagationReport;
 use sat_analysis::orbit::decay::{DecayCondition, DragAreaSource};
 use sat_analysis::orbit::{
     DesignMarginSource, DoseGeometry, DoseInterpolation, DoseLegStatus, DoseNotEvaluated,
     DoseSettingSource, EnvironmentSource, GeometrySpanBasis, NuclearAttenuation, ShieldingSource,
 };
+use sat_analysis::spec::Verdict;
 use sat_astro::atmosphere::space_weather::{SolarActivity, WeatherSource};
+use sat_astro::force::{ForceTerm, LeftOutForce, LeftOutReason};
 use sat_astro::radiation::{SolarCondition, Species};
 
 pub(super) fn solar_activity(a: SolarActivity) -> AnalysisLabel {
@@ -171,4 +175,74 @@ pub(super) fn environment_source(s: EnvironmentSource) -> AnalysisLabel {
             "Computed trapped-particle model (no solar protons or cosmic rays)",
         ),
     }
+}
+
+/// 軌道の伝播の注意（key `orbit_propagation`）の判定と、項目名・文。数値伝播にした・解析的なままは説明（ok）、J2 に戻したときは警告。
+/// 文は「何を使ったか」と「要素から読む量はどうなるか」を言い、数値伝播を黙って使わない・黙って使わないでおかないための注意。
+pub(in crate::analysis) fn orbit_propagation(
+    report: &PropagationReport,
+) -> (Verdict, AnalysisLabel, AnalysisLabel) {
+    let title = label("軌道の伝播", "Orbit propagation");
+    let (verdict, message) = match report {
+        PropagationReport::Numerical { forces, left_out } => {
+            let (left, left_ja) = if left_out.is_empty() {
+                (String::new(), String::new())
+            } else {
+                let en: Vec<String> = left_out.iter().map(LeftOutForce::describe).collect();
+                let ja: Vec<String> = left_out.iter().map(left_out_ja).collect();
+                (
+                    format!(" Note: {}.", en.join("; ")),
+                    format!(" 外した力: {}。", ja.join("、")),
+                )
+            };
+            (
+                Verdict::Ok,
+                label(
+                    format!(
+                        "軌道の時系列は数値伝播です（propagator = \"numerical\"。力: {}）。書かれた要素は J2 の平均要素として読み、元期の接触の状態に換算してから積分します。抗力と太陽輻射圧は、高度低下の解析と同じ質量・抗力の面積・Cd（太陽輻射圧は Cr と面積。書かれていなければ既定値）で加え、値が足りない力だけを外します。要素から読む量（β・周期・高度・季節）は書かれた平均要素のままで、ケースの元期へ進めるときの要素は J2 の永年項だけで進め、抗力による高度の低下は含みません。{left_ja}",
+                        forces.describe()
+                    ),
+                    format!(
+                        "The orbit time series is propagated numerically (propagator = \"numerical\"; forces: {}). The written elements are read as J2 mean elements and converted to the osculating state at the epoch before integration. Drag and solar radiation pressure use the mass, drag area and Cd of the orbit.decay analysis (solar pressure: Cr and its area; defaults when not written), and only a force whose values are missing is left out. Quantities read from the elements (beta, period, altitude, season) use the written mean elements, and moving the elements to a case epoch uses the J2 secular terms only, without the altitude lost to drag.{left}",
+                        forces.describe()
+                    ),
+                ),
+            )
+        }
+        PropagationReport::FellBack { reason } => (
+            Verdict::Warning,
+            label(
+                format!(
+                    "propagator = \"numerical\" はこの軌道には使えないため、J2 の永年項（j2）で伝播しています: {reason}"
+                ),
+                format!(
+                    "propagator = \"numerical\" is not applied to this orbit, so it is propagated with the J2 secular terms (j2): {reason}"
+                ),
+            ),
+        ),
+        PropagationReport::Analytic => (
+            Verdict::Ok,
+            label(
+                "この解析は軌道を要素から読み、書かれた平均要素を J2 の永年項で解析的に伝播します（propagator = \"numerical\" は時系列の解析だけに効きます）",
+                "This analysis reads the orbit from its elements and propagates the written mean elements analytically with the J2 secular terms (propagator = \"numerical\" applies only to the time-series analyses)",
+            ),
+        ),
+    };
+    (verdict, title, message)
+}
+
+/// 外した力の日本語の句（英語は `LeftOutForce::describe`）。
+fn left_out_ja(l: &LeftOutForce) -> String {
+    let name = match l.term {
+        ForceTerm::Drag => "大気抵抗",
+        _ => "太陽輻射圧",
+    };
+    let reason = match l.reason {
+        LeftOutReason::NoMass => "機体の質量がない",
+        LeftOutReason::NoDragArea => "抗力の面積がない",
+        LeftOutReason::NoSrpArea => "太陽輻射圧の面積がない",
+        LeftOutReason::NotEarth => "大気のモデルは地球の軌道だけ",
+        LeftOutReason::AboutTheSun => "太陽まわりの軌道",
+    };
+    format!("{name}（{reason}）")
 }

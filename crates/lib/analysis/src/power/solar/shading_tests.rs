@@ -30,14 +30,15 @@ fn array(others: Vec<InterferenceBox>, enabled: Option<bool>) -> SolarArray {
         panels: vec![SolarPanel {
             id: "P".to_owned(),
             area: Qty::from_raw(1.0),
-            cell_efficiency: 0.3,
-            packing_factor: Some(1.0),
-            eol_factor: Some(1.0),
+            cell_efficiency: Fraction::new(0.3),
+            packing_factor: Some(Fraction::new(1.0)),
+            eol_factor: Some(Fraction::new(1.0)),
             normal: Vec3::Z,
         }],
         solar_flux: None,
         conversion_efficiency: None,
         shadowing: Some(ShadowingInput { boxes, enabled }),
+        joints: Vec::new(),
     }
 }
 
@@ -142,4 +143,167 @@ fn orbit_generation_reports_the_lit_fractions_and_halves_the_generation() {
     let off = OrbitGeneration::run(&orbit_input(array(vec![half()], Some(false)))).unwrap();
     assert_eq!(off.orbit_average.value(), plain.orbit_average.value());
     assert!(off.shadowing.is_none());
+}
+
+/// 取付の子のセルが原点を通る +Y 軸のまわりを動きます。書かれた面は +X を向き、斜めの日射を受けます。
+fn behind_body() -> SolarArray {
+    let mut a = array(vec![boxed("BODY", [1.0, 0.0, -1.0], [0.6, 2.0, 0.6])], None);
+    a.panels[0].normal = Vec3::X;
+    let cell = &mut a.shadowing.as_mut().unwrap().boxes[0];
+    cell.position = Vec3::new(0.0, 0.0, -2.0);
+    cell.size = Vec3::new(0.01, 1.0, 0.2);
+    cell.mount_ancestors.push("DRIVE".to_owned());
+    a.joints.push(SolarJoint {
+        id: "DRIVE".to_owned(),
+        axis: Vec3::Y,
+        law: SolarJointLaw::SunTracking { track: Vec3::X },
+        range: None,
+        panels: vec!["P".to_owned()],
+        motion: Some(SolarJointMotion {
+            pivot: Vec3::ZERO,
+            boxes: vec!["P".to_owned()],
+        }),
+    });
+    a
+}
+
+/// 斜めの日射 (1, 0, 1) に対し、書かれたセルの x−z は [1.905, 2.105]、手前の箱は [1.4, 2.6] の影を落とします。
+/// −90° ではセルの面は +Z を向き、z ≈ 0 まで動くので、z ≤ −0.7 の本体はその面を遮りません。
+#[test]
+fn a_cell_behind_the_body_moves_out_of_full_shadow() {
+    let mut a = behind_body();
+    let sun = Vec3::X + Vec3::Z;
+    a.joints[0].law = SolarJointLaw::Fixed { angle: Qty::ZERO };
+    assert_eq!(power(&a, sun), 0.0);
+    let fixed_zero = a.clone();
+    a.joints.clear();
+    assert_eq!(power(&a, sun).to_bits(), power(&fixed_zero, sun).to_bits());
+    assert_eq!(
+        serde_json::to_vec(
+            &a.shading()
+                .unwrap()
+                .summary(&vec![(a.shading().unwrap().at(&a.joint_state()), sun)])
+        )
+        .unwrap(),
+        serde_json::to_vec(&fixed_zero.shading().unwrap().summary(&vec![(
+            fixed_zero.shading().unwrap().at(&fixed_zero.joint_state()),
+            sun
+        )]))
+        .unwrap()
+    );
+    let mut a = fixed_zero;
+    a.joints[0].law = SolarJointLaw::Fixed {
+        angle: Qty::from_raw(-std::f64::consts::FRAC_PI_2),
+    };
+    assert!(power(&a, sun) > 0.0);
+    assert_eq!(power(&a, sun), unshadowed(&a, sun));
+}
+
+/// 本体セルの面は 1 m 四方。動く板は光源側で +Y 軸まわりに回り、真上から見た影の幅は
+/// 0.02|cos θ| + 0.5|sin θ| m、高さはセルと同じ 1 m です。
+fn caster(angle: f64) -> SolarArray {
+    let mut a = array(
+        vec![boxed("PADDLE", [0.0, 0.0, 2.0], [0.02, 1.0, 0.5])],
+        None,
+    );
+    a.joints.push(SolarJoint {
+        id: "PADDLE".to_owned(),
+        axis: Vec3::Y,
+        law: SolarJointLaw::Fixed {
+            angle: Qty::from_raw(angle),
+        },
+        range: None,
+        panels: vec![],
+        motion: Some(SolarJointMotion {
+            pivot: Vec3::new(0.0, 0.0, 2.0),
+            boxes: vec!["PADDLE".to_owned()],
+        }),
+    });
+    a
+}
+
+#[test]
+fn a_rotated_panel_casts_a_known_strip_on_the_body_cells() {
+    for deg in [0.0_f64, 17.0, 90.0] {
+        let angle = deg.to_radians();
+        let a = caster(angle);
+        let lit = 1.0 - (0.02 * angle.cos() + 0.5 * angle.sin());
+        assert!(close(power(&a, Vec3::Z), lit * 408.3));
+    }
+}
+
+/// 角度の差 δ で各角が動く距離は 2 R sin(δ/2) 以下です。垂直投影は距離を広げず、
+/// 影の両側の縁が動くので、日照割合の誤差は 2 × その距離 / セルの幅以下です。
+#[test]
+fn nearest_shadow_pose_respects_the_projected_edge_bound() {
+    let mut approx = caster(0.0);
+    approx.joints[0].law = SolarJointLaw::SunTracking { track: Vec3::Z };
+    let cache = approx.shading().unwrap();
+    let mut state = approx.joint_state();
+    let mut previous = None;
+    let radius = 0.01_f64.hypot(0.25);
+    let bound = 4.0 * radius * (super::shading::SHADOW_ANGLE_STEP / 4.0).sin();
+    for deg in [16.0_f64, 17.0, 18.0, 19.0] {
+        let angle = deg.to_radians();
+        // 追う向きを使って角度を設定し、同じ真上の日射で影の幾何だけを比べます。
+        let aim = Vec3::new(angle.sin(), 0.0, angle.cos());
+        approx.advance_joints(&mut state, aim);
+        let pose = cache.at(&state);
+        let exact = power(&caster(angle), Vec3::Z) / 408.3;
+        let error = (pose.lit(0, Vec3::Z) - exact).abs();
+        assert!(error > 0.0 && error <= bound, "{error} vs {bound}");
+        if let Some(prev) = previous {
+            assert_eq!(std::rc::Rc::ptr_eq(&prev, &pose), deg != 18.0);
+        }
+        previous = Some(pose);
+    }
+}
+
+#[test]
+fn tracking_generation_uses_the_moved_shadows_and_reports_the_same_samples() {
+    let mut a = behind_body();
+    a.solar_flux = Some(Qty::from_raw(1361.0));
+    let samples: Vec<_> = [45.0_f64, 50.0, 45.0]
+        .into_iter()
+        .enumerate()
+        .map(|(i, deg)| {
+            let angle = deg.to_radians();
+            TimelineSample {
+                t_s: i as f64,
+                epoch: sat_astro::time::Epoch { j2000_s: 0.0 },
+                r_eci: Vec3::X,
+                v_eci: Vec3::Y,
+                sun_dir_eci: Vec3::new(angle.cos(), 0.0, angle.sin()),
+                sun_distance_m: 1.0,
+                sunlit: 1.0,
+                q_body_to_eci: Quat::IDENTITY,
+            }
+        })
+        .collect();
+    let mut written = a.clone();
+    written.joints[0].motion = None;
+    let mut unblocked = a.clone();
+    unblocked
+        .shadowing
+        .as_mut()
+        .unwrap()
+        .boxes
+        .retain(|b| b.id != "BODY");
+    let mut unblocked_written = written.clone();
+    unblocked_written.shadowing = unblocked.shadowing.clone();
+    let tracked = SolarProfile::build(&a, &samples);
+    let from_written = SolarProfile::build(&written, &samples);
+    let unobstructed = SolarProfile::build(&unblocked, &samples);
+    assert_eq!(from_written.panel_bol[0], vec![0.0; samples.len()]);
+    assert!(tracked.panel_bol[0].iter().all(|p| *p > 0.0));
+    assert_eq!(tracked.panel_bol, unobstructed.panel_bol);
+    assert_eq!(
+        tracked.panel_bol,
+        SolarProfile::build(&unblocked_written, &samples).panel_bol
+    );
+    let shade = tracked.shadowing.unwrap();
+    assert_eq!(shade.parts[0].min.value(), 1.0);
+    assert_eq!(shade.parts[0].samples as usize, samples.len());
+    assert!(shade.casters.is_empty());
+    assert_eq!(from_written.shadowing.unwrap().casters, vec!["BODY"]);
 }

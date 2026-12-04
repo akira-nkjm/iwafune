@@ -85,6 +85,14 @@ pub(in super::super) fn system_ops() -> Vec<Op> {
             label: Some(s("Detumble")),
             description: Some(s("Right after separation")),
             copy_from: Some(s("SAFE")),
+            fill: None,
+        },
+        Op::CreateMode {
+            id: s("STANDBY"),
+            label: None,
+            description: None,
+            copy_from: None,
+            fill: Some(s("off")),
         },
         Op::RemoveMode { id: s("DOWNLINK") },
         Op::RenameMode {
@@ -278,7 +286,7 @@ pub(in super::super) fn record_ops() -> Vec<Op> {
         from: PortRef::new("PCDU", "OUT3"),
         to: PortRef::new("RW_X", "PWR"),
         nets: vec!["P12V".into(), "CAN_BUS".into()],
-        wire: Some(s("local/awg22")),
+        wire: Some("local/awg22".into()),
         cores: Some(2),
         length: Some(Quantity::new(0.35, "m")),
     };
@@ -540,6 +548,7 @@ pub(in super::super) fn record_ops() -> Vec<Op> {
             direction: LinkDirection::Down,
             part: s("STX"),
             band: s("s_band"),
+            data_rate: Some(Quantity::new(64.0, "kbit/s")),
         },
         Op::RemoveCommLink { id: s("x_down") },
         Op::RenameCommLink {

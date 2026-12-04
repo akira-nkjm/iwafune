@@ -8,15 +8,20 @@
 //! |---|---|
 //! | `parts` | 部品の Op（追加・削除・名前・移動・値・フィールド・取付・ポート） |
 //! | `groups` | 部品の置き先（グループ・組立品）の解釈（親の連鎖から `parts/` の下のディレクトリの列を作る。部品の Op が使う） |
-//! | `defs` | 定義（属性・種別）の Op（足す・置き換える・消す） |
-//! | `others` | モード・ネット・図・設定の Op |
+//! | `dispatch` | Op 1 つを、解釈するモジュールの関数へ渡す。`Op` のすべての変種を挙げる `match`（`_` の腕なし。変種を足すとここがコンパイルできなくなる） |
+//! | `ids` | 新しい ID の検査と既存の ID の確認（ID の規則・大文字小文字を無視した一意性・「無い」「既にある」の誤りの文。レコードの種類 `Record` を渡して呼ぶ） |
+//! | `removal` | 削除の方針の表（まだ参照されているレコードは参照元を挙げて拒む。表にある削除と、表の外の削除とその理由はモジュールの説明） |
+//! | `defs` | 定義（属性・種別）の Op（足す・置き換える・消す・名前を変える） |
+//! | `modes` | モードの Op（足す・消す・名前・移動・最長継続時間・時刻の指定・表のセル）と電源のモードの並び（`SetSequence`・`RemoveSequence`） |
+//! | `nets` | ネットの Op（足す・置き換える・欄を書く・消す） |
+//! | `views` | 図の配置の Op（ノードの位置・線の経路・リセット） |
+//! | `settings` | 設定の書き込み（`SetSetting`。移した設定・局の実在・判定のキーが名指す熱の節点の削除を先に確かめる） |
 //! | `records` | 解析ケース・出典・ハーネス・マヌーバの Op |
 //! | `phases` | フェーズの Op（足す・書く・消す・名前を変える・軌道と姿勢則の値・ケースのフェーズ） |
 //! | `configurations` | 形態の Op（足す・見出しを書く・消す・名前を変える・部品の姿勢の上書きを消す）と、形態の中への配置（`Place` の `configuration`） |
-//! | `ground` | 地上局の Op（足す・消す・名前を変える） |
-//! | `check_keys` | 要求の判定のキーが名指すエンティティ（部品・局・回線・熱の節点）の削除の拒否 |
+//! | `ground` | 地上局の Op（足す・消す・名前を変える。通信の解析の `stations` に挙げられた局の削除の拒否もここ） |
 //! | `remount` | 基準の取付の付け替えで形態の上書きが古い取付点に対するものになるときの警告（`configuration.mount_changed`） |
-//! | `removed` | 置き換える Op が既存のレコードから落としたキーの一覧（`RemovedKeys`。結果に載せて、書かなかった欄が黙って消えるのを知らせる） |
+//! | `removed` | 置き換える Op が既存のレコードから落としたキーの一覧と、部品・ネットの削除が図の配置から刈り込んだノードと線（`RemovedKeys`。結果に載せて、書かなかった欄が黙って消えるのを知らせる） |
 //! | `renamed` | 名前の変更の Op を適用前の診断に写す（元からある error を新しい error と取り違えない） |
 //! | `renames` | ネット・ハーネス・解析ケース・出典・マヌーバの名前の変更の Op |
 //! | `link` | 通信の回線の Op（足す・消す・名前を変える） |
@@ -32,25 +37,29 @@ mod acknowledged;
 mod attr;
 mod catalog;
 mod catalog_source;
-mod check_keys;
 mod configurations;
 mod defs;
+mod dispatch;
 mod ground;
 mod groups;
+mod ids;
 mod link;
-mod others;
+mod modes;
+mod nets;
 mod parts;
 mod phases;
 mod project;
 mod record_field;
 mod records;
-mod referrers;
 mod remount;
+mod removal;
 mod removed;
 mod renamed;
 mod renames;
 mod requirements;
+mod settings;
 mod subdir;
+mod views;
 
 use crate::error::OpError;
 use crate::op::Op;
@@ -112,10 +121,11 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
     let mut removed = Vec::new();
     for op in ops {
         remounts.extend(remount::remount_of(&design, op));
-        let before = removed::replaces_record(op).then(|| edits.files().clone());
-        interpret(&mut edits, &design, op)?;
+        let only_views = removed::prunes_views(op);
+        let before = (removed::replaces_record(op) || only_views).then(|| edits.files().clone());
+        dispatch::interpret(&mut edits, &design, op)?;
         if let Some(before) = before {
-            removed.extend(removed::between(&before, edits.files()));
+            removed.extend(removed::between(&before, edits.files(), only_views));
         }
         design = design_of(edits.files());
     }
@@ -159,84 +169,4 @@ fn new_errors(
         .filter(|d| !old.contains(&renamed::key(d)))
         .cloned()
         .collect()
-}
-
-/// Op 1 つを編集に変える。
-fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(), OpError> {
-    match op {
-        Op::CreatePart { .. }
-        | Op::RemovePart { .. }
-        | Op::RenamePart { .. }
-        | Op::RenameGroup { .. }
-        | Op::MovePart { .. }
-        | Op::SetValue { .. }
-        | Op::UnsetValue { .. }
-        | Op::SetField { .. }
-        | Op::Place { .. }
-        | Op::SetPort { .. }
-        | Op::SetMountPoint { .. } => parts::interpret(edits, design, op),
-        Op::CreateAttribute { .. }
-        | Op::UpdateAttribute { .. }
-        | Op::DeleteAttribute { .. }
-        | Op::CreateKind { .. }
-        | Op::UpdateKind { .. }
-        | Op::DeleteKind { .. }
-        | Op::RenameAttribute { .. }
-        | Op::RenameKind { .. } => defs::interpret(edits, design, op),
-        Op::CreateGroundStation { .. }
-        | Op::RemoveGroundStation { .. }
-        | Op::RenameGroundStation { .. } => ground::interpret(edits, design, op),
-        Op::CreateCatalogItem { .. }
-        | Op::SetCatalogValue { .. }
-        | Op::UnsetCatalogValue { .. }
-        | Op::SetCatalogField { .. }
-        | Op::RemoveCatalogItem { .. }
-        | Op::RenameCatalogItem { .. }
-        | Op::MoveCatalogItem { .. } => catalog::interpret(edits, design, op),
-        Op::AddCatalogSource { .. }
-        | Op::AddLocalCatalog { .. }
-        | Op::RemoveCatalogSource { .. } => catalog_source::interpret(edits, design, op),
-        Op::RenameNet { .. }
-        | Op::RenameHarness { .. }
-        | Op::RenameCase { .. }
-        | Op::RenameSource { .. }
-        | Op::RenameManeuver { .. } => renames::interpret(edits, design, op),
-        Op::CreateCommLink { .. } | Op::RemoveCommLink { .. } | Op::RenameCommLink { .. } => {
-            link::interpret(edits, design, op)
-        }
-        Op::SetProjectField { .. } => project::interpret(edits, op),
-        Op::SetCase { .. }
-        | Op::RemoveCase { .. }
-        | Op::SetSource { .. }
-        | Op::RemoveSource { .. }
-        | Op::MoveSource { .. }
-        | Op::SetHarness { .. }
-        | Op::RemoveHarness { .. }
-        | Op::CreateManeuver { .. }
-        | Op::SetManeuver { .. }
-        | Op::RemoveManeuver { .. } => records::interpret(edits, design, op),
-        Op::CreatePhase { .. }
-        | Op::SetPhase { .. }
-        | Op::RemovePhase { .. }
-        | Op::RenamePhase { .. }
-        | Op::SetPhaseField { .. }
-        | Op::CopyPhaseOrbit { .. }
-        | Op::UnsetPhaseOrbit { .. }
-        | Op::UnsetPhaseLaw { .. }
-        | Op::SetCasePhase { .. }
-        | Op::SetCaseEpoch { .. } => phases::interpret(edits, design, op),
-        Op::SetRecordField { .. } => record_field::interpret(edits, design, op),
-        Op::CreateConfiguration { .. }
-        | Op::SetConfiguration { .. }
-        | Op::RemoveConfiguration { .. }
-        | Op::RenameConfiguration { .. }
-        | Op::UnsetConfigurationPose { .. } => configurations::interpret(edits, design, op),
-        Op::Acknowledge { .. } | Op::Unacknowledge { .. } => {
-            acknowledged::interpret(edits, design, op)
-        }
-        Op::CreateRequirement { .. } | Op::SetRequirement { .. } | Op::RemoveRequirement { .. } => {
-            requirements::interpret(edits, design, op)
-        }
-        _ => others::interpret(edits, design, op),
-    }
 }

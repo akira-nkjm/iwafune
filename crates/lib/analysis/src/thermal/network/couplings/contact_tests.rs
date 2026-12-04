@@ -9,7 +9,7 @@ use crate::thermal::network::{
     ThermalMounts,
 };
 use sat_astro::math::{Quat, Vec3};
-use sat_units::typed::Qty;
+use sat_units::typed::{Fraction, Qty};
 
 /// 接触面積から出す取付の試験の部品: 200 mm の立方体 `base`（上面は z = 0.1 m）と、その上面に載る板
 /// （`plate`: 100 × 50 mm の面で接し、接触面積 0.005 m²。`shifted`: 0.1 m ずらして 0.0025 m²。`floating`: 隙間 1 mm。`unsized`: 箱なし）。
@@ -89,7 +89,7 @@ fn contact_area_sets_the_conductance_of_a_mount() {
             power: Qty::from_raw(10.0),
             count: 1,
             rf_output: None,
-            heat_fraction: Some(1.0),
+            heat_fraction: Some(Fraction::new(1.0)),
         }])
         .unwrap();
     let s = c.solve_steady(&q, 3.0, 290.0).unwrap();

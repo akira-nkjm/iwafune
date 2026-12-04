@@ -126,6 +126,7 @@ mod tests {
     use super::*;
     use sat_astro::constants::SIGMA_SB;
     use sat_astro::math::Vec3;
+    use sat_units::typed::Fraction;
     use sat_units::typed::Qty;
 
     fn cond(a: &str, b: &str, g: f64) -> ThermalConductiveLink {
@@ -140,6 +141,7 @@ mod tests {
     #[test]
     fn two_node_conduction() {
         let net = ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![node("sink", Some(300.0)), node("box", None)],
@@ -157,7 +159,7 @@ mod tests {
                 node: "box".to_owned(),
                 power: Qty::from_raw(10.0),
                 rf_output: None,
-                heat_fraction: Some(1.0),
+                heat_fraction: Some(Fraction::new(1.0)),
             }])
             .unwrap();
         let s = c.solve_steady(&q, 3.0, 290.0).unwrap();
@@ -170,7 +172,7 @@ mod tests {
             node: "box".to_owned(),
             power: Qty::from_raw(10.0),
             rf_output: None,
-            heat_fraction: Some(f),
+            heat_fraction: Some(Fraction::new(f)),
         };
         let q = c.loads(&[half(0.5)]).unwrap();
         let s = c.solve_steady(&q, 3.0, 290.0).unwrap();
@@ -182,6 +184,7 @@ mod tests {
     #[test]
     fn single_node_radiation_balance() {
         let net = ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![node("plate", None)],
@@ -214,6 +217,7 @@ mod tests {
     #[test]
     fn isolated_node_is_rejected() {
         let net = ThermalNetwork {
+            joints: Vec::new(),
             plates: Vec::new(),
             mounts: None,
             nodes: vec![node("a", None)],

@@ -134,9 +134,17 @@ impl FaceOccluders {
         face: &BoxFace,
         credited: Option<&[bool]>,
     ) -> Self {
+        Self::from_parts(geometry.parts(), owner, face, credited)
+    }
+
+    fn from_parts(
+        parts: &[super::PartBox],
+        owner: usize,
+        face: &BoxFace,
+        credited: Option<&[bool]>,
+    ) -> Self {
         let rectangle = face.rectangle();
-        let occluders = geometry
-            .parts()
+        let occluders = parts
             .iter()
             .enumerate()
             .filter(|(j, _)| *j != owner)
