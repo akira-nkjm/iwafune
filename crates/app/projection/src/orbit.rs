@@ -199,6 +199,20 @@ fn decay_out_of_scope(ctx: &Context<'_>, m: &mut MissingInputs) -> bool {
     true
 }
 
+/// `[decay]` に書かれた抗力の面積（書かれていなければ `None`。**この設定を読むのはここだけ**。要素の軌道の数値伝播の抗力
+/// （`craft_forces`）も同じ面積を使う）。
+pub(crate) fn decay_drag_area(
+    ctx: &Context<'_>,
+    s: Option<&OrbitDecaySettings>,
+    m: &mut MissingInputs,
+) -> Option<Qty<Area>> {
+    ctx.orbit_setting_opt(
+        &dims::ORBIT_DECAY_DRAG_AREA,
+        s.and_then(|s| s.drag_area.as_ref()),
+        m,
+    )
+}
+
 /// `[decay]` の設定を型付きの量に読んだもの（書かれていなければ `None`）。
 struct DecaySettings {
     span: Option<Qty<Time>>,
@@ -217,11 +231,7 @@ impl DecaySettings {
                 q(|s| s.reentry_altitude.as_ref()),
                 m,
             ),
-            drag_area: ctx.orbit_setting_opt(
-                &dims::ORBIT_DECAY_DRAG_AREA,
-                q(|s| s.drag_area.as_ref()),
-                m,
-            ),
+            drag_area: decay_drag_area(ctx, s, m),
             band: ctx.orbit_setting_opt(&dims::ORBIT_DECAY_BAND, q(|s| s.band.as_ref()), m),
         }
     }
