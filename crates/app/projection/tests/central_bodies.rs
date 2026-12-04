@@ -115,17 +115,17 @@ fn mars_orbit_requires_environment_values() {
     );
 }
 
-/// 地球以外の中心天体で `sun_synchronous = true`・`ltdn` を使うと、地球の値を黙って入れず、
-/// `sun_synchronous`・`ltdn` を不足入力として名指しする。地球は従来どおり値が入る。
+/// 地球以外の中心天体で `sun_synchronous = true` を使うと、その欄を不足入力として名指しする。
+/// 地球は従来どおり太陽同期の傾斜角と LTDN からの RAAN が入る。
 #[test]
-fn non_earth_sun_synchronous_and_ltdn_are_reported_not_earths_value() {
+fn non_earth_sun_synchronous_is_reported_as_missing() {
     let paths = |body: CentralBodyKind| -> Vec<String> {
         let mut d = about(body);
         let o = d.conditions.orbit.as_mut().expect("orbit");
         o.sun_synchronous = Some(true);
         o.inclination = None;
         o.raan = None;
-        o.ltdn = Some("10:30".into());
+        o.ltdn = (body == CentralBodyKind::Earth).then(|| "10:30".into());
         let resolved = fune_model::resolve(&d);
         let ctx = Context::new(&d, &resolved, Some("hot_imaging")).unwrap();
         let mut m = fune_projection::MissingInputs::new();
@@ -135,12 +135,27 @@ fn non_earth_sun_synchronous_and_ltdn_are_reported_not_earths_value() {
     };
     for body in [CentralBodyKind::Moon, CentralBodyKind::Mars] {
         let missing = paths(body);
-        for key in ["sun_synchronous", "ltdn"] {
-            let path = format!("conditions.orbit.{key}");
-            assert!(missing.contains(&path), "{body:?}: {missing:?}");
-        }
+        assert_eq!(missing, ["conditions.orbit.sun_synchronous"], "{body:?}");
     }
     assert!(paths(CentralBodyKind::Earth).is_empty());
+}
+
+/// 月周回では LTDN が RAAN の既定値にも明示した値にも影響しない。
+#[test]
+fn lunar_ltdn_leaves_the_default_or_written_raan() {
+    for raan in [None, Some(1.0)] {
+        let mut design = about(CentralBodyKind::Moon);
+        let orbit = design.conditions.orbit.as_mut().unwrap();
+        orbit.ltdn = Some("10:30".into());
+        orbit.raan = raan.map(|value| Quantity::new(value, "rad"));
+
+        let resolved = fune_model::resolve(&design);
+        let ctx = Context::new(&design, &resolved, None).unwrap();
+        let mut missing = fune_projection::MissingInputs::new();
+        let spec = ctx.orbit(&mut missing).expect("lunar orbit");
+        assert!(missing.is_empty());
+        assert_eq!(spec.elements.raan.value(), raan.unwrap_or(0.0));
+    }
 }
 
 /// 月・火星のまわりで RW アンロード頻度を解くと、空力・磁気トルクが 0 になる理由が判定に出る

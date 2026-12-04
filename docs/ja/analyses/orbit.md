@@ -38,7 +38,7 @@
 
 - `elements` は `central`（既定は地球）まわりの元期 `epoch` の平均要素です。`semi_major_axis` または `altitude`、`inclination` または `sun_synchronous = true` を書き、`eccentricity`、`raan`、`arg_perigee`、`mean_anomaly` を書かなければ 0 です。`inclination` と `raan` を明示すれば導出した値よりそちらを優先します。
 - 太陽同期では、地球に限り、式 (1) の $J_2$ による昇交点の移動率 $\dot\Omega$ が $n_\odot=2\pi/(365.2422\ \mathrm{d})$ に等しくなる傾斜角を選びます。つまり $\cos i=-n_\odot/\bigl(\tfrac32\,nJ_2(R/p)^2\bigr)$ です（$|\cos i|>1$ なら解なし）。ほかの天体では `inclination` を書いてください。
-- 地方時は、`ltdn`（`"HH:MM"`、降交点、地球のみ）が `raan` を書かないときの RAAN を決めます。真太陽時で、RAAN は元期の値に固定されます。
+- 地球周回の要素軌道では、`raan` を省略すると、`ltdn`（`"HH:MM"`）で指定した元期の降交点の真太陽時から RAAN が決まります。ほかの天体の要素軌道では `ltdn` を使わず、明示した RAAN を使います。省略時は既定値の 0° です。
 - `state` は元期 `epoch` の `position` と `velocity`（中心天体基準、ECI 軸）と、一回限りの `span` です。要素も高度も持ちません。
 - `libration` は円制限三体問題の周期軌道（`primary`、`secondary`、`point`、ハローでは `amplitude_z` と `branch`）を天体暦の上に載せたもので、力モデルによる伝播ではありません。
 - `transfer` は、日付つきの `[transfer]` を持つ `maneuver` の巡航弧です（[`propulsion.maneuvers`](propulsion.md) と[設計モデル](../../model.md)を参照）。

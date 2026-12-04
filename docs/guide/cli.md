@@ -293,6 +293,8 @@ Some mistakes are accepted and reported as a warning by `fune check`, because th
 
 `fune set` also writes settings. The path starts with `conditions.`, `analysis.` or `budget.`, for example `fune set conditions.orbit.altitude "550 km"` (the same as `fune setting set conditions.orbit.altitude "550 km"`). `fune setting ls` lists every setting with its value and file; `fune setting unset <PATH>` removes one.
 
+Use `raan` to specify the node of an element orbit about a body other than Earth. If the orbit contains `ltdn`, `fune check` reports `setting.not_applied`.
+
 Fields of an analysis case are written with `cases.<ID>.<field>`. The fields are `label`, `description`, `mode`, `phase`, `side` (`nominal`, `min` or `max`), `thermal_case`, `beta`, `orbits`, `sun_distance` and `epoch`. Because only one field changes, this is the way to edit a case ([Cases](#cases-phases-and-configurations)):
 
 ```console

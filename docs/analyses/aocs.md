@@ -379,6 +379,7 @@ The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 9
 - The secular rate is extrapolated from representative orbits starting at zero momentum.
 - The atmosphere has no solar-activity dependence, so drag torque can be off by large factors. Solar pressure uses one coefficient, and the magnetic model is a centred dipole.
 - Box silhouettes approximate the surface.
+- For orbits about other bodies, the analysis skips the Earth's atmosphere and magnetic field. For a lunar orbit the `environment_models` check explains the zero aerodynamic and residual magnetic torques.
 
 ### Verification and source
 
@@ -442,7 +443,7 @@ The sum $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ is the largest dip
 | `mtq_field_model` (added when the MTQ was skipped) | — | The body has no field and the RCS does not cover the missing field | The field exists without a model and the RCS does not cover it |
 | `mtq_time`, `rcs_time` (library time limit only) | limit/time $-1$ | Time above the limit, or margin $-1$ when the direction cannot be unloaded | None |
 
-`mtq_field_model` is `ok` when the RCS covers all six directions. The design projection gives no time limit.
+`mtq_field_model` is `ok` when the RCS covers every direction. For a lunar design with magnetorquers and no thrusters, it reports a violation and the result contains no unloading time. The design projection gives no time limit.
 
 ### Worked example
 

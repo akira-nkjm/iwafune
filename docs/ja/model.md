@@ -51,6 +51,10 @@ API の `AnalysisInfo.area` は `{ "kind": "system", "value": "power" }` また�
 `sat_astro::ephem::CentralBody` が持ちます（projection の `context::central_body` が対応づけます）。太陽同期（`sun_synchronous`）は地球にだけ使えます。
 ほかの天体に書くと `check` のエラー（`setting.central`）です。
 
+地球周回の要素軌道で `raan` を省略する場合、`ltdn` に降交点地方時を `HH:MM` で指定できます。
+地球以外の要素軌道では、`fune check` が `setting.not_applied` で警告し、解析は明示した `raan` を使います。省略時の既定値は 0° です。
+フェーズの `[orbit]` にも同じ規則が適用されます。
+
 `source` は軌道の出どころです（`elements`、`transfer`、`state`、`libration`。省略すると `elements` で、その場合は**ファイルに書き出しません**。既存のファイルは変わりません。表示名は labels.toml の `orbit_source`）。
 `conditions/orbit.toml` と、フェーズの `[orbit]`（§7.10）で有効です。編集は既存の Op だけで行います（`fune set conditions.orbit.source transfer`、`fune phase set-field <ID> orbit.source transfer`。フェーズ自体に軌道のフィールドはありません）。
 解析は `fune_projection::Context::trajectory`（ある時刻の状態、中心天体、エポック、1 周期の長さ）を通して軌道を読みます。ケプラー要素が本当に要る解析だけが `Context::orbit` を読みます。

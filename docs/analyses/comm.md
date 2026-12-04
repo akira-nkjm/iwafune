@@ -295,6 +295,7 @@ The rate in contact (2 Mbit/s) is above the generation rate (256160 bit/s), but 
 - Capacity comes from the selected downlink. Assigning data types to downlinks and evaluating capacity across those links is a next step.
 - Generation is uniform and the downlink rate is constant. Rate adaptation and station scheduling are not modelled.
 - Closure is judged at one elevation threshold per station.
+- For a periodic lunar orbit, throughput closure uses the Earth-centre distance over the throughput search window. The link budget uses the Earth-centre distance over the mission span.
 - The simulated queue is not limited by the storage capacity. If the requirement supplies a capacity, the `storage` check compares it with the largest simulated backlog. The retention estimate in `cdh.data_budget` uses average daily generation over a specified duration.
 
 ### Verification and source
