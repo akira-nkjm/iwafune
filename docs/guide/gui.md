@@ -290,7 +290,14 @@ The Maneuvers tab lists each maneuver with its category, method, thruster and ta
 - **Altitude history**: the decay of the orbit by drag, with presets for solar activity and, if the space-weather table is fetched, dated values. If the table is missing, the page says to fetch it in Settings.
 - The orbit and radiation analyses (trapped particle flux and fluence, dose).
 
-**Viewer** is where the mission view (the orbit of each phase, in 2D and 3D) will appear. For now it only says so. A link on the Overview tab leads to the visibility of the orbit from each ground station, which is on the Ground stations page.
+**Viewer** draws the orbit of each phase for the central body (the Earth, or a Moon or planet orbit) from the same samples as `fune orbit view`:
+
+- **Phase list.** Each phase has a switch (draw it or not), a colour, its name, its kind, its period, its altitude range and its duration. Choose a phase name to move the time of that phase. A phase whose orbit cannot be built (or sampled) has no switch and says why, with the usual missing-input list and its fix links. When several central bodies are present, a switch above the list chooses one.
+- **3D.** The central body as a sphere with a latitude and longitude grid and a faint equatorial plane, the orbit of each drawn phase, the eclipses as thick bands on the orbit (the umbra darker than the penumbra), the Sun direction at the time you chose (dimmed while the satellite is in the umbra) and the satellite. The view turns, moves and zooms like the placement page (drag, wheel, view cube, buttons). The body is fixed in the inertial frame; its rotation is not drawn.
+- **Ground track.** A longitude and latitude map with a graticule, the track of each drawn phase, the eclipses on the track, the ground stations with their names (Earth only) and the sub-satellite point. Coastlines are not drawn.
+- **Time.** The slider covers the phase whose name you chose (one revolution for a periodic orbit, which repeats through the phase; the whole span for a one-off orbit). **Play** advances it, with a choice of speed; it never starts by itself, also when the system asks for reduced motion. The readout shows the phase, the time elapsed since its start, the date of its start and whether the time is in an eclipse. Positions between the samples are interpolated linearly for drawing only.
+
+Not drawn yet: the heliocentric view (an orbit about the Sun; the tab says so), the coastlines, the footprints of the visibility of a ground station, and the date of the chosen time itself (the readout shows the elapsed time and the date of the phase start). A link on the Overview tab leads to the visibility of the orbit from each ground station, which is on the Ground stations page.
 
 **What you can edit.**
 

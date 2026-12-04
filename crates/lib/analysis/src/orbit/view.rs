@@ -197,13 +197,14 @@ fn penumbra_windows(
     out
 }
 
-/// 地上軌跡を日付変更線（経度 ±180°）で区切った線分（経度・緯度 [deg] の点の列）。経度が ±180° をまたぐ 2 点の間は、
-/// 緯度を線形に補間した境の点（経度 +180° と −180°）を両側の線分に足す（描くとき、線が横に長く走らない）。
-pub fn split_at_date_line(track: &[GroundTrackPoint]) -> Vec<Vec<[f64; 2]>> {
-    let mut out: Vec<Vec<[f64; 2]>> = Vec::new();
-    let mut prev: Option<[f64; 2]> = None;
+/// 地上軌跡を日付変更線（経度 ±180°）で区切った線分（経度 [deg]・緯度 [deg]・`start` からの秒の点の列）。経度が ±180° をまたぐ 2 点の間は、
+/// 緯度と時刻を線形に補間した境の点（経度 +180° と −180°。同じ時刻）を両側の線分に足す（描くとき、線が横に長く走らない。
+/// 時刻を持つので、描く側は時刻から点を引ける）。
+pub fn split_at_date_line(track: &[GroundTrackPoint]) -> Vec<Vec<[f64; 3]>> {
+    let mut out: Vec<Vec<[f64; 3]>> = Vec::new();
+    let mut prev: Option<[f64; 3]> = None;
     for p in track {
-        let cur = [p.lon_rad.to_degrees(), p.lat_rad.to_degrees()];
+        let cur = [p.lon_rad.to_degrees(), p.lat_rad.to_degrees(), p.t_s];
         match (prev, out.last_mut()) {
             (Some(a), Some(seg)) if (cur[0] - a[0]).abs() > 180.0 => {
                 // 東向きは 179° → −179°（経度を +360° して補間）、西向きは逆
@@ -212,8 +213,9 @@ pub fn split_at_date_line(track: &[GroundTrackPoint]) -> Vec<Vec<[f64; 2]>> {
                 let edge = if east { 180.0 } else { -180.0 };
                 let f = (edge - a[0]) / (b_lon - a[0]);
                 let lat = a[1] + f * (cur[1] - a[1]);
-                seg.push([edge, lat]);
-                out.push(vec![[-edge, lat], cur]);
+                let t = a[2] + f * (cur[2] - a[2]);
+                seg.push([edge, lat, t]);
+                out.push(vec![[-edge, lat, t], cur]);
             }
             (_, Some(seg)) => seg.push(cur),
             _ => out.push(vec![cur]),

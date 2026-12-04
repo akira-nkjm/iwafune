@@ -90,6 +90,9 @@ pub struct OrbitViewPath {
 pub struct OrbitViewGroundTrack {
     /// 線分ごとの点（経度 [deg]、緯度 [deg]）。経度は −180〜180、東が正
     pub segments: Vec<Vec<[f64; 2]>>,
+    /// `segments` と同じ形の、各点の時刻（区間の始めからの秒。`path.t_s` と同じ軸）。日付変更線で足した境の点は、またぐ 2 点の間を
+    /// 線形に補間した時刻（両側の線分で同じ値）。蝕の区間（`eclipses`）と直下点の時刻を、軌跡の上へ写すのに使う
+    pub t_s: Vec<Vec<f64>>,
 }
 
 /// 距離の範囲（最小と最大）。
