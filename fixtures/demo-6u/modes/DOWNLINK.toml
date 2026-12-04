@@ -18,8 +18,8 @@ RW_Y    = { state = "on" }
 RW_Z    = { state = "on" }
 SS_MX   = { state = "on" }
 SS_MY   = { state = "on" }
+SS_MZ   = { state = "on" }
 SS_PX   = { state = "on" }
-SS_PY   = { state = "on" }
 STT     = { state = "on" }
 STX     = { state = "tx" }
 UHF_TRX = { state = "rx", duty = { tx = 0.1 } }

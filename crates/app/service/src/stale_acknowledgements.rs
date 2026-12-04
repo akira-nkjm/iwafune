@@ -221,7 +221,7 @@ mod tests {
         // 基準の重なり（承知は並びを問わない）・円錐の組は当たる
         let live = [
             ack(Interference, "SP_PY", "SAP_PY", None),
-            ack(ConeClearance, "SS_PY", "SAP_PY", None),
+            ack(ConeClearance, "STT", "SP_MY", None),
             // 形態を指さない承知は、どれかの配置の所見に当たればよい（`SS_PX` の視野の `SAP_PY` は STOWED だけにある）
             ack(ConeClearance, "SS_PX", "SAP_PY", None),
         ];
@@ -234,11 +234,13 @@ mod tests {
         );
         // 円錐は順がある: 担い手と部品を入れ替えると当たらない
         assert_eq!(
-            stale_of(&[ack(ConeClearance, "SAP_PY", "SS_PY", None)]).len(),
+            stale_of(&[ack(ConeClearance, "SP_MY", "STT", None)]).len(),
             1
         );
-        // 形態を指した承知: STOWED には重なりが無いので古い。基準の重なりを指すだけの承知は古くない
-        let stowed = stale_of(&[ack(Interference, "SP_PY", "SAP_PY", Some("STOWED"))]);
+        // 形態を指した承知: その形態に所見が無い組は古い（`SAP_PY`–`SP_PY` は、STOWED でも関節の可動範囲の走査で重なるので古くない）。
+        // 基準の重なりを指すだけの承知は古くない
+        assert!(stale_of(&[ack(Interference, "SP_PY", "SAP_PY", Some("STOWED"))]).is_empty());
+        let stowed = stale_of(&[ack(Interference, "CAM", "RW_X", Some("STOWED"))]);
         assert_eq!(stowed.len(), 1);
         assert!(
             stowed[0].contains("in configuration `STOWED`")

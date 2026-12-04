@@ -157,18 +157,18 @@ A node's range of each kind (storage, operating, performance) is the intersectio
 
 ### Worked example
 
-Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo writes 0.5 W/K per mount and 0.002 m² per mounted pair. In `cold` (mode `SAFE`, 1322 W/m², albedo 0.25, infrared 216 W/m², β 0°, Sun pointing, 550 km) the Newton solver finds the steady equilibrium. `BAT` (3 W) is regulated at 293.15 K with neighbours `BUS` 271.48840 K and `PANEL_MZ` 268.58095 K. `PANEL_PZ` at $T=272.15207$ K has one surface (0.0226 m², $\epsilon=0.85$, $e=1$).
+Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo writes 0.5 W/K per mount and 0.002 m² per mounted pair. In `cold` (mode `SAFE`, 1322 W/m², albedo 0.25, infrared 216 W/m², β 0°, Sun pointing, 550 km) the Newton solver finds the steady equilibrium. `BAT` (3 W) is regulated at 293.15 K with neighbours `BUS` 271.59520 K and `PANEL_MZ` 269.10916 K. `PANEL_PZ` at $T=272.16285$ K has one surface (0.0226 m², $\epsilon=0.85$, $e=1$).
 
 | Quantity | Equation | Value |
 |---|---|---|
-| `BAT` conduction to `BUS`, `PANEL_MZ`: $0.05\,(271.48840-293.15)$, $0.03\,(268.58095-293.15)$ | (1) | −1.08308, −0.73707 W |
-| `BAT` radiation to `BUS`: $\sigma\cdot0.002\,(271.48840^4-293.15^4)$ | (1) | −0.22144 W |
-| `BAT` sum, so the heater supplies | (1) | 2.04159 W (program 2.041589526 W, duty 0.680529842) |
-| `PANEL_PZ` conduction to `CAM`, `BUS` | (1) | +4.989642, −0.331836 W |
-| `PANEL_PZ` radiation to `BUS`, `CAM`; enclosure radiation | (1) | +0.003129, +0.122396 W |
-| `PANEL_PZ` radiation to space: $0.85\,\sigma\cdot0.0226\,(T^4-3^4)$ | (1) | −5.975657 W |
+| `BAT` conduction to `BUS`, `PANEL_MZ`: $0.05\,(271.59520-293.15)$, $0.03\,(269.10916-293.15)$ | (1) | −1.07774, −0.72123 W |
+| `BAT` radiation to `BUS`: $\sigma\cdot0.002\,(271.59520^4-293.15^4)$ | (1) | −0.22047 W |
+| `BAT` sum, so the heater supplies | (1) | 2.01943 W (program 2.019433081 W, duty 0.673144360) |
+| `PANEL_PZ` conduction to `CAM`, `BUS` | (1) | +4.935760, −0.283824 W |
+| `PANEL_PZ` radiation to `BUS`, `CAM`; enclosure radiation | (1) | +0.003902, +0.128439 W |
+| `PANEL_PZ` radiation to space: $0.85\,\sigma\cdot0.0226\,(T^4-3^4)$ | (1) | −5.976604 W |
 | `PANEL_PZ` absorbed external heat, and sum of all terms | (2) | +1.192327 W, 0.000000 W |
-| `CAM` in `hot`: $287.468467-278.15-5$ ($u=5$ K) | (4) | 4.318467 K, `warning` (below 5 K) |
+| `CAM` in `hot`: $288.090431-278.15-5$ ($u=5$ K) | (4) | 4.940431 K, `warning` (below 5 K) |
 
 ### Limits
 
@@ -257,12 +257,12 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.transient --json`. The d
 | Quantity | Equation | Value |
 |---|---|---|
 | `HTR_BAT` (capacity 3 W) switch count | | 16 |
-| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3135203688, 0.2295169072 |
-| `HTR_BAT` mean power: $3\times0.3135203688$ | (5) | 0.940561106 W |
-| `CAM` sampled maximum | | 297.793101 K at 2640 s |
-| `CAM` upper-side margin: $303.15-297.793101-5$ (performance ceiling 303.15 K, $u=5$ K) | (4) | 0.356899 K, a `warning` (raw `margin_high` 5.356899 K) |
+| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3106139029, 0.2671021003 |
+| `HTR_BAT` mean power: $3\times0.3106139029$ | (5) | 0.931841709 W |
+| `CAM` sampled maximum | | 297.800278 K at 2640 s |
+| `CAM` upper-side margin: $303.15-297.800278-5$ (performance ceiling 303.15 K, $u=5$ K) | (4) | 0.349722 K, a `warning` (raw `margin_high` 5.349722 K) |
 
-The demo's solar paddle has a sun-tracking joint, so in `MISSION` (nadir pointing) the cells and substrate follow the Sun and absorb more of it; part of that heat reaches the body through the hinge, so `CAM` peaks 0.25 K higher and the battery heater works less (last-orbit duty 0.3611 without the joint, 16 instead of 17 switchings).
+The demo's solar paddle has a sun-tracking joint, so in `MISSION` (nadir pointing) the cells and substrate follow the Sun and absorb more of it; part of that heat reaches the body through the hinge, so `CAM` peaks 0.25 K higher and the battery heater works less (last-orbit duty 0.3210 without the joint, 16 instead of 17 switchings).
 
 ### Limits
 

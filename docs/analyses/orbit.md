@@ -450,16 +450,16 @@ The lifetime checks need a mission duration, and `max_lifetime` uses `dated` if 
 
 ### Worked example
 
-The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108342 m² and a 550 km sun-synchronous orbit at 2027-04-01.
+The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108376 m² and a 550 km sun-synchronous orbit at 2027-04-01.
 
 | Quantity | Equation | Value |
 |---|---|---|
-| $\mathcal B$ | (8) | $5.548/(2.2\times0.108342)=23.276$ kg/m² |
-| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.202\times10^{-3}$ m/s; the program prints $-4.2117\times10^{-3}$ m/s (0.23 % apart; the density is the revolution mean over the Earth's rotation phases, not the value at one phase) |
-| `decay_per_day`, lifetime, high | — | 363.9 m; 21,008,250 s = 243.15 d. `lifetime_vs_mission` margin $243.15/365.25-1=-0.334$: warns |
-| Lifetime, moderate | — | 93,700,688 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.82 m/day |
-| $\Delta v_\mathrm{yr}$ | (8) | 11.5840 m/s (moderate), 63.2182 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
-| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.5840=11.876$ yr (moderate) |
+| $\mathcal B$ | (8) | $5.548/(2.2\times0.108376)=23.269$ kg/m² |
+| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.203\times10^{-3}$ m/s; the program prints $-4.2130\times10^{-3}$ m/s (0.23 % apart; the density is the revolution mean over the Earth's rotation phases, not the value at one phase) |
+| `decay_per_day`, lifetime, high | — | 364.0 m; 21,002,452 s = 243.08 d. `lifetime_vs_mission` margin $243.08/365.25-1=-0.334$: warns |
+| Lifetime, moderate | — | 93,674,958 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.84 m/day |
+| $\Delta v_\mathrm{yr}$ | (8) | 11.5876 m/s (moderate), 63.2380 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
+| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.5876=11.872$ yr (moderate) |
 | `max_lifetime` margin | — | $25.0/2.97-1=7.42$ (moderate preset; no dated data in this run) |
 
 ### Limits

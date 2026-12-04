@@ -19,8 +19,8 @@ RW_Y    = { state = "on", duty = { peak = 0.1 } }
 RW_Z    = { state = "on", duty = { peak = 0.1 } }
 SS_MX   = { state = "on" }
 SS_MY   = { state = "on" }
+SS_MZ   = { state = "on" }
 SS_PX   = { state = "on" }
-SS_PY   = { state = "on" }
 STT     = { state = "on" }
 STX     = { state = "off" }
 UHF_TRX = { state = "rx" }

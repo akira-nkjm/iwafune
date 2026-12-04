@@ -356,5 +356,8 @@ fn slew_time_projects_settings_inertia_and_wheels() {
     let expect = std::f64::consts::FRAC_PI_2 * ixx / 0.008 + 8.0;
     assert_eq!(out.worst.label, "x");
     assert!((out.worst.time.value() - expect).abs() < 1e-9);
-    assert!((out.worst.time.value() - 30.05).abs() < 0.005);
+    // 太陽センサ（SS_PY を -Z 面へ、SS_PX・SS_MX を y = -80 mm、z = -150 mm へ）を動かした後の値。Ixx は 0.11228 から 0.11277 kg·m² へ
+    // +4.89e-4（箱の原点まわり +175.5 kg·mm² と、重心が (9.82, 3.23) から (6.58, -2.67) mm へ寄ったことによる +313 kg·mm²）で、
+    // 時間は π/2·Δ Ixx/0.008 = +0.096 s 増えて 30.05 から 30.14 s になる
+    assert!((out.worst.time.value() - 30.14).abs() < 0.005);
 }

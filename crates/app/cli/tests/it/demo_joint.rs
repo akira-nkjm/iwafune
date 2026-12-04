@@ -15,7 +15,9 @@ fn analyze(root: &Path, id: &str, extra: &[&str]) -> Value {
 }
 
 /// 打ち上げの形態では、パドルは機体に畳まれていて、関節は走査の範囲を足すだけ。形態の見出しの解析（打ち上げ適合・準静的荷重・
-/// 固有振動数の推定・有限要素の固有振動数・干渉）は、関節の有無で同じ出力になる（`θ = 0` が形態の姿勢）。
+/// 固有振動数の推定・有限要素の固有振動数）は、関節の有無で同じ出力になる（`θ = 0` が形態の姿勢）。干渉は書かれた姿勢の結果
+/// （重なり・辺の接触・最小の隙間）が同じで、関節の可動範囲の走査（`joint_overlaps`・`joint_sweeps`）だけが足される
+/// （形態は関節を変えないので、畳んだ姿勢のまま可動範囲を回した結果も出る）。
 #[test]
 fn the_stowed_launch_configuration_does_not_change_with_the_joint() {
     let (_a, with) = demo_copy();
@@ -25,7 +27,6 @@ fn the_stowed_launch_configuration_does_not_change_with_the_joint() {
         "structure.static_load",
         "structure.modal_estimate",
         "structure.modal_fem",
-        "structure.interference",
     ] {
         let args = ["--configuration", "STOWED"];
         assert_eq!(
@@ -34,6 +35,16 @@ fn the_stowed_launch_configuration_does_not_change_with_the_joint() {
             "{id}"
         );
     }
+    let args = ["--configuration", "STOWED"];
+    let (a, b) = (
+        analyze(&with, "structure.interference", &args),
+        analyze(&without, "structure.interference", &args),
+    );
+    for key in ["overlaps", "edge_contacts", "min_clearance", "pairs_judged"] {
+        assert_eq!(a["output"][key], b["output"][key], "interference {key}");
+    }
+    assert_eq!(a["output"]["joint_sweeps"][0]["id"], "SAP_PY");
+    assert!(b["output"].get("joint_sweeps").is_none());
     // 質量特性の見出し（書かれた姿勢）も同じで、関節の走査だけが足される
     let args = ["--configuration", "STOWED"];
     let (a, b) = (

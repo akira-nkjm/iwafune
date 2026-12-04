@@ -820,14 +820,14 @@ There is no mass-property limit here.
 
 ### Worked example
 
-The demo has 5.548 kg of dry mass with its centre at $(1.6157,\,9.8219,\,3.2314)$ mm. `XE_TANK` is at $(0,\,0.06,\,-0.09)$ m and carries 0.06721868 kg at BOL and 0.00195783 kg at EOL (ratio $0.0019578/0.0672187=0.029126=0.03/1.03$).
+The demo has 5.548 kg of dry mass with its centre at $(1.2372,\,6.5762,\,-2.6671)$ mm. `XE_TANK` is at $(0,\,0.06,\,-0.09)$ m and carries 0.06721868 kg at BOL and 0.00195783 kg at EOL (ratio $0.0019578/0.0672187=0.029126=0.03/1.03$).
 
 | Quantity | Equation | Value |
 |---|---|---|
 | BOL mass | (16) | $5.548+0.06721868=5.61521868$ kg |
-| BOL $y$ | (16) | $(5.548\times0.0098219+0.06721868\times0.06)/5.61521868=0.0104226$ m |
-| EOL mass, $y$ | (16) | 5.549957826 kg, 0.0098396 m |
-| Shift | | $\lVert\mathbf r_\mathrm{BOL}-\mathbf r_\mathrm{EOL}\rVert=0.001230227$ m |
+| BOL $y$ | (16) | $(5.548\times0.0065762+0.06721868\times0.06)/5.61521868=0.0072157$ m |
+| EOL mass, $y$ | (16) | 5.549957826 kg, 0.0065950 m |
+| Shift | | $\lVert\mathbf r_\mathrm{BOL}-\mathbf r_\mathrm{EOL}\rVert=0.001189512$ m |
 
 The program prints these masses and $y$ values.
 
