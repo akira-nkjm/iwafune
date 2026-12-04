@@ -323,12 +323,12 @@ The other collections of records are written the same way: `<COLLECTION>.<ID>.<f
 | `fune part rename <OLD> <NEW>` | Rename a part. Every reference is rewritten |
 | `fune part mv <ID> <TARGET>` | Move a part to another subsystem, group or assembly. `aocs/RW` moves it into the group `RW` under `aocs`. Every level that does not exist is created, also the first one (`--group a/b` on a design without `a` creates the group `a` at the top and `b` under it, as `--group a` alone creates `a`); `part add --group` follows the same rule |
 | `fune part rename-group` | Rename a folder |
-| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates; with `--on` too (`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`) the part is re-mounted first and the position is read with the new mount, the same files as `--on` followed by `--body-pos` as two commands (the old position and attitude are dropped, as with `--on` alone). `--configuration <ID>` writes the pose of a configuration |
+| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates; with `--on` too (`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`) the part is re-mounted first and the position is read with the new mount, the same files as `--on` followed by `--body-pos` as two commands (the old position and attitude are dropped, as with `--on` alone). `--configuration <ID>` writes the pose of a configuration. `--point` needs `--on` (the point belongs to the mount target); it is refused when given alone, except with `--configuration`, which keeps the mount |
 | `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | Replace `[mount.load]` on an existing mount. Use `--rm` to clear it and `fune part show` to inspect it. Set launch interface allowables with `fune catalog set` |
 | `fune part point <PART> <POINT> --position "…"` | Add or remove (`--rm`) a mount point on a part |
 | `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | Give a part a one-axis joint (a rotation over its written pose, such as a solar paddle drive) or replace it; `--rm` removes it. `--law` is `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`). Power uses the joint for incidence and shadows. Mass properties report the range over its travel, and the attitude analyses take the worst case over that range (`docs/model.md` §7.12). `fune part show` lists it |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | Add a catalog item. The ID has an origin: `local/rw_30mNms` |
-| `fune catalog set <ITEM> <PATH> <VALUE>` | Write an attribute or a field: `mass`, `power.on`, `label`, `manufacturer`, `maturity` |
+| `fune catalog set <ITEM> <PATH> <VALUE>` | Write an attribute or a field: `mass`, `power.on`, `label`, `manufacturer`, `maturity`. `<ITEM>` may omit the catalog name (the first local catalog is meant); a `<PATH>` that names its item (`local/rw_10mNms.mass`) is accepted when that item is the same one, with or without the catalog name on `<ITEM>` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | Remove a value, remove an item (refused while a part uses it), rename it, or move it to another directory of the catalog |
 
 `--body-pos` takes a length unit such as `mm` and defaults to metres if the unit is omitted. If the design changes between calculating the position and saving it, the command exits with code 3.
@@ -676,7 +676,7 @@ $ fune harness set H_TEST --from OBC.CAN1 --to GPS.DATA --nets CAN_BUS --length 
 ✔ dry-run: 1 files would change (nothing written)
 ```
 
-**Attribute and kind definitions.** `fune attr add` defines a new attribute (type, dimension, allowed units, and for enumerations the symbols). `fune kind add` defines a kind of part (states, required and optional attributes, port templates); without `--extends` the kind inherits `component` (the common attributes and the default specific heat), and `--extends none` makes a kind that inherits nothing, such as a non-equipment kind. Both also have `ls`, `replace`, `rename` and `rm`; the built-in ones cannot be replaced.
+**Attribute and kind definitions.** `fune attr add` defines a new attribute (type, dimension, allowed units, and for enumerations the symbols; `--min`, `--max` and `--default` must be finite numbers in SI units, so `NaN` and infinity are refused instead of silently dropping the bound). `fune kind add` defines a kind of part (states, required and optional attributes, port templates); without `--extends` the kind inherits `component` (the common attributes and the default specific heat), and `--extends none` makes a kind that inherits nothing, such as a non-equipment kind. Both also have `ls`, `replace`, `rename` and `rm`; the built-in ones cannot be replaced.
 
 ```console
 $ fune attr add wheel_count --type scalar --dimension Dimensionless --label "Wheel count" --dry-run
@@ -723,7 +723,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 +reason  = "Hinge edge of the box model"
 ```
 
-(The demo already acknowledges this pair, so the dry run replaces the reason.)
+(The demo already acknowledges this pair, so the dry run replaces the reason.) When one of the two analyses cannot run (for example, a dimension is missing), the acknowledgements of its findings are not reported as stale, because there is nothing to compare them with.
 
 **Diagram layout.** The system diagrams of the GUI place their nodes automatically. `fune view set <DIAGRAM> <NODE> --pos X,Y` fixes a node, `fune view edge-set` fixes the route of a line, `fune view ls <DIAGRAM>` lists what is fixed, and `fune view reset <DIAGRAM>` returns to automatic layout. The layout is stored in `view/`. Removing a part or a net (`fune part rm`, `fune net rm`) drops its node and the lines through it from the layout, and renaming one (`fune part rename`, `fune net rename`) rewrites the keys of its node and lines, so a renamed card keeps its place and its routes. Dragging a node in the GUI writes the same thing.
 
@@ -775,7 +775,7 @@ The exit code is 1 if an input is missing, the run fails or a check is a violati
 
 For `fune analyze orbit.decay`, an installed space-weather table supplies a dated series from the effective epoch through the longer of the lifetime integration and station-keeping spans. When the run uses this series, the command prints the table version and includes it as `space_weather` in JSON. With `--input`, the supplied input controls `dated_weather`.
 
-**Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
+**Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), as the total does without a limit. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
 
 An invalid or dimensionally incompatible allocation unit is an input error (exit code 2). The mass budget exits with code 1 if propulsion inputs are missing or the propellant analysis fails, in both table and JSON output.
 

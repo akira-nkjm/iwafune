@@ -28,7 +28,12 @@ fn attr_def(t: &AttrAddText) -> Result<AttributeDef> {
         given(text)
             .map(|s| {
                 s.parse::<f64>()
-                    .map_err(|_| invalid(format!("{flag} must be a number in SI units: {s}")))
+                    .ok()
+                    // `NaN` や無限大は JSON で `null` になり、上下限が黙って消えるので拒む
+                    .filter(|v| v.is_finite())
+                    .ok_or_else(|| {
+                        invalid(format!("{flag} must be a finite number in SI units: {s}"))
+                    })
             })
             .transpose()
     };
@@ -151,6 +156,26 @@ mod tests {
             ..t
         };
         assert!(attr_add_op(&bad_type).is_err());
+    }
+
+    /// `NaN` や無限大の上下限・既定値は、黙って消えずにエラーになる。
+    #[test]
+    fn non_finite_bounds_are_rejected() {
+        for text in ["NaN", "nan", "inf", "-inf", "infinity"] {
+            for flag in 0..3 {
+                let mut t = AttrAddText {
+                    id: "x".into(),
+                    ..Default::default()
+                };
+                let v = Some(text.to_owned());
+                match flag {
+                    0 => t.min = v,
+                    1 => t.max = v,
+                    _ => t.default = v,
+                }
+                assert!(attr_add_op(&t).is_err(), "{text} flag {flag}");
+            }
+        }
     }
 
     /// `kind add` は継承元を省くと `component`（比熱の既定値が付く）、`--extends none` で継承なし。`replace` は書いたとおり（省くと継承なし）。

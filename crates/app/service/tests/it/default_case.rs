@@ -1,7 +1,8 @@
 //! projection のケース方針が service の入力と選択元に反映されること。
 use fune_model::value::SettingValue;
 use fune_service::dto::{
-    AnalysisCaseSource, AnalysisInputSource, AnalysisRunStatus, Op, RunAnalysisRequest,
+    AnalysisCaseSource, AnalysisInputSource, AnalysisRunResult, AnalysisRunStatus, Op,
+    RunAnalysisRequest,
 };
 use fune_service::{Workspace, analysis};
 use std::path::Path;
@@ -96,15 +97,18 @@ fn data_budget_keeps_all_modes_even_with_a_default_case() {
     let mut req = default_request();
     let all = analysis::run_analysis(&ws, "cdh.data_budget", &req).unwrap();
     assert_eq!(all.status, AnalysisRunStatus::Ok);
-    assert_eq!((all.case, all.case_source), (None, None));
+    assert_eq!((all.case.clone(), all.case_source), (None, None));
     req.case = Some("hot_imaging".to_owned());
     let selected = analysis::run_analysis(&ws, "cdh.data_budget", &req).unwrap();
     assert_eq!(selected.status, AnalysisRunStatus::Ok);
     assert_eq!(selected.case_source, Some(AnalysisCaseSource::Explicit));
-    assert_ne!(
-        all.output.unwrap()["total_per_day"],
-        selected.output.unwrap()["total_per_day"]
-    );
+    // 比べる値は両方とも実際にある（欠けた同士や片方だけ欠けたものを「違う」と数えない）
+    let per_day = |r: &AnalysisRunResult| {
+        r.output.as_ref().unwrap()["total_per_day"]
+            .as_f64()
+            .unwrap()
+    };
+    assert_ne!(per_day(&all), per_day(&selected));
 }
 
 /// 電力収支の既定は上段の姿勢則だけ。ケース・β・周回数は全体へ適用しない。
@@ -128,6 +132,8 @@ fn energy_balance_uses_default_only_for_the_top_level_attitude() {
     assert_eq!(selected.case_source, Some(AnalysisCaseSource::Explicit));
     let selected = selected.input.unwrap();
     assert_eq!(selected["cases"].as_array().unwrap().len(), 1);
+    // 両方とも姿勢則が実際に入っている（欠けた同士を「同じ」と数えない）
+    assert!(input["timeline"]["attitude"].is_object());
     assert_eq!(
         input["timeline"]["attitude"],
         selected["timeline"]["attitude"]

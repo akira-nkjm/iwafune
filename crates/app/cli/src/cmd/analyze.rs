@@ -241,7 +241,7 @@ fn print_budget(b: &BudgetView, out: &Out) {
         .numeric(&[2, 3, 4, 5]);
     for r in &b.rows {
         t.row(vec![
-            verdict_cell(r.verdict),
+            r.verdict.map_or(C::Dim(String::new()), verdict_cell),
             C::Strong(row_name(r)),
             C::Num(r.current.display.clone()),
             C::Num(r.with_growth.display.clone()),

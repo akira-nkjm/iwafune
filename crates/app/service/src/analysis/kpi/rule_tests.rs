@@ -15,7 +15,15 @@ fn analysis_src() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/analysis/src")
 }
 
-/// 解析の系（`power.sizing` なら `power`）のソース（`<系>.rs` と `<系>/` の下。テストと `tests` の下は除く）の全文。
+/// 解析 `id` の判定を出すのに、別の解析のモジュールを借りているもの（その解析のソースにもキーが現れる）。
+/// 同じ系の別の解析のキーで通ってしまわないよう、ここに挙げたものだけを足す。
+const BORROWED: &[(&str, &str)] = &[
+    // 噴射中の収支は、電力収支の判定（DoD・周回の収支・電池切れ）をそのまま使う
+    ("power.thrust_balance", "power.energy_balance"),
+];
+
+/// 解析 `id` のソース（`<系>/<名前>.rs` と `<系>/<名前>/` の下。テストと `tests` の下は除く）の全文。
+/// 同じ系の別の解析のソースは入れない（別の解析が出すキーで通らないように）。借りているモジュールは [`BORROWED`]。
 fn system_source(id: &str) -> String {
     fn walk(dir: &Path, out: &mut String) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
@@ -30,9 +38,22 @@ fn system_source(id: &str) -> String {
             }
         }
     }
-    let system = id.split('.').next().unwrap();
-    let mut out = std::fs::read_to_string(analysis_src().join(format!("{system}.rs"))).unwrap();
-    walk(&analysis_src().join(system), &mut out);
+    let mut out = String::new();
+    let borrowed = BORROWED
+        .iter()
+        .filter(|(own, _)| *own == id)
+        .map(|(_, b)| *b);
+    for module in std::iter::once(id).chain(borrowed) {
+        let (system, name) = module.split_once('.').unwrap();
+        let file = analysis_src().join(system).join(format!("{name}.rs"));
+        if file.exists() {
+            out.push_str(&std::fs::read_to_string(file).unwrap());
+        }
+        let dir = analysis_src().join(system).join(name);
+        if dir.is_dir() {
+            walk(&dir, &mut out);
+        }
+    }
     out
 }
 
@@ -78,12 +99,18 @@ fn every_named_check_can_be_emitted_by_its_analysis() {
     );
 }
 
-/// 検査の道具が効いていること: 存在しないキーは見つからない。
+/// 検査の道具が効いていること: 存在しないキーは見つからない。同じ系の別の解析だけが出すキーも、この解析のものとしては見つからない。
 #[test]
 fn the_guard_rejects_unknown_keys() {
     let source = system_source("power.sizing");
     assert!(in_source(&source, CheckMatch::Exact("sap_margin")));
     assert!(!in_source(&source, CheckMatch::Exact("sap_margins")));
+    // `dod` は電力収支の判定で、電力の寸法決めのものではない（同じ「電力」の系でも通さない）
+    assert!(!in_source(&source, CheckMatch::Exact("dod")));
+    assert!(in_source(
+        &system_source("power.energy_balance"),
+        CheckMatch::Exact("dod")
+    ));
     assert!(!emitted_by_demo(
         CheckMatch::Prefix(sat_checkkey::family::RANGE_HIGH),
         &["dod".to_owned()]

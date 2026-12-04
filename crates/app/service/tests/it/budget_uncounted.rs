@@ -59,3 +59,19 @@ fn power_budget_names_the_unassigned_part_with_its_mode() {
     let gps = v.uncounted.iter().find(|u| u.part == "GPS").unwrap();
     assert_eq!(gps.modes, ["DOWNLINK"]);
 }
+
+/// 上限（配分）の無い行は判定が無い（`Ok` と言わない）。配分のある行は判定を持つ。
+#[test]
+fn rows_without_a_limit_have_no_verdict() {
+    let view = view(&demo(), BudgetKind::Data, json!([]));
+    assert!(view.rows.iter().any(|r| r.allocated.is_none()));
+    assert!(view.rows.iter().any(|r| r.allocated.is_some()));
+    for row in &view.rows {
+        assert_eq!(
+            row.verdict.is_some(),
+            row.allocated.is_some(),
+            "{:?}",
+            row.node
+        );
+    }
+}

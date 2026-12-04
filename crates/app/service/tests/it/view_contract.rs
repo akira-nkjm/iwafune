@@ -235,7 +235,7 @@ fn mode_power_budgets_match_analysis_and_shared_rollup() {
     let main = view.modes.iter().find(|r| r.node == view.mode).unwrap();
     let total = view.total.as_ref().unwrap();
     assert!((main.with_growth.si - total.si).abs() < 1e-12);
-    assert_eq!(Some(main.verdict), view.verdict);
+    assert_eq!(main.verdict, view.verdict);
     assert!(view.missing.is_empty());
     for mode in &out.modes {
         let row = view
@@ -265,7 +265,7 @@ fn mode_power_budgets_match_analysis_and_shared_rollup() {
         assert!((row.with_growth.si - mode.total_with_growth.value()).abs() < 1e-10);
         assert_eq!(row.margin.as_ref().map(|q| q.si), expected.margin);
         assert_eq!(row.allocated.as_ref().map(|q| q.si), expected.allowed);
-        assert_eq!(Some(row.verdict), expected.verdict);
+        assert_eq!(row.verdict, expected.verdict);
         assert!(!row.margin.as_ref().unwrap().display.is_empty());
     }
 }

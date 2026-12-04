@@ -16,7 +16,7 @@ use sat_analysis::structure::{
 };
 use std::collections::BTreeMap;
 
-/// 配置 1 つ（`None` は解析が既定で選ぶ配置、`Some` は形態を明示）で出た所見（種類ごとの組の並び）。
+/// 配置 1 つ（`None` は解析が既定で選ぶ配置、`Some` は形態を明示）で出た所見（種類ごとの組の並び。解析が回らなかった種類は入れない）。
 type Found = BTreeMap<FindingKind, Vec<(String, String)>>;
 
 /// 配置 1 つの結果: 所見と、縁の接触になった組（所見ではないが、その組の承知が要らなくなった理由として使う）。
@@ -62,12 +62,12 @@ fn is_stale(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
         if a.configuration.is_some() && a.configuration.as_deref() != p.placement {
             continue;
         }
+        // その種類の解析が回らなかった配置（片方の解析だけ失敗した）では、その種類の承知を比べられない
+        let Some(pairs) = p.found.get(&a.finding) else {
+            continue;
+        };
         comparable = true;
-        let hit = p
-            .found
-            .get(&a.finding)
-            .is_some_and(|pairs| pairs.iter().any(|(x, y)| a.same_pair(a.finding, x, y)));
-        if hit {
+        if pairs.iter().any(|(x, y)| a.same_pair(a.finding, x, y)) {
             return false;
         }
     }
@@ -267,5 +267,37 @@ mod tests {
         // どの組にも当たらない承知には、縁の接触とは書かない
         let none = stale_of(&[ack(Interference, "CAM", "RW_X", None)]);
         assert!(!none[0].contains("edge contact"));
+    }
+
+    /// 片方の解析（干渉か円錐）だけ回らなかった配置では、回らなかった種類の承知を古いと言わない
+    /// （回った種類の承知は、今までどおり所見と比べる）。比べられる配置が無ければ古いとは言わない。
+    #[test]
+    fn an_analysis_that_did_not_run_does_not_make_its_acknowledgements_stale() {
+        use FindingKind::{ConeClearance, Interference};
+        let ack = |finding| AcknowledgedFinding {
+            finding,
+            first: "A".into(),
+            second: "B".into(),
+            configuration: None,
+            reason: "known".into(),
+        };
+        // 円錐の解析だけ回った配置（干渉は回らなかった）
+        let only_cone = Placed {
+            placement: None,
+            found: Found::from([(ConeClearance, Vec::new())]),
+            edge_contacts: Vec::new(),
+        };
+        let found = [only_cone];
+        assert!(!is_stale(&ack(Interference), &found));
+        assert!(is_stale(&ack(ConeClearance), &found));
+        // 干渉の解析だけ回った配置
+        let only_interference = Placed {
+            placement: None,
+            found: Found::from([(Interference, Vec::new())]),
+            edge_contacts: Vec::new(),
+        };
+        let found = [only_interference];
+        assert!(is_stale(&ack(Interference), &found));
+        assert!(!is_stale(&ack(ConeClearance), &found));
     }
 }

@@ -60,8 +60,9 @@ fn lunar_unload_time_reports_that_magnetorquers_cannot_unload() {
     let run = analyze_lunar_demo("aocs.unload_time");
     assert_eq!(run.status, AnalysisRunStatus::Ok);
     let output = run.output.as_ref().expect("unload time output");
-    assert!(output["mtq"].is_null());
-    assert!(output["rcs"].is_null());
+    // キーの欠落ではなく、明示の null（出力に書かれている）
+    assert_eq!(output.get("mtq"), Some(&serde_json::Value::Null));
+    assert_eq!(output.get("rcs"), Some(&serde_json::Value::Null));
     let check = run
         .checks
         .iter()

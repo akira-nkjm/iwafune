@@ -24,6 +24,13 @@ pub struct ValueView {
     pub line: Option<u32>,
 }
 
+/// 状態ごとの値に書かれた下限と上限（`ValueData::ByState`）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct StateBounds {
+    pub min: Option<QuantityView>,
+    pub max: Option<QuantityView>,
+}
+
 /// 値の中身（型ごと）。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -37,6 +44,10 @@ pub enum ValueData {
     ByState {
         /// 状態 → 値
         states: BTreeMap<String, QuantityView>,
+        /// 状態 → 書かれた下限と上限（どちらかが書かれた状態だけ。どの状態にも無ければ省く）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        bounds: Option<BTreeMap<String, StateBounds>>,
     },
     Vector {
         x: f64,

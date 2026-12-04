@@ -323,12 +323,12 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part rename <OLD> <NEW>` | 部品の名前を変えます。参照はすべて書き換わります |
 | `fune part mv <ID> <TARGET>` | 部品を別のサブシステム、グループ、組立品へ移します。`aocs/RW` は、`aocs` の下のグループ `RW` へ移します。ない段はすべて作ります。最初の段もです（`a` がない設計で `--group a/b` と書くと、最上位にグループ `a` を、その下に `b` を作ります。`--group a` だけのときに `a` を作るのと同じです）。`part add --group` も同じ規則です |
 | `fune part rename-group` | フォルダの名前を変えます |
-| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | 搭載先と、相対位置・姿勢を設定します。`--body-pos` と `--body-rot` は機体の座標を使います。`--on` と一緒に書く（`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`）と、先に取り付け直し、新しい搭載先で位置を読みます。`--on` のあとに `--body-pos` を 2 つのコマンドで打ったのと同じファイルになります（`--on` だけのときと同じく、前の位置と姿勢は消えます）。`--configuration <ID>` は形態の姿勢を書きます |
+| `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | 搭載先と、相対位置・姿勢を設定します。`--body-pos` と `--body-rot` は機体の座標を使います。`--on` と一緒に書く（`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`）と、先に取り付け直し、新しい搭載先で位置を読みます。`--on` のあとに `--body-pos` を 2 つのコマンドで打ったのと同じファイルになります（`--on` だけのときと同じく、前の位置と姿勢は消えます）。`--configuration <ID>` は形態の姿勢を書きます。`--point` は `--on` と一緒に書きます（取付点は取付先のものです）。単独で書くと拒みます（取付を変えない `--configuration` のときは書けます） |
 | `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | 既存の `[mount.load]` を置き換えます。`--rm` で削除します。`fune part show` で確認できます。打ち上げ接点の許容値は `fune catalog set` で書きます |
 | `fune part point <PART> <POINT> --position "…"` | 部品の搭載点を追加します（`--rm` で削除） |
 | `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | 部品に 1 軸の関節（太陽電池パドルの駆動機構のような、書かれた姿勢の上に重なる回転）を付けるか、置き換えます。`--rm` で外します。`--law` は `sun_tracking`（`--track` を太陽に向ける）か `fixed`（`--angle`）です。電源解析では入射と影が関節に従い、質量特性は可動範囲を報告し、姿勢の解析はその範囲の最悪値を使います（`docs/ja/model.md` §7.12）。`fune part show` が関節を表示します |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | カタログの項目を追加します。ID には由来のカタログ名が付きます: `local/rw_30mNms` |
-| `fune catalog set <ITEM> <PATH> <VALUE>` | 属性かフィールドを書きます: `mass`、`power.on`、`label`、`manufacturer`、`maturity` |
+| `fune catalog set <ITEM> <PATH> <VALUE>` | 属性かフィールドを書きます: `mass`、`power.on`、`label`、`manufacturer`、`maturity`。`<ITEM>` はカタログ名を省けます（最初のローカルカタログとみなします）。品を含む `<PATH>`（`local/rw_10mNms.mass`）は、`<ITEM>` にカタログ名があってもなくても、同じ品なら受け付けます |
 | `fune catalog unset`, `rm`, `rename`, `mv` | 値の削除、項目の削除（部品が使っている間は拒否されます）、名前の変更、カタログの別のディレクトリへの移動 |
 
 `--body-pos` の単位には `mm` などの長さの単位を指定します。単位を省略すると m になります。位置を計算してから保存するまでに設計が変わると、終了コード 3 を返します。
@@ -676,7 +676,7 @@ $ fune harness set H_TEST --from OBC.CAN1 --to GPS.DATA --nets CAN_BUS --length 
 ✔ dry-run: 1 files would change (nothing written)
 ```
 
-属性と種類の定義です。`fune attr add` は新しい属性を定義します（型、次元、使える単位、列挙なら記号）。`fune kind add` は部品の種類を定義します（状態、必須と任意の属性、ポートのひな型）。`--extends` を省くと `component`（共通の属性と比熱の既定値）を継承し、`--extends none` で何も継承しない種類（機器でない種類など）になります。どちらにも `ls`、`replace`、`rename`、`rm` があります。組み込みの定義は置き換えられません。
+属性と種類の定義です。`fune attr add` は新しい属性を定義します（型、次元、使える単位、列挙なら記号。`--min`、`--max`、`--default` は SI の有限の数で、`NaN` や無限大は上下限を黙って落とさずに拒みます）。`fune kind add` は部品の種類を定義します（状態、必須と任意の属性、ポートのひな型）。`--extends` を省くと `component`（共通の属性と比熱の既定値）を継承し、`--extends none` で何も継承しない種類（機器でない種類など）になります。どちらにも `ls`、`replace`、`rename`、`rm` があります。組み込みの定義は置き換えられません。
 
 ```console
 $ fune attr add wheel_count --type scalar --dimension Dimensionless --label "Wheel count" --dry-run
@@ -723,7 +723,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 +reason  = "Hinge edge of the box model"
 ```
 
-（デモではこの組はすでに確認済みなので、ドライランでは理由が置き換わります。）
+（デモではこの組はすでに確認済みなので、ドライランでは理由が置き換わります。）2 つの解析のうち片方が回らないとき（寸法が足りないときなど）は、その解析の指摘の確認済みを、比べる相手がないので古いとは知らせません。
 
 図の配置です。GUI の「システム図」ページは節点を自動で配置します。`fune view set <DIAGRAM> <NODE> --pos X,Y` は節点を固定し、`fune view edge-set` は線の経路を固定し、`fune view ls <DIAGRAM>` は固定したものを一覧にし、`fune view reset <DIAGRAM>` は自動配置に戻します。配置は `view/` に保存されます。部品やネットを消す（`fune part rm`、`fune net rm`）と、その節点と通る線が配置から外れ、名前を変える（`fune part rename`、`fune net rename`）と、節点と線のキーが書き換わるので、名前を変えたカードは位置と経路を保ちます。GUI で節点をドラッグしたときも、同じものが書かれます。
 
@@ -775,7 +775,7 @@ Use --json for the full result
 
 `fune analyze orbit.decay` では、宇宙天気の表が導入されていれば、有効な元期から軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。この列を使った解析では表の版を表示し、JSON では `space_weather` に含めます。`--input` を使う場合は、渡した入力の `dated_weather` に従います。
 
-バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。データバジェットは保持量と保持期間を示します。ハーネスの記録がなく、暫定見積もりの質量が正の場合、質量バジェットはその質量を別の行に示します。
+バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。配分のない行には判定がありません（欄は空白、JSON では `"verdict": null`）。上限のない合計に判定がないのと同じです。データバジェットは保持量と保持期間を示します。ハーネスの記録がなく、暫定見積もりの質量が正の場合、質量バジェットはその質量を別の行に示します。
 
 配分の単位を換算できない場合や、次元が合わない場合は、入力エラーです（終了コード 2）。推薬の入力不足や推薬解析の失敗があると、質量バジェットは表でも JSON でも終了コード 1 になります。
 

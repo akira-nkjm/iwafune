@@ -584,3 +584,53 @@ fn empty_display_names_give_the_id_alone_in_headings() {
     let thermal = tables(&d, "thermal-result")[0];
     assert_eq!(thermal["caption"], "Thermal analysis results (hot_imaging)");
 }
+
+/// 回線の結果の表で、PFD の値と限度の単位は dBW/m²（基準帯域あたり）、余裕は dB。
+#[test]
+fn link_result_gives_the_pfd_unit_not_plain_db() {
+    let d = data(&export(&demo(), &req(&[ReportItem::LinkBudget], &[])));
+    let mut seen = 0;
+    for t in tables(&d, "link-budget")
+        .iter()
+        .filter(|t| t["variant"] == "result")
+    {
+        for row in t["rows"].as_array().unwrap() {
+            let unit = row["cells"][2]["text"].as_str().unwrap();
+            match row["cells"][0]["text"].as_str().unwrap() {
+                "Power flux density at the ground (PFD)" | "PFD limit" => {
+                    assert_eq!(unit, "dBW/m² (per reference bandwidth)");
+                    seen += 1;
+                }
+                "PFD margin" => assert_eq!(unit, "dB"),
+                _ => {}
+            }
+        }
+    }
+    assert!(seen > 0, "the demo has a downlink with a PFD limit");
+}
+
+/// 角度を省いた固定の関節の「向ける方向か固定角」の欄は、モデルの解決が持つ既定値（0）から作り、表の他の角度と同じ書式で出す。
+#[test]
+fn a_fixed_joint_without_an_angle_shows_the_model_default() {
+    let (_tmp, ws) = demo_copy();
+    let op = serde_json::json!({ "op": "set_joint", "part": "SAP_PY", "joint": {
+        "axis": { "x": 0.0, "y": 1.0, "z": 0.0 }, "law": "fixed" } });
+    let req = fune_service::dto::ApplyRequest {
+        ops: vec![serde_json::from_value(op).unwrap()],
+        base_revision: None,
+        dry_run: false,
+    };
+    fune_service::edit::apply(&ws, &req).expect("make the joint fixed");
+    let d = data(&export(&ws, &req_joints()));
+    let def = tables(&d, "joints")
+        .into_iter()
+        .find(|t| t["variant"] == "joints")
+        .unwrap();
+    let cells = &def["rows"][0]["cells"];
+    assert_eq!(cells[2]["text"], "Fixed");
+    assert_eq!(cells[3]["text"], "0°");
+}
+
+fn req_joints() -> ReportRequest {
+    req(&[ReportItem::Joints], &[])
+}

@@ -32,6 +32,11 @@ pub fn place_op(t: &PlaceText) -> Result<Op> {
     // 形態の中の配置は取付を変えないので、取付先を書かなくても取付点（書くなら部品の取付と同じ）を渡せる
     let point = match configuration {
         Some(_) => given(&t.point),
+        // 取付先を書いていない（`on` が無い）のに取付点だけ書いても、行き先が無い。黙って捨てずに断る。
+        // 取付先を空に書いたとき（`--root`・GUI の根の選択）は根に置くので、残った取付点は書かない
+        None if t.on.is_none() && given(&t.point).is_some() => {
+            return Err(invalid("--point needs --on"));
+        }
         None => on.and(given(&t.point)),
     };
     Ok(Op::Place {
@@ -337,6 +342,21 @@ mod tests {
             panic!()
         };
         assert_eq!((on, point, position), (None, None, None));
+        // 取付先を書かずに取付点だけ書くのは、黙って捨てずに断る（形態の中は取付を変えないので書ける。空の取付先は根）
+        let orphan = PlaceText {
+            on: None,
+            ..t.clone()
+        };
+        assert!(place_op(&orphan).is_err());
+        let config = Some("deployed".into());
+        assert!(
+            place_op(&PlaceText {
+                on: None,
+                configuration: config,
+                ..t.clone()
+            })
+            .is_ok()
+        );
         let bad = PlaceText {
             position: Some("0 0 mm".into()),
             ..t
