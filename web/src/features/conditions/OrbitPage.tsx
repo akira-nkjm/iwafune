@@ -3,7 +3,6 @@ import { AnalysisCard } from "@/analysis/AnalysisCard";
 import { AnalysisKpis } from "@/analysis/AnalysisKpis";
 import { useAnalyses, useConditionAnalyses, useDesign } from "@/api/queries";
 import { useT } from "@/i18n";
-import { Empty } from "@/kit/feedback/Empty";
 import { SkeletonPanel } from "@/kit/feedback/Loading";
 import { QueryState } from "@/kit/feedback/QueryState";
 import { PageTabs } from "@/kit/selection/PageTabs";
@@ -13,9 +12,10 @@ import { PageHeader } from "@/shell/PageHeader";
 import { ConditionsSettings } from "./ConditionsSettings";
 import { DecayPanel } from "./DecayPanel";
 import { EclipseSeasonPanel } from "./EclipseSeasonPanel";
+import { OrbitViewer } from "./orbit-viewer/OrbitViewer";
 
 /**
- * 前提条件 / 軌道: 概要のタブ（軌道の設定と、軌道の話題の解析）と、ビューワーのタブ（ミッションのビュー用。今は空）。
+ * 前提条件 / 軌道: 概要のタブ（軌道の設定と、軌道の話題の解析）と、ビューワーのタブ（ミッションの軌道の 3D・地上軌跡。`orbit-viewer/`）。
  * 地上局と地上局ごとの可視は地上局のページ（`GroundPage`）。
  */
 export function OrbitPage() {
@@ -35,7 +35,7 @@ export function OrbitPage() {
       />
       <PageBody>
         {viewer ? (
-          <Empty>{m.viewerEmpty}</Empty>
+          <OrbitViewer />
         ) : (
           <>
             <QueryState

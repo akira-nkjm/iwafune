@@ -25,10 +25,13 @@ describe("軌道のページのタブ", () => {
     expect(html).toContain(m.orbitTabs.overview);
     expect(html).toContain(m.orbitTabs.viewer);
     expect(html).toContain('href="/conditions/orbit/viewer"');
-    expect(html).not.toContain(m.viewerEmpty);
+    // 概要のタブにはビューワーの中身は出ない
+    expect(html).not.toContain(m.viewer.phases);
   });
 
-  it("ビューワーのタブは、ミッションのビューが入る旨の空の表示", () => {
-    expect(render("/conditions/orbit/viewer")).toContain(m.viewerEmpty);
+  it("ビューワーのタブは、軌道のビューを読む間の読み込み表示を出し、概要の設定は出さない", () => {
+    const html = render("/conditions/orbit/viewer");
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain(m.visibilityOnGround);
   });
 });
