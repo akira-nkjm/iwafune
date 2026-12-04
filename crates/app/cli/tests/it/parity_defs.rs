@@ -82,7 +82,7 @@ fn definition_edits_match_cli() {
                 "--units",
                 "A*m^2,mA*m^2",
             ],
-            json!([{ "op": "update_attribute", "def": { "id": "max_dipole2", "label": "Max dipole 3",
+            json!([{ "op": "replace_attribute", "def": { "id": "max_dipole2", "label": "Max dipole 3",
                 "type": "scalar", "dimension": "MagneticDipoleMoment", "units": ["A*m^2", "mA*m^2"] } }]),
         ),
         (
@@ -97,16 +97,16 @@ fn definition_edits_match_cli() {
                 "--required",
                 "mass,power",
             ],
-            json!([{ "op": "update_kind", "def": { "id": "wire2", "label": "Wire 3",
+            json!([{ "op": "replace_kind", "def": { "id": "wire2", "label": "Wire 3",
                 "states": ["off", "on"], "required": ["mass", "power"] } }]),
         ),
         (
             vec!["kind", "rm", "wire2"],
-            json!([{ "op": "delete_kind", "id": "wire2" }]),
+            json!([{ "op": "remove_kind", "id": "wire2" }]),
         ),
         (
             vec!["attr", "rm", "max_dipole2"],
-            json!([{ "op": "delete_attribute", "id": "max_dipole2" }]),
+            json!([{ "op": "remove_attribute", "id": "max_dipole2" }]),
         ),
     ];
     for (cli, ops) in steps {
@@ -185,7 +185,7 @@ fn refused_delete_changes_nothing() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot be deleted"));
     let ws = fune_service::Workspace::open(&http_root).unwrap();
     let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
-    let body = json!({ "ops": [{ "op": "delete_kind", "id": "wire" }] }).to_string();
+    let body = json!({ "ops": [{ "op": "remove_kind", "id": "wire" }] }).to_string();
     let req = Request::post("/api/v1/ops")
         .header("content-type", "application/json")
         .body(Body::from(body))

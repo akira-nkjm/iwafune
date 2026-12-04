@@ -137,18 +137,20 @@ pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(
         Op::RenameCatalogItem { from, to } => catalog::rename(edits, design, from, to),
         Op::MoveCatalogItem { item, dir } => catalog::mv(edits, design, item, dir),
         // ---- カタログの出所
-        Op::AddCatalogSource { name, git, rev } => {
+        Op::CreateCatalogSource { name, git, rev } => {
             catalog_source::add(edits, design, name, git, rev.as_deref())
         }
-        Op::AddLocalCatalog { name, path } => catalog_source::add_local(edits, design, name, path),
+        Op::CreateLocalCatalog { name, path } => {
+            catalog_source::add_local(edits, design, name, path)
+        }
         Op::RemoveCatalogSource { name } => catalog_source::remove(edits, design, name),
         // ---- 定義
         Op::CreateAttribute { def } => defs::create_attribute(edits, design, def),
         Op::CreateKind { def } => defs::create_kind(edits, design, def),
-        Op::UpdateAttribute { def } => defs::update_attribute(edits, design, def),
-        Op::UpdateKind { def } => defs::update_kind(edits, design, def),
-        Op::DeleteAttribute { id } => defs::delete_attribute(edits, design, id),
-        Op::DeleteKind { id } => defs::delete_kind(edits, design, id),
+        Op::ReplaceAttribute { def } => defs::update_attribute(edits, design, def),
+        Op::ReplaceKind { def } => defs::update_kind(edits, design, def),
+        Op::RemoveAttribute { id } => defs::delete_attribute(edits, design, id),
+        Op::RemoveKind { id } => defs::delete_kind(edits, design, id),
         Op::RenameAttribute { id, to } => defs::rename_attribute(edits, design, id, to),
         Op::RenameKind { id, to } => defs::rename_kind(edits, design, id, to),
         // ---- モード・並び・モード表
@@ -206,7 +208,7 @@ pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(
         } => acknowledged::unacknowledge(edits, *finding, first, second, configuration.as_deref()),
         // ---- ネット
         Op::CreateNet { net } => nets::create(edits, design, net),
-        Op::UpdateNet { net } => nets::update(edits, design, net),
+        Op::ReplaceNet { net } => nets::update(edits, design, net),
         Op::SetNetField { net, field } => nets::set_field(edits, design, net, field),
         Op::RemoveNet { id } => nets::remove(edits, design, id),
         // ---- 解析ケース・出典・ハーネス・マヌーバ

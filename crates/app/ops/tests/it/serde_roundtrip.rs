@@ -40,14 +40,14 @@ fn name(op: &Op) -> &'static str {
         Op::RemoveCatalogItem { .. } => "RemoveCatalogItem",
         Op::RenameCatalogItem { .. } => "RenameCatalogItem",
         Op::MoveCatalogItem { .. } => "MoveCatalogItem",
-        Op::AddCatalogSource { .. } => "AddCatalogSource",
+        Op::CreateCatalogSource { .. } => "CreateCatalogSource",
         Op::RemoveCatalogSource { .. } => "RemoveCatalogSource",
         Op::CreateAttribute { .. } => "CreateAttribute",
         Op::CreateKind { .. } => "CreateKind",
-        Op::UpdateAttribute { .. } => "UpdateAttribute",
-        Op::UpdateKind { .. } => "UpdateKind",
-        Op::DeleteAttribute { .. } => "DeleteAttribute",
-        Op::DeleteKind { .. } => "DeleteKind",
+        Op::ReplaceAttribute { .. } => "ReplaceAttribute",
+        Op::ReplaceKind { .. } => "ReplaceKind",
+        Op::RemoveAttribute { .. } => "RemoveAttribute",
+        Op::RemoveKind { .. } => "RemoveKind",
         Op::RenameAttribute { .. } => "RenameAttribute",
         Op::RenameKind { .. } => "RenameKind",
         Op::CreateMode { .. } => "CreateMode",
@@ -62,7 +62,7 @@ fn name(op: &Op) -> &'static str {
         Op::Unacknowledge { .. } => "Unacknowledge",
         Op::SetModeStates { .. } => "SetModeStates",
         Op::CreateNet { .. } => "CreateNet",
-        Op::UpdateNet { .. } => "UpdateNet",
+        Op::ReplaceNet { .. } => "ReplaceNet",
         Op::SetNetField { .. } => "SetNetField",
         Op::RemoveNet { .. } => "RemoveNet",
         Op::SetCase { .. } => "SetCase",
@@ -103,7 +103,7 @@ fn name(op: &Op) -> &'static str {
         Op::RemoveCommLink { .. } => "RemoveCommLink",
         Op::RenameCommLink { .. } => "RenameCommLink",
         Op::SetProjectField { .. } => "SetProjectField",
-        Op::AddLocalCatalog { .. } => "AddLocalCatalog",
+        Op::CreateLocalCatalog { .. } => "CreateLocalCatalog",
         Op::CreateRequirement { .. } => "CreateRequirement",
         Op::SetRequirement { .. } => "SetRequirement",
         Op::RemoveRequirement { .. } => "RemoveRequirement",
@@ -349,13 +349,13 @@ fn other_ops() -> Vec<Op> {
     };
     vec![
         Op::CreateAttribute { def: attr.clone() },
-        Op::UpdateAttribute { def: attr },
-        Op::DeleteAttribute {
+        Op::ReplaceAttribute { def: attr },
+        Op::RemoveAttribute {
             id: "max_torque_2".into(),
         },
         Op::CreateKind { def: kind.clone() },
-        Op::UpdateKind { def: kind },
-        Op::DeleteKind {
+        Op::ReplaceKind { def: kind },
+        Op::RemoveKind {
             id: "film_heater".into(),
         },
         Op::RenameAttribute {
@@ -435,7 +435,7 @@ fn other_ops() -> Vec<Op> {
             }],
         },
         Op::CreateNet { net: net() },
-        Op::UpdateNet { net: net() },
+        Op::ReplaceNet { net: net() },
         Op::SetNetField {
             net: "P5V".into(),
             field: NetField::Rail(Some(Quantity::new(5.1, "V"))),
@@ -579,7 +579,7 @@ fn other_ops() -> Vec<Op> {
         Op::SetProjectField {
             field: fune_model::design::ProjectField::Label(None),
         },
-        Op::AddLocalCatalog {
+        Op::CreateLocalCatalog {
             name: "vendor".into(),
             path: "vendor_parts".into(),
         },

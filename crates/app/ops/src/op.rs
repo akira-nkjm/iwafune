@@ -194,7 +194,8 @@ pub enum Op {
     // ---- カタログの出所（fune.toml の `[[catalog]]`）
     /// 共有カタログ（`[[catalog]] name = … git = … rev = …`）を足す。取得はしない（`fune catalog fetch`）。
     /// 名前は ID の規則に従い、既にあるカタログ（`path` のものも）と重ならないこと。`git` は空にできない。
-    AddCatalogSource {
+    #[serde(alias = "add_catalog_source")]
+    CreateCatalogSource {
         name: String,
         git: String,
         #[serde(default)]
@@ -215,19 +216,23 @@ pub enum Op {
         def: KindDef,
     },
     /// プロジェクト独自の属性定義を丸ごと置き換える（`def.id` が対象。組み込みは不可）。既存の値が合わなくなる編集は検査で拒む。
-    UpdateAttribute {
+    #[serde(alias = "update_attribute")]
+    ReplaceAttribute {
         def: AttributeDef,
     },
     /// プロジェクト独自の種別定義を丸ごと置き換える（`def.id` が対象。組み込みは不可）。
-    UpdateKind {
+    #[serde(alias = "update_kind")]
+    ReplaceKind {
         def: KindDef,
     },
     /// プロジェクト独自の属性定義を消す（種別が挙げているか、部品・カタログ品が値を書いていれば拒む。組み込みは不可）。
-    DeleteAttribute {
+    #[serde(alias = "delete_attribute")]
+    RemoveAttribute {
         id: String,
     },
     /// プロジェクト独自の種別定義を消す（部品・カタログ品が使っているか、ほかの種別が継承していれば拒む。組み込みは不可）。
-    DeleteKind {
+    #[serde(alias = "delete_kind")]
+    RemoveKind {
         id: String,
     },
     /// プロジェクト独自の属性定義の名前を変える（種別の `required` / `optional`・部品とカタログ品の属性の値のキーも書き換える）。
@@ -327,10 +332,11 @@ pub enum Op {
         net: Net,
     },
     /// ネットの性質を丸ごと置き換える（`net.id` が対象）。
-    UpdateNet {
+    #[serde(alias = "update_net")]
+    ReplaceNet {
         net: Net,
     },
-    /// ネットのフィールドを 1 つ書く（ほかの行は触らない）。`UpdateNet` は丸ごとの置き換え。
+    /// ネットのフィールドを 1 つ書く（ほかの行は触らない）。`ReplaceNet` は丸ごとの置き換え。
     SetNetField {
         net: String,
         field: NetField,
@@ -570,7 +576,8 @@ pub enum Op {
     },
     /// このプロジェクトの中のカタログ（`[[catalog]] name = … path = …`）を足す。置き場所は `path`（プロジェクトの中の相対パス）。
     /// 名前は ID の規則に従い、既にあるカタログと重ならないこと。ディレクトリは作らない（品を足すとき作られる）。
-    AddLocalCatalog {
+    #[serde(alias = "add_local_catalog")]
+    CreateLocalCatalog {
         name: String,
         path: String,
     },

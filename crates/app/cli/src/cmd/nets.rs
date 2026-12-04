@@ -1,6 +1,6 @@
 //! `fune net add|set|unset|replace|rm|connect|disconnect` の引数 → Op。綴りは `fune_ops::to_cli` と対になる。
 //! `set` は指定した旗ごとに `SetNetField` を 1 つ（`unset` とともに、読み方は GUI と同じ `fune_service::edit::net_set_ops`・
-//! `net_unset_op`）、`replace` は丸ごとの `UpdateNet`。
+//! `net_unset_op`）、`replace` は丸ごとの `ReplaceNet`。
 
 use crate::args::{EditOpts, NetArgs, NetCmd, NetSetArgs};
 use fune_service::dto::{Net, NetSetText, NetUnsetText, Op, PortRef};
@@ -13,7 +13,7 @@ pub type BuiltMany<'a> = anyhow::Result<Option<(Vec<Op>, &'a EditOpts)>>;
 pub fn net(c: &NetCmd) -> BuiltMany<'_> {
     Ok(Some(match c {
         NetCmd::Add(a) => (vec![Op::CreateNet { net: net_of(a)? }], &a.edit),
-        NetCmd::Replace(a) => (vec![Op::UpdateNet { net: net_of(a)? }], &a.edit),
+        NetCmd::Replace(a) => (vec![Op::ReplaceNet { net: net_of(a)? }], &a.edit),
         NetCmd::Set(a) => (edit::net_set_ops(&set_text(a))?, &a.edit),
         NetCmd::Unset { id, field, edit } => (
             vec![edit::net_unset_op(&NetUnsetText {

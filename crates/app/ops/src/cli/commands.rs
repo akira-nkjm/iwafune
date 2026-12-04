@@ -136,11 +136,11 @@ fn place(
 pub(super) fn other_op(op: &Op) -> Vec<String> {
     match op {
         Op::CreateAttribute { def } => vec![super::defs::attr_cmd("add", def)],
-        Op::UpdateAttribute { def } => vec![super::defs::attr_cmd("replace", def)],
-        Op::DeleteAttribute { id } => vec![Cmd::new(&["fune", "attr", "rm", id]).done()],
+        Op::ReplaceAttribute { def } => vec![super::defs::attr_cmd("replace", def)],
+        Op::RemoveAttribute { id } => vec![Cmd::new(&["fune", "attr", "rm", id]).done()],
         Op::CreateKind { def } => vec![super::defs::kind_cmd("add", def)],
-        Op::UpdateKind { def } => vec![super::defs::kind_cmd("replace", def)],
-        Op::DeleteKind { id } => vec![Cmd::new(&["fune", "kind", "rm", id]).done()],
+        Op::ReplaceKind { def } => vec![super::defs::kind_cmd("replace", def)],
+        Op::RemoveKind { id } => vec![Cmd::new(&["fune", "kind", "rm", id]).done()],
         Op::CreateMode {
             id,
             label,
@@ -253,7 +253,7 @@ pub(super) fn other_op(op: &Op) -> Vec<String> {
         ],
         Op::SetModeStates { cells } => cells.iter().map(mode_cell).collect(),
         Op::CreateNet { net } => vec![net_cmd("add", net)],
-        Op::UpdateNet { net } => vec![net_cmd("replace", net)],
+        Op::ReplaceNet { net } => vec![net_cmd("replace", net)],
         Op::SetNetField { net, field } => vec![net_field_cmd(net, field)],
         Op::RemoveNet { id } => vec![Cmd::new(&["fune", "net", "rm", id]).done()],
         Op::SetViewEdge { view, key, edge } => {

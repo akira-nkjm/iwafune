@@ -1,4 +1,4 @@
-//! `fune.toml` の `[project]` の Op（`SetProjectField`）と、このプロジェクトの中のカタログ（`AddLocalCatalog`）。
+//! `fune.toml` の `[project]` の Op（`SetProjectField`）と、このプロジェクトの中のカタログ（`CreateLocalCatalog`）。
 //! fixtures/demo-6u に対して計画を立てる。
 
 use fune_model::design::ProjectField;
@@ -95,7 +95,7 @@ fn set_refuses_empty_and_multi_line_text() {
 }
 
 fn add_local(name: &str, path: &str) -> Op {
-    Op::AddLocalCatalog {
+    Op::CreateLocalCatalog {
         name: name.into(),
         path: path.into(),
     }
