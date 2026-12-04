@@ -546,7 +546,7 @@ requirement.source_missing
 
 The warning at the end asks for `--source <ID>`. Further options: `--statement-en`, `--label`, `--tolerance`, `--min`/`--max` (a range), `--all-cases true|false`, `--cases a,b`, `--input mission_duration`. `fune requirement set` replaces a whole requirement. `fune requirement rm` removes one.
 
-**The compliance table** collects the verdicts. It exits with 1 on a violation:
+**The compliance table** collects the verdicts. It exits with code 1 on a violation. Budget cases that would otherwise pass are not verified when parts are uncounted in the evaluated budget (for power, in its mode), propulsion inputs are missing, or the propellant analysis fails. The table gives the reason.
 
 ```console
 $ fune requirement compliance
@@ -772,6 +772,8 @@ Use --json for the full result
 The exit code is 1 if an input is missing, the run fails or a check is a violation. When an input is missing, the command lists each one with the reason and the `fune set` command that fixes it ([tutorial, step 11](first-satellite.md#11-run-an-analysis-and-fix-the-missing-inputs)).
 
 **Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
+
+An invalid or dimensionally incompatible allocation unit is an input error (exit code 2). The mass budget exits with code 1 if propulsion inputs are missing or the propellant analysis fails, in both table and JSON output.
 
 ```console
 $ fune budget power

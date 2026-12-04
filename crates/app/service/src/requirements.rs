@@ -18,6 +18,7 @@
 
 use crate::analysis::run_cached;
 use crate::budget::budget_cached;
+use crate::budget::failure::propellant_gap;
 use crate::dto::{
     AnalysisRunResult, AnalysisRunStatus, BudgetKind, BudgetPropellant, BudgetView, CheckView,
     ComplianceCase, ComplianceReport, ComplianceRow, ComplianceSummary, DecisiveCheck,
@@ -252,7 +253,13 @@ fn judge_budget(
         return unverified(case, NotVerifiedReason::MissingInputs, detail);
     }
     let candidates = budget_judgements(b);
-    let Some(verdict) = Verdict::worst(candidates.iter().map(|c| c.0)) else {
+    let verdict = Verdict::worst(candidates.iter().map(|c| c.0));
+    if verdict != Some(Verdict::Violation)
+        && let Some((reason, detail)) = budget_gap(b)
+    {
+        return unverified(case, reason, Some(detail));
+    }
+    let Some(verdict) = verdict else {
         let detail = Some(format!("No requirement sets the {kind} limit"));
         return unverified(case, NotVerifiedReason::MissingInputs, detail);
     };
@@ -277,6 +284,26 @@ fn judge_budget(
         margin: decisive.and_then(|c| c.1.map(|m| m.si)),
         decisive: false,
     }
+}
+
+/// 適合の根拠が足りない理由。電力はそのケースで数えたモードの部品だけを見る。
+fn budget_gap(b: &BudgetView) -> Option<(NotVerifiedReason, String)> {
+    let parts: Vec<_> = b
+        .uncounted
+        .iter()
+        .filter(|u| u.modes.is_empty() || b.mode.as_ref().is_some_and(|m| u.modes.contains(m)))
+        .map(|u| u.part.as_str())
+        .collect();
+    let propellant = propellant_gap(b);
+    if parts.is_empty() {
+        return propellant;
+    }
+    let mut detail = format!("The budget did not count {}", parts.join(", "));
+    if let Some((_, message)) = propellant {
+        detail.push_str(". ");
+        detail.push_str(&message);
+    }
+    Some((NotVerifiedReason::MissingInputs, detail))
 }
 
 /// バジェットの乾燥の合計と推薬込みの合計の判定（推薬込みを先に並べる: 同じなら推薬込みの値を出す）。余裕はバジェット自身の余裕（上限までの量）。

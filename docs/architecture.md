@@ -246,7 +246,7 @@ Missing input is not an error, so both analyses and budgets return 200 with `mis
 `fune check` exits with 1 if there is an error (also for warnings with `--deny-warnings`).
 
 The exit code of the `fune` executable follows one convention: 0 is success; 1 is "the design or the result fails" (check errors, and for reads that judge a result: a missing input, a failed run or a violation verdict) or an internal error; 2 is invalid input or not found (an error that is not a service error, such as an unreadable file passed to `--ops`, also exits with 2); 3 is a conflict.
-Warnings never fail. The determination of "the result fails" is a service function, so that `--json` and the table agree and HTTP can show the same verdicts: `analysis::fails` (`fune analyze`: the run is not `ok`, or a check is a violation), `budget::failure::fails` (`fune budget`), `system_modes::fails` (`fune mode view`) and `requirements::fails` (`fune requirement compliance`).
+Warnings never fail. The determination of "the result fails" is a service function, so that `--json` and the table agree and HTTP can show the same verdicts: `analysis::fails` (`fune analyze`: the run is not `ok`, or a check is a violation), `budget::failure::fails` (`fune budget`, including missing or failed propellant results for mass), `system_modes::fails` (`fune mode view`) and `requirements::fails` (`fune requirement compliance`).
 
 ## 5. Server and Web app
 
@@ -386,7 +386,7 @@ Verdicts are produced by the analysis. A `Check` has a key, a label, a verdict (
 The three-level verdict on a margin is decided by `spec::margin_verdict` (the width of the warning is a named constant per analysis), and numbers inside verdict text are written with `spec::quantity_text::<dimension type>` (internally the formatting of sat-units).
 The definition of a ratio margin is only `spec::ratio_margin` (`capability / requirement − 1`).
 Aggregation and verdicts of budgets (mass, power, data volume) are done by `sat_analysis::budget::budget_rollup`.
-The service only lines up parts and analysis results as items and assigns them to the rows of the allocation in `budget/allocation.toml`. The growth margin is decided from the part's maturity and `budget/policy.toml`. The mass budget adds a policy-based harness row when there are no harness records. The data budget uses the stored volume and retention computed by `sat_analysis::cdh::data_budget`. The communication projection reads the data budget's requirement limit for the simulated backlog check.
+The service only lines up parts and analysis results as items and assigns them to the rows of the allocation in `budget/allocation.toml`. It converts written allocations with `Quantity::si_as` in the budget dimension and reports conversion errors. The growth margin is decided from the part's maturity and `budget/policy.toml`. The mass budget adds a policy-based harness row when there are no harness records. The data budget uses the stored volume and retention computed by `sat_analysis::cdh::data_budget`. The communication projection reads the data budget's requirement limit for the simulated backlog check.
 Budgets can also specify an analysis case (the `case` of `POST /budgets/{kind}`, `fune budget --case`). Power is counted with the case's mode, and data volume only with the case's mode.
 Parts that belong to no subsystem and have no explicit allocation to the part are gathered into an "Other" row (the row's `node` is null. The wording is built by the CLI and the Web).
 
