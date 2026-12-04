@@ -249,8 +249,9 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
         verdict,
         format!(
             "Solar panels move with the joint on {ids}: the incidence follows the joint angle at every sample, but {shadows}. \
-             Everything outside the power analyses (thermal, disturbance torques, cone clearance, interference, the headline mass \
-             properties) uses the written pose"
+             Everything outside the power analyses (thermal, cone clearance, interference, RCS unloading, the headline mass \
+             properties) uses the written pose, except that the attitude analyses (slew time, reaction wheel unloading frequency) \
+             take the worst case over the joint range"
         ),
     ))
 }

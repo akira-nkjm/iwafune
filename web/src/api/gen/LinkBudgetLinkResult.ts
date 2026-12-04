@@ -11,7 +11,8 @@ export type LinkBudgetLinkResult = { name: string,
  */
 station: string, direction: LinkBudgetDirection, 
 /**
- * 回線余裕を判定した距離（最大の距離。地球を回る衛星は最低仰角の斜距離、ほかの天体を回る衛星は期間中の地球からの最大距離）
+ * 回線余裕を判定した距離（最大の距離。地球を回る衛星は最低仰角の斜距離、月を回る衛星は局から見える間の局からの最大距離、
+ * ほかの天体を回る衛星は期間中の地球（地心）からの最大距離。どれかは `distance_model`）
  */
 slant_range: number, 
 /**
@@ -19,7 +20,7 @@ slant_range: number,
  */
 distance_model: LinkDistanceModel, 
 /**
- * 最小の距離（地球を回る衛星は天頂の斜距離 = 高度、ほかの天体を回る衛星は期間中の最小距離）。PFD はこの距離で求める
+ * 最小の距離（地球を回る衛星は天頂の斜距離 = 高度、ほかの天体を回る衛星は期間中の最小距離。月を回る衛星は局から見える間の最小）。PFD はこの距離で求める
  */
 range_min: number, 
 /**

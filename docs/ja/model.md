@@ -239,7 +239,7 @@ HTTP は `{ "id": "season_longest", "at": "longest", "mode": null }` を `POST /
   `state` の軌道ではepoch での状態を既存の数値伝播で 1 度伝播し、新しい初期状態にします。
 - ほかの上書きとの優先順位。`epoch` は最後に、ほかの上書きが残した軌道に適用します。ケースの `sun_distance` が先に軌道を円に置き換え、そのうえで epoch から系列が始まります。ケースの `beta` は、β が**開始時刻で**成り立つように RAAN を置き換えます（そのため、明示した `beta` は、epoch だけが与える幾何に常に優先します）。
   `beta` と `sun_distance` は `elements` 以外の軌道では引き続き適用外で、`epoch` はどの source にも適用できます。軌道を時系列ではなくケプラー要素として読む解析（`orbit.eclipse_season`、`orbit.decay`、`power.sizing` の季節）は `epoch` を読みません。`thermal.steady` の軌道平均は時系列と同じく epoch から始まります（周期軌道では全周期にわたって同じ結果、ワンオフの軌道では残りのスパンです）。
-- 最悪値の計算は `epoch` を読みません。リンクバジェットは、フェーズの軌道のスパン全体で最も遠い地球距離を保ち（`distance_model = earth_to_body`、`range_max_epoch` つき）、電力のサイジングは、ミッション期間のあいだで最も遠い太陽距離を保ちます（下記）。ケースは、時系列が何を示すかを選ぶ手段であり、最悪値のサイジングを弱める手段ではありません。
+- 最悪値の計算は `epoch` を読みません。リンクバジェットは、フェーズの軌道のスパン全体で最も遠い地球距離を保ち（`distance_model = earth_to_body` または `station_to_body`、`range_max_epoch` つき）、電力のサイジングは、ミッション期間のあいだで最も遠い太陽距離を保ちます（下記）。ケースは、時系列が何を示すかを選ぶ手段であり、最悪値のサイジングを弱める手段ではありません。
 
 `fune case from-geometry [--phase <ID>] [--prefix <name>] [--mode <mode>]`（サービスは `cases_from_geometry_ops`。HTTP は `{ "phase": "NOMINAL_OPS", "prefix": null, "mode": null }` を `POST /ops/cases_from_geometry` に送ると Op が返り、`POST /ops` で保存します）は、
 日付からのケース作成を一般化したものです。フェーズの区間を `orbit.geometry` から読み（どの source でも 1 つの幾何で、区間のスパンは上のとおり）、`epoch` が次の日になる 3 つのケースを書きます。
@@ -1169,14 +1169,17 @@ band      = "s_band"
 リンクに使う距離は`conditions.orbit` の中心天体（`central`）によって変わります。結果は、使ったモデルを示します（`distance_model`）。
 
 - `earth_orbit`（地球）: 局から機体までのスラントレンジ。リンクマージンは最長の距離（局の `min_elevation`）で判定し、最短の距離（天頂。高度に等しい）は `range_min` として報告します。
-- `earth_to_body`（月、惑星、太陽）: 地球から機体までの距離 `|r_body(t) − r_earth(t) + r_spacecraft(t)|` で、天体の位置は暦から（`sat_astro::ephem`）、機体の位置はその天体のまわりの軌道から取ります。
+- `station_to_body`（月）: 局から機体までの距離で、`comm.visibility` と同じ幾何（自転する地球上の局、月の暦と月まわりの軌道から求めた機体の地心位置）から求めます。
+  数えるのは機体が見えているサンプルだけです。仰角が局の `min_elevation` 以上で、見通しが月を通らないこと（パスと同じ水準）です。マージンはその距離の最大で判定し、`range_min` は最小、両方の epoch も報告します。期間と刻みは下の `earth_to_body` と同じで、始まりは軌道の元期です。
+  期間中に一度も機体が見えない局にはこの距離がなく、その局のリンクは `earth_to_body` に戻ります（`distance_model` の欄が示します）。このモデルは局の位置が要るので、射影は、ほかの天体のまわりの軌道のときだけ渡します。
+- `earth_to_body`（惑星、太陽、高度の無い軌道、局が機体を見ないときの月）: 地球から機体までの距離 `|r_body(t) − r_earth(t) + r_spacecraft(t)|` で、天体の位置は暦から（`sat_astro::ephem`）、機体の位置はその天体のまわりの軌道から取ります。
   ミッション期間（`input = "mission_duration"` の要求。無ければ 1 年。惑星の会合周期はそれより長いことがあるので、火星以遠では期間を書いてください）、またはケースのフェーズで有効な軌道のワンオフの軌道（`transfer`、`state`）のスパン全体にわたって評価します。
   解析ケースの `epoch` はこれを変えません。距離はスパン全体にわたる最悪ケースです。極値は通常の刻み（`max(30 s, span / 200)`）でのサンプルの極値なので、太陽中心の巡航では、マージンは真の最大より最大で相対 2·10⁻⁴ 程度近い距離で評価されます（`orbit.geometry` は絞り込んだ極値を報告します）。
   状態ベクトルで与えた軌道には高度が無いので、ほかの天体のまわりのリンクには高度は要りません（`LinkBudgetLink.altitude` は任意です。高度の無い地球軌道のリンクは入力エラー）。以前は、そのような設計は「No links」を報告していました。
-  マージンは**最大**距離（`slant_range`）で判定します。`range_min`、`range_min_epoch`、`range_max_epoch` が、最小と極値の epoch を報告します。近似: 距離は局ではなく地球の中心まで測ります（最大で地球の半径までの誤差。月で約 1.7 %、火星以遠で 0.01 % 以下。仰角は、下記のとおり、実際の局の位置を使います）。
+  マージンは**最大**距離（`slant_range`）で判定します。`range_min`、`range_min_epoch`、`range_max_epoch` が、最小と極値の epoch を報告します。近似: この距離は局ではなく地球の中心まで測ります（最大で地球の半径までの誤差。火星以遠で 0.01 % 以下。月では上の `station_to_body` が置き換えます。差は距離の最大 1.7 %、自由空間損失で 0.15 dB でした）。
 - `light_time` は、最大距離での片道の光行時間です。大気と雨の損失は、従来どおり、リンクの `atmospheric_loss` です。
 
-**深宇宙リンク。** `earth_to_body` では、結果が距離の範囲のもう一方の端も示し、最悪と最良のケースの両方が見えるようにします
+**深宇宙リンク。** `station_to_body` と `earth_to_body` では、結果が距離の範囲のもう一方の端も示し、最悪と最良のケースの両方が見えるようにします
 （キーは `earth_orbit` のリンクには現れず、その出力は変わりません）。すべてが 1 つのリンク方程式を使い、変わるのは距離だけです。
 
 - `margin_db_at_range_min` は、**最小**距離（最良のケース）でのリンクマージンです（判定は、最大距離での `margin_db` に留まります）。`margin_db` より `20·log10(range_max / range_min)` だけ高くなります。
@@ -1646,7 +1649,7 @@ parts/
   機体座標での配置（`--body-pos`、`POST /parts/{id}/place_body`、3D のドラッグ）は、ルートでは同じ逆変換を通ります（取付の座標系が機体座標そのものなので、要求された姿勢はルートの `[pose]` としてそのまま書かれます）。
   「動作の変更」: ルートの `[pose]` は以前は無視されていました。書かれている設計は、今はそれが適用されます（数値が変わります）。ルートに `[pose]` が無い設計は、ファイルも数値もバイト単位で同一です。
 - 取付の許容荷重は、取り付ける部品の `[mount.load]` に書きます。`fastener_count` は正の整数です。`allowable_shear` と `allowable_tension`、`ultimate_shear` と `ultimate_tension` は締結具あたりの許容力です。`allowable_moment` と `ultimate_moment` は接続全体の許容曲げモーメントです。各許容値は、単位の付いた正の量です。`allowable_*` は降伏、`ultimate_*` は終局の許容値です。 取付先と取付点を維持した姿勢編集では設定を引き継ぎます。取付先または取付点を変更した場合は新しい接続の許容値を設定します。
-- 部品の関節（`[joint]`、§7.12）。部品は任意で 1 軸の関節を 1 つ持てます。軸まわりの回転で、角度は則（太陽を追う、または固定角）が各時刻に与え、有効な姿勢（書かれた `[pose]` か形態の姿勢）の上に重なります。角度を使うのは電源の解析（太陽電池の入射）で、質量特性は可動範囲にわたる範囲を報告し、ほかは書かれた姿勢のままです。
+- 部品の関節（`[joint]`、§7.12）。部品は任意で 1 軸の関節を 1 つ持てます。軸まわりの回転で、角度は則（太陽を追う、または固定角）が各時刻に与え、有効な姿勢（書かれた `[pose]` か形態の姿勢）の上に重なります。角度を使うのは電源の解析（太陽電池の入射）で、質量特性は可動範囲にわたる範囲を報告し、姿勢系の解析（姿勢変更の時間、RW アンロードの頻度）はそこから最悪値を取り、ほかは書かれた姿勢のままです。
 ```
 my-sat-design/
 ├── parts/      the parts themselves          ports point to nets
@@ -2256,8 +2259,8 @@ range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits
 - 角度の決め方。関節の角度 θ は `axis`（部品の座標系の方向で、長さは問いません）まわりの右手系の回転です。θ = 0 は有効な姿勢、つまり書かれた `[pose]` か、形態がそれに替えた姿勢です（形態は関節を変えません。関節は有効な姿勢の上で回ります）。部品に取り付けた子は取付の連鎖でついてくるので、デモのパドルのセル（`SAP_PY` に取り付けた別の部品）はパドルとともに回ります。
 - `sun_tracking`。θ(t) は `R(axis, θ)·track` を機体座標の太陽方向 `s(t)` に最も近づける角度です。軸の単位ベクトルを `a` として、2 つを軸に垂直な面へ射影し（`t⊥ = t − (t·a)a`、`s⊥ = s − (s·a)a`）、`θ = atan2( a·(t⊥ × s⊥), t⊥·s⊥ )` を取ります。残るのは太陽の軸方向の成分で、法線が `track` の面の入射角は、太陽の回転面からの外れになります。太陽が軸の方向にあるとき（射影が単位ベクトルの 1e-9 より短いとき）は角度が決まらないので、1 つ前のサンプルの角度を保ちます（最初のサンプルは 0 を範囲に収めた角度）。`range` があれば、`[min, max]` の中で理想の角度に最も近い角度にします。近さは折り返して測り（1 周ぶん違う同じ向きの角度は受け入れ、なければ近いほうの端、同じ近さなら `min`）ます。蝕の間も幾何のとおりに追います。
 - `fixed`。θ = `angle`（既定は 0）です。
-- 検査（`fune check`）。`joint.axis_zero`（零の軸）、`joint.track_missing`（`track` の無い `sun_tracking`）、`joint.track_zero`、`joint.track_parallel`（`track` が軸と平行。軸のまわりに回しても動かせません）、`joint.direction`（単位や座標系を書いた軸・`track`）、`joint.range`（`min >= max`）、`joint.angle_range`（範囲の外の固定角）、`joint.unused`（警告。`fixed` の `track`、`sun_tracking` の `angle`）、`unit.dimension` / `unit.parse`（角度と範囲は角度の単位）。知らないキーは読み込みの誤りです。関節を持つ部品には**情報 `joint.scope`** も出ます。関節を使うのは電源の解析だけです（下）。
-- 今、使うもの。電源の解析です。`power.solar_sunlit`・`power.orbit_generation`・`power.energy_balance`・`power.sizing`・`power.thrust_balance` で、太陽電池の面の法線は各サンプルで `R(axis, θ(t))·normal` になります（`docs/ja/analyses/power.md`）。**質量特性**（`structure.mass_properties`、`propulsion.mass_properties`）は結果を書かれた姿勢のままにして、質量が載った関節ごとに、関節の可動範囲（`range`。なければ全周。`fixed` は走査しません）にわたる重心と主慣性モーメントの範囲を足します。部品とその上に取り付いたものすべてを、部品の原点を通る軸まわりに回します（`docs/ja/analyses/structure.md`）。**ほかはすべて書かれた姿勢のまま**です。部品どうしの影、熱、姿勢系の解析が読む慣性と重心、擾乱トルク、コーン検査、干渉、3D ビューが当てはまります。電源の結果は検査 `joint_pose` でそのことを伝えます。`[joint]` の無い設計はファイルも数値も変わりません。
+- 検査（`fune check`）。`joint.axis_zero`（零の軸）、`joint.track_missing`（`track` の無い `sun_tracking`）、`joint.track_zero`、`joint.track_parallel`（`track` が軸と平行。軸のまわりに回しても動かせません）、`joint.direction`（単位や座標系を書いた軸・`track`）、`joint.range`（`min >= max`）、`joint.angle_range`（範囲の外の固定角）、`joint.unused`（警告。`fixed` の `track`、`sun_tracking` の `angle`）、`unit.dimension` / `unit.parse`（角度と範囲は角度の単位）。知らないキーは読み込みの誤りです。関節を持つ部品には**情報 `joint.scope`** も出ます。どの解析が関節を使うかを伝えます（下）。
+- 今、使うもの。電源の解析です。`power.solar_sunlit`・`power.orbit_generation`・`power.energy_balance`・`power.sizing`・`power.thrust_balance` で、太陽電池の面の法線は各サンプルで `R(axis, θ(t))·normal` になります（`docs/ja/analyses/power.md`）。**質量特性**（`structure.mass_properties`、`propulsion.mass_properties`）は結果を書かれた姿勢のままにして、質量が載った関節ごとに、関節の可動範囲（`range`。なければ全周。`fixed` は走査しません）にわたる重心と主慣性モーメントの範囲を足します。部品とその上に取り付いたものすべてを、部品の原点を通る軸まわりに回します（`docs/ja/analyses/structure.md`）。**姿勢系の解析はその範囲から最悪値を取ります**（`aocs.slew_time` は機体の各軸まわりの慣性モーメントの最大、重力傾斜トルクは主慣性モーメントの差が最大の姿勢のテンソル、空力・太陽光圧・推力誤差の腕はトルクが最大になる範囲の重心）。使った関節・角度・値は情報の判定で示し、関節ごとの範囲は独立に使います（`docs/ja/analyses/aocs.md`）。**ほかはすべて書かれた姿勢のまま**です。部品どうしの影、熱、RCS のアンロード、コーン検査、干渉、3D ビューが当てはまります。電源の結果は検査 `joint_pose` でそのことを伝えます。`[joint]` の無い設計はファイルも数値も変わりません。
 - 連鎖に関節が複数あるとき。太陽電池の部品は、自分自身か、取付の連鎖の祖先で見つけた関節を使います。1 つの面の連鎖に関節が 2 つ以上あるときは、この段階では計算しません。電源の射影が、面と関節を挙げた不足の入力を報告し、どれか 1 つを黙って使うことはありません。
 - 解決。`ResolvedPart.joint` が部品自身の関節を SI で持ちます（`axis` と `track` は書かれたまま、角度と範囲は rad）。射影は軸と `track` を、有効な形態の機体座標に直します（`fune_projection::pose::to_body`。ほかの方向と同じ）。
 - 読み書き。`fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` が関節を丸ごと置き換え、`fune part joint <PART> --rm` が外します。範囲は範囲の値と同じ書き方（`min .. max 単位`）です。Op は `SetJoint`（`POST /ops`）で、同じ打った文字列は `POST /ops/from_command`（`part_joint`）でも送れ、どちらも同じファイルになります。GUI のコンポーネントのページには「関節」のセクションがあり、足す・編集・外すで、この文字列をそのまま送ります。`fune part show` と `PartRow.joint` が関節を表示します。取り消しとやり直しはほかの編集と同じです。表は `[pose]` の次、`[mount_points.*]` の前に書き、`fune fmt` はこの形を保ちます。

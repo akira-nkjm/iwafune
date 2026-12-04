@@ -7,6 +7,7 @@ use crate::spec::quantity_text;
 use crate::spec::{
     Channel, ChannelKind, Check, Series, Verdict, ratio_margin, ratio_margin_verdict,
 };
+use crate::structure::mass_properties::attitude::disturbance_checks;
 use sat_astro::math::Vec3;
 use sat_units::typed::{AngularMomentum, Fraction, Time, TorqueKind};
 
@@ -96,5 +97,8 @@ pub(super) fn verdicts(input: &RwUnloadingInput, o: &RwUnloadingOutput) -> Vec<C
             .spacecraft
             .environment_check(input.timeline.orbit().central()),
     );
+    if let Some(e) = &input.spacecraft.joint_envelope {
+        checks.extend(disturbance_checks(&e.notes));
+    }
     checks
 }

@@ -240,7 +240,7 @@ P_i=S\,A_i\,\eta_i\,k_i\,\ell_i\,\eta_\mathrm{bus}\;\max\left(0,\cos\theta_i\rig
 
 No criterion is applied. A zero panel normal, a duplicated panel ID, an efficiency or factor outside 0 to 1, or a negative area is an input error, and so is a joint with a zero axis, a zero or missing `track`, a range with `min >= max`, or a fixed angle outside the range.
 
-When a panel has a joint, `checks` carries `joint_pose`: the incidence follows the joint, but shadows between parts are computed for the written pose (verdict `warning` when shadowing is applied, otherwise `ok`), and everything outside the power analyses uses the written pose. `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` carry the same check.
+When a panel has a joint, `checks` carries `joint_pose`: the incidence follows the joint, but shadows between parts are computed for the written pose (verdict `warning` when shadowing is applied, otherwise `ok`), and everything outside the power analyses uses the written pose (the attitude analyses take the worst case over the joint range instead, see [aocs.md](aocs.md)). `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` carry the same check.
 
 ### Worked example
 
@@ -260,7 +260,7 @@ The demo case `NOMINAL` points +X at the Sun. The orbit epoch is 2027-04-01 ($d=
 - Shading scales the power linearly with the lit area. There are no partial-cell effects, bypass diodes, mismatch, reflected light or temperature dependence.
 - The Sun is a point, so part shadows have no penumbra.
 - A nearly grazing Sun is sensitive to the 0.999 face match and the $10^{-4}$ m tolerance.
-- **Joints.** Only one joint per solar surface (two joints on one chain are a missing input). Shadows between parts are computed for the written pose, not for the moved panel, and the lit fraction of a jointed panel is the fraction of its written face. Thermal, disturbance torques, cone clearance and interference also keep the written pose (the mass properties keep it for their result and add the envelope over the joint range, see `structure.mass_properties`). The joint is ideal: no slew rate, no drive power, no stepping, and the angle is the ideal one at each sample.
+- **Joints.** Only one joint per solar surface (two joints on one chain are a missing input). Shadows between parts are computed for the written pose, not for the moved panel, and the lit fraction of a jointed panel is the fraction of its written face. Thermal, cone clearance and interference also keep the written pose (the mass properties keep it for their result and add the envelope over the joint range, see `structure.mass_properties`; the slew time and the disturbance torques of the AOCS analyses take the worst case over that range, see `docs/analyses/aocs.md`). The joint is ideal: no slew rate, no drive power, no stepping, and the angle is the ideal one at each sample.
 
 ### Verification and source
 

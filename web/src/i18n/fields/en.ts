@@ -576,6 +576,8 @@ const labels: Record<string, string> = {
   angle_step: "Angle step",
   inertia_diagonal: "Inertia diagonal",
   principal_change: "Principal moment change",
+  largest_principal_spread: "Sample with the largest principal-moment difference",
+  spread: "Principal-moment difference (largest − smallest)",
   max_angle: "Max angle",
   com_shift: "Center-of-mass shift",
   condition: "Condition",

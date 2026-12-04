@@ -3,23 +3,41 @@
 //! [`display_series`] が同じ規則で付ける（電源のモードごとのグラフ）。
 //! 表示値 = SI × `display_scale` で済むよう、一次式の単位（affine・対数でないもの）だけを選ぶ。
 
-use super::labels::channel_label;
+use super::labels::{channel_label, channel_label_about};
 use crate::dto::{DisplayChannel, DisplaySeries};
 use sat_analysis::spec::{Channel, ChannelKind, Series};
+use sat_astro::ephem::CentralBody;
 use sat_units::format::{format_quantity, si_unit_expression, unit_label};
 use sat_units::{parse_dimension, parse_unit};
 use serde_json::Value;
 
 /// 出力の JSON の中のすべての `Channel`（`key`・`kind`・`dimension`・`values` を持つ表）に表示名・表示単位・倍率を付加する。
+/// 出力の最上位の `central`（地球以外を回る軌道の解析だけが書く。無ければ地球）を中心天体として、中心天体の縁の角の名前に使う
+/// （[`central_of_output`]）。
 pub fn fix_channels(v: &mut Value) {
+    let central = central_of_output(v);
+    fix_channels_about(v, central);
+}
+
+/// 出力の中心天体（最上位の `central`。無い、または読めなければ地球）。
+pub(super) fn central_of_output(v: &Value) -> CentralBody {
+    v.get("central")
+        .and_then(|c| serde_json::from_value(c.clone()).ok())
+        .unwrap_or_default()
+}
+
+fn fix_channels_about(v: &mut Value, central: CentralBody) {
     match v {
         Value::Object(map) => {
             if is_channel(map) {
-                fix(map);
+                fix(map, central);
             }
-            map.values_mut().for_each(fix_channels);
+            map.values_mut()
+                .for_each(|x| fix_channels_about(x, central));
         }
-        Value::Array(items) => items.iter_mut().for_each(fix_channels),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|x| fix_channels_about(x, central)),
         _ => {}
     }
 }
@@ -30,13 +48,13 @@ fn is_channel(map: &serde_json::Map<String, Value>) -> bool {
         .all(|k| map.contains_key(*k))
 }
 
-fn fix(map: &mut serde_json::Map<String, Value>) {
+fn fix(map: &mut serde_json::Map<String, Value>, central: CentralBody) {
     let kind = map
         .get("kind")
         .and_then(|k| serde_json::from_value::<ChannelKind>(k.clone()).ok());
     if let Some(kind) = kind {
         let subject = map.get("subject").and_then(Value::as_str);
-        let l = channel_label(kind, subject);
+        let l = channel_label_about(kind, subject, central);
         map.insert("label".into(), Value::String(l.label));
         map.insert("label_en".into(), Value::String(l.label_en));
     }
@@ -120,6 +138,26 @@ mod tests {
         assert_eq!(c[0]["label"], "SOC");
         assert_eq!(c[1]["label"], "RW の角運動量");
         assert_eq!(c[1]["label_en"], "RW momentum");
+    }
+
+    /// 出力の `central`（地球以外を回る軌道だけが書く）で、中心天体の縁の角の名前が変わる。無ければ従来の名前。
+    #[test]
+    fn the_limb_channel_follows_the_central_body_of_the_output() {
+        let channel = |central: Option<&str>| {
+            let mut v = json!({"series": {"channels": [
+                {"key": "S:earth_limb", "kind": "earth_limb_angle", "subject": "S", "dimension": "Angle", "values": [0.1]}
+            ]}});
+            if let Some(c) = central {
+                v["central"] = json!(c);
+            }
+            fix_channels(&mut v);
+            v["series"]["channels"][0]["label_en"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(channel(None), "Angle from S to the earth limb");
+        assert_eq!(channel(Some("moon")), "Angle from S to the moon limb");
     }
 
     #[test]

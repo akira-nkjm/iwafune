@@ -69,6 +69,7 @@ fn spacecraft(inertia: Mat3) -> DisturbanceSpacecraft {
         atmosphere: Default::default(),
         density_scale: None,
         thrust: None,
+        joint_envelope: None,
     }
 }
 
@@ -395,4 +396,85 @@ fn moon_states_zero_aero_and_magnetic_torque_in_the_checks() {
     assert_eq!(c.expect("note").verdict, Verdict::Ok);
     let earth = RwUnloading::run(&about_body(sat_astro::ephem::CentralBody::Earth)).unwrap();
     assert!(earth.checks.iter().all(|c| c.key != "environment_models"));
+}
+
+/// 関節の可動範囲で重心が x に −2 mm から +5 mm まで動くとき、推力誤差は頂点の最悪値を使う。
+/// 腕 = スラスタ位置 − 重心 = (−cx, 0, −0.1)、τ = 0.01 × 腕 × (0, 0, 0.01) で τ_y = 1e-4 · cx。
+/// cx = −2 mm（書かれた姿勢）で −2e-7、cx = +5 mm で +5e-7 → 大きさが最大の 5e-7 を使う。判定文は関節と角度を言う。
+#[test]
+fn thrust_error_uses_the_worst_centre_of_mass_over_the_joint_range() {
+    use crate::aocs::disturbance::DisturbanceJointEnvelope;
+    use crate::structure::external_geometry::BodyAxis;
+    use crate::structure::mass_properties::attitude::{
+        AttitudeJointNotes, CenterOfMassRange, EnvelopeQuantity, EnvelopeUse,
+    };
+    let mut sc = spacecraft(Mat3::diagonal(Vec3::new(0.05, 0.05, 0.05)));
+    sc.thrust = Some(thrust_misaligned());
+    sc.joint_envelope = Some(DisturbanceJointEnvelope {
+        center_of_mass: CenterOfMassRange {
+            written: Vec3::new(-0.002, 0.0, 0.0),
+            min: Vec3::new(-0.002, 0.0, 0.0),
+            max: Vec3::new(0.005, 0.0, 0.0),
+        },
+        notes: AttitudeJointNotes {
+            swept_joints: 1,
+            uses: vec![EnvelopeUse {
+                joint: "drive".to_owned(),
+                quantity: EnvelopeQuantity::CentreOfMassMax,
+                axis: Some(BodyAxis::X),
+                angle: Qty::from_raw(std::f64::consts::FRAC_PI_2),
+                worst: 0.005,
+                written: -0.002,
+            }],
+        },
+    });
+    let out = RwUnloading::run(&input(sc, nadir_pointing_z())).unwrap();
+    let thrust = out.disturbances.last().unwrap();
+    assert_eq!(thrust.key, DisturbanceKind::Thrust);
+    assert!(
+        (thrust.peak.value() - 5e-7).abs() < 1e-18,
+        "{}",
+        thrust.peak.value()
+    );
+    let note = out
+        .checks
+        .iter()
+        .find(|c| c.key == "joint_envelope_arm")
+        .expect("note");
+    assert!(note.message.contains("joint `drive`"), "{}", note.message);
+    assert!(note.message.contains("90"), "{}", note.message);
+    assert!(
+        out.checks
+            .iter()
+            .any(|c| c.key == "joint_envelope_gravity_gradient")
+    );
+}
+
+/// 空力の腕: 圧力中心が書かれた重心から +z に 2 cm、関節の可動範囲で重心が z に −1 cm から +3 cm まで動くとき、
+/// 圧力中心は機体に固定なので腕は 0.02 + (0 − cz): cz = −1 cm で 3 cm（最大）、cz = +3 cm で −1 cm。
+/// 腕は z 軸の方向だけでトルクは腕の大きさに比例するので、空力トルクの最大は書かれた姿勢の 3 / 2 倍。
+#[test]
+fn aero_arm_uses_the_worst_centre_of_mass_over_the_joint_range() {
+    use crate::aocs::disturbance::DisturbanceJointEnvelope;
+    use crate::structure::mass_properties::attitude::{AttitudeJointNotes, CenterOfMassRange};
+    let base = || {
+        let mut sc = spacecraft(Mat3::diagonal(Vec3::new(0.05, 0.05, 0.05)));
+        sc.aero = Some(written(2.2, 0.03, Vec3::new(0.0, 0.0, 0.02)));
+        sc
+    };
+    let plain = RwUnloading::run(&input(base(), nadir_pointing_z())).unwrap();
+    let mut sc = base();
+    sc.joint_envelope = Some(DisturbanceJointEnvelope {
+        center_of_mass: CenterOfMassRange {
+            written: Vec3::ZERO,
+            min: Vec3::new(0.0, 0.0, -0.01),
+            max: Vec3::new(0.0, 0.0, 0.03),
+        },
+        notes: AttitudeJointNotes::default(),
+    });
+    let wide = RwUnloading::run(&input(sc, nadir_pointing_z())).unwrap();
+    let (a, b) = (&plain.disturbances[1], &wide.disturbances[1]);
+    assert_eq!(b.key, DisturbanceKind::Aero);
+    assert!((b.peak.value() / a.peak.value() - 1.5).abs() < 1e-9);
+    assert!((b.mean.value() / a.mean.value() - 1.5).abs() < 1e-9);
 }

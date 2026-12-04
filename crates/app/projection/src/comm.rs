@@ -74,12 +74,15 @@ pub fn link_budget(ctx: &Context<'_>) -> Result<LinkBudgetInput, MissingInputs> 
     // 地球から衛星までの距離を求めるための軌道と期間（ミッション期間）を渡す。
     let far = orbit.filter(sat_astro::orbit::Trajectory::ranges_from_earth);
     let duration = far.as_ref().and_then(|_| mission_duration(ctx));
+    // 局の位置は、月を回る衛星の回線が局からの距離を求めるのに使う（地球を回る軌道の入力には載せない）
+    let stations_for_range = if far.is_some() { stations } else { Vec::new() };
     m.finish(|| {
         Some(LinkBudgetInput {
             links,
             required_margin_db: None,
             orbit: far,
             duration,
+            stations: stations_for_range,
         })
     })
 }

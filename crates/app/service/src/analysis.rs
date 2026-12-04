@@ -26,6 +26,7 @@ use crate::workspace::Workspace;
 use fune_model::design::UncertaintySide;
 use fune_projection::configuration_policy::ConfigurationSource;
 use fune_projection::{Context, MissingInput, ProjectionError, project_json_with_configuration};
+use sat_astro::ephem::CentralBody;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -403,7 +404,7 @@ fn output_meta(id: &str, output: &Value) -> OutputDisplay {
     if fune_projection::visit_output(id, output, &mut c).is_err() {
         return OutputDisplay::default();
     }
-    meta_labels(c.0)
+    meta_labels(c.0, channels::central_of_output(output))
 }
 
 type OutputDisplay = (
@@ -413,11 +414,13 @@ type OutputDisplay = (
 );
 
 /// 集めた次元と列挙の値から、列挙の値の表示名を引く（`labels::value_label`）。
-fn meta_labels(meta: dims::OutputMeta) -> OutputDisplay {
+fn meta_labels(meta: dims::OutputMeta, central: CentralBody) -> OutputDisplay {
     let labels = meta
         .variants
         .iter()
-        .filter_map(|(at, (ty, value))| Some((at.clone(), labels::value_label(ty, value)?)))
+        .filter_map(|(at, (ty, value))| {
+            Some((at.clone(), labels::value_label_about(ty, value, central)?))
+        })
         .collect();
     (meta.dims, labels, meta.table_columns)
 }

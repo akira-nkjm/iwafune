@@ -56,7 +56,7 @@ For each link and ground station, how much $E_b/N_0$ margin is left at the farth
 
 This is the standard link equation (Friis, 1946). The losses are fixed values that the design supplies, and the analysis does not compute them.
 
-**Distance.** For an Earth orbit, the slant range at elevation $e$ is used. The farthest distance is at the mask elevation, and the nearest is at zenith ($d=h$). For orbits around the Moon or a planet, the Earth-centre-to-spacecraft distance is sampled over the span, and its maximum and minimum are used.
+**Distance.** For an Earth orbit, the slant range at elevation $e$ is used. The farthest distance is at the mask elevation, and the nearest is at zenith ($d=h$). For an orbit around the Moon, the station-to-spacecraft distance is sampled over the span, only at the samples where the spacecraft is visible from the station (elevation at or above the mask, and the line of sight not blocked by the Moon, as in `comm.visibility`), and its maximum and minimum are used. The span is the mission duration, one year if there is none, and the step is that of the Earth-centre distance below. A station that never sees the spacecraft in the span has no contact, so its link uses the Earth-centre distance instead (the result's `distance_model` says which). For an orbit around a planet or the Sun, and for an orbit with no altitude (state vector, libration), the Earth-centre-to-spacecraft distance is sampled over the span, and its maximum and minimum are used.
 
 ```math
 d(e)=\sqrt{(R_\mathrm{b}+h)^2-R_\mathrm{b}^2\cos^2 e}-R_\mathrm{b}\sin e,\qquad h=a-R_\mathrm{b}
@@ -95,6 +95,7 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 | Output | Unit | Meaning |
 |---|---|---|
 | `slant_range`, `range_min` | m | Farthest and nearest distance |
+| `distance_model` | — | `earth_orbit` (slant range), `station_to_body` (lunar orbit, distance from the station while visible) or `earth_to_body` (Earth centre) |
 | `eirp_dbw`, `fspl_db`, `extra_loss_db`, `g_over_t_dbk` | dBW, dB, dB, dB/K | $I$, $L_\mathrm{fs}$, $L_\mathrm{extra}$, $\Gamma$ |
 | `c_over_n0_dbhz`, `eb_n0_db`, `margin_db` | dBHz, dB, dB | $N$, $Q$, $M$ |
 | `max_data_rate`, `light_time` | bit/s, s | $R_\mathrm{max}$ and the one-way light time $d/c$ |
@@ -126,13 +127,14 @@ The demo `s_down` (S-band downlink, `TOKYO_GS`): 2 W, 6.5 dBi, 2245 MHz, 2 Mbit/
 ### Limits
 
 - The slant range uses the mean altitude and one mask angle. It ignores eccentricity and the oblateness of the Earth.
-- Away from the Earth the distance is to the centre of the Earth, not to the station. The extremes are sampled extremes.
+- Around the Moon the distance is from the station while the spacecraft is visible. It differs from the distance to the centre of the Earth by at most the Earth's radius, 6378 km out of 356 000 to 407 000 km, so by at most 20 log10(1 + 6378/356 000) = 0.15 dB in the free-space loss. Around a planet or the Sun, and for an orbit with no altitude, the distance is still to the centre of the Earth (the difference is 0.01 % or less beyond Mars). The extremes are sampled extremes: the step can miss the true maximum by a small fraction of the orbit radius (about 70 km, 0.02 % of the distance, for a 100 km lunar orbit with the one-year step).
+- The distance is taken over the whole span at the sample times where the spacecraft is visible, not over the passes of one day, so the worst case is the farthest visible moment of the span. `comm.data_throughput` still judges the closure at the Earth-centre distance.
 - Frequency is set on the transceiver.
 - Variable atmospheric and rain loss, antenna tracking, interference and the rise of noise near the Sun are outside the model.
 
 ### Verification and source
 
-`comm_link_rate.rs` checks the margin difference from the rate ratio for links sharing a transceiver. `hand_calculated_downlink` in `link_budget/tests.rs` compares a downlink with a hand calculation. The implementation is in the [link equations](../../crates/lib/analysis/src/comm/link.rs) and the [link budget](../../crates/lib/analysis/src/comm/link_budget.rs).
+`comm_link_rate.rs` checks the margin difference from the rate ratio for links sharing a transceiver. `hand_calculated_downlink` in `link_budget/tests.rs` compares a downlink with a hand calculation. `link_budget/station_range_tests.rs` checks that the distance of a lunar link equals the station-to-spacecraft distance at the epoch of its maximum (within the Earth's radius of the Earth-centre distance), that the free-space loss differs from the Earth-centre value by less than 0.17 dB, and that a station that never sees the Moon falls back. The implementation is in the [link equations](../../crates/lib/analysis/src/comm/link.rs) and the [link budget](../../crates/lib/analysis/src/comm/link_budget.rs).
 
 ## comm.visibility — Ground station visibility
 
@@ -205,12 +207,13 @@ The demo propagates the 550 km sun-synchronous orbit with a 30 s step for 86400 
 ### Limits
 
 - Refraction, terrain and horizon obstructions other than the mask are not modelled.
+- For a lunar orbiter the passes are the windows in which the Moon is above the mask (a daily window, from the Earth's rotation), cut by the gaps in which the spacecraft is behind the Moon as seen from the station. For a polar orbit whose plane contains the Earth direction, the hidden part of each revolution is $2\arcsin(R_\mathrm{M}/r)/2\pi$, 39.4 % at 100 km altitude. A station away from the Earth's centre, the Earth's rotation and the Moon's motion shift each boundary by a few degrees.
 - A short pass whose sampled levels are all below the mask and have no local maximum can be missed. The search tolerance concerns the interpolated orbit, not the propagation error.
 - The window is one day, so passes repeat only if the orbit does. A day is not necessarily representative of a ground-track repeat cycle.
 
 ### Verification and source
 
-`equatorial_passes_match_closed_form` in `ground/tests.rs` compares equatorial passes with a closed form, and `gaps_include_edges` and `combined_does_not_double_count` in `visibility.rs` check the gap rule and the merge by hand. The implementation is in [visibility](../../crates/lib/analysis/src/comm/visibility.rs), [pass aggregation](../../crates/lib/analysis/src/comm/passes.rs) and [ground geometry and search](../../crates/lib/astro/src/ground.rs).
+`equatorial_passes_match_closed_form` in `ground/tests.rs` compares equatorial passes with a closed form, `lunar_orbiter_passes_follow_the_moon_and_are_cut_behind_it` and `lunar_orbiter_is_never_seen_while_the_moon_is_below_the_horizon` check a lunar orbiter against the Moon's elevation and the hidden fraction (visible 60.5 % against the hand value 60.6 %), `station_range_is_the_distance_from_the_station_while_visible` checks the distance range against a separate count, and `gaps_include_edges` and `combined_does_not_double_count` in `visibility.rs` check the gap rule and the merge by hand. The implementation is in [visibility](../../crates/lib/analysis/src/comm/visibility.rs), [pass aggregation](../../crates/lib/analysis/src/comm/passes.rs) and [ground geometry and search](../../crates/lib/astro/src/ground.rs).
 
 ## comm.data_throughput — Downlink capacity and backlog
 

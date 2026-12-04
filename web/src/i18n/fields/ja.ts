@@ -574,6 +574,8 @@ const labels: Record<string, string> = {
   angle_step: "角度の刻み",
   inertia_diagonal: "慣性の対角成分",
   principal_change: "主慣性モーメントの変化",
+  largest_principal_spread: "主慣性モーメントの差が最大の標本",
+  spread: "主慣性モーメントの差（最大 − 最小）",
   max_angle: "最大角",
   com_shift: "重心の移動",
   condition: "条件",

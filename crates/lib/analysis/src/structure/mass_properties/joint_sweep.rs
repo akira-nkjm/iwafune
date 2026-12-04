@@ -22,7 +22,7 @@
 use super::{MassPropertiesItem, mass_properties};
 use crate::spec::{AnalysisError, Check, Verdict, quantity_text};
 use sat_astro::math::{Mat3, Quat, Vec3};
-use sat_units::typed::{Angle, Fraction, Length, Qty};
+use sat_units::typed::{Angle, Fraction, Length, MomentOfInertia, Qty};
 use serde::{Deserialize, Serialize};
 
 /// 走査の刻みの上限 [rad]（5°）。範囲をこれ以下の等間隔に割る。
@@ -77,6 +77,20 @@ pub struct MassPropertiesJointSweep {
     pub principal_moments: MassPropertiesEnvelope,
     /// 書かれた姿勢の主慣性モーメントに対する変化（最大 − 最小）の比の、3 つのうち最大
     pub principal_change: Fraction,
+    /// 主慣性モーメントの差（最大 − 最小）が最大になる標本（重力傾斜トルクは差に比例する。姿勢の解析の保守側の値）
+    pub largest_principal_spread: MassPropertiesSpread,
+}
+
+/// 主慣性モーメントの差（最大 − 最小）が最も大きい標本。書かれた姿勢（角度 0）も候補で、同じ値なら書かれた姿勢のまま。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct MassPropertiesSpread {
+    /// 最大の主慣性モーメント − 最小の主慣性モーメント
+    pub spread: Qty<MomentOfInertia>,
+    /// その標本の関節の角度 [rad]
+    pub angle: Qty<Angle>,
+    /// その標本の重心まわりの慣性テンソル（機体座標系）[kg·m²]
+    pub inertia: Mat3,
 }
 
 /// 走査の途中の最小・最大。
@@ -139,6 +153,11 @@ impl Track {
 
 fn diagonal(m: &Mat3) -> Vec3 {
     Vec3::new(m.m[0][0], m.m[1][1], m.m[2][2])
+}
+
+/// 主慣性モーメント（昇順）の最大 − 最小。
+pub fn spread(principal: Vec3) -> f64 {
+    principal.z - principal.x
 }
 
 /// 部品を、関節の軸まわりに中心を通して `angle` だけ回す（`moved_by` に `joint.id` を持つ部品だけ）。
@@ -206,11 +225,16 @@ fn sweep_one(
     let mut diag = Track::new(diagonal(&reference.inertia));
     let mut principal = Track::new(reference.principal_moments);
     let (angles, step) = grid(lo, hi, max_step);
+    let mut widest = (spread(reference.principal_moments), 0.0, reference.inertia);
     for &angle in &angles {
         let s = mass_properties(&rotated(items, joint, angle))?;
         com.update(s.center_of_mass, angle);
         diag.update(diagonal(&s.inertia), angle);
         principal.update(s.principal_moments, angle);
+        let d = spread(s.principal_moments);
+        if d > widest.0 + TIE * (d.abs() + widest.0.abs()) {
+            widest = (d, angle, s.inertia);
+        }
     }
     let (p, r) = (&principal.env, reference.principal_moments);
     let change = [
@@ -232,6 +256,11 @@ fn sweep_one(
         inertia_diagonal: diag.env,
         principal_moments: principal.env,
         principal_change: Fraction::new(change),
+        largest_principal_spread: MassPropertiesSpread {
+            spread: Qty::from_raw(widest.0),
+            angle: Qty::from_raw(widest.1),
+            inertia: widest.2,
+        },
     })
 }
 

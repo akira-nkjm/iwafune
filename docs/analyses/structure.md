@@ -91,7 +91,7 @@ over a grid of angles that includes both ends of the range, with a step no large
 | `summary` | kg, m, kg·m², 1 | Total mass, centre of mass, tensor, principal moments and axes |
 | `items` | kg, 1, kg·m² | Group mass, fraction of total and contribution about the spacecraft centre |
 | `checks` | kg or 1 | Applicable mass and position checks |
-| `joint_sweeps[]` | m, kg·m², rad, 1 | Per joint with a mass on it: the range, `samples`, `angle_step`, and the envelope (`min`, `max`, `min_angle`, `max_angle`) of `center_of_mass`, `inertia_diagonal` and `principal_moments`, and `principal_change`, the largest of (max − min) / written-pose value over the three principal moments. Absent when no part has a joint |
+| `joint_sweeps[]` | m, kg·m², rad, 1 | Per joint with a mass on it: the range, `samples`, `angle_step`, and the envelope (`min`, `max`, `min_angle`, `max_angle`) of `center_of_mass`, `inertia_diagonal` and `principal_moments`, and `principal_change`, the largest of (max − min) / written-pose value over the three principal moments, and `largest_principal_spread`, the sample with the largest difference between the largest and smallest principal moment (`spread`, its `angle` and its inertia tensor `inertia`; the written pose is a candidate). Absent when no part has a joint |
 
 ### Checks and verdicts
 
@@ -130,11 +130,11 @@ For `BUS_FRAME` the offset is $\mathbf d=(-0.001616,-0.009822,-0.003231)$ m. For
 - Box dimensions do not capture non-uniform mass distribution, internal cavities or offsets of a part's centre of mass.
 - Repeated copies at one point omit their physical spacing.
 - Products of inertia are exact for the boxes but only as good as each box's placement.
-- The envelope is for rigid parts turning about one axis through the part origin, with the step error above. Several joints are swept one at a time, not in combination. A `fixed` joint is not applied: the headline and the envelope use the written pose. The AOCS analyses (slew time, wheel sizing, gravity-gradient and thruster torques) still use the headline inertia and centre of mass, not the envelope.
+- The envelope is for rigid parts turning about one axis through the part origin, with the step error above. Several joints are swept one at a time, not in combination. A `fixed` joint is not applied: the headline and the envelope use the written pose. The AOCS analyses take their worst case from this envelope, not from the headline (see [aocs.md](aocs.md)).
 
 ### Verification and source
 
-`mass_properties.rs` tests a single box, two point masses (parallel axis), nonzero products of inertia, a rotated box that swaps axes, the principal axes of a rotated rod, and count scaling with the mass check, all against hand results. `mass_properties/joint_sweep/tests.rs` checks the panel-on-a-drive hand values above, the mounted part, a written range, a design without a joint (no new field, the same summary), the note for several joints, and the step error against a 0.05° sweep. Source: [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs), [projection](../../crates/app/projection/src/mass_geometry.rs), [symmetric eigenanalysis](../../crates/lib/astro/src/math/eigen.rs).
+`mass_properties.rs` tests a single box, two point masses (parallel axis), nonzero products of inertia, a rotated box that swaps axes, the principal axes of a rotated rod, and count scaling with the mass check, all against hand results. `mass_properties/joint_sweep/tests.rs` checks the panel-on-a-drive hand values above, the mounted part, a written range, a design without a joint (no new field, the same summary), the note for several joints, and the step error against a 0.05° sweep; `mass_properties/attitude/tests.rs` checks what the attitude analyses take from the envelope (in aocs.md) with the same hand values. Source: [mass properties](../../crates/lib/analysis/src/structure/mass_properties.rs), [projection](../../crates/app/projection/src/mass_geometry.rs), [symmetric eigenanalysis](../../crates/lib/astro/src/math/eigen.rs).
 
 ## structure.external_geometry — External geometry
 
