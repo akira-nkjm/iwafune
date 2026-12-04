@@ -5,7 +5,8 @@
 use crate::common;
 
 use common::{
-    assert_same_files, cli_json, demo_copy, fune, get_json, post_json, run_cli, snapshot_files,
+    assert_same_files, cli_json, demo_copy_without_joint, fune, get_json, post_json, run_cli,
+    snapshot_files,
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -33,8 +34,8 @@ fn fmt_check_and_check_pass(root: &Path) {
 #[test]
 fn setting_and_removing_a_joint_match_between_cli_and_http() {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let (_t1, cli) = demo_copy();
-    let (_t2, http) = demo_copy();
+    let (_t1, cli) = demo_copy_without_joint();
+    let (_t2, http) = demo_copy_without_joint();
     let original = std::fs::read(cli.join(PART_FILE)).unwrap();
 
     // 追尾する関節: CLI と、GUI が送る打った文字列（`part_joint`）
@@ -75,7 +76,7 @@ fn setting_and_removing_a_joint_match_between_cli_and_http() {
     fmt_check_and_check_pass(&http);
 
     // 同じ設定を Op の JSON でそのまま送っても同じ（軸・方向は無次元、範囲は単位つき）
-    let (_t3, op_root) = demo_copy();
+    let (_t3, op_root) = demo_copy_without_joint();
     post_json(
         &rt,
         &op_root,
@@ -133,8 +134,8 @@ fn setting_and_removing_a_joint_match_between_cli_and_http() {
 #[test]
 fn the_joint_dialog_requests_match_the_cli() {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let (_t1, cli) = demo_copy();
-    let (_t2, http) = demo_copy();
+    let (_t1, cli) = demo_copy_without_joint();
+    let (_t2, http) = demo_copy_without_joint();
     let original = std::fs::read(cli.join(PART_FILE)).unwrap();
 
     // 足す（追尾。角度の欄は `null`）
@@ -242,7 +243,7 @@ fn the_joint_dialog_requests_match_the_cli() {
 #[test]
 fn the_joint_is_shown_and_undone_like_any_edit() {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let (_t, root) = demo_copy();
+    let (_t, root) = demo_copy_without_joint();
     let before = snapshot_files(&root);
     run_cli(
         &root,
@@ -283,7 +284,7 @@ fn the_joint_is_shown_and_undone_like_any_edit() {
 /// 誤った引数（軸の無い関節・`--rm` と欄・知らない則）は書き込まずに拒む。
 #[test]
 fn bad_joint_arguments_are_refused_without_writing() {
-    let (_t, root) = demo_copy();
+    let (_t, root) = demo_copy_without_joint();
     let before = snapshot_files(&root);
     for args in [
         vec!["part", "joint", "SAP_PY", "--law", "sun_tracking"],

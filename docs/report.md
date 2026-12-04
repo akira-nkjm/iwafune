@@ -17,7 +17,7 @@ typst compile exports/report/example.typ            # a complete example that in
 |---|---|
 | `--out <dir>` | Output directory. Default: `exports/report` under the project root. Stale `figs/*.svg` from a previous export are removed. |
 | `--case <ID>` | Analysis case (`cases/<ID>.toml`) for the case-dependent items; repeat for several. Default: the analyses' default case (`analysis/common.toml` `default_case`), once. |
-| `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`; repeat for several. Default: all. |
+| `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `joints`; repeat for several. Default: all (`joints` only when the design has a part with a `[joint]`). |
 | `--lang ja\|en` | Language of headings, captions and notes (default `en`). Names that come from your design (parts, modes, cases) are as you wrote them. |
 
 The same operation is `POST /api/v1/report/export` with `{ items?, cases?, lang? }`. The server returns the files' contents (`files[].path` and `files[].content`, `revision`, `unavailable`) and writes nothing;
@@ -29,7 +29,7 @@ the CLI writes what the same service function returns. So the two produce the sa
 ```
 exports/report/
   data.json        every exported table, figure summary and citable value (SI values and display strings)
-  iwafune.typ      the Typst module (the same file every time; no language-dependent text)
+  iwafune.typ      the Typst module (the same file for the same items; no language-dependent text; the joint functions are added only when `joints` is exported)
   example.typ      a document that includes everything that was exported
   figs/
     thermal-history-<case>.svg
@@ -44,7 +44,7 @@ Excerpt of `data.json` (the demo, mass table):
   "revision": "b3:5e54…",
   "project": "IWAFUNE 6U (demo)",
   "lang": "en",
-  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history"],
+  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history", "joints"],
   "cases": ["hot_imaging"],
   "tables": [
     {
@@ -82,6 +82,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 #thermal-result(case: "hot_imaging")
 #thermal-history(case: "hot_imaging")
 #power-history(case: "hot_imaging")
+#joint-table()
+#joint-mass-table()
 ```
 
 | Function | Item |
@@ -92,6 +94,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | `#thermal-result(case: auto)` | Nodes by the steady-state cases (hot, cold, …) with min, max over the cases, the allowable range (operating, else the first kind) and the node's verdict |
 | `#thermal-history(case: auto)` | Figure: all node temperatures on one axis, eclipse bands (from `power.orbit_generation` of the same case), the allowable ranges as dashed lines |
 | `#power-history(case: auto)` | Figure: generation and load, and the battery state of charge with its lower limit, with eclipse bands |
+| `#joint-table(case: auto)` | Joints (`joints` item): a row per part with a `[joint]`, with its axis (part frame), law, tracked direction or fixed angle, range, and the smallest and largest angle used over the orbit in that case (`joint_angles` of `power.orbit_generation`). Written only for a design with a joint |
+| `#joint-mass-table()` | Centre of mass (three coordinates) and principal moments (three) over the range of each swept joint, and the largest change of the principal moments against the written pose (`joint_sweeps` of `structure.mass_properties`; a `fixed` joint is not swept) |
 | `#value("<key>", unit: true)` | One value with its unit for prose. Keys: `part.<ID>.mass` (per unit), `budget.mass.{total,limit,margin}`, `kpi.<analysis>.<kpi>[@<case>]` |
 | `#value-si("<key>")` | The SI number of that value |
 | `revision` | The design revision the files were written from (compare with `fune status`) to find stale tables |

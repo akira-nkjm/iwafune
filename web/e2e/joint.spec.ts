@@ -15,9 +15,12 @@ test("a joint is added, edited and removed on the component page", async ({
 }) => {
   const part = "SAP_PY";
   const file = join(project.dir, "parts/power", `${part}.toml`);
-  const before = await projectFiles(project.dir);
   const joint = () =>
     (JSON.parse(project.cli("--json", "part", "show", part)) as PartView).part.joint;
+  // デモの展開式パドルは太陽追尾の関節を持つ。足す操作から始めるので、先に CLI で外す
+  expect(joint()?.law).toBe("sun_tracking");
+  project.cli("part", "joint", part, "--rm");
+  const before = await projectFiles(project.dir);
   expect(joint()).toBeUndefined();
 
   await gui.open(gui.sidebar.getByTestId("nav-components"));

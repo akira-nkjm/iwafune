@@ -5,6 +5,7 @@ mod canonical_after_removal;
 mod canonical_after_set;
 mod common;
 mod configuration_selection;
+mod demo_joint;
 mod exit_codes;
 mod fix_commands;
 mod g_over_t_unit;

@@ -13,6 +13,7 @@
 //! | `power` | モードごとの電力表 |
 //! | `link` | 回線バジェットの入力表と結果表（回線ごと） |
 //! | `thermal` | 温度の結果表 |
+//! | `joint` | 関節の表（定義と使う角度）と、可動範囲での重心・主慣性モーメントの範囲（関節のある設計だけが既定で出す） |
 //! | `history` | 温度の時間変化の図・発電と電池の状態の時間変化の図 |
 //! | `values` | 文章から 1 つの値を引くための項目（KPI・部品の質量・質量バジェット） |
 
@@ -28,6 +29,7 @@ use std::rc::Rc;
 mod column;
 mod common;
 mod history;
+mod joint;
 mod link;
 mod mass;
 mod power;
@@ -92,9 +94,20 @@ pub fn export(ws: &Workspace, req: &ReportRequest) -> Result<ReportExport> {
     let session = Session::open(ws, &[])?;
     let snapshot = session.snapshot();
     let cases = request_cases(snapshot, req)?;
+    let ctx = Ctx {
+        session: session.clone(),
+        lang: req.lang,
+    };
+    // 項目を指定しなければ全項目。ただし関節の項目は、関節のある設計だけ（関節の無い設計の書き出しは変わらない）
     let items: Vec<ReportItem> = ReportItem::ALL
         .into_iter()
-        .filter(|i| req.items.is_empty() || req.items.contains(i))
+        .filter(|i| {
+            if req.items.is_empty() {
+                *i != ReportItem::Joints || joint::has_joints(&ctx)
+            } else {
+                req.items.contains(i)
+            }
+        })
         .collect();
     let revision = snapshot.design.revision.0.clone();
     let project = snapshot
@@ -104,10 +117,6 @@ pub fn export(ws: &Workspace, req: &ReportRequest) -> Result<ReportExport> {
         .label
         .clone()
         .unwrap_or_else(|| snapshot.design.project.meta.name.clone());
-    let ctx = Ctx {
-        session,
-        lang: req.lang,
-    };
     let mut out = Out::default();
     for &item in &items {
         build_item(&ctx, item, &cases, &mut out)?;
@@ -142,6 +151,10 @@ fn build_item(ctx: &Ctx, item: ReportItem, cases: &[Option<String>], out: &mut O
         ReportItem::ThermalResult => each(cases, |c| thermal::build(ctx, c, out)),
         ReportItem::ThermalHistory => each(cases, |c| history::thermal(ctx, c, out)),
         ReportItem::PowerHistory => each(cases, |c| history::power(ctx, c, out)),
+        ReportItem::Joints => {
+            each(cases, |c| joint::build(ctx, c, out))?;
+            joint::build_mass(ctx, out)
+        }
     }
 }
 

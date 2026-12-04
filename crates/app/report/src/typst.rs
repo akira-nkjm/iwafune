@@ -10,6 +10,18 @@ pub const MODULE_FILE: &str = "iwafune.typ";
 /// 表と図の関数を持つ Typst のモジュール。
 pub const MODULE: &str = include_str!("template/iwafune.typ");
 
+/// 関節の項目を書き出すときだけ、モジュールの末尾に足す Typst（関節の無い設計のモジュールは変わらない）。
+pub const JOINTS_MODULE: &str = include_str!("template/joints.typ");
+
+/// 書き出す Typst のモジュール（関節の項目があれば、関節の関数を足す）。
+pub fn module(data: &ReportData) -> String {
+    let mut s = MODULE.to_owned();
+    if data.items.contains(&Item::Joints) {
+        s.push_str(JOINTS_MODULE);
+    }
+    s
+}
+
 /// 書き出した項目をすべて呼ぶ例の文書（`typst compile example.typ` でそのまま PDF になる）。
 pub fn example(data: &ReportData) -> String {
     let lang = match data.lang {
@@ -45,6 +57,7 @@ fn section(s: &mut String, item: Item, data: &ReportData) {
         Item::ThermalResult => "Thermal results",
         Item::ThermalHistory => "Temperature history",
         Item::PowerHistory => "Power and battery history",
+        Item::Joints => "Joints",
     };
     let call = match item {
         Item::Mass => "mass-table",
@@ -53,8 +66,13 @@ fn section(s: &mut String, item: Item, data: &ReportData) {
         Item::ThermalResult => "thermal-result",
         Item::ThermalHistory => "thermal-history",
         Item::PowerHistory => "power-history",
+        Item::Joints => "joint-table",
     };
     let _ = writeln!(s, "\n= {title}");
+    if item == Item::Joints {
+        let _ = writeln!(s, "#{call}()\n#joint-mass-table()");
+        return;
+    }
     if item.per_case() && data.cases.is_empty() {
         let _ = writeln!(s, "#{call}()");
     } else if item.per_case() {
