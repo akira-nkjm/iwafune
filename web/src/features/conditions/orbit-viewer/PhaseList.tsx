@@ -115,7 +115,7 @@ function PhaseFacts({ phase }: { phase: OrbitViewPhase }) {
     [m.period, phase.period?.display],
     [
       m.altitude,
-      phase.altitude ? `${phase.altitude.min.display} – ${phase.altitude.max.display}` : undefined,
+      phase.altitude ? rangeText(phase.altitude.min.display, phase.altitude.max.display) : undefined,
     ],
     [m.duration, phase.duration?.display],
   ];
@@ -129,6 +129,11 @@ function PhaseFacts({ phase }: { phase: OrbitViewPhase }) {
       </dl>
     </>
   );
+}
+
+/** 最小と最大の表示が同じ（円軌道など）なら 1 つだけ出す。 */
+function rangeText(min: string, max: string): string {
+  return min === max ? min : `${min} – ${max}`;
 }
 
 function FactRow({ label, value }: { label: string; value: string }) {
