@@ -243,3 +243,35 @@ fn sunlit_cases_split_direct_and_albedo() {
             .any(|c| c.key == "albedo" && c.message.contains("Sun direction"))
     );
 }
+
+/// 中心天体が違うケースは、それぞれの天体の既定値で計算し、注意もケースごとの値を言う（地球 0.30・月 0.12）。
+#[test]
+fn sunlit_check_follows_each_cases_central_body() {
+    use crate::power::solar_sunlit::{
+        SolarSunlit, SolarSunlitCase, SolarSunlitInput, SolarSunlitSun,
+    };
+    use sat_astro::orbit::Trajectory;
+    let case = |id: &str, central: Option<CentralBody>| {
+        let mut spec = leo_timeline(nadir_pointing_z(), 1.0, 60.0);
+        if let (Some(c), Trajectory::Elements(o)) = (central, &mut spec.sampling.orbit) {
+            o.central = c;
+        }
+        SolarSunlitCase {
+            id: id.to_owned(),
+            label: String::new(),
+            sun: SolarSunlitSun::Timeline {
+                timeline: Box::new(spec),
+            },
+        }
+    };
+    let out = SolarSunlit::run(&SolarSunlitInput {
+        array: array(vec![panel("PZ", Vec3::Z)], Some(SolarAlbedo::default())),
+        cases: vec![case("earth", None), case("moon", Some(CentralBody::Moon))],
+    })
+    .unwrap();
+    let checks: Vec<_> = out.checks.iter().filter(|c| c.key == "albedo").collect();
+    assert_eq!(checks.len(), 2);
+    assert!(checks[0].message.contains("albedo 30.0 %") && checks[0].message.contains("earth"));
+    assert!(checks[1].message.contains("albedo 12.0 %") && checks[1].message.contains("moon"));
+    assert!(!checks[0].message.contains("moon") && !checks[1].message.contains("earth"));
+}

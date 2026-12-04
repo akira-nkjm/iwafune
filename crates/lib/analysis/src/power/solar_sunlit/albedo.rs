@@ -32,22 +32,34 @@ pub struct SolarSunlitPanelAlbedo {
     pub eol: Qty<Power>,
 }
 
-/// アルベドを足したとき、結果の注意に載せる情報（ケースの中心天体は設計で 1 つなので、時系列のケースのうち最初の値で決める）。
+/// アルベドを足したとき、結果の注意に載せる情報。ケースごとに自分の軌道の中心天体で値を決めるので（`evaluate_case`）、
+/// 決めた値（`AlbedoModel`）が違うごとに 1 つの注意にし、値が分かれるときはそれを使ったケースの名前を添える。
 /// 方向だけのケースがあれば、その旨を添える。
 pub(super) fn albedo_check(
     array: &SolarArray,
     cases: &[SolarSunlitCase],
-) -> Result<Option<Check>, AnalysisError> {
+) -> Result<Vec<Check>, AnalysisError> {
     let direction = cases
         .iter()
         .any(|c| matches!(c.sun, SolarSunlitSun::Direction { .. }));
+    let mut groups: Vec<(AlbedoModel, Vec<&str>)> = Vec::new();
     for c in cases {
-        if let SolarSunlitSun::Timeline { timeline } = &c.sun {
-            let model = array.albedo_model(timeline.orbit().central())?;
-            return Ok(model.map(|m| m.check(direction)));
+        let SolarSunlitSun::Timeline { timeline } = &c.sun else {
+            continue;
+        };
+        let Some(model) = array.albedo_model(timeline.orbit().central())? else {
+            continue;
+        };
+        match groups.iter_mut().find(|(m, _)| *m == model) {
+            Some((_, ids)) => ids.push(&c.id),
+            None => groups.push((model, vec![&c.id])),
         }
     }
-    Ok(None)
+    let split = groups.len() > 1;
+    Ok(groups
+        .iter()
+        .map(|(m, ids)| m.check_for(direction, split.then_some(ids.as_slice())))
+        .collect())
 }
 
 /// 1 ケースのパネルごとのアルベドのぶんの時系列（BOL・EOL）。

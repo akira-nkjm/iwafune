@@ -73,7 +73,12 @@ fn body_without_a_default_needs_the_value() {
             ..PowerAlbedoSettings::default()
         }),
     );
-    d.conditions.orbit.as_mut().unwrap().central = Some(CentralBodyKind::Mars);
+    let o = d.conditions.orbit.as_mut().unwrap();
+    o.central = Some(CentralBodyKind::Mars);
+    o.sun_synchronous = None;
+    o.ltdn = None;
+    o.inclination = Some(fune_model::value::Quantity::new(90.0, "deg"));
+    o.raan = Some(fune_model::value::Quantity::new(0.0, "deg"));
     let missing = array(&d).1;
     assert!(
         missing.contains(&"analysis.power.albedo.value".to_owned()),
@@ -89,4 +94,35 @@ fn body_without_a_default_needs_the_value() {
         .value = Some(0.2);
     let missing = array(&d).1;
     assert!(!missing.contains(&"analysis.power.albedo.value".to_owned()));
+}
+
+/// ラグランジュ点の軌道の中心天体は `primary`/`secondary` から決まる（残った `central` は使われない）。
+#[test]
+fn libration_orbit_uses_the_real_central_body() {
+    use fune_model::design::{LibrationPointKind, OrbitSettings, OrbitSource};
+    let libration = |secondary, central| {
+        let mut d = with_albedo(
+            demo(),
+            Some(PowerAlbedoSettings {
+                enabled: Some(true),
+                ..PowerAlbedoSettings::default()
+            }),
+        );
+        d.conditions.orbit = Some(OrbitSettings {
+            source: Some(OrbitSource::Libration),
+            epoch: Some("2030-01-01T00:00:00Z".to_owned()),
+            primary: Some(CentralBodyKind::Sun),
+            secondary: Some(secondary),
+            point: Some(LibrationPointKind::L2),
+            central,
+            ..OrbitSettings::default()
+        });
+        d.phases.clear();
+        array(&d).1
+    };
+    let key = "analysis.power.albedo.value".to_owned();
+    // 残った central = mars は使われず、実際の天体（地球）には既定値がある
+    assert!(!libration(CentralBodyKind::Earth, Some(CentralBodyKind::Mars)).contains(&key));
+    // 逆に central = earth が残っていても、実際の天体（火星）に既定値が無ければ不足入力
+    assert!(libration(CentralBodyKind::Mars, Some(CentralBodyKind::Earth)).contains(&key));
 }

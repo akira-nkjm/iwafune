@@ -143,6 +143,11 @@ impl AlbedoModel {
     /// 結果の `checks` に載せる情報（`key = "albedo"`）。`direction_cases` は、中心天体を持たない方向だけのケースがあるか
     /// （そのケースにはアルベドを足さない）。
     pub fn check(&self, direction_cases: bool) -> Check {
+        self.check_for(direction_cases, None)
+    }
+
+    /// [`AlbedoModel::check`] に、この値を使ったケースの名前（中心天体が違うケースで値が分かれるとき）を添えたもの。
+    pub fn check_for(&self, direction_cases: bool, cases: Option<&[&str]>) -> Check {
         let origin = match self.source {
             AlbedoSource::Written => "set in the analysis settings",
             AlbedoSource::BodyDefault => "the default of the central body",
@@ -154,6 +159,10 @@ impl AlbedoModel {
             " Cases that give only a Sun direction have no central body and take no albedo."
         } else {
             ""
+        };
+        let fixed = match cases {
+            Some(c) => format!(" Applies to the cases: {}.{fixed}", c.join(", ")),
+            None => fixed.to_owned(),
         };
         Check::new(
             "albedo",
