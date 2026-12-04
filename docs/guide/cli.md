@@ -896,6 +896,8 @@ Fetch: fune data fetch space_weather
 
 `fune data status` lists the optional data sets (ephemeris, space weather, radiation data) with their state, size and location. `fune data fetch <ID>` downloads one. `fune data space-weather <DATE>` looks up F10.7 and Ap for a date, and says whether the value comes from the downloaded table or from a preset. See [Install](install.md#optional-data-sets) for the table and the commands.
 
+If registration of a release dataset failed, fetching a verified replacement retries registration in the running process.
+
 ## Shared catalogs
 
 A shared catalog is a git repository with a `catalog/` directory (and optionally `sources/`). To use one:
@@ -926,6 +928,8 @@ $ fune catalog ls
 The repository path is shortened. Use an `https` or `ssh` URL for a real one. The URL can be anything that `git` can fetch. Authentication is whatever your git configuration provides.
 
 The items are named `<name>/<ID>`, and read-only. Use them like any item: `fune part add RW_X --catalog shared/rw_10 --group aocs`. Commit `fune.toml` and `catalog.lock`. The commit is pinned in `catalog.lock`, and the fetched files are cached under `.fune/`.
+
+Shared catalog fetches and updates allow 5 minutes per git command. If a command times out, the operation stops and reports which git command exceeded the limit.
 
 To move to a newer commit of the repository, update the catalog. The command shows what changed:
 

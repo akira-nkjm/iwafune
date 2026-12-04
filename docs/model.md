@@ -2895,6 +2895,8 @@ The directory for each commit is put in place only after its contents are comple
 If the lock's commit is in the cache, it can be read even without a connection to the fetch source. In the CI of a satellite's repository,
 run `fune catalog fetch --locked` followed by `fune check` (README's "Shared catalogs").
 
+If a git command times out during a fetch or update, the operation returns an error and releases the project lock. See the [CLI guide](guide/cli.md) for the limit.
+
 ### 12.4 Loading and references
 
 - Items come in as `<name>/<ID>` (`lab/rw_18mNms`). Parts' `catalog` and `candidates` refer to them by this ID.

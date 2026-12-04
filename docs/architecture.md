@@ -434,6 +434,7 @@ The rows are in `data.rs` (`RELEASE_DATASETS`), `data/de440.rs` and `data/radiat
 - Any row of the table can also be installed from a directory that holds the file (named as in the release) with `fune data fetch <id> --from <DIR>` (a CLI-only option: HTTP does not take a path on the server, see the parity exceptions in CONTRIBUTING.md);
   the size and SHA-256 are checked as for a download. The radiation rows (`ap8min` to `shieldose2`) are also fetched together by the group id `radiation` (`GROUP_IDS` in `data/radiation.rs`).
 - The CLI and the server read the cache once at startup (`install_cached_datasets`) and register it with sat-astro. The file is read by `fune_service::data`, and sat-astro only receives bytes.
+  If registration of a release dataset failed, fetching a verified replacement retries registration in the running process. A successfully registered dataset stays installed for the life of the process.
 - Once registered, DE440 is used for the years 1849 to 2150, and otherwise the analytical expressions are used. Which one is in use now can be seen with `fune data status` and `GET /data/status`.
 - Without the radiation files, `orbit.trapped_flux` and `orbit.trapped_dose` report a missing input whose reason names `fune data fetch radiation`, and `orbit.total_dose` behaves as it did before the data existed.
 

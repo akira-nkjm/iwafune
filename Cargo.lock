@@ -565,6 +565,7 @@ dependencies = [
  "fune-report",
  "fune-store",
  "insta",
+ "rustix",
  "sat-analysis",
  "sat-astro",
  "sat-checkkey",
