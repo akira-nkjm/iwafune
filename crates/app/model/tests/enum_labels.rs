@@ -44,6 +44,7 @@ const LABELLED: &[(&str, &[&str])] = &[
     ),
     ("halo_branch", fune_model::design::HaloBranchKind::NAMES),
     ("link_direction", LinkDirection::NAMES),
+    ("joint_law", fune_model::design::JointLaw::NAMES),
     ("uncertainty_side", UncertaintySide::NAMES),
     ("value_type", ValueType::NAMES),
     (
