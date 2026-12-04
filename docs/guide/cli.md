@@ -425,6 +425,10 @@ Sunlit
  …
 ```
 
+`fune mode view aocs` exits with code 1 if any displayed analysis reports missing inputs, fails to run, or returns a violation. The same exit code applies to the table and `--json`. For example, in a copy of the demo, `fune unset analysis.aocs.law.SAFE` makes the reaction-wheel and sensor field-of-view columns for `SAFE` show `missing inputs` and changes the exit code from 0 to 1.
+
+`fune mode view power --analyzed` adds per-mode power budgets and displays checks that apply to the whole energy balance, such as a battery value mismatch, in **Power balance checks** (top-level `checks` in JSON when present). A warning alone does not fail the command. An unknown explicit `--case <ID>` for the analyzed view returns `not_found` and exits with code 2, as report export does.
+
 **Sequences.** A named sequence is an ordered list of modes with durations. The power analysis simulates the one that is in use. `fune sequence ls` lists them, `fune sequence set` writes one in full, and `fune sequence rm` removes one:
 
 ```console
@@ -892,6 +896,8 @@ Fetch: fune data fetch space_weather
 
 `fune data status` lists the optional data sets (ephemeris, space weather, radiation data) with their state, size and location. `fune data fetch <ID>` downloads one. `fune data space-weather <DATE>` looks up F10.7 and Ap for a date, and says whether the value comes from the downloaded table or from a preset. See [Install](install.md#optional-data-sets) for the table and the commands.
 
+If registration of a release dataset failed, fetching a verified replacement retries registration in the running process.
+
 ## Shared catalogs
 
 A shared catalog is a git repository with a `catalog/` directory (and optionally `sources/`). To use one:
@@ -922,6 +928,8 @@ $ fune catalog ls
 The repository path is shortened. Use an `https` or `ssh` URL for a real one. The URL can be anything that `git` can fetch. Authentication is whatever your git configuration provides.
 
 The items are named `<name>/<ID>`, and read-only. Use them like any item: `fune part add RW_X --catalog shared/rw_10 --group aocs`. Commit `fune.toml` and `catalog.lock`. The commit is pinned in `catalog.lock`, and the fetched files are cached under `.fune/`.
+
+Shared catalog fetches and updates allow 5 minutes per git command. If a command times out, the operation stops and reports which git command exceeded the limit.
 
 To move to a newer commit of the repository, update the catalog. The command shows what changed:
 

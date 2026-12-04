@@ -17,6 +17,8 @@ Frames and time follow the [orbit conventions](orbit.md#common-ground). ECI is t
 
 The mode of the analysis case selects the attitude law. `aocs.rw_unloading` and `aocs.sensor_fov` use `analysis.common.default_case` when no case is given. The case's beta angle replaces the RAAN of the orbit in the time-domain analyses and in the field average of `aocs.unload_time`. `aocs.slew_time` needs no orbit. The time-domain analyses sample the orbit with step $\max(30, P/200)$ s, where $P$ is the orbit period in s.
 
+The AOCS mode view runs the attitude-dependent analyses with each mode's attitude law. A mode without a law reports missing inputs for the reaction-wheel and sensor field-of-view analyses. The CLI exits with code 1 if any displayed analysis has missing inputs, failed to run, or returns a violation.
+
 | Analysis | Span |
 |---|---|
 | `aocs.rw_unloading` | Three orbits. One orbit around the Sun. The whole span of a one-off trajectory ($P$ = span) |

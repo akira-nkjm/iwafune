@@ -26,6 +26,15 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// 明示された解析ケースがこの設計にあることを確かめる。
+    pub(crate) fn require_case(&self, id: &str) -> Result<()> {
+        if self.design.cases.contains_key(id) {
+            Ok(())
+        } else {
+            Err(ServiceError::not_found("case", id))
+        }
+    }
+
     /// 設計と、その元のファイルから作る（解決と、読み込み時の問題・検証の結果を付ける）。
     /// ディスクから読んだ設計にも、保存していない編集を当てた設計（[`crate::preview`]）にも使う。
     pub fn of(design: Design, files: FileSet) -> Self {

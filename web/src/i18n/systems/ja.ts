@@ -5,6 +5,7 @@ export const systemsJa = {
   systems: {
     power: {
       budgetSunlit: "日照中の電力の行き先",
+      balanceChecks: "電力収支全体の判定",
       budgetEclipse: "蝕中の電力（電池から）",
       budgetSunlitCaption:
         "日照中の平均発電がどこへ行くか（各系・電池への充電・余り）。目盛りは全モードで共通。行を押すとそのモードを選びます。",
