@@ -198,3 +198,147 @@ fn moon_orbiter_behind_the_moon_is_occulted() {
     assert!(track.occultation_margin(CentralBody::Moon, 0.0) < 0.0);
     assert!(track.occultation_margin(CentralBody::Moon, 0.5 * period) > 0.0);
 }
+
+/// 月周回の円軌道（高度 100 km、Kepler）の検証用の設定。軌道面は元期の月の方向（地心から）を含む（法線 n = u × z、u は月の方向）。
+/// 局は元期に月がほぼ天頂に来る位置（経度 = 月の地球固定座標の経度、緯度 = 月の赤緯）か、その裏側（対蹠点）に置く。
+struct LunarFixture {
+    orbit: Trajectory,
+    period_s: f64,
+    /// 元期の月の地球固定座標の経度・赤緯 [rad]
+    moon_lon: f64,
+    moon_decl: f64,
+}
+
+fn lunar_fixture() -> LunarFixture {
+    use crate::ephem::CentralBody;
+    let u = CentralBody::Moon
+        .position_eci_m(epoch())
+        .normalized()
+        .unwrap();
+    let n = u.cross(Vec3::Z).normalized().unwrap();
+    let mut orbit = OrbitSpec::circular_about(
+        CentralBody::Moon,
+        epoch(),
+        Qty::from_raw(100.0e3),
+        Qty::from_raw(n.z.acos()),
+        Qty::from_raw(n.x.atan2(-n.y)),
+    );
+    orbit.propagator = Propagator::Kepler;
+    let m = eci_to_ecef(CentralBody::Moon.position_eci_m(epoch()), epoch());
+    LunarFixture {
+        period_s: orbit.period_s(),
+        orbit: Trajectory::from(orbit),
+        moon_lon: m.y.atan2(m.x),
+        moon_decl: (m.z / m.norm()).asin(),
+    }
+}
+
+fn station_at(lat: f64, lon: f64, min_el_deg: f64) -> GroundStation {
+    station(lat.to_degrees(), lon.to_degrees(), min_el_deg)
+}
+
+/// 月が天頂に来る局の、月周回の極軌道（軌道面が月の方向を含む）の 2 周回: 月の裏側に入る間は見えず、手前側では見える。
+/// 月の陰に入るのは地球方向からの角が 180° − asin(R_M/r) = 109.0° から反対側まで（r = R_M + 100 km）で、周回の
+/// 2·asin(R_M/r)/2π = 39.4 %。局が地心でない（最大で 0.95°、局の自転で動く）ことと月の動き（4 時間で 2°）で境が動くぶんを
+/// 境 1 つあたり 2° とみて、2 つの境で 4°（周回の 1.1 %）→ 余裕 0.02 を見る。
+/// 2 周回ちょうどを取るので、衛星の位相によらず見える割合は 1 − 0.394（月は 2 周回の間、仰角 30° 以上に残る）。
+#[test]
+fn lunar_orbiter_passes_follow_the_moon_and_are_cut_behind_it() {
+    use crate::ephem::CentralBody;
+    let f = lunar_fixture();
+    let gs = station_at(f.moon_decl, f.moon_lon, 10.0);
+    let span = 2.0 * f.period_s;
+    let passes = find_passes(&gs, &f.orbit, epoch(), span, 30.0).expect("passes");
+    let contact: f64 = passes.iter().map(|p| p.duration.value()).sum();
+    let r = CentralBody::Moon.radius_m() + 100.0e3;
+    let hidden = 2.0 * (CentralBody::Moon.radius_m() / r).asin() / core::f64::consts::TAU;
+    assert!((hidden - 0.394).abs() < 0.001, "{hidden}");
+    let visible = contact / span;
+    assert!((visible - (1.0 - hidden)).abs() < 0.02, "{visible}");
+    // 周回ごとに見えない区間があるので、パスは 2 本以上に分かれる
+    assert!(passes.len() >= 2, "{}", passes.len());
+    // 手計算の仰角: 元期に月はほぼ天頂（衛星は月の中心から 1.84e6 m ≒ 0.27° 以内なので、月の仰角 − 0.3° 以上）
+    let moon_el = |t: f64| {
+        let e = epoch().plus_seconds(t);
+        look_angles(&gs, e, CentralBody::Moon.position_eci_m(e)).elevation_rad
+    };
+    assert!(moon_el(0.0).to_degrees() > 85.0);
+    assert!(moon_el(span).to_degrees() > 10.0 + 0.3);
+    for p in &passes {
+        assert!(p.max_elevation.value() >= gs.min_elevation.value());
+    }
+}
+
+/// 月が地平線の下にある間（局が月の対蹠点で、2 周回の間 −30° 以下）は、軌道がどこにあっても見えない。
+#[test]
+fn lunar_orbiter_is_never_seen_while_the_moon_is_below_the_horizon() {
+    use crate::ephem::CentralBody;
+    let f = lunar_fixture();
+    let gs = station_at(-f.moon_decl, f.moon_lon + core::f64::consts::PI, 0.0);
+    let span = 2.0 * f.period_s;
+    let el = |t: f64| {
+        let e = epoch().plus_seconds(t);
+        look_angles(&gs, e, CentralBody::Moon.position_eci_m(e)).elevation_rad
+    };
+    // 月の仰角は元期に −90° 付近で、2 周回の終わりでも −0.3° より下（衛星は月の中心から ≒ 0.27° 以内）
+    assert!(el(0.0).to_degrees() < -85.0);
+    assert!(el(span).to_degrees() < -0.3);
+    assert!(
+        find_passes(&gs, &f.orbit, epoch(), span, 30.0)
+            .expect("passes")
+            .is_empty()
+    );
+    assert!(
+        station_range(&gs, &f.orbit, epoch(), span, 30.0)
+            .expect("range")
+            .is_none()
+    );
+}
+
+/// 局から衛星までの距離の範囲: 見える（仰角が最低仰角以上で、局から衛星への線分が月の球に当たらない）サンプルだけの
+/// 最大・最小が、全サンプルを別の手順（局の見通し角と、線分と球の交わりの 2 次方程式）で数えた値と一致する。
+/// 距離は地心の距離から最大で地球の半径（局の地心距離）しかずれない（三角不等式）。
+#[test]
+fn station_range_is_the_distance_from_the_station_while_visible() {
+    use crate::ephem::CentralBody;
+    let f = lunar_fixture();
+    let gs = station_at(f.moon_decl, f.moon_lon, 10.0);
+    let span = 2.0 * f.period_s;
+    let step = 30.0;
+    let got = station_range(&gs, &f.orbit, epoch(), span, step)
+        .expect("range")
+        .expect("visible");
+    let times = sample_times(span, step).unwrap();
+    let states = f.orbit.states_at(&times).unwrap();
+    let (mut lo, mut hi, mut n) = (f64::INFINITY, 0.0_f64, 0);
+    for (&t, s) in times.iter().zip(&states) {
+        let e = epoch().plus_seconds(t);
+        let r_geo = s.r_eci + CentralBody::Moon.position_eci_m(e);
+        let look = look_angles(&gs, e, r_geo);
+        // 線分 S + u(P − S)（u ∈ [0, 1]）が月の球 |x − C| = R に当たるか（局・衛星・月の中心を地球固定座標で）
+        let sat = eci_to_ecef(r_geo, e);
+        let centre = eci_to_ecef(CentralBody::Moon.position_eci_m(e), e);
+        let st = geodetic_to_ecef(gs.latitude.value(), gs.longitude.value(), 0.0);
+        let (d, c) = (sat - st, centre - st);
+        let (a, b) = (d.dot(d), -2.0 * d.dot(c));
+        let k = c.dot(c) - CentralBody::Moon.radius_m().powi(2);
+        let disc = b * b - 4.0 * a * k;
+        let blocked = disc >= 0.0 && (0.0..=1.0).contains(&((-b - disc.sqrt()) / (2.0 * a)));
+        if look.elevation_rad >= gs.min_elevation.value() && !blocked {
+            lo = lo.min(look.range_m);
+            hi = hi.max(look.range_m);
+            n += 1;
+            // 局の地心距離は地球の半径のオーダー（楕円体なので 6357〜6378 km、標高 0）
+            assert!((look.range_m - r_geo.norm()).abs() <= 6.4e6, "{t}");
+        }
+    }
+    assert!(
+        n > 0 && n == got.visible_samples,
+        "{n} {}",
+        got.visible_samples
+    );
+    assert!((got.min_m - lo).abs() < 1e-3 && (got.max_m - hi).abs() < 1e-3);
+    assert!(got.min_m <= got.max_m);
+    // 月の地心距離 3.56〜4.07 億 m に、軌道半径 1.84e6 m と地球の半径 6.4e6 m を足し引きした範囲
+    assert!((3.4e8..4.2e8).contains(&got.min_m) && (3.4e8..4.2e8).contains(&got.max_m));
+}
