@@ -488,6 +488,8 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 | `energy_balance` | $M$ in J | $M<0$ | no complete orbit in the span |
 | `depleted` | — | battery empty with negative net power at a sample | — |
 
+The analyzed Power mode view displays the energy balance's top-level checks, including `battery_mismatch` when present, once for the whole view. Per-mode verdicts use checks scoped to the mode.
+
 The warnings `battery_mismatch`, `sequence_anchor` and `timing` can also appear. The information `condition` is always present: it names the date and beta angle of the run (the orbit's epoch and the orbit's beta angle when no case is chosen, or the case's beta angle), because one date and one beta angle are evaluated and the season is not scanned. `power.sizing` evaluates several season days.
 
 ### Worked example

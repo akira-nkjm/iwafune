@@ -91,16 +91,8 @@ fn walk(value: &Value, at: &str, out: &mut Vec<CheckView>) -> Result<()> {
                 match key.as_str() {
                     "checks" => {
                         let checks: Vec<Check> = decode(key, &here, child)?;
-                        out.extend(checks.into_iter().enumerate().map(|(i, c)| CheckView {
-                            key: c.key,
-                            label: c.label,
-                            label_en: None,
-                            verdict: c.verdict,
-                            message: c.message,
-                            message_en: None,
-                            at: format!("{here}/{i}"),
-                            scope: scope.clone(),
-                            margin: c.margin,
+                        out.extend(checks.into_iter().enumerate().map(|(i, c)| {
+                            CheckView::from_check(c, format!("{here}/{i}"), scope.clone())
                         }));
                     }
                     SPAN_FALLBACK => {

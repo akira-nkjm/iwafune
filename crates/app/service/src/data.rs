@@ -76,7 +76,7 @@ fn all_items(dir: &Path, table: &[&Dataset]) -> Result<Vec<DataItem>> {
     Ok(items)
 }
 
-/// キャッシュにあるリリース配布のデータを読み込んで登録する（プロセスで一度だけ。CLI と HTTP サーバーの起動時に明示的に呼ぶ）。
+/// キャッシュにあるリリース配布のデータを読み込んで登録する（CLI と HTTP サーバーの起動時に明示的に呼ぶ）。
 pub fn install_cached_datasets() {
     if let Ok(dir) = cache_dir() {
         for dataset in RELEASE_DATASETS {

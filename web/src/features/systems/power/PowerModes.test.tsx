@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PowerBudgetView, PowerModeView, SystemModesView } from "@/api/types";
+import type { CheckView, PowerBudgetView, PowerModeView, SystemModesView } from "@/api/types";
 import { setLang } from "@/i18n";
 import { qv } from "@/test/fixture";
 import { PowerModesView } from "./PowerModes";
@@ -46,6 +46,26 @@ const modes: PowerModeView[] = [
 afterEach(() => setLang("ja"));
 
 describe("power modes", () => {
+  it("shows a balance-wide warning once above the mode budgets", () => {
+    const check: CheckView = {
+      key: "battery_mismatch",
+      label: "Battery value mismatch",
+      label_en: null,
+      message: "Battery values differ",
+      message_en: null,
+      verdict: "warning",
+      at: "/checks/0",
+      scope: null,
+    };
+    const render = () => renderToStaticMarkup(<PowerModesView modes={modes} checks={[check]} />);
+    expect(render()).toContain("電力収支全体の判定");
+    setLang("en");
+    const html = render();
+    expect(html).toContain("Power balance checks");
+    expect(html.match(/Battery values differ/g)).toHaveLength(1);
+    expect(html).toContain("60 W");
+  });
+
   it("draws one bar per mode with API widths and labels in both languages", () => {
     const render = () => renderToStaticMarkup(<PowerModesView modes={modes} />);
     const ja = render();

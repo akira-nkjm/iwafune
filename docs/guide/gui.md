@@ -190,7 +190,7 @@ Thermal external heat follows the joint. Thermal image playback displays parts i
 - **Update** moves the record to the latest commit and shows the items that were added, removed or changed.
 - **Add shared catalog** asks for a name, a git URL and a revision. It adds the entry to `fune.toml`; press Fetch afterwards.
 
-After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is shown at a time.
+After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is shown at a time. A git timeout reports which command exceeded the limit during Fetch or Update.
 
 **Typical task.** Describe a new component once: New catalog item, then fill the values with their sources, then use "Add to design".
 
@@ -258,7 +258,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 | Thermal image | Thermal | Parts coloured by the temperature of their node in 3D, with a source choice (worst across all cases, a steady case, or a transient at a chosen time), playback and a colour scale. An orbit diagram shows the Sun side |
 | Couplings and surfaces | Thermal | The conduction and radiation couplings between nodes, the outer-surface coatings and the coatings table. Typing a value writes an override. The effect on node temperatures is shown before you save |
 | Analysis results | Thermal | One card per analysis with its verdicts, values and tables (the other subsystems show these in the Overview) |
-| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. AOCS shows the attitude law of each mode (its kind, the body it points at, the axes and the secondary reference are chosen from lists in the edit popover) and the devices |
+| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. Energy-balance checks that apply across modes appear in **Power balance checks**. AOCS shows the attitude law of each mode (its kind, the body it points at, the axes and the secondary reference are chosen from lists in the edit popover) and the devices |
 | Time series | All | Graphs of the time-series analyses. They appear when such an analysis has run |
 | Settings | All | The settings of the subsystem, with the file they are in. Values are editable in place. Below the table, a collapsible block per analysis shows the input that was passed to it |
 
@@ -359,7 +359,7 @@ Not drawn yet: free panning of the planes, labels on the marks and the planets i
 - **External data**: the optional data sets (the DE440 ephemeris, the space-weather table, the radiation data). Each row shows the ID of the data set, its state ("Installed", "Cached" or "Missing"), its size, when it was fetched, what uses it and its licence or attribution.
 - **Settings tables**, grouped "Conditions", "Analysis" and "Budget", each with the columns Key, Value and File. The Analysis settings include the usable pass fraction and initial backlog for communication, even when those values are unset.
 
-**What you can edit.** A value in a settings table is edited in place; a key with "Not set" accepts a typed value. The launch configuration (`conditions.launch.configuration`) is a select of the existing configurations instead of free text (as for the orbit source): "Not set" clears it and means the base placement, and a saved ID that is not in the design is shown as "not in the design" until you choose another. The structure analyses that use the launch selection are refreshed after the change. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row.
+**What you can edit.** A value in a settings table is edited in place; a key with "Not set" accepts a typed value. The launch configuration (`conditions.launch.configuration`) is a select of the existing configurations instead of free text (as for the orbit source): "Not set" clears it and means the base placement, and a saved ID that is not in the design is shown as "not in the design" until you choose another. The structure analyses that use the launch selection are refreshed after the change. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row. If registration of a release dataset failed, fetching a verified replacement retries registration in the running process.
 
 **Typical task.** Fetch the space-weather table before you run the orbit lifetime analysis with dated values.
 

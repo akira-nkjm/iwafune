@@ -114,7 +114,7 @@ fn tally_text(t: fune_service::dto::KpiTally) -> String {
 }
 
 /// 出力の `checks`（どの解析も同じ形）を表にする。モードごとなど同じ項目が並ぶので、対象の列を付ける。
-fn print_checks(checks: &[fune_service::dto::CheckView], out: &Out) {
+pub(super) fn print_checks(checks: &[fune_service::dto::CheckView], out: &Out) {
     if checks.is_empty() {
         return;
     }
