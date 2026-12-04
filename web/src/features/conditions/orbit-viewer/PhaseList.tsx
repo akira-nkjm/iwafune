@@ -115,7 +115,9 @@ function PhaseFacts({ phase }: { phase: OrbitViewPhase }) {
     [m.period, phase.period?.display],
     [
       m.altitude,
-      phase.altitude ? rangeText(phase.altitude.min.display, phase.altitude.max.display) : undefined,
+      phase.altitude
+        ? rangeText(phase.altitude.min.display, phase.altitude.max.display)
+        : undefined,
     ],
     [m.duration, phase.duration?.display],
   ];
