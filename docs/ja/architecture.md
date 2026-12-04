@@ -448,7 +448,8 @@ NRLMSISE-00 の F10.7 と Ap を日付で引くための表です（CelesTrak �
 - 日付による検索は`fune data space-weather <date> [--activity low|moderate|high]` と `GET /data/space_weather?date=…&activity=…` です。
   F10.7 は前日の観測値、81 日平均はその日を中心とした平均、Ap はその日の日平均です（3 時間値がそろっていれば、NRLMSISE-00 の 3 時間 Ap の履歴も含みます）。
   表の範囲の外の値と空白は、太陽活動のプリセット（ECSS-E-ST-10-04C の表 6-3 の長期の値）に戻り、各値の出どころと、使った表のバージョン
-  （取得時刻、SHA-256、観測と予測の最後の日）を返します。解析はこのバージョンを結果に残します。F10.7 と Ap を手で与えた場合（`AtmosphereModel::Nrlmsise00`）は、それが優先されます。
+  （取得時刻、SHA-256、観測と予測の最後の日）を返します。F10.7 と Ap を手で与えた場合（`AtmosphereModel::Nrlmsise00`）は、それが優先されます。
+- `orbit.decay` では、`fune_service::analysis::weather` が入力の上書きを適用した後の元期から、軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。上書きで `dated_weather` を指定または削除した場合は、その指定が優先されます。作った列を使った解析結果に表の版を記録します。
 
 ### 6.7 地磁気の係数（配布ファイルの形式）
 
