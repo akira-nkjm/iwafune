@@ -105,6 +105,79 @@ test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D",
   await expect(gui.main.getByTestId("ground-track-map")).toBeVisible();
 });
 
+// 日付つきの惑星間遷移（地球 → 火星）のフェーズを足すと、太陽が中心のフレームができる。切り替えて黄道面と 3D で描く。
+test("the orbit viewer draws a dated interplanetary transfer in the heliocentric view", async ({
+  page,
+  gui,
+  project,
+}) => {
+  project.cli(
+    "maneuver",
+    "add",
+    "MV_MARS",
+    "--category",
+    "insertion",
+    "--method",
+    "impulsive",
+    "--body",
+    "mars",
+    "--perigee-altitude",
+    "300 km",
+    "--depart",
+    "2028-12-10T00:00:00Z",
+    "--arrive",
+    "2029-09-25T00:00:00Z",
+  );
+  project.cli("phase", "add", "CRUISE", "--order", "5");
+  project.cli("phase", "set-field", "CRUISE", "orbit.maneuver", "MV_MARS");
+  project.cli("phase", "set-field", "CRUISE", "orbit.source", "transfer");
+
+  await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+  await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
+  await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
+
+  // 地球のフレームでは、遷移のフェーズは「太陽の表示にある」と挙げるだけ（描くスイッチは無い）。
+  await expect(gui.main.getByTestId("phase-elsewhere")).toHaveCount(1);
+  await gui.main.getByRole("radio", { name: "Sun", exact: true }).click();
+
+  // 黄道面: 太陽・惑星の名前と輪・遷移の軌跡・出発と到着の印・宇宙機。
+  const plane = gui.main.getByTestId("helio-plane");
+  await expect(plane).toBeVisible(loaded);
+  await expect(plane.getByText("Sun", { exact: true })).toBeVisible();
+  await expect(plane.getByText("Earth", { exact: true })).toBeVisible();
+  await expect(plane.getByText("Mars", { exact: true })).toBeVisible();
+  await expect(plane.getByTestId("helio-path")).toHaveCount(1);
+  await expect(plane.getByTestId("helio-ring").first()).toBeVisible();
+  await expect(plane.getByTestId("helio-mark")).toHaveCount(2);
+  await expect(plane.getByText("MV_MARS: departure from Earth")).toBeVisible();
+  await expect(plane.getByText("MV_MARS: arrival at Mars")).toBeVisible();
+  await expect(plane.getByTestId("helio-satellite")).toBeVisible();
+  // 地球まわりのフェーズは地球の表示にある旨。遷移のフェーズにはマヌーバの一覧。
+  await expect(gui.main.getByTestId("phase-elsewhere").first()).toContainText("Earth");
+  await expect(gui.main.getByTestId("phase-maneuvers")).toContainText("MV_MARS");
+
+  // 時刻を動かすと宇宙機が動く。
+  const slider = gui.main.getByRole("slider", { name: "Time from the start of the phase" });
+  const before = await plane.getByTestId("helio-satellite").getAttribute("cx");
+  await slider.focus();
+  await slider.press("End");
+  await expect(plane.getByTestId("helio-satellite")).not.toHaveAttribute("cx", before ?? "");
+
+  // 同じ図を 3D で。
+  await gui.main.getByRole("radio", { name: "3D", exact: true }).click();
+  await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
+  await expect(plane).toHaveCount(0);
+  // 軌跡が届く範囲の惑星を全部出すので（内側の惑星も入る）、名前ごとに確かめる。
+  for (const body of ["Sun", "Earth", "Mars"]) {
+    await expect(gui.main.getByTestId("helio-bodies")).toContainText(body);
+  }
+
+  // 地球のフレームに戻せる。
+  await gui.main.getByRole("radio", { name: "Earth", exact: true }).click();
+  await expect(gui.main.getByRole("radio", { name: "Ground track" })).toBeVisible();
+});
+
 for (const width of [1400, 900]) {
   test(`the orbit viewer fits the document width at ${width} px`, async ({ page, gui }) => {
     await page.setViewportSize({ width, height: 900 });

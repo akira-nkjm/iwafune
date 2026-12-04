@@ -1,6 +1,12 @@
 import { MissingList } from "@/analysis/MissingList";
-import type { DesignView, OrbitView, OrbitViewPhase } from "@/api/types";
-import { useT } from "@/i18n";
+import type {
+  CentralBody,
+  DesignView,
+  OrbitView,
+  OrbitViewFrame,
+  OrbitViewPhase,
+} from "@/api/types";
+import { localized, useT } from "@/i18n";
 import { Switch } from "@/kit/selection/Switch";
 import { cn } from "@/lib/cn";
 import { toneBg } from "@/lib/tone";
@@ -9,25 +15,32 @@ import { isViewable, phaseTitle, phaseTone, unviewableReason } from "./view-mode
 /**
  * フェーズの一覧: 描くかどうかのスイッチ・色・名前（押すと時刻を動かすフェーズに選ぶ）・種類・周期・高度・期間（API の整形済みの文字列）。
  * 描けないフェーズは理由（不足入力と直し方・サンプルの失敗）を出し、スイッチは出さない。色は区間の添字から（`phaseTone`）。
+ * 描けるフェーズには、そのフェーズに属するマヌーバ（名前と ΔV。API の整形済み）を挙げる（日付の無いマヌーバは印にならないため）。
+ * ほかのフレーム（中心天体）のフェーズ（`elsewhere`）は、スイッチを出さず、どの表示にあるかを添えて、押すとそのフレームに切り替える。
  */
 export function PhaseList({
   view,
   indices,
+  elsewhere,
   enabled,
   current,
   design,
   onToggle,
   onPick,
+  onFrame,
 }: {
   view: OrbitView;
   /** 一覧に出す区間（`OrbitView::phases` の添字） */
   indices: readonly number[];
+  /** ほかのフレームの区間（`OrbitView::phases` の添字 → そのフレーム。`indices` のうち、今のフレームでは描かないもの） */
+  elsewhere?: ReadonlyMap<number, OrbitViewFrame>;
   enabled: readonly number[];
   /** 時刻を動かしている区間 */
   current: number | null;
   design: DesignView | undefined;
   onToggle: (index: number) => void;
   onPick: (index: number) => void;
+  onFrame?: (central: CentralBody) => void;
 }) {
   const m = useT().conditions.viewer;
   return (
@@ -35,6 +48,17 @@ export function PhaseList({
       {indices.map((i) => {
         const phase = view.phases[i];
         if (!phase) return null;
+        const other = elsewhere?.get(i);
+        if (other)
+          return (
+            <ElsewhereRow
+              key={i}
+              phase={phase}
+              index={i}
+              frame={other}
+              onFrame={() => onFrame?.(other.central)}
+            />
+          );
         return (
           <PhaseRow
             key={i}
@@ -49,6 +73,46 @@ export function PhaseList({
         );
       })}
     </ul>
+  );
+}
+
+/** ほかのフレームの区間: 名前・種類と、そのフレームの表示にある旨（押すと切り替える） */
+function ElsewhereRow({
+  phase,
+  index,
+  frame,
+  onFrame,
+}: {
+  phase: OrbitViewPhase;
+  index: number;
+  frame: OrbitViewFrame;
+  onFrame: () => void;
+}) {
+  const m = useT().conditions.viewer;
+  const title = phaseTitle(phase, m.phases);
+  const frameName = localized(frame.name.label, frame.name.label_en);
+  return (
+    <li
+      data-testid="phase-elsewhere"
+      className="min-w-0 rounded-control border border-line px-3 py-2 text-xs"
+    >
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden
+          className={cn("size-3 shrink-0 rounded-full opacity-40", toneBg[phaseTone(index)])}
+        />
+        <span className="min-w-0 flex-1 truncate font-medium text-ink-2">{title}</span>
+      </div>
+      <p className="mt-1.5 text-ink-2">{m.kind[phase.kind]}</p>
+      <button
+        type="button"
+        aria-label={m.helio.showFrame(frameName)}
+        onClick={onFrame}
+        className="mt-0.5 rounded-control text-left text-accent underline outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      >
+        {m.helio.otherFrame(frameName)}
+      </button>
+    </li>
   );
 }
 
@@ -104,6 +168,7 @@ function PhaseRow({
         )}
       </div>
       {viewable ? <PhaseFacts phase={phase} /> : <Unviewable phase={phase} design={design} />}
+      {viewable && <PhaseManeuvers phase={phase} />}
     </li>
   );
 }
@@ -130,6 +195,30 @@ function PhaseFacts({ phase }: { phase: OrbitViewPhase }) {
         )}
       </dl>
     </>
+  );
+}
+
+/** フェーズに属するマヌーバ（名前と ΔV。ΔV は API の整形済みの文字列。無ければ名前だけ） */
+function PhaseManeuvers({ phase }: { phase: OrbitViewPhase }) {
+  const m = useT().conditions.viewer;
+  if (phase.maneuvers.length === 0) return null;
+  return (
+    <ul
+      aria-label={m.maneuvers}
+      data-testid="phase-maneuvers"
+      className="mt-1.5 space-y-0.5 text-ink-3"
+    >
+      {phase.maneuvers.map((x) => (
+        <li key={x.id} className="flex min-w-0 justify-between gap-3">
+          <span className="min-w-0 truncate text-ink-2">{x.name}</span>
+          {x.delta_v && (
+            <span className="num shrink-0">
+              {m.deltaV} {x.delta_v.display}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

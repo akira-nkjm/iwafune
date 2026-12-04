@@ -161,7 +161,8 @@ fn bodies(g: &Group, span: &Span) -> Option<Vec<OrbitViewRotatingBody>> {
         .map(|(body, role)| {
             let path = match role {
                 OrbitViewRotatingRole::Origin => None,
-                _ => Some(body_positions(g, body, span)?),
+                OrbitViewRotatingRole::Companion => Some(ring_positions(g, body, span)?),
+                OrbitViewRotatingRole::Partner => Some(body_positions(g, body, span)?),
             };
             Some(OrbitViewRotatingBody {
                 body,
@@ -175,15 +176,20 @@ fn bodies(g: &Group, span: &Span) -> Option<Vec<OrbitViewRotatingBody>> {
 }
 
 /// 天体の原点からの位置の列（ミッションの時計、回転座標系の軸）。点の数は公転 1 周あたりの点（周期が分かるとき。
-/// 原点のまわりを回る天体はその公転周期）で、下限・上限は `body_path_points`。
-fn body_positions(g: &Group, body: CentralBody, span: &Span) -> Option<OrbitViewBodyPath> {
-    let points = body_path_points(span.span_s, body.orbital_period_s());
+/// 原点のまわりを回る天体はその公転周期）で、下限・上限は `body_path_points`。期間は `from_s` から `span_s`。
+fn positions_over(
+    g: &Group,
+    body: CentralBody,
+    span: &Span,
+    (from_s, span_s): (f64, f64),
+) -> Option<OrbitViewBodyPath> {
+    let points = body_path_points(span_s, body.orbital_period_s());
     let (t_s, r_m) = rotating_body_path(
         g.pair,
         g.origin,
         body,
         span.origin,
-        (span.from_s, span.span_s),
+        (from_s, span_s),
         points,
     )
     .ok()?;
@@ -192,6 +198,18 @@ fn body_positions(g: &Group, body: CentralBody, span: &Span) -> Option<OrbitView
         position_m: r_m.into_iter().map(metres).collect(),
         ecliptic_m: None,
     })
+}
+
+/// 組のもう一方の天体の位置の列（区間の期間の全体。時刻のスライダーで今の位置を引く）。
+fn body_positions(g: &Group, body: CentralBody, span: &Span) -> Option<OrbitViewBodyPath> {
+    positions_over(g, body, span, (span.from_s, span.span_s))
+}
+
+/// 原点のまわりを回る天体の輪: 見せる期間の始めから**公転 1 周**だけ（期間の全体を取ると何周も重なって太い帯になる）。
+/// 回転座標系では 1 周で閉じきらない（座標系が回る）が、輪の形は 1 周で読める。周期が分からなければ期間の全体。
+fn ring_positions(g: &Group, body: CentralBody, span: &Span) -> Option<OrbitViewBodyPath> {
+    let length = body.orbital_period_s().unwrap_or(span.span_s);
+    positions_over(g, body, span, (span.from_s, length))
 }
 
 #[cfg(test)]

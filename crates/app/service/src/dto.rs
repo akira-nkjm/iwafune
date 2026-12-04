@@ -64,8 +64,8 @@ pub use maneuver::{ManeuverTargetView, ManeuverText, ManeuverView};
 pub use orbit_view::{
     OrbitView, OrbitViewBodies, OrbitViewBody, OrbitViewBodyPath, OrbitViewBodyRole,
     OrbitViewEclipse, OrbitViewEclipseKind, OrbitViewEvent, OrbitViewEventKind, OrbitViewFrame,
-    OrbitViewGroundTrack, OrbitViewKind, OrbitViewLimits, OrbitViewName, OrbitViewPath,
-    OrbitViewPhase, OrbitViewPhaseKind, OrbitViewRange, OrbitViewRotatingBody,
+    OrbitViewGroundTrack, OrbitViewKind, OrbitViewLimits, OrbitViewManeuver, OrbitViewName,
+    OrbitViewPath, OrbitViewPhase, OrbitViewPhaseKind, OrbitViewRange, OrbitViewRotatingBody,
     OrbitViewRotatingFrame, OrbitViewRotatingMark, OrbitViewRotatingPhase, OrbitViewRotatingRole,
     OrbitViewStation,
 };

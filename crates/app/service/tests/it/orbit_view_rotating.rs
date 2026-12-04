@@ -265,3 +265,50 @@ fn libration_orbits_stay_near_their_point_in_the_sun_earth_frame() {
     }
     assert!(halo.position_m.iter().all(|r| r[0] > 0.0));
 }
+
+/// 原点のまわりを回る天体（月）の輪は、見せる期間の始めから公転 1 周だけ（期間が何周分あっても）。組のもう一方（太陽）の列は
+/// 期間の全体のまま。1 周の点の数は `body_path_points`（周期を 1 周とした点の数）で、payload は有界。
+#[test]
+fn the_companion_ring_is_one_revolution_however_long_the_span() {
+    let long = OrbitSettings {
+        span: Some(Quantity::new(120.0, "d")),
+        ..far_orbit()
+    };
+    let v = view_with(vec![phase("FAR", long)]);
+    let f = frame_of(&v, CentralBody::Sun, CentralBody::Earth);
+    let from = f
+        .phases
+        .iter()
+        .map(|p| v.phases[p.phase as usize].start_s.unwrap())
+        .fold(f64::INFINITY, f64::min);
+    let to = f
+        .phases
+        .iter()
+        .map(|p| v.phases[p.phase as usize].end_s.unwrap())
+        .fold(f64::NEG_INFINITY, f64::max);
+    let period = CentralBody::Moon.orbital_period_s().expect("moon period");
+    assert!(to - from > 3.0 * period, "{}", to - from);
+    let by = |role| f.bodies.iter().find(|b| b.role == role).unwrap();
+    let ring = by(OrbitViewRotatingRole::Companion).path.as_ref().unwrap();
+    assert_eq!(ring.t_s.len(), ring.position_m.len());
+    assert!(
+        (ring.t_s[0] - from).abs() < 1e-6,
+        "{} vs {from}",
+        ring.t_s[0]
+    );
+    let last = *ring.t_s.last().unwrap();
+    assert!((last - ring.t_s[0] - period).abs() < 1e-6 * period);
+    assert!(
+        ring.t_s.len() >= 120 && ring.t_s.len() <= 2000,
+        "{}",
+        ring.t_s.len()
+    );
+    // 月の距離の範囲に収まり、軌道の半径（原点からの距離）は 1 周で保たれる
+    for p in &ring.position_m {
+        assert!((3.56e8..4.07e8).contains(&norm(p)), "{p:?}");
+    }
+    // 組のもう一方（太陽）の列は期間の全体
+    let sun = by(OrbitViewRotatingRole::Partner).path.as_ref().unwrap();
+    assert!((sun.t_s[0] - from).abs() < 1e-6);
+    assert!((sun.t_s.last().unwrap() - to).abs() < 1e-6 * (to - from));
+}
