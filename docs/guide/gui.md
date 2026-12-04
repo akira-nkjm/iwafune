@@ -166,11 +166,12 @@ Use "Search parts" (ID, kind or catalog item) and the system filter to narrow th
 | Basics | Kind, catalog item, the selected candidate among "Trade candidates", quantity, redundancy, maturity, system and location |
 | Attribute tables | One table per subsystem (Mass, AOCS, Power, Thermal, …) with each value, where it comes from (catalog, override, source), and the reset button that removes an override and brings back the catalog value. Click a value to edit it. **Add parameter** adds an attribute, with source, location in the source and note |
 | Placement | "Mounted on", "Mounting part", "Mount point", the offset and the orientation (angles about X, Y, Z), the derived body-frame pose, and pose overrides by configuration |
+| Joint | The one-axis joint of the part: the law (Sun tracking or Fixed), the axis in the part's own frame, the tracked direction or the fixed angle, and the range. A part without a joint says so and offers **Add joint**; a part with one offers **Edit** and **Remove**. The dialog takes the same text as `fune part joint` (axis `0 1 0`, angle `30 deg`, range `-180 .. 180 deg`), shows the same command before you confirm, and shows only the fields the chosen law uses |
 | Connections | The ports and the net each one is on |
 | State per mode | The state of the part in each mode, with a link to the mode table |
 | Harnesses | The cable segments that touch the part |
 
-**What you can edit.** Values (click them), placement, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". Rename rewrites every reference in one step.
+**What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". Rename rewrites every reference in one step.
 
 **Typical task.** Add a part from the catalog, then set its mass override: Add, choose the item, give an ID, confirm; then open the part and click the mass value.
 
@@ -385,6 +386,7 @@ Not drawn yet: the heliocentric view (an orbit about the Sun; the tab says so), 
 | Change a value | Components, a part, click the value | `fune set <PART>.<ATTR> "<value>"` |
 | Put a part in a mode | Modes, click the cell | `fune mode set <MODE> <PART> <STATE>` |
 | Place a part | Layout, or Components, Placement | `fune part place <ID> --on <PART> …` |
+| Give a part a joint | Components, Joint | `fune part joint <ID> --axis … --law …` |
 | Connect two ports | System diagram, drag | `fune net connect <PART>.<PORT> <NET>` |
 | Read a budget | Overview | `fune budget mass\|power\|data` |
 | Run an analysis for a case | A subsystem page, the case selector | `fune analyze <ID> --case <CASE>` |

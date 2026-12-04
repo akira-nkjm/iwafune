@@ -128,6 +128,116 @@ fn setting_and_removing_a_joint_match_between_cli_and_http() {
     fmt_check_and_check_pass(&http);
 }
 
+/// GUI の関節のダイアログが送る要求（欄に打った文字列。使わない欄は `null`、空の範囲は `""`）でも、`fune part joint` と
+/// 同じファイルになる。足す・範囲を直す・範囲を空にする・則を替える・外す、を順に行う。
+#[test]
+fn the_joint_dialog_requests_match_the_cli() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t1, cli) = demo_copy();
+    let (_t2, http) = demo_copy();
+    let original = std::fs::read(cli.join(PART_FILE)).unwrap();
+
+    // 足す（追尾。角度の欄は `null`）
+    run_cli(
+        &cli,
+        &[
+            "part",
+            "joint",
+            "SAP_PY",
+            "--axis",
+            "0 1 0",
+            "--law",
+            "sun_tracking",
+            "--track",
+            "1 0 0",
+            "--range",
+            "-170 .. 170 deg",
+        ],
+    );
+    http_command(
+        &rt,
+        &http,
+        json!({ "command": "part_joint", "part": "SAP_PY", "axis": "0 1 0", "law": "sun_tracking",
+            "track": "1 0 0", "angle": null, "range": "-170 .. 170 deg", "remove": false }),
+    );
+    assert_same_files(&cli, &http, "dialog add");
+    // 範囲だけを直す
+    run_cli(
+        &cli,
+        &[
+            "part",
+            "joint",
+            "SAP_PY",
+            "--axis",
+            "0 1 0",
+            "--law",
+            "sun_tracking",
+            "--track",
+            "1 0 0",
+            "--range",
+            "-90 .. 90 deg",
+        ],
+    );
+    http_command(
+        &rt,
+        &http,
+        json!({ "command": "part_joint", "part": "SAP_PY", "axis": "0 1 0", "law": "sun_tracking",
+            "track": "1 0 0", "angle": null, "range": "-90 .. 90 deg", "remove": false }),
+    );
+    assert_same_files(&cli, &http, "dialog edit range");
+    // 範囲を空にする（空の欄は旗を書かないのと同じ）
+    run_cli(
+        &cli,
+        &[
+            "part",
+            "joint",
+            "SAP_PY",
+            "--axis",
+            "0 1 0",
+            "--law",
+            "sun_tracking",
+            "--track",
+            "1 0 0",
+        ],
+    );
+    http_command(
+        &rt,
+        &http,
+        json!({ "command": "part_joint", "part": "SAP_PY", "axis": "0 1 0", "law": "sun_tracking",
+            "track": "1 0 0", "angle": null, "range": "", "remove": false }),
+    );
+    assert_same_files(&cli, &http, "dialog clear range");
+    assert!(
+        !std::fs::read_to_string(http.join(PART_FILE))
+            .unwrap()
+            .contains("range")
+    );
+    // 則を固定に替える（向ける方向の欄は `null`）
+    run_cli(
+        &cli,
+        &[
+            "part", "joint", "SAP_PY", "--axis", "0 1 0", "--law", "fixed", "--angle", "15 deg",
+        ],
+    );
+    http_command(
+        &rt,
+        &http,
+        json!({ "command": "part_joint", "part": "SAP_PY", "axis": "0 1 0", "law": "fixed",
+            "track": null, "angle": "15 deg", "range": "", "remove": false }),
+    );
+    assert_same_files(&cli, &http, "dialog switch law");
+    fmt_check_and_check_pass(&http);
+    // 外す
+    run_cli(&cli, &["part", "joint", "SAP_PY", "--rm"]);
+    http_command(
+        &rt,
+        &http,
+        json!({ "command": "part_joint", "part": "SAP_PY", "remove": true }),
+    );
+    assert_same_files(&cli, &http, "dialog remove");
+    assert_eq!(std::fs::read(http.join(PART_FILE)).unwrap(), original);
+}
+
 /// 関節の表示（`part show` の JSON と `GET /parts/{id}`）は同じで、取り消しで元のバイトに戻る。
 #[test]
 fn the_joint_is_shown_and_undone_like_any_edit() {
