@@ -50,7 +50,7 @@ fn method(value: &Value) -> Option<String> {
     }
 }
 
-/// 時系列の解析（電源・熱・可視・姿勢の時系列）は数値伝播の軌道を使い、力は要素の軌道の既定（J2 の重力と太陽・月）。
+/// 時系列の解析（電源・熱・可視・姿勢の時系列）は数値伝播の軌道を使い、力は J2 の重力と太陽・月に、設計の機体の値の抗力・太陽輻射圧。
 #[test]
 fn time_series_analyses_use_the_numerical_trajectory() {
     let design = numerical_demo();
@@ -63,10 +63,14 @@ fn time_series_analyses_use_the_numerical_trajectory() {
     ] {
         let (input, report) = project(&design, id);
         assert_eq!(method(&input).as_deref(), Some("numerical_mean"), "{id}");
-        let Some(PropagationReport::Numerical { forces }) = report else {
+        let Some(PropagationReport::Numerical { forces, .. }) = report else {
             panic!("{id}: {report:?}");
         };
-        assert_eq!(forces.describe(), "J2 gravity, third bodies Sun and Moon");
+        // 値のそろったデモは、設計の機体の値で抗力と太陽輻射圧が入る（値は `numerical_forces` が確かめる）
+        assert_eq!(
+            forces.describe(),
+            "J2 gravity, third bodies Sun and Moon, atmospheric drag, solar radiation pressure"
+        );
     }
 }
 

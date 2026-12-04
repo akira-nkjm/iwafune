@@ -5,12 +5,14 @@
 //! 推力（[`thrust`]）は状態（質量・積んだ ΔV）と噴射の有無に依るので、推力を入れた伝播（`crate::orbit::powered`）が
 //! この和に足す。
 
+mod craft;
 mod describe;
 pub(crate) mod gravity;
 mod solid_tide;
 mod terms;
 pub mod thrust;
 
+pub use craft::{CraftValues, ElementOrbitForces, LeftOutForce, LeftOutReason};
 pub use gravity::EGM96_MAX_DEGREE;
 pub use solid_tide::solid_tide_eci;
 pub use terms::{

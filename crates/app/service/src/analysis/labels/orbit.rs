@@ -11,6 +11,7 @@ use sat_analysis::orbit::{
 };
 use sat_analysis::spec::Verdict;
 use sat_astro::atmosphere::space_weather::{SolarActivity, WeatherSource};
+use sat_astro::force::{ForceTerm, LeftOutForce, LeftOutReason};
 use sat_astro::radiation::{SolarCondition, Species};
 
 pub(super) fn solar_activity(a: SolarActivity) -> AnalysisLabel {
@@ -183,19 +184,31 @@ pub(in crate::analysis) fn orbit_propagation(
 ) -> (Verdict, AnalysisLabel, AnalysisLabel) {
     let title = label("軌道の伝播", "Orbit propagation");
     let (verdict, message) = match report {
-        PropagationReport::Numerical { forces } => (
-            Verdict::Ok,
-            label(
-                format!(
-                    "軌道の時系列は数値伝播です（propagator = \"numerical\"。力: {}）。書かれた要素は J2 の平均要素として読み、元期の接触の状態に換算してから積分します。要素から読む量（β・周期・高度・季節）は書かれた平均要素のままです",
-                    forces.describe()
+        PropagationReport::Numerical { forces, left_out } => {
+            let (left, left_ja) = if left_out.is_empty() {
+                (String::new(), String::new())
+            } else {
+                let en: Vec<String> = left_out.iter().map(LeftOutForce::describe).collect();
+                let ja: Vec<String> = left_out.iter().map(left_out_ja).collect();
+                (
+                    format!(" Note: {}.", en.join("; ")),
+                    format!(" 外した力: {}。", ja.join("、")),
+                )
+            };
+            (
+                Verdict::Ok,
+                label(
+                    format!(
+                        "軌道の時系列は数値伝播です（propagator = \"numerical\"。力: {}）。書かれた要素は J2 の平均要素として読み、元期の接触の状態に換算してから積分します。抗力と太陽輻射圧は、高度低下の解析と同じ質量・抗力の面積・Cd（太陽輻射圧は Cr と面積。書かれていなければ既定値）で加え、値が足りない力だけを外します。要素から読む量（β・周期・高度・季節）は書かれた平均要素のままで、ケースの元期へ進めるときの要素は J2 の永年項だけで進め、抗力による高度の低下は含みません。{left_ja}",
+                        forces.describe()
+                    ),
+                    format!(
+                        "The orbit time series is propagated numerically (propagator = \"numerical\"; forces: {}). The written elements are read as J2 mean elements and converted to the osculating state at the epoch before integration. Drag and solar radiation pressure use the mass, drag area and Cd of the orbit.decay analysis (solar pressure: Cr and its area; defaults when not written), and only a force whose values are missing is left out. Quantities read from the elements (beta, period, altitude, season) use the written mean elements, and moving the elements to a case epoch uses the J2 secular terms only, without the altitude lost to drag.{left}",
+                        forces.describe()
+                    ),
                 ),
-                format!(
-                    "The orbit time series is propagated numerically (propagator = \"numerical\"; forces: {}). The written elements are read as J2 mean elements and converted to the osculating state at the epoch before integration. Quantities read from the elements (beta, period, altitude, season) use the written mean elements",
-                    forces.describe()
-                ),
-            ),
-        ),
+            )
+        }
         PropagationReport::FellBack { reason } => (
             Verdict::Warning,
             label(
@@ -216,4 +229,20 @@ pub(in crate::analysis) fn orbit_propagation(
         ),
     };
     (verdict, title, message)
+}
+
+/// 外した力の日本語の句（英語は `LeftOutForce::describe`）。
+fn left_out_ja(l: &LeftOutForce) -> String {
+    let name = match l.term {
+        ForceTerm::Drag => "大気抵抗",
+        _ => "太陽輻射圧",
+    };
+    let reason = match l.reason {
+        LeftOutReason::NoMass => "機体の質量がない",
+        LeftOutReason::NoDragArea => "抗力の面積がない",
+        LeftOutReason::NoSrpArea => "太陽輻射圧の面積がない",
+        LeftOutReason::NotEarth => "大気のモデルは地球の軌道だけ",
+        LeftOutReason::AboutTheSun => "太陽まわりの軌道",
+    };
+    format!("{name}（{reason}）")
 }
