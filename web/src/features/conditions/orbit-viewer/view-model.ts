@@ -187,20 +187,27 @@ export function eclipseLinesTrack(
   eclipses: readonly OrbitViewEclipse[],
   phase: number,
 ): EclipseLine<LonLat>[] {
-  const out: EclipseLine<LonLat>[] = [];
-  for (const e of eclipses) {
-    if (e.phase !== phase) continue;
-    track.segments.forEach((seg, k) => {
-      const ts = track.t_s[k] ?? [];
-      if (ts.length !== seg.length) return;
-      // 線分の時刻の範囲に収める（範囲の外へ補間すると、端の点の長さ 0 の線になる。範囲が重ならなければ飛ばす）
-      const from = Math.max(e.start_s, ts[0] ?? e.start_s);
-      const to = Math.min(e.end_s, ts[ts.length - 1] ?? e.end_s);
-      const points = sliceByTime(ts, seg, from, to, lonLatAt);
-      if (points.length >= 2) out.push({ kind: e.kind, points });
-    });
-  }
-  return out;
+  return eclipses
+    .filter((e) => e.phase === phase)
+    .flatMap((e) =>
+      trackLinesBetween(track, e.start_s, e.end_s).map((points) => ({ kind: e.kind, points })),
+    );
+}
+
+/** 日付変更線で分かれた各線分を、指定時刻の範囲で切り出す。 */
+export function trackLinesBetween(
+  track: OrbitViewGroundTrack,
+  start: number,
+  end: number,
+): LonLat[][] {
+  return track.segments.flatMap((seg, k) => {
+    const ts = track.t_s[k] ?? [];
+    if (ts.length !== seg.length) return [];
+    const from = Math.max(start, ts[0] ?? start);
+    const to = Math.min(end, ts[ts.length - 1] ?? end);
+    const points = sliceByTime(ts, seg, from, to, lonLatAt);
+    return points.length >= 2 ? [points] : [];
+  });
 }
 
 /** 時刻 `t` の直下点（線分の中の時刻なら補間。線分の間の時刻は日付変更線の境の点で同じ時刻を持つ） */

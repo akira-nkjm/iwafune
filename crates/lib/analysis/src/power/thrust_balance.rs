@@ -79,7 +79,7 @@ pub struct ThrustBalanceResult {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThrustBalanceOutput {
     pub thrusts: Vec<ThrustBalanceResult>,
-    /// 結果にかかる注意（関節があるとき、影と関節の外が書かれた姿勢のままであること。無ければ省く）
+    /// 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。無ければ省く）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<crate::spec::Check>,
 }

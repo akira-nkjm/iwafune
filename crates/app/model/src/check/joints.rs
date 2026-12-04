@@ -1,6 +1,6 @@
 //! 部品の関節（`[joint]`）の検査。軸と向ける方向は零でない無次元の方向、太陽追尾は `track` が要り軸と平行でない、
 //! 角度と範囲は角度の単位で `min < max`、一定の角度は範囲の中。関節を持つ部品には情報 `joint.scope` を 1 つ出す
-//! （電源の入射と熱の外部入熱は角度を、質量特性と姿勢の解析は可動範囲を使うと知らせる）。
+//! （電源の入射と影と熱の外部入熱は角度を、質量特性は可動範囲を使い、姿勢の解析は可動範囲の最悪値を使い、書かれた姿勢を使う解析を知らせます）。
 
 use super::Ctx;
 use crate::design::{EntityKey, Joint, JointLaw, Part};
@@ -64,11 +64,12 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
         &["joint"],
         target(),
         format!(
-            "Part `{}` has a joint. Solar array incidence and thermal external heat follow its angle. Thermal uses rotated normals \
-             for direct solar, albedo, and planetary infrared, and rotated boxes for direct-solar shadows when enabled. Power shadows, \
-             thermal covered and facing faces, internal view factors, enclosure radiation, conduction, and the thermal image use the \
-             written pose, as do cone clearance, interference, RCS unloading, and the headline mass properties. The mass properties \
-             also report an envelope over the travel, and the attitude analyses (slew time, reaction wheel unloading frequency) use the worst case",
+            "Part `{}` has a joint. Power follows its angle for solar incidence and part shadows, and the thermal external inputs \
+             (direct solar, albedo, planetary infrared, and the direct-solar shadows between parts) follow it too. Mass properties \
+             report the range over its travel, and the attitude analyses (slew time, reaction wheel unloading frequency, \
+             disturbance torques) take the worst case over that range. Thermal covered and facing faces, internal view factors, \
+             enclosure radiation, conduction and the thermal image, cone clearance, interference, RCS unloading, and the headline \
+             mass properties, use the written pose",
             part.id
         ),
     );

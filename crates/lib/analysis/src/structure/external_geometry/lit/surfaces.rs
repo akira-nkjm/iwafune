@@ -305,6 +305,14 @@ impl LitSurfaces {
 
     /// 光を受けた向き（サンプルの光源の向き。日陰のサンプルは呼び出し側が除く）ごとの日照割合の最小と平均。
     pub fn summary(&self, directions: &[Vec3]) -> ShadowingReport {
+        self.summary_at(directions.iter().map(|&d| (self, d)))
+    }
+
+    /// サンプルごとの姿勢と光源の向きで日照割合を集計する。面と箱の ID は基準姿勢と同じ順で渡す。
+    pub(crate) fn summary_at<'a>(
+        &self,
+        samples: impl Iterator<Item = (&'a Self, Vec3)> + Clone,
+    ) -> ShadowingReport {
         let mut parts = Vec::new();
         let mut unshadowed = Vec::new();
         let mut casters = std::collections::BTreeSet::new();
@@ -314,17 +322,18 @@ impl LitSurfaces {
                 unshadowed.push(self.ids[i].clone());
                 continue;
             };
-            let lit: Vec<f64> = directions
-                .iter()
-                .filter(|d| face.receives_light(**d))
-                .map(|d| self.lit(i, *d))
-                .collect();
-            for d in directions {
-                casters.extend(
-                    face.casters(*d)
-                        .into_iter()
-                        .map(|j| self.part_ids[j].as_str()),
-                );
+            let mut lit = Vec::new();
+            for (pose, d) in samples.clone() {
+                if let Some(face) = &pose.faces[i] {
+                    if face.receives_light(d) {
+                        lit.push(pose.lit(i, d));
+                    }
+                    casters.extend(
+                        face.casters(d)
+                            .into_iter()
+                            .map(|j| pose.part_ids[j].as_str()),
+                    );
+                }
             }
             let n = lit.len();
             let covered_by: std::collections::BTreeSet<&str> = face

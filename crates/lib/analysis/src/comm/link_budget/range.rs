@@ -16,7 +16,7 @@ use sat_astro::ground::{
 use sat_astro::orbit::{Cycle, Trajectory, measures_range_from_earth};
 use sat_astro::time::Epoch;
 use sat_astro::timeline::geometry::light_time_s;
-use sat_units::typed::{Length, Qty, Time};
+use sat_units::typed::{Angle, Length, Qty, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -43,7 +43,7 @@ pub enum LinkDistanceModel {
 
 /// 回線 1 本の距離。評価（回線余裕）は `max`、最悪の PFD は `min` で行う。
 #[derive(Debug, Clone, Copy)]
-pub(super) struct LinkRange {
+pub(in crate::comm) struct LinkRange {
     pub model: LinkDistanceModel,
     pub min_m: f64,
     pub max_m: f64,
@@ -111,20 +111,38 @@ pub(super) fn deep_space_range(
                 .to_owned(),
         )
     })?;
+    earth_range_over_mission(orbit, duration).map(Some)
+}
+
+/// ミッション期間の地心距離と SEP。月周回で局から見えないときの成立判定でも使う。
+pub(in crate::comm) fn earth_range_over_mission(
+    orbit: &Trajectory,
+    duration: Option<Qty<Time>>,
+) -> Result<EarthRange, AnalysisError> {
     let (span, step) = range_span_and_step(orbit, duration)?;
-    Ok(Some(earth_range_with_sep(
+    Ok(earth_range_with_sep(
         orbit,
         orbit.epoch(),
         span,
         step,
         DEFAULT_CONJUNCTION_ANGLE.value(),
-    )?))
+    )?)
 }
 
 /// 局から衛星までの距離で測る回線か（月を回る衛星）。惑星以遠は地心との差が小さい（0.01 % 以下）ので地心のまま。
 /// **この選択はここだけ。**
-fn ranges_from_station(link: &LinkBudgetLink) -> bool {
-    link.central == CentralBody::Moon
+pub fn uses_station_range(central: CentralBody) -> bool {
+    central == CentralBody::Moon
+}
+
+/// ミッション期間中に局から見える範囲。その局から一度も見えなければ `None`。
+pub(in crate::comm) fn station_range_over_mission(
+    station: &GroundStation,
+    orbit: &Trajectory,
+    duration: Option<Qty<Time>>,
+) -> Result<Option<StationRange>, AnalysisError> {
+    let (span, step) = range_span_and_step(orbit, duration)?;
+    Ok(station_range(station, orbit, orbit.epoch(), span, step)?)
 }
 
 /// 局ごとの、局から衛星までの距離の範囲（局の位置が入力にあり、その局の回線に月を回るものがあるときだけ求める。
@@ -139,31 +157,29 @@ pub(super) fn station_ranges(
     let Some(orbit) = orbit else {
         return Ok(out);
     };
-    for link in links.iter().filter(|l| ranges_from_station(l)) {
+    for link in links.iter().filter(|l| uses_station_range(l.central)) {
         let Some(station) = stations.iter().find(|s| s.id == link.station) else {
             continue;
         };
         if out.contains_key(&station.id) {
             continue;
         }
-        let (span, step) = range_span_and_step(orbit, duration)?;
-        let r = station_range(station, orbit, orbit.epoch(), span, step)?;
+        let r = station_range_over_mission(station, orbit, duration)?;
         out.insert(station.id.clone(), r);
     }
     Ok(out)
 }
 
-/// 回線の距離。地球を回る衛星は斜距離、月を回る衛星は局からの距離（`stations` の、局が見える間の範囲。[`station_ranges`] が求めたもの）、
-/// ほかの天体を回る衛星（と、月を回る衛星で局が一度も見えない・局の位置が無いとき）は `deep` の範囲（[`deep_space_range`] が求めたもの）。
-pub(super) fn link_range(
-    link: &LinkBudgetLink,
+/// 回線の距離。地球周回は斜距離、月周回は局から見える間の `station` の範囲を使う。
+/// 時系列で距離を求める回線に局からの範囲が無い場合は `deep` を使う。
+pub(in crate::comm) fn link_range(
+    central: CentralBody,
+    altitude: Option<Qty<Length>>,
+    elevation: Qty<Angle>,
     deep: Option<&EarthRange>,
-    stations: &BTreeMap<String, Option<StationRange>>,
+    station: Option<&StationRange>,
 ) -> Result<LinkRange, AnalysisError> {
-    if let Some(Some(r)) = ranges_from_station(link)
-        .then(|| stations.get(&link.station))
-        .flatten()
-    {
+    if let Some(r) = station.filter(|_| uses_station_range(central)) {
         return Ok(LinkRange {
             model: LinkDistanceModel::StationToBody,
             min_m: r.min_m,
@@ -172,19 +188,21 @@ pub(super) fn link_range(
             max_epoch: Some(r.max_epoch),
         });
     }
-    match (ranges_from_earth(link), deep) {
+    match (
+        measures_range_from_earth(central, altitude.map(Qty::value)),
+        deep,
+    ) {
         (false, _) => {
-            let altitude = link.altitude.map(Qty::value).ok_or_else(|| {
-                AnalysisError::InvalidInput(format!(
-                    "{}: the slant range of an Earth orbit needs the altitude, which an orbit given by a state vector does not have",
-                    link.name
-                ))
+            let altitude = altitude.map(Qty::value).ok_or_else(|| {
+                AnalysisError::InvalidInput(
+                    "The slant range of an Earth orbit needs the altitude".to_owned(),
+                )
             })?;
-            let radius = link.central.radius_m();
+            let radius = central.radius_m();
             Ok(LinkRange {
                 model: LinkDistanceModel::EarthOrbit,
                 min_m: slant_range_m(radius, altitude, std::f64::consts::FRAC_PI_2),
-                max_m: slant_range_m(radius, altitude, link.elevation.value()),
+                max_m: slant_range_m(radius, altitude, elevation.value()),
                 min_epoch: None,
                 max_epoch: None,
             })
@@ -196,9 +214,8 @@ pub(super) fn link_range(
             min_epoch: Some(r.min_epoch),
             max_epoch: Some(r.max_epoch),
         }),
-        (true, None) => Err(AnalysisError::InvalidInput(format!(
-            "{}: the Earth distance range was not computed",
-            link.name
-        ))),
+        (true, None) => Err(AnalysisError::InvalidInput(
+            "The Earth distance range was not computed".to_owned(),
+        )),
     }
 }

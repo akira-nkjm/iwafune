@@ -73,7 +73,7 @@ pub struct OrbitGenerationOutput {
     /// 関節で動くパネルの、関節の角度の最小・最大（全サンプル。関節が無ければ省く）。時系列は `series` の `joint:<部品>`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joint_angles: Vec<JointAngleSummary>,
-    /// 結果にかかる注意（関節があるとき、影と関節の外が書かれた姿勢のままであること。無ければ省く）
+    /// 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。無ければ省く）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<crate::spec::Check>,
     /// 1 周に満たないときの代わりの集計（回り切った周回があれば `None`。service が注意 `span` にする）

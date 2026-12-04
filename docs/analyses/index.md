@@ -69,12 +69,12 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | [CDH](comm.md#cdhdata_budget--data-volume-and-storage) | `cdh.data_budget` | S | Data generation and storage |
 | [Communications](comm.md) | `comm.link_budget` | S | Link performance and margin at each link’s data rate |
 | | `comm.visibility` | T | Ground-station passes |
-| | `comm.data_throughput` | T | Downlink capacity and peak backlog against the storage requirement |
+| | `comm.data_throughput` | T | Downlink closure, capacity and peak backlog against the storage requirement |
 | [Orbit](orbit.md) | `orbit.decay` | T | Drag decay and station keeping |
 | | `orbit.eclipse_season` | T | Beta-angle and eclipse seasons |
 | | `orbit.geometry` | T | Mission geometry |
 | [Power](power.md) | `power.mode_load` | S | Operating-mode loads |
-| | `power.solar_sunlit` | S | Sunlit generation by attitude |
+| | `power.solar_sunlit` | S | Sunlit generation by attitude, including shadows from joint motion |
 | | `power.orbit_generation` | T | Generation and eclipse history |
 | | `power.energy_balance` | T | Battery charge and energy balance |
 | | `power.sizing` | S | Required array area and battery capacity |

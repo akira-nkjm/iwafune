@@ -269,7 +269,7 @@ warning で失敗することはありません。「結果が失敗している
 
 | パス | 内容 |
 |---|---|
-| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/orbit/view`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | 読み出し（概要と revision、設計全体、部品、1 つの値、定義、診断、カタログの項目 1 つ、マヌーバの一覧（実行の順で、`fune maneuver ls` と同じ）、フェーズ、軌道ビューアのデータ（`fune orbit view` と同じ）、コンフィギュレーション、要求の一覧と要求の適合表（`fune requirement ls\|compliance` と同じ）） |
+| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/orbit/view`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | 読み出し（概要と revision、設計全体、部品、1 つの値、定義、診断、カタログの項目 1 つ、マヌーバの一覧（実行の順で、`fune maneuver ls` と同じ）、フェーズ、軌道ビューワーのデータ（`fune orbit view` と同じ。自転・局の可視・可視範囲・サンプルの読み出しを含みます）、コンフィギュレーション、要求の一覧と要求の適合表（`fune requirement ls\|compliance` と同じ）） |
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | 編集（4.3 節） |
 | `POST /undo`, `POST /redo`, `GET /history` | 直前の編集の取り消しとやり直し、編集の履歴（2.4 節） |
 | `POST /parts/{id}` | 保存していない編集（`ops`）を、書かずに当てた部品（`GET` と同じ形。`fune part show --ops`） |
@@ -338,6 +338,8 @@ Web がしないことは次のとおりです。
 熱解析の外部入力の射影は取付の連鎖と部品の姿勢を渡し、解析は電源と共通の角度の則で法線と影の箱を動かします。熱ネットワークの覆い・向き合う面・内部放射・伝導と熱画像の形状は書かれた姿勢から作ります。
 
 定常か時系列かの分類は`sat_analysis` の各解析の `KIND` です。入力、式、検査を載せた解析ごとのページは、[解析リファレンス](analyses/index.md)にあります。
+
+電源解析は関節角度の状態を入射と影で共有し、影の前処理を角度ごとに使い回します。影の幾何は熱解析と共有します。
 
 `fune analyze ls` と `GET /analyses` は同じ一覧を返します。
 

@@ -219,6 +219,8 @@ Only the part of a box that rises more than $10^{-4}$ m above the face plane sha
 
 With the travel limits `range`, $\theta$ is the angle inside $[\theta_{\min},\theta_{\max}]$ nearest to this ideal one, measured with wrap-around (an equivalent angle a full turn away is used if it lies inside; otherwise the nearer end, the lower end on a tie). If the Sun is along the axis ($\mathbf s_\perp$ or $\mathbf t_\perp$ shorter than $10^{-9}$ for unit vectors) the angle is undefined: the previous sample's angle is held, and the first sample holds 0 (inside the range). The angle follows the geometry in eclipse too. A `fixed` joint has $\theta$ = `angle`. The $\hat{\mathbf n}_i$ of (6) is this moved normal. With a tracking panel, what remains of the incidence is the Sun's angle out of the plane of rotation $\varepsilon$, so $\cos\theta_i=\cos\varepsilon=\sqrt{1-(\hat{\mathbf s}\cdot\mathbf a)^2}$ when $\mathbf t$ is the panel normal.
 
+**Shadows with a joint.** The jointed part and everything mounted on it rotate about the axis through that part's origin in the effective configuration. The same angle state drives incidence and shadows. Both the receiving cell faces and the opaque boxes move, so the body can shade a moving panel and the panel can shade cells on the body. Fixed joints use the written angle exactly. For tracking, the shadow geometry uses the nearest 5° grid point, clipped to the travel limits, with no interpolation. Prepared geometry is cached by the resulting joint angles for the run. Incidence still uses the unrounded angle.
+
 **Panel power.** On the bus, in W, with $\ell_i=1$ at BOL and $\nu=1$ here (grazing light and back faces give $f_\mathrm{lit}=0$):
 
 ```math
@@ -240,7 +242,7 @@ P_i=S\,A_i\,\eta_i\,k_i\,\ell_i\,\eta_\mathrm{bus}\;\max\left(0,\cos\theta_i\rig
 
 No criterion is applied. A zero panel normal, a duplicated panel ID, an efficiency or factor outside 0 to 1, or a negative area is an input error, and so is a joint with a zero axis, a zero or missing `track`, a range with `min >= max`, or a fixed angle outside the range.
 
-When a panel has a joint, `checks` carries `joint_pose`: the incidence follows the joint, but shadows between parts are computed for the written pose (verdict `warning` when shadowing is applied, otherwise `ok`). See [Thermal](thermal.md) for how joints affect external heat. `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` carry the same check.
+With a joint in the power input, `checks` carries the informational `joint_pose` note. It describes how the power analysis uses the joint (solar incidence and shadows between parts follow the joint angle) and which calculations use the written pose (thermal covered faces and the like; the thermal external inputs follow the joint too, see [Thermal](thermal.md)); the attitude analyses take the worst case over the joint range instead (see [aocs.md](aocs.md)). `power.orbit_generation`, `power.energy_balance`, `power.sizing` and `power.thrust_balance` carry the same note.
 
 ### Worked example
 
@@ -260,11 +262,14 @@ The demo case `NOMINAL` points +X at the Sun. The orbit epoch is 2027-04-01 ($d=
 - Shading scales the power linearly with the lit area. There are no partial-cell effects, bypass diodes, mismatch, reflected light or temperature dependence.
 - The Sun is a point, so part shadows have no penumbra.
 - A nearly grazing Sun is sensitive to the 0.999 face match and the $10^{-4}$ m tolerance.
-- **Joints.** Only one joint per solar surface (two joints on one chain are a missing input). Shadows between parts are computed for the written pose, not for the moved panel, and the lit fraction of a jointed panel is the fraction of its written face. Cone clearance and interference also keep the written pose (the mass properties keep it for their result and add the envelope over the joint range, see `structure.mass_properties`; the slew time and the disturbance torques of the AOCS analyses take the worst case over that range, see `docs/analyses/aocs.md`). The joint is ideal: no slew rate, no drive power, no stepping, and the angle is the ideal one at each sample.
+- **Joints.** Each solar surface or shadow box supports one joint along its mount chain. A longer chain of joints is reported as a missing input. The joint law assumes instantaneous motion and omits drive power. For older typed inputs that omit `motion`, the affected boxes use their supplied poses. The thermal external inputs follow the joint too (see [Thermal](thermal.md)); thermal covered and facing faces, cone clearance, interference, RCS unloading and the headline mass properties keep the written pose. The mass properties add the envelope over the joint range (see `structure.mass_properties`), and the slew time and the disturbance torques of the AOCS analyses take the worst case over that range (see `docs/analyses/aocs.md`).
+- **Quantisation error.** The shadow pose of each tracking joint (the thermal direct-solar shadows use the same step) differs from the exact one by at most 2.5°. For a fixed receiving face and a caster which stays entirely on the source side of the face, a corner at radius $R$ moves by at most $2R\sin(1.25°)$. Projection along the rays can stretch that displacement by at most $1/|\hat{\mathbf n}\cdot\hat{\mathbf s}|$. For a strip with one moving edge across a cell of width $w$, the resulting fraction error is at most the projected displacement divided by $w$. For a strip with both edges moving, sum the two edge displacements. For a moving receiver, work in its local frame. If caster vertices move by at most $D$, the unit Sun vector changes by at most $E$, the maximum caster height is $H$, and both incidence cosines are at least $\mu>0$, each projected vertex moves by at most $D/\mu+HE(1/\mu+1/\mu^2)$. This follows by writing the ray projection as the in-plane position minus $h\,\mathbf s_\parallel/s_n$ at height $h$. A receiver rotation adds its chord displacement to $D$ and changes the Sun vector by at most $2\sin(1.25°)$. If the projected hull moves by at most $d$, the area belonging to only one of the two hulls is bounded by the sum of their exterior strips of width $d$, $(L+L')d+2\pi d^2$, where $L$ and $L'$ are their perimeters. Sum that bound over casters and divide by the receiving area to bound the fraction error. Near grazing incidence or when contact or the source-side classification changes, the fraction can change by up to 1.
+
+A flat panel that turns about an axis perpendicular to overhead sunlight casts a strip on the fixed body cell. A 0.5 m plate width rotated into the projection shades half of a 1 m cell.
 
 ### Verification and source
 
-`solar.rs` tests one square metre at normal incidence (1 m² × 0.3 × 1361 W/m² = 408.3 W, EOL 326.64 W) and the cosine law at 60°. Sources: [solar_sunlit.rs](../../crates/lib/analysis/src/power/solar_sunlit.rs), [solar.rs](../../crates/lib/analysis/src/power/solar.rs) (panel model).
+`solar/shading_tests.rs` checks the strip, a cell moving out of full body shadow, and the edge-displacement bound against exact evaluation at angles between grid points. `solar.rs` tests one square metre at normal incidence (1 m² × 0.3 × 1361 W/m² = 408.3 W, EOL 326.64 W) and the cosine law at 60°. Sources: [solar_sunlit.rs](../../crates/lib/analysis/src/power/solar_sunlit.rs), [solar.rs](../../crates/lib/analysis/src/power/solar.rs) (panel model).
 
 ## power.orbit_generation — Orbital power generation
 
@@ -482,7 +487,7 @@ The continuous `DOWNLINK` trace empties the battery, so the verdict uses the dur
 ### Limits
 
 - The model is a lumped energy store with no cell dynamics, temperature effect, capacity fade or converter losses beyond the constant efficiencies.
-- A jointed panel's generation uses the moved normal at every sample (`power.solar_sunlit`, equation 6a), in every attitude law the balance evaluates, and the output carries `joint_pose`. Shadows between parts keep the written pose.
+- A jointed panel's generation uses the moved normal at every sample (`power.solar_sunlit`, equation 6a), in every attitude law the balance evaluates, and the output carries `joint_pose`. Shadows use the corresponding joint pose.
 - Eclipse entry and exit use refined contacts. Duration-limited runs choose candidate starts at sample times and split integration at the start and end of the operation.
 - Duty fractions are averaged, so a short high-power burst inside a mode is not seen.
 

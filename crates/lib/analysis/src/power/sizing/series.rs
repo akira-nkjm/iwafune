@@ -20,6 +20,7 @@ use crate::spec::AnalysisError;
 use sat_astro::time::Epoch;
 use sat_units::typed::{Angle, Area, Energy, Fraction, Qty, Time};
 use serde::{Deserialize, Serialize};
+use std::rc::Rc;
 
 /// 二分法を止める面積の相対誤差（区間の幅 / 上端）。
 pub const AREA_TOLERANCE: f64 = 1e-4;
@@ -123,9 +124,10 @@ pub(super) fn evaluate(
         .iter()
         .map(|c| balance_input(input, basis, c))
         .collect::<Result<Vec<_>, _>>()?;
+    let shading = input.array.shading().map(Rc::new);
     let scaled = inputs
         .iter()
-        .map(ScaledBalance::new)
+        .map(|i| ScaledBalance::with_shading(i, shading.clone()))
         .collect::<Result<Vec<_>, _>>()?;
     let degradation = basis.used.life_factor.value() * basis.used.inherent_degradation;
     let per_area = degradation / basis.design_area;

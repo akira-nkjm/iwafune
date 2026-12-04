@@ -426,6 +426,11 @@ impl ConditionTopic {
 }
 
 impl OrbitSettings {
+    /// 降交点地方時を使える中心天体か（中心天体の省略は地球）。
+    pub fn central_supports_ltdn(&self) -> bool {
+        matches!(self.central, None | Some(CentralBodyKind::Earth))
+    }
+
     /// 効く出どころ（書かれていなければ `elements`）。**出どころの既定はここだけ。**
     pub fn source_kind(&self) -> OrbitSource {
         self.source.unwrap_or(OrbitSource::Elements)

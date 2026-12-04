@@ -9,6 +9,7 @@ use super::{
     EnergyBalanceBattery, EnergyBalanceEvaluation, EnergyBalanceInput, SolarProfile, case,
     duration, sequence,
 };
+use crate::power::solar::SolarShading;
 use crate::spec::AnalysisError;
 use sat_astro::orbit::Cycle;
 use std::rc::Rc;
@@ -43,11 +44,19 @@ pub struct ScaledBalance<'a> {
 impl<'a> ScaledBalance<'a> {
     /// 入力を検査し、姿勢則ごとの時系列を作る。
     pub fn new(input: &'a EnergyBalanceInput) -> Result<Self, AnalysisError> {
+        Self::with_shading(input, input.array.shading().map(Rc::new))
+    }
+
+    /// 太陽電池と箱が同じ候補日の間で影の前処理を使い回します。
+    pub(crate) fn with_shading(
+        input: &'a EnergyBalanceInput,
+        shading: Option<Rc<SolarShading<'a>>>,
+    ) -> Result<Self, AnalysisError> {
         let battery = EnergyBalanceBattery::combine(&input.batteries)?.battery;
         input.array.validate()?;
         crate::power::mode_load::validate(&input.loads)?;
         sequence::validate(input)?;
-        let profiles = Profiles::new(input);
+        let profiles = Profiles::with_shading(input, shading);
         let own = input
             .cases
             .iter()

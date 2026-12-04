@@ -11,10 +11,12 @@ use sat_units::typed::{Angle, Length, Qty, Time};
 use serde::{Deserialize, Serialize};
 
 mod earth_range;
+mod footprint;
 mod ground_track;
 mod station_range;
 
 pub use earth_range::{EarthRange, earth_range, earth_range_with_sep};
+pub use footprint::{footprint_circle, footprint_radius_rad};
 pub use ground_track::{GroundTrackPoint, ground_track, ground_track_of};
 pub use station_range::{StationRange, station_range};
 

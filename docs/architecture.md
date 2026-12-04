@@ -269,7 +269,7 @@ Warnings never fail. The determination of "the result fails" is a service functi
 
 | Path | Contents |
 |---|---|
-| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/orbit/view`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | Reads (overview and revision, the whole design, parts, one value, definitions, diagnostics, one catalog item, the list of maneuvers (in execution order; the same as `fune maneuver ls`), phases, the data of the orbit viewer (the same as `fune orbit view`), configurations, the list of requirements and the requirement compliance table (the same as `fune requirement ls\|compliance`)) |
+| `GET /project`, `/design`, `/parts`, `/parts/{id}`, `/values/{path}`, `/defs`, `/diagnostics`, `/maneuvers`, `/phases`, `/orbit/view`, `/configurations`, `/requirements`, `/requirements/compliance`, `/catalog/{id}` | Reads (overview and revision, the whole design, parts, one value, definitions, diagnostics, one catalog item, the list of maneuvers (in execution order; the same as `fune maneuver ls`), phases, the data of the orbit viewer (the same as `fune orbit view`, including spin, station visibility, footprints and sample readouts), configurations, the list of requirements and the requirement compliance table (the same as `fune requirement ls\|compliance`)) |
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | Edits (§4.3) |
 | `POST /undo`, `POST /redo`, `GET /history` | Undo and redo the last edit, and the edit history (§2.4) |
 | `POST /parts/{id}` | A part with unsaved edits (`ops`) applied without writing (the same shape as `GET`. `fune part show --ops`) |
@@ -338,6 +338,8 @@ During development, `pnpm -C web dev` (port 5173) proxies `/api` to `127.0.0.1:3
 The thermal projection supplies the mount chain and joint geometry. Both thermal analyses apply the angle law shared with power to external heating normals and shadow boxes. The thermal network and image use the written pose for covers, facing faces, internal radiation, conduction and displayed geometry.
 
 The classification (steady-state or time series) is the `KIND` of each analysis in `sat_analysis`. The per-analysis pages, with inputs, equations and checks, are in the [analysis reference](analyses/index.md).
+
+Power shares the joint angle state between solar incidence and part shadows. It caches the geometry by joint angle and uses the same occlusion solver as thermal.
 
 `fune analyze ls` and `GET /analyses` return the same list.
 

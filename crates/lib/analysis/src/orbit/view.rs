@@ -11,6 +11,9 @@
 //! 時刻はすべて軌道の元期からの秒（天体の位置の列は呼び手が決めた原点から）。天体の位置の列の点の数は [`body_path_points`]（下限 [`BODY_PATH_POINTS`]、上限 [`MAX_POINTS`]）。
 
 mod rotating;
+mod visibility;
+
+pub use visibility::viewer_visibility;
 
 pub use rotating::{
     EARTH_MOON_REACH_FRACTION, RotatingPair, rotating_body_path, rotating_pairs, to_rotating,

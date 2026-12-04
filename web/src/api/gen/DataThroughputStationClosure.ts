@@ -4,4 +4,12 @@ import type { DataThroughputLinkClosure } from "./DataThroughputLinkClosure";
 /**
  * 局ごとの回線が閉じる仰角。
  */
-export type DataThroughputStationClosure = { station: string, closure: DataThroughputLinkClosure, };
+export type DataThroughputStationClosure = { station: string, closure: DataThroughputLinkClosure, 
+/**
+ * 月周回で回線の成立を判定した最大の距離。
+ */
+slant_range?: number, 
+/**
+ * その距離での回線余裕（要求する余裕は差し引かない）。
+ */
+margin_db?: number, };

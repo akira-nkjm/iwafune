@@ -17,9 +17,10 @@ use checks::checks;
 use closure::{station_closures, summarize, usable_stations};
 use sat_astro::constants::SECONDS_PER_DAY;
 use sat_astro::ground::GroundStation;
+use sat_astro::orbit::Trajectory;
 use sat_astro::time::Epoch;
 use sat_astro::timeline::OrbitSampling;
-use sat_units::typed::{Angle, DataRate, Decibel, Fraction, Information, Qty, Time};
+use sat_units::typed::{Angle, DataRate, Decibel, Fraction, Information, Length, Qty, Time};
 use serde::{Deserialize, Serialize};
 
 /// パスのうちデータ送信に使える時間の割合の既定値（パスの全部を使う）。
@@ -50,6 +51,14 @@ pub struct DataThroughputStationLink {
 pub struct DataThroughputInput {
     /// 軌道・期間・パス探索の刻み・β（時系列と同じサンプルの取り方。開始は軌道の元期）
     pub sampling: OrbitSampling,
+    /// 月周回の回線距離を測る元の軌道（回線バジェットと同じ）。省略時は `sampling.orbit`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub range_orbit: Option<Trajectory>,
+    /// 月周回の回線距離を評価するミッション期間（既定は回線バジェットと同じ）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub range_duration: Option<Qty<Time>>,
     pub stations: Vec<GroundStation>,
     /// ダウンリンクのデータレート
     pub downlink_rate: Qty<DataRate>,
@@ -120,6 +129,22 @@ pub enum DataThroughputLinkClosure {
 pub struct DataThroughputStationClosure {
     pub station: String,
     pub closure: DataThroughputLinkClosure,
+    #[serde(flatten)]
+    pub range: DataThroughputClosureRange,
+}
+
+/// 月周回の成立判定に使った距離と余裕。成立結果の欄として展開し、値が無いときは表の列にも出さない。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct DataThroughputClosureRange {
+    /// 月周回で回線の成立を判定した最大の距離。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub slant_range: Option<Qty<Length>>,
+    /// その距離での回線余裕（要求する余裕は差し引かない）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub margin_db: Option<Decibel>,
 }
 
 /// 1 パスの送信可能量。
