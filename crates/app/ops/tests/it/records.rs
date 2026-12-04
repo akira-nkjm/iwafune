@@ -214,7 +214,7 @@ fn every_op_has_a_cli_form() {
         Op::CreateNet {
             net: d.nets["P5V"].clone(),
         },
-        Op::UpdateNet {
+        Op::ReplaceNet {
             net: d.nets["CAN_BUS"].clone(),
         },
         Op::RemoveNet { id: "P5V".into() },
@@ -241,16 +241,16 @@ fn every_op_has_a_cli_form() {
         Op::CreateAttribute {
             def: fune_model::builtin::attributes()["mass"].clone(),
         },
-        Op::UpdateKind {
+        Op::ReplaceKind {
             def: fune_model::builtin::kinds()["heater"].clone(),
         },
-        Op::UpdateAttribute {
+        Op::ReplaceAttribute {
             def: fune_model::builtin::attributes()["mass"].clone(),
         },
-        Op::DeleteKind {
+        Op::RemoveKind {
             id: "heater".into(),
         },
-        Op::DeleteAttribute { id: "mass".into() },
+        Op::RemoveAttribute { id: "mass".into() },
         Op::SetSetting {
             path: "analysis.cdh.storage_margin".into(),
             value: None,

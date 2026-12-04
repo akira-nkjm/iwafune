@@ -16,6 +16,7 @@ mod joint_ops;
 mod launch;
 mod maneuvers;
 mod modes;
+mod op_aliases;
 mod ops;
 mod phases;
 mod project_fields;

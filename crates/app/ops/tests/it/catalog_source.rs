@@ -1,4 +1,4 @@
-//! カタログの出所の Op（`AddCatalogSource`・`RemoveCatalogSource`。fixtures/demo-6u に対して計画を立てる）。
+//! カタログの出所の Op（`CreateCatalogSource`・`RemoveCatalogSource`。fixtures/demo-6u に対して計画を立てる）。
 
 use fune_ops::{Op, OpError, plan, to_cli};
 use fune_store::{FileSet, Snapshot, apply_changes, format::format_text, load, read::design_of};
@@ -25,7 +25,7 @@ fn applied(snap: &Snapshot, ops: &[Op]) -> Snapshot {
 }
 
 fn add(name: &str, git: &str, rev: Option<&str>) -> Op {
-    Op::AddCatalogSource {
+    Op::CreateCatalogSource {
         name: name.into(),
         git: git.into(),
         rev: rev.map(str::to_owned),

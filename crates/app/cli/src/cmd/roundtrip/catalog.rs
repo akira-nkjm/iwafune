@@ -78,12 +78,12 @@ pub(super) fn catalog_ops() -> Vec<Op> {
             item: s("local/rw_10mNms"),
             dir: s("."),
         },
-        Op::AddCatalogSource {
+        Op::CreateCatalogSource {
             name: s("lab"),
             git: s("https://example.com/catalog.git"),
             rev: Some(s("v1.2")),
         },
-        Op::AddCatalogSource {
+        Op::CreateCatalogSource {
             name: s("team"),
             git: s("file:///srv/git/catalog.git"),
             rev: None,

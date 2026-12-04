@@ -183,7 +183,7 @@ fn refused_local_catalogs_change_nothing() {
             &rt,
             &http_root,
             "/api/v1/ops",
-            json!({ "ops": [{ "op": "add_local_catalog", "name": "vendor", "path": path }] }),
+            json!({ "ops": [{ "op": "create_local_catalog", "name": "vendor", "path": path }] }),
         );
         assert!((400..500).contains(&status), "{path}: {status}");
     }

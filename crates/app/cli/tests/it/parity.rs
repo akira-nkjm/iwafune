@@ -164,12 +164,12 @@ fn def_edits() -> Vec<Edit> {
                 "rail": { "value": 5.0, "unit": "V" }, "limit": { "value": 2.0, "unit": "A" } } }]),
         },
         Edit {
-            name: "UpdateNet",
+            name: "ReplaceNet",
             cli: &[
                 "net", "replace", "P5V_X", "--kind", "power", "--label", "5 V rail", "--rail",
                 "5 V",
             ],
-            ops: json!([{ "op": "update_net", "net": { "id": "P5V_X", "kind": "power", "label": "5 V rail",
+            ops: json!([{ "op": "replace_net", "net": { "id": "P5V_X", "kind": "power", "label": "5 V rail",
                 "rail": { "value": 5.0, "unit": "V" } } }]),
         },
         Edit {

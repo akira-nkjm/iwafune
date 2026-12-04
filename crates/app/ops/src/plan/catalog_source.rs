@@ -1,5 +1,5 @@
-//! カタログの出所の Op の解釈（fune.toml の `[[catalog]]`。docs/model.md §12）。共有カタログ（`git = …`。`AddCatalogSource`）と
-//! このプロジェクトの中のカタログ（`path = …`。`AddLocalCatalog`）を足し、`RemoveCatalogSource` はどちらも外す
+//! カタログの出所の Op の解釈（fune.toml の `[[catalog]]`。docs/model.md §12）。共有カタログ（`git = …`。`CreateCatalogSource`）と
+//! このプロジェクトの中のカタログ（`path = …`。`CreateLocalCatalog`）を足し、`RemoveCatalogSource` はどちらも外す
 //! （ローカルのカタログは、品が 1 つも無いときだけ。ファイルを残して出所だけ外すと品が読めなくなるため）。
 //! 取得と catalog.lock は `fune catalog fetch`（service の `shared_catalog`）の仕事で、ここでは触らない。
 

@@ -1,4 +1,4 @@
-//! 定義の作成・置き換えの打った引数 → Op（`fune attr add|replace` → `CreateAttribute`|`UpdateAttribute`、`fune kind add|replace` → `CreateKind`|`UpdateKind`。`POST /ops/from_command`）。
+//! 定義の作成・置き換えの打った引数 → Op（`fune attr add|replace` → `CreateAttribute`|`ReplaceAttribute`、`fune kind add|replace` → `CreateKind`|`ReplaceKind`。`POST /ops/from_command`）。
 //! 置き換えは丸ごとなので、旗を省いた項目は既定（表示名は ID など）に戻る。
 //! 表示名を省くと ID、値の型を省くと scalar（**定義を作るときの既定はここだけ**。GUI の定義の作成も同じ関数を通る）。
 //! 列挙の綴り（値の型・バジェット・ネットの種類）は定義の型の serde に任せる。
@@ -16,9 +16,9 @@ pub fn attr_add_op(t: &AttrAddText) -> Result<Op> {
     Ok(Op::CreateAttribute { def: attr_def(t)? })
 }
 
-/// `fune attr replace <ID> …` → `UpdateAttribute`（旗は `add` と同じ。丸ごとの置き換え）。
+/// `fune attr replace <ID> …` → `ReplaceAttribute`（旗は `add` と同じ。丸ごとの置き換え）。
 pub fn attr_replace_op(t: &AttrAddText) -> Result<Op> {
-    Ok(Op::UpdateAttribute { def: attr_def(t)? })
+    Ok(Op::ReplaceAttribute { def: attr_def(t)? })
 }
 
 /// 打った引数 → 属性定義（**属性定義の打った引数の読み方はここだけ**）。
@@ -75,9 +75,9 @@ pub fn kind_add_op(t: &KindAddText) -> Result<Op> {
     Ok(Op::CreateKind { def })
 }
 
-/// `fune kind replace <ID> …` → `UpdateKind`（旗は `add` と同じ。丸ごとの置き換え）。
+/// `fune kind replace <ID> …` → `ReplaceKind`（旗は `add` と同じ。丸ごとの置き換え）。
 pub fn kind_replace_op(t: &KindAddText) -> Result<Op> {
-    Ok(Op::UpdateKind { def: kind_def(t)? })
+    Ok(Op::ReplaceKind { def: kind_def(t)? })
 }
 
 /// 打った引数 → 種別定義（**種別定義の打った引数の読み方はここだけ**）。
@@ -178,7 +178,7 @@ mod tests {
             id: "plate".into(),
             ..Default::default()
         };
-        let Op::UpdateKind { def } = kind_replace_op(&t).unwrap() else {
+        let Op::ReplaceKind { def } = kind_replace_op(&t).unwrap() else {
             panic!()
         };
         assert_eq!(def.extends, None);

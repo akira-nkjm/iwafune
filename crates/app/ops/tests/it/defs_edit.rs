@@ -50,7 +50,7 @@ fn update_attribute_rewrites_exactly_that_file() {
     let mut def = demo_attr();
     def.label = "線材の単位長さ質量".into();
     def.label_en = Some("Linear density".into());
-    let op = Op::UpdateAttribute { def };
+    let op = Op::ReplaceAttribute { def };
     let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
     assert_eq!(p.changes.len(), 1);
     let change = &p.changes[0];
@@ -77,7 +77,7 @@ fn update_attribute_validates_like_create() {
     let snap = snapshot();
     let mut def = demo_attr();
     def.units = vec!["g/m".into(), "W".into()];
-    let text = message(plan(&snap, &[Op::UpdateAttribute { def }]));
+    let text = message(plan(&snap, &[Op::ReplaceAttribute { def }]));
     assert!(text.contains("W"), "{text}");
 }
 
@@ -89,7 +89,7 @@ fn update_attribute_that_breaks_existing_values_is_rejected() {
     def.units = vec!["kg".into()];
     def.display_unit = Some("kg".into());
     assert!(matches!(
-        plan(&snap, &[Op::UpdateAttribute { def }]),
+        plan(&snap, &[Op::ReplaceAttribute { def }]),
         Err(OpError::Rejected { .. })
     ));
 }
@@ -99,7 +99,7 @@ fn update_kind_rewrites_exactly_that_file() {
     let snap = snapshot();
     let mut def = demo_kind();
     def.label_en = Some("Wire stock".into());
-    let op = Op::UpdateKind { def };
+    let op = Op::ReplaceKind { def };
     let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
     assert_eq!(p.changes.len(), 1);
     assert_eq!(p.changes[0].path, "defs/kind/wire.toml");
@@ -129,14 +129,14 @@ fn delete_removes_the_file_when_unused() {
     );
     for (op, path, cli) in [
         (
-            Op::DeleteKind {
+            Op::RemoveKind {
                 id: "spare_kind".into(),
             },
             "defs/kind/spare_kind.toml",
             "fune kind rm spare_kind",
         ),
         (
-            Op::DeleteAttribute {
+            Op::RemoveAttribute {
                 id: "spare_attr".into(),
             },
             "defs/attribute/spare_attr.toml",
@@ -157,7 +157,7 @@ fn delete_attribute_is_refused_while_used() {
     // 種別が挙げ、カタログ品が値を書いている
     let text = message(plan(
         &snap,
-        &[Op::DeleteAttribute {
+        &[Op::RemoveAttribute {
             id: "linear_density".into(),
         }],
     ));
@@ -181,7 +181,7 @@ fn delete_attribute_is_refused_while_used() {
             value: fune_model::value::Value::Scalar(fune_model::value::Scalar::new(1.0, "g/m")),
             from: None,
         },
-        Op::DeleteAttribute {
+        Op::RemoveAttribute {
             id: "spare_attr".into(),
         },
     ];
@@ -192,7 +192,7 @@ fn delete_attribute_is_refused_while_used() {
 #[test]
 fn delete_kind_is_refused_while_used() {
     let snap = snapshot();
-    let text = message(plan(&snap, &[Op::DeleteKind { id: "wire".into() }]));
+    let text = message(plan(&snap, &[Op::RemoveKind { id: "wire".into() }]));
     assert!(text.contains("catalog item local/awg24_ptfe"), "{text}");
     let ops = [
         Op::CreateKind {
@@ -208,7 +208,7 @@ fn delete_kind_is_refused_while_used() {
             label: None,
             mode_state: None,
         },
-        Op::DeleteKind { id: "sail".into() },
+        Op::RemoveKind { id: "sail".into() },
     ];
     assert!(message(plan(&snap, &ops)).contains("part SAIL"));
     let ops = [
@@ -218,7 +218,7 @@ fn delete_kind_is_refused_while_used() {
         Op::CreateKind {
             def: new_kind("child_kind", Some("base_kind")),
         },
-        Op::DeleteKind {
+        Op::RemoveKind {
             id: "base_kind".into(),
         },
     ];
@@ -229,14 +229,14 @@ fn delete_kind_is_refused_while_used() {
 fn builtin_definitions_cannot_be_changed_or_deleted() {
     let snap = snapshot();
     let ops = [
-        Op::UpdateAttribute {
+        Op::ReplaceAttribute {
             def: builtin::attributes()["mass"].clone(),
         },
-        Op::DeleteAttribute { id: "mass".into() },
-        Op::UpdateKind {
+        Op::RemoveAttribute { id: "mass".into() },
+        Op::ReplaceKind {
             def: builtin::kinds()["heater"].clone(),
         },
-        Op::DeleteKind {
+        Op::RemoveKind {
             id: "heater".into(),
         },
     ];
@@ -250,17 +250,17 @@ fn builtin_definitions_cannot_be_changed_or_deleted() {
 fn unknown_definitions_are_not_found() {
     let snap = snapshot();
     let ops = [
-        Op::UpdateAttribute {
+        Op::ReplaceAttribute {
             def: AttributeDef {
                 id: "nope".into(),
                 ..demo_attr()
             },
         },
-        Op::DeleteAttribute { id: "nope".into() },
-        Op::UpdateKind {
+        Op::RemoveAttribute { id: "nope".into() },
+        Op::ReplaceKind {
             def: new_kind("nope", None),
         },
-        Op::DeleteKind { id: "nope".into() },
+        Op::RemoveKind { id: "nope".into() },
     ];
     for op in ops {
         assert!(matches!(plan(&snap, &[op]), Err(OpError::NotFound { .. })));

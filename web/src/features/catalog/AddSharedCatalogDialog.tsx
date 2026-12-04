@@ -9,7 +9,7 @@ import { sharedCatalogAddCommand } from "./catalog";
 
 /**
  * 共有カタログを fune.toml に足す（`fune catalog source add` と同じ引数を打った文字列のまま service に渡して
- * AddCatalogSource にする）。名前の規則・重複・空の URL はサーバー（dry_run）が検査する。足すだけで取得はしない。
+ * CreateCatalogSource にする）。名前の規則・重複・空の URL はサーバー（dry_run）が検査する。足すだけで取得はしない。
  */
 export function AddSharedCatalogDialog({
   open,

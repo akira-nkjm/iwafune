@@ -819,6 +819,8 @@ $ fune apply ops.json --dry-run
 ✔ dry-run: 1 files would change (nothing written)
 ```
 
+Op の名前は `Create*`、`Remove*`、`Replace*`、`Set*`、`Unset*`、`Rename*` です（[docs/ja/architecture.md](../architecture.md) の 4.1 を参照）。前の名前（`add_catalog_source`、`add_local_catalog`、`update_attribute`、`update_kind`、`update_net`、`delete_attribute`、`delete_kind`）で書いたファイルも、今までどおり受け付けて同じ結果になります。
+
 ## 検査、整形、取り消し
 
 ```bash

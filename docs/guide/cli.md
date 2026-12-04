@@ -819,6 +819,8 @@ $ fune apply ops.json --dry-run
 ✔ dry-run: 1 files would change (nothing written)
 ```
 
+Op names are `Create*`, `Remove*`, `Replace*`, `Set*`, `Unset*` and `Rename*` (see [docs/architecture.md](../architecture.md) §4.1). A file written with the older names (`add_catalog_source`, `add_local_catalog`, `update_attribute`, `update_kind`, `update_net`, `delete_attribute`, `delete_kind`) is still accepted and gives the same result.
+
 ## Check, format, undo
 
 ```bash
