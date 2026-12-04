@@ -10,7 +10,7 @@ use crate::spec::AnalysisError;
 use crate::thermal::environment::ResolvedEnvironment;
 use crate::thermal::joints::JointPose;
 use crate::thermal::network::Compiled;
-use crate::thermal::orbit_heat::{Geometry, absorbed};
+use crate::thermal::orbit_heat::{Geometry, absorbed, absorbed_posed};
 use sat_astro::ode::{Dop853, OdeStats};
 use sat_astro::shadow::ShadowModel;
 use sat_astro::timeline::TimelineEvaluator;
@@ -163,11 +163,13 @@ impl Simulation<'_> {
                 let g = self.geometry(t_heat);
                 // 試行時刻は前後しうるため、関節の記憶は出力サンプルでだけ進める。
                 let pose = self.net.motion.at(g.sun_dir, &progress.pose);
-                let mut q = absorbed(self.net, self.env, &g, &pose);
+                // 覆い・向き合いは関節の姿勢で変わるので、宇宙への放射の係数も同じ姿勢のもの（丸めた角度の組ごとの評価器から）
+                let (mut q, space) = absorbed_posed(self.net, self.env, &g, &pose);
                 for (qi, fi) in q.iter_mut().zip(&q_fixed) {
                     *qi += fi;
                 }
-                self.net.derivative(x, &q, self.space_k)
+                let space = space.as_deref().unwrap_or(&self.net.space);
+                self.net.derivative_with(space, x, &q, self.space_k)
             };
             let seg = self.cfg.integrate_segment(
                 f,

@@ -105,7 +105,7 @@ The flux is the written or preset $S$, or $S_1(\mathrm{AU}/d)^2$, $S_1=1361$ W/m
 
 *Direct sunlight uses the Sun direction and the face normal. Albedo and infrared use the planet view factor (the angle between the normal and the nadir) and, for albedo, the Sun angle at the sub-satellite point.*
 
-A `[joint]` on a surface part or a mount ancestor rotates the effective configuration’s normal for direct solar, albedo and planetary infrared. The fixed angle, tracking law and travel limits are shared with power. Rotations along a mount chain are composed from parent to child. When the Sun lies along the axis, the joint holds its angle from the preceding output sample. If the tracking angle is undefined and there is no preceding sample, as in a fixed exposure without a Sun direction, it uses the initial angle within the travel limits. When enabled, direct-solar shadowing rotates the receiver faces and casting boxes with the same joint poses, using the same box rotation and the same shadow-angle rounding as the power shadows (see [Power](power.md)): the normals use the exact angle, while the shadow geometry of a tracking joint uses the nearest 5° grid angle (a fixed angle is used as is), prepared once per angle and reused.
+A `[joint]` on a surface part or a mount ancestor rotates the effective configuration’s normal for direct solar, albedo and planetary infrared. The fixed angle, tracking law and travel limits are shared with power. Rotations along a mount chain are composed from parent to child. When the Sun lies along the axis, the joint holds its angle from the preceding output sample. If the tracking angle is undefined and there is no preceding sample, as in a fixed exposure without a Sun direction, it uses the initial angle within the travel limits. When enabled, direct-solar shadowing rotates the receiver faces and casting boxes with the same joint poses, using the same box rotation and the same shadow-angle rounding as the power shadows (see [Power](power.md)): the normals use the exact angle, while the shadow geometry of a tracking joint uses the nearest 5° grid angle (a fixed angle is used as is), prepared once per angle and reused. The covered and facing fractions ($c$ and $F_{ab}$ in equation (3)) follow the same rounded pose: the boxes are moved to it and the covers and facing boxes are found again on the moved boxes, so $e$ in equations (1) and (2) is the value of the pose at each time. The albedo and infrared input and the emission to space therefore change when a joint uncovers or covers a face. In the transient analysis the emission coefficient $\sum_s\epsilon_s A_s e_s$ of the pose is used at each right-hand-side evaluation. In the steady analysis, and in the orbit-average initial state of the transient analysis, the coefficient is averaged over the same samples as the absorbed heat (with one node temperature the mean emission is the mean coefficient times $T^4$, as for the heat).
 
 **Exposure.** Part boxes reduce the heat on a face: other boxes above the face plane cast shadows along the Sun direction, boxes in contact cover it, and parallel boxes over a gap block part of its view (view factor $F_{ab}$, summed and capped at 1). Without a box, $\ell=e=1$.
 
@@ -157,22 +157,22 @@ A node's range of each kind (storage, operating, performance) is the intersectio
 
 ### Worked example
 
-Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo writes 0.5 W/K per mount and 0.002 m² per mounted pair. In `cold` (mode `SAFE`, 1322 W/m², albedo 0.25, infrared 216 W/m², β 0°, Sun pointing, 550 km) the Newton solver finds the steady equilibrium. `BAT` (3 W) is regulated at 293.15 K with neighbours `BUS` 271.59520 K and `PANEL_MZ` 269.10916 K. `PANEL_PZ` at $T=272.16285$ K has one surface (0.0226 m², $\epsilon=0.85$, $e=1$).
+Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo writes 0.5 W/K per mount and 0.002 m² per mounted pair. In `cold` (mode `SAFE`, 1322 W/m², albedo 0.25, infrared 216 W/m², β 0°, Sun pointing, 550 km) the Newton solver finds the steady equilibrium. `BAT` (3 W) is regulated at 293.15 K with neighbours `BUS` 271.54015 K and `PANEL_MZ` 268.83391 K. `PANEL_PZ` at $T=272.15806$ K has one surface (0.0226 m², $\epsilon=0.85$, $e=1$).
 
 | Quantity | Equation | Value |
 |---|---|---|
-| `BAT` conduction to `BUS`, `PANEL_MZ`: $0.05\,(271.59520-293.15)$, $0.03\,(269.10916-293.15)$ | (1) | −1.07774, −0.72123 W |
-| `BAT` radiation to `BUS`: $\sigma\cdot0.002\,(271.59520^4-293.15^4)$ | (1) | −0.22047 W |
-| `BAT` sum, so the heater supplies | (1) | 2.01943 W (program 2.019433081 W, duty 0.673144360) |
-| `PANEL_PZ` conduction to `CAM`, `BUS` | (1) | +4.935760, −0.283824 W |
-| `PANEL_PZ` radiation to `BUS`, `CAM`; enclosure radiation | (1) | +0.003902, +0.128439 W |
-| `PANEL_PZ` radiation to space: $0.85\,\sigma\cdot0.0226\,(T^4-3^4)$ | (1) | −5.976604 W |
+| `BAT` conduction to `BUS`, `PANEL_MZ`: $0.05\,(271.54015-293.15)$, $0.03\,(268.83391-293.15)$ | (1) | −1.08049, −0.72948 W |
+| `BAT` radiation to `BUS`: $\sigma\cdot0.002\,(271.54015^4-293.15^4)$ | (1) | −0.22097 W |
+| `BAT` sum, so the heater supplies | (1) | 2.03094 W (program 2.030943431 W, duty 0.676981144) |
+| `PANEL_PZ` conduction to `CAM`, `BUS` | (1) | +4.959684, −0.308958 W |
+| `PANEL_PZ` radiation to `BUS`, `CAM`; enclosure radiation | (1) | +0.003489, +0.129641 W |
+| `PANEL_PZ` radiation to space: $0.85\,\sigma\cdot0.0226\,(T^4-3^4)$ | (1) | −5.976183 W |
 | `PANEL_PZ` absorbed external heat, and sum of all terms | (2) | +1.192327 W, 0.000000 W |
-| `CAM` in `hot`: $288.090431-278.15-5$ ($u=5$ K) | (4) | 4.940431 K, `warning` (below 5 K) |
+| `CAM` in `hot`: $288.064633-278.15-5$ ($u=5$ K) | (4) | 4.914633 K, `warning` (below 5 K) |
 
 ### Limits
 
-- Covered and facing faces, internal view factors and enclosure radiation, conductive links, and GUI thermal image geometry use the written pose. Covered regions stay fixed in the face’s local coordinates. The `joint_pose` check records this scope.
+- Internal view factors and enclosure radiation, conductive links, and GUI thermal image geometry use the written pose. The `joint_pose` check records this scope. The covered, facing and exposed fractions in the shadowing report are means over the sunlit samples, and the lists of covering and facing parts include a part that covers or faces at the written pose or at any sampled pose.
 - The grid rounding of tracking shadows changes a lit fraction by at most the bound stated under Quantisation error in [Power](power.md); near grazing incidence the fraction can change by up to 1.
 - Orbit averaging removes the temperature swing (see `thermal.transient`).
 - The box approximation omits inclined blockers, and stacked facing boxes overcount. The facing-part list includes every box in the sum, even when the sum is capped at 1. The cavity model omits reflections off third faces, and the enclosure ignores blockers inside.
@@ -184,7 +184,7 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo
 
 `thermal_validation_equilibrium.rs` compares plates and a cube with closed-form equilibria, and `thermal_validation_orbit.rs` checks a nadir plate by hand. Sources: [steady analysis](../../crates/lib/analysis/src/thermal/steady.rs) and [orbit heating](../../crates/lib/analysis/src/thermal/orbit_heat.rs).
 
-`thermal_validation_joints.rs` checks the orbit mean, fixed angle, planetary heat and moving shadows against hand calculations, and verifies transient energy conservation across eclipse contacts.
+`thermal_validation_joints.rs` checks the orbit mean, fixed angle, planetary heat, moving shadows, and covered and facing faces in the joint pose against hand calculations, and verifies transient energy conservation across eclipse contacts. The unit tests of `orbit_heat` check the covered fraction, the emission coefficient, its orbit mean and the transient cooling rate in the joint pose by hand (a wing that covers half of a face at 0° and uncovers it at 90°).
 
 ## thermal.transient — Thermal (transient)
 
@@ -257,12 +257,12 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.transient --json`. The d
 | Quantity | Equation | Value |
 |---|---|---|
 | `HTR_BAT` (capacity 3 W) switch count | | 16 |
-| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3106139029, 0.2671021003 |
-| `HTR_BAT` mean power: $3\times0.3106139029$ | (5) | 0.931841709 W |
-| `CAM` sampled maximum | | 297.800278 K at 2640 s |
-| `CAM` upper-side margin: $303.15-297.800278-5$ (performance ceiling 303.15 K, $u=5$ K) | (4) | 0.349722 K, a `warning` (raw `margin_high` 5.349722 K) |
+| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3127821023, 0.2584188718 |
+| `HTR_BAT` mean power: $3\times0.3127821023$ | (5) | 0.938346307 W |
+| `CAM` sampled maximum | | 297.834069 K at 2640 s |
+| `CAM` upper-side margin: $303.15-297.834069-5$ (performance ceiling 303.15 K, $u=5$ K) | (4) | 0.315931 K, a `warning` (raw `margin_high` 5.315931 K) |
 
-The demo's solar paddle has a sun-tracking joint, so in `MISSION` (nadir pointing) the cells and substrate follow the Sun and absorb more of it; part of that heat reaches the body through the hinge, so `CAM` peaks 0.25 K higher and the battery heater works less (last-orbit duty 0.3210 without the joint, 16 instead of 17 switchings).
+The demo's solar paddle has a sun-tracking joint, so in `MISSION` (nadir pointing) the cells and substrate follow the Sun and absorb more of it; part of that heat reaches the body through the hinge, so `CAM` peaks 0.25 K higher and the battery heater works less (last-orbit duty 0.3307 without the joint, 16 instead of 17 switchings).
 
 ### Limits
 

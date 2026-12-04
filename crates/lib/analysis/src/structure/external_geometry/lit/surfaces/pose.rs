@@ -1,12 +1,25 @@
-//! 関節の姿勢へ影の箱と受光面を動かす。覆いの多角形は書かれた姿勢の面の座標のまま使う。
+//! 関節の姿勢へ影の箱と受光面を動かす。覆い・向き合う面も動かした箱で調べ直す（規則は `lit` の `covers`。ここへ写さない）。
 
+use super::cells::CoverFigures;
 use super::{FaceOccluders, LitSurfaces};
-use crate::structure::external_geometry::PartBox;
+use crate::structure::external_geometry::{ExternalGeometry, PartBox};
 use crate::structure::interference::obb::OrientedBox;
+use sat_astro::math::Vec3;
+use std::collections::BTreeSet;
+
+/// 面 1 枚の、覆い・向き合いの報告（測ったサンプルの姿勢での平均と、覆う・向き合う部品の ID）。
+pub(super) struct CoverReport {
+    pub covered: f64,
+    pub facing: f64,
+    pub exposed: f64,
+    pub covered_by: BTreeSet<String>,
+    pub facing_by: BTreeSet<String>,
+}
 
 impl LitSurfaces {
     /// 箱を動かした姿勢の日照評価器（太陽方向に依らない。電源の `SolarShading` と同じく、影を作る箱はすべて数える）。
-    /// 覆い・向き合う面の報告は元の評価器が持つ。
+    /// 覆いを調べる評価器（熱の外面）は、覆い・向き合う面と、そこから出る環境に開いている割合（升ごとのものも）も動かした箱で求め直す。
+    /// 升の長方形は面の座標なので、箱を剛体で動かしても変わらない（元の升をそのまま使う）。
     pub(crate) fn at_pose(&self, move_box: impl Fn(&str, OrientedBox) -> OrientedBox) -> Self {
         let parts: Vec<_> = self
             .parts
@@ -16,7 +29,10 @@ impl LitSurfaces {
                 shape: move_box(&p.id, p.shape),
             })
             .collect();
-        let faces = self
+        let geometry = self
+            .reports_covers
+            .then(|| ExternalGeometry::new(parts.clone()));
+        let faces: Vec<Option<FaceOccluders>> = self
             .faces
             .iter()
             .enumerate()
@@ -27,19 +43,77 @@ impl LitSurfaces {
                     f.axis == written.face().axis && f.positive == written.face().positive
                 })?;
                 let credited = self.reports_covers.then_some(self.credited[i].as_slice());
-                let mut moved = FaceOccluders::from_parts(&parts, owner, &face, credited);
-                moved.covers.clone_from(&written.covers);
-                Some(moved)
+                let moved = FaceOccluders::from_parts(&parts, owner, &face, credited);
+                Some(match &geometry {
+                    Some(g) => moved.with_covers(g, owner, &face, &self.credited[i]),
+                    None => moved,
+                })
             })
             .collect();
+        let figures = if self.reports_covers {
+            CoverFigures::of(&faces, &self.cells, &self.surfaced)
+        } else {
+            CoverFigures {
+                covered: self.covered.clone(),
+                exposed: self.exposed.clone(),
+                exposed_cells: self.exposed_cells.clone(),
+                exposed_surfaced_cells: self.exposed_surfaced_cells.clone(),
+            }
+        };
         Self {
             faces,
+            parts,
+            covered: figures.covered,
+            exposed: figures.exposed,
+            exposed_cells: figures.exposed_cells,
+            exposed_surfaced_cells: figures.exposed_surfaced_cells,
             cache: Default::default(),
             cache_surfaced: Default::default(),
             cache_cells: Default::default(),
             cache_cells_surfaced: Default::default(),
             last_cells: Default::default(),
             ..self.clone()
+        }
+    }
+
+    /// 面 `i`（書かれた姿勢の評価器 `face`）の覆い・向き合いを、サンプルの姿勢で集計する。値は測ったサンプルの平均
+    /// （姿勢が書かれた姿勢と同じなら書かれた値のまま）、部品の ID は書かれた姿勢とどれかのサンプルの姿勢で挙げたものの和。
+    pub(super) fn cover_over<'a>(
+        &self,
+        i: usize,
+        face: &FaceOccluders,
+        samples: &(impl Iterator<Item = (&'a Self, Vec3)> + Clone),
+    ) -> CoverReport {
+        let mean = |of: &dyn Fn(&Self) -> f64, written: f64| -> f64 {
+            let v: Vec<f64> = samples.clone().map(|(p, _)| of(p)).collect();
+            if v.iter().all(|x| x.to_bits() == written.to_bits()) {
+                written
+            } else {
+                v.iter().sum::<f64>() / v.len() as f64
+            }
+        };
+        let facing_of = |f: &FaceOccluders| f.facing_fraction_among(&|_| true);
+        let posed = || {
+            std::iter::once((self, face)).chain(
+                samples
+                    .clone()
+                    .filter_map(|(p, _)| Some((p, p.faces[i].as_ref()?))),
+            )
+        };
+        let ids = |of: &dyn Fn(&FaceOccluders) -> Vec<usize>| -> BTreeSet<String> {
+            posed()
+                .flat_map(|(p, f)| of(f).into_iter().map(|j| p.part_ids[j].clone()))
+                .collect()
+        };
+        CoverReport {
+            covered: mean(&|p| p.covered[i], self.covered[i]),
+            facing: mean(
+                &|p| p.faces[i].as_ref().map_or(0.0, facing_of),
+                facing_of(face),
+            ),
+            exposed: mean(&|p| p.exposed[i], self.exposed[i]),
+            covered_by: ids(&FaceOccluders::coverers),
+            facing_by: ids(&FaceOccluders::facers),
         }
     }
 }

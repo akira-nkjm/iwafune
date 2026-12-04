@@ -9,14 +9,11 @@
 //! 同じ cos（直下点の太陽天頂角）で天体ごとのモデル（`thermal::planet`）から求める。環境の値は `thermal::environment`。
 
 use crate::spec::AnalysisError;
-use crate::thermal::environment::ResolvedEnvironment;
 pub use crate::thermal::environment::{
     DEFAULT_SPACE_TEMPERATURE_K, ThermalEnvironment, ThermalEnvironmentUsed,
 };
-use crate::thermal::joints::JointPose;
-use crate::thermal::network::{Compiled, Surface};
 use sat_astro::ephem::CentralBody;
-use sat_astro::illumination::{body_view_factor, solar_flux_w_m2, solar_incidence};
+use sat_astro::illumination::solar_flux_w_m2;
 use sat_astro::math::Vec3;
 use sat_astro::timeline::{TimelineSample, TimelineSpec, build};
 use sat_units::typed::{Length, Qty};
@@ -79,89 +76,6 @@ impl Geometry {
     }
 }
 
-/// 外面 1 枚の吸収熱 [W]。`lit` は面の日照割合（直達日射にだけ掛ける。ほかの部品に覆われた範囲を除いてある）、
-/// `exposed` は覆われていない割合（アルベドと惑星の赤外にだけ掛ける）。
-fn surface_absorbed(
-    s: &Surface,
-    normal: Vec3,
-    lit: f64,
-    exposed: f64,
-    env: &ResolvedEnvironment,
-    g: &Geometry,
-) -> f64 {
-    let flux = env.solar_flux_w_m2.unwrap_or(g.solar_flux_w_m2);
-    let solar = s.alpha * flux * s.area_m2 * solar_incidence(normal, g.sun_dir, g.sunlit) * lit;
-    let Some(r) = g.r_m else {
-        return solar;
-    };
-    let f = body_view_factor(normal, r, env.body_radius_m);
-    let cos_sun = r.normalized().map_or(0.0, |u| u.dot(g.sun_dir).max(0.0));
-    let albedo = s.alpha * flux * env.albedo * f * cos_sun * s.area_m2 * exposed;
-    let ir = s.eps * env.ir.emitted_w_m2(env.albedo, flux, cos_sun) * f * s.area_m2 * exposed;
-    solar + albedo + ir
-}
-
-/// 影と覆いを、どの部品について数えるか。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Blockers {
-    /// すべての部品（通常の入熱）
-    All,
-    /// 熱の外面を持つ部品だけ（外面を持たない部品は無いものとする。外面を持つ部品が遮った入熱はその部品が吸収するので失われず、
-    /// 外面を持たない部品が遮って吸収されない入熱を、`All` との差で知るための比較用）
-    SurfacedOnly,
-}
-
-/// 節点ごとの外部入熱 [W]。
-pub(crate) fn absorbed(
-    net: &Compiled,
-    env: &ResolvedEnvironment,
-    g: &Geometry,
-    poses: &[JointPose],
-) -> Vec<f64> {
-    absorbed_with(net, env, g, poses, Blockers::All)
-}
-
-/// 節点ごとの外部入熱 [W]。`blockers` は影と覆いに数える部品を選ぶ。
-fn absorbed_with(
-    net: &Compiled,
-    env: &ResolvedEnvironment,
-    g: &Geometry,
-    poses: &[JointPose],
-    blockers: Blockers,
-) -> Vec<f64> {
-    let moved = net
-        .shading
-        .as_ref()
-        .filter(|_| !net.motion.is_empty() && g.sunlit > 0.0)
-        .and_then(|s| net.motion.shading(s, poses));
-    let shadow = moved.as_deref().or(net.shading.as_ref());
-    let mut q = vec![0.0; net.len()];
-    for s in &net.surfaces {
-        let normal = net.motion.normal(s.input, s.normal, poses);
-        let lit = if g.sunlit > 0.0 && normal.dot(g.sun_dir) > 0.0 {
-            shadow.map_or(1.0, |l| match (blockers, s.cell) {
-                (Blockers::All, None) => l.lit(s.input, g.sun_dir),
-                (Blockers::All, Some(c)) => l.lit_cell(s.input, c, g.sun_dir),
-                (Blockers::SurfacedOnly, None) => l.lit_surfaced_only(s.input, g.sun_dir),
-                (Blockers::SurfacedOnly, Some(c)) => {
-                    l.lit_surfaced_only_cell(s.input, c, g.sun_dir)
-                }
-            })
-        } else {
-            1.0
-        };
-        let exposed = match (&net.shading, blockers) {
-            (Some(l), Blockers::SurfacedOnly) => match s.cell {
-                Some(c) => l.exposed_surfaced_only_cell(s.input, c),
-                None => l.exposed_surfaced_only(s.input),
-            },
-            _ => s.exposed,
-        };
-        q[s.node] += surface_absorbed(s, normal, lit, exposed, env, g);
-    }
-    q
-}
-
 /// 時系列の各点の幾何。
 pub(crate) fn timeline_geometry(
     spec: &TimelineSpec,
@@ -176,11 +90,18 @@ pub(crate) fn timeline_geometry(
     Ok((t, samples.iter().map(Geometry::from_sample).collect()))
 }
 
+#[cfg(test)]
+use crate::thermal::network::Compiled;
+mod absorbed;
 mod external;
-pub(crate) use external::{exposure_heat, mean_absorbed, sample_shadowing, shadow_loss_check};
+use absorbed::absorbed_with;
+pub(crate) use absorbed::{Blockers, absorbed, absorbed_posed};
+pub(crate) use external::{exposure_heat, mean_heat, sample_shadowing, shadow_loss_check};
 
 #[cfg(test)]
 mod cell_shading_tests;
+#[cfg(test)]
+mod joint_cover_tests;
 #[cfg(test)]
 mod mounted_surface_tests;
 #[cfg(test)]
@@ -325,7 +246,7 @@ mod tests {
                 "{} vs {beta_deg}",
                 b.to_degrees()
             );
-            mean_absorbed(&net, &env, &spec).unwrap()[0]
+            mean_heat(&net, &env, &spec).unwrap().q[0]
         };
         assert!(mean(75.0) > mean(0.0));
     }

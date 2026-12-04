@@ -26,7 +26,7 @@ pub(super) fn split_cells(
 }
 
 /// 面ごと・升ごとの、環境に開いている割合（`keep` が真の箱だけを数える。升に分けない面は空）。
-pub(super) fn exposed_per_cell(
+fn exposed_per_cell(
     cells: &[Option<Vec<FaceCell>>],
     faces: &[Option<FaceOccluders>],
     keep: &dyn Fn(usize) -> bool,
@@ -42,6 +42,44 @@ pub(super) fn exposed_per_cell(
             _ => Vec::new(),
         })
         .collect()
+}
+
+/// 面の覆い・向き合いから出す、環境に開いている割合の表（`LitSurfaces` が持つ）。**この集計は書かれた姿勢でも動かした姿勢でもここだけ**。
+pub(super) struct CoverFigures {
+    /// 面ごとの、覆われた割合（箱の面に合わない面は 0）
+    pub covered: Vec<f64>,
+    /// 面ごとの、環境に開いている割合（箱の面に合わない面は 1）
+    pub exposed: Vec<f64>,
+    /// 升ごとの、環境に開いている割合
+    pub exposed_cells: Vec<Vec<f64>>,
+    /// 升ごとの、環境に開いている割合を、熱の外面を持つ箱（`surfaced`）の覆いと向き合いだけで数えたもの
+    pub exposed_surfaced_cells: Vec<Vec<f64>>,
+}
+
+impl CoverFigures {
+    pub(super) fn of(
+        faces: &[Option<FaceOccluders>],
+        cells: &[Option<Vec<FaceCell>>],
+        surfaced: &[bool],
+    ) -> Self {
+        Self {
+            covered: faces
+                .iter()
+                .map(|f| f.as_ref().map_or(0.0, FaceOccluders::covered_fraction))
+                .collect(),
+            exposed: faces
+                .iter()
+                .map(|f| {
+                    f.as_ref()
+                        .map_or(1.0, |f| f.exposed_fraction_among(&|_| true))
+                })
+                .collect(),
+            exposed_cells: exposed_per_cell(cells, faces, &|_| true),
+            exposed_surfaced_cells: exposed_per_cell(cells, faces, &|j| {
+                surfaced.get(j).copied().unwrap_or(false)
+            }),
+        }
+    }
 }
 
 impl LitSurfaces {

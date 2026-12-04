@@ -279,7 +279,7 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
         Verdict::Ok,
         format!(
             "Power uses the joint angle on {ids} for solar incidence. {shadows}. Thermal external heating (direct solar, albedo, \
-             planetary infrared and the direct-solar shadows between parts) follows the joint too. Thermal covered faces, facing faces, \
+             planetary infrared, the direct-solar shadows between parts, covered and facing faces and emission to space) follows the joint too. Thermal \
              internal view factors, enclosure radiation, conduction and the thermal image, RCS unloading \
              and the headline mass properties use the written pose, except that the attitude analyses (slew time, reaction wheel \
              unloading frequency, disturbance torques) take the worst case over the joint range, and interference and cone \

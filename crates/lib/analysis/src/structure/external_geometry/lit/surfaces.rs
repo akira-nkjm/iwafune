@@ -27,15 +27,15 @@ pub struct PartLit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub covered_area: Option<Qty<Area>>,
-    /// `covered_area` / 箱の面の面積
+    /// `covered_area` / 箱の面の面積（関節があるときは、日照中のサンプルの関節の姿勢での平均）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub covered: Option<Fraction>,
-    /// 面を覆っている部品の ID（ID の昇順。覆われていなければ空。熱の外面だけが数える）
+    /// 面を覆っている部品の ID（ID の昇順。覆われていなければ空。熱の外面だけが数える。関節があるときは、書かれた姿勢とどれかのサンプルの姿勢で覆う部品）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub covered_by: Option<Vec<String>>,
-    /// 面の前に平行に向き合う（接していない）箱への形態係数の和（1 で打ち切る。熱の外面だけが数える）。この割合の分、面は環境に開いていない
+    /// 面の前に平行に向き合う（接していない）箱への形態係数の和（1 で打ち切る。熱の外面だけが数える）。この割合の分、面は環境に開いていない（関節があるときは、日照中のサンプルの姿勢での平均）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub facing: Option<Fraction>,
@@ -43,7 +43,7 @@ pub struct PartLit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub facing_by: Option<Vec<String>>,
-    /// 面が環境（アルベド・惑星の赤外・宇宙）に開いている割合 `(1 − covered)(1 − facing)`
+    /// 面が環境（アルベド・惑星の赤外・宇宙）に開いている割合 `(1 − covered)(1 − facing)`（関節があるときは、日照中のサンプルの姿勢での平均）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub exposed: Option<Fraction>,
@@ -208,22 +208,13 @@ impl LitSurfaces {
             .iter()
             .map(|id| surfaces.iter().any(|(s, _)| s == id))
             .collect();
-        let exposed = faces
-            .iter()
-            .map(|f| {
-                f.as_ref()
-                    .map_or(1.0, |f| f.exposed_fraction_among(&|_| true))
-            })
-            .collect();
-        let covered = faces
-            .iter()
-            .map(|f| f.as_ref().map_or(0.0, FaceOccluders::covered_fraction))
-            .collect();
         let cells = split_cells(&geometry, &ids, &faces, plates);
-        let exposed_cells = exposed_per_cell(&cells, &faces, &|_| true);
-        let exposed_surfaced_cells = exposed_per_cell(&cells, &faces, &|j| {
-            surfaced.get(j).copied().unwrap_or(false)
-        });
+        let CoverFigures {
+            covered,
+            exposed,
+            exposed_cells,
+            exposed_surfaced_cells,
+        } = CoverFigures::of(&faces, &cells, &surfaced);
         Some(Self {
             ids,
             part_ids,
@@ -308,7 +299,7 @@ impl LitSurfaces {
         self.summary_at(directions.iter().map(|&d| (self, d)))
     }
 
-    /// サンプルごとの姿勢と光源の向きで日照割合を集計する。面と箱の ID は基準姿勢と同じ順で渡す。
+    /// サンプルごとの姿勢と光源の向きで日照割合と、覆い・向き合いの割合（サンプルの平均）を集計する。面と箱の ID は基準姿勢と同じ順で渡す。
     pub(crate) fn summary_at<'a>(
         &self,
         samples: impl Iterator<Item = (&'a Self, Vec3)> + Clone,
@@ -336,18 +327,8 @@ impl LitSurfaces {
                 }
             }
             let n = lit.len();
-            let covered_by: std::collections::BTreeSet<&str> = face
-                .coverers()
-                .into_iter()
-                .map(|j| self.part_ids[j].as_str())
-                .collect();
-            coverers.extend(covered_by.iter().map(|id| (*id).to_owned()));
-            let facing_by: std::collections::BTreeSet<&str> = face
-                .facers()
-                .into_iter()
-                .map(|j| self.part_ids[j].as_str())
-                .collect();
-            coverers.extend(facing_by.iter().map(|id| (*id).to_owned()));
+            let cover = self.cover_over(i, face, &samples);
+            coverers.extend(cover.covered_by.iter().chain(&cover.facing_by).cloned());
             parts.push(PartLit {
                 id: self.ids[i].clone(),
                 min: Fraction::new(lit.iter().copied().fold(1.0, f64::min)),
@@ -359,18 +340,16 @@ impl LitSurfaces {
                 samples: u32::try_from(n).unwrap_or(u32::MAX),
                 covered_area: self
                     .reports_covers
-                    .then(|| Qty::from_raw(face.area() * self.covered[i])),
-                covered: self.reports_covers.then(|| Fraction::new(self.covered[i])),
-                facing: self
-                    .reports_covers
-                    .then(|| Fraction::new(face.facing_fraction_among(&|_| true))),
+                    .then(|| Qty::from_raw(face.area() * cover.covered)),
+                covered: self.reports_covers.then(|| Fraction::new(cover.covered)),
+                facing: self.reports_covers.then(|| Fraction::new(cover.facing)),
                 facing_by: self
                     .reports_covers
-                    .then(|| facing_by.into_iter().map(str::to_owned).collect()),
-                exposed: self.reports_covers.then(|| Fraction::new(self.exposed[i])),
+                    .then(|| cover.facing_by.into_iter().collect()),
+                exposed: self.reports_covers.then(|| Fraction::new(cover.exposed)),
                 covered_by: self
                     .reports_covers
-                    .then(|| covered_by.into_iter().map(str::to_owned).collect()),
+                    .then(|| cover.covered_by.into_iter().collect()),
             });
         }
         ShadowingReport {
@@ -385,4 +364,4 @@ impl LitSurfaces {
 
 mod cells;
 mod pose;
-use cells::{exposed_per_cell, split_cells};
+use cells::{CoverFigures, split_cells};

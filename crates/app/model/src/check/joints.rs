@@ -69,12 +69,13 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
         target(),
         format!(
             "Part `{}` has a joint. Power follows its angle for solar incidence and part shadows, and the thermal external inputs \
-             (direct solar, albedo, planetary infrared, and the direct-solar shadows between parts) follow it too. Mass properties \
+             (direct solar, albedo, planetary infrared, the direct-solar shadows between parts, and the covered and facing faces with the \
+             emission to space) follow it too. Mass properties \
              report the range over its travel, and the attitude analyses (slew time, reaction wheel unloading frequency, \
              disturbance torques) take the worst case over that range. Interference and cone clearance sweep the same range \
              and report parts that overlap, or enter a sensor, antenna or plume cone, at some angle (each joint on its own; \
-             a contact that exists only between two samples can be missed by the step limit the result states). Thermal covered \
-             and facing faces, internal view factors, enclosure radiation, conduction and the thermal image, RCS unloading, \
+             a contact that exists only between two samples can be missed by the step limit the result states). Thermal \
+             internal view factors, enclosure radiation, conduction and the thermal image, RCS unloading, \
              and the headline mass properties, use the written pose",
             part.id
         ),

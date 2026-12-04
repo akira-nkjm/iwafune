@@ -158,7 +158,7 @@ fn paddle_motion_includes_mounted_cells_and_shades_a_body_cell() {
     assert_eq!(note["verdict"], "ok");
     assert!(
         message.contains("Shadows between parts follow the joint pose")
-            && message.contains("covered faces")
+            && message.contains("covered and facing faces")
             && message.contains("written pose"),
         "{message}"
     );
