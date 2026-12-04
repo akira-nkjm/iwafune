@@ -17,15 +17,9 @@ test("a joint is added, edited and removed on the component page", async ({
   const file = join(project.dir, "parts/power", `${part}.toml`);
   const joint = () =>
     (JSON.parse(project.cli("--json", "part", "show", part)) as PartView).part.joint;
-  // デモの展開式パドルは太陽追尾の関節を持つ。足す操作から始めるので、先に CLI で外す
+  // デモの展開式パドルは太陽追尾の関節を持つ。足す操作から始めるので、先に画面から外す
+  // （外の CLI で外すと、開いたままの画面が古い revision を持ち、確定前の検査が競合で弾かれる）
   expect(joint()?.law).toBe("sun_tracking");
-  project.cli("part", "joint", part, "--rm");
-  const before = await projectFiles(project.dir);
-  expect(joint()).toBeUndefined();
-  // 外の CLI で設計が進んだので、GUI は読み直す（開いたままの画面は古い revision を持ち、確定前の検査が競合で弾かれる）
-  // （読み込み中の問い合わせを途中で切ると失敗として数えられるので、落ち着くのを待ってから）
-  await page.waitForLoadState("networkidle");
-  await page.reload();
 
   await gui.open(gui.sidebar.getByTestId("nav-components"));
   await gui.main.locator('a[href$="?view=table"]').click();
@@ -35,12 +29,19 @@ test("a joint is added, edited and removed on the component page", async ({
     .click();
   const detail = page.getByRole("dialog");
   const section = detail.getByRole("region", { name: "Joint" });
+  const form = page.getByRole("dialog").filter({ has: page.locator("form") });
+  const confirm = form.locator('button[type="submit"]');
+  await expect(section).toContainText("Sun tracking");
+  await section.getByRole("button", { name: "Remove" }).click();
+  await expect(confirm).toBeEnabled({ timeout: 60_000 });
+  await confirm.click();
+  await expect(form).toHaveCount(0);
   await expect(section).toContainText("No joint");
+  expect(joint()).toBeUndefined();
+  const before = await projectFiles(project.dir);
 
   // 追加: 追尾する関節（デバッグビルドの検査は混むと遅いので、確定できるまで長めに待つ）
   await section.getByRole("button", { name: "Add joint" }).click();
-  const form = page.getByRole("dialog").filter({ has: page.locator("form") });
-  const confirm = form.locator('button[type="submit"]');
   await expect(confirm).toBeDisabled();
   await form.locator("#joint-axis").fill("0 1 0");
   await form.locator("#joint-track").fill("1 0 0");
