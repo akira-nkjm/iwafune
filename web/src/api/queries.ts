@@ -45,6 +45,13 @@ export const queryClient = new QueryClient({
   },
 });
 
+/** キャッシュにある設計の revision（設計がなければプロジェクトの revision）。 */
+export function currentRevision(qc: QueryClient): string | null {
+  const design = qc.getQueryData<DesignView>(keys.design);
+  const project = qc.getQueryData<ProjectInfo>(keys.project);
+  return design?.project.revision ?? project?.revision ?? null;
+}
+
 /** `q.systemModes` の指定 */
 export interface SystemModesOptions {
   /** 解析ケースの ID（`analyzed` の解析に使う。部品別の値はケースを取らない） */
