@@ -7,7 +7,7 @@
 | 方法 | 向いている場合 |
 |---|---|
 | [リリースのバイナリ](#リリースのバイナリ) | いちばん簡単に入れたい場合。Linux（x86_64）と macOS |
-| [cargo-binstall](#cargo-binstall) | すでに Rust のツールを使っていて、1 つのコマンドで済ませたい場合 |
+| [cargo-binstall](#cargo-binstall) | Rust のツールを使っている（または入れてもよい）場合。バイナリの配置を `cargo` に任せられます |
 | [コンテナイメージ](#コンテナイメージ) | CI のジョブで `fune check` だけを実行したい場合 |
 | [ソースから](#ソースから) | お使いのプラットフォーム向けのリリースバイナリがない場合や、iwafune 自体を開発する場合 |
 
@@ -43,7 +43,29 @@ xattr -d com.apple.quarantine fune
 
 ## cargo-binstall
 
-[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) は、ビルドせずにリリースのバイナリをダウンロードします。
+[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) は、ビルドせずにリリースのバイナリをダウンロードします。以下の手順は、Rust が入っていない状態から始めます。
+
+[rustup](https://rustup.rs/) で最新の安定版の Rust を入れます。そのあと新しいターミナルを開くか `. "$HOME/.cargo/env"` を実行して、`cargo` に `PATH` を通します。
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+rustup で入れた Rust がすでにある場合は、代わりに最新版へ更新します。ほかのパッケージマネージャで入れた Rust は、そのパッケージマネージャで更新します。
+
+```bash
+rustup update stable
+```
+
+cargo-binstall を入れます。インストール用のスクリプトは、ビルド済みの `cargo-binstall` を取得します。
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+```
+
+`cargo install cargo-binstall` でソースからビルドしても構いません。
+
+`fune` を入れます。このコマンドには `git` が要ります。バイナリは `~/.cargo/bin` に置かれ、ここには rustup が `PATH` を通しています。ほかのパッケージマネージャで入れた Rust では、`cargo binstall` と `fune` が見つかるように、このディレクトリを自分で `PATH` に足します（シェルの設定ファイルに `export PATH="$HOME/.cargo/bin:$PATH"`）。
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli

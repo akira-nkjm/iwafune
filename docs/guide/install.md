@@ -7,7 +7,7 @@ This page shows how to install `fune`, check that it runs, update it, fetch the 
 | Method | Use it when |
 |---|---|
 | [Release binary](#release-binary) | You want the simplest install. Linux (x86_64) and macOS. |
-| [cargo-binstall](#cargo-binstall) | You already use Rust tools and want one command. |
+| [cargo-binstall](#cargo-binstall) | You use Rust tools, or do not mind installing them, and want `cargo` to place the binary. |
 | [Container image](#container-image) | You only want to run `fune check` in a CI job. |
 | [From source](#from-source) | Your platform has no release binary, or you work on iwafune itself. |
 
@@ -43,7 +43,29 @@ Then go to [Check the install](#check-the-install).
 
 ## cargo-binstall
 
-[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) downloads the release binary instead of building it:
+[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) downloads the release binary instead of building it. The steps below start from a machine with no Rust.
+
+Install the latest stable Rust with [rustup](https://rustup.rs/). Then open a new terminal, or run `. "$HOME/.cargo/env"`, so that `cargo` is on your `PATH`:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+If Rust is already installed through rustup, bring it up to date instead. A Rust that came from another package manager is updated with that one:
+
+```bash
+rustup update stable
+```
+
+Install cargo-binstall. Its installer script fetches a prebuilt `cargo-binstall`:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+```
+
+`cargo install cargo-binstall` builds it from source and works too.
+
+Install `fune`. The command needs `git`, and puts the binary in `~/.cargo/bin`, which rustup has added to your `PATH`. With a Rust from another package manager, add that directory yourself (`export PATH="$HOME/.cargo/bin:$PATH"` in your shell profile) so that `cargo binstall` and `fune` are found:
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli
