@@ -66,6 +66,10 @@ export const shellJa = {
     sameOp: "同じ操作のコマンド",
     more: (n: number) => `ほか ${n} 件`,
     checking: "確認中…",
+    changedElsewhereReloading: "ほかの場所で設計が変わりました。読み直しています…",
+    changedElsewhere:
+      "ほかの場所で設計が変わり、確認し直せませんでした。読み直してもう一度確認してください。",
+    reload: "読み直す",
     changedFiles: "変わるファイル:",
     removedKeys: (path: string, keys: string) =>
       `${path} から消えます: ${keys}（新しい内容に含まれていません）`,
