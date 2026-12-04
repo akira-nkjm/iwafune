@@ -1,4 +1,5 @@
 import { useDryRun } from "@/api/ops";
+import { useRecovering } from "@/api/recovery";
 import type { Op } from "@/api/types";
 import { useDebounced } from "@/lib/use-debounced";
 
@@ -14,17 +15,26 @@ export function opsSettled(debounced: Op[] | null, ops: Op[] | null): boolean {
  * **dry_run の弾かれた理由の文（`previewError`）を出す場所は `OpPreview` だけ**（ダイアログの欄の下には出さない。同じ文が
  * 2 か所に出ていた）。欄の下に出すのは、サーバーに問い合わせる前に分かる入力の誤り（呼び手の `made.error`）だけ。
  * 欄の外枠を赤くしたいときは `failed` を使う。この規則は `ops/single-error.test.ts` が見張る。
+ *
+ * 版ずれ（外で設計が進んだ）は理由の文ではなく `revision` で伝える。読み直して 1 回だけ問い合わせ直すのは問い合わせの層
+ * （`api/ops.ts` の `dryRunOptions`）がするので、ここを使う画面はみな回復する。回復できなかったときは `reload` で人が押し直せる。
  */
 export function useOpCheck(ops: Op[] | null) {
   const debounced = useDebounced(ops, 250);
   const dry = useDryRun(debounced);
+  const { refetch: recheck } = dry;
   const settled = opsSettled(debounced, ops);
+  const recoveringNow = useRecovering();
+  const stale = !!dry.error?.revisionConflict;
+  const revision: "reloading" | "stale" | null =
+    dry.isFetching && (recoveringNow || stale) ? "reloading" : stale ? "stale" : null;
   const diagnostics = dry.error?.diagnostics.filter((d) => d.severity === "error") ?? [];
-  const previewError = dry.error
-    ? diagnostics.length > 0
-      ? diagnostics.map((d) => d.message).join(" / ")
-      : dry.error.message
-    : null;
+  const previewError =
+    dry.error && !stale
+      ? diagnostics.length > 0
+        ? diagnostics.map((d) => d.message).join(" / ")
+        : dry.error.message
+      : null;
   return {
     /** dry_run の結果（CLI・変わるファイル） */
     result: dry.data ?? null,
@@ -32,6 +42,10 @@ export function useOpCheck(ops: Op[] | null) {
     failed: !!dry.error,
     /** 弾かれた理由の文（`OpPreview` だけが表示する） */
     previewError,
+    /** 外で設計が進んだ件: 読み直している間は `reloading`、回復できなかったときは `stale`（`reload` で読み直して問い合わせ直す） */
+    revision,
+    /** 設計を読み直して、dry_run を問い合わせ直す（`revision` が `stale` のときの「読み直す」ボタン） */
+    reload: () => void recheck(),
     pending: !!ops && ops.length > 0 && (!settled || dry.isFetching),
     ok: !!ops && ops.length > 0 && settled && !dry.isFetching && !!dry.data,
   };

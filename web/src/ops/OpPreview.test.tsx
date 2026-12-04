@@ -35,3 +35,36 @@ describe("OpPreview", () => {
     expect(html).toContain("beta, orbits");
   });
 });
+
+describe("OpPreview: 外で設計が進んだとき", () => {
+  const mockCheck = async (revision: "reloading" | "stale") => {
+    vi.resetModules();
+    vi.doMock("./use-op-check", () => ({
+      useOpCheck: () => ({
+        pending: revision === "reloading",
+        previewError: null,
+        revision,
+        reload: () => {},
+        result: null,
+      }),
+    }));
+    return (await import("./OpPreview")).OpPreview;
+  };
+
+  it("読み直している間は中立の文を出し、赤い理由も読み直すボタンも出さない", async () => {
+    const Preview = await mockCheck("reloading");
+    const html = renderToStaticMarkup(<Preview ops={OPS} />);
+    expect(html).toContain(getT().cli.changedElsewhereReloading);
+    expect(html).not.toContain("text-neg-ink");
+    expect(html).not.toContain(getT().cli.reload);
+  });
+
+  it("回復できなかったら理由と読み直すボタンを出す（通常の形も 1 行の形も）", async () => {
+    const Preview = await mockCheck("stale");
+    for (const compact of [false, true]) {
+      const html = renderToStaticMarkup(<Preview ops={OPS} compact={compact} />);
+      expect(html).toContain(getT().cli.changedElsewhere);
+      expect(html).toContain(`>${getT().cli.reload}</button>`);
+    }
+  });
+});
