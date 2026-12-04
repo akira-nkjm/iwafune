@@ -157,6 +157,25 @@ fn the_demo_ground_track_respects_the_inclination_and_the_wrap() {
 }
 
 #[test]
+fn the_ground_track_times_match_the_segments_and_run_over_the_path_axis() {
+    let v = query::orbit_view(&demo()).unwrap();
+    for p in &v.phases {
+        let track = p.ground_track.as_ref().expect("earth orbit");
+        let path = p.path.as_ref().expect("path");
+        assert_eq!(track.segments.len(), track.t_s.len());
+        for (seg, ts) in track.segments.iter().zip(&track.t_s) {
+            assert_eq!(seg.len(), ts.len());
+            assert!(ts.windows(2).all(|w| w[0] <= w[1]));
+        }
+        // 全体の時刻は昇順（境の点は両側で同じ時刻）で、位置の列と同じ軸（0 から `span_s`）に収まる
+        let all: Vec<f64> = track.t_s.iter().flatten().copied().collect();
+        assert!(all.windows(2).all(|w| w[0] <= w[1]));
+        assert!(all.first().is_some_and(|t| t.abs() < 1e-6));
+        assert!(all.last().is_some_and(|t| (t - path.span_s).abs() < 1e-3));
+    }
+}
+
+#[test]
 fn the_demo_frames_bodies_stations_and_eclipses() {
     let v = query::orbit_view(&demo()).unwrap();
     assert_eq!(v.frames.len(), 1);

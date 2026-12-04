@@ -157,15 +157,22 @@ fn phase(design: &fune_model::design::Design, b: &Built, epoch: Option<Epoch>) -
             .and_then(|s| range(&s.view.path.r_m, 0.0)),
         path: s.map(|s| path(&s.view, central)),
         ground_track: s.and_then(|s| {
-            s.view.ground_track.as_ref().map(|t| OrbitViewGroundTrack {
-                segments: split_at_date_line(t)
-                    .into_iter()
-                    .map(|seg| {
-                        seg.into_iter()
-                            .map(|[a, b]| [round4(a), round4(b)])
-                            .collect()
-                    })
-                    .collect(),
+            s.view.ground_track.as_ref().map(|t| {
+                let split = split_at_date_line(t);
+                OrbitViewGroundTrack {
+                    segments: split
+                        .iter()
+                        .map(|seg| {
+                            seg.iter()
+                                .map(|&[lon, lat, _]| [round4(lon), round4(lat)])
+                                .collect()
+                        })
+                        .collect(),
+                    t_s: split
+                        .iter()
+                        .map(|seg| seg.iter().map(|p| round4(p[2])).collect())
+                        .collect(),
+                }
             })
         }),
         missing: b.missing.clone(),

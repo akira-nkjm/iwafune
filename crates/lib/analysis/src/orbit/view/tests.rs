@@ -87,6 +87,26 @@ fn the_date_line_split_interpolates_the_crossing_latitude() {
 }
 
 #[test]
+fn the_date_line_split_interpolates_the_crossing_time_and_keeps_the_sample_times() {
+    let p = |lon: f64, lat: f64, t: f64| GroundTrackPoint {
+        t_s: t,
+        lat_rad: lat.to_radians(),
+        lon_rad: lon.to_radians(),
+        alt_m: 0.0,
+    };
+    // 170° → −170° を 100 s → 160 s で動く。境（180°）は 10° / 20° = 0.5 の所なので 130 s。両側の線分で同じ時刻
+    let seg = split_at_date_line(&[p(170.0, 10.0, 100.0), p(-170.0, 30.0, 160.0)]);
+    assert_eq!(seg[0][0][2], 100.0);
+    assert!((seg[0][1][2] - 130.0).abs() < 1e-9);
+    assert!((seg[1][0][2] - 130.0).abs() < 1e-9);
+    assert_eq!(seg[1][1][2], 160.0);
+    // 区切りが無ければ、点の時刻はそのまま
+    let one = split_at_date_line(&[p(10.0, 0.0, 0.0), p(20.0, 5.0, 30.0)]);
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0].iter().map(|x| x[2]).collect::<Vec<_>>(), [0.0, 30.0]);
+}
+
+#[test]
 fn eclipses_are_ordered_within_the_span() {
     let v = leg_view(&leo(550e3, 51.6)).expect("view");
     assert!(!v.eclipses.is_empty());
