@@ -610,6 +610,8 @@ In this situation `case = null` and `case_source = default_attitude`. The defaul
 If there is no default case, the attitude law is also used for the upper level only when it is unique; if there are several, it is a missing input.
 When an explicit case is given, that case's mode and conditions are used as before.
 
+An explicit case ID for an analyzed Power mode view or report export must exist in the design being read. Both operations return `not_found` for an unknown case.
+
 The case's `phase` (an ID in `phases/`, §7.10) selects a mission phase for the case. In the projection, `Context::orbit_settings` is the only place that decides which orbit settings are in effect
 (the phase's `[orbit]` if it has one, otherwise `conditions/orbit.toml`; see §7.10 for the rule) and `Context::laws` is the only place that decides the attitude laws in effect (`analysis.aocs.law` with the phase's `[law.<mode>]`
 laid over it per mode). A case with no phase, or a design with no phases, reads the design's orbit and laws exactly as before. A phase that does not exist is a check error (`ref.phase`) and is ignored by the projection.

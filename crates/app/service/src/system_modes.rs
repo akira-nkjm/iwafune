@@ -21,9 +21,15 @@ pub fn system_modes(
     req: &SystemModesRequest,
 ) -> Result<crate::dto::SystemModesView> {
     let session = Session::open(ws, &req.ops)?;
-    let mut view = system_modes_of(session.snapshot(), system)?;
-    if req.analyzed && system == sat_analysis::spec::System::Power {
-        power::attach(&session, req.case.as_deref(), &mut view.modes)?;
+    let snapshot = session.snapshot();
+    let analyzed_power = req.analyzed && system == sat_analysis::spec::System::Power;
+    let case = req.case.as_deref();
+    if analyzed_power && let Some(id) = case {
+        snapshot.require_case(id)?;
+    }
+    let mut view = system_modes_of(snapshot, system)?;
+    if analyzed_power {
+        view.checks = power::attach(&session, case, &mut view.modes)?;
     }
     view.summary = summary_rows(system, req.summary);
     Ok(view)
@@ -72,6 +78,7 @@ fn system_modes_of(
             system,
             modes: aocs::views(s)?,
             missing: Vec::new(),
+            checks: Vec::new(),
             summary: summary_rows(system, ModeSummaryScope::All),
         });
     }
@@ -104,6 +111,7 @@ fn system_modes_of(
         system,
         modes,
         missing: crate::fixes::complete(s, missing.into_vec()),
+        checks: Vec::new(),
         summary: summary_rows(system, ModeSummaryScope::All),
     })
 }

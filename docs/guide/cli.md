@@ -423,6 +423,10 @@ Sunlit
  …
 ```
 
+`fune mode view aocs` exits with code 1 if any displayed analysis reports missing inputs, fails to run, or returns a violation. The same exit code applies to the table and `--json`. For example, in a copy of the demo, `fune unset analysis.aocs.law.SAFE` makes the reaction-wheel and sensor field-of-view columns for `SAFE` show `missing inputs` and changes the exit code from 0 to 1.
+
+`fune mode view power --analyzed` adds per-mode power budgets and displays checks that apply to the whole energy balance, such as a battery value mismatch, in **Power balance checks** (top-level `checks` in JSON when present). A warning alone does not fail the command. An unknown explicit `--case <ID>` for the analyzed view returns `not_found` and exits with code 2, as report export does.
+
 **Sequences.** A named sequence is an ordered list of modes with durations. The power analysis simulates the one that is in use. `fune sequence ls` lists them, `fune sequence set` writes one in full, and `fune sequence rm` removes one:
 
 ```console
