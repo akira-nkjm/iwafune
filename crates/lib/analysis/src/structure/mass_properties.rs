@@ -10,6 +10,11 @@ use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict, ratio_margin,
 };
 use sat_astro::math::{Mat3, Quat, Vec3};
+pub mod joint_sweep;
+pub use joint_sweep::{
+    MassPropertiesEnvelope, MassPropertiesJoint, MassPropertiesJointSweep, joint_sweeps,
+    sweep_checks,
+};
 use sat_units::typed::{Fraction, Length, Mass, Qty};
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +39,11 @@ pub struct MassPropertiesItem {
     /// 部品の重心まわりの慣性テンソル（部品座標系）[kg·m²]。与えると箱の近似より優先する
     #[serde(default)]
     pub inertia: Option<Mat3>,
+    /// この部品を動かす関節（関節を持つ部品の ID。部品自身か取付の祖先）。可動範囲の走査（[`joint_sweep`]）だけが読み、
+    /// 見出しの質量特性は読まない。関節が無ければ空で、入力にも出さない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub moved_by: Vec<String>,
 }
 
 /// 重心の許容範囲（機体座標系の箱）。
@@ -57,6 +67,10 @@ pub struct MassPropertiesInput {
     /// 重心の許容範囲（与えると判定する）
     #[serde(default)]
     pub com_box: Option<MassPropertiesComBox>,
+    /// 可動範囲を走査する関節（`fixed` を除く。無ければ空で、入力にも出さない）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<MassPropertiesJoint>>"))]
+    pub joints: Vec<MassPropertiesJoint>,
 }
 
 /// 総質量・重心・慣性（[`mass_properties`] の結果）。
@@ -94,6 +108,13 @@ pub struct MassPropertiesOutput {
     pub summary: MassPropertiesSummary,
     pub items: Vec<MassPropertiesItemResult>,
     pub checks: Vec<Check>,
+    /// 関節の可動範囲にわたる重心と慣性の範囲（関節ごと。見出しの `summary` は書かれた姿勢のまま）。関節が無ければ空で、出力にも出さない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(
+        feature = "ts",
+        ts(optional, as = "Option<Vec<MassPropertiesJointSweep>>")
+    )]
+    pub joint_sweeps: Vec<MassPropertiesJointSweep>,
 }
 
 /// 質量特性。
@@ -123,11 +144,14 @@ impl Analysis for MassProperties {
                 inertia_about_com: item_inertia_about(it, summary.center_of_mass),
             })
             .collect();
-        let checks = checks(input, &summary)?;
+        let mut checks = checks(input, &summary)?;
+        let joint_sweeps = joint_sweeps(&input.items, &input.joints)?;
+        checks.extend(sweep_checks(&joint_sweeps, None));
         Ok(MassPropertiesOutput {
             summary,
             items,
             checks,
+            joint_sweeps,
         })
     }
 }
@@ -269,6 +293,7 @@ mod tests {
             size,
             orientation: None,
             inertia: None,
+            moved_by: Vec::new(),
         }
     }
 
@@ -374,6 +399,7 @@ mod tests {
             items: vec![it],
             max_mass: Some(Qty::from_raw(0.9)),
             com_box: None,
+            joints: Vec::new(),
         };
         let out = MassProperties::run(&input).unwrap();
         close(out.summary.total_mass.value(), 1.0);

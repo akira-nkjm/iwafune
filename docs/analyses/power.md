@@ -260,7 +260,7 @@ The demo case `NOMINAL` points +X at the Sun. The orbit epoch is 2027-04-01 ($d=
 - Shading scales the power linearly with the lit area. There are no partial-cell effects, bypass diodes, mismatch, reflected light or temperature dependence.
 - The Sun is a point, so part shadows have no penumbra.
 - A nearly grazing Sun is sensitive to the 0.999 face match and the $10^{-4}$ m tolerance.
-- **Joints.** Only one joint per solar surface (two joints on one chain are a missing input). Shadows between parts are computed for the written pose, not for the moved panel, and the lit fraction of a jointed panel is the fraction of its written face. Thermal, mass properties, disturbance torques, cone clearance and interference also keep the written pose. The joint is ideal: no slew rate, no drive power, no stepping, and the angle is the ideal one at each sample.
+- **Joints.** Only one joint per solar surface (two joints on one chain are a missing input). Shadows between parts are computed for the written pose, not for the moved panel, and the lit fraction of a jointed panel is the fraction of its written face. Thermal, disturbance torques, cone clearance and interference also keep the written pose (the mass properties keep it for their result and add the envelope over the joint range, see `structure.mass_properties`). The joint is ideal: no slew rate, no drive power, no stepping, and the angle is the ideal one at each sample.
 
 ### Verification and source
 

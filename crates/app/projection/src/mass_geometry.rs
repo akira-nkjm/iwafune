@@ -3,11 +3,16 @@
 use crate::body_boxes::placed;
 use crate::context::Context;
 use crate::missing::MissingInputs;
+use crate::pose;
 use crate::quantity::qty_opt;
 use fune_model::Target;
 use fune_model::design::BudgetKind;
+use fune_model::design::JointLaw;
 use sat_analysis::structure::mass_properties::{MassPropertiesItem, MassPropertiesSummary};
-use sat_analysis::structure::{MassPropertiesInput, mass_properties as compute};
+use sat_analysis::structure::{
+    MassPropertiesInput, MassPropertiesJoint, mass_properties as compute,
+};
+use sat_astro::math::Vec3;
 use sat_units::typed::{Mass, Qty};
 
 /// 質量を持つ部品の質量特性の項目（位置は取付をたどった機体座標の部品原点。外形 `size` があれば箱として慣性を足す）。
@@ -27,12 +32,39 @@ pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem
             size: at.size,
             orientation: Some(at.orientation),
             inertia: None,
+            moved_by: pose::moving_joints(ctx.resolved, &p.id)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
         });
     }
     if out.is_empty() {
         m.push(Target::any_part("mass"), "No part with a mass");
     }
     out
+}
+
+/// 可動範囲を走査する関節（`[joint]` を持つ部品の ID 順。`fixed` は角度が 1 つなので範囲が無く、含めない）。
+/// 軸は部品座標から機体座標へ直し、回転の中心は部品の原点（機体座標）。範囲が無ければ解析が全周として走査する。
+/// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
+pub fn joints(ctx: &Context<'_>) -> Vec<MassPropertiesJoint> {
+    ctx.resolved
+        .parts
+        .values()
+        .filter_map(|p| {
+            let joint = p.joint.as_ref().filter(|j| j.law != JointLaw::Fixed)?;
+            let (pivot, orientation) = pose::body_pose(ctx.resolved, &p.id)?;
+            let [x, y, z] = joint.axis;
+            Some(MassPropertiesJoint {
+                id: p.id.clone(),
+                axis: orientation.rotate(Vec3::new(x, y, z)).normalized()?,
+                pivot,
+                range: joint
+                    .range
+                    .map(|[min, max]| [Qty::from_raw(min), Qty::from_raw(max)]),
+            })
+        })
+        .collect()
 }
 
 /// `structure.mass_properties`
@@ -50,6 +82,7 @@ pub fn mass_properties(ctx: &Context<'_>) -> Result<MassPropertiesInput, Missing
             items,
             max_mass,
             com_box: None,
+            joints: joints(ctx),
         })
     })
 }

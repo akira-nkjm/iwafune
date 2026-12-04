@@ -64,8 +64,9 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
         &["joint"],
         target(),
         format!(
-            "Part `{}` has a joint. Only the power analyses (solar array incidence) use it; shadows between parts, \
-             thermal, mass properties, disturbance torques, cone clearance and interference use the written pose",
+            "Part `{}` has a joint. The power analyses (solar array incidence) follow its angle and the mass properties \
+             report the range over its travel; shadows between parts, thermal, disturbance torques, cone clearance and \
+             interference, and the headline mass properties, use the written pose",
             part.id
         ),
     );

@@ -67,3 +67,13 @@ fn pose_of(p: &PoseSi) -> (Vec3, Quat) {
 pub fn to_body(resolved: &Resolved, part: &str, v: Vec3) -> Vec3 {
     body_pose(resolved, part).map_or(v, |(_, q)| q.rotate(v))
 }
+
+/// 部品を動かす関節を持つ部品の ID（部品自身と取付の祖先のうち `[joint]` を持つもの。近いほうから）。
+/// **関節がどの部品を動かすか（関節を持つ部品とその取付の子孫すべて）はここだけ**: 太陽電池の面の関節（`power::joints`）と
+/// 質量特性の可動範囲（`mass_geometry`）が共有する。
+pub fn moving_joints<'a>(resolved: &'a Resolved, part: &'a str) -> Vec<&'a str> {
+    std::iter::once(part)
+        .chain(resolved.mount_ancestors(part))
+        .filter(|id| resolved.parts.get(*id).is_some_and(|p| p.joint.is_some()))
+        .collect()
+}
