@@ -51,7 +51,7 @@ xattr -d com.apple.quarantine fune
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-Rust がすでに入っている場合は、代わりに最新版へ更新します。
+rustup で入れた Rust がすでにある場合は、代わりに最新版へ更新します。ほかのパッケージマネージャで入れた Rust は、そのパッケージマネージャで更新します。
 
 ```bash
 rustup update stable

@@ -51,7 +51,7 @@ Install the latest stable Rust with [rustup](https://rustup.rs/). Then open a ne
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-If Rust is already installed, bring it up to date instead:
+If Rust is already installed through rustup, bring it up to date instead. A Rust that came from another package manager is updated with that one:
 
 ```bash
 rustup update stable

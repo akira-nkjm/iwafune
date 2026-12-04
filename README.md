@@ -45,11 +45,16 @@ Each release attaches the `fune` binary with the GUI embedded:
 
 The shortest route is through Rust's `cargo`, starting from a machine with no Rust at all.
 
-Install the latest stable Rust with [rustup](https://rustup.rs/), then open a new terminal (or run `. "$HOME/.cargo/env"`) so that `cargo` is on your `PATH`.
-If Rust is already installed, bring it up to date with `rustup update stable` instead:
+Install the latest stable Rust with [rustup](https://rustup.rs/), then open a new terminal (or run `. "$HOME/.cargo/env"`) so that `cargo` is on your `PATH`:
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+If Rust is already installed through rustup, bring it up to date instead (a Rust from another package manager is updated with that one):
+
+```bash
+rustup update stable
 ```
 
 Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), which downloads release binaries instead of building them.
