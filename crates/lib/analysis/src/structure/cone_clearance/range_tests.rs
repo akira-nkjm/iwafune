@@ -198,3 +198,66 @@ fn without_a_joint_there_are_no_range_fields() {
             .is_none()
     );
 }
+
+fn cube(id: &str, center: Vec3, side: f64) -> InterferenceBox {
+    InterferenceBox {
+        size: Vec3::new(side, side, side),
+        ..tiny(id, center)
+    }
+}
+
+/// 距離の上限が無いときの既定は、関節が動かす物が届く全域を含む。担い手 S が (1, 0, 0) にあり、原点を通る z 軸の関節で 180° まで回る
+/// （円錐の半頂角 10°、軸は書かれた姿勢で −x）。箱 T（一辺 0.02 m）は (0.9, 0.1, 0) にあり動かない。書かれた姿勢では、頂点から T へは
+/// (−0.1, 0.1) で軸 −x から 45° なので視野の外。180° では頂点が (−1, 0, 0)、軸が +x で、T は 1.9 m 先の軸から atan(0.1/1.9) ≈ 3.0° で
+/// 視野の中。書かれた姿勢の箱と位置だけから既定を決めると対角線は約 0.3 m で、1.9 m 先の T は除かれて見落とす。
+/// 既定は支点から担い手までの 1 m を半径にした球の箱（一辺 2 m）を含むので √12 ≈ 3.46 m 以上になり、T は見つかる。
+/// 上限を書いた設計は、書いた値のとおりに除く（0.5 m なら、180° で 1.9 m 先にある T は数えない）。
+#[test]
+fn the_default_range_covers_where_a_joint_carries_the_cone() {
+    let mut i = input(
+        vec![cube("T", Vec3::new(0.9, 0.1, 0.0), 0.02)],
+        vec![joint("J", Vec3::ZERO, [0.0, 180.0], &["S"])],
+    );
+    i.carriers = vec![ConeCarrier {
+        position: Vec3::new(1.0, 0.0, 0.0),
+        axis: Some(-Vec3::X),
+        ..sensor(10.0)
+    }];
+    let out = ConeClearance::run(&i).unwrap();
+    assert!(out.range_is_default);
+    assert!(out.range.value() >= 12.0_f64.sqrt() - 1e-9);
+    assert!(
+        out.cones[0].obstructions.is_empty(),
+        "clear at the written pose"
+    );
+    let hit = &out.joint_obstructions[0];
+    assert_eq!((hit.carrier.as_str(), hit.part.as_str()), ("S", "T"));
+    let last = hit.by_joint[0].intervals.last().unwrap();
+    assert!((last.to_angle.value() - 180.0 * DEG).abs() < 1e-9);
+    i.range = Some(Qty::from_raw(0.5));
+    let written = ConeClearance::run(&i).unwrap();
+    assert!(!written.range_is_default);
+    let reaches_180 = written.joint_obstructions.iter().any(|o| {
+        o.by_joint[0]
+            .intervals
+            .iter()
+            .any(|v| (v.to_angle.value() - 180.0 * DEG).abs() < 1e-9)
+    });
+    assert!(!reaches_180);
+}
+
+/// 動くのが箱のとき（担い手は動かない）も同じ。担い手は原点で軸 +x、半頂角 10°。箱 T は (0.05, 0.1, 0) で、書かれた姿勢では軸から 63° の
+/// 近くで視野の外（書かれた姿勢の箱と位置の対角線は約 0.2 m）。T は支点 (5, 0, 0) の関節で 180° 回ると (9.95, −0.1, 0) へ行き、
+/// 頂点から 9.95 m 先の軸から 0.58° で視野の中。既定は支点から T までの距離 4.95 m に T を包む球の半径を足した球を含むので届く。
+#[test]
+fn the_default_range_covers_where_a_joint_carries_a_box() {
+    let mut i = input(
+        vec![cube("T", Vec3::new(0.05, 0.1, 0.0), 0.02)],
+        vec![joint("J", Vec3::new(5.0, 0.0, 0.0), [0.0, 180.0], &["T"])],
+    );
+    i.carriers = vec![sensor(10.0)];
+    let out = ConeClearance::run(&i).unwrap();
+    assert!(out.cones[0].obstructions.is_empty());
+    let hit = &out.joint_obstructions[0];
+    assert_eq!((hit.carrier.as_str(), hit.part.as_str()), ("S", "T"));
+}

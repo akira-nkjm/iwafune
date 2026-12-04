@@ -13,9 +13,9 @@ const FRAME: &str = "[attr]\nsize = { x = 1.0, y = 1.0, z = 1.0, unit = \"m\" }\
 const B: &str = "[mount]\non = \"FRAME\"\n\n[pose]\nposition = { x = 0.3, y = 0.0, z = 0.0 }\n\n[joint]\naxis = { x = 0.0, y = 0.0, z = 1.0 }\nlaw = \"fixed\"\nrange = { min = -90.0, max = 90.0, unit = \"deg\" }\n\n[attr]\nsize = { x = 0.2, y = 0.2, z = 0.2, unit = \"m\" }\n";
 /// B の上の隙間 0.02 m（y が 0.12〜0.32 m）にある箱 C
 const C: &str = "[mount]\non = \"FRAME\"\n\n[pose]\nposition = { x = 0.3, y = 0.22, z = 0.0 }\n\n[attr]\nsize = { x = 0.2, y = 0.2, z = 0.2, unit = \"m\" }\n";
-/// B に取り付けた小さな箱（B と一緒に回る）。C との関係も B と同じ向きに回る
-const CHILD: &str =
-    "[mount]\non = \"B\"\n\n[attr]\nsize = { x = 0.01, y = 0.01, z = 0.01, unit = \"m\" }\n";
+/// B に取り付けた小さな箱（一辺 0.01 m）。B の座標系で (0.2, 0, 0) にあるので、書かれた姿勢では機体座標で (0.5, 0, 0) にあり、
+/// B と一緒に B の原点のまわりを半径 0.2 m で回る
+const CHILD: &str = "[mount]\non = \"B\"\n\n[pose]\nposition = { x = 0.2, y = 0.0, z = 0.0 }\n\n[attr]\nsize = { x = 0.01, y = 0.01, z = 0.01, unit = \"m\" }\n";
 
 fn design(b: &str) -> Design {
     let mut set = FileSet::new();
@@ -48,7 +48,10 @@ fn interference(d: &Design) -> sat_analysis::structure::InterferenceOutput {
 
 /// 書かれた姿勢（B と C の隙間 0.02 m）では重ならない。B の上の端は `0.1·(|cosθ| + |sinθ|)` まで上がり、C の下面（0.12 m）に
 /// 届くのは `cosθ + sinθ ≥ 1.2`、つまり θ ≈ 13.05° から 76.95°（と、その負の側）。5° の格子では ±15° から ±75°。
-/// 子の箱は B と一緒に動くので、C との組も B と同じ角度で重なる。
+/// B に取り付けた CHILD も関節に動かされる（入力の `moves` に入る）。回転の中心は B の原点 (0.3, 0, 0) なので、CHILD
+/// （B の座標系で (0.2, 0, 0)、一辺 0.01 m）の中心は `(0.3 + 0.2cosθ, 0.2sinθ)`、箱の張り出しは `0.005(cosθ + sinθ)`。C
+/// （x が 0.2〜0.4 m、y が 0.12〜0.32 m）に重なるには `0.3 + 0.2cosθ − 0.005(cosθ + sinθ) ≤ 0.4`（θ ≳ 59°。60° で 6.8 mm 食い込み、
+/// 55° は 7.7 mm 外）で、y は θ の上端 90° までずっと C の中（0.2 m）。5° の格子では 60° から 90°。負の側は y が負で C に届かない。
 #[test]
 fn a_joint_on_a_part_sweeps_its_box_and_what_is_mounted_on_it() {
     let out = interference(&design(&tracking()));
@@ -72,6 +75,23 @@ fn a_joint_on_a_part_sweeps_its_box_and_what_is_mounted_on_it() {
             && (deg(intervals[1].to_angle) - 75.0).abs() < 1e-9
     );
     assert_eq!(out.joint_sweeps[0].id, "B");
+    let child = out
+        .joint_overlaps
+        .iter()
+        .find(|p| (p.first.as_str(), p.second.as_str()) == ("C", "CHILD"))
+        .expect("CHILD turns with the joint and reaches C");
+    assert!(!child.at_written_pose);
+    let angles = &child.by_joint[0].intervals;
+    assert_eq!(angles.len(), 1);
+    assert!(
+        (deg(angles[0].from_angle) - 60.0).abs() < 1e-9
+            && (deg(angles[0].to_angle) - 90.0).abs() < 1e-9
+    );
+    let d = design(&tracking());
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::bare(&d, resolved.in_configuration(None));
+    let input = structure::interference(&ctx).expect("no missing input");
+    assert!(input.joints[0].moves.iter().any(|m| m == "CHILD"));
     assert_eq!(
         out.checks
             .iter()

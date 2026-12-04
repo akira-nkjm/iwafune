@@ -14,3 +14,12 @@ fn a_track_the_check_accepts_always_has_a_defined_angle() {
     let track = Vec3::new(tilt, 0.0, 1.0);
     assert!(align_angle(Vec3::Z, track, Vec3::new(1.0, 1.0, 0.0)).is_some());
 }
+
+/// 範囲の幅の上限は、モデルの検査と解析の走査で同じ値（モデルと解析は互いに依存しないので、両方を見るここで確かめる）。
+#[test]
+fn the_joint_range_width_limit_is_the_same_in_the_check_and_the_sweep() {
+    assert_eq!(
+        fune_model::check::JOINT_RANGE_MAX_WIDTH_RAD,
+        sat_analysis::structure::joint_range::MAX_TRAVEL
+    );
+}

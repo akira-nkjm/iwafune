@@ -209,7 +209,7 @@ fn sweep_one(
     let mut com = Track::new(reference.center_of_mass);
     let mut diag = Track::new(diagonal(&reference.inertia));
     let mut principal = Track::new(reference.principal_moments);
-    let (angles, step) = grid(lo, hi, max_step);
+    let (angles, step) = grid(&joint.id, lo, hi, max_step)?;
     let mut widest = (spread(reference.principal_moments), 0.0, reference.inertia);
     for &angle in &angles {
         let s = mass_properties(&rotated(items, joint, angle))?;

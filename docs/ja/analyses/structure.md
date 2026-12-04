@@ -49,7 +49,7 @@
 | 箱の寸法と配置 | $a_i,b_i,c_i,\mathbf r_i,\mathbf R_i$ | m, m, m, m, 1 | `size`、取付の連鎖、形態 | 寸法がなければ質点、配置がなければ原点で回転なし |
 | 質量上限 | $M_{\mathrm{lim}}$ | kg | 質量バジェットの要求 `constraint.value` | 任意 |
 | 重心の許容箱、固有慣性 | — | m, kg·m² | ライブラリの `com_box`、`inertia` | 設計からの射影では未設定 |
-| 関節、軸、回転の中心、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)）。軸は機体軸、回転の中心は部品の原点 | なし（範囲を出さない）。`range` のない `sun_tracking` の関節は全周、`fixed` は角度が 1 つなので走査しない |
+| 関節、軸、回転の中心、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)）。軸は機体軸、回転の中心は部品の原点 | なし（範囲を出さない）。`range` のない `sun_tracking` の関節は全周（4 周を超える幅の範囲は入力の誤り）、`fixed` は角度が 1 つなので走査しない |
 | 関節に動かされる部品 | — | — | 関節を持つ部品とその上に取り付いた部品すべて（取付の連鎖。太陽電池の面と同じ規則） | — |
 
 ### 式
@@ -246,7 +246,7 @@ A_{\mathrm{exposed}}=\sum_f(A_f-A_{\mathrm{covered},f}).
 | 向き付きの箱と取付関係 | $\mathbf r_A,\hat{\mathbf u}_{Ai},h_{Ai}$ | m, 1, m | `size`、配置、取付の連鎖 | 使える箱のない部品は対象外 |
 | 貫入の許容差 | $\delta$ | m | `analysis.structure.interference_tolerance` | 0.0001 m |
 | 承知済みの所見 | — | — | `analysis.structure.acknowledged`、`finding = "interference"` | なし |
-| 関節、軸、支点、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)）。軸は機体座標、支点は部品の原点 | なし（書かれた姿勢だけ）。範囲のない `sun_tracking` の関節は全周、`fixed` の関節は書かれた `angle` だけで評価（その角度が 0 なら何も足さない） |
+| 関節、軸、支点、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)）。軸は機体座標、支点は部品の原点 | なし（書かれた姿勢だけ）。範囲のない `sun_tracking` の関節は全周（4 周を超える幅の範囲は入力の誤り）、`fixed` の関節は書かれた `angle` だけで評価（その角度が 0 なら何も足さない） |
 | 関節が動かす部品 | — | — | 関節を持つ部品と、その上に取り付いたものすべて（`pose::moving_joints`） | — |
 
 ### 式
@@ -352,9 +352,9 @@ m=2R\sin\frac{h}{4}
 |---|---|---|---|---|
 | 担い手の軸と半頂角 | $\hat{\mathbf a},\theta$ | 1, rad | スラスタは `direction` の反転と `plume_half_angle`。センサは `boresight` と `fov_half_angle`。アンテナは `boresight` と、半値全幅 `beamwidth` の半分 | 判定する担い手には必須 |
 | 担い手と遮る側の箱 | $B_i$ | m | `size`、取付の配置、形態 | 寸法のない遮る側は対象外。寸法のない担い手は部品原点を使う |
-| 距離上限 | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | 使える箱と担い手の原点を含む、機体軸に平行な箱の対角線 |
+| 距離上限 | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | 使える箱と担い手の原点に、走査する関節の支点を中心に、その関節が動かす部品が届く球を加えて含む、機体軸に平行な箱の対角線（既定ではどの関節の角度でも何も除かない。書いた値は走査にも効く） |
 | 承知済みの所見 | — | — | `analysis.structure.acknowledged`、`finding = "cone_clearance"` | なし |
-| 関節、軸、支点、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)） | なし（書かれた姿勢だけ）。範囲のない `sun_tracking` の関節は全周、`fixed` の関節は書かれた `angle` だけで評価 |
+| 関節、軸、支点、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)） | なし（書かれた姿勢だけ）。範囲のない `sun_tracking` の関節は全周（4 周を超える幅の範囲は入力の誤り）、`fixed` の関節は書かれた `angle` だけで評価 |
 | 関節が動かす部品 | — | — | 関節を持つ部品と、その上に取り付いたものすべて（`pose::moving_joints`）。そのような部品の上の担い手は、視野の円錐ごと回る | — |
 
 軸がない、軸が 0、半頂角がない、半頂角が開区間 $(0,\pi/2)$ の外にある担い手は、`skipped_carriers` に載せて判定しません。
@@ -409,7 +409,7 @@ $\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf 
 | 量 | 式 | 値 |
 |---|---|---|
 | 判定した円錐、遮られた円錐（書かれた姿勢の `STT` と、可動範囲での `SS_PX`） | — | 7 つ、2 つ |
-| 距離上限 $R_{\mathrm c}$ | — | 0.602384636 m |
+| 距離上限 $R_{\mathrm c}$ | — | 0.883827092 m |
 | `STT` の頂点 | (4) | $y=-0.068-0.045=-0.113$ m |
 | 頂点に最も近い `SP_MY` の面 | — | $y=-0.115+0.0016/2=-0.1142$ m |
 | 遮りの距離、角度 | (4) | $0.1142-0.113=0.0012$ m、0 |

@@ -13,7 +13,8 @@
 //!   スラスタやセンサは取付先の箱の面に付くのが普通で、フレームやパネルの箱は担い手を含むので、いつも円錐に入ってしまう。
 //!   兄弟・別の枝の部品（展開したパドルを含む）は、いつも判定する。限界: 担い手が自分の取付先の中へ向いていても見えない。
 //! - **距離の上限**: 頂点からの距離がこれ以下の点だけを見る。入力が無ければ、機体の大きさから決める
-//!   （全部品の箱と担い手の位置を含む軸平行な箱の対角線。機体の中の 2 点の距離はこれを超えないので、既定では何も除かない）。
+//!   （全部品の箱と担い手の位置に、関節が動かす物が支点のまわりに届く球を加えて含む軸平行な箱の対角線。書かれた姿勢でも
+//!   関節のどの角度でも、機体の中の 2 点の距離はこれを超えないので、既定では何も除かない。書いた上限は関節の走査にも同じに効く）。
 //! - **半頂角が無い担い手は判定せず、一覧に残す**（噴流の半頂角は任意の属性なので、何も仮定しない）。軸が無い・値が不正なものも同じ。
 //! - 寸法が無い（または正でない）部品は判定せず、一覧に残す（箱の選び方は干渉の確認と共通）。
 //!
@@ -224,7 +225,7 @@ impl Analysis for ConeClearance {
         skipped.sort_by(|a, b| a.id.cmp(&b.id));
         let range = input
             .range
-            .unwrap_or_else(|| default_range(&judged, &input.carriers));
+            .unwrap_or_else(|| default_range(&judged, &input.carriers, &input.joints));
         let placed: Vec<OrientedBox> = judged
             .iter()
             .map(|b| OrientedBox::from_size(b.position, b.orientation, b.size))
@@ -301,8 +302,15 @@ fn judge_carriers<'a>(
     (cones, made, skipped)
 }
 
-/// 距離の上限の既定: 全部品の箱と担い手の位置を含む、軸平行な箱の対角線 [m]。
-fn default_range(boxes: &[&InterferenceBox], carriers: &[ConeCarrier]) -> Qty<Length> {
+/// 距離の上限の既定: 全部品の箱と担い手の位置に加えて、走査する関節が動かす物が届く全域を含む、軸平行な箱の対角線 [m]。
+/// 関節が動かす物（箱・担い手の位置）は、支点のまわりの回転で支点からの距離が変わらないので、支点を中心に
+/// 「支点から物の中心までの距離 + 箱を包む球の半径」を半径とする球の中のどこへでも動きうる。その球も含めるので、
+/// 関節のどの角度でも、機体の 2 点（頂点と箱）の距離はこれを超えず、走査でも何も除かない（上限を書いた設計だけが除く）。
+fn default_range(
+    boxes: &[&InterferenceBox],
+    carriers: &[ConeCarrier],
+    joints: &[SweptJoint],
+) -> Qty<Length> {
     let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
     let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut include = |p: Vec3, ext: Vec3| {
@@ -331,6 +339,30 @@ fn default_range(boxes: &[&InterferenceBox], carriers: &[ConeCarrier]) -> Qty<Le
     for c in carriers {
         if c.position.to_array().iter().all(|v| v.is_finite()) {
             include(c.position, Vec3::ZERO);
+        }
+    }
+    for joint in joints
+        .iter()
+        .filter(|j| j.fixed_angle.is_none_or(|a| a.value() != 0.0))
+    {
+        let mut reach: Option<f64> = None;
+        let mut reaches = |centre: Vec3, radius: f64| {
+            if centre.to_array().iter().all(|v| v.is_finite()) {
+                let r = (centre - joint.pivot).norm() + radius;
+                reach = Some(reach.map_or(r, |m| m.max(r)));
+            }
+        };
+        for b in boxes.iter().filter(|b| joint.moves_part(&b.id)) {
+            reaches(b.position, {
+                let h = OrientedBox::from_size(b.position, b.orientation, b.size).half();
+                (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt()
+            });
+        }
+        for c in carriers.iter().filter(|c| joint.moves_part(&c.id)) {
+            reaches(c.position, 0.0);
+        }
+        if let Some(r) = reach.filter(|r| r.is_finite()) {
+            include(joint.pivot, Vec3::new(r, r, r));
         }
     }
     if lo.x > hi.x {

@@ -101,3 +101,27 @@ fn orbit_disjoint_is_conservative() {
         (Vec3::new(1.5, 0.0, 0.0), 0.5)
     ));
 }
+
+/// 幅が数周を超える範囲（`0 .. 1e8 rad` は約 10 億の角度になる）は、配列を確保する前に入力の誤りにする。
+/// 4 周ちょうどは通り、刻み 5° で 288 区間になる。
+#[test]
+fn a_range_wider_than_four_turns_is_refused_before_allocating() {
+    let wide = joint(Some([0.0, 1.0e8]), None);
+    assert!(matches!(
+        wide.samples(),
+        Err(AnalysisError::InvalidInput(m)) if m.contains("four turns")
+    ));
+    let four_turns = joint(Some([0.0, MAX_TRAVEL]), None)
+        .samples()
+        .unwrap()
+        .unwrap();
+    assert_eq!(four_turns.angles.len(), 289);
+    assert!(four_turns.step <= MAX_STEP);
+    // 幅の検査を通らない呼び出しでも、確保の前に区間の数で止まる（切り詰めない）
+    assert!(matches!(
+        grid("J", 0.0, 1.0e8, MAX_STEP),
+        Err(AnalysisError::InvalidInput(m)) if m.contains("sample intervals")
+    ));
+    assert!(grid("J", 0.0, 1.0e8, MAX_STEP).is_err());
+    assert!(grid("J", 0.0, std::f64::consts::TAU, MAX_STEP).is_ok());
+}

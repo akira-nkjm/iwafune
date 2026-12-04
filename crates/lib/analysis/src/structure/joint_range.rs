@@ -22,26 +22,48 @@ use serde::{Deserialize, Serialize};
 /// 走査の刻みの上限 [rad]（5°）。範囲をこれ以下の等間隔に割る。
 pub const MAX_STEP: f64 = 5.0 * std::f64::consts::PI / 180.0;
 
-/// 走査する角度（範囲を `max_step` 以下の等間隔に割った両端を含む列）と、実際の刻み。
-pub fn grid(lo: f64, hi: f64, max_step: f64) -> (Vec<f64>, f64) {
+/// 可動範囲の幅の上限 [rad]（4 周 = 8π）。回転の関節で 1 周を超える範囲は書かれた姿勢の繰り返しにすぎず、数周を超える範囲は
+/// 単位の取り違え（deg を rad と書くなど）でしか起きない。モデルの検査（`fune_model::check::JOINT_RANGE_MAX_WIDTH_RAD`）と同じ値
+/// （projection のテストが一致を確かめる）。
+pub const MAX_TRAVEL: f64 = 8.0 * std::f64::consts::PI;
+
+/// 格子の区間の数の上限（10 万 = 角度の配列が約 0.8 MB）。範囲の幅の上限（[`travel`]）を通った範囲は、刻み [`MAX_STEP`] なら
+/// 288 区間まで、検証に使う 0.05° の細かい刻みでも 4 周で 28 800 区間なので、通常の使い方は届かない。
+/// 幅の検査を通らない呼び出しが、大きな配列を確保しないための最後の砦。
+pub const MAX_INTERVALS: f64 = 100_000.0;
+
+/// 走査する角度（範囲を `max_step` 以下の等間隔に割った両端を含む列）と、実際の刻み。区間の数が [`MAX_INTERVALS`] を超えるなら、
+/// 確保する前に入力の誤り（切り詰めない。両端を含むことと刻みの上限の約束を守れないため）。
+pub fn grid(id: &str, lo: f64, hi: f64, max_step: f64) -> Result<(Vec<f64>, f64), AnalysisError> {
     let n = ((hi - lo) / max_step - 1e-9).ceil().max(1.0);
+    if n.is_nan() || n > MAX_INTERVALS {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Joint {id}: the range needs more than {MAX_INTERVALS} sample intervals at the {:.3} deg step limit",
+            max_step.to_degrees()
+        )));
+    }
     let step = (hi - lo) / n;
     let angles = (0..=n as u32).map(|i| lo + step * f64::from(i)).collect();
-    (angles, step)
+    Ok((angles, step))
 }
 
-/// 関節の可動範囲 [min, max] [rad]。範囲が無ければ全周（−180° から 180°）。有限で `min < max` でなければ入力の誤り。
+/// 関節の可動範囲 [min, max] [rad]。範囲が無ければ全周（−180° から 180°）。有限で `min < max` で、幅が [`MAX_TRAVEL`]（4 周）
+/// 以下でなければ入力の誤り。
 pub fn travel(id: &str, range: Option<[Qty<Angle>; 2]>) -> Result<[f64; 2], AnalysisError> {
     let [lo, hi] = range.map_or([-std::f64::consts::PI, std::f64::consts::PI], |r| {
         r.map(|a| a.value())
     });
-    if lo.is_finite() && hi.is_finite() && hi > lo {
-        Ok([lo, hi])
-    } else {
-        Err(AnalysisError::InvalidInput(format!(
+    if !(lo.is_finite() && hi.is_finite() && hi > lo) {
+        return Err(AnalysisError::InvalidInput(format!(
             "Joint {id}: the range must be finite with min below max"
-        )))
+        )));
     }
+    if hi - lo > MAX_TRAVEL {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Joint {id}: the range is wider than four turns, which is not a joint travel (check the angle unit)"
+        )));
+    }
+    Ok([lo, hi])
 }
 
 /// 動かす物の見落としの上限 [m]: 軸から `reach` の距離にある点が、サンプルの刻み `step` [rad] の格子で、真の角度と最も近い
@@ -127,7 +149,7 @@ impl SweptJoint {
             }));
         }
         let [lo, hi] = travel(&self.id, self.range)?;
-        let (angles, step) = grid(lo, hi, MAX_STEP);
+        let (angles, step) = grid(&self.id, lo, hi, MAX_STEP)?;
         Ok(Some(Samples {
             angles,
             step,

@@ -49,7 +49,7 @@ Where is the spacecraft's centre of mass and how is its inertia distributed abou
 | Box dimensions and pose | $a_i,b_i,c_i,\mathbf r_i,\mathbf R_i$ | m, m, m, m, 1 | `size`, mount chain and configuration | Point mass without size, origin and identity rotation if unplaced |
 | Mass cap | $M_{\mathrm{lim}}$ | kg | Mass budget requirement, `constraint.value` | Optional |
 | Centre-of-mass box, intrinsic inertia | — | m, kg·m² | Library inputs `com_box`, `inertia` | Unset by the design projection |
-| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: no envelope. A `sun_tracking` joint without `range` is a full turn; a `fixed` joint has one angle and is not swept |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: no envelope. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint has one angle and is not swept |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (the mount chain; the same rule as the solar panels) | — |
 
 ### Equations
@@ -246,7 +246,7 @@ Which unrelated part boxes overlap more than the tolerance, and which shallow, s
 | Oriented boxes and mount relationships | $\mathbf r_A,\hat{\mathbf u}_{Ai},h_{Ai}$ | m, 1, m | `size`, poses, mount chains | Parts without usable boxes are skipped |
 | Penetration tolerance | $\delta$ | m | `analysis.structure.interference_tolerance` | 0.0001 m |
 | Accepted findings | — | — | `analysis.structure.acknowledged`, `finding = "interference"` | None |
-| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: written pose only. A `sun_tracking` joint without `range` is a full turn; a `fixed` joint is evaluated at its written `angle` only (nothing is added when that angle is 0) |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: written pose only. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint is evaluated at its written `angle` only (nothing is added when that angle is 0) |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (`pose::moving_joints`) | — |
 
 ### Equations
@@ -352,9 +352,9 @@ Does a spacecraft part box enter a thruster plume, sensor field of view or anten
 |---|---|---|---|---|
 | Carrier axis and half-angle | $\hat{\mathbf a},\theta$ | 1, rad | Thruster `direction` reversed and `plume_half_angle`. Sensor `boresight` and `fov_half_angle`. Antenna `boresight` and half the full half-power `beamwidth` | Required for a carrier to be judged |
 | Carrier and obstacle boxes | $B_i$ | m | `size`, mount pose and configuration | Unsized obstacles skipped. Unsized carrier uses part origin |
-| Range | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | Diagonal of the body-aligned bounding box of usable boxes and carrier origins |
+| Range | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | Diagonal of the body-aligned bounding box of usable boxes and carrier origins, and of the sphere about each swept joint's pivot that its moved parts can reach (so the default drops nothing at any joint angle; a written value applies to the sweep as well) |
 | Accepted findings | — | — | `analysis.structure.acknowledged`, `finding = "cone_clearance"` | None |
-| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)) | None: written pose only. A `sun_tracking` joint without `range` is a full turn; a `fixed` joint is evaluated at its written `angle` only |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)) | None: written pose only. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint is evaluated at its written `angle` only |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (`pose::moving_joints`); a carrier on such a part turns its cone | — |
 
 A carrier without an axis, with a zero axis, without a half-angle or with one outside $(0,\pi/2)$ is listed in `skipped_carriers` and not judged.
@@ -409,7 +409,7 @@ Run `fune -C target-wt/structure-demo analyze structure.cone_clearance --json` (
 | Quantity | Equation | Value |
 |---|---|---|
 | Cones judged, obstructed (`STT` at the written pose, `SS_PX` over the joint range) | — | 7, 2 |
-| Range $R_{\mathrm c}$ | — | 0.602384636 m |
+| Range $R_{\mathrm c}$ | — | 0.883827092 m |
 | `STT` apex | (4) | $y=-0.068-0.045=-0.113$ m |
 | `SP_MY` face nearest the apex | — | $y=-0.115+0.0016/2=-0.1142$ m |
 | Obstruction distance, angle | (4) | $0.1142-0.113=0.0012$ m, 0 |

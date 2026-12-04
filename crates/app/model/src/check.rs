@@ -42,7 +42,7 @@ pub const SHARE_TOLERANCE: f64 = 1e-9;
 
 /// 大きさ 1 とみなす許容差（方向ベクトル・姿勢のクォータニオン）。**単位の大きさの判定の基準はここだけ。**
 pub const UNIT_NORM_TOLERANCE: f64 = 1e-3;
-pub use joints::JOINT_TRACK_PARALLEL_SIN;
+pub use joints::{JOINT_RANGE_MAX_WIDTH_RAD, JOINT_TRACK_PARALLEL_SIN};
 pub use values::{Finding, check_quantity_dimension, check_value_against};
 
 use crate::design::{Design, EntityKey};
