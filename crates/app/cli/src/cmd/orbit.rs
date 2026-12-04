@@ -20,6 +20,7 @@ fn view(ws: &Workspace, out: &Out) -> Handled {
         return Ok(Some(0));
     }
     print_phases(&v, out);
+    print_rotating(&v, out);
     print_marks(&v, out);
     Ok(Some(0))
 }
@@ -73,6 +74,40 @@ fn print_phases(v: &OrbitView, out: &Out) {
             out.dim(format!("{}: no orbit:", phase_name(p)))
         );
     }
+}
+
+/// 回転座標系（2 天体が共に回る座標系）。原点は区間の中心天体、x 軸は主天体から副天体へ。
+fn print_rotating(v: &OrbitView, out: &Out) {
+    if v.rotating_frames.is_empty() {
+        return;
+    }
+    out.heading("Rotating frames");
+    let mut t = out.table(&["Frame", "Origin", "+x points", "Phases"]);
+    for f in &v.rotating_frames {
+        let phases: Vec<String> = f
+            .phases
+            .iter()
+            .map(|r| {
+                let name = phase_name(&v.phases[r.phase as usize]);
+                if r.one_period_only {
+                    format!("{name} (one period only)")
+                } else {
+                    name
+                }
+            })
+            .collect();
+        t.row(vec![
+            C::Strong(query::english(&f.name.label, f.name.label_en.as_deref()).to_owned()),
+            C::Text(word(&f.origin)),
+            C::Text(format!(
+                "from {} to {}",
+                word(&f.primary),
+                word(&f.secondary)
+            )),
+            C::Dim(phases.join(", ")),
+        ]);
+    }
+    t.print();
 }
 
 fn print_marks(v: &OrbitView, out: &Out) {

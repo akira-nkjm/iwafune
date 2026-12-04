@@ -85,6 +85,14 @@ impl CentralBody {
         (dn > 0.0).then(|| core::f64::consts::TAU / dn)
     }
 
+    /// 親の天体を回る公転周期 `2π√(a³/GM_親)` [s]（`a` は [`CentralBody::orbit_radius_m`]、天体自身の質量は無視）。
+    /// 親が無い（太陽）なら `None`。回転座標系で衛星（地球に対する月）の軌跡に取る点の数を決めるのに使う。
+    pub fn orbital_period_s(self) -> Option<f64> {
+        let a = self.orbit_radius_m()?;
+        let parent = self.parent()?;
+        Some(core::f64::consts::TAU * (a * a * a / parent.gm()).sqrt())
+    }
+
     /// 中心天体から見た天体 `body` の位置（ECI の向き）[m]。
     pub fn relative_position_m(self, body: Body, epoch: Epoch) -> Vec3 {
         position_eci_m(body, epoch) - self.position_eci_m(epoch)
@@ -106,6 +114,16 @@ mod tests {
     }
 
     /// 会合周期: 地球 − 火星は約 780 日（記憶による参考値。検証していない）、月は親が違うので `None`。
+    /// 月の公転周期は恒星月（27.32 日）に近い。月の質量を無視した `2π√(a³/GM_地球)` は約 0.5 % 長い。太陽には無い。
+    #[test]
+    fn orbital_period_of_the_moon_is_near_the_sidereal_month() {
+        let days = CentralBody::Moon.orbital_period_s().expect("moon") / 86_400.0;
+        assert!((27.2..27.6).contains(&days), "{days}");
+        assert!(CentralBody::Sun.orbital_period_s().is_none());
+        let year = CentralBody::Earth.orbital_period_s().expect("earth") / 86_400.0;
+        assert!((364.0..367.0).contains(&year), "{year}");
+    }
+
     #[test]
     fn synodic_periods() {
         let days = |a: CentralBody, b: CentralBody| a.synodic_period_s(b).map(|s| s / 86_400.0);

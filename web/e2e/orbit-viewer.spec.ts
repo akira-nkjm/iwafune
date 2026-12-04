@@ -70,6 +70,41 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
   await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible();
 });
 
+// デモは地球まわりの軌道だけなので、太陽–地球の回転座標系が 1 つ出る。切り替えて平面と 3D で描く。
+test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D", async ({
+  page,
+  gui,
+}) => {
+  await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+  await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
+  await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
+
+  await gui.main.getByRole("radio", { name: "Rotating frame", exact: true }).click();
+  const plane = gui.main.getByTestId("rotating-plane");
+  await expect(plane).toBeVisible(loaded);
+  // 描く区間の軌跡・原点・太陽の向き・衛星。軸は x と y。
+  await expect(plane.getByTestId("rotating-path").first()).toBeVisible();
+  await expect(plane.getByTestId("rotating-satellite")).toBeVisible();
+  await expect(plane.getByTestId("rotating-partner")).toHaveText("Sun");
+  await expect(gui.main.getByTestId("rotating-caption")).toContainText("Sun–Earth rotating frame");
+  await expect(gui.main.getByTestId("rotating-caption")).toContainText("−x");
+  // 周期的な軌道は 1 周期だけの注記。
+  await expect(gui.main.getByTestId("rotating-one-period")).toBeVisible();
+  // 月の軌道も収める窓にできる。
+  await gui.main.getByRole("radio", { name: "Include the orbit of the companion" }).click();
+  await expect(plane.getByTestId("rotating-ring")).toBeVisible();
+
+  // 同じ座標系を 3D で。
+  await gui.main.getByRole("radio", { name: "3D", exact: true }).last().click();
+  await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
+  await expect(plane).toHaveCount(0);
+
+  // 3D・地上軌跡に戻せる。
+  await gui.main.getByRole("radio", { name: "Ground track" }).click();
+  await expect(gui.main.getByTestId("ground-track-map")).toBeVisible();
+});
+
 for (const width of [1400, 900]) {
   test(`the orbit viewer fits the document width at ${width} px`, async ({ page, gui }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -82,6 +117,9 @@ for (const width of [1400, 900]) {
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     await gui.main.getByRole("radio", { name: "Ground track" }).click();
     await expect(gui.main.getByTestId("ground-track-map")).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    await gui.main.getByRole("radio", { name: "Rotating frame", exact: true }).click();
+    await expect(gui.main.getByTestId("rotating-plane")).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 }
