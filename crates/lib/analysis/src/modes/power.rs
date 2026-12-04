@@ -37,6 +37,18 @@ pub fn power_states(a: &StateAssignment, p: Population<'_>) -> Result<PowerState
     Ok(out)
 }
 
+/// 割り当て `a` で電源の入っている台数（停止状態でない状態に時間割合のある台数の最大。cold の予備機は数えない、
+/// warm の予備機は数える）。電源の状態の読み方の一部なので [`power_states`] と同じくここに置く。
+pub fn powered_units(a: &StateAssignment, p: Population<'_>) -> Result<u32, AnalysisError> {
+    let mut units = 0;
+    for (state, fraction, count) in counted_states(a, p)? {
+        if fraction > 0.0 && state != OFF_STATE {
+            units = units.max(count);
+        }
+    }
+    Ok(units)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,6 +101,10 @@ mod tests {
         assert!(!read(assign("off", &[("on", 0.0)], None), one).on);
         let cold = population(2, Redundancy::Cold, &states);
         assert_eq!(read(assign("on", &[], Some(1)), cold), both);
+        // 稼働 1 台の cold は 1 台、既定（全台）は 2 台、off だけなら 0 台
+        assert_eq!(powered_units(&assign("on", &[], Some(1)), cold).unwrap(), 1);
+        assert_eq!(powered_units(&assign("on", &[], None), cold).unwrap(), 2);
+        assert_eq!(powered_units(&assign("off", &[], None), cold).unwrap(), 0);
         let none = population(0, Redundancy::None, &states);
         assert!(read(assign("on", &[], None), none).is_unknown());
     }

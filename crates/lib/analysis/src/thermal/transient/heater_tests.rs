@@ -180,11 +180,8 @@ fn initial_state_inside_the_band_is_off() {
     assert_eq!(power_series(&below)[0], 20.0);
 }
 
-/// モードの状態が `off` だけの区間はサーモスタットを切る: 発熱 0、切り替え 0、節点は 250 K へ冷える。
-/// `off` に `on` の duty を書いた区間（デモの書き方）は働く。
-#[test]
-fn disabled_by_mode_off_state() {
-    let phase = |state: &str, duty: &[(&str, f64)]| ThermalHeatPhase {
+fn phase(state: &str, duty: &[(&str, f64)]) -> ThermalHeatPhase {
+    ThermalHeatPhase {
         label: "M".to_owned(),
         duration: None,
         loads: vec![],
@@ -203,7 +200,13 @@ fn disabled_by_mode_off_state() {
             },
             parts: vec![],
         }),
-    };
+    }
+}
+
+/// モードの状態が `off` だけの区間はサーモスタットを切る: 発熱 0、切り替え 0、節点は 250 K へ冷える。
+/// `off` に `on` の duty を書いた区間（デモの書き方）は働く。
+#[test]
+fn disabled_by_mode_off_state() {
     let mut off = input(20_000.0, 275.0, 20.0);
     off.phases = vec![phase("off", &[])];
     let out = ThermalTransient::run(&off).unwrap();
@@ -242,4 +245,52 @@ fn saturation_is_a_violation_and_high_duty_a_warning() {
     // 既定の警告 0.8 ならデューティ 0.63 は OK
     let out = ThermalTransient::run(&input(40_000.0, 260.0, 20.0)).unwrap();
     assert_eq!(verdict(&out), Verdict::Ok);
+}
+
+/// cold の予備は発熱しない。初めの 60 s は 5 W、その後の 60 s は 10 W。
+#[test]
+fn cold_spare_heat_and_energy_follow_the_active_count() {
+    let mut run = input(120.0, 260.0, 5.0);
+    run.timeline = leo_timeline(120.0, 60.0);
+    let heater = &mut run.heaters[0];
+    heater.count = 2;
+    heater.redundancy = Redundancy::Cold;
+    heater.states = vec!["on".into(), "off".into()];
+    let mut first = phase("on", &[]);
+    first.duration = Some(Qty::from_raw(60.0));
+    first.mode_loads.as_mut().unwrap().mode.assignments[0].active = Some(1);
+    run.phases = vec![first, phase("on", &[])];
+
+    let out = ThermalTransient::run(&run).unwrap();
+    let h = &out.heaters[0];
+    let expected = 270.0 - 10.0 * (-60.0 / TAU_S).exp();
+    assert!(
+        (out.series.channels[1].values[2] - expected).abs() < 1e-8
+            && power_series(&out) == [5.0, 10.0, 10.0]
+            && h.mean_power.value() == 7.5,
+        "temperature {} K (expected {expected} K), power {:?} W, mean {} W",
+        out.series.channels[1].values[2],
+        power_series(&out),
+        h.mean_power.value()
+    );
+    assert_eq!(h.capacity.value(), 10.0);
+    assert_eq!(h.duty_fraction.value(), 1.0);
+}
+
+/// 1 µs より近い位相の境界は積分区間から落ちるため、最初の 60 s はオフの冷却解になる。
+#[test]
+fn first_segment_uses_the_phase_after_a_coalesced_boundary() {
+    let mut run = input(120.0, 260.0, 20.0);
+    run.timeline = leo_timeline(120.0, 60.0);
+    let mut brief = phase("on", &[]);
+    brief.duration = Some(Qty::from_raw(5e-7));
+    let mut off = phase("off", &[]);
+    off.duration = Some(Qty::from_raw(1000.0));
+    run.phases = vec![brief, off];
+    let out = ThermalTransient::run(&run).unwrap();
+    let expected = 250.0 + 10.0 * (-60.0 / TAU_S).exp();
+    let t = out.series.channels[1].values[1];
+    assert!((t - expected).abs() < 1e-8, "{t} K vs {expected} K");
+    assert_eq!(out.heaters[0].mean_power.value(), 0.0);
+    assert_eq!(out.heaters[0].duty_fraction.value(), 0.0);
 }
