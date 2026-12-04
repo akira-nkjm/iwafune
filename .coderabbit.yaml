@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit (AI review on pull requests). The rules it should hold a change to are in CONTRIBUTING.md.
+language: "ja-JP"
+early_access: false
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "develop"
+      - "main"
+  path_filters:
+    # Generated or derived files: nothing to fix by hand there.
+    - "!web/src/api/gen/**"
+    - "!site/src/assets/shots/**"
+    - "!**/snapshots/**"
+    - "!Cargo.lock"
+    - "!**/pnpm-lock.yaml"
+    - "!web/src/index.css"
+  path_instructions:
+    - path: "crates/**"
+      instructions: >-
+        CONTRIBUTING.md is the authority. Check the structural rules first: a feature lives in exactly one place
+        (no second integrator, coordinate transform, unit conversion, default value or verdict criterion);
+        crates/lib must not depend on crates/app; computation and display, loading and checking are separate;
+        every edit of design files goes through an Op; an operation is a fune-service function called from both
+        the CLI and HTTP. Library code has no unwrap/expect. An analysis function has a test against a hand
+        calculation or a literature value, and tolerances or expected values must not be tuned to pass.
+        Code comments are in Japanese; text shown to users (CLI output, diagnostics, --help) is in English.
+    - path: "web/**"
+      instructions: >-
+        The web does no physics, unit conversion, verdicts or parsing of IDs and paths: the API returns structure
+        and formatted quantities. Text goes through both i18n dictionaries (Japanese and English). Colours come
+        from lib/tone.ts. API types come only from web/src/api/gen (generated).
+    - path: "docs/**"
+      instructions: >-
+        An English page with a Japanese edition under docs/ja is updated together with it. No counts or positions
+        in prose ("the seven files", "the first row"). The documents must describe what the code in the same
+        pull request does.
+    - path: "fixtures/**"
+      instructions: >-
+        The demo data is fictional and is edited only with the CLI; it must stay in canonical form (fune fmt).
+chat:
+  auto_reply: true
