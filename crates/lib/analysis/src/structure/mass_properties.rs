@@ -10,10 +10,11 @@ use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict, ratio_margin,
 };
 use sat_astro::math::{Mat3, Quat, Vec3};
+pub mod attitude;
 pub mod joint_sweep;
 pub use joint_sweep::{
-    MassPropertiesEnvelope, MassPropertiesJoint, MassPropertiesJointSweep, joint_sweeps,
-    sweep_checks,
+    MassPropertiesEnvelope, MassPropertiesJoint, MassPropertiesJointSweep, MassPropertiesSpread,
+    joint_sweeps, sweep_checks,
 };
 use sat_units::typed::{Fraction, Length, Mass, Qty};
 use serde::{Deserialize, Serialize};

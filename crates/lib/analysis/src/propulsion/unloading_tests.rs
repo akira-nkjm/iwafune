@@ -62,6 +62,7 @@ fn rw_input(rcs: Option<Vec<Thruster>>) -> RwUnloadingInput {
             atmosphere: Default::default(),
             density_scale: None,
             thrust: Some(firing),
+            joint_envelope: None,
         },
         wheels: [("RW_X", Vec3::X), ("RW_Y", Vec3::Y), ("RW_Z", Vec3::Z)]
             .iter()

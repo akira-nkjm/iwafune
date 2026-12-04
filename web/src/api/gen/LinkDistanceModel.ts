@@ -3,4 +3,4 @@
 /**
  * 距離の求め方。
  */
-export type LinkDistanceModel = "earth_orbit" | "earth_to_body";
+export type LinkDistanceModel = "earth_orbit" | "earth_to_body" | "station_to_body";

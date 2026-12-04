@@ -260,7 +260,9 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
         Verdict::Ok,
         format!(
             "Power uses the joint angle on {ids} for solar incidence. {shadows}. Thermal external inputs, \
-             covered faces, disturbance torques, cone clearance, interference and headline mass properties use the written pose"
+             covered faces, cone clearance, interference, RCS unloading and headline mass properties use the written pose, \
+             except that the attitude analyses (slew time, reaction wheel unloading frequency, disturbance torques) \
+             take the worst case over the joint range"
         ),
     ))
 }

@@ -26,6 +26,7 @@ use sat_analysis::structure::modal_estimate::ModalEstimateKind;
 use sat_analysis::structure::modal_fem::{ModalFemAxis, ModalFemModeClass};
 use sat_analysis::thermal::ThermalHeaterState;
 use sat_analysis::thermal::network::ThermalCouplingSource;
+use sat_astro::ephem::CentralBody;
 use serde::de::DeserializeOwned;
 
 pub(crate) fn label(ja: impl Into<String>, en: impl Into<String>) -> AnalysisLabel {
@@ -58,6 +59,15 @@ pub fn coupling_kind(k: crate::dto::ThermalCouplingKind) -> AnalysisLabel {
 
 /// 時系列の系列の表示名。対象（`subject`。部品・センサ・節点の ID）を持つ系列は名前に ID を入れる。
 pub fn channel_label(kind: ChannelKind, subject: Option<&str>) -> AnalysisLabel {
+    channel_label_about(kind, subject, CentralBody::Earth)
+}
+
+/// [`channel_label`] の、軌道の中心天体 `central` つき。中心天体の縁の角の名前だけが天体で変わる（月周回は「月の縁」）。
+pub fn channel_label_about(
+    kind: ChannelKind,
+    subject: Option<&str>,
+    central: CentralBody,
+) -> AnalysisLabel {
     let s = subject.unwrap_or("");
     use ChannelKind as K;
     match kind {
@@ -84,10 +94,10 @@ pub fn channel_label(kind: ChannelKind, subject: Option<&str>) -> AnalysisLabel 
         K::MomentumZ => label("角運動量 z（機体）", "Momentum z (body)"),
         K::MomentumNorm => label("角運動量の大きさ", "Momentum magnitude"),
         K::WheelMomentum => label(format!("{s} の角運動量"), format!("{s} momentum")),
-        K::SunAngle => sensor_angle(s, SensorFovTarget::Sun),
-        K::EarthLimbAngle => sensor_angle(s, SensorFovTarget::EarthLimb),
-        K::MoonAngle => sensor_angle(s, SensorFovTarget::Moon),
-        K::EarthAngle => sensor_angle(s, SensorFovTarget::Earth),
+        K::SunAngle => sensor_angle(s, SensorFovTarget::Sun, central),
+        K::EarthLimbAngle => sensor_angle(s, SensorFovTarget::EarthLimb, central),
+        K::MoonAngle => sensor_angle(s, SensorFovTarget::Moon, central),
+        K::EarthAngle => sensor_angle(s, SensorFovTarget::Earth, central),
         K::NodeTemperature => label(s, s),
         K::AbsorbedHeat => label("外部入熱", "Absorbed heat"),
         K::HeaterPower => label(format!("{s} の発熱"), format!("{s} heater power")),
@@ -117,8 +127,8 @@ pub fn channel_label(kind: ChannelKind, subject: Option<&str>) -> AnalysisLabel 
     }
 }
 
-fn sensor_angle(sensor: &str, target: SensorFovTarget) -> AnalysisLabel {
-    let t = sensor_target(target);
+fn sensor_angle(sensor: &str, target: SensorFovTarget, central: CentralBody) -> AnalysisLabel {
+    let t = sensor_target(target, central);
     label(
         format!("{sensor} と{}のなす角", t.label),
         format!("Angle from {sensor} to the {}", t.label_en.to_lowercase()),
@@ -149,12 +159,29 @@ fn surface_value_source(s: SurfaceValueSource) -> AnalysisLabel {
     }
 }
 
-fn sensor_target(t: SensorFovTarget) -> AnalysisLabel {
+/// センサの禁止角の天体の表示名。中心天体の縁は、軌道の中心天体 `central` の名前（設計データの語彙の `central_body`）から
+/// 作る（地球周回は「地球の縁」・"Earth limb"、月周回は「月の縁」・"Moon limb"。鍵は天体によらず `earth_limb`）。
+fn sensor_target(t: SensorFovTarget, central: CentralBody) -> AnalysisLabel {
     match t {
         SensorFovTarget::Sun => label("太陽", "Sun"),
-        SensorFovTarget::EarthLimb => label("地球の縁", "Earth limb"),
+        SensorFovTarget::EarthLimb => limb_label(central),
         SensorFovTarget::Moon => label("月", "Moon"),
         SensorFovTarget::Earth => label("地球", "Earth"),
+    }
+}
+
+/// 中心天体の縁の表示名（天体の名前は `fune_model::builtin::labels` の `central_body`）。
+fn limb_label(central: CentralBody) -> AnalysisLabel {
+    let name = serde_json::to_value(central)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .and_then(|key| fune_model::builtin::enum_label("central_body", &key));
+    match name {
+        Some(n) => label(
+            format!("{}の縁", n.label),
+            format!("{} limb", n.label_en.as_deref().unwrap_or(&n.label)),
+        ),
+        None => label("中心天体の縁", "Central body limb"),
     }
 }
 
@@ -272,6 +299,10 @@ fn link_distance_model(m: LinkDistanceModel) -> AnalysisLabel {
         LinkDistanceModel::EarthToBody => label(
             "地球から天体周回の衛星までの距離（地心）",
             "Distance from Earth to the spacecraft around another body (geocentre)",
+        ),
+        LinkDistanceModel::StationToBody => label(
+            "月周回の衛星までの距離（局から。見える間の最大・最小）",
+            "Distance from the station to the spacecraft around the Moon (maximum and minimum while visible)",
         ),
     }
 }
@@ -490,10 +521,15 @@ fn parse<T: DeserializeOwned>(value: &str) -> Option<T> {
 /// 出力の中の列挙の値の表示名。`ty` は Rust の型名（serde が書き出しに渡す名前）、`value` は JSON の綴り。
 /// 語彙に無い型は `None`（ID などの文字列はそのまま出す）。
 pub fn value_label(ty: &str, value: &str) -> Option<AnalysisLabel> {
+    value_label_about(ty, value, CentralBody::Earth)
+}
+
+/// [`value_label`] の、軌道の中心天体 `central` つき（中心天体の縁の名前だけが天体で変わる）。
+pub fn value_label_about(ty: &str, value: &str, central: CentralBody) -> Option<AnalysisLabel> {
     match ty {
         "DisturbanceKind" => parse(value).map(disturbance),
         "SurfaceValueSource" => parse(value).map(surface_value_source),
-        "SensorFovTarget" => parse(value).map(sensor_target),
+        "SensorFovTarget" => parse(value).map(|t| sensor_target(t, central)),
         "UnloadAssumption" => parse(value).map(unload_assumption),
         "MtqFieldReason" => parse(value).map(mtq_field_reason),
         "SlewProfile" => parse(value).map(slew_profile),

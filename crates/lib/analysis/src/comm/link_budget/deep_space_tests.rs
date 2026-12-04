@@ -72,6 +72,7 @@ fn run_deep(offset: f64, days: f64) -> LinkBudgetOutput {
         required_margin_db: None,
         orbit: Some(heliocentric_circle(1.5 * AU, offset).into()),
         duration: Some(Qty::from_raw(days * SECONDS_PER_DAY)),
+        stations: Vec::new(),
     })
     .expect("run")
 }
@@ -181,6 +182,7 @@ fn an_earth_orbit_output_has_no_deep_space_keys() {
         required_margin_db: None,
         orbit: None,
         duration: None,
+        stations: Vec::new(),
     })
     .expect("run");
     let text = serde_json::to_string(&out).expect("json");

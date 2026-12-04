@@ -807,7 +807,7 @@ The last term is the parallel-axis theorem. The principal moments and axes come 
 | `dry`, `bol`, `eol` | kg, m, kg·m² | Total mass, centre of mass, tensor, principal moments and axes |
 | `tanks[]` | kg, m | `bol`, `eol` and `position` of each propellant point mass |
 | `com_shift` | m | Distance between the BOL and EOL centres of mass |
-| `joint_sweeps` | m, kg·m², rad | `dry`, `bol` and `eol`: for each joint, the envelope of the centre of mass and the principal moments over its range, as in `structure.mass_properties`. A tank on a jointed part carries its propellant with it. Absent when no part has a joint |
+| `joint_sweeps` | m, kg·m², rad | `dry`, `bol` and `eol`: for each joint, the envelope of the centre of mass and the principal moments over its range, as in `structure.mass_properties`. A tank on a jointed part carries its propellant with it. Each also carries `largest_principal_spread`, the sample with the largest difference of principal moments. Absent when no part has a joint |
 
 ### Checks and verdicts
 
