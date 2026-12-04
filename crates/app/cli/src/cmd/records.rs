@@ -302,7 +302,7 @@ pub fn catalog<'a>(ws: &fune_service::Workspace, c: &'a CatalogCmd) -> Built<'a>
     })
 }
 
-/// `fune catalog source add|add-local|rm` → `AddCatalogSource`・`AddLocalCatalog`（引数の読み方は service）・`RemoveCatalogSource`。
+/// `fune catalog source add|add-local|rm` → `CreateCatalogSource`・`CreateLocalCatalog`（引数の読み方は service）・`RemoveCatalogSource`。
 fn catalog_source(c: &CatalogSourceCmd) -> (Op, &crate::args::EditOpts) {
     match c {
         CatalogSourceCmd::Add {

@@ -1,7 +1,7 @@
 //! カタログ品の編集の文字列 → Op（`fune catalog set local/rw_10mNms mass "620 g"` → `SetCatalogValue` など）。
 //! 入口は `edit::{set_op, unset_op}`（`SetText.item`・`UnsetText.item` があるときここに振り分ける）。
 //! 属性の値の読み方は部品と同じ（`text::attr_value`）。フィールド名（`fune_model::design::CatalogFieldName`）は `SetCatalogField` にする。
-//! 共有カタログの出所を足す引数（`fune catalog source add`）→ `AddCatalogSource`、ローカルのカタログ（`add-local`）→ `AddLocalCatalog` も持つ（[`catalog_source_add_op`]・[`catalog_local_add_op`]）。
+//! 共有カタログの出所を足す引数（`fune catalog source add`）→ `CreateCatalogSource`、ローカルのカタログ（`add-local`）→ `CreateLocalCatalog` も持つ（[`catalog_source_add_op`]・[`catalog_local_add_op`]）。
 
 use super::text::{AttrSlot, SetText, attr_value, given, invalid, list_from_text, maturity};
 use crate::dto::{CatalogLocalAddText, CatalogSourceAddText};
@@ -99,20 +99,20 @@ fn catalog_field(name: CatalogFieldName, text: Option<&str>) -> Result<CatalogFi
     })
 }
 
-/// `fune catalog source add <名前> --git <URL> [--rev <rev>]` → `AddCatalogSource`。**この引数の読み方はここだけ**
+/// `fune catalog source add <名前> --git <URL> [--rev <rev>]` → `CreateCatalogSource`。**この引数の読み方はここだけ**
 /// （前後の空白を除き、空の `rev` は省いたのと同じ）。名前の規則・重複・空の URL は適用のときに fune-ops が拒む。
 pub fn catalog_source_add_op(t: &CatalogSourceAddText) -> Op {
-    Op::AddCatalogSource {
+    Op::CreateCatalogSource {
         name: t.name.trim().to_owned(),
         git: t.git.trim().to_owned(),
         rev: given(&t.rev).map(str::to_owned),
     }
 }
 
-/// `fune catalog source add-local <名前> --path <ディレクトリ>` → `AddLocalCatalog`（前後の空白を除く。**この引数の読み方はここだけ**。
+/// `fune catalog source add-local <名前> --path <ディレクトリ>` → `CreateLocalCatalog`（前後の空白を除く。**この引数の読み方はここだけ**。
 /// 名前の規則・重複・置き場所の規則は適用のときに fune-ops が拒む）。
 pub fn catalog_local_add_op(t: &CatalogLocalAddText) -> Op {
-    Op::AddLocalCatalog {
+    Op::CreateLocalCatalog {
         name: t.name.trim().to_owned(),
         path: t.path.trim().to_owned(),
     }
@@ -205,7 +205,7 @@ mod tests {
             git: " https://example.com/catalog.git\n".into(),
             rev: rev.map(str::to_owned),
         };
-        let op = |rev: Option<&str>| Op::AddCatalogSource {
+        let op = |rev: Option<&str>| Op::CreateCatalogSource {
             name: "lab".into(),
             git: "https://example.com/catalog.git".into(),
             rev: rev.map(str::to_owned),

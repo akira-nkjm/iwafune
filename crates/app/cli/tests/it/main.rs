@@ -1,5 +1,6 @@
 //! 統合テストを 1 つのバイナリにまとめる入口。各ファイルはこの下のモジュールとして読む。
 mod analysis_detail;
+mod apply_old_tags;
 mod canonical_after_removal;
 mod canonical_after_set;
 mod common;

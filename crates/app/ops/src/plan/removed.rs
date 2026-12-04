@@ -32,9 +32,9 @@ pub(super) fn replaces_record(op: &Op) -> bool {
             | Op::SetConfiguration { .. }
             | Op::SetRequirement { .. }
             | Op::SetSequence { .. }
-            | Op::UpdateNet { .. }
-            | Op::UpdateAttribute { .. }
-            | Op::UpdateKind { .. }
+            | Op::ReplaceNet { .. }
+            | Op::ReplaceAttribute { .. }
+            | Op::ReplaceKind { .. }
     )
 }
 

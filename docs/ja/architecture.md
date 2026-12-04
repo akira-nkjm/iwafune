@@ -130,13 +130,14 @@ NDA や輸出管理の対象になる値を、公開リポジトリに入れて�
 
 設計データを変えるすべての操作は `fune_ops::Op` で表します。CLI のコマンドも GUI の操作も適用する前に Op に変換します。
 Op は JSON にできます（`{ "op": "set_value", "part": "RW_X", ... }`）。TS の型も生成します。
+Op の名前は 1 つの意味に 1 つの動詞を使います。`Create*` は新しい項目を作り（既にあれば拒否）、`Remove*` は項目を削除し、`Replace*` は既存の項目を丸ごと置き換え、`Set*` と `Unset*` は項目の中の 1 つの値を書く・消し、`Rename*` は ID を変えます。この名前に整える前の名前（`add_catalog_source`、`add_local_catalog`、`update_attribute`、`update_kind`、`update_net`、`delete_attribute`、`delete_kind`）も、Op の JSON を読むとき（`fune apply`、`POST /ops`）は今までどおり受け付けます。書き出すのは新しい名前だけです。
 
 | 対象 | Op の例 |
 |---|---|
 | 部品 | `CreatePart`, `RemovePart`, `RenamePart`, `RenameGroup`, `MovePart`, `SetValue`, `UnsetValue`, `SetField`, `Place`, `SetPort`, `SetMountPoint` |
 | カタログの項目 | `CreateCatalogItem`, `SetCatalogValue`, `UnsetCatalogValue`, `SetCatalogField`, `RenameCatalogItem`, `RemoveCatalogItem` |
-| 定義 | `CreateAttribute`, `UpdateAttribute`, `DeleteAttribute`, `RenameAttribute`, `CreateKind`, `UpdateKind`, `DeleteKind`, `RenameKind`（組み込みの定義は、書き換えも名前の変更も削除もできない。使われている定義の削除は拒否する。名前の変更は、すべての参照を書き換える。種類の属性の一覧と `extends`、部品とローカルのカタログ項目の `kind` と属性の値である。読み取り専用の共有カタログの項目がその定義を使っている間は拒否する） |
-| モードとネット | `CreateMode`, `RenameMode`, `SetModeStates`, `CreateNet`, `UpdateNet`, `SetNetField`, `RemoveNet` など |
+| 定義 | `CreateAttribute`, `ReplaceAttribute`, `RemoveAttribute`, `RenameAttribute`, `CreateKind`, `ReplaceKind`, `RemoveKind`, `RenameKind`（組み込みの定義は、書き換えも名前の変更も削除もできない。使われている定義の削除は拒否する。名前の変更は、すべての参照を書き換える。種類の属性の一覧と `extends`、部品とローカルのカタログ項目の `kind` と属性の値である。読み取り専用の共有カタログの項目がその定義を使っている間は拒否する） |
+| モードとネット | `CreateMode`, `RenameMode`, `SetModeStates`, `CreateNet`, `ReplaceNet`, `SetNetField`, `RemoveNet` など |
 | ケース、出典、ハーネス | `SetCase`, `SetSource`, `SetHarness` と、それぞれの削除 |
 | 地上局 | `CreateGroundStation`, `RenameGroundStation`（`analysis.comm.stations` を書き換える）, `RemoveGroundStation`（`analysis.comm.stations` がその局を挙げている間は拒否する）。値は `SetSetting` で書く |
 | マヌーバ | `CreateManeuver`, `SetManeuver`, `RemoveManeuver`（削除すると、後ろのマヌーバを前のマヌーバにつなぎ直す） |

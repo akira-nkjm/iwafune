@@ -56,7 +56,7 @@ pub(super) fn catalog_op(op: &Op) -> Option<Vec<String>> {
         Op::MoveCatalogItem { item, dir } => {
             vec![Cmd::new(&["fune", "catalog", "mv", item, dir]).done()]
         }
-        Op::AddCatalogSource { name, git, rev } => vec![
+        Op::CreateCatalogSource { name, git, rev } => vec![
             Cmd::new(&["fune", "catalog", "source", "add", name])
                 .flag("git", Some(git))
                 .flag("rev", rev.as_deref())

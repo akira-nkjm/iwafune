@@ -1,4 +1,4 @@
-//! `fune attr add|replace|rename|rm`・`fune kind add|replace|rename|rm` の引数 → `CreateAttribute`|`UpdateAttribute`|`RenameAttribute`|`DeleteAttribute`・`CreateKind`|`UpdateKind`|`RenameKind`|`DeleteKind`。旗は定義のフィールドと 1 対 1。
+//! `fune attr add|replace|rename|rm`・`fune kind add|replace|rename|rm` の引数 → `CreateAttribute`|`ReplaceAttribute`|`RenameAttribute`|`RemoveAttribute`・`CreateKind`|`ReplaceKind`|`RenameKind`|`RemoveKind`。旗は定義のフィールドと 1 対 1。
 //! 引数は GUI の定義の作成と同じ打った引数の型（`AttrAddText`・`KindAddText`）にして、service の
 //! `edit::attr_add_op`・`kind_add_op` が読む（表示名の既定・数・一覧・ポートの雛形の読み方も service）。
 
@@ -19,7 +19,7 @@ pub fn attr(c: &AttrCmd) -> Built<'_> {
             },
             edit,
         ),
-        AttrCmd::Rm { id, edit } => (Op::DeleteAttribute { id: id.clone() }, edit),
+        AttrCmd::Rm { id, edit } => (Op::RemoveAttribute { id: id.clone() }, edit),
         AttrCmd::Ls => return Ok(None),
     }))
 }
@@ -60,7 +60,7 @@ pub fn kind(c: &KindCmd) -> Built<'_> {
             },
             edit,
         ),
-        KindCmd::Rm { id, edit } => (Op::DeleteKind { id: id.clone() }, edit),
+        KindCmd::Rm { id, edit } => (Op::RemoveKind { id: id.clone() }, edit),
         KindCmd::Ls => return Ok(None),
     }))
 }

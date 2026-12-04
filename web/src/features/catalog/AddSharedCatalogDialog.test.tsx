@@ -47,7 +47,7 @@ vi.mock("@/ops/OpDialog", () => ({
 }));
 
 const op: Op = {
-  op: "add_catalog_source",
+  op: "create_catalog_source",
   name: "lab",
   git: "https://example.com/catalog.git",
   rev: "main",
@@ -79,7 +79,7 @@ describe("共有カタログを足すダイアログ", () => {
     state.ops = [op];
     state.error = "カタログ `lab` は既にあります";
     const html = render();
-    expect(html).toContain("add_catalog_source");
+    expect(html).toContain("create_catalog_source");
     expect(html).not.toContain("カタログ `lab` は既にあります");
     expect(html).toContain('aria-invalid="true"');
   });

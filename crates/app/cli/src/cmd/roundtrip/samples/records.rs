@@ -37,15 +37,15 @@ pub(in super::super) fn def_ops() -> Vec<Op> {
     vec![
         Op::CreateAttribute { def: attr },
         Op::CreateAttribute { def: full.clone() },
-        Op::UpdateAttribute { def: full },
+        Op::ReplaceAttribute { def: full },
         Op::CreateAttribute { def: sym },
-        Op::DeleteAttribute { id: s("finish") },
+        Op::RemoveAttribute { id: s("finish") },
         Op::CreateKind { def: kind },
         Op::CreateKind {
             def: ported.clone(),
         },
-        Op::UpdateKind { def: ported },
-        Op::DeleteKind { id: s("wire2") },
+        Op::ReplaceKind { def: ported },
+        Op::RemoveKind { id: s("wire2") },
         Op::RenameAttribute {
             id: s("finish"),
             to: s("coating"),
@@ -199,7 +199,7 @@ pub(in super::super) fn system_ops() -> Vec<Op> {
             ],
         },
         Op::CreateNet { net },
-        Op::UpdateNet { net: bus },
+        Op::ReplaceNet { net: bus },
         Op::SetNetField {
             net: s("P12V"),
             field: NetField::Rail(Some(Quantity::new(-12.0, "V"))),
@@ -564,7 +564,7 @@ pub(in super::super) fn record_ops() -> Vec<Op> {
         Op::SetProjectField {
             field: ProjectField::Label(None),
         },
-        Op::AddLocalCatalog {
+        Op::CreateLocalCatalog {
             name: s("vendor"),
             path: s("vendor/parts"),
         },

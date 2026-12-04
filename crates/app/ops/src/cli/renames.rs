@@ -41,7 +41,7 @@ pub(super) fn rename_op(op: &Op) -> Option<Vec<String>> {
                 Cmd::new(&["fune", "project", "unset", field.name()]).done()
             }
         },
-        Op::AddLocalCatalog { name, path } => {
+        Op::CreateLocalCatalog { name, path } => {
             Cmd::new(&["fune", "catalog", "source", "add-local", name])
                 .flag("path", Some(path))
                 .done()

@@ -190,3 +190,33 @@ fn history_is_bounded() {
     }
     assert_eq!(undone, fune_store::journal::MAX_ENTRIES);
 }
+
+/// 履歴（`.fune/history.jsonl`）には Op の JSON を控えない（CLI の文と変えたファイルの前後の中身だけ）。
+/// Op の名前を変えても、前に書いた履歴の取り消し・やり直しには影響しない。
+#[test]
+fn history_stores_no_op_json_so_op_renames_cannot_affect_it() {
+    let dir = project();
+    let root = dir.path();
+    let original = files(root);
+    go(
+        root,
+        Op::CreateCatalogSource {
+            name: "lab".into(),
+            git: "https://example.com/catalog.git".into(),
+            rev: None,
+        },
+    );
+    let edited = files(root);
+    let text = std::fs::read_to_string(root.join(fune_store::layout::HISTORY_FILE)).unwrap();
+    for line in text.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert!(record.get("op").is_none(), "{line}");
+        for tag in ["create_catalog_source", "add_catalog_source"] {
+            assert!(!line.contains(tag), "{line}");
+        }
+    }
+    undo(root).unwrap();
+    assert_eq!(files(root), original);
+    redo(root).unwrap();
+    assert_eq!(files(root), edited);
+}

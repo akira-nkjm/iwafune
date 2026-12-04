@@ -130,13 +130,14 @@ The "May depend on" column is the same as `ALLOWED` in `crates/xtask`, and devia
 
 Every operation that changes the design data is expressed as a `fune_ops::Op`. Both CLI commands and GUI operations are turned into Ops before being applied.
 An Op can be turned into JSON (`{ "op": "set_value", "part": "RW_X", ... }`). TS types are generated as well.
+Op names use one verb for one meaning: `Create*` makes a record and refuses an existing one, `Remove*` removes a record, `Replace*` replaces an existing record in full, `Set*` and `Unset*` write or clear a field, and `Rename*` changes an ID. The names used before this was settled (`add_catalog_source`, `add_local_catalog`, `update_attribute`, `update_kind`, `update_net`, `delete_attribute`, `delete_kind`) are still accepted when Op JSON is read (`fune apply`, `POST /ops`); only the new names are written.
 
 | Target | Example Ops |
 |---|---|
 | Parts | `CreatePart`, `RemovePart`, `RenamePart`, `RenameGroup`, `MovePart`, `SetValue`, `UnsetValue`, `SetField`, `Place`, `SetPort`, `SetMountPoint` |
 | Catalog items | `CreateCatalogItem`, `SetCatalogValue`, `UnsetCatalogValue`, `SetCatalogField`, `RenameCatalogItem`, `RemoveCatalogItem` |
-| Definitions | `CreateAttribute`, `UpdateAttribute`, `DeleteAttribute`, `RenameAttribute`, `CreateKind`, `UpdateKind`, `DeleteKind`, `RenameKind` (built-in definitions can be neither rewritten, renamed nor deleted. Deleting a definition that is in use is refused. A rename rewrites every reference: a kind's attribute lists and `extends`, and the `kind` and attribute values of parts and local catalog items. It is refused while a read-only shared-catalog item uses the definition) |
-| Modes and nets | `CreateMode`, `RenameMode`, `SetModeStates`, `CreateNet`, `UpdateNet`, `SetNetField`, `RemoveNet`, etc. |
+| Definitions | `CreateAttribute`, `ReplaceAttribute`, `RemoveAttribute`, `RenameAttribute`, `CreateKind`, `ReplaceKind`, `RemoveKind`, `RenameKind` (built-in definitions can be neither rewritten, renamed nor deleted. Deleting a definition that is in use is refused. A rename rewrites every reference: a kind's attribute lists and `extends`, and the `kind` and attribute values of parts and local catalog items. It is refused while a read-only shared-catalog item uses the definition) |
+| Modes and nets | `CreateMode`, `RenameMode`, `SetModeStates`, `CreateNet`, `ReplaceNet`, `SetNetField`, `RemoveNet`, etc. |
 | Cases, sources, harness | `SetCase`, `SetSource`, `SetHarness`, and their respective deletions |
 | Ground stations | `CreateGroundStation`, `RenameGroundStation` (rewrites `analysis.comm.stations`), `RemoveGroundStation` (refused while `analysis.comm.stations` lists the station). Values are written with `SetSetting` |
 | Maneuvers | `CreateManeuver`, `SetManeuver`, `RemoveManeuver` (deleting reconnects the following maneuver to the preceding one) |
