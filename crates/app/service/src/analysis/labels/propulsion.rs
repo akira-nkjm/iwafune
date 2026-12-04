@@ -143,6 +143,10 @@ pub(super) fn note(n: ManeuverNote) -> AnalysisLabel {
             "Edelbaum の式は円軌道どうしの式なので、長半径の円軌道で近似した",
             "Edelbaum's equation is for circular orbits, so the orbits are approximated by circles of the same semi-major axis",
         ),
+        ManeuverNote::LowThrustSpiral => label(
+            "天体間の低推力を、円軌道どうしの渦巻き 3 区間（脱出・親のまわり・捕獲）の見積もりで計算した（脱出・捕獲は無限遠まで。軌跡・日付は無く、推力は一定）",
+            "Computed as a low-thrust spiral estimate between circular orbits (escape, heliocentric, capture; escape and capture taken to infinity; no trajectory or dates; constant thrust)",
+        ),
         ManeuverNote::NoThruster => label(
             "スラスタが無いので ΔV だけを求めた（推薬・噴射時間は求めない）",
             "No thruster, so only the delta-V is computed (no propellant or burn time)",

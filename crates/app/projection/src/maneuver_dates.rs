@@ -10,7 +10,7 @@ use fune_model::design::{EntityKey, Maneuver};
 use fune_model::{Design, Diagnostic, Target};
 use sat_astro::ephem::{CentralBody, covers};
 use sat_astro::time::Epoch;
-use sat_astro::transfer::is_parent_child;
+use sat_astro::transfer::{is_parent_child, sibling_parent};
 
 /// 読んだ出発・到着の日付。
 pub type Dates = (Epoch, Epoch);
@@ -137,7 +137,7 @@ fn check_one(
 
 /// 遷移の両端の天体の問題（同じ親を回る別々の天体、または親と子の関係でなければ、理由の英語の 1 文）。
 fn bodies_problem(from: CentralBody, to: CentralBody) -> Option<String> {
-    let siblings = from != to && from.parent().is_some() && from.parent() == to.parent();
+    let siblings = sibling_parent(from, to).is_some();
     (!(siblings || is_parent_child(from, to))).then(|| {
         format!(
             "Dated transfers need two bodies orbiting the same parent (planet to planet) or a body and its own moon; {from:?} to {to:?} is not supported"
@@ -211,7 +211,7 @@ fn leg_problems(
             ),
         ));
     }
-    if !(a != b && a.parent().is_some() && a.parent() == b.parent()) {
+    if sibling_parent(a, b).is_none() {
         out.push((
             "maneuver.flyby_bodies",
             format!(

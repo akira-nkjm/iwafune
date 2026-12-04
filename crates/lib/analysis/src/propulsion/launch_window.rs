@@ -78,9 +78,7 @@ fn point(
 fn is_interplanetary(leg: &Leg<'_>) -> bool {
     let (from, to) = (leg.planned.from.central, leg.planned.to.central);
     leg.planned.notes.contains(&ManeuverNote::PatchedConic)
-        && from != to
-        && from.parent().is_some()
-        && from.parent() == to.parent()
+        && sat_astro::transfer::sibling_parent(from, to).is_some()
 }
 
 /// 格子の点 `(di, aj)` の値。直接の遷移は 1 回解く（`Evaluator::at`）。通過があれば、通過の日を最適にした値
