@@ -325,6 +325,9 @@ fn mode_display_order_preserves_analysis_values() {
 /// （ホイールとタンクの置き直し（#384）で I_xx が 0.1100 から 0.1124 に増え、29.6 s から 30.1 s になった。
 /// その後、−X 側の太陽センサー（35 g）を他の 3 つと同じ出方にし、y = +80 mm へ移した（#374）ので、I_xx は 0.11236 から 0.11226 に減り、30.04 s になった。
 /// さらに ±Y のセルを ±X と同じく 0.5 mm 持ち上げた（#472）ので、I_xx は 0.11228 に増え、30.05 s になった。）
+/// デモは `SAP_PY` に太陽追尾の関節（y 軸まわり、全周）を持つので、入力の慣性は書かれた姿勢の値ではなく可動範囲の最悪値
+/// （各軸まわりの最大のモーメント）になる。パドルを y 軸まわりに 90° 回すと、板（366 mm 幅）の幅が z 軸から x 軸へ移り、
+/// z 軸まわりのモーメントが 0.04428 から 0.04667 kg·m² に増える。I_xx は変わらないので、最悪の軸と時間は同じ。
 #[test]
 fn slew_time_projects_settings_inertia_and_wheels() {
     use sat_analysis::spec::Analysis;
@@ -333,7 +336,18 @@ fn slew_time_projects_settings_inertia_and_wheels() {
     let input = fune_projection::aocs::slew_time(&ctx).unwrap();
     let mp = fune_projection::structure::summary(&ctx, &mut fune_projection::MissingInputs::new())
         .unwrap();
-    assert_eq!(input.inertia, mp.inertia);
+    // 慣性は書かれた姿勢の値以上で、関節が動かす z 軸まわりだけが増える（x 軸まわりは変わらない）
+    for r in 0..3 {
+        for c in 0..3 {
+            if r == c {
+                assert!(input.inertia.m[r][c] >= mp.inertia.m[r][c], "{r}");
+            } else {
+                assert_eq!(input.inertia.m[r][c], mp.inertia.m[r][c], "{r}{c}");
+            }
+        }
+    }
+    assert_eq!(input.inertia.m[0][0], mp.inertia.m[0][0]);
+    assert!((input.inertia.m[2][2] / mp.inertia.m[2][2] - 1.0541).abs() < 1e-3);
     assert!((input.angle.value() - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
     assert_eq!(input.required_time.map(|t| t.value()), Some(120.0));
     assert_eq!(input.wheels.len(), 3);

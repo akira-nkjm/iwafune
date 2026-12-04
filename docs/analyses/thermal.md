@@ -256,11 +256,13 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.transient --json`. The d
 
 | Quantity | Equation | Value |
 |---|---|---|
-| `HTR_BAT` (capacity 3 W) switch count | | 17 |
-| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3483121605, 0.3611318339 |
-| `HTR_BAT` mean power: $3\times0.3483121605$ | (5) | 1.044936482 W |
-| `CAM` sampled maximum | | 297.541419 K at 2640 s |
-| `CAM` upper-side margin: $303.15-297.541419-5$ (performance ceiling 303.15 K, $u=5$ K) | (4) | 0.608581 K, a `warning` (raw `margin_high` 5.608581 K) |
+| `HTR_BAT` (capacity 3 W) switch count | | 16 |
+| `HTR_BAT` full-run duty, last-orbit duty | (5) | 0.3135203688, 0.2295169072 |
+| `HTR_BAT` mean power: $3\times0.3135203688$ | (5) | 0.940561106 W |
+| `CAM` sampled maximum | | 297.793101 K at 2640 s |
+| `CAM` upper-side margin: $303.15-297.793101-5$ (performance ceiling 303.15 K, $u=5$ K) | (4) | 0.356899 K, a `warning` (raw `margin_high` 5.356899 K) |
+
+The demo's solar paddle has a sun-tracking joint, so in `MISSION` (nadir pointing) the cells and substrate follow the Sun and absorb more of it; part of that heat reaches the body through the hinge, so `CAM` peaks 0.25 K higher and the battery heater works less (last-orbit duty 0.3611 without the joint, 16 instead of 17 switchings).
 
 ### Limits
 

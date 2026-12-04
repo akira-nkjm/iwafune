@@ -270,8 +270,10 @@ Run `fune -C <demo copy> analyze aocs.slew_time --json`. The slew angle is 90°,
 | $t_\mathrm c=\theta J/H-t_\mathrm a=0.1763703/0.008-8$ | (5) | 14.04628 s |
 | $T=2(8)+14.04628$ | (5) | 30.04628 s (program 30.0462824 s) |
 | $\omega_\mathrm{peak}=H/J$ | (5) | 0.07125 rad/s |
-| $T$ of the $Y$ and $Z$ axes | (5) | 23.568 s, 16.694 s |
+| $T$ of the $Y$ and $Z$ axes | (5) | 23.568 s, 17.164 s |
 | Margin against 120 s: $120/30.046-1$ | | 2.994 |
+
+The demo's solar paddle `SAP_PY` has a sun-tracking joint about its $Y$ axis (range ±90°), so the program takes the largest moment over the joint range for each axis (check `joint_envelope_inertia`). Turning the paddle by ±90° moves its 0.366 m width from the $Z$ axis to the $X$ axis, which raises $J$ about $Z$ from 0.044276 kg·m² (written pose) to 0.046670 kg·m² (at −90°), hence $T=17.164$ s instead of 16.694 s. $J$ about $X$ does not change, so the slowest axis and its time stay the same; $J$ about $Y$ rises only in the seventh digit (0.07928687 to 0.07928689 kg·m²).
 
 ### Limits
 
@@ -386,9 +388,9 @@ Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_im
 | $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(4.3306\times10^{-4})^2+(3.3475\times10^{-4})^2}$ | (6) | $1.9683\times10^{-9}$ N·m (program $1.96826\times10^{-9}$) |
 | Largest term (residual magnetic), peak | | $8.39\times10^{-7}$ N·m |
-| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0080550255, 0.0011383476, 0.0006262679 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0080550255-0.0011383476}{0.0006262679}\times5738.992815=11.0443\times5738.99$ | (9) | 63383.0 s, 11.04 orbits |
-| Unloads per day $86400/63383.0$, cyclic share of the capacity | (9) | 1.3631, 14.1 % |
+| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0080549096, 0.0011383449, 0.0006262365 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0080549096-0.0011383449}{0.0006262365}\times5738.992815=11.0447\times5738.99$ | (9) | 63385.2 s, 11.04 orbits |
+| Unloads per day $86400/63385.2$, cyclic share of the capacity | (9) | 1.3631, 14.1 % |
 | `first_saturation`, wheel torque margin | | null, 1527 (utilisation 0.065 %) |
 
 The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 99.3 % of the secular direction on one wheel axis.

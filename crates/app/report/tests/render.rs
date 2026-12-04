@@ -99,6 +99,32 @@ fn files_and_example_follow_the_exported_items() {
     );
 }
 
+/// 関節の関数は、関節の項目を書き出すときだけモジュールに入る（関節の無い設計のモジュールは変わらない）。
+#[test]
+fn the_module_has_the_joint_functions_only_when_the_joints_item_is_exported() {
+    let data = |items: Vec<Item>| ReportData {
+        schema: SCHEMA,
+        revision: "b3:abc".into(),
+        project: "demo".into(),
+        lang: Lang::En,
+        items,
+        cases: Vec::new(),
+        tables: Vec::new(),
+        figures: Vec::new(),
+        values: Vec::new(),
+    };
+    let plain = typst::module(&data(vec![Item::Mass]));
+    assert_eq!(plain, typst::MODULE);
+    assert!(!plain.contains("joint-table"));
+    let with = typst::module(&data(vec![Item::Mass, Item::Joints]));
+    assert!(with.starts_with(typst::MODULE) && with.is_ascii());
+    for name in ["joint-table", "joint-mass-table"] {
+        assert!(with.contains(&format!("#let {name}(")), "{name}");
+    }
+    let example = typst::example(&data(vec![Item::Joints]));
+    assert!(example.contains("#joint-table()") && example.contains("#joint-mass-table()"));
+}
+
 #[test]
 fn module_has_no_language_specific_text() {
     // 見出し・題・注記は data.json にある。モジュールに日本語・英語の文言を持たせない

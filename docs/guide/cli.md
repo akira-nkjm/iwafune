@@ -862,7 +862,7 @@ It writes `data.json`, `iwafune.typ`, `example.typ` and, for the history items, 
 |---|---|
 | `--out <DIR>` | Output directory. Default: `exports/report` under the project root |
 | `--case <ID>` | An analysis case to export the case-dependent items for. Repeat it for several. Without it, the default case of the analyses is used once |
-| `--item <NAME>` | An item to export: `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`. Repeat it for several. Without it, all six |
+| `--item <NAME>` | An item to export: `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `joints`. Repeat it for several. Without it, every item (`joints` only when the design has a part with a joint) |
 | `--lang <ja\|en>` | Language of headings, captions and notes. Default: `en` |
 
 ```console

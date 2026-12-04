@@ -4,7 +4,7 @@
 
 use crate::common;
 
-use common::{cli_json_any_verdict, demo_copy, run_cli};
+use common::{cli_json_any_verdict, demo_copy_without_joint, run_cli};
 use serde_json::Value;
 use std::path::Path;
 
@@ -38,7 +38,7 @@ fn joint(root: &Path, extra: &[&str]) {
 
 #[test]
 fn the_attitude_analyses_use_the_worst_case_over_the_joint_range() {
-    let (_t, root) = demo_copy();
+    let (_t, root) = demo_copy_without_joint();
     let ids = ["aocs.slew_time", "aocs.rw_unloading", "aocs.unload_time"];
     let before: Vec<Value> = ids.iter().map(|id| analyze(&root, id)).collect();
     assert!(check(&before[0], "joint_envelope_inertia").is_none());

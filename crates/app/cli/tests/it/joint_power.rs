@@ -9,7 +9,7 @@
 
 use crate::common;
 
-use common::{cli_json_any_verdict, demo_copy, run_cli};
+use common::{cli_json_any_verdict, demo_copy_without_joint, run_cli};
 use serde_json::Value;
 use std::path::Path;
 
@@ -72,7 +72,7 @@ fn add_tracking_paddle(root: &Path) {
 
 #[test]
 fn a_sun_tracking_paddle_raises_generation_by_the_incidence_factor() {
-    let (_t, root) = demo_copy();
+    let (_t, root) = demo_copy_without_joint();
     // この比較では入射余弦だけを照合するため、固定時と追尾時の両方で影を切ります。
     run_cli(
         &root,
@@ -132,7 +132,7 @@ fn a_sun_tracking_paddle_raises_generation_by_the_incidence_factor() {
 
 #[test]
 fn paddle_motion_includes_mounted_cells_and_shades_a_body_cell() {
-    let (_t, root) = demo_copy();
+    let (_t, root) = demo_copy_without_joint();
     let before = analyze(&root, "power.orbit_generation");
     add_tracking_paddle(&root);
     let after = analyze(&root, "power.orbit_generation");
@@ -167,7 +167,7 @@ fn paddle_motion_includes_mounted_cells_and_shades_a_body_cell() {
 /// 日照時・収支・逆算の解析も同じ動く法線を見て、同じ注意を載せる。関節を外すと、デモの結果に戻る。
 #[test]
 fn the_other_power_analyses_see_the_joint_and_removing_it_restores_the_demo() {
-    let (_t, root) = demo_copy();
+    let (_t, root) = demo_copy_without_joint();
     let ids = ["power.solar_sunlit", "power.energy_balance", "power.sizing"];
     let before: Vec<Value> = ids.iter().map(|id| analyze(&root, id)).collect();
     run_cli(
@@ -220,7 +220,7 @@ fn the_other_power_analyses_see_the_joint_and_removing_it_restores_the_demo() {
 /// 向ける方向 +X は −X）。形態は関節を変えず、姿勢だけを置き換える。
 #[test]
 fn the_axis_is_expressed_in_the_body_frame_of_the_configuration_in_effect() {
-    let (_t, root) = demo_copy();
+    let (_t, root) = demo_copy_without_joint();
     run_cli(
         &root,
         &[
@@ -257,7 +257,7 @@ fn the_axis_is_expressed_in_the_body_frame_of_the_configuration_in_effect() {
 /// 1 つの面の連鎖に関節が 2 つあるとき（パドルとセルの両方）は、どちらか 1 つを黙って使わず、面と関節を挙げて不足の入力にする。
 #[test]
 fn two_joints_on_one_chain_are_reported_not_silently_reduced() {
-    let (_t, root) = demo_copy();
+    let (_t, root) = demo_copy_without_joint();
     for args in [
         [
             "part",

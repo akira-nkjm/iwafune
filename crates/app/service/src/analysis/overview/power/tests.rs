@@ -150,9 +150,10 @@ fn energy_balance_checks_are_labelled_with_their_case() {
         assert_eq!(got, scopes);
         for g in groups {
             let keys: Vec<_> = g.checks.iter().map(|c| c.key.as_str()).collect();
-            // 持ち主のない 1 まとまりは、どの条件で計算したかを知らせる情報（`condition`）
+            // 持ち主のない 1 まとまりは、どの条件で計算したかを知らせる情報（`condition`）と、
+            // 関節の姿勢の使い方を知らせる情報（`joint_pose`。デモは展開式パドルに関節を持つ）
             let expected: &[&str] = if g.scope.is_none() {
-                &["condition"]
+                &["condition", "joint_pose"]
             } else {
                 &["dod", "energy_balance"]
             };
@@ -171,16 +172,16 @@ fn sizing_compares_current_with_required() {
     let o = of(&page, "power.sizing");
     assert_eq!(bar_keys(o), ["area", "capacity"]);
     let bars = &o.chart.as_ref().unwrap().bars;
-    // デモ: 設計 2990 cm² / 必要 1607 cm²、設計 45.0 Wh / 必要 27.4 Wh（判定の文と同じ）。
+    // デモ: 設計 2990 cm² / 必要 1554 cm²、設計 45.0 Wh / 必要 26.9 Wh（判定の文と同じ）。
     // #424 部品どうしの影で発電が下がるので、必要な面積と容量が増えた（1295 → 1375 cm²、22.9 → 23.8 Wh）
     // #491 ヒーターの負荷で増え、#563 で最悪日と蝕での充放電を詰めた（1602 → 1607 cm²、27.1 → 27.4 Wh）
     assert_eq!(bars[0].value.as_ref().unwrap().display, "2990 cm²");
     assert_eq!(
         bars[0].reference.as_ref().unwrap().value.display,
-        "1607 cm²"
+        "1554 cm²"
     );
     assert_eq!(bars[1].value.as_ref().unwrap().display, "45.0 Wh");
-    assert_eq!(bars[1].reference.as_ref().unwrap().value.display, "27.4 Wh");
+    assert_eq!(bars[1].reference.as_ref().unwrap().value.display, "26.9 Wh");
     let ratio: f64 = 2990.0 / 1295.0;
     assert!((bars[0].fill - (ratio / 1.5).min(1.0)).abs() < 1e-3);
     assert_eq!(bars[0].reference.as_ref().unwrap().label.label, "必要");

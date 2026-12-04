@@ -862,7 +862,7 @@ $ fune report export --out exports/report
 |---|---|
 | `--out <DIR>` | 出力先のディレクトリ。既定はプロジェクトのルート下の `exports/report` です |
 | `--case <ID>` | ケースに依存する項目を書き出す解析ケース。複数なら繰り返します。省くと、解析の既定のケースを 1 回使います |
-| `--item <NAME>` | 書き出す項目: `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`。複数なら繰り返します。省くと 6 項目すべてです |
+| `--item <NAME>` | 書き出す項目: `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`joints`。複数なら繰り返します。省くとすべての項目です（`joints` は、設計に関節を持つ部品があるときだけ） |
 | `--lang <ja\|en>` | 見出し、図表のキャプション、注記の言語。既定は `en` です |
 
 ```console
