@@ -4,8 +4,10 @@
 use super::dims::pointer_token;
 use super::labels::{mtq_field_check, orbit_model_check, span_check};
 use crate::dto::CheckView;
+use crate::error::{Result, ServiceError};
 use sat_analysis::aocs::unload_time::{MTQ_FIELD_MODEL_CHECK, MtqFieldGap};
 use sat_analysis::spec::{Check, SpanFallback, Verdict};
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// 期間が 1 周に満たないときの代わりの集計を入れる欄（sat-analysis の出力）。
@@ -58,15 +60,25 @@ pub fn orbit_model_checks(input: Option<&Value>) -> Vec<CheckView> {
 /// 場所（JSON Pointer）と、`checks` を持つオブジェクトの `label`（無ければ `id`）を添える。
 /// `span_fallback` があれば、その場所に期間不足の注意（key `span`、文は語彙の日本語と英語）を足す。
 /// `mtq_field_gap` があれば、その場所に判定（key [`MTQ_FIELD_MODEL_CHECK`]、判定は [`MtqFieldGap::verdict`]、文は語彙）を足す。
-pub fn collect_checks(output: Option<&Value>) -> Vec<CheckView> {
+/// フィールドを型に戻せない場合は、その場所を示す内部エラーを返す。
+pub fn collect_checks(output: Option<&Value>) -> Result<Vec<CheckView>> {
     let mut checks = Vec::new();
     if let Some(output) = output {
-        walk(output, "", &mut checks);
+        walk(output, "", &mut checks)?;
     }
-    checks
+    Ok(checks)
 }
 
-fn walk(value: &Value, at: &str, out: &mut Vec<CheckView>) {
+/// 判定の欄を型に戻す。型に合わない場合は欄の名前と場所を示す。
+fn decode<T: DeserializeOwned>(field: &str, at: &str, value: &Value) -> Result<T> {
+    T::deserialize(value).map_err(|e| {
+        ServiceError::Internal(format!(
+            "The {field} field at JSON Pointer {at} does not fit its type: {e}"
+        ))
+    })
+}
+
+fn walk(value: &Value, at: &str, out: &mut Vec<CheckView>) -> Result<()> {
     match value {
         Value::Object(map) => {
             let scope = ["label", "id"]
@@ -76,8 +88,9 @@ fn walk(value: &Value, at: &str, out: &mut Vec<CheckView>) {
             let scope = if at.is_empty() { None } else { scope };
             for (key, child) in map {
                 let here = format!("{at}/{}", pointer_token(key));
-                if key == "checks" {
-                    if let Ok(checks) = serde_json::from_value::<Vec<Check>>(child.clone()) {
+                match key.as_str() {
+                    "checks" => {
+                        let checks: Vec<Check> = decode(key, &here, child)?;
                         out.extend(checks.into_iter().enumerate().map(|(i, c)| CheckView {
                             key: c.key,
                             label: c.label,
@@ -90,30 +103,29 @@ fn walk(value: &Value, at: &str, out: &mut Vec<CheckView>) {
                             margin: c.margin,
                         }));
                     }
-                } else if key == SPAN_FALLBACK {
-                    if let Ok(Some(f)) =
-                        serde_json::from_value::<Option<SpanFallback>>(child.clone())
-                    {
-                        out.push(span_view(f, here, scope.clone()));
+                    SPAN_FALLBACK => {
+                        if let Some(f) = decode(key, &here, child)? {
+                            out.push(span_view(f, here, scope.clone()));
+                        }
                     }
-                } else if key == MTQ_FIELD_GAP {
-                    if let Ok(Some(g)) =
-                        serde_json::from_value::<Option<MtqFieldGap>>(child.clone())
-                    {
-                        out.push(mtq_field_view(g, here, scope.clone()));
+                    MTQ_FIELD_GAP => {
+                        if let Some(g) = decode(key, &here, child)? {
+                            out.push(mtq_field_view(g, here, scope.clone()));
+                        }
                     }
-                } else if key != "series" {
-                    walk(child, &here, out);
+                    "series" => {}
+                    _ => walk(child, &here, out)?,
                 }
             }
         }
         Value::Array(items) => {
             for (i, item) in items.iter().enumerate() {
-                walk(item, &format!("{at}/{i}"), out);
+                walk(item, &format!("{at}/{i}"), out)?;
             }
         }
         _ => {}
     }
+    Ok(())
 }
 
 /// 期間不足の注意。
@@ -156,14 +168,19 @@ fn mtq_field_view(g: MtqFieldGap, at: String, scope: Option<String>) -> CheckVie
 #[cfg(test)]
 mod tests {
     use super::collect_checks;
-    use serde_json::json;
+    use crate::analysis::{analysis_catalog, run_analysis};
+    use crate::dto::RunAnalysisRequest;
+    use crate::error::ServiceError;
+    use crate::workspace::Workspace;
+    use serde_json::{Value, json};
+    use std::path::Path;
 
     #[test]
     fn collects_only_checks_and_skips_series() {
         let check =
             |key, verdict| json!({"key": key, "label": key, "verdict": verdict, "message": ""});
         let output = json!({"cases": [{"checks": [check("first", "warning")]}, {"checks": [check("second", "violation")]}], "series": {"checks": [check("ignored", "ok")]}, "other": [check("not_checks", "ok")]});
-        let checks = collect_checks(Some(&output));
+        let checks = collect_checks(Some(&output)).unwrap();
         assert_eq!(
             checks.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(),
             ["first", "second"]
@@ -172,7 +189,68 @@ mod tests {
             sat_analysis::spec::Verdict::worst(checks.iter().map(|c| c.verdict)),
             Some(sat_analysis::spec::Verdict::Violation)
         );
-        assert!(collect_checks(None).is_empty());
+        assert!(collect_checks(None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn malformed_check_fields_report_the_pointer_and_field() {
+        for (field, value) in [
+            ("checks", json!({})),
+            ("checks", json!([{"key": "incomplete"}])),
+            ("span_fallback", json!("unknown")),
+            ("mtq_field_gap", json!({"reason": "absent"})),
+        ] {
+            let output = json!({"case/~": [{(field): value}]});
+            let error = collect_checks(Some(&output)).unwrap_err();
+            assert!(matches!(
+                error,
+                ServiceError::Internal(message)
+                    if message.starts_with(&format!(
+                        "The {field} field at JSON Pointer /case~1~0/0/{field} does not fit its type"
+                    ))
+            ));
+        }
+    }
+
+    #[test]
+    fn demo_analyses_collect_every_check_from_output_arrays() {
+        let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+        let ws = Workspace::open(demo).unwrap();
+        let request = RunAnalysisRequest::default();
+        for entry in analysis_catalog().unwrap() {
+            let id = entry.info.id;
+            let run = run_analysis(&ws, &id, &request).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let Some(output) = run.output else {
+                continue;
+            };
+            let collected = run
+                .checks
+                .iter()
+                .filter(|check| check.at.rsplit('/').nth(1) == Some("checks"))
+                .count();
+            assert_eq!(collected, count_check_elements(&output), "{id}");
+        }
+    }
+
+    fn count_check_elements(output: &Value) -> usize {
+        let mut pending = vec![output];
+        let mut count = 0;
+        while let Some(value) = pending.pop() {
+            if let Some(fields) = value.as_object() {
+                if let Some(items) = fields.get("checks").and_then(Value::as_array) {
+                    count += items.len();
+                }
+                pending.extend(
+                    fields
+                        .iter()
+                        .filter(|(key, _)| *key != "series")
+                        .map(|(_, value)| value),
+                );
+            } else if let Some(items) = value.as_array() {
+                pending.extend(items);
+            }
+        }
+        count
     }
 
     #[test]
@@ -186,7 +264,7 @@ mod tests {
                 {"id": "SAFE", "checks": [check("dod")]},
             ],
         });
-        let checks = collect_checks(Some(&output));
+        let checks = collect_checks(Some(&output)).unwrap();
         let places: Vec<(&str, Option<&str>)> = checks
             .iter()
             .map(|c| (c.at.as_str(), c.scope.as_deref()))
@@ -206,7 +284,7 @@ mod tests {
     #[test]
     fn span_fallback_becomes_a_warning_in_both_languages() {
         let output = json!({"span_fallback": "orbit_mean_over_span", "checks": []});
-        let checks = collect_checks(Some(&output));
+        let checks = collect_checks(Some(&output)).unwrap();
         assert_eq!(checks.len(), 1);
         let c = &checks[0];
         assert_eq!((c.key.as_str(), c.at.as_str()), ("span", "/span_fallback"));
@@ -217,14 +295,18 @@ mod tests {
                 .as_deref()
                 .is_some_and(|m| m.contains("whole span"))
         );
-        assert!(collect_checks(Some(&json!({"span_fallback": null}))).is_empty());
+        assert!(
+            collect_checks(Some(&json!({"span_fallback": null})))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     /// 1 回限りの軌道（周回が無い）の注意は、期間不足の警告ではなく説明（ok）で、日本語と英語の文がある。
     #[test]
     fn one_off_span_is_an_ok_note_in_both_languages() {
         let output = json!({"span_fallback": "one_off_span", "checks": []});
-        let checks = collect_checks(Some(&output));
+        let checks = collect_checks(Some(&output)).unwrap();
         assert_eq!(checks.len(), 1);
         let c = &checks[0];
         assert_eq!((c.key.as_str(), c.at.as_str()), ("span", "/span_fallback"));
@@ -244,7 +326,7 @@ mod tests {
         use sat_analysis::spec::Verdict;
         let gap = |reason: &str, covered: bool| {
             let output = json!({"mtq_field_gap": {"reason": reason, "covered_by_rcs": covered}, "checks": []});
-            let checks = collect_checks(Some(&output));
+            let checks = collect_checks(Some(&output)).unwrap();
             assert_eq!(checks.len(), 1);
             checks[0].clone()
         };
@@ -271,6 +353,10 @@ mod tests {
                 .as_deref()
                 .is_some_and(|m| m.contains("done by RCS"))
         );
-        assert!(collect_checks(Some(&json!({"mtq_field_gap": null}))).is_empty());
+        assert!(
+            collect_checks(Some(&json!({"mtq_field_gap": null})))
+                .unwrap()
+                .is_empty()
+        );
     }
 }
