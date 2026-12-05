@@ -5,8 +5,9 @@
 
 use super::grid::{Aligned, DIVISION_SLACK, side_along};
 use super::{PanelMesh, in_plane_axes, invalid};
-use crate::spec::AnalysisError;
+use crate::spec::{AnalysisError, quantity_text};
 use sat_astro::math::{Quat, Vec3};
+use sat_units::typed::Length;
 use std::collections::HashMap;
 
 /// 節点の位置の索引（許容差の内の節点を探す。格子の升の大きさ = 許容差）。
@@ -103,18 +104,21 @@ pub(super) fn add(
             )));
         }
         let n = p.normal.index();
-        let [u, v] = in_plane_axes(n);
-        let size = [side_along(p, u), side_along(p, v)];
-        if size.iter().any(|s| *s <= tol) {
+        let size = in_plane_axes(n).map(|axis| side_along(p, axis));
+        let cells = size.map(|len| ((len / h - DIVISION_SLACK).ceil().max(1.0)) as usize);
+        let spacing = (size[0] / cells[0] as f64).min(size[1] / cells[1] as f64);
+        if spacing <= tol {
             return Err(invalid(format!(
-                "{}: the panel collapses to a line or a point (size below the merge tolerance)",
-                p.id
+                "{}: skewed panel grid spacing ({}) must exceed the merge tolerance ({}). Increase the mesh size or reduce the joint tolerance",
+                p.id,
+                quantity_text::<Length>(spacing),
+                quantity_text::<Length>(tol),
             )));
         }
         let frame = local_frame(q, n);
         let center = p.center.map(|c| c.value());
-        let lines = size.map(|len| {
-            let cells = ((len / h - DIVISION_SLACK).ceil().max(1.0)) as usize;
+        let lines = std::array::from_fn(|axis| {
+            let (len, cells) = (size[axis], cells[axis]);
             (0..=cells)
                 .map(|k| -len / 2.0 + len * k as f64 / cells as f64)
                 .collect::<Vec<f64>>()

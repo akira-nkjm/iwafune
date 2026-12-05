@@ -231,6 +231,7 @@ impl Analysis for LaunchFit {
                 .iter()
                 .map(|f| frequency::check(f, &input.unavailable)),
         );
+        checks.extend(envelope::coverage_check(&skipped));
         Ok(LaunchFitOutput {
             mass,
             envelope_origin,

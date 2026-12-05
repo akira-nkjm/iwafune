@@ -478,6 +478,8 @@ The model assumes equal sharing of axial and lateral forces across fasteners. It
 
 A negative margin violates the allowable. A zero corresponding load leaves the margin absent. When no child of a receiving part has `[mount.load]`, the legacy row compares the default shear allowable with the whole lateral force and leaves the internal moment at zero. If any child has mount load data, the receiving row reports totals and the individual rows carry the checks. An internal check with a missing count adds a single-fastener note when it carries **more than 25%** of total launch mass. This note by itself cannot cause a violation.
 
+If a yield or ultimate moment allowable applies to an interface with lateral load, each child carrying mass through that interface needs a known moment arm (`cg_height` in library or JSON input). The analysis returns an input error naming the child and its mount when an arm is missing. A known arm of zero is valid.
+
 The `LV` row has no margin or pass/fail verdict when the selected catalog interface gives no allowable. Its check reports the missing allowable and any catalog support type, such as `rails`. The design-wide default no longer applies to `LV`.
 
 ### Worked example
@@ -599,7 +601,7 @@ What are the lowest coupled modes of the structure under the selected launch sup
 | Launch support | — | — | `conditions.launch.launch_constraint`, `conditions.launch.launch_constraint_face` or catalog attributes | Required, with face where needed |
 | Requested mode count | $n$ | 1 | Library `mode_count` | 6 standalone, 12 for launch fit |
 
-Library-only inputs are `distributed_mass`, `drilling_factor` (default 0.1), skewed panels and lumped masses with a footprint.
+Library-only inputs are `distributed_mass`, `drilling_factor` (default 0.1), and lumped masses with a footprint.
 
 ### Equations
 
@@ -611,7 +613,7 @@ Panel mid-surfaces are modelled with four-node flat shell elements (six DOFs per
 
 *The element used for every panel.*
 
-**Mass and mesh.** The mass matrix is lumped: each shell gives a quarter of its mass to every node with rotary inertia $(m_e/4)t^2/12$, and beam and component masses are translational only. Panels (role `panel`) on a common grid per axis (cells at most $h$) share nodes at edges and T-junctions, so they are rigidly joined. Positions closer than the merge tolerance $\delta$ are one grid line. In a box of thick plates butted together, a panel's edge lies half a thickness from its neighbour's mid-surface, so $\delta$ must exceed $t_{\max}/2$ for the edges to join. When `joint_tolerance` is not written, $\delta=\max(1\,\mathrm{mm},\;t_{\max}/2+0.5\,\mathrm{mm})$ with $t_{\max}$ the thickest panel, so the 0.5 mm allowance absorbs rounding and small placement errors. A written value is used as it is. Skewed panels join only where nodes coincide. Parts of role `structure` with a `member_width` become beam members along their box edges. A component mass is tied to the panel named in `analysis.structure.modal.tie`, else the first panel or frame on its mount chain, else the nearest panel, and added to the nodes of the containing element without stiffness. Loaded propellant is a separate point mass at the tank origin and follows the tank’s attachment. Modal masses exclude growth allowances.
+**Mass and mesh.** The mass matrix is lumped: each shell gives a quarter of its mass to every node with rotary inertia $(m_e/4)t^2/12$, and beam and component masses are translational only. Panels (role `panel`) on a common grid per axis (cells at most $h$) share nodes at edges and T-junctions, so they are rigidly joined. Positions closer than the merge tolerance $\delta$ are one grid line. In a box of thick plates butted together, a panel's edge lies half a thickness from its neighbour's mid-surface, so $\delta$ must exceed $t_{\max}/2$ for the edges to join. When `joint_tolerance` is not written, $\delta=\max(1\,\mathrm{mm},\;t_{\max}/2+0.5\,\mathrm{mm})$ with $t_{\max}$ the thickest panel, so the 0.5 mm allowance absorbs rounding and small placement errors. A written value is used as it is. Skewed panels join only where nodes coincide. For a skewed panel, the actual grid spacing along each side must exceed the merge tolerance. The analysis rejects a finer or equal spacing because adjacent nodes can merge. Parts of role `structure` with a `member_width` become beam members along their box edges. A component mass is tied to the panel named in `analysis.structure.modal.tie`, else the first panel or frame on its mount chain, else the nearest panel, and added to the nodes of the containing element without stiffness. Loaded propellant is a separate point mass at the tank origin and follows the tank’s attachment. Modal masses exclude growth allowances.
 
 ![Shell-panel grid, frame members and support rails with axial and lateral restraints](../assets/figures/structure-fem.svg)
 
@@ -627,7 +629,7 @@ Panel mid-surfaces are modelled with four-node flat shell elements (six DOFs per
 | `fixed` | Three translations on the selected face |
 | `free` | None. Six rigid-body modes appear |
 
-Types other than `rails` and `free` need a face, and a face parallel to $Z$ for `tabs`.
+Types other than `rails` and `free` need a face, and a face parallel to $Z$ for `tabs`. Each tab edge must have at least one node within the support selection tolerance. An empty edge causes an input error identifying that edge.
 
 **Rails without a node on the edge.** If no node lies on a rail edge (or at its corner) within the tolerance, which happens when panel edges stop short of the outer box edge, the rails fix the nearest nodes: those within the tolerance of the smallest distance found, provided that distance is at most one tenth of the shorter side of the box across the launch axis. The result carries a check `modal_fem_rail_reach` (verdict `ok`) that lists each edge or corner served this way with its distance. If no node is within that reach the analysis stops with an error that names the edge and says to make the panel edges meet at the corners, raise `analysis.structure.modal.joint_tolerance` or choose another support. It never falls back to another support type.
 
@@ -762,8 +764,9 @@ flowchart TD
 | `mass` | $M_{\mathrm{mass}}$ | Below 0, or beyond the capability curve | — |
 | `envelope:<axis>` | $M_{\mathrm{size},d}$ | Below 0 | — |
 | `frequency:<direction>` | $M_{\mathrm{freq},d}$ | Below 0 | Search unavailable or insufficient |
+| `envelope_incomplete` | — | — | A part has a size that cannot be used (not positive and finite), so it is missing from the measured envelope. Parts without a size are reported by this check without a warning |
 
-Nonnegative margins are `ok`. Local modes and signed envelope centre offsets are diagnostic. If no check can be formed, the analysis returns an input error.
+Nonnegative margins are `ok`. The coverage check gives the number of parts left out of the envelope. Their IDs and reasons appear in `skipped`. Local modes and signed envelope centre offsets are diagnostic. If no check can be formed, the analysis returns an input error.
 
 ### Worked example
 

@@ -9,40 +9,51 @@ pub(super) fn mount_results(
     carried: &BTreeMap<&str, f64>,
     n_ax: f64,
     n_lat: f64,
-) -> Vec<StaticLoadMountResult> {
+) -> Result<Vec<StaticLoadMountResult>, AnalysisError> {
     let mut groups: BTreeMap<&str, Vec<&StaticLoadItem>> = BTreeMap::new();
     for item in &input.items {
         groups.entry(&item.mount).or_default().push(item);
     }
     let mut rows = Vec::new();
-    let loads = |children: &[&StaticLoadItem]| {
+    let row = |mount: &str, part: Option<&str>, children: &[&StaticLoadItem]| {
+        let interface = input.interface(mount, part);
+        let needs_arm = n_lat > 0.0
+            && interface
+                .is_some_and(|i| i.allowable_moment.is_some() || i.ultimate_moment.is_some());
         let mut mass = 0.0;
         let mut moment = 0.0;
         for c in children {
             let cm = carried.get(c.id.as_str()).copied().unwrap_or_default();
+            if needs_arm && cm > 0.0 && c.cg_height.is_none() {
+                return Err(AnalysisError::InvalidInput(format!(
+                    "{} on {mount} has lateral load and a moment allowable, but its cg_height is missing",
+                    c.id
+                )));
+            }
             mass += cm;
             moment += cm * G0 * n_lat * c.cg_height.map_or(0.0, Qty::value);
         }
-        (mass, mass * G0 * n_ax, mass * G0 * n_lat, moment)
+        let loads = (mass, mass * G0 * n_ax, mass * G0 * n_lat, moment);
+        Ok(mount_result(input, mount, part, interface, loads))
     };
     for (mount, children) in groups {
-        rows.push(mount_result(input, mount, None, loads(&children)));
+        rows.push(row(mount, None, &children)?);
         for child in children {
             if input.interface(mount, Some(&child.id)).is_some() {
-                rows.push(mount_result(input, mount, Some(&child.id), loads(&[child])));
+                rows.push(row(mount, Some(&child.id), &[child])?);
             }
         }
     }
-    rows
+    Ok(rows)
 }
 
 fn mount_result(
     input: &StaticLoadInput,
     mount: &str,
     part: Option<&str>,
+    interface: Option<&StaticLoadInterface>,
     (mass, axial, lateral, moment): (f64, f64, f64, f64),
 ) -> StaticLoadMountResult {
-    let interface = input.interface(mount, part);
     let count = f64::from(interface.and_then(|i| i.fastener_count).unwrap_or(1));
     let tension = axial / count;
     let shear = lateral / count;

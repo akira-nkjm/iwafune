@@ -40,6 +40,31 @@ fn elastic(o: &ModalFemOutput) -> Vec<f64> {
         .collect()
 }
 
+/// 板厚 20 mm から許容差は 10.5 mm。幅 100 mm は 5 mm の指定で 20 分割、11 mm の指定でも 10 分割で間隔は 10 mm。
+/// 許容差と同じ間隔も併合されます。4 分割 (25 mm) なら 5 × 5 節点と 4 × 4 要素が残ります。
+#[test]
+fn skewed_grid_spacing_must_exceed_merge_tolerance() {
+    let mut p = panel("P", ModalFemAxis::Z, [0.0; 3], [0.1; 2], 0.02, 0.33);
+    p.orientation = Some(rotation().to_wxyz());
+    let mut i = input(vec![p], ModalFemSupport::Free);
+    for h in [0.005, 0.011, 0.02] {
+        i.mesh_size = Some(len(h));
+        // 20 mm は 5 分割で間隔 20 mm。許容差も 20 mm として境界を検査します。
+        i.merge_tolerance = (h == 0.02).then(|| len(h));
+        let result = super::super::mesh::build(&i);
+        assert!(
+            matches!(&result, Err(crate::spec::AnalysisError::InvalidInput(msg))
+            if msg.starts_with("P:") && msg.contains("grid spacing") && msg.contains("merge tolerance")),
+            "expected invalid grid spacing for mesh size {h}, got {:?}",
+            result.map(|mesh| mesh.coords.len())
+        );
+    }
+    i.mesh_size = Some(len(0.025));
+    i.merge_tolerance = None;
+    let o = solve(&i);
+    assert_eq!((o.model.nodes, o.model.elements), (25, 16));
+}
+
 fn same(a: &[f64], b: &[f64], tol: f64) {
     assert_eq!(a.len(), b.len());
     for (x, y) in a.iter().zip(b) {
