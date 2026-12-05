@@ -22,7 +22,7 @@ wheels: Array<RwWheel>,
  */
 usable_momentum_fraction: number | null, 
 /**
- * 捨てる角運動量の向き ĥ（機体座標系。RCS の評価に使う）。省略時は機体の ±x・±y・±z で評価して最悪を取る
+ * 捨てる角運動量の向き ĥ（機体座標系。RCS の評価に使う）。省略時は機体の軸方向と対角方向で評価して最悪を取る
  */
 momentum_direction: Vec3 | null, 
 /**

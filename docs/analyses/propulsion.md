@@ -111,7 +111,7 @@ flowchart LR
 
 *Computed unloading adds to any written allowance in the category `unloading`.*
 
-**Unloading per leg.** The legs are the phases in order when any has a `duration`, otherwise one leg with the design orbit and the mission duration. For each leg `aocs.rw_unloading` is evaluated for the six body directions ±x, ±y, ±z. The worst direction is one that no thruster can dump, otherwise the one that takes longest, and it gives the representative daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
+**Unloading per leg.** The legs are the phases in order when any has a `duration`, otherwise one leg with the design orbit and the mission duration. For each leg, `aocs.rw_unloading` samples the signed body axes and body diagonals. When the RCS can unload each sample, the direction requiring the most propellant supplies the daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
 
 ```math
 H_\mathrm{day}=\frac{\lVert\mathbf H_\mathrm{sec}\rVert\,T_\mathrm{day}}{P},\qquad
@@ -122,7 +122,7 @@ v_\mathrm{e,eff}=\frac{\sum_i F_i}{\sum_i F_i/v_{\mathrm e,i}} .
 
 $H_\mathrm{day}$ is the momentum to dump per day (N·m·s). $m_\mathrm{day}$ is the propellant (kg) used in a day by the thrusters firing together, found as in [AOCS unload time](aocs.md#aocsunload_time--momentum-unloading-time). $m_\mathrm{sc}$ is the spacecraft mass in the AOCS input, and the sum runs over the firing thrusters.
 
-**Totals.** Rows are the maneuvers grouped by category (insertion, station keeping, unloading, deorbit, other), each with its share of the total. A leg with no duration is listed but not counted. A leg with no thruster for the worst direction is not counted and raises a warning.
+**Totals.** Rows are the maneuvers grouped by category (insertion, station keeping, unloading, deorbit, other), each with its share of the total. A leg with no duration is listed but not counted. A leg with an infeasible sampled direction is excluded and raises a warning. The budget includes the estimated ΔV for a daily dump that exceeds one day of firing. The firing-time violation appears in `aocs.rw_unloading`.
 
 ```math
 \Delta v_\mathrm{total}=\sum_i\Delta v_i+\sum_j u_j\frac{T_j}{T_\mathrm{day}},\qquad

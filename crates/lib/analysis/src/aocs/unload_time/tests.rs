@@ -56,6 +56,36 @@ fn mtq_time_by_hand() {
 }
 
 #[test]
+fn zero_effective_dipole_keeps_the_rcs_result() {
+    let mut i = input();
+    i.magnetorquers.pop();
+    // z 軸の双極子は 0。RCS は 0.01 N·m·s / (0.1 m × 0.01 N) = 10 s。
+    let out = UnloadTime::run(&i).expect("zero dipole should leave an RCS result");
+    assert!(out.mtq.is_none());
+    assert!(out.mtq_field_gap.is_none());
+    let time = out.rcs.unwrap().worst.time.unwrap();
+    assert!((time.value() - 10.0).abs() < 1e-9);
+    let check = |checks: &[Check]| {
+        checks
+            .iter()
+            .find(|c| c.key == "mtq_dipole")
+            .unwrap()
+            .verdict
+    };
+    assert_eq!(check(&out.checks), Verdict::Ok);
+
+    i.thrusters.clear();
+    let out = UnloadTime::run(&i).unwrap();
+    assert_eq!(check(&out.checks), Verdict::Violation);
+
+    i.magnetorquers[0].axis = Vec3::ZERO;
+    assert!(matches!(
+        UnloadTime::run(&i),
+        Err(AnalysisError::InvalidInput(_))
+    ));
+}
+
+#[test]
 fn rcs_time_and_propellant_by_hand() {
     // ĥ = +z を捨てるには −z のトルク: T1 は (0, 0, −1 mN·m) → 0.01 / 1e-3 = 10 s、
     // 推薬 = 0.01 N × 10 s / (60 s × 9.80665) = 1.6995e-4 kg
@@ -97,16 +127,18 @@ fn rcs_picks_thrusters_with_a_useful_component() {
 }
 
 #[test]
-fn rcs_without_direction_reports_the_worst_axis() {
-    // 向きを与えなければ ±x・±y・±z を調べる。T1 だけでは −z のトルクしか出せないので、最悪は「捨てられない」
+fn rcs_without_direction_samples_axes_and_body_diagonals() {
+    // T1 のトルクは −z の 1 mN·m。+x+y+z への成分は 1/√3 なので、+z 単独の √3 倍の時間がかかる。
     let mut i = input();
     i.momentum_direction = None;
     let out = UnloadTime::run(&i).unwrap();
     let rcs = out.rcs.unwrap();
-    assert_eq!(rcs.directions.len(), 6);
+    assert_eq!(rcs.directions.len(), 14);
     assert!(rcs.worst.time.is_none());
     let pz = rcs.directions.iter().find(|d| d.label == "+z").unwrap();
     assert!((pz.time.unwrap().value() - 10.0).abs() < 1e-9);
+    let diagonal = rcs.directions.iter().find(|d| d.label == "+x+y+z").unwrap();
+    assert!((diagonal.time.unwrap().value() - 10.0 * 3.0_f64.sqrt()).abs() < 1e-9);
     let v = |k: &str| out.checks.iter().find(|c| c.key == k).unwrap().verdict;
     assert_eq!(v("rcs_direction"), Verdict::Violation);
     assert_eq!(v("rcs_time"), Verdict::Violation);
