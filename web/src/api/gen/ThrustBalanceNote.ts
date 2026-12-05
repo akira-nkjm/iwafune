@@ -3,4 +3,4 @@
 /**
  * 噴射の仕方の近似の注記。**文は持たない**（service の語彙が引く）。
  */
-export type ThrustBalanceNote = "duty_as_full_sunlit" | "duty_as_block_per_orbit";
+export type ThrustBalanceNote = "duty_as_full_sunlit" | "duty_as_block_per_orbit" | "duty_averaged";

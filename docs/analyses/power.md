@@ -466,7 +466,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 \tag{13}
 ```
 
-**Operations.** The case fields describe the continuous run (the mode runs for the whole span), and the verdicts use the operation named in `evaluation`. A duration-limited mode (`max_duration`) runs once for that time on top of the base mode, from the worst of the sampled starts (restricted by `start` and `when`), and its DoD is measured from that start (`max_dod_from_start`). A sequence repeats its mode intervals from an origin (the span start, or an eclipse entry or exit plus the anchor offset).
+**Operations.** The case fields describe the continuous run (the mode runs for the whole span), and the verdicts use the operation named in `evaluation`. A duration-limited mode (`max_duration`) runs once for that time on top of the base mode, from the worst of the sampled starts (restricted by `start` and `when`), and its DoD is measured from that start (`max_dod_from_start`). A sequence repeats its mode intervals from an origin (the span start, or an eclipse entry or exit plus the anchor offset). Only starts whose full duration fits inside the span are eligible. If none fit, `by_max_duration` is absent and the `dod` and `energy_balance` checks warn. At each sequence sample, the selected mode supplies the attitude law for total and per-panel generation and joint angles.
 
 ### Outputs
 
@@ -490,7 +490,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 
 The analyzed Power mode view displays the energy balance's top-level checks, including `battery_mismatch` when present, once for the whole view. Per-mode verdicts use checks scoped to the mode.
 
-The warnings `battery_mismatch`, `sequence_anchor` and `timing` can also appear. The information `condition` is always present: it names the date and beta angle of the run (the orbit's epoch and the orbit's beta angle when no case is chosen, or the case's beta angle), because one date and one beta angle are evaluated and the season is not scanned. `power.sizing` evaluates several season days.
+The warnings `battery_mismatch`, `sequence_anchor` and `timing` can also appear. A sequence segment shorter than the sample step can be missed and triggers a `sequence_resolution` warning. The information `condition` is always present: it names the date and beta angle of the run (the orbit's epoch and the orbit's beta angle when no case is chosen, or the case's beta angle), because one date and one beta angle are evaluated and the season is not scanned. `power.sizing` evaluates several season days.
 
 ### Worked example
 
@@ -575,7 +575,7 @@ The governing modes have the largest value (`area_mode`, `capacity_mode`).
 | `beta_abs_min` | Smallest $\lvert\beta\rvert$ | The Sun is near the orbit plane (the largest $\lvert\beta\rvert$ is one of the two signed ends) |
 | `parent_eclipse` | Longest eclipse that involves the parent body (a lunar eclipse for a Moon orbiter), when `parent_shadow` finds one | It lasts hours and sets the battery |
 
-**Time-series branch.** For each candidate day, the energy balance (13) runs at that date and beta angle (the orbit's epoch and beta angle are replaced; the span, step, shadow model and the attitude laws are kept) with each mode's own attitude law (`analysis.aocs.law`), the joints, part shadows, finite-duration operations and the sequence: the same input as `power.energy_balance`, built by the same projection. Generation is scaled by the ratio of a trial area to the design area. On a sample day the required area of an operation is the smallest area whose energy margin $M$ is at least 0, found by bisection with a probe battery that cannot empty; the required area is the largest over the operations and over the sample-day candidates. At that area, each candidate's required capacity follows in closed form from the unclipped energy increments (see [series.rs](../../crates/lib/analysis/src/power/sizing/series.rs) and `required_capacity` in `battery.rs`) and the required capacity is the largest over the candidates and operations. The two can come from different days. If this branch cannot judge, the verdict uses SMAD with a `time_series` warning.
+**Time-series branch.** For each candidate day, the energy balance (13) runs at that date and beta angle (the orbit's epoch and beta angle are replaced; the span, step, shadow model and the attitude laws are kept) with each mode's own attitude law (`analysis.aocs.law`), the joints, part shadows, finite-duration operations and the sequence: the same input as `power.energy_balance`, built by the same projection. Generation is scaled by the ratio of a trial area to the design area. On a sample day the required area of an operation is the smallest area whose energy margin $M$ is at least 0, found by bisection with a probe battery that cannot empty; the required area is the largest over the operations and over the sample-day candidates. At that area, each candidate's required capacity follows in closed form from the unclipped energy increments (see [series.rs](../../crates/lib/analysis/src/power/sizing/series.rs) and `required_capacity` in `battery.rs`) and the required capacity is the largest over the candidates and operations. For a duration-limited mode, the required capacity is the largest value calculated across all eligible starts. The time-series capacity calculation has no solution if the initial DoD exceeds the limit. Area and capacity can come from different days. If this branch cannot judge, the verdict uses SMAD with a `time_series` warning.
 
 The parent-body eclipse candidate does not size the array: the eclipse spans several orbits, so there is no per-orbit balance to close, and the array is sized by the other days (the recharge after the eclipse is covered by that balance). It sizes the battery only. Its time series starts one orbit before the eclipse begins (the battery is full at the start) and spans whole orbits that hold the eclipse and one orbit after it (at least the configured span), so the whole eclipse is inside the series and the deepest discharge is found. Its beta angle is that of the nearest sampled day.
 
@@ -643,7 +643,7 @@ Can the battery sustain the electrical load of a maneuver that fires over many o
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
-| Firing mode, base mode | Block durations (16) | Balance per maneuver | `dod` |
+| Firing mode, base mode | Duty weighting (16) | Balance per maneuver | `dod` |
 | Duty, sunlit-only flag | Energy balance (11) to (13) | Approximation note | `energy_balance` |
 | Battery, generation | | | `depleted` |
 
@@ -663,16 +663,16 @@ The analysis maps each maneuver to a load pattern and runs the energy balance (1
 
 - Continuous, unrestricted firing ($u=1$, not sunlit-only): the firing mode runs at all times.
 - Sunlit-only firing: the firing mode runs in sunlight and the base mode's eclipse load applies in eclipse. For $u<1$ the firing mode is still applied at full duty in sunlight (conservative, note `duty_as_full_sunlit`).
-- Unrestricted firing with $u<1$: one orbit becomes a firing block followed by a base-mode block (note `duty_as_block_per_orbit`). One contiguous block discharges the battery more deeply than firing spread over the orbit.
+- Unrestricted firing with $u<1$ averages firing and resting load and generation at each sample (note `duty_averaged`). The firing share contributes to the eclipse load.
 
-The first two patterns use the attitude law of the mode of the analysis case for generation, and the block pattern the law of each block's mode when it has one. In the block pattern the block durations in s are
+Continuous and sunlit-only firing use the firing mode's attitude law for generation. Unrestricted partial duty computes generation under each mode's own attitude law. A mode without an override uses the top-level law. For either load or generation $P$ in watts, each partial-duty sample uses
 
 ```math
-t_\mathrm{on}=u\,T,\qquad t_\mathrm{base}=(1-u)\,T
-\tag{16}
+P(t)=u\,P_\mathrm{on}(t)+(1-u)\,P_\mathrm{base}(t)
+	ag{16}
 ```
 
-where $T$ is the period (or the span of an orbit that does not repeat). A duty outside $0<u\le1$ is rejected, and a missing base mode (when needed) is an input error.
+A duty outside $0<u\le1$ is rejected, and a missing base mode (when needed) is an input error.
 
 ### Outputs
 
@@ -688,32 +688,23 @@ where $T$ is the period (or the span of an orbit that does not repeat). A duty o
 |---|---|---|---|
 | `dod`, `energy_balance`, `depleted` | as in the energy balance | as in the energy balance | as in the energy balance |
 
-The pattern is evaluated as a continuous run over the span. The notes `duty_as_full_sunlit` and `duty_as_block_per_orbit` state which approximation was applied.
+The pattern is evaluated as a continuous run over the span. The notes `duty_as_full_sunlit` and `duty_averaged` state which approximation was applied.
 
 ### Worked example
 
-The stock demo returns `missing_inputs` because its maneuvers do not use numerical propagation. In a private copy, `RAISE` was changed to `method = "propagated"` with `constraints.mode = "DOWNLINK"` and `constraints.duty = 0.5`, and it keeps `sunlit_only = true`. The base mode is `NOMINAL` (the first mode of the sequence). The note is `duty_as_full_sunlit`, so `DOWNLINK` is applied fully in sunlight: 18.72275 W in sunlight and 8.58985 W in eclipse (the eclipse load of `NOMINAL`).
-
-| Quantity | Equation | Value |
-|---|---|---|
-| Average load: $0.63879\times18.72275+0.36121\times8.58985$ (sunlit fraction 0.63879) | — | 15.0626 W |
-| Average generation of the nadir-pointing top-level law | (10) | 10.8247 W |
-| Average balance $10.8247-15.0626$, per orbit $-4.2379\times5738.99$ (before battery losses) | — | $-4.2379$ W, $-24\,322$ J |
-| Energy margin per orbit with battery efficiencies (discharge divided by 0.97, charge times 0.95) | (13) | $-25\,497.77$ J |
-
-The battery empties, and the `dod`, `energy_balance` and `depleted` checks all report violations.
+A 2 W base mode and a 32 W firing mode at an unrestricted duty of $u=0.1$ give an eclipse load of $0.1\times32+0.9\times2=5$ W by (16). With a 100 Wh battery and discharge efficiency of 0.95, a 2,000 s eclipse with zero generation adds $5\times2000/(0.95\times360000)\approx2.92\%$ depth of discharge.
 
 ### Limits
 
 - This electrical proxy does not propagate the maneuver and does not follow individual pulses.
-- With sunlit-only firing a duty below 1 is treated as full duty in sunlight, which overstates the load. With unrestricted firing the contiguous block is a conservative case.
+- With sunlit-only firing a duty below 1 is treated as full duty in sunlight, which overstates the load. Unrestricted partial duty represents firing spread over the orbit. It gives no bound on discharge under a clustered firing schedule. The averaged result omits joint angle channels because it has no single joint angle at each sample.
 - The load pattern is the same in every orbit, so a gradual change of orbit during the burn is not seen.
 - Jointed panels follow the balance's generation (`power.solar_sunlit`, equation 6a); the output `checks` carries `joint_pose`.
 - With the albedo on (`analysis.power.albedo`), the balance's generation includes the reflected light (equation 6b), and the output `checks` carries `albedo`.
 
 ### Verification and source
 
-`thrust_balance/tests.rs` checks that sunlit-only firing fires in sunlight and rests in eclipse, and that a duty below 1 gives a block sequence whose average load equals the duty-weighted load (`duty_runs_a_block_sequence_with_the_average_load`). Sources: [thrust_balance.rs](../../crates/lib/analysis/src/power/thrust_balance.rs), [thrust.rs](../../crates/app/projection/src/power/thrust.rs).
+`thrust_balance/tests.rs` checks the sunlight restriction, compares the duty-weighted eclipse load with a hand calculation, and verifies generation under the firing mode’s attitude law. Sources: [thrust_balance.rs](../../crates/lib/analysis/src/power/thrust_balance.rs), [thrust.rs](../../crates/app/projection/src/power/thrust.rs).
 
 ## References
 
