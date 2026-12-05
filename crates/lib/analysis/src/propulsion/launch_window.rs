@@ -22,6 +22,7 @@ mod output;
 #[cfg(test)]
 mod tests;
 
+use super::dated::exceeded_declination_limit;
 use super::input::{DatedTransferInput, PropulsionInput};
 use super::maneuvers::nominal;
 use super::plan::ManeuverNote;
@@ -200,7 +201,7 @@ fn search(
         notes.push(LaunchWindowNote::AnalyticEphemeris);
         EphemerisSource::Analytic
     };
-    if dv.declination_rad.abs() > leg.planned.from.inclination_rad {
+    if exceeded_declination_limit(dv.declination_rad, leg.planned.from.inclination_rad).is_some() {
         notes.push(LaunchWindowNote::DeclinationAboveInclination);
     }
     if grid.on_edge((dv_di, dv_aj), axes.departures.len()) {

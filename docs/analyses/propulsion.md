@@ -73,7 +73,7 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 \tag{2}
 ```
 
-If any maneuver is `propagated`, the solver runs twice. A nominal sequence with the analytic estimate fixes the mass at the start of each propagated maneuver, then the thrust is propagated from that mass and its delta-v, duration and final orbit replace the estimate. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant directly from the integration.
+Each `propagated` maneuver starts at the current orbit, time and mass of the sequence. The Edelbaum estimate sets the time limit for the integration. The integrated delta-v and duration are used for that maneuver, and the ending orbit provides any omitted target elements for the next maneuver, even if the target was missed. With an unwritten propellant load, each initial-mass iteration recomputes the sequence. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant from the nominal integration.
 
 ## propulsion.dv_budget — Delta-v budget
 
@@ -299,7 +299,7 @@ A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune ch
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `dated_transfer_plane` | — | — | Departure declination above the parking inclination (for a moon: the moon's declination on its date); plane change not counted |
+| `dated_transfer_plane` | — | — | The magnitude of the departure declination exceeds $\min(i,\pi-i)$ for parking inclination $i$ (for a moon, use its declination on the transfer date). The required plane change is outside the estimate. |
 | `dated_transfer_timing` | — | — | Earlier maneuvers end after `departure` |
 | `swing_by_turn` | — | — | Needed turn exceeds the maximum at the minimum altitude. For a powered flyby, the shortfall is charged at periapsis. For an unpowered flyby, it is reported and left out of the budget. |
 | `swing_by_unpowered` | — | — | Unpowered flyby with an uncounted burn above $10^{-3}$ m/s |
@@ -492,7 +492,7 @@ The search gives notes, not verdicts.
 | Note | Meaning |
 |---|---|
 | `analytic_ephemeris` | Analytic series used; dates can move by days |
-| `declination_above_inclination` | The minimum needs a plane change that is not counted |
+| `declination_above_inclination` | The minimum delta-V point exceeds the parking orbit plane’s declination limit $\min(i,\pi-i)$, so it needs a plane change outside the estimate |
 | `minimum_at_grid_edge` | The minimum touches the grid edge or an unsolved point; a wider window could be lower |
 | `written_dates_unsolved`, `written_flyby_infeasible` | Written dates cannot be solved, or a written flyby cannot turn enough |
 | `unpowered_flyby_not_ballistic` | Best point still has an unpowered flyby burn above $10^{-3}$ m/s; reported delta-v is lower by that |
@@ -738,7 +738,7 @@ Does the design sequence use more impulse, firing time or firings than each thru
 
 ### Equations
 
-For `propagated` maneuvers the analysis uses the integrated firing time and propellant, including the effect of constraints such as sunlight or duty cycle. For other methods it uses the design sequence with the delta-v margin and the burn time from (1). A firing is one burn of an `impulsive` or `finite_burn` maneuver; a `low_thrust` or `propagated` maneuver counts as one continuous firing. A maneuver without a thruster is not counted for any thruster. For the burns $i$ of a thruster, with propellant $m_{\mathrm p,i}$ and burn time $t_{\mathrm b,i}$:
+For `propagated` maneuvers the analysis uses the firing time and propellant integrated in the nominal sequence, including the effect of constraints such as sunlight or duty cycle. For other methods it uses the design sequence with the delta-v margin and the burn time from (1). A firing is one burn of an `impulsive` or `finite_burn` maneuver; a `low_thrust` or `propagated` maneuver counts as one continuous firing. A maneuver without a thruster is not counted for any thruster. For the burns $i$ of a thruster, with propellant $m_{\mathrm p,i}$ and burn time $t_{\mathrm b,i}$:
 
 ```math
 T=\sum_it_{\mathrm b,i},\qquad J=FT=\sum_im_{\mathrm p,i}v_\mathrm e,\qquad

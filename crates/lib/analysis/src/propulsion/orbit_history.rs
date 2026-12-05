@@ -82,15 +82,10 @@ impl Analysis for OrbitHistoryAnalysis {
             .filter(|(_, f)| f.is_some())
             .map(|(l, _)| l.maneuver.id.clone())
             .collect();
-        let maneuvers_end = seq.legs.iter().zip(0..).fold(0.0, |t, (l, i)| {
-            let f = seq.flights.get(i).and_then(Option::as_ref);
-            f.map_or(t + l.transfer_time_s.unwrap_or(0.0), |f| {
-                f.start_s + f.arc.duration_s
-            })
-        });
+        let maneuvers_end = segs.last().map_or(Qty::ZERO, |segment| segment.start);
         Ok(OrbitHistoryOutput {
             history,
-            maneuvers_end: Qty::from_raw(maneuvers_end),
+            maneuvers_end,
             propagated,
             series: Series { t, channels },
         })

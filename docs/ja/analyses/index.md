@@ -80,8 +80,8 @@ m = C/D-1
 | | `power.sizing` | S | 必要なパネル面積と電池容量 |
 | | `power.thrust_balance` | T | 噴射中の電池の収支 |
 | [推進](propulsion.md) | `propulsion.dv_budget` | S | Δv バジェット |
-| | `propulsion.launch_window` | S | 遷移の日付とコスト |
-| | `propulsion.maneuvers` | S | マヌーバの結果 |
+| | `propulsion.launch_window` | S | 遷移の日付、コスト、出発時の軌道面の注記 |
+| | `propulsion.maneuvers` | S | 飛行順のマヌーバの結果と日付つきの出発の判定 |
 | | `propulsion.mass_properties` | S | 推薬込みの質量特性 |
 | | `propulsion.orbit_history` | T | 各マヌーバ後の軌道 |
 | | `propulsion.propellant` | S | 推薬とタンクの見積もり |

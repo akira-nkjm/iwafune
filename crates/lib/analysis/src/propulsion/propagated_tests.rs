@@ -4,8 +4,9 @@ use super::tests::{input, maneuver};
 use super::*;
 use crate::orbit::{EclipseSeason, EclipseSeasonInput};
 use crate::spec::Analysis;
-use sat_astro::constants::R_EARTH;
-use sat_units::typed::Qty;
+use sat_astro::constants::{G0, MU_EARTH, R_EARTH};
+use sat_astro::force::thrust::ThrustSteering;
+use sat_units::typed::{Fraction, Qty};
 
 /// 電気推進 10 mN・1500 s で 400 → 450 km（乾燥 10 kg、1e-3 m/s²）。
 fn raise(method: TransferMethod, sunlit_only: bool) -> ManeuverInput {
@@ -134,4 +135,65 @@ fn orbit_history_follows_the_propagated_raise() {
     // 1 日目（元期）は同じ、高い軌道では本影が短い（地球の見かけの大きさが小さい）
     assert!((with.points[0].umbra.value() - without.points[0].umbra.value()).abs() < 1e-9);
     assert!(with.points[2].umbra.value() < without.points[2].umbra.value());
+}
+
+#[test]
+fn plane_change_inherits_the_altitude_reached_by_the_previous_leg() {
+    let mut first = raise(TransferMethod::Propagated, false);
+    first.target.altitude = Some(Qty::from_raw(700e3));
+    // 慣性固定では、何周も噴射しても接線方向の上昇目標には届かない。
+    first.thrust.steering = ThrustSteering::Inertial;
+    let mut second = raise(TransferMethod::Propagated, false);
+    second.id = "PLANE".into();
+    let inclination = 97.1_f64.to_radians();
+    second.target = OrbitTarget {
+        inclination: Some(Qty::from_raw(inclination)),
+        ..OrbitTarget::default()
+    };
+    let result = Maneuvers::run(&input(vec![first, second])).unwrap();
+    let a = result.maneuvers[0].propagation.as_ref().unwrap();
+    let b = result.maneuvers[1].propagation.as_ref().unwrap();
+    assert!(!a.reached);
+    let altitude = a.final_altitude.value();
+    assert!((altitude - 700e3).abs() > 100e3, "{altitude}");
+    assert!(
+        (b.final_altitude.value() - altitude).abs() < 1e3,
+        "plane change ended at {} m after starting at {altitude} m",
+        b.final_altitude.value()
+    );
+    assert!(b.reached);
+    assert!((b.final_inclination.value() - inclination).abs() < 1e-5);
+    // 円軌道の微小な面変更の Edelbaum 見積もりは v × π/2 × Δi。
+    let speed = (MU_EARTH / (R_EARTH + altitude)).sqrt();
+    let hand_dv =
+        speed * std::f64::consts::FRAC_PI_2 * (inclination - a.final_inclination.value()).abs();
+    let dv = result.maneuvers[1].delta_v.value();
+    assert!((dv - hand_dv).abs() < 0.05 * hand_dv, "{dv} vs {hand_dv}");
+}
+
+#[test]
+fn powered_history_starts_at_the_end_of_the_preceding_burn() {
+    let mut first = raise(TransferMethod::LowThrust, false);
+    first.target = OrbitTarget::default();
+    first.delta_v = Some(Qty::from_raw(20.0));
+    let mut second = raise(TransferMethod::Propagated, false);
+    second.id = "POWERED".into();
+    let mut inp = input(vec![first, second]);
+    inp.tanks[0].loaded = Some(Qty::from_raw(1.0));
+    inp.dv_margin = Some(Fraction::new(0.25));
+    let opts = sequence::Options::design(&inp).unwrap();
+    let seq = sequence::run(&inp, opts).unwrap();
+    // 11 kg、25 m/s、Isp 1500 s、推力 10 mN: 質量差を質量流量で割る。
+    let ve = 1500.0 * G0;
+    let expected_start = 11.0 * (1.0 - (-25.0 / ve).exp()) * ve / 0.01;
+    let first_powered = seq.history.segments.iter().find(|s| s.thrusting).unwrap();
+    let flight = seq.flights[1].as_ref().unwrap();
+    assert!(
+        (first_powered.start.value() - expected_start).abs() < 1e-8,
+        "powered start {} s, preceding burn ends at {expected_start} s",
+        first_powered.start.value()
+    );
+    assert!((flight.start_s - expected_start).abs() < 1e-8);
+    let expected_end = expected_start + flight.arc.duration_s;
+    assert!((seq.history.segments.last().unwrap().start.value() - expected_end).abs() < 1e-8);
 }
