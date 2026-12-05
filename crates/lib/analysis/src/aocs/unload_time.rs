@@ -5,6 +5,7 @@
 //!   （各機体軸 j について `Σ_i m_max,i |a_i·e_j|` を求め、その最小）。`|B|` は軌道に沿った磁場の大きさの時間平均
 //!   （`sat_astro::geomag::field_about_eci_t`。サンプルは `sat_astro::timeline::OrbitSampling`）。磁場のモデルは地球だけで、ほかの中心天体の
 //!   軌道では MTQ を評価せず（`mtq` は `None`）、理由と RCS で足りるかを `mtq_field_gap` に返す（[`MtqFieldGap`]。RCS の評価は続ける）。
+//!   最も弱い機体軸の双極子が 0 のときも `mtq` は `None` になり、RCS の評価を続けて `mtq_dipole` の判定を返す。
 //!   η は **双極子が B と直交する成分しかトルクにならず、B の向きが軌道上で変わることを見込んだ平均の有効率**で、
 //!   入力で与える（省略時 0.5。概算）。
 //! - **RCS**: スラスタの取付位置・推力の向きと重心から各スラスタのトルクを求め、捨てる向き（−ĥ）の成分が正の
@@ -41,7 +42,7 @@ pub struct UnloadTimeInput {
     /// 最大角運動量のうち使ってよい割合（0〜1）。省略時 [`super::wheels::DEFAULT_USABLE_MOMENTUM_FRACTION`]
     #[serde(default)]
     pub usable_momentum_fraction: Option<Fraction>,
-    /// 捨てる角運動量の向き ĥ（機体座標系。RCS の評価に使う）。省略時は機体の ±x・±y・±z で評価して最悪を取る
+    /// 捨てる角運動量の向き ĥ（機体座標系。RCS の評価に使う）。省略時は機体の軸方向と対角方向で評価して最悪を取る
     #[serde(default)]
     pub momentum_direction: Option<Vec3>,
     /// MTQ（空なら MTQ の評価をしない）
@@ -111,7 +112,7 @@ pub struct UnloadTimeOutput {
     pub momentum: Qty<AngularMomentum>,
     /// 捨てる量をホイールから求めたときに使った「使ってよい割合」（`momentum` を与えたときは `None`）
     pub usable_momentum_fraction: Option<Fraction>,
-    /// MTQ での結果（MTQ が無いか、中心天体の磁場で評価できなければ `None`）
+    /// MTQ での結果（MTQ が無い、中心天体の磁場で評価できない、または有効双極子が 0 なら `None`）
     pub mtq: Option<UnloadTimeMtqResult>,
     /// MTQ を中心天体の磁場で評価できなかった理由と、RCS で足りるか（評価したか MTQ が無ければ `None`）
     #[serde(default)]
@@ -164,10 +165,11 @@ impl Analysis for UnloadTime {
         } else {
             field_reason(input.field.as_ref())
         };
-        let mtq = if input.magnetorquers.is_empty() || mtq_field_reason.is_some() {
-            None
+        let evaluate_mtq = !input.magnetorquers.is_empty() && mtq_field_reason.is_none();
+        let mtq = if evaluate_mtq {
+            mtq_result(input, h)?
         } else {
-            Some(mtq_result(input, h)?)
+            None
         };
         let rcs = if input.thrusters.is_empty() {
             None
@@ -182,9 +184,23 @@ impl Analysis for UnloadTime {
                 com,
             )?)
         };
-        let checks = verdicts(input, mtq.as_ref(), rcs.as_ref());
-        // RCS がすべての向きを捨てられるなら（最悪の向きの時間がある）、MTQ を使えなくても問題ではない
+        let mut checks = verdicts(input, mtq.as_ref(), rcs.as_ref());
+        // RCS が評価した向きをすべて捨てられるなら、MTQ を使えなくても問題ではない。
         let covered_by_rcs = rcs.as_ref().is_some_and(|r| r.worst.time.is_some());
+        if evaluate_mtq && mtq.is_none() {
+            let reason = "The weakest body axis has zero effective magnetic dipole";
+            let message = if covered_by_rcs {
+                format!("{reason}. The RCS can unload in the evaluated directions.")
+            } else {
+                reason.to_owned()
+            };
+            checks.push(Check::new(
+                "mtq_dipole",
+                "Effective MTQ dipole",
+                Verdict::from_ok(covered_by_rcs),
+                message,
+            ));
+        }
         let mtq_field_gap = mtq_field_reason.map(|reason| MtqFieldGap {
             reason,
             covered_by_rcs,
@@ -275,7 +291,10 @@ fn field_stats(field: &UnloadTimeField) -> Result<(FieldStats, Option<f64>), Ana
     }
 }
 
-fn mtq_result(input: &UnloadTimeInput, h: f64) -> Result<UnloadTimeMtqResult, AnalysisError> {
+fn mtq_result(
+    input: &UnloadTimeInput,
+    h: f64,
+) -> Result<Option<UnloadTimeMtqResult>, AnalysisError> {
     let eta = input.mtq_efficiency();
     ensure_fraction("MTQ effectiveness", eta.value())?;
     ensure_positive("MTQ effectiveness", eta.value())?;
@@ -284,12 +303,15 @@ fn mtq_result(input: &UnloadTimeInput, h: f64) -> Result<UnloadTimeMtqResult, An
     })?;
     let ((mean, min, max), period) = field_stats(field)?;
     let m_eff = effective_dipole(&input.magnetorquers)?;
+    if m_eff == 0.0 && mean > 0.0 {
+        return Ok(None);
+    }
     let torque = eta.value() * m_eff * mean;
     if torque <= 0.0 {
         return Err(AnalysisError::InvalidInput("MTQ torque is 0".to_owned()));
     }
     let time = h / torque;
-    Ok(UnloadTimeMtqResult {
+    Ok(Some(UnloadTimeMtqResult {
         mean_field: Qty::from_raw(mean),
         min_field: Qty::from_raw(min),
         max_field: Qty::from_raw(max),
@@ -299,7 +321,7 @@ fn mtq_result(input: &UnloadTimeInput, h: f64) -> Result<UnloadTimeMtqResult, An
         time: Qty::from_raw(time),
         orbits: period.map(|p| time / p),
         assumption: UnloadAssumption::MtqMeanField,
-    })
+    }))
 }
 
 fn verdicts(

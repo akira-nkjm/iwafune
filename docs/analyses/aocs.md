@@ -357,7 +357,7 @@ H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{s
 T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
 ```
 
-The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump for each body-axis direction. When every direction is feasible, `rcs_unloading.per_day` gives the direction requiring the most propellant, and the analysis converts that propellant to $\Delta v$.
+The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump along the signed body axes and body diagonals. When every sampled direction is feasible, `rcs_unloading.per_day` gives the sample requiring the most propellant, and the analysis converts that propellant to $\Delta v$.
 
 ### Outputs
 
@@ -377,9 +377,12 @@ The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf 
 | `unload_interval` (library requirement) | Interval/requirement $-1$ | Below it | None |
 | `environment_models` (not Earth) | — | — | Atmosphere or field without a model (Mars, Jupiter) |
 | `rcs_direction` | — | At least one direction cannot be unloaded. The analysis reports an infeasible direction and omits the propellant and $\Delta v$ estimates | None |
+| `rcs_daily_time` | One day / longest sampled firing time $-1$ | The daily momentum dump requires more than one day of firing in a sampled direction | None |
 | `joint_envelope_gravity_gradient`, `joint_envelope_arm` (a design with a joint) | — | — (information) | None |
 
-The two information checks name the joint, the angle and the value used against the written-pose value; `joint_envelope_combined` is added when several joints are swept.
+The daily firing-time check uses the slowest sample, which can differ from the sample used for the propellant and $\Delta v$ estimates. The analysis still reports those estimates when firing takes longer than a day.
+
+The information checks name the joint, the angle and the value used against the written-pose value; `joint_envelope_combined` is added when several joints are swept.
 
 ### Worked example
 
@@ -397,6 +400,8 @@ Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_im
 
 The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 98.8 % of the secular direction on one wheel axis.
 
+For an RCS with equal thrusters providing torque along the signed axes, a body-diagonal dump fires three thrusters together. Each contributes $1/\sqrt{3}$ of its torque along the dump direction. Firing takes $1/\sqrt{3}$ of the axis-only time and uses $\sqrt{3}$ times the propellant.
+
 ### Limits
 
 - The secular rate is extrapolated from representative orbits starting at zero momentum.
@@ -407,7 +412,7 @@ The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 9
 
 ### Verification and source
 
-`aocs/disturbance.rs` has hand calculations for each torque, and `aocs/rw_unloading/tests.rs` checks a dump interval by hand. Source: [analysis](../../crates/lib/analysis/src/aocs/rw_unloading.rs).
+`aocs/disturbance.rs` has hand calculations for each torque, and `aocs/rw_unloading/tests.rs` checks a dump interval, the diagonal propellant and $\Delta v$, and a daily firing-time overrun by hand. Source: [analysis](../../crates/lib/analysis/src/aocs/rw_unloading.rs).
 
 ## aocs.unload_time — Momentum unloading time
 
@@ -420,7 +425,7 @@ It estimates how long it takes to dump the usable momentum of a wheel with the m
 |---|---|---|---|
 | Wheel limits, usable fraction | MTQ effective dipole and time (10) | MTQ time $T_\mathrm{MTQ}$ | `mtq_field_model` |
 | MTQ axes, dipoles, mean field | RCS time and propellant (11) | RCS time $T_\mathrm{RCS}$, propellant | `rcs_direction` |
-| Thrusters | | Worst direction | `mtq_time`, `rcs_time` |
+| Thrusters | | Worst sampled direction | `mtq_dipole`, `mtq_time`, `rcs_time` |
 
 ### Inputs
 
@@ -448,7 +453,7 @@ T_\mathrm{RCS}=\frac{H}{\sum_i\max(0,\boldsymbol\tau_i\cdot\hat{\mathbf d})},\qq
 m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}\dot m_i .\tag{15}
 ```
 
-The sum $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ is the largest dipole the set can put along body axis $k$, and the minimum over the three axes is a lower bound for every direction. The number of orbits is $T_\mathrm{MTQ}/P$. The RCS rule is evaluated for each of the six directions $\hat{\mathbf h}=\pm X,\pm Y,\pm Z$ (or the library's explicit direction). The worst direction, reported as `worst`, is the one with the longest time, and a direction in which no thruster has a positive torque component counts as infinite (with several impossible directions, the last of $+X,-X,+Y,-Y,+Z,-Z$ is reported). If the central body has no field model the MTQ is not evaluated, and the RCS result is kept either way. Absent fields (Moon, Venus, Mars) mean the MTQ cannot dump momentum, and a field without a model (Jupiter) gives only a warning.
+The sum $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ is the largest dipole component along body axis $k$. The analysis uses the weakest of these axes for $m_\mathrm{eff}$. The number of orbits is $T_\mathrm{MTQ}/P$. The RCS rule samples the signed body axes and the body diagonals $(\pm1,\pm1,\pm1)/\sqrt{3}$ when the library input omits an explicit direction. The `worst` direction is the sample with the longest time. A direction in which no thruster has a positive torque component counts as infinite. Ties go to the last matching sample in `directions`. If the central body has no field model the MTQ is not evaluated, and the RCS result is kept either way. Absent fields (Moon, Venus, Mars) mean the MTQ cannot dump momentum, and a field without a model (Jupiter) gives only a warning.
 
 ### Outputs
 
@@ -457,17 +462,18 @@ The sum $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ is the largest dip
 | `momentum`, `usable_momentum_fraction` | N·m·s, 1 | $H$ and $\kappa$ |
 | `mtq` | T, A·m², N·m, s | Mean, minimum and maximum field, $m_\mathrm{eff}$, $\eta$, torque $\eta m_\mathrm{eff}\bar B$, $T_\mathrm{MTQ}$, number of orbits |
 | `rcs.directions[]`, `rcs.worst` | N·m, N, s, kg | Per direction: torque along $\hat{\mathbf d}$, off-axis torque, net force, time, propellant, firing thrusters |
-| `mtq_field_gap` | — | Why the MTQ was skipped and whether the RCS covers it |
+| `mtq_field_gap` | — | Why the central body's field could not be evaluated and whether the RCS covers the sampled directions |
 
 ### Checks and verdicts
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `rcs_direction` | — | The worst direction cannot be unloaded | None |
-| `mtq_field_model` (added when the MTQ was skipped) | — | The body has no field and the RCS does not cover the missing field | The field exists without a model and the RCS does not cover it |
+| `mtq_field_model` (central-body field unavailable) | — | The body has no field and the RCS cannot unload all evaluated directions | The field exists without a model and the RCS cannot unload all evaluated directions |
+| `mtq_dipole` | — | The weakest body-axis dipole is zero and the RCS cannot cover the evaluated directions | None |
 | `mtq_time`, `rcs_time` (library time limit only) | limit/time $-1$ | Time above the limit, or margin $-1$ when the direction cannot be unloaded | None |
 
-`mtq_field_model` is `ok` when the RCS covers every direction. For a lunar design with magnetorquers and no thrusters, it reports a violation and the result contains no unloading time. The design projection gives no time limit.
+`mtq_field_model` is `ok` when the RCS can unload in every evaluated direction. For a lunar design with magnetorquers and no thrusters, it reports a violation and the result contains no unloading time. With zero effective dipole, `mtq` is empty and RCS evaluation continues. The reason appears in `mtq_dipole`, which is `ok` if the RCS can unload in every evaluated direction. The design projection gives no time limit.
 
 ### Worked example
 
@@ -480,7 +486,8 @@ Run `fune -C <demo copy> analyze aocs.unload_time --json`. The demo has three MT
 
 ### Limits
 
-- The mean-field approximation does not schedule the dump along the orbit. $\eta$ is a single number and is not computed from the field direction, and the weakest-axis dipole is a conservative approximation of the directional authority.
+- The mean-field approximation does not schedule the dump along the orbit. $\eta$ is a single number and is not computed from the field direction, and the weakest-axis dipole is an approximation of directional authority.
+- The RCS direction samples can miss worse directions between them for asymmetric layouts.
 - The RCS rule reports off-axis torque and net force without cancelling them, and the net force is not converted to a velocity change.
 - The momentum to dump is a full usable wheel, not the accumulated disturbance of `aocs.rw_unloading`.
 - A joint does not change this analysis: the RCS torque arms use the written-pose centre of mass. A larger arm gives more control torque, so there is no single conservative centre of mass to take from the range.
