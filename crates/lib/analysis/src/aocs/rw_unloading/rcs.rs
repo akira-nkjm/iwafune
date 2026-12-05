@@ -1,20 +1,20 @@
 //! RW のアンロードを RCS で行うときの、1 日あたりの推薬と ΔV 換算（ΔV バジェットに渡す値）。
 //!
 //! - 1 日に溜まる角運動量 `H_day = |1 周の永年成分| × (1 日 / 周期)`（捨てる量の 1 日の合計。回数によらない）。
-//! - 捨てる向き: 永年成分の向きは機体座標系では姿勢とともに回るので、機体の ±x・±y・±z のうち最も推薬の要る向きで捨てるとみなす（保守側）。捨てられない向きがあれば見積もりを出さない。
+//! - 捨てる向き: 永年成分の向きは機体座標系では姿勢とともに回るので、機体の正負の軸方向と対角方向をサンプルにし、最も推薬の要る向きを選ぶ。捨てられない向きがあれば見積もりを出さない。
 //! - 推薬と噴射時間は RCS でのアンロード時間と同じ計算（[`crate::aocs::unload_time::rcs_unload`]、同時噴射の仮定）。
 //! - ΔV 換算 `Δv_day = v_e ln(m₀ / (m₀ − m_day))`（`sat_astro::rocket::delta_v`）。`v_e = ΣF / Σ(F / (Isp g₀))` は噴射するスラスタの実効排気速度、
 //!   `m₀` は入力の機体の質量。推薬が質量より十分小さければ日数に比例するので、バジェットは日数を掛けて使える。
 //!   正味の推力による並進（軌道の変化）は ΔV 換算に含めない（`per_day.net_force` が副作用）。
 
 use crate::aocs::thrusters::Thruster;
-use crate::aocs::unload_time::rcs::{RcsCriterion, rcs_unload_by};
+use crate::aocs::unload_time::rcs::{RcsCriterion, rcs_directions};
 use crate::aocs::unload_time::{UnloadAssumption, UnloadTimeRcsResult};
-use crate::spec::{AnalysisError, Check, Verdict, ensure_positive};
+use crate::spec::{AnalysisError, Check, Verdict, ensure_positive, quantity_text, ratio_margin};
 use sat_astro::constants::SECONDS_PER_DAY;
 use sat_astro::math::Vec3;
 use sat_astro::rocket::{delta_v, exhaust_velocity, mass_flow_kg_s};
-use sat_units::typed::{AngularMomentum, Mass, Qty, Velocity};
+use sat_units::typed::{AngularMomentum, Mass, Qty, Time, Velocity};
 use serde::{Deserialize, Serialize};
 
 /// RCS でのアンロードの入力。
@@ -43,7 +43,7 @@ pub struct RwUnloadingRcs {
     pub assumption: UnloadAssumption,
 }
 
-/// 1 日分の推薬と ΔV 換算、と捨てられない向きがあるときの判定。`secular_per_orbit` [N·m·s]、`period_s` [s]。
+/// 1 日分の推薬と ΔV 換算、および方向と噴射時間の判定。`secular_per_orbit` [N·m·s]、`period_s` [s]。
 pub(super) fn per_day(
     input: &RwUnloadingRcsInput,
     secular_per_orbit: f64,
@@ -56,32 +56,43 @@ pub(super) fn per_day(
         ));
     }
     let h_day = secular_per_orbit * SECONDS_PER_DAY / period_s;
-    let (_, worst) = rcs_unload_by(
-        h_day,
-        None,
-        &input.thrusters,
-        input.center_of_mass,
-        RcsCriterion::Propellant,
-    )?;
+    let directions = rcs_directions(h_day, None, &input.thrusters, input.center_of_mass)?;
+    let worst = RcsCriterion::Propellant.worst(&directions)?;
+    let slowest = RcsCriterion::Time.worst(&directions)?;
     let dv = worst.propellant.and_then(|mp| {
         let ve = mean_exhaust_velocity(&input.thrusters, &worst.thrusters)?;
         delta_v(ve, input.mass.value(), mp.value())
     });
-    let check = worst.time.is_none().then(|| {
-        Check::new(
+    let check = match slowest.time.map(Qty::value) {
+        None => Some(Check::new(
             "rcs_direction",
             "Directions RCS can unload",
             Verdict::Violation,
             format!(
                 "No thruster can produce torque to dump momentum along {}",
-                worst.label
+                slowest.label
             ),
-        )
-    });
+        )),
+        Some(time) if time > SECONDS_PER_DAY => Some(
+            Check::new(
+                "rcs_daily_time",
+                "Daily RCS firing time",
+                Verdict::Violation,
+                format!(
+                    "Dumping daily momentum along {} requires {} of firing (available {})",
+                    slowest.label,
+                    quantity_text::<Time>(time),
+                    quantity_text::<Time>(SECONDS_PER_DAY),
+                ),
+            )
+            .with_ratio_margin(ratio_margin(SECONDS_PER_DAY, time)),
+        ),
+        Some(_) => None,
+    };
     Ok((
         RwUnloadingRcs {
             momentum_per_day: Qty::from_raw(h_day),
-            per_day: worst,
+            per_day: worst.clone(),
             delta_v_per_day: dv.map(Qty::from_raw),
             assumption: UnloadAssumption::RcsSimultaneousFiring,
         },

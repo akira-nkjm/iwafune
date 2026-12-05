@@ -357,7 +357,7 @@ H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{s
 T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
 ```
 
-$H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が無視できる大きさなら間隔は有限になりません。スラスタがあるときは、`aocs.unload_time` と同じ噴射の規則で、1 日分のアンロードを機体の各軸方向について計算します。全方向でアンロードが可能なら、最も推薬が必要な方向を `rcs_unloading.per_day` に示し、その推薬量を $\Delta v$ に換算します。
+$H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が無視できる大きさなら間隔は有限になりません。スラスタがあるときは、`aocs.unload_time` と同じ噴射の規則で、1 日分のアンロードを機体の正負の軸方向と対角方向をサンプルにして計算します。すべてのサンプルでアンロードが可能なら、最も推薬が必要なサンプルを `rcs_unloading.per_day` に示し、その推薬量を $\Delta v$ に換算します。
 
 ### 出力
 
@@ -377,9 +377,12 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 | `unload_interval`（ライブラリの要求） | 間隔/要求 − 1 | 要求を下回る | なし |
 | `environment_models`（地球以外） | — | — | 大気や磁場がありモデルがない（火星、木星） |
 | `rcs_direction` | — | アンロードできない方向があります。その方向を示し、推薬量と $\Delta v$ の見積もりは省きます | なし |
+| `rcs_daily_time` | 1 日 / サンプル中の最長噴射時間 − 1 | あるサンプルで 1 日分を捨てるのに 1 日を超える噴射が必要 | なし |
 | `joint_envelope_gravity_gradient`、`joint_envelope_arm`（関節のある設計） | — | —（情報） | なし |
 
-2 つの情報の判定は、使った関節と角度と値を、書かれた姿勢の値と並べて示します。複数の関節を走査したときは `joint_envelope_combined` も加わります。
+噴射時間の判定には最も時間がかかるサンプルを使います。推薬と $\Delta v$ の見積もりに使うサンプルとは異なることがあります。噴射が 1 日を超えても、見積もりは表示します。
+
+情報の判定は、使った関節と角度と値を、書かれた姿勢の値と並べて示します。複数の関節を走査したときは `joint_envelope_combined` も加わります。
 
 ### 計算例
 
@@ -397,6 +400,8 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 
 容量が 1 台のホイールの 0.008 N·m·s を超えるのは、最悪の姿勢で永年成分の方向の 98.8 % が 1 つのホイール軸に乗るためです。
 
+機体の正負の軸方向に等しいトルクを出す RCS では、対角方向に捨てると 3 本が同時に噴射します。捨てる向きへの各スラスタのトルク成分は元の $1/\sqrt{3}$ です。軸方向に比べて噴射時間は $1/\sqrt{3}$ 倍、推薬は $\sqrt{3}$ 倍になります。
+
 ### 限界
 
 - 永年成分の増加率は、角運動量 0 から始めた代表の周回から外挿したものです。
@@ -407,7 +412,7 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 
 ### 検証とソース
 
-`aocs/disturbance.rs` に各トルクの手計算があり、`aocs/rw_unloading/tests.rs` がアンロード間隔の手計算を確かめます。ソースは[解析](../../../crates/lib/analysis/src/aocs/rw_unloading.rs)です。
+`aocs/disturbance.rs` に各トルクの手計算があり、`aocs/rw_unloading/tests.rs` がアンロード間隔、対角方向の推薬と $\Delta v$、1 日を超える噴射時間を手計算で確かめます。ソースは[解析](../../../crates/lib/analysis/src/aocs/rw_unloading.rs)です。
 
 ## aocs.unload_time 角運動量のアンロード時間
 
@@ -420,7 +425,7 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 |---|---|---|---|
 | ホイールの上限、使える割合 | MTQ の有効ダイポールと時間 (10) | MTQ の時間 $T_\mathrm{MTQ}$ | `mtq_field_model` |
 | MTQ の軸、ダイポール、平均磁場 | RCS の時間と推薬 (11) | RCS の時間 $T_\mathrm{RCS}$、推薬量 | `rcs_direction` |
-| スラスタ | | 最悪の方向 | `mtq_time`、`rcs_time` |
+| スラスタ | | サンプル中の最悪の方向 | `mtq_dipole`、`mtq_time`、`rcs_time` |
 
 ### 入力
 
@@ -448,7 +453,7 @@ T_\mathrm{RCS}=\frac{H}{\sum_i\max(0,\boldsymbol\tau_i\cdot\hat{\mathbf d})},\qq
 m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}\dot m_i .\tag{15}
 ```
 
-和 $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ は、群が機体軸 $k$ に出せる最大のダイポールで、3 軸の最小値はどの方向にも使える下限です。周回数は $T_\mathrm{MTQ}/P$ です。RCS の規則は 6 方向 $\hat{\mathbf h}=\pm X,\pm Y,\pm Z$（またはライブラリの明示した方向）のそれぞれで評価します。最悪の方向は `worst` として報告し、時間が最長の方向です。正のトルク成分を持つスラスタがない方向は無限大と数えます（不可能な方向が複数あれば、$+X,-X,+Y,-Y,+Z,-Z$ の順で最後のものを報告します）。中心天体に磁場のモデルがなければ MTQ は評価せず、RCS の結果はどちらの場合も残します。磁場がない天体（月、金星、火星）では MTQ で角運動量を捨てられず、モデルのない磁場（木星）は警告にとどまります。
+和 $\sum_i m_i|\hat{\mathbf a}_i\cdot\hat{\mathbf e}_k|$ は、機体軸 $k$ に沿った双極子成分の最大値です。解析では最も弱い機体軸の値を $m_\mathrm{eff}$ に使います。周回数は $T_\mathrm{MTQ}/P$ です。ライブラリの入力で方向を省略すると、機体の正負の軸方向と対角方向 $(\pm1,\pm1,\pm1)/\sqrt{3}$ をサンプルにします。`worst` は時間が最長のサンプルです。正のトルク成分を持つスラスタがない方向の時間は無限大と数えます。同じ時間のサンプルが複数あれば、`directions` の最後にあるものを報告します。中心天体に磁場のモデルがなければ MTQ は評価せず、RCS の結果はどちらの場合も残します。磁場がない天体（月、金星、火星）では MTQ で角運動量を捨てられず、モデルのない磁場（木星）は警告にとどまります。
 
 ### 出力
 
@@ -457,17 +462,18 @@ m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}
 | `momentum`、`usable_momentum_fraction` | N·m·s、1 | $H$ と $\kappa$ |
 | `mtq` | T、A·m²、N·m、s | 平均、最小、最大の磁場、$m_\mathrm{eff}$、$\eta$、トルク $\eta m_\mathrm{eff}\bar B$、$T_\mathrm{MTQ}$、周回数 |
 | `rcs.directions[]`、`rcs.worst` | N·m、N、s、kg | 方向ごとに、$\hat{\mathbf d}$ に沿ったトルク、軸外のトルク、正味の力、時間、推薬量、噴射するスラスタ |
-| `mtq_field_gap` | — | MTQ を省いた理由と、RCS がそれを補うか |
+| `mtq_field_gap` | — | 中心天体の磁場で評価できない理由と、RCS がサンプルの方向を補えるか |
 
 ### 検査と判定
 
 | 判定 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
 | `rcs_direction` | — | 最悪の方向で捨てられない | なし |
-| `mtq_field_model`（MTQ を省いたときに加わる） | — | 天体に磁場がなく、RCS が磁場の欠けを補わない | 磁場はあるがモデルがなく、RCS が補わない |
+| `mtq_field_model`（中心天体の磁場で評価できない場合） | — | 天体に磁場がなく、RCS が評価したすべての方向でアンロードできない | 磁場はあるがモデルがなく、RCS が評価したすべての方向でアンロードできない |
+| `mtq_dipole` | — | 最も弱い機体軸の双極子が 0 で、RCS が評価した方向を補えない | なし |
 | `mtq_time`、`rcs_time`（ライブラリの時間の上限があるときだけ） | 上限/時間 − 1 | 時間が上限を超える。その方向で捨てられないときは余裕 −1 | なし |
 
-`mtq_field_model` は、RCS がすべての方向を補えるとき `ok` です。月周回の機体に MTQ がありスラスタがない場合は違反を報告し、アンロード時間を出しません。設計の射影は時間の上限を与えません。
+`mtq_field_model` は、RCS が評価したすべての方向でアンロードできるとき `ok` です。月周回の機体に MTQ がありスラスタがない場合は違反を報告し、アンロード時間を出しません。有効双極子が 0 のときは `mtq` が空になり、RCS の評価は続きます。理由は `mtq_dipole` に示し、RCS が評価したすべての方向でアンロードできるときは `ok` です。設計の射影は時間の上限を与えません。
 
 ### 計算例
 
@@ -480,7 +486,8 @@ m_\mathrm{used}=T_\mathrm{RCS}\sum_{i:\,\boldsymbol\tau_i\cdot\hat{\mathbf d}>0}
 
 ### 限界
 
-- 平均磁場の近似は、軌道に沿ったアンロードの配分をしません。$\eta$ は 1 つの数で、磁場の向きから計算していません。最も弱い軸のダイポールは、方向ごとの制御能力の保守的な近似です。
+- 平均磁場の近似は、軌道に沿ったアンロードの配分をしません。$\eta$ は 1 つの数で、磁場の向きから計算していません。最も弱い軸の双極子は方向ごとの制御能力の近似です。
+- 配置が非対称なとき、RCS の方向のサンプルの間にさらに厳しい方向がある場合があります。
 - RCS の規則は、軸外のトルクと正味の力を打ち消さずに報告し、正味の力は速度の変化に換算しません。
 - 捨てる角運動量は使える容量いっぱいのホイール 1 台分で、`aocs.rw_unloading` の蓄積した擾乱ではありません。
 - 関節はこの解析を変えません。RCS のトルクの腕は書かれた姿勢の重心を使います。腕が長いほど制御トルクが大きくなるので、可動範囲から取れる保守側の重心が 1 つに決まらないためです。

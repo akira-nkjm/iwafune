@@ -17,7 +17,7 @@ momentum: number,
  */
 usable_momentum_fraction: number | null, 
 /**
- * MTQ での結果（MTQ が無いか、中心天体の磁場で評価できなければ `None`）
+ * MTQ での結果（MTQ が無い、中心天体の磁場で評価できない、または有効双極子が 0 なら `None`）
  */
 mtq: UnloadTimeMtqResult | null, 
 /**

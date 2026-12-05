@@ -95,8 +95,12 @@ fn close(a: f64, b: f64, rel: f64) {
     assert!((a - b).abs() <= rel * b.abs(), "{a} vs {b}");
 }
 
-/// 1e-6 N·m を 100 日: ΔH = 1e-6 × 100 × 86 400 = 8.64 N·m·s。腕 0.1 m・Isp 200 s なら
-/// m = ΔH / (L · Isp · g₀) = 8.64 / (0.1 × 200 × 9.80665) = 4.405e-2 kg。
+/// 対角方向では 3 本のトルクをそれぞれ 1/√3 だけ使います。腕 0.1 m・Isp 200 s の推薬は軸方向の √3 倍です。
+fn diagonal_propellant(momentum: f64) -> f64 {
+    3.0_f64.sqrt() * momentum / (0.1 * 200.0 * G0)
+}
+
+/// 1e-6 N·m を 100 日: ΔH = 1e-6 × 100 × 86 400 = 8.64 N·m·s。
 #[test]
 fn hundred_days_of_a_micro_newton_metre_by_hand() {
     let out = unloading::contribution(&UnloadingInput {
@@ -105,13 +109,13 @@ fn hundred_days_of_a_micro_newton_metre_by_hand() {
     .unwrap();
     let u = out.unloading.unwrap();
     close(u.dumped_momentum.value(), 8.64, 1e-6);
-    let expect = 8.64 / (0.1 * 200.0 * G0);
+    let expect = diagonal_propellant(8.64);
     close(u.propellant.value(), expect, 1e-6);
-    assert!((expect - 4.405e-2).abs() < 1e-5);
     // ΔV 換算は 1 日分 v_e ln(m₀ / (m₀ − m_day)) に日数を掛ける（日数に比例とみなす。m_day = m / 100）
     let per_day = 200.0 * G0 * (MASS / (MASS - expect / 100.0)).ln();
     close(u.delta_v.value(), per_day * 100.0, 1e-6);
-    assert_eq!(u.legs[0].worst_direction.as_deref().map(str::len), Some(2));
+    let direction = u.legs[0].worst_direction.as_deref().unwrap();
+    assert!(direction.contains('x') && direction.contains('y') && direction.contains('z'));
     assert!(out.checks.is_empty() && out.note.is_none());
 }
 
@@ -131,7 +135,7 @@ fn legs_add_and_a_leg_without_duration_is_listed_but_not_counted() {
     assert!(u.legs[1].propellant.is_none() && u.legs[1].duration.is_none());
     // 推薬は日数に比例する: 100 日 + 50 日 = 150 日分
     close(u.covered_duration.value(), 150.0 * DAY, 1e-12);
-    close(u.propellant.value(), 1.5 * 8.64 / (0.1 * 200.0 * G0), 1e-6);
+    close(u.propellant.value(), diagonal_propellant(1.5 * 8.64), 1e-6);
     close(
         u.propellant.value(),
         u.legs[0].propellant.unwrap().value() + u.legs[2].propellant.unwrap().value(),
@@ -151,7 +155,7 @@ fn a_leg_without_a_thruster_for_the_direction_is_a_warning_not_a_zero() {
     .unwrap();
     let u = out.unloading.unwrap();
     assert!(u.legs[0].counted && !u.legs[1].counted);
-    close(u.propellant.value(), 8.64 / (0.1 * 200.0 * G0), 1e-6);
+    close(u.propellant.value(), diagonal_propellant(8.64), 1e-6);
     assert_eq!(out.checks.len(), 1);
     assert_eq!(out.checks[0].verdict, Verdict::Warning);
     assert!(out.checks[0].message.contains("Phase B"));
@@ -216,9 +220,8 @@ fn dv_budget_total_and_margin_include_the_computed_unloading() {
     assert!(out.unloading_note.is_none());
 }
 
-/// アンロードの推薬をタンクに入れる: 100 日の推薬 `m = 8.64 / (0.1 · 200 · g₀)`（上と同じ手計算）を、噴射する 2 本（同じ推力・Isp なので
-/// 流量が等しい）が名指した別々のタンクへ半分ずつ。残る推薬 3 % を見込んで積む量は `m/2 · 1.03` ずつ。RCS がタンクを名指さなければ、
-/// アンロードの推薬はどのタンクにも入らない（これまでと同じ）。
+/// 対角方向で噴射する各ペアは別々のタンクから同じ流量を引きます。残る推薬 3 % を含めて `m/2 · 1.03` ずつ積みます。
+/// RCS がタンクを名指さなければ、アンロードの推薬はどのタンクにも入りません。
 #[test]
 fn unloading_propellant_goes_to_the_tanks_the_firing_thrusters_name() {
     let mut i = input(vec![maneuver(
@@ -233,7 +236,7 @@ fn unloading_propellant_goes_to_the_tanks_the_firing_thrusters_name() {
     let mut first = i.tanks[0].clone();
     first.id = "RCS_A".to_owned();
     i.tanks.extend([first, second]);
-    // 各軸のスラスタを 2 本ずつにする（同じ向きの 2 本が同時に噴射する。推薬は本数によらず `ΔH / (腕 · Isp · g₀)`）
+    // 同じ向きのスラスタを 2 本ずつにすると、トルクと流量が倍になり、噴射時間が半分になります。
     let doubled: Vec<Thruster> = six_axis_rcs()
         .into_iter()
         .flat_map(|t| {
@@ -256,28 +259,25 @@ fn unloading_propellant_goes_to_the_tanks_the_firing_thrusters_name() {
             .iter()
             .all(|t| t.unloading_propellant.value() == 0.0)
     );
-    // 噴射する 2 本の ID
-    let firing = crate::aocs::RwUnloading::run(&rw_input(Some(doubled)))
-        .unwrap()
-        .rcs_unloading
-        .unwrap()
-        .per_day
-        .thrusters;
-    assert_eq!(firing.len(), 2);
-    i.thruster_tanks = [
-        (firing[0].clone(), "RCS_A".to_owned()),
-        (firing[1].clone(), "RCS_B".to_owned()),
-    ]
-    .into_iter()
-    .collect();
+    i.thruster_tanks = doubled
+        .into_iter()
+        .map(|t| {
+            let tank = if t.id.ends_with('B') {
+                "RCS_B"
+            } else {
+                "RCS_A"
+            };
+            (t.id, tank.to_owned())
+        })
+        .collect();
     let out = Propellant::run(&i).unwrap();
-    let m = 8.64 / (0.1 * 200.0 * G0);
+    let m = diagonal_propellant(8.64);
     let each = m / 2.0 * 1.03;
     for id in ["RCS_A", "RCS_B"] {
         let t = out.tanks.iter().find(|t| t.id == id).unwrap();
         close(t.unloading_propellant.value(), each, 1e-6);
         close(t.loaded.value(), each, 1e-6);
-        assert_eq!(t.thrusters.len(), 1);
+        assert_eq!(t.thrusters.len(), 6);
     }
     close(out.unloading_propellant.value(), m * 1.03, 1e-6);
     // 総量: マヌーバの分は変わらず、アンロードの積む分が足される
@@ -304,7 +304,7 @@ fn unloading_propellant_goes_to_the_tanks_the_firing_thrusters_name() {
         .find(|c| c.key == "tank_volume")
         .unwrap();
     close(check.margin.unwrap(), 3.0e-3 / volume - 1.0, 1e-12);
-    // 主タンクはマヌーバの推薬だけ（RCS のタンクが名指されているので、名指さないスラスタは主タンクから取る）
+    // RCS のスラスタはすべて RCS のタンクを使うので、主タンクはマヌーバの推薬だけです。
     let main = out.tanks.iter().find(|t| t.id == "MAIN").unwrap();
     assert_eq!(main.unloading_propellant.value(), 0.0);
 }

@@ -287,7 +287,8 @@ fn six_axis_rcs() -> Vec<Thruster> {
 #[test]
 fn rcs_propellant_and_delta_v_per_day_by_hand() {
     // 推力誤差だけが溜まる機体（上のテストと同じ）。1 日の角運動量 H = 2e-7 N·m × 1 日 = 0.01728 N·m·s。
-    // どの向きも 1 本（1 mN·m）で捨てる → 噴射 H / 1e-3 s、推薬 H / (0.1 m × 60 s × g₀)、
+    // 機体の対角方向では 3 本が噴射し、各トルクの成分は 1 mN·m / √3。
+    // 噴射 H / (√3 × 1 mN·m)、推薬 √3 × H / (0.1 m × 60 s × g₀)、
     // ΔV 換算 = 60 g₀ ln(10 / (10 − 推薬))
     let mut sc = spacecraft(Mat3::diagonal(Vec3::new(0.05, 0.05, 0.05)));
     sc.thrust = Some(thrust_misaligned());
@@ -302,20 +303,49 @@ fn rcs_propellant_and_delta_v_per_day_by_hand() {
     let h = out.secular_per_orbit.value() * 86_400.0 / out.period.value();
     assert!((h - 2e-7 * 86_400.0).abs() < 1e-6 * h);
     assert!((r.momentum_per_day.value() - h).abs() < 1e-15);
-    assert!((r.per_day.time.unwrap().value() - h / 1e-3).abs() < 1e-9);
-    let mp = h / (0.1 * 60.0 * G0);
+    let root_three = 3.0_f64.sqrt();
+    let mp = root_three * h / (0.1 * 60.0 * G0);
     assert!((r.per_day.propellant.unwrap().value() - mp).abs() < 1e-12);
+    assert_eq!(r.per_day.thrusters.len(), 3);
+    assert!((r.per_day.time.unwrap().value() - h / (root_three * 1e-3)).abs() < 1e-9);
     let dv = 60.0 * G0 * (10.0 / (10.0 - mp)).ln();
     assert!((r.delta_v_per_day.unwrap().value() - dv).abs() < 1e-12);
-    // 小さい推薬なら ΔV ≈ v_e · m_p / m₀ = H / (0.1 m × 10 kg)
-    assert!((dv - h / (0.1 * 10.0)).abs() < 1e-3 * dv);
+    // 小さい推薬なら ΔV ≈ v_e · m_p / m₀ = √3 × H / (0.1 m × 10 kg)
+    assert!((dv - root_three * h / (0.1 * 10.0)).abs() < 1e-3 * dv);
     assert!(out.checks.iter().all(|c| c.key != "rcs_direction"));
+}
+
+#[test]
+fn a_slower_direction_can_exceed_the_daily_firing_time() {
+    let mut thrusters = six_axis_rcs();
+    // −X は腕 1 m、推力は 1 µN 弱。他の方向は 1 mN·m 級なので、推薬の最大とは別になります。
+    let slow_torque = 2.0_f64.powi(-20);
+    thrusters[0].position = Vec3::Y;
+    thrusters[0].thrust = Qty::from_raw(slow_torque);
+    let input = RwUnloadingRcsInput {
+        thrusters,
+        center_of_mass: Vec3::ZERO,
+        mass: Qty::from_raw(10.0),
+    };
+    let day = 86_400.0;
+    let (_, check) = rcs::per_day(&input, slow_torque * day, day).unwrap();
+    assert!(check.is_none());
+
+    // H = 2 × τ × 1 日なら −X は 2 日かかり、時間の余裕は 1 / 2 − 1。
+    let (estimate, check) = rcs::per_day(&input, slow_torque * 2.0 * day, day).unwrap();
+    assert!(estimate.per_day.time.unwrap().value() < day);
+    assert!(estimate.delta_v_per_day.is_some());
+    let check = check.expect("expected a violation for the slow direction");
+    assert_eq!(check.key, "rcs_daily_time");
+    assert_eq!(check.verdict, crate::spec::Verdict::Violation);
+    assert_eq!(check.margin, Some(-0.5));
+    assert!(check.message.contains("-x"));
 }
 
 #[test]
 fn longest_rcs_dump_and_most_expensive_dump_are_different() {
     let mut thrusters = six_axis_rcs();
-    // −X は腕 0.05 m で最も遅く、−Y は Isp 20 s で最も推薬が要る。
+    // −X は腕 0.05 m で最も遅く、−Y は Isp 20 s で流量がほかの 3 倍。
     thrusters[0].position = Vec3::Y * 0.05;
     thrusters[2].isp = Qty::from_raw(20.0);
     let h = 0.01;
@@ -335,9 +365,14 @@ fn longest_rcs_dump_and_most_expensive_dump_are_different() {
     assert!(check.is_none());
     assert_eq!(timed.label, "-x");
     assert!((timed.time.unwrap().value() - 20.0).abs() < 1e-12);
-    assert_eq!(estimated.per_day.label, "-y");
-    assert!((estimated.per_day.time.unwrap().value() - 10.0).abs() < 1e-12);
-    let mass = h / (0.1 * 20.0 * G0);
+    // −X−Y±Z ではトルクが (0.5 + 1 + 1) mN·m / √3、流量が通常の 5 本分になります。
+    assert!(matches!(
+        estimated.per_day.label.as_str(),
+        "-x-y+z" | "-x-y-z"
+    ));
+    let time = h * 3.0_f64.sqrt() / 2.5e-3;
+    assert!((estimated.per_day.time.unwrap().value() - time).abs() < 1e-12);
+    let mass = 5.0 * 0.01 * time / (60.0 * G0);
     assert!((estimated.per_day.propellant.unwrap().value() - mass).abs() < 1e-12);
 }
 

@@ -169,9 +169,13 @@ pub(super) fn rule(key: KpiKey) -> Rule {
             Fill::None,
             Tally::None,
         ),
-        // 中心天体の磁場で評価できないとき（時間が無いとき）は `mtq_field_model`
+        // MTQ の時間が無いときは磁場または有効双極子の判定も使う。
         K::MtqUnloadTime => (
-            OneOf(&[Exact("mtq_time"), Exact("mtq_field_model")]),
+            OneOf(&[
+                Exact("mtq_time"),
+                Exact("mtq_field_model"),
+                Exact("mtq_dipole"),
+            ]),
             Fill::None,
             Tally::None,
         ),
