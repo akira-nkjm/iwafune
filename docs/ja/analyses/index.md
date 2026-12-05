@@ -93,7 +93,7 @@ m = C/D-1
 | [構造](structure.md) | `structure.cone_clearance` | S | 担い手の箱の出口からのプルームと視野のクリアランス |
 | | `structure.external_geometry` | S | 部品の箱の露出表面積と投影面積 |
 | | `structure.interference` | S | 書かれた姿勢と関節角度のサンプルでの部品の干渉 |
-| | `structure.launch_fit` | S | ロケットとディスペンサへの適合。包絡を測れなかった部品があれば警告します |
+| | `structure.launch_fit` | S | ロケットとディスペンサへの適合。包絡に入っていない部品があれば検査で知らせます |
 | | `structure.mass_properties` | S | 質量、重心、慣性 |
 | | `structure.modal_estimate` | S | 固有振動数の推定 |
 | | `structure.modal_fem` | S | 有限要素法による固有振動数。傾いた格子とタブの支持を検査します |

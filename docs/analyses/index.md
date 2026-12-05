@@ -93,7 +93,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance from the carrier box exit |
 | | `structure.external_geometry` | S | Exposed surface area and projected area of the part boxes |
 | | `structure.interference` | S | Part interference at the written pose and sampled joint angles |
-| | `structure.launch_fit` | S | Launch vehicle and dispenser fit, with a warning for incomplete envelope coverage |
+| | `structure.launch_fit` | S | Launch vehicle and dispenser fit, with a check that reports parts left out of the envelope |
 | | `structure.mass_properties` | S | Mass, centre of mass and inertia |
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
 | | `structure.modal_fem` | S | Finite-element natural frequencies with checks on skewed grids and tab supports |

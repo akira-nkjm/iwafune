@@ -131,9 +131,9 @@ fn a_rotated_box_swaps_its_extents() {
     assert_eq!(out.envelope[1].verdict, Verdict::Ok);
 }
 
-/// 寸法の無い部品は測らず、一覧に残す。寸法が正でない箱も同じ。
+/// 寸法の無い部品だけなら、包絡に入っていないことを知らせるが、判定は変えない（軸はどれも収まる）。
 #[test]
-fn incomplete_envelope_warns_even_when_every_axis_fits() {
+fn unsized_parts_are_reported_without_changing_the_verdict() {
     let out = LaunchFit::run(&input(Some(vec![body()]), &["NOSIZE"])).unwrap();
     let axes = out
         .envelope
@@ -144,6 +144,28 @@ fn incomplete_envelope_warns_even_when_every_axis_fits() {
         assert!((axis.margin.unwrap().value() - (limit / size - 1.0)).abs() < 1e-12);
         assert_eq!(axis.verdict, Verdict::Ok);
     }
+    let coverage: Vec<_> = out
+        .checks
+        .iter()
+        .filter(|c| c.key == "envelope_incomplete")
+        .collect();
+    assert_eq!(coverage.len(), 1, "{:?}", out.checks);
+    assert_eq!(coverage[0].verdict, Verdict::Ok);
+    assert_eq!(
+        coverage[0].message,
+        "Stowed envelope: 1 part without a size is not included"
+    );
+    assert!(out.checks.iter().all(|c| c.verdict == Verdict::Ok));
+}
+
+/// 寸法が書いてあるのに使えない部品があれば、外形を持つはずの部品を測れていないので警告にする。
+#[test]
+fn an_unusable_size_warns_even_when_every_axis_fits() {
+    let mut bad = body();
+    bad.id = "BAD".to_owned();
+    bad.size = Vec3::new(0.0, 0.2, 0.3);
+    let out = LaunchFit::run(&input(Some(vec![body(), bad]), &["NOSIZE"])).unwrap();
+    assert!(out.envelope.iter().all(|a| a.verdict == Verdict::Ok));
     let warnings: Vec<_> = out
         .checks
         .iter()
@@ -151,12 +173,10 @@ fn incomplete_envelope_warns_even_when_every_axis_fits() {
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", out.checks);
     assert_eq!(warnings[0].key, "envelope_incomplete");
-    let message = warnings[0]
-        .message
-        .strip_prefix("Could not measure ")
-        .and_then(|message| message.strip_suffix(" part for the stowed envelope"))
-        .unwrap();
-    assert_eq!(message.parse::<f64>().unwrap(), 1.0);
+    assert_eq!(
+        warnings[0].message,
+        "Stowed envelope: 1 part with an unusable size could not be measured; 1 part without a size is not included"
+    );
     assert_eq!(warnings[0].margin, None);
 }
 

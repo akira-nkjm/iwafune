@@ -779,7 +779,7 @@ Use --json for the full result
 
 `fune analyze structure.interference` では、関節の走査で幾何の変位の上限を報告します。近くのサンプルが縁の接触に分類される場合は、サンプルの間の重なりを見落とすことがあります。
 
-`fune analyze structure.launch_fit` は、使える寸法がなく包絡を測れなかった部品があれば `envelope_incomplete` の警告を出します。この警告だけなら終了コードは 0 です。`structure.static_load` は、モーメント許容値がある接点で横荷重に必要な腕が欠けていれば失敗します。`structure.modal_fem` は、傾いたパネルの格子間隔が併合許容差以下の場合、またはタブの辺に節点が見つからない場合に失敗します。解析に失敗したときの終了コードは表と JSON のどちらも 1 です。
+`fune analyze structure.launch_fit` は、測った包絡に入っていない部品があれば `envelope_incomplete` の検査を出します。寸法が書いてあるのに使えない部品があれば警告になり、寸法の無い部品だけなら判定は変わりません。この警告だけなら終了コードは 0 です。`structure.static_load` は、モーメント許容値がある接点で横荷重に必要な腕が欠けていれば失敗します。`structure.modal_fem` は、傾いたパネルの格子間隔が併合許容差以下の場合、またはタブの辺に節点が見つからない場合に失敗します。解析に失敗したときの終了コードは表と JSON のどちらも 1 です。
 
 `fune analyze orbit.decay` では、宇宙天気の表が導入されていれば、有効な元期から軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。この列を使った解析では表の版を表示し、JSON では `space_weather` に含めます。`--input` を使う場合は、渡した入力の `dated_weather` に従います。
 

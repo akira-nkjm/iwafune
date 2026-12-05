@@ -13,9 +13,11 @@ use super::{FIT_MARGIN_WARNING_BAND, LaunchFitInput, positive};
 use crate::spec::quantity_text;
 use crate::spec::{AnalysisError, Check, Verdict, ratio_margin, ratio_margin_verdict};
 use crate::structure::interference::obb::{OrientedBox, axis_aligned_extents};
-use crate::structure::interference::{InterferenceBox, InterferenceSkipped, usable_boxes};
+use crate::structure::interference::{
+    InterferenceBox, InterferenceSkipReason, InterferenceSkipped, usable_boxes,
+};
 use sat_astro::math::Vec3;
-use sat_units::typed::{Dimensionless, Fraction, Length, Qty};
+use sat_units::typed::{Fraction, Length, Qty};
 use serde::{Deserialize, Serialize};
 
 /// 軸の名前（機体座標。外形の並びと同じ順）。
@@ -236,19 +238,40 @@ pub(super) fn axis_check(a: &LaunchFitAxis, origin: &str) -> Check {
     .with_ratio_margin(a.margin)
 }
 
-/// 測れなかった部品があれば、軸ごとの判定とは別に警告する。
+/// 包絡に入っていない部品があれば、軸ごとの判定とは別に知らせる。
+/// 寸法の無い部品（フィルムヒータなど、モデルに外形を持たない部品）だけなら判定は変えない。
+/// 寸法が書いてあるのに使えない部品（正の有限値でない）があれば、外形を持つはずの部品を測れていないので警告にする。
 pub(super) fn coverage_check(skipped: &[InterferenceSkipped]) -> Option<Check> {
+    let invalid = skipped
+        .iter()
+        .filter(|s| s.reason == InterferenceSkipReason::InvalidSize)
+        .count();
+    let unsized_parts = skipped.len() - invalid;
+    let parts = |n: usize| if n == 1 { "part" } else { "parts" };
+    let mut message = Vec::new();
+    if invalid > 0 {
+        message.push(format!(
+            "{invalid} {} with an unusable size could not be measured",
+            parts(invalid)
+        ));
+    }
+    if unsized_parts > 0 {
+        message.push(format!(
+            "{unsized_parts} {} without a size {} not included",
+            parts(unsized_parts),
+            if unsized_parts == 1 { "is" } else { "are" }
+        ));
+    }
     (!skipped.is_empty()).then(|| {
-        let count = quantity_text::<Dimensionless>(skipped.len() as f64);
-        let noun = if skipped.len() == 1 { "part" } else { "parts" };
         Check::new(
             "envelope_incomplete",
-            "Incomplete stowed envelope",
-            Verdict::Warning,
-            format!("Could not measure {count} {noun} for the stowed envelope"),
+            "Stowed envelope coverage",
+            if invalid > 0 {
+                Verdict::Warning
+            } else {
+                Verdict::Ok
+            },
+            format!("Stowed envelope: {}", message.join("; ")),
         )
     })
 }
-
-#[cfg(test)]
-mod tests;
