@@ -275,3 +275,6 @@ pub(super) fn coverage_check(skipped: &[InterferenceSkipped]) -> Option<Check> {
         )
     })
 }
+
+#[cfg(test)]
+mod tests;
