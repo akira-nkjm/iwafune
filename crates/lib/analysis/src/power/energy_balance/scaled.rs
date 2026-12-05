@@ -5,11 +5,12 @@
 //! そのまま通す。判定に使う運用（[`EnergyBalanceEvaluation`]）も電力収支と同じ規則で決まる。
 
 use super::context::{Context, LawGeneration, Profiles, law_generation};
+use super::duration::DurationAssessment;
 use super::{
     EnergyBalanceBattery, EnergyBalanceEvaluation, EnergyBalanceInput, SolarProfile, case,
     duration, sequence,
 };
-use crate::power::solar::SolarShading;
+use crate::power::{battery, solar::SolarShading};
 use crate::spec::AnalysisError;
 use sat_astro::orbit::Cycle;
 use std::rc::Rc;
@@ -21,9 +22,10 @@ pub struct ScaledJudgement {
     pub evaluation: EnergyBalanceEvaluation,
     /// 判定に使う 1 周あたりのエネルギー余裕 [J]（電池の効率込み、容量の上下限で切る前）。回り切った周回が無ければ None
     pub margin: Option<f64>,
-    /// 判定に使う運用での、刻みごとのエネルギーの増分 [J]（[`crate::power::battery::BatteryTrace::delta_unclamped`]。
-    /// 容量の上下限で切る前なので容量によらない。最長継続時間の評価では最悪の開始のもので、窓の端で分けた分も含む）
-    pub delta: Vec<f64>,
+    /// 指定した初期 SOC と DoD 上限を満たす必要容量 [J]。指定しない場合や解が無い場合は None。
+    pub required_capacity: Option<f64>,
+    /// 最長継続時間の窓を評価できなかった理由。
+    pub duration_unavailable: Option<String>,
 }
 
 /// 姿勢則ごとの発電を作り置いた電力収支。
@@ -91,7 +93,12 @@ impl<'a> ScaledBalance<'a> {
     }
 
     /// 発電を `scale` 倍にして、ケース `index` を電力収支の判定と同じ運用で評価する。
-    pub fn case(&self, index: usize, scale: f64) -> Result<ScaledJudgement, AnalysisError> {
+    pub fn case(
+        &self,
+        index: usize,
+        scale: f64,
+        capacity_limits: Option<(f64, f64)>,
+    ) -> Result<ScaledJudgement, AnalysisError> {
         let c =
             self.input.cases.get(index).ok_or_else(|| {
                 AnalysisError::InvalidInput(format!("Case {index} does not exist"))
@@ -105,32 +112,49 @@ impl<'a> ScaledBalance<'a> {
         let ctx = own.as_ref().unwrap_or(&main);
         let base = duration::BaseMode::new(&main)?;
         let (mut result, trace) = case::evaluate_case(ctx, c)?;
-        let judged = duration::apply(ctx, c, base.as_ref(), &mut result)?;
+        let judged = duration::apply(ctx, c, base.as_ref(), &mut result, capacity_limits)?;
         Ok(match judged {
-            Some(delta) => ScaledJudgement {
+            DurationAssessment::Unavailable(note) => ScaledJudgement {
                 evaluation: result.evaluation,
+                duration_unavailable: Some(note),
+                margin: None,
+                required_capacity: None,
+            },
+            DurationAssessment::Evaluated { required_capacity } => ScaledJudgement {
+                evaluation: result.evaluation,
+                duration_unavailable: None,
                 margin: result
                     .by_max_duration
                     .and_then(|d| d.energy_margin_per_orbit)
                     .map(|m| m.value()),
-                delta,
+                required_capacity,
             },
-            None => ScaledJudgement {
+            DurationAssessment::Continuous => ScaledJudgement {
                 evaluation: result.evaluation,
+                duration_unavailable: None,
                 margin: result.energy_margin_per_orbit.map(|m| m.value()),
-                delta: trace.delta_unclamped,
+                required_capacity: capacity_limits.and_then(|(soc, dod)| {
+                    battery::required_capacity(&trace.delta_unclamped, soc, dod)
+                }),
             },
         })
     }
 
     /// 発電を `scale` 倍にして、モードの並びで回す（並びが無ければ None）。
-    pub fn sequence(&self, scale: f64) -> Result<Option<ScaledJudgement>, AnalysisError> {
+    pub fn sequence(
+        &self,
+        scale: f64,
+        capacity_limits: Option<(f64, f64)>,
+    ) -> Result<Option<ScaledJudgement>, AnalysisError> {
         let main = self.context(&self.main, scale);
         Ok(
-            sequence::evaluate(&main)?.map(|(s, trace)| ScaledJudgement {
+            sequence::evaluate(&main, false)?.map(|(s, trace)| ScaledJudgement {
                 evaluation: s.balance.evaluation,
+                duration_unavailable: None,
                 margin: s.balance.energy_margin_per_orbit.map(|m| m.value()),
-                delta: trace.delta_unclamped,
+                required_capacity: capacity_limits.and_then(|(soc, dod)| {
+                    battery::required_capacity(&trace.delta_unclamped, soc, dod)
+                }),
             }),
         )
     }

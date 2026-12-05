@@ -653,7 +653,7 @@ were evaluated under is written in the case's `evaluation`.
   `max_dod` (from the minimum SOC over the whole analysis span, including the initial transient; reference),
   `best_max_dod` (the best start, after the window), `base_max_dod` (the base mode only), `worst_start`, `worst_start_in_orbit`,
   `eclipse_overlap`, and `orbit_average_balance` and `energy_margin_per_orbit` (one orbit from the window's rise; when inserted once per orbit).
-  The battery integration splits at the window’s start and end. Inside the window it uses the load and generation under that mode’s attitude law.
+  The battery integration splits at the window’s start and end. Inside the window it uses the load and generation under that mode’s attitude law. The full window must fit inside the span. With no eligible start, `by_max_duration` is absent and the `dod` and `energy_balance` checks warn.
 - **Mode sequence** (`sequence`): the sequence in use (see "Named sequences" below; `[[sequence]]` in the old form) is repeated to cover the analysis span, and the integration uses the load of the mode of the segment into which the remainder falls
   after dividing the elapsed time from the start of the sequence (the start of the analysis, or the sequence's anchor) by one period (sunlit and eclipse, and eclipse overrides, are evaluated as in `mode_load`) and the generation under the attitude law. The result is the output's
   `sequence.balance` (the same shape as a case; `load_sunlit` and `load_eclipse` are averages over the sunlit and eclipse samples), which holds the
@@ -661,7 +661,7 @@ were evaluated under is written in the case's `evaluation`.
 
 Duty (the time fraction of a state) is turned into an average power consumption and applied as a constant in every operation (the time distribution within an orbit is not handled). If a mode used
 has duty, it is indicated by `duty = averaged` on the case and the sequence. The KPI's maximum DoD and orbit-average balance (worst) are chosen from the values of the operation used for each case's verdict
-(`by_max_duration` if present) and the sequence's values.
+(`by_max_duration` if present) and the sequence's values. Sequence panel generation and joint angles follow the mode selected at each sample. A segment shorter than the step can be missed, so it triggers `sequence_resolution`.
 
 ```toml
 # analysis/power.toml (sequence and base mode)
@@ -1232,7 +1232,7 @@ Its inputs are the orbit, the mission duration (the requirement `input = "missio
 If parts, orbit, duration, modes, attitude law or the DoD limit (the `at_most` requirement verified by `power.energy_balance` / `dod`) are missing, it returns a missing input.
 If the explicit analysis case has a mode, that mode is used; otherwise every mode (and, for the time-series reverse computation, the mode sequence as well) is reverse-computed in turn,
 and the result is decided by the operation with the largest required area (`area_mode`) and the operation with the largest required capacity (`capacity_mode`).
-The time-series reverse computation uses the mode's `max_duration` and timing (`when`, `start`), the sequence in use (`analysis.power.active_sequence`, `[[sequence]]`, `[sequences.<name>]`) and `analysis.power.base_mode` in the same way as `power.energy_balance`.
+The time-series reverse computation uses the mode's `max_duration` and timing (`when`, `start`), the sequence in use (`analysis.power.active_sequence`, `[[sequence]]`, `[sequences.<name>]`) and `analysis.power.base_mode` in the same way as `power.energy_balance`. Longest-duration capacity is the maximum across all eligible starts. The time-series capacity calculation has no solution if initial DoD exceeds the limit.
 The capacity is closed-form over the whole span of the judged operation (including the initial transient), so it is never smaller than the DoD after the window needs.
 Growth margin, count, redundancy and eclipse overrides share the aggregation of `power.mode_load`.
 For a mode that includes missing assignments or power values, the analysis stops so as not to underestimate the requirement.
@@ -1876,6 +1876,8 @@ mode        = "THRUST"   # mode while firing (power.thrust_balance runs the powe
 duty        = 0.8        # fraction of the allowed firing time actually fired (0 < duty ≤ 1, 1 if omitted)
 steering    = "tangential"  # tangential (velocity direction. If inclination also changes, Edelbaum's yaw angle) / inertial (fixed to the initial direction)
 ```
+
+`power.thrust_balance` uses the firing mode’s attitude law for continuous or sunlit-only firing. For unrestricted partial duty, it averages firing and resting generation and load by duty at each sample.
 
 A maneuver can instead carry a **written ΔV**, an allowance for trajectory correction, orbit maintenance or margin that is not computed from an orbit change:
 

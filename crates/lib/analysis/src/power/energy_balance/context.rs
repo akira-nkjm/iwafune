@@ -4,11 +4,12 @@
 //! `power.sizing` の時系列の逆算は面積の比。発電は面積に比例する）。
 
 use super::{EnergyBalanceBattery, EnergyBalanceInput, SolarProfile};
-use crate::power::solar::SolarShading;
-use crate::spec::{AnalysisError, orbit_ranges};
+use crate::power::solar::{SolarShading, joint_angle_channels};
+use crate::spec::{AnalysisError, Channel, ChannelKind, orbit_ranges};
 use sat_astro::attitude::AttitudeLaw;
 use sat_astro::orbit::Cycle;
 use sat_astro::timeline::{self, TimelineSpec};
+use sat_units::typed::Power;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -67,6 +68,15 @@ impl<'a> Profiles<'a> {
         Ok(built)
     }
 
+    /// モードに姿勢則の上書きがあるときの時系列。
+    pub(super) fn mode(&self, mode: &str) -> Result<Option<Rc<SolarProfile>>, AnalysisError> {
+        self.input
+            .mode_attitudes
+            .get(mode)
+            .map(|law| self.get(law))
+            .transpose()
+    }
+
     /// 上段の姿勢則（`timeline.attitude`）の時系列。
     pub(super) fn main(&self) -> Result<Rc<SolarProfile>, AnalysisError> {
         self.get(&self.input.timeline.attitude)
@@ -78,11 +88,7 @@ pub(super) fn law_generation(
     profiles: &Profiles,
     mode: &str,
 ) -> Result<Option<Vec<f64>>, AnalysisError> {
-    let input = profiles.input;
-    match input.mode_attitudes.get(mode) {
-        None => Ok(None),
-        Some(law) => Ok(Some(profiles.get(law)?.total(input.life()))),
-    }
+    Ok(profiles.mode(mode)?.map(|p| p.total(profiles.input.life())))
 }
 
 /// モードの姿勢則（`mode_attitudes`）での発電（倍率込み）。姿勢則の無いモードは `ctx` の発電のまま。
@@ -151,6 +157,29 @@ impl<'a> Context<'a> {
         self.scale = scale;
         self.laws = Some(laws);
         self
+    }
+
+    /// 各パネルの発電（倍率込み）と各関節の角度。
+    pub(super) fn generation_channels(&self, profile: &SolarProfile) -> Vec<Channel> {
+        self.input
+            .array
+            .panels
+            .iter()
+            .enumerate()
+            .map(|(i, panel)| {
+                let mut powers = profile.panel(i, self.input.life());
+                for power in &mut powers {
+                    *power *= self.scale;
+                }
+                Channel::of::<Power>(
+                    format!("panel:{}", panel.id),
+                    ChannelKind::PanelGeneration,
+                    powers,
+                )
+                .about(&panel.id)
+            })
+            .chain(joint_angle_channels(&profile.joints))
+            .collect()
     }
 
     /// 時刻・日照・周回はそのままで、発電だけを替えた文脈（モードの並びで姿勢則が切り替わるとき）。
