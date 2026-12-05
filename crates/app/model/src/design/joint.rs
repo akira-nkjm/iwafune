@@ -1,0 +1,53 @@
+//! 部品の関節（1 軸の回転。`[joint]`。docs/model.md §4）。部品は、書かれた姿勢（`[pose]`・形態の姿勢）の上に、
+//! 軸まわりの時間で変わる回転を重ねて持てる（太陽電池パドルの駆動機構など）。2 軸は、関節を持つ部品を取付の連鎖で重ねて表す。
+//!
+//! 角度 θ は、部品の座標系の `axis`（部品の姿勢の原点を通る）まわりの右手系の回転で、`θ = 0` が書かれたままの姿勢
+//! （形態が姿勢を置き換えていれば、その姿勢）。電源解析では太陽電池の入射と影が関節に従い、熱解析では外部入熱が関節に従い、
+//! 質量特性・干渉・円錐の遮り（噴流・視野・ビーム）では関節の可動範囲を走査します（`check` の情報 `joint.scope`）。
+
+use crate::enum_text::enum_text;
+use crate::value::{Quantity, RangeValue, Vector3};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+enum_text! {
+    /// 関節の角度を決める則。
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+    pub enum JointLaw: "joint law" {
+        /// 部品座標の方向 `track` を太陽に向ける（太陽方向は機体座標の時刻ごとの値）
+        SunTracking = "sun_tracking",
+        /// 一定の角度 `angle`（省略は 0）
+        Fixed = "fixed",
+    }
+}
+
+/// 部品の 1 軸の関節。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct Joint {
+    /// 回転軸（部品の座標系。無次元。長さは問わない）
+    pub axis: Vector3,
+    pub law: JointLaw,
+    /// 太陽に向ける部品座標の方向（`sun_tracking` のとき必須。無次元）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<Vector3>,
+    /// 一定の角度（`fixed` のとき。省略は 0。角度の単位）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<Quantity>,
+    /// 動ける範囲（`min` ≤ 角度 ≤ `max`。属性の範囲の値と同じ形で、単位は角度。省略は制限なし）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<RangeValue>,
+}
+
+impl Joint {
+    /// 軸だけを持つ関節（則を指定する）。
+    pub fn new(axis: Vector3, law: JointLaw) -> Self {
+        Self {
+            axis,
+            law,
+            track: None,
+            angle: None,
+            range: None,
+        }
+    }
+}
