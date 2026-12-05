@@ -124,7 +124,8 @@ pub(super) fn run(input: &PropulsionInput, opts: Options) -> Result<Sequence<'_>
         .iter()
         .any(|m| m.method == TransferMethod::Propagated);
     if !propagated {
-        return converge(input, opts, dry, true);
+        // 数値伝播が無ければ見積もりの列がそのまま答え（比で直す反復だけを使う）
+        return converge(input, opts, dry, false);
     }
     let estimate = converge(input, opts, dry, false)?;
     converge(input, opts, estimate.initial_mass_kg, true)
