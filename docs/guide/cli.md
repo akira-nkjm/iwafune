@@ -649,6 +649,8 @@ $ fune maneuver add TCM --category station_keeping --method impulsive --delta-v 
 
 `--delta-v` supplies a written allowance for `impulsive` and `low_thrust` maneuvers. `fune check` and `fune analyze propulsion.maneuvers` both reject a written allowance with `finite_burn` or `propagated`.
 
+In `fune analyze propulsion.maneuvers`, a maneuver inherits omitted target elements from the orbit the previous maneuver actually reached. A `propagated` maneuver starts when the previous maneuver ends. For a dated spacecraft departure, the analysis warns if the magnitude of the departure declination exceeds the limit of the parking orbit plane. The limit is the smaller of the inclination and its supplement.
+
 `--thruster`, `--after`, `--altitude`, `--perigee-altitude`, `--apogee-altitude`, `--inclination` and `--body` describe the target. `fune maneuver set` replaces a maneuver, `rm` removes one (later maneuvers are re-linked to the one before it), `rename` renames and `set-window` writes the dates of a transfer from the date search.
 
 ## Nets, harnesses, definitions and diagram layout

@@ -18,7 +18,7 @@ fn close(a: f64, b: f64, tol: f64) {
     );
 }
 
-fn thruster(id: &str, thrust: f64, isp: f64) -> PropulsionThruster {
+pub(super) fn thruster(id: &str, thrust: f64, isp: f64) -> PropulsionThruster {
     PropulsionThruster {
         id: id.to_owned(),
         thrust: Qty::from_raw(thrust),
