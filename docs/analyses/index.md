@@ -78,7 +78,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `power.orbit_generation` | T | Generation and eclipse history |
 | | `power.energy_balance` | T | Battery charge and energy balance |
 | | `power.sizing` | S | Required array area and battery capacity |
-| | `power.thrust_balance` | T | Battery balance during firing |
+| | `power.thrust_balance` | T | Battery balance during firing, with duty averaging for unrestricted partial firing |
 | [Propulsion](propulsion.md) | `propulsion.dv_budget` | S | Delta-v budget |
 | | `propulsion.launch_window` | S | Transfer dates, costs and a departure-plane note |
 | | `propulsion.maneuvers` | S | Maneuver results in flight order, with dated departure checks |

@@ -54,6 +54,18 @@ pub(super) fn verdicts(limit: f64, j: &Judged, basis: &str) -> Vec<Check> {
     checks
 }
 
+/// 全窓を評価できないとき、連続運用の判定を継続時間の判定として使わない。
+pub(super) fn unavailable_duration(checks: &mut Vec<Check>, note: &str) {
+    checks.retain(|c| c.key != "depleted");
+    for check in checks {
+        if matches!(check.key.as_str(), "dod" | "energy_balance") {
+            check.verdict = Verdict::Warning;
+            check.message = note.to_owned();
+            check.margin = None;
+        }
+    }
+}
+
 fn energy_balance_check(j: &Judged, basis: &str) -> Check {
     let (verdict, message) = match j.margin {
         Some(margin) => (

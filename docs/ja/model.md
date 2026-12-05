@@ -651,7 +651,7 @@ KPI の電力収支は平均電力（`orbit_average_balance`。電池効率を�
   `max_dod`（初期の過渡を含む解析スパン全体の最小 SOC から。参考）、
   `best_max_dod`（最良の始まり。窓のあと）、`base_max_dod`（基準モードだけ）、`worst_start`、`worst_start_in_orbit`、
   `eclipse_overlap`、そして `orbit_average_balance` と `energy_margin_per_orbit`（窓の立ち上がりからの 1 周。1 周に 1 回挿入したとき）です。
-  窓の開始と終了で電池の積分を分け、窓の中ではそのモードの姿勢則での負荷と発電を使います。
+  窓の開始と終了で電池の積分を分け、窓の中ではそのモードの姿勢則での負荷と発電を使います。窓全体が解析期間に収まる開始だけを評価します。収まる開始がなければ、`by_max_duration` は空で、`dod` と `energy_balance` は警告になります。
 - モードの並び（`sequence`）: 使用中の並び（下の「名前つきのシーケンス」を参照。古い形の `[[sequence]]`）を、解析スパンを覆うように繰り返し、積分は並びの始まり（解析の始まり、または並びのアンカー）からの経過時間を
   1 周期（日照と蝕、および蝕の上書きは、`mode_load` と同じく評価します）で割った余りが入るセグメントのモードの負荷と、姿勢則での発電を使います。結果は出力の
   `sequence.balance`（ケースと同じ形で、`load_sunlit` と `load_eclipse` は日照と蝕のサンプルでの平均）で、運用全体にわたる
@@ -659,7 +659,7 @@ KPI の電力収支は平均電力（`orbit_average_balance`。電池効率を�
 
 デューティ（状態の時間の割合）は平均の消費電力に換算し、どの運用でも一定として適用します（周回内の時間配分は扱いません）。使うモードに
 デューティがあれば、ケースと並びの `duty = averaged` で示されます。KPI の最大 DoD と周回平均収支（最悪）は、各ケースの判定に使った運用の値
-（あれば `by_max_duration`）と、並びの値から選びます。
+（あれば `by_max_duration`）と、並びの値から選びます。並びの発電内訳と関節角はサンプルで選ばれたモードの姿勢則に従います。区間が刻みより短いと、取りこぼす可能性を `sequence_resolution` で知らせます。
 ```toml
 # analysis/power.toml (sequence and base mode)
 base_mode = "NOMINAL"   # if omitted, the mode of the first segment of the sequence
@@ -1226,7 +1226,7 @@ PFD の限度は、要求が持つ基準です。`verify.analysis = "comm.link_b
 部品、軌道、期間、モード、姿勢則、または DoD の限度（`power.energy_balance` / `dod` で検証される `at_most` の要求）が欠けていれば、入力不足を返します。
 明示的な解析ケースにモードがあれば、そのモードを使います。そうでなければ、すべてのモード（と、時系列の逆算ではモードの並びも）を順に逆算し、
 結果は、必要な面積が最大の運用（`area_mode`）と、必要な容量が最大の運用（`capacity_mode`）で決まります。
-時系列の逆算は`power.energy_balance` と同じように、モードの `max_duration` とタイミング（`when`、`start`）、使用中の並び（`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`）、`analysis.power.base_mode` を使います。
+時系列の逆算は`power.energy_balance` と同じように、モードの `max_duration` とタイミング（`when`、`start`）、使用中の並び（`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`）、`analysis.power.base_mode` を使います。最長継続時間の容量は有効な全開始時刻から求めた値の最大です。初期 DoD が上限を超えると、時系列の容量逆算に解はありません。
 容量は判定する運用のスパン全体（初期の過渡を含む）にわたる閉形式なので、窓のあとの DoD が必要とする値より小さくなることはありません。
 成長マージン、員数、冗長、蝕の上書きは、`power.mode_load` の集計を共有します。
 割り当てや電力値が欠けたモードを含むときは、要求を過小評価しないよう、解析は止まります。
@@ -1854,6 +1854,8 @@ mode        = "THRUST"   # mode while firing (power.thrust_balance runs the powe
 duty        = 0.8        # fraction of the allowed firing time actually fired (0 < duty ≤ 1, 1 if omitted)
 steering    = "tangential"  # tangential (velocity direction. If inclination also changes, Edelbaum's yaw angle) / inertial (fixed to the initial direction)
 ```
+
+`power.thrust_balance` は連続または日照中のみの噴射で噴射モードの姿勢則を使います。日照制限のない部分噴射では、噴射時と休止時の発電と負荷をサンプルごとにデューティで平均します。
 
 マヌーバは代わりに**書かれた ΔV**を持てます。軌道変更から計算しない、軌道修正、軌道維持、余裕のための余裕分です。
 ```toml

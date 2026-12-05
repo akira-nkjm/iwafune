@@ -11,8 +11,10 @@ mod window;
 use self::window::{Window, WindowTrace};
 use super::case::{lit_load, mode_loads};
 use super::context::mode_generation;
-use super::timing::{DurationTiming, ModeTiming, TimeWindow, anchor_name, select_starts};
-use super::verdict::{Judged, verdicts};
+use super::timing::{
+    DurationTiming, ModeTiming, Selection, TimeWindow, anchor_name, select_starts,
+};
+use super::verdict::{Judged, unavailable_duration, verdicts};
 use super::{
     Context, EnergyBalanceCase, EnergyBalanceCaseResult, EnergyBalanceEvaluation, EnergyBalanceLoad,
 };
@@ -90,30 +92,51 @@ impl BaseMode {
     }
 }
 
+/// 最長継続時間を考慮した運用と、容量逆算の結果（求めた場合）。
+pub(super) enum DurationAssessment {
+    Continuous,
+    Unavailable(String),
+    Evaluated { required_capacity: Option<f64> },
+}
+
 /// 最長継続時間を持つモードのケースを、基本のモードの上で評価し直す（判定を差し替える）。
 /// 最長継続時間が無い・基本のモードが無い・自身が基本のモードのときは連続のまま、`evaluation` にそう書く。
-/// 差し替えたときは、最悪の開始での刻みごとのエネルギーの増分（容量の上下限で切る前）を返す（時系列の逆算が使う）。
+/// 容量を逆算するときは、既存容量にかかわらず全候補の必要容量の最大を返す。
 pub(super) fn apply(
     ctx: &Context,
     case: &EnergyBalanceCase,
     base: Option<&BaseMode>,
     result: &mut EnergyBalanceCaseResult,
-) -> Result<Option<Vec<f64>>, AnalysisError> {
+    capacity_limits: Option<(f64, f64)>,
+) -> Result<DurationAssessment, AnalysisError> {
     let (EnergyBalanceLoad::Mode { mode }, Some(d)) = (&case.load, case.max_duration) else {
-        return Ok(None);
+        return Ok(DurationAssessment::Continuous);
     };
     ensure_positive("Longest mode duration", d.value())?;
     let Some(base) = base else {
         result.evaluation = EnergyBalanceEvaluation::NoBaseMode;
-        return Ok(None);
+        return Ok(DurationAssessment::Continuous);
     };
     if base.id == *mode {
         result.evaluation = EnergyBalanceEvaluation::BaseMode;
-        return Ok(None);
+        return Ok(DurationAssessment::Continuous);
     }
+    let selection = select_starts(
+        &ctx.profile.t,
+        &ctx.profile.lit,
+        ctx.period_s(),
+        d.value(),
+        &case.timing,
+    );
     let load = lit_load(&ctx.profile.lit, result.load_sunlit, result.load_eclipse);
-    let Some((duration, delta, note)) = sweep(ctx, base, &load, d.value(), &case.timing) else {
-        return Ok(None);
+    let Some((duration, capacity)) =
+        sweep(ctx, base, &load, d.value(), &selection, capacity_limits)
+    else {
+        let note = selection.note.ok_or_else(|| {
+            AnalysisError::InvalidInput("No start for the longest duration".into())
+        })?;
+        unavailable_duration(&mut result.checks, &note);
+        return Ok(DurationAssessment::Unavailable(note));
     };
     let basis = format!(
         "when the base mode {} is sustained on top for the longest duration of {} ({})",
@@ -134,14 +157,16 @@ pub(super) fn apply(
         },
         &basis,
     ));
-    if let Some(note) = note {
+    if let Some(note) = selection.note {
         result
             .checks
             .push(Check::new("timing", "Mode timing", Verdict::Warning, note));
     }
     result.evaluation = EnergyBalanceEvaluation::MaxDuration;
     result.by_max_duration = Some(duration);
-    Ok(Some(delta))
+    Ok(DurationAssessment::Evaluated {
+        required_capacity: capacity,
+    })
 }
 
 /// 判定の括弧書きのうち、開始の決め方の部分。
@@ -229,17 +254,16 @@ impl BaseRun {
 
 /// 開始時刻を指定に従って選び（[`select_starts`]）、その中で最悪を取る。最悪は窓から後の最小 SOC が最も低い開始
 /// （解析の始めの過渡は開始によらないので比べない）。開始が 1 つに決まっていればそれだけ。
-/// 最悪の開始での刻みごとのエネルギーの増分（基本のモードの積分の前半と積分し直した分をつないだもの）と、
-/// 指定どおりに選べなかった理由（あれば）も返す。サンプルが無ければ None。
+/// 必要容量は、基本モードの前半と窓を含む後半の増分をつないで、全開始について逆算した最大を取る。
 fn sweep(
     ctx: &Context,
     base: &BaseMode,
     mode_load: &[f64],
     duration: f64,
-    timing: &ModeTiming,
-) -> Option<(EnergyBalanceDuration, Vec<f64>, Option<String>)> {
-    let t = &ctx.profile.t;
-    if t.is_empty() {
+    selection: &Selection,
+    capacity_limits: Option<(f64, f64)>,
+) -> Option<(EnergyBalanceDuration, Option<f64>)> {
+    if selection.starts.is_empty() {
         return None;
     }
     let net = |g: &[f64], l: &[f64]| g.iter().zip(l).map(|(g, l)| g - l).collect();
@@ -251,12 +275,18 @@ fn sweep(
         duration,
     };
     let base_run = BaseRun::new(ctx, &w);
-    let selection = select_starts(t, &ctx.profile.lit, ctx.period_s(), duration, timing);
-    let starts = selection.starts;
+    let starts = &selection.starts;
     let mut worst: Option<(usize, Run)> = None;
     let mut best_dod = f64::INFINITY;
-    for &k in &starts {
+    let mut capacity = capacity_limits.map(|_| 0.0_f64);
+    for &k in starts {
         let r = base_run.rerun(ctx, &w, k);
+        if let (Some(maximum), Some((soc, dod))) = (capacity, capacity_limits) {
+            let increments = base_run.trace.delta_unclamped[..r.from]
+                .iter()
+                .chain(&r.increments);
+            capacity = battery::required_capacity(increments, soc, dod).map(|c| maximum.max(c));
+        }
         best_dod = best_dod.min(1.0 - r.tail_min);
         if worst.as_ref().is_none_or(|(_, w)| r.tail_min < w.tail_min) {
             worst = Some((k, r));
@@ -264,11 +294,6 @@ fn sweep(
     }
     let (k, r) = worst?;
     let base_min = base_run.prefix_min.last().copied().unwrap_or(1.0).min(1.0);
-    let delta = base_run.trace.delta_unclamped[..r.from]
-        .iter()
-        .chain(&r.increments)
-        .copied()
-        .collect();
     let mut summary = summarize(
         ctx,
         &w,
@@ -277,7 +302,7 @@ fn sweep(
         (best_dod, base_min),
     );
     summary.timing = selection.timing;
-    Some((summary, delta, selection.note))
+    Some((summary, capacity))
 }
 
 /// 最悪の開始の結果をまとめる。
@@ -291,7 +316,7 @@ fn summarize(
     let t = &ctx.profile.t;
     let n = t.len();
     let capacity = ctx.battery.capacity.value();
-    let end = (t[k] + w.duration).min(t[n - 1]);
+    let end = t[k] + w.duration;
     let eclipse_overlap = ctx
         .profile
         .eclipses

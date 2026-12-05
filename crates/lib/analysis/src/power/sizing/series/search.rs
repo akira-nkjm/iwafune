@@ -25,6 +25,9 @@ pub(super) fn minimum_area(
         "No complete orbit in the analysis span, so the per-orbit balance cannot be judged";
     let mut evaluations = 1;
     let zero = judge(0.0)?;
+    if let Some(reason) = zero.duration_unavailable {
+        return Ok(Err(reason));
+    }
     let Some(m0) = zero.margin else {
         return Ok(Err(NO_ORBIT.into()));
     };

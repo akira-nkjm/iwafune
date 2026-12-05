@@ -117,12 +117,12 @@ fn sunlit_only_fires_in_sunlight_and_rests_in_eclipse() {
 }
 
 #[test]
-fn duty_runs_a_block_sequence_with_the_average_load() {
-    // デューティ 0.5: 軌道平均の負荷 = 0.5 × 32 + 0.5 × 2 = 17 W（刻み 10 s の丸めで 2 % 以内）
+fn duty_averages_the_load_at_each_sample() {
+    // デューティ 0.5: 軌道平均の負荷 = 0.5 × 32 + 0.5 × 2 = 17 W
     let r = run(Some("BASE"), thrust(false, Some(0.5))).unwrap();
     let avg = r.balance.orbit_average_load.value();
-    assert!((avg - 17.0).abs() < 0.02 * 17.0, "{avg}");
-    assert_eq!(r.note, Some(ThrustBalanceNote::DutyAsBlockPerOrbit));
+    assert!((avg - 17.0).abs() < 1e-9, "{avg}");
+    assert_eq!(r.note, Some(ThrustBalanceNote::DutyAveraged));
     assert_eq!(r.balance.id, "RAISE");
 }
 
@@ -175,4 +175,68 @@ fn a_fixed_joint_that_turns_the_panel_edge_on_removes_the_generation() {
             < 1e-9
     );
     assert_eq!(turned.checks[0].key, "joint_pose");
+}
+
+#[test]
+fn partial_duty_counts_firing_load_during_eclipse() {
+    let mut balance = input(Some("BASE"));
+    balance.batteries[0].dod_limit = Fraction::new(0.02);
+    let out = ThrustBalance::run(&ThrustBalanceInput {
+        balance,
+        thrusts: vec![thrust(false, Some(0.1))],
+    })
+    .unwrap();
+    let result = &out.thrusts[0].balance;
+
+    // 休止 2 W、噴射 32 W、デューティ 10 % なら蝕中の平均負荷は 5 W。
+    assert!(
+        (result.load_eclipse.value() - 5.0).abs() < 1e-9,
+        "{}",
+        result.load_eclipse.value()
+    );
+    assert!(
+        result
+            .checks
+            .iter()
+            .any(|c| c.key == "dod" && c.verdict == crate::spec::Verdict::Violation)
+    );
+}
+
+#[test]
+fn firing_uses_the_mode_attitude_with_or_without_a_sunlight_constraint() {
+    use sat_astro::attitude::AttitudeLaw;
+    let mut balance = input(Some("BASE"));
+    balance.timeline.attitude = AttitudeLaw::SunPointing {
+        axis: -Vec3::Z,
+        secondary: Vec3::X,
+        reference: None,
+    };
+    balance
+        .mode_attitudes
+        .insert("THRUST".into(), sun_pointing_z());
+    let out = ThrustBalance::run(&ThrustBalanceInput {
+        balance,
+        thrusts: vec![
+            thrust(false, None),
+            thrust(true, None),
+            thrust(false, Some(0.99)),
+        ],
+    })
+    .unwrap();
+    for (result, firing_share) in out.thrusts.iter().zip([1.0, 1.0, 0.99]) {
+        let series = &result.balance.series;
+        let generation = series
+            .channels
+            .iter()
+            .find(|c| c.key == "generation")
+            .unwrap();
+        // 日照中のサンプルでは噴射モードの +Z 面に垂直入射し、1361 × 1 × 0.3 W。
+        assert!((generation.values[0] - firing_share * 408.3).abs() < 1e-9);
+        let panel = series
+            .channels
+            .iter()
+            .find(|c| c.key == "panel:PZ")
+            .unwrap();
+        assert_eq!(panel.values[0], generation.values[0]);
+    }
 }

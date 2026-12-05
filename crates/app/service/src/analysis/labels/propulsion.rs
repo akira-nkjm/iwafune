@@ -39,8 +39,12 @@ pub(super) fn thrust_balance_note(n: ThrustBalanceNote) -> AnalysisLabel {
             "The duty while sunlit is treated as firing through the whole sunlit arc (conservative)",
         ),
         ThrustBalanceNote::DutyAsBlockPerOrbit => label(
-            "デューティの分を 1 周の中でまとめて噴くとみなした（保守側）",
-            "The duty is treated as one firing block per orbit (conservative)",
+            "デューティの分を 1 周の中でまとめて噴くとみなした",
+            "The duty is treated as one firing block per orbit",
+        ),
+        ThrustBalanceNote::DutyAveraged => label(
+            "各サンプルの噴射時と休止時の負荷と発電をデューティで平均した",
+            "Firing and resting loads and generation are averaged by duty at each sample",
         ),
     }
 }

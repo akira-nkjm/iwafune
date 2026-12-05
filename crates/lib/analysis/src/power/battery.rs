@@ -240,8 +240,17 @@ pub fn simulate(battery: &EnergyBalanceBattery, t: &[f64], net: &[f64]) -> Batte
 /// `d_k = max(d_0 − X_k, max_{1≤j≤k} X_j − X_k)`（空にならない限り）。
 /// `d_k ≤ dod_limit·容量` を容量について解くと
 /// `容量 ≥ max(D / dod_limit, max(0, −min X) / (dod_limit − (1 − start_soc)))`（`D` は最深の下がり幅）。
-/// 初期の不足だけで上限に届く（`dod_limit ≤ 1 − start_soc`）のに満充電から下がる分があれば None。
-pub fn required_capacity(delta: &[f64], start_soc: f64, dod_limit: f64) -> Option<f64> {
+/// 初期の不足が上限を超えるか、上限ちょうどからさらに放電する場合は None。
+pub fn required_capacity<'a>(
+    delta: impl IntoIterator<Item = &'a f64>,
+    start_soc: f64,
+    dod_limit: f64,
+) -> Option<f64> {
+    let headroom = dod_limit - (1.0 - start_soc);
+    // 0.3 と 1.0 − 0.7 のような丸めの差で、上限ちょうどの初期 DoD を拒まない
+    if 1.0 - start_soc > dod_limit + 1e-12 {
+        return None;
+    }
     let (mut x, mut peak, mut drawdown, mut lowest) =
         (0.0_f64, f64::NEG_INFINITY, 0.0_f64, 0.0_f64);
     for de in delta {
@@ -250,7 +259,6 @@ pub fn required_capacity(delta: &[f64], start_soc: f64, dod_limit: f64) -> Optio
         drawdown = drawdown.max(peak - x);
         lowest = lowest.min(x);
     }
-    let headroom = dod_limit - (1.0 - start_soc);
     let from_start = -lowest;
     if dod_limit <= 0.0 {
         return (drawdown <= 0.0 && from_start <= 0.0).then_some(0.0);
@@ -340,17 +348,29 @@ mod tests {
     }
 
     #[test]
+    fn required_capacity_rejects_initial_dod_above_limit_even_when_charging() {
+        // 初期の不足 0.5 C が上限 0.25 C を超えるので、どの容量でも解はない。
+        assert_eq!(required_capacity([10.0, -5.0].iter(), 0.5, 0.25), None);
+    }
+
+    #[test]
+    fn required_capacity_allows_initial_dod_equal_to_the_limit() {
+        // 初期の不足 0.7 C が上限 0.7 C ちょうどで、充電だけなら容量 0 で足りる（1.0 − 0.7 の丸めで拒まない）。
+        assert_eq!(required_capacity([10.0, 20.0].iter(), 0.3, 0.7), Some(0.0));
+    }
+
+    #[test]
     fn required_capacity_by_hand() {
         // 増分: −600, +300, −900, +2000 J。累積 X = −600, −300, −1200, 800。
         // 満充電から: 最深の下がり幅 D = max(peak − X) = −300 − (−1200) = 900 と初めの 1200（X_0 = 0 から）→ 1200。
         let delta = [-600.0, 300.0, -900.0, 2000.0];
-        let full = required_capacity(&delta, 1.0, 0.3).unwrap();
+        let full = required_capacity(delta.iter(), 1.0, 0.3).unwrap();
         assert!((full - 1200.0 / 0.3).abs() < 1e-9);
         // 初期 SOC 0.9: D = 900（j ≥ 1 の峰から）、初めの不足 0.1·C − X ≤ 0.3·C → C ≥ 1200 / 0.2 = 6000。
-        let partial = required_capacity(&delta, 0.9, 0.3).unwrap();
+        let partial = required_capacity(delta.iter(), 0.9, 0.3).unwrap();
         assert!((partial - 6000.0).abs() < 1e-9);
-        assert!(required_capacity(&delta, 0.7, 0.3).is_none());
-        assert_eq!(required_capacity(&[10.0, 20.0], 0.5, 0.3), Some(0.0));
+        assert!(required_capacity(delta.iter(), 0.7, 0.3).is_none());
+        assert_eq!(required_capacity([10.0, 20.0].iter(), 0.7, 0.3), Some(0.0));
     }
 
     #[test]
@@ -372,7 +392,7 @@ mod tests {
         for soc in [1.0, 0.95] {
             b.initial_soc = Some(soc);
             let delta = simulate(&b, &t, &net).delta_unclamped;
-            let c = required_capacity(&delta, soc, 0.3).unwrap();
+            let c = required_capacity(delta.iter(), soc, 0.3).unwrap();
             let mut sized = b.clone();
             sized.capacity = Qty::from_raw(c);
             let tr = simulate(&sized, &t, &net);
