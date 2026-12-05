@@ -6,14 +6,14 @@
 //! - 力: 最初の軌道の伝播の方法に合わせる（二体なら点質量、J2 なら J2、数値伝播ならその力の設定）。
 //!   中心天体は今の区間の軌道のもの（地球以外では J2 は天体の自転軸まわり。平均の長半径の換算は ECI の赤道で測る近似）。
 //!   天体間の遷移（`target.body`）は数値伝播しない（`plan` が誤りにする）。そのあとの区間は目標の天体を中心にする。
-//! - 質量: 公称の列（マージンなし）のマヌーバの前の質量。目標: 計画の目標の平均の長半径と傾斜角。
+//! - 質量: 今の列のマヌーバの前の質量。目標: 現在の軌道で省略した要素を補った、計画の平均の長半径と傾斜角。
 //! - 上限の時間: Edelbaum の見積もり（噴き続けた時間）× [`PROPAGATION_TIME_FACTOR`] をデューティで割り、
 //!   日照だけなら [`SUNLIT_ONLY_TIME_FACTOR`] を掛ける（1 日より短くしない）。
 
 use super::history::{OrbitHistory, OrbitSegment};
 use super::input::{
     DEFAULT_CONTROL_STEP_S, ManeuverInput, PROPAGATION_TIME_FACTOR, PropulsionInput,
-    PropulsionThruster, SUNLIT_ONLY_TIME_FACTOR, TransferMethod,
+    PropulsionThruster, SUNLIT_ONLY_TIME_FACTOR,
 };
 use super::plan::Orbit;
 use crate::spec::{AnalysisError, SUNLIT_THRESHOLD};
@@ -40,21 +40,6 @@ pub(super) struct Flight {
     pub end_elements: KeplerElements,
 }
 
-/// 歩くのに要るマヌーバ 1 つの値（`sequence` の区間から作る。`sequence` に依らないよう葉の型にする）。
-#[derive(Debug, Clone, Copy)]
-pub(super) struct LegStep<'a> {
-    pub maneuver: &'a ManeuverInput,
-    pub thruster: Option<&'a PropulsionThruster>,
-    /// 計画の目標の軌道
-    pub to: Orbit,
-    /// 理想の ΔV [m/s]（数値伝播なら Edelbaum の見積もり）
-    pub ideal_delta_v_m_s: f64,
-    pub mass_before_kg: f64,
-    /// 推薬を求めたときのマヌーバのあとの質量 [kg]
-    pub mass_after_kg: Option<f64>,
-    pub transfer_time_s: Option<f64>,
-}
-
 /// 最初の軌道の伝播の方法に合わせた力。
 fn forces_of(p: &Propagator) -> ForceConfig {
     match p {
@@ -66,14 +51,14 @@ fn forces_of(p: &Propagator) -> ForceConfig {
 }
 
 /// 時刻と区間を進めながらマヌーバの列を歩く。
-struct Walker<'a> {
+pub(super) struct Walker<'a> {
     input: &'a PropulsionInput,
     t: f64,
     segments: Vec<OrbitSegment>,
 }
 
 impl<'a> Walker<'a> {
-    fn new(input: &'a PropulsionInput) -> Self {
+    pub fn new(input: &'a PropulsionInput) -> Self {
         Self {
             input,
             t: 0.0,
@@ -116,6 +101,19 @@ impl<'a> Walker<'a> {
         })
     }
 
+    /// 今の時刻の軌道から目標の省略した要素を補うための値。
+    pub fn orbit_now(&self) -> Result<Orbit, AnalysisError> {
+        let el = self.elements_now()?;
+        Ok(Orbit::from_elements(self.central(), el.a_m, el.e, el.i_rad))
+    }
+
+    /// 歩き終えた軌道の履歴。
+    pub fn into_history(self) -> OrbitHistory {
+        OrbitHistory {
+            segments: self.segments,
+        }
+    }
+
     /// 今の区間の中心天体（天体間の遷移のあとは目標の天体）。
     fn central(&self) -> CentralBody {
         self.segments
@@ -155,14 +153,14 @@ impl<'a> Walker<'a> {
     fn push(
         &mut self,
         start_s: f64,
-        leg: &LegStep<'_>,
+        maneuver: &ManeuverInput,
         thrusting: bool,
         mass: Option<f64>,
         orbit: OrbitSpec,
     ) {
         self.segments.push(OrbitSegment {
             start: Qty::from_raw(start_s),
-            maneuver: Some(leg.maneuver.id.clone()),
+            maneuver: Some(maneuver.id.clone()),
             thrusting,
             mass: mass.map(Qty::from_raw),
             orbit,
@@ -170,31 +168,39 @@ impl<'a> Walker<'a> {
     }
 
     /// 数値伝播でないマヌーバ: 終わりの時刻に、今の要素の長半径・離心率・傾斜角を目標に替えた軌道に移る。
-    fn step_leg(&mut self, leg: &LegStep<'_>) -> Result<(), AnalysisError> {
-        let end = self.t + leg.transfer_time_s.unwrap_or(0.0);
+    pub fn step_leg(
+        &mut self,
+        maneuver: &ManeuverInput,
+        to: Orbit,
+        transfer_time_s: Option<f64>,
+        mass_after_kg: Option<f64>,
+    ) -> Result<(), AnalysisError> {
+        let end = self.t + transfer_time_s.unwrap_or(0.0);
         self.t = end;
         let mut el = self.elements_now()?;
-        let to = &leg.to;
         el.a_m = to.apsides.semi_major_axis_m();
         el.e = to.eccentricity();
         el.i_rad = to.inclination_rad;
-        let mass = leg.mass_after_kg;
         let spec = self.spec_of(to.central, &el, end);
-        self.push(end, leg, false, mass, spec);
+        self.push(end, maneuver, false, mass_after_kg, spec);
         Ok(())
     }
 
     /// 数値伝播のマヌーバ: 伝播の点ごとに区間を作る（終わりの区間は周回平均の要素）。
-    fn step_flight(&mut self, leg: &LegStep<'_>, f: &Flight) -> Result<(), AnalysisError> {
+    pub fn step_flight(
+        &mut self,
+        maneuver: &ManeuverInput,
+        f: &Flight,
+    ) -> Result<(), AnalysisError> {
         let n = f.arc.samples.len();
-        for (k, s) in f.arc.samples.iter().enumerate().take(n.saturating_sub(1)) {
+        for s in f.arc.samples.iter().take(n.saturating_sub(1)) {
             let t = f.start_s + s.t_s;
             let spec = self.spec_from_state(&s.state, t)?;
-            self.push(t, leg, k + 1 < n, Some(s.mass_kg), spec);
+            self.push(t, maneuver, true, Some(s.mass_kg), spec);
         }
         let end = f.start_s + f.arc.duration_s;
         let spec = self.spec_of(self.central(), &f.end_elements, end);
-        self.push(end, leg, false, Some(f.arc.end_mass_kg), spec);
+        self.push(end, maneuver, false, Some(f.arc.end_mass_kg), spec);
         self.t = end;
         Ok(())
     }
@@ -211,10 +217,16 @@ impl<'a> Walker<'a> {
         })
     }
 
-    /// 今の時刻・状態から、マヌーバ `leg` を推力を入れて伝播する。
-    fn fly(&self, leg: &LegStep<'_>) -> Result<Flight, AnalysisError> {
-        let m = leg.maneuver;
-        let thruster = leg.thruster.ok_or_else(|| {
+    /// 今の時刻・状態から、マヌーバを推力を入れて伝播する。
+    pub fn fly(
+        &self,
+        m: &ManeuverInput,
+        thruster: Option<&PropulsionThruster>,
+        to: Orbit,
+        estimated_dv_m_s: f64,
+        mass_before_kg: f64,
+    ) -> Result<Flight, AnalysisError> {
+        let thruster = thruster.ok_or_else(|| {
             AnalysisError::InvalidInput(format!(
                 "Numerical propagation of maneuver {} requires a thruster",
                 m.id
@@ -228,7 +240,7 @@ impl<'a> Walker<'a> {
         } else {
             1.0
         };
-        let estimate = leg.ideal_delta_v_m_s * leg.mass_before_kg / thrust;
+        let estimate = estimated_dv_m_s * mass_before_kg / thrust;
         let arc = ThrustArc {
             thrust_n: thrust,
             exhaust_velocity_m_s: ve,
@@ -239,7 +251,6 @@ impl<'a> Walker<'a> {
             max_duration_s: (estimate * PROPAGATION_TIME_FACTOR * sun / duty).max(SECONDS_PER_DAY),
         };
         let (spec, dt) = self.current()?;
-        let to = &leg.to;
         let target = PoweredTarget {
             semi_major_axis_m: to.apsides.semi_major_axis_m(),
             inclination_rad: to.inclination_rad,
@@ -249,46 +260,17 @@ impl<'a> Walker<'a> {
             &forces_of(&self.input.initial_orbit.propagator),
             spec.epoch.plus_seconds(dt),
             self.state_now()?,
-            leg.mass_before_kg,
+            mass_before_kg,
             &arc,
             &target,
         )?;
         let el = self.end_elements(&out.end_state, self.t + out.duration_s)?;
         Ok(Flight {
             start_s: self.t,
-            mass_before_kg: leg.mass_before_kg,
+            mass_before_kg,
             end_orbit: Orbit::from_elements(spec.central, el.a_m, el.e, el.i_rad),
             end_elements: el,
             arc: out,
         })
     }
-}
-
-/// マヌーバの列を歩き、軌道の推移と数値伝播の結果を返す。`known` があれば数値伝播はそれを使う（伝播し直さない）。
-pub(super) fn walk(
-    input: &PropulsionInput,
-    legs: &[LegStep<'_>],
-    known: Option<&[Option<Flight>]>,
-) -> Result<(OrbitHistory, Vec<Option<Flight>>), AnalysisError> {
-    let mut w = Walker::new(input);
-    let mut flights = Vec::with_capacity(legs.len());
-    for (i, leg) in legs.iter().enumerate() {
-        if leg.maneuver.method != TransferMethod::Propagated {
-            w.step_leg(leg)?;
-            flights.push(None);
-            continue;
-        }
-        let f = match known.and_then(|k| k.get(i)).and_then(Option::as_ref) {
-            Some(f) => f.clone(),
-            None => w.fly(leg)?,
-        };
-        w.step_flight(leg, &f)?;
-        flights.push(Some(f));
-    }
-    Ok((
-        OrbitHistory {
-            segments: w.segments,
-        },
-        flights,
-    ))
 }

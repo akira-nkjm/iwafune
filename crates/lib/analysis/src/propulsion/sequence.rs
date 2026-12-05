@@ -7,12 +7,11 @@
 //! - 初期質量（ウェット）は、タンクに搭載量を書いてあれば「乾燥質量 + 書いた搭載量の合計」（[`super::load`]。公称も設計も同じ質量から始まる）。
 //!   書いてなければ、最後に残る質量が「乾燥質量 + 残る推薬（使う推薬 × 残る割合）」になるまで繰り返して決める。
 //! - スラスタの無いマヌーバは ΔV だけを求め、質量を変えない。
-//! - 数値伝播（`propagated`）のマヌーバがあれば、まず Edelbaum の見積もりで公称の列を作ってマヌーバの前の質量を決め、
-//!   その質量で推力を入れて伝播し（`flight`）、伝播の ΔV・時間・終わりの軌道で計画を置き換えて列を作り直す。
-//!   推薬は伝播の ΔV からロケット方程式で求める（質量が伝播と同じなら伝播の推薬と一致する）。
-//! - 軌道の推移（`history`）は列を作ったあとに 1 回歩いて作る。
+//! - 各マヌーバは前のマヌーバの終了時刻・軌道・質量から始まる。数値伝播（`propagated`）では、
+//!   現在の軌道で目標の省略した要素を補い、Edelbaum の見積もりで噴射時間の上限を決める。
+//!   伝播した ΔV・時間・終了軌道を使って後続を計画する。
 
-use super::flight::{Flight, LegStep, walk};
+use super::flight::{Flight, Walker};
 use super::history::OrbitHistory;
 use super::input::{ManeuverInput, PropulsionInput, PropulsionThruster, TransferMethod};
 use super::load::written_total_kg;
@@ -77,22 +76,6 @@ pub(super) struct Sequence<'a> {
 }
 
 impl<'a> Sequence<'a> {
-    /// 軌道の推移を歩くための値（区間ごと）。
-    fn steps(&self) -> Vec<LegStep<'a>> {
-        self.legs
-            .iter()
-            .map(|l| LegStep {
-                maneuver: l.maneuver,
-                thruster: l.thruster,
-                to: l.planned.to,
-                ideal_delta_v_m_s: l.ideal_delta_v_m_s,
-                mass_before_kg: l.mass_before_kg,
-                mass_after_kg: l.propellant_kg.map(|_| l.mass_after_kg),
-                transfer_time_s: l.transfer_time_s,
-            })
-            .collect()
-    }
-
     /// 使う推薬 [kg]（スラスタのあるマヌーバの合計）。
     pub fn used_propellant_kg(&self) -> f64 {
         self.legs.iter().filter_map(|l| l.propellant_kg).sum()
@@ -127,92 +110,61 @@ impl Options {
     }
 }
 
-/// マヌーバ 1 つの計画（マヌーバ・スラスタ・前後の軌道と理想の ΔV）。
-type Step<'a> = (&'a ManeuverInput, Option<&'a PropulsionThruster>, Planned);
-
-/// マヌーバの計画を順に作る（最後の軌道も返す）。数値伝播の結果 `flights` があれば、その ΔV・時間・終わりの軌道で置き換える。
-fn plans<'a>(
-    input: &'a PropulsionInput,
-    flights: &[Option<Flight>],
-) -> Result<(Vec<Step<'a>>, Orbit), AnalysisError> {
-    let mut orbit = Orbit::of(&input.initial_orbit)?;
-    let mut out = Vec::with_capacity(input.maneuvers.len());
-    for (i, m) in input.maneuvers.iter().enumerate() {
-        let thruster = input.thruster_of(m)?;
-        let mut p = plan(orbit, m)?;
-        if let Some(f) = flights.get(i).and_then(Option::as_ref) {
-            p.ideal = Ideal::Propagated {
-                delta_v_m_s: f.arc.delta_v_m_s,
-                duration_s: f.arc.duration_s,
-            };
-            p.to = f.end_orbit;
-            if !f.arc.reached {
-                p.notes.push(ManeuverNote::PropagationNotReached);
-            }
-        }
-        orbit = p.to;
-        out.push((m, thruster, p));
-    }
-    Ok((out, orbit))
-}
-
-/// マヌーバの列を当てる（数値伝播のマヌーバがあれば 2 回。モジュールの説明）。
+/// マヌーバの列を当てる。搭載量が書かれていればそれを使い、省略時は乾燥質量と残る推薬に合うまで反復する。
+/// 数値伝播のマヌーバがあるときは、まず解析の見積もりだけで初期質量を求め、そこから伝播つきの反復を始める
+/// （乾燥質量だけの仮の質量で伝播して、推薬が尽きるのを避ける）。
 pub(super) fn run(input: &PropulsionInput, opts: Options) -> Result<Sequence<'_>, AnalysisError> {
+    let dry = input.dry_mass.value();
+    ensure_positive("Dry mass", dry)?;
+    if let Some(load) = written_total_kg(input) {
+        return forward(input, dry + load, opts.dv_scale, true);
+    }
     let propagated = input
         .maneuvers
         .iter()
         .any(|m| m.method == TransferMethod::Propagated);
-    let mut seq = if propagated {
-        let first = iterate(input, plans(input, &[])?, Options::NOMINAL)?;
-        let (_, flights) = walk(input, &first.steps(), None)?;
-        let mut seq = iterate(input, plans(input, &flights)?, opts)?;
-        seq.flights = flights;
-        seq
-    } else {
-        iterate(input, plans(input, &[])?, opts)?
-    };
-    let (history, _) = walk(input, &seq.steps(), Some(&seq.flights))?;
-    seq.history = history;
-    Ok(seq)
+    if !propagated {
+        // 数値伝播が無ければ見積もりの列がそのまま答え（比で直す反復だけを使う）
+        return converge(input, opts, dry, false);
+    }
+    let estimate = converge(input, opts, dry, false)?;
+    converge(input, opts, estimate.initial_mass_kg, true)
 }
 
-/// 計画の列を当てる。初期質量は、搭載量を書いてあれば乾燥質量 + 書いた搭載量。書いてなければ、乾燥質量と残る推薬に合うまで繰り返して決める。
-fn iterate<'a>(
-    input: &'a PropulsionInput,
-    (plans, final_orbit): (Vec<Step<'a>>, Orbit),
+/// 初期質量を `start` から、最後に残る質量が乾燥質量と残る推薬に合うまで繰り返して決める。
+fn converge(
+    input: &PropulsionInput,
     opts: Options,
-) -> Result<Sequence<'a>, AnalysisError> {
+    start: f64,
+    propagate: bool,
+) -> Result<Sequence<'_>, AnalysisError> {
     let dry = input.dry_mass.value();
-    ensure_positive("Dry mass", dry)?;
-    let finish = |legs: Vec<Leg<'a>>, m0: f64, end: f64| Sequence {
-        legs,
-        initial_mass_kg: m0,
-        final_mass_kg: end,
-        dry_mass_kg: dry,
-        final_orbit,
-        history: OrbitHistory::constant(input.initial_orbit.clone()),
-        flights: Vec::new(),
-    };
-    if let Some(load) = written_total_kg(input) {
-        let m0 = dry + load;
-        let legs = forward(&plans, m0, opts.dv_scale)?;
-        let end = legs.last().map_or(m0, |l| l.mass_after_kg);
-        return Ok(finish(legs, m0, end));
-    }
     let r = opts.residual_fraction;
-    let mut m0 = dry;
+    let mut m0 = start;
+    // 伝播つきの反復の前の点（初期質量, 残りの質量の差）。割線法に使う
+    let mut previous: Option<(f64, f64)> = None;
     for _ in 0..MAX_ITERATIONS {
-        let legs = forward(&plans, m0, opts.dv_scale)?;
-        let end = legs.last().map_or(m0, |l| l.mass_after_kg);
+        let seq = forward(input, m0, opts.dv_scale, propagate)?;
+        let end = seq.final_mass_kg;
         let target = (dry + r * m0) / (1.0 + r);
-        if (end - target).abs() <= MASS_TOLERANCE * m0 {
-            return Ok(finish(legs, m0, end));
+        let miss = end - target;
+        if miss.abs() <= MASS_TOLERANCE * m0 {
+            return Ok(seq);
         }
         if !(end > 0.0 && end.is_finite()) {
             break;
         }
-        m0 *= target / end;
-        if !m0.is_finite() {
+        // 解析の列は質量に比例するので比で直す。伝播では、届かない目標で時間の上限まで噴くと使う推薬が質量によらなくなり、
+        // 比では収束しないので、2 点目からは割線法にする
+        let next = match previous {
+            Some((m_prev, miss_prev)) if propagate && miss != miss_prev => {
+                m0 - miss * (m0 - m_prev) / (miss - miss_prev)
+            }
+            _ => m0 * target / end,
+        };
+        previous = Some((m0, miss));
+        m0 = next;
+        if !(m0.is_finite() && m0 > 0.0) {
             break;
         }
     }
@@ -222,16 +174,61 @@ fn iterate<'a>(
     ))
 }
 
-/// 初期質量 `m0` から順に当てる。
-fn forward<'a>(plans: &[Step<'a>], m0: f64, dv_scale: f64) -> Result<Vec<Leg<'a>>, AnalysisError> {
+/// 初期質量 `m0` から計画・伝播・質量の計算を順に行う。`propagate` が偽なら、数値伝播のマヌーバも解析の見積もりのまま当てる。
+fn forward(
+    input: &PropulsionInput,
+    m0: f64,
+    dv_scale: f64,
+    propagate: bool,
+) -> Result<Sequence<'_>, AnalysisError> {
     let mut mass = m0;
-    let mut legs = Vec::with_capacity(plans.len());
-    for (m, thruster, planned) in plans {
-        let leg = apply(m, *thruster, planned, mass, dv_scale)?;
+    let mut orbit = Orbit::of(&input.initial_orbit)?;
+    let mut walker = Walker::new(input);
+    let mut legs = Vec::with_capacity(input.maneuvers.len());
+    let mut flights = Vec::with_capacity(input.maneuvers.len());
+    for m in &input.maneuvers {
+        let thruster = input.thruster_of(m)?;
+        let powered = propagate && m.method == TransferMethod::Propagated;
+        let mut planned = plan(if powered { walker.orbit_now()? } else { orbit }, m)?;
+        let flight = if let (true, Ideal::LowThrust(estimate)) = (powered, &planned.ideal) {
+            let f = walker.fly(m, thruster, planned.to, *estimate, mass)?;
+            planned.ideal = Ideal::Propagated {
+                delta_v_m_s: f.arc.delta_v_m_s,
+                duration_s: f.arc.duration_s,
+            };
+            planned.to = f.end_orbit;
+            if !f.arc.reached {
+                planned.notes.push(ManeuverNote::PropagationNotReached);
+            }
+            Some(f)
+        } else {
+            None
+        };
+        let leg = apply(m, thruster, &planned, mass, dv_scale)?;
+        if let Some(f) = &flight {
+            walker.step_flight(m, f)?;
+        } else {
+            walker.step_leg(
+                m,
+                planned.to,
+                leg.transfer_time_s,
+                leg.propellant_kg.map(|_| leg.mass_after_kg),
+            )?;
+        }
+        orbit = planned.to;
         mass = leg.mass_after_kg;
         legs.push(leg);
+        flights.push(flight);
     }
-    Ok(legs)
+    Ok(Sequence {
+        legs,
+        initial_mass_kg: m0,
+        final_mass_kg: mass,
+        dry_mass_kg: input.dry_mass.value(),
+        final_orbit: orbit,
+        history: walker.into_history(),
+        flights,
+    })
 }
 
 /// スラスタの値（排気速度・推力）。

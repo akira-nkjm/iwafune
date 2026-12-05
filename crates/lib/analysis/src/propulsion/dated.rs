@@ -2,7 +2,7 @@
 //! （`plan` が呼ぶ）、ここは結果の量（C3・両端の超過速度・出発の赤緯・飛行時間・暦の出所）と、判定を作る。
 //!
 //! 判定（どちらも警告）:
-//! - 出発の漸近線の赤緯の絶対値が出発の駐車軌道の傾斜角より大きい: 軌道面を変えずには漸近線に出られない（面の変更は数えない）。
+//! - 出発の漸近線の赤緯の絶対値が駐車軌道面の上限 min(i, π − i) を超える: 軌道面を変えずには漸近線に出られない。
 //! - 前のマヌーバを最初の軌道の元期から続けて数えると、そのマヌーバの終わりが出発の日より後になる
 //!   （実行の順の時刻の置き方は [`super::history`] と同じ。待ちの時間はフェーズ（#9）で足す）。
 
@@ -10,6 +10,7 @@ use super::flyby::{self, FlybyResult};
 use super::input::{DepartureProvider, PropulsionInput};
 use super::sequence::{Leg, Sequence};
 use crate::spec::{Check, Verdict, quantity_text};
+use core::f64::consts::PI;
 use sat_astro::ephem::EphemerisSource;
 use sat_astro::time::Epoch;
 use sat_units::typed::{Angle, Qty, SpecificEnergy, Time, Velocity};
@@ -75,6 +76,15 @@ fn start_s(seq: &Sequence<'_>, i: usize) -> f64 {
         .map_or(0.0, |s| s.start.value())
 }
 
+/// 出発の赤緯が駐車軌道面の範囲を超えるとき、その上限 [rad] を返す。
+pub(super) fn exceeded_declination_limit(
+    declination_rad: f64,
+    inclination_rad: f64,
+) -> Option<f64> {
+    let limit = inclination_rad.min(PI - inclination_rad);
+    (declination_rad.abs() > limit).then_some(limit)
+}
+
 /// `i` 番目のマヌーバの日付つきの遷移の判定（日付の無いマヌーバは空）。
 pub(super) fn checks(seq: &Sequence<'_>, input: &PropulsionInput, i: usize) -> Vec<Check> {
     let Some(leg) = seq.legs.get(i) else {
@@ -89,8 +99,10 @@ pub(super) fn checks(seq: &Sequence<'_>, input: &PropulsionInput, i: usize) -> V
     if leg.planned.launcher_departure {
         return out;
     }
-    let inclination = leg.planned.from.inclination_rad;
-    if d.departure_declination_rad.abs() > inclination {
+    if let Some(limit) = exceeded_declination_limit(
+        d.departure_declination_rad,
+        leg.planned.from.inclination_rad,
+    ) {
         let id = leg.maneuver.id.as_str();
         let (title, what) = if d.parent_child && leg.planned.to.central != d.parent {
             // 親 → 子: 出発は駐車軌道の近点で、軌道面が子のその日の位置を含まなければ届かない
@@ -109,9 +121,9 @@ pub(super) fn checks(seq: &Sequence<'_>, input: &PropulsionInput, i: usize) -> V
             title,
             Verdict::Warning,
             format!(
-                "{what} {}, above the parking orbit inclination of {}, so the parking orbit plane cannot reach it without a plane change (not counted)",
+                "{what} {} in magnitude, above the parking orbit's declination limit of {}, so a plane change outside this estimate is needed",
                 quantity_text::<Angle>(d.departure_declination_rad.abs()),
-                quantity_text::<Angle>(inclination),
+                quantity_text::<Angle>(limit),
             ),
         ));
     }

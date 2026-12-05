@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub enum LaunchWindowNote {
     /// 天体の位置が解析式（DE440 でない）。火星で 10⁵ km 級の誤差があり、最小の日付も数日ずれうる
     AnalyticEphemeris,
-    /// ΔV が最小の点の出発の赤緯がパーキング軌道の傾斜角より大きい（面の変更は数えない。`dated_transfer_plane` と同じ見方）
+    /// ΔV が最小の点の出発の赤緯の絶対値がパーキング軌道面の上限を超える（`dated_transfer_plane` と同じ条件）
     DeclinationAboveInclination,
     /// ΔV が最小の点が格子の端（軸の端・飛行時間の範囲の端・解けない点の隣）にある。窓を広げると下がるかもしれない
     MinimumAtGridEdge,
