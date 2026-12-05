@@ -11,7 +11,7 @@
 use super::calculate::ModeLoads;
 use super::{SizingInput, SizingMode, SizingUsed};
 use crate::orbit::{SeasonCandidate, SeasonCandidateKind};
-use crate::power::battery::{self, EnergyBalanceBattery};
+use crate::power::battery::EnergyBalanceBattery;
 use crate::power::energy_balance::{
     EnergyBalanceEvaluation, EnergyBalanceInput, ScaledBalance, ScaledJudgement,
 };
@@ -186,9 +186,9 @@ fn areas(
     let mut found = Vec::with_capacity(ops.ids.len());
     for (i, id) in ops.ids.iter().enumerate() {
         let min = if i < scaled.case_count() {
-            minimum_area(|a| scaled.case(i, a * per_area), ops.start[i])?
+            minimum_area(|a| scaled.case(i, a * per_area, None), ops.start[i])?
         } else {
-            minimum_area(|a| sequence(scaled, a * per_area), ops.start[i])?
+            minimum_area(|a| sequence(scaled, a * per_area, None), ops.start[i])?
         };
         match min {
             Ok(f) => found.push(((*id).to_owned(), f)),
@@ -257,21 +257,23 @@ fn capacity_grid(
     basis: &SeriesBasis,
     scale: f64,
 ) -> Result<Result<Vec<Vec<Capacity>>, String>, AnalysisError> {
-    let (soc, dod) = (basis.battery.start_soc(), basis.used.dod_max.value());
+    let limits = Some((basis.battery.start_soc(), basis.used.dod_max.value()));
     let mut grid: Vec<Vec<Capacity>> = Vec::with_capacity(scaled.len());
     for (c, s) in scaled.iter().enumerate() {
         let ops = Operations::new(basis, &inputs[c]);
         let mut row = Vec::with_capacity(ops.ids.len());
         for (o, id) in ops.ids.iter().enumerate() {
             let judged = if o >= s.case_count() {
-                sequence(s, scale)?
+                sequence(s, scale, limits)?
             } else {
-                s.case(o, scale)?
+                s.case(o, scale, limits)?
             };
-            let Some(capacity) = battery::required_capacity(&judged.delta, soc, dod) else {
-                return Ok(Err(format!(
-                    "{id}: the initial SOC alone reaches the allowed DoD, so the capacity cannot be determined"
-                )));
+            let Some(capacity) = judged.required_capacity else {
+                let reason = judged
+                    .duration_unavailable
+                    .as_deref()
+                    .unwrap_or("The initial SOC leaves insufficient room within the DoD limit");
+                return Ok(Err(format!("{id}: {reason}")));
             };
             row.push(Capacity {
                 capacity,
@@ -388,9 +390,13 @@ fn governing<'a>(values: impl Iterator<Item = (&'a str, f64)>) -> Option<(String
         .map(|(id, v)| (id.to_owned(), v))
 }
 
-fn sequence(scaled: &ScaledBalance, scale: f64) -> Result<ScaledJudgement, AnalysisError> {
+fn sequence(
+    scaled: &ScaledBalance,
+    scale: f64,
+    capacity_limits: Option<(f64, f64)>,
+) -> Result<ScaledJudgement, AnalysisError> {
     scaled
-        .sequence(scale)?
+        .sequence(scale, capacity_limits)?
         .ok_or_else(|| AnalysisError::InvalidInput("No mode sequence".into()))
 }
 
