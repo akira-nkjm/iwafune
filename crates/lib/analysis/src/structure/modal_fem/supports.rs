@@ -77,12 +77,6 @@ impl Selector<'_> {
         (self.mesh.coords[node][a] - extreme).abs() <= self.tol
     }
 
-    /// 軸 `a` の外接の箱の最小側か最大側にあるか。
-    fn on_either(&self, node: usize, a: usize) -> bool {
-        let c = self.mesh.coords[node][a];
-        (c - self.lo[a]).abs() <= self.tol || (c - self.hi[a]).abs() <= self.tol
-    }
-
     /// 条件に合う節点の `comps` を固定する。合う節点が無ければ入力の誤り。
     fn fix_where(
         &mut self,
@@ -228,9 +222,16 @@ impl Selector<'_> {
             ));
         }
         let t = 3 - n_axis - axis.index();
-        self.fix_where("tabs", &TRANSLATIONS, |s, n| {
-            s.on_face(n, face) && s.on_either(n, t)
-        })
+        for side in ModalFemFace::ALL
+            .into_iter()
+            .filter(|f| f.axis().index() == t)
+        {
+            let edge = format!("tabs at the {} {} edge", face.as_str(), side.as_str());
+            self.fix_where(&edge, &TRANSLATIONS, |s, n| {
+                s.on_face(n, face) && s.on_face(n, side)
+            })?;
+        }
+        Ok(())
     }
 }
 

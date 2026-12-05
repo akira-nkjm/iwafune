@@ -4,7 +4,7 @@
 //! - 部品の箱 ([`LaunchFitInput::part_boxes`] があるとき): 寸法を持つ全部品の向きつきの箱（機体座標）を囲む、軸に平行な最小の箱
 //!   （[`axis_aligned_extents`]）。軸ごとの長さ = 最大 − 最小。端を決めた部品（最小・最大に届く箱）を判定の文に書く。
 //!   包絡の中心の機体原点からのずれは情報として添える（判定には使わない。収納した機体は中心に収まらないのが普通）。
-//!   寸法を持たない部品は測れないので、一覧にする。
+//!   測れない部品は一覧にして、包絡が不完全であることを警告する。
 //! - 取付の根の部品の寸法（`size`。部品の箱が無いとき）: 従来どおり。
 //!
 //! 比べるのは長さ（包絡の幅）で、許容の箱の中での置き場所ではない（打ち上げ機の座標系での位置は設計に無い）。
@@ -15,7 +15,7 @@ use crate::spec::{AnalysisError, Check, Verdict, ratio_margin, ratio_margin_verd
 use crate::structure::interference::obb::{OrientedBox, axis_aligned_extents};
 use crate::structure::interference::{InterferenceBox, InterferenceSkipped, usable_boxes};
 use sat_astro::math::Vec3;
-use sat_units::typed::{Fraction, Length, Qty};
+use sat_units::typed::{Dimensionless, Fraction, Length, Qty};
 use serde::{Deserialize, Serialize};
 
 /// 軸の名前（機体座標。外形の並びと同じ順）。
@@ -234,6 +234,20 @@ pub(super) fn axis_check(a: &LaunchFitAxis, origin: &str) -> Check {
         message,
     )
     .with_ratio_margin(a.margin)
+}
+
+/// 測れなかった部品があれば、軸ごとの判定とは別に警告する。
+pub(super) fn coverage_check(skipped: &[InterferenceSkipped]) -> Option<Check> {
+    (!skipped.is_empty()).then(|| {
+        let count = quantity_text::<Dimensionless>(skipped.len() as f64);
+        let noun = if skipped.len() == 1 { "part" } else { "parts" };
+        Check::new(
+            "envelope_incomplete",
+            "Incomplete stowed envelope",
+            Verdict::Warning,
+            format!("Could not measure {count} {noun} for the stowed envelope"),
+        )
+    })
 }
 
 #[cfg(test)]

@@ -779,6 +779,8 @@ The exit code is 1 if an input is missing, the run fails or a check is a violati
 
 For `fune analyze structure.interference`, the joint sweep reports a geometric step bound. An overlap between samples can still be missed when the nearby samples are classified as edge contacts.
 
+`fune analyze structure.launch_fit` adds an `envelope_incomplete` warning when a measured envelope skips parts without usable dimensions. The warning alone leaves the exit code at 0. `structure.static_load` fails when it needs a moment arm for a loaded interface with a moment allowable. `structure.modal_fem` fails when a skewed panel's grid spacing is at or below the merge tolerance or a tab edge has no eligible nodes. These analysis failures exit with code 1 in both table and JSON output.
+
 For `fune analyze orbit.decay`, an installed space-weather table supplies a dated series from the effective epoch through the longer of the lifetime integration and station-keeping spans. When the run uses this series, the command prints the table version and includes it as `space_weather` in JSON. With `--input`, the supplied input controls `dated_weather`.
 
 **Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), as the total does without a limit. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.

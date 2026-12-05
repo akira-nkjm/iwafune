@@ -93,11 +93,11 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance from the carrier box exit |
 | | `structure.external_geometry` | S | Exposed surface area and projected area of the part boxes |
 | | `structure.interference` | S | Part interference at the written pose and sampled joint angles |
-| | `structure.launch_fit` | S | Launch vehicle and dispenser fit |
+| | `structure.launch_fit` | S | Launch vehicle and dispenser fit, with a warning for incomplete envelope coverage |
 | | `structure.mass_properties` | S | Mass, centre of mass and inertia |
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
-| | `structure.modal_fem` | S | Finite-element natural frequencies |
-| | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant |
+| | `structure.modal_fem` | S | Finite-element natural frequencies with checks on skewed grids and tab supports |
+| | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant. Moment checks require the loaded arms |
 | [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat and optional cavity exchange |
 | | `thermal.transient` | T | Temperature history with joint-dependent external heat and optional cavity exchange |
 

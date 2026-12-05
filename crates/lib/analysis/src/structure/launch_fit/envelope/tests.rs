@@ -133,6 +133,35 @@ fn a_rotated_box_swaps_its_extents() {
 
 /// 寸法の無い部品は測らず、一覧に残す。寸法が正でない箱も同じ。
 #[test]
+fn incomplete_envelope_warns_even_when_every_axis_fits() {
+    let out = LaunchFit::run(&input(Some(vec![body()]), &["NOSIZE"])).unwrap();
+    let axes = out
+        .envelope
+        .iter()
+        .zip([(0.1, 0.11), (0.2, 0.24), (0.3, 0.38)]);
+    for (axis, (size, limit)) in axes {
+        assert!((axis.size.value() - size).abs() < 1e-12);
+        assert!((axis.margin.unwrap().value() - (limit / size - 1.0)).abs() < 1e-12);
+        assert_eq!(axis.verdict, Verdict::Ok);
+    }
+    let warnings: Vec<_> = out
+        .checks
+        .iter()
+        .filter(|c| c.verdict == Verdict::Warning)
+        .collect();
+    assert_eq!(warnings.len(), 1, "{:?}", out.checks);
+    assert_eq!(warnings[0].key, "envelope_incomplete");
+    let message = warnings[0]
+        .message
+        .strip_prefix("Could not measure ")
+        .and_then(|message| message.strip_suffix(" part for the stowed envelope"))
+        .unwrap();
+    assert_eq!(message.parse::<f64>().unwrap(), 1.0);
+    assert_eq!(warnings[0].margin, None);
+}
+
+/// 寸法なしの部品と無効な寸法の部品は、どちらも測れない部品に含めます。
+#[test]
 fn parts_without_a_size_are_listed_not_measured() {
     let mut bad = body();
     bad.id = "BAD".to_owned();
