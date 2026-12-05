@@ -80,8 +80,8 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `power.sizing` | S | Required array area and battery capacity |
 | | `power.thrust_balance` | T | Battery balance during firing, with duty averaging for unrestricted partial firing |
 | [Propulsion](propulsion.md) | `propulsion.dv_budget` | S | Delta-v budget |
-| | `propulsion.launch_window` | S | Transfer dates and costs |
-| | `propulsion.maneuvers` | S | Maneuver results |
+| | `propulsion.launch_window` | S | Transfer dates, costs and a departure-plane note |
+| | `propulsion.maneuvers` | S | Maneuver results in flight order, with dated departure checks |
 | | `propulsion.mass_properties` | S | Mass properties with propellant |
 | | `propulsion.orbit_history` | T | Orbit after each maneuver |
 | | `propulsion.propellant` | S | Propellant and tank sizing |

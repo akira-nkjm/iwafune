@@ -77,8 +77,8 @@ pub(super) fn launch_window_note(n: LaunchWindowNote) -> AnalysisLabel {
             "Body positions are analytic (not DE440): errors of the order of 10^5 km for Mars, so the best dates may shift by days",
         ),
         LaunchWindowNote::DeclinationAboveInclination => label(
-            "ΔV が最小の点の出発の漸近線の赤緯がパーキング軌道の傾斜角より大きい（軌道面の変更は数えない）",
-            "The departure asymptote declination of the minimum delta-V point is above the parking orbit inclination (the plane change is not counted)",
+            "ΔV が最小の点の出発の赤緯の絶対値がパーキング軌道面の上限を超える（軌道面の変更は見積もりの対象外）",
+            "The magnitude of the departure declination at the minimum delta-V point exceeds the parking orbit plane's limit (a plane change is outside the estimate)",
         ),
         LaunchWindowNote::MinimumAtGridEdge => label(
             "ΔV が最小の点が格子の端（軸の端・飛行時間の範囲の端・解けない点の隣）にある。窓や飛行時間の範囲を広げると下がるかもしれない",
