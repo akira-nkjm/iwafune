@@ -427,9 +427,17 @@ Sunlit
 
 `fune mode view aocs` exits with code 1 if any displayed analysis reports missing inputs, fails to run, or returns a violation. The same exit code applies to the table and `--json`. For example, in a copy of the demo, `fune unset analysis.aocs.law.SAFE` makes the reaction-wheel and sensor field-of-view columns for `SAFE` show `missing inputs` and changes the exit code from 0 to 1.
 
+OURS>>
 In the AOCS view, RCS unload time uses the slowest sample across the body axes and diagonals. An MTQ set with zero effective dipole has no MTQ time, and the RCS is still evaluated. The table shows the analysis status; the unload times are in `unload_times` of the `--json` output. An RCS daily firing-time violation also makes the mode view exit with code 1.
 
 `fune mode view power --analyzed` adds per-mode power budgets and displays checks that apply to the whole energy balance, such as a battery value mismatch, in **Power balance checks** (top-level `checks` in JSON when present). A warning alone does not fail the command. An unknown explicit `--case <ID>` for the analyzed view returns `not_found` and exits with code 2, as report export does.
+BASE>>
+`fune mode view power --analyzed` adds per-mode power budgets and displays checks that apply to the whole energy balance, such as a battery value mismatch, in **Power balance checks** (top-level `checks` in JSON when present). A warning alone does not fail the command. An unknown explicit `--case <ID>` for the analyzed view returns `not_found` and exits with code 2, as report export does.
+THEIRS>>
+`fune mode view power --analyzed` adds per-mode power budgets and displays checks that apply to the whole energy balance, such as a battery value mismatch, in **Power balance checks** (top-level `checks` in JSON when present). A warning alone does not fail the command. An unknown explicit `--case <ID>` for the analyzed view returns `not_found` and exits with code 2, as report export does. The energy balance warns on DoD and energy balance when a longest-duration window cannot fit the span.
+
+If a sequence interval is shorter than the analysis step, `fune analyze power.energy_balance` reports `sequence_resolution`.
+END>>
 
 **Sequences.** A named sequence is an ordered list of modes with durations. The power analysis simulates the one that is in use. `fune sequence ls` lists them, `fune sequence set` writes one in full, and `fune sequence rm` removes one:
 
@@ -778,6 +786,8 @@ Use --json for the full result
 | `--json` | The full result: KPIs, checks, inputs, outputs, time series and missing inputs |
 
 The exit code is 1 if an input is missing, the run fails or a check is a violation. When an input is missing, the command lists each one with the reason and the `fune set` command that fixes it ([tutorial, step 11](first-satellite.md#11-run-an-analysis-and-fix-the-missing-inputs)).
+
+For `fune analyze structure.interference`, the joint sweep reports a geometric step bound. An overlap between samples can still be missed when the nearby samples are classified as edge contacts.
 
 For `fune analyze orbit.decay`, an installed space-weather table supplies a dated series from the effective epoch through the longer of the lifetime integration and station-keeping spans. When the run uses this series, the command prints the table version and includes it as `space_weather` in JSON. With `--input`, the supplied input controls `dated_weather`.
 

@@ -89,6 +89,36 @@ impl ConvexPolygon {
         }
         Self { vertices: out }
     }
+
+    /// 相手の凸多角形の外にある部分を、互いに内部が重ならない凸多角形に分ける。
+    pub fn difference(self, clip: &Self) -> Vec<Self> {
+        if self.area() <= 0.0 {
+            return Vec::new();
+        }
+        if clip.area() <= 0.0 {
+            return vec![self];
+        }
+        let mut inside = self.vertices;
+        let mut pieces = Vec::new();
+        for i in 0..clip.vertices.len() {
+            let a = clip.vertices[i];
+            let b = clip.vertices[(i + 1) % clip.vertices.len()];
+            if a == b {
+                continue;
+            }
+            let outside = Self {
+                vertices: clip_by_edge(&inside, b, a),
+            };
+            if outside.area() > 0.0 {
+                pieces.push(outside);
+            }
+            inside = clip_by_edge(&inside, a, b);
+            if inside.len() < 3 {
+                break;
+            }
+        }
+        pieces
+    }
 }
 
 /// 和集合の面積と図心。

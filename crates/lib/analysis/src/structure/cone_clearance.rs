@@ -387,11 +387,14 @@ fn cone_of(
     if !(half.is_finite() && half > 0.0 && half < FRAC_PI_2) {
         return Err(ConeSkipReason::InvalidHalfAngle);
     }
-    // 自身の箱があれば、軸が箱から出る点（箱の中心から軸の向きの支持量だけ進んだ点）
+    // 自身の箱があれば、中心から軸に沿って最初に通る面までの距離
     let own = boxes.iter().position(|b| b.id == c.id);
     let exit = own.map_or(0.0, |i| {
         let (u, h) = (placed[i].axes(), placed[i].half());
-        (0..3).map(|k| h[k] * unit.dot(u[k]).abs()).sum()
+        u.into_iter()
+            .zip(h)
+            .map(|(axis, half)| half / unit.dot(axis).abs())
+            .fold(f64::INFINITY, f64::min)
     });
     let apex = c.position + unit.scale(exit);
     Cone::new(apex, unit, half, Some(range.value())).ok_or(ConeSkipReason::InvalidAxis)

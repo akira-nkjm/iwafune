@@ -4,12 +4,13 @@
 //! 面の平面に [`SURFACE_TOLERANCE`] 以内で接する箱は接触面を、面の中の凸多角形にする）、面の長方形で切り取って、
 //! 和集合（`sat_astro::math::planar::union_measure`）の面積を面の面積から引く。内部の部品（[`ExternalGeometry::is_internal`]）は
 //! 面も数えず、覆う側にもしない（内部の部品が覆う範囲は、それを含む箱がすでに覆っている）。
+//! 同じ平面で同じ向きの面が重なるときは、部品順が先の箱に共有面積を割り当てる。
 //!
 //! 向きの内訳は、面の外向き法線の **成分が最大の軸**（±X・±Y・±Z）で分ける。軸に平行な箱なら厳密で、回した箱では
 //! 法線を最も近い軸に寄せる分け方（面積は 1 つの向きにだけ入り、合計は変わらない）。成分が並ぶ（45° など）法線は、
 //! 軸の番号が小さいほう（x、y、z の順）に入れる。
 
-use super::super::interference::obb::BoxFace;
+use super::super::interference::obb::{BoxFace, PLANE_EPS};
 use super::geometry::{ExternalGeometry, SURFACE_TOLERANCE};
 use sat_astro::math::planar::{ConvexPolygon, union_measure};
 
@@ -62,7 +63,24 @@ impl ExternalGeometry {
             .iter()
             .enumerate()
             .filter(|(j, _)| *j != owner && !self.is_internal(*j))
-            .filter_map(|(_, other)| {
+            .filter_map(|(j, other)| {
+                // 平面が相手の同じ向きの外面と一致するときは、先の箱の面を残す。
+                let shape = &other.shape;
+                if j > owner {
+                    let distance = (face.center - shape.center).dot(face.normal);
+                    let same_face =
+                        shape
+                            .axes()
+                            .into_iter()
+                            .zip(shape.half())
+                            .any(|(axis, half)| {
+                                axis.cross(face.normal).norm() <= PLANE_EPS
+                                    && (distance - half).abs() <= PLANE_EPS
+                            });
+                    if same_face {
+                        return None;
+                    }
+                }
                 let points = other
                     .shape
                     .plane_section(face.normal, offset, SURFACE_TOLERANCE)?;

@@ -78,7 +78,7 @@ m = C/D-1
 | | `power.orbit_generation` | T | 発電と蝕の履歴 |
 | | `power.energy_balance` | T | 電池の充電状態とエネルギー収支 |
 | | `power.sizing` | S | 必要なパネル面積と電池容量 |
-| | `power.thrust_balance` | T | 噴射中の電池の収支 |
+| | `power.thrust_balance` | T | 噴射中の電池の収支。制限なしの部分噴射はデューティ平均 |
 | [推進](propulsion.md) | `propulsion.dv_budget` | S | Δv バジェット |
 | | `propulsion.launch_window` | S | 遷移の日付とコスト |
 | | `propulsion.maneuvers` | S | マヌーバの結果 |
@@ -90,16 +90,16 @@ m = C/D-1
 | [放射線](radiation.md) | `orbit.total_dose` | S | 部品のトータルドーズ |
 | | `orbit.trapped_dose` | S | 遮蔽の深さに対する捕捉粒子の線量。微分スペクトルが 2 点で積分できない場合は警告 |
 | | `orbit.trapped_flux` | S | 捕捉粒子のフラックスとフルエンス |
-| [構造](structure.md) | `structure.cone_clearance` | S | プルームと視野のクリアランス |
-| | `structure.external_geometry` | S | 外表面と投影面積 |
-| | `structure.interference` | S | 部品の干渉 |
+| [構造](structure.md) | `structure.cone_clearance` | S | 担い手の箱の出口からのプルームと視野のクリアランス |
+| | `structure.external_geometry` | S | 部品の箱の露出表面積と投影面積 |
+| | `structure.interference` | S | 書かれた姿勢と関節角度のサンプルでの部品の干渉 |
 | | `structure.launch_fit` | S | ロケットとディスペンサへの適合 |
 | | `structure.mass_properties` | S | 質量、重心、慣性 |
 | | `structure.modal_estimate` | S | 固有振動数の推定 |
 | | `structure.modal_fem` | S | 有限要素法による固有振動数 |
 | | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕 |
-| [熱](thermal.md) | `thermal.steady` | S | 関節に従う外部入力による定常温度 |
-| | `thermal.transient` | T | 関節に従う外部入力による温度の履歴 |
+| [熱](thermal.md) | `thermal.steady` | S | 関節に従う外部入力と、任意の空洞内の放射交換による定常温度 |
+| | `thermal.transient` | T | 関節に従う外部入力と、任意の空洞内の放射交換による温度の履歴 |
 
 [バジェットと適合](budgets.md)は質量、電力、データの集計と要求の表を扱います。これらは別の入口（`fune budget` と `fune requirement compliance`）で、`fune analyze ls` には出ません。
 

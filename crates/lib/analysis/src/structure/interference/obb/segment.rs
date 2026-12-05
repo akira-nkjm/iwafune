@@ -3,7 +3,7 @@
 //!
 //! 箱の座標系（軸 3 本）で、線分 `p + t (q − p)`（`t ∈ [0, 1]`）が 3 つのスラブ `|x_k| ≤ h_k` の共通部分に入る `t` の区間を求め、
 //! その区間が正の長さを持てば通る。箱の表面をかすめるだけの線分（区間の長さが 0）は通らないものとする。
-//! `shrink` は箱の各半幅から引く長さ [m]: 面や辺に接する視線（隣り合う箱の面に沿う線分）を遮りにしない余裕。
+//! `shrink` は箱の各半幅から引く長さ [m]（各半幅の半分まで）: 面や辺に接する視線（隣り合う箱の面に沿う線分）を遮りにしない余裕。
 
 use super::OrientedBox;
 use sat_astro::math::Vec3;
@@ -20,12 +20,12 @@ pub struct SegmentBox {
 }
 
 impl SegmentBox {
-    /// 箱から作る。各半幅から `shrink`（0 以上）を引く（0 未満にはしない）。
+    /// 箱から作る。各半幅から `shrink`（0 以上）を引く。縮める量は半幅の半分までとする。
     pub fn new(b: &OrientedBox, shrink: f64) -> Self {
         Self {
             center: b.center,
             axes: b.axes(),
-            half: b.half().map(|h| (h - shrink.max(0.0)).max(0.0)),
+            half: b.half().map(|h| h - shrink.max(0.0).min(h * 0.5)),
         }
     }
 

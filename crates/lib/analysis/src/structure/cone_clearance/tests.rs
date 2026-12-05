@@ -104,7 +104,7 @@ fn the_apex_is_where_the_axis_leaves_the_carriers_own_box() {
     );
     close(c.obstructions[0].min_distance.value(), 2.4);
     assert_eq!(c.parts_judged, 1);
-    // 軸が斜めなら支持量は Σ h_i |axis·u_i|: 軸 (1,1,0)/√2・箱 0.2 なら 0.1·(1/√2 + 1/√2) = 0.1·√2 で、頂点は (0.1, 0.1, 0)
+    // 軸 (1,1,0)/√2 は一辺 0.2 の箱の x = 0.1 と y = 0.1 の面を同時に通る
     let mut diagonal = carrier("EPT", ConeKind::Plume);
     diagonal.axis = Some(Vec3::new(1.0, 1.0, 0.0));
     let out = run(&input(vec![cube("EPT", [0.0; 3], 0.2)], vec![diagonal]));
@@ -262,5 +262,24 @@ fn an_acknowledged_obstruction_is_listed_and_does_not_warn() {
             .obstructions
             .iter()
             .all(|o| !o.acknowledged)
+    );
+}
+
+/// 半幅 (1, 3, 1) と軸 (0.6, 0.8, 0) では、x = 1 が y = 3 より先なので頂点は (1, 4/3, 0)。
+#[test]
+fn an_oblique_axis_starts_at_the_first_face_it_crosses() {
+    let mut own = cube("SENSOR", [0.0; 3], 2.0);
+    own.size.y = 6.0;
+    let mut c = carrier("SENSOR", ConeKind::FieldOfView);
+    c.axis = Some(Vec3::new(0.6, 0.8, 0.0));
+    let out = run(&input(vec![own, cube("B", [1.2, 1.6, 0.0], 0.1)], vec![c]));
+    let cone = &out.cones[0];
+    close(cone.apex.x, 1.0);
+    close(cone.apex.y, 4.0 / 3.0);
+    assert_eq!(cone.obstructions[0].part, "B");
+    close(cone.obstructions[0].min_angle.value(), 0.0);
+    close(
+        cone.obstructions[0].min_distance.value(),
+        0.15_f64.hypot(1.55 - 4.0 / 3.0),
     );
 }
