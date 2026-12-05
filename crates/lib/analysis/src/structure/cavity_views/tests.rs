@@ -106,31 +106,34 @@ fn stacked_boards_match_the_closed_form() {
 /// 2 つの基板の間に、両方を覆う板を置くと、その組は 0（`blocked`）。板を除けば正。
 #[test]
 fn a_plate_between_blocks_the_pair() {
-    let boards = |with_plate: bool| {
+    let boards = |thickness: Option<f64>| {
         let mut boxes = vec![
             frame(),
             b("P1", [0.0, 0.0, 0.0], [0.09, 0.096, 0.01]),
             b("P2", [0.0, 0.0, 0.2], [0.09, 0.096, 0.01]),
         ];
-        if with_plate {
-            boxes.push(b("PLATE", [0.0, 0.0, 0.1], [0.5, 0.5, 0.01]));
+        if let Some(thickness) = thickness {
+            boxes.push(b("PLATE", [0.0, 0.0, 0.1], [0.5, 0.5, thickness]));
         }
         cavity_views(&boxes).unwrap()
     };
-    let open = boards(false);
+    let open = boards(None);
     let (i, j) = (
         face_of(&open, "P1", Vec3::Z),
         face_of(&open, "P2", -Vec3::Z),
     );
     assert!(pair_between(&open, i, j).unwrap().exchange > 0.0);
-    let shut = boards(true);
-    let (i, j) = (
-        face_of(&shut, "P1", Vec3::Z),
-        face_of(&shut, "P2", -Vec3::Z),
-    );
-    let pair = pair_between(&shut, i, j).expect("kept as blocked");
-    assert_eq!(pair.exchange, 0.0);
-    assert!(pair.blocked);
+    // 板の厚みが 0.1 mm でも、基板間のすべての線分は板を横切るので交換面積は 0。
+    for thickness in [0.01, 0.0001] {
+        let shut = boards(Some(thickness));
+        let (i, j) = (
+            face_of(&shut, "P1", Vec3::Z),
+            face_of(&shut, "P2", -Vec3::Z),
+        );
+        let pair = pair_between(&shut, i, j).expect("kept as blocked");
+        assert_eq!(pair.exchange, 0.0, "plate thickness {thickness}");
+        assert!(pair.blocked);
+    }
 }
 
 /// 壁や隣の部品に面で接する面の組は除く（伝導で結ぶ）。接している面は壁にも相手にも「見えない」ので、その面の行の和は 1 に満たない。

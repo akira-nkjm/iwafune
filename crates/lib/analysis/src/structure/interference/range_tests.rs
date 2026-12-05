@@ -269,3 +269,40 @@ fn the_grid_step_is_the_mass_properties_step() {
     assert_eq!(out.joint_sweeps[0].samples, 73);
     assert!((out.joint_sweeps[0].angle_step.value() - MAX_STEP).abs() < 1e-12);
 }
+
+/// 中央で一辺 1 m の箱が x・y とも 0.142 m 重なる。体積 0.142² > 2% なので縁接触ではない。
+/// 支点が 20 m ずつ先にあると、±0.001 rad の端では接線方向に約 0.02 m ずれ、体積上限が 2% 未満になる。
+#[test]
+fn the_sweep_bound_excludes_pairs_classified_as_edge_contacts_at_samples() {
+    let mut joint = hinge([-0.001 / DEG, 0.001 / DEG]);
+    joint.pivot = Vec3::new(20.858, 20.858, 0.0);
+    let input = InterferenceInput {
+        boxes: vec![
+            solid("P", [0.858, 0.858, 0.0], [1.0; 3]),
+            solid("O", [0.0; 3], [1.0; 3]),
+        ],
+        joints: vec![joint.clone()],
+        ..scene(Vec::new())
+    };
+    for angle in [-0.001, 0.001] {
+        let mut endpoint = input.clone();
+        endpoint.joints.clear();
+        let b = &mut endpoint.boxes[0];
+        (b.position, b.orientation) = joint.motion(angle).pose(b.position, b.orientation);
+        let result = Interference::run(&endpoint).unwrap();
+        assert_eq!(result.edge_contacts.len(), 1, "angle {angle}");
+    }
+    let result = Interference::run(&input).unwrap();
+    let sweep = &result.joint_sweeps[0];
+    assert_eq!(sweep.samples, 2);
+    let depth = result.overlaps[0].depth.value();
+    assert!((depth - 0.142).abs() < 1e-12);
+    assert!(depth > DEFAULT_TOLERANCE.value() + sweep.miss_margin.value());
+    assert!(result.joint_overlaps.is_empty());
+    let check = result
+        .checks
+        .iter()
+        .find(|c| c.key == "joint_clearance")
+        .unwrap();
+    assert!(check.message.contains("edge contacts"), "{}", check.message);
+}

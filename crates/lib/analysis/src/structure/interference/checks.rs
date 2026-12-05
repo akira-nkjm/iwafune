@@ -66,7 +66,7 @@ fn limit_text(sweeps: &[JointRangeSweep], ranges: &[JointRangeOverlap]) -> Strin
         .filter_map(|r| sweeps.iter().find(|s| s.id == r.joint))
         .map(|s| {
             format!(
-                "joint `{}` is sampled every {}, so interval ends are known to within one step and a contact shallower than the tolerance plus {} may fall between samples",
+                "joint `{}` is sampled every {}, so intervals group consecutive overlap samples. A contact may fall between samples if it is shallower than the tolerance plus {} or the nearest samples are classified as edge contacts",
                 s.id,
                 quantity_text::<Angle>(s.angle_step.value()),
                 quantity_text::<Length>(s.miss_margin.value())
@@ -123,7 +123,7 @@ fn clear_check(scan: &Scan, swept: bool, parts: usize, tolerance: Qty<Length>) -
         )
     };
     if swept {
-        message.push_str("; the joint ranges were swept too and no pair overlaps there either");
+        message.push_str("; no pair was classified as overlapping at the joint sweep samples");
     }
     Check::new("interference", "Part interference", Verdict::Ok, message)
 }
@@ -196,7 +196,7 @@ fn sweep_checks(sweeps: &[JointRangeSweep]) -> Vec<Check> {
                 "Interference over the joint range",
                 Verdict::Ok,
                 format!(
-                    "Joint `{}` swept from {} to {} in {} samples (step {}), {} box pairs compared. Moving boxes are turned with the joint; a contact that exists only between two samples is missed unless it is deeper than the tolerance plus {} (the farthest moved point is {} from the axis)",
+                    "Joint `{}` swept from {} to {} in {} samples (step {}), {} box pairs compared. Moving boxes are turned with the joint; a contact may fall between samples if it is shallower than the tolerance plus {} or the nearest samples are classified as edge contacts (the farthest moved point is {} from the axis)",
                     s.id,
                     quantity_text::<Angle>(s.travel_min.value()),
                     quantity_text::<Angle>(s.travel_max.value()),

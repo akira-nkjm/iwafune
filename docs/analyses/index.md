@@ -90,16 +90,16 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | [Radiation](radiation.md) | `orbit.total_dose` | S | Part total ionising dose |
 | | `orbit.trapped_dose` | S | Trapped dose versus shielding depth, with a warning for unusable two-point spectra |
 | | `orbit.trapped_flux` | S | Trapped particle flux and fluence |
-| [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance |
-| | `structure.external_geometry` | S | Outer surfaces and projected areas |
-| | `structure.interference` | S | Part interference |
+| [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance from the carrier box exit |
+| | `structure.external_geometry` | S | Exposed surface area and projected area of the part boxes |
+| | `structure.interference` | S | Part interference at the written pose and sampled joint angles |
 | | `structure.launch_fit` | S | Launch vehicle and dispenser fit |
 | | `structure.mass_properties` | S | Mass, centre of mass and inertia |
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
 | | `structure.modal_fem` | S | Finite-element natural frequencies |
 | | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant |
-| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat |
-| | `thermal.transient` | T | Temperature history with joint-dependent external heat |
+| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat and optional cavity exchange |
+| | `thermal.transient` | T | Temperature history with joint-dependent external heat and optional cavity exchange |
 
 [Budgets and compliance](budgets.md) covers the mass, power and data rollups and the requirements table. These are separate entry points (`fune budget` and `fune requirement compliance`), and they do not appear in `fune analyze ls`.
 
