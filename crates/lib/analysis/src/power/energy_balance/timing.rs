@@ -153,9 +153,9 @@ pub(super) fn start_samples(t: &[f64], period_s: f64, duration: f64) -> Vec<usiz
     let tol = 1e-9 * period_s.abs().max(1.0);
     let mut starts: Vec<_> = (1..t.len())
         .filter(|&k| t[k] >= from - tol && (!valid || t[k] < from + period_s - tol))
-        .take_while(|&k| t[k] + duration <= end)
+        .take_while(|&k| t[k] + duration <= end + tol)
         .collect();
-    if starts.is_empty() && t0 >= from - tol && t0 + duration <= end {
+    if starts.is_empty() && t0 >= from - tol && t0 + duration <= end + tol {
         starts.push(0);
     }
     starts

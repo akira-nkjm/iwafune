@@ -669,7 +669,7 @@ Continuous and sunlit-only firing use the firing mode's attitude law for generat
 
 ```math
 P(t)=u\,P_\mathrm{on}(t)+(1-u)\,P_\mathrm{base}(t)
-	ag{16}
+\tag{16}
 ```
 
 A duty outside $0<u\le1$ is rejected, and a missing base mode (when needed) is an input error.

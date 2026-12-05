@@ -247,7 +247,7 @@ pub fn required_capacity<'a>(
     dod_limit: f64,
 ) -> Option<f64> {
     let headroom = dod_limit - (1.0 - start_soc);
-    if start_soc < 1.0 - dod_limit {
+    if 1.0 - start_soc > dod_limit {
         return None;
     }
     let (mut x, mut peak, mut drawdown, mut lowest) =
@@ -350,6 +350,12 @@ mod tests {
     fn required_capacity_rejects_initial_dod_above_limit_even_when_charging() {
         // 初期の不足 0.5 C が上限 0.25 C を超えるので、どの容量でも解はない。
         assert_eq!(required_capacity([10.0, -5.0].iter(), 0.5, 0.25), None);
+    }
+
+    #[test]
+    fn required_capacity_allows_initial_dod_equal_to_the_limit() {
+        // 初期の不足 0.7 C が上限 0.7 C ちょうどで、充電だけなら容量 0 で足りる（1.0 − 0.7 の丸めで拒まない）。
+        assert_eq!(required_capacity([10.0, 20.0].iter(), 0.3, 0.7), Some(0.0));
     }
 
     #[test]
