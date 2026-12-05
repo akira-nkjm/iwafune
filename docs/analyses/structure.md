@@ -184,7 +184,7 @@ A_{\mathrm{exposed}}=\sum_f(A_f-A_{\mathrm{covered},f}).
 
 **Directions.** The three body axes are evaluated first, then a product Gauss–Legendre rule on the hemisphere: 12 polar points with the $\sin\theta$ weight and 8 azimuth points in each of 4 quadrants ($12\times32=384$ directions; the quadrant boundaries hold the kinks of a box's projected area). The minimum and maximum are taken over all 387 directions, so the maximum is a lower bound and the minimum an upper bound of the true extremes.
 
-**Exposed area.** It is measured face by face. A box whose eight corners lie within 0.1 mm inside another single box is internal and neither exposes faces nor covers others. On each face of a non-internal box, the cross sections of other boxes crossing its plane and the contact footprints of boxes touching it within 0.1 mm are united and subtracted. Each exposed face is binned by the axis along which its normal is largest, with its sign.
+**Exposed area.** It is measured face by face. A box whose eight corners lie within 0.1 mm inside another single box is internal and neither exposes faces nor covers others. On each face of a non-internal box, the cross sections of other boxes crossing its plane and the contact footprints of boxes touching it within 0.1 mm are united and subtracted. Opposite-facing contact areas are subtracted from both faces. When outward faces overlap in the same plane, the shared area belongs to the box whose part ID sorts first. Each exposed face is binned by the axis along which its normal is largest, with its sign.
 
 ### Outputs
 
@@ -212,7 +212,7 @@ Run `fune -C target-wt/structure-demo analyze structure.external_geometry --json
 | Directions | — | $3+12(4\times8)=387$ |
 | Internal parts | — | 15, for example `BAT` inside `BUS_FRAME` |
 | `EPT` exposed area | (2) | $0.0081+4(0.00009)=0.00846$ m² |
-| Six exposure bins | (2) | $2(0.39113060+0.11142686+0.02501300)=1.05514092$ m², equal to `exposed_area` |
+| Exposure by direction | (2) | $2(0.39113060+0.11142686+0.02501535)=1.05514562$ m², equal to `exposed_area` |
 
 ### Limits
 
@@ -279,7 +279,7 @@ m=2R\sin\frac{h}{4}
 \tag{3a}
 ```
 
-from where it is at the nearest sample (between two adjacent samples it moves $2R\sin(h/2)$). $R$ is the largest distance from the axis of the spheres around the moved boxes (reported as `reach`). An overlap deeper than $\delta+m$ at some angle is therefore also found at a sample, because penetration changes by at most the displacement of the box. A contact that exists only between two samples and is shallower than that can be missed, and the ends of a reported interval are uncertain by one step; the result states $m$ per joint (`miss_margin`) and each range finding repeats it. This is not a completeness claim.
+from where it is at the nearest sample (between two adjacent samples it moves $2R\sin(h/2)$). $R$ is the largest distance from the axis of the spheres around the moved boxes (reported as `reach`). An overlap deeper than $\delta+m$ at some angle still exceeds the penetration tolerance at the nearest sample. If that sample is classified as edge contact, the interference finding can still be missed. The reported intervals group consecutive overlap samples, and the result states $m$ per joint (`miss_margin`) and in each range finding.
 
 ### Outputs
 
@@ -288,7 +288,7 @@ from where it is at the nearest sample (between two adjacent samples it moves $2
 | `parts_judged`, `pairs_judged`, `pairs_in_mount_chain` | 1 | Counts of usable parts, comparisons and mount exclusions |
 | `overlaps` | m, 1 | Penetration, separating direction and acknowledgement (written pose) |
 | `edge_contacts`, `min_clearance` | m | Slivers, and the smallest gap among pairs that do not overlap by more than the tolerance |
-| `joint_overlaps[]` | m, rad | Pairs that overlap at some angle of a joint range: `first`, `second`, `at_written_pose` (the pair also overlaps at the written pose, has its row in `overlaps` and is listed only if the overlap changes over the range), acknowledgement, and per joint `by_joint[]`: `intervals` (`from_angle` to `to_angle`: sample angles, ends uncertain by one step), `worst_depth`, `worst_angle`, `separation_axis`. Worst first. Absent without a joint |
+| `joint_overlaps[]` | m, rad | Pairs that overlap at some angle of a joint range: `first`, `second`, `at_written_pose` (the pair also overlaps at the written pose, has its row in `overlaps` and is listed only if the overlap changes over the range), acknowledgement, and per joint `by_joint[]`: `intervals` (`from_angle` to `to_angle`: consecutive overlap samples), `worst_depth`, `worst_angle`, `separation_axis`. Worst first. Absent without a joint |
 | `joint_sweeps[]` | rad, m | Per swept joint: range, `samples`, `angle_step`, `items_swept` (pairs compared), `reach`, `miss_margin`. Absent without a joint |
 | `skipped`, `repeated`, `checks` | — | Coverage and verdicts |
 
@@ -326,7 +326,7 @@ Run `fune -C target-wt/structure-demo analyze structure.interference --json` (ba
 - Minimum clearance is a separating-axis gap, which can differ from the shortest Euclidean distance.
 - The edge heuristic does not inspect real mating geometry.
 - A child that sticks out of its ancestor's box is not seen, because ancestors are not judged.
-- Joint ranges are sampled (step error (3a) above): a contact between two samples shallower than $\delta+m$ can be missed. Several joints are swept one at a time, not in combination. A `fixed` joint is evaluated at its written angle only, and the headline result (the written pose) does not apply that angle. Stops, cable runs and the timing of a motion are not modelled: an angle in the range is treated as reachable. A configuration does not change the joint, so the demo's `STOWED` (paddle folded flat onto the +X face) is swept over the same range and reports overlaps at angles the folded, latched paddle cannot reach; read those rows as what a drive that were released would do.
+- Joint ranges are sampled (step error (3a) above): a contact between samples can be missed if it is shallower than $\delta+m$ or if the nearby samples are classified as edge contacts. Several joints are swept one at a time, not in combination. A `fixed` joint is evaluated at its written angle only, and the headline result (the written pose) does not apply that angle. Stops, cable runs and the timing of a motion are not modelled: an angle in the range is treated as reachable. A configuration does not change the joint, so the demo's `STOWED` (paddle folded flat onto the +X face) is swept over the same range and reports overlaps at angles the folded, latched paddle cannot reach; read those rows as what a drive that were released would do.
 
 ### Verification and source
 
@@ -361,16 +361,16 @@ A carrier without an axis, with a zero axis, without a half-angle or with one ou
 
 ### Equations
 
-The cone is a circular cone with apex $\mathbf p_0$, cut off by a sphere of radius $R_{\mathrm c}$ about the apex. The apex is offset from the carrier centre by the support distance of the box along the axis. For an axis along a box axis this is where the centre ray leaves the box. For an oblique axis it is the distance to the support plane (perpendicular to the axis through the farthest box corner), which can lie beyond that point. A nozzle or aperture is assumed to be on the box face the axis points through. The carrier's own box and its mount-chain relatives are not judged.
+The cone is a circular cone with apex $\mathbf p_0$, cut off by a sphere of radius $R_{\mathrm c}$ about the apex. The apex is where the forward ray from the carrier centre first crosses a face of its own box. Without a box, the apex is the part origin. The carrier's own box and its mount-chain relatives are excluded.
 
-![Carrier box, support plane, apex, cone with half-angle and range cap, and an obstacle box crossing the cone](../assets/figures/structure-cone.svg)
+![Carrier box, apex on the exit face, cone with half-angle and range cap, and an obstacle box crossing the cone](../assets/figures/structure-cone.svg)
 
-*The apex lies on the support plane of the carrier box. The finite cone is tested against each candidate obstacle box in the body frame.*
+The box face crossed by the axis sets the apex. The analysis tests the finite cone against each candidate obstacle box in the body frame.
 
 $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q=\mathbf x-\mathbf p_0$ the vector to a point $\mathbf x$ of an obstacle box, in m. The carrier box axes and half-lengths are $\hat{\mathbf u}_i,h_i$. A point lies in the finite cone when the second and third conditions hold.
 
 ```math
-\mathbf p_0=\mathbf r_0+\hat{\mathbf a}\sum_i h_i|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|,\qquad
+\mathbf p_0=\mathbf r_0+\hat{\mathbf a}\min_{i:\,|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|>0}\frac{h_i}{|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|},\qquad
 \mathbf q\cdot\hat{\mathbf a}\ge\lVert\mathbf q\rVert\cos\theta,\qquad
 \lVert\mathbf q\rVert\le R_{\mathrm c}.
 \tag{4}
@@ -404,7 +404,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 
 ### Worked example
 
-Run `fune -C target-wt/structure-demo analyze structure.cone_clearance --json` (base placement). The star tracker `STT` (half-angle 10°) has its axis along $-Y$ and its box centre at $y=-0.068$ m. Its 0.09 m side lies along the axis, so the support distance is $0.045$ m. The `SP_MY` box centre is at $y=-0.115$ m with thickness 0.0016 m along $y$. No sun sensor is obstructed at the written pose. Over the joint range of the paddle `SAP_PY`, the cone of the sun sensor `SS_PX` (half-angle 60°) is entered by the paddle and its cell modules at the larger turning angles (the table below is for `STT`). The sun sensor `SS_PY`, which stood on the +Y face next to the hinge, was in the paddle's swept region (it overlapped `SAP_PY` between −15° and −5°) and in its cone at every angle, so the demo has it on the −Z face as `SS_MZ`; `SS_PX` and `SS_MX` sit at $y=-80$ mm, away from the paddle.
+Run `fune -C target-wt/structure-demo analyze structure.cone_clearance --json` (base placement). The star tracker `STT` (half-angle 10°) has its axis along $-Y$ and its box centre at $y=-0.068$ m. Its 0.09 m side lies along the axis, so the distance to the exit face is $0.045$ m. The `SP_MY` box centre is at $y=-0.115$ m with thickness 0.0016 m along $y$. No sun sensor is obstructed at the written pose. Over the joint range of the paddle `SAP_PY`, the cone of the sun sensor `SS_PX` (half-angle 60°) is entered by the paddle and its cell modules at the larger turning angles (the table below is for `STT`). The sun sensor `SS_PY`, which stood on the +Y face next to the hinge, was in the paddle's swept region (it overlapped `SAP_PY` between −15° and −5°) and in its cone at every angle, so the demo has it on the −Z face as `SS_MZ`; `SS_PX` and `SS_MX` sit at $y=-80$ mm, away from the paddle.
 
 | Quantity | Equation | Value |
 |---|---|---|
@@ -417,7 +417,6 @@ Run `fune -C target-wt/structure-demo analyze structure.cone_clearance --json` (
 ### Limits
 
 - Cones approximate the field, beam or plume, and boxes can overstate the obstruction.
-- With an oblique axis the support-offset apex can lie outside the default range.
 - The mount-chain exclusion hides obstruction by the carrier's own mount.
 - Sidelobes, reflections, plume spread beyond the cone and changes between configurations are not modelled.
 - Joint ranges are sampled (step error above): an intrusion between two samples shallower than $m$ can be missed. Several joints are swept one at a time. A `fixed` joint is evaluated at its written angle only, and the headline result does not apply that angle. Stops and the timing of a motion are not modelled: any angle in the range counts as reachable, and a configuration does not change the joint (the demo's folded `STOWED` paddle is swept over its range too).

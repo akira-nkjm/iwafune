@@ -777,6 +777,8 @@ Use --json for the full result
 
 The exit code is 1 if an input is missing, the run fails or a check is a violation. When an input is missing, the command lists each one with the reason and the `fune set` command that fixes it ([tutorial, step 11](first-satellite.md#11-run-an-analysis-and-fix-the-missing-inputs)).
 
+For `fune analyze structure.interference`, the joint sweep reports a geometric step bound. An overlap between samples can still be missed when the nearby samples are classified as edge contacts.
+
 For `fune analyze orbit.decay`, an installed space-weather table supplies a dated series from the effective epoch through the longer of the lifetime integration and station-keeping spans. When the run uses this series, the command prints the table version and includes it as `space_weather` in JSON. With `--input`, the supplied input controls `dated_weather`.
 
 **Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), as the total does without a limit. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
