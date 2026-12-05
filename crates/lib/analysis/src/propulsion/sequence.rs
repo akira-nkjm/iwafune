@@ -111,26 +111,59 @@ impl Options {
 }
 
 /// マヌーバの列を当てる。搭載量が書かれていればそれを使い、省略時は乾燥質量と残る推薬に合うまで反復する。
+/// 数値伝播のマヌーバがあるときは、まず解析の見積もりだけで初期質量を求め、そこから伝播つきの反復を始める
+/// （乾燥質量だけの仮の質量で伝播して、推薬が尽きるのを避ける）。
 pub(super) fn run(input: &PropulsionInput, opts: Options) -> Result<Sequence<'_>, AnalysisError> {
     let dry = input.dry_mass.value();
     ensure_positive("Dry mass", dry)?;
     if let Some(load) = written_total_kg(input) {
-        return forward(input, dry + load, opts.dv_scale);
+        return forward(input, dry + load, opts.dv_scale, true);
     }
+    let propagated = input
+        .maneuvers
+        .iter()
+        .any(|m| m.method == TransferMethod::Propagated);
+    if !propagated {
+        return converge(input, opts, dry, true);
+    }
+    let estimate = converge(input, opts, dry, false)?;
+    converge(input, opts, estimate.initial_mass_kg, true)
+}
+
+/// 初期質量を `start` から、最後に残る質量が乾燥質量と残る推薬に合うまで繰り返して決める。
+fn converge(
+    input: &PropulsionInput,
+    opts: Options,
+    start: f64,
+    propagate: bool,
+) -> Result<Sequence<'_>, AnalysisError> {
+    let dry = input.dry_mass.value();
     let r = opts.residual_fraction;
-    let mut m0 = dry;
+    let mut m0 = start;
+    // 伝播つきの反復の前の点（初期質量, 残りの質量の差）。割線法に使う
+    let mut previous: Option<(f64, f64)> = None;
     for _ in 0..MAX_ITERATIONS {
-        let seq = forward(input, m0, opts.dv_scale)?;
+        let seq = forward(input, m0, opts.dv_scale, propagate)?;
         let end = seq.final_mass_kg;
         let target = (dry + r * m0) / (1.0 + r);
-        if (end - target).abs() <= MASS_TOLERANCE * m0 {
+        let miss = end - target;
+        if miss.abs() <= MASS_TOLERANCE * m0 {
             return Ok(seq);
         }
         if !(end > 0.0 && end.is_finite()) {
             break;
         }
-        m0 *= target / end;
-        if !m0.is_finite() {
+        // 解析の列は質量に比例するので比で直す。伝播では、届かない目標で時間の上限まで噴くと使う推薬が質量によらなくなり、
+        // 比では収束しないので、2 点目からは割線法にする
+        let next = match previous {
+            Some((m_prev, miss_prev)) if propagate && miss != miss_prev => {
+                m0 - miss * (m0 - m_prev) / (miss - miss_prev)
+            }
+            _ => m0 * target / end,
+        };
+        previous = Some((m0, miss));
+        m0 = next;
+        if !(m0.is_finite() && m0 > 0.0) {
             break;
         }
     }
@@ -140,8 +173,13 @@ pub(super) fn run(input: &PropulsionInput, opts: Options) -> Result<Sequence<'_>
     ))
 }
 
-/// 初期質量 `m0` から計画・伝播・質量の計算を順に行う。
-fn forward(input: &PropulsionInput, m0: f64, dv_scale: f64) -> Result<Sequence<'_>, AnalysisError> {
+/// 初期質量 `m0` から計画・伝播・質量の計算を順に行う。`propagate` が偽なら、数値伝播のマヌーバも解析の見積もりのまま当てる。
+fn forward(
+    input: &PropulsionInput,
+    m0: f64,
+    dv_scale: f64,
+    propagate: bool,
+) -> Result<Sequence<'_>, AnalysisError> {
     let mut mass = m0;
     let mut orbit = Orbit::of(&input.initial_orbit)?;
     let mut walker = Walker::new(input);
@@ -149,7 +187,7 @@ fn forward(input: &PropulsionInput, m0: f64, dv_scale: f64) -> Result<Sequence<'
     let mut flights = Vec::with_capacity(input.maneuvers.len());
     for m in &input.maneuvers {
         let thruster = input.thruster_of(m)?;
-        let powered = m.method == TransferMethod::Propagated;
+        let powered = propagate && m.method == TransferMethod::Propagated;
         let mut planned = plan(if powered { walker.orbit_now()? } else { orbit }, m)?;
         let flight = if let (true, Ideal::LowThrust(estimate)) = (powered, &planned.ideal) {
             let f = walker.fly(m, thruster, planned.to, *estimate, mass)?;

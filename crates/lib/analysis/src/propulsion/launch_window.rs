@@ -23,7 +23,7 @@ mod output;
 mod tests;
 
 use super::dated::exceeded_declination_limit;
-use super::input::{DatedTransferInput, PropulsionInput};
+use super::input::{DatedTransferInput, DepartureProvider, PropulsionInput};
 use super::maneuvers::nominal;
 use super::plan::ManeuverNote;
 use super::sequence::Leg;
@@ -201,7 +201,12 @@ fn search(
         notes.push(LaunchWindowNote::AnalyticEphemeris);
         EphemerisSource::Analytic
     };
-    if exceeded_declination_limit(dv.declination_rad, leg.planned.from.inclination_rad).is_some() {
+    // 打上げ機が漸近線まで送る出発では、パーキング軌道面は関係しない（`dated` の判定と同じ）
+    let launcher_departure = written.is_some_and(|t| t.departure_by == DepartureProvider::Launcher);
+    if !launcher_departure
+        && exceeded_declination_limit(dv.declination_rad, leg.planned.from.inclination_rad)
+            .is_some()
+    {
         notes.push(LaunchWindowNote::DeclinationAboveInclination);
     }
     if grid.on_edge((dv_di, dv_aj), axes.departures.len()) {

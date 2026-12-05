@@ -299,7 +299,7 @@ A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune ch
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `dated_transfer_plane` | — | — | The magnitude of the departure declination exceeds $\min(i,\pi-i)$ for parking inclination $i$ (for a moon, use its declination on the transfer date). The required plane change is outside the estimate. |
+| `dated_transfer_plane` | — | — | The magnitude of the departure declination exceeds $\min(i,\pi-i)$ for parking inclination $i$ (for a transfer from a parent body to its moon, use the moon's declination on the transfer date). The required plane change is outside the estimate. |
 | `dated_transfer_timing` | — | — | Earlier maneuvers end after `departure` |
 | `swing_by_turn` | — | — | Needed turn exceeds the maximum at the minimum altitude. For a powered flyby, the shortfall is charged at periapsis. For an unpowered flyby, it is reported and left out of the budget. |
 | `swing_by_unpowered` | — | — | Unpowered flyby with an uncounted burn above $10^{-3}$ m/s |

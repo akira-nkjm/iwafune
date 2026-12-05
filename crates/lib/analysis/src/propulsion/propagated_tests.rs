@@ -1,11 +1,12 @@
 //! 数値伝播（`propagated`）のマヌーバを、低推力の解析式（Edelbaum）の結果と比べる（推力の小さい極限）。
 
-use super::tests::{input, maneuver};
+use super::tests::{input, maneuver, thruster};
 use super::*;
 use crate::orbit::{EclipseSeason, EclipseSeasonInput};
 use crate::spec::Analysis;
 use sat_astro::constants::{G0, MU_EARTH, R_EARTH};
 use sat_astro::force::thrust::ThrustSteering;
+use sat_astro::orbit::{OrbitSpec, Propagator};
 use sat_units::typed::{Fraction, Qty};
 
 /// 電気推進 10 mN・1500 s で 400 → 450 km（乾燥 10 kg、1e-3 m/s²）。
@@ -196,4 +197,35 @@ fn powered_history_starts_at_the_end_of_the_preceding_burn() {
     assert!((flight.start_s - expected_start).abs() < 1e-8);
     let expected_end = expected_start + flight.arc.duration_s;
     assert!((seq.history.segments.last().unwrap().start.value() - expected_end).abs() < 1e-8);
+}
+
+/// 搭載量を書かず、届かない目標で 1 日噴き続けると推薬 10.02 kg を使う（0.0116 N ÷ 100 m/s × 86400 s）。
+/// 乾燥質量 10 kg だけの仮の質量から伝播すると推薬が尽きるので、解析の見積もりの質量から始める。
+#[test]
+fn unreached_target_does_not_run_out_at_the_trial_mass() {
+    let mut i = input(vec![raise(TransferMethod::Propagated, false)]);
+    i.initial_orbit = OrbitSpec::circular(
+        i.initial_orbit.epoch,
+        Qty::from_raw(400e3),
+        Qty::ZERO,
+        Qty::ZERO,
+    );
+    i.initial_orbit.propagator = Propagator::Kepler;
+    i.thrusters.push(thruster("WEAK", 0.0116, 100.0 / G0));
+    let m = &mut i.maneuvers[0];
+    m.thruster = Some("WEAK".to_owned());
+    m.thrust.steering = ThrustSteering::Inertial;
+    m.target = OrbitTarget {
+        inclination: Some(Qty::from_raw(1e-4)),
+        ..OrbitTarget::default()
+    };
+    let result = Maneuvers::run(&i).unwrap();
+    let detail = result.maneuvers[0].propagation.as_ref().unwrap();
+    assert!(!detail.reached);
+    let hand = 0.0116 / 100.0 * 86_400.0;
+    assert!(
+        (detail.propellant.value() - hand).abs() < 1e-3 * hand,
+        "{} vs {hand}",
+        detail.propellant.value()
+    );
 }
