@@ -247,7 +247,8 @@ pub fn required_capacity<'a>(
     dod_limit: f64,
 ) -> Option<f64> {
     let headroom = dod_limit - (1.0 - start_soc);
-    if 1.0 - start_soc > dod_limit {
+    // 0.3 と 1.0 − 0.7 のような丸めの差で、上限ちょうどの初期 DoD を拒まない
+    if 1.0 - start_soc > dod_limit + 1e-12 {
         return None;
     }
     let (mut x, mut peak, mut drawdown, mut lowest) =
