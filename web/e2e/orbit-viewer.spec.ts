@@ -1,0 +1,226 @@
+import { expect, type Page } from "@playwright/test";
+import type { OrbitView } from "../src/api/gen/OrbitView";
+import { test } from "./fixtures";
+
+test.use({ viewport: { width: 1400, height: 900 }, locale: "en-US" });
+
+// 軌道ビューアは、デモの全フェーズの軌道を作ってから描く（デバッグビルドの CLI では時間がかかる）。
+const loaded = { timeout: 90_000 };
+
+const horizontalOverflow = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.documentElement;
+    return Math.max(root.scrollWidth, document.body.scrollWidth) - root.clientWidth;
+  });
+
+test("the orbit viewer lists the phases, switches to the ground track and moves the time", async ({
+  page,
+  gui,
+  project,
+}) => {
+  await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+  await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
+
+  // フェーズの一覧: 描くスイッチと、時刻を動かすフェーズを選ぶボタンがフェーズごとにある。
+  const phases = gui.main.getByRole("list", { name: "Phases" });
+  await expect(phases).toBeVisible(loaded);
+  const toggles = phases.getByRole("switch");
+  await expect(toggles.first()).toBeVisible(loaded);
+  expect(await toggles.count()).toBeGreaterThan(0);
+  expect(await phases.getByRole("button", { name: /^Move the time of / }).count()).toBe(
+    await toggles.count(),
+  );
+
+  // 3D が初めの表示: 場面（canvas）と視点の操作。
+  await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
+  await expect(gui.main.getByTestId("view-cube-controls").getByRole("button")).toHaveCount(2);
+
+  // 地上軌跡に切り替える: 地図と直下点、海岸線を描かない旨の注記。
+  await gui.main.getByRole("radio", { name: "Ground track" }).click();
+  const map = gui.main.getByTestId("ground-track-map");
+  await expect(map).toBeVisible();
+  await expect(gui.main.getByText("Coastlines are not drawn", { exact: false })).toBeVisible();
+  const point = gui.main.getByTestId("sub-satellite-point");
+  await expect(point).toBeVisible();
+
+  // 時刻のスライダーを端まで動かすと、読み出しの経過と直下点の位置が変わる。
+  const slider = gui.main.getByRole("slider", { name: "Time from the start of the phase" });
+  const readout = gui.main.getByTestId("viewer-readout");
+  await expect(readout).toBeVisible();
+  const date = readout.getByTestId("viewer-date");
+  await expect(date).toBeVisible();
+  const originalDate = await date.textContent();
+  const elapsedBefore = (await readout.textContent()) ?? "";
+  const xBefore = await point.getAttribute("cx");
+  await slider.focus();
+  await slider.press("End");
+  await expect(readout).not.toHaveText(elapsedBefore);
+  await expect(date).not.toHaveText(originalDate ?? "");
+  await expect(point).not.toHaveAttribute("cx", xBefore ?? "");
+  await slider.press("Home");
+  await expect(readout).toHaveText(elapsedBefore);
+
+  // 描くフェーズをすべて外すと案内が出て、1 つ戻すと地図に戻る。
+  for (const toggle of await toggles.all()) {
+    if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
+  }
+  await expect(
+    gui.main.getByText("Choose a phase to draw.", { exact: true }).first(),
+  ).toBeVisible();
+  await toggles.first().click();
+  await expect(map).toBeVisible();
+
+  // API から局が見える時刻を選び、地図と読み出しを確かめる。
+  const view = JSON.parse(project.cli("orbit", "view", "--json")) as OrbitView;
+  const contact = view.phases.flatMap((phase) =>
+    (phase.earth_overlay?.visibility ?? []).flatMap((station) =>
+      station.intervals.map((interval) => ({ phase, station, interval })),
+    ),
+  )[0];
+  if (!contact?.phase.path || !contact.phase.name) throw new Error("Demo contact is missing");
+  const station = view.stations.find((s) => s.id === contact.station.station_id);
+  if (!station) throw new Error("Demo station is missing");
+  await phases.getByRole("button", { name: `Move the time of ${contact.phase.name}` }).click();
+  const target = (contact.interval.start_s + contact.interval.end_s) / 2;
+  await slider.fill(String(target));
+  await expect(readout.getByTestId("viewer-visible-stations")).toContainText(station.name);
+  await expect(map.getByTestId("station-visibility").locator("polyline").first()).toBeVisible();
+  const footprint = gui.main.getByRole("switch", { name: "Visibility footprint" });
+  await expect(footprint).not.toBeChecked();
+  await footprint.click();
+  await expect(map.getByTestId("visibility-footprint").first()).toBeVisible();
+  await gui.main.getByRole("switch", { name: "Stations and visibility" }).click();
+  await expect(map.getByTestId("station-visibility")).toHaveCount(0);
+
+  // 3D に戻せる。
+  await gui.main.getByRole("radio", { name: "3D", exact: true }).click();
+  await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible();
+});
+
+// デモは地球まわりの軌道だけなので、太陽–地球の回転座標系が 1 つ出る。切り替えて平面と 3D で描く。
+test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D", async ({
+  page,
+  gui,
+}) => {
+  await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+  await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
+  await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
+
+  await gui.main.getByRole("radio", { name: "Rotating frame", exact: true }).click();
+  const plane = gui.main.getByTestId("rotating-plane");
+  await expect(plane).toBeVisible(loaded);
+  // 描く区間の軌跡・原点・太陽の向き・衛星。軸は x と y。
+  await expect(plane.getByTestId("rotating-path").first()).toBeVisible();
+  await expect(plane.getByTestId("rotating-satellite")).toBeVisible();
+  await expect(plane.getByTestId("rotating-partner")).toHaveText("Sun");
+  await expect(gui.main.getByTestId("rotating-caption")).toContainText("Sun–Earth rotating frame");
+  await expect(gui.main.getByTestId("rotating-caption")).toContainText("−x");
+  // 周期的な軌道は 1 周期だけの注記。
+  await expect(gui.main.getByTestId("rotating-one-period")).toBeVisible();
+  // 月の軌道も収める窓にできる。
+  await gui.main.getByRole("radio", { name: "Include the orbit of the companion" }).click();
+  await expect(plane.getByTestId("rotating-ring")).toBeVisible();
+
+  // 同じ座標系を 3D で。
+  await gui.main.getByRole("radio", { name: "3D", exact: true }).last().click();
+  await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
+  await expect(plane).toHaveCount(0);
+
+  // 3D・地上軌跡に戻せる。
+  await gui.main.getByRole("radio", { name: "Ground track" }).click();
+  await expect(gui.main.getByTestId("ground-track-map")).toBeVisible();
+});
+
+// 日付つきの惑星間遷移（地球 → 火星）のフェーズを足すと、太陽が中心のフレームができる。切り替えて黄道面と 3D で描く。
+test("the orbit viewer draws a dated interplanetary transfer in the heliocentric view", async ({
+  page,
+  gui,
+  project,
+}) => {
+  project.cli(
+    "maneuver",
+    "add",
+    "MV_MARS",
+    "--category",
+    "insertion",
+    "--method",
+    "impulsive",
+    "--body",
+    "mars",
+    "--perigee-altitude",
+    "300 km",
+    "--depart",
+    "2028-12-10T00:00:00Z",
+    "--arrive",
+    "2029-09-25T00:00:00Z",
+  );
+  project.cli("phase", "add", "CRUISE", "--order", "5");
+  project.cli("phase", "set-field", "CRUISE", "orbit.maneuver", "MV_MARS");
+  project.cli("phase", "set-field", "CRUISE", "orbit.source", "transfer");
+
+  await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+  await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
+  await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
+
+  // 地球のフレームでは、遷移のフェーズは「太陽の表示にある」と挙げるだけ（描くスイッチは無い）。
+  await expect(gui.main.getByTestId("phase-elsewhere")).toHaveCount(1);
+  await gui.main.getByRole("radio", { name: "Sun", exact: true }).click();
+
+  // 黄道面: 太陽・惑星の名前と輪・遷移の軌跡・出発と到着の印・宇宙機。
+  const plane = gui.main.getByTestId("helio-plane");
+  await expect(plane).toBeVisible(loaded);
+  await expect(plane.getByText("Sun", { exact: true })).toBeVisible();
+  await expect(plane.getByText("Earth", { exact: true })).toBeVisible();
+  await expect(plane.getByText("Mars", { exact: true })).toBeVisible();
+  await expect(plane.getByTestId("helio-path")).toHaveCount(1);
+  await expect(plane.getByTestId("helio-ring").first()).toBeVisible();
+  await expect(plane.getByTestId("helio-mark")).toHaveCount(2);
+  await expect(plane.getByText("MV_MARS: departure from Earth")).toBeVisible();
+  await expect(plane.getByText("MV_MARS: arrival at Mars")).toBeVisible();
+  await expect(plane.getByTestId("helio-satellite")).toBeVisible();
+  // 地球まわりのフェーズは地球の表示にある旨。遷移のフェーズにはマヌーバの一覧。
+  await expect(gui.main.getByTestId("phase-elsewhere").first()).toContainText("Earth");
+  await expect(gui.main.getByTestId("phase-maneuvers")).toContainText("MV_MARS");
+
+  // 時刻を動かすと宇宙機が動く。
+  const slider = gui.main.getByRole("slider", { name: "Time from the start of the phase" });
+  const before = await plane.getByTestId("helio-satellite").getAttribute("cx");
+  await slider.focus();
+  await slider.press("End");
+  await expect(plane.getByTestId("helio-satellite")).not.toHaveAttribute("cx", before ?? "");
+
+  // 同じ図を 3D で。
+  await gui.main.getByRole("radio", { name: "3D", exact: true }).click();
+  await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
+  await expect(plane).toHaveCount(0);
+  // 軌跡が届く範囲の惑星を全部出すので（内側の惑星も入る）、名前ごとに確かめる。
+  for (const body of ["Sun", "Earth", "Mars"]) {
+    await expect(gui.main.getByTestId("helio-bodies")).toContainText(body);
+  }
+
+  // 地球のフレームに戻せる。
+  await gui.main.getByRole("radio", { name: "Earth", exact: true }).click();
+  await expect(gui.main.getByRole("radio", { name: "Ground track" })).toBeVisible();
+});
+
+for (const width of [1400, 900]) {
+  test(`the orbit viewer fits the document width at ${width} px`, async ({ page, gui }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+    await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
+    await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
+    await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    await gui.main.getByRole("radio", { name: "Ground track" }).click();
+    await expect(gui.main.getByTestId("ground-track-map")).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    await gui.main.getByRole("radio", { name: "Rotating frame", exact: true }).click();
+    await expect(gui.main.getByTestId("rotating-plane")).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  });
+}
