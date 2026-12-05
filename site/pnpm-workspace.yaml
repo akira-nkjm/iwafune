@@ -1,7 +1,0 @@
-allowBuilds:
-  esbuild: true
-  sharp: true
-
-# 数式の描画は 1 つの版にそろえる（rehype-katex が古い系列を引くため）
-overrides:
-  katex: 0.19.1
