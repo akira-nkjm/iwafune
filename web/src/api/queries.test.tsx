@@ -124,3 +124,28 @@ it("軌道ビューアの表示は GET /orbit/view で取り、キーは解析�
     vi.unstubAllGlobals();
   }
 });
+
+function TopicError() {
+  const topic = useConditionAnalyses("orbit");
+  return <span>{topic.error?.message ?? "none"}</span>;
+}
+
+it("話題の解析の一覧を読めなかったときは、空の一覧と区別できるようにエラーを返す", () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
+  client
+    .getQueryCache()
+    .build(client, { queryKey: keys.analyses })
+    .setState({
+      status: "error",
+      error: new Error("analyses unavailable"),
+      data: undefined,
+      fetchStatus: "idle",
+    });
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <TopicError />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain("analyses unavailable");
+  client.clear();
+});

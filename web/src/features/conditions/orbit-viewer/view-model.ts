@@ -85,6 +85,39 @@ export function viewableIndices(view: OrbitView, frame: OrbitViewFrame): number[
   });
 }
 
+/** どのフレームの `phases` にも入らない区間（サンプルを取れなかった区間）の添字。不足入力と失敗の理由を見せるために一覧へ出す */
+export function unframedIndices(view: OrbitView, frames: readonly OrbitViewFrame[]): number[] {
+  const framed = new Set(frames.flatMap((f) => f.phases));
+  return view.phases.map((_, i) => i).filter((i) => !framed.has(i));
+}
+
+/**
+ * 再取得で区間の並びが変わったときの、描く区間（`enabled`）と時刻を動かす区間（`selected`）の引き継ぎ。
+ * 区間の ID で新しい添字に対応づけ、なくなった・描けなくなった区間は外し、新しく描ける区間は描く側に加える。
+ * `viewable` は新しい並びで今のフレームの描ける区間。
+ */
+export function reconcilePhases(
+  prev: readonly OrbitViewPhase[],
+  next: readonly OrbitViewPhase[],
+  enabled: readonly number[],
+  selected: number | null,
+  viewable: readonly number[],
+): { enabled: number[]; selected: number | null } {
+  const moved = (i: number): number | undefined => {
+    const id = prev[i]?.id;
+    const j = next.findIndex((p) => p.id === id);
+    return id === undefined || j < 0 ? undefined : j;
+  };
+  const known = new Set(prev.map((p) => p.id));
+  const kept = enabled
+    .map(moved)
+    .filter((j): j is number => j !== undefined && viewable.includes(j));
+  const fresh = viewable.filter((j) => !known.has(next[j]?.id ?? ""));
+  const out = [...new Set([...kept, ...fresh])].sort((a, b) => a - b);
+  const pick = selected === null ? undefined : moved(selected);
+  return { enabled: out, selected: pick !== undefined && out.includes(pick) ? pick : null };
+}
+
 /** 区間の切り替え。`enabled` に入れる・外す（描けない区間は入れない） */
 export function togglePhase(
   enabled: readonly number[],

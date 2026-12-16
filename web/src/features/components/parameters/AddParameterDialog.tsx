@@ -15,7 +15,7 @@ import { useDimensionLabel } from "@/quantity/use-dimension-label";
 import { AttributePicker } from "./AttributePicker";
 import { type NewAttribute, NewAttributeFields } from "./NewAttributeFields";
 import { type Provenance, ProvenanceFields } from "./ProvenanceFields";
-import { attrAddCommand } from "./param-ops";
+import { attrAddCommand, createdAttributeId } from "./param-ops";
 
 type Mode = "standard" | "new";
 const EMPTY: NewAttribute = { id: "", label: "", dimension: "", units: [], byState: false };
@@ -62,7 +62,7 @@ export function AddParameterDialog({
   // 定義するときだけ）は、その定義を書き込まずに当てた部品（POST /parts/{id}）の paths
   const draft = useDraftPart(part.id, open && create ? [create] : null);
   const path = create
-    ? draft.part && findParamPath(draft.part, fresh.id, cell)
+    ? draft.part && findParamPath(draft.part, createdAttributeId(create) ?? fresh.id, cell)
     : mode === "standard" && def
       ? findParamPath(part, picked, cell)
       : null;

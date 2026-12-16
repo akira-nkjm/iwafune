@@ -60,3 +60,36 @@ it("ラベルは平行な線・カード・先に置いたラベルと重なら�
     boxes.push(r);
   }
 });
+
+const width = (text: string) => Math.max(28, text.length * 8 + 8);
+
+it("縦線の左側の候補は、ラベルの半幅も左へ寄せて線をまたがない", () => {
+  const routes = new Map([
+    [
+      "SPW",
+      [
+        { x: 200, y: -100 },
+        { x: 200, y: 100 },
+      ],
+    ],
+  ]);
+  // 線の右側はカードでふさがれている
+  const cards = [{ x: 200, y: -120, width: 300, height: 240 }];
+  const at = placeLabels(routes, new Map([["SPW", "SpaceWire"]]), cards).get("SPW");
+  if (!at) throw new Error("label not placed");
+  expect(at.x + width("SpaceWire") / 2).toBeLessThanOrEqual(200);
+});
+
+it("どこに置いてもカードと重なるラベルは置かない（重ねて読めなくしない）", () => {
+  const routes = new Map([
+    [
+      "CAN",
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+    ],
+  ]);
+  const cards = [{ x: -200, y: -200, width: 600, height: 400 }];
+  expect(placeLabels(routes, new Map([["CAN", "CAN"]]), cards).has("CAN")).toBe(false);
+});

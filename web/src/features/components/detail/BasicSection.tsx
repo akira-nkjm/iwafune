@@ -9,6 +9,7 @@ import { NativeSelect } from "@/kit/forms/NativeSelect";
 import { SystemDot } from "@/kit/SystemDot";
 import { fieldPath, parentOptions, systemTitle } from "@/lib/design";
 import { useFieldError } from "@/lib/field-errors";
+import { catalogChoices } from "./catalog-choices";
 
 /** 検証で弾かれた理由（その欄のパスに付いたもの）を欄の下に出す */
 function FieldError({ path }: { path: string | null }) {
@@ -35,8 +36,7 @@ export function BasicSection({ design, part }: { design: DesignView; part: PartR
     if (value) setText.mutate({ path: p, value, summary });
     else unsetText.mutate({ path: p, summary });
   };
-  const candidates =
-    part.candidates.length > 0 ? part.candidates : part.catalog ? [part.catalog] : [];
+  const { candidates, selectable } = catalogChoices(part);
   // 一覧の書き方は `fune set <部品>.candidates "a, b"` と同じカンマ区切り（読むのは service の edit::list_from_text）
   const candidateText = part.candidates.join(", ");
   return (
@@ -50,11 +50,12 @@ export function BasicSection({ design, part }: { design: DesignView; part: PartR
         </span>
       </PropertyRow>
       <PropertyRow label={t.catalog}>
-        {candidates.length > 1 ? (
+        {selectable ? (
           <NativeSelect
             size="sm"
             aria-label={t.candidate}
             value={part.catalog ?? ""}
+            placeholder={part.catalog ? undefined : t.kindOnly}
             onChange={(e) =>
               save("catalog", e.target.value, t.candidateSummary(part.id, e.target.value))
             }
