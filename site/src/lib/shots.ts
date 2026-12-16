@@ -17,17 +17,50 @@ export interface ShotMarker {
 const MARKER =
   /^\s*screenshot:\s*(\/\S*)(?:\s+as\s+([a-z0-9]+(?:-[a-z0-9]+)*))?\s+(?:—|–|--|-)\s+([\s\S]+?)\s*$/;
 
+/** GUI の origin の中のルートか（`//host/…` や `/\host/…` は別の origin になり、撮影用のトークンが外へ出る）。 */
+function isSameOriginRoute(route: string): boolean {
+  const origin = "http://gui.invalid";
+  try {
+    return new URL(route, origin).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 /** HTML コメントの中身（`<!--` と `-->` の間）から目印を読む。目印でなければ null。 */
 export function parseMarker(comment: string): ShotMarker | null {
   const m = MARKER.exec(comment);
-  if (!m?.[1] || !m[3]) return null;
+  if (!m?.[1] || !m[3] || !isSameOriginRoute(m[1])) return null;
   const description = m[3].replace(/\s+/g, " ");
   return m[2] ? { route: m[1], name: m[2], description } : { route: m[1], description };
 }
 
+/**
+ * フェンス付きコードブロックの中の行を除く。閉じるフェンスは、開始と同じ文字で、開始以上の長さ
+ * （4 つで開けたら 3 つの行では閉じない。CommonMark の規則）。
+ */
+function stripCodeFences(markdown: string): string {
+  const kept: string[] = [];
+  let open: { char: string; length: number } | null = null;
+  for (const line of markdown.split(/\r?\n/)) {
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const run = fence?.[1] ?? "";
+    const char = run.charAt(0);
+    if (open) {
+      if (fence && char === open.char && run.length >= open.length && fence[2]?.trim() === "")
+        open = null;
+    } else if (fence && !(char === "`" && fence[2]?.includes("`"))) {
+      open = { char, length: run.length };
+    } else {
+      kept.push(line);
+    }
+  }
+  return kept.join("\n");
+}
+
 /** Markdown の本文にある目印を全部読む（コードブロックと、行内のコード（バッククォート）の中は読まない）。 */
 export function findMarkers(markdown: string): ShotMarker[] {
-  const withoutFences = markdown.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").replace(/`[^`\n]*`/g, "");
+  const withoutFences = stripCodeFences(markdown).replace(/`[^`\n]*`/g, "");
   const out: ShotMarker[] = [];
   for (const m of withoutFences.matchAll(/<!--([\s\S]*?)-->/g)) {
     const marker = parseMarker(m[1] ?? "");

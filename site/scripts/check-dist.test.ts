@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { extractCssRefs, extractRefs, failedFormulas } from "./check-dist.ts";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { BASE, SITE_ORIGIN } from "../src/lib/site.ts";
+import { checkDist, extractCssRefs, extractRefs, failedFormulas } from "./check-dist.ts";
 
 describe("extractRefs", () => {
   it("リンクと資源を分けて集める", () => {
@@ -32,5 +36,65 @@ describe("failedFormulas", () => {
         '<span class="katex-error" title="e">a</span><span class="katex-error">b</span>',
       ),
     ).toBe(2);
+  });
+});
+
+describe("checkDist", () => {
+  let work: string;
+  let dist: string;
+
+  beforeEach(() => {
+    work = fs.mkdtempSync(path.join(import.meta.dirname, "../.dist fixture-"));
+    dist = path.join(work, "dist");
+    fs.mkdirSync(path.join(dist, "pagefind"), { recursive: true });
+    fs.mkdirSync(path.join(dist, "assets"));
+    fs.writeFileSync(path.join(dist, "pagefind/pagefind-entry.json"), "{}");
+    fs.writeFileSync(path.join(dist, "font.woff2"), "");
+    fs.writeFileSync(path.join(work, "outside.woff2"), "");
+  });
+
+  afterEach(() => fs.rmSync(work, { recursive: true, force: true }));
+
+  it("style 要素と style 属性の外部資源を検出する", () => {
+    fs.writeFileSync(
+      path.join(dist, "index.html"),
+      '<style>@import "https://example.test/a.css";</style>' +
+        '<div style="background:url(https://example.test/b.png)"></div>',
+    );
+    const { problems } = checkDist(dist);
+    expect(problems).toHaveLength(2);
+    expect(problems.join("\n")).toContain("https://example.test/a.css");
+    expect(problems.join("\n")).toContain("https://example.test/b.png");
+  });
+
+  function checkCss(url: string): string[] {
+    fs.writeFileSync(path.join(dist, "assets", "theme.css"), `a{background:url(${url})}`);
+    return checkDist(dist).problems;
+  }
+
+  it("CSS の同一オリジンの URL を許可する", () => {
+    expect(checkCss(`${SITE_ORIGIN}${BASE}/font.woff2`)).toEqual([]);
+  });
+
+  it("CSS の BASE 外の絶対パスを拒む", () => {
+    expect(checkCss("/outside/font.woff2")).toHaveLength(1);
+  });
+
+  it("CSS の dist 外に出る相対パスを拒む", () => {
+    expect(checkCss("../../outside.woff2")).toHaveLength(1);
+  });
+
+  it("空白を含むスクリプトパスでも検査を実行する", () => {
+    const original = path.join(import.meta.dirname, "check-dist.ts");
+    const script = path.join(import.meta.dirname, `.${path.basename(work)} check-dist.ts`);
+    fs.copyFileSync(original, script);
+    try {
+      fs.writeFileSync(path.join(dist, "index.html"), '<img src="/iwafune/missing.png">');
+      const result = spawnSync(process.execPath, [script, dist], { encoding: "utf-8" });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("missing target");
+    } finally {
+      fs.rmSync(script);
+    }
   });
 });

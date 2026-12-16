@@ -17,6 +17,16 @@ export function githubSourceUrl(repoRel: string, hash = "", isDir = false): stri
   return `${REPO_URL}/${isDir ? "tree" : "blob"}/${SOURCE_BRANCH}/${repoRel}${hash}`;
 }
 
+/**
+ * docs/ の中のファイルの、リポジトリのルートからの相対パス。docs/ のディレクトリ名（実際は別名でもよい）に依らず
+ * `docs/…` として返す。docs/ の外のファイルは、docs/ の親からの相対パス。
+ */
+export function docFileRel(docs: string, file: string): string {
+  const inDocs = path.relative(docs, file).split(path.sep).join("/");
+  if (inDocs !== ".." && !inDocs.startsWith("../")) return `docs/${inDocs}`;
+  return path.relative(path.dirname(docs), file).split(path.sep).join("/");
+}
+
 /** 書き換えの前提（どこのファイルを、どの base で書き換えるか）。 */
 export interface LinkContext {
   /** 書いてあるファイルの、リポジトリのルートからの相対パス（`docs/guide/x.md`）。 */

@@ -12,6 +12,9 @@ const SKIP = new Set(["tokens.css", "tokens.test.ts", "no-hardcoded-colors.test.
 const EXT = /\.(css|astro|ts|svg)$/;
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\bcolor-mix\(/;
 
+// 見出しへのリンクの該当箇所だけを除く（同じ行にある色まで見逃さない）。
+const LINK_TARGET = /href=(["'])#[^"']*\1|"#[a-z-]+"|#_top\b/g;
+
 function files(p: string): string[] {
   const full = path.join(root, p);
   if (!fs.existsSync(full)) return [];
@@ -29,9 +32,8 @@ describe("色の正本", () => {
       const text = fs.readFileSync(path.join(root, f), "utf-8");
       text.split("\n").forEach((line, i) => {
         // `#top` のような見出しへのリンクは色ではない。色の 16 進は英数字だけで始まる 3〜8 桁。
-        const m = COLOR.exec(line);
-        if (m && !/href=|"#[a-z-]+"|#_top|#\d/.test(line))
-          bad.push(`${f}:${i + 1}: ${line.trim()}`);
+        const m = COLOR.exec(line.replace(LINK_TARGET, ""));
+        if (m) bad.push(`${f}:${i + 1}: ${line.trim()}`);
       });
     }
     expect(bad).toEqual([]);
