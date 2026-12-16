@@ -197,10 +197,11 @@ impl SolarArray {
             })
     }
 
-    /// 関節の入力の検査（軸・向ける方向・範囲・一定の角度、動かすパネルが入力にあること、関節の ID とパネルが重ならないこと）。
+    /// 関節の入力の検査（軸・向ける方向・範囲・一定の角度、動かすパネルが入力にあること、関節の ID・パネル・箱が重ならないこと）。
     pub(super) fn validate_joints(&self) -> Result<(), AnalysisError> {
         let mut ids = BTreeSet::new();
         let mut moved = BTreeSet::new();
+        let mut moved_boxes = BTreeSet::new();
         for j in &self.joints {
             j.law.validate(j.axis, j.range, "Solar", &j.id)?;
             if !ids.insert(j.id.as_str()) {
@@ -208,6 +209,13 @@ impl SolarArray {
                     "Solar joint ID {} is duplicated",
                     j.id
                 )));
+            }
+            for id in j.motion.iter().flat_map(|motion| &motion.boxes) {
+                if !moved_boxes.insert(id.as_str()) {
+                    return Err(AnalysisError::InvalidInput(format!(
+                        "Solar joint motion lists shadow box {id} more than once"
+                    )));
+                }
             }
             for id in &j.panels {
                 if !self.panels.iter().any(|p| p.id == *id) {

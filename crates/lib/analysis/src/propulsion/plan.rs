@@ -169,6 +169,12 @@ impl Planned {
 
 /// 軌道 `from` からマヌーバ `m` を行う計画。
 pub(super) fn plan(from: Orbit, m: &ManeuverInput) -> Result<Planned, AnalysisError> {
+    if m.target.inclination.is_some_and(|i| !i.value().is_finite()) {
+        return Err(AnalysisError::InvalidInput(format!(
+            "Maneuver {}: Target inclination must be finite",
+            m.id
+        )));
+    }
     if let Some(dv) = m.delta_v {
         return written(from, dv.value(), m);
     }
@@ -368,7 +374,7 @@ pub(super) fn capture_apsides(
         }
     };
     // 地表の中心より下の高度が、遠地点との平均で正の長半径になるのを防ぐ（`Apsides::new` が小さい方を近点にする）
-    if !(rp.is_finite() && ra.is_finite() && rp > 0.0) {
+    if !(rp.is_finite() && ra.is_finite() && rp > 0.0 && ra > 0.0) {
         return Err(AnalysisError::InvalidInput(format!(
             "Maneuver {}: The target orbit radii must be positive finite values (periapsis {rp} m, apoapsis {ra} m from the body's centre)",
             m.id

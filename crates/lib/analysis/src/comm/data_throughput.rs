@@ -22,6 +22,7 @@ use sat_astro::time::Epoch;
 use sat_astro::timeline::OrbitSampling;
 use sat_units::typed::{Angle, DataRate, Decibel, Fraction, Information, Length, Qty, Time};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// パスのうちデータ送信に使える時間の割合の既定値（パスの全部を使う）。
 pub const DEFAULT_USABLE_PASS_FRACTION: Fraction = Fraction::new(1.0);
@@ -188,7 +189,7 @@ pub struct DataThroughputOutput {
     pub link_closure: DataThroughputLinkClosure,
     /// 局ごとの回線が閉じる仰角（帯域の設定が無くて数えない局も `no_band_settings` で載せる）
     pub station_closures: Vec<DataThroughputStationClosure>,
-    /// 使った回線余裕の要求値（`station_links` で回線を評価したとき、つまり `link_closure` が `not_evaluated` でないときだけ）
+    /// 使った回線余裕の要求値（`station_links` で回線を評価したとき、少なくとも 1 局の RF 設定を使ったとき）
     pub required_margin_db: Option<Decibel>,
     /// 使った「パスのうち送信に使える割合」（入力が無ければ既定値）
     pub usable_pass_fraction: Fraction,
@@ -253,7 +254,20 @@ fn validate(input: &DataThroughputInput) -> Result<(), AnalysisError> {
     )?;
     ensure_non_negative("Generated data per day", input.generated_per_day.value())?;
     ensure_non_negative("Initial backlog", input.initial_backlog().value())?;
+    let mut linked = BTreeSet::new();
     for s in &input.station_links {
+        if !input.stations.iter().any(|station| station.id == s.station) {
+            return Err(AnalysisError::InvalidInput(format!(
+                "Downlink RF settings reference unknown station {}",
+                s.station
+            )));
+        }
+        if !linked.insert(s.station.as_str()) {
+            return Err(AnalysisError::InvalidInput(format!(
+                "Downlink RF settings for station {} are duplicated",
+                s.station
+            )));
+        }
         s.link.rf.validate("downlink")?;
     }
     Ok(())
@@ -354,8 +368,7 @@ fn build_output(
     Ok(DataThroughputOutput {
         link_closure: closure,
         station_closures,
-        required_margin_db: (closure != DataThroughputLinkClosure::NotEvaluated)
-            .then(|| input.required_margin_db()),
+        required_margin_db: (!input.station_links.is_empty()).then(|| input.required_margin_db()),
         usable_pass_fraction: input.usable_pass_fraction(),
         passes,
         days: sim.days,

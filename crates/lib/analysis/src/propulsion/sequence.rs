@@ -124,7 +124,7 @@ pub(super) fn run(input: &PropulsionInput, opts: Options) -> Result<Sequence<'_>
         .iter()
         .any(|m| m.method == TransferMethod::Propagated);
     if !propagated {
-        // 数値伝播が無ければ見積もりの列がそのまま答え（比で直す反復だけを使う）
+        // 数値伝播が無ければ見積もりの列がそのまま答え
         return converge(input, opts, dry, false);
     }
     let estimate = converge(input, opts, dry, false)?;
@@ -141,9 +141,9 @@ fn converge(
     let dry = input.dry_mass.value();
     let r = opts.residual_fraction;
     let mut m0 = start;
-    // 伝播つきの反復の前の点（初期質量, 残りの質量の差）。割線法に使う
+    // 反復の前の点（初期質量, 残りの質量の差）。割線法に使う
     let mut previous: Option<(f64, f64)> = None;
-    for _ in 0..MAX_ITERATIONS {
+    for iteration in 0..=MAX_ITERATIONS {
         let seq = forward(input, m0, opts.dv_scale, propagate)?;
         let end = seq.final_mass_kg;
         let target = (dry + r * m0) / (1.0 + r);
@@ -151,13 +151,15 @@ fn converge(
         if miss.abs() <= MASS_TOLERANCE * m0 {
             return Ok(seq);
         }
-        if !(end > 0.0 && end.is_finite()) {
+        if iteration == MAX_ITERATIONS || !(end > 0.0 && end.is_finite()) {
             break;
         }
         // 解析の列は質量に比例するので比で直す。伝播では、届かない目標で時間の上限まで噴くと使う推薬が質量によらなくなり、
-        // 比では収束しないので、2 点目からは割線法にする
+        // 比では収束しないので、2 点目からは割線法にする。
+        // 解析の列でも比の反復で収束しないときは、最後に割線法を 1 回試す。
+        let try_secant = propagate || iteration + 1 == MAX_ITERATIONS;
         let next = match previous {
-            Some((m_prev, miss_prev)) if propagate && miss != miss_prev => {
+            Some((m_prev, miss_prev)) if try_secant && miss != miss_prev => {
                 m0 - miss * (m0 - m_prev) / (miss - miss_prev)
             }
             _ => m0 * target / end,

@@ -73,7 +73,7 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 \tag{2}
 ```
 
-Each `propagated` maneuver starts at the current orbit, time and mass of the sequence. The Edelbaum estimate sets the time limit for the integration. The integrated delta-v and duration are used for that maneuver, and the ending orbit provides any omitted target elements for the next maneuver, even if the target was missed. With an unwritten propellant load, each initial-mass iteration recomputes the sequence. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant from the nominal integration.
+Each `propagated` maneuver starts at the current orbit, time and mass of the sequence. The Edelbaum estimate sets the time limit for the integration. The integrated delta-v and duration are used for that maneuver, and the ending orbit provides any omitted target elements for the next maneuver, even if the target was missed. With an unwritten propellant load, each initial-mass iteration recomputes the sequence. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant from the nominal integration. When the analytic mass iteration exhausts its ratio updates, it tries a secant update.
 
 ## propulsion.dv_budget — Delta-v budget
 
@@ -122,7 +122,7 @@ v_\mathrm{e,eff}=\frac{\sum_i F_i}{\sum_i F_i/v_{\mathrm e,i}} .
 
 $H_\mathrm{day}$ is the momentum to dump per day (N·m·s). $m_\mathrm{day}$ is the propellant (kg) used in a day by the thrusters firing together, found as in [AOCS unload time](aocs.md#aocsunload_time--momentum-unloading-time). $m_\mathrm{sc}$ is the spacecraft mass in the AOCS input, and the sum runs over the firing thrusters.
 
-**Totals.** Rows are the maneuvers grouped by category (insertion, station keeping, unloading, deorbit, other), each with its share of the total. A leg with no duration is listed but not counted. A leg with an infeasible sampled direction is excluded and raises a warning. The budget includes the estimated ΔV for a daily dump that exceeds one day of firing. The firing-time violation appears in `aocs.rw_unloading`.
+**Totals.** Rows are the maneuvers grouped by category (insertion, station keeping, unloading, deorbit, other), each with its share of the total. A leg with no duration is listed but not counted. A leg with an infeasible sampled direction is excluded and raises a warning. The budget includes the estimated ΔV for a daily dump that exceeds one day of firing. The firing-time violation appears in `aocs.rw_unloading`. If the daily propellant mass reaches or exceeds the spacecraft mass, that leg is omitted and `unloading_delta_v` warns that the conversion is unavailable.
 
 ```math
 \Delta v_\mathrm{total}=\sum_i\Delta v_i+\sum_j u_j\frac{T_j}{T_\mathrm{day}},\qquad
@@ -244,7 +244,7 @@ The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. The
 \tag{7}
 ```
 
-**Propagated.** State and delta-v are integrated with the first orbit's force model from the estimate (6). `steering` is `tangential` (along the velocity, yawed out of the plane when the inclination changes) or `inertial`. `duty` $d$ caps the fired time at $d$ times the allowed time, and `sunlit_only` fires only when sunlit. It stops when one observable crosses its target (the mean semi-major axis if $|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$, else the osculating inclination), or at a time cap (`propagation_not_reached`).
+**Propagated.** State and delta-v are integrated with the first orbit's force model from the estimate (6). `steering` is `tangential` (along the velocity, yawed out of the plane when the inclination changes) or `inertial`. `duty` $d$ caps the fired time at $d$ times the allowed time, and `sunlit_only` fires only when sunlit. It stops when one observable crosses its target (the mean semi-major axis if $|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$, else the osculating inclination), or at a time cap (`propagation_not_reached`). The Edelbaum estimate treats the endpoints as circular orbits with the given semi-major axes. The propagation stopping target uses only semi-major axis or inclination. If the time cap would require more than 2,000,000 control steps, the analysis rejects the input.
 
 **Transfers and flybys.** If `target.body` differs from the central body, the orbits are circular and coplanar (Hohmann about the Sun between siblings, about the parent between parent and child), the inclination change is ignored (`plane_change_ignored`) and `impulsive` and `finite_burn` apply (an undated `low_thrust` between sibling bodies is the spiral estimate (6a); `propagated`, a dated `low_thrust` and a low-thrust parent-child pair are errors). With `transfer`, each arc is Lambert's problem between the departure body on `departure` and the target body on `arrival` (DE440 or an analytic series, see `ephemeris`). The zero-revolution prograde solution (universal variables; Curtis, algorithm 5.2; Vallado, algorithm 58; see [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs)) gives the arc velocities $\mathbf v_1,\mathbf v_2$. The excess velocities are $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$ and $\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$, and burns at periapsis radius $r_\mathrm p$ of the parking or capture orbit (semi-major axis $a_\mathrm{orbit}$, $\mu$ of that body) cost:
 
@@ -295,7 +295,7 @@ For equal speeds, $r_\mathrm p=(\mu/v_\infty^2)(1/\sin(\delta/2)-1)$ and $\Delta
 
 ### Checks and verdicts
 
-A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune check` and the analysis reject it with `finite_burn` or `propagated`. The following checks are warnings.
+A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune check` and the analysis reject it with `finite_burn` or `propagated`. Target inclination must be finite. Both capture radii measured from the target body’s centre must be positive and finite. The following checks are warnings.
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|

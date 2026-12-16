@@ -134,7 +134,7 @@ impl<'a> ScaledBalance<'a> {
                 duration_unavailable: None,
                 margin: result.energy_margin_per_orbit.map(|m| m.value()),
                 required_capacity: capacity_limits.and_then(|(soc, dod)| {
-                    battery::required_capacity(&trace.delta_unclamped, soc, dod)
+                    battery::required_capacity(trace.step_increments.iter().flatten(), soc, dod)
                 }),
             },
         })
@@ -153,7 +153,7 @@ impl<'a> ScaledBalance<'a> {
                 duration_unavailable: None,
                 margin: s.balance.energy_margin_per_orbit.map(|m| m.value()),
                 required_capacity: capacity_limits.and_then(|(soc, dod)| {
-                    battery::required_capacity(&trace.delta_unclamped, soc, dod)
+                    battery::required_capacity(trace.step_increments.iter().flatten(), soc, dod)
                 }),
             }),
         )
