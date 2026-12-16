@@ -65,6 +65,54 @@ fn hand_calculated_tree() {
 }
 
 #[test]
+fn missing_moment_arm_requires_input_for_a_loaded_interface() {
+    let mut input = StaticLoadInput {
+        items: vec![item("CHILD", 2.0, "PANEL", None)],
+        cases: vec![StaticLoadCase::launch(None, 2.0, 3.0)],
+        interfaces: vec![StaticLoadInterface {
+            mount: "PANEL".to_owned(),
+            allowable_axial: Some(Qty::from_raw(100.0)),
+            allowable_lateral: Some(Qty::from_raw(100.0)),
+            allowable_moment: Some(Qty::from_raw(10.0)),
+            ..StaticLoadInterface::default()
+        }],
+        safety_factor: None,
+        safety_factor_ultimate: None,
+    };
+    let missing_arm = |input: &StaticLoadInput| {
+        assert!(
+            matches!(StaticLoad::run(input), Err(AnalysisError::InvalidInput(msg))
+            if msg.contains("PANEL") && msg.contains("CHILD") && msg.contains("cg_height"))
+        );
+    };
+    missing_arm(&input);
+    input.interfaces[0].part = Some("CHILD".to_owned());
+    input.interfaces[0].ultimate_moment = input.interfaces[0].allowable_moment.take();
+    missing_arm(&input);
+
+    // 横荷重 2 kg × 3 g₀ の腕が 0.2 m なら、終局の余裕は 10 / (1.4 × 2 × 3 g₀ × 0.2) − 1。
+    input.items[0].cg_height = Some(Qty::from_raw(0.2));
+    let out = StaticLoad::run(&input).unwrap();
+    let row = out.mounts.iter().find(|m| m.part.is_some()).unwrap();
+    let moment = 2.0 * 3.0 * G0 * 0.2;
+    assert!((row.moment.value() - moment).abs() < 1e-9);
+    assert!((row.margin_moment.unwrap().value() - (10.0 / (1.4 * moment) - 1.0)).abs() < 1e-9);
+    assert_eq!(row.verdict, Some(Verdict::Violation));
+
+    input.items[0].cg_height = Some(Qty::from_raw(0.0));
+    assert_eq!(
+        StaticLoad::run(&input).unwrap().checks[0].verdict,
+        Verdict::Ok
+    );
+    input.items[0].cg_height = None;
+    input.items[0].count = 0;
+    assert!(StaticLoad::run(&input).is_ok());
+    input.items[0].count = 1;
+    input.cases[0].lateral = 0.0;
+    assert!(StaticLoad::run(&input).is_ok());
+}
+
+#[test]
 fn mount_cycle_is_rejected() {
     let input = StaticLoadInput {
         items: vec![item("A", 1.0, "B", None), item("B", 1.0, "A", None)],

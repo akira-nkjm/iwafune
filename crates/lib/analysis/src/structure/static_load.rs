@@ -4,6 +4,7 @@
 //! - 取付は木（部品 → `mount` の部品）。取付部 M が受ける荷重は、M に付く部品とその先に付く部品すべての質量による。
 //! - 横荷重による取付部のモーメントは、M に直接付く部品ごとに「その部品より先の質量 × 横加速度 × `cg_height`」の和
 //!   （先に付く部品の重心も `cg_height` にあるとみなす）。
+//!   モーメント許容値がある接点では、横荷重に寄与する部品ごとに `cg_height` が必要。
 //! - 安全余裕 MS = 許容荷重 / (安全率 × 荷重) − 1。0 以上なら可。
 
 use crate::spec::{
@@ -238,7 +239,7 @@ impl Analysis for StaticLoad {
                 }
             })
             .collect();
-        let mounts = mount_results(input, &carried, n_ax, n_lat);
+        let mounts = mount_results(input, &carried, n_ax, n_lat)?;
         let total_mass = input.items.iter().map(StaticLoadItem::total_mass).sum();
         let checks = mounts
             .iter()

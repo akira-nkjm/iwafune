@@ -93,11 +93,11 @@ m = C/D-1
 | [構造](structure.md) | `structure.cone_clearance` | S | 担い手の箱の出口からのプルームと視野のクリアランス |
 | | `structure.external_geometry` | S | 部品の箱の露出表面積と投影面積 |
 | | `structure.interference` | S | 書かれた姿勢と関節角度のサンプルでの部品の干渉 |
-| | `structure.launch_fit` | S | ロケットとディスペンサへの適合 |
+| | `structure.launch_fit` | S | ロケットとディスペンサへの適合。包絡に入っていない部品があれば検査で知らせます |
 | | `structure.mass_properties` | S | 質量、重心、慣性 |
 | | `structure.modal_estimate` | S | 固有振動数の推定 |
-| | `structure.modal_fem` | S | 有限要素法による固有振動数 |
-| | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕 |
+| | `structure.modal_fem` | S | 有限要素法による固有振動数。傾いた格子とタブの支持を検査します |
+| | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕。モーメントの判定には荷重の腕が必要です |
 | [熱](thermal.md) | `thermal.steady` | S | 関節に従う外部入力と、任意の空洞内の放射交換による定常温度 |
 | | `thermal.transient` | T | 関節に従う外部入力と、任意の空洞内の放射交換による温度の履歴 |
 
