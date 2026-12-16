@@ -333,7 +333,7 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 
 *トルクの腕は、影絵の図心の重心からのずれのうち、流れまたは太陽の方向に垂直な成分です。*
 
-**永年成分と周期成分。** $\boldsymbol\tau_\mathrm{ECI}$ を ECI での合計トルク、$t_j$ を軌道 $j$ の最初のサンプル、$T_j=t_{j+1}-t_j$、$\Delta\mathbf H_j=\mathbf H(t_{j+1})-\mathbf H(t_j)$ とします。
+**永年成分と周期成分。** $\boldsymbol\tau_\mathrm{ECI}$ を ECI での合計トルク、$t_j$ を周回 $j$ の開始境界のサンプル、$T_j=t_{j+1}-t_j$、$\Delta\mathbf H_j=\mathbf H(t_{j+1})-\mathbf H(t_j)$ とします。
 
 ```math
 \mathbf H(t)=\int_0^t\boldsymbol\tau_\mathrm{ECI}(u)\,du \tag{7}
@@ -357,7 +357,7 @@ H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{s
 T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
 ```
 
-$H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が無視できる大きさなら間隔は有限になりません。スラスタがあるときは、`aocs.unload_time` と同じ噴射の規則で、1 日分のアンロードを機体の正負の軸方向と対角方向をサンプルにして計算します。すべてのサンプルでアンロードが可能なら、最も推薬が必要なサンプルを `rcs_unloading.per_day` に示し、その推薬量を $\Delta v$ に換算します。
+$H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が無視できる大きさなら間隔は有限になりません。スラスタがあるときは、`aocs.unload_time` と同じ噴射の規則で、1 日分のアンロードを機体の正負の軸方向と対角方向をサンプルにして計算します。すべてのサンプルでアンロードが可能なら、最も推薬が必要なサンプルを `rcs_unloading.per_day` に示し、その推薬量が機体質量未満なら、$\Delta v$ に換算して `delta_v_per_day` に示します。
 
 ### 出力
 
@@ -393,9 +393,9 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 | $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(6.2333\times10^{-4})^2+(4.1878\times10^{-4})^2}$ | (6) | $2.7003\times10^{-9}$ N·m（プログラム $2.70033\times10^{-9}$） |
 | 最大の項（残留磁気）のピーク | | $8.39\times10^{-7}$ N·m |
-| $H_\mathrm{cap}$、$H_\mathrm c$、$\lVert\mathbf H_\mathrm{sec}\rVert$（$P=5738.992815$ s） | (8)、(9) | 0.0081004732、0.0011367192、0.0006314559 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0081004732-0.0011367192}{0.0006314559}\times5738.992815=11.0281\times5738.99$ | (9) | 63290.1 s、11.03 周 |
-| 1 日あたりのアンロード $86400/63290.1$、容量に対する周期成分の割合 | (9) | 1.3651、14.0 % |
+| $H_\mathrm{cap}$、$H_\mathrm c$、$\lVert\mathbf H_\mathrm{sec}\rVert$（$P=5738.992815$ s） | (8)、(9) | 0.0081004467、0.0011314234、0.0006314239 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0081004467-0.0011314234}{0.0006314239}\times5738.992815=11.0370\times5738.99$ | (9) | 63341.2 s、11.04 周 |
+| 1 日あたりのアンロード $86400/63341.2$、容量に対する周期成分の割合 | (9) | 1.3640、14.0 % |
 | `first_saturation`、ホイールのトルク余裕 | | null、1524（利用率 0.066 %） |
 
 容量が 1 台のホイールの 0.008 N·m·s を超えるのは、最悪の姿勢で永年成分の方向の 98.8 % が 1 つのホイール軸に乗るためです。

@@ -483,12 +483,12 @@ mod tests {
         b.max_charge_power = Some(Qty::from_raw(10.0));
         for soc in [1.0, 0.95] {
             b.initial_soc = Some(soc);
-            let delta = simulate(&b, &t, &net).delta_unclamped;
-            let c = required_capacity(delta.iter(), soc, 0.3).unwrap();
+            let tr = simulate(&b, &t, &net);
+            let c = required_capacity(tr.step_increments.iter().flatten(), soc, 0.3).unwrap();
             let mut sized = b.clone();
             sized.capacity = Qty::from_raw(c);
             let tr = simulate(&sized, &t, &net);
-            let min = tr.energy.iter().copied().fold(f64::INFINITY, f64::min);
+            let min = tr.minimum_from(0);
             assert!(((1.0 - min / c) - 0.3).abs() < 1e-12, "{soc}");
             assert!(!tr.depleted);
         }

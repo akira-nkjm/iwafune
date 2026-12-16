@@ -449,3 +449,15 @@ fn constant_load_rejects_negative_and_non_finite_power() {
         ));
     }
 }
+
+#[test]
+fn orbit_end_soc_is_evaluated_at_the_period_boundary() {
+    let cfg = input(Vec::new(), vec![constant("idle", 9.5)]);
+    let period = cfg.timeline.orbit().cycle().length_s();
+    let out = EnergyBalance::run(&cfg).unwrap();
+    let orbits = &out.cases[0].orbits;
+    assert_eq!(orbits.len(), 2);
+    assert_eq!(orbits[1].start.value(), period);
+    let expected = 1.0 - 10.0 * period / 360_000.0;
+    assert!((orbits[0].end_soc.value() - expected).abs() < 1e-12);
+}

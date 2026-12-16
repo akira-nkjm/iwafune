@@ -4,7 +4,7 @@
 use super::eclipses::{EclipseTimes, shadow_scan_step_s, sort_unique};
 use super::{MAX_SAMPLES, OrbitPoint, TimelineSample, TimelineSpec, sample};
 use crate::AstroError;
-use crate::orbit::{OrbitTrack, Trajectory};
+use crate::orbit::{Cycle, OrbitTrack, Trajectory};
 
 /// 任意の時刻の時系列の点を求める道具（軌道の伝播の表を 1 回だけ作る）。
 pub struct TimelineEvaluator<'a> {
@@ -43,6 +43,34 @@ impl<'a> TimelineEvaluator<'a> {
             times,
             edges,
         })
+    }
+
+    /// 期間内の周回境界を共通のサンプル時刻列に足す。
+    pub(super) fn with_orbit_boundaries(mut self) -> Result<Self, AstroError> {
+        let Cycle::Periodic { period_s } = self.orbit.cycle() else {
+            return Ok(self);
+        };
+        let span = self.spec.sampling.span.value();
+        let count = (span / period_s).floor();
+        if count > MAX_SAMPLES as f64 {
+            return Err(AstroError::InvalidInput(
+                "Too many orbit boundaries to sample".into(),
+            ));
+        }
+        let base_len = self.times.len();
+        self.times.extend(
+            (1..=count as usize)
+                .map(|k| k as f64 * period_s)
+                .take_while(|&t| t <= span),
+        );
+        sort_unique(&mut self.times);
+        if self.times.len() > MAX_SAMPLES {
+            return Err(AstroError::InvalidInput(
+                "Too many samples after adding orbit boundaries".into(),
+            ));
+        }
+        self.refined |= self.times.len() > base_len;
+        Ok(self)
     }
 
     /// 元期から `t_s` 秒後の時系列の点。

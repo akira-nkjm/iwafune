@@ -11,7 +11,7 @@
 
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, ConditionTopic, Verdict,
-    ensure_positive, ratio_margin, ratio_margin_verdict,
+    ensure_non_negative, ensure_positive, ratio_margin, ratio_margin_verdict,
 };
 use sat_astro::math::{ValueScale, interpolate};
 use sat_units::typed::{
@@ -267,6 +267,14 @@ struct Used<'a> {
 fn run(input: &TotalDoseInput) -> Result<TotalDoseOutput, AnalysisError> {
     if input.parts.is_empty() {
         return Err(AnalysisError::InvalidInput("No parts to evaluate".into()));
+    }
+    for part in &input.parts {
+        if let Some(tolerance) = part.tolerance {
+            ensure_non_negative(
+                &format!("Dose tolerance of {}", part.part),
+                tolerance.value(),
+            )?;
+        }
     }
     let (rdm, rdm_source) = match input.design_margin {
         Some(m) => (m, DesignMarginSource::Given),

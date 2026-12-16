@@ -198,6 +198,13 @@ pub fn build(spec: &TimelineSpec) -> Result<Vec<TimelineSample>, AstroError> {
     TimelineEvaluator::new(spec)?.samples()
 }
 
+/// 周回ごとの積分のために、基本格子と蝕に加えて周期の境界もサンプルする。
+pub fn build_at_orbit_boundaries(spec: &TimelineSpec) -> Result<Vec<TimelineSample>, AstroError> {
+    TimelineEvaluator::new(spec)?
+        .with_orbit_boundaries()?
+        .samples()
+}
+
 /// 1 点のサンプルを作る。
 fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
     let OrbitPoint { t_s, epoch, state } = *point;
