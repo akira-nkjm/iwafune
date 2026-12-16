@@ -57,14 +57,12 @@ export function AddPartDialog({
   const ta = t.components.addPart;
   const [id, setId] = useState("");
   const groups = parentOptions(design);
+  // 絞り込みは片方だけ空でも効かせる（役割に合う品が無ければ種別だけから選ばせる）。両方空のときだけ絞らない
   const allowCatalog = narrow?.catalogItems ?? [];
   const allowKinds = narrow?.kinds ?? [];
-  const options = pickOptions(design).filter(
-    (o) => allowCatalog.length === 0 || allowCatalog.includes(o.id),
-  );
-  const kindOptions = design.defs.kinds.filter(
-    (k) => allowKinds.length === 0 || allowKinds.includes(k.id),
-  );
+  const narrowed = allowCatalog.length > 0 || allowKinds.length > 0;
+  const options = pickOptions(design).filter((o) => !narrowed || allowCatalog.includes(o.id));
+  const kindOptions = design.defs.kinds.filter((k) => !narrowed || allowKinds.includes(k.id));
   const init = initialAddPart(design, groups, initialCatalog, initialGroup);
   const [group, setGroup] = useState(init.group);
   // 置き場を人が選んだら、品を選び直しても上書きしない

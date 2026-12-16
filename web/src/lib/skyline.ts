@@ -78,7 +78,11 @@ function lowestSpot(sky: readonly Segment[], w: number, total: number): Spot {
   let best: Spot | null = null;
   for (const seg of sky) {
     if (seg.x + w > total) break;
-    const y = Math.max(...sky.filter((s) => s.x < seg.x + w && s.x + s.w > seg.x).map((s) => s.y));
+    // 幅 0 だと重なる区間が無いので、候補の区間自身の高さを下限にする
+    const y = Math.max(
+      seg.y,
+      ...sky.filter((s) => s.x < seg.x + w && s.x + s.w > seg.x).map((s) => s.y),
+    );
     if (!best || y < best.y) best = { x: seg.x, y };
   }
   return best ?? { x: 0, y: Math.max(...sky.map((s) => s.y)) };

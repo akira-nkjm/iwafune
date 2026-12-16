@@ -101,13 +101,15 @@ export function systemTitle(system: System, defs?: Pick<DefsView, "labels">): st
 
 /** 系と組立品・入れ子のフォルダの選択肢。未作成の系も API の一覧から選べる。 */
 export function parentOptions(design: DesignView): { value: string; label: string }[] {
+  const systems = new Set<string>(design.defs.systems);
   return [
     ...design.defs.systems.map((system) => ({
       value: system,
       label: systemTitle(system, design.defs),
     })),
     ...design.tree
-      .filter((n) => n.parent !== null || n.node === "part")
+      // 系のフォルダは上で足すので除く。系でない最上位のフォルダ（custom など）は配置先に残す
+      .filter((n) => n.parent !== null || n.node === "part" || !systems.has(n.id))
       .map((n) => ({ value: n.id, label: idWithName(n) })),
   ];
 }
