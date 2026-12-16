@@ -83,6 +83,8 @@ $ fune status --json
 }
 ```
 
+`--json` を指定した場合、引数の解析エラーは標準出力の `error` オブジェクトで返り、終了コードは 2 です。`--help` と `--version` は従来どおりテキストを表示します。
+
 `--dry-run --json` で書き込むと、対応するコマンドが `cli` 配列に入って返ります。GUI の操作に対応するコマンドを知りたいときに便利です。
 
 ## プロジェクトを作って調べる
@@ -271,6 +273,8 @@ $ fune units parse "18 mN*m*s"
  18.0 mN·m·s   AngularMomentum   0.0180 m²·kg/s
 ```
 
+`dBm` などの対数単位は、`units ls` の SI 換算欄に `—` を表示します。個別の値の換算には `units parse` を使えます。
+
 テキストが誤っていると、何も書き込まれず、終了コードは 1 か 2 になります。
 
 | 入力 | 結果 |
@@ -386,7 +390,7 @@ $ fune mode table
  …
 ```
 
-括弧の中の文字列はデューティで、別の状態にある時間の割合です。
+括弧の中の文字列はデューティで、別の状態にある時間の割合です。 日照中の状態が未指定でも、蝕中の割当があれば `not specified [eclipse=…]` と表示します。
 
 | コマンド | 内容 |
 |---|---|
@@ -425,7 +429,7 @@ Sunlit
  …
 ```
 
-`fune mode view aocs` は、表示した解析のどれかに入力不足、実行失敗、または違反があれば終了コード 1 を返します。表と `--json` で終了コードは同じです。例えば、デモのコピーで `fune unset analysis.aocs.law.SAFE` を実行すると、`SAFE` のリアクションホイールとセンサ視野の欄に `missing inputs` と表示され、終了コードが 0 から 1 に変わります。
+`fune mode view aocs` は、表示した解析のどれかに入力不足、実行失敗、または違反があれば終了コード 1 を返します。表と `--json` で終了コードは同じです。例えば、デモのコピーで `fune unset analysis.aocs.law.SAFE` を実行すると、`SAFE` のリアクションホイールとセンサ視野の欄に `missing inputs` と表示され、終了コードが 0 から 1 に変わります。 色を無効にしていても、違反は `violation` と表示されます。
 
 姿勢系の表示では、機体の軸方向と対角方向のサンプルのうち、最も遅い RCS アンロード時間を使います。MTQ の有効双極子が 0 のときは MTQ の時間が空になり、RCS の評価は続けます。表には解析の状態が出て、アンロード時間は `--json` の出力の `unload_times` で確かめます。RCS の 1 日分の噴射時間に違反がある場合も、終了コードは 1 になります。
 
@@ -478,6 +482,8 @@ $ fune case set my_case --mode NOMINAL --label "My case" --dry-run
 
 ケースのフィールドは`--label`、`--description`、`--mode`、`--phase`、`--side nominal|min|max`、`--thermal-case`、`--beta "60 deg"`、`--orbits`、`--sun-distance "0.7 AU"`、`--epoch <ISO 8601>` です。ほかのケースのコマンドは`rename`、`rm`、`set-phase`、`unset-phase`、`set-epoch`、`unset-epoch` と、軌道の最悪の日からケースを作る `from-eclipse`、`from-sun-distance`、`from-geometry` です。
 
+`case from-geometry` と `maneuver set-window` は、計算に使ったリビジョンを適用時に照合します。計算の間に設計が変わると、終了コード 3 で競合を報告します。
+
 まだ参照されているケースの削除は拒否され、メッセージが何が参照しているかを示します。
 
 ```console
@@ -491,14 +497,14 @@ $ fune case rm hot_imaging
 
 ```console
 $ fune phase ls
- #   ID            Name                          Duration   Modes                           Orbit      Law   Cases
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- 1   LEOP          Launch and early operations     30.0 d   SAFE NOMINAL
- 2   NOMINAL_OPS   Nominal operations               730 d   NOMINAL MISSION DOWNLINK SAFE                    cold_safe eclipse_worst hot_imaging
- 3   DISPOSAL      Disposal                         180 d   SAFE NOMINAL                    override
+ #   ID            Name                          Duration   Configuration   Modes                           Orbit      Law   Cases
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1   LEOP          Launch and early operations     30.0 d   STOWED          SAFE NOMINAL
+ 2   NOMINAL_OPS   Nominal operations               730 d                   NOMINAL MISSION DOWNLINK SAFE                    cold_safe eclipse_worst hot_imaging
+ 3   DISPOSAL      Disposal                         180 d                   SAFE NOMINAL                    override
 ```
 
-`fune phase add|set|rm|rename` は見出しのフィールドを書きます。フェーズの軌道と姿勢則の上書きは`set-field`、`unset-field`、`copy-orbit`、`unset-orbit`、`unset-law` で書きます。`fune phase show <ID>` は 1 つのフェーズを表示します。`fune phase rm NOMINAL_OPS` は、ケースがそのフェーズを参照している間は拒否されます。
+`fune phase add|set|rm|rename` は見出しのフィールドを書きます。フェーズの軌道と姿勢則の上書きは`set-field`、`unset-field`、`copy-orbit`、`unset-orbit`、`unset-law` で書きます。`fune phase show <ID>` は 1 つのフェーズを表示します。 `phase ls` と `phase show` には、フェーズに形態を設定していれば、その ID が表示されます。`fune phase rm NOMINAL_OPS` は、ケースがそのフェーズを参照している間は拒否されます。
 
 **軌道ビューアのデータ。** `fune orbit view` は、軌道ビューアが描くものをフェーズごと（フェーズが無い設計は設計の軌道）に表示します。軌道の種類、中心天体、期間、周期、高度の範囲、取ったサンプルの数、サンプルした 1 周の中の蝕の区間の数、中心天体で意味のある見方（`space`、地球と月の軌道なら `ground_track`、日心の軌道なら `ecliptic`）です。表の下に、出せる**回転座標系**、日付つきの遷移のマヌーバと通過の印、地上局を並べます。回転座標系は、2 つの天体（主天体とその副天体）と一緒に回る座標系です。原点は区間の中心天体、+x は主天体から副天体へ向かい、z は 2 天体の公転の角運動量の向き、y は右手系になるよう決め、位置はメートルのままです。出す規則は次のとおりです。親のある天体のまわりの区間（太陽のまわりの地球、地球のまわりの月の軌道、太陽のまわりの惑星）には、親と天体の座標系（太陽–地球 回転座標系では太陽が −x）を出します。地球のまわりで、軌道が月の平均距離の半分以上まで届く区間には、地球–月の座標系（月が +x）も出します。太陽のまわりの区間には出しません。一覧には、座標系の名前、原点、+x の向き、その座標系で描く区間を示します。「one period only」の付いた区間は、周期的な軌道を 1 周期だけサンプルしたものです。`--json` はビュー全体を出し、`GET /orbit/view` と同じ JSON です。サンプルした位置はメートル、地上軌跡は度で日付変更線で分け（点ごとの時刻も、サンプルした位置と同じ軸で入ります）、蝕の区間、印、描く天体、地上局、`rotating_frames` が入ります（座標系ごとに、区間のサンプルと同じ添字の回転座標系での位置、印の位置、区間の期間にわたる原点・組のもう一方の天体の位置と、表示する期間の最初の日から 1 周分の、原点のまわりを回る天体の位置です）。各フェーズには `maneuvers` も入ります。フェーズが軌道を取るマヌーバの名前と、マヌーバ解析の ΔV です。軌道を作れないフェーズは、足りない入力とともに一覧に出ます。
 
@@ -659,6 +665,8 @@ $ fune maneuver add TCM --category station_keeping --method impulsive --delta-v 
 
 ネットは電気的な接続です。ネットには種類（`power`、`data`、`rf`）と、レール電圧などの任意のフィールドがあります。
 
+負のレール電圧は `--rail "-5 V"` のように指定できます。`net add`、`net replace`、`net set` では、`--source` と `--master` のポート参照の前後にある空白を取り除きます。
+
 ```console
 $ fune net add P28V --kind power --rail "28 V" --limit "2 A" --dry-run
 --- a/nets/P28V.toml
@@ -706,7 +714,7 @@ $ fune kind add cold_plate --extends component --states "off,on" --required "mas
 +required = ["mass"]
 ```
 
-熱テーブルです。`fune thermal tables` は節点間の熱結合（使っている値とその出どころ）、外面のコーティング、節点の温度を表示します。GUI の「結合と表面」タブが表示するものと同じです。読むだけです。編集は `fune set analysis.thermal.conductive.<A>.<B>`（および `radiative`、`coating`、`surface`）で行います。
+熱テーブルです。`fune thermal tables` は節点間の熱結合（使っている値とその出どころ）、外面のコーティング、節点ごとの最低・最高温度と判定を表示します。GUI の「結合と表面」タブが表示するものと同じです。読むだけです。編集は `fune set analysis.thermal.conductive.<A>.<B>`（および `radiative`、`coating`、`surface`）で行います。
 
 ```console
 $ fune thermal tables
@@ -789,7 +797,7 @@ Use --json for the full result
 
 `fune analyze orbit.decay` では、宇宙天気の表が導入されていれば、有効な元期から軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。この列を使った解析では表の版を表示し、JSON では `space_weather` に含めます。`--input` を使う場合は、渡した入力の `dated_weather` に従います。
 
-バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。配分のない行には判定がありません（欄は空白、JSON では `"verdict": null`）。上限のない合計に判定がないのと同じです。データバジェットは保持量と保持期間を示します。ハーネスの記録がなく、暫定見積もりの質量が正の場合、質量バジェットはその質量を別の行に示します。
+バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。配分のない行には判定がありません（欄は空白、JSON では `"verdict": null`）。上限のない合計にも判定の印は付きません。データバジェットは保持量と保持期間を示します。ハーネスの記録がなく、暫定見積もりの質量が正の場合、質量バジェットはその質量を別の行に示します。
 
 配分の単位を換算できない場合や、次元が合わない場合は、入力エラーです（終了コード 2）。推薬の入力不足や推薬解析の失敗があると、質量バジェットは表でも JSON でも終了コード 1 になります。
 
@@ -876,7 +884,9 @@ $ fune report export --out exports/report
 ✔ Wrote 5 files to exports/report (revision b3:5e54b14f210a…)
 ```
 
-`data.json`、`iwafune.typ`、`example.typ` と、履歴の項目があれば SVG の図を入れた `figs/` ディレクトリを書きます。オプションは次のとおりです。
+`data.json`、`iwafune.typ`、`example.typ` と、履歴の項目があれば SVG の図を入れた `figs/` ディレクトリを書きます。再出力時は、今回の出力に含まれない `figs/*.svg` を削除します。独自の図は出力先の `figs/` の外に置いてください。図を列挙できない場合、コマンドはエラーを返します。
+
+オプションは次のとおりです。
 
 | オプション | 意味 |
 |---|---|
@@ -904,7 +914,7 @@ $ fune data status
 Fetch: fune data fetch space_weather
 ```
 
-`fune data status` は任意のデータセット（天体暦、宇宙天気、放射線データ）を、状態、サイズ、場所つきで一覧にします。`fune data fetch <ID>` は 1 つをダウンロードします。`fune data space-weather <DATE>` は、日付の F10.7 と Ap を調べ、値がダウンロードした表から来たのか、プリセットから来たのかを示します。表とコマンドは[インストール](install.md#任意のデータセット)を参照してください。
+`fune data status` は任意のデータセット（天体暦、宇宙天気、放射線データ）を、状態、サイズ、場所つきで一覧にします。`fune data fetch <ID>` は 1 つをダウンロードします。 `fune --json data fetch <ID>` の標準出力には、取得後の状態を JSON で返します。`fune data space-weather <DATE>` は、日付の F10.7 と Ap を調べ、値がダウンロードした表から来たのか、プリセットから来たのかを示します。表とコマンドは[インストール](install.md#任意のデータセット)を参照してください。
 
 リリースのデータの登録に失敗した場合、検証に通ったファイルを取得し直すと、同じプロセスで登録を再試行します。
 
@@ -1018,6 +1028,8 @@ $ fune skill install
 
 プログラムを更新します。`fune self-update --check` は、現在のバージョンと最新のバージョンを表示し、何も変えません。`fune self-update` は最新のリリースをインストールし、`fune self-update --version <MAJOR.MINOR.PATCH>` はそのバージョンをちょうどインストールします。`curl` と `tar` が必要で、プロジェクトの外でも動きます。[インストール](install.md#更新)を参照してください。
 
+`--check --version <VERSION>` で指定した版を確認すると、表示されるインストールコマンドにもその版が入ります。
+
 ```console
 $ fune self-update --check
 Checking the latest release...
@@ -1033,6 +1045,8 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `--allow-host <NAME>` | `Host` ヘッダーで受け付ける名前か IP（繰り返せます）。別の名前でサーバーに接続するときに必要です。ほかの `Host` のリクエストには 403 を返します |
 | `--no-open` | ブラウザーを開きません |
 | `--no-token` | トークン認証を無効にします。API に接続できるクライアントはプロジェクトを読み書きできます |
+
+ループバックの外で待ち受けると（`--host 0.0.0.0` を含む）、警告が出ます。暗号化されない HTTP を使うため、ネットワーク経由の接続では、通信を観測できる相手に GUI トークンが見えます。ローカルで使う場合は既定のループバックを使ってください。`127.0.0.2` のような個別のループバックアドレスを指定した場合は、起動 URL にそのアドレスを使います。
 
 `FUNE_GUI_TOKEN` で開発やスクリプト用の固定トークンを設定できます。HTTP クライアントは `Authorization: Bearer <token>` ヘッダーで送ります。
 
@@ -1053,7 +1067,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune attr ls\|add\|replace\|rename\|rm` | 属性の定義 |
 | `fune kind ls\|add\|replace\|rename\|rm` | 種類の定義 |
 | `fune mode ls\|table\|view\|add\|rm\|rename\|move\|duration\|timing\|set\|unset` | 運用モード |
-| `fune thermal tables` | 熱結合、外面のコーティング、コーティング（読み取り専用。編集は `fune set\|unset analysis.thermal.…`） |
+| `fune thermal tables` | 熱結合、外面のコーティング、節点の温度（読み取り専用。編集は `fune set\|unset analysis.thermal.…`） |
 | `fune sequence ls\|set\|rm` | 電力解析の、名前つきのモードシーケンス |
 | `fune acknowledged add\|rm` | 確認済みの幾何の指摘: 箱モデルによる既知の見かけ上の重なりや、プルーム・視野の干渉 |
 | `fune net ls\|add\|set\|unset\|replace\|rm\|rename\|connect\|disconnect` | ネット（電気的な接続） |

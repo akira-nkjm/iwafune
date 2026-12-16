@@ -27,7 +27,13 @@ fn units_parse() {
 
 #[test]
 fn units_ls_power() {
-    insta::assert_snapshot!(stdout(&["units", "ls", "--dimension", "Power"]));
+    let text = stdout(&["units", "ls", "--dimension", "Power"]);
+    let text = text
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n");
+    insta::assert_snapshot!(text);
 }
 
 #[test]

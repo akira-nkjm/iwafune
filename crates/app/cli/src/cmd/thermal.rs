@@ -3,7 +3,10 @@
 use crate::args::ThermalCmd;
 use crate::output::{C, Out};
 use fune_service::Workspace;
-use fune_service::dto::{ThermalCouplingKind, ThermalTablesRequest};
+use fune_service::dto::{
+    ThermalCoatingRow, ThermalCouplingKind, ThermalCouplingsTable, ThermalNodeTemperature,
+    ThermalSurfaceRow, ThermalTablesRequest,
+};
 
 /// `fune thermal tables [--ops ops.json] [--case ID]`
 pub fn thermal(ws: &Workspace, cmd: &ThermalCmd, out: &Out) -> anyhow::Result<Option<u8>> {
@@ -20,14 +23,22 @@ pub fn thermal(ws: &Workspace, cmd: &ThermalCmd, out: &Out) -> anyhow::Result<Op
         out.json(&view)?;
         return Ok(Some(0));
     }
+    print_couplings(&view.couplings, out);
+    print_surfaces(&view.surfaces, out);
+    print_coatings(&view.coatings, out);
+    print_temperatures(&view.temperatures, out);
+    Ok(Some(0))
+}
+
+fn print_couplings(table: &ThermalCouplingsTable, out: &Out) {
     out.heading("Couplings");
-    if !view.couplings.available {
+    if !table.available {
         println!("Not available (the analysis stopped on a missing input)");
     }
     let mut t = out
         .table(&["Kind", "Node A", "Node B", "Value", "Source"])
         .numeric(&[3]);
-    for r in &view.couplings.rows {
+    for r in &table.rows {
         let kind = match r.kind {
             ThermalCouplingKind::Conductive => "conductive",
             ThermalCouplingKind::Radiative => "radiative",
@@ -41,11 +52,14 @@ pub fn thermal(ws: &Workspace, cmd: &ThermalCmd, out: &Out) -> anyhow::Result<Op
         ]);
     }
     t.print();
+}
+
+fn print_surfaces(rows: &[ThermalSurfaceRow], out: &Out) {
     out.heading("Surfaces");
     let mut t = out
         .table(&["Part", "Node", "Area", "Coatings (fraction) or part values"])
         .numeric(&[2]);
-    for s in &view.surfaces {
+    for s in rows {
         let optics = if let Some(u) = &s.uniform {
             format!("α {} ε {}", u.absorptivity.display, u.emissivity.display)
         } else {
@@ -69,11 +83,14 @@ pub fn thermal(ws: &Workspace, cmd: &ThermalCmd, out: &Out) -> anyhow::Result<Op
         ]);
     }
     t.print();
+}
+
+fn print_coatings(rows: &[ThermalCoatingRow], out: &Out) {
     out.heading("Coatings");
     let mut t = out
         .table(&["ID", "Label", "Absorptivity", "Emissivity", "Used by"])
         .numeric(&[2, 3]);
-    for c in &view.coatings {
+    for c in rows {
         let q = |v: &Option<fune_service::dto::QuantityView>| {
             v.as_ref().map(|q| q.display.clone()).unwrap_or_default()
         };
@@ -86,5 +103,24 @@ pub fn thermal(ws: &Workspace, cmd: &ThermalCmd, out: &Out) -> anyhow::Result<Op
         ]);
     }
     t.print();
-    Ok(Some(0))
+}
+
+fn print_temperatures(rows: &[ThermalNodeTemperature], out: &Out) {
+    out.heading("Node temperatures");
+    if rows.is_empty() {
+        println!("Not available");
+        return;
+    }
+    let mut table = out
+        .table(&["Node", "Min", "Max", "Verdict"])
+        .numeric(&[1, 2]);
+    for row in rows {
+        table.row(vec![
+            C::Strong(row.node.clone()),
+            C::Num(row.min.display.clone()),
+            C::Num(row.max.display.clone()),
+            super::common::verdict_word_cell(row.verdict),
+        ]);
+    }
+    table.print();
 }
