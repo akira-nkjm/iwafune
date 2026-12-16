@@ -3,8 +3,9 @@ import {
   MiniMap,
   Panel,
   useOnViewportChange,
+  useOptionsStore,
   useReactFlow,
-  useStore,
+  useViewportStore,
 } from "@xyflow/react";
 import { Focus, Map as MapIcon, Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -52,7 +53,7 @@ export function DiagramZoom({
 }) {
   const td = useT().diagram;
   const { zoomIn, zoomOut, zoomTo, fitView } = useReactFlow();
-  const zoom = useStore((s) => s.transform[2]);
+  const zoom = useViewportStore((s) => s.transform[2]);
   const targets = focusNodes(selected, edges);
   const actions = {
     zoomIn: () => void zoomIn({ duration: DURATION }),
@@ -127,7 +128,7 @@ export function DiagramZoom({
  */
 function useWheelZoom() {
   const { getViewport, setViewport } = useReactFlow();
-  const domNode = useStore((s) => s.domNode);
+  const domNode = useOptionsStore((s) => s.domNode);
   useEffect(() => {
     if (!domNode) return;
     const classify = createWheelClassifier();
@@ -158,7 +159,7 @@ function useWheelZoom() {
  * Safari（WebKit）は絵にした要素を外しても絵の解像度のまま引き伸ばすので、絵にしない（2D の transform は絵にせず描く）。
  */
 function useSharpAfterMove() {
-  const domNode = useStore((s) => s.domNode);
+  const domNode = useOptionsStore((s) => s.domNode);
   const timer = useRef<number | undefined>(undefined);
   const viewport = () => domNode?.querySelector<HTMLElement>(".react-flow__viewport") ?? null;
   useEffect(() => () => window.clearTimeout(timer.current), []);
