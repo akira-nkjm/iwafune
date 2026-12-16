@@ -71,7 +71,7 @@ pub use defs::{
 };
 pub use eclipse::case_from_eclipse_op;
 pub use fune_ops::{to_cli, to_cli_script};
-pub use geometry_cases::cases_from_geometry_ops;
+pub use geometry_cases::{cases_from_geometry_ops, cases_from_geometry_with_revision};
 pub use ground::ground_add_op;
 pub use group::group_target;
 pub use joint::joint_op;
@@ -90,7 +90,7 @@ pub use text::{
     quantity_from_text, quaternion_from_text, vector_from_text, xy_from_text,
 };
 pub use thermal::thermal_set_ops;
-pub use window::maneuver_window_op;
+pub use window::{maneuver_window_op, maneuver_window_with_revision};
 
 /// 人が打った値の文字列 → Op（`fune set`・`fune catalog set`・`POST /ops/from_text`）。
 /// `item` があればカタログ品の値かフィールド（`SetCatalogValue`・`SetCatalogField`）、無ければ部品の値・フィールドか設定

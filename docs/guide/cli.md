@@ -83,6 +83,8 @@ $ fune status --json
 }
 ```
 
+With `--json`, argument errors use the `error` object on standard output and exit with code 2. `--help` and `--version` still print text.
+
 A write with `--dry-run --json` also returns the equivalent command in a `cli` array, which is useful when you want to learn the command for a GUI action.
 
 ## Create and inspect a project
@@ -271,6 +273,8 @@ $ fune units parse "18 mN*m*s"
  18.0 mN·m·s   AngularMomentum   0.0180 m²·kg/s
 ```
 
+For logarithmic units such as `dBm`, `units ls` leaves the SI conversion as `—`. Use `units parse` to convert a specific value.
+
 **What is refused.** Nothing is written when the text is wrong, and the exit code is 1 or 2:
 
 | You type | You get |
@@ -386,7 +390,7 @@ $ fune mode table
  …
 ```
 
-The text in brackets is a duty: the fraction of time in another state.
+The text in brackets is a duty: the fraction of time in another state. If the sunlit state is unset and there is an eclipse assignment, the cell reads `not specified [eclipse=…]`.
 
 | Command | What it does |
 |---|---|
@@ -425,7 +429,7 @@ Sunlit
  …
 ```
 
-`fune mode view aocs` exits with code 1 if any displayed analysis reports missing inputs, fails to run, or returns a violation. The same exit code applies to the table and `--json`. For example, in a copy of the demo, `fune unset analysis.aocs.law.SAFE` makes the reaction-wheel and sensor field-of-view columns for `SAFE` show `missing inputs` and changes the exit code from 0 to 1.
+`fune mode view aocs` exits with code 1 if any displayed analysis reports missing inputs, fails to run, or returns a violation. The same exit code applies to the table and `--json`. The table spells out `violation` even when color is disabled. For example, in a copy of the demo, `fune unset analysis.aocs.law.SAFE` makes the reaction-wheel and sensor field-of-view columns for `SAFE` show `missing inputs` and changes the exit code from 0 to 1.
 
 In the AOCS view, RCS unload time uses the slowest sample across the body axes and diagonals. An MTQ set with zero effective dipole has no MTQ time, and the RCS is still evaluated. The table shows the analysis status; the unload times are in `unload_times` of the `--json` output. An RCS daily firing-time violation also makes the mode view exit with code 1.
 
@@ -478,6 +482,8 @@ $ fune case set my_case --mode NOMINAL --label "My case" --dry-run
 
 Fields of a case: `--label`, `--description`, `--mode`, `--phase`, `--side nominal|min|max`, `--thermal-case`, `--beta "60 deg"`, `--orbits`, `--sun-distance "0.7 AU"`, `--epoch <ISO 8601>`. Other case commands: `rename`, `rm`, `set-phase`, `unset-phase`, `set-epoch`, `unset-epoch`, and `from-eclipse`, `from-sun-distance`, `from-geometry`, which create cases from the worst days of an orbit.
 
+`case from-geometry` and `maneuver set-window` check the revision used for the calculation when applying the edit. If the design changes during the calculation, the command reports a conflict and exits with code 3.
+
 Removing a case that is still referred to is refused, and the message says what refers to it:
 
 ```console
@@ -491,14 +497,14 @@ The same holds for phases, modes, configurations, sources, links, ground station
 
 ```console
 $ fune phase ls
- #   ID            Name                          Duration   Modes                           Orbit      Law   Cases
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- 1   LEOP          Launch and early operations     30.0 d   SAFE NOMINAL
- 2   NOMINAL_OPS   Nominal operations               730 d   NOMINAL MISSION DOWNLINK SAFE                    cold_safe eclipse_worst hot_imaging
- 3   DISPOSAL      Disposal                         180 d   SAFE NOMINAL                    override
+ #   ID            Name                          Duration   Configuration   Modes                           Orbit      Law   Cases
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1   LEOP          Launch and early operations     30.0 d   STOWED          SAFE NOMINAL
+ 2   NOMINAL_OPS   Nominal operations               730 d                   NOMINAL MISSION DOWNLINK SAFE                    cold_safe eclipse_worst hot_imaging
+ 3   DISPOSAL      Disposal                         180 d                   SAFE NOMINAL                    override
 ```
 
-`fune phase add|set|rm|rename` write the heading fields. The orbit and attitude-law overrides of a phase are written with `set-field`, `unset-field`, `copy-orbit`, `unset-orbit` and `unset-law`. `fune phase show <ID>` prints one phase. `fune phase rm NOMINAL_OPS` is refused while cases refer to the phase.
+`fune phase add|set|rm|rename` write the heading fields. The orbit and attitude-law overrides of a phase are written with `set-field`, `unset-field`, `copy-orbit`, `unset-orbit` and `unset-law`. `fune phase show <ID>` prints one phase. Both `phase ls` and `phase show` display the configuration ID when one is set on the phase. `fune phase rm NOMINAL_OPS` is refused while cases refer to the phase.
 
 **Orbit viewer data.** `fune orbit view` prints what the orbit viewer draws, for each phase (or the design orbit when there are no phases): the kind of orbit, the central body, the span, the period, the altitude range, how many samples were taken and how many eclipse intervals fall in the sampled orbit, and the views that make sense for the central body (`space`, `ground_track` for Earth and Moon orbits, `ecliptic` for heliocentric ones). Below the table it lists the **rotating frames** on offer, the maneuver and flyby marks of dated transfers and the ground stations. A rotating frame turns with two bodies (a primary and its secondary): the origin is the central body of the phases, +x points from the primary to the secondary, z is along the orbital angular momentum of the pair and y completes the right-handed set; positions stay in metres. The rule: a phase about a body that has a parent (the Earth about the Sun, a Moon orbit about the Earth, a planet about the Sun) offers the parent–body frame (the Sun–Earth rotating frame has the Sun on −x); a phase about the Earth whose path reaches at least half of the Moon's mean distance also offers the Earth–Moon frame (the Moon on +x); a phase about the Sun offers none. The list names the frame, its origin, the direction of +x and the phases drawn in it; a phase marked *one period only* is a periodic orbit sampled over one period. `--json` prints the whole view, the same JSON as `GET /orbit/view`: sampled positions in metres, ground tracks in degrees split at the ±180° longitude line (with the time of every point, on the same axis as the sampled positions), eclipse intervals, marks, the bodies to draw, the stations and `rotating_frames` (for each frame the phases' positions in the frame, index-aligned with the phase's own samples, the positions of the marks, and the origin and the other body of the pair over the span of the phases, and the companions of the origin over one revolution from the first epoch shown). Each phase also carries `maneuvers`: the maneuver the phase takes its orbit from, with its name and its delta-v from the Maneuvers analysis. A phase whose orbit cannot be built is listed with the inputs it lacks.
 
@@ -659,6 +665,8 @@ These commands are used less often. Each edit takes `--dry-run`.
 
 **Nets** are electrical connections. A net has a kind (`power`, `data` or `rf`) and optional fields such as the rail voltage:
 
+For a negative rail voltage, use `--rail "-5 V"`. In `net add`, `net replace` and `net set`, whitespace around `--source` and `--master` port references is ignored.
+
 ```console
 $ fune net add P28V --kind power --rail "28 V" --limit "2 A" --dry-run
 --- a/nets/P28V.toml
@@ -706,7 +714,7 @@ $ fune kind add cold_plate --extends component --states "off,on" --required "mas
 +required = ["mass"]
 ```
 
-**Thermal tables.** `fune thermal tables` prints the thermal couplings between nodes with the value in use and where it comes from, the outer-surface coatings and the node temperatures, as the "Couplings and surfaces" tab of the GUI shows them. It only reads. Edit with `fune set analysis.thermal.conductive.<A>.<B>` (and `radiative`, `coating`, `surface`):
+**Thermal tables.** `fune thermal tables` prints the thermal couplings between nodes with the value in use and where it comes from, the outer-surface coatings and the minimum and maximum temperatures and verdict for each node, as the "Couplings and surfaces" tab of the GUI shows them. It only reads. Edit with `fune set analysis.thermal.conductive.<A>.<B>` (and `radiative`, `coating`, `surface`):
 
 ```console
 $ fune thermal tables
@@ -789,7 +797,7 @@ For `fune analyze structure.interference`, the joint sweep reports a geometric s
 
 For `fune analyze orbit.decay`, an installed space-weather table supplies a dated series from the effective epoch through the longer of the lifetime integration and station-keeping spans. When the run uses this series, the command prints the table version and includes it as `space_weather` in JSON. With `--input`, the supplied input controls `dated_weather`.
 
-**Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), as the total does without a limit. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
+**Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), and a total without a limit has no verdict mark. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
 
 An invalid or dimensionally incompatible allocation unit is an input error (exit code 2). The mass budget exits with code 1 if propulsion inputs are missing or the propellant analysis fails, in both table and JSON output.
 
@@ -876,7 +884,9 @@ $ fune report export --out exports/report
 ✔ Wrote 5 files to exports/report (revision b3:5e54b14f210a…)
 ```
 
-It writes `data.json`, `iwafune.typ`, `example.typ` and, for the history items, a `figs/` directory of SVG figures. Options:
+It writes `data.json`, `iwafune.typ`, `example.typ` and, for the history items, a `figs/` directory of SVG figures. Each export removes any `figs/*.svg` absent from the new output. Keep your own figures outside the export’s `figs/` directory. The command returns an error if it cannot list the figures.
+
+Options:
 
 | Option | Meaning |
 |---|---|
@@ -904,7 +914,7 @@ $ fune data status
 Fetch: fune data fetch space_weather
 ```
 
-`fune data status` lists the optional data sets (ephemeris, space weather, radiation data) with their state, size and location. `fune data fetch <ID>` downloads one. `fune data space-weather <DATE>` looks up F10.7 and Ap for a date, and says whether the value comes from the downloaded table or from a preset. See [Install](install.md#optional-data-sets) for the table and the commands.
+`fune data status` lists the optional data sets (ephemeris, space weather, radiation data) with their state, size and location. `fune data fetch <ID>` downloads one. With `--json`, its standard output contains only the resulting data status as JSON. `fune data space-weather <DATE>` looks up F10.7 and Ap for a date, and says whether the value comes from the downloaded table or from a preset. See [Install](install.md#optional-data-sets) for the table and the commands.
 
 If registration of a release dataset failed, fetching a verified replacement retries registration in the running process.
 
@@ -1018,6 +1028,8 @@ Installing again does nothing if the file is current, and replaces it if another
 
 **Update the program.** `fune self-update --check` reports the current and the latest version and changes nothing. `fune self-update` installs the latest release, and `fune self-update --version <MAJOR.MINOR.PATCH>` installs exactly that version. It needs `curl` and `tar` and works outside a project. See [Install](install.md#update).
 
+When you check a specific release with `--check --version <VERSION>`, the suggested installation command includes that version.
+
 ```console
 $ fune self-update --check
 Checking the latest release...
@@ -1033,6 +1045,8 @@ Checking the latest release...
 | `--allow-host <NAME>` | A name or IP that the server accepts in the `Host` header (repeatable). Needed when you reach the server by another name. Requests with another `Host` get a 403 |
 | `--no-open` | Do not open the browser |
 | `--no-token` | Disable token authentication. Any client that can reach the API can read and edit the project |
+
+Binding beyond loopback (including `--host 0.0.0.0`) produces a warning. The server uses unencrypted HTTP, so connections over the network expose the GUI token to anyone who can observe the traffic. For local use, keep the default loopback bind. For a specific loopback address such as `127.0.0.2`, the launch URL uses that address.
 
 Set `FUNE_GUI_TOKEN` to use a fixed token for development or scripts. HTTP clients send it in the `Authorization: Bearer <token>` header.
 
@@ -1053,7 +1067,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune attr ls\|add\|replace\|rename\|rm` | Attribute definitions |
 | `fune kind ls\|add\|replace\|rename\|rm` | Kind definitions |
 | `fune mode ls\|table\|view\|add\|rm\|rename\|move\|duration\|timing\|set\|unset` | Operating modes |
-| `fune thermal tables` | Thermal couplings, outer-surface coatings and coatings (read; edit with `fune set\|unset analysis.thermal.…`) |
+| `fune thermal tables` | Thermal couplings, outer-surface coatings and node temperatures (read; edit with `fune set\|unset analysis.thermal.…`) |
 | `fune sequence ls\|set\|rm` | Named mode sequences of the power analysis |
 | `fune acknowledged add\|rm` | Acknowledged geometry findings: overlaps and plume or field-of-view hits that are known box artefacts |
 | `fune net ls\|add\|set\|unset\|replace\|rm\|rename\|connect\|disconnect` | Nets (electrical connections) |

@@ -301,11 +301,7 @@ fn print_uncounted(list: &[BudgetUncounted], out: &Out) {
     let names: Vec<String> = list
         .iter()
         .map(|u| {
-            let name = if u.label == u.part {
-                u.part.clone()
-            } else {
-                format!("{} ({})", u.part, u.label)
-            };
+            let name = fune_service::query::name_with_id(Some(&u.label), &u.part);
             if u.modes.is_empty() {
                 name
             } else {

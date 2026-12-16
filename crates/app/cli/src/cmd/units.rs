@@ -31,7 +31,9 @@ fn ls(dimension: Option<String>, out: &Out) -> anyhow::Result<u8> {
             UnitMapping::Affine => "affine",
             UnitMapping::Logarithmic => "logarithmic",
         };
-        let factor = if u.offset == 0.0 {
+        let factor = if matches!(u.mapping, UnitMapping::Logarithmic) {
+            "—".to_owned()
+        } else if u.offset == 0.0 {
             format!("× {}", u.scale_text)
         } else {
             format!("× {} + {}", u.scale_text, units::number_text(u.offset))

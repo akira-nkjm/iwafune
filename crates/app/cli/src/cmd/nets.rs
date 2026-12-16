@@ -47,7 +47,10 @@ fn set_port(port: &str, net: Option<String>) -> anyhow::Result<Op> {
 
 /// 打ったポートの参照（`PCDU.OUT3`）。読み方は `PortRef` の `FromStr`（ファイルの読み込みと同じ）。
 fn port_arg(text: &Option<String>) -> anyhow::Result<Option<PortRef>> {
-    Ok(text.as_deref().map(str::parse).transpose()?)
+    Ok(text
+        .as_deref()
+        .map(|value| value.trim().parse())
+        .transpose()?)
 }
 
 fn quantity(t: &Option<String>) -> anyhow::Result<Option<fune_service::dto::Quantity>> {
