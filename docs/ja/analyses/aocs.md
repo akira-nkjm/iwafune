@@ -327,6 +327,8 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 
 残りの 4 つは、空力の抗力 $-\tfrac12\rho C_\mathrm D A_\mathrm D\lVert\mathbf v_\mathrm{rel}\rVert\mathbf v_\mathrm{rel}$（圧力中心に働く。静的な指数大気、Vallado 表 8-4、共回転する風、地球のみ）、太陽光圧 $\nu(S_0/c)(d_0/d_\odot)^2C_\mathrm RA_\mathrm R$（太陽の線に沿う。$S_0=1361$ W/m²、$\nu$ は円錐影の照度係数）、残留磁気 $\mathbf m\times\mathbf B$（$B_0=3.12\times10^{-5}$ T の傾いた中心ダイポールの磁場、地球のみ）、スラスタのずれ $\sum_i f_i(\mathbf r_i-\mathbf r_\mathrm{CM})\times\mathbf F_i$ です。[トルク](../../../crates/lib/analysis/src/aocs/disturbance.rs)を参照してください。
 
+解析の入力で空力トルクに NRLMSISE-00 を選んだときは、[軌道の減衰](orbit.md)と同じく、異常酸素を含む抗力用の有効密度を使います。
+
 面積 $A$ とずれ $\mathbf l$ は、書いた値か、風または太陽の方向に沿って投影した部品の箱の影絵から求めます。
 
 ![投影した圧力中心に働く擾乱力](../../assets/figures/aocs-disturbance.svg)

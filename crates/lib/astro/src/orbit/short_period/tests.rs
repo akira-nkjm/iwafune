@@ -343,3 +343,17 @@ fn singular_cases_are_rejected() {
         assert!(osculating_to_mean_elements(CentralBody::Earth, &bad).is_err());
     }
 }
+
+#[test]
+fn angular_corrections_vanish_at_aligned_periapsis() {
+    // F.11〜F.13: M=f=ω=0 なら f−M=0 であり、sin(2ω+kf) と sin f はすべて 0。
+    let input = mean(7_000.0, 0.3, 45.0, 0.2, 0.0, 0.0);
+    let out = first_order_map(J2_EARTH, R_EARTH, 1.0, &input);
+    assert!(
+        wrap(out.raan_rad - input.raan_rad).abs() < 1e-14,
+        "RAAN={}",
+        out.raan_rad
+    );
+    assert!(wrap(out.mean_anomaly_rad).abs() < 1e-14);
+    assert!(wrap(out.argp_rad + out.mean_anomaly_rad).abs() < 1e-14);
+}

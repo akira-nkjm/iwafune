@@ -230,3 +230,52 @@ fn json_roundtrip() {
     let back: Trajectory = serde_json::from_value(json.clone()).expect("de");
     assert_eq!(serde_json::to_value(&back).expect("ser"), json);
 }
+
+/// 地球–月 L2 の振幅 3 万 km では周期は約 14〜15 日（Lunar Trajectory Design, Fig. 2-27）。
+#[test]
+fn earth_moon_l2_rejects_unrelated_periodic_orbits() {
+    for amplitude_km in [20_000.0, 25_000.0, 30_000.0, 35_000.0, 40_000.0] {
+        let spec = earth_moon_halo(amplitude_km);
+        match spec.validate() {
+            Ok(()) => {
+                let days = spec.period_s() / 86_400.0;
+                assert!(
+                    (13.0..16.0).contains(&days),
+                    "Az={amplitude_km} km: {days} days"
+                );
+            }
+            Err(e) => assert!(amplitude_km > 20_000.0, "{e}"),
+        }
+    }
+}
+
+fn earth_moon_halo(amplitude_km: f64) -> SynodicSpec {
+    SynodicSpec::new(
+        epoch(),
+        CentralBody::Earth,
+        CentralBody::Moon,
+        LibrationPoint::L2,
+        Some(HaloSpec {
+            amplitude_z_m: amplitude_km * 1e3,
+            branch: Branch::North,
+        }),
+    )
+}
+
+/// 日時だけの付け替えなら、数年後も絶対時刻ごとの位置・速度が同じ。
+#[test]
+fn lunar_halo_keeps_absolute_states_across_rebases_and_json() {
+    let spec = Trajectory::Synodic(earth_moon_halo(20_000.0));
+    let year = 365.25 * 86_400.0;
+    let later = spec.starting_at(epoch().plus_seconds(year)).unwrap();
+    let latest = later.starting_at(epoch().plus_seconds(3.0 * year)).unwrap();
+    let json = serde_json::to_string(&latest).unwrap();
+    let roundtrip: Trajectory = serde_json::from_str(&json).unwrap();
+    for dt in [0.0, 86_400.0, 20.0 * 86_400.0] {
+        let expected = spec.state_at(3.0 * year + dt).unwrap();
+        let actual = roundtrip.state_at(dt).unwrap();
+        let dr = (actual.r_eci - expected.r_eci).norm();
+        let dv = (actual.v_eci - expected.v_eci).norm();
+        assert!(dr < 0.01 && dv < 1e-5, "t={dt}: dr={dr} m, dv={dv} m/s");
+    }
+}

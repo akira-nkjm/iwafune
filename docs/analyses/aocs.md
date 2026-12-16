@@ -327,6 +327,8 @@ The five disturbance torques are summed in the body frame at each sample, rotate
 
 The other four: aerodynamic drag $-\tfrac12\rho C_\mathrm D A_\mathrm D\lVert\mathbf v_\mathrm{rel}\rVert\mathbf v_\mathrm{rel}$ at the centre of pressure (static exponential atmosphere, Vallado Table 8-4, corotating wind, Earth only); solar pressure $\nu(S_0/c)(d_0/d_\odot)^2C_\mathrm RA_\mathrm R$ along the Sun line ($S_0=1361$ W/m², $\nu$ the conical-shadow illumination factor); residual magnetic $\mathbf m\times\mathbf B$ in a tilted centred dipole field with $B_0=3.12\times10^{-5}$ T (Earth only); thruster misalignment $\sum_i f_i(\mathbf r_i-\mathbf r_\mathrm{CM})\times\mathbf F_i$. See [torques](../../crates/lib/analysis/src/aocs/disturbance.rs).
 
+An analysis input that selects NRLMSISE-00 for aerodynamic torque uses the effective drag density with anomalous oxygen, as in [orbital decay](orbit.md#orbitdecay--altitude-decay-and-lifetime).
+
 The area $A$ and arm $\mathbf l$ are the written values, or else come from the silhouette of the part boxes projected along the wind or Sun direction.
 
 ![Disturbance force at a projected centre of pressure](../assets/figures/aocs-disturbance.svg)

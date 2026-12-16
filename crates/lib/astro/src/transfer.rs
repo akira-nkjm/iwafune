@@ -157,13 +157,16 @@ impl ImpulsiveTransfer {
         self.burns.iter().map(|b| b.delta_v_m_s).sum()
     }
 
-    fn of(burns: &[ImpulsiveBurn], coast_s: f64) -> Self {
-        let burns: Vec<ImpulsiveBurn> = burns
-            .iter()
-            .copied()
-            .filter(|b| b.delta_v_m_s > NEGLIGIBLE_DV_M_S)
-            .collect();
-        let coast_s = if burns.len() > 1 { coast_s } else { 0.0 };
+    fn of(scheduled: impl IntoIterator<Item = (f64, ImpulsiveBurn)>) -> Self {
+        let mut burns = Vec::new();
+        let mut first = None;
+        let mut coast_s = 0.0;
+        for (time, burn) in scheduled {
+            if burn.delta_v_m_s > NEGLIGIBLE_DV_M_S {
+                coast_s = time - *first.get_or_insert(time);
+                burns.push(burn);
+            }
+        }
         Self { burns, coast_s }
     }
 }
@@ -209,19 +212,22 @@ fn two_burn(
     } else {
         (combined_burn_m_s(v1a, v1b, angle_rad), (v2b - v2a).abs())
     };
-    ImpulsiveTransfer::of(
-        &[
+    ImpulsiveTransfer::of([
+        (
+            0.0,
             ImpulsiveBurn {
                 radius_m: r_start,
                 delta_v_m_s: dv1,
             },
+        ),
+        (
+            half_period_s(mu, transfer),
             ImpulsiveBurn {
                 radius_m: r_end,
                 delta_v_m_s: dv2,
             },
-        ],
-        half_period_s(mu, transfer),
-    )
+        ),
+    ])
 }
 
 /// 軌道 `from` から `to` へ、軌道面を `plane_angle_rad` 変えるインパルスの 2 回噴射（近点・遠点で接線方向）。
@@ -302,8 +308,9 @@ pub fn bi_elliptic(
             .abs(),
         },
     ];
-    let coast = half_period_s(mu, first) + half_period_s(mu, second);
-    Ok(ImpulsiveTransfer::of(&burns, coast))
+    let half_first = half_period_s(mu, first);
+    let times = [0.0, half_first, half_first + half_period_s(mu, second)];
+    Ok(ImpulsiveTransfer::of(times.into_iter().zip(burns)))
 }
 
 /// Edelbaum の低推力の遷移: 長半径 `a0_m` の円軌道から `a1_m` の円軌道へ、傾斜角を `delta_inclination_rad` 変える
