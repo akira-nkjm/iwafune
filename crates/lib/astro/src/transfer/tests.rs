@@ -159,3 +159,26 @@ fn invalid_orbits_are_rejected() {
     assert!(hohmann(0.0, 7e6, 7e6).is_err());
     assert!(edelbaum(MU_EARTH, f64::NAN, 7e6, 0.0).is_err());
 }
+
+#[test]
+fn bi_elliptic_coast_excludes_omitted_endpoint_burns() {
+    let (low, high) = (7e6, 105e6);
+    let mu = crate::constants::MU_EARTH;
+    let half_period = std::f64::consts::PI * (((low + high) / 2.0_f64).powi(3) / mu).sqrt();
+    for (from, to) in [(low, high), (high, low)] {
+        let out = bi_elliptic(
+            mu,
+            Apsides::circular(from),
+            Apsides::circular(to),
+            high,
+            0.0,
+        )
+        .unwrap();
+        assert_eq!(out.burns.len(), 2);
+        assert!(
+            (out.coast_s - half_period).abs() < 1e-8,
+            "{} vs {half_period} s",
+            out.coast_s
+        );
+    }
+}

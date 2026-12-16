@@ -261,3 +261,29 @@ fn departure_by_needs_dates_and_a_known_value() {
         "rocket",
     ]));
 }
+
+/// 搭載量を全タンクに書いた設計で、出発の C3 を求める入力（別のマヌーバのスラスタ `isp`）が足りないときは、
+/// 曲線が黙って外れてスカラーの上限だけで判定せず、足りない入力を返す。曲線が無ければ C3 は要らない。
+#[test]
+fn a_missing_input_of_the_departure_c3_is_reported_when_the_curve_needs_it() {
+    let (_t, root) = setup("0:9 10:8 20:7 30:3 (km^2/s^2 -> kg)", Some("launcher"));
+    run_cli(&root, &["set", "XE_TANK.propellant_mass", "0.5 kg"]);
+    run_cli(&root, &["unset", "EPT.isp"]);
+    let out = fune()
+        .arg("--json")
+        .arg("-C")
+        .arg(&root)
+        .args(["analyze", "structure.launch_fit"])
+        .output()
+        .unwrap();
+    let r: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(r["status"], "missing_inputs", "{r}");
+    assert!(
+        r["missing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["path"] == "EPT.isp"),
+        "{r}"
+    );
+}

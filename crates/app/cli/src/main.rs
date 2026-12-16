@@ -21,7 +21,21 @@ use fune_service::{ErrorKind, ServiceError};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let cli = args::Cli::parse();
+    let cli = match args::Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => {
+            if !error.use_stderr()
+                || !std::env::args_os()
+                    .skip(1)
+                    .take_while(|arg| arg != "--")
+                    .any(|arg| arg == "--json")
+            {
+                error.exit();
+            }
+            let out = output::Out::new(true, args::ColorChoice::Never);
+            return ExitCode::from(report(&out, &error.into()));
+        }
+    };
     let out = output::Out::new(cli.global.json, cli.global.color);
     match cmd::run(&cli, &out) {
         Ok(code) => ExitCode::from(code),

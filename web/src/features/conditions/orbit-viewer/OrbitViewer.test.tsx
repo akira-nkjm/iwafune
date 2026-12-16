@@ -282,6 +282,28 @@ describe("軌道ビューアのタブ", () => {
     expect(html).not.toContain('data-testid="rotating-plane"');
   });
 
+  it("選んだ回転座標系に描く区間の軌道が 1 つも無いときは、空の図でなく理由を出す", () => {
+    for (const planeDim of ["plane", "3d"] as const) {
+      // 描く区間はあるが、回転座標系には載っていない（API が回転座標系の `phases` に入れなかった区間）
+      const [first] = rotatingFixture.phases;
+      const [frame] = rotatingFixture.frames;
+      if (!first || !frame) throw new Error("fixture");
+      const bare = {
+        ...rotatingFixture,
+        phases: [...rotatingFixture.phases, { ...first, id: "LATE" }],
+        frames: [{ ...frame, phases: [...frame.phases, rotatingFixture.phases.length] }],
+      };
+      const html = render(bare, {
+        mode: "rotating",
+        enabled: [rotatingFixture.phases.length],
+        planeDim,
+      });
+      expect(html).toContain(m.rotating.noPaths);
+      expect(html).not.toContain('data-testid="rotating-plane"');
+      expect(html).not.toContain('data-testid="orbit-3d"');
+    }
+  });
+
   it("回転座標系の平面: 軌跡・原点・太陽の向きの矢印・印の名前・衛星・軸の名前と、座標系の説明", () => {
     const html = render(rotatingFixture, { mode: "rotating", time: 1000 });
     expect(html).toContain('data-testid="rotating-plane"');

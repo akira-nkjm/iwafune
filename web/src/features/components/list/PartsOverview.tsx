@@ -11,7 +11,7 @@ import { kindLabel, nodeName, systemTree } from "@/lib/design";
 import { systemTone } from "@/lib/systems";
 import type { Tone } from "@/lib/tone";
 import { GroupActions } from "../groups/GroupActions";
-import { foldable, foldedByDefault, partsWithin } from "./overview-fold";
+import { foldable, foldedByDefault, matchingPartsWithin, partsWithin } from "./overview-fold";
 import { readFlipped, writeFlipped } from "./overview-fold-state";
 
 /**
@@ -52,7 +52,8 @@ export function PartsOverview({
     return rows.has(id) || !!n?.children.some(shown);
   };
   // 既定の状態から押して切り替えた枠（既定は、中が部品だけのグループはたたむ、それ以外は開く）。読み込み直しても覚えておく
-  const project = design.project.name;
+  // 同じ名前の別のプロジェクトと状態を共有しないよう、保存のキーはルートのパス
+  const project = design.project.root;
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => readFlipped(project));
   const toggle = (id: string) =>
     setFlipped((old) => {
@@ -253,7 +254,7 @@ function FoldedAssemblyCard({
 }) {
   const td = useT().components;
   const row = ctx.rows.get(node.id);
-  const inside = partsWithin(node, ctx);
+  const inside = matchingPartsWithin(node, ctx, (id) => ctx.rows.has(id));
   const kind = row ? ctx.kindName(row.kind) : "";
   return (
     <ItemCard

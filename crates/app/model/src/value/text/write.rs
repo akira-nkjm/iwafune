@@ -101,7 +101,22 @@ pub fn setting_to_text(value: &SettingValue) -> String {
         SettingValue::Quantity(q) => quantity_to_text(q),
         SettingValue::Vector(v) => vector_to_text(v),
         SettingValue::Quaternion(q) => quaternion_to_text(q),
-        SettingValue::List(l) => list_to_text(l),
+        SettingValue::List(l) => setting_list_to_text(l),
         SettingValue::Curve(c) => curve_to_text(c),
     }
+}
+
+/// 設定の一覧。要素にカンマ・前後の空白があるか空の要素があるか（または先頭が `[`）で、カンマ区切りでは読み戻せないときは
+/// TOML の文字列の配列（`["A,B", " C "]`）で書く（読む側は `[` で始まる文字列をその形で読む）。
+fn setting_list_to_text(items: &[String]) -> String {
+    let plain =
+        |s: &String| !s.is_empty() && s.trim() == s && !s.contains(',') && !s.starts_with('[');
+    if items.iter().all(plain) {
+        return list_to_text(items);
+    }
+    let quoted: Vec<String> = items
+        .iter()
+        .map(|s| toml::Value::String(s.clone()).to_string())
+        .collect();
+    format!("[{}]", quoted.join(", "))
 }

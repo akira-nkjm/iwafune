@@ -180,6 +180,7 @@ const labels: Record<string, string> = {
   margin: "Margin",
   end_soc: "End-of-orbit SOC",
   index: "Orbit",
+  "modes.index": "Mode number",
   start: "Start",
   end: "End",
   duration: "Duration",

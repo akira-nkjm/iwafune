@@ -38,16 +38,18 @@ export async function api<T>(
   if (init?.body !== undefined) headers.set("content-type", "application/json");
   if (init?.token !== undefined) headers.set("authorization", `Bearer ${seg(init.token)}`);
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`${BASE}${path}`, {
       method: init?.method ?? (init?.body === undefined ? "GET" : "POST"),
       headers,
       body: init?.body === undefined ? undefined : JSON.stringify(init.body),
     });
+    // 本文の途中で切れた場合も接続の失敗として扱う
+    text = await res.text();
   } catch (e) {
     throw new ApiError(0, "network", getT().ops.network(String(e)));
   }
-  const text = await res.text();
   let json: unknown = null;
   if (text) {
     try {

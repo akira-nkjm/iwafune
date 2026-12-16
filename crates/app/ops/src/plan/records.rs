@@ -5,6 +5,7 @@ use super::removal::{Removal, refuse};
 use super::subdir::{move_file, placed_file};
 use crate::error::OpError;
 use fune_model::Design;
+use fune_model::design::maneuver::keep_provenance;
 use fune_model::design::{Case, Harness, Maneuver, Source};
 use fune_store::Edits;
 use fune_store::layout;
@@ -135,6 +136,15 @@ pub(super) fn set_maneuver(
     let id = m.id.as_str();
     writable_id(design, Record::Maneuver, id)?;
     let file = layout::maneuver_file(id);
+    // 全欄を書き直す編集は量の出典（`from`）を持てないので、値を変えていない量の出典は今のマヌーバから引き継ぐ
+    let kept;
+    let m = match design.maneuvers.get(id) {
+        Some(old) => {
+            kept = keep_provenance(old, m);
+            &kept
+        }
+        None => m,
+    };
     Ok(write_record_with_sections(
         edits,
         &file,

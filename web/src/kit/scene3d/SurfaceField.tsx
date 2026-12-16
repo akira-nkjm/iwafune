@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage } from "three";
 import type { SurfaceMesh } from "@/api/types";
 import { useHex } from "@/lib/theme";
-import { fieldRgb } from "./field-color";
 import { SceneShell, useViewRequests } from "./SceneShell";
+import { createSurface, recolorSurface } from "./surface-geometry";
 import {
   deformedPositions,
   edgeIndices,
@@ -12,13 +12,9 @@ import {
   flatPositions,
   gatherPositions,
   meshExtent,
-  nodeColors,
-  quadColors,
   quadEdges,
   quadOfFace,
-  quadTriangleIndices,
   quadVertexNodes,
-  triangleIndices,
 } from "./surface-mesh";
 import type { V3 } from "./types";
 import { ViewControls3D } from "./ViewControls3D";
@@ -122,18 +118,17 @@ function useSurface(
         : position,
     [nodeOf, position],
   );
-  const surface = useMemo(() => {
-    const g = new BufferGeometry();
-    g.setAttribute("position", vertices);
-    g.setAttribute(
-      "color",
-      new BufferAttribute(cell ? quadColors(values, fieldRgb) : nodeColors(values, fieldRgb), 3),
-    );
-    g.setIndex(
-      new BufferAttribute(cell ? quadTriangleIndices(values.length) : triangleIndices(mesh), 1),
-    );
-    return g;
-  }, [vertices, values, cell, mesh]);
+  // 値は初期の色にだけ使い、変わったら色の属性だけ書き替える（作り直して dispose すると、辺と共有する位置のバッファまで捨てる）
+  const initial = useRef({ values, cell, mesh });
+  initial.current = { values, cell, mesh };
+  const surface = useMemo(
+    () => createSurface(vertices, initial.current.values, cell, mesh),
+    [vertices, cell, mesh],
+  );
+  useEffect(() => {
+    // 値の数が合わないとき（メッシュと一緒に値が替わる途中）は、次の描画で作り直される surface に任せる
+    recolorSurface(surface, values, cell);
+  }, [surface, values, cell]);
   useEffect(() => () => surface.dispose(), [surface]);
   return { surface, vertices, nodeOf };
 }

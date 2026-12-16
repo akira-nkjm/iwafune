@@ -35,20 +35,21 @@ fn perpendicular(a: Vec3, v: Vec3) -> Option<Vec3> {
 /// （範囲の端を越えて回る向きの近さも見る）。`ideal` に 2π の整数倍を足した角度が範囲に入るなら、その中で絶対値が最小のもの
 /// （範囲が 2π 未満なら高々 1 つ）。入らなければ、範囲の 2 つの端のうち近いほう（同じ近さなら `min`）。
 pub fn clamp_angle(ideal: f64, min: f64, max: f64) -> f64 {
-    // 範囲の中にある ideal + 2πk のうち原点に近いもの（k は範囲の幅の分だけ候補が出る）
+    // 同じ向きの候補の間隔は 2π。原点に最も近い候補を範囲内の回転数に制限する。
+    let wrapped = ideal % TAU;
+    let ideal = if wrapped.abs() > PI {
+        wrapped - TAU.copysign(wrapped)
+    } else {
+        wrapped
+    };
     let first = ((min - ideal) / TAU).ceil();
     let last = ((max - ideal) / TAU).floor();
-    let mut best: Option<f64> = None;
-    let mut k = first;
-    while k <= last {
-        let candidate = ideal + k * TAU;
-        if best.is_none_or(|b| candidate.abs() < b.abs()) {
-            best = Some(candidate);
+    if first <= last {
+        let turns = 0.0_f64.clamp(first, last);
+        let candidate = turns.mul_add(TAU, ideal);
+        if (min..=max).contains(&candidate) {
+            return candidate;
         }
-        k += 1.0;
-    }
-    if let Some(inside) = best {
-        return inside;
     }
     if wrapped_distance(min, ideal) <= wrapped_distance(max, ideal) {
         min
@@ -59,7 +60,7 @@ pub fn clamp_angle(ideal: f64, min: f64, max: f64) -> f64 {
 
 /// 2 つの角度 [rad] の差の大きさ（0〜π。折り返して測る）。
 fn wrapped_distance(a: f64, b: f64) -> f64 {
-    let d = (a - b).rem_euclid(TAU);
+    let d = (a % TAU - b).rem_euclid(TAU);
     d.min(TAU - d)
 }
 
@@ -223,5 +224,12 @@ mod tests {
     fn rotation_is_right_handed() {
         let v = rotate_about(Vec3::Z, deg(90.0), Vec3::X);
         assert!((v - Vec3::Y).norm() < EPS);
+    }
+
+    #[test]
+    fn remote_joint_range_does_not_stall() {
+        let min = 1e17;
+        let max = min + 16.0;
+        assert_eq!(clamp_angle(0.0, min, max), min);
     }
 }

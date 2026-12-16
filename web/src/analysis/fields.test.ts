@@ -17,3 +17,12 @@ it("同じキーが解析ごとに違う意味のときは、持ち主のキー�
   expect(fieldLabel("axis", "envelope")).toBe("軸");
   expect(fieldLabel("burn_time")).toBe("噴射時間");
 });
+
+it("固有モードの表の番号の列は、軌道の周回ではなくモード番号と出す", () => {
+  setLang("en");
+  expect(fieldLabel("index", "modes")).toBe("Mode number");
+  setLang("ja");
+  expect(fieldLabel("index", "modes")).toBe("モード番号");
+  // 軌道の表などは従来どおり
+  expect(fieldLabel("index")).toBe("周回");
+});

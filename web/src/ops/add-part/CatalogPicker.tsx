@@ -52,29 +52,34 @@ export function CatalogPicker({
   }
   const shown = filterPickOptions(options, query);
   return (
-    <Command
-      shouldFilter={false}
-      label={t.catalog}
-      className="h-auto rounded-[8px]! border border-line-strong bg-panel p-0"
+    // Enter はここ（cmdk が選んだあと）で止めてフォームを送らせない。入力欄で止めると cmdk が Enter で選ばなくなる
+    // biome-ignore lint/a11y/noStaticElementInteractions: 操作の部品ではなく、Enter でフォームが送られるのを止めるだけの外枠
+    <div
+      role="presentation"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.preventDefault();
+      }}
     >
-      <CommandInput
-        aria-label={t.catalog}
-        placeholder={t.searchCatalog}
-        value={query}
-        onValueChange={setQuery}
-        // Enter は選ぶだけにして、ダイアログのフォームを送らない
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.preventDefault();
-        }}
-      />
-      <CommandList className="max-h-44">
-        <CommandEmpty className="py-3 text-ink-3 text-xs">{t.noCatalogMatch}</CommandEmpty>
-        {shown.map((o) => (
-          <CommandItem key={o.id} value={o.id} onSelect={() => onChange(o.id)}>
-            <Summary option={o} />
-          </CommandItem>
-        ))}
-      </CommandList>
-    </Command>
+      <Command
+        shouldFilter={false}
+        label={t.catalog}
+        className="h-auto rounded-[8px]! border border-line-strong bg-panel p-0"
+      >
+        <CommandInput
+          aria-label={t.catalog}
+          placeholder={t.searchCatalog}
+          value={query}
+          onValueChange={setQuery}
+        />
+        <CommandList className="max-h-44">
+          <CommandEmpty className="py-3 text-ink-3 text-xs">{t.noCatalogMatch}</CommandEmpty>
+          {shown.map((o) => (
+            <CommandItem key={o.id} value={o.id} onSelect={() => onChange(o.id)}>
+              <Summary option={o} />
+            </CommandItem>
+          ))}
+        </CommandList>
+      </Command>
+    </div>
   );
 }

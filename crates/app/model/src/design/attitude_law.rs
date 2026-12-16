@@ -101,6 +101,18 @@ impl AttitudeLawSetting {
                 format!("`target` is used only by body_pointing, not by {kind}"),
             );
         }
+        let nadir = self.law == AttitudeLawKind::NadirPointing;
+        // 種類が読まない軸と回転（黙って無視されないよう知らせる）
+        for (key, written, used) in [
+            ("axis", self.axis.is_some(), two_axis),
+            ("secondary", self.secondary.is_some(), two_axis && !nadir),
+            ("along_track", self.along_track.is_some(), nadir),
+            ("orientation", self.orientation.is_some(), !two_axis),
+        ] {
+            if written && !used {
+                add(key, format!("`{key}` is not used by {kind}"));
+            }
+        }
         if !two_axis {
             for (key, written) in [
                 ("secondary_reference", self.secondary_reference.is_some()),

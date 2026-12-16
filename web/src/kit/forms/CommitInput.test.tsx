@@ -58,17 +58,61 @@ describe("CommitInput", () => {
     const { element } = setup();
     const enter = target("b");
     const preventDefault = vi.fn();
-    fire(element, "onKeyDown", { key: "Enter", currentTarget: enter, preventDefault });
+    fire(element, "onKeyDown", {
+      key: "Enter",
+      nativeEvent: { isComposing: false },
+      currentTarget: enter,
+      preventDefault,
+    });
     expect(enter.blur).toHaveBeenCalled();
     expect(preventDefault).toHaveBeenCalled();
 
     const cancel = target("b");
-    fire(element, "onKeyDown", { key: "Escape", currentTarget: cancel, preventDefault });
+    fire(element, "onKeyDown", {
+      key: "Escape",
+      nativeEvent: { isComposing: false },
+      currentTarget: cancel,
+      preventDefault,
+    });
     expect(cancel.value).toBe("a");
     expect(cancel.blur).toHaveBeenCalled();
 
     const other = target("b");
-    fire(element, "onKeyDown", { key: "x", currentTarget: other, preventDefault });
+    fire(element, "onKeyDown", {
+      key: "x",
+      nativeEvent: { isComposing: false },
+      currentTarget: other,
+      preventDefault,
+    });
     expect(other.blur).not.toHaveBeenCalled();
+  });
+});
+
+describe("CommitInput（IME）", () => {
+  it("変換の確定の Enter（isComposing）では欄を離れない", () => {
+    const { element } = setup();
+    const t = { value: "あ", blur: vi.fn() };
+    const preventDefault = vi.fn();
+    fire(element, "onKeyDown", {
+      key: "Enter",
+      nativeEvent: { isComposing: true },
+      keyCode: 229,
+      currentTarget: t,
+      preventDefault,
+    });
+    expect(t.blur).not.toHaveBeenCalled();
+  });
+
+  it("変換中でない Enter は従来どおり欄を離れて確定へ進む", () => {
+    const { element } = setup();
+    const t = { value: "b", blur: vi.fn() };
+    fire(element, "onKeyDown", {
+      key: "Enter",
+      nativeEvent: { isComposing: false },
+      keyCode: 13,
+      currentTarget: t,
+      preventDefault: vi.fn(),
+    });
+    expect(t.blur).toHaveBeenCalled();
   });
 });

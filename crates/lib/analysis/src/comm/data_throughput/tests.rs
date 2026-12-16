@@ -42,6 +42,7 @@ fn input() -> DataThroughputInput {
         downlink: None,
         other_downlinks: Vec::new(),
         required_margin_db: None,
+        generated_checks: Vec::new(),
     }
 }
 

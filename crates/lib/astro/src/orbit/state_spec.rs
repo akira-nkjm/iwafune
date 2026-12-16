@@ -134,7 +134,7 @@ impl StateSpec {
     /// 任意の時刻の表（[`super::OrbitTrack`]）の格子の刻み [s]: 元期の状態の接触軌道の、近点での 1 周の時間
     /// `2π q² / h`（`q` は近点距離、`h` は比角運動量。円軌道では周期）の [`TABLE_STEPS_PER_ORBIT`] 分の 1。
     /// 位置と速度からの 3 次のエルミート補間の相対誤差は、この刻みの円軌道で `(2π/100)⁴/384 ≈ 4e-8`。
-    /// 角運動量が 0（直線の軌道）のときは、元期の距離での円軌道の周期を使う。
+    /// 角運動量が 0（直線の軌道）のときは、元期の距離での円軌道の周期を使う。表の点数の検査は [`super::Trajectory::track`]。
     pub fn table_step_s(&self) -> f64 {
         let mu = self.central.gm();
         let (r, v) = (self.state.r_eci, self.state.v_eci);

@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ApiError, api, seg } from "./client";
-import { keys } from "./keys";
+import { invalidatedByEphemeris, keys } from "./keys";
 import type { DataStatus } from "./types";
 
 /**
@@ -13,7 +13,12 @@ export function useFetchData() {
     mutationFn: (id) => api<DataStatus>(`/data/${seg(id)}/fetch`, { method: "POST" }),
     onSuccess: (status) => {
       qc.setQueryData(keys.dataStatus, status);
-      void qc.invalidateQueries({ queryKey: keys.analysisResults });
+      invalidateAfterDataFetch(qc);
     },
   });
+}
+
+/** 取得で天体の暦が変わるので、解析・適合表・ケースの Op（取得前の暦で作ったもの）を読み直す */
+export function invalidateAfterDataFetch(qc: QueryClient) {
+  for (const queryKey of invalidatedByEphemeris) void qc.invalidateQueries({ queryKey });
 }

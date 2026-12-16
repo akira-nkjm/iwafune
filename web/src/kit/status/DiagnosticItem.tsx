@@ -80,15 +80,20 @@ export function DiagnosticCard({
       <p className="text-ink text-md">{d.message}</p>
       {d.excerpt && (
         <pre className="overflow-x-auto rounded-control bg-panel-2 px-3 py-2 font-mono text-[11.5px] text-ink-2">
-          {d.excerpt.text.split("\n").map((line, i) => {
-            const n = (d.excerpt?.first_line ?? 1) + i;
-            return (
-              <div key={n} className={n === d.line ? "bg-warn-bg" : undefined}>
-                <span className="mr-3 inline-block w-8 select-none text-right text-ink-4">{n}</span>
-                {line}
-              </div>
-            );
-          })}
+          {d.excerpt.text
+            .replace(/\n$/, "")
+            .split("\n")
+            .map((line, i) => {
+              const n = (d.excerpt?.first_line ?? 1) + i;
+              return (
+                <div key={n} className={n === d.line ? "bg-warn-bg" : undefined}>
+                  <span className="mr-3 inline-block w-8 select-none text-right text-ink-4">
+                    {n}
+                  </span>
+                  {line}
+                </div>
+              );
+            })}
         </pre>
       )}
     </Panel>

@@ -100,6 +100,7 @@ fn forget_site(
         | RefSite::LaunchSelection { .. }
         | RefSite::ManeuverThruster { .. }
         | RefSite::PartTank { .. }
+        | RefSite::PartAttr { .. }
         | RefSite::ManeuverMode { .. }
         | RefSite::CasePhase { .. }
         | RefSite::LaunchConfiguration
@@ -112,9 +113,9 @@ fn forget_site(
         | RefSite::CatalogKind { .. }
         | RefSite::KindExtends { .. }
         | RefSite::KindAttribute { .. }
-        | RefSite::AttributeFovAxis { .. }
         | RefSite::PartAttribute { .. }
         | RefSite::CatalogAttribute { .. }
+        | RefSite::AttributeFovAxis { .. }
         | RefSite::CommonDefaultCase
         | RefSite::RequirementCase { .. }
         | RefSite::PartValueSource { .. }

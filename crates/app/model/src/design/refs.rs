@@ -6,7 +6,7 @@
 //!
 //! | 参照先 | 参照元（[`RefSite`]） |
 //! |---|---|
-//! | 部品 | スラスタの `[attr.tank]`（推薬を取るタンク）・要求の `[verify].check` が名指す部品（`intrusion:<部品>`・`heater:<部品>`・`interface:<取付先>`・`panel:<部品>` など）・モードの `[states]` と `[eclipse]` のキー・ネットの `source` / `master`・ハーネスの `from` / `to`・子部品の `mount.on`・配分のキー・`analysis/comm.toml` の `[link.*].part` / `antenna`・`analysis/thermal.toml` の `[nodes]` と `[surface]` と `[heat_node]` と `[subdivide]` のキー・図の `[nodes]` と `[edge]` のキー（線のキーの端の `部品.ポート`）・マヌーバの `thruster`・形態の `[pose]` のキー・`analysis/structure.toml` の `[[acknowledged]]` の `first` / `second` |
+//! | 部品 | スラスタの `[attr.tank]`（推薬を取るタンク）・要求の `[verify].check` が名指す部品（`intrusion:<部品>`・`heater:<部品>`・`interface:<取付先>`・`panel:<部品>` など）・モードの `[states]` と `[eclipse]` のキー・ネットの `source` / `master`・ハーネスの `from` / `to`・子部品の `mount.on`・配分のキー・`analysis/comm.toml` の `[link.*].part` / `antenna`・`analysis/thermal.toml` の `[nodes]` と `[surface]` と `[heat_node]` と `[subdivide]` のキー・図の `[nodes]` と `[edge]` のキー（線のキーの端の `部品.ポート`）・マヌーバの `thruster`・形態の `[pose]` のキー・`analysis/structure.toml` の `[[acknowledged]]` の `first` / `second`・部品の属性のうち定義が `references = "part"` のもの（`tank` 以外。独自の属性） |
 //! | グループ | 配分のキー・図の `[nodes]` のキー |
 //! | モード | ケースの `mode`・`analysis/power.toml` の `[mode_share]` のキーと `[[sequence]]`・`[[sequences.<名前>.segments]]` の `mode` と `base_mode`・`analysis/aocs.toml` の `[law]` のキー・`analysis/thermal.toml` の `[case.*].mode`・マヌーバの `[constraints].mode`・フェーズの `modes` と `[law]` のキー |
 //! | フェーズ | ケースの `phase` |
@@ -22,7 +22,7 @@
 //! | マヌーバ | ほかのマヌーバの `after`・設計の軌道（`conditions/orbit.toml`）とフェーズの `[orbit]` の `maneuver` |
 //! | 通信の回線 | `analysis/comm.toml` の `data_downlink`・要求の `[verify].check` が名指す回線（`margin:<回線>@<局>`） |
 //! | 種別（名前の変更と、プロジェクト独自の定義の削除の拒否に使う） | 部品とカタログ品の `kind`・種別の `extends` |
-//! | 属性（同上） | 種別の `required` / `optional`・部品とカタログ品の属性の値 |
+//! | 属性（同上） | 種別の `required` / `optional`・部品とカタログ品の属性の値・属性定義の `fov_axis` |
 //!
 //! 語彙（[`Referent`]・[`RefSite`]）は `sites`。参照先の種類ごとの組み立ては、このファイル（部品・グループ・ネット・カタログ・地上局・定義）と
 //! `modes`（モード・フェーズ・形態）・`records`（運用のエンティティ）・`views`（図の線）・`checks`（要求の判定のキー）。
@@ -156,6 +156,9 @@ impl Design {
                 out.push(RefSite::ThermalSubdivide);
             }
             out.extend(self.per_part_node_refs(thermal, id));
+        } else {
+            // 熱の設定が無くても、既定の 1 部品 1 節点の節点を名指す判定のキーは部品の改名・削除の対象
+            out.extend(self.per_part_node_refs(&super::ThermalSettings::default(), id));
         }
         out.extend(
             self.maneuvers
@@ -173,9 +176,37 @@ impl Design {
                     part: p.id.to_string(),
                 }),
         );
+        out.extend(
+            self.part_attr_refs()
+                .filter(|(_, _, to)| *to == id)
+                .map(|(part, attr, _)| RefSite::PartAttr {
+                    part: part.id.to_string(),
+                    attr: attr.to_owned(),
+                }),
+        );
         out.extend(self.acknowledged_refs(|a| a.first == id || a.second == id, true));
         out.extend(self.check_key_refs(EntityKind::Part, id));
         out
+    }
+
+    /// 部品が自分の属性として書いた、別の部品を指す値（属性定義の `references = "part"` の文字列の値）。
+    /// 順に `(書いた部品, 属性の ID, 指す先の部品の ID)`。`tank` は専用の参照元（`RefSite::PartTank`）なので、ここには含めない。
+    pub fn part_attr_refs(&self) -> impl Iterator<Item = (&super::Part, &str, &str)> {
+        self.parts.values().flat_map(move |part| {
+            part.attr.iter().filter_map(move |(attr, authored)| {
+                let attr = attr.as_str();
+                let def = self.attribute(attr)?;
+                if attr == TANK_ATTR || def.references != Some(super::AttrReference::Part) {
+                    return None;
+                }
+                match &authored.value {
+                    crate::value::Value::Text(t) | crate::value::Value::Enum(t) => {
+                        Some((part, attr, t.as_str()))
+                    }
+                    _ => None,
+                }
+            })
+        })
     }
 
     /// 承知済みの組（`analysis/structure.toml` の `[[acknowledged]]`）のうち `hit` に当たるもの（番号の順）。`part` は部品の参照か（偽は形態の参照）。
@@ -353,13 +384,13 @@ impl Design {
             .map(|(reference, _)| RefSite::CatalogAttribute {
                 item: reference.to_string(),
             });
-        let fov_axes = self
+        let fov = self
             .attributes
             .values()
-            .filter(|a| a.fov_axis.as_ref().is_some_and(|f| f.as_str() == id))
+            .filter(|a| a.fov_axis.as_ref().is_some_and(|x| x.as_str() == id))
             .map(|a| RefSite::AttributeFovAxis {
                 attribute: a.id.to_string(),
             });
-        kinds.chain(fov_axes).chain(parts).chain(items).collect()
+        kinds.chain(parts).chain(items).chain(fov).collect()
     }
 }

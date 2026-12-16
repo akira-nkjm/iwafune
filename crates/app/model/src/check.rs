@@ -61,6 +61,7 @@ pub fn check(design: &Design) -> Vec<Diagnostic> {
     joints::check_joints(&mut ctx);
     parts::check_catalog(&mut ctx);
     catalogs::check_shared_catalogs(&mut ctx);
+    catalogs::check_local_catalog_paths(&mut ctx);
     modes::check_modes(&mut ctx);
     system::check_nets(&mut ctx);
     system::check_harnesses(&mut ctx);

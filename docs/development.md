@@ -118,7 +118,7 @@ How `docs/` maps to routes:
 - Colours, fonts and sizes are only in `site/src/styles/tokens.css`.
 
 To capture the screenshots, build the GUI and the CLI (`pnpm -C web build`, then `cargo build -p fune-cli`) and run
-`pnpm -C site shots -- --fune target/debug/fune`. The command is self-contained: it copies `fixtures/demo-6u` to a temporary
+`pnpm -C site shots -- --fune target/debug/fune` (a relative `--fune` path is read from the repository root). The command is self-contained: it copies `fixtures/demo-6u` to a temporary
 directory, runs the shot's `fune` commands on the copy, starts `fune gui --no-open` on a free port, drives headless Chromium with
 Playwright at 1440 x 900 at 2x in the light theme, takes English and Japanese images (the GUI language is stored in the browser as
 `iwafune.lang`), and always stops the server and the browser, also on failure. It waits until the skeletons and busy indicators are

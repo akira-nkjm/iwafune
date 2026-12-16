@@ -357,7 +357,7 @@ Does a spacecraft part box enter a thruster plume, sensor field of view or anten
 | Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)) | None: written pose only. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint is evaluated at its written `angle` only |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (`pose::moving_joints`); a carrier on such a part turns its cone | — |
 
-A carrier without an axis, with a zero axis, without a half-angle or with one outside $(0,\pi/2)$ is listed in `skipped_carriers` and not judged.
+A carrier without an axis, with a zero axis, without a half-angle or with one outside $(0,\pi/2)$ is listed in `skipped_carriers` and not judged. If carriers were given but every one was skipped, so that no cone was judged, the `cone_clearance` summary is a `warning` (not `ok`) and says that nothing could be judged.
 
 ### Equations
 
@@ -397,7 +397,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `obstruction:<carrier>:<part>` | — | None | Each unacknowledged hit, including tangency within tolerance |
-| `cone_clearance` | — | None | `ok` summary if there are no hits (it also says when the joint ranges were swept) |
+| `cone_clearance` | — | None | `ok` summary if there are no hits (it also says when the joint ranges were swept); `warning` if carriers were given but none could be judged |
 | `joint_clearance` (one per swept joint), `joint_clearance_combined` | — | None | `ok`: the range, the samples, the pairs compared and the step limit; with several joints, that they are swept one at a time |
 
 **A hit over a joint range follows the rule of a hit at the written pose.** A part that is outside a cone at the written pose but inside it at some swept angle gets the same check key `obstruction:<carrier>:<part>` with a warning that names the joint, the angle intervals, the nearest angle and distance and the step limit. A part that is also in the cone at the written pose keeps its row and check, and the text gains the range if it changes. An acknowledgement matches an ordered pair (carrier, part) and records the same hit with `ok`, over the range too. One that names a configuration applies only when that configuration is in effect. There is no signed clearance margin.
@@ -416,7 +416,7 @@ Run `fune -C target-wt/structure-demo analyze structure.cone_clearance --json` (
 
 ### Limits
 
-- Cones approximate the field, beam or plume, and boxes can overstate the obstruction.
+- Cones approximate the field, beam or plume, and boxes can overstate the obstruction. Whether a point is inside the cone is decided by its angle to the axis (tolerance 1e-12 rad), not by a length tolerance, so a very narrow cone does not take in points outside it.
 - The mount-chain exclusion hides obstruction by the carrier's own mount.
 - Sidelobes, reflections, plume spread beyond the cone and changes between configurations are not modelled.
 - Joint ranges are sampled (step error above): an intrusion between two samples shallower than $m$ can be missed. Several joints are swept one at a time. A `fixed` joint is evaluated at its written angle only, and the headline result does not apply that angle. Stops and the timing of a motion are not modelled: any angle in the range counts as reachable, and a configuration does not change the joint (the demo's folded `STOWED` paddle is swept over its range too).
@@ -444,8 +444,8 @@ How much load does each connection carry at launch, and what margin remains agai
 
 | Quantity | Unit | Design data and defaults |
 |---|---|---|
-| Part and tank mass | kg | Dry `mass × count` and the tank's effective load from `propulsion.propellant`. The load is a point mass at the tank origin and is counted once per tank record. |
-| Axial and lateral acceleration | g₀ | `conditions.launch.load_axial` and `load_lateral`, then dispenser and launcher catalog `launch_load_axial` and `launch_load_lateral`. Required. |
+| Part and tank mass | kg | Dry `mass × count` and the tank's effective load from `propulsion.propellant`. The load is a point mass at the tank origin and is counted once per tank record. A part without a `mass` attribute in the middle of a mount chain is passed on with mass 0, so the mass behind it reaches the launch interface. |
+| Axial and lateral acceleration | g₀ | `conditions.launch.load_axial` and `load_lateral`, then dispenser and launcher catalog `launch_load_axial` and `launch_load_lateral` (read on the side the case's `side` selects, as for part values). Required. |
 | Connection allowables and fastener count | N, N·m, 1 | `[mount.load]` on the carried part. Omitted count assumes a single fastener. `analysis.structure.fastener_allowable` is the default yield shear allowable when neither shear allowable is written. |
 | Launch interface allowables | N, N·m | `launch_allowable_axial`, `launch_allowable_lateral`, `launch_allowable_moment` and corresponding `launch_ultimate_*` values from the selected dispenser or, in its absence, the selected launcher. These are whole-interface allowables. |
 | Safety factors | 1 | `conditions.launch.safety_factor_yield` applies to `allowable_*` and the default shear allowable (default 1.25). `safety_factor_ultimate` applies to `ultimate_*` only (default 1.4). |
@@ -488,7 +488,7 @@ A 1 kg bracket supports a tank of dry mass 2 kg and loaded propellant 2 kg. The 
 
 ### Limits
 
-The scalar moment models lateral acceleration acting through a body-axis height. It omits axial eccentricity, joint stiffness, preload, prying, the distribution of bending within a bolt group, and shear–tension interaction. Material strengths do not imply connection allowables. The launch analyses use tank loads allocated by the propulsion analysis. A propulsion requirement with no assigned tank contributes to the launch-fit mass total, with no location for the static or modal model.
+The inputs are checked before the run: load factors and `cg_height` must be finite, part IDs must be unique (a repeated ID would count its mass twice), and each interface allowable must match a mount that has parts on it (and, with `part`, a part mounted there); otherwise the analysis returns an input error instead of ignoring the value. The scalar moment models lateral acceleration acting through a body-axis height. It omits axial eccentricity, joint stiffness, preload, prying, the distribution of bending within a bolt group, and shear–tension interaction. Material strengths do not imply connection allowables. The launch analyses use tank loads allocated by the propulsion analysis. A propulsion requirement with no assigned tank contributes to the launch-fit mass total, with no location for the static or modal model.
 
 ### Verification and source
 
@@ -601,7 +601,7 @@ What are the lowest coupled modes of the structure under the selected launch sup
 | Launch support | — | — | `conditions.launch.launch_constraint`, `conditions.launch.launch_constraint_face` or catalog attributes | Required, with face where needed |
 | Requested mode count | $n$ | 1 | Library `mode_count` | 6 standalone, 12 for launch fit |
 
-Library-only inputs are `distributed_mass`, `drilling_factor` (default 0.1), and lumped masses with a footprint.
+Library-only inputs are `distributed_mass`, `drilling_factor` (default 0.1), and lumped masses with a footprint (the footprint is sampled on a grid over the bounding rectangle of the footprint box projected on the panel, so a diagonal footprint is spread more coarsely than its true shape). A mesh interval so small that the estimated node count exceeds 200 000 is rejected as an input error before the mesh is built.
 
 ### Equations
 
@@ -708,7 +708,7 @@ Does the launch configuration meet the mass, stowed envelope and minimum global 
 |---|---|---|---|---|
 | Launch selection | — | — | `conditions.launch.launcher`, `conditions.launch.dispenser`, `conditions.launch.configuration` | Launcher or dispenser required |
 | Mass and growth | $M_i,g_i,M_{\mathrm{prop}}$ | kg, 1, kg | `mass`, `count`, maturity and `budget/policy.toml` `[growth]`, loaded propellant of `propulsion.propellant` (a written `propellant_mass` if any) | Growth 0 if unmatched, propellant 0 kg without propulsion |
-| Mass capacity | $M_{\mathrm{lim}}$ | kg | `max_payload_mass`, mass budget requirement, applicable `payload_mass_by_c3` | Compared only if a limit or curve exists |
+| Mass capacity | $M_{\mathrm{lim}}$ | kg | `max_payload_mass` (read on the side the case's `side` selects), mass budget requirement, applicable `payload_mass_by_c3` (the departure C3 is asked of `propulsion.maneuvers` only when the launcher has a curve and a transfer departs by the launcher; if that analysis lacks an input, the input is reported instead of dropping the curve) | Compared only if a limit or curve exists |
 | Envelope | $L_d,S_d$ | m | `launch_envelope`, part `size` and placements, or root box | Optional limit. Measurable size if judged |
 | Frequency minimum and evidence | $f_{\mathrm{req}},f_d$ | Hz | `min_frequency_lateral`, `min_frequency_axial`, verification requirements, FEM and modal estimate | Optional per direction |
 

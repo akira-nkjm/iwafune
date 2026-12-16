@@ -116,9 +116,16 @@ export function pack(tree: Tree, packing: Packing, sizeOf: (id: string) => Size)
         height: s.height,
       });
     });
-    return {
+    const content = {
       width: 2 * pad.side + sum(colW) + (cols - 1) * GAP.x,
       height: pad.top + sum(rowH) + (rows - 1) * GAP.y + pad.bottom,
+    };
+    if (!tree.assemblies.has(id)) return content;
+    // 組立品のカードは、端子を並べるのに要る最小の寸法（sizeOf）を下回らない（端子と線の端が枠の外に出ないように）
+    const need = sizeOf(id);
+    return {
+      width: Math.max(content.width, need.width),
+      height: Math.max(content.height, need.height),
     };
   };
   for (const root of tree.roots) boxes.set(root, { x: 0, y: 0, ...measure(root) });
