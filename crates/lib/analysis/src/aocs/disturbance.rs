@@ -6,7 +6,7 @@
 //! | 種類 | 式 |
 //! |---|---|
 //! | 重力傾斜 | `τ = 3μ/|r|⁵ · r × (I r)`（`r` は中心天体 → 衛星、機体座標系。μ は中心天体のもの） |
-//! | 空力 | `F = −½ ρ (Cd·A) |v| v`（`sat_astro::force::drag_force`）、`τ = r_cp × F`（`v` は `sat_astro::force::earth_relative_wind_eci`、ρ は `atmosphere::density_about_kg_m3`。地球以外は 0。[`DisturbanceSpacecraft::environment_check`]） |
+//! | 空力 | `F = −½ ρ (Cd·A) |v| v`（`sat_astro::force::drag_force`）、`τ = r_cp × F`（`v` は `sat_astro::force::earth_relative_wind_eci`、ρ は `atmosphere::drag_density_about_kg_m3`。地球以外は 0。[`DisturbanceSpacecraft::environment_check`]） |
 //! | 太陽輻射圧 | `F = −P (Cr·A) ŝ`、`P = force::srp_pressure(太陽距離) · ν`、`τ = r_cp × F` |
 //!
 //! 空力・太陽輻射圧の `A`（流れ・太陽の向きに沿った投影面積）と `r_cp`（重心から投影の図心への腕）は、書かれていればその値、
@@ -19,7 +19,7 @@ use crate::spec::{
     AnalysisError, ChannelKind, ensure_fraction, ensure_non_negative, ensure_positive,
 };
 use crate::structure::mass_properties::attitude::{AttitudeJointNotes, CenterOfMassRange};
-use sat_astro::atmosphere::{AtmosphereModel, density_about_kg_m3};
+use sat_astro::atmosphere::{AtmosphereModel, drag_density_about_kg_m3};
 use sat_astro::body::EnvironmentModel;
 use sat_astro::ephem::CentralBody;
 use sat_astro::force::{drag_force, earth_relative_wind_eci, srp_pressure};
@@ -293,8 +293,8 @@ impl DisturbanceModel<'_> {
             .as_ref()
             .filter(|_| central.atmosphere_model() == EnvironmentModel::Modelled);
         if let Some(surface) = aero_surface {
-            let rho =
-                density_about_kg_m3(central, &sc.atmosphere, s.r_eci, s.epoch) * sc.density_scale();
+            let rho = drag_density_about_kg_m3(central, &sc.atmosphere, s.r_eci, s.epoch)
+                * sc.density_scale();
             let wind = s.to_body(earth_relative_wind_eci(s.r_eci, s.v_eci));
             // 力は流れの向きに沿う。投影は流れの向き（機体座標系）で見る
             let mut sample = self.surface.evaluate(surface, wind);

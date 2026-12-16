@@ -210,3 +210,16 @@ fn sun_earth_l1_halo_period_is_near_the_published_value() {
         assert!((173.5..181.6).contains(&days), "{az_km}: {days}");
     }
 }
+
+/// 地球–月 L2 の北枝で振幅 30 000 km は、周期の目安（約 14 日）から大きく離れた別の周期軌道に収束するので、`Ok` にしない。
+#[test]
+fn a_corrected_halo_far_from_the_estimated_period_is_rejected() {
+    let cr = earth_moon();
+    let r = cr.halo_orbit(
+        LibrationPoint::L2,
+        Branch::North,
+        30_000e3 / 3.844e8,
+        &CorrectorConfig::default(),
+    );
+    assert!(matches!(r, Err(Cr3bpError::NotConverged { .. })), "{r:?}");
+}
