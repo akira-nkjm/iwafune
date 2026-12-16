@@ -80,9 +80,10 @@ impl Phases {
             .map_or(&self.all_units, |i| &self.units[i])
     }
 
-    /// 区間 `(a, b)` の中にある、発熱の区間の切り替わりの時刻（昇順）。区間が無ければ空。
+    /// 区間 `(a, b)` の中にある、発熱の区間の切り替わりの時刻（昇順）。区間が 1 つ以下なら切り替わりは無い。
     pub(super) fn boundaries(&self, a: f64, b: f64) -> Vec<f64> {
-        if self.steps.is_empty() {
+        // 区間が 1 つなら周期の境界でも発熱は変わらない（極小の周期で境界を際限なく数えない）
+        if self.steps.len() < 2 {
             return Vec::new();
         }
         let (first, last) = ((a / self.cycle_s).floor(), (b / self.cycle_s).floor());
