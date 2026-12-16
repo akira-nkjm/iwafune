@@ -25,7 +25,6 @@ use crate::ephem::{CentralBody, EphemerisSource, orientation::pole_eci, source_a
 use crate::math::{Vec3, bisect};
 use crate::state::OrbitState;
 use crate::time::Epoch;
-use core::f64::consts::PI;
 
 /// 解く離心率の上限（これより短い飛行時間は誤り。近点の速さは `√(μ (1 + e) / q)` で、低軌道の地球では 200 km/s を超える）。
 pub const MAX_ECCENTRICITY: f64 = 1000.0;
@@ -58,7 +57,7 @@ fn time_from_periapsis_s(mu: f64, q: f64, r: f64, e: f64) -> f64 {
     // 偏近点角（離心近点角 E・双曲線の F）の半分の正弦: s = |1 − e|(r − q) / (2 q e)（`1 − cos E`、`cosh F − 1` の半分）。差を取らずに作る
     let s = ((1.0 - e).abs() * (r - q) / (2.0 * q * e)).max(0.0);
     let a = q / (1.0 - e).abs();
-    let n = (mu / (a * a * a)).sqrt();
+    let n = crate::kepler::mean_motion_rad_s(mu, a);
     if e < 1.0 {
         let big_e = 2.0 * s.sqrt().min(1.0).asin();
         (e_minus_sin(big_e) + (1.0 - e) * big_e.sin()) / n
@@ -128,7 +127,7 @@ fn solve_conic(mu: f64, q: f64, r: f64, tof: f64) -> Result<Conic, AstroError> {
         )));
     }
     let e_min = (r - q) / (r + q);
-    let half_period = PI * (((q + r) / 2.0).powi(3) / mu).sqrt();
+    let half_period = super::half_period_of_semi_major_axis_s(mu, 0.5 * (q + r));
     if tof > half_period * (1.0 + APOAPSIS_TOLERANCE) {
         return Err(AstroError::InvalidInput(format!(
             "The time of flight ({:.2} days) is longer than the half period of the minimum-energy ellipse between the two radii ({:.2} days); arrival after the apoapsis is not supported",
@@ -164,9 +163,18 @@ fn bracket_and_solve(mu: f64, q: f64, r: f64, tof: f64, e_min: f64) -> Result<f6
         }
         hi = e_min + 2.0 * (hi - e_min);
     }
-    bisect(f, e_min, hi, 1e-15, 400).ok_or_else(|| {
+    let e = bisect(f, e_min, hi, 1e-15, 400).ok_or_else(|| {
         AstroError::InvalidInput("The transfer conic could not be solved".to_owned())
-    })
+    })?;
+    // 区間は倍々に広げるので、上限を超えた端で見つかる解がある。上限を超える離心率は誤りにそろえる。
+    if e > MAX_ECCENTRICITY {
+        return Err(AstroError::InvalidInput(format!(
+            "The time of flight ({:.1} minutes) is too short: it needs an eccentricity above {MAX_ECCENTRICITY} (periapsis speed above {:.0} km/s)",
+            tof / 60.0,
+            (mu * (1.0 + MAX_ECCENTRICITY) / q).sqrt() / 1e3
+        )));
+    }
+    Ok(e)
 }
 
 /// 子の状態 `child`（親の中心から）の面の基底（半径方向 `r̂`、順行の横方向 `t̂ = n̂ × r̂`、面の法線 `n̂`）。

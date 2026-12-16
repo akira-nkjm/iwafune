@@ -357,3 +357,29 @@ fn angular_corrections_vanish_at_aligned_periapsis() {
     assert!(wrap(out.mean_anomaly_rad).abs() < 1e-14);
     assert!(wrap(out.argp_rad + out.mean_anomaly_rad).abs() < 1e-14);
 }
+
+/// 極軌道に近い逆行（i ≈ π）で補正が sin(i/2) を 1 より大きくしても、傾斜角は NaN にならない（asin の定義域）。
+#[test]
+fn assembled_inclination_stays_finite_when_the_half_angle_sine_exceeds_one() {
+    let el = KeplerElements {
+        a_m: 7.0e6,
+        e: 0.001,
+        i_rad: core::f64::consts::PI - 1e-3,
+        raan_rad: 0.3,
+        argp_rad: 0.2,
+        mean_anomaly_rad: 1.0,
+    };
+    let out = assemble(
+        &el,
+        Deltas {
+            da: 0.0,
+            de: 0.0,
+            e_dm: 0.0,
+            di: 1e-2,
+            d_om: 0.0,
+            sum_angles: 1.5,
+        },
+    );
+    assert!(out.i_rad.is_finite(), "{}", out.i_rad);
+    assert!((out.i_rad - core::f64::consts::PI).abs() < 2e-2);
+}

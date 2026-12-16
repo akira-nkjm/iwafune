@@ -304,3 +304,44 @@ fn plane_change_reaches_the_equator() {
         "residual={residual}, angular step={angular_step}"
     );
 }
+
+/// 上限の時間が制御の刻みの整数倍でないときも、積分は上限の時間で止まる（最後の刻みを短くする）。
+#[test]
+fn the_last_step_is_cut_at_the_time_limit() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let odd = ThrustArc {
+        max_duration_s: 3_630.0,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &odd, target);
+    assert!(!out.reached);
+    assert!(
+        (out.duration_s - 3_630.0).abs() < 1e-9,
+        "{}",
+        out.duration_s
+    );
+}
+
+/// デューティは累積の噴射時間の上限（半刻みの超過を許さない）: 噴いた時間 ≤ デューティ × 噴いてよい時間。
+#[test]
+fn fired_time_never_exceeds_the_duty_share() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let third = ThrustArc {
+        duty: 0.3,
+        max_duration_s: 120.0,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &third, target);
+    assert!(
+        out.firing_time_s <= 0.3 * out.duration_s + 1e-9,
+        "{} vs {}",
+        out.firing_time_s,
+        0.3 * out.duration_s
+    );
+}

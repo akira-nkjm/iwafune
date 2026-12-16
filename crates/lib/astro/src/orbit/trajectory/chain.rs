@@ -67,7 +67,14 @@ impl ArcChain {
                     arc.central()
                 )));
             }
-            starts_s.push(arc.epoch().seconds_since(epoch));
+            let start_s = arc.epoch().seconds_since(epoch);
+            // 始めは厳密に昇順（境の時間の許容より短い弧だと、前の弧の始めより前でも境の検査を通ってしまう）。
+            if start_s.partial_cmp(&starts_s[i - 1]) != Some(core::cmp::Ordering::Greater) {
+                return Err(AstroError::InvalidInput(format!(
+                    "Arc {i} must start after the previous arc starts"
+                )));
+            }
+            starts_s.push(start_s);
         }
         let chain = Self {
             span_s: 0.0,

@@ -1,5 +1,10 @@
 //! Kepler 方程式と軌道面の回転（暦・軌道で共有）。
 use core::f64::consts::TAU;
+/// 平均運動 n = √(μ/a³) [rad/s]。**平均運動の式はここだけ**（軌道・太陽を回る年・親子の遷移が使う）。
+pub fn mean_motion_rad_s(mu: f64, semi_major_axis_m: f64) -> f64 {
+    (mu / (semi_major_axis_m * semi_major_axis_m * semi_major_axis_m)).sqrt()
+}
+
 /// Kepler 方程式 `M = E − e sin E` を解いて離心近点角 E [rad] を返す（楕円、Newton 法）。
 pub fn solve_kepler(mean_anomaly_rad: f64, e: f64) -> f64 {
     let m = mean_anomaly_rad.rem_euclid(TAU);

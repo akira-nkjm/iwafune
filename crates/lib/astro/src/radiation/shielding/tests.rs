@@ -307,3 +307,11 @@ fn depths_must_increase_and_grids_must_be_valid() {
     assert!(GridSpectrum::from_table(grid, &[1.0, 2.0, 3.0], &[1.0, 0.0, 1.0]).is_err());
     assert_eq!(Detector::Silicon.index(), 2);
 }
+
+/// 表が格子の 3 点に満たない範囲にしか当たらないスペクトルは、積分できないので拒否する。
+#[test]
+fn a_table_covering_fewer_than_three_grid_points_is_rejected() {
+    let grid = EnergyGrid::new(1.0, 1000.0, 10).unwrap();
+    let r = GridSpectrum::from_table(grid, &[2.00, 2.02, 2.04], &[1.0, 0.9, 0.8]);
+    assert!(r.is_err(), "{r:?}");
+}

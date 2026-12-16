@@ -97,22 +97,30 @@ pub(super) fn integrate_segment<S: OdeState>(
             stats,
         })
     };
-    if t1 <= t0 {
-        return done(t0, x0, false, h_start.unwrap_or(f64::INFINITY), stats, 0);
-    }
+    // 空の区間でも、開始時刻でイベントが成立していればイベントとして返す。
     if event(t0, &x0) <= 0.0 {
         return done(t0, x0, true, h_start.unwrap_or(f64::INFINITY), stats, 0);
     }
+    if t1 <= t0 {
+        return done(t0, x0, false, h_start.unwrap_or(f64::INFINITY), stats, 0);
+    }
     let located = Cell::new(None);
+    let dense_failed = Cell::new(None);
     let run = drive(cfg, &fc, t0, x0, t1, h_start, |step, t_new| {
         if event(t_new, &step.y1) <= 0.0 {
-            extend_for_dense(&fc, step);
+            if let Err(e) = extend_for_dense(&fc, step) {
+                dense_failed.set(Some(e));
+                return Control::Stop;
+            }
             located.set(Some(locate(event, step, t_new)));
             Control::Stop
         } else {
             Control::Continue
         }
     })?;
+    if let Some(e) = dense_failed.take() {
+        return Err(e);
+    }
     stats.accepted = run.accepted;
     stats.rejected = run.rejected;
     match located.take() {
@@ -144,6 +152,47 @@ mod tests {
         assert!((seg.t - (-(0.3_f64).ln())).abs() < 1e-8, "{}", seg.t);
         assert!((seg.y[0] - 0.3).abs() < 1e-9, "{}", seg.y[0]);
         assert!(seg.stats.accepted >= 1 && seg.stats.rhs_evals >= 12);
+    }
+
+    /// 空の区間（`t1 == t0`）でも、開始時刻でイベントが成立していればイベントとして返す。
+    #[test]
+    fn empty_interval_reports_event_at_start() {
+        let f = |_t: f64, x: &[f64; 1]| [-x[0]];
+        let seg = cfg()
+            .integrate_segment(f, 1.0, [0.2], 1.0, None, |_t, x: &[f64; 1]| x[0] - 0.3)
+            .unwrap();
+        assert!(seg.event && seg.t == 1.0);
+    }
+
+    /// 密出力用の追加段の微分が有限でなければエラーにする（NaN の補間でイベントを黙って刻みの端にしない）。
+    #[test]
+    fn non_finite_dense_stage_is_an_error() {
+        // 最初の刻み h = 0.5 の追加段（刻みの 0.1・0.2 倍の時刻）でだけ NaN を返す。
+        let f = |t: f64, _x: &[f64; 1]| {
+            if (t - 0.05).abs() < 1e-12 || (t - 0.1).abs() < 1e-12 {
+                [f64::NAN]
+            } else {
+                [1.0]
+            }
+        };
+        let r =
+            cfg().integrate_segment(f, 0.0, [0.0], 2.0, Some(0.5), |_t, x: &[f64; 1]| 0.3 - x[0]);
+        assert!(r.is_err(), "{r:?}");
+    }
+
+    /// 尺度が 0 の成分（atol = 0 で y = 0）があっても、ほかの成分の誤差制御が効く。
+    #[test]
+    fn zero_scale_component_does_not_disable_error_control() {
+        let strict = Dop853 {
+            rtol: 1e-10,
+            atol: 0.0,
+            ..Dop853::default()
+        };
+        let f = |_t: f64, x: &[f64; 2]| [0.0, -x[1]];
+        let seg = strict
+            .integrate_segment(f, 0.0, [0.0, 1.0], 10.0, Some(5.0), |_t, _x: &[f64; 2]| 1.0)
+            .unwrap();
+        assert!((seg.y[1] - (-10.0_f64).exp()).abs() < 1e-8, "{}", seg.y[1]);
     }
 
     #[test]

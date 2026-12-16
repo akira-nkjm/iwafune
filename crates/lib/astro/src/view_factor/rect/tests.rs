@@ -235,3 +235,20 @@ fn faces_that_do_not_face_each_other_give_zero() {
     let behind = rect([0.0, 0.0, -1.0], -Vec3::Z, 0.5, 0.5);
     assert_eq!(clear(&a, &behind), 0.0);
 }
+
+/// 相手面の求積点がすべて A の接平面より下でも（面の上端のごく一部だけが上にある）、遮蔽が無ければ遮蔽なしの値と一致する。
+/// 見える割合の分母が 0 のとき全遮蔽（0）にしない。
+#[test]
+fn sliver_above_the_plane_is_not_treated_as_fully_blocked() {
+    let a = rect([0.0, 0.0, 0.0], Vec3::Z, 0.001, 0.001);
+    // x = 1 の壁（法線は A の側）。z は −1 から 0.02 まで。6 点の求積点はどれも z < 0。
+    let wall = rect_along([1.0, 0.0, -0.49], -Vec3::X, Vec3::Y, 1.0, 0.51);
+    let clear_value = clear(&a, &wall);
+    assert!(clear_value > 0.0);
+    let always = |_: Vec3, _: Vec3| true;
+    let seen = rect_view_factor(&a, &wall, Some(&always), Quadrature::DEFAULT);
+    assert!(
+        (seen - clear_value).abs() < 1e-12 * clear_value.max(1e-30),
+        "{seen} vs {clear_value}"
+    );
+}

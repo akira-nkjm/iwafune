@@ -64,7 +64,9 @@ pub fn cos_argument_of_latitude(state: &OrbitState) -> f64 {
 pub fn tangential_direction(state: &OrbitState, yaw_rad: f64, normal_sign: f64) -> Vec3 {
     let along = state.v_eci.normalized().unwrap_or(Vec3::X);
     let normal = state.orbit_normal();
-    along * yaw_rad.cos() + normal * (normal_sign.signum() * yaw_rad.sin())
+    let direction = along * yaw_rad.cos() + normal * (normal_sign.signum() * yaw_rad.sin());
+    // 位置と速度が平行で面が決まらない縮退では、法線が速度に直交せず長さが 1 にならない。単位長に直す。
+    direction.normalized().unwrap_or(along)
 }
 
 /// 推力の加速度 [m/s²] = 向き（単位ベクトル）× 推力 [N] / 質量 [kg]。質量が正でなければ 0。
@@ -80,6 +82,19 @@ pub fn thrust_acceleration_eci(direction: Vec3, thrust_n: f64, mass_kg: f64) -> 
 mod tests {
     use super::*;
     use core::f64::consts::PI;
+
+    /// 位置と速度が平行（軌道面が決まらない）でも、推力の向きは単位ベクトル。
+    #[test]
+    fn tangential_direction_is_a_unit_vector_in_a_degenerate_state() {
+        let state = OrbitState {
+            r_eci: Vec3::new(0.0, 0.0, 7.0e6),
+            v_eci: Vec3::new(0.0, 0.0, 7500.0),
+        };
+        for yaw in [0.0, 0.5, 1.0, 2.0] {
+            let d = tangential_direction(&state, yaw, 1.0);
+            assert!((d.norm() - 1.0).abs() < 1e-12, "yaw {yaw}: {}", d.norm());
+        }
+    }
 
     #[test]
     fn coplanar_yaw_is_along_or_against_velocity() {

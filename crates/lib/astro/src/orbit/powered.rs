@@ -276,7 +276,8 @@ impl Progress {
         if lit {
             self.eligible += dt;
         }
-        let fire = lit && self.fired + dt <= p.arc.duty * self.eligible + 0.5 * dt;
+        // 累積の噴射時間はデューティ × 噴いてよい時間を超えない（丸め誤差の分だけ余裕を持たせる）。
+        let fire = lit && self.fired + dt <= p.arc.duty * self.eligible * (1.0 + 1e-12);
         let normal_sign = cos_argument_of_latitude(&unpack(&self.y)).signum() * di_sign;
         Control { fire, normal_sign }
     }
@@ -328,8 +329,13 @@ fn run(
     let mut reached = (goal_value - value).abs() <= f64::EPSILON * goal_value.abs();
     let mut k = 0;
     while !reached && k < max_steps {
+        // 最後の刻みは上限の時間で切る（刻みの整数倍でない上限を超えて積分しない）。
+        let h = dt.min(p.arc.max_duration_s - s.t);
+        if h <= 1e-9 * dt {
+            break;
+        }
         let ctl = s.control(p, di_sign);
-        let next = p.step(ctl, s.t, &s.y, dt)?;
+        let next = p.step(ctl, s.t, &s.y, h)?;
         let next_value = p.value(goal, &next)?;
         if let Some(w) =
             goal.arrival_fraction(unpack(&s.y), unpack(&next), value, next_value, rising)
@@ -337,13 +343,13 @@ fn run(
             let y = if w == 1.0 {
                 next
             } else {
-                p.step(ctl, s.t, &s.y, w * dt)?
+                p.step(ctl, s.t, &s.y, w * h)?
             };
-            s.advance(y, w * dt, ctl.fire)?;
+            s.advance(y, w * h, ctl.fire)?;
             reached = true;
         } else {
             value = next_value;
-            s.advance(next, dt, ctl.fire)?;
+            s.advance(next, h, ctl.fire)?;
         }
         k += 1;
         if reached || k % every == 0 {

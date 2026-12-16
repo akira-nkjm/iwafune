@@ -156,3 +156,33 @@ fn mass_outside_the_stiffness_profile_is_a_typed_error() {
         "{r:?}"
     );
 }
+
+/// 対角質量の次数が合わないときは、K に何も足さずにエラーにする。
+#[test]
+fn diagonal_mass_with_wrong_size_is_rejected_before_updating() {
+    let mut target = chain_k(3, 1.0, Ends::FixedFixed);
+    let before = target.clone();
+    for len in [2, 5] {
+        let d = vec![1.0; len];
+        let r = Mass::Diagonal(&d).add_scaled_into(&mut target, 1.0);
+        assert!(r.is_err(), "len {len}: {r:?}");
+        assert_eq!(target, before, "len {len}: target was partially updated");
+    }
+}
+
+/// Sturm 列の判定で零のピボットに当たって ρ をずらしても、ずらした ρ で数えた結果と、返した個数を同じ ρ で比べる。
+/// K = diag(1, 1.48, 1.5, 2) で 1.48 を返し忘れた値の組を、ρ = top − gap = 1.5（零のピボット）でも取りこぼしと判定する。
+#[test]
+fn sturm_check_compares_at_the_shifted_threshold() {
+    let mut k = Skyline::new(&[0, 1, 2, 3]).unwrap();
+    for (i, d) in [1.0, 1.48, 1.5, 2.0].into_iter().enumerate() {
+        k.add(i, i, d).unwrap();
+    }
+    let mass = vec![1.0; 4];
+    let r = sturm::check(&k, &Mass::Diagonal(&mass), &[1.0, 1.5, 2.0], 2.0, 0.5);
+    assert!(
+        matches!(r, Err(SubspaceError::MissedModes { .. })),
+        "{:?}",
+        r.map(|v| v.cluster_split)
+    );
+}

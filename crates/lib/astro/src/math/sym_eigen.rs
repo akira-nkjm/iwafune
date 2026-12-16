@@ -60,10 +60,13 @@ fn check(a: &[f64], n: usize) -> Result<(), SymEigenError> {
 /// 固有ベクトルは正規直交で、各ベクトルは絶対値最大の成分が正になる向きに揃える（再現性のため）。
 pub fn symmetric_eigen(a: &[f64], n: usize) -> Result<SymEigen, SymEigenError> {
     check(a, n)?;
-    let mut m = a.to_vec();
+    // 最大絶対値で割って尺度を 1 にそろえる（平均の和・二乗和・回転係数がオーバーフローしないように）。固有値は最後に戻す。
+    let unit = a.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    let unit = if unit > 0.0 { unit } else { 1.0 };
+    let mut m: Vec<f64> = a.iter().map(|x| x / unit).collect();
     for i in 0..n {
         for j in (i + 1)..n {
-            let s = 0.5 * (m[i * n + j] + m[j * n + i]);
+            let s = 0.5 * m[i * n + j] + 0.5 * m[j * n + i];
             m[i * n + j] = s;
             m[j * n + i] = s;
         }
@@ -93,7 +96,9 @@ pub fn symmetric_eigen(a: &[f64], n: usize) -> Result<SymEigen, SymEigenError> {
     if !converged {
         return Err(SymEigenError::NoConvergence { sweeps: MAX_SWEEPS });
     }
-    Ok(sorted(&m, &v, n))
+    let mut eig = sorted(&m, &v, n);
+    eig.values.iter_mut().for_each(|x| *x *= unit);
+    Ok(eig)
 }
 
 /// Jacobi 回転で (p, q) 成分を消す（m と固有ベクトルの積 v を更新）。
@@ -102,8 +107,8 @@ fn rotate(m: &mut [f64], v: &mut [f64], n: usize, p: usize, q: usize) {
     if apq == 0.0 {
         return;
     }
-    let theta = (m[q * n + q] - m[p * n + p]) / (2.0 * apq);
-    let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+    let theta = (0.5 * m[q * n + q] - 0.5 * m[p * n + p]) / apq;
+    let t = theta.signum() / (theta.abs() + theta.hypot(1.0));
     let c = 1.0 / (t * t + 1.0).sqrt();
     let s = t * c;
     for k in 0..n {

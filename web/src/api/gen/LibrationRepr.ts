@@ -8,6 +8,10 @@ import type { LibrationPoint } from "./LibrationPoint";
  */
 export type LibrationRepr = { source: "libration", 
 /**
+ * 1 回限りの期間 [s]（周期的な軌跡は書かない）
+ */
+span_s?: number | null, 
+/**
  * 元期（時刻 0。ハローは表の始めの位相、固定点は意味を持たない）
  */
 epoch: string, 

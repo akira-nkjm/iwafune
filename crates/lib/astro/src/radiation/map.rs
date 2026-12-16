@@ -153,8 +153,23 @@ fn check_structure(body: &[i64], energy_scale: f64) -> Result<Vec<f64>, AstroErr
         }
         at += len;
     }
-    if energies.is_empty() {
-        return Err(bad("no sub-maps"));
+    // エネルギー間の補間には 2 つ以上のサブマップが要る（1 つだけの表は引けない）。
+    if energies.len() < 2 {
+        return Err(bad("at least two sub-maps are needed"));
     }
     Ok(energies)
+}
+
+#[cfg(test)]
+mod structure_tests {
+    use super::*;
+
+    /// サブマップが 1 つだけの本体（`[長さ, エネルギー, サブサブマップ]` + 終端の 0）は、エネルギー間を補間できないので拒否する。
+    #[test]
+    fn a_single_sub_map_is_rejected() {
+        let one = [5, 1000, 3, 0, 0, 0];
+        assert!(check_structure(&one, 1000.0).is_err());
+        let two = [5, 1000, 3, 0, 0, 5, 2000, 3, 0, 0, 0];
+        assert_eq!(check_structure(&two, 1000.0).expect("two"), vec![1.0, 2.0]);
+    }
 }

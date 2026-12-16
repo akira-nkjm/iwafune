@@ -119,3 +119,37 @@ fn real_table_agrees_with_analytic_series() {
     let (start, end) = t.span_s();
     assert!(start < -4.7e9 && end > 4.7e9, "{start} {end}");
 }
+
+fn header(count: u32) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(MAGIC);
+    b.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+    b.extend_from_slice(&count.to_le_bytes());
+    b
+}
+
+/// 区間が 1 つも無い表は、どの時刻も覆う（期間が無限）ことにならないように拒否する。
+#[test]
+fn a_table_without_segments_is_rejected() {
+    assert!(De440::from_bytes(header(0)).is_err());
+}
+
+/// 記述子の数がファイルの長さに収まらないときは、記述子の領域を検証してから確保する（巨大な数でも落ちずにエラー）。
+#[test]
+fn a_huge_descriptor_count_is_an_error_without_allocating() {
+    assert!(De440::from_bytes(header(u32::MAX)).is_err());
+}
+
+/// 係数領域の長さが `usize` を超える記述子は、桁あふれで panic せずエラー。
+#[test]
+fn an_overflowing_coefficient_area_is_an_error() {
+    let mut b = header(1);
+    b.extend_from_slice(&0_i32.to_le_bytes());
+    b.extend_from_slice(&3_i32.to_le_bytes());
+    for v in [u32::MAX, u32::MAX, 0, u32::MAX] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&0.0_f64.to_le_bytes());
+    b.extend_from_slice(&1.0_f64.to_le_bytes());
+    assert!(De440::from_bytes(b).is_err());
+}

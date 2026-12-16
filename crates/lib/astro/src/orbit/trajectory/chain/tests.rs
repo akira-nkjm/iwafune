@@ -332,3 +332,14 @@ fn elements_from(el: &KeplerElements) -> OrbitElements {
         mean_anomaly: Qty::from_raw(el.mean_anomaly_rad),
     }
 }
+
+/// 許容（1 ms）より短い弧では、後の弧の始めが前の弧の始めより前でも境の検査を通ってしまう。始めは厳密に昇順でなければならない。
+#[test]
+fn arc_starts_must_be_strictly_ascending_even_for_very_short_arcs() {
+    let o = orbit(Propagator::Kepler);
+    let first = Trajectory::Elements(o.clone()).with_span(5e-5);
+    let earlier = o.rebased_at(epoch().plus_seconds(-5e-5)).expect("rebase");
+    let second = Trajectory::Elements(earlier).with_span(5e-5);
+    let r = ArcChain::new(vec![first, second]);
+    assert!(r.is_err(), "{:?}", r.map(|c| c.span_s()));
+}
