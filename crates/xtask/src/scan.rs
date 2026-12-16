@@ -9,6 +9,9 @@
 //! 波括弧の対応は、コメント・文字列・raw 文字列・文字リテラルの中を無視して数える（このコードベースで足りる程度）。
 //! 文字を 1 つずつ読む自前の走査で、`english_text` の走査器（リテラルの中身を見る別の仕事）とは分けてある。
 
+mod rust_syntax;
+pub(crate) use rust_syntax::{is_test, is_test_item, use_paths, visit_token_paths};
+
 /// テスト専用のファイルか（本番のコードを見る検査から外す）。
 pub fn is_test_file(rel: &str) -> bool {
     let name = rel.rsplit('/').next().unwrap_or(rel);
@@ -17,7 +20,7 @@ pub fn is_test_file(rel: &str) -> bool {
         || name == "tests.rs"
         || name.ends_with("_tests.rs")
         || name == "testkit.rs"
-        || name.contains(".test.")
+        || crate::source_scan::is_web_test(name)
 }
 
 /// テスト以外の部分（テストのファイルは None、それ以外は `#[cfg(test)]` の項目を空白にしたもの）。
@@ -27,6 +30,8 @@ pub fn production_text(rel: &str, text: &str) -> Option<String> {
 
 /// `#[cfg(test)]` が付いた項目を取り除く（改行は残す）。
 pub fn strip_test_items(text: &str) -> String {
+    let stripped_arms = rust_syntax::strip_test_arms(text);
+    let text = stripped_arms.as_deref().unwrap_or(text);
     let c: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
@@ -307,14 +312,13 @@ fn attr_end(c: &[char], hash: usize) -> Option<usize> {
     None
 }
 
-/// `i` の `#` が `#[cfg(test)]`（空白は無視）なら、その直後。
+/// `i` の `#` が `#[cfg(test)]`（空白とコメントは無視）なら、その直後。
 fn cfg_test_attr_end(c: &[char], i: usize) -> Option<usize> {
     let end = attr_end(c, i)?;
-    let body: String = c[i + 1..end]
-        .iter()
-        .filter(|ch| !ch.is_whitespace())
-        .collect();
-    (body == "[cfg(test)]").then_some(end)
+    use syn::parse::Parser;
+    let attribute: String = c[i..end].iter().collect();
+    let attrs = syn::Attribute::parse_outer.parse_str(&attribute).ok()?;
+    is_test(&attrs).then_some(end)
 }
 
 /// 属性の直後から、その属性が付いた項目の終わり。後続の属性・コメントも項目の一部として含める。

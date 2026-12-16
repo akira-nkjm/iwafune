@@ -1,7 +1,8 @@
 //! Rust paths in imports, expressions, types and macro tokens.
-use super::{Module, is_test};
+use super::Module;
+use crate::scan::{is_test_item, use_paths, visit_token_paths};
+use syn::Item;
 use syn::visit::{self, Visit};
-use syn::{Item, UseTree};
 pub(super) fn absolute(module: &[String], path: &[String], local: bool) -> Option<Module> {
     let (head, tail) = path.split_first()?;
     match head.as_str() {
@@ -25,32 +26,6 @@ pub(super) fn absolute(module: &[String], path: &[String], local: bool) -> Optio
     }
 }
 
-pub(super) fn use_paths(tree: &UseTree, mut prefix: Module, out: &mut Vec<(Module, String)>) {
-    match tree {
-        UseTree::Path(p) => {
-            prefix.push(p.ident.to_string());
-            use_paths(&p.tree, prefix, out);
-        }
-        UseTree::Name(n) => {
-            let name = n.ident.to_string();
-            if name != "self" {
-                prefix.push(name.clone());
-            }
-            out.push((prefix, name));
-        }
-        UseTree::Rename(n) => {
-            prefix.push(n.ident.to_string());
-            out.push((prefix, n.rename.to_string()));
-        }
-        UseTree::Glob(_) => out.push((prefix, "*".into())),
-        UseTree::Group(g) => {
-            for t in &g.items {
-                use_paths(t, prefix.clone(), out);
-            }
-        }
-    }
-}
-
 #[derive(Default)]
 pub(super) struct References {
     pub(super) paths: Vec<Module>,
@@ -63,15 +38,18 @@ impl<'ast> Visit<'ast> for References {
         self.paths.extend(paths.into_iter().map(|(p, _)| p));
     }
     fn visit_item(&mut self, item: &'ast Item) {
-        if let Item::Fn(f) = item
-            && is_test(&f.attrs)
-        {
+        if is_test_item(item) {
             return;
         }
         visit::visit_item(self, item);
     }
     fn visit_macro(&mut self, m: &'ast syn::Macro) {
-        self.macro_paths(m.tokens.clone());
+        self.visit_path(&m.path);
+        visit_token_paths(m.tokens.clone(), &mut |path| {
+            if matches!(path[0].as_str(), "crate" | "super") {
+                self.paths.push(path);
+            }
+        });
     }
     fn visit_path(&mut self, p: &'ast syn::Path) {
         self.paths
@@ -80,38 +58,33 @@ impl<'ast> Visit<'ast> for References {
     }
 }
 
-impl References {
-    fn macro_paths(&mut self, tokens: proc_macro2::TokenStream) {
-        use proc_macro2::TokenTree;
-        let tokens: Vec<_> = tokens.into_iter().collect();
-        for (i, token) in tokens.iter().enumerate() {
-            if let TokenTree::Group(g) = token {
-                self.macro_paths(g.stream());
-            }
-            let TokenTree::Ident(head) = token else {
-                continue;
-            };
-            if head != "crate" && head != "super" {
-                continue;
-            }
-            let mut path = vec![head.to_string()];
-            let mut tail = &tokens[i + 1..];
-            while let [
-                TokenTree::Punct(a),
-                TokenTree::Punct(b),
-                TokenTree::Ident(name),
-                rest @ ..,
-            ] = tail
-            {
-                if a.as_char() != ':' || b.as_char() != ':' {
-                    break;
-                }
-                path.push(name.to_string());
-                tail = rest;
-            }
-            if path.len() > 1 {
-                self.paths.push(path);
-            }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn references(source: &str) -> Vec<Module> {
+        let mut visitor = References::default();
+        visitor.visit_file(&syn::parse_file(source).unwrap());
+        visitor.paths
+    }
+
+    #[test]
+    fn cfg_test_excludes_non_function_items() {
+        for text in [
+            "#[cfg(test)] impl crate::b::Trait for A {}",
+            "#[cfg(test)] use crate::b::B;",
+            "#[cfg(test)] const X: usize = crate::b::N;",
+        ] {
+            assert!(references(text).is_empty(), "{text}");
         }
+    }
+
+    #[test]
+    fn macro_callee_is_a_module_reference() {
+        assert!(references("fn f() { crate::b::m!(); }").contains(&vec![
+            "crate".into(),
+            "b".into(),
+            "m".into(),
+        ]));
     }
 }

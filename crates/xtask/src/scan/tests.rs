@@ -82,3 +82,22 @@ fn function_lengths_count_from_fn_to_closing_brace() {
         .collect();
     assert_eq!(got, [("a", 1, 3), ("b", 4, 4), ("inner", 5, 1)]);
 }
+
+#[test]
+fn cfg_test_allows_comments_inside_attribute() {
+    let out = strip_test_items(
+        "#[cfg(/* marker */ test)] fn test_only() {}
+fn keep() {}",
+    );
+    assert!(!out.contains("test_only"));
+    assert!(out.contains("keep"));
+}
+
+#[test]
+fn cfg_test_arm_preserves_production_arm() {
+    let text = "fn f() { match n { #[cfg(test)] 0 => None, _ => { production() } } }";
+    let out = strip_test_items(text);
+    assert!(!out.contains("None"));
+    assert!(out.contains("_ => { production() }"));
+    syn::parse_file(&out).unwrap();
+}

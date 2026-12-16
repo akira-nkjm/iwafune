@@ -53,8 +53,16 @@ impl Axis {
 
     /// 目盛りの値（`lo` から `hi` まで）。
     pub fn ticks(&self) -> Vec<f64> {
-        let n = ((self.hi - self.lo) / self.step).round() as usize;
-        (0..=n).map(|k| self.lo + k as f64 * self.step).collect()
+        // 端が丸め誤差で目盛りをまたいでも、実際に描く値で範囲を検査する。
+        let first = (self.lo / self.step).floor();
+        let last = (self.hi / self.step).ceil();
+        if !first.is_finite() || !last.is_finite() || self.step <= 0.0 || first > last {
+            return Vec::new();
+        }
+        (0..=(last - first) as usize)
+            .map(|offset| (first + offset as f64) * self.step)
+            .filter(|tick| (self.lo..=self.hi).contains(tick))
+            .collect()
     }
 
     /// 目盛りの値の文字列。小数の桁数は刻みで決め、すべての目盛りでそろえる。
@@ -65,7 +73,7 @@ impl Axis {
             return format_number(0.0, 1);
         }
         let digits = decade(clean) + decimals + 1;
-        format_number(clean, digits.clamp(1, 9) as u32)
+        format_number(clean, digits.clamp(1, f64::DIGITS as i32 + 2) as u32)
     }
 }
 
@@ -83,6 +91,26 @@ mod tests {
         );
         assert_eq!(a.label(-10.0), "-10");
         assert_eq!(a.label(0.0), "0");
+    }
+
+    #[test]
+    fn clipped_axis_ticks_are_step_multiples() {
+        let axis = Axis {
+            lo: 0.125,
+            hi: 1.125,
+            step: 0.25,
+        };
+        assert_eq!(axis.ticks(), vec![0.25, 0.5, 0.75, 1.0]);
+    }
+
+    #[test]
+    fn narrow_axis_at_large_offset_has_distinct_labels() {
+        let axis = Axis::nice(1e9, 1e9 + 1.0, 5);
+        assert!(
+            axis.ticks()
+                .windows(2)
+                .all(|pair| axis.label(pair[0]) != axis.label(pair[1]))
+        );
     }
 
     #[test]
