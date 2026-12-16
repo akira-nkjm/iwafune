@@ -67,7 +67,7 @@ The illumination fraction $\nu$ is the smaller of the fractions from the central
 
 ### Orbit averages
 
-An orbit average covers the complete orbits of the span. It is the sum of the trapezoid integrals over those orbits divided by their total duration. If the span holds no complete orbit, the whole span is averaged and the output carries a `span_fallback` marker. The service turns it into a `span` warning, or into an `ok` notice for an orbit that does not repeat.
+An orbit average covers the complete orbits of the span. It is the sum of the trapezoid integrals over those orbits divided by their total duration. Generation and energy balance add samples at the orbit boundaries. If the span holds no complete orbit, the whole span is averaged and the output carries a `span_fallback` marker. The service turns it into a `span` warning, or into an `ok` notice for an orbit that does not repeat.
 
 ### Signs
 
@@ -221,7 +221,7 @@ Only the part of a box that rises more than $10^{-4}$ m above the face plane sha
 
 With the travel limits `range`, $\theta$ is the angle inside $[\theta_{\min},\theta_{\max}]$ nearest to this ideal one, measured with wrap-around (an equivalent angle a full turn away is used if it lies inside; otherwise the nearer end, the lower end on a tie). If the Sun is along the axis ($\mathbf s_\perp$ or $\mathbf t_\perp$ shorter than $10^{-9}$ for unit vectors) the angle is undefined: the previous sample's angle is held, and the first sample holds 0 (inside the range). The angle follows the geometry in eclipse too. A `fixed` joint has $\theta$ = `angle`. The $\hat{\mathbf n}_i$ of (6) is this moved normal. With a tracking panel, what remains of the incidence is the Sun's angle out of the plane of rotation $\varepsilon$, so $\cos\theta_i=\cos\varepsilon=\sqrt{1-(\hat{\mathbf s}\cdot\mathbf a)^2}$ when $\mathbf t$ is the panel normal.
 
-**Shadows with a joint.** The jointed part and everything mounted on it rotate about the axis through that part's origin in the effective configuration. The same angle state drives incidence and shadows. Both the receiving cell faces and the opaque boxes move, so the body can shade a moving panel and the panel can shade cells on the body. Fixed joints use the written angle exactly. For tracking, the shadow geometry uses the nearest 5° grid point, clipped to the travel limits, with no interpolation. Prepared geometry is cached by the resulting joint angles for the run. Incidence still uses the unrounded angle.
+**Shadows with a joint.** The jointed part and everything mounted on it rotate about the axis through that part's origin in the effective configuration. The same angle state drives incidence and shadows. Both the receiving cell faces and the opaque boxes move, so the body can shade a moving panel and the panel can shade cells on the body. Fixed joints use the written angle exactly. For tracking, the shadow geometry uses the nearest 5° grid point, clipped to the travel limits, with no interpolation. Prepared geometry is cached by the resulting joint angles for the run. Incidence still uses the unrounded angle. A shadow box ID can occur only once across joint motions in a typed input.
 
 **Panel power.** On the bus, in W, with $\ell_i=1$ at BOL and $\nu=1$ here (grazing light and back faces give $f_\mathrm{lit}=0$):
 
@@ -382,8 +382,8 @@ The default demo case has $\beta=60°$, 15 orbits and step 30 s, with nadir poin
 |---|---|---|
 | Cylindrical eclipse fraction: $\arccos(2.7052\times10^{6}/3.4641\times10^{6})/\pi$, with $\sqrt{h^2+2R_Eh}=2.7052\times10^{6}$ m and $a\cos\beta=3.4641\times10^{6}$ m | — | $\arccos(0.78095)/\pi=0.21474$, so $0.21474\times5738.99=1232$ s |
 | Longest sampled eclipse | (8) | 1240.04 s at the conical shadow’s 0.5 illumination threshold. The cylindrical estimate holds the Sun fixed. |
-| Orbit average | (10) | 27.7820305 W EOL, 31.5705 BOL (ratio 0.88, the common EOL factor) |
-| $E_\mathrm{orbit}=27.7820305\times5738.992815$ | (10) | 159 440.87 J (equals `energy_per_orbit`) |
+| Orbit average | (10) | 27.7820316 W EOL, 31.5705 BOL (ratio 0.88, the common EOL factor) |
+| $E_\mathrm{orbit}=27.7820316\times5738.992815$ | (10) | 159 440.88 J (equals `energy_per_orbit`) |
 | Sunlit fraction, sunlit mean, peak | (10) | 0.78441, 35.375 W, 36.856 W |
 
 With `analysis.power.albedo.enabled = true` (a scratch copy of the demo; the albedo is the Earth's 0.30 and the response 1) the orbit average becomes 28.5420 W EOL: 27.7820 W direct (unchanged) plus 0.7600 W of reflected light (+2.7 %), `energy_per_orbit` 163 802 J of which 4 361.5 J is reflected, and the peak 38.708 W. The reflected light is spread over the body-mounted panels (0.2364 W each on `SP_MX` and `SP_PX`, 0.0946 W each on `SP_MY` and `SP_PY`); the four cell modules on the tracked paddle receive 0.0245 W each, 0.7 % of their 3.5 W.
@@ -448,7 +448,7 @@ p/\eta_\mathrm{dis} & p\le0
 
 *The stored-energy rate is piecewise linear in the net power. The kink at zero carries both efficiencies.*
 
-**Stored energy.** The net power is interpolated linearly between samples and integrated with one Runge–Kutta step per interval. With $\Delta E_k$ the unclipped increment of the step:
+**Stored energy.** The net power is interpolated linearly between samples. Integration accounts for crossings at zero and at the charge limit. Each monotonic energy segment is clamped to the battery limits, and the minimum state of charge and depletion include what happens between samples. Let $k$ index these integration segments and $\Delta E_k$ be the unclipped increment:
 
 ```math
 E_0=s_0C,\qquad E_{k+1}=\operatorname{clamp}\left(E_k+\Delta E_k,\,0,\,C\right),\qquad s_k=\frac{E_k}{C},\qquad D_\mathrm{max}=1-\min\left(1,\ \min_k s_k\right)
@@ -459,14 +459,14 @@ E_0=s_0C,\qquad E_{k+1}=\operatorname{clamp}\left(E_k+\Delta E_k,\,0,\,C\right),
 
 *The battery is full in sunlight, discharges at a constant rate through eclipse, and recharges after it. The maximum DoD is measured from the full level to the lowest state of charge.*
 
-**Energy margin.** For a complete orbit $j$ spanning samples $a_j$ to $b_j$, the unclipped increments are scaled to one period $T$. $M$ does not depend on the capacity and includes the battery efficiencies:
+**Energy margin.** For a complete orbit $j$ spanning samples $a_j$ to $b_j$, the unclipped increments of the sample intervals $G_i$ (the sum of $\Delta E_k$ over the integration segments inside sample interval $i$, so a zero crossing inside the interval is included) are summed and scaled to one period $T$. $M$ does not depend on the capacity and includes the battery efficiencies:
 
 ```math
-M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
+M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{i=a_j}^{b_j-1}G_i,\qquad G_i=\sum_{k\,\in\,\text{interval }i}\Delta E_k,\qquad M=\min_j M_j
 \tag{13}
 ```
 
-**Operations.** The case fields describe the continuous run (the mode runs for the whole span), and the verdicts use the operation named in `evaluation`. A duration-limited mode (`max_duration`) runs once for that time on top of the base mode, from the worst of the sampled starts (restricted by `start` and `when`), and its DoD is measured from that start (`max_dod_from_start`). A sequence repeats its mode intervals from an origin (the span start, or an eclipse entry or exit plus the anchor offset). Only starts whose full duration fits inside the span are eligible. If none fit, `by_max_duration` is absent and the `dod` and `energy_balance` checks warn. At each sequence sample, the selected mode supplies the attitude law for total and per-panel generation and joint angles.
+**Operations.** The case fields describe the continuous run (the mode runs for the whole span), and the verdicts use the operation named in `evaluation`. A duration-limited mode (`max_duration`) runs once for that time on top of the base mode, from the worst of the sampled starts (restricted by `start` and `when`), and its DoD uses the lowest state of charge from that start onward (`max_dod_from_start`). Its one-orbit energy comparison starts at the beginning of the step containing the rise into the operation. A sequence repeats its mode intervals from an origin (the span start, or an eclipse entry or exit plus the anchor offset). Only starts whose full duration fits inside the span are eligible. If none fit, `by_max_duration` is absent and the `dod` and `energy_balance` checks warn. At each sequence sample, the selected mode supplies the attitude law for total and per-panel generation and joint angles.
 
 ### Outputs
 
@@ -486,7 +486,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
 |---|---|---|---|
 | `dod` | $D_\mathrm{lim}/D_\mathrm{max}-1$ (at least 0 within tolerance) | $D_\mathrm{max}>D_\mathrm{lim}+10^{-12}$ | — |
 | `energy_balance` | $M$ in J | $M<0$ | no complete orbit in the span |
-| `depleted` | — | battery empty with negative net power at a sample | — |
+| `depleted` | — | battery empty with negative net power, including between samples | — |
 
 The analyzed Power mode view displays the energy balance's top-level checks, including `battery_mismatch` when present, once for the whole view. Per-mode verdicts use checks scoped to the mode.
 
@@ -499,11 +499,11 @@ The demo battery has $C=162\,000$ J, $s_0=0.90$, $\eta_\mathrm{ch}=0.95$, $\eta_
 | Quantity | Equation | Value |
 |---|---|---|
 | Eclipse step $\Delta E=-8.58985\times30/0.97$; a 30 s sunlit interval $0.95\times(38.2533-8.58985)\times30$ | (11) | $-265.665$ J; 845.41 J (fully lit or fully dark approximation) |
-| Treating the initial eclipse as full umbra gives $E=0.90\times162\,000-8.58985\times918.37/0.97$ | (12) | $s\simeq0.84980$ (the penumbra supplies some power, so `min_soc` is 0.8499734) |
-| $D_\mathrm{max}=1-0.8499734$ | (12) | 0.1500266, below 0.30; `dod` margin $0.30/0.1500266-1=0.99965$ |
+| Treating the initial eclipse as full umbra gives $E=0.90\times162\,000-8.58985\times918.37/0.97$ | (12) | $s\simeq0.84980$ (the penumbra supplies some power, so `min_soc` is 0.8499726) |
+| $D_\mathrm{max}=1-0.8499726$ | (12) | 0.1500274, below 0.30; `dod` margin $0.30/0.1500274-1=0.99963$ |
 | Largest drop in one eclipse (2080.94 s): $8.58985\times2080.94/0.97/162\,000$ | (12) | 0.11375 (`max_eclipse_dod` 0.11340: penumbra edges deliver a little power) |
-| Energy margin per orbit (smallest of 15 orbits) | (13) | $M=84\,364.14$ J, check passes |
-| `DOWNLINK` (18.72275 W, nadir pointing), duration-limited on `NOMINAL` (`max_duration` 15 min), worst start | (12), (13) | $\min s=0.8285187$, $D_\mathrm{max}=0.1715$, $M=75\,221.6$ J, passes |
+| Minimum energy margin per orbit | (13) | $M=84\,851.76$ J, check passes |
+| `DOWNLINK` (18.72275 W, nadir pointing), duration-limited on `NOMINAL` (`max_duration` 15 min), worst start | (12), (13) | $\min s=0.8285179$, $D_\mathrm{max}=0.1715$, $M=75\,221.6$ J, passes |
 
 The continuous `DOWNLINK` trace empties the battery, so the verdict uses the duration-limited run.
 
@@ -512,11 +512,11 @@ The continuous `DOWNLINK` trace empties the battery, so the verdict uses the dur
 - The model is a lumped energy store with no cell dynamics, temperature effect, capacity fade or converter losses beyond the constant efficiencies.
 - A jointed panel's generation uses the moved normal at every sample (`power.solar_sunlit`, equation 6a), in every attitude law the balance evaluates, and the output carries `joint_pose`. Shadows use the corresponding joint pose.
 - Eclipse entry and exit use refined contacts. Duration-limited runs choose candidate starts at sample times and split integration at the start and end of the operation.
-- Duty fractions are averaged, so a short high-power burst inside a mode is not seen.
+- Duty fractions are averaged, so a short high-power burst inside a mode is not seen. A constant load supplied directly to the analysis must be finite and non-negative.
 
 ### Verification and source
 
-`battery.rs` checks a constant discharge (9.5 W for 600 s from a full battery removes 6000 J through $\eta_\mathrm{dis}=0.95$) and a linear ramp. Sources: [energy_balance.rs](../../crates/lib/analysis/src/power/energy_balance.rs), [battery.rs](../../crates/lib/analysis/src/power/battery.rs) (lumped battery, RK4 step).
+`battery.rs` checks a constant discharge (9.5 W for 600 s from a full battery removes 6000 J through $\eta_\mathrm{dis}=0.95$) and a linear ramp. Sources: [energy_balance.rs](../../crates/lib/analysis/src/power/energy_balance.rs), [battery.rs](../../crates/lib/analysis/src/power/battery.rs) (lumped battery, piecewise-linear power integration).
 
 ## power.sizing — Power sizing
 
@@ -613,7 +613,7 @@ The mission is one year. The longest eclipse is on 2027-06-02 at $\beta=0.2817$ 
 | $C_\mathrm{req}=18.72275\times2116.62/(0.30\times0.97)$ | (15) | 136 181.6 J |
 | $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W (0.229414 m² is the sum of $A_ik_i$); $\rho=81.056/0.29896\times0.296118$ ($A_\mathrm{des}=0.29896$ m², $k_\mathrm{inc}=0.296118$, which includes the tracking paddle) | (14) | 80.286 W/m² |
 | $A_\mathrm{req}=39.036/80.286$ | (15) | 0.4862 m² (program `smad`: 0.48622 m², 136 181.63 J) |
-| Time-series branch, same mode, longest-eclipse day (2027-06-02, also the smallest $\beta$ and $\lvert\beta\rvert$) | (13) | 0.1552389 m² and 96 583.98 J |
+| Time-series branch, same mode, longest-eclipse day (2027-06-02, also the smallest $\beta$ and $\lvert\beta\rvert$) | (13) | 0.1552389 m² and 96 584.61 J |
 | The other candidate, the largest $\beta$ (2028-02-10, $\beta=0.4540$ rad, eclipse 2061.3 s) | (13) | 0.1373141 m² and 91 778.11 J |
 | Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.926 for the area, +0.677 for the capacity |
 

@@ -333,7 +333,7 @@ The area $A$ and arm $\mathbf l$ are the written values, or else come from the s
 
 *The torque arm is the offset of the silhouette centroid from the centre of mass, perpendicular to the flow or Sun direction.*
 
-**Secular and cyclic momentum.** Let $\boldsymbol\tau_\mathrm{ECI}$ be the total torque in ECI, $t_j$ the first sample of orbit $j$, $T_j=t_{j+1}-t_j$ and $\Delta\mathbf H_j=\mathbf H(t_{j+1})-\mathbf H(t_j)$.
+**Secular and cyclic momentum.** Let $\boldsymbol\tau_\mathrm{ECI}$ be the total torque in ECI, $t_j$ the sampled start boundary of orbit $j$, $T_j=t_{j+1}-t_j$ and $\Delta\mathbf H_j=\mathbf H(t_{j+1})-\mathbf H(t_j)$.
 
 ```math
 \mathbf H(t)=\int_0^t\boldsymbol\tau_\mathrm{ECI}(u)\,du \tag{7}
@@ -357,7 +357,7 @@ H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{s
 T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
 ```
 
-The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump along the signed body axes and body diagonals. When every sampled direction is feasible, `rcs_unloading.per_day` gives the sample requiring the most propellant, and the analysis converts that propellant to $\Delta v$.
+The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump along the signed body axes and body diagonals. When every sampled direction is feasible, `rcs_unloading.per_day` gives the sample requiring the most propellant, and the analysis reports its $\Delta v$ as `delta_v_per_day` when the propellant mass is below the spacecraft mass.
 
 ### Outputs
 
@@ -393,9 +393,9 @@ Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_im
 | $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(6.2333\times10^{-4})^2+(4.1878\times10^{-4})^2}$ | (6) | $2.7003\times10^{-9}$ N·m (program $2.70033\times10^{-9}$) |
 | Largest term (residual magnetic), peak | | $8.39\times10^{-7}$ N·m |
-| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0081004732, 0.0011367192, 0.0006314559 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0081004732-0.0011367192}{0.0006314559}\times5738.992815=11.0281\times5738.99$ | (9) | 63290.1 s, 11.03 orbits |
-| Unloads per day $86400/63290.1$, cyclic share of the capacity | (9) | 1.3651, 14.0 % |
+| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0081004467, 0.0011314234, 0.0006314239 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0081004467-0.0011314234}{0.0006314239}\times5738.992815=11.0370\times5738.99$ | (9) | 63341.2 s, 11.04 orbits |
+| Unloads per day $86400/63341.2$, cyclic share of the capacity | (9) | 1.3640, 14.0 % |
 | `first_saturation`, wheel torque margin | | null, 1524 (utilisation 0.066 %) |
 
 The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 98.8 % of the secular direction on one wheel axis.
