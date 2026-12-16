@@ -211,9 +211,61 @@ impl Decoder<'_> {
         self.design.parts.insert(Id::new(id), part);
     }
 
+    /// グループを登録する。同じ名前のグループが別のディレクトリにあれば（親が違う）、黙って 1 つにせず誤りにする
+    /// （グループの ID は名前空間の中で一意）。最初に見たものを残す。
+    /// `at` は（この部品の ID, この部品のディレクトリの列, このグループの位置）。
+    fn add_group(
+        &mut self,
+        seen: &mut BTreeMap<String, String>,
+        at: (&str, &[String], usize),
+        parent: Option<NodeRef>,
+    ) {
+        let (part, dirs, i) = at;
+        let Some(dir) = dirs.get(i) else { return };
+        let here = std::iter::once(layout::PARTS_DIR)
+            .chain(dirs[..=i].iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join("/");
+        match self.design.groups.get(dir.as_str()) {
+            None => {
+                self.design.groups.insert(
+                    Id::new(dir),
+                    Group {
+                        id: Id::new(dir),
+                        parent,
+                    },
+                );
+                seen.insert(dir.clone(), here);
+            }
+            Some(existing) if existing.parent != parent => {
+                let first = seen.get(dir).cloned().unwrap_or_default();
+                let file = layout::part_path(dirs, part);
+                // 同じディレクトリの下の部品ごとには出さない
+                if seen
+                    .insert(format!("{here}\0reported"), String::new())
+                    .is_some()
+                {
+                    return;
+                }
+                self.diag(
+                    Severity::Error,
+                    "id.duplicate",
+                    &file,
+                    None,
+                    format!(
+                        "Group `{dir}` (the directory `{here}`) is also a directory at `{first}`; a group name is unique within the project, so the parts below `{here}` are shown under the first one"
+                    ),
+                );
+            }
+            Some(_) => {}
+        }
+    }
+
     /// ディレクトリの規則で製品ツリーを組み立てる（同名ファイルの無いディレクトリは Group）。
     pub(super) fn build_tree(&mut self) {
         let dirs_by_part = std::mem::take(&mut self.part_dirs);
+        // グループ（組立品のファイルが無いディレクトリ）ごとの、最初に見たディレクトリのパス
+        let mut group_dirs: BTreeMap<String, String> = BTreeMap::new();
         for (id, dirs) in &dirs_by_part {
             let mut parent: Option<NodeRef> = None;
             for (i, dir) in dirs.iter().enumerate() {
@@ -223,13 +275,7 @@ impl Decoder<'_> {
                 {
                     NodeRef::Part(Id::new(dir))
                 } else {
-                    self.design
-                        .groups
-                        .entry(Id::new(dir))
-                        .or_insert_with(|| Group {
-                            id: Id::new(dir),
-                            parent: parent.clone(),
-                        });
+                    self.add_group(&mut group_dirs, (id, dirs, i), parent.clone());
                     NodeRef::Group(Id::new(dir))
                 };
                 parent = Some(node);

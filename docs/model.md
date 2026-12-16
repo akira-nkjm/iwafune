@@ -1657,7 +1657,7 @@ parts/
         └── HINGE.toml
 ```
 
-- A Group's ID is its directory name. It must be unique within the same namespace as part IDs.
+- A Group's ID is its directory name. It must be unique within the same namespace as part IDs. Two directories of the same name in different places (`parts/power/spares/` and `parts/payload/spares/`) are one group ID, so reading reports `id.duplicate` for the second; the parts below it are still shown under the first.
 - A Group has neither mass nor mounting. The subsystem directory names are `aocs`, `cdh`, `comm`, `payload`, `power`, `propulsion`, `structure` and `thermal`. Any other top-level folder (a mechanism or harness assembly, say) is allowed and only reported as an `info` diagnostic `part.system_dir` that lists the subsystem IDs.
   **"Subsystems that own analyses" and "top-level folders of the product tree" are separate sets.** The first (`AnalysisSystem`, returned as `DefsView.systems`) is the key of analyses, settings, allocations and colors and is fixed in code; the second is free. The link between them is only `Design::system_of` (location, then the kind's role, then none): parts under a non-system top-level folder belong to a subsystem only through their role, and otherwise go to the "Other" row of a budget. IDs of nested assemblies and folders are arbitrary.
 - A part's subsystem is decided only by `Design::system_of`: the top-level subsystem of its location → the subsystem of the kind's role (`role_system`, including inheritance) → `None`. Parts directly under `parts/` are also allowed, and belong to a subsystem if they have a role.
@@ -2494,6 +2494,8 @@ Writing rules enforced by `fune fmt` and `fune check`.
    on.unit        = "W"
    on.from.source = "sys_judgement"
    ```
+
+   A state may have any name the kind declares, including `x`, `w`, `m`, `at`, `table`, `min`, `max`, `value` and `from`: for an attribute of the `scalar` type, a table that is not a plain `{ value, unit, … }` scalar is read as a per-state value, so these names are not mistaken for the keys of a vector, quaternion, range or curve. (A state named `value` with a bare number is written as `{ value = …, unit = "" }` so that it cannot be taken for a scalar.)
 4. Numerical values of physical quantities are always written as floats (`0.0`, not `0`). Integers are only for IDs, counts (`count`, `active`) and numbers of times.
    The keys kept as integers are the list `fune_store::profile::INTEGER_KEYS` (`view/` has its own list), which `fune fmt` and `fune check` (`toml.integer`) share with the writer. An integer typed for any other key (`fune set conditions.orbit.eccentricity 0`) is written as a float (`0.0`) by the writer, so a file the tool wrote is always one it accepts: `fune fmt --check` passes immediately after every edit, and a header with only sub-tables (`[attr]` above `[attr.mass]`) is never left behind.
 5. Output stays within TOML 1.0 (§10.3).

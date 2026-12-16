@@ -43,7 +43,7 @@ fn pose_table(pose: &Pose) -> Table {
         t.insert("position", Item::Value(encode_vector(p, None)));
     }
     if let Some(q) = &pose.orientation {
-        t.insert("orientation", Item::Value(encode_quaternion(q)));
+        t.insert("orientation", Item::Value(encode_quaternion(q, None)));
     }
     t
 }
