@@ -1,0 +1,137 @@
+//! 乾燥時の質量特性の射影。姿勢系と推進系もこの入力を共有する。
+
+use crate::body_boxes::placed;
+use crate::context::Context;
+use crate::missing::MissingInputs;
+use crate::pose;
+use crate::quantity::qty_opt;
+use fune_model::Target;
+use fune_model::design::BudgetKind;
+use fune_model::design::JointLaw;
+use sat_analysis::structure::mass_properties::attitude::{
+    AttitudeMassProperties, attitude_mass_properties,
+};
+use sat_analysis::structure::mass_properties::{
+    MassPropertiesItem, MassPropertiesSummary, joint_sweeps,
+};
+use sat_analysis::structure::{
+    MassPropertiesInput, MassPropertiesJoint, mass_properties as compute,
+};
+use sat_astro::math::Vec3;
+use sat_units::typed::{Mass, Qty};
+
+/// 質量を持つ部品の質量特性の項目（位置は取付をたどった機体座標の部品原点。外形 `size` があれば箱として慣性を足す）。
+pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem> {
+    let mut out = Vec::new();
+    for p in ctx.resolved.parts.values() {
+        // 1 個あたりの質量と員数を渡す（員数を掛けるのは解析）。
+        let Some(mass) = crate::parts::mass_or_missing(ctx, p, m) else {
+            continue;
+        };
+        let at = placed(ctx, p);
+        out.push(MassPropertiesItem {
+            id: at.id,
+            mass: Qty::from_raw(mass),
+            count: p.count_or_one(),
+            position: at.position,
+            size: at.size,
+            orientation: Some(at.orientation),
+            inertia: None,
+            moved_by: pose::moving_joints(ctx.resolved, &p.id)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        });
+    }
+    if out.is_empty() {
+        m.push(Target::any_part("mass"), "No part with a mass");
+    }
+    out
+}
+
+/// 可動範囲を走査する関節（`[joint]` を持つ部品の ID 順。`fixed` は角度が 1 つなので範囲が無く、含めない）。
+/// 軸は部品座標から機体座標へ直し、回転の中心は部品の原点（機体座標）。範囲が無ければ解析が全周として走査する。
+/// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
+pub fn joints(ctx: &Context<'_>) -> Vec<MassPropertiesJoint> {
+    ctx.resolved
+        .parts
+        .values()
+        .filter_map(|p| {
+            let joint = p.joint.as_ref().filter(|j| j.law != JointLaw::Fixed)?;
+            let (pivot, orientation) = pose::body_pose(ctx.resolved, &p.id)?;
+            let [x, y, z] = joint.axis;
+            Some(MassPropertiesJoint {
+                id: p.id.clone(),
+                axis: orientation.rotate(Vec3::new(x, y, z)).normalized()?,
+                pivot,
+                range: joint
+                    .range
+                    .map(|[min, max]| [Qty::from_raw(min), Qty::from_raw(max)]),
+            })
+        })
+        .collect()
+}
+
+/// `structure.mass_properties`
+pub fn mass_properties(ctx: &Context<'_>) -> Result<MassPropertiesInput, MissingInputs> {
+    let mut m = MissingInputs::new();
+    let items = items(ctx, &mut m);
+    let limit = ctx.budget_limit(BudgetKind::Mass);
+    let target = Target::requirement(
+        limit.as_ref().map_or("", |c| c.requirement.as_str()),
+        Some("constraint.value"),
+    );
+    let max_mass = qty_opt::<Mass>(limit.as_ref().map(|c| &c.value), target, &mut m);
+    m.finish(|| {
+        Some(MassPropertiesInput {
+            items,
+            max_mass,
+            com_box: None,
+            joints: joints(ctx),
+        })
+    })
+}
+
+/// 機体の質量特性（姿勢の解析に慣性を渡すため）。計算は `sat_analysis::structure::mass_properties`。
+pub fn summary(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<MassPropertiesSummary> {
+    let items = items(ctx, m);
+    match compute(&items) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            let target = Target::any_part("mass");
+            m.push(target, format!("Cannot compute the mass properties ({e})"));
+            None
+        }
+    }
+}
+
+/// 姿勢の解析に渡す質量特性: 書かれた姿勢の質量特性と、関節の可動範囲での最悪値（慣性・重心の包絡。値の選び方は
+/// `sat_analysis::structure::mass_properties::attitude`）。関節が無い設計では最悪値も書かれた姿勢の値のまま。
+pub fn attitude(
+    ctx: &Context<'_>,
+    m: &mut MissingInputs,
+) -> Option<(MassPropertiesSummary, AttitudeMassProperties)> {
+    let items = items(ctx, m);
+    let summary = match compute(&items) {
+        Ok(s) => s,
+        Err(e) => {
+            m.push(
+                Target::any_part("mass"),
+                format!("Cannot compute the mass properties ({e})"),
+            );
+            return None;
+        }
+    };
+    let sweeps = match joint_sweeps(&items, &joints(ctx)) {
+        Ok(s) => s,
+        Err(e) => {
+            m.push(
+                Target::any_part("mass"),
+                format!("Cannot sweep the joint range ({e})"),
+            );
+            return None;
+        }
+    };
+    let basis = attitude_mass_properties(&summary, &sweeps);
+    Some((summary, basis))
+}
