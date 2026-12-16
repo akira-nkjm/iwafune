@@ -13,7 +13,12 @@ const EXT = /\.(css|astro|ts|svg)$/;
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\bcolor-mix\(/;
 
 // 見出しへのリンクの該当箇所だけを除く（同じ行にある色まで見逃さない）。
-const LINK_TARGET = /href=(["'])[^"']*#[^"']*\1|"#[a-z-]+"|#_top\b/g;
+const LINK_TARGET = /href=(["'])[^"']*#[^"']*\1|#_top\b/g;
+
+/** 行にある色の値（見出しへのリンクは除く）。無ければ null。 */
+function colorIn(line: string): RegExpExecArray | null {
+  return COLOR.exec(line.replace(LINK_TARGET, ""));
+}
 
 function files(p: string): string[] {
   const full = path.join(root, p);
@@ -32,8 +37,7 @@ describe("色の正本", () => {
       const text = fs.readFileSync(path.join(root, f), "utf-8");
       text.split("\n").forEach((line, i) => {
         // `#top` のような見出しへのリンクは色ではない。色の 16 進は英数字だけで始まる 3〜8 桁。
-        const m = COLOR.exec(line.replace(LINK_TARGET, ""));
-        if (m) bad.push(`${f}:${i + 1}: ${line.trim()}`);
+        if (colorIn(line)) bad.push(`${f}:${i + 1}: ${line.trim()}`);
       });
     }
     expect(bad).toEqual([]);
@@ -49,5 +53,13 @@ describe("見出しへのリンクの除外", () => {
 
   it("同じ行の href 以外の色は検出する", () => {
     expect(colors('<a href="/guide/#add" style="color:#fff">add</a>')?.[0]).toBe("#fff");
+  });
+});
+
+describe("色の検査の除外", () => {
+  it("見出しへのリンクだけを除き、同じ行の引用符付きの色は見つける", () => {
+    expect(colorIn('<a href="/guide/#add">x</a>')).toBeNull();
+    expect(colorIn('<a href="/guide/#add"><svg fill="#fff"></svg></a>')).not.toBeNull();
+    expect(colorIn('const c = "#fff";')).not.toBeNull();
   });
 });

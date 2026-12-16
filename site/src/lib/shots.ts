@@ -37,6 +37,11 @@ export function parseMarker(comment: string): ShotMarker | null {
   return m[2] ? { route: m[1], name: m[2], description } : { route: m[1], description };
 }
 
+/** 行内のコード（バッククォートで囲んだ部分）と、バックスラッシュでエスケープした `<` を除く。 */
+function withoutInlineCode(line: string): string {
+  return line.replace(/`[^`\n]*`/g, "").replace(/\\</g, "");
+}
+
 /**
  * フェンス付きコードブロックの中の行を除く。閉じるフェンスは、開始と同じ文字で、開始以上の長さ
  * （4 つで開けたら 3 つの行では閉じない。CommonMark の規則）。
@@ -62,7 +67,8 @@ function stripCodeFences(markdown: string): string {
       open = { char, length: run.length };
     } else {
       kept.push(line);
-      inComment = line.lastIndexOf("<!--") > line.lastIndexOf("-->");
+      const bare = withoutInlineCode(line);
+      inComment = bare.lastIndexOf("<!--") > bare.lastIndexOf("-->");
     }
   }
   return kept.join("\n");
@@ -70,7 +76,7 @@ function stripCodeFences(markdown: string): string {
 
 /** Markdown の本文にある目印を全部読む（コードブロックと、行内のコード（バッククォート）の中は読まない）。 */
 export function findMarkers(markdown: string): ShotMarker[] {
-  const withoutFences = stripCodeFences(markdown).replace(/`[^`\n]*`/g, "");
+  const withoutFences = withoutInlineCode(stripCodeFences(markdown));
   const out: ShotMarker[] = [];
   for (const m of withoutFences.matchAll(/<!--([\s\S]*?)-->/g)) {
     const marker = parseMarker(m[1] ?? "");
