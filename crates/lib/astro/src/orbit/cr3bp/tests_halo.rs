@@ -223,3 +223,24 @@ fn a_corrected_halo_far_from_the_estimated_period_is_rejected() {
     );
     assert!(matches!(r, Err(Cr3bpError::NotConverged { .. })), "{r:?}");
 }
+
+/// 解析近似が返すハローの推測値は、求めた z 振幅（位相 0 の |z|）が目標に合っている。固定点反復が収束しない振幅は
+/// 合わないまま返さず、ハローなし（`NoHaloAtAmplitude`）のエラーにする。
+#[test]
+fn halo_guess_either_hits_the_target_amplitude_or_fails() {
+    let cr =
+        Cr3bp::from_bodies(CentralBody::Earth, Secondary::Body(CentralBody::Moon)).expect("mu");
+    for point in [LibrationPoint::L1, LibrationPoint::L2] {
+        for k in 1..400 {
+            let amplitude = 0.001 * f64::from(k);
+            match cr.halo_guess(point, Branch::North, amplitude) {
+                Ok(g) => assert!(
+                    (g.state[2].abs() - amplitude).abs() <= 1e-6 * amplitude,
+                    "{point:?} {amplitude}: z0 = {}",
+                    g.state[2]
+                ),
+                Err(e) => assert!(matches!(e, Cr3bpError::NoHaloAtAmplitude { .. }), "{e:?}"),
+            }
+        }
+    }
+}

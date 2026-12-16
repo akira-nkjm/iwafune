@@ -40,8 +40,9 @@ pub fn body_view_factor(normal_eci: Vec3, r_eci_m: Vec3, body_radius_m: f64) -> 
         return 0.0;
     };
     if r <= body_radius_m {
-        // 地表以下: ナディアを向く面は天体で覆われる。
-        return n.dot(nadir).max(0.0);
+        // 地表以下は地表の値で打ち切る。天体は下半分の半空間を埋めるので、平板が見る割合は (1 + cos θ)/2
+        // （地表のすぐ上の厳密式の r → R の極限と連続）。
+        return 0.5 * (1.0 + n.dot(nadir).clamp(-1.0, 1.0));
     }
     let h = r / body_radius_m; // H = r/R
     let sin_lambda = 1.0 / h;
@@ -154,6 +155,25 @@ mod tests {
         assert_eq!(night, 0.0);
         let half = body_albedo_irradiance_w_m2(0.5, 1361.0, 0.3, -Vec3::X, r, R_EARTH, Vec3::X);
         assert!((half - 0.5 * e).abs() < 1e-9);
+    }
+
+    /// 地表（r = R）の平板が見る地面の割合は (1 + cos θ)/2（θ は法線とナディアのなす角。立てた板は半分）。
+    /// 地表のすぐ上（r = R(1 + 1e-9)）の値と連続する。
+    #[test]
+    fn view_factor_on_the_surface_is_the_half_space_limit() {
+        let on = Vec3::new(R_EARTH, 0.0, 0.0);
+        let above = Vec3::new(R_EARTH * (1.0 + 1e-9), 0.0, 0.0);
+        for theta in [0.0_f64, 0.5, 1.0, core::f64::consts::FRAC_PI_2, 2.0, 3.0] {
+            let n = Vec3::new(-theta.cos(), theta.sin(), 0.0);
+            let want = 0.5 * (1.0 + theta.cos());
+            let f = earth_view_factor(n, on);
+            assert!((f - want).abs() < 1e-12, "θ={theta}: {f} vs {want}");
+            let f_above = earth_view_factor(n, above);
+            assert!(
+                (f_above - want).abs() < 1e-4,
+                "θ={theta}: {f_above} vs {want}"
+            );
+        }
     }
 
     #[test]

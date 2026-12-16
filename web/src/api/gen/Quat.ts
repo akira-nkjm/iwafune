@@ -3,4 +3,20 @@
 /**
  * 単位クォータニオン（スカラー部 w が先）。`rotate` は「この姿勢の座標系 → 親の座標系」への回転。
  */
-export type Quat = { w: number, x: number, y: number, z: number, };
+export type Quat = { 
+/**
+ * スカラー部。
+ */
+w: number, 
+/**
+ * ベクトル部の x 成分。
+ */
+x: number, 
+/**
+ * ベクトル部の y 成分。
+ */
+y: number, 
+/**
+ * ベクトル部の z 成分。
+ */
+z: number, };

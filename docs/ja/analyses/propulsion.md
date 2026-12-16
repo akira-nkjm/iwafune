@@ -246,7 +246,7 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 \tag{7}
 ```
 
-**数値伝播。** 状態と ΔV を、最初の軌道の力モデルで、見積もり（式 6）から積分します。`steering` は `tangential`（速度の向き。傾斜角も変えるときは面の外へ偏揺れさせます）か `inertial` です。`duty` $d$ は噴射した時間を噴射してよい時間の $d$ 倍までにし、`sunlit_only` は日照中だけ噴射します。停止は 1 つの観測量が目標を横切ったとき（$|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$ なら平均の長半径、そうでなければ接触傾斜角）か、時間の上限です（`propagation_not_reached`）。Edelbaum の見積もりでは、出発と到着の軌道を長半径が同じ円軌道として扱います。伝播が目標への到達を判定する量は長半径か傾斜角です。時間の上限が 2,000,000 制御ステップを超える入力は拒否します。
+**数値伝播。** 状態と ΔV を、最初の軌道の力モデルで、見積もり（式 6）から積分します。`steering` は `tangential`（速度の向き。傾斜角も変えるときは面の外へ偏揺れさせます）か `inertial` です。`duty` $d$ は噴射した時間を噴射してよい時間の $d$ 倍までにし、`sunlit_only` は日照中だけ噴射します。停止は 1 つの観測量が目標を横切ったとき（$|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$ なら平均の長半径、そうでなければ接触傾斜角）か、時間の上限です（最後の制御の刻みは上限で切ります。`propagation_not_reached`）。Edelbaum の見積もりでは、出発と到着の軌道を長半径が同じ円軌道として扱います。伝播が目標への到達を判定する量は長半径か傾斜角です。時間の上限が 2,000,000 制御ステップを超える入力は拒否します。
 
 **天体間の遷移とフライバイ。** `target.body` が中心天体と違えば、軌道は円で同一平面とみなします（兄弟の天体の間は太陽のまわり、親子の間は親のまわりのホーマン）。傾斜角の変更は無視し（`plane_change_ignored`）、対応するのは `impulsive` と `finite_burn` です（日付なしで兄弟の天体の間の `low_thrust` は渦巻きの見積もり (6a) です。`propagated`、日付つきの `low_thrust`、親子の組の `low_thrust` はエラーです）。`transfer` を書くと、各弧は `departure` の出発天体と `arrival` の目標天体の間の Lambert の問題です（DE440 または解析式の暦。`ephemeris` を参照）。周回数 0 の順行の解（普遍変数。Curtis アルゴリズム 5.2、Vallado アルゴリズム 58。[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) を参照）が弧の速度 $\mathbf v_1,\mathbf v_2$ を与えます。超過速度は $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$、$\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$ で、パーキング軌道または捕獲軌道の近点半径 $r_\mathrm p$（長半径 $a_\mathrm{orbit}$、$\mu$ はその天体のもの）での噴射の費用は次のとおりです。
 

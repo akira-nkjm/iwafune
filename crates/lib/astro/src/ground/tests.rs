@@ -342,3 +342,26 @@ fn station_range_is_the_distance_from_the_station_while_visible() {
     // 月の地心距離 3.56〜4.07 億 m に、軌道半径 1.84e6 m と地球の半径 6.4e6 m を足し引きした範囲
     assert!((3.4e8..4.2e8).contains(&got.min_m) && (3.4e8..4.2e8).contains(&got.max_m));
 }
+
+/// 粗い刻みの最初・最後の標本区間の中に収まる短いパス（標本はどれも最低仰角未満）も見つける。
+#[test]
+fn a_short_pass_inside_the_first_or_last_sample_interval_is_found() {
+    let gs = station(0.0, 0.0, 89.0);
+    let mut orbit = OrbitSpec::circular(
+        epoch(),
+        Qty::from_raw(550e3),
+        Qty::from_raw(0.0),
+        Qty::from_raw(0.0),
+    );
+    orbit.propagator = Propagator::Kepler;
+    let trajectory = Trajectory::from(orbit);
+    let fine = find_passes(&gs, &trajectory, epoch(), 86_400.0, 1.0).expect("fine passes");
+    let tca = fine[3].tca;
+    for (offset, what) in [(20.0, "first interval"), (580.0, "last interval")] {
+        // 刻み 60 s・期間 600 s。パスの頂点が標本の間（最初の区間は 20 s、最後の区間は 580 s）に来るように始まりを選ぶ。
+        let start = tca.plus_seconds(-offset);
+        let passes = find_passes(&gs, &trajectory, start, 600.0, 60.0).expect("coarse passes");
+        assert_eq!(passes.len(), 1, "{what}: {passes:?}");
+        assert!((passes[0].tca.j2000_s - tca.j2000_s).abs() < 1.0, "{what}");
+    }
+}

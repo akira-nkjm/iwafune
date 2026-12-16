@@ -17,7 +17,6 @@
 use super::{Apsides, check_mu, vis_viva_m_s};
 use crate::AstroError;
 use crate::ephem::CentralBody;
-use core::f64::consts::PI;
 
 /// 中心天体のまわりの噴射 1 回（パッチドコニックの出発か到着）。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,7 +69,7 @@ fn ellipse(mu: f64, r1: f64, r2: f64) -> (f64, f64, f64) {
     (
         vis_viva_m_s(mu, r1, a),
         vis_viva_m_s(mu, r2, a),
-        PI * (a * a * a / mu).sqrt(),
+        super::half_period_of_semi_major_axis_s(mu, a),
     )
 }
 

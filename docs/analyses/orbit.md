@@ -156,7 +156,7 @@ The signed beta angle is the angle between the Sun direction and the orbit plane
 ```
 
 $\hat{\mathbf s}$ is the unit vector from the central body to the Sun and $\hat{\mathbf h}$ the unit orbit normal; a Sun-centred orbit has no beta.
-A case's `beta` override (element orbits only) replaces the RAAN at the epoch so that the requested $\beta$ holds there; an unreachable beta is an input error that states the reachable range.
+A case's `beta` override (element orbits only) replaces the RAAN at the epoch so that the requested $\beta$ holds there; an unreachable beta is an input error that states the reachable range. A beta outside $\pm 90^\circ$ is an input error too. An equatorial orbit has no node to place: its beta is fixed by the Sun's declination, so only that value is accepted and the RAAN is left at 0.
 
 ### Orbit sampling
 

@@ -320,3 +320,18 @@ fn perigee_and_apogee_arrivals_differ_as_expected() {
         assert!(d.departure_declination_rad.abs() < 30f64.to_radians());
     }
 }
+
+/// 離心率が上限（`MAX_ECCENTRICITY`）を超える解は、区間の広げ方の端数で成功として返さずエラーにする。
+#[test]
+fn an_eccentricity_above_the_limit_is_an_error() {
+    let (q, r) = (R_EARTH + 300e3, 384_400e3);
+    for e in [
+        1.01 * MAX_ECCENTRICITY,
+        1.02 * MAX_ECCENTRICITY,
+        1.5 * MAX_ECCENTRICITY,
+    ] {
+        let tof = time_from_periapsis_s(MU_EARTH, q, r, e);
+        let res = solve_conic(MU_EARTH, q, r, tof);
+        assert!(res.is_err(), "e = {e}: {res:?}");
+    }
+}

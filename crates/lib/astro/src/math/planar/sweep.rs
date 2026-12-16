@@ -104,14 +104,15 @@ impl Ordinates {
 
 /// 昇順にした 2 つの縦座標の列を合わせて、近いものを 1 つにまとめる（先頭を残す）。同じ値の重複は結果に効かない
 /// （残した値に等しい値は、近い値として捨てられる）ので、列はどちらも重複を除いてよい。
-/// 近さの幅は、両方の列の絶対値の最大に掛ける。
-fn merge_cuts(fixed: &[f64], extra: &[f64]) -> Vec<f64> {
+/// 近さの幅は、両方の列の絶対値の最大に掛ける。ただし `max_tol`（面積を持つ多角形の縦の高さの最小の半分）を超えない。
+/// 薄い多角形の上端と下端が同じ切れ目に統合されて、面積が消えるのを防ぐため。
+fn merge_cuts(fixed: &[f64], extra: &[f64], max_tol: f64) -> Vec<f64> {
     let scale = fixed
         .iter()
         .chain(extra)
         .fold(0.0_f64, |m, y| m.max(y.abs()))
         .max(f64::MIN_POSITIVE);
-    let tol = CUT_MERGE_RELATIVE * scale;
+    let tol = (CUT_MERGE_RELATIVE * scale).min(max_tol);
     let mut merged: Vec<f64> = Vec::with_capacity(fixed.len() + extra.len());
     let (mut i, mut j) = (0, 0);
     while i < fixed.len() || j < extra.len() {
@@ -190,13 +191,17 @@ impl StaticUnion {
                 s.add_crossings(other, &mut ys);
             }
         }
-        let cuts = merge_cuts(&self.ys, &ys.0);
         let all: Vec<&Prepared> = lead
             .iter()
             .chain(&self.head)
             .chain(&mid)
             .chain(&self.tail)
             .collect();
+        let min_height = all
+            .iter()
+            .map(|p| p.span.1 - p.span.0)
+            .fold(f64::INFINITY, f64::min);
+        let cuts = merge_cuts(&self.ys, &ys.0, 0.5 * min_height);
         let total = sweep(&all, &cuts);
         UnionMeasure {
             area: total.area,
@@ -300,7 +305,8 @@ impl Moments {
         let h = y1 - y0;
         let ys = [y0, 0.5 * (y0 + y1), y1];
         let width = |k: usize| iv.right[k] - iv.left[k];
-        let mx = |k: usize| 0.5 * (iv.right[k].powi(2) - iv.left[k].powi(2));
+        // R² − L² は (R − L)(R + L) に直して、原点から遠い図形で桁落ちしないようにする。
+        let mx = |k: usize| 0.5 * (iv.right[k] - iv.left[k]) * (iv.right[k] + iv.left[k]);
         let my = |k: usize| ys[k] * width(k);
         self.area += 0.5 * h * (width(0) + width(2));
         self.mx += h / 6.0 * (mx(0) + 4.0 * mx(1) + mx(2));

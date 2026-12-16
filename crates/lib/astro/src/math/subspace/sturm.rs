@@ -21,30 +21,37 @@ pub(super) fn check(
     top: f64,
     gap: f64,
 ) -> Result<Verdict, SubspaceError> {
-    let below = count_below(k, m, top - gap, gap)?;
-    let returned_below = values.iter().filter(|&&v| v < top - gap).count();
+    let (below, rho_below) = count_below(k, m, top - gap, gap)?;
+    // 零のピボットで ρ をずらしたときは、返した個数も実際に数えた ρ で数える（名目の ρ と混ぜない）。
+    let returned_below = values.iter().filter(|&&v| v < rho_below).count();
     if below > returned_below {
         return Err(SubspaceError::MissedModes {
             below,
             returned_below,
         });
     }
-    let above = count_below(k, m, top + gap, gap)?;
+    let (above, _) = count_below(k, m, top + gap, gap)?;
     Ok(Verdict {
         cluster_split: above > values.len(),
     })
 }
 
-/// ρ より小さい固有値の個数。零のピボットに当たったら ρ を少しずつずらして数え直す。
-fn count_below(k: &Skyline, m: &Mass<'_>, rho: f64, gap: f64) -> Result<usize, SubspaceError> {
+/// ρ より小さい固有値の個数と、実際に数えた ρ。零のピボットに当たったら ρ を少しずつ**上へ**ずらして数え直す
+/// （上へずらすと数は増えるだけなので、取りこぼしの判定は甘くならない。ずらしの合計は `gap` 以内）。
+fn count_below(
+    k: &Skyline,
+    m: &Mass<'_>,
+    rho: f64,
+    gap: f64,
+) -> Result<(usize, f64), SubspaceError> {
     let mut rho = rho;
     let mut last = SkylineError::NotFinite;
     for attempt in 0..5 {
         match shifted(k, m, -rho)?.count_negative_eigenvalues() {
-            Ok(n) => return Ok(n),
+            Ok(n) => return Ok((n, rho)),
             Err(e @ SkylineError::ZeroPivot { .. }) => {
                 last = e;
-                rho -= gap * 0.1 * f64::from(attempt + 1);
+                rho += gap * 0.1 * f64::from(attempt + 1);
             }
             Err(e) => return Err(SubspaceError::SturmFactor(e)),
         }

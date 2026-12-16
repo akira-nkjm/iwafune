@@ -65,8 +65,11 @@ impl ConvexPolygon {
             return 0.0;
         }
         let n = self.vertices.len();
+        // 先頭の頂点からの相対座標で計算する（原点から遠い図形で外積の桁落ちを避ける）。
+        let o = self.vertices[0];
+        let rel = |p: Point2| [p[0] - o[0], p[1] - o[1]];
         let twice: f64 = (0..n)
-            .map(|i| cross2(self.vertices[i], self.vertices[(i + 1) % n]))
+            .map(|i| cross2(rel(self.vertices[i]), rel(self.vertices[(i + 1) % n])))
             .sum();
         (twice * 0.5).max(0.0)
     }
@@ -87,7 +90,15 @@ impl ConvexPolygon {
                 break;
             }
         }
-        Self { vertices: out }
+        // 頂点が 3 つ以上でも一直線に潰れた図形（辺だけで接する場合など）は、面積 0 として空にする。
+        let clipped = Self { vertices: out };
+        if clipped.area() > 0.0 {
+            clipped
+        } else {
+            Self {
+                vertices: Vec::new(),
+            }
+        }
     }
 
     /// 相手の凸多角形の外にある部分を、互いに内部が重ならない凸多角形に分ける。

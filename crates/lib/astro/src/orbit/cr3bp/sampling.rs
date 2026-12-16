@@ -51,6 +51,14 @@ impl Cr3bp {
         intervals: usize,
         integrator: &Dop853,
     ) -> Result<SampledOrbit, Cr3bpError> {
+        // 別の質量比で補正した軌道を黙って積分しない（周期・ヤコビ定数・初期状態が別の系のもの）。
+        if (orbit.mu - self.mu()).abs() > 1e-12 * self.mu() {
+            return Err(Cr3bpError::InvalidArgument(format!(
+                "the orbit was corrected for mass ratio {}, not {}",
+                orbit.mu,
+                self.mu()
+            )));
+        }
         if intervals < 2 {
             return Err(Cr3bpError::InvalidArgument(
                 "at least 2 intervals are needed".to_string(),

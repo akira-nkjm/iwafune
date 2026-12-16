@@ -69,10 +69,19 @@ pub struct SynodicSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     phase_reference_epoch: Option<Epoch>,
-    /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る）
+    /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る。作ったときの設定の鍵を添えて持ち、設定を書き換えたら使わない）
     #[serde(skip)]
     #[cfg_attr(feature = "ts", ts(skip))]
-    table: OnceLock<Result<Arc<SampledOrbit>, String>>,
+    table: OnceLock<(TableKey, Result<Arc<SampledOrbit>, String>)>,
+}
+
+/// 表が作られた設定（主天体・副天体・ラグランジュ点・ハローの指定）。公開の項目を書き換えたとき、古い表を使い続けないための鍵。
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TableKey {
+    primary: CentralBody,
+    secondary: CentralBody,
+    point: LibrationPoint,
+    halo: Option<HaloSpec>,
 }
 
 fn is_zero(x: &f64) -> bool {
@@ -195,12 +204,25 @@ impl SynodicSpec {
 
     /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る）。
     fn halo_table(&self) -> Result<Arc<SampledOrbit>, AstroError> {
-        let built = self
-            .table
-            .get_or_init(|| self.build_halo().map(Arc::new).map_err(|e| e.to_string()));
-        built
-            .clone()
-            .map_err(|e| AstroError::InvalidInput(format!("Cannot build the halo orbit ({e})")))
+        let key = self.table_key();
+        let build = || self.build_halo().map(Arc::new).map_err(|e| e.to_string());
+        let (built_for, built) = self.table.get_or_init(|| (key, build()));
+        // 公開の項目を書き換えて、表を作ったときと設定が違うなら、キャッシュを使わず作り直す。
+        let built = if *built_for == key {
+            built.clone()
+        } else {
+            build()
+        };
+        built.map_err(|e| AstroError::InvalidInput(format!("Cannot build the halo orbit ({e})")))
+    }
+
+    fn table_key(&self) -> TableKey {
+        TableKey {
+            primary: self.primary,
+            secondary: self.secondary,
+            point: self.point,
+            halo: self.halo,
+        }
     }
 
     fn build_halo(&self) -> Result<SampledOrbit, AstroError> {
@@ -324,7 +346,7 @@ impl SynodicSpec {
             let reference = self.phase_reference_epoch.unwrap_or(self.epoch);
             out.phase_reference_epoch = (start != reference).then_some(reference);
             // 同じ表を使い回す（作り直さない）
-            let _ = out.table.set(Ok(t));
+            let _ = out.table.set((out.table_key(), Ok(t)));
         }
         Ok(out)
     }

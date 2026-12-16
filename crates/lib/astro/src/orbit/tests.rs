@@ -269,3 +269,37 @@ fn unreachable_beta_names_the_attainable_range() {
     let spec = OrbitSpec::circular(at, km(550.0), deg(90.0), deg(0.0));
     assert!(raan_for_beta(&spec, at, 60.0_f64.to_radians()).is_ok());
 }
+
+/// 赤道軌道（i = 0）の β は太陽の赤緯に決まる。その値は到達可能なので拒否しない（RAAN は定まらず 0 を返す）。
+#[test]
+fn raan_for_beta_accepts_the_reachable_beta_of_an_equatorial_orbit() {
+    let e = epoch();
+    let spec = OrbitSpec::circular(e, km(550.0), deg(0.0), deg(0.0));
+    let dec = crate::ephem::sun_direction_eci(e).z.asin();
+    assert!(raan_for_beta(&spec, e, dec).is_ok());
+    // 赤緯と違う β には届かない。
+    assert!(raan_for_beta(&spec, e, dec + 0.1).is_err());
+}
+
+/// β は −90°〜+90°。sin β が同じでも範囲の外（例: 180° − β）は物理的な β ではないので、黙って受け入れない。
+#[test]
+fn raan_for_beta_rejects_a_beta_outside_plus_minus_ninety_degrees() {
+    let e = epoch();
+    let spec = OrbitSpec::circular(e, km(550.0), deg(60.0), deg(0.0));
+    assert!(raan_for_beta(&spec, e, 0.1).is_ok());
+    assert!(raan_for_beta(&spec, e, core::f64::consts::PI - 0.1).is_err());
+}
+
+/// 太陽同期傾斜角は、離心率が 0 以上 1 未満・長半径が正のときだけ求まる。
+#[test]
+fn sso_inclination_rejects_an_invalid_eccentricity() {
+    let a = R_EARTH + 550e3;
+    for e in [1.0, 1.5, -0.1, f64::NAN] {
+        assert!(
+            sso_inclination_about_rad(CentralBody::Earth, a, e).is_err(),
+            "e = {e}"
+        );
+    }
+    assert!(sso_inclination_about_rad(CentralBody::Earth, -a, 0.0).is_err());
+    assert!(sso_inclination_about_rad(CentralBody::Earth, a, 0.01).is_ok());
+}

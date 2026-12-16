@@ -237,3 +237,40 @@ fn rejects_bad_input_without_panicking() {
     assert_eq!(ldl.pivot(4), None);
     assert!(Skyline::from_couplings(2, [(0, 5)]).is_err());
 }
+
+/// 階数不足（特異）な不定行列を、慣性を数えて成功として返さない（零のピボットとして報告する）。
+#[test]
+fn singular_indefinite_matrices_report_zero_pivot() {
+    let mut seed = 12345_u64;
+    let mut rnd = || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 33) % 17) as f64 - 8.0
+    };
+    let mut bad = Vec::new();
+    for trial in 0..2000 {
+        let n = 4;
+        let (u, v): (Vec<f64>, Vec<f64>) = (
+            (0..n).map(|_| rnd()).collect(),
+            (0..n).map(|_| rnd()).collect(),
+        );
+        let (su, sv) = (10f64.powi(trial % 7), 10f64.powi((trial / 7) % 7 - 3));
+        let mut k = Skyline::new(&vec![0; n]).unwrap();
+        for col in 0..n {
+            for row in 0..=col {
+                k.add(row, col, su * u[row] * u[col] - sv * v[row] * v[col])
+                    .unwrap();
+            }
+        }
+        if let Ok(c) = k.count_negative_eigenvalues() {
+            bad.push((trial, c));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} {:?}",
+        bad.len(),
+        &bad[..bad.len().min(5)]
+    );
+}

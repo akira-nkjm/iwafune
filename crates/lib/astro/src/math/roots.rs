@@ -2,7 +2,7 @@
 
 /// `f(lo)` と `f(hi)` の符号が違う区間で `f = 0` の点を二分法で求める（区間幅が `tol` 以下で止める）。
 ///
-/// 端で 0 ならその端を返す。符号が同じ・値が有限でない・`lo > hi` なら `None`。
+/// 端で 0 ならその端を返す。符号が同じ・端や途中の値が有限でない・`lo > hi` なら `None`。
 /// `max_iter` 回で収まらなければその時点の中点を返す。
 pub fn bisect(
     f: impl Fn(f64) -> f64,
@@ -30,6 +30,9 @@ pub fn bisect(
         }
         let mid = 0.5 * (lo + hi);
         let f_mid = f(mid);
+        if !f_mid.is_finite() {
+            return None;
+        }
         if (f_mid > 0.0) == (f_lo > 0.0) {
             lo = mid;
             f_lo = f_mid;
@@ -115,6 +118,19 @@ mod tests {
         assert_eq!(bisect(|x| x - 1.0, 1.0, 3.0, 1e-9, 100), Some(1.0));
         assert!(bisect(|x| x * x + 1.0, -1.0, 1.0, 1e-9, 100).is_none());
         assert!(bisect(|_| f64::NAN, 0.0, 1.0, 1e-9, 100).is_none());
+    }
+
+    #[test]
+    fn bisect_rejects_non_finite_midpoint() {
+        // 端は有限で符号が違うが、途中に NaN の窓がある関数は、根として中点を返さない。
+        let f = |x: f64| {
+            if (0.4..0.6).contains(&x) {
+                f64::NAN
+            } else {
+                x - 0.5
+            }
+        };
+        assert!(bisect(f, 0.0, 1.0, 1e-12, 200).is_none());
     }
 
     #[test]

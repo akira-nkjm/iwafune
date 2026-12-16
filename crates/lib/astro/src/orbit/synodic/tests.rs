@@ -279,3 +279,21 @@ fn lunar_halo_keeps_absolute_states_across_rebases_and_json() {
         assert!(dr < 0.01 && dv < 1e-5, "t={dt}: dr={dr} m, dv={dv} m/s");
     }
 }
+
+/// 表を作ったあとにハローの設定（振幅）を書き換えても、古い表の周期を使い続けない。
+#[test]
+fn changing_the_halo_after_the_table_is_built_rebuilds_the_table() {
+    let mut spec = sun_earth(LibrationPoint::L2, Some(halo_120k(Branch::North)));
+    let before = spec.period_s();
+    spec.halo = Some(HaloSpec {
+        amplitude_z_m: 250_000e3,
+        branch: Branch::North,
+    });
+    let after = spec.period_s();
+    let fresh = sun_earth(LibrationPoint::L2, spec.halo).period_s();
+    assert!((after - fresh).abs() < 1e-9 * fresh, "{after} vs {fresh}");
+    assert!(
+        (after - before).abs() > 1e-6 * before,
+        "{after} == {before}"
+    );
+}

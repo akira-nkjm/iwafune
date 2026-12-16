@@ -98,3 +98,22 @@ fn below_ground_is_clamped_and_finite() {
     assert_eq!(input.altitude_m, 0.0);
     assert!(evaluate(&input).total_mass_density_kg_m3.is_finite());
 }
+
+/// 地方太陽時は 0〜24 h に折り返す（UT の秒が大きく経度が東でも 24 h を超えない）。
+#[test]
+fn local_solar_time_is_wrapped_into_a_day() {
+    let w = SpaceWeather::nominal();
+    for (sec, lon) in [
+        (80_000.0, 170.0),
+        (3_600.0, -170.0),
+        (0.0, -15.0),
+        (86_399.0, 180.0),
+    ] {
+        let i = Nrlmsise00Input::from_geodetic(100, sec, 400e3, 10.0, lon, w);
+        assert!(
+            (0.0..24.0).contains(&i.local_solar_time_h),
+            "{sec} {lon}: {}",
+            i.local_solar_time_h
+        );
+    }
+}

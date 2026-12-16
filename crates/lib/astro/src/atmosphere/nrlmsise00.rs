@@ -82,7 +82,7 @@ pub struct Nrlmsise00Input {
     pub latitude_deg: f64,
     /// 経度 `[deg]`（東経正、-180〜180 でも 0〜360 でもよい）。
     pub longitude_deg: f64,
-    /// 地方視太陽時 `[h]`。
+    /// 地方太陽時 `[h]`（`from_geodetic` は UT + 経度/15 の平均太陽時を 0〜24 h にしたもの。均時差は入れない）。
     pub local_solar_time_h: f64,
     /// 宇宙天気。
     pub weather: SpaceWeather,
@@ -104,7 +104,9 @@ impl Nrlmsise00Input {
         longitude_deg: f64,
         weather: SpaceWeather,
     ) -> Self {
-        let local_solar_time_h = seconds_of_day_ut / 3600.0 + longitude_deg / 15.0;
+        // 平均太陽時（UT の時刻 + 経度/15。均時差は入れない）を 0〜24 h に折り返す。
+        let local_solar_time_h =
+            (seconds_of_day_ut / 3600.0 + longitude_deg / 15.0).rem_euclid(24.0);
         Self {
             day_of_year,
             seconds_of_day_ut,

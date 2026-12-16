@@ -181,7 +181,8 @@ fn assemble(el: &KeplerElements, d: Deltas) -> KeplerElements {
     let d3 = (si2 + ci2 * di / 2.0) * so + si2 * d_om * co;
     let d4 = (si2 + ci2 * di / 2.0) * co - si2 * d_om * so;
     let om_out = d3.atan2(d4);
-    let i_out = 2.0 * d3.hypot(d4).asin();
+    // 補正で sin(i/2) が 1 をわずかに超えると asin が NaN になる（逆行の極軌道の近く）。定義域に収める。
+    let i_out = 2.0 * d3.hypot(d4).min(1.0).asin();
     // 近地点引数（F.22）
     let w_out = sum_angles - m_out - om_out;
     KeplerElements {

@@ -123,9 +123,13 @@ impl GridSpectrum {
             return bad("energies must increase");
         };
         let (first, last) = grid.index_range(energies_mev[0], energies_mev[energies_mev.len() - 1]);
-        let values = (first..=last)
+        let values: Vec<f64> = (first..=last)
             .map(|k| grid.energy(k) * spline.eval(grid.ln_energy(k)).exp())
             .collect();
+        // シンプソン則の積分には 3 点以上の格子点が要る（表が格子の 1・2 点にしか当たらないスペクトルは積分できない）。
+        if values.len() < 3 {
+            return bad("the table covers fewer than 3 grid points");
+        }
         Ok(Self {
             grid,
             first,

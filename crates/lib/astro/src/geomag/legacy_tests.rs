@@ -242,3 +242,51 @@ fn gsfc1266_is_close_to_dgrf() {
         }
     }
 }
+
+/// 係数の行が元期の見出しより前にある、または欄が元期の数に足りない配布ファイルは、panic せずエラー。
+#[test]
+fn igrf_rows_without_a_header_or_with_missing_columns_are_errors() {
+    // 見出しの前の行
+    let before = "g 1 0 -30000 -29900 10\ng/h n m 2000.0 2005.0 2005-10\ng 1 1 -2000 -1950 0\n";
+    assert!(IgrfTable::from_bytes(before.as_bytes()).is_err());
+    // 元期が 3 つなのに欄が足りない行（見出し 3 つ + 年変化の欄が無い）
+    let short =
+        "g/h n m 2000.0 2005.0 2010.0 2010-15\ng 1 0 -30000 -29900\ng 1 1 -2000 -1950 0 0\n";
+    assert!(IgrfTable::from_bytes(short.as_bytes()).is_err());
+}
+
+/// 次数の上限を超える行は、正規化の倍率（階乗）を計算する前にエラー（桁あふれの panic や NaN にしない）。
+#[test]
+fn jensen_cain_rows_beyond_the_maximum_degree_are_errors() {
+    for (n, m) in [(201_u32, 101_u32), (60, 1), (100, 100)] {
+        let text = format!("16 1960.0\n{n:3}{m:3}{:11.1}{:11.1}\n", 1.0, 1.0);
+        assert!(
+            GaussModel::from_jensen_cain_bytes(text.as_bytes()).is_err(),
+            "n = {n}, m = {m}"
+        );
+    }
+}
+
+/// モデル名に `#`・`:`・改行があっても、書き出した文字列を読み戻すと同じ名前になる。
+#[test]
+fn model_names_round_trip_through_the_text_format() {
+    let epoch = Epoch::from_calendar(2020, 1, 1, 0, 0, 0.0);
+    let term = GaussTerm {
+        n: 1,
+        m: 0,
+        g: -30000.0,
+        h: 0.0,
+        g_dot: 0.0,
+        h_dot: 0.0,
+    };
+    for name in [
+        "IGRF #14: test",
+        "line one\nline two",
+        "back\\slash # x",
+        "plain",
+    ] {
+        let m = GaussModel::new(name, epoch, REFERENCE_RADIUS_M, vec![term]).expect("model");
+        let back = GaussModel::from_text_bytes(m.to_text().as_bytes()).expect("parse");
+        assert_eq!(back.name(), name);
+    }
+}

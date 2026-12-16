@@ -103,8 +103,11 @@ impl Apsides {
     }
 
     fn check(&self) -> Result<(), AstroError> {
-        let ok =
-            self.periapsis_m.is_finite() && self.apoapsis_m.is_finite() && self.periapsis_m > 0.0;
+        // 近点が正で、遠点は有限で近点以上（フィールドを直接組んだ、遠点が近点より小さい・負の値を通さない）。
+        let ok = self.periapsis_m.is_finite()
+            && self.apoapsis_m.is_finite()
+            && self.periapsis_m > 0.0
+            && self.apoapsis_m >= self.periapsis_m;
         if ok {
             Ok(())
         } else {
@@ -123,7 +126,9 @@ pub fn vis_viva_m_s(mu: f64, r_m: f64, semi_major_axis_m: f64) -> f64 {
 
 /// 速さ `v1` から `v2` へ、向きを `angle_rad` 変える 1 回の噴射の ΔV [m/s]（余弦定理）。
 pub fn combined_burn_m_s(v1_m_s: f64, v2_m_s: f64, angle_rad: f64) -> f64 {
-    (v1_m_s * v1_m_s + v2_m_s * v2_m_s - 2.0 * v1_m_s * v2_m_s * angle_rad.cos())
+    // |v1 − v2|² + 4 v1 v2 sin²(θ/2)。余弦定理の形だと、微小な角度や近い速さで桁落ちして ΔV が 0 になる。
+    let half_sin = (0.5 * angle_rad).sin();
+    ((v1_m_s - v2_m_s).powi(2) + 4.0 * v1_m_s * v2_m_s * half_sin * half_sin)
         .max(0.0)
         .sqrt()
 }
@@ -171,10 +176,14 @@ impl ImpulsiveTransfer {
     }
 }
 
+/// 長半径 `a_m` の楕円の半周の時間 `π √(a³/μ)` [s]。**楕円の半周の式はここだけ**（親子・パッチドコニックも使う）。
+pub(crate) fn half_period_of_semi_major_axis_s(mu: f64, a_m: f64) -> f64 {
+    PI * (a_m * a_m * a_m / mu).sqrt()
+}
+
 /// 楕円の半周の時間 `π √(a³/μ)` [s]。
 fn half_period_s(mu: f64, ellipse: Apsides) -> f64 {
-    let a = ellipse.semi_major_axis_m();
-    PI * (a * a * a / mu).sqrt()
+    half_period_of_semi_major_axis_s(mu, ellipse.semi_major_axis_m())
 }
 
 fn check_mu(mu: f64) -> Result<(), AstroError> {

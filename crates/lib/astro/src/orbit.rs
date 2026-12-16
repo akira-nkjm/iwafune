@@ -291,10 +291,8 @@ pub fn altitude_from_semi_major_axis(central: CentralBody, semi_major_axis_m: f6
     semi_major_axis_m - central.radius_m()
 }
 
-/// 平均運動 n = √(μ/a³) [rad/s]。
-pub fn mean_motion_rad_s(mu: f64, semi_major_axis_m: f64) -> f64 {
-    (mu / (semi_major_axis_m * semi_major_axis_m * semi_major_axis_m)).sqrt()
-}
+/// 平均運動 n = √(μ/a³) [rad/s]（実装は [`crate::kepler::mean_motion_rad_s`] だけ）。
+pub use crate::kepler::mean_motion_rad_s;
 
 /// 古典軌道要素 → ECI の位置・速度（重力定数 `mu` [m³/s²]）。
 pub fn elements_to_state(el: &KeplerElements, mu: f64) -> OrbitState {
@@ -384,7 +382,7 @@ pub fn sso_inclination_rad(semi_major_axis_m: f64, eccentricity: f64) -> f64 {
 /// （[`CentralBody::sun_mean_motion_rad_s`]）に一致する傾斜角。地球以外では要素の基準面（ECI の赤道）と
 /// 天体の赤道が違うので、返す値を `OrbitSpec` の傾斜角（ECI 基準）にそのまま入れてはいけない。
 /// 太陽と月（太陽を回る年が地球と同じで、モデルに独自の年が無い）は `InvalidInput`。
-/// 長半径が大きすぎて傾斜角が存在しないときも `InvalidInput`。
+/// 長半径が大きすぎて傾斜角が存在しないとき、長半径が正でない・離心率が 0 以上 1 未満でないときも `InvalidInput`。
 pub fn sso_inclination_about_rad(
     central: CentralBody,
     semi_major_axis_m: f64,
@@ -396,6 +394,13 @@ pub fn sso_inclination_about_rad(
         ));
     };
     let a = semi_major_axis_m;
+    // 楕円軌道（a > 0、0 ≤ e < 1）のときだけ式が意味を持つ。放物線・双曲線や負の長半径で角度を返さない。
+    if !(a.is_finite() && a > 0.0 && eccentricity.is_finite() && (0.0..1.0).contains(&eccentricity))
+    {
+        return Err(AstroError::InvalidInput(
+            "Sun-synchronous inclination needs a positive semi-major axis and an eccentricity from 0 up to (not including) 1".into(),
+        ));
+    }
     let p = a * (1.0 - eccentricity * eccentricity);
     let n = mean_motion_rad_s(central.gm(), a);
     let cos_i = -sun_n / (1.5 * n * central.j2() * (central.radius_m() / p).powi(2));

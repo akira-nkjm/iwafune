@@ -293,6 +293,17 @@ impl<'a> Track<'a> {
         if let Some(a) = aos {
             windows.push((a, self.times[n - 1]));
         }
+        // 期間の端の標本区間: 内側の局所最大の判定は両隣の標本を要るので、最初と最後の区間の中に収まる短いパスは
+        // ここで拾う（端の標本が最低仰角未満で、頂点が区間の中にあるとき）。
+        if n >= 2 {
+            let below = |i: usize| el[i] < self.min_el;
+            if below(0) && below(1) && el[0] >= el[1] {
+                windows.splice(0..0, self.grazing(self.times[0], self.times[1]));
+            }
+            if below(n - 2) && below(n - 1) && el[n - 1] > el[n - 2] {
+                windows.extend(self.grazing(self.times[n - 2], self.times[n - 1]));
+            }
+        }
         windows.into_iter().map(|(a, b)| self.pass(a, b)).collect()
     }
 
