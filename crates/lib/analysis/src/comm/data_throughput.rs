@@ -88,6 +88,9 @@ pub struct DataThroughputInput {
     /// 要求する回線余裕（`station_links` があるときに使う。既定 [`crate::comm::link::DEFAULT_REQUIRED_MARGIN`]）
     #[serde(default)]
     pub required_margin_db: Option<Decibel>,
+    /// 発生量を求めた `cdh.data_budget` の警告（レートの無い状態を 0 として除外したなど）。結果の `checks` の先頭にそのまま足す
+    #[serde(default)]
+    pub generated_checks: Vec<Check>,
 }
 
 impl DataThroughputInput {
@@ -339,13 +342,14 @@ fn build_output(
     let capacity_per_day = total_capacity / (span_s / SECONDS_PER_DAY);
     let generated = input.generated_per_day.value();
     let max_backlog = sim.backlog.points.iter().map(|p| p.1).fold(0.0, f64::max);
-    let checks = checks(
+    let mut checks = input.generated_checks.clone();
+    checks.extend(self::checks(
         input,
         closure,
         &station_closures,
         capacity_per_day,
         max_backlog,
-    )?;
+    )?);
     let (t, values): (Vec<f64>, Vec<f64>) = sim.backlog.points.iter().copied().unzip();
     Ok(DataThroughputOutput {
         link_closure: closure,

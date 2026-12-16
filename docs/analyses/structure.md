@@ -444,8 +444,8 @@ How much load does each connection carry at launch, and what margin remains agai
 
 | Quantity | Unit | Design data and defaults |
 |---|---|---|
-| Part and tank mass | kg | Dry `mass × count` and the tank's effective load from `propulsion.propellant`. The load is a point mass at the tank origin and is counted once per tank record. |
-| Axial and lateral acceleration | g₀ | `conditions.launch.load_axial` and `load_lateral`, then dispenser and launcher catalog `launch_load_axial` and `launch_load_lateral`. Required. |
+| Part and tank mass | kg | Dry `mass × count` and the tank's effective load from `propulsion.propellant`. The load is a point mass at the tank origin and is counted once per tank record. A part without a `mass` attribute in the middle of a mount chain is passed on with mass 0, so the mass behind it reaches the launch interface. |
+| Axial and lateral acceleration | g₀ | `conditions.launch.load_axial` and `load_lateral`, then dispenser and launcher catalog `launch_load_axial` and `launch_load_lateral` (read on the side the case's `side` selects, as for part values). Required. |
 | Connection allowables and fastener count | N, N·m, 1 | `[mount.load]` on the carried part. Omitted count assumes a single fastener. `analysis.structure.fastener_allowable` is the default yield shear allowable when neither shear allowable is written. |
 | Launch interface allowables | N, N·m | `launch_allowable_axial`, `launch_allowable_lateral`, `launch_allowable_moment` and corresponding `launch_ultimate_*` values from the selected dispenser or, in its absence, the selected launcher. These are whole-interface allowables. |
 | Safety factors | 1 | `conditions.launch.safety_factor_yield` applies to `allowable_*` and the default shear allowable (default 1.25). `safety_factor_ultimate` applies to `ultimate_*` only (default 1.4). |
@@ -708,7 +708,7 @@ Does the launch configuration meet the mass, stowed envelope and minimum global 
 |---|---|---|---|---|
 | Launch selection | — | — | `conditions.launch.launcher`, `conditions.launch.dispenser`, `conditions.launch.configuration` | Launcher or dispenser required |
 | Mass and growth | $M_i,g_i,M_{\mathrm{prop}}$ | kg, 1, kg | `mass`, `count`, maturity and `budget/policy.toml` `[growth]`, loaded propellant of `propulsion.propellant` (a written `propellant_mass` if any) | Growth 0 if unmatched, propellant 0 kg without propulsion |
-| Mass capacity | $M_{\mathrm{lim}}$ | kg | `max_payload_mass`, mass budget requirement, applicable `payload_mass_by_c3` | Compared only if a limit or curve exists |
+| Mass capacity | $M_{\mathrm{lim}}$ | kg | `max_payload_mass` (read on the side the case's `side` selects), mass budget requirement, applicable `payload_mass_by_c3` (the departure C3 is asked of `propulsion.maneuvers` only when the launcher has a curve and a transfer departs by the launcher; if that analysis lacks an input, the input is reported instead of dropping the curve) | Compared only if a limit or curve exists |
 | Envelope | $L_d,S_d$ | m | `launch_envelope`, part `size` and placements, or root box | Optional limit. Measurable size if judged |
 | Frequency minimum and evidence | $f_{\mathrm{req}},f_d$ | Hz | `min_frequency_lateral`, `min_frequency_axial`, verification requirements, FEM and modal estimate | Optional per direction |
 

@@ -20,7 +20,7 @@
 ### すべての解析に共通する入力
 
 - 最初の軌道は設計の軌道（`conditions/orbit.toml`）で、ケプラー要素に直して使います。時刻、慣性軸、伝播法は[軌道の共通の前提](orbit.md)にあります。
-- マヌーバは `maneuvers/` のファイルです。順序は `Design::ordered_maneuvers` で決まり、`after` のないマヌーバが ID 順に先頭に並び、続くマヌーバは `after` でつなぎます。データモデルは[設計モデル §7.7](../../model.md)にあります。
+- マヌーバは `maneuvers/` のファイルです。順序は `Design::ordered_maneuvers` で決まり、`after` のないマヌーバが ID 順に先頭に並び、続くマヌーバは `after` でつなぎます。マヌーバの出発天体は、この順で前のマヌーバが替えた中心天体で、`after` でつながっているかは問いません。データモデルは[設計モデル §7.7](../../model.md)にあります。
 - 乾燥質量は `analysis.propulsion.dry_mass` です。設定がなければ部品の質量特性の総質量を使います。`propulsion.mass_properties` は常に部品の項目を使います。
 - スラスタは役割 `propulsion_thruster` の部品と、マヌーバが `thruster` で指す部品で、`thrust`（N）と `isp`（s）が必須です。タンクは役割 `propellant_tank` の部品で、`tank_volume` が必須、`propellant_mass`（搭載量）は任意です。
 - `thruster` のないマヌーバは ΔV だけを求めます（注記 `no_thruster`）。

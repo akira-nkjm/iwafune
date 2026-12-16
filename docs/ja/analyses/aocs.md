@@ -86,7 +86,7 @@ $\mathbf p_C$ は中心天体の位置です。$B=C$ なら分子は $-\mathbf r
 
 ### ホイールと方向別の容量
 
-役割 `reaction_wheel` の部品は、`spin_axis`（部品座標）、`max_momentum` $h_{\max,i}$（N·m·s）、`max_torque` $\tau_{\max,i}$（N·m）を与えます。設定 `analysis.aocs.usable_momentum_fraction` $\kappa$（既定値 0.8、範囲は $(0,1]$）から、ホイール $i$ の使える角運動量は $h_i=\kappa\,h_{\max,i}$ です。軸が 3 次元を張れば、ホイールの台数は任意です。単位スピン軸を並べた $3\times N$ 行列を $W$ とすると、機体座標のベクトル $\mathbf b$（角運動量またはトルク）は、最小ノルム解で各ホイールへ配分します。
+役割 `reaction_wheel` の部品は、`spin_axis`（部品座標）、`max_momentum` $h_{\max,i}$（N·m·s）、`max_torque` $\tau_{\max,i}$（N·m）を与えます。設定 `analysis.aocs.usable_momentum_fraction` $\kappa$（既定値 0.8、範囲は $(0,1]$）から、ホイール $i$ の使える角運動量は $h_i=\kappa\,h_{\max,i}$ です。軸が 3 次元を張れば、ホイールの台数は任意です。員数 `count` $N>1$ の部品は、同じ軸にある同一のホイール $N$ 台として扱い、姿勢変更とアンロード頻度の解析では角運動量とトルクの上限を 1 台の値の $N$ 倍にします（等分すると、$N$ 台を別の部品にした場合と同じピークの使用率になります）。アンロード時間は最大の 1 台で決まるので、`aocs.unload_time` は 1 台の値のままです。冗長（`redundancy`）がある部品は、ケースのモードの `active`（省略時は全台）の台数だけを数えます。磁気トルカとスラスタも同じ規則で、$N$ 台のダイポールは共通の軸に足し合わせ、推力は 1 台の $N$ 倍にします（トルク・力・推薬流量は台数に比例します）。単位スピン軸を並べた $3\times N$ 行列を $W$ とすると、機体座標のベクトル $\mathbf b$（角運動量またはトルク）は、最小ノルム解で各ホイールへ配分します。
 
 ```math
 \mathbf q=W^+\mathbf b,\qquad W^+=W^\mathsf T(WW^\mathsf T)^{-1},\qquad q_i=\hat{\mathbf a}_i\cdot(WW^\mathsf T)^{-1}\mathbf b .\tag{2}
@@ -311,7 +311,7 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 | 抗力、反射の係数 | $C_\mathrm D$、$C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`、`srp_coefficient` | なければ項を省く |
 | 面積、圧力中心のずれ | $A_\mathrm D$、$A_\mathrm R$、$\mathbf l_\mathrm D$、$\mathbf l_\mathrm R$ | m²、m | `analysis.aocs.aero_area`、`srp_area`、`cp_offset_aero`、`cp_offset_srp`（機体座標。書かれた姿勢の重心からのずれ）。関節があるときは、可動範囲で最悪の重心で腕を取ります | サンプルごとに部品の箱から |
 | 残留ダイポール | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole`（機体座標） | 0 |
-| スラスタ | $f_i$、$\mathbf r_i$、$\mathbf F_i$ | 1、m、N | 役割 `thruster` の部品、配置、状態 `on` の時間の割合 | なし |
+| スラスタ | $f_i$、$\mathbf r_i$、$\mathbf F_i$ | 1、m、N | 役割 `thruster` の部品、配置、状態 `on` にいる台数（`counted_states`: `count`・`active`・`redundancy` で稼働台と予備機を分ける）と時間の割合 | なし |
 
 係数がなければ項を省くので、$C_\mathrm D=2.2$ を仮定する `orbit.decay` とは異なります。
 

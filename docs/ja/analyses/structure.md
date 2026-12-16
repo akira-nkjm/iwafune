@@ -444,8 +444,8 @@ $\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf 
 
 | 量 | 単位 | 設計データと既定値 |
 |---|---|---|
-| 部品とタンクの質量 | kg | 乾燥質量の `mass × count` に、`propulsion.propellant` のタンク別の搭載推薬を足します。推薬はタンクの原点に置く点質量で、タンクの記録ごとに加えます。 |
-| 軸方向と横方向の加速度 | g₀ | `conditions.launch.load_axial` と `load_lateral` が優先され、次にディスペンサー、打ち上げ機の `launch_load_axial` と `launch_load_lateral` を読みます。必須です。 |
+| 部品とタンクの質量 | kg | 乾燥質量の `mass × count` に、`propulsion.propellant` のタンク別の搭載推薬を足します。推薬はタンクの原点に置く点質量で、タンクの記録ごとに加えます。`mass` の属性を持たない部品が取付の途中にあっても、質量 0 の部品として渡し、その先の質量が打ち上げ接点まで届くようにします。 |
+| 軸方向と横方向の加速度 | g₀ | `conditions.launch.load_axial` と `load_lateral` が優先され、次にディスペンサー、打ち上げ機の `launch_load_axial` と `launch_load_lateral` を読みます（部品の値と同じく、ケースの `side` が指す側で読みます）。必須です。 |
 | 許容荷重と締結本数 | N、N·m、1 | 取り付ける部品の `[mount.load]` に書きます。本数を省くと締結具 1 本を仮定します。せん断の許容値をどちらも書かない場合は、降伏せん断の既定値に `analysis.structure.fastener_allowable` を使います。 |
 | 打ち上げ接点の許容値 | N、N·m | 選んだディスペンサー、またはディスペンサーがなければ打ち上げ機の `launch_allowable_axial`、`launch_allowable_lateral`、`launch_allowable_moment` と対応する `launch_ultimate_*` を読みます。接点全体の許容値です。 |
 | 安全率 | 1 | `conditions.launch.safety_factor_yield` は `allowable_*` と既定のせん断許容値に使います（既定値 1.25）。`safety_factor_ultimate` は `ultimate_*` だけに使います（既定値 1.4）。 |
@@ -706,7 +706,7 @@ f=\frac{\sqrt{\max(0,\lambda)}}{2\pi},\qquad
 |---|---|---|---|---|
 | 打ち上げの選択 | — | — | `conditions.launch.launcher`、`conditions.launch.dispenser`、`conditions.launch.configuration` | 打ち上げ機かディスペンサーが必須 |
 | 質量と成長余裕 | $M_i,g_i,M_{\mathrm{prop}}$ | kg, 1, kg | `mass`、`count`、成熟度と `budget/policy.toml` の `[growth]`、`propulsion.propellant` の搭載推薬（`propellant_mass` を書いてあればその量） | 該当しなければ成長余裕 0、推進系がなければ推薬 0 kg |
-| 質量の能力 | $M_{\mathrm{lim}}$ | kg | `max_payload_mass`、質量バジェットの要求、該当する `payload_mass_by_c3` | 上限か曲線があるときだけ比較 |
+| 質量の能力 | $M_{\mathrm{lim}}$ | kg | `max_payload_mass`（ケースの `side` が指す側で読みます）、質量バジェットの要求、該当する `payload_mass_by_c3`（出発の C3 は、打ち上げ機に曲線があり、出発を打ち上げ機が受け持つ遷移があるときだけ `propulsion.maneuvers` に求めます。その入力が足りなければ、曲線を黙って外さず、足りない入力を返します） | 上限か曲線があるときだけ比較 |
 | 外形 | $L_d,S_d$ | m | `launch_envelope`、部品の `size` と配置、または根の箱 | 上限は任意。判定するときは測れる寸法が必須 |
 | 振動数の下限と根拠 | $f_{\mathrm{req}},f_d$ | Hz | `min_frequency_lateral`、`min_frequency_axial`、検証の要求、FEM と modal_estimate | 方向ごとに任意 |
 
