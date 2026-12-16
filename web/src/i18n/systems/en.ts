@@ -34,6 +34,7 @@ export const systemsEn: typeof systemsJa = {
       count: (active: number, total: number) => `${active} / ${total} active`,
       chipCount: (active: number, total: number) => `${active}/${total}`,
       edit: "Edit",
+      overriddenBy: (p: string) => `Overridden by phase ${p} (edit it there)`,
       editLawOf: (mode: string) => `Edit the attitude law of ${mode}`,
       showDetails: "Details",
       hideDetails: "Hide details",

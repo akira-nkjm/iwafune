@@ -109,7 +109,7 @@ mod value;
 
 pub use analysis::{
     AnalysisCaseSource, AnalysisEntry, AnalysisInputSource, AnalysisRunResult, AnalysisRunStatus,
-    FindingState, PartFinding, PartHeat, RunAnalysisRequest,
+    FindingState, NodeSeries, PartFinding, PartHeat, RunAnalysisRequest,
 };
 pub use attr_input::{AttrInput, AttrReadOnlyReason};
 pub use budget::{

@@ -224,7 +224,7 @@ fn rename_at(
         | RefSite::ManeuverThruster { .. }
         | RefSite::PartTank { .. }
         | RefSite::PartAttr { .. }
-        | RefSite::ManeuverMode { .. } => sites::rename_value_at(edits, design, site, names),
+        | RefSite::ManeuverMode { .. } => sites::rename_value_at(edits, design, site, names, moved),
         RefSite::PartKind { .. }
         | RefSite::CatalogKind { .. }
         | RefSite::KindExtends { .. }
@@ -303,7 +303,7 @@ fn rename_in(
 ) -> Result<(), StoreError> {
     edits.edit(file, |doc| {
         if let Some(t) = table_opt(doc, table) {
-            rename_key(t, from, to);
+            rename_key(t, from, to).map_err(|m| StoreError::edit(file, m))?;
         }
         Ok(())
     })

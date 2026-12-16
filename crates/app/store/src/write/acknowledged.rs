@@ -33,6 +33,22 @@ fn table_of(a: &AcknowledgedFinding) -> Table {
     t
 }
 
+/// 手書きのインライン配列（`acknowledged = [{ … }]`）を、正規形の `[[acknowledged]]` にする（内容は同じ。
+/// 読み込みは両方の形を受け付けるので、書き込みも両方から始められるようにする）。
+fn normalize(root: &mut Table) {
+    let Some(Item::Value(toml_edit::Value::Array(array))) = root.get("acknowledged") else {
+        return;
+    };
+    let mut tables = ArrayOfTables::new();
+    for v in array {
+        match v {
+            toml_edit::Value::InlineTable(t) => tables.push(t.clone().into_table()),
+            _ => return, // 表でない要素があれば手を付けない（読み込みが誤りにする）
+        }
+    }
+    root.insert("acknowledged", Item::ArrayOfTables(tables));
+}
+
 /// 承知を足す。同じ組・同じ形態の承知があれば、理由を書き換える。
 pub fn acknowledge(
     edits: &mut Edits,
@@ -41,6 +57,7 @@ pub fn acknowledge(
 ) -> Result<(), StoreError> {
     edits.edit_or_create(file, |doc| {
         let root = doc.as_table_mut();
+        normalize(root);
         let array = root
             .entry("acknowledged")
             .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
@@ -69,6 +86,7 @@ pub fn unacknowledge(
 ) -> Result<bool, StoreError> {
     edits.edit(file, |doc| {
         let root = doc.as_table_mut();
+        normalize(root);
         let Some(array) = root
             .get_mut("acknowledged")
             .and_then(Item::as_array_of_tables_mut)
@@ -126,7 +144,52 @@ pub fn rename_configuration(
 }
 
 fn entry_mut(doc: &mut toml_edit::DocumentMut, index: usize) -> Option<&mut Table> {
+    normalize(doc.as_table_mut());
     doc.get_mut("acknowledged")
         .and_then(Item::as_array_of_tables_mut)
         .and_then(|a| a.get_mut(index))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fileset::FileSet;
+
+    const FILE: &str = "analysis/structure.toml";
+    const INLINE: &str = "acknowledged = [{ finding = \"interference\", first = \"A\", second = \"B\", reason = \"hinge\" }]\n";
+
+    fn entry(first: &str, second: &str) -> AcknowledgedFinding {
+        AcknowledgedFinding {
+            finding: FindingKind::Interference,
+            first: first.into(),
+            second: second.into(),
+            configuration: None,
+            reason: "r".into(),
+        }
+    }
+
+    fn edits() -> Edits {
+        let mut set = FileSet::new();
+        set.insert(FILE, INLINE);
+        Edits::new(&set)
+    }
+
+    /// インライン配列の承知の一覧も、足す・取り消す・名前の変更ができる（#696）。
+    #[test]
+    fn an_inline_array_can_be_edited() {
+        let mut e = edits();
+        acknowledge(&mut e, FILE, &entry("C", "D")).unwrap();
+        let text = e.files().get(FILE).unwrap().to_string();
+        assert_eq!(text.matches("[[acknowledged]]").count(), 2, "{text}");
+        assert!(text.contains("hinge"), "{text}");
+
+        let mut e = edits();
+        assert!(unacknowledge(&mut e, FILE, &entry("A", "B")).unwrap());
+        assert!(!e.files().get(FILE).unwrap().contains("acknowledged"));
+
+        let mut e = edits();
+        rename_part(&mut e, FILE, 0, ("A", "Z")).unwrap();
+        let text = e.files().get(FILE).unwrap().to_string();
+        assert!(text.contains("\"Z\"") && !text.contains("\"A\""), "{text}");
+    }
 }

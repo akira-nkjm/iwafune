@@ -159,3 +159,17 @@ it("まとめた 1 枚だけを入れた入れ子の枠は外し、カードを�
   const apart = buildModel(grouped, { layers: both, mergeSiblings: false });
   expect(apart.containers.map((c) => c.id)).toContain(groupNodeId("RW"));
 });
+
+describe("未接続のポート", () => {
+  it("単一部品のカードは、ネットに入っていない名前付きポートも残す（そこから新しいネットを作れる）", () => {
+    const withSpare: DesignView = {
+      ...fixture,
+      parts: fixture.parts.map((p) =>
+        p.id === "PCDU" ? { ...p, ports: [...p.ports, { id: "SPARE", net: null }] } : p,
+      ),
+    };
+    const m = buildModel(withSpare, { layers: both, mergeSiblings: false });
+    const card = m.cards.find((c) => c.id === cardNodeId("PCDU"));
+    expect(card?.ports.map((p) => p.port)).toContain("SPARE");
+  });
+});

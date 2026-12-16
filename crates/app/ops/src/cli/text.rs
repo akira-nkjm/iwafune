@@ -11,6 +11,10 @@ pub fn quote(arg: &str) -> String {
     if bare {
         return arg.to_string();
     }
+    // `!` は対話シェルの履歴展開が二重引用符の中でも効くので、単一引用符で囲む（中の `'` は `'\''`）
+    if arg.contains('!') {
+        return format!("'{}'", arg.replace('\'', "'\\''"));
+    }
     let mut out = String::from('"');
     for c in arg.chars() {
         if matches!(c, '"' | '\\' | '$' | '`') {

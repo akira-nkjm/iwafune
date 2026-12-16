@@ -59,14 +59,34 @@ pub fn decode(files: &FileSet) -> Design {
         .iter()
         .filter_map(|(role, path)| Some((*path, layout::file_target(role)?)))
         .collect();
+    // どのファイルも読めなかったエンティティの位置（最初のファイル）。後で、位置が無いものにだけ登録する。
+    let mut unread: Vec<(fune_model::design::EntityKey, &str)> = Vec::new();
     for (role, path) in roles {
-        // 同じ ID が 2 つのファイルにあれば 1 つ目を位置とし、2 つ目は読み込みで誤りにする
-        if let Some(entity) = layout::entity_key(&role)
-            && d.design.source_map.file_of(&entity).is_none()
-        {
-            d.design.source_map.insert_file(entity, path);
+        let Some(entity) = layout::entity_key(&role) else {
+            d.read_file(&role, path);
+            continue;
+        };
+        // 同じ ID が複数のファイルにあるのは、ディレクトリの下に置ける品・出典・部品。位置は、読めた最初のファイルにする
+        // （読めなかったファイルを位置にすると、表示している内容と別のファイルを編集してしまう）。
+        // ほかの役割は 1 ID が 1 ファイルなので、読む前に登録する。
+        let placed = d.design.source_map.file_of(&entity).is_some();
+        let was_read = d.is_read(&role);
+        if was_read.is_none() && !placed {
+            d.design.source_map.insert_file(entity.clone(), path);
         }
         d.read_file(&role, path);
+        if was_read == Some(false) && !placed {
+            if d.is_read(&role) == Some(true) {
+                d.design.source_map.insert_file(entity, path);
+            } else {
+                unread.push((entity, path));
+            }
+        }
+    }
+    for (entity, path) in unread {
+        if d.design.source_map.file_of(&entity).is_none() {
+            d.design.source_map.insert_file(entity, path);
+        }
     }
     d.read_shared();
     d.build_tree();
@@ -91,6 +111,20 @@ impl Decoder<'_> {
         diag.file = Some(file.to_string());
         diag.line = line;
         self.design.load_diagnostics.push(diag);
+    }
+
+    /// ディレクトリの下に置けるエンティティ（カタログ品・出典・部品）が、もう読めているか。ほかの役割は None。
+    fn is_read(&self, role: &FileRole) -> Option<bool> {
+        match role {
+            FileRole::Catalog { source, id, .. } => Some(
+                self.design
+                    .catalog
+                    .contains_key(&fune_model::design::CatalogRef::new(source, id)),
+            ),
+            FileRole::Source { id, .. } => Some(self.design.sources.contains_key(id.as_str())),
+            FileRole::Part { id, .. } => Some(self.design.parts.contains_key(id.as_str())),
+            _ => None,
+        }
     }
 
     /// 本文（追跡ファイルか、共有カタログのキャッシュのファイル）。

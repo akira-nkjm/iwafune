@@ -53,6 +53,9 @@ pub struct AocsAttitudeView {
     pub law: Option<fune_model::design::AttitudeLawKind>,
     pub fields: Vec<AocsLawField>,
     pub axes: Vec<AocsAxisView>,
+    /// このモードの姿勢則を上書きしているフェーズの ID（効いているフェーズが `[law.<モード>]` を持つとき）。
+    /// 設計の欄（`fields` のパス）へ書いても効かないので、画面はここを編集させず、フェーズ側の欄へ案内する
+    pub overridden_by: Option<String>,
 }
 
 /// 設定欄のパスと、CLI と同じ書式の現在値。

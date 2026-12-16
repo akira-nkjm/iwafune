@@ -33,6 +33,7 @@ export const systemsJa = {
       count: (active: number, total: number) => `稼働 ${active} / ${total} 台`,
       chipCount: (active: number, total: number) => `${active}/${total}`,
       edit: "編集",
+      overriddenBy: (p: string) => `フェーズ ${p} が上書き中（フェーズの編集で直す）`,
       editLawOf: (mode: string) => `${mode} の姿勢則を編集`,
       showDetails: "詳細",
       hideDetails: "詳細を閉じる",

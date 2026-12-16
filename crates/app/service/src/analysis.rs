@@ -9,7 +9,7 @@
 //! | `kpi` | KPI（代表値の選び方・判定・塗りの比・判定の数え方） |
 //! | `overview` | 系の概要の解析の表の行（主な結果の選び方・判定の文の持ち主ごとのまとまり・電源の棒グラフと隠す表） |
 //! | `part_findings` | 幾何の所見（箱の重なり・円錐に入る部品）に関わる部品ごとの状態（承知でない所見が残るか・すべて承知済みか） |
-//! | `part_heat` | 熱の定常解析の部品ごとの代表の温度（節点と部品の対応・代表の選び方） |
+//! | `part_heat` | 熱の定常解析の部品ごとの代表の温度（節点と部品の対応・代表の選び方）と、非定常解析の節点ごとの温度の時系列（升に分けた板は最も高い升） |
 //! | `patch` | 入力への JSON Merge Patch（RFC 7396。`source: patched` の入力の上書き） |
 //! | `typed` | 型付きの実行（入力・出力を型のまま返す。電源のモードの見方・概要の隠す表が使う） |
 //! | `cached` | 実行の記憶（`session::Session`）を使う実行（同じ解析・ケースは 1 回だけ。JSON の結果と型付きの結果） |
@@ -221,9 +221,11 @@ fn finish(
         detail: outcome.detail,
         overview: crate::dto::AnalysisOverview::default(),
         part_heat: None,
+        node_series: None,
         part_findings: None,
     };
     result.part_heat = part_heat::part_heat(&result);
+    result.node_series = part_heat::node_series(&result);
     result.part_findings = part_findings::part_findings(&result);
     result.overview = overview::overview(&result, None, Vec::new());
     Ok(result)

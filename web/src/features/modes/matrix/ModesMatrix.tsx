@@ -6,7 +6,7 @@ import { useT } from "@/i18n";
 import { Refreshable } from "@/kit/feedback/Refreshable";
 import { Reveal } from "@/kit/Reveal";
 import { Button } from "@/ui/button";
-import { draftCount, type ModeDraft, withCell } from "../draft/draft";
+import { draftCount, draftHasMode, type ModeDraft, withCell } from "../draft/draft";
 import { ModesSaveBar } from "../draft/ModesSaveBar";
 import { useModeDraftLoad } from "../draft/use-mode-draft-load";
 import { ModesTable } from "./ModesTable";
@@ -89,6 +89,7 @@ export function ModesMatrix({
               view={computed.view}
               system={system}
               levels={modeLevels(design.defs, system)}
+              drafted={(mode) => draftHasMode(draft, mode)}
               onCell={({ mode, part }, cell) =>
                 onDraft(withCell(table, draft, mode, part, cell, eclipse))
               }

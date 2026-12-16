@@ -166,7 +166,7 @@ describe("overviewCards", () => {
       tone: "neg",
       fill: { ratio: 0.72, basis: "used_over_limit" },
       footer: o.consumption("17.4 W"),
-      footerRight: o.generationLimit("24.0 W"),
+      footerRight: o.limit("24.0 W"),
       to: "/systems/power",
     });
     expect(card("max_dod")).toMatchObject({ value: "100 %", fill: { ratio: 1, basis: "value" } });
@@ -186,7 +186,8 @@ describe("overviewCards", () => {
       to: "/systems/aocs",
     });
     expect(card("storage_margin")?.footer).toBe("data_per_day —");
-    expect(card("storage_margin")?.tone).toBe("pos");
+    // 判定の無い KPI は正常（pos）の色にしない
+    expect(card("storage_margin")?.tone).toBe("accent");
   });
 
   it("温度は判定の数え方（API の tally）から文言を選び、塗りは OK の割合", () => {
@@ -302,5 +303,20 @@ describe("overviewCards", () => {
     expect(
       overviewCards(o, { slots: [], budget: () => ({ data: undefined, pending: false }) }),
     ).toEqual([]);
+  });
+});
+
+describe("判定の無い KPI", () => {
+  it("判定が無い（null）KPI と、解析の実行中のカードは、正常の色にせず中立の色で出す（web が判定を作らない）", () => {
+    const none = slot("comm", kpi("link_margin", { value: qty("3 dB"), verdict: null }));
+    const [cardOf] = overviewCards(o, { ...sources, slots: [none] }).filter(
+      (c) => c.key === "link_margin",
+    );
+    expect(cardOf?.tone).toBe("accent");
+    const loading = slot("comm", kpi("link_margin", {}), true);
+    const [running] = overviewCards(o, { ...sources, slots: [loading] }).filter(
+      (c) => c.key === "link_margin",
+    );
+    expect(running?.tone).toBe("accent");
   });
 });

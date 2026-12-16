@@ -4,27 +4,32 @@ use fune_model::Id;
 use fune_model::value::{Provenance, Scalar, Value};
 use fune_ops::{Op, plan};
 use fune_store::{FileChange, Snapshot, load};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 fn snapshot() -> Snapshot {
     load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u")).unwrap()
 }
 
-/// 変わった行（前後の行の多重集合の差）。
+/// 変わった行（前後の行の多重集合の差。同じ行が重なっていれば、その出現回数も数える）。
 fn changed_lines(change: &FileChange) -> (Vec<String>, Vec<String>) {
-    let before: Vec<&str> = change.before.as_deref().unwrap_or("").lines().collect();
-    let after: Vec<&str> = change.after.as_deref().unwrap_or("").lines().collect();
-    let removed = before
-        .iter()
-        .filter(|l| !after.contains(l))
-        .map(|l| l.to_string())
-        .collect();
-    let added = after
-        .iter()
-        .filter(|l| !before.contains(l))
-        .map(|l| l.to_string())
-        .collect();
-    (removed, added)
+    let lines = |text: &Option<String>| {
+        let mut counts: BTreeMap<String, i64> = BTreeMap::new();
+        for l in text.as_deref().unwrap_or("").lines() {
+            *counts.entry(l.to_string()).or_default() += 1;
+        }
+        counts
+    };
+    let (before, after) = (lines(&change.before), lines(&change.after));
+    let surplus = |a: &BTreeMap<String, i64>, b: &BTreeMap<String, i64>| -> Vec<String> {
+        a.iter()
+            .flat_map(|(line, n)| {
+                let extra = n - b.get(line).copied().unwrap_or(0);
+                std::iter::repeat_n(line.clone(), usize::try_from(extra).unwrap_or(0))
+            })
+            .collect()
+    };
+    (surplus(&before, &after), surplus(&after, &before))
 }
 
 /// 書いた本文が正規形（`fune fmt` で変わらない）。

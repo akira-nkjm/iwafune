@@ -364,3 +364,20 @@ fn a_root_placement_is_shown_with_root() {
         vec!["fune part place BUS --configuration SHIFTED \"--position=-45 0 0 mm\""]
     );
 }
+
+/// 空の取付荷重は「荷重なし」と同じ（空の `[mount.load]` を書かず、コピーしたコマンドも `--rm`）。
+#[test]
+fn an_empty_mount_load_is_the_same_as_removing_it() {
+    let snap = snapshot();
+    let empty = Op::SetMountLoad {
+        part: "RW_X".into(),
+        load: Some(fune_model::design::MountLoad::default()),
+    };
+    let p = plan(&snap, std::slice::from_ref(&empty)).unwrap();
+    let text: String = p.changes.iter().filter_map(|c| c.after.clone()).collect();
+    assert!(
+        !text.contains("[mount.load]") && !text.contains("load"),
+        "{text}"
+    );
+    assert_eq!(to_cli(&empty), ["fune part mount-load RW_X --rm"]);
+}

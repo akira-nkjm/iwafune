@@ -98,6 +98,8 @@ export const modesJa = {
       rename: "名前を変える",
       remove: "削除",
       renameTitle: (id: string) => `モード ${id} の名前を変える`,
+      renameBlocked:
+        "未保存の変更があるあいだは名前を変えられません。先に保存するか破棄してください。",
       renameDescription: "表示順と参照している解析ケースも書き換えます。",
       renameSummary: (id: string, to: string) => `モード ${id} → ${to}`,
       renameConfirm: "変更",
