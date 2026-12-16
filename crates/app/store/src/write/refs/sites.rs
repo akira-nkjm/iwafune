@@ -152,11 +152,13 @@ pub(super) fn rename_setting_at(
 }
 
 /// 部品とハーネスの値に書かれたネット・カタログ品の参照（ポートの `net`・`nets`・`catalog`・`candidates`・`wire`）。
+/// `moved` は部品の名前の変更で移るファイルとディレクトリ（移った後のファイルに書く）。
 pub(super) fn rename_value_at(
     edits: &mut Edits,
     design: &Design,
     site: &RefSite,
     (from, to): (&str, &str),
+    moved: Option<&Moved>,
 ) -> Result<(), StoreError> {
     match site {
         RefSite::PortNet { part, port } => {
@@ -189,7 +191,9 @@ pub(super) fn rename_value_at(
                 return Ok(());
             };
             authored.value = Value::Text(to.to_owned());
-            crate::write::part::set_attr(edits, &part_file(design, part)?, TANK_ATTR, &authored)
+            let file = part_file(design, part)?;
+            let file = moved.map_or_else(|| file.clone(), |m| m.after(file.clone()));
+            crate::write::part::set_attr(edits, &file, TANK_ATTR, &authored)
         }
         RefSite::ManeuverMode { maneuver } => set_in(
             edits,

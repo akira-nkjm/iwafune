@@ -160,3 +160,22 @@ fn directories_are_parsed_with_the_id_rules() {
         "catalog/a/b/rw.toml"
     );
 }
+
+/// キャッシュに置く相対パスは、区切りやドライブを表す文字を含まない（#696）。
+#[test]
+fn cacheable_paths_exclude_escapes() {
+    for ok in ["rw.toml", "a/b/rw.toml"] {
+        assert!(is_cacheable(ok), "{ok}");
+    }
+    for bad in [
+        "../x.toml",
+        "a//b.toml",
+        ".hidden.toml",
+        "C:outside.toml",
+        "a\\..\\x.toml",
+        "a/b",
+        "",
+    ] {
+        assert!(!is_cacheable(bad), "{bad}");
+    }
+}

@@ -16,8 +16,19 @@ use std::fs;
 use std::path::Path;
 
 /// `catalog.lock` の本文を読む（形の誤りは文で返す）。
+/// 同じ名前の項目が 2 つあれば誤り（どちらのキャッシュを読むかが決まらない）。
 pub fn parse_lock(text: &str) -> Result<CatalogLock, String> {
-    toml::from_str(text).map_err(|e| e.message().to_string())
+    let lock: CatalogLock = toml::from_str(text).map_err(|e| e.message().to_string())?;
+    let mut names = std::collections::BTreeSet::new();
+    for entry in &lock.catalogs {
+        if !names.insert(entry.name.as_str()) {
+            return Err(format!(
+                "Catalog `{}` is listed more than once in the lock",
+                entry.name
+            ));
+        }
+    }
+    Ok(lock)
 }
 
 /// lock の commit ごとのキャッシュを `set` の読み取り専用の層に読む（lock が無い・読めない・キャッシュが無いものは飛ばす。
@@ -45,8 +56,11 @@ pub(super) fn scan_cache(root: &Path, set: &mut FileSet) -> Result<(), StoreErro
 
 /// ディレクトリの下の `.toml` を `<rel>/<パス>.toml` として読む（無ければ何もしない。`.` で始まる名前は飛ばす）。
 fn read_toml(dir: &Path, rel: &str, out: &mut FileSet) -> Result<(), StoreError> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Ok(());
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        // 無いのは普通（キャッシュに `sources/` が無いなど）。読めない（権限など）のは黙って欠かさず誤りにする
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(StoreError::io(dir, e)),
     };
     for entry in entries {
         let entry = entry.map_err(|e| StoreError::io(dir, e))?;
