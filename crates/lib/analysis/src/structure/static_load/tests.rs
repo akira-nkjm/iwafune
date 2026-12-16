@@ -170,3 +170,68 @@ fn zero_load_has_no_margin() {
         "Zero load for all supplied allowable values"
     );
 }
+
+fn simple_input() -> StaticLoadInput {
+    StaticLoadInput {
+        items: vec![item("A", 1.0, "FRAME", Some(0.05))],
+        cases: vec![StaticLoadCase::launch(None, 5.0, 2.0)],
+        interfaces: vec![StaticLoadInterface {
+            mount: "FRAME".to_owned(),
+            allowable_axial: Some(Qty::from_raw(200.0)),
+            ..StaticLoadInterface::default()
+        }],
+        safety_factor: None,
+        safety_factor_ultimate: None,
+    }
+}
+
+/// 荷重倍数が NaN・無限大なら、`max` に飲まれて 0 の荷重で ok にならず、入力エラー。
+#[test]
+fn a_non_finite_load_factor_is_rejected() {
+    for (ax, lat) in [(f64::NAN, 2.0), (5.0, f64::NAN), (f64::INFINITY, 1.0)] {
+        let mut input = simple_input();
+        input.cases = vec![StaticLoadCase::launch(None, ax, lat)];
+        assert!(
+            matches!(StaticLoad::run(&input), Err(AnalysisError::InvalidInput(_))),
+            "{ax} {lat}"
+        );
+    }
+}
+
+/// 部品の ID が重複すると、質量が二重に数えられるので入力エラー。
+#[test]
+fn duplicate_item_ids_are_rejected() {
+    let mut input = simple_input();
+    input.items.push(item("A", 1.0, "FRAME", Some(0.05)));
+    assert!(matches!(
+        StaticLoad::run(&input),
+        Err(AnalysisError::InvalidInput(_))
+    ));
+}
+
+/// 取付先にも部品にも結びつかない許容値は、黙って無視せず入力エラー。
+#[test]
+fn an_interface_that_matches_nothing_is_rejected() {
+    let mut input = simple_input();
+    input.interfaces[0].mount = "FRAMEE".to_owned();
+    let err = StaticLoad::run(&input).unwrap_err().to_string();
+    assert!(err.contains("FRAMEE"), "{err}");
+    let mut input = simple_input();
+    input.interfaces[0].part = Some("NOPE".to_owned());
+    assert!(matches!(
+        StaticLoad::run(&input),
+        Err(AnalysisError::InvalidInput(_))
+    ));
+}
+
+/// 重心の高さが NaN だと、モーメントが NaN になって余裕の最小から外れるので入力エラー。
+#[test]
+fn a_non_finite_cg_height_is_rejected() {
+    let mut input = simple_input();
+    input.items[0].cg_height = Some(Qty::from_raw(f64::NAN));
+    input.interfaces[0].allowable_moment = Some(Qty::from_raw(10.0));
+    assert!(matches!(
+        StaticLoad::run(&input),
+        Err(AnalysisError::InvalidInput(_))
+    ));
+}

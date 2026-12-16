@@ -8,6 +8,7 @@
 //!   `β > 90°` は速度と逆向き（高度を下げる）。ΔV の総量の式は `crate::transfer::edelbaum` で、ここは向きだけを持つ。
 //! - 慣性固定（[`ThrustSteering::Inertial`]）: 噴射の始めに決めた ECI の向きのまま。
 
+use crate::AstroError;
 use crate::math::Vec3;
 use crate::state::OrbitState;
 use core::f64::consts::FRAC_PI_2;
@@ -26,13 +27,22 @@ pub enum ThrustSteering {
 }
 
 /// Edelbaum の始めの偏揺れ角 `β₀` [rad]（0〜π）。`v0`・`v1` は始めと目標の円軌道の速さ [m/s]、
-/// `delta_i_rad` は傾斜角の変化の大きさ。速さが正でなければ 0（接線方向）。
-pub fn edelbaum_initial_yaw_rad(v0_m_s: f64, v1_m_s: f64, delta_i_rad: f64) -> f64 {
+/// `delta_i_rad` は傾斜角の変化。等価な面変更角 π|Δi|/2 が π を超える入力はエラー。
+pub fn edelbaum_initial_yaw_rad(
+    v0_m_s: f64,
+    v1_m_s: f64,
+    delta_i_rad: f64,
+) -> Result<f64, AstroError> {
+    if delta_i_rad.is_nan() || delta_i_rad.abs() > 2.0 {
+        return Err(AstroError::InvalidInput(
+            "Edelbaum thrust steering needs an inclination change of at most 2 radians (about 114.6 degrees)".into(),
+        ));
+    }
     if !(v0_m_s > 0.0 && v1_m_s > 0.0) {
-        return 0.0;
+        return Ok(0.0);
     }
     let half = FRAC_PI_2 * delta_i_rad.abs();
-    half.sin().atan2(v0_m_s / v1_m_s - half.cos())
+    Ok(half.sin().atan2(v0_m_s / v1_m_s - half.cos()))
 }
 
 /// ΔV `delta_v_m_s` を積んだときの Edelbaum の偏揺れ角 `β` [rad]（0〜π）。
@@ -74,10 +84,10 @@ mod tests {
     #[test]
     fn coplanar_yaw_is_along_or_against_velocity() {
         // 傾斜角を変えなければ、上げるときは β = 0、下げるときは β = π
-        assert!(edelbaum_initial_yaw_rad(7600.0, 7500.0, 0.0).abs() < 1e-12);
-        assert!((edelbaum_initial_yaw_rad(7500.0, 7600.0, 0.0) - PI).abs() < 1e-12);
+        assert!(edelbaum_initial_yaw_rad(7600.0, 7500.0, 0.0).unwrap().abs() < 1e-12);
+        assert!((edelbaum_initial_yaw_rad(7500.0, 7600.0, 0.0).unwrap() - PI).abs() < 1e-12);
         // 速さを変えない面の変更は β = 90°（Edelbaum の式で Δv = v π Δi / 2）
-        let b = edelbaum_initial_yaw_rad(7500.0, 7500.0, 0.1);
+        let b = edelbaum_initial_yaw_rad(7500.0, 7500.0, 0.1).unwrap();
         assert!(
             (b - (FRAC_PI_2 - FRAC_PI_2 * 0.1 / 2.0)).abs() < 1e-12,
             "{b}"
@@ -89,7 +99,7 @@ mod tests {
         // v cos β = v₀ cos β₀ − Δv・v sin β = v₀ sin β₀ を Δv_Edelbaum まで回すと v = v₁
         let (v0, v1, di) = (7600.0_f64, 7500.0_f64, 2.0_f64.to_radians());
         let dv = crate::transfer::combined_burn_m_s(v0, v1, FRAC_PI_2 * di);
-        let b0 = edelbaum_initial_yaw_rad(v0, v1, di);
+        let b0 = edelbaum_initial_yaw_rad(v0, v1, di).unwrap();
         let b = edelbaum_yaw_rad(v0, b0, dv);
         let (vs, vc) = (v0 * b0.sin(), v0 * b0.cos() - dv);
         assert!(((vs * vs + vc * vc).sqrt() - v1).abs() < 1e-9);

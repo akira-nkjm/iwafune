@@ -9,6 +9,7 @@ pub struct Quantity {
     unit: Unit,
 }
 
+/// 指定の単位で表した数値と、その量の情報。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Measurement {
     value: f64,
@@ -16,32 +17,39 @@ pub struct Measurement {
 }
 
 impl Quantity {
+    /// 指定した単位で量を定義する。
     pub fn new(unit: Unit) -> Quantity {
         Quantity { unit }
     }
 
+    /// 量の物理次元を返す。
     pub fn dimension(&self) -> Dimension {
         self.unit.dimension()
     }
 
+    /// 量の単位を返す。
     pub fn unit(&self) -> Unit {
         self.unit
     }
 }
 
 impl Measurement {
+    /// 指定した量の単位で測定値を作る。
     pub fn new(value: f64, quantity: Quantity) -> Measurement {
         Measurement { value, quantity }
     }
 
+    /// 測定値を元の単位で返す。
     pub fn value(&self) -> f64 {
         self.value
     }
 
+    /// 測定値の量と単位の情報を返す。
     pub fn quantity(&self) -> Quantity {
         self.quantity
     }
 
+    /// 測定値を SI に換算して返す。
     pub fn to_si(&self) -> f64 {
         self.quantity.unit().to_si(self.value)
     }

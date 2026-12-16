@@ -104,7 +104,7 @@ pub fn step_count(span: f64, dt: f64) -> usize {
     let n_full = (span / dt * (1.0 + 1e-12)).floor();
     let n = n_full as usize;
     let tail = span - (n_full * dt).min(span) > 1e-9 * dt;
-    n + 1 + usize::from(tail)
+    n.saturating_add(1 + usize::from(tail))
 }
 
 /// 固定刻みの格子の点（`0` からの経過。[`step_count`] と同じ規則）。刻みや期間が不正なら `[0]`。

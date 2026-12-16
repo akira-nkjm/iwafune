@@ -2,20 +2,21 @@ import type { Connection, Edge } from "@xyflow/react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useApplyOps } from "@/api/ops";
+import type { DesignView } from "@/api/types";
 import { getT } from "@/i18n";
 import type { DiagramModel } from "../model";
-import { connectIntent } from "./connect";
+import { connectIntent, portNetsOf } from "./connect";
 
 export type PendingNet = { a: { part: string; port: string }; b: { part: string; port: string } };
 
 /** ハンドルどうしを繋ぐ（SetPort / 新しいネット）と、辺を消す（切り離し） */
-export function useDiagramConnect(model: DiagramModel | null) {
+export function useDiagramConnect(model: DiagramModel | null, design: DesignView | undefined) {
   const { mutate } = useApplyOps();
   const [pending, setPending] = useState<PendingNet | null>(null);
   const onConnect = useCallback(
     (c: Connection) => {
       if (!model) return;
-      const intent = connectIntent(model, c);
+      const intent = connectIntent(model, c, portNetsOf(design));
       if (intent.kind === "invalid") toast.error(intent.reason);
       else if (intent.kind === "new_net") setPending({ a: intent.a, b: intent.b });
       else
@@ -24,7 +25,7 @@ export function useDiagramConnect(model: DiagramModel | null) {
           summary: getT().diagram.connectSummary(`${intent.part}.${intent.port}`, intent.net),
         });
     },
-    [model, mutate],
+    [model, design, mutate],
   );
   const onEdgesDelete = useCallback(
     (removed: Edge[]) => {

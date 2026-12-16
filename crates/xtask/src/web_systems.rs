@@ -63,7 +63,7 @@ fn flagged(line: &str) -> bool {
 pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
     check_tables_in_use(root, errors);
     let in_scope = |rel: &str| is_web_production(rel) && !ALLOWED.iter().any(|(f, _)| *f == rel);
-    for_each_file(root, files, in_scope, |rel, lines| {
+    let read_errors = for_each_file(root, files, in_scope, |rel, lines| {
         let table_ok = TABLES.iter().any(|(f, _)| *f == rel);
         for (line_number, line) in lines {
             if !table_ok && system_table(line) {
@@ -78,6 +78,7 @@ pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
             }
         }
     });
+    errors.extend(read_errors);
 }
 
 /// [`TABLES`] の各ファイルに系の表が実際にあるか（規則が何にも当たっていない状態を誤りにする）。

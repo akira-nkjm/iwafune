@@ -142,3 +142,36 @@ fn a_part_listed_in_nodes_is_left_where_it_was_put() {
     let ids: Vec<_> = input.network.nodes.iter().map(|n| n.id.as_str()).collect();
     assert_eq!(ids, ["A", "N"]);
 }
+
+/// 集約された質量 0 の部品 Z を端点にした明示のリンクは、Z が入った節点 A に読み替えられる（そのまま渡すと解析が
+/// 「節点 Z が無い」で止まる）。
+#[test]
+fn an_explicit_link_to_a_lumped_part_is_read_as_its_node() {
+    let d = design(
+        &[
+            ("A", part(1.0, 0.0, None)),
+            ("Z", part(0.0, 10.0, Some("A"))),
+            ("C", part(1.0, 0.0, None)),
+        ],
+        "[conductive.Z]\nC = { value = 0.1, unit = \"W/K\" }\n\n[radiative.C]\nZ = { value = 0.001, unit = \"m^2\" }\n",
+    );
+    let input = transient(&d).unwrap();
+    let links: Vec<_> = input
+        .network
+        .conductive
+        .iter()
+        .map(|l| (l.a.as_str(), l.b.as_str()))
+        .collect();
+    assert_eq!(links, [("A", "C")]);
+    let radiative: Vec<_> = input
+        .network
+        .radiative
+        .iter()
+        .map(|l| (l.a.as_str(), l.b.as_str()))
+        .collect();
+    assert_eq!(radiative, [("C", "A")]);
+    // 解析は「節点 Z が無い」とは断らない（外へ熱が出る道が無い閉じた系なので、別の入力エラーにはなりうる）
+    if let Err(e) = ThermalTransient::run(&input) {
+        assert!(!e.to_string().contains("does not exist"), "{e}");
+    }
+}

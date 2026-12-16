@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PartRow, TreeNode } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { groupOps, siblingParts, ungroupOps, ungroupParts } from "./group-ops";
+import { groupIssue, groupOps, siblingParts, ungroupOps, ungroupParts } from "./group-ops";
 
 const node = (id: string, kind: "group" | "part", parent: string | null, children: string[] = []) =>
   ({ id, node: kind, label: id, label_en: null, system: null, parent, children }) as TreeNode;
@@ -56,5 +56,24 @@ describe("グループを解けるか", () => {
 
   it("入れ子のグループを含むグループは、先に中を解く", () => {
     expect(ungroupParts(nodes.get("outer") as TreeNode, nodes)).toBeNull();
+  });
+});
+
+describe("グループの ID の確かめ", () => {
+  const part = (id: string, parent: string | null) => ({ id, parent }) as PartRow;
+  const design = {
+    ...fixture,
+    parts: [part("ASM", "aocs"), part("RW", "ASM"), part("STT", "aocs")],
+    tree: [node("aocs", "group", null), node("G", "group", "ASM")],
+  };
+
+  it("既存の部品の ID は、その部品が組立品になるので示す", () => {
+    expect(groupIssue(design, "aocs", "STT")).toBe("part");
+    expect(groupIssue(design, "aocs", "NEW")).toBeNull();
+  });
+
+  it("組立品の下には新しいグループを作れない（既存のグループへ入れるのは可）", () => {
+    expect(groupIssue(design, "ASM", "NEW")).toBe("under_assembly");
+    expect(groupIssue(design, "ASM", "G")).toBeNull();
   });
 });

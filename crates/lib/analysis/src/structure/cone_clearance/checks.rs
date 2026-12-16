@@ -62,10 +62,16 @@ fn obstruction_list(
         message
             .push_str("; the joint ranges were swept too and no part enters a cone there either");
     }
+    // 担い手があるのにすべて飛ばされ、何も判定していないときは「問題なし」と読ませない
+    let verdict = if cones.is_empty() && skipped > 0 {
+        Verdict::Warning
+    } else {
+        Verdict::Ok
+    };
     vec![Check::new(
         "cone_clearance",
         "Plume and field-of-view clearance",
-        Verdict::Ok,
+        verdict,
         message,
     )]
 }

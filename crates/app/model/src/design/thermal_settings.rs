@@ -192,7 +192,7 @@ impl ThermalSettings {
             ["coating", _, "absorptivity" | "emissivity"]
             | ["surface", _, _]
             | ["enclosure" | "view_factors", "emissivity"] => Some(SettingValue::Number(0.0)),
-            ["coating", _, "label"] => Some(SettingValue::Text(String::new())),
+            ["coating" | "case", _, "label"] => Some(SettingValue::Text(String::new())),
             _ => None,
         }
     }

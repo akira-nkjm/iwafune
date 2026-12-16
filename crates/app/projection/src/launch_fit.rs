@@ -118,11 +118,31 @@ fn frequency_sources(ctx: &Context<'_>, mass: &LaunchMass) -> FrequencySources {
 
 /// 出発を打ち上げ機が受け持つ最初の遷移の C3（実行の順。無ければ、または求められなければ `None`。
 /// 求められないときは不足入力に記録する）。曲線を引く C3 の出どころは推進系の解析 `propulsion.maneuvers` の結果だけ。
-fn launcher_departure(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<LauncherDeparture> {
-    if !crate::propulsion::present(ctx) {
+fn launcher_departure(
+    ctx: &Context<'_>,
+    launch: &LaunchValues<'_>,
+    m: &mut MissingInputs,
+) -> Option<LauncherDeparture> {
+    // C3 を使うのは、能力の曲線があり、出発を打ち上げ機が受け持つ遷移がある場合だけ（無ければ推進系の入力を求めない）
+    let by_launcher = ctx
+        .design
+        .maneuvers
+        .values()
+        .any(|x| x.transfer.as_ref().is_some_and(|t| t.departs_by_launcher()));
+    if !by_launcher
+        || !crate::propulsion::present(ctx)
+        || launch.curve(attr::PAYLOAD_MASS_BY_C3).is_none()
+    {
         return None;
     }
-    let input = crate::propulsion::maneuvers(ctx).ok()?;
+    let input = match crate::propulsion::maneuvers(ctx) {
+        Ok(input) => input,
+        Err(missing) => {
+            // 曲線が黙って外れて、スカラーの上限だけで判定しないよう、足りない入力をそのまま返す
+            m.extend(missing);
+            return None;
+        }
+    };
     let id = input.maneuvers.iter().find_map(|x| {
         x.transfer
             .as_ref()
@@ -201,7 +221,7 @@ pub fn launch_fit(ctx: &Context<'_>) -> Result<LaunchFitInput, MissingInputs> {
         frequency_limits(ctx, &launch, "axial"),
     );
     let max_mass = mass_limits(ctx, &launch);
-    let capability = launcher_departure(ctx, &mut m).and_then(|d| capability(&launch, &d));
+    let capability = launcher_departure(ctx, &launch, &mut m).and_then(|d| capability(&launch, &d));
     m.finish(|| {
         let sources = frequency_sources(ctx, &launch_mass);
         Some(LaunchFitInput {

@@ -178,19 +178,8 @@ pub(super) fn rename_value_at(
         RefSite::ManeuverThruster { maneuver } => {
             set_top(edits, &layout::maneuver_file(maneuver), "thruster", to)
         }
-        RefSite::PartTank { part } => {
-            // 値の行（`tank = "X"`）でも見出しの表（`[attr.tank]`）でも、出典を残して値だけ替える（属性の書き手に任せる）
-            let Some(mut authored) = design
-                .parts
-                .get(part.as_str())
-                .and_then(|p| p.attr.get(TANK_ATTR))
-                .cloned()
-            else {
-                return Ok(());
-            };
-            authored.value = Value::Text(to.to_owned());
-            crate::write::part::set_attr(edits, &part_file(design, part)?, TANK_ATTR, &authored)
-        }
+        RefSite::PartTank { part } => rename_part_attr(edits, design, part, TANK_ATTR, to),
+        RefSite::PartAttr { part, attr } => rename_part_attr(edits, design, part, attr, to),
         RefSite::ManeuverMode { maneuver } => set_in(
             edits,
             &layout::maneuver_file(maneuver),
@@ -200,4 +189,25 @@ pub(super) fn rename_value_at(
         ),
         _ => Ok(()),
     }
+}
+
+/// 部品の属性の値（部品の ID）を `to` に替える。値の行（`tank = "X"`）でも見出しの表（`[attr.tank]`）でも、
+/// 出典を残して値だけ替える（属性の書き手に任せる）。
+fn rename_part_attr(
+    edits: &mut Edits,
+    design: &Design,
+    part: &str,
+    attr: &str,
+    to: &str,
+) -> Result<(), StoreError> {
+    let Some(mut authored) = design
+        .parts
+        .get(part)
+        .and_then(|p| p.attr.get(attr))
+        .cloned()
+    else {
+        return Ok(());
+    };
+    authored.value = Value::Text(to.to_owned());
+    crate::write::part::set_attr(edits, &part_file(design, part)?, attr, &authored)
 }

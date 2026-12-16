@@ -24,6 +24,9 @@ use serde::{Deserialize, Serialize};
 /// z 振幅から Richardson の `az` を求める固定点反復の上限（収束は 数回）。
 const ZERO_Z_ITERATIONS: usize = 60;
 
+/// Richardson の周期は近似なので 25 % のずれを認める。倍周期や遠方の別軌道への収束を弾く。
+const MAX_PERIOD_DEVIATION: f64 = 0.25;
+
 /// z 振幅（z の最大値）を合わせる外側の反復の上限と、相対の許容。
 const MAX_AMPLITUDE_ITERATIONS: usize = 20;
 const AMPLITUDE_TOLERANCE: f64 = 1e-10;
@@ -325,6 +328,13 @@ impl Cr3bp {
                 },
                 cfg,
             )?;
+            let period_error = (orbit.period / guess.period - 1.0).abs();
+            if !period_error.is_finite() || period_error > MAX_PERIOD_DEVIATION {
+                return Err(Cr3bpError::NotConverged {
+                    iterations: orbit.iterations,
+                    residual: period_error,
+                });
+            }
             let far = self.flow(orbit.state, &[0.5 * orbit.period], &cfg.integrator)?[0];
             let zmax = orbit.state[2].abs().max(far[2].abs());
             last = ((zmax - wanted) / wanted).abs();

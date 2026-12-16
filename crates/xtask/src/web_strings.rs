@@ -73,7 +73,7 @@ fn prefix_match(line: &str) -> Option<&str> {
 
 /// 違反を `errors` に積む。`files` はワークスペースのファイル一覧。
 pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
-    for_each_file(root, files, is_web_production, |rel, lines| {
+    let read_errors = for_each_file(root, files, is_web_production, |rel, lines| {
         let numbers_allowed = NUMBER_READERS_ALLOWED.contains(&rel);
         for (line_number, line) in lines {
             if !numbers_allowed && let Some(what) = number_reader(line) {
@@ -93,6 +93,7 @@ pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
             }
         }
     });
+    errors.extend(read_errors);
 }
 
 #[cfg(test)]

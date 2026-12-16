@@ -31,8 +31,12 @@ pub fn check(root: &Path, files: &[std::path::PathBuf], errors: &mut Vec<String>
         if !css && !code {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(file) else {
-            continue;
+        let text = match std::fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(error) => {
+                errors.push(format!("{rel}: cannot read source: {error}"));
+                continue;
+            }
         };
         if css {
             check_css(&rel, &text, errors);
@@ -145,6 +149,16 @@ fn find_color_name(text: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_web_css_and_code_are_errors() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        for rel in ["web/src/absent.css", "web/src/absent.tsx"] {
+            let mut errors = Vec::new();
+            check(root, &[root.join(rel)], &mut errors);
+            assert!(errors.iter().any(|e| e.contains(rel)), "{rel}");
+        }
+    }
 
     #[test]
     fn color_names_are_found_only_as_words() {

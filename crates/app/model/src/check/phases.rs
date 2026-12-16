@@ -8,7 +8,7 @@ use super::Ctx;
 use super::settings::{check_orbit, phase_law_scope, phase_orbit_scope};
 use super::system::check_dim;
 use crate::design::settings_view::entries_under;
-use crate::design::{Case, EntityKey, Phase};
+use crate::design::{Case, EntityKey, MovedSetting, Phase};
 use crate::path::SettingPath;
 use crate::target::Target;
 
@@ -31,6 +31,7 @@ pub(super) fn check_phases(ctx: &mut Ctx) {
                 &SettingPath::conditions(&["orbit"]),
                 &serde_json::to_value(o).unwrap_or_default(),
             );
+            check_moved_in_phase(ctx, &entity, id, &entries);
             let mut s = phase_orbit_scope(ctx, id);
             s.dimensions(&entries);
             check_orbit(&mut s, o);
@@ -38,6 +39,30 @@ pub(super) fn check_phases(ctx: &mut Ctx) {
     }
     for case in design.cases.values() {
         check_case_phase(ctx, case);
+    }
+}
+
+/// フェーズの `[orbit]` に書かれた旧設定（基準が要求へ移ったキー）を error にする。位置はフェーズのファイルの `orbit.<キー>`。
+fn check_moved_in_phase(
+    ctx: &mut Ctx,
+    entity: &EntityKey,
+    id: &str,
+    entries: &[crate::design::SettingEntry],
+) {
+    for entry in entries.iter().filter(|e| e.value.is_some()) {
+        let Some(moved) = MovedSetting::of(&entry.path) else {
+            continue;
+        };
+        let field = entry.path.segments.join(".");
+        let mut keys = vec!["orbit"];
+        keys.extend(entry.path.segments[1..].iter().map(String::as_str));
+        ctx.error(
+            "setting.moved_to_requirement",
+            entity,
+            &keys,
+            Some(Target::phase(id, Some(&field))),
+            moved.message(&entry.path),
+        );
     }
 }
 
