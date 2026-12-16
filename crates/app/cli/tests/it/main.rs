@@ -62,5 +62,6 @@ mod parity_thermal;
 mod parity_thermal_tables;
 mod parity_view_refs;
 mod parity_window;
+mod review_cli;
 mod route_table;
 mod snapshots_cli;

@@ -67,9 +67,20 @@ export function OrbitPage() {
 
 /** 軌道の話題の解析はカタログから引く。未登録なら何も表示しない。 */
 function OrbitAnalyses() {
+  const m = useT().conditions;
   const catalog = useConditionAnalyses("orbit");
   const states = useAnalyses(catalog.ids, null);
   const design = useDesign().data;
+  if (catalog.error && catalog.entries.length === 0)
+    return (
+      <QueryState
+        query={{ data: undefined, error: catalog.error, refetch: catalog.refetch }}
+        skeleton={null}
+        failure={(message) => m.cannotLoadAnalyses(message)}
+      >
+        {() => null}
+      </QueryState>
+    );
   if (catalog.entries.length === 0) return null;
   return (
     <>

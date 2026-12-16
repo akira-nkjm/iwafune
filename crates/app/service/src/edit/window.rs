@@ -13,6 +13,14 @@ use sat_analysis::spec::Analysis;
 /// 最新の設計から日付を探索し、指定のマヌーバの `transfer` を最小の点の日付にした `SetManeuver` Op を返す
 /// （マヌーバのほかの欄は今のまま。通過のあるマヌーバは通過の日も点の日付にする）。マヌーバが無い・天体間の遷移でない・格子に解けた点が無いときはエラー。
 pub fn maneuver_window_op(ws: &Workspace, req: &ManeuverWindowRequest) -> Result<Op> {
+    maneuver_window_with_revision(ws, req).map(|(op, _)| op)
+}
+
+/// 探索で読んだ設計の revision を Op と一緒に返す。
+pub fn maneuver_window_with_revision(
+    ws: &Workspace,
+    req: &ManeuverWindowRequest,
+) -> Result<(Op, String)> {
     let snap = ws.snapshot()?;
     let maneuver = snap
         .design
@@ -58,5 +66,5 @@ pub fn maneuver_window_op(ws: &Workspace, req: &ManeuverWindowRequest) -> Result
         departure_by,
         flybys,
     });
-    Ok(Op::SetManeuver { maneuver })
+    Ok((Op::SetManeuver { maneuver }, snap.design.revision.0))
 }

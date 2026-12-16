@@ -45,4 +45,11 @@ describe("parseMarker / findMarkers", () => {
     expect(findMarkers(md).map((m) => m.route)).toEqual(["/a"]);
     expect(findMarkers("例: `<!-- screenshot: /x — X -->` と書く")).toEqual([]);
   });
+  it("行内のコードやエスケープの `<!--` ではコメントを始めない", () => {
+    const md =
+      "`<!--`\n```\n<!-- screenshot: /hidden — Inside code -->\n```\n<!-- screenshot: /visible — Outside code -->\n";
+    expect(findMarkers(md).map((m) => m.route)).toEqual(["/visible"]);
+    const esc = "\\<!--\n```\n<!-- screenshot: /hidden — H -->\n```\n<!-- screenshot: /v — V -->\n";
+    expect(findMarkers(esc).map((m) => m.route)).toEqual(["/v"]);
+  });
 });

@@ -32,16 +32,18 @@ impl ThermalLoad {
     pub fn dissipation(&self) -> Result<Qty<Power>, AnalysisError> {
         let p = self.power.value();
         let per_unit = match self.heat_fraction.map(Fraction::value) {
-            Some(f) if p.is_finite() && is_fraction(f) => p * f,
+            Some(f) if p.is_finite() && p >= 0.0 && is_fraction(f) => p * f,
             Some(_) => {
-                return Err(self.invalid("power must be finite and heat_fraction within 0 to 1"));
+                return Err(self.invalid(
+                    "power must be finite and not negative, and heat_fraction within 0 to 1",
+                ));
             }
             None => {
                 let rf = self.rf_output.map_or(0.0, Qty::value);
                 if !(p.is_finite() && rf.is_finite() && (0.0..=p).contains(&rf)) {
-                    return Err(
-                        self.invalid("power must be finite and RF output within 0 to power")
-                    );
+                    return Err(self.invalid(
+                        "power must be finite and not negative, and RF output within 0 to power",
+                    ));
                 }
                 p - rf
             }
@@ -78,5 +80,16 @@ mod tests {
         assert_eq!(q(load(9.5, None, None)).unwrap(), 19.0);
         assert!(q(load(1.0, Some(2.0), None)).is_err());
         assert!(q(load(1.0, None, Some(-0.1))).is_err());
+    }
+
+    /// 負の消費電力は、`heat_fraction` を書いたときも拒否する（RF 出力の分岐と同じ）。
+    #[test]
+    fn negative_power_is_rejected_with_a_heat_fraction_too() {
+        assert!(load(-5.0, None, Some(0.5)).dissipation().is_err());
+        assert!(load(-5.0, None, None).dissipation().is_err());
+        assert_eq!(
+            load(0.0, None, Some(0.5)).dissipation().unwrap().value(),
+            0.0
+        );
     }
 }

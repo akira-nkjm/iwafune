@@ -106,3 +106,11 @@ it("外す: 確認のダイアログは part_joint の remove を Op の代わ�
   expect(html).toContain("&quot;remove&quot;:true");
   expect(html).toContain('data-confirm="外す"');
 });
+
+it("軸の読み方の誤りは、軸の入力欄に関連付けて示す", () => {
+  state.error = "axis must be a 3-vector";
+  const html = render();
+  state.error = null;
+  expect(html).toMatch(/id="joint-axis"[^>]*aria-describedby="joint-error"/);
+  expect(html).toMatch(/id="joint-error"[^>]*role="status"|role="status"[^>]*id="joint-error"/);
+});

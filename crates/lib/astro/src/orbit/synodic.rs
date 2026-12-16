@@ -65,6 +65,10 @@ pub struct SynodicSpec {
     /// 元期での表の位相 [rad]（ハローだけ。`starting_at` で元期を付け替えたときに残る。書かなければ 0）
     #[serde(default, skip_serializing_if = "is_zero")]
     pub phase_rad: f64,
+    /// 位相を測る基準面の元期。未指定なら `epoch`。元期を付け替えてもこの基準面を使う。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    phase_reference_epoch: Option<Epoch>,
     /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る）
     #[serde(skip)]
     #[cfg_attr(feature = "ts", ts(skip))]
@@ -90,6 +94,15 @@ struct Prepared {
     /// 位相の基準の向き（元期の副天体の方向と、その軌道面内の直交方向）
     ex0: Vec3,
     ey0: Vec3,
+    swept_at_epoch: f64,
+}
+
+impl Prepared {
+    /// 位相の基準元期から副天体が掃いた角 [rad]（巻き数は平均運動で数える）。
+    fn swept_angle(&self, t_s: f64, sec: &OrbitState) -> f64 {
+        let wrapped = sec.r_eci.dot(self.ey0).atan2(sec.r_eci.dot(self.ex0));
+        wrapped + TAU * ((self.n_mean * t_s - wrapped) / TAU).round()
+    }
 }
 
 impl SynodicSpec {
@@ -108,6 +121,7 @@ impl SynodicSpec {
             point,
             halo,
             phase_rad: 0.0,
+            phase_reference_epoch: None,
             table: OnceLock::new(),
         }
     }
@@ -229,20 +243,29 @@ impl SynodicSpec {
                 Shape::Fixed([p[0], p[1], p[2], 0.0, 0.0, 0.0])
             }
         };
-        let s0 = self.secondary_state(self.epoch)?;
+        let reference = self.phase_reference_epoch.unwrap_or(self.epoch);
+        let s0 = self.secondary_state(reference)?;
         let ex0 = s0.r_eci.normalized().ok_or_else(zero_separation)?;
         let ez0 = s0
             .r_eci
             .cross(s0.v_eci)
             .normalized()
             .ok_or_else(zero_separation)?;
-        Ok(Prepared {
+        let mut p = Prepared {
             cr,
             shape,
             n_mean: self.mean_motion_rad_s()?,
             ex0,
             ey0: ez0.cross(ex0),
-        })
+            swept_at_epoch: 0.0,
+        };
+        if reference != self.epoch {
+            p.swept_at_epoch = p.swept_angle(
+                self.epoch.seconds_since(reference),
+                &self.secondary_state(self.epoch)?,
+            );
+        }
+        Ok(p)
     }
 
     /// 副天体の主天体まわりの状態（暦から）。
@@ -255,19 +278,21 @@ impl SynodicSpec {
         })
     }
 
-    /// 元期から `t_s` 秒後までに副天体が主天体のまわりで掃いた角 [rad]（巻き数は平均運動で数える）。
-    fn swept_angle(&self, p: &Prepared, t_s: f64, sec: &OrbitState) -> f64 {
-        let wrapped = sec.r_eci.dot(p.ey0).atan2(sec.r_eci.dot(p.ex0));
-        wrapped + TAU * ((p.n_mean * t_s - wrapped) / TAU).round()
+    /// 元期からの時間ではなく、位相の基準元期からの経過を使って巻き数をそろえる。
+    fn phase_at(&self, p: &Prepared, epoch: Epoch, sec: &OrbitState) -> f64 {
+        let reference = self.phase_reference_epoch.unwrap_or(self.epoch);
+        let angle = p.swept_angle(epoch.seconds_since(reference), sec);
+        self.phase_rad + (angle - p.swept_at_epoch)
     }
 
     /// 元期からの秒 `t_s` での状態（原点は副天体、向きは ECI）。
     fn state_with(&self, p: &Prepared, t_s: f64) -> Result<OrbitState, AstroError> {
-        let sec = self.secondary_state(self.epoch.plus_seconds(t_s))?;
+        let epoch = self.epoch.plus_seconds(t_s);
+        let sec = self.secondary_state(epoch)?;
         let x = match &p.shape {
             Shape::Fixed(x) => *x,
             Shape::Periodic { track, period } => {
-                let tau = (self.phase_rad + self.swept_angle(p, t_s, &sec)).rem_euclid(*period);
+                let tau = self.phase_at(p, epoch, &sec).rem_euclid(*period);
                 let s = track.state_at(tau);
                 [
                     s.r_eci.x, s.r_eci.y, s.r_eci.z, s.v_eci.x, s.v_eci.y, s.v_eci.z,
@@ -291,12 +316,13 @@ impl SynodicSpec {
 
     /// `start` を元期にした同じ軌道（ハローは `start` での表の位相を `phase_rad` に持つ）。
     pub fn rebased_at(&self, start: Epoch) -> Result<Self, AstroError> {
-        let dt = start.seconds_since(self.epoch);
         let mut out = Self::new(start, self.primary, self.secondary, self.point, self.halo);
         if let Some(t) = self.halo.as_ref().map(|_| self.halo_table()).transpose()? {
             let p = self.prepare()?;
             let sec = self.secondary_state(start)?;
-            out.phase_rad = (self.phase_rad + self.swept_angle(&p, dt, &sec)).rem_euclid(t.period);
+            out.phase_rad = self.phase_at(&p, start, &sec).rem_euclid(t.period);
+            let reference = self.phase_reference_epoch.unwrap_or(self.epoch);
+            out.phase_reference_epoch = (start != reference).then_some(reference);
             // 同じ表を使い回す（作り直さない）
             let _ = out.table.set(Ok(t));
         }

@@ -70,6 +70,7 @@ impl ThermalMounts {
                 self.mounts.len()
             )));
         }
+        self.validate_values()?;
         let mut used = self.contact.as_ref().map(|c| ThermalContactUsed {
             conductance_per_area: c.conductance_per_area,
             contact_tolerance: DEFAULT_TOLERANCE,
@@ -109,6 +110,27 @@ impl ThermalMounts {
             radiative,
             contact: used,
         })
+    }
+
+    /// 伝導・接触の伝導率・放射の交換面積が有限で負でないこと（負の値が同じ節点対の正の取付と相殺するのを防ぐ）。
+    fn validate_values(&self) -> Result<(), AnalysisError> {
+        let ok = |name: &str, v: f64| {
+            if v.is_finite() && v >= 0.0 {
+                Ok(())
+            } else {
+                Err(AnalysisError::InvalidInput(format!(
+                    "{name} of the mounts must be finite and not negative ({v})"
+                )))
+            }
+        };
+        ok("Conductance", self.conductance.value())?;
+        if let Some(a) = self.exchange_area {
+            ok("Radiative exchange area", a.value())?;
+        }
+        if let Some(c) = &self.contact {
+            ok("Conductance per area", c.conductance_per_area.value())?;
+        }
+        Ok(())
     }
 
     /// 異なる節点の取付を節点対ごとに足す（接触面積から出す設定なら、取付ごとに `h × A`。出せなければ 1 取付あたりの値）。
@@ -167,6 +189,28 @@ impl ThermalMounts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 負（や NaN）の伝導は、同じ節点対の正の取付と相殺して通ってしまわないよう、取付の段階で入力エラー。
+    #[test]
+    fn negative_or_non_finite_conductance_is_rejected() {
+        let mounts = vec![["a".into(), "b".into()], ["a".into(), "b".into()]];
+        for bad in [-0.5, f64::NAN, f64::INFINITY] {
+            let m = ThermalMounts {
+                mounts: mounts.clone(),
+                conductance: Qty::from_raw(bad),
+                exchange_area: None,
+                contact: None,
+            };
+            assert!(m.links().is_err(), "conductance {bad}");
+        }
+        let m = ThermalMounts {
+            mounts,
+            conductance: Qty::from_raw(1.0),
+            exchange_area: Some(Qty::from_raw(-0.01)),
+            contact: None,
+        };
+        assert!(m.links().is_err());
+    }
 
     #[test]
     fn parallel_mounts_by_hand() {

@@ -67,7 +67,15 @@ fn ls(ws: &Workspace, out: &Out) -> Handled {
         return Ok(Some(0));
     }
     let mut t = out.table(&[
-        "#", "ID", "Name", "Duration", "Modes", "Orbit", "Law", "Cases",
+        "#",
+        "ID",
+        "Name",
+        "Duration",
+        "Configuration",
+        "Modes",
+        "Orbit",
+        "Law",
+        "Cases",
     ]);
     for p in &phases {
         t.row(vec![
@@ -80,6 +88,7 @@ fn ls(ws: &Workspace, out: &Out) -> Handled {
                     .map(|d| d.display.clone())
                     .unwrap_or_default(),
             ),
+            C::Text(p.text.configuration.clone().unwrap_or_default()),
             C::Text(p.modes.join(" ")),
             C::Dim(if p.orbit_overridden { "override" } else { "" }.to_owned()),
             C::Dim(
@@ -117,6 +126,10 @@ fn print_phase(p: &PhaseView, out: &Out) {
         }
     };
     line("order", p.order.to_string());
+    line(
+        "configuration",
+        p.text.configuration.clone().unwrap_or_default(),
+    );
     line("start", p.start.clone().unwrap_or_default());
     line("end", p.end.clone().unwrap_or_default());
     line(

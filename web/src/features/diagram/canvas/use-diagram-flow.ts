@@ -2,7 +2,7 @@ import { type Edge, type Node, useEdgesState, useNodesState } from "@xyflow/reac
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
-import { savedLayout, snap, viewId } from "../editing/saved";
+import { savedLayout, savedView, snap, viewId } from "../editing/saved";
 import { useViewEdits, VIEW } from "../editing/view-edits";
 import type { DiagramLayout } from "../layout/geometry";
 import { drawLayout, type LayoutPlan } from "../layout/layout";
@@ -10,6 +10,7 @@ import { SupersededError } from "../layout/plan-service";
 import { diagramPlans } from "../layout/plans";
 import { buildModel, type DiagramModel } from "../model";
 import { LAYERS, type Layer } from "../power";
+import { withAttachment } from "./attachments";
 import type { Attachment } from "./CardNode";
 import { flowEdges, flowNodes } from "./flow";
 
@@ -176,11 +177,11 @@ export function useDiagramFlow(
   );
   useEffect(() => {
     if (!model || !layout) return;
-    const view = d?.views.find((v) => v.id === VIEW);
+    const view = savedView(d, VIEW);
     // 手で決めた端の付け所（側と位置）。カードにその位置の端子を描かせる
     const attachments = new Map<string, Attachment[]>();
     const attach = (node: string, id: string, side: ViewPortSide, offset: number) =>
-      attachments.set(node, [...(attachments.get(node) ?? []), { id, side, offset }]);
+      attachments.set(node, withAttachment(attachments.get(node), { id, side, offset }));
     const edges = flowEdges(model, layout, moved, saved).map((edge) => {
       const manual = view?.edge?.[String(edge.data?.routeKey)];
       const tap = layout.taps.get(edge.id);

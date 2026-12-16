@@ -11,6 +11,11 @@ export function writableCatalogs(project: Pick<ProjectInfo, "catalogs">): string
   return project.catalogs.filter((c) => c.editable).map((c) => c.name);
 }
 
+/** 作成先: 選んだカタログが書き込めるカタログの中にあればそれ、無ければ（一覧が変わった・未選択）先頭 */
+export function chosenScope(writable: readonly string[], picked: string): string {
+  return writable.includes(picked) ? picked : (writable[0] ?? "");
+}
+
 /**
  * 選んだカタログと打った名前から作る品の ID（`<カタログ名>/<名前>`。読み方の正本は fune_model::path::split_catalog_ref）。
  * ID の規則と重複はサーバー（dry_run）が検査する。Web は ID を分解しない（`CatalogItemView.{scope, name}` を使う）

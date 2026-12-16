@@ -76,3 +76,12 @@ describe("diagnosticKey", () => {
     expect(diagnosticKey(diag)).not.toBe(diagnosticKey({ ...diag, message: "別" }));
   });
 });
+
+describe("DiagnosticCard（抜粋）", () => {
+  it("末尾の改行から、実在しない行番号の空行を作らない", () => {
+    const d = { ...diag, excerpt: { first_line: 3, text: "[values]\nmass = 1\n" } };
+    const html = render(<DiagnosticCard diagnostic={d} />);
+    expect(html).toContain(">4</span>");
+    expect(html).not.toContain(">5</span>");
+  });
+});

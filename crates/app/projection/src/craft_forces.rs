@@ -22,7 +22,11 @@ use sat_astro::force::{CraftValues, ELEMENT_ORBIT_ZONAL_DEGREE, ElementOrbitForc
 pub(crate) fn craft_values(ctx: &Context<'_>) -> CraftValues {
     // 足りない入力の記録は使わない（解析の入力としての不足は、その解析自身が知らせる）
     let mut sink = MissingInputs::new();
-    let mass_kg = crate::mass_geometry::summary(ctx, &mut sink).map(|s| s.total_mass.value());
+    // 質量の不足（欄が空の部品）があるときは、部分合計を機体質量にせず「質量なし」として力を外す
+    let mut mass_missing = MissingInputs::new();
+    let mass_kg = crate::mass_geometry::summary(ctx, &mut mass_missing)
+        .filter(|_| mass_missing.is_empty())
+        .map(|s| s.total_mass.value());
     let decay = ctx.orbit_settings().and_then(|o| o.decay.as_ref());
     let given = decay_drag_area(ctx, decay, &mut sink);
     let boxes: Vec<InterferenceBox> = match given {

@@ -320,26 +320,36 @@ pub fn osculating_elements(state: &OrbitState, mu: f64) -> Result<KeplerElements
     let rn = r.norm();
     let h = r.cross(v);
     let energy = 0.5 * v.norm_squared() - mu / rn;
-    if energy.is_nan() || energy >= 0.0 || rn <= 0.0 {
+    let hn = h.norm();
+    if !(energy.is_finite()
+        && energy < 0.0
+        && rn.is_finite()
+        && rn > 0.0
+        && hn.is_finite()
+        && hn > 0.0)
+    {
         return Err(AstroError::InvalidInput("Not an elliptical orbit".into()));
     }
     let a = -mu / (2.0 * energy);
     let e_vec = v.cross(h) / mu - r / rn;
     let e = e_vec.norm();
-    let i = (h.z / h.norm()).clamp(-1.0, 1.0).acos();
+    if !(0.0..1.0).contains(&e) {
+        return Err(AstroError::InvalidInput("Not an elliptical orbit".into()));
+    }
+    let i = h.x.hypot(h.y).atan2(h.z);
     let node = Vec3::Z.cross(h);
     let eps = 1e-11;
-    let raan = if node.norm() > eps * h.norm() {
+    let raan = if node.norm() > eps * hn {
         node.y.atan2(node.x).rem_euclid(TAU)
     } else {
         0.0
     };
-    let node_dir = if node.norm() > eps * h.norm() {
+    let node_dir = if node.norm() > eps * hn {
         node.normalized().unwrap_or(Vec3::X)
     } else {
         Vec3::X
     };
-    let hn = h.normalized().unwrap_or(Vec3::Z);
+    let hn = h / hn;
     // 軌道面内の角は「昇交点方向から進行方向に測る」。
     let angle_in_plane = |x: Vec3| hn.dot(node_dir.cross(x)).atan2(node_dir.dot(x));
     let (argp, nu) = if e > eps {

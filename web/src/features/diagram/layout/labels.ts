@@ -38,7 +38,7 @@ export function placeLabels(
       const a = pts[i] as Pt;
       return ALONG.flatMap((t) =>
         OFFSETS.map((offset) => ({
-          x: a.x + (b.x - a.x) * t + (a.x === b.x ? width / 2 + offset : 0),
+          x: a.x + (b.x - a.x) * t + (a.x === b.x ? Math.sign(offset) * (width / 2) + offset : 0),
           y: a.y + (b.y - a.y) * t + (a.y === b.y ? offset : 0),
         })),
       );
@@ -47,10 +47,8 @@ export function placeLabels(
     const rect = (c: Pt): Box => ({ x: c.x - width / 2, y: c.y - height / 2, width, height });
     const fits = (c: Pt, avoidLines: boolean) =>
       !occupied.some((b) => overlaps(rect(c), b)) && !(avoidLines && crossesLine(rect(c)));
-    const at =
-      candidates.find((c) => fits(c, true)) ??
-      candidates.find((c) => fits(c, false)) ??
-      candidates[0];
+    // どれもカード・見出し・先のラベルと重なるなら置かない（重ねると文字が読めない。ラベルの無い線として描く）
+    const at = candidates.find((c) => fits(c, true)) ?? candidates.find((c) => fits(c, false));
     if (!at) continue;
     occupied.push(rect(at));
     out.set(id, at);

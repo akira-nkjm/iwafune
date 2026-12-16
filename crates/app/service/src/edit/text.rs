@@ -10,8 +10,10 @@ use crate::preview::snapshot_with;
 use crate::workspace::Workspace;
 use fune_model::design::setting_dims::{COMM_DATA_RATE, pattern_matches};
 use fune_model::design::setting_lists::list_field_shape;
-use fune_model::design::{CommBandSettings, Maturity, NetKind, PartField, PartFieldName};
-use fune_model::path::{ParamPath, SettingPath, parse};
+use fune_model::design::{
+    AocsSettings, CommBandSettings, Maturity, NetKind, PartField, PartFieldName,
+};
+use fune_model::path::{ParamPath, PortRef, SettingPath, parse};
 use fune_model::value::{
     Provenance, Quantity, Quaternion, Scalar, SettingValue, Value, ValueError, ValueType, Vector3,
     parse_number_unit, setting_from_text, value_from_text,
@@ -187,6 +189,7 @@ fn setting_value(ws: &Workspace, path: &SettingPath, text: &SetText) -> Result<S
         .or_else(|| launch_field_type(path))
         .or_else(|| orbit_field_type(path))
         .or_else(|| thermal_field_type(path))
+        .or_else(|| AocsSettings::field_shape(path))
         .or_else(|| CommBandSettings::field_shape(path))
         .or_else(|| list_field_shape(path));
     setting_text_value(&text.value, like)
@@ -325,6 +328,11 @@ pub fn net_kind(text: &str) -> Result<NetKind> {
         .map_err(|_| invalid(format!("Net kind must be power / data / rf: {text}")))
 }
 
+/// ポートの参照（`PCDU.OUT3`）。前後の空白は除く。CLI の引数・名詞のコマンド・GUI の欄で共通（`PortRef` の読み方は `FromStr`）。
+pub fn port_from_text(text: &str) -> Result<PortRef> {
+    text.trim().parse::<PortRef>().map_err(invalid)
+}
+
 /// 書いた旗・欄の文字列（前後の空白を除く）。省略か空なら None（GUI の空の欄は CLI で旗を書かないのと同じ）。
 pub(super) fn given(text: &Option<String>) -> Option<&str> {
     text.as_deref().map(str::trim).filter(|t| !t.is_empty())
@@ -394,5 +402,15 @@ mod tests {
             assert_eq!(field_value(name.as_str(), None).unwrap().key(), name);
         }
         assert!(field_value("voltage", Some("5 V")).is_err());
+    }
+
+    /// ポートの参照は前後の空白を除いて読む。形が違えば誤り。
+    #[test]
+    fn port_reference_ignores_surrounding_whitespace() {
+        let expected = PortRef::new("OBC", "CAN1");
+        assert_eq!(port_from_text(" OBC.CAN1 ").unwrap(), expected);
+        assert_eq!(port_from_text("OBC.CAN1").unwrap(), expected);
+        assert!(port_from_text(" OBC ").is_err());
+        assert!(port_from_text("OBC. CAN1.x").is_err());
     }
 }

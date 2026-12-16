@@ -312,3 +312,23 @@ fn input_example_is_a_parsable_quantity_of_the_dimension() {
     }
     assert_eq!(input_example("NoSuchDimension"), None);
 }
+
+#[test]
+fn finite_subnormal_number_uses_scientific_notation() {
+    assert_eq!(format_number(1e-308, 3), "1.00e-308");
+    assert_eq!(format_number(-5e-320, 3), "-5.00e-320");
+    assert_eq!(format_number(f64::from_bits(1), 3), "4.94e-324");
+}
+
+#[test]
+fn si_expression_round_trips_the_minimum_exponent() {
+    for input in ["(m^-64)^2", "(m^(-64/3))^2"] {
+        let dim = crate::parse_unit(input).unwrap().dimension();
+        assert_eq!(
+            crate::parse_unit(&si_unit_expression(dim))
+                .unwrap()
+                .dimension(),
+            dim
+        );
+    }
+}

@@ -17,9 +17,6 @@ pub const JOINT_TRACK_PARALLEL_SIN: f64 = 1e-6;
 /// 解析の走査が受け付ける幅（`sat_analysis::structure::joint_range::MAX_TRAVEL`）と同じ値（projection のテストが一致を確かめる）。
 pub const JOINT_RANGE_MAX_WIDTH_RAD: f64 = 8.0 * std::f64::consts::PI;
 
-/// 角度が範囲の中にあるとみなす許容差 [rad]（書かれた単位の丸め）。
-const RANGE_TOLERANCE_RAD: f64 = 1e-9;
-
 /// 関節を持つ部品の検査。
 pub(super) fn check_joints(ctx: &mut Ctx) {
     let design = ctx.design;
@@ -61,6 +58,10 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
             unused(ctx, &entity, &target, "angle", "sun_tracking");
         }
         check_angle(ctx, &entity, &target, angle, range);
+    } else if joint.law == JointLaw::Fixed {
+        // 角度を省略した固定則の実効角度は 0 rad（解析は範囲の外ならエラーにする）
+        let zero = crate::value::Quantity::new(0.0, "rad");
+        check_angle(ctx, &entity, &target, &zero, range);
     }
     ctx.info(
         "joint.scope",
@@ -248,8 +249,9 @@ fn check_angle(
         return;
     }
     let rad = unit.to_si(angle.value);
+    // 解析（`SolarJointLaw::validate`）と同じく許容差なしで比べる
     if let Some([min, max]) = range
-        && (rad < min - RANGE_TOLERANCE_RAD || rad > max + RANGE_TOLERANCE_RAD)
+        && (rad < min || rad > max)
     {
         ctx.error(
             "joint.angle_range",

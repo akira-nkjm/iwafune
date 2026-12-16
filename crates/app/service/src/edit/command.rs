@@ -1,12 +1,12 @@
 //! 名詞のコマンドに打った引数 → Op（`fune net set|unset`・`fune part place`・`fune mode set|unset`、`POST /ops/from_command`）。入口は [`command_ops`]（CLI はコマンドごとの関数を直接呼ぶ）。定義は `super::defs`、マヌーバは `super::maneuver`、配置は `super::place`、値の読み方は `super::text`。
 
 use super::text::{
-    fraction_from_text, invalid, list_from_text, net_kind, pair_from_text, quantity_from_text,
+    fraction_from_text, invalid, list_from_text, net_kind, pair_from_text, port_from_text,
+    quantity_from_text,
 };
 use crate::dto::{CommandText, ModeCellText, ModeSetText, NetSetText, NetUnsetText};
 use crate::error::Result;
 use fune_model::design::{ModeSegment, ModeWhen, NetField, NetFieldName, StartFrom, StartRef};
-use fune_model::path::PortRef;
 use fune_ops::{ModeCell, Op};
 use std::collections::BTreeMap;
 
@@ -143,10 +143,7 @@ pub fn net_unset_op(t: &NetUnsetText) -> Result<Op> {
 /// フィールドと打った文字列 → 型付きのフィールド（`text` が None なら消す）。**ネットのフィールドの読み方はここだけ**。
 fn net_field(name: NetFieldName, text: Option<&str>) -> Result<NetField> {
     let quantity = || text.map(quantity_from_text).transpose();
-    let port = || {
-        text.map(|t| t.trim().parse::<PortRef>().map_err(invalid))
-            .transpose()
-    };
+    let port = || text.map(port_from_text).transpose();
     let owned = text.map(str::to_owned);
     Ok(match name {
         NetFieldName::Kind => NetField::Kind(net_kind(

@@ -222,7 +222,12 @@ fn draw_y_grid(s: &mut String, f: &Frame) {
 
 fn draw_limits(s: &mut String, f: &Frame, limits: &[Limit]) {
     for limit in limits {
-        for v in limit.lo.into_iter().chain(limit.hi) {
+        for v in limit
+            .lo
+            .into_iter()
+            .chain(limit.hi)
+            .filter(|v| v.is_finite())
+        {
             let _ = writeln!(
                 s,
                 "<line x1=\"{}\" y1=\"{y}\" x2=\"{}\" y2=\"{y}\" stroke=\"{}\" stroke-width=\"1\" stroke-dasharray=\"5 3\"/>",
@@ -321,6 +326,15 @@ mod tests {
         // 有限でない点は線に入らない
         assert!(a.contains("points=\""));
         assert!(!a.contains("NaN"));
+    }
+
+    #[test]
+    fn non_finite_limits_do_not_enter_svg_coordinates() {
+        let mut chart = sample();
+        chart.panels[0].limits[0].lo = Some(f64::NAN);
+        chart.panels[0].limits[0].hi = Some(f64::INFINITY);
+        let svg = render(&chart);
+        assert!(!svg.contains("NaN") && !svg.contains("inf"));
     }
 
     #[test]

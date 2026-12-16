@@ -253,25 +253,23 @@ fn check_after(ctx: &mut Ctx, design: &Design, m: &Maneuver, entity: &EntityKey)
         );
         return;
     }
-    let mut at = Some(after);
-    for _ in 0..design.maneuvers.len() {
-        let Some(id) = at else {
-            return;
-        };
-        if id == m.id.as_str() {
-            ctx.error(
-                "maneuver.cycle",
-                entity,
-                &["after"],
-                target(),
-                format!(
-                    "Following `after` from maneuver `{}` leads back to itself",
-                    m.id
-                ),
-            );
-            return;
-        }
-        at = design.maneuvers.get(id).and_then(|p| p.after.as_deref());
+    // `after` をたどって自分に戻れば循環（連鎖の走査は `chain` だけが持つ。ほかの輪に入っていても、そこで止まる）
+    let mut walk = crate::chain::chain(
+        design.maneuvers.get(after),
+        |p: &&Maneuver| p.id.as_str(),
+        |p| p.after.as_deref().and_then(|a| design.maneuvers.get(a)),
+    );
+    if walk.any(|p| p.id == m.id) {
+        ctx.error(
+            "maneuver.cycle",
+            entity,
+            &["after"],
+            target(),
+            format!(
+                "Following `after` from maneuver `{}` leads back to itself",
+                m.id
+            ),
+        );
     }
 }
 

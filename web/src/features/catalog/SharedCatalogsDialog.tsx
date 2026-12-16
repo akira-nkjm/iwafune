@@ -62,10 +62,10 @@ export function SharedCatalogsDialog({
         // 足す・外すのダイアログを開いている間は一覧を畳む（2 枚重ねにしない）。閉じたら一覧に戻る
         open={open && !adding && removing === null}
         onOpenChange={(next) => {
-          // 閉じたら更新の結果とエラーを消す
+          // 閉じたら更新の結果とエラーを消す。実行中のものは消さない（消すと開き直したときに再送できてしまう）
           if (!next) {
-            update.reset();
-            fetchCatalogs.reset();
+            if (!update.isPending) update.reset();
+            if (!fetchCatalogs.isPending) fetchCatalogs.reset();
           }
           onOpenChange(next);
         }}
@@ -162,19 +162,17 @@ export function SharedCatalogsDialog({
               <Plus />
               {m.add}
             </Button>
-            {shared.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  update.reset();
-                  fetchCatalogs.mutate({ locked: false });
-                }}
-              >
-                {fetchCatalogs.isPending ? m.fetching : m.fetch}
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                update.reset();
+                fetchCatalogs.mutate({ locked: false });
+              }}
+            >
+              {fetchCatalogs.isPending ? m.fetching : m.fetch}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

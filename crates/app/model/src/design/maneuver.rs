@@ -183,6 +183,47 @@ impl ManeuverConstraints {
     }
 }
 
+/// 書き直したマヌーバ `new` の量のうち、`old` の同じ場所に値と単位が同じ量があり、その量が出典（`from`）を持つのに `new` の量が
+/// 出典を持たないものへ、`old` の出典を引き継ぐ（`maneuver set` と GUI は全欄を文字列から作り直し、文字列は出典を持てないので、
+/// 値を変えていない量の出典が消えないようにする）。値か単位を変えた量は出典を引き継がない。
+pub fn keep_provenance(old: &Maneuver, new: &Maneuver) -> Maneuver {
+    let (Ok(old_json), Ok(mut new_json)) = (serde_json::to_value(old), serde_json::to_value(new))
+    else {
+        return new.clone();
+    };
+    carry_from(&old_json, &mut new_json);
+    serde_json::from_value(new_json).unwrap_or_else(|_| new.clone())
+}
+
+/// `keep_provenance` の本体（JSON の木を同じ場所どうしで見る。表は同じキー、配列は同じ位置）。
+fn carry_from(old: &serde_json::Value, new: &mut serde_json::Value) {
+    use serde_json::Value::{Array, Object};
+    match (old, new) {
+        (Object(o), Object(n)) => {
+            let is_quantity = n.contains_key("value") && n.contains_key("unit");
+            if is_quantity
+                && !n.contains_key("from")
+                && o.get("value") == n.get("value")
+                && o.get("unit") == n.get("unit")
+                && let Some(from) = o.get("from")
+            {
+                n.insert("from".into(), from.clone());
+            }
+            for (key, child) in n.iter_mut() {
+                if let Some(old_child) = o.get(key) {
+                    carry_from(old_child, child);
+                }
+            }
+        }
+        (Array(o), Array(n)) => {
+            for (old_child, child) in o.iter().zip(n.iter_mut()) {
+                carry_from(old_child, child);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// マヌーバ（`maneuvers/<ID>.toml`）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

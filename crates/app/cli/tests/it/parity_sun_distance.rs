@@ -57,21 +57,45 @@ fn sun_distance_cases_match_http() {
     }
 }
 
+fn sun_distance_case(
+    ws: &fune_service::Workspace,
+    id: &str,
+) -> Result<fune_service::dto::Op, fune_service::ServiceError> {
+    use fune_service::dto::{CaseFromSunDistanceRequest, SunDistanceCaseAt};
+    fune_service::edit::case_from_sun_distance_op(
+        ws,
+        &CaseFromSunDistanceRequest {
+            id: id.into(),
+            at: SunDistanceCaseAt::Min,
+            mode: None,
+        },
+    )
+}
+
 #[test]
 fn earth_orbit_is_rejected() {
-    use fune_service::dto::{CaseFromSunDistanceRequest, SunDistanceCaseAt};
-    use fune_service::edit::case_from_sun_distance_op;
     let (_temp, root) = demo_copy();
     let ws = fune_service::Workspace::open(root).unwrap();
-    let req = |id: &str| CaseFromSunDistanceRequest {
-        id: id.into(),
-        at: SunDistanceCaseAt::Min,
-        mode: None,
-    };
-    // 地球周回（デモの軌道）には近日点が無い
-    assert!(case_from_sun_distance_op(&ws, &req("cruise_min")).is_err());
-    // ID の形式・既存のケース
-    for id in ["_invalid", "HOT_IMAGING"] {
-        assert!(case_from_sun_distance_op(&ws, &req(id)).is_err());
-    }
+    assert!(matches!(
+        sun_distance_case(&ws, "cruise_min"),
+        Err(fune_service::ServiceError::Analysis(_))
+    ));
+}
+
+#[test]
+fn sun_distance_case_rejects_bad_and_duplicate_ids() {
+    use fune_service::ServiceError;
+
+    let (_temp, root) = demo_copy();
+    cruise_orbit(&root);
+    let ws = fune_service::Workspace::open(root).unwrap();
+    assert!(sun_distance_case(&ws, "cruise_min").is_ok());
+    assert!(matches!(
+        sun_distance_case(&ws, "_invalid"),
+        Err(ServiceError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        sun_distance_case(&ws, "HOT_IMAGING"),
+        Err(ServiceError::AlreadyExists { .. })
+    ));
 }

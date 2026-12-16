@@ -178,6 +178,7 @@ const labels: Record<string, string> = {
   margin: "余裕",
   end_soc: "周回末の SOC",
   index: "周回",
+  "modes.index": "モード番号",
   start: "開始",
   end: "終了",
   duration: "長さ",

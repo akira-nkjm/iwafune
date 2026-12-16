@@ -223,13 +223,15 @@ fn rename_at(
         | RefSite::LaunchSelection { .. }
         | RefSite::ManeuverThruster { .. }
         | RefSite::PartTank { .. }
+        | RefSite::PartAttr { .. }
         | RefSite::ManeuverMode { .. } => sites::rename_value_at(edits, design, site, names, moved),
         RefSite::PartKind { .. }
         | RefSite::CatalogKind { .. }
         | RefSite::KindExtends { .. }
         | RefSite::KindAttribute { .. }
         | RefSite::PartAttribute { .. }
-        | RefSite::CatalogAttribute { .. } => defs::rename_def_at(edits, design, site, names),
+        | RefSite::CatalogAttribute { .. }
+        | RefSite::AttributeFovAxis { .. } => defs::rename_def_at(edits, design, site, names),
         RefSite::CommonDefaultCase
         | RefSite::RequirementCase { .. }
         | RefSite::PartValueSource { .. }

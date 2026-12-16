@@ -54,7 +54,7 @@ pub(crate) fn thermal(keys: &[&str]) -> SettingPath {
 /// 熱容量が 0 の部品（質量 0）が自分の節点になるときは、取付先の熱容量のある節点にまとめる（[`capacity::lump_massless`]）。
 pub(crate) fn thermal_nodes(ctx: &Context<'_>, s: &ThermalSettings) -> ThermalNodes {
     let map = s.node_map(ctx.resolved.parts.keys().map(|p| p.as_str()));
-    capacity::lump_massless(ctx, map)
+    capacity::lump_massless(ctx, s, map)
 }
 
 /// モードでの内部発熱の源（部品の平均電力・RF 出力・heat_fraction。発熱への変換は解析の中）。
