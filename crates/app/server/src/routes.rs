@@ -125,7 +125,7 @@ async fn api_not_found(uri: Uri) -> ApiError {
     ApiError::route_not_found(&format!("{}{}", session::API_BASE, uri.path()))
 }
 
-/// 開発中の Vite（別のポート）から呼べるよう、ローカルホストの origin だけを許す。
+/// CORS はローカルホストのオリジンに限る。状態を変えるメソッドには Host 側の検証も掛かる。
 fn cors() -> CorsLayer {
     CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {
