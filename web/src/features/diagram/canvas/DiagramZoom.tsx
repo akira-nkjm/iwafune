@@ -59,10 +59,10 @@ export function DiagramZoom({
     zoomIn: () => void zoomIn({ duration: DURATION }),
     zoomOut: () => void zoomOut({ duration: DURATION }),
     actual: () => void zoomTo(1, { duration: DURATION }),
-    fit: () => void fitView({ duration: DURATION, padding: 0.1 }),
+    fit: () => void fitView({ duration: DURATION, padding: "4.5%" }),
     focus: () => {
       if (targets.length > 0)
-        void fitView({ nodes: targets, duration: DURATION, padding: 0.4, maxZoom: 1.6 });
+        void fitView({ nodes: targets, duration: DURATION, padding: "14.3%", maxZoom: 1.6 });
     },
   };
   useZoomKeys(actions);
