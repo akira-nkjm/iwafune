@@ -229,3 +229,11 @@ fn unreached_target_does_not_run_out_at_the_trial_mass() {
         detail.propellant.value()
     );
 }
+
+#[test]
+fn extremely_low_duty_is_rejected_as_an_excessive_control_step_count() {
+    let mut m = raise(TransferMethod::Propagated, false);
+    m.thrust.duty = Some(Fraction::new(f64::MIN_POSITIVE));
+    assert!(matches!(Maneuvers::run(&input(vec![m])),
+        Err(crate::spec::AnalysisError::InvalidInput(message)) if message.contains("control steps")));
+}

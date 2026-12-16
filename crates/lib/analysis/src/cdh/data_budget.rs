@@ -278,6 +278,7 @@ fn build_output(
     let hk: f64 = part_rates.iter().map(|r| r.0).sum::<f64>() * SECONDS_PER_DAY;
     let mission: f64 = part_rates.iter().map(|r| r.1).sum::<f64>() * SECONDS_PER_DAY;
     let total = hk + mission;
+    ensure_non_negative("Total daily data volume", total)?;
     let parts: Vec<DataBudgetPartResult> = input
         .parts
         .iter()
@@ -294,6 +295,7 @@ fn build_output(
         })
         .collect();
     let required = stored_volume(Qty::from_raw(total), input.retention());
+    ensure_non_negative("Required stored data volume", required.value())?;
     let margin = ratio_margin(p.storage_bits, required.value());
     let balance = input.downlink_per_day.map(|d| d.value() - total);
     let downlink = input.downlink_per_day.map(Qty::value);

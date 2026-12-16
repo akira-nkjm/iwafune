@@ -119,7 +119,7 @@ fn at_elevation(elevation: Option<f64>) -> DataThroughputLinkClosure {
 }
 
 /// 全体の閉じ方: どれかの局で閉じるなら最も低い仰角、どの局でも閉じなければ `NeverCloses`、
-/// どの局も評価していなければ `NotEvaluated`。
+/// 成立が確認できた局がなく、未評価の局があれば `NotEvaluated`。
 pub(super) fn summarize(closures: &[DataThroughputStationClosure]) -> DataThroughputLinkClosure {
     use DataThroughputLinkClosure::{ClosesAbove, NeverCloses, NoBandSettings, NotEvaluated};
     let mut summary = NotEvaluated;
@@ -135,7 +135,11 @@ pub(super) fn summarize(closures: &[DataThroughputStationClosure]) -> DataThroug
             (NoBandSettings, c) => c,
         };
     }
-    summary
+    if summary == NeverCloses && closures.iter().any(|c| c.closure == NotEvaluated) {
+        NotEvaluated
+    } else {
+        summary
+    }
 }
 
 /// 数える局（閉じない局は除き、閉じる局は最低仰角を回線が閉じる仰角まで上げる）。

@@ -58,7 +58,7 @@ impl<'a> Profiles<'a> {
         let albedo = self.input.array.albedo_model(spec.orbit().central())?;
         let built = Rc::new(SolarProfile::with_shading(
             &self.input.array,
-            &timeline::build(&spec)?,
+            &timeline::build_at_orbit_boundaries(&spec)?,
             self.shading.as_deref(),
             albedo.as_ref(),
         ));
