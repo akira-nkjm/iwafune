@@ -27,6 +27,9 @@ use sat_astro::orbit::{
 };
 use sat_units::typed::Qty;
 
+/// 目標に届かない場合にも、制御の反復回数が過大にならない上限。
+const MAX_PROPAGATION_CONTROL_STEPS: u32 = 2_000_000;
+
 /// 数値伝播のマヌーバ 1 つの結果。
 #[derive(Debug, Clone)]
 pub(super) struct Flight {
@@ -241,6 +244,13 @@ impl<'a> Walker<'a> {
             1.0
         };
         let estimate = estimated_dv_m_s * mass_before_kg / thrust;
+        let duration = (estimate * PROPAGATION_TIME_FACTOR * sun / duty).max(SECONDS_PER_DAY);
+        if duration / DEFAULT_CONTROL_STEP_S > f64::from(MAX_PROPAGATION_CONTROL_STEPS) {
+            return Err(AnalysisError::InvalidInput(format!(
+                "Maneuver {}: Powered propagation would exceed {MAX_PROPAGATION_CONTROL_STEPS} control steps",
+                m.id
+            )));
+        }
         let arc = ThrustArc {
             thrust_n: thrust,
             exhaust_velocity_m_s: ve,
@@ -248,7 +258,7 @@ impl<'a> Walker<'a> {
             min_sunlit_factor: m.thrust.sunlit_only().then_some(SUNLIT_THRESHOLD),
             duty,
             control_step_s: DEFAULT_CONTROL_STEP_S,
-            max_duration_s: (estimate * PROPAGATION_TIME_FACTOR * sun / duty).max(SECONDS_PER_DAY),
+            max_duration_s: duration,
         };
         let (spec, dt) = self.current()?;
         let target = PoweredTarget {

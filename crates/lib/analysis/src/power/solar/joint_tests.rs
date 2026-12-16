@@ -360,3 +360,25 @@ fn sunlit_analysis_reports_joint_angles() {
     assert!(angles.max.value() > angles.min.value());
     assert_eq!(out.checks[0].key, "joint_pose");
 }
+
+#[test]
+fn a_shadow_box_may_only_be_listed_once() {
+    let mut a = tracking(Vec3::Z, Vec3::X, &["P"]);
+    let mut b = tracking(Vec3::Z, Vec3::X, &["Q"]);
+    b.id = "SECOND".to_owned();
+    let motion = |boxes: &[&str]| SolarJointMotion {
+        pivot: Vec3::ZERO,
+        boxes: boxes.iter().map(|id| (*id).to_owned()).collect(),
+    };
+    a.motion = Some(motion(&["BOX", "BOX"]));
+    assert!(matches!(
+        array(vec![panel("P", Vec3::X)], vec![a.clone()]).validate(),
+        Err(AnalysisError::InvalidInput(_))
+    ));
+    a.motion = Some(motion(&["BOX"]));
+    b.motion = Some(motion(&["BOX"]));
+    assert!(matches!(
+        array(vec![panel("P", Vec3::X), panel("Q", Vec3::X)], vec![a, b]).validate(),
+        Err(AnalysisError::InvalidInput(_))
+    ));
+}

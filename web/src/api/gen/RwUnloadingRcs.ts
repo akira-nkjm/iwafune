@@ -15,7 +15,7 @@ momentum_per_day: number,
  */
 per_day: UnloadTimeRcsResult, 
 /**
- * 1 日の推薬の ΔV 換算（その向きに捨てられるスラスタが無ければ `None`）
+ * 1 日の推薬の ΔV 換算（捨てられない向きがあるか、1 日分の推薬が機体質量以上なら `None`）
  */
 delta_v_per_day: number | null, 
 /**
