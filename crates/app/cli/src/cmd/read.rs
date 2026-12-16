@@ -4,7 +4,7 @@
 use crate::args::{AttrCmd, KindCmd, ModeCmd, NetCmd, SequenceCmd, SettingCmd};
 use crate::diag;
 use crate::output::{C, Out};
-use fune_service::dto::{QuantityView, ValueData, ValueQuery};
+use fune_service::dto::{ModeRow, QuantityView, ValueData, ValueQuery};
 use fune_service::{Workspace, query};
 use std::collections::BTreeMap;
 
@@ -160,28 +160,33 @@ pub fn mode(ws: &Workspace, cmd: &ModeCmd, out: &Out) -> Handled {
     let mut t = out.table(&headers);
     for row in &modes.rows {
         let mut cells = vec![C::Strong(row.part.clone())];
-        for m in &modes.modes {
-            cells.push(match row.cells.get(&m.id) {
-                None => C::Dim("not specified".into()),
-                Some(cell) => {
-                    let mut text = cell_text(&cell.state, row.shares.get(&m.id));
-                    if let Some(n) = cell.active {
-                        text.push_str(&format!(" [active={n}]"));
-                    }
-                    if let Some(s) = &cell.spare_state {
-                        text.push_str(&format!(" [spare={s}]"));
-                    }
-                    if let Some(e) = row.eclipse_cells.get(&m.id) {
-                        text.push_str(&format!(" [eclipse={}]", e.state));
-                    }
-                    C::Text(text)
-                }
-            });
-        }
+        cells.extend(modes.modes.iter().map(|m| mode_cell(row, &m.id)));
         t.row(cells);
     }
     t.print();
     Ok(Some(0))
+}
+
+fn mode_cell(row: &ModeRow, mode: &str) -> C {
+    let eclipse = row.eclipse_cells.get(mode);
+    let mut text = match row.cells.get(mode) {
+        None if eclipse.is_none() => return C::Dim("not specified".to_owned()),
+        None => "not specified".to_owned(),
+        Some(cell) => {
+            let mut text = cell_text(&cell.state, row.shares.get(mode));
+            if let Some(n) = cell.active {
+                text.push_str(&format!(" [active={n}]"));
+            }
+            if let Some(s) = &cell.spare_state {
+                text.push_str(&format!(" [spare={s}]"));
+            }
+            text
+        }
+    };
+    if let Some(e) = eclipse {
+        text.push_str(&format!(" [eclipse={}]", e.state));
+    }
+    C::Text(text)
 }
 
 /// モード表のセルの文言（`rx（tx 10.0 %）`）。割合の表示（`%`）は service が整形したもの（`ModeRow.shares`）。
