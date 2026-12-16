@@ -70,6 +70,7 @@ flowchart TD
     model --> ck
     store --> model
     ops --> store
+    ops --> astro
     proj --> model
     proj --> analysis
     service --> ops

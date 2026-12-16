@@ -7,12 +7,14 @@
 //! | 書く（無ければ作る）ID として使えるか（同じ綴りの既存は書き換え。大文字小文字だけが違う既存とは重ねない） | [`writable_id`] | 不正 / 既にある（綴りの違いを添える） |
 //! | 既にあるときの誤り（組み込みの定義のように、集まりの外にもあるものを呼び出し側が確かめるとき） | [`already_exists`] | 既にある |
 //! | 同じ綴りのものがまだ無いか（足す Op が、書き換えにならないよう先に確かめる） | [`absent`] | 既にある |
+//! | 書くファイルがまだ無いか（読めなかった既存のファイルを上書きしない） | [`file_absent`] | 既にある |
 //! | あるか | [`require`]・[`found`]・[`not_found`] | 無い |
 //! | 部品とグループの ID（`parts/` の下のノードは同じ名前の空間） | [`new_node_id`] | 不正 / 既にある |
 
 use crate::error::OpError;
 use fune_model::Design;
 use fune_model::id::{clash, validate_entity_id, validate_node_id};
+use fune_store::Edits;
 
 /// 名前のついたレコードの種類（誤りの文に出る名前と、既存の ID の集まりを決める）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,6 +181,23 @@ pub(super) fn already_exists(record: Record, id: &str) -> OpError {
 pub(super) fn absent(design: &Design, record: Record, id: &str) -> Result<(), OpError> {
     if record.ids(design).contains(&id) {
         return Err(already_exists(record, id));
+    }
+    Ok(())
+}
+
+/// 足す Op が書くファイル `file` がまだ無いこと。設計に載らなかった（読めなかった）既存のファイルを、
+/// 「足す」が黙って上書きしないための検査（[`absent`] は読めた ID だけを見る）。
+pub(super) fn file_absent(
+    edits: &Edits,
+    record: Record,
+    id: &str,
+    file: &str,
+) -> Result<(), OpError> {
+    if edits.exists(file) {
+        return Err(OpError::exists(format!(
+            "{} `{id}` (file `{file}` exists but could not be read; fix or delete it first)",
+            record.what()
+        )));
     }
     Ok(())
 }

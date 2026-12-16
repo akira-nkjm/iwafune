@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 fune-model = { workspace = true }
 fune-store = { workspace = true }
+sat-astro = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

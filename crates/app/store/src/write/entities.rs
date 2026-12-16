@@ -199,7 +199,7 @@ pub fn setting_item(file: &str, key: &str, value: &SettingValue) -> Item {
         SettingValue::Text(s) => string(s),
         SettingValue::Quantity(q) => quantity(q),
         SettingValue::Vector(v) => Item::Value(encode_vector(v, None)),
-        SettingValue::Quaternion(q) => Item::Value(encode_quaternion(q)),
+        SettingValue::Quaternion(q) => Item::Value(encode_quaternion(q, None)),
         SettingValue::List(l) => strings(l.iter().map(String::as_str)),
         SettingValue::Curve(c) => Item::Value(crate::codec::encode_curve(c, None)),
     }

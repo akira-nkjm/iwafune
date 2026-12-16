@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 pub(super) struct AttrTarget<'a> {
     pub file: &'a str,
     /// 今書かれている値（部品なら上書き、カタログ品ならその値）
-    pub current: Option<&'a Value>,
+    pub current: Option<&'a Authored<Value>>,
     /// 種別の状態の語彙
     pub states: &'a [String],
     /// 診断の本文に出す名前（`RW_X`・`local/rw_10mNms`）
@@ -47,26 +47,32 @@ pub(super) fn write_attr(
         value: scalar.clone(),
         from,
     };
-    match target.current {
-        None | Some(Value::ByState(_)) => Ok(wpart::set_attr_state(
+    match target.current.map(|a| (&a.value, &a.from)) {
+        None | Some((Value::ByState(_), _)) => Ok(wpart::set_attr_state(
             edits,
             target.file,
             attr,
             state,
             &cell,
         )?),
-        Some(Value::Scalar(constant)) => {
-            // どの状態でも同じ値 → 状態ごとの表に広げてから 1 セルを書き換える。
+        Some((Value::Scalar(constant), constant_from)) => {
+            // どの状態でも同じ値 → 状態ごとの表に広げてから 1 セルを書き換える（書き換えない状態は出典も引き継ぐ）。
             let mut cells: BTreeMap<String, Authored<Scalar>> = target
                 .states
                 .iter()
-                .map(|s| (s.clone(), Authored::bare(constant.clone())))
+                .map(|s| {
+                    let kept = Authored {
+                        value: constant.clone(),
+                        from: constant_from.clone(),
+                    };
+                    (s.clone(), kept)
+                })
                 .collect();
             cells.insert(state.to_string(), cell);
             let value = Authored::bare(Value::ByState(cells));
             Ok(wpart::set_attr(edits, target.file, attr, &value)?)
         }
-        Some(_) => Err(OpError::invalid(format!(
+        Some((_, _)) => Err(OpError::invalid(format!(
             "`{}.{attr}` has a type that cannot vary by state",
             target.owner
         ))),

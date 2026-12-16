@@ -368,11 +368,11 @@ flowchart LR
 | Project | プロジェクト全体の設定 | `fune.toml` | スキーマのバージョン、書き出す TOML のバージョン、共有カタログへの参照 |
 | Allocation | 配分 | `budget/allocation.toml` | バジェットの種類（質量、電力、データ）ごとのシステムマージンと、系（または部品）ごとの配分。上限は要求（`verify.budget`、§7.9）が持ち、ここのキーではありません |
 | BudgetPolicy | マージンの方針 | `budget/policy.toml` | 成熟度ごとの成長マージン、不確かさの既定の幅、ハーネスの余裕 |
-| AttributeDef | 量の種類 | `defs/attribute/<id>.toml` | 値の型、次元、使える単位、表示単位、値の範囲、状態ごとに引くか、どのバジェットに入るか、方向か（`unit_vector`。部品座標の単位ベクトルで、3D では軸として描きます）、視野の半角ならそれが回りにある方向の属性（`fov_axis`。たとえば組み込みの `fov_half_angle` は `fov_axis = "boresight"` を持ち、3D はそこから視野の円錐を描きます）。`fune attr add` は `--unit-vector` と `--fov-axis <attribute>` を受け取ります。Web は属性 ID を知りません。テキスト属性は `references = "part"`（と `reference_roles`。`fune attr add --references part --reference-roles a,b`）で部品を名指しでき、GUI はその部品を選択肢として出し、部品が無ければ `ref.part`、部品の名前の変更は値を書き換え、名指しされた部品の削除は拒否します（`tank` と同じです）。`fov_axis` も方向の属性への参照なので、その属性の名前の変更に追従します |
+| AttributeDef | 量の種類 | `defs/attribute/<id>.toml` | 値の型、次元、使える単位、表示単位、値の範囲、状態ごとに引くか、どのバジェットに入るか、方向か（`unit_vector`。部品座標の単位ベクトルで、3D では軸として描きます）、視野の半角ならそれが回りにある方向の属性（`fov_axis`。たとえば組み込みの `fov_half_angle` は `fov_axis = "boresight"` を持ち、3D はそこから視野の円錐を描きます）。`fune attr add` は `--unit-vector` と `--fov-axis <attribute>` を受け取ります。Web は属性 ID を知りません。テキスト属性は `references = "part"`（と `reference_roles`。`fune attr add --references part --reference-roles a,b`）で部品を名指しでき、GUI はその部品を選択肢として出し、部品が無ければ `ref.part`、部品の名前の変更は値を書き換え、名指しされた部品の削除は拒否します（`tank` と同じです）。`fov_axis` も方向の属性への参照なので、その属性の名前の変更に追従します。定義の ID は大文字小文字を無視して一意です（組み込みの定義とも重なりません）。`foo_x` があるときに `Foo_x` を足す・そこへ改名するのは、大文字小文字を区別しないファイルシステムで 2 つのファイルが同じファイルになるので拒みます。曲線の属性（`type = "curve"`）は、引数の次元を `at_dimension` に書きます（`fune attr add --at-dimension Length`）。 |
 | KindDef | 部品の種別 | `defs/kind/<id>.toml` | 親の種別、必須と任意の属性、機器の状態の語彙（off / standby / on …）、ポートのテンプレート、役割。`extends` を書かない種別ファイルは何も継承しません（`component` の属性、たとえば比熱の既定値は付きません）。そのため `fune kind add` は `--extends` を省くと `extends = "component"` を書き、`--extends none` で何も継承しない種別（デモの `wire` のようなもの）を作ります |
 | CatalogItem | 購入品または設計品の定義（ElementDefinition） | 共有カタログ、または `catalog/[<dir>/…]<id>.toml`（§11.1） | 種別、型番、成熟度、タグ（`tags = ["flight_proven", "domestic"]`。製造元でも種別でもない自由な分類で、空なら書きません。`fune catalog set <item> tags a,b` / `unset`。タグは空でなく、前後に空白がなく、`,` を含まず、同じ品の中で重複しません）、属性値、ポートの値、形状、データシートの出典（出典の ID。§7.8） |
 | Group | 系または入れ子のフォルダ | `parts/` の下の、同名のファイルが無いディレクトリ（最上位は通常、系の ID） | なし（系の表示名は組み込みの語彙の項目です。配分は `budget/allocation.toml` にあります） |
-| Part | 製品ツリーでの使用（ElementUsage） | `parts/<…>/<ID>.toml` | 定義（カタログ / 種別）、トレードの候補、員数と冗長、取付先と相対姿勢、上書きの値、ポートが属するネット |
+| Part | 製品ツリーでの使用（ElementUsage） | `parts/<…>/<ID>.toml` | 定義（カタログ / 種別）、トレードの候補、員数と冗長、取付先と相対姿勢、上書きの値、ポートが属するネット 状態ごとの値の 1 状態だけを書いても（`fune set RW_X.power.on "2 W"`）、書いていない状態はそのままです（カタログの値は、どの状態でも同じ 1 つの値のときも残り、状態ごとの出典も残ります）。 |
 | Mode | 衛星の運用モード | `modes/<ID>.toml` | 期間、部品 → {状態、時間の割合、稼働数、予備の状態}、蝕の上書き |
 | Net | 電気的な接続（論理） | `nets/<ID>.toml` | 種類（power / data / rf）、レール電圧、供給元のポート、電流の上限、プロトコル |
 | Harness | ケーブルの区間（物理） | `harness/<ID>.toml` | 両端のポート、運ぶネット、電線、芯数、長さ |
@@ -592,7 +592,7 @@ pub trait Projects: Analysis {
 | `phases` | 見出しのフィールド `label`、`order`（整数）、`start`、`end`、`duration`、`modes`（カンマ区切り）、`configuration`（`[orbit]` と `[law.*]` のテーブルは `fune phase set-field` が書きます） |
 
 サービスはフィールドの宣言された型から型つきの値を読みます（量には単位が要り、列挙はその綴りのどれかでなければならず、個数は 0 以上の整数でなければなりません）。存在しないフィールドは、有効なフィールドの一覧を添えて拒否され、必須のフィールド（`requirements.<ID>.statement`）の削除や、レコードが持てない値の書き込みは、何も書かれる前に拒否されます。
-`maneuvers.<ID>.transfer.flybys` は対象外です（`fune maneuver set` を使います）。ケースの `phase` と `epoch` は `SetCasePhase` と `SetCaseEpoch` を作ります（`fune case set-phase` / `set-epoch` と同じで、時刻を検証します）。レコード全体を書くコマンド（`fune maneuver set`、`fune requirement set`、…）は、今もレコードを置き換え、削除するものを一覧します。`fune maneuver set`（と、同じ Op を送る GUI のフォーム）は、値と単位が変わらない量の出典（`from`）を残します。
+`maneuvers.<ID>.transfer.flybys` は対象外です（`fune maneuver set` を使います）。ケースの `phase` と `epoch` は `SetCasePhase` と `SetCaseEpoch` を作ります（`fune case set-phase` / `set-epoch` と同じで、時刻を検証します。Op 自身も読めない時刻を拒むので、`SetCaseEpoch` を直接送っても、`epoch` への `SetRecordField` でも同じく拒まれます）。レコード全体を書くコマンド（`fune maneuver set`、`fune requirement set`、…）は、今もレコードを置き換え、削除するものを一覧します。`fune maneuver set`（と、同じ Op を送る GUI のフォーム）は、値と単位が変わらない量の出典（`from`）を残します。
 パスがレコードのフィールドとして読まれるのは、セグメントが 3 つ以上で、最初のセグメントがコレクション名で、**かつその ID の部品（またはグループ）が設計にないとき**だけです。既存の部品が優先されるので、`harness.mass`（2 セグメントで、常に部品のパス）や `harness.power.on`（`harness` という名前の部品）は、これまでの意味のままです。そのような部品が無ければ、`harness.<ID>.<field>` はレコードのフィールドです。`cases` も同じ規則に従います。
 
 ### 5.1 解析ケースの条件選択
@@ -1656,7 +1656,7 @@ parts/
 - 1 つの系の部品をグルーピングする（たとえば `aocs` の下に 3 つのリアクションホイールを `RW` として）: `fune part mv RW_X aocs/RW` は、部品を `parts/aocs/RW/` に移し、なければ作ります。移動先は ID のパスで、外側が先です
   （`aocs/RW`、または深いグループには `aocs/RW/pair`）。最初の ID は既に存在しなければならず、新しいグループは系またはほかのグループの下に置き、部品の下には置きません。`fune part add RW_W --kind reaction_wheel --group aocs/RW` はその中に部品を作り、素の ID（`--group RW`）は、今も既存のノードを意味します。
   部品を戻すには `fune part mv RW_X aocs`（最後に出た部品が空のフォルダを削除します）、グループの名前を変えるには `fune part rename-group RW WHEELS` です。Op では同じことが `MovePart { id, to: "RW", under: ["aocs"] }` と `CreatePart { group: "RW", group_under: ["aocs"] }` です。
-  グルーピングは部品の ID、系、解析やバジェットの数値を変えません。変わるのはファイルのパス（`PartRow.dir`、`parent`）と製品ツリーだけです。グループは自分の表示名を持ちません（フォルダの ID が表示されます）。グループと部品の ID は 1 つの名前空間にあるので、グループに部品と同じ名前は付けられません。
+  グルーピングは部品の ID、系、解析やバジェットの数値を変えません。変わるのはファイルのパス（`PartRow.dir`、`parent`）と製品ツリーだけです。グループは自分の表示名を持ちません（フォルダの ID が表示されます）。グループと部品の ID は 1 つの名前空間にあるので、グループに部品と同じ名前は付けられません。別の場所にある同じ名前のディレクトリ（`parts/power/spares/` と `parts/payload/spares/`）は同じグループ ID になるので、読み込みは 2 つ目に `id.duplicate` を出します（その下の部品は、最初のグループの下に表示されます）。
   部品のページにも同じ操作があります。部品のヘッダの「Group…」（同じ親のチェックした部品）と、概観のグループの枠での名前の変更とグループ解除です。
 - `CODEOWNERS` で、ディレクトリごとにレビューの担当者を割り当てられます。
 
@@ -2459,6 +2459,8 @@ pinned_at   = 2026-11-06T10:30:00+09:00
    on.unit        = "W"
    on.from.source = "sys_judgement"
    ```
+
+   状態の名前は、種類が宣言していれば何でも使えます（`x`、`w`、`m`、`at`、`table`、`min`、`max`、`value`、`from` も）。型が `scalar` の属性では、ふつうのスカラー（`{ value, unit, … }`）でない表は状態ごとの値として読むので、ベクトル、クォータニオン、範囲、曲線のキーと取り違えません（単位のない数だけの状態 `value` は、スカラーと区別できるよう `{ value = …, unit = "" }` と書きます）。
 4. 物理量の数値は常に浮動小数で書きます（`0` ではなく `0.0`）。整数はID、個数（`count`、`active`）、回数だけに使います。
 5. 出力は TOML 1.0 の範囲に収めます（§10.3）。
 6. 曲線、特性表、時系列は CSV に置き、列の単位は対になる TOML で宣言します。

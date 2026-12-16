@@ -57,9 +57,11 @@ pub fn split_below(stem_path: &str, base: &str) -> Option<(Vec<String>, String)>
 }
 
 /// 取得した共有カタログの `catalog/`・`sources/` の下の相対パスのうち、キャッシュに置く（読む）もの。
-/// `.toml` で、`.` で始まる名前と空の名前を含まない。**キャッシュに置く条件はここだけ。**
+/// `.toml` で、`.` で始まる名前と空の名前を含まない。Windows でキャッシュの外へ書けるコロン（`C:x.toml`）と
+/// バックスラッシュ（区切り）も含まない。**キャッシュに置く条件はここだけ。**
 pub fn is_cacheable(rel: &str) -> bool {
     rel.ends_with(".toml")
+        && !rel.contains([':', '\\'])
         && rel
             .split('/')
             .all(|seg| !seg.is_empty() && !seg.starts_with('.'))

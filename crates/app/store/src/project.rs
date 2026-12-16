@@ -11,7 +11,7 @@ use fune_model::design::{
 };
 use fune_model::id::Id;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// `start` から上へ fune.toml を探し、見つかったディレクトリを返す。
 pub fn find_root(start: &Path) -> Result<PathBuf, StoreError> {
@@ -22,6 +22,7 @@ pub fn find_root(start: &Path) -> Result<PathBuf, StoreError> {
             .map_err(|e| StoreError::io(start, e))?
             .join(start)
     };
+    let start = resolve_dots(start);
     let mut dir = Some(start.as_path());
     while let Some(d) = dir {
         if d.join(PROJECT_FILE).is_file() {
@@ -32,6 +33,30 @@ pub fn find_root(start: &Path) -> Result<PathBuf, StoreError> {
     Err(StoreError::NotAProject {
         start: start.display().to_string(),
     })
+}
+
+/// `..` を含む開始パスを、OS が指す場所へ直す（字句上の `parent()` は `a/../b` の親を `a/..` → `a` と数えてしまう）。
+/// 実在すれば `canonicalize`、なければ字句上で畳む。`..` が無ければそのまま返す（シンボリックリンクも解かない）。
+fn resolve_dots(path: PathBuf) -> PathBuf {
+    if !path.components().any(|c| c == Component::ParentDir) {
+        return path;
+    }
+    if let Ok(real) = path.canonicalize() {
+        return real;
+    }
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(c);
+                }
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// git のブランチ名（`root` から上の `.git/HEAD` を読む。git でなければ None）。
@@ -226,5 +251,22 @@ mod tests {
             snap.design.load_diagnostics
         );
         assert!(init(dir.path(), "again").is_err());
+    }
+
+    /// `..` を含む開始パスは、OS が指す場所から探す（祖先でないプロジェクトを選ばない）（#696）。
+    #[test]
+    fn find_root_resolves_parent_components() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(base.join("A")).unwrap();
+        std::fs::create_dir_all(base.join("B")).unwrap();
+        std::fs::write(base.join("A/fune.toml"), "").unwrap();
+        // B はプロジェクトでなく、祖先にも無い。A から ../B で指しても A を返さない
+        let err = find_root(&base.join("A/../B")).unwrap_err();
+        assert!(matches!(err, StoreError::NotAProject { .. }), "{err:?}");
+        // 実在しない場所も字句上で畳んで探す
+        assert!(find_root(&base.join("A/../B/none")).is_err());
+        assert_eq!(find_root(&base.join("B/../A")).unwrap(), base.join("A"));
+        assert_eq!(find_root(&base.join("A/sub/..")).unwrap(), base.join("A"));
     }
 }

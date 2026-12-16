@@ -140,6 +140,8 @@ pub(super) fn set_mount_load(
             "Part `{id}` has no mount. Set launcher interface allowables on the launch catalog item"
         )));
     }
+    // 空の荷重は「荷重なし」と同じ（空の `[mount.load]` を書かない）
+    let load = load.filter(|l| **l != fune_model::design::MountLoad::default());
     Ok(wpart::set_mount_load(edits, &file, load)?)
 }
 
@@ -282,7 +284,7 @@ pub(super) fn set_value(
     let part = found(design.parts.get(part_id), Record::Part, part_id)?;
     let target = AttrTarget {
         file: &file,
-        current: part.attr.get(attr).map(|a| &a.value),
+        current: part.attr.get(attr),
         states: design.part_states(part),
         owner: part_id,
     };

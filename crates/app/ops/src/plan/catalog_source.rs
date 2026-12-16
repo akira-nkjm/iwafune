@@ -78,11 +78,19 @@ pub(super) fn remove(edits: &mut Edits, design: &Design, name: &str) -> Result<(
         name,
     )?;
     if let Some(dir) = source.local_dir() {
-        let items = design
+        // 読めなかった（設計に載らない）品のファイルも数える（外すと `layout.unknown_file` になるため）
+        let prefix = format!("{}/", dir.trim_end_matches('/'));
+        let loaded = design
             .catalog
             .keys()
             .filter(|r| CatalogRef::split(r).is_some_and(|(s, _)| s == name))
             .count();
+        let files = edits
+            .files()
+            .paths()
+            .filter(|p| p.starts_with(&prefix) && p.ends_with(".toml"))
+            .count();
+        let items = loaded.max(files);
         if items > 0 {
             return Err(OpError::invalid(format!(
                 "Catalog `{name}` (path = \"{dir}\") still holds {items} item(s), so it cannot be removed. \

@@ -234,14 +234,15 @@ fn mode_timing_is_written_and_cleared() {
     );
     assert!(
         text.contains(
-            r#"start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }"#
-        ) || text.contains("eclipse_exit"),
+            r#"start        = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }"#
+        ),
         "{text}"
     );
     assert_clean(&p);
     let m = &p.design.modes["DOWNLINK"];
     assert_eq!(m.when, Some(ModeWhen::Sunlit));
     assert_eq!(m.start.as_ref().unwrap().from, StartFrom::EclipseExit);
+    assert_eq!(m.start.as_ref().unwrap().offset, Some(min(5.0)));
     // `any` は書かない（指定なしと同じ）。両方 None なら消える
     let any = Op::SetModeTiming {
         mode: "DOWNLINK".into(),

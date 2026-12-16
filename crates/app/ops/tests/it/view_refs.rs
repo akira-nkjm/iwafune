@@ -304,6 +304,17 @@ fn a_view_that_does_not_mention_the_target_is_not_rewritten() {
 fn the_index_lists_view_nodes_and_lines() {
     use fune_model::design::{RefSite, Referent};
     let dir = project();
+    // グループのノードも置く（置かないと、グループの索引が空でも下の比べ方が通ってしまう）
+    apply(
+        dir.path(),
+        &[Op::SetViewLayout {
+            view: "electrical".into(),
+            nodes: vec![node("aocs", 110)],
+            remove: vec![],
+        }],
+        &ApplyOptions::default(),
+    )
+    .unwrap();
     let d = load(dir.path()).unwrap().design;
     let view = |s: &RefSite| match s {
         RefSite::ViewNode { .. } => Some("node".to_owned()),
@@ -324,5 +335,6 @@ fn the_index_lists_view_nodes_and_lines() {
             "P5V:PCDU.OUT2>XTRA.PWR"
         ]
     );
-    assert!(of(Referent::Group("aocs")).iter().all(|s| s == "node"));
+    // グループのノードを置いてあるので、索引はそのノードだけを返す
+    assert_eq!(of(Referent::Group("aocs")), ["node"]);
 }

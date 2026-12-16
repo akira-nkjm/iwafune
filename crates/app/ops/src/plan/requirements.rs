@@ -1,6 +1,6 @@
 //! 要求の Op の解釈（ID の検査 → store の書き込み）。参照（出典・ケース・解析）の実在は適用後の `check` が見る。
 
-use super::ids::{Record, absent, writable_id};
+use super::ids::{Record, absent, file_absent, writable_id};
 use super::records::remove;
 use crate::error::OpError;
 use fune_model::Design;
@@ -16,6 +16,12 @@ pub(super) fn create(
     requirement: &Requirement,
 ) -> Result<(), OpError> {
     absent(design, Record::Requirement, requirement.id.as_str())?;
+    file_absent(
+        edits,
+        Record::Requirement,
+        requirement.id.as_str(),
+        &layout::requirement_file(requirement.id.as_str()),
+    )?;
     set(edits, design, requirement)
 }
 

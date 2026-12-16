@@ -270,3 +270,62 @@ fn shared_catalog_items_are_read_only() {
         }
     }
 }
+
+/// 出典なしの上書きを持つ部品から品を作っても、元のカタログの出典で根拠が水増しされない（各属性の根拠が部品と同じ）。
+#[test]
+fn create_from_a_part_keeps_the_evidence_of_each_value() {
+    let snap = snapshot();
+    let set_mass = Op::SetValue {
+        part: "RW_X".into(),
+        attr: "mass".into(),
+        state: None,
+        value: Value::Scalar(Scalar::new(0.2, "kg")),
+        from: None,
+    };
+    let create = Op::CreateCatalogItem {
+        id: "rw_copy".into(),
+        kind: "reaction_wheel".into(),
+        label: None,
+        label_en: None,
+        maturity: None,
+        copy_from_part: Some("RW_X".into()),
+        dir: None,
+    };
+    let p = plan(&snap, &[set_mass, create]).unwrap();
+    let resolved = fune_model::resolve(&p.design);
+    let item = &p.design.catalog["local/rw_copy"];
+    let of_item = fune_model::resolve::resolve_catalog_item(&p.design, item);
+    let part = &resolved.parts["RW_X"];
+    assert_eq!(
+        part.attr["mass"].evidence,
+        fune_model::resolve::Evidence::Unsourced
+    );
+    for (attr, value) in &of_item {
+        assert_eq!(value.evidence, part.attr[attr].evidence, "{attr}");
+    }
+}
+
+/// 元から error のある品を、カタログ名を省いた形の Op で改名しても、完全修飾の改名と同じく通る
+/// （適用前の error の ID を、編集が使う正規の形に替えてから比べる）。
+#[test]
+fn renaming_a_broken_item_with_a_short_name_is_not_rejected() {
+    let snap = snapshot();
+    let mut files = snap.files.clone();
+    let text = files.get("catalog/rw_10mNms.toml").unwrap().to_string();
+    assert!(text.contains("kind"));
+    files.insert(
+        "catalog/rw_10mNms.toml",
+        text.replacen("reaction_wheel", "ghost_kind", 1),
+    );
+    let snap = Snapshot {
+        root: snap.root.clone(),
+        design: design_of(&files),
+        files,
+    };
+    let rename = |from: &str, to: &str| Op::RenameCatalogItem {
+        from: from.into(),
+        to: to.into(),
+    };
+    plan(&snap, &[rename("local/rw_10mNms", "local/rw_renamed")]).unwrap();
+    plan(&snap, &[rename("rw_10mNms", "rw_renamed")]).unwrap();
+}

@@ -42,9 +42,13 @@ pub(super) fn phase_op(op: &Op) -> Option<Vec<String>> {
 }
 
 /// 見出しの欄の `phase add|set` と、軌道・姿勢則の葉ごとの `phase set-field`（フェーズの `set` は軌道と姿勢則を今のまま残すので、
-/// 葉を足して書く）。
+/// 葉を足して書く。`set` が軌道を置き換えるときは先に `unset-orbit`）。姿勢則は `law` の欄を先に書く。
 fn with_fields(verb: &str, p: &Phase) -> Vec<String> {
     let mut lines = vec![phase_cmd(verb, p)];
+    // `set` が軌道を置き換えるとき、古い軌道の値が葉の書き込みの後に残らないよう先に消す（`unset-orbit` は軌道が無くても通る）
+    if verb == "set" && p.orbit.is_some() {
+        lines.push(Cmd::new(&["fune", "phase", "unset-orbit", p.id.as_str()]).done());
+    }
     let leaves = |root: &str, json: serde_json::Value| {
         let root = SettingPath::conditions(&[root]);
         entries_under(&root, &json)
@@ -54,7 +58,10 @@ fn with_fields(verb: &str, p: &Phase) -> Vec<String> {
     };
     let orbit = serde_json::to_value(&p.orbit).unwrap_or_default();
     let law = serde_json::to_value(&p.law).unwrap_or_default();
-    let all = leaves("orbit", orbit).into_iter().chain(leaves("law", law));
+    // 姿勢則の `law` は、`axis` などより先に書く（`law` の無いモードへほかの欄は書けない）
+    let mut law = leaves("law", law);
+    law.sort_by_key(|(path, _)| !path.ends_with(".law"));
+    let all = leaves("orbit", orbit).into_iter().chain(law);
     for (path, value) in all {
         lines.push(
             Cmd::new(&["fune", "phase", "set-field", p.id.as_str(), &path])

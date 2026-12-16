@@ -60,6 +60,7 @@ fn attr_def(t: &AttrAddText) -> Result<AttributeDef> {
         "budget": given(&t.budget),
         "unit_vector": t.unit_vector,
         "fov_axis": given(&t.fov_axis),
+        "at_dimension": given(&t.at_dimension),
         "references": given(&t.references),
         "reference_roles": words(&t.reference_roles),
         "section": given(&t.section),

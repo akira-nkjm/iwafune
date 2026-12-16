@@ -232,14 +232,20 @@ pub fn strings<'a>(items: impl IntoIterator<Item = &'a str>) -> Item {
 }
 
 /// 表のキーの名前を変える（行の装飾と `=` の位置を保つ）。変えたら true。
-pub fn rename_key(table: &mut Table, from: &str, to: &str) -> bool {
+/// 変更先の名前のキーが既にあれば、上書きせず誤りにする（`from` が無ければ、あっても何もしない）。
+pub fn rename_key(table: &mut Table, from: &str, to: &str) -> Result<bool, String> {
+    if from != to && table.contains_key(from) && table.contains_key(to) {
+        return Err(format!(
+            "cannot rename `{from}` to `{to}`: `{to}` already exists in the same table"
+        ));
+    }
     let sorted = {
         let keys: Vec<&str> = table.iter().map(|(k, _)| k).collect();
         keys.windows(2).all(|w| w[0] <= w[1])
     };
     let aligned = aligned_width(table).is_some();
     let Some((old, item)) = table.remove_entry(from) else {
-        return false;
+        return Ok(false);
     };
     let mut key = Key::new(to);
     let mut decor = old.leaf_decor().clone();
@@ -260,7 +266,27 @@ pub fn rename_key(table: &mut Table, from: &str, to: &str) -> bool {
     if aligned {
         crate::profile::align_rows(table);
     }
-    true
+    Ok(true)
+}
+
+/// インライン表のキーの名前を変える（手で書かれたインライン表の行用。値と装飾はそのまま、行き先が既にあれば誤り）。
+pub fn rename_inline_key(
+    table: &mut toml_edit::InlineTable,
+    from: &str,
+    to: &str,
+) -> Result<bool, String> {
+    if from != to && table.contains_key(from) && table.contains_key(to) {
+        return Err(format!(
+            "cannot rename `{from}` to `{to}`: `{to}` already exists in the same table"
+        ));
+    }
+    let Some((old, value)) = table.remove_entry(from) else {
+        return Ok(false);
+    };
+    let mut key = Key::new(to);
+    *key.leaf_decor_mut() = old.leaf_decor().clone();
+    table.insert_formatted(&key, value);
+    Ok(true)
 }
 
 /// 文字列の配列の要素を置き換える（装飾を保つ）。

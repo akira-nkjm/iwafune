@@ -128,6 +128,7 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
             removed.extend(removed::between(&before, edits.files(), only_views));
         }
         design = design_of(edits.files());
+        remount::follow(&mut remounts, op);
     }
     let before = check(&snapshot.design);
     let after = check(&design);

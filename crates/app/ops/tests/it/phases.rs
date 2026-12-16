@@ -484,3 +484,65 @@ fn a_law_override_is_created_by_its_kind_and_removed_whole() {
     let again = plan(&snap, &[ops[0].clone(), unset]);
     assert!(matches!(again, Err(OpError::NotFound { .. })), "{again:?}");
 }
+
+/// 読めない時刻は、専用の Op でも `SetRecordField` でも書けない（`fune case set-epoch` と同じ読み方）。
+#[test]
+fn an_unreadable_case_epoch_is_refused_by_both_ops() {
+    use fune_model::design::{RecordKind, RecordValue};
+    let snap = snapshot();
+    let dedicated = Op::SetCaseEpoch {
+        case: "hot_imaging".into(),
+        epoch: Some("next tuesday".into()),
+    };
+    let generic = Op::SetRecordField {
+        record: RecordKind::Case,
+        id: "hot_imaging".into(),
+        field: "epoch".into(),
+        value: Some(RecordValue::Text("tomorrow".into())),
+    };
+    for op in [dedicated, generic] {
+        let result = plan(&snap, &[op]);
+        assert!(
+            matches!(result, Err(OpError::Invalid { .. })),
+            "{:?}",
+            result.map(|p| p.changes)
+        );
+    }
+    let ok = Op::SetRecordField {
+        record: RecordKind::Case,
+        id: "hot_imaging".into(),
+        field: "epoch".into(),
+        value: Some(RecordValue::Text("2031-05-02T00:00:00Z".into())),
+    };
+    plan(&snap, &[ok]).unwrap();
+}
+
+/// 「CLI としてコピー」は、姿勢則の `law` を `axis` などより先に出す（`axis` を先に書くと、まだ `law` が無いので貼るとき失敗する）。
+/// `SetPhase` が軌道を置き換えるときは、古い軌道の値を残さないよう先に消す。
+#[test]
+fn phase_commands_write_the_law_before_its_axis_and_clear_the_old_orbit() {
+    let mut p = phase("T1");
+    p.law = serde_json::from_value(serde_json::json!({
+        "NOMINAL": {"law": "body_pointing", "target": "sun", "axis": {"x": 0.0, "y": 0.0, "z": 1.0}}
+    }))
+    .unwrap();
+    p.orbit = serde_json::from_value(serde_json::json!({
+        "altitude": {"value": 400.0, "unit": "km"}
+    }))
+    .ok();
+    assert!(p.orbit.is_some());
+    let lines = to_cli(&Op::CreatePhase { phase: p.clone() });
+    let position = |needle: &str| {
+        lines
+            .iter()
+            .position(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("{needle} in {lines:?}"))
+    };
+    assert!(position("law.NOMINAL.law") < position("law.NOMINAL.axis"));
+    assert!(position("law.NOMINAL.law") < position("law.NOMINAL.target"));
+    let lines = to_cli(&Op::SetPhase { phase: p });
+    assert!(
+        lines[1].starts_with("fune phase unset-orbit T1"),
+        "{lines:?}"
+    );
+}
