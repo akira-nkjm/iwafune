@@ -293,3 +293,49 @@ fn moon_orbiter_closure_uses_the_earth_distance() {
     let never = run(20.0);
     assert_eq!(never.link_closure, DataThroughputLinkClosure::NeverCloses);
 }
+
+#[test]
+fn invalid_station_link_ids_are_rejected() {
+    let link = DataThroughputStationLink {
+        station: "TKY".to_owned(),
+        link: DataThroughputLink {
+            rf: uhf(),
+            required_eb_n0_db: Decibel::new(40.0),
+        },
+    };
+    for station in ["UNKNOWN", "TKY"] {
+        let mut i = input();
+        i.station_links = vec![
+            link.clone(),
+            DataThroughputStationLink {
+                station: station.to_owned(),
+                ..link.clone()
+            },
+        ];
+        assert!(
+            matches!(DataThroughput::run(&i), Err(AnalysisError::InvalidInput(message)) if message.contains(station))
+        );
+    }
+}
+
+#[test]
+fn a_station_without_rf_data_prevents_a_definite_link_violation() {
+    let mut i = input();
+    i.stations.push(second_station());
+    i.station_links.push(DataThroughputStationLink {
+        station: "TKY".to_owned(),
+        link: DataThroughputLink {
+            rf: uhf(),
+            required_eb_n0_db: Decibel::new(40.0),
+        },
+    });
+    let out = DataThroughput::run(&i).unwrap();
+    assert_eq!(out.link_closure, DataThroughputLinkClosure::NotEvaluated);
+    assert!(out.passes.iter().any(|p| p.station == "SVB"));
+    assert!(out.checks.iter().all(|c| c.key != "link_closes"));
+    assert!(
+        out.checks
+            .iter()
+            .any(|c| c.key == "link_closes:TKY" && c.verdict == Verdict::Warning)
+    );
+}

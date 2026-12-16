@@ -113,8 +113,12 @@ test("expanded spectra stay inside the parent table and dose columns use API ord
 
   for (const [id, example] of Object.entries(examples)) {
     await page.route(`**/api/v1/analyses/${id}`, async (route) => {
-      const response = await page.request.post(route.request().url(), {
+      // page.request はブラウザーと違い Origin を付けず、Cookie だけの要求はサーバーの Origin 検査で 403 になる。
+      // ブラウザーが送った Origin を同じように付ける。
+      const url = route.request().url();
+      const response = await page.request.post(url, {
         data: route.request().postDataJSON(),
+        headers: { origin: new URL(url).origin },
         timeout: 90_000,
       });
       const result: AnalysisRunResult = await response.json();

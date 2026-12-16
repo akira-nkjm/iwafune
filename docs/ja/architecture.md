@@ -257,12 +257,15 @@ warning で失敗することはありません。「結果が失敗している
 - 既定では `127.0.0.1:3000` で待ち受けて `http://localhost:3000/?token=…` を開きます。そのポートが使用中で `--port` がなければ、次に空いているポートを使います。`--port`、`--host`、`--no-open` で変えられます。
 - 起動ごとに OS の乱数からトークンを作ります。固定するには `FUNE_GUI_TOKEN` を設定します。`--no-token` は認証を無効にし、端末に警告を表示します。
 - `/api/v1` では、有効な `Authorization: Bearer <token>` ヘッダーかセッション Cookie が必要です。資格情報が無効または無い場合は 401 を返します。トークンは定時間で比較します。
-- SPA は URL のトークンを `POST /api/v1/session` の Bearer ヘッダーで送り、Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`。HTTP で使うため `Secure` は付きません）を受け取り、アドレスバーからトークンを消します。トークンなしで開いた SPA は `GET /api/v1/session` でセッションを確認し、401 のときは端末に表示された URL を開くよう案内します。
+- SPA は URL のトークンを `POST /api/v1/session` の Bearer ヘッダーで送り、サーバー起動時に独立した乱数で作った資格情報を入れた Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`。HTTP で使うため `Secure` は付きません）を受け取り、アドレスバーからトークンを消します。トークンなしで開いた SPA は `GET /api/v1/session` でセッションを確認し、401 のときは端末に表示された URL を開くよう案内します。
+  ブラウザーはホストとパスに基づいて Cookie を送ります。同じホストの別ポートにもセッション Cookie が送られることがあるため、この値も機密として扱います。
 - API は `/api/v1` の下にあります。ハンドラは引数を読み、service を呼び、結果を JSON にするだけです。ファイル I/O と解析は `spawn_blocking` で別のスレッドに移します。
 - Host の許可リスト: API は設計ファイルを書けるので、Host ヘッダーが許可リストにないリクエストは 403（`host_not_allowed`）で拒否します（DNS リバインディングへの防御）。
   許可するのは、`localhost`、`127.0.0.1`、`[::1]`（任意のポート）、`--host` で与えた IP（`0.0.0.0` を除く）、`--allow-host` で足した名前です。
   Host ヘッダーのないリクエスト（ブラウザ以外のクライアント）は通します。
-- CORS: オリジンが localhost のリクエストだけを許します（GET、POST、`Content-Type`）。開発用の Vite（別のポート）から呼べるようにするためです。
+- GET と HEAD 以外では、許可されたリクエストの Host を用いて、ポートを含むサーバーの HTTP オリジンと `Origin` を照合します。`Origin` がなく `Sec-Fetch-Site` がある場合は `same-origin` を求めます。一致しない場合は 403（`origin_not_allowed`）を返します。`Authorization` ヘッダーのあるリクエストはこの検査を省きます。ブラウザーは別オリジンからこのヘッダーを付けられず（CORS の preflight で拒まれます）、無効な Bearer は 401 で拒まれるからです。`Origin` も `Sec-Fetch-Site` もなく Cookie だけに頼るリクエストは 403 になります。Bearer 認証を使うか、`--no-token` で資格情報なしで送ってください。
+- CORS は localhost のオリジンに対して GET、POST、`Content-Type` を許可します。POST にはオリジン検証も適用します。開発用の Vite は自身のオリジンから API へのリクエストを中継し、`Host` ヘッダーを書き換えません（`changeOrigin: false`）。そのため `Host` と `Origin` は一致したままです。
+- HTTP 経由のデータ取得は、データセット ID をまたいで作業ディレクトリを共有するため、サーバープロセス内で直列に実行します。
 - SPA の同梱: `web/dist` を rust-embed でバイナリに埋め込みます。クライアント側のパス（`/design/components/RW_X` など）には `index.html` を返し、
   `assets/` の下のファイルは長くキャッシュさせます。`web/dist` なしでビルドした場合は、GUI のビルド手順を説明するページを返します。
 - サーバーは設計を記憶せず、リクエストのたびにディレクトリから読み直します（数十ファイルで数 ms）。CLI で書き換えても、次のリクエストから GUI に反映されます。

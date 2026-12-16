@@ -15,7 +15,7 @@ pub fn is_sunlit(s: &TimelineSample) -> bool {
 }
 
 /// 完全な周回ごとのサンプルの添字の範囲（半開区間）。k 周目は t0 + k·T ≤ t < t0 + (k+1)·T のサンプル。
-/// 回り切っていない最後の周回は含めない（境界の判定には 1e-6·T の許容を持たせる）。
+/// 回り切っていない最後の周回は含めない（解析の終端に限り、丸めに 1e-6·T の許容を持たせる）。
 /// `range.end` は次の周回の先頭の添字で、最後の周回では最後のサンプルの添字になることがある。
 /// 周回平均・周回ごとの積算に使う。**周回の切り出しはここだけ。**
 ///
@@ -32,7 +32,8 @@ pub fn orbit_ranges(t: &[f64], cycle: Cycle) -> Vec<Range<usize>> {
     let mut start = 0;
     let mut k = 1.0;
     for (i, &ti) in t.iter().enumerate() {
-        if ti - t0 >= k * period_s - tol {
+        let boundary = t0 + k * period_s;
+        if ti >= boundary || (i + 1 == t.len() && ti >= boundary - tol) {
             out.push(start..i);
             start = i;
             k += 1.0;
