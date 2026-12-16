@@ -4,7 +4,9 @@
 
 use crate::common;
 
-use common::{assert_same_files, demo_copy, fune, post_json, post_json_response, run_cli};
+use common::{
+    assert_same_files, demo_copy, fune, post_json, post_json_response, run_cli, snapshot_files,
+};
 use serde_json::json;
 
 /// (パス, 値。None なら unset)。順に当てる。
@@ -110,6 +112,7 @@ fn record_field_edits_match_cli_and_http() {
 fn bad_record_field_edits_are_refused_by_both() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (_t, root) = demo_copy();
+    let before = snapshot_files(&root);
     for (path, value) in [
         ("maneuvers.RAISE.colour", "red"),
         ("maneuvers.RAISE.method", "teleport"),
@@ -161,8 +164,7 @@ fn bad_record_field_edits_are_refused_by_both() {
         err.contains("label, from, to, nets, wire, cores, length"),
         "{err}"
     );
-    // 何も書かれていない
-    assert_same_files(&root, &root, "refused edits");
+    assert_eq!(snapshot_files(&root), before, "refused edits");
 }
 
 /// 集まりの名前と同じ ID の部品があれば部品が優先: `harness.mass`（2 区切り）は常に部品のパス、`harness.<X>.<Y>` は

@@ -283,3 +283,16 @@ fn an_oblique_axis_starts_at_the_first_face_it_crosses() {
         0.15_f64.hypot(1.55 - 4.0 / 3.0),
     );
 }
+
+/// 担い手がすべて飛ばされて 1 つも判定できなかったときは、`ok` ではなく警告（「問題なし」と読ませない）。
+/// 担い手が無い（判定する対象がもともと無い）ときは `ok` のまま。
+#[test]
+fn nothing_judged_because_every_carrier_was_skipped_is_a_warning() {
+    let mut no_half = carrier("A", ConeKind::FieldOfView);
+    no_half.half_angle = None;
+    let out = run(&input(vec![cube("X", [3.0, 0.0, 0.0], 1.0)], vec![no_half]));
+    assert_eq!(out.cones_judged, 0);
+    assert_eq!(out.checks[0].verdict, Verdict::Warning);
+    let none = run(&input(vec![cube("X", [3.0, 0.0, 0.0], 1.0)], vec![]));
+    assert_eq!(none.checks[0].verdict, Verdict::Ok);
+}

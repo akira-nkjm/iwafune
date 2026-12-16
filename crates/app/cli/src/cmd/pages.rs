@@ -7,7 +7,7 @@ use crate::args::ModeViewOpts;
 use crate::output::{C, Out};
 use fune_service::dto::{
     AnalysisRunStatus, ModeSummaryField, ModeSummaryLabel, ModeSummaryScope, ModeValuesView,
-    PowerBudgetView, QuantityView, SystemModeView, SystemModesRequest, SystemModesView, Verdict,
+    PowerBudgetView, QuantityView, SystemModeView, SystemModesRequest, SystemModesView,
 };
 use fune_service::{Workspace, system_modes};
 
@@ -125,9 +125,9 @@ fn print_aocs(view: &SystemModesView, out: &Out) {
     }
     let mut t = out.table(&["Mode", "Attitude law", "RW", "Unloading", "Sensor FOV"]);
     let state = |s: &fune_service::dto::AocsAnalysisState| match s.status {
-        AnalysisRunStatus::Ok => C::Verdict(
-            "ok".to_owned(),
-            s.verdict.is_none_or(|v| v != Verdict::Violation),
+        AnalysisRunStatus::Ok => s.verdict.map_or_else(
+            || C::Verdict("ok".to_owned(), true),
+            |v| super::common::verdict_styled(v, super::common::verdict_word(v).to_owned()),
         ),
         AnalysisRunStatus::MissingInputs => C::Verdict("missing inputs".to_owned(), false),
         AnalysisRunStatus::Failed => C::Verdict("failed".to_owned(), false),

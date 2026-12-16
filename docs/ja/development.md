@@ -61,7 +61,7 @@ FUNE_GUI_TOKEN=local-dev-token cargo run -p fune-cli -- -C fixtures/demo-6u gui 
 pnpm -C web dev
 ```
 
-`http://localhost:5173/?token=local-dev-token` を開きます。Vite は `/api` を `fune gui` に中継します。API のポートを変えるときは、Vite の起動時に `FUNE_API` に API の URL を設定します。固定トークンには英数字と `-_.~` を使えます。HTTP クライアントは `Authorization: Bearer local-dev-token` を送ります。
+`http://localhost:5173/?token=local-dev-token` を開きます。Vite は `/api` を `Host` ヘッダーを書き換えずに `fune gui` へ中継します（`changeOrigin: false`）。サーバーは `Origin` と `Host` を照合するので、Host が書き換わると 403 になります。API のポートを変えるときは、Vite の起動時に `FUNE_API` に API の URL を設定します。固定トークンには英数字と `-_.~` を使えます。HTTP クライアントは `Authorization: Bearer local-dev-token` を送ります。
 
 ## GUI のエンドツーエンドテスト
 

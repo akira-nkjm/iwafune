@@ -1,4 +1,4 @@
-/// Small normalized rational number for dimension exponents.
+/// 次元の指数に使う、分母が正の既約分数。
 ///
 /// 構築・演算 API は 2 系統ある。混同しないこと:
 /// - [`Rational::new`] — `const fn`。**コンパイル時定数専用**（本 crate 内の単位定義テーブル
@@ -13,7 +13,9 @@ pub struct Rational {
 }
 
 impl Rational {
+    /// 分数のゼロ。
     pub const ZERO: Rational = Rational { num: 0, den: 1 };
+    /// 分数の 1。
     pub const ONE: Rational = Rational { num: 1, den: 1 };
 
     /// `num/den` を既約分数として構築する。
@@ -73,18 +75,22 @@ impl Rational {
         normalize_i16(num as i16, den as i16)
     }
 
+    /// 整数を分母 1 の分数にする。
     pub const fn from_int(n: i8) -> Rational {
         Rational { num: n, den: 1 }
     }
 
+    /// 既約分数の分子を返す。
     pub const fn numerator(self) -> i8 {
         self.num
     }
 
+    /// 既約分数の正の分母を返す。
     pub const fn denominator(self) -> i8 {
         self.den
     }
 
+    /// 和を既約分数で返す。表現範囲を超える場合は `None`。
     pub fn checked_add(self, rhs: Rational) -> Option<Rational> {
         let num = (self.num as i16)
             .checked_mul(rhs.den as i16)?
@@ -93,6 +99,7 @@ impl Rational {
         normalize_i16(num, den)
     }
 
+    /// 差を既約分数で返す。表現範囲を超える場合は `None`。
     pub fn checked_sub(self, rhs: Rational) -> Option<Rational> {
         let num = (self.num as i16)
             .checked_mul(rhs.den as i16)?
@@ -101,6 +108,7 @@ impl Rational {
         normalize_i16(num, den)
     }
 
+    /// 積を既約分数で返す。表現範囲を超える場合は `None`。
     pub fn checked_mul(self, rhs: Rational) -> Option<Rational> {
         let num = (self.num as i16).checked_mul(rhs.num as i16)?;
         let den = (self.den as i16).checked_mul(rhs.den as i16)?;

@@ -19,6 +19,9 @@ pub fn run(
     let host: IpAddr = host
         .parse()
         .map_err(|_| anyhow::anyhow!("--host is not a valid IP address: {host}"))?;
+    if !host.is_loopback() {
+        out.warn("Non-loopback GUI connections use unencrypted HTTP. Network clients send any GUI token in cleartext.");
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -63,10 +66,13 @@ pub fn run(
     })
 }
 
-/// ブラウザで開く URL。ループバックと 0.0.0.0 で待ち受けているときは `localhost` の名前で開く
+/// ブラウザで開く URL。127.0.0.1・::1 と全インターフェース で待ち受けているときは `localhost` の名前で開く
 /// （Host の許可リストに入っている）。ほかのアドレスはそのアドレスで開く。
 fn browser_url(host: IpAddr, addr: SocketAddr) -> String {
-    if host.is_loopback() || host.is_unspecified() {
+    if host == std::net::Ipv4Addr::LOCALHOST
+        || host == std::net::Ipv6Addr::LOCALHOST
+        || host.is_unspecified()
+    {
         format!("http://localhost:{}/", addr.port())
     } else {
         format!("http://{addr}/")
@@ -126,6 +132,12 @@ mod tests {
             let url = browser_url(host, SocketAddr::new(host, 3000));
             assert_eq!(url, "http://localhost:3000/", "{host}");
         }
+    }
+
+    #[test]
+    fn nonstandard_loopback_opens_as_that_address() {
+        let addr: SocketAddr = "127.0.0.2:3000".parse().unwrap();
+        assert_eq!(browser_url(addr.ip(), addr), "http://127.0.0.2:3000/");
     }
 
     #[test]

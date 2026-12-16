@@ -65,7 +65,12 @@ fn show_check(c: &UpdateCheck, out: &Out) {
         println!("Update available: fune {} -> {}", c.current, c.latest);
     }
     println!("  {}", out.dim(format!("Asset: {}", c.url)));
-    println!("  {}", out.dim("Run: fune self-update"));
+    let command = if c.explicit {
+        format!("fune self-update --version {}", c.latest)
+    } else {
+        "fune self-update".to_owned()
+    };
+    println!("  {}", out.dim(format!("Run: {command}")));
 }
 
 /// 置き換える対象が無いときの表示。

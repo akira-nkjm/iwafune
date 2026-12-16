@@ -3,7 +3,9 @@
 use core::marker::PhantomData;
 use core::ops::{Add, Div, Mul, Sub};
 
-use typenum::{Diff, Gcf, Integer, Prod, Quot, Sum};
+use typenum::{
+    Bit, Diff, Gcf, Integer, IsGreaterOrEqual, IsLessOrEqual, N128, P1, P127, Prod, Quot, Sum,
+};
 
 use super::{Rational, RuntimeDimension};
 
@@ -17,13 +19,19 @@ pub struct Rat<N, D>(PhantomData<(N, D)>);
 
 impl<N, D> Exponent for Rat<N, D>
 where
-    N: Integer,
-    D: Integer,
+    N: Integer + IsGreaterOrEqual<N128> + IsLessOrEqual<P127>,
+    D: Integer + IsGreaterOrEqual<P1> + IsLessOrEqual<P127>,
 {
     const VALUE: Rational = {
-        assert!(N::I16 >= i8::MIN as i16 && N::I16 <= i8::MAX as i16);
-        assert!(D::I16 > 0 && D::I16 <= i8::MAX as i16);
-        Rational::new(N::I16 as i8, D::I16 as i8)
+        assert!(
+            <N as IsGreaterOrEqual<N128>>::Output::BOOL && <N as IsLessOrEqual<P127>>::Output::BOOL,
+            "dimension exponent numerator out of i8 range"
+        );
+        assert!(
+            <D as IsGreaterOrEqual<P1>>::Output::BOOL && <D as IsLessOrEqual<P127>>::Output::BOOL,
+            "dimension exponent denominator out of positive i8 range"
+        );
+        Rational::new(N::I8, D::I8)
     };
 }
 

@@ -1,9 +1,7 @@
 //! 対数単位（`dB` / `dBi` / `dBm` / `dBW` / `mag`）の補助。
 //!
-//! 単位そのものは [`crate::named_unit`] が持つ（真実源は 1 つ）。ここに置くのは、回線計算で
-//! 「dBm + dB = dBm」をしたい場面のための**線形値での**補助だけ。対数の値を `+` で足す
-//! 操作は単位カーネルの算術には入れないので、境界で SI の線形値に直してから
-//! 利得を掛ける。
+//! 単位の定義は [`crate::named_unit`] が持ち、表示値と線形値の換算はここで行う。
+//! 利得の適用も境界で行い、対数単位は単位カーネルの算術に入れない。
 //!
 //! 対数単位は実行時の [`crate::Unit`] にだけ存在し、型レベルの [`crate::typed`] には無い。
 //!
@@ -11,13 +9,39 @@
 //! 等級が 1 大きいと約 2.512 倍暗い。どの明るさを 0 等とするか（零点）は単位ではなく
 //! 呼び出し側の文脈が持つ。
 
+pub(crate) const DB_FACTOR: f64 = 10.0;
+pub(crate) const MAG_FACTOR: f64 = -2.5;
+
+/// 表示値を基準値と係数から線形値に直す。
+pub(crate) fn log_to_linear(value: f64, reference: f64, factor: f64) -> f64 {
+    let exponent = value / factor;
+    let ratio = libm::exp10(exponent);
+    if ratio.is_normal() || reference == 1.0 || reference == 0.0 || !reference.is_finite() {
+        reference * ratio
+    } else {
+        // 比だけでは表現範囲を外れても、基準値を掛けた結果は表現できる場合がある。
+        libm::exp10(exponent + libm::log10(reference))
+    }
+}
+
+/// 線形値を基準値と係数から対数の表示値に直す。
+pub(crate) fn linear_to_log(value: f64, reference: f64, factor: f64) -> f64 {
+    let ratio = value / reference;
+    let log = if ratio.is_normal() || reference == 1.0 {
+        libm::log10(ratio)
+    } else {
+        libm::log10(value) - libm::log10(reference)
+    };
+    factor * log
+}
+
 /// SI の線形値（電力など）に dB の利得を掛ける: `value_si × 10^(gain_db / 10)`。
 ///
 /// 電力比（`10 log10`）の利得を前提にする。`10 dBm` の信号に `3 dB` の利得を掛ける場合は
 /// `apply_db_gain(dbm.to_si(10.0), 3.0)` で W が得られ、`dbm.convert` 等で表示単位に戻す。
 #[must_use]
 pub fn apply_db_gain(value_si: f64, gain_db: f64) -> f64 {
-    value_si * db_to_ratio(gain_db)
+    log_to_linear(gain_db, value_si.abs(), DB_FACTOR).copysign(value_si)
 }
 
 /// 電力比を dB に直す: `10 log10(ratio)`。**dB ⇄ 比の換算はここ（と [`db_to_ratio`]）だけ。**
@@ -26,13 +50,13 @@ pub fn apply_db_gain(value_si: f64, gain_db: f64) -> f64 {
 /// `named_unit("one")` から `named_unit("dB")` への [`crate::Unit::convert`] を使う。
 #[must_use]
 pub fn ratio_to_db(ratio: f64) -> f64 {
-    10.0 * libm::log10(ratio)
+    linear_to_log(ratio, 1.0, DB_FACTOR)
 }
 
-/// dB を電力比に直す: `10^(db / 10)`。[`apply_db_gain`] は `value × db_to_ratio(gain)`。
+/// dB を電力比に直す: `10^(db / 10)`。[`apply_db_gain`] は比と基準値から利得適用後の線形値を求める。
 #[must_use]
 pub fn db_to_ratio(db: f64) -> f64 {
-    libm::exp10(db / 10.0)
+    log_to_linear(db, 1.0, DB_FACTOR)
 }
 
 /// 等級差を線形の明るさの比に直す: `10^(-0.4 · magnitude)`。
@@ -41,7 +65,7 @@ pub fn db_to_ratio(db: f64) -> f64 {
 /// [`crate::Unit::to_si`] と同じ値を返す。
 #[must_use]
 pub fn magnitude_to_ratio(magnitude: f64) -> f64 {
-    libm::exp10(-0.4 * magnitude)
+    log_to_linear(magnitude, 1.0, MAG_FACTOR)
 }
 
 /// 線形の明るさの比を等級差に直す: `-2.5 · log10(ratio)`。
@@ -50,7 +74,7 @@ pub fn magnitude_to_ratio(magnitude: f64) -> f64 {
 /// `named_unit("one")` から `named_unit("mag")` への [`crate::Unit::convert`] を使う。
 #[must_use]
 pub fn ratio_to_magnitude(ratio: f64) -> f64 {
-    -2.5 * libm::log10(ratio)
+    linear_to_log(ratio, 1.0, MAG_FACTOR)
 }
 
 #[cfg(test)]
@@ -90,6 +114,21 @@ mod tests {
         close(dbm.convert(-30.0, &watt).unwrap(), 1.0e-6);
         close(watt.convert(1.0, &dbm).unwrap(), 30.0);
         close(watt.convert(1.0e-3, &dbm).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn dbm_to_watts_avoids_intermediate_overflow() {
+        close(unit("dBm").convert(3100.0, &unit("W")).unwrap(), 1e307);
+    }
+
+    #[test]
+    fn watts_to_dbm_avoids_intermediate_overflow() {
+        close(unit("W").convert(1e306, &unit("dBm")).unwrap(), 3090.0);
+    }
+
+    #[test]
+    fn gain_with_large_intermediate_ratio_matches_logarithmic_unit() {
+        close(apply_db_gain(1e-3, 3100.0), 1e307);
     }
 
     #[test]

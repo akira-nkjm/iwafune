@@ -3,6 +3,7 @@
 
 use crate::output::Out;
 use fune_service::dto::{Choice, Fix, MissingInput, RefKind};
+use fune_service::query;
 
 /// 選べる値を、最初のこの数だけ並べる（残りは件数で示す）。
 const SHOWN: usize = 5;
@@ -87,7 +88,7 @@ fn listed(choices: &[Choice]) -> String {
         .iter()
         .take(SHOWN)
         .map(|c| {
-            let name = c.label_en.as_deref().unwrap_or(&c.label);
+            let name = query::english(&c.label, c.label_en.as_deref());
             if name == c.value {
                 c.value.clone()
             } else {
@@ -99,4 +100,19 @@ fn listed(choices: &[Choice]) -> String {
         parts.push(format!("… {} more", choices.len() - SHOWN));
     }
     parts.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_english_choice_uses_the_other_label() {
+        let choices = [Choice {
+            value: "value".into(),
+            label: "Label".into(),
+            label_en: Some(String::new()),
+        }];
+        assert_eq!(listed(&choices), "value (Label)");
+    }
 }
