@@ -86,7 +86,7 @@ A lunar orbiter is a second check (`orbit::central_tests::lunar_orbiter_pointing
 
 ### Wheels and directional capacity
 
-Parts with role `reaction_wheel` supply `spin_axis` (part frame), `max_momentum` $h_{\max,i}$ in N·m·s and `max_torque` $\tau_{\max,i}$ in N·m. The setting `analysis.aocs.usable_momentum_fraction` $\kappa$ (default 0.8, in $(0,1]$) gives the usable momentum $h_i=\kappa\,h_{\max,i}$. Any number of wheels is allowed if their axes span three dimensions. With $W$ the $3\times N$ matrix of unit spin axes, a body-frame vector $\mathbf b$ (momentum or torque) is shared among the wheels with the minimum-norm solution:
+Parts with role `reaction_wheel` supply `spin_axis` (part frame), `max_momentum` $h_{\max,i}$ in N·m·s and `max_torque` $\tau_{\max,i}$ in N·m. The setting `analysis.aocs.usable_momentum_fraction` $\kappa$ (default 0.8, in $(0,1]$) gives the usable momentum $h_i=\kappa\,h_{\max,i}$. Any number of wheels is allowed if their axes span three dimensions. A part with `count` $N>1$ stands for $N$ identical wheels on the same axis: for the attitude and unloading-frequency analyses its momentum and torque limits are $N$ times the unit values (equal sharing gives the same peak utilisation as $N$ separate wheels). The unloading time uses the largest single wheel, so `aocs.unload_time` keeps the unit value. With a `redundancy` other than none, only the active units count, as the `active` of the case's mode says (all units if omitted). Magnetorquers and thrusters follow the same rule: the dipole of $N$ units adds along the common axis, and the thrust of $N$ units is $N$ times the unit thrust (torque, force and propellant flow are linear in the number of units). With $W$ the $3\times N$ matrix of unit spin axes, a body-frame vector $\mathbf b$ (momentum or torque) is shared among the wheels with the minimum-norm solution:
 
 ```math
 \mathbf q=W^+\mathbf b,\qquad W^+=W^\mathsf T(WW^\mathsf T)^{-1},\qquad q_i=\hat{\mathbf a}_i\cdot(WW^\mathsf T)^{-1}\mathbf b .\tag{2}
@@ -311,7 +311,7 @@ Disturbance torques push momentum into the wheels. The analysis estimates how mu
 | Drag, reflectivity coefficients | $C_\mathrm D$, $C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`, `srp_coefficient` | Term omitted if absent |
 | Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame; the offset is from the written-pose centre of mass). With a joint, the arm is taken at the worst centre of mass over the range | From part boxes at each sample |
 | Residual dipole | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole` (body frame) | 0 |
-| Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, fraction of time in state `on` | None |
+| Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, units firing (`counted_states`: active units and spares by `count`, `active` and `redundancy`) and their fraction of time in state `on` | None |
 
 Unlike `orbit.decay`, absent coefficients omit a term instead of assuming $C_\mathrm D=2.2$.
 

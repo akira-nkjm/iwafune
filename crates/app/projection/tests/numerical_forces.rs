@@ -107,6 +107,18 @@ fn without_the_drag_area_drag_alone_is_left_out() {
     assert_eq!(left_out[0].reason, LeftOutReason::NoDragArea);
 }
 
+/// 質量の欄が空の部品があれば、部分合計を機体質量にせず、質量なしとして抗力と太陽輻射圧が外れる。
+#[test]
+fn a_partial_mass_total_is_not_used_as_the_craft_mass() {
+    let mut design = numerical_demo();
+    let item = design.catalog.get_mut("local/cam_ms_5m").expect("camera");
+    item.attr.remove("mass").expect("the camera writes a mass");
+    let (forces, left_out) = recorded(&design);
+    assert!(forces.drag.is_none() && forces.srp.is_none());
+    assert_eq!(left_out.len(), 2, "{left_out:?}");
+    assert!(left_out.iter().all(|l| l.reason == LeftOutReason::NoMass));
+}
+
 /// 部品が無く質量も面積も無ければ、両方が外れて重力と第三体だけになる。伝播は数値のまま（誤りにしない）。
 #[test]
 fn without_any_part_both_forces_are_left_out() {

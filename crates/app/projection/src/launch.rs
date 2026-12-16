@@ -108,7 +108,7 @@ impl<'a> LaunchValues<'a> {
         let f = self.chosen_attribute(self.chosen.first()?, attr_id)?;
         match f.value {
             SiValue::Scalar(s) => Some(Found {
-                value: s.value,
+                value: self.ctx.read(s),
                 origin: f.origin,
             }),
             _ => None,
@@ -129,7 +129,7 @@ impl<'a> LaunchValues<'a> {
         let f = self.first(attr_id)?;
         match f.value {
             SiValue::Scalar(s) => Some(Found {
-                value: s.value,
+                value: self.ctx.read(s),
                 origin: f.origin,
             }),
             _ => None,

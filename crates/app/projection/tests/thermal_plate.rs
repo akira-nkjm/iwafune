@@ -88,3 +88,38 @@ fn missing_cells_and_conductivity_are_missing_inputs() {
 fn the_cell_limit_matches_the_analysis() {
     assert_eq!(ThermalSubdivideSettings::MAX_CELLS as usize, MAX_CELLS);
 }
+
+/// 質量 0 の部品 Z を板（PLATE）に取り付けても、分割する板の節点へは自動でまとめない（まとめると解析が
+/// 「分割できるのは 1 部品の節点だけ」で止まる）。まとめられない Z は不足入力 `Z.mass`。板を分割しない設計では今までどおり板の節点にまとめる。
+#[test]
+fn a_massless_part_is_not_lumped_into_a_subdivided_plate() {
+    const Z: &str = "kind = \"structure\"\n\n[mount]\non = \"PLATE\"\n\n[attr]\nmass = { value = 0.0, unit = \"kg\" }\nspecific_heat = { value = 900.0, unit = \"J/(kg*K)\" }\n";
+    let project = |extra: &str| {
+        let mut set = FileSet::new();
+        set.insert("fune.toml", "[project]\nname = \"t\"\n");
+        set.insert("conditions/orbit.toml", ORBIT);
+        set.insert("analysis/aocs.toml", AOCS);
+        set.insert("analysis/structure.toml", MATERIAL);
+        set.insert(
+            "analysis/thermal.toml",
+            format!("contact_conductance = {{ value = 0.5, unit = \"W/K\" }}\norbits = 1\n{extra}\n[case.x]\npreset = \"hot\"\n"),
+        );
+        for (id, text) in [("PLATE", PLATE), ("BOX", BOX), ("Z", Z)] {
+            let mass = if id == "Z" { "" } else { MASS };
+            set.insert(format!("parts/{id}.toml"), format!("{text}{mass}"));
+        }
+        let d: Design = design_of(&set);
+        let r = fune_model::resolve(&d);
+        thermal::steady(&Context::new(&d, &r, None).unwrap())
+    };
+    let plain = project("").unwrap();
+    let node = plain
+        .network
+        .nodes
+        .iter()
+        .find(|n| n.id == "PLATE")
+        .unwrap();
+    assert_eq!(node.parts.len(), 2);
+    let missing = project("[subdivide.PLATE]\nu = 3\nv = 2\n").unwrap_err();
+    assert!(missing.into_vec().iter().any(|m| m.path == "Z.mass"));
+}

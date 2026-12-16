@@ -20,7 +20,7 @@ The power available while a thruster fires is analysed by [`power.thrust_balance
 ### Inputs shared by all the analyses
 
 - The first orbit is the design orbit (`conditions/orbit.toml`), reduced to its Kepler elements. See [orbit conventions](orbit.md#common-ground) for epochs, inertial axes and propagators.
-- The maneuvers are the files under `maneuvers/`. `Design::ordered_maneuvers` fixes the order: maneuvers with no `after` first in ID order, then each one linked by `after`. The data model is in [design model §7.7](../model.md).
+- The maneuvers are the files under `maneuvers/`. `Design::ordered_maneuvers` fixes the order: maneuvers with no `after` first in ID order, then each one linked by `after`. The central body a maneuver departs from is the one the earlier maneuvers in this order left it in, whether or not they are linked by `after`. The data model is in [design model §7.7](../model.md).
 - The dry mass is `analysis.propulsion.dry_mass`, or the total mass of the part mass properties when absent. `propulsion.mass_properties` always uses the part items.
 - Thrusters are parts with the role `propulsion_thruster`, plus any part a maneuver names in `thruster`; `thrust` (N) and `isp` (s) are required. Tanks are parts with the role `propellant_tank`; `tank_volume` is required, and `propellant_mass` (the loaded propellant) is optional.
 - Without a `thruster`, a maneuver gets its delta-v only (note `no_thruster`).
