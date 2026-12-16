@@ -89,7 +89,7 @@ pnpm -C web e2e
 ページの特定の状態を見せるときは、写真に名前を付けます: `<!-- screenshot: /systems/power as missing-inputs — 説明 -->`。
 名前（小文字の語を `-` でつなぐ）が付くと、写真は `<slug>--<name>.png` という別のファイルになります。名前の無い目印は、そのままのルートの写真です。
 
-写真を撮るには、GUI と CLI をビルドして（`pnpm -C web build`、`cargo build -p fune-cli`）、`pnpm -C site shots -- --fune target/debug/fune` を実行します。
+写真を撮るには、GUI と CLI をビルドして（`pnpm -C web build`、`cargo build -p fune-cli`）、`pnpm -C site shots -- --fune target/debug/fune` を実行します（`--fune` の相対パスはリポジトリのルートから読みます）。
 デモを一時ディレクトリにコピーし、写真ごとの `fune` コマンドを実行し、`fune gui --no-open` を空いているポートで起動して、
 Playwright で 1440×900・2 倍の解像度・ライトテーマの画面を、英語と日本語の両方で撮ります。サーバーとブラウザーは失敗したときも止めます。
 読み込み中の表示と `/api/` の通信がなくなるまで待ち、60 秒で落ち着かなければ写真の名前を添えて失敗します。画面に出る一時ディレクトリのパスは置き換えます。
