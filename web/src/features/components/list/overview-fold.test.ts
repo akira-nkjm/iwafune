@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TreeNode } from "@/api/types";
-import { foldable, foldedByDefault, partsWithin } from "./overview-fold";
+import { foldable, foldedByDefault, matchingPartsWithin, partsWithin } from "./overview-fold";
 
 function node(
   id: string,
@@ -63,5 +63,12 @@ describe("一覧のグループのたたみ方", () => {
   it("絞り込みで出すものが無いグループはたたまない", () => {
     const none = { nodes, shown: (id: string) => !["SAP", "SAP_A", "SAP_B"].includes(id) };
     expect(foldable(get("WING"), none)).toBe(false);
+  });
+
+  it("絞り込みに合う部品だけを数える（合わない親の組立品は数えない。たたんだグループと同じ数え方）", () => {
+    // SAP（組立品）は合わないが、子の SAP_A が合うので枠としては出ている
+    const rows = new Set(["SAP_A"]);
+    expect(matchingPartsWithin(get("WING"), all, (id) => rows.has(id))).toEqual(["SAP_A"]);
+    expect(matchingPartsWithin(get("SAP"), all, (id) => rows.has(id))).toEqual(["SAP_A"]);
   });
 });

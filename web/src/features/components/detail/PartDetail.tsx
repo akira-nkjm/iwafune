@@ -19,7 +19,7 @@ import { AttrTable } from "./AttrTable";
 import { BasicSection } from "./BasicSection";
 import { JointSection } from "./JointSection";
 import { PartModes } from "./PartModes";
-import { PlacementOverrides, PlacementSection } from "./PlacementSection";
+import { PlacementOverrides, PlacementSection, placementKey } from "./PlacementSection";
 import { PortsSection } from "./PortsSection";
 
 function modesFromTable(design: DesignView, id: string): Record<string, StateAssign> {
@@ -124,7 +124,7 @@ export function PartDetail({
       )}
       <DetailSection title={t.placement}>
         <PlacementSection
-          key={`${part.id}-${design.project.revision}`}
+          key={`${placementKey(part)}-${design.project.revision}`}
           design={design}
           part={part}
         />

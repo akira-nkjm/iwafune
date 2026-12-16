@@ -1,4 +1,4 @@
-import type { CommandText } from "@/api/types";
+import type { CommandText, Op } from "@/api/types";
 import type { NewAttribute } from "./NewAttributeFields";
 
 /**
@@ -20,4 +20,9 @@ export function attrAddCommand(fresh: NewAttribute): CommandText | null {
     reference_roles: [],
     unit_vector: false,
   };
+}
+
+/** 新しく定義する属性の Op（service が `attrAddCommand` から作ったもの）で確定した属性の ID（前後の空白などは service が整えた後の値） */
+export function createdAttributeId(op: Op | null | undefined): string | null {
+  return op?.op === "create_attribute" ? op.def.id : null;
 }
