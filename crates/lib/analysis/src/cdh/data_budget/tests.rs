@@ -218,3 +218,15 @@ fn omitted_retention_stores_one_day() {
     let out = DataBudget::run(&i).unwrap();
     assert_eq!(out.storage_required, out.total_per_day);
 }
+
+#[test]
+fn overflowing_daily_volume_is_rejected_even_with_zero_retention() {
+    let mut cfg = input();
+    cfg.parts[0].hk_rate.default = Some(Qty::from_raw(1e305));
+    cfg.retention = Some(Qty::ZERO);
+    cfg.downlink_per_day = None;
+    assert!(matches!(
+        DataBudget::run(&cfg),
+        Err(AnalysisError::InvalidInput(message)) if message.contains("daily data volume")
+    ));
+}

@@ -164,7 +164,7 @@ impl Analysis for RwUnloading {
         let model = input.spacecraft.model()?;
         let usable = usable_momentum_fraction(input.usable_momentum_fraction)?;
         let set = WheelSet::new(&input.wheels)?;
-        let samples = timeline::build(&input.timeline)?;
+        let samples = timeline::build_at_orbit_boundaries(&input.timeline)?;
         let trace = Trace::build(&model, input.timeline.orbit().central(), &set, &samples);
         let mut out = summarize(input, usable, &set, &samples, &trace);
         if let Some(r) = &input.rcs {
