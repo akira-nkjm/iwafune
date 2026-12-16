@@ -21,7 +21,7 @@ pub(super) fn checks(
             "Does not meet the required link margin even at zenith",
         ));
     } else {
-        // 閉じる局が 1 つでもあれば全体は続くが、閉じない局は数えていないことを知らせる。
+        // 閉じる局や未評価の局があれば全体は続くが、閉じない局を除いたことは知らせる。
         for c in station_closures {
             if c.closure == DataThroughputLinkClosure::NeverCloses {
                 out.push(Check::new(
