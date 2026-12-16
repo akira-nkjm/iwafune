@@ -501,6 +501,7 @@ version = "0.11.0"
 dependencies = [
  "fune-model",
  "fune-store",
+ "sat-astro",
  "serde",
  "serde_json",
  "tempfile",

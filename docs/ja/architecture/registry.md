@@ -17,7 +17,7 @@
 | `sat-analysis` | crates/lib/analysis | サブシステムごとの解析（Input から Output への純粋関数） | sat-units, sat-astro, sat-checkkey |
 | `fune-model` | crates/app/model | 設計データの型、組み込みの語彙、解決、検査 | sat-units, sat-checkkey |
 | `fune-store` | crates/app/store | ディレクトリ ⇄ Design（toml_edit）、revision、ロック | fune-model |
-| `fune-ops` | crates/app/ops | Op、plan / apply、to_cli | fune-model, fune-store |
+| `fune-ops` | crates/app/ops | Op、plan / apply、to_cli | fune-model, fune-store, sat-astro |
 | `fune-projection` | crates/app/projection | Resolved → 解析の入力型、不足している入力 | fune-model, sat-analysis, sat-astro, sat-checkkey, sat-units |
 | `fune-report` | crates/app/report | レポートの書き出し。表・図・値のデータモデル、SVG グラフの書き出し、Typst モジュール、ファイルの配置。設計や解析の知識は持たない | sat-units |
 | `fune-service` | crates/app/service | CLI と HTTP が呼ぶ関数と、その入出力の型 | 上記すべて |
@@ -899,3 +899,4 @@ kind の役割（kind）: `obc` `pcdu` `battery` `solar_panel` `reaction_wheel` 
 | 2026-12-16 | 構造と熱の解析の小さなレビュー修正（#646 の前半）。円錐の判定は、円錐に入るかを角度で決める（狭い円錐が外の点を取り込まない）。担い手がすべて飛ばされた円錐の判定は警告にする。静荷重は、有限でない荷重倍数と `cg_height`、重複した部品 ID、どの取付先にも対応しない許容値を拒否する（`structure::static_load::validate`）。モード有限要素法は、節点数の見積りが過大になる要素の大きさを拒否し（`modal_fem::mesh::mesh_size`、`validate`）、簡易固有振動数は無限大の入力を拒否する。熱の取付は負・有限でない伝導を拒否し、負の消費電力は `heat_fraction` があっても拒否し、発熱の区間が 1 つなら周期の境界を数え上げない。 | 入力が黙って通る、または実行が止まらなくなる例がレビューで見つかったため。 |
 | 2026-12-16 | GUI の起動トークンとセッションの資格情報を分け、ブラウザー要求のオリジンを検証し、HTTP 経由のデータ取得を直列化しました（#682）。 | 状態を変えるブラウザー要求にはオリジンの検証が必要で、並行取得は一時ディレクトリを共有していました。 |
 | 2026-12-16 | 解析レビューの修正（#646）。周回境界、電池の積分と最長継続時間、アンロードと通信の診断、マヌーバ入力と質量の収束を修正し、データ量と許容線量の非有限値を余裕の判定前に拒否する。捕捉粒子の並列試験で件数を確認する。 | 不正入力とサンプル間の境界条件に対処する。 |
+| 2026-12-17 | `fune-ops` のレビューの修正（#700）。定義の ID・新しいレコード・ケースの `epoch` を、書く前に検査する（`plan::defs` は組み込みも含めて大文字小文字を無視して比べる。`ids::file_absent` は、あるのに読めなかったファイルを拒む。`plan::phases::check_case_epoch` は、サービスと同じ `sat_astro::time::Epoch::parse` で時刻を読む。そのため `fune-ops` は `sat-astro` に依存する）。状態ごとの値の 1 状態だけを書いても、ほかの状態とその出典が残る（`plan::attr`。カタログの値がどの状態でも同じときは `resolve::merge_by_state`）。まとめた熱の節点と通信リンクを消す `SetSetting` は、削除の方針の表を通る。`to_cli` は、状態ごとの値を丸ごと書くときは値の JSON の 1 行にし、JSON の値の出典を落とさず、`law` を `axis` より先に書き、`!` を含む引数は単一引用符で囲む。 | 黙って上書きや欠落が起きる編集と、貼っても同じ結果にならないコピーのコマンドがあった。 |

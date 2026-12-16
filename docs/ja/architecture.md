@@ -111,7 +111,7 @@ NDA や輸出管理の対象になる値を、公開リポジトリに入れて�
 | `sat-analysis` | units, astro, checkkey | サブシステムごとの解析と判定。入出力は型付きの SI の量。モデル化の既定値は解析が持つ（入力は `Option`） | `fune-*` への依存、I/O |
 | `fune-model` | units, checkkey | 設計データの型、組み込みの属性、種類、語彙の表示名、解決（Resolved）、検査（check） | ファイル I/O |
 | `fune-store` | model | ディレクトリ ⇄ Design の読み書き（toml_edit、正規形）、revision、ロック、編集の履歴 | 検査、物理の計算 |
-| `fune-ops` | model, store | Op（編集の唯一の入口）、plan / apply、取り消しとやり直し（`history`）、Op → CLI コマンド（`to_cli`） | HTTP、表示 |
+| `fune-ops` | model, store, astro | Op（編集の唯一の入口）、plan / apply、取り消しとやり直し（`history`）、Op → CLI コマンド（`to_cli`） | HTTP、表示 |
 | `fune-projection` | model, units, astro, analysis, checkkey | Resolved を解析の入力の型に写すことと、足りない入力の一覧 | 物理の計算、モデル化の既定値 |
 | `fune-report` | units | 設計書の書き出し。表、図、値のデータモデル、SVG のグラフの書き出し、Typst のモジュール、ファイルの配置（[report.md](report.md) を参照） | 設計や解析についての知識、ファイル I/O |
 | `fune-service` | 上記すべて | CLI と HTTP が呼ぶすべての関数と、その入出力の型（TS は ts-rs で生成）。表示文字列は `sat_units::format` で作る | HTTP についての知識、整形の規則を自分で持つこと |

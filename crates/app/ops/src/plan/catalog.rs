@@ -40,7 +40,7 @@ pub(super) fn set_value(
     let current = &design.catalog[&reference];
     let target = AttrTarget {
         file: &file,
-        current: current.attr.get(attr).map(|a| &a.value),
+        current: current.attr.get(attr),
         states: design.kind_states(current.kind.as_str()),
         owner: &reference,
     };
@@ -159,13 +159,25 @@ fn promote(design: &Design, part_id: &str, item: &mut CatalogItem) -> Result<(),
     let part = found(design.parts.get(part_id), Record::Part, part_id)?;
     let resolved = resolve(design);
     let rp = found(resolved.parts.get(part_id), Record::Part, part_id)?;
+    let old = part.catalog.as_ref().and_then(|c| design.catalog.get(c));
+    // 出典のない上書きがあれば、品の `source`（出典の無い値すべての既定）は引き継げない（上書きの根拠が上がってしまう）。
+    // そのときはカタログ由来の値へ品の出典を直接書いて、根拠を変えない。
+    let default_source = old.and_then(|c| c.source.as_deref());
+    let keep_default = rp.attr.values().all(|v| {
+        v.origin != Origin::Override || v.from.as_ref().is_some_and(|f| f.source.is_some())
+    });
     for (attr, value) in &rp.attr {
         let written = matches!(value.origin, Origin::Catalog | Origin::Override);
         if let (true, Some(v)) = (written, &value.authored) {
-            let authored = Authored {
+            let mut authored = Authored {
                 value: v.clone(),
                 from: value.from.clone(),
             };
+            if let (false, Origin::Catalog, Some(source)) =
+                (keep_default, value.origin, default_source)
+            {
+                fill_source(&mut authored, source);
+            }
             item.attr.insert(Id::new(attr), authored);
         }
     }
@@ -174,8 +186,7 @@ fn promote(design: &Design, part_id: &str, item: &mut CatalogItem) -> Result<(),
         .iter()
         .filter_map(|(name, port)| port.kind.map(|k| (name.clone(), k)))
         .collect();
-    let old = part.catalog.as_ref().and_then(|c| design.catalog.get(c));
-    item.source = old.and_then(|c| c.source.clone());
+    item.source = old.and_then(|c| c.source.clone()).filter(|_| keep_default);
     item.manufacturer = old.and_then(|c| c.manufacturer.clone());
     item.part_number = old.and_then(|c| c.part_number.clone());
     item.datasheet = old.and_then(|c| c.datasheet.clone());
@@ -186,6 +197,23 @@ fn promote(design: &Design, part_id: &str, item: &mut CatalogItem) -> Result<(),
         .or_else(|| old.and_then(|c| c.label.clone()));
     item.maturity = item.maturity.or(rp.maturity).or(Some(Maturity::New));
     Ok(())
+}
+
+/// 出典のない値（と状態別の各セル）に `source` を書く（出典の `at`・`note` はそのまま）。
+fn fill_source(authored: &mut Authored<Value>, source: &str) {
+    fn fill(from: &mut Option<Provenance>, source: &str) {
+        let from = from.get_or_insert_with(Provenance::default);
+        from.source.get_or_insert_with(|| source.to_string());
+    }
+    match &mut authored.value {
+        // 状態別の値は外側の出典を書けない（各セルが持つ）
+        Value::ByState(cells) => {
+            for cell in cells.values_mut() {
+                fill(&mut cell.from, source);
+            }
+        }
+        _ => fill(&mut authored.from, source),
+    }
 }
 
 pub(super) fn remove(edits: &mut Edits, design: &Design, id: &str) -> Result<(), OpError> {

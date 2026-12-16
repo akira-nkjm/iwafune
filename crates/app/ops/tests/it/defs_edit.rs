@@ -266,3 +266,105 @@ fn unknown_definitions_are_not_found() {
         assert!(matches!(plan(&snap, &[op]), Err(OpError::NotFound { .. })));
     }
 }
+
+/// 大文字小文字だけ違う ID の定義は、足すのも改名先にするのも拒む（大文字小文字を区別しないファイルシステムで上書きになる）。
+#[test]
+fn definitions_differing_only_in_letter_case_are_refused() {
+    let snap = snapshot();
+    let upper = AttributeDef {
+        id: "Linear_Density".into(),
+        ..demo_attr()
+    };
+    assert!(matches!(
+        plan(&snap, &[Op::CreateAttribute { def: upper }]),
+        Err(OpError::AlreadyExists { .. })
+    ));
+    let mut k = demo_kind();
+    k.id = "WIRE".into();
+    assert!(matches!(
+        plan(&snap, &[Op::CreateKind { def: k }]),
+        Err(OpError::AlreadyExists { .. })
+    ));
+    let with_spare = applied(
+        &snap,
+        &[
+            Op::CreateAttribute {
+                def: AttributeDef {
+                    id: "spare_attr".into(),
+                    ..demo_attr()
+                },
+            },
+            Op::CreateKind {
+                def: new_kind("spare_kind", None),
+            },
+        ],
+    );
+    for op in [
+        Op::RenameAttribute {
+            id: "spare_attr".into(),
+            to: "LINEAR_density".into(),
+        },
+        Op::RenameKind {
+            id: "spare_kind".into(),
+            to: "Wire".into(),
+        },
+    ] {
+        assert!(matches!(
+            plan(&with_spare, &[op]),
+            Err(OpError::AlreadyExists { .. })
+        ));
+    }
+    // 自分自身の大文字小文字だけを変える改名は、別の定義と重ならないので通る
+    plan(
+        &with_spare,
+        &[Op::RenameAttribute {
+            id: "spare_attr".into(),
+            to: "Spare_Attr".into(),
+        }],
+    )
+    .unwrap();
+}
+
+/// 別の属性定義の `fov_axis` が指す属性は、改名で書き換わり、使われているあいだは消せない。
+#[test]
+fn an_attribute_named_by_fov_axis_is_renamed_with_it_and_cannot_be_deleted() {
+    let axis = AttributeDef {
+        id: "spare_axis".into(),
+        unit_vector: true,
+        ..demo_attr()
+    };
+    let half = AttributeDef {
+        id: "spare_half".into(),
+        fov_axis: Some("spare_axis".into()),
+        ..demo_attr()
+    };
+    let snap = applied(
+        &snapshot(),
+        &[
+            Op::CreateAttribute { def: axis },
+            Op::CreateAttribute { def: half },
+        ],
+    );
+    let text = message(plan(
+        &snap,
+        &[Op::RemoveAttribute {
+            id: "spare_axis".into(),
+        }],
+    ));
+    assert!(text.contains("attribute spare_half"), "{text}");
+    let p = plan(
+        &snap,
+        &[Op::RenameAttribute {
+            id: "spare_axis".into(),
+            to: "spare_dir".into(),
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        p.design.attributes["spare_half"]
+            .fov_axis
+            .as_ref()
+            .map(|a| a.as_str()),
+        Some("spare_dir")
+    );
+}

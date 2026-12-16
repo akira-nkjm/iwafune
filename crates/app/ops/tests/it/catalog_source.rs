@@ -160,3 +160,23 @@ fn remove_refuses_while_parts_or_harnesses_use_its_items() {
         other => panic!("expected Invalid, got {:?}", other.map(|p| p.changes)),
     }
 }
+
+/// 読めなかった（`kind` が無いなどで設計に載らない）品のファイルが残るカタログも、品があるのと同じく外せない。
+#[test]
+fn a_local_catalog_with_an_unreadable_item_file_cannot_be_removed() {
+    let snap = applied(
+        &snapshot(),
+        &[Op::CreateLocalCatalog {
+            name: "extra".into(),
+            path: "extra".into(),
+        }],
+    );
+    let mut files = snap.files.clone();
+    files.insert("extra/broken.toml", "label = \"no kind\"\n");
+    let snap = with_files(&snap, files);
+    assert!(snap.design.catalog.keys().all(|k| !k.starts_with("extra/")));
+    assert!(matches!(
+        plan(&snap, &[rm("extra")]),
+        Err(OpError::Invalid { .. })
+    ));
+}
