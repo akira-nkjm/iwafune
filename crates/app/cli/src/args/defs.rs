@@ -41,8 +41,8 @@ pub struct AttrAddArgs {
     #[arg(long)]
     pub description: Option<String>,
     /// Value type (scalar, vec3, quat, tensor3, enum, bool, text, range, table; default scalar)
-    #[arg(long = "type", default_value = "scalar")]
-    pub value_type: String,
+    #[arg(long = "type")]
+    pub value_type: Option<String>,
     /// Whether the value is held per state
     #[arg(long)]
     pub by_state: bool,

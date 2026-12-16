@@ -68,8 +68,10 @@ fn mount_load_edit_and_removal_match() {
     apply(
         json!({ "command": "part_place", "part": "SAP_PY", "on": "PANEL_PY", "point": "HINGE", "position": "0 0 1 mm" }),
     );
+    assert_same_files(&cli_root, &http_root, "place after mount load");
     run_cli(&cli_root, &["part", "mount-load", "SAP_PY", "--rm"]);
     apply(json!({ "command": "part_mount_load", "part": "SAP_PY", "rm": true }));
+    assert_same_files(&cli_root, &http_root, "remove mount load");
     assert!(cli_json(&cli_root, &["part", "show", "SAP_PY"])["part"]["mount"]["load"].is_null());
 }
 

@@ -63,6 +63,12 @@ img {
   top: 12px;
 }
 
+/* `a:hover` の色（本文の色）が、同じ色の背景の上で文字を消さないようにする。 */
+.skip-link:hover,
+.skip-link:focus {
+  color: var(--iw-inverse);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;

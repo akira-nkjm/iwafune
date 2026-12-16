@@ -2,12 +2,11 @@
  * docs/ の Markdown の相対リンクをサイトのルートか GitHub のリンクに書き換える remark プラグイン。
  * 書き換えの規則は lib/routes.ts の `rewriteLink`（ここは木をたどって当てるだけ）。
  */
-import path from "node:path";
 import type { Root } from "mdast";
 import type { Plugin } from "unified";
 import { visit } from "unist-util-visit";
-import { rewriteLink } from "../lib/routes.ts";
-import { BASE, docsDir, repoRoot } from "../lib/site.ts";
+import { docFileRel, rewriteLink } from "../lib/routes.ts";
+import { BASE, docsDir } from "../lib/site.ts";
 
 export interface DocsLinksOptions {
   /** docs/ の場所。省略時は `docsDir()`。 */
@@ -28,10 +27,14 @@ const remarkDocsLinks: Plugin<[DocsLinksOptions?], Root> = (options = {}) => {
   const base = options.base ?? BASE;
   return (tree, file) => {
     if (!file.path) return;
-    const fileRel = path.relative(repoRoot(docs), file.path).split(path.sep).join("/");
+    const fileRel = docFileRel(docs, file.path);
     const rewrite = (url: string) => rewriteLink(url, { fileRel, base });
     visit(tree, (node) => {
-      if (node.type === "link" || node.type === "definition") {
+      if (node.type === "definition") {
+        // 参照形式の画像（`![alt][id]`）は同じ定義を読む。画像の書き換えは remark-docs-images.ts が元の URL から行う。
+        node.data = { ...node.data, docsOriginalUrl: node.url } as typeof node.data;
+        node.url = rewrite(node.url);
+      } else if (node.type === "link") {
         node.url = rewrite(node.url);
       } else if (node.type === "html") {
         node.value = rewriteHtmlHrefs(node.value, rewrite);

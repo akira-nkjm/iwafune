@@ -105,3 +105,13 @@ fn the_radiation_settings_are_checked() {
     };
     assert!(run(bad_margin).contains(&"setting.range".into()));
 }
+
+#[test]
+fn nonfinite_curve_is_diagnosed_before_json_conversion() {
+    for in_phase in [false, true] {
+        assert!(
+            codes(table("mm", "Gy/yr", &[f64::NAN, 10.0]), in_phase)
+                .contains(&"curve.shape".into())
+        );
+    }
+}

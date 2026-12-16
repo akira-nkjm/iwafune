@@ -75,6 +75,8 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 
 Each `propagated` maneuver starts at the current orbit, time and mass of the sequence. The Edelbaum estimate sets the time limit for the integration. The integrated delta-v and duration are used for that maneuver, and the ending orbit provides any omitted target elements for the next maneuver, even if the target was missed. With an unwritten propellant load, each initial-mass iteration recomputes the sequence. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant from the nominal integration. When the analytic mass iteration exhausts its ratio updates, it tries a secant update.
 
+Powered propagation requires an inclination change of at most 2 radians (about 114.6°) for Edelbaum steering. For a plane-change target at 0° or 180°, it resolves arrival to the angle swept by the orbit normal in one control step and ends at the interpolated closest approach to the equator in that step.
+
 ## propulsion.dv_budget — Delta-v budget
 
 ### What it answers
@@ -214,7 +216,7 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 \tag{5}
 ```
 
-The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. The transfer time is half the ellipse period; `via_altitude` makes it bi-elliptic.
+The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. A nominal Hohmann coast is half the ellipse period. With `via_altitude` the transfer is bi-elliptic. In either case the reported coast runs between the earliest and latest retained burns. A negligible endpoint burn removes its adjacent coast leg.
 
 ![Apsidal transfer and tangent burns](../assets/figures/propulsion-transfer.svg)
 

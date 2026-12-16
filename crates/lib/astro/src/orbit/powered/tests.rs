@@ -248,3 +248,59 @@ fn heliocentric_spiral_matches_edelbaum_about_the_sun() {
         out.delta_v_m_s
     );
 }
+
+#[test]
+fn plane_change_over_edelbaum_domain_is_rejected() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A0,
+        inclination_rad: 160.0_f64.to_radians(),
+    };
+    let result = propagate_powered(
+        CentralBody::Earth,
+        &ForceConfig::gravity_only(GravityModel::PointMass),
+        Epoch { j2000_s: 0.0 },
+        start(10.0),
+        10.0,
+        &ThrustArc {
+            max_duration_s: 60.0,
+            ..arc(false)
+        },
+        &target,
+    );
+    assert!(result.is_err(), "{result:?}");
+}
+
+#[test]
+fn plane_change_reaches_the_equator() {
+    let arc = ThrustArc {
+        thrust_n: 0.05,
+        max_duration_s: 5.0 * 86_400.0,
+        ..arc(false)
+    };
+    let target = PoweredTarget {
+        semi_major_axis_m: A0,
+        inclination_rad: 0.0,
+    };
+    let out = fly(GravityModel::PointMass, start(2.0), &arc, target);
+    // 同じ速さで回す Edelbaum の速度三角形: ΔV = 2v sin(π Δi / 4) ≈ 416 m/s。
+    let expected =
+        2.0 * (MU_EARTH / A0).sqrt() * (std::f64::consts::PI / 4.0 * 2.0_f64.to_radians()).sin();
+    assert!(
+        out.reached,
+        "duration={} s, delta-v={} m/s",
+        out.duration_s, out.delta_v_m_s
+    );
+    assert!(
+        (out.delta_v_m_s / expected - 1.0).abs() < 0.02,
+        "dv={}, expected={expected}, i={}",
+        out.delta_v_m_s,
+        out.samples.last().unwrap().inclination_rad
+    );
+    // 刻みの最大面変化は a_N Δt / v。質量は終端の値で上から見積もる。
+    let angular_step = arc.thrust_n / out.end_mass_kg * arc.control_step_s / (MU_EARTH / A0).sqrt();
+    let residual = out.samples.last().unwrap().inclination_rad;
+    assert!(
+        residual < angular_step,
+        "residual={residual}, angular step={angular_step}"
+    );
+}

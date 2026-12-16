@@ -40,7 +40,9 @@ The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table,
 - **Sun-synchronous.** For Earth, the inclination is the one at which the $J_2$ nodal rate $\dot\Omega$ of (1) equals $n_\odot=2\pi/(365.2422\ \mathrm{d})$, that is $\cos i=-n_\odot/\bigl(\tfrac32\,nJ_2(R/p)^2\bigr)$ (no solution if $|\cos i|>1$). For another body write `inclination`.
 - **Local time.** For Earth element orbits, `ltdn` (`"HH:MM"`) sets the RAAN from the apparent solar time of the descending node at the epoch when `raan` is omitted. For element orbits about other bodies, the analysis ignores `ltdn` and uses the written RAAN or the default of 0°.
 - **`state`.** `position` and `velocity` (centre-relative, ECI axes) at `epoch`, with a one-off `span`; no elements or altitude.
+  When a state orbit needs an interpolation table, the run returns an error if the grid would exceed one million samples. An element conversion requires nonzero angular momentum and an eccentricity below one.
 - **`libration`.** A periodic CR3BP orbit (`primary`, `secondary`, `point`, and for a halo `amplitude_z`, `branch`) carried on the ephemeris, not a force-model propagation.
+  Halo correction rejects a period more than 25% from the Richardson estimate. Case-epoch changes preserve the original plane used to measure the halo phase.
 - **`transfer`.** The cruise arc of the `maneuver` that has a dated `[transfer]` (see [`propulsion.maneuvers`](propulsion.md#propulsionmaneuvers--maneuvers) and the [design model](../model.md)).
 
 `orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for the other three. `orbit.decay` also covers Earth orbits only: for an orbit around another body it reports the missing input `central` with the reason "Not applicable: the decay model covers orbits around the Earth only" instead of running.
@@ -77,6 +79,8 @@ The analyses use only part of the numerical propagator:
 | Central gravity ($J_2$) and third bodies (Sun and Moon about the Earth) | nothing | always on |
 | Atmospheric drag (Earth orbits only) | mass, drag area, $C_d$ | this force is left out |
 | Solar radiation pressure | mass, area, reflectivity coefficient $C_r$ | this force is left out |
+
+The propagation report lists the third bodies for the actual central body. For example, a lunar orbit includes the automatic Earth term and excludes the Moon from the third bodies. The $J_2$ mean-to-osculating conversion includes the long-period $\sin(2\omega)$ terms in the angles and the $\cos(2\omega)$ terms in eccentricity and inclination.
 
 The values come from the same places as `orbit.decay`, with no second rule for any of them:
 
@@ -393,7 +397,7 @@ The `decay` keys are in `conditions/orbit.toml`. $Y=31557600$ s is a Julian year
 Drag shrinks the orbit. The model follows the semi-major axis $a$ through the loss of orbital energy, $\dot a=2a^2(\mathbf v\cdot\mathbf a_\mathrm D)/\mu$, averaged over one two-body revolution sampled at 12 points, and that revolution is averaged again over three phases of the Earth's rotation (see below). The velocity $\mathbf v$ is inertial, while the drag acceleration $\mathbf a_\mathrm D$ uses the velocity relative to the atmosphere, which rotates with the Earth (King-Hele's $\dot a=-\rho\sqrt{\mu a}/\mathcal B$ for a non-rotating, constant-density atmosphere).
 Eccentricity, argument of perigee, inclination and the drag area are held fixed, and $\Omega$ drifts at the $J_2$ rate of (1). The model is for near-circular Earth orbits roughly 180–1,000 km high.
 
-The density comes from NRLMSISE-00 with the 10.7 cm flux $F_{10.7}$, its 81-day average $\bar F_{10.7}$ (sfu) and the Ap index. The always-run presets are the ECSS-E-ST-10-04C table 6-3 values $(F_{10.7},\bar F_{10.7},\mathrm{Ap})=(65,65,0)$, $(140,140,15)$, $(250,250,45)$ for low, moderate and high activity.
+Drag uses the NRLMSISE-00 effective mass density (`gtd7d`), including anomalous oxygen. The density is evaluated with the 10.7 cm flux $F_{10.7}$, its 81-day average $\bar F_{10.7}$ (sfu) and the Ap index. The always-run presets are the ECSS-E-ST-10-04C table 6-3 values $(F_{10.7},\bar F_{10.7},\mathrm{Ap})=(65,65,0)$, $(140,140,15)$, $(250,250,45)$ for low, moderate and high activity.
 
 With the data set `space_weather` installed (`fune data fetch space_weather`), the `dated` condition uses samples every 27 days from the effective orbit epoch through $\max(T_\mathrm{span},T_\mathrm{hold})$, including the end of that interval. The series is generated after any input patch. A patch that supplies `dated_weather` uses that series, and `dated_weather: null` disables the dated condition.
 

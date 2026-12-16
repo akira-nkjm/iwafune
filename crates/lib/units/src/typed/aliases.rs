@@ -15,9 +15,8 @@ type Half = Rat<P1, P2>;
 type NegativeHalf = Rat<N1, P2>;
 type NegativeThreeHalves = Rat<N3, P2>;
 
-// Each public name goes through one hidden alias so rustdoc keeps the readable name as the public
-// declaration instead of expanding the typenum polyfill. Rust has no stable opaque type aliases;
-// this extra indirection is the stable way to keep that implementation detail out of generated docs.
+// rustdoc の公開宣言に読みやすい名前を残すため、各公開名は非表示の別名を経由する。
+// 安定版 Rust でこの構成を使うと、生成した文書に typenum の実装が展開されない。
 #[doc(hidden)]
 pub type __Dimensionless = Dim<Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero, Zero>;
 #[doc(hidden)]
@@ -136,136 +135,136 @@ pub type __ParticleFluence = Dim<NegativeTwo, Zero, Zero, Zero, Zero, Zero, Zero
 #[doc(hidden)]
 pub type __Impulse = Dim<One, One, NegativeOne, Zero, Zero, Zero, Zero, Zero, Zero>;
 
-/// Dimensionless quantity (for example `1`).
+/// 無次元量の次元（`1`）。
 pub type Dimensionless = __Dimensionless;
-/// Length dimension (`L`, for example `m`).
+/// 長さの次元（`L`、例 `m`）。
 pub type Length = __Length;
-/// Mass dimension (`M`, for example `kg`).
+/// 質量の次元（`M`、例 `kg`）。
 pub type Mass = __Mass;
-/// Time dimension (`T`, for example `s`).
+/// 時間の次元（`T`、例 `s`）。
 pub type Time = __Time;
-/// Electric-current dimension (`I`, for example `A`).
+/// 電流の次元（`I`、例 `A`）。
 pub type ElectricCurrent = __ElectricCurrent;
-/// Thermodynamic-temperature dimension (for example `K`).
+/// 熱力学温度の次元（`K`）。
 pub type Temperature = __Temperature;
-/// Temperature-difference dimension (for example `K`).
+/// 温度差の次元（`K`）。
 ///
 /// **[`Temperature`] と次元が同一**（差は絶対温度と同じ SI の K）。同じ型のエイリアスなので取り違えはコンパイル時には弾けない。
 /// 違いは表示（絶対温度は `degC`、差は 273.15 を引かず `K`）だけで、`Qty<TemperatureDifference>` の欄は
 /// `TemperatureDifferenceKind::serialize` で種類を記録し、整形には `TemperatureDifferenceKind` を渡す。
 pub type TemperatureDifference = __Temperature;
-/// Amount-of-substance dimension (for example `mol`).
+/// 物質量の次元（`mol`）。
 pub type AmountOfSubstance = __AmountOfSubstance;
-/// Luminous-intensity dimension (for example `cd`).
+/// 光度の次元（`cd`）。
 pub type LuminousIntensity = __LuminousIntensity;
-/// Angle dimension (for example `rad`). Angle remains distinct from dimensionless ratios.
+/// 角度の次元（`rad`）。無次元比と区別する。
 pub type Angle = __Angle;
-/// Information dimension (for example `bit`). Information remains distinct from pure ratios.
+/// 情報量の次元（`bit`）。無次元比と区別する。
 pub type Information = __Information;
-/// Frequency dimension (`T^-1`, for example `Hz`).
+/// 周波数の次元（`T^-1`、例 `Hz`）。
 pub type Frequency = __Frequency;
-/// Inverse-square-time dimension (`T^-2`, for example `s^-2`).
+/// 時間の二乗の逆数の次元（`T^-2`、例 `s^-2`）。
 pub type InverseSquareTime = __InverseSquareTime;
-/// Velocity dimension (`L T^-1`, for example `m/s`).
+/// 速度の次元（`L T^-1`、例 `m/s`）。
 pub type Velocity = __Velocity;
-/// Acceleration dimension (`L T^-2`, for example `m/s^2`).
+/// 加速度の次元（`L T^-2`、例 `m/s^2`）。
 pub type Acceleration = __Acceleration;
-/// Angular-velocity dimension (`Angle T^-1`, for example `rad/s`).
+/// 角速度の次元（`Angle T^-1`、例 `rad/s`）。
 pub type AngularVelocity = __AngularVelocity;
-/// Force dimension (`M L T^-2`, for example `N`).
+/// 力の次元（`M L T^-2`、例 `N`）。
 pub type Force = __Force;
-/// Energy dimension (`M L^2 T^-2`, for example `J`).
+/// エネルギーの次元（`M L^2 T^-2`、例 `J`）。
 ///
 /// **[`Torque`] と次元が同一**（SI では rad は無次元なので `J` と `N*m` は同じ次元）。
 /// 次元検査はこの 2 つを区別しない。使い分けは単位の綴り（`J` と `N*m`）で担保する。
 pub type Energy = __Energy;
-/// Torque dimension (`M L^2 T^-2`, for example `N*m`).
+/// トルクの次元（`M L^2 T^-2`、例 `N*m`）。
 ///
 /// **[`Energy`] と次元が同一**。`Torque` と `Energy` は同じ型のエイリアスなので、
 /// コンパイル時にも実行時にも取り違えは弾けない。読み手への意図表明として使い分ける。
 pub type Torque = __Torque;
-/// Moment-of-inertia dimension (`M L^2`, for example `kg*m^2`).
+/// 慣性モーメントの次元（`M L^2`、例 `kg*m^2`）。
 pub type MomentOfInertia = __MomentOfInertia;
-/// Angular-momentum dimension (`M L^2 T^-1`, for example `N*m*s`).
+/// 角運動量の次元（`M L^2 T^-1`、例 `N*m*s`）。
 pub type AngularMomentum = __AngularMomentum;
-/// Power dimension (`M L^2 T^-3`, for example `W`).
+/// 電力・仕事率の次元（`M L^2 T^-3`、例 `W`）。
 pub type Power = __Power;
-/// Electric-potential dimension (`M L^2 T^-3 I^-1`, for example `V`).
+/// 電位差の次元（`M L^2 T^-3 I^-1`、例 `V`）。
 pub type Voltage = __Voltage;
-/// Magnetic-flux-density dimension (`M T^-2 I^-1`).
+/// 磁束密度の次元（`M T^-2 I^-1`）。
 pub type MagneticFluxDensity = __MagneticFluxDensity;
-/// Magnetic-dipole-moment dimension (`I L^2`, for example `A*m^2`).
+/// 磁気双極子モーメントの次元（`I L^2`、例 `A*m^2`）。
 pub type MagneticDipoleMoment = __MagneticDipoleMoment;
-/// Area dimension (`L^2`, for example `m^2`).
+/// 面積の次元（`L^2`、例 `m^2`）。
 pub type Area = __Area;
-/// Mass-density dimension (`M L^-3`, for example `kg/m^3`).
+/// 質量密度の次元（`M L^-3`、例 `kg/m^3`）。
 pub type MassDensity = __MassDensity;
-/// Mass-flow-rate dimension (`M T^-1`, for example `kg/s`).
+/// 質量流量の次元（`M T^-1`、例 `kg/s`）。
 pub type MassFlowRate = __MassFlowRate;
-/// Pressure dimension (`M L^-1 T^-2`, for example `Pa`).
+/// 圧力の次元（`M L^-1 T^-2`、例 `Pa`）。
 pub type Pressure = __Pressure;
-/// Standard gravitational parameter dimension (`L^3 T^-2`, for example `m^3/s^2`).
+/// 標準重力パラメータの次元（`L^3 T^-2`、例 `m^3/s^2`）。
 pub type GravitationalParameter = __GravitationalParameter;
-/// Square root of time (`T^1/2`, for example `s^(1/2)`).
+/// 時間の平方根の次元（`T^1/2`、例 `s^(1/2)`）。
 pub type SquareRootTime = __SquareRootTime;
-/// Square root of frequency (`T^-1/2`, for example `Hz^(1/2)`).
+/// 周波数の平方根の次元（`T^-1/2`、例 `Hz^(1/2)`）。
 pub type SquareRootFrequency = __SquareRootFrequency;
-/// Acceleration noise density (`L T^-3/2`, for example `m/s^2/Hz^(1/2)`)。
+/// 加速度雑音密度の次元（`L T^-3/2`、例 `m/s^2/Hz^(1/2)`）。
 ///
 /// 慣行の `µg/√Hz` の `g` は重力加速度だが、[`crate::parse_unit`] の `g` はグラム。
 /// 綴るときは `ug0/Hz^(1/2)` と書く（`ug/Hz^(1/2)` は質量になり次元が合わない）。
 pub type AccelerationNoiseDensity = __AccelerationNoiseDensity;
-/// Angular random walk (`Angle T^-1/2`, for example `deg/h^(1/2)`)。
+/// 角度ランダムウォークの次元（`Angle T^-1/2`、例 `deg/h^(1/2)`）。
 ///
 /// 慣行の `deg/√hr` は `√` を文法に持たないので `deg/h^(1/2)` と綴る。
 pub type AngularRandomWalk = __AngularRandomWalk;
-/// Electric-charge dimension (`T I`, for example `C`).
+/// 電荷の次元（`T I`、例 `C`）。
 pub type ElectricCharge = __ElectricCharge;
-/// Volume dimension (`L^3`, for example `m^3`).
+/// 体積の次元（`L^3`、例 `m^3`）。
 pub type Volume = __Volume;
-/// Thermal-conductance dimension (`M L^2 T^-3 K^-1`, for example `W/K`).
+/// 熱コンダクタンスの次元（`M L^2 T^-3 K^-1`、例 `W/K`）。
 pub type ThermalConductance = __ThermalConductance;
-/// Thermal-conductivity dimension (`L M T^-3 K^-1`, for example `W/(m*K)`; the conduction of a material).
+/// 熱伝導率の次元（`L M T^-3 K^-1`、例 `W/(m*K)`）。材料の熱の伝わりやすさを表す。
 pub type ThermalConductivity = __ThermalConductivity;
-/// Heat-transfer-coefficient dimension (`M T^-3 K^-1`, for example `W/(m^2*K)`; the conductance per contact area).
+/// 熱伝達率の次元（`M T^-3 K^-1`、例 `W/(m^2*K)`）。接触面積当たりの熱コンダクタンス。
 pub type HeatTransferCoefficient = __HeatTransferCoefficient;
-/// Specific-heat-capacity dimension (`L^2 T^-2 K^-1`, for example `J/(kg*K)`).
+/// 比熱容量の次元（`L^2 T^-2 K^-1`、例 `J/(kg*K)`）。
 pub type SpecificHeatCapacity = __SpecificHeatCapacity;
-/// Specific-energy dimension (`L^2 T^-2`, for example `J/kg` or `km^2/s^2`; the characteristic energy C3 of an interplanetary departure).
-/// [`AbsorbedDose`] (Gy = J/kg) has the same exponents; the name lookup from a dimension gives `SpecificEnergy` (it comes first in the vocabulary).
+/// 比エネルギーの次元（`L^2 T^-2`、例 `J/kg`・`km^2/s^2`）。惑星間出発の特性エネルギー C3 などに使う。
+/// [`AbsorbedDose`]（Gy = J/kg）と指数が同じで、次元から名前を引くと `SpecificEnergy` になる。
 pub type SpecificEnergy = __SpecificEnergy;
-/// Irradiance dimension (`M T^-3`, for example `W/m^2`).
+/// 放射照度の次元（`M T^-3`、例 `W/m^2`）。
 pub type Irradiance = __Irradiance;
-/// Data-rate dimension (`Information T^-1`, for example `bit/s`).
+/// データレートの次元（`Information T^-1`、例 `bit/s`）。
 pub type DataRate = __DataRate;
-/// Solid-angle dimension (`Angle^2`, for example `sr`).
+/// 立体角の次元（`Angle^2`、例 `sr`）。
 pub type SolidAngle = __SolidAngle;
-/// Luminous-flux dimension (`J Angle^2`, for example `lm`).
+/// 光束の次元（`J Angle^2`、例 `lm`）。
 pub type LuminousFlux = __LuminousFlux;
-/// Illuminance dimension (`J Angle^2 L^-2`, for example `lx`).
+/// 照度の次元（`J Angle^2 L^-2`、例 `lx`）。
 pub type Illuminance = __Illuminance;
-/// Electrical-resistance dimension (`M L^2 T^-3 I^-2`, for example `ohm`).
+/// 電気抵抗の次元（`M L^2 T^-3 I^-2`、例 `ohm`）。
 pub type Resistance = __Resistance;
-/// Capacitance dimension (`M^-1 L^-2 T^4 I^2`, for example `F`).
+/// 静電容量の次元（`M^-1 L^-2 T^4 I^2`、例 `F`）。
 pub type Capacitance = __Capacitance;
-/// Inductance dimension (`M L^2 T^-2 I^-2`, for example `H`).
+/// インダクタンスの次元（`M L^2 T^-2 I^-2`、例 `H`）。
 pub type Inductance = __Inductance;
-/// Electrical-conductance dimension (`M^-1 L^-2 T^3 I^2`, for example `S`).
+/// 電気コンダクタンスの次元（`M^-1 L^-2 T^3 I^2`、例 `S`）。
 pub type Conductance = __Conductance;
-/// Magnetic-flux dimension (`M L^2 T^-2 I^-1`, for example `Wb`).
+/// 磁束の次元（`M L^2 T^-2 I^-1`、例 `Wb`）。
 pub type MagneticFlux = __MagneticFlux;
-/// Absorbed-dose dimension (`L^2 T^-2`, for example `Gy`).
+/// 吸収線量の次元（`L^2 T^-2`、例 `Gy`）。
 ///
 /// `Gy`（吸収線量）と `Sv`（線量当量）はどちらも `J/kg` で、速度の 2 乗・比エネルギーとも
 /// 次元が同一。次元検査はこれらを区別しない。線量当量用の別名は置かず、使い分けは単位の
 /// 綴りで担保する。
 /// 表示（型から名前を引く）には `AbsorbedDoseKind` を使う（次元の型からは `SpecificEnergy` になり km²/s² で出る）。
 pub type AbsorbedDose = __AbsorbedDose;
-/// Absorbed-dose-rate dimension (`L^2 T^-3`, for example `Gy/yr`; the radiation environment of an orbit).
+/// 吸収線量率の次元（`L^2 T^-3`、例 `Gy/yr`）。軌道上の放射線環境の評価に使う。
 pub type AbsorbedDoseRate = __AbsorbedDoseRate;
-/// Particle-flux dimension (`L^-2 T^-1`, for example `cm^-2/s`; the omnidirectional flux of trapped particles).
+/// 粒子フラックスの次元（`L^-2 T^-1`、例 `cm^-2/s`）。捕捉粒子の全方向フラックスなどを表す。
 pub type ParticleFlux = __ParticleFlux;
-/// Particle-fluence dimension (`L^-2`, for example `cm^-2`; the time integral of a particle flux).
+/// 粒子フルエンスの次元（`L^-2`、例 `cm^-2`）。粒子フラックスの時間積分。
 pub type ParticleFluence = __ParticleFluence;
-/// Impulse (linear momentum) dimension (`M L T^-1`, for example `N*s`)。推進の総インパルス・最小インパルスビットに使う。
+/// 力積（運動量）の次元（`M L T^-1`、例 `N*s`）。推進の総インパルスや最小インパルスビットに使う。
 pub type Impulse = __Impulse;

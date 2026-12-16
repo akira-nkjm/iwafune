@@ -197,7 +197,14 @@ fn energy_balance_uses_the_runs_configuration_with_attitude_cases() {
     assert_eq!(base["case_source"], "default_attitude");
     assert!(base.get("configuration").is_none());
     assert_vector(&normal(&base), [1.0, 0.0, 0.0]);
-    let phased = cli_json(&root, &["analyze", id, "--case", "hot_imaging"]);
+    // 発電から負荷への効率を下げ、入力と形態が違反時にも読めることを確かめる。
+    run_cli(
+        &root,
+        &["set", "analysis.power.conversion_efficiency", "0.1"],
+    );
+    let phased = cli_json_any_verdict(&root, &["analyze", id, "--case", "hot_imaging"]);
+    assert_eq!(phased["status"], "ok");
+    assert_eq!(phased["verdict"], "violation");
     assert_eq!(phased["configuration_source"], "phase");
     assert_vector(&normal(&phased), [0.0, -1.0, 0.0]);
     // 畳んだ形態では発電が減り、電力収支の判定は違反になりうる。ここで見るのはパネルの向きだけ。

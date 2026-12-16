@@ -1,13 +1,14 @@
 //! Sibling-module dependency cycles in production Rust. Re-exports are transparent aliases:
 //! references resolve to their defining module, not to the public facade. Parent/child
 //! references stay inside that module; edges are projected at their common ancestor.
+use crate::scan::{is_test_item, use_paths};
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use syn::Item;
 use syn::visit::Visit;
 mod references;
-use references::{References, absolute, use_paths};
+use references::{References, absolute};
 
 type Module = Vec<String>;
 type Graph = BTreeMap<Module, BTreeSet<Module>>;
@@ -55,14 +56,6 @@ pub fn check(root: &Path, errors: &mut Vec<String>) -> Result<()> {
     Ok(())
 }
 
-fn is_test(attrs: &[syn::Attribute]) -> bool {
-    attrs.iter().any(|a| {
-        a.path().is_ident("cfg")
-            && a.parse_args::<syn::Path>()
-                .is_ok_and(|p| p.is_ident("test"))
-    })
-}
-
 impl Sources {
     fn load(&mut self, file: &Path, module: Module) -> Result<()> {
         let text = std::fs::read_to_string(file)?;
@@ -87,10 +80,10 @@ impl Sources {
     ) -> Result<()> {
         let mut production = Vec::new();
         for item in items {
+            if is_test_item(&item) {
+                continue;
+            }
             if let Item::Mod(m) = &item {
-                if is_test(&m.attrs) {
-                    continue;
-                }
                 let mut child = module.clone();
                 child.push(m.ident.to_string());
                 if let Some((_, items)) = &m.content {
@@ -103,9 +96,6 @@ impl Sources {
                 }
             } else {
                 if let Item::Use(u) = &item {
-                    if is_test(&u.attrs) {
-                        continue;
-                    }
                     let mut paths = Vec::new();
                     use_paths(&u.tree, Vec::new(), &mut paths);
                     for (path, name) in paths {

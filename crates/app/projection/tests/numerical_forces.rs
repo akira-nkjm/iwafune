@@ -25,7 +25,9 @@ fn recorded(design: &Design) -> (ForceConfig, Vec<sat_astro::force::LeftOutForce
     ctx.case_trajectory(&mut MissingInputs::new())
         .expect("orbit");
     match log.report() {
-        Some(PropagationReport::Numerical { forces, left_out }) => (forces, left_out),
+        Some(PropagationReport::Numerical {
+            forces, left_out, ..
+        }) => (forces, left_out),
         other => panic!("{other:?}"),
     }
 }

@@ -74,7 +74,7 @@ pub enum ColorChoice {
 }
 
 /// Options shared by the editing commands.
-#[derive(Debug, Args, Default)]
+#[derive(Debug, Args, Default, Clone)]
 pub struct EditOpts {
     /// Show the diff of the files that would change, without writing
     #[arg(long)]

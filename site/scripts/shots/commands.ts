@@ -39,6 +39,7 @@ export function tokenize(line: string): string[] {
  * `stopAt` が文字列なら、その最初の出現より前だけを読む（そこまでの手順を再現するため）。
  */
 export function consoleCommands(markdown: string, stopAt?: string): string[] {
+  markdown = markdown.replace(/\r\n?/g, "\n");
   const end = stopAt ? markdown.indexOf(stopAt) : -1;
   if (stopAt && end < 0) throw new Error(`marker not found in the page: ${stopAt}`);
   const text = end >= 0 ? markdown.slice(0, end) : markdown;

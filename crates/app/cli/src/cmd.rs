@@ -119,9 +119,9 @@ pub fn run(cli: &Cli, out: &Out) -> anyhow::Result<u8> {
             let Some(e) = ops::edit_of(&ws, command)? else {
                 anyhow::bail!("this command is not handled here");
             };
-            let code = edit::run_ops(&ws, e.ops, e.opts, out)?;
+            let code = edit::run_ops(&ws, e.ops, &e.opts, out)?;
             if let Command::Catalog(c) = command {
-                catalog::after_edit(c, e.opts, out);
+                catalog::after_edit(c, &e.opts, out);
             }
             Ok(code)
         }

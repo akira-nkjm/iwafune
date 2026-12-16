@@ -18,7 +18,7 @@ typst compile exports/report/example.typ            # a complete example that in
 | `--out <dir>` | 出力ディレクトリ。既定はプロジェクトルート下の `exports/report`。前回の書き出しの古い `figs/*.svg` は削除されます。 |
 | `--case <ID>` | ケースに依存する項目に使う解析ケース（`cases/<ID>.toml`）。複数回指定できます。既定は解析の既定ケース（`analysis/common.toml` の `default_case`）を 1 回です。 |
 | `--item <name>` | `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`joints` のいずれか。複数回指定できます。既定はすべてです（`joints` は、設計に `[joint]` を持つ部品があるときだけ）。 |
-| `--lang ja\|en` | 見出し、キャプション、注記の言語（既定は `en`）。設計に由来する名前（部品、モード、ケース）は、書いたとおりに出ます。 |
+| `--lang ja\|en` | 見出し、キャプション、注記の言語（既定は `en`）。設計に由来する名前（部品、モード、ケース）は、書いたとおりに出ます。`example.typ` のセクション見出しにも同じ言語を使います。 |
 
 同じ操作が `POST /api/v1/report/export` で、本体は `{ items?, cases?, lang? }` です。サーバーはファイルの内容（`files[].path` と `files[].content`、`revision`、`unavailable`）を返し、何も書き込みません。
 CLI は、同じサービス関数が返したものを書き込みます。そのため両者は同じバイト列を出力し、この書き出しは「設計ファイルは Op だけを通して書く」ルールの例外を必要としません（書くのは設計ファイルではなく派生ファイルです）。
@@ -111,7 +111,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 - 表ごとに、成長マージンを含むかどうかと、マージンの測り方を示します（表の下の注記と、行のラベル）。
 - ケースに依存する項目ではキャプションにケースを、すべての表と図の下の注記と `data.json` にモデルのリビジョンを書きます。
 - 値は解析とバジェットの結果で、書き出しの中で再計算はしません。判定は解析の判定です。
-- 図は素の SVG です。白い背景、細い軸、モノクロでも区別できる線のスタイル（色を先に使い、足りなくなると破線のパターン。`fune_report::palette`）、本物の `<text>` による文字、小数 2 桁に固定した座標を使います。
+- 図は素の SVG です。白い背景、細い軸、モノクロでも区別できる線のスタイル（色を先に使い、足りなくなると破線のパターン。`fune_report::palette`）、本物の `<text>` による文字、小数 2 桁に固定した座標を使います。目盛りは軸の範囲内に置き、長い凡例のラベルは図の幅で折り返します。破線で示す制限値は有限のものに限ります。
   幅は 640 単位です（レポートの幅で約 160 mm）。
 
 ## 実装の場所

@@ -7,10 +7,7 @@
 //!   モーメント許容値がある接点では、横荷重に寄与する部品ごとに `cg_height` が必要。
 //! - 安全余裕 MS = 許容荷重 / (安全率 × 荷重) − 1。0 以上なら可。
 
-use crate::spec::{
-    Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict,
-    ensure_non_negative, ensure_positive,
-};
+use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use sat_astro::constants::G0;
 use sat_units::typed::{Force, Fraction, Length, Mass, Qty, Torque};
 use serde::{Deserialize, Serialize};
@@ -303,37 +300,6 @@ impl StaticLoadInterface {
     }
 }
 
-fn validate(input: &StaticLoadInput) -> Result<(), AnalysisError> {
-    if input.cases.is_empty() {
-        return Err(AnalysisError::InvalidInput("No load cases".to_owned()));
-    }
-    ensure_positive("Safety factor", input.safety_factor())?;
-    if input
-        .interfaces
-        .iter()
-        .any(StaticLoadInterface::has_ultimate)
-    {
-        ensure_positive("Ultimate safety factor", input.ultimate_factor())?;
-    }
-    for i in &input.interfaces {
-        if let Some(count) = i.fastener_count {
-            ensure_positive("Fastener count", f64::from(count))?;
-        }
-        for allow in i
-            .yield_limits()
-            .into_iter()
-            .chain(i.ultimate_limits())
-            .flatten()
-        {
-            ensure_positive("Interface allowable", allow)?;
-        }
-    }
-    for it in &input.items {
-        ensure_non_negative(&format!("Mass of part {}", it.id), it.mass.value())?;
-    }
-    Ok(())
-}
-
 /// 部品ごとの「自分とその先に付くすべての部品」の質量 [kg]。取付が輪になっていたらエラー。
 fn carried_masses(items: &[StaticLoadItem]) -> Result<BTreeMap<&str, f64>, AnalysisError> {
     let mut carried: BTreeMap<&str, f64> = BTreeMap::new();
@@ -367,7 +333,9 @@ fn carried_masses(items: &[StaticLoadItem]) -> Result<BTreeMap<&str, f64>, Analy
 }
 
 mod results;
+mod validate;
 use results::{interface_check, mount_results};
+use validate::validate;
 
 #[cfg(test)]
 mod tests;

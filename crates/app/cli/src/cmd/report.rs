@@ -55,7 +55,7 @@ fn out_dir(ws: &Workspace, given: Option<&Path>) -> PathBuf {
     given.map_or_else(|| ws.root().join(report::DEFAULT_DIR), Path::to_path_buf)
 }
 
-/// ファイルを書く。前回の書き出しの図（`figs/*.svg`）のうち今回無いものは消す（古い図を残さない）。
+/// ファイルを書く。`figs/*.svg` は書き出し専用として扱い、今回の出力に無い図を消す。
 fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     for f in &result.files {
         let path = dir.join(&f.path);
@@ -71,10 +71,13 @@ fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
 
 fn remove_stale_figures(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     let figs = dir.join("figs");
-    let Ok(entries) = std::fs::read_dir(&figs) else {
-        return Ok(());
+    let entries = match std::fs::read_dir(&figs) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e).with_context(|| format!("Cannot list {}", figs.display())),
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = entry.with_context(|| format!("Cannot read an entry in {}", figs.display()))?;
         let path = entry.path();
         let rel = format!("figs/{}", entry.file_name().to_string_lossy());
         let svg = path.extension().is_some_and(|e| e == "svg");
@@ -99,4 +102,21 @@ fn print_unavailable(result: &ReportExport, out: &Out) {
         ]);
     }
     t.print();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_fails_if_figures_cannot_be_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("figs"), "").unwrap();
+        let export = ReportExport {
+            revision: String::new(),
+            files: Vec::new(),
+            unavailable: Vec::new(),
+        };
+        assert!(remove_stale_figures(dir.path(), &export).is_err());
+    }
 }

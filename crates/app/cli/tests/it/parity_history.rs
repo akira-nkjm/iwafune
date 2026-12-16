@@ -104,7 +104,8 @@ fn undo_is_refused_alike_after_an_outside_edit() {
         text.push_str("\n# edited by hand\n");
         std::fs::write(&path, text).unwrap();
     }
-    let before = snapshot_files(&cli);
+    let cli_before = snapshot_files(&cli);
+    let http_before = snapshot_files(&http);
     let out = fune()
         .arg("-C")
         .arg(&cli)
@@ -129,7 +130,8 @@ fn undo_is_refused_alike_after_an_outside_edit() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(a["error"]["code"], "history_conflict");
     assert_eq!(a["error"]["code"], body["error"]["code"]);
-    assert_eq!(snapshot_files(&cli), before);
+    assert_eq!(snapshot_files(&cli), cli_before);
+    assert_eq!(snapshot_files(&http), http_before);
 }
 
 #[test]

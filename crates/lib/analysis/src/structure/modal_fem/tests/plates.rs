@@ -220,3 +220,15 @@ fn mesh_convergence() {
     let o = solve(&ss_plate(T));
     assert!(rel(o.model.mesh_size.value(), 0.025) < 1e-12);
 }
+
+/// 要素の大きさが極小だと節点が際限なく増える。確保の前に入力エラーで拒否する（実行が止まらないこと）。
+#[test]
+fn a_tiny_mesh_size_is_rejected_before_allocating() {
+    let i = with_mesh(ss_plate(T), 1.0e-7);
+    assert!(matches!(
+        ModalFem::run(&i),
+        Err(AnalysisError::InvalidInput(_))
+    ));
+    // 既定の大きさや、ふつうの細かさ（2.5 mm）は通る
+    assert!(ModalFem::run(&with_mesh(ss_plate(T), 0.005)).is_ok());
+}
