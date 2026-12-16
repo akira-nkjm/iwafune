@@ -99,7 +99,16 @@ fn check_allocation(ctx: &mut Ctx, kind: BudgetKind, alloc: &Allocation) {
         }
         match check_quantity_dimension(q, dim) {
             Some((sev, code, msg)) => ctx.report(sev, code, &entity, &keys, path, msg),
-            None => total += q.si().unwrap_or(0.0),
+            None => match q.si() {
+                Ok(si) if si.is_finite() && si >= 0.0 => total += si,
+                _ => ctx.error(
+                    "budget.allocation_value",
+                    &entity,
+                    &keys,
+                    path,
+                    format!("The allocation of `{node}` must be a finite number, 0 or greater"),
+                ),
+            },
         }
     }
     let Some(limit) = design.budget_limit(kind).map(|c| c.si) else {

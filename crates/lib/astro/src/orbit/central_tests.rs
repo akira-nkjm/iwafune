@@ -432,3 +432,15 @@ fn lunar_orbiter_pointing_at_the_earth() {
             .any(|(s, n)| (s.sun_dir_body().z - n.sun_dir_body().z).abs() > 1e-3)
     );
 }
+
+#[test]
+fn radial_motion_has_no_elliptical_elements() {
+    // r×v=0 では軌道面が無く、負の軌道エネルギーでも e=1 の退化軌道。
+    for v in [Vec3::ZERO, Vec3::X * 1e3] {
+        let state = OrbitState {
+            r_eci: Vec3::X * 7e6,
+            v_eci: v,
+        };
+        assert!(osculating_elements(&state, CentralBody::Earth.gm()).is_err());
+    }
+}

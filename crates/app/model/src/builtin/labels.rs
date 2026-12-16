@@ -76,10 +76,16 @@ pub fn enum_label(ty: &str, value: &str) -> Option<&'static Label> {
 
 /// 回転座標系の語の表示名（軌道ビューアの回転座標系の名前に使う）。
 pub fn rotating_frame_label() -> Label {
-    labels().rotating_frame.clone().unwrap_or_else(|| Label {
-        label: "回転座標系".to_owned(),
-        label_en: Some("rotating frame".to_owned()),
-    })
+    // 二言語の名前は `labels.toml` だけが持つ（同じ語をここに二重に書かない。あることは試験が確かめる）
+    labels().rotating_frame.clone().unwrap_or_else(blank_label)
+}
+
+/// `labels.toml` に語が無いときの空の表示名（語は `labels.toml` だけが持つ）。
+fn blank_label() -> Label {
+    Label {
+        label: String::new(),
+        label_en: None,
+    }
 }
 
 /// 機器の状態の表示名（無ければ None。プロジェクト独自の状態は ID をそのまま出す）。
@@ -89,10 +95,7 @@ pub fn state_label(state: &str) -> Option<&'static Label> {
 
 /// 役割の無い部品をまとめたグループの表示名（「その他」）。
 pub fn role_other_label() -> Label {
-    labels().role_other.clone().unwrap_or_else(|| Label {
-        label: "その他".to_owned(),
-        label_en: Some("Other".to_owned()),
-    })
+    labels().role_other.clone().unwrap_or_else(blank_label)
 }
 
 /// 役割の表示名（その役割を持つ組み込みの種別の名前。`solar_panel` → 太陽電池パネル）。
@@ -131,6 +134,16 @@ mod tests {
             labels().enums["maturity"]["new"].label_en.as_deref(),
             Some("New")
         );
+    }
+
+    #[test]
+    fn the_fixed_words_are_in_the_labels_file() {
+        for label in [rotating_frame_label(), role_other_label()] {
+            assert!(
+                !label.label.is_empty() && label.label_en.is_some(),
+                "{label:?}"
+            );
+        }
     }
 
     #[test]

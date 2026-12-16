@@ -4,6 +4,30 @@
 use super::Ctx;
 use crate::design::{EntityKey, SharedCatalogState, SharedCatalogStatus};
 
+/// ローカルカタログの `path` がプロジェクトの中を指すこと（絶対パスと `..` は error）。書き込みの先がプロジェクトの外に出ないようにする。
+pub(super) fn check_local_catalog_paths(ctx: &mut Ctx) {
+    let design = ctx.design;
+    for source in &design.project.catalogs {
+        let Some(path) = source.local_dir() else {
+            continue;
+        };
+        let absolute = path.starts_with(['/', '\\']) || path.contains(':');
+        let parent = path.split(['/', '\\']).any(|part| part == "..");
+        if absolute || parent {
+            ctx.error(
+                "catalog.path_outside",
+                &EntityKey::Project,
+                &["catalog"],
+                None,
+                format!(
+                    "The path `{path}` of catalog `{}` points outside the project; use a relative directory inside the project (such as `catalog`)",
+                    source.name
+                ),
+            );
+        }
+    }
+}
+
 /// 取得（`fune catalog fetch`・`update`）で直る状態の error のコード。設計の誤りではないので、編集の計画（fune-ops）は
 /// 新しく出ても編集を拒まない（共有カタログを足した直後は lock に記録が無い）。
 pub const FETCH_STATE_CODES: &[&str] = &[

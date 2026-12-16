@@ -277,3 +277,17 @@ fn agrees_with_dense_sampling_of_the_box_surface() {
     }
     assert!(compared > 40, "too few intersecting cases: {compared}");
 }
+
+/// 狭い円錐（半頂角 1e-6 rad）で、長さの余裕が角度の余裕に化けないこと。
+/// 軸を x = 10 で横切る薄い板（z 軸まわりに傾き 7.5e-6 rad）の、手前の端 (2, ≈6e-5) は軸から 3e-5 rad の外にあり、円錐の外。
+/// 円錐の中の板は x = 10 のあたりだけなので、最短距離は 8 より大きく、上限 5 では交わらない。
+#[test]
+fn a_narrow_cone_does_not_count_points_outside_it_for_the_distance() {
+    let slope = 7.5e-6_f64;
+    let tilt = Quat::from_axis_angle(Vec3::Z, slope.atan());
+    let plate = boxed([12.0, 0.0, 0.0], [20.0, 1e-7, 1.0], tilt);
+    let narrow = |range| Cone::new(Vec3::ZERO, Vec3::X, 1e-6, range).unwrap();
+    let c = contact(&narrow(None), &plate).unwrap();
+    assert!(c.min_distance > 8.0, "distance {}", c.min_distance);
+    assert!(contact(&narrow(Some(5.0)), &plate).is_none());
+}

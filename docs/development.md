@@ -66,7 +66,7 @@ FUNE_GUI_TOKEN=local-dev-token cargo run -p fune-cli -- -C fixtures/demo-6u gui 
 pnpm -C web dev
 ```
 
-Open `http://localhost:5173/?token=local-dev-token`. Vite proxies `/api` to `fune gui`. If you change the API port, set `FUNE_API` to the API server URL when starting Vite. A fixed token can contain ASCII letters, digits and `-_.~`. HTTP clients send `Authorization: Bearer local-dev-token`.
+Open `http://localhost:5173/?token=local-dev-token`. Vite proxies `/api` to `fune gui` without rewriting the `Host` header (`changeOrigin: false`); the server compares `Origin` with `Host`, so a rewritten Host would get a 403. If you change the API port, set `FUNE_API` to the API server URL when starting Vite. A fixed token can contain ASCII letters, digits and `-_.~`. HTTP clients send `Authorization: Bearer local-dev-token`.
 
 ## GUI end-to-end tests
 

@@ -175,6 +175,7 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo
 - Internal view factors and enclosure radiation, conductive links, and GUI thermal image geometry use the written pose. The `joint_pose` check records this scope. The covered, facing and exposed fractions in the shadowing report are means over the sunlit samples, and the lists of covering and facing parts include a part that covers or faces at the written pose or at any sampled pose.
 - The grid rounding of tracking shadows changes a lit fraction by at most the bound stated under Quantisation error in [Power](power.md); near grazing incidence the fraction can change by up to 1.
 - Orbit averaging removes the temperature swing (see `thermal.transient`).
+- Input values are checked before the network is built: the consumed power of a heat source must be finite and not negative (also when `heat_fraction` is written), and the mount conductance, the per-area contact conductance and the radiative exchange area must be finite and not negative, so a negative value cannot cancel a positive mount on the same node pair.
 - The box approximation omits inclined blockers, and stacked facing boxes overcount. The facing-part list includes every box in the sum, even when the sum is capped at 1. The cavity model omits reflections off third faces, and the enclosure ignores blockers inside.
 - Albedo uses one sub-satellite Sun angle for the whole visible disc, and presets are design conditions to check against the mission.
 - Only the central body's albedo and infrared are counted. For an orbit about the Moon the Earth's infrared and reflected sunlight (about 0.18 W/m² at most, see "What is counted") are left out.
@@ -238,7 +239,7 @@ The run starts from the orbit-average steady state, which removes most of the st
 
 ### Checks and verdicts
 
-Range checks use (4) with the extrema of the sampled series, and the range selection covers the modes of all projected phases.
+Range checks use (4) with the extrema of the sampled series, and the range selection covers the modes of all projected phases. The selection is the union over all phases, so a limit that applies only in one mode is also checked against the temperatures of the other modes, which errs on the conservative side.
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
@@ -269,6 +270,9 @@ The demo's solar paddle has a sun-tracking joint, so in `MISSION` (nadir pointin
 - Output samples can miss a thermal peak between reporting times. A heater crossing followed by a return inside one integration step can also be missed.
 - There is no implicit integrator, so strong links to small capacities and finely subdivided plates force very small steps.
 - A saturated thermostat cannot hold its band.
+- A heat interval list with a single entry has no switching points inside the run (its heat does not change at the cycle boundary), so a very short interval does not make the integrator stop at every boundary. With several very short intervals the integrator still has to stop at each boundary.
+- The initial temperatures of a per-node list must name nodes of the network; a plate's parent part ID is rejected with an error (give its cell nodes). The design projection only builds the uniform and orbit-average initial states.
+- The heater table is the same for every case in the design projection; a table that differs by case can be given only to the library.
 - The thermostat's thermal duty is not fed back to the electrical budget.
 
 ### Verification and source

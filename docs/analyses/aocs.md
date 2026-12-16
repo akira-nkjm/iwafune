@@ -44,7 +44,7 @@ The law of each mode is set in `analysis/aocs.toml` as `analysis.aocs.law.<MODE>
 | `velocity` | The inertial velocity $\mathbf v$ |
 | `body` | From the spacecraft to the body `secondary_target` |
 
-Writing `secondary_reference` is optional: each law keeps the reference of the table above when it is absent, so existing files and their results do not change. `along_track` stays the name of the secondary body axis of `nadir_pointing` even when another reference is chosen (it is not renamed, so existing files keep their meaning); `sun_pointing` and `body_pointing` use `secondary`. A key that the law does not use (for example `target` on `sun_pointing`) and a reference that points at the same body as the primary axis are check warnings (`setting.law_key`). A missing `target`, or a missing `secondary_target` for `body`, is a missing input of the analyses that read the law.
+Writing `secondary_reference` is optional: each law keeps the reference of the table above when it is absent, so existing files and their results do not change. `along_track` stays the name of the secondary body axis of `nadir_pointing` even when another reference is chosen (it is not renamed, so existing files keep their meaning); `sun_pointing` and `body_pointing` use `secondary`. A key that the law does not use (for example `target` on `sun_pointing`, or `axis` on `inertial`) and a reference that points at the same body as the primary axis are check warnings (`setting.law_key`). A missing `target`, or a missing `secondary_target` for `body`, is a missing input of the analyses that read the law.
 
 ![Nadir-pointing law along a circular orbit](../assets/figures/aocs-attitude.svg)
 
@@ -110,7 +110,7 @@ A part with a `[joint]` moves, and so do the inertia and the centre of mass. `st
 | Gravity gradient (`aocs.rw_unloading`) | Inertia tensor | The tensor of the sample where $\lambda_3-\lambda_1$ is largest | The torque (6) scales with the difference of principal moments |
 | Aerodynamic and solar-pressure torque, thrust error (`aocs.rw_unloading`) | Centre of mass | The corner of the centre-of-mass box (the per-axis minimum and maximum over the range, with the written pose) with the largest torque | The torque is linear in the arm, so the largest is at a corner. For a surface the arm is the written offset from the written-pose centre of mass; the centre of pressure is fixed in the body, so it becomes $\mathbf l+(\mathbf r_{\mathrm{cm},0}-\mathbf r_{\mathrm{cm}})$, and the corner maximises $\lVert\mathbf l\times\hat{\mathbf f}\rVert$ with $\hat{\mathbf f}$ the force direction. For the thrust error, the corner maximises $\lVert\sum f_i(\mathbf r_i-\mathbf r_{\mathrm{cm}})\times\mathbf F_i\rVert$ |
 
-Each result then carries an information check (`joint_envelope_inertia` for the slew time; `joint_envelope_gravity_gradient` and `joint_envelope_arm` for the unloading frequency) that names the joint, says that the worst value over its range was used, the angle at which it occurs and the written-pose value. The value is taken only if it is larger than the written-pose value; if the range changes nothing the check says so. A design with no joint, or only a `fixed` joint, has no check and the same numbers as before. Several joints are swept one at a time and the worst of them is used; the combined extremes are not searched (the check `joint_envelope_combined` says so). The envelope is found on a grid of at most 5°, so a sampled extremum can be a little smaller than the true one (the step error in [structure.md](structure.md)). `aocs.unload_time` and the RCS part of `aocs.rw_unloading` keep the written-pose centre of mass (see their limits).
+Each result then carries an information check (`joint_envelope_inertia` for the slew time; `joint_envelope_gravity_gradient` and `joint_envelope_arm` for the unloading frequency) that names the joint, says that the worst value over its range was used, the angle at which it occurs and the written-pose value. The value is taken only if it is larger than the written-pose value; if the range changes nothing the check says so. A design with no joint, or only a `fixed` joint, has no check and the same numbers as before. Several joints are swept one at a time and the worst of them is used; the combined extremes are not searched (the check `joint_envelope_combined` says so). The gravity-gradient choice is the sample with the largest principal-moment difference; the torque also depends on how the principal axes are oriented to the local vertical, so it is not an upper bound for every orientation of the tensor. The envelope is found on a grid of at most 5°, so a sampled extremum can be a little smaller than the true one (the step error in [structure.md](structure.md)). `aocs.unload_time` and the RCS part of `aocs.rw_unloading` keep the written-pose centre of mass (see their limits).
 
 **Panel on a drive.** Take the bus-and-panel design of [structure.md](structure.md) (the panel on a drive) with the demo wheels ($H=0.008$ N·m·s, $\tau=0.001$ N·m) and a 90° slew. The moment about $X$ is $0.088333$ kg·m² at the written pose and $3.705$ kg·m² at $\theta=\pm90°$; about $Y$ the written $3.6675$ is the largest, and about $Z$ it is $3.740833$. Both $X$ values give a trapezoid ($H^2/(J\tau)=0.72$ and $0.017$ rad, below $\pi/2$), $T=\theta J/H+H/\tau$: $25.344$ s at the written pose and $735.475$ s with the envelope. The principal-moment difference is $3.740833-0.088333=3.6525$ kg·m² at $\theta=0$ and $3.740833-0.050833=3.69$ kg·m² at $\pm90°$, the largest, so the gravity-gradient tensor is $\operatorname{diag}(3.705,0.050833,3.740833)$. The centre of mass runs on a circle of radius 0.2 m, so the box is $x,y\in[-0.2,0.2]$ m.
 
@@ -327,13 +327,15 @@ The five disturbance torques are summed in the body frame at each sample, rotate
 
 The other four: aerodynamic drag $-\tfrac12\rho C_\mathrm D A_\mathrm D\lVert\mathbf v_\mathrm{rel}\rVert\mathbf v_\mathrm{rel}$ at the centre of pressure (static exponential atmosphere, Vallado Table 8-4, corotating wind, Earth only); solar pressure $\nu(S_0/c)(d_0/d_\odot)^2C_\mathrm RA_\mathrm R$ along the Sun line ($S_0=1361$ W/m², $\nu$ the conical-shadow illumination factor); residual magnetic $\mathbf m\times\mathbf B$ in a tilted centred dipole field with $B_0=3.12\times10^{-5}$ T (Earth only); thruster misalignment $\sum_i f_i(\mathbf r_i-\mathbf r_\mathrm{CM})\times\mathbf F_i$. See [torques](../../crates/lib/analysis/src/aocs/disturbance.rs).
 
+An analysis input that selects NRLMSISE-00 for aerodynamic torque uses the effective drag density with anomalous oxygen, as in [orbital decay](orbit.md#orbitdecay--drag-decay-and-station-keeping).
+
 The area $A$ and arm $\mathbf l$ are the written values, or else come from the silhouette of the part boxes projected along the wind or Sun direction.
 
 ![Disturbance force at a projected centre of pressure](../assets/figures/aocs-disturbance.svg)
 
 *The torque arm is the offset of the silhouette centroid from the centre of mass, perpendicular to the flow or Sun direction.*
 
-**Secular and cyclic momentum.** Let $\boldsymbol\tau_\mathrm{ECI}$ be the total torque in ECI, $t_j$ the first sample of orbit $j$, $T_j=t_{j+1}-t_j$ and $\Delta\mathbf H_j=\mathbf H(t_{j+1})-\mathbf H(t_j)$.
+**Secular and cyclic momentum.** Let $\boldsymbol\tau_\mathrm{ECI}$ be the total torque in ECI, $t_j$ the sampled start boundary of orbit $j$, $T_j=t_{j+1}-t_j$ and $\Delta\mathbf H_j=\mathbf H(t_{j+1})-\mathbf H(t_j)$.
 
 ```math
 \mathbf H(t)=\int_0^t\boldsymbol\tau_\mathrm{ECI}(u)\,du \tag{7}
@@ -357,7 +359,7 @@ H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{s
 T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
 ```
 
-The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump along the signed body axes and body diagonals. When every sampled direction is feasible, `rcs_unloading.per_day` gives the sample requiring the most propellant, and the analysis converts that propellant to $\Delta v$.
+The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump along the signed body axes and body diagonals. When every sampled direction is feasible, `rcs_unloading.per_day` gives the sample requiring the most propellant, and the analysis reports its $\Delta v$ as `delta_v_per_day` when the propellant mass is below the spacecraft mass.
 
 ### Outputs
 
@@ -393,9 +395,9 @@ Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_im
 | $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(6.2333\times10^{-4})^2+(4.1878\times10^{-4})^2}$ | (6) | $2.7003\times10^{-9}$ N·m (program $2.70033\times10^{-9}$) |
 | Largest term (residual magnetic), peak | | $8.39\times10^{-7}$ N·m |
-| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0081004732, 0.0011367192, 0.0006314559 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0081004732-0.0011367192}{0.0006314559}\times5738.992815=11.0281\times5738.99$ | (9) | 63290.1 s, 11.03 orbits |
-| Unloads per day $86400/63290.1$, cyclic share of the capacity | (9) | 1.3651, 14.0 % |
+| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0081004467, 0.0011314234, 0.0006314239 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0081004467-0.0011314234}{0.0006314239}\times5738.992815=11.0370\times5738.99$ | (9) | 63341.2 s, 11.04 orbits |
+| Unloads per day $86400/63341.2$, cyclic share of the capacity | (9) | 1.3640, 14.0 % |
 | `first_saturation`, wheel torque margin | | null, 1524 (utilisation 0.066 %) |
 
 The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 98.8 % of the secular direction on one wheel axis.

@@ -30,4 +30,8 @@ halo?: HaloSpec | null,
 /**
  * 元期での表の位相 [rad]（ハローだけ。`starting_at` で元期を付け替えたときに残る。書かなければ 0）
  */
-phase_rad?: number, };
+phase_rad?: number, 
+/**
+ * 位相を測る基準面の元期。未指定なら `epoch`。元期を付け替えてもこの基準面を使う。
+ */
+phase_reference_epoch?: string, };

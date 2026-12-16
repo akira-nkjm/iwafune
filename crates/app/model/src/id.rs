@@ -135,12 +135,15 @@ pub fn clash<'a>(existing: impl IntoIterator<Item = &'a str>, id: &str) -> Optio
 
 /// 一覧の中で、先に出てきた ID と大文字小文字を無視して重なるもの（重なった ID の番号, 先に出てきた ID の番号）。検査が使う。
 pub fn duplicates<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<(usize, usize)> {
-    let mut seen: Vec<(usize, &'a str)> = Vec::new();
+    // 正規化した ID（`fold`）で索引にして、一覧の長さに比例する時間で見つける
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut out = Vec::new();
     for (i, id) in ids.into_iter().enumerate() {
-        match seen.iter().find(|(_, s)| same_id(s, id)) {
-            Some((first, _)) => out.push((i, *first)),
-            None => seen.push((i, id)),
+        match seen.entry(fold(id)) {
+            std::collections::hash_map::Entry::Occupied(first) => out.push((i, *first.get())),
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(i);
+            }
         }
     }
     out
@@ -165,6 +168,10 @@ pub enum IdError {
         "ID `{0}` contains characters that are not allowed (only letters, digits, `_` and `-`; must start with a letter)"
     )]
     InvalidChar(String),
+    #[error(
+        "Name `{0}` contains characters that are not allowed (only letters, digits and `_`; must start with a letter)"
+    )]
+    InvalidLocalName(String),
     #[error("ID `{0}` is a reserved Windows name")]
     WindowsReserved(String),
     #[error("ID `{0}` is a reserved word")]
@@ -204,7 +211,7 @@ pub fn validate_local_name(name: &str) -> Result<(), IdError> {
     let first = name.chars().next().ok_or(IdError::Empty)?;
     let ok_rest = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if !first.is_ascii_alphabetic() || !ok_rest {
-        return Err(IdError::InvalidChar(name.to_string()));
+        return Err(IdError::InvalidLocalName(name.to_string()));
     }
     Ok(())
 }

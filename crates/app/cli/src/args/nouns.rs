@@ -367,7 +367,7 @@ pub struct NetArgs {
     #[arg(long)]
     pub source: Option<String>,
     /// Rail voltage (e.g. `"12 V"`)
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub rail: Option<String>,
     /// Current limit (e.g. `"2 A"`)
     #[arg(long)]

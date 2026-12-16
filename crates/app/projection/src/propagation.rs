@@ -4,6 +4,7 @@
 //! 戻す軌道の `fune check` の警告は `propagation_check`。記録は入力の組み立てを変えない。
 //! 何も記録されない（`propagator = "numerical"` でない・軌道を伝播しない解析）ときは結果に何も足さない。
 
+use sat_astro::ephem::CentralBody;
 use sat_astro::force::{ForceConfig, LeftOutForce};
 use std::sync::{Mutex, PoisonError};
 
@@ -16,6 +17,7 @@ pub enum PropagationReport {
     FellBack { reason: String },
     /// 時系列の軌道を数値伝播した（力は `forces`。機体の値が足りず外した力は `left_out`）。
     Numerical {
+        central: CentralBody,
         forces: ForceConfig,
         left_out: Vec<LeftOutForce>,
     },
