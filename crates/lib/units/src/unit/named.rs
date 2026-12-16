@@ -1,5 +1,6 @@
 //! 記号 1 個の単位の表（[`named_unit`]・[`NAMED_UNIT_SYMBOLS`]）と、表で使う次元。
 
+use crate::logarithmic::{DB_FACTOR, MAG_FACTOR};
 use crate::{BaseDimension, Dimension, Unit};
 
 /// [`named_unit`] が知っている記号を、宣言順に列挙する。
@@ -131,12 +132,12 @@ pub fn named_unit(symbol: &str) -> Option<Unit> {
         // いずれも電力比（10 log10）。dBi は等方性アンテナ比の利得で、換算は dB と同じだが
         // 読み手の意図を残すため記号を分ける。
         // `dB/K` は G/T の記号で、`dB` を `K` で割る式ではない（対数単位は式に入れられない）。換算は dB と同じ。
-        "dB" | "dBi" | "dB/K" => Some(Unit::logarithmic(Dimension::DIMENSIONLESS, 1.0, 10.0)),
-        "dBm" => Some(Unit::logarithmic(power(), 1.0e-3, 10.0)),
-        "dBW" => Some(Unit::logarithmic(power(), 1.0, 10.0)),
+        "dB" | "dBi" | "dB/K" => Some(Unit::logarithmic(Dimension::DIMENSIONLESS, 1.0, DB_FACTOR)),
+        "dBm" => Some(Unit::logarithmic(power(), 1.0e-3, DB_FACTOR)),
+        "dBW" => Some(Unit::logarithmic(power(), 1.0, DB_FACTOR)),
         // 天体の等級。比 = 10^(-0.4 m)（Pogson）なので factor = -2.5。無次元の比で、
         // 零点（どの明るさを 0 等とするか）は単位ではなく読み手の文脈が持つ。
-        "mag" => Some(Unit::logarithmic(Dimension::DIMENSIONLESS, 1.0, -2.5)),
+        "mag" => Some(Unit::logarithmic(Dimension::DIMENSIONLESS, 1.0, MAG_FACTOR)),
         _ => None,
     }
 }

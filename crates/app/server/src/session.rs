@@ -23,7 +23,8 @@ pub struct TokenAuth(Option<Token>);
 
 struct Token {
     launch: String,
-    digest: blake3::Hash,
+    launch_digest: blake3::Hash,
+    session_digest: blake3::Hash,
     cookie_name: String,
     cookie: HeaderValue,
 }
@@ -39,16 +40,12 @@ impl TokenAuth {
         }
         match std::env::var("FUNE_GUI_TOKEN") {
             Ok(token) => Self::fixed(token, port),
-            Err(std::env::VarError::NotPresent) => {
-                let mut random = [0_u8; 32];
-                getrandom::fill(&mut random).map_err(TokenError::Random)?;
-                Self::fixed(blake3::Hash::from_bytes(random).to_hex().to_string(), port)
-            }
+            Err(std::env::VarError::NotPresent) => Self::fixed(random_credential()?, port),
             Err(std::env::VarError::NotUnicode(_)) => Err(TokenError::InvalidToken),
         }
     }
 
-    /// URL と Bearer ヘッダーと Cookie にそのまま使える固定トークンを設定する。
+    /// URL と Bearer 用の起動トークンを設定し、Cookie 用の資格情報を別に生成する。
     pub fn fixed(launch: String, port: u16) -> Result<Self, TokenError> {
         if launch.is_empty()
             || !launch
@@ -57,16 +54,18 @@ impl TokenAuth {
         {
             return Err(TokenError::InvalidToken);
         }
-        // Cookie はポートを区別しないので、別の起動と上書きし合わない名前にする。
+        let session = random_credential()?;
+        // Cookie はポートを区別しないので、別ポートの起動と上書きし合わない名前にする。
         let cookie_name = format!("fune_gui_session_{port}");
         let cookie = HeaderValue::from_str(&format!(
-            "{cookie_name}={launch}; HttpOnly; SameSite=Strict; Path=/"
+            "{cookie_name}={session}; HttpOnly; SameSite=Strict; Path=/"
         ))
         .map_err(|_| TokenError::InvalidToken)?;
-        let digest = blake3::hash(launch.as_bytes());
+        let launch_digest = blake3::hash(launch.as_bytes());
         Ok(Self(Some(Token {
             launch,
-            digest,
+            launch_digest,
+            session_digest: blake3::hash(session.as_bytes()),
             cookie_name,
             cookie,
         })))
@@ -86,6 +85,12 @@ impl TokenAuth {
         }
         response
     }
+}
+
+fn random_credential() -> Result<String, TokenError> {
+    let mut random = [0_u8; 32];
+    getrandom::fill(&mut random).map_err(TokenError::Random)?;
+    Ok(blake3::Hash::from_bytes(random).to_hex().to_string())
 }
 
 /// 認証を通ったブラウザーのセッションを確認する。
@@ -129,7 +134,7 @@ impl Token {
                 .ok()
                 .and_then(|s| s.split_once(' '))
                 .is_some_and(|(scheme, token)| {
-                    scheme.eq_ignore_ascii_case("Bearer") && self.matches(token)
+                    scheme.eq_ignore_ascii_case("Bearer") && matches(&self.launch_digest, token)
                 });
         }
         headers
@@ -138,15 +143,14 @@ impl Token {
             .filter_map(|h| h.to_str().ok())
             .flat_map(|s| s.split(';'))
             .any(|entry| {
-                entry
-                    .trim()
-                    .split_once('=')
-                    .is_some_and(|(name, value)| name == self.cookie_name && self.matches(value))
+                entry.trim().split_once('=').is_some_and(|(name, value)| {
+                    name == self.cookie_name && matches(&self.session_digest, value)
+                })
             })
     }
+}
 
-    fn matches(&self, candidate: &str) -> bool {
-        // 長さに関係なく固定長のダイジェストを比較する。
-        self.digest == blake3::hash(candidate.as_bytes())
-    }
+fn matches(digest: &blake3::Hash, candidate: &str) -> bool {
+    // 長さに関係なく固定長のダイジェストを比較する。
+    *digest == blake3::hash(candidate.as_bytes())
 }

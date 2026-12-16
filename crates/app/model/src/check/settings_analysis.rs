@@ -240,11 +240,14 @@ fn check_comm(ctx: &mut Ctx) {
     };
     let mut s = scope(ctx, AnalysisSystem::Comm.setting_path());
     s.fraction(&["usable_pass_fraction"], c.usable_pass_fraction);
-    if c.initial_backlog.as_ref().is_some_and(|q| q.value < 0.0) {
+    if c.initial_backlog
+        .as_ref()
+        .is_some_and(|q| !q.value.is_finite() || q.value < 0.0)
+    {
         s.error(
             &["initial_backlog"],
             "setting.range",
-            "Initial backlog must be non-negative".into(),
+            "Initial backlog must be a finite, non-negative number".into(),
         );
     }
     for station in &c.stations {

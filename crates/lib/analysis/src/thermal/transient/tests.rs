@@ -232,6 +232,9 @@ fn phase_boundaries_inside_an_interval() {
     // 区間が無ければ切り替わりも無い
     let none = Phases::new(&net, &[], &[]).unwrap();
     assert!(none.boundaries(0.0, 1e6).is_empty());
+    // 区間が 1 つなら周期の境界でも発熱は変わらない。極小の周期でも、境界を数え上げずに空を返す
+    let one = Phases::new(&net, &[phase("A", 1.0e-3)], &[]).unwrap();
+    assert!(one.boundaries(0.0, 1.0e7).is_empty());
 }
 
 /// 積分の設定と費用の報告: 許容誤差の既定値と入力の上書きが報告に出て、最大刻みは刻みの上限になる。

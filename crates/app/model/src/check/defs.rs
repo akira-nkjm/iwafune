@@ -49,6 +49,12 @@ pub fn attribute_def_problems(def: &AttributeDef) -> Vec<(&'static str, String)>
         )),
         _ => {}
     }
+    if def.default.is_some() && def.value_type != ValueType::Scalar {
+        out.push((
+            "def.default",
+            "Only a scalar attribute can have a numeric default".to_string(),
+        ));
+    }
     if def.by_state && def.value_type != ValueType::Scalar {
         out.push((
             "def.by_state",

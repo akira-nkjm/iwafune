@@ -74,6 +74,10 @@ fn number_prefix_len(text: &str) -> usize {
 /// - curve: `"0:480 10:360 20:150 (km^2/s^2 -> kg)"`（`引数:値` の並びと、括弧の中に引数の単位 `->` 値の単位）
 /// - bool: `"true"` / `"false"`、enum / text / table: そのまま
 pub fn value_from_text(text: &str, value_type: ValueType) -> Result<Value, ValueError> {
+    // 明示した文字列型は前後の空白も値のうち（読み戻しで変わらない）。ほかの型は空白を除いて読む
+    if value_type == ValueType::Text {
+        return Ok(Value::Text(text.to_string()));
+    }
     let text = text.trim();
     match value_type {
         ValueType::Scalar => {
@@ -144,21 +148,21 @@ fn parse_range(text: &str) -> Result<RangeValue, ValueError> {
     Ok(RangeValue { min, max, unit })
 }
 
-/// 空白またはカンマ区切りの数値列と、末尾の単位。
+/// 空白またはカンマ区切りの数値列と、そのあとの単位（最初の数値でない語から終わりまで。`m / s` のように空白を含んでよい）。
 fn split_numbers(text: &str) -> Result<(Vec<f64>, String), ValueError> {
     let mut numbers = Vec::new();
-    let mut unit = String::new();
-    for token in text.split(|c: char| c.is_whitespace() || c == ',') {
-        if token.is_empty() {
-            continue;
+    let mut rest = text.trim_start_matches(|c: char| c.is_whitespace() || c == ',');
+    while !rest.is_empty() {
+        let end = rest
+            .find(|c: char| c.is_whitespace() || c == ',')
+            .unwrap_or(rest.len());
+        match rest[..end].parse::<f64>() {
+            Ok(n) => numbers.push(n),
+            Err(_) => return Ok((numbers, rest.trim().to_string())),
         }
-        match token.parse::<f64>() {
-            Ok(n) if unit.is_empty() => numbers.push(n),
-            _ if unit.is_empty() => unit = token.to_string(),
-            _ => return Err(ValueError::Syntax(text.to_string())),
-        }
+        rest = rest[end..].trim_start_matches(|c: char| c.is_whitespace() || c == ',');
     }
-    Ok((numbers, unit))
+    Ok((numbers, String::new()))
 }
 
 fn parse_vector(text: &str) -> Result<Vector3, ValueError> {
@@ -219,7 +223,8 @@ pub fn setting_from_text(
         Some(SettingValue::Quaternion(_)) => SettingValue::Quaternion(parse_quaternion(t)?),
         Some(SettingValue::List(_)) => SettingValue::List(setting_list_from_text(t)?),
         Some(SettingValue::Curve(_)) => SettingValue::Curve(parse_curve(t)?),
-        Some(SettingValue::Text(_)) => SettingValue::Text(t.to_owned()),
+        // 今の値が文字列なら、前後の空白も値のうち
+        Some(SettingValue::Text(_)) => SettingValue::Text(text.to_owned()),
         None => guess_setting(t),
     })
 }

@@ -86,14 +86,25 @@ fn leg(l: &UnloadingLeg) -> Result<Option<(DvUnloadingLeg, Option<Check>)>, Anal
             .phase
             .as_ref()
             .map_or_else(|| "The mission".to_owned(), |p| format!("Phase {p}"));
-        let check = Check::new(
-            "unloading_direction",
-            "Directions RCS can unload",
-            Verdict::Warning,
-            format!(
-                "{who}: no thruster can produce torque to dump momentum along {label}, so its unloading is not included"
-            ),
-        );
+        let check = if rcs.per_day.propellant.is_some() {
+            Check::new(
+                "unloading_delta_v",
+                "RCS unloading delta-V conversion",
+                Verdict::Warning,
+                format!(
+                    "{who}: daily RCS propellant must be below spacecraft mass for delta-V conversion, so its unloading is not included"
+                ),
+            )
+        } else {
+            Check::new(
+                "unloading_direction",
+                "Directions RCS can unload",
+                Verdict::Warning,
+                format!(
+                    "{who}: no thruster can produce torque to dump momentum along {label}, so its unloading is not included"
+                ),
+            )
+        };
         return Ok(Some((uncounted(Some(label)), Some(check))));
     };
     Ok(Some((

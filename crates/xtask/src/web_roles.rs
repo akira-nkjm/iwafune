@@ -106,7 +106,7 @@ fn role_string(line: &str) -> Option<&'static str> {
 /// 違反を `errors` に積む。`files` はワークスペースのファイル一覧。
 pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
     let in_scope = |rel: &str| is_web_production(rel) && !ALLOWED.iter().any(|(f, _)| *f == rel);
-    for_each_file(root, files, in_scope, |rel, lines| {
+    let read_errors = for_each_file(root, files, in_scope, |rel, lines| {
         for (line_number, line) in lines {
             if let Some(what) = role_string(line) {
                 errors.push(format!(
@@ -115,6 +115,7 @@ pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
             }
         }
     });
+    errors.extend(read_errors);
 }
 
 #[cfg(test)]

@@ -41,9 +41,16 @@ const LONG_FN_EXEMPT: &[(&str, &str)] = &[
 
 /// 警告の文を出力する。`files` はワークスペースのファイル一覧。
 pub fn warn(root: &Path, files: &[PathBuf]) {
+    warn_with(root, files, |path| std::fs::read_to_string(path));
+}
+
+fn warn_with(root: &Path, files: &[PathBuf], read: impl Fn(&Path) -> std::io::Result<String>) {
     for file in files {
         let rel = file.trim_prefix(root).to_string_lossy().replace('\\', "/");
-        let Ok(text) = std::fs::read_to_string(file) else {
+        if !checks_file_length(&rel) && !checks_function_lengths(&rel) {
+            continue;
+        }
+        let Ok(text) = read(file) else {
             continue;
         };
         for message in long_file_warning(&rel, &text)
@@ -55,12 +62,24 @@ pub fn warn(root: &Path, files: &[PathBuf]) {
     }
 }
 
+/// ファイルの行数を検査する対象か。
+fn checks_file_length(rel: &str) -> bool {
+    let is_code = rel.ends_with(".rs") || rel.ends_with(".ts") || rel.ends_with(".tsx");
+    let generated = rel.split('/').any(|component| component == "gen");
+    let data = LONG_DATA_FILES.iter().any(|path| rel.ends_with(path));
+    is_code && !generated && !data
+}
+
+/// Rust の関数の行数を検査する対象か。
+fn checks_function_lengths(rel: &str) -> bool {
+    rel.ends_with(".rs")
+        && !LONG_FN_EXEMPT.iter().any(|(path, _)| rel.starts_with(path))
+        && !crate::scan::is_test_file(rel)
+}
+
 /// 行数が目安を超えるコードのファイルの警告。
 fn long_file_warning(rel: &str, text: &str) -> Option<String> {
-    let is_code = rel.ends_with(".rs") || rel.ends_with(".ts") || rel.ends_with(".tsx");
-    let generated = rel.split('/').any(|c| c == "gen");
-    let data = LONG_DATA_FILES.iter().any(|d| rel.ends_with(d));
-    if !is_code || generated || data {
+    if !checks_file_length(rel) {
         return None;
     }
     let lines = text.lines().count();
@@ -69,7 +88,7 @@ fn long_file_warning(rel: &str, text: &str) -> Option<String> {
 
 /// 本番のコードにある、目安より長い関数の警告。
 fn long_function_warnings(rel: &str, text: &str) -> Vec<String> {
-    if !rel.ends_with(".rs") || LONG_FN_EXEMPT.iter().any(|(p, _)| rel.starts_with(p)) {
+    if !checks_function_lengths(rel) {
         return Vec::new();
     }
     let Some(prod) = production_text(rel, text) else {
@@ -113,6 +132,22 @@ mod tests {
         let port = "crates/lib/astro/src/atmosphere/nrlmsise00/gts7.rs";
         assert!(long_function_warnings(port, &body(70)).is_empty());
         assert!(long_function_warnings("web/src/a.ts", &body(70)).is_empty());
+    }
+
+    #[test]
+    fn files_outside_size_checks_are_not_read() {
+        let checked = PathBuf::from("web/src/code.ts");
+        let files = [
+            PathBuf::from("docs/notes.md"),
+            PathBuf::from("web/src/api/gen/Value.ts"),
+            checked.clone(),
+        ];
+        let reads = std::cell::RefCell::new(Vec::new());
+        warn_with(Path::new(""), &files, |path| {
+            reads.borrow_mut().push(path.to_path_buf());
+            Ok(String::new())
+        });
+        assert_eq!(*reads.borrow(), [checked]);
     }
 
     #[test]

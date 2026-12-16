@@ -53,3 +53,22 @@ fn the_type_comes_from_the_key_not_the_text() {
         SettingValue::Text("a, b".into())
     );
 }
+
+/// 未設定の AOCS のベクトル欄（圧力中心のずれ・残留磁気双極子）も、文字列ではなくベクトルとして読む。
+#[test]
+fn unset_aocs_vector_fields_are_read_as_vectors() {
+    let ws = demo();
+    for field in ["cp_offset_aero", "cp_offset_srp", "residual_dipole"] {
+        let t = SetText {
+            path: format!("analysis.aocs.{field}"),
+            value: "0 0 1 m".into(),
+            ..Default::default()
+        };
+        match set_op(&ws, &t).unwrap() {
+            fune_service::dto::Op::SetSetting { value, .. } => {
+                assert!(matches!(value, Some(SettingValue::Vector(_))), "{field}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
