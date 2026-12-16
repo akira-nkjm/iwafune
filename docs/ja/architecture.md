@@ -263,8 +263,8 @@ warning で失敗することはありません。「結果が失敗している
 - Host の許可リスト: API は設計ファイルを書けるので、Host ヘッダーが許可リストにないリクエストは 403（`host_not_allowed`）で拒否します（DNS リバインディングへの防御）。
   許可するのは、`localhost`、`127.0.0.1`、`[::1]`（任意のポート）、`--host` で与えた IP（`0.0.0.0` を除く）、`--allow-host` で足した名前です。
   Host ヘッダーのないリクエスト（ブラウザ以外のクライアント）は通します。
-- GET と HEAD 以外では、許可されたリクエストの Host を用いて、ポートを含むサーバーの HTTP オリジンと `Origin` を照合します。`Origin` がなく `Sec-Fetch-Site` がある場合は `same-origin` を求めます。一致しない場合は 403（`origin_not_allowed`）を返します。両方のヘッダーがないリクエストは、Bearer 認証を使うか、`--no-token` で資格情報なしで送れます。
-- CORS は localhost のオリジンに対して GET、POST、`Content-Type` を許可します。POST にはオリジン検証も適用します。開発用の Vite は自身のオリジンから API へのリクエストを中継します。
+- GET と HEAD 以外では、許可されたリクエストの Host を用いて、ポートを含むサーバーの HTTP オリジンと `Origin` を照合します。`Origin` がなく `Sec-Fetch-Site` がある場合は `same-origin` を求めます。一致しない場合は 403（`origin_not_allowed`）を返します。`Authorization` ヘッダーのあるリクエストはこの検査を省きます。ブラウザーは別オリジンからこのヘッダーを付けられず（CORS の preflight で拒まれます）、無効な Bearer は 401 で拒まれるからです。`Origin` も `Sec-Fetch-Site` もなく Cookie だけに頼るリクエストは 403 になります。Bearer 認証を使うか、`--no-token` で資格情報なしで送ってください。
+- CORS は localhost のオリジンに対して GET、POST、`Content-Type` を許可します。POST にはオリジン検証も適用します。開発用の Vite は自身のオリジンから API へのリクエストを中継し、`Host` ヘッダーを書き換えません（`changeOrigin: false`）。そのため `Host` と `Origin` は一致したままです。
 - HTTP 経由のデータ取得は、データセット ID をまたいで作業ディレクトリを共有するため、サーバープロセス内で直列に実行します。
 - SPA の同梱: `web/dist` を rust-embed でバイナリに埋め込みます。クライアント側のパス（`/design/components/RW_X` など）には `index.html` を返し、
   `assets/` の下のファイルは長くキャッシュさせます。`web/dist` なしでビルドした場合は、GUI のビルド手順を説明するページを返します。

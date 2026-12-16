@@ -217,6 +217,72 @@ async fn browser_post_uses_fetch_site_only_without_origin() {
 }
 
 #[tokio::test]
+async fn bearer_requests_skip_the_origin_check_but_cookies_do_not() {
+    let (_tmp, router) =
+        common::demo_router_with_auth(TokenAuth::fixed(TOKEN.into(), 8787).unwrap());
+    // ブラウザーは別 origin から Authorization を付けられない（preflight で拒まれる）ので、Bearer の要求は通す。
+    let bearer = Request::post("/api/v1/session")
+        .header(header::HOST, "localhost:8787")
+        .header(header::ORIGIN, "http://localhost:5173")
+        .header(header::AUTHORIZATION, BEARER);
+    assert_eq!(send(&router, bearer).await.status(), StatusCode::NO_CONTENT);
+    // 不正な Bearer は Origin の検査を通っても資格情報の検査で 401 になる。
+    let wrong = Request::post("/api/v1/session")
+        .header(header::HOST, "localhost:8787")
+        .header(header::ORIGIN, "http://localhost:5173")
+        .header(header::AUTHORIZATION, "Bearer wrong");
+    assert_eq!(
+        send(&router, wrong).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let exchange = send(
+        &router,
+        Request::post("/api/v1/session").header(header::AUTHORIZATION, BEARER),
+    )
+    .await;
+    let cookie = exchange.headers()[header::SET_COOKIE].to_str().unwrap();
+    let (credential, _) = cookie.split_once(';').unwrap();
+    // Cookie だけの要求は、別ポートの Origin でも、ブラウザーの情報が無くても通さない。
+    for origin in [Some("http://localhost:5173"), None] {
+        let mut req = Request::post("/api/v1/undo")
+            .header(header::HOST, "localhost:8787")
+            .header(header::COOKIE, credential);
+        if let Some(origin) = origin {
+            req = req.header(header::ORIGIN, origin);
+        }
+        assert_eq!(send(&router, req).await.status(), StatusCode::FORBIDDEN);
+    }
+}
+
+#[tokio::test]
+async fn dev_proxy_keeps_the_page_origin_and_host_together() {
+    // Vite の proxy が Host を書き換えない（changeOrigin: false）場合の、5173 のページからの要求。
+    let (_tmp, router) =
+        common::demo_router_with_auth(TokenAuth::fixed(TOKEN.into(), 3000).unwrap());
+    let exchange = send(
+        &router,
+        Request::post("/api/v1/session")
+            .header(header::HOST, "localhost:5173")
+            .header(header::ORIGIN, "http://localhost:5173")
+            .header(header::AUTHORIZATION, BEARER),
+    )
+    .await;
+    assert_eq!(exchange.status(), StatusCode::NO_CONTENT);
+    let cookie = exchange.headers()[header::SET_COOKIE].to_str().unwrap();
+    let (credential, _) = cookie.split_once(';').unwrap();
+    let followup = Request::post("/api/v1/session")
+        .header(header::HOST, "localhost:5173")
+        .header(header::ORIGIN, "http://localhost:5173")
+        .header("sec-fetch-site", "same-origin")
+        .header(header::COOKIE, credential);
+    assert_eq!(
+        send(&router, followup).await.status(),
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[tokio::test]
 async fn no_token_allows_api_without_credentials() {
     let (_tmp, router) = common::demo_router_with_auth(TokenAuth::DISABLED);
     assert_eq!(

@@ -101,6 +101,12 @@ pub async fn check(policy: Arc<HostPolicy>, req: Request, next: Next) -> Respons
 
 fn accepts_origin(req: &Request, host: Option<&str>) -> bool {
     let headers = req.headers();
+    // Authorization は、ブラウザーが別 origin のページから勝手に付けられない（CORS の preflight で拒まれる。
+    // 許す要求ヘッダーは Content-Type だけ）。Cookie と違って自動では付かないので、Origin の検査は省く。
+    // 値の正しさは後段の資格情報の検査が見る（無効な Bearer は Cookie に戻らず 401）。
+    if headers.contains_key(header::AUTHORIZATION) {
+        return true;
+    }
     let origins = headers.get_all(header::ORIGIN);
     let mut origins = origins.iter();
     if let Some(origin) = origins.next() {
@@ -124,7 +130,7 @@ fn accepts_origin(req: &Request, host: Option<&str>) -> bool {
         return site == "same-origin" && sites.next().is_none();
     }
     // ブラウザーの情報が無い場合、Cookie だけに頼る要求は通さない。
-    !headers.contains_key(header::COOKIE) || headers.contains_key(header::AUTHORIZATION)
+    !headers.contains_key(header::COOKIE)
 }
 
 fn http_authority(authority: &str) -> Option<(&str, u16)> {
