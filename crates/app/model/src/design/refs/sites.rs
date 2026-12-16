@@ -159,6 +159,8 @@ pub enum RefSite {
     KindExtends { kind: String },
     /// 種別が挙げる属性（`required`・`optional`）
     KindAttribute { kind: String },
+    /// 別の属性定義が視野の軸として指す属性（`fov_axis`）
+    AttributeFovAxis { attribute: String },
     /// 部品が値を書いた属性（`[attr.<ID>]`）
     PartAttribute { part: String },
     /// カタログ品が値を書いた属性

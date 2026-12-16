@@ -353,6 +353,13 @@ impl Design {
             .map(|(reference, _)| RefSite::CatalogAttribute {
                 item: reference.to_string(),
             });
-        kinds.chain(parts).chain(items).collect()
+        let fov_axes = self
+            .attributes
+            .values()
+            .filter(|a| a.fov_axis.as_ref().is_some_and(|f| f.as_str() == id))
+            .map(|a| RefSite::AttributeFovAxis {
+                attribute: a.id.to_string(),
+            });
+        kinds.chain(fov_axes).chain(parts).chain(items).collect()
     }
 }

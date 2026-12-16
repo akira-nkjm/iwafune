@@ -518,3 +518,37 @@ fn label_en_is_written_after_label_cleared_by_none_and_kept_by_rename() {
     assert!(!after.contains("label_en"), "{after}");
     assert_eq!(snap.design.configurations["FOLDED"].label_en, None);
 }
+
+/// 同じ計画で上書きを消したあとは、付け替えの警告を出さない。形態を改名したあとは、警告が新しい ID を指す。
+#[test]
+fn the_mount_warning_follows_the_plan_it_is_part_of() {
+    let snap = run(
+        snapshot(),
+        &[
+            create("STOWED"),
+            place_in("B", "STOWED", Some(mm(2.6, -1.5, 0.0)), None),
+        ],
+    );
+    let warned = |p: &Plan| -> Vec<Option<String>> {
+        p.diagnostics
+            .iter()
+            .filter(|d| d.code == "configuration.mount_changed")
+            .map(|d| d.path())
+            .collect()
+    };
+    let unset = Op::UnsetConfigurationPose {
+        configuration: "STOWED".into(),
+        part: "B".into(),
+    };
+    let p = plan(&snap, &[base_place(Some("C"), None, None), unset]).unwrap();
+    assert!(warned(&p).is_empty(), "{:?}", warned(&p));
+    let rename = Op::RenameConfiguration {
+        id: "STOWED".into(),
+        to: "FOLDED".into(),
+    };
+    let p = plan(&snap, &[base_place(Some("C"), None, None), rename]).unwrap();
+    assert_eq!(
+        warned(&p),
+        [Some("configurations.FOLDED.pose.B".to_string())]
+    );
+}

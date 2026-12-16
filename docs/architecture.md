@@ -111,7 +111,7 @@ The "May depend on" column is the same as `ALLOWED` in `crates/xtask`, and devia
 | `sat-analysis` | units, astro, checkkey | Analyses and verdicts for each subsystem. Inputs and outputs are typed SI quantities. Modeling defaults belong to the analysis (inputs are `Option`) | Depend on `fune-*`, do I/O |
 | `fune-model` | units, checkkey | Design data types, built-in attributes, kinds and display names of vocabularies, resolution (Resolved), checking (check) | File I/O |
 | `fune-store` | model | Reading and writing directory ⇄ Design (toml_edit, canonical form), revision, locks, the edit journal | Checking, physics computation |
-| `fune-ops` | model, store | Op (the only entry point for edits), plan / apply, undo and redo (`history`), Op → CLI command (`to_cli`) | HTTP, display |
+| `fune-ops` | model, store, astro | Op (the only entry point for edits), plan / apply, undo and redo (`history`), Op → CLI command (`to_cli`) | HTTP, display |
 | `fune-projection` | model, units, astro, analysis, checkkey | Mapping Resolved to the input types of the analyses, and listing missing inputs | Physics computation, modeling defaults |
 | `fune-report` | units | Report export: the table, figure and value data model, the SVG chart writer, the Typst module and the file layout (see [report.md](report.md)) | Knowledge of the design or the analyses, file I/O |
 | `fune-service` | all of the above | All the functions that the CLI and HTTP call, and their input and output types (TS generated with ts-rs). Display strings are built with `sat_units::format` | Knowledge of HTTP, owning formatting rules itself |

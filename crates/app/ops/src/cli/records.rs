@@ -106,7 +106,8 @@ fn joint_cmd(part: &str, joint: Option<&Joint>) -> String {
 /// `fune part mount-load` のコマンド。
 fn mount_load(part: &str, load: Option<&fune_model::design::MountLoad>) -> String {
     let cmd = Cmd::new(&["fune", "part", "mount-load", part]);
-    let Some(load) = load else {
+    // 空の荷重は「荷重なし」と同じ（旗が 1 つも無いコマンドは拒まれる）
+    let Some(load) = load.filter(|l| **l != fune_model::design::MountLoad::default()) else {
         return cmd.switch("rm", true).done();
     };
     let count = load.fastener_count.map(|n| n.to_string());

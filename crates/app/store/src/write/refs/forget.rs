@@ -112,6 +112,7 @@ fn forget_site(
         | RefSite::CatalogKind { .. }
         | RefSite::KindExtends { .. }
         | RefSite::KindAttribute { .. }
+        | RefSite::AttributeFovAxis { .. }
         | RefSite::PartAttribute { .. }
         | RefSite::CatalogAttribute { .. }
         | RefSite::CommonDefaultCase

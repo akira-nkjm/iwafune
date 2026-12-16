@@ -46,6 +46,9 @@ pub(super) fn rename_def_at(
             replace_in(edits, &file, "required", from, to)?;
             replace_in(edits, &file, "optional", from, to)
         }
+        RefSite::AttributeFovAxis { attribute } => {
+            set_top(edits, &layout::attribute_file(attribute), "fov_axis", to)
+        }
         RefSite::PartAttribute { part } => {
             rename_in(edits, &part_file(design, part)?, &["attr"], from, to)
         }

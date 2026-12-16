@@ -1,6 +1,6 @@
 //! 解析ケース・出典・ハーネス・マヌーバの Op の解釈（ID の検査 → store の書き込み）。
 
-use super::ids::{Record, absent, found, require, writable_id};
+use super::ids::{Record, absent, file_absent, found, require, writable_id};
 use super::removal::{Removal, refuse};
 use super::subdir::{move_file, placed_file};
 use crate::error::OpError;
@@ -62,6 +62,12 @@ pub(super) fn create_maneuver(
     maneuver: &Maneuver,
 ) -> Result<(), OpError> {
     absent(design, Record::Maneuver, maneuver.id.as_str())?;
+    file_absent(
+        edits,
+        Record::Maneuver,
+        maneuver.id.as_str(),
+        &layout::maneuver_file(maneuver.id.as_str()),
+    )?;
     set_maneuver(edits, design, maneuver)
 }
 
@@ -147,7 +153,7 @@ pub(super) fn remove_maneuver(edits: &mut Edits, design: &Design, id: &str) -> R
     for m in design
         .maneuvers
         .values()
-        .filter(|m| m.after.as_deref() == Some(id))
+        .filter(|m| m.after.as_deref() == Some(id) && m.id.as_str() != id)
     {
         let relinked = Maneuver {
             after: gone.after.clone(),

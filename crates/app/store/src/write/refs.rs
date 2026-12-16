@@ -228,6 +228,7 @@ fn rename_at(
         | RefSite::CatalogKind { .. }
         | RefSite::KindExtends { .. }
         | RefSite::KindAttribute { .. }
+        | RefSite::AttributeFovAxis { .. }
         | RefSite::PartAttribute { .. }
         | RefSite::CatalogAttribute { .. } => defs::rename_def_at(edits, design, site, names),
         RefSite::CommonDefaultCase

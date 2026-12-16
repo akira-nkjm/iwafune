@@ -533,6 +533,10 @@ fn other_ops() -> Vec<Op> {
             case: "eclipse_worst".into(),
             phase: None,
         },
+        Op::SetCaseEpoch {
+            case: "eclipse_worst".into(),
+            epoch: Some("2031-05-02T00:00:00Z".into()),
+        },
         Op::SetRecordField {
             record: RecordKind::Requirement,
             id: "R_MASS".into(),
@@ -640,7 +644,7 @@ fn every_op_round_trips_through_json() {
     seen.dedup();
     assert!(seen.contains(&"SetMountLoad"), "missing mount load sample");
     seen.retain(|kind| *kind != "SetMountLoad");
-    assert_eq!(seen.len(), 90, "some op kinds have no sample: {seen:?}");
+    assert_eq!(seen.len(), 91, "some op kinds have no sample: {seen:?}");
     for op in &ops {
         let json = serde_json::to_string(op).unwrap();
         let back: Op =
