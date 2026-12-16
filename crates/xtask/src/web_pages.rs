@@ -127,9 +127,10 @@ fn unlisted_edge<'a>(rel: &'a str, line: &'a str) -> Option<(&'a str, &'a str)> 
 
 /// 違反を `errors` に積む。`files` はワークスペースのファイル一覧。
 pub fn check(root: &Path, files: &[PathBuf], errors: &mut Vec<String>) {
-    for_each_file(root, files, is_web_production, |rel, lines| {
+    let read_errors = for_each_file(root, files, is_web_production, |rel, lines| {
         errors.extend(file_problems(rel, lines));
     });
+    errors.extend(read_errors);
 }
 
 /// 1 ファイルの違反の文言。

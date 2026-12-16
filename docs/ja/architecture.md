@@ -257,12 +257,15 @@ warning で失敗することはありません。「結果が失敗している
 - 既定では `127.0.0.1:3000` で待ち受けて `http://localhost:3000/?token=…` を開きます。そのポートが使用中で `--port` がなければ、次に空いているポートを使います。`--port`、`--host`、`--no-open` で変えられます。
 - 起動ごとに OS の乱数からトークンを作ります。固定するには `FUNE_GUI_TOKEN` を設定します。`--no-token` は認証を無効にし、端末に警告を表示します。
 - `/api/v1` では、有効な `Authorization: Bearer <token>` ヘッダーかセッション Cookie が必要です。資格情報が無効または無い場合は 401 を返します。トークンは定時間で比較します。
-- SPA は URL のトークンを `POST /api/v1/session` の Bearer ヘッダーで送り、Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`。HTTP で使うため `Secure` は付きません）を受け取り、アドレスバーからトークンを消します。トークンなしで開いた SPA は `GET /api/v1/session` でセッションを確認し、401 のときは端末に表示された URL を開くよう案内します。
+- SPA は URL のトークンを `POST /api/v1/session` の Bearer ヘッダーで送り、サーバー起動時に独立した乱数で作った資格情報を入れた Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`。HTTP で使うため `Secure` は付きません）を受け取り、アドレスバーからトークンを消します。トークンなしで開いた SPA は `GET /api/v1/session` でセッションを確認し、401 のときは端末に表示された URL を開くよう案内します。
+  ブラウザーはホストとパスに基づいて Cookie を送ります。同じホストの別ポートにもセッション Cookie が送られることがあるため、この値も機密として扱います。
 - API は `/api/v1` の下にあります。ハンドラは引数を読み、service を呼び、結果を JSON にするだけです。ファイル I/O と解析は `spawn_blocking` で別のスレッドに移します。
 - Host の許可リスト: API は設計ファイルを書けるので、Host ヘッダーが許可リストにないリクエストは 403（`host_not_allowed`）で拒否します（DNS リバインディングへの防御）。
   許可するのは、`localhost`、`127.0.0.1`、`[::1]`（任意のポート）、`--host` で与えた IP（`0.0.0.0` を除く）、`--allow-host` で足した名前です。
   Host ヘッダーのないリクエスト（ブラウザ以外のクライアント）は通します。
-- CORS: オリジンが localhost のリクエストだけを許します（GET、POST、`Content-Type`）。開発用の Vite（別のポート）から呼べるようにするためです。
+- GET と HEAD 以外では、許可されたリクエストの Host を用いて、ポートを含むサーバーの HTTP オリジンと `Origin` を照合します。`Origin` がなく `Sec-Fetch-Site` がある場合は `same-origin` を求めます。一致しない場合は 403（`origin_not_allowed`）を返します。`Authorization` ヘッダーのあるリクエストはこの検査を省きます。ブラウザーは別オリジンからこのヘッダーを付けられず（CORS の preflight で拒まれます）、無効な Bearer は 401 で拒まれるからです。`Origin` も `Sec-Fetch-Site` もなく Cookie だけに頼るリクエストは 403 になります。Bearer 認証を使うか、`--no-token` で資格情報なしで送ってください。
+- CORS は localhost のオリジンに対して GET、POST、`Content-Type` を許可します。POST にはオリジン検証も適用します。開発用の Vite は自身のオリジンから API へのリクエストを中継し、`Host` ヘッダーを書き換えません（`changeOrigin: false`）。そのため `Host` と `Origin` は一致したままです。
+- HTTP 経由のデータ取得は、データセット ID をまたいで作業ディレクトリを共有するため、サーバープロセス内で直列に実行します。
 - SPA の同梱: `web/dist` を rust-embed でバイナリに埋め込みます。クライアント側のパス（`/design/components/RW_X` など）には `index.html` を返し、
   `assets/` の下のファイルは長くキャッシュさせます。`web/dist` なしでビルドした場合は、GUI のビルド手順を説明するページを返します。
 - サーバーは設計を記憶せず、リクエストのたびにディレクトリから読み直します（数十ファイルで数 ms）。CLI で書き換えても、次のリクエストから GUI に反映されます。
@@ -482,16 +485,16 @@ AP-8/AE-8 のマップの古い係数ファイル（Jensen & Cain 1960、GSFC 12
 
 ## 7. 機械的な検査
 
-`cargo xtask check`（`crates/xtask`）は、構成の規則を検査し、違反があれば失敗します。
+`cargo xtask check`（`crates/xtask`）は、構成の規則を検査し、違反があれば失敗します。ソース一覧は通常ファイルを対象とし、除外するディレクトリは名前の完全一致で判定します。行単位で検査する対象の Web ソース（TS、TSX、CSS。色の検査を含む）が読めない場合は違反になります。Web のテストファイルは Vitest と同じ `.test.ts` と `.test.tsx` の接尾辞で判定します。
 
 | 検査 | 内容 |
 |---|---|
 | 依存の向き | ワークスペースの crate が、3 節の表で許された crate にだけ依存しているか（`deps.rs` の `ALLOWED`。dev-dependencies は見ない） |
-| モジュールの循環 | crate の中のモジュールが循環していないか（`module_cycles.rs`） |
+| モジュールの循環 | 本番モジュールの依存が循環していないか。マクロの呼び出し先も調べる（`module_cycles.rs`） |
 | レジストリ | すべての crate が [registry.md](architecture/registry.md) の crate の表に載っているか（`registry.rs`） |
 | 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、面へのアルベドの入射は `sat_astro::illumination` だけ、天体ごとの既定のアルベドは `CentralBody::default_albedo` だけ、繰り返すモードの並びの中の位置は `spec::segment_at` だけ、向きつきボックスの面は `OrientedBox::faces` だけ、スラスタの推力と比推力の検査は `thrusters::ensure_thrust_and_isp` だけ、DOP853 の受理・棄却・刻み更新のループは `dop853::drive` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、カタログ参照の分割と組み立ては `fune_model::design::CatalogRef` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
-| 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
-| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて `mod` の行で宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
+| 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか。Rust のパスと `use` の別名を調べる（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
+| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて外部モジュールとして宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
 | projection の既定値 | `fune-projection` にモデル化の既定値がないか（`const DEFAULT_…`、`unwrap_or(` と `map_or(` の中の数のリテラル。`projection_defaults.rs`） |
 | レポートの JSON | `fune-service` の設計書の書き出しが、JSON をフィールド名で読まずに、型付きの解析の出力を読んでいるか（`serde_json`、`.get("…")`、`.pointer("…")`、`x["…"]`。設計書のファイルが 1 つも見つからない規則は、それ自体が違反。`report_json.rs`） |
 | Web: 文字列 | Web が ID やパスを `/` や `.` で分割していないか、打たれた文字列を `Number(` や `parseFloat(` で数にしていないか（`web_strings.rs`） |

@@ -11,9 +11,9 @@ expression: "typst::example(&data)"
 
 Model revision: #raw(revision)
 
-= Mass
+= 質量
 #mass-table()
 
-= Temperature history
+= 温度履歴
 #thermal-history(case: "hot")
 #thermal-history(case: "cold")

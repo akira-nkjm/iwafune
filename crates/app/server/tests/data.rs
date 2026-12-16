@@ -1,10 +1,82 @@
-//! 外部データの API（`/data/status`・`/data/{id}/fetch`・`/data/space_weather`）。取得はネットワークが要るので試さない。
+//! 外部データの API（`/data/status`・`/data/{id}/fetch`・`/data/space_weather`）。
 
 mod common;
 
 use axum::http::StatusCode;
 use common::{call, demo_router};
 use serde_json::json;
+
+// 並行して同じディレクトリに入った取得を記録し、実データは取得しない。
+#[cfg(unix)]
+const DOWNLOAD_STUB: &str = r#"#!/bin/sh
+for dir do :; done
+touch "$IWAFUNE_DATA_DIR/attempts/$$"
+if mkdir "$dir/active" 2>/dev/null; then
+    for step in 1 2 3 4 5 6 7 8 9 10; do
+        [ -e "$IWAFUNE_DATA_DIR/overlap" ] && break
+        sleep 0.1
+    done
+else
+    touch "$IWAFUNE_DATA_DIR/overlap"
+fi
+echo 'test download' >&2
+exit 1
+"#;
+
+#[cfg(unix)]
+#[tokio::test]
+async fn concurrent_fetches_keep_download_workspaces_separate() {
+    use std::{env, fs, os::unix::fs::PermissionsExt, process::Command};
+
+    // 取得のコマンドとキャッシュだけを差し替え、親プロセスの環境に影響させない。
+    const CHILD: &str = "FUNE_TEST_CONCURRENT_FETCH";
+    const TEST: &str = "concurrent_fetches_keep_download_workspaces_separate";
+    if let Some(cache) = env::var_os(CHILD) {
+        let cache = std::path::PathBuf::from(cache);
+        let (_tmp, router) = demo_router();
+        let uri = "/api/v1/data/de440/fetch";
+        let (a, b) = tokio::join!(
+            call(&router, "POST", uri, None),
+            call(&router, "POST", uri, None)
+        );
+        for (_, body) in [a, b] {
+            assert_eq!(
+                body["error"]["message"],
+                "External data: gh release download failed: test download"
+            );
+        }
+        assert!(
+            !cache.join("overlap").exists(),
+            "downloads shared a workspace"
+        );
+        assert_eq!(fs::read_dir(cache.join("attempts")).unwrap().count(), 2);
+        return;
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    let fake = tmp.path().join("gh");
+    let cache = tmp.path().join("cache");
+    fs::create_dir_all(cache.join("attempts")).unwrap();
+    fs::write(&fake, DOWNLOAD_STUB).unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = env::join_paths(
+        std::iter::once(tmp.path().to_path_buf())
+            .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
+    )
+    .unwrap();
+    let output = Command::new(env::current_exe().unwrap())
+        .args(["--exact", TEST])
+        .env(CHILD, &cache)
+        .env("IWAFUNE_DATA_DIR", &cache)
+        .env("PATH", path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
 
 #[tokio::test]
 async fn data_status() {
