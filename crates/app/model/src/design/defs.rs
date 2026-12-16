@@ -129,6 +129,15 @@ fn is_false(value: &bool) -> bool {
 }
 
 impl AttributeDef {
+    /// 次元名。`dimension` が省略されていれば、許可単位の先頭（`units`）の単位の次元（無ければ None）。
+    /// **次元の省略時の導き方はここだけ**（解決結果の次元はこれを使う）。
+    pub fn declared_dimension(&self) -> Option<String> {
+        self.dimension.clone().or_else(|| {
+            let unit = self.units.first().or(self.display_unit.as_ref())?;
+            crate::value::units::unit_dimension(unit).ok()
+        })
+    }
+
     /// 表示単位（`display_unit` か `units` の先頭。無次元は空文字列）。
     pub fn display_unit(&self) -> &str {
         self.display_unit

@@ -44,7 +44,7 @@ The law of each mode is set in `analysis/aocs.toml` as `analysis.aocs.law.<MODE>
 | `velocity` | The inertial velocity $\mathbf v$ |
 | `body` | From the spacecraft to the body `secondary_target` |
 
-Writing `secondary_reference` is optional: each law keeps the reference of the table above when it is absent, so existing files and their results do not change. `along_track` stays the name of the secondary body axis of `nadir_pointing` even when another reference is chosen (it is not renamed, so existing files keep their meaning); `sun_pointing` and `body_pointing` use `secondary`. A key that the law does not use (for example `target` on `sun_pointing`) and a reference that points at the same body as the primary axis are check warnings (`setting.law_key`). A missing `target`, or a missing `secondary_target` for `body`, is a missing input of the analyses that read the law.
+Writing `secondary_reference` is optional: each law keeps the reference of the table above when it is absent, so existing files and their results do not change. `along_track` stays the name of the secondary body axis of `nadir_pointing` even when another reference is chosen (it is not renamed, so existing files keep their meaning); `sun_pointing` and `body_pointing` use `secondary`. A key that the law does not use (for example `target` on `sun_pointing`, or `axis` on `inertial`) and a reference that points at the same body as the primary axis are check warnings (`setting.law_key`). A missing `target`, or a missing `secondary_target` for `body`, is a missing input of the analyses that read the law.
 
 ![Nadir-pointing law along a circular orbit](../assets/figures/aocs-attitude.svg)
 

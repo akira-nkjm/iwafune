@@ -4,6 +4,8 @@
 //! |---|---|
 //! | 部品とグループ（同じ名前空間） | `validate_node_id`（パスの予約語も禁止） |
 //! | モード・ネット・ハーネス・解析ケース・出典・地上局・マヌーバ・フェーズ・形態・要求 | `validate_entity_id` |
+//! | 独自の属性定義（綴りの規則は `attribute_def_problems`。ここは一意性だけ） | — |
+//! | 独自の種別定義 | `validate_entity_id` |
 //! | 共有カタログの出典（カタログごと。`<カタログ名>/<ID>` の ID の部分） | `validate_entity_id` |
 //! | カタログ品（出所ごと。`<出所>/<ID>` の ID の部分） | `validate_entity_id` |
 
@@ -89,6 +91,19 @@ pub(super) fn check_ids(ctx: &mut Ctx) {
         (id.clone(), EntityKey::Requirement(id), target)
     });
     namespace(ctx, requirements.collect(), validate_entity_id);
+    // 独自の属性の綴りの規則（局所名）は `attribute_def_problems` が見るので、ここでは一意性だけ
+    let attributes = design.attributes.keys().map(|id| {
+        let id = id.to_string();
+        let target = Target::AttributeDef { id: id.clone() };
+        (id.clone(), EntityKey::Attribute(id), target)
+    });
+    namespace(ctx, attributes.collect(), |_| Ok(()));
+    let kinds = design.kinds.keys().map(|id| {
+        let id = id.to_string();
+        let target = Target::KindDef { id: id.clone() };
+        (id.clone(), EntityKey::Kind(id), target)
+    });
+    namespace(ctx, kinds.collect(), validate_entity_id);
     check_catalog_ids(ctx);
 }
 

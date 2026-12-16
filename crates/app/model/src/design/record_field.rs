@@ -347,7 +347,8 @@ fn write_key(node: &mut Json, keys: &[&str], value: Option<Json>) {
         }
         return;
     }
-    if value.is_none() && !map.contains_key(*key) {
+    // 外すときは、入れ子の表だけをたどる（無い欄・スカラーの欄の子を外す指定で、スカラーの欄を消さない）
+    if value.is_none() && !map.get(*key).is_some_and(Json::is_object) {
         return;
     }
     let child = map

@@ -651,7 +651,7 @@ $ fune maneuver add TCM --category station_keeping --method impulsive --delta-v 
 
 `fune analyze propulsion.maneuvers` では、目標の省略した要素を直前のマヌーバが実際に到達した軌道から取ります。`propagated` のマヌーバは直前のマヌーバの終了時刻に始まります。衛星が出発の噴射を行う日付つきの遷移では、出発の赤緯の絶対値がパーキング軌道面の上限を超えると警告します。上限は傾斜角とその補角の小さい方です。
 
-`--thruster`、`--after`、`--altitude`、`--perigee-altitude`、`--apogee-altitude`、`--inclination`、`--body` は目標を記述します。`fune maneuver set` はマヌーバを置き換え、`rm` は削除し（あとのマヌーバは、その前のマヌーバにつなぎ直されます）、`rename` は名前を変え、`set-window` は日付探索の結果から、天体間の遷移の日付を書きます。
+`--thruster`、`--after`、`--altitude`、`--perigee-altitude`、`--apogee-altitude`、`--inclination`、`--body` は目標を記述します。`fune maneuver set` はマヌーバを置き換え（値と単位が変わらない量の出典は残ります）、`rm` は削除し（あとのマヌーバは、その前のマヌーバにつなぎ直されます）、`rename` は名前を変え、`set-window` は日付探索の結果から、天体間の遷移の日付を書きます。
 
 ## ネット、ハーネス、定義、図の配置
 

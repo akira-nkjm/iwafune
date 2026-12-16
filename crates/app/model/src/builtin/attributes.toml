@@ -37,7 +37,7 @@ section      = "power"
 [heat_fraction]
 label       = "発熱の割合"
 label_en    = "Heat fraction"
-description = "消費電力のうち発熱になる割合。書けば RF 出力より優先する（書かなければ発熱 = 消費電力 − RF 出力）"
+description = "The fraction of the power consumption that becomes heat. When written, it takes precedence over the RF output (when not written, heat = power consumption − RF output)"
 type        = "scalar"
 dimension   = "Dimensionless"
 units       = [""]
@@ -48,7 +48,7 @@ section     = "thermal"
 [rf_output]
 label        = "RF 出力（発熱にならない電力）"
 label_en     = "RF output (not dissipated as heat)"
-description  = "状態ごとにアンテナから出ていく電力。熱解析の発熱は消費電力からこれを引く（回線計算の送信電力は tx_power）"
+description  = "The power leaving through the antenna in each state. The heat in the thermal analysis is the power consumption minus this (the transmit power of the link budget is tx_power)"
 type         = "scalar"
 by_state     = true
 dimension    = "Power"
@@ -60,7 +60,7 @@ section      = "thermal"
 [temp_op]
 label        = "動作温度範囲"
 label_en     = "Operating temperature range"
-description  = "機能を維持する温度範囲"
+description  = "The temperature range in which the part keeps working"
 type         = "range"
 dimension    = "Temperature"
 units        = ["degC", "K"]
@@ -70,7 +70,7 @@ section      = "thermal"
 [temp_perf]
 label        = "性能温度範囲"
 label_en     = "Performance temperature range"
-description  = "仕様の性能を満たす温度範囲（ふつう動作温度範囲の内側）"
+description  = "The temperature range in which the part meets its specified performance (usually inside the operating range)"
 type         = "range"
 dimension    = "Temperature"
 units        = ["degC", "K"]
@@ -80,7 +80,7 @@ section      = "thermal"
 [temp_survival]
 label        = "保管温度範囲（非動作）"
 label_en     = "Storage (non-operating) temperature range"
-description  = "電源を切っていても壊れない温度範囲"
+description  = "The temperature range the part survives while powered off"
 type         = "range"
 dimension    = "Temperature"
 units        = ["degC", "K"]
@@ -214,7 +214,7 @@ section   = "power"
 [eol_factor]
 label       = "EOL 劣化係数"
 label_en    = "EOL degradation factor"
-description = "寿命末期の出力 / 初期の出力"
+description = "End-of-life output / beginning-of-life output"
 type        = "scalar"
 dimension   = "Dimensionless"
 units       = [""]
@@ -225,7 +225,7 @@ section     = "power"
 [cell_voltage]
 label        = "セル電圧"
 label_en     = "Cell voltage"
-description  = "直並列サイジングに使う寿命初期の動作電圧"
+description  = "The beginning-of-life operating voltage used for series-parallel sizing"
 type         = "scalar"
 dimension    = "Voltage"
 units        = ["V"]
@@ -236,7 +236,7 @@ section      = "power"
 [cell_current]
 label        = "セル電流"
 label_en     = "Cell current"
-description  = "直並列サイジングに使う寿命初期の動作電流"
+description  = "The beginning-of-life operating current used for series-parallel sizing"
 type         = "scalar"
 dimension    = "ElectricCurrent"
 units        = ["A", "mA"]
@@ -247,7 +247,7 @@ section      = "power"
 [normal]
 label       = "面の法線"
 label_en    = "Surface normal"
-description = "部品座標の単位ベクトル"
+description = "A unit vector in the part frame"
 type        = "vec3"
 dimension   = "Dimensionless"
 unit_vector = true
@@ -276,7 +276,7 @@ section      = "aocs"
 [spin_axis]
 label       = "回転軸"
 label_en    = "Spin axis"
-description = "機体が押される力の向き（部品座標の単位ベクトル）。排気はこの向きの反対に出る。 / The direction of the force on the spacecraft (a unit vector in the part frame). The exhaust leaves in the opposite direction."
+description = "The rotation axis of the wheel (a unit vector in the part frame)"
 type        = "vec3"
 dimension   = "Dimensionless"
 unit_vector = true
@@ -285,7 +285,7 @@ section     = "aocs"
 [axis]
 label       = "軸"
 label_en    = "Axis"
-description = "機体が押される力の向き（部品座標の単位ベクトル）。排気はこの向きの反対に出る。 / The direction of the force on the spacecraft (a unit vector in the part frame). The exhaust leaves in the opposite direction."
+description = "The axis of the magnetic dipole (a unit vector in the part frame)"
 type        = "vec3"
 dimension   = "Dimensionless"
 unit_vector = true
@@ -324,7 +324,7 @@ section      = "aocs"
 [direction]
 label       = "推力の向き"
 label_en    = "Thrust direction"
-description = "機体が押される力の向き（部品座標の単位ベクトル）。排気はこの向きの反対に出る。 / The direction of the force on the spacecraft (a unit vector in the part frame). The exhaust leaves in the opposite direction."
+description = "The direction of the force on the spacecraft (a unit vector in the part frame). The exhaust leaves in the opposite direction."
 type        = "vec3"
 dimension   = "Dimensionless"
 unit_vector = true
@@ -333,7 +333,7 @@ section     = "aocs"
 [plume_half_angle]
 label        = "噴流の半角"
 label_en     = "Plume half angle"
-description  = "排気が広がる円錐の半頂角（推力の向きの反対が軸）。機体の部品が噴流に入っていないかの確認に使う"
+description  = "The half angle of the cone the exhaust spreads into (its axis is opposite to the thrust direction). Used to check that no part of the spacecraft lies in the plume"
 type         = "scalar"
 dimension    = "Angle"
 units        = ["deg", "rad"]
@@ -345,7 +345,7 @@ section      = "propulsion"
 [boresight]
 label       = "視線方向"
 label_en    = "Boresight"
-description = "機体が押される力の向き（部品座標の単位ベクトル）。排気はこの向きの反対に出る。 / The direction of the force on the spacecraft (a unit vector in the part frame). The exhaust leaves in the opposite direction."
+description = "The line of sight of the sensor or antenna (a unit vector in the part frame)"
 type        = "vec3"
 dimension   = "Dimensionless"
 unit_vector = true
@@ -385,7 +385,7 @@ section      = "aocs"
 [exclusion_moon]
 label        = "ほかの明るい天体の禁止角（月など）"
 label_en     = "Other bright body exclusion angle (Moon, etc.)"
-description  = "太陽と中心天体の縁以外の明るい天体への禁止角。地球周回では月、月周回では地球に使う（属性の名前は従来どおり）"
+description  = "The keep-out angle to a bright body other than the Sun and the limb of the central body. Used for the Moon around the Earth and for the Earth around the Moon (the attribute name is kept as before)"
 type         = "scalar"
 dimension    = "Angle"
 units        = ["deg", "rad"]
@@ -454,7 +454,7 @@ section      = "comm"
 [beamwidth]
 label        = "ビーム幅"
 label_en     = "Beamwidth"
-description  = "アンテナの半値全幅（ボアサイトを中心にした全角。半頂角はこの半分）。機体の部品がビームに入っていないかの確認に使う / The full half-power beamwidth of an antenna, centred on its boresight (the cone's half angle is half of this). Used to check that no part of the spacecraft lies inside the beam."
+description  = "The full half-power beamwidth of an antenna, centred on its boresight (the cone's half angle is half of this). Used to check that no part of the spacecraft lies inside the beam."
 type         = "scalar"
 dimension    = "Angle"
 units        = ["deg", "rad"]
@@ -526,21 +526,21 @@ section      = "structure"
 [material]
 label       = "材料"
 label_en    = "Material"
-description = "analysis/structure.toml の [material.<名前>] の名前"
+description = "The name of a [material.<name>] in analysis/structure.toml"
 type        = "enum"
 section     = "structure"
 
 [propellant]
 label       = "推薬"
 label_en    = "Propellant"
-description = "推薬の名前（スラスタとタンクで同じ名前を書く）"
+description = "The name of the propellant (write the same name on the thruster and the tank)"
 type        = "enum"
 section     = "propulsion"
 
 [tank]
 label       = "供給元のタンク"
 label_en    = "Source tank"
-description = "このスラスタが推薬を取るタンクの部品の ID（役割 propellant_tank。書かなければ、同じ推薬のタンクから取る）"
+description = "The ID of the tank part this thruster draws propellant from (role propellant_tank; when not written, it draws from the tanks of the same propellant)"
 type        = "text"
 section     = "propulsion"
 references  = "part"
@@ -559,7 +559,7 @@ section      = "propulsion"
 [propellant_mass]
 label        = "搭載推薬量"
 label_en     = "Loaded propellant"
-description  = "タンクに積む推薬の質量（書くと、推進系のマヌーバの列は乾燥質量 + 書いた搭載量から始まり、各マヌーバがここから推薬を引く。書かなければ、列が必要とする量を積む）"
+description  = "The mass of propellant loaded in the tank (when written, the chain of propulsion maneuvers starts from the dry mass plus this load and each maneuver draws propellant from it; when not written, the amount the chain needs is loaded)"
 type         = "scalar"
 dimension    = "Mass"
 units        = ["kg", "g"]
@@ -570,7 +570,7 @@ section      = "propulsion"
 [tank_volume]
 label        = "タンク容積"
 label_en     = "Tank volume"
-description  = "推薬を入れられる容積"
+description  = "The volume the tank can hold propellant in"
 type         = "scalar"
 dimension    = "Volume"
 units        = ["L", "mL", "m^3"]
@@ -631,7 +631,7 @@ section      = "structure"
 [payload_mass_by_c3]
 label        = "搭載質量の上限（C3 の関数）"
 label_en     = "Payload mass capability versus C3"
-description  = "出発の特性エネルギー C3 ごとに打ち上げ機が送れる質量。点の間は直線で結び、最後の点より大きい C3 は送れない（外挿しない）。最初の点より小さい C3 は最初の点の質量で見る"
+description  = "The mass the launcher can send at each departure characteristic energy C3. Points are joined by straight lines; a C3 above the last point cannot be sent (no extrapolation); a C3 below the first point uses the mass of the first point"
 type         = "curve"
 dimension    = "Mass"
 at_dimension = "SpecificEnergy"
@@ -643,7 +643,7 @@ section      = "structure"
 [launch_envelope]
 label        = "収納外形の許容（箱）"
 label_en     = "Allowed stowed envelope (box)"
-description  = "機体座標の x, y, z 方向の許容の長さ。z が発射軸。軸ごとに比べ、辺の入れ替えはしない"
+description  = "The allowed length along the body x, y and z axes. z is the launch axis. Each axis is compared on its own; the sides are not swapped"
 type         = "vec3"
 dimension    = "Length"
 units        = ["mm", "m", "cm"]
@@ -653,7 +653,7 @@ section      = "structure"
 [launch_constraint]
 label       = "打ち上げ時の拘束の種類"
 label_en    = "Launch support type"
-description = "打ち上げ機・ディスペンサーが衛星を支える形（`structure.modal_fem` の拘束）。base_fixed: 指定した面の全節点を固定、rails: 機軸に平行な 4 本の辺を横方向に、8 つの角を機軸方向に固定、tabs: 指定した面の機軸に平行な 2 本の辺を固定、fixed: 指定した面の節点の並進を固定、free: 拘束なし"
+description = "How the launcher or dispenser holds the satellite (the constraint of `structure.modal_fem`). base_fixed: fix every node of the given face; rails: fix the 4 edges parallel to the launch axis laterally and the 8 corners axially; tabs: fix the 2 edges of the given face that are parallel to the launch axis; fixed: fix the translation of the nodes of the given face; free: no constraint"
 type        = "enum"
 symbols     = ["base_fixed", "rails", "tabs", "fixed", "free"]
 section     = "structure"
@@ -661,7 +661,7 @@ section     = "structure"
 [launch_constraint_face]
 label       = "拘束する面"
 label_en    = "Constrained face"
-description = "拘束の種類 base_fixed・tabs・fixed が使う、機体を囲む箱の面（法線の向き付きの軸。+z は発射軸の先、-z は打ち上げ機側）"
+description = "The face of the box around the spacecraft used by the constraint kinds base_fixed, tabs and fixed (a signed axis along the face normal; +z is ahead along the launch axis, -z is the launcher side)"
 type        = "enum"
 symbols     = ["+x", "-x", "+y", "-y", "+z", "-z"]
 section     = "structure"
@@ -779,7 +779,7 @@ section      = "structure"
 [shielding]
 label        = "遮蔽厚さ（等価アルミ）"
 label_en     = "Shielding thickness (aluminium equivalent)"
-description  = "部品のまわりの遮蔽を、全方向に均一な等価アルミの球殻の厚さで表した値。放射線の総線量（orbit.total_dose）が環境の表を引くのに使う。書かなければ設計の既定の遮蔽厚さ（analysis.common.radiation.default_shielding）を使う"
+description  = "The shielding around the part, given as the thickness of a uniform equivalent-aluminium spherical shell in all directions. The total dose analysis (orbit.total_dose) uses it to look up the environment table. When not written, the design default shielding thickness (analysis.common.radiation.default_shielding) is used"
 type         = "scalar"
 dimension    = "Length"
 units        = ["mm", "m", "cm"]
@@ -790,7 +790,7 @@ section      = "radiation"
 [tid_tolerance]
 label        = "許容総線量"
 label_en     = "Total ionising dose tolerance"
-description  = "部品が性能を保てる吸収線量の上限（総線量）。放射線の総線量（orbit.total_dose）が、設計余裕を掛けた予測の総線量と比べる。書かなければ線量だけを出し、判定はしない"
+description  = "The upper limit of the absorbed dose (total dose) at which the part keeps its performance. The total dose analysis (orbit.total_dose) compares it with the predicted total dose multiplied by the design margin. When not written, only the dose is reported and no verdict is made"
 type         = "scalar"
 dimension    = "AbsorbedDose"
 units        = ["Gy", "kGy", "mGy"]
