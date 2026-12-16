@@ -115,7 +115,7 @@ impl Analysis for OrbitGeneration {
 
     fn run(input: &Self::Input) -> Result<Self::Output, AnalysisError> {
         input.array.validate()?;
-        let samples = timeline::build(&input.timeline)?;
+        let samples = timeline::build_at_orbit_boundaries(&input.timeline)?;
         let cycle = input.timeline.orbit().cycle();
         let model = input.array.albedo_model(input.timeline.orbit().central())?;
         let profile = SolarProfile::build(&input.array, &samples, model.as_ref());
