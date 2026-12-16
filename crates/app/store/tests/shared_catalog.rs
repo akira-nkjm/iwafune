@@ -223,3 +223,40 @@ fn scan_reads_the_cache_of_the_locked_commit() {
         after.load_diagnostics
     );
 }
+
+/// 同じ名前の項目が 2 つある lock は読まない（先の項目に後の commit の本文が混ざらない）（#696）。
+#[test]
+fn a_lock_with_a_repeated_name_is_refused() {
+    let one = catalog_lock_text(&lock("v1")).unwrap();
+    let entry = one.split_once("[[catalog]]").unwrap().1;
+    let twice = format!("{one}\n[[catalog]]{entry}");
+    assert!(parse_lock(&one).is_ok());
+    let err = parse_lock(&twice).unwrap_err();
+    assert!(err.contains("lab"), "{err}");
+}
+
+/// 読めないキャッシュのディレクトリは「無い」ことにせず、読み込みの誤りにする（#696）。
+#[cfg(unix)]
+#[test]
+fn an_unreadable_cache_directory_is_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = |rel: &str, text: &str| {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("fune.toml", &project("v1"));
+    write("catalog.lock", &catalog_lock_text(&lock("v1")).unwrap());
+    let cache = format!(".fune/catalogs/lab/{COMMIT}");
+    write(&format!("{cache}/catalog/rw.toml"), RW);
+    let sub = root.join(&cache).join("catalog");
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = std::fs::read_dir(&sub).is_ok(); // root では読めてしまう
+    let loaded = fune_store::load(root);
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if !readable {
+        assert!(loaded.is_err(), "the unreadable cache must not be skipped");
+    }
+}
