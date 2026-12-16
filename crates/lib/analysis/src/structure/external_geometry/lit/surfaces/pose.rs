@@ -60,7 +60,14 @@ impl LitSurfaces {
                 exposed_surfaced_cells: self.exposed_surfaced_cells.clone(),
             }
         };
+        // 使わない値（覆い・使い回しの表）まで複製しないよう、引き継ぐ欄だけを複製する
         Self {
+            ids: self.ids.clone(),
+            part_ids: self.part_ids.clone(),
+            credited: self.credited.clone(),
+            reports_covers: self.reports_covers,
+            surfaced: self.surfaced.clone(),
+            cells: self.cells.clone(),
             faces,
             parts,
             covered: figures.covered,
@@ -72,7 +79,6 @@ impl LitSurfaces {
             cache_cells: Default::default(),
             cache_cells_surfaced: Default::default(),
             last_cells: Default::default(),
-            ..self.clone()
         }
     }
 

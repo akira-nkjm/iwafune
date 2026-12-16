@@ -269,6 +269,24 @@ pub struct AocsSettings {
     pub law: BTreeMap<String, AttitudeLawSetting>,
 }
 
+impl AocsSettings {
+    /// 未設定でもベクトルとして読む欄（圧力中心のずれと残留磁気双極子）の見本。`fune set` が文字列と推し量らないようにする。
+    pub fn field_shape(path: &SettingPath) -> Option<SettingValue> {
+        match (path.scope, path.segments.as_slice()) {
+            (SettingScope::Analysis, [system, field])
+                if system == AnalysisSystem::Aocs.as_str()
+                    && matches!(
+                        field.as_str(),
+                        "cp_offset_aero" | "cp_offset_srp" | "residual_dipole"
+                    ) =>
+            {
+                Some(SettingValue::Vector(Vector3::unitless(0.0, 0.0, 0.0)))
+            }
+            _ => None,
+        }
+    }
+}
+
 /// C&DH の解析（`analysis/cdh.toml`）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

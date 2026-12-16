@@ -1,6 +1,7 @@
 //! Typst のソース。モジュール（`iwafune.typ`）は固定のテキスト（`template/iwafune.typ`）で、言語に依存する文言を持たない
 //! （文言は `data.json` が持つ）。例の文書は書き出した項目とケースから作る。
 
+use crate::labels::{Text, tr};
 use crate::model::{Item, Lang, ReportData};
 use std::fmt::Write;
 
@@ -50,24 +51,16 @@ pub fn example(data: &ReportData) -> String {
 }
 
 fn section(s: &mut String, item: Item, data: &ReportData) {
-    let title = match item {
-        Item::Mass => "Mass",
-        Item::ModePower => "Power by mode",
-        Item::LinkBudget => "Link budget",
-        Item::ThermalResult => "Thermal results",
-        Item::ThermalHistory => "Temperature history",
-        Item::PowerHistory => "Power and battery history",
-        Item::Joints => "Joints",
+    let (heading, call) = match item {
+        Item::Mass => (Text::ExampleMass, "mass-table"),
+        Item::ModePower => (Text::ExampleModePower, "mode-power-table"),
+        Item::LinkBudget => (Text::ExampleLinkBudget, "link-budget"),
+        Item::ThermalResult => (Text::ExampleThermalResult, "thermal-result"),
+        Item::ThermalHistory => (Text::ExampleThermalHistory, "thermal-history"),
+        Item::PowerHistory => (Text::ExamplePowerHistory, "power-history"),
+        Item::Joints => (Text::ExampleJoints, "joint-table"),
     };
-    let call = match item {
-        Item::Mass => "mass-table",
-        Item::ModePower => "mode-power-table",
-        Item::LinkBudget => "link-budget",
-        Item::ThermalResult => "thermal-result",
-        Item::ThermalHistory => "thermal-history",
-        Item::PowerHistory => "power-history",
-        Item::Joints => "joint-table",
-    };
+    let title = tr(data.lang, heading, &[]);
     let _ = writeln!(s, "\n= {title}");
     if item == Item::Joints {
         let _ = writeln!(s, "#{call}()\n#joint-mass-table()");
@@ -81,5 +74,30 @@ fn section(s: &mut String, item: Item, data: &ReportData) {
         }
     } else {
         let _ = writeln!(s, "#{call}()");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn example_headings_use_report_language() {
+        let mut data = ReportData {
+            schema: 1,
+            revision: String::new(),
+            project: String::new(),
+            lang: Lang::Ja,
+            items: Item::ALL.to_vec(),
+            cases: Vec::new(),
+            tables: Vec::new(),
+            figures: Vec::new(),
+            values: Vec::new(),
+        };
+        let japanese = example(&data);
+        data.lang = Lang::En;
+        let english = example(&data);
+        assert!(japanese.contains("\n= 質量\n"));
+        assert!(english.contains("\n= Mass\n"));
     }
 }

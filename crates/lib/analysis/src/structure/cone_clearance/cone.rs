@@ -214,9 +214,9 @@ fn nearest_in_cone(l: &Local, cone: &Cone) -> f64 {
     let (cos, sin) = (cone.half_angle.cos(), cone.half_angle.sin());
     let mut best = f64::INFINITY;
     let mut take = |p: Vec3| {
-        let along = p.dot(a);
-        let t = l.tol(p);
-        if l.contains(p) && along >= -t && along >= p.norm() * cos - t {
+        // 円錐に入るかは角度で判定する（長さの余裕を `cos` との比較に使うと、狭い円錐では角度の余裕に化けて円錐の外の点を拾う）
+        let in_cone = p.norm() <= l.tol(p) || angle_between(p, a) <= cone.half_angle + ANGLE_EPS;
+        if l.contains(p) && in_cone {
             best = best.min(p.norm());
         }
     };

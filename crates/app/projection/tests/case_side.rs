@@ -87,3 +87,33 @@ fn max_side_raises_the_mode_load_by_the_hand_calculation() {
     let nominal = out.modes.iter().find(|m| m.id == "NOMINAL").unwrap();
     assert!((nominal.total.value() - base).abs() < 1e-12);
 }
+
+/// 打ち上げ機・ディスペンサーのスカラー（質量の上限・静荷重）も、ケースの `side` が指す側で読む。
+#[test]
+fn launch_scalars_follow_the_case_side() {
+    use fune_model::value::Value;
+    let (mut design, _) = demo();
+    let item = design.catalog.get_mut("local/disp_6u_rs").unwrap();
+    for (attr, min) in [("max_payload_mass", 12.0), ("launch_load_axial", 6.5)] {
+        let Value::Scalar(s) = &mut item.attr.get_mut(attr).unwrap().value else {
+            panic!("{attr} is a scalar");
+        };
+        s.min = Some(min);
+    }
+    let launch = design.conditions.launch.as_mut().unwrap();
+    launch.load_axial = None;
+    let resolved = fune_model::resolve(&design);
+    let read = |case: Option<&str>| {
+        let ctx = Context::new(&design, &resolved, case).unwrap();
+        let fit = fune_projection::project_json("structure.launch_fit", &ctx).unwrap();
+        let load = fune_projection::project_json("structure.static_load", &ctx).unwrap();
+        (
+            fit["max_mass"][0]["value"].as_f64().unwrap(),
+            load["cases"][0]["axial"].as_f64().unwrap(),
+        )
+    };
+    let near =
+        |(a, b): (f64, f64), (x, y): (f64, f64)| (a - x).abs() < 1e-9 && (b - y).abs() < 1e-9;
+    assert!(near(read(None), (14.0, 7.0)));
+    assert!(near(read(Some("cold_safe")), (12.0, 6.5)), "side = min");
+}

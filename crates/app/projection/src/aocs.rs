@@ -1,7 +1,7 @@
 //! AOCS の射影: `aocs.rw_unloading`・`aocs.unload_time`・`aocs.sensor_fov`・`aocs.slew_time`。慣性・重心・質量は structure の射影から sat-analysis で求める。
 //! スラスタ（RCS と推力誤差）は [`thrust`]。
 
-use crate::context::Context;
+use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
 use crate::parts::{self, SENSOR_ROLES, by_role, direction_body};
 use crate::quantity::{setting, setting_opt, vec_si};
@@ -32,19 +32,56 @@ fn settings<'a>(ctx: &'a Context<'_>) -> Option<&'a fune_model::design::AocsSett
     ctx.design.analysis.aocs.as_ref()
 }
 
-/// リアクションホイール（role = reaction_wheel）。
+/// モード `mode` で使える台数（員数）。冗長のない部品は `count`、冗長のある部品はモードの割り当ての `active`（省略時は全台）。
+/// 稼働台と予備機の分け方は `sat_analysis::modes::counted_states` と同じ（予備機は容量や推力に数えない）。
+pub(crate) fn usable_units(
+    ctx: &Context<'_>,
+    p: &fune_model::resolve::ResolvedPart,
+    mode: Option<&str>,
+) -> u32 {
+    let count = p.count_or_one();
+    if matches!(p.redundancy, fune_model::design::Redundancy::None) {
+        return count;
+    }
+    let active = mode
+        .and_then(|id| ctx.design.modes.get(id))
+        .and_then(|mode| mode_def(mode).assignment(&p.id).and_then(|a| a.active));
+    active.map_or(count, |a| a.min(count))
+}
+
+/// 同じ部品を `units` 台まとめた値（同じ軸・同じ取付の同一機器は、容量・双極子・推力・流量が台数に比例する）。
+pub(crate) fn times<D: sat_units::typed::Dimension>(q: Qty<D>, units: u32) -> Qty<D> {
+    Qty::from_raw(q.value() * f64::from(units))
+}
+
+/// リアクションホイール（role = reaction_wheel）。同じ部品の員数分（`usable_units`）は 1 つの軸にまとめた容量と最大トルクで渡す。
 pub fn wheels(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<RwWheel> {
+    wheels_in_mode(ctx, timeline::case_mode_id(ctx).as_deref(), true, m)
+}
+
+/// `wheels` のモード指定版。`combined = false` なら 1 台あたりの値（最大の 1 台で決まるアンロード時間用）。
+fn wheels_in_mode(
+    ctx: &Context<'_>,
+    mode: Option<&str>,
+    combined: bool,
+    m: &mut MissingInputs,
+) -> Vec<RwWheel> {
     let out: Vec<RwWheel> = by_role(ctx, Role::ReactionWheel)
         .filter_map(|p| {
             let why = "Reaction wheel values";
             let axis = direction_body(ctx, p, "spin_axis", "Spin axis (part frame)", m);
             let h = parts::part_qty::<AngularMomentum>(ctx, p, "max_momentum", why, m);
             let t = parts::part_qty::<Torque>(ctx, p, "max_torque", why, m);
+            let units = if combined {
+                usable_units(ctx, p, mode)
+            } else {
+                1
+            };
             Some(RwWheel {
                 id: p.id.clone(),
                 axis: axis?,
-                max_momentum: h?,
-                max_torque: t?,
+                max_momentum: times(h?, units),
+                max_torque: times(t?, units),
             })
         })
         .collect();
@@ -199,7 +236,7 @@ pub fn rw_unloading_for_mode(
 ) -> Result<RwUnloadingInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let t = timeline::timeline(ctx, mode, None, &mut m);
-    let wheels = wheels(ctx, &mut m);
+    let wheels = wheels_in_mode(ctx, mode, true, &mut m);
     let thrusters = thrust::thrusters(ctx, &mut m);
     let attitude = mass_geometry::attitude(ctx, &mut m);
     let sc = attitude.as_ref().map(|(mp, basis)| DisturbanceSpacecraft {
@@ -208,7 +245,7 @@ pub fn rw_unloading_for_mode(
     });
     let rcs = attitude
         .as_ref()
-        .and_then(|(mp, _)| thrust::rcs(&thrusters, mp));
+        .and_then(|(mp, _)| thrust::rcs(&thrust::combined(ctx, mode, &thrusters), mp));
     m.finish(|| {
         Some(RwUnloadingInput {
             timeline: t?,
@@ -224,24 +261,29 @@ pub fn rw_unloading_for_mode(
 /// `aocs.unload_time`: 最大のホイールの使える角運動量を MTQ で捨てる時間。
 pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let wheels = wheels(ctx, &mut m);
+    let mode = timeline::case_mode_id(ctx);
+    // 捨てる角運動量は最大の 1 台の値で決まるので、ホイールは台数でまとめない
+    let wheels = wheels_in_mode(ctx, mode.as_deref(), false, &mut m);
     let mtq: Vec<UnloadTimeMtq> = by_role(ctx, Role::Magnetorquer)
         .filter_map(|p| {
             Some(UnloadTimeMtq {
                 id: p.id.clone(),
                 axis: direction_body(ctx, p, "axis", "Dipole direction (part frame)", &mut m)?,
-                max_dipole: parts::part_qty::<MagneticDipoleMoment>(
-                    ctx,
-                    p,
-                    "max_dipole",
-                    "Magnetorquer values",
-                    &mut m,
-                )?,
+                max_dipole: times(
+                    parts::part_qty::<MagneticDipoleMoment>(
+                        ctx,
+                        p,
+                        "max_dipole",
+                        "Magnetorquer values",
+                        &mut m,
+                    )?,
+                    usable_units(ctx, p, mode.as_deref()),
+                ),
             })
         })
         .collect();
     let field_sampling = timeline::sampling_of(ctx, SamplingSpan::OrbitAverage, &mut m);
-    let thrusters = thrust::thrusters(ctx, &mut m);
+    let thrusters = thrust::combined(ctx, mode.as_deref(), &thrust::thrusters(ctx, &mut m));
     let center_of_mass = if thrusters.is_empty() {
         None
     } else {

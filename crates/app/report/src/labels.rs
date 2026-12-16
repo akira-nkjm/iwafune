@@ -127,6 +127,13 @@ pub enum Text {
     JointPrincipalChange,
     JointsNote,
     JointMassNote,
+    ExampleMass,
+    ExampleModePower,
+    ExampleLinkBudget,
+    ExampleThermalResult,
+    ExampleThermalHistory,
+    ExamplePowerHistory,
+    ExampleJoints,
 }
 
 /// （日本語, 英語）。
@@ -281,6 +288,13 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "関節の可動範囲での重心と主慣性モーメントの範囲",
             "Centre of mass and principal moments over the joint range",
         ),
+        ExampleMass => ("質量", "Mass"),
+        ExampleModePower => ("モード別の電力", "Power by mode"),
+        ExampleLinkBudget => ("リンクバジェット", "Link budget"),
+        ExampleThermalResult => ("熱解析の結果", "Thermal results"),
+        ExampleThermalHistory => ("温度履歴", "Temperature history"),
+        ExamplePowerHistory => ("電力とバッテリーの履歴", "Power and battery history"),
+        ExampleJoints => ("関節", "Joints"),
         JointPart => ("部品", "Part"),
         JointAxis => ("軸（部品の座標系）", "Axis (part frame)"),
         JointLaw => ("則", "Law"),
@@ -298,7 +312,7 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         ),
         JointCentreOfMass => ("重心 {}（機体座標系）", "Centre of mass {} (body frame)"),
         JointPrincipalMoment => (
-            "主慣性モーメント {}（昇順の {} 番目）",
+            "主慣性モーメント（昇順の {} 番目）",
             "Principal moment {} (ascending order)",
         ),
         JointPrincipalChange => (
@@ -350,5 +364,18 @@ mod tests {
             "Allowable range (operating): BAT"
         );
         assert_eq!(t(Lang::Ja, Text::Item), "項目");
+    }
+}
+
+#[cfg(test)]
+mod regressions {
+    use super::*;
+
+    #[test]
+    fn japanese_principal_moment_uses_one_argument() {
+        assert_eq!(
+            tr(Lang::Ja, Text::JointPrincipalMoment, &["2"]),
+            "主慣性モーメント（昇順の 2 番目）"
+        );
     }
 }

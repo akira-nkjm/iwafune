@@ -52,6 +52,9 @@ pub(super) fn rename_def_at(
         RefSite::CatalogAttribute { item } => {
             rename_in(edits, &catalog_file(design, item)?, &["attr"], from, to)
         }
+        RefSite::AttributeFovAxis { attribute } => {
+            set_top(edits, &layout::attribute_file(attribute), "fov_axis", to)
+        }
         _ => Ok(()),
     }
 }

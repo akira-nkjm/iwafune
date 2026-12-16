@@ -10,12 +10,15 @@ const { title, label } = Astro.props;
 <div class="terminal">
   <div class="titlebar"><span>{title}</span></div>
   <pre class="body" tabindex="0" aria-label={label}><code><span class="line"><span class="prompt">$</span> fune init my-sat</span>
-<span class="line"><span class="prompt">$</span> fune part place local/bat_40wh BAT</span>
-<span class="line"><span class="prompt">$</span> fune set BAT.mass "320 g" --source datasheet</span>
-<span class="line"><span class="prompt">$</span> fune check</span>
-<span class="line ok">✔ Check: no problems</span>
-<span class="line"><span class="prompt">$</span> fune analyze power.energy_balance</span>
-<span class="line ok">✔ power.energy_balance ran</span>
+<span class="line"><span class="prompt">$</span> cd my-sat</span>
+<span class="line"><span class="prompt">$</span> fune catalog add local/bat_2s --kind battery --label "Li-ion 2S pack"</span>
+<span class="line"><span class="prompt">$</span> fune catalog set local/bat_2s mass "250 g"</span>
+<span class="line"><span class="prompt">$</span> fune part add BUS --kind structure --group structure</span>
+<span class="line"><span class="prompt">$</span> fune set BUS.mass "1.2 kg"</span>
+<span class="line"><span class="prompt">$</span> fune part add BAT --catalog local/bat_2s --group power</span>
+<span class="line"><span class="prompt">$</span> fune part place BAT --on BUS --position "0 0 -20 mm"</span>
+<span class="line"><span class="prompt">$</span> fune budget mass</span>
+<span class="line muted">  Dry total 1.52 kg  limit — (system margin 10.0 %)</span>
 <span class="line"><span class="prompt">$</span> fune gui</span>
 <span class="line muted">✔ Started the GUI: http://localhost:3000/?token=…</span></code></pre>
 </div>

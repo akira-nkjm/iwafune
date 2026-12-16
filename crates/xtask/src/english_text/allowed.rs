@@ -7,10 +7,6 @@ const ANALYSIS_TEXT: &str =
 /// 日本語のリテラルを残してよいファイル（日本語と英語の表示名の対を持つもの）と、その理由。ディレクトリ単位では許さない。
 pub(super) const ALLOWED: &[(&str, &str)] = &[
     (
-        "crates/app/model/src/builtin/labels.rs",
-        "Japanese and English display name of the fallback role group (Label / label_en)",
-    ),
-    (
         "crates/app/report/src/labels.rs",
         "bilingual report headings, captions and notes, pair(ja, en)",
     ),
