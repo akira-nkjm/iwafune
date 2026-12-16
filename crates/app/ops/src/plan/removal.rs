@@ -259,6 +259,7 @@ fn definition_user(site: &RefSite) -> Option<String> {
             format!("catalog item {item}")
         }
         RefSite::KindExtends { kind } | RefSite::KindAttribute { kind } => format!("kind {kind}"),
+        RefSite::AttributeFovAxis { attribute } => format!("attribute {attribute}"),
         _ => return None,
     })
 }

@@ -1,4 +1,4 @@
-//! 出典の検査: 出典の欄の形（日付・SHA-256）、値とカタログ品（`source`・`datasheet`）からの出典の参照、
+//! 出典の検査: 出典の欄の形（日付・SHA-256）、値とカタログ品（`source`・`datasheet`）と網・ハーネス・マヌーバの量からの出典の参照、
 //! 書き込めないカタログ（共有カタログ）の品が公開できない出典を使っていないか（docs/model.md §7.8）。
 
 use super::Ctx;
@@ -59,7 +59,7 @@ struct SourceUse<'a> {
     /// 位置を引くキー（`["attr", "mass"]`・`["datasheet"]`）
     keys: Vec<String>,
     target: Target,
-    source: &'a str,
+    source: std::borrow::Cow<'a, str>,
     /// カタログ品の参照なら、その品の ID（`local/rw_10mNms`）
     item: Option<&'a str>,
     /// カタログ品の `datasheet` からの参照か
@@ -90,7 +90,7 @@ fn source_uses<'a>(ctx: &Ctx<'a>) -> Vec<SourceUse<'a>> {
                 entity: EntityKey::Requirement(r.id.to_string()),
                 keys: vec!["source".to_owned()],
                 target: Target::requirement(r.id.as_str(), Some("source")),
-                source: source.as_str(),
+                source: source.as_str().into(),
                 item: None,
                 datasheet: false,
             });
@@ -109,7 +109,7 @@ fn source_uses<'a>(ctx: &Ctx<'a>) -> Vec<SourceUse<'a>> {
                     entity: entity.clone(),
                     keys: vec![key.to_owned()],
                     target: whole.clone(),
-                    source,
+                    source: source.into(),
                     item: Some(id),
                     datasheet: key == "datasheet",
                 });
@@ -126,7 +126,93 @@ fn source_uses<'a>(ctx: &Ctx<'a>) -> Vec<SourceUse<'a>> {
             value_uses(&mut out, &entity, attr.as_str(), v, Some(id), target);
         }
     }
+    quantity_uses(design, &mut out);
     out
+}
+
+/// 網・ハーネス・マヌーバの量（`{ value, unit, from }`）の `from.source`。記録を JSON にして量の形を見つける
+/// （量の欄ごとに数え上げず、`Quantity` を持つ欄が増えても漏れない）。
+fn quantity_uses<'a>(design: &'a crate::Design, out: &mut Vec<SourceUse<'a>>) {
+    let records = design
+        .nets
+        .values()
+        .map(|n| {
+            (
+                EntityKey::Net(n.id.to_string()),
+                n.id.to_string(),
+                serde_json::to_value(n),
+            )
+        })
+        .chain(design.harnesses.values().map(|h| {
+            (
+                EntityKey::Harness(h.id.to_string()),
+                h.id.to_string(),
+                serde_json::to_value(h),
+            )
+        }))
+        .chain(design.maneuvers.values().map(|m| {
+            (
+                EntityKey::Maneuver(m.id.to_string()),
+                m.id.to_string(),
+                serde_json::to_value(m),
+            )
+        }));
+    for (entity, id, json) in records {
+        let Ok(json) = json else { continue };
+        let mut found = Vec::new();
+        quantity_sources(&json, &mut Vec::new(), &mut found);
+        for (keys, source) in found {
+            let field = keys.join(".");
+            let target = match &entity {
+                EntityKey::Net(_) => Target::net(&id, Some(&field)),
+                EntityKey::Harness(_) => Target::harness(&id, Some(&field)),
+                _ => Target::maneuver(&id, Some(&field)),
+            };
+            out.push(SourceUse {
+                entity: entity.clone(),
+                keys,
+                target,
+                source: source.into(),
+                item: None,
+                datasheet: false,
+            });
+        }
+    }
+}
+
+/// JSON の木の中の量（`{ value, unit, from: { source } }`）の `from.source` を、その場所の欄のキーの列つきで集める。
+fn quantity_sources(
+    v: &serde_json::Value,
+    path: &mut Vec<String>,
+    out: &mut Vec<(Vec<String>, String)>,
+) {
+    match v {
+        serde_json::Value::Object(map) => {
+            if crate::value::is_quantity_json(v) {
+                if let Some(source) = map
+                    .get("from")
+                    .and_then(|f| f.get("source"))
+                    .and_then(serde_json::Value::as_str)
+                {
+                    out.push((path.clone(), source.to_owned()));
+                }
+                return;
+            }
+            for (key, child) in map {
+                path.push(key.clone());
+                quantity_sources(child, path, out);
+                path.pop();
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for (i, child) in items.iter().enumerate() {
+                path.push(i.to_string());
+                quantity_sources(child, path, out);
+                path.pop();
+            }
+        }
+        _ => {}
+    }
 }
 
 /// 値（と状態ごとのセル）の `from.source`。`target` は状態（セルなら Some）→ 対象。
@@ -144,7 +230,7 @@ fn value_uses<'a>(
                 entity: entity.clone(),
                 keys: vec!["attr".to_owned(), attr.to_owned()],
                 target: target(state),
-                source,
+                source: source.into(),
                 item,
                 datasheet: false,
             });
@@ -161,13 +247,13 @@ fn value_uses<'a>(
 /// 参照した出典が `sources/` にあるか。
 fn check_refs(ctx: &mut Ctx, uses: &[SourceUse]) {
     for u in uses {
-        if ctx.design.sources.contains_key(u.source) {
+        if ctx.design.sources.contains_key(u.source.as_ref()) {
             continue;
         }
         let keys: Vec<&str> = u.keys.iter().map(String::as_str).collect();
-        let shared = ctx.design.shared_catalog_of(u.source);
+        let shared = ctx.design.shared_catalog_of(u.source.as_ref());
         // 以前の書き方（datasheet に URL・パスを直接書く）は壊さずに警告して、出典へ移すよう促す
-        if u.datasheet && shared.is_none() && is_location(u.source) {
+        if u.datasheet && shared.is_none() && is_location(u.source.as_ref()) {
             ctx.warning(
                 "source.datasheet_location",
                 &u.entity,
@@ -212,7 +298,7 @@ fn check_restricted(ctx: &mut Ctx, uses: &[SourceUse]) {
         };
         if !design
             .sources
-            .get(u.source)
+            .get(u.source.as_ref())
             .is_some_and(|s| s.is_restricted())
         {
             continue;

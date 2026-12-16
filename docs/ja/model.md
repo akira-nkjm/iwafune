@@ -366,7 +366,7 @@ flowchart LR
 | Project | プロジェクト全体の設定 | `fune.toml` | スキーマのバージョン、書き出す TOML のバージョン、共有カタログへの参照 |
 | Allocation | 配分 | `budget/allocation.toml` | バジェットの種類（質量、電力、データ）ごとのシステムマージンと、系（または部品）ごとの配分。上限は要求（`verify.budget`、§7.9）が持ち、ここのキーではありません |
 | BudgetPolicy | マージンの方針 | `budget/policy.toml` | 成熟度ごとの成長マージン、不確かさの既定の幅、ハーネスの余裕 |
-| AttributeDef | 量の種類 | `defs/attribute/<id>.toml` | 値の型、次元、使える単位、表示単位、値の範囲、状態ごとに引くか、どのバジェットに入るか、方向か（`unit_vector`。部品座標の単位ベクトルで、3D では軸として描きます）、視野の半角ならそれが回りにある方向の属性（`fov_axis`。たとえば組み込みの `fov_half_angle` は `fov_axis = "boresight"` を持ち、3D はそこから視野の円錐を描きます）。`fune attr add` は `--unit-vector` と `--fov-axis <attribute>` を受け取ります。Web は属性 ID を知りません。テキスト属性は `references = "part"`（と `reference_roles`。`fune attr add --references part --reference-roles a,b`）で部品を名指しでき、GUI はその部品を選択肢として出します |
+| AttributeDef | 量の種類 | `defs/attribute/<id>.toml` | 値の型、次元、使える単位、表示単位、値の範囲、状態ごとに引くか、どのバジェットに入るか、方向か（`unit_vector`。部品座標の単位ベクトルで、3D では軸として描きます）、視野の半角ならそれが回りにある方向の属性（`fov_axis`。たとえば組み込みの `fov_half_angle` は `fov_axis = "boresight"` を持ち、3D はそこから視野の円錐を描きます）。`fune attr add` は `--unit-vector` と `--fov-axis <attribute>` を受け取ります。Web は属性 ID を知りません。テキスト属性は `references = "part"`（と `reference_roles`。`fune attr add --references part --reference-roles a,b`）で部品を名指しでき、GUI はその部品を選択肢として出し、部品が無ければ `ref.part`、部品の名前の変更は値を書き換え、名指しされた部品の削除は拒否します（`tank` と同じです）。`fov_axis` も方向の属性への参照なので、その属性の名前の変更に追従します |
 | KindDef | 部品の種別 | `defs/kind/<id>.toml` | 親の種別、必須と任意の属性、機器の状態の語彙（off / standby / on …）、ポートのテンプレート、役割。`extends` を書かない種別ファイルは何も継承しません（`component` の属性、たとえば比熱の既定値は付きません）。そのため `fune kind add` は `--extends` を省くと `extends = "component"` を書き、`--extends none` で何も継承しない種別（デモの `wire` のようなもの）を作ります |
 | CatalogItem | 購入品または設計品の定義（ElementDefinition） | 共有カタログ、または `catalog/[<dir>/…]<id>.toml`（§11.1） | 種別、型番、成熟度、タグ（`tags = ["flight_proven", "domestic"]`。製造元でも種別でもない自由な分類で、空なら書きません。`fune catalog set <item> tags a,b` / `unset`。タグは空でなく、前後に空白がなく、`,` を含まず、同じ品の中で重複しません）、属性値、ポートの値、形状、データシートの出典（出典の ID。§7.8） |
 | Group | 系または入れ子のフォルダ | `parts/` の下の、同名のファイルが無いディレクトリ（最上位は通常、系の ID） | なし（系の表示名は組み込みの語彙の項目です。配分は `budget/allocation.toml` にあります） |
@@ -590,7 +590,7 @@ pub trait Projects: Analysis {
 | `phases` | 見出しのフィールド `label`、`order`（整数）、`start`、`end`、`duration`、`modes`（カンマ区切り）、`configuration`（`[orbit]` と `[law.*]` のテーブルは `fune phase set-field` が書きます） |
 
 サービスはフィールドの宣言された型から型つきの値を読みます（量には単位が要り、列挙はその綴りのどれかでなければならず、個数は 0 以上の整数でなければなりません）。存在しないフィールドは、有効なフィールドの一覧を添えて拒否され、必須のフィールド（`requirements.<ID>.statement`）の削除や、レコードが持てない値の書き込みは、何も書かれる前に拒否されます。
-`maneuvers.<ID>.transfer.flybys` は対象外です（`fune maneuver set` を使います）。ケースの `phase` と `epoch` は `SetCasePhase` と `SetCaseEpoch` を作ります（`fune case set-phase` / `set-epoch` と同じで、時刻を検証します）。レコード全体を書くコマンド（`fune maneuver set`、`fune requirement set`、…）は、今もレコードを置き換え、削除するものを一覧します。
+`maneuvers.<ID>.transfer.flybys` は対象外です（`fune maneuver set` を使います）。ケースの `phase` と `epoch` は `SetCasePhase` と `SetCaseEpoch` を作ります（`fune case set-phase` / `set-epoch` と同じで、時刻を検証します）。レコード全体を書くコマンド（`fune maneuver set`、`fune requirement set`、…）は、今もレコードを置き換え、削除するものを一覧します。`fune maneuver set`（と、同じ Op を送る GUI のフォーム）は、値と単位が変わらない量の出典（`from`）を残します。
 パスがレコードのフィールドとして読まれるのは、セグメントが 3 つ以上で、最初のセグメントがコレクション名で、**かつその ID の部品（またはグループ）が設計にないとき**だけです。既存の部品が優先されるので、`harness.mass`（2 セグメントで、常に部品のパス）や `harness.power.on`（`harness` という名前の部品）は、これまでの意味のままです。そのような部品が無ければ、`harness.<ID>.<field>` はレコードのフィールドです。`cases` も同じ規則に従います。
 
 ### 5.1 解析ケースの条件選択
@@ -718,7 +718,7 @@ start = { from = "eclipse_exit", offset = { value = 5.0, unit = "min" } }   # op
 - `fune mode timing <mode> --when sunlit --start eclipse_exit --offset "5 min"`（フラグを付けなければ削除します。`SetModeTiming`）。次元と綴りはほかの設定と同じく検査されます。
 
 姿勢則は、天体を指定しなければ中心天体に対するものです。`nadir_pointing` は `axis` を中心天体に向け（どの天体でも一般の意味）、`body_pointing` は `axis` を天体 `target` に向け（たとえば月周回機から地球）、`inertial` は姿勢を固定します。
-`[law.<mode>]` のキーは `law`、`target`（`body_pointing`）、`axis`、`secondary`（`nadir_pointing` は `along_track`）、`secondary_reference`（`sun`、`orbit_normal`、`velocity`、`body`）、`secondary_target`（基準が `body` のときの天体）、`orientation`（`inertial`）です。天体は軌道の `central` と同じ名前を使います。`secondary_reference` を省略すると各姿勢則は従来の基準（`sun_pointing` は軌道面法線、`nadir_pointing` と `body_pointing` は速度方向）のままなので、既存のファイルは変わりません。種類に合わないキーや主軸と同じ天体を指す基準は警告（`setting.law_key`）、`target` が無いときは不足入力です。`docs/ja/analyses/aocs.md` を参照してください。
+`[law.<mode>]` のキーは `law`、`target`（`body_pointing`）、`axis`、`secondary`（`nadir_pointing` は `along_track`）、`secondary_reference`（`sun`、`orbit_normal`、`velocity`、`body`）、`secondary_target`（基準が `body` のときの天体）、`orientation`（`inertial`）です。天体は軌道の `central` と同じ名前を使います。`secondary_reference` を省略すると各姿勢則は従来の基準（`sun_pointing` は軌道面法線、`nadir_pointing` と `body_pointing` は速度方向）のままなので、既存のファイルは変わりません。種類に合わないキー（その姿勢則が読まない軸と回転を含みます。`nadir_pointing` 以外の `along_track`、`nadir_pointing` の `secondary`、`inertial` の `axis`、`inertial` 以外の `orientation`）や主軸と同じ天体を指す基準は警告（`setting.law_key`）、`target` が無いときは不足入力です。`docs/ja/analyses/aocs.md` を参照してください。
 太陽が中心天体のとき、`sun_pointing` と `nadir_pointing` は同じ方向（太陽の方）を向き、熱画像の軌道データの `nadir_body` も太陽の方向です。
 
 解析ケースが `mode` を指定したときは、そのモードの `[law.<mode>]` が必要で、別のモードの姿勢則は代わりに使いません。
@@ -2290,7 +2290,7 @@ range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits
 
 - 角度の決め方。関節の角度 θ は `axis`（部品の座標系の方向で、長さは問いません）まわりの右手系の回転です。θ = 0 は有効な姿勢、つまり書かれた `[pose]` か、形態がそれに替えた姿勢です（形態は関節を変えません。関節は有効な姿勢の上で回ります）。部品に取り付けた子は取付の連鎖でついてくるので、デモのパドルのセル（`SAP_PY` に取り付けた別の部品）はパドルとともに回ります。
 - `sun_tracking`。θ(t) は `R(axis, θ)·track` を機体座標の太陽方向 `s(t)` に最も近づける角度です。軸の単位ベクトルを `a` として、2 つを軸に垂直な面へ射影し（`t⊥ = t − (t·a)a`、`s⊥ = s − (s·a)a`）、`θ = atan2( a·(t⊥ × s⊥), t⊥·s⊥ )` を取ります。残るのは太陽の軸方向の成分で、法線が `track` の面の入射角は、太陽の回転面からの外れになります。太陽が軸の方向にあるとき（射影が単位ベクトルの 1e-9 より短いとき）は角度が決まらないので、1 つ前のサンプルの角度を保ちます（最初のサンプルは 0 を範囲に収めた角度）。`range` があれば、`[min, max]` の中で理想の角度に最も近い角度にします。近さは折り返して測り（1 周ぶん違う同じ向きの角度は受け入れ、なければ近いほうの端、同じ近さなら `min`）ます。蝕の間も幾何のとおりに追います。
-- `fixed`。θ = `angle`（既定は 0）です。
+- `fixed`。θ = `angle`（既定は 0）です。`angle` を省略したときも 0 として範囲を検査し、範囲との比較に許容差は使いません（解析と同じ比べ方です）。
 - 検査（`fune check`）。`joint.axis_zero`（零の軸）、`joint.track_missing`（`track` の無い `sun_tracking`）、`joint.track_zero`、`joint.track_parallel`（`track` が軸と平行。軸のまわりに回しても動かせません）、`joint.direction`（単位や座標系を書いた軸・`track`）、`joint.range`（`min >= max`、または 4 周を超える幅。関節の可動範囲ではなく単位の取り違えです）、`joint.angle_range`（範囲の外の固定角）、`joint.unused`（警告。`fixed` の `track`、`sun_tracking` の `angle`）、`unit.dimension` / `unit.parse`（角度と範囲は角度の単位）。知らないキーは読み込みの誤りです。関節を持つ部品には**情報 `joint.scope`** も出ます。電源・熱・質量特性・姿勢系の解析での関節の使い方を示します（下）。
 - 今、使うもの。電源の解析です。`power.solar_sunlit`・`power.orbit_generation`・`power.energy_balance`・`power.sizing`・`power.thrust_balance` で、太陽電池の面の法線は各サンプルで `R(axis, θ(t))·normal` になります影では部品と、それに取り付けた箱や受光面を、部品原点を通る軸のまわりに回します（`docs/ja/analyses/power.md`）。**質量特性**（`structure.mass_properties`、`propulsion.mass_properties`）は結果を書かれた姿勢のままにして、質量が載った関節ごとに、関節の可動範囲（`range`。なければ全周。`fixed` は走査しません）にわたる重心と主慣性モーメントの範囲を足します。部品とその上に取り付いたものすべてを、部品の原点を通る軸まわりに回します（`docs/ja/analyses/structure.md`）。**姿勢系の解析はその範囲から最悪値を取ります**（`aocs.slew_time` は機体の各軸まわりの慣性モーメントの最大、重力傾斜トルクは主慣性モーメントの差が最大の姿勢のテンソル、空力・太陽光圧・推力誤差の腕はトルクが最大になる範囲の重心）。使った関節・角度・値は情報の判定で示し、関節ごとの範囲は独立に使います（`docs/ja/analyses/aocs.md`）。**熱解析**（`thermal.steady`、`thermal.transient`、軌道の入熱の系列）は、部品とその上に取り付いたものすべての外面の法線を、各サンプルの関節の角度へ回して直達日射・アルベド・惑星赤外を求め、部品の影を使うときは直達日射の影も回転後の箱と受光面から求め、各面を覆う箱と向き合う箱も動かした箱で調べ直すので、アルベド・惑星赤外・宇宙への放射は姿勢での覆われた割合と向き合う割合に従います（`docs/ja/analyses/thermal.md`）。**干渉と円錐の遮り**（`structure.interference`、`structure.cone_clearance`）は結果を書かれた姿勢のままにして、関節ごとに、可動範囲のどこかの角度で重なる箱の組と、センサ・アンテナ・噴流の円錐に入る部品を足します。角度の格子は質量特性と同じで（`fixed` の関節は書かれた角度）、関節を持つ部品、その上に取り付いたものすべて、その上の担い手を、部品の原点を通る軸まわりに回します。関節、角度の区間、最悪の値を報告し、刻みの限界（述べた余裕より浅く、サンプルの間にだけ現れる接触は見落とすことがある）を述べ、承知済みの組は承知済みのままです（`docs/ja/analyses/structure.md`）。**ほかはすべて書かれた姿勢のまま**です。熱の内部形態係数、外殻放射、伝導結合、熱画像、RCS のアンロード、見出しの質量特性、3D ビューが当てはまります。電源と熱の結果は検査 `joint_pose` でそのことを伝えます。`[joint]` の無い設計はファイルも数値も変わりません。
 - 連鎖に関節が複数あるとき。太陽電池の部品は、自分自身か、取付の連鎖の祖先で見つけた関節を使います。1 つの面の連鎖に関節が 2 つ以上あるときは、この段階では計算しません。電源の射影が、面と関節を挙げた不足の入力を報告し、どれか 1 つを黙って使うことはありません。熱解析は取付の連鎖に沿って親の関節から回転を合成します。
@@ -2711,7 +2711,7 @@ path = "catalog"
 `[project]` は、`name`（必須）、`label`（表示名。任意）、`schema`、`toml` を持ちます。`name` と `label` は `fune project set name|label <value>` と `fune project unset label` で書きます
 （Op `set_project_field`。GUI は `{ "command": "project_set", "field": …, "value": … }` を `POST /ops/from_command` に送ります）。値は 1 行のテキストでなければならず、`name` は空にも削除にもできません。
 `schema` と `toml` はコマンドで設定しません。コメントとキーの順序はそのままです（`label` は、削除されていたときは `name` の後の元の位置に戻されます）。
-`[[catalog]]` の項目は `fune catalog source add|add-local|rm` で編集します（§12.3）。
+`[[catalog]]` の項目は `fune catalog source add|add-local|rm` で編集します（§12.3）。`path` はプロジェクトの中に置きます。絶対パスや `..` を含むパスはエラー `catalog.path_outside` です。
 
 `parts/aocs/RW_X.toml`
 ```toml
