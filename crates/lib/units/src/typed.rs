@@ -19,10 +19,20 @@
 //!
 //! ## 次元が守れないもの
 //!
-//! **[`Energy`] と [`Torque`] は次元が同一**で、`J` と `N*m` の取り違えは次元検査では
-//! 弾けない（SI では rad が無次元なため。語彙の中で衝突するのはこの 1 組だけで、
-//! そのことはテストで固定してある）。角度が絡む量の使い分けは型ではなく
-//! **単位の綴り**と読み手の意図で担保する。
+//! 次元の指数が同じ別名は同じ型になる。[`Energy`] と [`Torque`]、[`Temperature`] と
+//! [`TemperatureDifference`]、[`SpecificEnergy`] と [`AbsorbedDose`] がその例。
+//! 量の意味に応じて別名と表示の種類を選ぶ。型の次元検査ではこれらの取り違えを区別できない。
+//!
+//! 型レベルの指数が実行時の表現範囲外にある場合は、次元を取得できない。
+//!
+//! ```compile_fail,E0080
+//! use core::ops::Mul;
+//! use sat_units::{Dimension, typed::{Length, Qty}};
+//! type S<D> = <D as Mul<D>>::Output;
+//! type P16<D> = S<S<S<S<D>>>>;
+//! type TooLarge = P16<P16<P16<P16<Length>>>>;
+//! const _: Dimension = Qty::<TooLarge>::DIM;
+//! ```
 //!
 //! ## 脱出口の使い方
 //!
@@ -96,9 +106,9 @@ pub use decibel::{Decibel, DecibelHertz, DecibelPerKelvin, DecibelWatt};
 #[cfg(feature = "alloc")]
 pub use named::{AbsorbedDoseKind, NamedKind, TemperatureDifferenceKind, TorqueKind};
 
-/// Numeric values supported as quantity scalars.
+/// 量のスカラとして使える数値型。
 ///
-/// Downstream crates may implement this marker for their own numeric types.
+/// 呼び出し側のクレートで独自の数値型に実装できる。
 pub trait Scalar {}
 
 macro_rules! impl_scalar {
@@ -111,7 +121,7 @@ impl_scalar!(
     i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64
 );
 
-/// A scalar value whose physical dimension is checked at compile time.
+/// 物理次元をコンパイル時に検査するスカラ量。
 #[repr(transparent)]
 pub struct Qty<D: Dimension, T: Scalar = f64> {
     value: T,
@@ -119,7 +129,7 @@ pub struct Qty<D: Dimension, T: Scalar = f64> {
 }
 
 impl<D: Dimension, T: Scalar> Qty<D, T> {
-    /// Runtime metadata for `D`, sourced from the same exponents used by the type algebra.
+    /// 型の演算と同じ指数から構築した、`D` の実行時の次元。
     pub const DIM: RuntimeDimension = D::DIM;
 
     /// 生スカラから型付き量を作る（**境界でのみ使う脱出口**）。
@@ -297,10 +307,10 @@ where
 pub use fraction::Fraction;
 
 impl<D: Dimension> Qty<D, f64> {
-    /// Additive identity for any dimension.
+    /// 任意の次元の加法単位元。
     pub const ZERO: Self = Self::from_raw(0.0);
 
-    /// Returns whether the stored scalar is finite without leaving the typed domain.
+    /// 型付き量のスカラ値が有限かを返す。
     #[must_use]
     pub fn is_finite(self) -> bool {
         self.value.is_finite()
@@ -308,7 +318,7 @@ impl<D: Dimension> Qty<D, f64> {
 }
 
 impl Qty<Dimensionless, f64> {
-    /// Multiplicative identity for dimensionless ratios.
+    /// 無次元の比の乗法単位元。
     pub const ONE: Self = Self::from_raw(1.0);
 }
 

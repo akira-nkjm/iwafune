@@ -485,16 +485,16 @@ AP-8/AE-8 のマップの古い係数ファイル（Jensen & Cain 1960、GSFC 12
 
 ## 7. 機械的な検査
 
-`cargo xtask check`（`crates/xtask`）は、構成の規則を検査し、違反があれば失敗します。
+`cargo xtask check`（`crates/xtask`）は、構成の規則を検査し、違反があれば失敗します。ソース一覧は通常ファイルを対象とし、除外するディレクトリは名前の完全一致で判定します。行単位で検査する対象の Web ソース（TS、TSX、CSS。色の検査を含む）が読めない場合は違反になります。Web のテストファイルは Vitest と同じ `.test.ts` と `.test.tsx` の接尾辞で判定します。
 
 | 検査 | 内容 |
 |---|---|
 | 依存の向き | ワークスペースの crate が、3 節の表で許された crate にだけ依存しているか（`deps.rs` の `ALLOWED`。dev-dependencies は見ない） |
-| モジュールの循環 | crate の中のモジュールが循環していないか（`module_cycles.rs`） |
+| モジュールの循環 | 本番モジュールの依存が循環していないか。マクロの呼び出し先も調べる（`module_cycles.rs`） |
 | レジストリ | すべての crate が [registry.md](architecture/registry.md) の crate の表に載っているか（`registry.rs`） |
 | 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、面へのアルベドの入射は `sat_astro::illumination` だけ、天体ごとの既定のアルベドは `CentralBody::default_albedo` だけ、繰り返すモードの並びの中の位置は `spec::segment_at` だけ、向きつきボックスの面は `OrientedBox::faces` だけ、スラスタの推力と比推力の検査は `thrusters::ensure_thrust_and_isp` だけ、DOP853 の受理・棄却・刻み更新のループは `dop853::drive` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、カタログ参照の分割と組み立ては `fune_model::design::CatalogRef` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
-| 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
-| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて `mod` の行で宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
+| 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか。Rust のパスと `use` の別名を調べる（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
+| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて外部モジュールとして宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
 | projection の既定値 | `fune-projection` にモデル化の既定値がないか（`const DEFAULT_…`、`unwrap_or(` と `map_or(` の中の数のリテラル。`projection_defaults.rs`） |
 | レポートの JSON | `fune-service` の設計書の書き出しが、JSON をフィールド名で読まずに、型付きの解析の出力を読んでいるか（`serde_json`、`.get("…")`、`.pointer("…")`、`x["…"]`。設計書のファイルが 1 つも見つからない規則は、それ自体が違反。`report_json.rs`） |
 | Web: 文字列 | Web が ID やパスを `/` や `.` で分割していないか、打たれた文字列を `Number(` や `parseFloat(` で数にしていないか（`web_strings.rs`） |

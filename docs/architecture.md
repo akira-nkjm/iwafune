@@ -485,16 +485,16 @@ the conversions are in [trapped-radiation.md](trapped-radiation.md). The trapped
 
 ## 7. Mechanical checks
 
-`cargo xtask check` (`crates/xtask`) checks the structural rules and fails if there is a violation.
+`cargo xtask check` (`crates/xtask`) checks the structural rules and fails if there is a violation. It scans regular files and skips directories by exact name. Read failures in web sources (TS, TSX and CSS) subject to line-based checks, including the colour check, are errors. The web checks use the Vitest suffixes `.test.ts` and `.test.tsx` to identify test files.
 
 | Check | Contents |
 |---|---|
 | Dependency direction | Whether the workspace's crates depend only on the crates allowed in the table of §3 (`ALLOWED` in `deps.rs`; dev-dependencies are not looked at) |
-| Module cycles | Whether modules inside a crate form cycles (`module_cycles.rs`) |
+| Module cycles | Whether production modules inside a crate form cycles, including dependencies through macro calls (`module_cycles.rs`) |
 | Registry | Whether every crate is listed in the crate table of [registry.md](architecture/registry.md) (`registry.rs`) |
 | Single home | Whether definitions whose home is fixed in the registry (integrators, constants such as μ and the Earth's radius, shadows, coordinate transforms, unit parsing, analysis registration, the propellant mass flow only in `sat_astro::rocket`, the albedo irradiance on a face only in `sat_astro::illumination` and the default albedo of a body only in `CentralBody::default_albedo`, the position in a repeating mode sequence only in `spec::segment_at`, the faces of an oriented box only in `OrientedBox::faces`, the thruster thrust and specific impulse check only in `thrusters::ensure_thrust_and_isp`, the DOP853 accept/reject/step-size loop only in `dop853::drive`, the fallback from a display name to the ID only in `fune_model::display_name`, catalog reference splitting and composition only in `fune_model::design::CatalogRef`, etc.) appear in no other file, and some web rules of the same kind (`fetch(` only in the API client, number formatting, `queryKey: [`, `animate-pulse`, `tracking-tight`, the feedback components, budget kinds written as literals). A rule that matches nothing under its allowed paths is itself an error (`single_home.rs`, the rules in `single_home/rules.rs`) |
-| Write entry point | Whether only store and ops call `write::commit`, which writes design files (undo and redo are in `fune-ops`, replaying recorded Op results; the exceptions that do not go through an Op are `fmt` and the import of `catalog.lock`, with reasons written in an allowlist. `store_writes.rs`) |
-| Merged integration tests | Whether every file next to a `tests/it/main.rs` is declared there with a `mod` line (an undeclared file is not compiled, so its tests would silently stop running; `test_modules.rs`) |
+| Write entry point | Whether only store and ops call `write::commit`, which writes design files. The check reads Rust paths and import aliases (undo and redo are in `fune-ops`, replaying recorded Op results; the exceptions that do not go through an Op are `fmt` and the import of `catalog.lock`, with reasons written in an allowlist. `store_writes.rs`) |
+| Merged integration tests | Whether every file next to a `tests/it/main.rs` is declared there as an external module (an undeclared file is not compiled, so its tests would silently stop running; `test_modules.rs`) |
 | Projection defaults | Whether `fune-projection` writes no modelling default (`const DEFAULT_…`, or a literal number in `unwrap_or(` and `map_or(`; `projection_defaults.rs`) |
 | Report JSON | Whether the report export in `fune-service` reads typed analysis outputs, not JSON by field name (`serde_json`, `.get("…")`, `.pointer("…")`, `x["…"]`; a rule that finds no report file is itself an error; `report_json.rs`) |
 | Web: strings | Whether the Web splits IDs or paths on `/` or `.`, or turns typed strings into numbers with `Number(` or `parseFloat(` (`web_strings.rs`) |
