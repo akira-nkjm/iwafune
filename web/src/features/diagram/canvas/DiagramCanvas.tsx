@@ -4,9 +4,9 @@ import {
   type Connection,
   ConnectionMode,
   type Edge,
-  type EdgeChange,
   type Node,
-  type NodeChange,
+  type OnEdgesChange,
+  type OnNodesChange,
   ReactFlow,
 } from "@xyflow/react";
 import { useState } from "react";
@@ -42,8 +42,8 @@ export function DiagramCanvas({
   edges: Edge[];
   selected: DiagramSelection;
   onSelect: (s: DiagramSelection) => void;
-  onNodesChange: (c: NodeChange<Node>[]) => void;
-  onEdgesChange: (c: EdgeChange<Edge>[]) => void;
+  onNodesChange: OnNodesChange<Node>;
+  onEdgesChange: OnEdgesChange<Edge>;
   onConnect: (c: Connection) => void;
   onEdgesDelete: (e: Edge[]) => void;
   onNodeDragStop: (e: unknown, node: Node, nodes: Node[]) => void;
