@@ -196,7 +196,7 @@ struct Run {
     from: usize,
     trace: BatteryTrace,
     net_energy: Vec<f64>,
-    increments: Vec<f64>,
+    increments: Vec<[f64; 2]>,
     /// 積分し直した分（窓の立ち上がりから後）の最小 SOC。最悪の開始はこれで選ぶ
     tail_min: f64,
     /// 解析期間全体の最小 SOC
@@ -215,7 +215,9 @@ impl BaseRun {
         let capacity = ctx.battery.capacity.value();
         let prefix_min = trace
             .energy
-            .iter()
+            .first()
+            .into_iter()
+            .chain(&trace.step_minima)
             .scan(f64::INFINITY, |m, e| {
                 *m = m.min(e / capacity);
                 Some(*m)
@@ -236,6 +238,7 @@ impl BaseRun {
             net_energy,
             increments,
             minimum,
+            minimum_over_span,
         } = w.trace(&battery, t, (from, k));
         let tail = minimum / capacity;
         let before = from
@@ -247,7 +250,7 @@ impl BaseRun {
             net_energy,
             increments,
             tail_min: tail.min(1.0),
-            min_soc: tail.min(before).min(1.0),
+            min_soc: (minimum_over_span / capacity).min(before).min(1.0),
         }
     }
 }
@@ -282,9 +285,10 @@ fn sweep(
     for &k in starts {
         let r = base_run.rerun(ctx, &w, k);
         if let (Some(maximum), Some((soc, dod))) = (capacity, capacity_limits) {
-            let increments = base_run.trace.delta_unclamped[..r.from]
+            let increments = base_run.trace.step_increments[..r.from]
                 .iter()
-                .chain(&r.increments);
+                .chain(&r.increments)
+                .flatten();
             capacity = battery::required_capacity(increments, soc, dod).map(|c| maximum.max(c));
         }
         best_dod = best_dod.min(1.0 - r.tail_min);

@@ -188,14 +188,30 @@ pub struct BatteryTrace {
     pub energy: Vec<f64>,
     /// 刻み `k → k+1` のエネルギーの増分 [J]（容量の上下限で切る前。周回のエネルギー余裕に使う）
     pub delta_unclamped: Vec<f64>,
+    /// 刻みの開始・終了と、その間の最小エネルギー [J]。
+    pub step_minima: Vec<f64>,
+    /// 刻みを電力ゼロで分けた増分 [J]（容量で切る前）。分割しなければ後半は 0。
+    pub step_increments: Vec<[f64; 2]>,
     /// 充電電力（バス → 電池、バス側）[W]
     pub charge: Vec<f64>,
     /// 放電電力（電池 → バス、バス側）[W]
     pub discharge: Vec<f64>,
     /// 満充電で捨てた電力 [W]
     pub shunt: Vec<f64>,
-    /// 電池が空になり負荷をまかなえなかったサンプルがあるか
+    /// 電池が空になり負荷をまかなえなかったことがあるか（サンプル間を含む）
     pub depleted: bool,
+}
+
+impl BatteryTrace {
+    /// サンプル `from` 以降の最小エネルギー [J]。対象が無ければ無限大。
+    pub fn minimum_from(&self, from: usize) -> f64 {
+        self.energy
+            .get(from)
+            .into_iter()
+            .chain(self.step_minima.iter().skip(from))
+            .copied()
+            .fold(f64::INFINITY, f64::min)
+    }
 }
 
 /// エネルギーの変化率 [W]（バス側の正味電力 `p` [W] から）。
@@ -205,6 +221,46 @@ fn energy_rate(battery: &EnergyBalanceBattery, p: f64) -> f64 {
         battery.charge_eff() * p
     } else {
         p / battery.discharge_eff()
+    }
+}
+
+/// 正味電力がゼロをまたぐときは、充電と放電を分ける。
+fn step_increments(
+    battery: &EnergyBalanceBattery,
+    (t0, dt): (f64, f64),
+    (p0, p1): (f64, f64),
+) -> [f64; 2] {
+    let crosses = |threshold| p0.min(p1) < threshold && threshold < p0.max(p1);
+    if crosses(0.0) {
+        let fraction = -p0 / (p1 - p0);
+        [
+            ramp_energy(battery, p0, 0.0, dt * fraction),
+            ramp_energy(battery, 0.0, p1, dt * (1.0 - fraction)),
+        ]
+    } else if battery
+        .max_charge_power
+        .is_some_and(|limit| crosses(limit.value()))
+    {
+        [ramp_energy(battery, p0, p1, dt), 0.0]
+    } else {
+        let rate = |w: f64, _: &[f64; 1]| [energy_rate(battery, p0 + (p1 - p0) * w)];
+        [rk4_linear_step(rate, t0, &[0.0], dt)[0], 0.0]
+    }
+}
+
+/// 符号が変わらない線形の電力を積分する。充電上限をまたぐときは台形を分ける。
+fn ramp_energy(battery: &EnergyBalanceBattery, p0: f64, p1: f64, dt: f64) -> f64 {
+    let (r0, r1) = (energy_rate(battery, p0), energy_rate(battery, p1));
+    if let Some(limit) = battery
+        .max_charge_power
+        .map(Qty::value)
+        .filter(|&limit| p0.min(p1) < limit && limit < p0.max(p1))
+    {
+        let w = (limit - p0) / (p1 - p0);
+        let rate = energy_rate(battery, limit);
+        0.5 * dt * ((r0 + rate) * w + (rate + r1) * (1.0 - w))
+    } else {
+        0.5 * dt * (r0 + r1)
     }
 }
 
@@ -224,10 +280,17 @@ pub fn simulate(battery: &EnergyBalanceBattery, t: &[f64], net: &[f64]) -> Batte
         }
         let (t0, dt) = (t[k], t[k + 1] - t[k]);
         let (p0, p1) = (net[k], net[k + 1]);
-        let rate = |w: f64, _: &[f64; 1]| [energy_rate(battery, p0 + (p1 - p0) * w)];
-        let de = rk4_linear_step(rate, t0, &[0.0], dt)[0];
-        trace.delta_unclamped.push(de);
-        e = (e + de).clamp(0.0, capacity);
+        let increments = step_increments(battery, (t0, dt), (p0, p1));
+        let mut minimum = e;
+        for de in increments {
+            let next = e + de;
+            trace.depleted |= next < 0.0;
+            e = next.clamp(0.0, capacity);
+            minimum = minimum.min(e);
+        }
+        trace.delta_unclamped.push(increments[0] + increments[1]);
+        trace.step_increments.push(increments);
+        trace.step_minima.push(minimum);
     }
     trace
 }
@@ -345,6 +408,35 @@ mod tests {
         let net = [0.0, -19.0];
         let tr = simulate(&battery(), &t, &net);
         assert!((tr.delta_unclamped[0] + 1000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn power_ramps_split_at_efficiency_and_charge_limit_breakpoints() {
+        let t = [0.0, 120.0];
+        let mut b = battery();
+        b.max_charge_power = Some(Qty::from_raw(10.0));
+        let tr = simulate(&b, &t, &[-10.0, 30.0]);
+        // 放電と上限前の充電はそれぞれ 30 s の三角形、上限に達してからは 60 s の長方形。
+        let expected = -150.0 / 0.95 + (150.0 + 600.0) * 0.9;
+        assert!((tr.delta_unclamped[0] - expected).abs() < 1e-12);
+    }
+
+    #[test]
+    fn depletion_between_samples_is_detected_before_recovery() {
+        let mut b = battery();
+        b.initial_soc = Some(0.5);
+        b.capacity = Qty::from_raw(30.0);
+        b.charge_efficiency = None;
+        b.discharge_efficiency = None;
+        let tr = simulate(&b, &[0.0, 20.0], &[-4.0, 4.0]);
+        // 前半で 20 J 放電して空になり、後半で 20 J 充電する。
+        assert!(tr.depleted);
+        assert_eq!(tr.minimum_from(0), 0.0);
+        assert_eq!(
+            required_capacity(tr.step_increments.iter().flatten(), 0.5, 0.75),
+            Some(80.0)
+        );
+        assert!((tr.energy[1] - 20.0).abs() < 1e-12);
     }
 
     #[test]

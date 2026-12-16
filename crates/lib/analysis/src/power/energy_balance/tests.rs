@@ -438,3 +438,14 @@ fn a_tracking_joint_turns_the_panel_to_the_sun_like_a_panel_that_faces_it() {
     // 関節の無い入力は何も足さない
     assert!(facing.joint_angles.is_empty() && facing.checks.iter().all(|c| c.key == "condition"));
 }
+
+#[test]
+fn constant_load_rejects_negative_and_non_finite_power() {
+    for power in [-1.0, f64::NAN, f64::INFINITY] {
+        let cfg = input(vec![pz_panel()], vec![constant("INVALID", power)]);
+        assert!(matches!(
+            EnergyBalance::run(&cfg),
+            Err(AnalysisError::InvalidInput(_))
+        ));
+    }
+}
