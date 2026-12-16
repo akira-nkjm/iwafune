@@ -200,9 +200,16 @@ pub struct BatteryTrace {
     pub shunt: Vec<f64>,
     /// 電池が空になり負荷をまかなえなかったことがあるか（サンプル間を含む）
     pub depleted: bool,
+    /// サンプルごとの枯渇（そのサンプルと、そこから次のサンプルまでの刻みの中）。`depleted` はこの論理和
+    pub depleted_at: Vec<bool>,
 }
 
 impl BatteryTrace {
+    /// サンプル `from` 以降（そのサンプルから後の刻みを含む）で電池が空になり負荷をまかなえなかったか。
+    pub fn depleted_from(&self, from: usize) -> bool {
+        self.depleted_at.iter().skip(from).any(|&d| d)
+    }
+
     /// サンプル `from` 以降の最小エネルギー [J]。対象が無ければ無限大。
     pub fn minimum_from(&self, from: usize) -> f64 {
         self.energy
@@ -274,8 +281,10 @@ pub fn simulate(battery: &EnergyBalanceBattery, t: &[f64], net: &[f64]) -> Batte
         trace.energy.push(e);
         let full = e >= capacity;
         let empty = e <= 0.0;
-        record_powers(&mut trace, battery, net[k], full, empty);
+        let mut depleted = record_powers(&mut trace, battery, net[k], full, empty);
         if k + 1 == n {
+            trace.depleted |= depleted;
+            trace.depleted_at.push(depleted);
             break;
         }
         let (t0, dt) = (t[k], t[k + 1] - t[k]);
@@ -284,10 +293,12 @@ pub fn simulate(battery: &EnergyBalanceBattery, t: &[f64], net: &[f64]) -> Batte
         let mut minimum = e;
         for de in increments {
             let next = e + de;
-            trace.depleted |= next < 0.0;
+            depleted |= next < 0.0;
             e = next.clamp(0.0, capacity);
             minimum = minimum.min(e);
         }
+        trace.depleted |= depleted;
+        trace.depleted_at.push(depleted);
         trace.delta_unclamped.push(increments[0] + increments[1]);
         trace.step_increments.push(increments);
         trace.step_minima.push(minimum);
@@ -295,7 +306,9 @@ pub fn simulate(battery: &EnergyBalanceBattery, t: &[f64], net: &[f64]) -> Batte
     trace
 }
 
-/// [`simulate`] の刻みごとの増分 `delta`（[`BatteryTrace::delta_unclamped`]。容量によらない）から、
+/// [`simulate`] の増分 `delta`（容量によらない。電力ゼロで分けた [`BatteryTrace::step_increments`] を
+/// `iter().flatten()` で時間順に渡す。刻みごとの和 [`BatteryTrace::delta_unclamped`] では、刻みの中のゼロ交差の下がりを落とす。
+/// 例えば 20 s で -4 → +4 W の刻みは `[-20, 20]` で、集約すると 0 になり必要容量を過小に見る）から、
 /// DoD が `dod_limit` を超えない最小の容量 [J]（[`simulate`] の逆。`power.sizing` の時系列の逆算が使う）。
 ///
 /// 満充電で切る（シャント）積分では、満充電からの不足 `d` は `d_0 = (1 − start_soc)·容量`、
@@ -333,14 +346,14 @@ pub fn required_capacity<'a>(
     (headroom > 0.0).then(|| by_drawdown.max(from_start / headroom))
 }
 
-/// サンプル 1 点の充電・放電・シャントの電力を記録する。
+/// サンプル 1 点の充電・放電・シャントの電力を記録する。空なのに放電を求められたら true を返す。
 fn record_powers(
     trace: &mut BatteryTrace,
     battery: &EnergyBalanceBattery,
     p: f64,
     full: bool,
     empty: bool,
-) {
+) -> bool {
     let (charge, shunt) = if p > 0.0 && !full {
         let c = battery.max_charge_power.map_or(p, |m| p.min(m.value()));
         (c, p - c)
@@ -348,12 +361,10 @@ fn record_powers(
         (0.0, p.max(0.0))
     };
     let discharge = (-p).max(0.0);
-    if discharge > 0.0 && empty {
-        trace.depleted = true;
-    }
     trace.charge.push(charge);
     trace.discharge.push(discharge);
     trace.shunt.push(shunt);
+    discharge > 0.0 && empty
 }
 
 #[cfg(test)]
@@ -443,6 +454,10 @@ mod tests {
     fn required_capacity_rejects_initial_dod_above_limit_even_when_charging() {
         // 初期の不足 0.5 C が上限 0.25 C を超えるので、どの容量でも解はない。
         assert_eq!(required_capacity([10.0, -5.0].iter(), 0.5, 0.25), None);
+        // 20 s で -4 → +4 W: 分けた増分 [-20, 20] は 20 / (0.75 - 0.5) = 80 J、刻みの和 [0] では 0 J
+        let split = required_capacity([-20.0, 20.0].iter(), 0.5, 0.75).unwrap();
+        assert!((split - 80.0).abs() < 1e-9, "{split}");
+        assert_eq!(required_capacity([0.0].iter(), 0.5, 0.75), Some(0.0));
     }
 
     #[test]

@@ -62,7 +62,9 @@ impl Window<'_> {
             });
         }
         let integrated = battery::simulate(battery, &times, &net);
-        let minimum = integrated.minimum_from(indices[k - from]);
+        let start_index = indices[k - from];
+        let minimum = integrated.minimum_from(start_index);
+        let depleted = integrated.depleted_from(start_index);
         let minimum_over_span = integrated.minimum_from(0);
         let net_energy = cumulative_trapezoid(&times, &net);
         let trace = BatteryTrace {
@@ -71,7 +73,7 @@ impl Window<'_> {
                 .windows(2)
                 .map(|w| integrated.delta_unclamped[w[0]..w[1]].iter().sum())
                 .collect(),
-            depleted: integrated.depleted,
+            depleted,
             ..BatteryTrace::default()
         };
         WindowTrace {
@@ -97,6 +99,54 @@ mod tests {
     use super::*;
     use crate::power::battery::EnergyBalanceBattery;
     use sat_units::typed::{Fraction, Qty};
+
+    fn small_battery() -> EnergyBalanceBattery {
+        EnergyBalanceBattery {
+            capacity: Qty::from_raw(30.0),
+            voltage: Qty::from_raw(8.0),
+            charge_efficiency: None,
+            discharge_efficiency: None,
+            initial_soc: Some(0.5),
+            dod_limit: Fraction::new(0.5),
+            max_charge_power: None,
+        }
+    }
+
+    fn window<'a>(base: &'a BaseMode, base_net: Vec<f64>, mode_net: Vec<f64>) -> Window<'a> {
+        Window {
+            base_net,
+            mode_net,
+            base,
+            mode_load: &[0.0; 3],
+            duration: 10.0,
+        }
+    }
+
+    fn quiet_base() -> BaseMode {
+        BaseMode {
+            id: "BASE".to_owned(),
+            load: vec![0.0; 3],
+            generation: vec![0.0; 3],
+        }
+    }
+
+    #[test]
+    fn depletion_before_the_start_is_not_reported() {
+        // 開始前の 20 s で -4 → +4 W: 15 J が刻みの中で空になるが、開始（20 s）より前
+        let base = quiet_base();
+        let w = window(&base, vec![-4.0, 4.0, 4.0], vec![4.0; 3]);
+        let out = w.trace(&small_battery(), &[0.0, 20.0, 40.0], (0, 1));
+        assert!(!out.trace.depleted);
+    }
+
+    #[test]
+    fn depletion_after_the_start_is_reported() {
+        // 開始までに満充電（30 J）になり、窓の 10 s に -10 W で空になる
+        let base = quiet_base();
+        let w = window(&base, vec![4.0; 3], vec![-10.0; 3]);
+        let out = w.trace(&small_battery(), &[0.0, 20.0, 40.0], (0, 1));
+        assert!(out.trace.depleted);
+    }
 
     #[test]
     fn window_minimum_excludes_the_sample_before_start() {

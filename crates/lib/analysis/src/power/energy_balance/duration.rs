@@ -211,8 +211,12 @@ struct BaseRun {
 
 impl BaseRun {
     fn new(ctx: &Context, w: &Window) -> Self {
-        let trace = battery::simulate(ctx.battery, &ctx.profile.t, &w.base_net);
-        let capacity = ctx.battery.capacity.value();
+        Self::from_battery(ctx.battery, &ctx.profile.t, &w.base_net)
+    }
+
+    fn from_battery(battery: &battery::EnergyBalanceBattery, t: &[f64], net: &[f64]) -> Self {
+        let trace = battery::simulate(battery, t, net);
+        let capacity = battery.capacity.value();
         let prefix_min = trace
             .energy
             .first()
@@ -224,6 +228,11 @@ impl BaseRun {
             })
             .collect();
         Self { trace, prefix_min }
+    }
+
+    /// 積分し直す前（サンプル `from` まで、`from − 1 → from` の刻みの中を含む）の最小 SOC。
+    fn minimum_before(&self, from: usize) -> f64 {
+        self.prefix_min[from]
     }
 
     /// 開始 `k` の窓を入れて、窓の立ち上がりの刻み（`k − 1`）から積分し直す。
@@ -241,9 +250,7 @@ impl BaseRun {
             minimum_over_span,
         } = w.trace(&battery, t, (from, k));
         let tail = minimum / capacity;
-        let before = from
-            .checked_sub(1)
-            .map_or(f64::INFINITY, |i| self.prefix_min[i]);
+        let before = self.minimum_before(from);
         Run {
             from,
             trace,
@@ -391,4 +398,29 @@ fn orbit_after(ctx: &Context, r: &Run) -> (f64, Option<f64>) {
         1.0
     };
     (balance, Some(full + frac * delta(end - 1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::power::battery::EnergyBalanceBattery;
+    use sat_units::typed::{Fraction, Qty};
+
+    #[test]
+    fn minimum_before_rerun_includes_the_step_into_the_restart_sample() {
+        let battery = EnergyBalanceBattery {
+            capacity: Qty::from_raw(100.0),
+            voltage: Qty::from_raw(8.0),
+            charge_efficiency: None,
+            discharge_efficiency: None,
+            initial_soc: Some(0.5),
+            dod_limit: Fraction::new(0.5),
+            max_charge_power: None,
+        };
+        // 最初の 20 s で電力が -2 → +2 W: 50 → 40（刻みの中）→ 50 J
+        let base = BaseRun::from_battery(&battery, &[0.0, 20.0, 40.0], &[-2.0, 2.0, 2.0]);
+        // 再積分が添字 1 から始まるとき、刻み 0 → 1 の内部の最小 0.4 が前側に残る
+        let before = base.minimum_before(1);
+        assert!((before - 0.4).abs() < 1e-12, "{before}");
+    }
 }

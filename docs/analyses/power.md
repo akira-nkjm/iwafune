@@ -459,10 +459,10 @@ E_0=s_0C,\qquad E_{k+1}=\operatorname{clamp}\left(E_k+\Delta E_k,\,0,\,C\right),
 
 *The battery is full in sunlight, discharges at a constant rate through eclipse, and recharges after it. The maximum DoD is measured from the full level to the lowest state of charge.*
 
-**Energy margin.** For a complete orbit $j$ spanning samples $a_j$ to $b_j$, the unclipped increments $\Delta E_k$ for each sample interval are summed and scaled to one period $T$. $M$ does not depend on the capacity and includes the battery efficiencies:
+**Energy margin.** For a complete orbit $j$ spanning samples $a_j$ to $b_j$, the unclipped increments of the sample intervals $G_i$ (the sum of $\Delta E_k$ over the integration segments inside sample interval $i$, so a zero crossing inside the interval is included) are summed and scaled to one period $T$. $M$ does not depend on the capacity and includes the battery efficiencies:
 
 ```math
-M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{k=a_j}^{b_j-1}\Delta E_k,\qquad M=\min_j M_j
+M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{i=a_j}^{b_j-1}G_i,\qquad G_i=\sum_{k\,\in\,\text{interval }i}\Delta E_k,\qquad M=\min_j M_j
 \tag{13}
 ```
 
