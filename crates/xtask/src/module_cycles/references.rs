@@ -50,6 +50,11 @@ impl<'ast> Visit<'ast> for References {
             visit::visit_arm(self, arm);
         }
     }
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        if !is_test(&local.attrs) {
+            visit::visit_local(self, local);
+        }
+    }
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
         if !is_test_impl_item(item) {
             visit::visit_impl_item(self, item);
@@ -114,6 +119,22 @@ mod tests {
         let found = references(kept);
         assert!(found.contains(&vec!["crate".into(), "b".into(), "f".into()]));
         assert!(found.contains(&vec!["crate".into(), "b".into(), "m".into()]));
+    }
+
+    #[test]
+    fn cfg_test_local_statements_are_excluded() {
+        assert!(
+            !references("fn f() { #[cfg(test)] let _ = crate::b::m!(); }")
+                .iter()
+                .any(|p| p.contains(&"b".to_string()))
+        );
+        assert!(
+            references("fn f() { let _ = crate::b::m!(); }").contains(&vec![
+                "crate".into(),
+                "b".into(),
+                "m".into()
+            ])
+        );
     }
 
     #[test]

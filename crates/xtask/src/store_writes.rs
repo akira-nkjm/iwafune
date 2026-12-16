@@ -74,13 +74,63 @@ fn violation(rel: &str, text: &str) -> Option<String> {
 /// モジュールごとの別名表（use と extern crate）を、外側から内側の順に積む。末尾が今いるモジュール。
 struct CommitReferences {
     tables: Vec<BTreeMap<String, Vec<String>>>,
+    /// 今いるモジュールの名前（ファイルの根から）。`tables` の長さは `names` の長さ + 1。
+    names: Vec<String>,
+    /// ファイル内の全インラインモジュールの別名表（根からのパスで引く）。子モジュールの再公開を親から解決する。
+    children: BTreeMap<Vec<String>, BTreeMap<String, Vec<String>>>,
     found: bool,
+}
+
+/// 別名表に登録する（use と extern crate）。テスト専用の項目は含めない。
+fn aliases<'a>(items: impl Iterator<Item = &'a Item>) -> BTreeMap<String, Vec<String>> {
+    let mut table = BTreeMap::new();
+    for item in items.filter(|item| !is_test_item(item)) {
+        match item {
+            Item::Use(ItemUse { tree, .. }) => {
+                let mut paths = Vec::new();
+                use_paths(tree, Vec::new(), &mut paths);
+                table.extend(
+                    paths
+                        .into_iter()
+                        .filter(|(_, alias)| alias != "*")
+                        .map(|(p, a)| (a, p)),
+                );
+            }
+            Item::ExternCrate(extern_crate) => {
+                if let Some((_, alias)) = &extern_crate.rename {
+                    table.insert(alias.to_string(), vec![extern_crate.ident.to_string()]);
+                }
+            }
+            _ => {}
+        }
+    }
+    table
+}
+
+/// インラインモジュールの別名表を、入れ子も含めて集める。
+fn collect_children<'a>(
+    items: impl Iterator<Item = &'a Item>,
+    prefix: &[String],
+    out: &mut BTreeMap<Vec<String>, BTreeMap<String, Vec<String>>>,
+) {
+    for item in items.filter(|item| !is_test_item(item)) {
+        if let Item::Mod(module) = item
+            && let Some((_, inner)) = &module.content
+        {
+            let mut path = prefix.to_vec();
+            path.push(module.ident.to_string());
+            out.insert(path.clone(), aliases(inner.iter()));
+            collect_children(inner.iter(), &path, out);
+        }
+    }
 }
 
 impl Default for CommitReferences {
     fn default() -> Self {
         Self {
             tables: vec![BTreeMap::new()],
+            names: Vec::new(),
+            children: BTreeMap::new(),
             found: false,
         }
     }
@@ -99,22 +149,8 @@ impl CommitReferences {
         if !inherit {
             self.tables.push(BTreeMap::new());
         }
-        for item in items.filter(|item| !is_test_item(item)) {
-            match item {
-                Item::Use(ItemUse { tree, .. }) => {
-                    let mut paths = Vec::new();
-                    use_paths(tree, Vec::new(), &mut paths);
-                    for (path, alias) in paths.into_iter().filter(|(_, alias)| alias != "*") {
-                        self.register(alias, path);
-                    }
-                }
-                Item::ExternCrate(extern_crate) => {
-                    if let Some((_, alias)) = &extern_crate.rename {
-                        self.register(alias.to_string(), vec![extern_crate.ident.to_string()]);
-                    }
-                }
-                _ => {}
-            }
+        for (alias, path) in aliases(items) {
+            self.register(alias, path);
         }
         visit(self);
         if inherit {
@@ -138,6 +174,9 @@ impl CommitReferences {
         let mut segments = path.to_vec();
         let mut looked = false;
         for _ in 0..32 {
+            if !looked && self.child_alias(depth, &mut segments) {
+                continue;
+            }
             match segments.first().map(String::as_str) {
                 Some("self") => {
                     segments.remove(0);
@@ -162,6 +201,40 @@ impl CommitReferences {
         segments
     }
 
+    /// 先頭が（今のスコープの別名ではなく）子モジュールの名前なら、その子モジュールの別名で次の名前を展開する。
+    /// 子の別名の `super::` は、今のスコープの側で読み直す。
+    fn child_alias(&self, depth: usize, segments: &mut Vec<String>) -> bool {
+        if segments.len() < 2
+            || self
+                .tables
+                .get(depth)
+                .is_some_and(|t| t.contains_key(&segments[0]))
+        {
+            return false;
+        }
+        let mut module: Vec<String> = self.names.iter().take(depth).cloned().collect();
+        let mut consumed = 0;
+        while consumed + 1 < segments.len() {
+            module.push(segments[consumed].clone());
+            let Some(table) = self.children.get(&module) else {
+                return false;
+            };
+            consumed += 1;
+            if let Some(alias) = table.get(&segments[consumed]) {
+                let mut expanded = alias.clone();
+                if expanded.first().map(String::as_str) == Some("self") {
+                    expanded.remove(0);
+                    let mut inner: Vec<String> = module.iter().skip(depth).cloned().collect();
+                    inner.append(&mut expanded);
+                    expanded = inner;
+                }
+                segments.splice(0..=consumed, expanded);
+                return true;
+            }
+        }
+        false
+    }
+
     fn is_commit(&self, path: &[String]) -> bool {
         let segments = self.resolve(path);
         let names: Vec<&str> = segments.iter().map(String::as_str).collect();
@@ -174,6 +247,7 @@ impl CommitReferences {
 
 impl<'ast> Visit<'ast> for CommitReferences {
     fn visit_file(&mut self, file: &'ast syn::File) {
+        collect_children(file.items.iter(), &[], &mut self.children);
         self.scoped(file.items.iter(), false, |this| {
             visit::visit_file(this, file)
         });
@@ -186,9 +260,17 @@ impl<'ast> Visit<'ast> for CommitReferences {
         if let Item::Mod(module) = item
             && let Some((_, items)) = &module.content
         {
+            self.names.push(module.ident.to_string());
             self.scoped(items.iter(), false, |this| visit::visit_item(this, item));
+            self.names.pop();
         } else {
             visit::visit_item(self, item);
+        }
+    }
+
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        if !is_test(&local.attrs) {
+            visit::visit_local(self, local);
         }
     }
 
@@ -331,6 +413,34 @@ mod regressions {
             "use other::write; mod nested { use super::write; fn f() { write::commit(a, b); } }",
             "mod write { pub fn commit() {} } mod nested { fn f() { super::write::other(); } }",
             "use self::a as a; fn f() { a::commit(); }",
+        ] {
+            assert!(violation(path, text).is_none(), "{text}");
+        }
+    }
+
+    #[test]
+    fn cfg_test_local_statements_are_excluded_but_production_ones_are_not() {
+        let path = "crates/app/service/src/edit.rs";
+        let test_only = "fn f() { #[cfg(test)] let _ = fune_store::write::commit(a, b); }";
+        assert!(violation(path, test_only).is_none());
+        let production = "fn f() { let _ = fune_store::write::commit(a, b); }";
+        assert!(violation(path, production).is_some());
+    }
+
+    #[test]
+    fn reexport_through_a_child_module_is_resolved() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "mod storage { pub use fune_store::write; } fn f() { storage::write::commit(a, b); }",
+            "fn f() { storage::write::commit(a, b); } mod storage { pub use fune_store::write; }",
+            "use fune_store::write; mod storage { pub use super::write as w; } fn f() { storage::w::commit(a, b); }",
+            "mod a { pub mod b { pub use fune_store::write; } } fn f() { a::b::write::commit(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+        for text in [
+            "mod storage { pub use other::write; } fn f() { storage::write::commit(a, b); }",
+            "mod storage { pub use fune_store::write; } mod other { fn f() { storage::write::commit(a, b); } }",
         ] {
             assert!(violation(path, text).is_none(), "{text}");
         }
