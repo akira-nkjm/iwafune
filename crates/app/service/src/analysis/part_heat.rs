@@ -2,10 +2,13 @@
 //! 代表の選び方（全ケースを通した節点の最高温度とそのケース・判定）はここだけ。** 熱の 3D は部品の ID で色を引くだけにする。
 //! 節点に入っていない部品は載せない（Web は色を付けない）。
 
-use crate::dto::{AnalysisRunResult, AnalysisRunStatus, PartHeat};
+use crate::dto::{AnalysisRunResult, AnalysisRunStatus, NodeSeries, PartHeat};
 use crate::units::quantity_auto;
-use sat_analysis::spec::Analysis;
-use sat_analysis::thermal::{ThermalSteady, ThermalSteadyInput, ThermalSteadyOutput};
+use sat_analysis::spec::{Analysis, ChannelKind, Series};
+use sat_analysis::thermal::{
+    ThermalSteady, ThermalSteadyInput, ThermalSteadyOutput, ThermalTransient,
+    ThermalTransientOutput,
+};
 use std::collections::BTreeMap;
 
 /// 実行の結果が熱の定常解析のときだけ、部品ごとの代表の温度を返す（部品の ID 順）。
@@ -16,6 +19,44 @@ pub(crate) fn part_heat(result: &AnalysisRunResult) -> Option<Vec<PartHeat>> {
     let input: ThermalSteadyInput = serde_json::from_value(result.input.clone()?).ok()?;
     let output: ThermalSteadyOutput = serde_json::from_value(result.output.clone()?).ok()?;
     Some(of_parts(&input, &output))
+}
+
+/// 実行の結果が熱の非定常解析のときだけ、節点ごとの温度の時系列を返す（節点の ID 順）。
+pub(crate) fn node_series(result: &AnalysisRunResult) -> Option<Vec<NodeSeries>> {
+    if result.id != ThermalTransient::ID || result.status != AnalysisRunStatus::Ok {
+        return None;
+    }
+    let output: ThermalTransientOutput = serde_json::from_value(result.output.clone()?).ok()?;
+    Some(series_of_nodes(&output.series))
+}
+
+/// 節点の温度の系列を、節点の ID ごとに 1 本にする。升に分けた板の系列は対象（`subject`）が板の ID で、
+/// 同じ板の升が複数あるので、各時刻で最も高い升を板の系列にする（定常の `of_parts` が板の代表を最も高い升にするのと同じ）。
+pub(crate) fn series_of_nodes(series: &Series) -> Vec<NodeSeries> {
+    let mut by_node: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    for c in &series.channels {
+        if c.kind != ChannelKind::NodeTemperature {
+            continue;
+        }
+        let node = c.subject.as_deref().unwrap_or(&c.key);
+        match by_node.get_mut(node) {
+            Some(cur) => {
+                for (a, b) in cur.iter_mut().zip(&c.values) {
+                    *a = a.max(*b);
+                }
+            }
+            None => {
+                by_node.insert(node, c.values.clone());
+            }
+        }
+    }
+    by_node
+        .into_iter()
+        .map(|(node, values)| NodeSeries {
+            node: node.to_owned(),
+            values,
+        })
+        .collect()
 }
 
 /// 節点の包絡（全ケースの最高）を、節点に入る部品へ配る。部品が複数の節点に入っていれば、高いほうを代表にする。
@@ -59,6 +100,32 @@ mod tests {
 
     fn temp(k: f64) -> serde_json::Value {
         json!(k)
+    }
+
+    /// 升に分けた板の系列（key は升ごと、対象は板）は、各時刻で最も高い升の 1 本になる。分けていない節点はそのまま。
+    #[test]
+    fn a_subdivided_plate_series_is_the_hottest_cell_at_each_time() {
+        use sat_analysis::spec::Channel;
+        let channel = |key: &str, subject: &str, values: Vec<f64>| Channel {
+            key: key.into(),
+            kind: ChannelKind::NodeTemperature,
+            subject: Some(subject.into()),
+            dimension: "Temperature".into(),
+            values,
+        };
+        let series = Series {
+            t: vec![0.0, 1.0],
+            channels: vec![
+                channel("P[0,0]", "P", vec![300.0, 310.0]),
+                channel("P[1,0]", "P", vec![305.0, 295.0]),
+                channel("B", "B", vec![280.0, 281.0]),
+            ],
+        };
+        let out = series_of_nodes(&series);
+        let find = |n: &str| out.iter().find(|s| s.node == n).map(|s| s.values.clone());
+        assert_eq!(find("P"), Some(vec![305.0, 310.0]));
+        assert_eq!(find("B"), Some(vec![280.0, 281.0]));
+        assert_eq!(out.len(), 2);
     }
 
     /// 板の部品 P は節点 `P` の包絡が無く、升（`P[0,0]`・`P[1,0]`）の包絡の最高が代表（最も高い升の温度・ケース・判定）。

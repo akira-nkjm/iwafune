@@ -48,7 +48,13 @@ const transient = {
 it("温度の出どころが最悪のままなら、軌道の図も太陽の矢印も 3D に渡さない（非定常を選んだときだけ）", () => {
   renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <ThermalImage design={fixture} steady={steady} transient={transient} heat={[]} />
+      <ThermalImage
+        design={fixture}
+        steady={steady}
+        transient={transient}
+        heat={[]}
+        nodeSeries={[{ node: "OBC", values: [250, 330] }]}
+      />
     </QueryClientProvider>,
   );
   expect(layout.props).toMatchObject({ variant: "heat", sun: null });

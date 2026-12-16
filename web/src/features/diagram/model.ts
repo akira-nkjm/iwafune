@@ -300,7 +300,8 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
     containers,
     cards: cards.map((c) => ({
       ...c,
-      ports: c.ports.filter((p) => usedPorts.has(p.id) || p.port === ""),
+      // 単一部品のカードは未接続のポートも残す（そこから新しいネットを作れるように）。まとめたカードは接続済みだけ
+      ports: c.ports.filter((p) => usedPorts.has(p.id) || p.port === "" || c.members.length === 1),
     })),
     junctions,
     edges,

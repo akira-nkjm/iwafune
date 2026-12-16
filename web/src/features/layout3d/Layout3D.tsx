@@ -57,6 +57,8 @@ interface PlacementProps {
   com: V3 | null;
   /** 幾何の所見を出す解析（干渉・円錐の遮り）の、表示中の形態での結果。無ければ所見の表示を出さない */
   findings?: readonly AnalysisRunResult[];
+  /** false の間は動かせない（形態を切り替えた直後に、前の形態の部品を出している間。別の形態の配置を上書きしないため） */
+  editable?: boolean;
 }
 
 /** 熱の温度の色の表示: 箱を温度の色で塗る（3D の上では動かさない） */
@@ -92,7 +94,13 @@ export function Layout3D(props: Layout3DProps) {
 }
 
 /** 構造: 移動・回転とスナップを選び、箱を離したときに Place を送る */
-function PlacementLayout3D({ design, com, configuration, findings }: PlacementProps) {
+function PlacementLayout3D({
+  design,
+  com,
+  configuration,
+  findings,
+  editable = true,
+}: PlacementProps) {
   const L = useT().systems.layout3d;
   const place = usePlaceBody();
   const [mode, setMode] = useState<TransformMode>("translate");
@@ -127,19 +135,26 @@ function PlacementLayout3D({ design, com, configuration, findings }: PlacementPr
           />
         </div>
       }
-      edit={{
-        mode,
-        snap: step,
-        onPlace: (id, p, q) =>
-          // 機体座標のまま送る。取付点に対する相対への換算はサーバー（POST /parts/{id}/place_body）
-          place.mutate({
-            part: id,
-            configuration: configuration ?? undefined,
-            position: { x: p[0], y: p[1], z: p[2], unit: "m" },
-            orientation: { w: q[0], x: q[1], y: q[2], z: q[3] },
-            summary: L.moved(id),
-          }),
-      }}
+      edit={
+        editable
+          ? {
+              mode,
+              snap: step,
+              onPlace: (id, p, q, onFailed) =>
+                // 機体座標のまま送る。取付点に対する相対への換算はサーバー（POST /parts/{id}/place_body）
+                place.mutate(
+                  {
+                    part: id,
+                    configuration: configuration ?? undefined,
+                    position: { x: p[0], y: p[1], z: p[2], unit: "m" },
+                    orientation: { w: q[0], x: q[1], y: q[2], z: q[3] },
+                    summary: L.moved(id),
+                  },
+                  { onError: onFailed },
+                ),
+            }
+          : undefined
+      }
     />
   );
 }

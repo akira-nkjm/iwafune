@@ -35,6 +35,7 @@ const item: AocsModeView = {
       { body: "[0, 0, 1]", target: "太陽", target_en: "Sun" },
       { body: "[1, 0, 0]", target: "軌道面の法線", target_en: "Orbit normal" },
     ],
+    overridden_by: null,
   },
   devices: [
     {
@@ -287,6 +288,7 @@ describe("AOCS mode cards", () => {
           { body: "[0, 0, 1]", target: "地球", target_en: "Earth" },
           { body: "[1, 0, 0]", target: "太陽", target_en: "Sun" },
         ],
+        overridden_by: null,
       },
     };
     const selected = (html: string, path: string) => {
@@ -323,6 +325,21 @@ describe("AOCS mode cards", () => {
     it("labels the primary and secondary targets in both languages", () => {
       expect(render(bodyItem, "ja", "editor")).toContain("地球");
       expect(render(bodyItem, "en", "editor")).toContain("Earth");
+    });
+  });
+
+  describe("フェーズが姿勢則を上書きしているモード", () => {
+    const overridden: AocsModeView = {
+      ...item,
+      attitude: { ...item.attitude, overridden_by: "SAFE_HOLD" },
+    };
+
+    it("カードの「編集」は設計の欄へ書かせず、上書きしているフェーズを示す", () => {
+      const html = render(overridden, "ja", "card");
+      expect(html).not.toContain(getT().systems.aocsModes.editLawOf(header.id));
+      expect(html).toContain(getT().systems.aocsModes.overriddenBy("SAFE_HOLD"));
+      // 上書きが無ければ、これまでどおり編集できる
+      expect(render(item, "ja", "card")).toContain(getT().systems.aocsModes.editLawOf(header.id));
     });
   });
 });

@@ -17,10 +17,13 @@ export function ModeHeaderMenu({
   mode,
   previous,
   next,
+  drafted = false,
 }: {
   mode: ModeHeader;
   previous?: string;
   next?: string;
+  /** このモードに未保存の編集がある（名前を変えると下書きが旧 ID のまま取り残されて保存から落ちるので、変えさせない） */
+  drafted?: boolean;
 }) {
   const tm = useT().modes.menu;
   const edit = useCommandText();
@@ -76,7 +79,13 @@ export function ModeHeaderMenu({
           >
             {tm.moveRight}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => dialogs.show("rename")}>{tm.rename}</DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={drafted}
+            title={drafted ? tm.renameBlocked : undefined}
+            onSelect={() => dialogs.show("rename")}
+          >
+            {tm.rename}
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onSelect={() => dialogs.show("remove")}>
             {tm.remove}
           </DropdownMenuItem>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { PartHeat, ThermalSteadyOutput, ThermalTransientOutput } from "@/api/types";
+import type {
+  NodeSeries,
+  PartHeat,
+  ThermalSteadyOutput,
+  ThermalTransientOutput,
+} from "@/api/types";
 import { heatRatio } from "@/lib/heat-scale";
 import { heatHex, toneHex } from "@/lib/tone";
 import { heatScaleOf, nodeTemperatures, partHeatColors, transientTemperatures } from "./heat";
@@ -96,7 +101,9 @@ describe("熱画像の色", () => {
       ],
     },
   } as unknown as ThermalTransientOutput;
-  const transient = transientTemperatures(tr);
+  // API の節点ごとの系列（升に分けた板は板の 1 本。まとめ方は service の `node_series`）
+  const nodeSeries: NodeSeries[] = [{ node: "OBC", values: [250, 330] }];
+  const transient = transientTemperatures(tr, nodeSeries);
   it("色の範囲は全ケースの定常と非定常の全時刻を通した最低・最高", () => {
     expect(heatScaleOf(out, null)).toEqual({ min: 260, max: 320 });
     expect(heatScaleOf(out, transient)).toEqual({ min: 250, max: 330 });
@@ -104,10 +111,15 @@ describe("熱画像の色", () => {
     expect(heatRatio(290, { min: 260, max: 320 })).toBeCloseTo(0.5);
     expect(heatRatio(290, { min: 290, max: 290 })).toBe(0.5);
   });
-  it("非定常の系列は節点の温度の系列だけ取り出す", () => {
-    expect(transientTemperatures(null)).toBeNull();
-    expect(transientTemperatures(tr)?.nodes.get("OBC")).toEqual([250, 330]);
-    expect(transientTemperatures(tr)?.nodes.has("absorbed")).toBe(false);
+  it("非定常の系列は API の節点ごとの系列をそのまま使う（升に分けた板を web でまとめない）", () => {
+    expect(transientTemperatures(null, nodeSeries)).toBeNull();
+    expect(transientTemperatures(tr, undefined)).toBeNull();
+    expect(transientTemperatures(tr, nodeSeries)?.nodes.get("OBC")).toEqual([250, 330]);
+    // 板 P の升 P[0,0]・P[1,0] は、API が板 P の 1 本にして返す。部品の節点（part_heat の node = P）で引ける
+    const plate: NodeSeries[] = [{ node: "P", values: [305, 310] }];
+    const nodes = transientTemperatures(tr, plate)?.nodes;
+    expect([...(nodes?.keys() ?? [])]).toEqual(["P"]);
+    expect(nodes?.get("P")).toEqual([305, 310]);
   });
   it("出どころごとの節点の温度（最悪は part_heat、ケースは定常、時刻は非定常の系列）", () => {
     expect(nodeTemperatures({ kind: "worst" }, out, transient, heat).get("OBC")).toBe(320);

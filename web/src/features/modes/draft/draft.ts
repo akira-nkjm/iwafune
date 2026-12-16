@@ -83,6 +83,11 @@ export function withCell(
   return next;
 }
 
+/** そのモードの未保存の編集（日照・蝕のどちらか）があるか。名前の変更は下書きのキー（旧 ID）を動かさないので、あるあいだは止める */
+export function draftHasMode(draft: ModeDraft, mode: string): boolean {
+  return (draft.get(draftKey(mode))?.size ?? 0) + (draft.get(draftKey(mode, true))?.size ?? 0) > 0;
+}
+
 export function draftCount(draft: ModeDraft): number {
   let n = 0;
   for (const m of draft.values()) n += m.size;

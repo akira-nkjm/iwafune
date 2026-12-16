@@ -90,6 +90,7 @@ function LayoutContent({ design }: { design: DesignView }) {
             configuration={configuration}
             com={com}
             findings={findings}
+            editable={!parts.isPlaceholderData}
           />
         )}
       </QueryState>

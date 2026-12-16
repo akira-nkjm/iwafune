@@ -8,6 +8,7 @@ import { SceneShell } from "@/kit/scene3d/SceneShell";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Scheme, toneHexFor, uiHexFor } from "@/lib/tone";
+import { restoreIfUnmoved } from "./placement-revert";
 import {
   type Axis3D,
   axisColor,
@@ -34,7 +35,7 @@ export interface SceneEdit {
   /** 並進のスナップ [m] */
   snap: number;
   /** 動かし終えた箱の機体座標の位置 [m] と姿勢 [w, x, y, z] */
-  onPlace: (id: string, position: V3, orientation: Q4) => void;
+  onPlace: (id: string, position: V3, orientation: Q4, onFailed: () => void) => void;
 }
 
 /**
@@ -173,7 +174,10 @@ export function Scene3D({
                 grabbed.current = null;
                 // 掴んで離しただけ（動いていない）なら書かない。押すだけで配置の変更が保存されないように
                 if (from?.p.equals(p) && from.q.equals(q)) return;
-                edit.onPlace(selected, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z]);
+                // 弾かれたら（検証エラーなど）mesh を掴む前へ戻す。props の再適用では戻らない
+                const failed = { p: p.clone(), q: q.clone() };
+                const restore = () => from && restoreIfUnmoved(target, failed, from);
+                edit.onPlace(selected, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z], restore);
               }}
             />
           )}

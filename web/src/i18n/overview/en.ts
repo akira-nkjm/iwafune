@@ -12,7 +12,6 @@ export const overviewEn: typeof overviewJa = {
     massBudget: "Mass budget",
     limit: (v: string) => `Limit ${v}`,
     consumption: (v: string) => `Load ${v}`,
-    generationLimit: (v: string) => `Expected generation ${v}`,
     allInRange: "All within range",
     nodesToCheck: (n: number) => `${plural(n, "node")} ${verb(n, "needs", "need")} attention`,
     diagnostics: "Diagnostics",

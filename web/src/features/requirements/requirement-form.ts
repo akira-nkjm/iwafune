@@ -11,5 +11,18 @@ export function emptyRequirementText(): RequirementText {
  */
 export function requirementCommand(text: RequirementText, adding: boolean): CommandText | null {
   if (!text.id) return null;
-  return adding ? { command: "requirement_add", ...text } : { command: "requirement_set", ...text };
+  const shown = shownConstraint(text);
+  return adding
+    ? { command: "requirement_add", ...shown }
+    : { command: "requirement_set", ...shown };
+}
+
+/**
+ * 種別の欄に出ていない制約の値を落とす（`RequirementDialog` が出す欄と同じ: 範囲は下限・上限、それ以外は値、
+ * 許容の幅は `equal` だけ）。種別を変える前に打った値が見えないまま残り、検査（`requirement.constraint_extra`）で弾かれるのを防ぐ。
+ */
+function shownConstraint(text: RequirementText): RequirementText {
+  const { min, max, value, tolerance, ...rest } = text;
+  if (text.kind === "range") return { ...rest, min, max };
+  return text.kind === "equal" ? { ...rest, value, tolerance } : { ...rest, value };
 }

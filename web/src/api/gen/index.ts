@@ -424,6 +424,7 @@ export type * from "./NetKind";
 export type * from "./NetSetText";
 export type * from "./NetUnsetText";
 export type * from "./NetView";
+export type * from "./NodeSeries";
 export type * from "./NotVerifiedReason";
 export type * from "./NuclearAttenuation";
 export type * from "./Op";
