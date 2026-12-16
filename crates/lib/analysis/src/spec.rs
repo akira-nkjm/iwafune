@@ -296,6 +296,7 @@ pub fn margin_verdict(margin: f64, warn_threshold: f64) -> Verdict {
 /// 比の余裕 `能力 / 要求 − 1`（0 以上で足りる。例: 0.25 = 要求の 1.25 倍）。**余裕の定義はこれだけ**
 /// （構造の MS・固有振動数・RW のトルク・ストレージ・送信量で共有する）。
 /// 要求が 0 のとき（余裕が無限大）や値が数でないときは `None`（JSON で非有限の数を出さない）。
+/// 判定に使う場合は、呼び出し側で能力と要求を検査してから渡す。
 pub fn ratio_margin(capability: f64, demand: f64) -> Option<Fraction> {
     let m = capability / demand - 1.0;
     m.is_finite().then_some(Fraction::new(m))

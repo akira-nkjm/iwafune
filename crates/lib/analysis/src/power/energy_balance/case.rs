@@ -9,8 +9,8 @@ use crate::modes::find_mode;
 use crate::power::battery::{self, BatteryTrace};
 use crate::power::mode_load::evaluate_mode;
 use crate::spec::{
-    AnalysisError, Channel, ChannelKind, Check, Series, SpanFallback, orbit_mean, orbit_segment,
-    span_fallback,
+    AnalysisError, Channel, ChannelKind, Check, Series, SpanFallback, ensure_non_negative,
+    orbit_mean, orbit_segment, span_fallback,
 };
 use sat_units::typed::{Energy, Fraction, Power, Qty, Time};
 
@@ -50,7 +50,10 @@ pub(super) fn case_loads(
             mode_loads(input, sunlit_mode, checks)?.0,
             mode_loads(input, eclipse_mode, checks)?.1,
         )),
-        EnergyBalanceLoad::Constant { power } => Ok((*power, *power)),
+        EnergyBalanceLoad::Constant { power } => {
+            ensure_non_negative("Constant load power", power.value())?;
+            Ok((*power, *power))
+        }
     }
 }
 
@@ -135,7 +138,7 @@ pub(super) fn balance(
     let capacity = ctx.battery.capacity.value();
     let soc: Vec<f64> = trace.energy.iter().map(|e| e / capacity).collect();
     let orbits = orbit_summaries(ctx, &load, &trace, &soc);
-    let min_soc = soc.iter().copied().fold(f64::INFINITY, f64::min).min(1.0);
+    let min_soc = (trace.minimum_from(0) / capacity).min(1.0);
     let (margin, margin_over_span) = margins(ctx, &orbits, &trace);
     let peak = |v: &[f64]| v.iter().copied().fold(0.0, f64::max);
     let peak_discharge = peak(&trace.discharge);
@@ -233,7 +236,13 @@ fn orbit_summaries(
                 generation: to_energy(&ctx.generation),
                 load: to_energy(load),
                 margin: Qty::from_raw(margin),
-                min_soc: Fraction::new(soc[seg].iter().copied().fold(f64::INFINITY, f64::min)),
+                min_soc: Fraction::new(
+                    trace.step_minima[start..end]
+                        .iter()
+                        .fold(soc[start], |minimum, &energy| {
+                            minimum.min(energy / ctx.battery.capacity.value())
+                        }),
+                ),
                 end_soc: Fraction::new(soc[end]),
             }
         })

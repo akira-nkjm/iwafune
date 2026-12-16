@@ -205,8 +205,8 @@ pub(super) fn unloading(n: UnloadingNote) -> AnalysisLabel {
             "No phase duration or mission duration, so unloading delta-V is not included",
         ),
         UnloadingNote::NotUnloadable => label(
-            "RCS で捨てられない向きがあるので、アンロードの ΔV は含めない",
-            "The RCS cannot unload every direction, so unloading delta-V is not included",
+            "RCS アンロードを見積もれないので、アンロードの ΔV は含めない",
+            "No RCS unloading delta-V estimate is available",
         ),
     }
 }

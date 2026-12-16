@@ -327,3 +327,19 @@ fn a_named_tank_without_unloading_inputs_is_warned() {
             .any(|c| c.key == "unloading_tank" && c.verdict == Verdict::Warning)
     );
 }
+
+#[test]
+fn unloading_reports_daily_propellant_exceeding_spacecraft_mass() {
+    let mut event = leg("CRUISE", Some(1.0), Some(six_axis_rcs()));
+    let rcs = event.rw_unloading.rcs.as_mut().unwrap();
+    rcs.mass = Qty::from_raw(0.0005);
+    assert!(diagonal_propellant(0.0864) > rcs.mass.value());
+    let out = unloading::contribution(&UnloadingInput { legs: vec![event] }).unwrap();
+    assert!(out.unloading.is_none());
+    assert_eq!(out.checks[0].verdict, Verdict::Warning);
+    assert!(
+        out.checks[0].message.contains("spacecraft mass"),
+        "{:?}",
+        out.checks
+    );
+}

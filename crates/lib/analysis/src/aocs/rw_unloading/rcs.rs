@@ -37,7 +37,7 @@ pub struct RwUnloadingRcs {
     pub momentum_per_day: Qty<AngularMomentum>,
     /// 最も推薬の要る向きで 1 日分を捨てるときの結果（捨てられない向きがあればその向き。時間・推薬は `None`）
     pub per_day: UnloadTimeRcsResult,
-    /// 1 日の推薬の ΔV 換算（その向きに捨てられるスラスタが無ければ `None`）
+    /// 1 日の推薬の ΔV 換算（捨てられない向きがあるか、1 日分の推薬が機体質量以上なら `None`）
     pub delta_v_per_day: Option<Qty<Velocity>>,
     /// 仮定（文は service が語彙で引く）
     pub assumption: UnloadAssumption,

@@ -292,7 +292,7 @@ D_\mathrm{sphere}=2\,D_\mathrm{half} \tag{5}
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 区間の期間、線量率曲線 | $T_\ell$、$q_\ell(d)$ | s、Gy/s | フェーズの `duration`（なければ `mission_duration` の要求）、その区間の `[orbit]` の `dose_rate_by_shielding` | 使える区間が 1 つ以上で必須。計算した捕捉粒子の環境 |
-| 部品の遮蔽、許容 | $d$、$D_\mathrm{tol}$ | m、Gy | 部品の属性 `shielding`（なければ `analysis.common.radiation.default_shielding`）、`tid_tolerance` | 遮蔽がなければ部品を評価しない。許容は任意 |
+| 部品の遮蔽、許容 | $d$、$D_\mathrm{tol}$ | m、Gy | 部品の属性 `shielding`（なければ `analysis.common.radiation.default_shielding`）、`tid_tolerance` | 部品の評価には遮蔽が必要。許容線量は任意で、指定する場合は有限かつ非負 |
 | 放射線の設計余裕（RDM） | $f$ | 1 | `analysis.common.radiation.design_margin` | 2.0（出力に記録） |
 
 ### 式
