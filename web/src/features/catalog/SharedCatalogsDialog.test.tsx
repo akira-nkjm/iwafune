@@ -29,11 +29,11 @@ function render(catalogs: CatalogSourceView[]): string {
 const commit = "0123456789abcdef0123456789abcdef01234567";
 
 describe("共有カタログのダイアログ", () => {
-  it("共有カタログが無ければ、足すボタンと説明だけを出す（取得のボタンは出さない）", () => {
+  it("共有カタログが無ければ、足すボタンと説明を出す（外したあとの記録を整える取得のボタンも残す）", () => {
     const html = render([{ name: "local", editable: true, shared: null }]);
     expect(html).toContain("共有カタログを足す");
     expect(html).toContain("共有カタログはありません");
-    expect(html).not.toContain("取得</button>");
+    expect(html).toContain("取得</button>");
   });
 
   it("commit と状態（API の判定）を出し、取得が要るものには次にすることを添える", () => {

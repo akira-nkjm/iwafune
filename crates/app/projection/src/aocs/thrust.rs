@@ -8,6 +8,7 @@ use fune_model::builtin::{Role, STATE_THRUSTER_FIRING};
 use sat_analysis::aocs::disturbance::{FiringThruster, ThrustDisturbance};
 use sat_analysis::aocs::rw_unloading::RwUnloadingRcsInput;
 use sat_analysis::aocs::thrusters::Thruster;
+use sat_analysis::modes::{Population, counted_states};
 use sat_analysis::structure::mass_properties::MassPropertiesSummary;
 use sat_units::typed::{Force, Fraction, Time};
 
@@ -31,6 +32,24 @@ pub(super) fn thrusters(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<Thruste
         .collect()
 }
 
+/// 員数分（`usable_units`）の同一スラスタをまとめた 1 本（推力が台数倍。トルク・力・推薬流量は台数に比例し、比推力は同じ）。
+pub(super) fn combined(
+    ctx: &Context<'_>,
+    mode: Option<&str>,
+    thrusters: &[Thruster],
+) -> Vec<Thruster> {
+    thrusters
+        .iter()
+        .map(|t| match ctx.resolved.parts.get(t.id.as_str()) {
+            Some(p) => Thruster {
+                thrust: super::times(t.thrust, super::usable_units(ctx, p, mode)),
+                ..t.clone()
+            },
+            None => t.clone(),
+        })
+        .collect()
+}
+
 /// RW のアンロードを RCS で行うときの入力（スラスタが無ければ `None`）。
 pub(super) fn rcs(
     thrusters: &[Thruster],
@@ -44,7 +63,7 @@ pub(super) fn rcs(
 }
 
 /// モード `mode` で噴射するスラスタの推力誤差（噴射するものが無ければ `None`）。
-/// 噴射の割合は、モードの割り当てで [`STATE_THRUSTER_FIRING`] にいる時間の割合（`duty` 込み）。蝕の上書きは見ない。
+/// 噴射の割合は、モードの割り当てで [`STATE_THRUSTER_FIRING`] にいる台数と時間の割合（`duty`・`active`・予備機を `counted_states` で数える）。蝕の上書きは見ない。
 pub(super) fn disturbance(
     ctx: &Context<'_>,
     mode: Option<&str>,
@@ -58,12 +77,15 @@ pub(super) fn disturbance(
         .iter()
         .filter_map(|t| {
             let a = def.assignment(&t.id)?;
-            let share = match a.fractions() {
-                Ok(f) => f
-                    .iter()
-                    .filter(|(s, _)| s == STATE_THRUSTER_FIRING)
-                    .map(|(_, f)| f)
-                    .sum::<f64>(),
+            let part = ctx.resolved.parts.get(t.id.as_str())?;
+            let population = Population {
+                count: part.count_or_one(),
+                redundancy: parts::redundancy(part),
+                states: &part.states,
+            };
+            // 噴射の状態にいる台数と時間割合（稼働台の duty と予備機を `counted_states` で分ける）
+            let terms = match counted_states(a, population) {
+                Ok(terms) => terms,
                 Err(e) => {
                     m.push(
                         Target::mode(def.id.as_str(), Some(&t.id)),
@@ -72,9 +94,15 @@ pub(super) fn disturbance(
                     return None;
                 }
             };
-            (share > 0.0).then(|| FiringThruster {
-                thruster: t.clone(),
-                firing_fraction: Fraction::new(share),
+            let firing_terms = terms.iter().filter(|(s, _, _)| s == STATE_THRUSTER_FIRING);
+            let units: u32 = firing_terms.clone().map(|(_, _, n)| n).sum();
+            let on_units: f64 = firing_terms.map(|(_, f, n)| f * f64::from(*n)).sum();
+            (units > 0 && on_units > 0.0).then(|| FiringThruster {
+                thruster: Thruster {
+                    thrust: super::times(t.thrust, units),
+                    ..t.clone()
+                },
+                firing_fraction: Fraction::new(on_units / f64::from(units)),
             })
         })
         .collect();

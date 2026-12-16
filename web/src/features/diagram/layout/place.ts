@@ -165,6 +165,11 @@ export function compactShape(n: number, cols: number): boolean {
   return rows <= cols + 1 && cols <= 2 * rows + 1;
 }
 
+/** 升目の番号 → その升目にあるルート（`slot` の逆引き） */
+export function slotIndex(slot: ReadonlyMap<string, number>): Map<number, string> {
+  return new Map([...slot].map(([id, s]) => [s, id]));
+}
+
 /** 局所探索。見積もりが下がる変更だけを残し、下がらなくなったら終わる。最後の見積もりを返す */
 function improve(arr: Arrangement, tree: Tree, cost: () => number): number {
   let current = cost();
@@ -182,9 +187,11 @@ function improve(arr: Arrangement, tree: Tree, cost: () => number): number {
     let changed = false;
     // 升目の入れ替え（空いた升目への移動も含む）
     const n = arr.rows * arr.cols;
+    // 升目 → ルート（採用した入れ替えのあとだけ作り直す。毎回全部を走査しない）
+    let index = slotIndex(arr.slot);
     for (let i = 0; i < n; i++)
       for (let j = i + 1; j < n; j++) {
-        const at = (s: number) => [...arr.slot].find(([, v]) => v === s)?.[0];
+        const at = (s: number) => index.get(s);
         const a = at(i);
         const b = at(j);
         if (!a && !b) continue;
@@ -196,7 +203,10 @@ function improve(arr: Arrangement, tree: Tree, cost: () => number): number {
           if (a) arr.slot.set(a, i);
           if (b) arr.slot.set(b, j);
         };
-        changed = attempt(swap, back) || changed;
+        if (attempt(swap, back)) {
+          changed = true;
+          index = slotIndex(arr.slot);
+        }
       }
     // 枠の中の並びの入れ替えと、列の数
     for (const [id, kids] of arr.packing.order) {

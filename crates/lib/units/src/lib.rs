@@ -16,7 +16,7 @@
 //! | `unit` | 単位 `Unit` と名前付きの単位の表（SI との換算） |
 //! | `parse` | 単位式と次元名の文字列解析 |
 //! | `format` | 量の表示文字列（表示単位と SI 接頭辞の選択。量の整形はここだけ） |
-//! | `logarithmic` | 対数単位（dB など）の線形値での補助 |
+//! | `logarithmic` | 対数単位（dB など）と線形値の換算および利得の適用 |
 //! | `rational` | 次元の指数に使う有理数 `Rational` |
 //! | `last_dimension` | 直前に JSON へ書き出した `Qty` の次元名の記録（JSON の次元記録。`serde` と `alloc` のとき） |
 #![cfg_attr(not(feature = "ts"), no_std)]

@@ -55,6 +55,8 @@ function Button({
   return (
     <Comp
       data-slot="button"
+      // 既定は button。フォームの中で Enter による暗黙の送信に巻き込まれない（送信ボタンは type="submit" を明示する）。asChild では子に任せる
+      {...(asChild ? {} : { type: "button" as const })}
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}

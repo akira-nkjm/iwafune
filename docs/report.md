@@ -18,7 +18,7 @@ typst compile exports/report/example.typ            # a complete example that in
 | `--out <dir>` | Output directory. Default: `exports/report` under the project root. Stale `figs/*.svg` from a previous export are removed. |
 | `--case <ID>` | Analysis case (`cases/<ID>.toml`) for the case-dependent items; repeat for several. Default: the analyses' default case (`analysis/common.toml` `default_case`), once. |
 | `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `joints`; repeat for several. Default: all (`joints` only when the design has a part with a `[joint]`). |
-| `--lang ja\|en` | Language of headings, captions and notes (default `en`). Names that come from your design (parts, modes, cases) are as you wrote them. |
+| `--lang ja\|en` | Language of headings, captions and notes (default `en`). Names that come from your design (parts, modes, cases) are as you wrote them. The section headings in `example.typ` use the same language. |
 
 The same operation is `POST /api/v1/report/export` with `{ items?, cases?, lang? }`. The server returns the files' contents (`files[].path` and `files[].content`, `revision`, `unavailable`) and writes nothing;
 the CLI writes what the same service function returns. So the two produce the same bytes, and the export needs no exception to "design files are written only through Ops" (it writes derived files, not design files).
@@ -111,7 +111,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 - **Margins**: each table says whether the growth margin is included and how the margin is measured (notes under the table, and the labels of the rows).
 - **Case in the caption** for the items that depend on the case, and **the model revision in a note under every table and figure** and in `data.json`.
 - Values are the analyses' and the budget's results; nothing is recomputed in the export. Verdicts are the analyses' verdicts.
-- Figures are plain SVG: white background, thin axes, monochrome-safe line styles (colours first, then dash patterns, in `fune_report::palette`), text as real `<text>`, fixed 2-decimal coordinates.
+- Figures are plain SVG: white background, thin axes, monochrome-safe line styles (colours first, then dash patterns, in `fune_report::palette`), text as real `<text>`, fixed 2-decimal coordinates. Ticks stay within the axis, and long legend labels wrap within the figure. Dashed limit lines are drawn for finite bounds.
   The width is 640 units (about 160 mm at report width).
 
 ## Where it lives

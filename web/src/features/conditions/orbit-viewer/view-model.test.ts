@@ -17,12 +17,14 @@ import {
   missionTime,
   orbitLayers,
   phaseTone,
+  reconcilePhases,
   scale3,
   sceneExtent,
   sliceByTime,
   subSatellitePoint,
   sunDirection,
   togglePhase,
+  unframedIndices,
   unit,
   unviewableReason,
   vecAt,
@@ -225,5 +227,38 @@ describe("図の大きさ", () => {
     expect(sceneExtent(view, [0], 3_500_000)).toBeCloseTo(2, 12);
     expect(sceneExtent(view, [], 3_500_000)).toBeCloseTo(1, 12);
     expect(scale3([[2, 4, 6]], 0.5)).toEqual([[1, 2, 3]]);
+  });
+});
+
+describe("再取得での描く区間の照らし合わせ", () => {
+  const ph = (id: string) => ({ ...earthPhase, id });
+  it("添字がずれても区間の ID で追う。なくなった区間は外し、新しい区間は描く", () => {
+    const prev = [ph("A"), ph("B"), ph("C")];
+    const next = [ph("B"), ph("C"), ph("D")];
+    // A と C を描き、C の時刻を動かしていた。A はなくなり、D が増えた
+    expect(reconcilePhases(prev, next, [0, 2], 2, [0, 1, 2])).toEqual({
+      enabled: [1, 2],
+      selected: 1,
+    });
+  });
+  it("描けなくなった区間は外し、区間が減って添字が範囲外にならない", () => {
+    const prev = [ph("A"), ph("B"), ph("C")];
+    const next = [ph("A")];
+    expect(reconcilePhases(prev, next, [0, 1, 2], 2, [0])).toEqual({
+      enabled: [0],
+      selected: null,
+    });
+  });
+});
+
+describe("フレームに所属しない区間", () => {
+  it("どのフレームにも入らない区間（失敗したもの）の添字を返す", () => {
+    const frames = [{ ...view.frames[0]!, phases: [0] }];
+    const v = {
+      ...view,
+      phases: [view.phases[0]!, { ...earthPhase, id: "X", path: null }],
+      frames,
+    };
+    expect(unframedIndices(v, frames)).toEqual([1]);
   });
 });

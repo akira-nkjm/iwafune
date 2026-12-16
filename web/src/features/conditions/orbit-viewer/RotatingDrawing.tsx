@@ -38,6 +38,10 @@ export function RotatingDrawing({
   t: number;
   dim: PlaneDim;
 }) {
+  const msg = useT().conditions.viewer;
+  // 描く区間のどれもこの座標系に軌道が無いときは、空の図でなく理由を出す（時刻の操作だけが残らないように）
+  if (shownPaths(view, frame, enabled).length === 0)
+    return <p className="text-ink-3 text-xs">{msg.rotating.noPaths}</p>;
   return dim === "plane" ? (
     <Plane view={view} frame={frame} enabled={enabled} current={current} t={t} />
   ) : (

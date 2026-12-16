@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useCommandOps } from "@/api/ops";
-import type { DesignView } from "@/api/types";
+import type { AttributeDefView, DesignView } from "@/api/types";
 import {
   type NewAttribute,
   NewAttributeFields,
@@ -19,6 +19,12 @@ import { OpDialog } from "@/ops/OpDialog";
 import { useDimensionLabel } from "@/quantity/use-dimension-label";
 import { Button } from "@/ui/button";
 import { RenameDefinition } from "./RenameDefinition";
+
+/** 許可単位の欄: 単位を持たない属性（次元なし。text・enum）は「—」、次元があって許可単位が空なら全単位 */
+export function unitsText(attr: Pick<AttributeDefView, "dimension" | "units">, allUnits: string) {
+  if (!attr.dimension) return "—";
+  return attr.units.join(", ") || allUnits;
+}
 
 const EMPTY: NewAttribute = { id: "", label: "", dimension: "", units: [], byState: false };
 
@@ -74,7 +80,7 @@ export function AttributesTab({ design }: { design: DesignView }) {
             </Td>
             <Td>{a.dimension ? dimensionLabel(a.dimension) : "—"}</Td>
             <Td mono className="text-ink-3">
-              {a.units.join(", ") || ta.allUnits}
+              {unitsText(a, ta.allUnits)}
             </Td>
             <Td mono>{a.display_unit ?? "—"}</Td>
             <Td>{a.by_state ? "✓" : ""}</Td>

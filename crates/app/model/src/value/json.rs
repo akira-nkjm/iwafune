@@ -46,7 +46,28 @@ pub fn curve_from_json(v: &Json) -> Option<Curve> {
     if !(only && map.contains_key("at") && map.contains_key("values")) {
         return None;
     }
-    serde_json::from_value(v.clone()).ok()
+    // JSON は NaN・無限大を `null` にするので、数の列の `null` は NaN として読む（曲線の検査まで届かせる）
+    let numbers = |key: &str| -> Option<Vec<f64>> {
+        map.get(key)?
+            .as_array()?
+            .iter()
+            .map(|n| match n {
+                Json::Null => Some(f64::NAN),
+                n => n.as_f64(),
+            })
+            .collect()
+    };
+    let text = |key: &str| match map.get(key) {
+        None => Some(String::new()),
+        Some(Json::String(s)) => Some(s.clone()),
+        _ => None,
+    };
+    Some(Curve {
+        at: numbers("at")?,
+        at_unit: text("at_unit")?,
+        values: numbers("values")?,
+        unit: text("unit")?,
+    })
 }
 
 /// 量の形か（`quantity_from_json` が読めるか）。

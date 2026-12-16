@@ -7,7 +7,7 @@
 //! - デューティ `d` は「噴いた時間 ≤ d × 噴いてよかった時間」になるように刻みごとに噴くかを決める。
 //! - 目標は平均の長半径（[`super::mean_semi_major_axis_m`]。重力が点質量でなければ J2 の短周期項を引く）と傾斜角（接触）。
 //!   ΔV の大きい方（長半径の変化 `|v₀ − v₁|` と面の変化 `v₀ π |Δi| / 2`）が目標を越えた刻みの中を線形に按分し、
-//!   その長さで積分し直して終える。上限の時間までに届かなければ `reached = false`。
+//!   その長さで積分し直して終える。赤道面が目標なら、面法線の 1 刻みの変化を到達の分解能とする。上限までに届かなければ `reached = false`。
 
 use super::mean::mean_semi_major_axis_m;
 use super::numerical::NUMERICAL_INTEGRATOR;
@@ -24,6 +24,9 @@ use crate::rocket::mass_flow_kg_s;
 use crate::shadow::{ShadowModel, central_shadow_factor};
 use crate::time::Epoch;
 use core::f64::consts::{FRAC_PI_2, TAU};
+use goal::Goal;
+
+mod goal;
 
 /// 噴射の仕方。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -117,13 +120,6 @@ struct Powered<'a> {
     yaw0: f64,
     inertial_dir: Vec3,
     with_j2: bool,
-}
-
-/// どの量で目標に着いたかを見るか。
-#[derive(Clone, Copy)]
-enum Goal {
-    SemiMajorAxis(f64),
-    Inclination(f64),
 }
 
 impl Powered<'_> {
@@ -229,7 +225,7 @@ pub fn propagate_powered(
     let i0 = osculating_elements(&x0, mu)?.i_rad;
     let (v0, v1) = ((mu / a0).sqrt(), (mu / target.semi_major_axis_m).sqrt());
     let di = target.inclination_rad - i0;
-    let yaw0 = edelbaum_initial_yaw_rad(v0, v1, di);
+    let yaw0 = edelbaum_initial_yaw_rad(v0, v1, di)?;
     let along = x0.v_eci.normalized().unwrap_or(Vec3::X);
     let p = Powered {
         central,
@@ -335,15 +331,16 @@ fn run(
         let ctl = s.control(p, di_sign);
         let next = p.step(ctl, s.t, &s.y, dt)?;
         let next_value = p.value(goal, &next)?;
-        reached = if rising {
-            next_value >= goal_value
-        } else {
-            next_value <= goal_value
-        };
-        if reached {
-            let w = ((goal_value - value) / (next_value - value)).clamp(0.0, 1.0);
-            let y = p.step(ctl, s.t, &s.y, w * dt)?;
+        if let Some(w) =
+            goal.arrival_fraction(unpack(&s.y), unpack(&next), value, next_value, rising)
+        {
+            let y = if w == 1.0 {
+                next
+            } else {
+                p.step(ctl, s.t, &s.y, w * dt)?
+            };
             s.advance(y, w * dt, ctl.fire)?;
+            reached = true;
         } else {
             value = next_value;
             s.advance(next, dt, ctl.fire)?;

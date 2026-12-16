@@ -1,10 +1,13 @@
 import { useCallback, useState } from "react";
-import type { CatalogItemView, DefsView } from "@/api/types";
+import type { AttrInput, CatalogItemView, DefsView } from "@/api/types";
 import { useT } from "@/i18n";
+import { choiceLabel } from "@/kit/forms/choice-label";
 import { NativeSelect } from "@/kit/forms/NativeSelect";
+import { TextInput } from "@/kit/forms/TextInput";
 import { attrDef, defWithId } from "@/lib/design";
 import { QuantityInput } from "@/quantity/QuantityInput";
 import { Button } from "@/ui/button";
+import { addableAttributes, addTarget } from "./add-value";
 
 /** カタログ品に値を足す行（属性・状態・値）。確定は呼び手が打った文字列のまま service に渡す */
 export function CatalogAddValue({
@@ -28,6 +31,7 @@ export function CatalogAddValue({
     [],
   );
   const def = attrDef(defs, attr);
+  const target = addTarget(def, states, state, text);
   return (
     <div className="grid grid-cols-[1fr_90px_1fr_auto] items-start gap-2">
       <NativeSelect
@@ -36,33 +40,85 @@ export function CatalogAddValue({
         value={attr}
         placeholder={t.catalog.attr}
         onChange={(e) => setAttr(e.target.value)}
-        options={defs.attributes
-          .filter((a) => a.value_type === "scalar")
-          .map((a) => ({ value: a.id, label: defWithId(a) }))}
+        options={addableAttributes(defs.attributes).map((a) => ({
+          value: a.id,
+          label: defWithId(a),
+        }))}
       />
       <NativeSelect
         size="sm"
         aria-label={t.catalog.state}
         value={def?.by_state ? state : ""}
-        disabled={!def?.by_state}
+        disabled={!def?.by_state || states.length === 0}
         onChange={(e) => setState(e.target.value)}
         placeholder="—"
         options={states.map((s) => ({ value: s, label: s }))}
       />
-      <QuantityInput
+      <ValueField
         key={attr}
-        initial=""
+        input={def?.input ?? null}
         dimension={def?.dimension ?? null}
         label={t.catalog.value}
         onChangeValid={onValid}
       />
       <Button
         size="sm"
-        disabled={!attr || !text || (def?.by_state && !state)}
-        onClick={() => text && onCommit(attr, def?.by_state ? state : null, text)}
+        disabled={!attr || !target}
+        onClick={() => target && onCommit(attr, target.state, target.text)}
       >
         {t.catalog.addValue}
       </Button>
     </div>
+  );
+}
+
+/** 値の欄: 量は数と単位、選ぶ・部品を選ぶは候補から、打つはそのまま（読むのは service） */
+function ValueField({
+  input,
+  dimension,
+  label,
+  onChangeValid,
+}: {
+  input: AttrInput | null;
+  dimension: string | null;
+  label: string;
+  onChangeValid: (text: string, ok: boolean) => void;
+}) {
+  if (input?.kind === "choice" || input?.kind === "reference")
+    return (
+      <NativeSelect
+        size="sm"
+        aria-label={label}
+        value=""
+        placeholder={label}
+        onChange={(e) => onChangeValid(e.target.value, e.target.value !== "")}
+        options={input.choices.map((c) => ({ value: c.value, label: choiceLabel(c) }))}
+      />
+    );
+  if (input?.kind === "text") return <TextValue label={label} onChangeValid={onChangeValid} />;
+  return (
+    <QuantityInput initial="" dimension={dimension} label={label} onChangeValid={onChangeValid} />
+  );
+}
+
+/** 打つ値の欄（空でなければ有効） */
+function TextValue({
+  label,
+  onChangeValid,
+}: {
+  label: string;
+  onChangeValid: (text: string, ok: boolean) => void;
+}) {
+  const [typed, setTyped] = useState("");
+  return (
+    <TextInput
+      mono
+      aria-label={label}
+      value={typed}
+      onChange={(e) => {
+        setTyped(e.target.value);
+        onChangeValid(e.target.value, e.target.value.trim() !== "");
+      }}
+    />
   );
 }

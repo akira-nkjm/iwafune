@@ -8,7 +8,7 @@ import { TextInput } from "@/kit/forms/TextInput";
 import { defWithId, withNote } from "@/lib/design";
 import { OpDialog } from "@/ops/OpDialog";
 import { useOpCheck } from "@/ops/use-op-check";
-import { catalogItemId, writableCatalogs } from "./catalog";
+import { catalogItemId, chosenScope, writableCatalogs } from "./catalog";
 
 /**
  * カタログ品を作る（create_catalog_item）。置き先は書き込めるカタログ（API の `ProjectInfo.catalogs`）から選ぶ。
@@ -29,7 +29,8 @@ export function CreateCatalogDialog({
   const t = useT();
   const maturities = useEnumOptions("maturity");
   const writable = writableCatalogs(design.project);
-  const [scope, setScope] = useState(writable[0] ?? "");
+  const [pickedScope, setScope] = useState("");
+  const scope = chosenScope(writable, pickedScope);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("");
   const [label, setLabel] = useState("");
@@ -85,6 +86,8 @@ export function CreateCatalogDialog({
             <TextInput
               id="cat-name"
               mono
+              required
+              aria-required="true"
               value={name}
               invalid={failed}
               onChange={(e) => setName(e.target.value)}
@@ -108,6 +111,8 @@ export function CreateCatalogDialog({
         <Field label={t.catalog.kind} htmlFor="cat-kind">
           <NativeSelect
             id="cat-kind"
+            required
+            aria-required="true"
             value={kind}
             placeholder="—"
             onChange={(e) => setKind(e.target.value)}

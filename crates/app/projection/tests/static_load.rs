@@ -124,3 +124,13 @@ fn legacy_numbers_and_unrated_launch_interface() {
     assert_eq!(note.verdict, Verdict::Warning);
     assert!(note.message.contains("No allowable values are given"));
 }
+
+/// 質量の属性を持たない部品が取付の途中にあっても、その先の質量は打ち上げ機の接点まで届く。
+#[test]
+fn a_massless_part_in_the_mounting_chain_passes_the_mass_through() {
+    let mut d = design("", false, "");
+    d.parts.get_mut("BRACKET").unwrap().attr.remove("mass");
+    let out = run(&d);
+    let lv = out.mounts.iter().find(|m| m.mount == "LV").unwrap();
+    assert_eq!(lv.carried_mass.value(), 4.0 - 1.0);
+}

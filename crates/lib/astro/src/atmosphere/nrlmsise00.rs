@@ -121,7 +121,6 @@ impl Nrlmsise00Input {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Nrlmsise00Output {
     /// 全質量密度 `[kg/m³]`。**異常酸素を含まない**（原典 `gtd7` の定義）。
-    /// 力モデル（[`crate::force::earth_drag_eci`]）が使うのはこれ。
     pub total_mass_density_kg_m3: f64,
     /// He 数密度 `[m⁻³]`。
     pub he_m3: f64,
@@ -210,6 +209,13 @@ struct State {
     /// 原典 `tselec` が作る変動スイッチ。
     sw: [f64; 24],
     swc: [f64; 24],
+}
+
+impl Nrlmsise00Output {
+    /// 抗力用の有効質量密度 [kg/m³]。原典 `gtd7d` と同じ酸素原子 1 個の質量を使う。
+    pub fn drag_mass_density_kg_m3(&self) -> f64 {
+        self.total_mass_density_kg_m3 + (16.0 * 1.66e-27) * self.anomalous_o_m3
+    }
 }
 
 /// NRLMSISE-00 を 1 点評価する。

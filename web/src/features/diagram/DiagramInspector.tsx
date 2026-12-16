@@ -80,7 +80,7 @@ export function DiagramInspector({
           ))}
         </div>
       )}
-      {net ? <NetInspector net={net} /> : <Empty>{t.noNet}</Empty>}
+      {net ? <NetInspector key={net.id} net={net} /> : <Empty>{t.noNet}</Empty>}
     </div>
   );
 }

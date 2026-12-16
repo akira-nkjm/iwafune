@@ -236,7 +236,7 @@ m_\mathrm{occ}=\frac{d_\mathrm{seg}-R_\mathrm{b}}{d_\mathrm{b}}
 | 要求リンク余裕 | $M_\mathrm{req}$ | dB | 下りの帯域を持つ局の `margin` 基準のうち最も厳しいもの | 3 |
 | 探索窓 | $T,\Delta t$ | s | 可視と同じ | 可視と同じ |
 | 月周回の成立判定の距離を評価する期間 | — | s | 回線設計と同じミッション期間、または 1 回限りの軌道の期間 | 回線設計と同じ |
-| 1 日の生成量 | $G$ | bit/day | `cdh.data_budget` の `total_per_day` | 計算できること |
+| 1 日の生成量 | $G$ | bit/day | `cdh.data_budget` の `total_per_day`。その警告（レートの無い状態を 0 として除外したなど）は捨てず、判定に出します | 計算できること |
 | パスの使用可能な割合、初期の未送信量 | $u,B_0$ | 1, bit | `analysis.comm.usable_pass_fraction`、`analysis.comm.initial_backlog` | 1、0 |
 | ストレージ容量 | $C$ | bit | `verify.budget = "data"` を持つ最も厳しい `at_most` 要求 | 任意 |
 

@@ -1,0 +1,22 @@
+import type { AttributeDefView } from "@/api/types";
+
+/** カタログ品に足せる属性: 欄で直せるもの（量・選ぶ・部品を選ぶ・打つ）。ベクトルや表など欄で直せないものは除く */
+export function addableAttributes(attrs: readonly AttributeDefView[]): AttributeDefView[] {
+  return attrs.filter((a) => a.input.kind !== "read_only");
+}
+
+/**
+ * 「値を追加」で渡す状態と文字列（足せなければ null）。状態ごとの属性は、品に状態があればその状態の値、
+ * 状態を持たない品なら状態なし（共通の値）として足す。
+ */
+export function addTarget(
+  def: Pick<AttributeDefView, "by_state"> | undefined,
+  states: readonly string[],
+  state: string,
+  text: string | null,
+): { state: string | null; text: string } | null {
+  if (!def || !text) return null;
+  if (!def.by_state) return { state: null, text };
+  if (states.length === 0) return { state: null, text };
+  return state ? { state, text } : null;
+}
