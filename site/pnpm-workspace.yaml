@@ -5,3 +5,5 @@ allowBuilds:
 # 数式の描画は 1 つの版にそろえる（rehype-katex が古い系列を引くため）
 overrides:
   katex: 0.19.1
+  # css-what 7 に脆弱性がある。css-select 6 が引く（svgo 経由）ため 8.1.0 に固定する
+  css-what: 8.1.0
