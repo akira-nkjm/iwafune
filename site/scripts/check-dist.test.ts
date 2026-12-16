@@ -67,6 +67,24 @@ describe("checkDist", () => {
     expect(problems.join("\n")).toContain("https://example.test/b.png");
   });
 
+  it("改行を含む style 属性と、引用符の中に > がある属性の後の style 属性も検査する", () => {
+    fs.writeFileSync(
+      path.join(dist, "index.html"),
+      '<div style="background:\n url(https://example.test/a.png)"></div>' +
+        '<div data-label=">" style="background:url(https://example.test/b.png)"></div>' +
+        '<div style="background:url(https://example.test/c.png)"></div>',
+    );
+    const text = checkDist(dist).problems.join("\n");
+    for (const name of ["a", "b", "c"]) expect(text).toContain(`https://example.test/${name}.png`);
+  });
+
+  it("CSS の URL の復号に失敗しても、問題として記録して検査を続ける", () => {
+    fs.writeFileSync(path.join(dist, "font%.woff2"), "");
+    const problems = checkCss(`${BASE}/bad%ZZ.woff2`);
+    expect(problems.join("\n")).toContain("bad%ZZ.woff2");
+    expect(checkCss(`${BASE}/font%25.woff2`)).toEqual([]);
+  });
+
   function checkCss(url: string): string[] {
     fs.writeFileSync(path.join(dist, "assets", "theme.css"), `a{background:url(${url})}`);
     return checkDist(dist).problems;

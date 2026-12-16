@@ -28,6 +28,8 @@ const remarkDocsImages: Plugin<[DocsLinksOptions?], Root> = (options = {}) => {
     const definitions = new Map<string, { url: string; title: string | null | undefined }>();
     visit(tree, "definition", (node) => {
       const original = (node.data as { docsOriginalUrl?: string } | undefined)?.docsOriginalUrl;
+      // 同じ識別子の定義が複数あるときは、先のものを使う（CommonMark）。
+      if (definitions.has(node.identifier)) return;
       definitions.set(node.identifier, { url: original ?? node.url, title: node.title });
     });
     visit(tree, "imageReference", (node, index, parent) => {

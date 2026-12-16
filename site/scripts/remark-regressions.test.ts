@@ -41,3 +41,15 @@ it("同じ Markdown 定義を参照する画像とリンクをそれぞれ書き
     expect(node.url).toMatch(/\/blob\/main\/docs\/assets\/f\.svg$/);
   });
 });
+
+it("同じ識別子の定義が複数あるときは、先の定義の画像を使う", () => {
+  const tree = processMarkdown(
+    "/repo/docs",
+    '![Diagram][fig]\n\n[fig]: ../assets/a.svg "A"\n[fig]: ../assets/b.svg "B"',
+  );
+  const images: unknown[] = [];
+  visit(tree, "image", (node) => {
+    images.push(node);
+  });
+  expect(images).toMatchObject([{ url: "/iwafune/docs-files/assets/a.svg", title: "A" }]);
+});

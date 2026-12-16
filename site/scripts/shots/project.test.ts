@@ -43,6 +43,10 @@ it("GUI の起動確認の HTTP 要求に期限を渡す", async () => {
     async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }),
   );
   vi.stubGlobal("fetch", fetch);
+  const signal = new AbortController().signal;
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(signal);
   await startGui("fune", ".");
-  expect(fetch.mock.calls[0]?.[1].signal).toBeInstanceOf(AbortSignal);
+  expect(timeout).toHaveBeenCalledWith(2000);
+  expect(fetch.mock.calls[0]?.[1].signal).toBe(signal);
+  timeout.mockRestore();
 });

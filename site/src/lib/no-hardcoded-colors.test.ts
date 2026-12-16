@@ -13,7 +13,7 @@ const EXT = /\.(css|astro|ts|svg)$/;
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\bcolor-mix\(/;
 
 // 見出しへのリンクの該当箇所だけを除く（同じ行にある色まで見逃さない）。
-const LINK_TARGET = /href=(["'])#[^"']*\1|"#[a-z-]+"|#_top\b/g;
+const LINK_TARGET = /href=(["'])[^"']*#[^"']*\1|"#[a-z-]+"|#_top\b/g;
 
 function files(p: string): string[] {
   const full = path.join(root, p);
@@ -37,5 +37,17 @@ describe("色の正本", () => {
       });
     }
     expect(bad).toEqual([]);
+  });
+});
+
+describe("見出しへのリンクの除外", () => {
+  const colors = (line: string) => COLOR.exec(line.replace(LINK_TARGET, ""));
+
+  it("パス付きの見出しリンクは色として数えない", () => {
+    expect(colors('<a href="/guide/#add">add</a>')).toBeNull();
+  });
+
+  it("同じ行の href 以外の色は検出する", () => {
+    expect(colors('<a href="/guide/#add" style="color:#fff">add</a>')?.[0]).toBe("#fff");
   });
 });

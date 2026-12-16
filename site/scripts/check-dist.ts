@@ -44,14 +44,29 @@ function splitScripts(html: string): { body: string; srcs: string[] } {
   return { body, srcs };
 }
 
+/** 開始タグ（引用符の中の `>` では終わらない）。 */
+const TAG = /<([a-z][a-z0-9-]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
+
+/** 開始タグの属性（名前は小文字）。値は引用符の中なら改行も含む。同じ名前が複数あれば先のもの。 */
+function attributesOf(attrs: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of attrs.matchAll(
+    /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g,
+  )) {
+    const name = (m[1] ?? "").toLowerCase();
+    if (!out.has(name)) out.set(name, m[2] ?? m[3] ?? m[4] ?? "");
+  }
+  return out;
+}
+
 /** HTML から参照を集める。 */
 export function extractRefs(html: string): Ref[] {
   const { body, srcs } = splitScripts(html);
   const refs: Ref[] = srcs.map((url) => ({ kind: "resource", url }));
-  for (const m of body.matchAll(/<([a-z][a-z0-9-]*)\b([^>]*)>/gi)) {
+  for (const m of body.matchAll(TAG)) {
     const tag = (m[1] ?? "").toLowerCase();
-    const attrs = m[2] ?? "";
-    const get = (name: string) => new RegExp(`\\s${name}=(["'])(.*?)\\1`, "i").exec(attrs)?.[2];
+    const attrs = attributesOf(m[2] ?? "");
+    const get = (name: string) => attrs.get(name);
     const href = get("href");
     const src = get("src");
     const srcset = get("srcset");
@@ -82,8 +97,9 @@ export function extractInlineCss(html: string): string[] {
       .replace(/&#0*39;|&apos;/g, "'")
       .replace(/&amp;/g, "&");
   const out = [...body.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((m) => m[1] ?? "");
-  for (const m of body.matchAll(/<[a-z][a-z0-9-]*\b[^>]*?\sstyle=(["'])(.*?)\1/gi)) {
-    out.push(decode(m[2] ?? ""));
+  for (const m of body.matchAll(TAG)) {
+    const style = attributesOf(m[2] ?? "").get("style");
+    if (style !== undefined) out.push(decode(style));
   }
   return out;
 }
@@ -104,7 +120,12 @@ function walk(dir: string): string[] {
 
 /** dist の中でその URL のパスが指すファイル（無ければ null）。 */
 function resolveInDist(dist: string, pathname: string): string | null {
-  const rel = decodeURIComponent(pathname.slice(BASE.length));
+  let rel: string;
+  try {
+    rel = decodeURIComponent(pathname.slice(BASE.length));
+  } catch {
+    return null; // 復号できないパスは、実在しないものとして扱う。
+  }
   const candidates = [rel, path.join(rel, "index.html"), `${rel}.html`];
   for (const c of candidates) {
     const full = path.join(dist, c);

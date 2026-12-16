@@ -19,6 +19,8 @@ const MARKER =
 
 /** GUI の origin の中のルートか（`//host/…` や `/\host/…` は別の origin になり、撮影用のトークンが外へ出る）。 */
 function isSameOriginRoute(route: string): boolean {
+  // `//gui.invalid/` のようなホスト付きは、仮のホストと同じ名前でも実際の GUI の origin とは別なので、先に除く。
+  if (!/^\/(?![/\\])/.test(route)) return false;
   const origin = "http://gui.invalid";
   try {
     return new URL(route, origin).origin === origin;
@@ -42,7 +44,14 @@ export function parseMarker(comment: string): ShotMarker | null {
 function stripCodeFences(markdown: string): string {
   const kept: string[] = [];
   let open: { char: string; length: number } | null = null;
+  // HTML コメントの中（コードブロックの外で `<!--` を開いて、まだ `-->` で閉じていない間）の行は、フェンスとして読まない。
+  let inComment = false;
   for (const line of markdown.split(/\r?\n/)) {
+    if (!open && inComment) {
+      kept.push(line);
+      inComment = !line.includes("-->") || line.lastIndexOf("<!--") > line.lastIndexOf("-->");
+      continue;
+    }
     const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     const run = fence?.[1] ?? "";
     const char = run.charAt(0);
@@ -53,6 +62,7 @@ function stripCodeFences(markdown: string): string {
       open = { char, length: run.length };
     } else {
       kept.push(line);
+      inComment = line.lastIndexOf("<!--") > line.lastIndexOf("-->");
     }
   }
   return kept.join("\n");

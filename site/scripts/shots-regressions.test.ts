@@ -16,6 +16,26 @@ describe("撮影用の文書", () => {
     },
   );
 
+  it("ホスト付きのルート（仮のホストと同じ名前でも）を拒む", () => {
+    expect(parseMarker("screenshot: //gui.invalid/ — Example")).toBeNull();
+    expect(parseMarker("screenshot: /design/components — Example")?.route).toBe(
+      "/design/components",
+    );
+  });
+
+  it("HTML コメントの中のフェンス行でコードブロックを開始しない", () => {
+    const markdown = [
+      "<!--",
+      "```",
+      "-->",
+      "<!-- screenshot: /visible — Outside code -->",
+      "```",
+      "<!-- screenshot: /hidden — Inside code -->",
+      "```",
+    ].join("\n");
+    expect(findMarkers(markdown).map(({ route }) => route)).toEqual(["/visible"]);
+  });
+
   it.each(["`", "~"])("開始フェンスより短い %s の行を閉じフェンスとして扱わない", (char) => {
     const markdown = [
       char.repeat(4),
