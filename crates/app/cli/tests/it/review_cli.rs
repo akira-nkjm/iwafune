@@ -64,18 +64,31 @@ CSV
     }));
 }
 
+/// 自己更新の成果物がある環境（`Platform::current` と同じ条件）。
+const SELF_UPDATE_SUPPORTED: bool = cfg!(any(
+    all(target_os = "linux", target_arch = "x86_64"),
+    target_os = "macos"
+));
+
 #[test]
 fn self_update_check_recommends_the_requested_version() {
     let out = fune()
         .args(["self-update", "--check", "--version", "0.0.1"])
         .output()
         .unwrap();
-    assert!(out.status.success(), "{out:?}");
-    let text = String::from_utf8(out.stdout).unwrap();
-    assert!(
-        text.contains("Run: fune self-update --version 0.0.1"),
-        "{text}"
-    );
+    if SELF_UPDATE_SUPPORTED {
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            text.contains("Run: fune self-update --version 0.0.1"),
+            "{text}"
+        );
+    } else {
+        // リリースのバイナリが無い環境では、ソースからのビルドを案内して失敗する。
+        assert!(!out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stderr).unwrap();
+        assert!(text.contains("Build from source instead"), "{text}");
+    }
 }
 
 #[test]
@@ -90,6 +103,27 @@ fn gui_warns_when_binding_beyond_loopback() {
         .unwrap();
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("unencrypted HTTP"), "{stderr}");
+}
+
+#[test]
+fn net_port_references_ignore_surrounding_whitespace() {
+    let (_tmp, root) = demo_copy();
+    run_cli(
+        &root,
+        &[
+            "net",
+            "add",
+            "PADDED",
+            "--kind",
+            "data",
+            "--master",
+            " OBC.CAN1 ",
+        ],
+    );
+    run_cli(&root, &["net", "set", "PADDED", "--source", " OBC.CAN1 "]);
+    let text = std::fs::read_to_string(root.join("nets/PADDED.toml")).unwrap();
+    assert!(text.contains(r#"master = "OBC.CAN1""#), "{text}");
+    assert!(text.contains(r#"source = "OBC.CAN1""#), "{text}");
 }
 
 #[test]

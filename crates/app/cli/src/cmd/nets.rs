@@ -37,7 +37,7 @@ pub fn net(c: &NetCmd) -> BuiltMany<'_> {
 }
 
 fn set_port(port: &str, net: Option<String>) -> anyhow::Result<Op> {
-    let r: PortRef = port.parse()?;
+    let r = edit::port_from_text(port)?;
     Ok(Op::SetPort {
         part: r.part,
         port: r.port,
@@ -45,12 +45,9 @@ fn set_port(port: &str, net: Option<String>) -> anyhow::Result<Op> {
     })
 }
 
-/// 打ったポートの参照（`PCDU.OUT3`）。読み方は `PortRef` の `FromStr`（ファイルの読み込みと同じ）。
+/// 打ったポートの参照（`PCDU.OUT3`）。読み方は `edit::port_from_text`（空白を除いて `PortRef` の `FromStr`。`fune net set` と共通）。
 fn port_arg(text: &Option<String>) -> anyhow::Result<Option<PortRef>> {
-    Ok(text
-        .as_deref()
-        .map(|value| value.trim().parse())
-        .transpose()?)
+    Ok(text.as_deref().map(edit::port_from_text).transpose()?)
 }
 
 fn quantity(t: &Option<String>) -> anyhow::Result<Option<fune_service::dto::Quantity>> {

@@ -87,7 +87,7 @@ pub use requirement::requirement_op;
 pub use sun_distance::case_from_sun_distance_op;
 pub use text::{
     SetText, UnsetText, list_from_text, maturity, net_kind, pair_from_text, points_from_text,
-    quantity_from_text, quaternion_from_text, vector_from_text, xy_from_text,
+    port_from_text, quantity_from_text, quaternion_from_text, vector_from_text, xy_from_text,
 };
 pub use thermal::thermal_set_ops;
 pub use window::{maneuver_window_op, maneuver_window_with_revision};
