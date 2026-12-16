@@ -191,17 +191,12 @@ impl<'a> Parser<'a> {
 /// 単位を整数冪に上げる。`try_mul`/`try_div` を経由するので、次元指数の溢れと
 /// scale のオーバー／アンダーフローは既存のエラーとして返る。
 fn raise(unit: Unit, exponent: i8) -> Result<Unit, UnitError> {
-    let mut accumulated = DIMENSIONLESS_UNIT;
-    let mut remaining = exponent.unsigned_abs();
-    while remaining > 0 {
-        accumulated = accumulated.try_mul(&unit)?;
-        remaining -= 1;
-    }
-    if exponent < 0 {
-        DIMENSIONLESS_UNIT.try_div(&accumulated)
+    let combine = if exponent < 0 {
+        Unit::try_div
     } else {
-        Ok(accumulated)
-    }
+        Unit::try_mul
+    };
+    (0..exponent.unsigned_abs()).try_fold(DIMENSIONLESS_UNIT, |acc, _| combine(&acc, &unit))
 }
 
 /// 単位を有理数の冪に上げる。整数なら [`raise`] と同じ経路（scale は掛け算で正確）、
@@ -243,23 +238,11 @@ fn parse_exponent(source: &str) -> Result<i8, UnitError> {
     {
         return Err(UnitError::DecimalExponent);
     }
-    let (negative, digits) = match source.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, source.trim_prefix('+')),
-    };
-    // 3 桁までに制限すれば i8 の範囲検査だけで済む。
-    if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    let digits = source.strip_prefix(['-', '+']).unwrap_or(source);
+    if digits.len() > 3 {
         return Err(UnitError::UnknownUnit);
     }
-    let mut magnitude: i16 = 0;
-    for byte in digits.bytes() {
-        magnitude = magnitude * 10 + i16::from(byte - b'0');
-    }
-    if magnitude > i16::from(i8::MAX) {
-        return Err(UnitError::UnknownUnit);
-    }
-    let magnitude = magnitude as i8;
-    Ok(if negative { -magnitude } else { magnitude })
+    source.parse::<i8>().map_err(|_| UnitError::UnknownUnit)
 }
 
 /// 接頭辞付きの記号 1 個を解析する。接頭辞の表と付けてよい単位の規則は `prefix`。
@@ -294,3 +277,23 @@ fn parse_symbol(symbol: &str) -> Result<Unit, UnitError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod exponent_tests {
+    use super::*;
+
+    #[test]
+    fn signed_exponent_accepts_the_full_i8_range() {
+        assert_eq!(parse_unit("m^-128"), parse_unit("(m^-64)^2"));
+        for input in ["m^128", "m^+128", "m^-129"] {
+            assert_eq!(parse_unit(input), Err(UnitError::UnknownUnit));
+        }
+    }
+
+    #[test]
+    fn negative_powers_do_not_build_an_out_of_range_positive_power() {
+        assert_eq!(parse_unit("(m^64)^-2"), parse_unit("(m^-64)^2"));
+        let scale = parse_unit("Tm^-26").unwrap().scale();
+        assert!((scale / 1e-312 - 1.0).abs() < 1e-10);
+    }
+}

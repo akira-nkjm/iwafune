@@ -193,7 +193,13 @@ fn round_significant(value: f64, significant: u32) -> f64 {
     }
     let exponent = libm::floor(libm::log10(libm::fabs(value)));
     let scale = libm::pow(10.0, f64::from(significant) - 1.0 - exponent);
-    libm::round(value * scale) / scale
+    let rounded = libm::round(value * scale) / scale;
+    // 極端な値では倍率や丸め結果が f64 の範囲を外れる。指数表記の整形に丸めを任せる。
+    if rounded.is_finite() && rounded != 0.0 {
+        rounded
+    } else {
+        value
+    }
 }
 
 /// 数値を有効数字 `significant` 桁の文字列にする（整数部の桁は落とさない。極端な大きさは指数表記）。
@@ -231,12 +237,19 @@ pub fn si_unit_expression(dim: Dimension) -> String {
         if n == 0 {
             continue;
         }
-        let target = if n > 0 { &mut num } else { &mut den };
+        // 最小の負指数に対応する正指数は i8 では表せないため、符号付きのまま出す。
+        let target = if n > 0 || n == i8::MIN {
+            &mut num
+        } else {
+            &mut den
+        };
         if !target.is_empty() {
             target.push('*');
         }
         let n_abs = n.unsigned_abs();
         let part = match (n_abs, d) {
+            (128, 1) => format!("{symbol}^{n}"),
+            (128, _) => format!("{symbol}^({n}/{d})"),
             (1, 1) => String::from(*symbol),
             (_, 1) => format!("{symbol}^{n_abs}"),
             _ => format!("{symbol}^({n_abs}/{d})"),

@@ -275,3 +275,15 @@ fn environment_source_is_reported_per_leg_and_computed_tables_are_flagged() {
     .expect("run");
     assert!(out.checks.iter().all(|c| c.key != "environment_source"));
 }
+
+#[test]
+fn non_finite_dose_tolerance_is_rejected() {
+    let i = input(
+        vec![leg("MISSION", Some(1.0), Some(flat(10.0)))],
+        vec![part("OBC", Some(5.0), Some(f64::NAN))],
+    );
+    assert!(matches!(
+        TotalDose::run(&i),
+        Err(AnalysisError::InvalidInput(message)) if message.contains("OBC")
+    ));
+}

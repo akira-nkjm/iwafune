@@ -60,14 +60,75 @@ pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
             let path = entry.path();
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if entry.file_type()?.is_dir() {
-                if !SKIP.contains(&name.as_ref()) && !name.starts_with("target") {
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                if !SKIP.contains(&name.as_ref()) {
                     stack.push(path);
                 }
-            } else {
+            } else if kind.is_file() {
                 out.push(path);
             }
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct ScratchDirectory(PathBuf);
+
+    impl ScratchDirectory {
+        fn new() -> Self {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let base = std::env::temp_dir();
+            loop {
+                let path = base.join(format!(
+                    "xtask-{}-{}",
+                    std::process::id(),
+                    NEXT.fetch_add(1, Ordering::Relaxed)
+                ));
+                match std::fs::create_dir(&path) {
+                    Ok(()) => return Self(path),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(error) => panic!("cannot create a test directory: {error}"),
+                }
+            }
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for ScratchDirectory {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn source_list_excludes_special_files() {
+        let root = ScratchDirectory::new();
+        let pipe = root.path().join("pipe.rs");
+        let status = Command::new("mkfifo").arg(&pipe).status().unwrap();
+        assert!(status.success());
+        assert!(source_files(root.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn target_prefix_does_not_exclude_source_directories() {
+        let root = ScratchDirectory::new();
+        for dir in ["target", "targeting"] {
+            std::fs::create_dir(root.path().join(dir)).unwrap();
+            std::fs::write(root.path().join(dir).join("source.rs"), "").unwrap();
+        }
+        assert_eq!(
+            source_files(root.path()).unwrap(),
+            [root.path().join("targeting/source.rs")]
+        );
+    }
 }

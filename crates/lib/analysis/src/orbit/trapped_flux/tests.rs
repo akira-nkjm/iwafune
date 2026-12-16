@@ -244,6 +244,8 @@ fn threaded_positions_equal_serial_positions() {
     let points = input.sampling.states().expect("states");
     let field = fx.fields[0].at(fx.fields[0].epoch());
     let threaded = positions_in(&field, &points, BeltConvention::default());
+    assert!(!points.is_empty());
+    assert_eq!(threaded.len(), points.len());
     for (p, got) in points.iter().zip(&threaded) {
         let serial = belt_position_with(
             &field,

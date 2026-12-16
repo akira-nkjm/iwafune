@@ -103,10 +103,10 @@ fn only_known_dimension_names_collide() {
 
 #[test]
 fn documented_unit_examples_parse_to_their_alias_dimension() {
-    // typed/aliases.rs の alias doc が ``for example `X`` の形で挙げる綴りを機械的に拾い、
+    // typed/aliases.rs の alias doc が ``例 `X`` の形で挙げる綴りを機械的に拾い、
     // (1) 解析でき (2) その alias の次元になる ことを確かめる。
-    // `J/(kg*K)`（括弧は文法に無い）のような doc の嘘を再発させないための固定。
-    const MARKER: &str = "for example `";
+    // 単位式の文法や次元に合わない表記を検出する。
+    const MARKER: &str = "例 `";
     let mut pending: Option<&str> = None;
     let mut checked = 0;
     for line in include_str!("../../typed/aliases.rs").lines() {
