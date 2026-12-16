@@ -17,7 +17,9 @@ export function ModeTiming({ mode }: { mode: ModeHeader }) {
   const t = useT().modes.timing;
   const enumLabel = useEnumLabel();
   const fields = timingFields(mode);
-  const text = isUnspecified(fields) ? "" : summary(fields, enumLabel, t.atEvent);
+  const text = isUnspecified(fields)
+    ? ""
+    : summary(fields, mode.start?.offset?.display ?? "", enumLabel, t.atEvent);
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -41,12 +43,14 @@ export function ModeTiming({ mode }: { mode: ModeHeader }) {
 /** 「日照中 · 蝕明け +5 min」のような 1 行の要約 */
 function summary(
   f: TimingFields,
+  /** オフセットの表示（API の整形。欄の値は丸めない入力用の文字列なので、要約には使わない） */
+  offsetDisplay: string,
   enumLabel: (ty: string, value: string) => string,
   atEvent: (event: string, offset: string) => string,
 ): string {
   const parts: string[] = [];
   if (f.when && f.when !== "any") parts.push(enumLabel("mode_when", f.when));
-  if (f.start) parts.push(atEvent(enumLabel("start_from", f.start), f.offset));
+  if (f.start) parts.push(atEvent(enumLabel("start_from", f.start), offsetDisplay));
   return parts.join(" · ");
 }
 

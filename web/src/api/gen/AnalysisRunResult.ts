@@ -7,6 +7,7 @@ import type { CheckView } from "./CheckView";
 import type { ConfigurationSource } from "./ConfigurationSource";
 import type { KpiView } from "./KpiView";
 import type { MissingInput } from "./MissingInput";
+import type { NodeSeries } from "./NodeSeries";
 import type { PartFinding } from "./PartFinding";
 import type { PartHeat } from "./PartHeat";
 import type { SpaceWeatherVersion } from "./SpaceWeatherVersion";
@@ -82,6 +83,11 @@ overview: AnalysisOverview,
  * `analysis::part_heat` が決める。Web は 3D の色に値を写すだけ
  */
 part_heat?: Array<PartHeat>, 
+/**
+ * 節点ごとの温度の時系列（熱の非定常解析だけ。それ以外は欄を出さない）。升に分けた板は部品の 1 本（各時刻で最も高い升）にする。
+ * 節点の名前は `part_heat` の `node` と同じ。まとめ方は `analysis::part_heat` が決め、Web は系列を選んで色に写すだけ
+ */
+node_series?: Array<NodeSeries>, 
 /**
  * 幾何の所見（箱の重なり・円錐に入る部品）に関わる部品の状態（干渉・円錐の遮りの解析だけ。それ以外は欄を出さない）。
  * どの部品がどの状態かは `analysis::part_findings` が決める。Web は 3D の色に値を写すだけ

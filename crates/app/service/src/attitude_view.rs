@@ -22,7 +22,12 @@ pub(crate) fn view(ctx: &Context<'_>, mode: &str) -> AocsAttitudeView {
     // 姿勢則の種類・欄・軸は、どれも効いている姿勢則（フェーズが上書きしていればフェーズの値）から作る。
     // 種類だけ設計の値だと、上書きされたときに欄・軸と食い違う
     let effective = ctx.laws().get(mode).copied();
-    view_of(&prefix, effective, effective)
+    let mut view = view_of(&prefix, effective, effective);
+    view.overridden_by = ctx
+        .phase()
+        .filter(|p| p.law.contains_key(mode))
+        .map(|p| p.id.to_string());
+    view
 }
 
 /// フェーズの `[law.<モード>]` の姿勢則と実効軸（欄のパスは `fune phase set-field` の `law.<モード>.<キー>`）。
@@ -49,7 +54,12 @@ fn view_of(
         fields.extend(law_fields(prefix, es, resolved.as_ref()));
         axes = resolved.map(|l| axes_of(es, &l)).unwrap_or_default();
     }
-    AocsAttitudeView { law, fields, axes }
+    AocsAttitudeView {
+        law,
+        fields,
+        axes,
+        overridden_by: None,
+    }
 }
 
 /// 姿勢則の種類に応じた欄（向ける天体・軸・副軸・副軸の基準）。値は書かれたものか、既定の値。
@@ -279,8 +289,11 @@ mod tests {
         assert_eq!(v.law, Some(AttitudeLawKind::Inertial));
         assert_eq!(v.fields[0].text, "inertial");
         assert!(v.fields.iter().any(|f| f.field == "orientation"));
+        // 設計の欄へ書いても効かないので、上書きしているフェーズを返す（画面は編集させない）
+        assert_eq!(v.overridden_by.as_deref(), Some("OVERRIDE"));
         // 上書きの無いケースは設計の姿勢則のまま
         let without = Context::new(&d, &resolved, None).unwrap();
         assert_eq!(view(&without, "NOMINAL").law, Some(design_kind));
+        assert_eq!(view(&without, "NOMINAL").overridden_by, None);
     }
 }

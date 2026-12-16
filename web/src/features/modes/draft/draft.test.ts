@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModeRow, ModeTable } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { cellOf, draftCommand, draftCount, type ModeDraft, withCell } from "./draft";
+import { cellOf, draftCommand, draftCount, draftHasMode, type ModeDraft, withCell } from "./draft";
 
 const table = fixture.modes;
 const empty: ModeDraft = new Map();
@@ -149,5 +149,16 @@ describe("蝕の下書き", () => {
   it("新規の蝕の上書きを解除すると下書きからも消える", () => {
     const draft = withCell(table, empty, "SAFE", "TRX", { state: "tx", duty: {} }, true);
     expect(draftCount(withCell(table, draft, "SAFE", "TRX", null, true))).toBe(0);
+  });
+});
+
+describe("モードの下書きの有無", () => {
+  it("日照か蝕のどちらかに編集があれば true（名前の変更を止める判断に使う）", () => {
+    expect(draftHasMode(empty, "SAFE")).toBe(false);
+    const sunlit = withCell(table, empty, "SAFE", "RW_X", { state: "off", duty: {} });
+    expect(draftHasMode(sunlit, "SAFE")).toBe(true);
+    expect(draftHasMode(sunlit, "NOMINAL")).toBe(false);
+    const eclipse = withCell(table, empty, "SAFE", "RW_X", { state: "off", duty: {} }, true);
+    expect(draftHasMode(eclipse, "SAFE")).toBe(true);
   });
 });

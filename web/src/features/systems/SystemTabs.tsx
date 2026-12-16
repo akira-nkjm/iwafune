@@ -89,6 +89,16 @@ export function SystemTabs({
       <>
         {noAnalyses && <Empty>{dict.systems.noAnalyses}</Empty>}
         {extra?.results && settled(extra.results)}
+        {/* 図が出せない間（計算中・失敗・入力不足）に空白にしない。理由のある解析のカードだけを出す */}
+        {!extra?.results && hasExtraTab(system, "analyses") && (
+          <div className="grid gap-4 xl:grid-cols-2">
+            {states
+              .filter((s) => s.loading || s.error !== null || s.result?.status !== "ok")
+              .map((s) => (
+                <AnalysisCard key={s.id} state={s} entry={entries.get(s.id)} design={design} />
+              ))}
+          </div>
+        )}
         {/* 解析結果のタブを持つ系（熱）の概要は図（`extra`）だけ。ほかの系は解析の表 */}
         {!hasExtraTab(system, "analyses") && (
           <SystemOverview states={states} entries={entries} design={design} />

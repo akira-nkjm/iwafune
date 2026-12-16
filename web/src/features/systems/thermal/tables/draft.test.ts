@@ -18,13 +18,23 @@ const coupling = (value: string | null): ThermalCellText => ({
 });
 
 describe("thermal draft", () => {
-  it("replaces an earlier edit of the same target and keeps its position", () => {
+  it("replaces an earlier edit of the same target and moves it to the end (the last edit is applied last)", () => {
     let draft: ThermalDraft = new Map();
     draft = withCell(draft, coupling("0.3 W/K"));
     draft = withCell(draft, coatingCell("grey", "label", "Grey"));
     draft = withCell(draft, coupling(null));
     expect(draft.size).toBe(2);
-    expect([...draft.values()][0]).toEqual(coupling(null));
+    expect([...draft.values()].at(-1)).toEqual(coupling(null));
+  });
+
+  it("add, clear the whole target, then add again: the saved order ends with the last edit", () => {
+    const add: ThermalCellText = { cell: "surface", part: "P", coating: "grey", fraction: null };
+    const clear: ThermalCellText = { cell: "surface_remove", part: "P" };
+    let draft: ThermalDraft = new Map();
+    draft = withCell(draft, add);
+    draft = withCell(draft, clear);
+    draft = withCell(draft, add);
+    expect([...draft.values()]).toEqual([clear, add]);
   });
 
   it("keeps one cell per coating field", () => {
