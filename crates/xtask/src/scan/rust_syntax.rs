@@ -37,6 +37,28 @@ pub(crate) fn is_test_item(item: &Item) -> bool {
     is_test(attrs)
 }
 
+/// テスト専用の impl の項目（メソッド・定数・型）か。
+pub(crate) fn is_test_impl_item(item: &syn::ImplItem) -> bool {
+    match item {
+        syn::ImplItem::Const(item) => is_test(&item.attrs),
+        syn::ImplItem::Fn(item) => is_test(&item.attrs),
+        syn::ImplItem::Type(item) => is_test(&item.attrs),
+        syn::ImplItem::Macro(item) => is_test(&item.attrs),
+        _ => false,
+    }
+}
+
+/// テスト専用の trait の項目（メソッド・定数・型）か。
+pub(crate) fn is_test_trait_item(item: &syn::TraitItem) -> bool {
+    match item {
+        syn::TraitItem::Const(item) => is_test(&item.attrs),
+        syn::TraitItem::Fn(item) => is_test(&item.attrs),
+        syn::TraitItem::Type(item) => is_test(&item.attrs),
+        syn::TraitItem::Macro(item) => is_test(&item.attrs),
+        _ => false,
+    }
+}
+
 /// use の木を、対象のパスとその名前の組に展開する。
 pub(crate) fn use_paths(
     tree: &UseTree,
@@ -82,6 +104,13 @@ pub(super) fn strip_test_arms(text: &str) -> Option<String> {
         return None;
     }
     let file = syn::parse_file(text).ok()?;
+    // syn は解析の前に BOM と shebang の行を取り除く。範囲はその後の文字列が基準なので、元の文字列の位置へ戻す。
+    let bom = if text.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
+    let prefix = bom + file.shebang.as_ref().map_or(0, String::len);
     let mut arms = TestArms::default();
     arms.visit_file(&file);
     if arms.ranges.is_empty() {
@@ -89,7 +118,7 @@ pub(super) fn strip_test_arms(text: &str) -> Option<String> {
     }
     let mut bytes = text.as_bytes().to_vec();
     for range in arms.ranges {
-        for byte in &mut bytes[range] {
+        for byte in &mut bytes[range.start + prefix..range.end + prefix] {
             if *byte != b'\n' {
                 *byte = b' ';
             }

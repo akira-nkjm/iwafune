@@ -4,7 +4,10 @@
 //! `fune-store` と `fune-ops` の中だけで、そのほかの crate のテスト以外のコードが呼んだら違反にする。
 //! Op にしない書き込みは [`EXCEPTIONS`] に理由付きで挙げたファイルだけが持つ（足すときは registry.md と CONTRIBUTING.md の例外の文も直す）。
 
-use crate::scan::{is_test_file, is_test_item, use_paths, visit_token_paths};
+use crate::scan::{
+    is_test, is_test_file, is_test_impl_item, is_test_item, is_test_trait_item, use_paths,
+    visit_token_paths,
+};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use syn::visit::{self, Visit};
@@ -68,58 +71,104 @@ fn violation(rel: &str, text: &str) -> Option<String> {
     })
 }
 
-#[derive(Default)]
+/// モジュールごとの別名表（use と extern crate）を、外側から内側の順に積む。末尾が今いるモジュール。
 struct CommitReferences {
-    aliases: BTreeMap<String, Vec<String>>,
+    tables: Vec<BTreeMap<String, Vec<String>>>,
     found: bool,
 }
 
+impl Default for CommitReferences {
+    fn default() -> Self {
+        Self {
+            tables: vec![BTreeMap::new()],
+            found: false,
+        }
+    }
+}
+
 impl CommitReferences {
-    /// use の別名を現在のスコープに登録し、スコープを離れるときに復元する。
+    /// 別名を現在のスコープに登録し、スコープを離れるときに復元する。
+    /// モジュール（`inherit` が偽）は新しい表を積み、ブロックは今の表を引き継ぐ。
     fn scoped<'a>(
         &mut self,
         items: impl Iterator<Item = &'a Item>,
         inherit: bool,
         visit: impl FnOnce(&mut Self),
     ) {
-        let saved = if inherit {
-            self.aliases.clone()
-        } else {
-            std::mem::take(&mut self.aliases)
-        };
-        for item in items {
-            if let Item::Use(ItemUse { tree, .. }) = item
-                && !is_test_item(item)
-            {
-                let mut paths = Vec::new();
-                use_paths(tree, Vec::new(), &mut paths);
-                for (path, alias) in paths {
-                    if alias != "*" {
-                        self.aliases.insert(alias, path);
+        let saved = self.tables.last().cloned().unwrap_or_default();
+        if !inherit {
+            self.tables.push(BTreeMap::new());
+        }
+        for item in items.filter(|item| !is_test_item(item)) {
+            match item {
+                Item::Use(ItemUse { tree, .. }) => {
+                    let mut paths = Vec::new();
+                    use_paths(tree, Vec::new(), &mut paths);
+                    for (path, alias) in paths.into_iter().filter(|(_, alias)| alias != "*") {
+                        self.register(alias, path);
                     }
                 }
+                Item::ExternCrate(extern_crate) => {
+                    if let Some((_, alias)) = &extern_crate.rename {
+                        self.register(alias.to_string(), vec![extern_crate.ident.to_string()]);
+                    }
+                }
+                _ => {}
             }
         }
         visit(self);
-        self.aliases = saved;
+        if inherit {
+            if let Some(table) = self.tables.last_mut() {
+                *table = saved;
+            }
+        } else {
+            self.tables.pop();
+        }
+    }
+
+    fn register(&mut self, alias: String, path: Vec<String>) {
+        if let Some(table) = self.tables.last_mut() {
+            table.insert(alias, path);
+        }
+    }
+
+    /// `self::` と `super::` をたどり、先頭の名前を別名表で展開する（`super` は外側のモジュールの表で読む）。
+    fn resolve(&self, path: &[String]) -> Vec<String> {
+        let mut depth = self.tables.len().saturating_sub(1);
+        let mut segments = path.to_vec();
+        let mut looked = false;
+        for _ in 0..32 {
+            match segments.first().map(String::as_str) {
+                Some("self") => {
+                    segments.remove(0);
+                    looked = false;
+                }
+                Some("super") if depth > 0 => {
+                    depth -= 1;
+                    segments.remove(0);
+                    looked = false;
+                }
+                Some(head) if !looked => {
+                    looked = true;
+                    let Some(alias) = self.tables.get(depth).and_then(|table| table.get(head))
+                    else {
+                        break;
+                    };
+                    segments.splice(0..1, alias.iter().cloned());
+                }
+                _ => break,
+            }
+        }
+        segments
     }
 
     fn is_commit(&self, path: &[String]) -> bool {
-        let Some((head, tail)) = path.split_first() else {
-            return false;
-        };
-        let alias = self.aliases.get(head);
-        let mut segments = alias
-            .iter()
-            .flat_map(|segments| segments.iter())
-            .chain(alias.is_none().then_some(head))
-            .chain(tail)
-            .map(String::as_str);
-        match (segments.next(), segments.next(), segments.next()) {
-            (Some("fune_store"), Some("write"), Some("commit"))
-            | (Some("fune_store" | "write"), Some("commit"), None) => segments.next().is_none(),
-            _ => false,
-        }
+        let segments = self.resolve(path);
+        let names: Vec<&str> = segments.iter().map(String::as_str).collect();
+        matches!(
+            names[..],
+            ["fune_store", "write", "commit"] | ["fune_store" | "write", "commit"]
+        )
     }
 }
 
@@ -140,6 +189,24 @@ impl<'ast> Visit<'ast> for CommitReferences {
             self.scoped(items.iter(), false, |this| visit::visit_item(this, item));
         } else {
             visit::visit_item(self, item);
+        }
+    }
+
+    fn visit_arm(&mut self, arm: &'ast syn::Arm) {
+        if !is_test(&arm.attrs) {
+            visit::visit_arm(self, arm);
+        }
+    }
+
+    fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
+        if !is_test_impl_item(item) {
+            visit::visit_impl_item(self, item);
+        }
+    }
+
+    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
+        if !is_test_trait_item(item) {
+            visit::visit_trait_item(self, item);
         }
     }
 
@@ -240,5 +307,51 @@ mod regressions {
         let path = "crates/app/service/src/edit.rs";
         let text = "use fune_store::{write as writer}; fn f() { writer::commit(a, b); }";
         assert!(violation(path, text).is_some());
+    }
+
+    #[test]
+    fn extern_crate_alias_and_super_imports_are_resolved() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "extern crate fune_store as store; fn f() { store::write::commit(a, b); }",
+            "use fune_store::write; mod nested { use super::write; fn f() { let _ = write::commit(a, b); } }",
+            "use fune_store::write; mod a { mod b { use super::super::write as w; fn f() { w::commit(a, b); } } }",
+            "use fune_store::write; mod nested { fn f() { super::write::commit(a, b); } }",
+            "use fune_store::write as w; mod nested { use super::w as x; fn f() { x::commit(a, b); } }",
+            "use fune_store::write::commit; mod nested { use super::commit; fn f() { commit(a, b); } }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+    }
+
+    #[test]
+    fn unrelated_super_and_self_aliases_are_not_flagged() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "use other::write; mod nested { use super::write; fn f() { write::commit(a, b); } }",
+            "mod write { pub fn commit() {} } mod nested { fn f() { super::write::other(); } }",
+            "use self::a as a; fn f() { a::commit(); }",
+        ] {
+            assert!(violation(path, text).is_none(), "{text}");
+        }
+    }
+
+    #[test]
+    fn cfg_test_members_and_arms_are_excluded_but_production_ones_are_not() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "impl Foo { #[cfg(test)] fn helper() { fune_store::write::commit(a, b); } }",
+            "trait Foo { #[cfg(test)] fn helper() { fune_store::write::commit(a, b); } }",
+            "fn f() { match n { #[cfg(test)] 0 => fune_store::write::commit(a, b), _ => {} } }",
+        ] {
+            assert!(violation(path, text).is_none(), "{text}");
+        }
+        for text in [
+            "impl Foo { fn helper() { fune_store::write::commit(a, b); } }",
+            "trait Foo { fn helper() { fune_store::write::commit(a, b); } }",
+            "fn f() { match n { 0 => fune_store::write::commit(a, b), _ => {} } }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
     }
 }

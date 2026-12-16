@@ -46,6 +46,20 @@ fn undeclared(entry: &str, text: &str, rels: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// `#[path = "…"]` の値。
+fn path_attribute(attrs: &[syn::Attribute]) -> Option<String> {
+    attrs.iter().find_map(|attr| match &attr.meta {
+        syn::Meta::NameValue(meta) if meta.path.is_ident("path") => match &meta.value {
+            syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(path),
+                ..
+            }) => Some(path.value()),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 /// 外部ファイルを読むトップレベルのモジュール宣言を集める。
 fn declared_modules(text: &str) -> syn::Result<BTreeSet<String>> {
     use syn::ext::IdentExt;
@@ -55,7 +69,11 @@ fn declared_modules(text: &str) -> syn::Result<BTreeSet<String>> {
         .into_iter()
         .filter_map(|item| match item {
             syn::Item::Mod(module) if module.content.is_none() => {
-                Some(module.ident.unraw().to_string())
+                // `#[path = "x.rs"]` があれば、読まれるのは `mod` の名前ではなくそのファイル。
+                match path_attribute(&module.attrs) {
+                    Some(path) => path.strip_suffix(".rs").map(str::to_owned),
+                    None => Some(module.ident.unraw().to_string()),
+                }
             }
             _ => None,
         })
@@ -66,9 +84,9 @@ fn declared_modules(text: &str) -> syn::Result<BTreeSet<String>> {
 mod tests {
     use super::*;
 
-    const ENTRY_FILE: &str = "crates/app/x/tests/it/main.rs";
+    pub(super) const ENTRY_FILE: &str = "crates/app/x/tests/it/main.rs";
 
-    fn rels(names: &[&str]) -> Vec<String> {
+    pub(super) fn rels(names: &[&str]) -> Vec<String> {
         names.iter().map(|n| (*n).to_owned()).collect()
     }
 
@@ -114,5 +132,20 @@ mod e {}",
         )
         .unwrap();
         assert_eq!(declared.into_iter().collect::<Vec<_>>(), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn path_attribute_declares_the_file_it_names() {
+        let files = tests::rels(&[
+            tests::ENTRY_FILE,
+            "crates/app/x/tests/it/a.rs",
+            "crates/app/x/tests/it/other.rs",
+        ]);
+        let text = "#[path = \"other.rs\"] mod a;\nmod other;\n";
+        let errors = undeclared(tests::ENTRY_FILE, text, &files);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("tests/it/a.rs"));
+        let renamed = "#[path = \"a.rs\"] mod renamed;\n#[path = \"other.rs\"] mod other_name;\n";
+        assert!(undeclared(tests::ENTRY_FILE, renamed, &files).is_empty());
     }
 }

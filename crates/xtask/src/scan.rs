@@ -10,7 +10,9 @@
 //! 文字を 1 つずつ読む自前の走査で、`english_text` の走査器（リテラルの中身を見る別の仕事）とは分けてある。
 
 mod rust_syntax;
-pub(crate) use rust_syntax::{is_test, is_test_item, use_paths, visit_token_paths};
+pub(crate) use rust_syntax::{
+    is_test, is_test_impl_item, is_test_item, is_test_trait_item, use_paths, visit_token_paths,
+};
 
 /// テスト専用のファイルか（本番のコードを見る検査から外す）。
 pub fn is_test_file(rel: &str) -> bool {

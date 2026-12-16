@@ -61,7 +61,15 @@ impl Axis {
         }
         (0..=(last - first) as usize)
             .map(|offset| (first + offset as f64) * self.step)
-            .filter(|tick| (self.lo..=self.hi).contains(tick))
+            .filter_map(|tick| {
+                // 端の目盛りは丸め誤差で端をわずかに越えることがある。許容差内なら端へ寄せ、それ以上の範囲外は除く。
+                let tol = self.step * 1e-9;
+                if tick < self.lo - tol || tick > self.hi + tol {
+                    None
+                } else {
+                    Some(tick.clamp(self.lo, self.hi))
+                }
+            })
             .collect()
     }
 
@@ -101,6 +109,32 @@ mod tests {
             step: 0.25,
         };
         assert_eq!(axis.ticks(), vec![0.25, 0.5, 0.75, 1.0]);
+    }
+
+    #[test]
+    fn end_tick_survives_rounding_error() {
+        // 6 * 0.05 は 0.30000000000000004。端点 0.3 の目盛りは残し、端の値へ寄せる。
+        let axis = Axis {
+            lo: 0.0,
+            hi: 0.3,
+            step: 0.05,
+        };
+        let ticks = axis.ticks();
+        assert_eq!(ticks.len(), 7);
+        assert_eq!(ticks.last(), Some(&0.3));
+        let exact = Axis {
+            lo: 0.0,
+            hi: 0.25,
+            step: 0.05,
+        };
+        assert_eq!(exact.ticks().last(), Some(&0.25));
+        // 許容差を超える範囲外は除く
+        let clipped = Axis {
+            lo: 0.0,
+            hi: 0.29,
+            step: 0.05,
+        };
+        assert_eq!(clipped.ticks().last(), Some(&0.25));
     }
 
     #[test]

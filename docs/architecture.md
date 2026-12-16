@@ -482,7 +482,7 @@ the conversions are in [trapped-radiation.md](trapped-radiation.md). The trapped
 
 ## 7. Mechanical checks
 
-`cargo xtask check` (`crates/xtask`) checks the structural rules and fails if there is a violation. It scans regular files and skips directories by exact name. Read failures in web sources subject to line-based checks are errors. The web checks use the Vitest suffixes `.test.ts` and `.test.tsx` to identify test files.
+`cargo xtask check` (`crates/xtask`) checks the structural rules and fails if there is a violation. It scans regular files and skips directories by exact name. Read failures in web sources (TS, TSX and CSS) subject to line-based checks, including the colour check, are errors. The web checks use the Vitest suffixes `.test.ts` and `.test.tsx` to identify test files.
 
 | Check | Contents |
 |---|---|

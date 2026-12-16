@@ -1,6 +1,8 @@
 //! Rust paths in imports, expressions, types and macro tokens.
 use super::Module;
-use crate::scan::{is_test_item, use_paths, visit_token_paths};
+use crate::scan::{
+    is_test, is_test_impl_item, is_test_item, is_test_trait_item, use_paths, visit_token_paths,
+};
 use syn::Item;
 use syn::visit::{self, Visit};
 pub(super) fn absolute(module: &[String], path: &[String], local: bool) -> Option<Module> {
@@ -43,6 +45,21 @@ impl<'ast> Visit<'ast> for References {
         }
         visit::visit_item(self, item);
     }
+    fn visit_arm(&mut self, arm: &'ast syn::Arm) {
+        if !is_test(&arm.attrs) {
+            visit::visit_arm(self, arm);
+        }
+    }
+    fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
+        if !is_test_impl_item(item) {
+            visit::visit_impl_item(self, item);
+        }
+    }
+    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
+        if !is_test_trait_item(item) {
+            visit::visit_trait_item(self, item);
+        }
+    }
     fn visit_macro(&mut self, m: &'ast syn::Macro) {
         self.visit_path(&m.path);
         visit_token_paths(m.tokens.clone(), &mut |path| {
@@ -77,6 +94,26 @@ mod tests {
         ] {
             assert!(references(text).is_empty(), "{text}");
         }
+    }
+
+    #[test]
+    fn cfg_test_arms_and_members_are_excluded() {
+        for text in [
+            "fn f() { match n { #[cfg(test)] 0 => crate::b::m!(), _ => {} } }",
+            "impl A { #[cfg(test)] fn t() { crate::b::f(); } }",
+            "trait T { #[cfg(test)] fn t() { crate::b::f(); } }",
+        ] {
+            assert!(
+                !references(text)
+                    .iter()
+                    .any(|p| p.contains(&"b".to_string())),
+                "{text}"
+            );
+        }
+        let kept = "impl A { fn t() { crate::b::f(); } }\nfn g() { match n { 0 => crate::b::m!(), _ => {} } }";
+        let found = references(kept);
+        assert!(found.contains(&vec!["crate".into(), "b".into(), "f".into()]));
+        assert!(found.contains(&vec!["crate".into(), "b".into(), "m".into()]));
     }
 
     #[test]
