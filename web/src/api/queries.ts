@@ -81,7 +81,7 @@ export const q = {
     const opsJson = JSON.stringify(ops);
     return queryOptions({
       queryKey: analyzed
-        ? keys.analyzedModes(system, kase, opsJson)
+        ? keys.analyzedModes(system, kase, opsJson, summary)
         : keys.systemModes(system, opsJson, summary),
       queryFn: () =>
         api<SystemModesView>(`/system_modes/${seg(system)}`, {
