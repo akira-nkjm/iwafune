@@ -173,7 +173,7 @@ Use "Search parts" (ID, kind or catalog item) and the system filter to narrow th
 
 Thermal external heat follows the joint. Thermal image playback displays parts in their written pose.
 
-**What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". Rename rewrites every reference in one step.
+**What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". "Group…" refuses an ID that is already a part, and refuses a new group under an assembly (an existing group under it is fine). Rename rewrites every reference in one step.
 
 **Typical task.** Add a part from the catalog, then set its mass override: Add, choose the item, give an ID, confirm; then open the part and click the mass value.
 
@@ -184,11 +184,11 @@ Thermal external heat follows the joint. Thermal image playback displays parts i
 
 **What it shows.** Catalog lists the catalog items of every catalog: your own (`local/…`) and shared ones. Tabs "Tree" and "Table". Filters: catalog, kind and a search box. "Group by" arranges the tree by catalog, manufacturer, kind, maturity, tag or subsystem. Select an item to see "Basics" (name, English name, manufacturer, part number, maturity, tags, datasheet), "Values", "Ports", "States" and the list "Used by" (the parts that use it).
 
-**What you can edit.** Values, and rename or delete the item (deleting is refused while a part uses it). "Add to design" makes a part from it. **New catalog item** creates one, optionally copying the values of an existing part. Items of a shared catalog are read-only: "To change a value, open a PR on the shared repository or override it on the part." The **Shared catalogs** button opens a dialog that lists each shared catalog with its state:
+**What you can edit.** Values, and rename or delete the item (deleting is refused while a part uses it). "Add a value" below the values adds an attribute: a quantity, a choice, a part reference or free text (attributes that cannot be typed, such as vectors and tables, are not offered). A state-dependent attribute takes a state; an item without states takes one common value. "Add to design" makes a part from it. **New catalog item** creates one, optionally copying the values of an existing part. Items of a shared catalog are read-only: "To change a value, open a PR on the shared repository or override it on the part." The **Shared catalogs** button opens a dialog that lists each shared catalog with its state:
 
 - **Fetch** downloads the commits recorded in `catalog.lock`. It is the same as `fune catalog fetch`.
 - **Update** moves the record to the latest commit and shows the items that were added, removed or changed.
-- **Add shared catalog** asks for a name, a git URL and a revision. It adds the entry to `fune.toml`; press Fetch afterwards.
+- **Add shared catalog** asks for a name, a git URL and a revision. It adds the entry to `fune.toml`; press Fetch afterwards. Fetch stays available after the last shared catalog is removed, so you can tidy the record in `catalog.lock`.
 
 After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is shown at a time. A git timeout reports which command exceeded the limit during Fetch or Update.
 
@@ -217,7 +217,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 - **Details** panel: select a card or a line to see its details. A net has "Rail voltage", "Current limit", "Protocol" and the list of its ports, with "Disconnect" and "Delete".
 - **Zoom** buttons and keys, an overview map, and the **Undo** and **Redo** buttons.
 
-**What you can edit.** Positions, routes and connections. Drag a card or a group to move it. Drag from a port to another port to connect them; if neither is on a net, a dialog creates a net. A card of a single part shows all of its named ports, also those that are on no net yet, so you can start a connection from them. Drag the end of a line to attach it elsewhere on the card edge. Drag a line segment to route it by hand; double-click a segment to add a bend, and a bend to remove it. "Reset positions" returns moved cards to the automatic layout and keeps hand-drawn wires. "Reset positions and wires" clears both.
+**What you can edit.** Positions, routes and connections. Drag a card or a group to move it. Drag from a port to another port to connect them: if one of them is on a net, the other joins that net; if neither is, a dialog creates a net; if both are already on nets, the connection is refused. A card of a single part shows all of its named ports, also those that are on no net yet, so you can start a connection from them. Drag the end of a line to attach it elsewhere on the card edge. Drag a line segment to route it by hand; double-click a segment to add a bend, and a bend to remove it. "Reset positions" returns moved cards to the automatic layout and keeps hand-drawn wires. "Reset positions and wires" clears both.
 
 **Typical task.** Connect a new part to a power rail: drag from its power port to the port of the rail.
 

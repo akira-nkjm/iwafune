@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import type { AttributeDefView } from "@/api/types";
+import { addableAttributes, addTarget } from "./add-value";
+
+const def = (id: string, input: AttributeDefView["input"], by_state = false) =>
+  ({ id, input, by_state }) as AttributeDefView;
+
+describe("カタログ品に足せる値", () => {
+  it("量だけでなく、選ぶ・部品を選ぶ・打つ属性も足せる。欄で直せないものは除く", () => {
+    const attrs = [
+      def("mass", { kind: "quantity", dimension: "Mass", by_state: false }),
+      def("propellant", { kind: "text" }),
+      def("tank", { kind: "choice", choices: [] }),
+      def("inertia", { kind: "read_only", reason: "tensor" }),
+    ];
+    expect(addableAttributes(attrs).map((a) => a.id)).toEqual(["mass", "propellant", "tank"]);
+  });
+
+  it("状態ごとの属性は、品に状態があれば状態を選び、状態を持たない品には共通の値として足せる", () => {
+    const byState = def("hk_rate", { kind: "quantity", dimension: null, by_state: true }, true);
+    expect(addTarget(byState, [], "", "5")).toEqual({ state: null, text: "5" });
+    expect(addTarget(byState, ["on", "off"], "", "5")).toBeNull();
+    expect(addTarget(byState, ["on", "off"], "on", "5")).toEqual({ state: "on", text: "5" });
+    expect(addTarget(def("mass", { kind: "text" }), ["on"], "on", "x")).toEqual({
+      state: null,
+      text: "x",
+    });
+    expect(addTarget(byState, [], "", "")).toBeNull();
+  });
+});

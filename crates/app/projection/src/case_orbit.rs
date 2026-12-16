@@ -44,6 +44,7 @@ impl Context<'_> {
             Ok((numerical, left_out)) => {
                 if let Propagator::NumericalMean { forces } = &numerical.propagator {
                     self.record_propagation(PropagationReport::Numerical {
+                        central: numerical.central,
                         forces: (**forces).clone(),
                         left_out,
                     });

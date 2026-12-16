@@ -100,3 +100,14 @@ describe("query keys", () => {
     for (const k of live) expect(refersToRetired(k, r), JSON.stringify(k)).toBe(false);
   });
 });
+
+describe("解析済みのモード表示のキー", () => {
+  it("足もとの行の範囲（summary）が違えば別のキー、既定（all）なら従来のキー", () => {
+    expect(keys.analyzedModes("power", null, "[]", "totals")).not.toEqual(
+      keys.analyzedModes("power", null, "[]"),
+    );
+    expect(keys.analyzedModes("power", null, "[]", "all")).toEqual(
+      keys.analyzedModes("power", null, "[]"),
+    );
+  });
+});

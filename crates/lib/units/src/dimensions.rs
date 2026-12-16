@@ -5,11 +5,11 @@ mod aliases;
 #[path = "typed/private.rs"]
 pub(crate) mod private;
 pub use aliases::*;
-/// A type-level physical dimension with an exact runtime counterpart.
+/// 実行時の次元と厳密に対応する型レベルの物理次元。
 ///
-/// The trait is sealed: dimensions are supplied through this module's named aliases so their
-/// compile-time and runtime representations cannot disagree.
+/// 型レベルと実行時の表現を一致させるためにトレイトを封印し、
+/// 次元は名前付きの別名を通じて提供する。
 pub trait Dimension: private::Sealed {
-    /// The runtime metadata represented by this type-level dimension.
+    /// この型レベルの次元に対応する実行時の次元。
     const DIM: RuntimeDimension;
 }

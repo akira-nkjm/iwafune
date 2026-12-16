@@ -29,8 +29,11 @@ use super::track::TABLE_STEPS_PER_ORBIT;
 use super::{OrbitSpec, OrbitState, OrbitTrack, StateSpec, SynodicSpec};
 use crate::AstroError;
 use crate::ephem::CentralBody;
-use crate::ode::step_offsets;
+use crate::ode::{step_count, step_offsets};
 use crate::time::Epoch;
+
+/// 状態ベクトル軌道の表に許す最大点数（時刻 8 B と状態 48 B で約 56 MB）。
+const MAX_STATE_TRACK_SAMPLES: usize = 1_000_000;
 
 /// JSON の `source` の値: 回転座標系の軌跡（[`Trajectory::Synodic`]）。**この綴りを書くのはここだけ**（読み書きと、解析の入力からこの軌道を見つける側が使う）。
 pub const LIBRATION_SOURCE: &str = "libration";
@@ -220,7 +223,19 @@ impl Trajectory {
         match self {
             Self::Elements(o) => o.track(span_s, max_grid_s),
             Self::State(s) => {
-                let t = step_offsets(span_s, max_grid_s.min(s.table_step_s()));
+                let grid = max_grid_s.min(s.table_step_s());
+                if !(grid.is_finite() && grid > 0.0) {
+                    return Err(AstroError::InvalidInput(
+                        "The state orbit track needs a positive, finite sample step".into(),
+                    ));
+                }
+                let count = step_count(span_s, grid);
+                if count > MAX_STATE_TRACK_SAMPLES {
+                    return Err(AstroError::InvalidInput(format!(
+                        "The state orbit track requires too many samples ({count}; limit {MAX_STATE_TRACK_SAMPLES}). Shorten the span or check the initial state"
+                    )));
+                }
+                let t = step_offsets(span_s, grid);
                 let states = s.states_at(&t)?;
                 Ok(OrbitTrack::from_table(t, states))
             }

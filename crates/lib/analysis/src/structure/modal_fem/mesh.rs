@@ -230,12 +230,17 @@ fn invalid(msg: String) -> AnalysisError {
     AnalysisError::InvalidInput(msg)
 }
 
+/// 要素の大きさ [m]（指定が無ければ既定）。
+pub fn mesh_size(input: &ModalFemInput) -> f64 {
+    input
+        .mesh_size
+        .map_or_else(|| grid::default_mesh_size(&input.panels), |m| m.value())
+}
+
 /// 入力からメッシュを作る。
 pub fn build(input: &ModalFemInput) -> Result<Mesh, AnalysisError> {
     let tol = merge_tolerance(input);
-    let h = input
-        .mesh_size
-        .map_or_else(|| grid::default_mesh_size(&input.panels), |m| m.value());
+    let h = mesh_size(input);
     let (aligned, tilted): (Vec<grid::Aligned>, Vec<grid::Aligned>) = input
         .panels
         .iter()

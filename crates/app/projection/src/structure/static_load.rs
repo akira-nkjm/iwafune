@@ -100,20 +100,15 @@ pub fn static_load(ctx: &Context<'_>) -> Result<StaticLoadInput, MissingInputs> 
     })
 }
 
-/// 搭載推薬または個別の取付荷重を扱う連鎖では、質量のない中間部品も節として渡す。
+/// 質量のある部品の取付の祖先は、質量のない中間部品も（質量 0 の）節として渡す。
 fn load_items(ctx: &Context<'_>, mass: &LaunchMass, m: &mut MissingInputs) -> Vec<StaticLoadItem> {
     let mut items = BTreeMap::new();
     let mut ancestors = BTreeSet::new();
     for p in ctx.resolved.parts.values() {
         if let Some((kg, count)) = mass.part(ctx, p, m) {
             items.insert(p.id.as_str(), load_item(p, kg, count));
-            let path = ctx.resolved.mount_ancestors(&p.id);
-            if mass.propellant_at(&p.id).is_some()
-                || authored_load(ctx, &p.id).is_some()
-                || path.iter().any(|id| authored_load(ctx, id).is_some())
-            {
-                ancestors.extend(path);
-            }
+            // 質量の属性を持たない部品が途中にあっても、その先の質量が打ち上げ機の接点に届くよう、取付の祖先は常に節にする
+            ancestors.extend(ctx.resolved.mount_ancestors(&p.id));
         }
     }
     for id in ancestors {

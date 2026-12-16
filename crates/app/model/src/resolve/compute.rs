@@ -120,7 +120,7 @@ fn resolve_attr(
     let over = part.attr.get(id);
     let base = catalog.and_then(|c| c.attr.get(id).map(|b| (c, b)));
     let authored = match (over, base) {
-        (Some(o), Some((_, b))) => merge_by_state(b, o),
+        (Some(o), Some((item, b))) => merge_by_state(b, o, item.source.as_deref()),
         (Some(o), None) => o.clone(),
         (None, Some((item, b))) => return catalog_value(design, item, id, b),
         (None, None) => return unset_or_default(design.attribute(id)),
@@ -177,7 +177,7 @@ fn authored_value(
         value,
         origin,
         evidence: value_evidence(design, &authored, default_source),
-        dimension: def.and_then(|d| d.dimension.clone()),
+        dimension: def.and_then(AttributeDef::declared_dimension),
         display_unit: def
             .map(|d| d.display_unit().to_string())
             .unwrap_or_default(),
@@ -191,11 +191,31 @@ fn locate_attr(map: &SourceMap, entity: EntityKey, id: &str) -> Option<crate::de
     map.locate(&entity, &["attr", id])
 }
 
-/// 状態ごとの値は状態ごとに上書きする（書かれていない状態はカタログの値のまま）。
-fn merge_by_state(base: &Authored<Value>, over: &Authored<Value>) -> Authored<Value> {
+/// 状態ごとの値は状態ごとに上書きする（書かれていない状態はカタログの値のまま）。引き継いだセルには、そのセルの出典、無ければ
+/// カタログ側の値の出典、それも無ければ品の出典 `item_source` を付ける（上書きしていないときの根拠と同じにする）。
+fn merge_by_state(
+    base: &Authored<Value>,
+    over: &Authored<Value>,
+    item_source: Option<&str>,
+) -> Authored<Value> {
     match (&base.value, &over.value) {
         (Value::ByState(b), Value::ByState(o)) => {
-            let mut merged = b.clone();
+            let fallback = base.from.clone().or_else(|| {
+                item_source.map(|s| Provenance {
+                    source: Some(s.to_owned()),
+                    ..Provenance::default()
+                })
+            });
+            let mut merged: BTreeMap<_, _> = b
+                .iter()
+                .map(|(k, cell)| {
+                    let mut cell = cell.clone();
+                    if cell.from.is_none() {
+                        cell.from.clone_from(&fallback);
+                    }
+                    (k.clone(), cell)
+                })
+                .collect();
             merged.extend(o.iter().map(|(k, v)| (k.clone(), v.clone())));
             Authored {
                 value: Value::ByState(merged),
@@ -228,7 +248,7 @@ fn unset_or_default(def: Option<&AttributeDef>) -> ResolvedValue {
         value,
         origin,
         evidence,
-        dimension: def.and_then(|d| d.dimension.clone()),
+        dimension: def.and_then(AttributeDef::declared_dimension),
         display_unit: def
             .map(|d| d.display_unit().to_string())
             .unwrap_or_default(),

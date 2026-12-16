@@ -46,6 +46,14 @@ export function initialForm(part: PartRow): PlacementForm {
   };
 }
 
+/**
+ * 欄を作り直す鍵。欄は最初の値で作るので、部品の配置の値が変わったら（保存後に、設計と部品の応答のどちらが先に届いても）
+ * 作り直して、古い位置を書き戻さないようにする。
+ */
+export function placementKey(part: PartRow): string {
+  return `${part.id}|${JSON.stringify(initialForm(part))}`;
+}
+
 function sameForm(a: PlacementForm, b: PlacementForm): boolean {
   return (
     a.on === b.on &&
@@ -275,6 +283,12 @@ function Readout({
   );
 }
 
+/** 形態で上書きした姿勢。取付のある部品は取付点に対する姿勢、取付のない部品（根）は機体座標の姿勢 */
+function overriddenPose(part: PartRow): PoseQuantities | null {
+  if (!part.mount) return part.body?.quantities ?? null;
+  return part.mount.overridden ? part.mount.relative : null;
+}
+
 /** 部品詳細では上書きがある形態だけを読み、取付点に対する姿勢を表示する。 */
 export function PlacementOverrides({ design, part }: { design: DesignView; part: PartRow }) {
   const t = useT().components.placement;
@@ -294,11 +308,7 @@ export function PlacementOverrides({ design, part }: { design: DesignView; part:
             skeleton={<SkeletonBlock className="h-9" />}
           >
             {({ part }) => (
-              <Readout
-                label={idWithName(configuration)}
-                pose={part.mount?.overridden ? part.mount.relative : null}
-                empty="—"
-              />
+              <Readout label={idWithName(configuration)} pose={overriddenPose(part)} empty="—" />
             )}
           </QueryState>
         ))}

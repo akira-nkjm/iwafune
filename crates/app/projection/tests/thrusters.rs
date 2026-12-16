@@ -152,3 +152,86 @@ fn rw_unloading_sees_thrust_misalignment_in_firing_modes() {
     assert!(safe.spacecraft.thrust.is_none());
     assert!(safe.rcs.is_some());
 }
+
+/// 員数 2 の RW・MTQ・スラスタは、1 台の 2 倍の容量・双極子・推力として解析の入力に渡る。
+/// 角運動量のアンロード時間を決める最大のホイールは 1 台の値のまま。
+#[test]
+fn actuator_count_scales_wheels_dipoles_and_thrust() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = demo_with_thruster(tmp.path());
+    let mut design = base.clone();
+    design.parts.get_mut("RW_X").unwrap().count = 2;
+    design.parts.get_mut("MTQ_X").unwrap().count = 2;
+    design.parts.get_mut("THR_1").unwrap().count = 2;
+    let (r0, r1) = (fune_model::resolve(&base), fune_model::resolve(&design));
+    let one = fune_projection::aocs::unload_time(&Context::new(&base, &r0, None).unwrap()).unwrap();
+    let two =
+        fune_projection::aocs::unload_time(&Context::new(&design, &r1, None).unwrap()).unwrap();
+    let dipole = |i: &sat_analysis::aocs::UnloadTimeInput, id: &str| {
+        i.magnetorquers
+            .iter()
+            .find(|m| m.id == id)
+            .unwrap()
+            .max_dipole
+            .value()
+    };
+    assert!((dipole(&two, "MTQ_X") - 2.0 * dipole(&one, "MTQ_X")).abs() < 1e-12);
+    assert!((dipole(&two, "MTQ_Y") - dipole(&one, "MTQ_Y")).abs() < 1e-12);
+    assert!(
+        (two.thrusters[0].thrust.value() - 2.0 * one.thrusters[0].thrust.value()).abs() < 1e-15
+    );
+    // アンロード時間の基準は「最大の 1 台」なので、ホイールは足し合わせない
+    let wheel = |i: &sat_analysis::aocs::UnloadTimeInput, id: &str| {
+        i.wheels
+            .iter()
+            .find(|w| w.id == id)
+            .unwrap()
+            .max_momentum
+            .value()
+    };
+    assert!((wheel(&two, "RW_X") - wheel(&one, "RW_X")).abs() < 1e-15);
+    // 姿勢変更・RW の容量は同じ軸の 2 台分
+    let slew = |d: &fune_model::Design, r: &fune_model::resolve::Resolved| {
+        let ctx = Context::new(d, r, None).unwrap();
+        fune_projection::aocs::slew_time(&ctx).unwrap()
+    };
+    let (s0, s1) = (slew(&base, &r0), slew(&design, &r1));
+    let h = |i: &sat_analysis::aocs::SlewTimeInput| {
+        i.wheels
+            .iter()
+            .find(|w| w.id == "RW_X")
+            .unwrap()
+            .max_momentum
+            .value()
+    };
+    assert!((h(&s1) - 2.0 * h(&s0)).abs() < 1e-15);
+}
+
+/// 噴射の割合は、モードの割り当ての `active` と予備機の状態を見る（員数は `counted_states` と同じ）。
+#[test]
+fn thrust_disturbance_follows_active_units_and_cold_spare() {
+    use fune_model::design::Redundancy;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    {
+        let p = design.parts.get_mut("THR_1").unwrap();
+        p.count = 3;
+        p.redundancy = Redundancy::Cold;
+    }
+    let mut assign = StateAssign::new("off");
+    assign.duty.insert("on".to_owned(), 0.1);
+    assign.active = Some(2);
+    design
+        .modes
+        .get_mut("MISSION")
+        .unwrap()
+        .states
+        .insert("THR_1".into(), assign);
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let input = fune_projection::aocs::rw_unloading_for_mode(&ctx, Some("MISSION")).unwrap();
+    let f = &input.spacecraft.thrust.as_ref().unwrap().firing[0];
+    // 稼働 2 台が時間の 10 % 噴射する。冷予備の 1 台は停止
+    let effective = f.thruster.thrust.value() * f.firing_fraction.value();
+    assert!((effective - 2.0 * 0.010 * 0.1).abs() < 1e-15, "{effective}");
+}

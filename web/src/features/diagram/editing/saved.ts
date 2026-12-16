@@ -4,11 +4,15 @@ import type { DesignView, ViewNodePos } from "@/api/types";
 export const SNAP = 10;
 export const snap = (v: number) => Math.round(v / SNAP) * SNAP;
 
+/** 保存された図（GET /design の views）のうち、名前が `view` のもの。古いサーバーは views を返さないことがある */
+export function savedView(design: DesignView | undefined, view: string) {
+  return (design?.views ?? []).find((x) => x.id === view);
+}
+
 /** 保存された図の位置（GET /design の views。view/<view>.toml）。x, y は親に対する相対 */
 export function savedLayout(design: DesignView, view: string): Map<string, ViewNodePos> {
   const out = new Map<string, ViewNodePos>();
-  // 古いサーバーは views を返さないことがある
-  const v = (design.views ?? []).find((x) => x.id === view);
+  const v = savedView(design, view);
   if (!v) return out;
   for (const [id, n] of Object.entries(v.nodes))
     out.set(id, { id, x: n.x, y: n.y, w: n.w ?? null, h: n.h ?? null });

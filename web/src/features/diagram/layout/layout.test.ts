@@ -5,7 +5,7 @@ import { MIN_GAP } from "./compact";
 import { anchorOf, type Box, type DiagramLayout, extentOf, type Pt } from "./geometry";
 import { layoutModel } from "./layout";
 import { connectedNodes } from "./pack";
-import { compactShape } from "./place";
+import { compactShape, slotIndex } from "./place";
 import { routeWires } from "./route";
 import { lineStats } from "./score";
 
@@ -74,7 +74,7 @@ describe("デモの系統図の配置", () => {
       }
   });
 
-  it("枠の中は縦 1 列にも横 1 行にも並べない", () => {
+  it("枠の中は、長い 1 列にも長い 1 行にも並べない（2 個の縦並びのような短いものは許す）", () => {
     expect(compactShape(5, 1)).toBe(false);
     expect(compactShape(5, 5)).toBe(false);
     expect(compactShape(5, 2)).toBe(true);
@@ -343,5 +343,19 @@ describe("線の混み具合（score.ts）", () => {
     ]);
     expect(lineStats(edges(["N1", "N2"]), overlap).overlaps).toBe(1);
     expect(lineStats(edges(["N1", "N1"]), overlap).overlaps).toBe(0);
+  });
+});
+
+describe("升目の逆引き", () => {
+  it("升目の番号からルートを直接引ける", () => {
+    const index = slotIndex(
+      new Map([
+        ["A", 2],
+        ["B", 0],
+      ]),
+    );
+    expect(index.get(2)).toBe("A");
+    expect(index.get(0)).toBe("B");
+    expect(index.get(1)).toBeUndefined();
   });
 });

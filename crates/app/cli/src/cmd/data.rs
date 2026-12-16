@@ -11,7 +11,9 @@ pub fn run(cmd: &DataCmd, out: &Out) -> anyhow::Result<u8> {
         DataCmd::Status => data::data_status()?,
         DataCmd::Fetch { id, from } => {
             let s = data::fetch(id, from.as_deref())?;
-            out.ok(format!("Fetched {id} and verified its SHA-256"));
+            if !out.json {
+                out.ok(format!("Fetched {id} and verified its SHA-256"));
+            }
             s
         }
         DataCmd::SpaceWeather { date, activity } => {

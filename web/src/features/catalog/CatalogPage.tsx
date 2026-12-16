@@ -67,10 +67,11 @@ export function CatalogPage() {
           ) : null;
         }}
       />
-      {design.data && sharedOpen && (
+      {/* 閉じても外さない（実行中の更新の状態をダイアログが持ち続け、開き直しで再送できないようにする） */}
+      {design.data && (
         <SharedCatalogsDialog
           catalogs={design.data.project.catalogs}
-          open
+          open={sharedOpen}
           onOpenChange={setSharedOpen}
         />
       )}

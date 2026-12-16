@@ -81,7 +81,7 @@ export const q = {
     const opsJson = JSON.stringify(ops);
     return queryOptions({
       queryKey: analyzed
-        ? keys.analyzedModes(system, kase, opsJson)
+        ? keys.analyzedModes(system, kase, opsJson, summary)
         : keys.systemModes(system, opsJson, summary),
       queryFn: () =>
         api<SystemModesView>(`/system_modes/${seg(system)}`, {
@@ -310,7 +310,14 @@ function systemEntries(entries: readonly AnalysisEntry[], system: string | null)
 export function useSystemAnalyses(system: string | null) {
   const catalog = useQuery(q.analyses());
   const entries = systemEntries(catalog.data ?? [], system);
-  return { entries, ids: entries.map((e) => e.info.id), loading: catalog.isPending };
+  return {
+    entries,
+    ids: entries.map((e) => e.info.id),
+    loading: catalog.isPending,
+    /** 一覧を読めなかったとき（空の一覧と区別する） */
+    error: catalog.error,
+    refetch: catalog.refetch,
+  };
 }
 
 /**
@@ -336,5 +343,12 @@ export function useConditionAnalyses(topic: ConditionTopic) {
   const entries = listable(catalog.data ?? []).filter(
     (e) => e.info.area.kind === "condition" && e.info.area.value === topic,
   );
-  return { entries, ids: entries.map((e) => e.info.id), loading: catalog.isPending };
+  return {
+    entries,
+    ids: entries.map((e) => e.info.id),
+    loading: catalog.isPending,
+    /** 一覧を読めなかったとき（空の一覧と区別する） */
+    error: catalog.error,
+    refetch: catalog.refetch,
+  };
 }

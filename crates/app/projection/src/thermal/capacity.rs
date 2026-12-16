@@ -8,7 +8,7 @@ use super::network::{node_part, nodes};
 use super::{thermal, thermal_nodes};
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use fune_model::design::{EntityKey, ThermalNodeDef, ThermalNodes};
+use fune_model::design::{EntityKey, ThermalNodeDef, ThermalNodes, ThermalSettings};
 use fune_model::resolve::Resolved;
 use fune_model::{Design, Diagnostic, Target};
 use sat_analysis::thermal::network::ThermalNode;
@@ -37,7 +37,12 @@ fn probe(ctx: &Context<'_>, id: &str, def: &ThermalNodeDef) -> (ThermalNode, boo
 /// 熱容量が 0 の部品（質量 0。質量や比熱が無い部品は不足入力として残す）の節点を、取付先をたどって最初に見つかる
 /// 熱容量のある節点にまとめる。取付先に熱容量のある節点が無ければそのまま（解析が不足入力にする）。`[nodes]` に書いた部品は動かさない。
 /// 熱容量の有無は `ThermalNode::lacks_heat_capacity` で決める。
-pub(super) fn lump_massless(ctx: &Context<'_>, mut map: ThermalNodes) -> ThermalNodes {
+/// 升に分ける板（`[subdivide.<部品>]`。解析は 1 部品の節点だけを分けられる）の節点へはまとめない。
+pub(super) fn lump_massless(
+    ctx: &Context<'_>,
+    s: &ThermalSettings,
+    mut map: ThermalNodes,
+) -> ThermalNodes {
     let lacks = |map: &ThermalNodes, node: &str| {
         map.iter()
             .find(|(id, _)| *id == node)
@@ -58,7 +63,7 @@ pub(super) fn lump_massless(ctx: &Context<'_>, mut map: ThermalNodes) -> Thermal
             .mount_ancestors(&part)
             .into_iter()
             .filter_map(|a| map.node_of(a).map(str::to_owned))
-            .find(|n| *n != part && !lacks(&map, n));
+            .find(|n| *n != part && !s.subdivide.contains_key(n) && !lacks(&map, n));
         if let Some(node) = target {
             map.lump_into(&part, &node);
         }

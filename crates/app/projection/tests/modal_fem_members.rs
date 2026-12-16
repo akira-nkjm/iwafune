@@ -180,12 +180,10 @@ fn parts_on_a_frame_with_members_tie_to_its_edges() {
         (out.frames[0].edges, out.frames[0].unmodelled_edges.len()),
         (12, 0)
     );
-    assert!(
-        out.attachments
-            .iter()
-            .filter(|r| r.id == "A")
-            .all(|r| r.panel == "F" && r.edge.is_some())
-    );
+    let a_rows: Vec<_> = out.attachments.iter().filter(|r| r.id == "A").collect();
+    // 行が 1 つも無くても `all` は真になるので、A の接続行があることを先に確かめる
+    assert!(!a_rows.is_empty());
+    assert!(a_rows.iter().all(|r| r.panel == "F" && r.edge.is_some()));
     let b_rows: Vec<_> = out.attachments.iter().filter(|r| r.id == "B").collect();
     assert_eq!(
         (

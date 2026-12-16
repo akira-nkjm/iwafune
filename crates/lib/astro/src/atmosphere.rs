@@ -36,6 +36,34 @@ pub enum AtmosphereModel {
 /// 高度・緯度・経度は [`crate::earth::geodetic_from_eci`]（WGS84）で求める。NRLMSISE-00 の地方太陽時は
 /// 原典の推奨どおり `UT [h] + 経度 [deg]/15`（平均太陽時）にする（[`nrlmsise00::Nrlmsise00Input::from_geodetic`]）。
 pub fn earth_density_kg_m3(model: &AtmosphereModel, r_eci_m: Vec3, epoch: Epoch) -> f64 {
+    earth_density(model, r_eci_m, epoch, |out| out.total_mass_density_kg_m3)
+}
+
+/// 中心天体まわりの抗力用の有効質量密度 [kg/m³]。NRLMSISE-00 は異常酸素を含む（原典 `gtd7d`）。
+/// 大気モデルを持つ地球でだけ評価し、ほかの中心天体では 0 を返す。
+pub fn drag_density_about_kg_m3(
+    central: CentralBody,
+    model: &AtmosphereModel,
+    r_rel_m: Vec3,
+    epoch: Epoch,
+) -> f64 {
+    match central {
+        CentralBody::Earth => earth_density(
+            model,
+            r_rel_m,
+            epoch,
+            nrlmsise00::Nrlmsise00Output::drag_mass_density_kg_m3,
+        ),
+        _ => 0.0,
+    }
+}
+
+fn earth_density(
+    model: &AtmosphereModel,
+    r_eci_m: Vec3,
+    epoch: Epoch,
+    mass_density: impl FnOnce(&nrlmsise00::Nrlmsise00Output) -> f64,
+) -> f64 {
     match *model {
         AtmosphereModel::Exponential => {
             let (_, _, alt) = geodetic_from_eci(r_eci_m, epoch);
@@ -47,7 +75,7 @@ pub fn earth_density_kg_m3(model: &AtmosphereModel, r_eci_m: Vec3, epoch: Epoch)
                 f107_81day_avg: f107a,
                 geomagnetic: nrlmsise00::GeomagneticActivity::DailyAp(ap),
             };
-            density_nrlmsise00_kg_m3(&weather, r_eci_m, epoch)
+            mass_density(&nrlmsise00_at(&weather, r_eci_m, epoch))
         }
     }
 }
@@ -59,6 +87,14 @@ pub fn density_nrlmsise00_kg_m3(
     r_eci_m: Vec3,
     epoch: Epoch,
 ) -> f64 {
+    nrlmsise00_at(weather, r_eci_m, epoch).total_mass_density_kg_m3
+}
+
+fn nrlmsise00_at(
+    weather: &nrlmsise00::SpaceWeather,
+    r_eci_m: Vec3,
+    epoch: Epoch,
+) -> nrlmsise00::Nrlmsise00Output {
     let (lat, lon, alt) = geodetic_from_eci(r_eci_m, epoch);
     let (doy, sec) = epoch.day_of_year_and_seconds();
     let input = nrlmsise00::Nrlmsise00Input::from_geodetic(
@@ -69,7 +105,7 @@ pub fn density_nrlmsise00_kg_m3(
         lon.to_degrees(),
         *weather,
     );
-    nrlmsise00::evaluate(&input).total_mass_density_kg_m3
+    nrlmsise00::evaluate(&input)
 }
 
 /// 中心天体 `central` のまわりの大気密度 [kg/m³]。大気のモデルは地球だけなので、ほかの中心天体では 0 を返す。
@@ -206,5 +242,52 @@ mod tests {
             assert!((below / above - 1.0).abs() < 0.2, "{base} km");
         }
         assert_eq!(density_exponential_kg_m3(-10.0), 1.225);
+    }
+
+    #[test]
+    fn drag_at_1000_km_includes_anomalous_oxygen() {
+        use crate::earth::{ecef_to_eci, geodetic_to_ecef};
+        use crate::force::{DragParams, earth_drag_eci, earth_relative_wind_eci};
+        use crate::state::OrbitState;
+        use nrlmsise00::{Nrlmsise00Input, SpaceWeather, evaluate};
+
+        let epoch = Epoch::parse("2001-06-21T20:50:00Z").unwrap();
+        let lat = 60.0_f64;
+        let lon = -70.0_f64;
+        let r = ecef_to_eci(
+            geodetic_to_ecef(lat.to_radians(), lon.to_radians(), 1e6),
+            epoch,
+        );
+        let state = OrbitState {
+            r_eci: r,
+            v_eci: Vec3::Y * 7500.0,
+        };
+        let model = AtmosphereModel::Nrlmsise00 {
+            f107: 150.0,
+            f107a: 150.0,
+            ap: 4.0,
+        };
+        let params = DragParams {
+            cd: 2.0,
+            area_to_mass: 0.1,
+            atmosphere: model,
+        };
+        let neutral = evaluate(&Nrlmsise00Input::from_geodetic(
+            172,
+            75_000.0,
+            1e6,
+            lat,
+            lon,
+            SpaceWeather::nominal(),
+        ));
+        // gtd7d: 中性大気の質量密度に異常酸素の数密度 × 16 amu を足す。
+        let rho = neutral.total_mass_density_kg_m3 + 16.0 * 1.66e-27 * neutral.anomalous_o_m3;
+        let wind = earth_relative_wind_eci(r, state.v_eci);
+        let expected = -0.5 * rho * params.cd * params.area_to_mass * wind.norm() * wind;
+        let actual = earth_drag_eci(&params, epoch, &state);
+        assert!(
+            (actual - expected).norm() / expected.norm() < 1e-9,
+            "{actual:?} vs {expected:?}"
+        );
     }
 }

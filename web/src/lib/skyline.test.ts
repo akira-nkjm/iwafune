@@ -72,3 +72,20 @@ describe("packRects", () => {
     expect(packRects([], 100, 10)).toEqual({ spots: [], width: 0, height: 0 });
   });
 });
+
+describe("packRects の境界", () => {
+  it("幅 0 の要素を gap 0 で置いても、位置が有限の数になる", () => {
+    const p = packRects(
+      [
+        { width: 0, height: 10 },
+        { width: 40, height: 20 },
+      ],
+      100,
+      0,
+    );
+    for (const s of p.spots) {
+      expect(Number.isFinite(s.x)).toBe(true);
+      expect(Number.isFinite(s.y)).toBe(true);
+    }
+  });
+});

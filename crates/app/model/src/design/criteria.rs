@@ -13,6 +13,7 @@
 
 use super::{BudgetKind, ConstraintKind, Design, Requirement, RequirementInput};
 use crate::value::Quantity;
+use crate::value::units::parse_dimension_name;
 use sat_checkkey::family;
 
 /// 基準を要求から取る判定 1 つの宣言。
@@ -142,6 +143,18 @@ pub fn key_covers(requirement_key: &str, produced: &str) -> bool {
             .is_some_and(|rest| rest.starts_with([':', '@']))
 }
 
+/// 要求の確かめる先 `(解析, 判定のキー)` を、基準が同じ物になるよう正規化したもの。
+/// `structure.launch_fit` の `frequency:<軸>` は `structure.modal_estimate` の `<軸>` と同じ下限候補に入る（兄弟の判定はこの形で比べる）。
+fn verify_key(r: &Requirement) -> Option<(String, String)> {
+    let (a, c) = (r.verify.analysis.as_deref()?, r.verify.check.as_deref()?);
+    match (a, c.strip_prefix("frequency:")) {
+        ("structure.launch_fit", Some(axis)) => {
+            Some(("structure.modal_estimate".to_owned(), axis.to_owned()))
+        }
+        _ => Some((a.to_owned(), c.to_owned())),
+    }
+}
+
 /// 解析 `analysis` の判定 `key` が基準を要求から取るなら、その宣言。
 pub fn declared(analysis: &str, key: &str) -> Option<&'static CriterionDecl> {
     CRITERIA
@@ -175,8 +188,16 @@ impl Criterion {
         if r.constraint.kind != kind {
             return None;
         }
+        // 要求が宣言した次元（`quantity`）も、基準の次元と合うこと（単位省略の無次元の値が別の次元の基準に入らない）
+        let (have, want) = (
+            parse_dimension_name(&r.quantity).ok()?,
+            parse_dimension_name(quantity).ok()?,
+        );
+        if !have.is_compatible_with(want) {
+            return None;
+        }
         let value = r.constraint.value.clone()?;
-        let si = value.si_as(quantity).ok()?;
+        let si = value.si_as(quantity).ok().filter(|v| v.is_finite())?;
         Some(Self {
             requirement: r.id.to_string(),
             value,
@@ -247,12 +268,10 @@ impl Design {
             if let Some(kind) = r.verify.budget {
                 return o.verify.budget == Some(kind);
             }
-            match (&r.verify.analysis, &r.verify.check) {
-                (Some(a), Some(c)) if o.verify.analysis.as_ref() == Some(a) => o
-                    .verify
-                    .check
-                    .as_deref()
-                    .is_some_and(|oc| key_covers(c, oc) || key_covers(oc, c)),
+            match (verify_key(r), verify_key(o)) {
+                (Some((a, c)), Some((oa, oc))) => {
+                    a == oa && (key_covers(&c, &oc) || key_covers(&oc, &c))
+                }
                 _ => false,
             }
         };
