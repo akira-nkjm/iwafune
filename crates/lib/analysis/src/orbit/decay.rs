@@ -49,12 +49,8 @@ pub use output::{DecayCase, DecayUsed, DragAreaSource, StationKeeping, Unplanned
 
 /// 1 年 [s]（ユリウス年）。
 pub const YEAR_S: f64 = SECONDS_PER_JULIAN_CENTURY / 100.0;
-/// 抗力係数の既定値（自由分子流の中の箱形の衛星の慣例値 2.2。Vallado, 4th ed., §8.6.2）。
-pub const DEFAULT_DRAG_COEFFICIENT: f64 = 2.2;
-/// 太陽輻射圧の反射係数 Cr の既定値（1.3）。Cr は完全吸収で 1、完全鏡面反射で 2（Montenbruck & Gill, *Satellite Orbits*, §3.4）。
-/// 1.3 は箱形で一部が反射する機体の慣例の値（設計が `analysis.aocs.srp_coefficient` を書けばその値）。
-/// 要素の軌道の数値伝播（`fune_projection` の `craft_forces`）が抗力係数の既定と並べて使う。
-pub const DEFAULT_REFLECTIVITY_COEFFICIENT: f64 = 1.3;
+/// 抗力係数 Cd と太陽輻射圧の反射係数 Cr の既定値。**既定値の置き場は sat-astro**（`sat_astro::force`。要素の軌道の数値伝播の力も同じ値を使う）。
+pub use sat_astro::force::{DEFAULT_DRAG_COEFFICIENT, DEFAULT_REFLECTIVITY_COEFFICIENT};
 /// 積分の期間の上限の既定値（25 年。IADC のデブリ低減ガイドラインの廃棄後 25 年）。
 pub const DEFAULT_SPAN_S: f64 = 25.0 * YEAR_S;
 /// 再突入とみなす高度の既定値（120 km。これより下は数時間で落ちる）。

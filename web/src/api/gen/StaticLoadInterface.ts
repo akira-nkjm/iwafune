@@ -5,9 +5,9 @@
  */
 export type StaticLoadInterface = { 
 /**
- * 取付先の ID（[`StaticLoadItem::mount`] と同じ）
+ * 取付先の ID（[`StaticLoadItem::mount`] と同じ。`None` は打ち上げ機）
  */
-mount: string, allowable_axial: number | null, allowable_lateral: number | null, allowable_moment: number | null, 
+mount: string | null, allowable_axial: number | null, allowable_lateral: number | null, allowable_moment: number | null, 
 /**
  * 取付先全体ではなく、この部品の接続だけを判定する場合の部品 ID。
  */

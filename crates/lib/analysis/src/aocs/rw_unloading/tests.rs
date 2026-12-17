@@ -229,6 +229,7 @@ fn thrust_misaligned() -> ThrustDisturbance {
             thruster: thruster("T", Vec3::new(0.0, 0.0, -0.1), Vec3::Z),
             firing_fraction: Fraction::new(0.01),
         }],
+        eclipse_firing: None,
     }
 }
 

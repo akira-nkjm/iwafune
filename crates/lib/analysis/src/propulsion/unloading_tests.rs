@@ -50,6 +50,7 @@ fn rw_input(rcs: Option<Vec<Thruster>>) -> RwUnloadingInput {
             thruster: rcs_thruster("T", Vec3::new(0.0, 0.0, -0.1), Vec3::Z),
             firing_fraction: Fraction::new(0.01),
         }],
+        eclipse_firing: None,
     };
     RwUnloadingInput {
         timeline: leo_timeline(nadir_pointing_z(), 2.0, 10.0),

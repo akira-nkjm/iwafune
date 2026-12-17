@@ -106,3 +106,16 @@ fn an_incomplete_mode_law_is_a_missing_input_of_the_power_analyses() {
         "{paths:?}"
     );
 }
+
+/// `inertial` は副軸の基準を使わない: `secondary_reference = "body"` で `secondary_target` が無くても、不足入力にしない
+/// （検査は使わない欄を警告にするだけ）。
+#[test]
+fn an_inertial_law_does_not_read_the_secondary_reference() {
+    let mut s = setting(AttitudeLawKind::Inertial);
+    s.secondary_reference = Some(AttitudeReferenceKind::Body);
+    assert!(matches!(law_of(&s), Ok(AttitudeLaw::Inertial { .. })));
+    // 副軸を使う姿勢則は、これまでどおり足りない欄を返す
+    let mut s = setting(AttitudeLawKind::SunPointing);
+    s.secondary_reference = Some(AttitudeReferenceKind::Body);
+    assert_eq!(law_of(&s).unwrap_err(), IncompleteLaw::SecondaryTarget);
+}

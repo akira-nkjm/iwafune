@@ -297,3 +297,9 @@ fn changing_the_halo_after_the_table_is_built_rebuilds_the_table() {
         "{after} == {before}"
     );
 }
+
+/// 枝の既定は北（設計が枝を書かないときに使う。射影はこの既定へ任せる）。
+#[test]
+fn the_default_halo_branch_is_north() {
+    assert_eq!(Branch::default(), Branch::North);
+}

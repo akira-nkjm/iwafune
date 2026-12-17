@@ -49,7 +49,7 @@ Where is the spacecraft's centre of mass and how is its inertia distributed abou
 | Box dimensions and pose | $a_i,b_i,c_i,\mathbf r_i,\mathbf R_i$ | m, m, m, m, 1 | `size`, mount chain and configuration | Point mass without size, origin and identity rotation if unplaced |
 | Mass cap | $M_{\mathrm{lim}}$ | kg | Mass budget requirement, `constraint.value` | Optional |
 | Centre-of-mass box, intrinsic inertia | — | m, kg·m² | Library inputs `com_box`, `inertia` | Unset by the design projection |
-| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: no envelope. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint has one angle and is not swept |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: no envelope. A zero axis is a missing input naming the joint. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint has one angle and is not swept |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (the mount chain; the same rule as the solar panels) | — |
 
 ### Equations
@@ -445,14 +445,14 @@ How much load does each connection carry at launch, and what margin remains agai
 | Quantity | Unit | Design data and defaults |
 |---|---|---|
 | Part and tank mass | kg | Dry `mass × count` and the tank's effective load from `propulsion.propellant`. The load is a point mass at the tank origin and is counted once per tank record. A part without a `mass` attribute in the middle of a mount chain is passed on with mass 0, so the mass behind it reaches the launch interface. |
-| Axial and lateral acceleration | g₀ | `conditions.launch.load_axial` and `load_lateral`, then dispenser and launcher catalog `launch_load_axial` and `launch_load_lateral` (read on the side the case's `side` selects, as for part values). Required. |
+| Axial and lateral acceleration | g₀ | `conditions.launch.load_axial` and `load_lateral`, then dispenser and launcher catalog `launch_load_axial` and `launch_load_lateral` (read on the side the case's `side` selects, as for part values). A written value with a unit must be an acceleration (a mass unit is a missing input). Required. |
 | Connection allowables and fastener count | N, N·m, 1 | `[mount.load]` on the carried part. Omitted count assumes a single fastener. `analysis.structure.fastener_allowable` is the default yield shear allowable when neither shear allowable is written. |
 | Launch interface allowables | N, N·m | `launch_allowable_axial`, `launch_allowable_lateral`, `launch_allowable_moment` and corresponding `launch_ultimate_*` values from the selected dispenser or, in its absence, the selected launcher. These are whole-interface allowables. |
 | Safety factors | 1 | `conditions.launch.safety_factor_yield` applies to `allowable_*` and the default shear allowable (default 1.25). `safety_factor_ultimate` applies to `ultimate_*` only (default 1.4). |
 
 ### Equations
 
-A connection carries its part and all descendants. Let $M_m$ be the carried mass, $g_0=9.80665$ m/s², $n_{a,k}$ and $n_{l,k}$ the case load factors, and $N$ the number of fasteners. The height $h_i$ is the absolute difference in body-axis $Z$ between subtree centre of mass and mount point. For `LV`, the height runs from the body origin to the whole vehicle's launch centre of mass. The reported bending moment of a receiving part sums the modeled connection moments.
+A connection carries its part and all descendants. Let $M_m$ be the carried mass, $g_0=9.80665$ m/s², $n_{a,k}$ and $n_{l,k}$ the case load factors, and $N$ the number of fasteners. The height $h_i$ is the absolute difference in body-axis $Z$ between subtree centre of mass and mount point. For `LV` (the launch vehicle; the input keeps it apart from a part whose ID is `LV`), the height runs from the body origin to the whole vehicle's launch centre of mass. The reported bending moment of a receiving part sums the modeled connection moments.
 
 ```math
 \begin{aligned}
@@ -714,7 +714,7 @@ Does the launch configuration meet the mass, stowed envelope and minimum global 
 
 ### Equations
 
-The mass budget includes growth on dry parts and the loaded propellant without growth. The envelope is the body-axis bounding box of all parts with a size in the active configuration (else the root part's `size`), compared axis by axis without rotation, as lengths. A dispenser attribute takes precedence over the launcher for an envelope or a base frequency limit. Each limit may also come from a requirement, and the strictest applies: the smallest mass, the largest frequency. A dated transfer with departure provided by the launcher can use a payload capability curve at departure characteristic energy $C_3$ (m²/s²), read piecewise linearly (0 kg above the last point, flagged as beyond capability). The loaded propellant excludes the launcher-provided burn, and the system margin does not reduce the launch limit.
+The mass budget includes growth on dry parts and the loaded propellant without growth. The envelope is the body-axis bounding box of all parts with a size in the active configuration (else the root part's `size`; several candidates for the root is a missing input only when an allowed envelope is set, because no envelope is judged without one), compared axis by axis without rotation, as lengths. A dispenser attribute takes precedence over the launcher for an envelope or a base frequency limit. Each limit may also come from a requirement, and the strictest applies: the smallest mass, the largest frequency. A dated transfer with departure provided by the launcher can use a payload capability curve at departure characteristic energy $C_3$ (m²/s²), read piecewise linearly (0 kg above the last point, flagged as beyond capability). The loaded propellant excludes the launcher-provided burn, and the system margin does not reduce the launch limit.
 
 $M_{\mathrm{launch}}$ is mass in kg with growth and propellant. For axis $d$, $x_{\min,d},x_{\max,d}$ are the extrema of all used box corners and $S_d$ their span in m. The margins are dimensionless.
 

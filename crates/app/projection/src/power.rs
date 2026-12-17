@@ -20,6 +20,7 @@ use sat_analysis::power::{
 use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_astro::timeline::TimelineSpec;
 use sat_units::typed::{Area, Energy, Fraction, Power, Time, Voltage};
+use std::collections::BTreeSet;
 
 mod joints;
 mod sequence;
@@ -229,7 +230,15 @@ pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingIn
         .collect();
     let (sequence, sequence_timing) = sequence::active(ctx, &mut m);
     let base_mode = base_mode(ctx);
-    let mode_attitudes = mode_law_map(ctx, &mut m);
+    // ケースがモードを選ぶなら、そのモードと、並び・基本のモードが使うモードの姿勢則だけを読む
+    // （選んだケースと無関係なモードの不完全な姿勢則で、解析全体を失敗させない）
+    let used: Option<BTreeSet<String>> = mode.as_ref().map(|id| {
+        std::iter::once(id.clone())
+            .chain(sequence.iter().map(|s| s.mode.clone()))
+            .chain(base_mode.clone())
+            .collect()
+    });
+    let mode_attitudes = mode_law_map(ctx, used.as_ref(), &mut m);
     m.finish(|| {
         Some(EnergyBalanceInput {
             timeline: t?,
@@ -292,14 +301,16 @@ fn attitude_timeline(
     ))
 }
 
-/// モードごとの姿勢則（書かれているモードだけ）。
+/// モードごとの姿勢則（書かれているモードだけ。`only` があればそのモードだけ）。
 fn mode_law_map(
     ctx: &Context<'_>,
+    only: Option<&BTreeSet<String>>,
     m: &mut MissingInputs,
 ) -> std::collections::BTreeMap<String, sat_astro::attitude::AttitudeLaw> {
     ctx.design
         .modes
         .values()
+        .filter(|md| only.is_none_or(|set| set.contains(md.id.as_str())))
         .filter_map(|md| Some((md.id.to_string(), mode_law(ctx, md.id.as_str(), m)?)))
         .collect()
 }

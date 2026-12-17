@@ -188,6 +188,7 @@ pub(in crate::analysis) fn orbit_propagation(
             central,
             forces,
             left_out,
+            fell_back,
         } => {
             let (left, left_ja) = if left_out.is_empty() {
                 (String::new(), String::new())
@@ -199,15 +200,34 @@ pub(in crate::analysis) fn orbit_propagation(
                     format!(" 外した力: {}。", ja.join("、")),
                 )
             };
+            // 一部の区間は J2 に戻した（理由）。数値伝播だけの結果と見分けられるよう警告にする
+            let (back, back_ja) = if fell_back.is_empty() {
+                (String::new(), String::new())
+            } else {
+                (
+                    format!(
+                        " Warning: some legs are propagated with the J2 secular terms (j2) instead: {}.",
+                        fell_back.join("; ")
+                    ),
+                    format!(
+                        " 警告: 一部の区間は J2 の永年項（j2）で伝播しています: {}。",
+                        fell_back.join("; ")
+                    ),
+                )
+            };
             (
-                Verdict::Ok,
+                if fell_back.is_empty() {
+                    Verdict::Ok
+                } else {
+                    Verdict::Warning
+                },
                 label(
                     format!(
-                        "軌道の時系列は数値伝播です（propagator = \"numerical\"。力: {}）。書かれた要素は J2 の平均要素として読み、元期の接触の状態に換算してから積分します。抗力と太陽輻射圧は、高度低下の解析と同じ質量・抗力の面積・Cd（太陽輻射圧は Cr と面積。書かれていなければ既定値）で加え、値が足りない力だけを外します。要素から読む量（β・周期・高度・季節）は書かれた平均要素のままで、ケースの元期へ進めるときの要素は J2 の永年項だけで進め、抗力による高度の低下は含みません。{left_ja}",
+                        "軌道の時系列は数値伝播です（propagator = \"numerical\"。力: {}）。書かれた要素は J2 の平均要素として読み、元期の接触の状態に換算してから積分します。抗力と太陽輻射圧は、高度低下の解析と同じ質量・抗力の面積・Cd（太陽輻射圧は Cr と面積。書かれていなければ既定値）で加え、値が足りない力だけを外します。要素から読む量（β・周期・高度・季節）は書かれた平均要素のままで、ケースの元期へ進めるときの要素は J2 の永年項だけで進め、抗力による高度の低下は含みません。{left_ja}{back_ja}",
                         forces.describe_about(*central)
                     ),
                     format!(
-                        "The orbit time series is propagated numerically (propagator = \"numerical\"; forces: {}). The written elements are read as J2 mean elements and converted to the osculating state at the epoch before integration. Drag and solar radiation pressure use the mass, drag area and Cd of the orbit.decay analysis (solar pressure: Cr and its area; defaults when not written), and only a force whose values are missing is left out. Quantities read from the elements (beta, period, altitude, season) use the written mean elements, and moving the elements to a case epoch uses the J2 secular terms only, without the altitude lost to drag.{left}",
+                        "The orbit time series is propagated numerically (propagator = \"numerical\"; forces: {}). The written elements are read as J2 mean elements and converted to the osculating state at the epoch before integration. Drag and solar radiation pressure use the mass, drag area and Cd of the orbit.decay analysis (solar pressure: Cr and its area; defaults when not written), and only a force whose values are missing is left out. Quantities read from the elements (beta, period, altitude, season) use the written mean elements, and moving the elements to a case epoch uses the J2 secular terms only, without the altitude lost to drag.{left}{back}",
                         forces.describe_about(*central)
                     ),
                 ),

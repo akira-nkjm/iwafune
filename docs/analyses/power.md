@@ -427,7 +427,7 @@ Does the battery stay within its allowed depth of discharge (DoD), and does each
 | Allowed DoD | $D_\mathrm{lim}$ | 1 (shown as %) | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
 | Charge power limit | $P_\mathrm{lim}$ | W | Typed input `max_charge_power` | no limit |
 
-Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default).
+Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default). An `active_sequence` that names no sequence is a missing input, not an empty sequence. A case that names a mode which does not exist is a missing input for every analysis, not a case without a mode. With a case that selects a mode, the attitude laws are read only for that mode, the modes of the sequence and the base mode, so an incomplete law of an unrelated mode does not stop the analysis.
 
 ### Equations
 

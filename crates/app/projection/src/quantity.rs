@@ -5,7 +5,7 @@ use crate::missing::MissingInputs;
 use fune_model::Target;
 use fune_model::design::setting_dims::SettingQuantity;
 use fune_model::value::Quantity;
-use sat_units::typed::{Decibel, Dimension, Qty};
+use sat_units::typed::{Decibel, Dimension, Dimensionless, Qty};
 
 /// 書かれた量を `Qty<D>` にする。無いとき・次元が違うときは `m` に記録して `None`。
 pub fn qty<D: Dimension>(
@@ -72,6 +72,10 @@ pub fn curve_points<A: Dimension, V: Dimension>(
     target: impl Into<Target>,
     m: &mut MissingInputs,
 ) -> Option<Vec<(Qty<A>, Qty<V>)>> {
+    if let Some(problem) = fune_model::value::Curve::shape_problem(&c.at, &c.values) {
+        m.push(target, problem);
+        return None;
+    }
     let point = |x: f64, y: f64| {
         let a = si::<A>(&Quantity::new(x, c.at_unit.clone()))?;
         let v = si::<V>(&Quantity::new(y, c.unit.clone()))?;
@@ -124,7 +128,8 @@ pub fn si<D: Dimension>(q: &Quantity) -> Result<Qty<D>, String> {
 /// 書かれた量を dB にする（単位どおりに SI の線形の比へ直してから `sat_units::ratio_to_db`。単位の無い値は線形の比、`dB` と書けば dB）。
 /// 単位が読めない・比が正でないときは理由を返す。
 fn read_db(q: &Quantity) -> Result<Decibel, String> {
-    let ratio = fune_model::value::units::to_si(q.value, &q.unit).map_err(|e| e.to_string())?;
+    // 損失・利得は無次元の量（`line_loss = 3 m` を 4.77 dB に直さない。単位の無い値は線形の比、`dB` も無次元）
+    let ratio = si::<Dimensionless>(q)?.value();
     ratio_db(ratio).ok_or_else(|| format!("{} is not a positive ratio", q.value))
 }
 

@@ -24,8 +24,13 @@ fn read(name: &str) -> Option<Vec<u8>> {
     std::fs::read(Path::new(&dir).join(name)).ok()
 }
 
-/// 配布データを読んで登録する。そろわなければ `false`。
+/// 配布データを読んで登録する（プロセスで一度だけ。試験が複数あっても同じ結果を返す）。そろわなければ `false`。
 fn install() -> bool {
+    static INSTALLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *INSTALLED.get_or_init(install_once)
+}
+
+fn install_once() -> bool {
     let files = [
         "ap8min.asc",
         "ap8max.asc",
@@ -127,4 +132,25 @@ fn computed_environment_fills_legs_without_a_table_and_a_user_table_wins() {
     assert_eq!(base.environment_source, Some(EnvironmentSource::UserTable));
     let rate = base.environment.as_ref().unwrap()[0].rate.value();
     assert!((rate - 100.0 / (365.25 * 86_400.0)).abs() < 1e-12, "{rate}");
+}
+
+/// 計算した環境を使う区間で、ケースの β が読めない（次元違い）とき、β なしの表を黙って入れず、ケースの欄を名指しした不足入力にする。
+#[test]
+fn an_unreadable_case_beta_is_a_missing_input_not_a_table_without_beta() {
+    if !install() {
+        return;
+    }
+    let mut d = demo();
+    set(&mut d, "OBC", "tid_tolerance", 0.1, "kGy");
+    set(&mut d, "OBC", "shielding", 2.0, "mm");
+    d.cases.get_mut("hot_imaging").expect("case").beta =
+        Some(fune_model::value::Quantity::new(1.0, "kg"));
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::new(&d, &resolved, Some("hot_imaging")).expect("context");
+    let missing = orbit::total_dose(&ctx).expect_err("missing");
+    let paths: Vec<String> = missing.into_vec().into_iter().map(|m| m.path).collect();
+    assert!(
+        paths.iter().any(|p| p == "cases.hot_imaging.beta"),
+        "{paths:?}"
+    );
 }

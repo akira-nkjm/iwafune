@@ -113,7 +113,7 @@ flowchart LR
 
 *計算したアンロード分は区分 `unloading` に書いた余裕へ加算します。*
 
-**区間ごとのアンロード。** 区間は、期間のあるフェーズがあればフェーズの順で、なければ設計の軌道とミッション期間の 1 区間です。区間ごとに `aocs.rw_unloading` で機体の正負の軸方向と対角方向をサンプルにします。RCS がすべてのサンプルでアンロードできるなら、最も推薬を必要とする方向が 1 日あたりの ΔV $u_j$（m/s 毎日）を決めます。$\mathbf H_\mathrm{sec}$ は周期 $P$ の 1 周回に溜まる永年の角運動量、$T_\mathrm{day}=86400$ s とします。
+**区間ごとのアンロード。** 区間は、期間のあるフェーズがあればフェーズの順で（期間のないフェーズは、アンロードの入力を作れなくても寄与が 0 なので区間にせず、ほかの区間を止めません）、なければ設計の軌道とミッション期間の 1 区間です。区間ごとに `aocs.rw_unloading` で機体の正負の軸方向と対角方向をサンプルにします。RCS がすべてのサンプルでアンロードできるなら、最も推薬を必要とする方向が 1 日あたりの ΔV $u_j$（m/s 毎日）を決めます。$\mathbf H_\mathrm{sec}$ は周期 $P$ の 1 周回に溜まる永年の角運動量、$T_\mathrm{day}=86400$ s とします。
 
 ```math
 H_\mathrm{day}=\frac{\lVert\mathbf H_\mathrm{sec}\rVert\,T_\mathrm{day}}{P},\qquad
@@ -609,7 +609,7 @@ t_j=\sum_{i<j}T_i,\qquad h_\mathrm p=a(1-e)-R,\qquad h_\mathrm a=a(1+e)-R .
 | タンクの容積 | $V$ | m³ | 役割 `propellant_tank` の部品の `tank_volume` | 必須 |
 | 書いた搭載量 | $m_\mathrm{load}$ | kg | 役割 `propellant_tank` の部品の `propellant_mass`（`fune set XE_TANK.propellant_mass "112 g"`） | なければ、必要な量を積む |
 | 推薬の名前、密度 | $\rho$ | kg/m³ | タンクの `propellant`、`propellant_density`、スラスタの `propellant` | 容積の検査には密度が要る |
-| スラスタのタンク | | | 役割 `propulsion_thruster` または RCS の `thruster` の部品の `tank` | 書かなければ、同じ推薬の任意のタンク |
+| スラスタのタンク | | | 役割 `propulsion_thruster` または RCS の `thruster` の部品、またはマヌーバが `thruster` に指す部品の `tank` | 書かなければ、同じ推薬の任意のタンク |
 | RCS のアンロード | | | `propulsion.dv_budget` と同じ。RCS のスラスタがタンクを指すと供給される | 任意 |
 
 ### 式

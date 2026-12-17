@@ -208,7 +208,8 @@ fn data_mode_values(
     mode: &sat_analysis::modes::ModeDef,
 ) -> Result<crate::dto::ModeValuesView> {
     use sat_units::typed::{DataRate, NamedKind};
-    let parts = fune_projection::cdh::data_parts(ctx);
+    // 表示用（不足入力は解析 `cdh.data_budget` が報告する）
+    let parts = fune_projection::cdh::data_parts(ctx, &mut fune_projection::MissingInputs::new());
     let (rates, checks) = sat_analysis::cdh::data_budget::mode_part_rates(mode, &parts)
         .map_err(mode_analysis_error)?;
     let values = parts.iter().zip(rates).map(|(p, rates)| {

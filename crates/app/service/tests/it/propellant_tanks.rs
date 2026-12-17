@@ -99,7 +99,7 @@ fn codes(d: &Design) -> Vec<String> {
     let r = resolve(d);
     fune_model::check(d)
         .into_iter()
-        .chain(fune_projection::propulsion::tank_refs::check(d, &r))
+        .chain(fune_projection::propulsion::tank_check::check(d, &r))
         .map(|x| x.code)
         .collect()
 }

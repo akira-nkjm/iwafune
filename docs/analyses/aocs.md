@@ -33,7 +33,7 @@ The law of each mode is set in `analysis/aocs.toml` as `analysis.aocs.law.<MODE>
 | `sun_pointing` | `axis`, `secondary`, `secondary_reference`, `secondary_target` | +Z, +X, `orbit_normal` | `axis` points at the Sun. `secondary` is turned as close as possible to the secondary reference (by default the orbit normal $\hat{\mathbf n}=\mathbf r\times\mathbf v/\lVert\mathbf r\times\mathbf v\rVert$) |
 | `nadir_pointing` | `axis`, `along_track`, `secondary_reference`, `secondary_target` | +Z, +X, `velocity` | `axis` points at the centre of the central body. `along_track` is turned as close as possible to the secondary reference (by default the inertial velocity $\mathbf v$) |
 | `body_pointing` | `target`, `axis`, `secondary`, `secondary_reference`, `secondary_target` | (`target` required), +Z, +X, `velocity` | `axis` points at the body `target`. `secondary` is turned as close as possible to the secondary reference. With `target` equal to the central body the result is exactly that of `nadir_pointing` with the same axes and reference |
-| `inertial` | `orientation` | identity quaternion $(w,x,y,z)=(1,0,0,0)$ | The body axes stay fixed relative to ECI |
+| `inertial` | `orientation` | identity quaternion $(w,x,y,z)=(1,0,0,0)$ | The body axes stay fixed relative to ECI. It has no secondary axis, so a written `secondary_reference` is not read (it does not need a `secondary_target`) |
 
 `target` and `secondary_target` are bodies, with the same names as the orbit's `central` (`earth`, `moon`, `sun`, `mercury`, `venus`, `mars`, `jupiter`, `saturn`, `uranus`, `neptune`). `secondary_reference` is one of:
 
@@ -311,7 +311,7 @@ Disturbance torques push momentum into the wheels. The analysis estimates how mu
 | Drag, reflectivity coefficients | $C_\mathrm D$, $C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`, `srp_coefficient` | Term omitted if absent |
 | Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame; the offset is from the written-pose centre of mass). With a joint, the arm is taken at the worst centre of mass over the range | From part boxes at each sample |
 | Residual dipole | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole` (body frame) | 0 |
-| Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, units firing (`counted_states`: active units and spares by `count`, `active` and `redundancy`) and their fraction of time in state `on` | None |
+| Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, units firing (`counted_states`: active units and spares by `count`, `active` and `redundancy`) and their fraction of time in state `on` (the mode's assignments for sunlit time and, when the mode has an eclipse override, the overridden assignments for eclipse; the thrust-error torque of each sample blends the two by its sunlit fraction) | None |
 
 Unlike `orbit.decay`, absent coefficients omit a term instead of assuming $C_\mathrm D=2.2$.
 

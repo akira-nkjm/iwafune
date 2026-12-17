@@ -7,7 +7,6 @@ use super::{
 use crate::parts::by_role;
 use crate::quantity::setting_opt;
 use crate::{Context, MissingInputs};
-use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::design::setting_dims as dims;
 use sat_analysis::power::sizing::{Sizing, SizingCell, SizingInput, SizingOptions};
@@ -45,18 +44,9 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
         .map(|md| (md.id.to_string(), sequence::mode_timing(md, &mut m)))
         .collect();
     let (sequence, sequence_timing) = sequence::active(ctx, &mut m);
-    if let Some(case) = ctx.case
-        && case.mode.is_some()
-        && mode.is_none()
-    {
-        m.push(
-            Target::case(case.id.as_str(), Some("mode")),
-            "The specified mode does not exist",
-        );
-    }
     // 設計寿命はミッション期間（`input = "mission_duration"` の要求）。季節の解析の期間も同じ要求から作るので同じ値
     let design_life = season.as_ref().map(|s| s.duration);
-    let mode_laws = mode_law_map(ctx, &mut m);
+    let mode_laws = mode_law_map(ctx, None, &mut m);
     m.finish(|| {
         Some(SizingInput {
             season: season?,

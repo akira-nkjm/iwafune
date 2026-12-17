@@ -34,7 +34,7 @@ For each link and ground station, how much $E_b/N_0$ margin is left at the farth
 
 ### Inputs
 
-`link` is `analysis.comm.link.<name>` and `band` is `conditions.ground.<ID>.link.<band>`. Each pair of a link and a station that has that band is one row of the result.
+`link` is `analysis.comm.link.<name>` and `band` is `conditions.ground.<ID>.link.<band>`. A loss is a dimensionless quantity (a plain number is a linear ratio, `dB` is a decibel value); a loss written in another unit, such as a length, is a missing input. Each pair of a link and a station that has that band is one row of the result.
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
@@ -233,7 +233,7 @@ Can the selected downlink carry the data that the spacecraft generates in a day,
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Downlink rate, radio settings | $R$ | bit/s | `analysis.comm.data_downlink` names the link; the selected link’s `data_rate` (or transceiver `data_rate_down` if omitted) and the radio settings of the [link budget](#commlink_budget--link-budget) | first downlink in name order |
-| Required link margin | $M_\mathrm{req}$ | dB | Tightest `margin` criterion over the stations that have the downlink band | 3 |
+| Required link margin | $M_\mathrm{req}$ | dB | Tightest `margin` criterion over the stations that have the downlink band; a station without a criterion counts as the default (so one station with a looser criterion does not relax the others) | 3 |
 | Search window | $T,\Delta t$ | s | As in visibility | as in visibility |
 | Lunar closure range span | — | s | Same mission duration or one-off trajectory span as the link budget | Same as the link budget |
 | Daily generation | $G$ | bit/day | `total_per_day` of `cdh.data_budget`; its warnings (for example a state without a rate, counted as 0) are kept and shown among the checks | must be computable |
@@ -334,7 +334,7 @@ How much housekeeping (HK) and mission data does the spacecraft generate in a da
 
 ### Equations
 
-Each part has a data rate for each state. As for the [mode load](power.md#powermode_load--mode-power-consumption), the mode definitions give the state, duty and unit count, which yields the mean rate $\bar r_{im}$ of a part in a mode. The time share of each mode gives the average over a day. Time not assigned to any mode generates no data, and a warning reports it. The compression ratio multiplies the mission stream, and the packet overhead is a fraction added to the HK stream. The required storage is the data generated over the retention time $T_\mathrm{ret}$, while the spacecraft cannot downlink. The data budget view (`fune budget data`, see [budgets](budgets.md)) uses the same retained volume and compares it with the requirement limit after the budget’s system reserve. The daily and retained data volumes must be finite and non-negative before the storage check is evaluated.
+Each part has a data rate for each state. As for the [mode load](power.md#powermode_load--mode-power-consumption), the mode definitions give the state, duty and unit count, which yields the mean rate $\bar r_{im}$ of a part in a mode. The time share of each mode gives the average over a day. A rate that is written but is neither a value nor a value per state (for example a vector) is a missing input naming the part, not an empty table. Time not assigned to any mode generates no data, and a warning reports it. The compression ratio multiplies the mission stream, and the packet overhead is a fraction added to the HK stream. The required storage is the data generated over the retention time $T_\mathrm{ret}$, while the spacecraft cannot downlink. The data budget view (`fune budget data`, see [budgets](budgets.md)) uses the same retained volume and compares it with the requirement limit after the budget’s system reserve. The daily and retained data volumes must be finite and non-negative before the storage check is evaluated.
 
 For part $i$ and mode $m$, the state $s'$ has time fraction $f_{ims'}$ (its duty), unit count $n_{ims'}$ and rate $r_{ims'}$, in bit/s. $\bar r_{im}$ is the weighted rate of part $i$ in mode $m$ in bit/s. $G_\mathrm{HK}$ and $G_\mathrm{mission}$ are the daily volumes in bit. $B_\mathrm{req}$ is the required capacity in bit. $m_\mathrm{store}$ is the storage margin and $m_\mathrm{warn}$ its warning boundary. $D=86400$ s.
 
