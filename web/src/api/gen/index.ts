@@ -543,6 +543,7 @@ export type * from "./RecordValue";
 export type * from "./Redundancy";
 export type * from "./RefKind";
 export type * from "./RemovedKeys";
+export type * from "./RenamedId";
 export type * from "./ReportExport";
 export type * from "./ReportFile";
 export type * from "./ReportItem";

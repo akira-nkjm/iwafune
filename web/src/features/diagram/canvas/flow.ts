@@ -1,9 +1,9 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { ViewNodePos } from "@/api/types";
-import { viewId } from "../editing/saved";
+
 import type { DiagramLayout } from "../layout/geometry";
 import { waypointKey } from "../layout/routes";
-import type { DiagramModel } from "../model";
+import { type DiagramModel, viewIdOf } from "../model";
 
 function parentsOf(model: DiagramModel): Map<string, string | null> {
   const m = new Map<string, string | null>();
@@ -30,7 +30,7 @@ export function flowNodes(
   // 保存した位置と大きさを優先する。枠（`fit`）は、保存した大きさが自動配置で並べた中身より小さければ中身に合わせて
   // 広げる（自動配置の並べ方が変わったとき、中のカードが枠からはみ出さないように）
   const place = (id: string, fit = false) => {
-    const s = saved.get(viewId(id));
+    const s = saved.get(viewIdOf(id));
     const b = layout.boxes.get(id) ?? { x: 0, y: 0, width: 150, height: 52 };
     const size = (stored: number | null | undefined, auto: number) =>
       stored == null ? auto : fit ? Math.max(stored, auto) : stored;
@@ -103,7 +103,7 @@ export function flowEdges(
   const parents = parentsOf(model);
   const stale = (id: string): boolean => {
     for (let p: string | null = id; p; p = parents.get(p) ?? null)
-      if (moved.has(p) || saved.has(viewId(p))) return true;
+      if (moved.has(p) || saved.has(viewIdOf(p))) return true;
     return false;
   };
   return model.edges.map((e) => {

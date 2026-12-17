@@ -152,6 +152,8 @@ export const conditionsJa = {
       map: "地上軌跡の図",
       lon: "経度",
       lat: "緯度",
+      /** 地図の格子線の目盛り（度。負は −） */
+      tick: (deg: number) => `${deg < 0 ? "−" : ""}${Math.abs(deg)}°`,
       time: {
         group: "時刻",
         slider: "フェーズの始めからの時刻",

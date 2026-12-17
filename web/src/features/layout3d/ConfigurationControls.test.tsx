@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
   form: undefined as ConfigurationText | undefined,
   renamed: undefined as string | undefined,
   command: vi.fn(),
-  apply: vi.fn(async (_request: unknown) => {}),
+  apply: vi.fn(async (_request: unknown) => ({ renamed: [] as { from: string; to: string }[] })),
   select: vi.fn(),
 }));
 

@@ -33,9 +33,6 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 const polyline = (pts: readonly LonLat[]) =>
   pts.map(([lo, la]) => `${r1(px(lo))},${r1(py(la))}`).join(" ");
 
-/** 目盛りの文字（格子線の度。正は符号なし、負は −） */
-const tick = (deg: number) => `${deg < 0 ? "−" : ""}${Math.abs(deg)}°`;
-
 /**
  * 地上軌跡の地図（SVG）: 等距円筒図法（経度 −180〜180、緯度 −90〜90）の格子線と、描く区間の軌跡・蝕の区間・地上局・直下点。
  * 海岸線は描かない（格子線だけ）。点は API の経度・緯度 [deg] をそのまま図の座標に写す。
@@ -61,7 +58,7 @@ export function GroundTrackMap({
       className="h-auto w-full bg-panel-2"
       data-testid="ground-track-map"
     >
-      <Graticule lon={m.lon} lat={m.lat} />
+      <Graticule lon={m.lon} lat={m.lat} tick={m.tick} />
       {layers.map((l) => (
         <g key={l.index} fill="none" strokeLinejoin="round" strokeLinecap="round">
           {l.eclipses.map((e, k) => (
@@ -132,7 +129,16 @@ export function GroundTrackMap({
 }
 
 /** 格子線と、軸の目盛り・軸の名前 */
-function Graticule({ lon, lat }: { lon: string; lat: string }) {
+function Graticule({
+  lon,
+  lat,
+  tick,
+}: {
+  lon: string;
+  lat: string;
+  /** 目盛りの文字（辞書の `viewer.tick`） */
+  tick: (deg: number) => string;
+}) {
   return (
     <g fontSize={10} fill={uiVar.ink3}>
       {LONS.map((v) => (

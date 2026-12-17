@@ -34,6 +34,7 @@ pub fn export_ts(dir: &Path) -> Result<Vec<PathBuf>, ExportError> {
     export_types!(cfg, names;
         fune_store::FileChange,
         fune_ops::RemovedKeys,
+        fune_ops::RenamedId,
         FormatDesignRequest,
         FormatDesignResult,
         CatalogFetchRequest,
