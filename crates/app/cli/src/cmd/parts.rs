@@ -89,21 +89,22 @@ fn value_cell(v: Option<&ValueView>) -> C {
     }
 }
 
-/// 一覧の表では、状態ごとの値は `on`（無ければ最大の状態）だけを出す。
+/// 一覧の表では、状態ごとの値は service が選んだ代表の状態だけを出す。
 fn compact_cell(v: Option<&ValueView>) -> C {
     let Some(ValueView {
-        value: ValueData::ByState { states, .. },
+        value:
+            ValueData::ByState {
+                states,
+                representative: Some(s),
+                ..
+            },
         ..
     }) = v
     else {
         return value_cell(v);
     };
-    let pick = states
-        .iter()
-        .find(|(s, _)| s.as_str() == "on")
-        .or_else(|| states.iter().max_by(|a, b| a.1.si.total_cmp(&b.1.si)));
-    match pick {
-        Some((s, q)) => C::Num(format!("{} ({s})", q.display)),
+    match states.get(s) {
+        Some(q) => C::Num(format!("{} ({s})", q.display)),
         None => value_cell(v),
     }
 }

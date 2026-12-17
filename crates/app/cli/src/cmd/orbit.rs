@@ -139,8 +139,8 @@ fn print_marks(v: &OrbitView, out: &Out) {
             t.row(vec![
                 C::Strong(s.id.clone()),
                 C::Text(s.name.clone()),
-                C::Num(format!("{:.4} deg", s.latitude_deg)),
-                C::Num(format!("{:.4} deg", s.longitude_deg)),
+                C::Num(s.latitude.display.clone()),
+                C::Num(s.longitude.display.clone()),
                 C::Num(s.min_elevation.display.clone()),
             ]);
         }

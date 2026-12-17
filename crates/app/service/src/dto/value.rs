@@ -48,6 +48,10 @@ pub enum ValueData {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         bounds: Option<BTreeMap<String, StateBounds>>,
+        /// 一覧の表に出す代表の状態（`on` があれば `on`、無ければ値が最大の状態。状態が無ければ省く）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        representative: Option<String>,
     },
     Vector {
         x: f64,
