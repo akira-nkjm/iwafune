@@ -87,6 +87,18 @@ describe("catalogTree", () => {
     expect(nodes[0]!.key).not.toBe(nodes[0]!.children[0]!.key);
   });
 
+  it("分け方が違えば、値の無いフォルダーの key も別（分類の切り替えで閉じた状態を引き継がない）", () => {
+    const unset = (by: Parameters<typeof catalogTree>[1]) =>
+      catalogTree([items[2]!], by, kinds, labels)
+        .filter((n) => n.label === "未設定")
+        .map((n) => n.key);
+    const [a] = unset("manufacturer");
+    const [b] = unset("maturity");
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
+    expect(a).not.toBe(b);
+  });
+
   it("manufacturer: メーカー → 種別。メーカー無しは未設定で末尾", () => {
     const nodes = catalogTree([items[2]!, items[0]!, items[1]!], "manufacturer", kinds, labels);
     expect(nodes.map((n) => n.label)).toEqual(["Acme", "未設定"]);

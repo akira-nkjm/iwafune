@@ -257,6 +257,20 @@ pub(in super::super) fn view_ops() -> Vec<Op> {
                     w: None,
                     h: None,
                 },
+                ViewNodePos {
+                    id: s("P5V"),
+                    x: 30,
+                    y: 40,
+                    w: Some(200),
+                    h: None,
+                },
+                ViewNodePos {
+                    id: s("LVDS_STX"),
+                    x: 50,
+                    y: 60,
+                    w: None,
+                    h: Some(90),
+                },
             ],
             remove: vec![s("OLD")],
         },
@@ -412,7 +426,11 @@ pub(in super::super) fn record_ops() -> Vec<Op> {
         Op::UnsetPhaseOrbit { phase: s("PH_X") },
         Op::UnsetPhaseLaw {
             phase: s("PH_X"),
-            mode: s("NOMINAL"),
+            mode: Some(s("NOMINAL")),
+        },
+        Op::UnsetPhaseLaw {
+            phase: s("PH_X"),
+            mode: None,
         },
         Op::SetCasePhase {
             case: s("eclipse_worst"),
@@ -583,7 +601,8 @@ pub(in super::super) fn record_ops() -> Vec<Op> {
             requirement: requirement(
                 "R_Y",
                 json!({ "statement": "Total mass", "quantity": "Mass",
-                "constraint": { "kind": "at_most", "value": { "value": 12.0, "unit": "kg" } },
+                "constraint": { "kind": "at_most", "value": { "value": 12.0, "unit": "kg",
+                    "from": { "source": "sys_judgement", "at": "p.4 \"table 2\"", "note": "n" } } },
                 "quantify": { "all_cases": true }, "verify": { "budget": "mass" } }),
             ),
         },

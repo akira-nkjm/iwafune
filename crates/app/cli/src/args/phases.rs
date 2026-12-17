@@ -58,10 +58,11 @@ pub enum PhaseCmd {
         #[command(flatten)]
         edit: EditOpts,
     },
-    /// Remove the whole attitude law override of a mode in a phase (the design law applies again)
+    /// Remove the whole attitude law override of a mode in a phase (the design law applies again);
+    /// without a mode, remove the overrides of every mode
     UnsetLaw {
         phase: String,
-        mode: String,
+        mode: Option<String>,
         #[command(flatten)]
         edit: EditOpts,
     },

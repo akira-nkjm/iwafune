@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MARK } from "@/shell/brand/brand-art";
 import { Refreshable, refreshingDim } from "./Refreshable";
-import { Settled } from "./Settled";
+import { isSettled, Settled, SettledWait } from "./Settled";
 import { Working } from "./Working";
 
 describe("Working（長い待ちの中央表示）", () => {
@@ -73,6 +73,12 @@ describe("Refreshable（前の中身を残したまま読み直す枠）", () =>
     expect(html(true, true)).toContain("pointer-events-none");
     expect(html(true, false).match(/pointer-events-none/g)).toHaveLength(2); // 帯と、中央のロゴを置く枠だけ
   });
+
+  it("操作を止めるときは、pointer-events-auto の取っ手やキー操作も止める（inert）", () => {
+    expect(html(true, true)).toContain("inert");
+    expect(html(true, false)).not.toContain("inert");
+    expect(html(false, true)).not.toContain("inert");
+  });
 });
 
 describe("Settled（そろうまで待つ枠）", () => {
@@ -110,5 +116,18 @@ describe("refreshingDim（枠にできない要素を薄くする class）", () 
         </Refreshable>,
       ),
     ).toContain("opacity-55");
+  });
+});
+
+describe("Settled が遅れて読む子を待つ", () => {
+  it("呼び手のデータ・数量の問い合わせ・遅れて読む子の、どれかが残っていれば見せない", () => {
+    expect(isSettled(false, 0, 0)).toBe(true);
+    expect(isSettled(true, 0, 0)).toBe(false);
+    expect(isSettled(false, 2, 0)).toBe(false);
+    expect(isSettled(false, 0, 1)).toBe(false);
+  });
+
+  it("SettledWait は何も描かず、Settled の外に置いても壊れない", () => {
+    expect(renderToStaticMarkup(<SettledWait />)).toBe("");
   });
 });

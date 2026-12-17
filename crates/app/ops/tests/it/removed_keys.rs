@@ -146,3 +146,28 @@ fn a_case_field_edit_keeps_every_other_field() {
         Err(OpError::NotFound { .. })
     ));
 }
+
+/// 同じ計画で、キーを落とす置き換えの後にそのレコードを改名しても、落としたキーの知らせは新しいファイルの名前で残る。
+#[test]
+fn a_drop_is_still_reported_after_the_record_is_renamed() {
+    let snap = snapshot();
+    let old = snap.design.cases["eclipse_worst"].clone();
+    let thin = Case {
+        orbits: None,
+        ..old
+    };
+    let p = plan(
+        &snap,
+        &[
+            Op::SetCase { case: thin },
+            Op::RenameCase {
+                id: "eclipse_worst".into(),
+                to: "eclipse_renamed".into(),
+            },
+        ],
+    )
+    .unwrap();
+    assert_eq!(p.removed.len(), 1, "{:?}", p.removed);
+    assert_eq!(p.removed[0].path, "cases/eclipse_renamed.toml");
+    assert_eq!(p.removed[0].keys, ["orbits"]);
+}

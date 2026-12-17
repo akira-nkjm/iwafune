@@ -15,6 +15,47 @@ fn http_command(rt: &tokio::runtime::Runtime, root: &Path, body: Value) -> Vec<V
     ops.as_array().cloned().unwrap_or_default()
 }
 
+/// 制約の量の出典（`--value-from`）も CLI と HTTP で同じファイルになり、保存した要求に残る。
+#[test]
+fn a_constraint_source_matches_cli() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t1, cli_root) = demo_copy();
+    let (_t2, http_root) = demo_copy();
+    let from = r#"{"source":"lv_icd","at":"p.4"}"#;
+    run_cli(
+        &cli_root,
+        &[
+            "requirement",
+            "add",
+            "R_FROM",
+            "--statement",
+            "The mass shall not exceed 11 kg.",
+            "--quantity",
+            "Mass",
+            "--kind",
+            "at_most",
+            "--value",
+            "11 kg",
+            "--value-from",
+            from,
+        ],
+    );
+    let ops = http_command(
+        &rt,
+        &http_root,
+        json!({ "command": "requirement_add", "id": "R_FROM",
+            "statement": "The mass shall not exceed 11 kg.", "quantity": "Mass",
+            "kind": "at_most", "value": "11 kg", "value_from": from }),
+    );
+    assert!(
+        ops.iter().all(|o| o["op"] == "create_requirement"),
+        "{ops:?}"
+    );
+    assert_same_files(&cli_root, &http_root, "requirement add --value-from");
+    let text = std::fs::read_to_string(cli_root.join("requirements/R_FROM.toml")).unwrap();
+    assert!(text.contains("lv_icd") && text.contains("p.4"), "{text}");
+}
+
 #[test]
 fn requirement_edits_match_cli() {
     let rt = tokio::runtime::Runtime::new().unwrap();

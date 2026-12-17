@@ -15,8 +15,9 @@ pub use json::{
 };
 pub use text::{
     list_from_text, list_to_text, number_to_text, number_unit_to_text, parse_clock_hours,
-    parse_number_unit, quantity_from_text, quantity_to_text, quaternion_to_text, range_to_text,
-    setting_from_text, setting_to_text, value_from_text, value_to_text, vector_to_text,
+    parse_number_unit, provenance_from_text, provenance_to_text, quantity_from_text,
+    quantity_to_text, quaternion_to_text, range_to_text, setting_from_text, setting_to_text,
+    value_from_text, value_to_text, vector_to_text,
 };
 pub use units::{UnitInfo, dimension_label, unit_dimension, unit_info};
 

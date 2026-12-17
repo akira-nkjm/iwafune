@@ -136,12 +136,13 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
         if let Some(before) = before {
             removed.extend(removed::between(&before, edits.files(), only_views));
         }
+        removed::follow_rename(&mut removed, op, edits.files());
         design = design_of(edits.files());
         remount::follow(&mut remounts, op);
     }
     let before = check(&snapshot.design);
     let after = check(&design);
-    let renames: Vec<(&str, &str)> = ops.iter().filter_map(renamed::rename_of).collect();
+    let renames = renamed::renames_of(&snapshot.design, ops);
     let new_errors = new_errors(&before, &after, &renames);
     if !new_errors.is_empty() {
         return Err(OpError::Rejected {
@@ -167,12 +168,12 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
 fn new_errors(
     before: &[Diagnostic],
     after: &[Diagnostic],
-    renames: &[(&str, &str)],
+    renames: &[(String, String)],
 ) -> Vec<Diagnostic> {
     let old: BTreeSet<_> = before
         .iter()
         .filter(|d| d.is_error())
-        .map(|d| renamed::through_renames(d, renames))
+        .flat_map(|d| renamed::through_renames(d, renames))
         .collect();
     after
         .iter()

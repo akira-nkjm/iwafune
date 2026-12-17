@@ -78,11 +78,11 @@ pub fn unset_orbit_op(phase: &str) -> Op {
     }
 }
 
-/// `fune phase unset-law <ID> <モード>` → `UnsetPhaseLaw`。
-pub fn unset_law_op(phase: &str, mode: &str) -> Op {
+/// `fune phase unset-law <ID> [<モード>]` → `UnsetPhaseLaw`（モードが無ければ全モード分）。
+pub fn unset_law_op(phase: &str, mode: Option<&str>) -> Op {
     Op::UnsetPhaseLaw {
         phase: phase.trim().to_owned(),
-        mode: mode.trim().to_owned(),
+        mode: mode.map(|m| m.trim().to_owned()),
     }
 }
 
