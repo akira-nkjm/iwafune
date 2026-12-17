@@ -89,14 +89,18 @@ pub(super) fn copy_phase_orbit(
     )
 }
 
-/// フェーズのモードの姿勢則の上書きを丸ごと消す（無ければ拒む）。
+/// フェーズのモードの姿勢則の上書きを丸ごと消す（モードを指したとき、無ければ拒む）。`mode` が None なら全モード分を消す。
 pub(super) fn unset_phase_law(
     edits: &mut Edits,
     design: &Design,
     phase: &str,
-    mode: &str,
+    mode: Option<&str>,
 ) -> Result<(), OpError> {
     let mut p = existing_phase(design, phase)?.clone();
+    let Some(mode) = mode else {
+        p.law.clear();
+        return rewrite(edits, p);
+    };
     if p.law.remove(mode).is_none() {
         return Err(OpError::not_found(format!(
             "Attitude law override of mode `{mode}` in phase `{phase}`"

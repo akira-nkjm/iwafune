@@ -30,12 +30,20 @@ pub struct RequirementText {
     pub kind: String,
     /// 境界の値（`"12 kg"`。`at_most`・`at_least`・`equal`）
     pub value: Option<String>,
+    /// `value` の出典（JSON。`{"source":"S1","at":"p.12"}`。書かれたキーだけ）
+    pub value_from: Option<String>,
     /// 許容の幅（`"0.5 K"`。`equal` だけ）
     pub tolerance: Option<String>,
+    /// `tolerance` の出典（JSON）
+    pub tolerance_from: Option<String>,
     /// 範囲の下限（`range` だけ）
     pub min: Option<String>,
+    /// `min` の出典（JSON）
+    pub min_from: Option<String>,
     /// 範囲の上限（`range` だけ）
     pub max: Option<String>,
+    /// `max` の出典（JSON）
+    pub max_from: Option<String>,
     /// すべてのケースで成り立つ（`"true"` / `"false"`）
     pub all_cases: Option<String>,
     /// 成り立つケース（カンマ区切り。`"hot_imaging,cold_safe"`）

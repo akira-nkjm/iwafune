@@ -328,6 +328,8 @@ pub fn view(c: &ViewCmd) -> Built<'_> {
             id,
             pos,
             size,
+            width,
+            height,
             edit,
         } => {
             // `--pos 420,120`・`--size 200,80` の読み方は service（`edit::xy_from_text`）
@@ -337,8 +339,8 @@ pub fn view(c: &ViewCmd) -> Built<'_> {
                 id: id.clone(),
                 x,
                 y,
-                w: size.map(|s| s.0),
-                h: size.map(|s| s.1),
+                w: size.map(|s| s.0).or(*width),
+                h: size.map(|s| s.1).or(*height),
             };
             (
                 Op::SetViewLayout {

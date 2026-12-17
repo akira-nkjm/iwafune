@@ -77,7 +77,7 @@ pub fn command_ops(t: &CommandText) -> Result<Vec<Op>> {
         CommandText::PhaseCopyOrbit { phase } => vec![super::phase::copy_orbit_op(phase)],
         CommandText::PhaseUnsetOrbit { phase } => vec![super::phase::unset_orbit_op(phase)],
         CommandText::PhaseUnsetLaw { phase, mode } => {
-            vec![super::phase::unset_law_op(phase, mode)]
+            vec![super::phase::unset_law_op(phase, mode.as_deref())]
         }
         CommandText::CasePhase { case, phase } => {
             vec![super::phase::case_phase_op(case, phase.as_deref())]

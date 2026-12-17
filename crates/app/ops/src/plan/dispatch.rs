@@ -254,7 +254,9 @@ pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(
         }
         Op::CopyPhaseOrbit { phase } => phases::copy_phase_orbit(edits, design, phase),
         Op::UnsetPhaseOrbit { phase } => phases::unset_orbit(edits, design, phase),
-        Op::UnsetPhaseLaw { phase, mode } => phases::unset_phase_law(edits, design, phase, mode),
+        Op::UnsetPhaseLaw { phase, mode } => {
+            phases::unset_phase_law(edits, design, phase, mode.as_deref())
+        }
         Op::SetCasePhase { case, phase } => {
             phases::set_case_phase(edits, design, case, phase.as_deref())
         }

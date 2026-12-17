@@ -26,14 +26,37 @@ describe("要求の欄 → fune requirement add|set の引数", () => {
       max: "40 degC",
       value: "12 degC",
       tolerance: "1 K",
+      min_from: '{"source":"s"}',
+      value_from: '{"source":"v"}',
     };
     const sent = (kind: string) => {
       const c = requirementCommand({ ...base, kind }, false);
       if (c?.command !== "requirement_set") throw new Error("not a set");
-      return [c.min, c.max, c.value, c.tolerance];
+      return [c.min, c.max, c.value, c.tolerance, c.min_from, c.value_from];
     };
-    expect(sent("range")).toEqual(["0 degC", "40 degC", undefined, undefined]);
-    expect(sent("at_most")).toEqual([undefined, undefined, "12 degC", undefined]);
-    expect(sent("equal")).toEqual([undefined, undefined, "12 degC", "1 K"]);
+    expect(sent("range")).toEqual([
+      "0 degC",
+      "40 degC",
+      undefined,
+      undefined,
+      '{"source":"s"}',
+      undefined,
+    ]);
+    expect(sent("at_most")).toEqual([
+      undefined,
+      undefined,
+      "12 degC",
+      undefined,
+      undefined,
+      '{"source":"v"}',
+    ]);
+    expect(sent("equal")).toEqual([
+      undefined,
+      undefined,
+      "12 degC",
+      "1 K",
+      undefined,
+      '{"source":"v"}',
+    ]);
   });
 });
