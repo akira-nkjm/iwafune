@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `text` | `fune set`・`fune unset`・`fune setting set|unset` のパスと値（[`set_op`]・[`unset_op`]）と、値の読み方 |
 //! | `record_field` | `fune set|unset <集まり>.<ID>.<欄>` のレコードの欄 1 つ（`SetRecordField`。ケースのフェーズと時刻は `SetCasePhase`・`SetCaseEpoch`） |
-//! | `catalog` | `fune catalog set|unset`・`fune catalog source add`・`add-local`（[`catalog_source_add_op`]・[`catalog_local_add_op`]） |
+//! | `catalog` | `fune catalog add|set|unset`・`fune catalog source add`・`add-local`（[`catalog_add_op`]・[`catalog_source_add_op`]・[`catalog_local_add_op`]） |
 //! | `command` | 名詞のコマンドの引数（[`command_ops`]。`fune net set|unset`・`fune part place`・`fune mode set|unset`） |
 //! | `configuration` | `fune configuration add\|set\|unset-pose` の引数（[`configuration_op`]・[`unset_pose_op`]。逆の向きは `query::configurations`） |
 //! | `defs` | `fune attr add`・`fune kind add` |
@@ -18,6 +18,8 @@
 //! | `ground` | `fune ground add` の引数（[`ground_add_op`]） |
 //! | `link` | `fune link add` の引数（[`link_add_op`]） |
 //! | `case` | `fune case set` の引数（[`case_set_op`]。ケースを丸ごと書く `SetCase`） |
+//! | `source` | `fune source set` の引数（[`source_set_op`]。出典の種類・配布の区分を読む） |
+//! | `harness` | `fune harness set` の引数（[`harness_set_op`]。ポート・ネット・長さを読む） |
 //! | `project` | `fune project set\|unset` の引数（[`project_field_op`]） |
 //! | `group` | `fune part mv|add` の置き先 `aocs/RW`（[`group_target`]。ID の列に読む） |
 //! | `thermal` | 熱の結合・表面材・面の割合の下書き（[`thermal_set_ops`]。`fune set|unset analysis.thermal.…` と同じ `SetSetting` の列） |
@@ -42,6 +44,7 @@ mod eclipse;
 mod geometry_cases;
 mod ground;
 mod group;
+mod harness;
 mod joint;
 mod link;
 mod maneuver;
@@ -54,13 +57,14 @@ mod record_field;
 #[cfg(test)]
 mod record_roundtrip;
 mod requirement;
+mod source;
 mod sun_distance;
 mod text;
 mod thermal;
 mod window;
 
 pub use case::case_set_op;
-pub use catalog::{catalog_item_ref, catalog_local_add_op, catalog_source_add_op};
+pub use catalog::{catalog_add_op, catalog_item_ref, catalog_local_add_op, catalog_source_add_op};
 pub use command::{
     command_ops, duty_from_text, mode_duration_op, mode_move_op, mode_set_op, mode_timing_op,
     net_set_ops, net_unset_op, sequence_set_op,
@@ -74,6 +78,7 @@ pub use fune_ops::{to_cli, to_cli_script};
 pub use geometry_cases::{cases_from_geometry_ops, cases_from_geometry_with_revision};
 pub use ground::ground_add_op;
 pub use group::group_target;
+pub use harness::harness_set_op;
 pub use joint::joint_op;
 pub use link::link_add_op;
 pub use maneuver::maneuver_op;
@@ -84,6 +89,7 @@ pub use phase::{
 pub use place::{place_body, place_body_mounted_op, place_body_op, place_op, rotation_from_text};
 pub use project::project_field_op;
 pub use requirement::requirement_op;
+pub use source::source_set_op;
 pub use sun_distance::case_from_sun_distance_op;
 pub use text::{
     SetText, UnsetText, list_from_text, maturity, net_kind, pair_from_text, points_from_text,

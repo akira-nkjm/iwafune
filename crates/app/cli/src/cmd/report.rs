@@ -55,7 +55,10 @@ fn out_dir(ws: &Workspace, given: Option<&Path>) -> PathBuf {
     given.map_or_else(|| ws.root().join(report::DEFAULT_DIR), Path::to_path_buf)
 }
 
-/// ファイルを書く。`figs/*.svg` は書き出し専用として扱い、今回の出力に無い図を消す。
+/// 前回の書き出しで書いた図の一覧を置くファイル名（出力先の直下。消してよい図の目印）。
+const MANIFEST: &str = ".fune-report-figures";
+
+/// ファイルを書く。前回の書き出しが記録した図のうち、今回の出力に無いものだけを消す（利用者の置いた図は消さない）。
 fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     for f in &result.files {
         let path = dir.join(&f.path);
@@ -66,24 +69,47 @@ fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
         std::fs::write(&path, &f.content)
             .with_context(|| format!("Cannot write {}", path.display()))?;
     }
-    remove_stale_figures(dir, result)
+    remove_stale_figures(dir, result)?;
+    write_manifest(dir, result)
 }
 
+/// 今回書いた図（`figs/*.svg`）の相対パス。
+fn written_figures(result: &ReportExport) -> Vec<&str> {
+    result
+        .files
+        .iter()
+        .map(|f| f.path.as_str())
+        .filter(|p| p.starts_with("figs/") && p.ends_with(".svg"))
+        .collect()
+}
+
+fn write_manifest(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
+    let mut text = written_figures(result).join("\n");
+    text.push('\n');
+    let path = dir.join(MANIFEST);
+    std::fs::write(&path, text).with_context(|| format!("Cannot write {}", path.display()))
+}
+
+/// 前回の記録にあって今回の出力に無い図を消す（記録が無ければ何も消さない）。
 fn remove_stale_figures(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
-    let figs = dir.join("figs");
-    let entries = match std::fs::read_dir(&figs) {
-        Ok(entries) => entries,
+    let path = dir.join(MANIFEST);
+    let previous = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e).with_context(|| format!("Cannot list {}", figs.display())),
+        Err(e) => return Err(e).with_context(|| format!("Cannot read {}", path.display())),
     };
-    for entry in entries {
-        let entry = entry.with_context(|| format!("Cannot read an entry in {}", figs.display()))?;
-        let path = entry.path();
-        let rel = format!("figs/{}", entry.file_name().to_string_lossy());
-        let svg = path.extension().is_some_and(|e| e == "svg");
-        if svg && !result.files.iter().any(|f| f.path == rel) {
-            std::fs::remove_file(&path)
-                .with_context(|| format!("Cannot remove {}", path.display()))?;
+    let current = written_figures(result);
+    for rel in previous
+        .lines()
+        .filter(|l| l.starts_with("figs/") && !l.contains(".."))
+    {
+        if current.contains(&rel) {
+            continue;
+        }
+        match std::fs::remove_file(dir.join(rel)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("Cannot remove {rel}")),
         }
     }
     Ok(())
@@ -108,15 +134,37 @@ fn print_unavailable(result: &ReportExport, out: &Out) {
 mod tests {
     use super::*;
 
+    fn export(paths: &[&str]) -> ReportExport {
+        let files: Vec<_> = paths
+            .iter()
+            .map(|p| serde_json::json!({ "path": p, "content": "<svg/>" }))
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "revision": "", "files": files, "unavailable": []
+        }))
+        .unwrap()
+    }
+
     #[test]
-    fn report_fails_if_figures_cannot_be_listed() {
+    fn re_export_removes_only_figures_it_wrote() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("figs"), "").unwrap();
-        let export = ReportExport {
-            revision: String::new(),
-            files: Vec::new(),
-            unavailable: Vec::new(),
-        };
-        assert!(remove_stale_figures(dir.path(), &export).is_err());
+        let figs = dir.path().join("figs");
+        std::fs::create_dir_all(&figs).unwrap();
+        std::fs::write(figs.join("mine.svg"), "<svg/>").unwrap();
+        write_files(dir.path(), &export(&["figs/a.svg", "figs/b.svg"])).unwrap();
+        write_files(dir.path(), &export(&["figs/a.svg"])).unwrap();
+        assert!(figs.join("a.svg").exists());
+        assert!(
+            !figs.join("b.svg").exists(),
+            "stale generated figure is removed"
+        );
+        assert!(figs.join("mine.svg").exists(), "a user's figure is kept");
+    }
+
+    #[test]
+    fn unreadable_manifest_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(MANIFEST)).unwrap();
+        assert!(remove_stale_figures(dir.path(), &export(&[])).is_err());
     }
 }
