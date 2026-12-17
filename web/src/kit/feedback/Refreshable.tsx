@@ -58,6 +58,8 @@ export function Refreshable({
       )}
       <div
         aria-busy={active}
+        // pointer-events-none は子の pointer-events-auto で破られ、キー操作も止まらないので、inert でも止める
+        inert={active && blockInput}
         className={cn(
           "flex h-full min-h-0 flex-1 flex-col transition-opacity duration-200 motion-reduce:transition-none",
           refreshingDim(active),

@@ -9,7 +9,7 @@ fune gui            # prints and opens the launch URL
 fune gui --no-open  # do not open the browser
 ```
 
-To open the GUI in another browser or profile, use the URL printed in the terminal, including `?token=…`. The GUI exchanges the token for a session cookie and removes it from the address bar. If you see “GUI session required”, open the URL printed by the running `fune gui` command.
+To open the GUI in another browser or profile, use the URL printed in the terminal, including `?token=…`. The GUI exchanges the token for a session cookie and removes it from the address bar once the session is open (if the server could not be reached, the token stays so that a reload tries again). If you see “GUI session required”, open the URL printed by the running `fune gui` command.
 
 The GUI has English and Japanese dictionaries. This guide uses the English labels; the Japanese edition uses the Japanese labels, and gives the English label in brackets for the sidebar items.
 
@@ -42,6 +42,7 @@ The **sidebar** has the project name, a search box, the navigation and, at the b
 What you should see after `fune gui`: the Overview page, with the counts of parts, modes, nets and cases under the title.
 
 - **Search.** Click the search box or press `Ctrl+K` (`⌘K` on a Mac). Type a few letters and choose a page, a part, a net or a mode to go there.
+- **Narrow windows.** The list and detail panes keep a minimum width; when the window is narrower than both, the panes scroll sideways instead of collapsing.
 - **Sidebar.** `Ctrl+B` (`⌘B`) opens and closes the sidebar. When it is closed, a narrow rail with icons remains.
 - **Diagnostics counters** (errors and warnings, under the branch name). They are the same counts as `fune check`. Click them to open the Diagnostics page.
 - **Change history.** The row opens a popover with the changes you made in this session (since the page was loaded), newest first. Each entry shows the command that makes the same edit, with a button to copy it. Undo and redo steps appear in it too. The header of the popover has **Undo** and **Redo** buttons, which do the same as `Ctrl+Z` and `Ctrl+Y` (see [Undo and redo](#undo-and-redo)).
