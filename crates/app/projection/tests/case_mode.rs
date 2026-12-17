@@ -98,3 +98,30 @@ fn an_active_sequence_that_does_not_exist_is_a_missing_input() {
         "{r:?}"
     );
 }
+
+/// 噴射のモード（SAFE）は、ケースが別のモード（NOMINAL）を選んでも、推力の電力収支のために姿勢則を読む
+/// （絞り込みで落とすと、噴射中の発電を主の時系列の姿勢で求めてしまう）。
+#[test]
+fn the_burn_mode_law_is_read_for_the_thrust_balance_under_another_case_mode() {
+    let mut d = demo();
+    let id = d.maneuvers.keys().next().unwrap().clone();
+    let mv = d.maneuvers.get_mut(&id).unwrap();
+    mv.method = fune_model::design::ManeuverMethod::Propagated;
+    mv.constraints.mode = Some("SAFE".into());
+    d.analysis
+        .aocs
+        .as_mut()
+        .unwrap()
+        .law
+        .insert("SAFE".into(), incomplete());
+    let r = missing(&d, "power.thrust_balance", Some("eclipse_worst")).unwrap_err();
+    assert!(
+        r.iter().any(|p| p == "analysis.aocs.law.SAFE.target"),
+        "{r:?}"
+    );
+    // 通常の電力収支は、噴射のモードの姿勢則で止まらない
+    assert_eq!(
+        missing(&d, "power.energy_balance", Some("eclipse_worst")),
+        Ok(())
+    );
+}

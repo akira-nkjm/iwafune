@@ -207,6 +207,15 @@ pub fn orbit_generation(ctx: &Context<'_>) -> Result<OrbitGenerationInput, Missi
 /// `power.energy_balance`: モードごとに 1 ケース（ケースを選べばそのモードだけ）と、モードの並び
 /// （`analysis.power.active_sequence` の並び。[`sequence::active`]）・基本のモード（`analysis.power.base_mode`）・モードの最長継続時間。
 pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingInputs> {
+    energy_balance_with_modes(ctx, &[])
+}
+
+/// 電力収支の入力。`extra_modes` は、ケースがモードを選んで姿勢則を絞るときにも姿勢則を残すモード
+/// （`power.thrust_balance` の噴射のモード。並びにも基本のモードにも無いことがある）。
+pub(crate) fn energy_balance_with_modes(
+    ctx: &Context<'_>,
+    extra_modes: &[String],
+) -> Result<EnergyBalanceInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let array = solar_array(ctx, &mut m);
     let loads = mode_load_input(ctx, &mut m);
@@ -236,6 +245,7 @@ pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingIn
         std::iter::once(id.clone())
             .chain(sequence.iter().map(|s| s.mode.clone()))
             .chain(base_mode.clone())
+            .chain(extra_modes.iter().cloned())
             .collect()
     });
     let mode_attitudes = mode_law_map(ctx, used.as_ref(), &mut m);
