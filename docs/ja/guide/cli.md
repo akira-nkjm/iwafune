@@ -504,7 +504,7 @@ $ fune phase ls
  3   DISPOSAL      Disposal                         180 d                   SAFE NOMINAL                    override
 ```
 
-`fune phase add|set|rm|rename` は見出しのフィールドを書きます。フェーズの軌道と姿勢則の上書きは`set-field`、`unset-field`、`copy-orbit`、`unset-orbit`、`unset-law` で書きます。`fune phase show <ID>` は 1 つのフェーズを表示します。 `phase ls` と `phase show` には、フェーズに形態を設定していれば、その ID が表示されます。`fune phase rm NOMINAL_OPS` は、ケースがそのフェーズを参照している間は拒否されます。
+`fune phase add|set|rm|rename` は見出しのフィールドを書きます。フェーズの軌道と姿勢則の上書きは`set-field`、`unset-field`、`copy-orbit`、`unset-orbit`、`unset-law` で書きます（`unset-law <ID>` のようにモードを省くと、全モードの上書きを消します）。`fune phase show <ID>` は 1 つのフェーズを表示します。 `phase ls` と `phase show` には、フェーズに形態を設定していれば、その ID が表示されます。`fune phase rm NOMINAL_OPS` は、ケースがそのフェーズを参照している間は拒否されます。
 
 **軌道ビューアのデータ。** `fune orbit view` は、軌道ビューアが描くものをフェーズごと（フェーズが無い設計は設計の軌道）に表示します。軌道の種類、中心天体、期間、周期、高度の範囲、取ったサンプルの数、サンプルした 1 周の中の蝕の区間の数、中心天体で意味のある見方（`space`、地球と月の軌道なら `ground_track`、日心の軌道なら `ecliptic`）です。表の下に、出せる**回転座標系**、日付つきの遷移のマヌーバと通過の印、地上局を並べます。回転座標系は、2 つの天体（主天体とその副天体）と一緒に回る座標系です。原点は区間の中心天体、+x は主天体から副天体へ向かい、z は 2 天体の公転の角運動量の向き、y は右手系になるよう決め、位置はメートルのままです。出す規則は次のとおりです。親のある天体のまわりの区間（太陽のまわりの地球、地球のまわりの月の軌道、太陽のまわりの惑星）には、親と天体の座標系（太陽–地球 回転座標系では太陽が −x）を出します。地球のまわりで、軌道が月の平均距離の半分以上まで届く区間には、地球–月の座標系（月が +x）も出します。太陽のまわりの区間には出しません。一覧には、座標系の名前、原点、+x の向き、その座標系で描く区間を示します。「one period only」の付いた区間は、周期的な軌道を 1 周期だけサンプルしたものです。`--json` はビュー全体を出し、`GET /orbit/view` と同じ JSON です。サンプルした位置はメートル、地上軌跡は度で日付変更線で分け（点ごとの時刻も、サンプルした位置と同じ軸で入ります）、蝕の区間、印、描く天体、地上局、`rotating_frames` が入ります（座標系ごとに、区間のサンプルと同じ添字の回転座標系での位置、印の位置、区間の期間にわたる原点・組のもう一方の天体の位置と、表示する期間の最初の日から 1 周分の、原点のまわりを回る天体の位置です）。各フェーズには `maneuvers` も入ります。フェーズが軌道を取るマヌーバの名前と、マヌーバ解析の ΔV です。軌道を作れないフェーズは、足りない入力とともに一覧に出ます。
 
@@ -560,7 +560,7 @@ requirement.source_missing
   ⚠ A requirement should name its source (a source ID in sources/)
 ```
 
-末尾の警告は `--source <ID>` を求めています。そのほかのオプションは`--statement-en`、`--label`、`--tolerance`、`--min`/`--max`（範囲）、`--all-cases true|false`、`--cases a,b`、`--input mission_duration` です。`fune requirement set` は要求全体を置き換えます。`fune requirement rm` は要求を削除します。
+末尾の警告は `--source <ID>` を求めています。そのほかのオプションは`--statement-en`、`--label`、`--tolerance`、`--min`/`--max`（範囲）、`--value-from`/`--tolerance-from`/`--min-from`/`--max-from`（その量の出典を `'{"source":"lv_icd","at":"p.4"}'` のような JSON オブジェクトで渡します。キーは `source`、`at`、`note`）、`--all-cases true|false`、`--cases a,b`、`--input mission_duration` です。`fune requirement set` は要求全体を置き換えます。`fune requirement rm` は要求を削除します。
 
 適合表は判定を集めたものです。違反があると、終了コード 1 で終わります。集計対象の部品（電力では集計したモードの部品）が未計上の場合、推薬の入力が不足している場合、または推薬解析が失敗した場合は、違反が確認されていないケースを未検証とし、理由を示します。
 
@@ -743,7 +743,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 
 （デモではこの組はすでに確認済みなので、ドライランでは理由が置き換わります。）2 つの解析のうち片方が回らないとき（寸法が足りないときなど）は、その解析の指摘の確認済みを、比べる相手がないので古いとは知らせません。
 
-図の配置です。GUI の「システム図」ページは節点を自動で配置します。`fune view set <DIAGRAM> <NODE> --pos X,Y` は節点を固定し、`fune view edge-set` は線の経路を固定し、`fune view ls <DIAGRAM>` は固定したものを一覧にし、`fune view reset <DIAGRAM>` は自動配置に戻します。配置は `view/` に保存されます。部品やネットを消す（`fune part rm`、`fune net rm`）と、その節点と通る線が配置から外れ、名前を変える（`fune part rename`、`fune net rename`）と、節点と線のキーが書き換わるので、名前を変えたカードは位置と経路を保ちます。GUI で節点をドラッグしたときも、同じものが書かれます。
+図の配置です。GUI の「システム図」ページは節点を自動で配置します。`fune view set <DIAGRAM> <NODE> --pos X,Y` は節点を固定し（`--size W,H`、または `--width` か `--height` だけで大きさも固定します）、`fune view edge-set` は線の経路を固定し、`fune view ls <DIAGRAM>` は固定したものを一覧にし、`fune view reset <DIAGRAM>` は自動配置に戻します。配置は `view/` に保存されます。部品やネットを消す（`fune part rm`、`fune net rm`）と、その節点と通る線が配置から外れ、名前を変える（`fune part rename`、`fune net rename`）と、節点と線のキーが書き換わるので、名前を変えたカードは位置と経路を保ちます。GUI で節点をドラッグしたときも、同じものが書かれます。
 
 ```console
 $ fune view set electrical RW_X --pos 420,120 --dry-run

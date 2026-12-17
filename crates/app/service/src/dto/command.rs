@@ -98,10 +98,11 @@ pub enum CommandText {
     PhaseUnsetOrbit {
         phase: String,
     },
-    /// `fune phase unset-law <ID> <モード>`（そのモードの姿勢則の上書きを丸ごと消す）
+    /// `fune phase unset-law <ID> [<モード>]`（そのモードの姿勢則の上書きを丸ごと消す。モードが無ければ全モード分）
     PhaseUnsetLaw {
         phase: String,
-        mode: String,
+        #[serde(default)]
+        mode: Option<String>,
     },
     /// `fune case set-phase <ケース> <フェーズ>`（`phase` が無ければ `unset-phase` で外す）
     CasePhase {

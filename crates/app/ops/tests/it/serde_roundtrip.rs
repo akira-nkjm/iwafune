@@ -527,7 +527,7 @@ fn other_ops() -> Vec<Op> {
         },
         Op::UnsetPhaseLaw {
             phase: "LEOP".into(),
-            mode: "NOMINAL".into(),
+            mode: Some("NOMINAL".into()),
         },
         Op::SetCasePhase {
             case: "eclipse_worst".into(),

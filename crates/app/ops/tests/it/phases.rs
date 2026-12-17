@@ -472,7 +472,7 @@ fn a_law_override_is_created_by_its_kind_and_removed_whole() {
     assert_eq!(p.design.phases["T1"].law.len(), 2);
     let unset = Op::UnsetPhaseLaw {
         phase: "T1".into(),
-        mode: "NOMINAL".into(),
+        mode: Some("NOMINAL".into()),
     };
     let mut all = ops.to_vec();
     all.push(unset.clone());
@@ -545,4 +545,61 @@ fn phase_commands_write_the_law_before_its_axis_and_clear_the_old_orbit() {
         lines[1].starts_with("fune phase unset-orbit T1"),
         "{lines:?}"
     );
+}
+
+/// `SetPhase` が姿勢則を丸ごと置き換えるとき、「CLI としてコピー」は先に姿勢則の上書きをすべて消す
+/// （`phase set` は姿勢則を今のまま残すので、消さずに葉を書くと、新しい値に無いモードの上書きが追加として残る）。
+/// 貼ったあとのフェーズは、Op を当てた結果と同じになる。
+#[test]
+fn replacing_the_whole_law_copies_as_a_replacement() {
+    let snap = snapshot();
+    // 古いフェーズ: NOMINAL と SAFE の姿勢則の上書きを持つ
+    let mut old = phase("T1");
+    old.law = serde_json::from_value(serde_json::json!({
+        "NOMINAL": {"law": "sun_pointing", "axis": {"x": 0.0, "y": 0.0, "z": 1.0}},
+        "SAFE": {"law": "inertial"}
+    }))
+    .unwrap();
+    // 新しいフェーズ: NOMINAL だけ
+    let mut new = phase("T1");
+    new.law = serde_json::from_value(serde_json::json!({
+        "NOMINAL": {"law": "nadir_pointing"}
+    }))
+    .unwrap();
+    let applied = plan(
+        &snap,
+        &[
+            Op::CreatePhase { phase: old },
+            Op::SetPhase { phase: new.clone() },
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        applied.design.phases["T1"].law.keys().collect::<Vec<_>>(),
+        ["NOMINAL"]
+    );
+    let lines = to_cli(&Op::SetPhase { phase: new });
+    assert!(
+        lines.iter().any(|l| l == "fune phase unset-law T1"),
+        "{lines:?}"
+    );
+    let unset = lines.iter().position(|l| l == "fune phase unset-law T1");
+    let leaf = lines.iter().position(|l| l.contains("law.NOMINAL.law"));
+    assert!(unset < leaf, "{lines:?}");
+    // 姿勢則を持たない `SetPhase` は今の姿勢則を残すので、消さない
+    let lines = to_cli(&Op::SetPhase { phase: phase("T1") });
+    assert!(!lines.iter().any(|l| l.contains("unset-law")), "{lines:?}");
+    // モードを省いた消去は、上書きが 1 つも無くても通る
+    let cleared = plan(
+        &snap,
+        &[
+            Op::CreatePhase { phase: phase("T1") },
+            Op::UnsetPhaseLaw {
+                phase: "T1".into(),
+                mode: None,
+            },
+        ],
+    )
+    .unwrap();
+    assert!(cleared.design.phases["T1"].law.is_empty());
 }

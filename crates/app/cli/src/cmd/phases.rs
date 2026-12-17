@@ -33,7 +33,9 @@ pub fn phase(c: &PhaseCmd) -> Built<'_> {
         } => Some((edit::phase_field_op(phase, path, None)?, opts)),
         PhaseCmd::CopyOrbit { phase, edit } => Some((edit::copy_orbit_op(phase), edit)),
         PhaseCmd::UnsetOrbit { phase, edit } => Some((edit::unset_orbit_op(phase), edit)),
-        PhaseCmd::UnsetLaw { phase, mode, edit } => Some((edit::unset_law_op(phase, mode), edit)),
+        PhaseCmd::UnsetLaw { phase, mode, edit } => {
+            Some((edit::unset_law_op(phase, mode.as_deref()), edit))
+        }
         PhaseCmd::Ls | PhaseCmd::Show { .. } => None,
     })
 }

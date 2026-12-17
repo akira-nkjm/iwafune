@@ -172,3 +172,53 @@ fn renames_rewrite_every_view_key_alike() {
         assert_eq!(snapshot_files(&http), before, "{args:?}: undo over HTTP");
     }
 }
+
+/// 幅だけ・高さだけの配置も、CLI（`view set --width|--height`）と HTTP で同じファイルになる。
+#[test]
+fn a_width_only_or_height_only_node_matches_http() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t1, cli) = demo_copy();
+    let (_t2, http) = demo_copy();
+    run_cli(
+        &cli,
+        &[
+            "view",
+            "set",
+            "electrical",
+            "PCDU",
+            "--pos",
+            "10,20",
+            "--width",
+            "300",
+        ],
+    );
+    run_cli(
+        &cli,
+        &[
+            "view",
+            "set",
+            "electrical",
+            "OBC",
+            "--pos",
+            "40,50",
+            "--height",
+            "90",
+        ],
+    );
+    http_ops(
+        &rt,
+        &http,
+        json!([
+            { "op": "set_view_layout", "view": "electrical",
+              "nodes": [{ "id": "PCDU", "x": 10, "y": 20, "w": 300 }], "remove": [] },
+            { "op": "set_view_layout", "view": "electrical",
+              "nodes": [{ "id": "OBC", "x": 40, "y": 50, "h": 90 }], "remove": [] }
+        ]),
+    );
+    assert_same_files(&cli, &http, "width-only and height-only nodes");
+    let text = view_text(&cli);
+    assert!(
+        text.contains("w = 300") && text.contains("h = 90"),
+        "{text}"
+    );
+}

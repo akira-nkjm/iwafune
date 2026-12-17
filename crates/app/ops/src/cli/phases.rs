@@ -27,7 +27,11 @@ pub(super) fn phase_op(op: &Op) -> Option<Vec<String>> {
             vec![Cmd::new(&["fune", "phase", "unset-orbit", phase]).done()]
         }
         Op::UnsetPhaseLaw { phase, mode } => {
-            vec![Cmd::new(&["fune", "phase", "unset-law", phase, mode]).done()]
+            let mut cmd = Cmd::new(&["fune", "phase", "unset-law", phase]);
+            if let Some(mode) = mode {
+                cmd = cmd.arg(mode);
+            }
+            vec![cmd.done()]
         }
         Op::SetCasePhase { case, phase } => vec![match phase {
             Some(p) => Cmd::new(&["fune", "case", "set-phase", case, p]).done(),
@@ -42,12 +46,16 @@ pub(super) fn phase_op(op: &Op) -> Option<Vec<String>> {
 }
 
 /// 見出しの欄の `phase add|set` と、軌道・姿勢則の葉ごとの `phase set-field`（フェーズの `set` は軌道と姿勢則を今のまま残すので、
-/// 葉を足して書く。`set` が軌道を置き換えるときは先に `unset-orbit`）。姿勢則は `law` の欄を先に書く。
+/// 葉を足して書く。`set` が軌道や姿勢則を置き換えるときは、先に `unset-orbit`・`unset-law`）。姿勢則は `law` の欄を先に書く。
 fn with_fields(verb: &str, p: &Phase) -> Vec<String> {
     let mut lines = vec![phase_cmd(verb, p)];
     // `set` が軌道を置き換えるとき、古い軌道の値が葉の書き込みの後に残らないよう先に消す（`unset-orbit` は軌道が無くても通る）
     if verb == "set" && p.orbit.is_some() {
         lines.push(Cmd::new(&["fune", "phase", "unset-orbit", p.id.as_str()]).done());
+    }
+    // 姿勢則も同じ（古いモードの上書きが、新しい値に無いのに追加として残らないよう、全モード分を先に消す。`unset-law` は上書きが無くても通る）
+    if verb == "set" && !p.law.is_empty() {
+        lines.push(Cmd::new(&["fune", "phase", "unset-law", p.id.as_str()]).done());
     }
     let leaves = |root: &str, json: serde_json::Value| {
         let root = SettingPath::conditions(&[root]);

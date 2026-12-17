@@ -428,10 +428,17 @@ fn net_cmd(verb: &str, net: &Net) -> String {
 
 fn view_cmds(view: &str, nodes: &[ViewNodePos], remove: &[String]) -> Vec<String> {
     let set = nodes.iter().map(|n| {
+        // 両方あれば `--size W,H`、片方だけなら `--width`・`--height`（片方を黙って落とさない）
         let size = n.w.zip(n.h).map(|(w, h)| format!("{w},{h}"));
+        let (w, h) = match size {
+            Some(_) => (None, None),
+            None => (n.w.map(|w| w.to_string()), n.h.map(|h| h.to_string())),
+        };
         Cmd::new(&["fune", "view", "set", view, &n.id])
             .flag("pos", Some(&format!("{},{}", n.x, n.y)))
             .flag("size", size.as_deref())
+            .flag("width", w.as_deref())
+            .flag("height", h.as_deref())
             .done()
     });
     let rm = remove

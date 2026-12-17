@@ -592,8 +592,14 @@ pub enum ViewCmd {
         #[arg(long, allow_hyphen_values = true)]
         pos: String,
         /// Size `W,H` (integers)
-        #[arg(long)]
+        #[arg(long, conflicts_with_all = ["width", "height"])]
         size: Option<String>,
+        /// Width only (integer; leaves the height automatic)
+        #[arg(long)]
+        width: Option<i32>,
+        /// Height only (integer; leaves the width automatic)
+        #[arg(long)]
+        height: Option<i32>,
         #[command(flatten)]
         edit: EditOpts,
     },

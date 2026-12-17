@@ -2203,7 +2203,7 @@ law = "nadir_pointing"
 - Op: `CreatePhase`、`SetPhase`、`RemovePhase`、`RenamePhase`、`SetPhaseField`（`orbit.<key>` または `law.<mode>.<key>` の 1 つの値。値が無ければ削除し、空になったテーブルは消えます）、`CopyPhaseOrbit`（設計の現在の軌道を 1 ステップでフェーズの `[orbit]` に書き、現在のものを置き換えます。軌道の上書きの出発点です）、`UnsetPhaseOrbit` と `UnsetPhaseLaw`（`[orbit]` 全体、または 1 つのモードの `[law.<mode>]` 全体を削除）、`SetCasePhase` です。
   姿勢則の上書きは`SetPhaseField` で種類（`law.<mode>.law`）を書いて始めます。`[law.<mode>]` があれば `AttitudeLawSetting` が `law` を要求するので、どのステップでも、ファイルは読み込めるままです。
   `SetPhase` は見出しのフィールド（`label`、`order`、`start`、`end`、`duration`、`modes`、`configuration`）を置き換え、Op が何も持たなければ、現在の `[orbit]` と `[law.*]` を保ちます。
-- CLI（GUI は同じ引数を `POST /ops/from_command` に送ります）: `fune phase ls|show|add|set|rm|rename`、`fune phase set-field <ID> orbit.altitude "550 km"`、`fune phase unset-field <ID> <path>`、`fune phase copy-orbit <ID>`、`fune phase unset-orbit <ID>`、`fune phase unset-law <ID> <mode>`、
+- CLI（GUI は同じ引数を `POST /ops/from_command` に送ります）: `fune phase ls|show|add|set|rm|rename`、`fune phase set-field <ID> orbit.altitude "550 km"`、`fune phase unset-field <ID> <path>`、`fune phase copy-orbit <ID>`、`fune phase unset-orbit <ID>`、`fune phase unset-law <ID> [<mode>]`（モードを省くと全モード）、
   `fune phase set <ID> --configuration STOWED`（解除するには、フラグを省くか空の値を渡します。ほかの任意の見出しのフィールドと同じ）、
   `fune case set-phase <case> <phase>`、`fune case unset-phase <case>`、`fune case set --phase <ID>` です。書き方: 最上位の値のあとで、`[orbit]` と `[law.<mode>]` は見出しのテーブルです
   （`fune_store::write::records::PHASE_SECTIONS`）。
