@@ -5,7 +5,32 @@
 //! そこで適用前の診断の ID を、名前の変更の Op の列に沿って新しい名前に替えてから比べる。
 
 use crate::op::Op;
-use fune_model::Diagnostic;
+use fune_model::{Design, Diagnostic};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// 名前の変更の結果。`to` はサーバーが確定した ID（カタログ品はカタログ名を補った `<カタログ>/<ID>`）。
+/// GUI は打った文字列ではなくこれで、変更後の対象を選び直す。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RenamedId {
+    pub from: String,
+    pub to: String,
+}
+
+/// 名前の変更の Op の結果の ID（`design` は Op を適用する前の設計。カタログ名を補う元）。名前の変更でなければ `None`。
+pub(super) fn settled(design: &Design, op: &Op) -> Option<RenamedId> {
+    let (from, to) = rename_of(op)?;
+    let id = |text: &str| match op {
+        Op::RenameCatalogItem { .. } => design
+            .qualify_catalog_ref(text)
+            .map_or_else(|| text.to_owned(), |r| r.to_string()),
+        _ => text.to_owned(),
+    };
+    Some(RenamedId {
+        from: id(from),
+        to: id(to),
+    })
+}
 
 /// 名前の変更の Op なら、`(変更前, 変更後)`。
 pub(super) fn rename_of(op: &Op) -> Option<(&str, &str)> {

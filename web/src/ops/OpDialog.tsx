@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useApplyOps } from "@/api/ops";
-import type { Op } from "@/api/types";
+import type { ApplyResult, Op } from "@/api/types";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
@@ -45,7 +45,8 @@ export function OpDialog({
   wide?: boolean;
   /** 送る直前（設計の再読込の前）に呼ぶ。消すものを見ている画面が、消えたものを読みに行かないよう移るのに使う */
   onBeforeApply?: () => void;
-  onDone?: () => void;
+  /** 成功して閉じたあとに呼ぶ（サーバーの結果。名前の変更の確定した ID は `renamed`） */
+  onDone?: (result: ApplyResult) => void;
 }) {
   const t = useT();
   const apply = useApplyOps();
@@ -59,9 +60,9 @@ export function OpDialog({
     onBeforeApply?.();
     // 設計の再読込で詳細が消えても、閉じる処理と選び直しを最後まで実行する。
     void apply.mutateAsync({ ops, summary }).then(
-      () => {
+      (result) => {
         onOpenChange(false);
-        onDone?.();
+        onDone?.(result);
       },
       // エラー表示は mutation の状態に任せ、ダイアログは開いたままにする。
       () => {},

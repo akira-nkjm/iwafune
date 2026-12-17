@@ -2,13 +2,13 @@ import { type Edge, type Node, useEdgesState, useNodesState } from "@xyflow/reac
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
-import { savedLayout, savedView, snap, viewId } from "../editing/saved";
+import { savedLayout, savedView, snap } from "../editing/saved";
 import { useViewEdits, VIEW } from "../editing/view-edits";
 import type { DiagramLayout } from "../layout/geometry";
 import { drawLayout, type LayoutPlan } from "../layout/layout";
 import { SupersededError } from "../layout/plan-service";
 import { diagramPlans } from "../layout/plans";
-import { buildModel, type DiagramModel } from "../model";
+import { buildModel, type DiagramModel, viewIdOf } from "../model";
 import { LAYERS, type Layer } from "../power";
 import { withAttachment } from "./attachments";
 import type { Attachment } from "./CardNode";
@@ -165,13 +165,13 @@ export function useDiagramFlow(
       const n = nodesRef.current.find((x) => x.id === id);
       if (!n) return;
       const pos = {
-        id: viewId(id),
+        id: viewIdOf(id),
         x: snap(n.position.x),
         y: snap(n.position.y),
         w: snap(w),
         h: snap(h),
       };
-      persist([pos], getT().diagram.resizeSummary(viewId(id)));
+      persist([pos], getT().diagram.resizeSummary(viewIdOf(id)));
     },
     [persist],
   );
@@ -223,7 +223,7 @@ export function useDiagramFlow(
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
       setMoved((m) => new Set([...m, ...list.map((n) => n.id)]));
       const pos = list.map((n) => ({
-        id: viewId(n.id),
+        id: viewIdOf(n.id),
         x: snap(n.position.x),
         y: snap(n.position.y),
         w: n.width ? snap(n.width) : null,
@@ -233,7 +233,7 @@ export function useDiagramFlow(
       // 保存できなかったら、保存待ちの位置を取り消して元の位置に戻す
       const undo = () =>
         setPending((p) => new Map([...p].filter(([id]) => !pos.some((x) => x.id === id))));
-      persist(pos, getT().diagram.moveSummary(list.map((n) => viewId(n.id)).join(", ")), undo);
+      persist(pos, getT().diagram.moveSummary(list.map((n) => viewIdOf(n.id)).join(", ")), undo);
     },
     [persist],
   );
