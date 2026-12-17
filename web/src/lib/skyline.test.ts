@@ -89,3 +89,17 @@ describe("packRects の境界", () => {
     }
   });
 });
+
+describe("packRects の幅を超える要素", () => {
+  it("幅より広い要素は、狭い要素と混ぜても左端（x = 0）に置く", () => {
+    const sizes = [
+      { width: 30, height: 100 },
+      { width: 120, height: 20 },
+      { width: 150, height: 20 },
+    ];
+    const packed = packRects(sizes, 100, 0);
+    expect(packed.spots[1]?.x).toBe(0);
+    expect(packed.spots[2]?.x).toBe(0);
+    expect(overlaps(sizes, packed, 0)).toBe(false);
+  });
+});
