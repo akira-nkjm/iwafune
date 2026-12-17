@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useCommandOps } from "@/api/ops";
 import type { CommandText } from "@/api/types";
 import { useT } from "@/i18n";
-import { Field } from "@/kit/forms/Field";
+import { Field, noteId } from "@/kit/forms/Field";
 import { TextInput } from "@/kit/forms/TextInput";
 import { OpDialog } from "@/ops/OpDialog";
 import { useOpCheck } from "@/ops/use-op-check";
@@ -75,6 +75,7 @@ export function AddStationDialog({
             mono
             value={fresh.id}
             invalid={failed || !!error}
+            aria-describedby={error ? noteId("gs-id") : undefined}
             placeholder="SVALBARD_GS"
             onChange={set("id")}
           />

@@ -273,6 +273,8 @@ pub(super) fn stations(
                 name: fune_model::display_name::name_or_id(label, &g.id),
                 latitude_deg: g.latitude.value().to_degrees(),
                 longitude_deg: g.longitude.value().to_degrees(),
+                latitude: quantity_auto(g.latitude.value(), Angle::name()),
+                longitude: quantity_auto(g.longitude.value(), Angle::name()),
                 position_ecef_m: metres(sat_astro::earth::geodetic_to_ecef(
                     g.latitude.value(),
                     g.longitude.value(),

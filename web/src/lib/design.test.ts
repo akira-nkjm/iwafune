@@ -10,6 +10,7 @@ import {
   findParamPath,
   idWithName,
   kindLabel,
+  nodeLabel,
   nodeName,
   paramPath,
   parentOptions,
@@ -165,5 +166,16 @@ describe("系別のツリーと置き場所", () => {
     const node = { id: "payload", label: "ミッション機器", label_en: "Payload" };
     expect(nodeName(node, "ja")).toBe("ミッション機器");
     expect(nodeName(node, "en")).toBe("Payload");
+  });
+});
+
+describe("nodeLabel の言語", () => {
+  const before = getLang();
+  afterEach(() => setLang(before));
+  it("系の表示名も、渡した言語（現在の言語でなく）で引く", () => {
+    setLang("ja");
+    expect(nodeLabel(fixture, "power", "en")).toBe("Power");
+    setLang("en");
+    expect(nodeLabel(fixture, "power", "ja")).toBe("電源");
   });
 });

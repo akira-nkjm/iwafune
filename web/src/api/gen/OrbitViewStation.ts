@@ -14,6 +14,10 @@ name: string,
  */
 latitude_deg: number, longitude_deg: number, 
 /**
+ * 緯度・経度の表示値（CLI と GUI が同じ表記を使う。`*_deg` は描画用の数値）
+ */
+latitude: QuantityView, longitude: QuantityView, 
+/**
  * 地球固定座標の位置 [m]。
  */
 position_ecef_m: [number, number, number], altitude: QuantityView, 

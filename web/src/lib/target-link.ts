@@ -53,8 +53,8 @@ export function targetLink(
       return paths.defs("kinds");
     case "source":
       return paths.sources();
-    // 形態のページはまだ無い（GUI の段階で足す）
     case "configuration":
+      return paths.layout(target.id);
     case "analysis":
       return null;
   }

@@ -18,8 +18,3 @@ export function savedLayout(design: DesignView, view: string): Map<string, ViewN
     out.set(id, { id, x: n.x, y: n.y, w: n.w ?? null, h: n.h ?? null });
   return out;
 }
-
-/** React Flow のノード ID ↔ 図の保存の ID（部品・グループ・ネットの ID そのもの） */
-export function viewId(nodeId: string): string {
-  return nodeId.replace(/^(card|group|junction):/, "");
-}

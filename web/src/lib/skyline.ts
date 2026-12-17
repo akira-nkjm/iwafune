@@ -64,7 +64,8 @@ function packInOrder(
     const size = sizes[i];
     if (!size) continue;
     const w = size.width + gap;
-    const spot = lowestSpot(sky, w, total);
+    // 指定の幅より広い要素は左端に置く（探索幅は広い要素に合わせて広げてあるので、候補を左端だけにする）
+    const spot = lowestSpot(sky, w, total, size.width > width);
     spots[i] = spot;
     sky = raise(sky, spot.x, w, spot.y + size.height + gap);
   }
@@ -74,10 +75,10 @@ function packInOrder(
 }
 
 /** 幅 `w` が入る、いちばん高い位置（同じ高さなら左）。候補は輪郭の各区間の左端 */
-function lowestSpot(sky: readonly Segment[], w: number, total: number): Spot {
+function lowestSpot(sky: readonly Segment[], w: number, total: number, leftOnly: boolean): Spot {
   let best: Spot | null = null;
   for (const seg of sky) {
-    if (seg.x + w > total) break;
+    if (seg.x + w > total || (leftOnly && seg.x > 0)) break;
     // 幅 0 だと重なる区間が無いので、候補の区間自身の高さを下限にする
     const y = Math.max(
       seg.y,

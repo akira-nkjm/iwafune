@@ -44,8 +44,8 @@ export const componentsJa = {
       harnesses: "ハーネス",
     },
     attr: {
-      resetTitle: "上書きを消してカタログの値に戻す（unset）",
-      unsetSummary: (path: string) => `${path} をカタログの値に戻す`,
+      resetTitle: "上書きを消す（unset）。カタログの値に戻る（カタログが無い部品は種別の既定値）",
+      unsetSummary: (path: string) => `${path} の上書きを消す（カタログの値か既定値に戻る）`,
     },
     basic: {
       kind: "種別",
@@ -138,7 +138,8 @@ export const componentsJa = {
     },
     addPart: {
       title: "コンポーネント追加",
-      description: "parts/<グループ>/<ID>.toml を作り、各モードに未指定の行を足します。",
+      description:
+        "parts/<グループ>/<ID>.toml を作り、各モードに off の状態（無ければ種別の最初の状態）の行を足します。状態を持たない種別には行を足しません。",
       summary: (id: string) => `${id} を追加`,
       confirm: "追加",
       group: "系・組立品",

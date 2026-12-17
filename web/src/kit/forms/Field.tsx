@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-/** ラベル + 入力 + 補足 / エラー（エラーは文言でも示す） */
+/** `Field` の補足・エラーの文の id（`htmlFor` の欄から `aria-describedby` で結ぶ） */
+export function noteId(htmlFor: string): string {
+  return `${htmlFor}-note`;
+}
+
+/** ラベル + 入力 + 補足 / エラー（エラーは文言でも示す。`htmlFor` があれば文に `noteId(htmlFor)` の id を付ける） */
 export function Field({
   label,
   htmlFor,
@@ -24,9 +29,13 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <p className="text-[11px] text-neg-ink">{error}</p>
+        <p id={htmlFor && noteId(htmlFor)} className="text-[11px] text-neg-ink">
+          {error}
+        </p>
       ) : hint ? (
-        <p className="text-[11px] text-ink-3">{hint}</p>
+        <p id={htmlFor && noteId(htmlFor)} className="text-[11px] text-ink-3">
+          {hint}
+        </p>
       ) : null}
     </div>
   );
