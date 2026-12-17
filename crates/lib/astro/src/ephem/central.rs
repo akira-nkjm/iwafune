@@ -2,7 +2,7 @@
 //!
 //! 軌道の位置・速度は中心天体からの相対ベクトルで、**向きは J2000 平均赤道（ECI）のまま**（原点だけ動かす）。
 
-use super::{Body, planets, position_eci_m};
+use super::{Body, Ephemeris, EphemerisSource, planets, position_eci_m};
 pub use crate::body::CentralBody;
 #[cfg(test)]
 use crate::constants::*;
@@ -76,9 +76,14 @@ impl CentralBody {
         if self == CentralBody::Earth {
             return Vec3::ZERO;
         }
+        // 暦の写しは 1 度だけ取り、差分の 3 点と出所の判定を同じ暦で行う
+        let eph = Ephemeris::registered();
         velocity_by_difference(
-            |e| self.position_eci_m(e),
-            super::source_at,
+            |e| eph.central_position_eci_m(self, e),
+            |e| {
+                self.as_body()
+                    .map_or(EphemerisSource::Analytic, |b| eph.source_for(b, e))
+            },
             epoch,
             VELOCITY_HALF_STEP_S,
         )
@@ -129,7 +134,7 @@ impl CentralBody {
 
     /// 中心天体から見た天体 `body` の位置（ECI の向き）[m]。
     pub fn relative_position_m(self, body: Body, epoch: Epoch) -> Vec3 {
-        position_eci_m(body, epoch) - self.position_eci_m(epoch)
+        Ephemeris::registered().relative_position_m(self, body, epoch)
     }
 }
 

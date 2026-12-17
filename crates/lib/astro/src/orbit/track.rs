@@ -85,6 +85,15 @@ impl OrbitTrack {
         }
     }
 
+    /// 弧の連鎖の弧ごとの表の数（連鎖でなければ 1）。弧を落としたかの確認に使う。
+    #[cfg(test)]
+    pub(super) fn arc_table_count(&self) -> usize {
+        match &self.kind {
+            Kind::Chain { tracks, .. } => tracks.len(),
+            _ => 1,
+        }
+    }
+
     /// 元期から `t_s` 秒後の状態（表の範囲の外は端の区間の補間式の延長）。弧の連鎖は時刻を含む弧の道具で（折れ目ちょうどは後の弧）。
     pub fn state_at(&self, t_s: f64) -> OrbitState {
         match &self.kind {

@@ -22,6 +22,9 @@ use core::f64::consts::PI;
 /// 求積の節点数（中心双極子で L が `r_eq/a` と 1e-7 以内で合う。テストで 2 倍の節点との差も確認している）。
 const NODES: usize = 32;
 
+/// 初期点を停留点とみなす `|dB/ds|·a / |B|` の上限（有限差分の丸めを超え、実際の勾配より十分小さい）。
+const STATIONARY_REL: f64 = 1e-9;
+
 /// L の評価で M をどう決めるか。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MomentConvention {
@@ -142,7 +145,10 @@ impl FieldSnapshot {
             return Err(NoL::OpenFieldLine);
         }
         let sigma = self.direction(p0, a);
-        let (min_pt, s_min, b_min) = self.trace_to_minimum(p0, b_m, cap, sigma)?;
+        // 初期点が停留点（dB/ds = 0）で極小でない（磁力線に沿う |B| の局所最大）ときは、減る側へ少し進んでから極小を探す
+        let (sigma, start, s_lead) = self.leave_stationary_maximum(p0, b_m, sigma)?;
+        let (min_pt, s_trace, b_min) = self.trace_to_minimum(start, b_m, cap, sigma)?;
+        let s_min = s_lead + s_trace;
         let (conj, s_conj) = self.trace_to_conjugate(min_pt, b_m, cap, sigma)?;
         let i_m = self.second_invariant(p0, b_m, s_min + s_conj, sigma)?;
         let x = i_m.powi(3) * b_m / (b0_dipole * a.powi(3));
@@ -167,6 +173,38 @@ impl FieldSnapshot {
         } else {
             -1.0
         }
+    }
+
+    /// 初期点 `p0` が停留点（`dB/ds ≈ 0`）で、磁力線に沿って両側のどちらかが |B| より小さい（極小でない）とき、|B| が減る側へ
+    /// 刻み `δ = 1e-3·a` だけ進める（向き、進んだ点、進んだ弧長）。そうでなければ `p0` のまま（弧長 0）。
+    /// 停留点の判定が無いと、極小を探す追跡が初期点で止まり、極大の点を極小として L を返してしまう。
+    fn leave_stationary_maximum(
+        &self,
+        p0: [f64; 3],
+        b_m: f64,
+        sigma: f64,
+    ) -> Result<(f64, [f64; 3], f64), NoL> {
+        let a = self.ref_radius_m();
+        let delta = 1e-3 * a;
+        if self.dbds(p0, 1.0, delta).abs() * a > STATIONARY_REL * b_m {
+            return Ok((sigma, p0, 0.0));
+        }
+        let along = |s: f64| {
+            let tr = tracer(a);
+            tr.integrate_at(|_t, p: &[f64; 3]| self.unit(*p, s), 0.0, p0, &[delta])
+                .map_err(|_| NoL::OutOfRange)
+                .map(|v| (self.b_mag(v[0]), v[0]))
+        };
+        let (b_plus, p_plus) = along(1.0)?;
+        let (b_minus, p_minus) = along(-1.0)?;
+        if b_plus >= b_m && b_minus >= b_m {
+            return Ok((sigma, p0, 0.0));
+        }
+        Ok(if b_plus <= b_minus {
+            (1.0, p_plus, delta)
+        } else {
+            (-1.0, p_minus, delta)
+        })
     }
 
     /// 点から |B| が減る向きに追い、|B| の極小点を返す（点、弧長、極小値）。

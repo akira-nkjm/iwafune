@@ -96,6 +96,16 @@ impl TrappedModel {
         }
     }
 
+    /// このマップの見出しの `(map_type, epoch_year)`（NASA の `MTYPE` と元期。配布ファイルの取り違えを登録時に見つける）。
+    pub fn expected_header(self) -> (i32, i32) {
+        match self {
+            Self::Ap8Min => (2, 1964),
+            Self::Ap8Max => (2, 1970),
+            Self::Ae8Min => (8, 1964),
+            Self::Ae8Max => (7, 1970),
+        }
+    }
+
     /// マップの名前（表示と配布ファイルの名前の元。`ap8min` など）。
     pub fn id(self) -> &'static str {
         match self {

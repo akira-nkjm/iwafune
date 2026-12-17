@@ -181,35 +181,54 @@ impl ArcChain {
     }
 
     /// 任意の時刻の表を弧ごとに作る（[`Trajectory::track`]。最後の弧は `span_s` まで）。
+    /// 要求した期間（元期から `span_s`）の外の弧は作らない（始めが `span_s` より後の弧は落とし、`span_s` で終わる弧の表は
+    /// `span_s` までにする）。落とした弧の時刻は、残った最後の弧の表の延長になる（要求した期間の外）。
     pub(super) fn track(&self, span_s: f64, max_grid_s: f64) -> Result<OrbitTrack, AstroError> {
+        let keep = 1 + self.starts_s[1..]
+            .iter()
+            .take_while(|s| **s <= span_s)
+            .count();
         let last = self.arcs.len() - 1;
-        let tracks = self
-            .arcs
+        let tracks = self.arcs[..keep]
             .iter()
             .enumerate()
             .map(|(i, arc)| {
                 let own = self.arc_span(i);
+                let requested = span_s - self.starts_s[i];
                 let local = if i == last {
-                    (span_s - self.starts_s[i]).max(own)
+                    requested.max(own)
                 } else {
-                    own
+                    own.min(requested.max(0.0))
                 };
                 arc.track(local, max_grid_s)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(OrbitTrack::from_arcs(self.starts_s.clone(), tracks))
+        Ok(OrbitTrack::from_arcs(
+            self.starts_s[..keep].to_vec(),
+            tracks,
+        ))
     }
 
     /// `start` を元期にした同じ連鎖（[`Trajectory::starting_at`]。範囲の検査は呼ぶ側）: `start` を含む弧の残りと、それより後の弧。
-    /// 残りが 1 本の弧なら、その弧そのもの。
+    /// 残りが 1 本の弧なら、その弧そのもの。前の弧の終わりと次の弧の始めの食い違いの許容（[`BREAK_TIME_TOL_S`]）の内側の `start` は、
+    /// 後の弧を始めから使う（元期は後の弧の始めで、`start` から最大 [`BREAK_TIME_TOL_S`] ずれる）。
     pub(super) fn starting_at(&self, start: Epoch) -> Result<Trajectory, AstroError> {
         // 弧ごとの `starting_at` が見る経過（`start − 弧の元期`）で選ぶ（境ちょうどは後の弧。丸めで前の弧の外に出ない）
         let k = (0..self.arcs.len())
             .rev()
             .find(|&i| start.seconds_since(self.arcs[i].epoch()) >= 0.0)
             .unwrap_or(0);
-        let mut arcs = vec![self.arcs[k].starting_at(start)?];
-        arcs.extend(self.arcs[k + 1..].iter().cloned());
+        // 前の弧が終わっていて次の弧がまだ始まっていない（許容の食い違いの内側）なら、後の弧を始めから使う
+        let in_gap = k + 1 < self.arcs.len()
+            && start.seconds_since(self.arcs[k].epoch()) >= self.arc_span(k);
+        let head = if in_gap {
+            self.arcs[k + 1].clone()
+        } else {
+            self.arcs[k].starting_at(start)?
+        };
+        let skip = if in_gap { k + 2 } else { k + 1 };
+        let mut arcs = vec![head];
+        arcs.extend(self.arcs[skip..].iter().cloned());
         Trajectory::chain(arcs)
     }
 

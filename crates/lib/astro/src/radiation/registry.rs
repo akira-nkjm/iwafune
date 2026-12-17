@@ -28,9 +28,25 @@ fn already(what: &str) -> AstroError {
     AstroError::InvalidInput(format!("{what} is already registered in this process"))
 }
 
-/// マップを登録する（1 度だけ）。
+/// マップを登録する（1 度だけ）。見出しの種類・元期が `model` のものと違えば `InvalidInput`（別のマップの取り違えを登録させない）。
 pub fn install_map(model: TrappedModel, map: TrappedMap) -> Result<(), AstroError> {
+    check_header(model, &map)?;
     map_slot(model).set(map).map_err(|_| already(model.id()))
+}
+
+/// マップの見出しの種類・元期が `model` のもの（[`TrappedModel::expected_header`]）と一致するか。
+fn check_header(model: TrappedModel, map: &TrappedMap) -> Result<(), AstroError> {
+    let h = map.header();
+    let (map_type, epoch_year) = model.expected_header();
+    if (h.map_type, h.epoch_year) == (map_type, epoch_year) {
+        return Ok(());
+    }
+    Err(AstroError::InvalidInput(format!(
+        "The map for {} must have type {map_type} and epoch {epoch_year}, but the file has type {} and epoch {}",
+        model.id(),
+        h.map_type,
+        h.epoch_year
+    )))
 }
 
 /// マップが前提にする場を登録する（1 度だけ）。
@@ -99,5 +115,33 @@ impl<'a> RadiationTables<'a> {
             .filter(|&f| self.field(f).is_none())
             .map(|f| format!("{f:?}"));
         maps.chain(fields).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::radiation::tests::synthetic_map;
+
+    /// 見出しの種類・元期が違うマップは、そのモデルとして登録できない（登録の `OnceLock` には触れずに検査だけを確かめる）。
+    #[test]
+    fn a_map_with_another_header_is_refused() {
+        // 合成のマップの見出しは (99, 1970)。どのモデルの期待とも違う
+        let map = synthetic_map();
+        for model in TrappedModel::ALL {
+            let err = check_header(model, &map).expect_err("mismatch");
+            assert!(err.to_string().contains(model.id()), "{err}");
+        }
+    }
+
+    /// 期待する見出しは 4 つとも互いに違う（取り違えが見出しで見分けられる）。
+    #[test]
+    fn expected_headers_tell_the_four_maps_apart() {
+        let headers: Vec<_> = TrappedModel::ALL
+            .map(TrappedModel::expected_header)
+            .to_vec();
+        for (i, a) in headers.iter().enumerate() {
+            assert!(headers[i + 1..].iter().all(|b| a != b), "{headers:?}");
+        }
     }
 }

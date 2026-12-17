@@ -4,6 +4,11 @@ use crate::ephem::{Body, analytic_position_eci_m};
 /// 小さな合成の表: 4 区間（SSB→EMB, EMB→地球, EMB→月, SSB→太陽）、各 2 区間・係数 3 個（2 個は f64、1 個は f32）。
 /// 係数は成分ごとに (c0, c1, c2) で、位置 = c0 + c1·x + c2·(2x² − 1)。
 fn synthetic() -> Vec<u8> {
+    synthetic_from(-86_400.0)
+}
+
+/// [`synthetic`] の開始時刻（TDB 秒）を変えたもの。
+fn synthetic_from(init: f64) -> Vec<u8> {
     let segs: [(i32, i32, [[f64; 3]; 3]); 4] = [
         (
             0,
@@ -23,7 +28,7 @@ fn synthetic() -> Vec<u8> {
         (0, 10, [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0e3, 0.0, 0.0]]),
     ];
     let (n_intervals, n_coeffs, n_f64, components) = (2u32, 3u32, 2u32, 3u32);
-    let (init, interval) = (-86_400.0_f64, 86_400.0_f64);
+    let interval = 86_400.0_f64;
     let mut b = Vec::new();
     b.extend_from_slice(MAGIC);
     b.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
@@ -152,4 +157,46 @@ fn an_overflowing_coefficient_area_is_an_error() {
     b.extend_from_slice(&0.0_f64.to_le_bytes());
     b.extend_from_slice(&1.0_f64.to_le_bytes());
     assert!(De440::from_bytes(b).is_err());
+}
+
+/// 太陽と月だけの部分表は、惑星には DE440 の出所を付けず、2050 年を超える日付を「暦が覆う」と言わない。
+/// 登録（プロセス全体の `OnceLock`）には触れず、表を直接渡した [`Ephemeris`] で確かめる。
+#[test]
+fn a_partial_table_does_not_claim_planets_or_dates_beyond_the_analytic_span() {
+    use crate::ephem::{Ephemeris, EphemerisSource, covers_with};
+    // 2095 年ごろ（J2000 + 3.0e9 s）から 2 日
+    let t = De440::from_bytes(synthetic_from(3.0e9)).expect("synthetic table");
+    let eph = Ephemeris::with_table(&t);
+    let e = Epoch {
+        j2000_s: 3.0e9 + 86_400.0,
+    };
+    assert_eq!(eph.source_for(Body::Sun, e), EphemerisSource::De440);
+    assert_eq!(eph.source_for(Body::Moon, e), EphemerisSource::De440);
+    assert_eq!(eph.source_for(Body::Mars, e), EphemerisSource::Analytic);
+    // 惑星の区間が無いので、2050 年を超える日付は暦の外
+    assert!(!covers_with(&eph, e));
+    // 解析式の範囲内なら、表が無くても暦の内
+    assert!(covers_with(&Ephemeris::analytic(), Epoch { j2000_s: 0.0 }));
+}
+
+/// 表を渡した暦の位置は表そのもの、解析式の暦は解析式そのもの。相対位置は同じ暦から 2 つの位置を引く。
+#[test]
+fn an_ephemeris_value_uses_only_the_table_it_was_given() {
+    use crate::ephem::{CentralBody, Ephemeris};
+    let t = De440::from_bytes(synthetic()).expect("synthetic table");
+    let e = Epoch { j2000_s: 0.0 };
+    let with = Ephemeris::with_table(&t);
+    assert_eq!(
+        with.position_eci_m(Body::Sun, e),
+        t.geocentric_position_m(body_id::SUN, e).expect("sun")
+    );
+    assert_eq!(
+        Ephemeris::analytic().position_eci_m(Body::Sun, e),
+        analytic_position_eci_m(Body::Sun, e)
+    );
+    // 月から見た太陽 = DE440 の太陽 − DE440 の月（解析式の月を混ぜない）
+    let rel = with.relative_position_m(CentralBody::Moon, Body::Sun, e);
+    let expect = t.geocentric_position_m(body_id::SUN, e).expect("sun")
+        - t.geocentric_position_m(body_id::MOON, e).expect("moon");
+    assert_eq!(rel, expect);
 }

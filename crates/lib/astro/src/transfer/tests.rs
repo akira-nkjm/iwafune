@@ -245,3 +245,37 @@ fn lambert_solves_a_very_short_hyperbolic_arc() {
         }
     }
 }
+
+/// 日心の弧で、逆行の 270° の遷移を、速さが約 100 km/s を超える短い飛行時間でも解く（解は初めの探索の下限 `z = −4π²` の外にある双曲線）。
+/// 両端の位置は 1 AU で直交。二体の保存量（角運動量・比エネルギー）が両端で一致し、解いた弧の飛行時間（双曲線アノマリー）が与えた時間に合う。
+#[test]
+fn lambert_solves_a_fast_retrograde_heliocentric_arc() {
+    use crate::constants::{AU, GM_SUN};
+    use crate::math::Vec3;
+    let (r1, r2) = (Vec3::new(AU, 0.0, 0.0), Vec3::new(0.0, AU, 0.0));
+    for tof in [5.0e5, 1.0e6, 1.52e6, 2.0e6] {
+        let sol = lambert(GM_SUN, r1, r2, tof, false).unwrap_or_else(|e| panic!("tof {tof}: {e}"));
+        let (h1, h2) = (r1.cross(sol.v1_m_s), r2.cross(sol.v2_m_s));
+        assert!((h1 - h2).norm() < 1e-6 * h1.norm(), "tof {tof}: h");
+        let e1 = 0.5 * sol.v1_m_s.norm_squared() - GM_SUN / r1.norm();
+        let e2 = 0.5 * sol.v2_m_s.norm_squared() - GM_SUN / r2.norm();
+        assert!((e1 - e2).abs() < 1e-6 * e1.abs(), "tof {tof}: energy");
+        assert!(e1 > 0.0, "tof {tof}: hyperbolic");
+        let a = -GM_SUN / (2.0 * e1);
+        let p = h1.norm_squared() / GM_SUN;
+        let ecc = (1.0 - p / a).sqrt();
+        let mean = |r: Vec3, v: Vec3| {
+            let nu_abs = ((p / r.norm() - 1.0) / ecc).clamp(-1.0, 1.0).acos();
+            let nu = if r.dot(v) >= 0.0 { nu_abs } else { -nu_abs };
+            let f = 2.0 * (((ecc - 1.0) / (ecc + 1.0)).sqrt() * (0.5 * nu).tan()).atanh();
+            ecc * f.sinh() - f
+        };
+        let n = (GM_SUN / (-a).powi(3)).sqrt();
+        let t = (mean(r2, sol.v2_m_s) - mean(r1, sol.v1_m_s)) / n;
+        // 逆行の 270° の弧は近点を通らず（双曲線アノマリーの符号が変わる）、時間の差は同じ向きに測る
+        assert!(
+            (t.abs() - tof).abs() < 1e-4 * tof,
+            "tof {tof}: solved arc takes {t}"
+        );
+    }
+}

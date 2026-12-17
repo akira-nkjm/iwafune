@@ -180,7 +180,8 @@ fn stm_is_symplectic_in_canonical_coordinates() {
 /// 単位の固有値の対（`M f = f`（f は軌道の接線 = 流れの右辺）と `∇Cᵀ M = ∇Cᵀ`（ヤコビ定数の勾配））。
 /// 周期性の誤差 δ の分（20δ）を固有ベクトルの一致の許容に足す。許容は積分の相対誤差 ε = 1e-13 に行列の大きさ ‖M‖ を掛けたもの:
 /// det は ε‖M‖‖M⁻¹‖ ≲ ε‖M‖²、シンプレクティックの誤差は ε‖M‖²、固有ベクトルの条件は ε‖M‖。行列式とシンプレクティックの係数は 10。
-/// 固有ベクトルの一致の係数は 100（最初に 10 とおいたら実測が 4 倍超えた。適応刻みの大域誤差は ~10² 刻みの局所誤差の積み上げなので、係数を 100 に改めた）。
+/// 固有ベクトルの一致の許容は、適応刻みの大域誤差の見積り `N · ε · ‖M‖`（局所誤差 ε が刻みの数 `N` だけ積み上がる）。`N` は 8 次の積分の
+/// 最適な刻み `h ≈ ε^(1/8)`（時間の単位は系の回転の周期の 1/2π）から `N = T / ε^(1/8)`（周期 `T`）。積分の係数の実測には合わせない。
 pub(super) fn check_monodromy(cr: &Cr3bp, orbit: &PeriodicOrbit) {
     let (x0, integrator) = (&orbit.state, &CorrectorConfig::default().integrator);
     let (end, m) = cr
@@ -190,7 +191,8 @@ pub(super) fn check_monodromy(cr: &Cr3bp, orbit: &PeriodicOrbit) {
     // 周期性の誤差 δ（軌道が閉じる精度）。一致を調べる量は δ に対して高々 20δ（ヘッセ行列の大きさ）ずれる。
     let delta = (0..6).map(|i| (end[i] - x0[i]).abs()).fold(0.0, f64::max);
     let norm = m.iter().flatten().fold(1.0_f64, |a, v| a.max(v.abs()));
-    let eps = 1e-13;
+    let eps: f64 = 1e-13;
+    let steps = (orbit.period / eps.powf(0.125)).ceil();
     assert!(
         (det6(m) - 1.0).abs() < 10.0 * eps * norm * norm,
         "det {}",
@@ -205,7 +207,7 @@ pub(super) fn check_monodromy(cr: &Cr3bp, orbit: &PeriodicOrbit) {
     for i in 0..6 {
         let mf: f64 = (0..6).map(|j| m[i][j] * f[j]).sum();
         assert!(
-            (mf - f[i]).abs() < 100.0 * eps * norm + 20.0 * delta,
+            (mf - f[i]).abs() < steps * eps * norm + 20.0 * delta,
             "M f = f, row {i}: {}",
             mf - f[i]
         );
@@ -224,7 +226,7 @@ pub(super) fn check_monodromy(cr: &Cr3bp, orbit: &PeriodicOrbit) {
     for j in 0..6 {
         let gm: f64 = (0..6).map(|i| gc[i] * m[i][j]).sum();
         assert!(
-            (gm - gc[j]).abs() < 100.0 * eps * norm * gnorm + 20.0 * delta,
+            (gm - gc[j]).abs() < steps * eps * norm * gnorm + 20.0 * delta,
             "gradC M = gradC, col {j}: {} (norm {norm:e}, gnorm {gnorm:e}, delta {delta:e})",
             gm - gc[j]
         );

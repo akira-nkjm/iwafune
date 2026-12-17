@@ -365,3 +365,39 @@ fn a_short_pass_inside_the_first_or_last_sample_interval_is_found() {
         assert!((passes[0].tca.j2000_s - tca.j2000_s).abs() < 1.0, "{what}");
     }
 }
+
+/// 弧の連鎖の境（速度が跳ぶ）をまたぐ標本の間でも、補間は境をまたがず、境の直後の位置は前後の弧の正しい状態に合う。
+/// 地球 → 金星（通過）→ 火星の連鎖で、粗い刻み 1 時間の標本の間に境が入る。境をまたいだ Hermite 補間は数百 km ずれる。
+#[test]
+fn track_interpolation_does_not_cross_an_arc_break() {
+    use crate::transfer::{FlybyStop, cruise_trajectory};
+    let day = |s: &str| Epoch::parse(s).expect("epoch");
+    let orbit = cruise_trajectory(
+        CentralBody::Earth,
+        CentralBody::Mars,
+        day("2028-10-01T00:00:00Z"),
+        day("2030-02-23T00:00:00Z"),
+        &[FlybyStop {
+            body: CentralBody::Venus,
+            date: day("2028-12-30T00:00:00Z"),
+            min_altitude_m: None,
+        }],
+    )
+    .expect("chain");
+    let brk = orbit.breakpoints_s()[0];
+    let st = station(35.0, 139.0, 0.0);
+    let track = Track::new(&st, &orbit, orbit.epoch(), brk + 7200.0, 3600.0).expect("track");
+    let central = orbit.central();
+    // 境の 0.3 刻み後（境が標本の間に入る）と前で、補間と厳密な状態を比べる
+    for dt in [-1800.0, 1080.0] {
+        let t = brk + dt;
+        let exact = orbit.state_at(t).expect("state").r_eci
+            + central.position_eci_m(orbit.epoch().plus_seconds(t));
+        let got = track.position(t);
+        assert!(
+            (got - exact).norm() < 1.0e3,
+            "dt {dt}: {} m",
+            (got - exact).norm()
+        );
+    }
+}

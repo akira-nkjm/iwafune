@@ -113,8 +113,21 @@ pub fn extremes_by_split(
             .unwrap_or((times[i], values[i]));
         Ok(Extremum { t_s: t, value })
     };
-    Ok(Some(Extremes {
+    let mut found = Extremes {
         min: extremum(imin, ExtremumKind::Min)?,
         max: extremum(imax, ExtremumKind::Max)?,
-    }))
+    };
+    // 折れ目は、極値のサンプルの前後の区間の外にあっても候補にする（サンプルに足されていない折れ目の値が、サンプルのどの値より
+    // 極端なことがある。折れ目では傾きが跳ぶので、極値になりうる）
+    let (first, last) = (times[0], times[times.len() - 1]);
+    for b in breaks.iter().copied().filter(|b| *b > first && *b < last) {
+        let value = f(b)?;
+        if value.total_cmp(&found.min.value).is_lt() {
+            found.min = Extremum { t_s: b, value };
+        }
+        if value.total_cmp(&found.max.value).is_gt() {
+            found.max = Extremum { t_s: b, value };
+        }
+    }
+    Ok(Some(found))
 }

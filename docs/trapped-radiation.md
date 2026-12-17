@@ -114,7 +114,7 @@ for solar minimum (AP8MIN + AE8MIN) and maximum (AP8MAX + AE8MAX), split into tr
    A test with an exact power law shows the differences within 0.2 %; for the synthetic map used in the analysis test the dose computed from the differenced spectrum differs by 0.02 % from the dose of the exact differential spectrum.
 4. **SHIELDOSE-2** (`sat_astro::radiation::shielding`): ln j is interpolated by a natural cubic spline in ln E (no extrapolation beyond half a grid step), a log-spaced energy grid (up to 1001 nodes) is integrated with Simpson's rule (the procedure's `INTEG`), the dose kernels (tables of dose versus depth scaled by the CSDA range)
    are interpolated by spline in energy and depth for protons, and linearly in ln T for electrons and bremsstrahlung (version 2), the detector/aluminium ratios convert aluminium to silicon, and the unit constant is 1.6021892·10⁻¹⁰ Gy g/MeV. Depth in g/cm² is thickness × 2.70 g/cm³.
-5. **Sphere.** For the centre of a solid sphere the dose is computed from the slab curve `D(z)` as `D (1 − dlnD/dlnz)` (straight-ahead approximation) as SHIELDOSE-2 does.
+5. **Sphere.** For the centre of a solid sphere the dose is computed from the slab curve `D(z)` as `D (1 − dlnD/dlnz)` (straight-ahead approximation) as SHIELDOSE-2 does. The slope comes from a natural spline through the depths whose slab dose is positive (counting from the shallowest); where the dose has fallen to zero the sphere dose is zero too (a true zero). With only two such depths the slope is that of the ln-ln line through them, and with only one the slope is taken as zero, so the sphere value is not less than the slab value (a lower bound) instead of a 0 that could not be told from a true zero.
 
 ### Geometry and the factor 2
 

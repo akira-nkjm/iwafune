@@ -168,6 +168,23 @@ impl De440 {
         (self.span_s.0..=self.span_s.1).contains(&tdb)
     }
 
+    /// 天体 `target`（[`body_id`]）の地心位置に要る区間が表にそろい、すべてが `epoch` を覆うか。
+    /// 太陽と月だけの部分表は、惑星に対して `false`（[`De440::covers`] は全区間の共通期間だけを見る）。
+    pub fn covers_body(&self, target: i32, epoch: Epoch) -> bool {
+        use body_id::{EARTH, EARTH_MOON_BARYCENTER as EMB, MOON, SSB};
+        let tdb = tt_to_tdb_s(epoch.j2000_s);
+        let has = |key: (i32, i32)| {
+            self.segments
+                .get(&key)
+                .is_some_and(|s| (s.init_s..=s.end_s()).contains(&tdb))
+        };
+        if target == MOON {
+            has((EMB, EARTH)) && has((EMB, MOON))
+        } else {
+            has((EMB, EARTH)) && has((SSB, EMB)) && has((SSB, target))
+        }
+    }
+
     fn coefficient(&self, seg: &Segment, component: usize, interval: usize, k: usize) -> f64 {
         let row = component * seg.n_intervals + interval;
         let base = seg.offset + row * seg.row_bytes();

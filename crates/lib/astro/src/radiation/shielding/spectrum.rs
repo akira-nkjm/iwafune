@@ -198,7 +198,8 @@ impl GridSpectrum {
 ///
 /// - **低エネルギー端**: 先頭の区間の中点より下の半区間の粒子が落ちるので、ln(微分) を ln E の直線で先頭のエネルギーまで延ばした点を足す。
 /// - **高エネルギー端**: `F` が 0 になった所から先は差分が 0 で対数が取れない。**正の差分が続く範囲だけ**を返す
-///   （`F` が 0 になる区間は、その区間の平均として `F_i / ΔE` を置く。粒子数はこの区間まで保たれる）。
+///   （`F` が 0 になる区間は、その区間の平均として `F_i / ΔE` を置き、区間の上端のエネルギーにも同じ値の点を足す。
+///   上端まで点があるので、粒子数はこの区間の上端まで保たれる）。
 ///
 /// 戻り値は `(エネルギー [MeV], 微分フラックス [/MeV])`。正の差分が 2 区間未満なら空。
 pub fn differential_from_integral(energies_mev: &[f64], integral: &[f64]) -> (Vec<f64>, Vec<f64>) {
@@ -208,6 +209,7 @@ pub fn differential_from_integral(energies_mev: &[f64], integral: &[f64]) -> (Ve
         return (es, js);
     }
     let mut start = 0;
+    let mut closing: Option<(f64, f64)> = None;
     for (i, (e, f)) in energies_mev.windows(2).zip(integral.windows(2)).enumerate() {
         let j = (f[0] - f[1]) / (e[1] - e[0]);
         if j > 0.0 && j.is_finite() {
@@ -216,12 +218,18 @@ pub fn differential_from_integral(energies_mev: &[f64], integral: &[f64]) -> (Ve
             }
             es.push((e[0] * e[1]).sqrt());
             js.push(j);
+            // `F` が 0 になる区間は、区間の平均の値を上端まで保つ（上半分の粒子を落とさない）
+            closing = (f[1] <= 0.0).then_some((e[1], j));
         } else if !js.is_empty() {
             break;
         }
     }
     if es.len() < 2 {
         return (Vec::new(), Vec::new());
+    }
+    if let Some((top, j)) = closing {
+        es.push(top);
+        js.push(j);
     }
     // 先頭の区間より下の半区間: ln j を ln E の直線で先頭のエネルギーまで延ばす。
     let first_e = energies_mev[0];
