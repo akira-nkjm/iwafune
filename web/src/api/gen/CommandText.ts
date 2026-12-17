@@ -5,6 +5,7 @@ import type { CatalogLocalAddText } from "./CatalogLocalAddText";
 import type { CatalogSourceAddText } from "./CatalogSourceAddText";
 import type { ConfigurationText } from "./ConfigurationText";
 import type { GroundAddText } from "./GroundAddText";
+import type { HarnessSetText } from "./HarnessSetText";
 import type { JointText } from "./JointText";
 import type { KindAddText } from "./KindAddText";
 import type { LinkAddText } from "./LinkAddText";
@@ -17,6 +18,7 @@ import type { PhaseText } from "./PhaseText";
 import type { PlaceText } from "./PlaceText";
 import type { ProjectSetText } from "./ProjectSetText";
 import type { RequirementText } from "./RequirementText";
+import type { SourceSetText } from "./SourceSetText";
 import type { ThermalSetText } from "./ThermalSetText";
 
 /**
@@ -27,4 +29,4 @@ export type CommandText = { "command": "net_set" } & NetSetText | { "command": "
 /**
  * `モード=長さ` のカンマ区切り（`--duty` と同じ書き方）
  */
-segments: string, anchor: string | null, offset: string | null, } | { "command": "sequence_remove", name: string, } | { "command": "attr_add" } & AttrAddText | { "command": "kind_add" } & KindAddText | { "command": "attr_replace" } & AttrAddText | { "command": "kind_replace" } & KindAddText | { "command": "maneuver_add" } & ManeuverText | { "command": "maneuver_set" } & ManeuverText | { "command": "phase_add" } & PhaseText | { "command": "phase_set" } & PhaseText | { "command": "phase_field", phase: string, path: string, value: string | null, } | { "command": "phase_copy_orbit", phase: string, } | { "command": "phase_unset_orbit", phase: string, } | { "command": "phase_unset_law", phase: string, mode: string | null, } | { "command": "case_phase", case: string, phase: string | null, } | { "command": "case_epoch", case: string, epoch: string | null, } | { "command": "configuration_add" } & ConfigurationText | { "command": "configuration_set" } & ConfigurationText | { "command": "ground_add" } & GroundAddText | { "command": "requirement_add" } & RequirementText | { "command": "requirement_set" } & RequirementText | { "command": "catalog_source_add" } & CatalogSourceAddText | { "command": "catalog_local_add" } & CatalogLocalAddText | { "command": "link_add" } & LinkAddText | { "command": "case_set" } & CaseSetText | { "command": "project_set" } & ProjectSetText;
+segments: string, anchor: string | null, offset: string | null, } | { "command": "sequence_remove", name: string, } | { "command": "attr_add" } & AttrAddText | { "command": "kind_add" } & KindAddText | { "command": "attr_replace" } & AttrAddText | { "command": "kind_replace" } & KindAddText | { "command": "maneuver_add" } & ManeuverText | { "command": "maneuver_set" } & ManeuverText | { "command": "phase_add" } & PhaseText | { "command": "phase_set" } & PhaseText | { "command": "phase_field", phase: string, path: string, value: string | null, } | { "command": "phase_copy_orbit", phase: string, } | { "command": "phase_unset_orbit", phase: string, } | { "command": "phase_unset_law", phase: string, mode: string, } | { "command": "case_phase", case: string, phase: string | null, } | { "command": "case_epoch", case: string, epoch: string | null, } | { "command": "configuration_add" } & ConfigurationText | { "command": "configuration_set" } & ConfigurationText | { "command": "ground_add" } & GroundAddText | { "command": "requirement_add" } & RequirementText | { "command": "requirement_set" } & RequirementText | { "command": "catalog_source_add" } & CatalogSourceAddText | { "command": "catalog_local_add" } & CatalogLocalAddText | { "command": "link_add" } & LinkAddText | { "command": "case_set" } & CaseSetText | { "command": "project_set" } & ProjectSetText | { "command": "source_set" } & SourceSetText | { "command": "harness_set" } & HarnessSetText;

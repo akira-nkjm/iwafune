@@ -90,6 +90,7 @@ const applied: ApplyResult = {
   changed: [],
   diagnostics: [],
   removed: [],
+  renamed: [],
   cli: [],
 };
 const catalog: CatalogItemView = {
@@ -213,6 +214,20 @@ describe("詳細からの名前変更・削除後の URL", () => {
       });
     }
   }
+
+  it("カタログ品の名前変更後は、打った文字列ではなくサーバーが確定した ID の詳細に移る", async () => {
+    state.dialog = "rename";
+    state.newId = "new_item";
+    submit(dialogFor("catalog", true));
+    await vi.waitFor(() => expect(sent).toBeDefined());
+    resolve({ ...applied, renamed: [{ from: catalog.id, to: "local/new_item" }] });
+    await settled;
+    await vi.waitFor(() => expect(state.navigate).toHaveBeenCalledOnce());
+    expect(state.navigate).toHaveBeenCalledWith({
+      pathname: paths.catalogItem("local/new_item"),
+      search: "view=tree",
+    });
+  });
 
   it("失敗したら閉じず、遷移せず、エラーを出す", async () => {
     state.dialog = "delete";

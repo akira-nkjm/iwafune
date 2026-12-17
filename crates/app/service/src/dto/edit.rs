@@ -2,7 +2,7 @@
 
 use super::{DiagnosticView, ProjectInfo};
 use fune_model::value::{Quaternion, Vector3};
-use fune_ops::{Op, RemovedKeys};
+use fune_ops::{Op, RemovedKeys, RenamedId};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -33,6 +33,9 @@ pub struct ApplyResult {
     /// ファイルごと。書き込む前の dry run にも載る。無ければ空）
     #[serde(default)]
     pub removed: Vec<RemovedKeys>,
+    /// 名前の変更の結果（Op の順。`to` はサーバーが確定した ID で、カタログ品はカタログ名を補った形。GUI が変更後の対象を選び直す）
+    #[serde(default)]
+    pub renamed: Vec<RenamedId>,
     /// 同じ操作をする CLI のコマンド（「CLI としてコピー」用）
     pub cli: Vec<String>,
 }

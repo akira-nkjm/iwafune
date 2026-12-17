@@ -70,10 +70,23 @@ fn by_state_data(m: &BTreeMap<String, SiScalar>, rv: &ResolvedValue) -> ValueDat
             (state.clone(), bounds)
         })
         .collect();
+    let representative = representative_state(&states);
     ValueData::ByState {
         states,
         bounds: (!bounds.is_empty()).then_some(bounds),
+        representative,
     }
+}
+
+/// 一覧の表に出す代表の状態（`on` があれば `on`、無ければ SI 値が最大の状態）。
+fn representative_state(states: &BTreeMap<String, QuantityView>) -> Option<String> {
+    if states.contains_key("on") {
+        return Some("on".to_owned());
+    }
+    states
+        .iter()
+        .max_by(|a, b| a.1.si.total_cmp(&b.1.si))
+        .map(|(s, _)| s.clone())
 }
 
 fn value_data(v: &SiValue, rv: &ResolvedValue) -> ValueData {
@@ -157,7 +170,7 @@ pub(crate) fn display_of(v: &ValueData) -> Option<String> {
     Some(match v {
         ValueData::Unset => return None,
         ValueData::Scalar { nominal, min, max } => with_bounds(&nominal.display, min, max),
-        ValueData::ByState { states, bounds } => states
+        ValueData::ByState { states, bounds, .. } => states
             .iter()
             .map(|(s, q)| match bounds.as_ref().and_then(|b| b.get(s)) {
                 Some(b) => format!("{s} {}", with_bounds(&q.display, &b.min, &b.max)),
@@ -232,10 +245,16 @@ mod tests {
             panic!()
         };
         assert!(bounds.is_none());
-        let ValueData::ByState { states, bounds } = value_data(&SiValue::ByState(m), &rv) else {
+        let ValueData::ByState {
+            states,
+            bounds,
+            representative,
+        } = value_data(&SiValue::ByState(m), &rv)
+        else {
             panic!()
         };
         assert_eq!(states.len(), 2);
+        assert_eq!(representative.as_deref(), Some("on"));
         let bounds = bounds.unwrap();
         assert_eq!(bounds.len(), 1);
         let on = &bounds["on"];
@@ -244,11 +263,22 @@ mod tests {
         let shown = display_of(&ValueData::ByState {
             states,
             bounds: Some(bounds),
+            representative,
         })
         .unwrap();
         assert!(
             shown.starts_with("idle 1.00 W / on 2.00 W (1.50 W … 2.50 W)"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn representative_state_is_on_else_the_largest() {
+        let q = |si: f64| quantity_auto(si, "Power");
+        let no_on = BTreeMap::from([("idle".to_owned(), q(1.0)), ("peak".to_owned(), q(5.0))]);
+        assert_eq!(representative_state(&no_on).as_deref(), Some("peak"));
+        let with_on = BTreeMap::from([("on".to_owned(), q(1.0)), ("peak".to_owned(), q(5.0))]);
+        assert_eq!(representative_state(&with_on).as_deref(), Some("on"));
+        assert_eq!(representative_state(&BTreeMap::new()), None);
     }
 }

@@ -95,6 +95,8 @@ pub fn command_ops(t: &CommandText) -> Result<Vec<Op>> {
         CommandText::LinkAdd(t) => vec![super::link::link_add_op(t)?],
         CommandText::CaseSet(t) => vec![super::case::case_set_op(t)?],
         CommandText::ProjectSet(t) => vec![super::project::project_field_op(t)?],
+        CommandText::SourceSet(t) => vec![super::source::source_set_op(t)?],
+        CommandText::HarnessSet(t) => vec![super::harness::harness_set_op(t)?],
     })
 }
 

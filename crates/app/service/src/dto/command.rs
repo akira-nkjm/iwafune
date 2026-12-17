@@ -136,6 +136,10 @@ pub enum CommandText {
     CaseSet(super::CaseSetText),
     /// `fune project set <フィールド> <値>`・`fune project unset <フィールド>`（fune.toml の `[project]`）
     ProjectSet(super::ProjectSetText),
+    /// `fune source set <ID> --kind datasheet …`（`sources/<ID>.toml` を作る。あれば丸ごと置き換える）
+    SourceSet(super::SourceSetText),
+    /// `fune harness set <ID> --from … --to …`（`harness/<ID>.toml` を作る。あれば丸ごと置き換える）
+    HarnessSet(super::HarnessSetText),
 }
 
 /// `fune catalog source add` の引数。前後の空白は除き、空の `rev` は省いたのと同じ（既定のブランチ）。

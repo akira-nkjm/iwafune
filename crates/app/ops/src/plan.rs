@@ -69,6 +69,7 @@ use fune_model::{Design, Diagnostic, check};
 use fune_store::read::design_of;
 use fune_store::{Edits, FileChange, Snapshot, revision};
 pub use removed::RemovedKeys;
+pub use renamed::RenamedId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use ts_rs::TS;
@@ -87,6 +88,8 @@ pub struct Plan {
     pub design: Design,
     /// 置き換える Op が既存のレコードから落としたキー（書かなかった欄。ファイルごと）
     pub removed: Vec<RemovedKeys>,
+    /// 名前の変更の結果（Op の順。確定した ID）
+    pub renamed: Vec<RenamedId>,
 }
 
 /// 計画の要約（API・CLI の `--dry-run` 向け）。
@@ -99,6 +102,9 @@ pub struct PlanSummary {
     /// 置き換える Op が既存のレコードから落としたキー（`fune case set` で書かなかった `beta` など。無ければ空）
     #[serde(default)]
     pub removed: Vec<RemovedKeys>,
+    /// 名前の変更の結果（Op の順。`to` はサーバーが確定した ID。無ければ空）
+    #[serde(default)]
+    pub renamed: Vec<RenamedId>,
 }
 
 impl From<&Plan> for PlanSummary {
@@ -109,6 +115,7 @@ impl From<&Plan> for PlanSummary {
             changes: plan.changes.clone(),
             diagnostics: plan.diagnostics.clone(),
             removed: plan.removed.clone(),
+            renamed: plan.renamed.clone(),
         }
     }
 }
@@ -119,7 +126,9 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
     let mut design = snapshot.design.clone();
     let mut remounts = Vec::new();
     let mut removed = Vec::new();
+    let mut renamed = Vec::new();
     for op in ops {
+        renamed.extend(renamed::settled(&design, op));
         remounts.extend(remount::remount_of(&design, op));
         let only_views = removed::prunes_views(op);
         let before = (removed::replaces_record(op) || only_views).then(|| edits.files().clone());
@@ -149,6 +158,7 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
         diagnostics,
         design,
         removed: removed::settled(removed, edits.files()),
+        renamed,
     })
 }
 
