@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { clampTreeWidth, readTreeWidth, TREE_WIDTH, writeTreeWidth } from "./tree-width";
+import {
+  clampTreeWidth,
+  paneColumns,
+  REST_MIN,
+  readTreeWidth,
+  TREE_WIDTH,
+  writeTreeWidth,
+} from "./tree-width";
 
 function memoryStorage(value: string | null = null) {
   let saved = value;
@@ -58,5 +65,18 @@ describe("tree width", () => {
     };
     expect(readTreeWidth(() => storage)).toBe(TREE_WIDTH.initial);
     expect(() => writeTreeWidth(350, () => storage)).not.toThrow();
+  });
+});
+
+describe("paneColumns", () => {
+  it("幅を決める欄の隣の欄には、潰れない最小の幅を持たせる（狭いコンテンツ幅で 0 や数 px にしない）", () => {
+    expect(paneColumns("list", 350)).toBe(`350px 6px minmax(${REST_MIN.detail}px, 1fr)`);
+    expect(paneColumns("detail", 560)).toBe(`minmax(${REST_MIN.list}px, 1fr) 6px 560px`);
+    expect(REST_MIN.list).toBeGreaterThan(0);
+    expect(REST_MIN.detail).toBeGreaterThan(0);
+  });
+
+  it("詳細が無いときの一覧だけの配置は全幅", () => {
+    expect(paneColumns("detail", 560, true)).toBe("minmax(0, 1fr)");
   });
 });

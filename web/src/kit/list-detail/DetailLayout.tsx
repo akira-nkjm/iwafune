@@ -3,7 +3,7 @@ import { Empty } from "../feedback/Empty";
 import { SkeletonLines, SkeletonTable } from "../feedback/Loading";
 import { DetailDialog } from "./DetailDialog";
 import { TreePane } from "./TreePane";
-import { readTreeWidth } from "./tree-width";
+import { paneColumns, readTreeWidth } from "./tree-width";
 
 /**
  * 表は全幅とモーダル、ツリーは可変幅の一覧と残り幅の詳細。`wideList`（カードの一覧）は一覧が残りの幅を使い、
@@ -45,8 +45,8 @@ export function DetailSkeleton({ tree }: { tree: boolean }) {
   if (!tree) return <SkeletonTable className="min-h-0 flex-1" />;
   return (
     <div
-      className="grid min-h-0 flex-1 border-line border-t"
-      style={{ gridTemplateColumns: `${readTreeWidth()}px 6px minmax(0, 1fr)` }}
+      className="grid min-h-0 flex-1 overflow-x-auto border-line border-t"
+      style={{ gridTemplateColumns: paneColumns("list", readTreeWidth()) }}
     >
       <SkeletonTable cols={2} />
       <div className="border-line border-x bg-panel-2" />

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useT } from "@/i18n";
 import { Loading, SkeletonBlock } from "@/kit/feedback/Loading";
+import { SettledWait } from "@/kit/feedback/Settled";
 import { Working } from "@/kit/feedback/Working";
 import type { Layout3DProps } from "./Layout3D";
 
@@ -21,6 +22,8 @@ export function LazyLayout3D(props: Layout3DProps) {
       fallback={
         // 3D は読み込みが済むまで何も描けないので、最初からスケルトンの上に中央のロゴを出す
         <div className={fill ? "relative flex min-h-0 flex-1 flex-col" : "relative"}>
+          {/* 熱の画面の Settled が、本体の読み込みが済むまで見せずに待つ */}
+          <SettledWait />
           <Loading className={fill ? "flex min-h-0 flex-1 flex-col" : undefined}>
             <SkeletonBlock
               className={fill ? "min-h-0 flex-1 rounded-card" : "h-[502px] rounded-card"}
