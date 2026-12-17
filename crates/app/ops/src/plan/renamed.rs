@@ -6,8 +6,8 @@
 
 use crate::op::Op;
 use fune_model::{Design, Diagnostic};
-use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use ts_rs::TS;
 
 /// 名前の変更の結果。`to` はサーバーが確定した ID（カタログ品はカタログ名を補った `<カタログ>/<ID>`）。
