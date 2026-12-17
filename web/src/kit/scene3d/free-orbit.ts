@@ -78,6 +78,14 @@ export class FreeOrbitControls extends EventDispatcher<OrbitEvents> {
     el.style.touchAction = "";
   }
 
+  /**
+   * 外から視点を直接動かす前（ホイールの拡大・移動、ボタンの拡大）に呼ぶ。`start` を出し、
+   * 進行中のカメラの移動（`CameraMover`）や `Bounds` の動きを止める（止めないと、補間のコマが直接の操作を上書きする）
+   */
+  interrupt(): void {
+    this.dispatchEvent({ type: "start" });
+  }
+
   /** 外から位置・注視点を動かしたあとに呼ぶ（描き直しの依頼を出すだけ。向きは変えない） */
   update(): void {
     this.dispatchEvent({ type: "change" });
@@ -94,7 +102,8 @@ export class FreeOrbitControls extends EventDispatcher<OrbitEvents> {
       // 取れなくても（合成のイベントなど）操作は続けられる
     }
     this.origin = { x: e.clientX, y: e.clientY };
-    this.started = false;
+    // 追加の指では、動き始めた（start を出した）状態を失わない（失うと end が出ず、動かせば start が重なる）
+    if (this.pointers.size === 1) this.started = false;
     if (this.pointers.size >= 2) {
       this.mode = "pinch";
       this.pinch = this.spread();

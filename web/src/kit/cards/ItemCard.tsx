@@ -63,12 +63,12 @@ export function ItemCard({
           <span className="block truncate text-[11.5px] text-ink-3">{caption}</span>
           <span className="block truncate font-medium text-[14px] text-ink">{name}</span>
         </span>
+        {stacked && (
+          <span className="num absolute -top-2.5 -right-2.5 flex size-7 items-center justify-center rounded-full border border-line bg-panel text-[12px] text-ink-2 shadow-panel">
+            {count}
+          </span>
+        )}
       </button>
-      {stacked && (
-        <span className="num absolute -top-2.5 -right-2.5 flex size-7 items-center justify-center rounded-full border border-line bg-panel text-[12px] text-ink-2 shadow-panel">
-          {count}
-        </span>
-      )}
     </div>
   );
 }

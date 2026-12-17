@@ -90,3 +90,11 @@ describe("CardGrid", () => {
     expect(html).toContain(`repeat(2, ${CARD_WIDTH}px)`);
   });
 });
+
+describe("ItemCard の員数バッジ", () => {
+  it("バッジはボタンの中にある（押しても選択解除へ伝わらず、onSelect が呼ばれる）", () => {
+    const html = renderToStaticMarkup(card({ count: 3 }));
+    const inside = html.slice(html.indexOf("<button"), html.indexOf("</button>"));
+    expect(inside).toContain(">3<");
+  });
+});

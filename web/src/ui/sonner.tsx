@@ -7,15 +7,19 @@ import {
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useT } from "@/i18n";
 import { useScheme } from "@/lib/theme";
 
-const Toaster = ({ ...props }: ToasterProps) => {
+const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   // アプリの配色は <html data-theme> で、状態は lib/theme.ts の useScheme が持つ
   const theme = useScheme();
+  const t = useT().common;
 
   return (
     <Sonner
       theme={theme}
+      // 通知領域と閉じるボタンの読み上げ名（sonner の既定は英語）
+      containerAriaLabel={t.notifications}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -34,12 +38,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius-card)",
         } as CSSProperties
       }
-      toastOptions={{
-        classNames: {
-          toast: "cn-toast",
-        },
-      }}
       {...props}
+      // 呼び手の toastOptions は、既定の classNames（cn-toast）を置き換えずに足す
+      toastOptions={{
+        closeButtonAriaLabel: t.closeNotification,
+        ...toastOptions,
+        classNames: { toast: "cn-toast", ...toastOptions?.classNames },
+      }}
     />
   );
 };

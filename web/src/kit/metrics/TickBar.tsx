@@ -44,8 +44,11 @@ export function TickBar({
       </div>
     );
   const filled = filledTicks(ratio, ticks);
+  // 0 や 1 本ぶんに満たない値でも先頭の棒を濃くする（出さない扱いにしない）
   const markerIdx =
-    marker !== undefined ? Math.round(Math.max(0, Math.min(1, marker)) * ticks) - 1 : -1;
+    marker !== undefined
+      ? Math.max(0, Math.round(Math.max(0, Math.min(1, marker)) * ticks) - 1)
+      : -1;
   return (
     // biome-ignore lint/a11y/useSemanticElements: <meter> では細い縦棒の見た目を作れない
     <div
