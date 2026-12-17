@@ -65,6 +65,7 @@ fn plate_by_hand() -> ModalFemInput {
             poisson_ratio: 0.3,
             density: Qty::<MassDensity>::from_raw(2700.0),
             mass: None,
+            count: None,
             orientation: None,
         }],
         lumped: vec![],

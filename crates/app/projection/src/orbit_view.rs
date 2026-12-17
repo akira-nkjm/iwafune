@@ -33,6 +33,8 @@ pub struct ViewLeg {
     pub duration: Option<Qty<Time>>,
     /// そのフェーズで効いている軌道。作れなければ不足入力
     pub orbit: Result<Trajectory, MissingInputs>,
+    /// 軌道を作れても記録された不足入力（期間の次元違い・未定義の形態など。軌道を作れなかった区間は `orbit` の中）
+    pub missing: MissingInputs,
 }
 
 /// 日付つきの遷移の印（日付が読めるマヌーバだけ）。
@@ -67,8 +69,13 @@ fn leg(ctx: &Context<'_>, id: Option<&str>, phase: Option<&fune_model::design::P
         let target = Target::phase(p.id.as_str(), Some("duration"));
         crate::quantity::qty_opt::<Time>(p.duration.as_ref(), target, &mut m)
     });
+    ctx.require_configuration_in(&mut m);
     let settings = ctx.orbit_settings();
-    let orbit = ctx.trajectory(&mut m).ok_or(m);
+    let built = ctx.trajectory(&mut m);
+    let (orbit, missing) = match built {
+        Some(orbit) => (Ok(orbit), m),
+        None => (Err(m), MissingInputs::new()),
+    };
     ViewLeg {
         phase: id.map(str::to_owned),
         source: settings.map_or(OrbitSource::Elements, |o| o.source_kind()),
@@ -80,6 +87,7 @@ fn leg(ctx: &Context<'_>, id: Option<&str>, phase: Option<&fune_model::design::P
             .unwrap_or_default(),
         duration,
         orbit,
+        missing,
     }
 }
 

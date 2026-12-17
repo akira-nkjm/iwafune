@@ -427,7 +427,7 @@ E_\mathrm{orbit}=\bar P\,T,\qquad
 | 許容 DoD | $D_\mathrm{lim}$ | 1（% で表示） | `power.energy_balance` の `dod` で検証する `at_most` の要求 | 必須 |
 | 充電電力の上限 | $P_\mathrm{lim}$ | W | 型付きの入力 `max_charge_power` | 上限なし |
 
-そのほかの入力は次のとおりです。`analysis.power.base_mode`（なければ並びの最初のモード）、`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`（`anchor` を持つ）、モードの `max_duration`、`when`、`start`、型付きの `load_growth`（既定は成長余裕を含める）です。
+そのほかの入力は次のとおりです。`analysis.power.base_mode`（なければ並びの最初のモード）、`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`（`anchor` を持つ）、モードの `max_duration`、`when`、`start`、型付きの `load_growth`（既定は成長余裕を含める）です。`active_sequence` が存在しない並びを指すときは、空の並びではなく入力不足です。存在しないモードを書いたケースは、モードのないケースではなく、どの解析でも入力不足です。モードを選ぶケースでは、姿勢則をそのモードと並び・基本のモードについてだけ読むので、無関係なモードの不完全な姿勢則で解析は止まりません。
 
 ### 式
 

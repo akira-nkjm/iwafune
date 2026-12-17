@@ -229,9 +229,9 @@ fn static_load_kpi_uses_the_rated_mounts() {
     let dry = RunAnalysisRequest {
         source: AnalysisInputSource::Given {
             input: serde_json::json!({
-                "items": [{"id": "BUS", "mass": 5.548, "mount": "LV"}],
+                "items": [{"id": "BUS", "mass": 5.548, "mount": null}],
                 "cases": [{"id": "launch", "label": "Launch", "axial": 6.0, "lateral": 2.0}],
-                "interfaces": [{"mount": "LV", "allowable_lateral": 1500.0}],
+                "interfaces": [{"mount": null, "allowable_lateral": 1500.0}],
                 "safety_factor": 1.25
             }),
         },

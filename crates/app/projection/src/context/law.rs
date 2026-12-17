@@ -37,7 +37,11 @@ pub fn law_of(s: &AttitudeLawSetting) -> Result<AttitudeLaw, IncompleteLaw> {
     // 副軸の欄の名前は姿勢則で違う（ナディア指向は従来どおり `along_track`）。ほかの姿勢則の欄は読まない
     let secondary_of =
         |v: &Option<Vector3>| -> Vec3 { v.as_ref().map_or(DEFAULT_SECONDARY_AXIS, vec3) };
-    let reference = reference_of(s)?;
+    // 副軸の基準を読むのは副軸を使う姿勢則だけ（`inertial` は使わないので、書かれた基準の不足で止めない）
+    let reference = match s.law {
+        AttitudeLawKind::Inertial => None,
+        _ => reference_of(s)?,
+    };
     Ok(match s.law {
         AttitudeLawKind::SunPointing => AttitudeLaw::SunPointing {
             axis,

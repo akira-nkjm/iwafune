@@ -292,7 +292,7 @@ A part enters the analysis when it has `shielding` or `tid_tolerance`. The curve
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Leg durations; dose-rate curve | $T_\ell$, $q_\ell(d)$ | s, Gy/s | Phase `duration` (else the `mission_duration` requirement); `dose_rate_by_shielding` in the leg's `[orbit]` | required for one usable leg; computed trapped environment |
-| Part shielding; tolerance | $d$, $D_\mathrm{tol}$ | m, Gy | Part attributes `shielding` (else `analysis.common.radiation.default_shielding`), `tid_tolerance` | shielding required to evaluate a part; tolerance optional, finite and non-negative when supplied |
+| Part shielding; tolerance | $d$, $D_\mathrm{tol}$ | m, Gy | Part attributes `shielding` (else `analysis.common.radiation.default_shielding`), `tid_tolerance` | shielding required to evaluate a part; tolerance optional, finite and non-negative when supplied (a written value that cannot be read, such as a range or an unknown unit, is a missing input, not an absent tolerance); a dose-rate curve whose arguments and values differ in number is a missing input |
 | Radiation design margin (RDM) | $f$ | 1 | `analysis.common.radiation.design_margin` | 2.0 (echoed in the output) |
 
 ### Equations
@@ -301,7 +301,7 @@ Each part is a point inside a spherical aluminium shell of one equivalent thickn
 A leg is a phase when any phase has a `duration`, and otherwise a single leg: the design orbit over the mission duration. A phase with its own `[orbit]` has its own orbit and curve. For each leg:
 
 1. A written `dose_rate_by_shielding` always wins (`environment_source = user_table`).
-2. Otherwise, if the data are installed and the leg has a duration, `orbit.trapped_dose` computes the curve for that leg's orbit with its defaults: at each thickness the larger of the solar-minimum and solar-maximum totals (`computed_trapped`).
+2. Otherwise, if the data are installed and the leg has a duration, `orbit.trapped_dose` computes the curve for that leg's orbit with its defaults: at each thickness the larger of the solar-minimum and solar-maximum totals (`computed_trapped`). If a written input of the orbit sampling cannot be read (for example a case `beta` in a mass unit), it is a missing input; no curve is computed without the beta. Requests for the same orbit that arrive together are computed once.
 3. Otherwise the leg has no curve and is left out (listed in `legs[].status` as `no_duration` or `no_environment`). At least one leg must have both a duration and a curve.
 
 ```mermaid

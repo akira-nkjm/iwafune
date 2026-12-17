@@ -46,6 +46,22 @@ impl Context<'_> {
         }
     }
 
+    /// 任意のスカラー属性。**書かれていなければ `None`（記録しない）。書かれているのに読めない（単位が読めない・スカラーでない）なら、
+    /// 対象を名指しして不足入力に記録して `None`**（読めないものを未指定にすると、既定の扱いに黙って替わる）。
+    pub fn scalar_written(
+        &self,
+        p: &ResolvedPart,
+        attr: &str,
+        reason: &str,
+        m: &mut MissingInputs,
+    ) -> Option<f64> {
+        let value = self.scalar(p, attr);
+        if value.is_none() && written(p, attr) {
+            m.push(Target::attr(&p.id, attr), reason);
+        }
+        value
+    }
+
     /// 部品の属性のベクトル（SI）。
     pub fn vec3(&self, p: &ResolvedPart, attr: &str) -> Option<[f64; 3]> {
         match self.attr(p, attr)? {
@@ -153,6 +169,11 @@ pub fn state_values<D: Dimension>(
     }
 }
 
+/// 属性に値が書かれているか（種別の既定値ではなく、部品かカタログ品が書いた値。単位が読めなくて SI にできない値も含む）。
+pub fn written(p: &ResolvedPart, attr: &str) -> bool {
+    p.attr.get(attr).is_some_and(|v| v.authored.is_some())
+}
+
 /// 表示名（無ければ ID）。
 pub fn label(p: &ResolvedPart) -> String {
     fune_model::display_name::name_or_id(p.label.as_deref(), &p.id)
@@ -198,13 +219,8 @@ pub fn growth(design: &fune_model::Design, p: &ResolvedPart) -> Option<f64> {
 /// 質量バジェットの 1 行（1 個あたりの値・員数・成熟度から引いた成長余裕）。**行の組み立てはここだけ**
 /// （service のバジェットと `structure.launch_fit` の入力が同じ行を使う）。
 pub fn budget_item(design: &fune_model::Design, p: &ResolvedPart, value: f64) -> BudgetItem {
-    BudgetItem {
-        id: p.id.clone(),
-        group: String::new(),
-        value,
-        count: p.count_or_one(),
-        growth: growth(design, p).unwrap_or_default(),
-    }
+    // 成熟度から成長余裕が決まらないときの既定値は解析が持つ（ここでは補わない）
+    BudgetItem::grown(p.id.clone(), value, p.count_or_one(), growth(design, p))
 }
 
 /// 質量バジェットの部品の行（質量はケースの `side` が指す側。質量の無い部品は数えず、

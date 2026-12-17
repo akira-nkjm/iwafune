@@ -12,7 +12,10 @@ mod solid_tide;
 mod terms;
 pub mod thrust;
 
-pub use craft::{CraftValues, ElementOrbitForces, LeftOutForce, LeftOutReason};
+pub use craft::{
+    CraftValues, DEFAULT_DRAG_COEFFICIENT, DEFAULT_REFLECTIVITY_COEFFICIENT, ElementOrbitForces,
+    LeftOutForce, LeftOutReason,
+};
 pub use gravity::EGM96_MAX_DEGREE;
 pub use solid_tide::solid_tide_eci;
 pub use terms::{

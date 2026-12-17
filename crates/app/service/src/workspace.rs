@@ -50,7 +50,7 @@ impl Snapshot {
                 &design, &resolved,
             ))
             .chain(fune_projection::thermal::check(&design, &resolved))
-            .chain(fune_projection::propulsion::tank_refs::check(
+            .chain(fune_projection::propulsion::tank_check::check(
                 &design, &resolved,
             ))
             .chain(crate::stale_acknowledgements::stale(&design, &resolved))

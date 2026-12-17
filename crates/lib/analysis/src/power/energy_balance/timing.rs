@@ -47,6 +47,16 @@ pub struct EventStart {
     pub offset: Qty<Time>,
 }
 
+impl EventStart {
+    /// 蝕の出入り `from` からの開始。`offset` の省略は 0 s（基準の時刻そのもの。**省略時の値はここだけ**）。
+    pub fn new(from: EclipseEvent, offset: Option<Qty<Time>>) -> Self {
+        Self {
+            from,
+            offset: offset.unwrap_or(Qty::from_raw(0.0)),
+        }
+    }
+}
+
 /// モードの時刻の指定（最長継続時間の評価が使う）。どちらも無ければ指定なし。
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -281,3 +291,18 @@ fn fixed(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod default_tests {
+    use super::*;
+
+    /// 基準からのずれの省略は 0 s（書いたずれはそのまま）。モードの時間帯の省略は指定なし。
+    #[test]
+    fn omitted_offset_and_window_take_the_analysis_defaults() {
+        let start = EventStart::new(EclipseEvent::EclipseExit, None);
+        assert_eq!(start.offset.value(), 0.0);
+        let start = EventStart::new(EclipseEvent::EclipseEntry, Some(Qty::from_raw(-120.0)));
+        assert_eq!(start.offset.value(), -120.0);
+        assert_eq!(TimeWindow::default(), TimeWindow::Any);
+    }
+}

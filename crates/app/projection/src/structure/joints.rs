@@ -24,7 +24,7 @@ pub fn swept_joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<SweptJoint>
             let (pivot, axis, law, range) = pose::joint_motion(ctx, id, m)?;
             Some(SweptJoint {
                 id: id.to_owned(),
-                axis: axis.normalized()?,
+                axis: pose::unit_axis(id, axis, m)?,
                 pivot,
                 range: range.map(|r| [r.min, r.max]),
                 fixed_angle: match law {

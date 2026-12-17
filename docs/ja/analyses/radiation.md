@@ -292,7 +292,7 @@ D_\mathrm{sphere}=2\,D_\mathrm{half} \tag{5}
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 区間の期間、線量率曲線 | $T_\ell$、$q_\ell(d)$ | s、Gy/s | フェーズの `duration`（なければ `mission_duration` の要求）、その区間の `[orbit]` の `dose_rate_by_shielding` | 使える区間が 1 つ以上で必須。計算した捕捉粒子の環境 |
-| 部品の遮蔽、許容 | $d$、$D_\mathrm{tol}$ | m、Gy | 部品の属性 `shielding`（なければ `analysis.common.radiation.default_shielding`）、`tid_tolerance` | 部品の評価には遮蔽が必要。許容線量は任意で、指定する場合は有限かつ非負 |
+| 部品の遮蔽、許容 | $d$、$D_\mathrm{tol}$ | m、Gy | 部品の属性 `shielding`（なければ `analysis.common.radiation.default_shielding`）、`tid_tolerance` | 部品の評価には遮蔽が必要。許容線量は任意で、指定する場合は有限かつ非負（書かれているのに読めない値、たとえば範囲や未知の単位は、許容がないのではなく入力不足）。線量率の曲線の引数と値の数が違えば入力不足 |
 | 放射線の設計余裕（RDM） | $f$ | 1 | `analysis.common.radiation.design_margin` | 2.0（出力に記録） |
 
 ### 式
@@ -301,7 +301,7 @@ D_\mathrm{sphere}=2\,D_\mathrm{half} \tag{5}
 どれかのフェーズに `duration` があれば区間はフェーズで、なければ区間は 1 つで、設計の軌道のミッション期間全体です。独自の `[orbit]` を持つフェーズは独自の軌道と曲線を持ちます。区間ごとに次の順で決めます。
 
 1. 書かれた `dose_rate_by_shielding` が常に優先します（`environment_source = user_table`）。
-2. なければ、データが入っていて区間に期間があるとき、`orbit.trapped_dose` がその区間の軌道について既定の設定で曲線を計算します。厚さごとに太陽活動の極小期と極大期の合計の大きい方です（`computed_trapped`）。
+2. なければ、データが入っていて区間に期間があるとき、`orbit.trapped_dose` がその区間の軌道について既定の設定で曲線を計算します。厚さごとに太陽活動の極小期と極大期の合計の大きい方です（`computed_trapped`）。軌道のサンプルに使う書かれた入力が読めないとき（たとえばケースの `beta` が質量の単位）は入力不足で、β なしの曲線は計算しません。同じ軌道の要求が同時に来ても、計算は 1 回です。
 3. それもなければ区間は曲線を持たず、除外されます（`legs[].status` に `no_duration` か `no_environment` で載ります）。期間と曲線の両方を持つ区間が 1 つ以上必要です。
 
 ```mermaid

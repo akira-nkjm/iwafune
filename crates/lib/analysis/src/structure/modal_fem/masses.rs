@@ -40,10 +40,10 @@ impl NodeMasses {
     }
 }
 
-/// パネルの質量 [kg]。`mass` を与えていればそれ、なければ密度 × 板厚 × 面積。
+/// パネルの質量 [kg]。`mass` を与えていればそれ（員数込み）、なければ密度 × 板厚 × 面積 × 員数。
 pub fn panel_mass(p: &ModalFemPanel, area: f64) -> f64 {
     p.mass.map_or_else(
-        || p.density.value() * p.thickness.value() * area,
+        || p.density.value() * p.thickness.value() * area * f64::from(p.count.unwrap_or(1)),
         |m| m.value(),
     )
 }

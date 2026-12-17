@@ -15,7 +15,7 @@ use sat_units::typed::{Fraction, Qty};
 /// `cdh.data_budget`
 pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let parts = data_parts(ctx);
+    let parts = data_parts(ctx, &mut m);
     if parts.is_empty() {
         m.push(
             Target::any_part("hk_rate"),
@@ -88,8 +88,19 @@ pub fn mode_shares(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetMo
     }
 }
 
-/// データを発生する部品の射影（モード表示とデータ量で共用）。
-pub fn data_parts(ctx: &Context<'_>) -> Vec<DataBudgetPart> {
+/// データを発生する部品の射影（モード表示とデータ量で共用）。レートが書かれているのにスカラーでも状態ごとの値でもない
+/// （ベクトルなど）ときは、空の表にせず、対象を名指しして不足入力に記録する。
+pub fn data_parts(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetPart> {
+    let rate = |p: &fune_model::resolve::ResolvedPart, attr: &str, m: &mut MissingInputs| {
+        let table = state_values(ctx, p, attr);
+        if table.is_none() && ctx.attr(p, attr).is_some() {
+            m.push(
+                Target::attr(&p.id, attr),
+                "Data rate (a value, or a value per state)",
+            );
+        }
+        table.unwrap_or_default()
+    };
     ctx.resolved
         .parts
         .values()
@@ -99,8 +110,8 @@ pub fn data_parts(ctx: &Context<'_>) -> Vec<DataBudgetPart> {
             count: p.count_or_one(),
             redundancy: crate::parts::redundancy(p),
             states: p.states.clone(),
-            hk_rate: state_values(ctx, p, "hk_rate").unwrap_or_default(),
-            mission_rate: state_values(ctx, p, "mission_rate").unwrap_or_default(),
+            hk_rate: rate(p, "hk_rate", m),
+            mission_rate: rate(p, "mission_rate", m),
         })
         .collect()
 }

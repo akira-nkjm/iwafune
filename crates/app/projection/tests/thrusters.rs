@@ -235,3 +235,33 @@ fn thrust_disturbance_follows_active_units_and_cold_spare() {
     let effective = f.thruster.thrust.value() * f.firing_fraction.value();
     assert!((effective - 2.0 * 0.010 * 0.1).abs() < 1e-15, "{effective}");
 }
+
+/// モードの蝕の上書きで蝕の中だけ噴射するスラスタは、日照中の噴射が 0 でも推力誤差に入り（蝕の中の噴射を別に渡す）、
+/// 出力のトルクは日照率で変わる。上書きが無いモードは、これまでどおり日照中と蝕の中で同じ。
+#[test]
+fn a_thruster_firing_only_in_eclipse_is_a_thrust_disturbance_in_eclipse() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    let mut off = StateAssign::new("off");
+    off.duty.clear();
+    let mut firing = StateAssign::new("off");
+    firing.duty.insert("on".to_owned(), 0.2);
+    let mode = design.modes.get_mut("MISSION").unwrap();
+    mode.states.insert("THR_1".into(), off);
+    mode.eclipse.insert("THR_1".into(), firing);
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let input = fune_projection::aocs::rw_unloading_for_mode(&ctx, Some("MISSION")).unwrap();
+    let thrust = input
+        .spacecraft
+        .thrust
+        .as_ref()
+        .expect("a thrust disturbance");
+    assert!(thrust.firing.is_empty());
+    let eclipse = thrust
+        .eclipse_firing
+        .as_ref()
+        .expect("the eclipse override");
+    assert_eq!(eclipse.len(), 1);
+    assert!((eclipse[0].firing_fraction.value() - 0.2).abs() < 1e-15);
+}

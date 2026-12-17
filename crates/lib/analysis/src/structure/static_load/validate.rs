@@ -64,7 +64,7 @@ fn validate_cases_and_ids(input: &StaticLoadInput) -> Result<(), AnalysisError> 
         if !(mount_ok && part_ok) {
             return Err(AnalysisError::InvalidInput(format!(
                 "The interface allowable for {}{} matches no part mounted there",
-                i.mount,
+                super::mount_label(i.mount.as_deref()),
                 i.part
                     .as_deref()
                     .map_or_else(String::new, |p| format!(" (part {p})"))

@@ -169,15 +169,23 @@ fn generated_per_day(
 }
 
 /// 回線の余裕の要求（送信量に数える下り回線の、数える局ごとの `margin:<回線>@<局>` の基準）のうち最も厳しいもの。
-/// この解析は 1 つの値をすべての局に使うので、局ごとの要求が違えば厳しい方に合わせる。要求が無ければ `None`（既定値は解析が持つ）。
+/// この解析は 1 つの値をすべての局に使うので、局ごとの要求が違えば厳しい方に合わせる。**要求の無い局は解析の既定値で要求する**
+/// （`comm.link_budget` が局ごとに既定を当てるのと同じ。既定値は解析が持ち、ここへ複製しない）。どの局にも要求が無ければ `None`。
 fn tightest_margin(
     ctx: &Context<'_>,
     downlink: Option<&str>,
     stations: &[GroundStation],
 ) -> Option<Decibel> {
     let link = downlink?;
-    stations
+    let per_station: Vec<Option<Decibel>> = stations
         .iter()
-        .filter_map(|st| super::margin_criterion(ctx, link, &st.id))
+        .map(|st| super::margin_criterion(ctx, link, &st.id))
+        .collect();
+    if per_station.iter().all(Option::is_none) {
+        return None;
+    }
+    per_station
+        .into_iter()
+        .map(sat_analysis::comm::link::required_margin)
         .max_by(|a, b| a.value().total_cmp(&b.value()))
 }

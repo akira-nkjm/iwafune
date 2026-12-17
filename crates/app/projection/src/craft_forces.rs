@@ -1,8 +1,7 @@
 //! 要素で書いた軌道の数値伝播（`propagator = "numerical"`）の力に使う、設計の機体の値（質量・抗力の面積・Cd・Cr・太陽輻射圧の面積）。
 //! **値の出どころは `orbit.decay` と同じ**（質量は構造の質量の合計 `mass_geometry::summary`、抗力の面積は `[decay]` の `drag_area` か
-//! 部品の箱の平均の投影面積 `sat_analysis::orbit::decay::drag_area_of`、Cd は `analysis.aocs.drag_coefficient` か
-//! `DEFAULT_DRAG_COEFFICIENT`）で、ここに「質量」「抗力の面積」の第二の決め方は無い。Cr は `analysis.aocs.srp_coefficient` か
-//! `DEFAULT_REFLECTIVITY_COEFFICIENT`、太陽輻射圧の面積は `analysis.aocs.srp_area` が書かれていればその値、無ければ抗力と同じ面積。
+//! 部品の箱の平均の投影面積 `sat_analysis::orbit::decay::drag_area_of`、Cd は `analysis.aocs.drag_coefficient`、
+//! 書かれていなければ sat-astro の既定値）で、ここに「質量」「抗力の面積」の第二の決め方は無い。Cr は `analysis.aocs.srp_coefficient`（書かれていなければ sat-astro の既定値）、太陽輻射圧の面積は `analysis.aocs.srp_area` が書かれていればその値、無ければ抗力と同じ面積。
 //! どの力を入れてどれを外すかは sat-astro（`ForceConfig::element_orbit_with_craft`）が決める。ここは値を集めて渡すだけ。
 
 use crate::Context;
@@ -10,9 +9,7 @@ use crate::missing::MissingInputs;
 use crate::orbit::decay_drag_area;
 use crate::quantity::setting_opt;
 use fune_model::design::setting_dims as dims;
-use sat_analysis::orbit::decay::{
-    DEFAULT_DRAG_COEFFICIENT, DEFAULT_REFLECTIVITY_COEFFICIENT, drag_area_of,
-};
+use sat_analysis::orbit::decay::drag_area_of;
 use sat_analysis::structure::interference::InterferenceBox;
 use sat_astro::AstroError;
 use sat_astro::ephem::CentralBody;
@@ -29,8 +26,11 @@ pub(crate) fn craft_values(ctx: &Context<'_>) -> CraftValues {
         .map(|s| s.total_mass.value());
     let decay = ctx.orbit_settings().and_then(|o| o.decay.as_ref());
     let given = decay_drag_area(ctx, decay, &mut sink);
+    // 書かれているのに読めない面積は「未指定」ではない: 部品の箱へ黙って替えず、面積なしとして力を外す
+    let drag_written = decay.is_some_and(|d| d.drag_area.is_some());
     let boxes: Vec<InterferenceBox> = match given {
         Some(_) => Vec::new(),
+        None if drag_written => Vec::new(),
         None => crate::body_boxes::boxes(ctx)
             .boxes
             .into_iter()
@@ -39,6 +39,7 @@ pub(crate) fn craft_values(ctx: &Context<'_>) -> CraftValues {
     };
     let drag_area_m2 = drag_area_of(given, &boxes).ok().map(|(a, _)| a.value());
     let aocs = ctx.design.analysis.aocs.as_ref();
+    let srp_area_written = aocs.is_some_and(|a| a.srp_area.is_some());
     let written_srp_area = setting_opt(
         &dims::AOCS_SRP_AREA,
         &[],
@@ -49,13 +50,13 @@ pub(crate) fn craft_values(ctx: &Context<'_>) -> CraftValues {
     CraftValues {
         mass_kg,
         drag_area_m2,
-        drag_coefficient: aocs
-            .and_then(|a| a.drag_coefficient)
-            .unwrap_or(DEFAULT_DRAG_COEFFICIENT),
-        srp_area_m2: written_srp_area.or(drag_area_m2),
-        reflectivity: aocs
-            .and_then(|a| a.srp_coefficient)
-            .unwrap_or(DEFAULT_REFLECTIVITY_COEFFICIENT),
+        drag_coefficient: aocs.and_then(|a| a.drag_coefficient),
+        srp_area_m2: if srp_area_written {
+            written_srp_area
+        } else {
+            drag_area_m2
+        },
+        reflectivity: aocs.and_then(|a| a.srp_coefficient),
     }
 }
 

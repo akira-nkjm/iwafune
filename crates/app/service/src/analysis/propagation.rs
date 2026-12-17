@@ -23,3 +23,40 @@ pub fn orbit_propagation_checks(report: Option<&PropagationReport>) -> Vec<Check
         margin: None,
     }]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sat_analysis::spec::Verdict;
+    use sat_astro::ephem::CentralBody;
+    use sat_astro::force::ForceConfig;
+
+    fn numerical(fell_back: Vec<String>) -> PropagationReport {
+        PropagationReport::Numerical {
+            central: CentralBody::Earth,
+            forces: ForceConfig::element_orbit_defaults(CentralBody::Earth, 2).expect("forces"),
+            left_out: Vec::new(),
+            fell_back,
+        }
+    }
+
+    /// 一部の区間が J2 に戻ったときは警告にして理由を書く。すべて数値伝播なら今までどおり説明（ok）のまま。
+    #[test]
+    fn a_fall_back_in_one_leg_turns_the_numerical_note_into_a_warning() {
+        let plain = orbit_propagation_checks(Some(&numerical(Vec::new())));
+        assert_eq!(plain[0].verdict, Verdict::Ok);
+        let mixed = orbit_propagation_checks(Some(&numerical(vec!["no conversion".to_owned()])));
+        assert_eq!(mixed[0].verdict, Verdict::Warning);
+        assert!(
+            mixed[0].message.contains("no conversion"),
+            "{}",
+            mixed[0].message
+        );
+        assert!(
+            mixed[0]
+                .message_en
+                .as_deref()
+                .is_some_and(|m| m.contains("some legs are propagated with the J2 secular terms")),
+        );
+    }
+}

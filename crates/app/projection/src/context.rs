@@ -78,6 +78,8 @@ impl<'a> Context<'a> {
     /// 読んだものを `reads` に記録する文脈にする。
     pub fn with_reads(mut self, reads: Option<&'a ReadLog>) -> Self {
         self.reads = reads;
+        // 記録先が付く前に決まった形態の選択も、読んだものとして残す
+        self.note_configuration_choice();
         self
     }
 
@@ -185,6 +187,7 @@ impl<'a> Context<'a> {
         self.configuration = id.zip(source);
         self.launch_analysis = launch;
         self.resolved = self.base.in_configuration(id);
+        self.note_configuration_choice();
         self
     }
 
@@ -194,6 +197,24 @@ impl<'a> Context<'a> {
         let id = case.mode.as_ref()?;
         self.note(Target::case(case.id.as_str(), Some("mode")));
         self.design.modes.get(id.as_str())
+    }
+
+    /// ケースが書いたモードが設計に無ければ不足入力（存在しないモードを「モード未指定」として扱わない。検査は `ref.mode` で誤りにする）。
+    pub(crate) fn require_case_mode(&self) -> Result<(), MissingInputs> {
+        let Some(case) = self.case else {
+            return Ok(());
+        };
+        match case.mode.as_ref() {
+            Some(id) if !self.design.modes.contains_key(id.as_str()) => {
+                let mut m = MissingInputs::new();
+                m.push(
+                    Target::case(case.id.as_str(), Some("mode")),
+                    "The specified mode does not exist",
+                );
+                Err(m)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// 全モードを解析の形に。
@@ -225,30 +246,35 @@ impl<'a> Context<'a> {
                     return None;
                 };
                 let at = [id.as_str()];
+                // 緯度と経度の不足は同じ実行ですべて返す（`?` で最初の不足で抜けない）
+                let latitude = setting(
+                    &dims::GROUND_LATITUDE,
+                    &at,
+                    g.latitude.as_ref(),
+                    "Latitude",
+                    m,
+                );
+                let longitude = setting(
+                    &dims::GROUND_LONGITUDE,
+                    &at,
+                    g.longitude.as_ref(),
+                    "Longitude",
+                    m,
+                );
                 // 標高と最低仰角は書かれていなければ None（慣例の値は `GroundStation::with_defaults`）。
+                let altitude = setting_opt(&dims::GROUND_ALTITUDE, &at, g.altitude.as_ref(), m);
+                let min_elevation = setting_opt(
+                    &dims::GROUND_MIN_ELEVATION,
+                    &at,
+                    g.min_elevation.as_ref(),
+                    m,
+                );
                 Some(GroundStation::with_defaults(
                     id.clone(),
-                    setting(
-                        &dims::GROUND_LATITUDE,
-                        &at,
-                        g.latitude.as_ref(),
-                        "Latitude",
-                        m,
-                    )?,
-                    setting(
-                        &dims::GROUND_LONGITUDE,
-                        &at,
-                        g.longitude.as_ref(),
-                        "Longitude",
-                        m,
-                    )?,
-                    setting_opt(&dims::GROUND_ALTITUDE, &at, g.altitude.as_ref(), m),
-                    setting_opt(
-                        &dims::GROUND_MIN_ELEVATION,
-                        &at,
-                        g.min_elevation.as_ref(),
-                        m,
-                    ),
+                    latitude?,
+                    longitude?,
+                    altitude,
+                    min_elevation,
                 ))
             })
             .collect()

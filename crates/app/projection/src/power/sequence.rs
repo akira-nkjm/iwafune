@@ -12,7 +12,6 @@ use sat_analysis::power::energy_balance::TimeWindow as AnalysisWhen;
 use sat_analysis::power::energy_balance::{
     EnergyBalanceSegment, EventStart as AnalysisStart, ModeTiming, SequenceTiming,
 };
-use sat_units::typed::Qty;
 
 /// 解析に使うモードの並び（`analysis.power.active_sequence`、無ければ `default`、それも無ければ名前の順で最初）と、
 /// その名前・先頭の基準。区間の長さ・基準のオフセットの次元が違えば不足入力。
@@ -32,6 +31,13 @@ pub(super) fn active(
         ctx.note(power_key(&[key]));
     }
     let Some(view) = p.active_sequence_view() else {
+        // 名前を書いたのに並びが無いのは、並びが無いこととは違う（黙って空の並びにしない）
+        if let Some(name) = p.active_sequence.as_deref() {
+            m.push(
+                power_key(&["active_sequence"]),
+                format!("Mode sequence `{name}` named by active_sequence does not exist"),
+            );
+        }
         return (Vec::new(), SequenceTiming::default());
     };
     let segments = segments(&view, m);
@@ -81,14 +87,17 @@ fn segments(view: &SequenceView<'_>, m: &mut MissingInputs) -> Vec<EnergyBalance
         .collect()
 }
 
-/// モードの時刻の指定（使う時間帯・開始の基準）。オフセットの次元が違えば不足入力。
+/// モードの時刻の指定（使う時間帯・開始の基準）。オフセットの次元が違えば不足入力。省略時の値（時間帯は指定なし）は解析が持つ。
 pub(super) fn mode_timing(md: &Mode, m: &mut MissingInputs) -> ModeTiming {
     ModeTiming {
-        when: match md.when.unwrap_or(ModeWhen::Any) {
-            ModeWhen::Any => AnalysisWhen::Any,
-            ModeWhen::Sunlit => AnalysisWhen::Sunlit,
-            ModeWhen::Eclipse => AnalysisWhen::Eclipse,
-        },
+        when: md
+            .when
+            .map(|when| match when {
+                ModeWhen::Any => AnalysisWhen::Any,
+                ModeWhen::Sunlit => AnalysisWhen::Sunlit,
+                ModeWhen::Eclipse => AnalysisWhen::Eclipse,
+            })
+            .unwrap_or_default(),
         start: md
             .start
             .as_ref()
@@ -96,17 +105,15 @@ pub(super) fn mode_timing(md: &Mode, m: &mut MissingInputs) -> ModeTiming {
     }
 }
 
-/// 蝕の出入りからの指定（オフセットが無ければ 0 s）。
+/// 蝕の出入りからの指定（オフセットの省略は解析の値）。
 fn start_ref(r: &StartRef, target: Target, m: &mut MissingInputs) -> Option<AnalysisStart> {
     let offset = match &r.offset {
-        None => Qty::from_raw(0.0),
-        Some(q) => qty_opt::<sat_units::typed::Time>(Some(q), target, m)?,
+        None => None,
+        Some(q) => Some(qty_opt::<sat_units::typed::Time>(Some(q), target, m)?),
     };
-    Some(AnalysisStart {
-        from: match r.from {
-            StartFrom::EclipseExit => AnalysisFrom::EclipseExit,
-            StartFrom::EclipseEntry => AnalysisFrom::EclipseEntry,
-        },
-        offset,
-    })
+    let from = match r.from {
+        StartFrom::EclipseExit => AnalysisFrom::EclipseExit,
+        StartFrom::EclipseEntry => AnalysisFrom::EclipseEntry,
+    };
+    Some(AnalysisStart::new(from, offset))
 }

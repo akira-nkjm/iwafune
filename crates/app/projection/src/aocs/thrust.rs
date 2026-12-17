@@ -8,7 +8,7 @@ use fune_model::builtin::{Role, STATE_THRUSTER_FIRING};
 use sat_analysis::aocs::disturbance::{FiringThruster, ThrustDisturbance};
 use sat_analysis::aocs::rw_unloading::RwUnloadingRcsInput;
 use sat_analysis::aocs::thrusters::Thruster;
-use sat_analysis::modes::{Population, counted_states};
+use sat_analysis::modes::{ModeDef, Population, counted_states};
 use sat_analysis::structure::mass_properties::MassPropertiesSummary;
 use sat_units::typed::{Force, Fraction, Time};
 
@@ -63,7 +63,8 @@ pub(super) fn rcs(
 }
 
 /// モード `mode` で噴射するスラスタの推力誤差（噴射するものが無ければ `None`）。
-/// 噴射の割合は、モードの割り当てで [`STATE_THRUSTER_FIRING`] にいる台数と時間の割合（`duty`・`active`・予備機を `counted_states` で数える）。蝕の上書きは見ない。
+/// 噴射の割合は、モードの割り当てで [`STATE_THRUSTER_FIRING`] にいる台数と時間の割合（`duty`・`active`・予備機を `counted_states` で数える）。
+/// モードが蝕の上書きを持つときは、蝕の中の噴射（上書きを当てた割り当て `in_eclipse`）も別に渡し、解析が日照率で重ねる。
 pub(super) fn disturbance(
     ctx: &Context<'_>,
     mode: Option<&str>,
@@ -73,7 +74,28 @@ pub(super) fn disturbance(
 ) -> Option<ThrustDisturbance> {
     let mode = ctx.design.modes.get(mode?)?;
     let def = mode_def(mode);
-    let firing: Vec<FiringThruster> = thrusters
+    let firing = firing_in(ctx, &def, thrusters, m);
+    let eclipse_firing = (!def.eclipse.is_empty()).then(|| {
+        let mut ignored = MissingInputs::new();
+        // 蝕の割り当ての誤りは日照中と同じ文で報告済みなので、重ねて記録しない
+        firing_in(ctx, &def.in_eclipse(), thrusters, &mut ignored)
+    });
+    let any = !firing.is_empty() || eclipse_firing.as_ref().is_some_and(|f| !f.is_empty());
+    any.then_some(ThrustDisturbance {
+        center_of_mass: mp.center_of_mass,
+        firing,
+        eclipse_firing,
+    })
+}
+
+/// モード定義 `def` の割り当てで噴射するスラスタ。
+fn firing_in(
+    ctx: &Context<'_>,
+    def: &ModeDef,
+    thrusters: &[Thruster],
+    m: &mut MissingInputs,
+) -> Vec<FiringThruster> {
+    thrusters
         .iter()
         .filter_map(|t| {
             let a = def.assignment(&t.id)?;
@@ -105,9 +127,5 @@ pub(super) fn disturbance(
                 firing_fraction: Fraction::new(on_units / f64::from(units)),
             })
         })
-        .collect();
-    (!firing.is_empty()).then_some(ThrustDisturbance {
-        center_of_mass: mp.center_of_mass,
-        firing,
-    })
+        .collect()
 }

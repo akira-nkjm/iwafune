@@ -156,23 +156,10 @@ fn curve_argument_findings(def: &AttributeDef, unit: &str) -> Vec<Finding> {
     }
 }
 
-/// 曲線の形（点が 1 つ以上、引数と値が同じ数、引数が有限で増える順）。
+/// 曲線の形（点が 1 つ以上、引数と値が同じ数、引数が有限で増える順）。判定は `Curve::shape_problem`（射影も同じ判定を使う）。
 pub(super) fn curve_shape(at: &[f64], values: &[f64]) -> Option<Finding> {
-    let bad = |message: String| Some((Severity::Error, "curve.shape", message));
-    if at.is_empty() || at.len() != values.len() {
-        return bad(format!(
-            "A curve needs at least one point and as many values as arguments ({} arguments, {} values)",
-            at.len(),
-            values.len()
-        ));
-    }
-    if at.iter().chain(values).any(|v| !v.is_finite()) {
-        return bad("A curve point is not a finite number".to_string());
-    }
-    if at.windows(2).any(|w| w[1] <= w[0]) {
-        return bad("The arguments of a curve must be strictly increasing".to_string());
-    }
-    None
+    crate::value::Curve::shape_problem(at, values)
+        .map(|message| (Severity::Error, "curve.shape", message))
 }
 
 /// 範囲の向き・不確かさの順序・値域・方向ベクトル・列挙の語彙。

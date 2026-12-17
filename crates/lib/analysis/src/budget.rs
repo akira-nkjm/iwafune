@@ -31,15 +31,23 @@ pub struct BudgetItem {
     pub growth: f64,
 }
 
+/// 成長余裕の既定値（成熟度から成長余裕が決まらないとき）。**既定値はここだけ**（射影は決まらない値を `None` で渡す）。
+pub const DEFAULT_GROWTH: f64 = 0.0;
+
 impl BudgetItem {
     /// まとまりも成長余裕も無い 1 行（個数 × 値を数えるだけの集計・上限の判定に使う）。
     pub fn counted(id: impl Into<String>, value: f64, count: u32) -> Self {
+        Self::grown(id, value, count, None)
+    }
+
+    /// 成長余裕つきの 1 行。成長余裕が `None`（成熟度から決まらない）なら [`DEFAULT_GROWTH`]。
+    pub fn grown(id: impl Into<String>, value: f64, count: u32, growth: Option<f64>) -> Self {
         Self {
             id: id.into(),
             group: String::new(),
             value,
             count,
-            growth: 0.0,
+            growth: growth.unwrap_or(DEFAULT_GROWTH),
         }
     }
 }
@@ -213,6 +221,17 @@ fn add_to_group(groups: &mut Vec<BudgetGroup>, row: &BudgetRollupRow) {
 mod tests {
     use super::*;
     use sat_units::typed::{Information, Mass};
+
+    /// 成熟度から成長余裕が決まらない行は既定値、決まる行はその値（手計算: 10 kg × 2 台 × (1 + 0.2) = 24 kg）。
+    #[test]
+    fn a_missing_growth_takes_the_single_default() {
+        assert_eq!(BudgetItem::grown("A", 10.0, 2, None).growth, DEFAULT_GROWTH);
+        let grown = BudgetItem::grown("A", 10.0, 2, Some(0.2));
+        let total = budget_rollup(&[grown], None, 0.0)
+            .unwrap()
+            .total_with_growth;
+        assert!((total - 24.0).abs() < 1e-12, "{total}");
+    }
 
     fn item(id: &str, group: &str, value: f64, count: u32, growth: f64) -> BudgetItem {
         BudgetItem {

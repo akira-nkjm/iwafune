@@ -110,9 +110,14 @@ pub struct ModalFemPanel {
     pub youngs_modulus: Qty<Pressure>,
     pub poisson_ratio: f64,
     pub density: Qty<MassDensity>,
-    /// 板の全質量。与えると質量行列だけ密度 × 板厚 × 面積の代わりにこの値を使う（剛性は変えない。肉抜きの表現）
+    /// 板の全質量（員数込み）。与えると質量行列だけ密度 × 板厚 × 面積の代わりにこの値を使う（剛性は変えない。肉抜きの表現）
     #[serde(default)]
     pub mass: Option<Qty<Mass>>,
+    /// 同じ姿勢を共有する複製の員数（無ければ 1）。`mass` が無いとき、密度 × 板厚 × 面積にかける（質量だけで、剛性は変えない）。
+    /// `mass` を与えたときは員数込みの全質量なので使わない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub count: Option<u32>,
 }
 
 /// 集中質量（搭載部品など）。
