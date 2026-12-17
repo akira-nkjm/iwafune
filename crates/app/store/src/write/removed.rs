@@ -4,23 +4,36 @@
 
 use toml_edit::{DocumentMut, TableLike};
 
-/// `before` にあって `after` に無いキー（ファイルの順）。
+/// `before` にあって `after` に無いキー（ファイルの順）。入れ子は `target.altitude` のようにドットでつなぐ。
 pub fn removed_keys(before: &str, after: &str) -> Vec<String> {
+    removed_paths(before, after)
+        .iter()
+        .map(|p| dotted(p))
+        .collect()
+}
+
+/// `before` にあって `after` に無いキーを、階層ごとに分けたパスで返す（キー自身にドットがあっても 1 つの要素のまま）。
+pub fn removed_paths(before: &str, after: &str) -> Vec<Vec<String>> {
     let (Ok(b), Ok(a)) = (before.parse::<DocumentMut>(), after.parse::<DocumentMut>()) else {
         return Vec::new();
     };
     let mut out = Vec::new();
-    walk(b.as_table(), Some(a.as_table()), "", &mut out);
+    walk(b.as_table(), Some(a.as_table()), &[], &mut out);
     out
 }
 
-/// `text` にキー（ドット区切り）があるか。
-pub fn has_key(text: &str, dotted: &str) -> bool {
+/// キーのパスの表示用の文字列（階層をドットでつなぐだけ。キー自身のドットは区別しない。突き合わせにはパスのまま使う）。
+pub fn dotted(path: &[String]) -> String {
+    path.join(".")
+}
+
+/// `text` にキーのパスがあるか（階層ごとに分けたパス）。
+pub fn has_path(text: &str, path: &[String]) -> bool {
     let Ok(doc) = text.parse::<DocumentMut>() else {
         return false;
     };
     let mut table: &dyn TableLike = doc.as_table();
-    let mut parts = dotted.split('.').peekable();
+    let mut parts = path.iter().peekable();
     while let Some(key) = parts.next() {
         let Some(item) = table.get(key) else {
             return false;
@@ -39,15 +52,12 @@ pub fn has_key(text: &str, dotted: &str) -> bool {
 fn walk(
     before: &dyn TableLike,
     after: Option<&dyn TableLike>,
-    prefix: &str,
-    out: &mut Vec<String>,
+    prefix: &[String],
+    out: &mut Vec<Vec<String>>,
 ) {
     for (key, item) in before.iter() {
-        let path = if prefix.is_empty() {
-            key.to_owned()
-        } else {
-            format!("{prefix}.{key}")
-        };
+        let mut path = prefix.to_vec();
+        path.push(key.to_owned());
         match (after.and_then(|a| a.get(key)), item.as_table_like()) {
             (None, _) => out.push(path),
             (Some(kept), Some(b)) => walk(b, kept.as_table_like(), &path, out),
@@ -71,10 +81,23 @@ mod tests {
         assert!(removed_keys(after, before).is_empty());
         assert!(removed_keys(before, before).is_empty());
         assert!(removed_keys("= = =", before).is_empty());
-        assert!(has_key(before, "target.altitude"));
-        assert!(has_key(before, "beta"));
-        assert!(!has_key(after, "target.altitude"));
-        assert!(!has_key(after, "orbits"));
+        let path = |keys: &[&str]| keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>();
+        assert!(has_path(before, &path(&["target", "altitude"])));
+        assert!(has_path(before, &path(&["beta"])));
+        assert!(!has_path(after, &path(&["target", "altitude"])));
+        assert!(!has_path(after, &path(&["orbits"])));
+    }
+
+    /// キー自身にドットがあっても、階層の区切りとは別の 1 つのキーとして見つけて、あるかどうかを引ける。
+    #[test]
+    fn a_key_with_a_dot_is_one_key() {
+        let before = "[edges]\n\"A.x>B.y\" = 1\nplain = 2\n";
+        let after = "[edges]\nplain = 2\n";
+        assert_eq!(removed_keys(before, after), ["edges.A.x>B.y"]);
+        let paths = removed_paths(before, after);
+        assert_eq!(paths, [["edges", "A.x>B.y"]]);
+        assert!(has_path(before, &paths[0]));
+        assert!(!has_path(after, &paths[0]));
     }
 
     /// 値が書き換わっただけ（型が変わっても）のキーは、消えたとは言わない。

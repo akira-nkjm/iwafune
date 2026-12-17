@@ -22,7 +22,10 @@ export function requirementCommand(text: RequirementText, adding: boolean): Comm
  * 許容の幅は `equal` だけ）。種別を変える前に打った値が見えないまま残り、検査（`requirement.constraint_extra`）で弾かれるのを防ぐ。
  */
 function shownConstraint(text: RequirementText): RequirementText {
-  const { min, max, value, tolerance, ...rest } = text;
-  if (text.kind === "range") return { ...rest, min, max };
-  return text.kind === "equal" ? { ...rest, value, tolerance } : { ...rest, value };
+  const { min, max, value, tolerance, min_from, max_from, value_from, tolerance_from, ...rest } =
+    text;
+  if (text.kind === "range") return { ...rest, min, max, min_from, max_from };
+  return text.kind === "equal"
+    ? { ...rest, value, tolerance, value_from, tolerance_from }
+    : { ...rest, value, value_from };
 }

@@ -9,15 +9,21 @@
 mod write;
 
 pub use write::{
-    list_to_text, number_to_text, number_unit_to_text, quantity_to_text, quaternion_to_text,
-    range_to_text, setting_to_text, value_to_text, vector_to_text,
+    list_to_text, number_to_text, number_unit_to_text, provenance_to_text, quantity_to_text,
+    quaternion_to_text, range_to_text, setting_to_text, value_to_text, vector_to_text,
 };
 
 use super::units::unit_info;
 use super::{
-    Curve, Quantity, Quaternion, RangeValue, Scalar, SettingValue, Value, ValueError, ValueType,
-    Vector3,
+    Curve, Provenance, Quantity, Quaternion, RangeValue, Scalar, SettingValue, Value, ValueError,
+    ValueType, Vector3,
 };
+
+/// 出典の文字列（`{"source":"S1","at":"p.12","note":"…"}` の JSON。旗 `--value-from` など、量の出典を 1 つの引数で渡す所で使う）→ 出典。
+/// [`provenance_to_text`] の逆。読めなければ [`ValueError::Syntax`]。
+pub fn provenance_from_text(text: &str) -> Result<Provenance, ValueError> {
+    serde_json::from_str(text.trim()).map_err(|_| ValueError::Syntax(text.trim().to_owned()))
+}
 
 /// `"620 g"`・`"0.3"`・`"-20degC"` → (数値, 単位)。単位が無ければ無次元（空文字列）。
 pub fn parse_number_unit(text: &str) -> Result<(f64, String), ValueError> {
@@ -276,6 +282,16 @@ pub fn parse_clock_hours(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 出典の文字列は往復で元に戻り、読めない文字列は誤り。
+    #[test]
+    fn a_provenance_round_trips_through_its_text() {
+        let p =
+            Provenance::from_parts(Some("S1".into()), Some("p.12 \"表 3\"".into()), None).unwrap();
+        assert_eq!(provenance_from_text(&provenance_to_text(&p)).unwrap(), p);
+        assert!(provenance_from_text("S1").is_err());
+        assert!(provenance_from_text("{\"sauce\":1}").is_err());
+    }
 
     #[test]
     fn clock_hours_read_hh_mm_only() {

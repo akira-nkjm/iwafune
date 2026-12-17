@@ -3,7 +3,7 @@
 use super::text::Cmd;
 use crate::op::Op;
 use fune_model::design::Requirement;
-use fune_model::value::{Quantity, quantity_to_text};
+use fune_model::value::{Quantity, provenance_to_text, quantity_to_text};
 
 /// 要求の Op のコマンド。該当しなければ None。
 pub(super) fn requirement_op(op: &Op) -> Option<Vec<String>> {
@@ -19,6 +19,12 @@ pub(super) fn requirement_op(op: &Op) -> Option<Vec<String>> {
 /// （旗は `fune_service` の `RequirementText` と 1 対 1）。
 fn requirement_cmd(verb: &str, r: &Requirement) -> String {
     let q = |x: &Option<Quantity>| x.as_ref().map(quantity_to_text);
+    // 量の出典（`from`）は量の文字列に書けないので、旗 `--<欄>-from` に JSON で渡す
+    let from = |x: &Option<Quantity>| {
+        x.as_ref()
+            .and_then(|q| q.from.as_ref())
+            .map(provenance_to_text)
+    };
     let c = &r.constraint;
     let cases = (!r.quantify.cases.is_empty()).then(|| {
         r.quantify
@@ -37,9 +43,13 @@ fn requirement_cmd(verb: &str, r: &Requirement) -> String {
         .flag("source", r.source.as_ref().map(|s| s.as_str()))
         .flag("kind", Some(c.kind.as_str()))
         .flag("value", q(&c.value).as_deref())
+        .flag("value-from", from(&c.value).as_deref())
         .flag("tolerance", q(&c.tolerance).as_deref())
+        .flag("tolerance-from", from(&c.tolerance).as_deref())
         .flag("min", q(&c.min).as_deref())
+        .flag("min-from", from(&c.min).as_deref())
         .flag("max", q(&c.max).as_deref())
+        .flag("max-from", from(&c.max).as_deref())
         .flag("cases", cases.as_deref())
         .flag("analysis", r.verify.analysis.as_deref())
         .flag("check", r.verify.check.as_deref())
