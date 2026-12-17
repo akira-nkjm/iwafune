@@ -175,3 +175,13 @@ it("形態を切り替えた直後（前の形態の部品を出している間�
     route.placeholder = false;
   }
 });
+
+it("形態を切り替えた直後は、前の形態の行の「上書き」の印（mount.overridden）を新しい形態のものとして出さない", () => {
+  route.placeholder = true;
+  try {
+    const html = render(mass, paths.layout(stowed.id), [stowed]);
+    expect(html).toContain('data-overridden="[]"');
+  } finally {
+    route.placeholder = false;
+  }
+});

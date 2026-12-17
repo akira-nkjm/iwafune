@@ -187,6 +187,7 @@ export const systemsJa = {
     settingsCaption: (files: string) => `${files} の設定`,
     noSettings: "この系の設定はまだありません（プロジェクト / 設定 にすべての設定があります）",
     inputOf: (title: string) => `${title} に渡した入力`,
+    cannotLoadAnalyses: (message: string) => `解析の一覧を読み込めませんでした: ${message}`,
     noAnalyses: "この系の解析はまだありません",
     noSeries: "時系列の結果はまだありません（時系列の解析が実行されると、ここにグラフを出します）",
     seriesUnit: (u: string) => `［${u}］`,
