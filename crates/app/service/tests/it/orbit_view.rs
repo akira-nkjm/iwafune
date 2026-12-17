@@ -204,6 +204,9 @@ fn the_demo_frames_bodies_stations_and_eclipses() {
     assert_eq!(v.stations[0].id, "TOKYO_GS");
     assert!((v.stations[0].latitude_deg - 35.7126).abs() < 1e-9);
     assert!((v.stations[0].min_elevation_deg - 10.0).abs() < 1e-9);
+    // 緯度・経度の表示値は service が持つ（CLI は組み立てない）
+    assert_eq!(v.stations[0].latitude.display, "35.7°");
+    assert!(v.stations[0].longitude.display.ends_with('°'));
     // 蝕: 550 km の軌道は 1 周に 1 回、本影と半影がある。区間の期間の中で、時刻の順
     let nominal: Vec<_> = v.eclipses.iter().filter(|e| e.phase == 1).collect();
     assert!(

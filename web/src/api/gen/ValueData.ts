@@ -13,7 +13,11 @@ states: { [key in string]: QuantityView },
 /**
  * 状態 → 書かれた下限と上限（どちらかが書かれた状態だけ。どの状態にも無ければ省く）
  */
-bounds?: { [key in string]: StateBounds }, } | { "type": "vector", x: number, y: number, z: number, unit: string, 
+bounds?: { [key in string]: StateBounds }, 
+/**
+ * 一覧の表に出す代表の状態（`on` があれば `on`、無ければ値が最大の状態。状態が無ければ省く）
+ */
+representative?: string, } | { "type": "vector", x: number, y: number, z: number, unit: string, 
 /**
  * SI 値 `[x, y, z]`
  */

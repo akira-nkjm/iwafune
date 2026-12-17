@@ -23,7 +23,7 @@
 //! | `phase` | フェーズの表示（`PhaseView`）と `fune phase add\|set` の引数（`PhaseText`） |
 //! | `comm_links` | 通信の回線の表示（`LinkView`） |
 //! | `ground` | 地上局の表示（`GroundStationView`）と `fune ground add` の引数（`GroundAddText`） |
-//! | `records_text` | `fune link add`・`fune case set`・`fune catalog source add-local`・`fune project set` の引数（`LinkAddText`・`CaseSetText`・`CatalogLocalAddText`・`ProjectSetText`） |
+//! | `records_text` | `fune link add`・`fune case set`・`fune catalog add`・`fune catalog source add-local`・`fune project set`・`fune source set`・`fune harness set` の引数（`LinkAddText`・`CaseSetText`・`CatalogAddText`・`CatalogLocalAddText`・`ProjectSetText`・`SourceSetText`・`HarnessSetText`） |
 //! | `requirement` | 要求の表示（`RequirementView`）・`fune requirement add\|set` の引数（`RequirementText`）・要求適合表（`ComplianceReport`） |
 //! | `budget` | 質量・電力・データ量のバジェット |
 //! | `kpi` | KPI（系の代表値・判定・塗りの比・判定の数え方）と塗りの比 |
@@ -98,7 +98,10 @@ mod ground;
 pub use comm_links::LinkView;
 pub use ground::{GroundAddText, GroundStationView};
 mod records_text;
-pub use records_text::{CaseSetText, CatalogLocalAddText, LinkAddText, ProjectSetText};
+pub use records_text::{
+    CaseSetText, CatalogAddText, CatalogLocalAddText, HarnessSetText, LinkAddText, ProjectSetText,
+    SourceSetText,
+};
 mod source;
 pub use source::SourceView;
 mod mode_levels;
