@@ -51,6 +51,24 @@ describe("解析がない系", () => {
   });
 });
 
+it("解析の一覧を読めなかったときは、「解析がない」でなく理由を出す", () => {
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <SystemTabs
+        tab="results"
+        kase={null}
+        system="payload"
+        design={fixture}
+        states={[]}
+        entries={new Map()}
+        analysesError={{ error: { message: "boom" }, refetch: () => {} }}
+      />
+    </QueryClientProvider>,
+  );
+  expect(html).toContain(getT().systems.cannotLoadAnalyses("boom"));
+  expect(html).not.toContain(getT().systems.noAnalyses);
+});
+
 // 電源と AOCS は専用のモードの見方（解析を回した問い合わせ）。読み込み中の骨組みを出し、部品 × モードの表は出さない
 it("モードの見方を持つ系だけにモードタブの中身を出す", () => {
   for (const system of [

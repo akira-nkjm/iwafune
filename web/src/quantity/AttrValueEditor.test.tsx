@@ -1,9 +1,10 @@
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AttrInput, AttributeDefView, PartRow, ValueView } from "@/api/types";
 import { getT, setLang } from "@/i18n";
 import { fixture } from "@/test/fixture";
-import { changedChoice, INPUT_FIELDS } from "./AttrInputFields";
+import { changedChoice, INPUT_FIELDS, InputField } from "./AttrInputFields";
 import { AttrValueEditor } from "./AttrValueEditor";
 
 afterEach(() => setLang("ja"));
@@ -96,6 +97,20 @@ describe("属性の値の欄（入力の種類ごと）", () => {
     expect(none).toContain("disabled");
     expect(none).toContain(getT().quantity.noCandidates);
     expect(none).toContain('title="fune part add &lt;ID&gt; --kind &lt;kind&gt;"');
+    // 候補が無く、消えた部品の値だけが残っていても、欄は選べず案内を出す
+    const gone = cell(reference([]), view({ type: "text", value: "GONE_TANK" }));
+    expect(gone).toContain("disabled");
+    expect(gone).toContain('title="fune part add &lt;ID&gt; --kind &lt;kind&gt;"');
+  });
+
+  it("量以外の欄は、種類ごとの部品として描く（関数として呼ばない）", () => {
+    const el = InputField({
+      input: { kind: "text" },
+      value: undefined,
+      label,
+      onCommit: () => {},
+    }) as ReactElement;
+    expect(el.type).toBe(INPUT_FIELDS.text);
   });
 
   it("打つ: 今の値の入った文字の欄", () => {
