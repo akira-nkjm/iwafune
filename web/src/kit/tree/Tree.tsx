@@ -80,6 +80,20 @@ function treeKeyDown<T extends { id: string }>(
   event.preventDefault();
 }
 
+/**
+ * 選ばれた項目へスクロールする行の key。同じ項目が複数のフォルダーに出るとき（タグ分類）は、
+ * 押した（フォーカスしている）行を優先し、そうでなければ最初に一致した行
+ */
+export function scrollTargetKey(
+  rows: readonly { node: { key: string; item?: { id: string } } }[],
+  selected: string | null,
+  focused: string | null,
+): string | undefined {
+  if (selected === null) return undefined;
+  const matches = rows.filter((r) => r.node.item?.id === selected);
+  return (matches.find((r) => r.node.key === focused) ?? matches[0])?.node.key;
+}
+
 function useTree<T extends { id: string }>(props: TreeProps<T>) {
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [focused, setFocused] = useState<string | null>(null);
@@ -99,7 +113,7 @@ function useTree<T extends { id: string }>(props: TreeProps<T>) {
       path.some((key) => old.has(key)) ? new Set([...old].filter((k) => !path.includes(k))) : old,
     );
   }, [nodes, selected]);
-  const selectedKey = rows.find((r) => r.node.item && r.node.item.id === selected)?.node.key;
+  const selectedKey = scrollTargetKey(rows, selected, focused);
   useEffect(() => {
     if (selectedKey) refs.current.get(selectedKey)?.scrollIntoView?.({ block: "nearest" });
   }, [selectedKey]);

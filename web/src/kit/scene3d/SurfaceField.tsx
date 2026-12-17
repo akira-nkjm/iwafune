@@ -17,6 +17,7 @@ import {
   quadVertexNodes,
 } from "./surface-mesh";
 import type { V3 } from "./types";
+import { useDispose } from "./use-dispose";
 import { ViewControls3D } from "./ViewControls3D";
 
 /** アニメーションの 1 周期 [s]（実時間の振動ではなく、見て分かる速さ） */
@@ -174,14 +175,10 @@ function FieldMesh({
     );
     return g;
   }, [position, mesh, highlight]);
-  useEffect(
-    () => () => {
-      deformedEdges.dispose();
-      restEdges.dispose();
-      outline.dispose();
-    },
-    [deformedEdges, restEdges, outline],
-  );
+  // 幾何ごとに別の後始末（ホバーで輪郭だけが替わるときに、生きている辺まで捨てて上げ直させない）
+  useDispose(deformedEdges);
+  useDispose(restEdges);
+  useDispose(outline);
   const apply = useCallback(
     (factor: number) => {
       deformedPositions(nodes, displacement ?? [], scale * factor, position.array as Float32Array);

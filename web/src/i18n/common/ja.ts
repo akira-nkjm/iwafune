@@ -19,6 +19,8 @@ export const commonJa = {
     remove: "削除",
     change: "変更",
     close: "閉じる",
+    notifications: "通知",
+    closeNotification: "通知を閉じる",
     undo: "元に戻す",
     redo: "やり直す",
     undoTitle: "直前の編集を元に戻す（⌘Z / Ctrl+Z）",
