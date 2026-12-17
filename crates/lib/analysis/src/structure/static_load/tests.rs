@@ -7,7 +7,7 @@ fn item(id: &str, mass: f64, mount: &str, h: Option<f64>) -> StaticLoadItem {
         id: id.to_owned(),
         mass: Qty::from_raw(mass),
         count: 1,
-        mount: mount.to_owned(),
+        mount: Some(mount.to_owned()),
         cg_height: h.map(Qty::from_raw),
     }
 }
@@ -37,7 +37,7 @@ fn hand_calculated_tree() {
             },
         ],
         interfaces: vec![StaticLoadInterface {
-            mount: "FRAME".to_owned(),
+            mount: Some("FRAME".to_owned()),
             allowable_axial: Some(Qty::from_raw(200.0)),
             allowable_lateral: None,
             allowable_moment: Some(Qty::from_raw(1.0)),
@@ -70,7 +70,7 @@ fn missing_moment_arm_requires_input_for_a_loaded_interface() {
         items: vec![item("CHILD", 2.0, "PANEL", None)],
         cases: vec![StaticLoadCase::launch(None, 2.0, 3.0)],
         interfaces: vec![StaticLoadInterface {
-            mount: "PANEL".to_owned(),
+            mount: Some("PANEL".to_owned()),
             allowable_axial: Some(Qty::from_raw(100.0)),
             allowable_lateral: Some(Qty::from_raw(100.0)),
             allowable_moment: Some(Qty::from_raw(10.0)),
@@ -134,7 +134,10 @@ fn mount_cycle_is_rejected() {
 #[test]
 fn zero_load_has_no_margin() {
     let mut input = StaticLoadInput {
-        items: vec![item("A", 1.0, "LV", None)],
+        items: vec![StaticLoadItem {
+            mount: None,
+            ..item("A", 1.0, "X", None)
+        }],
         cases: vec![StaticLoadCase {
             id: "a".to_owned(),
             label: String::new(),
@@ -142,7 +145,7 @@ fn zero_load_has_no_margin() {
             lateral: 0.0,
         }],
         interfaces: vec![StaticLoadInterface {
-            mount: "LV".to_owned(),
+            mount: None,
             allowable_axial: Some(Qty::from_raw(50.0)),
             allowable_lateral: Some(Qty::from_raw(10.0)),
             allowable_moment: None,
@@ -176,7 +179,7 @@ fn simple_input() -> StaticLoadInput {
         items: vec![item("A", 1.0, "FRAME", Some(0.05))],
         cases: vec![StaticLoadCase::launch(None, 5.0, 2.0)],
         interfaces: vec![StaticLoadInterface {
-            mount: "FRAME".to_owned(),
+            mount: Some("FRAME".to_owned()),
             allowable_axial: Some(Qty::from_raw(200.0)),
             ..StaticLoadInterface::default()
         }],
@@ -213,7 +216,7 @@ fn duplicate_item_ids_are_rejected() {
 #[test]
 fn an_interface_that_matches_nothing_is_rejected() {
     let mut input = simple_input();
-    input.interfaces[0].mount = "FRAMEE".to_owned();
+    input.interfaces[0].mount = Some("FRAMEE".to_owned());
     let err = StaticLoad::run(&input).unwrap_err().to_string();
     assert!(err.contains("FRAMEE"), "{err}");
     let mut input = simple_input();
@@ -234,4 +237,34 @@ fn a_non_finite_cg_height_is_rejected() {
         StaticLoad::run(&input),
         Err(AnalysisError::InvalidInput(_))
     ));
+}
+
+/// 部品の ID が `LV` でも、打ち上げ機への取付と取り違えない（取付先は部品の ID と打ち上げ機で別の型）。
+/// 質量 2 kg の `LV` が打ち上げ機に付き、1 kg の `B` がその `LV` に付く: `LV` の部品の接点は 1 kg、打ち上げ機の接点は 3 kg。
+#[test]
+fn a_part_named_lv_is_not_the_launch_vehicle() {
+    let part = |id: &str, kg: f64, mount: Option<&str>| StaticLoadItem {
+        mount: mount.map(str::to_owned),
+        ..item(id, kg, "X", None)
+    };
+    let input = StaticLoadInput {
+        items: vec![part("LV", 2.0, None), part("B", 1.0, Some("LV"))],
+        cases: vec![StaticLoadCase {
+            id: "a".to_owned(),
+            label: String::new(),
+            axial: 2.0,
+            lateral: 0.0,
+        }],
+        interfaces: vec![],
+        safety_factor: None,
+        safety_factor_ultimate: None,
+    };
+    let out = StaticLoad::run(&input).unwrap();
+    let carried: Vec<f64> = out.mounts.iter().map(|m| m.carried_mass.value()).collect();
+    // 部品 `LV` に付く `B`（1 kg）と、打ち上げ機に付く `LV`（2 + 1 kg）の 2 行
+    assert_eq!(out.mounts.len(), 2);
+    assert!(
+        carried.contains(&1.0) && carried.contains(&3.0),
+        "{carried:?}"
+    );
 }

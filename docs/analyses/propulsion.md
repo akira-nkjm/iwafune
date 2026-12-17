@@ -113,7 +113,7 @@ flowchart LR
 
 *Computed unloading adds to any written allowance in the category `unloading`.*
 
-**Unloading per leg.** The legs are the phases in order when any has a `duration`, otherwise one leg with the design orbit and the mission duration. For each leg, `aocs.rw_unloading` samples the signed body axes and body diagonals. When the RCS can unload each sample, the direction requiring the most propellant supplies the daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
+**Unloading per leg.** The legs are the phases in order when any has a `duration` (a phase without a `duration` whose unloading cannot be built contributes nothing and is not a leg, so it does not stop the other legs), otherwise one leg with the design orbit and the mission duration. For each leg, `aocs.rw_unloading` samples the signed body axes and body diagonals. When the RCS can unload each sample, the direction requiring the most propellant supplies the daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
 
 ```math
 H_\mathrm{day}=\frac{\lVert\mathbf H_\mathrm{sec}\rVert\,T_\mathrm{day}}{P},\qquad
@@ -609,7 +609,7 @@ How much propellant must be loaded for the design sequence, how much remains unu
 | Tank volume | $V$ | m³ | `tank_volume` of a `propellant_tank` part | required |
 | Written load | $m_\mathrm{load}$ | kg | `propellant_mass` of a `propellant_tank` part (`fune set XE_TANK.propellant_mass "112 g"`) | absent: load what is needed |
 | Propellant name, density | $\rho$ | kg/m³ | `propellant`, `propellant_density` of the tank; `propellant` of the thruster | density needed for the volume check |
-| Thruster's tank | | | `tank` of a `propulsion_thruster` or RCS `thruster` part | unnamed: any tank with the same propellant |
+| Thruster's tank | | | `tank` of a `propulsion_thruster` or RCS `thruster` part, or of any part a maneuver names as its `thruster` | unnamed: any tank with the same propellant |
 | RCS unloading | | | As in `propulsion.dv_budget`, when an RCS thruster names a tank | optional |
 
 ### Equations

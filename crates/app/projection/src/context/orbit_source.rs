@@ -25,7 +25,7 @@ use crate::missing::MissingInputs;
 use crate::orbit_central::{central_body, halo_branch, libration_point};
 use fune_model::Target;
 use fune_model::design::setting_dims as dims;
-use fune_model::design::{CentralBodyKind, HaloBranchKind, Maneuver, OrbitSettings, OrbitSource};
+use fune_model::design::{CentralBodyKind, Maneuver, OrbitSettings, OrbitSource};
 use sat_astro::ephem::CentralBody;
 use sat_astro::orbit::{HaloSpec, OrbitState, StateSpec, SynodicSpec, Trajectory};
 use sat_astro::time::Epoch;
@@ -167,7 +167,8 @@ impl Context<'_> {
         };
         let halo = amplitude?.map(|a| HaloSpec {
             amplitude_z_m: a.value(),
-            branch: halo_branch(o.branch.unwrap_or(HaloBranchKind::North)),
+            // 枝を書かなければ sat-astro の既定の枝
+            branch: o.branch.map(halo_branch).unwrap_or_default(),
         });
         let spec = SynodicSpec::new(epoch?, primary?, secondary?, point?, halo);
         if let Err(e) = spec.validate() {

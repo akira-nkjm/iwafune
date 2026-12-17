@@ -190,7 +190,9 @@ fn stowed_outline(
         };
         return (None, Some(part_boxes));
     }
-    let size = crate::aocs::reference_box(ctx, m);
+    // 根の候補が複数あるという曖昧さは、外形を判定するとき（許容の外形がある）だけ不足入力にする
+    let mut ignored = MissingInputs::new();
+    let size = crate::aocs::reference_box(ctx, if judged { &mut *m } else { &mut ignored });
     if judged && size.is_none() {
         m.push(
             Target::any_part("size"),

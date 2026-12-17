@@ -11,6 +11,11 @@ export type ThrustDisturbance = {
  */
 center_of_mass: Vec3, 
 /**
- * 噴射するスラスタ（噴射の割合が 0 のものは入れなくてよい）
+ * 日照中に噴射するスラスタ（噴射の割合が 0 のものは入れなくてよい）
  */
-firing: Array<FiringThruster>, };
+firing: Array<FiringThruster>, 
+/**
+ * 蝕の中に噴射するスラスタ。モードが蝕の上書きを持つときだけ（無ければ蝕の中も `firing` と同じ）。
+ * 空なら蝕の中は噴射しない。点ごとの日照率で、日照中と蝕の中のトルクを重ねる
+ */
+eclipse_firing?: Array<FiringThruster>, };

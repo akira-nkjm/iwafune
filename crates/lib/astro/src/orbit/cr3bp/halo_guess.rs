@@ -34,11 +34,12 @@ const MAX_AMPLITUDE_ITERATIONS: usize = 20;
 const AMPLITUDE_TOLERANCE: f64 = 1e-10;
 
 /// ハロー軌道の枝。JSON・設計の綴りは `north`・`south`。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Branch {
-    /// 北（z > 0 の側が xz 平面の横切りでの z0）
+    /// 北（z > 0 の側が xz 平面の横切りでの z0）。**枝の既定値**（設計が `branch` を書かないとき。射影はここへ任せる）
+    #[default]
     North,
     /// 南（北の枝を z → −z に写したもの）
     South,

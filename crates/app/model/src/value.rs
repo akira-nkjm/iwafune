@@ -226,6 +226,26 @@ pub struct Curve {
     pub unit: String,
 }
 
+impl Curve {
+    /// 曲線の形の問題（点が 1 つ以上、引数と値が同じ数、引数が有限で増える順）。**この判定はここだけ**（検査と射影が共有する）。
+    pub fn shape_problem(at: &[f64], values: &[f64]) -> Option<String> {
+        if at.is_empty() || at.len() != values.len() {
+            return Some(format!(
+                "A curve needs at least one point and as many values as arguments ({} arguments, {} values)",
+                at.len(),
+                values.len()
+            ));
+        }
+        if at.iter().chain(values).any(|v| !v.is_finite()) {
+            return Some("A curve point is not a finite number".to_string());
+        }
+        if at.windows(2).any(|w| w[1] <= w[0]) {
+            return Some("The arguments of a curve must be strictly increasing".to_string());
+        }
+        None
+    }
+}
+
 /// 属性の値。型は AttributeDef が宣言し、`check` が一致を検査する。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]

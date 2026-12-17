@@ -4,7 +4,7 @@
 use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
 use crate::parts::{self, SENSOR_ROLES, by_role, direction_body};
-use crate::quantity::{setting, setting_opt, vec_si};
+use crate::quantity::{setting, setting_opt, vec_qty};
 use crate::{body_boxes, mass_geometry, timeline};
 use fune_model::Target;
 use fune_model::builtin::Role;
@@ -23,7 +23,7 @@ use sat_analysis::structure::mass_properties::MassPropertiesSummary;
 use sat_analysis::structure::mass_properties::attitude::AttitudeMassProperties;
 use sat_astro::math::Vec3;
 use sat_units::typed::{
-    Angle, AngularMomentum, Area, Fraction, MagneticDipoleMoment, Qty, Time, Torque,
+    Angle, AngularMomentum, Area, Fraction, Length, MagneticDipoleMoment, Qty, Time, Torque,
 };
 
 mod thrust;
@@ -106,7 +106,7 @@ fn surfaces(
 ) {
     let s = settings(ctx);
     let v = |x: Option<&fune_model::value::Vector3>, path: SettingPath, m: &mut MissingInputs| {
-        x.and_then(|x| vec_si(x, path, m))
+        x.and_then(|x| vec_qty::<Length>(Some(x), path, "Centre-of-pressure offset (length)", m))
     };
     let aero_cp = v(
         s.and_then(|s| s.cp_offset_aero.as_ref()),
@@ -166,7 +166,9 @@ fn spacecraft(
     let s = settings(ctx);
     // ベクトルの設定（パスは設定の次元の表の欄から。単位どおりに SI へ直す）
     let v = |x: Option<&fune_model::value::Vector3>, path: SettingPath, m: &mut MissingInputs| {
-        x.and_then(|x| vec_si(x, path, m))
+        x.and_then(|x| {
+            vec_qty::<MagneticDipoleMoment>(Some(x), path, "Residual magnetic dipole", m)
+        })
     };
     let (aero, srp, geometry) = surfaces(ctx, summary.center_of_mass, m);
     DisturbanceSpacecraft {

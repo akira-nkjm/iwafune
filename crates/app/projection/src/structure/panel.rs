@@ -75,22 +75,31 @@ pub(super) fn properties(
     mat: &MaterialSettings,
     m: &mut MissingInputs,
 ) -> (Option<Qty<Pressure>>, Option<f64>, Option<Qty<MassDensity>>) {
+    let (e, nu) = stiffness(name, mat, m);
+    let rho = setting(
+        &dims::MATERIAL_DENSITY,
+        &[name],
+        mat.density.as_ref(),
+        "Density",
+        m,
+    );
+    (e, nu, rho)
+}
+
+/// 材料の剛性（ヤング率・ポアソン比）。質量を明示して使うフレームは密度を要らないので、これだけを読む。
+pub(super) fn stiffness(
+    name: &str,
+    mat: &MaterialSettings,
+    m: &mut MissingInputs,
+) -> (Option<Qty<Pressure>>, Option<f64>) {
     let mp = AnalysisSystem::Structure
         .setting_path()
         .child(&["material", name]);
-    let at = [name];
     let e = setting(
         &dims::MATERIAL_YOUNGS_MODULUS,
-        &at,
+        &[name],
         mat.youngs_modulus.as_ref(),
         "Young's modulus",
-        m,
-    );
-    let rho = setting(
-        &dims::MATERIAL_DENSITY,
-        &at,
-        mat.density.as_ref(),
-        "Density",
         m,
     );
     let nu = m.need(
@@ -98,5 +107,5 @@ pub(super) fn properties(
         mp.child(&["poisson_ratio"]),
         "Poisson's ratio",
     );
-    (e, nu, rho)
+    (e, nu)
 }

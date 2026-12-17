@@ -47,6 +47,7 @@ impl Context<'_> {
                         central: numerical.central,
                         forces: (**forces).clone(),
                         left_out,
+                        fell_back: Vec::new(),
                     });
                 }
                 Trajectory::Elements(numerical)

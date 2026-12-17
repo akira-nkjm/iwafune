@@ -72,6 +72,7 @@ pub fn geometry(ctx: &Context<'_>) -> Result<GeometryInput, MissingInputs> {
             .into_iter()
             .map(|p| {
                 let c = ctx.in_phase(p);
+                c.require_configuration_in(&mut m);
                 c.record_analytic_orbit();
                 let target = Target::phase(p.id.as_str(), Some("duration"));
                 ctx.note(target.clone());

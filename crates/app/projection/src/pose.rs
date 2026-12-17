@@ -83,6 +83,29 @@ pub fn moving_joints<'a>(resolved: &'a Resolved, part: &'a str) -> Vec<&'a str> 
         .collect()
 }
 
+/// 関節の支点 [m] と回転軸（機体座標。軸は部品座標の軸を部品 → 機体の姿勢で回したもので、正規化しない）と、その姿勢。
+/// **関節の支点と軸の座標変換はここだけ**（`joint_motion` と質量特性の可動範囲が共有する）。
+pub(crate) fn joint_pivot_axis(resolved: &Resolved, part: &str) -> Option<(Vec3, Vec3, Quat)> {
+    let joint = resolved.parts.get(part)?.joint.as_ref()?;
+    let (pivot, frame) = body_pose(resolved, part)?;
+    let [x, y, z] = joint.axis;
+    Some((pivot, frame.rotate(Vec3::new(x, y, z)), frame))
+}
+
+/// 関節の回転軸を単位ベクトルにする。ゼロの軸は、関節を黙って外さず、関節を持つ部品を名指しして不足入力に記録する（`None`）。
+pub(crate) fn unit_axis(part: &str, axis: Vec3, m: &mut MissingInputs) -> Option<Vec3> {
+    let unit = axis.normalized();
+    if unit.is_none() {
+        m.push(
+            Target::Part {
+                id: part.to_owned(),
+            },
+            "The joint axis must not be zero",
+        );
+    }
+    unit
+}
+
 /// 関節の支点・軸・角度の則・可動範囲を、有効な形態の機体座標系で渡す。
 pub(crate) fn joint_motion(
     ctx: &Context<'_>,
@@ -90,7 +113,7 @@ pub(crate) fn joint_motion(
     m: &mut MissingInputs,
 ) -> Option<(Vec3, Vec3, SolarJointLaw, Option<SolarJointRange>)> {
     let joint = ctx.resolved.parts.get(id)?.joint.as_ref()?;
-    let (pivot, frame) = body_pose(ctx.resolved, id)?;
+    let (pivot, axis, frame) = joint_pivot_axis(ctx.resolved, id)?;
     let body = |[x, y, z]: [f64; 3]| frame.rotate(Vec3::new(x, y, z));
     let law = match joint.law {
         JointLaw::SunTracking => SolarJointLaw::SunTracking {
@@ -108,5 +131,5 @@ pub(crate) fn joint_motion(
         min: Qty::from_raw(min),
         max: Qty::from_raw(max),
     });
-    Some((pivot, body(joint.axis), law, range))
+    Some((pivot, axis, law, range))
 }

@@ -20,6 +20,7 @@ use sat_analysis::power::{
 use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_astro::timeline::TimelineSpec;
 use sat_units::typed::{Area, Energy, Fraction, Power, Time, Voltage};
+use std::collections::BTreeSet;
 
 mod joints;
 mod sequence;
@@ -206,6 +207,15 @@ pub fn orbit_generation(ctx: &Context<'_>) -> Result<OrbitGenerationInput, Missi
 /// `power.energy_balance`: モードごとに 1 ケース（ケースを選べばそのモードだけ）と、モードの並び
 /// （`analysis.power.active_sequence` の並び。[`sequence::active`]）・基本のモード（`analysis.power.base_mode`）・モードの最長継続時間。
 pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingInputs> {
+    energy_balance_with_modes(ctx, &[])
+}
+
+/// 電力収支の入力。`extra_modes` は、ケースがモードを選んで姿勢則を絞るときにも姿勢則を残すモード
+/// （`power.thrust_balance` の噴射のモード。並びにも基本のモードにも無いことがある）。
+pub(crate) fn energy_balance_with_modes(
+    ctx: &Context<'_>,
+    extra_modes: &[String],
+) -> Result<EnergyBalanceInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let array = solar_array(ctx, &mut m);
     let loads = mode_load_input(ctx, &mut m);
@@ -229,7 +239,16 @@ pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingIn
         .collect();
     let (sequence, sequence_timing) = sequence::active(ctx, &mut m);
     let base_mode = base_mode(ctx);
-    let mode_attitudes = mode_law_map(ctx, &mut m);
+    // ケースがモードを選ぶなら、そのモードと、並び・基本のモードが使うモードの姿勢則だけを読む
+    // （選んだケースと無関係なモードの不完全な姿勢則で、解析全体を失敗させない）
+    let used: Option<BTreeSet<String>> = mode.as_ref().map(|id| {
+        std::iter::once(id.clone())
+            .chain(sequence.iter().map(|s| s.mode.clone()))
+            .chain(base_mode.clone())
+            .chain(extra_modes.iter().cloned())
+            .collect()
+    });
+    let mode_attitudes = mode_law_map(ctx, used.as_ref(), &mut m);
     m.finish(|| {
         Some(EnergyBalanceInput {
             timeline: t?,
@@ -292,14 +311,16 @@ fn attitude_timeline(
     ))
 }
 
-/// モードごとの姿勢則（書かれているモードだけ）。
+/// モードごとの姿勢則（書かれているモードだけ。`only` があればそのモードだけ）。
 fn mode_law_map(
     ctx: &Context<'_>,
+    only: Option<&BTreeSet<String>>,
     m: &mut MissingInputs,
 ) -> std::collections::BTreeMap<String, sat_astro::attitude::AttitudeLaw> {
     ctx.design
         .modes
         .values()
+        .filter(|md| only.is_none_or(|set| set.contains(md.id.as_str())))
         .filter_map(|md| Some((md.id.to_string(), mode_law(ctx, md.id.as_str(), m)?)))
         .collect()
 }
