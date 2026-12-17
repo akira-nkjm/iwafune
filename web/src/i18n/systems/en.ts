@@ -195,6 +195,7 @@ export const systemsEn: typeof systemsJa = {
     settingsCaption: (files: string) => `Settings in ${files}`,
     noSettings: "No settings for this subsystem yet (Project / Settings lists every setting)",
     inputOf: (title: string) => `Input passed to ${title}`,
+    cannotLoadAnalyses: (message: string) => `Could not load the analyses: ${message}`,
     noAnalyses: "No analyses are available for this system yet",
     noSeries: "No time-series results yet (graphs appear here once a time-series analysis runs)",
     seriesUnit: (u: string) => ` [${u}]`,
