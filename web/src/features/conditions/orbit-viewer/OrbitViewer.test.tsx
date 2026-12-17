@@ -102,6 +102,9 @@ describe("軌道ビューアのタブ", () => {
     expect(html).toContain('data-testid="sub-satellite-point"');
     expect(html).toContain(m.captionTrack);
     expect(html).toContain(m.lon);
+    // 格子線の目盛りの文字は辞書（符号と度の記号）から出す
+    expect(html).toContain(m.tick(-150));
+    expect(html).toContain(m.tick(30));
     expect(html).toContain(m.lat);
     expect(html).not.toContain('data-testid="orbit-3d"');
     // 直下点は 500 s の補間: 経度 125°、緯度 10° → 図の座標 (44 + 305 × 2, 10 + 80 × 2)

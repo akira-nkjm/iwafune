@@ -6,6 +6,7 @@ import { SceneShell } from "@/kit/scene3d/SceneShell";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Tone } from "@/lib/tone";
+import { graticuleLines } from "./graticule";
 import type { SurfaceOverlay } from "./overlay-model";
 import { SurfaceFootprint, SurfaceStations } from "./SurfaceOverlays";
 import { type EclipseLine, unit, type Vec3 } from "./view-model";
@@ -42,44 +43,6 @@ export interface ViewerSceneProps {
   zoom: ZoomRequest | null;
   roll: RollRequest | null;
 }
-
-/** 緯線・経線の間隔 [deg] と、円を折れ線にする点の数 */
-const GRID_DEG = 30;
-const CIRCLE_POINTS = 96;
-
-/** 球面の格子線（緯線と、極から極への経線）。中心天体の半径を 1 とした座標 */
-function graticule(): Vec3[][] {
-  const lines: Vec3[][] = [];
-  const turn = (i: number) => (i / CIRCLE_POINTS) * 2 * Math.PI;
-  for (let lat = -60; lat <= 60; lat += GRID_DEG) {
-    const phi = (lat * Math.PI) / 180;
-    lines.push(
-      Array.from(
-        { length: CIRCLE_POINTS + 1 },
-        (_, i): Vec3 => [
-          Math.cos(phi) * Math.cos(turn(i)),
-          Math.cos(phi) * Math.sin(turn(i)),
-          Math.sin(phi),
-        ],
-      ),
-    );
-  }
-  for (let lon = 0; lon < 180; lon += GRID_DEG) {
-    const lam = (lon * Math.PI) / 180;
-    lines.push(
-      Array.from(
-        { length: CIRCLE_POINTS + 1 },
-        (_, i): Vec3 => [
-          Math.cos(turn(i)) * Math.cos(lam),
-          Math.cos(turn(i)) * Math.sin(lam),
-          Math.sin(turn(i)),
-        ],
-      ),
-    );
-  }
-  return lines;
-}
-const GRATICULE = graticule();
 
 /** 場面の外側（軌道の広がりに対する、太陽の矢印の長さと赤道面の円盤の半径の比） */
 const SUN_ARROW_RATIO = 1.3;
@@ -152,7 +115,7 @@ export function ViewerScene({
           )}
         </mesh>
         {graticule &&
-          GRATICULE.map((points, i) => (
+          graticuleLines(central.radius).map((points, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: 固定の格子線
             <Line key={i} points={points} color={ui.ink4} lineWidth={1} />
           ))}
