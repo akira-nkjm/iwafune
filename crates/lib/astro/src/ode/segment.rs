@@ -4,6 +4,7 @@
 //! 切り替えの時刻は 1 刻みの中の密出力の補間に対する二分法（`math::bisect`）で求めるので、刻みの端に量子化されない。
 //! 刻みの終点で成立していなくても、内側（刻みを `SCAN_POINTS` 等分した点）で成立していれば止める。刻みの `1/SCAN_POINTS`
 //! より短く成立して解消する条件は見逃す（前提: 条件の継続は刻みの数 % より長い。適応刻みは状態の変化に合わせて刻むので通常は満たす）。
+//! 内側の走査は毎刻み密出力（追加段 3 回の右辺の評価）で行う。端の値と微分だけの補間による省略はしない。
 
 use super::dop853::{Control, drive, extend_for_dense, validate};
 use super::{Dop853, OdeState};
@@ -94,27 +95,6 @@ fn locate_interior<S: OdeState>(
     Some((root, step.interpolate(root)))
 }
 
-/// 追加段なしの 3 次 Hermite 補間（刻みの両端の値と微分だけ）で、刻みの内側にイベントが成立する点があるか。
-/// 密出力の追加段（3 回の右辺の評価）を毎刻みは払わないための、安い先読み。
-fn interior_dips<S: OdeState>(
-    event: &impl Fn(f64, &S) -> f64,
-    step: &super::dense_output::Step<S>,
-) -> bool {
-    let (k0, k1) = (&step.k[0], &step.k[super::dop853_coeffs::N_STAGES]);
-    (1..SCAN_POINTS).any(|i| {
-        let s = i as f64 / SCAN_POINTS as f64;
-        let (s2, s3) = (s * s, s * s * s);
-        let (h01, h10, h11) = (3.0 * s2 - 2.0 * s3, s - 2.0 * s2 + s3, s3 - s2);
-        let y = step
-            .y0
-            .axpy(h01, &step.y1)
-            .axpy(-h01, &step.y0)
-            .axpy(h10 * step.h, k0)
-            .axpy(h11 * step.h, k1);
-        event(step.t0 + s * step.h, &y) <= 0.0
-    })
-}
-
 pub(super) fn integrate_segment<S: OdeState>(
     cfg: &Dop853,
     f: &impl Fn(f64, &S) -> S,
@@ -153,9 +133,7 @@ pub(super) fn integrate_segment<S: OdeState>(
     let dense_failed = Cell::new(None);
     let run = drive(cfg, &fc, t0, x0, t1, h_start, |step, t_new| {
         let at_end = event(t_new, &step.y1) <= 0.0;
-        if !at_end && !interior_dips(event, step) {
-            return Control::Continue;
-        }
+        // 刻みの内側は、端の値と微分だけの補間では判定できない（両端の微分が 0 でも内側で成立しうる）ので、毎刻み密出力で走査する
         if let Err(e) = extend_for_dense(&fc, step) {
             dense_failed.set(Some(e));
             return Control::Stop;
@@ -220,6 +198,22 @@ mod tests {
             .unwrap();
         assert!(seg.event, "{seg:?}");
         assert!((seg.t - 0.25).abs() < 1e-8, "{}", seg.t);
+    }
+
+    /// 両端の値と微分が 0 でも、刻みの内側（約 55 %）で成立するイベントを見逃さない
+    /// （x = t²(1−t)²、イベント 0.03 − x。端だけの 3 次補間はほぼ 0 で成立を見ない）。
+    #[test]
+    fn an_event_inside_a_step_with_flat_ends_is_found() {
+        let f = |t: f64, _x: &[f64; 1]| [2.0 * t * (1.0 - t) * (1.0 - 2.0 * t)];
+        let seg = cfg()
+            .integrate_segment(f, 0.0, [0.0], 1.0, Some(1.0), |_t, x: &[f64; 1]| {
+                0.03 - x[0]
+            })
+            .unwrap();
+        assert!(seg.event, "{seg:?}");
+        // x = 0.03 の最初の根: t²(1−t)² = 0.03 → t(1−t) = √0.03
+        let want = (1.0 - (1.0 - 4.0 * 0.03_f64.sqrt()).sqrt()) / 2.0;
+        assert!((seg.t - want).abs() < 1e-6, "{} vs {want}", seg.t);
     }
 
     /// 空の区間（`t1 == t0`）でも、開始時刻でイベントが成立していればイベントとして返す。
