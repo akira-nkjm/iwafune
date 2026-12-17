@@ -1,9 +1,14 @@
 import { Pencil } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { useFieldError } from "@/lib/field-errors";
 import { QuantityInput } from "./QuantityInput";
+
+/** 入力欄を出すか。編集中でも、編集できない状態（`disabled`）になったら閉じて表示のボタンに戻す */
+export function showsInput(editing: boolean, disabled: boolean | undefined): boolean {
+  return editing && !disabled;
+}
 
 /**
  * 表のセルで直接編集する量。普段は display を出し、クリックで入力欄になる。
@@ -34,7 +39,21 @@ export function EditableQuantity({
   const [editing, setEditing] = useState(false);
   // label にはパラメーターのパス（RW_X.mass）を渡す約束。検証で弾かれた理由をその欄の下に出す
   const error = useFieldError(label);
-  if (editing)
+  const open = showsInput(editing, disabled);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // 確定・取消（Enter・Escape）で入力欄が消えたら、キーボードの操作が続くよう表示のボタンへフォーカスを戻す
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!open && refocus.current) {
+      refocus.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [open]);
+  const close = () => {
+    refocus.current = true;
+    setEditing(false);
+  };
+  if (open)
     return (
       <QuantityInput
         compact
@@ -44,14 +63,15 @@ export function EditableQuantity({
         label={label}
         className={cn("w-36", className)}
         onCommit={(text) => {
-          setEditing(false);
+          close();
           if (text !== initial) onCommit(text);
         }}
-        onCancel={() => setEditing(false)}
+        onCancel={close}
       />
     );
   const button = (
     <button
+      ref={buttonRef}
       type="button"
       disabled={disabled}
       aria-label={t.quantity.edit(label)}

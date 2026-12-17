@@ -158,6 +158,8 @@ export const conditionsEn: typeof conditionsJa = {
       map: "Ground track map",
       lon: "Longitude",
       lat: "Latitude",
+      /** 地図の格子線の目盛り（度。負は −） */
+      tick: (deg: number) => `${deg < 0 ? "−" : ""}${Math.abs(deg)}°`,
       time: {
         group: "Time",
         slider: "Time from the start of the phase",

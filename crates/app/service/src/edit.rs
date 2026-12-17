@@ -149,6 +149,7 @@ pub fn apply(ws: &Workspace, req: &ApplyRequest) -> Result<ApplyResult> {
         changed,
         diagnostics,
         removed: out.plan.removed,
+        renamed: out.plan.renamed,
         cli: req.ops.iter().flat_map(fune_ops::to_cli).collect(),
     })
 }
