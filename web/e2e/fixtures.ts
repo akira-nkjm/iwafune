@@ -21,8 +21,13 @@ export const test = base.extend<{ gui: Gui }, { project: Project }>({
     page.on("requestfailed", (r) => {
       if (pending.delete(r)) failures.push(`${r.method()} ${r.url()}: ${r.failure()?.errorText}`);
     });
+    // 確定前の検査（POST /ops）の 409 は、設計の revision が古いときにダイアログが読み直してやり直す、決めた経路なので数えない
+    const isRevisionRecheck = (r: { status(): number; url(): string; request(): Request }) =>
+      r.status() === 409 &&
+      r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/api/v1/ops");
     page.on("response", (r) => {
-      if (isApi(r.url()) && r.status() >= 400)
+      if (isApi(r.url()) && r.status() >= 400 && !isRevisionRecheck(r))
         failures.push(`${r.request().method()} ${r.url()}: ${r.status()}`);
     });
     page.on("pageerror", (e) => failures.push(e.message));
