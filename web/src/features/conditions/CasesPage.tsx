@@ -19,6 +19,7 @@ import { CaseEpochDialog } from "./CaseEpochDialog";
 import { CasePhaseDialog } from "./CasePhaseDialog";
 import { CasesFromGeometryButton } from "./CasesFromGeometryDialog";
 import { OpenWithMenu } from "./OpenWithMenu";
+import { useCaseFocus } from "./use-case-focus";
 
 /** 前提条件 / 解析ケース: cases/ の一覧。各系のページをそのケースで開ける */
 export function CasesPage() {
@@ -51,6 +52,7 @@ function CasesTable({ design: d }: { design: DesignView }) {
   const m = useT().conditions;
   const [editing, setEditing] = useState<CaseView | null>(null);
   const [editingEpoch, setEditingEpoch] = useState<CaseView | null>(null);
+  const settle = useCaseFocus(d.cases);
   return (
     <Panel pad={false}>
       <DataTable
@@ -67,7 +69,7 @@ function CasesTable({ design: d }: { design: DesignView }) {
         }
       >
         {d.cases.map((c) => (
-          <tr key={c.id}>
+          <tr key={c.id} data-case={c.id}>
             {/* ファイルの場所は ID のツールチップに出す（列にすると表が画面の幅を超える） */}
             <Td mono>
               <span title={c.file}>{c.id}</span>
@@ -105,7 +107,7 @@ function CasesTable({ design: d }: { design: DesignView }) {
             </Td>
             <Td>
               <div className="flex items-center gap-1.5">
-                <CaseActions kase={c} />
+                <CaseActions kase={c} onSettled={(to) => settle(c, to)} />
                 <OpenWithMenu kase={c} defs={d.defs} />
               </div>
             </Td>

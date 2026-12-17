@@ -76,8 +76,22 @@ export interface DiagramModel {
   legend: PowerCategory[];
 }
 
+/**
+ * React Flow のノード ID を作る（web 自身が付ける ID。API の ID ではない）。**接頭辞を知っているのはここだけ**:
+ * ノード ID → 保存の ID は `viewIdOf`、ジャンクションのネットは `DiagramJunction.net` から引く（文字列を切らない）
+ */
 export const groupNodeId = (id: string) => `group:${id}`;
 export const cardNodeId = (id: string) => `card:${id}`;
+export const junctionNodeId = (net: string) => `junction:${net}`;
+
+/** ノード ID → 図の保存（`view/<view>.toml` の `nodes`）の ID（部品・グループ・ネットの ID そのもの） */
+export function viewIdOf(nodeId: string): string {
+  for (const make of [cardNodeId, groupNodeId, junctionNodeId]) {
+    const prefix = make("");
+    if (nodeId.startsWith(prefix)) return nodeId.slice(prefix.length);
+  }
+  return nodeId;
+}
 
 const SIGNAL_COLOR = toneVar.blue;
 const RF_COLOR = toneVar.rose;
@@ -265,7 +279,7 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
           raw.push(edge(endpointOf(from), endpointOf(to), e, i));
         });
     } else {
-      const j = `junction:${net.id}`;
+      const j = junctionNodeId(net.id);
       const parents = new Set(ends.map((e) => cardById.get(e.card)?.parent ?? null));
       junctions.push({
         id: j,

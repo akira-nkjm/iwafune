@@ -17,7 +17,8 @@ function endOf(
   handle: string | null | undefined,
   nets: Map<string, string | null>,
 ): End | null {
-  if (node.startsWith("junction:")) return { junction: node.slice("junction:".length) };
+  const junction = model.junctions.find((j) => j.id === node);
+  if (junction) return { junction: junction.net };
   const card = model.cards.find((c) => c.id === node);
   const port = card?.ports.find((p) => p.id === handle);
   const part = card?.members[0];

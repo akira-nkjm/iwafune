@@ -8,7 +8,8 @@ import { useOpCheck } from "./use-op-check";
 /**
  * ID を変える編集の共通形（部品・カタログ品・モード）。新しい ID の欄と、その ID で作る Op（`opsFor`）を `OpDialog` で
  * 確かめてから送る。ID の規則と重複はサーバー（dry_run）が検査し、欄の下に出す。元の ID のままか空なら確定できない。
- * 確定すると `onDone(新しい ID)`（呼び手が選び直す）
+ * 確定すると `onDone(確定した ID)`（呼び手が選び直す）。ID はサーバーの結果（`ApplyResult.renamed`。カタログ名を補うなど、
+ * 打った文字列と違うことがある）で、web では組み立てない
  */
 export function RenameDialog({
   from,
@@ -52,7 +53,7 @@ export function RenameDialog({
       ops={ops}
       summary={summary(to)}
       confirmLabel={confirmLabel}
-      onDone={() => onDone?.(to)}
+      onDone={(result) => onDone?.(result.renamed.findLast((r) => r.from === from)?.to ?? to)}
     >
       <Field label={label} htmlFor={id} hint={hint}>
         <TextInput

@@ -11,7 +11,14 @@ import { RenameDialog } from "@/ops/RenameDialog";
  * `fune case rename|rm` と同じ Op が決める（名前の変更は書き換え、削除は参照が残るなら検査の誤り `ref.case` で拒む。理由はプレビューに出る）。
  * 取り消し・やり直しや変更後に、消えた・名前が変わった旧い ID を問い合わせ続けないのは `api/keys.ts` の `retiredBy`・`retiredBetween`
  */
-export function CaseActions({ kase }: { kase: CaseView }) {
+export function CaseActions({
+  kase,
+  onSettled,
+}: {
+  kase: CaseView;
+  /** 名前の変更（新しい ID）か削除（`null`）が済んだとき。行が消えるので、フォーカスの移り先は表が決める（`useCaseFocus`） */
+  onSettled?: (to: string | null) => void;
+}) {
   const t = useT().conditions.caseActions;
   const dialogs = useDialogs<"rename" | "remove">();
   return (
@@ -38,6 +45,7 @@ export function CaseActions({ kase }: { kase: CaseView }) {
           confirmLabel={t.renameConfirm}
           opsFor={(to) => [{ op: "rename_case", id: kase.id, to }]}
           summary={(to) => t.renameSummary(kase.id, to)}
+          onDone={(to) => onSettled?.(to)}
         />
       )}
       {dialogs.current === "remove" && (
@@ -48,6 +56,7 @@ export function CaseActions({ kase }: { kase: CaseView }) {
           ops={[{ op: "remove_case", id: kase.id }]}
           summary={t.removeSummary(kase.id)}
           confirmLabel={t.removeConfirm}
+          onDone={() => onSettled?.(null)}
           destructive
         />
       )}
