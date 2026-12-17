@@ -200,6 +200,8 @@ export const orbitViewFixture: OrbitView = {
       name: "Ground One",
       latitude_deg: 35,
       longitude_deg: 139,
+      latitude: qv(35, "deg", "Angle"),
+      longitude: qv(139, "deg", "Angle"),
       position_ecef_m: [-3_957_793, 3_440_259, 3_641_977],
       altitude: qv(0, "m", "Length"),
       min_elevation: qv(5, "deg", "Angle"),

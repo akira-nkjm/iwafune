@@ -1,21 +1,15 @@
 //! 解析ケース・出典・ハーネス・マヌーバ・取付点の引数 → Op（`fune case set` → `SetCase` など）。綴りは `fune_ops::to_cli` と対になる。
 
-use super::common::{Built, list};
+use super::common::Built;
 use crate::args::{
     CaseArgs, CaseCmd, CatalogCmd, CatalogSourceCmd, GroundCmd, HarnessArgs, HarnessCmd,
     ManeuverArgs, ManeuverCmd, SourceArgs, SourceCmd,
 };
 use fune_service::dto::{
-    Case, CaseSetText, CatalogLocalAddText, CatalogSourceAddText, GroundAddText, Harness,
-    ManeuverText, Op, Source,
+    Case, CaseSetText, CatalogAddText, CatalogLocalAddText, CatalogSourceAddText, GroundAddText,
+    HarnessSetText, ManeuverText, Op, SourceSetText,
 };
 use fune_service::edit;
-
-/// serde の綴り（snake_case）から列挙を読む。
-fn enum_of<T: std::str::FromStr>(text: &str, what: &str) -> anyhow::Result<T> {
-    text.parse()
-        .map_err(|_| anyhow::anyhow!("cannot read as {what}: {text}"))
-}
 
 /// `fune case set|rm`
 pub fn case(c: &CaseCmd) -> Built<'_> {
@@ -66,13 +60,7 @@ fn case_of(a: &CaseArgs) -> anyhow::Result<Case> {
 /// `fune source set|rm|mv`
 pub fn source(c: &SourceCmd) -> Built<'_> {
     Ok(match c {
-        SourceCmd::Set(a) => Some((
-            Op::SetSource {
-                source: source_of(a)?,
-                dir: a.subdir.clone(),
-            },
-            &a.edit,
-        )),
+        SourceCmd::Set(a) => Some((edit::source_set_op(&source_text(a))?, &a.edit)),
         SourceCmd::Rm { id, edit } => Some((Op::RemoveSource { id: id.clone() }, edit)),
         SourceCmd::Rename { id, to, edit } => Some((
             Op::RenameSource {
@@ -96,38 +84,27 @@ pub fn source(c: &SourceCmd) -> Built<'_> {
     })
 }
 
-fn source_of(a: &SourceArgs) -> anyhow::Result<Source> {
-    Ok(Source {
-        id: a.id.as_str().into(),
-        kind: enum_of(
-            &a.kind,
-            "source kind (placeholder / judgement / analysis / datasheet / measured)",
-        )?,
+fn source_text(a: &SourceArgs) -> SourceSetText {
+    SourceSetText {
+        id: a.id.clone(),
+        kind: a.kind.clone(),
         label: a.label.clone(),
         reference: a.reference.clone(),
         revision: a.revision.clone(),
         retrieved: a.retrieved.clone(),
         sha256: a.sha256.clone(),
-        distribution: a
-            .distribution
-            .as_deref()
-            .map(|d| enum_of(d, "distribution class (public / on_request / restricted)"))
-            .transpose()?,
+        distribution: a.distribution.clone(),
         date: a.date.clone(),
         by: a.by.clone(),
         note: a.note.clone(),
-    })
+        subdir: a.subdir.clone(),
+    }
 }
 
 /// `fune harness set|rm`
 pub fn harness(c: &HarnessCmd) -> Built<'_> {
     Ok(match c {
-        HarnessCmd::Set(a) => Some((
-            Op::SetHarness {
-                harness: harness_of(a)?,
-            },
-            &a.edit,
-        )),
+        HarnessCmd::Set(a) => Some((edit::harness_set_op(&harness_text(a))?, &a.edit)),
         HarnessCmd::Rm { id, edit } => Some((Op::RemoveHarness { id: id.clone() }, edit)),
         HarnessCmd::Rename { id, to, edit } => Some((
             Op::RenameHarness {
@@ -140,24 +117,17 @@ pub fn harness(c: &HarnessCmd) -> Built<'_> {
     })
 }
 
-fn harness_of(a: &HarnessArgs) -> anyhow::Result<Harness> {
-    Ok(Harness {
-        id: a.id.as_str().into(),
+fn harness_text(a: &HarnessArgs) -> HarnessSetText {
+    HarnessSetText {
+        id: a.id.clone(),
         label: a.label.clone(),
-        from: a.from.parse()?,
-        to: a.to.parse()?,
-        nets: list(&a.nets)
-            .into_iter()
-            .map(|n| n.as_str().into())
-            .collect(),
-        wire: a.wire.as_deref().map(Into::into),
+        from: a.from.clone(),
+        to: a.to.clone(),
+        nets: a.nets.clone(),
+        wire: a.wire.clone(),
         cores: a.cores,
-        length: a
-            .length
-            .as_deref()
-            .map(edit::quantity_from_text)
-            .transpose()?,
-    })
+        length: a.length.clone(),
+    }
 }
 
 /// `fune maneuver add|set|rm`（打った値を読むのは service の `edit::maneuver_op`）
@@ -243,15 +213,18 @@ pub fn catalog<'a>(ws: &fune_service::Workspace, c: &'a CatalogCmd) -> Built<'a>
             subdir,
             edit: opts,
         } => Some((
-            Op::CreateCatalogItem {
-                id: reference(id)?,
-                kind: kind.clone(),
-                label: label.clone(),
-                label_en: label_en.clone(),
-                maturity: maturity.as_deref().map(edit::maturity).transpose()?,
-                copy_from_part: from_part.clone(),
-                dir: subdir.clone(),
-            },
+            edit::catalog_add_op(
+                ws,
+                &CatalogAddText {
+                    id: id.clone(),
+                    kind: kind.clone(),
+                    label: label.clone(),
+                    label_en: label_en.clone(),
+                    maturity: maturity.clone(),
+                    from_part: from_part.clone(),
+                    subdir: subdir.clone(),
+                },
+            )?,
             opts,
         )),
         CatalogCmd::Set { .. } => Some(catalog_set(ws, c)?),
