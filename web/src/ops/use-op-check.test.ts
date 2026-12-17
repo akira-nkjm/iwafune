@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Op } from "@/api/types";
 import { contentKey } from "@/lib/use-debounced";
-import { opsSettled } from "./use-op-check";
+import { opCheckOk, opsSettled } from "./use-op-check";
 
 const op = (id: string): Op[] => [{ op: "remove_part", id }];
 
@@ -24,5 +24,20 @@ describe("待つ値の変わったかどうかは中身で見る", () => {
     expect(contentKey(op("A"))).not.toBe(contentKey(op("B")));
     expect(contentKey(null)).toBe(contentKey(null));
     expect(contentKey("abc")).toBe("abc");
+  });
+});
+
+describe("確定してよいかは、前の ops の結果（プレースホルダー）では決めない", () => {
+  const ready = { ops: op("A"), settled: true, fetching: false, placeholder: false, hasData: true };
+  it("検査が済んだ結果なら確定できる", () => {
+    expect(opCheckOk(ready)).toBe(true);
+  });
+  it("オフラインで問い合わせが待ちのまま前の結果を出している間は確定できない", () => {
+    expect(opCheckOk({ ...ready, placeholder: true })).toBe(false);
+  });
+  it("ops が空・検査中・結果なしでも確定できない", () => {
+    expect(opCheckOk({ ...ready, ops: [] })).toBe(false);
+    expect(opCheckOk({ ...ready, fetching: true })).toBe(false);
+    expect(opCheckOk({ ...ready, hasData: false })).toBe(false);
   });
 });

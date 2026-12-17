@@ -94,9 +94,13 @@ export function kindLabel(defs: Pick<DefsView, "kinds">, id: string): string {
 }
 
 /** 解析の系の表示名（`labels.section`。言語に合わせる。届くまでと表に無いときは系の綴り） */
-export function systemTitle(system: System, defs?: Pick<DefsView, "labels">): string {
+export function systemTitle(
+  system: System,
+  defs?: Pick<DefsView, "labels">,
+  lang: Lang = getLang(),
+): string {
   const label = defs?.labels.section[system];
-  return label ? localized(label.label, label.label_en) : system;
+  return label ? localized(label.label, label.label_en, lang) : system;
 }
 
 /** 系と組立品・入れ子のフォルダの選択肢。未作成の系も API の一覧から選べる。 */
@@ -164,7 +168,7 @@ export function idWithName(node: Named, lang: Lang = getLang()): string {
 export function nodeLabel(design: DesignView, id: string | null, lang: Lang = getLang()): string {
   if (!id) return "—";
   const system = design.defs.systems.find((s) => s === id);
-  if (system) return systemTitle(system, design.defs);
+  if (system) return systemTitle(system, design.defs, lang);
   const node = design.tree.find((n) => n.id === id);
   return node ? nodeName(node, lang) : id;
 }
