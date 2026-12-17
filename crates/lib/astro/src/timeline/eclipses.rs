@@ -197,14 +197,23 @@ impl EclipseTimes {
                 .push(a + (b - a) * f64::from(i) / f64::from(PENUMBRA_SUBDIVISIONS));
         }
         let margin = |t| light(t) - SUNLIT_THRESHOLD;
-        let min = if grazing {
+        // 区間の内側で日照率が閾値を越える・下回る向きに折り返す点（両端の符号が同じとき、その間にも切り替わりがある）
+        let turn = if grazing {
+            // 両端が日照（外側の接触に接する半影）: 日照率の極小で分ける
             let (t, _) = golden_section_min(&light, a, b, SHADOW_EDGE_TOL_S, 100);
-            self.samples.push(t);
-            t
+            Some(t)
+        } else if margin(a) < 0.0 && margin(b) < 0.0 {
+            // 両端が暗い（本影に挟まれた半影）: 日照率の極大が閾値を超えるなら、その点で分ける
+            let (t, _) = golden_section_min(|t| -light(t), a, b, SHADOW_EDGE_TOL_S, 100);
+            (margin(t) > 0.0).then_some(t)
         } else {
-            a
+            None
         };
-        for (lo, hi) in [(a, min), (min, b)] {
+        if let Some(t) = turn {
+            self.samples.push(t);
+        }
+        let split = turn.unwrap_or(a);
+        for (lo, hi) in [(a, split), (split, b)] {
             if lo < hi
                 && let Some(t) = bisect(margin, lo, hi, SHADOW_EDGE_TOL_S, 100)
             {
@@ -236,4 +245,33 @@ fn grid(orbit: &Trajectory, span: f64, step: f64) -> Result<Vec<f64>, AstroError
 pub(super) fn sort_unique(times: &mut Vec<f64>) {
     times.sort_unstable_by(f64::total_cmp);
     times.dedup();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 両端が暗く（日照率 0）、内側で日照率が閾値 0.5 を越える山（本影に挟まれた半影）: 山の前後の閾値の切り替わりに標本を置く。
+    /// 日照率 `0.9 sin²(π u)`（`u` は区間の割合）は、`sin²(π u) = 0.5/0.9` の 2 点で 0.5 を横切る。
+    #[test]
+    fn a_penumbra_between_two_umbras_is_split_at_the_light_maximum() {
+        let (a, b) = (1000.0, 1200.0);
+        let light = |t: f64| 0.9 * (core::f64::consts::PI * (t - a) / (b - a)).sin().powi(2);
+        let mut times = EclipseTimes::default();
+        times.penumbra(a, b, light, &(0.0..2000.0), false);
+        // 閾値を横切る 2 点（手計算: u = asin(√(0.5/0.9)) / π と 1 − u）
+        let u = (0.5_f64 / 0.9).sqrt().asin() / core::f64::consts::PI;
+        for cross in [a + (b - a) * u, a + (b - a) * (1.0 - u)] {
+            assert!(
+                times.samples.iter().any(|t| (t - cross).abs() < 1.0),
+                "no sample near the crossing {cross}: {:?}",
+                times.samples
+            );
+        }
+        // 山が閾値に届かない（最大 0.4）なら、切り替わりは無く、標本は等分の点だけ
+        let low = |t: f64| 0.4 * (core::f64::consts::PI * (t - a) / (b - a)).sin().powi(2);
+        let mut none = EclipseTimes::default();
+        none.penumbra(a, b, low, &(0.0..2000.0), false);
+        assert_eq!(none.samples.len(), (PENUMBRA_SUBDIVISIONS - 1) as usize);
+    }
 }

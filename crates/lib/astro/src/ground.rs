@@ -6,6 +6,7 @@ use crate::ephem::CentralBody;
 use crate::math::{Vec3, bisect, golden_section_max};
 use crate::orbit::Trajectory;
 use crate::time::Epoch;
+use crate::timeline::geometry::{breakpoints_from, times_with_breaks};
 use crate::timeline::sample_times;
 use sat_units::typed::{Angle, Length, Qty, Time};
 use serde::{Deserialize, Serialize};
@@ -137,6 +138,7 @@ impl Topocentric {
 
 /// 粗い刻みの軌道のサンプル。刻みの間は位置と速度の 3 次 Hermite 補間で埋める
 /// （LEO・刻み 60 s で誤差 1 mm 未満）。数値伝播でも積分は 1 回で済む。
+/// 弧の連鎖の境は速度が跳ぶので、境の直前と境を標本に足して、補間が境をまたがないようにする（[`OrbitTrack`] と同じ扱い）。
 struct Track<'a> {
     station: &'a GroundStation,
     topo: Topocentric,
@@ -149,6 +151,8 @@ struct Track<'a> {
     occulter: Option<CentralBody>,
 }
 
+/// 弧の連鎖の境の直前に置く標本の、境からの手前の時間 [s]（前の弧の最後の状態を取る。位置は境で連続）。
+const BREAK_SPLIT_S: f64 = 1e-5;
 /// 二分法・黄金分割の打ち切り幅 [s]。
 const TIME_TOL_S: f64 = 1e-3;
 /// 二分法・黄金分割の最大反復回数。
@@ -170,7 +174,12 @@ impl<'a> Track<'a> {
                 station.id
             )));
         }
-        let times = sample_times(span_s, step_s)?;
+        // 弧の連鎖の境（速度が跳ぶ）は、前後の弧それぞれの標本（境の直前と境）にして、補間が境をまたがないようにする
+        let breaks: Vec<f64> = breakpoints_from(orbit, start)
+            .into_iter()
+            .flat_map(|b| [b - BREAK_SPLIT_S, b])
+            .collect();
+        let times = times_with_breaks(&sample_times(span_s, step_s)?, &breaks);
         let offset = start.seconds_since(orbit.epoch());
         let abs: Vec<f64> = times.iter().map(|t| t + offset).collect();
         // 地上局は地球にあるので、地球以外が中心の軌道は地心の位置・速度に直す。

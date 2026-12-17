@@ -133,7 +133,7 @@ fn j2_raise_stops_on_the_mean_semi_major_axis() {
     let x0 = start(97.6);
     let out = fly(GravityModel::J2, x0, &arc(false), target);
     // 元期の接触の長半径 A0（昇交点）の平均は ~9 km 低いので、平均どうしで比べる
-    let a0 = mean_semi_major_axis_m(CentralBody::Earth, &x0, true).unwrap();
+    let a0 = mean_semi_major_axis_m(CentralBody::Earth, Epoch { j2000_s: 0.0 }, &x0, true).unwrap();
     assert!((A0 - a0 - 9.4e3).abs() < 0.5e3, "{}", A0 - a0);
     let analytic = edelbaum(MU_EARTH, a0, A1, 0.0).unwrap();
     assert!(
@@ -344,4 +344,28 @@ fn fired_time_never_exceeds_the_duty_share() {
         out.firing_time_s,
         0.3 * out.duration_s
     );
+}
+
+/// 1 刻み（60 s）で脱出速度を超えるほどの推力（質量 10 kg に 1000 N、加速度 100 m/s²）でも、目標を越えた刻みの途中で止まり、
+/// 非楕円の終端で「Not an elliptical orbit」のエラーにならない。
+#[test]
+fn a_step_that_escapes_still_stops_at_the_target() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let strong = ThrustArc {
+        thrust_n: 1000.0,
+        exhaust_velocity_m_s: 1.0e5,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &strong, target);
+    assert!(out.reached);
+    let end = out.samples.last().unwrap();
+    assert!(
+        (end.mean_semi_major_axis_m - A1).abs() < 1.0e3,
+        "{} m",
+        end.mean_semi_major_axis_m - A1
+    );
+    assert!(out.duration_s < 60.0, "{}", out.duration_s);
 }

@@ -85,9 +85,11 @@ impl<'a> Walker<'a> {
     fn state_now(&self) -> Result<OrbitState, AnalysisError> {
         let (spec, dt) = self.current()?;
         Ok(match spec.propagator {
-            Propagator::J2 => {
-                osculating_state_from_mean(spec.central, &spec.mean_elements_at(dt)?)?
-            }
+            Propagator::J2 => osculating_state_from_mean(
+                spec.central,
+                spec.epoch.plus_seconds(dt),
+                &spec.mean_elements_at(dt)?,
+            )?,
             Propagator::Kepler => elements_to_state(&spec.mean_elements_at(dt)?, spec.central.gm()),
             Propagator::Numerical { .. } | Propagator::NumericalMean { .. } => spec.state_at(dt)?,
         })
@@ -148,7 +150,12 @@ impl<'a> Walker<'a> {
         let central = self.central();
         let mut el = osculating_elements(s, central.gm())?;
         if self.with_j2() {
-            el.a_m = mean_semi_major_axis_m(central, s, true)?;
+            el.a_m = mean_semi_major_axis_m(
+                central,
+                self.input.initial_orbit.epoch.plus_seconds(t_s),
+                s,
+                true,
+            )?;
         }
         Ok(self.spec_of(central, &el, t_s))
     }

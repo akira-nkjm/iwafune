@@ -20,6 +20,7 @@ use crate::force::thrust::{
 };
 use crate::force::{ForceConfig, GravityModel, acceleration_eci_about, validate_about};
 use crate::math::Vec3;
+use crate::math::bisect;
 use crate::rocket::mass_flow_kg_s;
 use crate::shadow::{ShadowModel, central_shadow_factor};
 use crate::time::Epoch;
@@ -159,7 +160,9 @@ impl Powered<'_> {
     fn value(&self, goal: Goal, y: &Y) -> Result<f64, AstroError> {
         let st = unpack(y);
         match goal {
-            Goal::SemiMajorAxis(_) => mean_semi_major_axis_m(self.central, &st, self.with_j2),
+            Goal::SemiMajorAxis(_) => {
+                mean_semi_major_axis_m(self.central, self.epoch, &st, self.with_j2)
+            }
             Goal::Inclination(_) => Ok(osculating_elements(&st, self.central.gm())?.i_rad),
         }
     }
@@ -179,7 +182,12 @@ impl Powered<'_> {
         Ok(PoweredSample {
             t_s: t,
             state,
-            mean_semi_major_axis_m: mean_semi_major_axis_m(self.central, &state, self.with_j2)?,
+            mean_semi_major_axis_m: mean_semi_major_axis_m(
+                self.central,
+                self.epoch,
+                &state,
+                self.with_j2,
+            )?,
             eccentricity: el.e,
             inclination_rad: el.i_rad,
             mass_kg: y[6],
@@ -221,7 +229,7 @@ pub fn propagate_powered(
     check(arc, mass0)?;
     let mu = central.gm();
     let with_j2 = forces.gravity != GravityModel::PointMass;
-    let a0 = mean_semi_major_axis_m(central, &x0, with_j2)?;
+    let a0 = mean_semi_major_axis_m(central, epoch, &x0, with_j2)?;
     let i0 = osculating_elements(&x0, mu)?.i_rad;
     let (v0, v1) = ((mu / a0).sqrt(), (mu / target.semi_major_axis_m).sqrt());
     let di = target.inclination_rad - i0;
@@ -299,6 +307,27 @@ impl Progress {
     }
 }
 
+/// 刻みの終わりで非楕円（長半径が定義できない）になったときの、目標の値の代わり（どの有限の目標より大きい）。
+const ESCAPED: f64 = f64::MAX;
+
+/// 刻みの終わりが非楕円になった刻みで、目標の値に着く刻みの割合（0〜1）を二分法で求める。
+/// 線形の按分は終わりの値が無いので使えない。途中で非楕円になる点は目標より大きいとみなす。
+fn escape_fraction(
+    p: &Powered<'_>,
+    goal: Goal,
+    ctl: Control,
+    s: &Progress,
+    h: f64,
+    goal_value: f64,
+) -> f64 {
+    let gap = |w: f64| {
+        p.step(ctl, s.t, &s.y, w * h)
+            .and_then(|y| p.value(goal, &y))
+            .map_or(ESCAPED, |v| v - goal_value)
+    };
+    bisect(gap, 0.0, 1.0, 1e-9, 200).unwrap_or(1.0)
+}
+
 /// 制御の刻みごとに進め、目標を越えた刻みで按分して終える。
 fn run(
     p: &Powered<'_>,
@@ -336,10 +365,18 @@ fn run(
         }
         let ctl = s.control(p, di_sign);
         let next = p.step(ctl, s.t, &s.y, h)?;
-        let next_value = p.value(goal, &next)?;
-        if let Some(w) =
+        // 長半径を上げる途中で 1 刻みのうちに脱出速度を超える（非楕円）と、目標は刻みの途中で越えている。
+        let next_value = match p.value(goal, &next) {
+            Ok(v) => v,
+            Err(_) if rising && matches!(goal, Goal::SemiMajorAxis(_)) => ESCAPED,
+            Err(e) => return Err(e),
+        };
+        let arrival = if next_value == ESCAPED {
+            Some(escape_fraction(p, goal, ctl, &s, h, goal_value))
+        } else {
             goal.arrival_fraction(unpack(&s.y), unpack(&next), value, next_value, rising)
-        {
+        };
+        if let Some(w) = arrival {
             let y = if w == 1.0 {
                 next
             } else {

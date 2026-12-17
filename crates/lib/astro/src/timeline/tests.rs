@@ -359,3 +359,23 @@ fn eclipse_intervals_agree_with_the_timeline_samples() {
     let o = &shadows[0].outer[0];
     assert!(o.start <= shadows[0].umbra[0].start && shadows[0].umbra[0].end <= o.end);
 }
+
+/// 蝕の接触を足さないとき（日陰の無い β）の `samples` は、構築済みの表（`at`）から求めても、軌道を伝播し直した基本格子の状態と同じ。
+/// 数値伝播（J2）で、基本格子の点は表の格子の点に重なるので、補間を通さず一致する（許容 1 mm）。
+#[test]
+fn samples_without_eclipse_contacts_equal_a_fresh_propagation_of_the_base_grid() {
+    use crate::force::{ForceConfig, GravityModel};
+    let mut sp = spec(ShadowModel::Conical);
+    sp.sampling.beta = Some(Qty::from_raw(1.18)); // 日陰の無い β（最大 68.1° の内側で、日陰が出る 67° より上）
+    sp.sampling.orbit.elements_mut().expect("el").propagator = Propagator::Numerical {
+        forces: ForceConfig::gravity_only(GravityModel::J2),
+    };
+    let ev = TimelineEvaluator::new(&sp).expect("evaluator");
+    let got = ev.samples().expect("samples");
+    let base = sp.sampling.states().expect("states");
+    assert_eq!(got.len(), base.len());
+    for (g, p) in got.iter().zip(&base) {
+        assert!((g.state().r_eci - p.state.r_eci).norm() < 1e-3);
+        assert_eq!(g.t_s, p.t_s);
+    }
+}

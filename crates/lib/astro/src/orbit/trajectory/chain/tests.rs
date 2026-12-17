@@ -343,3 +343,63 @@ fn arc_starts_must_be_strictly_ascending_even_for_very_short_arcs() {
     let r = ArcChain::new(vec![first, second]);
     assert!(r.is_err(), "{:?}", r.map(|c| c.span_s()));
 }
+
+/// 3 本の弧の連鎖（境は 6000 s と 13000 s）。
+fn three_arcs() -> Trajectory {
+    let o = orbit(Propagator::Kepler);
+    let arc = |from: f64, to: f64| {
+        Trajectory::Elements(o.rebased_at(epoch().plus_seconds(from)).expect("rebase"))
+            .with_span(to - from)
+    };
+    Trajectory::chain(vec![
+        arc(0.0, 6000.0),
+        arc(6000.0, 13_000.0),
+        arc(13_000.0, TOTAL_S),
+    ])
+    .expect("chain")
+}
+
+/// 表は要求した期間にかかる弧だけ作る（外の弧の表は作らない）。期間の中の状態は、全部の弧の表と同じ。
+#[test]
+fn a_track_skips_arcs_outside_the_requested_span() {
+    let chain = three_arcs();
+    let full = chain.track(TOTAL_S, 60.0).expect("track");
+    assert_eq!(full.arc_table_count(), 3);
+    for (span, count) in [(5000.0, 1), (6000.0, 2), (9000.0, 2), (15_000.0, 3)] {
+        let part = chain.track(span, 60.0).expect("track");
+        assert_eq!(part.arc_table_count(), count, "span {span}");
+        for t in [0.0, 1234.5, span * 0.99] {
+            assert_same(
+                &part.state_at(t),
+                &full.state_at(t),
+                1e-3,
+                1e-6,
+                "inside the span",
+            );
+        }
+    }
+}
+
+/// 前の弧の終わりと次の弧の始めが許容の食い違いの内側で離れているとき、その隙間の時刻から始める付け替えができる
+/// （後の弧を始めから使う）。隙間の外では従来どおり（前の弧の途中・後の弧の途中）。
+#[test]
+fn starting_inside_the_allowed_gap_between_arcs_uses_the_later_arc() {
+    let o = orbit(Propagator::Kepler);
+    let gap = 1.0e-4; // 低軌道の速さ 7.6 km/s で 0.76 m（境の位置の許容 1 m の内側）
+    let later = o
+        .rebased_at(epoch().plus_seconds(SPLIT_S + gap))
+        .expect("rebase");
+    let chain = Trajectory::chain(vec![
+        Trajectory::Elements(o.clone()).with_span(SPLIT_S),
+        Trajectory::Elements(later).with_span(TOTAL_S - SPLIT_S - gap),
+    ])
+    .expect("chain");
+    let start = epoch().plus_seconds(SPLIT_S + 0.5 * gap);
+    let rebased = chain.starting_at(start).expect("inside the gap");
+    assert_close_s(rebased.epoch().seconds_since(epoch()), SPLIT_S + gap);
+    // 続く時刻の状態は、元の連鎖の同じ時刻と同じ
+    let probe = SPLIT_S + 300.0;
+    let want = chain.state_at(probe).expect("state");
+    let got = rebased.state_at(probe - (SPLIT_S + gap)).expect("state");
+    assert_same(&got, &want, 1e-3, 1e-6, "after the gap");
+}

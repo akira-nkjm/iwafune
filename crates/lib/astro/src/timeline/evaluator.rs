@@ -13,7 +13,6 @@ pub struct TimelineEvaluator<'a> {
     track: OrbitTrack,
     times: Vec<f64>,
     edges: Vec<f64>,
-    refined: bool,
 }
 
 impl<'a> TimelineEvaluator<'a> {
@@ -27,7 +26,6 @@ impl<'a> TimelineEvaluator<'a> {
             .max(1.0);
         let track = orbit.track(spec.sampling.span.value(), step / split)?;
         let EclipseTimes { edges, samples } = EclipseTimes::search(spec, &orbit, &track, &times)?;
-        let base_len = times.len();
         times.extend(samples);
         sort_unique(&mut times);
         if times.len() > MAX_SAMPLES {
@@ -36,7 +34,6 @@ impl<'a> TimelineEvaluator<'a> {
             ));
         }
         Ok(Self {
-            refined: times.len() > base_len,
             spec,
             orbit,
             track,
@@ -57,7 +54,6 @@ impl<'a> TimelineEvaluator<'a> {
                 "Too many orbit boundaries to sample".into(),
             ));
         }
-        let base_len = self.times.len();
         self.times.extend(
             (1..=count as usize)
                 .map(|k| k as f64 * period_s)
@@ -69,7 +65,6 @@ impl<'a> TimelineEvaluator<'a> {
                 "Too many samples after adding orbit boundaries".into(),
             ));
         }
-        self.refined |= self.times.len() > base_len;
         Ok(self)
     }
 
@@ -85,17 +80,9 @@ impl<'a> TimelineEvaluator<'a> {
         )
     }
 
-    /// 基本格子と蝕の境界付近のサンプル。
+    /// 基本格子と蝕の境界付近のサンプル。構築済みの表から求める（基本格子の点は表の格子の点に重なるので、
+    /// 軌道を伝播し直した状態と同じ。接触を足さないときに、もう一度積分しない）。
     pub fn samples(&self) -> Result<Vec<TimelineSample>, AstroError> {
-        if !self.refined {
-            return Ok(self
-                .spec
-                .sampling
-                .states()?
-                .iter()
-                .map(|p| sample(self.spec, p))
-                .collect());
-        }
         Ok(self.times.iter().map(|&t| self.at(t)).collect())
     }
 
