@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DesignTarget } from "@/api/types";
+import { paths } from "./nav";
 import { targetLink } from "./target-link";
 
 const parts = new Set(["RW_X"]);
@@ -59,5 +60,11 @@ describe("targetLink", () => {
     );
     expect(targetLink(null, parts)).toBeNull();
     expect(targetLink({ kind: "analysis", id: "cdh.data_budget" }, parts)).toBeNull();
+  });
+
+  it("形態の診断は、その形態を開いた配置のページへ", () => {
+    expect(targetLink({ kind: "configuration", id: "STOWED", field: null }, parts)).toBe(
+      paths.layout("STOWED"),
+    );
   });
 });

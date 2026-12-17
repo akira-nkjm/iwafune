@@ -51,6 +51,8 @@ export const test = base.extend<{ gui: Gui }, { project: Project }>({
       await settled();
     };
     await use({ sidebar, main, open });
+    // 最後の `settled()` のあと、テストの終わりまでに起きたエラーも見逃さない
+    expect(failures).toEqual([]);
   },
 });
 

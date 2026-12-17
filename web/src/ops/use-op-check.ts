@@ -8,6 +8,24 @@ export function opsSettled(debounced: Op[] | null, ops: Op[] | null): boolean {
   return JSON.stringify(debounced) === JSON.stringify(ops);
 }
 
+/** 検査の状態から、確定してよいか。前の ops の結果を出している間（`placeholder`。オフラインで問い合わせが待ちのとき）は不可 */
+export function opCheckOk(state: {
+  ops: Op[] | null;
+  settled: boolean;
+  fetching: boolean;
+  placeholder: boolean;
+  hasData: boolean;
+}): boolean {
+  return (
+    !!state.ops &&
+    state.ops.length > 0 &&
+    state.settled &&
+    !state.fetching &&
+    !state.placeholder &&
+    state.hasData
+  );
+}
+
 /**
  * Op を確定する前の検査。規則（ID の書き方・重複・時間割合の合計など）は持たず、POST /ops の dry_run に任せる。
  * 同じ ops の dry_run は 1 回だけ問い合わせる（OpPreview と同じクエリを共有する）。
@@ -47,6 +65,12 @@ export function useOpCheck(ops: Op[] | null) {
     /** 設計を読み直して、dry_run を問い合わせ直す（`revision` が `stale` のときの「読み直す」ボタン） */
     reload: () => void recheck(),
     pending: !!ops && ops.length > 0 && (!settled || dry.isFetching),
-    ok: !!ops && ops.length > 0 && settled && !dry.isFetching && !!dry.data,
+    ok: opCheckOk({
+      ops,
+      settled,
+      fetching: dry.isFetching,
+      placeholder: dry.isPlaceholderData,
+      hasData: !!dry.data,
+    }),
   };
 }

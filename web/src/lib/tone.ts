@@ -12,6 +12,7 @@
  * - 色の混ぜ方（サブシステム色の淡い地 `toneTint`・熱画像の配色 `heatHex`・覆い `inkVeil`）。`color-mix(` と色の名前
  *   （`white` など）はここの外に書かない（xtask の web_colors が検査する）。
  */
+import type { FindingState } from "@/api/types";
 import { mixOklab } from "./color";
 
 export const tones = [
@@ -385,7 +386,7 @@ export function heatHex(ratio: number): string {
  * 関わる所見がすべて承知済みの部品（`acknowledged`）は良の色（pos）、所見に関わらない部品（`null`）は灰色（熱画像で節点に入っていない部品と同じ灰色）。
  * 状態は API の `PartFinding.state`
  */
-export function findingHex(scheme: Scheme, state: "open" | "acknowledged" | null): string {
+export function findingHex(scheme: Scheme, state: FindingState | null): string {
   if (state === null) return toneHexFor(scheme).gray;
   const p = paletteFor(scheme);
   return state === "open" ? p.warn : p.pos;
