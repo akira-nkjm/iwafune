@@ -59,4 +59,36 @@ describe("要求の欄 → fune requirement add|set の引数", () => {
       '{"source":"v"}',
     ]);
   });
+
+  it("値の欄を空にしたら、その出典も送らない（値のない出典は service が誤りとして拒否する）", () => {
+    const base = {
+      ...emptyRequirementText(),
+      id: "R_T",
+      statement: "T",
+      quantity: "Temperature",
+      value: "12 degC",
+      value_from: '{"source":"v"}',
+      tolerance: "1 K",
+      tolerance_from: '{"source":"t"}',
+      min: "0 degC",
+      min_from: '{"source":"a"}',
+      max: "40 degC",
+      max_from: '{"source":"b"}',
+    };
+    const sent = (patch: object, kind: string) => {
+      const c = requirementCommand({ ...base, ...patch, kind }, false);
+      if (c?.command !== "requirement_set") throw new Error("not a set");
+      return c;
+    };
+    // 許容幅を空にしても、値と値の出典は残る
+    const equal = sent({ tolerance: "  " }, "equal");
+    expect(equal.tolerance_from).toBeUndefined();
+    expect(equal.value_from).toBe('{"source":"v"}');
+    // 許容幅が残っていれば出典も残る
+    expect(sent({}, "equal").tolerance_from).toBe('{"source":"t"}');
+    // 値・下限・上限も同じ
+    expect(sent({ value: "" }, "at_most").value_from).toBeUndefined();
+    const range = sent({ min: "", max: "" }, "range");
+    expect([range.min_from, range.max_from]).toEqual([undefined, undefined]);
+  });
 });
