@@ -1654,7 +1654,7 @@ parts/
   バジェットでは、「組立品自身 + 子の部品の和」が組立品の質量です。
 - 部品を別のグルーピングに移すと、ファイルが移り、git はそれをリネームとして表示します。
 - 1 つの系の部品をグルーピングする（たとえば `aocs` の下に 3 つのリアクションホイールを `RW` として）: `fune part mv RW_X aocs/RW` は、部品を `parts/aocs/RW/` に移し、なければ作ります。移動先は ID のパスで、外側が先です
-  （`aocs/RW`、または深いグループには `aocs/RW/pair`）。最初の ID は既に存在しなければならず、新しいグループは系またはほかのグループの下に置き、部品の下には置きません。`fune part add RW_W --kind reaction_wheel --group aocs/RW` はその中に部品を作り、素の ID（`--group RW`）は、今も既存のノードを意味します。
+  （`aocs/RW`、または深いグループには `aocs/RW/pair`）。最初の ID は既に存在しなければならず、新しいグループは系またはほかのグループの下に置き、部品の下には置かず、最後の ID を既存の部品にもできません（その部品が組立品に変わってしまうので拒否します。組立品への移動は、パスなしの `fune part mv GPS STT` です）。`fune part add RW_W --kind reaction_wheel --group aocs/RW` はその中に部品を作り、素の ID（`--group RW`）は、今も既存のノードを意味します。
   部品を戻すには `fune part mv RW_X aocs`（最後に出た部品が空のフォルダを削除します）、グループの名前を変えるには `fune part rename-group RW WHEELS` です。Op では同じことが `MovePart { id, to: "RW", under: ["aocs"] }` と `CreatePart { group: "RW", group_under: ["aocs"] }` です。
   グルーピングは部品の ID、系、解析やバジェットの数値を変えません。変わるのはファイルのパス（`PartRow.dir`、`parent`）と製品ツリーだけです。グループは自分の表示名を持ちません（フォルダの ID が表示されます）。グループと部品の ID は 1 つの名前空間にあるので、グループに部品と同じ名前は付けられません。別の場所にある同じ名前のディレクトリ（`parts/power/spares/` と `parts/payload/spares/`）は同じグループ ID になるので、読み込みは 2 つ目に `id.duplicate` を出します（その下の部品は、最初のグループの下に表示されます）。
   部品のページにも同じ操作があります。部品のヘッダの「Group…」（同じ親のチェックした部品）と、概観のグループの枠での名前の変更とグループ解除です。

@@ -325,7 +325,7 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part add <ID> --catalog <ITEM> [--group <G>] [--count N] [--label L] [--mode-state S]` | カタログの項目から部品を追加します。`--kind <KIND>` を使うと、種類だけの空の部品を作ります。すべてのモードに行が追加され、既定は `off` です |
 | `fune part rm <ID>` | 部品とモードの中のその行を削除します。ほかのファイルがまだ参照しているときは、エラーの一覧つきで拒否されます |
 | `fune part rename <OLD> <NEW>` | 部品の名前を変えます。参照はすべて書き換わります |
-| `fune part mv <ID> <TARGET>` | 部品を別のサブシステム、グループ、組立品へ移します。`aocs/RW` は、`aocs` の下のグループ `RW` へ移します。ない段はすべて作ります。最初の段もです（`a` がない設計で `--group a/b` と書くと、最上位にグループ `a` を、その下に `b` を作ります。`--group a` だけのときに `a` を作るのと同じです）。`part add --group` も同じ規則です |
+| `fune part mv <ID> <TARGET>` | 部品を別のサブシステム、グループ、組立品へ移します。`aocs/RW` は、`aocs` の下のグループ `RW` へ移します。ない段はすべて作ります。最初の段もです（`a` がない設計で `--group a/b` と書くと、最上位にグループ `a` を、その下に `b` を作ります。`--group a` だけのときに `a` を作るのと同じです）。`part add --group` も同じ規則です。グループのパスの末尾が既存の部品だと断ります。`STT` が部品なら `aocs/STT` は、その部品が組立品に変わってしまうので拒否します（部品を組立品へ移すには、パスなしで組立品を指定します: `fune part mv GPS STT`）|
 | `fune part rename-group` | フォルダの名前を変えます |
 | `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | 搭載先と、相対位置・姿勢を設定します。`--body-pos` と `--body-rot` は機体の座標を使います。`--on` と一緒に書く（`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`）と、先に取り付け直し、新しい搭載先で位置を読みます。`--on` のあとに `--body-pos` を 2 つのコマンドで打ったのと同じファイルになります（`--on` だけのときと同じく、前の位置と姿勢は消えます）。`--configuration <ID>` は形態の姿勢を書きます。`--point` は `--on` と一緒に書きます（取付点は取付先のものです）。単独で書くと拒みます（取付を変えない `--configuration` のときは書けます） |
 | `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | 既存の `[mount.load]` を置き換えます。`--rm` で削除します。`fune part show` で確認できます。打ち上げ接点の許容値は `fune catalog set` で書きます |
