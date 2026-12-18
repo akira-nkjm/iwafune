@@ -20,3 +20,19 @@ export function restoreIfUnmoved(
   target.position.copy(from.p);
   target.quaternion.copy(from.q);
 }
+
+/**
+ * `restoreIfUnmoved` に、世代の確かめを足したもの。`epoch` は形態を替えたとき・保存済みの姿勢が更新されたときに進める。
+ * 要求したときの世代（`requested`）から進んでいたら、その保存の失敗はもう今の表示と関係がない（別の形態の箱は、
+ * 姿勢がたまたま同じでも戻してはいけない）ので戻さない。
+ */
+export function restoreIfCurrent(
+  epoch: { current: number },
+  requested: number,
+  target: { position: Vector3; quaternion: Quaternion },
+  failed: Pose,
+  from: Pose,
+): void {
+  if (epoch.current !== requested) return;
+  restoreIfUnmoved(target, failed, from);
+}

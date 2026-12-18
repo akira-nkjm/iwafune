@@ -8,7 +8,7 @@ import { SceneShell } from "@/kit/scene3d/SceneShell";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Scheme, toneHexFor, uiHexFor } from "@/lib/tone";
-import { restoreIfUnmoved } from "./placement-revert";
+import { restoreIfCurrent } from "./placement-revert";
 import {
   type Axis3D,
   axisColor,
@@ -34,6 +34,8 @@ export interface SceneEdit {
   mode: TransformMode;
   /** 並進のスナップ [m] */
   snap: number;
+  /** 編集の対象の形態（無ければ空）。替わったら、前の形態で出した保存の失敗では箱を戻さない */
+  scope: string;
   /** 動かし終えた箱の機体座標の位置 [m] と姿勢 [w, x, y, z] */
   onPlace: (id: string, position: V3, orientation: Q4, onFailed: () => void) => void;
 }
@@ -95,6 +97,16 @@ export function Scene3D({
     Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > CLICK_SLOP_PX;
   // TransformControls を掴んだときの位置・姿勢（離したときに動いたかを比べる）
   const grabbed = useRef<{ p: Vector3; q: Quaternion } | null>(null);
+  // 失敗の復元の世代: 形態を替えたとき・選んだ箱の保存済みの姿勢が更新されたときに進める
+  const epoch = useRef(0);
+  const savedPose = JSON.stringify(
+    boxes.filter((b) => b.id === selected).map((b) => [b.position, b.orientation]),
+  );
+  const scope = edit?.scope;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 値が替わったことだけが目的（世代を進める）
+  useEffect(() => {
+    epoch.current += 1;
+  }, [scope, savedPose, selected]);
   const ids = new Set(boxes.map((b) => b.id));
   // 選んだ部品があれば、ほかの部品を淡く描く
   const dimmed = (id: string) => selected !== null && ids.has(selected) && id !== selected;
@@ -176,7 +188,9 @@ export function Scene3D({
                 if (from?.p.equals(p) && from.q.equals(q)) return;
                 // 弾かれたら（検証エラーなど）mesh を掴む前へ戻す。props の再適用では戻らない
                 const failed = { p: p.clone(), q: q.clone() };
-                const restore = () => from && restoreIfUnmoved(target, failed, from);
+                const requested = epoch.current;
+                const restore = () =>
+                  from && restoreIfCurrent(epoch, requested, target, failed, from);
                 edit.onPlace(selected, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z], restore);
               }}
             />

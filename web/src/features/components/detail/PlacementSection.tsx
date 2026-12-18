@@ -102,10 +102,13 @@ export function PlacementSection({
   design,
   part,
   configuration,
+  readOnly = false,
 }: {
   design: DesignView;
   part: PartRow;
   configuration?: string | null;
+  /** true の間は編集できない（形態を切り替えた直後で、部品が前の形態のものの間。別の形態の姿勢を上書きしないため） */
+  readOnly?: boolean;
 }) {
   const apply = useApplyOps();
   const t = useT().components.placement;
@@ -128,7 +131,7 @@ export function PlacementSection({
           <Button
             size="sm"
             variant="outline"
-            disabled={apply.isPending}
+            disabled={readOnly || apply.isPending}
             onClick={() =>
               apply.mutate({
                 ops: [{ op: "unset_configuration_pose", configuration, part: part.id }],
@@ -146,7 +149,7 @@ export function PlacementSection({
         form={form}
         onChange={edit}
         t={t}
-        disabled={Boolean(configuration)}
+        disabled={readOnly || Boolean(configuration)}
       />
       <Readout label={t.pointPose} pose={pointPose(design, part, form)} empty={t.origin} />
       <Field
@@ -159,6 +162,7 @@ export function PlacementSection({
           mono
           size="sm"
           value={form.position}
+          disabled={readOnly}
           placeholder={t.positionPlaceholder}
           onChange={(e) => edit({ position: e.target.value })}
         />
@@ -173,6 +177,7 @@ export function PlacementSection({
                 mono
                 size="sm"
                 value={form.angles[i]}
+                disabled={readOnly}
                 onChange={(e) => {
                   const angles: [string, string, string] = [...form.angles];
                   angles[i] = e.target.value;
@@ -187,7 +192,12 @@ export function PlacementSection({
       <Readout label={t.bodyFrame} pose={part.body?.quantities ?? null} empty="—" />
       <div className="flex flex-wrap items-center justify-end gap-3 px-3 py-1.5">
         {made.error && <span className="min-w-0 text-[11px] text-neg-ink">{made.error}</span>}
-        <Button size="sm" variant="outline" disabled={!made.ops || apply.isPending} onClick={place}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={readOnly || !made.ops || apply.isPending}
+          onClick={place}
+        >
           {t.apply}
         </Button>
       </div>
