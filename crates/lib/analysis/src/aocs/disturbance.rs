@@ -18,7 +18,7 @@ use super::thrusters::Thruster;
 use crate::spec::{
     AnalysisError, ChannelKind, ensure_fraction, ensure_non_negative, ensure_positive,
 };
-use crate::structure::mass_properties::attitude::{AttitudeJointNotes, CenterOfMassRange};
+use crate::structure::mass_properties::attitude::{AttitudeJointNotes, CenterOfMassRange, largest};
 use sat_astro::atmosphere::{AtmosphereModel, drag_density_about_kg_m3};
 use sat_astro::body::EnvironmentModel;
 use sat_astro::ephem::CentralBody;
@@ -268,24 +268,10 @@ impl DisturbanceSpacecraft {
     /// 値を調べて、時系列の点ごとにトルクを求める評価器にする（箱の幾何と、向きごとの投影の使い回しを持つ）。
     pub fn model(&self) -> Result<DisturbanceModel<'_>, AnalysisError> {
         self.validate()?;
-        // 推力誤差は日照中と蝕の中で一定のトルク（点ごとに日照率で重ねる）。関節があれば重心の包絡の頂点のうち最大のもの
+        // 推力誤差は日照中と蝕の中で一定のトルク（点ごとに日照率で重ねる）。関節があれば重心の包絡の頂点（と書かれた姿勢）ごとに
+        // 日照中・蝕のトルクを組で持ち、点ごとに同じ重心で重ねてから最大のものを選ぶ（別々に最大を選ぶと、半影で相殺して過小になる）。
         let thrust = self.thrust.as_ref().map(|t| {
-            let (sunlit, eclipse) = match &self.joint_envelope {
-                Some(e) => (
-                    e.center_of_mass
-                        .worst_at_corners(|c| t.torque_at(c).unwrap_or(Vec3::ZERO)),
-                    t.eclipse_firing.is_some().then(|| {
-                        e.center_of_mass.worst_at_corners(|c| {
-                            t.eclipse_torque_at(c).ok().flatten().unwrap_or(Vec3::ZERO)
-                        })
-                    }),
-                ),
-                None => (
-                    t.torque().unwrap_or(Vec3::ZERO),
-                    t.eclipse_torque_at(t.center_of_mass).ok().flatten(),
-                ),
-            };
-            ThrustTorque { sunlit, eclipse }
+            ThrustTorque::new(t, self.joint_envelope.as_ref().map(|e| &e.center_of_mass))
         });
         Ok(DisturbanceModel {
             sc: self,
@@ -303,23 +289,44 @@ pub struct DisturbanceModel<'a> {
     thrust: Option<ThrustTorque>,
 }
 
-/// 推力誤差のトルク（日照中と、蝕の上書きがあるときの蝕の中）。
+/// 推力誤差のトルク。重心の候補ごとの（日照中のトルク, 蝕の中のトルク）の組。
+/// 蝕の上書きが無ければ蝕の中は `None` で、蝕の中も日照中と同じ。
 struct ThrustTorque {
-    sunlit: Vec3,
-    /// 蝕の中のトルク（蝕の上書きが無ければ `None` で、蝕の中も `sunlit`）
-    eclipse: Option<Vec3>,
+    candidates: Vec<(Vec3, Option<Vec3>)>,
 }
 
 impl ThrustTorque {
-    /// 日照率 `sunlit`（0〜1）の点のトルク。半影は日照率で重ねる。
-    fn at(&self, sunlit: f64) -> Vec3 {
-        match self.eclipse {
-            None => self.sunlit,
-            Some(eclipse) => {
-                let s = sunlit.clamp(0.0, 1.0);
-                self.sunlit * s + eclipse * (1.0 - s)
-            }
+    /// 推力誤差 `t` から作る。重心の範囲（関節がある設計）があれば、その候補（書かれた姿勢と箱の頂点）ごとの組、無ければ書かれた重心だけ。
+    fn new(t: &ThrustDisturbance, range: Option<&CenterOfMassRange>) -> Self {
+        let centers = range.map_or_else(|| vec![t.center_of_mass], CenterOfMassRange::candidates);
+        Self {
+            candidates: centers
+                .into_iter()
+                .map(|c| {
+                    (
+                        t.torque_at(c).unwrap_or(Vec3::ZERO),
+                        t.eclipse_torque_at(c).ok().flatten(),
+                    )
+                })
+                .collect(),
         }
+    }
+
+    /// 重心の候補が 1 つ（関節が無い）の場合。
+    #[cfg(test)]
+    fn single(sunlit: Vec3, eclipse: Option<Vec3>) -> Self {
+        Self {
+            candidates: vec![(sunlit, eclipse)],
+        }
+    }
+
+    /// 日照率 `sunlit`（0〜1）の点のトルク。半影は日照率で重ね、同じ重心の組で重ねたうちの最大を選ぶ。
+    fn at(&self, sunlit: f64) -> Vec3 {
+        let s = sunlit.clamp(0.0, 1.0);
+        largest(self.candidates.iter().map(|(day, eclipse)| match eclipse {
+            None => *day,
+            Some(eclipse) => *day * s + *eclipse * (1.0 - s),
+        }))
     }
 }
 
@@ -525,17 +532,45 @@ mod tests {
             (eclipse - Vec3::new(0.0, -5e-4, 0.0)).norm() < 1e-15,
             "{eclipse:?}"
         );
-        let tt = ThrustTorque {
-            sunlit: t.torque().unwrap(),
-            eclipse: Some(eclipse),
-        };
+        let tt = ThrustTorque::single(t.torque().unwrap(), Some(eclipse));
         assert_eq!(tt.at(1.0), Vec3::ZERO);
         assert!((tt.at(0.0) - eclipse).norm() < 1e-15);
         assert!((tt.at(0.4) - eclipse * 0.6).norm() < 1e-15);
-        let constant = ThrustTorque {
-            sunlit: eclipse,
-            eclipse: None,
-        };
+        let constant = ThrustTorque::single(eclipse, None);
         assert_eq!(constant.at(0.0), constant.at(1.0));
+    }
+
+    /// 重心の範囲 x ∈ [−1, 1] m、日照中のスラスタは x = −0.25 m、蝕のスラスタは x = +0.25 m（どちらも +Z に 1 N、噴射割合 1）。
+    /// 重心 (cx, 0, 0) のトルクは `r × F = (x − cx, 0, 0) × (0, 0, 1) = (0, −(x − cx), 0)` なので、
+    /// 日照中は τy = 0.25 + cx、蝕は τy = cx − 0.25。日照率 0.5 の同じ重心の平均は τy = cx（|cx| ≤ 1 の最大は 1）。
+    /// 別々に最大（日照中 1.25・蝕 −1.25）を選ぶと 0 に相殺して過小になる。全日照・全蝕の最大はそれぞれ 1.25。
+    #[test]
+    fn the_penumbra_torque_is_blended_at_the_same_center_of_mass() {
+        let thruster = |id: &str, x: f64| Thruster {
+            id: id.to_owned(),
+            thrust: Qty::from_raw(1.0),
+            isp: Qty::from_raw(220.0),
+            position: Vec3::new(x, 0.0, 0.0),
+            direction: Vec3::Z,
+        };
+        let fire = |id: &str, x: f64| FiringThruster {
+            thruster: thruster(id, x),
+            firing_fraction: Fraction::new(1.0),
+        };
+        let t = ThrustDisturbance {
+            center_of_mass: Vec3::ZERO,
+            firing: vec![fire("D", -0.25)],
+            eclipse_firing: Some(vec![fire("E", 0.25)]),
+        };
+        let range = CenterOfMassRange {
+            written: Vec3::ZERO,
+            min: Vec3::new(-1.0, 0.0, 0.0),
+            max: Vec3::new(1.0, 0.0, 0.0),
+        };
+        let tt = ThrustTorque::new(&t, Some(&range));
+        assert!((tt.at(1.0).norm() - 1.25).abs() < 1e-12);
+        assert!((tt.at(0.0).norm() - 1.25).abs() < 1e-12);
+        let half = tt.at(0.5);
+        assert!((half.norm() - 1.0).abs() < 1e-12, "{half:?}");
     }
 }

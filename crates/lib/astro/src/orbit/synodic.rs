@@ -32,7 +32,7 @@ use crate::math::Vec3;
 use crate::time::Epoch;
 use core::f64::consts::TAU;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex};
 
 /// ハロー軌道の表の区間の数（1 周期）。3 次のエルミート補間の誤差は `(2π/400)⁴/384` 程度。
 const HALO_TABLE_INTERVALS: usize = 400;
@@ -72,7 +72,44 @@ pub struct SynodicSpec {
     /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る。作ったときの設定の鍵を添えて持ち、設定を書き換えたら使わない）
     #[serde(skip)]
     #[cfg_attr(feature = "ts", ts(skip))]
-    table: OnceLock<(TableKey, Result<Arc<SampledOrbit>, String>)>,
+    table: TableCache,
+}
+
+/// 作った表と、その設定の鍵（直近の 1 つ）。設定を書き換えたあとに作った表も入れ替えて持つので、同じ設定なら毎回は作らない。
+#[derive(Debug, Default)]
+struct TableCache(Mutex<Option<(TableKey, Result<Arc<SampledOrbit>, String>)>>);
+
+impl Clone for TableCache {
+    fn clone(&self) -> Self {
+        Self(Mutex::new(self.slot().clone()))
+    }
+}
+
+impl TableCache {
+    /// 中身（ロックが毒されていても、中身は 1 回の代入なので使える）。
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<(TableKey, Result<Arc<SampledOrbit>, String>)>> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// 鍵 `key` の表（無ければ `build` で作って入れる。別の鍵のものは入れ替える）。
+    fn get_or_build(
+        &self,
+        key: TableKey,
+        build: impl FnOnce() -> Result<Arc<SampledOrbit>, String>,
+    ) -> Result<Arc<SampledOrbit>, String> {
+        let mut slot = self.slot();
+        if let Some((_, t)) = slot.as_ref().filter(|(k, _)| *k == key) {
+            return t.clone();
+        }
+        let built = build();
+        *slot = Some((key, built.clone()));
+        built
+    }
+
+    /// 作ってある表を入れる（別の spec が作った同じ設定の表を使い回す）。
+    fn store(&self, key: TableKey, table: Arc<SampledOrbit>) {
+        *self.slot() = Some((key, Ok(table)));
+    }
 }
 
 /// 表が作られた設定（主天体・副天体・ラグランジュ点・ハローの指定）。公開の項目を書き換えたとき、古い表を使い続けないための鍵。
@@ -131,7 +168,7 @@ impl SynodicSpec {
             halo,
             phase_rad: 0.0,
             phase_reference_epoch: None,
-            table: OnceLock::new(),
+            table: TableCache::default(),
         }
     }
 
@@ -204,15 +241,9 @@ impl SynodicSpec {
 
     /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る）。
     fn halo_table(&self) -> Result<Arc<SampledOrbit>, AstroError> {
-        let key = self.table_key();
-        let build = || self.build_halo().map(Arc::new).map_err(|e| e.to_string());
-        let (built_for, built) = self.table.get_or_init(|| (key, build()));
-        // 公開の項目を書き換えて、表を作ったときと設定が違うなら、キャッシュを使わず作り直す。
-        let built = if *built_for == key {
-            built.clone()
-        } else {
-            build()
-        };
+        let built = self
+            .table
+            .get_or_build(self.table_key(), || self.build_halo().map(Arc::new).map_err(|e| e.to_string()));
         built.map_err(|e| AstroError::InvalidInput(format!("Cannot build the halo orbit ({e})")))
     }
 
@@ -346,7 +377,7 @@ impl SynodicSpec {
             let reference = self.phase_reference_epoch.unwrap_or(self.epoch);
             out.phase_reference_epoch = (start != reference).then_some(reference);
             // 同じ表を使い回す（作り直さない）
-            let _ = out.table.set((out.table_key(), Ok(t)));
+            out.table.store(out.table_key(), t);
         }
         Ok(out)
     }

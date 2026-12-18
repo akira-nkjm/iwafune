@@ -214,3 +214,11 @@ fn huge_entries_do_not_overflow() {
     assert!(e.values.iter().all(|v| v.is_finite()), "{:?}", e.values);
     assert!((e.values[1] - 1.2e308).abs() < 1e295, "{:?}", e.values);
 }
+
+/// 対角行列の固有値は対角成分そのもの。最大値で割ると 1e-100 / 1e308 が 0 に潰れるので、割らない。
+#[test]
+fn a_diagonal_matrix_keeps_a_tiny_eigenvalue_next_to_a_huge_one() {
+    let a = [1e308, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1e-100];
+    let e = symmetric_eigen(&a, 3).unwrap();
+    assert_eq!(e.values, vec![1e-100, 1.0, 1e308]);
+}

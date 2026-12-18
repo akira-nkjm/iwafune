@@ -192,9 +192,9 @@ impl Skyline {
     fn factor_core(mut self, allow_negative: bool) -> Result<SkylineLdl, SkylineError> {
         let mut negative = 0;
         for j in 0..self.n {
-            let pivot = self.factor_column(j);
-            let (index, d) = (j, pivot.0);
-            if d.abs() <= ZERO_PIVOT_RELATIVE * pivot.1.abs() || !d.is_finite() {
+            let (d, negligible) = self.factor_column(j);
+            let index = j;
+            if negligible || !d.is_finite() {
                 return Err(SkylineError::ZeroPivot { index, pivot: d });
             }
             if d < 0.0 {
@@ -212,9 +212,10 @@ impl Skyline {
         })
     }
 
-    /// 列 j の非対角を U の列に直し、(ピボット d_j, ピボットの尺度) を返す（対角は書き換えない）。
+    /// 列 j の非対角を U の列に直し、(ピボット d_j, ピボットが相対的に零か) を返す（対角は書き換えない）。
     /// 尺度は `|a_jj| + Σ|u·g|`（引き算に入った項の大きさ）。打ち消しで残った丸め誤差の程度を零判定の基準にする。
-    fn factor_column(&mut self, j: usize) -> (f64, f64) {
+    /// 尺度の和だけがオーバーフローして有限のピボットを零と判定しないよう、項数で割った平均どうし（`|d|/項数 ≤ しきい値 × 尺度/項数`）で比べる。
+    fn factor_column(&mut self, j: usize) -> (f64, bool) {
         let first_j = self.first[j];
         let (left, right) = self.data.split_at_mut(self.ptr[j]);
         let col = &mut right[..self.ptr[j + 1] - self.ptr[j]];
@@ -227,16 +228,17 @@ impl Skyline {
             col[i - first_j] -= s;
         }
         let mut d = a_jj;
-        let mut scale = a_jj.abs();
+        let w = 1.0 / (j - first_j + 1) as f64;
+        let mut scale = a_jj.abs() * w;
         for k in first_j..j {
             let g = col[k - first_j];
             let d_k = left[self.ptr[k + 1] - 1];
             let u = g / d_k;
             d -= u * g;
-            scale += (u * g).abs();
+            scale += (u * g).abs() * w;
             col[k - first_j] = u;
         }
-        (d, scale)
+        (d, d.abs() * w <= ZERO_PIVOT_RELATIVE * scale)
     }
 }
 

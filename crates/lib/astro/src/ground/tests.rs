@@ -401,3 +401,30 @@ fn track_interpolation_does_not_cross_an_arc_break() {
         );
     }
 }
+
+/// 弧の連鎖の境は補間のために標本を足すが、`station_range` の集計（見えたサンプルの数・最小・最大）には指定した刻みの標本だけを使う。
+/// 最低仰角を −90° にして全標本が見えるようにし、見えたサンプルの数が `sample_times` の数に一致すること。
+#[test]
+fn station_range_counts_only_the_requested_samples_across_an_arc_break() {
+    use crate::transfer::{FlybyStop, cruise_trajectory};
+    let day = |s: &str| Epoch::parse(s).expect("epoch");
+    let orbit = cruise_trajectory(
+        CentralBody::Earth,
+        CentralBody::Mars,
+        day("2028-10-01T00:00:00Z"),
+        day("2030-02-23T00:00:00Z"),
+        &[FlybyStop {
+            body: CentralBody::Venus,
+            date: day("2028-12-30T00:00:00Z"),
+            min_altitude_m: None,
+        }],
+    )
+    .expect("chain");
+    let brk = orbit.breakpoints_s()[0];
+    let st = station(35.0, 139.0, -90.0);
+    let span = brk + 7200.0;
+    let got = station_range(&st, &orbit, orbit.epoch(), span, 3600.0)
+        .expect("range")
+        .expect("visible");
+    assert_eq!(got.visible_samples, sample_times(span, 3600.0).unwrap().len());
+}

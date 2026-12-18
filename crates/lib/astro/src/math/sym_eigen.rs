@@ -61,8 +61,10 @@ fn check(a: &[f64], n: usize) -> Result<(), SymEigenError> {
 pub fn symmetric_eigen(a: &[f64], n: usize) -> Result<SymEigen, SymEigenError> {
     check(a, n)?;
     // 最大絶対値で割って尺度を 1 にそろえる（平均の和・二乗和・回転係数がオーバーフローしないように）。固有値は最後に戻す。
+    // 対角行列は回転が要らず、割ると小さい固有値が 0 に潰れる（diag(1e308, 1, 1e-100)）ので割らない。
+    let diagonal = (0..n).all(|i| (0..n).all(|j| i == j || 0.5 * a[i * n + j] + 0.5 * a[j * n + i] == 0.0));
     let unit = a.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
-    let unit = if unit > 0.0 { unit } else { 1.0 };
+    let unit = if unit > 0.0 && !diagonal { unit } else { 1.0 };
     let mut m: Vec<f64> = a.iter().map(|x| x / unit).collect();
     for i in 0..n {
         for j in (i + 1)..n {

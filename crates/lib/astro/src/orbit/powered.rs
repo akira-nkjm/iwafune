@@ -360,7 +360,8 @@ fn run(
     while !reached && k < max_steps {
         // 最後の刻みは上限の時間で切る（刻みの整数倍でない上限を超えて積分しない）。
         let h = dt.min(p.arc.max_duration_s - s.t);
-        if h <= 1e-9 * dt {
+        // 残りが正で時刻を進められるなら積分する（制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす）。
+        if h <= 0.0 || s.t + h <= s.t {
             break;
         }
         let ctl = s.control(p, di_sign);

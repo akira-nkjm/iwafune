@@ -274,3 +274,14 @@ fn singular_indefinite_matrices_report_zero_pivot() {
         &bad[..bad.len().min(5)]
     );
 }
+
+/// 正定値 [[1e308, 1e308], [1e308, 1.5e308]]: 第 2 列は u = 1、d = 1.5e308 − 1e308 = 5e307（有限）。
+/// ピボットの尺度 1.5e308 + 1e308 は f64 を超えるが、尺度だけのオーバーフローで有限のピボットを零と判定してはならない。
+#[test]
+fn a_pivot_scale_that_only_overflows_in_the_sum_is_not_a_zero_pivot() {
+    let ldl = from_dense(&[1e308, 1e308, 1e308, 1.5e308], 2)
+        .into_ldl()
+        .expect("positive definite");
+    assert_eq!(ldl.pivot(0), Some(1e308));
+    assert!((ldl.pivot(1).unwrap() / 5e307 - 1.0).abs() < 1e-12);
+}

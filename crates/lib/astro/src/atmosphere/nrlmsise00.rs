@@ -106,8 +106,9 @@ impl Nrlmsise00Input {
         weather: SpaceWeather,
     ) -> Self {
         // 平均太陽時（UT の時刻 + 経度/15。均時差は入れない）を 0〜24 h に折り返す。
-        let local_solar_time_h =
-            (seconds_of_day_ut / 3600.0 + longitude_deg / 15.0).rem_euclid(24.0);
+        let wrapped = (seconds_of_day_ut / 3600.0 + longitude_deg / 15.0).rem_euclid(24.0);
+        // 極小の負の値は、24 を足した丸めで 24.0 になる。半開区間 [0, 24) に戻す。
+        let local_solar_time_h = if wrapped >= 24.0 { 0.0 } else { wrapped };
         Self {
             day_of_year,
             seconds_of_day_ut,

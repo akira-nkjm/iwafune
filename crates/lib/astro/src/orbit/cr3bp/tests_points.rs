@@ -184,3 +184,12 @@ fn collinear_points_exist_for_a_tiny_mass_ratio() {
         );
     }
 }
+
+/// μ = 1e-300 でも L3 は求まる（L3 は主天体の側。上端の余白を μ に合わせて縮めると、主天体までの距離 ≈ 7e-104 の
+/// 逆三乗が f64 を超えて、二分法が端点を拒否する）。L3 ≈ −(1 + 5μ/12) は、μ が極小なら −1。
+#[test]
+fn l3_exists_for_an_extremely_small_mass_ratio() {
+    let cr = Cr3bp::new(1e-300).expect("mu");
+    let l3 = cr.libration_point(LibrationPoint::L3).expect("L3");
+    assert!((l3[0] + 1.0).abs() < 1e-12, "{}", l3[0]);
+}

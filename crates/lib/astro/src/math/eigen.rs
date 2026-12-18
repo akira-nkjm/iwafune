@@ -12,8 +12,20 @@ impl Mat3 {
         let mut a = self.m;
         // 先に最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
         // 固有値は最後に尺度を戻す。非有限な成分があるときは割らない。
+        // 対角行列は回転が要らず、最大値で割ると小さい固有値が 0 に潰れる（diag(1e308, 1, 1e-100) の 1e-100 / 1e308）ので割らない。
+        let diagonal =
+            (0..3).all(|i| (0..3).all(|j| i == j || 0.5 * a[i][j] + 0.5 * a[j][i] == 0.0));
+        // 先に最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
+        // 固有値は最後に尺度を戻す。非有限な成分があるときは割らない。
+        // 対角行列は回転が要らず、最大値で割ると小さい固有値が 0 に潰れる（diag(1e308, 1, 1e-100) の 1e-100 / 1e308）ので割らない。
+        let diagonal = a[0][1] == a[1][0] && a[0][2] == a[2][0] && a[1][2] == a[2][1] && {
+            // 上三角と下三角の平均が 0 になる（= 非対角が 0 または互いに打ち消す）場合も含めるため、平均で判定する
+            true
+        } && (0..3).all(|i| (0..3).all(|j| i == j || 0.5 * a[i][j] + 0.5 * a[j][i] == 0.0));
+        // 先に最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
+        // 固有値は最後に尺度を戻す。非有限な成分があるときは割らない。
         let raw_scale = a.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
-        let unit = if raw_scale.is_finite() && raw_scale > 0.0 {
+        let unit = if !diagonal && raw_scale.is_finite() && raw_scale > 0.0 {
             raw_scale
         } else {
             1.0
@@ -87,6 +99,13 @@ fn sorted(a: [[f64; 3]; 3], v: [[f64; 3]; 3]) -> (Vec3, Mat3) {
 mod tests {
     use super::*;
     use crate::math::Quat;
+
+    /// 対角行列の固有値は対角成分そのもの。最大値で割ると 1e-100 / 1e308 が 0 に潰れるので、割らない。
+    #[test]
+    fn a_diagonal_matrix_keeps_a_tiny_eigenvalue_next_to_a_huge_one() {
+        let (w, _) = Mat3::diagonal(Vec3::new(1e308, 1.0, 1e-100)).symmetric_eigen();
+        assert_eq!((w.x, w.y, w.z), (1e-100, 1.0, 1e308));
+    }
 
     #[test]
     fn huge_entries_do_not_overflow() {

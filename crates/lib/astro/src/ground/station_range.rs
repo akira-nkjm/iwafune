@@ -36,7 +36,8 @@ pub fn station_range(
 ) -> Result<Option<StationRange>, AstroError> {
     let track = Track::new(station, orbit, start, span_s, step_s)?;
     let mut found: Option<StationRange> = None;
-    for &t in &track.times {
+    // 集計は指定した刻みの標本だけ（補間のために足した弧の連鎖の境の標本は数えない）
+    for &t in &track.grid {
         if track.level(t) < track.min_el {
             continue;
         }

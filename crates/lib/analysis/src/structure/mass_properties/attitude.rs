@@ -52,18 +52,30 @@ impl CenterOfMassRange {
         })
     }
 
+    /// 重心の候補（書かれた姿勢、続けて箱の 8 つの頂点）。トルクは重心に線形なので、箱の中での最大は頂点で出る。
+    pub fn candidates(&self) -> Vec<Vec3> {
+        std::iter::once(self.written).chain(self.corners()).collect()
+    }
+
     /// 重心を頂点に置いたときの値 `f(重心)` のうち、大きさが最大のもの。`f` は重心に線形（トルク）なので、
     /// 箱の中での最大は頂点で出る。同じ大きさなら書かれた姿勢に近い先の頂点（頂点の並びの先頭）。
     pub fn worst_at_corners(&self, f: impl Fn(Vec3) -> Vec3) -> Vec3 {
-        let mut best = f(self.written);
-        for c in self.corners() {
-            let v = f(c);
-            if v.norm() > best.norm() * (1.0 + SAME) {
-                best = v;
-            }
-        }
-        best
+        largest(self.candidates().into_iter().map(f))
     }
+}
+
+/// 値の列のうち大きさが最大のもの。同じ大きさ（相対 [`SAME`] 以内）なら先のもの。列が空なら 0。
+pub fn largest(values: impl IntoIterator<Item = Vec3>) -> Vec3 {
+    let mut it = values.into_iter();
+    let Some(mut best) = it.next() else {
+        return Vec3::ZERO;
+    };
+    for v in it {
+        if v.norm() > best.norm() * (1.0 + SAME) {
+            best = v;
+        }
+    }
+    best
 }
 
 impl CenterOfMassRange {

@@ -369,3 +369,22 @@ fn a_step_that_escapes_still_stops_at_the_target() {
     );
     assert!(out.duration_s < 60.0, "{}", out.duration_s);
 }
+
+/// 制御の刻み（1e12 s）が上限の時間（600 s）より遙かに長くても、上限の分は積分する。
+/// 刻みとの比（600 / 1e12 < 1e-9）で捨てて、0 s で返してはならない。目標には届かないので `reached` は偽。
+#[test]
+fn a_max_duration_far_shorter_than_the_control_step_is_still_integrated() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let long_step = ThrustArc {
+        control_step_s: 1.0e12,
+        max_duration_s: 600.0,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &long_step, target);
+    assert!(!out.reached);
+    assert!((out.duration_s - 600.0).abs() < 1e-9, "{}", out.duration_s);
+    assert!(out.delta_v_m_s > 0.0);
+}
