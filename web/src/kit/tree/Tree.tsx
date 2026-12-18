@@ -82,16 +82,22 @@ function treeKeyDown<T extends { id: string }>(
 
 /**
  * 選ばれた項目へスクロールする行の key。同じ項目が複数のフォルダーに出るとき（タグ分類）は、
- * 押した（フォーカスしている）行を優先し、そうでなければ最初に一致した行
+ * 押した（フォーカスしている）行を優先する。フォーカスが別の品へ動いただけで選択が変わっていなければ、前に送った行
+ * （`previous`。まだ一致する行のとき）のまま変えない（矢印キーで動いたのに、先頭の一致行へ戻さない）。
+ * それ以外は最初に一致した行
  */
 export function scrollTargetKey(
   rows: readonly { node: { key: string; item?: { id: string } } }[],
   selected: string | null,
   focused: string | null,
+  previous: { selected: string | null; key: string } | null = null,
 ): string | undefined {
   if (selected === null) return undefined;
   const matches = rows.filter((r) => r.node.item?.id === selected);
-  return (matches.find((r) => r.node.key === focused) ?? matches[0])?.node.key;
+  const onFocus = matches.find((r) => r.node.key === focused);
+  if (onFocus) return onFocus.node.key;
+  const kept = previous?.selected === selected && matches.find((r) => r.node.key === previous.key);
+  return (kept || matches[0])?.node.key;
 }
 
 function useTree<T extends { id: string }>(props: TreeProps<T>) {
@@ -113,10 +119,13 @@ function useTree<T extends { id: string }>(props: TreeProps<T>) {
       path.some((key) => old.has(key)) ? new Set([...old].filter((k) => !path.includes(k))) : old,
     );
   }, [nodes, selected]);
-  const selectedKey = scrollTargetKey(rows, selected, focused);
+  // 前に送った行（選択を変えずにフォーカスだけ動いたとき、その行のままにする）
+  const sent = useRef<{ selected: string | null; key: string } | null>(null);
+  const selectedKey = scrollTargetKey(rows, selected, focused, sent.current);
   useEffect(() => {
+    sent.current = selectedKey ? { selected, key: selectedKey } : null;
     if (selectedKey) refs.current.get(selectedKey)?.scrollIntoView?.({ block: "nearest" });
-  }, [selectedKey]);
+  }, [selectedKey, selected]);
   const toggle = (key: string) =>
     setCollapsed((old) => {
       const next = new Set(old);
