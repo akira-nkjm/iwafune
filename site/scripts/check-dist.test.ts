@@ -90,6 +90,17 @@ describe("checkDist", () => {
     return checkDist(dist).problems;
   }
 
+  it("CSS が参照するファイルが無ければ、同名の .html や index.html があっても存在しないとする", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/699#pullrequestreview-6373238302
+    fs.writeFileSync(path.join(dist, "assets", "missing.html"), "");
+    fs.mkdirSync(path.join(dist, "assets", "dir"));
+    fs.writeFileSync(path.join(dist, "assets", "dir", "index.html"), "");
+    expect(checkCss("missing")).toHaveLength(1);
+    expect(checkCss("dir")).toHaveLength(1);
+    expect(checkCss("dir/")).toHaveLength(1);
+    expect(checkCss(`${BASE}/font.woff2`)).toEqual([]);
+  });
+
   it("CSS の同一オリジンの URL を許可する", () => {
     expect(checkCss(`${SITE_ORIGIN}${BASE}/font.woff2`)).toEqual([]);
   });

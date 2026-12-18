@@ -39,19 +39,39 @@ export function parseMarker(comment: string): ShotMarker | null {
 
 /** 行内のコード（バッククォートで囲んだ部分）と、バックスラッシュでエスケープした `<` を除く。 */
 function withoutInlineCode(line: string): string {
-  return line.replace(/`[^`\n]*`/g, "").replace(/\\</g, "");
+  // `<` の直前のバックスラッシュが奇数個のときだけエスケープ（偶数個なら互いをエスケープするので `<` は生きている）。
+  return line
+    .replace(/`[^`\n]*`/g, "")
+    .replace(/(\\+)</g, (all, slashes: string) => (slashes.length % 2 === 1 ? slashes : all));
+}
+
+/** 行頭の空白の数。 */
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length;
+}
+
+/** リスト項目の開始行なら、その項目の内容が始まる桁（継続行に要るインデント）。そうでなければ null。 */
+function listContentOffset(line: string): number | null {
+  const m = /^( {0,3})([-*+]|\d{1,9}[.)])( +)\S/.exec(line);
+  if (!m) return null;
+  return (m[1]?.length ?? 0) + (m[2]?.length ?? 0) + Math.min(m[3]?.length ?? 1, 4);
 }
 
 /**
  * フェンス付きコードブロックの中の行を除く。閉じるフェンスは、開始と同じ文字で、開始以上の長さ
- * （4 つで開けたら 3 つの行では閉じない。CommonMark の規則）。
+ * （4 つで開けたら 3 つの行では閉じない。CommonMark の規則）。リスト項目の中で開けたフェンスは、
+ * 閉じなくてもその項目の終わり（項目の内容より浅いインデントの空でない行）で閉じる。
  */
 function stripCodeFences(markdown: string): string {
   const kept: string[] = [];
-  let open: { char: string; length: number } | null = null;
+  let open: { char: string; length: number; container: number | null } | null = null;
+  // 直近のリスト項目の内容の桁（項目の外に出たら null）。
+  let listOffset: number | null = null;
   // HTML コメントの中（コードブロックの外で `<!--` を開いて、まだ `-->` で閉じていない間）の行は、フェンスとして読まない。
   let inComment = false;
   for (const line of markdown.split(/\r?\n/)) {
+    const blank = line.trim() === "";
+    if (open?.container != null && !blank && indentOf(line) < open.container) open = null;
     if (!open && inComment) {
       kept.push(line);
       inComment = !line.includes("-->") || line.lastIndexOf("<!--") > line.lastIndexOf("-->");
@@ -63,8 +83,16 @@ function stripCodeFences(markdown: string): string {
     if (open) {
       if (fence && char === open.char && run.length >= open.length && fence[2]?.trim() === "")
         open = null;
-    } else if (fence && !(char === "`" && fence[2]?.includes("`"))) {
-      open = { char, length: run.length };
+      continue;
+    }
+    if (!blank) {
+      const starts = listContentOffset(line);
+      if (starts !== null) listOffset = starts;
+      else if (listOffset !== null && indentOf(line) < listOffset) listOffset = null;
+    }
+    if (fence && !(char === "`" && fence[2]?.includes("`"))) {
+      const container = listOffset !== null && indentOf(line) >= listOffset ? listOffset : null;
+      open = { char, length: run.length, container };
     } else {
       kept.push(line);
       const bare = withoutInlineCode(line);
