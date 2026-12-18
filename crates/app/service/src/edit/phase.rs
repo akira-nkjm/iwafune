@@ -83,8 +83,15 @@ fn overrides(
         if rest.iter().any(|k| k.is_empty()) {
             return Err(invalid(format!("`{path}` is not a phase field path")));
         }
+        if keys.len() > MAX_FIELD_DEPTH {
+            return Err(invalid(format!(
+                "Phase field path `{}…` is deeper than {MAX_FIELD_DEPTH} keys",
+                keys[..MAX_FIELD_DEPTH].join(".")
+            )));
+        }
         let value = field_value(path, text)?;
-        insert_leaf(table, rest, setting_to_json(&value));
+        insert_leaf(table, rest, setting_to_json(&value))
+            .map_err(|clash| invalid(format!("Phase field `{path}` clashes with `{clash}`")))?;
     }
     let orbit = orbit_given
         .then(|| serde_json::from_value(orbit.into()))
@@ -95,31 +102,49 @@ fn overrides(
     Ok((orbit, law))
 }
 
-/// 欄の JSON の表に、キーの列で葉を入れる（途中の表は作る）。
+/// 欄のパスのキーの数の上限（`law.<モード>.<キー>` の 3 より十分大きい。長いパスで表を深く作らせない）。
+const MAX_FIELD_DEPTH: usize = 8;
+
+/// 欄の JSON の表に、キーの列で葉を入れる（途中の表は作る）。途中に表でない値があるか、葉が既にある表を置き換えるときは、
+/// 衝突したパス（先頭からのキー）を返す（後から書いた欄が黙って捨てられたり、表を消したりしないように）。
 fn insert_leaf(
     table: &mut serde_json::Map<String, serde_json::Value>,
     keys: &[&str],
     leaf: serde_json::Value,
-) {
-    let Some((first, rest)) = keys.split_first() else {
-        return;
+) -> std::result::Result<(), String> {
+    let Some((last, parents)) = keys.split_last() else {
+        return Ok(());
     };
-    if rest.is_empty() {
-        table.insert((*first).to_owned(), leaf);
-        return;
+    let mut current = table;
+    for (i, key) in parents.iter().enumerate() {
+        let child = current
+            .entry((*key).to_owned())
+            .or_insert_with(|| serde_json::Value::Object(Default::default()));
+        current = match child {
+            serde_json::Value::Object(child) => child,
+            _ => return Err(keys[..=i].join(".")),
+        };
     }
-    let child = table
-        .entry((*first).to_owned())
-        .or_insert_with(|| serde_json::Value::Object(Default::default()));
-    if let serde_json::Value::Object(child) = child {
-        insert_leaf(child, rest, leaf);
+    if matches!(current.get(*last), Some(serde_json::Value::Object(_))) {
+        return Err(keys.join("."));
     }
+    current.insert((*last).to_owned(), leaf);
+    Ok(())
 }
 
 /// 欄の値の読み方（`set-field` と `--field` で同じ）。型は欄の見本（`field_shape`）か、文字列からの推し量り（`setting_from_text`）で決める。
 fn field_value(path: &str, text: &str) -> Result<SettingValue> {
     let like = field_shape(path);
-    setting_from_text(text, like.as_ref()).map_err(invalid)
+    let value = setting_from_text(text, like.as_ref()).map_err(invalid)?;
+    // 非有限の数は JSON で null になり、欄が黙って消えるので拒む（量は `quantity_from_text` が拒む）
+    if let SettingValue::Number(x) = value
+        && !x.is_finite()
+    {
+        return Err(invalid(format!(
+            "`{path}` must be a finite number, not `{text}`"
+        )));
+    }
+    Ok(value)
 }
 
 /// `fune phase set-field <ID> <パス> <値>`（`value` が None なら `unset-field`）→ `SetPhaseField`。
@@ -259,6 +284,28 @@ mod tests {
             t.fields = Some(vec![bad.into()]);
             assert!(phase_op(&t, false).is_err(), "{bad}");
         }
+    }
+
+    /// 非有限の数・表でない途中の値・深すぎるパスは、黙って捨てずに拒む（#738 の査読）。
+    #[test]
+    fn non_finite_values_clashing_paths_and_deep_paths_are_rejected() {
+        let rejected = |fields: &[&str]| {
+            let mut t = text();
+            t.fields = Some(fields.iter().map(|f| (*f).to_owned()).collect());
+            phase_op(&t, false).is_err()
+        };
+        assert!(rejected(&["orbit.eccentricity=NaN"]));
+        assert!(rejected(&["orbit.eccentricity=inf"]));
+        assert!(rejected(&["orbit.label=ok", "orbit.label.nope=1"]));
+        assert!(rejected(&[
+            "law.SAFE.law=sun_pointing",
+            "law.SAFE.law.nope=1"
+        ]));
+        assert!(rejected(&["orbit.a.b=1", "orbit.a=2"]));
+        let deep = format!("orbit.{}=1", vec!["k"; 10_000].join("."));
+        assert!(rejected(&[deep.as_str()]));
+        // `set-field` も同じ読み方なので、非有限の数を拒む
+        assert!(phase_field_op("P", "orbit.eccentricity", Some("NaN")).is_err());
     }
 
     #[test]
