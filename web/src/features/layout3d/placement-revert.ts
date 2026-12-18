@@ -27,12 +27,39 @@ export function restoreIfUnmoved(
  * 姿勢がたまたま同じでも戻してはいけない）ので戻さない。
  */
 export function restoreIfCurrent(
-  epoch: { current: number },
+  current: () => number,
   requested: number,
   target: { position: Vector3; quaternion: Quaternion },
   failed: Pose,
   from: Pose,
 ): void {
-  if (epoch.current !== requested) return;
+  if (current() !== requested) return;
   restoreIfUnmoved(target, failed, from);
+}
+
+/**
+ * 失敗の復元の世代を、部品ごとと形態ごとに持つ。形態（`scope`）が替わると全部品が進み、部品の保存済みの姿勢が
+ * 替わるとその部品だけが進む。選択が替わっただけでは進めない（別の部品を選んでも、保存中だった部品の失敗は戻せる）。
+ */
+export class PoseEpochs {
+  private scope: string | null = null;
+  private scopeEpoch = 0;
+  private readonly poses = new Map<string, string>();
+  private readonly epochs = new Map<string, number>();
+
+  /** 今の形態と、各部品の保存済みの姿勢（比べるための文字列）を見て世代を進める */
+  observe(scope: string, poses: ReadonlyMap<string, string>): void {
+    if (this.scope !== null && this.scope !== scope) this.scopeEpoch += 1;
+    this.scope = scope;
+    for (const [id, pose] of poses) {
+      const old = this.poses.get(id);
+      if (old !== undefined && old !== pose) this.epochs.set(id, (this.epochs.get(id) ?? 0) + 1);
+      this.poses.set(id, pose);
+    }
+  }
+
+  /** 部品の今の世代（形態と部品の世代の和。どちらが進んでも変わる） */
+  of(id: string): number {
+    return this.scopeEpoch + (this.epochs.get(id) ?? 0);
+  }
 }

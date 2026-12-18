@@ -19,8 +19,13 @@ import { useOpCheck } from "./use-op-check";
  * 開閉の要求を通すか。送信中に閉じて元の画面の編集に戻ると、送った変更（名前の変更など）が済んだあとに
  * その編集が食い違う（旧 ID の未保存の編集が取り残される）ので、送信中は閉じる要求を無視する。
  */
-export function openWhileApplying(applying: boolean, requested: boolean): boolean {
-  return applying ? true : requested;
+export function guardOpenChange(
+  applying: boolean,
+  onOpenChange: (open: boolean) => void,
+): (next: boolean) => void {
+  return (next) => {
+    if (!applying || next) onOpenChange(next);
+  };
 }
 
 /**
@@ -77,12 +82,7 @@ export function OpDialog({
     );
   };
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (openWhileApplying(apply.isPending, next)) onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={guardOpenChange(apply.isPending, onOpenChange)}>
       <DialogContent className={cn(wide ? "sm:max-w-2xl" : "sm:max-w-md")}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
