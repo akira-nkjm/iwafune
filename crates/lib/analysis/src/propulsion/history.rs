@@ -22,6 +22,9 @@ pub struct OrbitSegment {
     pub maneuver: Option<String>,
     /// 数値伝播のマヌーバの噴射の途中か
     pub thrusting: bool,
+    /// 区間の軌道が見積もりの仮置きか（軌道を伝播しない天体間の低推力の移動中。軌道は出発した天体のままで、移動中の状態ではない）
+    #[serde(default)]
+    pub estimated: bool,
     /// 区間の始めの質量（推薬を求めたときだけ）
     pub mass: Option<Qty<Mass>>,
     /// 区間の軌道（元期は区間の始め）
@@ -43,6 +46,7 @@ impl OrbitHistory {
                 start: Qty::ZERO,
                 maneuver: None,
                 thrusting: false,
+                estimated: false,
                 mass: None,
                 orbit,
             }],
@@ -85,6 +89,7 @@ mod tests {
             start: Qty::from_raw(100.0),
             maneuver: Some("RAISE".into()),
             thrusting: false,
+            estimated: false,
             mass: None,
             orbit: spec(600.0),
         });

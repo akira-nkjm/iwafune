@@ -215,6 +215,8 @@ fn forward(
                 planned.to,
                 leg.transfer_time_s,
                 leg.propellant_kg.map(|_| leg.mass_after_kg),
+                leg.notes.contains(&ManeuverNote::LowThrustSpiral),
+                leg.propellant_kg.map(|_| mass),
             )?;
         }
         orbit = planned.to;

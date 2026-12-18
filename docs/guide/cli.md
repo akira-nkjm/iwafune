@@ -741,7 +741,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 +reason  = "Hinge edge of the box model"
 ```
 
-(The demo already acknowledges this pair, so the dry run replaces the reason.) When one of the two analyses cannot run (for example, a dimension is missing), the acknowledgements of its findings are not reported as stale, because there is nothing to compare them with.
+(The demo already acknowledges this pair, so the dry run replaces the reason.) When one of the two analyses cannot run (for example, a dimension is missing), the acknowledgements of its findings are not reported as stale, because there is nothing to compare them with. An acknowledgement that is not tied to a configuration is also not reported when either analysis could not run in one of the placements it covers (the finding may exist only there).
 
 **Diagram layout.** The system diagrams of the GUI place their nodes automatically. `fune view set <DIAGRAM> <NODE> --pos X,Y` fixes a node (`--size W,H`, or `--width` / `--height` alone, fixes its size), `fune view edge-set` fixes the route of a line, `fune view ls <DIAGRAM>` lists what is fixed, and `fune view reset <DIAGRAM>` returns to automatic layout. The layout is stored in `view/`. Removing a part or a net (`fune part rm`, `fune net rm`) drops its node and the lines through it from the layout, and renaming one (`fune part rename`, `fune net rename`) rewrites the keys of its node and lines, so a renamed card keeps its place and its routes. Dragging a node in the GUI writes the same thing.
 
