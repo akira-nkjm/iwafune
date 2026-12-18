@@ -28,7 +28,7 @@ use crate::error::Result;
 use crate::query::requirements::constraint_view;
 use crate::session::Session;
 use crate::workspace::Workspace;
-use fune_model::design::{Design, Requirement, key_covers};
+use fune_model::design::{Design, Requirement, declared_for_requirement, key_covers};
 use sat_analysis::spec::{Verdict, margin_order};
 use std::rc::Rc;
 
@@ -164,9 +164,30 @@ fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> Compli
     let Some(analysis) = r.verify.analysis.as_deref() else {
         return unverified(case, NotVerifiedReason::NoLink, None);
     };
+    // この要求が基準を取る判定なのに、要求が基準にならなかったとき（向き・次元が合わないなど）は、解析の既定やほかの下限の判定を
+    // この要求の根拠にしない
+    if let Ok(d) = &draft
+        && let Some(gap) = criterion_gap(&d.snapshot().design, r, analysis)
+    {
+        return unverified(case, NotVerifiedReason::CriterionNotApplied, Some(gap));
+    }
     match draft.and_then(|d| run_cached(&d, analysis, case.as_deref())) {
         Err(e) => unverified(case, NotVerifiedReason::UnknownTarget, Some(e.to_string())),
         Ok(result) => judge_analysis(&result, r.verify.check.as_deref(), case),
+    }
+}
+
+/// 要求 `r` が基準を取る判定（`declared_for_requirement`）を確かめるのに、`design`（同じ基準に効くほかの要求を外したもの）で
+/// `r` が基準になっていなければ、その旨。
+fn criterion_gap(design: &Design, r: &Requirement, analysis: &str) -> Option<String> {
+    let key = r.verify.check.as_deref()?;
+    let decl = declared_for_requirement(r)?;
+    match design.criterion(analysis, key) {
+        Some(c) if c.requirement == r.id.as_str() => None,
+        _ => Some(format!(
+            "The constraint is not used as the {} limit of `{key}` (it must be {:?} with a value in {})",
+            decl.quantity, decl.kind, decl.quantity
+        )),
     }
 }
 

@@ -48,16 +48,16 @@ export function phaseTitle(phase: OrbitViewPhase, fallback: string): string {
   return phase.name ?? phase.orbit_label ?? phase.id ?? fallback;
 }
 
-/** 描ける区間か（軌道が作れて、サンプルを取れた） */
+/** 描ける区間か（軌道が作れて、サンプルを取れた。不足入力が残っていても、取れたサンプルは描く） */
 export function isViewable(phase: OrbitViewPhase): boolean {
-  return phase.path !== null && phase.error === null && phase.missing.length === 0;
+  return phase.path !== null && phase.error === null;
 }
 
 /** 描けない区間の理由の種類（不足入力があるか、サンプルの失敗か） */
 export function unviewableReason(phase: OrbitViewPhase): "missing" | "error" | null {
+  if (isViewable(phase)) return null;
   if (phase.missing.length > 0) return "missing";
-  if (phase.error !== null || phase.path === null) return "error";
-  return null;
+  return "error";
 }
 
 /** 見方（`frames[].views`）のうち 3D と 2D の地上軌跡だけ（日心の黄道面は `isHeliocentric` で別に扱う） */

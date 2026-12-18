@@ -117,3 +117,21 @@ fn a_new_per_state_attribute_table_lands_in_sorted_position() {
     );
     assert_eq!(format_text(FILE, &out).unwrap(), out);
 }
+
+/// 状態の名前が `value` で単位も出典も無いセルを部分編集しても、`{ value, unit }` の形のまま（裸の数に戻すと
+/// スカラーとして読み直され、状態が消える。全体保存と同じ書き方を使う。#727）。
+#[test]
+fn editing_a_state_named_value_keeps_the_by_state_shape() {
+    let text = "kind = \"x\"\n\n[attr.ratio]\nvalue = { value = 1.0, unit = \"\" }\n";
+    let cell = Authored {
+        value: Scalar::new(2.0, ""),
+        from: None,
+    };
+    let out = edit(text, |e| {
+        fune_store::write::part::set_attr_state(e, FILE, "ratio", "value", &cell).unwrap();
+    });
+    assert!(
+        out.contains("value = { value = 2.0, unit = \"\" }"),
+        "{out}"
+    );
+}

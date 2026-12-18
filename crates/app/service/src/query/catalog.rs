@@ -18,7 +18,7 @@ pub(crate) fn sources(design: &Design) -> Vec<CatalogSourceView> {
         .iter()
         .map(|c| CatalogSourceView {
             name: c.name.clone(),
-            editable: c.local_dir().is_some(),
+            editable: c.editable_dir().is_some(),
             shared: statuses
                 .iter()
                 .position(|s| s.name == c.name)
@@ -97,6 +97,13 @@ mod tests {
                 git: None,
                 rev: None,
             },
+            // プロジェクトの外を指すパスは、一覧でも編集不可（作成先に選ばせない。#727）
+            CatalogSource {
+                name: "outside".into(),
+                path: Some("../external".into()),
+                git: None,
+                rev: None,
+            },
         ];
         let listed: Vec<(String, bool)> = sources(&design)
             .into_iter()
@@ -104,7 +111,11 @@ mod tests {
             .collect();
         assert_eq!(
             listed,
-            [("shared".to_owned(), false), ("local".to_owned(), true)]
+            [
+                ("shared".to_owned(), false),
+                ("local".to_owned(), true),
+                ("outside".to_owned(), false)
+            ]
         );
         for (name, editable) in listed {
             let local = matches!(

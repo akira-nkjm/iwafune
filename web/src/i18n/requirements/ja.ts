@@ -43,6 +43,8 @@ export const requirementsJa = {
       failed: "解析が失敗しました",
       key_not_produced: "その判定が出ませんでした",
       unknown_target: "解析・バジェット・ケースが見つかりません",
+      criterion_not_applied:
+        "この要求はその判定の基準になっていません（制約の向きか次元が合いません）",
       design_input: "解析の入力を与える要求です（確かめる対象ではありません）",
     } as Record<string, string>,
     complianceEmpty: "要求がありません。要求を足すと、ここに適合表が出ます",

@@ -102,6 +102,7 @@ pub enum CommandText {
     PhaseUnsetLaw {
         phase: String,
         #[serde(default)]
+        #[ts(optional = nullable)]
         mode: Option<String>,
     },
     /// `fune case set-phase <ケース> <フェーズ>`（`phase` が無ければ `unset-phase` で外す）

@@ -29,7 +29,7 @@ pub mod revision;
 pub mod write;
 
 pub use error::StoreError;
-pub use read::{FileSet, Snapshot, load};
+pub use read::{FileSet, Snapshot, load, load_lenient};
 pub use write::{Edits, FileChange, apply_changes, commit};
 
 pub mod fileset;

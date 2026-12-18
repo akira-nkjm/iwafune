@@ -144,6 +144,7 @@ fn detail(r: &ComplianceRow) -> String {
             NotVerifiedReason::MissingInputs => "inputs missing",
             NotVerifiedReason::Failed => "analysis failed",
             NotVerifiedReason::KeyNotProduced => "check not produced",
+            NotVerifiedReason::CriterionNotApplied => "requirement is not used as the criterion",
             NotVerifiedReason::UnknownTarget => "unknown analysis, budget or case",
             NotVerifiedReason::DesignInput => "analysis input, nothing to verify",
         };

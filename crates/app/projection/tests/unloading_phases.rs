@@ -214,3 +214,33 @@ fn a_phase_without_duration_that_cannot_be_evaluated_does_not_drop_the_others() 
         Some(UnloadingNote::UnloadingInputsMissing)
     );
 }
+
+/// 期間のないフェーズが定義のない形態を指しても、そのフェーズを区間にしないだけで、期間のある他のフェーズの区間は失われない。
+/// 期間のあるフェーズの形態の不足は、これまでどおり RCS のアンロードを足さない。
+#[test]
+fn an_undefined_configuration_in_a_phase_without_duration_does_not_drop_the_others() {
+    use fune_model::design::Phase;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut d = demo_with_rcs(tmp.path());
+    let mut extra: Phase = d.phases.get("LEOP").unwrap().clone();
+    extra.id = "EXTRA".into();
+    extra.order = 99;
+    extra.duration = None;
+    extra.configuration = Some("UNDEFINED".into());
+    d.phases.insert("EXTRA".into(), extra);
+    let input = dv_budget_input(&d);
+    let legs = &input
+        .unloading
+        .as_ref()
+        .expect("the others are summed")
+        .legs;
+    let phases: Vec<_> = legs.iter().map(|l| l.phase.as_deref().unwrap()).collect();
+    assert_eq!(phases, ["LEOP", "NOMINAL_OPS", "DISPOSAL"]);
+    d.phases.get_mut("EXTRA").unwrap().duration = Some(fune_model::value::Quantity::new(1.0, "d"));
+    let input = dv_budget_input(&d);
+    assert!(input.unloading.is_none());
+    assert_eq!(
+        input.unloading_note,
+        Some(UnloadingNote::UnloadingInputsMissing)
+    );
+}

@@ -203,18 +203,15 @@ fn merge_by_state(
 ) -> Authored<Value> {
     match (&base.value, &over.value) {
         (Value::ByState(b), Value::ByState(o)) => {
-            let fallback = base.from.clone().or_else(|| {
-                item.source.as_deref().map(|s| Provenance {
-                    source: Some(s.to_owned()),
-                    ..Provenance::default()
-                })
-            });
+            let fallback = with_item_source(base.from.clone(), item);
             let mut merged: BTreeMap<_, _> = b
                 .iter()
                 .map(|(k, cell)| {
                     let mut cell = cell.clone();
                     if cell.from.is_none() {
                         cell.from.clone_from(&fallback);
+                    } else {
+                        cell.from = with_item_source(cell.from.take(), item);
                     }
                     (k.clone(), cell)
                 })
@@ -226,12 +223,7 @@ fn merge_by_state(
             }
         }
         (Value::Scalar(constant), Value::ByState(o)) => {
-            let from = base.from.clone().or_else(|| {
-                item.source.as_ref().map(|source| Provenance {
-                    source: Some(source.clone()),
-                    ..Default::default()
-                })
-            });
+            let from = with_item_source(base.from.clone(), item);
             let mut merged: BTreeMap<String, Authored<Scalar>> = states
                 .iter()
                 .map(|s| {
@@ -249,6 +241,22 @@ fn merge_by_state(
             }
         }
         _ => over.clone(),
+    }
+}
+
+/// 出典 `from` の `source` が空なら品の `source` を補う（位置 `at`・メモ `note` は残す）。`from` が無ければ品の `source` だけの出典。
+fn with_item_source(from: Option<Provenance>, item: &CatalogItem) -> Option<Provenance> {
+    match from {
+        Some(mut p) => {
+            if p.source.is_none() {
+                p.source = item.source.clone();
+            }
+            Some(p)
+        }
+        None => item.source.as_ref().map(|s| Provenance {
+            source: Some(s.clone()),
+            ..Provenance::default()
+        }),
     }
 }
 

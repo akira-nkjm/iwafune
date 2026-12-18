@@ -6,7 +6,8 @@
 //!    新規作成した分は消してからエラーを返す。
 //!
 //! tmp と退避は新規作成で開く（既にあれば残骸として消してから作る。シンボリックリンクを辿って外を書き換えない）。
-//! 書き込み先はプロジェクトの中だけ（絶対パス・`..` を含むパスは拒む）。
+//! 書き込み先はプロジェクトの中だけ（絶対パス・`..` を含むパス、外を指すシンボリックリンクの下は拒む）。
+//! 新規作成は先にあるファイルを置き換えない（ハードリンクで置き、張れない場所でも `create_new` で置く）。
 //! tmp と退避は `.` で始まるので、読み込み（[`crate::read::scan`]）には見えない。
 //! 反映の最中にプロセスごと落ちた場合は退避が残るので、人が戻せる。
 
@@ -62,32 +63,76 @@ fn copy_fresh(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// tmp を、まだ無い `target` として置く。既にあれば（確認のあとに作られた）`AlreadyExists` で失敗する。
-/// ハードリンクで作れない場所（FAT・一部のネットワークのファイルシステム）では、`rename` で置く。
+/// ハードリンクで作れない場所（FAT・一部のネットワークのファイルシステム）では、`rename` は先にあるファイルを
+/// 置き換えてしまうので使わず、排他的な新規作成（`create_new`）で中身を写す（先にあれば `AlreadyExists`）。
 fn create_new_from(
     tmp: &Path,
     target: &Path,
-    rename: &impl Fn(&Path, &Path) -> io::Result<()>,
+    link: &impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<()> {
-    match fs::hard_link(tmp, target) {
-        Ok(()) => {
-            let _ = fs::remove_file(tmp);
-            Ok(())
+    match link(tmp, target) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e),
+        Err(_) => {
+            let mut source = fs::File::open(tmp)?;
+            let mut dest = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(target)?;
+            if let Err(e) = io::copy(&mut source, &mut dest) {
+                // 書きかけを残さない（自分が作ったファイルなので消してよい）
+                drop(dest);
+                let _ = fs::remove_file(target);
+                return Err(e);
+            }
         }
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
-        Err(_) => rename(tmp, target),
     }
+    let _ = fs::remove_file(tmp);
+    Ok(())
+}
+
+/// 書き込み先の、実在する最も深い祖先ディレクトリが、シンボリックリンクを解いてもプロジェクトの中にあるか。
+/// 字句の検査（[`is_inside`]）は `catalog/link`（外を指すリンク）の下への書き込みを止められない。
+/// 検査と書き込みの間にリンクを差し替える競合までは防がない（ルートの FD を基準にした書き込みが要る）。
+fn ensure_inside_root(root: &Path, changes: &[FileChange]) -> Result<(), StoreError> {
+    let real_root = root
+        .canonicalize()
+        .map_err(|e| fail(format!("Cannot resolve {}: {e}", root.display())))?;
+    for change in changes {
+        let target = root.join(&change.path);
+        let real = target
+            .ancestors()
+            .skip(1)
+            .find_map(|dir| dir.canonicalize().ok())
+            .unwrap_or_else(|| real_root.clone());
+        if !real.starts_with(&real_root) {
+            return Err(fail(format!(
+                "`{}` is not a path inside the project (a directory on the way is a link to {})",
+                change.path,
+                real.display()
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// 変更をまとめて反映する。失敗したら変更前の状態へ戻してからエラーを返す。
 pub fn commit(root: &Path, changes: &[FileChange]) -> Result<(), StoreError> {
-    commit_with(root, changes, |from, to| fs::rename(from, to))
+    commit_with(
+        root,
+        changes,
+        |from, to| fs::rename(from, to),
+        |from, to| fs::hard_link(from, to),
+    )
 }
 
-/// [`commit`] の本体。`rename` は tmp を正本の名前にする 1 手（試験で失敗させるために差し替えられる）。
+/// [`commit`] の本体。`rename` は tmp を正本の名前にする 1 手、`link` は新規作成で tmp から正本へハードリンクを張る 1 手
+/// （試験で失敗させるために差し替えられる）。
 fn commit_with(
     root: &Path,
     changes: &[FileChange],
     rename: impl Fn(&Path, &Path) -> io::Result<()>,
+    link: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), StoreError> {
     if let Some(bad) = changes.iter().find(|c| !is_inside(&c.path)) {
         return Err(fail(format!(
@@ -95,6 +140,7 @@ fn commit_with(
             bad.path
         )));
     }
+    ensure_inside_root(root, changes)?;
     let targets: Vec<PathBuf> = changes.iter().map(|c| root.join(&c.path)).collect();
     let tmps = prepare(changes, &targets)?;
     let backups = match back_up(&targets) {
@@ -108,7 +154,7 @@ fn commit_with(
         let result = match &change.after {
             // 新規作成（`before` が無い）は、確認のあとに別のプロセスが作ったファイルを置き換えない
             Some(_) if change.before.is_none() => {
-                create_new_from(&sibling(target, "tmp"), target, &rename)
+                create_new_from(&sibling(target, "tmp"), target, &link)
             }
             Some(_) => rename(&sibling(target, "tmp"), target),
             None if target.exists() => fs::remove_file(target),
@@ -276,14 +322,19 @@ mod tests {
             change("b.toml", Some("b0"), Some("b1")),
         ];
         let calls = std::cell::Cell::new(0);
-        let result = commit_with(dir.path(), &changes, |from, to| {
-            calls.set(calls.get() + 1);
-            if calls.get() == 2 {
-                Err(io::Error::other("injected"))
-            } else {
-                fs::rename(from, to)
-            }
-        });
+        let result = commit_with(
+            dir.path(),
+            &changes,
+            |from, to| {
+                calls.set(calls.get() + 1);
+                if calls.get() == 2 {
+                    Err(io::Error::other("injected"))
+                } else {
+                    fs::rename(from, to)
+                }
+            },
+            |from, to| fs::hard_link(from, to),
+        );
         assert!(matches!(result, Err(StoreError::Commit { .. })));
         assert_eq!(fs::read_to_string(dir.path().join("a.toml")).unwrap(), "a0");
         assert!(!dir.path().join("c.toml").exists());
@@ -347,6 +398,58 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.path().join("b.toml")).unwrap(),
             "theirs"
+        );
+    }
+
+    /// ハードリンクを張れない場所でも、新規作成は先にあったファイルを置き換えない（#727）。
+    #[test]
+    fn a_new_file_does_not_replace_a_rival_without_hard_links() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("b.toml"), "theirs").unwrap();
+        let unsupported = |_: &Path, _: &Path| Err(io::Error::from(io::ErrorKind::Unsupported));
+        let result = commit_with(
+            dir.path(),
+            &[change("b.toml", None, Some("mine"))],
+            |from, to| fs::rename(from, to),
+            unsupported,
+        );
+        assert!(matches!(result, Err(StoreError::Commit { .. })));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("b.toml")).unwrap(),
+            "theirs"
+        );
+        // 先に無ければ、ハードリンク無しでも書ける
+        let result = commit_with(
+            dir.path(),
+            &[change("c.toml", None, Some("mine"))],
+            |from, to| fs::rename(from, to),
+            unsupported,
+        );
+        assert!(result.is_ok());
+        assert_eq!(
+            fs::read_to_string(dir.path().join("c.toml")).unwrap(),
+            "mine"
+        );
+    }
+
+    /// 祖先がプロジェクトの外を指すシンボリックリンクなら、その下には書かない（#727）。
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_write_below_a_symlinked_directory_that_leaves_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
+        let result = commit(dir.path(), &[change("link/NEW.toml", None, Some("x"))]);
+        assert!(matches!(result, Err(StoreError::Commit { .. })));
+        assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
+        // プロジェクトの中を指すリンクと、まだ無いディレクトリへの書き込みは通る
+        fs::create_dir_all(dir.path().join("real")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("inner")).unwrap();
+        commit(dir.path(), &[change("inner/A.toml", None, Some("a"))]).unwrap();
+        commit(dir.path(), &[change("new/dir/B.toml", None, Some("b"))]).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("real/A.toml")).unwrap(),
+            "a"
         );
     }
 }

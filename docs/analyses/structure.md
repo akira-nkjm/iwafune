@@ -45,7 +45,7 @@ Where is the spacecraft's centre of mass and how is its inertia distributed abou
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Unit mass and count | $m_i,N_i$ | kg, 1 | `mass`, `count` | At least one mass required, count 1. An unreadable `mass` is a missing input |
+| Unit mass and count | $m_i,N_i$ | kg, 1 | `mass`, `count` | At least one mass required, count 1. An unreadable `mass` (an unknown unit, or a unit of another dimension) is a missing input |
 | Box dimensions and pose | $a_i,b_i,c_i,\mathbf r_i,\mathbf R_i$ | m, m, m, m, 1 | `size`, mount chain and configuration | Point mass without size, origin and identity rotation if unplaced |
 | Mass cap | $M_{\mathrm{lim}}$ | kg | Mass budget requirement, `constraint.value` | Optional |
 | Centre-of-mass box, intrinsic inertia | — | m, kg·m² | Library inputs `com_box`, `inertia` | Unset by the design projection |

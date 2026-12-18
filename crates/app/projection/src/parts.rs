@@ -46,9 +46,10 @@ impl Context<'_> {
         }
     }
 
-    /// 任意のスカラー属性。**書かれていなければ `None`（記録しない）。書かれているのに読めない（単位が読めない・スカラーでない）なら、
-    /// 対象を名指しして不足入力に記録して `None`**（読めないものを未指定にすると、既定の扱いに黙って替わる）。
-    pub fn scalar_written(
+    /// 任意のスカラー属性（次元 `D`）。**書かれていなければ `None`（記録しない）。書かれているのに読めない（単位が読めない・スカラーでない・
+    /// 単位の次元が `D` と違う）なら、対象を名指しして不足入力に記録して `None`**（読めないものを未指定にすると、既定の扱いに黙って替わり、
+    /// 次元違いの値は別の量として解析に渡る）。単位を書いていない値は SI として読む（解決と同じ）。
+    pub fn scalar_written<D: Dimension>(
         &self,
         p: &ResolvedPart,
         attr: &str,
@@ -56,10 +57,28 @@ impl Context<'_> {
         m: &mut MissingInputs,
     ) -> Option<f64> {
         let value = self.scalar(p, attr);
-        if value.is_none() && written(p, attr) {
-            m.push(Target::attr(&p.id, attr), reason);
+        if !written(p, attr) {
+            return value;
         }
-        value
+        let Some(v) = value else {
+            m.push(Target::attr(&p.id, attr), reason);
+            return None;
+        };
+        match p.attr.get(attr).and_then(|r| r.authored.as_ref()) {
+            Some(fune_model::value::Value::Scalar(s)) if !s.unit.is_empty() => {
+                let q = fune_model::value::Quantity {
+                    value: s.value,
+                    unit: s.unit.clone(),
+                    from: None,
+                };
+                if let Err(e) = crate::quantity::si::<D>(&q) {
+                    m.push(Target::attr(&p.id, attr), format!("{reason} ({e})"));
+                    return None;
+                }
+                Some(v)
+            }
+            _ => Some(v),
+        }
     }
 
     /// 部品の属性のベクトル（SI）。

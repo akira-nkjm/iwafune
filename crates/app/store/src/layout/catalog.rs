@@ -24,9 +24,7 @@ pub fn catalog_location(design: &Design, reference: &str) -> CatalogLocation {
         return CatalogLocation::Unknown;
     };
     match design.project.catalogs.iter().find(|c| c.name == source) {
-        Some(c) => match c.local_dir() {
-            // プロジェクトの外を指すパス（`..`・絶対パス）は編集先にしない
-            Some(path) if !is_inside_project(path) => CatalogLocation::Unknown,
+        Some(c) => match c.editable_dir() {
             Some(path) => {
                 let base = path.trim_end_matches('/').to_string();
                 let file = design
@@ -35,23 +33,14 @@ pub fn catalog_location(design: &Design, reference: &str) -> CatalogLocation {
                     .map_or_else(|| file_in_dir(&base, &[], id), str::to_string);
                 CatalogLocation::Local { file, base }
             }
+            // プロジェクトの外を指すパス（`..`・絶対パス）は編集先にしない
+            None if c.local_dir().is_some() => CatalogLocation::Unknown,
             None => CatalogLocation::Shared {
                 source: source.to_string(),
             },
         },
         None => CatalogLocation::Unknown,
     }
-}
-
-/// `fune.toml` に書かれたカタログのパスが、プロジェクトの中の相対パスか（`..`・絶対パス・空は外）。
-/// **書き換えるカタログの場所がプロジェクトの中かの判定はここだけ**（`fune.toml` は配布された設計のものでありうる）。
-fn is_inside_project(path: &str) -> bool {
-    let path = path.trim_end_matches('/');
-    !path.is_empty()
-        && !path.contains('\\')
-        && std::path::Path::new(path)
-            .components()
-            .all(|c| matches!(c, std::path::Component::Normal(_)))
 }
 
 /// 品のディレクトリ（カタログのディレクトリからの名前の列。直下なら空）。読んでいない品は空。

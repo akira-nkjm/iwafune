@@ -99,11 +99,13 @@ pub fn computed_environment(
         return None;
     }
     let mut unreadable = MissingInputs::new();
-    let sampling = crate::timeline::day_sampling(ctx, &mut unreadable)?;
+    let sampling = crate::timeline::day_sampling(ctx, &mut unreadable);
+    // サンプルが取れなかったときも、その理由（`unreadable`）を失わずに返す
     if !unreadable.is_empty() {
         m.extend(unreadable);
         return None;
     }
+    let sampling = sampling?;
     let input = input_of(sampling);
     let key = serde_json::to_string(&input).ok()?;
     MEMO.get_or_init(|| Memo::new(MEMO_LIMIT))
