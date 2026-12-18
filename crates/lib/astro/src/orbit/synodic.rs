@@ -77,7 +77,10 @@ pub struct SynodicSpec {
 
 /// 作った表と、その設定の鍵（直近の 1 つ）。設定を書き換えたあとに作った表も入れ替えて持つので、同じ設定なら毎回は作らない。
 #[derive(Debug, Default)]
-struct TableCache(Mutex<Option<(TableKey, Result<Arc<SampledOrbit>, String>)>>);
+struct TableCache(Mutex<Option<CachedTable>>);
+
+/// 鍵と、その鍵で作った表（作れなかったときはその理由）。
+type CachedTable = (TableKey, Result<Arc<SampledOrbit>, String>);
 
 impl Clone for TableCache {
     fn clone(&self) -> Self {
@@ -87,8 +90,10 @@ impl Clone for TableCache {
 
 impl TableCache {
     /// 中身（ロックが毒されていても、中身は 1 回の代入なので使える）。
-    fn slot(&self) -> std::sync::MutexGuard<'_, Option<(TableKey, Result<Arc<SampledOrbit>, String>)>> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<CachedTable>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// 鍵 `key` の表（無ければ `build` で作って入れる。別の鍵のものは入れ替える）。
@@ -241,9 +246,9 @@ impl SynodicSpec {
 
     /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る）。
     fn halo_table(&self) -> Result<Arc<SampledOrbit>, AstroError> {
-        let built = self
-            .table
-            .get_or_build(self.table_key(), || self.build_halo().map(Arc::new).map_err(|e| e.to_string()));
+        let built = self.table.get_or_build(self.table_key(), || {
+            self.build_halo().map(Arc::new).map_err(|e| e.to_string())
+        });
         built.map_err(|e| AstroError::InvalidInput(format!("Cannot build the halo orbit ({e})")))
     }
 

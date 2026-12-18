@@ -54,7 +54,9 @@ impl CenterOfMassRange {
 
     /// 重心の候補（書かれた姿勢、続けて箱の 8 つの頂点）。トルクは重心に線形なので、箱の中での最大は頂点で出る。
     pub fn candidates(&self) -> Vec<Vec3> {
-        std::iter::once(self.written).chain(self.corners()).collect()
+        std::iter::once(self.written)
+            .chain(self.corners())
+            .collect()
     }
 
     /// 重心を頂点に置いたときの値 `f(重心)` のうち、大きさが最大のもの。`f` は重心に線形（トルク）なので、

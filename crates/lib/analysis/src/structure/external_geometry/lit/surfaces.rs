@@ -369,7 +369,7 @@ impl LitSurfaces {
 
 mod cells;
 mod pose;
+use cells::{CoverFigures, split_cells};
 #[cfg(test)]
 pub(in crate::structure::external_geometry) use pose::COVER_PASSES;
 use pose::CoverReport;
-use cells::{CoverFigures, split_cells};

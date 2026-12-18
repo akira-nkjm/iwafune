@@ -369,6 +369,12 @@ fn a_tiny_max_step_splits_a_long_smooth_interval() {
         assert!((w[1] - w[0] - 2.5).abs() < 1e-9);
     }
     // 最大刻みが無ければ、また短い区間なら変えない
-    assert_eq!(split_for_step_cap(&[0.0, 60.0], f64::INFINITY, 5_000_000), vec![0.0, 60.0]);
-    assert_eq!(split_for_step_cap(&[0.0, 2.0, 3.0], 1e-6, 5_000_000), vec![0.0, 2.0, 3.0]);
+    assert_eq!(
+        split_for_step_cap(&[0.0, 60.0], f64::INFINITY, 5_000_000),
+        vec![0.0, 60.0]
+    );
+    assert_eq!(
+        split_for_step_cap(&[0.0, 2.0, 3.0], 1e-6, 5_000_000),
+        vec![0.0, 2.0, 3.0]
+    );
 }

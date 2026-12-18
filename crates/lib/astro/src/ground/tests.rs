@@ -426,5 +426,8 @@ fn station_range_counts_only_the_requested_samples_across_an_arc_break() {
     let got = station_range(&st, &orbit, orbit.epoch(), span, 3600.0)
         .expect("range")
         .expect("visible");
-    assert_eq!(got.visible_samples, sample_times(span, 3600.0).unwrap().len());
+    assert_eq!(
+        got.visible_samples,
+        sample_times(span, 3600.0).unwrap().len()
+    );
 }

@@ -270,9 +270,10 @@ impl DisturbanceSpacecraft {
         self.validate()?;
         // 推力誤差は日照中と蝕の中で一定のトルク（点ごとに日照率で重ねる）。関節があれば重心の包絡の頂点（と書かれた姿勢）ごとに
         // 日照中・蝕のトルクを組で持ち、点ごとに同じ重心で重ねてから最大のものを選ぶ（別々に最大を選ぶと、半影で相殺して過小になる）。
-        let thrust = self.thrust.as_ref().map(|t| {
-            ThrustTorque::new(t, self.joint_envelope.as_ref().map(|e| &e.center_of_mass))
-        });
+        let thrust = self
+            .thrust
+            .as_ref()
+            .map(|t| ThrustTorque::new(t, self.joint_envelope.as_ref().map(|e| &e.center_of_mass)));
         Ok(DisturbanceModel {
             sc: self,
             surface: SurfaceModel::new(self.geometry.as_ref()),

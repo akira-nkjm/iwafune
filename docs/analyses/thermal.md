@@ -211,7 +211,7 @@ The network, geometry, optics, environment, dissipation, limits and margins are 
 | Span | $t_{\mathrm{end}}$ | s | Orbit; the case's `orbits`, else `analysis.thermal.orbits` | 3 orbits (1 for a Sun-centred periodic orbit). A one-off trajectory uses its span |
 | Output interval | $\Delta t_{\mathrm{out}}$ | s | `analysis.thermal.time_step` | Larger of 30 s and one cycle / 200 |
 | Initial temperature | $T_i(0)$ | K | `analysis.thermal.initial_temperature` | Orbit-average steady solution |
-| Integrator controls | — | 1, K, s | Library inputs `rel_tol`, `abs_tol`, `max_step` | $10^{-8}$, $10^{-6}$ K, no limit |
+| Integrator controls | — | 1, K, s | Library inputs `rel_tol`, `abs_tol`, `max_step` | $10^{-8}$, $10^{-6}$ K, no limit (with a very small `max_step`, a long smooth interval is split into equal parts so that none needs more than half of the per-interval step cap) |
 
 ### Equations
 

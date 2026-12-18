@@ -41,7 +41,8 @@ pub fn shadow_intervals(
         if occulter_behind_sun(sat_m, sun_m, occ_m, radius) {
             return [1.0; 2];
         }
-        let (to_sun, to_occ, sat, sun) = (sun_m - sat_m, occ_m - sat_m, sat_m - occ_m, sun_m - occ_m);
+        let (to_sun, to_occ, sat, sun) =
+            (sun_m - sat_m, occ_m - sat_m, sat_m - occ_m, sun_m - occ_m);
         if model == ShadowModel::Cylindrical {
             let g = cylinder_margin(sat, sun, radius);
             return [g, g];
@@ -145,11 +146,18 @@ mod tests {
         for model in [ShadowModel::Conical, ShadowModel::Cylindrical] {
             let at = |x: f64| {
                 shadow_intervals(&times, 7.0e8, model, |_| {
-                    (Vec3::ZERO, Vec3::new(1.0e11, 0.0, 0.0), Vec3::new(x, 0.0, 0.0))
+                    (
+                        Vec3::ZERO,
+                        Vec3::new(1.0e11, 0.0, 0.0),
+                        Vec3::new(x, 0.0, 0.0),
+                    )
                 })
             };
             let behind = at(2.0e11);
-            assert!(behind.outer.is_empty() && behind.umbra.is_empty(), "{model:?}");
+            assert!(
+                behind.outer.is_empty() && behind.umbra.is_empty(),
+                "{model:?}"
+            );
             assert!(!at(5.0e10).outer.is_empty(), "{model:?}");
         }
     }

@@ -67,7 +67,10 @@ pub(super) fn sweep_joints(
                     "joint_clearance",
                     "Cone clearance over the joint range",
                     Verdict::Warning,
-                    format!("Joint `{}` was not swept ({e}); only the written pose is judged for it", joint.id),
+                    format!(
+                        "Joint `{}` was not swept ({e}); only the written pose is judged for it",
+                        joint.id
+                    ),
                 ));
                 continue;
             }

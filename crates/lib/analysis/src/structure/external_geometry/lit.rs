@@ -42,11 +42,11 @@ mod dark;
 mod regions;
 mod shadows;
 mod surfaces;
-#[cfg(test)]
-pub(super) use surfaces::COVER_PASSES;
 use super::cells::FaceCell;
 use covers::{Cover, Facing, covers_of, facing_of};
 use dark::FixedDark;
+#[cfg(test)]
+pub(super) use surfaces::COVER_PASSES;
 pub use surfaces::{LitSurfaces, PartLit, ShadowLoss, ShadowingReport};
 
 /// 面に載る部品（面の平面に接する・横切る箱と、面の部品に取り付けられた部品）の接地面を、面の日照にどう数えるか。

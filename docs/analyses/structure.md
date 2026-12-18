@@ -400,7 +400,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 | `cone_clearance` | — | None | `ok` summary if there are no hits (it also says when the joint ranges were swept); `warning` if carriers were given but none could be judged |
 | `joint_clearance` (one per swept joint), `joint_clearance_combined` | — | None | `ok`: the range, the samples, the pairs compared and the step limit; with several joints, that they are swept one at a time |
 
-**A hit over a joint range follows the rule of a hit at the written pose.** A part that is outside a cone at the written pose but inside it at some swept angle gets the same check key `obstruction:<carrier>:<part>` with a warning that names the joint, the angle intervals, the nearest angle and distance and the step limit. A part that is also in the cone at the written pose keeps its row and check, and the text gains the range if it changes. An acknowledgement matches an ordered pair (carrier, part) and records the same hit with `ok`, over the range too. One that names a configuration applies only when that configuration is in effect. There is no signed clearance margin.
+**A hit over a joint range follows the rule of a hit at the written pose.** A part that is outside a cone at the written pose but inside it at some swept angle gets the same check key `obstruction:<carrier>:<part>` with a warning that names the joint, the angle intervals, the nearest angle and distance and the step limit. A part that is also in the cone at the written pose keeps its row and check, and the text gains the range if it changes. An acknowledgement matches an ordered pair (carrier, part) and records the same hit with `ok`, over the range too. One that names a configuration applies only when that configuration is in effect. There is no signed clearance margin. A joint whose values cannot be swept (for example a non-finite fixed angle) is left out of the sweep with a `joint_clearance` warning that names it and the reason; the result at the written pose is kept.
 
 ### Worked example
 
@@ -601,7 +601,7 @@ What are the lowest coupled modes of the structure under the selected launch sup
 | Launch support | — | — | `conditions.launch.launch_constraint`, `conditions.launch.launch_constraint_face` or catalog attributes | Required, with face where needed |
 | Requested mode count | $n$ | 1 | Library `mode_count` | 6 standalone, 12 for launch fit |
 
-Library-only inputs are `distributed_mass`, `drilling_factor` (default 0.1), and lumped masses with a footprint (the footprint is sampled on a grid over the bounding rectangle of the footprint box projected on the panel, so a diagonal footprint is spread more coarsely than its true shape). A mesh interval so small that the estimated node count exceeds 200 000 is rejected as an input error before the mesh is built.
+Library-only inputs are `distributed_mass`, `drilling_factor` (default 0.1), and lumped masses with a footprint (the footprint is sampled on a grid over the bounding rectangle of the footprint box projected on the panel, so a diagonal footprint is spread more coarsely than its true shape). A mesh interval so small that the estimated node count exceeds 200 000 is rejected as an input error before the mesh is built (the estimate counts the grid lines that the edges of other panels add to the shared grid, so panels offset by a small distance are counted at their real size).
 
 ### Equations
 
