@@ -53,7 +53,13 @@ pub(super) fn rename_def_at(
             rename_in(edits, &catalog_file(design, item)?, &["attr"], from, to)
         }
         RefSite::AttributeFovAxis { attribute } => {
-            set_top(edits, &layout::attribute_file(attribute), "fov_axis", to)
+            // 自己参照のときは、属性のファイルが改名で先に移っているので、改名先のファイルを書き換える
+            let owner = if attribute.as_str() == from {
+                to
+            } else {
+                attribute
+            };
+            set_top(edits, &layout::attribute_file(owner), "fov_axis", to)
         }
         _ => Ok(()),
     }
