@@ -356,3 +356,19 @@ fn plate_detail_is_min_max_and_end_per_cell() {
             .is_none()
     );
 }
+
+/// 発熱の区間が 1 つで最大刻みが極小のとき、サンプルの間（60 s）を 1 区間で積分すると
+/// 必要な刻みの数（60 / 1e-6 = 6e7）が区間の上限（5e6）を超える。上限の半分に収まる長さに等分する。
+/// 手計算: 1 区間の長さの上限 = 1e-6 × (5e6 / 2) = 2.5 s なので、60 s は 24 等分（各 2.5 s）。
+#[test]
+fn a_tiny_max_step_splits_a_long_smooth_interval() {
+    use super::simulate::split_for_step_cap;
+    let cuts = split_for_step_cap(&[0.0, 60.0], 1e-6, 5_000_000);
+    assert_eq!(cuts.len(), 25);
+    for w in cuts.windows(2) {
+        assert!((w[1] - w[0] - 2.5).abs() < 1e-9);
+    }
+    // 最大刻みが無ければ、また短い区間なら変えない
+    assert_eq!(split_for_step_cap(&[0.0, 60.0], f64::INFINITY, 5_000_000), vec![0.0, 60.0]);
+    assert_eq!(split_for_step_cap(&[0.0, 2.0, 3.0], 1e-6, 5_000_000), vec![0.0, 2.0, 3.0]);
+}
