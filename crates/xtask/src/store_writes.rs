@@ -76,8 +76,8 @@ struct CommitReferences {
     tables: Vec<BTreeMap<String, Vec<String>>>,
     /// 今いるモジュールの名前（ファイルの根から）。`tables` の長さは `names` の長さ + 1。
     names: Vec<String>,
-    /// ファイル内の全インラインモジュールの別名表（根からのパスで引く）。子モジュールの再公開を親から解決する。
-    children: BTreeMap<Vec<String>, BTreeMap<String, Vec<String>>>,
+    /// ファイルの根と全インラインモジュールの別名表（根からのパスで引く）。別名の道を定義したモジュールで読むのに使う。
+    modules: BTreeMap<Vec<String>, BTreeMap<String, Vec<String>>>,
     found: bool,
 }
 
@@ -108,7 +108,7 @@ fn aliases<'a>(items: impl Iterator<Item = &'a Item>) -> BTreeMap<String, Vec<St
 }
 
 /// インラインモジュールの別名表を、入れ子も含めて集める。
-fn collect_children<'a>(
+fn collect_modules<'a>(
     items: impl Iterator<Item = &'a Item>,
     prefix: &[String],
     out: &mut BTreeMap<Vec<String>, BTreeMap<String, Vec<String>>>,
@@ -120,7 +120,7 @@ fn collect_children<'a>(
             let mut path = prefix.to_vec();
             path.push(module.ident.to_string());
             out.insert(path.clone(), aliases(inner.iter()));
-            collect_children(inner.iter(), &path, out);
+            collect_modules(inner.iter(), &path, out);
         }
     }
 }
@@ -130,7 +130,7 @@ impl Default for CommitReferences {
         Self {
             tables: vec![BTreeMap::new()],
             names: Vec::new(),
-            children: BTreeMap::new(),
+            modules: BTreeMap::new(),
             found: false,
         }
     }
@@ -168,71 +168,55 @@ impl CommitReferences {
         }
     }
 
-    /// `self::` と `super::` をたどり、先頭の名前を別名表で展開する（`super` は外側のモジュールの表で読む）。
+    /// 先頭の名前をたどって別名と子モジュールを展開する。`self::` と `super::` は今いるモジュールから読み、
+    /// 展開した先の別名は、それを定義したモジュールの表で読む（別名の道は定義したモジュールからの相対）。
+    /// 今のスコープの表（ブロック内の `use` を含む）は今いるモジュールにだけ使う。
     fn resolve(&self, path: &[String]) -> Vec<String> {
-        let mut depth = self.tables.len().saturating_sub(1);
+        let mut module = self.names.clone();
         let mut segments = path.to_vec();
-        let mut looked = false;
-        for _ in 0..32 {
-            if !looked && self.child_alias(depth, &mut segments) {
-                continue;
-            }
-            match segments.first().map(String::as_str) {
-                Some("self") => {
+        for _ in 0..64 {
+            let Some(head) = segments.first().cloned() else {
+                break;
+            };
+            match head.as_str() {
+                "self" => {
                     segments.remove(0);
-                    looked = false;
                 }
-                Some("super") if depth > 0 => {
-                    depth -= 1;
-                    segments.remove(0);
-                    looked = false;
-                }
-                Some(head) if !looked => {
-                    looked = true;
-                    let Some(alias) = self.tables.get(depth).and_then(|table| table.get(head))
-                    else {
+                "super" => {
+                    if module.pop().is_none() {
                         break;
-                    };
-                    segments.splice(0..1, alias.iter().cloned());
+                    }
+                    segments.remove(0);
                 }
-                _ => break,
+                _ => {
+                    let table = if module == self.names {
+                        self.tables.last()
+                    } else {
+                        self.modules.get(&module)
+                    };
+                    if let Some(alias) = table.and_then(|table| table.get(&head)) {
+                        // 外部 crate 名と同じ名前の別名（`extern crate x as x` など）は、これ以上展開しない。
+                        if alias.first() == Some(&head) {
+                            break;
+                        }
+                        segments.splice(0..1, alias.iter().cloned());
+                    } else if segments.len() > 1 && self.is_module(&module, &head) {
+                        module.push(head);
+                        segments.remove(0);
+                    } else {
+                        break;
+                    }
+                }
             }
         }
         segments
     }
 
-    /// 先頭が（今のスコープの別名ではなく）子モジュールの名前なら、その子モジュールの別名で次の名前を展開する。
-    /// 子の別名の `super::` は、今のスコープの側で読み直す。
-    fn child_alias(&self, depth: usize, segments: &mut Vec<String>) -> bool {
-        if segments.len() < 2
-            || self
-                .tables
-                .get(depth)
-                .is_some_and(|t| t.contains_key(&segments[0]))
-        {
-            return false;
-        }
-        let mut module: Vec<String> = self.names.iter().take(depth).cloned().collect();
-        let mut consumed = 0;
-        while consumed + 1 < segments.len() {
-            module.push(segments[consumed].clone());
-            let Some(table) = self.children.get(&module) else {
-                return false;
-            };
-            consumed += 1;
-            if let Some(alias) = table.get(&segments[consumed]) {
-                let mut expanded = alias.clone();
-                if expanded.first().map(String::as_str) == Some("self") {
-                    expanded.remove(0);
-                    let mut inner: Vec<String> = module.iter().skip(depth).cloned().collect();
-                    inner.append(&mut expanded);
-                    expanded = inner;
-                }
-                segments.splice(0..=consumed, expanded);
-                return true;
-            }
-        }
-        false
+    /// `module` の子に、名前が `name` のインラインモジュールがあるか。
+    fn is_module(&self, module: &[String], name: &str) -> bool {
+        let mut child = module.to_vec();
+        child.push(name.to_owned());
+        self.modules.contains_key(&child)
     }
 
     fn is_commit(&self, path: &[String]) -> bool {
@@ -247,7 +231,8 @@ impl CommitReferences {
 
 impl<'ast> Visit<'ast> for CommitReferences {
     fn visit_file(&mut self, file: &'ast syn::File) {
-        collect_children(file.items.iter(), &[], &mut self.children);
+        self.modules.insert(Vec::new(), aliases(file.items.iter()));
+        collect_modules(file.items.iter(), &[], &mut self.modules);
         self.scoped(file.items.iter(), false, |this| {
             visit::visit_file(this, file)
         });
@@ -462,6 +447,50 @@ mod regressions {
             "fn f() { match n { 0 => fune_store::write::commit(a, b), _ => {} } }",
         ] {
             assert!(violation(path, text).is_some(), "{text}");
+        }
+    }
+
+    #[test]
+    fn chained_aliases_are_followed_to_the_commit() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "use fune_store as s; use s::write as w; fn f() { w::commit(a, b); }",
+            "use fune_store::write::commit as c; use c as d; fn f() { d(a, b); }",
+            "use fune_store::write as w; use w as x; fn f() { x::commit(a, b); }",
+            "use fune_store as s; use s::write; use write as x; use x::commit as y; fn f() { y(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_child_module_is_looked_up_after_an_alias_expansion() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "mod storage { pub use fune_store::write; } use storage as s; fn f() { s::write::commit(a, b); }",
+            "use fune_store::write as w; mod m { pub use super::w as v; } use m as n; fn f() { n::v::commit(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_reexport_is_resolved_in_the_module_that_defines_it() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "mod storage { mod inner { pub use fune_store::write as w; } pub use self::inner::w as writer; } fn f() { storage::writer::commit(a, b); }",
+            "mod storage { mod inner { pub use fune_store::write as w; } pub use inner::w; } fn f() { storage::w::commit(a, b); }",
+            "mod a { pub mod b { pub use super::w2; } pub use fune_store::write as w2; } fn f() { a::b::w2::commit(x, y); }",
+            "mod a { pub mod b { pub use super::super::w3 as w4; } } use fune_store::write as w3; fn f() { a::b::w4::commit(x, y); }",
+            "mod a { pub mod b { pub use fune_store::write as w5; } pub use self::b as c; } fn f() { a::c::w5::commit(x, y); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+        for text in [
+            "mod storage { mod inner { pub use other::write as w; } pub use self::inner::w as writer; } fn f() { storage::writer::commit(a, b); }",
+            "mod a { pub mod b { pub use super::w2; } pub use other::write as w2; } fn f() { a::b::w2::commit(x, y); }",
+        ] {
+            assert!(violation(path, text).is_none(), "{text}");
         }
     }
 }
