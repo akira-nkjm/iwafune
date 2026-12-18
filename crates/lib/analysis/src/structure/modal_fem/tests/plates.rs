@@ -232,3 +232,31 @@ fn a_tiny_mesh_size_is_rejected_before_allocating() {
     // 既定の大きさや、ふつうの細かさ（2.5 mm）は通る
     assert!(ModalFem::run(&with_mesh(ss_plate(T), 0.005)).is_ok());
 }
+
+/// 単独の分割では少なく見えても、他のパネルの端が共通の格子に線を足す。
+/// 1 m 角のパネルを 1 mm ずつずらして 100 枚積むと、各パネルの面内に 101 本ずつ格子線が入り
+/// 100 × 101 × 101 = 1,020,100 節点になる（単独の見積りは 400）。
+/// 検査（確保の前）で拒否されること。メッシュは作らない（見積りと検査だけを呼ぶ）。
+#[test]
+fn shared_grid_splits_count_in_the_node_estimate() {
+    let panels: Vec<ModalFemPanel> = (0..100)
+        .map(|k| {
+            let d = 0.001 * f64::from(k);
+            panel(
+                &format!("P{k}"),
+                ModalFemAxis::Z,
+                [d, d, 2.0 * d],
+                [1.0, 1.0],
+                0.001,
+                NU,
+            )
+        })
+        .collect();
+    let mut i = input(panels, four_edges(false));
+    i.mesh_size = Some(len(2.0));
+    i.merge_tolerance = Some(len(1.0e-9));
+    assert!(matches!(
+        super::super::validate::check(&i),
+        Err(AnalysisError::InvalidInput(m)) if m.contains("nodes")
+    ));
+}
