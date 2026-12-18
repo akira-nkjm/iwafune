@@ -59,6 +59,24 @@ describe("dry_run の版ずれからの回復", () => {
     expect(qc.getQueryData(keys.dryRun("r2", JSON.stringify(OPS)))).toEqual(r);
   });
 
+  it("画面が見ている別の導出データ（解析など）の読み直しが遅くても、設計が読めれば送り直す", async () => {
+    // https://github.com/akira-nkjm/iwafune/pull/610#pullrequestreview-6188767618
+    const slow = new QueryObserver(qc, {
+      queryKey: keys.analysisResults,
+      queryFn: () => new Promise<never>(() => {}),
+    });
+    slow.subscribe(() => {});
+    const recovered = qc.fetchQuery(dryRunOptions(qc, OPS, false));
+    const outcome = await Promise.race([
+      recovered.then(() => "recovered"),
+      new Promise((resolve) => setTimeout(() => resolve("waiting"), 200)),
+    ]);
+    expect(outcome).toBe("recovered");
+    expect(server.dryRuns).toEqual(["r1", "r2"]);
+    // 画面の導出データの読み直しは、待たずに始めている
+    expect(qc.getQueryState(keys.analysisResults)?.fetchStatus).toBe("fetching");
+  });
+
   it("読み直しても revision が進まなければ送り直さず、版ずれの理由を返す（ループしない）", async () => {
     server.stuck = true;
     await expect(qc.fetchQuery(dryRunOptions(qc, OPS, false))).rejects.toMatchObject({
