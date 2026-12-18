@@ -741,7 +741,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 +reason  = "Hinge edge of the box model"
 ```
 
-（デモではこの組はすでに確認済みなので、ドライランでは理由が置き換わります。）2 つの解析のうち片方が回らないとき（寸法が足りないときなど）は、その解析の指摘の確認済みを、比べる相手がないので古いとは知らせません。
+（デモではこの組はすでに確認済みなので、ドライランでは理由が置き換わります。）2 つの解析のうち片方が回らないとき（寸法が足りないときなど）は、その解析の指摘の確認済みを、比べる相手がないので古いとは知らせません。形態を指さない確認済みも、それが効く配置のどれかで解析が回らなかったときは、所見がそこにだけあるかもしれないので古いとは知らせません。
 
 図の配置です。GUI の「システム図」ページは節点を自動で配置します。`fune view set <DIAGRAM> <NODE> --pos X,Y` は節点を固定し（`--size W,H`、または `--width` か `--height` だけで大きさも固定します）、`fune view edge-set` は線の経路を固定し、`fune view ls <DIAGRAM>` は固定したものを一覧にし、`fune view reset <DIAGRAM>` は自動配置に戻します。配置は `view/` に保存されます。部品やネットを消す（`fune part rm`、`fune net rm`）と、その節点と通る線が配置から外れ、名前を変える（`fune part rename`、`fune net rename`）と、節点と線のキーが書き換わるので、名前を変えたカードは位置と経路を保ちます。GUI で節点をドラッグしたときも、同じものが書かれます。
 
