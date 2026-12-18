@@ -46,7 +46,8 @@ pub enum EphemerisSource {
 /// モジュールの関数（[`position_eci_m`] など）は登録済みの表の写しを取ってここへ渡すだけ。
 ///
 /// 2 回以上位置を引く計算（地心から離れた中心天体に対する相対位置など）は、写しを 1 度だけ取り、同じ [`Ephemeris`] で
-/// 全部を引く。計算の途中で DE440 の登録が入っても、解析式と DE440 の位置が混ざらない。
+/// 全部を引く。その計算の中では、途中で DE440 の登録が入っても解析式と DE440 の位置が混ざらない（保証は同じ [`Ephemeris`] を
+/// 共有する操作に限る。`CentralBody::state_about_parent`・`force` の第三体の項・`solid_tide` は位置ごとに登録済みの状態を独立に読む）。
 /// 表を引数で渡せるので、テストはプロセス全体の登録（`OnceLock`）を変えずに DE440 の経路を検証できる。
 #[derive(Debug, Clone, Copy)]
 pub struct Ephemeris<'a> {

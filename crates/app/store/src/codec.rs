@@ -371,7 +371,7 @@ pub fn encode_cell(cell: &Authored<Scalar>) -> Item {
 
 /// 状態ごとの値の 1 セル。状態の名前が `value` で単位も出典も無いと、数だけの行がスカラーと
 /// 区別できないので、`{ value, unit }` の形で書く。
-fn encode_state_cell(state: &str, cell: &Authored<Scalar>) -> Item {
+pub fn encode_state_cell(state: &str, cell: &Authored<Scalar>) -> Item {
     let bare = cell.value.unit.is_empty()
         && cell.value.min.is_none()
         && cell.value.max.is_none()
