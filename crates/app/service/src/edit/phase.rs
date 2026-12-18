@@ -7,10 +7,12 @@ use super::text::{given, invalid, list_from_text, quantity_from_text};
 use crate::dto::PhaseText;
 use crate::error::Result;
 use fune_model::design::{AttitudeLawSetting, OrbitSettings, Phase};
-use fune_model::value::{SettingValue, setting_from_text};
+use fune_model::value::{SettingValue, setting_from_text, setting_to_json};
 use fune_ops::Op;
+use std::collections::BTreeMap;
 
-/// 打った引数 → `CreatePhase`（`create`）か `SetPhase`（軌道と姿勢則は書かない。`SetPhase` は今のものを残す）。
+/// 打った引数 → `CreatePhase`（`create`）か `SetPhase`。軌道と姿勢則は `--field`・`--orbit` を書いたときだけ載せる
+/// （`SetPhase` は載せなかった上書きを今のまま残し、載せたものは丸ごと置き換える）。
 pub fn phase_op(t: &PhaseText, create: bool) -> Result<Op> {
     let phase = phase_of(t)?;
     Ok(if create {
@@ -21,6 +23,7 @@ pub fn phase_op(t: &PhaseText, create: bool) -> Result<Op> {
 }
 
 fn phase_of(t: &PhaseText) -> Result<Phase> {
+    let (orbit, law) = overrides(t)?;
     Ok(Phase {
         id: t.id.trim().into(),
         label: given(&t.label).map(str::to_owned),
@@ -42,21 +45,88 @@ fn phase_of(t: &PhaseText) -> Result<Phase> {
             .map(Into::into)
             .collect(),
         configuration: given(&t.configuration).map(Into::into),
-        orbit: None,
-        law: Default::default(),
+        orbit,
+        law,
     })
+}
+
+/// `--field PATH=VALUE` の列と `--orbit` → 軌道の上書き（`orbit.*` の欄か `--orbit` があるとき）と姿勢則の上書き（`law.*` の欄があるとき）。
+/// 欄の値は `fune phase set-field` と同じ読み方（`field_value`）。欄を JSON の表に組んで、型付きの構造体として読み直す。
+fn overrides(
+    t: &PhaseText,
+) -> Result<(Option<OrbitSettings>, BTreeMap<String, AttitudeLawSetting>)> {
+    let mut orbit = serde_json::Map::new();
+    let mut law = serde_json::Map::new();
+    let mut orbit_given = t.orbit == Some(true);
+    for entry in t.fields.iter().flatten() {
+        let (path, text) = entry.split_once('=').ok_or_else(|| {
+            invalid(format!(
+                "Phase field `{entry}` must be PATH=VALUE (for example orbit.altitude=\"550 km\")"
+            ))
+        })?;
+        let path = path.trim();
+        let keys: Vec<&str> = path.split('.').collect();
+        let (table, rest) = match keys.as_slice() {
+            ["orbit", rest @ ..] if !rest.is_empty() => {
+                orbit_given = true;
+                (&mut orbit, rest)
+            }
+            ["law", mode, rest @ ..] if !rest.is_empty() && !mode.is_empty() => {
+                (&mut law, &keys[1..])
+            }
+            _ => {
+                return Err(invalid(format!(
+                    "`{path}` is not a phase field path (orbit.<key> or law.<mode>.<key>)"
+                )));
+            }
+        };
+        if rest.iter().any(|k| k.is_empty()) {
+            return Err(invalid(format!("`{path}` is not a phase field path")));
+        }
+        let value = field_value(path, text)?;
+        insert_leaf(table, rest, setting_to_json(&value));
+    }
+    let orbit = orbit_given
+        .then(|| serde_json::from_value(orbit.into()))
+        .transpose()
+        .map_err(|e| invalid(format!("Invalid orbit override: {e}")))?;
+    let law = serde_json::from_value(law.into())
+        .map_err(|e| invalid(format!("Invalid attitude law override: {e}")))?;
+    Ok((orbit, law))
+}
+
+/// 欄の JSON の表に、キーの列で葉を入れる（途中の表は作る）。
+fn insert_leaf(
+    table: &mut serde_json::Map<String, serde_json::Value>,
+    keys: &[&str],
+    leaf: serde_json::Value,
+) {
+    let Some((first, rest)) = keys.split_first() else {
+        return;
+    };
+    if rest.is_empty() {
+        table.insert((*first).to_owned(), leaf);
+        return;
+    }
+    let child = table
+        .entry((*first).to_owned())
+        .or_insert_with(|| serde_json::Value::Object(Default::default()));
+    if let serde_json::Value::Object(child) = child {
+        insert_leaf(child, rest, leaf);
+    }
+}
+
+/// 欄の値の読み方（`set-field` と `--field` で同じ）。型は欄の見本（`field_shape`）か、文字列からの推し量り（`setting_from_text`）で決める。
+fn field_value(path: &str, text: &str) -> Result<SettingValue> {
+    let like = field_shape(path);
+    setting_from_text(text, like.as_ref()).map_err(invalid)
 }
 
 /// `fune phase set-field <ID> <パス> <値>`（`value` が None なら `unset-field`）→ `SetPhaseField`。
 /// 値の型は欄の見本（`OrbitSettings::field_shape`・`AttitudeLawSetting::field_shape`）か、文字列からの推し量り
 /// （`setting_from_text`。整数 → 小数 → 真偽 → 量 → 文字列）で決める。
 pub fn phase_field_op(phase: &str, path: &str, value: Option<&str>) -> Result<Op> {
-    let value = value
-        .map(|text| {
-            let like = field_shape(path);
-            setting_from_text(text, like.as_ref()).map_err(invalid)
-        })
-        .transpose()?;
+    let value = value.map(|text| field_value(path, text)).transpose()?;
     Ok(Op::SetPhaseField {
         phase: phase.trim().to_owned(),
         path: path.trim().to_owned(),
@@ -135,6 +205,7 @@ mod tests {
             duration: Some(" 30 d".into()),
             modes: Some("SAFE, NOMINAL".into()),
             configuration: Some("STOWED".into()),
+            ..Default::default()
         }
     }
 
@@ -150,6 +221,44 @@ mod tests {
         assert_eq!(phase.end, None);
         let back = phase_op(&phase_text(&phase), true).unwrap();
         assert_eq!(back, Op::CreatePhase { phase });
+    }
+
+    #[test]
+    fn fields_become_typed_overrides_and_bad_ones_are_rejected() {
+        let mut t = text();
+        t.fields = Some(vec![
+            "orbit.altitude=550 km".into(),
+            "law.SAFE.law=sun_pointing".into(),
+            "law.SAFE.axis=0 0 1".into(),
+        ]);
+        let Op::SetPhase { phase } = phase_op(&t, false).unwrap() else {
+            panic!("not SetPhase");
+        };
+        let orbit = phase.orbit.unwrap();
+        assert_eq!(orbit.altitude, Some(Quantity::new(550.0, "km")));
+        assert!(phase.law["SAFE"].axis.is_some());
+        // `--orbit` だけなら空の上書き。何も書かなければ今のまま残す（None・空）
+        let mut t = text();
+        t.orbit = Some(true);
+        let Op::SetPhase { phase } = phase_op(&t, false).unwrap() else {
+            panic!("not SetPhase");
+        };
+        assert_eq!(phase.orbit, Some(OrbitSettings::default()));
+        let Op::SetPhase { phase } = phase_op(&text(), false).unwrap() else {
+            panic!("not SetPhase");
+        };
+        assert!(phase.orbit.is_none() && phase.law.is_empty());
+        for bad in [
+            "orbit.altitude",
+            "label=x",
+            "orbit.nope=1",
+            "law.SAFE.axis=0 0 1",
+            "law.SAFE=x",
+        ] {
+            let mut t = text();
+            t.fields = Some(vec![bad.into()]);
+            assert!(phase_op(&t, false).is_err(), "{bad}");
+        }
     }
 
     #[test]

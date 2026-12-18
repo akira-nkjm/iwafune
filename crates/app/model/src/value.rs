@@ -11,7 +11,8 @@ pub mod units;
 
 pub use date::is_calendar_date;
 pub use json::{
-    curve_from_json, is_quantity_json, quantity_from_json, quaternion_from_json, vector_from_json,
+    curve_from_json, is_quantity_json, quantity_from_json, quaternion_from_json, setting_to_json,
+    vector_from_json,
 };
 pub use text::{
     list_from_text, list_to_text, number_to_text, number_unit_to_text, parse_clock_hours,

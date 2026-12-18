@@ -517,10 +517,10 @@ fn an_unreadable_case_epoch_is_refused_by_both_ops() {
     plan(&snap, &[ok]).unwrap();
 }
 
-/// 「CLI としてコピー」は、姿勢則の `law` を `axis` などより先に出す（`axis` を先に書くと、まだ `law` が無いので貼るとき失敗する）。
-/// `SetPhase` が軌道を置き換えるときは、古い軌道の値を残さないよう先に消す。
+/// 「CLI としてコピー」は 1 行で、姿勢則の `law` を `axis` などより先に出す（`--field` は順に読むので、`axis` を先に書くと読みづらい）。
+/// 軌道と姿勢則の置き換えは `unset-orbit` などの別のコミットにせず、同じ行の `--orbit`・`--field` で表す。
 #[test]
-fn phase_commands_write_the_law_before_its_axis_and_clear_the_old_orbit() {
+fn phase_commands_are_one_line_with_the_law_before_its_axis() {
     let mut p = phase("T1");
     p.law = serde_json::from_value(serde_json::json!({
         "NOMINAL": {"law": "body_pointing", "target": "sun", "axis": {"x": 0.0, "y": 0.0, "z": 1.0}}
@@ -531,25 +531,39 @@ fn phase_commands_write_the_law_before_its_axis_and_clear_the_old_orbit() {
     }))
     .ok();
     assert!(p.orbit.is_some());
-    let lines = to_cli(&Op::CreatePhase { phase: p.clone() });
-    let position = |needle: &str| {
-        lines
-            .iter()
-            .position(|l| l.contains(needle))
-            .unwrap_or_else(|| panic!("{needle} in {lines:?}"))
-    };
-    assert!(position("law.NOMINAL.law") < position("law.NOMINAL.axis"));
-    assert!(position("law.NOMINAL.law") < position("law.NOMINAL.target"));
-    let lines = to_cli(&Op::SetPhase { phase: p });
-    assert!(
-        lines[1].starts_with("fune phase unset-orbit T1"),
-        "{lines:?}"
+    for op in [
+        Op::CreatePhase { phase: p.clone() },
+        Op::SetPhase { phase: p.clone() },
+    ] {
+        let lines = to_cli(&op);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let line = &lines[0];
+        let at = |needle: &str| {
+            line.find(needle)
+                .unwrap_or_else(|| panic!("{needle} in {line}"))
+        };
+        assert!(at("law.NOMINAL.law") < at("law.NOMINAL.axis"));
+        assert!(at("law.NOMINAL.law") < at("law.NOMINAL.target"));
+        assert!(
+            at("--orbit") < at("--field \"orbit.altitude=400 km\""),
+            "{line}"
+        );
+        assert!(!line.contains("unset-"), "{line}");
+    }
+    // 空の軌道の上書きは `--orbit` だけで表す
+    let mut empty = phase("T1");
+    empty.orbit = Some(Default::default());
+    assert_eq!(
+        to_cli(&Op::SetPhase { phase: empty }),
+        [format!(
+            "{} --orbit",
+            to_cli(&Op::SetPhase { phase: phase("T1") })[0]
+        )]
     );
 }
 
-/// `SetPhase` が姿勢則を丸ごと置き換えるとき、「CLI としてコピー」は先に姿勢則の上書きをすべて消す
-/// （`phase set` は姿勢則を今のまま残すので、消さずに葉を書くと、新しい値に無いモードの上書きが追加として残る）。
-/// 貼ったあとのフェーズは、Op を当てた結果と同じになる。
+/// `SetPhase` が姿勢則を丸ごと置き換えるとき、「CLI としてコピー」は 1 行の `--field law.*` で表す（`phase set` は `law.*` の欄があれば
+/// 姿勢則の上書きを丸ごと置き換えるので、新しい値に無いモードの上書きは残らない）。
 #[test]
 fn replacing_the_whole_law_copies_as_a_replacement() {
     let snap = snapshot();
@@ -579,16 +593,14 @@ fn replacing_the_whole_law_copies_as_a_replacement() {
         ["NOMINAL"]
     );
     let lines = to_cli(&Op::SetPhase { phase: new });
+    assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
-        lines.iter().any(|l| l == "fune phase unset-law T1"),
+        lines[0].ends_with("--field law.NOMINAL.law=nadir_pointing"),
         "{lines:?}"
     );
-    let unset = lines.iter().position(|l| l == "fune phase unset-law T1");
-    let leaf = lines.iter().position(|l| l.contains("law.NOMINAL.law"));
-    assert!(unset < leaf, "{lines:?}");
     // 姿勢則を持たない `SetPhase` は今の姿勢則を残すので、消さない
     let lines = to_cli(&Op::SetPhase { phase: phase("T1") });
-    assert!(!lines.iter().any(|l| l.contains("unset-law")), "{lines:?}");
+    assert!(!lines[0].contains("--field"), "{lines:?}");
     // モードを省いた消去は、上書きが 1 つも無くても通る
     let cleared = plan(
         &snap,
