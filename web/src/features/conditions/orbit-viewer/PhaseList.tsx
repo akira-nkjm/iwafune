@@ -168,6 +168,9 @@ function PhaseRow({
         )}
       </div>
       {viewable ? <PhaseFacts phase={phase} /> : <Unviewable phase={phase} design={design} />}
+      {viewable && phase.missing.length > 0 && (
+        <MissingList design={design} missing={phase.missing} />
+      )}
       {viewable && <PhaseManeuvers phase={phase} />}
     </li>
   );
