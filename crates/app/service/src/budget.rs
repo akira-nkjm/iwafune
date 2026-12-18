@@ -45,11 +45,40 @@ pub(crate) fn budget_cached(
     session.cached_result(&(kind, case), || budget_in(session.snapshot(), kind, case))
 }
 
+/// 開いた設計の、合計と判定だけが要るバジェット（要求の適合表）。配分の行が読めなくても
+/// （単位が合わないなど）、要求が持つ上限との比較は止めず、`rows` を空にして返す。
+/// 行の誤りを含めて確かめるときは [`budget_cached`] を使う。
+pub(crate) fn budget_totals_cached(
+    session: &Session,
+    kind: BudgetKind,
+    case: Option<&str>,
+) -> Result<Rc<BudgetView>> {
+    session.cached_result(&(kind, case, "totals"), || {
+        budget_view(session.snapshot(), kind, case, Rows::Skippable)
+    })
+}
+
+/// 配分の行を読めないとき、誤りにするか（直接のバジェット）、行を空にして合計だけ返すか（要求の適合表）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rows {
+    Strict,
+    Skippable,
+}
+
 /// 読み込み済みの設計 `s` のバジェット（[`budget`] と [`budget_cached`] の中身）。
 fn budget_in(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<BudgetView> {
+    budget_view(s, kind, case, Rows::Strict)
+}
+
+fn budget_view(
+    s: &Snapshot,
+    kind: BudgetKind,
+    case: Option<&str>,
+    rows: Rows,
+) -> Result<BudgetView> {
     let mut view = header(&s.design, kind, case.map(str::to_owned));
     match count(s, kind, case) {
-        Ok(counted) => fill(&s.design, &mut view, counted)?,
+        Ok(counted) => fill(&s.design, &mut view, counted, rows)?,
         Err(Uncounted::Missing(m)) => view.missing = crate::fixes::complete(s, m.into_vec()),
         Err(Uncounted::Failed(e)) => return Err(e),
     }
@@ -329,11 +358,18 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
 }
 
 /// 数えた結果から合計・余裕・判定・行を入れる。
-fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted) -> Result<()> {
+fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted, mode: Rows) -> Result<()> {
     let dim = view.kind.dimension();
     let q = |v: f64| quantity_auto(v, dim);
     let (limit, system_margin) = allocated(design, view.kind);
-    view.rows = rows(design, view.kind, &counted.items)?;
+    view.rows = match rows(design, view.kind, &counted.items) {
+        Ok(rows) => rows,
+        Err(e) if mode == Rows::Skippable => {
+            view.notes.push(e.to_string());
+            Vec::new()
+        }
+        Err(e) => return Err(e),
+    };
     if view.kind == BudgetKind::Mass
         && let Some(item) = harness::allowance(design, &counted.items)?
     {

@@ -238,6 +238,17 @@ async fn command_text_becomes_ops_or_400() {
     assert_eq!(s, StatusCode::OK, "{ops}");
     assert_eq!(ops[0]["op"], "set_net_field", "{ops}");
     assert_eq!(ops[0]["field"]["value"]["unit"], "V", "{ops}");
+    // カタログ品の追加も同じ入口（品の ID はカタログ名を補い、成熟度の綴りは service が読む）。
+    let add = json!({ "command": "catalog_add", "id": "rw_new", "kind": "reaction_wheel",
+        "maturity": "modified" });
+    let (s, ops) = call(&r, "POST", "/api/v1/ops/from_command", Some(add)).await;
+    assert_eq!(s, StatusCode::OK, "{ops}");
+    assert_eq!(ops[0]["op"], "create_catalog_item", "{ops}");
+    assert!(ops[0]["id"].as_str().unwrap().ends_with("/rw_new"), "{ops}");
+    let bad_add = json!({ "command": "catalog_add", "id": "rw_new", "kind": "reaction_wheel",
+        "maturity": "brand_new" });
+    let (s, e) = call(&r, "POST", "/api/v1/ops/from_command", Some(bad_add)).await;
+    assert!(s.is_client_error(), "{s} {e}");
     let bad = json!({ "command": "mode_set", "cells": [
         { "mode": "NOMINAL", "part": "UHF_TRX", "state": "rx", "duty": { "tx": "ten" } }] });
     let (s, e) = call(&r, "POST", "/api/v1/ops/from_command", Some(bad)).await;

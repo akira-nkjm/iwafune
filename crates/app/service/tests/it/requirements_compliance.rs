@@ -291,3 +291,35 @@ fn a_budget_row_names_the_deciding_case() {
     assert!(storage.check.is_none());
     assert!(storage.margin.is_some_and(|m| m < 0.0));
 }
+
+/// 配分の行の単位が質量と合わなくても、要求が持つ上限との比較（要求レベルの違反）は止めない。
+/// 直接のバジェットは入力の誤りのまま（行を直すまで出さない）。
+#[test]
+fn an_invalid_allocation_row_does_not_hide_a_requirement_violation() {
+    let tmp = tempfile::tempdir().unwrap();
+    copy_dir(&demo_root(), tmp.path());
+    let allocation = tmp.path().join("budget/allocation.toml");
+    let text = std::fs::read_to_string(&allocation).unwrap();
+    let text = text.replacen(
+        "{ value = 1.6, unit = \"kg\" }",
+        "{ value = 1.6, unit = \"V\" }",
+        1,
+    );
+    std::fs::write(&allocation, text).unwrap();
+    let requirement = tmp.path().join("requirements/R_MASS.toml");
+    let text = std::fs::read_to_string(&requirement).unwrap();
+    std::fs::write(&requirement, text.replace("value = 12.0", "value = 0.5")).unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let report = compliance(&ws).unwrap();
+    let mass = row(&report, "R_MASS");
+    assert_eq!(mass.verdict, Some(Verdict::Violation), "{mass:?}");
+    assert!(fails(&report, false));
+
+    let direct = fune_service::budget::budget(
+        &ws,
+        fune_service::dto::BudgetKind::Mass,
+        &fune_service::dto::BudgetRequest::default(),
+    );
+    assert!(direct.is_err(), "the direct budget keeps the input error");
+}

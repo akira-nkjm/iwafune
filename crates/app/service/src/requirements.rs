@@ -17,7 +17,7 @@
 //! 判定のキーは、要求の `check` が接頭辞として当たるもの（`margin` は `margin:<回線>@<局>` のすべて。`key_covers`）を集める。
 
 use crate::analysis::run_cached;
-use crate::budget::budget_cached;
+use crate::budget::budget_totals_cached;
 use crate::budget::failure::propellant_gap;
 use crate::dto::{
     AnalysisRunResult, AnalysisRunStatus, BudgetKind, BudgetPropellant, BudgetView, CheckView,
@@ -242,7 +242,7 @@ fn judge_budget(
     kind: BudgetKind,
     case: Option<String>,
 ) -> ComplianceCase {
-    let b = match draft.and_then(|d| budget_cached(&d, kind, case.as_deref())) {
+    let b = match draft.and_then(|d| budget_totals_cached(&d, kind, case.as_deref())) {
         Err(e) => return unverified(case, NotVerifiedReason::Failed, Some(e.to_string())),
         Ok(b) => b,
     };

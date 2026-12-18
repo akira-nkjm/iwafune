@@ -884,7 +884,7 @@ $ fune report export --out exports/report
 ✔ Wrote 5 files to exports/report (revision b3:5e54b14f210a…)
 ```
 
-It writes `data.json`, `iwafune.typ`, `example.typ` and, for the history items, a `figs/` directory of SVG figures. Each export removes only the figures that the previous export wrote (listed in `.fune-report-figures`) and the new output no longer has; other files in `figs/` are kept. The command returns an error if it cannot list the figures.
+It writes `data.json`, `iwafune.typ`, `example.typ` and, for the history items, a `figs/` directory of SVG figures. Each export removes only the figures that the previous export wrote (listed in `.fune-report-figures`) and the new output no longer has; other files in `figs/` are kept. Only direct `figs/*.svg` entries of the list are ever removed. The list is updated before the figures are written and keeps any figure that could not be removed, so an interrupted or failed export is cleaned up by the next one. The command returns an error if it cannot read the list or remove a figure.
 
 Options:
 

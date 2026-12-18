@@ -7,11 +7,14 @@ use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::thread::{self, ScopedJoinHandle};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 /// 共有カタログの git を 1 回呼ぶときの上限。遅い回線での最初の取得を切らないよう、長めに取る。
 const GIT_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// git を止めたあと、パイプの読み書きのスレッドが終わるのを待つ上限。
+const PIPE_GRACE: Duration = Duration::from_secs(1);
 
 #[derive(Debug, thiserror::Error)]
 enum GitError {
@@ -213,43 +216,50 @@ fn collect_git_output(
     timeout: Duration,
 ) -> Result<Vec<u8>, GitError> {
     let deadline = Instant::now() + timeout;
-    thread::scope(|scope| {
-        // 標準入力と出力を同時に処理して、互いのパイプが詰まるのを防ぐ。
-        let mut input = child.stdin.take();
-        let output = child.stdout.take();
-        let errors = child.stderr.take();
-        let writer = scope.spawn(move || match (stdin, input.as_mut()) {
-            (Some(bytes), Some(pipe)) => pipe.write_all(bytes),
-            _ => Ok(()),
-        });
-        let stdout = scope.spawn(move || read_pipe(output));
-        let stderr = scope.spawn(move || read_pipe(errors));
-        let status = wait_for_git(&mut child, deadline, || {
-            writer.is_finished() && stdout.is_finished() && stderr.is_finished()
-        });
-        if !matches!(status, Ok(Some(_))) {
-            stop_git(&mut child);
-        }
-        let written = join_pipe(writer, "write to git");
-        let output = join_pipe(stdout, "read git stdout");
-        let errors = join_pipe(stderr, "read git stderr");
+    // 標準入力と出力を同時に処理して、互いのパイプが詰まるのを防ぐ。
+    // 別セッションの子孫がパイプを持ち続けても呼び出しを戻せるよう、読み書きは scope ではなく切り離せるスレッドで行う。
+    let mut input = child.stdin.take();
+    let output = child.stdout.take();
+    let errors = child.stderr.take();
+    let bytes = stdin.map(<[u8]>::to_vec);
+    let writer = thread::spawn(move || match (bytes, input.as_mut()) {
+        (Some(bytes), Some(pipe)) => pipe.write_all(&bytes),
+        _ => Ok(()),
+    });
+    let stdout = thread::spawn(move || read_pipe(output));
+    let stderr = thread::spawn(move || read_pipe(errors));
+    let status = wait_for_git(&mut child, deadline, || {
+        writer.is_finished() && stdout.is_finished() && stderr.is_finished()
+    });
+    if !matches!(status, Ok(Some(_))) {
+        stop_git(&mut child);
+        wait_for_pipes(|| writer.is_finished() && stdout.is_finished() && stderr.is_finished());
+    }
+    let written = join_pipe(writer, "write to git");
+    let output = join_pipe(stdout, "read git stdout");
+    let errors = join_pipe(stderr, "read git stderr");
 
-        let status = status
-            .map_err(|e| GitError::Execution(format!("Cannot wait for git to finish: {e}")))?
-            .ok_or_else(|| {
-                GitError::Execution(format!("git {command} timed out after {timeout:?}"))
-            })?;
-        written?;
-        let errors = errors?;
-        if !status.success() {
-            let stderr = String::from_utf8_lossy(&errors);
-            return Err(GitError::Exited(format!(
-                "git {command} failed: {}",
-                stderr.trim()
-            )));
-        }
-        output
-    })
+    let status = status
+        .map_err(|e| GitError::Execution(format!("Cannot wait for git to finish: {e}")))?
+        .ok_or_else(|| GitError::Execution(format!("git {command} timed out after {timeout:?}")))?;
+    written?;
+    let errors = errors?;
+    if !status.success() {
+        let stderr = String::from_utf8_lossy(&errors);
+        return Err(GitError::Exited(format!(
+            "git {command} failed: {}",
+            stderr.trim()
+        )));
+    }
+    output
+}
+
+/// git を止めたあと、パイプのスレッドが終わるのを `PIPE_GRACE` だけ待つ（プロセスグループを抜けた子孫が持つパイプは待たない）。
+fn wait_for_pipes(done: impl Fn() -> bool) {
+    let end = Instant::now() + PIPE_GRACE;
+    while Instant::now() < end && !done() {
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn read_pipe(pipe: Option<impl Read>) -> io::Result<Vec<u8>> {
@@ -260,7 +270,13 @@ fn read_pipe(pipe: Option<impl Read>) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn join_pipe<T>(thread: ScopedJoinHandle<'_, io::Result<T>>, action: &str) -> Result<T, GitError> {
+/// 終わったスレッドの結果を取る。終わっていなければ（別セッションの子孫がパイプを持つ）待たずに手放す。
+fn join_pipe<T>(thread: JoinHandle<io::Result<T>>, action: &str) -> Result<T, GitError> {
+    if !thread.is_finished() {
+        return Err(GitError::Execution(format!(
+            "Cannot {action}: another process still holds the pipe"
+        )));
+    }
     thread
         .join()
         .map_err(|_| GitError::Execution(format!("Cannot {action}")))?
@@ -345,6 +361,34 @@ mod tests {
     #[test]
     fn times_out_pipes_left_open_by_a_descendant_after_git_exits() {
         assert_git_times_out("exit 0", Some(&vec![0; 1024 * 1024]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_is_returned_even_if_a_detached_descendant_holds_the_pipes() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let git = dir.path().join("git");
+        // 別セッションの孫がパイプを持ったまま残る（プロセスグループの停止では止まらない）。
+        std::fs::write(&git, "#!/bin/sh\nsetsid sleep 4 &\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let start = Instant::now();
+        let error = run_git(
+            Command::new(git),
+            None,
+            &["fetch"],
+            None,
+            Duration::from_millis(200),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("timed out"), "{error}");
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "returned after {:?}",
+            start.elapsed()
+        );
     }
 
     #[test]

@@ -117,6 +117,10 @@ pub(super) fn attr_value(ws: &Workspace, attr: &str, slot: AttrSlot, t: &SetText
     })?;
     match value {
         Value::Scalar(s) => Ok(Value::Scalar(with_bounds(s, t)?)),
+        Value::Vec3(v) => finite_components(&t.value, &[v.x, v.y, v.z]).map(|()| Value::Vec3(v)),
+        Value::Quat(q) => {
+            finite_components(&t.value, &[q.w, q.x, q.y, q.z]).map(|()| Value::Quat(q))
+        }
         other => Ok(other),
     }
 }
@@ -197,10 +201,28 @@ fn setting_value(ws: &Workspace, path: &SettingPath, text: &SetText) -> Result<S
 
 /// 打った文字列 → 設定の値（`like` は欄の今の値か値の形の見本。`fune set` と下書きの `thermal_set` が同じ読み方を通る）。
 pub(super) fn setting_text_value(text: &str, like: Option<SettingValue>) -> Result<SettingValue> {
-    setting_from_text(text, like.as_ref()).map_err(|e| match like {
+    let value = setting_from_text(text, like.as_ref()).map_err(|e| match like {
         Some(SettingValue::Quantity(_)) => quantity_error(text.trim(), e),
         _ => invalid(e),
-    })
+    })?;
+    match &value {
+        SettingValue::Vector(v) => finite_components(text, &[v.x, v.y, v.z])?,
+        SettingValue::Quaternion(q) => finite_components(text, &[q.w, q.x, q.y, q.z])?,
+        _ => {}
+    }
+    Ok(value)
+}
+
+/// 成分がすべて有限か（`inf`・`NaN` は JSON で `null` になり、返した Op を読み戻せないので入力で断る）。
+fn finite_components(text: &str, components: &[f64]) -> Result<()> {
+    if components.iter().all(|c| c.is_finite()) {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "Every component must be a finite number: {}",
+            text.trim()
+        )))
+    }
 }
 
 // 未設定でも、AOCS の姿勢則の軸と回転は文字列ではなく構造の値として読む（欄の形は model が持つ）。
@@ -260,7 +282,7 @@ pub(super) fn thermal_field_type(path: &SettingPath) -> Option<SettingValue> {
 /// 文字列 → ベクトル（`"0 0 12 mm"`）。`fune part place --position` 用。
 pub fn vector_from_text(text: &str) -> Result<Vector3> {
     match value_from_text(text, ValueType::Vec3).map_err(invalid)? {
-        Value::Vec3(v) => Ok(v),
+        Value::Vec3(v) => finite_components(text, &[v.x, v.y, v.z]).map(|()| v),
         _ => Err(invalid(format!("Cannot read as a vector: {text}"))),
     }
 }
@@ -268,7 +290,7 @@ pub fn vector_from_text(text: &str) -> Result<Vector3> {
 /// 文字列 → クォータニオン（`"1 0 0 0"`、w x y z）。
 pub fn quaternion_from_text(text: &str) -> Result<Quaternion> {
     match value_from_text(text, ValueType::Quat).map_err(invalid)? {
-        Value::Quat(q) => Ok(q),
+        Value::Quat(q) => finite_components(text, &[q.w, q.x, q.y, q.z]).map(|()| q),
         _ => Err(invalid(format!("Cannot read as a quaternion: {text}"))),
     }
 }
@@ -412,5 +434,31 @@ mod tests {
         assert_eq!(port_from_text("OBC.CAN1").unwrap(), expected);
         assert!(port_from_text(" OBC ").is_err());
         assert!(port_from_text("OBC. CAN1.x").is_err());
+    }
+
+    /// 非有限の成分（`inf`・`NaN`）を持つベクトルは、設定の値としても `vector_from_text` でも断る
+    /// （JSON では `null` になり、返した Op を適用のときに読み戻せない）。
+    #[test]
+    fn non_finite_vector_components_are_rejected() {
+        let ws = Workspace::open(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"),
+        )
+        .unwrap();
+        let set = |value: &str| {
+            crate::edit::set_op(
+                &ws,
+                &SetText {
+                    path: "analysis.aocs.cp_offset_aero".into(),
+                    value: value.into(),
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(set("0 0 1 m").is_ok());
+        assert!(set("0 0 inf m").is_err());
+        assert!(set("NaN 0 1 m").is_err());
+        assert!(vector_from_text("0 0 inf mm").is_err());
+        assert!(vector_from_text("0 0 -inf mm").is_err());
+        assert!(vector_from_text("0 0 12 mm").is_ok());
     }
 }

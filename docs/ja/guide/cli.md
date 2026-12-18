@@ -884,7 +884,7 @@ $ fune report export --out exports/report
 ✔ Wrote 5 files to exports/report (revision b3:5e54b14f210a…)
 ```
 
-`data.json`、`iwafune.typ`、`example.typ` と、履歴の項目があれば SVG の図を入れた `figs/` ディレクトリを書きます。再出力時は、前回の書き出しが書いた図（`.fune-report-figures` に記録）のうち今回の出力に無いものだけを削除し、`figs/` の中の他のファイルは残します。図を列挙できない場合、コマンドはエラーを返します。
+`data.json`、`iwafune.typ`、`example.typ` と、履歴の項目があれば SVG の図を入れた `figs/` ディレクトリを書きます。再出力時は、前回の書き出しが書いた図（`.fune-report-figures` に記録）のうち今回の出力に無いものだけを削除し、`figs/` の中の他のファイルは残します。記録のうち消すのは `figs/` 直下の `*.svg` だけです。記録は図を書く前に更新し、消せなかった図も残すので、途中で失敗・中断した書き出しも次の書き出しで片付きます。記録を読めない場合と図を消せない場合、コマンドはエラーを返します。
 
 オプションは次のとおりです。
 

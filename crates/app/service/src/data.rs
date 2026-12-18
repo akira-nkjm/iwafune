@@ -23,6 +23,7 @@ use crate::dto::{DataItem, DataStatus};
 use crate::error::{Result, ServiceError};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// キャッシュのディレクトリ。
 pub fn cache_dir() -> Result<PathBuf> {
@@ -139,7 +140,13 @@ fn fetch_in(dir: &Path, id: &str, table: &[&Dataset], download: Downloader<'_>) 
         return Err(ServiceError::not_found("data", id));
     };
     std::fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
-    let tmp = dir.join(format!(".download-{}", std::process::id()));
+    // 同時の取得が互いの一時ディレクトリを消さないよう、呼び出しごとに別の名前にする。
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let tmp = dir.join(format!(
+        ".download-{}-{}",
+        std::process::id(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&tmp).map_err(|e| io_error(&tmp, e))?;
     let result = run(&tmp, dir);
     let _ = std::fs::remove_dir_all(&tmp);
