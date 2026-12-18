@@ -951,6 +951,8 @@ The items are named `<name>/<ID>`, and read-only. Use them like any item: `fune 
 
 Shared catalog fetches and updates allow 5 minutes per git command. If a command times out, the operation stops and reports which git command exceeded the limit.
 
+If a cache directory under `.fune/catalogs/` cannot be read (for example after a permission change), every command except `fune catalog fetch` stops with the error. `fune catalog fetch` skips the unreadable cache, removes it and extracts it again from the pinned commit, so it also repairs the cache.
+
 To move to a newer commit of the repository, update the catalog. The command shows what changed:
 
 ```console

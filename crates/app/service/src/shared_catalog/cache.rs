@@ -6,10 +6,40 @@ use crate::error::{Result, ServiceError};
 use fune_store::layout::{SHARED_CATALOG_DIRS, is_cache_key, is_cacheable, shared_catalog_dir};
 use std::path::{Path, PathBuf};
 
-/// commit の中身がキャッシュにあるか。
+/// commit の中身がキャッシュにあり、読めるか（読めないディレクトリは「ある」とみなさない。作り直す）。
 pub(super) fn exists(root: &Path, name: &str, commit: &str) -> bool {
-    is_cache_key(name, commit) && root.join(shared_catalog_dir(name, commit)).is_dir()
+    if !is_cache_key(name, commit) {
+        return false;
+    }
+    let dir = root.join(shared_catalog_dir(name, commit));
+    dir.is_dir() && fune_store::read::read_cache(&dir).is_ok()
 }
+
+/// 読めないキャッシュのディレクトリを消す（権限が外れた中のディレクトリも、開けるようにしてから消す）。
+fn discard(dir: &Path) -> Result<()> {
+    make_traversable(dir);
+    std::fs::remove_dir_all(dir).map_err(|e| io_error(dir, &e))
+}
+
+#[cfg(unix)]
+fn make_traversable(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::symlink_metadata(dir) else {
+        return;
+    };
+    if !meta.is_dir() {
+        return;
+    }
+    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            make_traversable(&entry.path());
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn make_traversable(_dir: &Path) {}
 
 /// commit の `catalog/`・`sources/`（どちらもディレクトリの下も）の `.toml` をキャッシュに置く（既にあれば何もしない）。
 pub(super) fn extract(root: &Path, name: &str, mirror: &Mirror, commit: &str) -> Result<()> {
@@ -22,6 +52,10 @@ pub(super) fn extract(root: &Path, name: &str, mirror: &Mirror, commit: &str) ->
         return Ok(());
     }
     let dir = root.join(shared_catalog_dir(name, commit));
+    if dir.exists() {
+        // あるのに読めないキャッシュ（`exists` が偽）。名前を変えて置けないので、先に消す
+        discard(&dir)?;
+    }
     let tmp = PathBuf::from(format!("{}.tmp-{}", dir.display(), std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let result = write_all(&tmp, mirror, commit)
@@ -50,4 +84,32 @@ fn write_all(tmp: &Path, mirror: &Mirror, commit: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    /// 読めないキャッシュは「ある」とみなさず、消してから作り直せる（#727）。
+    #[test]
+    fn an_unreadable_cache_is_not_complete_and_is_discarded() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join(shared_catalog_dir("lab", COMMIT));
+        std::fs::create_dir_all(cache.join("catalog")).unwrap();
+        std::fs::write(cache.join("catalog/rw.toml"), "kind = \"x\"\n").unwrap();
+        assert!(exists(dir.path(), "lab", COMMIT));
+        let broken = cache.join("catalog");
+        std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read_dir(&broken).is_ok() {
+            // root では読めてしまう
+            std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o755)).unwrap();
+            return;
+        }
+        assert!(!exists(dir.path(), "lab", COMMIT));
+        discard(&cache).unwrap();
+        assert!(!cache.exists());
+    }
 }

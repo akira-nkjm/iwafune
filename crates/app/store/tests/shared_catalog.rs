@@ -290,3 +290,36 @@ fn a_repeated_lock_name_does_not_drop_the_other_pins() {
         d.load_diagnostics
     );
 }
+
+/// 取得（`fune catalog fetch`）の読み込みだけは、読めないキャッシュを飛ばして設計を読める。通常の読み込みは誤りのまま（#727）。
+#[cfg(unix)]
+#[test]
+fn a_lenient_load_skips_an_unreadable_cache() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = |rel: &str, text: &str| {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("fune.toml", &project("v1"));
+    write("catalog.lock", &catalog_lock_text(&lock("v1")).unwrap());
+    let cache = format!(".fune/catalogs/lab/{COMMIT}");
+    write(&format!("{cache}/catalog/rw.toml"), RW);
+    let sub = root.join(&cache).join("catalog");
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = std::fs::read_dir(&sub).is_ok(); // root では読めてしまう
+    let strict = fune_store::load(root);
+    let lenient = fune_store::load_lenient(root);
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if !readable {
+        assert!(strict.is_err());
+        let snapshot = lenient.expect("a lenient load skips the unreadable cache");
+        assert!(snapshot.design.catalog.is_empty());
+        assert_eq!(
+            snapshot.design.shared_catalog_statuses()[0].state,
+            SharedCatalogState::NotFetched
+        );
+    }
+}

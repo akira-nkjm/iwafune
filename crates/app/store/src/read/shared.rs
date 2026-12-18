@@ -44,8 +44,10 @@ pub fn parse_lock_lenient(text: &str) -> Result<(CatalogLock, Vec<String>), Stri
 }
 
 /// lock の commit ごとのキャッシュを `set` の読み取り専用の層に読む（lock が無い・読めない・キャッシュが無いものは飛ばす。
-/// 状態は検査が lock とキャッシュの有無から判定する）。
-pub(super) fn scan_cache(root: &Path, set: &mut FileSet) -> Result<(), StoreError> {
+/// 状態は検査が lock とキャッシュの有無から判定する）。読めないキャッシュは、通常は読み込みの誤り（不完全なものを
+/// 正常に扱わない）。`lenient`（`fune catalog fetch` の読み込み）のときだけ、そのカタログのキャッシュは無いものとして飛ばす
+/// （取得がキャッシュを作り直して直すため）。
+pub(super) fn scan_cache(root: &Path, set: &mut FileSet, lenient: bool) -> Result<(), StoreError> {
     let Some(lock) = set
         .get(LOCK_FILE)
         .and_then(|t| parse_lock_lenient(t).ok())
@@ -61,13 +63,23 @@ pub(super) fn scan_cache(root: &Path, set: &mut FileSet) -> Result<(), StoreErro
         if !dir.is_dir() {
             continue;
         }
-        let mut files = FileSet::new();
-        for sub in SHARED_CATALOG_DIRS {
-            read_toml(&dir.join(sub), sub, &mut files)?;
+        match read_cache(&dir) {
+            Ok(files) => set.insert_shared(entry.name.clone(), files),
+            Err(_) if lenient => {}
+            Err(e) => return Err(e),
         }
-        set.insert_shared(entry.name.clone(), files);
     }
     Ok(())
+}
+
+/// キャッシュのディレクトリ 1 つ（`.fune/catalogs/<名前>/<commit>/`）の `catalog/`・`sources/` を読む。
+/// 読めないところがあれば誤り。**キャッシュが読めるかの判定はここだけ**（取得も同じ関数で確かめる）。
+pub fn read_cache(dir: &Path) -> Result<FileSet, StoreError> {
+    let mut files = FileSet::new();
+    for sub in SHARED_CATALOG_DIRS {
+        read_toml(&dir.join(sub), sub, &mut files)?;
+    }
+    Ok(files)
 }
 
 /// ディレクトリの下の `.toml` を `<rel>/<パス>.toml` として読む（無ければ何もしない。`.` で始まる名前は飛ばす）。
