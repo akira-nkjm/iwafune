@@ -182,3 +182,16 @@ fn missing_first_level_of_a_chain_is_created_at_the_top() {
         OpError::Invalid { .. }
     ));
 }
+
+/// グループの ID が既存の部品の ID と同じなら断る（部品が組立品に変わってしまう。#729）。組立品への移動（`under` なし）は通る。
+#[test]
+fn a_group_path_ending_at_an_existing_part_is_refused() {
+    let snap = snapshot();
+    let err = plan(&snap, &[mv("GPS", Some("STT"), &["aocs"])]).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("`STT` is an existing part, not a group"),
+        "{err}"
+    );
+    assert!(plan(&snap, &[mv("GPS", Some("STT"), &[])]).is_ok());
+}

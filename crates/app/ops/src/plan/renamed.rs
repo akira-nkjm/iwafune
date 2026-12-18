@@ -111,10 +111,17 @@ pub(super) fn through_renames(d: &Diagnostic, renames: &[(String, String)]) -> V
 /// `text` の名前の変更ごとの、替える出現の選び方すべて（上限を超えたら全部替えるものと元のもの）。
 fn variants(text: &str, renames: &[(String, String)]) -> Vec<String> {
     let mut all: BTreeSet<String> = BTreeSet::from([text.to_owned()]);
-    for (from, to) in renames {
+    for (i, (from, to)) in renames.iter().enumerate() {
+        // 後の改名が `from` を新しい名前に使うと、変えない形は同じ種類の別のエンティティ（元の名前を引き継いだもの）の error と
+        // 区別できない。そのときは全部替えた形だけにする（有効な計画を拒む側に倒す）
+        let reused = renames[i + 1..].iter().any(|(_, later)| later == from);
         let mut next = BTreeSet::new();
         for t in &all {
-            next.extend(replace_some(t, from, to));
+            if reused {
+                next.insert(replace_id(t, from, to));
+            } else {
+                next.extend(replace_some(t, from, to));
+            }
         }
         if next.len() > MAX_VARIANTS {
             // 組み合わせが多すぎるときは、全部替えた形だけにして打ち切る

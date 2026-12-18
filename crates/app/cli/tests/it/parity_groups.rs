@@ -3,7 +3,9 @@
 
 use crate::common;
 
-use common::{assert_same_files, demo_copy, post_json, run_cli};
+use common::{
+    assert_same_files, demo_copy, fune, post_json, post_json_response, run_cli, snapshot_files,
+};
 use serde_json::{Value, json};
 
 struct Step {
@@ -105,4 +107,32 @@ fn nested_group_path_creates_the_missing_levels() {
     );
     assert_same_files(&nested, &http, "create_part with a new first level");
     assert!(http.join("parts/fresh/inner/SPARE.toml").is_file());
+}
+
+/// 新しいグループの ID が既存の部品の ID と同じなら、CLI も HTTP も同じ診断で断り、ファイルは変わらない
+/// （部品が組立品に変わるのを防ぐ。#729）。
+#[test]
+fn a_group_id_equal_to_an_existing_part_is_refused_the_same_way() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t, root) = demo_copy();
+    let before = snapshot_files(&root);
+    let out = fune()
+        .arg("-C")
+        .arg(&root)
+        .args(["part", "mv", "GPS", "aocs/STT"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let cli_err = String::from_utf8_lossy(&out.stderr).into_owned();
+    let (status, body) = post_json_response(
+        &rt,
+        &root,
+        "/api/v1/ops",
+        json!({ "ops": [{ "op": "move_part", "id": "GPS", "to": "STT", "under": ["aocs"] }] }),
+    );
+    assert_ne!(status, axum::http::StatusCode::OK, "{body}");
+    let message = "`STT` is an existing part, not a group";
+    assert!(cli_err.contains(message), "{cli_err}");
+    assert!(body.to_string().contains(message), "{body}");
+    assert_eq!(snapshot_files(&root), before);
 }

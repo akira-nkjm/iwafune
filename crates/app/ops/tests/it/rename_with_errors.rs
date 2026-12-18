@@ -75,3 +75,27 @@ fn a_rename_that_adds_a_new_error_is_still_rejected() {
         ),
     }
 }
+/// 改名の連鎖で、別の部品が元の名前になり同じ種類の error を新しく起こしたら、元からあった error として通さない（#731）。
+#[test]
+fn a_chained_rename_does_not_hide_a_new_error_on_the_reused_name() {
+    let snap = with_broken_gps();
+    let ops = [
+        Op::RenamePart {
+            id: "GPS".into(),
+            to: "GPS_A".into(),
+        },
+        Op::RenamePart {
+            id: "STT".into(),
+            to: "GPS".into(),
+        },
+        Op::Place {
+            part: "GPS".into(),
+            on: Some("NOPE".into()),
+            point: None,
+            position: None,
+            orientation: None,
+            configuration: None,
+        },
+    ];
+    assert!(matches!(plan(&snap, &ops), Err(OpError::Rejected { .. })));
+}

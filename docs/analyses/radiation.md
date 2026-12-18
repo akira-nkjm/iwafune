@@ -269,7 +269,7 @@ Electrons dominate at small depth and are gone beyond about 15 mm, so which case
 
 ### Verification and source
 
-`proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power` in `orbit/trapped_dose/tests.rs` checks that, for a synthetic proton map, the near-zero-depth dose agrees within 1.5 % with an independent integral over the range table; `radiation/shielding/tests.rs` reproduces the NBS TN 1116 exponential-spectrum sample (integral flux $2.2719\times10^{10}$, mean energy 28.50006 MeV).
+`proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power` in `orbit/trapped_dose/tests.rs` checks that, for a synthetic proton map, the near-zero-depth dose agrees within 1.5 % with an independent integral over the range table; `radiation/shielding/tests.rs` reproduces the NBS TN 1116 exponential-spectrum sample (integral flux $2.2719\times10^{10}$, mean energy 28.50006 MeV), and `radiation/shielding/tests/tn1116_electron.rs` compares the electron and bremsstrahlung doses of its electron sample within the differences NISTIR 5477 publishes between SHIELDOSE and SHIELDOSE-2.
 `two_positive_differential_points_after_the_first_interval_warn` checks the warning using a synthetic integral spectrum. Source: [analysis](../../crates/lib/analysis/src/orbit/trapped_dose.rs), [spectrum preparation](../../crates/lib/analysis/src/orbit/trapped_dose/spectrum.rs), [dose integral and sphere](../../crates/lib/astro/src/radiation/shielding/dose.rs).
 
 ## orbit.total_dose — Total ionising dose

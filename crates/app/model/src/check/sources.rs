@@ -180,6 +180,16 @@ fn quantity_uses<'a>(design: &'a crate::Design, out: &mut Vec<SourceUse<'a>>) {
     }
 }
 
+/// 量の形か。`quantity_from_json` と同じ欄（`value`・`unit`・`from`）だが、JSON は非有限の数（`nan`・`inf`）を `null` にするので、
+/// `value` が `null` でも量として扱う（数の妥当性は別の検査が見る。ここは出典の参照を集めるだけ）。
+fn is_quantity_shape(map: &serde_json::Map<String, serde_json::Value>) -> bool {
+    map.keys()
+        .all(|k| matches!(k.as_str(), "value" | "unit" | "from"))
+        && map
+            .get("value")
+            .is_some_and(|v| v.is_number() || v.is_null())
+}
+
 /// JSON の木の中の量（`{ value, unit, from: { source } }`）の `from.source` を、その場所の欄のキーの列つきで集める。
 fn quantity_sources(
     v: &serde_json::Value,
@@ -188,7 +198,7 @@ fn quantity_sources(
 ) {
     match v {
         serde_json::Value::Object(map) => {
-            if crate::value::is_quantity_json(v) {
+            if is_quantity_shape(map) {
                 if let Some(source) = map
                     .get("from")
                     .and_then(|f| f.get("source"))

@@ -1654,7 +1654,7 @@ parts/
   バジェットでは、「組立品自身 + 子の部品の和」が組立品の質量です。
 - 部品を別のグルーピングに移すと、ファイルが移り、git はそれをリネームとして表示します。
 - 1 つの系の部品をグルーピングする（たとえば `aocs` の下に 3 つのリアクションホイールを `RW` として）: `fune part mv RW_X aocs/RW` は、部品を `parts/aocs/RW/` に移し、なければ作ります。移動先は ID のパスで、外側が先です
-  （`aocs/RW`、または深いグループには `aocs/RW/pair`）。最初の ID は既に存在しなければならず、新しいグループは系またはほかのグループの下に置き、部品の下には置きません。`fune part add RW_W --kind reaction_wheel --group aocs/RW` はその中に部品を作り、素の ID（`--group RW`）は、今も既存のノードを意味します。
+  （`aocs/RW`、または深いグループには `aocs/RW/pair`）。最初の ID は既に存在しなければならず、新しいグループは系またはほかのグループの下に置き、部品の下には置かず、最後の ID を既存の部品にもできません（その部品が組立品に変わってしまうので拒否します。組立品への移動は、パスなしの `fune part mv GPS STT` です）。`fune part add RW_W --kind reaction_wheel --group aocs/RW` はその中に部品を作り、素の ID（`--group RW`）は、今も既存のノードを意味します。
   部品を戻すには `fune part mv RW_X aocs`（最後に出た部品が空のフォルダを削除します）、グループの名前を変えるには `fune part rename-group RW WHEELS` です。Op では同じことが `MovePart { id, to: "RW", under: ["aocs"] }` と `CreatePart { group: "RW", group_under: ["aocs"] }` です。
   グルーピングは部品の ID、系、解析やバジェットの数値を変えません。変わるのはファイルのパス（`PartRow.dir`、`parent`）と製品ツリーだけです。グループは自分の表示名を持ちません（フォルダの ID が表示されます）。グループと部品の ID は 1 つの名前空間にあるので、グループに部品と同じ名前は付けられません。別の場所にある同じ名前のディレクトリ（`parts/power/spares/` と `parts/payload/spares/`）は同じグループ ID になるので、読み込みは 2 つ目に `id.duplicate` を出します（その下の部品は、最初のグループの下に表示されます）。
   部品のページにも同じ操作があります。部品のヘッダの「Group…」（同じ親のチェックした部品）と、概観のグループの枠での名前の変更とグループ解除です。
@@ -2123,7 +2123,7 @@ check    = "range_low:BAT:operating"
 **適合表**（`fune requirement compliance`、`GET /requirements/compliance`、要求のページ）: 要求ごとに、記述、制約、出典、何が確かめるか、評価したケース、
 評価した値（バジェットの合計。解析の検査は、メッセージを持ちますが値は持ちません）、判定です。量化された各ケースは単独で判定されます（解析やバジェットはケースごとに 1 回走り、要求をまたいで再利用されます）。
 行の判定は最悪のケースで、**violation > not verified > warning > ok** の順に並べます（どれかのケースが検証できなければ、要求は「ok」ではありません）。未検証には理由があります。
-`no_link`（確かめるものがない）、`design_input`（要求が解析の入力を与えるので、確かめるものがない）、`missing_inputs`（解析またはバジェットに入力が足りない。`detail` に挙げる）、`failed`、`key_not_produced`、`unknown_target`（解析、バジェット、またはケースが存在しない）です。
+`no_link`（確かめるものがない）、`design_input`（要求が解析の入力を与えるので、確かめるものがない）、`missing_inputs`（解析またはバジェットに入力が足りない。`detail` に挙げる）、`failed`、`key_not_produced`、`unknown_target`（解析、バジェット、またはケースが存在しない）、`criterion_not_applied`（その判定は基準を要求から取るが、この要求は向きか次元が合わず基準になっていない。既定で出た同じキーの判定をこの要求の根拠にしない）です。
 
 未計上の部品があるバジェットのケースは未検証となり、部品 ID を `detail` に示します。電力では、そのケースの集計に使ったモードで割り当てがない部品や、平均消費電力を求められない部品が対象です。質量では、推薬の入力不足や推薬解析の失敗も理由に示します。推進系のない設計は乾燥質量で判定します。すでにバジェットの違反が判明している場合は、その判定を優先します。
 
@@ -2250,7 +2250,7 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
 - 機体座標での配置（`fune part place --body-pos`、GUI の 3D のドラッグ、`POST /parts/{id}/place_body`）も形態を取ります。機体の位置はその形態の解決した設計（`Resolved::in_configuration`）で読みます。親の姿勢がそこで上書きされていることがあるからです。基準と同じ `fune_projection::pose::body_to_mount_local` で取付の局所の姿勢に変換し、結果は `configuration` つきの `Place` です。
 - 読み取り。`PartRow.mount` と `PartRow.body`（部品の一覧と部品の詳細）は、任意の形態を取り（`GET /parts?configuration=`、`GET /parts/{id}?configuration=`、`PartViewRequest.configuration`、`fune part ls|show --configuration <ID>`）、その形態での姿勢を返します。未知の形態はエラーです（基準としては読みません）。
   `MountView.overridden` は、形態が部品の姿勢を上書きするかを示します（書かれた `authored_*` の値と `relative` は、そのとき上書きです）。`GET /configurations` と `GET /design`（`configurations`）は形態を一覧します。ID、ラベル（ラベル、なければ ID）、`label_en`（または null）、説明、上書きされた部品の ID、編集フィールドの初期値です。
-- 基準の取付が変わったときの診断。`[pose.<PART>]` は部品の基準の取付点に対する相対なので、形態が部品を上書きしているあいだに、部品自身の取付の `on` か `point` を変える（`configuration` なしの）`Place` は、そのような形態ごとに警告 `configuration.mount_changed` を返します
+- 基準の取付が変わったときの診断。`[pose.<PART>]` は部品の基準の取付点に対する相対なので、形態が部品を上書きしているあいだに、部品自身の取付の `on` か `point` を変える（`configuration` なしの）`Place` は、そのような形態ごとに警告 `configuration.mount_changed` を返します（同じ計画で部品か形態を改名しても警告は新しい名前に付き、同じ計画で上書きを消したときは出しません）
   （対象は `configurations.<ID>.pose.<PART>`、行の位置つき）。これは、保存された設計ではなく編集の警告です（Op の結果の診断にあります）。保存された設計の検査は、取付が変わったことを知りえないからです。親の取付点の移動（`SetMountPoint`）は検出されません。
 - CLI（GUI は同じ引数を `POST /ops/from_command` に送ります）: `fune configuration ls|show|add|set|rm|rename`（`add` と `set` は `--label`、`--label-en`、`--description` を取ります。`ls` は、どれかの形態が持つときだけ「English name」の列を加えます）、`fune configuration unset-pose <ID> <PART>`、
   `fune part place <PART> --configuration <ID> --position "…" --rotation "…"`（`--on`/`--point` は任意。`--body-pos "x y z mm"` はその形態での機体座標を読みます）、`fune part ls|show --configuration <ID>`。
@@ -2865,7 +2865,7 @@ lock の commit がキャッシュにあれば、取得元に接続しなくて�
   由来は読み込みのときに付きます（`lab/ds_rw10`）。このプロジェクトの部品の値も`from.source = "lab/ds_rw10"` で参照できます。
   `datasheet` に URL やパスを直接書く古い形は、由来を付けずに保たれます（`source.datasheet_location` の警告）。
 - 共有の品と出典は読み取り専用です（`CatalogItemView.editable` と `SourceView.editable` は false。fune-ops も書き込みを拒否します）。
-  書き込めるかは 1 か所、`CatalogSource::local_dir` で決まります（カタログが共有かは `CatalogSource::shared_git` と `Design::shared_catalog_of`）。
+  書き込めるかは 1 か所、`CatalogSource::editable_dir`（プロジェクトの中に収まる `path = …`。外を指すパスも書き込めません） で決まります（カタログが共有かは `CatalogSource::shared_git` と `Design::shared_catalog_of`）。
 - 共有の品が公開できない出典（`distribution = "restricted"`）を使えば、エラーです（`source.restricted`。§7.8）。
 - 診断の位置はキャッシュの中のファイルです（`.fune/catalogs/lab/<commit>/catalog/rw_18mNms.toml`）。
 

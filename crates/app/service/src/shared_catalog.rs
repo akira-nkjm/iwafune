@@ -40,7 +40,8 @@ fn sync(ws: &Workspace, target: Option<&str>, locked: bool) -> Result<CatalogSyn
     let root = ws.root();
     let _lock = fune_store::lock::ProjectLock::acquire(root, fune_ops::apply::LOCK_WAIT)
         .map_err(store_error)?;
-    let before = fune_store::load(root).map_err(store_error)?;
+    // 読めないキャッシュは飛ばして読む（取得が作り直す。通常の読み込みは誤りにする）
+    let before = fune_store::load_lenient(root).map_err(store_error)?;
     let design = &before.design;
     if let Some(name) = target
         && !design
