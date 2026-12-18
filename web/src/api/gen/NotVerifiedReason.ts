@@ -3,4 +3,4 @@
 /**
  * 確かめられなかった理由。
  */
-export type NotVerifiedReason = "no_link" | "missing_inputs" | "failed" | "key_not_produced" | "unknown_target" | "design_input";
+export type NotVerifiedReason = "no_link" | "missing_inputs" | "failed" | "key_not_produced" | "unknown_target" | "criterion_not_applied" | "design_input";
