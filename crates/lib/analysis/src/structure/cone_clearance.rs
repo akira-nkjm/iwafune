@@ -233,16 +233,17 @@ impl Analysis for ConeClearance {
         let mut carriers: Vec<&ConeCarrier> = input.carriers.iter().collect();
         carriers.sort_by(|a, b| a.id.cmp(&b.id));
         let (cones, made, skipped_carriers) = judge_carriers(input, (&judged, &placed), range);
-        let swept = swept::sweep_joints(&made, &judged, &placed, &input.joints)?;
+        let (swept, sweep_failures) = swept::sweep_joints(&made, &judged, &placed, &input.joints);
         let joint_obstructions = merge(&cones, &judged, &swept, &input.acknowledged);
         let joint_sweeps: Vec<JointRangeSweep> = swept.into_iter().map(|j| j.sweep).collect();
-        let checks = checks(
+        let mut checks = checks(
             &cones,
             skipped_carriers.len(),
             judged.len(),
             range,
             (&joint_obstructions, &joint_sweeps),
         );
+        checks.extend(sweep_failures);
         Ok(ConeClearanceOutput {
             range,
             range_is_default: input.range.is_none(),

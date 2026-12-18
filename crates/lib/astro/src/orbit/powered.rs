@@ -128,6 +128,15 @@ impl Powered<'_> {
         if h <= 0.0 {
             return Ok(*y);
         }
+        // 流量は一定なので、この刻みの終わりまでに質量が尽きるかは積分の前に決まる（尽きる直前は加速度が発散して
+        // 積分器が「刻みが小さすぎる」で止まり、推薬が足りないことと区別できなくなる）。
+        if ctl.fire
+            && y[6]
+                - mass_flow_kg_s(self.arc.thrust_n, self.arc.exhaust_velocity_m_s) * h
+                <= 0.0
+        {
+            return Err(AstroError::PropellantExhausted);
+        }
         let f = |s: f64, y: &Y| {
             let st = unpack(y);
             let g =
@@ -299,9 +308,7 @@ impl Progress {
             self.window_fired += h;
         }
         if self.y[6] <= 0.0 {
-            return Err(AstroError::InvalidInput(
-                "Propellant ran out and the mass became 0 or less".into(),
-            ));
+            return Err(AstroError::PropellantExhausted);
         }
         Ok(())
     }

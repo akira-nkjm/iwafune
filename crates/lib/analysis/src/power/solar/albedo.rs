@@ -140,6 +140,11 @@ impl SolarArray {
 }
 
 impl AlbedoModel {
+    /// 反射する光があるか。感度かアルベドが 0 なら入射はいつも 0（サンプルごとに求めない）。
+    pub fn reflects(&self) -> bool {
+        self.response > 0.0 && self.albedo > 0.0
+    }
+
     /// 結果の `checks` に載せる情報（`key = "albedo"`）。`direction_cases` は、中心天体を持たない方向だけのケースがあるか
     /// （そのケースにはアルベドを足さない）。
     pub fn check(&self, direction_cases: bool) -> Check {
@@ -186,9 +191,13 @@ impl SolarProfile {
             SolarLife::Bol => 1.0,
             SolarLife::Eol => self.eol_factors[i],
         };
-        self.panel_albedo_bol
-            .get(i)
-            .map(|v| v.iter().map(|p| p * k).collect())
+        let series = self.panel_albedo_bol.get(i)?;
+        // 反射がいつも 0 なら列は空（0 を持たない）。出すときに 0 の列にする
+        Some(if series.is_empty() {
+            vec![0.0; self.t.len()]
+        } else {
+            series.iter().map(|p| p * k).collect()
+        })
     }
 
     /// 組全体の発電に含まれるアルベドのぶんの時系列 [W]。アルベドがオフなら `None`。

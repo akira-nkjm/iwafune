@@ -11,7 +11,7 @@
 
 use super::ConeCarrier;
 use super::cone::{Cone, contact};
-use crate::spec::AnalysisError;
+use crate::spec::{Check, Verdict};
 use crate::structure::interference::obb::OrientedBox;
 use crate::structure::interference::{InterferenceBox, on_mount_chain};
 use crate::structure::joint_range::{JointRangeSweep, SweptJoint, orbit_disjoint};
@@ -43,22 +43,34 @@ fn box_sphere(b: &OrientedBox) -> (Vec3, f64) {
     (b.center, b.half_extent.norm())
 }
 
-/// 全関節を走査する。`cones` は判定した円錐（担い手と円錐）、`boxes`・`placed` は使える箱（同じ並び）。
+/// 全関節を走査する（値が不正で走査できない関節は、理由の注意に回して走査から外す）。`cones` は判定した円錐（担い手と円錐）、`boxes`・`placed` は使える箱（同じ並び）。
 pub(super) fn sweep_joints(
     cones: &[(&ConeCarrier, Cone)],
     boxes: &[&InterferenceBox],
     placed: &[OrientedBox],
     joints: &[SweptJoint],
-) -> Result<Vec<JointCones>, AnalysisError> {
+) -> (Vec<JointCones>, Vec<Check>) {
     let mut out = Vec::new();
+    let mut failures = Vec::new();
     for joint in joints {
         let moves_something = boxes.iter().any(|b| joint.moves_part(&b.id))
             || cones.iter().any(|(c, _)| joint.moves_part(&c.id));
         if !moves_something {
             continue;
         }
-        let Some(samples) = joint.samples()? else {
-            continue;
+        // 関節の値が不正でも、書かれた姿勢の結果は残す。その関節だけ走査せず、理由を注意に載せる
+        let samples = match joint.samples() {
+            Ok(Some(samples)) => samples,
+            Ok(None) => continue,
+            Err(e) => {
+                failures.push(Check::new(
+                    "joint_clearance",
+                    "Cone clearance over the joint range",
+                    Verdict::Warning,
+                    format!("Joint `{}` was not swept ({e}); only the written pose is judged for it", joint.id),
+                ));
+                continue;
+            }
         };
         let candidates = candidates(cones, boxes, placed, joint);
         let mut moving: Vec<(Vec3, f64)> = Vec::new();
@@ -78,7 +90,7 @@ pub(super) fn sweep_joints(
             pairs,
         });
     }
-    Ok(out)
+    (out, failures)
 }
 
 /// 走査する（円錐, 箱）の組: 片方だけが動き、担い手自身・取付の連鎖の上の部品でなく、通る領域が離れていないもの。

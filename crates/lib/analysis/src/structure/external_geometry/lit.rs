@@ -42,6 +42,8 @@ mod dark;
 mod regions;
 mod shadows;
 mod surfaces;
+#[cfg(test)]
+pub(super) use surfaces::COVER_PASSES;
 use super::cells::FaceCell;
 use covers::{Cover, Facing, covers_of, facing_of};
 use dark::FixedDark;

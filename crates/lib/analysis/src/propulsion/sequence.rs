@@ -17,6 +17,7 @@ use super::input::{ManeuverInput, PropulsionInput, PropulsionThruster, TransferM
 use super::load::written_total_kg;
 use super::plan::{BurnSite, Ideal, ManeuverNote, Orbit, Planned, plan};
 use crate::spec::{AnalysisError, ensure_positive};
+use sat_astro::AstroError;
 use sat_astro::ephem::CentralBody;
 use sat_astro::orbit::mean_motion_rad_s;
 use sat_astro::rocket::{burn_time, propellant_for};
@@ -131,8 +132,13 @@ pub(super) fn run(input: &PropulsionInput, opts: Options) -> Result<Sequence<'_>
     converge(input, opts, estimate.initial_mass_kg, true)
 }
 
+/// 推薬が尽きた仮の質量から、次に試す質量の倍率（尽きるのは質量が低いからなので、増やして試し直す）。
+const EXHAUSTED_RETRY_FACTOR: f64 = 2.0;
+
 /// 初期質量を `start` から、最後に残る質量が乾燥質量と残る推薬に合うまで繰り返して決める。
-fn converge(
+/// 数値伝播で仮の質量の推薬が尽きたとき（質量が低いだけで、入力の誤りではない）は、質量を増やして試し直す
+/// （前の点を捨て、割線法は新しい 2 点から）。ほかの失敗は入力の誤りとしてそのまま返す。
+pub(super) fn converge(
     input: &PropulsionInput,
     opts: Options,
     start: f64,
@@ -144,7 +150,17 @@ fn converge(
     // 反復の前の点（初期質量, 残りの質量の差）。割線法に使う
     let mut previous: Option<(f64, f64)> = None;
     for iteration in 0..=MAX_ITERATIONS {
-        let seq = forward(input, m0, opts.dv_scale, propagate)?;
+        let seq = match forward(input, m0, opts.dv_scale, propagate) {
+            Ok(seq) => seq,
+            Err(AnalysisError::Astro(AstroError::PropellantExhausted))
+                if propagate && iteration < MAX_ITERATIONS =>
+            {
+                m0 *= EXHAUSTED_RETRY_FACTOR;
+                previous = None;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         let end = seq.final_mass_kg;
         let target = (dry + r * m0) / (1.0 + r);
         let miss = end - target;

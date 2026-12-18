@@ -184,6 +184,29 @@ fn a_fixed_joint_is_evaluated_at_its_angle_only() {
     assert!(out.joint_sweeps.is_empty());
 }
 
+/// 1 つの関節の値が不正で走査できなくても、書かれた姿勢の結果は残る（その関節だけ走査から外れ、注意に理由が出る）。
+/// 書かれた姿勢で視野の中にある箱 `IN`（原点から 3 m、軸上）は、関節の値に関わらず報告される。
+#[test]
+fn an_invalid_joint_does_not_drop_the_written_pose_result() {
+    let pivot = Vec3::new(3.0, 0.4, 0.0);
+    let bad = SweptJoint {
+        range: None,
+        fixed_angle: Some(Qty::from_raw(f64::NAN)),
+        ..joint("BAD", pivot, [0.0, 1.0], &["P"])
+    };
+    let mut scene = panel_scene(vec![bad]);
+    scene.boxes.push(tiny("IN", Vec3::new(3.0, 0.0, 0.0)));
+    let out = ConeClearance::run(&scene).expect("the written pose is still judged");
+    assert!(out.cones[0].obstructions.iter().any(|o| o.part == "IN"));
+    assert!(out.joint_sweeps.is_empty());
+    let warning = out
+        .checks
+        .iter()
+        .find(|c| c.key == "joint_clearance")
+        .expect("a warning names the joint that was not swept");
+    assert!(warning.message.contains("BAD") && warning.message.contains("finite"));
+}
+
 /// 関節が無ければ、新しい欄は出力と入力に出ない。
 #[test]
 fn without_a_joint_there_are_no_range_fields() {
