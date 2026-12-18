@@ -334,3 +334,5 @@ fn a_table_covering_fewer_than_three_grid_points_is_rejected() {
     let r = GridSpectrum::from_table(grid, &[2.00, 2.02, 2.04], &[1.0, 0.9, 0.8]);
     assert!(r.is_err(), "{r:?}");
 }
+
+mod tn1116_electron;

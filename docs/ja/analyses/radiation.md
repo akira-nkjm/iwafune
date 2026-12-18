@@ -269,7 +269,7 @@ D_\mathrm{sphere}=2\,D_\mathrm{half} \tag{5}
 
 ### 検証とソース
 
-`orbit/trapped_dose/tests.rs` の `proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power` は、合成の陽子マップで、ほぼ深さ 0 の線量が飛程の表から独立に計算した積分と 1.5 % 以内で一致することを確かめます。`radiation/shielding/tests.rs` は NBS TN 1116 の指数スペクトルの例（積分フラックス $2.2719\times10^{10}$、平均エネルギー 28.50006 MeV）を再現します。
+`orbit/trapped_dose/tests.rs` の `proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power` は、合成の陽子マップで、ほぼ深さ 0 の線量が飛程の表から独立に計算した積分と 1.5 % 以内で一致することを確かめます。`radiation/shielding/tests.rs` は NBS TN 1116 の指数スペクトルの例（積分フラックス $2.2719\times10^{10}$、平均エネルギー 28.50006 MeV）を再現し、`radiation/shielding/tests/tn1116_electron.rs` はその電子の例の電子と制動放射の線量を、NISTIR 5477 が公開している SHIELDOSE と SHIELDOSE-2 の差の範囲で比べます。
 `two_positive_differential_points_after_the_first_interval_warn` は、合成した積分スペクトルで警告が出ることを確かめます。ソースは[解析](../../../crates/lib/analysis/src/orbit/trapped_dose.rs)、[スペクトルの準備](../../../crates/lib/analysis/src/orbit/trapped_dose/spectrum.rs)、[線量の積分と球](../../../crates/lib/astro/src/radiation/shielding/dose.rs)です。
 
 ## orbit.total_dose 総線量
