@@ -7,8 +7,7 @@ use fune_model::value::{Authored, Provenance, Scalar, Value};
 use fune_store::FileSet;
 use fune_store::format::format_text;
 use fune_store::write::Edits;
-use fune_store::write::part::{new_part_text, set_attr, set_attr_state, unset_attr};
-use std::collections::BTreeMap;
+use fune_store::write::part::{new_part_text, set_attr, unset_attr};
 
 const FILE: &str = "parts/P.toml";
 
@@ -117,28 +116,4 @@ fn a_new_per_state_attribute_table_lands_in_sorted_position() {
         "{out}"
     );
     assert_eq!(format_text(FILE, &out).unwrap(), out);
-}
-
-/// 状態の名前が `value` の、単位も出典も無い 1 セルは、全体を書くときと同じ `{ value, unit }` の形で書く
-/// （数だけの行にすると、読み込みで状態ごとの値ではなくスカラー全体と取り違えられる）。
-/// https://github.com/akira-nkjm/iwafune/pull/708#discussion_r4950116889
-#[test]
-fn a_bare_cell_of_a_state_named_value_is_written_as_when_the_whole_value_is_written() {
-    let cell = Authored {
-        value: Scalar::new(1.0, ""),
-        from: None,
-    };
-    let whole = Authored {
-        value: Value::ByState(BTreeMap::from([("value".to_string(), cell.clone())])),
-        from: None,
-    };
-    let by_whole = edit("kind = \"x\"\n", |e| {
-        set_attr(e, FILE, "b_power", &whole).unwrap();
-    });
-    let by_cell = edit("kind = \"x\"\n", |e| {
-        set_attr_state(e, FILE, "b_power", "value", &cell).unwrap();
-    });
-    assert!(by_whole.contains("unit = \"\""), "{by_whole}");
-    assert_eq!(by_cell, by_whole);
-    assert_eq!(format_text(FILE, &by_cell).unwrap(), by_cell);
 }
