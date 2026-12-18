@@ -260,3 +260,33 @@ fn an_unreadable_cache_directory_is_an_error() {
         assert!(loaded.is_err(), "the unreadable cache must not be skipped");
     }
 }
+
+/// 同じ名前の項目が重なっていても、別のカタログの固定版は読み込みに残る（診断は出す）。
+/// 捨てると、`fetch` が無関係なカタログの `rev` を解き直して commit を動かす（#727）。
+#[test]
+fn a_repeated_lock_name_does_not_drop_the_other_pins() {
+    let one = catalog_lock_text(&lock("v1")).unwrap();
+    let entry = one.split_once("[[catalog]]").unwrap().1;
+    let twin = entry.replace("\"lab\"", "\"twin\"");
+    let text = format!("{one}\n[[catalog]]{twin}\n[[catalog]]{twin}");
+    let mut set = FileSet::new();
+    set.insert(
+        "fune.toml",
+        format!(
+            "{}\n[[catalog]]\nname = \"twin\"\ngit = \"{GIT}\"\nrev = \"v1\"\n",
+            project("v1")
+        ),
+    );
+    set.insert("catalog.lock", text);
+    let d = design_of(&set);
+    let lock = d.catalog_lock.as_ref().expect("the unique pin is kept");
+    assert_eq!(lock.get("lab").map(|l| l.commit.as_str()), Some(COMMIT));
+    assert!(lock.get("twin").is_none());
+    assert!(
+        d.load_diagnostics
+            .iter()
+            .any(|x| x.is_error() && x.message.contains("more than once")),
+        "{:?}",
+        d.load_diagnostics
+    );
+}

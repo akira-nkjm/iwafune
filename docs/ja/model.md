@@ -2865,7 +2865,7 @@ lock の commit がキャッシュにあれば、取得元に接続しなくて�
   由来は読み込みのときに付きます（`lab/ds_rw10`）。このプロジェクトの部品の値も`from.source = "lab/ds_rw10"` で参照できます。
   `datasheet` に URL やパスを直接書く古い形は、由来を付けずに保たれます（`source.datasheet_location` の警告）。
 - 共有の品と出典は読み取り専用です（`CatalogItemView.editable` と `SourceView.editable` は false。fune-ops も書き込みを拒否します）。
-  書き込めるかは 1 か所、`CatalogSource::local_dir` で決まります（カタログが共有かは `CatalogSource::shared_git` と `Design::shared_catalog_of`）。
+  書き込めるかは 1 か所、`CatalogSource::editable_dir`（プロジェクトの中に収まる `path = …`。外を指すパスも書き込めません） で決まります（カタログが共有かは `CatalogSource::shared_git` と `Design::shared_catalog_of`）。
 - 共有の品が公開できない出典（`distribution = "restricted"`）を使えば、エラーです（`source.restricted`。§7.8）。
 - 診断の位置はキャッシュの中のファイルです（`.fune/catalogs/lab/<commit>/catalog/rw_18mNms.toml`）。
 

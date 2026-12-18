@@ -18,23 +18,39 @@ use std::path::Path;
 /// `catalog.lock` の本文を読む（形の誤りは文で返す）。
 /// 同じ名前の項目が 2 つあれば誤り（どちらのキャッシュを読むかが決まらない）。
 pub fn parse_lock(text: &str) -> Result<CatalogLock, String> {
-    let lock: CatalogLock = toml::from_str(text).map_err(|e| e.message().to_string())?;
-    let mut names = std::collections::BTreeSet::new();
+    let (lock, repeated) = parse_lock_lenient(text)?;
+    match repeated.first() {
+        Some(name) => Err(format!(
+            "Catalog `{name}` is listed more than once in the lock"
+        )),
+        None => Ok(lock),
+    }
+}
+
+/// [`parse_lock`] のうち、同じ名前の項目が複数ある名前を、誤りにせず外して返す（その名前の項目はすべて外す。
+/// どれを信じるかが決まらず、別の名前の固定版まで巻き込んで捨てると、`fetch` が無関係なカタログの commit を動かすため）。
+/// 戻りは（外したあとの lock、複数あった名前）。
+pub fn parse_lock_lenient(text: &str) -> Result<(CatalogLock, Vec<String>), String> {
+    let mut lock: CatalogLock = toml::from_str(text).map_err(|e| e.message().to_string())?;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut repeated = std::collections::BTreeSet::new();
     for entry in &lock.catalogs {
-        if !names.insert(entry.name.as_str()) {
-            return Err(format!(
-                "Catalog `{}` is listed more than once in the lock",
-                entry.name
-            ));
+        if !seen.insert(entry.name.clone()) {
+            repeated.insert(entry.name.clone());
         }
     }
-    Ok(lock)
+    lock.catalogs.retain(|e| !repeated.contains(&e.name));
+    Ok((lock, repeated.into_iter().collect()))
 }
 
 /// lock の commit ごとのキャッシュを `set` の読み取り専用の層に読む（lock が無い・読めない・キャッシュが無いものは飛ばす。
 /// 状態は検査が lock とキャッシュの有無から判定する）。
 pub(super) fn scan_cache(root: &Path, set: &mut FileSet) -> Result<(), StoreError> {
-    let Some(lock) = set.get(LOCK_FILE).and_then(|t| parse_lock(t).ok()) else {
+    let Some(lock) = set
+        .get(LOCK_FILE)
+        .and_then(|t| parse_lock_lenient(t).ok())
+        .map(|(lock, _)| lock)
+    else {
         return Ok(());
     };
     for entry in &lock.catalogs {
@@ -84,7 +100,10 @@ impl Decoder<'_> {
     /// （診断の位置と、読み込みの本文の引き先）。
     pub(super) fn collect_shared(&mut self) {
         let files = self.files;
-        let lock = files.get(LOCK_FILE).and_then(|t| parse_lock(t).ok());
+        let lock = files
+            .get(LOCK_FILE)
+            .and_then(|t| parse_lock_lenient(t).ok())
+            .map(|(lock, _)| lock);
         for (name, shared) in files.shared() {
             let Some(entry) = lock.as_ref().and_then(|l| l.get(name)) else {
                 continue;
@@ -101,8 +120,21 @@ impl Decoder<'_> {
         let Some(text) = self.files.get(LOCK_FILE) else {
             return;
         };
-        match parse_lock(text) {
-            Ok(lock) => self.design.catalog_lock = Some(lock),
+        match parse_lock_lenient(text) {
+            Ok((lock, repeated)) => {
+                for name in repeated {
+                    self.diag(
+                        fune_model::Severity::Error,
+                        "toml.schema",
+                        LOCK_FILE,
+                        None,
+                        format!(
+                            "Catalog `{name}` is listed more than once in the lock (rebuild it with `fune catalog fetch`)"
+                        ),
+                    );
+                }
+                self.design.catalog_lock = Some(lock);
+            }
             Err(message) => self.diag(
                 fune_model::Severity::Error,
                 "toml.schema",

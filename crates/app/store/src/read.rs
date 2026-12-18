@@ -18,7 +18,7 @@ mod tree;
 
 pub use decode::decode;
 pub use files::{FileSet, scan};
-pub use shared::parse_lock;
+pub use shared::{parse_lock, parse_lock_lenient};
 pub use spans::LineIndex;
 
 use crate::error::StoreError;

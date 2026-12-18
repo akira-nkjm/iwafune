@@ -2913,7 +2913,7 @@ If a git command times out during a fetch or update, the operation returns an er
   and the origin is attached when loading (`lab/ds_rw10`). The values of this project's parts can also refer to it with `from.source = "lab/ds_rw10"`.
   The old form with a URL or path written directly in `datasheet` is kept without an origin attached (a `source.datasheet_location` warning).
 - Shared items and sources are read-only (`CatalogItemView.editable` and `SourceView.editable` are false; fune-ops also refuses writes).
-  Whether something is writable is decided in one place, `CatalogSource::local_dir` (whether a catalog is shared is `CatalogSource::shared_git` and `Design::shared_catalog_of`).
+  Whether something is writable is decided in one place, `CatalogSource::editable_dir` (a `path = …` that stays inside the project; a path outside it is read-only too) (whether a catalog is shared is `CatalogSource::shared_git` and `Design::shared_catalog_of`).
 - If a shared item uses a source that cannot be made public (`distribution = "restricted"`), it is an error (`source.restricted`; §7.8).
 - A diagnostic's location is the file in the cache (`.fune/catalogs/lab/<commit>/catalog/rw_18mNms.toml`).
 
