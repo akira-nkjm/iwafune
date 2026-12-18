@@ -9,6 +9,11 @@ use sat_analysis::structure::static_load::StaticLoadOutput;
 use sat_astro::constants::G0;
 
 fn design(load: &str, tank_kind: bool, catalog_allowable: &str) -> Design {
+    design_rooted(load, tank_kind, catalog_allowable, "BUS")
+}
+
+/// 取付の木の根の部品の ID を `root` にした設計。
+fn design_rooted(load: &str, tank_kind: bool, catalog_allowable: &str, root: &str) -> Design {
     let mut files = FileSet::new();
     files.insert(
         "fune.toml",
@@ -23,8 +28,8 @@ fn design(load: &str, tank_kind: bool, catalog_allowable: &str) -> Design {
         "analysis/structure.toml",
         "fastener_allowable = { value = 500, unit = 'N' }\n",
     );
-    files.insert("parts/BUS.toml", "[mount_points.TOP]\nposition = { x = 0, y = 0, z = 1, unit = 'm' }\n[attr]\nmass = { value = 2, unit = 'kg' }\n");
-    files.insert("parts/BRACKET.toml", format!("[mount]\non = 'BUS'\npoint = 'TOP'\n{load}\n[pose]\nposition = {{ x = 0, y = 0, z = 1, unit = 'm' }}\n[attr]\nmass = {{ value = 1, unit = 'kg' }}\n"));
+    files.insert(format!("parts/{root}.toml"), "[mount_points.TOP]\nposition = { x = 0, y = 0, z = 1, unit = 'm' }\n[attr]\nmass = { value = 2, unit = 'kg' }\n");
+    files.insert("parts/BRACKET.toml", format!("[mount]\non = '{root}'\npoint = 'TOP'\n{load}\n[pose]\nposition = {{ x = 0, y = 0, z = 1, unit = 'm' }}\n[attr]\nmass = {{ value = 1, unit = 'kg' }}\n"));
     let tank = if tank_kind {
         "kind = 'propellant_tank'\ncount = 2\n"
     } else {

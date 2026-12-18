@@ -190,21 +190,124 @@ fn actuator_count_scales_wheels_dipoles_and_thrust() {
             .value()
     };
     assert!((wheel(&two, "RW_X") - wheel(&one, "RW_X")).abs() < 1e-15);
-    // 姿勢変更・RW の容量は同じ軸の 2 台分
+    // 姿勢変更・RW の容量は同じ軸の 2 台分（台ごとのホイールとして渡り、配分行列にも 2 列入る）
     let slew = |d: &fune_model::Design, r: &fune_model::resolve::Resolved| {
         let ctx = Context::new(d, r, None).unwrap();
         fune_projection::aocs::slew_time(&ctx).unwrap()
     };
     let (s0, s1) = (slew(&base, &r0), slew(&design, &r1));
-    let h = |i: &sat_analysis::aocs::SlewTimeInput| {
-        i.wheels
-            .iter()
-            .find(|w| w.id == "RW_X")
+    let x_capacity = |i: &sat_analysis::aocs::SlewTimeInput| {
+        let limits: Vec<f64> = i.wheels.iter().map(|w| w.max_momentum.value()).collect();
+        sat_analysis::aocs::wheels::WheelSet::new(&i.wheels)
             .unwrap()
-            .max_momentum
-            .value()
+            .capacity_along(sat_astro::math::Vec3::X, &limits)
     };
-    assert!((h(&s1) - 2.0 * h(&s0)).abs() < 1e-15);
+    assert!((x_capacity(&s1) - 2.0 * x_capacity(&s0)).abs() < 1e-15);
+}
+
+/// 写しの設計に、部品 `from` の複製 `id` を足す（同じ親・同じ姿勢・同じ値）。
+fn clone_part(design: &mut fune_model::Design, from: &str, id: &str) {
+    let mut p = design.parts.get(from).unwrap().clone();
+    p.id = id.into();
+    design.parts.insert(id.into(), p);
+}
+
+/// モード MISSION の割り当てに、冷予備で使える台数が 0（`active = 0`）の部品 `id`（員数 `count`）を置く。
+fn assign_none_active(design: &mut fune_model::Design, id: &str, count: u32) {
+    use fune_model::design::Redundancy;
+    let p = design.parts.get_mut(id).unwrap();
+    p.count = count;
+    p.redundancy = Redundancy::Cold;
+    let mut assign = StateAssign::new("off");
+    assign.active = Some(0);
+    design
+        .modes
+        .get_mut("MISSION")
+        .unwrap()
+        .states
+        .insert(id.into(), assign);
+}
+
+/// 使える台数が 0 のホイールは入力に入れない。入れると容量 0 のホイールを解析が拒み、別の正常なホイールがあっても失敗する。
+#[test]
+fn a_wheel_with_no_units_in_use_is_left_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    clone_part(&mut design, "RW_X", "RW_X2");
+    assign_none_active(&mut design, "RW_X2", 2);
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let input = fune_projection::aocs::rw_unloading_for_mode(&ctx, Some("MISSION")).unwrap();
+    let ids: Vec<&str> = input.wheels.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids, ["RW_X", "RW_Y", "RW_Z"]);
+    sat_analysis::catalog::run_json("aocs.rw_unloading", serde_json::to_value(&input).unwrap())
+        .unwrap();
+}
+
+/// 使える台数が 0 のスラスタは、推力 0 のスラスタとして残さず集約結果から除く（残すと推力 0 を解析が拒み、別の稼働スラスタがあっても失敗する）。
+#[test]
+fn a_thruster_with_no_units_in_use_is_left_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    clone_part(&mut design, "THR_1", "THR_2");
+    assign_none_active(&mut design, "THR_2", 3);
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let input = fune_projection::aocs::rw_unloading_for_mode(&ctx, Some("MISSION")).unwrap();
+    let rcs = input.rcs.as_ref().unwrap();
+    let ids: Vec<&str> = rcs.thrusters.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["THR_1"]);
+    sat_analysis::catalog::run_json("aocs.rw_unloading", serde_json::to_value(&input).unwrap())
+        .unwrap();
+}
+
+/// 同じ軸に並ぶ複数台のホイールの容量は、個別の機器を並べたときと同じ（員数も配分行列の列に入る）。
+/// X 軸に員数 2 の部品と 1 台の部品があれば、X 軸の容量は 3 台分。
+#[test]
+fn wheel_counts_enter_the_distribution_matrix() {
+    use sat_analysis::aocs::wheels::WheelSet;
+    use sat_astro::math::Vec3;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    clone_part(&mut design, "RW_X", "RW_X2");
+    design.parts.get_mut("RW_X").unwrap().count = 2;
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, None).unwrap();
+    let mut m = fune_projection::MissingInputs::new();
+    let wheels = fune_projection::aocs::wheels(&ctx, &mut m);
+    assert_eq!(wheels.len(), 5);
+    let limits: Vec<f64> = wheels.iter().map(|w| w.max_momentum.value()).collect();
+    let unit = limits[0];
+    let capacity = WheelSet::new(&wheels)
+        .unwrap()
+        .capacity_along(Vec3::X, &limits);
+    assert!(
+        (capacity - 3.0 * unit).abs() < 1e-12 * unit,
+        "{capacity} vs {unit}"
+    );
+}
+
+/// 蝕の割り当てだけが誤っているとき、その診断を捨てず、不足入力として返す（「蝕では噴射しない」と読み替えない）。
+#[test]
+fn an_invalid_eclipse_assignment_is_reported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    let mut sunlit = StateAssign::new("off");
+    sunlit.duty.insert("on".to_owned(), 0.1);
+    let mut eclipse = StateAssign::new("off");
+    eclipse.duty.insert("on".to_owned(), 1.2);
+    let mode = design.modes.get_mut("MISSION").unwrap();
+    mode.states.insert("THR_1".into(), sunlit);
+    mode.eclipse.insert("THR_1".into(), eclipse);
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let missing = fune_projection::aocs::rw_unloading_for_mode(&ctx, Some("MISSION")).unwrap_err();
+    assert!(
+        missing
+            .into_vec()
+            .iter()
+            .any(|m| m.reason.contains("Thruster state assignment")),
+    );
 }
 
 /// 噴射の割合は、モードの割り当ての `active` と予備機の状態を見る（員数は `counted_states` と同じ）。

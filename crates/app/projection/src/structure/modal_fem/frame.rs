@@ -45,8 +45,9 @@ pub(super) fn read(ctx: &Context<'_>, m: &mut MissingInputs) -> Frames {
             continue;
         };
         let mass = extensive(p, kg);
-        let width = ctx.scalar_written(p, attr::WIDTH, "Member width", m);
-        let wall = ctx.scalar_written(p, attr::WALL, "Member wall", m);
+        let width =
+            ctx.scalar_written::<sat_units::typed::Length>(p, attr::WIDTH, "Member width", m);
+        let wall = ctx.scalar_written::<sat_units::typed::Length>(p, attr::WALL, "Member wall", m);
         let Some(width) = width else {
             if wall.is_some() {
                 m.push(

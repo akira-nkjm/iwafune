@@ -167,6 +167,16 @@ fn a_data_rate_that_is_not_a_scalar_is_a_missing_input() {
     assert!(missing.iter().any(|p| p == "OBC.hk_rate"), "{missing:?}");
 }
 
+/// データレートの単位が読めなければ（SI の値が無く、書いた値だけが残る）、そのレートの部品を外さず、部品の欄を名指しする。
+/// 別にデータを発生する部品が残っていても、この部品のレートを除いた入力にはしない。
+#[test]
+fn a_data_rate_with_an_unknown_unit_is_a_missing_input() {
+    let mut d = demo();
+    set_value(&mut d, "OBC", "hk_rate", scalar(2.0, "no_such_unit"));
+    let missing = missing_paths(&d, "cdh.data_budget");
+    assert!(missing.iter().any(|p| p == "OBC.hk_rate"), "{missing:?}");
+}
+
 const FUNE: &str = "[project]\nname = \"t\"\n[[catalog]]\nname = \"local\"\npath = \"catalog\"\n";
 const MATERIAL: &str = "[material.al]\ndensity = { value = 2700.0, unit = \"kg/m^3\" }\nyoungs_modulus = { value = 70.0, unit = \"GPa\" }\npoisson_ratio = 0.3\n[material.beam]\nyoungs_modulus = { value = 70.0, unit = \"GPa\" }\npoisson_ratio = 0.3\n";
 const PLATE: &str = "kind = \"panel\"\n[attr]\nsize = { x = 0.2, y = 0.3, z = 0.002, unit = \"m\" }\nthickness = { value = 0.002, unit = \"m\" }\nmaterial = \"al\"\n";
@@ -214,6 +224,26 @@ fn an_unreadable_member_wall_is_a_missing_input() {
         ("conditions/launch.toml", CLAMP_X),
     ]);
     assert!(r.unwrap_err().iter().any(|p| p == "F.member_wall"));
+}
+
+/// 次元の違う単位（質量に長さ、断面寸法に質量）は、読める単位でも別の量として解析へ渡さず、欄を名指しする。
+#[test]
+fn a_panel_mass_and_a_member_size_with_the_wrong_dimension_are_missing_inputs() {
+    let plate = format!("{PLATE}mass = {{ value = 1.0, unit = \"m\" }}\n");
+    let r = fem_missing(&[
+        ("parts/P.toml", &plate),
+        ("conditions/launch.toml", CLAMP_X),
+    ]);
+    assert!(r.unwrap_err().iter().any(|p| p == "P.mass"));
+    let frame = "kind = \"structure\"\n[attr]\nsize = { x = 0.1, y = 0.2, z = 0.3, unit = \"m\" }\nmaterial = \"beam\"\nmember_width = { value = 6.0, unit = \"kg\" }\nmember_wall = { value = 1.0, unit = \"s\" }\nmass = { value = 0.3, unit = \"kg\" }\n";
+    let r = fem_missing(&[
+        ("parts/P.toml", PLATE),
+        ("parts/F.toml", frame),
+        ("conditions/launch.toml", CLAMP_X),
+    ]);
+    let missing = r.unwrap_err();
+    assert!(missing.iter().any(|p| p == "F.member_width"), "{missing:?}");
+    assert!(missing.iter().any(|p| p == "F.member_wall"), "{missing:?}");
 }
 
 /// フレームは質量を明示して使うので、材料の密度は要らない（密度の無い材料でも不足にならない）。

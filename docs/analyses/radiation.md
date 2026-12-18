@@ -292,7 +292,7 @@ A part enters the analysis when it has `shielding` or `tid_tolerance`. The curve
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Leg durations; dose-rate curve | $T_\ell$, $q_\ell(d)$ | s, Gy/s | Phase `duration` (else the `mission_duration` requirement); `dose_rate_by_shielding` in the leg's `[orbit]` | required for one usable leg; computed trapped environment |
-| Part shielding; tolerance | $d$, $D_\mathrm{tol}$ | m, Gy | Part attributes `shielding` (else `analysis.common.radiation.default_shielding`), `tid_tolerance` | shielding required to evaluate a part; tolerance optional, finite and non-negative when supplied (a written value that cannot be read, such as a range or an unknown unit, is a missing input, not an absent tolerance); a dose-rate curve whose arguments and values differ in number is a missing input |
+| Part shielding; tolerance | $d$, $D_\mathrm{tol}$ | m, Gy | Part attributes `shielding` (else `analysis.common.radiation.default_shielding`), `tid_tolerance` | shielding required to evaluate a part; tolerance optional, finite and non-negative when supplied (a written value that cannot be read, such as a range, an unknown unit or a unit of another dimension, is a missing input, not an absent tolerance); a dose-rate curve whose arguments and values differ in number is a missing input |
 | Radiation design margin (RDM) | $f$ | 1 | `analysis.common.radiation.design_margin` | 2.0 (echoed in the output) |
 
 ### Equations

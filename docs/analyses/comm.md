@@ -236,7 +236,7 @@ Can the selected downlink carry the data that the spacecraft generates in a day,
 | Required link margin | $M_\mathrm{req}$ | dB | Tightest `margin` criterion over the stations that have the downlink band; a station without a criterion counts as the default (so one station with a looser criterion does not relax the others) | 3 |
 | Search window | $T,\Delta t$ | s | As in visibility | as in visibility |
 | Lunar closure range span | — | s | Same mission duration or one-off trajectory span as the link budget | Same as the link budget |
-| Daily generation | $G$ | bit/day | `total_per_day` of `cdh.data_budget`; its warnings (for example a state without a rate, counted as 0) are kept and shown among the checks | must be computable |
+| Daily generation | $G$ | bit/day | `total_per_day` of `cdh.data_budget`; its warnings (for example a state without a rate, counted as 0) are kept and shown among the checks (only warnings can be carried in this way; a violation in the input is rejected) | must be computable |
 | Usable fraction of a pass, initial backlog | $u,B_0$ | 1, bit | `analysis.comm.usable_pass_fraction`, `analysis.comm.initial_backlog` | 1, 0 |
 | Storage capacity | $C$ | bit | Tightest `at_most` requirement with `verify.budget = "data"` | optional |
 

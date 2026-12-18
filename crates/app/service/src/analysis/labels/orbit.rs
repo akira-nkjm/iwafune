@@ -233,17 +233,20 @@ pub(in crate::analysis) fn orbit_propagation(
                 ),
             )
         }
-        PropagationReport::FellBack { reason } => (
-            Verdict::Warning,
-            label(
-                format!(
-                    "propagator = \"numerical\" はこの軌道には使えないため、J2 の永年項（j2）で伝播しています: {reason}"
+        PropagationReport::FellBack { reasons } => {
+            let reason = reasons.join("; ");
+            (
+                Verdict::Warning,
+                label(
+                    format!(
+                        "propagator = \"numerical\" はこの軌道には使えないため、J2 の永年項（j2）で伝播しています: {reason}"
+                    ),
+                    format!(
+                        "propagator = \"numerical\" is not applied to this orbit, so it is propagated with the J2 secular terms (j2): {reason}"
+                    ),
                 ),
-                format!(
-                    "propagator = \"numerical\" is not applied to this orbit, so it is propagated with the J2 secular terms (j2): {reason}"
-                ),
-            ),
-        ),
+            )
+        }
         PropagationReport::Analytic => (
             Verdict::Ok,
             label(

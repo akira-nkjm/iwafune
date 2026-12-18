@@ -55,6 +55,26 @@ fn a_case_naming_a_missing_mode_is_a_missing_input_for_every_analysis() {
     }
 }
 
+/// 解析の入力を作る公開関数を直接呼んでも（`project_json` を通さなくても）、存在しないモードは不足入力になり、
+/// 姿勢則が 1 つだけでも「モード未指定」の入力を返さない。
+#[test]
+fn sizing_called_directly_rejects_a_case_naming_a_missing_mode() {
+    let mut d = demo();
+    d.cases.get_mut("hot_imaging").unwrap().mode = Some("DELETED".into());
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::new(&d, &resolved, Some("hot_imaging")).unwrap();
+    let paths: Vec<String> = fune_projection::power::sizing(&ctx)
+        .expect_err("a missing mode")
+        .into_vec()
+        .into_iter()
+        .map(|m| m.path)
+        .collect();
+    assert!(
+        paths.iter().any(|p| p == "cases.hot_imaging.mode"),
+        "{paths:?}"
+    );
+}
+
 /// 選んだケースのモード（NOMINAL）と無関係な SAFE の不完全な姿勢則では、電力収支は失敗しない。
 /// ケースを選ばなければ全モードを読むので、SAFE の欄が不足入力になる。並びが使うモード（MISSION）の不備はケースを選んでも拾う。
 #[test]

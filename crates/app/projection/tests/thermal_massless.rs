@@ -143,6 +143,35 @@ fn a_part_listed_in_nodes_is_left_where_it_was_put() {
     assert_eq!(ids, ["A", "N"]);
 }
 
+/// 集約で端点が重なると、自分自身への結合や同じ節点対の重複になる（設定の検査は書いた名前で通る）。解析に渡して入力全体を拒ませず、
+/// 書いたリンクを名指しした不足入力にする。
+#[test]
+fn links_that_collide_after_lumping_name_the_written_link() {
+    let d = design(
+        &[
+            ("A", part(1.0, 0.0, None)),
+            ("Z", part(0.0, 10.0, Some("A"))),
+            ("C", part(1.0, 0.0, None)),
+        ],
+        "[conductive.A]\nC = { value = 0.2, unit = \"W/K\" }\n\n\
+         [conductive.Z]\nC = { value = 0.1, unit = \"W/K\" }\nA = { value = 0.1, unit = \"W/K\" }\n",
+    );
+    let paths: Vec<String> = transient(&d)
+        .expect_err("the lumped links collide")
+        .into_vec()
+        .into_iter()
+        .map(|m| m.path)
+        .collect();
+    assert!(
+        paths.iter().any(|p| p.ends_with("conductive.Z.A")),
+        "{paths:?}"
+    );
+    assert!(
+        paths.iter().any(|p| p.ends_with("conductive.Z.C")),
+        "{paths:?}"
+    );
+}
+
 /// 集約された質量 0 の部品 Z を端点にした明示のリンクは、Z が入った節点 A に読み替えられる（そのまま渡すと解析が
 /// 「節点 Z が無い」で止まる）。
 #[test]
