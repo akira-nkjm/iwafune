@@ -103,6 +103,9 @@ pub enum NotVerifiedReason {
     KeyNotProduced,
     /// 確かめる先の解析かバジェットが無い、またはケースが無い（`detail` に名前）
     UnknownTarget,
+    /// 要求が基準を取る判定（`design::criteria`）を確かめるのに、その要求が基準にならなかった（制約の向きか次元が宣言と合わない、
+    /// 値が有限でないなど）。ほかの要求の基準や解析の既定で出た判定を、この要求の根拠にしない（`detail` に基準にならなかった理由）
+    CriterionNotApplied,
     /// 解析の入力を与える要求で、確かめる先を持たない（`detail` に入力の名前。判定の対象ではない）
     DesignInput,
 }

@@ -191,16 +191,6 @@ fn locate_attr(map: &SourceMap, entity: EntityKey, id: &str) -> Option<crate::de
     map.locate(&entity, &["attr", id])
 }
 
-/// 出典の `source` が無いとき（位置・メモだけ、または出典なし）は、品の `source` を補う（カタログ単体の解決と同じ既定出典）。
-fn with_item_source(from: Option<Provenance>, item: &CatalogItem) -> Option<Provenance> {
-    let Some(source) = item.source.as_deref() else {
-        return from;
-    };
-    let mut p = from.unwrap_or_default();
-    p.source.get_or_insert_with(|| source.to_owned());
-    Some(p)
-}
-
 /// 状態ごとの値は状態ごとに上書きする（書かれていない状態はカタログの値のまま）。引き継いだセルには、そのセルの出典、無ければ
 /// カタログ側の値の出典、それも無ければ品の `source` を付ける（上書きしていないときの根拠と同じにする）。
 /// カタログの値が「どの状態でも同じ」（スカラー）で部品が状態ごとに書いているときは、部品が書いていない状態
@@ -213,15 +203,16 @@ fn merge_by_state(
 ) -> Authored<Value> {
     match (&base.value, &over.value) {
         (Value::ByState(b), Value::ByState(o)) => {
-            let fallback = base.from.clone();
+            let fallback = with_item_source(base.from.clone(), item);
             let mut merged: BTreeMap<_, _> = b
                 .iter()
                 .map(|(k, cell)| {
                     let mut cell = cell.clone();
                     if cell.from.is_none() {
                         cell.from.clone_from(&fallback);
+                    } else {
+                        cell.from = with_item_source(cell.from.take(), item);
                     }
-                    cell.from = with_item_source(cell.from.take(), item);
                     (k.clone(), cell)
                 })
                 .collect();
@@ -250,6 +241,22 @@ fn merge_by_state(
             }
         }
         _ => over.clone(),
+    }
+}
+
+/// 出典 `from` の `source` が空なら品の `source` を補う（位置 `at`・メモ `note` は残す）。`from` が無ければ品の `source` だけの出典。
+fn with_item_source(from: Option<Provenance>, item: &CatalogItem) -> Option<Provenance> {
+    match from {
+        Some(mut p) => {
+            if p.source.is_none() {
+                p.source = item.source.clone();
+            }
+            Some(p)
+        }
+        None => item.source.as_ref().map(|s| Provenance {
+            source: Some(s.clone()),
+            ..Provenance::default()
+        }),
     }
 }
 

@@ -17,8 +17,8 @@ mod spans;
 mod tree;
 
 pub use decode::decode;
-pub use files::{FileSet, scan};
-pub use shared::parse_lock;
+pub use files::{FileSet, scan, scan_lenient};
+pub use shared::{parse_lock, parse_lock_lenient, read_cache};
 pub use spans::LineIndex;
 
 use crate::error::StoreError;
@@ -43,7 +43,15 @@ pub fn design_of(files: &FileSet) -> Design {
 
 /// プロジェクトのルートを読む。
 pub fn load(root: &Path) -> Result<Snapshot, StoreError> {
-    let files = scan(root)?;
+    snapshot_of(root, scan(root)?)
+}
+
+/// [`load`] のうち、読めない共有カタログのキャッシュを飛ばすもの（`fune catalog fetch` が壊れたキャッシュを作り直すため）。
+pub fn load_lenient(root: &Path) -> Result<Snapshot, StoreError> {
+    snapshot_of(root, scan_lenient(root)?)
+}
+
+fn snapshot_of(root: &Path, files: FileSet) -> Result<Snapshot, StoreError> {
     let design = design_of(&files);
     Ok(Snapshot {
         root: root.to_path_buf(),

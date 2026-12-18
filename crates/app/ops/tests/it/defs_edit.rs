@@ -368,6 +368,7 @@ fn an_attribute_named_by_fov_axis_is_renamed_with_it_and_cannot_be_deleted() {
         Some("spare_dir")
     );
 }
+
 /// 自分自身を `fov_axis` にしている属性は、ほかに使うものがなければ消せる。自己参照は属性のファイルとともに消える（#731）。
 #[test]
 fn a_self_referencing_fov_axis_is_not_a_user_when_deleting() {
@@ -412,5 +413,32 @@ fn a_self_referencing_fov_axis_is_renamed_with_the_attribute() {
             .as_ref()
             .map(|a| a.as_str()),
         Some("self_dir")
+    );
+}
+
+/// 自分自身を `fov_axis` に指す属性（自己参照）も、改名できる。改名後のファイルの `fov_axis` も新しい ID になる（#727）。
+#[test]
+fn a_self_referencing_fov_axis_attribute_can_be_renamed() {
+    let looped = AttributeDef {
+        id: "self_axis".into(),
+        unit_vector: true,
+        fov_axis: Some("self_axis".into()),
+        ..demo_attr()
+    };
+    let snap = applied(&snapshot(), &[Op::CreateAttribute { def: looped }]);
+    let p = plan(
+        &snap,
+        &[Op::RenameAttribute {
+            id: "self_axis".into(),
+            to: "other_axis".into(),
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        p.design.attributes["other_axis"]
+            .fov_axis
+            .as_ref()
+            .map(|a| a.as_str()),
+        Some("other_axis")
     );
 }

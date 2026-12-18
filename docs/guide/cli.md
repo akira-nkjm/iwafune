@@ -325,7 +325,7 @@ The other collections of records are written the same way: `<COLLECTION>.<ID>.<f
 | `fune part add <ID> --catalog <ITEM> [--group <G>] [--count N] [--label L] [--mode-state S]` | Add a part from a catalog item. `--kind <KIND>` makes a blank part of a kind instead. A row is added to every mode, `off` by default |
 | `fune part rm <ID>` | Remove a part and its rows in the modes. Refused, with the list of errors, while another file still refers to it |
 | `fune part rename <OLD> <NEW>` | Rename a part. Every reference is rewritten |
-| `fune part mv <ID> <TARGET>` | Move a part to another subsystem, group or assembly. `aocs/RW` moves it into the group `RW` under `aocs`. Every level that does not exist is created, also the first one (`--group a/b` on a design without `a` creates the group `a` at the top and `b` under it, as `--group a` alone creates `a`); `part add --group` follows the same rule |
+| `fune part mv <ID> <TARGET>` | Move a part to another subsystem, group or assembly. `aocs/RW` moves it into the group `RW` under `aocs`. Every level that does not exist is created, also the first one (`--group a/b` on a design without `a` creates the group `a` at the top and `b` under it, as `--group a` alone creates `a`); `part add --group` follows the same rule. A group path must not end at an existing part: `aocs/STT` is refused when `STT` is a part, because that would turn the part into an assembly (to move a part into an assembly, give the assembly as the target without a path, `fune part mv GPS STT`) |
 | `fune part rename-group` | Rename a folder |
 | `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates; with `--on` too (`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`) the part is re-mounted first and the position is read with the new mount, the same files as `--on` followed by `--body-pos` as two commands (the old position and attitude are dropped, as with `--on` alone). `--configuration <ID>` writes the pose of a configuration. `--point` needs `--on` (the point belongs to the mount target); it is refused when given alone, except with `--configuration`, which keeps the mount |
 | `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | Replace `[mount.load]` on an existing mount. Use `--rm` to clear it and `fune part show` to inspect it. Set launch interface allowables with `fune catalog set` |
@@ -950,6 +950,8 @@ The repository path is shortened. Use an `https` or `ssh` URL for a real one. Th
 The items are named `<name>/<ID>`, and read-only. Use them like any item: `fune part add RW_X --catalog shared/rw_10 --group aocs`. Commit `fune.toml` and `catalog.lock`. The commit is pinned in `catalog.lock`, and the fetched files are cached under `.fune/`.
 
 Shared catalog fetches and updates allow 5 minutes per git command. If a command times out, the operation stops and reports which git command exceeded the limit.
+
+If a cache directory under `.fune/catalogs/` cannot be read (for example after a permission change), every command except `fune catalog fetch` stops with the error. `fune catalog fetch` skips the unreadable cache, removes it and extracts it again from the pinned commit, so it also repairs the cache.
 
 To move to a newer commit of the repository, update the catalog. The command shows what changed:
 

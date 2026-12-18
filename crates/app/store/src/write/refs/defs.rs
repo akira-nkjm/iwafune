@@ -53,7 +53,7 @@ pub(super) fn rename_def_at(
             rename_in(edits, &catalog_file(design, item)?, &["attr"], from, to)
         }
         RefSite::AttributeFovAxis { attribute } => {
-            // 自己参照のときは、属性のファイルが改名で先に移っているので、改名先のファイルを書き換える
+            // 自己参照（自分を指す）のときは、ファイルは改名先へ移動済み
             let owner = if attribute.as_str() == from {
                 to
             } else {

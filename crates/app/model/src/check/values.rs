@@ -96,11 +96,10 @@ fn unit_findings(def: &AttributeDef, unit: &str) -> Vec<Finding> {
         Ok(info) => info,
         Err(e) => return vec![(Severity::Error, "unit.parse", e.to_string())],
     };
-    let expected = match (&def.dimension, def.units.first()) {
-        (Some(name), _) => parse_dimension_name(name).ok(),
-        (None, Some(first)) => unit_info(first).ok().map(|i| i.dimension),
-        (None, None) => None,
-    };
+    // 省略された次元の導き方は `declared_dimension` だけ（許可単位の先頭、無ければ表示単位）
+    let expected = def
+        .declared_dimension()
+        .and_then(|name| parse_dimension_name(&name).ok());
     let mut out = Vec::new();
     if let Some(want) = expected
         && !info.dimension.is_compatible_with(want)
