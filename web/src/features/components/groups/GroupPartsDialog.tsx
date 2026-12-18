@@ -34,7 +34,7 @@ export function GroupPartsDialog({
   const siblings = siblingParts(design, part);
   const parent = part.parent;
   const ids = siblings.map((p) => p.id).filter((id) => checked.has(id));
-  const issue = parent ? groupIssue(design, parent, group) : null;
+  const issue = groupIssue(design, group);
   const ops = parent && group && ids.length > 0 && !issue ? groupOps(parent, group, ids) : null;
   const failed = useOpCheck(open ? ops : null).failed;
   const toggle = (id: string) =>
@@ -58,9 +58,7 @@ export function GroupPartsDialog({
         label={tg.idLabel}
         htmlFor={idField}
         hint={tg.idHint}
-        error={
-          issue === "part" ? tg.idIsPart : issue === "under_assembly" ? tg.idUnderAssembly : null
-        }
+        error={issue === "part" ? tg.idIsPart : null}
       >
         <TextInput
           id={idField}
