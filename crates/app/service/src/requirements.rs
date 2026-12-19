@@ -178,17 +178,23 @@ fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> Compli
 }
 
 /// 要求 `r` が基準を取る判定（`declared_for_requirement`）を確かめるのに、`design`（同じ基準に効くほかの要求を外したもの）で
-/// `r` が基準になっていなければ、その旨。
+/// `r` が基準になっていなければ、その旨。軸なしの `frequency` のような族は、含まれる具体的な宣言のキーごとに確かめる。
 fn criterion_gap(design: &Design, r: &Requirement, analysis: &str) -> Option<String> {
     let key = r.verify.check.as_deref()?;
-    let decl = declared_for_requirement(r)?;
-    match design.criterion(analysis, key) {
-        Some(c) if c.requirement == r.id.as_str() => None,
-        _ => Some(format!(
-            "The constraint is not used as the {} limit of `{key}` (it must be {:?} with a value in {})",
-            decl.quantity, decl.kind, decl.quantity
-        )),
-    }
+    declared_for_requirement(r).into_iter().find_map(|decl| {
+        let concrete = if key_covers(key, decl.check) {
+            decl.check
+        } else {
+            key
+        };
+        match design.criterion(analysis, concrete) {
+            Some(c) if c.requirement == r.id.as_str() => None,
+            _ => Some(format!(
+                "The constraint is not used as the {} limit of `{concrete}` (it must be {:?} with a value in {})",
+                decl.quantity, decl.kind, decl.quantity
+            )),
+        }
+    })
 }
 
 /// 要求を外す編集（保存しない。解析とバジェットの `ops`）。
