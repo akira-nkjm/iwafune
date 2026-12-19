@@ -57,6 +57,7 @@ const SKIP: &[&str] = &["target", "node_modules", ".git", "dist", ".fune", ".cla
 /// 実体がワークスペースの中にあるファイル・ディレクトリは、実体（正規のパス）ごとに一度だけ扱い、別名を先に辿っても
 /// 実体のパス（`root` 以下）で出す（検査は許可するパスで判定するので、別名の名前で判定させない）。
 /// 実体が外にあるものは、中にある名前（別名）ごとに出す（パスで判定する検査が、範囲にある別名を見落とさないように）。
+/// 中のディレクトリは、別名から先に辿っても実体のパスで辿り、実体が見ないディレクトリ（`SKIP`）の下なら辿らない。
 /// 外のディレクトリは、辿っている途中の祖先と同じ実体なら辿らない（循環を避ける）。
 pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
     let canonical_root = std::fs::canonicalize(root)?;
@@ -65,16 +66,23 @@ pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
     let mut stack = vec![(root.to_path_buf(), Vec::new())];
     let mut visited = BTreeSet::new();
     let mut listed = BTreeSet::new();
-    while let Some((dir, mut ancestors)) = stack.pop() {
-        let real = std::fs::canonicalize(&dir)?;
-        let seen = if real.starts_with(&canonical_root) {
-            !visited.insert(real.clone())
-        } else {
-            ancestors.contains(&real)
+    while let Some((alias, mut ancestors)) = stack.pop() {
+        let real = std::fs::canonicalize(&alias)?;
+        // 中のディレクトリは実体のパスで辿り（中の名前を実体の側で出す）、見ないディレクトリの下なら別名から来ても辿らない
+        let dir = match real.strip_prefix(&canonical_root) {
+            Ok(inside) => {
+                if inside
+                    .components()
+                    .any(|c| SKIP.contains(&c.as_os_str().to_string_lossy().as_ref()))
+                    || !visited.insert(real.clone())
+                {
+                    continue;
+                }
+                root.join(inside)
+            }
+            Err(_) if ancestors.contains(&real) => continue,
+            Err(_) => alias,
         };
-        if seen {
-            continue;
-        }
         ancestors.push(real);
         for entry in std::fs::read_dir(&dir)? {
             let entry = entry?;
@@ -221,6 +229,50 @@ mod tests {
                 src.join("linked.rs"),
                 root.path().join("shared.rs"),
             ]
+        );
+    }
+
+    /// 中のディレクトリを別名から先に辿っても、その中は実体のパスで辿る（外を指すリンクを、検査の範囲にある実体の側の
+    /// 名前で出す）。走査の順に依らないように、別名の名前をいくつか試す。
+    #[cfg(unix)]
+    #[test]
+    fn an_inside_directory_reached_by_an_alias_is_walked_by_its_real_path() {
+        for alias in ["a_shared", "shared", "z_shared"] {
+            let root = ScratchDirectory::new();
+            let outside = ScratchDirectory::new();
+            std::fs::write(outside.path().join("ext.rs"), "").unwrap();
+            std::os::unix::fs::symlink(
+                root.path().join("crates/app/service/src"),
+                root.path().join(alias),
+            )
+            .unwrap();
+            let src = root.path().join("crates/app/service/src");
+            std::fs::create_dir_all(&src).unwrap();
+            std::os::unix::fs::symlink(outside.path().join("ext.rs"), src.join("linked.rs"))
+                .unwrap();
+            assert_eq!(
+                source_files(root.path()).unwrap(),
+                [src.join("linked.rs")],
+                "{alias}"
+            );
+        }
+    }
+
+    /// 見ないディレクトリ（target など）は、別名のリンクから辿っても見ない。名前が違うだけの `targeting` は辿る。
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_skipped_directory_is_skipped() {
+        let root = ScratchDirectory::new();
+        for dir in ["target", "targeting"] {
+            std::fs::create_dir(root.path().join(dir)).unwrap();
+            std::fs::write(root.path().join(dir).join("source.rs"), "").unwrap();
+        }
+        std::os::unix::fs::symlink(root.path().join("target"), root.path().join("cache")).unwrap();
+        std::os::unix::fs::symlink(root.path().join("targeting"), root.path().join("t_link"))
+            .unwrap();
+        assert_eq!(
+            source_files(root.path()).unwrap(),
+            [root.path().join("targeting/source.rs")]
         );
     }
 

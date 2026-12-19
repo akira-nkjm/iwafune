@@ -174,6 +174,7 @@ impl CommitReferences {
     }
 
     /// 先頭の名前をたどって別名と子モジュールを展開する。`self::` と `super::` は今いるモジュールから読む。
+    /// 先頭が別名と同じ名前で道が続く別名（`pub use x::y as x;`）は、その先頭を crate の根の表で読む。
     /// 展開した先の別名は、それを定義したスコープの表で読む（別名の道は定義したスコープからの相対。
     /// 内側のブロックの `use` が同じ名前を隠していても、外側の別名の先は外側の表で読む）。
     /// モジュールをたどった後は、そのモジュール直下の別名表（ブロックの `use` は含まない）で読む。
@@ -216,13 +217,21 @@ impl CommitReferences {
                             }),
                     };
                     if let Some(alias) = alias {
-                        // 外部 crate 名と同じ名前の別名（`extern crate x;`・`pub use x;` など）は、これ以上展開しない。
+                        // 外部 crate そのものの同名の別名（`extern crate x;`・`pub use x;`）は、これ以上展開しない。
                         // 残った道は外部 crate からの道なので、たどったモジュールの所属を付けない。
-                        if alias.path.first() == Some(&head) {
+                        if alias.path == [head.clone()] {
                             navigated = false;
                             break;
                         }
                         segments.splice(0..1, alias.path.iter().cloned());
+                        if alias.path.first() == Some(&head) {
+                            // 道が続く同名の別名（`pub use x::y as x;`）の先頭は、別名自身でなく外部 crate の名前。
+                            // crate の根の表（`extern crate` を持つ）で読む（残りの道 `y` は落とさない）。
+                            module.clear();
+                            scope = None;
+                            navigated = false;
+                            continue;
+                        }
                         // 別名の道は定義したスコープで読む（モジュールの外を読んだ後は、そのモジュールの表）。
                         scope = scope.map(|_| alias.scope);
                         navigated = false;
@@ -443,6 +452,19 @@ mod regressions {
         // 同じ名前のローカルモジュールは外部 crate ではない
         let local = "mod fune_store { pub mod write { pub fn commit() {} } } fn f() { self::fune_store::write::commit(); }";
         assert!(violation(path, local).is_none());
+    }
+
+    /// 先頭が別名と同じ名前でも、道が続く別名（`pub use write::other as write;`）は外部 crate そのものの再公開ではない。
+    /// 先頭の名前は crate の根（外部 crate の名前）で読み、残りの道（`other`）を落とさない。
+    #[test]
+    fn a_partial_reexport_named_like_its_head_is_resolved_from_the_root() {
+        let path = "crates/app/service/src/edit.rs";
+        let unrelated = "extern crate self as write; pub mod other { pub fn commit() {} } \
+            mod storage { pub use write::other as write; } fn main() { storage::write::commit(); }";
+        assert!(violation(path, unrelated).is_none());
+        let store = "extern crate fune_store as write; \
+            mod storage { pub use write::write as write; } fn f() { storage::write::commit(a, b); }";
+        assert!(violation(path, store).is_some());
     }
 
     #[test]

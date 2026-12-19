@@ -2,7 +2,7 @@
 // 3×3 の添字を明示したほうが式（Jacobi 回転）と対応が取りやすいので、範囲ループを許す。
 #![allow(clippy::needless_range_loop)]
 
-use super::sym_eigen::{block_units, symmetric_part};
+use super::sym_eigen::{block_units, blocks, symmetric_part};
 use super::{Mat3, Vec3};
 
 impl Mat3 {
@@ -11,9 +11,9 @@ impl Mat3 {
     /// 巡回 Jacobi 法で非対角成分を消す。入力は対称とみなし、上三角と下三角の平均を使う。
     pub fn symmetric_eigen(&self) -> (Vec3, Mat3) {
         // 独立した区画ごとに最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
-        // 固有値は最後に区画の尺度で戻す。区画の決め方は密行列の固有値分解と同じ（`sym_eigen::block_units`）。
+        // 固有値は最後に区画の尺度で戻す。区画の決め方は密行列の固有値分解と同じ（`sym_eigen::blocks`）。
         let flat: Vec<f64> = self.m.iter().flatten().copied().collect();
-        let unit = block_units(&flat, 3);
+        let unit = block_units(&flat, 3, &blocks(&flat, 3));
         let mut a = [[0.0; 3]; 3];
         for i in 0..3 {
             a[i][i] = self.m[i][i] / unit[i];

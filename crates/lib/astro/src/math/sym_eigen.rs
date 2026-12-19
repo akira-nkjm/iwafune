@@ -62,7 +62,8 @@ pub fn symmetric_eigen(a: &[f64], n: usize) -> Result<SymEigen, SymEigenError> {
     check(a, n)?;
     // 独立した区画ごとに最大絶対値で割って尺度を 1 にそろえる（平均の和・二乗和・回転係数がオーバーフローしないように）。
     // 固有値は最後に区画の尺度で戻す。
-    let unit = block_units(a, n);
+    let block = blocks(a, n);
+    let unit = block_units(a, n, &block);
     let mut m = vec![0.0; n * n];
     for i in 0..n {
         m[i * n + i] = a[i * n + i] / unit[i];
@@ -74,17 +75,9 @@ pub fn symmetric_eigen(a: &[f64], n: usize) -> Result<SymEigen, SymEigenError> {
     }
     let mut v = vec![0.0; n * n];
     (0..n).for_each(|i| v[i * n + i] = 1.0);
-    let total: f64 = m.iter().map(|x| x * x).sum();
-    let mut converged = total == 0.0;
+    let mut converged = false;
     for _ in 0..MAX_SWEEPS {
-        if converged {
-            break;
-        }
-        let off: f64 = (0..n)
-            .flat_map(|i| ((i + 1)..n).map(move |j| (i, j)))
-            .map(|(i, j)| 2.0 * m[i * n + j] * m[i * n + j])
-            .sum();
-        if off <= 1e-32 * total {
+        if off_diagonal_is_small(&m, n, &block) {
             converged = true;
             break;
         }
@@ -101,13 +94,33 @@ pub fn symmetric_eigen(a: &[f64], n: usize) -> Result<SymEigen, SymEigenError> {
     Ok(sorted(&m, &v, n))
 }
 
-/// 独立した区画ごとの尺度。添字 i の値は、i の属する区画の成分の最大絶対値（0 か非有限なら 1）。
+/// 収束判定。区画ごとに、非対角の二乗和がその区画の成分の二乗和の 1e-32 倍以下なら収束（区画ごとに尺度が違うので、
+/// 行列全体のノルムで見ると小さい区画の非対角を回す前に収束とみなしてしまう）。
+fn off_diagonal_is_small(m: &[f64], n: usize, block: &[usize]) -> bool {
+    let mut total = vec![0.0_f64; n];
+    let mut off = vec![0.0_f64; n];
+    for i in 0..n {
+        for j in 0..n {
+            if block[i] != block[j] {
+                continue;
+            }
+            let x = m[i * n + j] * m[i * n + j];
+            total[block[i]] += x;
+            // 回転は上三角の (p, q) を見て消すので、非対角は上三角で数える（下三角には丸めの残りが残る）。
+            if i < j {
+                off[block[i]] += 2.0 * x;
+            }
+        }
+    }
+    (0..n).all(|b| off[b] <= 1e-32 * total[b])
+}
+
+/// 添字ごとの、属する独立した区画の代表。
 ///
 /// 区画は、上三角と下三角の和が 0 でない非対角でつながる添字の組（平均 `0.5*x+0.5*y` は最小サブノーマルで 0 に
-/// 潰れるので和で見る）。Jacobi 回転は区画の外へ成分を作らないので、区画ごとに割ってよい。行列全体の最大値で割ると、
-/// 別の区画の小さい固有値が 0 に潰れる（`[[1e308, s, 0], [s, 1, 0], [0, 0, 1e-100]]` の 1e-100）。
+/// 潰れるので和で見る）。Jacobi 回転は区画の外へ成分を作らないので、区画ごとに尺度をそろえ、収束を判定してよい。
 /// [`crate::math::Mat3::symmetric_eigen`] も使う。
-pub(crate) fn block_units(a: &[f64], n: usize) -> Vec<f64> {
+pub(crate) fn blocks(a: &[f64], n: usize) -> Vec<usize> {
     fn find(root: &mut [usize], mut i: usize) -> usize {
         while root[i] != i {
             root[i] = root[root[i]];
@@ -124,7 +137,13 @@ pub(crate) fn block_units(a: &[f64], n: usize) -> Vec<f64> {
             }
         }
     }
-    let block: Vec<usize> = (0..n).map(|i| find(&mut root, i)).collect();
+    (0..n).map(|i| find(&mut root, i)).collect()
+}
+
+/// 区画（[`blocks`]）ごとの尺度。添字 i の値は、i の属する区画の成分の最大絶対値（0 か非有限なら 1）。
+///
+/// 行列全体の最大値で割ると、別の区画の小さい固有値が 0 に潰れる（`[[1e308, s, 0], [s, 1, 0], [0, 0, 1e-100]]` の 1e-100）。
+pub(crate) fn block_units(a: &[f64], n: usize, block: &[usize]) -> Vec<f64> {
     let mut largest = vec![0.0_f64; n];
     for i in 0..n {
         for j in 0..n {

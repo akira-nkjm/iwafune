@@ -252,3 +252,16 @@ fn an_independent_tiny_entry_survives_a_coupled_huge_block() {
         assert!((got / want - 1.0).abs() < 1e-14, "{:?}", e.values);
     }
 }
+
+/// 収束判定も区画ごとに見る。区画 {0,1} の非対角は尺度 H で割ると 2^-54 になるが、行列全体のノルム（別区画の 1 を含む）で
+/// 判定すると回転の前に収束とみなして固有値 ±1 を 0 にしてしまう。上下三角の平均は 1 なので固有値は -1, 1, 1。
+#[test]
+fn convergence_is_judged_per_block() {
+    let h = 18_014_398_509_481_984.0; // 2^54
+    let a = [0.0, h, 0.0, -h + 2.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    let e = symmetric_eigen(&a, 3).unwrap();
+    let want = [-1.0, 1.0, 1.0];
+    for (got, want) in e.values.iter().zip(want) {
+        assert!((got - want).abs() < 1e-12, "{:?}", e.values);
+    }
+}
