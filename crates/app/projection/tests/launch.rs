@@ -164,12 +164,3 @@ fn launch_fit_asks_for_a_selection() {
         "{missing:?}"
     );
 }
-
-/// 打ち上げ機の予約の部品 ID は、モデル側（部品 ID の検査）と解析側（取付先の省略時の名前）で同じ綴りであること。
-#[test]
-fn the_launch_vehicle_id_agrees_between_the_model_and_the_analysis() {
-    assert_eq!(
-        fune_model::id::LAUNCH_VEHICLE_ID,
-        sat_analysis::structure::static_load::LAUNCH_VEHICLE_MOUNT
-    );
-}

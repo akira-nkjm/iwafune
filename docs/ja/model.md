@@ -2424,7 +2424,6 @@ pinned_at   = 2026-11-06T10:30:00+09:00
 `fune fmt` と `fune check` が強制する書き方の規則です。
 
 1. 1 ファイルに 1 エンティティ。ID はファイル名の語幹で、全体で一意です（大文字小文字を区別せず、Windows の予約名は不可、`_` で始めてはいけません）。
-   部品とグループの ID は、パスの先頭の語（`conditions`、`analysis`、`budget`、`modes`、`nets`）と、静荷重解析で打ち上げ機を指す `LV` も使えません（`fune check` と `fune part place` が拒みます）。
    属性 ID は部品とカタログ品のフィールド名（`label`、`count`、`maturity` など。`fune_model::field_names::{PartFieldName, CatalogFieldName}`）を使えません
    （パス表記 `RW_X.label` が、属性とフィールドを区別できなくなるため。`fune check` の `def.reserved`。`fune attr add` も拒否します）。
 2. 入れ子は最大 2 段です。ツリーはディレクトリで、エンティティ間の関係は ID の参照で表します。
