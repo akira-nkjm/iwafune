@@ -221,3 +221,24 @@ fn an_ephemeris_value_uses_only_the_table_it_was_given() {
         - t.geocentric_position_m(body_id::MOON, e).expect("moon");
     assert_eq!(rel, expect);
 }
+
+/// 出所は読む（天体, 日時）の組で決める。表が覆う日の太陽・月だけなら DE440、覆わない日の組が 1 つでも混じれば解析式。
+#[test]
+fn the_source_follows_the_body_and_day_pairs_a_calculation_reads() {
+    use crate::ephem::{Ephemeris, EphemerisSource};
+    let t = De440::from_bytes(synthetic_from(3.0e9)).expect("synthetic table");
+    let eph = Ephemeris::with_table(&t);
+    let inside = Epoch {
+        j2000_s: 3.0e9 + 86_400.0,
+    };
+    let outside = Epoch { j2000_s: 3.1e9 };
+    assert_eq!(
+        eph.source_for_reads(&[(Body::Sun, inside), (Body::Moon, inside)]),
+        EphemerisSource::De440
+    );
+    assert_eq!(
+        eph.source_for_reads(&[(Body::Sun, inside), (Body::Moon, outside)]),
+        EphemerisSource::Analytic
+    );
+    assert_eq!(eph.source_for_reads(&[]), EphemerisSource::Analytic);
+}

@@ -285,3 +285,15 @@ fn a_pivot_scale_that_only_overflows_in_the_sum_is_not_a_zero_pivot() {
     assert_eq!(ldl.pivot(0), Some(1e308));
     assert!((ldl.pivot(1).unwrap() / 5e307 - 1.0).abs() < 1e-12);
 }
+
+/// 正定値 diag(s, s)（s は最小サブノーマル）を第 2 列まで保持した場合。重み 0.5 を掛けると s が 0 に潰れ、
+/// 非零のピボットを零ピボットと誤判定していた。先頭行を `[0, 1]` にした場合（成功する）と同じ結果になること。
+#[test]
+fn a_tiny_nonzero_pivot_is_not_a_zero_pivot_when_the_column_is_stored_full() {
+    let s = f64::from_bits(1);
+    let mut a = Skyline::new(&[0, 0]).expect("profile");
+    a.add(0, 0, s).expect("inside");
+    a.add(1, 1, s).expect("inside");
+    let ldl = a.into_ldl().expect("positive definite");
+    assert_eq!(ldl.pivot(1), Some(s));
+}

@@ -21,7 +21,7 @@ use super::patched::{PatchedBurn, capture_burn};
 use super::{Apsides, check_mu, vis_viva_m_s};
 use crate::AstroError;
 use crate::constants::SECONDS_PER_DAY;
-use crate::ephem::{CentralBody, EphemerisSource, orientation::pole_eci, source_for_bodies};
+use crate::ephem::{Body, CentralBody, EphemerisSource, orientation::pole_eci, source_for_reads};
 use crate::math::{Vec3, bisect};
 use crate::state::OrbitState;
 use crate::time::Epoch;
@@ -316,6 +316,23 @@ fn solve(
     })
 }
 
+/// 親と子の遷移が位置を読む（天体, 日時）の組。子の状態を取る日（親 → 子は到着、子 → 親は出発。
+/// [`dated_parent_child_transfer`]）に親と子を読む。反対側の日は読まない。地球のように暦の天体でないものは除く。
+fn child_reads(
+    (parent, child): (CentralBody, CentralBody),
+    direction: Direction,
+    (depart, arrive): (Epoch, Epoch),
+) -> Vec<(Body, Epoch)> {
+    let day = match direction {
+        Direction::ToChild => arrive,
+        Direction::ToParent => depart,
+    };
+    [parent, child]
+        .into_iter()
+        .filter_map(|c| Some((c.as_body()?, day)))
+        .collect()
+}
+
 /// 親と子の遷移（[`solve`] の結果を [`DatedTransfer`] にする。暦の出所は出発・到着の日から）。
 fn assemble(
     bodies: (CentralBody, CentralBody),
@@ -326,14 +343,8 @@ fn assemble(
 ) -> Result<DatedTransfer, AstroError> {
     let s = solve(bodies, direction, orbits, child_state, (depart, arrive))?;
     let tof = arrive.seconds_since(depart);
-    // 親と子の位置を読む（地球は暦の天体でなく、親の中の位置は出所に含めない）
-    let read: Vec<_> = [bodies.0, bodies.1]
-        .into_iter()
-        .filter_map(CentralBody::as_body)
-        .collect();
-    let all_de440 = [depart, arrive]
-        .iter()
-        .all(|t| source_for_bodies(*t, &read) == EphemerisSource::De440);
+    let all_de440 = source_for_reads(&child_reads(bodies, direction, (depart, arrive)))
+        == EphemerisSource::De440;
     Ok(DatedTransfer {
         departure: s.departure,
         arrival: s.arrival,

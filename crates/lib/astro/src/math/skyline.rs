@@ -214,7 +214,8 @@ impl Skyline {
 
     /// 列 j の非対角を U の列に直し、(ピボット d_j, ピボットが相対的に零か) を返す（対角は書き換えない）。
     /// 尺度は `|a_jj| + Σ|u·g|`（引き算に入った項の大きさ）。打ち消しで残った丸め誤差の程度を零判定の基準にする。
-    /// 尺度の和だけがオーバーフローして有限のピボットを零と判定しないよう、項数で割った平均どうし（`|d|/項数 ≤ しきい値 × 尺度/項数`）で比べる。
+    /// 尺度の和だけがオーバーフローして有限のピボットを零と判定しないよう、和が有限でないときだけ項数で割った平均どうしで比べる
+    /// （有限なときに割ると、最小サブノーマルのような小さい非零ピボットが 0 に潰れて偽の零ピボットになる）。
     fn factor_column(&mut self, j: usize) -> (f64, bool) {
         let first_j = self.first[j];
         let (left, right) = self.data.split_at_mut(self.ptr[j]);
@@ -229,16 +230,23 @@ impl Skyline {
         }
         let mut d = a_jj;
         let w = 1.0 / (j - first_j + 1) as f64;
-        let mut scale = a_jj.abs() * w;
+        let mut scale = a_jj.abs();
+        let mut scale_w = a_jj.abs() * w;
         for k in first_j..j {
             let g = col[k - first_j];
             let d_k = left[self.ptr[k + 1] - 1];
             let u = g / d_k;
             d -= u * g;
-            scale += (u * g).abs() * w;
+            scale += (u * g).abs();
+            scale_w += (u * g).abs() * w;
             col[k - first_j] = u;
         }
-        (d, d.abs() * w <= ZERO_PIVOT_RELATIVE * scale)
+        let is_zero = if scale.is_finite() {
+            d.abs() <= ZERO_PIVOT_RELATIVE * scale
+        } else {
+            d.abs() * w <= ZERO_PIVOT_RELATIVE * scale_w
+        };
+        (d, is_zero)
     }
 }
 

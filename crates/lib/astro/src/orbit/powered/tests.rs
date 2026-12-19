@@ -400,3 +400,44 @@ fn a_state_far_from_the_goal_after_the_escape_bisection_is_not_reached() {
         7.0e6
     ));
 }
+
+/// 制御の刻み 0.3 s・上限 2.7 s: 9 刻み後の経過時刻は 2.6999999999999997 で、上限との差は丸め残差（約 4.4e-16 s）。
+/// この残差を積分器へ渡すと「刻みが小さすぎる」で正常な伝播が誤りになる。残差は捨てて、上限まで伝播した結果を返す。
+#[test]
+fn a_rounding_residual_of_the_elapsed_time_is_not_integrated() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let odd = ThrustArc {
+        control_step_s: 0.3,
+        max_duration_s: 2.7,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &odd, target);
+    assert!(!out.reached);
+    assert!((out.duration_s - 2.7).abs() < 1e-9, "{}", out.duration_s);
+}
+
+/// 脱出のすぐ手前の目標（長半径 1e13 m。脱出までの残りが 1e-4 s 未満）: 二分法を時間割合の幅 1e-9 で止めると、
+/// 返る終端の長半径が相対 1e-6 を外れ、到達できる目標を「非楕円になった」誤りにしていた。
+#[test]
+fn a_target_just_below_escape_is_reached_in_a_strong_step() {
+    let target = PoweredTarget {
+        semi_major_axis_m: 1.0e13,
+        inclination_rad: 0.0,
+    };
+    let strong = ThrustArc {
+        thrust_n: 1000.0,
+        exhaust_velocity_m_s: 1.0e5,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &strong, target);
+    assert!(out.reached);
+    let end = out.samples.last().unwrap();
+    assert!(
+        (end.mean_semi_major_axis_m / 1.0e13 - 1.0).abs() < 1e-6,
+        "{} m",
+        end.mean_semi_major_axis_m
+    );
+}

@@ -71,9 +71,16 @@ fn violation(rel: &str, text: &str) -> Option<String> {
     })
 }
 
-/// モジュールごとの別名表（use と extern crate）を、外側から内側の順に積む。末尾が今いるモジュール。
+/// 別名の道と、それを定義したスコープ（`CommitReferences::tables` の添字）。道の先頭の名前は、そのスコープの表で読む。
+#[derive(Clone)]
+struct Alias {
+    path: Vec<String>,
+    scope: usize,
+}
+
+/// スコープ（モジュールとブロック）ごとの別名表（use と extern crate）を、外側から内側の順に積む。末尾が今いるスコープ。
 struct CommitReferences {
-    tables: Vec<BTreeMap<String, Vec<String>>>,
+    tables: Vec<BTreeMap<String, Alias>>,
     /// 今いるモジュールの名前（ファイルの根から）。`tables` の長さは `names` の長さ + 1。
     names: Vec<String>,
     /// ファイルの根と全インラインモジュールの別名表（根からのパスで引く）。別名の道を定義したモジュールで読むのに使う。
@@ -137,42 +144,42 @@ impl Default for CommitReferences {
 }
 
 impl CommitReferences {
-    /// 別名を現在のスコープに登録し、スコープを離れるときに復元する。
-    /// モジュール（`inherit` が偽）は新しい表を積み、ブロックは今の表を引き継ぐ。
+    /// 別名を新しいスコープに登録し、スコープを離れるときに捨てる。
+    /// モジュール（`inherit` が偽）は空の表を、ブロックは今の表の写しを積む（外側の表は残るので、別名の道を
+    /// 定義したスコープの表で読み直せる）。
     fn scoped<'a>(
         &mut self,
         items: impl Iterator<Item = &'a Item>,
         inherit: bool,
         visit: impl FnOnce(&mut Self),
     ) {
-        let saved = self.tables.last().cloned().unwrap_or_default();
-        if !inherit {
-            self.tables.push(BTreeMap::new());
-        }
+        let base = if inherit {
+            self.tables.last().cloned().unwrap_or_default()
+        } else {
+            BTreeMap::new()
+        };
+        self.tables.push(base);
+        let scope = self.tables.len() - 1;
         for (alias, path) in aliases(items) {
-            self.register(alias, path);
+            if let Some(table) = self.tables.last_mut() {
+                table.insert(alias, Alias { path, scope });
+            }
         }
         visit(self);
-        if inherit {
-            if let Some(table) = self.tables.last_mut() {
-                *table = saved;
-            }
-        } else {
-            self.tables.pop();
-        }
+        self.tables.pop();
     }
 
-    fn register(&mut self, alias: String, path: Vec<String>) {
-        if let Some(table) = self.tables.last_mut() {
-            table.insert(alias, path);
-        }
-    }
-
-    /// 先頭の名前をたどって別名と子モジュールを展開する。`self::` と `super::` は今いるモジュールから読み、
-    /// 展開した先の別名は、それを定義したモジュールの表で読む（別名の道は定義したモジュールからの相対）。
-    /// 今のスコープの表（ブロック内の `use` を含む）は今いるモジュールにだけ使う。
+    /// 先頭の名前をたどって別名と子モジュールを展開する。`self::` と `super::` は今いるモジュールから読む。
+    /// 展開した先の別名は、それを定義したスコープの表で読む（別名の道は定義したスコープからの相対。
+    /// 内側のブロックの `use` が同じ名前を隠していても、外側の別名の先は外側の表で読む）。
+    /// モジュールをたどった後は、そのモジュール直下の別名表（ブロックの `use` は含まない）で読む。
+    /// たどったモジュールの中で別名にも子モジュールにも当たらなかった名前は、たどったモジュールの所属を残して返す
+    /// （外部ファイルのモジュールの `write::commit` を、`fune_store::write::commit` と取り違えない）。
     fn resolve(&self, path: &[String]) -> Vec<String> {
         let mut module = self.names.clone();
+        let mut scope = self.tables.len().checked_sub(1);
+        // 最後の別名の展開より後にモジュールをたどったか（残った名前がそのモジュールの中の名前か）
+        let mut navigated = false;
         let mut segments = path.to_vec();
         for _ in 0..64 {
             let Some(head) = segments.first().cloned() else {
@@ -181,33 +188,55 @@ impl CommitReferences {
             match head.as_str() {
                 "self" => {
                     segments.remove(0);
+                    scope = None;
+                    navigated = true;
                 }
                 "super" => {
                     if module.pop().is_none() {
                         break;
                     }
                     segments.remove(0);
+                    scope = None;
+                    navigated = true;
                 }
                 _ => {
-                    let table = if module == self.names {
-                        self.tables.last()
-                    } else {
-                        self.modules.get(&module)
+                    let alias = match scope {
+                        Some(i) => self.tables.get(i).and_then(|t| t.get(&head)).cloned(),
+                        None => self
+                            .modules
+                            .get(&module)
+                            .and_then(|t| t.get(&head))
+                            .map(|path| Alias {
+                                path: path.clone(),
+                                scope: 0,
+                            }),
                     };
-                    if let Some(alias) = table.and_then(|table| table.get(&head)) {
+                    if let Some(alias) = alias {
                         // 外部 crate 名と同じ名前の別名（`extern crate x as x` など）は、これ以上展開しない。
-                        if alias.first() == Some(&head) {
+                        if alias.path.first() == Some(&head) {
                             break;
                         }
-                        segments.splice(0..1, alias.iter().cloned());
+                        segments.splice(0..1, alias.path.iter().cloned());
+                        // 別名の道は定義したスコープで読む（モジュールの外を読んだ後は、そのモジュールの表）。
+                        scope = scope.map(|_| alias.scope);
+                        navigated = false;
                     } else if segments.len() > 1 && self.is_module(&module, &head) {
                         module.push(head);
                         segments.remove(0);
+                        scope = None;
+                        navigated = true;
                     } else {
                         break;
                     }
                 }
             }
+        }
+        if navigated {
+            // たどったモジュールの所属を残す（根は `crate`）
+            let mut qualified = vec!["crate".to_owned()];
+            qualified.extend(module);
+            qualified.extend(segments);
+            return qualified;
         }
         segments
     }
@@ -492,5 +521,31 @@ mod regressions {
         ] {
             assert!(violation(path, text).is_none(), "{text}");
         }
+    }
+
+    /// 別名の先の名前は、別名を定義したスコープで読む: 関数の中の `use std::io as write;` が、
+    /// モジュール直下の `use write as w;` の `write` を隠さない（`w::commit` は `fune_store::write::commit`）。
+    #[test]
+    fn an_alias_target_is_read_in_the_scope_that_defines_the_alias() {
+        let path = "crates/app/service/src/edit.rs";
+        let text = "use fune_store::write; use write as w; fn f() { use std::io as write; w::commit(a, b); }";
+        assert!(violation(path, text).is_some());
+        // 関数の中で隠した名前そのものは、隠した先（`std::io`）で読む
+        let shadowed =
+            "use fune_store::write; fn f() { use std::io as write; write::commit(a, b); }";
+        assert!(violation(path, shadowed).is_none());
+    }
+
+    /// 外部ファイルのモジュール（`pub mod write;`）の中の `commit` は、たどったモジュールの所属を残す:
+    /// `storage::write::commit()` を `write::commit` と取り違えない。
+    #[test]
+    fn a_module_the_path_went_through_is_not_lost_when_nothing_resolves() {
+        let path = "crates/app/service/src/edit.rs";
+        let text = "mod storage { pub mod write; } fn f() { storage::write::commit(); }";
+        assert!(violation(path, text).is_none());
+        // 別名に当たるものは、これまでどおり検出する
+        let aliased =
+            "mod storage { pub use fune_store::write; } fn f() { storage::write::commit(a, b); }";
+        assert!(violation(path, aliased).is_some());
     }
 }

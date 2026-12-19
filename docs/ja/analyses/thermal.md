@@ -213,7 +213,7 @@ M_{\mathrm{low}}=T_{\min}-L-u,\qquad M_{\mathrm{high}}=U-T_{\max}-u.\tag{4}
 | 期間 | $t_{\mathrm{end}}$ | s | 軌道。ケースの `orbits`、なければ `analysis.thermal.orbits` | 3 周（太陽を回る周期軌道は 1 周）。一回限りの軌道は自分の期間 |
 | 出力の間隔 | $\Delta t_{\mathrm{out}}$ | s | `analysis.thermal.time_step` | 30 s と 1 周期 / 200 の大きいほう |
 | 初期温度 | $T_i(0)$ | K | `analysis.thermal.initial_temperature` | 軌道平均の定常解 |
-| 積分器の設定 | — | 1、K、s | ライブラリの入力 `rel_tol`、`abs_tol`、`max_step` | $10^{-8}$、$10^{-6}$ K、制限なし（`max_step` が極小のときは、滑らかな長い区間を等分して、どの区間も 1 区間の刻みの上限の半分を超えないようにします） |
+| 積分器の設定 | — | 1、K、s | ライブラリの入力 `rel_tol`、`abs_tol`、`max_step` | $10^{-8}$、$10^{-6}$ K、制限なし（`max_step` が極小のときは、滑らかな長い区間を等分して、どの区間も 1 区間の刻みの上限の半分を超えないようにします。1 つの区間に 1000 個を超える分割が要る指定は、何も確保する前に断ります） |
 
 ### 式
 

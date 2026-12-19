@@ -222,3 +222,12 @@ fn a_diagonal_matrix_keeps_a_tiny_eigenvalue_next_to_a_huge_one() {
     let e = symmetric_eigen(&a, 3).unwrap();
     assert_eq!(e.values, vec![1e-100, 1.0, 1e308]);
 }
+
+/// 最小サブノーマル `s` の非対角（平均 `0.5*s+0.5*0` が 0 に潰れる）を対角行列と誤判定して消してはならない。固有値は ±s と 0。
+#[test]
+fn a_smallest_subnormal_off_diagonal_is_not_taken_for_a_diagonal_matrix() {
+    let s = f64::from_bits(1);
+    let a = [0.0, s, 0.0, s, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let e = symmetric_eigen(&a, 3).unwrap();
+    assert_eq!(e.values, vec![-s, 0.0, s]);
+}
