@@ -24,8 +24,24 @@ export function requirementCommand(text: RequirementText, adding: boolean): Comm
 function shownConstraint(text: RequirementText): RequirementText {
   const { min, max, value, tolerance, min_from, max_from, value_from, tolerance_from, ...rest } =
     text;
-  if (text.kind === "range") return { ...rest, min, max, min_from, max_from };
+  // 値の欄が空なら、その出典も送らない（値のない出典は service が誤りとして拒否し、空にした欄を消せなくなる）
+  const source = (v: string | null | undefined, from: string | null | undefined) =>
+    v?.trim() ? from : undefined;
+  if (text.kind === "range")
+    return {
+      ...rest,
+      min,
+      max,
+      min_from: source(min, min_from),
+      max_from: source(max, max_from),
+    };
   return text.kind === "equal"
-    ? { ...rest, value, tolerance, value_from, tolerance_from }
-    : { ...rest, value, value_from };
+    ? {
+        ...rest,
+        value,
+        tolerance,
+        value_from: source(value, value_from),
+        tolerance_from: source(tolerance, tolerance_from),
+      }
+    : { ...rest, value, value_from: source(value, value_from) };
 }

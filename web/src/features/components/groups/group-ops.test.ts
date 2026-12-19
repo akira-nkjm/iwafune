@@ -68,12 +68,12 @@ describe("グループの ID の確かめ", () => {
   };
 
   it("既存の部品の ID は、その部品が組立品になるので示す", () => {
-    expect(groupIssue(design, "aocs", "STT")).toBe("part");
-    expect(groupIssue(design, "aocs", "NEW")).toBeNull();
+    expect(groupIssue(design, "STT")).toBe("part");
+    expect(groupIssue(design, "NEW")).toBeNull();
   });
 
-  it("組立品の下には新しいグループを作れない（既存のグループへ入れるのは可）", () => {
-    expect(groupIssue(design, "ASM", "NEW")).toBe("under_assembly");
-    expect(groupIssue(design, "ASM", "G")).toBeNull();
+  it("組立品の下の新しいグループは、web では弾かない（API の dry_run が弾く。規則を二重に持たない）", () => {
+    expect(groupIssue(design, "NEW")).toBeNull();
+    expect(groupIssue(design, "G")).toBeNull();
   });
 });

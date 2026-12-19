@@ -7,7 +7,7 @@ import { TextInput } from "@/kit/forms/TextInput";
 import { attrDef, defWithId } from "@/lib/design";
 import { QuantityInput } from "@/quantity/QuantityInput";
 import { Button } from "@/ui/button";
-import { addableAttributes, addTarget } from "./add-value";
+import { type AddValueDraft, addableAttributes, addTarget, selectAddAttr } from "./add-value";
 
 /** カタログ品に値を足す行（属性・状態・値）。確定は呼び手が打った文字列のまま service に渡す */
 export function CatalogAddValue({
@@ -23,11 +23,14 @@ export function CatalogAddValue({
 }) {
   const t = useT();
   const states = item.states;
-  const [attr, setAttr] = useState("");
-  const [state, setState] = useState(states[0] ?? "");
-  const [text, setText] = useState<string | null>(null);
+  const [draft, setDraft] = useState<AddValueDraft>({
+    attr: "",
+    state: states[0] ?? "",
+    text: null,
+  });
+  const { attr, state, text } = draft;
   const onValid = useCallback(
-    (typed: string, ok: boolean) => setText(ok ? typed.trim() : null),
+    (typed: string, ok: boolean) => setDraft((d) => ({ ...d, text: ok ? typed.trim() : null })),
     [],
   );
   const def = attrDef(defs, attr);
@@ -39,7 +42,7 @@ export function CatalogAddValue({
         aria-label={t.catalog.attr}
         value={attr}
         placeholder={t.catalog.attr}
-        onChange={(e) => setAttr(e.target.value)}
+        onChange={(e) => setDraft((d) => selectAddAttr(d, e.target.value))}
         options={addableAttributes(defs.attributes).map((a) => ({
           value: a.id,
           label: defWithId(a),
@@ -50,7 +53,7 @@ export function CatalogAddValue({
         aria-label={t.catalog.state}
         value={def?.by_state ? state : ""}
         disabled={!def?.by_state || states.length === 0}
-        onChange={(e) => setState(e.target.value)}
+        onChange={(e) => setDraft((d) => ({ ...d, state: e.target.value }))}
         placeholder="—"
         options={states.map((s) => ({ value: s, label: s }))}
       />
@@ -59,6 +62,7 @@ export function CatalogAddValue({
         input={def?.input ?? null}
         dimension={def?.dimension ?? null}
         label={t.catalog.value}
+        value={text ?? ""}
         onChangeValid={onValid}
       />
       <Button
@@ -73,15 +77,18 @@ export function CatalogAddValue({
 }
 
 /** 値の欄: 量は数と単位、選ぶ・部品を選ぶは候補から、打つはそのまま（読むのは service） */
-function ValueField({
+export function ValueField({
   input,
   dimension,
   label,
+  value,
   onChangeValid,
 }: {
   input: AttrInput | null;
   dimension: string | null;
   label: string;
+  /** 選ぶ欄に出す、選択中の値（検証を通した文字列。無ければ空） */
+  value: string;
   onChangeValid: (text: string, ok: boolean) => void;
 }) {
   if (input?.kind === "choice" || input?.kind === "reference")
@@ -89,7 +96,7 @@ function ValueField({
       <NativeSelect
         size="sm"
         aria-label={label}
-        value=""
+        value={value}
         placeholder={label}
         onChange={(e) => onChangeValid(e.target.value, e.target.value !== "")}
         options={input.choices.map((c) => ({ value: c.value, label: choiceLabel(c) }))}

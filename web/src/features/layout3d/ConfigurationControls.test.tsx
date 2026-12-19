@@ -1,6 +1,6 @@
 import { type ComponentProps, isValidElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ConfigurationText, ConfigurationView } from "@/api/types";
+import type { ConfigurationText, ConfigurationView, RenamedId } from "@/api/types";
 import { getT, setLang } from "@/i18n";
 import { OpDialog } from "@/ops/OpDialog";
 import { RenameDialog } from "@/ops/RenameDialog";
@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
   form: undefined as ConfigurationText | undefined,
   renamed: undefined as string | undefined,
   command: vi.fn(),
-  apply: vi.fn(async (_request: unknown) => ({ renamed: [] as { from: string; to: string }[] })),
+  apply: vi.fn(async (_request: unknown) => ({ renamed: [] as RenamedId[] })),
   select: vi.fn(),
 }));
 
