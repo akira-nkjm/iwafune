@@ -2181,7 +2181,7 @@ Design values and modelling inputs stay settings or part attributes (see the tab
 - **Several requirements on one criterion**: the tightest applies (`at_most` the smallest, `at_least` the largest). The compliance table still judges **each row against its own constraint**:
   it re-runs the analysis or budget without the other requirements that share the criterion (a draft with `RemoveRequirement` ops; nothing is saved), so a looser requirement is met when the tighter one is, and a violated tighter one does not fail the looser one.
 - **Wrong direction or dimension**: a requirement whose constraint kind or dimension does not match the declared check (or a budget requirement that is not `at_most`) is not a criterion, and `fune check` reports
-  `requirement.criterion_kind` / `requirement.criterion_dimension` as an error. A `check` that names a family (the axis-less `frequency` of `structure.launch_fit`) is checked against every declaration it covers (`frequency:lateral` and `frequency:axial`).
+  `requirement.criterion_kind` / `requirement.criterion_dimension` as an error. A `check` that names a family (the axis-less `frequency` of `structure.launch_fit`) is checked against the first declaration it covers; the declarations of one family share the direction and the dimension (`frequency:lateral` and `frequency:axial`), so the result does not depend on which one is read.
 - **No requirement**: the analysis or budget runs as it did when the setting was absent (no verdict for that check, the analysis default, or a missing input for the DoD limit).
 - **Part temperature ranges stay part attributes** (`temp_op`, `temp_survival`, `temp_perf`). A temperature requirement (`range_low:<node>:<kind>`, `range_high:<node>:<kind>`) may only **tighten** the node's range for that check
   (the stricter of the part range and the requirement applies). A requirement looser than the part range does not widen it: the check message says it has no effect (a requirement equal to the part range adds nothing).
@@ -2913,7 +2913,7 @@ If a git command times out during a fetch or update, the operation returns an er
   and the origin is attached when loading (`lab/ds_rw10`). The values of this project's parts can also refer to it with `from.source = "lab/ds_rw10"`.
   The old form with a URL or path written directly in `datasheet` is kept without an origin attached (a `source.datasheet_location` warning).
 - Shared items and sources are read-only (`CatalogItemView.editable` and `SourceView.editable` are false; fune-ops also refuses writes).
-  Whether something is writable is decided in one place, `CatalogSource::editable_dir` (a `path = …` that stays inside the project; a path outside it is read-only too) (whether a catalog is shared is `CatalogSource::shared_git` and `Design::shared_catalog_of`).
+  Whether something is writable is decided in one place, `CatalogSource::editable_dir` (a `path = …` that stays inside the project, judged by the written path; a path outside it is read-only too). The write itself is checked again against the real path when it is committed (`fune_store::write::commit` refuses a directory that is a link leading outside the project) (whether a catalog is shared is `CatalogSource::shared_git` and `Design::shared_catalog_of`).
 - If a shared item uses a source that cannot be made public (`distribution = "restricted"`), it is an error (`source.restricted`; §7.8).
 - A diagnostic's location is the file in the cache (`.fune/catalogs/lab/<commit>/catalog/rw_18mNms.toml`).
 

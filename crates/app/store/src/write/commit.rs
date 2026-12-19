@@ -463,13 +463,25 @@ mod tests {
         );
     }
 
-    /// ハードリンクを張れない場所でも、新規作成の正本は完成した tmp そのものとして現れる（途中までの本文を読み側に見せない。PR #748）。
-    /// 中身を写す方式だと別の i-node になり、写している最中の本文が見える。
+    /// ハードリンクを張れない場所でも、新規作成の正本は完成した tmp として置かれる（途中までの本文を読み側に見せない。PR #748）。
+    /// `RENAME_NOREPLACE` に対応する環境では、中身を写さず tmp そのもの（同じ i-node）が現れる。対応しない環境では
+    /// 排他的な作成と複製に倒れるので i-node は別になるが、本文は同じ（既にあるファイルを置き換えない確認は別の試験）。
     #[cfg(target_os = "linux")]
     #[test]
     fn a_new_file_without_hard_links_appears_as_the_finished_temporary_file() {
         use std::os::unix::fs::MetadataExt;
         let dir = tempfile::tempdir().unwrap();
+        // この環境の置き換えない名前の変更が使えるか（使えないなら、複製に倒れる経路を確かめる）
+        let probe_from = dir.path().join("probe-from");
+        fs::write(&probe_from, "p").unwrap();
+        let supported = match noreplace::rename_noreplace(&probe_from, &dir.path().join("probe-to"))
+        {
+            Ok(()) => true,
+            Err(e) => {
+                assert_eq!(e.kind(), io::ErrorKind::Unsupported, "{e}");
+                false
+            }
+        };
         let tmp_inode = std::cell::Cell::new(0);
         let unsupported = |from: &Path, _: &Path| {
             tmp_inode.set(fs::metadata(from).unwrap().ino());
@@ -483,6 +495,12 @@ mod tests {
         )
         .unwrap();
         let target = fs::metadata(dir.path().join("c.toml")).unwrap();
-        assert_eq!(target.ino(), tmp_inode.get());
+        assert_eq!(
+            fs::read_to_string(dir.path().join("c.toml")).unwrap(),
+            "mine"
+        );
+        if supported {
+            assert_eq!(target.ino(), tmp_inode.get());
+        }
     }
 }

@@ -499,3 +499,57 @@ fn repairing_a_cache_does_not_follow_a_symlinked_ancestor() {
     )
     .unwrap();
 }
+
+/// `fetch` が読めないキャッシュを作り直したときは、古い版と比べられない。差分を空で返し、`items_compared` を偽にして
+/// 「変わりなし」や「すべて追加」と取り違えさせない（PR #748）。
+#[cfg(unix)]
+#[test]
+fn fetch_reports_when_the_old_version_could_not_be_compared() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    assert!(first.items_compared);
+    let Some(_cache) = break_cache(&ws) else {
+        return;
+    };
+    let repaired = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    assert!(!repaired.items_compared);
+    assert!(repaired.items.is_empty(), "{:?}", repaired.items);
+    // 直ったあとは、また比べられる
+    let again = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    assert!(again.items_compared);
+}
+
+/// lock の commit のキャッシュが無いまま `update`（修復の中断・`.fune/` の無い clone）しても、古い版を先に取得して置くので、
+/// 差分は「すべて追加」にならず、固定版だけが進むこともない（PR #748）。
+#[test]
+fn update_restores_the_locked_version_before_comparing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let file = repo.join("catalog/rw_10mNms.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        text.replace("value = 150.0, unit = \"g\"", "value = 160.0, unit = \"g\""),
+    )
+    .unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "heavier"]);
+    // 古い commit のキャッシュを消す
+    let commit = &first.catalogs[0].commit;
+    std::fs::remove_dir_all(ws.root().join(format!(".fune/catalogs/lab/{commit}"))).unwrap();
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    assert!(updated.items_compared);
+    let rw = updated
+        .items
+        .iter()
+        .find(|i| i.id == "lab/rw_10mNms")
+        .expect("the changed item is reported");
+    assert_eq!(rw.change, CatalogItemChangeKind::Changed);
+}

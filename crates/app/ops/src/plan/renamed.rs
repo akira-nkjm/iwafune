@@ -167,25 +167,42 @@ pub(super) fn through_renames(d: &Diagnostic, renames: &[Rename]) -> Vec<Key> {
 }
 
 /// `text` の名前の変更ごとの、替える出現の選び方すべて（上限を超えたら全部替えるものと元のもの）。
-/// `held` は診断の対象が指すエンティティ（[`target_ids`]。種類を決められなければ `None`）。
+/// `held` は診断の対象が指すエンティティ（[`target_ids`]。種類を決められなければ `None`）。改名が進むごとに、
+/// 改名したエンティティ（同じ種類・同じ ID）の ID を新しい名前に更新して、次の改名の判定に引き継ぐ。
 fn variants(text: &str, renames: &[Rename], held: Option<&[(&str, &str)]>) -> Vec<String> {
     let mut all: BTreeSet<String> = BTreeSet::from([text.to_owned()]);
+    let mut held: Option<Vec<(&str, &str)>> = held.map(<[_]>::to_vec);
     for (i, r) in renames.iter().enumerate() {
         // 後の同じ種類の改名が `from` を新しい名前に使うと、変えない形は同じ種類の別のエンティティ（元の名前を引き継いだもの）の
-        // error と区別できない。そのときは全部替えた形だけにする（有効な計画を拒む側に倒す）。ただし診断の対象が、
+        // error と区別できない。そのときは替えた形だけにする（有効な計画を拒む側に倒す）。ただし診断の対象が、
         // 改名するエンティティ（同じ種類・同じ ID）を指していなければ、強制しない（改名しないモード `GPS` の診断は、
         // 部品 `GPS` の改名に引きずられない）
         let reused = renames[i + 1..]
             .iter()
             .any(|later| later.to == r.from && later.kind == r.kind)
-            && held.is_none_or(|h| h.iter().any(|&(k, id)| k == r.kind && id == r.from));
+            && held
+                .as_deref()
+                .is_none_or(|h| h.iter().any(|&(k, id)| k == r.kind && id == r.from));
+        // 診断の対象が、同じ文字列の別の種類の ID（モード `GPS` の行キー `GPS` など）も持つなら、文字列だけでは
+        // どちらの出現か決められない。全部替えると改名しない側（モード）まで替わって実際の書き換えと食い違うので、
+        // 少なくとも 1 か所は替えた形に絞る（元のままの形だけを除く）
+        let ambiguous = held
+            .as_deref()
+            .is_some_and(|h| h.iter().any(|&(k, id)| k != r.kind && id == r.from));
         let mut next = BTreeSet::new();
         for t in &all {
-            if reused {
-                next.insert(replace_id(t, &r.from, &r.to));
+            let forced = if !reused {
+                replace_some(t, &r.from, &r.to)
+            } else if ambiguous {
+                let mut v = replace_some(t, &r.from, &r.to);
+                if v.len() > 1 {
+                    v.retain(|s| s != t);
+                }
+                v
             } else {
-                next.extend(replace_some(t, &r.from, &r.to));
-            }
+                vec![replace_id(t, &r.from, &r.to)]
+            };
+            next.extend(forced);
         }
         if next.len() > MAX_VARIANTS {
             // 組み合わせが多すぎるときは、全部替えた形だけにして打ち切る
@@ -196,6 +213,13 @@ fn variants(text: &str, renames: &[Rename], held: Option<&[(&str, &str)]>) -> Ve
             ];
         }
         all = next;
+        if let Some(h) = held.as_mut() {
+            for entry in h.iter_mut() {
+                if entry.0 == r.kind && entry.1 == r.from {
+                    entry.1 = r.to.as_str();
+                }
+            }
+        }
     }
     all.into_iter().collect()
 }

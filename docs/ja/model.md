@@ -2155,7 +2155,7 @@ check    = "range_low:BAT:operating"
 - 1 つの基準に複数の要求: 最も厳しいものが適用されます（`at_most` は最小、`at_least` は最大）。適合表は今も**各行を自分の制約に対して判定します**。
   その基準を共有するほかの要求なしに、解析やバジェットを再実行するので（`RemoveRequirement` の Op の下書きで。何も保存しません）、緩い要求は、厳しいものが満たされれば満たされ、違反した厳しい要求が、緩いものを失敗にすることはありません。
 - 方向や次元が違う: 制約の種類や次元が宣言された検査と一致しない要求（または `at_most` でないバジェットの要求）は、基準ではなく、`fune check` は
-  `requirement.criterion_kind` / `requirement.criterion_dimension` をエラーとして報告します。族を指す `check`（`structure.launch_fit` の軸なしの `frequency`）は、その族に含まれるすべての宣言（`frequency:lateral` と `frequency:axial`）に対して検査します。
+  `requirement.criterion_kind` / `requirement.criterion_dimension` をエラーとして報告します。族を指す `check`（`structure.launch_fit` の軸なしの `frequency`）は、その族に含まれる最初の宣言に対して検査します。同じ族の宣言は向きと次元が同じ（`frequency:lateral` と `frequency:axial`）なので、どれを読んでも結果は変わりません。
 - 要求が無い: 解析またはバジェットは、設定が無かったときと同じように走ります（その検査に判定はなく、解析の既定、または DoD の限度は入力不足）。
 - 部品の温度範囲は部品の属性のままです（`temp_op`、`temp_survival`、`temp_perf`）。温度の要求（`range_low:<node>:<kind>`、`range_high:<node>:<kind>`）は、その検査について、節点の範囲を**厳しくだけ**できます
   （部品の範囲と要求のうち厳しいほうが適用されます）。部品の範囲より緩い要求はそれを広げません。検査のメッセージは、効果がないと述べます（部品の範囲と等しい要求は何も加えません）。
@@ -2865,7 +2865,7 @@ lock の commit がキャッシュにあれば、取得元に接続しなくて�
   由来は読み込みのときに付きます（`lab/ds_rw10`）。このプロジェクトの部品の値も`from.source = "lab/ds_rw10"` で参照できます。
   `datasheet` に URL やパスを直接書く古い形は、由来を付けずに保たれます（`source.datasheet_location` の警告）。
 - 共有の品と出典は読み取り専用です（`CatalogItemView.editable` と `SourceView.editable` は false。fune-ops も書き込みを拒否します）。
-  書き込めるかは 1 か所、`CatalogSource::editable_dir`（プロジェクトの中に収まる `path = …`。外を指すパスも書き込めません） で決まります（カタログが共有かは `CatalogSource::shared_git` と `Design::shared_catalog_of`）。
+  書き込めるかは 1 か所、`CatalogSource::editable_dir`（プロジェクトの中に収まる `path = …`。書かれたパスで判定し、外を指すパスは書き込めません）で決まります。書き込みの確定時には、実際のパスでも改めて検査します（`fune_store::write::commit` は、プロジェクトの外を指すリンクのディレクトリを拒みます）（カタログが共有かは `CatalogSource::shared_git` と `Design::shared_catalog_of`）。
 - 共有の品が公開できない出典（`distribution = "restricted"`）を使えば、エラーです（`source.restricted`。§7.8）。
 - 診断の位置はキャッシュの中のファイルです（`.fune/catalogs/lab/<commit>/catalog/rw_18mNms.toml`）。
 
