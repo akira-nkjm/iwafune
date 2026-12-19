@@ -54,11 +54,15 @@ const SKIP: &[&str] = &["target", "node_modules", ".git", "dist", ".fune", ".cla
 /// target・node_modules・.git などを除いたファイルの一覧。
 /// シンボリックリンクは、リンク先が通常ファイルならそのファイルとして、ディレクトリなら中を辿る
 /// （ビルドはリンク先のソースを読むので、検査も同じものを読む）。リンク先が無いリンクは、見落としにせず失敗にする。
-/// ディレクトリのリンクは、同じ実体を二度辿らない（循環を避ける）。
+/// ファイルは実体（正規のパス）ごとに一度だけ出す。実体がワークスペースの中にあれば、別名を先に辿っても、
+/// 実体のパス（`root` 以下）で出す（検査は許可するパスで判定するので、別名の名前で判定させない）。
+/// 実体が外にあるものは、中にある名前（別名）で出す。ディレクトリのリンクも同じ実体を二度辿らない（循環を避ける）。
 pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
+    let canonical_root = std::fs::canonicalize(root)?;
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     let mut visited = BTreeSet::new();
+    let mut listed = BTreeSet::new();
     while let Some(dir) = stack.pop() {
         if !visited.insert(std::fs::canonicalize(&dir)?) {
             continue;
@@ -79,7 +83,14 @@ pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
                     stack.push(path);
                 }
             } else if kind.is_file() {
-                out.push(path);
+                let real = std::fs::canonicalize(&path)?;
+                if !listed.insert(real.clone()) {
+                    continue;
+                }
+                out.push(match real.strip_prefix(&canonical_root) {
+                    Ok(inside) => root.join(inside),
+                    Err(_) => path,
+                });
             }
         }
     }
@@ -145,6 +156,34 @@ mod tests {
         );
     }
 
+    /// 別名を先に辿っても、検査に渡すパスは実体のパス（許可するパスで判定させるため）。実体が外のリンクは別名のまま出す。
+    #[cfg(unix)]
+    #[test]
+    fn an_alias_is_listed_by_its_real_path_whichever_is_walked_first() {
+        let root = ScratchDirectory::new();
+        let outside = ScratchDirectory::new();
+        std::fs::create_dir_all(root.path().join("crates/lib")).unwrap();
+        std::fs::write(root.path().join("crates/lib/ode.rs"), "").unwrap();
+        std::fs::write(outside.path().join("ext.rs"), "").unwrap();
+        // "alias.rs" は "crates" より前に並ぶ名前（走査の順に依らず実体で出ること）
+        std::os::unix::fs::symlink(
+            root.path().join("crates/lib/ode.rs"),
+            root.path().join("alias.rs"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(outside.path().join("ext.rs"), root.path().join("ext.rs"))
+            .unwrap();
+        let mut files = source_files(root.path()).unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            [
+                root.path().join("crates/lib/ode.rs"),
+                root.path().join("ext.rs")
+            ]
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn symbolic_links_to_sources_are_listed_and_broken_ones_fail() {
@@ -157,9 +196,8 @@ mod tests {
         std::os::unix::fs::symlink(root.path(), real.join("loop")).unwrap();
         let mut files = source_files(root.path()).unwrap();
         files.sort();
-        assert!(files.contains(&root.path().join("link.rs")));
-        // 同じ実体のディレクトリは一度だけ辿る（`real` でも `dir_link` でも、`a.rs` は 1 回）
-        assert_eq!(files.iter().filter(|f| f.ends_with("a.rs")).count(), 1);
+        // 実体がワークスペースの中にあるものは、別名でなく実体のパスで、一度だけ出す
+        assert_eq!(files, [real.join("a.rs")]);
         std::os::unix::fs::symlink(root.path().join("absent.rs"), root.path().join("broken.rs"))
             .unwrap();
         assert!(source_files(root.path()).is_err());
