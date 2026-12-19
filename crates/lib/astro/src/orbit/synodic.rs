@@ -177,6 +177,12 @@ impl SynodicSpec {
         }
     }
 
+    /// 位相を測る基準面の元期（未指定なら `epoch`）。軌道の準備がこの日の副天体の状態を暦から読むので、
+    /// 暦の出所の判定は、この日の主天体・副天体の読みも含める。
+    pub fn phase_reference_epoch(&self) -> Epoch {
+        self.phase_reference_epoch.unwrap_or(self.epoch)
+    }
+
     /// 原点の天体（位置・速度の基準、直下点・日陰・遮りの基準）。副天体。
     pub fn central(&self) -> CentralBody {
         self.secondary
@@ -301,7 +307,7 @@ impl SynodicSpec {
                 Shape::Fixed([p[0], p[1], p[2], 0.0, 0.0, 0.0])
             }
         };
-        let reference = self.phase_reference_epoch.unwrap_or(self.epoch);
+        let reference = self.phase_reference_epoch();
         let s0 = self.secondary_state(reference)?;
         let ex0 = s0.r_eci.normalized().ok_or_else(zero_separation)?;
         let ez0 = s0
@@ -338,7 +344,7 @@ impl SynodicSpec {
 
     /// 元期からの時間ではなく、位相の基準元期からの経過を使って巻き数をそろえる。
     fn phase_at(&self, p: &Prepared, epoch: Epoch, sec: &OrbitState) -> f64 {
-        let reference = self.phase_reference_epoch.unwrap_or(self.epoch);
+        let reference = self.phase_reference_epoch();
         let angle = p.swept_angle(epoch.seconds_since(reference), sec);
         self.phase_rad + (angle - p.swept_at_epoch)
     }
@@ -379,7 +385,7 @@ impl SynodicSpec {
             let p = self.prepare()?;
             let sec = self.secondary_state(start)?;
             out.phase_rad = self.phase_at(&p, start, &sec).rem_euclid(t.period);
-            let reference = self.phase_reference_epoch.unwrap_or(self.epoch);
+            let reference = self.phase_reference_epoch();
             out.phase_reference_epoch = (start != reference).then_some(reference);
             // 同じ表を使い回す（作り直さない）
             out.table.store(out.table_key(), t);

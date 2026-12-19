@@ -210,3 +210,31 @@ fn the_ephemeris_source_follows_the_bodies_the_propagation_reads() {
         vec![Body::Sun]
     );
 }
+
+/// 元期を付け替えた太陽–地球のハローは、位相の基準元期（区間の外。表の外でもありうる）の太陽の位置も読む。
+/// 出所の判定は区間の両端だけでなく、この（太陽, 基準元期）の組を含めること。連鎖・期間つきの中のハローも同じ。
+#[test]
+fn a_rebased_halo_reads_the_sun_at_its_phase_reference_epoch() {
+    use sat_astro::orbit::cr3bp::{Branch, LibrationPoint};
+    use sat_astro::orbit::{HaloSpec, SynodicSpec};
+    let reference = epoch();
+    let halo = SynodicSpec::new(
+        reference,
+        CentralBody::Sun,
+        CentralBody::Earth,
+        LibrationPoint::L2,
+        Some(HaloSpec {
+            amplitude_z_m: 120_000e3,
+            branch: Branch::North,
+        }),
+    );
+    let start = reference.plus_seconds(100.0 * SECONDS_PER_DAY);
+    let end = start.plus_seconds(10.0 * SECONDS_PER_DAY);
+    let rebased = Trajectory::Synodic(halo)
+        .starting_at(start)
+        .expect("rebased halo");
+    let reads = reads_of(&rebased, start, end);
+    assert!(reads.contains(&(Body::Sun, reference)), "{reads:?}");
+    let spanned = rebased.with_span(10.0 * SECONDS_PER_DAY);
+    assert!(reads_of(&spanned, start, end).contains(&(Body::Sun, reference)));
+}
