@@ -167,6 +167,31 @@ fn an_unreadable_data_rate_is_not_shown_as_zero() {
     assert!(view.missing.is_empty());
 }
 
+/// 読めるレートの部品と読めない部品が同じモードにあるとき、合計は部分和にせず無しにする。
+#[test]
+fn an_unreadable_data_rate_leaves_no_partial_total() {
+    let mut design = snapshot().design;
+    let mut other = design.parts["TEST"].clone();
+    other.id = "TEST2".into();
+    other.attr.insert(
+        "hk_rate".into(),
+        Authored::bare(Value::Scalar(Scalar::new(100.0, "not_a_unit"))),
+    );
+    design.parts.insert("TEST2".into(), other);
+    let mode = serde_json::from_value::<fune_model::design::Mode>(serde_json::json!({
+        "id": "TEST", "states": {"TEST": {"state":"on"}, "TEST2": {"state":"on"}},
+        "eclipse": {"TEST": {"state":"off"}}
+    }))
+    .unwrap();
+    design.modes = [(mode.id.clone(), mode)].into();
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Cdh).unwrap();
+    let values = &view.modes[0].sunlit;
+    assert!(values.parts["TEST"].is_some());
+    assert!(values.parts["TEST2"].is_none());
+    assert!(values.total.is_none());
+    assert_eq!(values.verdict, Some(Verdict::Warning));
+}
+
 /// 電力のモード表示は、表を作る入力の不足（運用モードが無い）を捨てずに返す。
 #[test]
 fn power_modes_return_missing_inputs() {

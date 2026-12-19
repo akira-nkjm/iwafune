@@ -116,3 +116,62 @@ fn an_idle_thruster_is_left_out_unless_it_fires_in_eclipse() {
         "{reasons:?}"
     );
 }
+
+/// 員数 2 の warm で稼働 0 台のスラスタの割り当てが不正（基本状態 off に duty.on > 1）なら、使える台数が 0 とは決めず、診断に渡す（部品を黙って除かない）。
+#[test]
+fn a_thruster_with_an_invalid_assignment_is_not_treated_as_idle() {
+    use fune_model::design::Redundancy;
+    let mut design = demo();
+    let mut p = design.parts["RW_X"].clone();
+    p.id = "THR_BAD".into();
+    p.catalog = None;
+    p.kind = Some("thruster".into());
+    p.ports.clear();
+    p.count = 2;
+    p.redundancy = Redundancy::Warm;
+    design.parts.insert("THR_BAD".into(), p);
+    let mut assign = StateAssign::new("off");
+    assign.active = Some(0);
+    assign.spare_state = Some("on".into());
+    assign.duty.insert("on".to_owned(), 1.2);
+    design
+        .modes
+        .get_mut("MISSION")
+        .unwrap()
+        .states
+        .insert("THR_BAD".into(), assign);
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let Err(missing) = fune_projection::aocs::rw_unloading_for_mode(&ctx, Some("MISSION")) else {
+        panic!("the invalid assignment should not be projected");
+    };
+    let reasons = reasons(missing);
+    assert!(
+        reasons.iter().any(|r| r.contains("Thruster values")),
+        "{reasons:?}"
+    );
+}
+
+/// 磁気トルカの値（向き）が読めないために集められないのは、使う手段が無いことではない。「使う手段なし」の不足入力は足さない。
+#[test]
+fn an_unreadable_magnetorquer_is_not_reported_as_no_unloading_means() {
+    use fune_model::value::{Authored, Value};
+    let mut design = demo();
+    for id in ["MTQ_X", "MTQ_Y", "MTQ_Z"] {
+        design
+            .parts
+            .get_mut(id)
+            .unwrap()
+            .attr
+            .insert("axis".into(), Authored::bare(Value::Text("unknown".into())));
+    }
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let missing = fune_projection::aocs::unload_time(&ctx).unwrap_err();
+    let reasons = reasons(missing);
+    assert!(!reasons.is_empty());
+    assert!(
+        !reasons.iter().any(|r| r.contains("in use in this mode")),
+        "{reasons:?}"
+    );
+}
