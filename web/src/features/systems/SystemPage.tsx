@@ -87,7 +87,12 @@ function SystemView({ system, design }: { system: System; design: DesignQuery })
       system={system}
       kase={kase}
       design={d}
-      noAnalyses={!catalog.loading && catalog.entries.length === 0}
+      noAnalyses={!catalog.loading && !catalog.error && catalog.entries.length === 0}
+      analysesError={
+        catalog.error && catalog.entries.length === 0
+          ? { error: catalog.error, refetch: catalog.refetch }
+          : null
+      }
       states={states}
       entries={entries}
       extra={systemExtras(system, d, states, kase)}

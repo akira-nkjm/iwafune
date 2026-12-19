@@ -9,6 +9,7 @@ import { useT } from "@/i18n";
 import { analysisTitle } from "@/i18n/analysis-names";
 import { Empty } from "@/kit/feedback/Empty";
 import { Loading, SkeletonBlock } from "@/kit/feedback/Loading";
+import { QueryState } from "@/kit/feedback/QueryState";
 import { Settled } from "@/kit/feedback/Settled";
 import { Panel } from "@/kit/panel/Panel";
 import { PanelHeader } from "@/kit/panel/PanelHeader";
@@ -42,6 +43,7 @@ export function SystemTabs({
   entries,
   extra,
   noAnalyses = false,
+  analysesError = null,
 }: {
   tab: SystemTab;
   /** 選んだケース（電源のモード・時系列の問い合わせに使う） */
@@ -52,6 +54,8 @@ export function SystemTabs({
   entries: Map<string, AnalysisEntry>;
   extra?: Extras;
   noAnalyses?: boolean;
+  /** 解析の一覧（GET /analyses）を読めなかったとき（「解析が無い」と区別して理由と再試行を出す） */
+  analysesError?: { error: { message: string }; refetch: () => unknown } | null;
 }) {
   const dict = useT();
   // 専用の表示を持つ系（電源・AOCS）は登録表（`dedicated.tsx` の `SYSTEM_REGISTRY`）の表示。結果は解析の表（ほかの系と同じ）
@@ -87,8 +91,28 @@ export function SystemTabs({
   if (tab === "results")
     return (
       <>
-        {noAnalyses && <Empty>{dict.systems.noAnalyses}</Empty>}
+        {analysesError ? (
+          <QueryState
+            query={{ data: undefined, ...analysesError }}
+            skeleton={null}
+            failure={dict.systems.cannotLoadAnalyses}
+          >
+            {() => null}
+          </QueryState>
+        ) : (
+          noAnalyses && <Empty>{dict.systems.noAnalyses}</Empty>
+        )}
         {extra?.results && settled(extra.results)}
+        {/* 図が出せない間（計算中・失敗・入力不足）に空白にしない。理由のある解析のカードだけを出す */}
+        {!extra?.results && hasExtraTab(system, "analyses") && (
+          <div className="grid gap-4 xl:grid-cols-2">
+            {states
+              .filter((s) => s.loading || s.error !== null || s.result?.status !== "ok")
+              .map((s) => (
+                <AnalysisCard key={s.id} state={s} entry={entries.get(s.id)} design={design} />
+              ))}
+          </div>
+        )}
         {/* 解析結果のタブを持つ系（熱）の概要は図（`extra`）だけ。ほかの系は解析の表 */}
         {!hasExtraTab(system, "analyses") && (
           <SystemOverview states={states} entries={entries} design={design} />

@@ -24,14 +24,14 @@ impl GaussModel {
         let mut terms = Vec::new();
         for (i, raw) in text.lines().enumerate() {
             let line_no = i + 1;
-            let line = raw.split('#').next().unwrap_or("").trim();
+            let line = strip_comment(raw).trim();
             if line.is_empty() {
                 continue;
             }
             if let Some((key, value)) = line.split_once(':') {
                 let value = value.trim();
                 match key.trim() {
-                    "name" => name = Some(value.to_string()),
+                    "name" => name = Some(unescape(value)),
                     "epoch" => {
                         epoch = Some(Epoch::parse(value).map_err(|_| bad(line_no, "bad epoch"))?)
                     }
@@ -62,7 +62,7 @@ impl GaussModel {
     pub fn to_text(&self) -> String {
         let mut out = format!(
             "name: {}\nepoch: {}\nradius_km: {}\n# n m g h g_dot h_dot  (nT, nT/yr)\n",
-            self.name(),
+            escape(self.name()),
             self.epoch().to_iso(),
             self.ref_radius_m() / 1e3
         );
@@ -74,6 +74,57 @@ impl GaussModel {
         }
         out
     }
+}
+
+/// 名前の書き出し用の退避: `\\` → `\\\\`、`#` → `\\#`、改行 → `\\n`、復帰 → `\\r`（コメントや行の区切りと取り違えない）。
+fn escape(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '#' => out.push_str("\\#"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// [`escape`] の逆。知らない退避は、そのまま（バックスラッシュと文字）残す。
+fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
+            Some(other @ ('\\' | '#')) => out.push(other),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// 行末のコメント（退避されていない最初の `#` 以降）を取り除く。
+fn strip_comment(line: &str) -> &str {
+    let mut escaped = false;
+    for (i, c) in line.char_indices() {
+        match c {
+            '\\' if !escaped => escaped = true,
+            '#' if !escaped => return &line[..i],
+            _ => escaped = false,
+        }
+    }
+    line
 }
 
 fn parse_term(line: &str, line_no: usize) -> Result<GaussTerm, AstroError> {

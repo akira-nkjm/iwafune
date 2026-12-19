@@ -68,6 +68,7 @@ fn project_with<A: Analysis>(
 ) -> Result<A::Input, ProjectionError> {
     let project = p.ok_or_else(|| ProjectionError::NotImplemented(A::ID.to_owned()))?;
     ctx.require_configuration()?;
+    ctx.require_case_mode()?;
     Ok(project(ctx)?)
 }
 

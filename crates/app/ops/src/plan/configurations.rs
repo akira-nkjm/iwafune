@@ -2,7 +2,7 @@
 //! 形態の中への配置は部品の配置と同じ `Op::Place`（`configuration` つき）で、`parts::place` が [`place_in`] を呼ぶ。
 //! 部品の存在・`[pose.<部品>]` のキーが部品であることは適用後の `check`（`ref.part`）が見る。
 
-use super::ids::{Record, absent, found, new_id, writable_id};
+use super::ids::{Record, absent, file_absent, found, new_id, writable_id};
 use super::records::remove;
 use super::removal::{Removal, refuse};
 use crate::error::OpError;
@@ -22,6 +22,12 @@ pub(super) fn create(
     heading: [&Option<String>; 3],
 ) -> Result<(), OpError> {
     absent(design, Record::Configuration, id)?;
+    file_absent(
+        edits,
+        Record::Configuration,
+        id,
+        &layout::configuration_file(id),
+    )?;
     set_heading(edits, design, id, heading)
 }
 

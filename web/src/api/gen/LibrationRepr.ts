@@ -8,6 +8,10 @@ import type { LibrationPoint } from "./LibrationPoint";
  */
 export type LibrationRepr = { source: "libration", 
 /**
+ * 1 回限りの期間 [s]（周期的な軌跡は書かない）
+ */
+span_s?: number | null, 
+/**
  * 元期（時刻 0。ハローは表の始めの位相、固定点は意味を持たない）
  */
 epoch: string, 
@@ -30,4 +34,8 @@ halo?: HaloSpec | null,
 /**
  * 元期での表の位相 [rad]（ハローだけ。`starting_at` で元期を付け替えたときに残る。書かなければ 0）
  */
-phase_rad?: number, };
+phase_rad?: number, 
+/**
+ * 位相を測る基準面の元期。未指定なら `epoch`。元期を付け替えてもこの基準面を使う。
+ */
+phase_reference_epoch?: string, };

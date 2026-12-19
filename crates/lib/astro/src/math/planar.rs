@@ -65,8 +65,11 @@ impl ConvexPolygon {
             return 0.0;
         }
         let n = self.vertices.len();
+        // 先頭の頂点からの相対座標で計算する（原点から遠い図形で外積の桁落ちを避ける）。
+        let o = self.vertices[0];
+        let rel = |p: Point2| [p[0] - o[0], p[1] - o[1]];
         let twice: f64 = (0..n)
-            .map(|i| cross2(self.vertices[i], self.vertices[(i + 1) % n]))
+            .map(|i| cross2(rel(self.vertices[i]), rel(self.vertices[(i + 1) % n])))
             .sum();
         (twice * 0.5).max(0.0)
     }
@@ -87,7 +90,45 @@ impl ConvexPolygon {
                 break;
             }
         }
-        Self { vertices: out }
+        // 頂点が 3 つ以上でも一直線に潰れた図形（辺だけで接する場合など）は、面積 0 として空にする。
+        let clipped = Self { vertices: out };
+        if clipped.area() > 0.0 {
+            clipped
+        } else {
+            Self {
+                vertices: Vec::new(),
+            }
+        }
+    }
+
+    /// 相手の凸多角形の外にある部分を、互いに内部が重ならない凸多角形に分ける。
+    pub fn difference(self, clip: &Self) -> Vec<Self> {
+        if self.area() <= 0.0 {
+            return Vec::new();
+        }
+        if clip.area() <= 0.0 {
+            return vec![self];
+        }
+        let mut inside = self.vertices;
+        let mut pieces = Vec::new();
+        for i in 0..clip.vertices.len() {
+            let a = clip.vertices[i];
+            let b = clip.vertices[(i + 1) % clip.vertices.len()];
+            if a == b {
+                continue;
+            }
+            let outside = Self {
+                vertices: clip_by_edge(&inside, b, a),
+            };
+            if outside.area() > 0.0 {
+                pieces.push(outside);
+            }
+            inside = clip_by_edge(&inside, a, b);
+            if inside.len() < 3 {
+                break;
+            }
+        }
+        pieces
     }
 }
 

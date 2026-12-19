@@ -3,7 +3,7 @@
 //! モードは「部品 ID → 状態（＋デューティ比）」の割り当ての集まり。部品は文字列の ID で識別し、
 //! 部品の中身（電力・データレートなど）はこのモジュールは知らない。値は呼び出し側が状態名から引く。
 //! 部品の状態ごとの値の表は [`StateValues`]（単体値。員数・冗長・語彙は `Population` で受け、`counted_states` だけが台数を数える）。
-//! モードでの電源のオン・オフ（熱の温度範囲の選び方）は [`power_states`]（`counted_states` の上に作る）。
+//! モードでの電源のオン・オフ（熱の温度範囲の選び方）は [`power_states`]（`counted_states` の上に作る）、通電している台数は [`powered_units`]。
 //!
 //! **方針（ここだけ）**: モードで状態が割り当てられていない部品と、使う状態の値が無い部品は、
 //! 0 とみなさず**警告して合計から除く**（[`evaluate`]・[`ModeEvaluation::checks`]）。
@@ -394,7 +394,7 @@ pub fn evaluate<'a, 'p>(
 }
 
 mod power;
-pub use power::{PowerStates, power_states};
+pub use power::{PowerStates, power_states, powered_units};
 
 #[cfg(test)]
 mod tests;

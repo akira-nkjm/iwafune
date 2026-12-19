@@ -4,10 +4,12 @@
 //! 戻す軌道の `fune check` の警告は `propagation_check`。記録は入力の組み立てを変えない。
 //! 何も記録されない（`propagator = "numerical"` でない・軌道を伝播しない解析）ときは結果に何も足さない。
 
+use sat_astro::ephem::CentralBody;
 use sat_astro::force::{ForceConfig, LeftOutForce};
 use std::sync::{Mutex, PoisonError};
 
-/// 解析が `propagator = "numerical"` の軌道をどう扱ったか。強さの順（数値 > 戻し > 解析的）に 1 つだけ残す。
+/// 解析が `propagator = "numerical"` の軌道をどう扱ったか。強さの順（数値 > 戻し > 解析的）に 1 つだけ残すが、
+/// 区間ごとに扱いが違うとき（一部だけ J2 に戻したとき）は、数値伝播の記録に戻した理由を残す（`fell_back`）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropagationReport {
     /// 軌道を要素から読む解析（長い期間・季節・高度低下など）。書かれた平均要素を解析的に伝播する。
@@ -16,8 +18,11 @@ pub enum PropagationReport {
     FellBack { reason: String },
     /// 時系列の軌道を数値伝播した（力は `forces`。機体の値が足りず外した力は `left_out`）。
     Numerical {
+        central: CentralBody,
         forces: ForceConfig,
         left_out: Vec<LeftOutForce>,
+        /// ほかの区間で J2 に戻した理由（無ければ空。区間のすべてが数値伝播なら空）
+        fell_back: Vec<String>,
     },
 }
 
@@ -28,6 +33,32 @@ impl PropagationReport {
             Self::FellBack { .. } => 1,
             Self::Numerical { .. } => 2,
         }
+    }
+
+    /// すでにある記録 `old` に `new` を重ねた記録。強いものを残し、数値伝播と戻しが混じれば戻した理由を数値伝播に載せる。
+    fn merged(old: Option<Self>, new: Self) -> Self {
+        use PropagationReport::{FellBack, Numerical};
+        let Some(old) = old else {
+            return new;
+        };
+        let (mut kept, other) = if old.rank() < new.rank() {
+            (new, old)
+        } else {
+            (old, new)
+        };
+        if let Numerical { fell_back, .. } = &mut kept {
+            let more = match other {
+                FellBack { reason } => vec![reason],
+                Numerical { fell_back, .. } => fell_back,
+                Self::Analytic => Vec::new(),
+            };
+            for reason in more {
+                if !fell_back.contains(&reason) {
+                    fell_back.push(reason);
+                }
+            }
+        }
+        kept
     }
 }
 
@@ -41,12 +72,10 @@ impl PropagationLog {
         Self::default()
     }
 
-    /// 1 件記録する（今あるものより強いときだけ置き換える）。
+    /// 1 件記録する（今あるものより強いときだけ置き換える。数値伝播と戻しが混じれば、戻した理由を数値伝播の記録に残す）。
     pub(crate) fn record(&self, report: PropagationReport) {
         let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if slot.as_ref().is_none_or(|old| old.rank() < report.rank()) {
-            *slot = Some(report);
-        }
+        *slot = Some(PropagationReport::merged(slot.take(), report));
     }
 
     /// 記録したもの（無ければ `None`）。
@@ -55,5 +84,63 @@ impl PropagationLog {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn numerical() -> PropagationReport {
+        PropagationReport::Numerical {
+            central: CentralBody::Earth,
+            forces: ForceConfig::element_orbit_defaults(CentralBody::Earth, 2).expect("forces"),
+            left_out: Vec::new(),
+            fell_back: Vec::new(),
+        }
+    }
+
+    fn fell(reason: &str) -> PropagationReport {
+        PropagationReport::FellBack {
+            reason: reason.to_owned(),
+        }
+    }
+
+    fn fell_back_of(r: Option<PropagationReport>) -> Vec<String> {
+        match r {
+            Some(PropagationReport::Numerical { fell_back, .. }) => fell_back,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// 一部の区間が J2 に戻っても、数値伝播の記録に戻した理由が残る（どちらの順でも。同じ理由は 1 つ）。
+    #[test]
+    fn a_fall_back_in_one_leg_is_kept_beside_the_numerical_report() {
+        for order in [0, 1] {
+            let log = PropagationLog::new();
+            let (a, b) = if order == 0 {
+                (numerical(), fell("no conversion"))
+            } else {
+                (fell("no conversion"), numerical())
+            };
+            log.record(a);
+            log.record(b);
+            log.record(fell("no conversion"));
+            assert_eq!(fell_back_of(log.report()), ["no conversion"]);
+        }
+    }
+
+    /// すべての区間が数値伝播なら戻した理由は空。戻しだけなら戻しのまま。
+    #[test]
+    fn only_numerical_legs_have_no_fall_back_and_only_fall_backs_stay_fall_backs() {
+        let log = PropagationLog::new();
+        log.record(numerical());
+        log.record(numerical());
+        assert!(fell_back_of(log.report()).is_empty());
+        let log = PropagationLog::new();
+        log.record(PropagationReport::Analytic);
+        log.record(fell("a"));
+        log.record(fell("b"));
+        assert_eq!(log.report(), Some(fell("a")));
     }
 }

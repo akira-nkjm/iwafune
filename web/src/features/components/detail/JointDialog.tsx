@@ -61,6 +61,7 @@ export function JointDialog({
           mono
           value={form.axis}
           invalid={failed || !!made.error}
+          aria-describedby={made.error ? "joint-error" : undefined}
           placeholder="0 1 0"
           onChange={(e) => set({ axis: e.target.value })}
         />
@@ -106,7 +107,7 @@ export function JointDialog({
         />
       </Field>
       {/* 読み方の誤り（service が返す）の席。出ても出なくても高さは同じ */}
-      <p role="status" className="min-h-4 text-[11px] text-neg-ink">
+      <p id="joint-error" role="status" className="min-h-4 text-[11px] text-neg-ink">
         {made.error}
       </p>
     </OpDialog>

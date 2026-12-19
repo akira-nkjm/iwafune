@@ -1,10 +1,11 @@
 //! 構造の射影: 質量特性・形状・取付荷重・振動。
-//! 部品の箱は `crate::body_boxes`、質量特性の入力は `crate::mass_geometry`、承知済みの組（干渉と円錐で共通）の射影は子の `acknowledged`、`structure.interference` の射影は子の `interference`、`structure.cone_clearance`（噴流・視野）の射影と担い手の表は子の `cone_clearance`、`structure.external_geometry`（外形の面積）の射影は子の `external_geometry`、`structure.modal_fem`（有限要素の固有値解析）の射影は子の `modal_fem`、電源と熱が影を数えるための部品の箱の入力は子の `shadowing`、パネルの読み出しは子の `panel`（`modal_estimate` と共有）。
+//! 部品の箱は `crate::body_boxes`、質量特性の入力は `crate::mass_geometry`、承知済みの組（干渉と円錐で共通）の射影は子の `acknowledged`、`structure.interference` の射影は子の `interference`、干渉と円錐の遮りが可動範囲を走査する関節の射影は子の `joints`、`structure.cone_clearance`（噴流・視野）の射影と担い手の表は子の `cone_clearance`、`structure.external_geometry`（外形の面積）の射影は子の `external_geometry`、`structure.modal_fem`（有限要素の固有値解析）の射影は子の `modal_fem`、電源と熱が影を数えるための部品の箱の入力は子の `shadowing`、パネルの読み出しは子の `panel`（`modal_estimate` と共有）。
 
 mod acknowledged;
 mod cone_clearance;
 mod external_geometry;
 mod interference;
+mod joints;
 mod modal_fem;
 mod panel;
 mod shadowing;
@@ -16,6 +17,7 @@ pub use acknowledged::acknowledgements;
 pub use cone_clearance::{CARRIERS, CarrierRow, cone_clearance};
 pub use external_geometry::external_geometry;
 pub use interference::interference;
+pub use joints::swept_joints;
 pub use modal_fem::modal_fem;
 pub(crate) use modal_fem::modal_fem_with_mass;
 pub(crate) use panel::material;

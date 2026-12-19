@@ -63,6 +63,11 @@ export function gridUnlinked(model: DiagramModel, inGraph: ReadonlySet<string>):
   return { roots, boxes };
 }
 
+/** 線のある図と線の無い枠のあいだの余白（線のある図が空なら、枠の前に余白は要らない） */
+function leadingGap(graph: Size): number {
+  return graph.width > 0 && graph.height > 0 ? GAP : 0;
+}
+
 /**
  * 線のある図（\`graph\`）に対して、線の無い枠を下と右のどちらに置くか。全体の縦横比が目標（TARGET_ASPECT）に
  * 近くなる方を選び、そのときの全体の大きさも返す。下なら左から横に、右なら上から縦に並べる。
@@ -78,12 +83,13 @@ export function besideOrBelow(graph: Size, unlinked: readonly Size[]): Size & { 
     width: Math.max(...unlinked.map((s) => s.width)),
     height: span(unlinked.map((s) => s.height)),
   };
+  const lead = leadingGap(graph);
   const below = {
     width: Math.max(graph.width, row.width),
-    height: graph.height + GAP + row.height,
+    height: graph.height + lead + row.height,
   };
   const right = {
-    width: graph.width + GAP + column.width,
+    width: graph.width + lead + column.width,
     height: Math.max(graph.height, column.height),
   };
   return aspectMiss(below.width, below.height) <= aspectMiss(right.width, right.height)
@@ -109,8 +115,9 @@ export function placeUnlinked(
   };
   const graph = extentOf([...layout.absolute.keys()], layout);
   const { below } = besideOrBelow(graph, unlinked.roots);
-  let x = below ? graph.x : graph.x + graph.width + GAP;
-  let y = below ? graph.y + graph.height + GAP : graph.y;
+  const lead = leadingGap(graph);
+  let x = below ? graph.x : graph.x + graph.width + lead;
+  let y = below ? graph.y + graph.height + lead : graph.y;
   for (const root of unlinked.roots) {
     layout.boxes.set(root.id, { x, y, width: root.width, height: root.height });
     setAbsolute(root.id, x, y);

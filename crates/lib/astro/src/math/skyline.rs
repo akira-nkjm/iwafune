@@ -212,7 +212,8 @@ impl Skyline {
         })
     }
 
-    /// 列 j の非対角を U の列に直し、(ピボット d_j, 元の対角成分) を返す（対角は書き換えない）。
+    /// 列 j の非対角を U の列に直し、(ピボット d_j, ピボットの尺度) を返す（対角は書き換えない）。
+    /// 尺度は `|a_jj| + Σ|u·g|`（引き算に入った項の大きさ）。打ち消しで残った丸め誤差の程度を零判定の基準にする。
     fn factor_column(&mut self, j: usize) -> (f64, f64) {
         let first_j = self.first[j];
         let (left, right) = self.data.split_at_mut(self.ptr[j]);
@@ -226,14 +227,16 @@ impl Skyline {
             col[i - first_j] -= s;
         }
         let mut d = a_jj;
+        let mut scale = a_jj.abs();
         for k in first_j..j {
             let g = col[k - first_j];
             let d_k = left[self.ptr[k + 1] - 1];
             let u = g / d_k;
             d -= u * g;
+            scale += (u * g).abs();
             col[k - first_j] = u;
         }
-        (d, a_jj)
+        (d, scale)
     }
 }
 

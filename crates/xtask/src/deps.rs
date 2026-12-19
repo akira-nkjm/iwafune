@@ -13,7 +13,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("sat-analysis", &["sat-units", "sat-astro", "sat-checkkey"]),
     ("fune-model", &["sat-units", "sat-checkkey"]),
     ("fune-store", &["fune-model"]),
-    ("fune-ops", &["fune-model", "fune-store"]),
+    ("fune-ops", &["fune-model", "fune-store", "sat-astro"]),
     (
         "fune-projection",
         &[

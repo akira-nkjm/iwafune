@@ -12,7 +12,7 @@ import { Td } from "@/kit/table/Td";
 import { Th } from "@/kit/table/Th";
 import { useFieldError } from "@/lib/field-errors";
 import { EditableQuantity } from "@/quantity/EditableQuantity";
-import { quantityInputText } from "@/quantity/format";
+import { numbersInputText, quantityInputText, vectorInputText } from "@/quantity/format";
 
 /** 表の 1 行（設計の設定 `SettingView` と、フェーズの上書きの欄が同じ形で渡せる）。`key` は欄のパスで、書き込みにそのまま使う */
 export type SettingRow = Pick<
@@ -87,11 +87,26 @@ function ChoiceCell({
  * まだ書かれていない欄: 打った文字列をそのまま送る（量・ベクトル（`1 0 0 km`）・日時・名前のどれかは service が欄から決め、
  * 読めなければ理由をこの欄の下に出す）。値の型を Web が決めないので、量の入力欄は使わない。
  */
-function UnsetCell({ row, onCommit }: { row: SettingRow; onCommit: (text: string) => void }) {
+function UnsetCell({
+  row,
+  value = "",
+  onCommit,
+}: {
+  row: SettingRow;
+  /** 書かれている値の入力用の文字列（書かれていなければ空） */
+  value?: string;
+  onCommit: (text: string) => void;
+}) {
   const error = useFieldError(row.key);
   return (
     <span className="inline-flex min-w-0 flex-col">
-      <CommitInput label={row.key} value="" placeholder="—" onCommit={onCommit} className="w-44" />
+      <CommitInput
+        label={row.key}
+        value={value}
+        placeholder="—"
+        onCommit={onCommit}
+        className="w-44"
+      />
       {error && <span className="px-1 text-[11px] text-neg-ink">{error}</span>}
     </span>
   );
@@ -153,6 +168,17 @@ export function SettingsTable({
                 />
               ) : v.type === "unset" ? (
                 <UnsetCell row={s} onCommit={(t) => set(s.key, t)} />
+              ) : v.type === "vector" || v.type === "quat" ? (
+                // 保存済みのベクトル・クォータニオンも、書かれたままの数値と単位で直せる（読むのは service）
+                <UnsetCell
+                  row={s}
+                  value={
+                    v.type === "vector"
+                      ? vectorInputText(v)
+                      : numbersInputText([v.w, v.x, v.y, v.z])
+                  }
+                  onCommit={(t) => set(s.key, t)}
+                />
               ) : v.type === "bool" ? (
                 <Switch
                   aria-label={s.key}

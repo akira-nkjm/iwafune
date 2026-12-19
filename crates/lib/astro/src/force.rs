@@ -12,7 +12,10 @@ mod solid_tide;
 mod terms;
 pub mod thrust;
 
-pub use craft::{CraftValues, ElementOrbitForces, LeftOutForce, LeftOutReason};
+pub use craft::{
+    CraftValues, DEFAULT_DRAG_COEFFICIENT, DEFAULT_REFLECTIVITY_COEFFICIENT, ElementOrbitForces,
+    LeftOutForce, LeftOutReason,
+};
 pub use gravity::EGM96_MAX_DEGREE;
 pub use solid_tide::solid_tide_eci;
 pub use terms::{
@@ -262,18 +265,14 @@ pub fn acceleration_breakdown_about(
     let r_sun = (!config.third_bodies.is_empty() || config.srp.is_some())
         .then(|| position_eci_m(Body::Sun, epoch) - origin);
     if let Some(r_sun) = r_sun {
-        let others = config
-            .third_bodies
-            .iter()
-            .filter(|b| Some(**b) != central.as_body());
-        for body in others {
-            let r_b = if *body == Body::Sun {
+        for body in config.third_bodies_about(central) {
+            let r_b = if body == Body::Sun {
                 r_sun
             } else {
-                position_eci_m(*body, epoch) - origin
+                position_eci_m(body, epoch) - origin
             };
             out.push((
-                ForceTerm::ThirdBody(*body),
+                ForceTerm::ThirdBody(body),
                 third_body_eci(body.gm(), r_b, r),
             ));
         }
@@ -283,7 +282,7 @@ pub fn acceleration_breakdown_about(
             out.push((ForceTerm::SolarRadiationPressure, a));
         }
     }
-    if !earth && !config.omit_earth {
+    if config.includes_earth_third_body(central) {
         out.push((
             ForceTerm::EarthThirdBody,
             third_body_eci(MU_EARTH, -origin, r),
@@ -299,6 +298,21 @@ pub fn acceleration_breakdown_about(
         out.push((ForceTerm::Relativity, relativity_eci(central.gm(), state)));
     }
     out
+}
+
+impl ForceConfig {
+    /// 中心天体自身を除いた、設定に書かれた第三体。
+    fn third_bodies_about(&self, central: CentralBody) -> impl Iterator<Item = Body> + '_ {
+        self.third_bodies
+            .iter()
+            .copied()
+            .filter(move |b| Some(*b) != central.as_body())
+    }
+
+    /// 地球以外を中心とする場合に地球の引力を加えるか。
+    fn includes_earth_third_body(&self, central: CentralBody) -> bool {
+        central != CentralBody::Earth && !self.omit_earth
+    }
 }
 
 /// 力の設定を検査する（次数・位数の範囲、係数の符号、重力場の表）。地球が中心。

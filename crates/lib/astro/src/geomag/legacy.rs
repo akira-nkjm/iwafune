@@ -26,7 +26,7 @@
 //! 日付ごとに隣り合う 5 年ごとの係数の直線補間（最後の元期の後は年変化の列）で [`GaussModel`] を返す。
 
 use super::REFERENCE_RADIUS_M;
-use super::gauss::{GaussModel, GaussTerm};
+use super::gauss::{GaussModel, GaussTerm, MAX_DEGREE};
 use crate::AstroError;
 use crate::constants::SECONDS_PER_JULIAN_CENTURY;
 use crate::time::Epoch;
@@ -115,6 +115,10 @@ impl GaussModel {
         let epoch = epoch_of_year(header_year(text, FILE)?);
         let mut terms = Vec::new();
         for (line_no, line, (n, m)) in coefficient_rows(text) {
+            // 正規化の倍率は階乗を使うので、次数の上限を超える行は計算する前に拒否する（桁あふれ・非有限を避ける）。
+            if usize::from(n) > MAX_DEGREE {
+                return Err(bad(FILE, line_no, "degree is above the supported maximum"));
+            }
             let [g, h] = fields::<2>(line).ok_or_else(|| bad(FILE, line_no, "bad number"))?;
             let k = jensen_cain_factor(n, m);
             terms.push(GaussTerm {
@@ -195,6 +199,10 @@ impl IgrfTable {
                     .map_while(|c| c.parse::<f64>().ok())
                     .collect();
                 continue;
+            }
+            // 元期の見出しより前の行は、元期の数が決まらないので読めない。
+            if years.is_empty() {
+                return Err(bad(FILE, i + 1, "coefficient row before the epoch header"));
             }
             rows.push(
                 parse_igrf_row(&cols, years.len()).ok_or_else(|| bad(FILE, i + 1, "bad row"))?,
@@ -285,7 +293,8 @@ fn parse_igrf_row(cols: &[&str], epochs: usize) -> Option<IgrfRow> {
         "h" => false,
         _ => return None,
     };
-    let values: Vec<f64> = cols[3..3 + epochs]
+    let values: Vec<f64> = cols
+        .get(3..3 + epochs)?
         .iter()
         .map(|c| c.parse().ok())
         .collect::<Option<_>>()?;

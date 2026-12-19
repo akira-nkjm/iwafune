@@ -25,3 +25,24 @@ pub struct CheckView {
     #[ts(optional)]
     pub margin: Option<f64>,
 }
+
+impl CheckView {
+    /// 型付きの判定に、表示で使う場所と対象を添える。
+    pub(crate) fn from_check(
+        check: sat_analysis::spec::Check,
+        at: String,
+        scope: Option<String>,
+    ) -> Self {
+        Self {
+            key: check.key,
+            label: check.label,
+            label_en: None,
+            verdict: check.verdict,
+            message: check.message,
+            message_en: None,
+            at,
+            scope,
+            margin: check.margin,
+        }
+    }
+}

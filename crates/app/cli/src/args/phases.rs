@@ -1,5 +1,6 @@
 //! フェーズのサブコマンド（`fune phase …`）。綴りは `fune_ops::to_cli` と同じにする。`set` は無ければ作り、あれば見出しの欄を置き換える
-//! （軌道 `[orbit]` と姿勢則 `[law.<モード>]` は今のまま残し、`set-field`・`unset-field` で書く）。
+//! （軌道 `[orbit]` と姿勢則 `[law.<モード>]` は `--orbit`・`--field` を書かなければ今のまま残し、書けば 1 回の編集で置き換える。
+//! 1 値ずつ書くのは `set-field`・`unset-field`）。
 
 use super::EditOpts;
 use clap::{Args, Subcommand};
@@ -14,7 +15,7 @@ pub enum PhaseCmd {
     /// Add a phase (refused if the ID exists)
     Add(PhaseArgs),
     /// Write a phase (create it, or replace its heading fields if it exists: heading fields not given are removed and listed in the output;
-    /// the orbit and attitude law overrides are kept and are changed one value at a time with `set-field`)
+    /// the orbit and attitude law overrides are kept unless `--orbit` or `--field` is given, and are changed one value at a time with `set-field`)
     Set(PhaseArgs),
     /// Remove a phase (refused while an analysis case refers to it)
     Rm {
@@ -58,10 +59,11 @@ pub enum PhaseCmd {
         #[command(flatten)]
         edit: EditOpts,
     },
-    /// Remove the whole attitude law override of a mode in a phase (the design law applies again)
+    /// Remove the whole attitude law override of a mode in a phase (the design law applies again);
+    /// without a mode, remove the overrides of every mode
     UnsetLaw {
         phase: String,
-        mode: String,
+        mode: Option<String>,
         #[command(flatten)]
         edit: EditOpts,
     },
@@ -92,6 +94,15 @@ pub struct PhaseArgs {
     /// Configuration used by cases in this phase (omit to clear on set)
     #[arg(long)]
     pub configuration: Option<String>,
+    /// Orbit or attitude law override value as `PATH=VALUE` (repeatable; PATH and VALUE are what `set-field` takes, for example
+    /// `orbit.altitude="550 km"` or `law.NOMINAL.law=nadir_pointing`). Any `orbit.*` replaces the whole orbit override and any `law.*`
+    /// replaces the whole attitude law override, in the same edit as the heading fields
+    #[arg(long = "field", value_name = "PATH=VALUE", allow_hyphen_values = true)]
+    pub fields: Vec<String>,
+    /// Replace the orbit override with the `--field orbit.*` values (an empty override when none are given).
+    /// Without it and without `orbit.*` fields, the current orbit override is kept
+    #[arg(long)]
+    pub orbit: bool,
     #[command(flatten)]
     pub edit: EditOpts,
 }

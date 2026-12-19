@@ -70,6 +70,7 @@ fn run(checks: Vec<CheckView>) -> AnalysisRunResult {
         error: None,
         overview: Default::default(),
         part_heat: None,
+        node_series: None,
         part_findings: None,
         space_weather: None,
         detail: None,

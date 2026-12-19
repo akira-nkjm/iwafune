@@ -47,8 +47,10 @@ export const componentsEn: typeof componentsJa = {
       harnesses: "Harnesses",
     },
     attr: {
-      resetTitle: "Remove the override and revert to the catalog value (unset)",
-      unsetSummary: (path: string) => `Revert ${path} to the catalog value`,
+      resetTitle:
+        "Remove the override (unset); the value reverts to the catalog value, or to the default of the kind when the part has no catalog entry",
+      unsetSummary: (path: string) =>
+        `Remove the override of ${path} (back to the catalog value or the default)`,
     },
     basic: {
       kind: "Kind",
@@ -142,7 +144,8 @@ export const componentsEn: typeof componentsJa = {
     },
     addPart: {
       title: "Add component",
-      description: "Creates parts/<group>/<ID>.toml and adds an unassigned row to every mode.",
+      description:
+        "Creates parts/<group>/<ID>.toml and adds a row to every mode in the off state (or the first state of its kind when there is no off). A kind without states gets no row.",
       summary: (id: string) => `Add ${id}`,
       confirm: "Add",
       group: "System or assembly",
@@ -167,6 +170,8 @@ export const componentsEn: typeof componentsJa = {
       idLabel: "Group ID",
       idHint:
         "Becomes the folder name (parts/<subsystem>/<ID>/). An ID of an existing group under the same parent adds to it.",
+      idIsPart:
+        "That ID is an existing part. Using it turns that part into an assembly and makes the checked parts its children.",
       partsLabel: "Parts in the group (same parent)",
       summary: (group: string, count: number) => `Group ${plural(count, "part")} as ${group}`,
       confirm: "Group",

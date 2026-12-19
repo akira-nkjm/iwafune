@@ -274,3 +274,24 @@ fn element_orbit_starts_from_the_converted_state_and_is_one_off() {
     // 値の検査は作るときに働く
     assert!(StateSpec::from_mean_elements(&orbit, None, -1.0).is_err());
 }
+
+#[test]
+fn almost_radial_state_refuses_an_oversized_track() {
+    let spec = StateSpec::with_defaults(
+        epoch(),
+        CentralBody::Earth,
+        OrbitState {
+            r_eci: Vec3::X * 1e8,
+            v_eci: Vec3::Y,
+        },
+        3600.0,
+        Some(point_mass_only()),
+    );
+    assert!(spec.validate().is_ok());
+    let orbit = crate::orbit::Trajectory::State(spec);
+    let err = orbit.track(3600.0, 60.0).err().expect("oversized track");
+    assert!(
+        err.to_string().contains("track requires too many samples"),
+        "{err}"
+    );
+}

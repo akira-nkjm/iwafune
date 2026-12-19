@@ -40,7 +40,9 @@ The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table,
 - **Sun-synchronous.** For Earth, the inclination is the one at which the $J_2$ nodal rate $\dot\Omega$ of (1) equals $n_\odot=2\pi/(365.2422\ \mathrm{d})$, that is $\cos i=-n_\odot/\bigl(\tfrac32\,nJ_2(R/p)^2\bigr)$ (no solution if $|\cos i|>1$). For another body write `inclination`.
 - **Local time.** For Earth element orbits, `ltdn` (`"HH:MM"`) sets the RAAN from the apparent solar time of the descending node at the epoch when `raan` is omitted. For element orbits about other bodies, the analysis ignores `ltdn` and uses the written RAAN or the default of 0°.
 - **`state`.** `position` and `velocity` (centre-relative, ECI axes) at `epoch`, with a one-off `span`; no elements or altitude.
+  When a state orbit needs an interpolation table, the run returns an error if the grid would exceed one million samples. An element conversion requires nonzero angular momentum and an eccentricity below one.
 - **`libration`.** A periodic CR3BP orbit (`primary`, `secondary`, `point`, and for a halo `amplitude_z`, `branch`) carried on the ephemeris, not a force-model propagation.
+  Halo correction rejects a period more than 25% from the Richardson estimate. Case-epoch changes preserve the original plane used to measure the halo phase.
 - **`transfer`.** The cruise arc of the `maneuver` that has a dated `[transfer]` (see [`propulsion.maneuvers`](propulsion.md#propulsionmaneuvers--maneuvers) and the [design model](../model.md)).
 
 `orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for the other three. `orbit.decay` also covers Earth orbits only: for an orbit around another body it reports the missing input `central` with the reason "Not applicable: the decay model covers orbits around the Earth only" instead of running.
@@ -77,6 +79,8 @@ The analyses use only part of the numerical propagator:
 | Central gravity ($J_2$) and third bodies (Sun and Moon about the Earth) | nothing | always on |
 | Atmospheric drag (Earth orbits only) | mass, drag area, $C_d$ | this force is left out |
 | Solar radiation pressure | mass, area, reflectivity coefficient $C_r$ | this force is left out |
+
+The propagation report lists the third bodies for the actual central body. For example, a lunar orbit includes the automatic Earth term and excludes the Moon from the third bodies. The $J_2$ mean-to-osculating conversion includes the long-period $\sin(2\omega)$ terms in the angles and the $\cos(2\omega)$ terms in eccentricity and inclination.
 
 The values come from the same places as `orbit.decay`, with no second rule for any of them:
 
@@ -152,7 +156,7 @@ The signed beta angle is the angle between the Sun direction and the orbit plane
 ```
 
 $\hat{\mathbf s}$ is the unit vector from the central body to the Sun and $\hat{\mathbf h}$ the unit orbit normal; a Sun-centred orbit has no beta.
-A case's `beta` override (element orbits only) replaces the RAAN at the epoch so that the requested $\beta$ holds there; an unreachable beta is an input error that states the reachable range.
+A case's `beta` override (element orbits only) replaces the RAAN at the epoch so that the requested $\beta$ holds there; an unreachable beta is an input error that states the reachable range. A beta outside $\pm 90^\circ$ is an input error too. An equatorial orbit has no node to place: its beta is fixed by the Sun's declination, so only that value is accepted and the RAAN is left at 0.
 
 ### Orbit sampling
 
@@ -393,7 +397,9 @@ The `decay` keys are in `conditions/orbit.toml`. $Y=31557600$ s is a Julian year
 Drag shrinks the orbit. The model follows the semi-major axis $a$ through the loss of orbital energy, $\dot a=2a^2(\mathbf v\cdot\mathbf a_\mathrm D)/\mu$, averaged over one two-body revolution sampled at 12 points, and that revolution is averaged again over three phases of the Earth's rotation (see below). The velocity $\mathbf v$ is inertial, while the drag acceleration $\mathbf a_\mathrm D$ uses the velocity relative to the atmosphere, which rotates with the Earth (King-Hele's $\dot a=-\rho\sqrt{\mu a}/\mathcal B$ for a non-rotating, constant-density atmosphere).
 Eccentricity, argument of perigee, inclination and the drag area are held fixed, and $\Omega$ drifts at the $J_2$ rate of (1). The model is for near-circular Earth orbits roughly 180–1,000 km high.
 
-The density comes from NRLMSISE-00 with the 10.7 cm flux $F_{10.7}$, its 81-day average $\bar F_{10.7}$ (sfu) and the Ap index. The always-run presets are the ECSS-E-ST-10-04C table 6-3 values $(F_{10.7},\bar F_{10.7},\mathrm{Ap})=(65,65,0)$, $(140,140,15)$, $(250,250,45)$ for low, moderate and high activity. With the data set `space_weather` installed (`fune data fetch space_weather`), a fourth condition `dated` looks the values up every 27 days.
+Drag uses the NRLMSISE-00 effective mass density (`gtd7d`), including anomalous oxygen. The density is evaluated with the 10.7 cm flux $F_{10.7}$, its 81-day average $\bar F_{10.7}$ (sfu) and the Ap index. The always-run presets are the ECSS-E-ST-10-04C table 6-3 values $(F_{10.7},\bar F_{10.7},\mathrm{Ap})=(65,65,0)$, $(140,140,15)$, $(250,250,45)$ for low, moderate and high activity.
+
+With the data set `space_weather` installed (`fune data fetch space_weather`), the `dated` condition uses samples every 27 days from the effective orbit epoch through $\max(T_\mathrm{span},T_\mathrm{hold})$, including the end of that interval. The series is generated after any input patch. A patch that supplies `dated_weather` uses that series, and `dated_weather: null` disables the dated condition.
 
 ![Altitude decay and re-entry](../assets/figures/orbit-decay.svg)
 
@@ -432,7 +438,10 @@ Results are given per condition (`low`, `moderate`, `high`, and `dated` if avail
 | `lifetime`, `reentry_epoch` | s, date | Time and date at which the perigee reaches $h_\mathrm{entry}$, absent if not within the span |
 | `decay_per_day`, `initial_decay_rate` | m, m/s | Initial altitude loss per day and the rate $-\dot a$ at the epoch |
 | `station_keeping` | m/s, s | Annual and total delta-v, burn count, interval, delta-v per burn, propellant life |
+| `weather_sources` | — | Dated series sample counts by source for F10.7 and Ap, with the first use of forecasts and presets |
 | Other outputs | | `decay_first_year`, `final_altitude`, `initial_density`, `series`, `used` (see `fune analyze orbit.decay --json`) |
+
+The analysis response includes `space_weather` when the run uses the series generated from the installed table.
 
 ### Checks and verdicts
 
@@ -450,16 +459,16 @@ The lifetime checks need a mission duration, and `max_lifetime` uses `dated` if 
 
 ### Worked example
 
-The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108342 m² and a 550 km sun-synchronous orbit at 2027-04-01.
+The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108376 m² and a 550 km sun-synchronous orbit at 2027-04-01.
 
 | Quantity | Equation | Value |
 |---|---|---|
-| $\mathcal B$ | (8) | $5.548/(2.2\times0.108342)=23.276$ kg/m² |
-| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.202\times10^{-3}$ m/s; the program prints $-4.2117\times10^{-3}$ m/s (0.23 % apart; the density is the revolution mean over the Earth's rotation phases, not the value at one phase) |
-| `decay_per_day`, lifetime, high | — | 363.9 m; 21,008,250 s = 243.15 d. `lifetime_vs_mission` margin $243.15/365.25-1=-0.334$: warns |
-| Lifetime, moderate | — | 93,700,688 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.82 m/day |
-| $\Delta v_\mathrm{yr}$ | (8) | 11.5840 m/s (moderate), 63.2182 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
-| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.5840=11.876$ yr (moderate) |
+| $\mathcal B$ | (8) | $5.548/(2.2\times0.108376)=23.269$ kg/m² |
+| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.203\times10^{-3}$ m/s; the program prints $-4.2130\times10^{-3}$ m/s (0.23 % apart; the density is the revolution mean over the Earth's rotation phases, not the value at one phase) |
+| `decay_per_day`, lifetime, high | — | 364.0 m; 21,002,452 s = 243.08 d. `lifetime_vs_mission` margin $243.08/365.25-1=-0.334$: warns |
+| Lifetime, moderate | — | 93,674,958 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.84 m/day |
+| $\Delta v_\mathrm{yr}$ | (8) | 11.5876 m/s (moderate), 63.2380 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
+| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.5876=11.872$ yr (moderate) |
 | `max_lifetime` margin | — | $25.0/2.97-1=7.42$ (moderate preset; no dated data in this run) |
 
 ### Limits

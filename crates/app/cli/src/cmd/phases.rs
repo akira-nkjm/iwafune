@@ -33,7 +33,9 @@ pub fn phase(c: &PhaseCmd) -> Built<'_> {
         } => Some((edit::phase_field_op(phase, path, None)?, opts)),
         PhaseCmd::CopyOrbit { phase, edit } => Some((edit::copy_orbit_op(phase), edit)),
         PhaseCmd::UnsetOrbit { phase, edit } => Some((edit::unset_orbit_op(phase), edit)),
-        PhaseCmd::UnsetLaw { phase, mode, edit } => Some((edit::unset_law_op(phase, mode), edit)),
+        PhaseCmd::UnsetLaw { phase, mode, edit } => {
+            Some((edit::unset_law_op(phase, mode.as_deref()), edit))
+        }
         PhaseCmd::Ls | PhaseCmd::Show { .. } => None,
     })
 }
@@ -48,6 +50,8 @@ fn text(a: &PhaseArgs) -> PhaseText {
         duration: a.duration.clone(),
         modes: a.modes.clone(),
         configuration: a.configuration.clone(),
+        fields: (!a.fields.is_empty()).then(|| a.fields.clone()),
+        orbit: a.orbit.then_some(true),
     }
 }
 
@@ -67,7 +71,15 @@ fn ls(ws: &Workspace, out: &Out) -> Handled {
         return Ok(Some(0));
     }
     let mut t = out.table(&[
-        "#", "ID", "Name", "Duration", "Modes", "Orbit", "Law", "Cases",
+        "#",
+        "ID",
+        "Name",
+        "Duration",
+        "Configuration",
+        "Modes",
+        "Orbit",
+        "Law",
+        "Cases",
     ]);
     for p in &phases {
         t.row(vec![
@@ -80,6 +92,7 @@ fn ls(ws: &Workspace, out: &Out) -> Handled {
                     .map(|d| d.display.clone())
                     .unwrap_or_default(),
             ),
+            C::Text(p.text.configuration.clone().unwrap_or_default()),
             C::Text(p.modes.join(" ")),
             C::Dim(if p.orbit_overridden { "override" } else { "" }.to_owned()),
             C::Dim(
@@ -117,6 +130,10 @@ fn print_phase(p: &PhaseView, out: &Out) {
         }
     };
     line("order", p.order.to_string());
+    line(
+        "configuration",
+        p.text.configuration.clone().unwrap_or_default(),
+    );
     line("start", p.start.clone().unwrap_or_default());
     line("end", p.end.clone().unwrap_or_default());
     line(

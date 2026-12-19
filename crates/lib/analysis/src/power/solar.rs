@@ -15,10 +15,15 @@
 //!
 //! **関節**（[`joint`]）: パネルが 1 軸の関節で動くとき、サンプルごとの法線は `R(axis, θ)·normal`（θ はそのサンプルの太陽方向から。
 //! [`SolarArray::panel_normals`]）。日照率を除く入射は、日照中の `n̂·ŝ` をこの法線で求める。影にも同じ関節角度を使います。
+//!
+//! **アルベド**（[`albedo`]。任意・既定はオフ）: 時系列の解析では、直達に、中心天体が反射した太陽光による発電を足す。
+//! 足したぶんは [`SolarProfile::total_albedo`] などで別に読める。オフなら従来の値のまま。
 
+mod albedo;
 mod joint;
 mod shading;
 
+pub use albedo::{AlbedoModel, AlbedoSource, DEFAULT_RESPONSE, SolarAlbedo};
 pub use joint::{
     JointAngleSummary, JointState, JointTrace, SolarJoint, SolarJointLaw, SolarJointMotion,
     SolarJointRange, joint_angle_channels, joint_check,
@@ -73,6 +78,9 @@ pub struct SolarArray {
     /// パネルを動かす 1 軸の関節（駆動機構つきのパドル）。省略は動かない。サンプルごとの法線は [`SolarArray::panel_normals`]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joints: Vec<SolarJoint>,
+    /// 中心天体のアルベド（反射した太陽光）の入射。あればオン（既定はオフ）。直達に足し、内訳を別に出す（[`albedo`]）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub albedo: Option<SolarAlbedo>,
 }
 
 /// 寿命のどの時点で評価するか。
@@ -136,6 +144,7 @@ impl SolarArray {
                 )));
             }
         }
+        self.validate_albedo()?;
         self.validate_joints()
     }
 
@@ -261,19 +270,28 @@ pub struct SolarProfile {
     pub sunlit: Vec<f64>,
     /// 日照中か（`crate::spec::is_sunlit`）
     pub lit: Vec<bool>,
-    /// `panel_bol[i][k]`: パネル `i` のサンプル `k` での発電（BOL、バス側）[W]
+    /// `panel_bol[i][k]`: パネル `i` のサンプル `k` での発電（BOL、バス側）[W]。アルベドを足したときはそのぶんも含む
     pub panel_bol: Vec<Vec<f64>>,
     /// 影を数えたときの、パネルの面の日照割合の報告（日照中のサンプルの太陽方向について）。数えなければ `None`
     pub shadowing: Option<ShadowingReport>,
     /// 関節ごとの角度 [rad] の時系列（[`SolarArray::joints`] の順。関節が無ければ空）
     pub joints: Vec<JointTrace>,
+    /// アルベドを足したときの、その値の決め方（オフなら `None`。このとき `panel_bol` は直達だけ）
+    pub albedo: Option<AlbedoModel>,
+    /// `panel_albedo_bol[i][k]`: `panel_bol` に含まれるアルベドのぶん（BOL、バス側）[W]。オフなら空
+    pub panel_albedo_bol: Vec<Vec<f64>>,
     eol_factors: Vec<f64>,
 }
 
 impl SolarProfile {
     /// 時系列のサンプルから作る。**パネルの法線の動き（関節）はここで 1 回だけ進める**（太陽が軸の方向のサンプルは 1 つ前の角度を保つ）。
-    pub fn build(array: &SolarArray, samples: &[TimelineSample]) -> Self {
-        Self::with_shading(array, samples, array.shading().as_ref())
+    /// `albedo` は中心天体に合わせて決めたアルベドの入射（[`SolarArray::albedo_model`]。オフなら `None`）。
+    pub fn build(
+        array: &SolarArray,
+        samples: &[TimelineSample],
+        albedo: Option<&AlbedoModel>,
+    ) -> Self {
+        Self::with_shading(array, samples, array.shading().as_ref(), albedo)
     }
 
     /// 同じ太陽電池の組について、姿勢則を変えても影の前処理を使い回します。
@@ -281,8 +299,10 @@ impl SolarProfile {
         array: &SolarArray,
         samples: &[TimelineSample],
         shading: Option<&SolarShading<'_>>,
+        albedo: Option<&AlbedoModel>,
     ) -> Self {
         let mut panel_bol = vec![Vec::with_capacity(samples.len()); array.panels.len()];
+        let mut panel_albedo = vec![Vec::new(); albedo.map_or(0, |_| array.panels.len())];
         let mut angles = vec![Vec::with_capacity(samples.len()); array.joints.len()];
         let mut shadow_samples = ShadowSamples::new();
         let mut state = array.joint_state();
@@ -291,12 +311,17 @@ impl SolarProfile {
             array.advance_joints(&mut state, sun);
             let normals = array.panel_normals(&state);
             let pose = shading.filter(|_| s.sunlit > 0.0).map(|sh| sh.at(&state));
-            for (i, p) in array
-                .sample_powers(pose.as_deref(), &normals, s, SolarLife::Bol)
-                .iter()
-                .enumerate()
-            {
-                panel_bol[i].push(p.value());
+            let direct = array.sample_powers(pose.as_deref(), &normals, s, SolarLife::Bol);
+            let reflected =
+                albedo.map(|m| array.sample_albedo_powers(m, &normals, s, SolarLife::Bol));
+            for (i, p) in direct.iter().enumerate() {
+                match &reflected {
+                    None => panel_bol[i].push(p.value()),
+                    Some(a) => {
+                        panel_bol[i].push((*p + a[i]).value());
+                        panel_albedo[i].push(a[i].value());
+                    }
+                }
             }
             if is_sunlit(s)
                 && let Some(pose) = pose
@@ -324,6 +349,8 @@ impl SolarProfile {
             lit: samples.iter().map(is_sunlit).collect(),
             panel_bol,
             joints,
+            albedo: albedo.copied(),
+            panel_albedo_bol: panel_albedo,
             eol_factors: array.panels.iter().map(SolarPanel::eol).collect(),
         }
     }
@@ -355,6 +382,8 @@ pub fn eclipses(samples: &[TimelineSample]) -> Vec<Window> {
 }
 
 #[cfg(test)]
+mod albedo_tests;
+#[cfg(test)]
 mod joint_tests;
 #[cfg(test)]
 mod shading_tests;
@@ -381,6 +410,7 @@ mod tests {
             conversion_efficiency: None,
             shadowing: None,
             joints: Vec::new(),
+            albedo: None,
         }
     }
 

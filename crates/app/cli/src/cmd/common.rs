@@ -25,7 +25,7 @@ pub(crate) fn verdict_mark(v: Verdict) -> &'static str {
 }
 
 /// 判定の語（ok / warning / violation）。
-fn verdict_word(v: Verdict) -> &'static str {
+pub(super) fn verdict_word(v: Verdict) -> &'static str {
     match v {
         Verdict::Ok => "ok",
         Verdict::Warning => "warning",
@@ -49,7 +49,7 @@ pub(super) fn value_with_mark(display: &str, v: Verdict) -> String {
 }
 
 /// 判定に合わせた色のセル（警告は色を付けない）。
-fn verdict_styled(v: Verdict, text: String) -> C {
+pub(super) fn verdict_styled(v: Verdict, text: String) -> C {
     match v {
         Verdict::Ok => C::Verdict(text, true),
         Verdict::Warning => C::Text(text),
@@ -57,12 +57,13 @@ fn verdict_styled(v: Verdict, text: String) -> C {
     }
 }
 
-/// 判定に合わせて 1 行を出す（印と色は `Out` の `ok` / `warn` / `fail`。判定が無ければ OK の色）。
+/// 判定に合わせて 1 行を出す（印と色は `Out` の `ok` / `warn` / `fail`。判定が無ければ印を付けない）。
 pub(super) fn verdict_line(v: Option<Verdict>, line: String, out: &Out) {
-    match v.unwrap_or(Verdict::Ok) {
-        Verdict::Ok => out.ok(line),
-        Verdict::Warning => out.warn(line),
-        Verdict::Violation => out.fail(line),
+    match v {
+        Some(Verdict::Ok) => out.ok(line),
+        Some(Verdict::Warning) => out.warn(line),
+        Some(Verdict::Violation) => out.fail(line),
+        None => println!("{line}"),
     }
 }
 

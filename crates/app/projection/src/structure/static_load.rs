@@ -11,7 +11,7 @@ use fune_model::Target;
 use fune_model::design::launch::attr;
 use fune_model::design::setting_dims::{self as dims, SettingQuantity};
 use sat_analysis::structure::static_load::{
-    LAUNCH_VEHICLE_MOUNT, StaticLoadCase, StaticLoadInput, StaticLoadInterface, StaticLoadItem,
+    StaticLoadCase, StaticLoadInput, StaticLoadInterface, StaticLoadItem,
 };
 use sat_analysis::structure::{MassPropertiesItem, mass_properties};
 use sat_units::typed::{Acceleration, Qty};
@@ -42,9 +42,9 @@ fn load_factor(
     if q.unit.is_empty() {
         return Some(q.value);
     }
-    // 書かれているのに単位が読めないときは、対象を名指しして不足入力にする（汎用の「入力を作れない」にしない）
-    match fune_model::value::units::to_si(q.value, &q.unit) {
-        Ok(si) => g0(si),
+    // 書かれているのに単位が読めない・加速度の単位でないときは、対象を名指しして不足入力にする（汎用の「入力を作れない」にしない）
+    match crate::quantity::si::<Acceleration>(q) {
+        Ok(si) => g0(si.value()),
         Err(e) => {
             m.push(key.at(&[]), format!("Quasi-static load (g0): {e}"));
             None
@@ -100,20 +100,15 @@ pub fn static_load(ctx: &Context<'_>) -> Result<StaticLoadInput, MissingInputs> 
     })
 }
 
-/// 搭載推薬または個別の取付荷重を扱う連鎖では、質量のない中間部品も節として渡す。
+/// 質量のある部品の取付の祖先は、質量のない中間部品も（質量 0 の）節として渡す。
 fn load_items(ctx: &Context<'_>, mass: &LaunchMass, m: &mut MissingInputs) -> Vec<StaticLoadItem> {
     let mut items = BTreeMap::new();
     let mut ancestors = BTreeSet::new();
     for p in ctx.resolved.parts.values() {
         if let Some((kg, count)) = mass.part(ctx, p, m) {
             items.insert(p.id.as_str(), load_item(p, kg, count));
-            let path = ctx.resolved.mount_ancestors(&p.id);
-            if mass.propellant_at(&p.id).is_some()
-                || authored_load(ctx, &p.id).is_some()
-                || path.iter().any(|id| authored_load(ctx, id).is_some())
-            {
-                ancestors.extend(path);
-            }
+            // 質量の属性を持たない部品が途中にあっても、その先の質量が打ち上げ機の接点に届くよう、取付の祖先は常に節にする
+            ancestors.extend(ctx.resolved.mount_ancestors(&p.id));
         }
     }
     for id in ancestors {
@@ -153,13 +148,19 @@ fn interfaces(
         .as_ref()
         .and_then(|s| s.fastener_allowable.as_ref());
     let default = setting_opt(&dims::STRUCTURE_FASTENER_ALLOWABLE, &[], allowable, m);
-    let mut groups: BTreeMap<&str, Vec<&StaticLoadItem>> = BTreeMap::new();
+    // 取付先は部品の ID と打ち上げ機（`None`）を別のキーにする
+    let mut groups: BTreeMap<Option<&str>, Vec<&StaticLoadItem>> = BTreeMap::new();
     for item in items {
-        groups.entry(&item.mount).or_default().push(item);
+        groups.entry(item.mount.as_deref()).or_default().push(item);
     }
+    // 並びは取付先の名前の順（打ち上げ機は `LV` の位置。入力の並びを変えない）
+    let mut groups: Vec<_> = groups.into_iter().collect();
+    groups.sort_by_key(|(mount, _)| {
+        mount.unwrap_or(sat_analysis::structure::static_load::LAUNCH_VEHICLE_MOUNT)
+    });
     let mut result = Vec::new();
     for (mount, children) in groups {
-        if mount == LAUNCH_VEHICLE_MOUNT {
+        if mount.is_none() {
             result.push(launch_interface(values));
         } else if children
             .iter()
@@ -174,7 +175,7 @@ fn interfaces(
             }));
         } else {
             result.push(StaticLoadInterface {
-                mount: mount.to_owned(),
+                mount: mount.map(str::to_owned),
                 allowable_lateral: default,
                 ..StaticLoadInterface::default()
             });
@@ -226,7 +227,7 @@ fn connection(
 fn launch_interface(values: &LaunchValues<'_>) -> StaticLoadInterface {
     let scalar = |id| values.interface_scalar(id).map(|q| q.value);
     StaticLoadInterface {
-        mount: LAUNCH_VEHICLE_MOUNT.to_owned(),
+        mount: None,
         support: values.interface_support(),
         allowable_axial: scalar(attr::ALLOWABLE_AXIAL).map(Qty::from_raw),
         allowable_lateral: scalar(attr::ALLOWABLE_LATERAL).map(Qty::from_raw),
@@ -275,7 +276,7 @@ fn set_heights(
         .ok()
         .map(|s| Qty::from_raw(s.center_of_mass.z.abs()));
     for item in items {
-        if item.mount == LAUNCH_VEHICLE_MOUNT {
+        if item.mount.is_none() {
             item.cg_height = launch_height;
         } else if by_part.contains(item.id.as_str())
             && let Some((point, _)) = mount_frame(ctx.resolved, &item.id)

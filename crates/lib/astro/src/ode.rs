@@ -63,7 +63,7 @@ pub fn rk4_step<S: OdeState>(f: impl Fn(f64, &S) -> S, t: f64, x: &S, dt: f64) -
 /// `rate(w, x)` は区間の中の位置 `w`（0 = 始め、1 = 終わり）での微分。
 /// **サンプルの間を線形補間して状態を積分する（電池・角運動量など）ときはこれを使う。**
 pub fn rk4_linear_step<S: OdeState>(rate: impl Fn(f64, &S) -> S, t0: f64, x: &S, dt: f64) -> S {
-    let w = |t: f64| if dt > 0.0 { (t - t0) / dt } else { 0.0 };
+    let w = |t: f64| if dt != 0.0 { (t - t0) / dt } else { 0.0 };
     rk4_step(|t, x: &S| rate(w(t), x), t0, x, dt)
 }
 
@@ -104,7 +104,7 @@ pub fn step_count(span: f64, dt: f64) -> usize {
     let n_full = (span / dt * (1.0 + 1e-12)).floor();
     let n = n_full as usize;
     let tail = span - (n_full * dt).min(span) > 1e-9 * dt;
-    n + 1 + usize::from(tail)
+    n.saturating_add(1 + usize::from(tail))
 }
 
 /// 固定刻みの格子の点（`0` からの経過。[`step_count`] と同じ規則）。刻みや期間が不正なら `[0]`。
@@ -160,6 +160,9 @@ impl Dop853 {
     /// `t0` から `t1` まで積分する。`event(t, x)` が 0 以下になった時刻があれば、そこで止めて返す
     /// （[`Segment::event`] が真。時刻は刻みの中の密出力に対する二分法で求めるので、刻みの端には量子化されない）。
     ///
+    /// `event` は受理した刻みの終わりの値でだけ判定する。1 刻みの中で成立してすぐ解消する短いイベントは見逃す
+    /// （そうしたイベントを拾いたいときは `max_step` で刻みを抑えるか、呼び出し側で区間を分ける）。
+    ///
     /// `t0` で `event` が 0 以下なら、進まずにイベントとして返す。`h_start` は初期刻みの目安（前の区間の
     /// [`Segment::h_next`]。`None` なら自動）。入力が途中で不連続になる区間は、呼び出し側が分けて呼ぶ。
     pub fn integrate_segment<S: OdeState>(
@@ -178,6 +181,13 @@ impl Dop853 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rk4_linear_step_with_negative_dt_uses_position_in_interval() {
+        // rate = w（区間内の位置）。x(t0 + dt) = dt/2。dt が負でも位置 w は 0 → 1 と進む。
+        let x = rk4_linear_step(|w, _x: &[f64; 1]| [w], 0.0, &[0.0], -1.0);
+        assert!((x[0] + 0.5).abs() < 1e-12, "{}", x[0]);
+    }
 
     #[test]
     fn rk4_exponential_decay() {

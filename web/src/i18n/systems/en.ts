@@ -5,6 +5,7 @@ export const systemsEn: typeof systemsJa = {
   systems: {
     power: {
       budgetSunlit: "Where sunlit power goes",
+      balanceChecks: "Power balance checks",
       budgetEclipse: "Eclipse power (from battery)",
       budgetSunlitCaption:
         "Where the sunlit-average generation goes: subsystems, battery charge and surplus. One scale for all modes; click a row to select that mode.",
@@ -33,6 +34,7 @@ export const systemsEn: typeof systemsJa = {
       count: (active: number, total: number) => `${active} / ${total} active`,
       chipCount: (active: number, total: number) => `${active}/${total}`,
       edit: "Edit",
+      overriddenBy: (p: string) => `Overridden by phase ${p} (edit it there)`,
       editLawOf: (mode: string) => `Edit the attitude law of ${mode}`,
       showDetails: "Details",
       hideDetails: "Hide details",
@@ -193,6 +195,7 @@ export const systemsEn: typeof systemsJa = {
     settingsCaption: (files: string) => `Settings in ${files}`,
     noSettings: "No settings for this subsystem yet (Project / Settings lists every setting)",
     inputOf: (title: string) => `Input passed to ${title}`,
+    cannotLoadAnalyses: (message: string) => `Could not load the analyses: ${message}`,
     noAnalyses: "No analyses are available for this system yet",
     noSeries: "No time-series results yet (graphs appear here once a time-series analysis runs)",
     seriesUnit: (u: string) => ` [${u}]`,

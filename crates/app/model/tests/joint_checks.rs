@@ -85,6 +85,20 @@ fn the_range_and_the_angle_are_checked() {
     let mut j = tracking();
     j.range = Some(degrees(20.0, -20.0));
     assert!(has(&found(j), "joint.range", Severity::Error));
+    // 4 周ちょうどは通り、それを超える幅（単位の取り違え）は誤り
+    let mut j = tracking();
+    j.range = Some(degrees(0.0, 1440.0));
+    assert!(only_scope(&found(j)));
+    let mut j = tracking();
+    j.range = Some(degrees(0.0, 1441.0));
+    assert!(has(&found(j), "joint.range", Severity::Error));
+    let mut j = tracking();
+    j.range = Some(RangeValue {
+        min: 0.0,
+        max: 1.0e8,
+        unit: "rad".into(),
+    });
+    assert!(has(&found(j), "joint.range", Severity::Error));
     let mut j = tracking();
     j.range = Some(RangeValue {
         min: -1.0,

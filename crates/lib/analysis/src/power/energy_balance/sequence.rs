@@ -3,14 +3,17 @@
 //!
 //! 時刻 `t` のモードは、並びの先頭からの経過を周期で割った余りが入る区間（`[始め, 終わり)`）のモード。
 //! 並びの先頭は解析の開始、または蝕の出入り + オフセット（`sequence_timing.anchor`。最初の出入りに合わせ、以後は周期で繰り返す）。
-//! 区間の境目はサンプルの刻みで丸める（刻みの間は線形補間）。
+//! 区間の境目はサンプルの刻みで丸める（刻みの間は線形補間）。刻みより短い区間には警告を出す。
 
 use super::case::{balance, duty_of, mode_loads};
 use super::context::mode_generation;
 use super::timing::sequence_origin;
 use super::{Context, EnergyBalanceCaseResult, EnergyBalanceEvaluation, EnergyBalanceInput};
 use crate::power::battery::BatteryTrace;
-use crate::spec::{AnalysisError, Check, Verdict, ensure_positive, masked_time_mean, segment_at};
+use crate::spec::{
+    AnalysisError, Channel, ChannelKind, Check, Verdict, ensure_positive, masked_time_mean,
+    quantity_text, segment_at,
+};
 use sat_units::typed::{Power, Qty, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -47,8 +50,12 @@ const SEQUENCE_LABEL: &str = "Mode sequence";
 /// 並びの判定の括弧書き。
 const SEQUENCE_BASIS: &str = "when run along the mode sequence";
 
-/// モードの (日照中, 日陰中) の負荷と、そのモードの姿勢則での発電の列。
-type ModeColumns = ((Qty<Power>, Qty<Power>), Vec<f64>);
+/// モードの (日照中, 日陰中) の負荷と、その姿勢則での発電の合計・内訳。
+struct ModeColumns {
+    loads: (Qty<Power>, Qty<Power>),
+    generation: Vec<f64>,
+    channels: Vec<Channel>,
+}
 
 /// 区間の長さを検査し、1 周期の長さを返す。
 pub(super) fn validate(input: &EnergyBalanceInput) -> Result<f64, AnalysisError> {
@@ -63,6 +70,7 @@ pub(super) fn validate(input: &EnergyBalanceInput) -> Result<f64, AnalysisError>
 /// 並びで回す（並びが空なら None）。電池の積分（`trace`）も返す（時系列の逆算が刻みごとの増分を使う）。
 pub(super) fn evaluate(
     ctx: &Context,
+    average: bool,
 ) -> Result<Option<(EnergyBalanceSequence, BatteryTrace)>, AnalysisError> {
     let input = ctx.input;
     if input.sequence.is_empty() {
@@ -83,19 +91,17 @@ pub(super) fn evaluate(
             note,
         ));
     }
-    let mut modes: BTreeMap<&str, ModeColumns> = BTreeMap::new();
-    for s in &input.sequence {
-        if !modes.contains_key(s.mode.as_str()) {
-            let loads = mode_loads(input, &s.mode, &mut checks)?;
-            modes.insert(&s.mode, (loads, mode_generation(ctx, &s.mode)?));
-        }
-    }
+    let modes = mode_columns(ctx, &mut checks)?;
     let columns: Vec<&ModeColumns> = input
         .sequence
         .iter()
-        .filter_map(|s| modes.get(s.mode.as_str()))
+        .map(|s| &modes[s.mode.as_str()])
         .collect();
-    let (load, generation) = along_sequence(ctx, &columns, (origin, cycle));
+    let (load, generation, channels) = if average {
+        averaged_samples(ctx, &columns, cycle)
+    } else {
+        sequence_samples(ctx, &columns, (origin, cycle), &mut checks)
+    };
     let means = (lit_mean(ctx, &load, true), lit_mean(ctx, &load, false));
     let mixed = ctx.with_generation(generation);
     let (mut result, trace) = balance(
@@ -104,7 +110,12 @@ pub(super) fn evaluate(
         means,
         load,
         checks,
-        SEQUENCE_BASIS,
+        if average {
+            "with firing and resting power averaged by duty"
+        } else {
+            SEQUENCE_BASIS
+        },
+        channels,
     );
     result.evaluation = EnergyBalanceEvaluation::Sequence;
     result.duty = duty_of(input, input.sequence.iter().map(|s| s.mode.as_str()));
@@ -118,12 +129,52 @@ pub(super) fn evaluate(
     Ok(Some((sequence, trace)))
 }
 
-/// サンプルごとの負荷と発電の列。`columns[i]` は並びの `i` 番目の区間のモードの値。
-fn along_sequence(
+/// 同じモードが複数の区間にあっても、負荷と発電の列は共有する。
+fn mode_columns<'a>(
+    ctx: &Context<'a>,
+    checks: &mut Vec<Check>,
+) -> Result<BTreeMap<&'a str, ModeColumns>, AnalysisError> {
+    let mut modes = BTreeMap::new();
+    for segment in &ctx.input.sequence {
+        let mode = segment.mode.as_str();
+        if let std::collections::btree_map::Entry::Vacant(entry) = modes.entry(mode) {
+            let profile = ctx.profiles.mode(mode)?;
+            entry.insert(ModeColumns {
+                loads: mode_loads(ctx.input, mode, checks)?,
+                generation: mode_generation(ctx, mode)?,
+                channels: ctx.generation_channels(profile.as_deref().unwrap_or(ctx.profile)),
+            });
+        }
+    }
+    Ok(modes)
+}
+
+/// サンプルごとに区間を選び、その区間の負荷・発電・関節角を使う。
+fn sequence_samples(
     ctx: &Context,
     columns: &[&ModeColumns],
     (origin, cycle): (f64, f64),
-) -> (Vec<f64>, Vec<f64>) {
+    checks: &mut Vec<Check>,
+) -> (Vec<f64>, Vec<f64>, Vec<Channel>) {
+    let step = ctx.input.timeline.sampling.step.value();
+    for s in ctx
+        .input
+        .sequence
+        .iter()
+        .filter(|s| s.duration.value() < step)
+    {
+        checks.push(Check::new(
+            "sequence_resolution",
+            "Mode sequence resolution",
+            Verdict::Warning,
+            format!(
+                "The {} interval ({}) is shorter than the analysis step ({}) and may be missed",
+                s.mode,
+                quantity_text::<Time>(s.duration.value()),
+                quantity_text::<Time>(step),
+            ),
+        ));
+    }
     let ends: Vec<f64> = ctx
         .input
         .sequence
@@ -134,21 +185,103 @@ fn along_sequence(
         })
         .collect();
     let t = &ctx.profile.t;
-    let (mut load, mut generation) = (Vec::with_capacity(t.len()), Vec::with_capacity(t.len()));
-    for (k, &tk) in t.iter().enumerate() {
-        let Some(((sun, ecl), g)) =
-            segment_at(ends.iter().copied(), cycle, tk - origin).and_then(|i| columns.get(i))
-        else {
-            continue;
-        };
-        load.push(if ctx.profile.lit[k] {
-            sun.value()
-        } else {
-            ecl.value()
-        });
-        generation.push(g[k]);
-    }
-    (load, generation)
+    let selected: Vec<_> = t
+        .iter()
+        .filter_map(|tk| {
+            segment_at(ends.iter().copied(), cycle, tk - origin).map(|index| columns[index])
+        })
+        .collect();
+    let load = selected
+        .iter()
+        .zip(&ctx.profile.lit)
+        .map(|(mode, &lit)| {
+            if lit {
+                mode.loads.0.value()
+            } else {
+                mode.loads.1.value()
+            }
+        })
+        .collect();
+    let generation = selected
+        .iter()
+        .enumerate()
+        .map(|(k, mode)| mode.generation[k])
+        .collect();
+    let channels = columns[0]
+        .channels
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(i, mut channel)| {
+            channel.values = selected
+                .iter()
+                .enumerate()
+                .map(|(k, mode)| mode.channels[i].values[k])
+                .collect();
+            channel
+        })
+        .collect();
+    (load, generation, channels)
+}
+
+/// 噴射のデューティを各サンプルにかける。平均の運用には一つの関節角を割り当てられない。
+fn averaged_samples(
+    ctx: &Context,
+    columns: &[&ModeColumns],
+    cycle: f64,
+) -> (Vec<f64>, Vec<f64>, Vec<Channel>) {
+    let weighted: Vec<_> = ctx
+        .input
+        .sequence
+        .iter()
+        .zip(columns)
+        .map(|(s, &mode)| (s.duration.value() / cycle, mode))
+        .collect();
+    let load = ctx
+        .profile
+        .lit
+        .iter()
+        .map(|&lit| {
+            weighted
+                .iter()
+                .map(|(weight, mode)| {
+                    weight
+                        * if lit {
+                            mode.loads.0.value()
+                        } else {
+                            mode.loads.1.value()
+                        }
+                })
+                .sum()
+        })
+        .collect();
+    let generation = (0..ctx.profile.t.len())
+        .map(|k| {
+            weighted
+                .iter()
+                .map(|(weight, mode)| weight * mode.generation[k])
+                .sum()
+        })
+        .collect();
+    let channels = columns[0]
+        .channels
+        .iter()
+        .cloned()
+        .enumerate()
+        .filter(|(_, c)| c.kind == ChannelKind::PanelGeneration)
+        .map(|(i, mut channel)| {
+            channel.values = (0..ctx.profile.t.len())
+                .map(|k| {
+                    weighted
+                        .iter()
+                        .map(|(weight, mode)| weight * mode.channels[i].values[k])
+                        .sum()
+                })
+                .collect();
+            channel
+        })
+        .collect();
+    (load, generation, channels)
 }
 
 /// 日照中（`lit`）か日陰中の負荷の時間平均（台形則、`crate::spec::masked_time_mean`。その時間が無ければ 0）。

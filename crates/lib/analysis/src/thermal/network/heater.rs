@@ -1,7 +1,8 @@
 //! サーモスタット制御のヒータ（入力の型・モードでの有効/無効・オンオフの法則）。**ヒータの制御則（いつオンにし、いつオフにするか）はここだけ。**
 //!
 //! ヒータは節点の温度を測り、`on_below` を下回ればオン、`off_above` を上回ればオフ、その間は直前の状態を保つ（ヒステリシス）。
-//! オンのときの発熱は `power × count`（消費電力はすべて熱になる）。サーモスタットのあるヒータは平均電力の発熱（`ThermalLoad`）に
+//! オンのときの発熱は `power × 通電している台数`（消費電力はすべて熱になる。通電台数は、モードのない・割り当てのないときは `count`、
+//! モードでは `active` と冗長の方式で決まり、cold の予備機は数えない）。サーモスタットのあるヒータは平均電力の発熱（`ThermalLoad`）に
 //! 数えない（二重に数えない）。サーモスタットのないヒータは、これまでどおり部品として発熱に入る。
 //!
 //! モードとの関係: モードでのヒータの状態が停止状態（`off`）だけならサーモスタットを切っている（発熱 0）。
@@ -10,7 +11,7 @@
 //! ケースにモードが無い・モードにヒータの割り当てが無いときは働く。
 
 use super::Compiled;
-use crate::modes::{ModeDef, Population, Redundancy, power_states};
+use crate::modes::{ModeDef, Population, Redundancy, powered_units};
 use crate::spec::AnalysisError;
 use sat_units::typed::{Power, Qty, Temperature};
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,7 @@ pub struct ThermalHeater {
     pub off_above: Qty<Temperature>,
     /// 1 台がオンのときの消費電力（すべて熱になる）
     pub power: Qty<Power>,
-    /// 員数（省略で 1）。オンのときの発熱は `power × count`
+    /// 員数（省略で 1）。オンのときの発熱は `power × 通電している台数`（モードで `active` を決めなければ全台）
     #[serde(default = "crate::spec::default_count")]
     pub count: u32,
     /// 冗長の方式（モードでの電源の状態を数える）
@@ -41,20 +42,20 @@ pub struct ThermalHeater {
 }
 
 impl ThermalHeater {
-    /// モード `mode` でサーモスタットが働くか（モードの説明を参照。`None` はモードの無いケース）。
-    pub fn enabled_in(&self, mode: Option<&ModeDef>) -> Result<bool, AnalysisError> {
+    /// モード `mode` で通電している台数（モードの説明を参照。0 ならサーモスタットを切っている。
+    /// `None` はモードの無いケース、割り当てが無いときも全台）。cold の予備機は数えない。
+    pub fn powered_units_in(&self, mode: Option<&ModeDef>) -> Result<u32, AnalysisError> {
         let Some(a) = mode.and_then(|m| m.assignment(&self.id)) else {
-            return Ok(true);
+            return Ok(self.count);
         };
-        let s = power_states(
+        powered_units(
             a,
             Population {
                 count: self.count,
                 redundancy: self.redundancy,
                 states: &self.states,
             },
-        )?;
-        Ok(s.on)
+        )
     }
 }
 
@@ -86,11 +87,18 @@ pub(crate) struct HeaterSpec {
     pub on_below: f64,
     /// オフにする温度 [K]
     pub off_above: f64,
-    /// オンのときの発熱 [W]（員数を掛けたもの）
-    pub max_w: f64,
+    /// 1 台がオンのときの発熱 [W]
+    pub unit_w: f64,
+    /// 員数
+    pub count: u32,
 }
 
 impl HeaterSpec {
+    /// 通電台数 `units` のときのオンの発熱 [W]。`units = 0`（サーモスタットを切っている）は、参考として全台の値。
+    pub fn capacity_w(&self, units: u32) -> f64 {
+        self.unit_w * f64::from(if units == 0 { self.count } else { units })
+    }
+
     /// 温度 `t` [K] を測って次の状態を決める（`on` は直前の状態）。法則はモジュールの説明。
     /// 次の切り替えの温度から `tol` [K] 以内（越えた場合を含む）なら、切り替えに届いたとして状態を反転する
     /// （`tol = 0` なら、ちょうど設定温度にあるとき切り替える）。時間積分は切り替えの時刻を温度の許容 `tol` で求める。
@@ -149,19 +157,20 @@ impl Compiled {
                 node,
                 on_below: lo,
                 off_above: hi,
-                max_w: p * f64::from(h.count),
+                unit_w: p,
+                count: h.count,
             });
         }
         Ok(out)
     }
 }
 
-/// モード `mode` でサーモスタットが働くかをヒータごとに求める（入力の順）。
-pub(crate) fn enabled_flags(
+/// モード `mode` でのヒータごとの通電台数（入力の順。0 はサーモスタットを切っている）。
+pub(crate) fn unit_counts(
     heaters: &[ThermalHeater],
     mode: Option<&ModeDef>,
-) -> Result<Vec<bool>, AnalysisError> {
-    heaters.iter().map(|h| h.enabled_in(mode)).collect()
+) -> Result<Vec<u32>, AnalysisError> {
+    heaters.iter().map(|h| h.powered_units_in(mode)).collect()
 }
 
 #[cfg(test)]

@@ -20,6 +20,24 @@ export const DETAIL_WIDTH: PaneWidth = {
   max: 760,
   initial: 560,
 };
+/**
+ * 欄ごとの、残りの幅を使うときの最小の幅 [px]。キーは**その欄**（`list` は一覧、`detail` は詳細）。幅を決める欄の隣は
+ * 残りの幅を使うので、幅を決める欄が一覧なら `detail` の値を詳細に、詳細なら `list` の値を一覧に使う。
+ * コンテンツ幅が足りないときは、潰さずに欄の列を横にスクロールさせる
+ */
+export const REST_MIN = { list: 280, detail: 320 } as const;
+
+/**
+ * 一覧と詳細の 3 列（欄・つまみ 6px・欄）の `grid-template-columns`。`fixed` は幅を決める欄。
+ * `alone` は一覧だけを全幅に出す（詳細が無いとき）。`TreePane` と読み込み中の骨組みが同じ列にそろえる。
+ */
+export function paneColumns(fixed: "list" | "detail", width: number, alone = false): string {
+  if (alone) return "minmax(0, 1fr)";
+  return fixed === "list"
+    ? `${width}px 6px minmax(${REST_MIN.detail}px, 1fr)`
+    : `minmax(${REST_MIN.list}px, 1fr) 6px ${width}px`;
+}
+
 type WidthStorage = Pick<Storage, "getItem" | "setItem">;
 type GetStorage = () => WidthStorage;
 const browserStorage: GetStorage = () => window.localStorage;

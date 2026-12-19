@@ -19,8 +19,8 @@ expression: "stdout(&[\"-C\", root.to_str().unwrap(), \"mode\", \"table\"])"
  RW_Z      on                on (peak 10.0 %)      on                off             
  SS_MX     on                on                    on                on              
  SS_MY     on                on                    on                on              
+ SS_MZ     on                on                    on                on              
  SS_PX     on                on                    on                on              
- SS_PY     on                on                    on                on              
  STT       on                on                    on                off             
  STX       off               off                   tx                off             
  UHF_TRX   rx (tx 2.00 %)    rx                    rx (tx 10.0 %)    rx (tx 2.00 %)

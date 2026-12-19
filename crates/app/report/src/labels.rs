@@ -81,6 +81,7 @@ pub enum Text {
     Pfd,
     PfdLimit,
     PfdMargin,
+    PfdUnit,
     RequiredMargin,
     LinkNote,
     // 温度
@@ -89,6 +90,7 @@ pub enum Text {
     ThermalNote,
     ThermalHistoryCaption,
     PowerHistoryCaption,
+    PowerHistoryFirstMode,
     Time,
     Temperature,
     Power,
@@ -105,6 +107,33 @@ pub enum Text {
     ValueMassTotal,
     ValueMassLimit,
     ValueMassMargin,
+    // 関節
+    JointsCaption,
+    JointMassCaption,
+    JointPart,
+    JointAxis,
+    JointLaw,
+    JointTarget,
+    JointRange,
+    JointUsed,
+    JointLawSunTracking,
+    JointLawFixed,
+    JointFree,
+    JointSmallest,
+    JointLargest,
+    JointSwept,
+    JointCentreOfMass,
+    JointPrincipalMoment,
+    JointPrincipalChange,
+    JointsNote,
+    JointMassNote,
+    ExampleMass,
+    ExampleModePower,
+    ExampleLinkBudget,
+    ExampleThermalResult,
+    ExampleThermalHistory,
+    ExamplePowerHistory,
+    ExampleJoints,
 }
 
 /// （日本語, 英語）。
@@ -208,6 +237,10 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         ),
         PfdLimit => ("PFD の限度", "PFD limit"),
         PfdMargin => ("PFD の余裕", "PFD margin"),
+        PfdUnit => (
+            "dBW/m²（基準帯域あたり）",
+            "dBW/m² (per reference bandwidth)",
+        ),
         RequiredMargin => ("要求余裕", "Required margin"),
         LinkNote => (
             "回線余裕 = Eb/N0 − 所要 Eb/N0。判定は要求余裕に対して行う。",
@@ -226,6 +259,10 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         PowerHistoryCaption => (
             "発電・消費電力と電池の充電状態の時間変化（{}）",
             "Generation, load and battery state of charge over time ({})",
+        ),
+        PowerHistoryFirstMode => (
+            "{}。モードが複数あるため、先頭のモード（{}）だけを描いています",
+            "{}. The case has several modes; only the first mode ({}) is drawn",
         ),
         Time => ("経過時間", "Elapsed time"),
         Temperature => ("温度", "Temperature"),
@@ -246,6 +283,50 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         ),
         ValueMassLimit => ("質量の上限", "Mass limit"),
         ValueMassMargin => ("質量の余裕", "Mass margin"),
+        JointsCaption => ("関節（{}）", "Joints ({})"),
+        JointMassCaption => (
+            "関節の可動範囲での重心と主慣性モーメントの範囲",
+            "Centre of mass and principal moments over the joint range",
+        ),
+        ExampleMass => ("質量", "Mass"),
+        ExampleModePower => ("モード別の電力", "Power by mode"),
+        ExampleLinkBudget => ("リンクバジェット", "Link budget"),
+        ExampleThermalResult => ("熱解析の結果", "Thermal results"),
+        ExampleThermalHistory => ("温度履歴", "Temperature history"),
+        ExamplePowerHistory => ("電力とバッテリーの履歴", "Power and battery history"),
+        ExampleJoints => ("関節", "Joints"),
+        JointPart => ("部品", "Part"),
+        JointAxis => ("軸（部品の座標系）", "Axis (part frame)"),
+        JointLaw => ("則", "Law"),
+        JointTarget => ("向ける方向 / 固定角", "Tracked direction / fixed angle"),
+        JointRange => ("可動範囲", "Range"),
+        JointUsed => ("この軌道で使う角度", "Angle used over the orbit"),
+        JointLawSunTracking => ("太陽追尾", "Sun tracking"),
+        JointLawFixed => ("固定", "Fixed"),
+        JointFree => ("制限なし（全周）", "free (full turn)"),
+        JointSmallest => ("最小", "Min"),
+        JointLargest => ("最大", "Max"),
+        JointSwept => (
+            "{} を {} 点で走査（刻み {}）",
+            "{} swept over {} samples (step {})",
+        ),
+        JointCentreOfMass => ("重心 {}（機体座標系）", "Centre of mass {} (body frame)"),
+        JointPrincipalMoment => (
+            "主慣性モーメント（昇順の {} 番目）",
+            "Principal moment {} (ascending order)",
+        ),
+        JointPrincipalChange => (
+            "主慣性モーメントの変化（書かれた姿勢に対する最大の比）",
+            "Principal moment change (largest, relative to the written pose)",
+        ),
+        JointsNote => (
+            "角度は右手系の回転で、0 が書かれた姿勢。太陽追尾の角度は軌道の各サンプルで太陽に向く角度で、範囲があればその中に収める。使う角度は解析のケースのモード（姿勢則）による。",
+            "Angles are right-handed rotations; 0 is the written pose. A sun-tracking angle is the one that turns the tracked direction toward the Sun at each orbit sample, kept inside the range if there is one. The angle used depends on the mode (attitude law) of the analysis case.",
+        ),
+        JointMassNote => (
+            "見出しの質量特性は書かれた姿勢の値。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",
+            "The headline mass properties are for the written pose. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
+        ),
     }
 }
 
@@ -283,5 +364,18 @@ mod tests {
             "Allowable range (operating): BAT"
         );
         assert_eq!(t(Lang::Ja, Text::Item), "項目");
+    }
+}
+
+#[cfg(test)]
+mod regressions {
+    use super::*;
+
+    #[test]
+    fn japanese_principal_moment_uses_one_argument() {
+        assert_eq!(
+            tr(Lang::Ja, Text::JointPrincipalMoment, &["2"]),
+            "主慣性モーメント（昇順の 2 番目）"
+        );
     }
 }

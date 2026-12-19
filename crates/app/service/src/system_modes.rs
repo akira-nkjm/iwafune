@@ -21,9 +21,15 @@ pub fn system_modes(
     req: &SystemModesRequest,
 ) -> Result<crate::dto::SystemModesView> {
     let session = Session::open(ws, &req.ops)?;
-    let mut view = system_modes_of(session.snapshot(), system)?;
-    if req.analyzed && system == sat_analysis::spec::System::Power {
-        power::attach(&session, req.case.as_deref(), &mut view.modes)?;
+    let snapshot = session.snapshot();
+    let analyzed_power = req.analyzed && system == sat_analysis::spec::System::Power;
+    let case = req.case.as_deref();
+    if analyzed_power && let Some(id) = case {
+        snapshot.require_case(id)?;
+    }
+    let mut view = system_modes_of(snapshot, system)?;
+    if analyzed_power {
+        view.checks = power::attach(&session, case, &mut view.modes)?;
     }
     view.summary = summary_rows(system, req.summary);
     Ok(view)
@@ -72,6 +78,7 @@ fn system_modes_of(
             system,
             modes: aocs::views(s)?,
             missing: Vec::new(),
+            checks: Vec::new(),
             summary: summary_rows(system, ModeSummaryScope::All),
         });
     }
@@ -104,6 +111,7 @@ fn system_modes_of(
         system,
         modes,
         missing: crate::fixes::complete(s, missing.into_vec()),
+        checks: Vec::new(),
         summary: summary_rows(system, ModeSummaryScope::All),
     })
 }
@@ -200,7 +208,8 @@ fn data_mode_values(
     mode: &sat_analysis::modes::ModeDef,
 ) -> Result<crate::dto::ModeValuesView> {
     use sat_units::typed::{DataRate, NamedKind};
-    let parts = fune_projection::cdh::data_parts(ctx);
+    // 表示用（不足入力は解析 `cdh.data_budget` が報告する）
+    let parts = fune_projection::cdh::data_parts(ctx, &mut fune_projection::MissingInputs::new());
     let (rates, checks) = sat_analysis::cdh::data_budget::mode_part_rates(mode, &parts)
         .map_err(mode_analysis_error)?;
     let values = parts.iter().zip(rates).map(|(p, rates)| {

@@ -4,12 +4,10 @@
 //! - 取付は木（部品 → `mount` の部品）。取付部 M が受ける荷重は、M に付く部品とその先に付く部品すべての質量による。
 //! - 横荷重による取付部のモーメントは、M に直接付く部品ごとに「その部品より先の質量 × 横加速度 × `cg_height`」の和
 //!   （先に付く部品の重心も `cg_height` にあるとみなす）。
+//!   モーメント許容値がある接点では、横荷重に寄与する部品ごとに `cg_height` が必要。
 //! - 安全余裕 MS = 許容荷重 / (安全率 × 荷重) − 1。0 以上なら可。
 
-use crate::spec::{
-    Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict,
-    ensure_non_negative, ensure_positive,
-};
+use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use sat_astro::constants::G0;
 use sat_units::typed::{Force, Fraction, Length, Mass, Qty, Torque};
 use serde::{Deserialize, Serialize};
@@ -25,8 +23,9 @@ pub struct StaticLoadItem {
     /// 員数（省略で 1、0 なら数えない）
     #[serde(default = "crate::spec::default_count")]
     pub count: u32,
-    /// 取付先の部品の ID（ロケットへの取付は `"LV"` など、部品でない ID でよい）
-    pub mount: String,
+    /// 取付先の部品の ID。`None` は打ち上げ機（ロケット）への取付で、部品の ID とは別の扱い（`"LV"` という ID の部品と取り違えない）
+    #[serde(default)]
+    pub mount: Option<String>,
     /// 取付面から部品の重心までの高さ（与えると取付部のモーメントを求める）
     #[serde(default)]
     pub cg_height: Option<Qty<Length>>,
@@ -60,8 +59,9 @@ impl StaticLoadCase {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StaticLoadInterface {
-    /// 取付先の ID（[`StaticLoadItem::mount`] と同じ）
-    pub mount: String,
+    /// 取付先の ID（[`StaticLoadItem::mount`] と同じ。`None` は打ち上げ機）
+    #[serde(default)]
+    pub mount: Option<String>,
     #[serde(default)]
     pub allowable_axial: Option<Qty<Force>>,
     #[serde(default)]
@@ -109,7 +109,7 @@ const SINGLE_FASTENER_MASS_SHARE: f64 = 0.25;
 /// 安全余裕 MS の警告の幅。0 なので、MS ≥ 0 なら ok、負なら違反の二段階（[`crate::spec::ratio_margin_verdict`]）。
 pub const MS_WARNING_BAND: Fraction = Fraction::new(0.0);
 
-/// 取付先が書かれていない部品の取付先（ロケット）。部品でない ID でよい。
+/// 打ち上げ機（ロケット）への取付を結果に出すときの表示名。入力では取付先 `None` が打ち上げ機で、この文字列は部品の ID と区別して扱う。
 pub const LAUNCH_VEHICLE_MOUNT: &str = "LV";
 
 /// 打ち上げの荷重のケースの ID と、ラベルが書かれていないときのラベル。
@@ -117,7 +117,7 @@ pub const LAUNCH_CASE_ID: &str = "launch";
 const LAUNCH_CASE_LABEL: &str = "Launch";
 
 impl StaticLoadItem {
-    /// 部品の荷重の入力。`mount` が書かれていなければロケット（[`LAUNCH_VEHICLE_MOUNT`]）に取り付くとみなす。
+    /// 部品の荷重の入力。`mount` が書かれていなければ打ち上げ機（`None`）に取り付くとみなす。
     pub fn new(
         id: String,
         mass: Qty<Mass>,
@@ -129,7 +129,7 @@ impl StaticLoadItem {
             id,
             mass,
             count,
-            mount: mount.unwrap_or_else(|| LAUNCH_VEHICLE_MOUNT.to_owned()),
+            mount,
             cg_height,
         }
     }
@@ -231,19 +231,20 @@ impl Analysis for StaticLoad {
                 let w = it.total_mass() * G0;
                 StaticLoadItemResult {
                     id: it.id.clone(),
-                    mount: it.mount.clone(),
+                    mount: mount_label(it.mount.as_deref()),
                     axial: Qty::from_raw(w * n_ax),
                     lateral: Qty::from_raw(w * n_lat),
                     resultant: Qty::from_raw(w * n_res),
                 }
             })
             .collect();
-        let mounts = mount_results(input, &carried, n_ax, n_lat);
+        let rows = mount_results(input, &carried, n_ax, n_lat)?;
         let total_mass = input.items.iter().map(StaticLoadItem::total_mass).sum();
-        let checks = mounts
+        let checks = rows
             .iter()
-            .filter_map(|m| interface_check(input, m, total_mass))
+            .filter_map(|(mount, row)| interface_check(input, mount.as_deref(), row, total_mass))
             .collect();
+        let mounts = rows.into_iter().map(|(_, row)| row).collect();
         Ok(StaticLoadOutput {
             items,
             mounts,
@@ -269,10 +270,10 @@ impl StaticLoadInput {
             .unwrap_or(DEFAULT_ULTIMATE_SAFETY_FACTOR)
     }
 
-    fn interface(&self, mount: &str, part: Option<&str>) -> Option<&StaticLoadInterface> {
+    fn interface(&self, mount: Option<&str>, part: Option<&str>) -> Option<&StaticLoadInterface> {
         self.interfaces
             .iter()
-            .find(|i| i.mount == mount && i.part.as_deref() == part)
+            .find(|i| i.mount.as_deref() == mount && i.part.as_deref() == part)
     }
 }
 
@@ -302,37 +303,6 @@ impl StaticLoadInterface {
     }
 }
 
-fn validate(input: &StaticLoadInput) -> Result<(), AnalysisError> {
-    if input.cases.is_empty() {
-        return Err(AnalysisError::InvalidInput("No load cases".to_owned()));
-    }
-    ensure_positive("Safety factor", input.safety_factor())?;
-    if input
-        .interfaces
-        .iter()
-        .any(StaticLoadInterface::has_ultimate)
-    {
-        ensure_positive("Ultimate safety factor", input.ultimate_factor())?;
-    }
-    for i in &input.interfaces {
-        if let Some(count) = i.fastener_count {
-            ensure_positive("Fastener count", f64::from(count))?;
-        }
-        for allow in i
-            .yield_limits()
-            .into_iter()
-            .chain(i.ultimate_limits())
-            .flatten()
-        {
-            ensure_positive("Interface allowable", allow)?;
-        }
-    }
-    for it in &input.items {
-        ensure_non_negative(&format!("Mass of part {}", it.id), it.mass.value())?;
-    }
-    Ok(())
-}
-
 /// 部品ごとの「自分とその先に付くすべての部品」の質量 [kg]。取付が輪になっていたらエラー。
 fn carried_masses(items: &[StaticLoadItem]) -> Result<BTreeMap<&str, f64>, AnalysisError> {
     let mut carried: BTreeMap<&str, f64> = BTreeMap::new();
@@ -345,7 +315,7 @@ fn carried_masses(items: &[StaticLoadItem]) -> Result<BTreeMap<&str, f64>, Analy
             let Some(parent) = items
                 .iter()
                 .find(|p| p.id == node)
-                .map(|p| p.mount.as_str())
+                .and_then(|p| p.mount.as_deref())
             else {
                 break;
             };
@@ -366,7 +336,14 @@ fn carried_masses(items: &[StaticLoadItem]) -> Result<BTreeMap<&str, f64>, Analy
 }
 
 mod results;
+
+/// 取付先の表示名（打ち上げ機は [`LAUNCH_VEHICLE_MOUNT`]）。
+fn mount_label(mount: Option<&str>) -> String {
+    mount.unwrap_or(LAUNCH_VEHICLE_MOUNT).to_owned()
+}
+mod validate;
 use results::{interface_check, mount_results};
+use validate::validate;
 
 #[cfg(test)]
 mod tests;

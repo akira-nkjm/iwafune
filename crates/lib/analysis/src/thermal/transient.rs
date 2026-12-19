@@ -197,8 +197,7 @@ impl Analysis for ThermalTransient {
         let t0 = t.first().copied().unwrap_or(0.0);
         let t_end = t.last().copied().unwrap_or(0.0);
         let window_start = t0.max(t_end - timeline.orbit().cycle().length_s());
-        let mut control =
-            HeaterControl::new(&specs, &temps, phases.enabled_at(t0), t0, window_start);
+        let mut control = HeaterControl::new(&specs, &temps, phases.units_at(t0), t0, window_start);
         let sim = Simulation {
             net: &net,
             env: &env,

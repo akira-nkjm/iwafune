@@ -78,7 +78,7 @@ fn default_projection_is_identical_to_explicit_default_mode() {
 }
 
 #[test]
-fn cards_handle_missing_law_and_failed_analysis_independently() {
+fn cards_keep_missing_law_details() {
     let mut s = demo().snapshot().unwrap();
     s.design.analysis.aocs.as_mut().unwrap().law.remove("SAFE");
     let view = aocs::mode_view(&s, "SAFE").unwrap();
@@ -94,17 +94,32 @@ fn cards_handle_missing_law_and_failed_analysis_independently() {
             .iter()
             .any(|m| m.path == "analysis.aocs.law.SAFE")
     );
+}
+
+#[test]
+fn a_failed_analysis_fails_the_view_and_keeps_its_error() {
+    let mut s = demo().snapshot().unwrap();
     s.design
         .analysis
         .aocs
         .as_mut()
         .unwrap()
         .usable_momentum_fraction = Some(2.0);
-    let view = aocs::mode_view(&s, "NOMINAL").unwrap();
+    let cards = system_modes_of(&s, sat_analysis::spec::System::Aocs).unwrap();
+    let view = cards
+        .modes
+        .iter()
+        .find(|m| m.id == "NOMINAL")
+        .unwrap()
+        .aocs
+        .as_ref()
+        .unwrap();
     assert_eq!(view.rw.status, AnalysisRunStatus::Failed);
     assert!(view.rw.error.is_some());
     assert!(view.momentum_per_orbit.is_none());
     assert_eq!(view.sensor_fov.status, AnalysisRunStatus::Ok);
+    assert!(view.rw.verdict.is_none());
+    assert!(fails(&cards));
 }
 
 #[test]

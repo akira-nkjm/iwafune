@@ -2,6 +2,7 @@ import { Pause, Play } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type {
   DesignView,
+  NodeSeries,
   PartHeat,
   ThermalSteadyOutput,
   ThermalTransientOutput,
@@ -72,16 +73,22 @@ export function ThermalImage({
   steady,
   transient,
   heat,
+  nodeSeries,
 }: {
   design: DesignView;
   steady: ThermalSteadyOutput | null;
   transient: ThermalTransientOutput | null;
   heat: readonly PartHeat[] | undefined;
+  /** 非定常の節点ごとの温度の系列（API の `node_series`） */
+  nodeSeries?: readonly NodeSeries[];
 }) {
   const t = useT();
   const I = t.systems.thermalImage;
   const scheme = useScheme();
-  const series = useMemo(() => transientTemperatures(transient), [transient]);
+  const series = useMemo(
+    () => transientTemperatures(transient, nodeSeries),
+    [transient, nodeSeries],
+  );
   const scale = useMemo(() => heatScaleOf(steady, series), [steady, series]);
   const options = useMemo(
     () =>

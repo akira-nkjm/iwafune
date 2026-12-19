@@ -17,7 +17,7 @@
 //!   面の光学特性は、その部品を含めた表面を表す慣例なので、部品の真下（面への正射影）は日照のまま数え、その外へ伸びる影だけを引く）。
 //!   取り付けられた部品が自分の熱の外面を持つなら（パネルの上のセル）接地面の特別扱いはなく、覆い・向き合い・影の通常の規則で持ち主の面を暗くする（#472。同じ面積を二度数えない）。
 //!
-//! - **接地面の意味**（`Credited`）: 載る部品が持ち主を遮らないことだけ。第三の部品の影は接地面の下にも落ちる（暗い範囲は、載る部品の影から接地面を除いたものと、そのほかの影・覆いの和集合）。
+//! - **接地面の意味**（`Credited`）: 載る部品が持ち主を遮らないことだけ。ほかの部品の影は接地面の下にも落ちる。暗い範囲は、部品ごとにその部品自身の影から接地面を除いたものと、覆いの和集合。
 //!
 //! 面が箱の面のどれにも合わない（部品の書かれた法線が箱の軸から外れる、部品に箱が無い）ときは、影を数えない（日照割合 1）。
 //! 一覧は [`LitSurfaces::summary`] が `unshadowed` に残す。
@@ -33,7 +33,7 @@ use super::super::interference::InterferenceBox;
 use super::super::interference::obb::{BoxFace, OrientedBox};
 use super::geometry::{ExternalGeometry, SURFACE_TOLERANCE};
 use sat_astro::math::Vec3;
-use sat_astro::math::planar::{ConvexPolygon, union_measure};
+use sat_astro::math::planar::ConvexPolygon;
 use serde::{Deserialize, Serialize};
 use std::cell::OnceCell;
 
@@ -44,7 +44,7 @@ mod shadows;
 mod surfaces;
 use super::cells::FaceCell;
 use covers::{Cover, Facing, covers_of, facing_of};
-use dark::{DarkShapes, FixedDark};
+use dark::FixedDark;
 pub use surfaces::{LitSurfaces, PartLit, ShadowLoss, ShadowingReport};
 
 /// 面に載る部品（面の平面に接する・横切る箱と、面の部品に取り付けられた部品）の接地面を、面の日照にどう数えるか。
@@ -121,7 +121,7 @@ pub struct FaceOccluders {
     covers: Vec<Cover>,
     /// 面の前に平行に向き合う、接していない箱（`with_covers` が調べる）
     facing: Vec<Facing>,
-    /// 接地面と覆い（向きによらない）の前処理。`lit_fraction` が最初に要るときに作る
+    /// 覆い（向きによらない）の和集合の前処理。`lit_fraction` が最初に要るときに作る
     fixed_dark: OnceCell<FixedDark>,
 }
 
@@ -265,25 +265,13 @@ impl FaceOccluders {
 
     /// 光源の向き `direction` で面に影を落としている箱の番号（影が接地面の外に面積を持つもの）。面が光を受けなければ空。
     pub fn casters(&self, direction: Vec3) -> Vec<usize> {
-        let Some(d) = direction.normalized().filter(|d| d.x.is_finite()) else {
+        let Some(shift) = self.light_shift(direction) else {
             return Vec::new();
         };
-        let cos = self.normal.dot(d);
-        if cos <= GRAZING_COS {
-            return Vec::new();
-        }
-        let shift = (d.dot(self.u) / cos, d.dot(self.v) / cos);
         self.occluders
             .iter()
             .filter(|o| {
-                let shadow = self.shadow(o, shift);
-                let outside = match &o.footprint {
-                    Some(f) => {
-                        union_measure(&[shadow, f.clone()]).area
-                            - union_measure(std::slice::from_ref(f)).area
-                    }
-                    None => union_measure(&[shadow]).area,
-                };
+                let outside: f64 = self.shadow_regions(o, shift).map(|p| p.area()).sum();
                 outside > LIT_SNAP * self.area
             })
             .map(|o| o.part)
@@ -307,12 +295,6 @@ impl FaceOccluders {
     pub fn lit_fraction_among(&self, direction: Vec3, keep: &dyn Fn(usize) -> bool) -> f64 {
         self.dark_shapes(direction, keep)
             .map_or(0.0, |shapes| shapes.lit(None, self.area))
-    }
-
-    /// 暗い範囲の多角形（面の長方形で切ったもの）。面が光を受けなければ `None`（日照割合 0）。
-    fn dark_shapes(&self, direction: Vec3, keep: &dyn Fn(usize) -> bool) -> Option<DarkShapes> {
-        let shift = self.light_shift(direction)?;
-        Some(self.dark_from(self.shadows(shift, keep), keep))
     }
 }
 

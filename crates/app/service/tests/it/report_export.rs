@@ -1,10 +1,10 @@
-//! 設計書の表と図の書き出し（`report::export`）。デモの設計から、6 項目が解析・バジェットの結果と一致して出ること、
+//! 設計書の表と図の書き出し（`report::export`）。デモの設計から、各項目が解析・バジェットの結果と一致して出ること、
 //! 同じ入力なら同じバイト列になること、入力が足りない項目は注記つきで出て全体は失敗しないことを確かめる。
 //! 設計データには書き込まない。
 
 use crate::common_report;
 
-use common_report::{data, demo, demo_copy, export, file};
+use common_report::{data, demo, demo_copy, demo_copy_without_joint, export, file};
 use fune_service::dto::{
     BudgetKind, BudgetRequest, ReportItem, ReportLang, ReportRequest, RunAnalysisRequest,
 };
@@ -109,6 +109,97 @@ fn default_export_outline_on_the_demo() {
     let r = export(&demo(), &ReportRequest::default());
     assert!(r.unavailable.is_empty(), "{:?}", r.unavailable);
     insta::assert_snapshot!(outline(&data(&r)));
+}
+
+/// 関節の無い設計の書き出しは、関節の項目を足す前と同じ（`data.json`・モジュール・例・図がバイト単位で同じ）。
+/// 概要は、関節の項目を足す前のスナップショットをそのまま使う。項目を明示してもしなくても同じで、関節の表は出ない。
+#[test]
+fn a_design_without_joints_exports_as_before() {
+    let (_tmp, ws) = demo_copy_without_joint();
+    let r = export(&ws, &ReportRequest::default());
+    assert!(r.unavailable.is_empty(), "{:?}", r.unavailable);
+    let d = data(&r);
+    assert!(!d["items"].as_array().unwrap().iter().any(|i| i == "joints"));
+    assert!(tables(&d, "joints").is_empty());
+    assert!(!file(&r, "iwafune.typ").contains("joint-table"));
+    assert!(!file(&r, "example.typ").contains("joint"));
+    insta::assert_snapshot!(outline(&d));
+    let six: Vec<ReportItem> = ReportItem::ALL
+        .into_iter()
+        .filter(|i| *i != ReportItem::Joints)
+        .collect();
+    let explicit = export(&ws, &req(&six, &[]));
+    assert_eq!(r.files, explicit.files);
+}
+
+/// 関節のあるデモ（既定）は関節の項目を出す。定義の表はケースごと、重心と主慣性モーメントの範囲の表は 1 つ。
+/// 値は解析の型付きの出力と一致する（使う角度は `power.orbit_generation`、範囲は `structure.mass_properties`）。
+#[test]
+fn the_demo_joint_is_exported_with_the_angle_used_and_the_mass_envelope() {
+    let ws = demo();
+    let r = export(&ws, &ReportRequest::default());
+    assert!(r.unavailable.is_empty(), "{:?}", r.unavailable);
+    let d = data(&r);
+    assert_eq!(d["items"].as_array().unwrap().last().unwrap(), "joints");
+    let joints = tables(&d, "joints");
+    assert_eq!(joints.len(), 2);
+    let def = joints.iter().find(|t| t["variant"] == "joints").unwrap();
+    assert_eq!(def["case"], "hot_imaging");
+    let row: Vec<&str> = def["rows"][0]["cells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        &row[1..5],
+        ["0 1 0", "Sun tracking", "1 0 0", "-90 .. 90 deg"]
+    );
+    // 使う角度: 電源の解析の `joint_angles`（最小・最大。ケースは同じ既定のケース）
+    let run = analysis::run_analysis(
+        &ws,
+        "power.orbit_generation",
+        &RunAnalysisRequest {
+            case: Some("hot_imaging".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let output = run.output.unwrap();
+    let angle = &output["joint_angles"][0];
+    let (min, max) = (
+        angle["min"].as_f64().unwrap(),
+        angle["max"].as_f64().unwrap(),
+    );
+    let used = row[5];
+    assert!(
+        used.starts_with(&format!("{:.1}°", min.to_degrees()))
+            && used.ends_with(&format!("{:.1}°", max.to_degrees())),
+        "{used} vs {min} .. {max}"
+    );
+    // 質量特性の範囲: 重心 3 成分・主慣性モーメント 3 つ・変化の比
+    let mass = joints.iter().find(|t| t["variant"] == "mass").unwrap();
+    assert!(mass["case"].is_null());
+    assert_eq!(mass["rows"].as_array().unwrap().len(), 1 + 3 + 3 + 1);
+    assert!(file(&r, "iwafune.typ").contains("#let joint-mass-table()"));
+    assert!(file(&r, "example.typ").contains("#joint-table()"));
+    // 同じ入力なら同じバイト列
+    assert_eq!(r.files, export(&ws, &ReportRequest::default()).files);
+}
+
+/// 関節の無い設計に関節の項目を明示して頼むと、「算出できません」の注記つきで出る（全体は失敗しない）。
+#[test]
+fn the_joints_item_without_a_joint_is_noted_not_failed() {
+    let (_tmp, ws) = demo_copy_without_joint();
+    let r = export(&ws, &req(&[ReportItem::Joints], &[]));
+    assert!(r.unavailable.iter().all(|u| u.item == ReportItem::Joints));
+    assert_eq!(r.unavailable.len(), 2);
+    let d = data(&r);
+    assert!(
+        tables(&d, "joints")
+            .iter()
+            .all(|t| t["unavailable"].is_string())
+    );
 }
 
 #[test]
@@ -492,4 +583,54 @@ fn empty_display_names_give_the_id_alone_in_headings() {
     }
     let thermal = tables(&d, "thermal-result")[0];
     assert_eq!(thermal["caption"], "Thermal analysis results (hot_imaging)");
+}
+
+/// 回線の結果の表で、PFD の値と限度の単位は dBW/m²（基準帯域あたり）、余裕は dB。
+#[test]
+fn link_result_gives_the_pfd_unit_not_plain_db() {
+    let d = data(&export(&demo(), &req(&[ReportItem::LinkBudget], &[])));
+    let mut seen = 0;
+    for t in tables(&d, "link-budget")
+        .iter()
+        .filter(|t| t["variant"] == "result")
+    {
+        for row in t["rows"].as_array().unwrap() {
+            let unit = row["cells"][2]["text"].as_str().unwrap();
+            match row["cells"][0]["text"].as_str().unwrap() {
+                "Power flux density at the ground (PFD)" | "PFD limit" => {
+                    assert_eq!(unit, "dBW/m² (per reference bandwidth)");
+                    seen += 1;
+                }
+                "PFD margin" => assert_eq!(unit, "dB"),
+                _ => {}
+            }
+        }
+    }
+    assert!(seen > 0, "the demo has a downlink with a PFD limit");
+}
+
+/// 角度を省いた固定の関節の「向ける方向か固定角」の欄は、モデルの解決が持つ既定値（0）から作り、表の他の角度と同じ書式で出す。
+#[test]
+fn a_fixed_joint_without_an_angle_shows_the_model_default() {
+    let (_tmp, ws) = demo_copy();
+    let op = serde_json::json!({ "op": "set_joint", "part": "SAP_PY", "joint": {
+        "axis": { "x": 0.0, "y": 1.0, "z": 0.0 }, "law": "fixed" } });
+    let req = fune_service::dto::ApplyRequest {
+        ops: vec![serde_json::from_value(op).unwrap()],
+        base_revision: None,
+        dry_run: false,
+    };
+    fune_service::edit::apply(&ws, &req).expect("make the joint fixed");
+    let d = data(&export(&ws, &req_joints()));
+    let def = tables(&d, "joints")
+        .into_iter()
+        .find(|t| t["variant"] == "joints")
+        .unwrap();
+    let cells = &def["rows"][0]["cells"];
+    assert_eq!(cells[2]["text"], "Fixed");
+    assert_eq!(cells[3]["text"], "0°");
+}
+
+fn req_joints() -> ReportRequest {
+    req(&[ReportItem::Joints], &[])
 }

@@ -1,13 +1,13 @@
 //! `fune mode view`（`POST /system_modes/{system}` と同じ DTO を表にする）。
 //! 値・合計・判定は service が作ったものをそのまま並べる（CLI は計算しない）。
 
-use super::analyze::print_missing;
+use super::analyze::{print_checks, print_missing};
 use super::common::{value_with_mark, verdict_cell};
 use crate::args::ModeViewOpts;
 use crate::output::{C, Out};
 use fune_service::dto::{
     AnalysisRunStatus, ModeSummaryField, ModeSummaryLabel, ModeSummaryScope, ModeValuesView,
-    PowerBudgetView, QuantityView, SystemModeView, SystemModesRequest, SystemModesView, Verdict,
+    PowerBudgetView, QuantityView, SystemModeView, SystemModesRequest, SystemModesView,
 };
 use fune_service::{Workspace, system_modes};
 
@@ -19,7 +19,7 @@ fn supply(b: Option<&PowerBudgetView>) -> C {
     dash(b.map(|b| &b.supply))
 }
 
-/// `fune mode view <SYSTEM> [--ops ops.json] [--case ID] [--analyzed] [--totals-only]`。入力が足りないか違反の判定があれば 1 で終わる。
+/// `fune mode view <SYSTEM> [--ops ops.json] [--case ID] [--analyzed] [--totals-only]`。
 pub fn mode_view(
     ws: &Workspace,
     system: &str,
@@ -50,6 +50,10 @@ pub fn mode_view(
     }
     print_aocs(&view, out);
     print_power(&view, out);
+    if !view.checks.is_empty() {
+        out.heading("Power balance checks");
+        print_checks(&view.checks, out);
+    }
     print_missing(&view.missing, out);
     Ok(u8::from(failed))
 }
@@ -121,9 +125,9 @@ fn print_aocs(view: &SystemModesView, out: &Out) {
     }
     let mut t = out.table(&["Mode", "Attitude law", "RW", "Unloading", "Sensor FOV"]);
     let state = |s: &fune_service::dto::AocsAnalysisState| match s.status {
-        AnalysisRunStatus::Ok => C::Verdict(
-            "ok".to_owned(),
-            s.verdict.is_none_or(|v| v != Verdict::Violation),
+        AnalysisRunStatus::Ok => s.verdict.map_or_else(
+            || C::Verdict("ok".to_owned(), true),
+            |v| super::common::verdict_styled(v, super::common::verdict_word(v).to_owned()),
         ),
         AnalysisRunStatus::MissingInputs => C::Verdict("missing inputs".to_owned(), false),
         AnalysisRunStatus::Failed => C::Verdict("failed".to_owned(), false),

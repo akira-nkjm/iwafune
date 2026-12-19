@@ -4,6 +4,7 @@ use crate::common;
 use common::{assert_same_files, demo_copy, fune, post_json, run_cli};
 use serde_json::{Value, json};
 use std::path::Path;
+use std::process::Command;
 
 const HEADER: &str = "DATE,BSRN,ND,KP1,KP2,KP3,KP4,KP5,KP6,KP7,KP8,KP_SUM,AP1,AP2,AP3,AP4,AP5,AP6,AP7,AP8,AP_AVG,CP,C9,ISN,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81,F10.7_ADJ_CENTER81,F10.7_ADJ_LAST81";
 
@@ -33,6 +34,136 @@ fn analyze(root: &Path, data_dir: &Path) -> Value {
         String::from_utf8_lossy(&out.stderr)
     );
     serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn write_weather_table(dir: &Path) {
+    std::fs::write(dir.join("SW-All.csv"), format!("{HEADER}\r\n{ROWS}")).unwrap();
+}
+
+/// キャッシュの環境変数をほかの試験と共有せず、HTTP から上書きした入力で解析する。
+fn analyze_patched(patch: Value) -> Option<Value> {
+    const TEST_DATA: &str = "IWAFUNE_TEST_ORBIT_DECAY_DATA";
+    if std::env::var_os(TEST_DATA).is_none() {
+        let data = tempfile::tempdir().unwrap();
+        write_weather_table(data.path());
+        let test = std::thread::current();
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test.name().unwrap(), "--nocapture"])
+            .env(TEST_DATA, "1")
+            .env("IWAFUNE_DATA_DIR", data.path())
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        return None;
+    }
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_temp, root) = demo_copy();
+    Some(post_json(
+        &rt,
+        &root,
+        "/api/v1/analyses/orbit.decay",
+        json!({"source": {"kind": "patched", "patch": patch}}),
+    ))
+}
+
+#[test]
+fn dated_weather_uses_patched_epoch_and_span() {
+    let day = 86_400;
+    let Some(result) = analyze_patched(json!({
+        "orbit": {"epoch": "2027-04-02T00:00:00Z"},
+        "span": 28 * day,
+        "mission_duration": day,
+    })) else {
+        return;
+    };
+    assert_eq!(result["status"], "ok");
+    assert_eq!(result["space_weather"]["first_date"], "2027-03-31");
+    let dated = &result["output"]["cases"][3];
+    let samples = result["input"]["dated_weather"]["samples"]
+        .as_array()
+        .unwrap();
+    // 4 月 2 日の F10.7 には表の 4 月 1 日の値を使い、列は 28 日で終わります。
+    assert_eq!(
+        (
+            &dated["initial_weather"]["f107"],
+            &samples.last().unwrap()["t"]
+        ),
+        (&json!(121.0), &json!(28.0 * f64::from(day)))
+    );
+    let times: Vec<_> = samples.iter().map(|sample| sample["t"].clone()).collect();
+    assert_eq!(
+        times,
+        [
+            json!(0.0),
+            json!(27.0 * f64::from(day)),
+            json!(28.0 * f64::from(day))
+        ]
+    );
+}
+
+#[test]
+fn dated_weather_covers_station_keeping_past_lifetime_span() {
+    let (_temp, root) = demo_copy();
+    run_cli(
+        &root,
+        &["setting", "set", "conditions.orbit.decay.span", "1 d"],
+    );
+    let data = tempfile::tempdir().unwrap();
+    write_weather_table(data.path());
+    let result = analyze(&root, data.path());
+    let dated = &result["output"]["cases"][3];
+    let samples = result["input"]["dated_weather"]["samples"]
+        .as_array()
+        .unwrap();
+    let mission = &result["output"]["used"]["station_keeping_span"];
+    assert_eq!(*mission, 31_557_600.0);
+    assert_eq!(samples.last().unwrap()["t"], *mission);
+    // 4 月 1 日から 27 日刻みで進むと、表の最終日（6 月 30 日）を初めて越えるのは 7 月 18 日です。
+    assert_eq!(
+        dated["weather_sources"]["f107"]["preset_from"],
+        "2027-07-18T00:00:00Z"
+    );
+}
+
+#[test]
+fn deleting_dated_weather_omits_table_version() {
+    let Some(result) = analyze_patched(json!({"dated_weather": null, "span": 86_400})) else {
+        return;
+    };
+    assert_eq!(result["status"], "ok");
+    assert_eq!(result["output"]["cases"].as_array().unwrap().len(), 3);
+    assert!(result["input"].get("dated_weather").is_none());
+    assert!(result.get("space_weather").is_none());
+}
+
+#[test]
+fn supplied_dated_weather_omits_table_version() {
+    let weather = json!({
+        "f107": 130.0, "f107a": 132.0, "ap": 7.0,
+        "f107_source": "manual", "ap_source": "manual", "ap_history": null,
+    });
+    let schedule = json!({"fallback": "low", "samples": [{"t": 0.0, "weather": weather}]});
+    let Some(result) = analyze_patched(json!({"dated_weather": schedule, "span": 86_400})) else {
+        return;
+    };
+    assert_eq!(result["status"], "ok");
+    assert_eq!(result["input"]["dated_weather"], schedule);
+    assert_eq!(result["output"]["cases"][3]["initial_weather"], weather);
+    assert!(result.get("space_weather").is_none());
+}
+
+#[test]
+fn failed_decay_omits_table_version() {
+    let Some(result) = analyze_patched(json!({"mass": 0, "span": 86_400})) else {
+        return;
+    };
+    assert_eq!(result["status"], "failed");
+    assert!(result.get("space_weather").is_none());
 }
 
 #[test]
@@ -86,11 +217,7 @@ fn dated_condition_needs_the_space_weather_table() {
     assert_eq!(ids, [json!("low"), json!("moderate"), json!("high")]);
 
     let data = tempfile::tempdir().unwrap();
-    std::fs::write(
-        data.path().join("SW-All.csv"),
-        format!("{HEADER}\r\n{ROWS}"),
-    )
-    .unwrap();
+    write_weather_table(data.path());
     let r = analyze(&root, data.path());
     assert_eq!(r["status"], "ok");
     let version = &r["space_weather"];

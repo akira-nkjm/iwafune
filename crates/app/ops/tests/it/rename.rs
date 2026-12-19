@@ -397,3 +397,34 @@ fn rename_mode_updates_the_power_base_mode() {
     assert!(power.sequence.iter().all(|s| s.mode != "NOMINAL"));
     assert!(check(&p.design).iter().all(|x| !x.is_error()));
 }
+
+/// 幅か高さの片方だけの配置は、「CLI としてコピー」で `--width`・`--height` になる（両方あるときは `--size`）。
+#[test]
+fn a_node_with_only_a_width_or_a_height_copies_with_its_own_flag() {
+    let node = |id: &str, w, h| fune_ops::ViewNodePos {
+        id: id.into(),
+        x: 1,
+        y: 2,
+        w,
+        h,
+    };
+    let op = Op::SetViewLayout {
+        view: "electrical".into(),
+        nodes: vec![
+            node("A", Some(640), None),
+            node("B", None, Some(360)),
+            node("C", Some(640), Some(360)),
+            node("D", None, None),
+        ],
+        remove: vec![],
+    };
+    assert_eq!(
+        fune_ops::to_cli(&op),
+        [
+            "fune view set electrical A --pos 1,2 --width 640",
+            "fune view set electrical B --pos 1,2 --height 360",
+            "fune view set electrical C --pos 1,2 --size 640,360",
+            "fune view set electrical D --pos 1,2",
+        ]
+    );
+}

@@ -7,6 +7,18 @@ import { defaultColumns, type Packing, pack, type Tree } from "./pack";
 const ROOT_GAP = 80;
 /** 局所探索の繰り返しの上限（改善が止まればそこで終わる） */
 const ROUNDS = 8;
+/**
+ * いちばん外のものの数がこれより多い図（サブシステムの枠を使わず、部品を平置きした設計）は、探索を打ち切る。
+ * 1 回の見積もりは配置の組み直しで根の数に比例し、探す升目の組も根の数の 2 乗なので、打ち切らないと 80 個で 20 秒近くかかる。
+ * これ以下の図は今までどおり、打ち切らずに探す。
+ */
+const LARGE_ROOTS = 24;
+/** 大きい図で試す格子の形の数（縦横の差の小さい形から） */
+const LARGE_SHAPES = 3;
+/** 大きい図で、最初の置き方が 1 つの枠につき試す升目の数（置いた枠に近い空き升目から） */
+const SEED_SLOTS = 12;
+/** 大きい図で、局所探索が 1 つの格子の形につき見積もりを呼ぶ回数の上限 */
+const IMPROVE_EVALS = 1500;
 
 /** 並べ方: 格子の形（行と列）、いちばん外のもの → 格子の升目の番号、中の並べ方 */
 export interface Arrangement {
@@ -75,6 +87,14 @@ function shapes(n: number): { rows: number; cols: number }[] {
   return [...out.values()];
 }
 
+/** 試す格子の形。大きい図は縦横の差の小さい形（図が縦や横に長く伸びない形）だけ */
+function candidateShapes(roots: number): { rows: number; cols: number }[] {
+  const all = shapes(roots);
+  if (roots <= LARGE_ROOTS) return all;
+  const skew = (s: { rows: number; cols: number }) => Math.abs(s.rows - s.cols);
+  return all.sort((a, b) => skew(a) - skew(b)).slice(0, LARGE_SHAPES);
+}
+
 /**
  * 並べ方の候補を格子の形ごとに 1 つずつ作る。線でよくつながる枠から順に、いちばん見積もり（estimate）が小さくなる
  * 升目へ置き、そのあと升目の入れ替え・枠の中の並びの入れ替え・枠の中の列の数の変更を、見積もりが下がらなくなるまで
@@ -105,7 +125,8 @@ export function arrangements(
     if (ra && rb && ra !== rb) weight.set(pair(ra, rb), (weight.get(pair(ra, rb)) ?? 0) + 1);
   }
   const w = (a: string, b: string) => weight.get(pair(a, b)) ?? 0;
-  return shapes(tree.roots.length).map((shape) => {
+  const large = tree.roots.length > LARGE_ROOTS;
+  return candidateShapes(tree.roots.length).map((shape) => {
     const arr: Arrangement = {
       ...shape,
       slot: new Map(),
@@ -115,17 +136,47 @@ export function arrangements(
       (id) => (tree.children.get(id)?.length ?? 0) > 1,
     );
     const cost = () => estimate(place(tree, arr, sizeOf), ends, unlinked, frames, cards);
-    seed(arr, tree.roots, w, cost);
-    return { ...arr, estimate: improve(arr, tree, cost) };
+    seed(arr, tree.roots, w, cost, large ? SEED_SLOTS : Number.POSITIVE_INFINITY);
+    return {
+      ...arr,
+      estimate: improve(arr, tree, cost, large ? IMPROVE_EVALS : Number.POSITIVE_INFINITY),
+    };
   });
 }
 
-/** 最初の置き方: 線のいちばん多い枠を中ほどの升目に置き、残りは置いた枠との線の多い順に、見積もりの小さい升目へ */
+/** 空き升目のうち、置いてある升目に近い順に `limit` 個（升目の番号の昇順）。数が `limit` 以下ならすべて */
+function nearestFree(arr: Arrangement, limit: number): number[] {
+  const used = [...arr.slot.values()];
+  const free = Array.from({ length: arr.rows * arr.cols }, (_, s) => s).filter(
+    (s) => !used.includes(s),
+  );
+  if (free.length <= limit) return free;
+  const dist = (s: number) =>
+    Math.min(
+      ...used.map(
+        (u) =>
+          Math.abs(Math.floor(s / arr.cols) - Math.floor(u / arr.cols)) +
+          Math.abs((s % arr.cols) - (u % arr.cols)),
+      ),
+    );
+  return free
+    .map((s) => ({ s, d: dist(s) }))
+    .sort((a, b) => a.d - b.d || a.s - b.s)
+    .slice(0, limit)
+    .map((x) => x.s)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * 最初の置き方: 線のいちばん多い枠を中ほどの升目に置き、残りは置いた枠との線の多い順に、見積もりの小さい升目へ。
+ * 1 つの枠が試す升目は `slots` 個まで（置いた枠に近い空き升目から）
+ */
 function seed(
   arr: Arrangement,
   roots: string[],
   w: (a: string, b: string) => number,
   cost: () => number,
+  slots: number,
 ) {
   const total = (id: string) => roots.reduce((s, r) => s + w(id, r), 0);
   const left = [...roots];
@@ -139,11 +190,9 @@ function seed(
       return score(r) > score(best) ? r : best;
     }, left[0] ?? "");
     left.splice(left.indexOf(next), 1);
-    const used = new Set(arr.slot.values());
     let bestSlot = -1;
     let bestCost = Number.POSITIVE_INFINITY;
-    for (let s = 0; s < arr.rows * arr.cols; s++) {
-      if (used.has(s)) continue;
+    for (const s of nearestFree(arr, slots)) {
       arr.slot.set(next, s);
       const c = cost();
       if (c < bestCost) {
@@ -165,10 +214,18 @@ export function compactShape(n: number, cols: number): boolean {
   return rows <= cols + 1 && cols <= 2 * rows + 1;
 }
 
-/** 局所探索。見積もりが下がる変更だけを残し、下がらなくなったら終わる。最後の見積もりを返す */
-function improve(arr: Arrangement, tree: Tree, cost: () => number): number {
+/** 升目の番号 → その升目にあるルート（`slot` の逆引き） */
+export function slotIndex(slot: ReadonlyMap<string, number>): Map<number, string> {
+  return new Map([...slot].map(([id, s]) => [s, id]));
+}
+
+/** 局所探索。見積もりが下がる変更だけを残し、下がらなくなるか、見積もりの回数が `limit` に届いたら終わる。最後の見積もりを返す */
+function improve(arr: Arrangement, tree: Tree, cost: () => number, limit: number): number {
   let current = cost();
+  let evals = 0;
   const attempt = (apply: () => void, undo: () => void) => {
+    if (evals >= limit) return false;
+    evals++;
     apply();
     const c = cost();
     if (c < current - 1e-6) {
@@ -182,9 +239,11 @@ function improve(arr: Arrangement, tree: Tree, cost: () => number): number {
     let changed = false;
     // 升目の入れ替え（空いた升目への移動も含む）
     const n = arr.rows * arr.cols;
+    // 升目 → ルート（採用した入れ替えのあとだけ作り直す。毎回全部を走査しない）
+    let index = slotIndex(arr.slot);
     for (let i = 0; i < n; i++)
       for (let j = i + 1; j < n; j++) {
-        const at = (s: number) => [...arr.slot].find(([, v]) => v === s)?.[0];
+        const at = (s: number) => index.get(s);
         const a = at(i);
         const b = at(j);
         if (!a && !b) continue;
@@ -196,7 +255,10 @@ function improve(arr: Arrangement, tree: Tree, cost: () => number): number {
           if (a) arr.slot.set(a, i);
           if (b) arr.slot.set(b, j);
         };
-        changed = attempt(swap, back) || changed;
+        if (attempt(swap, back)) {
+          changed = true;
+          index = slotIndex(arr.slot);
+        }
       }
     // 枠の中の並びの入れ替えと、列の数
     for (const [id, kids] of arr.packing.order) {

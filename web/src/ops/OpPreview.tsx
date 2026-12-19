@@ -40,6 +40,22 @@ export function OpPreview({
   const cli = check.result?.cli ?? [];
   const changed = check.result?.changed ?? [];
   const waiting = check.pending && cli.length === 0;
+  // 外で設計が進んだ件は、理由の文ではなく決めた文を出す（読み直している間は中立の文、回復できなかったら読み直すボタン）
+  const revisionText =
+    check.revision === "reloading"
+      ? t.cli.changedElsewhereReloading
+      : check.revision === "stale"
+        ? t.cli.changedElsewhere
+        : null;
+  const reloadButton = check.revision === "stale" && (
+    <button
+      type="button"
+      onClick={check.reload}
+      className="shrink-0 rounded-control border border-line px-1.5 py-0.5 text-[11px] text-ink-2 hover:bg-panel"
+    >
+      {t.cli.reload}
+    </button>
+  );
   return (
     <div
       className={cn(
@@ -51,7 +67,17 @@ export function OpPreview({
       {compact ? (
         <div className="flex items-center gap-2">
           <span className="shrink-0 font-medium text-ink-2 text-xs">{t.cli.sameOp}</span>
-          {check.previewError ? (
+          {revisionText ? (
+            <span
+              title={revisionText}
+              className={cn(
+                "min-w-0 flex-1 truncate text-[11.5px]",
+                check.revision === "stale" ? "text-warn-ink" : "text-ink-3",
+              )}
+            >
+              {revisionText}
+            </span>
+          ) : check.previewError ? (
             <span className="min-w-0 flex-1 truncate text-[11.5px] text-neg-ink">
               {check.previewError}
             </span>
@@ -66,6 +92,7 @@ export function OpPreview({
           {cli.length > 1 && (
             <span className="shrink-0 text-[11px] text-ink-3">{t.cli.more(cli.length - 1)}</span>
           )}
+          {reloadButton}
           <CliCopyButton cli={cli} className="shrink-0" />
         </div>
       ) : (
@@ -74,7 +101,19 @@ export function OpPreview({
             <span className="font-medium text-ink-2 text-xs">{t.cli.sameOp}</span>
             <CliCopyButton cli={cli} />
           </div>
-          {check.previewError ? (
+          {revisionText ? (
+            <div className="flex items-center justify-between gap-2">
+              <p
+                className={cn(
+                  "text-[11.5px]",
+                  check.revision === "stale" ? "text-warn-ink" : "text-ink-3",
+                )}
+              >
+                {revisionText}
+              </p>
+              {reloadButton}
+            </div>
+          ) : check.previewError ? (
             <p className="text-[11.5px] text-neg-ink">{check.previewError}</p>
           ) : (
             <pre className="max-h-28 overflow-auto whitespace-pre-wrap font-mono text-[11.5px] text-ink-2">

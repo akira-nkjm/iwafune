@@ -16,7 +16,7 @@ use sat_analysis::structure::{
 };
 use std::collections::BTreeMap;
 
-/// 配置 1 つ（`None` は解析が既定で選ぶ配置、`Some` は形態を明示）で出た所見（種類ごとの組の並び）。
+/// 配置 1 つ（`None` は解析が既定で選ぶ配置、`Some` は形態を明示）で出た所見（種類ごとの組の並び。解析が回らなかった種類は入れない）。
 type Found = BTreeMap<FindingKind, Vec<(String, String)>>;
 
 /// 配置 1 つの結果: 所見と、縁の接触になった組（所見ではないが、その組の承知が要らなくなった理由として使う）。
@@ -62,12 +62,12 @@ fn is_stale(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
         if a.configuration.is_some() && a.configuration.as_deref() != p.placement {
             continue;
         }
+        // その種類の解析が回らなかった配置（片方の解析だけ失敗した）では、その種類の承知を比べられない
+        let Some(pairs) = p.found.get(&a.finding) else {
+            continue;
+        };
         comparable = true;
-        let hit = p
-            .found
-            .get(&a.finding)
-            .is_some_and(|pairs| pairs.iter().any(|(x, y)| a.same_pair(a.finding, x, y)));
-        if hit {
+        if pairs.iter().any(|(x, y)| a.same_pair(a.finding, x, y)) {
             return false;
         }
     }
@@ -94,9 +94,10 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<
     let mut ran = false;
     if let Some(o) = run::<Interference, InterferenceOutput>(ctx, placement) {
         ran = true;
-        out.entry(FindingKind::Interference)
-            .or_default()
-            .extend(o.overlaps.into_iter().map(|p| (p.first, p.second)));
+        let pairs = out.entry(FindingKind::Interference).or_default();
+        pairs.extend(o.overlaps.into_iter().map(|p| (p.first, p.second)));
+        // 関節の可動範囲だけで重なる組も、生きている所見（承知は範囲でも効く）
+        pairs.extend(o.joint_overlaps.into_iter().map(|p| (p.first, p.second)));
         edge_contacts.extend(o.edge_contacts.into_iter().map(|e| (e.first, e.second)));
     }
     if let Some(o) = run::<ConeClearance, ConeClearanceOutput>(ctx, placement) {
@@ -109,6 +110,12 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<
                     .into_iter()
                     .map(move |x| (id.clone(), x.part))
             }));
+        // 関節の可動範囲だけで円錐に入る部品も、生きている所見（承知は範囲でも効く）
+        out.entry(FindingKind::ConeClearance).or_default().extend(
+            o.joint_obstructions
+                .into_iter()
+                .map(|x| (x.carrier, x.part)),
+        );
     }
     ran.then_some(Placed {
         placement,
@@ -214,7 +221,7 @@ mod tests {
         // 基準の重なり（承知は並びを問わない）・円錐の組は当たる
         let live = [
             ack(Interference, "SP_PY", "SAP_PY", None),
-            ack(ConeClearance, "SS_PY", "SAP_PY", None),
+            ack(ConeClearance, "STT", "SP_MY", None),
             // 形態を指さない承知は、どれかの配置の所見に当たればよい（`SS_PX` の視野の `SAP_PY` は STOWED だけにある）
             ack(ConeClearance, "SS_PX", "SAP_PY", None),
         ];
@@ -227,11 +234,13 @@ mod tests {
         );
         // 円錐は順がある: 担い手と部品を入れ替えると当たらない
         assert_eq!(
-            stale_of(&[ack(ConeClearance, "SAP_PY", "SS_PY", None)]).len(),
+            stale_of(&[ack(ConeClearance, "SP_MY", "STT", None)]).len(),
             1
         );
-        // 形態を指した承知: STOWED には重なりが無いので古い。基準の重なりを指すだけの承知は古くない
-        let stowed = stale_of(&[ack(Interference, "SP_PY", "SAP_PY", Some("STOWED"))]);
+        // 形態を指した承知: その形態に所見が無い組は古い（`SAP_PY`–`SP_PY` は、STOWED でも関節の可動範囲の走査で重なるので古くない）。
+        // 基準の重なりを指すだけの承知は古くない
+        assert!(stale_of(&[ack(Interference, "SP_PY", "SAP_PY", Some("STOWED"))]).is_empty());
+        let stowed = stale_of(&[ack(Interference, "CAM", "RW_X", Some("STOWED"))]);
         assert_eq!(stowed.len(), 1);
         assert!(
             stowed[0].contains("in configuration `STOWED`")
@@ -258,5 +267,37 @@ mod tests {
         // どの組にも当たらない承知には、縁の接触とは書かない
         let none = stale_of(&[ack(Interference, "CAM", "RW_X", None)]);
         assert!(!none[0].contains("edge contact"));
+    }
+
+    /// 片方の解析（干渉か円錐）だけ回らなかった配置では、回らなかった種類の承知を古いと言わない
+    /// （回った種類の承知は、今までどおり所見と比べる）。比べられる配置が無ければ古いとは言わない。
+    #[test]
+    fn an_analysis_that_did_not_run_does_not_make_its_acknowledgements_stale() {
+        use FindingKind::{ConeClearance, Interference};
+        let ack = |finding| AcknowledgedFinding {
+            finding,
+            first: "A".into(),
+            second: "B".into(),
+            configuration: None,
+            reason: "known".into(),
+        };
+        // 円錐の解析だけ回った配置（干渉は回らなかった）
+        let only_cone = Placed {
+            placement: None,
+            found: Found::from([(ConeClearance, Vec::new())]),
+            edge_contacts: Vec::new(),
+        };
+        let found = [only_cone];
+        assert!(!is_stale(&ack(Interference), &found));
+        assert!(is_stale(&ack(ConeClearance), &found));
+        // 干渉の解析だけ回った配置
+        let only_interference = Placed {
+            placement: None,
+            found: Found::from([(Interference, Vec::new())]),
+            edge_contacts: Vec::new(),
+        };
+        let found = [only_interference];
+        assert!(is_stale(&ack(Interference), &found));
+        assert!(!is_stale(&ack(ConeClearance), &found));
     }
 }

@@ -41,8 +41,8 @@ pub struct AttrAddArgs {
     #[arg(long)]
     pub description: Option<String>,
     /// Value type (scalar, vec3, quat, tensor3, enum, bool, text, range, table; default scalar)
-    #[arg(long = "type", default_value = "scalar")]
-    pub value_type: String,
+    #[arg(long = "type")]
+    pub value_type: Option<String>,
     /// Whether the value is held per state
     #[arg(long)]
     pub by_state: bool,
@@ -74,6 +74,9 @@ pub struct AttrAddArgs {
     /// For the half angle of a field of view: the direction attribute it is around (for example boresight)
     #[arg(long)]
     pub fov_axis: Option<String>,
+    /// For a curve attribute (`--type curve`): the dimension of its argument (for example Length)
+    #[arg(long)]
+    pub at_dimension: Option<String>,
     /// For a text attribute whose value names something in the design: what it points at (part)
     #[arg(long)]
     pub references: Option<String>,

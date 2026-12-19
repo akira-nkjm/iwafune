@@ -123,6 +123,31 @@ fn declination_above_the_inclination_warns() {
     );
 }
 
+#[test]
+fn retrograde_parking_orbit_warns_above_its_maximum_latitude() {
+    let departure = "1996-11-07T00:00:00Z";
+    let results = [10.0, 170.0]
+        .map(|inclination| Maneuvers::run(&mars_input(inclination, departure)).unwrap());
+    for result in &results {
+        let m = &result.maneuvers[0];
+        let declination = m
+            .dated_transfer
+            .as_ref()
+            .unwrap()
+            .departure_declination
+            .value();
+        // 傾斜角 10° と 170° の面は、どちらも赤道から最大 10° までしか届かない。
+        assert!(declination.abs().to_degrees() > 10.0, "{declination}");
+        assert!(
+            m.checks
+                .iter()
+                .any(|c| { c.key == "dated_transfer_plane" && c.verdict == Verdict::Warning }),
+            "{:?}",
+            m.checks
+        );
+    }
+}
+
 /// 前のマヌーバの終わりが出発の日より後なら警告。最初のマヌーバでも、元期が出発の日より後なら同じ。
 #[test]
 fn departure_before_the_orbit_is_ready_warns() {

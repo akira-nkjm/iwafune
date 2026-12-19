@@ -5,14 +5,19 @@
 //! 日照中の発電は **全日照（日照率 1）として**評価する（姿勢による差だけを見るため）。発電モデルは [`super::solar`]。
 //! 入力に部品の箱があれば、パネルの面の日照割合（ほかの部品の影）も掛け、日照中のサンプルの最小・平均を `shadowing` に出す。
 
-use super::solar::{JointAngleSummary, JointTrace, SolarArray, SolarLife, joint_check, total};
+use super::solar::{
+    AlbedoModel, JointAngleSummary, JointTrace, SolarArray, SolarLife, joint_check, total,
+};
+mod albedo;
 use super::solar::{ShadowSamples, SolarShading};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, System, is_sunlit, masked_time_mean,
 };
 use crate::structure::external_geometry::ShadowingReport;
+use albedo::{AlbedoTrace, albedo_check};
+pub use albedo::{SolarSunlitAlbedo, SolarSunlitPanelAlbedo};
 use sat_astro::math::Vec3;
-use sat_astro::timeline::{self, TimelineSpec};
+use sat_astro::timeline::{self, TimelineSample, TimelineSpec};
 use sat_units::typed::{Angle, Power, Qty};
 use serde::{Deserialize, Serialize};
 
@@ -54,7 +59,11 @@ pub struct SolarSunlitOutput {
     /// ケースの行（`cases[]`）の欄にしないのは、関節の無い設計の表の欄を変えないため）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joint_angles: Vec<SolarSunlitJointAngles>,
-    /// 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。無ければ省く）
+    /// アルベド（中心天体が反射した太陽光）のぶんの内訳（アルベドを足したときの、時系列のケースごと。足さなければ省く）。
+    /// ケースの行（`cases[]`）の欄にしないのは、アルベドを足さない設計の表の欄を変えないため。ケースの発電の欄はアルベドを含む合計
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub albedo: Vec<SolarSunlitAlbedo>,
+    /// 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。アルベドを足したとき、その値。無ければ省く）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<crate::spec::Check>,
 }
@@ -130,22 +139,32 @@ impl Analysis for SolarSunlit {
             .collect::<Result<Vec<_>, _>>()?;
         let joints = evaluated
             .iter()
-            .filter(|(_, joints)| !joints.is_empty())
-            .map(|(result, joints)| SolarSunlitJointAngles {
+            .filter(|(_, joints, _)| !joints.is_empty())
+            .map(|(result, joints, _)| SolarSunlitJointAngles {
                 case: result.id.clone(),
                 joint_angles: joints.clone(),
             })
             .collect();
+        let albedo_check = albedo_check(&input.array, &input.cases)?;
+        let albedo = evaluated.iter().filter_map(|(_, _, a)| a.clone()).collect();
         Ok(SolarSunlitOutput {
-            cases: evaluated.into_iter().map(|(result, _)| result).collect(),
+            cases: evaluated.into_iter().map(|(result, _, _)| result).collect(),
+            albedo,
             joint_angles: joints,
-            checks: joint_check(&input.array).into_iter().collect(),
+            checks: joint_check(&input.array)
+                .into_iter()
+                .chain(albedo_check)
+                .collect(),
         })
     }
 }
 
-/// 1 ケースの結果と、そのケースの関節の角度の最小・最大。
-type CaseEvaluation = (SolarSunlitCaseResult, Vec<JointAngleSummary>);
+/// 1 ケースの結果と、そのケースの関節の角度の最小・最大と、アルベドのぶんの内訳（足さないケースは `None`）。
+type CaseEvaluation = (
+    SolarSunlitCaseResult,
+    Vec<JointAngleSummary>,
+    Option<SolarSunlitAlbedo>,
+);
 
 /// 太陽方向（機体座標系）と太陽光の強さの組。
 type SunPoint = (Vec3, Qty<sat_units::typed::Irradiance>);
@@ -155,6 +174,10 @@ struct SunSamples {
     t: Vec<f64>,
     points: Vec<SunPoint>,
     lit: Vec<bool>,
+    /// 時系列のケースの元のサンプル（アルベドの位置に使う。方向のケースは空）
+    timeline: Vec<TimelineSample>,
+    /// アルベドの入射（オフ・方向のケースは `None`）
+    albedo: Option<AlbedoModel>,
 }
 
 fn evaluate_case(
@@ -174,6 +197,8 @@ fn evaluate_case(
                 t: vec![0.0],
                 points: vec![(*sun_dir_body, array.flux(None))],
                 lit: vec![true],
+                timeline: Vec::new(),
+                albedo: None,
             }
         }
         SolarSunlitSun::Timeline { timeline: spec } => {
@@ -185,6 +210,8 @@ fn evaluate_case(
                     .map(|s| (s.sun_dir_body(), array.flux(Some(s.sun_distance_m))))
                     .collect(),
                 lit: tl.iter().map(is_sunlit).collect(),
+                albedo: array.albedo_model(spec.orbit().central())?,
+                timeline: tl,
             }
         }
     };
@@ -201,12 +228,13 @@ fn summarize(
     let n = array.panels.len();
     let mut bol = vec![Vec::with_capacity(s.t.len()); n];
     let mut eol = vec![Vec::with_capacity(s.t.len()); n];
+    let mut trace = s.albedo.map(|_| AlbedoTrace::new(n));
     let mut angle = vec![Vec::with_capacity(s.t.len()); n];
     let mut traces = empty_traces(array, s.t.len());
     let mut state = array.joint_state();
     let mut shadow_samples = ShadowSamples::new();
     let (mut eol_min, mut eol_max) = (f64::INFINITY, 0.0_f64);
-    for (&(sun, flux), &lit) in s.points.iter().zip(&s.lit) {
+    for (k, (&(sun, flux), &lit)) in s.points.iter().zip(&s.lit).enumerate() {
         // 関節は時系列の順に進める（太陽が軸の方向のサンプルは 1 つ前の角度を保つ）
         array.advance_joints(&mut state, sun);
         let normals = array.panel_normals(&state);
@@ -214,8 +242,14 @@ fn summarize(
             trace.angle.push(a);
         }
         let pose = shading.filter(|_| lit).map(|sh| sh.at(&state));
-        let pb = array.panel_powers_at(pose.as_deref(), &normals, sun, 1.0, flux, SolarLife::Bol);
-        let pe = array.panel_powers_at(pose.as_deref(), &normals, sun, 1.0, flux, SolarLife::Eol);
+        let mut pb =
+            array.panel_powers_at(pose.as_deref(), &normals, sun, 1.0, flux, SolarLife::Bol);
+        let mut pe =
+            array.panel_powers_at(pose.as_deref(), &normals, sun, 1.0, flux, SolarLife::Eol);
+        if let (Some(model), Some(sample), Some(trace)) = (&s.albedo, s.timeline.get(k), &mut trace)
+        {
+            trace.add(array, model, sample, &normals, (&mut pb, &mut pe));
+        }
         if lit {
             if let Some(pose) = pose {
                 shadow_samples.push((pose, sun));
@@ -255,7 +289,8 @@ fn summarize(
         sunlit_samples: lit_count,
         shadowing: shading.map(|sh| sh.summary(&shadow_samples)),
     };
-    (result, joints)
+    let albedo = trace.map(|t| t.finish(array, &case.id, mean));
+    (result, joints, albedo)
 }
 
 /// 関節ごとの空の角度の時系列（`capacity` サンプル分の余地つき）。
@@ -292,6 +327,7 @@ mod tests {
                 conversion_efficiency: None,
                 shadowing: None,
                 joints: Vec::new(),
+                albedo: None,
             },
             cases: vec![SolarSunlitCase {
                 id: "sun_z".to_owned(),

@@ -21,7 +21,24 @@ pub(super) fn check_parts(ctx: &mut Ctx) {
         check_part_attrs(ctx, part, &entity);
         check_mount(ctx, part, &entity);
         check_tank_ref(ctx, part, &entity);
+        check_attr_part_refs(ctx, part, &entity);
         check_ports(ctx, part, &entity);
+    }
+}
+
+/// 独自の属性（定義が `references = "part"`。`tank` 以外）が指す部品があること。
+fn check_attr_part_refs(ctx: &mut Ctx, part: &Part, entity: &EntityKey) {
+    let design = ctx.design;
+    for (owner, attr, to) in design.part_attr_refs().filter(|(p, ..)| p.id == part.id) {
+        if !design.parts.contains_key(to) {
+            ctx.error(
+                "ref.part",
+                entity,
+                &["attr", attr],
+                Some(Target::attr(owner.id.as_str(), attr)),
+                format!("Part `{to}` (the value of attribute `{attr}`) is not defined"),
+            );
+        }
     }
 }
 
@@ -347,7 +364,7 @@ pub(super) fn check_pose(
     }
     if let Some(q) = &pose.orientation {
         let norm = (q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z).sqrt();
-        if (norm - 1.0).abs() > super::UNIT_NORM_TOLERANCE {
+        if !norm.is_finite() || (norm - 1.0).abs() > super::UNIT_NORM_TOLERANCE {
             ctx.error(
                 "pose.quaternion_norm",
                 entity,

@@ -13,28 +13,37 @@ use sat_analysis::spec::Analysis;
 use sat_astro::atmosphere::space_weather::{SolarActivity, space_weather_at};
 use serde_json::Value;
 
-/// 設計から組み立てた入力 `input` に、表から引いた列を足す（`orbit.decay` だけ。ほかの解析はそのまま）。
-/// 列を足したら、使った表の版を返す。
-pub(super) fn attach(id: &str, input: Value) -> (Value, Option<SpaceWeatherVersion>) {
-    if id != OrbitDecay::ID {
+/// 上書き適用後の `orbit.decay` の入力に日付で引いた列を足し、表の版を返す。
+/// 上書きが列を指定・削除した場合や、入力全体を置き換えた場合はそのまま返す。
+pub(super) fn attach(
+    id: &str,
+    mut input: Value,
+    patch: Option<&Value>,
+) -> (Value, Option<SpaceWeatherVersion>) {
+    if id != OrbitDecay::ID
+        || patch.is_some_and(|p| !p.is_object() || p.get("dated_weather").is_some())
+    {
         return (input, None);
     }
     let Ok(Some(table)) = loaded() else {
         return (input, None);
     };
-    let Ok(mut typed) = serde_json::from_value::<OrbitDecayInput>(input.clone()) else {
+    let Ok(typed) = serde_json::from_value::<OrbitDecayInput>(input.clone()) else {
+        return (input, None);
+    };
+    let Some(fields) = input.as_object_mut() else {
         return (input, None);
     };
     let fallback = SolarActivity::default();
-    let schedule = dated_schedule(typed.orbit.epoch, typed.span_s(), fallback, |epoch| {
+    let span = typed.span_s().max(typed.station_keeping_span_s());
+    let Ok(schedule) = dated_schedule(typed.orbit.epoch, span, fallback, |epoch| {
         space_weather_at(Some(&table.table), epoch, fallback)
-    });
-    let Ok(schedule) = schedule else {
+    }) else {
         return (input, None);
     };
-    typed.dated_weather = Some(schedule);
-    match serde_json::to_value(&typed) {
-        Ok(v) => (v, Some(table.version.clone())),
-        Err(_) => (input, None),
-    }
+    let Ok(schedule) = serde_json::to_value(schedule) else {
+        return (input, None);
+    };
+    fields.insert("dated_weather".to_owned(), schedule);
+    (input, Some(table.version.clone()))
 }

@@ -2,7 +2,7 @@
 //!
 //! 軌道の位置・速度は中心天体からの相対ベクトルで、**向きは J2000 平均赤道（ECI）のまま**（原点だけ動かす）。
 
-use super::{Body, planets, position_eci_m};
+use super::{Body, Ephemeris, EphemerisSource, planets, position_eci_m};
 pub use crate::body::CentralBody;
 #[cfg(test)]
 use crate::constants::*;
@@ -10,6 +10,26 @@ use crate::constants::{A_MOON, GM_SUN, SUN_MEAN_MOTION};
 use crate::math::Vec3;
 use crate::state::OrbitState;
 use crate::time::Epoch;
+/// 暦の位置から速度を求める差分の半幅 [s]。
+const VELOCITY_HALF_STEP_S: f64 = 60.0;
+
+/// 位置 `pos` の差分で `epoch` の速度を求める（中心差分 ±`h`）。`epoch` の前後で暦の出所（`source`。DE440 か解析式）が
+/// 違う（DE440 の期間の端）ときは、2 つの暦の差を速度に混ぜないよう、`epoch` と同じ出所の側だけの片側差分にする。
+pub(super) fn velocity_by_difference(
+    pos: impl Fn(Epoch) -> Vec3,
+    source: impl Fn(Epoch) -> super::EphemerisSource,
+    epoch: Epoch,
+    h: f64,
+) -> Vec3 {
+    let (lo, hi) = (epoch.plus_seconds(-h), epoch.plus_seconds(h));
+    let here = source(epoch);
+    match (source(lo) == here, source(hi) == here) {
+        (true, false) => (pos(epoch) - pos(lo)) / h,
+        (false, true) => (pos(hi) - pos(epoch)) / h,
+        _ => (pos(hi) - pos(lo)) / (2.0 * h),
+    }
+}
+
 impl CentralBody {
     /// 親の天体（[`CentralBody::parent`]）を回る軌道の長半径 [m]。月は [`A_MOON`]、地球と惑星は
     /// Standish の表の J2000 の長半径。太陽は `None`。パッチドコニックの遷移は円軌道とみなしてこれを使う。
@@ -21,6 +41,17 @@ impl CentralBody {
         }
     }
 
+    /// 親の天体を回る 2 つの天体の軌道面のあいだの角 [rad]（J2000 の平均の傾斜角と昇交点黄経から決めた軌道面の法線どうしの角。
+    /// 地球と惑星だけ。どちらかが月・太陽なら `None`）。惑星間の低推力の遷移の面の変更に使う。
+    pub fn orbit_plane_angle_rad(self, other: CentralBody) -> Option<f64> {
+        let n = |b: CentralBody| match b {
+            CentralBody::Sun | CentralBody::Moon => None,
+            planet => planets::orbit_normal_ecliptic(planet.as_body()),
+        };
+        let cos = n(self)?.dot(n(other)?).clamp(-1.0, 1.0);
+        Some(cos.acos())
+    }
+
     /// 中心天体が太陽を回る平均運動 [rad/s]（太陽同期軌道の「太陽」の追従率）。
     /// 地球は [`SUN_MEAN_MOTION`]（恒星年でなく回帰年。従来の値）。惑星は日心軌道の長半径から
     /// `√(GM☉/a³)`（惑星の質量は無視）。月（地球とともに太陽を回る）と太陽は `None`。
@@ -30,7 +61,7 @@ impl CentralBody {
             CentralBody::Moon | CentralBody::Sun => None,
             other => other
                 .orbit_radius_m()
-                .map(|a| (GM_SUN / (a * a * a)).sqrt()),
+                .map(|a| crate::kepler::mean_motion_rad_s(GM_SUN, a)),
         }
     }
 
@@ -45,9 +76,17 @@ impl CentralBody {
         if self == CentralBody::Earth {
             return Vec3::ZERO;
         }
-        let h = 60.0;
-        (self.position_eci_m(epoch.plus_seconds(h)) - self.position_eci_m(epoch.plus_seconds(-h)))
-            / (2.0 * h)
+        // 暦の写しは 1 度だけ取り、差分の 3 点と出所の判定を同じ暦で行う
+        let eph = Ephemeris::registered();
+        velocity_by_difference(
+            |e| eph.central_position_eci_m(self, e),
+            |e| {
+                self.as_body()
+                    .map_or(EphemerisSource::Analytic, |b| eph.source_for(b, e))
+            },
+            epoch,
+            VELOCITY_HALF_STEP_S,
+        )
     }
 
     /// 親の天体（[`CentralBody::parent`]）に対する位置・速度（ECI の向き）[m, m/s]。
@@ -95,12 +134,40 @@ impl CentralBody {
 
     /// 中心天体から見た天体 `body` の位置（ECI の向き）[m]。
     pub fn relative_position_m(self, body: Body, epoch: Epoch) -> Vec3 {
-        position_eci_m(body, epoch) - self.position_eci_m(epoch)
+        Ephemeris::registered().relative_position_m(self, body, epoch)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    /// 暦の出所が切り替わる点（t = 100 s）の近くでは、2 つの暦の位置のずれ（1000 km の跳び）を速度に混ぜない。
+    #[test]
+    fn velocity_difference_does_not_mix_two_ephemerides() {
+        use crate::ephem::EphemerisSource;
+        let epoch0 = Epoch { j2000_s: 0.0 };
+        let v = Vec3::new(10.0, -3.0, 2.0);
+        let pos = |e: Epoch| {
+            let t = e.j2000_s;
+            v * t
+                + if t > 100.0 {
+                    Vec3::new(1.0e6, 0.0, 0.0)
+                } else {
+                    Vec3::ZERO
+                }
+        };
+        let source = |e: Epoch| {
+            if e.j2000_s > 100.0 {
+                EphemerisSource::Analytic
+            } else {
+                EphemerisSource::De440
+            }
+        };
+        for t in [20.0, 60.0, 90.0, 100.0, 150.0, 300.0] {
+            let got = velocity_by_difference(pos, source, epoch0.plus_seconds(t), 60.0);
+            assert!((got - v).norm() < 1e-9, "t = {t}: {got:?}");
+        }
+    }
+
     use super::*;
 
     #[test]

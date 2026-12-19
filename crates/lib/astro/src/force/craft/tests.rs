@@ -10,9 +10,9 @@ fn craft() -> CraftValues {
     CraftValues {
         mass_kg: Some(8.0),
         drag_area_m2: Some(0.06),
-        drag_coefficient: 2.2,
+        drag_coefficient: Some(2.2),
         srp_area_m2: Some(0.09),
-        reflectivity: 1.3,
+        reflectivity: Some(1.3),
     }
 }
 
@@ -121,4 +121,31 @@ fn the_srp_acceleration_is_pressure_times_cr_area_over_mass() {
         want
     );
     assert!((at_one_au - 4.54e-6 * 1.3 * 0.09 / 8.0).abs() < 0.01e-6 * 1.3 * 0.09 / 8.0);
+}
+
+/// 係数を渡さなければ既定値（Cd 2.2、Cr 1.3）を当てる。書いた係数はそのまま。
+#[test]
+fn missing_coefficients_take_the_single_default() {
+    let bare = CraftValues {
+        drag_coefficient: None,
+        reflectivity: None,
+        ..craft()
+    };
+    let f = build(CentralBody::Earth, &bare).forces;
+    assert_eq!(f.drag.expect("drag").cd, DEFAULT_DRAG_COEFFICIENT);
+    assert_eq!(f.srp.expect("srp").cr, DEFAULT_REFLECTIVITY_COEFFICIENT);
+    assert_eq!(
+        (DEFAULT_DRAG_COEFFICIENT, DEFAULT_REFLECTIVITY_COEFFICIENT),
+        (2.2, 1.3)
+    );
+    let written = CraftValues {
+        drag_coefficient: Some(2.5),
+        reflectivity: Some(1.8),
+        ..craft()
+    };
+    let f = build(CentralBody::Earth, &written).forces;
+    assert_eq!(
+        (f.drag.expect("drag").cd, f.srp.expect("srp").cr),
+        (2.5, 1.8)
+    );
 }

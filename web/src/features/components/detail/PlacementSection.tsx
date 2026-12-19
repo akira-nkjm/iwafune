@@ -46,6 +46,14 @@ export function initialForm(part: PartRow): PlacementForm {
   };
 }
 
+/**
+ * 欄を作り直す鍵。欄は最初の値で作るので、部品の配置の値が変わったら（保存後に、設計と部品の応答のどちらが先に届いても）
+ * 作り直して、古い位置を書き戻さないようにする。
+ */
+export function placementKey(part: PartRow): string {
+  return `${part.id}|${JSON.stringify(initialForm(part))}`;
+}
+
 function sameForm(a: PlacementForm, b: PlacementForm): boolean {
   return (
     a.on === b.on &&
@@ -94,10 +102,13 @@ export function PlacementSection({
   design,
   part,
   configuration,
+  readOnly = false,
 }: {
   design: DesignView;
   part: PartRow;
   configuration?: string | null;
+  /** true の間は編集できない（形態を切り替えた直後で、部品が前の形態のものの間。別の形態の姿勢を上書きしないため） */
+  readOnly?: boolean;
 }) {
   const apply = useApplyOps();
   const t = useT().components.placement;
@@ -120,7 +131,7 @@ export function PlacementSection({
           <Button
             size="sm"
             variant="outline"
-            disabled={apply.isPending}
+            disabled={readOnly || apply.isPending}
             onClick={() =>
               apply.mutate({
                 ops: [{ op: "unset_configuration_pose", configuration, part: part.id }],
@@ -138,7 +149,7 @@ export function PlacementSection({
         form={form}
         onChange={edit}
         t={t}
-        disabled={Boolean(configuration)}
+        disabled={readOnly || Boolean(configuration)}
       />
       <Readout label={t.pointPose} pose={pointPose(design, part, form)} empty={t.origin} />
       <Field
@@ -151,6 +162,7 @@ export function PlacementSection({
           mono
           size="sm"
           value={form.position}
+          disabled={readOnly}
           placeholder={t.positionPlaceholder}
           onChange={(e) => edit({ position: e.target.value })}
         />
@@ -165,6 +177,7 @@ export function PlacementSection({
                 mono
                 size="sm"
                 value={form.angles[i]}
+                disabled={readOnly}
                 onChange={(e) => {
                   const angles: [string, string, string] = [...form.angles];
                   angles[i] = e.target.value;
@@ -179,7 +192,12 @@ export function PlacementSection({
       <Readout label={t.bodyFrame} pose={part.body?.quantities ?? null} empty="—" />
       <div className="flex flex-wrap items-center justify-end gap-3 px-3 py-1.5">
         {made.error && <span className="min-w-0 text-[11px] text-neg-ink">{made.error}</span>}
-        <Button size="sm" variant="outline" disabled={!made.ops || apply.isPending} onClick={place}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={readOnly || !made.ops || apply.isPending}
+          onClick={place}
+        >
           {t.apply}
         </Button>
       </div>
@@ -275,6 +293,12 @@ function Readout({
   );
 }
 
+/** 形態で上書きした姿勢。取付のある部品は取付点に対する姿勢、取付のない部品（根）は機体座標の姿勢 */
+function overriddenPose(part: PartRow): PoseQuantities | null {
+  if (!part.mount) return part.body?.quantities ?? null;
+  return part.mount.overridden ? part.mount.relative : null;
+}
+
 /** 部品詳細では上書きがある形態だけを読み、取付点に対する姿勢を表示する。 */
 export function PlacementOverrides({ design, part }: { design: DesignView; part: PartRow }) {
   const t = useT().components.placement;
@@ -294,11 +318,7 @@ export function PlacementOverrides({ design, part }: { design: DesignView; part:
             skeleton={<SkeletonBlock className="h-9" />}
           >
             {({ part }) => (
-              <Readout
-                label={idWithName(configuration)}
-                pose={part.mount?.overridden ? part.mount.relative : null}
-                empty="—"
-              />
+              <Readout label={idWithName(configuration)} pose={overriddenPose(part)} empty="—" />
             )}
           </QueryState>
         ))}

@@ -1,3 +1,7 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { checkScenarios, collectShots, parseArgs } from "./capture-shots.ts";
 import type { Scenario } from "./shots/scenarios.ts";
@@ -15,7 +19,7 @@ describe("parseArgs", () => {
 
 describe("collectShots / checkScenarios", () => {
   it("docs の目印は、名前付きを別の写真として集める", () => {
-    const shots = collectShots(new URL("../../docs", import.meta.url).pathname);
+    const shots = collectShots(fileURLToPath(new URL("../../docs", import.meta.url)));
     const ids = shots.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain("home");
@@ -32,3 +36,29 @@ describe("collectShots / checkScenarios", () => {
     ]);
   });
 });
+
+it("空白を含むスクリプトパスでも必須引数を検査する", () => {
+  const work = fs.mkdtempSync(path.join(import.meta.dirname, "../.entry fixture-"));
+  const script = path.join(import.meta.dirname, `.${path.basename(work)} capture-shots.ts`);
+  fs.copyFileSync(path.join(import.meta.dirname, "capture-shots.ts"), script);
+  try {
+    const result = spawnSync(process.execPath, [script], {
+      encoding: "utf-8",
+      env: { ...process.env, FUNE_BIN: "" },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("give the fune binary with --fune");
+  } finally {
+    fs.rmSync(script);
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it.each(["development.md", "ja/development.md"])(
+  "%s の撮影コマンドはリポジトリ直下の CLI を指す",
+  (file) => {
+    const docs = fs.readFileSync(new URL(`../../docs/${file}`, import.meta.url), "utf-8");
+    const fune = /pnpm -C site shots -- --fune (\S+)`/.exec(docs)?.[1] ?? "";
+    expect(parseArgs(["--fune", fune], {}).fune).toBe(path.resolve("../target/debug/fune"));
+  },
+);

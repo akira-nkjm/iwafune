@@ -270,6 +270,9 @@ pub struct OrbitViewStation {
     /// 測地緯度 [deg]、経度 [deg]（東が正）
     pub latitude_deg: f64,
     pub longitude_deg: f64,
+    /// 緯度・経度の表示値（CLI と GUI が同じ表記を使う。`*_deg` は描画用の数値）
+    pub latitude: QuantityView,
+    pub longitude: QuantityView,
     /// 地球固定座標の位置 [m]。
     pub position_ecef_m: [f64; 3],
     pub altitude: QuantityView,

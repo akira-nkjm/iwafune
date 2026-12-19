@@ -18,7 +18,7 @@ fn close(a: f64, b: f64, tol: f64) {
     );
 }
 
-fn thruster(id: &str, thrust: f64, isp: f64) -> PropulsionThruster {
+pub(super) fn thruster(id: &str, thrust: f64, isp: f64) -> PropulsionThruster {
     PropulsionThruster {
         id: id.to_owned(),
         thrust: Qty::from_raw(thrust),
@@ -370,14 +370,14 @@ fn transfer_to_the_moon_then_maneuver_about_the_moon() {
     close(insertion, pc.total_m_s(), 1e-6);
 }
 
-/// 天体間の遷移は低推力では計算せず、捕獲の軌道を書かなければ止まる。
+/// 天体間の遷移は数値伝播では計算せず（日付なしの低推力は渦巻きの見積もり。`spiral_tests`）、捕獲の軌道を書かなければ止まる。
 #[test]
 fn interbody_transfer_needs_impulsive_and_a_capture_orbit() {
     use sat_astro::ephem::CentralBody;
     let mut m = maneuver(
         "TMI",
         DvCategory::Insertion,
-        TransferMethod::LowThrust,
+        TransferMethod::Propagated,
         300.0,
     );
     m.target.body = Some(CentralBody::Mars);
@@ -389,4 +389,46 @@ fn interbody_transfer_needs_impulsive_and_a_capture_orbit() {
     let out = Maneuvers::run(&input(vec![m])).unwrap();
     // 400 km の LEO からの火星遷移の出発は ≈ 3.6 km/s（Curtis Example 8.4 は 300 km から 3.59 km/s）
     close(out.maneuvers[0].burns[0].delta_v.value() / 1e3, 3.6, 0.05);
+}
+
+#[test]
+fn invalid_capture_apoapsis_is_rejected() {
+    use sat_astro::ephem::CentralBody;
+    let mut m = raise();
+    m.target.body = Some(CentralBody::Moon);
+    m.target.altitude = None;
+    m.target.perigee_altitude = Some(Qty::from_raw(200_000.0));
+    m.target.apogee_altitude = Some(Qty::from_raw(-CentralBody::Moon.radius_m() - 1.0));
+    assert!(matches!(
+        super::plan::capture_apsides(CentralBody::Moon, &m.target, &m),
+        Err(crate::spec::AnalysisError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn non_finite_target_inclination_is_rejected() {
+    let mut m = raise();
+    m.target.inclination = Some(Qty::from_raw(f64::NAN));
+    assert!(matches!(
+        Maneuvers::run(&input(vec![m])),
+        Err(crate::spec::AnalysisError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn high_mass_ratio_sequence_converges_with_written_residual_fraction() {
+    use sat_astro::constants::G0;
+    use sat_units::typed::Fraction;
+    let mut m = raise();
+    let fraction = 0.1;
+    let end_fraction: f64 = 0.095;
+    m.delta_v = Some(Qty::from_raw(-220.0 * G0 * end_fraction.ln()));
+    let mut cfg = input(vec![m]);
+    cfg.residual_fraction = Some(Fraction::new(fraction));
+    cfg.dv_margin = Some(Fraction::new(0.0));
+    let result =
+        super::sequence::run(&cfg, super::sequence::Options::design(&cfg).unwrap()).unwrap();
+    // m_end = f·m_start = (m_dry + r·m_start)/(1+r)。
+    let expected = DRY / (end_fraction * (1.0 + fraction) - fraction);
+    assert!((result.initial_mass_kg / expected - 1.0).abs() < 1e-9);
 }

@@ -1,6 +1,7 @@
 //! Typst のソース。モジュール（`iwafune.typ`）は固定のテキスト（`template/iwafune.typ`）で、言語に依存する文言を持たない
 //! （文言は `data.json` が持つ）。例の文書は書き出した項目とケースから作る。
 
+use crate::labels::{Text, tr};
 use crate::model::{Item, Lang, ReportData};
 use std::fmt::Write;
 
@@ -9,6 +10,18 @@ pub const MODULE_FILE: &str = "iwafune.typ";
 
 /// 表と図の関数を持つ Typst のモジュール。
 pub const MODULE: &str = include_str!("template/iwafune.typ");
+
+/// 関節の項目を書き出すときだけ、モジュールの末尾に足す Typst（関節の無い設計のモジュールは変わらない）。
+pub const JOINTS_MODULE: &str = include_str!("template/joints.typ");
+
+/// 書き出す Typst のモジュール（関節の項目があれば、関節の関数を足す）。
+pub fn module(data: &ReportData) -> String {
+    let mut s = MODULE.to_owned();
+    if data.items.contains(&Item::Joints) {
+        s.push_str(JOINTS_MODULE);
+    }
+    s
+}
 
 /// 書き出した項目をすべて呼ぶ例の文書（`typst compile example.typ` でそのまま PDF になる）。
 pub fn example(data: &ReportData) -> String {
@@ -38,23 +51,21 @@ pub fn example(data: &ReportData) -> String {
 }
 
 fn section(s: &mut String, item: Item, data: &ReportData) {
-    let title = match item {
-        Item::Mass => "Mass",
-        Item::ModePower => "Power by mode",
-        Item::LinkBudget => "Link budget",
-        Item::ThermalResult => "Thermal results",
-        Item::ThermalHistory => "Temperature history",
-        Item::PowerHistory => "Power and battery history",
+    let (heading, call) = match item {
+        Item::Mass => (Text::ExampleMass, "mass-table"),
+        Item::ModePower => (Text::ExampleModePower, "mode-power-table"),
+        Item::LinkBudget => (Text::ExampleLinkBudget, "link-budget"),
+        Item::ThermalResult => (Text::ExampleThermalResult, "thermal-result"),
+        Item::ThermalHistory => (Text::ExampleThermalHistory, "thermal-history"),
+        Item::PowerHistory => (Text::ExamplePowerHistory, "power-history"),
+        Item::Joints => (Text::ExampleJoints, "joint-table"),
     };
-    let call = match item {
-        Item::Mass => "mass-table",
-        Item::ModePower => "mode-power-table",
-        Item::LinkBudget => "link-budget",
-        Item::ThermalResult => "thermal-result",
-        Item::ThermalHistory => "thermal-history",
-        Item::PowerHistory => "power-history",
-    };
+    let title = tr(data.lang, heading, &[]);
     let _ = writeln!(s, "\n= {title}");
+    if item == Item::Joints {
+        let _ = writeln!(s, "#{call}()\n#joint-mass-table()");
+        return;
+    }
     if item.per_case() && data.cases.is_empty() {
         let _ = writeln!(s, "#{call}()");
     } else if item.per_case() {
@@ -63,5 +74,30 @@ fn section(s: &mut String, item: Item, data: &ReportData) {
         }
     } else {
         let _ = writeln!(s, "#{call}()");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn example_headings_use_report_language() {
+        let mut data = ReportData {
+            schema: 1,
+            revision: String::new(),
+            project: String::new(),
+            lang: Lang::Ja,
+            items: Item::ALL.to_vec(),
+            cases: Vec::new(),
+            tables: Vec::new(),
+            figures: Vec::new(),
+            values: Vec::new(),
+        };
+        let japanese = example(&data);
+        data.lang = Lang::En;
+        let english = example(&data);
+        assert!(japanese.contains("\n= 質量\n"));
+        assert!(english.contains("\n= Mass\n"));
     }
 }

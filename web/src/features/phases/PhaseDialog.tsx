@@ -11,7 +11,7 @@ import { OpDialog } from "@/ops/OpDialog";
 import { useOpCheck } from "@/ops/use-op-check";
 import { phaseCommand } from "./phase-form";
 
-type TextKey = Exclude<keyof PhaseText, "id" | "configuration">;
+type TextKey = Exclude<keyof PhaseText, "id" | "configuration" | "fields" | "orbit">;
 
 /**
  * フェーズの追加・編集（`fune phase add|set` と同じ引数）。打った文字列のまま service に送り、Op にしてから確定する。

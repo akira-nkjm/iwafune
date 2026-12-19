@@ -14,7 +14,8 @@ export function useAfter(ms: number): boolean {
     const timer = setTimeout(() => setElapsed(true), ms);
     return () => clearTimeout(timer);
   }, [ms]);
-  return elapsed;
+  // 待機中に ms が 0 以下へ変わった場合、新しい effect は何もしないので、状態ではなく ms を見て完了とする
+  return elapsed || ms <= 0;
 }
 
 /** 置かれてからの経過秒（整数）。1 秒に 1 回だけ更新する。置かれている間だけ数える */

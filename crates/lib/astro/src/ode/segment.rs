@@ -2,6 +2,9 @@
 //!
 //! 熱のように、入力が区間ごとに滑らかで、途中でスイッチが切り替わる（サーモスタット）系向け。
 //! 切り替えの時刻は 1 刻みの中の密出力の補間に対する二分法（`math::bisect`）で求めるので、刻みの端に量子化されない。
+//! 刻みの終点で成立していなくても、内側（刻みを `SCAN_POINTS` 等分した点）で成立していれば止める。刻みの `1/SCAN_POINTS`
+//! より短く成立して解消する条件は見逃す（前提: 条件の継続は刻みの数 % より長い。適応刻みは状態の変化に合わせて刻むので通常は満たす）。
+//! 内側の走査は毎刻み密出力（追加段 3 回の右辺の評価）で行う。端の値と微分だけの補間による省略はしない。
 
 use super::dop853::{Control, drive, extend_for_dense, validate};
 use super::{Dop853, OdeState};
@@ -70,6 +73,28 @@ fn locate<S: OdeState>(
     }
 }
 
+/// 刻みの内側を走査する点の数（等分。刻みの 1/`SCAN_POINTS` より狭い区間で閉じる成立は見つけられない）。
+const SCAN_POINTS: usize = 16;
+
+/// 刻みの端ではイベントが成立していない（`event > 0`）が、内側で成立する時刻とその状態（密出力の補間）。無ければ `None`。
+/// 刻みを `SCAN_POINTS` 等分した点の最初の成立を挟む区間を二分法で詰める（端点の符号だけでは、刻み内で成立して解消する条件を見逃す）。
+fn locate_interior<S: OdeState>(
+    event: &impl Fn(f64, &S) -> f64,
+    step: &super::dense_output::Step<S>,
+) -> Option<(f64, S)> {
+    let at = |k: usize| step.t0 + step.h * k as f64 / SCAN_POINTS as f64;
+    let first = (1..SCAN_POINTS).find(|&k| event(at(k), &step.interpolate(at(k))) <= 0.0)?;
+    let (lo, hi) = (at(first - 1), at(first));
+    let root = bisect(
+        |t| event(t, &step.interpolate(t)),
+        lo,
+        hi,
+        root_tolerance(step.h, lo),
+        100,
+    )?;
+    Some((root, step.interpolate(root)))
+}
+
 pub(super) fn integrate_segment<S: OdeState>(
     cfg: &Dop853,
     f: &impl Fn(f64, &S) -> S,
@@ -97,22 +122,38 @@ pub(super) fn integrate_segment<S: OdeState>(
             stats,
         })
     };
-    if t1 <= t0 {
-        return done(t0, x0, false, h_start.unwrap_or(f64::INFINITY), stats, 0);
-    }
+    // 空の区間でも、開始時刻でイベントが成立していればイベントとして返す。
     if event(t0, &x0) <= 0.0 {
         return done(t0, x0, true, h_start.unwrap_or(f64::INFINITY), stats, 0);
     }
+    if t1 <= t0 {
+        return done(t0, x0, false, h_start.unwrap_or(f64::INFINITY), stats, 0);
+    }
     let located = Cell::new(None);
+    let dense_failed = Cell::new(None);
     let run = drive(cfg, &fc, t0, x0, t1, h_start, |step, t_new| {
-        if event(t_new, &step.y1) <= 0.0 {
-            extend_for_dense(&fc, step);
-            located.set(Some(locate(event, step, t_new)));
+        let at_end = event(t_new, &step.y1) <= 0.0;
+        // 刻みの内側は、端の値と微分だけの補間では判定できない（両端の微分が 0 でも内側で成立しうる）ので、毎刻み密出力で走査する
+        if let Err(e) = extend_for_dense(&fc, step) {
+            dense_failed.set(Some(e));
+            return Control::Stop;
+        }
+        let found = if at_end {
+            Some(locate(event, step, t_new))
+        } else {
+            locate_interior(event, step)
+        };
+        let stop = found.is_some();
+        located.set(found);
+        if stop {
             Control::Stop
         } else {
             Control::Continue
         }
     })?;
+    if let Some(e) = dense_failed.take() {
+        return Err(e);
+    }
     stats.accepted = run.accepted;
     stats.rejected = run.rejected;
     match located.take() {
@@ -144,6 +185,76 @@ mod tests {
         assert!((seg.t - (-(0.3_f64).ln())).abs() < 1e-8, "{}", seg.t);
         assert!((seg.y[0] - 0.3).abs() < 1e-9, "{}", seg.y[0]);
         assert!(seg.stats.accepted >= 1 && seg.stats.rhs_evals >= 12);
+    }
+
+    /// 刻みの内側で成立して終端では解消するイベント（`(t−0.25)(t−0.75) ≤ 0` は 0.25〜0.75）を、粗い刻み 1 つで見逃さない。
+    #[test]
+    fn event_that_holds_only_inside_a_step_is_found() {
+        let f = |_t: f64, _x: &[f64; 1]| [0.0];
+        let seg = cfg()
+            .integrate_segment(f, 0.0, [0.0], 1.0, Some(1.0), |t, _x: &[f64; 1]| {
+                (t - 0.25) * (t - 0.75)
+            })
+            .unwrap();
+        assert!(seg.event, "{seg:?}");
+        assert!((seg.t - 0.25).abs() < 1e-8, "{}", seg.t);
+    }
+
+    /// 両端の値と微分が 0 でも、刻みの内側（約 55 %）で成立するイベントを見逃さない
+    /// （x = t²(1−t)²、イベント 0.03 − x。端だけの 3 次補間はほぼ 0 で成立を見ない）。
+    #[test]
+    fn an_event_inside_a_step_with_flat_ends_is_found() {
+        let f = |t: f64, _x: &[f64; 1]| [2.0 * t * (1.0 - t) * (1.0 - 2.0 * t)];
+        let seg = cfg()
+            .integrate_segment(f, 0.0, [0.0], 1.0, Some(1.0), |_t, x: &[f64; 1]| {
+                0.03 - x[0]
+            })
+            .unwrap();
+        assert!(seg.event, "{seg:?}");
+        // x = 0.03 の最初の根: t²(1−t)² = 0.03 → t(1−t) = √0.03
+        let want = (1.0 - (1.0 - 4.0 * 0.03_f64.sqrt()).sqrt()) / 2.0;
+        assert!((seg.t - want).abs() < 1e-6, "{} vs {want}", seg.t);
+    }
+
+    /// 空の区間（`t1 == t0`）でも、開始時刻でイベントが成立していればイベントとして返す。
+    #[test]
+    fn empty_interval_reports_event_at_start() {
+        let f = |_t: f64, x: &[f64; 1]| [-x[0]];
+        let seg = cfg()
+            .integrate_segment(f, 1.0, [0.2], 1.0, None, |_t, x: &[f64; 1]| x[0] - 0.3)
+            .unwrap();
+        assert!(seg.event && seg.t == 1.0);
+    }
+
+    /// 密出力用の追加段の微分が有限でなければエラーにする（NaN の補間でイベントを黙って刻みの端にしない）。
+    #[test]
+    fn non_finite_dense_stage_is_an_error() {
+        // 最初の刻み h = 0.5 の追加段（刻みの 0.1・0.2 倍の時刻）でだけ NaN を返す。
+        let f = |t: f64, _x: &[f64; 1]| {
+            if (t - 0.05).abs() < 1e-12 || (t - 0.1).abs() < 1e-12 {
+                [f64::NAN]
+            } else {
+                [1.0]
+            }
+        };
+        let r =
+            cfg().integrate_segment(f, 0.0, [0.0], 2.0, Some(0.5), |_t, x: &[f64; 1]| 0.3 - x[0]);
+        assert!(r.is_err(), "{r:?}");
+    }
+
+    /// 尺度が 0 の成分（atol = 0 で y = 0）があっても、ほかの成分の誤差制御が効く。
+    #[test]
+    fn zero_scale_component_does_not_disable_error_control() {
+        let strict = Dop853 {
+            rtol: 1e-10,
+            atol: 0.0,
+            ..Dop853::default()
+        };
+        let f = |_t: f64, x: &[f64; 2]| [0.0, -x[1]];
+        let seg = strict
+            .integrate_segment(f, 0.0, [0.0, 1.0], 10.0, Some(5.0), |_t, _x: &[f64; 2]| 1.0)
+            .unwrap();
+        assert!((seg.y[1] - (-10.0_f64).exp()).abs() < 1e-8, "{}", seg.y[1]);
     }
 
     #[test]

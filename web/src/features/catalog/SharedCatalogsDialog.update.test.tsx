@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   data: undefined as unknown,
   error: null as { message: string } | null,
   pending: false,
+  close: () => {},
+  resets: 0,
 }));
 
 // 更新の呼び出しそのものは api/catalog.test.ts で見る。ここは返り値・エラー・実行中の表示だけを見る
@@ -20,13 +22,24 @@ vi.mock("@/api/catalog", () => ({
     data: state.data,
     variables: state.data || state.pending ? { name: "lab" } : undefined,
     mutate() {},
-    reset() {},
+    reset() {
+      state.resets += 1;
+    },
   }),
 }));
 vi.mock("@/ui/dialog", () => {
   const Pass = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
-    Dialog: Pass,
+    Dialog: ({
+      children,
+      onOpenChange,
+    }: {
+      children?: ReactNode;
+      onOpenChange: (o: boolean) => void;
+    }) => {
+      state.close = () => onOpenChange(false);
+      return <div>{children}</div>;
+    },
     DialogContent: Pass,
     DialogHeader: Pass,
     DialogTitle: Pass,
@@ -49,10 +62,10 @@ const catalogs: CatalogSourceView[] = [
   },
 ];
 
-function render(): string {
+function render(list: CatalogSourceView[] = catalogs): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <SharedCatalogsDialog catalogs={catalogs} open onOpenChange={() => {}} />
+      <SharedCatalogsDialog catalogs={list} open onOpenChange={() => {}} />
     </QueryClientProvider>,
   );
 }
@@ -62,6 +75,19 @@ describe("共有カタログの更新ボタンと結果", () => {
     state.data = undefined;
     state.error = null;
     state.pending = false;
+    state.resets = 0;
+  });
+
+  it("共有カタログが 1 つもなくても取得の操作を残す（外した記録を lock から消すため）", () => {
+    const html = render([{ name: "local", editable: true, shared: null }]);
+    expect(html).toContain(">取得<");
+  });
+
+  it("実行中の更新があるまま閉じても、その状態を消さない（開き直しで再送できないように）", () => {
+    state.pending = true;
+    render();
+    state.close();
+    expect(state.resets).toBe(0);
   });
 
   it("共有カタログごとに更新ボタンを出し（自前のカタログには出さない）、取得との違いを 1 行で説明する", () => {

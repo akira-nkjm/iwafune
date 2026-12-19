@@ -109,9 +109,24 @@ fn propagated_and_low_thrust_are_rejected_for_dated_transfers() {
         ManeuverMethod::Propagated,
     );
     assert_eq!(codes(&d), ["maneuver.transfer_method"]);
-    // 低推力は従来どおり `maneuver.body_method`
+    // 日付つきの低推力もまだ使えない（日付なしなら渦巻きの見積もりで使える）
     let d = design(Some(CentralBodyKind::Mars), tr, ManeuverMethod::LowThrust);
-    assert!(check(&d).iter().any(|x| x.code == "maneuver.body_method"));
+    assert_eq!(codes(&d), ["maneuver.transfer_method"]);
+    assert!(check(&d).iter().all(|x| x.code != "maneuver.body_method"));
+}
+
+/// 日付なしの天体間の低推力（渦巻きの見積もり）は使える。数値伝播は日付なしでも使えない。
+#[test]
+fn undated_low_thrust_between_bodies_is_allowed_but_propagated_is_not() {
+    let body_method = |m| {
+        check(&design(Some(CentralBodyKind::Mars), None, m))
+            .into_iter()
+            .filter(|x| x.code == "maneuver.body_method")
+            .count()
+    };
+    assert_eq!(body_method(ManeuverMethod::LowThrust), 0);
+    assert_eq!(body_method(ManeuverMethod::Impulsive), 0);
+    assert_eq!(body_method(ManeuverMethod::Propagated), 1);
 }
 
 /// `departure_by = "launcher"` は、前のマヌーバ（`after` がマヌーバ）があると警告（先に軌道を変える噴射は打ち上げ機の送り先と合わない）。

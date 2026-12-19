@@ -34,15 +34,10 @@ impl<'a> Context<'a> {
             .filter(|(id, _)| self.design.configurations.contains_key(*id))
     }
 
-    /// 無効な選択を、不足入力として選択元の欄に結び付ける。
-    pub(crate) fn require_configuration(&self) -> Result<(), MissingInputs> {
-        let Some((id, source)) = self.configuration else {
-            return Ok(());
-        };
-        if self.configuration().is_some() {
-            return Ok(());
-        }
-        let target = match source {
+    /// 形態の選択元の欄の対象（明示した形態、打ち上げ条件の `configuration`、フェーズの `configuration`）。選択が無ければ `None`。
+    fn selection_target(&self) -> Option<Target> {
+        let (id, source) = self.configuration?;
+        match source {
             ConfigurationSource::Explicit => Some(Target::configuration(id, None)),
             ConfigurationSource::Launch => {
                 Some(SettingPath::conditions(&["launch", "configuration"]).into())
@@ -50,9 +45,34 @@ impl<'a> Context<'a> {
             ConfigurationSource::Phase => self
                 .phase()
                 .map(|p| Target::phase(p.id.as_str(), Some("configuration"))),
+        }
+    }
+
+    /// 形態の選択に使った欄を読み出しの記録に残す（記録先が無ければ何もしない）。選択は入力を変えるので、読んだものとして数える。
+    pub(super) fn note_configuration_choice(&self) {
+        if let Some(target) = self.selection_target() {
+            self.note(target);
+        }
+    }
+
+    /// 区間ごとにフェーズを切り替えた文脈（`in_phase`）で、フェーズが指す形態が未定義なら `m` に記録する
+    /// （入口の `require_configuration` はケースのフェーズだけを見るので、区間ごとの解析がこれを呼ぶ）。
+    pub(crate) fn require_configuration_in(&self, m: &mut MissingInputs) {
+        if let Err(more) = self.require_configuration() {
+            m.extend(more);
+        }
+    }
+
+    /// 無効な選択を、不足入力として選択元の欄に結び付ける。
+    pub(crate) fn require_configuration(&self) -> Result<(), MissingInputs> {
+        let Some((id, _)) = self.configuration else {
+            return Ok(());
         };
+        if self.configuration().is_some() {
+            return Ok(());
+        }
         let mut missing = MissingInputs::new();
-        if let Some(target) = target {
+        if let Some(target) = self.selection_target() {
             missing.push(target, format!("Configuration `{id}` is not defined"));
         }
         Err(missing)

@@ -84,7 +84,7 @@ Growth is applied once per item, and the system reserve once to the limit, not t
 | System verdict | $M$ | $M<0$ | — |
 | Row verdict | $M_j$ | $M_j<0$ | — |
 
-A margin of zero or more is `ok`. A row without an allocation is `ok` with no margin, and without a limit there is no system verdict. A row can be a violation while the system is `ok`. `fune budget` exits with code 1 when inputs are missing or the system total (for mass, also the wet total) is a violation. `uncounted` lists parts left out for having no value.
+A margin of zero or more is `ok`. A row without an allocation is `ok` with no margin, and without a limit there is no system verdict. A row can be a violation while the system is `ok`. An allocation with an invalid or dimensionally incompatible unit is an input error (exit code 2). `fune budget` exits with code 1 when inputs are missing or the system total (for mass, also the wet total) is a violation. The mass budget also exits with code 1 if propulsion inputs are missing or the propellant analysis fails. `uncounted` lists parts left out for having no value.
 
 ### Worked example
 
@@ -154,12 +154,14 @@ In the GUI, the budget panels on the Overview show totals and limits, and the `C
 
 The row verdict is that of the decisive case, and a requirement is not `ok` if any case could not be verified. A row that is not verified has a reason.
 
+A budget case with uncounted parts is not verified and lists the part IDs in `detail`. For power, this includes unassigned parts and parts without a calculable average in the mode the budget uses for that case. A mass case also reports missing propellant inputs or a failed propellant analysis. A design without propulsion is evaluated on dry mass. A known budget violation takes precedence.
+
 | Reason | Meaning |
 |---|---|
 | `no_link` | No analysis or budget named |
 | `design_input` | Gives an analysis input, nothing to verify |
 | `missing_inputs` | Inputs missing (in `detail`), or a budget has no limit |
-| `failed` | The analysis failed |
+| `failed` | An analysis failed or the budget returned an error |
 | `key_not_produced` | No check with that key (produced keys in `detail`) |
 | `unknown_target` | The analysis, budget or case does not exist |
 

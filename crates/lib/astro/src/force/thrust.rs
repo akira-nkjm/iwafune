@@ -8,6 +8,7 @@
 //!   `β > 90°` は速度と逆向き（高度を下げる）。ΔV の総量の式は `crate::transfer::edelbaum` で、ここは向きだけを持つ。
 //! - 慣性固定（[`ThrustSteering::Inertial`]）: 噴射の始めに決めた ECI の向きのまま。
 
+use crate::AstroError;
 use crate::math::Vec3;
 use crate::state::OrbitState;
 use core::f64::consts::FRAC_PI_2;
@@ -26,13 +27,22 @@ pub enum ThrustSteering {
 }
 
 /// Edelbaum の始めの偏揺れ角 `β₀` [rad]（0〜π）。`v0`・`v1` は始めと目標の円軌道の速さ [m/s]、
-/// `delta_i_rad` は傾斜角の変化の大きさ。速さが正でなければ 0（接線方向）。
-pub fn edelbaum_initial_yaw_rad(v0_m_s: f64, v1_m_s: f64, delta_i_rad: f64) -> f64 {
+/// `delta_i_rad` は傾斜角の変化。等価な面変更角 π|Δi|/2 が π を超える入力はエラー。
+pub fn edelbaum_initial_yaw_rad(
+    v0_m_s: f64,
+    v1_m_s: f64,
+    delta_i_rad: f64,
+) -> Result<f64, AstroError> {
+    if delta_i_rad.is_nan() || delta_i_rad.abs() > 2.0 {
+        return Err(AstroError::InvalidInput(
+            "Edelbaum thrust steering needs an inclination change of at most 2 radians (about 114.6 degrees)".into(),
+        ));
+    }
     if !(v0_m_s > 0.0 && v1_m_s > 0.0) {
-        return 0.0;
+        return Ok(0.0);
     }
     let half = FRAC_PI_2 * delta_i_rad.abs();
-    half.sin().atan2(v0_m_s / v1_m_s - half.cos())
+    Ok(half.sin().atan2(v0_m_s / v1_m_s - half.cos()))
 }
 
 /// ΔV `delta_v_m_s` を積んだときの Edelbaum の偏揺れ角 `β` [rad]（0〜π）。
@@ -54,7 +64,9 @@ pub fn cos_argument_of_latitude(state: &OrbitState) -> f64 {
 pub fn tangential_direction(state: &OrbitState, yaw_rad: f64, normal_sign: f64) -> Vec3 {
     let along = state.v_eci.normalized().unwrap_or(Vec3::X);
     let normal = state.orbit_normal();
-    along * yaw_rad.cos() + normal * (normal_sign.signum() * yaw_rad.sin())
+    let direction = along * yaw_rad.cos() + normal * (normal_sign.signum() * yaw_rad.sin());
+    // 位置と速度が平行で面が決まらない縮退では、法線が速度に直交せず長さが 1 にならない。単位長に直す。
+    direction.normalized().unwrap_or(along)
 }
 
 /// 推力の加速度 [m/s²] = 向き（単位ベクトル）× 推力 [N] / 質量 [kg]。質量が正でなければ 0。
@@ -71,13 +83,26 @@ mod tests {
     use super::*;
     use core::f64::consts::PI;
 
+    /// 位置と速度が平行（軌道面が決まらない）でも、推力の向きは単位ベクトル。
+    #[test]
+    fn tangential_direction_is_a_unit_vector_in_a_degenerate_state() {
+        let state = OrbitState {
+            r_eci: Vec3::new(0.0, 0.0, 7.0e6),
+            v_eci: Vec3::new(0.0, 0.0, 7500.0),
+        };
+        for yaw in [0.0, 0.5, 1.0, 2.0] {
+            let d = tangential_direction(&state, yaw, 1.0);
+            assert!((d.norm() - 1.0).abs() < 1e-12, "yaw {yaw}: {}", d.norm());
+        }
+    }
+
     #[test]
     fn coplanar_yaw_is_along_or_against_velocity() {
         // 傾斜角を変えなければ、上げるときは β = 0、下げるときは β = π
-        assert!(edelbaum_initial_yaw_rad(7600.0, 7500.0, 0.0).abs() < 1e-12);
-        assert!((edelbaum_initial_yaw_rad(7500.0, 7600.0, 0.0) - PI).abs() < 1e-12);
+        assert!(edelbaum_initial_yaw_rad(7600.0, 7500.0, 0.0).unwrap().abs() < 1e-12);
+        assert!((edelbaum_initial_yaw_rad(7500.0, 7600.0, 0.0).unwrap() - PI).abs() < 1e-12);
         // 速さを変えない面の変更は β = 90°（Edelbaum の式で Δv = v π Δi / 2）
-        let b = edelbaum_initial_yaw_rad(7500.0, 7500.0, 0.1);
+        let b = edelbaum_initial_yaw_rad(7500.0, 7500.0, 0.1).unwrap();
         assert!(
             (b - (FRAC_PI_2 - FRAC_PI_2 * 0.1 / 2.0)).abs() < 1e-12,
             "{b}"
@@ -89,7 +114,7 @@ mod tests {
         // v cos β = v₀ cos β₀ − Δv・v sin β = v₀ sin β₀ を Δv_Edelbaum まで回すと v = v₁
         let (v0, v1, di) = (7600.0_f64, 7500.0_f64, 2.0_f64.to_radians());
         let dv = crate::transfer::combined_burn_m_s(v0, v1, FRAC_PI_2 * di);
-        let b0 = edelbaum_initial_yaw_rad(v0, v1, di);
+        let b0 = edelbaum_initial_yaw_rad(v0, v1, di).unwrap();
         let b = edelbaum_yaw_rad(v0, b0, dv);
         let (vs, vc) = (v0 * b0.sin(), v0 * b0.cos() - dv);
         assert!(((vs * vs + vc * vc).sqrt() - v1).abs() < 1e-9);

@@ -170,3 +170,17 @@ fn invalid_mass_ratio_and_non_collinear_requests_are_typed_errors() {
         Err(Cr3bpError::NotCollinear(_))
     ));
 }
+
+/// 質量比が非常に小さくても（γ ≈ (μ/3)^(1/3) が固定の余白 1e-9 より小さい）、L1・L2 の根を外さない。
+#[test]
+fn collinear_points_exist_for_a_tiny_mass_ratio() {
+    let cr = Cr3bp::new(1e-27).expect("mu");
+    let gamma_hill = (1e-27_f64 / 3.0).cbrt();
+    for p in [LibrationPoint::L1, LibrationPoint::L2] {
+        let g = cr.gamma(p).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+        assert!(
+            (g / gamma_hill - 1.0).abs() < 1e-6,
+            "{p:?}: {g} vs {gamma_hill}"
+        );
+    }
+}

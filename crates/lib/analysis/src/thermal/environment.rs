@@ -61,11 +61,32 @@ impl ThermalEnvironment {
             .unwrap_or(Qty::from_raw(DEFAULT_SPACE_TEMPERATURE_K))
     }
 
-    /// 中心天体 `central` に合わせて値を決める（モジュールの説明の順）。
+    /// 書かれた値の検査（**熱環境の値の検査はここだけ**）。太陽光・天体の赤外・背景温度は有限で 0 以上、
+    /// アルベドは 0 以上 1 以下。負の太陽光は吸収熱を負にして内部発熱と相殺するので通さない。
+    fn validate(&self) -> Result<(), AnalysisError> {
+        let non_negative = |key: &str, v: Option<f64>| match v {
+            Some(x) if !(x.is_finite() && x >= 0.0) => Err(AnalysisError::InvalidInput(format!(
+                "Thermal environment {key} must be finite and not negative (got {x})"
+            ))),
+            _ => Ok(()),
+        };
+        non_negative("solar_flux", self.solar_flux.map(Qty::value))?;
+        non_negative("planet_ir", self.planet_ir.map(Qty::value))?;
+        non_negative("space_temperature", self.space_temperature.map(Qty::value))?;
+        match self.albedo.map(Fraction::value) {
+            Some(a) if !(0.0..=1.0).contains(&a) => Err(AnalysisError::InvalidInput(format!(
+                "Thermal environment albedo must be between 0 and 1 (got {a})"
+            ))),
+            _ => Ok(()),
+        }
+    }
+
+    /// 中心天体 `central` に合わせて値を決める（モジュールの説明の順）。書かれた値は先に検査する（[`Self::validate`]）。
     pub(crate) fn resolve(
         &self,
         central: CentralBody,
     ) -> Result<ResolvedEnvironment, AnalysisError> {
+        self.validate()?;
         let defaults = planet_environment(central);
         if central == CentralBody::Sun {
             return Ok(ResolvedEnvironment {
@@ -148,6 +169,74 @@ pub struct ThermalEnvironmentUsed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_each_invalid_environment_override() {
+        let mut accepted = Vec::new();
+        for central in [CentralBody::Earth, CentralBody::Sun] {
+            for value in [-1.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+                let overrides = [
+                    (
+                        "solar_flux",
+                        ThermalEnvironment {
+                            solar_flux: Some(Qty::from_raw(value)),
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "planet_ir",
+                        ThermalEnvironment {
+                            planet_ir: Some(Qty::from_raw(value)),
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "space_temperature",
+                        ThermalEnvironment {
+                            space_temperature: Some(Qty::from_raw(value)),
+                            ..Default::default()
+                        },
+                    ),
+                    (
+                        "albedo",
+                        ThermalEnvironment {
+                            albedo: Some(Fraction::new(value)),
+                            ..Default::default()
+                        },
+                    ),
+                ];
+                for (key, env) in overrides {
+                    match env.used(central) {
+                        Err(AnalysisError::InvalidInput(msg)) => {
+                            assert!(msg.contains(key), "{msg}")
+                        }
+                        other => accepted.push(format!("{central:?} {key}={value}: {other:?}")),
+                    }
+                }
+            }
+            let high = ThermalEnvironment {
+                albedo: Some(Fraction::new(1.01)),
+                ..Default::default()
+            };
+            if high.used(central).is_ok() {
+                accepted.push(format!("{central:?} albedo=1.01"));
+            }
+            for albedo in [0.0, 1.0] {
+                let edge = ThermalEnvironment {
+                    solar_flux: Some(Qty::from_raw(0.0)),
+                    planet_ir: Some(Qty::from_raw(0.0)),
+                    space_temperature: Some(Qty::from_raw(0.0)),
+                    albedo: Some(Fraction::new(albedo)),
+                    ..Default::default()
+                };
+                assert!(edge.used(central).is_ok());
+            }
+        }
+        assert!(
+            accepted.is_empty(),
+            "accepted invalid inputs: {accepted:#?}"
+        );
+    }
 
     /// プリセットは書かれていない値だけを埋める（地球）: 高温にアルベド 0.3 を書くと、太陽光 1414・赤外 258 は
     /// プリセット、アルベドは書いた 0.3。

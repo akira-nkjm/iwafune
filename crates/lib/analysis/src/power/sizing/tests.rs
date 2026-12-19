@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 fn sap(area: f64, normal: Vec3) -> SolarArray {
     SolarArray {
+        albedo: None,
         panels: vec![SolarPanel {
             id: "SAP".into(),
             area: Qty::from_raw(area),

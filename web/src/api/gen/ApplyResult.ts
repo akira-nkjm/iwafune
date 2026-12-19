@@ -2,6 +2,7 @@
 import type { ChangedFile } from "./ChangedFile";
 import type { DiagnosticView } from "./DiagnosticView";
 import type { RemovedKeys } from "./RemovedKeys";
+import type { RenamedId } from "./RenamedId";
 
 /**
  * Op の一括適用の結果。
@@ -20,6 +21,10 @@ diagnostics: Array<DiagnosticView>,
  * ファイルごと。書き込む前の dry run にも載る。無ければ空）
  */
 removed: Array<RemovedKeys>, 
+/**
+ * 名前の変更の結果（Op の順。`to` はサーバーが確定した ID で、カタログ品はカタログ名を補った形。GUI が変更後の対象を選び直す）
+ */
+renamed: Array<RenamedId>, 
 /**
  * 同じ操作をする CLI のコマンド（「CLI としてコピー」用）
  */

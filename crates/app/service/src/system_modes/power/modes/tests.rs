@@ -95,6 +95,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
             Qty::from_raw(10.0),
         ),
         array: SolarArray {
+            albedo: None,
             panels: Vec::new(),
             solar_flux: None,
             conversion_efficiency: None,
@@ -151,6 +152,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
         complete_orbits: 1,
         span_fallback: None,
         orbit_average_generation: Qty::from_raw(30.0),
+        orbit_average_albedo: None,
         sunlit_fraction: Fraction::new(0.5),
         eclipses: vec![sat_astro::timeline::Window {
             start: Qty::from_raw(10.0),

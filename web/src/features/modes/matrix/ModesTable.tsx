@@ -27,6 +27,7 @@ export function ModesTable({
   levels,
   eclipse,
   onCell,
+  drafted,
 }: {
   /** 列（モード）の見出し */
   modes: ModeHeader[];
@@ -39,6 +40,8 @@ export function ModesTable({
   groups: MatrixGroup[];
   /** セルを書き換えたとき（下書きにする） */
   onCell: OnCell;
+  /** そのモードに未保存の編集があるか（あるあいだは名前を変えさせない） */
+  drafted: (mode: string) => boolean;
 }) {
   const tm = useT().modes;
   return (
@@ -65,6 +68,7 @@ export function ModesTable({
                     mode={m}
                     previous={modes[index - 1]?.id}
                     next={modes[index + 1]?.id}
+                    drafted={drafted(m.id)}
                   />
                 )}
               </div>

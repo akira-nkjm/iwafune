@@ -46,7 +46,15 @@ export function KpiCard({
           <QuantityText>{value}</QuantityText>
         </div>
       )}
-      <TickBar ratio={loading ? 0 : ratio} tone={tone} marker={marker} label={barLabel} />
+      {/* 読み込み中のバーは見た目だけ（0% のメーターとして読み上げさせない）。測れるものが無いカードは破線のまま */}
+      <div aria-hidden={loading || undefined}>
+        <TickBar
+          ratio={loading && ratio !== null ? 0 : ratio}
+          tone={tone}
+          marker={marker}
+          label={barLabel ?? label}
+        />
+      </div>
       {/* 左右が収まらなければ折り返す（切り詰めて重ねない） */}
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11.5px]">
         <span className="min-w-0 text-ink-3">{footer}</span>

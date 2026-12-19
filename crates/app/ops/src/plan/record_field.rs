@@ -3,6 +3,7 @@
 //! 書けない値（参照の先が無い・次元が合わない）は書いたあとの `check` が拒む。
 
 use super::ids::{Record, found};
+use super::phases::check_case_epoch;
 use super::records::writable_source;
 use crate::error::OpError;
 use fune_model::Design;
@@ -14,6 +15,9 @@ use fune_store::write::records::{
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+
+/// ケースの `epoch` の欄の名前（時刻として読めるかを `SetCaseEpoch` と同じく確かめる）。
+const CASE_EPOCH: &str = "epoch";
 
 /// レコード `id`（`kind` の集まり）の欄 `field` だけを書き換えて書き戻す。
 pub(super) fn set_record_field(
@@ -28,6 +32,9 @@ pub(super) fn set_record_field(
         .map_err(|e| OpError::invalid(e.to_string()))?;
     match kind {
         RecordKind::Case => {
+            if let (CASE_EPOCH, Some(RecordValue::Text(text))) = (field, value) {
+                check_case_epoch(text)?;
+            }
             let current = found(design.cases.get(id), Record::Case, id)?;
             rewrite(edits, &layout::case_file(id), current, field, value, &[])
         }

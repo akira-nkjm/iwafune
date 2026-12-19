@@ -34,17 +34,33 @@ kind: string,
  */
 value?: string | null, 
 /**
+ * `value` の出典（JSON。`{"source":"S1","at":"p.12"}`。書かれたキーだけ）
+ */
+value_from?: string | null, 
+/**
  * 許容の幅（`"0.5 K"`。`equal` だけ）
  */
 tolerance?: string | null, 
+/**
+ * `tolerance` の出典（JSON）
+ */
+tolerance_from?: string | null, 
 /**
  * 範囲の下限（`range` だけ）
  */
 min?: string | null, 
 /**
+ * `min` の出典（JSON）
+ */
+min_from?: string | null, 
+/**
  * 範囲の上限（`range` だけ）
  */
 max?: string | null, 
+/**
+ * `max` の出典（JSON）
+ */
+max_from?: string | null, 
 /**
  * すべてのケースで成り立つ（`"true"` / `"false"`）
  */

@@ -131,6 +131,10 @@ pub enum RefSite {
     ManeuverThruster { maneuver: String },
     /// スラスタの部品が推薬を取るタンク（部品の属性 `tank` の値。`parts/<…>.toml` の `[attr.tank]`）
     PartTank { part: String },
+    /// 部品の独自の属性が指す部品（属性定義の `references = "part"`。`tank` 以外。`parts/<…>.toml` の `[attr.<属性>]`）
+    PartAttr { part: String, attr: String },
+    /// 属性定義の `fov_axis`（視野の半角の属性が、どの方向の属性のまわりかを指す。`attributes/<属性>.toml`）
+    AttributeFovAxis { attribute: String },
     /// マヌーバの噴射するモード（`[constraints].mode`）
     ManeuverMode { maneuver: String },
     /// 解析ケースのフェーズ（`cases/<ケース>.toml` の `phase`）

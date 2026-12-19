@@ -152,6 +152,8 @@ export const conditionsJa = {
       map: "地上軌跡の図",
       lon: "経度",
       lat: "緯度",
+      /** 地図の格子線の目盛り（度。負は −） */
+      tick: (deg: number) => `${deg < 0 ? "−" : ""}${Math.abs(deg)}°`,
       time: {
         group: "時刻",
         slider: "フェーズの始めからの時刻",
@@ -189,6 +191,7 @@ export const conditionsJa = {
         space: "回転座標系の軌道の 3D 図",
         axisX: "x",
         axisY: "y",
+        noPaths: "描く区間の軌道が、この回転座標系にありません。",
         fit: "表示範囲",
         fitPaths: "軌道に合わせる",
         fitRings: "周回する天体の軌道も収める",
@@ -228,6 +231,7 @@ export const conditionsJa = {
       empty: "軌道を作れたフェーズがありません。次の入力が足りません。",
       nothingShown: "描くフェーズを選んでください。",
     },
+    cannotLoadAnalyses: (message: string) => `解析の一覧を読み込めませんでした: ${message}`,
     visibilityOnGround: "地上局ごとの可視は「地上局」のページにあります。",
     ground: "地上局",
     groundSubtitle: "conditions/ground/ の地上局と、地上局ごとの可視",

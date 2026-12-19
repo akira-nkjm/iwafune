@@ -3,7 +3,7 @@ use crate::dto::{
     AnalysisRunStatus, AocsAnalysisState, AocsModeView, AocsUnloadMeans, AocsUnloadTime,
     QuantityView,
 };
-use crate::error::Result;
+use crate::error::{Result, ServiceError};
 use crate::workspace::Snapshot;
 use fune_projection::{Context, MissingInputs, aocs};
 use sat_analysis::aocs::{RwUnloading, SensorFov, UnloadTime, UnloadTimeOutput};
@@ -17,7 +17,7 @@ struct ModeIndependent {
 }
 
 pub(super) fn views(s: &Snapshot) -> Result<Vec<crate::dto::SystemModeView>> {
-    let shared = mode_independent(s);
+    let shared = mode_independent(s)?;
     s.design
         .ordered_modes()
         .into_iter()
@@ -36,7 +36,7 @@ pub(super) fn views(s: &Snapshot) -> Result<Vec<crate::dto::SystemModeView>> {
 /// 1 モードのカード（アンロード時間も求める。複数モードを並べるときは `views` が 1 回だけ求める）。
 #[cfg(test)]
 pub(super) fn mode_view(s: &Snapshot, mode: &str) -> Result<AocsModeView> {
-    mode_view_with(s, mode, &mode_independent(s))
+    mode_view_with(s, mode, &mode_independent(s)?)
 }
 
 /// 既定ケースの軌道条件を保つ文脈（姿勢則は各モードから選ぶので、ここでは選ばない）。
@@ -47,18 +47,18 @@ fn case_context(s: &Snapshot) -> std::result::Result<Context<'_>, MissingInputs>
 }
 
 /// アンロード時間（`aocs.unload_time`）の入力はモードを取らないので、モードごとに回さない。
-fn mode_independent(s: &Snapshot) -> ModeIndependent {
+fn mode_independent(s: &Snapshot) -> Result<ModeIndependent> {
     let ctx = case_context(s);
     let (out, unloading) = evaluate::<UnloadTime>(
         s,
         ctx.as_ref()
             .map_err(Clone::clone)
             .and_then(aocs::unload_time),
-    );
-    ModeIndependent {
+    )?;
+    Ok(ModeIndependent {
         unload_times: out.map(|o| unload_times(&o)).unwrap_or_default(),
         unloading,
-    }
+    })
 }
 
 /// 解析が出した手段（MTQ・RCS）ごとのアンロード時間。RCS は最悪の向きで、捨てられない向きがあれば出さない。
@@ -98,13 +98,13 @@ fn mode_view_with(s: &Snapshot, mode: &str, shared: &ModeIndependent) -> Result<
         ctx.as_ref()
             .map_err(Clone::clone)
             .and_then(|c| aocs::rw_unloading_for_mode(c, Some(mode))),
-    );
+    )?;
     let (_, sensor_fov) = evaluate::<SensorFov>(
         s,
         ctx.as_ref()
             .map_err(Clone::clone)
             .and_then(|c| aocs::sensor_fov_for_mode(c, Some(mode))),
-    );
+    )?;
     Ok(AocsModeView {
         attitude: crate::attitude_view::view(context, mode),
         devices: super::devices::groups(context, &mode_def)?,
@@ -126,7 +126,7 @@ fn mode_view_with(s: &Snapshot, mode: &str, shared: &ModeIndependent) -> Result<
 fn evaluate<A: Analysis>(
     s: &Snapshot,
     input: std::result::Result<A::Input, MissingInputs>,
-) -> (Option<A::Output>, AocsAnalysisState) {
+) -> Result<(Option<A::Output>, AocsAnalysisState)> {
     let mut state = AocsAnalysisState {
         status: AnalysisRunStatus::Ok,
         verdict: None,
@@ -138,20 +138,22 @@ fn evaluate<A: Analysis>(
         Err(m) => {
             state.status = AnalysisRunStatus::MissingInputs;
             state.missing = crate::fixes::complete(s, m.into_vec());
-            return (None, state);
+            return Ok((None, state));
         }
     };
     match sat_analysis::catalog::run_typed::<A>(&input) {
         Ok(out) => {
-            let value = serde_json::to_value(&out).ok();
-            let checks = crate::analysis::checks::collect_checks(value.as_ref());
+            let value = serde_json::to_value(&out).map_err(|e| {
+                ServiceError::Internal(format!("Cannot serialize the output of {}: {e}", A::ID))
+            })?;
+            let checks = crate::analysis::checks::collect_checks(Some(&value))?;
             state.verdict = Verdict::worst(checks.iter().map(|c| c.verdict));
-            (Some(out), state)
+            Ok((Some(out), state))
         }
         Err(e) => {
             state.status = AnalysisRunStatus::Failed;
             state.error = Some(e.to_string());
-            (None, state)
+            Ok((None, state))
         }
     }
 }

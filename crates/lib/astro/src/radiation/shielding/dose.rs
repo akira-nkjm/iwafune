@@ -85,22 +85,34 @@ fn prepare_depths(depths: &[f64]) -> Result<(Vec<f64>, Vec<f64>), AstroError> {
 }
 
 /// 板の曲線から球の中心の「半分の線量」（`SPHERE`）: 直進近似で `D_sphere = D (1 − dlnD/dlnz)`。
-/// 先頭から線量が正の深さ（3 点以上）までで求め、線量が 0 になった深さから先は 0。
-/// 正の深さが 3 点未満なら補間できないので全部 0。
+/// 先頭から線量が正の深さまでで求め、線量が 0 になった深さから先は 0（本当の 0）。傾きの出し方は正の深さの数で変える
+/// （[`log_slopes`]）。補間点が足りない深さを 0 にすると本当の 0 と区別できないので、2 点以下でも 0 にしない。
 pub(super) fn sphere_from_slab(ln_z: &[f64], dose: &[f64]) -> Vec<f64> {
     let positive = dose.iter().take_while(|d| **d > 0.0).count();
     let mut out = vec![0.0; dose.len()];
-    if positive < 3 {
-        return out;
-    }
     let ln_d: Vec<f64> = dose[..positive].iter().map(|d| d.ln()).collect();
-    let Some(spline) = NaturalSpline::new(&ln_z[..positive], &ln_d) else {
-        return out;
-    };
+    let slopes = log_slopes(&ln_z[..positive], &ln_d);
     for i in 0..positive {
-        out[i] = dose[i] * (1.0 - spline.derivative(ln_z[i]));
+        out[i] = dose[i] * (1.0 - slopes[i]);
     }
     out
+}
+
+/// `dln D / dln z` を各点で。3 点以上は自然スプライン、2 点は ln–ln の直線の傾き、1 点は傾きを 0 とみなす
+/// （減る曲線の傾きは負なので、球の線量は板の線量以上。1 点では板の線量を下限にする）。
+fn log_slopes(ln_z: &[f64], ln_d: &[f64]) -> Vec<f64> {
+    match ln_z.len() {
+        0 => Vec::new(),
+        1 => vec![0.0],
+        2 => {
+            let s = (ln_d[1] - ln_d[0]) / (ln_z[1] - ln_z[0]);
+            vec![s, s]
+        }
+        n => NaturalSpline::new(ln_z, ln_d).map_or_else(
+            || vec![0.0; n],
+            |spline| ln_z.iter().map(|z| spline.derivative(*z)).collect(),
+        ),
+    }
 }
 
 fn geometry(semi: Vec<f64>, finite: Vec<f64>, ln_z: &[f64]) -> GeometryDoses {

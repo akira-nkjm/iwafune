@@ -7,7 +7,7 @@ import type { UnloadTimeRcsResult } from "./UnloadTimeRcsResult";
  */
 export type UnloadTimeRcs = { 
 /**
- * 方向ごとの結果（`momentum_direction` を与えたらその 1 つ、無ければ機体の ±x・±y・±z）
+ * 方向ごとの結果（`momentum_direction` を与えたらその 1 つ、無ければ機体の正負の軸方向と対角方向）
  */
 directions: Array<UnloadTimeRcsResult>, 
 /**

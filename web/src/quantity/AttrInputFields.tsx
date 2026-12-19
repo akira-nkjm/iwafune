@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { AttrInput, ValueView } from "@/api/types";
 import { useT } from "@/i18n";
 import { CommitInput } from "@/kit/forms/CommitInput";
@@ -50,10 +50,11 @@ function SelectField({
 }) {
   const t = useT().quantity;
   const current = choiceText(value);
+  // 候補の有無は今の値を足す前に決める（候補が無いのに消えた部品の値だけで欄が有効になり、案内が出ないのを避ける）
+  const none = choices.length === 0;
   const options = choices.map((c) => ({ value: c.value, label: choiceLabel(c) }));
   if (current && !options.some((o) => o.value === current))
     options.unshift({ value: current, label: current });
-  const none = options.length === 0;
   return (
     <WithError label={label}>
       <NativeSelect
@@ -132,7 +133,8 @@ export function InputField({
   input,
   ...rest
 }: { input: OtherInput } & Omit<InputFieldProps<"text">, "input">) {
-  // 表の関数の引数は種類ごとに違う（`input` だけが違う）ので、種類の和に合わせて呼ぶ
-  const render = INPUT_FIELDS[input.kind] as (p: { input: OtherInput } & typeof rest) => ReactNode;
-  return <>{render({ input, ...rest })}</>;
+  // 表の関数の引数は種類ごとに違う（`input` だけが違う）ので、種類の和に合わせる。
+  // 部品として描く（関数を直接呼ぶと、種類が変わったとき欄の hook の数が変わる）
+  const Field = INPUT_FIELDS[input.kind] as ComponentType<{ input: OtherInput } & typeof rest>;
+  return <Field input={input} {...rest} />;
 }

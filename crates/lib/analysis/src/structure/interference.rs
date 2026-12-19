@@ -21,20 +21,24 @@
 //!
 //! 幾何は [`obb`]（向きつきの箱の分離軸の判定）。
 
+pub(crate) mod checks;
 pub mod edge_contact;
 pub mod obb;
+pub mod range_report;
 mod scan;
+mod swept;
 
-use super::acknowledged::{Acknowledgement, note};
-use crate::spec::quantity_text;
+use super::acknowledged::Acknowledgement;
 use crate::spec::{
-    Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict,
-    ensure_non_negative,
+    Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, ensure_non_negative,
 };
+use crate::structure::joint_range::{JointRangeSweep, SweptJoint};
+use checks::checks;
 use edge_contact::EdgeContact;
+use range_report::{InterferenceRangePair, merge};
 use sat_astro::math::{Quat, Vec3};
-use sat_units::typed::{Dimensionless, Length, Qty};
-use scan::{Scan, scan_pairs};
+use sat_units::typed::{Length, Qty};
+use scan::scan_pairs;
 use serde::{Deserialize, Serialize};
 
 /// 重なりの深さの許容差の既定 [m]（0.1 mm）。これ以下の重なりは干渉に数えない。
@@ -74,6 +78,10 @@ pub struct InterferenceInput {
     /// 承知済みの組（いま見ている配置に効くもの。順序のない組として照合する）
     #[serde(default)]
     pub acknowledged: Vec<Acknowledgement>,
+    /// 可動範囲を走査する関節（無ければ書かれた姿勢だけ。固定の関節は書かれた角度の 1 つだけ）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<SweptJoint>>"))]
+    pub joints: Vec<SweptJoint>,
 }
 
 /// 重なっている組 1 つ。
@@ -160,6 +168,18 @@ pub struct InterferenceOutput {
     pub skipped: Vec<InterferenceSkipped>,
     /// 員数が 2 以上の部品
     pub repeated: Vec<InterferenceRepeated>,
+    /// 関節の可動範囲のどこかで重なる組（最悪の深い順。承知済みも入る）。書かれた姿勢では重なっていない組と、書かれた姿勢でも
+    /// 重なっていて範囲で重なり方が変わる組（`at_written_pose`。その行は `overlaps` にもあり、変わらない）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(
+        feature = "ts",
+        ts(optional, as = "Option<Vec<InterferenceRangePair>>")
+    )]
+    pub joint_overlaps: Vec<InterferenceRangePair>,
+    /// 走査した関節（見落としの上限もここ）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<JointRangeSweep>>"))]
+    pub joint_sweeps: Vec<JointRangeSweep>,
     /// 判定（重なりは組ごとの警告。重なりが無ければ ok の 1 つ）
     pub checks: Vec<Check>,
 }
@@ -184,6 +204,9 @@ impl Analysis for Interference {
         ensure_non_negative("Interference tolerance", tolerance.value())?;
         let (judged, mut skipped) = usable_boxes(&input.boxes, &input.unsized_parts);
         let scan = scan_pairs(&judged, tolerance.value(), &input.acknowledged);
+        let swept = swept::sweep_joints(&judged, &input.joints, tolerance.value())?;
+        let joint_overlaps = merge(&scan, &judged, &swept, &input.acknowledged);
+        let joint_sweeps: Vec<JointRangeSweep> = swept.into_iter().map(|j| j.sweep).collect();
         skipped.sort_by(|a, b| a.id.cmp(&b.id));
         let repeated = judged
             .iter()
@@ -193,7 +216,13 @@ impl Analysis for Interference {
                 count: b.count,
             })
             .collect();
-        let checks = checks(&scan, judged.len(), tolerance);
+        let checks = checks(
+            &scan,
+            &joint_overlaps,
+            &joint_sweeps,
+            judged.len(),
+            tolerance,
+        );
         Ok(InterferenceOutput {
             tolerance,
             parts_judged: count(judged.len()),
@@ -204,6 +233,8 @@ impl Analysis for Interference {
             min_clearance: scan.clearance,
             skipped,
             repeated,
+            joint_overlaps,
+            joint_sweeps,
             checks,
         })
     }
@@ -263,55 +294,7 @@ pub(crate) fn on_mount_chain(
     a_ancestors.iter().any(|x| x == b_id) || b_ancestors.iter().any(|x| x == a_id)
 }
 
-/// 向きの成分の文（丸めた -0 は 0 にする）。
-fn direction_text(axis: Vec3) -> String {
-    let part = |v: f64| quantity_text::<Dimensionless>(if v.abs() < 1e-9 { 0.0 } else { v });
-    format!("({}, {}, {})", part(axis.x), part(axis.y), part(axis.z))
-}
-
-/// 判定。重なりは組ごとの警告で、無ければ ok の 1 つ。**どれも違反にはしない。**
-fn checks(scan: &Scan, parts: usize, tolerance: Qty<Length>) -> Vec<Check> {
-    if scan.overlaps.is_empty() {
-        let message = if parts < 2 {
-            "Fewer than two parts have a size, so there is nothing to compare".to_owned()
-        } else {
-            format!(
-                "No boxes overlap by more than the tolerance {} ({parts} parts, {} pairs judged, {} edge contacts listed separately; boxes are an approximation of the real shapes)",
-                quantity_text::<Length>(tolerance.value()),
-                scan.judged,
-                scan.edge_contacts.len()
-            )
-        };
-        return vec![Check::new(
-            "interference",
-            "Part interference",
-            Verdict::Ok,
-            message,
-        )];
-    }
-    scan.overlaps
-        .iter()
-        .map(|p| {
-            // 承知済みは判定を `ok` にして、承知であることと理由を文の頭に残す
-            let (verdict, head) = match &p.reason {
-                Some(reason) => (Verdict::Ok, note(reason)),
-                None => (Verdict::Warning, String::new()),
-            };
-            Check::new(
-                &sat_checkkey::part_overlap(&p.first, &p.second),
-                &format!("Boxes of {} and {} overlap", p.first, p.second),
-                verdict,
-                format!(
-                    "{head}Overlap {} (tolerance {}): moving {} by this amount along {} separates the boxes. Boxes are larger than the real shapes, so this may not be a real contact (box approximation)",
-                    quantity_text::<Length>(p.depth.value()),
-                    quantity_text::<Length>(tolerance.value()),
-                    p.second,
-                    direction_text(p.separation_axis)
-                ),
-            )
-        })
-        .collect()
-}
-
+#[cfg(test)]
+mod range_tests;
 #[cfg(test)]
 mod tests;

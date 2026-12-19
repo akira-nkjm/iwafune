@@ -1,15 +1,17 @@
 //! 系別のモード表示が「失敗」かどうかの判定（`fune mode view` の終了コード）。HTTP は `SystemModesView` のまま返すので、この関数は CLI が使う。
 
-use crate::dto::{ModeValuesView, SystemModeView, SystemModesView};
+use crate::dto::{AnalysisRunStatus, ModeValuesView, SystemModeView, SystemModesView};
 use sat_analysis::spec::Verdict;
 
-/// モード表示が失敗か: 入力が足りない、またはどれかの判定（日照中・蝕中の合計、電源の収支、AOCS の各解析）が違反。
+/// モード表示が失敗か: 入力が足りない、姿勢系の解析が実行できない、またはどれかの判定が違反。
 /// 警告は失敗にしない。`--json` でも表でも同じ判定を使う。
 pub fn fails(view: &SystemModesView) -> bool {
-    !view.missing.is_empty() || view.modes.iter().any(mode_violates)
+    !view.missing.is_empty()
+        || view.checks.iter().any(|c| c.verdict == Verdict::Violation)
+        || view.modes.iter().any(mode_fails)
 }
 
-fn mode_violates(m: &SystemModeView) -> bool {
+fn mode_fails(m: &SystemModeView) -> bool {
     let violates = |v: Option<Verdict>| v == Some(Verdict::Violation);
     let values = |v: &ModeValuesView| violates(v.verdict);
     values(&m.sunlit)
@@ -18,7 +20,7 @@ fn mode_violates(m: &SystemModeView) -> bool {
         || m.aocs.as_ref().is_some_and(|a| {
             [&a.rw, &a.unloading, &a.sensor_fov]
                 .iter()
-                .any(|s| violates(s.verdict))
+                .any(|s| s.status != AnalysisRunStatus::Ok || violates(s.verdict))
         })
 }
 

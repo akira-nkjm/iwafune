@@ -62,10 +62,10 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 
 | Area | Analysis ID | Kind | What it computes |
 |---|---|---|---|
-| [AOCS](aocs.md) | `aocs.rw_unloading` | T | Reaction wheel unloading frequency |
+| [AOCS](aocs.md) | `aocs.rw_unloading` | T | Reaction wheel unloading frequency and daily RCS propellant, ΔV and firing feasibility |
 | | `aocs.sensor_fov` | T | Sensor exclusion angles, intrusion windows and intrusion limits |
 | | `aocs.slew_time` | S | Slew duration |
-| | `aocs.unload_time` | S | Momentum unloading duration |
+| | `aocs.unload_time` | S | Momentum unloading duration by MTQ and RCS, with a check for zero effective MTQ dipole |
 | [CDH](comm.md#cdhdata_budget--data-volume-and-storage) | `cdh.data_budget` | S | Data generation and storage |
 | [Communications](comm.md) | `comm.link_budget` | S | Link performance and margin at each link’s data rate |
 | | `comm.visibility` | T | Ground-station passes |
@@ -78,10 +78,10 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `power.orbit_generation` | T | Generation and eclipse history |
 | | `power.energy_balance` | T | Battery charge and energy balance |
 | | `power.sizing` | S | Required array area and battery capacity |
-| | `power.thrust_balance` | T | Battery balance during firing |
+| | `power.thrust_balance` | T | Battery balance during firing, with duty averaging for unrestricted partial firing |
 | [Propulsion](propulsion.md) | `propulsion.dv_budget` | S | Delta-v budget |
-| | `propulsion.launch_window` | S | Transfer dates and costs |
-| | `propulsion.maneuvers` | S | Maneuver results |
+| | `propulsion.launch_window` | S | Transfer dates, costs and a departure-plane note |
+| | `propulsion.maneuvers` | S | Maneuver results in flight order, with dated departure checks |
 | | `propulsion.mass_properties` | S | Mass properties with propellant |
 | | `propulsion.orbit_history` | T | Orbit after each maneuver |
 | | `propulsion.propellant` | S | Propellant and tank sizing |
@@ -90,16 +90,16 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | [Radiation](radiation.md) | `orbit.total_dose` | S | Part total ionising dose |
 | | `orbit.trapped_dose` | S | Trapped dose versus shielding depth, with a warning for unusable two-point spectra |
 | | `orbit.trapped_flux` | S | Trapped particle flux and fluence |
-| [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance |
-| | `structure.external_geometry` | S | Outer surfaces and projected areas |
-| | `structure.interference` | S | Part interference |
-| | `structure.launch_fit` | S | Launch vehicle and dispenser fit |
+| [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance from the carrier box exit |
+| | `structure.external_geometry` | S | Exposed surface area and projected area of the part boxes |
+| | `structure.interference` | S | Part interference at the written pose and sampled joint angles |
+| | `structure.launch_fit` | S | Launch vehicle and dispenser fit, with a check that reports parts left out of the envelope |
 | | `structure.mass_properties` | S | Mass, centre of mass and inertia |
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
-| | `structure.modal_fem` | S | Finite-element natural frequencies |
-| | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant |
-| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat |
-| | `thermal.transient` | T | Temperature history with joint-dependent external heat |
+| | `structure.modal_fem` | S | Finite-element natural frequencies with checks on skewed grids and tab supports |
+| | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant. Moment checks require the loaded arms |
+| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat and optional cavity exchange |
+| | `thermal.transient` | T | Temperature history with joint-dependent external heat and optional cavity exchange |
 
 [Budgets and compliance](budgets.md) covers the mass, power and data rollups and the requirements table. These are separate entry points (`fune budget` and `fune requirement compliance`), and they do not appear in `fune analyze ls`.
 

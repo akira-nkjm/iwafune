@@ -17,7 +17,6 @@ use sat_analysis::structure::mass_properties::{
 use sat_analysis::structure::{
     MassPropertiesInput, MassPropertiesJoint, mass_properties as compute,
 };
-use sat_astro::math::Vec3;
 use sat_units::typed::{Mass, Qty};
 
 /// 質量を持つ部品の質量特性の項目（位置は取付をたどった機体座標の部品原点。外形 `size` があれば箱として慣性を足す）。
@@ -52,17 +51,16 @@ pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem
 /// 可動範囲を走査する関節（`[joint]` を持つ部品の ID 順。`fixed` は角度が 1 つなので範囲が無く、含めない）。
 /// 軸は部品座標から機体座標へ直し、回転の中心は部品の原点（機体座標）。範囲が無ければ解析が全周として走査する。
 /// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
-pub fn joints(ctx: &Context<'_>) -> Vec<MassPropertiesJoint> {
+pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoint> {
     ctx.resolved
         .parts
         .values()
         .filter_map(|p| {
             let joint = p.joint.as_ref().filter(|j| j.law != JointLaw::Fixed)?;
-            let (pivot, orientation) = pose::body_pose(ctx.resolved, &p.id)?;
-            let [x, y, z] = joint.axis;
+            let (pivot, axis, _) = pose::joint_pivot_axis(ctx.resolved, &p.id)?;
             Some(MassPropertiesJoint {
                 id: p.id.clone(),
-                axis: orientation.rotate(Vec3::new(x, y, z)).normalized()?,
+                axis: pose::unit_axis(&p.id, axis, m)?,
                 pivot,
                 range: joint
                     .range
@@ -82,12 +80,13 @@ pub fn mass_properties(ctx: &Context<'_>) -> Result<MassPropertiesInput, Missing
         Some("constraint.value"),
     );
     let max_mass = qty_opt::<Mass>(limit.as_ref().map(|c| &c.value), target, &mut m);
+    let joints = joints(ctx, &mut m);
     m.finish(|| {
         Some(MassPropertiesInput {
             items,
             max_mass,
             com_box: None,
-            joints: joints(ctx),
+            joints,
         })
     })
 }
@@ -122,7 +121,8 @@ pub fn attitude(
             return None;
         }
     };
-    let sweeps = match joint_sweeps(&items, &joints(ctx)) {
+    let joint_list = joints(ctx, m);
+    let sweeps = match joint_sweeps(&items, &joint_list) {
         Ok(s) => s,
         Err(e) => {
             m.push(

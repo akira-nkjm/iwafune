@@ -202,3 +202,15 @@ fn rejects_bad_input_without_panicking() {
     let e = symmetric_eigen(&[], 0).expect("empty");
     assert!(e.values.is_empty());
 }
+
+#[test]
+fn huge_entries_do_not_overflow() {
+    // 二乗和が f64 を超える（1e200² = 1e400）。固有値は ±1e200。
+    let e = symmetric_eigen(&[0.0, 1e200, 1e200, 0.0], 2).expect("eigen");
+    assert!((e.values[0] + 1e200).abs() < 1e188, "{:?}", e.values);
+    assert!((e.values[1] - 1e200).abs() < 1e188, "{:?}", e.values);
+    // 上下三角の和（2.4e308）が f64 を超える。
+    let e = symmetric_eigen(&[0.0, 1.2e308, 1.2e308, 0.0], 2).expect("eigen");
+    assert!(e.values.iter().all(|v| v.is_finite()), "{:?}", e.values);
+    assert!((e.values[1] - 1.2e308).abs() < 1e295, "{:?}", e.values);
+}

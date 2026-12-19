@@ -28,6 +28,26 @@ export function advance(
   return repeats ? { t: next % span, ended: false } : { t: span, ended: true };
 }
 
+/** 再生を始めるときの時刻: 終端で止まっていた 1 回限りの軌道は先頭から、それ以外は今の時刻から */
+export function startTime(t: number, span: number, repeats: boolean): number {
+  return t >= span && !repeats ? 0 : t;
+}
+
+/**
+ * 再生を始める。解決した開始時刻を最新の時刻（`latest`）だけでなく React の状態（`setT`）にも反映する。
+ * 状態が終端のままだと、最初のフレームの前に再描画が入ったとき `latest` が終端へ戻され、再生がすぐ止まる。
+ */
+export function beginPlayback(
+  latest: { current: number },
+  { span, repeats }: { span: number; repeats: boolean },
+  setT: (t: number) => void,
+): void {
+  const start = startTime(latest.current, span, repeats);
+  if (start === latest.current) return;
+  latest.current = start;
+  setT(start);
+}
+
 /** 再生の状態と、アニメーションフレームごとに時刻を進める仕掛け */
 export function usePlayback({
   t,
@@ -48,11 +68,11 @@ export function usePlayback({
     if (!playing || !(span > 0)) return;
     let frame = 0;
     let last: number | null = null;
+    // 端で止まったあとに再生ボタンを押したときは、先頭から（再生中に終端へ動かしたときは止める）
+    beginPlayback(latest, { span, repeats }, setT);
     const tick = (now: number) => {
       if (last !== null) {
-        // 端で止まったあとに再生ボタンを押したときは、先頭から
-        const from = latest.current >= span && !repeats ? 0 : latest.current;
-        const r = advance(from, (now - last) / 1000, { span, speed, repeats });
+        const r = advance(latest.current, (now - last) / 1000, { span, speed, repeats });
         latest.current = r.t;
         setT(r.t);
         if (r.ended) {
@@ -74,13 +94,26 @@ export function usePlayback({
  * フレームごとの値のまま渡すと要求が増える）。止まっているときは値そのまま。
  */
 export function useSampled(value: number, ms: number, active: boolean): number {
-  const [shown, setShown] = useState(value);
+  const [state, setState] = useState({ active, shown: value });
   const latest = useRef(value);
   latest.current = value;
+  // 再生を始めた描画から今の時刻を出す（次の更新まで古い値を出さない）
+  const next = sampledState(state, value, active);
+  if (next !== state) setState(next);
   useEffect(() => {
     if (!active) return;
-    const id = setInterval(() => setShown(latest.current), ms);
+    const id = setInterval(() => setState((s) => ({ ...s, shown: latest.current })), ms);
     return () => clearInterval(id);
   }, [active, ms]);
-  return active ? shown : value;
+  return active ? next.shown : value;
+}
+
+/** 間引きの状態の遷移: 止まっていたものが再生に変わったら今の値を取り込む。ほかは同じ状態のまま（再生の印だけ追う） */
+export function sampledState(
+  state: { active: boolean; shown: number },
+  value: number,
+  active: boolean,
+): { active: boolean; shown: number } {
+  if (state.active === active) return state;
+  return { active, shown: active ? value : state.shown };
 }

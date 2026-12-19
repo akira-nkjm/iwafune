@@ -21,13 +21,13 @@
 
 use super::{MassPropertiesItem, mass_properties};
 use crate::spec::{AnalysisError, Check, Verdict, quantity_text};
+use crate::structure::joint_range::{grid, travel};
 use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Mat3, Quat, Vec3};
 use sat_units::typed::{Angle, Fraction, Length, MomentOfInertia, Qty};
 use serde::{Deserialize, Serialize};
 
-/// 走査の刻みの上限 [rad]（5°）。範囲をこれ以下の等間隔に割る。
-pub const MAX_STEP: f64 = 5.0 * std::f64::consts::PI / 180.0;
+pub use crate::structure::joint_range::MAX_STEP;
 
 /// 可動範囲を走査する関節 1 つ（機体座標系。書かれた姿勢での値）。固定の関節（`fixed`）は含めない。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -183,14 +183,6 @@ fn rotated(
         .collect()
 }
 
-/// 走査する角度（範囲を `max_step` 以下の等間隔に割った両端を含む列）と、実際の刻み。
-fn grid(lo: f64, hi: f64, max_step: f64) -> (Vec<f64>, f64) {
-    let n = ((hi - lo) / max_step - 1e-9).ceil().max(1.0);
-    let step = (hi - lo) / n;
-    let angles = (0..=n as u32).map(|i| lo + step * f64::from(i)).collect();
-    (angles, step)
-}
-
 /// 関節ごとの走査。動かす部品を持たない関節は返さない。見出しの質量特性（書かれた姿勢）は `items` から求める。
 pub fn joint_sweeps(
     items: &[MassPropertiesItem],
@@ -201,17 +193,7 @@ pub fn joint_sweeps(
         if !items.iter().any(|it| it.moved_by.contains(&joint.id)) {
             continue;
         }
-        let [lo, hi] = joint
-            .range
-            .map_or([-std::f64::consts::PI, std::f64::consts::PI], |r| {
-                r.map(|a| a.value())
-            });
-        if !(lo.is_finite() && hi.is_finite() && hi > lo) {
-            return Err(AnalysisError::InvalidInput(format!(
-                "Joint {}: the range must be finite with min below max",
-                joint.id
-            )));
-        }
+        let [lo, hi] = travel(&joint.id, joint.range)?;
         out.push(sweep_one(items, joint, [lo, hi], MAX_STEP)?);
     }
     Ok(out)
@@ -227,7 +209,7 @@ fn sweep_one(
     let mut com = Track::new(reference.center_of_mass);
     let mut diag = Track::new(diagonal(&reference.inertia));
     let mut principal = Track::new(reference.principal_moments);
-    let (angles, step) = grid(lo, hi, max_step);
+    let (angles, step) = grid(&joint.id, lo, hi, max_step)?;
     let mut widest = (spread(reference.principal_moments), 0.0, reference.inertia);
     for &angle in &angles {
         let s = mass_properties(&rotated(items, joint, angle))?;

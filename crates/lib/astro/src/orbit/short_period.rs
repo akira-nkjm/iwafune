@@ -10,7 +10,7 @@
 //!
 //! # 意味
 //! - 入力の平均要素は、`γ₂ = (J₂/2)(R/a)²`（`a` は平均の長半径）の 1 次の短周期項を除いた要素。
-//!   接触要素 = 平均要素 + 短周期項（長周期の項 `cos 2ω` も 1 次の写像に含まれる）。
+//!   接触要素 = 平均要素 + 短周期項（長周期の項 `sin 2ω`・`cos 2ω` も 1 次の写像に含まれる）。
 //! - 逆（接触 → 平均）は、順の写像の不動点反復（[`osculating_to_mean_elements`]）で解く。
 //!   符号を反転した 1 次の写像（[`osculating_to_mean_first_order`]）の誤差は J₂² の程度。
 //! - 要素は中心天体の赤道面に対する値（地球は ECI のまま）。
@@ -87,6 +87,7 @@ fn first_order_map(j2: f64, re: f64, sign: f64, el: &KeplerElements) -> KeplerEl
     let aa = (eta * ar).powi(2);
     let (cf, sf) = (f.cos(), f.sin());
     let a2 = 2.0 * w;
+    let sin_2w = a2.sin();
     let t1 = a2 + f;
     let t2 = a2 + 2.0 * f;
     let t3 = a2 + 3.0 * f;
@@ -108,18 +109,19 @@ fn first_order_map(j2: f64, re: f64, sign: f64, el: &KeplerElements) -> KeplerEl
     // M + ω + Ω（F.11）と Ω の補正（F.13）
     let eq = fm + e * sf;
     let sum3 = 3.0 * t2.sin() + 3.0 * e * t1.sin() + e * t3.sin();
-    let d_om = -g2p / 8.0 * e * e * c * (11.0 + 80.0 * c2 / d + 200.0 * c2 * c2 / (d * d))
+    let d_om = -g2p / 8.0 * e * e * c * (11.0 + 80.0 * c2 / d + 200.0 * c2 * c2 / (d * d)) * sin_2w
         - g2p / 2.0 * c * (6.0 * eq - sum3);
-    let sum_angles = m + w + om + g2p / 8.0 * eta.powi(3) * q
+    let sum_angles = m + w + om + g2p / 8.0 * eta.powi(3) * q * sin_2w
         - g2p / 16.0
             * (2.0 + e * e
                 - 11.0 * (2.0 + 3.0 * e * e) * c2
                 - 40.0 * (2.0 + 5.0 * e * e) * c2 * c2 / d
                 - 400.0 * e * e * c2 * c2 * c2 / (d * d))
+            * sin_2w
         + g2p / 4.0 * (-6.0 * d * eq + (3.0 - 5.0 * c2) * sum3)
         + d_om;
     // e δM（F.12）
-    let e_dm = g2p / 8.0 * e * eta.powi(3) * q
+    let e_dm = g2p / 8.0 * e * eta.powi(3) * q * sin_2w
         - g2p / 4.0
             * eta.powi(3)
             * (2.0 * (3.0 * c2 - 1.0) * (aa + ar + 1.0) * sf
@@ -179,7 +181,8 @@ fn assemble(el: &KeplerElements, d: Deltas) -> KeplerElements {
     let d3 = (si2 + ci2 * di / 2.0) * so + si2 * d_om * co;
     let d4 = (si2 + ci2 * di / 2.0) * co - si2 * d_om * so;
     let om_out = d3.atan2(d4);
-    let i_out = 2.0 * d3.hypot(d4).asin();
+    // 補正で sin(i/2) が 1 をわずかに超えると asin が NaN になる（逆行の極軌道の近く）。定義域に収める。
+    let i_out = 2.0 * d3.hypot(d4).min(1.0).asin();
     // 近地点引数（F.22）
     let w_out = sum_angles - m_out - om_out;
     KeplerElements {

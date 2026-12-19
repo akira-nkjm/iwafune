@@ -8,9 +8,6 @@ point = "FACE_PY"
 [mount_points.OUTER]
 position = { x = 0.0, y = 1.5, z = 0.0, unit = "mm" }
 
-[mount_points.SS]
-position = { x = 30.0, y = 1.5, z = 150.0, unit = "mm" }
-
 [mount_points.HINGE]
 position = { x = 50.0, y = 1.5, z = 0.0, unit = "mm" }
 

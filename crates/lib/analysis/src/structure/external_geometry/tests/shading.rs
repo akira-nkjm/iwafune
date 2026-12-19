@@ -1,6 +1,8 @@
 //! 面の日照割合のテスト。幾何の手計算（面積の比と、高さ `h` の縁が `h·tanθ` だけずれる影）で確かめる。値は丸めず、相対 1e-12。
 
+use super::lit::FaceOccluders;
 use super::*;
+use crate::structure::external_geometry::cells::face_cells;
 use crate::structure::interference::InterferenceBox;
 
 /// 受ける面は板（1 m × 1 m、厚さ 10 mm）の上面（z = 0.005、法線 +Z）。
@@ -254,4 +256,24 @@ fn the_mount_chain_of_the_input_boxes_decides_which_parts_sit_on_the_face() {
         build(vec![], Footprint::Credited).lit(0, Vec3::Z),
         0.5
     ));
+}
+
+/// 光 (-1, 0, 1) に対し、高さ 1 m の A の影は自身の接地面から B の下へ 1 m 伸びる。
+#[test]
+fn a_credited_footprint_can_be_shaded_by_another_credited_part() {
+    let g = ExternalGeometry::new(vec![
+        part("PLATE", [1.0, 0.0, 0.0], [2.0, 1.0, 0.01]),
+        part("A", [0.5, 0.0, TOP + 0.5], [1.0; 3]),
+        part("B", [1.5, 0.0, TOP + 0.5], [1.0; 3]),
+    ]);
+    let face = g.face_toward(0, Vec3::Z).unwrap();
+    let occ = FaceOccluders::new(&g, 0, &face, Some(&[false; 3]));
+    let d = unit(-1.0, 0.0, 1.0);
+    assert!(close(occ.lit_fraction(d), 0.5));
+    assert!(close(occ.lit_fraction_among(d, &|_| true), 0.5));
+    assert!(close(occ.lit_fraction_among(d, &|i| i == 1), 0.5));
+    assert!(close(occ.lit_fraction_among(d, &|i| i == 2), 1.0));
+    let cells = face_cells(&g.parts()[0].shape, &face, [2, 1]).unwrap();
+    assert_eq!(occ.lit_fractions_over(d, &|_| true, &cells), [1.0, 0.0]);
+    assert_eq!(occ.casters(d), [1]);
 }

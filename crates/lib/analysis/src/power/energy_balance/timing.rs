@@ -47,6 +47,16 @@ pub struct EventStart {
     pub offset: Qty<Time>,
 }
 
+impl EventStart {
+    /// 蝕の出入り `from` からの開始。`offset` の省略は 0 s（基準の時刻そのもの。**省略時の値はここだけ**）。
+    pub fn new(from: EclipseEvent, offset: Option<Qty<Time>>) -> Self {
+        Self {
+            from,
+            offset: offset.unwrap_or(Qty::from_raw(0.0)),
+        }
+    }
+}
+
 /// モードの時刻の指定（最長継続時間の評価が使う）。どちらも無ければ指定なし。
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -137,11 +147,13 @@ pub(super) fn anchor_name(from: EclipseEvent) -> &'static str {
     }
 }
 
-/// ずらす開始のサンプル（1 周分）。最初のサンプルは窓の前の刻みが無く窓が半刻み短くなるので、サンプルが 2 つ以上あれば開始にしない。
+/// ずらす開始のサンプル（1 周分）。窓全体が解析期間に収まるものに限り、ほかに候補があれば最初のサンプルは使わない。
 /// 解析期間の終わりから「周期 + 最長継続時間 + 周期」前から始まる 1 周（前は基本のモードで定常に近づき、後ろは 1 周の回復を見る）。
 /// 解析期間が足りなければ期間の始めから。
 pub(super) fn start_samples(t: &[f64], period_s: f64, duration: f64) -> Vec<usize> {
-    let (t0, end) = (t[0], t[t.len() - 1]);
+    let (Some(&t0), Some(&end)) = (t.first(), t.last()) else {
+        return Vec::new();
+    };
     let valid = period_s.is_finite() && period_s > 0.0;
     let from = if valid {
         (end - duration - 2.0 * period_s).max(t0)
@@ -149,10 +161,14 @@ pub(super) fn start_samples(t: &[f64], period_s: f64, duration: f64) -> Vec<usiz
         t0
     };
     let tol = 1e-9 * period_s.abs().max(1.0);
-    let first = usize::from(t.len() > 1);
-    (first..t.len())
+    let mut starts: Vec<_> = (1..t.len())
         .filter(|&k| t[k] >= from - tol && (!valid || t[k] < from + period_s - tol))
-        .collect()
+        .take_while(|&k| t[k] + duration <= end + tol)
+        .collect();
+    if starts.is_empty() && t0 >= from - tol && t0 + duration <= end + tol {
+        starts.push(0);
+    }
+    starts
 }
 
 /// 選んだ開始と、その決め方。
@@ -180,6 +196,16 @@ pub(super) fn select_starts(
     timing: &ModeTiming,
 ) -> Selection {
     let all = start_samples(t, period_s, duration);
+    if all.is_empty() {
+        return Selection {
+            starts: all,
+            timing: DurationTiming::Unspecified,
+            note: Some(format!(
+                "The analysis span contains no sampled start where the full longest duration ({}) fits",
+                quantity_text::<Time>(duration)
+            )),
+        };
+    }
     let unspecified = |note: Option<String>| Selection {
         starts: all.clone(),
         timing: DurationTiming::Unspecified,
@@ -265,3 +291,18 @@ fn fixed(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod default_tests {
+    use super::*;
+
+    /// 基準からのずれの省略は 0 s（書いたずれはそのまま）。モードの時間帯の省略は指定なし。
+    #[test]
+    fn omitted_offset_and_window_take_the_analysis_defaults() {
+        let start = EventStart::new(EclipseEvent::EclipseExit, None);
+        assert_eq!(start.offset.value(), 0.0);
+        let start = EventStart::new(EclipseEvent::EclipseEntry, Some(Qty::from_raw(-120.0)));
+        assert_eq!(start.offset.value(), -120.0);
+        assert_eq!(TimeWindow::default(), TimeWindow::Any);
+    }
+}

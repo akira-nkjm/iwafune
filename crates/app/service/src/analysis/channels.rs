@@ -3,7 +3,7 @@
 //! [`display_series`] が同じ規則で付ける（電源のモードごとのグラフ）。
 //! 表示値 = SI × `display_scale` で済むよう、一次式の単位（affine・対数でないもの）だけを選ぶ。
 
-use super::labels::{channel_label, channel_label_about};
+use super::labels::channel_label_about;
 use crate::dto::{DisplayChannel, DisplaySeries};
 use sat_analysis::spec::{Channel, ChannelKind, Series};
 use sat_astro::ephem::CentralBody;
@@ -85,16 +85,21 @@ fn unit_and_scale(peak: f64, dim: &str) -> (String, f64) {
     (unit_label(&unit), scale)
 }
 
-/// 型のままの時系列に表示名・表示単位・倍率を付ける（出力の JSON に [`fix_channels`] が付けるものと同じ）。
-pub(crate) fn display_series(series: &Series) -> DisplaySeries {
+/// 型のままの時系列に表示名・表示単位・倍率を付ける（出力の JSON に [`fix_channels`] が付けるものと同じ。
+/// 中心天体 `central` で縁の角の名前が変わるのも同じ）。
+pub(crate) fn display_series(series: &Series, central: CentralBody) -> DisplaySeries {
     DisplaySeries {
         t: series.t.clone(),
-        channels: series.channels.iter().map(display_channel).collect(),
+        channels: series
+            .channels
+            .iter()
+            .map(|c| display_channel(c, central))
+            .collect(),
     }
 }
 
-fn display_channel(channel: &Channel) -> DisplayChannel {
-    let l = channel_label(channel.kind, channel.subject.as_deref());
+fn display_channel(channel: &Channel, central: CentralBody) -> DisplayChannel {
+    let l = channel_label_about(channel.kind, channel.subject.as_deref(), central);
     let peak = channel.values.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
     let (display_unit, display_scale) = unit_and_scale(peak, &channel.dimension);
     DisplayChannel {
@@ -158,6 +163,30 @@ mod tests {
         };
         assert_eq!(channel(None), "Angle from S to the earth limb");
         assert_eq!(channel(Some("moon")), "Angle from S to the moon limb");
+    }
+
+    /// 型のままの時系列（`display_series`）も、JSON の付加（`fix_channels`）と同じ規則で中心天体の縁の角の名前にする。
+    #[test]
+    fn typed_series_label_follows_the_central_body_like_the_json_path() {
+        use super::display_series;
+        use sat_analysis::spec::{Channel, Series};
+        use sat_astro::ephem::CentralBody;
+        let channel: Channel = serde_json::from_value(json!({
+            "key": "S:earth_limb", "kind": "earth_limb_angle", "subject": "S",
+            "dimension": "Angle", "values": [0.1]
+        }))
+        .unwrap();
+        let series = Series {
+            t: vec![0.0],
+            channels: vec![channel],
+        };
+        let label = |central| {
+            display_series(&series, central).channels[0]
+                .label_en
+                .clone()
+        };
+        assert_eq!(label(CentralBody::Earth), "Angle from S to the earth limb");
+        assert_eq!(label(CentralBody::Moon), "Angle from S to the moon limb");
     }
 
     #[test]

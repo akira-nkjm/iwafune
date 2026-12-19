@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { invalidatedByOps, type Retired, refersToRetired } from "./keys";
+import { invalidatedByOps, keys, type Retired, refersToRetired } from "./keys";
 
 /**
  * 設計から導出する問い合わせを読み直す（編集・取り消し・共有カタログの取得のあとの共通の入口）。
@@ -18,4 +18,30 @@ export async function refreshDerived(qc: QueryClient, retired?: Retired): Promis
     qc.removeQueries({
       predicate: (query) => query.getObserversCount() === 0 && !keep(query.queryKey),
     });
+}
+
+/**
+ * 設計（と project）だけを読み直して待ち、ほかの導出データ（診断・解析・バジェットなど）と、設計の下の問い合わせ
+ * （部品の詳細など。キーが `design` で始まる）の読み直しは始めるだけで待たない。
+ * 設計の revision だけが要る呼び手（dry_run の版ずれからの回復）が、画面の遅い読み直しに待たされないため。
+ * 待つのは `project` と `design` のキーそのものだけ（無効化は既定で前方一致なので、`exact` で絞る）。
+ */
+export async function refreshDesignFirst(qc: QueryClient): Promise<void> {
+  const isDesign = (key: readonly string[]) => key === keys.project || key === keys.design;
+  for (const key of invalidatedByOps) {
+    if (isDesign(key)) {
+      // 子のキー（`["design", "part", …]`）は待たずに始める
+      void qc.invalidateQueries({
+        queryKey: key,
+        predicate: (query) => query.queryKey.length > key.length,
+      });
+    } else {
+      void qc.invalidateQueries({ queryKey: key });
+    }
+  }
+  await Promise.all(
+    invalidatedByOps
+      .filter(isDesign)
+      .map((key) => qc.invalidateQueries({ queryKey: key, exact: true })),
+  );
 }

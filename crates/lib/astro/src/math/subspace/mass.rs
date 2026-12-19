@@ -44,6 +44,13 @@ impl Mass<'_> {
     pub fn add_scaled_into(&self, target: &mut Skyline, scale: f64) -> Result<(), SubspaceError> {
         match self {
             Mass::Diagonal(d) => {
+                // 更新の前に次数を確かめる（途中まで足してからエラーにしない。短い対角を黙って受け入れない）。
+                if d.len() != target.dim() {
+                    return Err(SubspaceError::Mass(SkylineError::SizeMismatch {
+                        expected: target.dim(),
+                        got: d.len(),
+                    }));
+                }
                 for (i, m) in d.iter().enumerate() {
                     target.add(i, i, scale * m).map_err(SubspaceError::Mass)?;
                 }

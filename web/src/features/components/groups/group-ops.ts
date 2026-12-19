@@ -33,3 +33,14 @@ export function ungroupParts(
   if (kids.length === 0 || kids.some((n) => n?.node !== "part")) return null;
   return group.children;
 }
+
+/**
+ * 打ったグループの ID の問題（無ければ null）。既存の部品の ID なら、その部品が組立品になって子として入る（`part`）。
+ * これは API が受け付ける操作を、このダイアログでは意図しない入力として止める画面の方針。
+ * ID の規則・重複・組立品の下に新しいグループを作れない規則などは、ops の `move_part`（dry_run が検査する）が正本で、
+ * ここでは持たない（持つと Rust と TS の両方を直すことになる）。
+ */
+export function groupIssue(design: Pick<DesignView, "parts">, group: string): "part" | null {
+  if (!group) return null;
+  return design.parts.some((p) => p.id === group) ? "part" : null;
+}

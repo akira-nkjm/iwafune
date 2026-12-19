@@ -66,6 +66,31 @@ describe("geometryFindings", () => {
     ]);
   });
 
+  it("関節の可動範囲だけで起きる所見も写す（書かれた姿勢でも起きる組は 1 度だけ）", () => {
+    const interference = result("structure.interference", {
+      overlaps: [overlap("A", "B")],
+      joint_overlaps: [
+        { ...overlap("A", "B"), at_written_pose: true },
+        { ...overlap("O", "P"), at_written_pose: false, acknowledged: true, reason: "Stop" },
+      ],
+    });
+    expect(geometryFindings(interference).map((f) => [f.first, f.second, f.acknowledged])).toEqual([
+      ["A", "B", false],
+      ["O", "P", true],
+    ]);
+    const cone = result("structure.cone_clearance", {
+      cones: [{ id: "S", obstructions: [{ part: "X", acknowledged: false }] }],
+      joint_obstructions: [
+        { carrier: "S", part: "X", at_written_pose: true, acknowledged: false },
+        { carrier: "S", part: "P", at_written_pose: false, acknowledged: false },
+      ],
+    });
+    expect(geometryFindings(cone).map((f) => [f.first, f.second])).toEqual([
+      ["S", "X"],
+      ["S", "P"],
+    ]);
+  });
+
   it("ほかの解析・入力不足・結果なしは空", () => {
     expect(
       geometryFindings(result("power.energy_balance", { overlaps: [overlap("A", "B")] })),

@@ -10,9 +10,18 @@ impl Mat3 {
     /// 巡回 Jacobi 法で非対角成分を消す。入力は対称とみなし、上三角と下三角の平均を使う。
     pub fn symmetric_eigen(&self) -> (Vec3, Mat3) {
         let mut a = self.m;
+        // 先に最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
+        // 固有値は最後に尺度を戻す。非有限な成分があるときは割らない。
+        let raw_scale = a.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
+        let unit = if raw_scale.is_finite() && raw_scale > 0.0 {
+            raw_scale
+        } else {
+            1.0
+        };
+        a.iter_mut().flatten().for_each(|x| *x /= unit);
         for i in 0..3 {
             for j in (i + 1)..3 {
-                let s = 0.5 * (a[i][j] + a[j][i]);
+                let s = 0.5 * a[i][j] + 0.5 * a[j][i];
                 a[i][j] = s;
                 a[j][i] = s;
             }
@@ -28,7 +37,8 @@ impl Mat3 {
                 rotate(&mut a, &mut v, p, q);
             }
         }
-        sorted(a, v)
+        let (w, vecs) = sorted(a, v);
+        (w.scale(unit), vecs)
     }
 }
 
@@ -37,8 +47,9 @@ fn rotate(a: &mut [[f64; 3]; 3], v: &mut [[f64; 3]; 3], p: usize, q: usize) {
     if a[p][q] == 0.0 {
         return;
     }
-    let theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
-    let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+    // 尺度をそろえた後でも、対角差と二乗が大きくならないように hypot を使う。
+    let theta = (0.5 * a[q][q] - 0.5 * a[p][p]) / a[p][q];
+    let t = theta.signum() / (theta.abs() + theta.hypot(1.0));
     let t = if theta == 0.0 { 1.0 } else { t };
     let c = 1.0 / (t * t + 1.0).sqrt();
     let s = t * c;
@@ -76,6 +87,37 @@ fn sorted(a: [[f64; 3]; 3], v: [[f64; 3]; 3]) -> (Vec3, Mat3) {
 mod tests {
     use super::*;
     use crate::math::Quat;
+
+    #[test]
+    fn huge_entries_do_not_overflow() {
+        // 非対角の和 2.4e308 が f64 を超える。固有値は ±1.2e308。
+        let m = Mat3 {
+            m: [[0.0, 1.2e308, 0.0], [1.2e308, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        };
+        let (w, v) = m.symmetric_eigen();
+        assert!(
+            w.x.is_finite() && w.y.is_finite() && w.z.is_finite(),
+            "{w:?}"
+        );
+        assert!(
+            (w.x + 1.2e308).abs() < 1e293 && (w.z - 1.2e308).abs() < 1e293,
+            "{w:?}"
+        );
+        assert!((v.determinant() - 1.0).abs() < 1e-12);
+        // 対角差が f64 を超える（1.5e308 − (−1.5e308)）。
+        let m = Mat3 {
+            m: [
+                [1.5e308, 1e300, 0.0],
+                [1e300, -1.5e308, 0.0],
+                [0.0, 0.0, 0.0],
+            ],
+        };
+        let (w, _) = m.symmetric_eigen();
+        assert!(
+            (w.x + 1.5e308).abs() < 1e293 && (w.z - 1.5e308).abs() < 1e293,
+            "{w:?}"
+        );
+    }
 
     #[test]
     fn diagonal_tensor() {

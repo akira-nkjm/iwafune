@@ -259,3 +259,95 @@ fn battery_mismatch_appears_once_with_cases_and_a_sequence() {
     assert_eq!(json.matches("\"battery_mismatch\"").count(), 1);
     assert!(out.checks.iter().any(|c| c.key == "battery_mismatch"));
 }
+
+#[test]
+fn a_duration_longer_than_the_span_cannot_pass_on_truncated_discharge() {
+    let mut i = with_loads(input(Vec::new(), vec![mode_case("A", Some(30.0))]));
+    i.base_mode = Some("IDLE".into());
+    i.timeline.sampling.span = Qty::from_raw(20.0);
+    i.loads.parts[0]
+        .power
+        .by_state
+        .insert("on".into(), Qty::from_raw(0.95));
+    i.batteries[0].capacity = Qty::from_raw(100.0);
+    i.batteries[0].dod_limit = Fraction::new(0.2);
+
+    // 1 W × 30 s = 30 J、DoD 30 %。20 s の期間では最長継続時間の判定ができない。
+    let out = EnergyBalance::run(&i).unwrap();
+    let case = &out.cases[0];
+    assert!(case.by_max_duration.is_none());
+    let check = case.checks.iter().find(|c| c.key == "dod").unwrap();
+    assert_eq!(check.verdict, Verdict::Warning);
+
+    // 期間と窓の長さが同じなら開始は 0 s だけで、全 30 J を積分する。
+    i.timeline.sampling.span = Qty::from_raw(30.0);
+    let out = EnergyBalance::run(&i).unwrap();
+    let duration = out.cases[0].by_max_duration.as_ref().unwrap();
+    assert_eq!(duration.starts, 1);
+    assert_eq!(duration.worst_start.value(), 0.0);
+    assert!((duration.max_dod_from_start.value() - 0.3).abs() < 1e-12);
+}
+
+#[test]
+fn duration_capacity_uses_the_deepest_unclamped_discharge() {
+    let mut i = with_loads(input(Vec::new(), vec![mode_case("A", Some(10.0))]));
+    i.base_mode = Some("IDLE".into());
+    i.batteries[0].capacity = Qty::from_raw(60.0);
+    i.loads.modes[1].eclipse = vec![i.loads.modes[2].assignments[1].clone()];
+
+    // 日照中は 10 W × 10 s = 100 J、日陰中は 20 W × 10 s = 200 J。どちらも 60 J の電池を空にする。
+    // DoD 上限 50 % を満たす容量は、日陰の 200 J / 0.5 = 400 J。
+    let scaled = crate::power::energy_balance::ScaledBalance::new(&i).unwrap();
+    let judged = scaled.case(0, 1.0, Some((1.0, 0.5))).unwrap();
+    let capacity = judged.required_capacity.unwrap();
+    assert!((capacity - 400.0).abs() < 1e-9, "{capacity}");
+}
+
+#[test]
+fn sequence_panel_generation_follows_the_selected_attitude() {
+    use crate::power::energy_balance::tests::channel;
+    use sat_astro::{attitude::AttitudeLaw, math::Vec3};
+
+    let mut i = with_loads(input(vec![pz_panel()], Vec::new()));
+    i.sequence = vec![segment("A", 100.0), segment("IDLE", 100.0)];
+    i.mode_attitudes.insert(
+        "A".into(),
+        AttitudeLaw::SunPointing {
+            axis: -Vec3::Z,
+            secondary: Vec3::X,
+            reference: None,
+        },
+    );
+    let out = EnergyBalance::run(&i).unwrap();
+    let balance = &out.sequence.unwrap().balance;
+    let total = channel(balance, "generation");
+    let panel = channel(balance, "panel:PZ");
+    // A は背面を向けるので 0 W、日照中の IDLE は 1361 × 1 × 0.3 W。
+    assert_eq!(total[0], 0.0);
+    assert!((total[10] - 408.3).abs() < 1e-9);
+    assert!(
+        panel == total,
+        "first sample: {} W vs {} W",
+        panel[0],
+        total[0]
+    );
+}
+
+#[test]
+fn sequence_warns_when_a_short_interval_can_be_missed() {
+    let mut i = with_loads(input(Vec::new(), Vec::new()));
+    i.sequence = vec![
+        segment("IDLE", 5.0),
+        segment("A", 1.0),
+        segment("IDLE", 94.0),
+    ];
+    let out = EnergyBalance::run(&i).unwrap();
+    let balance = &out.sequence.unwrap().balance;
+    // 1 周期で 9.5 W × 1 s = 9.5 J の負荷があるが、10 s 刻みは [5, 6) s を拾わない。
+    assert!(
+        balance
+            .checks
+            .iter()
+            .any(|c| c.key == "sequence_resolution" && c.verdict == Verdict::Warning)
+    );
+}

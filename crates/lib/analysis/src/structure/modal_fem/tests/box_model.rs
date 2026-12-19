@@ -195,6 +195,25 @@ fn rails_and_tabs_select_the_expected_dofs() {
     assert!(ModalFem::run(&bad).is_ok());
 }
 
+/// +x の板の範囲は y = 0～0.1 m、箱全体は y = −0.1～0.1 m。
+/// +x/+y の辺は z 方向 7 節点で 21 自由度、+x/-y の辺には節点がないのでタブを置けません。
+#[test]
+fn tabs_require_nodes_on_both_edges() {
+    let mut i = small_box(ModalFemSupport::Tabs { face: PlusX });
+    i.panels
+        .retain(|p| matches!(p.id.as_str(), "PX" | "NX" | "PY"));
+    let px = i.panels.iter_mut().find(|p| p.id == "PX").unwrap();
+    px.center[1] = len(0.05);
+    px.size[0] = len(0.1);
+    let result = ModalFem::run(&i);
+    assert!(
+        matches!(&result, Err(crate::spec::AnalysisError::InvalidInput(msg))
+        if msg.contains("tabs") && msg.contains("+x") && msg.contains("-y")),
+        "expected invalid tabs support, got {:?}",
+        result.map(|out| out.model.fixed_dofs)
+    );
+}
+
 /// モデルの全質量 = 入力の質量の和（パネル + 集中質量 + 分布質量）。パネルの `mass` を与えた分は、密度 × 板厚 × 面積の代わりにその値。
 #[test]
 fn total_mass_is_the_sum_of_the_inputs() {

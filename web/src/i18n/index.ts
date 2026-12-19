@@ -86,7 +86,8 @@ export function useT(): Dict {
 export function localized(
   label: string | null | undefined,
   labelEn: string | null | undefined,
+  lang: Lang = current,
 ): string {
-  if (current === "en") return labelEn || label || "";
+  if (lang === "en") return labelEn || label || "";
   return label || labelEn || "";
 }

@@ -53,15 +53,27 @@ pub struct RequirementArgs {
     /// Bound (e.g. `"12 kg"`; at_most, at_least, equal)
     #[arg(long, allow_hyphen_values = true)]
     pub value: Option<String>,
+    /// Provenance of `--value` as a JSON object (e.g. `'{"source":"S1","at":"p.12"}'`; keys: source, at, note)
+    #[arg(long)]
+    pub value_from: Option<String>,
     /// Tolerance around the value (equal only)
     #[arg(long)]
     pub tolerance: Option<String>,
+    /// Provenance of `--tolerance` as a JSON object
+    #[arg(long)]
+    pub tolerance_from: Option<String>,
     /// Lower bound (range only)
     #[arg(long, allow_hyphen_values = true)]
     pub min: Option<String>,
+    /// Provenance of `--min` as a JSON object
+    #[arg(long)]
+    pub min_from: Option<String>,
     /// Upper bound (range only)
     #[arg(long, allow_hyphen_values = true)]
     pub max: Option<String>,
+    /// Provenance of `--max` as a JSON object
+    #[arg(long)]
+    pub max_from: Option<String>,
     /// Must hold in every analysis case (true / false)
     #[arg(long)]
     pub all_cases: Option<String>,

@@ -9,7 +9,7 @@
 //! | `charts` | グラフのチャンネルと共通横軸・時間帯の定義 |
 use crate::Result;
 use crate::analysis::{TypedRun, typed_run};
-use crate::dto::{ModeValuesView, PowerModeView, SystemModeView};
+use crate::dto::{CheckView, ModeValuesView, PowerModeView, SystemModeView};
 use crate::session::Session;
 use crate::workspace::Snapshot;
 use sat_analysis::power::{EnergyBalance, ModeLoad, OrbitGeneration, Sizing};
@@ -29,12 +29,13 @@ struct Runs {
 }
 
 /// 保存済みの（または下書きを当てた）設計の電源の解析を回し、モードごとの表示を `views`（部品別の値の表）に足す。
+/// 電力収支の結果全体にかかる判定を返す。
 /// 解析の不足入力・失敗は得られた解析だけで組み立てる（元の理由は各解析の結果が持つ）。
 pub(super) fn attach(
     session: &Session,
     case: Option<&str>,
     views: &mut Vec<SystemModeView>,
-) -> Result<()> {
+) -> Result<Vec<CheckView>> {
     let runs = Runs {
         load: typed_run(session, case)?,
         orbit: typed_run(session, case)?,
@@ -55,7 +56,15 @@ pub(super) fn attach(
             }),
         }
     }
-    Ok(())
+    Ok(runs
+        .balance
+        .output
+        .iter()
+        .flat_map(|out| &out.checks)
+        .cloned()
+        .enumerate()
+        .map(|(i, check)| CheckView::from_check(check, format!("/checks/{i}"), None))
+        .collect())
 }
 
 /// モードは設計の表示順（fune.toml の `[modes] order`）に並べる。一覧に無いものは後ろ。

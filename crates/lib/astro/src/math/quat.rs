@@ -7,13 +7,18 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Quat {
+    /// スカラー部。
     pub w: f64,
+    /// ベクトル部の x 成分。
     pub x: f64,
+    /// ベクトル部の y 成分。
     pub y: f64,
+    /// ベクトル部の z 成分。
     pub z: f64,
 }
 
 impl Quat {
+    /// 恒等回転（回転しない）。
     pub const IDENTITY: Self = Self {
         w: 1.0,
         x: 0.0,
@@ -37,6 +42,7 @@ impl Quat {
     pub fn vector(self) -> Vec3 {
         Vec3::new(self.x, self.y, self.z)
     }
+    /// 単位長に正規化する。長さが 0 または有限でないときは恒等回転を返す。
     pub fn normalized(self) -> Self {
         let n = (self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z).sqrt();
         if n > 0.0 && n.is_finite() {
@@ -50,6 +56,7 @@ impl Quat {
             Self::IDENTITY
         }
     }
+    /// 共役（ベクトル部の符号を反転）。単位クォータニオンでは逆回転になる。
     pub fn conjugate(self) -> Self {
         Self {
             w: self.w,
@@ -68,6 +75,7 @@ impl Quat {
             z: self.w * o.z + self.x * o.y - self.y * o.x + self.z * o.w,
         }
     }
+    /// ベクトルを回転する（この姿勢の座標系 → 親の座標系）。
     pub fn rotate(self, v: Vec3) -> Vec3 {
         // v' = v + 2w (q×v) + 2 q×(q×v)
         let q = self.vector();
@@ -78,6 +86,7 @@ impl Quat {
     pub fn rotate_inverse(self, v: Vec3) -> Vec3 {
         self.conjugate().rotate(v)
     }
+    /// 軸（単位化は内部で行う。長さ 0 なら恒等回転）と回転角 [rad] から作る。
     pub fn from_axis_angle(axis: Vec3, angle_rad: f64) -> Self {
         let Some(u) = axis.normalized() else {
             return Self::IDENTITY;
@@ -143,6 +152,7 @@ impl Quat {
             self
         }
     }
+    /// 回転行列（この姿勢の座標系 → 親の座標系）にする。内部で正規化する。
     pub fn to_matrix(self) -> Mat3 {
         let Quat { w, x, y, z } = self.normalized();
         Mat3 {

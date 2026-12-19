@@ -98,6 +98,7 @@ mod tests {
         use crate::power::solar::{SolarArray, SolarPanel};
         use sat_astro::math::Vec3;
         let array = SolarArray {
+            albedo: None,
             panels: vec![SolarPanel {
                 id: "SAP".into(),
                 area: Qty::from_raw(1.0),

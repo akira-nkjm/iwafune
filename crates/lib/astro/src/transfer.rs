@@ -8,6 +8,8 @@
 //! - バイエリプティック遷移（[`bi_elliptic`]）: 中間の遠点 `r_b` を通る 3 回噴射（同 §6.3.2）。平面変更は `r_b` で行う。
 //! - 低推力（[`edelbaum`]）: 円軌道どうしで高度と傾斜角を同時に変える Edelbaum の式
 //!   `Δv = √(v₀² + v₁² − 2 v₀ v₁ cos(π Δi / 2))`（Edelbaum, ARS Journal 31(8), 1961）。
+//! - 惑星間の低推力（[`interplanetary_spiral`]。[`spiral`] モジュール）: 出発の天体の脱出の渦巻き・共通の親のまわりの渦巻き（Edelbaum）・到着の天体の
+//!   捕獲の渦巻きの 3 区間。脱出・捕獲の ΔV は Edelbaum の式の `a₁ → ∞` の極限（[`escape_spiral_m_s`]。円軌道の速さ）。
 //! - 有限噴射（[`finite_burn`]）: 向きを固定した噴射が弧 `Φ = n t_b` を掃く間、推力の進行方向の成分だけが効くとして
 //!   `Δv_有限 = Δv_インパルス · (Φ/2) / sin(Φ/2)`（Robbins, AIAA Journal 4(8), 1966。小さい弧で `1 + Φ²/24`）。
 //!
@@ -30,6 +32,7 @@
 //! 値は SI（m・m/s・s・rad・kg・N）。重力定数 `mu` は中心天体のもの [m³/s²]。
 
 use crate::AstroError;
+use crate::ephem::CentralBody;
 use crate::rocket::{burn_time, propellant_for};
 use core::f64::consts::PI;
 
@@ -40,6 +43,7 @@ pub mod flyby;
 pub mod lambert;
 pub mod leg;
 pub mod patched;
+pub mod spiral;
 pub use child::{MAX_ECCENTRICITY, dated_parent_child_transfer, is_parent_child};
 pub use cruise::{CruiseCheck, CruiseSample, check_cruise, check_cruise_leg};
 pub use dated::{
@@ -53,9 +57,18 @@ pub use patched::{
     PatchedBurn, PatchedConic, hyperbolic_periapsis_dv_m_s, hyperbolic_periapsis_speed_m_s,
     patched_conic,
 };
+pub use spiral::{SpiralTransfer, escape_spiral_m_s, interplanetary_spiral};
 
 /// ΔV がこれ以下の噴射は数えない [m/s]（同じ軌道どうしの丸めの誤差）。
 pub const NEGLIGIBLE_DV_M_S: f64 = 1e-9;
+
+/// 同じ親を回る別々の天体（兄弟。惑星どうし）なら、その親。**兄弟の判定はここだけ**。
+pub fn sibling_parent(a: CentralBody, b: CentralBody) -> Option<CentralBody> {
+    match (a.parent(), b.parent()) {
+        (Some(p), Some(q)) if p == q && a != b => Some(p),
+        _ => None,
+    }
+}
 
 /// 軌道の近点と遠点の半径 [m]（中心天体の中心から）。円軌道は 2 つが等しい。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -90,8 +103,11 @@ impl Apsides {
     }
 
     fn check(&self) -> Result<(), AstroError> {
-        let ok =
-            self.periapsis_m.is_finite() && self.apoapsis_m.is_finite() && self.periapsis_m > 0.0;
+        // 近点が正で、遠点は有限で近点以上（フィールドを直接組んだ、遠点が近点より小さい・負の値を通さない）。
+        let ok = self.periapsis_m.is_finite()
+            && self.apoapsis_m.is_finite()
+            && self.periapsis_m > 0.0
+            && self.apoapsis_m >= self.periapsis_m;
         if ok {
             Ok(())
         } else {
@@ -110,7 +126,9 @@ pub fn vis_viva_m_s(mu: f64, r_m: f64, semi_major_axis_m: f64) -> f64 {
 
 /// 速さ `v1` から `v2` へ、向きを `angle_rad` 変える 1 回の噴射の ΔV [m/s]（余弦定理）。
 pub fn combined_burn_m_s(v1_m_s: f64, v2_m_s: f64, angle_rad: f64) -> f64 {
-    (v1_m_s * v1_m_s + v2_m_s * v2_m_s - 2.0 * v1_m_s * v2_m_s * angle_rad.cos())
+    // |v1 − v2|² + 4 v1 v2 sin²(θ/2)。余弦定理の形だと、微小な角度や近い速さで桁落ちして ΔV が 0 になる。
+    let half_sin = (0.5 * angle_rad).sin();
+    ((v1_m_s - v2_m_s).powi(2) + 4.0 * v1_m_s * v2_m_s * half_sin * half_sin)
         .max(0.0)
         .sqrt()
 }
@@ -144,21 +162,28 @@ impl ImpulsiveTransfer {
         self.burns.iter().map(|b| b.delta_v_m_s).sum()
     }
 
-    fn of(burns: &[ImpulsiveBurn], coast_s: f64) -> Self {
-        let burns: Vec<ImpulsiveBurn> = burns
-            .iter()
-            .copied()
-            .filter(|b| b.delta_v_m_s > NEGLIGIBLE_DV_M_S)
-            .collect();
-        let coast_s = if burns.len() > 1 { coast_s } else { 0.0 };
+    fn of(scheduled: impl IntoIterator<Item = (f64, ImpulsiveBurn)>) -> Self {
+        let mut burns = Vec::new();
+        let mut first = None;
+        let mut coast_s = 0.0;
+        for (time, burn) in scheduled {
+            if burn.delta_v_m_s > NEGLIGIBLE_DV_M_S {
+                coast_s = time - *first.get_or_insert(time);
+                burns.push(burn);
+            }
+        }
         Self { burns, coast_s }
     }
 }
 
+/// 長半径 `a_m` の楕円の半周の時間 `π √(a³/μ)` [s]。**楕円の半周の式はここだけ**（親子・パッチドコニックも使う）。
+pub(crate) fn half_period_of_semi_major_axis_s(mu: f64, a_m: f64) -> f64 {
+    PI * (a_m * a_m * a_m / mu).sqrt()
+}
+
 /// 楕円の半周の時間 `π √(a³/μ)` [s]。
 fn half_period_s(mu: f64, ellipse: Apsides) -> f64 {
-    let a = ellipse.semi_major_axis_m();
-    PI * (a * a * a / mu).sqrt()
+    half_period_of_semi_major_axis_s(mu, ellipse.semi_major_axis_m())
 }
 
 fn check_mu(mu: f64) -> Result<(), AstroError> {
@@ -196,19 +221,22 @@ fn two_burn(
     } else {
         (combined_burn_m_s(v1a, v1b, angle_rad), (v2b - v2a).abs())
     };
-    ImpulsiveTransfer::of(
-        &[
+    ImpulsiveTransfer::of([
+        (
+            0.0,
             ImpulsiveBurn {
                 radius_m: r_start,
                 delta_v_m_s: dv1,
             },
+        ),
+        (
+            half_period_s(mu, transfer),
             ImpulsiveBurn {
                 radius_m: r_end,
                 delta_v_m_s: dv2,
             },
-        ],
-        half_period_s(mu, transfer),
-    )
+        ),
+    ])
 }
 
 /// 軌道 `from` から `to` へ、軌道面を `plane_angle_rad` 変えるインパルスの 2 回噴射（近点・遠点で接線方向）。
@@ -289,8 +317,9 @@ pub fn bi_elliptic(
             .abs(),
         },
     ];
-    let coast = half_period_s(mu, first) + half_period_s(mu, second);
-    Ok(ImpulsiveTransfer::of(&burns, coast))
+    let half_first = half_period_s(mu, first);
+    let times = [0.0, half_first, half_first + half_period_s(mu, second)];
+    Ok(ImpulsiveTransfer::of(times.into_iter().zip(burns)))
 }
 
 /// Edelbaum の低推力の遷移: 長半径 `a0_m` の円軌道から `a1_m` の円軌道へ、傾斜角を `delta_inclination_rad` 変える
@@ -388,5 +417,7 @@ mod flyby_tests;
 mod interplanetary_tests;
 #[cfg(test)]
 mod leg_tests;
+#[cfg(test)]
+mod spiral_tests;
 #[cfg(test)]
 mod tests;

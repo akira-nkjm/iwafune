@@ -1,10 +1,10 @@
 ---
-source: crates/app/cli/tests/snapshots_cli.rs
-expression: "stdout(&[\"units\", \"ls\", \"--dimension\", \"Power\"])"
+source: crates/app/cli/tests/it/snapshots_cli.rs
+expression: text
 ---
- Symbol   Dimension   SI conversion   Kind        
+ Symbol   Dimension   SI conversion   Kind
 ──────────────────────────────────────────────────
- W        Power              × 1.00               
- dBm      Power           × 0.00100   logarithmic 
- dBW      Power              × 1.00   logarithmic 
+ W        Power              × 1.00
+ dBm      Power                   —   logarithmic
+ dBW      Power                   —   logarithmic
 3 units

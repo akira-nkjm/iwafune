@@ -245,6 +245,16 @@ pub(in crate::single_home) const RULES: &[Rule] = &[
         "view factors",
     ),
     (
+        "fn albedo_irradiance_w_m2(",
+        &["crates/lib/astro/src/illumination.rs"],
+        "the albedo irradiance on a face",
+    ),
+    (
+        "fn default_albedo(",
+        &["crates/lib/astro/src/body.rs"],
+        "the default albedo of a central body",
+    ),
+    (
         "fn planet_environment(",
         &["crates/lib/analysis/src/thermal"],
         "the thermal environment of a body",

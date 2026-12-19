@@ -133,7 +133,7 @@ fn j2_raise_stops_on_the_mean_semi_major_axis() {
     let x0 = start(97.6);
     let out = fly(GravityModel::J2, x0, &arc(false), target);
     // 元期の接触の長半径 A0（昇交点）の平均は ~9 km 低いので、平均どうしで比べる
-    let a0 = mean_semi_major_axis_m(CentralBody::Earth, &x0, true).unwrap();
+    let a0 = mean_semi_major_axis_m(CentralBody::Earth, Epoch { j2000_s: 0.0 }, &x0, true).unwrap();
     assert!((A0 - a0 - 9.4e3).abs() < 0.5e3, "{}", A0 - a0);
     let analytic = edelbaum(MU_EARTH, a0, A1, 0.0).unwrap();
     assert!(
@@ -201,4 +201,171 @@ fn lunar_spiral_matches_edelbaum_about_the_moon() {
         "{} vs {analytic}",
         out.delta_v_m_s
     );
+}
+
+/// 太陽のまわりの渦巻き（地球と火星の軌道の長半径 1.000 → 1.524 AU、点質量）でも、ΔV は太陽の μ の Edelbaum と 0.1 % 以内（実測 0.01 %）
+/// （惑星間の低推力の渦巻きの見積もり `transfer::interplanetary_spiral` の中の区間と同じ式。推力は太陽の重力の 2e-3 倍と小さい）。
+#[test]
+fn heliocentric_spiral_matches_edelbaum_about_the_sun() {
+    let sun = CentralBody::Sun;
+    let a0 = CentralBody::Earth.orbit_radius_m().unwrap();
+    let a1 = CentralBody::Mars.orbit_radius_m().unwrap();
+    let el = KeplerElements {
+        a_m: a0,
+        e: 0.0,
+        i_rad: 0.0,
+        raan_rad: 0.0,
+        argp_rad: 0.0,
+        mean_anomaly_rad: 0.0,
+    };
+    let x0 = elements_to_state(&el, sun.gm());
+    let forces = ForceConfig::gravity_only(GravityModel::PointMass);
+    // 1000 kg・10 mN（1e-5 m/s²）: 約 14 年かかるので、上限と制御の刻みを惑星間に合わせる
+    let thrust = ThrustArc {
+        max_duration_s: 40.0 * 365.25 * 86_400.0,
+        control_step_s: 86_400.0,
+        ..arc(false)
+    };
+    let target = PoweredTarget {
+        semi_major_axis_m: a1,
+        inclination_rad: 0.0,
+    };
+    let out = propagate_powered(
+        sun,
+        &forces,
+        Epoch { j2000_s: 0.0 },
+        x0,
+        1000.0,
+        &thrust,
+        &target,
+    )
+    .unwrap();
+    let analytic = edelbaum(sun.gm(), a0, a1, 0.0).unwrap();
+    assert!(out.reached);
+    assert!(
+        (out.delta_v_m_s - analytic).abs() < 1e-3 * analytic,
+        "{} vs {analytic}",
+        out.delta_v_m_s
+    );
+}
+
+#[test]
+fn plane_change_over_edelbaum_domain_is_rejected() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A0,
+        inclination_rad: 160.0_f64.to_radians(),
+    };
+    let result = propagate_powered(
+        CentralBody::Earth,
+        &ForceConfig::gravity_only(GravityModel::PointMass),
+        Epoch { j2000_s: 0.0 },
+        start(10.0),
+        10.0,
+        &ThrustArc {
+            max_duration_s: 60.0,
+            ..arc(false)
+        },
+        &target,
+    );
+    assert!(result.is_err(), "{result:?}");
+}
+
+#[test]
+fn plane_change_reaches_the_equator() {
+    let arc = ThrustArc {
+        thrust_n: 0.05,
+        max_duration_s: 5.0 * 86_400.0,
+        ..arc(false)
+    };
+    let target = PoweredTarget {
+        semi_major_axis_m: A0,
+        inclination_rad: 0.0,
+    };
+    let out = fly(GravityModel::PointMass, start(2.0), &arc, target);
+    // 同じ速さで回す Edelbaum の速度三角形: ΔV = 2v sin(π Δi / 4) ≈ 416 m/s。
+    let expected =
+        2.0 * (MU_EARTH / A0).sqrt() * (std::f64::consts::PI / 4.0 * 2.0_f64.to_radians()).sin();
+    assert!(
+        out.reached,
+        "duration={} s, delta-v={} m/s",
+        out.duration_s, out.delta_v_m_s
+    );
+    assert!(
+        (out.delta_v_m_s / expected - 1.0).abs() < 0.02,
+        "dv={}, expected={expected}, i={}",
+        out.delta_v_m_s,
+        out.samples.last().unwrap().inclination_rad
+    );
+    // 刻みの最大面変化は a_N Δt / v。質量は終端の値で上から見積もる。
+    let angular_step = arc.thrust_n / out.end_mass_kg * arc.control_step_s / (MU_EARTH / A0).sqrt();
+    let residual = out.samples.last().unwrap().inclination_rad;
+    assert!(
+        residual < angular_step,
+        "residual={residual}, angular step={angular_step}"
+    );
+}
+
+/// 上限の時間が制御の刻みの整数倍でないときも、積分は上限の時間で止まる（最後の刻みを短くする）。
+#[test]
+fn the_last_step_is_cut_at_the_time_limit() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let odd = ThrustArc {
+        max_duration_s: 3_630.0,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &odd, target);
+    assert!(!out.reached);
+    assert!(
+        (out.duration_s - 3_630.0).abs() < 1e-9,
+        "{}",
+        out.duration_s
+    );
+}
+
+/// デューティは累積の噴射時間の上限（半刻みの超過を許さない）: 噴いた時間 ≤ デューティ × 噴いてよい時間。
+#[test]
+fn fired_time_never_exceeds_the_duty_share() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let third = ThrustArc {
+        duty: 0.3,
+        max_duration_s: 120.0,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &third, target);
+    assert!(
+        out.firing_time_s <= 0.3 * out.duration_s + 1e-9,
+        "{} vs {}",
+        out.firing_time_s,
+        0.3 * out.duration_s
+    );
+}
+
+/// 1 刻み（60 s）で脱出速度を超えるほどの推力（質量 10 kg に 1000 N、加速度 100 m/s²）でも、目標を越えた刻みの途中で止まり、
+/// 非楕円の終端で「Not an elliptical orbit」のエラーにならない。
+#[test]
+fn a_step_that_escapes_still_stops_at_the_target() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let strong = ThrustArc {
+        thrust_n: 1000.0,
+        exhaust_velocity_m_s: 1.0e5,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &strong, target);
+    assert!(out.reached);
+    let end = out.samples.last().unwrap();
+    assert!(
+        (end.mean_semi_major_axis_m - A1).abs() < 1.0e3,
+        "{} m",
+        end.mean_semi_major_axis_m - A1
+    );
+    assert!(out.duration_s < 60.0, "{}", out.duration_s);
 }

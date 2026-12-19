@@ -10,7 +10,6 @@ export const overviewJa = {
     massBudget: "質量のバジェット",
     limit: (v: string) => `上限 ${v}`,
     consumption: (v: string) => `消費 ${v}`,
-    generationLimit: (v: string) => `発電見込み ${v}`,
     allInRange: "すべて範囲内",
     nodesToCheck: (n: number) => `${n} 節点が要確認`,
     diagnostics: "診断",

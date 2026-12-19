@@ -323,7 +323,7 @@ fn unload_time_kpis_follow_the_means_the_analysis_produced() {
 
 /// 解析の出力から判定を集めて KPI を作る（実行の結果と同じ道筋）。
 fn judged_unload_kpis(o: &Value) -> Vec<(KpiKey, Option<f64>, Option<Verdict>)> {
-    let checks = crate::analysis::checks::collect_checks(Some(o));
+    let checks = crate::analysis::checks::collect_checks(Some(o)).unwrap();
     kpis("aocs.unload_time", Some(o), &checks, KpiContext::default())
         .iter()
         .map(|k| (k.key, k.value.as_ref().map(|v| v.si), k.verdict))
@@ -364,7 +364,7 @@ fn mtq_without_a_field_model_keeps_its_kpi_with_the_verdict() {
         judged_unload_kpis(&covered),
         [(Mtq, None, Some(Verdict::Ok)), (Rcs, Some(40.0), None)]
     );
-    let checks = crate::analysis::checks::collect_checks(Some(&covered));
+    let checks = crate::analysis::checks::collect_checks(Some(&covered)).unwrap();
     assert_eq!(
         Verdict::worst(checks.iter().map(|c| c.verdict)),
         Some(Verdict::Ok)

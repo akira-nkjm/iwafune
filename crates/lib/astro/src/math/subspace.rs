@@ -55,7 +55,10 @@ pub enum SubspaceError {
 /// 部分空間反復の設定。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SubspaceOptions {
-    /// 固有値 μ の反復間の相対変化の許容値（求める個数すべてがこれ以下で収束）。
+    /// 固有値 μ の反復間の相対変化の許容値（求める個数すべてがこれ以下で収束）。μ = 1/(λ+σ) の相対変化なので、
+    /// シフト σ が λ より桁違いに大きいと収束比が 1 に近づき、変化が小さくても λ は未収束でありうる。そこで変化が許容値以下に
+    /// なったあと、残差から固有値の誤差も見積もり（`eigenvalue_error`）、見積りが許容値の `RESIDUAL_FACTOR` 倍以下のときだけ
+    /// 収束とする（届かないまま反復の上限に達すれば `NotConverged`。λ の精度は σ に対する相対）。
     /// 固有ベクトルの残差は固有値の誤差の平方根程度に遅れて縮むので、ベクトルまで厳しく求めるなら 1e-14 まで下げる
     /// （丸め誤差の床に近いので、条件の悪い問題では収束しないことがある）。
     pub tolerance: f64,
@@ -126,6 +129,13 @@ pub fn lowest_modes(
         x = xn;
         y = yn;
         if last_converged == count {
+            // μ の変化が小さいだけでは、収束比が 1 に近いとき（シフトが λ より桁違いに大きい）に未収束を見逃す。残差から誤差を見積もる。
+            last_change = last_change.max(eigenvalue_error(&ldl, m, &x, &y, &mu, count)?);
+            if last_change > RESIDUAL_FACTOR * options.tolerance {
+                last_converged = 0;
+                mu_prev = Some(mu);
+                continue;
+            }
             let values: Vec<f64> = mu[..count].iter().map(|v| v - shift).collect();
             return finish(k, m, shift, values, x, iteration, options);
         }
@@ -242,6 +252,50 @@ fn change(prev: Option<&[f64]>, mu: &[f64], count: usize, tol: f64) -> (f64, usi
     let rel = |i: usize| (mu[i] - prev[i]).abs() / mu[i].abs().max(f64::MIN_POSITIVE);
     let worst = (0..count).map(rel).fold(0.0_f64, f64::max);
     (worst, (0..count).filter(|&i| rel(i) <= tol).count())
+}
+
+/// 残差の評価が許容値の何倍まで通すか（μ の変化の判定は誤差の 1 刻み前の値を見るので、見積りは少し緩く取る）。
+const RESIDUAL_FACTOR: f64 = 100.0;
+/// 残差の評価で、同じ固有値の重なり（反復ベクトルの中で相対間隔がこれ以下）は間隔に数えない。
+const COINCIDENT_RELATIVE_GAP: f64 = 1e-9;
+
+/// 先頭 `count` 個の固有値の誤差の見積り（`λ+σ` に対する相対）の最大値。
+///
+/// `B = A⁻¹M`（`A = K + σM`）の固有値 `θ = 1/(λ+σ)` の Ritz 値について、残差 `s = Bx − θx`（`Bx = A⁻¹(Mx)` は 1 回の求解）から、
+/// 固有値の誤差を `‖s‖²_M / gap` と見積もる（gap は反復ベクトルの中の他の Ritz 値との最小の間隔。相対で `θ` を割る）。
+/// 他の Ritz 値が無い（反復ベクトルが 1 本、または全部が同じ値）ときは見積れないので 0。
+fn eigenvalue_error(
+    ldl: &super::skyline::SkylineLdl,
+    m: &Mass<'_>,
+    x: &[Vec<f64>],
+    y: &[Vec<f64>],
+    mu: &[f64],
+    count: usize,
+) -> Result<f64, SubspaceError> {
+    let mut z: Vec<Vec<f64>> = y[..count].to_vec();
+    ldl.solve_many(&mut z).map_err(SubspaceError::Factor)?;
+    let theta: Vec<f64> = mu.iter().map(|v| 1.0 / v).collect();
+    let mut worst = 0.0_f64;
+    for i in 0..count {
+        let gap = theta
+            .iter()
+            .enumerate()
+            .filter(|&(j, t)| j != i && (t - theta[i]).abs() > COINCIDENT_RELATIVE_GAP * theta[i])
+            .map(|(_, t)| (t - theta[i]).abs())
+            .fold(f64::INFINITY, f64::min);
+        if !gap.is_finite() {
+            continue;
+        }
+        let s: Vec<f64> = z[i]
+            .iter()
+            .zip(&x[i])
+            .map(|(zv, xv)| zv - theta[i] * xv)
+            .collect();
+        let mut ms = vec![0.0; s.len()];
+        m.mul_vec(&s, &mut ms)?;
+        worst = worst.max(dot(&s, &ms) / (gap * theta[i]));
+    }
+    Ok(worst)
 }
 
 fn dot(a: &[f64], b: &[f64]) -> f64 {

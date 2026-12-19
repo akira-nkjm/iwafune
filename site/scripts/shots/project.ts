@@ -109,9 +109,11 @@ export async function startGui(fune: string, dir: string): Promise<Gui> {
   });
   const exited = new Promise<never>((_, reject) => {
     child.once("exit", (code) => reject(new Error(`fune gui exited (code ${code}): ${stderr}`)));
+    // 実行ファイルが無い・起動できないときは exit でなく error が来る。
+    child.once("error", (e) => reject(new Error(`could not start ${fune}: ${e.message}`)));
   });
   const stop = async () => {
-    if (child.exitCode !== null || child.signalCode !== null) return;
+    if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
     const done = new Promise<void>((resolve) => child.once("exit", () => resolve()));
     child.kill("SIGTERM");
     await Promise.race([done, new Promise((r) => setTimeout(r, 5000))]);
@@ -123,6 +125,7 @@ export async function startGui(fune: string, dir: string): Promise<Gui> {
       try {
         const response = await fetch(`${base}/api/v1/session`, {
           headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(2000),
         });
         if (response.ok) return;
       } catch {

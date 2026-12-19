@@ -52,6 +52,7 @@ const phase: PhaseView = {
           { field: "axis", path: "law.SAFE.axis", text: "[0, 0, 1]" },
         ],
         axes: [{ body: "[0, 0, 1]", target: "太陽", target_en: "Sun" }],
+        overridden_by: null,
       },
     },
   ],

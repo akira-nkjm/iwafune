@@ -23,17 +23,23 @@ use serde::{Deserialize, Serialize};
 
 /// z 振幅から Richardson の `az` を求める固定点反復の上限（収束は 数回）。
 const ZERO_Z_ITERATIONS: usize = 60;
+/// 反復の上限に達したとき、最後の更新の相対幅がこれ以下なら収束とみなす（推測値の z 振幅の誤差の目安）。
+const ZERO_Z_ACCEPT: f64 = 1e-9;
+
+/// Richardson の周期は近似なので 25 % のずれを認める。倍周期や遠方の別軌道への収束を弾く。
+const MAX_PERIOD_DEVIATION: f64 = 0.25;
 
 /// z 振幅（z の最大値）を合わせる外側の反復の上限と、相対の許容。
 const MAX_AMPLITUDE_ITERATIONS: usize = 20;
 const AMPLITUDE_TOLERANCE: f64 = 1e-10;
 
 /// ハロー軌道の枝。JSON・設計の綴りは `north`・`south`。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Branch {
-    /// 北（z > 0 の側が xz 平面の横切りでの z0）
+    /// 北（z > 0 の側が xz 平面の横切りでの z0）。**枝の既定値**（設計が `branch` を書かないとき。射影はここへ任せる）
+    #[default]
     North,
     /// 南（北の枝を z → −z に写したもの）
     South,
@@ -276,6 +282,8 @@ impl Cr3bp {
             (ax2.is_finite() && ax2 > 0.0).then(|| ax2.sqrt())
         };
         let mut az = target;
+        // 最後の更新の相対幅（収束しなかったとき、これが大きければ推測値の z 振幅が目標に合っていない）。
+        let mut last_step = f64::INFINITY;
         for _ in 0..ZERO_Z_ITERATIONS {
             let ax = x_amplitude(az).ok_or_else(no_halo)?;
             let z0 = c.local_state(ax, az, 1.0, 0.0)[2].abs();
@@ -283,11 +291,15 @@ impl Cr3bp {
                 return Err(no_halo());
             }
             let next = az * target / z0;
-            let done = (next - az).abs() <= 1e-14 * az;
+            last_step = (next - az).abs() / az;
             az = next;
-            if done {
+            if last_step <= 1e-14 {
                 break;
             }
+        }
+        // 収束しなかった（実在の限界に近い振幅で固定点反復が遅い）のに、ずれた推測値を返さない。
+        if last_step.is_nan() || last_step > ZERO_Z_ACCEPT {
+            return Err(no_halo());
         }
         let ax = x_amplitude(az).ok_or_else(no_halo)?;
         let local = c.local_state(ax, az, dm, 0.0);
@@ -325,6 +337,13 @@ impl Cr3bp {
                 },
                 cfg,
             )?;
+            let period_error = (orbit.period / guess.period - 1.0).abs();
+            if !period_error.is_finite() || period_error > MAX_PERIOD_DEVIATION {
+                return Err(Cr3bpError::NotConverged {
+                    iterations: orbit.iterations,
+                    residual: period_error,
+                });
+            }
             let far = self.flow(orbit.state, &[0.5 * orbit.period], &cfg.integrator)?[0];
             let zmax = orbit.state[2].abs().max(far[2].abs());
             last = ((zmax - wanted) / wanted).abs();

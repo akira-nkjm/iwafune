@@ -1,7 +1,9 @@
 //! 値 → 人が打つ文字列（`fune set` の値・`fune setting set` の値・旗の値。GUI の「CLI としてコピー」も同じ）。
 //! [`super`] の読み方の逆で、同じ型として読み直すと元の値に戻る（往復のテストは [`super`] の tests）。
 
-use crate::value::{Curve, Quantity, Quaternion, RangeValue, SettingValue, Value, Vector3};
+use crate::value::{
+    Curve, Provenance, Quantity, Quaternion, RangeValue, SettingValue, Value, Vector3,
+};
 
 /// 数（`0.25`・`-5`・`1e-7`）。Rust の最短の往復表記（読み直すと同じ f64）。
 pub fn number_to_text(value: f64) -> String {
@@ -20,6 +22,11 @@ pub fn number_unit_to_text(value: f64, unit: &str) -> String {
 /// 量（`"5 V"`）。出典（`from`）は書かない（旗 `--source`・`--note` で別に書く）。
 pub fn quantity_to_text(q: &Quantity) -> String {
     number_unit_to_text(q.value, &q.unit)
+}
+
+/// 出典の文字列（JSON。書かれたキーだけ）。[`super::provenance_from_text`] の逆。量の本体は [`quantity_to_text`] で別に書く。
+pub fn provenance_to_text(p: &Provenance) -> String {
+    serde_json::to_string(p).unwrap_or_default()
 }
 
 /// ベクトル（`"100 100 20 mm"`。単位が無ければ 3 つの数）。座標系（`frame`）は書かない。
@@ -101,7 +108,22 @@ pub fn setting_to_text(value: &SettingValue) -> String {
         SettingValue::Quantity(q) => quantity_to_text(q),
         SettingValue::Vector(v) => vector_to_text(v),
         SettingValue::Quaternion(q) => quaternion_to_text(q),
-        SettingValue::List(l) => list_to_text(l),
+        SettingValue::List(l) => setting_list_to_text(l),
         SettingValue::Curve(c) => curve_to_text(c),
     }
+}
+
+/// 設定の一覧。要素にカンマ・前後の空白があるか空の要素があるか（または先頭が `[`）で、カンマ区切りでは読み戻せないときは
+/// TOML の文字列の配列（`["A,B", " C "]`）で書く（読む側は `[` で始まる文字列をその形で読む）。
+fn setting_list_to_text(items: &[String]) -> String {
+    let plain =
+        |s: &String| !s.is_empty() && s.trim() == s && !s.contains(',') && !s.starts_with('[');
+    if items.iter().all(plain) {
+        return list_to_text(items);
+    }
+    let quoted: Vec<String> = items
+        .iter()
+        .map(|s| toml::Value::String(s.clone()).to_string())
+        .collect();
+    format!("[{}]", quoted.join(", "))
 }

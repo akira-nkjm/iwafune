@@ -9,7 +9,7 @@ fune gui            # prints and opens the launch URL
 fune gui --no-open  # do not open the browser
 ```
 
-To open the GUI in another browser or profile, use the URL printed in the terminal, including `?token=…`. The GUI exchanges the token for a session cookie and removes it from the address bar. If you see “GUI session required”, open the URL printed by the running `fune gui` command.
+To open the GUI in another browser or profile, use the URL printed in the terminal, including `?token=…`. The GUI exchanges the token for a session cookie and removes it from the address bar once the session is open (if the server could not be reached, the token stays so that a reload tries again). If you see “GUI session required”, open the URL printed by the running `fune gui` command.
 
 The GUI has English and Japanese dictionaries. This guide uses the English labels; the Japanese edition uses the Japanese labels, and gives the English label in brackets for the sidebar items.
 
@@ -42,6 +42,7 @@ The **sidebar** has the project name, a search box, the navigation and, at the b
 What you should see after `fune gui`: the Overview page, with the counts of parts, modes, nets and cases under the title.
 
 - **Search.** Click the search box or press `Ctrl+K` (`⌘K` on a Mac). Type a few letters and choose a page, a part, a net or a mode to go there.
+- **Narrow windows.** The list and detail panes keep a minimum width; when the window is narrower than both, the panes scroll sideways instead of collapsing.
 - **Sidebar.** `Ctrl+B` (`⌘B`) opens and closes the sidebar. When it is closed, a narrow rail with icons remains.
 - **Diagnostics counters** (errors and warnings, under the branch name). They are the same counts as `fune check`. Click them to open the Diagnostics page.
 - **Change history.** The row opens a popover with the changes you made in this session (since the page was loaded), newest first. Each entry shows the command that makes the same edit, with a button to copy it. Undo and redo steps appear in it too. The header of the popover has **Undo** and **Redo** buttons, which do the same as `Ctrl+Z` and `Ctrl+Y` (see [Undo and redo](#undo-and-redo)).
@@ -64,7 +65,7 @@ Before you confirm, the dialog shows a box titled **Same operation as a command*
 
 The box keeps a fixed height from the moment the dialog opens (long output scrolls inside it), so the buttons below it stay where they are when the result arrives.
 
-The preview comes from a dry run, so nothing is written until you press the confirm button. Use it to learn the CLI, or to copy a command into a script. If the edit would leave a field of an existing record out, for example when you replace a case, the preview says "Removed from <file>: <keys> (not in the new record)".
+The preview comes from a dry run, so nothing is written until you press the confirm button. Use it to learn the CLI, or to copy a command into a script. If the edit would leave a field of an existing record out, for example when you replace a case, the preview says "Removed from <file>: <keys> (not in the new record)". If the design was changed elsewhere (the CLI, another tab) after the GUI last read it, the dialog reloads the design and checks again by itself, and the preview says "The design changed elsewhere. Reloading…" in the meantime. If it cannot recheck, the preview says so and shows a "Reload" button that reads the design and checks again.
 
 Small edits do not use a dialog. Where a value is shown with a pencil on hover, click it, type, and press Enter to save, or Escape to cancel. A value is typed as text, with its unit (for example `1.2 kg`), and the service reads it exactly as `fune set` does ([value syntax](cli.md#value-syntax)). An error is shown under the field, and nothing is written.
 
@@ -139,7 +140,7 @@ The System diagram page uses the same ideas in 2D. Zoom with the wheel or a pinc
 
 - **KPI cards.** Headline numbers from the analyses, such as "Mass margin". Each card has a value, a fill bar, a verdict colour and a line of related numbers. Click a card to open the subsystem page behind it. A card that has nothing to show for your design does not appear.
 - **Conditions.** A second row of cards for the orbit and environment.
-- **Budget panels**: one per budget kind (mass, power, data). A panel has the budget title, the mode or case, the margin, the limit and the system margin, a row per subsystem with "Current", "With growth", the allocation and the margin, and the total. In the mass budget, "Dry" and "Wet" totals and the propellant row appear when the design has a propulsion system. "Limit from requirement R_… (edit it there)" says where the limit lives. The data panel shows stored volume and the retention period. The mass panel shows a separate harness allowance row when applicable. Rows of parts that have no value are listed as not counted. Missing inputs of a budget are listed too.
+- **Budget panels**: one per budget kind (mass, power, data). A panel has the budget title, the mode or case, the margin, the limit and the system margin, a row per subsystem with a fill bar and the value with growth over the allocation, and the total. A row with no allocation has no verdict, and its bar has a neutral colour. In the mass budget, "Dry" and "Wet" totals and the propellant row appear when the design has a propulsion system. "Limit from requirement R_… (edit it there)" says where the limit lives. The data panel shows stored volume and the retention period. The mass panel shows a separate harness allowance row when applicable. Rows of parts that have no value are listed as not counted. Missing inputs of a budget are listed too.
 - **Diagnostics.** The counts of errors, warnings and info, with "See all".
 
 **What you can edit.** Nothing on this page. Cards and rows are links to the page where you can edit.
@@ -164,7 +165,7 @@ Use "Search parts" (ID, kind or catalog item) and the system filter to narrow th
 | Section | What it shows and lets you edit |
 |---|---|
 | Basics | Kind, catalog item, the selected candidate among "Trade candidates", quantity, redundancy, maturity, system and location |
-| Attribute tables | One table per subsystem (Mass, AOCS, Power, Thermal, …) with each value, where it comes from (catalog, override, source), and the reset button that removes an override and brings back the catalog value. Click a value to edit it. **Add parameter** adds an attribute, with source, location in the source and note |
+| Attribute tables | One table per subsystem (Mass, AOCS, Power, Thermal, …) with each value, where it comes from (catalog, override, source), and the reset button that removes an override and brings back the catalog value (or the default of the kind for a part without a catalog entry). Click a value to edit it. **Add parameter** adds an attribute, with source, location in the source and note |
 | Placement | "Mounted on", "Mounting part", "Mount point", the offset and the orientation (angles about X, Y, Z), the derived body-frame pose, and pose overrides by configuration |
 | Joint | The one-axis joint of the part: the law (Sun tracking or Fixed), the axis in the part's own frame, the tracked direction or the fixed angle, and the range. A part without a joint says so and offers **Add joint**; a part with one offers **Edit** and **Remove**. The dialog takes the same text as `fune part joint` (axis `0 1 0`, angle `30 deg`, range `-180 .. 180 deg`), shows the same command before you confirm, and shows only the fields the chosen law uses. Power analyses account for the joint in solar incidence and part shadows |
 | Connections | The ports and the net each one is on |
@@ -173,7 +174,7 @@ Use "Search parts" (ID, kind or catalog item) and the system filter to narrow th
 
 Thermal external heat follows the joint. Thermal image playback displays parts in their written pose.
 
-**What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". Rename rewrites every reference in one step.
+**What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". "Group…" refuses an ID that is already a part, and refuses a new group under an assembly (an existing group under it is fine; the preview gives the reason for the latter). Rename rewrites every reference in one step.
 
 **Typical task.** Add a part from the catalog, then set its mass override: Add, choose the item, give an ID, confirm; then open the part and click the mass value.
 
@@ -184,13 +185,13 @@ Thermal external heat follows the joint. Thermal image playback displays parts i
 
 **What it shows.** Catalog lists the catalog items of every catalog: your own (`local/…`) and shared ones. Tabs "Tree" and "Table". Filters: catalog, kind and a search box. "Group by" arranges the tree by catalog, manufacturer, kind, maturity, tag or subsystem. Select an item to see "Basics" (name, English name, manufacturer, part number, maturity, tags, datasheet), "Values", "Ports", "States" and the list "Used by" (the parts that use it).
 
-**What you can edit.** Values, and rename or delete the item (deleting is refused while a part uses it). "Add to design" makes a part from it. **New catalog item** creates one, optionally copying the values of an existing part. Items of a shared catalog are read-only: "To change a value, open a PR on the shared repository or override it on the part." The **Shared catalogs** button opens a dialog that lists each shared catalog with its state:
+**What you can edit.** Values, and rename or delete the item (deleting is refused while a part uses it). "Add a value" below the values adds an attribute: a quantity, a choice, a part reference or free text (attributes that cannot be typed, such as vectors and tables, are not offered). A state-dependent attribute takes a state; an item without states takes a value that applies throughout. "Add to design" makes a part from it. **New catalog item** creates one, optionally copying the values of an existing part. Items of a shared catalog are read-only: "To change a value, open a PR on the shared repository or override it on the part." The **Shared catalogs** button opens a dialog that lists each shared catalog with its state:
 
 - **Fetch** downloads the commits recorded in `catalog.lock`. It is the same as `fune catalog fetch`.
 - **Update** moves the record to the latest commit and shows the items that were added, removed or changed.
-- **Add shared catalog** asks for a name, a git URL and a revision. It adds the entry to `fune.toml`; press Fetch afterwards.
+- **Add shared catalog** asks for a name, a git URL and a revision. It adds the entry to `fune.toml`; press Fetch afterwards. Fetch stays available after every shared catalog is removed, so you can tidy the record in `catalog.lock`.
 
-After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is shown at a time.
+After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is shown at a time. A git timeout reports which command exceeded the limit during Fetch or Update.
 
 **Typical task.** Describe a new component once: New catalog item, then fill the values with their sources, then use "Add to design".
 
@@ -217,7 +218,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 - **Details** panel: select a card or a line to see its details. A net has "Rail voltage", "Current limit", "Protocol" and the list of its ports, with "Disconnect" and "Delete".
 - **Zoom** buttons and keys, an overview map, and the **Undo** and **Redo** buttons.
 
-**What you can edit.** Positions, routes and connections. Drag a card or a group to move it. Drag from a port to another port to connect them; if neither is on a net, a dialog creates a net. Drag the end of a line to attach it elsewhere on the card edge. Drag a line segment to route it by hand; double-click a segment to add a bend, and a bend to remove it. "Reset positions" returns moved cards to the automatic layout and keeps hand-drawn wires. "Reset positions and wires" clears both.
+**What you can edit.** Positions, routes and connections. Drag a card or a group to move it. Drag from a port to another port to connect them: if one of them is on a net, the other joins that net; if neither is, a dialog creates a net; if both are already on nets, the connection is refused. A card of a single part shows all of its named ports, also those that are on no net yet, so you can start a connection from them. Drag the end of a line to attach it elsewhere on the card edge. Drag a line segment to route it by hand; double-click a segment to add a bend, and a bend to remove it. "Reset positions" returns moved cards to the automatic layout and keeps hand-drawn wires. "Reset positions and wires" clears both.
 
 **Typical task.** Connect a new part to a power rail: drag from its power port to the port of the rail.
 
@@ -231,7 +232,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 **What you can edit.**
 
 - **Switch a state.** Click a cell to switch the part on and off. Right-click it, or press `D`, to choose another state and the duty (the fraction of each orbit spent in the other states, from 0 to 1). The legend is "● On", "◐ Duty", "— Off".
-- **Mode columns.** "Add mode" creates a mode (it can copy another one). The menu of a column renames, deletes and moves it left or right. A mode can have a "Maximum duration" and a "Timing" for the longest-duration evaluation.
+- **Mode columns.** "Add mode" creates a mode (it can copy another one). The menu of a column renames, deletes and moves it left or right. Rename is unavailable while the mode has unsaved edits in the table: save or discard them first. A mode can have a "Maximum duration" and a "Timing" for the longest-duration evaluation.
 - **Saving.** Changes to cells are collected as a draft. The bar at the bottom says "Save the mode table (n cells)" and shows the same command preview as a dialog. Totals and margins already include the draft ("not saved yet"). Press save to write it, or discard it.
 
 **Typical task.** Put the camera in standby during the downlink: right-click its cell in the DOWNLINK column, choose the state, save.
@@ -258,7 +259,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 | Thermal image | Thermal | Parts coloured by the temperature of their node in 3D, with a source choice (worst across all cases, a steady case, or a transient at a chosen time), playback and a colour scale. An orbit diagram shows the Sun side |
 | Couplings and surfaces | Thermal | The conduction and radiation couplings between nodes, the outer-surface coatings and the coatings table. Typing a value writes an override. The effect on node temperatures is shown before you save |
 | Analysis results | Thermal | One card per analysis with its verdicts, values and tables (the other subsystems show these in the Overview) |
-| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. AOCS shows the attitude law of each mode (its kind, the body it points at, the axes and the secondary reference are chosen from lists in the edit popover) and the devices |
+| Modes | Power, C&DH, Thermal, AOCS | The per-mode values of the subsystem, sunlit and eclipse (the GUI's mode view; `fune mode view <system>`). Power also shows "Where sunlit power goes" and eclipse power from the battery. Energy-balance checks that apply across modes appear in **Power balance checks**. AOCS shows the attitude law of each mode (its kind, the body it points at, the axes and the secondary reference are chosen from lists in the edit popover) and the devices. When the phase of the selected case overrides the law of a mode, the card names the phase instead of offering the edit popover: edit it in the phase's overrides |
 | Time series | All | Graphs of the time-series analyses. They appear when such an analysis has run |
 | Settings | All | The settings of the subsystem, with the file they are in. Values are editable in place. Below the table, a collapsible block per analysis shows the input that was passed to it |
 
@@ -269,7 +270,7 @@ Each analysis is described in the [analysis pages](../analyses/index.md).
 **What you can edit.** Settings in place, and the fixes for missing inputs (see above). Two pages have more:
 
 - The **Communication** page has an "Add a link" button and a list "Comm links". Add a link asks for a direction, a transceiver part and a band that a ground station has a performance for. Each link in the list has an edit and a remove button. Editing can rename the link: the downlink choice and the requirement checks that name it are rewritten. Removing is refused while a requirement check names the link. The band picker shows display names alongside their IDs. Edit the band name at `analysis.comm.band.<ID>.label` in the Settings tab, which also holds losses and modulation. In the add or edit dialog, enter a **Data rate** with units, such as `64 kbit/s`. Save the field blank to use the transceiver’s rate.
-- The **Structure** page lists "Geometry findings": box overlaps and parts in a cone. You can "Acknowledge" a finding with a reason, which stops it being a warning but keeps it in the list, and "Withdraw" the acknowledgement.
+- The **Structure** page lists "Geometry findings": box overlaps and parts in a cone, including those that occur only at some angle of a joint's range (the check text names the joint and the angles). You can "Acknowledge" a finding with a reason, which stops it being a warning but keeps it in the list, and "Withdraw" the acknowledgement.
 
 **Typical task.** Fill the missing inputs of the energy balance on the Power page, using the row actions, until the row shows a verdict. The [tutorial](first-satellite.md#11-run-an-analysis-and-fix-the-missing-inputs) does the same with the CLI.
 
@@ -359,7 +360,7 @@ Not drawn yet: free panning of the planes, labels on the marks and the planets i
 - **External data**: the optional data sets (the DE440 ephemeris, the space-weather table, the radiation data). Each row shows the ID of the data set, its state ("Installed", "Cached" or "Missing"), its size, when it was fetched, what uses it and its licence or attribution.
 - **Settings tables**, grouped "Conditions", "Analysis" and "Budget", each with the columns Key, Value and File. The Analysis settings include the usable pass fraction and initial backlog for communication, even when those values are unset.
 
-**What you can edit.** A value in a settings table is edited in place; a key with "Not set" accepts a typed value. The launch configuration (`conditions.launch.configuration`) is a select of the existing configurations instead of free text (as for the orbit source): "Not set" clears it and means the base placement, and a saved ID that is not in the design is shown as "not in the design" until you choose another. The structure analyses that use the launch selection are refreshed after the change. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row.
+**What you can edit.** A value in a settings table is edited in place (a vector as the numbers and the unit, for example `6778 0 0 km`; a quaternion as the numbers `w x y z` without a unit); a key with "Not set" accepts a typed value. The launch configuration (`conditions.launch.configuration`) is a select of the existing configurations instead of free text (as for the orbit source): "Not set" clears it and means the base placement, and a saved ID that is not in the design is shown as "not in the design" until you choose another. The structure analyses that use the launch selection are refreshed after the change. The **Fetch** button of a data set downloads it, the same as `fune data fetch <ID>` (see [Install](install.md#optional-data-sets)). An error, such as a missing `gh` or `curl`, is shown under the row. If registration of a release dataset failed, fetching a verified replacement retries registration in the running process.
 
 **Typical task.** Fetch the space-weather table before you run the orbit lifetime analysis with dated values.
 

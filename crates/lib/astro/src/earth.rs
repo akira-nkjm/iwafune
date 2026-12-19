@@ -81,10 +81,11 @@ pub fn of_date_to_j2000(v: Vec3, epoch: Epoch) -> Vec3 {
     let zeta = t * (2306.2181 + t * (0.30188 + t * 0.017998)) * ARCSEC_TO_RAD;
     let z = t * (2306.2181 + t * (1.09468 + t * 0.018203)) * ARCSEC_TO_RAD;
     let theta = t * (2004.3109 + t * (-0.42665 + t * -0.041833)) * ARCSEC_TO_RAD;
-    // ベクトルの回転 R_z(−ζ) → R_y(θ) → R_z(−z)。
-    let r = Mat3::rotation_z(-z)
+    // J2000 → of date は P = R_z(z) R_y(−θ) R_z(ζ)（能動回転）。of date → J2000 はその逆で、先に z、最後に ζ を回す:
+    // R_z(−ζ) R_y(θ) R_z(−z)。
+    let r = Mat3::rotation_z(-zeta)
         .mul(&Mat3::rotation_y(theta))
-        .mul(&Mat3::rotation_z(-zeta));
+        .mul(&Mat3::rotation_z(-z));
     r.mul_vec(v)
 }
 
@@ -135,6 +136,36 @@ mod tests {
     fn polar_radius_is_wgs84() {
         let r = geodetic_to_ecef(core::f64::consts::FRAC_PI_2, 0.0, 0.0);
         assert!((r.z - 6_356_752.314_245).abs() < 1e-3, "{}", r.z);
+    }
+
+    /// 歳差行列の閉じた式（J2000 → of date の P。Meeus・Explanatory Supplement の成分）の転置と一致する。
+    /// 回転の順序（先に z、次に θ、最後に ζ）を取り違えると、100 年後に 3e-8 rad ずれる。
+    #[test]
+    fn of_date_to_j2000_matches_the_closed_form_precession_matrix() {
+        let e = Epoch {
+            j2000_s: 36_525.0 * 86_400.0,
+        };
+        let t = 1.0_f64;
+        let zeta = t * (2306.2181 + t * (0.30188 + t * 0.017998)) * ARCSEC_TO_RAD;
+        let z = t * (2306.2181 + t * (1.09468 + t * 0.018203)) * ARCSEC_TO_RAD;
+        let th = t * (2004.3109 + t * (-0.42665 + t * -0.041833)) * ARCSEC_TO_RAD;
+        let (sz, cz) = zeta.sin_cos();
+        let (sw, cw) = z.sin_cos();
+        let (st, ct) = th.sin_cos();
+        let p = [
+            [cz * ct * cw - sz * sw, -sz * ct * cw - cz * sw, -st * cw],
+            [cz * ct * sw + sz * cw, -sz * ct * sw + cz * cw, -st * sw],
+            [cz * st, -sz * st, ct],
+        ];
+        let v = Vec3::new(0.3, 0.5, 0.8);
+        // of date → J2000 は P の転置。
+        let want = Vec3::new(
+            p[0][0] * v.x + p[1][0] * v.y + p[2][0] * v.z,
+            p[0][1] * v.x + p[1][1] * v.y + p[2][1] * v.z,
+            p[0][2] * v.x + p[1][2] * v.y + p[2][2] * v.z,
+        );
+        let got = of_date_to_j2000(v, e);
+        assert!((got - want).norm() < 1e-12, "{}", (got - want).norm());
     }
 
     #[test]

@@ -45,6 +45,7 @@ pub fn panel(
         poisson_ratio: nu,
         density: Qty::from_raw(RHO_AL),
         mass: None,
+        count: None,
         orientation: None,
     }
 }

@@ -1,7 +1,7 @@
 //! 1 周で平均した抗力の効果（長半径の変化率・軌道を保つ ΔV の率・平均密度）。
 //!
 //! 長半径 `a`・RAAN を与えた 1 周を二体でサンプル化し（`sat_astro::orbit::OrbitSpec::states_at`）、各点で
-//! 共回転大気に対する相対速度（`force::earth_relative_wind_eci`）・NRLMSISE-00 の密度（`atmosphere::earth_density_kg_m3`）・
+//! 共回転大気に対する相対速度（`force::earth_relative_wind_eci`）・NRLMSISE-00 の密度（`atmosphere::drag_density_about_kg_m3`）・
 //! 抗力の加速度（`force::drag_force` に `Cd·A/m`）を求める。Gauss の惑星方程式（エネルギーの式）
 //! `da/dt = 2a²/μ · (v · a_D)` と、進行方向の抗力を打ち消す推力の大きさ `−v̂ · a_D` を周回平均
 //! （`spec::orbit_mean`）する。離心率と近地点引数の変化は追わない（近円軌道の近似）。
@@ -12,8 +12,9 @@
 //! 1 日を [`EARTH_PHASES`] 等分した位相の周回平均をさらに平均する（[`mean_drag`]）。
 
 use crate::spec::{AnalysisError, orbit_mean};
-use sat_astro::atmosphere::{AtmosphereModel, earth_density_kg_m3};
+use sat_astro::atmosphere::{AtmosphereModel, drag_density_about_kg_m3};
 use sat_astro::constants::SECONDS_PER_DAY;
+use sat_astro::ephem::CentralBody;
 use sat_astro::force::{drag_force, earth_relative_wind_eci};
 use sat_astro::orbit::{OrbitElements, OrbitSpec, Propagator};
 use sat_astro::timeline::sample_times;
@@ -98,7 +99,12 @@ pub(super) fn mean_drag_at(
         Vec::with_capacity(n),
     );
     for (tau, s) in times.iter().zip(&states) {
-        let density = earth_density_kg_m3(atmosphere, s.r_eci, epoch.plus_seconds(*tau));
+        let density = drag_density_about_kg_m3(
+            CentralBody::Earth,
+            atmosphere,
+            s.r_eci,
+            epoch.plus_seconds(*tau),
+        );
         let acc = drag_force(
             density,
             cd_a_over_m,

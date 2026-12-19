@@ -139,6 +139,10 @@ pub struct EnergyBalanceOutput {
     pub span_fallback: Option<SpanFallback>,
     /// 軌道平均の発電（`timeline.attitude` の姿勢則。ケースで姿勢則を替えたときはケースの値を見る）
     pub orbit_average_generation: Qty<Power>,
+    /// `orbit_average_generation` のうちアルベド（中心天体が反射した太陽光）のぶん。アルベドを足したときだけ付く
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub orbit_average_albedo: Option<Qty<Power>>,
     /// 日照の割合（0〜1）
     pub sunlit_fraction: Fraction,
     /// 共通の影の判定による蝕区間。
@@ -279,6 +283,16 @@ impl Analysis for EnergyBalance {
     type Output = EnergyBalanceOutput;
 
     fn run(input: &Self::Input) -> Result<Self::Output, AnalysisError> {
+        Self::run_with_averaged_sequence(input, false)
+    }
+}
+
+impl EnergyBalance {
+    /// 噴射デューティの評価では、並びの区間を時間割合にして負荷と発電を平均する。
+    pub(super) fn run_with_averaged_sequence(
+        input: &EnergyBalanceInput,
+        average_sequence: bool,
+    ) -> Result<EnergyBalanceOutput, AnalysisError> {
         let combined = EnergyBalanceBattery::combine(&input.batteries)?;
         let mismatch = combined.mismatch_check();
         let battery = combined.battery;
@@ -301,10 +315,10 @@ impl Analysis for EnergyBalance {
                 .map(|p| Context::new(input, &battery, p, &profiles, cycle));
             let case_ctx = own_ctx.as_ref().unwrap_or(&ctx);
             let (mut result, _) = evaluate_case(case_ctx, c)?;
-            duration::apply(case_ctx, c, base.as_ref(), &mut result)?;
+            duration::apply(case_ctx, c, base.as_ref(), &mut result, None)?;
             cases.push(result);
         }
-        let sequence = sequence::evaluate(&ctx)?.map(|(s, _)| s);
+        let sequence = sequence::evaluate(&ctx, average_sequence)?.map(|(s, _)| s);
         let mut out = ctx.output(
             cases,
             sequence,
@@ -342,6 +356,9 @@ impl Context<'_> {
                 &self.generation,
                 &self.ranges,
             )),
+            orbit_average_albedo: p
+                .total_albedo(self.input.life())
+                .map(|a| Qty::from_raw(orbit_mean(&p.t, &a, &self.ranges))),
             eclipses: p.eclipses.clone(),
             sunlit_fraction: time_fraction(&p.t, &p.lit, &self.ranges),
             series: Series {
@@ -360,6 +377,7 @@ impl Context<'_> {
             sequence,
             checks: std::iter::once(super::RunCondition::of(&self.input.timeline).check())
                 .chain(joint_check(&self.input.array))
+                .chain(p.albedo.map(|m| m.check(false)))
                 .collect(),
         }
     }

@@ -16,8 +16,6 @@
   <b>Design data in git</b> · <b>CLI and GUI as equals</b> · <b>Subsystem analyses with verdicts</b>
 </p>
 
-**Documentation: <https://akira-nkjm.github.io/iwafune/>**
-
 iwafune is a workbench for the conceptual design of small satellites. The design lives in a git-friendly
 directory of TOML files. You edit it from either the `fune` CLI or a web GUI, and run subsystem analyses
 on the same data.
@@ -45,14 +43,42 @@ Each release attaches the `fune` binary with the GUI embedded:
 | `fune-<version>-x86_64-linux-gnu.tar.gz` | x86_64 Linux with glibc 2.39 or later (Ubuntu 24.04 or newer, including WSL) |
 | `fune-<version>-universal-apple-darwin.tar.gz` | macOS on Apple Silicon and Intel |
 
-With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), which downloads the release binary instead of
-building it:
+The shortest route is through Rust's `cargo`, starting from a machine with no Rust at all.
+
+Install the latest stable Rust with [rustup](https://rustup.rs/), then open a new terminal (or run `. "$HOME/.cargo/env"`) so that `cargo` is on your `PATH`:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+If Rust is already installed through rustup, bring it up to date instead (a Rust from another package manager is updated with that one):
+
+```bash
+rustup update stable
+```
+
+This updates the stable toolchain. If your default toolchain is a different one, run the later `cargo` commands as `cargo +stable …` so that the updated stable is used.
+
+Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), which downloads release binaries instead of building them.
+Its installer script fetches a prebuilt `cargo-binstall`; `cargo install cargo-binstall` builds it from source and works too:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+```
+
+Install `fune`. This needs `git`, and puts the binary in `~/.cargo/bin`. rustup adds that directory to your `PATH`; with a Rust from another package manager, add it yourself (`export PATH="$HOME/.cargo/bin:$PATH"` in your shell profile) so that `cargo binstall` and `fune` are found. If you set `CARGO_INSTALL_ROOT` (or `install.root` in the Cargo configuration), `fune` goes to `bin` under that directory instead, and that `bin` directory must be on your `PATH`:
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli
 ```
 
-Or download the release by hand, with the GitHub CLI or from the Releases page:
+Check that it runs:
+
+```bash
+fune --version
+```
+
+Without Rust, download the release by hand, with the GitHub CLI or from the Releases page:
 
 ```bash
 gh release download --repo akira-nkjm/iwafune --pattern 'fune-*-x86_64-linux-gnu.tar.gz*'
@@ -230,7 +256,7 @@ The commit is pinned in `catalog.lock` (commit it); fetched files are cached und
       - run: fune check
 ```
 
-`fune catalog fetch --locked` never rewrites `catalog.lock`. fune calls the `git` command, so authentication is whatever your git configuration provides; the image includes `git`.
+`fune catalog fetch --locked` never rewrites `catalog.lock`. fune calls the `git` command, so authentication is whatever your git configuration provides; the image includes `git`. A git command that exceeds its deadline ends the fetch or update with a timeout error.
 
 ## Optional data
 
@@ -243,7 +269,7 @@ fune data fetch radiation       # AP-8/AE-8 trapped-radiation tables, geomagneti
                                 # shielding tables (needs gh; or `--from <DIR>` to install from a directory that holds the files)
 ```
 
-All of them go to the user cache. [docs/guide/install.md](docs/guide/install.md) says which analyses need which data. The sources and attribution of the radiation data are in [docs/trapped-radiation.md](docs/trapped-radiation.md).
+All of them go to the user cache. If the running server failed to register a release dataset, fetch it again from the GUI's Settings to retry the registration without a restart (`fune data fetch` in another process fills the cache only; the server reads it when it next starts). [docs/guide/install.md](docs/guide/install.md) says which analyses need which data. The sources and attribution of the radiation data are in [docs/trapped-radiation.md](docs/trapped-radiation.md).
 
 ## Learn more
 

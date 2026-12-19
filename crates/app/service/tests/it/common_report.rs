@@ -36,6 +36,19 @@ pub fn demo_copy() -> (tempfile::TempDir, Workspace) {
     (tmp, ws)
 }
 
+/// 関節の無いデモの一時コピー（デモは `SAP_PY` に関節を持つので、Op（`set_joint` の `null`）で外す）。
+pub fn demo_copy_without_joint() -> (tempfile::TempDir, Workspace) {
+    let (tmp, ws) = demo_copy();
+    let op = serde_json::json!({ "op": "set_joint", "part": "SAP_PY", "joint": null });
+    let req = fune_service::dto::ApplyRequest {
+        ops: vec![serde_json::from_value(op).unwrap()],
+        base_revision: None,
+        dry_run: false,
+    };
+    fune_service::edit::apply(&ws, &req).expect("remove the joint");
+    (tmp, ws)
+}
+
 pub fn export(ws: &Workspace, req: &ReportRequest) -> ReportExport {
     fune_service::report::export(ws, req).expect("export")
 }

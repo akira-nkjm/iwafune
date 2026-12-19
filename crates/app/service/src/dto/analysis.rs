@@ -127,6 +127,11 @@ pub struct AnalysisRunResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub part_heat: Option<Vec<PartHeat>>,
+    /// 節点ごとの温度の時系列（熱の非定常解析だけ。それ以外は欄を出さない）。升に分けた板は部品の 1 本（各時刻で最も高い升）にする。
+    /// 節点の名前は `part_heat` の `node` と同じ。まとめ方は `analysis::part_heat` が決め、Web は系列を選んで色に写すだけ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub node_series: Option<Vec<NodeSeries>>,
     /// 幾何の所見（箱の重なり・円錐に入る部品）に関わる部品の状態（干渉・円錐の遮りの解析だけ。それ以外は欄を出さない）。
     /// どの部品がどの状態かは `analysis::part_findings` が決める。Web は 3D の色に値を写すだけ
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -167,6 +172,15 @@ pub struct PartFinding {
     /// 部品の ID
     pub part: String,
     pub state: FindingState,
+}
+
+/// 熱の節点 1 つの温度の時系列（非定常解析の熱の 3D の色）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct NodeSeries {
+    /// 節点の ID（`PartHeat.node` と同じ。升に分けた板は板の ID）
+    pub node: String,
+    /// 温度 [K]（出力の時刻 `series.t` と同じ長さ。板は各時刻で最も高い升）
+    pub values: Vec<f64>,
 }
 
 /// 部品 1 つの代表の温度（熱の 3D の色）。代表は全ケースを通した節点の最高温度で、部品は節点の温度を共有する。

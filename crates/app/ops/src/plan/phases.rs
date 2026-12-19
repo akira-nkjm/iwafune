@@ -1,7 +1,7 @@
 //! フェーズ（`phases/<ID>.toml`）の Op の解釈。足す・書く・消す・名前を変える・軌道と姿勢則の値を書く・ケースのフェーズを書く。
 //! 参照（モード・ケースのフェーズ）の実在は適用後の `check` が見る（消したフェーズをケースが指していれば拒まれる）。
 
-use super::ids::{Record, absent, found, new_id, writable_id};
+use super::ids::{Record, absent, file_absent, found, new_id, writable_id};
 use super::records::remove;
 use super::removal::{Removal, refuse};
 use crate::error::OpError;
@@ -16,6 +16,12 @@ use fune_store::write::{entities, refs};
 /// フェーズを足す（同じ ID があれば拒む）。
 pub(super) fn create(edits: &mut Edits, design: &Design, phase: &Phase) -> Result<(), OpError> {
     absent(design, Record::Phase, phase.id.as_str())?;
+    file_absent(
+        edits,
+        Record::Phase,
+        phase.id.as_str(),
+        &layout::phase_file(phase.id.as_str()),
+    )?;
     set_phase(edits, design, phase)
 }
 
@@ -83,14 +89,18 @@ pub(super) fn copy_phase_orbit(
     )
 }
 
-/// フェーズのモードの姿勢則の上書きを丸ごと消す（無ければ拒む）。
+/// フェーズのモードの姿勢則の上書きを丸ごと消す（モードを指したとき、無ければ拒む）。`mode` が None なら全モード分を消す。
 pub(super) fn unset_phase_law(
     edits: &mut Edits,
     design: &Design,
     phase: &str,
-    mode: &str,
+    mode: Option<&str>,
 ) -> Result<(), OpError> {
     let mut p = existing_phase(design, phase)?.clone();
+    let Some(mode) = mode else {
+        p.law.clear();
+        return rewrite(edits, p);
+    };
     if p.law.remove(mode).is_none() {
         return Err(OpError::not_found(format!(
             "Attitude law override of mode `{mode}` in phase `{phase}`"
@@ -172,6 +182,14 @@ pub(super) fn set_case_phase(
     Ok(write_record(edits, &layout::case_file(case), &updated)?)
 }
 
+/// ケースの `epoch` の文字列が解析と同じ読み方（`Epoch::parse`）で読めること。読めなければ拒む
+/// （`fune case set-epoch` と同じ。`SetCaseEpoch` と、`epoch` を書く `SetRecordField` の両方が通る）。
+pub(super) fn check_case_epoch(text: &str) -> Result<(), OpError> {
+    sat_astro::time::Epoch::parse(text)
+        .map(drop)
+        .map_err(|e| OpError::invalid(format!("Cannot read the case epoch `{text}` ({e})")))
+}
+
 /// ケースの `epoch` だけを書き換える（ほかの欄はそのまま）。
 pub(super) fn set_case_epoch(
     edits: &mut Edits,
@@ -180,6 +198,9 @@ pub(super) fn set_case_epoch(
     epoch: Option<&str>,
 ) -> Result<(), OpError> {
     let current = found(design.cases.get(case), Record::Case, case)?;
+    if let Some(text) = epoch {
+        check_case_epoch(text)?;
+    }
     let updated = Case {
         epoch: epoch.map(str::to_owned),
         ..current.clone()

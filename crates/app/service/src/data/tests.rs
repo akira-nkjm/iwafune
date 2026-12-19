@@ -90,6 +90,29 @@ fn install_failure_is_reported_in_the_status() {
 }
 
 #[test]
+fn fetch_retries_failed_startup_registration_in_the_same_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let ds = test_dataset(|bytes| {
+        if bytes == BYTES {
+            Ok(())
+        } else {
+            Err("broken cache".into())
+        }
+    });
+    std::fs::write(dir.path().join(FILE), b"broken").unwrap();
+    ds.install_cached(dir.path());
+    let before = ds.item(dir.path()).unwrap();
+    assert!(!before.installed);
+    assert_eq!(before.install_error.as_deref(), Some("broken cache"));
+
+    fetch_in(dir.path(), "test_data", &[&ds], &serving(BYTES)).unwrap();
+    let after = ds.item(dir.path()).unwrap();
+    assert_eq!(after.verified, Some(true));
+    assert!(after.installed, "{:?}", after.install_error);
+    assert!(after.install_error.is_none());
+}
+
+#[test]
 fn sha_mismatch_leaves_the_existing_file() {
     let dir = tempfile::tempdir().unwrap();
     let existing = dir.path().join(FILE);

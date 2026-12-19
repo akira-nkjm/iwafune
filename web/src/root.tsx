@@ -15,6 +15,7 @@ import { queryClient } from "@/api/queries";
 import { getT, useLang, useT } from "@/i18n";
 import { SkeletonShell } from "@/kit/feedback/Loading";
 import { themeBootScript } from "@/lib/theme";
+import { searchWithoutToken } from "@/shell/session-url";
 import { Toaster } from "@/ui/sonner";
 import { TooltipProvider } from "@/ui/tooltip";
 import type { Route } from "./+types/root";
@@ -75,14 +76,14 @@ export default function App({ loaderData }: Route.ComponentProps) {
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (!params.has("token")) return;
-    params.delete("token");
+    // セッションを開けたときだけ token を URL から消す（開けなかったら残し、再読み込みで開き直せるようにする）
+    const search = searchWithoutToken(location.search, loaderData.status);
+    if (search === null) return;
     void navigate(
-      { pathname: location.pathname, search: params.toString(), hash: location.hash },
+      { pathname: location.pathname, search, hash: location.hash },
       { replace: true, state: location.state },
     );
-  }, [location, navigate]);
+  }, [location, navigate, loaderData.status]);
   if (loaderData.status !== "ready") {
     const unauthorized = loaderData.status === "unauthorized";
     return (

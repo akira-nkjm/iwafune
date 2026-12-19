@@ -10,7 +10,7 @@ use crate::spec::AnalysisError;
 use crate::thermal::environment::ResolvedEnvironment;
 use crate::thermal::joints::JointPose;
 use crate::thermal::network::Compiled;
-use crate::thermal::orbit_heat::{Geometry, absorbed};
+use crate::thermal::orbit_heat::{Geometry, absorbed, absorbed_posed};
 use sat_astro::ode::{Dop853, OdeStats};
 use sat_astro::shadow::ShadowModel;
 use sat_astro::timeline::TimelineEvaluator;
@@ -78,7 +78,7 @@ impl Simulation<'_> {
             absorbed_total.push(q_ext.iter().sum());
             let t_next = t.get(i + 1).copied();
             // 区間の始めの状態（働くか・設定温度に届いているか）を決めてから、その時刻の発熱を記録する
-            control.begin_segment(ti, &temps, self.phases.enabled_at(ti));
+            control.begin_segment(ti, &temps, self.phases.units_at(ti));
             history.push(temps.clone());
             control.record_power();
             if let Some(next) = t_next {
@@ -130,11 +130,10 @@ impl Simulation<'_> {
         control: &mut HeaterControl,
         progress: &mut Progress,
     ) -> Result<(), AnalysisError> {
-        for (k, w) in self.cuts(a, b).windows(2).enumerate() {
+        for w in self.cuts(a, b).windows(2) {
             let mid = 0.5 * (w[0] + w[1]);
-            if k > 0 {
-                control.begin_segment(w[0], temps, self.phases.enabled_at(mid));
-            }
+            // 最初の区間も同じ: 始点に近い（1 µs 以内の）境界は落ちるので、発熱の区間と通電台数は区間の中点で決める
+            control.begin_segment(w[0], temps, self.phases.units_at(mid));
             self.segment(w[0], w[1], temps, control, progress)?;
         }
         Ok(())
@@ -163,11 +162,13 @@ impl Simulation<'_> {
                 let g = self.geometry(t_heat);
                 // 試行時刻は前後しうるため、関節の記憶は出力サンプルでだけ進める。
                 let pose = self.net.motion.at(g.sun_dir, &progress.pose);
-                let mut q = absorbed(self.net, self.env, &g, &pose);
+                // 覆い・向き合いは関節の姿勢で変わるので、宇宙への放射の係数も同じ姿勢のもの（丸めた角度の組ごとの評価器から）
+                let (mut q, space) = absorbed_posed(self.net, self.env, &g, &pose);
                 for (qi, fi) in q.iter_mut().zip(&q_fixed) {
                     *qi += fi;
                 }
-                self.net.derivative(x, &q, self.space_k)
+                let space = space.as_deref().unwrap_or(&self.net.space);
+                self.net.derivative_with(space, x, &q, self.space_k)
             };
             let seg = self.cfg.integrate_segment(
                 f,

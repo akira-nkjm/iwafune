@@ -98,10 +98,11 @@ pub enum CommandText {
     PhaseUnsetOrbit {
         phase: String,
     },
-    /// `fune phase unset-law <ID> <モード>`（そのモードの姿勢則の上書きを丸ごと消す）
+    /// `fune phase unset-law <ID> [<モード>]`（そのモードの姿勢則の上書きを丸ごと消す。モードが無ければ全モード分）
     PhaseUnsetLaw {
         phase: String,
-        mode: String,
+        #[serde(default)]
+        mode: Option<String>,
     },
     /// `fune case set-phase <ケース> <フェーズ>`（`phase` が無ければ `unset-phase` で外す）
     CasePhase {
@@ -135,6 +136,10 @@ pub enum CommandText {
     CaseSet(super::CaseSetText),
     /// `fune project set <フィールド> <値>`・`fune project unset <フィールド>`（fune.toml の `[project]`）
     ProjectSet(super::ProjectSetText),
+    /// `fune source set <ID> --kind datasheet …`（`sources/<ID>.toml` を作る。あれば丸ごと置き換える）
+    SourceSet(super::SourceSetText),
+    /// `fune harness set <ID> --from … --to …`（`harness/<ID>.toml` を作る。あれば丸ごと置き換える）
+    HarnessSet(super::HarnessSetText),
 }
 
 /// `fune catalog source add` の引数。前後の空白は除き、空の `rev` は省いたのと同じ（既定のブランチ）。
@@ -301,6 +306,8 @@ pub struct AttrAddText {
     pub unit_vector: bool,
     /// 視野の半角のとき、どの方向の属性のまわりの視野か
     pub fov_axis: Option<String>,
+    /// 曲線（`curve`）の引数の次元名（`Length`。曲線の定義だけが持つ）
+    pub at_dimension: Option<String>,
     /// 文字列の値が指す先（`part`）。あれば画面は候補から選ばせる
     pub references: Option<String>,
     /// `references = "part"` の候補を絞る部品の役割（CLI は `--reference-roles a,b` を分けたもの）

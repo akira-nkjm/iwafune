@@ -171,9 +171,13 @@ fn pick_secondary(primary: Vec3, preferred: Vec3, fallbacks: &[Vec3]) -> Vec3 {
 pub fn align_two_axes(body1: Vec3, ref1: Vec3, body2: Vec3, ref2: Vec3) -> Quat {
     let triad = |a: Vec3, b: Vec3| {
         let x = a.normalized().unwrap_or(Vec3::X);
-        let y = x
-            .cross(b)
+        // 外積が（単位ベクトルどうしで）微小なら 2 軸は平行とみなす。丸め誤差の大きさの外積を正規化すると、
+        // x に直交しない向きになって姿勢が壊れる。
+        let y = b
             .normalized()
+            .map(|bn| x.cross(bn))
+            .filter(|c| c.norm() > 1e-6)
+            .and_then(Vec3::normalized)
             .unwrap_or_else(|| x.any_orthogonal());
         let z = x.cross(y);
         Mat3::from_columns(x, y, z)
@@ -461,5 +465,18 @@ mod tests {
         for (law, expected) in laws {
             assert_eq!(law.secondary_reference(), Some(expected));
         }
+    }
+
+    /// 機体側の 2 軸がほぼ平行（外積が丸め誤差の大きさ）でも、主軸は厳密に合い、姿勢は直交のまま。
+    #[test]
+    fn nearly_parallel_body_axes_keep_the_primary_axis_exact() {
+        let b1 = Vec3::new(1.0, 2.0, 3.0);
+        let b2 = Vec3::new(1.0 + 4e-16, 2.0 - 4e-16, 3.0 + 4e-16);
+        let (r1, r2) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0));
+        let q = align_two_axes(b1, r1, b2, r2);
+        let got = q.rotate(b1.normalized().expect("unit"));
+        assert!((got - r1).norm() < 1e-12, "{got:?}");
+        let n = q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z;
+        assert!((n - 1.0).abs() < 1e-12, "{n}");
     }
 }

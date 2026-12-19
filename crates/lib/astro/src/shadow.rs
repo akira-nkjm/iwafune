@@ -44,6 +44,10 @@ pub fn body_shadow_factor(
     occulter_radius_m: f64,
     model: ShadowModel,
 ) -> f64 {
+    // 遮蔽天体が太陽より奥（衛星から見て、天体の手前の縁でも太陽までの距離以上）にあれば、太陽をさえぎれない。
+    if (occulter_m - r_sat_m).norm() - occulter_radius_m >= (r_sun_m - r_sat_m).norm() {
+        return 1.0;
+    }
     match model {
         ShadowModel::Cylindrical => cylindrical(
             r_sat_m - occulter_m,
@@ -156,6 +160,18 @@ mod tests {
     use crate::constants::AU;
 
     const SUN: Vec3 = Vec3::new(AU, 0.0, 0.0);
+
+    /// 太陽より奥にある天体は、見かけが太陽を覆う大きさでも影を作らない。
+    #[test]
+    fn an_occulter_behind_the_sun_casts_no_shadow() {
+        for model in [ShadowModel::Cylindrical, ShadowModel::Conical] {
+            let behind = body_shadow_factor(Vec3::ZERO, SUN, SUN * 2.0, 1.0e10, model);
+            assert_eq!(behind, 1.0, "{model:?}");
+            // 同じ天体が太陽と衛星の間にあれば影になる。
+            let between = body_shadow_factor(Vec3::ZERO, SUN, SUN * 0.5, 1.0e10, model);
+            assert_eq!(between, 0.0, "{model:?}");
+        }
+    }
 
     #[test]
     fn sunlit_and_umbra() {

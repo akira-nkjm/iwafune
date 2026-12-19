@@ -4,8 +4,7 @@
 //!
 //! - 日照中だけ噴く: 日照中は噴射のモード、日陰は基本のモード（[`EnergyBalanceLoad::SunlitEclipse`]）。
 //! - 日陰でも噴く・デューティ 1: 噴射のモードを常に（[`EnergyBalanceLoad::Mode`]）。
-//! - 日陰でも噴く・デューティ d < 1: 1 周を「噴射のモード d × 周期 → 基本のモード (1 − d) × 周期」の並びにして回す
-//!   （噴く時間を 1 周の中でまとめる。刻みごとに散らす伝播より放電が深く出る保守側）。
+//! - 日陰でも噴く・デューティ d < 1: 各サンプルの負荷と発電を、噴射のモード d と基本のモード (1 − d) で平均する。
 //! - 日照中だけ噴く・デューティ d < 1: 日照中ずっと噴くとみなす（保守側。[`ThrustBalanceNote::DutyAsFullSunlit`]）。
 //! - 基本のモードは電力収支の入力の基本のモード（設定か並びの最初）。要るのに無ければ誤り。
 
@@ -55,8 +54,10 @@ pub struct ThrustBalanceInput {
 pub enum ThrustBalanceNote {
     /// 日照中だけ噴くデューティ < 1 を、日照中ずっと噴くとみなした
     DutyAsFullSunlit,
-    /// デューティ < 1 を 1 周の中でまとめて噴くとみなした
+    /// 旧出力を読むための、1 周に 1 回まとめて噴く近似
     DutyAsBlockPerOrbit,
+    /// デューティ < 1 の負荷と発電を各サンプルで平均した
+    DutyAveraged,
 }
 
 /// 噴射 1 つの電力収支。
@@ -105,8 +106,8 @@ fn balance_input(
     run.cases.clear();
     run.sequence.clear();
     run.sequence_timing = Default::default();
-    let block = !t.sunlit_only() && duty < 1.0;
-    if block {
+    let average = !t.sunlit_only() && duty < 1.0;
+    if average {
         let period = input.timeline.orbit().cycle().length_s();
         run.sequence = vec![
             EnergyBalanceSegment {
@@ -133,12 +134,12 @@ fn balance_input(
             id: t.maneuver.clone(),
             label: t.maneuver.clone(),
             load,
-            attitude: None,
+            attitude: input.mode_attitudes.get(&t.mode).cloned(),
             max_duration: None,
             timing: Default::default(),
         }];
     }
-    (run, block)
+    (run, average)
 }
 
 /// 噴射 1 つを電力収支で回す。
@@ -163,12 +164,12 @@ fn evaluate(
     }
     let note = match (t.sunlit_only(), duty < 1.0) {
         (true, true) => Some(ThrustBalanceNote::DutyAsFullSunlit),
-        (false, true) => Some(ThrustBalanceNote::DutyAsBlockPerOrbit),
+        (false, true) => Some(ThrustBalanceNote::DutyAveraged),
         _ => None,
     };
-    let (run, block) = balance_input(input, t, duty, base.as_deref().unwrap_or_default());
-    let out = EnergyBalance::run(&run)?;
-    let mut balance = match (block, out.sequence, out.cases.into_iter().next()) {
+    let (run, average) = balance_input(input, t, duty, base.as_deref().unwrap_or_default());
+    let out = EnergyBalance::run_with_averaged_sequence(&run, average)?;
+    let mut balance = match (average, out.sequence, out.cases.into_iter().next()) {
         (true, Some(s), _) => s.balance,
         (false, _, Some(c)) => c,
         _ => {

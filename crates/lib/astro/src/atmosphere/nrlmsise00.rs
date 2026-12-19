@@ -17,7 +17,8 @@
 //! ## 検証
 //!
 //! 原典に付属する 17 ケースの検証出力を `data/nrlmsise00_reference.txt` に固定し、`tests` で突き合わせる
-//! （相対差 1e-14 以内）。
+//! （相対差 1e-14 以内）。3 時間 Ap の履歴は、7 つの値が互いに違うケースを同じ原典で実行した
+//! `data/nrlmsise00_ap_history_reference.txt` とも突き合わせる（手順はファイルの見出し）。
 //!
 //! ## 適用範囲と範囲外の扱い
 //!
@@ -82,7 +83,7 @@ pub struct Nrlmsise00Input {
     pub latitude_deg: f64,
     /// 経度 `[deg]`（東経正、-180〜180 でも 0〜360 でもよい）。
     pub longitude_deg: f64,
-    /// 地方視太陽時 `[h]`。
+    /// 地方太陽時 `[h]`（`from_geodetic` は UT + 経度/15 の平均太陽時を 0〜24 h にしたもの。均時差は入れない）。
     pub local_solar_time_h: f64,
     /// 宇宙天気。
     pub weather: SpaceWeather,
@@ -104,7 +105,9 @@ impl Nrlmsise00Input {
         longitude_deg: f64,
         weather: SpaceWeather,
     ) -> Self {
-        let local_solar_time_h = seconds_of_day_ut / 3600.0 + longitude_deg / 15.0;
+        // 平均太陽時（UT の時刻 + 経度/15。均時差は入れない）を 0〜24 h に折り返す。
+        let local_solar_time_h =
+            (seconds_of_day_ut / 3600.0 + longitude_deg / 15.0).rem_euclid(24.0);
         Self {
             day_of_year,
             seconds_of_day_ut,
@@ -121,7 +124,6 @@ impl Nrlmsise00Input {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Nrlmsise00Output {
     /// 全質量密度 `[kg/m³]`。**異常酸素を含まない**（原典 `gtd7` の定義）。
-    /// 力モデル（[`crate::force::earth_drag_eci`]）が使うのはこれ。
     pub total_mass_density_kg_m3: f64,
     /// He 数密度 `[m⁻³]`。
     pub he_m3: f64,
@@ -210,6 +212,13 @@ struct State {
     /// 原典 `tselec` が作る変動スイッチ。
     sw: [f64; 24],
     swc: [f64; 24],
+}
+
+impl Nrlmsise00Output {
+    /// 抗力用の有効質量密度 [kg/m³]。原典 `gtd7d` と同じ酸素原子 1 個の質量を使う。
+    pub fn drag_mass_density_kg_m3(&self) -> f64 {
+        self.total_mass_density_kg_m3 + (16.0 * 1.66e-27) * self.anomalous_o_m3
+    }
 }
 
 /// NRLMSISE-00 を 1 点評価する。

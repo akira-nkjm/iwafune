@@ -114,9 +114,9 @@ fn drag_shifts_the_along_track_position_by_the_hand_estimate_after_one_day() {
     let craft = CraftValues {
         mass_kg: Some(100.0),
         drag_area_m2: Some(1.0),
-        drag_coefficient: 2.2,
+        drag_coefficient: Some(2.2),
         srp_area_m2: None,
-        reflectivity: 1.3,
+        reflectivity: Some(1.3),
     };
     let with = ForceConfig::element_orbit_with_craft(CentralBody::Earth, 2, &craft)
         .expect("forces")

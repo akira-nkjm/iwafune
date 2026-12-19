@@ -109,7 +109,7 @@ export function KindsTab({ design }: { design: DesignView }) {
           confirmLabel={tk.confirm}
         >
           <div className="grid grid-cols-2 gap-3">
-            <Field label="ID" htmlFor="kind-id" error={error}>
+            <Field label={tk.id} htmlFor="kind-id" error={error}>
               <TextInput
                 id="kind-id"
                 mono

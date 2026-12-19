@@ -65,7 +65,7 @@ fn plate(enabled: Option<bool>) -> Compiled {
     Compiled::new(&network(enabled, None)).unwrap()
 }
 
-/// 真上の太陽と、真上にある地球（高度 500 km。アルベドと赤外が入る）。
+/// 真上の太陽と、面（+Z 向き）の裏側（-Z）にある地球（高度 500 km）。面は地球を見ないので、惑星の入熱は 0 で、直達日射だけが残る。
 pub(super) fn overhead(sun: Option<Vec3>) -> ThermalExposure {
     ThermalExposure::Fixed {
         sun_dir_body: sun,
@@ -76,7 +76,7 @@ pub(super) fn overhead(sun: Option<Vec3>) -> ThermalExposure {
 }
 
 /// 手計算: 太陽に正対した 0.01 m² の面（α 0.9、1361 W/m²）の直達日射は 12.249 W。半分が影なら 6.1245 W。
-/// 影を数えない・数えるの差は直達日射の半分（0.9 · 1361 · 0.01 · 0.5）だけで、アルベドと赤外は同じ。
+/// 影を数えない・数えるの差は直達日射の半分（0.9 · 1361 · 0.01 · 0.5）だけ（惑星の入熱は 0 になる向きにして、直達日射だけを分ける）。
 #[test]
 fn only_the_direct_sun_is_multiplied_by_the_lit_fraction() {
     let env = ThermalEnvironment::default();
@@ -89,10 +89,21 @@ fn only_the_direct_sun_is_multiplied_by_the_lit_fraction() {
         off.q[0],
         shaded.q[0]
     );
-    // 日陰（太陽なし）は、影を数えても数えなくても同じ（地球の赤外だけ）
+    // 日陰（太陽なし）で地球が裏側にあれば入熱は無く、影を数えても数えなくても同じ（0 同士）。地球が面の側にある場合は下で確かめる
     let dark = exposure_heat(&plate(None), &env, &overhead(None)).unwrap();
     let dark_off = exposure_heat(&plate(Some(false)), &env, &overhead(None)).unwrap();
     assert_eq!(dark.q[0], dark_off.q[0]);
+    let mut up = overhead(None);
+    if let ThermalExposure::Fixed { nadir_body, .. } = &mut up {
+        *nadir_body = Some(Vec3::Z);
+    }
+    let a = exposure_heat(&plate(None), &env, &up).unwrap();
+    let b = exposure_heat(&plate(Some(false)), &env, &up).unwrap();
+    // 面が +Z を向き、地球が真上にあれば、地球の赤外が入る（上の 2 つは地球が裏側にあって 0 同士の比較だった）。
+    // 影を数えれば、面の半分の上にある箱が空を遮るぶん入熱が減る: 全部が空に開いていれば 1、半分が箱に覆われると 1/2 より多く 1 より少ない
+    assert!(b.q[0] > 0.0, "{}", b.q[0]);
+    let ratio = a.q[0] / b.q[0];
+    assert!(ratio > 0.5 && ratio < 0.7, "{ratio}");
 }
 
 #[test]

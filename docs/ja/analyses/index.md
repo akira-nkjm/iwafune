@@ -62,10 +62,10 @@ m = C/D-1
 
 | 分野 | 解析 ID | 種類 | 計算するもの |
 |---|---|---|---|
-| [姿勢系](aocs.md) | `aocs.rw_unloading` | T | リアクションホイールのアンローディング頻度 |
+| [姿勢系](aocs.md) | `aocs.rw_unloading` | T | リアクションホイールのアンロード頻度と、1 日分の RCS 推薬・ΔV・噴射の可否 |
 | | `aocs.sensor_fov` | T | センサの禁止角、侵入区間、侵入の割合の上限 |
 | | `aocs.slew_time` | S | スルーの所要時間 |
-| | `aocs.unload_time` | S | 角運動量のアンローディングの所要時間 |
+| | `aocs.unload_time` | S | MTQ と RCS のアンロード時間と、MTQ の有効双極子が 0 のときの判定 |
 | [CDH](comm.md) | `cdh.data_budget` | S | データの生成とストレージ |
 | [通信](comm.md) | `comm.link_budget` | S | 回線ごとのデータレートでの性能と余裕 |
 | | `comm.visibility` | T | 地上局のパス |
@@ -78,10 +78,10 @@ m = C/D-1
 | | `power.orbit_generation` | T | 発電と蝕の履歴 |
 | | `power.energy_balance` | T | 電池の充電状態とエネルギー収支 |
 | | `power.sizing` | S | 必要なパネル面積と電池容量 |
-| | `power.thrust_balance` | T | 噴射中の電池の収支 |
+| | `power.thrust_balance` | T | 噴射中の電池の収支。制限なしの部分噴射はデューティ平均 |
 | [推進](propulsion.md) | `propulsion.dv_budget` | S | Δv バジェット |
-| | `propulsion.launch_window` | S | 遷移の日付とコスト |
-| | `propulsion.maneuvers` | S | マヌーバの結果 |
+| | `propulsion.launch_window` | S | 遷移の日付、コスト、出発時の軌道面の注記 |
+| | `propulsion.maneuvers` | S | 飛行順のマヌーバの結果と日付つきの出発の判定 |
 | | `propulsion.mass_properties` | S | 推薬込みの質量特性 |
 | | `propulsion.orbit_history` | T | 各マヌーバ後の軌道 |
 | | `propulsion.propellant` | S | 推薬とタンクの見積もり |
@@ -90,16 +90,16 @@ m = C/D-1
 | [放射線](radiation.md) | `orbit.total_dose` | S | 部品のトータルドーズ |
 | | `orbit.trapped_dose` | S | 遮蔽の深さに対する捕捉粒子の線量。微分スペクトルが 2 点で積分できない場合は警告 |
 | | `orbit.trapped_flux` | S | 捕捉粒子のフラックスとフルエンス |
-| [構造](structure.md) | `structure.cone_clearance` | S | プルームと視野のクリアランス |
-| | `structure.external_geometry` | S | 外表面と投影面積 |
-| | `structure.interference` | S | 部品の干渉 |
-| | `structure.launch_fit` | S | ロケットとディスペンサへの適合 |
+| [構造](structure.md) | `structure.cone_clearance` | S | 担い手の箱の出口からのプルームと視野のクリアランス |
+| | `structure.external_geometry` | S | 部品の箱の露出表面積と投影面積 |
+| | `structure.interference` | S | 書かれた姿勢と関節角度のサンプルでの部品の干渉 |
+| | `structure.launch_fit` | S | ロケットとディスペンサへの適合。包絡に入っていない部品があれば検査で知らせます |
 | | `structure.mass_properties` | S | 質量、重心、慣性 |
 | | `structure.modal_estimate` | S | 固有振動数の推定 |
-| | `structure.modal_fem` | S | 有限要素法による固有振動数 |
-| | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕 |
-| [熱](thermal.md) | `thermal.steady` | S | 関節に従う外部入力による定常温度 |
-| | `thermal.transient` | T | 関節に従う外部入力による温度の履歴 |
+| | `structure.modal_fem` | S | 有限要素法による固有振動数。傾いた格子とタブの支持を検査します |
+| | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕。モーメントの判定には荷重の腕が必要です |
+| [熱](thermal.md) | `thermal.steady` | S | 関節に従う外部入力と、任意の空洞内の放射交換による定常温度 |
+| | `thermal.transient` | T | 関節に従う外部入力と、任意の空洞内の放射交換による温度の履歴 |
 
 [バジェットと適合](budgets.md)は質量、電力、データの集計と要求の表を扱います。これらは別の入口（`fune budget` と `fune requirement compliance`）で、`fune analyze ls` には出ません。
 

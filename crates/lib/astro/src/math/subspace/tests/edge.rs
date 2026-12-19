@@ -156,3 +156,63 @@ fn mass_outside_the_stiffness_profile_is_a_typed_error() {
         "{r:?}"
     );
 }
+
+/// 対角質量の次数が合わないときは、K に何も足さずにエラーにする。
+#[test]
+fn diagonal_mass_with_wrong_size_is_rejected_before_updating() {
+    let mut target = chain_k(3, 1.0, Ends::FixedFixed);
+    let before = target.clone();
+    for len in [2, 5] {
+        let d = vec![1.0; len];
+        let r = Mass::Diagonal(&d).add_scaled_into(&mut target, 1.0);
+        assert!(r.is_err(), "len {len}: {r:?}");
+        assert_eq!(target, before, "len {len}: target was partially updated");
+    }
+}
+
+/// Sturm 列の判定で零のピボットに当たって ρ をずらしても、ずらした ρ で数えた結果と、返した個数を同じ ρ で比べる。
+/// K = diag(1, 1.48, 1.5, 2) で 1.48 を返し忘れた値の組を、ρ = top − gap = 1.5（零のピボット）でも取りこぼしと判定する。
+#[test]
+fn sturm_check_compares_at_the_shifted_threshold() {
+    let mut k = Skyline::new(&[0, 1, 2, 3]).unwrap();
+    for (i, d) in [1.0, 1.48, 1.5, 2.0].into_iter().enumerate() {
+        k.add(i, i, d).unwrap();
+    }
+    let mass = vec![1.0; 4];
+    let r = sturm::check(&k, &Mass::Diagonal(&mass), &[1.0, 1.5, 2.0], 2.0, 0.5);
+    assert!(
+        matches!(r, Err(SubspaceError::MissedModes { .. })),
+        "{:?}",
+        r.map(|v| v.cluster_split)
+    );
+}
+
+/// シフトが固有値より桁違いに大きく、収束比が 1 に近いとき、未収束の固有対を成功として返さない
+/// （`K = diag(0, 1, 2)`、`M = I`、`σ = 1e6`、反復ベクトル 2 本。μ の相対変化は 1e-12 を下回るが λ は未収束。
+/// 以前は数反復で λ = 0.98 付近を返した）。
+#[test]
+fn a_huge_shift_does_not_return_an_unconverged_pair() {
+    let mut kmat = Skyline::from_couplings(3, std::iter::empty()).expect("profile");
+    kmat.add(1, 1, 1.0).expect("inside");
+    kmat.add(2, 2, 2.0).expect("inside");
+    let opts = SubspaceOptions {
+        vectors: Some(2),
+        ..SubspaceOptions::default()
+    };
+    let mass = [1.0, 1.0, 1.0];
+    let got = lowest_modes(&kmat, &Mass::Diagonal(&mass), 1, 1e6, &opts);
+    assert!(
+        matches!(got, Err(SubspaceError::NotConverged { .. })),
+        "{got:?}"
+    );
+    // 反復ベクトルが次数と同じなら 1 回で厳密に解け、同じシフトでも正しい固有値 0 を返す
+    let ok = lowest_modes(
+        &kmat,
+        &Mass::Diagonal(&mass),
+        1,
+        1e6,
+        &SubspaceOptions::default(),
+    )
+    .expect("the vectors span the space");
+    assert!(ok.values[0].abs() < 1e-9 * 1e6, "{:?}", ok.values);
+}

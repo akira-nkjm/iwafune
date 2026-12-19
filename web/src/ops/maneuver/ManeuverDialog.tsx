@@ -9,7 +9,7 @@ import { TextInput } from "@/kit/forms/TextInput";
 import { OpDialog } from "@/ops/OpDialog";
 import { useOpCheck } from "@/ops/use-op-check";
 import { FlybysField } from "./FlybysField";
-import { maneuverCommand, thrusterOptions } from "./maneuver-form";
+import { editManeuverText, maneuverCommand, thrusterOptions } from "./maneuver-form";
 
 type TextKey = Exclude<keyof ManeuverText, "id" | "category" | "method" | "flybys">;
 
@@ -39,7 +39,8 @@ export function ManeuverDialog({
   const made = useCommandOps(maneuverCommand(text, adding));
   const failed = useOpCheck(made.ops).failed;
   const error = made.error;
-  const set = (key: keyof ManeuverText, value: string) => setText((s) => ({ ...s, [key]: value }));
+  const set = (key: keyof ManeuverText, value: string) =>
+    setText((s) => editManeuverText(s, key, value));
   const others = design.maneuvers.filter((m) => m.id !== text.id);
   const input = (key: TextKey, label: string, placeholder?: string) => (
     <Field label={label} htmlFor={`mv-${key}`}>

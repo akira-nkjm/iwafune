@@ -269,7 +269,7 @@ Electrons dominate at small depth and are gone beyond about 15 mm, so which case
 
 ### Verification and source
 
-`proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power` in `orbit/trapped_dose/tests.rs` checks that, for a synthetic proton map, the near-zero-depth dose agrees within 1.5 % with an independent integral over the range table; `radiation/shielding/tests.rs` reproduces the NBS TN 1116 exponential-spectrum sample (integral flux $2.2719\times10^{10}$, mean energy 28.50006 MeV).
+`proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power` in `orbit/trapped_dose/tests.rs` checks that, for a synthetic proton map, the near-zero-depth dose agrees within 1.5 % with an independent integral over the range table; `radiation/shielding/tests.rs` reproduces the NBS TN 1116 exponential-spectrum sample (integral flux $2.2719\times10^{10}$, mean energy 28.50006 MeV), and `radiation/shielding/tests/tn1116_electron.rs` compares the electron and bremsstrahlung doses of its electron sample within the differences NISTIR 5477 publishes between SHIELDOSE and SHIELDOSE-2.
 `two_positive_differential_points_after_the_first_interval_warn` checks the warning using a synthetic integral spectrum. Source: [analysis](../../crates/lib/analysis/src/orbit/trapped_dose.rs), [spectrum preparation](../../crates/lib/analysis/src/orbit/trapped_dose/spectrum.rs), [dose integral and sphere](../../crates/lib/astro/src/radiation/shielding/dose.rs).
 
 ## orbit.total_dose — Total ionising dose
@@ -292,7 +292,7 @@ A part enters the analysis when it has `shielding` or `tid_tolerance`. The curve
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Leg durations; dose-rate curve | $T_\ell$, $q_\ell(d)$ | s, Gy/s | Phase `duration` (else the `mission_duration` requirement); `dose_rate_by_shielding` in the leg's `[orbit]` | required for one usable leg; computed trapped environment |
-| Part shielding; tolerance | $d$, $D_\mathrm{tol}$ | m, Gy | Part attributes `shielding` (else `analysis.common.radiation.default_shielding`), `tid_tolerance` | part not evaluated without shielding; tolerance optional |
+| Part shielding; tolerance | $d$, $D_\mathrm{tol}$ | m, Gy | Part attributes `shielding` (else `analysis.common.radiation.default_shielding`), `tid_tolerance` | shielding required to evaluate a part; tolerance optional, finite and non-negative when supplied (a written value that cannot be read, such as a range or an unknown unit, is a missing input, not an absent tolerance); a dose-rate curve whose arguments and values differ in number is a missing input |
 | Radiation design margin (RDM) | $f$ | 1 | `analysis.common.radiation.design_margin` | 2.0 (echoed in the output) |
 
 ### Equations
@@ -301,7 +301,7 @@ Each part is a point inside a spherical aluminium shell of one equivalent thickn
 A leg is a phase when any phase has a `duration`, and otherwise a single leg: the design orbit over the mission duration. A phase with its own `[orbit]` has its own orbit and curve. For each leg:
 
 1. A written `dose_rate_by_shielding` always wins (`environment_source = user_table`).
-2. Otherwise, if the data are installed and the leg has a duration, `orbit.trapped_dose` computes the curve for that leg's orbit with its defaults: at each thickness the larger of the solar-minimum and solar-maximum totals (`computed_trapped`).
+2. Otherwise, if the data are installed and the leg has a duration, `orbit.trapped_dose` computes the curve for that leg's orbit with its defaults: at each thickness the larger of the solar-minimum and solar-maximum totals (`computed_trapped`). If a written input of the orbit sampling cannot be read (for example a case `beta` in a mass unit), it is a missing input; no curve is computed without the beta. Requests for the same orbit that arrive together are computed once.
 3. Otherwise the leg has no curve and is left out (listed in `legs[].status` as `no_duration` or `no_environment`). At least one leg must have both a duration and a curve.
 
 ```mermaid

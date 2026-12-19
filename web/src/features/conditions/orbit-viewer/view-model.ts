@@ -85,6 +85,43 @@ export function viewableIndices(view: OrbitView, frame: OrbitViewFrame): number[
   });
 }
 
+/** どのフレームの `phases` にも入らない区間（サンプルを取れなかった区間）の添字。不足入力と失敗の理由を見せるために一覧へ出す */
+export function unframedIndices(view: OrbitView, frames: readonly OrbitViewFrame[]): number[] {
+  const framed = new Set(frames.flatMap((f) => f.phases));
+  return view.phases.map((_, i) => i).filter((i) => !framed.has(i));
+}
+
+/**
+ * 再取得で区間の並びが変わったときの、描く区間（`enabled`）と時刻を動かす区間（`selected`）の引き継ぎ。
+ * 区間の ID で新しい添字に対応づけ、なくなった・描けなくなった区間は外し、新しく描ける区間は描く側に加える。
+ * `viewable` は新しい並びで今のフレームの描ける区間。
+ */
+export function reconcilePhases(
+  prev: readonly OrbitViewPhase[],
+  next: readonly OrbitViewPhase[],
+  enabled: readonly number[],
+  selected: number | null,
+  viewable: readonly number[],
+): { enabled: number[]; selected: number | null } {
+  const moved = (i: number): number | undefined => {
+    const id = prev[i]?.id;
+    const j = next.findIndex((p) => p.id === id);
+    return id === undefined || j < 0 ? undefined : j;
+  };
+  const known = new Set(prev.map((p) => p.id));
+  const kept = enabled
+    .map(moved)
+    .filter((j): j is number => j !== undefined && viewable.includes(j));
+  const fresh = viewable.filter((j) => !known.has(next[j]?.id ?? ""));
+  const out = [...new Set([...kept, ...fresh])].sort((a, b) => a - b);
+  // 時刻を動かしていた区間: 明示の選択がなければ描いている先頭。並びが変わっても同じ区間を追う
+  const current = currentPhase(enabled, selected);
+  const pick = current === null ? undefined : moved(current);
+  if (pick === undefined || !out.includes(pick)) return { enabled: out, selected: null };
+  // 明示の選択がなく、新しい並びでも先頭ならそのまま（先頭に従う）
+  return { enabled: out, selected: selected === null && pick === out[0] ? null : pick };
+}
+
 /** 区間の切り替え。`enabled` に入れる・外す（描けない区間は入れない） */
 export function togglePhase(
   enabled: readonly number[],
@@ -179,6 +216,23 @@ export function eclipseLines3d(
     .filter((e) => e.phase === phase)
     .map((e) => ({ kind: e.kind, points: sliceByTime(path.t_s, pts, e.start_s, e.end_s, vecAt) }))
     .filter((l) => l.points.length >= 2);
+}
+
+/** 選んだ区間の順で軌道の層を作り、蝕の両端を補間してから軌道と同じ座標に写す */
+export function orbitLayers<P>(
+  paths: readonly { index: number; path: OrbitViewPath }[],
+  eclipses: readonly OrbitViewEclipse[],
+  transform: (points: readonly Vec3[]) => P[],
+) {
+  return paths.map(({ index, path }) => ({
+    index,
+    tone: phaseTone(index),
+    points: transform(path.position_m),
+    eclipses: eclipseLines3d(path, eclipses, index).map(({ kind, points }) => ({
+      kind,
+      points: transform(points),
+    })),
+  }));
 }
 
 /** 区間 `phase` の蝕の区間を、地上軌跡の上の線にする（線分は日付変更線で分かれているので、線分ごとに切り出す） */

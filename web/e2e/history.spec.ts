@@ -20,11 +20,23 @@ test("an edit is saved, undone, redone and restored byte for byte", async ({
   const row = gui.main
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name: part, exact: true }) });
+  // 詳細（GET /parts/{id}）が届くまでは値を押せない: 届くと区分が並び直り、始めた編集が欄ごと消えるため。
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/api/v1/parts/${part}*`, async (route) => {
+    await held;
+    await route.continue();
+  });
   await row.click();
   const dialog = page.getByRole("dialog");
   const massCell = dialog.locator('div:has(> span[title="mass"]) > div:nth-child(2)');
   const mass = massCell.getByRole("button");
   await expect(mass).toHaveText(original.display ?? "");
+  await expect(mass).toBeDisabled();
+  release();
+  await expect(mass).toBeEnabled();
   const input = massCell.getByRole("textbox");
   await mass.click();
   await expect(input).toBeVisible();

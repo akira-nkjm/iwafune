@@ -5,6 +5,7 @@ export const systemsJa = {
   systems: {
     power: {
       budgetSunlit: "日照中の電力の行き先",
+      balanceChecks: "電力収支全体の判定",
       budgetEclipse: "蝕中の電力（電池から）",
       budgetSunlitCaption:
         "日照中の平均発電がどこへ行くか（各系・電池への充電・余り）。目盛りは全モードで共通。行を押すとそのモードを選びます。",
@@ -32,6 +33,7 @@ export const systemsJa = {
       count: (active: number, total: number) => `稼働 ${active} / ${total} 台`,
       chipCount: (active: number, total: number) => `${active}/${total}`,
       edit: "編集",
+      overriddenBy: (p: string) => `フェーズ ${p} が上書き中（フェーズの編集で直す）`,
       editLawOf: (mode: string) => `${mode} の姿勢則を編集`,
       showDetails: "詳細",
       hideDetails: "詳細を閉じる",
@@ -185,6 +187,7 @@ export const systemsJa = {
     settingsCaption: (files: string) => `${files} の設定`,
     noSettings: "この系の設定はまだありません（プロジェクト / 設定 にすべての設定があります）",
     inputOf: (title: string) => `${title} に渡した入力`,
+    cannotLoadAnalyses: (message: string) => `解析の一覧を読み込めませんでした: ${message}`,
     noAnalyses: "この系の解析はまだありません",
     noSeries: "時系列の結果はまだありません（時系列の解析が実行されると、ここにグラフを出します）",
     seriesUnit: (u: string) => `［${u}］`,

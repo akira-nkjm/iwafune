@@ -141,3 +141,16 @@ fn the_exposed_total_is_rigid_motion_invariant() {
     );
     assert!(close(base, moved), "{base} vs {moved}");
 }
+
+/// 1 m の立方体を x 方向に 0.5 m ずらして重ねると、和集合は 1.5 × 1 × 1 m。
+#[test]
+fn coplanar_outward_faces_are_counted_once() {
+    let a = part("A", [0.5; 3], [1.0; 3]);
+    let b = part("B", [1.0, 0.5, 0.5], [1.0; 3]);
+    for parts in [vec![a.clone(), b.clone()], vec![b, a]] {
+        let e = exposure_of(parts);
+        assert!(close(e.total, 8.0), "{}", e.total);
+        assert_eq!(e.by_direction, [1.0, 1.0, 1.5, 1.5, 1.5, 1.5]);
+        assert_eq!(e.by_part, [(0, 5.0), (1, 3.0)]);
+    }
+}

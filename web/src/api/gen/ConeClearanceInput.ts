@@ -2,6 +2,7 @@
 import type { Acknowledgement } from "./Acknowledgement";
 import type { ConeCarrier } from "./ConeCarrier";
 import type { InterferenceBox } from "./InterferenceBox";
+import type { SweptJoint } from "./SweptJoint";
 
 /**
  * 円錐の遮りの確認の入力。
@@ -26,4 +27,9 @@ range: number | null,
 /**
  * 承知済みの（担い手, 部品）の組（いま見ている配置に効くもの）
  */
-acknowledged: Array<Acknowledgement>, };
+acknowledged: Array<Acknowledgement>, 
+/**
+ * 可動範囲を走査する関節（無ければ書かれた姿勢だけ。固定の関節は書かれた角度の 1 つだけ）。担い手や箱が動く関節の
+ * `moves` に入っていれば、円錐の頂点・軸や箱がその関節の角度へ動く
+ */
+joints?: Array<SweptJoint>, };
