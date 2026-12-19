@@ -1,6 +1,6 @@
 //! JSON（API・serde の中間形）の中で、量やベクトルの形を見分ける（**ここだけ**。service と GUI 向けの変換もこれを使う）。
 
-use super::{Curve, Quantity, Quaternion, Vector3};
+use super::{Curve, Quantity, Quaternion, SettingValue, Vector3};
 use serde_json::Value as Json;
 
 /// `{ value, unit, from? }`（`value` が数値）なら量として読む。
@@ -70,6 +70,23 @@ pub fn curve_from_json(v: &Json) -> Option<Curve> {
     })
 }
 
+/// 設定の値 → JSON（型付きの構造体を直列化したときと同じ形。`settings_view` の葉の読み取りの逆）。
+/// フェーズの軌道・姿勢則の `--field` の葉を、型付きの構造体へ読み戻すのに使う。
+pub fn setting_to_json(v: &SettingValue) -> Json {
+    let json = |r: Result<Json, serde_json::Error>| r.unwrap_or(Json::Null);
+    match v {
+        SettingValue::Number(x) => json(serde_json::to_value(x)),
+        SettingValue::Integer(i) => Json::from(*i),
+        SettingValue::Bool(b) => Json::Bool(*b),
+        SettingValue::Text(s) => Json::String(s.clone()),
+        SettingValue::Quantity(q) => json(serde_json::to_value(q)),
+        SettingValue::Vector(x) => json(serde_json::to_value(x)),
+        SettingValue::Quaternion(q) => json(serde_json::to_value(q)),
+        SettingValue::List(items) => json(serde_json::to_value(items)),
+        SettingValue::Curve(c) => json(serde_json::to_value(c)),
+    }
+}
+
 /// 量の形か（`quantity_from_json` が読めるか）。
 pub fn is_quantity_json(v: &Json) -> bool {
     quantity_from_json(v).is_some()
@@ -89,5 +106,37 @@ mod tests {
         assert!(vector_from_json(&json!({ "x": 1.0, "y": 0.0, "z": 0.0 })).is_some());
         assert!(quaternion_from_json(&json!({ "w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0 })).is_some());
         assert!(vector_from_json(&json!({ "w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0 })).is_none());
+    }
+
+    #[test]
+    fn setting_values_go_to_json_and_come_back() {
+        let values = [
+            SettingValue::Number(0.5),
+            SettingValue::Integer(3),
+            SettingValue::Bool(true),
+            SettingValue::Text("a".into()),
+            SettingValue::Quantity(Quantity::new(550.0, "km")),
+            SettingValue::List(vec!["A".into(), "B".into()]),
+        ];
+        for v in values {
+            let json = setting_to_json(&v);
+            let back = match &v {
+                SettingValue::Quantity(_) => quantity_from_json(&json).map(SettingValue::Quantity),
+                SettingValue::Number(_) => json.as_f64().map(SettingValue::Number),
+                SettingValue::Integer(_) => json.as_i64().map(SettingValue::Integer),
+                SettingValue::Bool(_) => json.as_bool().map(SettingValue::Bool),
+                SettingValue::Text(_) => json.as_str().map(|s| SettingValue::Text(s.into())),
+                _ => Some(v.clone()),
+            };
+            assert_eq!(back, Some(v));
+        }
+        let vector = Vector3 {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0,
+            unit: None,
+            frame: None,
+        };
+        assert!(vector_from_json(&setting_to_json(&SettingValue::Vector(vector))).is_some());
     }
 }

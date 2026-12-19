@@ -589,7 +589,7 @@ pub trait Projects: Analysis {
 | `requirements` | `label`、`statement`、`statement_en`、`quantity`、`source`、`input`、`constraint.kind`、`constraint.value`、`constraint.tolerance`、`constraint.min`、`constraint.max`、`quantify.all_cases`、`quantify.cases`（カンマ区切り）、`verify.analysis`、`verify.check`、`verify.budget` |
 | `harness` | `label`、`from`、`to`、`nets`（カンマ区切り）、`wire`、`cores`（整数）、`length` |
 | `sources` | `kind`、`label`、`ref`、`revision`、`retrieved`、`sha256`、`distribution`、`date`、`by`、`note` |
-| `phases` | 見出しのフィールド `label`、`order`（整数）、`start`、`end`、`duration`、`modes`（カンマ区切り）、`configuration`（`[orbit]` と `[law.*]` のテーブルは `fune phase set-field` が書きます） |
+| `phases` | 見出しのフィールド `label`、`order`（整数）、`start`、`end`、`duration`、`modes`（カンマ区切り）、`configuration`（`[orbit]` と `[law.*]` のテーブルは `fune phase add|set` の `--field` が同じ編集で書くか、`fune phase set-field` が 1 値ずつ書きます） |
 
 サービスはフィールドの宣言された型から型つきの値を読みます（量には単位が要り、列挙はその綴りのどれかでなければならず、個数は 0 以上の整数でなければなりません）。存在しないフィールドは、有効なフィールドの一覧を添えて拒否され、必須のフィールド（`requirements.<ID>.statement`）の削除や、レコードが持てない値の書き込みは、何も書かれる前に拒否されます。
 `maneuvers.<ID>.transfer.flybys` は対象外です（`fune maneuver set` を使います）。ケースの `phase` と `epoch` は `SetCasePhase` と `SetCaseEpoch` を作ります（`fune case set-phase` / `set-epoch` と同じで、時刻を検証します。Op 自身も読めない時刻を拒むので、`SetCaseEpoch` を直接送っても、`epoch` への `SetRecordField` でも同じく拒まれます）。レコード全体を書くコマンド（`fune maneuver set`、`fune requirement set`、…）は、今もレコードを置き換え、削除するものを一覧します。`fune maneuver set`（と、同じ Op を送る GUI のフォーム）は、値と単位が変わらない量の出典（`from`）を残します。
