@@ -330,8 +330,23 @@ fn escape_fraction(
             .and_then(|y| p.value(goal, &y))
             .map_or(ESCAPED, |v| v - goal_value)
     };
-    bisect(gap, 0.0, 1.0, 1e-9, 200).unwrap_or(1.0)
+    // 終端の値が目標の許容幅（`at_goal`）に入るまで、時間割合の許容幅を縮めて探す。
+    // 脱出の直前の目標は、時間に対して長半径が非常に速く変わるので、固定の幅では足りない。
+    let mut tol = 1e-9;
+    loop {
+        let w = bisect(gap, 0.0, 1.0, tol, 200).unwrap_or(1.0);
+        let end = p
+            .step(ctl, s.t, &s.y, w * h)
+            .and_then(|y| p.value(goal, &y));
+        if at_goal(end, goal_value) || tol <= ESCAPE_MIN_TOL {
+            return w;
+        }
+        tol *= 0.1;
+    }
 }
+
+/// 二分法の時間割合の許容幅の下限（これ以上は倍精度で分解できない）。
+const ESCAPE_MIN_TOL: f64 = 1e-16;
 
 /// 非楕円の刻みで二分法が返した状態の値が、目標に着いているとみなせる相対の幅。
 const ESCAPE_GOAL_TOL: f64 = 1e-6;
@@ -340,6 +355,10 @@ const ESCAPE_GOAL_TOL: f64 = 1e-6;
 fn at_goal(value: Result<f64, AstroError>, goal: f64) -> bool {
     value.is_ok_and(|v| (v - goal).abs() <= ESCAPE_GOAL_TOL * goal.abs().max(1.0))
 }
+
+/// 経過時刻の丸め残差とみなす相対の大きさの単位（機械イプシロンの倍数。積分器が刻みを拒む `10 ε |t|` を超える）。
+/// 刻みを `k` 回足した誤差は高々 `k` 倍になるので、刻みの数を掛けて使う。
+const ELAPSED_ROUNDING: f64 = 16.0 * f64::EPSILON;
 
 /// 制御の刻みごとに進め、目標を越えた刻みで按分して終える。
 fn run(
@@ -373,8 +392,9 @@ fn run(
     while !reached && k < max_steps {
         // 最後の刻みは上限の時間で切る（刻みの整数倍でない上限を超えて積分しない）。
         let h = dt.min(p.arc.max_duration_s - s.t);
-        // 残りが正で時刻を進められるなら積分する（制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす）。
-        if h <= 0.0 || s.t + h <= s.t {
+        // 残りが経過時刻の丸め残差（刻みを足し重ねた誤差。積分器が受け付けない大きさ）なら、そこで終える。
+        // 制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす。
+        if h <= 0.0 || h <= ELAPSED_ROUNDING * s.t.abs() * (k as f64 + 1.0) {
             break;
         }
         let ctl = s.control(p, di_sign);

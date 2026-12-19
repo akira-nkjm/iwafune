@@ -26,11 +26,20 @@ const EDGE_INSET_S: f64 = 5e-6;
 /// 1 つの区間の中でヒータの切り替えで止まってよい回数（帯の幅が下限以上なら起きない。起きたら入力か実装の誤り）。
 const MAX_EVENTS_PER_SEGMENT: usize = 100_000;
 
+/// 1 つの滑らかな区間を等分してよい最大の数。これを超える分割（最大刻みが区間に対して小さすぎる）は、
+/// 境界を確保する前に誤りにする（`max_step` の極小な値で、積分の前に境界の確保だけでメモリを使い切らないため）。
+/// 24 分割（60 s を 1e-6 s の最大刻みで）のような実用の細かさは通る。
+pub(super) const MAX_SPLITS_PER_INTERVAL: f64 = 1000.0;
+
 /// 最大刻みが極小で、1 区間の刻みの数が上限（`max_steps`）を超えそうな長い区間を、等分に分ける。
 /// 発熱の区間が 1 つだけだと周期の境界で分けないので（極小の周期で境界を際限なく数えない）、
 /// 刻みの上限が決める最少の刻みの数（長さ / `max_step`）が上限の半分（棄却の分の余裕）を超える区間だけをここで分ける。
-/// 最大刻みが無い（無限）なら、区間は変えない。
-pub(super) fn split_for_step_cap(cuts: &[f64], max_step: f64, max_steps: usize) -> Vec<f64> {
+/// 最大刻みが無い（無限）なら、区間は変えない。分割の数が [`MAX_SPLITS_PER_INTERVAL`] を超えるなら、境界を作る前に誤りにする。
+pub(super) fn split_for_step_cap(
+    cuts: &[f64],
+    max_step: f64,
+    max_steps: usize,
+) -> Result<Vec<f64>, AnalysisError> {
     let mut out = vec![cuts[0]];
     let chunk = max_step * (max_steps / 2) as f64;
     for w in cuts.windows(2) {
@@ -39,13 +48,20 @@ pub(super) fn split_for_step_cap(cuts: &[f64], max_step: f64, max_steps: usize) 
         } else {
             1.0
         };
+        // 非有限（長さ / chunk が溢れる）も含めて、確保の前に弾く（無限大は上限を超える）。
+        if n.is_nan() || n > MAX_SPLITS_PER_INTERVAL {
+            return Err(AnalysisError::InvalidInput(format!(
+                "The maximum time step is too small for the interval [{} s, {} s]: it would need more than {} subintervals",
+                w[0], w[1], MAX_SPLITS_PER_INTERVAL
+            )));
+        }
         let n_int = n as usize;
         for k in 1..n_int {
             out.push(w[0] + (w[1] - w[0]) * k as f64 / n);
         }
         out.push(w[1]);
     }
-    out
+    Ok(out)
 }
 
 /// 時間積分の道具（入熱・発熱の区間・積分器）。
@@ -129,7 +145,7 @@ impl Simulation<'_> {
     }
 
     /// サンプルの間 `[a, b]` の区間の端（`a` と `b` を含む昇順）。
-    fn cuts(&self, a: f64, b: f64) -> Vec<f64> {
+    fn cuts(&self, a: f64, b: f64) -> Result<Vec<f64>, AnalysisError> {
         let mut inner = self.phases.boundaries(a, b);
         inner.extend(self.timeline.shadow_edges(a, b));
         inner.sort_by(f64::total_cmp);
@@ -152,7 +168,7 @@ impl Simulation<'_> {
         control: &mut HeaterControl,
         progress: &mut Progress,
     ) -> Result<(), AnalysisError> {
-        for w in self.cuts(a, b).windows(2) {
+        for w in self.cuts(a, b)?.windows(2) {
             let mid = 0.5 * (w[0] + w[1]);
             // 最初の区間も同じ: 始点に近い（1 µs 以内の）境界は落ちるので、発熱の区間と通電台数は区間の中点で決める
             control.begin_segment(w[0], temps, self.phases.units_at(mid));

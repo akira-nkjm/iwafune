@@ -12,10 +12,9 @@ impl Mat3 {
         let mut a = self.m;
         // 先に最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
         // 固有値は最後に尺度を戻す。非有限な成分があるときは割らない。
-        // 対角行列（上三角と下三角の平均の非対角が 0）は回転が要らず、最大値で割ると小さい固有値が 0 に潰れる
+        // 対角行列（上三角と下三角の和の非対角が 0。平均 `0.5*x+0.5*y` は最小サブノーマルで 0 に潰れるので和で見る）は回転が要らず、最大値で割ると小さい固有値が 0 に潰れる
         // （diag(1e308, 1, 1e-100) の 1e-100 / 1e308）ので割らない。
-        let diagonal =
-            (0..3).all(|i| (0..3).all(|j| i == j || 0.5 * a[i][j] + 0.5 * a[j][i] == 0.0));
+        let diagonal = (0..3).all(|i| (0..3).all(|j| i == j || a[i][j] + a[j][i] == 0.0));
         let raw_scale = a.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
         let unit = if !diagonal && raw_scale.is_finite() && raw_scale > 0.0 {
             raw_scale
@@ -97,6 +96,18 @@ mod tests {
     fn a_diagonal_matrix_keeps_a_tiny_eigenvalue_next_to_a_huge_one() {
         let (w, _) = Mat3::diagonal(Vec3::new(1e308, 1.0, 1e-100)).symmetric_eigen();
         assert_eq!((w.x, w.y, w.z), (1e-100, 1.0, 1e308));
+    }
+
+    /// 最小サブノーマル `s` の非対角（平均 `0.5*s+0.5*0` が 0 に潰れる）を対角行列と誤判定して消してはならない。
+    /// 固有値は ±s と 0。
+    #[test]
+    fn a_smallest_subnormal_off_diagonal_is_not_taken_for_a_diagonal_matrix() {
+        let s = f64::from_bits(1);
+        let m = Mat3 {
+            m: [[0.0, s, 0.0], [s, 0.0, 0.0], [0.0, 0.0, 0.0]],
+        };
+        let (w, _) = m.symmetric_eigen();
+        assert_eq!((w.x, w.y, w.z), (-s, 0.0, s));
     }
 
     #[test]

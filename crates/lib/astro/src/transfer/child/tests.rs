@@ -335,3 +335,19 @@ fn an_eccentricity_above_the_limit_is_an_error() {
         assert!(res.is_err(), "e = {e}: {res:?}");
     }
 }
+
+/// 子 → 親は出発の日にだけ子の状態を読む（到着の日は読まない）。親 → 子は到着の日にだけ読む。地球は暦の天体でないので含めない。
+#[test]
+fn the_child_transfer_reads_only_the_day_it_takes_the_child_state() {
+    use crate::ephem::Body;
+    let (depart, arrive) = (Epoch { j2000_s: 0.0 }, Epoch { j2000_s: 86_400.0 });
+    let bodies = (CentralBody::Earth, CentralBody::Moon);
+    assert_eq!(
+        child_reads(bodies, Direction::ToParent, (depart, arrive)),
+        vec![(Body::Moon, depart)]
+    );
+    assert_eq!(
+        child_reads(bodies, Direction::ToChild, (depart, arrive)),
+        vec![(Body::Moon, arrive)]
+    );
+}

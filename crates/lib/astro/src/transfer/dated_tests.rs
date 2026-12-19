@@ -397,3 +397,20 @@ fn the_clipped_arc_is_the_same_ellipse_and_the_same_positions() {
         assert!((a - b).norm() < 1e-3, "t = {t}: {}", (a - b).norm());
     }
 }
+
+/// 暦の出所を決める（天体, 日時）の組: 火星は到着の日にだけ読むので出発の日の火星は含めず、太陽は両方の日に読む。
+/// 地球は暦の天体でないので含めない。天体と日時の直積にすると、出発の日の火星の区間の有無が出所を変えてしまう。
+#[test]
+fn the_ephemeris_reads_pair_each_body_with_the_day_it_is_read() {
+    use crate::ephem::Body;
+    let (depart, arrive) = (epoch("2028-12-10T00:00:00Z"), epoch("2029-09-25T00:00:00Z"));
+    let reads = dated::arc_reads(CentralBody::Earth, CentralBody::Mars, depart, arrive);
+    assert_eq!(
+        reads,
+        vec![
+            (Body::Sun, depart),
+            (Body::Mars, arrive),
+            (Body::Sun, arrive)
+        ]
+    );
+}

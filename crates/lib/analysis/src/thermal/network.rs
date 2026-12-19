@@ -23,6 +23,7 @@ mod mode_loads;
 mod mount_contact;
 mod mounts;
 mod newton;
+mod part_input;
 mod ranges;
 mod space;
 mod subdivide;
@@ -52,7 +53,8 @@ pub use view_factors::{
 };
 
 /// 節点に含まれる部品。熱容量と温度範囲は、部品からここで節点にまとめる。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+// 読み込みは `part_input`（平らに書いた温度範囲の欄があるので、未知の欄の拒否をそこで行う）。
+#[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalNodePart {
     pub id: String,

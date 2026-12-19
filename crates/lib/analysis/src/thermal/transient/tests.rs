@@ -363,18 +363,29 @@ fn plate_detail_is_min_max_and_end_per_cell() {
 #[test]
 fn a_tiny_max_step_splits_a_long_smooth_interval() {
     use super::simulate::split_for_step_cap;
-    let cuts = split_for_step_cap(&[0.0, 60.0], 1e-6, 5_000_000);
+    let cuts = split_for_step_cap(&[0.0, 60.0], 1e-6, 5_000_000).unwrap();
     assert_eq!(cuts.len(), 25);
     for w in cuts.windows(2) {
         assert!((w[1] - w[0] - 2.5).abs() < 1e-9);
     }
     // 最大刻みが無ければ、また短い区間なら変えない
     assert_eq!(
-        split_for_step_cap(&[0.0, 60.0], f64::INFINITY, 5_000_000),
+        split_for_step_cap(&[0.0, 60.0], f64::INFINITY, 5_000_000).unwrap(),
         vec![0.0, 60.0]
     );
     assert_eq!(
-        split_for_step_cap(&[0.0, 2.0, 3.0], 1e-6, 5_000_000),
+        split_for_step_cap(&[0.0, 2.0, 3.0], 1e-6, 5_000_000).unwrap(),
         vec![0.0, 2.0, 3.0]
     );
+}
+
+/// 最大刻みが 1e-16 s だと 60 s の区間は 2.4e11 分割になり、境界だけで約 1.9 TB を確保する。確保の前に誤りにする。
+/// （分割の数が溢れて非有限になる最大刻みも同じ。24 分割は上のテストのとおり通る。）
+#[test]
+fn a_too_small_max_step_is_an_error_before_any_boundary_is_allocated() {
+    use super::simulate::split_for_step_cap;
+    for max_step in [1e-16, 1e-300, f64::MIN_POSITIVE] {
+        let err = split_for_step_cap(&[0.0, 60.0], max_step, 5_000_000).expect_err("too fine");
+        assert!(err.to_string().contains("too small"), "{err}");
+    }
 }
