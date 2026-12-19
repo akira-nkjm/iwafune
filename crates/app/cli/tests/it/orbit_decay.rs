@@ -166,6 +166,17 @@ fn failed_decay_omits_table_version() {
     assert!(result.get("space_weather").is_none());
 }
 
+/// 検査で断られる入力には、日付で引いた列を作らない（長い期間でも、断る前に大きな列を作って運ばない）。
+#[test]
+fn rejected_decay_input_does_not_build_the_weather_series() {
+    let Some(result) = analyze_patched(json!({"mass": 0, "span": 1.0e12})) else {
+        return;
+    };
+    assert_eq!(result["status"], "failed");
+    assert!(result.get("space_weather").is_none());
+    assert!(result["input"]["dated_weather"].is_null(), "{result}");
+}
+
 #[test]
 fn decay_settings_match_http() {
     let rt = tokio::runtime::Runtime::new().unwrap();

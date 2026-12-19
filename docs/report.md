@@ -15,7 +15,7 @@ typst compile exports/report/example.typ            # a complete example that in
 
 | Option | Meaning |
 |---|---|
-| `--out <dir>` | Output directory. Default: `exports/report` under the project root. Figures that a previous export wrote and the new one no longer produces are removed (the export records what it wrote in `.fune-report-figures`; your own files in `figs/` are kept). |
+| `--out <dir>` | Output directory. Default: `exports/report` under the project root. Figures that a previous export wrote and the new one no longer produces are removed (the export records what it wrote in `.fune-report-figures`; your own files in `figs/` are kept; only direct `figs/*.svg` entries are ever removed, a figure that could not be removed stays recorded for the next export, a file already at a figure's name is overwritten and recorded only after it is written, and a failed export keeps only the figures it started writing; the export creates `.fune-report-lock` and a temporary list in the directory, so it needs permission to create files there). |
 | `--case <ID>` | Analysis case (`cases/<ID>.toml`) for the case-dependent items; repeat for several. Default: the analyses' default case (`analysis/common.toml` `default_case`), once. |
 | `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `joints`; repeat for several. Default: all (`joints` only when the design has a part with a `[joint]`). |
 | `--lang ja\|en` | Language of headings, captions and notes (default `en`). Names that come from your design (parts, modes, cases) are as you wrote them. The section headings in `example.typ` use the same language. |

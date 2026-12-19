@@ -140,6 +140,77 @@ fn missing_inputs_do_not_become_zero_or_ok() {
     assert_eq!(empty.verdict, Some(Verdict::Warning));
 }
 
+/// 単位が読めないデータレートの部品は、モード表示で 0 にせず値なし（合計なし・Warning）にする。
+#[test]
+fn unreadable_data_rates_are_not_zero_in_the_mode_view() {
+    let mut s = snapshot();
+    let part = s.design.parts.values_mut().next().unwrap();
+    for key in ["hk_rate", "mission_rate"] {
+        part.attr.insert(
+            key.into(),
+            Authored::bare(Value::Scalar(Scalar::new(100.0, "furlong"))),
+        );
+    }
+    let s = Snapshot::of(s.design, Default::default());
+    let data = system_modes_of(&s, System::Cdh).unwrap();
+    let sunlit = &data.modes[0].sunlit;
+    assert!(sunlit.parts["TEST"].is_none(), "{sunlit:?}");
+    assert!(sunlit.total.is_none());
+    assert_eq!(sunlit.verdict, Some(Verdict::Warning));
+}
+
+/// 読めない単位のレートは、モード表示で 0・正常にならない。部品の値と合計は無し・警告にし、不足入力も返す（CLI の終了判定が使う）。
+#[test]
+fn an_unreadable_data_rate_is_not_shown_as_zero() {
+    let mut design = snapshot().design;
+    let part = design.parts.get_mut("TEST").unwrap();
+    part.attr.remove("mission_rate");
+    part.attr.insert(
+        "hk_rate".into(),
+        Authored::bare(Value::Scalar(Scalar::new(100.0, "not_a_unit"))),
+    );
+    let view = system_modes_of(
+        &Snapshot::of(design.clone(), Default::default()),
+        System::Cdh,
+    )
+    .unwrap();
+    for values in [&view.modes[0].sunlit, &view.modes[0].eclipse] {
+        assert!(values.parts["TEST"].is_none());
+        assert!(values.total.is_none());
+        assert_eq!(values.verdict, Some(Verdict::Warning));
+    }
+    assert!(view.missing.iter().any(|m| m.path == "TEST.hk_rate"));
+    // 記入がない部品は、これまでどおり 0（不足ではない）
+    design.parts.get_mut("TEST").unwrap().attr.remove("hk_rate");
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Cdh).unwrap();
+    assert!(view.missing.is_empty());
+}
+
+/// 読めるレートの部品と読めない部品が同じモードにあるとき、合計は部分和にせず無しにする。
+#[test]
+fn an_unreadable_data_rate_leaves_no_partial_total() {
+    let mut design = snapshot().design;
+    let mut other = design.parts["TEST"].clone();
+    other.id = "TEST2".into();
+    other.attr.insert(
+        "hk_rate".into(),
+        Authored::bare(Value::Scalar(Scalar::new(100.0, "not_a_unit"))),
+    );
+    design.parts.insert("TEST2".into(), other);
+    let mode = serde_json::from_value::<fune_model::design::Mode>(serde_json::json!({
+        "id": "TEST", "states": {"TEST": {"state":"on"}, "TEST2": {"state":"on"}},
+        "eclipse": {"TEST": {"state":"off"}}
+    }))
+    .unwrap();
+    design.modes = [(mode.id.clone(), mode)].into();
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Cdh).unwrap();
+    let values = &view.modes[0].sunlit;
+    assert!(values.parts["TEST"].is_some());
+    assert!(values.parts["TEST2"].is_none());
+    assert!(values.total.is_none());
+    assert_eq!(values.verdict, Some(Verdict::Warning));
+}
+
 /// 電力のモード表示は、表を作る入力の不足（運用モードが無い）を捨てずに返す。
 #[test]
 fn power_modes_return_missing_inputs() {

@@ -60,7 +60,7 @@ pub async fn ops_from_command(
     State(s): State<AppState>,
     ApiJson(req): ApiJson<CommandText>,
 ) -> Result<Json<Vec<Op>>, ApiError> {
-    blocking(&s, move |_| fune_service::edit::command_ops(&req))
+    blocking(&s, move |ws| fune_service::edit::command_ops(ws, &req))
         .await
         .map(Json)
 }

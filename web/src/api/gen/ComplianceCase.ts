@@ -21,7 +21,7 @@ verdict: Verdict | null,
  */
 reason: NotVerifiedReason | null, 
 /**
- * 理由の補足（英語）
+ * 理由の補足。判定したときは、判定を止めなかった入力の誤り（読めなかった配分の行など。英語）
  */
 detail: string | null, 
 /**

@@ -90,6 +90,27 @@ fn earth_to_mars_spiral_matches_hand_calculation() {
     );
 }
 
+/// 渦巻きの見積もりは軌道を伝播しないので、移動の間の軌道の推移は仮置きの区間になる（移動中の問い合わせが、
+/// 出発した天体の軌道を伝播した状態として読まれない）。到着の区間は仮置きでない。
+#[test]
+fn the_spiral_interval_is_a_provisional_segment_in_the_orbit_history() {
+    use crate::propulsion::orbit_history::OrbitHistoryAnalysis;
+    let input = input(vec![earth_to_mars(TransferMethod::LowThrust)]);
+    let out = OrbitHistoryAnalysis::run(&input).unwrap();
+    let segs = &out.history.segments;
+    let end = out.maneuvers_end.value();
+    let estimated: Vec<_> = segs.iter().filter(|s| s.estimated).collect();
+    assert_eq!(estimated.len(), 1, "{}", segs.len());
+    assert_eq!(estimated[0].start.value(), 0.0);
+    assert_eq!(estimated[0].orbit.central, CentralBody::Earth);
+    assert!(end > 0.0);
+    let (mid, _) = out.history.locate(end / 2.0).unwrap();
+    assert!(mid.estimated);
+    let (arrival, _) = out.history.locate(end).unwrap();
+    assert!(!arrival.estimated);
+    assert_eq!(arrival.orbit.central, CentralBody::Mars);
+}
+
 /// 同じ遷移でも、推力が一定なので推力を 2 倍にすれば時間は半分（ΔV・推薬は同じ）。
 #[test]
 fn spiral_time_scales_with_thrust() {
