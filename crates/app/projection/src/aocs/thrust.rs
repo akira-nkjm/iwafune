@@ -5,16 +5,23 @@ use crate::missing::MissingInputs;
 use crate::parts::{self, by_role, direction_body};
 use fune_model::Target;
 use fune_model::builtin::{Role, STATE_THRUSTER_FIRING};
+use fune_model::resolve::ResolvedPart;
 use sat_analysis::aocs::disturbance::{FiringThruster, ThrustDisturbance};
 use sat_analysis::aocs::rw_unloading::RwUnloadingRcsInput;
 use sat_analysis::aocs::thrusters::Thruster;
-use sat_analysis::modes::{ModeDef, Population, counted_states};
+use sat_analysis::modes::{ModeDef, Population, active_units, counted_states};
 use sat_analysis::structure::mass_properties::MassPropertiesSummary;
 use sat_units::typed::{Force, Fraction, Time};
 
 /// スラスタ（role = thruster）。位置は取付をたどった機体座標の部品原点、推力の向きは部品座標の `direction` を機体座標に回したもの。
-pub(super) fn thrusters(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<Thruster> {
+/// モード `mode` で日照中も蝕の中も使える台数が 0 のスラスタは、値を読まずに除く（[`idle_in_mode`]）。
+pub(super) fn thrusters(
+    ctx: &Context<'_>,
+    mode: Option<&str>,
+    m: &mut MissingInputs,
+) -> Vec<Thruster> {
     by_role(ctx, Role::Thruster)
+        .filter(|p| !idle_in_mode(ctx, p, mode))
         .filter_map(|p| {
             let why = "Thruster values";
             let thrust = parts::part_qty::<Force>(ctx, p, "thrust", why, m);
@@ -32,20 +39,46 @@ pub(super) fn thrusters(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<Thruste
         .collect()
 }
 
+/// 部品 `p` が、モード `mode` の割り当てでも、その蝕の上書きを当てた割り当て（`in_eclipse`）でも、使える台数が確かに 0 か。
+/// 台数の指定の誤りは 0 とみなさない（値を読み、誤りは `usable_units`・`firing_in` が不足入力にする）。
+fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool {
+    let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
+    let idle = |d: Option<&ModeDef>| {
+        let population = Population {
+            count: p.count_or_one(),
+            redundancy: parts::redundancy(p),
+            states: &p.states,
+        };
+        matches!(
+            active_units(d.and_then(|d| d.assignment(&p.id)), population),
+            Ok(0)
+        )
+    };
+    match &def {
+        None => idle(None),
+        Some(d) => idle(Some(d)) && idle(Some(&d.in_eclipse())),
+    }
+}
+
 /// 員数分（`usable_units`）の同一スラスタをまとめた 1 本（推力が台数倍。トルク・力・推薬流量は台数に比例し、比推力は同じ）。
+/// 使える台数が 0 のスラスタ（冷予備だけ、など）は推力 0 を残さず、集約から除く。
 pub(super) fn combined(
     ctx: &Context<'_>,
     mode: Option<&str>,
     thrusters: &[Thruster],
+    m: &mut MissingInputs,
 ) -> Vec<Thruster> {
     thrusters
         .iter()
-        .map(|t| match ctx.resolved.parts.get(t.id.as_str()) {
-            Some(p) => Thruster {
-                thrust: super::times(t.thrust, super::usable_units(ctx, p, mode)),
+        .filter_map(|t| {
+            let Some(p) = ctx.resolved.parts.get(t.id.as_str()) else {
+                return Some(t.clone());
+            };
+            let units = super::usable_units(ctx, p, mode, m)?;
+            (units > 0).then(|| Thruster {
+                thrust: super::times(t.thrust, units),
                 ..t.clone()
-            },
-            None => t.clone(),
+            })
         })
         .collect()
 }
@@ -75,11 +108,9 @@ pub(super) fn disturbance(
     let mode = ctx.design.modes.get(mode?)?;
     let def = mode_def(mode);
     let firing = firing_in(ctx, &def, thrusters, m);
-    let eclipse_firing = (!def.eclipse.is_empty()).then(|| {
-        let mut ignored = MissingInputs::new();
-        // 蝕の割り当ての誤りは日照中と同じ文で報告済みなので、重ねて記録しない
-        firing_in(ctx, &def.in_eclipse(), thrusters, &mut ignored)
-    });
+    // 蝕の割り当ての誤りも記録する（同じ誤りは日照中と同じ文なので、`MissingInputs::into_vec` が重複を除く）
+    let eclipse_firing =
+        (!def.eclipse.is_empty()).then(|| firing_in(ctx, &def.in_eclipse(), thrusters, m));
     let any = !firing.is_empty() || eclipse_firing.as_ref().is_some_and(|f| !f.is_empty());
     any.then_some(ThrustDisturbance {
         center_of_mass: mp.center_of_mass,

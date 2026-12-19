@@ -185,6 +185,7 @@ pub(super) fn balance(
         checks,
         evaluation: EnergyBalanceEvaluation::Continuous,
         by_max_duration: None,
+        duration_unavailable: None,
         duty: EnergyBalanceDuty::NotUsed,
     };
     (result, trace)

@@ -125,3 +125,30 @@ fn a_wrong_unit_in_the_table_points_at_the_table() {
             .any(|m| m.path == "conditions.orbit.dose_rate_by_shielding")
     );
 }
+
+/// 部品の遮蔽厚さと許容線量の単位の次元が違えば（`1 kg` を `1 m` として通さず）、部品の欄を指す不足入力になる。
+/// 正しい単位は換算し、書かなければ従来どおり未指定として扱う。
+#[test]
+fn a_part_value_with_the_wrong_dimension_points_at_the_part() {
+    for (attr, bad, good) in [("shielding", "kg", "mm"), ("tid_tolerance", "m", "Gy")] {
+        let mut d = demo();
+        d.conditions.orbit.as_mut().unwrap().dose_rate_by_shielding = Some(table([100.0, 10.0]));
+        set(&mut d, "OBC", "shielding", 2.0, "mm");
+        set(&mut d, "OBC", "tid_tolerance", 100.0, "Gy");
+        set(&mut d, "OBC", attr, 1.0, bad);
+        let missing = input(&d).expect_err("missing");
+        let path = format!("OBC.{attr}");
+        assert!(
+            missing.iter().any(|m| m.path == path),
+            "{attr}: {missing:?}"
+        );
+        set(&mut d, "OBC", attr, 1.0, good);
+        let paths: Vec<_> = input(&d)
+            .err()
+            .into_iter()
+            .flatten()
+            .map(|m| m.path)
+            .collect();
+        assert!(!paths.contains(&path), "{attr}: {paths:?}");
+    }
+}
