@@ -81,8 +81,8 @@ fn create_new_from(
             // 完成した tmp をそのまま置ける環境ならそうする（書きかけを読み側に見せない）。使えないときだけ中身を写す
             match noreplace::rename_noreplace(tmp, target) {
                 Ok(()) => return Ok(()),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e),
-                Err(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::Unsupported => {}
+                Err(e) => return Err(e),
             }
             let mut source = fs::File::open(tmp)?;
             let mut dest = fs::OpenOptions::new()

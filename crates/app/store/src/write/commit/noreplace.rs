@@ -14,7 +14,11 @@ pub(super) fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
         Ok(()) => Ok(()),
         Err(Errno::EXIST) => Err(io::Error::from(io::ErrorKind::AlreadyExists)),
-        Err(_) => Err(io::Error::from(io::ErrorKind::Unsupported)),
+        // フラグや呼び出しに対応しないときだけ別の方法に倒す。権限などほかの誤りはそのまま返す
+        Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP) => {
+            Err(io::Error::from(io::ErrorKind::Unsupported))
+        }
+        Err(e) => Err(io::Error::from_raw_os_error(e.raw_os_error())),
     }
 }
 
