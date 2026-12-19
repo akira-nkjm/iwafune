@@ -140,6 +140,25 @@ fn missing_inputs_do_not_become_zero_or_ok() {
     assert_eq!(empty.verdict, Some(Verdict::Warning));
 }
 
+/// 単位が読めないデータレートの部品は、モード表示で 0 にせず値なし（合計なし・Warning）にする。
+#[test]
+fn unreadable_data_rates_are_not_zero_in_the_mode_view() {
+    let mut s = snapshot();
+    let part = s.design.parts.values_mut().next().unwrap();
+    for key in ["hk_rate", "mission_rate"] {
+        part.attr.insert(
+            key.into(),
+            Authored::bare(Value::Scalar(Scalar::new(100.0, "furlong"))),
+        );
+    }
+    let s = Snapshot::of(s.design, Default::default());
+    let data = system_modes_of(&s, System::Cdh).unwrap();
+    let sunlit = &data.modes[0].sunlit;
+    assert!(sunlit.parts["TEST"].is_none(), "{sunlit:?}");
+    assert!(sunlit.total.is_none());
+    assert_eq!(sunlit.verdict, Some(Verdict::Warning));
+}
+
 /// 電力のモード表示は、表を作る入力の不足（運用モードが無い）を捨てずに返す。
 #[test]
 fn power_modes_return_missing_inputs() {

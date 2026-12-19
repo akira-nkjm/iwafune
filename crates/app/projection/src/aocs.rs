@@ -73,6 +73,7 @@ pub fn wheels(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<RwWheel> {
 }
 
 /// `wheels` のモード指定版。`combined = false` なら部品ごとに 1 台あたりの値の 1 つ（最大の 1 台で決まるアンロード時間用）。
+/// どちらでも、使える台数（`usable_units`）が 0 の部品は含めず、台数の指定の誤りは不足入力に記録する。
 fn wheels_in_mode(
     ctx: &Context<'_>,
     mode: Option<&str>,
@@ -87,14 +88,12 @@ fn wheels_in_mode(
             let axis = direction_body(ctx, p, "spin_axis", "Spin axis (part frame)", m);
             let h = parts::part_qty::<AngularMomentum>(ctx, p, "max_momentum", why, m);
             let t = parts::part_qty::<Torque>(ctx, p, "max_torque", why, m);
-            let units = if combined {
-                usable_units(ctx, p, mode, m).unwrap_or_else(|| {
-                    incomplete = true;
-                    0
-                })
-            } else {
-                1
-            };
+            let usable = usable_units(ctx, p, mode, m).unwrap_or_else(|| {
+                incomplete = true;
+                0
+            });
+            // まとめないとき（アンロード時間）も、使える台数が 0 の部品は除き、残す部品は 1 台あたりの値の 1 つ
+            let units = if combined { usable } else { usable.min(1) };
             let (Some(axis), Some(h), Some(t)) = (axis, h, t) else {
                 incomplete = true;
                 return Vec::new();
@@ -292,14 +291,26 @@ pub fn rw_unloading_for_mode(
     })
 }
 
+/// 部品はあるのに（`any_part`）、このモードで使える MTQ もスラスタも無ければ（`none_in_use`）、評価しない（空の判定）で済ませず不足入力にする。
+fn require_unloading_means(none_in_use: bool, any_part: bool, m: &mut MissingInputs) {
+    if none_in_use && any_part {
+        m.push(
+            Target::any_of_roles(&[Role::Magnetorquer, Role::Thruster], None),
+            "No magnetorquer or thruster in use in this mode",
+        );
+    }
+}
+
 /// `aocs.unload_time`: 最大のホイールの使える角運動量を MTQ で捨てる時間。
 pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let mode = timeline::case_mode_id(ctx);
     // 捨てる角運動量は最大の 1 台の値で決まるので、ホイールは台数でまとめない
     let wheels = wheels_in_mode(ctx, mode.as_deref(), false, &mut m);
+    let mut any_mtq = false;
     let mtq: Vec<UnloadTimeMtq> = by_role(ctx, Role::Magnetorquer)
         .filter_map(|p| {
+            any_mtq = true;
             let axis = direction_body(ctx, p, "axis", "Dipole direction (part frame)", &mut m);
             let dipole = parts::part_qty::<MagneticDipoleMoment>(
                 ctx,
@@ -321,6 +332,8 @@ pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> 
     let field_sampling = timeline::sampling_of(ctx, SamplingSpan::OrbitAverage, &mut m);
     let all_thrusters = thrust::thrusters(ctx, &mut m);
     let thrusters = thrust::combined(ctx, mode.as_deref(), &all_thrusters, &mut m);
+    let none_in_use = mtq.is_empty() && thrusters.is_empty();
+    require_unloading_means(none_in_use, any_mtq || !all_thrusters.is_empty(), &mut m);
     let center_of_mass = if thrusters.is_empty() {
         None
     } else {

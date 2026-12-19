@@ -208,15 +208,20 @@ fn data_mode_values(
     mode: &sat_analysis::modes::ModeDef,
 ) -> Result<crate::dto::ModeValuesView> {
     use sat_units::typed::{DataRate, NamedKind};
-    // 表示用（不足入力は解析 `cdh.data_budget` が報告する）
-    let parts = fune_projection::cdh::data_parts(ctx, &mut fune_projection::MissingInputs::new());
+    // 表示用（不足入力の一覧は解析 `cdh.data_budget` が報告する）。書かれたレートを読めなかった部品は、
+    // 空の表を 0 と数えず値なしにする（未記入と区別する）
+    let mut missing = fune_projection::MissingInputs::new();
+    let parts = fune_projection::cdh::data_parts(ctx, &mut missing);
+    let unreadable: std::collections::BTreeSet<String> = missing
+        .into_vec()
+        .into_iter()
+        .filter_map(|m| m.part)
+        .collect();
     let (rates, checks) = sat_analysis::cdh::data_budget::mode_part_rates(mode, &parts)
         .map_err(mode_analysis_error)?;
     let values = parts.iter().zip(rates).map(|(p, rates)| {
-        (
-            p.id.clone(),
-            rates[0].zip(rates[1]).map(|(hk, mission)| hk + mission),
-        )
+        let rate = rates[0].zip(rates[1]).map(|(hk, mission)| hk + mission);
+        (p.id.clone(), rate.filter(|_| !unreadable.contains(&p.id)))
     });
     Ok(mode_values(values, DataRate::name(), &checks))
 }

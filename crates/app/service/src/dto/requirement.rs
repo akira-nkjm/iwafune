@@ -131,7 +131,7 @@ pub struct ComplianceCase {
     pub verdict: Option<Verdict>,
     /// 確かめられなかった理由（判定があれば null）
     pub reason: Option<NotVerifiedReason>,
-    /// 理由の補足（英語）
+    /// 理由の補足。判定したときは、判定を止めなかった入力の誤り（読めなかった配分の行など。英語）
     pub detail: Option<String>,
     /// 最も悪い判定の文（解析の判定の `message`）
     pub message: Option<String>,

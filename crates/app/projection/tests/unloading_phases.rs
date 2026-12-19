@@ -244,3 +244,27 @@ fn an_undefined_configuration_in_a_phase_without_duration_does_not_drop_the_othe
         Some(UnloadingNote::UnloadingInputsMissing)
     );
 }
+
+/// 期間のないフェーズが定義のない形態を指して区間にならなくても、その期間を読んだこと（分岐を決めた値）は記録に残る。
+#[test]
+fn the_duration_of_a_skipped_phase_is_recorded_as_read() {
+    use fune_model::Target;
+    use fune_model::design::Phase;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut d = demo_with_rcs(tmp.path());
+    let mut extra: Phase = d.phases.get("LEOP").unwrap().clone();
+    extra.id = "EXTRA".into();
+    extra.order = 99;
+    extra.duration = None;
+    extra.configuration = Some("UNDEFINED".into());
+    d.phases.insert("EXTRA".into(), extra);
+    let resolved = fune_model::resolve(&d);
+    let log = fune_projection::ReadLog::new();
+    let ctx = Context::bare(&d, &resolved).with_reads(Some(&log));
+    propulsion::dv_budget(&ctx).unwrap();
+    let reads = log.into_targets();
+    assert!(
+        reads.contains(&Target::phase("EXTRA", Some("duration"))),
+        "{reads:?}"
+    );
+}

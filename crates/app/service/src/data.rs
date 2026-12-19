@@ -100,18 +100,23 @@ pub fn fetch(id: &str, from: Option<&Path>) -> Result<DataStatus> {
         ));
     }
     let dir = cache_dir()?;
-    let ids: Vec<&str> = if id == radiation::GROUP_ID {
-        radiation::GROUP_IDS.to_vec()
-    } else {
-        vec![id]
-    };
-    for one in ids {
+    for one in dataset_ids(id) {
         match from {
             Some(source) => fetch_in(&dir, one, &RELEASE_DATASETS, &copy_from(source))?,
             None => fetch_in(&dir, one, &RELEASE_DATASETS, &release::gh_download)?,
         }
     }
     data_status()
+}
+
+/// 取得の ID `id` が取る表の行の ID（群の ID ならその行すべて、ほかは `id` そのもの）。
+/// サーバーは同じ行を同時に取りに行かないよう、この行ごとにロックを取る。
+pub fn dataset_ids(id: &str) -> Vec<&str> {
+    if id == radiation::GROUP_ID {
+        radiation::GROUP_IDS.to_vec()
+    } else {
+        vec![id]
+    }
 }
 
 /// ディレクトリ `source` にある成果物を一時ディレクトリへ写す取得関数（`fetch` の `from`）。

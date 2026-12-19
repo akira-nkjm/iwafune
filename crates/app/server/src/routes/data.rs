@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use tokio::sync::Mutex;
 
-/// データ ID ごとの取得のロック（同じデータの取得だけを 1 件ずつにする。一時ディレクトリは取得ごとに別なので、
-/// 1 件の `gh` が戻らなくても、ほかのデータの取得は止まらない）。
+/// 表の行の ID ごとの取得のロック（同じ行の取得だけを 1 件ずつにする。群の取得はその行すべてのロックを取る。
+/// 一時ディレクトリは取得ごとに別なので、1 件の `gh` が戻らなくても、ほかのデータの取得は止まらない）。
 static FETCH_LOCKS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Weak<Mutex<()>>>>> =
     std::sync::LazyLock::new(Default::default);
 
@@ -37,13 +37,25 @@ pub async fn status() -> Result<Json<DataStatus>, ApiError> {
 /// POST `/data/{id}/fetch`（例: `/data/de440/fetch`）。ディレクトリから取り込む `--from` は CLI だけの選択肢
 /// （サーバーのマシンの上の場所を HTTP から渡させない。CONTRIBUTING.md の例外）
 pub async fn fetch(Path(id): Path<String>) -> Result<Json<DataStatus>, ApiError> {
-    let guard = fetch_lock(&id).lock_owned().await;
+    let guards = lock_datasets(&id).await;
     run(move || {
         // 要求が中断されても、取得の処理が終わるまでロックを保持する。
-        let _guard = guard;
+        let _guards = guards;
         data::fetch(&id, None)
     })
     .await
+}
+
+/// 取得 `id` が取る行（`data::dataset_ids`）のロックを、ID の順にすべて取る（順をそろえるので、群と単品が互いに待ち合って止まらない）。
+async fn lock_datasets(id: &str) -> Vec<tokio::sync::OwnedMutexGuard<()>> {
+    let mut ids = data::dataset_ids(id);
+    ids.sort_unstable();
+    ids.dedup();
+    let mut guards = Vec::with_capacity(ids.len());
+    for one in ids {
+        guards.push(fetch_lock(one).lock_owned().await);
+    }
+    guards
 }
 
 /// GET `/data/space_weather?date=2003-10-29&activity=moderate`
@@ -68,6 +80,19 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 群の取得（`radiation`）は、その行の単品の取得が終わるまで待つ（同じ成果物を同時に取りに行かない）。
+    #[tokio::test]
+    async fn a_group_fetch_waits_for_a_fetch_of_one_of_its_rows() {
+        let held = lock_datasets("ae8max").await;
+        let group = tokio::spawn(async { lock_datasets("radiation").await.len() });
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!group.is_finished(), "the group fetch waits");
+        drop(held);
+        assert!(group.await.unwrap() > 1);
+    }
 
     #[test]
     fn fetch_locks_are_per_dataset() {

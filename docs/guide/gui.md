@@ -241,7 +241,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 **What it shows.** Requirements has two tabs:
 
-- **Compliance**: one row per requirement with the requirement text, the constraint, the cases, the "Verified by" analysis or budget, the result and the verdict. At the top, counts: "Requirements", "Met", "Warning", "Violated" and "Not verified". A row that is not verified says why: "No analysis check or budget is linked", "Inputs are missing", "The analysis failed", and so on.
+- **Compliance**: one row per requirement with the requirement text, the constraint, the cases, the "Verified by" analysis or budget, the result and the verdict. At the top, counts: "Requirements", "Met", "Warning", "Violated" and "Not verified". A row that is not verified says why: "No analysis check or budget is linked", "Inputs are missing", "The analysis failed", and so on. A verified row can also carry a note below its result, such as an allocation row that could not be read while the requirement's limit was still compared.
 - **Requirements**: the list, with "Add requirement", "Edit" and "Remove".
 
 **What you can edit.** Requirements. The dialog takes a short name, the statement (and an English statement), the dimension of the constrained quantity, the source, the direction of the constraint and the value, the cases it must hold in, and either a verifying analysis with its check key or a verifying budget. Typed quantities are read exactly as in `fune requirement add`.

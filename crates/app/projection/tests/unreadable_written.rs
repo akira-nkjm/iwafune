@@ -282,3 +282,12 @@ fn a_zero_joint_axis_is_a_missing_input() {
         "{id}: {missing:?}"
     );
 }
+
+/// 別の次元の単位で書いた `mass`（長さなど）は、質量として通さず、部品を名指しした不足入力になる（質量特性・荷重・固有振動で共有）。
+#[test]
+fn a_mass_with_the_wrong_dimension_is_a_missing_input() {
+    let mut d = demo();
+    set_value(&mut d, "OBC", "mass", scalar(1.0, "m"));
+    let paths = missing_paths(&d, "structure.mass_properties");
+    assert!(paths.iter().any(|p| p == "OBC.mass"), "{paths:?}");
+}

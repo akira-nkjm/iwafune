@@ -562,7 +562,7 @@ requirement.source_missing
 
 The warning at the end asks for `--source <ID>`. Further options: `--statement-en`, `--label`, `--tolerance`, `--min`/`--max` (a range), `--value-from`/`--tolerance-from`/`--min-from`/`--max-from` (the source of that quantity as a JSON object such as `'{"source":"lv_icd","at":"p.4"}'`; keys `source`, `at`, `note`), `--all-cases true|false`, `--cases a,b`, `--input mission_duration`. `fune requirement set` replaces a whole requirement. `fune requirement rm` removes one.
 
-**The compliance table** collects the verdicts. It exits with code 1 on a violation. Budget cases that would otherwise pass are not verified when parts are uncounted in the evaluated budget (for power, in its mode), propulsion inputs are missing, or the propellant analysis fails. The table gives the reason.
+**The compliance table** collects the verdicts. It exits with code 1 on a violation. Budget cases that would otherwise pass are not verified when parts are uncounted in the evaluated budget (for power, in its mode), propulsion inputs are missing, or the propellant analysis fails. The table gives the reason. A row of `budget/allocation.toml` that cannot be read (for example a unit of the wrong dimension) does not stop the comparison with the requirement's limit; the verdict is kept and the row's error is shown beside it (`fune budget` itself still fails until the row is fixed).
 
 ```console
 $ fune requirement compliance
@@ -741,7 +741,7 @@ $ fune acknowledged add interference SAP_PY SP_PY --reason "Hinge edge of the bo
 +reason  = "Hinge edge of the box model"
 ```
 
-(The demo already acknowledges this pair, so the dry run replaces the reason.) When one of the two analyses cannot run (for example, a dimension is missing), the acknowledgements of its findings are not reported as stale, because there is nothing to compare them with. An acknowledgement that is not tied to a configuration is also not reported when either analysis could not run in one of the placements it covers (the finding may exist only there).
+(The demo already acknowledges this pair, so the dry run replaces the reason.) When one of the two analyses cannot run (for example, a dimension is missing), the acknowledgements of its findings are not reported as stale, because there is nothing to compare them with. An acknowledgement that is not tied to a configuration is also not reported when the analysis of its finding could not run in one of the placements it covers (the finding may exist only there).
 
 **Diagram layout.** The system diagrams of the GUI place their nodes automatically. `fune view set <DIAGRAM> <NODE> --pos X,Y` fixes a node (`--size W,H`, or `--width` / `--height` alone, fixes its size), `fune view edge-set` fixes the route of a line, `fune view ls <DIAGRAM>` lists what is fixed, and `fune view reset <DIAGRAM>` returns to automatic layout. The layout is stored in `view/`. Removing a part or a net (`fune part rm`, `fune net rm`) drops its node and the lines through it from the layout, and renaming one (`fune part rename`, `fune net rename`) rewrites the keys of its node and lines, so a renamed card keeps its place and its routes. Dragging a node in the GUI writes the same thing.
 
@@ -884,7 +884,7 @@ $ fune report export --out exports/report
 ✔ Wrote 5 files to exports/report (revision b3:5e54b14f210a…)
 ```
 
-It writes `data.json`, `iwafune.typ`, `example.typ` and, for the history items, a `figs/` directory of SVG figures. Each export removes only the figures that the previous export wrote (listed in `.fune-report-figures`) and the new output no longer has; other files in `figs/` are kept. Only direct `figs/*.svg` entries of the list are ever removed. The list is updated before the figures are written and keeps any figure that could not be removed, so an interrupted or failed export is cleaned up by the next one. The command returns an error if it cannot read the list or remove a figure.
+It writes `data.json`, `iwafune.typ`, `example.typ` and, for the history items, a `figs/` directory of SVG figures. Each export removes only the figures that the previous export wrote (listed in `.fune-report-figures`) and the new output no longer has; other files in `figs/` are kept. Only direct `figs/*.svg` entries of the list are ever removed. Before writing, the list gains the new figures that do not exist yet; a file already at a figure's name (yours, perhaps) is overwritten and listed only once it has been written, so an export that fails before reaching it never takes it over. The list keeps any figure that could not be removed and is replaced through a temporary file, so an interrupted or failed export is cleaned up by the next one. Exports to the same directory run one at a time (they wait on `.fune-report-lock` there). The command returns an error if it cannot read the list or remove a figure.
 
 Options:
 

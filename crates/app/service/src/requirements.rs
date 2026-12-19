@@ -269,11 +269,11 @@ fn judge_budget(
     kind: BudgetKind,
     case: Option<String>,
 ) -> ComplianceCase {
-    let b = match draft.and_then(|d| budget_totals_cached(&d, kind, case.as_deref())) {
+    let totals = match draft.and_then(|d| budget_totals_cached(&d, kind, case.as_deref())) {
         Err(e) => return unverified(case, NotVerifiedReason::Failed, Some(e.to_string())),
-        Ok(b) => b,
+        Ok(t) => t,
     };
-    let b: &BudgetView = &b;
+    let b: &BudgetView = &totals.view;
     if !b.missing.is_empty() {
         let paths: Vec<&str> = b.missing.iter().map(|m| m.path.as_str()).collect();
         let detail = Some(paths.join(", "));
@@ -303,7 +303,11 @@ fn judge_budget(
         case,
         verdict: Some(verdict),
         reason: None,
-        detail: None,
+        // 判定は続けても、読めなかった配分の行の誤りは添える（直すまで直接のバジェットは出ない）
+        detail: totals
+            .rows_error
+            .as_ref()
+            .map(|e| format!("Allocation rows not read: {e}")),
         message,
         message_en: None,
         value: total.cloned(),

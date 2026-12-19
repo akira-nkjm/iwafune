@@ -15,7 +15,7 @@ typst compile exports/report/example.typ            # a complete example that in
 
 | オプション | 意味 |
 |---|---|
-| `--out <dir>` | 出力ディレクトリ。既定はプロジェクトルート下の `exports/report`。前回の書き出しが書いて今回は作られない図は削除されます（書いたものを `.fune-report-figures` に記録します。`figs/` に置いた自分のファイルは残ります。消すのは `figs/` 直下の `*.svg` だけで、消せなかった図は次の書き出しのために記録に残ります）。 |
+| `--out <dir>` | 出力ディレクトリ。既定はプロジェクトルート下の `exports/report`。前回の書き出しが書いて今回は作られない図は削除されます（書いたものを `.fune-report-figures` に記録します。`figs/` に置いた自分のファイルは残ります。消すのは `figs/` 直下の `*.svg` だけで、消せなかった図は次の書き出しのために記録に残ります。図と同じ名前の既存のファイルは上書きし、書き終えてから記録します）。 |
 | `--case <ID>` | ケースに依存する項目に使う解析ケース（`cases/<ID>.toml`）。複数回指定できます。既定は解析の既定ケース（`analysis/common.toml` の `default_case`）を 1 回です。 |
 | `--item <name>` | `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`joints` のいずれか。複数回指定できます。既定はすべてです（`joints` は、設計に `[joint]` を持つ部品があるときだけ）。 |
 | `--lang ja\|en` | 見出し、キャプション、注記の言語（既定は `en`）。設計に由来する名前（部品、モード、ケース）は、書いたとおりに出ます。`example.typ` のセクション見出しにも同じ言語を使います。 |

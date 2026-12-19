@@ -104,13 +104,7 @@ fn pairs<D: sat_units::typed::Dimension>(
     map: &ThermalNodes,
     m: &mut MissingInputs,
 ) -> Vec<(String, String, Qty<D>)> {
-    let node = |name: &str| {
-        if map.contains(name) {
-            name.to_owned()
-        } else {
-            map.node_of(name).unwrap_or(name).to_owned()
-        }
-    };
+    let node = |name: &str| map.resolve(name).to_owned();
     let mut out = Vec::new();
     // 節点対（順序なし）→ 読み替えを経た対か
     let mut seen: BTreeMap<(String, String), bool> = BTreeMap::new();

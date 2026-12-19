@@ -362,6 +362,9 @@ fn an_invalid_allocation_row_does_not_hide_a_requirement_violation() {
     let mass = row(&report, "R_MASS");
     assert_eq!(mass.verdict, Some(Verdict::Violation), "{mass:?}");
     assert!(fails(&report, false));
+    // 判定は続けても、読めなかった配分の行の誤りは捨てない
+    let detail = mass.detail.as_deref().unwrap_or_default();
+    assert!(detail.contains("Allocation rows not read"), "{mass:?}");
 
     let direct = fune_service::budget::budget(
         &ws,

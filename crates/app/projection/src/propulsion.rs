@@ -480,6 +480,9 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
         .iter()
         .map(|&p| {
             let c = ctx.in_phase(p);
+            // 期間の有無は区間にするかを決めるので、区間にしないフェーズでも読んだと記録する
+            let target = Target::phase(p.id.as_str(), Some("duration"));
+            ctx.note(target.clone());
             // 形態の不足はフェーズ単位で持つ。期間のないフェーズは区間にしないので、その不足を共有の `m` へ足さない
             let mut phase_missing = MissingInputs::new();
             c.require_configuration_in(&mut phase_missing);
@@ -489,8 +492,6 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
                 }
                 m.extend(phase_missing);
             }
-            let target = Target::phase(p.id.as_str(), Some("duration"));
-            ctx.note(target.clone());
             let duration = qty_opt::<Time>(p.duration.as_ref(), target, &mut m);
             let laws = c.laws();
             let mut with_law = p.modes.iter().filter(|id| laws.contains_key(id.as_str()));
