@@ -2456,7 +2456,7 @@ so if the inputs change, `fune check` would warn "this result is stale". Large s
 
 Writing rules enforced by `fune fmt` and `fune check`.
 
-1. One entity per file. The ID is the file name's stem and is unique overall (case-insensitive, Windows reserved names not allowed, must not start with `_`).
+1. One entity per file. The ID is the file name's stem and is unique overall (case-insensitive, Windows reserved names not allowed, must not start with `_`). A part or group ID must also not be `LV` (any case): the load analyses use `LV` for the launch vehicle, so `fune check` reports a part with that ID as an error and the ID must be renamed (`fune part rename LV <NEW>`); creating, renaming or moving to that ID is refused.
    Attribute IDs must not use the field names of parts and catalog items (`label`, `count`, `maturity` and so on; `fune_model::field_names::{PartFieldName, CatalogFieldName}`)
    (because the path notation `RW_X.label` could not tell an attribute from a field. `def.reserved` in `fune check`, and `fune attr add` also refuses them).
 2. Nesting is at most two levels. Trees are expressed by directories, and relationships between entities by ID references.
