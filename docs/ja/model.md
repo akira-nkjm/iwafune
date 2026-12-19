@@ -590,7 +590,7 @@ pub trait Projects: Analysis {
 | `requirements` | `label`、`statement`、`statement_en`、`quantity`、`source`、`input`、`constraint.kind`、`constraint.value`、`constraint.tolerance`、`constraint.min`、`constraint.max`、`quantify.all_cases`、`quantify.cases`（カンマ区切り）、`verify.analysis`、`verify.check`、`verify.budget` |
 | `harness` | `label`、`from`、`to`、`nets`（カンマ区切り）、`wire`、`cores`（整数）、`length` |
 | `sources` | `kind`、`label`、`ref`、`revision`、`retrieved`、`sha256`、`distribution`、`date`、`by`、`note` |
-| `phases` | 見出しのフィールド `label`、`order`（整数）、`start`、`end`、`duration`、`modes`（カンマ区切り）、`configuration`（`[orbit]` と `[law.*]` のテーブルは `fune phase set-field` が書きます） |
+| `phases` | 見出しのフィールド `label`、`order`（整数）、`start`、`end`、`duration`、`modes`（カンマ区切り）、`configuration`（`[orbit]` と `[law.*]` のテーブルは `fune phase add|set` の `--field` が同じ編集で書くか、`fune phase set-field` が 1 値ずつ書きます） |
 
 サービスはフィールドの宣言された型から型つきの値を読みます（量には単位が要り、列挙はその綴りのどれかでなければならず、個数は 0 以上の整数でなければなりません）。存在しないフィールドは、有効なフィールドの一覧を添えて拒否され、必須のフィールド（`requirements.<ID>.statement`）の削除や、レコードが持てない値の書き込みは、何も書かれる前に拒否されます。
 `maneuvers.<ID>.transfer.flybys` は対象外です（`fune maneuver set` を使います）。ケースの `phase` と `epoch` は `SetCasePhase` と `SetCaseEpoch` を作ります（`fune case set-phase` / `set-epoch` と同じで、時刻を検証します。Op 自身も読めない時刻を拒むので、`SetCaseEpoch` を直接送っても、`epoch` への `SetRecordField` でも同じく拒まれます）。レコード全体を書くコマンド（`fune maneuver set`、`fune requirement set`、…）は、今もレコードを置き換え、削除するものを一覧します。`fune maneuver set`（と、同じ Op を送る GUI のフォーム）は、値と単位が変わらない量の出典（`from`）を残します。
@@ -1573,7 +1573,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
 
 - パネル。役割 `panel` のすべての部品は矩形の中央面です。箱の中心が中心、最も薄い箱の広がりが法線、ほかの 2 つの広がりが辺で、`thickness` と材料（`analysis/structure.toml`。`structure.modal_estimate` と同じコードが読みます）が剛性を与えます。
   箱が機体の軸に従うパネル（90° の倍数）は、共通格子でメッシュ化されます。**箱がほかの回転で回されたパネルもモデル化されます**（下の「傾いたパネル」を参照）。接合は大きさと位置から許容誤差（`joint_tolerance`）で見つけ、`joints` に挙げます。書かないときの許容誤差は、1 mm と、最も厚いパネルの板厚の半分 + 0.5 mm のうち大きいほうです（厚い板を突き合わせた箱は、端が相手の中央面から板厚の半分だけ離れるので、それでも結合します）。書いた値はそのまま使います。ほかのパネルにもフレームの部材にも節点を共有しないパネルは、結果の `checks` に挙がります。
-  パネルが `mass` を持てば、質量行列はそれを使い（肉抜きしたパネル）、剛性は今も密度と厚さから来ます。そうでなければ、質量は密度 × 厚さ × 面積 × `count` です（剛性は `count` で変わりません）。読めない `mass`（未知の単位など）は、質量がないのではなく入力不足です。
+  パネルが `mass` を持てば、質量行列はそれに `count` を掛けた値を使い（肉抜きしたパネル。`mass = 1 kg`、`count = 2` なら解析に 2 kg を渡します）、剛性は今もヤング率、ポアソン比、板厚から来て、密度からは来ません。そうでなければ、質量は密度 × 厚さ × 面積 × `count` です（剛性は `count` で変わりません）。読めない `mass`（未知の単位など）は、質量がないのではなく入力不足です。
 - フレーム。役割 `structure` の部品は、`fune_projection::structure::modal_fem::frame` が読みます。任意の属性 `member_width`（正方形断面の外側の辺、mm）と `member_wall`（壁厚、mm。壁が無ければ中実の棒）が**無ければ**、フレームは**質量だけ**を加え、各節点が担う面積に比例してモデル全体に広げます（「フレームの剛性はモデル化しない」。出力に `frames` の項目は現れず、振動数は**低め**に出る傾向があります）。
   **`member_width` があれば**、フレームには `size`（箱。辺は機体の軸に従わなければなりません）と `material` も要り、**箱の 12 本の辺に沿った梁の部材**になります（CubeSat のような構造のレールとエンドフレームの部材）。フレームが読む材料の物性はヤング率とポアソン比だけです（質量は書かれた値を使うので、密度は要りません）。`member_width` や `member_wall` が書かれているのに読めない（未知の単位など）ときは、断面がないのではなく入力不足です。
   - 「節点」。新しい節点はありません。部材は各箱の辺の上にある（接合の許容誤差の範囲内の）既存のメッシュの節点を、辺に沿った順につなぎ、隣り合う節点のあいだに 1 つの梁要素を置きます。節点が 2 つ未満の辺（それに沿ってパネルが走らない）は部材では**なく**、`frames[].unmodelled_edges` に挙がります（`+x +y`: その辺を作る 2 つの面として）。

@@ -11,6 +11,7 @@ let observer: QueryObserver<unknown, ApiError> | undefined;
 let unsubscribe: (() => void) | undefined;
 let debounced: string | undefined;
 let cleanup: (() => void) | undefined;
+let previousDeps: readonly unknown[] | undefined;
 
 // DOM なしで描き直しと effect の後始末を行い、入力待ちと問い合わせは実装どおりに動かす。
 vi.mock("react", async (original) => ({
@@ -25,7 +26,15 @@ vi.mock("react", async (original) => ({
       },
     ];
   },
-  useEffect: (effect: () => () => void) => {
+  // 依存配列を守る: 前の描画と同じ依存なら effect を走らせ直さない（依存の書き間違いを、毎回走らせるモックが隠さないため）
+  useEffect: (effect: () => () => void, deps?: readonly unknown[]) => {
+    if (
+      deps &&
+      previousDeps?.length === deps.length &&
+      deps.every((d, i) => Object.is(d, previousDeps?.[i]))
+    )
+      return;
+    previousDeps = deps;
     cleanup?.();
     cleanup = effect();
   },
@@ -75,6 +84,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup?.();
   cleanup = undefined;
+  previousDeps = undefined;
   debounced = undefined;
   unsubscribe?.();
   observer = undefined;
@@ -83,46 +93,90 @@ afterEach(() => {
   resetTypingClock();
 });
 
+const waits = [
+  {
+    delay: 250,
+    endpoint: "/ops/from_command",
+    render: (typed: boolean) => useCommandOps(typed ? command : null),
+  },
+  {
+    delay: 250,
+    endpoint: "/ops/from_text",
+    render: (typed: boolean) => useTextOp(typed ? text : null),
+  },
+  {
+    delay: 500,
+    endpoint: "/ops/case_from_eclipse",
+    render: (typed: boolean) => useEclipseCaseOp("A", typed ? "2026-12-04" : null, ""),
+  },
+  {
+    delay: 400,
+    endpoint: "/ops/cases_from_geometry",
+    render: (typed: boolean) =>
+      useGeometryCaseOps(typed ? { phase: null, prefix: "A", mode: null } : null),
+  },
+];
+
 describe("Op の組み立ての問い合わせ", () => {
-  it.each([
-    {
-      delay: 250,
-      endpoint: "/ops/from_command",
-      render: (typed: boolean) => useCommandOps(typed ? command : null),
+  it.each(waits)(
+    "$endpoint は最後の打鍵から $delay ms 待つ",
+    async ({ delay, endpoint, render }) => {
+      vi.mocked(api).mockResolvedValue(op);
+      render(false);
+      markTyped();
+      render(true);
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      render(true);
+      expect(api).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      render(true);
+      expect(api).toHaveBeenCalledExactlyOnceWith(
+        endpoint,
+        expect.objectContaining({
+          body: expect.any(Object),
+        }),
+      );
     },
-    {
-      delay: 250,
-      endpoint: "/ops/from_text",
-      render: (typed: boolean) => useTextOp(typed ? text : null),
+  );
+
+  // 待ちの起点は入力が変わった時刻ではなく、最後の打鍵の時刻
+  it.each(waits)(
+    "$endpoint は打鍵のあとに入力が変わっても、その打鍵から $delay ms 待つ",
+    async ({ delay, endpoint, render }) => {
+      vi.mocked(api).mockResolvedValue(op);
+      render(false);
+      markTyped();
+      await vi.advanceTimersByTimeAsync(100);
+      render(true); // 入力が変わったのは 100 ms 後、打鍵はその前
+      await vi.advanceTimersByTimeAsync(delay - 101);
+      render(true);
+      expect(api).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      render(true);
+      expect(api).toHaveBeenCalledExactlyOnceWith(endpoint, expect.anything());
     },
-    {
-      delay: 500,
-      endpoint: "/ops/case_from_eclipse",
-      render: (typed: boolean) => useEclipseCaseOp("A", typed ? "2026-12-04" : null, ""),
+  );
+
+  it.each(waits)(
+    "$endpoint は入力が変わったあとにも打鍵があれば、その打鍵から $delay ms 数え直す",
+    async ({ delay, endpoint, render }) => {
+      vi.mocked(api).mockResolvedValue(op);
+      render(false);
+      markTyped();
+      render(true);
+      await vi.advanceTimersByTimeAsync(delay - 100);
+      markTyped(); // 入力の変更はなく、打鍵だけが続く
+      await vi.advanceTimersByTimeAsync(100);
+      render(true); // 最初の打鍵から delay ms たったが、最後の打鍵からは 100 ms
+      expect(api).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(delay - 101);
+      render(true);
+      expect(api).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      render(true);
+      expect(api).toHaveBeenCalledExactlyOnceWith(endpoint, expect.anything());
     },
-    {
-      delay: 400,
-      endpoint: "/ops/cases_from_geometry",
-      render: (typed: boolean) =>
-        useGeometryCaseOps(typed ? { phase: null, prefix: "A", mode: null } : null),
-    },
-  ])("$endpoint は最後の打鍵から $delay ms 待つ", async ({ delay, endpoint, render }) => {
-    vi.mocked(api).mockResolvedValue(op);
-    render(false);
-    markTyped();
-    render(true);
-    await vi.advanceTimersByTimeAsync(delay - 1);
-    render(true);
-    expect(api).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    render(true);
-    expect(api).toHaveBeenCalledExactlyOnceWith(
-      endpoint,
-      expect.objectContaining({
-        body: expect.any(Object),
-      }),
-    );
-  });
+  );
 
   it("入力が変わったとき、コマンドだけが前の結果を下書き用に返す", async () => {
     vi.mocked(api)

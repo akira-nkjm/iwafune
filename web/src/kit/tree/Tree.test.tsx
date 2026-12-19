@@ -55,6 +55,16 @@ describe("scrollTargetKey（選んだ行へのスクロール先）", () => {
     expect(scrollTargetKey(rows, "X", null)).toBe("a");
   });
 
+  it("選択を変えずフォーカスだけ別の品へ動いたら、前に送った行のまま（先頭の一致行へ戻さない）", () => {
+    const previous = { selected: "X", key: "a/x" };
+    expect(scrollTargetKey(rows, "X", "b", previous)).toBe("a/x");
+    // 選択が変われば追従し、前の行が消えていれば最初の一致行
+    expect(scrollTargetKey(rows, "Y", "b", previous)).toBe("b");
+    expect(scrollTargetKey(rows.slice(0, 1).concat(rows.slice(2)), "X", "b", previous)).toBe("a");
+    // 同じ品の別の行を押したときは、その行へ
+    expect(scrollTargetKey(rows, "X", "a", previous)).toBe("a");
+  });
+
   it("選択が無い・見つからなければ undefined", () => {
     expect(scrollTargetKey(rows, null, "a")).toBeUndefined();
     expect(scrollTargetKey(rows, "Z", null)).toBeUndefined();

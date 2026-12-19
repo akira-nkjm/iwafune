@@ -20,3 +20,15 @@ export function addTarget(
   if (states.length === 0) return { state: null, text };
   return state ? { state, text } : null;
 }
+
+/** 「値を追加」の行の状態: 選んだ属性・状態と、欄が検証を通した文字列（通っていなければ null） */
+export interface AddValueDraft {
+  attr: string;
+  state: string;
+  text: string | null;
+}
+
+/** 属性を切り替える。前の属性の欄で検証した文字列は、別の属性に使えないので捨てる */
+export function selectAddAttr(draft: AddValueDraft, attr: string): AddValueDraft {
+  return { ...draft, attr, text: null };
+}

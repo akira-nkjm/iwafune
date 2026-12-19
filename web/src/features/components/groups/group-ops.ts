@@ -36,19 +36,11 @@ export function ungroupParts(
 
 /**
  * 打ったグループの ID の問題（無ければ null）。既存の部品の ID なら、その部品が組立品になって子として入る（`part`）。
- * 親が組立品のときは、新しいグループを作れず、その下の既存のグループへ入れるだけ（`under_assembly`）。
- * 規則の正本は ops の `move_part`（dry_run が検査する）で、ここは打つ前に示すための先読み。
+ * これは API が受け付ける操作を、このダイアログでは意図しない入力として止める画面の方針。
+ * ID の規則・重複・組立品の下に新しいグループを作れない規則などは、ops の `move_part`（dry_run が検査する）が正本で、
+ * ここでは持たない（持つと Rust と TS の両方を直すことになる）。
  */
-export function groupIssue(
-  design: Pick<DesignView, "parts" | "tree">,
-  parent: string,
-  group: string,
-): "part" | "under_assembly" | null {
+export function groupIssue(design: Pick<DesignView, "parts">, group: string): "part" | null {
   if (!group) return null;
-  if (design.parts.some((p) => p.id === group)) return "part";
-  const exists = design.tree.some(
-    (n) => n.node === "group" && n.id === group && n.parent === parent,
-  );
-  if (design.parts.some((p) => p.id === parent) && !exists) return "under_assembly";
-  return null;
+  return design.parts.some((p) => p.id === group) ? "part" : null;
 }
