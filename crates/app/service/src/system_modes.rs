@@ -226,7 +226,11 @@ fn data_mode_values(
                 .filter(|_| !unreadable),
         )
     });
-    let view = mode_values(values, DataRate::name(), &checks);
+    let mut view = mode_values(values, DataRate::name(), &checks);
+    if !unreadable.is_empty() {
+        // 読めないレートがあれば合計は無し（読めた部品だけの部分和にしない）
+        view.total = None;
+    }
     for u in unreadable.iter() {
         if let Some(target) = &u.target {
             missing.push(target.clone(), u.reason.clone());

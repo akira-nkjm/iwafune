@@ -40,7 +40,7 @@ pub(super) fn thrusters(
 }
 
 /// 部品 `p` が、モード `mode` の割り当てでも、その蝕の上書きを当てた割り当て（`in_eclipse`）でも、使える台数が確かに 0 か。
-/// 稼働 0 台でも噴射の状態の warm 予備機がいれば 0 とみなさない。台数の指定の誤りも 0 とみなさない（値を読み、誤りは `usable_units`・`firing_in` が不足入力にする）。
+/// 稼働 0 台でも噴射の状態の warm 予備機がいれば 0 とみなさない（割り当てが不正で数えられないときも 0 とはみなさない）。台数の指定の誤りも 0 とみなさない（値を読み、誤りは `usable_units`・`firing_in` が不足入力にする）。
 fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool {
     let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
     let idle = |d: Option<&ModeDef>| {
@@ -60,11 +60,13 @@ fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool
                 redundancy: parts::redundancy(p),
                 states: &p.states,
             };
-            counted_states(a, population).is_ok_and(|terms| {
-                terms
+            // 数えられない（割り当ての誤り）ときは idle と決めず、値を読んで診断に渡す
+            match counted_states(a, population) {
+                Ok(terms) => terms
                     .iter()
-                    .any(|(s, _, n)| s == STATE_THRUSTER_FIRING && *n > 0)
-            })
+                    .any(|(s, _, n)| s == STATE_THRUSTER_FIRING && *n > 0),
+                Err(_) => true,
+            }
         });
         !spare_firing
     };
@@ -72,6 +74,20 @@ fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool
         None => idle(None),
         Some(d) => idle(Some(d)) && idle(Some(&d.in_eclipse())),
     }
+}
+
+/// モード `mode` で使える（使える台数が確かに 0 とは言えない）スラスタが 1 つでもあるか。値の読み取りの成否は見ない。
+pub(super) fn any_in_use(ctx: &Context<'_>, mode: Option<&str>) -> bool {
+    by_role(ctx, Role::Thruster).any(|p| {
+        let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
+        let population = Population {
+            count: p.count_or_one(),
+            redundancy: parts::redundancy(p),
+            states: &p.states,
+        };
+        let assignment = def.as_ref().and_then(|d| d.assignment(&p.id));
+        !matches!(active_units(assignment, population), Ok(0))
+    })
 }
 
 /// 員数分（`usable_units`）の同一スラスタをまとめた 1 本（推力が台数倍。トルク・力・推薬流量は台数に比例し、比推力は同じ）。

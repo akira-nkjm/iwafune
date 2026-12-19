@@ -333,7 +333,7 @@ pub fn unload_time_for_mode(
     let mut m = MissingInputs::new();
     // 捨てる角運動量は最大の 1 台の値で決まるので、ホイールは台数でまとめない
     let wheels = wheels_in_mode(ctx, mode, false, &mut m);
-    let mut any_mtq = false;
+    let (mut any_mtq, mut mtq_in_use) = (false, false);
     let mtq: Vec<UnloadTimeMtq> = by_role(ctx, Role::Magnetorquer)
         .filter_map(|p| {
             any_mtq = true;
@@ -342,6 +342,8 @@ pub fn unload_time_for_mode(
             if units == Some(0) {
                 return None;
             }
+            // 台数が指定の誤りで決まらない部品、値が読めない部品も、使う手段ではある（集められないだけ）
+            mtq_in_use = true;
             let axis = direction_body(ctx, p, "axis", "Dipole direction (part frame)", &mut m);
             let dipole = parts::part_qty::<MagneticDipoleMoment>(
                 ctx,
@@ -361,7 +363,8 @@ pub fn unload_time_for_mode(
     let field_sampling = timeline::sampling_of(ctx, SamplingSpan::OrbitAverage, &mut m);
     let all_thrusters = thrust::thrusters(ctx, mode, &mut m);
     let thrusters = thrust::combined(ctx, mode, &all_thrusters, &mut m);
-    let none_in_use = mtq.is_empty() && thrusters.is_empty();
+    // 値の取得に失敗したことは、使う手段が無いことではない（不足入力は別に載っている）
+    let none_in_use = !mtq_in_use && !thrust::any_in_use(ctx, mode);
     let any_thruster = by_role(ctx, Role::Thruster).next().is_some();
     require_unloading_means(none_in_use, any_mtq || any_thruster, &mut m);
     let center_of_mass = if thrusters.is_empty() {
