@@ -163,6 +163,8 @@ fn split_numbers(text: &str) -> Result<(Vec<f64>, String), ValueError> {
             .find(|c: char| c.is_whitespace() || c == ',')
             .unwrap_or(rest.len());
         match rest[..end].parse::<f64>() {
+            // `inf`・`nan` も f64 としては読めるが、値としては受けない（JSON では `null` になり、読み戻せない）
+            Ok(n) if !n.is_finite() => return Err(ValueError::Syntax(rest[..end].to_string())),
             Ok(n) => numbers.push(n),
             Err(_) => return Ok((numbers, rest.trim().to_string())),
         }
@@ -282,6 +284,17 @@ pub fn parse_clock_hours(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ベクトルとクォータニオンの成分は有限の数だけ（`inf`・`nan` は誤り）。
+    #[test]
+    fn non_finite_components_are_rejected() {
+        for text in ["0 0 inf m", "nan 0 0", "0 -inf 0", "1 0 0 NaN"] {
+            for t in [ValueType::Vec3, ValueType::Quat] {
+                assert!(value_from_text(text, t).is_err(), "{text} as {t:?}");
+            }
+        }
+        assert!(value_from_text("0 0 1 m", ValueType::Vec3).is_ok());
+    }
 
     /// 出典の文字列は往復で元に戻り、読めない文字列は誤り。
     #[test]

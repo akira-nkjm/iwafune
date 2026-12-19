@@ -45,6 +45,8 @@ export const requirementsEn: typeof requirementsJa = {
       failed: "The analysis failed",
       key_not_produced: "The analysis did not produce that check",
       unknown_target: "The analysis, budget or case was not found",
+      criterion_not_applied:
+        "This requirement is not used as the criterion of that check (check the constraint direction, dimension and value)",
       design_input: "This requirement gives an analysis input (there is nothing to verify)",
     },
     complianceEmpty: "No requirements. Add one and the compliance table appears here",

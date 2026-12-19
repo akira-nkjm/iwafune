@@ -188,7 +188,7 @@ fn quantity_sources(
 ) {
     match v {
         serde_json::Value::Object(map) => {
-            if crate::value::is_quantity_json(v) {
+            if crate::value::json::is_quantity_shape(map, true) {
                 if let Some(source) = map
                     .get("from")
                     .and_then(|f| f.get("source"))

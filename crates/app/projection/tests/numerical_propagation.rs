@@ -172,10 +172,13 @@ fn a_critical_inclination_falls_back_to_j2_with_the_reason() {
     }
     let (input, report) = project(&design, "power.orbit_generation");
     assert_eq!(method(&input).as_deref(), Some("j2"));
-    let Some(PropagationReport::FellBack { reason }) = report else {
+    let Some(PropagationReport::FellBack { reasons }) = report else {
         panic!("{report:?}");
     };
-    assert!(reason.contains("critical inclination"), "{reason}");
+    assert!(
+        reasons.iter().any(|r| r.contains("critical inclination")),
+        "{reasons:?}"
+    );
 }
 
 fn not_applied(design: &Design) -> Vec<String> {

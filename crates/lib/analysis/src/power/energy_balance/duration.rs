@@ -136,6 +136,7 @@ pub(super) fn apply(
             AnalysisError::InvalidInput("No start for the longest duration".into())
         })?;
         unavailable_duration(&mut result.checks, &note);
+        result.duration_unavailable = Some(note.clone());
         return Ok(DurationAssessment::Unavailable(note));
     };
     let basis = format!(

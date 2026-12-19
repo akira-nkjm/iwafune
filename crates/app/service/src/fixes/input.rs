@@ -7,7 +7,6 @@ use super::refs::part_choices;
 use crate::dto::{AttrInput, AttrReadOnlyReason};
 use fune_model::design::{AttrReference, AttributeDef, Design};
 use fune_model::value::ValueType;
-use fune_model::value::units::unit_dimension;
 use fune_projection::{Choice, RefKind};
 
 /// 属性の入力の形（`GET /defs` の `input`）。定義が無い属性は None。
@@ -20,7 +19,7 @@ fn input_of(design: &Design, def: &AttributeDef) -> AttrInput {
     let read_only = |reason| AttrInput::ReadOnly { reason };
     match def.value_type {
         ValueType::Scalar => AttrInput::Quantity {
-            dimension: dimension_of(def),
+            dimension: def.declared_dimension(),
             by_state: def.by_state,
         },
         ValueType::Enum if !def.symbols.is_empty() => AttrInput::Choice {
@@ -60,16 +59,9 @@ fn words<S: AsRef<str>>(words: &[S]) -> Vec<Choice> {
         .collect()
 }
 
-/// 定義の次元名（`dimension`、無ければ `units` の先頭の単位の次元）。
-fn dimension_of(def: &AttributeDef) -> Option<String> {
-    def.dimension
-        .clone()
-        .or_else(|| def.units.first().and_then(|u| unit_dimension(u).ok()))
-}
-
 /// 属性の次元名（定義が無ければ None）。
 pub(super) fn attr_dimension(design: &Design, attr: &str) -> Option<String> {
-    dimension_of(design.attribute(attr)?)
+    design.attribute(attr)?.declared_dimension()
 }
 
 /// 属性の選べる値（列挙で語彙が決まっているもの・真偽）。自由入力・参照・量は空。

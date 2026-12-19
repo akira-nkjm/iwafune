@@ -59,9 +59,9 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
         }
         check_angle(ctx, &entity, &target, angle, range);
     } else if joint.law == JointLaw::Fixed {
-        // 角度を省略した固定則の実効角度は 0 rad（解析は範囲の外ならエラーにする）
-        let zero = crate::value::Quantity::new(0.0, "rad");
-        check_angle(ctx, &entity, &target, &zero, range);
+        // 角度を省略した固定則の実効角度（解析は範囲の外ならエラーにする）
+        let default = crate::value::Quantity::new(crate::resolve::DEFAULT_ANGLE_RAD, "rad");
+        check_angle(ctx, &entity, &target, &default, range);
     }
     ctx.info(
         "joint.scope",

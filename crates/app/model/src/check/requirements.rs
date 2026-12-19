@@ -231,7 +231,7 @@ fn check_criterion(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
             kind.dimension(),
             format!("The {kind} budget limit"),
         )
-    } else if let Some(d) = declared_for_requirement(r) {
+    } else if let Some(d) = declared_for_requirement(r).first() {
         let what = format!(
             "The criterion of `{}` / `{}`",
             d.analysis,

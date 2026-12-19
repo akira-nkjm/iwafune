@@ -174,7 +174,7 @@ Use "Search parts" (ID, kind or catalog item) and the system filter to narrow th
 
 Thermal external heat follows the joint. Thermal image playback displays parts in their written pose.
 
-**What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". "Group…" refuses an ID that is already a part, and refuses a new group under an assembly (an existing group under it is fine; the preview gives the reason for the latter). Rename rewrites every reference in one step.
+**What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". "Group…" refuses an ID that is already a part (the server refuses it as well, with the same message as `fune part mv`), and refuses a new group under an assembly (an existing group under it is fine; the preview gives the reason for the latter). Rename rewrites every reference in one step.
 
 **Typical task.** Add a part from the catalog, then set its mass override: Add, choose the item, give an ID, confirm; then open the part and click the mass value.
 
@@ -189,6 +189,7 @@ Thermal external heat follows the joint. Thermal image playback displays parts i
 
 - **Fetch** downloads the commits recorded in `catalog.lock`. It is the same as `fune catalog fetch`.
 - **Update** moves the record to the latest commit and shows the items that were added, removed or changed.
+- When Fetch or Update could not compare with the previous version (its cache was rebuilt, or could not be fetched), the dialog says so instead of listing item changes.
 - **Add shared catalog** asks for a name, a git URL and a revision. It adds the entry to `fune.toml`; press Fetch afterwards. Fetch stays available after every shared catalog is removed, so you can tidy the record in `catalog.lock`.
 
 After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is shown at a time. A git timeout reports which command exceeded the limit during Fetch or Update.

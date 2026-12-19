@@ -130,7 +130,7 @@ fn read_panels(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<ModalFemPanel> {
             density: read.density,
             // `mass` があれば質量行列だけがそれになる（肉抜きの表現）。剛性は密度と板厚から
             mass: ctx
-                .scalar_written(p, "mass", "Part mass", m)
+                .scalar_written::<sat_units::typed::Mass>(p, "mass", "Part mass", m)
                 .map(|kg| Qty::from_raw(extensive(p, kg))),
             // 密度から質量を出すとき（`mass` が無いとき）の員数
             count: (p.count_or_one() > 1).then(|| p.count_or_one()),

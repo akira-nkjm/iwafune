@@ -108,6 +108,12 @@ impl OrbitDecayInput {
         self.span.map_or(DEFAULT_SPAN_S, |q| q.value())
     }
 
+    /// 入力の検査だけを行う（`run` が最初に断る入力かどうか。積分はしない。
+    /// 呼び出し側が、断られる入力のために大きな補助の列を作らないために使う）。
+    pub fn check(&self) -> Result<(), AnalysisError> {
+        used_values(self).map(|_| ())
+    }
+
     /// 軌道維持の積算期間 [s]（ミッション期間が無ければ既定値）。
     pub fn station_keeping_span_s(&self) -> f64 {
         self.mission_duration

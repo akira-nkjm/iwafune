@@ -87,6 +87,11 @@ evaluation: EnergyBalanceEvaluation,
  */
 by_max_duration: EnergyBalanceDuration | null, 
 /**
+ * 最長継続時間の窓を評価できなかった理由（全窓が解析期間に収まらないなど）。あるとき `dod`・`energy_balance` の判定は警告で、
+ * 上の欄は連続で回した値のまま（KPI はこのケースの値を使わない）
+ */
+duration_unavailable: string | null, 
+/**
  * duty の扱い
  */
 duty: EnergyBalanceDuty, };

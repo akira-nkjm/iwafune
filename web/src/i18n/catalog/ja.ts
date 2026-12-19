@@ -97,6 +97,8 @@ export const catalogJa = {
       explain:
         "取得は catalog.lock に記録した版をダウンロードします。更新は記録を最新の commit に進めます。",
       upToDate: "すでに最新です",
+      notCompared:
+        "前の版のキャッシュが無いか読めなかったため、前の版と比べられません。品の変更は並べていません",
       updated: (name: string, from: string, to: string) => `${name}: ${from} → ${to}`,
       updatedNew: (name: string, to: string) => `${name}: ${to}`,
       lockRewritten: "catalog.lock を書き換えました（commit してください）",

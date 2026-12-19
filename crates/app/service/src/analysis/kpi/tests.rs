@@ -244,6 +244,33 @@ fn energy_balance_kpis_use_the_judged_operation() {
     assert_eq!(values(&output(sequence)), vec![10.0, 0.22]);
 }
 
+/// 最長継続時間の窓を評価できなかったケース（`duration_unavailable`）は、連続の値で代用せず KPI から除く。
+#[test]
+fn energy_balance_kpis_leave_out_a_case_whose_duration_was_not_evaluated() {
+    let mut unavailable = balance_case(0.9, -100.0, None);
+    unavailable["duration_unavailable"] = json!("No start fits inside the span");
+    let output = json!({
+        "life": "eol", "period": 5736.0, "complete_orbits": 15, "span_fallback": null,
+        "condition": {"epoch": "2027-04-01T00:00:00Z", "beta": null, "beta_imposed": false},
+        "orbit_average_generation": 20.0, "sunlit_fraction": 0.6,
+        "series": {"t": [], "channels": []},
+        "eclipses": [], "dod_limit": 0.3, "min_allowed_soc": 0.7,
+        "mode_loads": {"modes": []},
+        "cases": [balance_case(0.14, 17.4, None), unavailable],
+        "sequence": null,
+    });
+    let values: Vec<f64> = kpis(
+        "power.energy_balance",
+        Some(&output),
+        &[],
+        KpiContext::default(),
+    )
+    .iter()
+    .map(|k| k.value.as_ref().unwrap().si)
+    .collect();
+    assert_eq!(values, vec![17.4, 0.14]);
+}
+
 /// アンロード時間の出力（MTQ と RCS のどちらかか両方）。RCS の最悪の向きの時間は `rcs_time`（None は捨てられない向き）。
 pub(crate) fn unload_output(mtq_time: Option<f64>, rcs_time: Option<Option<f64>>) -> Value {
     use sat_analysis::aocs::unload_time::rcs::{UnloadTimeRcs, UnloadTimeRcsResult};

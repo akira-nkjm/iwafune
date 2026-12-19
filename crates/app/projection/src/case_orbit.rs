@@ -54,7 +54,7 @@ impl Context<'_> {
             }
             Err(e) => {
                 self.record_propagation(PropagationReport::FellBack {
-                    reason: e.to_string(),
+                    reasons: vec![e.to_string()],
                 });
                 orbit
             }
