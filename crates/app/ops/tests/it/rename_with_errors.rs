@@ -260,3 +260,79 @@ fn a_mode_swap_still_rejects_the_same_error_on_the_reused_name() {
         ),
     }
 }
+
+/// 中間名を経由するモードの入れ替え（BROKEN→count、count→count_A、SAFE→count）でも、診断の文の定型語は書き換えない。
+/// 元から error のあるモード BROKEN の最初の改名先 `count` を後の改名が引き継ぐが、対象のパスが改名に沿って替わるので
+/// 区別できる（PR #748）。
+#[test]
+fn a_swap_through_an_intermediate_name_keeps_the_fixed_words_of_a_message() {
+    let mut snap = snapshot();
+    snap.files.insert(
+        "modes/BROKEN.toml",
+        "label = \"Broken\"\n\n[states]\nGPS = { state = \"on\", active = 2 }\n",
+    );
+    snap.design = fune_store::read::design_of(&snap.files);
+    let before = errors_of(&snap.design);
+    assert!(
+        before
+            .iter()
+            .any(|e| e.contains("mode.active") && e.contains("at most count")),
+        "{before:?}"
+    );
+    plan(&snap, &intermediate_swap(Vec::new()))
+        .expect("the renamed mode's pre-existing error must not block the swap");
+}
+
+/// 同じ改名の列で、`count` を引き継いだモード（元の SAFE）に同じ文の error が新しく起きたら拒む。
+#[test]
+fn a_swap_through_an_intermediate_name_still_rejects_the_same_error_on_the_reused_name() {
+    let mut snap = snapshot();
+    snap.files.insert(
+        "modes/BROKEN.toml",
+        "label = \"Broken\"\n\n[states]\nGPS = { state = \"on\", active = 2 }\n",
+    );
+    snap.design = fune_store::read::design_of(&snap.files);
+    let ops = intermediate_swap(vec![Op::SetModeStates {
+        cells: vec![fune_ops::ModeCell {
+            mode: "count".into(),
+            part: "GPS".into(),
+            state: Some("on".into()),
+            duty: Default::default(),
+            active: Some(2),
+            spare_state: None,
+            eclipse: false,
+        }],
+    }]);
+    match plan(&snap, &ops) {
+        Err(OpError::Rejected { diagnostics }) => assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.code == "mode.active" && d.path().as_deref() == Some("modes.count.GPS")),
+            "{diagnostics:?}"
+        ),
+        other => panic!(
+            "expected rejection, got {:?}",
+            other.map(|p| p.changes.len())
+        ),
+    }
+}
+
+/// BROKEN→count、count→count_A、SAFE→count の改名の列（と、その後の Op）。
+fn intermediate_swap(then: Vec<Op>) -> Vec<Op> {
+    let mut ops = vec![
+        Op::RenameMode {
+            id: "BROKEN".into(),
+            to: "count".into(),
+        },
+        Op::RenameMode {
+            id: "count".into(),
+            to: "count_A".into(),
+        },
+        Op::RenameMode {
+            id: "SAFE".into(),
+            to: "count".into(),
+        },
+    ];
+    ops.extend(then);
+    ops
+}

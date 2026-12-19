@@ -175,12 +175,9 @@ fn variants(
     let mut held: Option<Vec<(&str, &str)>> = held.map(<[_]>::to_vec);
     for (i, r) in renames.iter().enumerate() {
         let (reused, ambiguous) = forcing(renames, i, held.as_deref());
-        // どのパスの形にも `from` があるなら、強制はパスで足りる（替えたパスが、元の名前を引き継いだ別のエンティティの
-        // パスと区別する）。文は ID と定型語（`active must be at most count` の `count`）を区別できないので強制しない
-        let pinned_by_path = paths.iter().all(|p| {
-            p.as_deref()
-                .is_some_and(|p| !id_spans(p, &r.from).is_empty())
-        });
+        // パスで区別できるなら、強制はパスで足りる（替えたパスが、元の名前を引き継いだ別のエンティティのパスと区別する）。
+        // 文は ID と定型語（`active must be at most count` の `count`）を区別できないので強制しない
+        let pinned_by_path = pinned_by_path(&paths, r, held.as_deref());
         let next_paths: BTreeSet<Option<String>> = paths
             .iter()
             .flat_map(|p| match p {
@@ -215,6 +212,29 @@ fn variants(
         }
     }
     (paths.into_iter().collect(), messages.into_iter().collect())
+}
+
+/// 改名 `r` を強制するとき、対象のパスの形だけで、元の名前を引き継いだ別のエンティティの診断と区別できるか。
+/// パスの無い形があれば区別できない。診断の対象が改名するエンティティ（同じ種類・同じ ID）を指すなら、実際のパスは
+/// `from` を含む形で、`from` を含まない形は前の改名で「替えない」を選んだ形（中間名を経由した改名の、改名しなかった場合）
+/// なので、どれか 1 つの形に `from` があれば足りる。対象の種類を決められないときは、どの形にも `from` があることを求める。
+fn pinned_by_path(
+    paths: &BTreeSet<Option<String>>,
+    r: &Rename,
+    held: Option<&[(&str, &str)]>,
+) -> bool {
+    let has_from = |p: &Option<String>| {
+        p.as_deref()
+            .is_some_and(|p| !id_spans(p, &r.from).is_empty())
+    };
+    if !paths.iter().all(Option::is_some) {
+        return false;
+    }
+    if held.is_some_and(|h| h.iter().any(|&(k, id)| k == r.kind && id == r.from)) {
+        paths.iter().any(has_from)
+    } else {
+        paths.iter().all(has_from)
+    }
 }
 
 /// 改名 `renames[i]` で、替えた形だけにするか（`reused`）と、少なくとも 1 か所替えた形に絞るか（`ambiguous`）。
