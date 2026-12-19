@@ -86,6 +86,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - A case `epoch` inside any arc starts there: the remaining part of that arc followed by the later arcs (a break exactly at the epoch starts the outgoing arc); an epoch outside the whole flight is a missing input, as for one arc.
   - Extremum refinement (`orbit.geometry`, the Earth range and solar conjunction of `comm.link_budget`, and the Sun-distance extremes behind `fune case from-sun-distance`) splits its search window at a break and takes the break itself as a candidate (`extremes_by_split`), so an extreme at the flyby (where distances are continuous but their slope is not) is found exactly and a window never mixes two arcs.
   - The time-series analyses sample the whole flight on the usual one-off grid; the sampled position is continuous across the flyby, and tables and eclipse searches work arc by arc (there is no eclipse about the Sun).
+  Compatibility: an older version reads a `source = "libration"` file but ignores `span_s`, so a file with a span re-run there takes the phase or one-period span instead; re-saving it there drops the span.
   JSON: a single arc is written exactly as before (`OrbitSpec` fields plus `span_s`); two or more arcs are written `{ "source": "arcs", "arcs": [ <orbit with span_s>, … ] }` (`ArcsRepr`, only Kepler arcs).
 - `source = "state"` takes the orbit from a state vector that is propagated numerically (`sat_astro::orbit::StateSpec`; the existing N-body propagation `propagate_states`, nothing new):
 

@@ -29,6 +29,7 @@ const SAME: f64 = 1e-9;
 
 /// 関節の可動範囲での重心の包絡（機体座標系の箱）。書かれた姿勢の重心を含む。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CenterOfMassRange {
     /// 書かれた姿勢の重心 [m]
@@ -113,6 +114,7 @@ pub enum EnvelopeQuantity {
 
 /// 姿勢の解析が使った包絡の値 1 つ（どの関節の、どの角度の値か）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct EnvelopeUse {
     /// 関節を持つ部品の ID
@@ -132,6 +134,7 @@ pub struct EnvelopeUse {
 
 /// 姿勢の解析が関節の可動範囲の値を使ったことの記録（入力に載せ、判定文は解析が [`inertia_check`] などで作る）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct AttitudeJointNotes {
     /// 走査した関節の数（2 つ以上なら、組み合わせた極値を探していない注意を足す）

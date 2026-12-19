@@ -240,7 +240,7 @@ Web 側のこの規則は `cargo xtask check` が強制します（7 節）。
 
 [`sat-units`](../../crates/lib/units/src/lib.rs) は `no_std` のカーネルで、単位とは何かを知る唯一の場所です。
 
-- 次元: `Dimension`（[dimension.rs](../../crates/lib/units/src/dimension.rs)）は、9 つの基本次元に対する有理数の指数のベクトルで、実行時に使います。
+- 次元: `Dimension`（[dimension.rs](../../crates/lib/units/src/dimension.rs)）は、9 つの基本次元に対する有理数の指数のベクトルで、実行時に使います。指数は 8 ビットの有理数で持ちます。約分しても収まらない指数の単位の文字列（`m^-128` を負の冪にすると +128 が要る場合など）は誤りとして断ります。旧版では、そのような入力で panic するものがありました。
   [dimensions.rs](../../crates/lib/units/src/dimensions.rs) は、型レベルの対応物と共有の別名を持ちます。
 - 型付きの量: `Qty<D, T>`（[typed.rs](../../crates/lib/units/src/typed.rs)）は、次元をコンパイル時に検査するスカラーです。解析の入出力は SI の値でこれを使います。
   長さと時間を足すとコンパイルできません。生の数から `Qty` を作ることは、境界でだけ使う、印のついた抜け道です。

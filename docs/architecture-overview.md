@@ -243,7 +243,7 @@ So the server returns formatted quantities (`Formatted`), verdicts, counts and f
 
 [`sat-units`](../crates/lib/units/src/lib.rs) is a `no_std` kernel and the only place that knows what a unit is.
 
-- **Dimensions.** `Dimension` ([dimension.rs](../crates/lib/units/src/dimension.rs)) is a vector of rational exponents over nine base dimensions, used at run time.
+- **Dimensions.** `Dimension` ([dimension.rs](../crates/lib/units/src/dimension.rs)) is a vector of rational exponents over nine base dimensions, used at run time. An exponent is held as an 8-bit rational. A unit text whose exponent does not fit after reduction (such as `m^-128` raised to a negative power, which needs +128) is rejected as an error; older versions could panic on some of these inputs.
   [dimensions.rs](../crates/lib/units/src/dimensions.rs) holds the type-level equivalents and shared aliases.
 - **Typed quantities.** `Qty<D, T>` ([typed.rs](../crates/lib/units/src/typed.rs)) is a scalar whose dimension is checked at compile time. Analysis inputs and outputs use it with SI values.
   Adding a length to a time does not compile. Making a `Qty` from a raw number is a marked escape hatch used only at boundaries.

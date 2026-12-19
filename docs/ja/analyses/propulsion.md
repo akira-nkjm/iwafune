@@ -365,7 +365,7 @@ Lambert の弧は太陽のまわりの二体の解です。ほかの惑星が探
 | 入力 | 式 | 出力 | 判定 |
 |---|---|---|---|
 | 日付つきの遷移 | 距離、影響圏、余裕 (10) | ずれ、最接近 | `transfer_check_arrival_miss` |
-| 暦（DE440） | | 余裕 $\mathcal R$ | `transfer_check_closest_approach` |
+| 暦（DE440） | | 余裕 $\mathcal R$（暦が DE440 になるのは、遷移が読むすべての天体（出発・到着・フライバイの天体と親）を表が覆うときだけです。太陽と月だけの表では DE440 とは言いません） | `transfer_check_closest_approach` |
 | | | 到着の超過速度の差 | |
 
 ### 入力

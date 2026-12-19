@@ -17,6 +17,7 @@ pub const DEFAULT_HEATER_DUTY_WARNING: f64 = 0.8;
 
 /// 解析マージンの方針。書かれていない値は解析の既定値（取り出しはメソッド、使った値は [`Self::used`]）。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalMarginPolicy {
     /// 予測温度の不確かさ（最高に足し、最低から引いてから範囲と比べる。既定 [`DEFAULT_UNCERTAINTY_K`]）

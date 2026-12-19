@@ -60,6 +60,7 @@ pub enum ConeKind {
 
 /// 円錐を持つもの 1 つ（スラスタ・センサなど）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ConeCarrier {
     pub id: String,
@@ -79,6 +80,7 @@ pub struct ConeCarrier {
 
 /// 円錐の遮りの確認の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ConeClearanceInput {
     /// 寸法を持つ部品の箱（干渉の確認と同じ）

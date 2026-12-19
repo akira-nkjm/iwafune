@@ -373,7 +373,7 @@ A Lambert arc is a two-body solution about the Sun. Does the cruise still reach 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Dated transfers | | | Maneuvers with `[transfer]` | none: empty list |
-| Ephemeris | | | DE440 when installed and covering the dates | analytic series (shown, not judged) |
+| Ephemeris | | | DE440 when installed and covering the dates for **every body the transfer reads** (departure, arrival, flyby bodies and the parent; a table that holds only the Sun and the Moon does not count) | analytic series (shown, not judged) |
 
 ### Equations
 

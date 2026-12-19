@@ -33,6 +33,7 @@ const MIN_CAPACITY_FOR_RATIO: f64 = 1e-30;
 
 /// RW アンロード頻度の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RwUnloadingInput {
     pub timeline: TimelineSpec,

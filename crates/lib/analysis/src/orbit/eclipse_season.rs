@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_STEP_S: f64 = sat_astro::constants::SECONDS_PER_DAY;
 /// 季節解析の入力。ケースの β 上書きは使わず、実軌道の季節変動を求める。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct EclipseSeasonInput {
     pub orbit: OrbitSpec,

@@ -103,6 +103,7 @@ pub fn intervals(angles: &[f64], hit: &[bool]) -> Vec<JointAngleInterval> {
 
 /// 干渉・円錐の遮りで走査する関節 1 つ（機体座標系。書かれた姿勢での値）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SweptJoint {
     /// 関節を持つ部品の ID

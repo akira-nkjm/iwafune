@@ -48,6 +48,7 @@ pub const DEFAULT_PHASE_DURATION_S: f64 = sat_astro::constants::SECONDS_PER_DAY;
 
 /// 内部発熱の 1 区間（例: モード 1 つ）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalHeatPhase {
     /// 例: モードの ID
@@ -80,6 +81,7 @@ pub enum ThermalInitial {
 
 /// 熱（非定常）の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalTransientInput {
     pub network: ThermalNetwork,

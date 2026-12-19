@@ -452,7 +452,7 @@ How much load does each connection carry at launch, and what margin remains agai
 
 ### Equations
 
-A connection carries its part and all descendants. Let $M_m$ be the carried mass, $g_0=9.80665$ m/s², $n_{a,k}$ and $n_{l,k}$ the case load factors, and $N$ the number of fasteners. The height $h_i$ is the absolute difference in body-axis $Z$ between subtree centre of mass and mount point. For `LV` (the launch vehicle; the input keeps it apart from a part whose ID is `LV`), the height runs from the body origin to the whole vehicle's launch centre of mass. The reported bending moment of a receiving part sums the modeled connection moments.
+A connection carries its part and all descendants. Let $M_m$ be the carried mass, $g_0=9.80665$ m/s², $n_{a,k}$ and $n_{l,k}$ the case load factors, and $N$ the number of fasteners. The height $h_i$ is the absolute difference in body-axis $Z$ between subtree centre of mass and mount point. For `LV` (the launch vehicle; `LV` is reserved, so a part cannot be named `LV`, and in a direct input a `mount` must name a listed part or be left out for the launch vehicle; otherwise the input is rejected), the height runs from the body origin to the whole vehicle's launch centre of mass. The reported bending moment of a receiving part sums the modeled connection moments.
 
 ```math
 \begin{aligned}

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// 要求が与える限界 1 つ（下限か上限）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalRequiredBound {
     /// 限界の温度
@@ -18,6 +19,7 @@ pub struct ThermalRequiredBound {
 
 /// 1 種類の範囲に、要求が重ねる下限と上限（無い側は `None`）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalRequiredRange {
     #[serde(default, skip_serializing_if = "Option::is_none")]

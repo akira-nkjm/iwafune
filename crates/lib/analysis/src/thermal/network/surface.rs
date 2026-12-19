@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 /// 面の一部を覆う表面材（塗装・テープ・太陽電池セルなど）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalCoating {
     /// 表面材の ID
@@ -27,6 +28,7 @@ pub struct ThermalCoating {
 /// 宇宙を向く外面（入熱を受け、宇宙へ放射する）。1 節点に複数の面を付けてよい。
 /// 光学特性は一様な `absorptivity`・`emissivity` か、表面材の並び `coatings` のどちらか一方で与える。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalSurface {
     pub id: String,

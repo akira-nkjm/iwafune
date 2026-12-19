@@ -21,7 +21,7 @@ use super::patched::{PatchedBurn, capture_burn};
 use super::{Apsides, check_mu, vis_viva_m_s};
 use crate::AstroError;
 use crate::constants::SECONDS_PER_DAY;
-use crate::ephem::{CentralBody, EphemerisSource, orientation::pole_eci, source_at};
+use crate::ephem::{CentralBody, EphemerisSource, orientation::pole_eci, source_for_bodies};
 use crate::math::{Vec3, bisect};
 use crate::state::OrbitState;
 use crate::time::Epoch;
@@ -326,9 +326,14 @@ fn assemble(
 ) -> Result<DatedTransfer, AstroError> {
     let s = solve(bodies, direction, orbits, child_state, (depart, arrive))?;
     let tof = arrive.seconds_since(depart);
+    // 親と子の位置を読む（地球は暦の天体でなく、親の中の位置は出所に含めない）
+    let read: Vec<_> = [bodies.0, bodies.1]
+        .into_iter()
+        .filter_map(CentralBody::as_body)
+        .collect();
     let all_de440 = [depart, arrive]
         .iter()
-        .all(|t| source_at(*t) == EphemerisSource::De440);
+        .all(|t| source_for_bodies(*t, &read) == EphemerisSource::De440);
     Ok(DatedTransfer {
         departure: s.departure,
         arrival: s.arrival,

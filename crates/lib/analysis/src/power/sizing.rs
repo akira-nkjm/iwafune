@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 
 /// 直並列数を出すためのセルの電圧・電流（パネルごと）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SizingCell {
     /// 対象のパネル（`array.panels` の ID）
@@ -45,6 +46,7 @@ pub const DEFAULT_ECLIPSE_EFFICIENCY: f64 = 0.6;
 
 /// 任意のモデル上書き。省略値の正本は `used`。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SizingOptions {
     pub sunlit_efficiency: Option<Fraction>,
@@ -75,6 +77,7 @@ impl SizingOptions {
 
 /// 軌道と期間・発電を評価する時系列と姿勢・全モードまたは指定モード・設計の部品と上書き。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SizingInput {
     pub season: EclipseSeasonInput,

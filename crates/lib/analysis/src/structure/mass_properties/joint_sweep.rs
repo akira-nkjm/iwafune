@@ -31,6 +31,7 @@ pub use crate::structure::joint_range::MAX_STEP;
 
 /// 可動範囲を走査する関節 1 つ（機体座標系。書かれた姿勢での値）。固定の関節（`fixed`）は含めない。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MassPropertiesJoint {
     /// 関節を持つ部品の ID（[`MassPropertiesItem::moved_by`] が指す）

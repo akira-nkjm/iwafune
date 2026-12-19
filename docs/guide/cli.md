@@ -785,7 +785,7 @@ Use --json for the full result
 | `--case <ID>` | Run for an analysis case |
 | `--configuration <ID>` | Build the input from a configuration (poses) |
 | `--ops <FILE>` | Apply unsaved edits (a JSON file of Ops, or `-` for standard input) in memory, then analyse. Nothing is written |
-| `--input <FILE>` | A JSON file that supplies the whole input, not built from the design |
+| `--input <FILE>` | A JSON file that supplies the whole input, not built from the design (a field the analysis does not know is an error, so a misspelt key is not silently ignored) |
 | `--detail` | Also return the heavy optional output, in `--json` |
 | `--json` | The full result: KPIs, checks, inputs, outputs, time series and missing inputs |
 

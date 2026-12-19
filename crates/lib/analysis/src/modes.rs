@@ -85,6 +85,7 @@ pub enum UnlistedParts {
 
 /// 衛星のモード（部品ごとの状態の割り当て）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModeDef {
     pub id: String,
@@ -139,6 +140,7 @@ impl ModeDef {
 ///
 /// 例: `state = "rx"`, `duty = {"tx": 0.1}` → rx 90 %・tx 10 %。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StateAssignment {
     pub part: String,

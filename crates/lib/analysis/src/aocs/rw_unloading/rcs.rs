@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 /// RCS でのアンロードの入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RwUnloadingRcsInput {
     /// スラスタ（空なら推薬を求められない）

@@ -28,6 +28,7 @@ const TIE: f64 = 1e-9;
 
 /// 許容の外形（機体座標の軸ごとの長さ [m]）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchFitEnvelope {
     /// 値の出所
@@ -57,6 +58,7 @@ impl LaunchFitEnvelopeSource {
 
 /// 外形を出す部品の箱（機体座標）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchFitPartBoxes {
     /// 寸法を持つ部品の箱

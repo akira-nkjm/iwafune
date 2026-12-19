@@ -48,6 +48,7 @@ use serde::{Deserialize, Serialize};
 
 /// `propulsion.launch_window` の入力: 推進系の入力（`propulsion.maneuvers` と同じ）と探索の設定。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchWindowInput {
     pub propulsion: PropulsionInput,

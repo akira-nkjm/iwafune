@@ -33,6 +33,7 @@ pub use surface::{DisturbanceGeometry, DisturbanceSurface, SurfaceSample, Surfac
 
 /// 擾乱を求めるための機体の値。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DisturbanceSpacecraft {
     /// 重心まわりの慣性テンソル [kg·m²]（機体座標系）
@@ -67,6 +68,7 @@ pub struct DisturbanceSpacecraft {
 
 /// 擾乱トルクが関節の可動範囲の最悪値を使うための値。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DisturbanceJointEnvelope {
     /// 重心の包絡（空力・太陽輻射圧・推力誤差の腕に使う）
@@ -77,6 +79,7 @@ pub struct DisturbanceJointEnvelope {
 
 /// 推力誤差の擾乱: 噴射するスラスタと重心。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThrustDisturbance {
     /// 重心 [m]（機体座標系）
@@ -92,6 +95,7 @@ pub struct ThrustDisturbance {
 
 /// 噴射するスラスタ 1 本と、噴射している時間の割合。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FiringThruster {
     pub thruster: Thruster,

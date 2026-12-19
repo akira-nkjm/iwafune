@@ -348,6 +348,7 @@ fn footprint_of(
 
 /// 影を数えるための入力（部品の箱。面は部品の ID で箱に結びつける）。電源と熱が同じ形で持つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ShadowingInput {
     /// 寸法を持つ部品の箱（機体座標系。`structure.external_geometry` と同じ入力）

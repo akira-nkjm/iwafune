@@ -471,7 +471,7 @@ radius_km: 6371.2                # required: reference radius a
 1 1 -1410.0 4545.0 8.0 -20.0
 ```
 
-Header lines are `key: value` (`name`, `epoch`, `radius_km`); every other line is one coefficient. In `name`, `to_text` writes a backslash, `#`, a newline and a carriage return as `\\`, `\#`, `\n` and `\r`, so a name that contains `#` or a line break reads back unchanged (a `#` that is not escaped starts a comment). There is no maximum-degree line: the degree is the largest `n` present (up to 50), and missing terms are 0.
+Header lines are `key: value` (`name`, `epoch`, `radius_km`); every other line is one coefficient. In `name`, `to_text` writes a backslash, `#`, a newline and a carriage return as `\\`, `\#`, `\n` and `\r`, so a name that contains `#` or a line break reads back unchanged (a `#` that is not escaped starts a comment). Compatibility: a file written with this escaping is read by an older version with `#` starting a comment, so a name with `#` loses its tail there; and a name that held a literal backslash followed by `n` in an old file now reads as a line break. The format has no version marker. There is no maximum-degree line: the degree is the largest `n` present (up to 50), and missing terms are 0.
 The same `(n, m)` twice, `m > n`, `h` other than 0 for `m = 0`, and non-finite numbers are errors. The potential is `V = a Σ (a/r)^(n+1) (g cos mφ + h sin mφ) P_n^m(cos θ)` and `B = −∇V`;
 the coefficients at time `t` are `g + ġ (t − epoch)` with the elapsed time in Julian years (extrapolation is the same linear rule).
 

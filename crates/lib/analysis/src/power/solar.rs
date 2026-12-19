@@ -63,6 +63,7 @@ pub struct SolarPanel {
 
 /// 太陽電池の組（パネルの一覧と、組全体にかかる条件）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SolarArray {
     pub panels: Vec<SolarPanel>,

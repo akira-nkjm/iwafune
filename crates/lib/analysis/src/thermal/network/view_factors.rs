@@ -26,6 +26,7 @@ use std::time::Instant;
 
 /// 内部の放射を形態係数から出すための入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalViewFactors {
     /// 内部の面の赤外の放射率（0 を超え 1 以下。壁と部品の全面で共通）

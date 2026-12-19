@@ -388,3 +388,15 @@ fn a_max_duration_far_shorter_than_the_control_step_is_still_integrated() {
     assert!((out.duration_s - 600.0).abs() < 1e-9, "{}", out.duration_s);
     assert!(out.delta_v_m_s > 0.0);
 }
+
+/// 二分法が非楕円の境界へ収束しただけの状態（値が目標から遠い・値が定まらない）は、目標に着いたとみなさない。
+#[test]
+fn a_state_far_from_the_goal_after_the_escape_bisection_is_not_reached() {
+    assert!(at_goal(Ok(7.0e6), 7.0e6));
+    assert!(at_goal(Ok(7.0e6 * (1.0 + 1e-9)), 7.0e6));
+    assert!(!at_goal(Ok(9.0e6), 7.0e6));
+    assert!(!at_goal(
+        Err(AstroError::InvalidInput("non-elliptic".into())),
+        7.0e6
+    ));
+}

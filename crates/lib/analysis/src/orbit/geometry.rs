@@ -15,7 +15,7 @@ use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, ConditionTopic,
     Series, ensure_positive,
 };
-use sat_astro::ephem::{CentralBody, EphemerisSource, source_at};
+use sat_astro::ephem::{Body, CentralBody, EphemerisSource, source_for_bodies};
 use sat_astro::orbit::{Cycle, Trajectory};
 use sat_astro::time::Epoch;
 use sat_astro::timeline::geometry::{
@@ -30,6 +30,7 @@ pub const SAMPLES_PER_LEG: usize = 720;
 
 /// 区間の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct GeometryLegInput {
     /// フェーズの ID（フェーズが無い設計の設計の軌道は `None`）
@@ -42,6 +43,7 @@ pub struct GeometryLegInput {
 
 /// 幾何の入力。区間はフェーズの並びの順。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct GeometryInput {
     pub legs: Vec<GeometryLegInput>,
@@ -200,7 +202,14 @@ fn leg(input: &GeometryLegInput) -> Result<GeometryLeg, AnalysisError> {
         extremes(Metric::SunDistance)?,
         extremes(Metric::EarthDistance)?,
     );
-    let ephemeris = match (source_at(start), source_at(start.plus_seconds(span))) {
+    // 太陽・地球との幾何に実際に使う天体: 太陽と、軌道の中心天体（地球は暦の天体でなく、太陽の位置から引く）
+    let read: Vec<Body> = std::iter::once(Body::Sun)
+        .chain(orbit.central().as_body())
+        .collect();
+    let ephemeris = match (
+        source_for_bodies(start, &read),
+        source_for_bodies(start.plus_seconds(span), &read),
+    ) {
         (EphemerisSource::De440, EphemerisSource::De440) => EphemerisSource::De440,
         _ => EphemerisSource::Analytic,
     };

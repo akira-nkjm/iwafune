@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// 取付の伝導を接触面積から出すための入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalContact {
     /// 単位面積あたりの接触熱コンダクタンス `h`
@@ -23,6 +24,7 @@ pub struct ThermalContact {
 
 /// 取付 1 か所の両端の部品の ID と箱（寸法を持たない部品の箱は `None`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalMountBoxes {
     /// 取り付ける部品と取付先の部品（`ThermalMounts::mounts` の節点と同じ向き）

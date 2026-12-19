@@ -76,6 +76,7 @@ pub struct ThermalNodePart {
 
 /// 熱の節点。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalNode {
     /// 節点の ID
@@ -127,6 +128,7 @@ impl ThermalNode {
 
 /// 伝導の結合（対称）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalConductiveLink {
     pub a: String,
@@ -136,6 +138,7 @@ pub struct ThermalConductiveLink {
 
 /// 節点間の放射の結合（対称）。`exchange_area` は有効放射交換面積 ε_eff·A·F。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalRadiativeLink {
     pub a: String,
@@ -145,6 +148,7 @@ pub struct ThermalRadiativeLink {
 
 /// 熱ネットワーク。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalNetwork {
     /// 関節で動く外面と影の箱。

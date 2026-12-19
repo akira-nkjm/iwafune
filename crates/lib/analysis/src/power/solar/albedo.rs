@@ -26,6 +26,7 @@ pub const DEFAULT_RESPONSE: f64 = 1.0;
 
 /// アルベドの入射の設定。`SolarArray::albedo` にこれがあることがオン（無ければ従来どおり直達だけ）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SolarAlbedo {
     /// 中心天体のアルベド（0〜1）。省略時は中心天体ごとの既定値（既定値を持たない天体は入力を求める）

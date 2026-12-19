@@ -333,6 +333,14 @@ fn escape_fraction(
     bisect(gap, 0.0, 1.0, 1e-9, 200).unwrap_or(1.0)
 }
 
+/// 非楕円の刻みで二分法が返した状態の値が、目標に着いているとみなせる相対の幅。
+const ESCAPE_GOAL_TOL: f64 = 1e-6;
+
+/// 二分法が返した状態の値 `value` が目標 `goal` に着いているか（非楕円の境界へ収束しただけの状態を、到達にしない）。
+fn at_goal(value: Result<f64, AstroError>, goal: f64) -> bool {
+    value.is_ok_and(|v| (v - goal).abs() <= ESCAPE_GOAL_TOL * goal.abs().max(1.0))
+}
+
 /// 制御の刻みごとに進め、目標を越えた刻みで按分して終える。
 fn run(
     p: &Powered<'_>,
@@ -388,6 +396,13 @@ fn run(
             } else {
                 p.step(ctl, s.t, &s.y, w * h)?
             };
+            // 非楕円の刻みの按分は、二分法が非楕円の境界へ収束しただけのことがある（平均の長半径が目標を越えて戻る場合）。
+            // 返す終端の値が目標に着いていなければ、到達にせず誤りにする。
+            if next_value == ESCAPED && !at_goal(p.value(goal, &y), goal_value) {
+                return Err(AstroError::InvalidInput(
+                    "The orbit became non-elliptic before the target was reached".into(),
+                ));
+            }
             s.advance(y, w * h, ctl.fire)?;
             reached = true;
         } else {

@@ -264,6 +264,7 @@ impl PropulsionThruster {
 
 /// 推薬のタンク 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PropellantTank {
     pub id: String,
@@ -284,6 +285,7 @@ pub struct PropellantTank {
 
 /// RCS でのアンロードの 1 区間（フェーズ 1 つ。フェーズが無い設計や、どのフェーズにも期間が無い設計はミッション期間の 1 区間）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UnloadingLeg {
     /// フェーズの ID（ミッション期間の区間は `None`）
@@ -296,6 +298,7 @@ pub struct UnloadingLeg {
 
 /// RCS でのアンロードの ΔV・推薬を足すための入力（区間ごとの `aocs.rw_unloading` の入力と長さ）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UnloadingInput {
     /// 区間（フェーズの並びの順）
@@ -319,6 +322,7 @@ pub enum UnloadingNote {
 
 /// 推進系の解析の入力（4 つの解析で共通）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PropulsionInput {
     /// 最初のマヌーバの前の軌道
