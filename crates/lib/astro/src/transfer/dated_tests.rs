@@ -400,17 +400,51 @@ fn the_clipped_arc_is_the_same_ellipse_and_the_same_positions() {
 
 /// 暦の出所を決める（天体, 日時）の組: 火星は到着の日にだけ読むので出発の日の火星は含めず、太陽は両方の日に読む。
 /// 地球は暦の天体でないので含めない。天体と日時の直積にすると、出発の日の火星の区間の有無が出所を変えてしまう。
+/// 速度は ±60 s の中心差分なので、その前後の位置も読む。
 #[test]
 fn the_ephemeris_reads_pair_each_body_with_the_day_it_is_read() {
     use crate::ephem::Body;
     let (depart, arrive) = (epoch("2028-12-10T00:00:00Z"), epoch("2029-09-25T00:00:00Z"));
-    let reads = dated::arc_reads(CentralBody::Earth, CentralBody::Mars, depart, arrive);
-    assert_eq!(
-        reads,
-        vec![
-            (Body::Sun, depart),
-            (Body::Mars, arrive),
-            (Body::Sun, arrive)
+    let analytic = |_: Body, _: Epoch| EphemerisSource::Analytic;
+    let reads = dated::arc_reads(
+        (CentralBody::Earth, CentralBody::Mars),
+        (depart, arrive),
+        &analytic,
+    );
+    let around = |b: Body, t: Epoch| {
+        [
+            (b, t),
+            (b, t.plus_seconds(-60.0)),
+            (b, t.plus_seconds(60.0)),
         ]
+    };
+    let mut want = around(Body::Sun, depart).to_vec();
+    want.extend(around(Body::Mars, arrive));
+    want.extend(around(Body::Sun, arrive));
+    assert_eq!(reads, want);
+}
+
+/// 火星の部分表が到着の前後 30 s だけを覆うと、速度の中心差分（±60 s）は表の外を読むので、火星の読みは DE440 に収まらない。
+#[test]
+fn the_points_of_the_velocity_difference_are_read_too() {
+    use crate::ephem::Body;
+    let (depart, arrive) = (epoch("2028-12-10T00:00:00Z"), epoch("2029-09-25T00:00:00Z"));
+    let narrow = |b: Body, e: Epoch| {
+        if b != Body::Mars || (e.j2000_s - arrive.j2000_s).abs() <= 30.0 {
+            EphemerisSource::De440
+        } else {
+            EphemerisSource::Analytic
+        }
+    };
+    let reads = dated::arc_reads(
+        (CentralBody::Earth, CentralBody::Mars),
+        (depart, arrive),
+        &narrow,
+    );
+    assert!(
+        reads
+            .iter()
+            .any(|(b, t)| narrow(*b, *t) == EphemerisSource::Analytic),
+        "{reads:?}"
     );
 }

@@ -419,6 +419,18 @@ fn a_rounding_residual_of_the_elapsed_time_is_not_integrated() {
     assert!((out.duration_s - 2.7).abs() < 1e-9, "{}", out.duration_s);
 }
 
+/// 刻みの数に比例する丸め残差の幅は、刻みが増えると制御の刻みも超える（1 s 刻みで 16777216 刻み目の幅は約 1.00000006 s）。
+/// 上限までの残りが長いのに通常の刻みを残差として捨て、短い経過時刻を正常な結果として返してはならない。
+#[test]
+fn a_full_control_step_is_never_a_rounding_residual() {
+    let k = 16_777_216;
+    let t = k as f64;
+    assert!(!is_rounding_residual(1.0, 1.0, t, k));
+    // 上限の直前の端数（0.3 s 刻み・上限 2.7 s の 9 刻み後）は残差のまま。
+    let t = (0..9).fold(0.0, |t, _| t + 0.3);
+    assert!(is_rounding_residual(2.7 - t, 0.3, t, 9));
+}
+
 /// 脱出のすぐ手前の目標（長半径 1e13 m。脱出までの残りが 1e-4 s 未満）: 二分法を時間割合の幅 1e-9 で止めると、
 /// 返る終端の長半径が相対 1e-6 を外れ、到達できる目標を「非楕円になった」誤りにしていた。
 #[test]

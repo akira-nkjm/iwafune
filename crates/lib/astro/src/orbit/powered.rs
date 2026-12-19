@@ -360,6 +360,14 @@ fn at_goal(value: Result<f64, AstroError>, goal: f64) -> bool {
 /// 刻みを `k` 回足した誤差は高々 `k` 倍になるので、刻みの数を掛けて使う。
 const ELAPSED_ROUNDING: f64 = 16.0 * f64::EPSILON;
 
+/// 上限の時間までの残り `h` が、経過時刻 `t`（`steps` 刻みを足し重ねた値）の丸め残差か。
+///
+/// 残差は上限の直前の端数にだけ現れる（制御の刻み `dt` より短い）。刻みの数に比例する幅は刻みが増えると制御の刻みも
+/// 超えるので、通常の刻み（`h == dt`）は残差にしない。制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす。
+fn is_rounding_residual(h: f64, dt: f64, t: f64, steps: usize) -> bool {
+    h < dt && h <= ELAPSED_ROUNDING * t.abs() * (steps as f64 + 1.0)
+}
+
 /// 制御の刻みごとに進め、目標を越えた刻みで按分して終える。
 fn run(
     p: &Powered<'_>,
@@ -392,9 +400,7 @@ fn run(
     while !reached && k < max_steps {
         // 最後の刻みは上限の時間で切る（刻みの整数倍でない上限を超えて積分しない）。
         let h = dt.min(p.arc.max_duration_s - s.t);
-        // 残りが経過時刻の丸め残差（刻みを足し重ねた誤差。積分器が受け付けない大きさ）なら、そこで終える。
-        // 制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす。
-        if h <= 0.0 || h <= ELAPSED_ROUNDING * s.t.abs() * (k as f64 + 1.0) {
+        if h <= 0.0 || is_rounding_residual(h, dt, s.t, k) {
             break;
         }
         let ctl = s.control(p, di_sign);

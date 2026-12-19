@@ -103,10 +103,14 @@ fn aliases<'a>(items: impl Iterator<Item = &'a Item>) -> BTreeMap<String, Vec<St
                         .map(|(p, a)| (a, p)),
                 );
             }
+            // 名前を変えない `extern crate x;` も、`self::x`・`super::x` で外部 crate を指すので登録する
             Item::ExternCrate(extern_crate) => {
-                if let Some((_, alias)) = &extern_crate.rename {
-                    table.insert(alias.to_string(), vec![extern_crate.ident.to_string()]);
-                }
+                let name = extern_crate.ident.to_string();
+                let alias = extern_crate
+                    .rename
+                    .as_ref()
+                    .map_or_else(|| name.clone(), |(_, alias)| alias.to_string());
+                table.insert(alias, vec![name]);
             }
             _ => {}
         }
@@ -212,8 +216,10 @@ impl CommitReferences {
                             }),
                     };
                     if let Some(alias) = alias {
-                        // 外部 crate 名と同じ名前の別名（`extern crate x as x` など）は、これ以上展開しない。
+                        // 外部 crate 名と同じ名前の別名（`extern crate x;`・`pub use x;` など）は、これ以上展開しない。
+                        // 残った道は外部 crate からの道なので、たどったモジュールの所属を付けない。
                         if alias.path.first() == Some(&head) {
+                            navigated = false;
                             break;
                         }
                         segments.splice(0..1, alias.path.iter().cloned());
@@ -418,6 +424,25 @@ mod regressions {
         ] {
             assert!(violation(path, text).is_some(), "{text}");
         }
+    }
+
+    /// 名前を変えない `extern crate` と、外部 crate そのものの再公開（`pub use fune_store;`）を `self::`・`super::` で
+    /// 読んでも外部 crate の道のまま（`crate::` の所属を付けて見逃さない）。
+    #[test]
+    fn an_external_crate_reached_through_self_or_super_is_resolved() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "extern crate fune_store; fn f() { self::fune_store::write::commit(a, b); }",
+            "pub use fune_store; fn f() { self::fune_store::write::commit(a, b); }",
+            "extern crate fune_store; mod nested { fn f() { super::fune_store::write::commit(a, b); } }",
+            "pub use fune_store; mod nested { fn f() { super::fune_store::write::commit(a, b); } }",
+            "mod outer { pub use fune_store; } fn f() { outer::fune_store::write::commit(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+        // 同じ名前のローカルモジュールは外部 crate ではない
+        let local = "mod fune_store { pub mod write { pub fn commit() {} } } fn f() { self::fune_store::write::commit(); }";
+        assert!(violation(path, local).is_none());
     }
 
     #[test]

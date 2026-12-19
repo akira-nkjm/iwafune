@@ -54,19 +54,28 @@ const SKIP: &[&str] = &["target", "node_modules", ".git", "dist", ".fune", ".cla
 /// target・node_modules・.git などを除いたファイルの一覧。
 /// シンボリックリンクは、リンク先が通常ファイルならそのファイルとして、ディレクトリなら中を辿る
 /// （ビルドはリンク先のソースを読むので、検査も同じものを読む）。リンク先が無いリンクは、見落としにせず失敗にする。
-/// ファイルは実体（正規のパス）ごとに一度だけ出す。実体がワークスペースの中にあれば、別名を先に辿っても、
+/// 実体がワークスペースの中にあるファイル・ディレクトリは、実体（正規のパス）ごとに一度だけ扱い、別名を先に辿っても
 /// 実体のパス（`root` 以下）で出す（検査は許可するパスで判定するので、別名の名前で判定させない）。
-/// 実体が外にあるものは、中にある名前（別名）で出す。ディレクトリのリンクも同じ実体を二度辿らない（循環を避ける）。
+/// 実体が外にあるものは、中にある名前（別名）ごとに出す（パスで判定する検査が、範囲にある別名を見落とさないように）。
+/// 外のディレクトリは、辿っている途中の祖先と同じ実体なら辿らない（循環を避ける）。
 pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
     let canonical_root = std::fs::canonicalize(root)?;
     let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
+    // 辿るディレクトリと、その祖先の実体の列
+    let mut stack = vec![(root.to_path_buf(), Vec::new())];
     let mut visited = BTreeSet::new();
     let mut listed = BTreeSet::new();
-    while let Some(dir) = stack.pop() {
-        if !visited.insert(std::fs::canonicalize(&dir)?) {
+    while let Some((dir, mut ancestors)) = stack.pop() {
+        let real = std::fs::canonicalize(&dir)?;
+        let seen = if real.starts_with(&canonical_root) {
+            !visited.insert(real.clone())
+        } else {
+            ancestors.contains(&real)
+        };
+        if seen {
             continue;
         }
+        ancestors.push(real);
         for entry in std::fs::read_dir(&dir)? {
             let entry = entry?;
             let path = entry.path();
@@ -80,17 +89,17 @@ pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
             }
             if kind.is_dir() {
                 if !SKIP.contains(&name.as_ref()) {
-                    stack.push(path);
+                    stack.push((path, ancestors.clone()));
                 }
             } else if kind.is_file() {
                 let real = std::fs::canonicalize(&path)?;
-                if !listed.insert(real.clone()) {
-                    continue;
-                }
-                out.push(match real.strip_prefix(&canonical_root) {
+                let listed_as = match real.strip_prefix(&canonical_root) {
                     Ok(inside) => root.join(inside),
                     Err(_) => path,
-                });
+                };
+                if listed.insert(listed_as.clone()) {
+                    out.push(listed_as);
+                }
             }
         }
     }
@@ -180,6 +189,37 @@ mod tests {
             [
                 root.path().join("crates/lib/ode.rs"),
                 root.path().join("ext.rs")
+            ]
+        );
+    }
+
+    /// 実体が外にあるファイル・ディレクトリを 2 つの名前で指すと、どちらの名前でも出す（パスで判定する検査が、
+    /// 検査の範囲にある別名を見落とさない）。外のディレクトリの中の循環は辿らない。
+    #[cfg(unix)]
+    #[test]
+    fn every_alias_of_an_outside_source_is_listed() {
+        let root = ScratchDirectory::new();
+        let outside = ScratchDirectory::new();
+        let src = root.path().join("crates/app/service/src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(outside.path().join("ext.rs"), "").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("ext.rs"), root.path().join("shared.rs"))
+            .unwrap();
+        std::os::unix::fs::symlink(outside.path().join("ext.rs"), src.join("linked.rs")).unwrap();
+        let shared_dir = ScratchDirectory::new();
+        std::fs::write(shared_dir.path().join("m.rs"), "").unwrap();
+        std::os::unix::fs::symlink(shared_dir.path(), shared_dir.path().join("back")).unwrap();
+        std::os::unix::fs::symlink(shared_dir.path(), root.path().join("a_dir")).unwrap();
+        std::os::unix::fs::symlink(shared_dir.path(), src.join("b_dir")).unwrap();
+        let mut files = source_files(root.path()).unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            [
+                root.path().join("a_dir/m.rs"),
+                src.join("b_dir/m.rs"),
+                src.join("linked.rs"),
+                root.path().join("shared.rs"),
             ]
         );
     }
