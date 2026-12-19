@@ -175,7 +175,7 @@ pub struct ModalFemFrame {
 /// 固定する対象。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModalFemTarget {
     /// 面（機体を囲む箱の面）にある節点
     Face { face: ModalFemFace },
@@ -199,7 +199,7 @@ pub struct ModalFemFixedItem {
 /// 拘束の種類。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModalFemSupport {
     /// 拘束なし（テストと診断）
     Free,

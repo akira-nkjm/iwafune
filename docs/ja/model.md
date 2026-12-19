@@ -86,7 +86,6 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - ケースの `epoch` がいずれかの弧の中にあれば、そこから始まります（その弧の残りと、あとの弧です。継ぎ目ちょうどなら出ていく側の弧から始まります）。飛行全体の外の epoch は1 本の弧の場合と同じく入力不足です。
   - 極値の絞り込み（`orbit.geometry`、`comm.link_budget` の地球距離と太陽合、`fune case from-sun-distance` の背後にある太陽距離の極値）は、探索の窓を継ぎ目で分け、継ぎ目そのものも候補に入れます（`extremes_by_split`）。そのため、距離は連続でも傾きが連続でないフライバイでの極値を正確に見つけ、窓が 2 本の弧を混ぜることもありません。
   - 時系列の解析は通常のワンオフ用の格子で飛行全体をサンプル化します。サンプルの位置はフライバイをまたいで連続で、表や蝕の探索は弧ごとに進みます（太陽まわりには蝕がありません）。
-  互換性: 旧版は `source = "libration"` のファイルを読めますが `span_s` を無視します。期間を持つファイルを旧版で再実行すると、フェーズの期間または 1 周期が使われ、旧版で保存し直すと期間が消えます。
   JSON: 1 本の弧はこれまでと同じに書き出します（`OrbitSpec` のフィールドと `span_s`）。2 本以上の弧は `{ "source": "arcs", "arcs": [ <span_s つきの軌道>, … ] }` と書き出します（`ArcsRepr`。ケプラー弧だけです）。
 - `source = "state"` は、状態ベクトルから数値的に伝播した軌道を取ります（`sat_astro::orbit::StateSpec`。既存の N 体伝播 `propagate_states` を使い、新しいものはありません）。
 
@@ -134,6 +133,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - epoch は表の始まりで、ハローが xz 平面を横切るのは元の軌道の元期のときだけです。ケースの `epoch` を変えた新しい元期では、一般にそこで横切りません。表の位相は、副天体が主天体のまわりに進んだ角度で、元の軌道の元期における副天体の軌道面で測ります。ケースの `epoch` を変えても、その基準の面は保たれ、同じ軌道を新しい時刻で評価します（`Trajectory::starting_at`）。付け替えた解析の JSON は、任意の `phase_reference_epoch` を持ちます。
   - 原点、繰り返し、影: 原点の天体（`central()`。直下点、影、掩蔽に使います）は副天体です。この source では `central` を書きません。周期は `Periodic` で、ハローの補正済みの周期（Sun–Earth L2 の 120 000 km のハローで約 180 日、L1 で 177.9 日）、点そのものなら 2 天体の恒星周期（太陽の幾何がそれで繰り返します）です。
     副天体以外の天体も影を落とせます（`Trajectory::extra_shadow_caster`。主天体が太陽でなければ主天体なので、地球は地球–月の L1/L2 に影を落とします。日照の割合は 2 天体の係数の小さいほうで、それを持たない軌道は変わりません）。Sun–Earth L2 では、地球の半影と本影が通常どおり副天体の影です。
+  - **解析用 JSON の互換性**（解析の入力と出力にある `Trajectory` の表現の話で、設計のファイルではありません。`conditions/orbit.toml` に `span_s` のキーは無く、そこに足すとどの版でも未知のキーとして拒みます）: 旧版は `source = "libration"` の JSON を読めますが `span_s` を無視します。期間を持つ JSON を旧版で実行すると、フェーズの期間または 1 周期が使われ、旧版で保存した結果では期間が消えます。
   - ケプラー専用の解析は`transfer` や `state` と同じく「適用外」と答えます。時系列の解析と `orbit.geometry` は動きます。Sun–Earth L2 では、太陽–探査機–地球の角度は 0°、太陽–地球–探査機の角度は 180° で（太陽と地球は探査機から見て同じ側）、L1 ではその逆です。
     すべての解析結果に `orbit_model` の注記（検査キー。判定は ok）が付き、軌道が暦に載せた CR3BP 軌道で、軌道維持は推定していないことを述べます。
 - 設定のテーブル（軌道ページとフェーズの上書きダイアログ）は、source ごとに、書かれていなくてもその source が使うキーを挙げます（`OrbitSource::offered_keys`）。`state` は `epoch`、`central`、`position`、`velocity`、`span` を挙げ、ケプラー要素は 1 つも挙げません。`libration` は `epoch`、`primary`、`secondary`、`point`、`amplitude_z`、`branch` を挙げます。そこで入力したセルは文字列として送られ、サービスが読みます（`orbit_field_type` / `/ops/from_text`。ベクトルは `1 0 0 km`）。読めない値はセルの下に表示されます。
@@ -1488,7 +1488,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
   ただし、その検査は `warning` ではなく `ok` で、文は `Acknowledged: <reason>.` で始まります（判定に情報のレベルはありません。文つきの `ok` が所見を見えるままにします）。形態に固有の承認は、その形態が有効なときだけ適用されます（`fune_projection::structure::acknowledgements`）。全体の判定は検査に従うので、所見がすべて承認済みの解析は `ok` です。
 - KPI（`structure_kpi`）: 集計は `flagged`（未承認の所見。円錐では、円錐の中に未承認の部品があるキャリア）と `acknowledged`（承認済みの所見。円錐では、円錐の中の部品がすべて承認済みのキャリア）を持つので、Web が数えることはありません。
   文は `N / M need review, K acknowledged` の形です（`M` は判定した組の数）。
-- 古くなった承認: どの現在の所見にも一致しない項目は、`fune check`（と GUI の診断）の**警告** `acknowledged.stale` です。モデルの `check` は解析を走らせられないので、`fune_service::stale_acknowledgements` が両方の解析を（既定のケースが選ぶ配置と、各形態について）走らせて比べます。`Snapshot::of` から呼ばれ、射影を必要とするほかの診断の隣にあります。
+- 古くなった承認: どの現在の所見にも一致しない項目は、`fune check`（と GUI の診断）の**警告** `acknowledged.stale` です。モデルの `check` は解析を走らせられないので、`fune_service::stale_acknowledgements` が両方の解析を（既定のケースが選ぶ配置と、各形態について）走らせて比べます。`Snapshot::of` から呼ばれ、射影を必要とするほかの診断の隣にあります。円錐の解析が関節を走査できなかった配置（`unswept_joints`）は根拠にならず、そこに組が出ないことで承認が古くなることはありません（出た組には今までどおり一致します）。
   `configuration` を持つ項目はその形態の所見とだけ比べます。持たない項目は、どれかの配置に一致するだけでよいのです（所見は形態によって違うので、1 つの配置だけでは古いとは言えません）。比べられる配置のどれでも解析が走らなかった項目（たとえば大きさが欠けている）は、古いとは言いません。
   限界: 「既定のケースが選ぶ」配置は、既定のケースのフェーズが形態を名指さない限り、基準の配置です。
   今は**辺の接触**（§5.7）になった承認済みの干渉の組も、古いものです（辺の接触は重なりではなく、所見でもないため）。警告はそう述べ（「is now an edge contact … no longer needed」）、`fune acknowledged rm` コマンドを名指します。
@@ -2424,6 +2424,7 @@ pinned_at   = 2026-11-06T10:30:00+09:00
 `fune fmt` と `fune check` が強制する書き方の規則です。
 
 1. 1 ファイルに 1 エンティティ。ID はファイル名の語幹で、全体で一意です（大文字小文字を区別せず、Windows の予約名は不可、`_` で始めてはいけません）。
+   部品とグループの ID は、パスの先頭の語（`conditions`、`analysis`、`budget`、`modes`、`nets`）と、静荷重解析で打ち上げ機を指す `LV` も使えません（`fune check` と `fune part place` が拒みます）。
    属性 ID は部品とカタログ品のフィールド名（`label`、`count`、`maturity` など。`fune_model::field_names::{PartFieldName, CatalogFieldName}`）を使えません
    （パス表記 `RW_X.label` が、属性とフィールドを区別できなくなるため。`fune check` の `def.reserved`。`fune attr add` も拒否します）。
 2. 入れ子は最大 2 段です。ツリーはディレクトリで、エンティティ間の関係は ID の参照で表します。

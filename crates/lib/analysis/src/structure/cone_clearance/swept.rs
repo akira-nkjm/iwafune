@@ -11,10 +11,9 @@
 
 use super::ConeCarrier;
 use super::cone::{Cone, contact};
-use crate::spec::{Check, Verdict};
 use crate::structure::interference::obb::OrientedBox;
 use crate::structure::interference::{InterferenceBox, on_mount_chain};
-use crate::structure::joint_range::{JointRangeSweep, SweptJoint, orbit_disjoint};
+use crate::structure::joint_range::{JointRangeSweep, SweptJoint, UnsweptJoint, orbit_disjoint};
 use sat_astro::math::Vec3;
 
 /// 角度ごとの判定: 円錐に入れば `(最小の角度, 頂点からの最短距離)`。
@@ -49,7 +48,7 @@ pub(super) fn sweep_joints(
     boxes: &[&InterferenceBox],
     placed: &[OrientedBox],
     joints: &[SweptJoint],
-) -> (Vec<JointCones>, Vec<Check>) {
+) -> (Vec<JointCones>, Vec<UnsweptJoint>) {
     let mut out = Vec::new();
     let mut failures = Vec::new();
     for joint in joints {
@@ -63,15 +62,10 @@ pub(super) fn sweep_joints(
             Ok(Some(samples)) => samples,
             Ok(None) => continue,
             Err(e) => {
-                failures.push(Check::new(
-                    "joint_clearance",
-                    "Cone clearance over the joint range",
-                    Verdict::Warning,
-                    format!(
-                        "Joint `{}` was not swept ({e}); only the written pose is judged for it",
-                        joint.id
-                    ),
-                ));
+                failures.push(UnsweptJoint {
+                    id: joint.id.clone(),
+                    reason: e.to_string(),
+                });
                 continue;
             }
         };

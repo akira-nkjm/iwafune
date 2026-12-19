@@ -87,6 +87,7 @@ pub enum TransferMethod {
 /// 目標の軌道（変えたい要素だけ。書かない要素は前の軌道のまま）。`body` を書くと、その天体を回る軌道への
 /// パッチドコニックの遷移（`sat_astro::transfer::patched_conic`）になり、高度はその天体の半径から数える。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct OrbitTarget {
     /// 目標の中心天体（前の軌道の中心天体と違えば天体間の遷移。書かなければ同じ天体）
@@ -121,6 +122,7 @@ pub enum DepartureProvider {
 
 /// 日付つきの遷移の途中の惑星のスイングバイ 1 回（`DatedTransferInput::flybys`。`sat_astro::transfer::flyby`）。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FlybyInput {
     /// 通過する天体（出発・到着の天体と同じ親を回る惑星）
@@ -138,6 +140,7 @@ pub struct FlybyInput {
 /// その日の位置からの Lambert で求め、無ければホーマンのパッチドコニック）。UTC/TT/TDB は区別しない。
 /// 途中の通過（`flybys`）があれば、前後の天体の組ごとの Lambert の弧をつなぐ。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DatedTransferInput {
     /// 出発の日
@@ -155,6 +158,7 @@ pub struct DatedTransferInput {
 
 /// マヌーバ 1 つ（実行の順に並べる）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ManeuverInput {
     pub id: String,
@@ -187,6 +191,7 @@ pub struct ManeuverInput {
 
 /// 数値伝播（`propagated`）で効く制約。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThrustConstraints {
     /// 日照中だけ噴射する（日照の判定は `spec::SUNLIT_THRESHOLD`）。省略は噴射を日照に限らない
@@ -229,6 +234,7 @@ impl ThrustConstraints {
 
 /// 推進系のスラスタ 1 本。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PropulsionThruster {
     pub id: String,

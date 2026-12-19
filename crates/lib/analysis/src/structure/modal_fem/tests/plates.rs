@@ -260,3 +260,32 @@ fn shared_grid_splits_count_in_the_node_estimate() {
         Err(AnalysisError::InvalidInput(m)) if m.contains("nodes")
     ));
 }
+
+/// 許容差で端が束ねられると、パネルの数え方では 2 節点に見えても、代表値の間の格子線（ここでは X 軸に 10 億本）が確保される。
+/// 1 m 角の Z 法線パネルを中心 [0,0,0] と [10,0,0]、要素の大きさ 1e-8 m、許容差 1 m で置く。
+/// 検査が確保の前に拒否し、メッシュの構築も格子線を作る前に潰れたパネルを拒否すること（確保が起きれば約 8 GB）。
+#[test]
+fn merged_panels_do_not_hide_the_grid_lines_between_them() {
+    let panels = vec![
+        panel("A", ModalFemAxis::Z, [0.0; 3], [1.0, 1.0], 0.001, NU),
+        panel(
+            "B",
+            ModalFemAxis::Z,
+            [10.0, 0.0, 0.0],
+            [1.0, 1.0],
+            0.001,
+            NU,
+        ),
+    ];
+    let mut i = input(panels, four_edges(false));
+    i.mesh_size = Some(len(1.0e-8));
+    i.merge_tolerance = Some(len(1.0));
+    assert!(matches!(
+        super::super::validate::check(&i),
+        Err(AnalysisError::InvalidInput(m)) if m.contains("nodes")
+    ));
+    assert!(matches!(
+        super::super::mesh::build(&i),
+        Err(AnalysisError::InvalidInput(m)) if m.contains("collapses")
+    ));
+}

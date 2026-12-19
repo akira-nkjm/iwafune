@@ -19,7 +19,7 @@ pub const DUTY_TOLERANCE: f64 = 1e-9;
 /// 部品 1 台の状態ごとの値（消費電力・データレートなど、単体値）。`by_state` に無い状態は `default`
 /// （それも無ければ値なし）。**状態ごとの値の表はこれを使う**（電源・C&DH・熱で共有）。
 #[derive(Serialize, Deserialize)]
-#[serde(bound = "")]
+#[serde(bound = "", deny_unknown_fields)]
 #[cfg_attr(
     feature = "ts",
     derive(ts_rs::TS),

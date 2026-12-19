@@ -112,7 +112,7 @@ At 550 km and a span of an orbit to a day, drag and solar pressure change the re
 
 ### Positions of the Sun, Moon and planets
 
-`sat_astro::ephem` is the only source of body positions (geometric, in ECI axes). The analytic model is always available (errors against DE440 at worst 0.0006° for the Sun and 0.005° for the Moon); the JPL DE440 ephemeris (data set `de440`, 1849–2150) is used inside its range when installed. `orbit.geometry` reports which one served each leg in `ephemeris`: DE440 only if the table covers the Sun and the leg's central body at both ends of the leg (`sat_astro::ephem::source_for_bodies`, which decides by the bodies a calculation reads).
+`sat_astro::ephem` is the only source of body positions (geometric, in ECI axes). The analytic model is always available (errors against DE440 at worst 0.0006° for the Sun and 0.005° for the Moon); the JPL DE440 ephemeris (data set `de440`, 1849–2150) is used inside its range when installed. `orbit.geometry` reports which one served each leg in `ephemeris`: DE440 only if the table covers every body the leg reads at both ends of the leg (`sat_astro::ephem::source_for_bodies` decides by the bodies a calculation reads): the Sun, the central body, and the bodies a numerical propagation reads (the third bodies of its force model, such as the Moon for the default Earth model, and the Moon again for solid tides; both bodies of a libration orbit; every arc of a chain). An analytic Earth orbit reads the Sun only, so a table that covers the Sun alone still gives `de440` for it.
 
 ### Eclipse model
 

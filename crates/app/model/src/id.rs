@@ -152,6 +152,11 @@ pub fn duplicates<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<(usize, usi
 /// パスの先頭に来る予約語（部品 ID に使えない）。`conditions.orbit.altitude` などと区別するため。
 pub const RESERVED_ROOTS: &[&str] = &["conditions", "analysis", "budget", "modes", "nets"];
 
+/// 打ち上げ機を指す予約の部品 ID（静荷重解析の取付先 `mount` の省略時の名前。解析側の
+/// `sat_analysis::structure::static_load::LAUNCH_VEHICLE_MOUNT` と同じ綴りで、projection のテストで一致を確かめる）。
+/// 大文字小文字も含めてこの綴りだけを予約する（解析の取付先の照合と同じ）。
+pub const LAUNCH_VEHICLE_ID: &str = "LV";
+
 const WINDOWS_RESERVED: &[&str] = &[
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
     "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
@@ -197,10 +202,11 @@ pub fn validate_entity_id(id: &str) -> Result<(), IdError> {
     Ok(())
 }
 
-/// 製品ツリーのノード（部品・グループ）の ID の規則。エンティティの規則に加え、パスの先頭の予約語（[`RESERVED_ROOTS`]）を使えない。
+/// 製品ツリーのノード（部品・グループ）の ID の規則。エンティティの規則に加え、パスの先頭の予約語（[`RESERVED_ROOTS`]）と
+/// 打ち上げ機の予約の ID（[`LAUNCH_VEHICLE_ID`]）を使えない。
 pub fn validate_node_id(id: &str) -> Result<(), IdError> {
     validate_entity_id(id)?;
-    if RESERVED_ROOTS.contains(&fold(id).as_str()) {
+    if RESERVED_ROOTS.contains(&fold(id).as_str()) || id == LAUNCH_VEHICLE_ID {
         return Err(IdError::Reserved(id.to_string()));
     }
     Ok(())
@@ -229,6 +235,10 @@ mod tests {
         assert!(validate_entity_id("con").is_err());
         assert!(validate_entity_id("MISSION").is_ok());
         assert!(validate_node_id("Conditions").is_err());
+        // 打ち上げ機の予約の ID は部品・グループに使えない（別の名前空間の ID や、綴りの違う lv は使える）
+        assert!(validate_node_id("LV").is_err());
+        assert!(validate_node_id("lv").is_ok());
+        assert!(validate_entity_id("LV").is_ok());
         assert!(validate_entity_id("").is_err());
     }
 

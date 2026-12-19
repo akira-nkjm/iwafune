@@ -207,6 +207,49 @@ fn an_invalid_joint_does_not_drop_the_written_pose_result() {
     assert!(warning.message.contains("BAD") && warning.message.contains("finite"));
 }
 
+/// 走査できなかった関節は、要約の `ok` で隠れない: 出力の `unswept_joints` に名前と理由が構造で残り、要約は「確かめていない」と述べて警告になる。
+/// 別の関節が走査できて、調べた範囲に命中がなくても、「関節の範囲を走査して命中がなかった」とだけは言わない。
+/// （`GOOD` は 0〜10° しか回らないので、視野に入る約 85° まで届かず命中しない。`BAD` の固定角度は有限でない）
+#[test]
+fn an_unswept_joint_is_not_hidden_by_the_summary() {
+    let pivot = Vec3::new(3.0, 0.4, 0.0);
+    let bad = SweptJoint {
+        range: None,
+        fixed_angle: Some(Qty::from_raw(f64::NAN)),
+        ..joint("BAD", pivot, [0.0, 1.0], &["P"])
+    };
+    let good = joint("GOOD", pivot, [0.0, 10.0], &["P"]);
+    let out = ConeClearance::run(&panel_scene(vec![good, bad])).unwrap();
+    assert!(out.joint_obstructions.is_empty());
+    assert_eq!(out.joint_sweeps.len(), 1);
+    assert_eq!(out.unswept_joints.len(), 1);
+    assert_eq!(out.unswept_joints[0].id, "BAD");
+    assert!(out.unswept_joints[0].reason.contains("finite"));
+    let summary = out
+        .checks
+        .iter()
+        .find(|c| c.key == "cone_clearance")
+        .expect("the summary");
+    assert_eq!(summary.verdict, Verdict::Warning);
+    assert!(summary.message.contains("NOT swept") && summary.message.contains("BAD"));
+    assert!(!summary.message.contains("swept too and no part enters"));
+    // 全部走査できる設計では、これまでどおり ok の要約で、出力に欄が出ない
+    let clean = ConeClearance::run(&panel_scene(vec![joint(
+        "GOOD",
+        pivot,
+        [0.0, 10.0],
+        &["P"],
+    )]))
+    .unwrap();
+    assert!(clean.unswept_joints.is_empty());
+    assert!(
+        serde_json::to_value(&clean)
+            .unwrap()
+            .get("unswept_joints")
+            .is_none()
+    );
+}
+
 /// 関節が無ければ、新しい欄は出力と入力に出ない。
 #[test]
 fn without_a_joint_there_are_no_range_fields() {

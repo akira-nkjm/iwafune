@@ -152,3 +152,61 @@ fn rejects_no_legs_and_bad_spans() {
         .is_err()
     );
 }
+
+/// 出所の判定に使う天体は、伝播が実際に読む天体。解析的な地球周回は太陽だけ（月を読まない）。数値伝播の既定の地球モデルは月も読み、
+/// 太陽だけを覆う部分表では DE440 と言えない。期間つきの軌道は中身を見る（連鎖はすべての弧を見る）。固体潮汐は月を読む。
+#[test]
+fn the_ephemeris_source_follows_the_bodies_the_propagation_reads() {
+    use sat_astro::force::{ForceConfig, GravityModel};
+    use sat_astro::math::Vec3;
+    use sat_astro::orbit::StateSpec;
+    use sat_astro::state::OrbitState;
+    let (leo, _) = leo();
+    // 解析的な地球周回（J2）: 太陽だけ
+    let analytic = Trajectory::Elements(leo.clone());
+    assert_eq!(bodies_read(&analytic), vec![Body::Sun]);
+    // 数値伝播（要素・既定の第三体は太陽と月）: 月も読む
+    let mut numerical = leo.clone();
+    numerical.propagator = Propagator::Numerical {
+        forces: ForceConfig::deep_space_defaults(CentralBody::Earth),
+    };
+    assert_eq!(
+        bodies_read(&Trajectory::Elements(numerical.clone())),
+        vec![Body::Sun, Body::Moon]
+    );
+    // 状態ベクトルの軌道
+    let state = StateSpec::with_defaults(
+        epoch(),
+        CentralBody::Earth,
+        OrbitState {
+            r_eci: Vec3::new(7.0e6, 0.0, 0.0),
+            v_eci: Vec3::new(0.0, 7.5e3, 0.0),
+        },
+        3600.0,
+        None,
+    );
+    let state = Trajectory::State(state);
+    assert!(bodies_read(&state).contains(&Body::Moon));
+    // 期間つきの軌道の中の数値伝播も同じ
+    let spanned = Trajectory::Elements(numerical).with_span(3600.0);
+    assert!(bodies_read(&spanned).contains(&Body::Moon));
+    // 月を第三体に入れない地球周回の数値伝播は太陽だけ。固体潮汐は月を読む
+    let mut forces = ForceConfig::gravity_only(GravityModel::J2);
+    forces.third_bodies = vec![Body::Sun];
+    let mut orbit = leo;
+    orbit.propagator = Propagator::Numerical {
+        forces: forces.clone(),
+    };
+    assert_eq!(
+        bodies_read(&Trajectory::Elements(orbit.clone())),
+        vec![Body::Sun]
+    );
+    forces.solid_tide = true;
+    orbit.propagator = Propagator::Numerical { forces };
+    assert!(bodies_read(&Trajectory::Elements(orbit)).contains(&Body::Moon));
+    // 太陽を回る軌道: 中心天体の太陽は重ならずに 1 回だけ
+    assert_eq!(
+        bodies_read(&Trajectory::Elements(cruise())),
+        vec![Body::Sun]
+    );
+}
