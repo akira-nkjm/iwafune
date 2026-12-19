@@ -155,6 +155,29 @@ fn an_unreadable_case_epoch_is_a_missing_input_not_a_leg_without_a_table() {
     );
 }
 
+/// 軌道の欄を書いていないフェーズ（`[orbit]` が元期などを欠く）は、読めない記入ではない。その区間だけ環境の表なしにして、
+/// ほかの区間の計算は続ける（解析全体を不足入力で止めない）。
+#[test]
+fn a_leg_with_an_unwritten_orbit_has_no_table_and_does_not_stop_the_analysis() {
+    if !install() {
+        return;
+    }
+    let mut d = demo();
+    set(&mut d, "OBC", "tid_tolerance", 0.1, "kGy");
+    set(&mut d, "OBC", "shielding", 2.0, "mm");
+    let leop = d.phases.get_mut("LEOP").expect("phase");
+    leop.orbit = Some(fune_model::design::OrbitSettings {
+        source: Some(fune_model::design::OrbitSource::State),
+        ..Default::default()
+    });
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::new(&d, &resolved, None).expect("context");
+    let i = orbit::total_dose(&ctx).expect("the other legs still have a table");
+    let leg = |id: &str| i.legs.iter().find(|l| l.phase.as_deref() == Some(id));
+    assert!(leg("LEOP").expect("leg").environment.is_none());
+    assert!(leg("NOMINAL_OPS").expect("leg").environment.is_some());
+}
+
 /// 計算した環境を使う区間で、ケースの β が読めない（次元違い）とき、β なしの表を黙って入れず、ケースの欄を名指しした不足入力にする。
 #[test]
 fn an_unreadable_case_beta_is_a_missing_input_not_a_table_without_beta() {

@@ -40,7 +40,7 @@ pub(super) fn thrusters(
 }
 
 /// 部品 `p` が、モード `mode` の割り当てでも、その蝕の上書きを当てた割り当て（`in_eclipse`）でも、使える台数が確かに 0 か。
-/// 台数の指定の誤りは 0 とみなさない（値を読み、誤りは `usable_units`・`firing_in` が不足入力にする）。
+/// 稼働 0 台でも噴射の状態の warm 予備機がいれば 0 とみなさない。台数の指定の誤りも 0 とみなさない（値を読み、誤りは `usable_units`・`firing_in` が不足入力にする）。
 fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool {
     let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
     let idle = |d: Option<&ModeDef>| {
@@ -49,10 +49,24 @@ fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool
             redundancy: parts::redundancy(p),
             states: &p.states,
         };
-        matches!(
-            active_units(d.and_then(|d| d.assignment(&p.id)), population),
-            Ok(0)
-        )
+        let assignment = d.and_then(|d| d.assignment(&p.id));
+        if !matches!(active_units(assignment, population), Ok(0)) {
+            return false;
+        }
+        // 稼働 0 台でも、噴射の状態の warm 予備機は噴射する（`counted_states` が数える）。その部品は値を読む
+        let spare_firing = assignment.is_some_and(|a| {
+            let population = Population {
+                count: p.count_or_one(),
+                redundancy: parts::redundancy(p),
+                states: &p.states,
+            };
+            counted_states(a, population).is_ok_and(|terms| {
+                terms
+                    .iter()
+                    .any(|(s, _, n)| s == STATE_THRUSTER_FIRING && *n > 0)
+            })
+        });
+        !spare_firing
     };
     match &def {
         None => idle(None),

@@ -66,6 +66,9 @@ pub(crate) fn times<D: sat_units::typed::Dimension>(q: Qty<D>, units: u32) -> Qt
     Qty::from_raw(q.value() * f64::from(units))
 }
 
+/// 1 つの部品から 1 台ずつ作るホイールの台数の上限（配分行列は台数ぶんの列を持つので、員数をそのまま展開しない）。
+const MAX_WHEEL_UNITS: u32 = 256;
+
 /// リアクションホイール（role = reaction_wheel）。同じ部品の員数分（`usable_units`）は、台ごとに 1 台あたりの値を持つホイールとして渡す
 /// （配分行列にも台数が入る。2 台以上は ID を `<部品>#<通し番号>` にする）。使える台数が 0 の部品は含めない。
 pub fn wheels(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<RwWheel> {
@@ -103,6 +106,17 @@ fn wheels_in_mode(
                 incomplete = true;
                 return Vec::new();
             };
+            // 台数ぶんのホイールを 1 台ずつ作るので、作る前に台数の上限を確かめる（巨大な員数で資源を使い切らない）
+            if units > MAX_WHEEL_UNITS {
+                m.push(
+                    Target::attr(&p.id, "count"),
+                    format!(
+                        "Number of reaction wheel units in use ({units}) exceeds the limit of {MAX_WHEEL_UNITS} per part"
+                    ),
+                );
+                incomplete = true;
+                return Vec::new();
+            }
             (1..=units)
                 .map(|k| RwWheel {
                     id: if units > 1 {
@@ -308,16 +322,23 @@ fn require_unloading_means(none_in_use: bool, any_part: bool, m: &mut MissingInp
 
 /// `aocs.unload_time`: 最大のホイールの使える角運動量を MTQ で捨てる時間。
 pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> {
+    unload_time_for_mode(ctx, timeline::case_mode_id(ctx).as_deref())
+}
+
+/// 明示したモードで使う機器（ホイール・MTQ・スラスタの台数）でアンロード時間を評価する入力。ケースの軌道条件は保持する。
+pub fn unload_time_for_mode(
+    ctx: &Context<'_>,
+    mode: Option<&str>,
+) -> Result<UnloadTimeInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let mode = timeline::case_mode_id(ctx);
     // 捨てる角運動量は最大の 1 台の値で決まるので、ホイールは台数でまとめない
-    let wheels = wheels_in_mode(ctx, mode.as_deref(), false, &mut m);
+    let wheels = wheels_in_mode(ctx, mode, false, &mut m);
     let mut any_mtq = false;
     let mtq: Vec<UnloadTimeMtq> = by_role(ctx, Role::Magnetorquer)
         .filter_map(|p| {
             any_mtq = true;
             // 使える台数が 0 の部品は、値を読まずに除く（双極子 0 の磁気トルカも残さない）
-            let units = usable_units(ctx, p, mode.as_deref(), &mut m);
+            let units = usable_units(ctx, p, mode, &mut m);
             if units == Some(0) {
                 return None;
             }
@@ -338,8 +359,8 @@ pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> 
         })
         .collect();
     let field_sampling = timeline::sampling_of(ctx, SamplingSpan::OrbitAverage, &mut m);
-    let all_thrusters = thrust::thrusters(ctx, mode.as_deref(), &mut m);
-    let thrusters = thrust::combined(ctx, mode.as_deref(), &all_thrusters, &mut m);
+    let all_thrusters = thrust::thrusters(ctx, mode, &mut m);
+    let thrusters = thrust::combined(ctx, mode, &all_thrusters, &mut m);
     let none_in_use = mtq.is_empty() && thrusters.is_empty();
     let any_thruster = by_role(ctx, Role::Thruster).next().is_some();
     require_unloading_means(none_in_use, any_mtq || any_thruster, &mut m);
