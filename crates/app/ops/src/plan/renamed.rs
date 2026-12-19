@@ -76,39 +76,60 @@ fn created_parts(op: &Op) -> Option<(&str, &'static str)> {
         Op::CreatePhase { phase } => Some((phase.id.as_str(), "phase")),
         Op::CreateConfiguration { id, .. } => Some((id, "configuration")),
         Op::CreateCommLink { id, .. } => Some((id, "comm_link")),
+        Op::CreateCatalogItem { id, .. } => Some((id, "catalog")),
         _ => None,
     }
 }
 
-/// 診断の対象が指すエンティティ（種類と ID）。種類は [`rename_parts`] の種類と同じ語。対象が構造で持たない（種類を決められない）
-/// ものは `None`（その診断では、種類を区別せずに写す）。
-fn target_ids(target: &Target) -> Option<Vec<(&'static str, &str)>> {
-    let ids = match target {
-        Target::Part { id } => vec![("part", id.as_str())],
+/// 診断の対象が持つ、型付きのエンティティの ID の場所（種類と ID。パスに出る順）。種類は [`rename_parts`] の種類と同じ語。
+/// 対象が構造で持たない（種類を決められない）ものは `None`（その診断では、種類を区別せずに写す）。
+/// 取付点名・状態名・フィールド名は、型付きの ID ではないので含めない。
+fn slots_mut(target: &mut Target) -> Option<Vec<(&'static str, &mut String)>> {
+    let slots = match target {
+        Target::Part { id } => vec![("part", id)],
         Target::Param(ParamPath::Attr { part, attr, .. }) => {
-            vec![("part", part.as_str()), ("attribute", attr.as_str())]
+            vec![("part", part), ("attribute", attr)]
         }
-        Target::Param(ParamPath::Field { part, .. }) => vec![("part", part.as_str())],
-        Target::Port(port) => vec![("part", port.part.as_str())],
-        Target::Mount { part } | Target::Pose { part, .. } => vec![("part", part.as_str())],
-        Target::Group { id } => vec![("group", id.as_str())],
+        Target::Param(ParamPath::Field { part, .. }) => vec![("part", part)],
+        Target::Port(port) => vec![("part", &mut port.part)],
+        Target::Mount { part } | Target::Pose { part, .. } => vec![("part", part)],
+        Target::Group { id } => vec![("group", id)],
         Target::Mode { id, part } => {
-            let mut v = vec![("mode", id.as_str())];
-            v.extend(part.as_deref().map(|p| ("part", p)));
+            let mut v = vec![("mode", id)];
+            v.extend(part.as_mut().map(|p| ("part", p)));
             v
         }
-        Target::Net { id, .. } => vec![("net", id.as_str())],
-        Target::Harness { id, .. } => vec![("harness", id.as_str())],
-        Target::Case { id, .. } => vec![("case", id.as_str())],
-        Target::Maneuver { id, .. } => vec![("maneuver", id.as_str())],
-        Target::Phase { id, .. } => vec![("phase", id.as_str())],
-        Target::Configuration { id, .. } => vec![("configuration", id.as_str())],
-        Target::Source { id } => vec![("source", id.as_str())],
-        Target::KindDef { id } => vec![("kind", id.as_str())],
-        Target::AttributeDef { id } => vec![("attribute", id.as_str())],
+        Target::Net { id, .. } => vec![("net", id)],
+        Target::Harness { id, .. } => vec![("harness", id)],
+        Target::Case { id, .. } => vec![("case", id)],
+        Target::Maneuver { id, .. } => vec![("maneuver", id)],
+        Target::Phase { id, .. } => vec![("phase", id)],
+        Target::Configuration { id, .. } => vec![("configuration", id)],
+        Target::Source { id } => vec![("source", id)],
+        Target::KindDef { id } => vec![("kind", id)],
+        Target::AttributeDef { id } => vec![("attribute", id)],
         _ => return None,
     };
-    Some(ids)
+    Some(slots)
+}
+
+/// 診断の対象が指すエンティティ（種類と ID）。[`slots_mut`] を所有する値で取り出す。
+fn target_ids(target: &Target) -> Option<Vec<(&'static str, String)>> {
+    let mut t = target.clone();
+    let slots = slots_mut(&mut t)?;
+    Some(slots.into_iter().map(|(k, id)| (k, id.clone())).collect())
+}
+
+/// 対象 `target` の型付きの ID を `ids`（[`target_ids`] と同じ順）に替えたもののパス（`Target` の `Display`）。
+/// 取付点名・状態名・フィールド名など型付きでない部分は元のまま。
+fn render(target: &Target, ids: &[String]) -> String {
+    let mut t = target.clone();
+    if let Some(slots) = slots_mut(&mut t) {
+        for ((_, slot), id) in slots.into_iter().zip(ids) {
+            slot.clone_from(id);
+        }
+    }
+    t.to_string()
 }
 
 /// 診断の比較に使う印（コード・対象の表示用のパス・文）。
@@ -156,7 +177,11 @@ pub(super) fn renames_of(design: &Design, ops: &[Op]) -> Vec<Rename> {
     ops.iter()
         .filter_map(|op| {
             let Some((from, to, kind)) = rename_parts(op) else {
-                return created_parts(op).map(|(id, kind)| Rename::created(id, kind));
+                // カタログ品の ID は Op がカタログ名を省くことがあるので、改名と同じ形に揃える
+                return created_parts(op).map(|(id, kind)| match op {
+                    Op::CreateCatalogItem { .. } => Rename::created(qualified(id), kind),
+                    _ => Rename::created(id, kind),
+                });
             };
             Some(match op {
                 Op::RenameCatalogItem { .. } => Rename::new(qualified(from), qualified(to), kind),
@@ -178,8 +203,7 @@ const MAX_VARIANTS: usize = 4096;
 /// あったものと同じ内容なので、見逃しは起きにくい。
 pub(super) fn through_renames(d: &Diagnostic, renames: &[Rename]) -> Vec<Key> {
     let (code, path, message) = key(d);
-    let held = d.target.as_ref().and_then(target_ids);
-    let (paths, messages) = variants(path, &message, renames, held.as_deref());
+    let (paths, messages) = variants(path, &message, renames, d.target.as_ref());
     let mut out = Vec::new();
     for p in &paths {
         for m in &messages {
@@ -190,33 +214,51 @@ pub(super) fn through_renames(d: &Diagnostic, renames: &[Rename]) -> Vec<Key> {
 }
 
 /// 対象のパス `path` と文 `message` の、名前の変更ごとの替える出現の選び方すべて（上限を超えたら全部替えるものと元のもの）。
-/// `held` は診断の対象が指すエンティティ（[`target_ids`]。種類を決められなければ `None`）。改名が進むごとに、
-/// 改名したエンティティ（同じ種類・同じ ID）の ID を新しい名前に更新して、次の改名の判定に引き継ぐ。
+/// `target` は診断の対象。型付きの ID を持つ対象（[`slots_mut`]）のパスは、文字列の出現ではなく型付きの ID の場所ごとに
+/// 「替える・替えない」を選ぶ（取付点名・モードの行キーなど、同じ綴りの別の場所や別の種類の ID を書き換えない）。
+/// 改名が進むごとに、改名したエンティティ（同じ種類・同じ ID）の ID を新しい名前に更新して、次の改名の判定に引き継ぐ。
 fn variants(
     path: Option<String>,
     message: &str,
     renames: &[Rename],
-    held: Option<&[(&str, &str)]>,
+    target: Option<&Target>,
 ) -> (Vec<Option<String>>, Vec<String>) {
     let mut paths: BTreeSet<Option<String>> = BTreeSet::from([path.clone()]);
     let mut messages: BTreeSet<String> = BTreeSet::from([message.to_owned()]);
-    let mut held: Option<Vec<(&str, &str)>> = held.map(<[_]>::to_vec);
+    let mut held: Option<Vec<(&'static str, String)>> = target.and_then(target_ids);
+    let held0 = held.clone();
+    // パスが対象から作り直せるとき、型付きの ID の場所ごとの ID の組（形ごと）を持つ
+    let typed: Option<&Target> = target.filter(|t| {
+        path.as_deref() == Some(render(t, &typed_ids(&held)).as_str()) && held.is_some()
+    });
+    let kinds: Vec<&'static str> = held.iter().flatten().map(|&(kind, _)| kind).collect();
+    let mut slot_sets: BTreeSet<Vec<String>> = BTreeSet::new();
+    if typed.is_some() {
+        slot_sets.insert(typed_ids(&held));
+    }
     for (i, r) in renames.iter().enumerate() {
         let (reused, ambiguous) = forcing(renames, i, held.as_deref());
         // パスで区別できるなら、強制はパスで足りる（替えたパスが、元の名前を引き継いだ別のエンティティのパスと区別する）。
         // 文は ID と定型語（`active must be at most count` の `count`）を区別できないので強制しない
         let pinned_by_path = pinned_by_path(&paths, r, held.as_deref());
-        let next_paths: BTreeSet<Option<String>> = paths
-            .iter()
-            .flat_map(|p| match p {
-                // パスは固定の接尾辞（`mount.mount` の後ろの `.mount`）が ID と同じ綴りのことがあるので、全部は替えない
-                Some(p) => step(p, r, reused, ambiguous || reused)
-                    .into_iter()
-                    .map(Some)
-                    .collect(),
-                None => vec![None],
-            })
-            .collect();
+        let next_paths: BTreeSet<Option<String>> = if let Some(t) = typed {
+            slot_sets = slot_sets
+                .iter()
+                .flat_map(|ids| slot_step(&kinds, ids, r, reused))
+                .collect();
+            slot_sets.iter().map(|ids| Some(render(t, ids))).collect()
+        } else {
+            paths
+                .iter()
+                .flat_map(|p| match p {
+                    Some(p) => step(p, r, reused, ambiguous || reused)
+                        .into_iter()
+                        .map(Some)
+                        .collect(),
+                    None => vec![None],
+                })
+                .collect()
+        };
         let next_messages: BTreeSet<String> = messages
             .iter()
             .flat_map(|m| step(m, r, reused && !pinned_by_path, ambiguous))
@@ -228,19 +270,67 @@ fn variants(
                     .iter()
                     .fold(text.to_owned(), |t, r| replace_id(&t, &r.from, &r.to))
             };
-            return (vec![path.as_deref().map(all)], vec![all(message)]);
+            let all_path = match typed {
+                Some(t) => Some(render(t, &all_slots(&kinds, typed_ids(&held0), renames))),
+                None => path.as_deref().map(all),
+            };
+            return (vec![all_path], vec![all(message)]);
         }
         paths = next_paths;
         messages = next_messages;
         if let Some(h) = held.as_mut() {
             for entry in h.iter_mut() {
                 if entry.0 == r.kind && entry.1 == r.from {
-                    entry.1 = r.to.as_str();
+                    entry.1.clone_from(&r.to);
                 }
             }
         }
     }
     (paths.into_iter().collect(), messages.into_iter().collect())
+}
+
+/// 型付きの ID の組 `ids` に、改名 `r` を当てた形すべて。`forced`（元の名前を後の改名が引き継ぐ）なら、替えた形だけ。
+fn slot_step(kinds: &[&str], ids: &[String], r: &Rename, forced: bool) -> Vec<Vec<String>> {
+    let hit: Vec<usize> = (0..ids.len())
+        .filter(|&j| kinds[j] == r.kind && ids[j] == r.from)
+        .collect();
+    let with = |mask: usize| {
+        let mut v = ids.to_vec();
+        for (bit, &j) in hit.iter().enumerate() {
+            if mask >> bit & 1 == 1 {
+                v[j].clone_from(&r.to);
+            }
+        }
+        v
+    };
+    if hit.is_empty() {
+        vec![ids.to_vec()]
+    } else if forced {
+        vec![with((1 << hit.len()) - 1)]
+    } else {
+        (0..1usize << hit.len()).map(with).collect()
+    }
+}
+
+/// 型付きの ID の組に、改名をすべて当てた形。
+fn all_slots(kinds: &[&str], ids: Vec<String>, renames: &[Rename]) -> Vec<String> {
+    renames.iter().fold(ids, |ids, r| {
+        ids.into_iter()
+            .enumerate()
+            .map(|(j, id)| {
+                if kinds[j] == r.kind && id == r.from {
+                    r.to.clone()
+                } else {
+                    id
+                }
+            })
+            .collect()
+    })
+}
+
+/// 診断の対象が持つ型付きの ID だけ（種類は捨てる）。
+fn typed_ids(held: &Option<Vec<(&'static str, String)>>) -> Vec<String> {
+    held.iter().flatten().map(|(_, id)| id.clone()).collect()
 }
 
 /// 改名 `r` を強制するとき、対象のパスの形だけで、元の名前を引き継いだ別のエンティティの診断と区別できるか。
@@ -250,7 +340,7 @@ fn variants(
 fn pinned_by_path(
     paths: &BTreeSet<Option<String>>,
     r: &Rename,
-    held: Option<&[(&str, &str)]>,
+    held: Option<&[(&'static str, String)]>,
 ) -> bool {
     let has_from = |p: &Option<String>| {
         p.as_deref()
@@ -259,7 +349,7 @@ fn pinned_by_path(
     if !paths.iter().all(Option::is_some) {
         return false;
     }
-    if held.is_some_and(|h| h.iter().any(|&(k, id)| k == r.kind && id == r.from)) {
+    if held.is_some_and(|h| h.iter().any(|(k, id)| *k == r.kind && *id == r.from)) {
         paths.iter().any(has_from)
     } else {
         paths.iter().all(has_from)
@@ -267,7 +357,7 @@ fn pinned_by_path(
 }
 
 /// 改名 `renames[i]` で、替えた形だけにするか（`reused`）と、少なくとも 1 か所替えた形に絞るか（`ambiguous`）。
-fn forcing(renames: &[Rename], i: usize, held: Option<&[(&str, &str)]>) -> (bool, bool) {
+fn forcing(renames: &[Rename], i: usize, held: Option<&[(&'static str, String)]>) -> (bool, bool) {
     let r = &renames[i];
     // 後の同じ種類の改名が `from` を新しい名前に使うと、変えない形は同じ種類の別のエンティティ（元の名前を引き継いだもの）の
     // error と区別できない。そのときは替えた形だけにする（有効な計画を拒む側に倒す）。ただし診断の対象が、
@@ -276,11 +366,11 @@ fn forcing(renames: &[Rename], i: usize, held: Option<&[(&str, &str)]>) -> (bool
     let reused = renames[i + 1..]
         .iter()
         .any(|later| later.to == r.from && later.kind == r.kind)
-        && held.is_none_or(|h| h.iter().any(|&(k, id)| k == r.kind && id == r.from));
+        && held.is_none_or(|h| h.iter().any(|(k, id)| *k == r.kind && *id == r.from));
     // 診断の対象が、同じ文字列の別の種類の ID（モード `GPS` の行キー `GPS` など）も持つなら、文字列だけでは
     // どちらの出現か決められない。全部替えると改名しない側（モード）まで替わって実際の書き換えと食い違うので、
-    // 少なくとも 1 か所は替えた形に絞る（元のままの形だけを除く）
-    let ambiguous = held.is_some_and(|h| h.iter().any(|&(k, id)| k != r.kind && id == r.from));
+    // 少なくとも 1 か所は替えた形に絞る（元のままの形だけを除く）。文の側の判定で、パスは型付きの場所で選ぶ
+    let ambiguous = held.is_some_and(|h| h.iter().any(|(k, id)| *k != r.kind && *id == r.from));
     (reused, ambiguous)
 }
 
