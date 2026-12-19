@@ -336,3 +336,77 @@ fn intermediate_swap(then: Vec<Op>) -> Vec<Op> {
     ops.extend(then);
     ops
 }
+
+/// 改名の列のあとで旧名を作成操作（コピー元つき）が再利用しても、新しいモードの同じ error を元からあったものとして通さない
+/// （PR #748）。BROKEN→count→count_A のあと、`count_A` から新しい `BROKEN` を作る。
+#[test]
+fn a_create_that_reuses_an_old_name_does_not_hide_a_new_error() {
+    let mut snap = snapshot();
+    snap.files.insert(
+        "modes/BROKEN.toml",
+        "label = \"Broken\"\n\n[states]\nGPS = { state = \"on\", active = 2 }\n",
+    );
+    snap.design = fune_store::read::design_of(&snap.files);
+    let ops = [
+        Op::RenameMode {
+            id: "BROKEN".into(),
+            to: "count".into(),
+        },
+        Op::RenameMode {
+            id: "count".into(),
+            to: "count_A".into(),
+        },
+        Op::CreateMode {
+            id: "BROKEN".into(),
+            label: None,
+            description: None,
+            copy_from: Some("count_A".into()),
+            fill: None,
+        },
+    ];
+    match plan(&snap, &ops) {
+        Err(OpError::Rejected { diagnostics }) => {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.code == "mode.active"
+                        && d.path().as_deref() == Some("modes.BROKEN.GPS")),
+                "{diagnostics:?}"
+            )
+        }
+        other => panic!(
+            "expected rejection, got {:?}",
+            other.map(|p| p.changes.len())
+        ),
+    }
+}
+
+/// 部品 `mount` の固定の接尾辞 `.mount` を、強制置換で書き換えない（`mount.mount` は `mount_A.mount`）。
+/// 元から error のある部品の `mount→mount_A`、別の部品 `STT→mount` の入れ替えは通る（PR #748）。
+#[test]
+fn a_forced_replacement_keeps_the_fixed_suffix_of_a_mount_path() {
+    let mut snap = snapshot();
+    let text = snap
+        .files
+        .get("parts/aocs/GPS.toml")
+        .unwrap()
+        .replace("\"BUS_FRAME\"", "\"NOPE\"");
+    snap.files.insert("parts/aocs/mount.toml", text);
+    snap.design = fune_store::read::design_of(&snap.files);
+    let before = errors_of(&snap.design);
+    assert!(
+        before.iter().any(|e| e.contains("mount.mount")),
+        "{before:?}"
+    );
+    let ops = [
+        Op::RenamePart {
+            id: "mount".into(),
+            to: "mount_A".into(),
+        },
+        Op::RenamePart {
+            id: "STT".into(),
+            to: "mount".into(),
+        },
+    ];
+    plan(&snap, &ops).expect("the renamed part's pre-existing error must not block the swap");
+}
