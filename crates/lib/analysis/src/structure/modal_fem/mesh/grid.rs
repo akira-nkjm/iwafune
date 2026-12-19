@@ -136,8 +136,11 @@ fn grid_positions(panels: &[Aligned], h: f64, tol: f64) -> ([Vec<f64>; 3], [Vec<
 /// 共通の格子が作る節点数の見積り（確保の前に、格子の作り方と同じ規則で数える）。
 /// パネルごとの面内の格子点の数の和で、他のパネルの端が足す分割も含む（共有する節点は数え直すので、実際より多め）。
 /// 許容差で端が束ねられると、パネルの数え方では見落とす代表値の間の分割（格子線の配列そのもの）が巨大になりうるので、
-/// 軸ごとの格子線の数の最大もあわせて見て、大きいほうを返す。
+/// 軸ごとの格子線の数の最大もあわせて見て、大きいほうを返す。パネルが無ければ格子も無いので 0。
 pub(super) fn estimated_nodes(panels: &[Aligned], h: f64, tol: f64) -> f64 {
+    if panels.is_empty() {
+        return 0.0;
+    }
     let (reps, at) = grid_positions(panels, h, tol);
     let per_panel: f64 = panels
         .iter()

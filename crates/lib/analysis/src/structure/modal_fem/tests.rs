@@ -380,3 +380,12 @@ fn tagged_enums_reject_unknown_fields() {
     });
     assert!(serde_json::from_value::<ModalFemSupport>(ok).is_ok());
 }
+
+/// モデルにしなかったパネルの要素も未知の欄を拒否する（親の拒否は要素の中には及ばない）。`id` と `reason` だけなら読める。
+#[test]
+fn skipped_panels_reject_unknown_fields() {
+    let extra = serde_json::json!({"id": "P", "reason": "left out", "mass": 1.0});
+    assert!(serde_json::from_value::<ModalFemSkipped>(extra).is_err());
+    let ok = serde_json::json!({"id": "P", "reason": "left out"});
+    assert!(serde_json::from_value::<ModalFemSkipped>(ok).is_ok());
+}

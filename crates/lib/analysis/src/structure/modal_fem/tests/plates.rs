@@ -289,3 +289,14 @@ fn merged_panels_do_not_hide_the_grid_lines_between_them() {
         Err(AnalysisError::InvalidInput(m)) if m.contains("collapses")
     ));
 }
+
+/// 斜めのパネルだけの入力では、共通の格子は空で節点を足さない（見積りは斜めのパネル単独の分割だけ）。
+/// 0.5 m × 1.0 m のパネルを要素の大きさ 0.25 m で分けると (2 + 1) × (4 + 1) = 15 節点。
+#[test]
+fn an_empty_shared_grid_adds_no_nodes_to_the_estimate() {
+    let mut p = panel("P", ModalFemAxis::Z, [0.0; 3], [0.5, 1.0], T, NU);
+    p.orientation = Some([1.0, 0.0, 0.0, 0.0]);
+    let mut i = input(vec![p], four_edges(false));
+    i.mesh_size = Some(len(0.25));
+    assert!((super::super::mesh::estimated_nodes(&i) - 15.0).abs() < 1e-12);
+}

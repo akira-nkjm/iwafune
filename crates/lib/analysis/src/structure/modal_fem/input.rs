@@ -253,6 +253,7 @@ impl ModalFemSupport {
 
 /// モデルにしなかったパネル（理由つき。入力から出力へそのまま渡して、結果の読み手に見せる）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalFemSkipped {
     pub id: String,
