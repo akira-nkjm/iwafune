@@ -175,11 +175,18 @@ pub fn declared(analysis: &str, key: &str) -> Option<&'static CriterionDecl> {
 }
 
 /// 要求の `verify.check` が当たる宣言（要求の側から引く。キーの族でも個別のキーでもよい）。
-pub fn declared_for_requirement(r: &Requirement) -> Option<&'static CriterionDecl> {
-    let (analysis, key) = (r.verify.analysis.as_deref()?, r.verify.check.as_deref()?);
+/// 軸なしの `frequency` のような族は、族に含まれる具体的な宣言（`frequency:lateral`・`frequency:axial`）をすべて返す。
+pub fn declared_for_requirement(r: &Requirement) -> Vec<&'static CriterionDecl> {
+    let (Some(analysis), Some(key)) = (r.verify.analysis.as_deref(), r.verify.check.as_deref())
+    else {
+        return Vec::new();
+    };
     CRITERIA
         .iter()
-        .find(|d| d.analysis == analysis && key_covers(d.check, key))
+        .filter(|d| {
+            d.analysis == analysis && (key_covers(d.check, key) || key_covers(key, d.check))
+        })
+        .collect()
 }
 
 /// 引き当てた基準 1 つ。

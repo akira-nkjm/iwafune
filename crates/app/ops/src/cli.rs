@@ -7,7 +7,7 @@
 //! | `text` | 引用・数値と単位の書き方・コマンドの組み立て |
 //! | `commands` | 部品・定義・モード・ネット・図・設定の Op のコマンド |
 //! | `records` | 取付点・解析ケース・出典・ハーネス・マヌーバの Op のコマンド |
-//! | `phases` | フェーズの Op のコマンド（旗は `fune_service` の `PhaseText` と 1 対 1。軌道と姿勢則は葉ごとの `set-field`）・ケースのフェーズ |
+//! | `phases` | フェーズの Op のコマンド（旗は `fune_service` の `PhaseText` と 1 対 1。軌道と姿勢則は 1 行の `--orbit`・`--field PATH=VALUE`）・ケースのフェーズ |
 //! | `configurations` | 形態の Op のコマンド（旗は `fune_service` の `ConfigurationText` と 1 対 1。形態の中の配置は `part place --configuration`） |
 //! | `renames` | 名前の変更・通信の回線・プロジェクト・ローカルのカタログの Op のコマンド |
 //! | `requirements` | 要求の Op のコマンド（旗は `fune_service` の `RequirementText` と 1 対 1） |

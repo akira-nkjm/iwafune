@@ -9,12 +9,18 @@ const NONE = "—";
 
 /**
  * 共有カタログの更新の結果（`POST /catalog/update` の返り値）。commit の動き、追加・削除・変わった値を出す。
- * 何も変わっていなければ「すでに最新です」だけを出す。値の文字列は API が整形したものをそのまま出す。
+ * 何も変わっていなければ「すでに最新です」だけを出す。前の版と比べられなかったとき（`items_compared` が偽）はそう出す。値の文字列は API が整形したものをそのまま出す。
  */
 export function CatalogUpdateResult({ name, result }: { name: string; result: CatalogSyncResult }) {
   const m = useT().catalog.shared;
   const entry: CatalogSyncEntry | undefined = result.catalogs.find((c) => c.name === name);
+  const notCompared = !result.items_compared && (
+    <p role="note" className="text-ink-2 text-xs">
+      {m.notCompared}
+    </p>
+  );
   if (!result.lock_changed && result.items.length === 0) {
+    if (notCompared) return notCompared;
     return (
       <p role="status" className="text-ink-2 text-xs">
         {m.upToDate}
@@ -35,6 +41,7 @@ export function CatalogUpdateResult({ name, result }: { name: string; result: Ca
             : m.updatedNew(entry.name, entry.commit)}
         </p>
       )}
+      {notCompared}
       <ul className="max-h-48 space-y-1 overflow-auto">
         {result.items.map((item) => (
           <li key={item.id}>

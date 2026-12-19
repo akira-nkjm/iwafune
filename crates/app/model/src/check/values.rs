@@ -3,7 +3,9 @@
 use crate::design::AttributeDef;
 use crate::diagnostic::Severity;
 use crate::resolve::{SiValue, si_value};
-use crate::value::units::{dimension_label, parse_dimension_name, same_dimension, unit_info};
+use crate::value::units::{
+    dimension_label, parse_dimension_name, parse_dimension_spec, same_dimension, unit_info,
+};
 use crate::value::{Quantity, Value, ValueError, ValueType};
 
 /// 位置なしの診断（重さ・コード・本文）。
@@ -99,7 +101,7 @@ fn unit_findings(def: &AttributeDef, unit: &str) -> Vec<Finding> {
     // 省略された次元の導き方は `declared_dimension` だけ（許可単位の先頭、無ければ表示単位）
     let expected = def
         .declared_dimension()
-        .and_then(|name| parse_dimension_name(&name).ok());
+        .and_then(|spec| parse_dimension_spec(&spec).ok());
     let mut out = Vec::new();
     if let Some(want) = expected
         && !info.dimension.is_compatible_with(want)

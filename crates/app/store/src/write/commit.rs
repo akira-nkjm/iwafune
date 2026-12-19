@@ -11,6 +11,8 @@
 //! tmp と退避は `.` で始まるので、読み込み（[`crate::read::scan`]）には見えない。
 //! 反映の最中にプロセスごと落ちた場合は退避が残るので、人が戻せる。
 
+mod noreplace;
+
 use super::FileChange;
 use crate::error::StoreError;
 use std::fs;
@@ -64,7 +66,9 @@ fn copy_fresh(from: &Path, to: &Path) -> io::Result<()> {
 
 /// tmp を、まだ無い `target` として置く。既にあれば（確認のあとに作られた）`AlreadyExists` で失敗する。
 /// ハードリンクで作れない場所（FAT・一部のネットワークのファイルシステム）では、`rename` は先にあるファイルを
-/// 置き換えてしまうので使わず、排他的な新規作成（`create_new`）で中身を写す（先にあれば `AlreadyExists`）。
+/// 置き換えてしまうので使わず、まず置き換えない名前の変更（Linux の `RENAME_NOREPLACE`。[`noreplace`]）で完成した tmp を置く。
+/// それも使えないときだけ、排他的な新規作成（`create_new`）で中身を写す（先にあれば `AlreadyExists`。
+/// この最後の手は、写している間は読み側に書きかけが見え、写している最中に落ちると書きかけが残る）。
 fn create_new_from(
     tmp: &Path,
     target: &Path,
@@ -74,6 +78,12 @@ fn create_new_from(
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e),
         Err(_) => {
+            // 完成した tmp をそのまま置ける環境ならそうする（書きかけを読み側に見せない）。使えないときだけ中身を写す
+            match noreplace::rename_noreplace(tmp, target) {
+                Ok(()) => return Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::Unsupported => {}
+                Err(e) => return Err(e),
+            }
             let mut source = fs::File::open(tmp)?;
             let mut dest = fs::OpenOptions::new()
                 .write(true)
@@ -451,5 +461,46 @@ mod tests {
             fs::read_to_string(dir.path().join("real/A.toml")).unwrap(),
             "a"
         );
+    }
+
+    /// ハードリンクを張れない場所でも、新規作成の正本は完成した tmp として置かれる（途中までの本文を読み側に見せない。PR #748）。
+    /// `RENAME_NOREPLACE` に対応する環境では、中身を写さず tmp そのもの（同じ i-node）が現れる。対応しない環境では
+    /// 排他的な作成と複製に倒れるので i-node は別になるが、本文は同じ（既にあるファイルを置き換えない確認は別の試験）。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_new_file_without_hard_links_appears_as_the_finished_temporary_file() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        // この環境の置き換えない名前の変更が使えるか（使えないなら、複製に倒れる経路を確かめる）
+        let probe_from = dir.path().join("probe-from");
+        fs::write(&probe_from, "p").unwrap();
+        let supported = match noreplace::rename_noreplace(&probe_from, &dir.path().join("probe-to"))
+        {
+            Ok(()) => true,
+            Err(e) => {
+                assert_eq!(e.kind(), io::ErrorKind::Unsupported, "{e}");
+                false
+            }
+        };
+        let tmp_inode = std::cell::Cell::new(0);
+        let unsupported = |from: &Path, _: &Path| {
+            tmp_inode.set(fs::metadata(from).unwrap().ino());
+            Err(io::Error::from(io::ErrorKind::Unsupported))
+        };
+        commit_with(
+            dir.path(),
+            &[change("c.toml", None, Some("mine"))],
+            |from, to| fs::rename(from, to),
+            unsupported,
+        )
+        .unwrap();
+        let target = fs::metadata(dir.path().join("c.toml")).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("c.toml")).unwrap(),
+            "mine"
+        );
+        if supported {
+            assert_eq!(target.ino(), tmp_inode.get());
+        }
     }
 }

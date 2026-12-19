@@ -118,15 +118,16 @@ function walk(dir: string): string[] {
     .flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 }
 
-/** dist の中でその URL のパスが指すファイル（無ければ null）。 */
-function resolveInDist(dist: string, pathname: string): string | null {
+/** dist の中でその URL のパスが指すファイル（無ければ null）。`exactFile` なら、ページ用の読み替え（`.html`・`index.html`）をしない。 */
+function resolveInDist(dist: string, pathname: string, exactFile = false): string | null {
   let rel: string;
   try {
     rel = decodeURIComponent(pathname.slice(BASE.length));
   } catch {
     return null; // 復号できないパスは、実在しないものとして扱う。
   }
-  const candidates = [rel, path.join(rel, "index.html"), `${rel}.html`];
+  // ページへのリンクは `dir/` と `name` を `index.html` と `name.html` に読み替える。取得される資源（CSS の参照）は、そのファイル自体だけ。
+  const candidates = exactFile ? [rel] : [rel, path.join(rel, "index.html"), `${rel}.html`];
   for (const c of candidates) {
     const full = path.join(dist, c);
     if (full.startsWith(dist + path.sep) && fs.existsSync(full) && fs.statSync(full).isFile())
@@ -219,7 +220,7 @@ export function checkDist(dist: string): { problems: string[]; pages: number; li
       problems.push(`external resource in CSS — ${where}: ${url}`);
     } else if (!target.pathname.startsWith(`${BASE}/`)) {
       problems.push(`outside the base path ${BASE} in CSS — ${where}: ${url}`);
-    } else if (!resolveInDist(dist, target.pathname)) {
+    } else if (!resolveInDist(dist, target.pathname, true)) {
       problems.push(`missing file in CSS — ${where}: ${url}`);
     }
   };

@@ -50,6 +50,8 @@ fn text(a: &PhaseArgs) -> PhaseText {
         duration: a.duration.clone(),
         modes: a.modes.clone(),
         configuration: a.configuration.clone(),
+        fields: (!a.fields.is_empty()).then(|| a.fields.clone()),
+        orbit: a.orbit.then_some(true),
     }
 }
 

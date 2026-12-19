@@ -9,6 +9,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 
@@ -79,11 +80,13 @@ export function ModeHeaderMenu({
           >
             {tm.moveRight}
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={drafted}
-            title={drafted ? tm.renameBlocked : undefined}
-            onSelect={() => dialogs.show("rename")}
-          >
+          {drafted && (
+            // 無効な項目は操作を受けないので、title では理由が読めない（マウスを載せられず、タッチでは出ない）。メニューの中に文で出す
+            <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal">
+              {tm.renameBlocked}
+            </DropdownMenuLabel>
+          )}
+          <DropdownMenuItem disabled={drafted} onSelect={() => dialogs.show("rename")}>
             {tm.rename}
           </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onSelect={() => dialogs.show("remove")}>

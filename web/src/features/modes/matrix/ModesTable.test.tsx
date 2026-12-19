@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { System, SystemModesView } from "@/api/types";
 import { getT } from "@/i18n";
 import { fixture, qv } from "@/test/fixture";
@@ -8,6 +8,18 @@ import { LightingSwitch } from "./ModesMatrix";
 import { ModesTable } from "./ModesTable";
 import { modeLevels } from "./matrix";
 import { matrixGroups } from "./matrix-rows";
+
+// 見出しのメニューへ渡る下書きの有無を見るため、本物を呼びつつ渡された props を控える
+const seen = vi.hoisted(() => [] as { mode: { id: string }; drafted?: boolean }[]);
+vi.mock("./ModeHeaderMenu", async (original) => {
+  const actual = await original<typeof import("./ModeHeaderMenu")>();
+  return {
+    ModeHeaderMenu: (props: Parameters<typeof actual.ModeHeaderMenu>[0]) => {
+      seen.push(props);
+      return actual.ModeHeaderMenu(props);
+    },
+  };
+});
 
 function modeView(system: System = "power"): SystemModesView {
   const unit = system === "cdh" ? "bit/s" : "W";
@@ -54,7 +66,12 @@ function totalsView(): SystemModesView {
   return { ...modeView("power"), summary: [{ label: "power", field: "total", verdict: false }] };
 }
 
-function render(eclipse: boolean, system?: System, footer = false) {
+function render(
+  eclipse: boolean,
+  system?: System,
+  footer = false,
+  drafted: (mode: string) => boolean = () => false,
+) {
   const qc = new QueryClient();
   qc.setQueryData(["design", "defs"], fixture.defs);
   const view = system ? modeView(system) : footer ? totalsView() : null;
@@ -73,7 +90,7 @@ function render(eclipse: boolean, system?: System, footer = false) {
         view={{ data: view, pending: false, updating: false }}
         system={system}
         levels={modeLevels(fixture.defs, system)}
-        drafted={() => false}
+        drafted={drafted}
         eclipse={eclipse}
         onCell={() => {}}
       />
@@ -133,6 +150,17 @@ describe("系別のモードの行列", () => {
       expect(html).not.toContain(getT().modes.durationAdd);
     }
   });
+});
+
+it("未保存の編集があるモードの見出しのメニューには、下書きありとして渡す（名前の変更を無効にする）", () => {
+  const ids = fixture.modes.modes.map((m) => m.id);
+  const drafted = ids[0] as string;
+  seen.length = 0;
+  render(false, undefined, false, (mode) => mode === drafted);
+  expect(seen.map((p) => [p.mode.id, p.drafted])).toEqual(ids.map((id) => [id, id === drafted]));
+  seen.length = 0;
+  render(false);
+  expect(seen.every((p) => p.drafted === false)).toBe(true);
 });
 
 it("切り替えの選択中ボタンを aria-pressed と色で示す", () => {

@@ -57,6 +57,8 @@ rustup で入れた Rust がすでにある場合は、代わりに最新版へ�
 rustup update stable
 ```
 
+これは stable のツールチェーンを更新します。既定のツールチェーンが別のものなら、更新した stable が使われるように、後続の `cargo` のコマンドを `cargo +stable …` として実行してください。
+
 cargo-binstall を入れます。インストール用のスクリプトは、ビルド済みの `cargo-binstall` を取得します。
 
 ```bash
@@ -65,7 +67,7 @@ curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-
 
 `cargo install cargo-binstall` でソースからビルドしても構いません。
 
-`fune` を入れます。このコマンドには `git` が要ります。バイナリは `~/.cargo/bin` に置かれ、ここには rustup が `PATH` を通しています。ほかのパッケージマネージャで入れた Rust では、`cargo binstall` と `fune` が見つかるように、このディレクトリを自分で `PATH` に足します（シェルの設定ファイルに `export PATH="$HOME/.cargo/bin:$PATH"`）。
+`fune` を入れます。このコマンドには `git` が要ります。バイナリは `~/.cargo/bin` に置かれ、ここには rustup が `PATH` を通しています。ほかのパッケージマネージャで入れた Rust では、`cargo binstall` と `fune` が見つかるように、このディレクトリを自分で `PATH` に足します（シェルの設定ファイルに `export PATH="$HOME/.cargo/bin:$PATH"`）。`CARGO_INSTALL_ROOT`（または Cargo の設定の `install.root`）を設定している場合、`fune` は代わりにそのディレクトリの `bin` に置かれるので、その `bin` を `PATH` に足してください。
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli

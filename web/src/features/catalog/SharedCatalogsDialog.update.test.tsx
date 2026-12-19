@@ -110,6 +110,7 @@ describe("共有カタログの更新ボタンと結果", () => {
           values: [{ key: "attr.mass", before: "150 g", after: "160 g" }],
         },
       ],
+      items_compared: true,
     };
     state.data = result;
     const html = render();
@@ -125,8 +126,21 @@ describe("共有カタログの更新ボタンと結果", () => {
       catalogs: [{ name: "lab", git: "g", rev: null, commit: "b2", previous: "b2" }],
       lock_changed: false,
       items: [],
+      items_compared: true,
     } satisfies CatalogSyncResult;
     expect(render()).toContain("すでに最新です");
+  });
+
+  it("前の版と比べられなかったときは「最新」とは言わずにそう出す", () => {
+    state.data = {
+      catalogs: [{ name: "lab", git: "g", rev: null, commit: "b2", previous: "b2" }],
+      lock_changed: false,
+      items: [],
+      items_compared: false,
+    } satisfies CatalogSyncResult;
+    const html = render();
+    expect(html).toContain("前の版と比べられません");
+    expect(html).not.toContain("すでに最新です");
   });
 
   it("失敗したら API のエラーを出し、実行中はボタンを止める", () => {

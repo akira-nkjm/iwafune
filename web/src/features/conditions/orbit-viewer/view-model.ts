@@ -114,8 +114,12 @@ export function reconcilePhases(
     .filter((j): j is number => j !== undefined && viewable.includes(j));
   const fresh = viewable.filter((j) => !known.has(next[j]?.id ?? ""));
   const out = [...new Set([...kept, ...fresh])].sort((a, b) => a - b);
-  const pick = selected === null ? undefined : moved(selected);
-  return { enabled: out, selected: pick !== undefined && out.includes(pick) ? pick : null };
+  // 時刻を動かしていた区間: 明示の選択がなければ描いている先頭。並びが変わっても同じ区間を追う
+  const current = currentPhase(enabled, selected);
+  const pick = current === null ? undefined : moved(current);
+  if (pick === undefined || !out.includes(pick)) return { enabled: out, selected: null };
+  // 明示の選択がなく、新しい並びでも先頭ならそのまま（先頭に従う）
+  return { enabled: out, selected: selected === null && pick === out[0] ? null : pick };
 }
 
 /** 区間の切り替え。`enabled` に入れる・外す（描けない区間は入れない） */

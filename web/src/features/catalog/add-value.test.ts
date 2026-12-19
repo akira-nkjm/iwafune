@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttributeDefView } from "@/api/types";
-import { addableAttributes, addTarget } from "./add-value";
+import { addableAttributes, addTarget, selectAddAttr } from "./add-value";
 
 const def = (id: string, input: AttributeDefView["input"], by_state = false) =>
   ({ id, input, by_state }) as AttributeDefView;
@@ -26,5 +26,12 @@ describe("カタログ品に足せる値", () => {
       text: "x",
     });
     expect(addTarget(byState, [], "", "")).toBeNull();
+  });
+});
+
+describe("selectAddAttr（属性を切り替えたら、前の属性で検証した値を捨てる）", () => {
+  it("text を null に戻し、属性だけ替える", () => {
+    const next = selectAddAttr({ attr: "mass", state: "on", text: "5" }, "name");
+    expect(next).toEqual({ attr: "name", state: "on", text: null });
   });
 });

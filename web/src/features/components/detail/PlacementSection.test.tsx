@@ -365,3 +365,18 @@ it("取付のない部品（根）の形態別の姿勢の上書きは body の�
   client.clear();
   expect(html).toContain("45.0°");
 });
+
+it("読み取り専用（形態を切り替えた直後など）では、数値の入力・適用・上書き解除を使えなくする", () => {
+  const { part, parent } = mounted();
+  const overridden = { ...part, mount: { ...part.mount!, overridden: true } };
+  const design = { ...fixture, parts: [overridden, parent] };
+  const t = getT().components.placement;
+  const html = renderToStaticMarkup(
+    <PlacementSection design={design} part={overridden} configuration="STOWED" readOnly />,
+  );
+  expect(html).toMatch(new RegExp(`aria-label="${t.position}"[^>]*disabled`));
+  for (const axis of ["X", "Y", "Z"] as const)
+    expect(html).toMatch(new RegExp(`aria-label="${t.axisAngle(axis)}"[^>]*disabled`));
+  expect(html).toMatch(new RegExp(`disabled=""[^>]*>${t.apply}<`));
+  expect(html).toMatch(new RegExp(`disabled=""[^>]*>${t.resetOverride}<`));
+});

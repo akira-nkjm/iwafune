@@ -57,6 +57,8 @@ If Rust is already installed through rustup, bring it up to date instead (a Rust
 rustup update stable
 ```
 
+This updates the stable toolchain. If your default toolchain is a different one, run the later `cargo` commands as `cargo +stable …` so that the updated stable is used.
+
 Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), which downloads release binaries instead of building them.
 Its installer script fetches a prebuilt `cargo-binstall`; `cargo install cargo-binstall` builds it from source and works too:
 
@@ -64,7 +66,7 @@ Its installer script fetches a prebuilt `cargo-binstall`; `cargo install cargo-b
 curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
 ```
 
-Install `fune`. This needs `git`, and puts the binary in `~/.cargo/bin`. rustup adds that directory to your `PATH`; with a Rust from another package manager, add it yourself (`export PATH="$HOME/.cargo/bin:$PATH"` in your shell profile) so that `cargo binstall` and `fune` are found:
+Install `fune`. This needs `git`, and puts the binary in `~/.cargo/bin`. rustup adds that directory to your `PATH`; with a Rust from another package manager, add it yourself (`export PATH="$HOME/.cargo/bin:$PATH"` in your shell profile) so that `cargo binstall` and `fune` are found. If you set `CARGO_INSTALL_ROOT` (or `install.root` in the Cargo configuration), `fune` goes to `bin` under that directory instead, and that `bin` directory must be on your `PATH`:
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli
