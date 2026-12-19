@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 /// 節点のヒータ（サーモスタット付き）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalHeater {
     /// 部品 ID

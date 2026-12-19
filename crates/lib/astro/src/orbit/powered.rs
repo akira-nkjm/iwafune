@@ -128,6 +128,13 @@ impl Powered<'_> {
         if h <= 0.0 {
             return Ok(*y);
         }
+        // 流量は一定なので、この刻みの終わりまでに質量が尽きるかは積分の前に決まる（尽きる直前は加速度が発散して
+        // 積分器が「刻みが小さすぎる」で止まり、推薬が足りないことと区別できなくなる）。
+        if ctl.fire
+            && y[6] - mass_flow_kg_s(self.arc.thrust_n, self.arc.exhaust_velocity_m_s) * h <= 0.0
+        {
+            return Err(AstroError::PropellantExhausted);
+        }
         let f = |s: f64, y: &Y| {
             let st = unpack(y);
             let g =
@@ -299,9 +306,7 @@ impl Progress {
             self.window_fired += h;
         }
         if self.y[6] <= 0.0 {
-            return Err(AstroError::InvalidInput(
-                "Propellant ran out and the mass became 0 or less".into(),
-            ));
+            return Err(AstroError::PropellantExhausted);
         }
         Ok(())
     }
@@ -326,6 +331,14 @@ fn escape_fraction(
             .map_or(ESCAPED, |v| v - goal_value)
     };
     bisect(gap, 0.0, 1.0, 1e-9, 200).unwrap_or(1.0)
+}
+
+/// 非楕円の刻みで二分法が返した状態の値が、目標に着いているとみなせる相対の幅。
+const ESCAPE_GOAL_TOL: f64 = 1e-6;
+
+/// 二分法が返した状態の値 `value` が目標 `goal` に着いているか（非楕円の境界へ収束しただけの状態を、到達にしない）。
+fn at_goal(value: Result<f64, AstroError>, goal: f64) -> bool {
+    value.is_ok_and(|v| (v - goal).abs() <= ESCAPE_GOAL_TOL * goal.abs().max(1.0))
 }
 
 /// 制御の刻みごとに進め、目標を越えた刻みで按分して終える。
@@ -360,7 +373,8 @@ fn run(
     while !reached && k < max_steps {
         // 最後の刻みは上限の時間で切る（刻みの整数倍でない上限を超えて積分しない）。
         let h = dt.min(p.arc.max_duration_s - s.t);
-        if h <= 1e-9 * dt {
+        // 残りが正で時刻を進められるなら積分する（制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす）。
+        if h <= 0.0 || s.t + h <= s.t {
             break;
         }
         let ctl = s.control(p, di_sign);
@@ -382,6 +396,13 @@ fn run(
             } else {
                 p.step(ctl, s.t, &s.y, w * h)?
             };
+            // 非楕円の刻みの按分は、二分法が非楕円の境界へ収束しただけのことがある（平均の長半径が目標を越えて戻る場合）。
+            // 返す終端の値が目標に着いていなければ、到達にせず誤りにする。
+            if next_value == ESCAPED && !at_goal(p.value(goal, &y), goal_value) {
+                return Err(AstroError::InvalidInput(
+                    "The orbit became non-elliptic before the target was reached".into(),
+                ));
+            }
             s.advance(y, w * h, ctl.fire)?;
             reached = true;
         } else {

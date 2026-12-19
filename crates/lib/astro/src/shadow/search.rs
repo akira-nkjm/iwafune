@@ -1,6 +1,6 @@
 //! 日照率の平坦な部分にも符号付きの幾何を使い、走査点の間の蝕とその境界を探す。
 
-use super::{ShadowModel, cylinder_margin, disk_angles};
+use super::{ShadowModel, cylinder_margin, disk_angles, occulter_behind_sun};
 use crate::constants::R_SUN;
 use crate::math::{Vec3, bisect, golden_section_max, golden_section_min};
 use std::ops::Range;
@@ -35,12 +35,14 @@ pub fn shadow_intervals(
     model: ShadowModel,
     positions: impl Fn(f64) -> (Vec3, Vec3, Vec3),
 ) -> ShadowIntervals {
-    let geometry = |t| {
-        let (sat, sun, occ) = positions(t);
-        (sun - sat, occ - sat, sat - occ, sun - occ)
-    };
     let margins = |t| {
-        let (to_sun, to_occ, sat, sun) = geometry(t);
+        let (sat_m, sun_m, occ_m) = positions(t);
+        // 太陽より奥の天体は日照率と同じく、太陽をさえぎれない（全日照）
+        if occulter_behind_sun(sat_m, sun_m, occ_m, radius) {
+            return [1.0; 2];
+        }
+        let (to_sun, to_occ, sat, sun) =
+            (sun_m - sat_m, occ_m - sat_m, sat_m - occ_m, sun_m - occ_m);
         if model == ShadowModel::Cylindrical {
             let g = cylinder_margin(sat, sun, radius);
             return [g, g];
@@ -133,5 +135,30 @@ mod tests {
         assert!((r.start - 3.9).abs() <= SHADOW_EDGE_TOL_S / 2.0);
         assert!((r.end - 4.1).abs() <= SHADOW_EDGE_TOL_S / 2.0);
         assert_eq!(result.outer, result.umbra);
+    }
+
+    /// 太陽より奥の天体（衛星から見て、天体の手前の縁でも太陽までの距離以上）は、日照率と同じく蝕を作らない。
+    /// 衛星は原点、太陽は +x の 1e11 m、半径 7e8 m の天体は +x の 2e11 m（太陽の奥）。天体の円盤は太陽を覆う向きにあるが、
+    /// 手前の天体の場合（x = 5e10 m）は本影になる。
+    #[test]
+    fn a_body_behind_the_sun_makes_no_eclipse_interval() {
+        let times = [0.0, 1.0];
+        for model in [ShadowModel::Conical, ShadowModel::Cylindrical] {
+            let at = |x: f64| {
+                shadow_intervals(&times, 7.0e8, model, |_| {
+                    (
+                        Vec3::ZERO,
+                        Vec3::new(1.0e11, 0.0, 0.0),
+                        Vec3::new(x, 0.0, 0.0),
+                    )
+                })
+            };
+            let behind = at(2.0e11);
+            assert!(
+                behind.outer.is_empty() && behind.umbra.is_empty(),
+                "{model:?}"
+            );
+            assert!(!at(5.0e10).outer.is_empty(), "{model:?}");
+        }
     }
 }

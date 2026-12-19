@@ -26,6 +26,28 @@ const EDGE_INSET_S: f64 = 5e-6;
 /// 1 つの区間の中でヒータの切り替えで止まってよい回数（帯の幅が下限以上なら起きない。起きたら入力か実装の誤り）。
 const MAX_EVENTS_PER_SEGMENT: usize = 100_000;
 
+/// 最大刻みが極小で、1 区間の刻みの数が上限（`max_steps`）を超えそうな長い区間を、等分に分ける。
+/// 発熱の区間が 1 つだけだと周期の境界で分けないので（極小の周期で境界を際限なく数えない）、
+/// 刻みの上限が決める最少の刻みの数（長さ / `max_step`）が上限の半分（棄却の分の余裕）を超える区間だけをここで分ける。
+/// 最大刻みが無い（無限）なら、区間は変えない。
+pub(super) fn split_for_step_cap(cuts: &[f64], max_step: f64, max_steps: usize) -> Vec<f64> {
+    let mut out = vec![cuts[0]];
+    let chunk = max_step * (max_steps / 2) as f64;
+    for w in cuts.windows(2) {
+        let n = if chunk.is_finite() && chunk > 0.0 {
+            ((w[1] - w[0]) / chunk).ceil().max(1.0)
+        } else {
+            1.0
+        };
+        let n_int = n as usize;
+        for k in 1..n_int {
+            out.push(w[0] + (w[1] - w[0]) * k as f64 / n);
+        }
+        out.push(w[1]);
+    }
+    out
+}
+
 /// 時間積分の道具（入熱・発熱の区間・積分器）。
 pub(super) struct Simulation<'a> {
     pub net: &'a Compiled,
@@ -118,7 +140,7 @@ impl Simulation<'_> {
             }
         }
         cuts.push(b);
-        cuts
+        split_for_step_cap(&cuts, self.cfg.max_step, self.cfg.max_steps)
     }
 
     /// `[a, b]` を区間に分けて、温度 `temps` を `b` まで進める。

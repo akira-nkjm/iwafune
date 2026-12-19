@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 /// 噴射 1 つ（数値伝播のマヌーバ）の仕方。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThrustLoad {
     pub maneuver: String,
@@ -40,6 +41,7 @@ impl ThrustLoad {
 
 /// 噴射中の電力収支の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThrustBalanceInput {
     /// 電力収支の入力（ケースと並びは噴射ごとに置き換える）

@@ -13,7 +13,8 @@ use super::patched::{PatchedBurn, capture_burn};
 use super::{Apsides, check_mu, sibling_parent};
 use crate::AstroError;
 use crate::ephem::{
-    CentralBody, EphemerisSource, covers, ecliptic_normal_eci, orientation::pole_eci, source_at,
+    CentralBody, EphemerisSource, covers, ecliptic_normal_eci, orientation::pole_eci,
+    source_for_bodies,
 };
 use crate::math::Vec3;
 use crate::orbit::{OrbitElements, OrbitSpec, Propagator, osculating_elements};
@@ -280,10 +281,16 @@ pub fn dated_transfer_via(
         u.dot(pole_eci(from, depart)).clamp(-1.0, 1.0).asin()
     });
     let passes = flyby_passes(&legs, flybys)?;
+    // 出発・フライバイ・到着の日に、実際に位置を読む天体（出発・到着・フライバイの天体と、遷移の親）の出所
+    let bodies: Vec<_> = [from, to, first.parent]
+        .into_iter()
+        .chain(flybys.iter().map(|f| f.body))
+        .filter_map(CentralBody::as_body)
+        .collect();
     let all_de440 = std::iter::once(depart)
         .chain(flybys.iter().map(|f| f.date))
         .chain(std::iter::once(arrive))
-        .all(|t| source_at(t) == EphemerisSource::De440);
+        .all(|t| source_for_bodies(t, &bodies) == EphemerisSource::De440);
     Ok(DatedTransfer {
         departure: capture_burn(from, v_dep, parking),
         arrival: capture.map(|c| capture_burn(to, v_inf_arr.norm(), c)),

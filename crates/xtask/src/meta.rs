@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -51,16 +52,28 @@ pub fn load() -> Result<Metadata> {
 const SKIP: &[&str] = &["target", "node_modules", ".git", "dist", ".fune", ".claude"];
 
 /// target・node_modules・.git などを除いたファイルの一覧。
+/// シンボリックリンクは、リンク先が通常ファイルならそのファイルとして、ディレクトリなら中を辿る
+/// （ビルドはリンク先のソースを読むので、検査も同じものを読む）。リンク先が無いリンクは、見落としにせず失敗にする。
+/// ディレクトリのリンクは、同じ実体を二度辿らない（循環を避ける）。
 pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
+    let mut visited = BTreeSet::new();
     while let Some(dir) = stack.pop() {
+        if !visited.insert(std::fs::canonicalize(&dir)?) {
+            continue;
+        }
         for entry in std::fs::read_dir(&dir)? {
             let entry = entry?;
             let path = entry.path();
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            let kind = entry.file_type()?;
+            let mut kind = entry.file_type()?;
+            if kind.is_symlink() {
+                kind = std::fs::metadata(&path)
+                    .with_context(|| format!("broken symbolic link: {}", path.display()))?
+                    .file_type();
+            }
             if kind.is_dir() {
                 if !SKIP.contains(&name.as_ref()) {
                     stack.push(path);
@@ -130,5 +143,25 @@ mod tests {
             source_files(root.path()).unwrap(),
             [root.path().join("targeting/source.rs")]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symbolic_links_to_sources_are_listed_and_broken_ones_fail() {
+        let root = ScratchDirectory::new();
+        let real = root.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        std::fs::write(real.join("a.rs"), "").unwrap();
+        std::os::unix::fs::symlink(real.join("a.rs"), root.path().join("link.rs")).unwrap();
+        std::os::unix::fs::symlink(&real, root.path().join("dir_link")).unwrap();
+        std::os::unix::fs::symlink(root.path(), real.join("loop")).unwrap();
+        let mut files = source_files(root.path()).unwrap();
+        files.sort();
+        assert!(files.contains(&root.path().join("link.rs")));
+        // 同じ実体のディレクトリは一度だけ辿る（`real` でも `dir_link` でも、`a.rs` は 1 回）
+        assert_eq!(files.iter().filter(|f| f.ends_with("a.rs")).count(), 1);
+        std::os::unix::fs::symlink(root.path().join("absent.rs"), root.path().join("broken.rs"))
+            .unwrap();
+        assert!(source_files(root.path()).is_err());
     }
 }

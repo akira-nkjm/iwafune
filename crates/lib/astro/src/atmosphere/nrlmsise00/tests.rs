@@ -108,6 +108,8 @@ fn local_solar_time_is_wrapped_into_a_day() {
         (3_600.0, -170.0),
         (0.0, -15.0),
         (86_399.0, 180.0),
+        // 極小の負の値は、24 を足した丸めで 24.0 になる（[0, 24) の外）
+        (0.0, -1e-14),
     ] {
         let i = Nrlmsise00Input::from_geodetic(100, sec, 400e3, 10.0, lon, w);
         assert!(

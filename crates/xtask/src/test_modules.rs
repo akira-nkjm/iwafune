@@ -60,6 +60,72 @@ fn path_attribute(attrs: &[syn::Attribute]) -> Option<String> {
     })
 }
 
+/// `./` と `a/../` を畳んだ相対パス（`#[path = "./a.rs"]` と `mod a;` が同じファイルを読むのを同じ名前にする）。
+fn normalize(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|last| *last != "..") => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+/// `#[cfg(…)]` を、テストをビルドするときの条件で評価する。`test` は真、`any()` は偽、`all()` は真。
+/// feature やターゲットなど、ここで決められない条件は None（宣言を数える側に倒す）。
+fn eval_cfg(meta: &syn::Meta) -> Option<bool> {
+    use syn::punctuated::Punctuated;
+    match meta {
+        syn::Meta::Path(path) if path.is_ident("test") || path.is_ident("true") => Some(true),
+        syn::Meta::Path(path) if path.is_ident("false") => Some(false),
+        syn::Meta::List(list) => {
+            let args = list
+                .parse_args_with(Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
+                .ok()?;
+            let values: Vec<Option<bool>> = args.iter().map(eval_cfg).collect();
+            if list.path.is_ident("not") && values.len() == 1 {
+                values[0].map(|value| !value)
+            } else if list.path.is_ident("any") {
+                if values.contains(&Some(true)) {
+                    Some(true)
+                } else if values.iter().all(|value| *value == Some(false)) {
+                    Some(false)
+                } else {
+                    None
+                }
+            } else if list.path.is_ident("all") {
+                if values.contains(&Some(false)) {
+                    Some(false)
+                } else if values.iter().all(|value| *value == Some(true)) {
+                    Some(true)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// 項目の `#[cfg(…)]` が、テストのビルドで偽と決まらないか（偽と決まる宣言のファイルは読まれない）。
+fn cfg_enabled(attrs: &[syn::Attribute]) -> bool {
+    attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("cfg"))
+        .all(|attr| {
+            attr.parse_args::<syn::Meta>()
+                .ok()
+                .and_then(|meta| eval_cfg(&meta))
+                != Some(false)
+        })
+}
+
 /// 外部ファイルを読むトップレベルのモジュール宣言を集める。
 fn declared_modules(text: &str) -> syn::Result<BTreeSet<String>> {
     use syn::ext::IdentExt;
@@ -68,10 +134,10 @@ fn declared_modules(text: &str) -> syn::Result<BTreeSet<String>> {
         .items
         .into_iter()
         .filter_map(|item| match item {
-            syn::Item::Mod(module) if module.content.is_none() => {
+            syn::Item::Mod(module) if module.content.is_none() && cfg_enabled(&module.attrs) => {
                 // `#[path = "x.rs"]` があれば、読まれるのは `mod` の名前ではなくそのファイル。
                 match path_attribute(&module.attrs) {
-                    Some(path) => path.strip_suffix(".rs").map(str::to_owned),
+                    Some(path) => normalize(&path).strip_suffix(".rs").map(str::to_owned),
                     None => Some(module.ident.unraw().to_string()),
                 }
             }
@@ -147,5 +213,51 @@ mod e {}",
         assert!(errors[0].contains("tests/it/a.rs"));
         let renamed = "#[path = \"a.rs\"] mod renamed;\n#[path = \"other.rs\"] mod other_name;\n";
         assert!(undeclared(tests::ENTRY_FILE, renamed, &files).is_empty());
+    }
+
+    #[test]
+    fn a_path_attribute_equals_the_plain_declaration() {
+        for text in [
+            "#[path = \"./a.rs\"] mod x;\n",
+            "#[path = \"sub/../a.rs\"] mod x;\n",
+            "#[path = \"././a.rs\"] mod x;\n",
+        ] {
+            let files = tests::rels(&[tests::ENTRY_FILE, "crates/app/x/tests/it/a.rs"]);
+            assert!(
+                undeclared(tests::ENTRY_FILE, text, &files).is_empty(),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_declaration_that_cfg_disables_does_not_count() {
+        let files = tests::rels(&[tests::ENTRY_FILE, "crates/app/x/tests/it/a.rs"]);
+        for text in [
+            "#[cfg(any())] mod a;\n",
+            "#[cfg(not(test))] mod a;\n",
+            "#[cfg(all(test, any()))] mod a;\n",
+            "#[cfg(not(all()))] mod a;\n",
+            "#[cfg(test)] #[cfg(not(test))] mod a;\n",
+        ] {
+            assert_eq!(
+                undeclared(tests::ENTRY_FILE, text, &files).len(),
+                1,
+                "{text}"
+            );
+        }
+        for text in [
+            "#[cfg(test)] mod a;\n",
+            "#[cfg(not(any()))] mod a;\n",
+            "#[cfg(feature = \"x\")] mod a;\n",
+            "#[cfg(all())] mod a;\n",
+            "#[cfg(any(test, feature = \"x\"))] mod a;\n",
+            "#[cfg_attr(test, allow(dead_code))] mod a;\n",
+        ] {
+            assert!(
+                undeclared(tests::ENTRY_FILE, text, &files).is_empty(),
+                "{text}"
+            );
+        }
     }
 }

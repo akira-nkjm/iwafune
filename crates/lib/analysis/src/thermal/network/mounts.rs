@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 /// 取付の両端が属する節点と、取付 1 か所あたりの結合。
 /// 同じ節点内の取付は無視し、節点対は対称としてまとめる。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalMounts {
     /// 部品の取付と取付先を節点へ対応させた組（1 取付につき 1 行）。

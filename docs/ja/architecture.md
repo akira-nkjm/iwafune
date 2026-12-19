@@ -471,7 +471,7 @@ radius_km: 6371.2                # required: reference radius a
 1 1 -1410.0 4545.0 8.0 -20.0
 ```
 
-ヘッダー行は `key: value` の形（`name`、`epoch`、`radius_km`）で、それ以外の行は 1 行が 1 つの係数です。`name` では、`to_text` がバックスラッシュ、`#`、改行、復帰を `\\`、`\#`、`\n`、`\r` と書くので、`#` や改行を含む名前も読み戻して同じになります（退避していない `#` はコメントの始まりです）。最大次数の行はありません。次数は現れる最大の `n` です（50 まで）。欠けている項は 0 です。
+ヘッダー行は `key: value` の形（`name`、`epoch`、`radius_km`）で、それ以外の行は 1 行が 1 つの係数です。`name` では、`to_text` がバックスラッシュ、`#`、改行、復帰を `\\`、`\#`、`\n`、`\r` と書くので、`#` や改行を含む名前も読み戻して同じになります（退避していない `#` はコメントの始まりです）。互換性: この退避で書いたファイルを旧版で読むと `#` からコメントになり、`#` を含む名前の後半が失われます。旧版のファイルで、バックスラッシュと `n` が文字どおりの名前は、新版では改行として読みます。形式に版の印はありません。最大次数の行はありません。次数は現れる最大の `n` です（50 まで）。欠けている項は 0 です。
 同じ `(n, m)` が 2 回あること、`m > n`、`m = 0` で `h` が 0 以外であること、有限でない数は、エラーです。ポテンシャルは `V = a Σ (a/r)^(n+1) (g cos mφ + h sin mφ) P_n^m(cos θ)`、`B = −∇V` で、
 時刻 `t` の係数は、経過時間をユリウス年で測った `g + ġ (t − epoch)` です（外挿も同じ線形の規則です）。
 
@@ -494,7 +494,7 @@ AP-8/AE-8 のマップの古い係数ファイル（Jensen & Cain 1960、GSFC 12
 | レジストリ | すべての crate が [registry.md](architecture/registry.md) の crate の表に載っているか（`registry.rs`） |
 | 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、面へのアルベドの入射は `sat_astro::illumination` だけ、天体ごとの既定のアルベドは `CentralBody::default_albedo` だけ、繰り返すモードの並びの中の位置は `spec::segment_at` だけ、向きつきボックスの面は `OrientedBox::faces` だけ、スラスタの推力と比推力の検査は `thrusters::ensure_thrust_and_isp` だけ、DOP853 の受理・棄却・刻み更新のループは `dop853::drive` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、カタログ参照の分割と組み立ては `fune_model::design::CatalogRef` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
 | 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか。Rust のパスと `use` の別名を調べる（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
-| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて外部モジュールとして宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
+| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて外部モジュールとして宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`cfg` で無効になる宣言は数えず、`#[path = "./a.rs"]` は `mod a;` と同じに扱う。`test_modules.rs`） |
 | projection の既定値 | `fune-projection` にモデル化の既定値がないか（`const DEFAULT_…`、`unwrap_or(` と `map_or(` の中の数のリテラル。`projection_defaults.rs`） |
 | レポートの JSON | `fune-service` の設計書の書き出しが、JSON をフィールド名で読まずに、型付きの解析の出力を読んでいるか（`serde_json`、`.get("…")`、`.pointer("…")`、`x["…"]`。設計書のファイルが 1 つも見つからない規則は、それ自体が違反。`report_json.rs`） |
 | Web: 文字列 | Web が ID やパスを `/` や `.` で分割していないか、打たれた文字列を `Number(` や `parseFloat(` で数にしていないか（`web_strings.rs`） |
