@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 /// 日照時の発電の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SolarSunlitInput {
     pub array: SolarArray,
@@ -31,6 +32,7 @@ pub struct SolarSunlitInput {
 
 /// 評価するケース 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SolarSunlitCase {
     pub id: String,

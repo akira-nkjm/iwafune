@@ -369,3 +369,93 @@ fn a_step_that_escapes_still_stops_at_the_target() {
     );
     assert!(out.duration_s < 60.0, "{}", out.duration_s);
 }
+
+/// 制御の刻み（1e12 s）が上限の時間（600 s）より遙かに長くても、上限の分は積分する。
+/// 刻みとの比（600 / 1e12 < 1e-9）で捨てて、0 s で返してはならない。目標には届かないので `reached` は偽。
+#[test]
+fn a_max_duration_far_shorter_than_the_control_step_is_still_integrated() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let long_step = ThrustArc {
+        control_step_s: 1.0e12,
+        max_duration_s: 600.0,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &long_step, target);
+    assert!(!out.reached);
+    assert!((out.duration_s - 600.0).abs() < 1e-9, "{}", out.duration_s);
+    assert!(out.delta_v_m_s > 0.0);
+}
+
+/// 二分法が非楕円の境界へ収束しただけの状態（値が目標から遠い・値が定まらない）は、目標に着いたとみなさない。
+#[test]
+fn a_state_far_from_the_goal_after_the_escape_bisection_is_not_reached() {
+    assert!(at_goal(Ok(7.0e6), 7.0e6));
+    assert!(at_goal(Ok(7.0e6 * (1.0 + 1e-9)), 7.0e6));
+    assert!(!at_goal(Ok(9.0e6), 7.0e6));
+    assert!(!at_goal(
+        Err(AstroError::InvalidInput("non-elliptic".into())),
+        7.0e6
+    ));
+}
+
+/// 制御の刻み 0.3 s・上限 2.7 s: 9 刻み後の経過時刻は 2.6999999999999997 で、上限との差は丸め残差（約 4.4e-16 s）。
+/// この残差を積分器へ渡すと「刻みが小さすぎる」で正常な伝播が誤りになる。残差は捨てて、上限まで伝播した結果を返す。
+#[test]
+fn a_rounding_residual_of_the_elapsed_time_is_not_integrated() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let odd = ThrustArc {
+        control_step_s: 0.3,
+        max_duration_s: 2.7,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &odd, target);
+    assert!(!out.reached);
+    assert!((out.duration_s - 2.7).abs() < 1e-9, "{}", out.duration_s);
+}
+
+/// 上限までの残りが長いのに通常の刻みを残差として捨て、短い経過時刻を正常な結果として返してはならない。
+#[test]
+fn a_full_control_step_is_never_a_rounding_residual() {
+    let t = 16_777_216.0;
+    assert!(!is_rounding_residual(1.0, 1.0, t, 0.0, 2.0 * t));
+    // 上限の直前の端数（0.3 s 刻み・上限 2.7 s の 9 刻み後）は残差のまま。
+    let t = (0..9).fold(0.0, |t, _| t + 0.3);
+    assert!(is_rounding_residual(2.7 - t, 0.3, t, 0.0, 2.7));
+}
+
+/// 脱出のすぐ手前の目標（長半径 1e13 m。脱出までの残りが 1e-4 s 未満）: 二分法を時間割合の幅 1e-9 で止めると、
+/// 返る終端の長半径が相対 1e-6 を外れ、到達できる目標を「非楕円になった」誤りにしていた。
+#[test]
+fn a_target_just_below_escape_is_reached_in_a_strong_step() {
+    let target = PoweredTarget {
+        semi_major_axis_m: 1.0e13,
+        inclination_rad: 0.0,
+    };
+    let strong = ThrustArc {
+        thrust_n: 1000.0,
+        exhaust_velocity_m_s: 1.0e5,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &strong, target);
+    assert!(out.reached);
+    let end = out.samples.last().unwrap();
+    assert!(
+        (end.mean_semi_major_axis_m / 1.0e13 - 1.0).abs() < 1e-6,
+        "{} m",
+        end.mean_semi_major_axis_m
+    );
+}
+
+/// 1 s 刻みで 16777216 刻みした後の経過時刻は正確（整数の和に丸めは無い）。上限 16777216.5 s までの残り 0.5 s は
+/// 有効な最後の区間で、丸め残差として捨ててはならない。
+#[test]
+fn an_exact_last_fraction_is_not_a_rounding_residual() {
+    let t = 16_777_216.0;
+    assert!(!is_rounding_residual(0.5, 1.0, t, 0.0, t + 0.5));
+}

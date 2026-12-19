@@ -157,10 +157,11 @@ impl<'de> Deserialize<'de> for Trajectory {
                 None | Some(serde_json::Value::Null) => Ok(Self::Synodic(spec)),
                 Some(v) => v
                     .as_f64()
+                    .filter(|span_s| span_s.is_finite() && *span_s > 0.0)
                     .map(|span_s| Self::Synodic(spec).with_span(span_s))
                     .ok_or_else(|| {
                         D::Error::custom(
-                            "The span of an orbit (span_s) must be a number of seconds",
+                            "The span of an orbit (span_s) must be a positive number of seconds",
                         )
                     }),
             };

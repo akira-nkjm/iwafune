@@ -13,6 +13,7 @@ use sat_units::typed::{Energy, Fraction, Power, Qty, Voltage};
 use serde::{Deserialize, Serialize};
 /// 電池。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct EnergyBalanceBattery {
     /// 容量（満充電で蓄えるエネルギー）

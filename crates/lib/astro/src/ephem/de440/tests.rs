@@ -179,6 +179,27 @@ fn a_partial_table_does_not_claim_planets_or_dates_beyond_the_analytic_span() {
     assert!(covers_with(&Ephemeris::analytic(), Epoch { j2000_s: 0.0 }));
 }
 
+/// 出所は計算が実際に読む天体で決める。太陽と月だけの部分表では、太陽・月だけなら DE440、惑星を 1 つでも含めば解析式
+/// （惑星が解析式なのに DE440 と報告しない）。天体が無ければ解析式。
+#[test]
+fn the_source_follows_the_bodies_a_calculation_reads() {
+    use crate::ephem::{Ephemeris, EphemerisSource};
+    let t = De440::from_bytes(synthetic_from(3.0e9)).expect("synthetic table");
+    let eph = Ephemeris::with_table(&t);
+    let e = Epoch {
+        j2000_s: 3.0e9 + 86_400.0,
+    };
+    assert_eq!(
+        eph.source_for_bodies(e, &[Body::Sun, Body::Moon]),
+        EphemerisSource::De440
+    );
+    assert_eq!(
+        eph.source_for_bodies(e, &[Body::Sun, Body::Mars]),
+        EphemerisSource::Analytic
+    );
+    assert_eq!(eph.source_for_bodies(e, &[]), EphemerisSource::Analytic);
+}
+
 /// 表を渡した暦の位置は表そのもの、解析式の暦は解析式そのもの。相対位置は同じ暦から 2 つの位置を引く。
 #[test]
 fn an_ephemeris_value_uses_only_the_table_it_was_given() {
@@ -199,4 +220,25 @@ fn an_ephemeris_value_uses_only_the_table_it_was_given() {
     let expect = t.geocentric_position_m(body_id::SUN, e).expect("sun")
         - t.geocentric_position_m(body_id::MOON, e).expect("moon");
     assert_eq!(rel, expect);
+}
+
+/// 出所は読む（天体, 日時）の組で決める。表が覆う日の太陽・月だけなら DE440、覆わない日の組が 1 つでも混じれば解析式。
+#[test]
+fn the_source_follows_the_body_and_day_pairs_a_calculation_reads() {
+    use crate::ephem::{Ephemeris, EphemerisSource};
+    let t = De440::from_bytes(synthetic_from(3.0e9)).expect("synthetic table");
+    let eph = Ephemeris::with_table(&t);
+    let inside = Epoch {
+        j2000_s: 3.0e9 + 86_400.0,
+    };
+    let outside = Epoch { j2000_s: 3.1e9 };
+    assert_eq!(
+        eph.source_for_reads(&[(Body::Sun, inside), (Body::Moon, inside)]),
+        EphemerisSource::De440
+    );
+    assert_eq!(
+        eph.source_for_reads(&[(Body::Sun, inside), (Body::Moon, outside)]),
+        EphemerisSource::Analytic
+    );
+    assert_eq!(eph.source_for_reads(&[]), EphemerisSource::Analytic);
 }

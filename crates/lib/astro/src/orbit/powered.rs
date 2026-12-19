@@ -128,6 +128,13 @@ impl Powered<'_> {
         if h <= 0.0 {
             return Ok(*y);
         }
+        // 流量は一定なので、この刻みの終わりまでに質量が尽きるかは積分の前に決まる（尽きる直前は加速度が発散して
+        // 積分器が「刻みが小さすぎる」で止まり、推薬が足りないことと区別できなくなる）。
+        if ctl.fire
+            && y[6] - mass_flow_kg_s(self.arc.thrust_n, self.arc.exhaust_velocity_m_s) * h <= 0.0
+        {
+            return Err(AstroError::PropellantExhausted);
+        }
         let f = |s: f64, y: &Y| {
             let st = unpack(y);
             let g =
@@ -257,6 +264,8 @@ pub fn propagate_powered(
 struct Progress {
     y: Y,
     t: f64,
+    /// `t` の足し算で丸めた分の合計（`t + t_err` が足した刻みの正確な和）。
+    t_err: f64,
     fired: f64,
     eligible: f64,
     window_fired: f64,
@@ -293,15 +302,17 @@ impl Progress {
     /// 長さ `h` だけ進んだ（噴いていれば噴いた時間に足す）。
     fn advance(&mut self, y: Y, h: f64, fire: bool) -> Result<(), AstroError> {
         self.y = y;
-        self.t += h;
+        // 足し算の丸め誤差を正確に取り出す（Knuth の TwoSum）。
+        let t = self.t + h;
+        let back = t - h;
+        self.t_err += (self.t - back) + (h - (t - back));
+        self.t = t;
         if fire {
             self.fired += h;
             self.window_fired += h;
         }
         if self.y[6] <= 0.0 {
-            return Err(AstroError::InvalidInput(
-                "Propellant ran out and the mass became 0 or less".into(),
-            ));
+            return Err(AstroError::PropellantExhausted);
         }
         Ok(())
     }
@@ -325,7 +336,43 @@ fn escape_fraction(
             .and_then(|y| p.value(goal, &y))
             .map_or(ESCAPED, |v| v - goal_value)
     };
-    bisect(gap, 0.0, 1.0, 1e-9, 200).unwrap_or(1.0)
+    // 終端の値が目標の許容幅（`at_goal`）に入るまで、時間割合の許容幅を縮めて探す。
+    // 脱出の直前の目標は、時間に対して長半径が非常に速く変わるので、固定の幅では足りない。
+    let mut tol = 1e-9;
+    loop {
+        let w = bisect(gap, 0.0, 1.0, tol, 200).unwrap_or(1.0);
+        let end = p
+            .step(ctl, s.t, &s.y, w * h)
+            .and_then(|y| p.value(goal, &y));
+        if at_goal(end, goal_value) || tol <= ESCAPE_MIN_TOL {
+            return w;
+        }
+        tol *= 0.1;
+    }
+}
+
+/// 二分法の時間割合の許容幅の下限（これ以上は倍精度で分解できない）。
+const ESCAPE_MIN_TOL: f64 = 1e-16;
+
+/// 非楕円の刻みで二分法が返した状態の値が、目標に着いているとみなせる相対の幅。
+const ESCAPE_GOAL_TOL: f64 = 1e-6;
+
+/// 二分法が返した状態の値 `value` が目標 `goal` に着いているか（非楕円の境界へ収束しただけの状態を、到達にしない）。
+fn at_goal(value: Result<f64, AstroError>, goal: f64) -> bool {
+    value.is_ok_and(|v| (v - goal).abs() <= ESCAPE_GOAL_TOL * goal.abs().max(1.0))
+}
+
+/// 経過時刻の丸め残差とみなす相対の大きさ（機械イプシロンの倍数。積分器が刻みを拒む `10 ε |t|` を超え、刻みと上限の
+/// 時間を倍精度で表した誤差も覆う）。
+const ELAPSED_ROUNDING: f64 = 16.0 * f64::EPSILON;
+
+/// 上限の時間 `limit` までの残り `h` が、経過時刻 `t` の丸め残差か。`t_err` は `t` を足し重ねたときに丸めた分の合計。
+///
+/// 残差は上限の直前の端数にだけ現れる（制御の刻み `dt` より短い）。幅は実際の足し算の誤差 `|t_err|` と、表し方の誤差
+/// （`ELAPSED_ROUNDING` × 時刻の大きさ）の和。刻みの数から見積もると、正確に表せる最後の区間（整数秒を足した後の 0.5 s）も
+/// 捨ててしまう。制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす。
+fn is_rounding_residual(h: f64, dt: f64, t: f64, t_err: f64, limit: f64) -> bool {
+    h < dt && h <= t_err.abs() + ELAPSED_ROUNDING * t.abs().max(limit.abs())
 }
 
 /// 制御の刻みごとに進め、目標を越えた刻みで按分して終える。
@@ -350,6 +397,7 @@ fn run(
     let mut s = Progress {
         y,
         t: 0.0,
+        t_err: 0.0,
         fired: 0.0,
         eligible: 0.0,
         window_fired: 0.0,
@@ -360,7 +408,7 @@ fn run(
     while !reached && k < max_steps {
         // 最後の刻みは上限の時間で切る（刻みの整数倍でない上限を超えて積分しない）。
         let h = dt.min(p.arc.max_duration_s - s.t);
-        if h <= 1e-9 * dt {
+        if h <= 0.0 || is_rounding_residual(h, dt, s.t, s.t_err, p.arc.max_duration_s) {
             break;
         }
         let ctl = s.control(p, di_sign);
@@ -382,6 +430,13 @@ fn run(
             } else {
                 p.step(ctl, s.t, &s.y, w * h)?
             };
+            // 非楕円の刻みの按分は、二分法が非楕円の境界へ収束しただけのことがある（平均の長半径が目標を越えて戻る場合）。
+            // 返す終端の値が目標に着いていなければ、到達にせず誤りにする。
+            if next_value == ESCAPED && !at_goal(p.value(goal, &y), goal_value) {
+                return Err(AstroError::InvalidInput(
+                    "The orbit became non-elliptic before the target was reached".into(),
+                ));
+            }
             s.advance(y, w * h, ctl.fire)?;
             reached = true;
         } else {
