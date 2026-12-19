@@ -362,7 +362,7 @@ fn text(s: &str, from: Option<&Provenance>) -> toml_edit::Value {
 }
 
 /// 状態ごとの値の 1 セル（`[attr.<名前>]` の 1 行。出典があればドット付きキーの行）。
-pub fn encode_cell(cell: &Authored<Scalar>) -> Item {
+fn encode_cell(cell: &Authored<Scalar>) -> Item {
     lay_out(
         encode_scalar(&cell.value, cell.from.as_ref()),
         ATTR_DEPTH + 1,
@@ -371,7 +371,7 @@ pub fn encode_cell(cell: &Authored<Scalar>) -> Item {
 
 /// 状態ごとの値の 1 セル。状態の名前が `value` で単位も出典も無いと、数だけの行がスカラーと
 /// 区別できないので、`{ value, unit }` の形で書く。
-fn encode_state_cell(state: &str, cell: &Authored<Scalar>) -> Item {
+pub fn encode_state_cell(state: &str, cell: &Authored<Scalar>) -> Item {
     let bare = cell.value.unit.is_empty()
         && cell.value.min.is_none()
         && cell.value.max.is_none()

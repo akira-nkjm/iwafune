@@ -92,11 +92,24 @@ pub struct CatalogSource {
 }
 
 impl CatalogSource {
-    /// 書き換えられる（このプロジェクトの中の `[[catalog]] path = …`）なら、そのディレクトリ。共有カタログ（`git = …`）は None。
-    /// **カタログの出所が書き換えられるかの判定はここだけ**（store の `catalog_location`・fune-ops・service の一覧・
-    /// 公開できない出典の検査・共有カタログの判定 [`CatalogSource::shared_git`] が使う）。
+    /// `[[catalog]] path = …` のディレクトリ（共有カタログ `git = …` は None）。`path` の有無だけを見る
+    /// （共有かの判定 [`CatalogSource::shared_git`]・公開できない出典の検査・fune-ops の出所の編集が使う）。
+    /// 書き込めるか（プロジェクトの中か）の判定は [`CatalogSource::editable_dir`]。
     pub fn local_dir(&self) -> Option<&str> {
         self.path.as_deref()
+    }
+
+    /// [`CatalogSource::local_dir`] のうち、実際に書き込める（プロジェクトの中の相対パス）もの。`..`・絶対パス・空は外。
+    /// **書き換えるカタログの場所がプロジェクトの中かの判定はここだけ**（`fune.toml` は配布された設計のものでありうる）。
+    pub fn editable_dir(&self) -> Option<&str> {
+        let path = self.local_dir()?;
+        let trimmed = path.trim_end_matches('/');
+        let inside = !trimmed.is_empty()
+            && !trimmed.contains('\\')
+            && std::path::Path::new(trimmed)
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)));
+        inside.then_some(path)
     }
 }
 

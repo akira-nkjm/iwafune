@@ -59,14 +59,22 @@ pub(super) fn remount_of(design: &Design, op: &Op) -> Option<Remount> {
     })
 }
 
-/// 付け替えのあとの Op が形態を改名したら、警告の形態の名前も新しい名前にする（`remount_of` は Op を当てる前の設計で見る）。
+/// 付け替えのあとの Op が形態や部品を改名したら、警告の形態・部品の名前も新しい名前にする（`remount_of` は Op を当てる前の設計で見る）。
 pub(super) fn follow(remounts: &mut [Remount], op: &Op) {
-    if let Op::RenameConfiguration { id, to } = op {
-        for r in remounts {
-            for c in r.configurations.iter_mut().filter(|c| *c == id) {
-                c.clone_from(to);
+    match op {
+        Op::RenameConfiguration { id, to } => {
+            for r in remounts {
+                for c in r.configurations.iter_mut().filter(|c| *c == id) {
+                    c.clone_from(to);
+                }
             }
         }
+        Op::RenamePart { id, to } => {
+            for r in remounts.iter_mut().filter(|r| r.part == *id) {
+                r.part.clone_from(to);
+            }
+        }
+        _ => {}
     }
 }
 

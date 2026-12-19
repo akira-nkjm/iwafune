@@ -49,13 +49,17 @@ impl ProjectLock {
     }
 }
 
+/// ロックファイルを開く。Unix ではシンボリックリンクを辿らない（`.fune/lock` が外のファイルを指していても、
+/// ロックのために開いて中身を切り詰めない。リンクだと開けずに誤りになる）。
 fn open_lock_file(path: &PathBuf) -> Result<fs::File, StoreError> {
-    fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)
-        .map_err(|e| StoreError::io(path, e))
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+    }
+    options.open(path).map_err(|e| StoreError::io(path, e))
 }
 
 #[cfg(test)]
@@ -104,6 +108,24 @@ mod tests {
         let third = ProjectLock::acquire(dir.path(), Duration::ZERO);
         assert!(matches!(third, Err(StoreError::Locked { .. })));
         drop(second);
+    }
+
+    /// `.fune/lock` が外のファイルへのシンボリックリンクでも、ロックの取得はそのファイルを書き換えない（#727）。
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_lock_file_does_not_truncate_its_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let precious = outside.path().join("precious");
+        fs::write(&precious, "PRECIOUS DESIGN DATA").unwrap();
+        let work = dir.path().join(WORK_DIR);
+        fs::create_dir_all(&work).unwrap();
+        std::os::unix::fs::symlink(&precious, work.join("lock")).unwrap();
+        let _ = ProjectLock::acquire(dir.path(), Duration::ZERO);
+        assert_eq!(
+            fs::read_to_string(&precious).unwrap(),
+            "PRECIOUS DESIGN DATA"
+        );
     }
 
     /// 落ちたプロセスの残骸（古いファイルだけが残り、OS のロックは無い）は取り直せる。

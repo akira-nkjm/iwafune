@@ -20,5 +20,8 @@ thiserror = { workspace = true }
 blake3 = { workspace = true }
 ts-rs = { workspace = true }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }

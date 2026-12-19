@@ -168,6 +168,53 @@ fn keys_that_are_not_produced_and_unknown_targets_are_not_verified() {
     );
 }
 
+/// 基準を取る判定（`frequency:lateral`）を確かめる要求が、宣言の次元と合わず基準にならないときは、
+/// 同じキーの判定が出ても（解析の既定の下限で良になる）、その要求の根拠にしない（確かめられない）。
+#[test]
+fn a_requirement_that_is_not_the_criterion_does_not_borrow_the_same_named_verdict() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("demo-6u");
+    copy_dir(&demo_root(), &root);
+    let body = "statement = \"s\"\nquantity = \"Mass\"\nsource = \"lv_icd\"\n[constraint]\nkind = \"at_least\"\nvalue = { value = 5000.0, unit = \"Hz\" }\n[verify]\nanalysis = \"structure.launch_fit\"\ncheck = \"frequency:lateral\"\n";
+    std::fs::write(root.join("requirements").join("X_FREQ.toml"), body).unwrap();
+    let report = compliance(&Workspace::open(&root).unwrap()).unwrap();
+    let x = row(&report, "X_FREQ");
+    assert_eq!(x.verdict, None, "{x:?}");
+    assert_eq!(x.reason, Some(NotVerifiedReason::CriterionNotApplied));
+    // 次元の合う要求は今までどおり判定される
+    assert_eq!(row(&report, "R_FREQ_LATERAL").verdict, Some(Verdict::Ok));
+}
+
+/// 軸なしの `frequency`（`frequency:lateral` と `frequency:axial` の族）を確かめる要求も、宣言の次元と合わなければ基準にならず、
+/// 確かめられない。次元の合う要求は基準になる（PR #748）。
+#[test]
+fn an_axis_less_frequency_requirement_is_checked_against_the_declared_dimension() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("demo-6u");
+    copy_dir(&demo_root(), &root);
+    let write = |name: &str, quantity: &str, unit: &str| {
+        let body = format!(
+            "statement = \"s\"\nquantity = \"{quantity}\"\nsource = \"lv_icd\"\n[constraint]\nkind = \"at_least\"\nvalue = {{ value = 5000.0, unit = \"{unit}\" }}\n[verify]\nanalysis = \"structure.launch_fit\"\ncheck = \"frequency\"\n"
+        );
+        std::fs::write(root.join("requirements").join(format!("{name}.toml")), body).unwrap();
+    };
+    write("X_FAM_BAD", "Mass", "kg");
+    let report = compliance(&Workspace::open(&root).unwrap()).unwrap();
+    let bad = row(&report, "X_FAM_BAD");
+    assert_eq!(bad.verdict, None, "{bad:?}");
+    assert_eq!(bad.reason, Some(NotVerifiedReason::CriterionNotApplied));
+    std::fs::remove_file(root.join("requirements").join("X_FAM_BAD.toml")).unwrap();
+    write("X_FAM_OK", "Frequency", "Hz");
+    let report = compliance(&Workspace::open(&root).unwrap()).unwrap();
+    let ok = row(&report, "X_FAM_OK");
+    assert_ne!(
+        ok.reason,
+        Some(NotVerifiedReason::CriterionNotApplied),
+        "{ok:?}"
+    );
+    assert!(ok.verdict.is_some(), "{ok:?}");
+}
+
 /// 同じ基準（質量の上限）に要求が複数あれば、バジェットは最も厳しい上限を使うが、各要求の行は**その要求自身の制約**で判定する。
 /// 緩い要求は、厳しい要求が違反でも満たされる。
 #[test]

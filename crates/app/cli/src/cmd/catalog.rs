@@ -99,6 +99,12 @@ fn show_sync(r: &CatalogSyncResult, out: &Out) -> anyhow::Result<()> {
         ]);
     }
     t.print();
+    if !r.items_compared {
+        println!(
+            "{}",
+            out.dim("The previous version could not be compared (its cache was missing or unreadable), so no item changes are listed")
+        );
+    }
     for item in &r.items {
         let mark = match item.change {
             CatalogItemChangeKind::Added => "+",
