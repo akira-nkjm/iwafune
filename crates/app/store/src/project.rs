@@ -275,6 +275,16 @@ mod tests {
         assert!(init(dir.path(), "again").is_err());
     }
 
+    /// まだ無いディレクトリにも作れる（親ディレクトリも作る。書き込み先の包含検査は作ったあとのルートで行う）。
+    #[test]
+    fn init_creates_a_missing_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("new/project");
+        let created = init(&root, "demo").unwrap();
+        assert!(created.contains(&"fune.toml".to_string()));
+        assert!(root.join("fune.toml").is_file());
+    }
+
     /// `..` を含む開始パスは、OS が指す場所から探す（祖先でないプロジェクトを選ばない）（#696）。
     #[test]
     fn find_root_resolves_parent_components() {

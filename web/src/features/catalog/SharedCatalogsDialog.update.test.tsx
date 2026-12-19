@@ -11,11 +11,18 @@ const state = vi.hoisted(() => ({
   pending: false,
   close: () => {},
   resets: 0,
+  fetched: undefined as unknown,
 }));
 
 // 更新の呼び出しそのものは api/catalog.test.ts で見る。ここは返り値・エラー・実行中の表示だけを見る
 vi.mock("@/api/catalog", () => ({
-  useFetchCatalogs: () => ({ isPending: false, error: null, mutate() {}, reset() {} }),
+  useFetchCatalogs: () => ({
+    isPending: false,
+    error: null,
+    data: state.fetched,
+    mutate() {},
+    reset() {},
+  }),
   useUpdateCatalog: () => ({
     isPending: state.pending,
     error: state.error,
@@ -76,6 +83,7 @@ describe("共有カタログの更新ボタンと結果", () => {
     state.error = null;
     state.pending = false;
     state.resets = 0;
+    state.fetched = undefined;
   });
 
   it("共有カタログが 1 つもなくても取得の操作を残す（外した記録を lock から消すため）", () => {
@@ -141,6 +149,19 @@ describe("共有カタログの更新ボタンと結果", () => {
     const html = render();
     expect(html).toContain("前の版と比べられません");
     expect(html).not.toContain("すでに最新です");
+  });
+
+  it("取得でキャッシュを作り直して前の版と比べられなかったときも、そう出す（比べられたときは出さない）", () => {
+    const fetched: CatalogSyncResult = {
+      catalogs: [{ name: "lab", git: "g", rev: null, commit: "b2", previous: "b2" }],
+      lock_changed: false,
+      items: [],
+      items_compared: false,
+    };
+    state.fetched = fetched;
+    expect(render()).toContain("前の版と比べられません");
+    state.fetched = { ...fetched, items_compared: true };
+    expect(render()).not.toContain("前の版と比べられません");
   });
 
   it("失敗したら API のエラーを出し、実行中はボタンを止める", () => {

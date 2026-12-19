@@ -553,3 +553,109 @@ fn update_restores_the_locked_version_before_comparing() {
         .expect("the changed item is reported");
     assert_eq!(rw.change, CatalogItemChangeKind::Changed);
 }
+
+/// 共有カタログのリポジトリに、RW の質量を変えた commit を足す。
+fn make_heavier(repo: &Path) {
+    let file = repo.join("catalog/rw_10mNms.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        text.replace("value = 150.0, unit = \"g\"", "value = 160.0, unit = \"g\""),
+    )
+    .unwrap();
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-q", "-m", "heavier"]);
+}
+
+/// 更新しない共有カタログ（`extra`）のキャッシュが無くても、比べる前に置き直すので、その品が「追加」に見えない（PR #748）。
+#[test]
+fn update_restores_the_other_catalogs_before_comparing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let toml = ws.root().join("fune.toml");
+    let mut text = std::fs::read_to_string(&toml).unwrap();
+    text.push_str(&format!(
+        "\n[[catalog]]\nname = \"extra\"\ngit  = \"{}\"\nrev  = \"main\"\n",
+        url(&repo)
+    ));
+    std::fs::write(&toml, text).unwrap();
+    let ws = Workspace::open(ws.root()).unwrap();
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let extra = first.catalogs.iter().find(|c| c.name == "extra").unwrap();
+    std::fs::remove_dir_all(
+        ws.root()
+            .join(format!(".fune/catalogs/extra/{}", extra.commit)),
+    )
+    .unwrap();
+    make_heavier(&repo);
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    assert!(updated.items_compared);
+    assert!(
+        updated.items.iter().all(|i| !i.id.starts_with("extra/")),
+        "{:?}",
+        updated.items
+    );
+}
+
+/// `fune.toml` の取得元を変えたあと、lock の commit のキャッシュが無くても、lock に記録した取得元から古い版を置き直して比べる
+/// （PR #748）。
+#[test]
+fn update_restores_the_old_version_from_the_locked_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let moved = tmp.path().join("moved-repo");
+    git(
+        tmp.path(),
+        &["clone", "-q", &url(&repo), moved.to_str().unwrap()],
+    );
+    make_heavier(&moved);
+    let toml = ws.root().join("fune.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    std::fs::write(&toml, text.replace(&url(&repo), &url(&moved))).unwrap();
+    let commit = &first.catalogs[0].commit;
+    std::fs::remove_dir_all(ws.root().join(format!(".fune/catalogs/lab/{commit}"))).unwrap();
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    assert!(updated.items_compared);
+    let rw = updated
+        .items
+        .iter()
+        .find(|i| i.id == "lab/rw_10mNms")
+        .expect("the changed item is reported");
+    assert_eq!(rw.change, CatalogItemChangeKind::Changed);
+}
+
+/// 古い版をどこからも置き直せない（取得元も写しも無い）ときも、更新は進む。比べられなかったと返し、品の変更は並べない
+/// （「すべて追加」と取り違えさせない。更新できないまま止まらない）（PR #748）。
+#[test]
+fn update_without_the_old_version_reports_that_it_could_not_compare() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let moved = tmp.path().join("moved-repo");
+    git(
+        tmp.path(),
+        &["clone", "-q", &url(&repo), moved.to_str().unwrap()],
+    );
+    make_heavier(&moved);
+    let toml = ws.root().join("fune.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    std::fs::write(&toml, text.replace(&url(&repo), &url(&moved))).unwrap();
+    // 古い取得元・写し・古い commit のキャッシュを、どれも無くす
+    std::fs::remove_dir_all(&repo).unwrap();
+    std::fs::remove_dir_all(ws.root().join(".fune/catalogs/lab")).unwrap();
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    assert!(!updated.items_compared);
+    assert!(updated.items.is_empty(), "{:?}", updated.items);
+    assert!(updated.lock_changed);
+    assert_ne!(updated.catalogs[0].commit, first.catalogs[0].commit);
+}

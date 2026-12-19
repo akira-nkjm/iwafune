@@ -151,12 +151,7 @@ const MAX_VARIANTS: usize = 4096;
 pub(super) fn through_renames(d: &Diagnostic, renames: &[Rename]) -> Vec<Key> {
     let (code, path, message) = key(d);
     let held = d.target.as_ref().and_then(target_ids);
-    let held = held.as_deref();
-    let paths: Vec<Option<String>> = match path {
-        Some(p) => variants(&p, renames, held).into_iter().map(Some).collect(),
-        None => vec![None],
-    };
-    let messages = variants(&message, renames, held);
+    let (paths, messages) = variants(path, &message, renames, held.as_deref());
     let mut out = Vec::new();
     for p in &paths {
         for m in &messages {
@@ -166,53 +161,51 @@ pub(super) fn through_renames(d: &Diagnostic, renames: &[Rename]) -> Vec<Key> {
     out
 }
 
-/// `text` の名前の変更ごとの、替える出現の選び方すべて（上限を超えたら全部替えるものと元のもの）。
+/// 対象のパス `path` と文 `message` の、名前の変更ごとの替える出現の選び方すべて（上限を超えたら全部替えるものと元のもの）。
 /// `held` は診断の対象が指すエンティティ（[`target_ids`]。種類を決められなければ `None`）。改名が進むごとに、
 /// 改名したエンティティ（同じ種類・同じ ID）の ID を新しい名前に更新して、次の改名の判定に引き継ぐ。
-fn variants(text: &str, renames: &[Rename], held: Option<&[(&str, &str)]>) -> Vec<String> {
-    let mut all: BTreeSet<String> = BTreeSet::from([text.to_owned()]);
+fn variants(
+    path: Option<String>,
+    message: &str,
+    renames: &[Rename],
+    held: Option<&[(&str, &str)]>,
+) -> (Vec<Option<String>>, Vec<String>) {
+    let mut paths: BTreeSet<Option<String>> = BTreeSet::from([path.clone()]);
+    let mut messages: BTreeSet<String> = BTreeSet::from([message.to_owned()]);
     let mut held: Option<Vec<(&str, &str)>> = held.map(<[_]>::to_vec);
     for (i, r) in renames.iter().enumerate() {
-        // 後の同じ種類の改名が `from` を新しい名前に使うと、変えない形は同じ種類の別のエンティティ（元の名前を引き継いだもの）の
-        // error と区別できない。そのときは替えた形だけにする（有効な計画を拒む側に倒す）。ただし診断の対象が、
-        // 改名するエンティティ（同じ種類・同じ ID）を指していなければ、強制しない（改名しないモード `GPS` の診断は、
-        // 部品 `GPS` の改名に引きずられない）
-        let reused = renames[i + 1..]
+        let (reused, ambiguous) = forcing(renames, i, held.as_deref());
+        // どのパスの形にも `from` があるなら、強制はパスで足りる（替えたパスが、元の名前を引き継いだ別のエンティティの
+        // パスと区別する）。文は ID と定型語（`active must be at most count` の `count`）を区別できないので強制しない
+        let pinned_by_path = paths.iter().all(|p| {
+            p.as_deref()
+                .is_some_and(|p| !id_spans(p, &r.from).is_empty())
+        });
+        let next_paths: BTreeSet<Option<String>> = paths
             .iter()
-            .any(|later| later.to == r.from && later.kind == r.kind)
-            && held
-                .as_deref()
-                .is_none_or(|h| h.iter().any(|&(k, id)| k == r.kind && id == r.from));
-        // 診断の対象が、同じ文字列の別の種類の ID（モード `GPS` の行キー `GPS` など）も持つなら、文字列だけでは
-        // どちらの出現か決められない。全部替えると改名しない側（モード）まで替わって実際の書き換えと食い違うので、
-        // 少なくとも 1 か所は替えた形に絞る（元のままの形だけを除く）
-        let ambiguous = held
-            .as_deref()
-            .is_some_and(|h| h.iter().any(|&(k, id)| k != r.kind && id == r.from));
-        let mut next = BTreeSet::new();
-        for t in &all {
-            let forced = if !reused {
-                replace_some(t, &r.from, &r.to)
-            } else if ambiguous {
-                let mut v = replace_some(t, &r.from, &r.to);
-                if v.len() > 1 {
-                    v.retain(|s| s != t);
-                }
-                v
-            } else {
-                vec![replace_id(t, &r.from, &r.to)]
-            };
-            next.extend(forced);
-        }
-        if next.len() > MAX_VARIANTS {
+            .flat_map(|p| match p {
+                Some(p) => step(p, r, reused, ambiguous)
+                    .into_iter()
+                    .map(Some)
+                    .collect(),
+                None => vec![None],
+            })
+            .collect();
+        let next_messages: BTreeSet<String> = messages
+            .iter()
+            .flat_map(|m| step(m, r, reused && !pinned_by_path, ambiguous))
+            .collect();
+        if next_paths.len() > MAX_VARIANTS || next_messages.len() > MAX_VARIANTS {
             // 組み合わせが多すぎるときは、全部替えた形だけにして打ち切る
-            return vec![
+            let all = |text: &str| {
                 renames
                     .iter()
-                    .fold(text.to_owned(), |t, r| replace_id(&t, &r.from, &r.to)),
-            ];
+                    .fold(text.to_owned(), |t, r| replace_id(&t, &r.from, &r.to))
+            };
+            return (vec![path.as_deref().map(all)], vec![all(message)]);
         }
-        all = next;
+        paths = next_paths;
+        messages = next_messages;
         if let Some(h) = held.as_mut() {
             for entry in h.iter_mut() {
                 if entry.0 == r.kind && entry.1 == r.from {
@@ -221,7 +214,40 @@ fn variants(text: &str, renames: &[Rename], held: Option<&[(&str, &str)]>) -> Ve
             }
         }
     }
-    all.into_iter().collect()
+    (paths.into_iter().collect(), messages.into_iter().collect())
+}
+
+/// 改名 `renames[i]` で、替えた形だけにするか（`reused`）と、少なくとも 1 か所替えた形に絞るか（`ambiguous`）。
+fn forcing(renames: &[Rename], i: usize, held: Option<&[(&str, &str)]>) -> (bool, bool) {
+    let r = &renames[i];
+    // 後の同じ種類の改名が `from` を新しい名前に使うと、変えない形は同じ種類の別のエンティティ（元の名前を引き継いだもの）の
+    // error と区別できない。そのときは替えた形だけにする（有効な計画を拒む側に倒す）。ただし診断の対象が、
+    // 改名するエンティティ（同じ種類・同じ ID）を指していなければ、強制しない（改名しないモード `GPS` の診断は、
+    // 部品 `GPS` の改名に引きずられない）
+    let reused = renames[i + 1..]
+        .iter()
+        .any(|later| later.to == r.from && later.kind == r.kind)
+        && held.is_none_or(|h| h.iter().any(|&(k, id)| k == r.kind && id == r.from));
+    // 診断の対象が、同じ文字列の別の種類の ID（モード `GPS` の行キー `GPS` など）も持つなら、文字列だけでは
+    // どちらの出現か決められない。全部替えると改名しない側（モード）まで替わって実際の書き換えと食い違うので、
+    // 少なくとも 1 か所は替えた形に絞る（元のままの形だけを除く）
+    let ambiguous = held.is_some_and(|h| h.iter().any(|&(k, id)| k != r.kind && id == r.from));
+    (reused, ambiguous)
+}
+
+/// 改名 `r` 1 つで `text` から作る形。`forced` なら替えた形だけ（`ambiguous` なら、少なくとも 1 か所替えた形）。
+fn step(text: &str, r: &Rename, forced: bool, ambiguous: bool) -> Vec<String> {
+    if !forced {
+        replace_some(text, &r.from, &r.to)
+    } else if ambiguous {
+        let mut v = replace_some(text, &r.from, &r.to);
+        if v.len() > 1 {
+            v.retain(|s| s != text);
+        }
+        v
+    } else {
+        vec![replace_id(text, &r.from, &r.to)]
+    }
 }
 
 /// `text` の中の独立した `from` の出現のうち、選んだものだけを `to` に替えた文字列すべて（選ばない形を含む）。

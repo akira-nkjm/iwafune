@@ -97,10 +97,11 @@ fn sync(ws: &Workspace, target: Option<&str>, locked: bool) -> Result<CatalogSyn
 
 /// 取得・更新の前の設計と、その共有の品を新しい版と比べられるか。
 /// `fetch`（target なし）は、読めないキャッシュを飛ばして読む（取得が作り直す道）。飛ばした・lock の commit のキャッシュが無いなら
-/// 古い版を読めていないので、比べられない（`false`）。`update` は古い版との差分を取るので、読めないキャッシュは誤りにする。さらに、lock の commit の
-/// キャッシュが無い（修復を途中でやめた・`.fune/` を持たない clone など）ときは、先にその commit を取得して置いてから読む。
+/// 古い版を読めていないので、比べられない（`false`）。`update` は古い版との差分を取るので、読めないキャッシュは誤りにする。さらに、
+/// lock の commit のキャッシュが無い（修復を途中でやめた・`.fune/` を持たない clone など）共有カタログは、更新しないものも含めて
+/// 先にその commit を取得して置いてから読む（差分は共有カタログ全部を比べるため）。置けなかったものがあれば比べられない（`false`）。
 fn load_before(root: &Path, target: Option<&str>) -> Result<(fune_store::Snapshot, bool)> {
-    let Some(name) = target else {
+    if target.is_none() {
         return match fune_store::load(root) {
             Ok(snapshot) => {
                 let compared = locked_caches_present(root, &snapshot.design);
@@ -110,42 +111,56 @@ fn load_before(root: &Path, target: Option<&str>) -> Result<(fune_store::Snapsho
                 .map(|snapshot| (snapshot, false))
                 .map_err(store_error),
         };
-    };
-    let snapshot = fune_store::load(root).map_err(store_error)?;
-    if restore_locked(root, &snapshot.design, name)? {
-        return Ok((fune_store::load(root).map_err(store_error)?, true));
     }
-    Ok((snapshot, true))
+    let snapshot = fune_store::load(root).map_err(store_error)?;
+    let restore = restore_locked(root, &snapshot.design);
+    let compared = restore.missing == 0;
+    if restore.restored > 0 {
+        return Ok((fune_store::load(root).map_err(store_error)?, compared));
+    }
+    Ok((snapshot, compared))
 }
 
 /// lock に記録のある共有カタログの commit が、どれもキャッシュにあるか（無いものは、古い版を読めていない）。
 fn locked_caches_present(root: &Path, design: &fune_model::Design) -> bool {
-    design.project.catalogs.iter().all(|source| {
-        let locked = source
-            .shared_git()
-            .and(design.catalog_lock.as_ref())
-            .and_then(|l| l.get(&source.name));
-        locked.is_none_or(|l| cache::exists(root, &source.name, &l.commit))
+    locked_shared(design).all(|(source, locked)| cache::exists(root, &source.name, &locked.commit))
+}
+
+/// 共有カタログと、その lock の記録（記録のあるものだけ）。
+fn locked_shared(
+    design: &fune_model::Design,
+) -> impl Iterator<Item = (&CatalogSource, &LockedCatalog)> {
+    design.project.catalogs.iter().filter_map(|source| {
+        source.shared_git()?;
+        let locked = design.catalog_lock.as_ref()?.get(&source.name)?;
+        Some((source, locked))
     })
 }
 
-/// 更新する共有カタログの lock の commit のキャッシュが無ければ、その commit を取得して置く（置いたら true）。
-/// lock の取得元が今の `git` と違うときは、同じ取得元から取れないので何もしない。
-fn restore_locked(root: &Path, design: &fune_model::Design, name: &str) -> Result<bool> {
-    let Some(source) = design.project.catalogs.iter().find(|c| c.name == name) else {
-        return Ok(false);
+/// [`restore_locked`] の結果（置き直した数と、置き直せなかった数）。
+struct Restored {
+    restored: usize,
+    missing: usize,
+}
+
+/// lock の commit のキャッシュが無い共有カタログを、lock に記録した取得元から取得して置く。取得元を `fune.toml` で
+/// 変えたあとでも、古い版は lock の取得元にある。取得元にも写しにも無い（消された・繋がらない）ものは置けないので数える
+/// （更新は止めない。古い版が手に入らないまま、新しい版へ進めなくなるのを避ける）。
+fn restore_locked(root: &Path, design: &fune_model::Design) -> Restored {
+    let mut out = Restored {
+        restored: 0,
+        missing: 0,
     };
-    let (Some(git), Some(locked)) = (
-        source.shared_git(),
-        design.catalog_lock.as_ref().and_then(|l| l.get(name)),
-    ) else {
-        return Ok(false);
-    };
-    if locked.git != git || cache::exists(root, name, &locked.commit) {
-        return Ok(false);
+    for (source, locked) in locked_shared(design) {
+        if cache::exists(root, &source.name, &locked.commit) {
+            continue;
+        }
+        match fetch_one(root, source, &locked.git, Some(&locked.commit)) {
+            Ok(_) => out.restored += 1,
+            Err(_) => out.missing += 1,
+        }
     }
-    fetch_one(root, source, git, Some(&locked.commit)).map_err(|e| named(name, e))?;
-    Ok(true)
+    out
 }
 
 /// 共有カタログ 1 つを取得してキャッシュに置き、commit を返す。`keep` は動かさない lock の commit。

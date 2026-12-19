@@ -185,3 +185,78 @@ fn a_part_swap_keeps_the_pre_existing_error_of_a_same_named_modes_row() {
     ];
     plan(&snap, &ops).expect("the mode row's pre-existing error must not block the swap");
 }
+
+/// モードの入れ替え（count→count_A、SAFE→count）で、診断の文の定型語（`active must be at most count` の `count`）は
+/// ID ではないので書き換えない。対象のパス（`modes.count.GPS`）が改名に沿って替わるので、元の名前を引き継いだ別のモードの
+/// error とは、パスで区別できる（PR #748）。
+#[test]
+fn a_mode_swap_does_not_rewrite_the_fixed_words_of_a_message() {
+    let mut snap = snapshot();
+    snap.files.insert(
+        "modes/count.toml",
+        "label = \"Count\"\n\n[states]\nGPS = { state = \"on\", active = 2 }\n",
+    );
+    snap.design = fune_store::read::design_of(&snap.files);
+    let before = errors_of(&snap.design);
+    assert!(
+        before
+            .iter()
+            .any(|e| e.contains("mode.active") && e.contains("at most count")),
+        "{before:?}"
+    );
+    let ops = [
+        Op::RenameMode {
+            id: "count".into(),
+            to: "count_A".into(),
+        },
+        Op::RenameMode {
+            id: "SAFE".into(),
+            to: "count".into(),
+        },
+    ];
+    plan(&snap, &ops).expect("the renamed mode's pre-existing error must not block the swap");
+}
+
+/// モードの入れ替えで、元の名前を引き継いだモードに同じ文の error が新しく起きたら、元からあった error として通さない。
+#[test]
+fn a_mode_swap_still_rejects_the_same_error_on_the_reused_name() {
+    let mut snap = snapshot();
+    snap.files.insert(
+        "modes/count.toml",
+        "label = \"Count\"\n\n[states]\nGPS = { state = \"on\", active = 2 }\n",
+    );
+    snap.design = fune_store::read::design_of(&snap.files);
+    let ops = [
+        Op::RenameMode {
+            id: "count".into(),
+            to: "count_A".into(),
+        },
+        Op::RenameMode {
+            id: "SAFE".into(),
+            to: "count".into(),
+        },
+        Op::SetModeStates {
+            cells: vec![fune_ops::ModeCell {
+                mode: "count".into(),
+                part: "GPS".into(),
+                state: Some("on".into()),
+                duty: Default::default(),
+                active: Some(2),
+                spare_state: None,
+                eclipse: false,
+            }],
+        },
+    ];
+    match plan(&snap, &ops) {
+        Err(OpError::Rejected { diagnostics }) => assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.code == "mode.active" && d.path().as_deref() == Some("modes.count.GPS")),
+            "{diagnostics:?}"
+        ),
+        other => panic!(
+            "expected rejection, got {:?}",
+            other.map(|p| p.changes.len())
+        ),
+    }
+}
