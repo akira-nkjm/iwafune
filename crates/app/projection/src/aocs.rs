@@ -84,11 +84,16 @@ fn wheels_in_mode(
     let out: Vec<RwWheel> = by_role(ctx, Role::ReactionWheel)
         .flat_map(|p| {
             any_part = true;
+            // 使える台数が 0 の部品は、値を読まずに除く（使わない部品の値の不足で解析を止めない）
+            let usable = usable_units(ctx, p, mode, m);
+            if usable == Some(0) {
+                return Vec::new();
+            }
             let why = "Reaction wheel values";
             let axis = direction_body(ctx, p, "spin_axis", "Spin axis (part frame)", m);
             let h = parts::part_qty::<AngularMomentum>(ctx, p, "max_momentum", why, m);
             let t = parts::part_qty::<Torque>(ctx, p, "max_torque", why, m);
-            let usable = usable_units(ctx, p, mode, m).unwrap_or_else(|| {
+            let usable = usable.unwrap_or_else(|| {
                 incomplete = true;
                 0
             });
@@ -269,7 +274,7 @@ pub fn rw_unloading_for_mode(
     let mut m = MissingInputs::new();
     let t = timeline::timeline(ctx, mode, None, &mut m);
     let wheels = wheels_in_mode(ctx, mode, true, &mut m);
-    let thrusters = thrust::thrusters(ctx, &mut m);
+    let thrusters = thrust::thrusters(ctx, mode, &mut m);
     let attitude = mass_geometry::attitude(ctx, &mut m);
     let sc = attitude.as_ref().map(|(mp, basis)| DisturbanceSpacecraft {
         thrust: thrust::disturbance(ctx, mode, &thrusters, mp, &mut m),
@@ -311,6 +316,11 @@ pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> 
     let mtq: Vec<UnloadTimeMtq> = by_role(ctx, Role::Magnetorquer)
         .filter_map(|p| {
             any_mtq = true;
+            // 使える台数が 0 の部品は、値を読まずに除く（双極子 0 の磁気トルカも残さない）
+            let units = usable_units(ctx, p, mode.as_deref(), &mut m);
+            if units == Some(0) {
+                return None;
+            }
             let axis = direction_body(ctx, p, "axis", "Dipole direction (part frame)", &mut m);
             let dipole = parts::part_qty::<MagneticDipoleMoment>(
                 ctx,
@@ -319,9 +329,7 @@ pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> 
                 "Magnetorquer values",
                 &mut m,
             );
-            let units = usable_units(ctx, p, mode.as_deref(), &mut m)?;
-            // 使える台数が 0 の部品は双極子 0 の磁気トルカを残さず、集約から除く
-            (units > 0).then_some(())?;
+            let units = units?;
             Some(UnloadTimeMtq {
                 id: p.id.clone(),
                 axis: axis?,
@@ -330,10 +338,11 @@ pub fn unload_time(ctx: &Context<'_>) -> Result<UnloadTimeInput, MissingInputs> 
         })
         .collect();
     let field_sampling = timeline::sampling_of(ctx, SamplingSpan::OrbitAverage, &mut m);
-    let all_thrusters = thrust::thrusters(ctx, &mut m);
+    let all_thrusters = thrust::thrusters(ctx, mode.as_deref(), &mut m);
     let thrusters = thrust::combined(ctx, mode.as_deref(), &all_thrusters, &mut m);
     let none_in_use = mtq.is_empty() && thrusters.is_empty();
-    require_unloading_means(none_in_use, any_mtq || !all_thrusters.is_empty(), &mut m);
+    let any_thruster = by_role(ctx, Role::Thruster).next().is_some();
+    require_unloading_means(none_in_use, any_mtq || any_thruster, &mut m);
     let center_of_mass = if thrusters.is_empty() {
         None
     } else {

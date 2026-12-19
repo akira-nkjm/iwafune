@@ -66,23 +66,26 @@ const LOCK: &str = ".fune-report-lock";
 
 /// ファイルを書く。前回の書き出しが記録した図のうち、今回の出力に無いものだけを消す（利用者の置いた図は消さない）。
 ///
-/// 途中で失敗・中断しても所有の記録が実物と食い違わないよう、書く前に「前回の記録 ∪ まだ無い今回の図」を記録しておき、
-/// 既にあるファイル（利用者の図かもしれない）は書き終えてから記録する。消せなかった図は最後の記録にも残す
+/// 途中で止まっても（プロセスの中断）書いた図を回収できるよう、書く前に「前回の記録 ∪ まだ無い今回の図（予約）」を記録しておき、
+/// 既にあるファイル（利用者の図かもしれない）は書き終えてから記録する。書き込みが失敗したときは、書き始めた図だけを残して
+/// 記録を書き直す（書かなかった図の予約は外し、後から利用者が置いた同名の図を消さない）。消せなかった図は最後の記録にも残す
 /// （次回の書き出しで回収できる）。記録は一時ファイルから名前を変えて置き換え、書き出しの間は出力先のロックを持つ。
 fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir).with_context(|| format!("Cannot create {}", dir.display()))?;
     let _lock = lock_out_dir(dir)?;
     let previous = read_manifest(dir)?;
     let current = written_figures(result);
+    let reserved: Vec<&str> = current
+        .iter()
+        .copied()
+        .filter(|f| !previous.iter().any(|o| o == f) && is_absent(&dir.join(f)))
+        .collect();
+    let mut planned = previous.clone();
+    planned.extend(reserved.iter().map(|f| (*f).to_owned()));
+    write_manifest(dir, &planned)?;
     let mut owned = previous.clone();
-    for f in &current {
-        if !owned.iter().any(|o| o == f) && is_absent(&dir.join(f)) {
-            owned.push((*f).to_owned());
-        }
-    }
-    write_manifest(dir, &owned)?;
-    if let Err(e) = write_outputs(dir, result, &current, &mut owned) {
-        // 失敗の前に書いた図も記録に入れる（書いていない既存のファイルは入れない）。記録も書けなければ両方を伝える。
+    if let Err(e) = write_outputs(dir, result, &current, &reserved, &mut owned) {
+        // 失敗の前に書き始めた図だけを記録に残す（書いていない予約と既存のファイルは入れない）。記録も書けなければ両方を伝える。
         return Err(match write_manifest(dir, &owned) {
             Ok(()) => e,
             Err(w) => e.context(format!("{w:#}")),
@@ -96,22 +99,32 @@ fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
 }
 
 /// 出力のファイルを順に書き、書いた図（`figures` のもの）を `owned` に足す。
+/// 予約した図（`reserved`。書く前に無かったもの）は書き始める前に足す（書き込みが途中で失敗しても、作ったファイルは自分のもの）。
 fn write_outputs(
     dir: &Path,
     result: &ReportExport,
     figures: &[&str],
+    reserved: &[&str],
     owned: &mut Vec<String>,
 ) -> anyhow::Result<()> {
+    let own = |rel: &str, owned: &mut Vec<String>| {
+        if !owned.iter().any(|o| o == rel) {
+            owned.push(rel.to_owned());
+        }
+    };
     for f in &result.files {
         let path = dir.join(&f.path);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("Cannot create {}", parent.display()))?;
         }
+        if reserved.contains(&f.path.as_str()) {
+            own(&f.path, owned);
+        }
         std::fs::write(&path, &f.content)
             .with_context(|| format!("Cannot write {}", path.display()))?;
-        if figures.contains(&f.path.as_str()) && !owned.iter().any(|o| o == &f.path) {
-            owned.push(f.path.clone());
+        if figures.contains(&f.path.as_str()) {
+            own(&f.path, owned);
         }
     }
     Ok(())
@@ -307,6 +320,21 @@ mod tests {
         std::fs::remove_dir(dir.path().join("data.json")).unwrap();
         write_files(dir.path(), &export(&["data.json"])).unwrap();
         assert!(figs.join("mine.svg").exists(), "the user's figure is kept");
+    }
+
+    /// 書く前に失敗した書き出しは、書かなかった図の予約を記録に残さない（後から利用者が置いた同名の図を、次の書き出しで消さない）。
+    #[test]
+    fn failed_export_drops_reservations_for_figures_it_did_not_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let figs = dir.path().join("figs");
+        std::fs::create_dir(dir.path().join("data.json")).unwrap();
+        assert!(write_files(dir.path(), &export(&["data.json", "figs/u.svg"])).is_err());
+        assert!(!figs.join("u.svg").exists());
+        std::fs::create_dir_all(&figs).unwrap();
+        std::fs::write(figs.join("u.svg"), "user").unwrap();
+        std::fs::remove_dir(dir.path().join("data.json")).unwrap();
+        write_files(dir.path(), &export(&["data.json"])).unwrap();
+        assert!(figs.join("u.svg").exists(), "the user's figure is kept");
     }
 
     /// 記録は一時ファイルから置き換えるので、書き出しの後に一時ファイルは残らない。

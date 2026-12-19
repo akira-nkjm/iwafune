@@ -273,7 +273,20 @@ fn judge_budget(
         Err(e) => return unverified(case, NotVerifiedReason::Failed, Some(e.to_string())),
         Ok(t) => t,
     };
-    let b: &BudgetView = &totals.view;
+    let mut judged = judge_budget_view(&totals.view, kind, case);
+    // 判定しても未検証に戻っても、読めなかった配分の行の誤りは添える（直すまで直接のバジェットは出ない）
+    if let Some(e) = &totals.rows_error {
+        let note = format!("Allocation rows not read: {e}");
+        judged.detail = Some(match judged.detail.take() {
+            Some(d) => format!("{d}; {note}"),
+            None => note,
+        });
+    }
+    judged
+}
+
+/// 集計したバジェット `b` と要求の上限の比較（配分の行の誤りは呼び手が添える）。
+fn judge_budget_view(b: &BudgetView, kind: BudgetKind, case: Option<String>) -> ComplianceCase {
     if !b.missing.is_empty() {
         let paths: Vec<&str> = b.missing.iter().map(|m| m.path.as_str()).collect();
         let detail = Some(paths.join(", "));
@@ -303,11 +316,7 @@ fn judge_budget(
         case,
         verdict: Some(verdict),
         reason: None,
-        // 判定は続けても、読めなかった配分の行の誤りは添える（直すまで直接のバジェットは出ない）
-        detail: totals
-            .rows_error
-            .as_ref()
-            .map(|e| format!("Allocation rows not read: {e}")),
+        detail: None,
         message,
         message_en: None,
         value: total.cloned(),

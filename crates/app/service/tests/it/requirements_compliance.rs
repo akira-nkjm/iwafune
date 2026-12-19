@@ -373,3 +373,31 @@ fn an_invalid_allocation_row_does_not_hide_a_requirement_violation() {
     );
     assert!(direct.is_err(), "the direct budget keeps the input error");
 }
+
+/// 未計上の部品で未検証に戻るときも、読めなかった配分の行の誤りは捨てない（未計上の部品の説明と並べる）。
+#[test]
+fn an_invalid_allocation_row_is_reported_when_the_budget_is_not_verified() {
+    let tmp = tempfile::tempdir().unwrap();
+    copy_dir(&demo_root(), tmp.path());
+    let allocation = tmp.path().join("budget/allocation.toml");
+    let text = std::fs::read_to_string(&allocation).unwrap();
+    let text = text.replacen(
+        "{ value = 1.6, unit = \"kg\" }",
+        "{ value = 1.6, unit = \"V\" }",
+        1,
+    );
+    std::fs::write(&allocation, text).unwrap();
+    // 質量の無い部品を作る（合計は上限の内のまま、未計上の部品が残る）
+    let panel = tmp.path().join("parts/structure/PANEL_PZ.toml");
+    let text = std::fs::read_to_string(&panel).unwrap();
+    let start = text.find("[attr.mass]").unwrap();
+    std::fs::write(&panel, &text[..start]).unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let report = compliance(&ws).unwrap();
+    let mass = row(&report, "R_MASS");
+    assert_eq!(mass.verdict, None, "{mass:?}");
+    let detail = mass.detail.as_deref().unwrap_or_default();
+    assert!(detail.contains("PANEL_PZ"), "{mass:?}");
+    assert!(detail.contains("Allocation rows not read"), "{mass:?}");
+}

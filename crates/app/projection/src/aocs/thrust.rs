@@ -5,16 +5,23 @@ use crate::missing::MissingInputs;
 use crate::parts::{self, by_role, direction_body};
 use fune_model::Target;
 use fune_model::builtin::{Role, STATE_THRUSTER_FIRING};
+use fune_model::resolve::ResolvedPart;
 use sat_analysis::aocs::disturbance::{FiringThruster, ThrustDisturbance};
 use sat_analysis::aocs::rw_unloading::RwUnloadingRcsInput;
 use sat_analysis::aocs::thrusters::Thruster;
-use sat_analysis::modes::{ModeDef, Population, counted_states};
+use sat_analysis::modes::{ModeDef, Population, active_units, counted_states};
 use sat_analysis::structure::mass_properties::MassPropertiesSummary;
 use sat_units::typed::{Force, Fraction, Time};
 
 /// スラスタ（role = thruster）。位置は取付をたどった機体座標の部品原点、推力の向きは部品座標の `direction` を機体座標に回したもの。
-pub(super) fn thrusters(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<Thruster> {
+/// モード `mode` で日照中も蝕の中も使える台数が 0 のスラスタは、値を読まずに除く（[`idle_in_mode`]）。
+pub(super) fn thrusters(
+    ctx: &Context<'_>,
+    mode: Option<&str>,
+    m: &mut MissingInputs,
+) -> Vec<Thruster> {
     by_role(ctx, Role::Thruster)
+        .filter(|p| !idle_in_mode(ctx, p, mode))
         .filter_map(|p| {
             let why = "Thruster values";
             let thrust = parts::part_qty::<Force>(ctx, p, "thrust", why, m);
@@ -30,6 +37,27 @@ pub(super) fn thrusters(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<Thruste
             })
         })
         .collect()
+}
+
+/// 部品 `p` が、モード `mode` の割り当てでも、その蝕の上書きを当てた割り当て（`in_eclipse`）でも、使える台数が確かに 0 か。
+/// 台数の指定の誤りは 0 とみなさない（値を読み、誤りは `usable_units`・`firing_in` が不足入力にする）。
+fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool {
+    let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
+    let idle = |d: Option<&ModeDef>| {
+        let population = Population {
+            count: p.count_or_one(),
+            redundancy: parts::redundancy(p),
+            states: &p.states,
+        };
+        matches!(
+            active_units(d.and_then(|d| d.assignment(&p.id)), population),
+            Ok(0)
+        )
+    };
+    match &def {
+        None => idle(None),
+        Some(d) => idle(Some(d)) && idle(Some(&d.in_eclipse())),
+    }
 }
 
 /// 員数分（`usable_units`）の同一スラスタをまとめた 1 本（推力が台数倍。トルク・力・推薬流量は台数に比例し、比推力は同じ）。
