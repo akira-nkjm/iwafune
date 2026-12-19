@@ -75,7 +75,7 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 
 Each `propagated` maneuver starts at the current orbit, time and mass of the sequence. The Edelbaum estimate sets the time limit for the integration. The integrated delta-v and duration are used for that maneuver, and the ending orbit provides any omitted target elements for the next maneuver, even if the target was missed. With an unwritten propellant load, each initial-mass iteration recomputes the sequence. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant from the nominal integration. When the analytic mass iteration exhausts its ratio updates, it tries a secant update.
 
-Powered propagation requires an inclination change of at most 2 radians (about 114.6°) for Edelbaum steering. For a plane-change target at 0° or 180°, it resolves arrival to the angle swept by the orbit normal in one control step and ends at the interpolated closest approach to the equator in that step.
+Powered propagation requires an inclination change of at most 2 radians (about 114.6°) for Edelbaum steering. When the inclination is the stopping condition (the inclination change dominates the semi-major-axis change) and the target is 0° or 180°, it resolves arrival to the angle swept by the orbit normal in each control step and ends at the interpolated closest approach to the equator within the step where it arrives. When the semi-major-axis change dominates, the semi-major axis is the stopping condition and there is no such interpolation.
 
 ## propulsion.dv_budget — Delta-v budget
 
@@ -113,7 +113,7 @@ flowchart LR
 
 *Computed unloading adds to any written allowance in the category `unloading`.*
 
-**Unloading per leg.** The legs are the phases in order when any has a `duration` (a phase without a `duration` whose unloading cannot be built contributes nothing and is not a leg, so it does not stop the other legs), otherwise one leg with the design orbit and the mission duration. For each leg, `aocs.rw_unloading` samples the signed body axes and body diagonals. When the RCS can unload each sample, the direction requiring the most propellant supplies the daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
+**Unloading per leg.** The legs are the phases in order when any has a `duration` (a phase without a `duration` whose unloading cannot be built contributes nothing and is not a leg, so it does not stop the other legs; the exception is a phase that names an undefined configuration, which is a missing input and makes the whole unloading estimate `unloading_inputs_missing`), otherwise one leg with the design orbit and the mission duration. For each leg, `aocs.rw_unloading` samples the signed body axes and body diagonals. When the RCS can unload each sample, the direction requiring the most propellant supplies the daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
 
 ```math
 H_\mathrm{day}=\frac{\lVert\mathbf H_\mathrm{sec}\rVert\,T_\mathrm{day}}{P},\qquad
@@ -216,7 +216,7 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 \tag{5}
 ```
 
-The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. A nominal Hohmann coast is half the ellipse period. With `via_altitude` the transfer is bi-elliptic. In either case the reported coast runs between the earliest and latest retained burns. A negligible endpoint burn removes its adjacent coast leg.
+The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. A nominal Hohmann coast is half the ellipse period. With `via_altitude` the transfer is bi-elliptic. In either case the reported coast is the time span covered by the retained burns. A negligible endpoint burn removes its adjacent coast leg.
 
 ![Apsidal transfer and tangent burns](../assets/figures/propulsion-transfer.svg)
 

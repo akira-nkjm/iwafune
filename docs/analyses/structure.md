@@ -125,7 +125,7 @@ The demo's paddle `SAP_PY` has a sun-tracking joint (axis $+Y$, range ±90°), s
 
 **Panel on a drive (hand calculation of the joint test).** A 9 kg bus box $0.2\times0.3\times0.1$ m at the origin and a 1 kg thin panel $0.6\times0.4$ m at $(2,0,0)$ m on a joint about $Z$ through the origin ($M=10$ kg). The centre of mass is $0.2(\cos\theta,\sin\theta,0)$ m: a circle of radius $mr/M=0.2$ m, so $x$ runs from $-0.2$ to $0.2$ m. The bus is $\operatorname{diag}(0.075,0.0375,0.0975)$ and the panel $\operatorname{diag}(0.16,0.36,0.52)/12$ kg·m². At $\theta=0$ the offsets are $0.2$ m (bus) and $1.8$ m (panel), so $J_{xx}=0.075+0.16/12=0.088333$, $J_{yy}=0.0375+9(0.04)+0.03+3.24=3.6675$, $J_{zz}=0.0975+0.36+0.52/12+3.24=3.740833$ kg·m². At $\theta=90°$ the panel lies along $Y$ and its own inertia swaps: $J_{xx}=0.075+0.36+0.03+3.24=3.705$, $J_{yy}=0.0375+0.16/12=0.050833$, $J_{zz}$ unchanged. The program's diagonal envelope has these as minimum and maximum, at $0$ and $\pm90°$. A part mounted on the panel moves with it: a 0.5 kg point at $(3,0,0)$ m takes the $x$ minimum to $-3.5/10.5$ m, and held fixed it would give $(-2+1.5)/10.5$ m.
 
-For `BUS_FRAME` the offset is $\mathbf d=(-0.001616,-0.009822,-0.003231)$ m. For the turned `CELL_MOD_1` the long side lies along body $Z$, so its local $zz$ moment is the body $xx$ moment.
+For `BUS_FRAME` the offset is $\mathbf d=(-0.001237203,-0.006576154,0.002667087)$ m. For the turned `CELL_MOD_1` the long side lies along body $Z$, so its local $zz$ moment is the body $xx$ moment.
 
 ### Limits
 
@@ -246,7 +246,7 @@ Which unrelated part boxes overlap more than the tolerance, and which shallow, s
 | Oriented boxes and mount relationships | $\mathbf r_A,\hat{\mathbf u}_{Ai},h_{Ai}$ | m, 1, m | `size`, poses, mount chains | Parts without usable boxes are skipped |
 | Penetration tolerance | $\delta$ | m | `analysis.structure.interference_tolerance` | 0.0001 m |
 | Accepted findings | — | — | `analysis.structure.acknowledged`, `finding = "interference"` | None |
-| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: written pose only. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint is evaluated at its written `angle` only (nothing is added when that angle is 0) |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: written pose only. A zero axis is a missing input naming the joint. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint is evaluated at its written `angle` only (nothing is added when that angle is 0) |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (`pose::moving_joints`) | — |
 
 ### Equations
@@ -354,7 +354,7 @@ Does a spacecraft part box enter a thruster plume, sensor field of view or anten
 | Carrier and obstacle boxes | $B_i$ | m | `size`, mount pose and configuration | Unsized obstacles skipped. Unsized carrier uses part origin |
 | Range | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | Diagonal of the body-aligned bounding box of usable boxes and carrier origins, and of the sphere about each swept joint's pivot that its moved parts can reach (so the default drops nothing at any joint angle; a written value applies to the sweep as well) |
 | Accepted findings | — | — | `analysis.structure.acknowledged`, `finding = "cone_clearance"` | None |
-| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)) | None: written pose only. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint is evaluated at its written `angle` only |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)) | None: written pose only. A zero axis is a missing input naming the joint. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint is evaluated at its written `angle` only |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (`pose::moving_joints`); a carrier on such a part turns its cone | — |
 
 A carrier without an axis, with a zero axis, without a half-angle or with one outside $(0,\pi/2)$ is listed in `skipped_carriers` and not judged. If carriers were given but every one was skipped, so that no cone was judged, the `cone_clearance` summary is a `warning` (not `ok`) and says that nothing could be judged.
