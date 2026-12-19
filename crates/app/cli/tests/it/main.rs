@@ -46,6 +46,7 @@ mod parity_orbit_state;
 mod parity_orbit_view;
 mod parity_pages;
 mod parity_phase;
+mod parity_phase_copy;
 mod parity_project;
 mod parity_record_fields;
 mod parity_remove_referenced;

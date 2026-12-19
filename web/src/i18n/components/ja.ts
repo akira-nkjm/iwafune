@@ -166,8 +166,6 @@ export const componentsJa = {
         "フォルダ名（parts/<サブシステム>/<ID>/）になります。同じ親の下に同じ ID のグループがあれば、そこへ加えます。",
       idIsPart:
         "その ID は既存の部品です。入れると、その部品が組立品になり、選んだ部品はその子になります。",
-      idUnderAssembly:
-        "組立品の下には新しいグループを作れません。この下にある既存のグループの ID を入れてください。",
       partsLabel: "グループに入れる部品（同じ親のもの）",
       summary: (group: string, count: number) => `${count} 個の部品を ${group} にまとめる`,
       confirm: "まとめる",

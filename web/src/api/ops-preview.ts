@@ -10,7 +10,7 @@ import { keys } from "./keys";
 import { useApplying } from "./ops-apply";
 import { currentRevision, useDesign } from "./queries";
 import { recovering } from "./recovery";
-import { refreshDerived } from "./refresh";
+import { refreshDesignFirst } from "./refresh";
 import type { ApplyRequest, ApplyResult, Op } from "./types";
 
 /**
@@ -42,7 +42,8 @@ async function dryRunRecovering(qc: QueryClient, ops: Op[], json: string): Promi
   } catch (e) {
     if (!(e as ApiError).revisionConflict) throw e;
     const now = await recovering(async () => {
-      await refreshDerived(qc);
+      // 要るのは設計の revision だけ。画面の解析などの読み直しは始めるだけで、待たない
+      await refreshDesignFirst(qc);
       return currentRevision(qc);
     });
     if (now === null || now === sent) throw e;

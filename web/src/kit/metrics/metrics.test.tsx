@@ -29,6 +29,24 @@ describe("TickBar の marker", () => {
   });
 });
 
+const VOID = new Set(["br", "hr", "img", "input", "meta", "link", "path", "circle", "rect"]);
+
+/** `role="meter"` を持つ各要素について、その祖先の要素の属性の文字列（外側から）。要素の入れ子を開き・閉じタグで追う */
+function meterAncestors(html: string): string[][] {
+  const stack: { tag: string; attrs: string }[] = [];
+  const found: string[][] = [];
+  for (const m of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*?)(\/?)>/g)) {
+    const [, closing, tag = "", attrs = "", selfClosing] = m;
+    if (closing) {
+      while (stack.length > 0 && stack.pop()?.tag !== tag);
+      continue;
+    }
+    if (attrs.includes('role="meter"')) found.push(stack.map((s) => s.attrs));
+    if (!selfClosing && !VOID.has(tag)) stack.push({ tag, attrs });
+  }
+  return found;
+}
+
 describe("KpiCard の目盛りバー", () => {
   const html = (props: { loading?: boolean; ratio?: number | null; barLabel?: string }) =>
     renderToStaticMarkup(
@@ -39,11 +57,13 @@ describe("KpiCard の目盛りバー", () => {
 
   it("読み込み中は 0% のメーターとして読み上げさせない", () => {
     const out = html({ loading: true, ratio: 0.4, barLabel: "質量の使用率" });
-    // メーターは支援技術から隠した枠の中にだけある
-    const bar = out.slice(out.indexOf('aria-hidden="true"'));
-    expect(out).toContain('aria-hidden="true"');
-    expect(out.slice(0, out.indexOf('aria-hidden="true"'))).not.toContain('role="meter"');
-    expect(bar).toContain('role="meter"');
+    // メーターは支援技術から隠した枠の子孫にだけある（文字列の位置ではなく、要素の入れ子で確かめる）
+    expect(meterAncestors(out)).toHaveLength(1);
+    for (const ancestors of meterAncestors(out))
+      expect(ancestors.some((attrs) => attrs.includes('aria-hidden="true"'))).toBe(true);
+    // 読み込み中でなければ、隠さない
+    for (const ancestors of meterAncestors(html({ ratio: 0.4, barLabel: "質量の使用率" })))
+      expect(ancestors.some((attrs) => attrs.includes('aria-hidden="true"'))).toBe(false);
   });
 
   it("読み込み中でも、測れるものが無いカードは破線のまま（0% にしない）", () => {

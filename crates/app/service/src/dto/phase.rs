@@ -8,7 +8,8 @@ use ts_rs::TS;
 
 /// `fune phase add|set <ID> --label … --order 1 --start … --end … --duration "30 d" --modes SAFE,NOMINAL` の引数（文字列のまま）。
 /// 書かなかった旗（省略・null・空の文字列）は書かない。量（`"30 d"`）と整数（`"1"`）を読むのは service。
-/// 軌道（`[orbit]`）と姿勢則（`[law.<モード>]`）の欄はここには無い（`fune phase set-field`。`set` は今のまま残す）。
+/// 軌道（`[orbit]`）と姿勢則（`[law.<モード>]`）は `fields`（`--field PATH=VALUE`）と `orbit`（`--orbit`）で、見出しと同じ 1 回の編集で書く
+/// （`fields` を書かなければ今のまま残す）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(optional_fields = nullable)]
@@ -28,6 +29,14 @@ pub struct PhaseText {
     /// 解析ケースがこのフェーズで使う形態の ID。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub configuration: Option<String>,
+    /// 軌道・姿勢則の上書きの欄（`PATH=VALUE`。`PATH` は `fune phase set-field` のパス、`VALUE` はそれに打つ値。`=` の最初のものが区切り）。
+    /// `orbit.*` を 1 つでも書けば軌道の上書きを丸ごとこの欄の値に置き換え、`law.*` を 1 つでも書けば姿勢則の上書きを丸ごと置き換える。
+    /// 書かなければ今の上書きを残す。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields: Option<Vec<String>>,
+    /// 真なら軌道の上書きを `orbit.*` の欄の値に置き換える（欄が無ければ空の上書き）。偽・省略なら `orbit.*` の欄があるときだけ置き換える。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orbit: Option<bool>,
 }
 
 /// 軌道・姿勢則の上書きの欄 1 つ。

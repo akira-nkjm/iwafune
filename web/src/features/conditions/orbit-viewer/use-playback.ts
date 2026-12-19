@@ -33,6 +33,21 @@ export function startTime(t: number, span: number, repeats: boolean): number {
   return t >= span && !repeats ? 0 : t;
 }
 
+/**
+ * 再生を始める。解決した開始時刻を最新の時刻（`latest`）だけでなく React の状態（`setT`）にも反映する。
+ * 状態が終端のままだと、最初のフレームの前に再描画が入ったとき `latest` が終端へ戻され、再生がすぐ止まる。
+ */
+export function beginPlayback(
+  latest: { current: number },
+  { span, repeats }: { span: number; repeats: boolean },
+  setT: (t: number) => void,
+): void {
+  const start = startTime(latest.current, span, repeats);
+  if (start === latest.current) return;
+  latest.current = start;
+  setT(start);
+}
+
 /** 再生の状態と、アニメーションフレームごとに時刻を進める仕掛け */
 export function usePlayback({
   t,
@@ -54,7 +69,7 @@ export function usePlayback({
     let frame = 0;
     let last: number | null = null;
     // 端で止まったあとに再生ボタンを押したときは、先頭から（再生中に終端へ動かしたときは止める）
-    latest.current = startTime(latest.current, span, repeats);
+    beginPlayback(latest, { span, repeats }, setT);
     const tick = (now: number) => {
       if (last !== null) {
         const r = advance(latest.current, (now - last) / 1000, { span, speed, repeats });

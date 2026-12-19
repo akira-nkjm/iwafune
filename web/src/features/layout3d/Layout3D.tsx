@@ -140,18 +140,20 @@ function PlacementLayout3D({
           ? {
               mode,
               snap: step,
+              scope: configuration ?? "",
               onPlace: (id, p, q, onFailed) =>
                 // 機体座標のまま送る。取付点に対する相対への換算はサーバー（POST /parts/{id}/place_body）
-                place.mutate(
-                  {
+                // 失敗の復元は要求ごとの Promise で受ける（`mutate` の呼び出しごとの `onError` は、次の保存で前の要求から外れる）。
+                // エラーの表示（toast など）は mutation 側の `onError` が行うので、ここでは握りつぶすだけ
+                place
+                  .mutateAsync({
                     part: id,
                     configuration: configuration ?? undefined,
                     position: { x: p[0], y: p[1], z: p[2], unit: "m" },
                     orientation: { w: q[0], x: q[1], y: q[2], z: q[3] },
                     summary: L.moved(id),
-                  },
-                  { onError: onFailed },
-                ),
+                  })
+                  .catch(onFailed),
             }
           : undefined
       }
@@ -391,6 +393,7 @@ function Layout3DFrame({
             selected={selected}
             onSelect={pick}
             unplaced={unplaced}
+            readOnly={!edit}
             className={cn(
               "order-3 @min-[700px]:order-none",
               fill
@@ -411,6 +414,7 @@ function Inspector({
   selected,
   onSelect,
   unplaced,
+  readOnly,
   className,
 }: {
   design: DesignView;
@@ -418,6 +422,8 @@ function Inspector({
   selected: string | null;
   onSelect: (id: string) => void;
   unplaced: string[];
+  /** 配置の欄を編集できない（箱を動かす手段が渡っていない間。3D と同じく、別の形態の姿勢を上書きしない） */
+  readOnly: boolean;
   className?: string;
 }) {
   const L = useT().systems.layout3d;
@@ -434,6 +440,7 @@ function Inspector({
             design={design}
             part={part}
             configuration={configuration}
+            readOnly={readOnly}
           />
         </DetailSection>
       ) : (

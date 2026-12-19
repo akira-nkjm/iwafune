@@ -241,6 +241,18 @@ describe("再取得での描く区間の照らし合わせ", () => {
       selected: 1,
     });
   });
+  it("明示の選択がなくても、時刻を動かしていた区間（先頭）を ID で引き継ぐ", () => {
+    // 先頭は A だった。並びが [B, A] に変わっても、時刻の対象は A のまま
+    expect(reconcilePhases([ph("A"), ph("B")], [ph("B"), ph("A")], [0, 1], null, [0, 1])).toEqual({
+      enabled: [0, 1],
+      selected: 1,
+    });
+    // 並びが変わらなければ、明示の選択のないまま
+    expect(reconcilePhases([ph("A"), ph("B")], [ph("A"), ph("B")], [0, 1], null, [0, 1])).toEqual({
+      enabled: [0, 1],
+      selected: null,
+    });
+  });
   it("描けなくなった区間は外し、区間が減って添字が範囲外にならない", () => {
     const prev = [ph("A"), ph("B"), ph("C")];
     const next = [ph("A")];
