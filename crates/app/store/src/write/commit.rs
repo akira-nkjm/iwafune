@@ -150,6 +150,11 @@ fn commit_with(
             bad.path
         )));
     }
+    if changes.iter().any(|c| c.after.is_some()) {
+        // 新しいプロジェクト（`project::init`・`demo::init`）は、まだ無いルートに書く。包含検査はルートを解決するので先に作る
+        fs::create_dir_all(root)
+            .map_err(|e| fail(format!("Cannot create {}: {e}", root.display())))?;
+    }
     ensure_inside_root(root, changes)?;
     let targets: Vec<PathBuf> = changes.iter().map(|c| root.join(&c.path)).collect();
     let tmps = prepare(changes, &targets)?;

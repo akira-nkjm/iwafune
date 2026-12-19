@@ -2155,7 +2155,7 @@ check    = "range_low:BAT:operating"
 - 1 つの基準に複数の要求: 最も厳しいものが適用されます（`at_most` は最小、`at_least` は最大）。適合表は今も**各行を自分の制約に対して判定します**。
   その基準を共有するほかの要求なしに、解析やバジェットを再実行するので（`RemoveRequirement` の Op の下書きで。何も保存しません）、緩い要求は、厳しいものが満たされれば満たされ、違反した厳しい要求が、緩いものを失敗にすることはありません。
 - 方向や次元が違う: 制約の種類や次元が宣言された検査と一致しない要求（または `at_most` でないバジェットの要求）は、基準ではなく、`fune check` は
-  `requirement.criterion_kind` / `requirement.criterion_dimension` をエラーとして報告します。族を指す `check`（`structure.launch_fit` の軸なしの `frequency`）は、その族に含まれる最初の宣言に対して検査します。同じ族の宣言は向きと次元が同じ（`frequency:lateral` と `frequency:axial`）なので、どれを読んでも結果は変わりません。
+  `requirement.criterion_kind` / `requirement.criterion_dimension` をエラーとして報告します。族を指す `check`（`structure.launch_fit` の軸なしの `frequency`）は、その族に含まれる宣言に対して検査します。同じ族の宣言は向きと次元が同じ（`frequency:lateral` と `frequency:axial`）なので、どの宣言で検査しても結果は変わりません。
 - 要求が無い: 解析またはバジェットは、設定が無かったときと同じように走ります（その検査に判定はなく、解析の既定、または DoD の限度は入力不足）。
 - 部品の温度範囲は部品の属性のままです（`temp_op`、`temp_survival`、`temp_perf`）。温度の要求（`range_low:<node>:<kind>`、`range_high:<node>:<kind>`）は、その検査について、節点の範囲を**厳しくだけ**できます
   （部品の範囲と要求のうち厳しいほうが適用されます）。部品の範囲より緩い要求はそれを広げません。検査のメッセージは、効果がないと述べます（部品の範囲と等しい要求は何も加えません）。

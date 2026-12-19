@@ -189,6 +189,7 @@ Thermal external heat follows the joint. Thermal image playback displays parts i
 
 - **Fetch** downloads the commits recorded in `catalog.lock`. It is the same as `fune catalog fetch`.
 - **Update** moves the record to the latest commit and shows the items that were added, removed or changed.
+- When Fetch or Update could not compare with the previous version (its cache was rebuilt, or could not be fetched), the dialog says so instead of listing item changes.
 - **Add shared catalog** asks for a name, a git URL and a revision. It adds the entry to `fune.toml`; press Fetch afterwards. Fetch stays available after every shared catalog is removed, so you can tidy the record in `catalog.lock`.
 
 After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is shown at a time. A git timeout reports which command exceeded the limit during Fetch or Update.
