@@ -59,6 +59,19 @@ describe("parseMarker / findMarkers", () => {
     const three = "text \\\\\\<!-- screenshot: /design/y — 説明 -->\n";
     expect(findMarkers(three)).toEqual([]);
   });
+  it("リスト項目の中のコードの字下げは、タブを 4 桁のタブ位置で数える（空白に置き換えても同じ結果）", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/746#discussion_r4976150587
+    const body = (indent: string) =>
+      `- item\n  \`\`\`\n${indent}<!-- screenshot: /hidden — H -->\n  \`\`\`\n<!-- screenshot: /visible — V -->\n`;
+    expect(findMarkers(body("\t")).map((m) => m.route)).toEqual(["/visible"]);
+    expect(findMarkers(body("    ")).map((m) => m.route)).toEqual(["/visible"]);
+  });
+  it("水平線（`- - -`）はリスト項目ではない", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/746#discussion_r4976150601
+    const md =
+      "- - -\n  ```\n<!-- screenshot: /hidden — H -->\n  ```\n<!-- screenshot: /visible — V -->\n";
+    expect(findMarkers(md).map((m) => m.route)).toEqual(["/visible"]);
+  });
   it("リスト項目の中で閉じていないフェンスは、リストの終わりで閉じる（Markdown のビルドと同じ範囲）", () => {
     // https://github.com/akira-nkjm/iwafune/pull/699#pullrequestreview-6374059653
     const md = "- 項目\n  ```\n  code\n\n<!-- screenshot: /after — A -->\n";

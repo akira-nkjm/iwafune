@@ -77,6 +77,21 @@ describe("dry_run の版ずれからの回復", () => {
     expect(qc.getQueryState(keys.analysisResults)?.fetchStatus).toBe("fetching");
   });
 
+  it("設計の下の問い合わせ（部品の詳細など）の読み直しが遅くても、設計が読めれば送り直す", async () => {
+    // https://github.com/akira-nkjm/iwafune/pull/746#discussion_r4976150611
+    const slow = new QueryObserver(qc, {
+      queryKey: [...keys.design, "part", "BUS_FRAME"],
+      queryFn: () => new Promise<never>(() => {}),
+    });
+    slow.subscribe(() => {});
+    const outcome = await Promise.race([
+      qc.fetchQuery(dryRunOptions(qc, OPS, false)).then(() => "recovered"),
+      new Promise((resolve) => setTimeout(() => resolve("waiting"), 200)),
+    ]);
+    expect(outcome).toBe("recovered");
+    expect(server.dryRuns).toEqual(["r1", "r2"]);
+  });
+
   it("読み直しても revision が進まなければ送り直さず、版ずれの理由を返す（ループしない）", async () => {
     server.stuck = true;
     await expect(qc.fetchQuery(dryRunOptions(qc, OPS, false))).rejects.toMatchObject({

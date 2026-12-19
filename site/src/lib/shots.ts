@@ -45,13 +45,21 @@ function withoutInlineCode(line: string): string {
     .replace(/(\\+)</g, (all, slashes: string) => (slashes.length % 2 === 1 ? slashes : all));
 }
 
-/** 行頭の空白の数。 */
+/** 行頭の字下げの桁数（タブは CommonMark と同じく 4 桁のタブ位置まで進める）。 */
 function indentOf(line: string): number {
-  return line.length - line.trimStart().length;
+  let column = 0;
+  for (const ch of line) {
+    if (ch === " ") column += 1;
+    else if (ch === "\t") column += 4 - (column % 4);
+    else break;
+  }
+  return column;
 }
 
 /** リスト項目の開始行なら、その項目の内容が始まる桁（継続行に要るインデント）。そうでなければ null。 */
 function listContentOffset(line: string): number | null {
+  // 水平線（`- - -`、`***` など）はリスト項目ではない
+  if (/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line)) return null;
   const m = /^( {0,3})([-*+]|\d{1,9}[.)])( +)\S/.exec(line);
   if (!m) return null;
   return (m[1]?.length ?? 0) + (m[2]?.length ?? 0) + Math.min(m[3]?.length ?? 1, 4);
