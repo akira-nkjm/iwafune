@@ -4,6 +4,7 @@
 //! 2. 退避: 上書き・削除するファイルを `.<名前>.bak` に複製する。
 //! 3. 反映: tmp を rename で置き換え、削除対象を消す。途中で失敗したら反映済みの分を退避から戻し、
 //!    新規作成した分は消してからエラーを返す。
+//!    中身を写す新規作成の書きかけを消せなかったときは、そのパスを誤りに書き、「前の状態へ戻した」とは報告しない（`partial`）。
 //!
 //! tmp と退避は新規作成で開く（既にあれば残骸として消してから作る。シンボリックリンクを辿って外を書き換えない）。
 //! 書き込み先はプロジェクトの中だけ（絶対パス・`..` を含むパス、外を指すシンボリックリンクの下は拒む）。
@@ -12,6 +13,7 @@
 //! 反映の最中にプロセスごと落ちた場合は退避が残るので、人が戻せる。
 
 mod noreplace;
+mod partial;
 
 use super::FileChange;
 use crate::error::StoreError;
@@ -90,10 +92,9 @@ fn create_new_from(
                 .create_new(true)
                 .open(target)?;
             if let Err(e) = io::copy(&mut source, &mut dest) {
-                // 書きかけを残さない（自分が作ったファイルなので消してよい）
+                // 書きかけを残さない（自分が作ったファイルなので消してよい）。消せなければ、残ったことを誤りに書く
                 drop(dest);
-                let _ = fs::remove_file(target);
-                return Err(e);
+                return Err(partial::discard(target, e, fs::remove_file(target)));
             }
         }
     }
@@ -184,17 +185,23 @@ fn commit_with(
             return Err(fail(format!(
                 "Could not apply {}: {error} ({})",
                 target.display(),
-                if restored {
-                    "rolled back to the previous state"
-                } else {
-                    "could not roll back; restore from the .*.bak files"
-                }
+                rollback_note(restored, partial::is_left_behind(&error))
             )));
         }
     }
     cleanup(&backups);
     remove_empty_dirs(root, changes);
     Ok(())
+}
+
+/// 反映に失敗したときの、戻した結果の説明。`restored` はほかの反映済みの分を戻せたか、`left_behind` は失敗した新規作成の
+/// 書きかけが正本の名前に残ったか（残っていれば、ほかを戻せても前の状態ではない）。
+fn rollback_note(restored: bool, left_behind: bool) -> &'static str {
+    match (restored, left_behind) {
+        (false, _) => "could not roll back; restore from the .*.bak files",
+        (true, true) => "rolled back the other files, but the partial file is left; remove it",
+        (true, false) => "rolled back to the previous state",
+    }
 }
 
 /// 書くファイルを tmp に書き出す。
@@ -309,6 +316,18 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
             .collect();
         assert!(leftovers.is_empty());
+    }
+
+    /// 失敗した新規作成の書きかけが残ったら、ほかを戻せても「前の状態へ戻した」とは言わない。
+    #[test]
+    fn a_partial_file_left_behind_is_not_reported_as_rolled_back() {
+        assert_eq!(
+            rollback_note(true, false),
+            "rolled back to the previous state"
+        );
+        assert!(!rollback_note(true, true).contains("previous state"));
+        assert!(rollback_note(true, true).contains("partial file"));
+        assert!(rollback_note(false, true).contains("could not roll back"));
     }
 
     #[test]

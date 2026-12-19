@@ -659,3 +659,60 @@ fn update_without_the_old_version_reports_that_it_could_not_compare() {
     assert!(updated.lock_changed);
     assert_ne!(updated.catalogs[0].commit, first.catalogs[0].commit);
 }
+
+/// 無い名前の `update` は、古い版の置き直し（取得）を始める前に拒む（PR #748）。
+#[test]
+fn update_of_an_unknown_name_does_not_restore_anything() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let cache = ws
+        .root()
+        .join(format!(".fune/catalogs/lab/{}", first.catalogs[0].commit));
+    std::fs::remove_dir_all(&cache).unwrap();
+    let typo = shared_catalog::update(
+        &ws,
+        &CatalogUpdateRequest {
+            name: "typo".into(),
+        },
+    );
+    assert_eq!(typo.unwrap_err().kind(), ErrorKind::NotFound);
+    assert!(!cache.exists(), "an unknown name must not start a fetch");
+}
+
+/// 更新しない共有カタログの固定 commit は、比べられないときも要る。どこからも取得できなければ、`update` は誤りで止まり、
+/// `catalog.lock` は変わらない（docs/guide/cli.md）。
+#[test]
+fn update_still_needs_the_pinned_commit_of_the_other_catalogs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let other = tmp.path().join("other-repo");
+    git(
+        tmp.path(),
+        &["clone", "-q", &url(&repo), other.to_str().unwrap()],
+    );
+    let toml = ws.root().join("fune.toml");
+    let mut text = std::fs::read_to_string(&toml).unwrap();
+    text.push_str(&format!(
+        "\n[[catalog]]\nname = \"extra\"\ngit  = \"{}\"\nrev  = \"main\"\n",
+        url(&other)
+    ));
+    std::fs::write(&toml, text).unwrap();
+    let ws = Workspace::open(ws.root()).unwrap();
+    shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let lock = std::fs::read_to_string(ws.root().join("catalog.lock")).unwrap();
+    // `extra` の取得元・写し・キャッシュを、どれも無くす
+    std::fs::remove_dir_all(&other).unwrap();
+    std::fs::remove_dir_all(ws.root().join(".fune/catalogs/extra")).unwrap();
+    make_heavier(&repo);
+    let updated = shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() });
+    assert!(updated.is_err());
+    assert_eq!(
+        std::fs::read_to_string(ws.root().join("catalog.lock")).unwrap(),
+        lock
+    );
+}
