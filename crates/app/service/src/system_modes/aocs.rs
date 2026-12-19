@@ -10,14 +10,7 @@ use sat_analysis::aocs::{RwUnloading, SensorFov, UnloadTime, UnloadTimeOutput};
 use sat_analysis::spec::{Analysis, Verdict};
 use sat_units::typed::{AngularMomentum, Dimensionless, NamedKind, Time};
 
-/// モードに依らない解析の結果（アンロード時間）。全モードで 1 回だけ求めて使い回す。
-struct ModeIndependent {
-    unload_times: Vec<AocsUnloadTime>,
-    unloading: AocsAnalysisState,
-}
-
 pub(super) fn views(s: &Snapshot) -> Result<Vec<crate::dto::SystemModeView>> {
-    let shared = mode_independent(s)?;
     s.design
         .ordered_modes()
         .into_iter()
@@ -26,39 +19,18 @@ pub(super) fn views(s: &Snapshot) -> Result<Vec<crate::dto::SystemModeView>> {
                 id: mode.id.to_string(),
                 sunlit: Default::default(),
                 eclipse: Default::default(),
-                aocs: Some(mode_view_with(s, mode.id.as_str(), &shared)?),
+                aocs: Some(mode_view(s, mode.id.as_str())?),
                 power: None,
             })
         })
         .collect()
 }
 
-/// 1 モードのカード（アンロード時間も求める。複数モードを並べるときは `views` が 1 回だけ求める）。
-#[cfg(test)]
-pub(super) fn mode_view(s: &Snapshot, mode: &str) -> Result<AocsModeView> {
-    mode_view_with(s, mode, &mode_independent(s)?)
-}
-
 /// 既定ケースの軌道条件を保つ文脈（姿勢則は各モードから選ぶので、ここでは選ばない）。
-fn case_context(s: &Snapshot) -> std::result::Result<Context<'_>, MissingInputs> {
+pub(super) fn case_context(s: &Snapshot) -> std::result::Result<Context<'_>, MissingInputs> {
     let (case, _) =
         fune_projection::case_policy::effective_case(Some(&s.design), RwUnloading::ID, None);
     Context::new(&s.design, &s.resolved, case)
-}
-
-/// アンロード時間（`aocs.unload_time`）の入力はモードを取らないので、モードごとに回さない。
-fn mode_independent(s: &Snapshot) -> Result<ModeIndependent> {
-    let ctx = case_context(s);
-    let (out, unloading) = evaluate::<UnloadTime>(
-        s,
-        ctx.as_ref()
-            .map_err(Clone::clone)
-            .and_then(aocs::unload_time),
-    )?;
-    Ok(ModeIndependent {
-        unload_times: out.map(|o| unload_times(&o)).unwrap_or_default(),
-        unloading,
-    })
 }
 
 /// 解析が出した手段（MTQ・RCS）ごとのアンロード時間。RCS は最悪の向きで、捨てられない向きがあれば出さない。
@@ -84,7 +56,8 @@ fn unload_time_of(means: AocsUnloadMeans, time: QuantityView) -> AocsUnloadTime 
     }
 }
 
-fn mode_view_with(s: &Snapshot, mode: &str, shared: &ModeIndependent) -> Result<AocsModeView> {
+/// 1 モードのカード。軌道条件は既定ケースのものを共有し、使う機器の選択とアンロード時間の評価は各モードで行う。
+pub(super) fn mode_view(s: &Snapshot, mode: &str) -> Result<AocsModeView> {
     let ctx = case_context(s);
     let empty = Context::bare(&s.design, &s.resolved);
     let context = ctx.as_ref().unwrap_or(&empty);
@@ -98,6 +71,12 @@ fn mode_view_with(s: &Snapshot, mode: &str, shared: &ModeIndependent) -> Result<
         ctx.as_ref()
             .map_err(Clone::clone)
             .and_then(|c| aocs::rw_unloading_for_mode(c, Some(mode))),
+    )?;
+    let (unload_out, unloading) = evaluate::<UnloadTime>(
+        s,
+        ctx.as_ref()
+            .map_err(Clone::clone)
+            .and_then(|c| aocs::unload_time_for_mode(c, Some(mode))),
     )?;
     let (_, sensor_fov) = evaluate::<SensorFov>(
         s,
@@ -116,9 +95,9 @@ fn mode_view_with(s: &Snapshot, mode: &str, shared: &ModeIndependent) -> Result<
             .as_ref()
             .and_then(|o| o.unloads_per_day)
             .map(|n| crate::units::quantity_auto(n, Dimensionless::name())),
-        unload_times: shared.unload_times.clone(),
+        unload_times: unload_out.map(|o| unload_times(&o)).unwrap_or_default(),
         rw,
-        unloading: shared.unloading.clone(),
+        unloading,
         sensor_fov,
     })
 }

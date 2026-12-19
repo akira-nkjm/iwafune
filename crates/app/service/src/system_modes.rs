@@ -105,7 +105,7 @@ fn system_modes_of(
             });
         }
     } else {
-        modes = matrix_modes(&ctx, system)?;
+        modes = matrix_modes(&ctx, system, &mut missing)?;
     }
     Ok(SystemModesView {
         system,
@@ -119,6 +119,7 @@ fn system_modes_of(
 fn matrix_modes(
     ctx: &fune_projection::Context<'_>,
     system: sat_analysis::spec::System,
+    missing: &mut fune_projection::MissingInputs,
 ) -> Result<Vec<crate::dto::SystemModeView>> {
     use crate::dto::SystemModeView;
     use sat_analysis::spec::System;
@@ -126,8 +127,8 @@ fn matrix_modes(
     for mode in ctx.modes() {
         let (sunlit, eclipse) = match system {
             System::Cdh => (
-                data_mode_values(ctx, &mode)?,
-                data_mode_values(ctx, &mode.in_eclipse())?,
+                data_mode_values(ctx, &mode, missing)?,
+                data_mode_values(ctx, &mode.in_eclipse(), missing)?,
             ),
             System::Thermal => (
                 heat_mode_values(ctx, &mode.id, false)?,
@@ -203,27 +204,35 @@ fn power_mode_values(
 }
 
 /// HK とミッションの発生レート（圧縮・パケット化前）。既存の射影と台数評価を使う。
+/// 書かれているのに読めないレート（単位が読めない、など）の部品は、0 にせず値なしにして（合計は無し・警告）、不足入力を `missing` に足す。
 fn data_mode_values(
     ctx: &fune_projection::Context<'_>,
     mode: &sat_analysis::modes::ModeDef,
+    missing: &mut fune_projection::MissingInputs,
 ) -> Result<crate::dto::ModeValuesView> {
     use sat_units::typed::{DataRate, NamedKind};
-    // 表示用（不足入力の一覧は解析 `cdh.data_budget` が報告する）。書かれたレートを読めなかった部品は、
-    // 空の表を 0 と数えず値なしにする（未記入と区別する）
-    let mut missing = fune_projection::MissingInputs::new();
-    let parts = fune_projection::cdh::data_parts(ctx, &mut missing);
-    let unreadable: std::collections::BTreeSet<String> = missing
-        .into_vec()
-        .into_iter()
-        .filter_map(|m| m.part)
-        .collect();
+    let mut unreadable = fune_projection::MissingInputs::new();
+    let parts = fune_projection::cdh::data_parts(ctx, &mut unreadable);
     let (rates, checks) = sat_analysis::cdh::data_budget::mode_part_rates(mode, &parts)
         .map_err(mode_analysis_error)?;
+    let unreadable = unreadable.into_vec();
     let values = parts.iter().zip(rates).map(|(p, rates)| {
-        let rate = rates[0].zip(rates[1]).map(|(hk, mission)| hk + mission);
-        (p.id.clone(), rate.filter(|_| !unreadable.contains(&p.id)))
+        let unreadable = unreadable.iter().any(|u| u.part.as_deref() == Some(&p.id));
+        (
+            p.id.clone(),
+            rates[0]
+                .zip(rates[1])
+                .map(|(hk, mission)| hk + mission)
+                .filter(|_| !unreadable),
+        )
     });
-    Ok(mode_values(values, DataRate::name(), &checks))
+    let view = mode_values(values, DataRate::name(), &checks);
+    for u in unreadable.iter() {
+        if let Some(target) = &u.target {
+            missing.push(target.clone(), u.reason.clone());
+        }
+    }
+    Ok(view)
 }
 
 fn heat_mode_values(

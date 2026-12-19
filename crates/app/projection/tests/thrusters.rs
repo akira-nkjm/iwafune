@@ -339,6 +339,50 @@ fn thrust_disturbance_follows_active_units_and_cold_spare() {
     assert!((effective - 2.0 * 0.010 * 0.1).abs() < 1e-15, "{effective}");
 }
 
+/// 員数ぶんのホイールを 1 台ずつ作るので、台数が上限を超える部品は展開せず、員数の欄を名指しした不足入力にする（資源を使い切らない）。
+#[test]
+fn an_excessive_wheel_count_is_a_missing_input_not_an_expansion() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    design.parts.get_mut("RW_X").unwrap().count = 100_000;
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let missing = fune_projection::aocs::rw_unloading_for_mode(&ctx, Some("MISSION")).unwrap_err();
+    assert!(
+        missing.into_vec().iter().any(|m| m.path == "RW_X.count"),
+        "RW_X.count should be named"
+    );
+}
+
+/// 稼働 0 台でも、噴射の状態の warm 予備機は噴射する。推力擾乱から落とさない（落とすと取付のモーメントアームによるトルクが消える）。
+#[test]
+fn a_firing_warm_spare_stays_in_the_thrust_disturbance() {
+    use fune_model::design::Redundancy;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    {
+        let p = design.parts.get_mut("THR_1").unwrap();
+        p.count = 2;
+        p.redundancy = Redundancy::Warm;
+    }
+    let mut assign = StateAssign::new("off");
+    assign.active = Some(0);
+    assign.spare_state = Some("on".to_owned());
+    design
+        .modes
+        .get_mut("MISSION")
+        .unwrap()
+        .states
+        .insert("THR_1".into(), assign);
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("hot_imaging")).unwrap();
+    let input = fune_projection::aocs::rw_unloading_for_mode(&ctx, Some("MISSION")).unwrap();
+    let f = &input.spacecraft.thrust.as_ref().unwrap().firing[0];
+    // 予備 2 台が常時噴射する
+    let effective = f.thruster.thrust.value() * f.firing_fraction.value();
+    assert!((effective - 2.0 * 0.010).abs() < 1e-15, "{effective}");
+}
+
 /// モードの蝕の上書きで蝕の中だけ噴射するスラスタは、日照中の噴射が 0 でも推力誤差に入り（蝕の中の噴射を別に渡す）、
 /// 出力のトルクは日照率で変わる。上書きが無いモードは、これまでどおり日照中と蝕の中で同じ。
 #[test]

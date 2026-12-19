@@ -159,6 +159,33 @@ fn unreadable_data_rates_are_not_zero_in_the_mode_view() {
     assert_eq!(sunlit.verdict, Some(Verdict::Warning));
 }
 
+/// 読めない単位のレートは、モード表示で 0・正常にならない。部品の値と合計は無し・警告にし、不足入力も返す（CLI の終了判定が使う）。
+#[test]
+fn an_unreadable_data_rate_is_not_shown_as_zero() {
+    let mut design = snapshot().design;
+    let part = design.parts.get_mut("TEST").unwrap();
+    part.attr.remove("mission_rate");
+    part.attr.insert(
+        "hk_rate".into(),
+        Authored::bare(Value::Scalar(Scalar::new(100.0, "not_a_unit"))),
+    );
+    let view = system_modes_of(
+        &Snapshot::of(design.clone(), Default::default()),
+        System::Cdh,
+    )
+    .unwrap();
+    for values in [&view.modes[0].sunlit, &view.modes[0].eclipse] {
+        assert!(values.parts["TEST"].is_none());
+        assert!(values.total.is_none());
+        assert_eq!(values.verdict, Some(Verdict::Warning));
+    }
+    assert!(view.missing.iter().any(|m| m.path == "TEST.hk_rate"));
+    // 記入がない部品は、これまでどおり 0（不足ではない）
+    design.parts.get_mut("TEST").unwrap().attr.remove("hk_rate");
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Cdh).unwrap();
+    assert!(view.missing.is_empty());
+}
+
 /// 電力のモード表示は、表を作る入力の不足（運用モードが無い）を捨てずに返す。
 #[test]
 fn power_modes_return_missing_inputs() {

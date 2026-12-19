@@ -100,9 +100,12 @@ pub fn computed_environment(
     }
     let mut unreadable = MissingInputs::new();
     let sampling = crate::timeline::day_sampling(ctx, &mut unreadable);
-    // サンプルが取れなかったときも、その理由（`unreadable`）を失わずに返す
-    if !unreadable.is_empty() {
-        m.extend(unreadable);
+    // 書かれているのに読めない欄（ケースの `epoch`・β。書かれていなければ記録されない）は、原因を失わずに返す。
+    // 軌道の欄が書かれていない区間（元期などの不足）は、これまでどおり黙って「環境の表なし」の区間にする
+    // （区間の軌道が不足していても、ほかの区間の計算は続ける）
+    let written = written_but_unreadable(unreadable);
+    if !written.is_empty() {
+        m.extend(written);
         return None;
     }
     let sampling = sampling?;
@@ -116,6 +119,17 @@ pub fn computed_environment(
                 .filter(|t| !t.is_empty())
         })
         .flatten()
+}
+
+/// サンプルの取り方の不足のうち、ケースに書かれているのに読めない欄（ケースの対象。未記入なら記録されない）だけ。
+fn written_but_unreadable(all: MissingInputs) -> MissingInputs {
+    let mut out = MissingInputs::new();
+    for u in all.into_vec() {
+        if let Some(target @ Target::Case { .. }) = u.target {
+            out.push(target, u.reason);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

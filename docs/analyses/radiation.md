@@ -301,7 +301,7 @@ Each part is a point inside a spherical aluminium shell of one equivalent thickn
 A leg is a phase when any phase has a `duration`, and otherwise a single leg: the design orbit over the mission duration. A phase with its own `[orbit]` has its own orbit and curve. For each leg:
 
 1. A written `dose_rate_by_shielding` always wins (`environment_source = user_table`).
-2. Otherwise, if the data are installed and the leg has a duration, `orbit.trapped_dose` computes the curve for that leg's orbit with its defaults: at each thickness the larger of the solar-minimum and solar-maximum totals (`computed_trapped`). If a written input of the orbit sampling cannot be read (for example a case `beta` in a mass unit), it is a missing input; no curve is computed without the beta. Requests for the same orbit that arrive together are computed once.
+2. Otherwise, if the data are installed and the leg has a duration, `orbit.trapped_dose` computes the curve for that leg's orbit with its defaults: at each thickness the larger of the solar-minimum and solar-maximum totals (`computed_trapped`). If a written case input of the orbit sampling cannot be read (for example a case `beta` in a mass unit, or an `epoch` that is not a date), it is a missing input; no curve is computed without it. A leg whose own orbit fields are not written (for example a phase `[orbit]` without an epoch) is not a missing input of this analysis: that leg simply has no curve, and the other legs are still computed. Requests for the same orbit that arrive together are computed once.
 3. Otherwise the leg has no curve and is left out (listed in `legs[].status` as `no_duration` or `no_environment`). At least one leg must have both a duration and a curve.
 
 ```mermaid
