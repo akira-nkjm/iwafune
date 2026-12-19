@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// 地上局の可視の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct VisibilityInput {
     /// 軌道・期間・探索の刻み（AOS・LOS は二分法で詰める）・β（時系列と同じサンプルの取り方。開始は軌道の元期）

@@ -509,6 +509,7 @@ const labels: Record<string, string> = {
   cones: "Plume and field-of-view cones",
   cones_judged: "Cones judged",
   cones_obstructed: "Cones with a part inside",
+  unswept_joints: "Joints whose range could not be swept",
   obstructions: "Parts inside the cone",
   min_distance: "Nearest distance from the apex",
   parts_in_mount_chain: "Parts on the mount chain (not judged)",

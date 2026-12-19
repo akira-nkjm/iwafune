@@ -54,13 +54,18 @@ fn nearest(reps: &[f64], x: f64) -> usize {
         .map_or(0, |(i, _)| i)
 }
 
+/// 代表値の区間 `[a, b]` を `h` 以下に等分する数（格子線の作り方と見積りで同じ規則を使う）。
+fn divisions(a: f64, b: f64, h: f64) -> f64 {
+    // 丸め（2.0000000000000004 など）で分割が 1 つ増えないよう、要素 1 つ分の 1e-6 だけ引いて切り上げる。
+    ((b - a) / h - DIVISION_SLACK).ceil().max(1.0)
+}
+
 /// 代表値の区間を `h` 以下に等分した格子線と、代表値ごとの格子線の添字。
 fn axis_grid(reps: &[f64], h: f64) -> (Vec<f64>, Vec<usize>) {
     let mut lines = vec![reps[0]];
     let mut at = vec![0];
     for w in reps.windows(2) {
-        // 丸め（2.0000000000000004 など）で分割が 1 つ増えないよう、要素 1 つ分の 1e-6 だけ引いて切り上げる。
-        let n = ((w[1] - w[0]) / h - DIVISION_SLACK).ceil().max(1.0) as usize;
+        let n = divisions(w[0], w[1], h) as usize;
         for k in 1..=n {
             lines.push(w[0] + (w[1] - w[0]) * k as f64 / n as f64);
         }
@@ -86,7 +91,8 @@ struct Grid {
     reps: [Vec<f64>; 3],
 }
 
-fn build_grid(panels: &[Aligned], h: f64, tol: f64) -> Grid {
+/// 軸ごとの代表値（パネルの面の位置と端をまとめたもの）。
+fn cluster_reps(panels: &[Aligned], tol: f64) -> [Vec<f64>; 3] {
     let mut raw: [Vec<f64>; 3] = Default::default();
     for (_, p) in panels {
         let n = p.normal.index();
@@ -96,7 +102,11 @@ fn build_grid(panels: &[Aligned], h: f64, tol: f64) -> Grid {
             raw[axis].extend([c - half, c + half]);
         }
     }
-    let reps: [Vec<f64>; 3] = raw.map(|v| cluster(v, tol));
+    raw.map(|v| cluster(v, tol))
+}
+
+fn build_grid(panels: &[Aligned], h: f64, tol: f64) -> Grid {
+    let reps = cluster_reps(panels, tol);
     let built: Vec<(Vec<f64>, Vec<usize>)> = reps.iter().map(|r| axis_grid(r, h)).collect();
     let mut it = built.into_iter();
     let mut take = || it.next().unwrap_or_default();
@@ -108,6 +118,81 @@ fn build_grid(panels: &[Aligned], h: f64, tol: f64) -> Grid {
         at: [a0, a1, a2],
         reps,
     }
+}
+
+/// 軸ごとの代表値と、代表値 → 格子線の添字（格子線そのものは作らない。確保の前の見積り用で、添字は実数で持つ）。
+fn grid_positions(panels: &[Aligned], h: f64, tol: f64) -> ([Vec<f64>; 3], [Vec<f64>; 3]) {
+    let reps = cluster_reps(panels, tol);
+    let at = reps.each_ref().map(|r| {
+        let mut at = vec![0.0];
+        for w in r.windows(2) {
+            at.push(at[at.len() - 1] + divisions(w[0], w[1], h));
+        }
+        at
+    });
+    (reps, at)
+}
+
+/// 共通の格子が作る節点数の見積り（確保の前に、格子の作り方と同じ規則で数える）。
+/// パネルごとの面内の格子点の数の和で、他のパネルの端が足す分割も含む（共有する節点は数え直すので、実際より多め）。
+/// 許容差で端が束ねられると、パネルの数え方では見落とす代表値の間の分割（格子線の配列そのもの）が巨大になりうるので、
+/// 軸ごとの格子線の数の最大もあわせて見て、大きいほうを返す。パネルが無ければ格子も無いので 0。
+pub(super) fn estimated_nodes(panels: &[Aligned], h: f64, tol: f64) -> f64 {
+    if panels.is_empty() {
+        return 0.0;
+    }
+    let (reps, at) = grid_positions(panels, h, tol);
+    let per_panel: f64 = panels
+        .iter()
+        .map(|(_, p)| {
+            let [u, v] = in_plane_axes(p.normal.index());
+            let count = |axis: usize| {
+                let (lo, hi) = panel_span(&reps, &at, p, axis);
+                hi - lo + 1.0
+            };
+            count(u) * count(v)
+        })
+        .sum();
+    let longest_axis = at
+        .iter()
+        .map(|a| a.last().copied().unwrap_or(0.0) + 1.0)
+        .fold(0.0, f64::max);
+    per_panel.max(longest_axis)
+}
+
+/// パネルの軸 `axis` 方向の両端の格子添字（実数。格子線は作らない）。
+fn panel_span(
+    reps: &[Vec<f64>; 3],
+    at: &[Vec<f64>; 3],
+    p: &ModalFemPanel,
+    axis: usize,
+) -> (f64, f64) {
+    let (c, half) = (p.center[axis].value(), side_along(p, axis) / 2.0);
+    let idx = |x: f64| at[axis][nearest(&reps[axis], x)];
+    (idx(c - half), idx(c + half))
+}
+
+/// 許容差で面内のどちらかの方向が 1 点に潰れるパネルを、格子線を作る前に入力エラーにする（潰れたパネルは、
+/// 束ねられた端の間の巨大な分割だけを作ってから拒否されることになる）。
+fn reject_collapsed(panels: &[Aligned], h: f64, tol: f64) -> Result<(), AnalysisError> {
+    let (reps, at) = grid_positions(panels, h, tol);
+    for (_, p) in panels {
+        let collapsed = in_plane_axes(p.normal.index()).into_iter().any(|axis| {
+            let (lo, hi) = panel_span(&reps, &at, p, axis);
+            hi <= lo
+        });
+        if collapsed {
+            return Err(collapse_error(&p.id));
+        }
+    }
+    Ok(())
+}
+
+/// 潰れたパネルのエラー。
+fn collapse_error(id: &str) -> AnalysisError {
+    invalid(format!(
+        "{id}: the panel collapses to a line or a point on the merged grid (size below the merge tolerance)"
+    ))
 }
 
 /// パネルが占める格子点の範囲（法線の軸の格子添字、面内の 2 軸の格子添字の範囲）。
@@ -134,6 +219,7 @@ pub(super) fn build(panels: &[Aligned], h: f64, tol: f64) -> Result<AlignedMesh,
             panels: Vec::new(),
         });
     }
+    reject_collapsed(panels, h, tol)?;
     let grid = build_grid(panels, h, tol);
     let mut keys: HashSet<[usize; 3]> = HashSet::new();
     let mut cells: Vec<Cells> = Vec::new();
@@ -192,10 +278,7 @@ fn make_panels(
         let n = p.normal.index();
         let [u, v] = in_plane_axes(n);
         if ur[1] <= ur[0] || vr[1] <= vr[0] {
-            return Err(invalid(format!(
-                "{}: the panel collapses to a line or a point on the merged grid (size below the merge tolerance)",
-                p.id
-            )));
+            return Err(collapse_error(&p.id));
         }
         let mut nodes = Vec::new();
         for i in ur[0]..=ur[1] {

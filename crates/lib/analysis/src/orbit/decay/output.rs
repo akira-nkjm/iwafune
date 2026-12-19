@@ -21,6 +21,7 @@ pub enum DragAreaSource {
 /// マヌーバが 1 つも無い推進系の設計の推薬の状態。軌道維持の ΔV はマヌーバから決めるので求めず、
 /// 抗力の質量は部品の乾燥質量のまま（タンクの推薬を含めない）。タンクに書いた搭載量だけを知らせる。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UnplannedPropulsion {
     /// タンクに書いた搭載量の合計（書いたタンクが 1 つも無ければ `None`。書いていないタンクは 0 として数える）

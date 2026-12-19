@@ -27,6 +27,7 @@ const HALF_TURN_TOLERANCE: f64 = 1e-9;
 
 /// 姿勢変更の時間の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SlewTimeInput {
     /// 重心まわりの慣性テンソル [kg·m²]（機体座標系）

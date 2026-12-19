@@ -291,3 +291,17 @@ fn a_narrow_cone_does_not_count_points_outside_it_for_the_distance() {
     assert!(c.min_distance > 8.0, "distance {}", c.min_distance);
     assert!(contact(&narrow(Some(5.0)), &plate).is_none());
 }
+
+/// 辺が母線にほぼ沿う狭い円錐（半頂角 1e-6 rad、上限 11.5 m）。
+/// 箱の辺 `y = 7.5e-6 (x − 12)`（z = 2e-6）…が円錐面（`√(y² + z²) = 1e-6 x`）と交わる点は、
+/// 2 次方程式の丸め誤差で角度が 1e-12 rad の余裕を超えてずれても、交点として拾う。
+/// 箱は上限の内側（約 10.6 m）で円錐と交わるので、`contact` は `Some` で、最短距離は上限以下になる。
+#[test]
+fn a_narrow_cone_keeps_the_edge_intersection_inside_the_range() {
+    let slope = 7.5e-6_f64;
+    let tilt = Quat::from_axis_angle(Vec3::Z, slope.atan());
+    let thin = boxed([12.0, 0.0, 3e-6], [20.0, 1e-7, 2e-6], tilt);
+    let narrow = Cone::new(Vec3::ZERO, Vec3::X, 1e-6, Some(11.5)).unwrap();
+    let c = contact(&narrow, &thin).expect("the box meets the cone inside the range");
+    assert!(c.min_distance <= 11.5, "distance {}", c.min_distance);
+}

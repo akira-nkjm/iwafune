@@ -801,6 +801,7 @@ export type * from "./UnloadingLeg";
 export type * from "./UnloadingNote";
 export type * from "./UnplannedPropulsion";
 export type * from "./UnsetText";
+export type * from "./UnsweptJoint";
 export type * from "./ValueAnswer";
 export type * from "./ValueData";
 export type * from "./ValueQuery";

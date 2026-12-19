@@ -390,6 +390,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 | `cones[].obstructions` | m, rad | Nearest in-cone distance, least angle and acknowledgement (written pose) |
 | `joint_obstructions[]` | m, rad | Parts that enter a cone at some angle of a joint range: `carrier`, `part`, `at_written_pose` (the part is also in the cone at the written pose, has its row in `obstructions` and is listed only if it changes over the range), acknowledgement, and per joint `by_joint[]`: `intervals` (`from_angle` to `to_angle`: sample angles, ends uncertain by one step), `worst_min_angle`, `worst_min_distance`, `worst_angle`. Absent without a joint |
 | `joint_sweeps[]` | rad, m | Per swept joint: range, `samples`, `angle_step`, `items_swept`, `reach`, `miss_margin`. Absent without a joint |
+| `unswept_joints[]` | — | A joint whose values cannot be swept (for example a non-finite fixed angle): `id` and `reason`. Absent when every joint was swept. Read this, not the exit code, to tell "swept, no hit" from "not swept" |
 | `skipped_carriers`, `skipped`, `checks` | — | Missing data and findings |
 
 ### Checks and verdicts
@@ -400,7 +401,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 | `cone_clearance` | — | None | `ok` summary if there are no hits (it also says when the joint ranges were swept); `warning` if carriers were given but none could be judged |
 | `joint_clearance` (one per swept joint), `joint_clearance_combined` | — | None | `ok`: the range, the samples, the pairs compared and the step limit; with several joints, that they are swept one at a time |
 
-**A hit over a joint range follows the rule of a hit at the written pose.** A part that is outside a cone at the written pose but inside it at some swept angle gets the same check key `obstruction:<carrier>:<part>` with a warning that names the joint, the angle intervals, the nearest angle and distance and the step limit. A part that is also in the cone at the written pose keeps its row and check, and the text gains the range if it changes. An acknowledgement matches an ordered pair (carrier, part) and records the same hit with `ok`, over the range too. One that names a configuration applies only when that configuration is in effect. There is no signed clearance margin.
+**A hit over a joint range follows the rule of a hit at the written pose.** A part that is outside a cone at the written pose but inside it at some swept angle gets the same check key `obstruction:<carrier>:<part>` with a warning that names the joint, the angle intervals, the nearest angle and distance and the step limit. A part that is also in the cone at the written pose keeps its row and check, and the text gains the range if it changes. An acknowledgement matches an ordered pair (carrier, part) and records the same hit with `ok`, over the range too. One that names a configuration applies only when that configuration is in effect. There is no signed clearance margin. A joint whose values cannot be swept (for example a non-finite fixed angle) is left out of the sweep, listed in `unswept_joints` and given a `joint_clearance` warning that names it and the reason; the result at the written pose is kept. When there are no hits (the only case in which the summary `cone_clearance` is produced), that summary becomes a warning that says the joint's range was not swept (so a part that enters a cone only there is not ruled out); when there are hits, their `obstruction` checks stand in for the summary, and the `joint_clearance` warning and `unswept_joints` remain. The exit code stays 0 for a warning, so automation reads `unswept_joints`. (`structure.interference` differs: a joint that moves a judged box and cannot be swept fails the analysis.)
 
 ### Worked example
 
@@ -452,7 +453,7 @@ How much load does each connection carry at launch, and what margin remains agai
 
 ### Equations
 
-A connection carries its part and all descendants. Let $M_m$ be the carried mass, $g_0=9.80665$ m/s², $n_{a,k}$ and $n_{l,k}$ the case load factors, and $N$ the number of fasteners. The height $h_i$ is the absolute difference in body-axis $Z$ between subtree centre of mass and mount point. For `LV` (the launch vehicle; the input keeps it apart from a part whose ID is `LV`), the height runs from the body origin to the whole vehicle's launch centre of mass. The reported bending moment of a receiving part sums the modeled connection moments.
+A connection carries its part and all descendants. Let $M_m$ be the carried mass, $g_0=9.80665$ m/s², $n_{a,k}$ and $n_{l,k}$ the case load factors, and $N$ the number of fasteners. The height $h_i$ is the absolute difference in body-axis $Z$ between subtree centre of mass and mount point. For `LV` (the launch vehicle; `LV` is reserved, so a part cannot be named `LV`, and in a direct input a `mount` must name a listed part or be left out for the launch vehicle; otherwise the input is rejected), the height runs from the body origin to the whole vehicle's launch centre of mass. The reported bending moment of a receiving part sums the modeled connection moments.
 
 ```math
 \begin{aligned}
@@ -601,7 +602,7 @@ What are the lowest coupled modes of the structure under the selected launch sup
 | Launch support | — | — | `conditions.launch.launch_constraint`, `conditions.launch.launch_constraint_face` or catalog attributes | Required, with face where needed |
 | Requested mode count | $n$ | 1 | Library `mode_count` | 6 standalone, 12 for launch fit |
 
-Library-only inputs are `distributed_mass`, `drilling_factor` (default 0.1), and lumped masses with a footprint (the footprint is sampled on a grid over the bounding rectangle of the footprint box projected on the panel, so a diagonal footprint is spread more coarsely than its true shape). A mesh interval so small that the estimated node count exceeds 200 000 is rejected as an input error before the mesh is built.
+Library-only inputs are `distributed_mass`, `drilling_factor` (default 0.1), and lumped masses with a footprint (the footprint is sampled on a grid over the bounding rectangle of the footprint box projected on the panel, so a diagonal footprint is spread more coarsely than its true shape). A mesh interval so small that the estimated node count exceeds 200 000 is rejected as an input error before the mesh is built (the estimate counts the grid lines that the edges of other panels add to the shared grid, so panels offset by a small distance are counted at their real size).
 
 ### Equations
 

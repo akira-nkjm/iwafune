@@ -34,6 +34,7 @@ const ELEVATION_MAX_ITERATIONS: usize = 100;
 
 /// 送受信端と経路の RF パラメーター。データレートと所要 Eb/N0 は含まない（使う側の入力に置く）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RfLinkParams {
     /// 搬送波の周波数

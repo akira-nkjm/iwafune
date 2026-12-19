@@ -31,6 +31,7 @@ pub enum DecayCondition {
 
 /// 日付で引いた宇宙天気の 1 サンプル。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DecayWeatherSample {
     /// 軌道の元期からの経過
@@ -41,6 +42,7 @@ pub struct DecayWeatherSample {
 
 /// 日付で引いた宇宙天気の列（[`WEATHER_STEP_S`] ごと。呼び出し側が表から引いて入力に入れる）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DecayWeatherSchedule {
     /// 表の外や欠けた値に使ったプリセット

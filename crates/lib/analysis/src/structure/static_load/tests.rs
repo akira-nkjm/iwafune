@@ -12,6 +12,14 @@ fn item(id: &str, mass: f64, mount: &str, h: Option<f64>) -> StaticLoadItem {
     }
 }
 
+/// 打ち上げ機に付く質量 0 の部品（取付先として並べる）。取付先は一覧にある部品でなければならない。
+fn root(id: &str) -> StaticLoadItem {
+    StaticLoadItem {
+        mount: None,
+        ..item(id, 0.0, "", None)
+    }
+}
+
 /// RW 0.6 kg を PANEL（0.4 kg）に付け、PANEL を FRAME に付ける。機軸 7 g、横 3 g。
 /// PANEL の取付部: 0.6 kg × 9.80665 × 7 = 41.19 N。FRAME の取付部: 1.0 kg → 68.65 N、
 /// 横 29.42 N、モーメント 1.0·9.80665·3·0.05 = 1.471 N·m。
@@ -21,6 +29,7 @@ fn hand_calculated_tree() {
         items: vec![
             item("RW", 0.6, "PANEL", Some(0.02)),
             item("PANEL", 0.4, "FRAME", Some(0.05)),
+            root("FRAME"),
         ],
         cases: vec![
             StaticLoadCase {
@@ -67,7 +76,7 @@ fn hand_calculated_tree() {
 #[test]
 fn missing_moment_arm_requires_input_for_a_loaded_interface() {
     let mut input = StaticLoadInput {
-        items: vec![item("CHILD", 2.0, "PANEL", None)],
+        items: vec![item("CHILD", 2.0, "PANEL", None), root("PANEL")],
         cases: vec![StaticLoadCase::launch(None, 2.0, 3.0)],
         interfaces: vec![StaticLoadInterface {
             mount: Some("PANEL".to_owned()),
@@ -176,7 +185,7 @@ fn zero_load_has_no_margin() {
 
 fn simple_input() -> StaticLoadInput {
     StaticLoadInput {
-        items: vec![item("A", 1.0, "FRAME", Some(0.05))],
+        items: vec![item("A", 1.0, "FRAME", Some(0.05)), root("FRAME")],
         cases: vec![StaticLoadCase::launch(None, 5.0, 2.0)],
         interfaces: vec![StaticLoadInterface {
             mount: Some("FRAME".to_owned()),
@@ -239,32 +248,49 @@ fn a_non_finite_cg_height_is_rejected() {
     ));
 }
 
-/// 部品の ID が `LV` でも、打ち上げ機への取付と取り違えない（取付先は部品の ID と打ち上げ機で別の型）。
-/// 質量 2 kg の `LV` が打ち上げ機に付き、1 kg の `B` がその `LV` に付く: `LV` の部品の接点は 1 kg、打ち上げ機の接点は 3 kg。
+/// `LV` は打ち上げ機の名前として予約する。部品の ID が `LV` の入力と、一覧に無い部品への取付（旧入力の `mount: "LV"`）は誤りにする。
 #[test]
-fn a_part_named_lv_is_not_the_launch_vehicle() {
+fn lv_is_reserved_and_a_mount_must_name_a_listed_part() {
     let part = |id: &str, kg: f64, mount: Option<&str>| StaticLoadItem {
         mount: mount.map(str::to_owned),
         ..item(id, kg, "X", None)
     };
-    let input = StaticLoadInput {
-        items: vec![part("LV", 2.0, None), part("B", 1.0, Some("LV"))],
-        cases: vec![StaticLoadCase {
-            id: "a".to_owned(),
-            label: String::new(),
-            axial: 2.0,
-            lateral: 0.0,
-        }],
-        interfaces: vec![],
-        safety_factor: None,
-        safety_factor_ultimate: None,
+    let run = |items| {
+        StaticLoad::run(&StaticLoadInput {
+            items,
+            cases: vec![StaticLoadCase {
+                id: "a".to_owned(),
+                label: String::new(),
+                axial: 2.0,
+                lateral: 0.0,
+            }],
+            interfaces: vec![],
+            safety_factor: None,
+            safety_factor_ultimate: None,
+        })
     };
-    let out = StaticLoad::run(&input).unwrap();
-    let carried: Vec<f64> = out.mounts.iter().map(|m| m.carried_mass.value()).collect();
-    // 部品 `LV` に付く `B`（1 kg）と、打ち上げ機に付く `LV`（2 + 1 kg）の 2 行
-    assert_eq!(out.mounts.len(), 2);
-    assert!(
-        carried.contains(&1.0) && carried.contains(&3.0),
-        "{carried:?}"
-    );
+    let message = |r: Result<_, AnalysisError>| match r {
+        Err(AnalysisError::InvalidInput(m)) => m,
+        _ => panic!("expected an input error"),
+    };
+    assert!(message(run(vec![part("LV", 2.0, None)])).contains("reserved"));
+    assert!(message(run(vec![part("B", 1.0, Some("LV"))])).contains("not a listed part"));
+    assert!(run(vec![part("A", 2.0, None), part("B", 1.0, Some("A"))]).is_ok());
+}
+
+/// 直接の入力に未知の欄があれば読み込みの誤りにする（書き間違えた欄が黙って無視されない）。トップの欄も入れ子の欄も。
+#[test]
+fn unknown_fields_in_a_direct_input_are_rejected() {
+    let ok = serde_json::json!({
+        "items": [{"id": "A", "mass": 1.0}],
+        "cases": [{"id": "a", "label": "", "axial": 1.0, "lateral": 0.0}],
+    });
+    assert!(serde_json::from_value::<StaticLoadInput>(ok.clone()).is_ok());
+    let mut top = ok.clone();
+    top["safty_factor"] = serde_json::json!(2.0);
+    let err = serde_json::from_value::<StaticLoadInput>(top).unwrap_err();
+    assert!(err.to_string().contains("unknown field"), "{err}");
+    let mut nested = ok;
+    nested["items"][0]["mout"] = serde_json::json!("B");
+    assert!(serde_json::from_value::<StaticLoadInput>(nested).is_err());
 }

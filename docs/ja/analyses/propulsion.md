@@ -64,7 +64,7 @@ t_\mathrm b = \frac{m_\mathrm p}{\dot m_\mathrm p}.
 
 列がどの搭載量から始まるかは 1 か所（`load.rs`。`sequence.rs` が使います）で決めます。**搭載量を書かないとき**（どのタンクにも `propellant_mass` がない）、初期質量は入力ではなく、列が必要とする量を逆算して積みます（下記）。**搭載量を書くとき**（どれかのタンクに `propellant_mass` がある）、初期質量は乾燥質量に書いた搭載量の合計を足した値 $m_0=m_\mathrm d+\sum m_{\mathrm{load},k}$ で、公称の列も設計の列も同じ質量から始まります。各マヌーバはその質量から式 (1) で推薬を引き、残留割合は初期質量を決めません（残った推薬を使えない分と余りに分けるだけです。`propulsion.propellant` を参照）。`propellant_mass` のないタンクは、この合計では空として数え、そのタンクに推薬が要るときは `propulsion.propellant` が違反にします（空にするタンクには `0 kg` を書きます）。列を読む解析（`propulsion.maneuvers`、`propulsion.dv_budget`、`propulsion.orbit_history`、`propulsion.thruster_usage`、質量バジェットと打ち上げ機の確認が使うウェット質量）は、どれも同じ搭載量を見ます。
 
-搭載量を書かないときは、列の最後に残る質量が乾燥質量に残留推薬を足した値になるまで $m_0$ を繰り返し更新します。残留推薬は使った推薬の $f_\mathrm r$ 倍です（収束しなければ「The propellant mass does not converge」の誤りにします）。
+搭載量を書かないときは、列の最後に残る質量が乾燥質量に残留推薬を足した値になるまで $m_0$ を繰り返し更新します。残留推薬は使った推薬の $f_\mathrm r$ 倍です（収束しなければ「The propellant mass does not converge」の誤りにします）。数値伝播のマヌーバが仮の質量で推薬を使い切ったとき（入力の誤りではなく、仮の質量が低いだけ）は、仮の質量を 2 倍にして繰り返しをやり直します。
 
 ```math
 m_\mathrm{end}=m_\mathrm d+f_\mathrm r\,(m_0-m_\mathrm{end})
@@ -365,7 +365,7 @@ Lambert の弧は太陽のまわりの二体の解です。ほかの惑星が探
 | 入力 | 式 | 出力 | 判定 |
 |---|---|---|---|
 | 日付つきの遷移 | 距離、影響圏、余裕 (10) | ずれ、最接近 | `transfer_check_arrival_miss` |
-| 暦（DE440） | | 余裕 $\mathcal R$ | `transfer_check_closest_approach` |
+| 暦（DE440） | | 余裕 $\mathcal R$（暦が DE440 になるのは、遷移が読むすべての天体（出発・到着・フライバイの天体と親）を表が覆うときだけです。太陽と月だけの表では DE440 とは言いません） | `transfer_check_closest_approach` |
 | | | 到着の超過速度の差 | |
 
 ### 入力

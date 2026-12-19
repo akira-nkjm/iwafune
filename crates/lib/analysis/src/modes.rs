@@ -19,7 +19,7 @@ pub const DUTY_TOLERANCE: f64 = 1e-9;
 /// 部品 1 台の状態ごとの値（消費電力・データレートなど、単体値）。`by_state` に無い状態は `default`
 /// （それも無ければ値なし）。**状態ごとの値の表はこれを使う**（電源・C&DH・熱で共有）。
 #[derive(Serialize, Deserialize)]
-#[serde(bound = "")]
+#[serde(bound = "", deny_unknown_fields)]
 #[cfg_attr(
     feature = "ts",
     derive(ts_rs::TS),
@@ -85,6 +85,7 @@ pub enum UnlistedParts {
 
 /// 衛星のモード（部品ごとの状態の割り当て）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModeDef {
     pub id: String,
@@ -139,6 +140,7 @@ impl ModeDef {
 ///
 /// 例: `state = "rx"`, `duty = {"tx": 0.1}` → rx 90 %・tx 10 %。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StateAssignment {
     pub part: String,

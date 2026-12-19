@@ -103,6 +103,7 @@ pub fn intervals(angles: &[f64], hit: &[bool]) -> Vec<JointAngleInterval> {
 
 /// 干渉・円錐の遮りで走査する関節 1 つ（機体座標系。書かれた姿勢での値）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SweptJoint {
     /// 関節を持つ部品の ID
@@ -183,6 +184,16 @@ impl SweptJoint {
 /// 真なら、どの角度でも交わらない。
 pub fn orbit_disjoint(moving: (Vec3, f64), pivot: Vec3, fixed: (Vec3, f64)) -> bool {
     (fixed.0 - pivot).norm() > (moving.0 - pivot).norm() + moving.1 + fixed.1
+}
+
+/// 値が不正で走査できなかった関節（出力に残す。その関節の可動範囲は確かめていない）。
+/// 注意の文だけでなく構造で残すので、終了コードや要約の文に頼らず、走査を終えたかどうかを機械が読める。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct UnsweptJoint {
+    pub id: String,
+    /// 走査できなかった理由（英文）
+    pub reason: String,
 }
 
 /// 関節 1 つの走査の概要（出力に残す）。

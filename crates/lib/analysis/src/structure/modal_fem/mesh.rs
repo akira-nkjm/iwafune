@@ -237,6 +237,24 @@ pub fn mesh_size(input: &ModalFemInput) -> f64 {
         .map_or_else(|| grid::default_mesh_size(&input.panels), |m| m.value())
 }
 
+/// 入力が作る節点数の見積り（確保の前に数える）。軸に平行なパネルは共通の格子の分割を、斜めのパネルは単独の分割を数える。
+pub fn estimated_nodes(input: &ModalFemInput) -> f64 {
+    let h = mesh_size(input);
+    let (aligned, tilted): (Vec<grid::Aligned>, Vec<grid::Aligned>) = input
+        .panels
+        .iter()
+        .enumerate()
+        .partition(|(_, p)| p.orientation.is_none());
+    let alone: f64 = tilted
+        .iter()
+        .map(|(_, p)| {
+            let [a, b] = p.size.map(|s| (s.value() / h).ceil() + 1.0);
+            a * b
+        })
+        .sum();
+    grid::estimated_nodes(&aligned, h, merge_tolerance(input)) + alone
+}
+
 /// 入力からメッシュを作る。
 pub fn build(input: &ModalFemInput) -> Result<Mesh, AnalysisError> {
     let tol = merge_tolerance(input);
