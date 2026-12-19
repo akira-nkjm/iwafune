@@ -507,6 +507,7 @@ const labels: Record<string, string> = {
   cones: "噴流・視野の円錐",
   cones_judged: "判定した円錐の数",
   cones_obstructed: "部品が入っている円錐の数",
+  unswept_joints: "可動範囲を走査できなかった関節",
   obstructions: "円錐に入る部品",
   min_distance: "頂点からの最短距離",
   parts_in_mount_chain: "取付の連鎖にあり判定しなかった部品の数",
