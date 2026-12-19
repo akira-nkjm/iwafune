@@ -81,9 +81,17 @@ fn created_parts(op: &Op) -> Option<(&str, &'static str)> {
     }
 }
 
+/// 形態の `pose.<部品>` の接頭辞。
+const POSE_PREFIX: &str = "pose.";
+
+/// 形態の診断のフィールドが `pose.<部品>` か。
+fn is_pose_field(field: &str) -> bool {
+    field.len() > POSE_PREFIX.len() && field.starts_with(POSE_PREFIX)
+}
+
 /// 診断の対象が持つ、型付きのエンティティの ID の場所（種類と ID。パスに出る順）。種類は [`rename_parts`] の種類と同じ語。
 /// 対象が構造で持たない（種類を決められない）ものは `None`（その診断では、種類を区別せずに写す）。
-/// 取付点名・状態名・フィールド名は、型付きの ID ではないので含めない。
+/// 取付点名・状態名・フィールド名は、型付きの ID ではないので含めない（形態の `pose.<部品>` の部品 ID だけは含める）。
 fn slots_mut(target: &mut Target) -> Option<Vec<(&'static str, &mut String)>> {
     let slots = match target {
         Target::Part { id } => vec![("part", id)],
@@ -104,7 +112,15 @@ fn slots_mut(target: &mut Target) -> Option<Vec<(&'static str, &mut String)>> {
         Target::Case { id, .. } => vec![("case", id)],
         Target::Maneuver { id, .. } => vec![("maneuver", id)],
         Target::Phase { id, .. } => vec![("phase", id)],
-        Target::Configuration { id, .. } => vec![("configuration", id)],
+        Target::Configuration { id, field } => {
+            let mut v = vec![("configuration", id)];
+            // `pose.<部品>` の部品 ID は型付きの ID。接頭辞を外して部品 ID だけを場所にする（戻すのは [`render`]）
+            if let Some(f) = field.as_mut().filter(|f| is_pose_field(f)) {
+                f.drain(..POSE_PREFIX.len());
+                v.push(("part", f));
+            }
+            v
+        }
         Target::Source { id } => vec![("source", id)],
         Target::KindDef { id } => vec![("kind", id)],
         Target::AttributeDef { id } => vec![("attribute", id)],
@@ -127,6 +143,17 @@ fn render(target: &Target, ids: &[String]) -> String {
     if let Some(slots) = slots_mut(&mut t) {
         for ((_, slot), id) in slots.into_iter().zip(ids) {
             slot.clone_from(id);
+        }
+        // [`slots_mut`] が外した `pose.` を戻す
+        if let (
+            Target::Configuration { field: Some(f), .. },
+            Target::Configuration {
+                field: Some(orig), ..
+            },
+        ) = (&mut t, target)
+            && is_pose_field(orig)
+        {
+            f.insert_str(0, POSE_PREFIX);
         }
     }
     t.to_string()
