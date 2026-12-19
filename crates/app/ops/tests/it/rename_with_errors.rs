@@ -99,3 +99,31 @@ fn a_chained_rename_does_not_hide_a_new_error_on_the_reused_name() {
     ];
     assert!(matches!(plan(&snap, &ops), Err(OpError::Rejected { .. })));
 }
+
+/// 部品の入れ替え（GPS→GPS_A、STT→GPS）でも、改名しないモード `GPS` の元からの error（存在しない部品 `NOPE` の行）は
+/// 新しい error 扱いにならない。モード ID と部品 ID は別の種類で、部品の改名の写しはモードの診断に及ばない（PR #748）。
+#[test]
+fn a_part_swap_does_not_rewrite_the_diagnostics_of_a_same_named_mode() {
+    let mut snap = with_broken_gps();
+    snap.files.insert(
+        "modes/GPS.toml",
+        "label = \"Gps\"\n\n[states]\nNOPE = { state = \"on\" }\n",
+    );
+    snap.design = fune_store::read::design_of(&snap.files);
+    let before = errors_of(&snap.design);
+    assert!(
+        before.iter().any(|e| e.contains("`NOPE` of mode `GPS`")),
+        "{before:?}"
+    );
+    let ops = [
+        Op::RenamePart {
+            id: "GPS".into(),
+            to: "GPS_A".into(),
+        },
+        Op::RenamePart {
+            id: "STT".into(),
+            to: "GPS".into(),
+        },
+    ];
+    plan(&snap, &ops).expect("the unrelated mode's pre-existing error must not block the swap");
+}

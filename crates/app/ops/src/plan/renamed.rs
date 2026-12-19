@@ -5,7 +5,8 @@
 //! そこで適用前の診断の ID を、名前の変更の Op の列に沿って新しい名前に替えてから比べる。
 
 use crate::op::Op;
-use fune_model::{Design, Diagnostic};
+use fune_model::path::ParamPath;
+use fune_model::{Design, Diagnostic, Target};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use ts_rs::TS;
@@ -35,24 +36,61 @@ pub(super) fn settled(design: &Design, op: &Op) -> Option<RenamedId> {
 
 /// 名前の変更の Op なら、`(変更前, 変更後)`。
 pub(super) fn rename_of(op: &Op) -> Option<(&str, &str)> {
+    rename_parts(op).map(|(from, to, _)| (from, to))
+}
+
+/// 名前の変更の Op なら、`(変更前, 変更後, 変えるエンティティの種類)`。**名前の変更の Op の種類を並べるのはここだけ**。
+/// 種類は [`target_ids`] の種類と同じ語（診断が指すエンティティと、改名するエンティティを取り違えないため）。
+fn rename_parts(op: &Op) -> Option<(&str, &str, &'static str)> {
     match op {
-        Op::RenamePart { id, to }
-        | Op::RenameGroup { id, to }
-        | Op::RenameAttribute { id, to }
-        | Op::RenameKind { id, to }
-        | Op::RenameMode { id, to }
-        | Op::RenameGroundStation { id, to }
-        | Op::RenamePhase { id, to }
-        | Op::RenameConfiguration { id, to }
-        | Op::RenameNet { id, to }
-        | Op::RenameHarness { id, to }
-        | Op::RenameCase { id, to }
-        | Op::RenameSource { id, to }
-        | Op::RenameManeuver { id, to }
-        | Op::RenameCommLink { id, to } => Some((id, to)),
-        Op::RenameCatalogItem { from, to } => Some((from, to)),
+        Op::RenamePart { id, to } => Some((id, to, "part")),
+        Op::RenameGroup { id, to } => Some((id, to, "group")),
+        Op::RenameAttribute { id, to } => Some((id, to, "attribute")),
+        Op::RenameKind { id, to } => Some((id, to, "kind")),
+        Op::RenameMode { id, to } => Some((id, to, "mode")),
+        Op::RenameGroundStation { id, to } => Some((id, to, "ground_station")),
+        Op::RenamePhase { id, to } => Some((id, to, "phase")),
+        Op::RenameConfiguration { id, to } => Some((id, to, "configuration")),
+        Op::RenameNet { id, to } => Some((id, to, "net")),
+        Op::RenameHarness { id, to } => Some((id, to, "harness")),
+        Op::RenameCase { id, to } => Some((id, to, "case")),
+        Op::RenameSource { id, to } => Some((id, to, "source")),
+        Op::RenameManeuver { id, to } => Some((id, to, "maneuver")),
+        Op::RenameCommLink { id, to } => Some((id, to, "comm_link")),
+        Op::RenameCatalogItem { from, to } => Some((from, to, "catalog")),
         _ => None,
     }
+}
+
+/// 診断の対象が指すエンティティ（種類と ID）。種類は [`rename_parts`] の種類と同じ語。対象が構造で持たない（種類を決められない）
+/// ものは `None`（その診断では、種類を区別せずに写す）。
+fn target_ids(target: &Target) -> Option<Vec<(&'static str, &str)>> {
+    let ids = match target {
+        Target::Part { id } => vec![("part", id.as_str())],
+        Target::Param(ParamPath::Attr { part, attr, .. }) => {
+            vec![("part", part.as_str()), ("attribute", attr.as_str())]
+        }
+        Target::Param(ParamPath::Field { part, .. }) => vec![("part", part.as_str())],
+        Target::Port(port) => vec![("part", port.part.as_str())],
+        Target::Mount { part } | Target::Pose { part, .. } => vec![("part", part.as_str())],
+        Target::Group { id } => vec![("group", id.as_str())],
+        Target::Mode { id, part } => {
+            let mut v = vec![("mode", id.as_str())];
+            v.extend(part.as_deref().map(|p| ("part", p)));
+            v
+        }
+        Target::Net { id, .. } => vec![("net", id.as_str())],
+        Target::Harness { id, .. } => vec![("harness", id.as_str())],
+        Target::Case { id, .. } => vec![("case", id.as_str())],
+        Target::Maneuver { id, .. } => vec![("maneuver", id.as_str())],
+        Target::Phase { id, .. } => vec![("phase", id.as_str())],
+        Target::Configuration { id, .. } => vec![("configuration", id.as_str())],
+        Target::Source { id } => vec![("source", id.as_str())],
+        Target::KindDef { id } => vec![("kind", id.as_str())],
+        Target::AttributeDef { id } => vec![("attribute", id.as_str())],
+        _ => return None,
+    };
+    Some(ids)
 }
 
 /// 診断の比較に使う印（コード・対象の表示用のパス・文）。
@@ -63,9 +101,27 @@ pub(super) fn key(d: &Diagnostic) -> Key {
     (d.code.clone(), d.path(), d.message.clone())
 }
 
-/// 名前の変更の Op の列を `(変更前, 変更後)` の列にする（診断の比較用）。カタログ品の名前は、Op がカタログ名を省いた形
+/// 名前の変更 1 つ（変更前・変更後の ID と、変えるエンティティの種類）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Rename {
+    from: String,
+    to: String,
+    kind: &'static str,
+}
+
+impl Rename {
+    pub(super) fn new(from: impl Into<String>, to: impl Into<String>, kind: &'static str) -> Self {
+        Self {
+            from: from.into(),
+            to: to.into(),
+            kind,
+        }
+    }
+}
+
+/// 名前の変更の Op の列を `Rename` の列にする（診断の比較用）。カタログ品の名前は、Op がカタログ名を省いた形
 /// （古い Op）でも、診断に出る `<カタログ>/<ID>` に揃える（Op の解釈と同じ `qualify_catalog_ref`）。
-pub(super) fn renames_of(design: &Design, ops: &[Op]) -> Vec<(String, String)> {
+pub(super) fn renames_of(design: &Design, ops: &[Op]) -> Vec<Rename> {
     let qualified = |text: &str| {
         design
             .qualify_catalog_ref(text)
@@ -73,10 +129,10 @@ pub(super) fn renames_of(design: &Design, ops: &[Op]) -> Vec<(String, String)> {
     };
     ops.iter()
         .filter_map(|op| {
-            let (from, to) = rename_of(op)?;
+            let (from, to, kind) = rename_parts(op)?;
             Some(match op {
-                Op::RenameCatalogItem { .. } => (qualified(from), qualified(to)),
-                _ => (from.to_owned(), to.to_owned()),
+                Op::RenameCatalogItem { .. } => Rename::new(qualified(from), qualified(to), kind),
+                _ => Rename::new(from, to, kind),
             })
         })
         .collect()
@@ -92,13 +148,15 @@ const MAX_VARIANTS: usize = 4096;
 /// 診断の文は ID の種類を持たないので、同じ文字列の別の種類の ID（名前を変えていないモードなど）を取り違えて、
 /// 有効な名前の変更を拒まないため。許す形を増やす分だけ、増えた error を見逃す側に寄るが、同じ文の error は元から
 /// あったものと同じ内容なので、見逃しは起きにくい。
-pub(super) fn through_renames(d: &Diagnostic, renames: &[(String, String)]) -> Vec<Key> {
+pub(super) fn through_renames(d: &Diagnostic, renames: &[Rename]) -> Vec<Key> {
     let (code, path, message) = key(d);
+    let held = d.target.as_ref().and_then(target_ids);
+    let held = held.as_deref();
     let paths: Vec<Option<String>> = match path {
-        Some(p) => variants(&p, renames).into_iter().map(Some).collect(),
+        Some(p) => variants(&p, renames, held).into_iter().map(Some).collect(),
         None => vec![None],
     };
-    let messages = variants(&message, renames);
+    let messages = variants(&message, renames, held);
     let mut out = Vec::new();
     for p in &paths {
         for m in &messages {
@@ -109,18 +167,24 @@ pub(super) fn through_renames(d: &Diagnostic, renames: &[(String, String)]) -> V
 }
 
 /// `text` の名前の変更ごとの、替える出現の選び方すべて（上限を超えたら全部替えるものと元のもの）。
-fn variants(text: &str, renames: &[(String, String)]) -> Vec<String> {
+/// `held` は診断の対象が指すエンティティ（[`target_ids`]。種類を決められなければ `None`）。
+fn variants(text: &str, renames: &[Rename], held: Option<&[(&str, &str)]>) -> Vec<String> {
     let mut all: BTreeSet<String> = BTreeSet::from([text.to_owned()]);
-    for (i, (from, to)) in renames.iter().enumerate() {
-        // 後の改名が `from` を新しい名前に使うと、変えない形は同じ種類の別のエンティティ（元の名前を引き継いだもの）の error と
-        // 区別できない。そのときは全部替えた形だけにする（有効な計画を拒む側に倒す）
-        let reused = renames[i + 1..].iter().any(|(_, later)| later == from);
+    for (i, r) in renames.iter().enumerate() {
+        // 後の同じ種類の改名が `from` を新しい名前に使うと、変えない形は同じ種類の別のエンティティ（元の名前を引き継いだもの）の
+        // error と区別できない。そのときは全部替えた形だけにする（有効な計画を拒む側に倒す）。ただし診断の対象が、
+        // 改名するエンティティ（同じ種類・同じ ID）を指していなければ、強制しない（改名しないモード `GPS` の診断は、
+        // 部品 `GPS` の改名に引きずられない）
+        let reused = renames[i + 1..]
+            .iter()
+            .any(|later| later.to == r.from && later.kind == r.kind)
+            && held.is_none_or(|h| h.iter().any(|&(k, id)| k == r.kind && id == r.from));
         let mut next = BTreeSet::new();
         for t in &all {
             if reused {
-                next.insert(replace_id(t, from, to));
+                next.insert(replace_id(t, &r.from, &r.to));
             } else {
-                next.extend(replace_some(t, from, to));
+                next.extend(replace_some(t, &r.from, &r.to));
             }
         }
         if next.len() > MAX_VARIANTS {
@@ -128,7 +192,7 @@ fn variants(text: &str, renames: &[(String, String)]) -> Vec<String> {
             return vec![
                 renames
                     .iter()
-                    .fold(text.to_owned(), |t, (f, to)| replace_id(&t, f, to)),
+                    .fold(text.to_owned(), |t, r| replace_id(&t, &r.from, &r.to)),
             ];
         }
         all = next;
@@ -222,7 +286,7 @@ mod tests {
     #[test]
     fn a_same_named_entity_of_another_kind_keeps_its_text() {
         let d = Diagnostic::error("mode.empty", "mode `BUS` has no states");
-        let renames = [("BUS".to_owned(), "BUS2".to_owned())];
+        let renames = [Rename::new("BUS", "BUS2", "part")];
         let keys = through_renames(&d, &renames);
         assert!(keys.contains(&key(&d)), "{keys:?}");
         // 部品の側の改名に追従した形も許される
@@ -244,7 +308,7 @@ mod tests {
         }];
         assert_eq!(
             renames_of(&snap.design, &ops),
-            [("local/fss_60".to_owned(), "local/fss_61".to_owned())]
+            [Rename::new("local/fss_60", "local/fss_61", "catalog")]
         );
         let full = [Op::RenameCatalogItem {
             from: "local/fss_60".into(),
