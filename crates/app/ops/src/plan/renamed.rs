@@ -62,6 +62,24 @@ fn rename_parts(op: &Op) -> Option<(&str, &str, &'static str)> {
     }
 }
 
+/// 新しいエンティティを作る Op なら、`(作る ID, 種類)`。種類は [`rename_parts`] の種類と同じ語。改名で空いた旧名を作成が
+/// 再利用すると、旧名の診断の候補が新しいエンティティの同じ診断を隠すので、改名と同じ列に並べて旧名の再利用を数える。
+fn created_parts(op: &Op) -> Option<(&str, &'static str)> {
+    match op {
+        Op::CreatePart { id, .. } => Some((id, "part")),
+        Op::CreateAttribute { def } => Some((def.id.as_str(), "attribute")),
+        Op::CreateKind { def } => Some((def.id.as_str(), "kind")),
+        Op::CreateMode { id, .. } => Some((id, "mode")),
+        Op::CreateGroundStation { id, .. } => Some((id, "ground_station")),
+        Op::CreateNet { net } => Some((net.id.as_str(), "net")),
+        Op::CreateManeuver { maneuver } => Some((maneuver.id.as_str(), "maneuver")),
+        Op::CreatePhase { phase } => Some((phase.id.as_str(), "phase")),
+        Op::CreateConfiguration { id, .. } => Some((id, "configuration")),
+        Op::CreateCommLink { id, .. } => Some((id, "comm_link")),
+        _ => None,
+    }
+}
+
 /// 診断の対象が指すエンティティ（種類と ID）。種類は [`rename_parts`] の種類と同じ語。対象が構造で持たない（種類を決められない）
 /// ものは `None`（その診断では、種類を区別せずに写す）。
 fn target_ids(target: &Target) -> Option<Vec<(&'static str, &str)>> {
@@ -101,7 +119,8 @@ pub(super) fn key(d: &Diagnostic) -> Key {
     (d.code.clone(), d.path(), d.message.clone())
 }
 
-/// 名前の変更 1 つ（変更前・変更後の ID と、変えるエンティティの種類）。
+/// 名前の変更 1 つ（変更前・変更後の ID と、変えるエンティティの種類）。作成の Op は `from` が空の `Rename`
+/// （[`Rename::created`]）で並べる。何も替えず、後の改名の判定（旧名の再利用）にだけ数える。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Rename {
     from: String,
@@ -119,7 +138,14 @@ impl Rename {
     }
 }
 
-/// 名前の変更の Op の列を `Rename` の列にする（診断の比較用）。カタログ品の名前は、Op がカタログ名を省いた形
+impl Rename {
+    /// 新しいエンティティ `id` を作る Op（何も替えない）。
+    fn created(id: impl Into<String>, kind: &'static str) -> Self {
+        Self::new("", id, kind)
+    }
+}
+
+/// 名前の変更と作成の Op の列を `Rename` の列にする（診断の比較用）。カタログ品の名前は、Op がカタログ名を省いた形
 /// （古い Op）でも、診断に出る `<カタログ>/<ID>` に揃える（Op の解釈と同じ `qualify_catalog_ref`）。
 pub(super) fn renames_of(design: &Design, ops: &[Op]) -> Vec<Rename> {
     let qualified = |text: &str| {
@@ -129,7 +155,9 @@ pub(super) fn renames_of(design: &Design, ops: &[Op]) -> Vec<Rename> {
     };
     ops.iter()
         .filter_map(|op| {
-            let (from, to, kind) = rename_parts(op)?;
+            let Some((from, to, kind)) = rename_parts(op) else {
+                return created_parts(op).map(|(id, kind)| Rename::created(id, kind));
+            };
             Some(match op {
                 Op::RenameCatalogItem { .. } => Rename::new(qualified(from), qualified(to), kind),
                 _ => Rename::new(from, to, kind),
@@ -181,7 +209,8 @@ fn variants(
         let next_paths: BTreeSet<Option<String>> = paths
             .iter()
             .flat_map(|p| match p {
-                Some(p) => step(p, r, reused, ambiguous)
+                // パスは固定の接尾辞（`mount.mount` の後ろの `.mount`）が ID と同じ綴りのことがあるので、全部は替えない
+                Some(p) => step(p, r, reused, ambiguous || reused)
                     .into_iter()
                     .map(Some)
                     .collect(),
