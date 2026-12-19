@@ -15,6 +15,28 @@ pub(super) fn exists(root: &Path, name: &str, commit: &str) -> bool {
     dir.is_dir() && fune_store::read::read_cache(&dir).is_ok()
 }
 
+/// `root` の下の `rel` までの途中（と `rel` 自身）に、シンボリックリンクが無いことを確かめる。あれば誤りにする。
+/// キャッシュの修復は権限を変えて消すので、`.fune/catalogs/<名前>` などがプロジェクトの外を指すリンクだと、外を壊してしまう。
+/// まだ無いところから先は見ない。確認と操作の間にリンクを差し替える競合までは防がない。
+pub(super) fn ensure_not_linked(root: &Path, rel: impl AsRef<Path>) -> Result<()> {
+    let mut path = root.to_path_buf();
+    for part in rel.as_ref().components() {
+        path.push(part);
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(ServiceError::Data(format!(
+                    "{} is a symbolic link; the shared catalog cache is not touched through links",
+                    path.display()
+                )));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(io_error(&path, &e)),
+        }
+    }
+    Ok(())
+}
+
 /// 読めないキャッシュのディレクトリを消す（権限が外れた中のディレクトリも、開けるようにしてから消す）。
 fn discard(dir: &Path) -> Result<()> {
     make_traversable(dir);
@@ -51,19 +73,30 @@ pub(super) fn extract(root: &Path, name: &str, mirror: &Mirror, commit: &str) ->
     if exists(root, name, commit) {
         return Ok(());
     }
-    let dir = root.join(shared_catalog_dir(name, commit));
+    let rel = shared_catalog_dir(name, commit);
+    ensure_not_linked(root, &rel)?;
+    let dir = root.join(rel);
     if dir.exists() {
         // あるのに読めないキャッシュ（`exists` が偽）。名前を変えて置けないので、先に消す
         discard(&dir)?;
     }
     let tmp = PathBuf::from(format!("{}.tmp-{}", dir.display(), std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
+    // 置く前に、読む側（store）と同じ読み方で読めるか確かめる（読めないものを置いて lock を書かない）
     let result = write_all(&tmp, mirror, commit)
+        .and_then(|()| check_readable(&tmp))
         .and_then(|()| std::fs::rename(&tmp, &dir).map_err(|e| io_error(&dir, &e)));
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&tmp);
     }
     result
+}
+
+/// 書いたキャッシュを、読む側と同じ関数（`read_cache`）で読めるか確かめる。
+fn check_readable(dir: &Path) -> Result<()> {
+    fune_store::read::read_cache(dir)
+        .map(drop)
+        .map_err(|e| ServiceError::Data(format!("The fetched catalog cannot be read: {e}")))
 }
 
 fn write_all(tmp: &Path, mirror: &Mirror, commit: &str) -> Result<()> {

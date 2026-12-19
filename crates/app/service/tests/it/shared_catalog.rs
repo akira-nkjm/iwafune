@@ -396,3 +396,106 @@ fn fetch_reads_sources_in_directories() {
     let source = view.sources.iter().find(|s| s.source.id == id.into());
     assert_eq!(source.unwrap().dir, ["docs", "vendor"]);
 }
+
+/// `fetch` で lock とキャッシュを作ったあと、キャッシュの `catalog/` を読めなくする（root では何もせず `None`）。
+#[cfg(unix)]
+fn break_cache(ws: &Workspace) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let first = shared_catalog::fetch(ws, &CatalogFetchRequest::default()).unwrap();
+    let commit = &first.catalogs[0].commit;
+    let cache = ws.root().join(format!(".fune/catalogs/lab/{commit}"));
+    let broken = cache.join("catalog");
+    std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&broken).is_ok() {
+        std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o755)).unwrap();
+        return None;
+    }
+    Some(cache)
+}
+
+/// 読めないキャッシュを飛ばして読むのは `fetch`（作り直す道）だけ。`update` は古い版との差分を取るので、
+/// 読めないキャッシュなら誤りにして、lock を動かさない（PR #748）。
+#[cfg(unix)]
+#[test]
+fn update_does_not_skip_an_unreadable_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let Some(_cache) = break_cache(&ws) else {
+        return;
+    };
+    std::fs::write(
+        repo.join("catalog/mtq_new.toml"),
+        "kind = \"magnetorquer\"\n",
+    )
+    .unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "more"]);
+    let lock = ws.root().join("catalog.lock");
+    let before = std::fs::read_to_string(&lock).unwrap();
+    let result = shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() });
+    assert!(
+        result.is_err(),
+        "update must not diff against an empty old design"
+    );
+    assert_eq!(std::fs::read_to_string(&lock).unwrap(), before);
+    // fetch は作り直せる
+    shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+}
+
+/// 取得したキャッシュが読めない（UTF-8 でないファイル）なら、lock を書く前に誤りにする。lock もキャッシュも残さない（PR #748）。
+#[test]
+fn a_fetched_cache_that_cannot_be_read_does_not_write_the_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    std::fs::write(repo.join("catalog/bad.toml"), [0xff, 0xfe, 0x00, 0x80]).unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "bad"]);
+    let ws = project(tmp.path(), &repo, "main");
+    let result = shared_catalog::fetch(&ws, &CatalogFetchRequest::default());
+    assert!(result.is_err());
+    assert!(!ws.root().join("catalog.lock").exists());
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    assert!(
+        !ws.root()
+            .join(format!(".fune/catalogs/lab/{head}"))
+            .exists()
+    );
+}
+
+/// キャッシュの修復は、祖先（`.fune/catalogs/<名前>`）がシンボリックリンクなら、プロジェクトの外を消さない（PR #748）。
+#[cfg(unix)]
+#[test]
+fn repairing_a_cache_does_not_follow_a_symlinked_ancestor() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let Some(cache) = break_cache(&ws) else {
+        return;
+    };
+    let commit = cache.file_name().unwrap().to_owned();
+    // `.fune/catalogs/lab` をプロジェクトの外へ移し、そこへのリンクにする
+    let outside = tmp.path().join("outside");
+    let link = ws.root().join(".fune/catalogs/lab");
+    std::fs::rename(&link, &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    let result = shared_catalog::fetch(&ws, &CatalogFetchRequest::default());
+    assert!(
+        result.is_err(),
+        "a symlinked cache directory must be refused"
+    );
+    let victim = outside.join(&commit);
+    assert!(
+        victim.join("catalog").exists(),
+        "outside content was removed"
+    );
+    std::fs::set_permissions(
+        victim.join("catalog"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+}

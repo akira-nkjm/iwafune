@@ -40,8 +40,14 @@ fn sync(ws: &Workspace, target: Option<&str>, locked: bool) -> Result<CatalogSyn
     let root = ws.root();
     let _lock = fune_store::lock::ProjectLock::acquire(root, fune_ops::apply::LOCK_WAIT)
         .map_err(store_error)?;
-    // 読めないキャッシュは飛ばして読む（取得が作り直す。通常の読み込みは誤りにする）
-    let before = fune_store::load_lenient(root).map_err(store_error)?;
+    // 読めないキャッシュを飛ばして読むのは `fetch`（取得が作り直す道）だけ。`update` は古い版との差分を取るので、
+    // 読めないキャッシュを「何も無い」ことにすると、差分が「すべて追加」になってしまう。通常の読み込み（誤りにする）で読む
+    let before = if target.is_none() {
+        fune_store::load_lenient(root)
+    } else {
+        fune_store::load(root)
+    }
+    .map_err(store_error)?;
     let design = &before.design;
     if let Some(name) = target
         && !design
@@ -101,6 +107,8 @@ fn fetch_one(root: &Path, source: &CatalogSource, git: &str, keep: Option<&str>)
     {
         return Ok(commit.to_owned());
     }
+    // 取得元の写しも、キャッシュの置き場も、プロジェクトの外を指すリンクの先には置かない
+    cache::ensure_not_linked(root, fune_store::layout::shared_catalog_mirror(name))?;
     let mirror = git::Mirror::open(&root.join(fune_store::layout::shared_catalog_mirror(name)))?;
     let commit = match keep {
         Some(commit) => {
