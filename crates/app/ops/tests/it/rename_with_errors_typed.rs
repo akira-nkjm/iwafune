@@ -144,3 +144,25 @@ fn a_catalog_create_that_reuses_an_old_name_does_not_hide_a_new_error() {
     ];
     rejected(plan(&snap, &ops), "ref.source", "local/fss_60");
 }
+
+/// 形態の `pose.<部品>` の部品 ID は型付きの ID。部品を改名しても、形態の既存の姿勢 error を新しい error 扱いして拒まない。
+/// 形態 ID は改名していないので、形態のパスの `STOWED` は書き換えない。
+#[test]
+fn a_configuration_pose_row_follows_a_part_rename() {
+    let mut snap = snapshot();
+    let text = snap
+        .files
+        .get("configurations/STOWED.toml")
+        .unwrap()
+        .replace(
+            "w = 0.0, x = 0.0, y = 0.0, z = 1.0",
+            "w = 2.0, x = 0.0, y = 0.0, z = 0.0",
+        );
+    snap.files.insert("configurations/STOWED.toml", text);
+    reread(&mut snap);
+    let ops = vec![Op::RenamePart {
+        id: "SAP_PY".into(),
+        to: "SAP_PY_A".into(),
+    }];
+    plan(&snap, &ops).expect("the pre-existing configuration pose error must not block the rename");
+}
