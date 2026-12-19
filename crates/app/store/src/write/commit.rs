@@ -11,6 +11,8 @@
 //! tmp と退避は `.` で始まるので、読み込み（[`crate::read::scan`]）には見えない。
 //! 反映の最中にプロセスごと落ちた場合は退避が残るので、人が戻せる。
 
+mod noreplace;
+
 use super::FileChange;
 use crate::error::StoreError;
 use std::fs;
@@ -64,7 +66,9 @@ fn copy_fresh(from: &Path, to: &Path) -> io::Result<()> {
 
 /// tmp を、まだ無い `target` として置く。既にあれば（確認のあとに作られた）`AlreadyExists` で失敗する。
 /// ハードリンクで作れない場所（FAT・一部のネットワークのファイルシステム）では、`rename` は先にあるファイルを
-/// 置き換えてしまうので使わず、排他的な新規作成（`create_new`）で中身を写す（先にあれば `AlreadyExists`）。
+/// 置き換えてしまうので使わず、まず置き換えない名前の変更（Linux の `RENAME_NOREPLACE`。[`noreplace`]）で完成した tmp を置く。
+/// それも使えないときだけ、排他的な新規作成（`create_new`）で中身を写す（先にあれば `AlreadyExists`。
+/// この最後の手は、写している間は読み側に書きかけが見え、写している最中に落ちると書きかけが残る）。
 fn create_new_from(
     tmp: &Path,
     target: &Path,
@@ -74,6 +78,12 @@ fn create_new_from(
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e),
         Err(_) => {
+            // 完成した tmp をそのまま置ける環境ならそうする（書きかけを読み側に見せない）。使えないときだけ中身を写す
+            match noreplace::rename_noreplace(tmp, target) {
+                Ok(()) => return Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e),
+                Err(_) => {}
+            }
             let mut source = fs::File::open(tmp)?;
             let mut dest = fs::OpenOptions::new()
                 .write(true)
@@ -451,5 +461,28 @@ mod tests {
             fs::read_to_string(dir.path().join("real/A.toml")).unwrap(),
             "a"
         );
+    }
+
+    /// ハードリンクを張れない場所でも、新規作成の正本は完成した tmp そのものとして現れる（途中までの本文を読み側に見せない。PR #748）。
+    /// 中身を写す方式だと別の i-node になり、写している最中の本文が見える。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_new_file_without_hard_links_appears_as_the_finished_temporary_file() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let tmp_inode = std::cell::Cell::new(0);
+        let unsupported = |from: &Path, _: &Path| {
+            tmp_inode.set(fs::metadata(from).unwrap().ino());
+            Err(io::Error::from(io::ErrorKind::Unsupported))
+        };
+        commit_with(
+            dir.path(),
+            &[change("c.toml", None, Some("mine"))],
+            |from, to| fs::rename(from, to),
+            unsupported,
+        )
+        .unwrap();
+        let target = fs::metadata(dir.path().join("c.toml")).unwrap();
+        assert_eq!(target.ino(), tmp_inode.get());
     }
 }
