@@ -231,3 +231,37 @@ fn a_smallest_subnormal_off_diagonal_is_not_taken_for_a_diagonal_matrix() {
     let e = symmetric_eigen(&a, 3).unwrap();
     assert_eq!(e.values, vec![-s, 0.0, s]);
 }
+
+/// 独立した対角成分（ほかの成分と非対角でつながらない）は、別の区画の大きな成分で割って潰さない。
+#[test]
+fn an_independent_tiny_entry_survives_a_coupled_huge_block() {
+    let s = f64::from_bits(1);
+    let a = [1e308, s, 0.0, s, 1.0, 0.0, 0.0, 0.0, 1e-100];
+    let e = symmetric_eigen(&a, 3).unwrap();
+    // 1 は 1e308 と同じ区画なので、尺度をそろえると 1e-308（サブノーマル）になり末尾の桁を失う。
+    assert_eq!((e.values[0], e.values[2]), (1e-100, 1e308));
+    assert!((e.values[1] - 1.0).abs() < 1e-15, "{:?}", e.values);
+    // 2 つの結合した区画の尺度が大きく違っても、小さいほうの固有値（±1e-200）が残る。
+    let t = 1e-200;
+    let a = [
+        0.0, 1e300, 0.0, 0.0, 1e300, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, t, 0.0, 0.0, t, 0.0,
+    ];
+    let e = symmetric_eigen(&a, 4).unwrap();
+    let want = [-1e300, -t, t, 1e300];
+    for (got, want) in e.values.iter().zip(want) {
+        assert!((got / want - 1.0).abs() < 1e-14, "{:?}", e.values);
+    }
+}
+
+/// 収束判定も区画ごとに見る。区画 {0,1} の非対角は尺度 H で割ると 2^-54 になるが、行列全体のノルム（別区画の 1 を含む）で
+/// 判定すると回転の前に収束とみなして固有値 ±1 を 0 にしてしまう。上下三角の平均は 1 なので固有値は -1, 1, 1。
+#[test]
+fn convergence_is_judged_per_block() {
+    let h = 18_014_398_509_481_984.0; // 2^54
+    let a = [0.0, h, 0.0, -h + 2.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    let e = symmetric_eigen(&a, 3).unwrap();
+    let want = [-1.0, 1.0, 1.0];
+    for (got, want) in e.values.iter().zip(want) {
+        assert!((got - want).abs() < 1e-12, "{:?}", e.values);
+    }
+}

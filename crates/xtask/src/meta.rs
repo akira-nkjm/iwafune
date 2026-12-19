@@ -54,19 +54,36 @@ const SKIP: &[&str] = &["target", "node_modules", ".git", "dist", ".fune", ".cla
 /// target・node_modules・.git などを除いたファイルの一覧。
 /// シンボリックリンクは、リンク先が通常ファイルならそのファイルとして、ディレクトリなら中を辿る
 /// （ビルドはリンク先のソースを読むので、検査も同じものを読む）。リンク先が無いリンクは、見落としにせず失敗にする。
-/// ファイルは実体（正規のパス）ごとに一度だけ出す。実体がワークスペースの中にあれば、別名を先に辿っても、
+/// 実体がワークスペースの中にあるファイル・ディレクトリは、実体（正規のパス）ごとに一度だけ扱い、別名を先に辿っても
 /// 実体のパス（`root` 以下）で出す（検査は許可するパスで判定するので、別名の名前で判定させない）。
-/// 実体が外にあるものは、中にある名前（別名）で出す。ディレクトリのリンクも同じ実体を二度辿らない（循環を避ける）。
+/// 実体が外にあるものは、中にある名前（別名）ごとに出す（パスで判定する検査が、範囲にある別名を見落とさないように）。
+/// 中のディレクトリは、別名から先に辿っても実体のパスで辿り、実体が見ないディレクトリ（`SKIP`）の下なら辿らない。
+/// 外のディレクトリは、辿っている途中の祖先と同じ実体なら辿らない（循環を避ける）。
 pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
     let canonical_root = std::fs::canonicalize(root)?;
     let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
+    // 辿るディレクトリと、その祖先の実体の列
+    let mut stack = vec![(root.to_path_buf(), Vec::new())];
     let mut visited = BTreeSet::new();
     let mut listed = BTreeSet::new();
-    while let Some(dir) = stack.pop() {
-        if !visited.insert(std::fs::canonicalize(&dir)?) {
-            continue;
-        }
+    while let Some((alias, mut ancestors)) = stack.pop() {
+        let real = std::fs::canonicalize(&alias)?;
+        // 中のディレクトリは実体のパスで辿り（中の名前を実体の側で出す）、見ないディレクトリの下なら別名から来ても辿らない
+        let dir = match real.strip_prefix(&canonical_root) {
+            Ok(inside) => {
+                if inside
+                    .components()
+                    .any(|c| SKIP.contains(&c.as_os_str().to_string_lossy().as_ref()))
+                    || !visited.insert(real.clone())
+                {
+                    continue;
+                }
+                root.join(inside)
+            }
+            Err(_) if ancestors.contains(&real) => continue,
+            Err(_) => alias,
+        };
+        ancestors.push(real);
         for entry in std::fs::read_dir(&dir)? {
             let entry = entry?;
             let path = entry.path();
@@ -80,17 +97,17 @@ pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
             }
             if kind.is_dir() {
                 if !SKIP.contains(&name.as_ref()) {
-                    stack.push(path);
+                    stack.push((path, ancestors.clone()));
                 }
             } else if kind.is_file() {
                 let real = std::fs::canonicalize(&path)?;
-                if !listed.insert(real.clone()) {
-                    continue;
-                }
-                out.push(match real.strip_prefix(&canonical_root) {
+                let listed_as = match real.strip_prefix(&canonical_root) {
                     Ok(inside) => root.join(inside),
                     Err(_) => path,
-                });
+                };
+                if listed.insert(listed_as.clone()) {
+                    out.push(listed_as);
+                }
             }
         }
     }
@@ -181,6 +198,81 @@ mod tests {
                 root.path().join("crates/lib/ode.rs"),
                 root.path().join("ext.rs")
             ]
+        );
+    }
+
+    /// 実体が外にあるファイル・ディレクトリを 2 つの名前で指すと、どちらの名前でも出す（パスで判定する検査が、
+    /// 検査の範囲にある別名を見落とさない）。外のディレクトリの中の循環は辿らない。
+    #[cfg(unix)]
+    #[test]
+    fn every_alias_of_an_outside_source_is_listed() {
+        let root = ScratchDirectory::new();
+        let outside = ScratchDirectory::new();
+        let src = root.path().join("crates/app/service/src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(outside.path().join("ext.rs"), "").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("ext.rs"), root.path().join("shared.rs"))
+            .unwrap();
+        std::os::unix::fs::symlink(outside.path().join("ext.rs"), src.join("linked.rs")).unwrap();
+        let shared_dir = ScratchDirectory::new();
+        std::fs::write(shared_dir.path().join("m.rs"), "").unwrap();
+        std::os::unix::fs::symlink(shared_dir.path(), shared_dir.path().join("back")).unwrap();
+        std::os::unix::fs::symlink(shared_dir.path(), root.path().join("a_dir")).unwrap();
+        std::os::unix::fs::symlink(shared_dir.path(), src.join("b_dir")).unwrap();
+        let mut files = source_files(root.path()).unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            [
+                root.path().join("a_dir/m.rs"),
+                src.join("b_dir/m.rs"),
+                src.join("linked.rs"),
+                root.path().join("shared.rs"),
+            ]
+        );
+    }
+
+    /// 中のディレクトリを別名から先に辿っても、その中は実体のパスで辿る（外を指すリンクを、検査の範囲にある実体の側の
+    /// 名前で出す）。走査の順に依らないように、別名の名前をいくつか試す。
+    #[cfg(unix)]
+    #[test]
+    fn an_inside_directory_reached_by_an_alias_is_walked_by_its_real_path() {
+        for alias in ["a_shared", "shared", "z_shared"] {
+            let root = ScratchDirectory::new();
+            let outside = ScratchDirectory::new();
+            std::fs::write(outside.path().join("ext.rs"), "").unwrap();
+            std::os::unix::fs::symlink(
+                root.path().join("crates/app/service/src"),
+                root.path().join(alias),
+            )
+            .unwrap();
+            let src = root.path().join("crates/app/service/src");
+            std::fs::create_dir_all(&src).unwrap();
+            std::os::unix::fs::symlink(outside.path().join("ext.rs"), src.join("linked.rs"))
+                .unwrap();
+            assert_eq!(
+                source_files(root.path()).unwrap(),
+                [src.join("linked.rs")],
+                "{alias}"
+            );
+        }
+    }
+
+    /// 見ないディレクトリ（target など）は、別名のリンクから辿っても見ない。名前が違うだけの `targeting` は辿る。
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_skipped_directory_is_skipped() {
+        let root = ScratchDirectory::new();
+        for dir in ["target", "targeting"] {
+            std::fs::create_dir(root.path().join(dir)).unwrap();
+            std::fs::write(root.path().join(dir).join("source.rs"), "").unwrap();
+        }
+        std::os::unix::fs::symlink(root.path().join("target"), root.path().join("cache")).unwrap();
+        std::os::unix::fs::symlink(root.path().join("targeting"), root.path().join("t_link"))
+            .unwrap();
+        assert_eq!(
+            source_files(root.path()).unwrap(),
+            [root.path().join("targeting/source.rs")]
         );
     }
 

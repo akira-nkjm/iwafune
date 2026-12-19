@@ -17,16 +17,27 @@ const VELOCITY_HALF_STEP_S: f64 = 60.0;
 /// 違う（DE440 の期間の端）ときは、2 つの暦の差を速度に混ぜないよう、`epoch` と同じ出所の側だけの片側差分にする。
 pub(super) fn velocity_by_difference(
     pos: impl Fn(Epoch) -> Vec3,
-    source: impl Fn(Epoch) -> super::EphemerisSource,
+    source: impl Fn(Epoch) -> EphemerisSource,
     epoch: Epoch,
     h: f64,
 ) -> Vec3 {
+    let (a, b, span) = difference_ends(source, epoch, h);
+    (pos(b) - pos(a)) / span
+}
+
+/// [`velocity_by_difference`] が位置を読む前後の 2 点と、そのあいだの秒数（中心差分は `epoch ± h` と `2h`、
+/// 片側差分は `epoch` と同じ出所の側の点と `epoch`、`h`）。差分の計算と、出所の判定が読む組はこれだけで決める。
+fn difference_ends(
+    source: impl Fn(Epoch) -> EphemerisSource,
+    epoch: Epoch,
+    h: f64,
+) -> (Epoch, Epoch, f64) {
     let (lo, hi) = (epoch.plus_seconds(-h), epoch.plus_seconds(h));
     let here = source(epoch);
     match (source(lo) == here, source(hi) == here) {
-        (true, false) => (pos(epoch) - pos(lo)) / h,
-        (false, true) => (pos(hi) - pos(epoch)) / h,
-        _ => (pos(hi) - pos(lo)) / (2.0 * h),
+        (true, false) => (lo, epoch, h),
+        (false, true) => (epoch, hi, h),
+        _ => (lo, hi, 2.0 * h),
     }
 }
 
@@ -98,6 +109,29 @@ impl CentralBody {
             r_eci: self.position_eci_m(epoch) - parent.position_eci_m(epoch),
             v_eci: self.velocity_eci_m_s(epoch) - parent.velocity_eci_m_s(epoch),
         })
+    }
+
+    /// [`CentralBody::state_about_parent`] が位置を読む（天体, 日時）の組。自身と親の `epoch` の位置と、速度の差分が
+    /// 読む前後の位置（[`velocity_by_difference`]。出所が切り替わる端では片側）。`source` は天体と日時の暦の出所
+    /// （[`Ephemeris::source_for`]）。地球のように暦の天体でないものは含めず、親の無い太陽は空。
+    pub(crate) fn state_about_parent_reads(
+        self,
+        epoch: Epoch,
+        source: &dyn Fn(Body, Epoch) -> EphemerisSource,
+    ) -> Vec<(Body, Epoch)> {
+        let Some(parent) = self.parent() else {
+            return Vec::new();
+        };
+        let mut reads = Vec::new();
+        for b in [self, parent].into_iter().filter_map(CentralBody::as_body) {
+            let (lo, hi, _) = difference_ends(|e| source(b, e), epoch, VELOCITY_HALF_STEP_S);
+            for t in [epoch, lo, hi] {
+                if !reads.contains(&(b, t)) {
+                    reads.push((b, t));
+                }
+            }
+        }
+        reads
     }
 
     /// 影響圏の半径 `a (m/M)^(2/5)` [m]（Laplace の影響圏。`a` は [`CentralBody::orbit_radius_m`]、

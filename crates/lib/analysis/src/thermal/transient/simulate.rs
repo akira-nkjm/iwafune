@@ -26,37 +26,46 @@ const EDGE_INSET_S: f64 = 5e-6;
 /// 1 つの区間の中でヒータの切り替えで止まってよい回数（帯の幅が下限以上なら起きない。起きたら入力か実装の誤り）。
 const MAX_EVENTS_PER_SEGMENT: usize = 100_000;
 
-/// 1 つの滑らかな区間を等分してよい最大の数。これを超える分割（最大刻みが区間に対して小さすぎる）は、
-/// 境界を確保する前に誤りにする（`max_step` の極小な値で、積分の前に境界の確保だけでメモリを使い切らないため）。
+/// 1 つのサンプルの間で、分割が足してよい境界の数（全区間の合計）。これを超える分割（最大刻みが区間に対して小さすぎる、
+/// または細かい最大刻みで分ける発熱の区間が多すぎる）は、境界を確保する前に誤りにする（`max_step` の極小な値で、
+/// 積分の前に境界の確保だけでメモリを使い切らないため。区間ごとに数えると、区間の数だけ確保が増える）。
 /// 24 分割（60 s を 1e-6 s の最大刻みで）のような実用の細かさは通る。
-pub(super) const MAX_SPLITS_PER_INTERVAL: f64 = 1000.0;
+pub(super) const MAX_SPLIT_POINTS: f64 = 1000.0;
 
 /// 最大刻みが極小で、1 区間の刻みの数が上限（`max_steps`）を超えそうな長い区間を、等分に分ける。
 /// 発熱の区間が 1 つだけだと周期の境界で分けないので（極小の周期で境界を際限なく数えない）、
 /// 刻みの上限が決める最少の刻みの数（長さ / `max_step`）が上限の半分（棄却の分の余裕）を超える区間だけをここで分ける。
-/// 最大刻みが無い（無限）なら、区間は変えない。分割の数が [`MAX_SPLITS_PER_INTERVAL`] を超えるなら、境界を作る前に誤りにする。
+/// 最大刻みが無い（無限）なら、区間は変えない。全区間で足す境界の数が [`MAX_SPLIT_POINTS`] を超えるなら、
+/// 境界を 1 つも足す前に誤りにする。
 pub(super) fn split_for_step_cap(
     cuts: &[f64],
     max_step: f64,
     max_steps: usize,
 ) -> Result<Vec<f64>, AnalysisError> {
-    let mut out = vec![cuts[0]];
     let chunk = max_step * (max_steps / 2) as f64;
-    for w in cuts.windows(2) {
-        let n = if chunk.is_finite() && chunk > 0.0 {
-            ((w[1] - w[0]) / chunk).ceil().max(1.0)
-        } else {
-            1.0
-        };
-        // 非有限（長さ / chunk が溢れる）も含めて、確保の前に弾く（無限大は上限を超える）。
-        if n.is_nan() || n > MAX_SPLITS_PER_INTERVAL {
-            return Err(AnalysisError::InvalidInput(format!(
-                "The maximum time step is too small for the interval [{} s, {} s]: it would need more than {} subintervals",
-                w[0], w[1], MAX_SPLITS_PER_INTERVAL
-            )));
-        }
-        let n_int = n as usize;
-        for k in 1..n_int {
+    let parts: Vec<f64> = cuts
+        .windows(2)
+        .map(|w| {
+            if chunk.is_finite() && chunk > 0.0 {
+                ((w[1] - w[0]) / chunk).ceil().max(1.0)
+            } else {
+                1.0
+            }
+        })
+        .collect();
+    // 非有限（長さ / chunk が溢れる）も含めて、確保の前に弾く（無限大は上限を超え、NaN は和を NaN にする）。
+    let added: f64 = parts.iter().map(|n| n - 1.0).sum();
+    if added.is_nan() || added > MAX_SPLIT_POINTS {
+        return Err(AnalysisError::InvalidInput(format!(
+            "The maximum time step is too small for the interval [{} s, {} s]: splitting it would add more than {} boundaries",
+            cuts[0],
+            cuts[cuts.len() - 1],
+            MAX_SPLIT_POINTS
+        )));
+    }
+    let mut out = vec![cuts[0]];
+    for (w, &n) in cuts.windows(2).zip(&parts) {
+        for k in 1..n as usize {
             out.push(w[0] + (w[1] - w[0]) * k as f64 / n);
         }
         out.push(w[1]);

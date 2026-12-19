@@ -389,3 +389,16 @@ fn a_too_small_max_step_is_an_error_before_any_boundary_is_allocated() {
         assert!(err.to_string().contains("too small"), "{err}");
     }
 }
+
+/// 発熱の区間が多いと、区間ごとの分割は上限に収まっても、1 つのサンプルの間の全区間の境界が積分の前に 1 つの配列に積まれる。
+/// 10 区間（各 1250 s）を 1e-6 s の最大刻みで分けると、各 500 分割・合わせて 4990 個の境界を足す。確保の前に誤りにする。
+#[test]
+fn the_split_points_of_all_intervals_in_one_sample_gap_are_capped_together() {
+    use super::simulate::split_for_step_cap;
+    let cuts: Vec<f64> = (0..=10).map(|k| 1250.0 * f64::from(k)).collect();
+    let err = split_for_step_cap(&cuts, 1e-6, 5_000_000).expect_err("too many in total");
+    assert!(err.to_string().contains("too small"), "{err}");
+    // 合わせて上限以内（2 区間・各 500 分割で 998 個）なら分ける
+    let cuts = split_for_step_cap(&[0.0, 1250.0, 2500.0], 1e-6, 5_000_000).unwrap();
+    assert_eq!(cuts.len(), 1001);
+}

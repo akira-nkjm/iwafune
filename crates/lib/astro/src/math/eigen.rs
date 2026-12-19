@@ -2,6 +2,7 @@
 // 3×3 の添字を明示したほうが式（Jacobi 回転）と対応が取りやすいので、範囲ループを許す。
 #![allow(clippy::needless_range_loop)]
 
+use super::sym_eigen::{block_units, blocks, symmetric_part};
 use super::{Mat3, Vec3};
 
 impl Mat3 {
@@ -9,22 +10,15 @@ impl Mat3 {
     ///
     /// 巡回 Jacobi 法で非対角成分を消す。入力は対称とみなし、上三角と下三角の平均を使う。
     pub fn symmetric_eigen(&self) -> (Vec3, Mat3) {
-        let mut a = self.m;
-        // 先に最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
-        // 固有値は最後に尺度を戻す。非有限な成分があるときは割らない。
-        // 対角行列（上三角と下三角の和の非対角が 0。平均 `0.5*x+0.5*y` は最小サブノーマルで 0 に潰れるので和で見る）は回転が要らず、最大値で割ると小さい固有値が 0 に潰れる
-        // （diag(1e308, 1, 1e-100) の 1e-100 / 1e308）ので割らない。
-        let diagonal = (0..3).all(|i| (0..3).all(|j| i == j || a[i][j] + a[j][i] == 0.0));
-        let raw_scale = a.iter().flatten().fold(0.0_f64, |m, x| m.max(x.abs()));
-        let unit = if !diagonal && raw_scale.is_finite() && raw_scale > 0.0 {
-            raw_scale
-        } else {
-            1.0
-        };
-        a.iter_mut().flatten().for_each(|x| *x /= unit);
+        // 独立した区画ごとに最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
+        // 固有値は最後に区画の尺度で戻す。区画の決め方は密行列の固有値分解と同じ（`sym_eigen::blocks`）。
+        let flat: Vec<f64> = self.m.iter().flatten().copied().collect();
+        let unit = block_units(&flat, 3, &blocks(&flat, 3));
+        let mut a = [[0.0; 3]; 3];
         for i in 0..3 {
+            a[i][i] = self.m[i][i] / unit[i];
             for j in (i + 1)..3 {
-                let s = 0.5 * a[i][j] + 0.5 * a[j][i];
+                let s = symmetric_part(self.m[i][j], self.m[j][i], unit[i]);
                 a[i][j] = s;
                 a[j][i] = s;
             }
@@ -40,8 +34,8 @@ impl Mat3 {
                 rotate(&mut a, &mut v, p, q);
             }
         }
-        let (w, vecs) = sorted(a, v);
-        (w.scale(unit), vecs)
+        (0..3).for_each(|i| a[i][i] *= unit[i]);
+        sorted(a, v)
     }
 }
 
@@ -108,6 +102,20 @@ mod tests {
         };
         let (w, _) = m.symmetric_eigen();
         assert_eq!((w.x, w.y, w.z), (-s, 0.0, s));
+    }
+
+    /// 独立した対角成分（ほかの成分と非対角でつながらない）は、別の区画の大きな成分で割って潰さない。
+    /// `[[1e308, s, 0], [s, 1, 0], [0, 0, 1e-100]]`（s は最小サブノーマル）の 1e-100 は残る。
+    #[test]
+    fn an_independent_tiny_entry_survives_a_coupled_huge_block() {
+        let s = f64::from_bits(1);
+        let m = Mat3 {
+            m: [[1e308, s, 0.0], [s, 1.0, 0.0], [0.0, 0.0, 1e-100]],
+        };
+        let (w, _) = m.symmetric_eigen();
+        // 1 は 1e308 と同じ区画なので、尺度をそろえると 1e-308（サブノーマル）になり末尾の桁を失う。
+        assert_eq!((w.x, w.z), (1e-100, 1e308));
+        assert!((w.y - 1.0).abs() < 1e-15, "{w:?}");
     }
 
     #[test]

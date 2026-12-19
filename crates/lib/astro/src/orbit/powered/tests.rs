@@ -419,6 +419,16 @@ fn a_rounding_residual_of_the_elapsed_time_is_not_integrated() {
     assert!((out.duration_s - 2.7).abs() < 1e-9, "{}", out.duration_s);
 }
 
+/// 上限までの残りが長いのに通常の刻みを残差として捨て、短い経過時刻を正常な結果として返してはならない。
+#[test]
+fn a_full_control_step_is_never_a_rounding_residual() {
+    let t = 16_777_216.0;
+    assert!(!is_rounding_residual(1.0, 1.0, t, 0.0, 2.0 * t));
+    // 上限の直前の端数（0.3 s 刻み・上限 2.7 s の 9 刻み後）は残差のまま。
+    let t = (0..9).fold(0.0, |t, _| t + 0.3);
+    assert!(is_rounding_residual(2.7 - t, 0.3, t, 0.0, 2.7));
+}
+
 /// 脱出のすぐ手前の目標（長半径 1e13 m。脱出までの残りが 1e-4 s 未満）: 二分法を時間割合の幅 1e-9 で止めると、
 /// 返る終端の長半径が相対 1e-6 を外れ、到達できる目標を「非楕円になった」誤りにしていた。
 #[test]
@@ -440,4 +450,12 @@ fn a_target_just_below_escape_is_reached_in_a_strong_step() {
         "{} m",
         end.mean_semi_major_axis_m
     );
+}
+
+/// 1 s 刻みで 16777216 刻みした後の経過時刻は正確（整数の和に丸めは無い）。上限 16777216.5 s までの残り 0.5 s は
+/// 有効な最後の区間で、丸め残差として捨ててはならない。
+#[test]
+fn an_exact_last_fraction_is_not_a_rounding_residual() {
+    let t = 16_777_216.0;
+    assert!(!is_rounding_residual(0.5, 1.0, t, 0.0, t + 0.5));
 }
