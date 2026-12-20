@@ -40,11 +40,8 @@ pub fn stale(design: &Design, resolved: &Resolved) -> Vec<Diagnostic> {
     let placements: Vec<Option<&str>> = std::iter::once(None)
         .chain(design.configurations.keys().map(|k| Some(k.as_str())))
         .collect();
-    // 配置 → 出た所見（解析が回らなかった配置は入れない）
-    let found: Vec<Placed<'_>> = placements
-        .iter()
-        .filter_map(|p| findings(&ctx, *p))
-        .collect();
+    // 配置 → 出た所見（解析が回らなかった種類は入れない。どちらも回らなかった配置も、比べきれない印として残す）
+    let found: Vec<Placed<'_>> = placements.iter().map(|p| findings(&ctx, *p)).collect();
     structure
         .acknowledged
         .iter()
@@ -55,8 +52,11 @@ pub fn stale(design: &Design, resolved: &Resolved) -> Vec<Diagnostic> {
 }
 
 /// 承知が、比べられる配置のどれかの所見に当たらないか（比べられる配置が無ければ偽）。
+/// 形態を指さない承知は、効く配置のすべてでその種類の解析が回ったときだけ「当たらない」と言える
+/// （回らなかった配置にだけ所見があるかもしれないので、撤回を勧めない）。
 fn is_stale(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
     let mut comparable = false;
+    let mut incomplete = false;
     for p in found {
         // 形態を指した承知は、その形態を明示して回した配置とだけ比べる。指さない承知はすべての配置と比べる
         if a.configuration.is_some() && a.configuration.as_deref() != p.placement {
@@ -64,6 +64,7 @@ fn is_stale(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
         }
         // その種類の解析が回らなかった配置（片方の解析だけ失敗した）では、その種類の承知を比べられない
         let Some(pairs) = p.found.get(&a.finding) else {
+            incomplete = true;
             continue;
         };
         comparable = true;
@@ -71,7 +72,7 @@ fn is_stale(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
             return false;
         }
     }
-    comparable
+    comparable && !incomplete
 }
 
 /// 古い承知の組が、比べられる配置のどれかで縁の接触になっているか（干渉の承知だけ。縁の接触は重なりではないので承知が要らない）。
@@ -87,13 +88,11 @@ fn is_edge_contact(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
             })
 }
 
-/// 配置 `placement` で 2 つの解析を回し、出た所見を集める（どちらも回らなければ None）。
-fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<'a>> {
+/// 配置 `placement` で 2 つの解析を回し、出た所見を集める（回らなかった種類の所見は入れない）。
+fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Placed<'a> {
     let mut out = Found::new();
     let mut edge_contacts = Vec::new();
-    let mut ran = false;
     if let Some(o) = run::<Interference, InterferenceOutput>(ctx, placement) {
-        ran = true;
         let pairs = out.entry(FindingKind::Interference).or_default();
         pairs.extend(o.overlaps.into_iter().map(|p| (p.first, p.second)));
         // 関節の可動範囲だけで重なる組も、生きている所見（承知は範囲でも効く）
@@ -101,7 +100,6 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<
         edge_contacts.extend(o.edge_contacts.into_iter().map(|e| (e.first, e.second)));
     }
     if let Some(o) = run::<ConeClearance, ConeClearanceOutput>(ctx, placement) {
-        ran = true;
         out.entry(FindingKind::ConeClearance)
             .or_default()
             .extend(o.cones.into_iter().flat_map(|c| {
@@ -117,11 +115,11 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<
                 .map(|x| (x.carrier, x.part)),
         );
     }
-    ran.then_some(Placed {
+    Placed {
         placement,
         found: out,
         edge_contacts,
-    })
+    }
 }
 
 /// 解析 `A` を配置 `placement` で回して型付きの出力にする（入力が足りない・解析が失敗するときは None）。
@@ -299,5 +297,30 @@ mod tests {
         let found = [only_interference];
         assert!(is_stale(&ack(Interference), &found));
         assert!(!is_stale(&ack(ConeClearance), &found));
+    }
+
+    /// 形態を指さない承知は、効くすべての配置でその種類の解析が回ったときだけ古いと言える。
+    /// 基準で円錐の解析が回らず（走査の検証の失敗など）、ほかの配置の所見に当たらないだけなら、撤回を勧めない。
+    #[test]
+    fn a_failed_baseline_analysis_does_not_make_an_acknowledgement_stale() {
+        use FindingKind::ConeClearance;
+        let ack = AcknowledgedFinding {
+            finding: ConeClearance,
+            first: "A".into(),
+            second: "B".into(),
+            configuration: None,
+            reason: "known".into(),
+        };
+        let failed_base = Placed {
+            placement: None,
+            found: Found::new(),
+            edge_contacts: Vec::new(),
+        };
+        let stowed = Placed {
+            placement: Some("STOWED"),
+            found: Found::from([(ConeClearance, Vec::new())]),
+            edge_contacts: Vec::new(),
+        };
+        assert!(!is_stale(&ack, &[failed_base, stowed]));
     }
 }

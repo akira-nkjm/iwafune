@@ -243,3 +243,29 @@ fn the_missing_input_hint_names_the_radiation_group() {
     );
     assert!(hint.contains("--from <DIR>"));
 }
+
+#[test]
+fn concurrent_fetches_do_not_share_a_download_directory() {
+    use std::sync::{Barrier, Mutex};
+    let dir = tempfile::tempdir().unwrap();
+    let ds = test_dataset(accept);
+    let barrier = Barrier::new(2);
+    let seen = Mutex::new(Vec::new());
+    let download = |spec: &ReleaseSpec, tmp: &Path| -> Result<()> {
+        seen.lock().unwrap().push(tmp.to_path_buf());
+        // 2 件とも取得の最中になってから書く（一時ディレクトリを共有していれば、先に終えた側が消してしまう）。
+        barrier.wait();
+        std::fs::write(tmp.join(spec.file), BYTES).map_err(|e| io_error(tmp, e))
+    };
+    std::thread::scope(|s| {
+        let a = s.spawn(|| fetch_in(dir.path(), "test_data", &[&ds], &download));
+        let b = s.spawn(|| fetch_in(dir.path(), "test_data", &[&ds], &download));
+        let _ = (a.join().unwrap(), b.join().unwrap());
+    });
+    let seen = seen.into_inner().unwrap();
+    assert_eq!(seen.len(), 2);
+    assert_ne!(
+        seen[0], seen[1],
+        "each fetch has its own download directory"
+    );
+}

@@ -136,3 +136,41 @@ fn a_group_id_equal_to_an_existing_part_is_refused_the_same_way() {
     assert!(body.to_string().contains(message), "{body}");
     assert_eq!(snapshot_files(&root), before);
 }
+
+/// `LV` は打ち上げ機の名前に予約してあり、部品・グループの ID にも名前の変更の先にも使えない。CLI も HTTP も同じ診断で断り、
+/// ファイルは変わらない（大文字小文字は区別しない）。
+#[test]
+fn the_launch_vehicle_name_is_not_a_part_or_group_id_the_same_way_on_both_sides() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t, root) = demo_copy();
+    let before = snapshot_files(&root);
+    let cases: [(&[&str], Value); 4] = [
+        (
+            &["part", "add", "LV", "--kind", "structure"],
+            json!([{ "op": "create_part", "id": "LV", "kind": "structure" }]),
+        ),
+        (
+            &["part", "add", "lv", "--kind", "structure"],
+            json!([{ "op": "create_part", "id": "lv", "kind": "structure" }]),
+        ),
+        (
+            &["part", "mv", "GPS", "aocs/LV"],
+            json!([{ "op": "move_part", "id": "GPS", "to": "LV", "under": ["aocs"] }]),
+        ),
+        (
+            &["part", "rename", "GPS", "LV"],
+            json!([{ "op": "rename_part", "id": "GPS", "to": "LV" }]),
+        ),
+    ];
+    for (cli, ops) in cases {
+        let out = fune().arg("-C").arg(&root).args(cli).output().unwrap();
+        assert!(!out.status.success(), "{cli:?}");
+        let cli_err = String::from_utf8_lossy(&out.stderr).into_owned();
+        let (status, body) = post_json_response(&rt, &root, "/api/v1/ops", json!({ "ops": ops }));
+        assert_ne!(status, axum::http::StatusCode::OK, "{body}");
+        let message = "names the launch vehicle";
+        assert!(cli_err.contains(message), "{cli:?}: {cli_err}");
+        assert!(body.to_string().contains(message), "{cli:?}: {body}");
+    }
+    assert_eq!(snapshot_files(&root), before);
+}

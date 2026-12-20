@@ -140,6 +140,25 @@ fn missing_inputs_do_not_become_zero_or_ok() {
     assert_eq!(empty.verdict, Some(Verdict::Warning));
 }
 
+/// 単位が読めないデータレートの部品は、モード表示で 0 にせず値なし（合計なし・Warning）にする。
+#[test]
+fn unreadable_data_rates_are_not_zero_in_the_mode_view() {
+    let mut s = snapshot();
+    let part = s.design.parts.values_mut().next().unwrap();
+    for key in ["hk_rate", "mission_rate"] {
+        part.attr.insert(
+            key.into(),
+            Authored::bare(Value::Scalar(Scalar::new(100.0, "furlong"))),
+        );
+    }
+    let s = Snapshot::of(s.design, Default::default());
+    let data = system_modes_of(&s, System::Cdh).unwrap();
+    let sunlit = &data.modes[0].sunlit;
+    assert!(sunlit.parts["TEST"].is_none(), "{sunlit:?}");
+    assert!(sunlit.total.is_none());
+    assert_eq!(sunlit.verdict, Some(Verdict::Warning));
+}
+
 /// 読めない単位のレートは、モード表示で 0・正常にならない。部品の値と合計は無し・警告にし、不足入力も返す（CLI の終了判定が使う）。
 #[test]
 fn an_unreadable_data_rate_is_not_shown_as_zero() {
