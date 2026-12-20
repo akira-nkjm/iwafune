@@ -16,6 +16,25 @@ pub(super) struct CoverReport {
     pub facing_by: BTreeSet<String>,
 }
 
+impl CoverReport {
+    /// 報告しない評価器の、使われない値（集計しない）。
+    pub(super) fn unused() -> Self {
+        Self {
+            covered: 0.0,
+            facing: 0.0,
+            exposed: 1.0,
+            covered_by: BTreeSet::new(),
+            facing_by: BTreeSet::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// テスト用: この系統で `cover_over` を呼んだ回数（使わない集計を走らせていないことの確認）。
+    pub(in crate::structure::external_geometry) static COVER_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl LitSurfaces {
     /// 箱を動かした姿勢の日照評価器（太陽方向に依らない。電源の `SolarShading` と同じく、影を作る箱はすべて数える）。
     /// 覆いを調べる評価器（熱の外面）は、覆い・向き合う面と、そこから出る環境に開いている割合（升ごとのものも）も動かした箱で求め直す。
@@ -90,6 +109,8 @@ impl LitSurfaces {
         face: &FaceOccluders,
         samples: &(impl Iterator<Item = (&'a Self, Vec3)> + Clone),
     ) -> CoverReport {
+        #[cfg(test)]
+        COVER_PASSES.with(|c| c.set(c.get() + 1));
         let mean = |of: &dyn Fn(&Self) -> f64, written: f64| -> f64 {
             let v: Vec<f64> = samples.clone().map(|(p, _)| of(p)).collect();
             if v.iter().all(|x| x.to_bits() == written.to_bits()) {

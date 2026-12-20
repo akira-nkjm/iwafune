@@ -29,6 +29,7 @@ const SAME: f64 = 1e-9;
 
 /// 関節の可動範囲での重心の包絡（機体座標系の箱）。書かれた姿勢の重心を含む。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CenterOfMassRange {
     /// 書かれた姿勢の重心 [m]
@@ -52,18 +53,32 @@ impl CenterOfMassRange {
         })
     }
 
+    /// 重心の候補（書かれた姿勢、続けて箱の 8 つの頂点）。トルクは重心に線形なので、箱の中での最大は頂点で出る。
+    pub fn candidates(&self) -> Vec<Vec3> {
+        std::iter::once(self.written)
+            .chain(self.corners())
+            .collect()
+    }
+
     /// 重心を頂点に置いたときの値 `f(重心)` のうち、大きさが最大のもの。`f` は重心に線形（トルク）なので、
     /// 箱の中での最大は頂点で出る。同じ大きさなら書かれた姿勢に近い先の頂点（頂点の並びの先頭）。
     pub fn worst_at_corners(&self, f: impl Fn(Vec3) -> Vec3) -> Vec3 {
-        let mut best = f(self.written);
-        for c in self.corners() {
-            let v = f(c);
-            if v.norm() > best.norm() * (1.0 + SAME) {
-                best = v;
-            }
-        }
-        best
+        largest(self.candidates().into_iter().map(f))
     }
+}
+
+/// 値の列のうち大きさが最大のもの。同じ大きさ（相対 [`SAME`] 以内）なら先のもの。列が空なら 0。
+pub fn largest(values: impl IntoIterator<Item = Vec3>) -> Vec3 {
+    let mut it = values.into_iter();
+    let Some(mut best) = it.next() else {
+        return Vec3::ZERO;
+    };
+    for v in it {
+        if v.norm() > best.norm() * (1.0 + SAME) {
+            best = v;
+        }
+    }
+    best
 }
 
 impl CenterOfMassRange {
@@ -99,6 +114,7 @@ pub enum EnvelopeQuantity {
 
 /// 姿勢の解析が使った包絡の値 1 つ（どの関節の、どの角度の値か）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct EnvelopeUse {
     /// 関節を持つ部品の ID
@@ -118,6 +134,7 @@ pub struct EnvelopeUse {
 
 /// 姿勢の解析が関節の可動範囲の値を使ったことの記録（入力に載せ、判定文は解析が [`inertia_check`] などで作る）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct AttitudeJointNotes {
     /// 走査した関節の数（2 つ以上なら、組み合わせた極値を探していない注意を足す）

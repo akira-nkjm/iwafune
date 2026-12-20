@@ -46,6 +46,7 @@ pub const DEFAULT_TOLERANCE: Qty<Length> = Qty::from_raw(1e-4);
 
 /// 判定する箱 1 つ（寸法を持つ部品）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct InterferenceBox {
     pub id: String,
@@ -65,6 +66,7 @@ pub struct InterferenceBox {
 
 /// 干渉の確認の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct InterferenceInput {
     /// 寸法を持つ部品の箱

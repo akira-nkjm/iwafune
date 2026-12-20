@@ -6,7 +6,7 @@ use super::{ConeKind, ConeReport};
 use crate::spec::{Check, Verdict, quantity_text};
 use crate::structure::acknowledged::note;
 use crate::structure::interference::checks::intervals_text;
-use crate::structure::joint_range::JointRangeSweep;
+use crate::structure::joint_range::{JointRangeSweep, UnsweptJoint};
 use sat_units::typed::{Angle, Length, Qty};
 
 impl ConeKind {
@@ -21,16 +21,50 @@ impl ConeKind {
 }
 
 /// 判定。円錐に入る部品は（担い手, 部品）ごとの警告で、無ければ ok の 1 つ。関節を走査したときは、関節ごとの情報を足す。
+/// 走査できなかった関節は、関節ごとの警告に加え、要約でも「確かめていない」と述べる（要約の `ok` を完了の印にしない）。
 pub(super) fn checks(
     cones: &[ConeReport],
     skipped: usize,
     parts: usize,
     range: Qty<Length>,
-    (joint_obstructions, sweeps): (&[ConeRangeObstruction], &[JointRangeSweep]),
+    (joint_obstructions, sweeps, unswept): (
+        &[ConeRangeObstruction],
+        &[JointRangeSweep],
+        &[UnsweptJoint],
+    ),
 ) -> Vec<Check> {
-    let mut out = obstruction_list(cones, skipped, parts, range, (joint_obstructions, sweeps));
+    let mut out = obstruction_list(
+        cones,
+        skipped,
+        parts,
+        range,
+        (joint_obstructions, sweeps, unswept),
+    );
     out.extend(sweep_checks(sweeps));
+    out.extend(unswept.iter().map(unswept_check));
     out
+}
+
+/// 走査できなかった関節 1 つの警告（その関節では書かれた姿勢の結果だけ）。
+fn unswept_check(u: &UnsweptJoint) -> Check {
+    Check::new(
+        "joint_clearance",
+        "Cone clearance over the joint range",
+        Verdict::Warning,
+        format!(
+            "Joint `{}` was not swept ({}); only the written pose is judged for it",
+            u.id, u.reason
+        ),
+    )
+}
+
+/// 走査できなかった関節の名前（要約の文用）。
+fn unswept_names(unswept: &[UnsweptJoint]) -> String {
+    unswept
+        .iter()
+        .map(|u| format!("`{}`", u.id))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn obstruction_list(
@@ -38,7 +72,11 @@ fn obstruction_list(
     skipped: usize,
     parts: usize,
     range: Qty<Length>,
-    (joint_obstructions, sweeps): (&[ConeRangeObstruction], &[JointRangeSweep]),
+    (joint_obstructions, sweeps, unswept): (
+        &[ConeRangeObstruction],
+        &[JointRangeSweep],
+        &[UnsweptJoint],
+    ),
 ) -> Vec<Check> {
     let warnings: Vec<Check> = cones
         .iter()
@@ -59,11 +97,20 @@ fn obstruction_list(
         )
     };
     if !sweeps.is_empty() && !cones.is_empty() {
-        message
-            .push_str("; the joint ranges were swept too and no part enters a cone there either");
+        message.push_str(if unswept.is_empty() {
+            "; the joint ranges were swept too and no part enters a cone there either"
+        } else {
+            "; the joint ranges that were swept show no part entering a cone either"
+        });
     }
-    // 担い手があるのにすべて飛ばされ、何も判定していないときは「問題なし」と読ませない
-    let verdict = if cones.is_empty() && skipped > 0 {
+    if !unswept.is_empty() {
+        message.push_str(&format!(
+            "; the ranges of joint {} were NOT swept (see `unswept_joints`), so a part that enters a cone only there is not ruled out",
+            unswept_names(unswept)
+        ));
+    }
+    // 担い手があるのにすべて飛ばされ、何も判定していないときと、走査できなかった関節があるときは「問題なし」と読ませない
+    let verdict = if (cones.is_empty() && skipped > 0) || !unswept.is_empty() {
         Verdict::Warning
     } else {
         Verdict::Ok

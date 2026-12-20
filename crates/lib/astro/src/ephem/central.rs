@@ -114,7 +114,7 @@ impl CentralBody {
     /// [`CentralBody::state_about_parent`] が位置を読む（天体, 日時）の組。自身と親の `epoch` の位置と、速度の差分が
     /// 読む前後の位置（[`velocity_by_difference`]。出所が切り替わる端では片側）。`source` は天体と日時の暦の出所
     /// （[`Ephemeris::source_for`]）。地球のように暦の天体でないものは含めず、親の無い太陽は空。
-    pub(crate) fn state_about_parent_reads(
+    pub fn state_about_parent_reads(
         self,
         epoch: Epoch,
         source: &dyn Fn(Body, Epoch) -> EphemerisSource,

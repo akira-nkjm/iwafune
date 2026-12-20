@@ -327,7 +327,12 @@ impl LitSurfaces {
                 }
             }
             let n = lit.len();
-            let cover = self.cover_over(i, face, &samples);
+            // 覆い・向き合いは、報告する評価器（熱の外面）だけが使う。太陽電池（`Blocks`）では集計しない
+            let cover = if self.reports_covers {
+                self.cover_over(i, face, &samples)
+            } else {
+                CoverReport::unused()
+            };
             coverers.extend(cover.covered_by.iter().chain(&cover.facing_by).cloned());
             parts.push(PartLit {
                 id: self.ids[i].clone(),
@@ -365,3 +370,6 @@ impl LitSurfaces {
 mod cells;
 mod pose;
 use cells::{CoverFigures, split_cells};
+#[cfg(test)]
+pub(in crate::structure::external_geometry) use pose::COVER_PASSES;
+use pose::CoverReport;

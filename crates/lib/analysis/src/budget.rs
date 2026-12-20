@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 /// バジェットの 1 行（部品など）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct BudgetItem {
     pub id: String,

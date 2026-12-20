@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 /// 曲線の点 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CapabilityPoint {
     pub c3: Qty<SpecificEnergy>,
@@ -20,6 +21,7 @@ pub struct CapabilityPoint {
 
 /// 打ち上げ機が出発を受け持つ遷移の C3 と、その打ち上げ機の能力の曲線。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchFitCapability {
     /// 曲線の出所（`launcher local/lv_alpha`）

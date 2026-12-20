@@ -36,7 +36,7 @@ use super::interference::{
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, ensure_non_negative,
 };
-use crate::structure::joint_range::{JointRangeSweep, SweptJoint};
+use crate::structure::joint_range::{JointRangeSweep, SweptJoint, UnsweptJoint};
 use checks::checks;
 use cone::{Cone, contact};
 use range_report::{ConeRangeObstruction, merge};
@@ -60,6 +60,7 @@ pub enum ConeKind {
 
 /// 円錐を持つもの 1 つ（スラスタ・センサなど）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ConeCarrier {
     pub id: String,
@@ -79,6 +80,7 @@ pub struct ConeCarrier {
 
 /// 円錐の遮りの確認の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ConeClearanceInput {
     /// 寸法を持つ部品の箱（干渉の確認と同じ）
@@ -199,6 +201,11 @@ pub struct ConeClearanceOutput {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<JointRangeSweep>>"))]
     pub joint_sweeps: Vec<JointRangeSweep>,
+    /// 値が不正で走査できなかった関節（その関節の可動範囲は確かめていない。書かれた姿勢の結果だけが残る。
+    /// 走査を終えたかどうかは、終了コードや要約の文でなくこの欄で読む）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<UnsweptJoint>>"))]
+    pub unswept_joints: Vec<UnsweptJoint>,
     /// 判定（円錐に入る部品ごとの警告。無ければ ok の 1 つ）
     pub checks: Vec<Check>,
 }
@@ -233,7 +240,7 @@ impl Analysis for ConeClearance {
         let mut carriers: Vec<&ConeCarrier> = input.carriers.iter().collect();
         carriers.sort_by(|a, b| a.id.cmp(&b.id));
         let (cones, made, skipped_carriers) = judge_carriers(input, (&judged, &placed), range);
-        let swept = swept::sweep_joints(&made, &judged, &placed, &input.joints)?;
+        let (swept, unswept_joints) = swept::sweep_joints(&made, &judged, &placed, &input.joints);
         let joint_obstructions = merge(&cones, &judged, &swept, &input.acknowledged);
         let joint_sweeps: Vec<JointRangeSweep> = swept.into_iter().map(|j| j.sweep).collect();
         let checks = checks(
@@ -241,7 +248,7 @@ impl Analysis for ConeClearance {
             skipped_carriers.len(),
             judged.len(),
             range,
-            (&joint_obstructions, &joint_sweeps),
+            (&joint_obstructions, &joint_sweeps, &unswept_joints),
         );
         Ok(ConeClearanceOutput {
             range,
@@ -262,6 +269,7 @@ impl Analysis for ConeClearance {
             skipped,
             joint_obstructions,
             joint_sweeps,
+            unswept_joints,
             checks,
         })
     }

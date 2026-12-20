@@ -232,3 +232,71 @@ fn a_tiny_mesh_size_is_rejected_before_allocating() {
     // 既定の大きさや、ふつうの細かさ（2.5 mm）は通る
     assert!(ModalFem::run(&with_mesh(ss_plate(T), 0.005)).is_ok());
 }
+
+/// 単独の分割では少なく見えても、他のパネルの端が共通の格子に線を足す。
+/// 1 m 角のパネルを 1 mm ずつずらして 100 枚積むと、各パネルの面内に 101 本ずつ格子線が入り
+/// 100 × 101 × 101 = 1,020,100 節点になる（単独の見積りは 400）。
+/// 検査（確保の前）で拒否されること。メッシュは作らない（見積りと検査だけを呼ぶ）。
+#[test]
+fn shared_grid_splits_count_in_the_node_estimate() {
+    let panels: Vec<ModalFemPanel> = (0..100)
+        .map(|k| {
+            let d = 0.001 * f64::from(k);
+            panel(
+                &format!("P{k}"),
+                ModalFemAxis::Z,
+                [d, d, 2.0 * d],
+                [1.0, 1.0],
+                0.001,
+                NU,
+            )
+        })
+        .collect();
+    let mut i = input(panels, four_edges(false));
+    i.mesh_size = Some(len(2.0));
+    i.merge_tolerance = Some(len(1.0e-9));
+    assert!(matches!(
+        super::super::validate::check(&i),
+        Err(AnalysisError::InvalidInput(m)) if m.contains("nodes")
+    ));
+}
+
+/// 許容差で端が束ねられると、パネルの数え方では 2 節点に見えても、代表値の間の格子線（ここでは X 軸に 10 億本）が確保される。
+/// 1 m 角の Z 法線パネルを中心 [0,0,0] と [10,0,0]、要素の大きさ 1e-8 m、許容差 1 m で置く。
+/// 検査が確保の前に拒否し、メッシュの構築も格子線を作る前に潰れたパネルを拒否すること（確保が起きれば約 8 GB）。
+#[test]
+fn merged_panels_do_not_hide_the_grid_lines_between_them() {
+    let panels = vec![
+        panel("A", ModalFemAxis::Z, [0.0; 3], [1.0, 1.0], 0.001, NU),
+        panel(
+            "B",
+            ModalFemAxis::Z,
+            [10.0, 0.0, 0.0],
+            [1.0, 1.0],
+            0.001,
+            NU,
+        ),
+    ];
+    let mut i = input(panels, four_edges(false));
+    i.mesh_size = Some(len(1.0e-8));
+    i.merge_tolerance = Some(len(1.0));
+    assert!(matches!(
+        super::super::validate::check(&i),
+        Err(AnalysisError::InvalidInput(m)) if m.contains("nodes")
+    ));
+    assert!(matches!(
+        super::super::mesh::build(&i),
+        Err(AnalysisError::InvalidInput(m)) if m.contains("collapses")
+    ));
+}
+
+/// 斜めのパネルだけの入力では、共通の格子は空で節点を足さない（見積りは斜めのパネル単独の分割だけ）。
+/// 0.5 m × 1.0 m のパネルを要素の大きさ 0.25 m で分けると (2 + 1) × (4 + 1) = 15 節点。
+#[test]
+fn an_empty_shared_grid_adds_no_nodes_to_the_estimate() {
+    let mut p = panel("P", ModalFemAxis::Z, [0.0; 3], [0.5, 1.0], T, NU);
+    p.orientation = Some([1.0, 0.0, 0.0, 0.0]);
+    let mut i = input(vec![p], four_edges(false));
+    i.mesh_size = Some(len(0.25));
+    assert!((super::super::mesh::estimated_nodes(&i) - 15.0).abs() < 1e-12);
+}

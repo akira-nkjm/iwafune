@@ -64,7 +64,7 @@ In design mode every burn of delta-v $\Delta v_i$ uses $m_\mathrm p = m(1-e^{-s\
 
 Which load the sequence starts from is decided in one place (`load.rs`, used by `sequence.rs`). **Without a written load** (no tank has `propellant_mass`) the start mass is not an input: the load is back-computed as what the sequence needs, as below. **With a written load** (any tank has `propellant_mass`) the start mass is the dry mass plus the sum of the written loads, $m_0=m_\mathrm d+\sum m_{\mathrm{load},k}$, for the nominal and the design sequence alike; each maneuver draws its propellant from that mass by (1), and the residual fraction no longer shapes the start mass (it only splits the remaining propellant, see `propulsion.propellant`). A tank without `propellant_mass` counts as empty in that sum, and `propulsion.propellant` reports a violation for such a tank when propellant is needed in it (write `0 kg` for a tank that is meant to be empty). Every analysis that reads the sequence (`propulsion.maneuvers`, `propulsion.dv_budget`, `propulsion.orbit_history`, `propulsion.thruster_usage`, and the wet mass used by the mass budget and the launch fit) therefore sees the same load.
 
-Without a written load the solver iterates on $m_0$ until the final mass equals the dry mass plus the residual propellant, which is $f_\mathrm r$ times the propellant used (it fails with "The propellant mass does not converge" otherwise):
+Without a written load the solver iterates on $m_0$ until the final mass equals the dry mass plus the residual propellant, which is $f_\mathrm r$ times the propellant used (it fails with "The propellant mass does not converge" otherwise). When a numerically propagated maneuver runs out of propellant at a trial mass (the trial is too low, not an input error), the solver doubles the trial mass and starts the iteration again:
 
 ```math
 m_\mathrm{end}=m_\mathrm d+f_\mathrm r\,(m_0-m_\mathrm{end})
@@ -373,7 +373,7 @@ A Lambert arc is a two-body solution about the Sun. Does the cruise still reach 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Dated transfers | | | Maneuvers with `[transfer]` | none: empty list |
-| Ephemeris | | | DE440 when installed and covering the dates | analytic series (shown, not judged) |
+| Ephemeris | | | DE440 when installed and covering the dates for **every body the transfer reads** (departure, arrival, flyby bodies and the parent; a table that holds only the Sun and the Moon does not count) | analytic series (shown, not judged) |
 
 ### Equations
 

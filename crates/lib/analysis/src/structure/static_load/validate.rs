@@ -53,6 +53,21 @@ fn validate_cases_and_ids(input: &StaticLoadInput) -> Result<(), AnalysisError> 
             )));
         }
     }
+    for it in &input.items {
+        if it.id == LAUNCH_VEHICLE_MOUNT {
+            return Err(AnalysisError::InvalidInput(format!(
+                "A part cannot be named {LAUNCH_VEHICLE_MOUNT}: the name is reserved for the launch vehicle"
+            )));
+        }
+        if let Some(m) = it.mount.as_deref()
+            && !seen.contains(m)
+        {
+            return Err(AnalysisError::InvalidInput(format!(
+                "Part {} is mounted on {m}, which is not a listed part (leave `mount` out for the launch vehicle)",
+                it.id
+            )));
+        }
+    }
     for i in &input.interfaces {
         let part_ok = i.part.as_deref().is_none_or(|p| {
             input
