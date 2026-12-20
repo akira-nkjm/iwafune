@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 mod atomic;
 mod manifest;
-use atomic::{remove_leftover_temps, write_replacing};
+use atomic::write_replacing;
 use manifest::{
     final_manifest, planned_manifest, read_manifest, remove_stale_figures, write_manifest,
     written_figures,
@@ -76,7 +76,6 @@ const LOCK: &str = ".fune-report-lock";
 fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir).with_context(|| format!("Cannot create {}", dir.display()))?;
     let _lock = lock_out_dir(dir)?;
-    remove_leftovers(dir, result)?;
     let previous = read_manifest(dir)?;
     let current = written_figures(result);
     write_manifest(dir, &planned_manifest(&previous, &current))?;
@@ -84,20 +83,6 @@ fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     let (survivors, failure) = remove_stale_figures(dir, &previous, &current);
     write_manifest(dir, &final_manifest(&current, survivors))?;
     failure.map_or(Ok(()), Err)
-}
-
-/// 前の書き出しが途中で止まって残した一時ファイルを、出力先と今回書き込む各ディレクトリから消す（ロックを持っている間なので、ほかの書き出しのものではない）。
-fn remove_leftovers(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
-    let mut dirs: Vec<PathBuf> = vec![dir.to_path_buf()];
-    for f in &result.files {
-        if let Some(parent) = dir.join(&f.path).parent()
-            && !dirs.iter().any(|d| d == parent)
-        {
-            dirs.push(parent.to_path_buf());
-        }
-    }
-    let refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
-    remove_leftover_temps(&refs)
 }
 
 /// 出力のファイルを順に書く（どれも一時ファイルへ書いてから名前を変える）。
@@ -533,25 +518,29 @@ mod tests {
         assert_eq!(std::fs::read_to_string(figs.join("a.svg")).unwrap(), "2");
     }
 
-    /// 止まった書き出しが残した一時ファイル（出力先と `figs/`、シンボリックリンクを含む）は次の書き出しで消え、利用者のファイルは残る。
+    /// 名前の先頭が `.fune-tmp-` なだけの利用者のファイル（出力先と `figs/`）は、再出力しても消えない（一時ファイルは一覧して消さない）。
     #[test]
-    fn leftover_temporary_files_are_removed_by_the_next_export() {
+    fn files_that_look_like_temporary_files_survive_a_re_export() {
         let dir = tempfile::tempdir().unwrap();
         let figs = dir.path().join("figs");
         std::fs::create_dir_all(&figs).unwrap();
-        let target = dir.path().join("precious.txt");
-        std::fs::write(&target, "precious").unwrap();
-        std::fs::write(dir.path().join(".fune-tmp-1-0"), "partial").unwrap();
-        std::fs::write(figs.join(".fune-tmp-999-7"), "partial").unwrap();
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&target, figs.join(".fune-tmp-999-8")).unwrap();
-        std::fs::write(figs.join("mine.svg"), "user").unwrap();
-        std::fs::write(figs.join("fune-tmp-not-hidden"), "user").unwrap();
+        std::fs::write(figs.join(".fune-tmp-not-generated"), "user").unwrap();
+        std::fs::write(dir.path().join(".fune-tmp-1-0"), "user").unwrap();
         write_files(dir.path(), &export_with(&[("figs/a.svg", "1")])).unwrap();
-        assert!(temps_in(dir.path()).is_empty());
-        assert!(temps_in(&figs).is_empty());
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "precious");
-        assert!(figs.join("mine.svg").exists());
-        assert!(figs.join("fune-tmp-not-hidden").exists());
+        write_files(dir.path(), &export_with(&[("figs/a.svg", "2")])).unwrap();
+        assert!(figs.join(".fune-tmp-not-generated").exists());
+        assert!(dir.path().join(".fune-tmp-1-0").exists());
+    }
+
+    /// `figs` がシンボリックリンクでも、リンク先の `.fune-tmp-` で始まるファイルは消えない。
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_directory_keeps_its_temporary_looking_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join(".fune-tmp-x"), "outside").unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("figs")).unwrap();
+        write_files(dir.path(), &export_with(&[("figs/a.svg", "1")])).unwrap();
+        assert!(outside.path().join(".fune-tmp-x").exists());
     }
 }
