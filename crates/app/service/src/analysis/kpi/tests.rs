@@ -443,3 +443,26 @@ fn nodes_in_range_counts_one_item_per_node_and_kind() {
     assert!((tally.ok_share().unwrap().ratio - 1.0 / 3.0).abs() < 1e-12);
     assert_eq!(rule::Tally::None.count(&checks), None);
 }
+
+/// 円錐の遮り: 関節を走査できなかったのに所見が無いとき、KPI は「判定した円錐のうち遮りは 0」と言わず、値を出さない。
+/// 所見があるときは数える。走査できた設計（欄が無い）は従来どおり数える。
+#[test]
+fn an_unswept_joint_keeps_the_cone_kpi_from_saying_all_clear() {
+    let output = |unswept: serde_json::Value| -> sat_analysis::structure::ConeClearanceOutput {
+        let mut v = json!({
+            "range": 1.0, "range_is_default": true, "parts_with_box": 2,
+            "cones_judged": 1, "cones_obstructed": 0,
+            "cones": [], "skipped_carriers": [], "skipped": [], "checks": []
+        });
+        v["unswept_joints"] = unswept;
+        serde_json::from_value(v).expect("output")
+    };
+    let ctx = KpiContext::default;
+    let clean = output(json!([]));
+    assert_eq!(
+        structure_kpi::cone_obstructions(&clean, ctx()).map(|t| (t.checked, t.flagged)),
+        Some((1, 0))
+    );
+    let unswept = output(json!([{ "id": "BAD", "reason": "angle is not finite" }]));
+    assert!(structure_kpi::cone_obstructions(&unswept, ctx()).is_none());
+}

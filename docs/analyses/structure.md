@@ -390,7 +390,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 | `cones[].obstructions` | m, rad | Nearest in-cone distance, least angle and acknowledgement (written pose) |
 | `joint_obstructions[]` | m, rad | Parts that enter a cone at some angle of a joint range: `carrier`, `part`, `at_written_pose` (the part is also in the cone at the written pose, has its row in `obstructions` and is listed only if it changes over the range), acknowledgement, and per joint `by_joint[]`: `intervals` (`from_angle` to `to_angle`: sample angles, ends uncertain by one step), `worst_min_angle`, `worst_min_distance`, `worst_angle`. Absent without a joint |
 | `joint_sweeps[]` | rad, m | Per swept joint: range, `samples`, `angle_step`, `items_swept`, `reach`, `miss_margin`. Absent without a joint |
-| `unswept_joints[]` | — | A joint whose values cannot be swept (for example a non-finite fixed angle): `id` and `reason`. Absent when every joint was swept. Read this, not the exit code, to tell "swept, no hit" from "not swept" |
+| `unswept_joints[]` | — | A joint whose values cannot be swept (for example a non-finite fixed angle): `id` and `reason`. Absent when every joint was swept. Read this, not the exit code, to tell "swept, no hit" from "not swept". While it is not empty and no unacknowledged hit is flagged, the obstruction KPI shows no value instead of an all-clear count |
 | `skipped_carriers`, `skipped`, `checks` | — | Missing data and findings |
 
 ### Checks and verdicts
@@ -481,7 +481,7 @@ A negative margin violates the allowable. A zero corresponding load leaves the m
 
 If a yield or ultimate moment allowable applies to an interface with lateral load, each child carrying mass through that interface needs a known moment arm (`cg_height` in library or JSON input). The analysis returns an input error naming the child and its mount when an arm is missing. A known arm of zero is valid.
 
-The `LV` row has no margin or pass/fail verdict when the selected catalog interface gives no allowable. Its check reports the missing allowable and any catalog support type, such as `rails`. The design-wide default no longer applies to `LV`. `LV` is reserved for the launch vehicle: no part or group can have that ID (`fune check` reports an existing one as an error; rename it), so for a design the `LV` row and the check key `interface:LV` always mean the launcher. Input given to the analysis directly (the library or a JSON input) is not checked for this ID: the mount of a part attached to a part named `LV` there is shown as `LV` and keyed `interface:LV`, like the launcher's.
+The `LV` row has no margin or pass/fail verdict when the selected catalog interface gives no allowable. Its check reports the missing allowable and any catalog support type, such as `rails`. The design-wide default no longer applies to `LV`. `LV` is reserved for the launch vehicle: no part or group can have that ID (`fune check` reports an existing one as an error; rename it), so for a design the `LV` row and the check key `interface:LV` always mean the launcher. Input given to the analysis directly (the library or a JSON input) is checked for this ID too: a part named `LV` is rejected as an input error, so the `LV` row always means the launcher there as well.
 
 ### Worked example
 

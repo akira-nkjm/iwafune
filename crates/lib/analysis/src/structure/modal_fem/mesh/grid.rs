@@ -46,12 +46,15 @@ fn cluster(mut values: Vec<f64>, tol: f64) -> Vec<f64> {
     reps
 }
 
-/// 代表値のうち `x` に最も近いものの添字。
+/// 代表値（昇順。[`cluster`] の出力）のうち `x` に最も近いものの添字。同じ距離なら小さい添字。二分探索で前後の 2 点だけを比べる
+/// （パネルが多いと、全件の走査では上限の判定より前の見積りが二次の計算量になる）。
 fn nearest(reps: &[f64], x: f64) -> usize {
-    reps.iter()
-        .enumerate()
-        .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
-        .map_or(0, |(i, _)| i)
+    let above = reps.partition_point(|r| *r < x);
+    match (above.checked_sub(1), reps.get(above)) {
+        (Some(below), Some(hi)) if (x - reps[below]).abs() <= (hi - x).abs() => below,
+        (Some(_), Some(_)) | (None, _) => above.min(reps.len().saturating_sub(1)),
+        (Some(below), None) => below,
+    }
 }
 
 /// 代表値の区間 `[a, b]` を `h` 以下に等分する数（格子線の作り方と見積りで同じ規則を使う）。
@@ -328,4 +331,31 @@ fn check_overlap(panels: &[PanelMesh], cells: &[Cells]) -> Result<(), AnalysisEr
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod nearest_tests {
+    use super::nearest;
+
+    /// 全件を走査する元の規則（同じ距離なら小さい添字）。
+    fn linear(reps: &[f64], x: f64) -> usize {
+        reps.iter()
+            .enumerate()
+            .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
+            .map_or(0, |(i, _)| i)
+    }
+
+    /// 二分探索は全件の走査と同じ添字を返す（端の外、ちょうど中点の同順位、1 点だけの並びを含む）。
+    #[test]
+    fn nearest_matches_the_linear_scan() {
+        let reps = [0.0, 1.0, 3.0, 3.5, 10.0];
+        for i in -40..=140 {
+            let x = f64::from(i) * 0.1;
+            assert_eq!(nearest(&reps, x), linear(&reps, x), "x = {x}");
+        }
+        assert_eq!(nearest(&[2.0], 5.0), 0);
+        assert_eq!(nearest(&[], 1.0), 0);
+        // 中点（距離が等しい）は小さい添字
+        assert_eq!(nearest(&[0.0, 2.0], 1.0), 0);
+    }
 }

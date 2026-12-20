@@ -15,7 +15,7 @@ use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, ConditionTopic,
     Series, ensure_positive,
 };
-use sat_astro::ephem::{Body, CentralBody, EphemerisSource, source_for_reads};
+use sat_astro::ephem::{Body, CentralBody, Ephemeris, EphemerisSource};
 use sat_astro::force::ForceConfig;
 use sat_astro::orbit::{Cycle, Propagator, Trajectory};
 use sat_astro::time::Epoch;
@@ -203,7 +203,11 @@ fn leg(input: &GeometryLegInput) -> Result<GeometryLeg, AnalysisError> {
         extremes(Metric::SunDistance)?,
         extremes(Metric::EarthDistance)?,
     );
-    let ephemeris = source_for_reads(&reads_of(orbit, start, start.plus_seconds(span)));
+    let eph = Ephemeris::registered();
+    let reads = reads_of(orbit, start, start.plus_seconds(span), &|b, e| {
+        eph.source_for(b, e)
+    });
+    let ephemeris = eph.source_for_reads(&reads);
     let series = series(times, &samples);
     Ok(GeometryLeg {
         phase: input.phase.clone(),
@@ -227,85 +231,123 @@ fn leg(input: &GeometryLegInput) -> Result<GeometryLeg, AnalysisError> {
     })
 }
 
-/// 区間の計算が暦から実際に読む（天体, 日時）の組（出所の判定に使う）。読む天体を区間の両端で読むのに加え、
-/// 2 天体の回転座標系の軌道は、位相の基準元期（元期を付け替えると区間の外に残る）で主天体・副天体を読む。
-fn reads_of(orbit: &Trajectory, start: Epoch, end: Epoch) -> Vec<(Body, Epoch)> {
-    let mut reads: Vec<(Body, Epoch)> = bodies_read(orbit)
-        .into_iter()
-        .flat_map(|b| [(b, start), (b, end)])
-        .collect();
-    reference_reads(orbit, &mut reads);
+/// 天体と日時の暦の出所を引く関数（[`sat_astro::ephem::Ephemeris::source_for`]）。
+type SourceFn<'a> = &'a dyn Fn(Body, Epoch) -> EphemerisSource;
+
+/// 区間（`start` から `end`）の計算が暦から実際に読む（天体, 日時）の組（出所の判定に使う）。太陽（幾何の基準）を区間の両端で読み、
+/// 軌道は、その軌道が伝播する期間の両端で自分が読む天体を読む（連鎖は弧ごと。後の弧だけが使う天体を前の弧の端では読まない）。
+fn reads_of(orbit: &Trajectory, start: Epoch, end: Epoch, source: SourceFn) -> Vec<(Body, Epoch)> {
+    let mut reads = Vec::new();
+    for t in [start, end] {
+        add_read(&mut reads, Body::Sun, t);
+    }
+    orbit_reads(orbit, (start, end), source, &mut reads);
     reads
 }
 
-/// 2 天体の回転座標系の軌道が、位相の基準元期に読む（天体, 日時）の組。連鎖・期間つきの軌道は中身を見る。
-fn reference_reads(orbit: &Trajectory, out: &mut Vec<(Body, Epoch)>) {
-    match orbit {
-        Trajectory::Synodic(spec) => {
-            let at = spec.phase_reference_epoch();
-            for b in [spec.primary.as_body(), spec.secondary.as_body()]
-                .into_iter()
-                .flatten()
-            {
-                if !out.contains(&(b, at)) {
-                    out.push((b, at));
-                }
-            }
-        }
-        Trajectory::Spanned { orbit, .. } => reference_reads(orbit, out),
-        Trajectory::Arcs(chain) => chain.arcs().iter().for_each(|a| reference_reads(a, out)),
-        Trajectory::Elements(_) | Trajectory::State(_) => {}
+fn add_read(out: &mut Vec<(Body, Epoch)>, body: Body, at: Epoch) {
+    if !out.contains(&(body, at)) {
+        out.push((body, at));
     }
 }
 
-/// 区間の計算が暦から実際に読む天体（出所の判定に使う）。太陽（幾何の基準）に加え、軌道の伝播が読む天体: 中心天体、
-/// 数値伝播の力モデルの第三体（中心天体自身を除く）、固体潮汐の月、2 天体の回転座標系の軌道の 2 天体。
-/// 地球は暦の天体でなく太陽の位置から引くので入らない。月を読まない解析的な地球周回の軌道は太陽だけ。
-/// 連鎖・期間つきの軌道は、含まれるすべての軌道について集める。
-fn bodies_read(orbit: &Trajectory) -> Vec<Body> {
-    let mut out = vec![Body::Sun];
-    collect_bodies(orbit, &mut out);
-    out
-}
-
-fn collect_bodies(orbit: &Trajectory, out: &mut Vec<Body>) {
-    let mut add = |b: Option<Body>| {
-        if let Some(b) = b
-            && !out.contains(&b)
-        {
-            out.push(b);
-        }
-    };
+/// 軌道が期間 `window`（始め, 終わり）に読む（天体, 日時）の組。連鎖は弧ごとに、その弧の期間と窓の重なりで見る
+/// （最後の弧は窓の終わりまで延長する）。期間つきの軌道は中身を見る。
+fn orbit_reads(
+    orbit: &Trajectory,
+    window: (Epoch, Epoch),
+    source: SourceFn,
+    out: &mut Vec<(Body, Epoch)>,
+) {
     match orbit {
+        Trajectory::Spanned { orbit, .. } => orbit_reads(orbit, window, source, out),
+        Trajectory::Arcs(chain) => arcs_reads(chain.arcs(), window, source, out),
         Trajectory::Elements(spec) => {
-            add(spec.central.as_body());
-            if let Propagator::Numerical { forces } = &spec.propagator {
-                forces_bodies(spec.central, forces, out);
-            } else if let Propagator::NumericalMean { forces } = &spec.propagator {
-                forces_bodies(spec.central, forces, out);
+            let mut bodies: Vec<Body> = spec.central.as_body().into_iter().collect();
+            match &spec.propagator {
+                Propagator::Numerical { forces } => {
+                    bodies.extend(forces_bodies(spec.central, forces));
+                }
+                Propagator::NumericalMean { forces } => {
+                    bodies.extend(forces_bodies(spec.central, forces));
+                }
+                _ => {}
             }
+            add_bodies(out, &bodies, window);
         }
         Trajectory::State(spec) => {
-            add(spec.central.as_body());
-            forces_bodies(spec.central, &spec.forces, out);
+            let mut bodies: Vec<Body> = spec.central.as_body().into_iter().collect();
+            bodies.extend(forces_bodies(spec.central, &spec.forces));
+            add_bodies(out, &bodies, window);
         }
         Trajectory::Synodic(spec) => {
-            add(spec.primary.as_body());
-            add(spec.secondary.as_body());
+            // 位相の基準元期（元期を付け替えると窓の外に残る）と窓の両端で、副天体の主天体まわりの状態を取る。
+            // 状態は位置と速度の差分（前後の位置）を暦から読むので、それも含める（[`CentralBody::state_about_parent_reads`]）。
+            let pair: Vec<Body> = [spec.primary, spec.secondary]
+                .into_iter()
+                .filter_map(CentralBody::as_body)
+                .collect();
+            add_bodies(out, &pair, window);
+            let reference = spec.phase_reference_epoch();
+            for b in [spec.primary, spec.secondary]
+                .into_iter()
+                .filter_map(CentralBody::as_body)
+            {
+                add_read(out, b, reference);
+            }
+            for t in [window.0, window.1, reference] {
+                for (b, at) in spec.secondary.state_about_parent_reads(t, source) {
+                    add_read(out, b, at);
+                }
+            }
         }
-        Trajectory::Spanned { orbit, .. } => collect_bodies(orbit, out),
-        Trajectory::Arcs(chain) => chain.arcs().iter().for_each(|a| collect_bodies(a, out)),
+    }
+}
+
+/// 連鎖の弧ごとに、その弧の期間と窓の重なりで読む組を集める（最後の弧は窓の終わりまで延長する）。
+fn arcs_reads(
+    arcs: &[Trajectory],
+    window: (Epoch, Epoch),
+    source: SourceFn,
+    out: &mut Vec<(Body, Epoch)>,
+) {
+    for (i, arc) in arcs.iter().enumerate() {
+        let lo = if arc.epoch().seconds_since(window.0) > 0.0 {
+            arc.epoch()
+        } else {
+            window.0
+        };
+        let own_end = arc.epoch().plus_seconds(arc.span_s().unwrap_or(0.0));
+        let hi = if i + 1 == arcs.len() || own_end.seconds_since(window.1) > 0.0 {
+            window.1
+        } else {
+            own_end
+        };
+        if hi.seconds_since(lo) >= 0.0 {
+            orbit_reads(arc, (lo, hi), source, out);
+        }
+    }
+}
+
+/// 天体を、窓の両端で読む組にする。
+fn add_bodies(out: &mut Vec<(Body, Epoch)>, bodies: &[Body], window: (Epoch, Epoch)) {
+    for b in bodies {
+        for t in [window.0, window.1] {
+            add_read(out, *b, t);
+        }
     }
 }
 
 /// 数値伝播の力モデルが読む天体（第三体は中心天体自身を除く。固体潮汐は太陽と月の位置を使う）。
-fn forces_bodies(central: CentralBody, forces: &ForceConfig, out: &mut Vec<Body>) {
+fn forces_bodies(central: CentralBody, forces: &ForceConfig) -> Vec<Body> {
     let tide = forces.solid_tide.then_some(Body::Moon);
-    for b in forces.third_bodies.iter().copied().chain(tide) {
-        if Some(b) != central.as_body() && !out.contains(&b) {
-            out.push(b);
-        }
-    }
+    forces
+        .third_bodies
+        .iter()
+        .copied()
+        .chain(tide)
+        .filter(|b| Some(*b) != central.as_body())
+        .collect()
 }
 
 #[cfg(test)]
