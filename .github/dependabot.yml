@@ -30,6 +30,10 @@ updates:
     groups:
       site:
         patterns: ["*"]
+    # `astro check` does not run on TypeScript 7 yet, so the site stays on TypeScript 6. Remove this once it does.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
