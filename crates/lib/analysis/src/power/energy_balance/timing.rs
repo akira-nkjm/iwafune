@@ -41,6 +41,7 @@ pub enum EclipseEvent {
 
 /// 蝕の出入りからの開始の指定（基準の時刻 + `offset`。負なら前）。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct EventStart {
     pub from: EclipseEvent,
@@ -59,6 +60,7 @@ impl EventStart {
 
 /// モードの時刻の指定（最長継続時間の評価が使う）。どちらも無ければ指定なし。
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModeTiming {
     #[serde(default)]
@@ -76,6 +78,7 @@ impl ModeTiming {
 
 /// モードの並びの名前と基準（並びの先頭をどこに置くか）。
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SequenceTiming {
     /// 使う並びの名前（出力に載せる。無名の並びは None）

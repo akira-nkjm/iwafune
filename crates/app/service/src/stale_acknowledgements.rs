@@ -4,7 +4,8 @@
 //! **所見は解析を回さないと分からない**ので、モデルの検査（`fune_model::check`。解析に依存できない）ではなく、`structure.interference` と
 //! `structure.cone_clearance` の両方を見られるここで調べる（`Snapshot::of` が診断に足す）。形態を指した承知は、その形態の所見だけと比べ、
 //! 形態を指さない承知は、基準の配置とすべての形態のどれかの所見に当たればよい（形態ごとに所見は違うので、1 つの配置だけで古いとは言えない）。
-//! 解析が回せない（寸法が足りないなど）配置しか比べられない承知は、古いとは言わない。
+//! 解析が回せない（寸法が足りないなど）配置しか比べられない承知は、古いとは言わない。関節を走査できず（`unswept_joints`）所見が出そろっていない
+//! 配置も同じで、出た組には当たるが、組が出ないことを古い根拠にはしない。
 
 use fune_model::design::{AcknowledgedFinding, AnalysisSystem, Design, FindingKind};
 use fune_model::resolve::Resolved;
@@ -14,7 +15,7 @@ use sat_analysis::spec::Analysis;
 use sat_analysis::structure::{
     ConeClearance, ConeClearanceOutput, Interference, InterferenceOutput,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 配置 1 つ（`None` は解析が既定で選ぶ配置、`Some` は形態を明示）で出た所見（種類ごとの組の並び。解析が回らなかった種類は入れない）。
 type Found = BTreeMap<FindingKind, Vec<(String, String)>>;
@@ -24,6 +25,8 @@ struct Placed<'a> {
     placement: Option<&'a str>,
     found: Found,
     edge_contacts: Vec<(String, String)>,
+    /// 一部の関節を走査できず、所見が出そろっていない種類（出た組には当たるが、当たらないことは古い根拠にならない）
+    incomplete: BTreeSet<FindingKind>,
 }
 
 /// 古い承知の警告（承知が無ければ空。解析も回さない）。
@@ -40,11 +43,8 @@ pub fn stale(design: &Design, resolved: &Resolved) -> Vec<Diagnostic> {
     let placements: Vec<Option<&str>> = std::iter::once(None)
         .chain(design.configurations.keys().map(|k| Some(k.as_str())))
         .collect();
-    // 配置 → 出た所見（解析が回らなかった配置は入れない）
-    let found: Vec<Placed<'_>> = placements
-        .iter()
-        .filter_map(|p| findings(&ctx, *p))
-        .collect();
+    // 配置 → 出た所見（解析が回らなかった種類は入れない。どちらも回らなかった配置も、比べきれない印として残す）
+    let found: Vec<Placed<'_>> = placements.iter().map(|p| findings(&ctx, *p)).collect();
     structure
         .acknowledged
         .iter()
@@ -55,8 +55,11 @@ pub fn stale(design: &Design, resolved: &Resolved) -> Vec<Diagnostic> {
 }
 
 /// 承知が、比べられる配置のどれかの所見に当たらないか（比べられる配置が無ければ偽）。
+/// 形態を指さない承知は、効く配置のすべてでその種類の解析が回ったときだけ「当たらない」と言える
+/// （回らなかった配置にだけ所見があるかもしれないので、撤回を勧めない）。
 fn is_stale(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
     let mut comparable = false;
+    let mut incomplete = false;
     for p in found {
         // 形態を指した承知は、その形態を明示して回した配置とだけ比べる。指さない承知はすべての配置と比べる
         if a.configuration.is_some() && a.configuration.as_deref() != p.placement {
@@ -64,14 +67,20 @@ fn is_stale(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
         }
         // その種類の解析が回らなかった配置（片方の解析だけ失敗した）では、その種類の承知を比べられない
         let Some(pairs) = p.found.get(&a.finding) else {
+            incomplete = true;
             continue;
         };
-        comparable = true;
         if pairs.iter().any(|(x, y)| a.same_pair(a.finding, x, y)) {
             return false;
         }
+        // 関節を走査できず所見が出そろっていない配置は、回らなかった配置と同じく比べきれない（組が出ないことを古い根拠にしない）
+        if p.incomplete.contains(&a.finding) {
+            incomplete = true;
+            continue;
+        }
+        comparable = true;
     }
-    comparable
+    comparable && !incomplete
 }
 
 /// 古い承知の組が、比べられる配置のどれかで縁の接触になっているか（干渉の承知だけ。縁の接触は重なりではないので承知が要らない）。
@@ -87,13 +96,12 @@ fn is_edge_contact(a: &AcknowledgedFinding, found: &[Placed<'_>]) -> bool {
             })
 }
 
-/// 配置 `placement` で 2 つの解析を回し、出た所見を集める（どちらも回らなければ None）。
-fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<'a>> {
+/// 配置 `placement` で 2 つの解析を回し、出た所見を集める（回らなかった種類の所見は入れない）。
+fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Placed<'a> {
     let mut out = Found::new();
     let mut edge_contacts = Vec::new();
-    let mut ran = false;
+    let mut incomplete = BTreeSet::new();
     if let Some(o) = run::<Interference, InterferenceOutput>(ctx, placement) {
-        ran = true;
         let pairs = out.entry(FindingKind::Interference).or_default();
         pairs.extend(o.overlaps.into_iter().map(|p| (p.first, p.second)));
         // 関節の可動範囲だけで重なる組も、生きている所見（承知は範囲でも効く）
@@ -101,7 +109,9 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<
         edge_contacts.extend(o.edge_contacts.into_iter().map(|e| (e.first, e.second)));
     }
     if let Some(o) = run::<ConeClearance, ConeClearanceOutput>(ctx, placement) {
-        ran = true;
+        if !o.unswept_joints.is_empty() {
+            incomplete.insert(FindingKind::ConeClearance);
+        }
         out.entry(FindingKind::ConeClearance)
             .or_default()
             .extend(o.cones.into_iter().flat_map(|c| {
@@ -117,11 +127,12 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Option<Placed<
                 .map(|x| (x.carrier, x.part)),
         );
     }
-    ran.then_some(Placed {
+    Placed {
         placement,
         found: out,
         edge_contacts,
-    })
+        incomplete,
+    }
 }
 
 /// 解析 `A` を配置 `placement` で回して型付きの出力にする（入力が足りない・解析が失敗するときは None）。
@@ -286,6 +297,7 @@ mod tests {
             placement: None,
             found: Found::from([(ConeClearance, Vec::new())]),
             edge_contacts: Vec::new(),
+            incomplete: BTreeSet::new(),
         };
         let found = [only_cone];
         assert!(!is_stale(&ack(Interference), &found));
@@ -295,9 +307,72 @@ mod tests {
             placement: None,
             found: Found::from([(Interference, Vec::new())]),
             edge_contacts: Vec::new(),
+            incomplete: BTreeSet::new(),
         };
         let found = [only_interference];
         assert!(is_stale(&ack(Interference), &found));
         assert!(!is_stale(&ack(ConeClearance), &found));
+    }
+
+    /// 関節を走査できず所見が出そろっていない配置では、組が出ないことを承知が古い根拠にしない（取り下げの案内を出さない）。
+    /// 出た組には当たるので、出た組の承知は古くない。ほかに比べられる（出そろった）配置で組が出なくても、古いとは言わない。
+    #[test]
+    fn an_incomplete_placement_is_not_evidence_that_an_acknowledgement_is_stale() {
+        use FindingKind::ConeClearance;
+        let ack = |first: &str, second: &str| AcknowledgedFinding {
+            finding: ConeClearance,
+            first: first.into(),
+            second: second.into(),
+            configuration: None,
+            reason: "known".into(),
+        };
+        let partial = |pairs: Vec<(String, String)>| Placed {
+            placement: None,
+            found: Found::from([(ConeClearance, pairs)]),
+            edge_contacts: Vec::new(),
+            incomplete: BTreeSet::from([ConeClearance]),
+        };
+        // 組が出ない承知: 走査できなかった配置しかなければ、古いとは言わない
+        assert!(!is_stale(&ack("A", "B"), &[partial(Vec::new())]));
+        // 出た組の承知は古くない
+        assert!(!is_stale(
+            &ack("A", "B"),
+            &[partial(vec![("A".into(), "B".into())])]
+        ));
+        // 出そろった別の配置で組が出なくても、走査しきれない配置にだけ組があるかもしれないので、古いとは言わない
+        let complete = Placed {
+            placement: Some("STOWED"),
+            found: Found::from([(ConeClearance, Vec::new())]),
+            edge_contacts: Vec::new(),
+            incomplete: BTreeSet::new(),
+        };
+        assert!(!is_stale(&ack("A", "B"), &[partial(Vec::new()), complete]));
+    }
+
+    /// 形態を指さない承知は、効くすべての配置でその種類の解析が回ったときだけ古いと言える。
+    /// 基準で円錐の解析が回らず（走査の検証の失敗など）、ほかの配置の所見に当たらないだけなら、撤回を勧めない。
+    #[test]
+    fn a_failed_baseline_analysis_does_not_make_an_acknowledgement_stale() {
+        use FindingKind::ConeClearance;
+        let ack = AcknowledgedFinding {
+            finding: ConeClearance,
+            first: "A".into(),
+            second: "B".into(),
+            configuration: None,
+            reason: "known".into(),
+        };
+        let failed_base = Placed {
+            placement: None,
+            found: Found::new(),
+            edge_contacts: Vec::new(),
+            incomplete: BTreeSet::new(),
+        };
+        let stowed = Placed {
+            placement: Some("STOWED"),
+            found: Found::from([(ConeClearance, Vec::new())]),
+            edge_contacts: Vec::new(),
+            incomplete: BTreeSet::new(),
+        };
+        assert!(!is_stale(&ack, &[failed_base, stowed]));
     }
 }

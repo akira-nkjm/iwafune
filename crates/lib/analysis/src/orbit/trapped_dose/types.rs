@@ -46,6 +46,7 @@ pub enum DoseSettingSource {
 
 /// 解析の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct TrappedDoseInput {
     /// 軌道のサンプルの取り方（1 日分。`spec::daily_sampling`）

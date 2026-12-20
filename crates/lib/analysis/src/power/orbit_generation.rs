@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 /// 軌道上の発電の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct OrbitGenerationInput {
     pub timeline: TimelineSpec,

@@ -8,7 +8,7 @@ mod compute;
 mod joint;
 
 pub use compute::{evidence_of, pose_si, resolve, resolve_catalog_item, si_value};
-pub use joint::joint_si;
+pub use joint::{DEFAULT_ANGLE_RAD, joint_si};
 
 use crate::chain::{Chain, chain};
 use crate::design::{CatalogRef, JointLaw, Loc, Maturity, NetKind, NodeRef, UncertaintySide};

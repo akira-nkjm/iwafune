@@ -46,6 +46,28 @@ fn input() -> DataThroughputInput {
     }
 }
 
+/// 入力の `generated_checks` は発生量の算出の注記（警告）だけを運ぶ。違反の判定は、計算値を変えずに総合判定を変えられるので受け付けない。
+/// 警告はそのまま結果の先頭に出る。
+#[test]
+fn generated_checks_only_carry_warnings() {
+    let mut i = input();
+    i.generated_checks = vec![Check::new(
+        "missing_value",
+        "Rate",
+        Verdict::Warning,
+        "left out",
+    )];
+    let out = DataThroughput::run(&i).unwrap();
+    assert_eq!(out.checks[0].key, "missing_value");
+    i.generated_checks = vec![Check::new(
+        "forged",
+        "Forged",
+        Verdict::Violation,
+        "injected",
+    )];
+    assert!(DataThroughput::run(&i).is_err());
+}
+
 #[test]
 fn capacity_is_rate_times_assigned_time() {
     let out = DataThroughput::run(&input()).unwrap();

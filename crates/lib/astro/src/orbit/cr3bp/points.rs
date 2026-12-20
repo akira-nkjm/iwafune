@@ -43,15 +43,16 @@ impl Cr3bp {
     /// （(1/2 − μ, ±√3/2)）。
     pub fn libration_point(&self, p: LibrationPoint) -> Result<[f64; 3], Cr3bpError> {
         let mu = self.mu();
-        // 余白は固定の EDGE と、ヒル半径 γ ≈ (μ/3)^(1/3) の 1/1000 の小さい方（質量比が非常に小さいと、γ が EDGE より
-        // 小さくなって根が探索区間の外に出る）。
+        // 副天体側の余白は固定の EDGE と、ヒル半径 γ ≈ (μ/3)^(1/3) の 1/1000 の小さい方（質量比が非常に小さいと、
+        // γ が EDGE より小さくなって根が探索区間の外に出る）。主天体側（L1 の下端・L3 の上端）は固定の EDGE のまま
+        // （質量比が極小でも主天体の近くまで寄らず、逆三乗がオーバーフローしない）。
         let edge = EDGE.min(1e-3 * (mu / 3.0).cbrt());
         let (lo, hi) = match p {
             LibrationPoint::L4 => return Ok([0.5 - mu, 3.0_f64.sqrt() / 2.0, 0.0]),
             LibrationPoint::L5 => return Ok([0.5 - mu, -(3.0_f64.sqrt()) / 2.0, 0.0]),
-            LibrationPoint::L1 => (-mu + edge, 1.0 - mu - edge),
+            LibrationPoint::L1 => (-mu + EDGE, 1.0 - mu - edge),
             LibrationPoint::L2 => (1.0 - mu + edge, 2.0),
-            LibrationPoint::L3 => (-2.0, -mu - edge),
+            LibrationPoint::L3 => (-2.0, -mu - EDGE),
         };
         bisect(|x| self.axis_gradient(x), lo, hi, ROOT_TOL, ROOT_ITER)
             .map(|x| [x, 0.0, 0.0])

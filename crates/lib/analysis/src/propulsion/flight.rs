@@ -172,6 +172,7 @@ impl<'a> Walker<'a> {
             start: Qty::from_raw(start_s),
             maneuver: Some(maneuver.id.clone()),
             thrusting,
+            estimated: false,
             mass: mass.map(Qty::from_raw),
             orbit,
         });
@@ -184,8 +185,21 @@ impl<'a> Walker<'a> {
         to: Orbit,
         transfer_time_s: Option<f64>,
         mass_after_kg: Option<f64>,
+        estimated: bool,
+        mass_before_kg: Option<f64>,
     ) -> Result<(), AnalysisError> {
-        let end = self.t + transfer_time_s.unwrap_or(0.0);
+        let start = self.t;
+        let end = start + transfer_time_s.unwrap_or(0.0);
+        // 軌道を伝播しない見積もり（天体間の低推力）は、移動の間を仮置きの区間にして、移動中の問い合わせが
+        // 伝播した状態と取り違えられないようにする（軌道は出発した天体のまま）
+        if estimated && end > start {
+            let el = self.elements_now()?;
+            let spec = self.spec_of(self.central(), &el, start);
+            self.push(start, maneuver, false, mass_before_kg, spec);
+            if let Some(s) = self.segments.last_mut() {
+                s.estimated = true;
+            }
+        }
         self.t = end;
         let mut el = self.elements_now()?;
         el.a_m = to.apsides.semi_major_axis_m();

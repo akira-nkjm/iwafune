@@ -76,6 +76,14 @@ fn walk_chain(design: &Design, chain: &[&str]) -> Result<(Vec<NodeRef>, Vec<Stri
                         dirs.push(seg.to_string());
                     }
                 }
+                // 親が合っていて、それが連鎖の最後の段なら（親が違うときは上の誤り）
+                // 連鎖の最後の段はグループ。同じ ID の既存の部品を指すと、その部品が組立品に変わってしまうので断る
+                // （組立品へ移すのは `under` なしの `to`）
+                if i + 1 == chain.len() && matches!(node, NodeRef::Part(_)) {
+                    return Err(OpError::invalid(format!(
+                        "`{seg}` is an existing part, not a group; choose another group ID (to move into an assembly, give the part as the target without a group path)"
+                    )));
+                }
                 existing.push(node);
             }
             None => {

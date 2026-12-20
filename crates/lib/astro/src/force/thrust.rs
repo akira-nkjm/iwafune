@@ -96,6 +96,29 @@ mod tests {
         }
     }
 
+    /// 手計算: 位置 +X・速度 +Y なら軌道面の法線は r × v = +Z。偏揺れ角 β の推力は cos β·(+Y) + sin β·(法線の向き)·(+Z)。
+    /// β = 0 は速度の向き +Y、β = π/2 は +Z（向き −1 なら −Z）、β = π は −Y、β = π/4 は (+Y + +Z)/√2。
+    #[test]
+    fn tangential_direction_matches_the_hand_calculation() {
+        let state = OrbitState {
+            r_eci: Vec3::new(7.0e6, 0.0, 0.0),
+            v_eci: Vec3::new(0.0, 7500.0, 0.0),
+        };
+        let near = |d: Vec3, e: Vec3| (d - e).norm() < 1e-12;
+        assert!(near(tangential_direction(&state, 0.0, 1.0), Vec3::Y));
+        assert!(near(tangential_direction(&state, FRAC_PI_2, 1.0), Vec3::Z));
+        assert!(near(
+            tangential_direction(&state, FRAC_PI_2, -1.0),
+            Vec3::Z * -1.0
+        ));
+        assert!(near(tangential_direction(&state, PI, 1.0), Vec3::Y * -1.0));
+        let s = std::f64::consts::FRAC_1_SQRT_2;
+        assert!(near(
+            tangential_direction(&state, PI / 4.0, 1.0),
+            Vec3::new(0.0, s, s)
+        ));
+    }
+
     #[test]
     fn coplanar_yaw_is_along_or_against_velocity() {
         // 傾斜角を変えなければ、上げるときは β = 0、下げるときは β = π

@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 /// 定常のケース。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalSteadyCase {
     /// 例: `"hot"`、`"cold"`
@@ -46,6 +47,7 @@ pub struct ThermalSteadyCase {
 
 /// 熱（定常）の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalSteadyInput {
     pub network: ThermalNetwork,

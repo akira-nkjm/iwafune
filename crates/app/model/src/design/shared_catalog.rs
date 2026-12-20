@@ -48,7 +48,7 @@ impl LockedCatalog {
 }
 
 impl CatalogSource {
-    /// 共有カタログ（書き込めない `git = …` の出所）なら、その取得元。書き込めるかの判定は [`CatalogSource::local_dir`]。
+    /// 共有カタログ（書き込めない `git = …` の出所）なら、その取得元。書き込めるかの判定は [`CatalogSource::editable_dir`]。
     pub fn shared_git(&self) -> Option<&str> {
         if self.local_dir().is_some() {
             return None;

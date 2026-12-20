@@ -51,6 +51,7 @@ pub const PFD_WARNING_BAND: Decibel = Decibel::new(1.0);
 
 /// 1 回線の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LinkBudgetLink {
     /// 回線の名前（例: `"UHF down"`）
@@ -89,6 +90,7 @@ pub struct LinkBudgetLink {
 
 /// 回線バジェットの入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LinkBudgetInput {
     pub links: Vec<LinkBudgetLink>,

@@ -453,6 +453,7 @@ pub enum Op {
     UnsetPhaseLaw {
         phase: String,
         #[serde(default)]
+        #[ts(optional = nullable)]
         mode: Option<String>,
     },
     /// 解析ケースのフェーズを書く（None なら外す。ケースのほかの欄は変えない）。

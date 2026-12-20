@@ -29,6 +29,7 @@ pub const MAX_CELLS: usize = 8;
 
 /// 板の分け方 1 枚分（`ThermalNetwork::plates`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalPlate {
     /// 分ける部品の ID（その部品の節点 = 同じ名前の節点）
@@ -46,6 +47,7 @@ pub struct ThermalPlate {
 
 /// 板と取付で結ばれた相手の箱。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalPlateAttachment {
     /// 相手の部品が属する節点

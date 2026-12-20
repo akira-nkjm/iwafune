@@ -252,3 +252,16 @@ fn sliver_above_the_plane_is_not_treated_as_fully_blocked() {
         "{seen} vs {clear_value}"
     );
 }
+
+/// 同じ配置（求積点がどれも接平面の下）で、全面が遮られていれば 0。常に見えるなら遮蔽なしの値（上のテスト）。
+/// 遮蔽なし（1）に倒すと、全面遮蔽でも正の値が残る。
+#[test]
+fn sliver_above_the_plane_is_blocked_when_nothing_is_visible() {
+    let a = rect([0.0, 0.0, 0.0], Vec3::Z, 0.001, 0.001);
+    let wall = rect_along([1.0, 0.0, -0.49], -Vec3::X, Vec3::Y, 1.0, 0.51);
+    let never = |_: Vec3, _: Vec3| false;
+    assert_eq!(
+        rect_view_factor(&a, &wall, Some(&never), Quadrature::DEFAULT),
+        0.0
+    );
+}

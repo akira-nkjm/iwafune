@@ -44,8 +44,7 @@ pub fn body_shadow_factor(
     occulter_radius_m: f64,
     model: ShadowModel,
 ) -> f64 {
-    // 遮蔽天体が太陽より奥（衛星から見て、天体の手前の縁でも太陽までの距離以上）にあれば、太陽をさえぎれない。
-    if (occulter_m - r_sat_m).norm() - occulter_radius_m >= (r_sun_m - r_sat_m).norm() {
+    if occulter_behind_sun(r_sat_m, r_sun_m, occulter_m, occulter_radius_m) {
         return 1.0;
     }
     match model {
@@ -56,6 +55,17 @@ pub fn body_shadow_factor(
         ),
         ShadowModel::Conical => conical(r_sat_m, r_sun_m, occulter_m, occulter_radius_m),
     }
+}
+
+/// 遮蔽天体が太陽より奥（衛星から見て、天体の手前の縁でも太陽までの距離以上）にあるか。あれば太陽をさえぎれない。
+/// 日照率（[`body_shadow_factor`]）と蝕の区間探索（`search::shadow_intervals`）が同じ条件を使う。
+pub(crate) fn occulter_behind_sun(
+    r_sat_m: Vec3,
+    r_sun_m: Vec3,
+    occulter_m: Vec3,
+    occulter_radius_m: f64,
+) -> bool {
+    (occulter_m - r_sat_m).norm() - occulter_radius_m >= (r_sun_m - r_sat_m).norm()
 }
 
 /// 軌道の中心天体による影（位置はどれも中心天体からの相対）。地球・月・惑星はその天体の球で隠し、

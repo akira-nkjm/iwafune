@@ -31,6 +31,7 @@ pub const DEFAULT_MTQ_EFFICIENCY: Fraction = Fraction::new(0.5);
 
 /// アンロードにかかる時間の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UnloadTimeInput {
     /// 捨てる角運動量（大きさ）。省略時は `wheels` の最大角運動量の最大 × `usable_momentum_fraction`
@@ -74,6 +75,7 @@ impl UnloadTimeInput {
 
 /// 磁気トルカ 1 台。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UnloadTimeMtq {
     pub id: String,
