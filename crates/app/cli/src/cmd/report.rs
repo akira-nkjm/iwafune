@@ -7,6 +7,12 @@ use fune_service::dto::{ReportExport, ReportRequest};
 use fune_service::{Workspace, report};
 use std::path::{Path, PathBuf};
 
+mod manifest;
+use manifest::{
+    final_manifest, planned_manifest, read_manifest, remove_stale_figures, write_manifest,
+    written_figures,
+};
+
 /// `fune report …`
 pub fn run(ws: &Workspace, cmd: &ReportCmd, out: &Out) -> anyhow::Result<u8> {
     match cmd {
@@ -55,26 +61,8 @@ fn out_dir(ws: &Workspace, given: Option<&Path>) -> PathBuf {
     given.map_or_else(|| ws.root().join(report::DEFAULT_DIR), Path::to_path_buf)
 }
 
-/// 前回の書き出しで書いた図の一覧を置くファイル名（出力先の直下。消してよい図の目印）。
-const MANIFEST: &str = ".fune-report-figures";
-
-/// 記録を置き換えるときに先に書く一時ファイル（書き終えてから `MANIFEST` へ名前を変える）。
-const MANIFEST_TMP: &str = ".fune-report-figures.tmp";
-
 /// 同じ出力先への書き出しを 1 つずつにするロックのファイル（出力先の直下。消さない）。
 const LOCK: &str = ".fune-report-lock";
-
-/// 前回の記録の 1 行（図の相対パスと、書いた内容のハッシュ。ハッシュの無い旧形式の行は `hash` が `None`）。
-#[derive(Clone, Debug, PartialEq)]
-struct Owned {
-    rel: String,
-    hash: Option<String>,
-}
-
-/// 内容のハッシュ（記録の形式。16 進の小文字 64 桁）。
-fn content_hash(bytes: &[u8]) -> String {
-    blake3::hash(bytes).to_hex().to_string()
-}
 
 /// ファイルを書く。前回の書き出しが記録した図のうち、今回の出力に無く、中身が書いたときのままのものだけを消す（利用者の置いた図は消さない）。
 ///
@@ -88,31 +76,14 @@ fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     let _lock = lock_out_dir(dir)?;
     let previous = read_manifest(dir)?;
     let current = written_figures(result);
-    let mut planned: Vec<Owned> = previous
-        .iter()
-        .filter(|o| !current.iter().any(|(rel, _)| *rel == o.rel))
-        .cloned()
-        .collect();
-    planned.extend(current.iter().map(|(rel, hash)| Owned {
-        rel: (*rel).to_owned(),
-        hash: Some(hash.clone()),
-    }));
-    write_manifest(dir, &planned)?;
+    write_manifest(dir, &planned_manifest(&previous, &current))?;
     write_outputs(dir, result)?;
     let (survivors, failure) = remove_stale_figures(dir, &previous, &current);
-    let mut kept: Vec<Owned> = current
-        .iter()
-        .map(|(rel, hash)| Owned {
-            rel: (*rel).to_owned(),
-            hash: Some(hash.clone()),
-        })
-        .collect();
-    kept.extend(survivors);
-    write_manifest(dir, &kept)?;
+    write_manifest(dir, &final_manifest(&current, survivors))?;
     failure.map_or(Ok(()), Err)
 }
 
-/// 出力のファイルを順に書く。
+/// 出力のファイルを順に書く（どれも一時ファイルへ書いてから名前を変える）。
 fn write_outputs(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     for f in &result.files {
         let path = dir.join(&f.path);
@@ -120,8 +91,30 @@ fn write_outputs(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("Cannot create {}", parent.display()))?;
         }
-        std::fs::write(&path, &f.content)
-            .with_context(|| format!("Cannot write {}", path.display()))?;
+        write_replacing(&path, f.content.as_bytes())?;
+    }
+    Ok(())
+}
+
+/// 同じ場所の新しい一時ファイルへ書いてから名前を変えて置く（途中で書けなくなっても、置き先には前の内容か何も無い状態が残り、書きかけは残らない）。
+/// 先にあった一時ファイル（シンボリックリンクを含む）は、リンク先は触らずに消す。書けなければ一時ファイルを消す。
+fn write_replacing(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let tmp = path.with_file_name(format!(".{name}.fune-tmp-{}", std::process::id()));
+    if std::fs::symlink_metadata(&tmp).is_ok() {
+        std::fs::remove_file(&tmp).with_context(|| format!("Cannot remove {}", tmp.display()))?;
+    }
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, bytes))
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e).with_context(|| format!("Cannot write {}", path.display()));
     }
     Ok(())
 }
@@ -138,115 +131,6 @@ fn lock_out_dir(dir: &Path) -> anyhow::Result<std::fs::File> {
     file.lock()
         .with_context(|| format!("Cannot lock {}", path.display()))?;
     Ok(file)
-}
-
-/// 今回書く図（`figs/*.svg`）の相対パスと、書く内容のハッシュ。
-fn written_figures(result: &ReportExport) -> Vec<(&str, String)> {
-    result
-        .files
-        .iter()
-        .filter(|f| f.path.starts_with("figs/") && f.path.ends_with(".svg"))
-        .map(|f| (f.path.as_str(), content_hash(f.content.as_bytes())))
-        .collect()
-}
-
-/// 記録の 1 行が「消してよい図」の形か（`figs/` の直下の `*.svg` だけ。記録が書き換えられても、これ以外は消さない）。
-fn is_owned_figure(rel: &str) -> bool {
-    let Some(name) = rel.strip_prefix("figs/") else {
-        return false;
-    };
-    name.len() > ".svg".len()
-        && name.ends_with(".svg")
-        && !name.contains(['/', '\\', '\0'])
-        && name != ".."
-}
-
-/// 記録の 1 行を読む（`<ハッシュ 64 桁> <パス>`。ハッシュの無いパスだけの行は旧形式。形の合わない行は捨てる）。
-fn parse_manifest_line(line: &str) -> Option<Owned> {
-    if let Some((hash, rel)) = line.split_once(' ')
-        && hash.len() == 64
-        && hash.bytes().all(|b| b.is_ascii_hexdigit())
-        && is_owned_figure(rel)
-    {
-        return Some(Owned {
-            rel: rel.to_owned(),
-            hash: Some(hash.to_ascii_lowercase()),
-        });
-    }
-    is_owned_figure(line).then(|| Owned {
-        rel: line.to_owned(),
-        hash: None,
-    })
-}
-
-/// 前回の記録（無ければ空）。
-fn read_manifest(dir: &Path) -> anyhow::Result<Vec<Owned>> {
-    let path = dir.join(MANIFEST);
-    match std::fs::read_to_string(&path) {
-        Ok(text) => Ok(text.lines().filter_map(parse_manifest_line).collect()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(e).with_context(|| format!("Cannot read {}", path.display())),
-    }
-}
-
-/// 記録を置き換える（一時ファイルに書き終えてから名前を変えるので、途中で止まっても前の記録か新しい記録のどちらかが残る）。
-/// 一時ファイルは、先にあったもの（シンボリックリンクを含む）を、リンク先は触らずに消してから `create_new` で作る。
-/// ハッシュの無い行（旧形式）は書かない。
-fn write_manifest(dir: &Path, figures: &[Owned]) -> anyhow::Result<()> {
-    let mut text = String::new();
-    for o in figures {
-        if let Some(h) = &o.hash {
-            text.push_str(&format!("{h} {}\n", o.rel));
-        }
-    }
-    let tmp = dir.join(MANIFEST_TMP);
-    let path = dir.join(MANIFEST);
-    if std::fs::symlink_metadata(&tmp).is_ok() {
-        std::fs::remove_file(&tmp).with_context(|| format!("Cannot remove {}", tmp.display()))?;
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)
-        .with_context(|| format!("Cannot write {}", tmp.display()))?;
-    std::io::Write::write_all(&mut file, text.as_bytes())
-        .with_context(|| format!("Cannot write {}", tmp.display()))?;
-    drop(file);
-    std::fs::rename(&tmp, &path).with_context(|| format!("Cannot write {}", path.display()))
-}
-
-/// 書いたときのままの普通のファイルか（シンボリックリンク・ディレクトリ・読めない・内容が違うものは「違う」）。
-fn is_unchanged(path: &Path, hash: &str) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
-        && std::fs::read(path).is_ok_and(|b| content_hash(&b) == hash)
-}
-
-/// 前回の記録にあって今回の出力に無い図のうち、書いたときのままのものを消す（ほかは消さず、記録から外す）。
-/// 消せなかった図（記録に残すもの）と最初の失敗を返す。
-fn remove_stale_figures(
-    dir: &Path,
-    previous: &[Owned],
-    current: &[(&str, String)],
-) -> (Vec<Owned>, Option<anyhow::Error>) {
-    let mut survivors = Vec::new();
-    let mut failure = None;
-    for o in previous {
-        let Some(hash) = &o.hash else { continue };
-        if current.iter().any(|(rel, _)| *rel == o.rel) || !is_unchanged(&dir.join(&o.rel), hash) {
-            continue;
-        }
-        match std::fs::remove_file(dir.join(&o.rel)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => {
-                survivors.push(o.clone());
-                failure.get_or_insert_with(|| {
-                    anyhow::Error::new(e).context(format!("Cannot remove {}", o.rel))
-                });
-            }
-        }
-    }
-    (survivors, failure)
 }
 
 fn print_unavailable(result: &ReportExport, out: &Out) {
@@ -266,12 +150,25 @@ fn print_unavailable(result: &ReportExport, out: &Out) {
 
 #[cfg(test)]
 mod tests {
+    use super::manifest::{MANIFEST, MANIFEST_TMP, Owned, content_hash};
     use super::*;
 
     fn export(paths: &[&str]) -> ReportExport {
         let files: Vec<_> = paths
             .iter()
             .map(|p| serde_json::json!({ "path": p, "content": "<svg/>" }))
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "revision": "", "files": files, "unavailable": []
+        }))
+        .unwrap()
+    }
+
+    /// 内容を指定して作る（パスと内容の組）。
+    fn export_with(files: &[(&str, &str)]) -> ReportExport {
+        let files: Vec<_> = files
+            .iter()
+            .map(|(p, c)| serde_json::json!({ "path": p, "content": c }))
             .collect();
         serde_json::from_value(serde_json::json!({
             "revision": "", "files": files, "unavailable": []
@@ -513,5 +410,89 @@ mod tests {
         assert!(figs.join("notes.txt").exists());
         assert!(dir.path().join("keep.svg").exists());
         assert!(!figs.join("ok.svg").exists());
+    }
+
+    /// 書き直す前に失敗した書き出しの後でも、ディスクに残る前の内容の図は、次の書き出しで回収できる。
+    #[test]
+    fn failure_before_rewriting_a_figure_keeps_the_old_hash_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let figs = dir.path().join("figs");
+        write_files(dir.path(), &export_with(&[("figs/x.svg", "v1")])).unwrap();
+        std::fs::create_dir(dir.path().join("data.json")).unwrap();
+        let second = export_with(&[("data.json", "{}"), ("figs/x.svg", "v2")]);
+        assert!(write_files(dir.path(), &second).is_err());
+        assert_eq!(std::fs::read_to_string(figs.join("x.svg")).unwrap(), "v1");
+        std::fs::remove_dir(dir.path().join("data.json")).unwrap();
+        write_files(dir.path(), &export_with(&[])).unwrap();
+        assert!(!figs.join("x.svg").exists(), "the v1 figure is collected");
+    }
+
+    /// 書き直す前の内容でも、どの記録とも違う内容に編集された図は消さない。
+    #[test]
+    fn edited_figure_is_kept_even_with_several_recorded_hashes() {
+        let dir = tempfile::tempdir().unwrap();
+        let figs = dir.path().join("figs");
+        write_files(dir.path(), &export_with(&[("figs/x.svg", "v1")])).unwrap();
+        std::fs::create_dir(dir.path().join("data.json")).unwrap();
+        let second = export_with(&[("data.json", "{}"), ("figs/x.svg", "v2")]);
+        assert!(write_files(dir.path(), &second).is_err());
+        std::fs::write(figs.join("x.svg"), "mine").unwrap();
+        std::fs::remove_dir(dir.path().join("data.json")).unwrap();
+        write_files(dir.path(), &export_with(&[])).unwrap();
+        assert_eq!(std::fs::read_to_string(figs.join("x.svg")).unwrap(), "mine");
+    }
+
+    /// 成功した書き出しの後の記録は、今回の図の新しいハッシュだけを持つ。
+    #[test]
+    fn successful_export_records_only_the_new_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        write_files(dir.path(), &export_with(&[("figs/x.svg", "v1")])).unwrap();
+        write_files(dir.path(), &export_with(&[("figs/x.svg", "v2")])).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(MANIFEST)).unwrap();
+        assert_eq!(text, format!("{} figs/x.svg\n", content_hash(b"v2")));
+    }
+
+    /// 書けなかった図の置き先には、前の内容が残る（書きかけの内容は置かれない）。
+    #[test]
+    fn failed_figure_write_leaves_the_previous_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let figs = dir.path().join("figs");
+        write_files(dir.path(), &export_with(&[("figs/x.svg", "old")])).unwrap();
+        let tmp = figs.join(format!(".x.svg.fune-tmp-{}", std::process::id()));
+        std::fs::create_dir(&tmp).unwrap();
+        assert!(write_files(dir.path(), &export_with(&[("figs/x.svg", "new")])).is_err());
+        assert_eq!(std::fs::read_to_string(figs.join("x.svg")).unwrap(), "old");
+    }
+
+    /// 名前を変えられなかったときも一時ファイルは残らず、置き先の内容は変わらない。
+    #[test]
+    fn rename_failure_removes_the_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("data.json")).unwrap();
+        assert!(write_files(dir.path(), &export_with(&[("data.json", "{}")])).is_err());
+        let tmp = dir
+            .path()
+            .join(format!(".data.json.fune-tmp-{}", std::process::id()));
+        assert!(std::fs::symlink_metadata(&tmp).is_err(), "no leftover");
+        assert!(dir.path().join("data.json").is_dir());
+    }
+
+    /// 出力の一時ファイルの場所にシンボリックリンクがあっても、リンク先を書き換えない。
+    #[cfg(unix)]
+    #[test]
+    fn symlink_at_the_temporary_output_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("precious.txt");
+        std::fs::write(&target, "precious").unwrap();
+        let tmp = dir
+            .path()
+            .join(format!(".data.json.fune-tmp-{}", std::process::id()));
+        std::os::unix::fs::symlink(&target, &tmp).unwrap();
+        write_files(dir.path(), &export_with(&[("data.json", "{}")])).unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "precious");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("data.json")).unwrap(),
+            "{}"
+        );
     }
 }
