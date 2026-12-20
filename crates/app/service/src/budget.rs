@@ -45,15 +45,53 @@ pub(crate) fn budget_cached(
     session.cached_result(&(kind, case), || budget_in(session.snapshot(), kind, case))
 }
 
+/// 開いた設計の、合計と判定だけが要るバジェット（要求の適合表）。配分の行が読めなくても
+/// （単位が合わないなど）、要求が持つ上限との比較は止めず、`rows` を空にして、行の誤りを `rows_error` に添えて返す。
+/// 行の誤りを含めて確かめるときは [`budget_cached`] を使う。
+pub(crate) fn budget_totals_cached(
+    session: &Session,
+    kind: BudgetKind,
+    case: Option<&str>,
+) -> Result<Rc<BudgetTotals>> {
+    session.cached_result(&(kind, case, "totals"), || {
+        let (view, rows_error) = budget_view(session.snapshot(), kind, case, Rows::Skippable)?;
+        Ok(BudgetTotals { view, rows_error })
+    })
+}
+
+/// 合計と判定だけのバジェットと、読めなかった配分の行の誤り（読めれば None）。
+pub(crate) struct BudgetTotals {
+    pub view: BudgetView,
+    pub rows_error: Option<String>,
+}
+
+/// 配分の行を読めないとき、誤りにするか（直接のバジェット）、行を空にして合計だけ返すか（要求の適合表）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rows {
+    Strict,
+    Skippable,
+}
+
 /// 読み込み済みの設計 `s` のバジェット（[`budget`] と [`budget_cached`] の中身）。
 fn budget_in(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<BudgetView> {
+    budget_view(s, kind, case, Rows::Strict).map(|(view, _)| view)
+}
+
+/// バジェットと、`Rows::Skippable` で読み飛ばした配分の行の誤り。
+fn budget_view(
+    s: &Snapshot,
+    kind: BudgetKind,
+    case: Option<&str>,
+    rows: Rows,
+) -> Result<(BudgetView, Option<String>)> {
     let mut view = header(&s.design, kind, case.map(str::to_owned));
+    let mut rows_error = None;
     match count(s, kind, case) {
-        Ok(counted) => fill(&s.design, &mut view, counted)?,
+        Ok(counted) => rows_error = fill(&s.design, &mut view, counted, rows)?,
         Err(Uncounted::Missing(m)) => view.missing = crate::fixes::complete(s, m.into_vec()),
         Err(Uncounted::Failed(e)) => return Err(e),
     }
-    Ok(view)
+    Ok((view, rows_error))
 }
 
 /// `"mass"` などの文字列からバジェットの種類を読む。
@@ -328,12 +366,25 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
     }
 }
 
-/// 数えた結果から合計・余裕・判定・行を入れる。
-fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted) -> Result<()> {
+/// 数えた結果から合計・余裕・判定・行を入れる。`Rows::Skippable` で読めなかった配分の行の誤りを返す。
+fn fill(
+    design: &Design,
+    view: &mut BudgetView,
+    mut counted: Counted,
+    mode: Rows,
+) -> Result<Option<String>> {
     let dim = view.kind.dimension();
     let q = |v: f64| quantity_auto(v, dim);
     let (limit, system_margin) = allocated(design, view.kind);
-    view.rows = rows(design, view.kind, &counted.items)?;
+    let mut rows_error = None;
+    view.rows = match rows(design, view.kind, &counted.items) {
+        Ok(rows) => rows,
+        Err(e) if mode == Rows::Skippable => {
+            rows_error = Some(e.to_string());
+            Vec::new()
+        }
+        Err(e) => return Err(e),
+    };
     if view.kind == BudgetKind::Mass
         && let Some(item) = harness::allowance(design, &counted.items)?
     {
@@ -358,7 +409,7 @@ fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted) -> Result<
     view.modes = counted.modes;
     view.uncounted = counted.uncounted;
     view.mode = counted.mode;
-    Ok(())
+    Ok(rows_error)
 }
 
 /// 見出しの合計: 推薬を数えたときは推薬込み、そうでなければ乾燥（質量以外はそのバジェットの合計）。合計が無ければ None。

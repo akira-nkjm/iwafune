@@ -17,7 +17,7 @@
 //! 判定のキーは、要求の `check` が接頭辞として当たるもの（`margin` は `margin:<回線>@<局>` のすべて。`key_covers`）を集める。
 
 use crate::analysis::run_cached;
-use crate::budget::budget_cached;
+use crate::budget::budget_totals_cached;
 use crate::budget::failure::propellant_gap;
 use crate::dto::{
     AnalysisRunResult, AnalysisRunStatus, BudgetKind, BudgetPropellant, BudgetView, CheckView,
@@ -269,11 +269,24 @@ fn judge_budget(
     kind: BudgetKind,
     case: Option<String>,
 ) -> ComplianceCase {
-    let b = match draft.and_then(|d| budget_cached(&d, kind, case.as_deref())) {
+    let totals = match draft.and_then(|d| budget_totals_cached(&d, kind, case.as_deref())) {
         Err(e) => return unverified(case, NotVerifiedReason::Failed, Some(e.to_string())),
-        Ok(b) => b,
+        Ok(t) => t,
     };
-    let b: &BudgetView = &b;
+    let mut judged = judge_budget_view(&totals.view, kind, case);
+    // 判定しても未検証に戻っても、読めなかった配分の行の誤りは添える（直すまで直接のバジェットは出ない）
+    if let Some(e) = &totals.rows_error {
+        let note = format!("Allocation rows not read: {e}");
+        judged.detail = Some(match judged.detail.take() {
+            Some(d) => format!("{d}; {note}"),
+            None => note,
+        });
+    }
+    judged
+}
+
+/// 集計したバジェット `b` と要求の上限の比較（配分の行の誤りは呼び手が添える）。
+fn judge_budget_view(b: &BudgetView, kind: BudgetKind, case: Option<String>) -> ComplianceCase {
     if !b.missing.is_empty() {
         let paths: Vec<&str> = b.missing.iter().map(|m| m.path.as_str()).collect();
         let detail = Some(paths.join(", "));

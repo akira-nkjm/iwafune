@@ -39,6 +39,25 @@ fn item_path(item: &CatalogRef, path: &str) -> Result<AttrPath> {
     }
 }
 
+/// 入力だけで決まる食い違い（品のパラメーターパスの持ち主が、編集する品と同じ品になり得ないとき）を、
+/// スナップショットを読む前に拒む。省略されたカタログ名は補ってから比べる（[`item_path`]）。
+fn reject_foreign_item_path(item: &str, path: &str) -> Result<()> {
+    let Ok((owner, _)) = parse_catalog_attr(path) else {
+        return Ok(());
+    };
+    let could_match = if CatalogRef::is_unqualified(item) {
+        CatalogRef::split(&owner).is_some_and(|(_, id)| id == item)
+    } else {
+        owner == item
+    };
+    if could_match {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "`{path}` is a path of catalog item `{owner}` (the item being edited is `{item}`)"
+    )))
+}
+
 /// フィールド名（`CatalogFieldName`）なら、そのフィールド。状態の付いたパスはフィールドではない。
 fn field_name(p: &AttrPath) -> Option<CatalogFieldName> {
     match p.state {
@@ -49,6 +68,7 @@ fn field_name(p: &AttrPath) -> Option<CatalogFieldName> {
 
 /// `fune catalog set <品> <属性[.状態] | フィールド> <値>`。`t.path` は品の中のパス。
 pub(super) fn catalog_set_op(ws: &Workspace, item: &str, t: &SetText) -> Result<Op> {
+    reject_foreign_item_path(item, &t.path)?;
     // 品の名前は 1 回だけ補い（1 つのスナップショット）、検査にも Op にも同じ値を使う
     let item = catalog_item_ref(ws, item, &t.ops)?;
     let path = item_path(&item, &t.path)?;
@@ -73,6 +93,7 @@ pub(super) fn catalog_set_op(ws: &Workspace, item: &str, t: &SetText) -> Result<
 
 /// `fune catalog unset <品> <属性[.状態] | フィールド>`。
 pub(super) fn catalog_unset_op(ws: &Workspace, item: &str, path: &str) -> Result<Op> {
+    reject_foreign_item_path(item, path)?;
     let item = catalog_item_ref(ws, item, &[])?;
     let path = item_path(&item, path)?;
     if let Some(name) = field_name(&path) {
@@ -265,6 +286,34 @@ mod tests {
         );
         // 別の品のパスは拒む
         assert!(catalog_unset_op(&ws, item, "local/obc_m7.mass").is_err());
+    }
+
+    /// 入力だけで食い違いが分かるパスは、設計を読む（下書きの編集を当てる）前に拒む。
+    #[test]
+    fn a_foreign_item_path_is_rejected_before_any_snapshot_work() {
+        let ws = Workspace::open(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"),
+        )
+        .unwrap();
+        // 当てると失敗する下書き: 読みに行けば、この誤りが先に出る
+        let ops: Vec<Op> = serde_json::from_value(serde_json::json!([
+            { "op": "unset_value", "part": "NO_SUCH_PART", "attr": "mass" }
+        ]))
+        .unwrap();
+        let text = SetText {
+            path: "local/obc_m7.mass".into(),
+            value: "1 kg".into(),
+            ops,
+            ..Default::default()
+        };
+        for item in ["rw_10mNms", "local/rw_10mNms"] {
+            let error = catalog_set_op(&ws, item, &text).unwrap_err().to_string();
+            assert!(error.contains("is a path of catalog item"), "{error}");
+        }
+        let error = catalog_unset_op(&ws, "rw_10mNms", "local/obc_m7.mass")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("is a path of catalog item"), "{error}");
     }
 
     /// 共有カタログを足す引数: 前後の空白を除き、空の rev は省いたのと同じ（CLI と GUI の欄の両方がここを通る）。

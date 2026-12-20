@@ -413,4 +413,30 @@ mod tests {
         assert!(port_from_text(" OBC ").is_err());
         assert!(port_from_text("OBC. CAN1.x").is_err());
     }
+
+    /// 非有限の成分（`inf`・`NaN`）を持つベクトルは、設定の値としても `vector_from_text` でも断る
+    /// （JSON では `null` になり、返した Op を適用のときに読み戻せない）。
+    #[test]
+    fn non_finite_vector_components_are_rejected() {
+        let ws = Workspace::open(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"),
+        )
+        .unwrap();
+        let set = |value: &str| {
+            crate::edit::set_op(
+                &ws,
+                &SetText {
+                    path: "analysis.aocs.cp_offset_aero".into(),
+                    value: value.into(),
+                    ..Default::default()
+                },
+            )
+        };
+        assert!(set("0 0 1 m").is_ok());
+        assert!(set("0 0 inf m").is_err());
+        assert!(set("NaN 0 1 m").is_err());
+        assert!(vector_from_text("0 0 inf mm").is_err());
+        assert!(vector_from_text("0 0 -inf mm").is_err());
+        assert!(vector_from_text("0 0 12 mm").is_ok());
+    }
 }

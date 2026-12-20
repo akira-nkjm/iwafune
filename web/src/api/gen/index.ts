@@ -66,6 +66,7 @@ export type * from "./CaseFromGeometryRequest";
 export type * from "./CaseFromSunDistanceRequest";
 export type * from "./CaseSetText";
 export type * from "./CaseView";
+export type * from "./CatalogAddText";
 export type * from "./CatalogFetchRequest";
 export type * from "./CatalogField";
 export type * from "./CatalogFix";

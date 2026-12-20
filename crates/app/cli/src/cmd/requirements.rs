@@ -153,11 +153,15 @@ fn detail(r: &ComplianceRow) -> String {
             None => why.to_owned(),
         };
     }
-    let message = r
+    let mut message = r
         .message_en
         .clone()
         .or_else(|| r.message.clone())
         .unwrap_or_default();
+    // 判定を止めなかった入力の誤り（読めなかった配分の行など）も添える
+    if let Some(d) = &r.detail {
+        message = format!("{message} ({d})");
+    }
     match decided_by(r) {
         Some(by) => format!("{by}: {message}"),
         None => message,

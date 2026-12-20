@@ -62,19 +62,33 @@ fn print_phases(v: &OrbitView, out: &Out) {
         ]);
     }
     t.print();
-    for p in v.phases.iter().filter(|p| p.path.is_none()) {
-        let why = p.error.clone().unwrap_or_else(|| {
-            p.missing
-                .iter()
-                .map(|m| format!("{} ({})", m.path, m.reason))
-                .collect::<Vec<_>>()
-                .join("; ")
-        });
-        println!(
-            "  {} {why}",
-            out.dim(format!("{}: no orbit:", phase_name(p)))
-        );
+    for line in phase_notes(v) {
+        println!("  {} {}", out.dim(line.0), line.1);
     }
+}
+
+/// 表の下に出す区間ごとの理由（見出しと本文）。軌道がない区間はその理由、軌道があっても不足入力が残る区間（Web は描くが診断を出す）は不足入力。
+fn phase_notes(v: &OrbitView) -> Vec<(String, String)> {
+    let missing = |p: &OrbitViewPhase| {
+        p.missing
+            .iter()
+            .map(|m| format!("{} ({})", m.path, m.reason))
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    v.phases
+        .iter()
+        .filter_map(|p| {
+            if p.path.is_none() {
+                let why = p.error.clone().unwrap_or_else(|| missing(p));
+                Some((format!("{}: no orbit:", phase_name(p)), why))
+            } else if !p.missing.is_empty() {
+                Some((format!("{}: missing inputs:", phase_name(p)), missing(p)))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// 回転座標系（2 天体が共に回る座標系）。原点は区間の中心天体、x 軸は主天体から副天体へ。
