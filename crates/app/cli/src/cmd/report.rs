@@ -7,7 +7,9 @@ use fune_service::dto::{ReportExport, ReportRequest};
 use fune_service::{Workspace, report};
 use std::path::{Path, PathBuf};
 
+mod atomic;
 mod manifest;
+use atomic::{remove_leftover_temps, write_replacing};
 use manifest::{
     final_manifest, planned_manifest, read_manifest, remove_stale_figures, write_manifest,
     written_figures,
@@ -74,6 +76,7 @@ const LOCK: &str = ".fune-report-lock";
 fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir).with_context(|| format!("Cannot create {}", dir.display()))?;
     let _lock = lock_out_dir(dir)?;
+    remove_leftovers(dir, result)?;
     let previous = read_manifest(dir)?;
     let current = written_figures(result);
     write_manifest(dir, &planned_manifest(&previous, &current))?;
@@ -81,6 +84,20 @@ fn write_files(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
     let (survivors, failure) = remove_stale_figures(dir, &previous, &current);
     write_manifest(dir, &final_manifest(&current, survivors))?;
     failure.map_or(Ok(()), Err)
+}
+
+/// 前の書き出しが途中で止まって残した一時ファイルを、出力先と今回書き込む各ディレクトリから消す（ロックを持っている間なので、ほかの書き出しのものではない）。
+fn remove_leftovers(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
+    let mut dirs: Vec<PathBuf> = vec![dir.to_path_buf()];
+    for f in &result.files {
+        if let Some(parent) = dir.join(&f.path).parent()
+            && !dirs.iter().any(|d| d == parent)
+        {
+            dirs.push(parent.to_path_buf());
+        }
+    }
+    let refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
+    remove_leftover_temps(&refs)
 }
 
 /// 出力のファイルを順に書く（どれも一時ファイルへ書いてから名前を変える）。
@@ -92,29 +109,6 @@ fn write_outputs(dir: &Path, result: &ReportExport) -> anyhow::Result<()> {
                 .with_context(|| format!("Cannot create {}", parent.display()))?;
         }
         write_replacing(&path, f.content.as_bytes())?;
-    }
-    Ok(())
-}
-
-/// 同じ場所の新しい一時ファイルへ書いてから名前を変えて置く（途中で書けなくなっても、置き先には前の内容か何も無い状態が残り、書きかけは残らない）。
-/// 先にあった一時ファイル（シンボリックリンクを含む）は、リンク先は触らずに消す。書けなければ一時ファイルを消す。
-fn write_replacing(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    let name = path
-        .file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let tmp = path.with_file_name(format!(".{name}.fune-tmp-{}", std::process::id()));
-    if std::fs::symlink_metadata(&tmp).is_ok() {
-        std::fs::remove_file(&tmp).with_context(|| format!("Cannot remove {}", tmp.display()))?;
-    }
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)
-        .and_then(|mut f| std::io::Write::write_all(&mut f, bytes))
-        .and_then(|()| std::fs::rename(&tmp, path));
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e).with_context(|| format!("Cannot write {}", path.display()));
     }
     Ok(())
 }
@@ -218,6 +212,7 @@ mod tests {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
+    /// 図を消せずに失敗した書き出し（`figs/` には何も書かない）は、エラーを返し、消せなかった図を記録に残して、次の書き出しで回収できる。
     #[cfg(unix)]
     #[test]
     fn failed_removal_keeps_ownership_of_new_and_old_figures() {
@@ -227,13 +222,24 @@ mod tests {
         if readonly(&figs).is_none() {
             return;
         }
-        assert!(write_files(dir.path(), &export(&["figs/a.svg"])).is_err());
+        let err = write_files(dir.path(), &export_with(&[("data.json", "{}")])).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("Cannot remove figs/"),
+            "the removal is reached and fails: {err:#}"
+        );
+        let text = std::fs::read_to_string(dir.path().join(MANIFEST)).unwrap();
+        for rel in ["figs/a.svg", "figs/old.svg"] {
+            assert!(
+                text.contains(&format!("{} {rel}\n", content_hash(b"<svg/>"))),
+                "{rel} stays recorded: {text}"
+            );
+        }
         writable(&figs);
-        assert!(figs.join("old.svg").exists());
-        write_files(dir.path(), &export(&["figs/a.svg"])).unwrap();
+        write_files(dir.path(), &export_with(&[("data.json", "{}")])).unwrap();
+        assert!(!figs.join("a.svg").exists());
         assert!(
             !figs.join("old.svg").exists(),
-            "old.svg stayed recorded and is collected"
+            "collected by the next export"
         );
     }
 
@@ -453,15 +459,27 @@ mod tests {
     }
 
     /// 書けなかった図の置き先には、前の内容が残る（書きかけの内容は置かれない）。
+    #[cfg(unix)]
     #[test]
     fn failed_figure_write_leaves_the_previous_content() {
         let dir = tempfile::tempdir().unwrap();
         let figs = dir.path().join("figs");
         write_files(dir.path(), &export_with(&[("figs/x.svg", "old")])).unwrap();
-        let tmp = figs.join(format!(".x.svg.fune-tmp-{}", std::process::id()));
-        std::fs::create_dir(&tmp).unwrap();
+        if readonly(&figs).is_none() {
+            return;
+        }
         assert!(write_files(dir.path(), &export_with(&[("figs/x.svg", "new")])).is_err());
+        writable(&figs);
         assert_eq!(std::fs::read_to_string(figs.join("x.svg")).unwrap(), "old");
+    }
+
+    /// `dir` 直下の一時ファイル（`.fune-tmp-` で始まる名前）の一覧。
+    fn temps_in(dir: &Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(atomic::TMP_PREFIX))
+            .collect()
     }
 
     /// 名前を変えられなかったときも一時ファイルは残らず、置き先の内容は変わらない。
@@ -470,29 +488,70 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("data.json")).unwrap();
         assert!(write_files(dir.path(), &export_with(&[("data.json", "{}")])).is_err());
-        let tmp = dir
-            .path()
-            .join(format!(".data.json.fune-tmp-{}", std::process::id()));
-        assert!(std::fs::symlink_metadata(&tmp).is_err(), "no leftover");
+        assert!(temps_in(dir.path()).is_empty(), "no leftover");
         assert!(dir.path().join("data.json").is_dir());
     }
 
-    /// 出力の一時ファイルの場所にシンボリックリンクがあっても、リンク先を書き換えない。
+    /// 一時ファイルの名前は置き先の名前に依らないので、ファイル名の上限に近い長さの図も書ける。
+    #[test]
+    fn figure_with_a_very_long_name_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let rel = format!("figs/{}.svg", "a".repeat(246));
+        write_files(dir.path(), &export_with(&[(rel.as_str(), "<svg/>")])).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(&rel)).unwrap(),
+            "<svg/>"
+        );
+        write_files(dir.path(), &export_with(&[(rel.as_str(), "<svg>2</svg>")])).unwrap();
+        assert!(temps_in(&dir.path().join("figs")).is_empty());
+    }
+
+    /// 利用者が絞った権限は、置き換えても緩まない。
     #[cfg(unix)]
     #[test]
-    fn symlink_at_the_temporary_output_is_not_followed() {
+    fn replacing_a_file_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
+        let figs = dir.path().join("figs");
+        write_files(
+            dir.path(),
+            &export_with(&[("data.json", "{}"), ("figs/a.svg", "1")]),
+        )
+        .unwrap();
+        for p in [dir.path().join("data.json"), figs.join("a.svg")] {
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        write_files(
+            dir.path(),
+            &export_with(&[("data.json", "{\"n\":1}"), ("figs/a.svg", "2")]),
+        )
+        .unwrap();
+        for p in [dir.path().join("data.json"), figs.join("a.svg")] {
+            let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "{}", p.display());
+        }
+        assert_eq!(std::fs::read_to_string(figs.join("a.svg")).unwrap(), "2");
+    }
+
+    /// 止まった書き出しが残した一時ファイル（出力先と `figs/`、シンボリックリンクを含む）は次の書き出しで消え、利用者のファイルは残る。
+    #[test]
+    fn leftover_temporary_files_are_removed_by_the_next_export() {
+        let dir = tempfile::tempdir().unwrap();
+        let figs = dir.path().join("figs");
+        std::fs::create_dir_all(&figs).unwrap();
         let target = dir.path().join("precious.txt");
         std::fs::write(&target, "precious").unwrap();
-        let tmp = dir
-            .path()
-            .join(format!(".data.json.fune-tmp-{}", std::process::id()));
-        std::os::unix::fs::symlink(&target, &tmp).unwrap();
-        write_files(dir.path(), &export_with(&[("data.json", "{}")])).unwrap();
+        std::fs::write(dir.path().join(".fune-tmp-1-0"), "partial").unwrap();
+        std::fs::write(figs.join(".fune-tmp-999-7"), "partial").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, figs.join(".fune-tmp-999-8")).unwrap();
+        std::fs::write(figs.join("mine.svg"), "user").unwrap();
+        std::fs::write(figs.join("fune-tmp-not-hidden"), "user").unwrap();
+        write_files(dir.path(), &export_with(&[("figs/a.svg", "1")])).unwrap();
+        assert!(temps_in(dir.path()).is_empty());
+        assert!(temps_in(&figs).is_empty());
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "precious");
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("data.json")).unwrap(),
-            "{}"
-        );
+        assert!(figs.join("mine.svg").exists());
+        assert!(figs.join("fune-tmp-not-hidden").exists());
     }
 }
