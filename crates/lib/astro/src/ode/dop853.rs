@@ -173,8 +173,13 @@ fn error_norm<S: OdeState>(cfg: &Dop853, y0: &S, y1: &S, k: &[S], h: f64) -> f64
                 f64::INFINITY
             }
         };
-        err3 += ratio(e3).powi(2);
-        err5 += ratio(e5).powi(2);
+        let (r3, r5) = (ratio(e3), ratio(e5));
+        // 無限大のまま 2 乗和に入れると `h·err5·√(1/(n·deno))` が ∞·0 の NaN になり、棄却されず受理される。合成の前に棄却する。
+        if r3.is_infinite() || r5.is_infinite() {
+            return f64::INFINITY;
+        }
+        err3 += r3.powi(2);
+        err5 += r5.powi(2);
     }
     let deno = if err5 + 0.01 * err3 > 0.0 {
         err5 + 0.01 * err3
@@ -393,6 +398,20 @@ pub(super) fn validate<S: OdeState>(
 #[cfg(test)]
 mod tests {
     use super::super::Dop853;
+
+    /// 尺度が 0（atol = 0 で y が 0）の成分に非零の誤差があれば、誤差ノルムは NaN ではなく無限大（棄却）。
+    #[test]
+    fn a_nonzero_error_on_a_zero_scale_component_is_rejected() {
+        let cfg = Dop853 {
+            rtol: 1e-10,
+            atol: 0.0,
+            ..Dop853::default()
+        };
+        let mut k = vec![[0.0_f64]; super::N_STAGES];
+        k[0] = [1.0];
+        let norm = super::error_norm(&cfg, &[0.0], &[0.0], &k, 1.0);
+        assert_eq!(norm, f64::INFINITY);
+    }
 
     /// 二体問題（μ = 1、円軌道）: 1 周後に元の位置へ戻る。
     #[test]

@@ -63,6 +63,7 @@ pub struct SolarPanel {
 
 /// 太陽電池の組（パネルの一覧と、組全体にかかる条件）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SolarArray {
     pub panels: Vec<SolarPanel>,
@@ -278,7 +279,8 @@ pub struct SolarProfile {
     pub joints: Vec<JointTrace>,
     /// アルベドを足したときの、その値の決め方（オフなら `None`。このとき `panel_bol` は直達だけ）
     pub albedo: Option<AlbedoModel>,
-    /// `panel_albedo_bol[i][k]`: `panel_bol` に含まれるアルベドのぶん（BOL、バス側）[W]。オフなら空
+    /// `panel_albedo_bol[i][k]`: `panel_bol` に含まれるアルベドのぶん（BOL、バス側）[W]。オフなら空。
+    /// 反射がいつも 0（[`AlbedoModel::reflects`] が偽）のときは、パネルごとに空の列（出すとき [`SolarProfile::panel_albedo`] が 0 の列にする）
     pub panel_albedo_bol: Vec<Vec<f64>>,
     eol_factors: Vec<f64>,
 }
@@ -303,6 +305,8 @@ impl SolarProfile {
     ) -> Self {
         let mut panel_bol = vec![Vec::with_capacity(samples.len()); array.panels.len()];
         let mut panel_albedo = vec![Vec::new(); albedo.map_or(0, |_| array.panels.len())];
+        // 反射がいつも 0 の入射（感度 0・アルベド 0）は、サンプルごとの 0 を作って持たない（`panel_albedo` が出すとき 0 の列にする）
+        let reflects = albedo.filter(|m| m.reflects());
         let mut angles = vec![Vec::with_capacity(samples.len()); array.joints.len()];
         let mut shadow_samples = ShadowSamples::new();
         let mut state = array.joint_state();
@@ -313,7 +317,7 @@ impl SolarProfile {
             let pose = shading.filter(|_| s.sunlit > 0.0).map(|sh| sh.at(&state));
             let direct = array.sample_powers(pose.as_deref(), &normals, s, SolarLife::Bol);
             let reflected =
-                albedo.map(|m| array.sample_albedo_powers(m, &normals, s, SolarLife::Bol));
+                reflects.map(|m| array.sample_albedo_powers(m, &normals, s, SolarLife::Bol));
             for (i, p) in direct.iter().enumerate() {
                 match &reflected {
                     None => panel_bol[i].push(p.value()),

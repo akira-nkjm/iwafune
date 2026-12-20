@@ -152,12 +152,16 @@ pub fn body_to_eci(law: &AttitudeLaw, ctx: &AttitudeContext<'_>) -> Quat {
     align_two_axes(axis, target1, secondary, target2)
 }
 
+/// 2 つの単位ベクトルを「平行」とみなす外積の大きさ（sin 角）の下限。副軸の目標の選択（[`pick_secondary`]）と
+/// 2 軸から基底を作るとき（[`align_two_axes`]）が同じ値で判定する（**平行の判定基準はここだけ**）。
+const NEAR_PARALLEL_SIN: f64 = 1e-6;
+
 /// 主軸の目標 `primary` と平行に近い副軸の目標を避ける。`preferred` が使えなければ `fallbacks` を順に、
 /// どれも使えなければ `primary` の任意の直交方向。**特異な場合の切り替えはここだけ。**
 fn pick_secondary(primary: Vec3, preferred: Vec3, fallbacks: &[Vec3]) -> Vec3 {
     let ok = |v: Vec3| {
         v.normalized()
-            .is_some_and(|u| u.cross(primary).norm() > 1e-6)
+            .is_some_and(|u| u.cross(primary).norm() > NEAR_PARALLEL_SIN)
     };
     std::iter::once(preferred)
         .chain(fallbacks.iter().copied())
@@ -176,7 +180,7 @@ pub fn align_two_axes(body1: Vec3, ref1: Vec3, body2: Vec3, ref2: Vec3) -> Quat 
         let y = b
             .normalized()
             .map(|bn| x.cross(bn))
-            .filter(|c| c.norm() > 1e-6)
+            .filter(|c| c.norm() > NEAR_PARALLEL_SIN)
             .and_then(Vec3::normalized)
             .unwrap_or_else(|| x.any_orthogonal());
         let z = x.cross(y);

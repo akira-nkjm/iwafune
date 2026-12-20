@@ -31,6 +31,7 @@ pub enum SolarJointLaw {
 
 /// 動ける角度の範囲（`min < max`）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SolarJointRange {
     pub min: Qty<Angle>,
@@ -39,6 +40,7 @@ pub struct SolarJointRange {
 
 /// 太陽電池の面を動かす関節 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SolarJoint {
     /// 関節を持つ部品の ID（出力の内訳に使う）
@@ -59,6 +61,7 @@ pub struct SolarJoint {
 
 /// 影の箱を回す中心と、関節に従って動く箱。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SolarJointMotion {
     /// 関節を持つ部品の原点（機体座標）[m]

@@ -272,9 +272,10 @@ fn lambert_solves_a_fast_retrograde_heliocentric_arc() {
         };
         let n = (GM_SUN / (-a).powi(3)).sqrt();
         let t = (mean(r2, sol.v2_m_s) - mean(r1, sol.v1_m_s)) / n;
-        // 逆行の 270° の弧は近点を通らず（双曲線アノマリーの符号が変わる）、時間の差は同じ向きに測る
+        // 逆行の 270° の弧は近点を通る（双曲線アノマリーの符号が変わる）。時間は符号つきで比べる
+        // （両端の速度を反転した誤った解は t = −tof になり、絶対値の比較では通ってしまう）
         assert!(
-            (t.abs() - tof).abs() < 1e-4 * tof,
+            (t - tof).abs() < 1e-4 * tof,
             "tof {tof}: solved arc takes {t}"
         );
     }

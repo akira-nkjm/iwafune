@@ -120,6 +120,7 @@ pub struct ThermalNodeRange {
 
 /// 部品（または節点）の 3 種の温度範囲。書かれていない種類は `None`（判定しない）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalRanges {
     /// 保管（非動作）の範囲

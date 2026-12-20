@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 
 /// 電力収支と DoD の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct EnergyBalanceInput {
     pub timeline: TimelineSpec,
@@ -84,6 +85,7 @@ pub enum LoadGrowth {
 
 /// 評価するケース（負荷のかけ方）1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct EnergyBalanceCase {
     pub id: String,

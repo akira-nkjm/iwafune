@@ -77,6 +77,28 @@ impl<'a> Ephemeris<'a> {
         }
     }
 
+    /// `epoch` で、天体 `bodies` の位置がすべて DE440 から引かれるか（1 つでも解析式なら解析式）。
+    /// 計算が実際に読む天体だけで出所を決める（読まない天体の区間の有無で変わらない）。天体が無ければ解析式。
+    /// 天体ごとに読む日が違うなら [`Ephemeris::source_for_reads`]。
+    pub fn source_for_bodies(&self, epoch: Epoch, bodies: &[Body]) -> EphemerisSource {
+        let reads: Vec<_> = bodies.iter().map(|b| (*b, epoch)).collect();
+        self.source_for_reads(&reads)
+    }
+
+    /// 計算が実際に読む（天体, 日時）の組 `reads` の位置がすべて DE440 から引かれるか（1 つでも解析式なら解析式）。
+    /// 天体と日時の直積ではなく、読む組だけで決める（出発の日に読まない天体の区間の有無で変わらない）。組が無ければ解析式。
+    pub fn source_for_reads(&self, reads: &[(Body, Epoch)]) -> EphemerisSource {
+        if !reads.is_empty()
+            && reads
+                .iter()
+                .all(|(b, t)| self.source_for(*b, *t) == EphemerisSource::De440)
+        {
+            EphemerisSource::De440
+        } else {
+            EphemerisSource::Analytic
+        }
+    }
+
     /// `epoch` で表が全天体（太陽・月・惑星）を覆うか。
     fn covers_all_bodies(&self, epoch: Epoch) -> bool {
         self.table.is_some_and(|t| {
@@ -113,14 +135,19 @@ impl<'a> Ephemeris<'a> {
 
 /// `epoch` で [`position_eci_m`] が使う暦（太陽と月について。惑星は [`Ephemeris::source_for`]）。
 pub fn source_at(epoch: Epoch) -> EphemerisSource {
-    let eph = Ephemeris::registered();
-    if eph.source_for(Body::Sun, epoch) == EphemerisSource::De440
-        && eph.source_for(Body::Moon, epoch) == EphemerisSource::De440
-    {
-        EphemerisSource::De440
-    } else {
-        EphemerisSource::Analytic
-    }
+    source_for_bodies(epoch, &[Body::Sun, Body::Moon])
+}
+
+/// `epoch` で、計算が読む天体 `bodies` の位置に使う暦（登録した DE440 が、そのすべての区間を持てば DE440）。
+/// 惑星間の遷移・軌道の幾何は、実際に読む天体（出発・到着・フライバイ・中心天体・太陽）でこれを呼ぶ。
+pub fn source_for_bodies(epoch: Epoch, bodies: &[Body]) -> EphemerisSource {
+    Ephemeris::registered().source_for_bodies(epoch, bodies)
+}
+
+/// 計算が読む（天体, 日時）の組 `reads` の位置に使う暦（登録した DE440 が、そのすべての区間を持てば DE440）。
+/// 天体ごとに読む日が違う計算（出発の日と到着の日で読む天体が違う遷移）は、読む組だけでこれを呼ぶ。
+pub fn source_for_reads(reads: &[(Body, Epoch)]) -> EphemerisSource {
+    Ephemeris::registered().source_for_reads(reads)
 }
 
 /// 解析式（Standish の表 1）が使える範囲 [ユリウス世紀]: 1800〜2050 年（J2000 から −2.0〜+0.5 世紀）。

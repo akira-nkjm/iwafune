@@ -163,9 +163,36 @@ fn visible_fraction(
             }
         }
     }
-    // 求積点のどれも p の上半空間・B の表側に無い（B のごく一部だけが見える）ときは、見える割合を決められない。
-    // 全遮蔽（0）にすると遮蔽が無い配置でも値が消えるので、遮蔽なし（1）として厳密な `F(p→B)` に任せる。
-    if all > 0.0 { seen / all } else { 1.0 }
+    // 求積点のどれも p の上半空間・B の表側に無い（B のごく一部だけが見える）ときは、見えている部分（接平面で切った多角形）の
+    // 中の点で可視を判定する（遮蔽なしにすると、全面が遮られていても値が残る）。
+    if all > 0.0 {
+        seen / all
+    } else {
+        sliver_visible_fraction(p, a, b, visible)
+    }
+}
+
+/// B の見えている部分（`p` の接平面の表側）が求積点に拾われないほど小さいときの、見える割合。
+/// その部分の頂点とその重心（頂点は重心へ少し寄せる）の線分の可視を、同じ重みで数える。部分が無ければ 0。
+fn sliver_visible_fraction(
+    p: Vec3,
+    a: &Rect,
+    b: &Rect,
+    visible: &dyn Fn(Vec3, Vec3) -> bool,
+) -> f64 {
+    let part = clip_above(&b.corners(), p, a.normal);
+    if part.len() < 3 {
+        return 0.0;
+    }
+    let centroid = part
+        .iter()
+        .fold(Vec3::ZERO, |s, v| s + *v)
+        .scale(1.0 / part.len() as f64);
+    let samples: Vec<Vec3> = std::iter::once(centroid)
+        .chain(part.iter().map(|v| centroid + (*v - centroid).scale(0.9)))
+        .collect();
+    let seen = samples.iter().filter(|q| visible(p, **q)).count();
+    seen as f64 / samples.len() as f64
 }
 
 #[cfg(test)]
