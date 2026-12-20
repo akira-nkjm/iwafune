@@ -28,6 +28,15 @@ pub fn parse_dimension_name(name: &str) -> Result<Dimension, ValueError> {
     parse_dimension(name).map_err(|_| ValueError::UnknownDimension(name.to_string()))
 }
 
+/// 次元の指定（次元名 `Length`、または名前の無い次元の基準の単位 `kg/m`）を次元にする。
+/// 属性定義の `declared_dimension` が返す文字列は、名前の無い次元だと単位式になるので、検査はこちらで解く。
+pub fn parse_dimension_spec(spec: &str) -> Result<Dimension, ValueError> {
+    match parse_dimension_name(spec) {
+        Ok(d) => Ok(d),
+        Err(_) => unit_info(spec).map(|i| i.dimension),
+    }
+}
+
 /// 次元の表示名（名前の付いた次元ならその名前、無ければ SI の基本単位の式 `kg/m`）。sat-units のものをそのまま使う。
 pub use sat_units::format::dimension_label;
 

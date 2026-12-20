@@ -579,3 +579,46 @@ fn quantity_provenance_on_nets_must_name_a_source() {
         .insert("nosuch".into(), load("id = 'nosuch'\nkind = 'datasheet'"));
     assert!(!check(&d).iter().any(|x| x.code == "ref.source"));
 }
+
+/// 品の定数に位置だけを書いて出典を省いたとき、状態ごとの上書きで補う未編集のセルも、品の出典（`source`）を根拠にする。
+/// カタログ単体の解決（位置だけの出典でも品の出典に落ちる）と部品の解決を一致させる（#731）。
+#[test]
+fn a_catalog_constant_with_only_a_position_falls_back_to_the_item_source_in_a_part() {
+    use fune_model::resolve::{Evidence, resolve, resolve_catalog_item};
+    let mut d = design_with_catalog_power("dimension = 'Power'");
+    let mut kind: KindDef = load("id = 'k'\nlabel = 'k'\nstates = ['on', 'off']");
+    kind.id = "k".into();
+    d.kinds.insert("k".into(), kind);
+    let item = d.catalog.get_mut("local/c").unwrap();
+    item.attr.insert(
+        "draw".into(),
+        Authored {
+            value: Value::Scalar(Scalar::new(2.0, "W")),
+            from: Some(Provenance {
+                source: None,
+                at: Some("p.1".into()),
+                note: None,
+            }),
+        },
+    );
+    let item = d.catalog["local/c"].clone();
+    assert_eq!(
+        resolve_catalog_item(&d, &item)["draw"].evidence,
+        Evidence::Datasheet
+    );
+    // 部品は `on` だけを、品と同じ出典で上書きする。`off` は品の定数から補われ、品の出典の根拠になる
+    let p = d.parts.get_mut("P").unwrap();
+    if let Some(a) = p.attr.get_mut("draw")
+        && let Value::ByState(m) = &mut a.value
+    {
+        m.get_mut("on").unwrap().from = Some(Provenance {
+            source: Some("DS".into()),
+            at: None,
+            note: None,
+        });
+    }
+    assert_eq!(
+        resolve(&d).parts["P"].attr["draw"].evidence,
+        Evidence::Datasheet
+    );
+}

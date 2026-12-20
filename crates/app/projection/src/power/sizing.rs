@@ -16,6 +16,8 @@ use sat_units::typed::{Fraction, Qty};
 /// 軌道・期間・時系列と姿勢則・モード・パネルと電池・電源設定。時系列の逆算に使う最長継続時間・
 /// モードの並び・基本のモードは `power.energy_balance` と同じものを渡す。
 pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
+    // 公開関数を直接呼ぶ経路でも、存在しないモードを「モード未指定」として通さない（`dispatch` の検査と同じ）
+    ctx.require_case_mode()?;
     let mut m = MissingInputs::new();
     let season = match crate::orbit::eclipse_season(ctx) {
         Ok(input) => Some(input),

@@ -32,11 +32,7 @@ pub(super) fn heat_nodes<'a>(
         .collect();
     for (pid, node) in &s.heat_node {
         // 熱容量の無い部品の節点（部品と同じ名前）を指していれば、その部品をまとめた先の節点へ読み替える
-        let node = match nodes.node_of(node) {
-            Some(lumped) if !nodes.contains(node) => lumped,
-            _ => node,
-        };
-        out.insert(pid.as_str(), node.to_owned());
+        out.insert(pid.as_str(), nodes.resolve(node).to_owned());
     }
     out
 }

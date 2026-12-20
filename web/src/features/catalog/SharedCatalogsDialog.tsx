@@ -9,7 +9,7 @@ import { OpDialog } from "@/ops/OpDialog";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { AddSharedCatalogDialog } from "./AddSharedCatalogDialog";
-import { CatalogUpdateResult } from "./CatalogUpdateResult";
+import { CatalogNotCompared, CatalogUpdateResult } from "./CatalogUpdateResult";
 
 /** 状態の色（読み込めていれば pos、取得が要れば warn） */
 const TONE: Record<SharedCatalogState, PillTone> = {
@@ -149,6 +149,7 @@ export function SharedCatalogsDialog({
           {update.data && update.variables && (
             <CatalogUpdateResult name={update.variables.name} result={update.data} />
           )}
+          {fetchCatalogs.data && !fetchCatalogs.data.items_compared && <CatalogNotCompared />}
           <div className="flex items-center gap-1.5">
             <Button
               variant="outline"

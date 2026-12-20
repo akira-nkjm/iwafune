@@ -4,11 +4,16 @@
 //! 2. 退避: 上書き・削除するファイルを `.<名前>.bak` に複製する。
 //! 3. 反映: tmp を rename で置き換え、削除対象を消す。途中で失敗したら反映済みの分を退避から戻し、
 //!    新規作成した分は消してからエラーを返す。
+//!    中身を写す新規作成の書きかけを消せなかったときは、そのパスを誤りに書き、「前の状態へ戻した」とは報告しない（`partial`）。
 //!
 //! tmp と退避は新規作成で開く（既にあれば残骸として消してから作る。シンボリックリンクを辿って外を書き換えない）。
-//! 書き込み先はプロジェクトの中だけ（絶対パス・`..` を含むパスは拒む）。
+//! 書き込み先はプロジェクトの中だけ（絶対パス・`..` を含むパス、外を指すシンボリックリンクの下は拒む）。
+//! 新規作成は先にあるファイルを置き換えない（ハードリンクで置き、張れない場所でも `create_new` で置く）。
 //! tmp と退避は `.` で始まるので、読み込み（[`crate::read::scan`]）には見えない。
 //! 反映の最中にプロセスごと落ちた場合は退避が残るので、人が戻せる。
+
+mod noreplace;
+mod partial;
 
 use super::FileChange;
 use crate::error::StoreError;
@@ -62,32 +67,83 @@ fn copy_fresh(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// tmp を、まだ無い `target` として置く。既にあれば（確認のあとに作られた）`AlreadyExists` で失敗する。
-/// ハードリンクで作れない場所（FAT・一部のネットワークのファイルシステム）では、`rename` で置く。
+/// ハードリンクで作れない場所（FAT・一部のネットワークのファイルシステム）では、`rename` は先にあるファイルを
+/// 置き換えてしまうので使わず、まず置き換えない名前の変更（Linux の `RENAME_NOREPLACE`。[`noreplace`]）で完成した tmp を置く。
+/// それも使えないときだけ、排他的な新規作成（`create_new`）で中身を写す（先にあれば `AlreadyExists`。
+/// この最後の手は、写している間は読み側に書きかけが見え、写している最中に落ちると書きかけが残る）。
 fn create_new_from(
     tmp: &Path,
     target: &Path,
-    rename: &impl Fn(&Path, &Path) -> io::Result<()>,
+    link: &impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<()> {
-    match fs::hard_link(tmp, target) {
-        Ok(()) => {
-            let _ = fs::remove_file(tmp);
-            Ok(())
+    match link(tmp, target) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(e),
+        Err(_) => {
+            // 完成した tmp をそのまま置ける環境ならそうする（書きかけを読み側に見せない）。使えないときだけ中身を写す
+            match noreplace::rename_noreplace(tmp, target) {
+                Ok(()) => return Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::Unsupported => {}
+                Err(e) => return Err(e),
+            }
+            let mut source = fs::File::open(tmp)?;
+            let mut dest = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(target)?;
+            if let Err(e) = io::copy(&mut source, &mut dest) {
+                // 書きかけを残さない（自分が作ったファイルなので消してよい）。消せなければ、残ったことを誤りに書く
+                drop(dest);
+                return Err(partial::discard(target, e, fs::remove_file(target)));
+            }
         }
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
-        Err(_) => rename(tmp, target),
     }
+    let _ = fs::remove_file(tmp);
+    Ok(())
+}
+
+/// 書き込み先の、実在する最も深い祖先ディレクトリが、シンボリックリンクを解いてもプロジェクトの中にあるか。
+/// 字句の検査（[`is_inside`]）は `catalog/link`（外を指すリンク）の下への書き込みを止められない。
+/// 検査と書き込みの間にリンクを差し替える競合までは防がない（ルートの FD を基準にした書き込みが要る）。
+fn ensure_inside_root(root: &Path, changes: &[FileChange]) -> Result<(), StoreError> {
+    let real_root = root
+        .canonicalize()
+        .map_err(|e| fail(format!("Cannot resolve {}: {e}", root.display())))?;
+    for change in changes {
+        let target = root.join(&change.path);
+        let real = target
+            .ancestors()
+            .skip(1)
+            .find_map(|dir| dir.canonicalize().ok())
+            .unwrap_or_else(|| real_root.clone());
+        if !real.starts_with(&real_root) {
+            return Err(fail(format!(
+                "`{}` is not a path inside the project (a directory on the way is a link to {})",
+                change.path,
+                real.display()
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// 変更をまとめて反映する。失敗したら変更前の状態へ戻してからエラーを返す。
 pub fn commit(root: &Path, changes: &[FileChange]) -> Result<(), StoreError> {
-    commit_with(root, changes, |from, to| fs::rename(from, to))
+    commit_with(
+        root,
+        changes,
+        |from, to| fs::rename(from, to),
+        |from, to| fs::hard_link(from, to),
+    )
 }
 
-/// [`commit`] の本体。`rename` は tmp を正本の名前にする 1 手（試験で失敗させるために差し替えられる）。
+/// [`commit`] の本体。`rename` は tmp を正本の名前にする 1 手、`link` は新規作成で tmp から正本へハードリンクを張る 1 手
+/// （試験で失敗させるために差し替えられる）。
 fn commit_with(
     root: &Path,
     changes: &[FileChange],
     rename: impl Fn(&Path, &Path) -> io::Result<()>,
+    link: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), StoreError> {
     if let Some(bad) = changes.iter().find(|c| !is_inside(&c.path)) {
         return Err(fail(format!(
@@ -95,6 +151,12 @@ fn commit_with(
             bad.path
         )));
     }
+    if changes.iter().any(|c| c.after.is_some()) {
+        // 新しいプロジェクト（`project::init`・`demo::init`）は、まだ無いルートに書く。包含検査はルートを解決するので先に作る
+        fs::create_dir_all(root)
+            .map_err(|e| fail(format!("Cannot create {}: {e}", root.display())))?;
+    }
+    ensure_inside_root(root, changes)?;
     let targets: Vec<PathBuf> = changes.iter().map(|c| root.join(&c.path)).collect();
     let tmps = prepare(changes, &targets)?;
     let backups = match back_up(&targets) {
@@ -108,7 +170,7 @@ fn commit_with(
         let result = match &change.after {
             // 新規作成（`before` が無い）は、確認のあとに別のプロセスが作ったファイルを置き換えない
             Some(_) if change.before.is_none() => {
-                create_new_from(&sibling(target, "tmp"), target, &rename)
+                create_new_from(&sibling(target, "tmp"), target, &link)
             }
             Some(_) => rename(&sibling(target, "tmp"), target),
             None if target.exists() => fs::remove_file(target),
@@ -123,17 +185,23 @@ fn commit_with(
             return Err(fail(format!(
                 "Could not apply {}: {error} ({})",
                 target.display(),
-                if restored {
-                    "rolled back to the previous state"
-                } else {
-                    "could not roll back; restore from the .*.bak files"
-                }
+                rollback_note(restored, partial::is_left_behind(&error))
             )));
         }
     }
     cleanup(&backups);
     remove_empty_dirs(root, changes);
     Ok(())
+}
+
+/// 反映に失敗したときの、戻した結果の説明。`restored` はほかの反映済みの分を戻せたか、`left_behind` は失敗した新規作成の
+/// 書きかけが正本の名前に残ったか（残っていれば、ほかを戻せても前の状態ではない）。
+fn rollback_note(restored: bool, left_behind: bool) -> &'static str {
+    match (restored, left_behind) {
+        (false, _) => "could not roll back; restore from the .*.bak files",
+        (true, true) => "rolled back the other files, but the partial file is left; remove it",
+        (true, false) => "rolled back to the previous state",
+    }
 }
 
 /// 書くファイルを tmp に書き出す。
@@ -250,6 +318,18 @@ mod tests {
         assert!(leftovers.is_empty());
     }
 
+    /// 失敗した新規作成の書きかけが残ったら、ほかを戻せても「前の状態へ戻した」とは言わない。
+    #[test]
+    fn a_partial_file_left_behind_is_not_reported_as_rolled_back() {
+        assert_eq!(
+            rollback_note(true, false),
+            "rolled back to the previous state"
+        );
+        assert!(!rollback_note(true, true).contains("previous state"));
+        assert!(rollback_note(true, true).contains("partial file"));
+        assert!(rollback_note(false, true).contains("could not roll back"));
+    }
+
     #[test]
     fn rolls_back_when_a_step_fails() {
         let dir = tempfile::tempdir().unwrap();
@@ -276,14 +356,19 @@ mod tests {
             change("b.toml", Some("b0"), Some("b1")),
         ];
         let calls = std::cell::Cell::new(0);
-        let result = commit_with(dir.path(), &changes, |from, to| {
-            calls.set(calls.get() + 1);
-            if calls.get() == 2 {
-                Err(io::Error::other("injected"))
-            } else {
-                fs::rename(from, to)
-            }
-        });
+        let result = commit_with(
+            dir.path(),
+            &changes,
+            |from, to| {
+                calls.set(calls.get() + 1);
+                if calls.get() == 2 {
+                    Err(io::Error::other("injected"))
+                } else {
+                    fs::rename(from, to)
+                }
+            },
+            |from, to| fs::hard_link(from, to),
+        );
         assert!(matches!(result, Err(StoreError::Commit { .. })));
         assert_eq!(fs::read_to_string(dir.path().join("a.toml")).unwrap(), "a0");
         assert!(!dir.path().join("c.toml").exists());
@@ -348,5 +433,98 @@ mod tests {
             fs::read_to_string(dir.path().join("b.toml")).unwrap(),
             "theirs"
         );
+    }
+
+    /// ハードリンクを張れない場所でも、新規作成は先にあったファイルを置き換えない（#727）。
+    #[test]
+    fn a_new_file_does_not_replace_a_rival_without_hard_links() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("b.toml"), "theirs").unwrap();
+        let unsupported = |_: &Path, _: &Path| Err(io::Error::from(io::ErrorKind::Unsupported));
+        let result = commit_with(
+            dir.path(),
+            &[change("b.toml", None, Some("mine"))],
+            |from, to| fs::rename(from, to),
+            unsupported,
+        );
+        assert!(matches!(result, Err(StoreError::Commit { .. })));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("b.toml")).unwrap(),
+            "theirs"
+        );
+        // 先に無ければ、ハードリンク無しでも書ける
+        let result = commit_with(
+            dir.path(),
+            &[change("c.toml", None, Some("mine"))],
+            |from, to| fs::rename(from, to),
+            unsupported,
+        );
+        assert!(result.is_ok());
+        assert_eq!(
+            fs::read_to_string(dir.path().join("c.toml")).unwrap(),
+            "mine"
+        );
+    }
+
+    /// 祖先がプロジェクトの外を指すシンボリックリンクなら、その下には書かない（#727）。
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_write_below_a_symlinked_directory_that_leaves_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
+        let result = commit(dir.path(), &[change("link/NEW.toml", None, Some("x"))]);
+        assert!(matches!(result, Err(StoreError::Commit { .. })));
+        assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
+        // プロジェクトの中を指すリンクと、まだ無いディレクトリへの書き込みは通る
+        fs::create_dir_all(dir.path().join("real")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("inner")).unwrap();
+        commit(dir.path(), &[change("inner/A.toml", None, Some("a"))]).unwrap();
+        commit(dir.path(), &[change("new/dir/B.toml", None, Some("b"))]).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("real/A.toml")).unwrap(),
+            "a"
+        );
+    }
+
+    /// ハードリンクを張れない場所でも、新規作成の正本は完成した tmp として置かれる（途中までの本文を読み側に見せない。PR #748）。
+    /// `RENAME_NOREPLACE` に対応する環境では、中身を写さず tmp そのもの（同じ i-node）が現れる。対応しない環境では
+    /// 排他的な作成と複製に倒れるので i-node は別になるが、本文は同じ（既にあるファイルを置き換えない確認は別の試験）。
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_new_file_without_hard_links_appears_as_the_finished_temporary_file() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        // この環境の置き換えない名前の変更が使えるか（使えないなら、複製に倒れる経路を確かめる）
+        let probe_from = dir.path().join("probe-from");
+        fs::write(&probe_from, "p").unwrap();
+        let supported = match noreplace::rename_noreplace(&probe_from, &dir.path().join("probe-to"))
+        {
+            Ok(()) => true,
+            Err(e) => {
+                assert_eq!(e.kind(), io::ErrorKind::Unsupported, "{e}");
+                false
+            }
+        };
+        let tmp_inode = std::cell::Cell::new(0);
+        let unsupported = |from: &Path, _: &Path| {
+            tmp_inode.set(fs::metadata(from).unwrap().ino());
+            Err(io::Error::from(io::ErrorKind::Unsupported))
+        };
+        commit_with(
+            dir.path(),
+            &[change("c.toml", None, Some("mine"))],
+            |from, to| fs::rename(from, to),
+            unsupported,
+        )
+        .unwrap();
+        let target = fs::metadata(dir.path().join("c.toml")).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("c.toml")).unwrap(),
+            "mine"
+        );
+        if supported {
+            assert_eq!(target.ino(), tmp_inode.get());
+        }
     }
 }

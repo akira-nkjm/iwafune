@@ -396,3 +396,323 @@ fn fetch_reads_sources_in_directories() {
     let source = view.sources.iter().find(|s| s.source.id == id.into());
     assert_eq!(source.unwrap().dir, ["docs", "vendor"]);
 }
+
+/// `fetch` で lock とキャッシュを作ったあと、キャッシュの `catalog/` を読めなくする（root では何もせず `None`）。
+#[cfg(unix)]
+fn break_cache(ws: &Workspace) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let first = shared_catalog::fetch(ws, &CatalogFetchRequest::default()).unwrap();
+    let commit = &first.catalogs[0].commit;
+    let cache = ws.root().join(format!(".fune/catalogs/lab/{commit}"));
+    let broken = cache.join("catalog");
+    std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&broken).is_ok() {
+        std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o755)).unwrap();
+        return None;
+    }
+    Some(cache)
+}
+
+/// 読めないキャッシュを飛ばして読むのは `fetch`（作り直す道）だけ。`update` は古い版との差分を取るので、
+/// 読めないキャッシュなら誤りにして、lock を動かさない（PR #748）。
+#[cfg(unix)]
+#[test]
+fn update_does_not_skip_an_unreadable_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let Some(_cache) = break_cache(&ws) else {
+        return;
+    };
+    std::fs::write(
+        repo.join("catalog/mtq_new.toml"),
+        "kind = \"magnetorquer\"\n",
+    )
+    .unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "more"]);
+    let lock = ws.root().join("catalog.lock");
+    let before = std::fs::read_to_string(&lock).unwrap();
+    let result = shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() });
+    assert!(
+        result.is_err(),
+        "update must not diff against an empty old design"
+    );
+    assert_eq!(std::fs::read_to_string(&lock).unwrap(), before);
+    // fetch は作り直せる
+    shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+}
+
+/// 取得したキャッシュが読めない（UTF-8 でないファイル）なら、lock を書く前に誤りにする。lock もキャッシュも残さない（PR #748）。
+#[test]
+fn a_fetched_cache_that_cannot_be_read_does_not_write_the_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    std::fs::write(repo.join("catalog/bad.toml"), [0xff, 0xfe, 0x00, 0x80]).unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "bad"]);
+    let ws = project(tmp.path(), &repo, "main");
+    let result = shared_catalog::fetch(&ws, &CatalogFetchRequest::default());
+    assert!(result.is_err());
+    assert!(!ws.root().join("catalog.lock").exists());
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    assert!(
+        !ws.root()
+            .join(format!(".fune/catalogs/lab/{head}"))
+            .exists()
+    );
+}
+
+/// キャッシュの修復は、祖先（`.fune/catalogs/<名前>`）がシンボリックリンクなら、プロジェクトの外を消さない（PR #748）。
+#[cfg(unix)]
+#[test]
+fn repairing_a_cache_does_not_follow_a_symlinked_ancestor() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let Some(cache) = break_cache(&ws) else {
+        return;
+    };
+    let commit = cache.file_name().unwrap().to_owned();
+    // `.fune/catalogs/lab` をプロジェクトの外へ移し、そこへのリンクにする
+    let outside = tmp.path().join("outside");
+    let link = ws.root().join(".fune/catalogs/lab");
+    std::fs::rename(&link, &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    let result = shared_catalog::fetch(&ws, &CatalogFetchRequest::default());
+    assert!(
+        result.is_err(),
+        "a symlinked cache directory must be refused"
+    );
+    let victim = outside.join(&commit);
+    assert!(
+        victim.join("catalog").exists(),
+        "outside content was removed"
+    );
+    std::fs::set_permissions(
+        victim.join("catalog"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+}
+
+/// `fetch` が読めないキャッシュを作り直したときは、古い版と比べられない。差分を空で返し、`items_compared` を偽にして
+/// 「変わりなし」や「すべて追加」と取り違えさせない（PR #748）。
+#[cfg(unix)]
+#[test]
+fn fetch_reports_when_the_old_version_could_not_be_compared() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    assert!(first.items_compared);
+    let Some(_cache) = break_cache(&ws) else {
+        return;
+    };
+    let repaired = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    assert!(!repaired.items_compared);
+    assert!(repaired.items.is_empty(), "{:?}", repaired.items);
+    // 直ったあとは、また比べられる
+    let again = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    assert!(again.items_compared);
+}
+
+/// lock の commit のキャッシュが無いまま `update`（修復の中断・`.fune/` の無い clone）しても、古い版を先に取得して置くので、
+/// 差分は「すべて追加」にならず、固定版だけが進むこともない（PR #748）。
+#[test]
+fn update_restores_the_locked_version_before_comparing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let file = repo.join("catalog/rw_10mNms.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        text.replace("value = 150.0, unit = \"g\"", "value = 160.0, unit = \"g\""),
+    )
+    .unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "heavier"]);
+    // 古い commit のキャッシュを消す
+    let commit = &first.catalogs[0].commit;
+    std::fs::remove_dir_all(ws.root().join(format!(".fune/catalogs/lab/{commit}"))).unwrap();
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    assert!(updated.items_compared);
+    let rw = updated
+        .items
+        .iter()
+        .find(|i| i.id == "lab/rw_10mNms")
+        .expect("the changed item is reported");
+    assert_eq!(rw.change, CatalogItemChangeKind::Changed);
+}
+
+/// 共有カタログのリポジトリに、RW の質量を変えた commit を足す。
+fn make_heavier(repo: &Path) {
+    let file = repo.join("catalog/rw_10mNms.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        text.replace("value = 150.0, unit = \"g\"", "value = 160.0, unit = \"g\""),
+    )
+    .unwrap();
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-q", "-m", "heavier"]);
+}
+
+/// 更新しない共有カタログ（`extra`）のキャッシュが無くても、比べる前に置き直すので、その品が「追加」に見えない（PR #748）。
+#[test]
+fn update_restores_the_other_catalogs_before_comparing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let toml = ws.root().join("fune.toml");
+    let mut text = std::fs::read_to_string(&toml).unwrap();
+    text.push_str(&format!(
+        "\n[[catalog]]\nname = \"extra\"\ngit  = \"{}\"\nrev  = \"main\"\n",
+        url(&repo)
+    ));
+    std::fs::write(&toml, text).unwrap();
+    let ws = Workspace::open(ws.root()).unwrap();
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let extra = first.catalogs.iter().find(|c| c.name == "extra").unwrap();
+    std::fs::remove_dir_all(
+        ws.root()
+            .join(format!(".fune/catalogs/extra/{}", extra.commit)),
+    )
+    .unwrap();
+    make_heavier(&repo);
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    assert!(updated.items_compared);
+    assert!(
+        updated.items.iter().all(|i| !i.id.starts_with("extra/")),
+        "{:?}",
+        updated.items
+    );
+}
+
+/// `fune.toml` の取得元を変えたあと、lock の commit のキャッシュが無くても、lock に記録した取得元から古い版を置き直して比べる
+/// （PR #748）。
+#[test]
+fn update_restores_the_old_version_from_the_locked_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let moved = tmp.path().join("moved-repo");
+    git(
+        tmp.path(),
+        &["clone", "-q", &url(&repo), moved.to_str().unwrap()],
+    );
+    make_heavier(&moved);
+    let toml = ws.root().join("fune.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    std::fs::write(&toml, text.replace(&url(&repo), &url(&moved))).unwrap();
+    let commit = &first.catalogs[0].commit;
+    std::fs::remove_dir_all(ws.root().join(format!(".fune/catalogs/lab/{commit}"))).unwrap();
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    assert!(updated.items_compared);
+    let rw = updated
+        .items
+        .iter()
+        .find(|i| i.id == "lab/rw_10mNms")
+        .expect("the changed item is reported");
+    assert_eq!(rw.change, CatalogItemChangeKind::Changed);
+}
+
+/// 古い版をどこからも置き直せない（取得元も写しも無い）ときも、更新は進む。比べられなかったと返し、品の変更は並べない
+/// （「すべて追加」と取り違えさせない。更新できないまま止まらない）（PR #748）。
+#[test]
+fn update_without_the_old_version_reports_that_it_could_not_compare() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let moved = tmp.path().join("moved-repo");
+    git(
+        tmp.path(),
+        &["clone", "-q", &url(&repo), moved.to_str().unwrap()],
+    );
+    make_heavier(&moved);
+    let toml = ws.root().join("fune.toml");
+    let text = std::fs::read_to_string(&toml).unwrap();
+    std::fs::write(&toml, text.replace(&url(&repo), &url(&moved))).unwrap();
+    // 古い取得元・写し・古い commit のキャッシュを、どれも無くす
+    std::fs::remove_dir_all(&repo).unwrap();
+    std::fs::remove_dir_all(ws.root().join(".fune/catalogs/lab")).unwrap();
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    assert!(!updated.items_compared);
+    assert!(updated.items.is_empty(), "{:?}", updated.items);
+    assert!(updated.lock_changed);
+    assert_ne!(updated.catalogs[0].commit, first.catalogs[0].commit);
+}
+
+/// 無い名前の `update` は、古い版の置き直し（取得）を始める前に拒む（PR #748）。
+#[test]
+fn update_of_an_unknown_name_does_not_restore_anything() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let cache = ws
+        .root()
+        .join(format!(".fune/catalogs/lab/{}", first.catalogs[0].commit));
+    std::fs::remove_dir_all(&cache).unwrap();
+    let typo = shared_catalog::update(
+        &ws,
+        &CatalogUpdateRequest {
+            name: "typo".into(),
+        },
+    );
+    assert_eq!(typo.unwrap_err().kind(), ErrorKind::NotFound);
+    assert!(!cache.exists(), "an unknown name must not start a fetch");
+}
+
+/// 更新しない共有カタログの固定 commit は、比べられないときも要る。どこからも取得できなければ、`update` は誤りで止まり、
+/// `catalog.lock` は変わらない（docs/guide/cli.md）。
+#[test]
+fn update_still_needs_the_pinned_commit_of_the_other_catalogs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let other = tmp.path().join("other-repo");
+    git(
+        tmp.path(),
+        &["clone", "-q", &url(&repo), other.to_str().unwrap()],
+    );
+    let toml = ws.root().join("fune.toml");
+    let mut text = std::fs::read_to_string(&toml).unwrap();
+    text.push_str(&format!(
+        "\n[[catalog]]\nname = \"extra\"\ngit  = \"{}\"\nrev  = \"main\"\n",
+        url(&other)
+    ));
+    std::fs::write(&toml, text).unwrap();
+    let ws = Workspace::open(ws.root()).unwrap();
+    shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let lock = std::fs::read_to_string(ws.root().join("catalog.lock")).unwrap();
+    // `extra` の取得元・写し・キャッシュを、どれも無くす
+    std::fs::remove_dir_all(&other).unwrap();
+    std::fs::remove_dir_all(ws.root().join(".fune/catalogs/extra")).unwrap();
+    make_heavier(&repo);
+    let updated = shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() });
+    assert!(updated.is_err());
+    assert_eq!(
+        std::fs::read_to_string(ws.root().join("catalog.lock")).unwrap(),
+        lock
+    );
+}

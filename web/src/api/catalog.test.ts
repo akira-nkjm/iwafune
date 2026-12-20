@@ -5,7 +5,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("共有カタログの更新", () => {
   it("POST /catalog/update に名前を渡す", async () => {
-    const result = { catalogs: [], lock_changed: false, items: [] };
+    const result = { catalogs: [], lock_changed: false, items: [], items_compared: true };
     const fetcher = vi.fn(async () => new Response(JSON.stringify(result), { status: 200 }));
     vi.stubGlobal("fetch", fetcher);
     expect(await updateCatalog({ name: "lab" })).toEqual(result);

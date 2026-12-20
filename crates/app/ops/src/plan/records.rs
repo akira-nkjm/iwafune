@@ -160,13 +160,15 @@ pub(super) fn remove_maneuver(edits: &mut Edits, design: &Design, id: &str) -> R
     // （表 `removal` は `after` を数えない）
     refuse(design, Removal::Maneuver, id)?;
     edits.remove(&layout::maneuver_file(id))?;
+    // 消すマヌーバが自分を `after` にしている（自己参照）と、後続へ消えた ID を渡してしまうので、そのときは外す
+    let inherited = gone.after.clone().filter(|a| a != id);
     for m in design
         .maneuvers
         .values()
         .filter(|m| m.after.as_deref() == Some(id) && m.id.as_str() != id)
     {
         let relinked = Maneuver {
-            after: gone.after.clone(),
+            after: inherited.clone(),
             ..m.clone()
         };
         let file = layout::maneuver_file(m.id.as_str());

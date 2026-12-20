@@ -14,14 +14,18 @@ pub(super) fn orbit_generation(o: &power::OrbitGenerationOutput, _: Ctx<'_>) -> 
 pub(super) fn sunlit_fraction(o: &power::OrbitGenerationOutput, _: Ctx<'_>) -> Option<Measured> {
     one(o.sunlit_fraction)
 }
-/// 判定に使った運用での電力収支の結果: 最長継続時間で評価したケースはその値、ほかは連続の値。並びがあれば並びも入れる。
+/// 判定に使った運用での電力収支の結果: 最長継続時間で評価したケースはその値、ほかは連続の値（窓を評価できなかったケースは除く）。並びがあれば並びも入れる。
 fn judged_balances(
     o: &power::EnergyBalanceOutput,
 ) -> impl Iterator<Item = (Qty<sat_units::typed::Power>, Fraction)> + '_ {
-    let cases = o.cases.iter().map(|c| match &c.by_max_duration {
-        Some(d) => (d.orbit_average_balance, d.max_dod_from_start),
-        None => (c.orbit_average_balance, c.max_dod),
-    });
+    let cases = o
+        .cases
+        .iter()
+        .filter(|c| c.duration_unavailable.is_none())
+        .map(|c| match &c.by_max_duration {
+            Some(d) => (d.orbit_average_balance, d.max_dod_from_start),
+            None => (c.orbit_average_balance, c.max_dod),
+        });
     let sequence = o
         .sequence
         .iter()

@@ -168,7 +168,7 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
 fn new_errors(
     before: &[Diagnostic],
     after: &[Diagnostic],
-    renames: &[(String, String)],
+    renames: &[renamed::Rename],
 ) -> Vec<Diagnostic> {
     let old: BTreeSet<_> = before
         .iter()
