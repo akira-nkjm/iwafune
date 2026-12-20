@@ -199,10 +199,20 @@ fn parts(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DosePartInput> {
         })
         .map(|p| {
             let shielding = ctx
-                .scalar_written(p, SHIELDING, "Part shielding thickness", m)
+                .scalar_written::<sat_units::typed::Length>(
+                    p,
+                    SHIELDING,
+                    "Part shielding thickness",
+                    m,
+                )
                 .map(Qty::from_raw);
             let tolerance = ctx
-                .scalar_written(p, TOLERANCE, "Part total dose tolerance", m)
+                .scalar_written::<sat_units::typed::AbsorbedDose>(
+                    p,
+                    TOLERANCE,
+                    "Part total dose tolerance",
+                    m,
+                )
                 .map(Qty::from_raw);
             DosePartInput {
                 part: p.id.clone(),

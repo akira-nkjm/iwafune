@@ -78,6 +78,9 @@ pub fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
                 {
                     continue;
                 }
+                // 外のディレクトリを経由して入った場合も、祖先の列は中の実体から数え直す（外の祖先を残すと、中の実体の下の
+                // 外へのリンクを循環とみなして落とす。中の循環は `visited` が止める）
+                ancestors.clear();
                 root.join(inside)
             }
             Err(_) if ancestors.contains(&real) => continue,
@@ -256,6 +259,27 @@ mod tests {
                 "{alias}"
             );
         }
+    }
+
+    /// 外のディレクトリを経由して中のディレクトリへ戻った場合（`shared → X`、`X/back → Y`）、中に切り替えた後の祖先の列には
+    /// 外の `X` を残さない。残すと、実体 `Y` の `Y/ext → X` が循環とみなされ、`Y` の下の外のファイルを落とす。
+    #[cfg(unix)]
+    #[test]
+    fn walking_an_inside_directory_through_an_outside_one_keeps_its_own_links() {
+        // 走査の順はファイルシステム次第なので、別名を多く置き（先に作る）、どれかが `crates` より先に辿られるようにする
+        let root = ScratchDirectory::new();
+        let outside = ScratchDirectory::new();
+        for n in 0..32 {
+            std::os::unix::fs::symlink(outside.path(), root.path().join(format!("shared{n}")))
+                .unwrap();
+        }
+        let src = root.path().join("crates/app/service/src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(outside.path().join("file.rs"), "").unwrap();
+        std::os::unix::fs::symlink(&src, outside.path().join("back")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), src.join("ext")).unwrap();
+        let files = source_files(root.path()).unwrap();
+        assert!(files.contains(&src.join("ext/file.rs")), "{files:?}");
     }
 
     /// 見ないディレクトリ（target など）は、別名のリンクから辿っても見ない。名前が違うだけの `targeting` は辿る。

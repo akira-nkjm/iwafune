@@ -149,6 +149,7 @@ function Result({ row }: { row: ComplianceRow }) {
       )}
       {localized(row.message, row.message_en)}
       {row.value && <span className="num block text-ink-3">{row.value.display}</span>}
+      {row.detail && <span className="block text-ink-3">{row.detail}</span>}
     </span>
   );
 }

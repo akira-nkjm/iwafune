@@ -301,6 +301,24 @@ pub struct Population<'a> {
     pub states: &'a [String],
 }
 
+/// 割り当て `a` で稼働させる台数（冗長のある部品の `active`、省略時は全台）。**稼働台数の解釈はここだけ**
+/// （`counted_states` と、容量・推力を台数倍する射影が共有する）。割り当てが無ければ `count`。
+/// `active` が `count` を超える指定と、冗長のない部品への `active` はエラー（切り詰めない）。
+pub fn active_units(a: Option<&StateAssignment>, p: Population<'_>) -> Result<u32, AnalysisError> {
+    let Some(a) = a else {
+        return Ok(p.count);
+    };
+    let invalid = |why: &str| AnalysisError::InvalidInput(format!("Part {}: {why}", a.part));
+    let active = a.active.unwrap_or(p.count);
+    if active > p.count {
+        return Err(invalid("active exceeds count"));
+    }
+    if a.active.is_some() && matches!(p.redundancy, Redundancy::None) {
+        return Err(invalid("active requires redundancy"));
+    }
+    Ok(active)
+}
+
 /// 各状態の (状態名, 時間割合, 台数)。稼働台の duty と、常時その状態にいる予備を分ける。
 pub fn counted_states(
     a: &StateAssignment,
@@ -313,13 +331,7 @@ pub fn counted_states(
     {
         return Err(invalid("spare_state is not in the kind vocabulary"));
     }
-    let active = a.active.unwrap_or(p.count);
-    if active > p.count {
-        return Err(invalid("active exceeds count"));
-    }
-    if a.active.is_some() && matches!(p.redundancy, Redundancy::None) {
-        return Err(invalid("active requires redundancy"));
-    }
+    let active = active_units(Some(a), p)?;
     let mut out: Vec<_> = a
         .fractions()?
         .into_iter()

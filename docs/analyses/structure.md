@@ -45,7 +45,7 @@ Where is the spacecraft's centre of mass and how is its inertia distributed abou
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
-| Unit mass and count | $m_i,N_i$ | kg, 1 | `mass`, `count` | At least one mass required, count 1. An unreadable `mass` is a missing input |
+| Unit mass and count | $m_i,N_i$ | kg, 1 | `mass`, `count` | At least one mass required, count 1. An unreadable `mass` (an unknown unit, or a unit of another dimension) is a missing input |
 | Box dimensions and pose | $a_i,b_i,c_i,\mathbf r_i,\mathbf R_i$ | m, m, m, m, 1 | `size`, mount chain and configuration | Point mass without size, origin and identity rotation if unplaced |
 | Mass cap | $M_{\mathrm{lim}}$ | kg | Mass budget requirement, `constraint.value` | Optional |
 | Centre-of-mass box, intrinsic inertia | — | m, kg·m² | Library inputs `com_box`, `inertia` | Unset by the design projection |
@@ -481,7 +481,7 @@ A negative margin violates the allowable. A zero corresponding load leaves the m
 
 If a yield or ultimate moment allowable applies to an interface with lateral load, each child carrying mass through that interface needs a known moment arm (`cg_height` in library or JSON input). The analysis returns an input error naming the child and its mount when an arm is missing. A known arm of zero is valid.
 
-The `LV` row has no margin or pass/fail verdict when the selected catalog interface gives no allowable. Its check reports the missing allowable and any catalog support type, such as `rails`. The design-wide default no longer applies to `LV`.
+The `LV` row has no margin or pass/fail verdict when the selected catalog interface gives no allowable. Its check reports the missing allowable and any catalog support type, such as `rails`. The design-wide default no longer applies to `LV`. `LV` is reserved for the launch vehicle: no part or group can have that ID (`fune check` reports an existing one as an error; rename it), so for a design the `LV` row and the check key `interface:LV` always mean the launcher. Input given to the analysis directly (the library or a JSON input) is not checked for this ID: the mount of a part attached to a part named `LV` there is shown as `LV` and keyed `interface:LV`, like the launcher's.
 
 ### Worked example
 

@@ -97,18 +97,30 @@ pub fn symmetric_eigen(a: &[f64], n: usize) -> Result<SymEigen, SymEigenError> {
 /// 収束判定。区画ごとに、非対角の二乗和がその区画の成分の二乗和の 1e-32 倍以下なら収束（区画ごとに尺度が違うので、
 /// 行列全体のノルムで見ると小さい区画の非対角を回す前に収束とみなしてしまう）。
 fn off_diagonal_is_small(m: &[f64], n: usize, block: &[usize]) -> bool {
+    // 区画ごとの最大絶対値で割ってから二乗する（成分が 1e-154 を下回る区画で二乗がアンダーフローして 0 になり、
+    // 非対角が残っているのに収束とみなすのを避ける）。零の区画は非対角も 0 なので収束済み。
+    let mut big = vec![0.0_f64; n];
+    for i in 0..n {
+        for j in 0..n {
+            if block[i] == block[j] {
+                big[block[i]] = big[block[i]].max(m[i * n + j].abs());
+            }
+        }
+    }
     let mut total = vec![0.0_f64; n];
     let mut off = vec![0.0_f64; n];
     for i in 0..n {
         for j in 0..n {
-            if block[i] != block[j] {
+            let b = block[i];
+            if b != block[j] || big[b] == 0.0 {
                 continue;
             }
-            let x = m[i * n + j] * m[i * n + j];
-            total[block[i]] += x;
+            let r = m[i * n + j] / big[b];
+            let x = r * r;
+            total[b] += x;
             // 回転は上三角の (p, q) を見て消すので、非対角は上三角で数える（下三角には丸めの残りが残る）。
             if i < j {
-                off[block[i]] += 2.0 * x;
+                off[b] += 2.0 * x;
             }
         }
     }
@@ -163,10 +175,14 @@ pub(crate) fn block_units(a: &[f64], n: usize, block: &[usize]) -> Vec<f64> {
 
 /// 非対角 `x`（i 行 j 列）と `y`（j 行 i 列）の平均を、区画の尺度 `unit` で割った値。
 ///
-/// 和が 0 の組は別の区画どうしかもしれない（尺度が違う）ので、平均と同じく 0 を返す。
+/// 和が 0 の組は別の区画どうしかもしれない（尺度が違う）ので、平均と同じく 0 を返す。同符号は個別に割る（和のオーバーフローと
+/// 最小サブノーマルの消失を避ける）。異符号は和が有限なので、和を先に取って割る（差を保つ）。
 pub(crate) fn symmetric_part(x: f64, y: f64, unit: f64) -> f64 {
     if x + y == 0.0 {
         0.0
+    } else if (x < 0.0) != (y < 0.0) {
+        // 異符号は、個別に割ると巨大な値の差（相殺後の小さい値）が丸めで失われる。和は有限なので先に取る。
+        0.5 * ((x + y) / unit)
     } else {
         0.5 * (x / unit) + 0.5 * (y / unit)
     }

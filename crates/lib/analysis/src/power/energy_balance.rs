@@ -247,6 +247,10 @@ pub struct EnergyBalanceCaseResult {
     /// 最長継続時間で評価した結果（`evaluation` が `max_duration` のときだけ）。上の欄は連続で回した値のまま
     #[serde(default)]
     pub by_max_duration: Option<EnergyBalanceDuration>,
+    /// 最長継続時間の窓を評価できなかった理由（全窓が解析期間に収まらないなど）。あるとき `dod`・`energy_balance` の判定は警告で、
+    /// 上の欄は連続で回した値のまま（KPI はこのケースの値を使わない）
+    #[serde(default)]
+    pub duration_unavailable: Option<String>,
     /// duty の扱い
     #[serde(default)]
     pub duty: EnergyBalanceDuty,

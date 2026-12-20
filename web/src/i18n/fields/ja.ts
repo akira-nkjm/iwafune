@@ -157,6 +157,7 @@ const labels: Record<string, string> = {
   evaluation: "判定の運用",
   duty: "duty の扱い",
   by_max_duration: "最長継続時間で評価",
+  duration_unavailable: "最長継続時間を評価できなかった理由",
   base_mode: "基本のモード",
   max_duration: "最長継続時間",
   starts: "ずらした開始の数",

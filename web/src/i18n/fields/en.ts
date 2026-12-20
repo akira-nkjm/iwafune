@@ -159,6 +159,7 @@ const labels: Record<string, string> = {
   evaluation: "Judged operation",
   duty: "Duty treatment",
   by_max_duration: "Evaluated over max duration",
+  duration_unavailable: "Why the max duration could not be assessed",
   base_mode: "Base mode",
   max_duration: "Max duration",
   starts: "Start times tried",

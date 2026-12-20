@@ -203,6 +203,10 @@ describe("区間の切り替えと選び", () => {
       "missing",
       "error",
     ]);
+    // 軌跡が作れていれば、不足入力が残っていても描く（診断は別に出す）
+    const withMissing = { ...ok, missing: missing.missing };
+    expect(isViewable(withMissing)).toBe(true);
+    expect(unviewableReason(withMissing)).toBeNull();
     const frame = view.frames[0];
     if (!frame) throw new Error("fixture");
     expect(viewableIndices(view, frame)).toEqual([0]);

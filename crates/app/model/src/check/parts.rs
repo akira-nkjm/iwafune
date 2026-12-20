@@ -21,19 +21,20 @@ pub(super) fn check_parts(ctx: &mut Ctx) {
         check_part_attrs(ctx, part, &entity);
         check_mount(ctx, part, &entity);
         check_tank_ref(ctx, part, &entity);
-        check_attr_part_refs(ctx, part, &entity);
         check_ports(ctx, part, &entity);
     }
+    check_attr_part_refs(ctx);
 }
 
 /// 独自の属性（定義が `references = "part"`。`tank` 以外）が指す部品があること。
-fn check_attr_part_refs(ctx: &mut Ctx, part: &Part, entity: &EntityKey) {
+fn check_attr_part_refs(ctx: &mut Ctx) {
     let design = ctx.design;
-    for (owner, attr, to) in design.part_attr_refs().filter(|(p, ..)| p.id == part.id) {
+    for (owner, attr, to) in design.part_attr_refs() {
         if !design.parts.contains_key(to) {
+            let entity = EntityKey::Part(owner.id.to_string());
             ctx.error(
                 "ref.part",
-                entity,
+                &entity,
                 &["attr", attr],
                 Some(Target::attr(owner.id.as_str(), attr)),
                 format!("Part `{to}` (the value of attribute `{attr}`) is not defined"),

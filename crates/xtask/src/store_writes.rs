@@ -198,6 +198,18 @@ impl CommitReferences {
                 }
                 "super" => {
                     if module.pop().is_none() {
+                        // ファイルの根の `super` は、別ファイルの親モジュールを指す（ファイルごとに解析するので親は見えない）。
+                        // 親が `use fune_store::write;` を持つ場合を見逃さないよう、`super` を 1 つだけ外して残りの道で判定する。
+                        // 2 つ以上こえた先（祖父母）の `write` はローカルの `mod write` かもしれないので、外部 crate の名前
+                        // （`fune_store`）が続くときだけ残りの道を読み、それ以外は `super` を残して一致させない。
+                        let mut stripped = 0;
+                        while segments.first().is_some_and(|s| s == "super") {
+                            segments.remove(0);
+                            stripped += 1;
+                        }
+                        if stripped > 1 && segments.first().is_none_or(|s| s != "fune_store") {
+                            segments.insert(0, "super".to_owned());
+                        }
                         break;
                     }
                     segments.remove(0);
@@ -290,6 +302,10 @@ impl<'ast> Visit<'ast> for CommitReferences {
             && let Some((_, items)) = &module.content
         {
             self.names.push(module.ident.to_string());
+            // 関数のブロックの中のモジュールは `collect_modules` が集めないので、ここで別名表を登録する（`self::` の解決に使う）
+            self.modules
+                .entry(self.names.clone())
+                .or_insert_with(|| aliases(items.iter()));
             self.scoped(items.iter(), false, |this| visit::visit_item(this, item));
             self.names.pop();
         } else {
@@ -465,6 +481,44 @@ mod regressions {
         let store = "extern crate fune_store as write; \
             mod storage { pub use write::write as write; } fn f() { storage::write::commit(a, b); }";
         assert!(violation(path, store).is_some());
+    }
+
+    /// 関数のブロックの中のモジュールでも、`self::` はそのモジュールの別名表で読む。
+    #[test]
+    fn a_module_declared_inside_a_function_resolves_self_in_its_own_aliases() {
+        let path = "crates/app/service/src/edit.rs";
+        let text = "fn main() { mod local { use fune_store::write; pub fn f() { self::write::commit(); } } local::f(); }";
+        assert!(violation(path, text).is_some());
+        let unrelated = "fn main() { mod local { use other::write; pub fn f() { self::write::commit(); } } local::f(); }";
+        assert!(violation(path, unrelated).is_none());
+    }
+
+    /// 別ファイルのモジュールの根にある `super::write::commit` は、親の `use fune_store::write;` を指す（親は見えない）。
+    #[test]
+    fn super_at_the_root_of_a_file_module_is_flagged() {
+        let path = "crates/app/service/src/edit/child.rs";
+        for text in [
+            "pub fn f() { super::write::commit(a, b); }",
+            "pub fn f() { super::super::fune_store::write::commit(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+        assert!(violation(path, "pub fn f() { super::other::commit(a, b); }").is_none());
+    }
+
+    /// 根を 2 つ以上こえる `super::super::write::commit` は祖父母の `write` を指し、祖父母が持つローカルの `mod write` かもしれない
+    /// （`use fune_store::write;` の別名とは決めつけない）。外部 crate の道（`fune_store`）が続くときだけ違反にする。
+    #[test]
+    fn several_supers_at_the_root_of_a_file_module_do_not_guess_the_alias() {
+        let path = "crates/app/service/src/outer/child.rs";
+        assert!(violation(path, "pub fn f() { super::super::write::commit(); }").is_none());
+        assert!(
+            violation(
+                path,
+                "pub fn f() { super::super::fune_store::write::commit(a, b); }"
+            )
+            .is_some()
+        );
     }
 
     #[test]

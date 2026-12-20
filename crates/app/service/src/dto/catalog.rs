@@ -12,7 +12,7 @@ pub struct CatalogSourceView {
     /// カタログ名（品の ID の `<カタログ名>/` の部分。`CatalogItemView.scope` と同じ値）
     pub name: String,
     /// このプロジェクトの中（`path = …`）なら true。共有カタログ（`git = …`）は読み取り専用で false。
-    /// 判定は `fune_model::design::CatalogSource::local_dir`（品の `editable` と同じ）
+    /// 判定は `fune_model::design::CatalogSource::editable_dir`（品の `editable` と同じ）
     pub editable: bool,
     /// 共有カタログ（`git = …`）なら、lock の commit と読み込みの状態（判定は `Design::shared_catalog_statuses`）
     pub shared: Option<SharedCatalogStatus>,

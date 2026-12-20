@@ -276,12 +276,17 @@ fn a_duration_longer_than_the_span_cannot_pass_on_truncated_discharge() {
     let out = EnergyBalance::run(&i).unwrap();
     let case = &out.cases[0];
     assert!(case.by_max_duration.is_none());
+    assert!(
+        case.duration_unavailable.is_some(),
+        "the reason is recorded"
+    );
     let check = case.checks.iter().find(|c| c.key == "dod").unwrap();
     assert_eq!(check.verdict, Verdict::Warning);
 
     // 期間と窓の長さが同じなら開始は 0 s だけで、全 30 J を積分する。
     i.timeline.sampling.span = Qty::from_raw(30.0);
     let out = EnergyBalance::run(&i).unwrap();
+    assert!(out.cases[0].duration_unavailable.is_none());
     let duration = out.cases[0].by_max_duration.as_ref().unwrap();
     assert_eq!(duration.starts, 1);
     assert_eq!(duration.worst_start.value(), 0.0);

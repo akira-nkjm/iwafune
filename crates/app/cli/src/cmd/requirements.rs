@@ -144,6 +144,7 @@ fn detail(r: &ComplianceRow) -> String {
             NotVerifiedReason::MissingInputs => "inputs missing",
             NotVerifiedReason::Failed => "analysis failed",
             NotVerifiedReason::KeyNotProduced => "check not produced",
+            NotVerifiedReason::CriterionNotApplied => "requirement is not used as the criterion",
             NotVerifiedReason::UnknownTarget => "unknown analysis, budget or case",
             NotVerifiedReason::DesignInput => "analysis input, nothing to verify",
         };
@@ -152,11 +153,15 @@ fn detail(r: &ComplianceRow) -> String {
             None => why.to_owned(),
         };
     }
-    let message = r
+    let mut message = r
         .message_en
         .clone()
         .or_else(|| r.message.clone())
         .unwrap_or_default();
+    // 判定を止めなかった入力の誤り（読めなかった配分の行など）も添える
+    if let Some(d) = &r.detail {
+        message = format!("{message} ({d})");
+    }
     match decided_by(r) {
         Some(by) => format!("{by}: {message}"),
         None => message,

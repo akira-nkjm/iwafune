@@ -31,6 +31,10 @@ pub(super) fn attach(
     let Ok(typed) = serde_json::from_value::<OrbitDecayInput>(input.clone()) else {
         return (input, None);
     };
+    // `run` が断る入力には、長い期間の列を作らない（断られる前の無駄な計算とメモリを避ける）。
+    if typed.check().is_err() {
+        return (input, None);
+    }
     let Some(fields) = input.as_object_mut() else {
         return (input, None);
     };

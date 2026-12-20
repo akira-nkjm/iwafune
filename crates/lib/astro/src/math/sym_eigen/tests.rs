@@ -265,3 +265,33 @@ fn convergence_is_judged_per_block() {
         assert!((got - want).abs() < 1e-12, "{:?}", e.values);
     }
 }
+
+/// 成分が 1e-154 を下回る区画では、非対角の二乗がアンダーフローして 0 になり、非対角が残っているのに収束とみなしていた。
+/// t = 1.3e-162・d = 1e-160 の `[[0,1,t],[-1,0,t],[t,t,d]]`（上下三角の平均は `[[0,0,t],[0,0,t],[t,t,d]]`）の最小固有値は約 -2t²/d。
+#[test]
+fn off_diagonal_squares_that_underflow_do_not_stop_the_iteration() {
+    let (t, d) = (1.3e-162, 1e-160);
+    let a = [0.0, 1.0, t, -1.0, 0.0, t, t, t, d];
+    let e = symmetric_eigen(&a, 3).unwrap();
+    let want = -2.0 * (t / d) * t;
+    assert!((e.values[0] / want - 1.0).abs() < 1e-3, "{:?}", e.values);
+}
+
+/// 区画の尺度で個別に割ると、巨大で異符号の成分（H = 2^54 の `H` と `-H+2`）の差が丸めで失われる。
+/// 上下三角の平均では辺 (0,1) と (1,2) がともに 1 で、固有値は `[-√2, 0, 0, √2]`。和を先に取れば差 `2` が残る。
+#[test]
+fn opposite_sign_large_entries_keep_their_difference_when_scaled() {
+    let h = 2.0_f64.powi(54);
+    #[rustfmt::skip]
+    let a = [
+        0.0,       h,   1.5 * h, 2.0 * h,
+        -h + 2.0,  0.0, 1.0,     0.0,
+        -1.5 * h,  1.0, 0.0,     0.0,
+        -2.0 * h,  0.0, 0.0,     0.0,
+    ];
+    let e = symmetric_eigen(&a, 4).unwrap();
+    let r = 2.0_f64.sqrt();
+    for (got, want) in e.values.iter().zip([-r, 0.0, 0.0, r]) {
+        assert!((got - want).abs() < 1e-9, "{:?}", e.values);
+    }
+}

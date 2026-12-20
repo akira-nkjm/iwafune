@@ -23,6 +23,7 @@ use crate::dto::{DataItem, DataStatus};
 use crate::error::{Result, ServiceError};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// キャッシュのディレクトリ。
 pub fn cache_dir() -> Result<PathBuf> {
@@ -99,18 +100,23 @@ pub fn fetch(id: &str, from: Option<&Path>) -> Result<DataStatus> {
         ));
     }
     let dir = cache_dir()?;
-    let ids: Vec<&str> = if id == radiation::GROUP_ID {
-        radiation::GROUP_IDS.to_vec()
-    } else {
-        vec![id]
-    };
-    for one in ids {
+    for one in dataset_ids(id) {
         match from {
             Some(source) => fetch_in(&dir, one, &RELEASE_DATASETS, &copy_from(source))?,
             None => fetch_in(&dir, one, &RELEASE_DATASETS, &release::gh_download)?,
         }
     }
     data_status()
+}
+
+/// 取得の ID `id` が取る表の行の ID（群の ID ならその行すべて、ほかは `id` そのもの）。
+/// サーバーは同じ行を同時に取りに行かないよう、この行ごとにロックを取る。
+pub fn dataset_ids(id: &str) -> Vec<&str> {
+    if id == radiation::GROUP_ID {
+        radiation::GROUP_IDS.to_vec()
+    } else {
+        vec![id]
+    }
 }
 
 /// ディレクトリ `source` にある成果物を一時ディレクトリへ写す取得関数（`fetch` の `from`）。
@@ -139,7 +145,13 @@ fn fetch_in(dir: &Path, id: &str, table: &[&Dataset], download: Downloader<'_>) 
         return Err(ServiceError::not_found("data", id));
     };
     std::fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
-    let tmp = dir.join(format!(".download-{}", std::process::id()));
+    // 同時の取得が互いの一時ディレクトリを消さないよう、呼び出しごとに別の名前にする。
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let tmp = dir.join(format!(
+        ".download-{}-{}",
+        std::process::id(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&tmp).map_err(|e| io_error(&tmp, e))?;
     let result = run(&tmp, dir);
     let _ = std::fs::remove_dir_all(&tmp);

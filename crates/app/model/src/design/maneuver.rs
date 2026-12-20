@@ -195,7 +195,7 @@ pub fn keep_provenance(old: &Maneuver, new: &Maneuver) -> Maneuver {
     serde_json::from_value(new_json).unwrap_or_else(|_| new.clone())
 }
 
-/// `keep_provenance` の本体（JSON の木を同じ場所どうしで見る。表は同じキー、配列は同じ位置）。
+/// `keep_provenance` の本体（JSON の木を同じ場所どうしで見る。表は同じキー、配列は同じ要素）。
 fn carry_from(old: &serde_json::Value, new: &mut serde_json::Value) {
     use serde_json::Value::{Array, Object};
     match (old, new) {
@@ -216,12 +216,38 @@ fn carry_from(old: &serde_json::Value, new: &mut serde_json::Value) {
             }
         }
         (Array(o), Array(n)) => {
-            for (old_child, child) in o.iter().zip(n.iter_mut()) {
-                carry_from(old_child, child);
+            // 配列は位置ではなく、同じ要素（天体や日付など、量でない欄がすべて同じもの）どうしで見る
+            // （先頭を消すと後ろの要素が先頭の位置に来るので、位置で見ると消した要素の出典が移る）
+            let mut used = vec![false; o.len()];
+            for child in n.iter_mut() {
+                let found = o
+                    .iter()
+                    .enumerate()
+                    .find(|(i, old_child)| !used[*i] && same_element(old_child, child));
+                if let Some((i, old_child)) = found {
+                    used[i] = true;
+                    carry_from(old_child, child);
+                }
             }
         }
         _ => {}
     }
+}
+
+/// 配列の要素が同じものか（表なら、量でない欄 = 文字列・数・真偽の欄がすべて同じ。表でなければ等しいこと）。
+/// 量の `from` は見ない（出典の有無で別の要素にしない）。
+fn same_element(old: &serde_json::Value, new: &serde_json::Value) -> bool {
+    use serde_json::Value::Object;
+    let (Object(o), Object(n)) = (old, new) else {
+        return old == new;
+    };
+    let plain = |m: &serde_json::Map<String, serde_json::Value>| {
+        m.iter()
+            .filter(|(_, v)| !v.is_object() && !v.is_array())
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    plain(o) == plain(n)
 }
 
 /// マヌーバ（`maneuvers/<ID>.toml`）。

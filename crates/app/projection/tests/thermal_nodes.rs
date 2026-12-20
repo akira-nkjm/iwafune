@@ -280,3 +280,30 @@ fn steady_state_of_the_pair_matches_the_hand_solution() {
     assert!((t("A") - 280.0).abs() < 1e-9);
     assert!((t("B") - 284.0).abs() < 1e-6, "{}", t("B"));
 }
+
+/// 別の節点 X に所属した部品 A と同じ名前の明示の節点 A（`[nodes]` のキー）があるとき、明示の結合の端点 `A` は
+/// 節点 A を指す（部品 A の所属先 X に読み替えない）。
+#[test]
+fn an_explicit_link_keeps_a_node_named_like_a_lumped_part() {
+    let d = design(
+        "[nodes]\nA = [\"B\"]\nX = [\"A\"]\n\n\
+         [conductive.A]\nC = { value = 0.1, unit = \"W/K\" }\n\n\
+         [radiative.C]\nA = { value = 0.001, unit = \"m^2\" }\n",
+    );
+    let input = steady(&d).unwrap();
+    let pair = |l: &(&str, &str)| (l.0.to_owned(), l.1.to_owned());
+    let conductive: Vec<_> = input
+        .network
+        .conductive
+        .iter()
+        .map(|l| pair(&(l.a.as_str(), l.b.as_str())))
+        .collect();
+    assert_eq!(conductive, [("A".to_owned(), "C".to_owned())]);
+    let radiative: Vec<_> = input
+        .network
+        .radiative
+        .iter()
+        .map(|l| pair(&(l.a.as_str(), l.b.as_str())))
+        .collect();
+    assert_eq!(radiative, [("C".to_owned(), "A".to_owned())]);
+}

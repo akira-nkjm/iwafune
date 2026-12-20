@@ -257,6 +257,17 @@ fn validate(input: &DataThroughputInput) -> Result<(), AnalysisError> {
     )?;
     ensure_non_negative("Generated data per day", input.generated_per_day.value())?;
     ensure_non_negative("Initial backlog", input.initial_backlog().value())?;
+    // 入力に付く判定は発生量の算出の注記（警告）だけ。違反の判定を入力から差し込んで、計算値を変えずに総合判定を変えさせない
+    if let Some(c) = input
+        .generated_checks
+        .iter()
+        .find(|c| c.verdict != crate::spec::Verdict::Warning)
+    {
+        return Err(AnalysisError::InvalidInput(format!(
+            "generated_checks carries notes of the data volume and only allows warnings (check {} is not a warning)",
+            c.key
+        )));
+    }
     let mut linked = BTreeSet::new();
     for s in &input.station_links {
         if !input.stations.iter().any(|station| station.id == s.station) {

@@ -6,12 +6,13 @@ use super::text::{
 };
 use crate::dto::{CommandText, ModeCellText, ModeSetText, NetSetText, NetUnsetText};
 use crate::error::Result;
+use crate::workspace::Workspace;
 use fune_model::design::{ModeSegment, ModeWhen, NetField, NetFieldName, StartFrom, StartRef};
 use fune_ops::{ModeCell, Op};
 use std::collections::BTreeMap;
 
 /// 打った引数 → Op の列（`POST /ops/from_command`）。適用はしない（`POST /ops` で送る）。
-pub fn command_ops(t: &CommandText) -> Result<Vec<Op>> {
+pub fn command_ops(ws: &Workspace, t: &CommandText) -> Result<Vec<Op>> {
     Ok(match t {
         CommandText::NetSet(t) => net_set_ops(t)?,
         CommandText::NetUnset(t) => vec![net_unset_op(t)?],
@@ -92,6 +93,7 @@ pub fn command_ops(t: &CommandText) -> Result<Vec<Op>> {
         CommandText::RequirementSet(t) => vec![super::requirement::requirement_op(t, false)?],
         CommandText::CatalogSourceAdd(t) => vec![super::catalog::catalog_source_add_op(t)],
         CommandText::CatalogLocalAdd(t) => vec![super::catalog::catalog_local_add_op(t)],
+        CommandText::CatalogAdd(t) => vec![super::catalog::catalog_add_op(ws, t)?],
         CommandText::LinkAdd(t) => vec![super::link::link_add_op(t)?],
         CommandText::CaseSet(t) => vec![super::case::case_set_op(t)?],
         CommandText::ProjectSet(t) => vec![super::project::project_field_op(t)?],

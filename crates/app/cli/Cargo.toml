@@ -38,6 +38,7 @@ owo-colors = { workspace = true }
 miette = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+blake3 = { workspace = true }
 tokio = { workspace = true }
 open = { workspace = true }
 

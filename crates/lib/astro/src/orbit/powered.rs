@@ -368,11 +368,14 @@ const ELAPSED_ROUNDING: f64 = 16.0 * f64::EPSILON;
 
 /// 上限の時間 `limit` までの残り `h` が、経過時刻 `t` の丸め残差か。`t_err` は `t` を足し重ねたときに丸めた分の合計。
 ///
-/// 残差は上限の直前の端数にだけ現れる（制御の刻み `dt` より短い）。幅は実際の足し算の誤差 `|t_err|` と、表し方の誤差
-/// （`ELAPSED_ROUNDING` × 時刻の大きさ）の和。刻みの数から見積もると、正確に表せる最後の区間（整数秒を足した後の 0.5 s）も
+/// 残差は上限の直前の端数にだけ現れる（制御の刻み `dt` より短い）。足した刻みの正確な和は `t + t_err` なので、正確な
+/// 残り時間は `h - t_err`（符号つき。`t_err` が負なら見かけの残り `h` より実際は長い）で、これが表し方の誤差
+/// （`ELAPSED_ROUNDING` × 時刻の大きさ）以下のときだけ残差とみなす。刻みの数から見積もると、正確に表せる最後の区間（整数秒を足した後の 0.5 s）も
 /// 捨ててしまう。制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす。
 fn is_rounding_residual(h: f64, dt: f64, t: f64, t_err: f64, limit: f64) -> bool {
-    h < dt && h <= t_err.abs() + ELAPSED_ROUNDING * t.abs().max(limit.abs())
+    let tolerance = ELAPSED_ROUNDING * t.abs().max(limit.abs());
+    // `h <= tolerance` は、積分器が拒む刻み（`10 ε |t|` 以下）を含む。`h - t_err` が許容幅を超えても、表し方の誤差以下の残りは積分できない。
+    h < dt && (h - t_err <= tolerance || h <= tolerance)
 }
 
 /// 制御の刻みごとに進め、目標を越えた刻みで按分して終える。
