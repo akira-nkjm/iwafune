@@ -20,6 +20,16 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+  # The documentation site has its own package.json and lockfile, so it needs its own entry.
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      site:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
