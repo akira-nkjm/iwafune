@@ -373,7 +373,9 @@ const ELAPSED_ROUNDING: f64 = 16.0 * f64::EPSILON;
 /// （`ELAPSED_ROUNDING` × 時刻の大きさ）以下のときだけ残差とみなす。刻みの数から見積もると、正確に表せる最後の区間（整数秒を足した後の 0.5 s）も
 /// 捨ててしまう。制御の刻みとの比で捨てると、刻みより遙かに短い有効な伝播を落とす。
 fn is_rounding_residual(h: f64, dt: f64, t: f64, t_err: f64, limit: f64) -> bool {
-    h < dt && h - t_err <= ELAPSED_ROUNDING * t.abs().max(limit.abs())
+    let tolerance = ELAPSED_ROUNDING * t.abs().max(limit.abs());
+    // `h <= tolerance` は、積分器が拒む刻み（`10 ε |t|` 以下）を含む。`h - t_err` が許容幅を超えても、表し方の誤差以下の残りは積分できない。
+    h < dt && (h - t_err <= tolerance || h <= tolerance)
 }
 
 /// 制御の刻みごとに進め、目標を越えた刻みで按分して終える。

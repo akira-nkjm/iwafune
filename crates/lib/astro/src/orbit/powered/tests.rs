@@ -475,3 +475,31 @@ fn a_negative_addition_error_does_not_hide_the_last_interval() {
     assert!(t_err < 0.0);
     assert!(!is_rounding_residual(limit - t, dt, t, t_err, limit));
 }
+
+/// 制御の刻み 0.1 s・上限 30.00000000000016 s（目標に届かない）: 300 刻み後の残りは約 3.6e-15 s で、`h - t_err` の判定は
+/// 通すが、積分器は経過時刻に対して小さすぎる刻み（`0.1 h <= |t| ε`）を拒む。表し方の誤差以下の残りは残差として捨てる。
+#[test]
+fn a_remainder_below_the_integrators_minimum_step_is_a_residual() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let odd = ThrustArc {
+        control_step_s: 0.1,
+        max_duration_s: 30.00000000000016,
+        ..arc(false)
+    };
+    let forces = ForceConfig::gravity_only(GravityModel::PointMass);
+    let out = propagate_powered(
+        CentralBody::Earth,
+        &forces,
+        Epoch { j2000_s: 0.0 },
+        start(0.0),
+        10.0,
+        &odd,
+        &target,
+    )
+    .expect("a remainder the integrator cannot resolve must not fail the propagation");
+    assert!(!out.reached);
+    assert!((out.duration_s - 30.0).abs() < 1e-9, "{}", out.duration_s);
+}
