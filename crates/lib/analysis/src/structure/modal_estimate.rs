@@ -28,6 +28,7 @@ pub const FREQUENCY_MARGIN_WARNING_BAND: Fraction = Fraction::new(0.0);
 
 /// 四辺単純支持のパネル。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimatePanel {
     pub id: String,
@@ -46,6 +47,7 @@ pub struct ModalEstimatePanel {
 
 /// パネルに載る部品。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimateMounted {
     pub id: String,
@@ -58,6 +60,7 @@ pub struct ModalEstimateMounted {
 
 /// 根元固定の片持ち梁（機体全体など）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimateBeam {
     pub id: String,
@@ -76,6 +79,7 @@ pub struct ModalEstimateBeam {
 
 /// 要求する一次固有振動数の下限（無いものは判定しない）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimateRequirements {
     #[serde(default)]
@@ -88,6 +92,7 @@ pub struct ModalEstimateRequirements {
 
 /// 簡易固有振動数の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimateInput {
     #[serde(default)]

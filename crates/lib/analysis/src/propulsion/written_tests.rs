@@ -1,6 +1,6 @@
 //! 直接書いた ΔV（余裕）のマヌーバを、ロケット方程式の手計算と比べる。
 
-use super::tests::{DRY, input, maneuver, raise};
+use super::tests::{DRY, input, maneuver, raise, thruster};
 use super::*;
 use crate::spec::Analysis;
 use sat_astro::constants::{MU_EARTH, R_EARTH};
@@ -194,4 +194,45 @@ fn unusable_allowances_are_errors() {
     let mut propagated = allowance("P", DvCategory::Other, 15.0);
     propagated.method = TransferMethod::Propagated;
     assert!(Maneuvers::run(&input(vec![propagated])).is_err());
+}
+
+/// マヌーバの子の型（目標の軌道・噴射の制約・スラスタ・マヌーバ自身）も未知の欄を拒否する。
+/// `thrust.sunlit_only` を `sunlit_onyl` と書き間違えると、日照中だけという制約が黙って外れる。
+#[test]
+fn maneuver_children_reject_unknown_fields() {
+    use serde_json::{Value, json};
+    let mut m = allowance("T", DvCategory::Other, 15.0);
+    m.thrust.sunlit_only = Some(true);
+    let ok = serde_json::to_value(&m).unwrap();
+    assert!(serde_json::from_value::<ManeuverInput>(ok.clone()).is_ok());
+    // 値の木の `path` にある表へ綴り違いの欄を足して、読めないことを確かめる
+    let with_typo = |path: &[&str], key: &str| -> Value {
+        let mut v = ok.clone();
+        let mut at = &mut v;
+        for p in path {
+            at = at.get_mut(*p).expect("the path exists");
+        }
+        at.as_object_mut()
+            .unwrap()
+            .insert(key.to_owned(), json!(true));
+        v
+    };
+    for (path, key) in [
+        (vec![], "thrustt"),
+        (vec!["thrust"], "sunlit_onyl"),
+        (vec!["target"], "altitud"),
+    ] {
+        let v = with_typo(&path, key);
+        assert!(
+            serde_json::from_value::<ManeuverInput>(v).is_err(),
+            "{path:?}.{key} should be rejected"
+        );
+    }
+    let th = serde_json::to_value(thruster("CHEM", 1.0, 220.0)).unwrap();
+    assert!(serde_json::from_value::<PropulsionThruster>(th.clone()).is_ok());
+    let mut typo = th;
+    typo.as_object_mut()
+        .unwrap()
+        .insert("isp_s".into(), json!(1));
+    assert!(serde_json::from_value::<PropulsionThruster>(typo).is_err());
 }

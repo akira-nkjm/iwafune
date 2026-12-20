@@ -785,7 +785,7 @@ Use --json for the full result
 | `--case <ID>` | Run for an analysis case |
 | `--configuration <ID>` | Build the input from a configuration (poses) |
 | `--ops <FILE>` | Apply unsaved edits (a JSON file of Ops, or `-` for standard input) in memory, then analyse. Nothing is written |
-| `--input <FILE>` | A JSON file that supplies the whole input, not built from the design |
+| `--input <FILE>` | A JSON file that supplies the whole input, not built from the design (a field that the analysis's own input types do not know is an error, so a misspelt key is not silently ignored. The shared building blocks of `sat-astro` are the exception: the key set of an orbit specification (`central`, `beta` and the like) and of a vector `{x, y, z}` is not checked, so any other key, such as a `unit`, is ignored and the components are read as SI. Check their spelling against the analysis page) |
 | `--detail` | Also return the heavy optional output, in `--json` |
 | `--json` | The full result: KPIs, checks, inputs, outputs, time series and missing inputs |
 

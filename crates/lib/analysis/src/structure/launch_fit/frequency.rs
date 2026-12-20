@@ -65,6 +65,7 @@ pub struct LaunchFitMode {
 
 /// 出どころがモードを探した範囲: その振動数までのモードを、取りこぼし無く全部求めて分類した。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchFitSearch {
     pub source: LaunchFitSource,

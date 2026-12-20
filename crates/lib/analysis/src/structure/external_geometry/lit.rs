@@ -45,6 +45,8 @@ mod surfaces;
 use super::cells::FaceCell;
 use covers::{Cover, Facing, covers_of, facing_of};
 use dark::FixedDark;
+#[cfg(test)]
+pub(super) use surfaces::COVER_PASSES;
 pub use surfaces::{LitSurfaces, PartLit, ShadowLoss, ShadowingReport};
 
 /// 面に載る部品（面の平面に接する・横切る箱と、面の部品に取り付けられた部品）の接地面を、面の日照にどう数えるか。
@@ -346,6 +348,7 @@ fn footprint_of(
 
 /// 影を数えるための入力（部品の箱。面は部品の ID で箱に結びつける）。電源と熱が同じ形で持つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ShadowingInput {
     /// 寸法を持つ部品の箱（機体座標系。`structure.external_geometry` と同じ入力）

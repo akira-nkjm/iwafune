@@ -29,6 +29,7 @@ pub const DEFAULT_USABLE_PASS_FRACTION: Fraction = Fraction::new(1.0);
 
 /// 回線が閉じる仰角で可視を絞るための回線の条件（データレートは `downlink_rate` を使う）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DataThroughputLink {
     /// ダウンリンクの RF パラメーター（tx = 衛星、rx = 地上局）
@@ -39,6 +40,7 @@ pub struct DataThroughputLink {
 
 /// 局に専用の回線の条件（局ごとに地上側の利得などが違うとき）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DataThroughputStationLink {
     /// 地上局の ID（`stations` のどれか）
@@ -48,6 +50,7 @@ pub struct DataThroughputStationLink {
 
 /// データ送信量と蓄積の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DataThroughputInput {
     /// 軌道・期間・パス探索の刻み・β（時系列と同じサンプルの取り方。開始は軌道の元期）

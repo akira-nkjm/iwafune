@@ -68,6 +68,7 @@ pub const PRESETS: [SolarActivity; 3] = [
 
 /// 高度低下の解析の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct OrbitDecayInput {
     /// 初期の軌道（元期・長半径・傾斜角・RAAN）

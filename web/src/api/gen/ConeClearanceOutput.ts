@@ -5,6 +5,7 @@ import type { ConeRangeObstruction } from "./ConeRangeObstruction";
 import type { ConeReport } from "./ConeReport";
 import type { InterferenceSkipped } from "./InterferenceSkipped";
 import type { JointRangeSweep } from "./JointRangeSweep";
+import type { UnsweptJoint } from "./UnsweptJoint";
 
 /**
  * 円錐の遮りの確認の出力。
@@ -51,6 +52,11 @@ joint_obstructions?: Array<ConeRangeObstruction>,
  * 走査した関節（見落としの上限もここ）
  */
 joint_sweeps?: Array<JointRangeSweep>, 
+/**
+ * 値が不正で走査できなかった関節（その関節の可動範囲は確かめていない。書かれた姿勢の結果だけが残る。
+ * 走査を終えたかどうかは、終了コードや要約の文でなくこの欄で読む）
+ */
+unswept_joints?: Array<UnsweptJoint>, 
 /**
  * 判定（円錐に入る部品ごとの警告。無ければ ok の 1 つ）
  */

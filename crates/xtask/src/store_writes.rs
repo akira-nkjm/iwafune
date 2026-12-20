@@ -71,13 +71,20 @@ fn violation(rel: &str, text: &str) -> Option<String> {
     })
 }
 
-/// モジュールごとの別名表（use と extern crate）を、外側から内側の順に積む。末尾が今いるモジュール。
+/// 別名の道と、それを定義したスコープ（`CommitReferences::tables` の添字）。道の先頭の名前は、そのスコープの表で読む。
+#[derive(Clone)]
+struct Alias {
+    path: Vec<String>,
+    scope: usize,
+}
+
+/// スコープ（モジュールとブロック）ごとの別名表（use と extern crate）を、外側から内側の順に積む。末尾が今いるスコープ。
 struct CommitReferences {
-    tables: Vec<BTreeMap<String, Vec<String>>>,
+    tables: Vec<BTreeMap<String, Alias>>,
     /// 今いるモジュールの名前（ファイルの根から）。`tables` の長さは `names` の長さ + 1。
     names: Vec<String>,
-    /// ファイル内の全インラインモジュールの別名表（根からのパスで引く）。子モジュールの再公開を親から解決する。
-    children: BTreeMap<Vec<String>, BTreeMap<String, Vec<String>>>,
+    /// ファイルの根と全インラインモジュールの別名表（根からのパスで引く）。別名の道を定義したモジュールで読むのに使う。
+    modules: BTreeMap<Vec<String>, BTreeMap<String, Vec<String>>>,
     found: bool,
 }
 
@@ -96,10 +103,14 @@ fn aliases<'a>(items: impl Iterator<Item = &'a Item>) -> BTreeMap<String, Vec<St
                         .map(|(p, a)| (a, p)),
                 );
             }
+            // 名前を変えない `extern crate x;` も、`self::x`・`super::x` で外部 crate を指すので登録する
             Item::ExternCrate(extern_crate) => {
-                if let Some((_, alias)) = &extern_crate.rename {
-                    table.insert(alias.to_string(), vec![extern_crate.ident.to_string()]);
-                }
+                let name = extern_crate.ident.to_string();
+                let alias = extern_crate
+                    .rename
+                    .as_ref()
+                    .map_or_else(|| name.clone(), |(_, alias)| alias.to_string());
+                table.insert(alias, vec![name]);
             }
             _ => {}
         }
@@ -108,7 +119,7 @@ fn aliases<'a>(items: impl Iterator<Item = &'a Item>) -> BTreeMap<String, Vec<St
 }
 
 /// インラインモジュールの別名表を、入れ子も含めて集める。
-fn collect_children<'a>(
+fn collect_modules<'a>(
     items: impl Iterator<Item = &'a Item>,
     prefix: &[String],
     out: &mut BTreeMap<Vec<String>, BTreeMap<String, Vec<String>>>,
@@ -120,7 +131,7 @@ fn collect_children<'a>(
             let mut path = prefix.to_vec();
             path.push(module.ident.to_string());
             out.insert(path.clone(), aliases(inner.iter()));
-            collect_children(inner.iter(), &path, out);
+            collect_modules(inner.iter(), &path, out);
         }
     }
 }
@@ -130,109 +141,138 @@ impl Default for CommitReferences {
         Self {
             tables: vec![BTreeMap::new()],
             names: Vec::new(),
-            children: BTreeMap::new(),
+            modules: BTreeMap::new(),
             found: false,
         }
     }
 }
 
 impl CommitReferences {
-    /// 別名を現在のスコープに登録し、スコープを離れるときに復元する。
-    /// モジュール（`inherit` が偽）は新しい表を積み、ブロックは今の表を引き継ぐ。
+    /// 別名を新しいスコープに登録し、スコープを離れるときに捨てる。
+    /// モジュール（`inherit` が偽）は空の表を、ブロックは今の表の写しを積む（外側の表は残るので、別名の道を
+    /// 定義したスコープの表で読み直せる）。
     fn scoped<'a>(
         &mut self,
         items: impl Iterator<Item = &'a Item>,
         inherit: bool,
         visit: impl FnOnce(&mut Self),
     ) {
-        let saved = self.tables.last().cloned().unwrap_or_default();
-        if !inherit {
-            self.tables.push(BTreeMap::new());
-        }
+        let base = if inherit {
+            self.tables.last().cloned().unwrap_or_default()
+        } else {
+            BTreeMap::new()
+        };
+        self.tables.push(base);
+        let scope = self.tables.len() - 1;
         for (alias, path) in aliases(items) {
-            self.register(alias, path);
+            if let Some(table) = self.tables.last_mut() {
+                table.insert(alias, Alias { path, scope });
+            }
         }
         visit(self);
-        if inherit {
-            if let Some(table) = self.tables.last_mut() {
-                *table = saved;
-            }
-        } else {
-            self.tables.pop();
-        }
+        self.tables.pop();
     }
 
-    fn register(&mut self, alias: String, path: Vec<String>) {
-        if let Some(table) = self.tables.last_mut() {
-            table.insert(alias, path);
-        }
-    }
-
-    /// `self::` と `super::` をたどり、先頭の名前を別名表で展開する（`super` は外側のモジュールの表で読む）。
+    /// 先頭の名前をたどって別名と子モジュールを展開する。`self::` と `super::` は今いるモジュールから読む。
+    /// 先頭が別名と同じ名前で道が続く別名（`pub use x::y as x;`）は、その先頭を crate の根の表で読む。
+    /// 展開した先の別名は、それを定義したスコープの表で読む（別名の道は定義したスコープからの相対。
+    /// 内側のブロックの `use` が同じ名前を隠していても、外側の別名の先は外側の表で読む）。
+    /// モジュールをたどった後は、そのモジュール直下の別名表（ブロックの `use` は含まない）で読む。
+    /// たどったモジュールの中で別名にも子モジュールにも当たらなかった名前は、たどったモジュールの所属を残して返す
+    /// （外部ファイルのモジュールの `write::commit` を、`fune_store::write::commit` と取り違えない）。
     fn resolve(&self, path: &[String]) -> Vec<String> {
-        let mut depth = self.tables.len().saturating_sub(1);
+        let mut module = self.names.clone();
+        let mut scope = self.tables.len().checked_sub(1);
+        // 最後の別名の展開より後にモジュールをたどったか（残った名前がそのモジュールの中の名前か）
+        let mut navigated = false;
         let mut segments = path.to_vec();
-        let mut looked = false;
-        for _ in 0..32 {
-            if !looked && self.child_alias(depth, &mut segments) {
-                continue;
-            }
-            match segments.first().map(String::as_str) {
-                Some("self") => {
+        for _ in 0..64 {
+            let Some(head) = segments.first().cloned() else {
+                break;
+            };
+            match head.as_str() {
+                "self" => {
                     segments.remove(0);
-                    looked = false;
+                    scope = None;
+                    navigated = true;
                 }
-                Some("super") if depth > 0 => {
-                    depth -= 1;
-                    segments.remove(0);
-                    looked = false;
-                }
-                Some(head) if !looked => {
-                    looked = true;
-                    let Some(alias) = self.tables.get(depth).and_then(|table| table.get(head))
-                    else {
+                "super" => {
+                    if module.pop().is_none() {
+                        // ファイルの根の `super` は、別ファイルの親モジュールを指す（ファイルごとに解析するので親は見えない）。
+                        // 親が `use fune_store::write;` を持つ場合を見逃さないよう、`super` を 1 つだけ外して残りの道で判定する。
+                        // 2 つ以上こえた先（祖父母）の `write` はローカルの `mod write` かもしれないので、外部 crate の名前
+                        // （`fune_store`）が続くときだけ残りの道を読み、それ以外は `super` を残して一致させない。
+                        let mut stripped = 0;
+                        while segments.first().is_some_and(|s| s == "super") {
+                            segments.remove(0);
+                            stripped += 1;
+                        }
+                        if stripped > 1 && segments.first().is_none_or(|s| s != "fune_store") {
+                            segments.insert(0, "super".to_owned());
+                        }
                         break;
-                    };
-                    segments.splice(0..1, alias.iter().cloned());
+                    }
+                    segments.remove(0);
+                    scope = None;
+                    navigated = true;
                 }
-                _ => break,
+                _ => {
+                    let alias = match scope {
+                        Some(i) => self.tables.get(i).and_then(|t| t.get(&head)).cloned(),
+                        None => self
+                            .modules
+                            .get(&module)
+                            .and_then(|t| t.get(&head))
+                            .map(|path| Alias {
+                                path: path.clone(),
+                                scope: 0,
+                            }),
+                    };
+                    if let Some(alias) = alias {
+                        // 外部 crate そのものの同名の別名（`extern crate x;`・`pub use x;`）は、これ以上展開しない。
+                        // 残った道は外部 crate からの道なので、たどったモジュールの所属を付けない。
+                        if alias.path == [head.clone()] {
+                            navigated = false;
+                            break;
+                        }
+                        segments.splice(0..1, alias.path.iter().cloned());
+                        if alias.path.first() == Some(&head) {
+                            // 道が続く同名の別名（`pub use x::y as x;`）の先頭は、別名自身でなく外部 crate の名前。
+                            // crate の根の表（`extern crate` を持つ）で読む（残りの道 `y` は落とさない）。
+                            module.clear();
+                            scope = None;
+                            navigated = false;
+                            continue;
+                        }
+                        // 別名の道は定義したスコープで読む（モジュールの外を読んだ後は、そのモジュールの表）。
+                        scope = scope.map(|_| alias.scope);
+                        navigated = false;
+                    } else if segments.len() > 1 && self.is_module(&module, &head) {
+                        module.push(head);
+                        segments.remove(0);
+                        scope = None;
+                        navigated = true;
+                    } else {
+                        break;
+                    }
+                }
             }
+        }
+        if navigated {
+            // たどったモジュールの所属を残す（根は `crate`）
+            let mut qualified = vec!["crate".to_owned()];
+            qualified.extend(module);
+            qualified.extend(segments);
+            return qualified;
         }
         segments
     }
 
-    /// 先頭が（今のスコープの別名ではなく）子モジュールの名前なら、その子モジュールの別名で次の名前を展開する。
-    /// 子の別名の `super::` は、今のスコープの側で読み直す。
-    fn child_alias(&self, depth: usize, segments: &mut Vec<String>) -> bool {
-        if segments.len() < 2
-            || self
-                .tables
-                .get(depth)
-                .is_some_and(|t| t.contains_key(&segments[0]))
-        {
-            return false;
-        }
-        let mut module: Vec<String> = self.names.iter().take(depth).cloned().collect();
-        let mut consumed = 0;
-        while consumed + 1 < segments.len() {
-            module.push(segments[consumed].clone());
-            let Some(table) = self.children.get(&module) else {
-                return false;
-            };
-            consumed += 1;
-            if let Some(alias) = table.get(&segments[consumed]) {
-                let mut expanded = alias.clone();
-                if expanded.first().map(String::as_str) == Some("self") {
-                    expanded.remove(0);
-                    let mut inner: Vec<String> = module.iter().skip(depth).cloned().collect();
-                    inner.append(&mut expanded);
-                    expanded = inner;
-                }
-                segments.splice(0..=consumed, expanded);
-                return true;
-            }
-        }
-        false
+    /// `module` の子に、名前が `name` のインラインモジュールがあるか。
+    fn is_module(&self, module: &[String], name: &str) -> bool {
+        let mut child = module.to_vec();
+        child.push(name.to_owned());
+        self.modules.contains_key(&child)
     }
 
     fn is_commit(&self, path: &[String]) -> bool {
@@ -247,7 +287,8 @@ impl CommitReferences {
 
 impl<'ast> Visit<'ast> for CommitReferences {
     fn visit_file(&mut self, file: &'ast syn::File) {
-        collect_children(file.items.iter(), &[], &mut self.children);
+        self.modules.insert(Vec::new(), aliases(file.items.iter()));
+        collect_modules(file.items.iter(), &[], &mut self.modules);
         self.scoped(file.items.iter(), false, |this| {
             visit::visit_file(this, file)
         });
@@ -261,6 +302,10 @@ impl<'ast> Visit<'ast> for CommitReferences {
             && let Some((_, items)) = &module.content
         {
             self.names.push(module.ident.to_string());
+            // 関数のブロックの中のモジュールは `collect_modules` が集めないので、ここで別名表を登録する（`self::` の解決に使う）
+            self.modules
+                .entry(self.names.clone())
+                .or_insert_with(|| aliases(items.iter()));
             self.scoped(items.iter(), false, |this| visit::visit_item(this, item));
             self.names.pop();
         } else {
@@ -406,6 +451,76 @@ mod regressions {
         }
     }
 
+    /// 名前を変えない `extern crate` と、外部 crate そのものの再公開（`pub use fune_store;`）を `self::`・`super::` で
+    /// 読んでも外部 crate の道のまま（`crate::` の所属を付けて見逃さない）。
+    #[test]
+    fn an_external_crate_reached_through_self_or_super_is_resolved() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "extern crate fune_store; fn f() { self::fune_store::write::commit(a, b); }",
+            "pub use fune_store; fn f() { self::fune_store::write::commit(a, b); }",
+            "extern crate fune_store; mod nested { fn f() { super::fune_store::write::commit(a, b); } }",
+            "pub use fune_store; mod nested { fn f() { super::fune_store::write::commit(a, b); } }",
+            "mod outer { pub use fune_store; } fn f() { outer::fune_store::write::commit(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+        // 同じ名前のローカルモジュールは外部 crate ではない
+        let local = "mod fune_store { pub mod write { pub fn commit() {} } } fn f() { self::fune_store::write::commit(); }";
+        assert!(violation(path, local).is_none());
+    }
+
+    /// 先頭が別名と同じ名前でも、道が続く別名（`pub use write::other as write;`）は外部 crate そのものの再公開ではない。
+    /// 先頭の名前は crate の根（外部 crate の名前）で読み、残りの道（`other`）を落とさない。
+    #[test]
+    fn a_partial_reexport_named_like_its_head_is_resolved_from_the_root() {
+        let path = "crates/app/service/src/edit.rs";
+        let unrelated = "extern crate self as write; pub mod other { pub fn commit() {} } \
+            mod storage { pub use write::other as write; } fn main() { storage::write::commit(); }";
+        assert!(violation(path, unrelated).is_none());
+        let store = "extern crate fune_store as write; \
+            mod storage { pub use write::write as write; } fn f() { storage::write::commit(a, b); }";
+        assert!(violation(path, store).is_some());
+    }
+
+    /// 関数のブロックの中のモジュールでも、`self::` はそのモジュールの別名表で読む。
+    #[test]
+    fn a_module_declared_inside_a_function_resolves_self_in_its_own_aliases() {
+        let path = "crates/app/service/src/edit.rs";
+        let text = "fn main() { mod local { use fune_store::write; pub fn f() { self::write::commit(); } } local::f(); }";
+        assert!(violation(path, text).is_some());
+        let unrelated = "fn main() { mod local { use other::write; pub fn f() { self::write::commit(); } } local::f(); }";
+        assert!(violation(path, unrelated).is_none());
+    }
+
+    /// 別ファイルのモジュールの根にある `super::write::commit` は、親の `use fune_store::write;` を指す（親は見えない）。
+    #[test]
+    fn super_at_the_root_of_a_file_module_is_flagged() {
+        let path = "crates/app/service/src/edit/child.rs";
+        for text in [
+            "pub fn f() { super::write::commit(a, b); }",
+            "pub fn f() { super::super::fune_store::write::commit(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+        assert!(violation(path, "pub fn f() { super::other::commit(a, b); }").is_none());
+    }
+
+    /// 根を 2 つ以上こえる `super::super::write::commit` は祖父母の `write` を指し、祖父母が持つローカルの `mod write` かもしれない
+    /// （`use fune_store::write;` の別名とは決めつけない）。外部 crate の道（`fune_store`）が続くときだけ違反にする。
+    #[test]
+    fn several_supers_at_the_root_of_a_file_module_do_not_guess_the_alias() {
+        let path = "crates/app/service/src/outer/child.rs";
+        assert!(violation(path, "pub fn f() { super::super::write::commit(); }").is_none());
+        assert!(
+            violation(
+                path,
+                "pub fn f() { super::super::fune_store::write::commit(a, b); }"
+            )
+            .is_some()
+        );
+    }
+
     #[test]
     fn unrelated_super_and_self_aliases_are_not_flagged() {
         let path = "crates/app/service/src/edit.rs";
@@ -463,5 +578,75 @@ mod regressions {
         ] {
             assert!(violation(path, text).is_some(), "{text}");
         }
+    }
+
+    #[test]
+    fn chained_aliases_are_followed_to_the_commit() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "use fune_store as s; use s::write as w; fn f() { w::commit(a, b); }",
+            "use fune_store::write::commit as c; use c as d; fn f() { d(a, b); }",
+            "use fune_store::write as w; use w as x; fn f() { x::commit(a, b); }",
+            "use fune_store as s; use s::write; use write as x; use x::commit as y; fn f() { y(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_child_module_is_looked_up_after_an_alias_expansion() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "mod storage { pub use fune_store::write; } use storage as s; fn f() { s::write::commit(a, b); }",
+            "use fune_store::write as w; mod m { pub use super::w as v; } use m as n; fn f() { n::v::commit(a, b); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_reexport_is_resolved_in_the_module_that_defines_it() {
+        let path = "crates/app/service/src/edit.rs";
+        for text in [
+            "mod storage { mod inner { pub use fune_store::write as w; } pub use self::inner::w as writer; } fn f() { storage::writer::commit(a, b); }",
+            "mod storage { mod inner { pub use fune_store::write as w; } pub use inner::w; } fn f() { storage::w::commit(a, b); }",
+            "mod a { pub mod b { pub use super::w2; } pub use fune_store::write as w2; } fn f() { a::b::w2::commit(x, y); }",
+            "mod a { pub mod b { pub use super::super::w3 as w4; } } use fune_store::write as w3; fn f() { a::b::w4::commit(x, y); }",
+            "mod a { pub mod b { pub use fune_store::write as w5; } pub use self::b as c; } fn f() { a::c::w5::commit(x, y); }",
+        ] {
+            assert!(violation(path, text).is_some(), "{text}");
+        }
+        for text in [
+            "mod storage { mod inner { pub use other::write as w; } pub use self::inner::w as writer; } fn f() { storage::writer::commit(a, b); }",
+            "mod a { pub mod b { pub use super::w2; } pub use other::write as w2; } fn f() { a::b::w2::commit(x, y); }",
+        ] {
+            assert!(violation(path, text).is_none(), "{text}");
+        }
+    }
+
+    /// 別名の先の名前は、別名を定義したスコープで読む: 関数の中の `use std::io as write;` が、
+    /// モジュール直下の `use write as w;` の `write` を隠さない（`w::commit` は `fune_store::write::commit`）。
+    #[test]
+    fn an_alias_target_is_read_in_the_scope_that_defines_the_alias() {
+        let path = "crates/app/service/src/edit.rs";
+        let text = "use fune_store::write; use write as w; fn f() { use std::io as write; w::commit(a, b); }";
+        assert!(violation(path, text).is_some());
+        // 関数の中で隠した名前そのものは、隠した先（`std::io`）で読む
+        let shadowed =
+            "use fune_store::write; fn f() { use std::io as write; write::commit(a, b); }";
+        assert!(violation(path, shadowed).is_none());
+    }
+
+    /// 外部ファイルのモジュール（`pub mod write;`）の中の `commit` は、たどったモジュールの所属を残す:
+    /// `storage::write::commit()` を `write::commit` と取り違えない。
+    #[test]
+    fn a_module_the_path_went_through_is_not_lost_when_nothing_resolves() {
+        let path = "crates/app/service/src/edit.rs";
+        let text = "mod storage { pub mod write; } fn f() { storage::write::commit(); }";
+        assert!(violation(path, text).is_none());
+        // 別名に当たるものは、これまでどおり検出する
+        let aliased =
+            "mod storage { pub use fune_store::write; } fn f() { storage::write::commit(a, b); }";
+        assert!(violation(path, aliased).is_some());
     }
 }

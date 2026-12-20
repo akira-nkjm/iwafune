@@ -28,6 +28,7 @@ use geometry::Geometry;
 
 /// センサ FoV と禁止角の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SensorFovInput {
     pub timeline: TimelineSpec,
@@ -36,6 +37,7 @@ pub struct SensorFovInput {
 
 /// センサ 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SensorFovSensor {
     pub id: String,
@@ -64,6 +66,7 @@ pub struct SensorFovSensor {
 
 /// 天体 1 つの侵入の割合の上限。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SensorFovTargetLimit {
     pub target: SensorFovTarget,

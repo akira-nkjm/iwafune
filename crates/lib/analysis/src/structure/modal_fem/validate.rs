@@ -54,17 +54,10 @@ fn check_frame(f: &ModalFemFrame) -> Result<(), AnalysisError> {
 pub const MAX_ESTIMATED_NODES: f64 = 200_000.0;
 
 /// 要素の大きさが細かすぎて節点が際限なく増える入力を、メッシュを作る前に拒否する。
-/// 見積りは各パネルの面内の分割数の積の合計（共有する節点は数え直すので、実際より多めになる）。
+/// 見積りは [`super::mesh::estimated_nodes`]（共通の格子の分割を含み、共有する節点は数え直すので、実際より多めになる）。
 fn check_mesh_cost(input: &ModalFemInput) -> Result<(), AnalysisError> {
     let h = super::mesh::mesh_size(input);
-    let estimate: f64 = input
-        .panels
-        .iter()
-        .map(|p| {
-            let [a, b] = p.size.map(|s| (s.value() / h).ceil() + 1.0);
-            a * b
-        })
-        .sum();
+    let estimate = super::mesh::estimated_nodes(input);
     if estimate > MAX_ESTIMATED_NODES {
         return Err(invalid(format!(
             "The mesh size {h} m would make about {estimate:.0} nodes, more than the limit of {MAX_ESTIMATED_NODES:.0}; use a larger mesh size"

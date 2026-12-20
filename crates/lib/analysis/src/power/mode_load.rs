@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// モード別消費電力の入力。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModeLoadInput {
     /// 電力を使う部品
@@ -39,6 +40,7 @@ impl ModeLoadInput {
 
 /// 電力を使う部品 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModeLoadPart {
     /// 部品 ID（モードの割り当ての `part` と一致させる）

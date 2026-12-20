@@ -13,7 +13,8 @@ use super::patched::{PatchedBurn, capture_burn};
 use super::{Apsides, check_mu, sibling_parent};
 use crate::AstroError;
 use crate::ephem::{
-    CentralBody, EphemerisSource, covers, ecliptic_normal_eci, orientation::pole_eci, source_at,
+    Body, CentralBody, Ephemeris, EphemerisSource, covers, ecliptic_normal_eci,
+    orientation::pole_eci,
 };
 use crate::math::Vec3;
 use crate::orbit::{OrbitElements, OrbitSpec, Propagator, osculating_elements};
@@ -250,6 +251,35 @@ pub fn lambert_chain(
         .collect()
 }
 
+/// 脚 `from`（`depart`）→ `to`（`arrive`）の Lambert が位置を読む（天体, 日時）の組。出発天体と親は出発の日、
+/// 到着天体と親は到着の日の位置と、速度の差分が読む前後の位置（[`lambert_arc`] の
+/// [`CentralBody::state_about_parent`]。[`CentralBody::state_about_parent_reads`]）。`source` は天体と日時の暦の出所。
+pub(super) fn arc_reads(
+    (from, to): (CentralBody, CentralBody),
+    (depart, arrive): (Epoch, Epoch),
+    source: &dyn Fn(Body, Epoch) -> EphemerisSource,
+) -> Vec<(Body, Epoch)> {
+    let mut reads = from.state_about_parent_reads(depart, source);
+    reads.extend(to.state_about_parent_reads(arrive, source));
+    reads
+}
+
+/// 通過を含む遷移（[`lambert_chain`]）が位置を読む（天体, 日時）の組（各脚の [`arc_reads`] の合わせ）。
+fn chain_reads(
+    (from, to): (CentralBody, CentralBody),
+    (depart, arrive): (Epoch, Epoch),
+    flybys: &[FlybyStop],
+    source: &dyn Fn(Body, Epoch) -> EphemerisSource,
+) -> Vec<(Body, Epoch)> {
+    let mut nodes = vec![(from, depart)];
+    nodes.extend(flybys.iter().map(|f| (f.body, f.date)));
+    nodes.push((to, arrive));
+    nodes
+        .windows(2)
+        .flat_map(|w| arc_reads((w[0].0, w[1].0), (w[0].1, w[1].1), source))
+        .collect()
+}
+
 /// [`dated_transfer`] に途中のスイングバイ（`flybys`。日付の順）を足したもの。脚ごとに日心の Lambert を解き
 /// （[`lambert_chain`]）、出発の噴射は最初の脚、捕獲の噴射は最後の脚の超過速度から、各通過は前後の脚の超過速度から
 /// [`flyby_geometry`] で求める（近点の高度の下限は書かれていなければ [`default_min_altitude_m`]。慣例の無い天体は書かせる）。
@@ -280,10 +310,12 @@ pub fn dated_transfer_via(
         u.dot(pole_eci(from, depart)).clamp(-1.0, 1.0).asin()
     });
     let passes = flyby_passes(&legs, flybys)?;
-    let all_de440 = std::iter::once(depart)
-        .chain(flybys.iter().map(|f| f.date))
-        .chain(std::iter::once(arrive))
-        .all(|t| source_at(t) == EphemerisSource::De440);
+    // 各脚が実際に位置を読む（天体, 日時）の組だけで出所を決める（到着の日にしか読まない天体の出発の日の区間は問わない）
+    let eph = Ephemeris::registered();
+    let reads = chain_reads((from, to), (depart, arrive), flybys, &|b, e| {
+        eph.source_for(b, e)
+    });
+    let all_de440 = eph.source_for_reads(&reads) == EphemerisSource::De440;
     Ok(DatedTransfer {
         departure: capture_burn(from, v_dep, parking),
         arrival: capture.map(|c| capture_burn(to, v_inf_arr.norm(), c)),

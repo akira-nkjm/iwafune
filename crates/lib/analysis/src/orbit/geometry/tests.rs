@@ -152,3 +152,196 @@ fn rejects_no_legs_and_bad_spans() {
         .is_err()
     );
 }
+
+/// どこも解析式の暦（読む組の天体の集合を見るためのもの）。
+fn analytic_source(_: Body, _: Epoch) -> EphemerisSource {
+    EphemerisSource::Analytic
+}
+
+/// 軌道が（1 時間の区間で）読む天体（順序は読み始めの順、重複なし）。
+fn bodies_read(orbit: &Trajectory) -> Vec<Body> {
+    let mut out = Vec::new();
+    for (b, _) in reads_of(
+        orbit,
+        epoch(),
+        epoch().plus_seconds(3600.0),
+        &analytic_source,
+    ) {
+        if !out.contains(&b) {
+            out.push(b);
+        }
+    }
+    out
+}
+
+/// 出所の判定に使う天体は、伝播が実際に読む天体。解析的な地球周回は太陽だけ（月を読まない）。数値伝播の既定の地球モデルは月も読み、
+/// 太陽だけを覆う部分表では DE440 と言えない。期間つきの軌道は中身を見る（連鎖はすべての弧を見る）。固体潮汐は月を読む。
+#[test]
+fn the_ephemeris_source_follows_the_bodies_the_propagation_reads() {
+    use sat_astro::force::{ForceConfig, GravityModel};
+    use sat_astro::math::Vec3;
+    use sat_astro::orbit::StateSpec;
+    use sat_astro::state::OrbitState;
+    let (leo, _) = leo();
+    // 解析的な地球周回（J2）: 太陽だけ
+    let analytic = Trajectory::Elements(leo.clone());
+    assert_eq!(bodies_read(&analytic), vec![Body::Sun]);
+    // 数値伝播（要素・既定の第三体は太陽と月）: 月も読む
+    let mut numerical = leo.clone();
+    numerical.propagator = Propagator::Numerical {
+        forces: ForceConfig::deep_space_defaults(CentralBody::Earth),
+    };
+    assert_eq!(
+        bodies_read(&Trajectory::Elements(numerical.clone())),
+        vec![Body::Sun, Body::Moon]
+    );
+    // 状態ベクトルの軌道
+    let state = StateSpec::with_defaults(
+        epoch(),
+        CentralBody::Earth,
+        OrbitState {
+            r_eci: Vec3::new(7.0e6, 0.0, 0.0),
+            v_eci: Vec3::new(0.0, 7.5e3, 0.0),
+        },
+        3600.0,
+        None,
+    );
+    let state = Trajectory::State(state);
+    assert!(bodies_read(&state).contains(&Body::Moon));
+    // 期間つきの軌道の中の数値伝播も同じ
+    let spanned = Trajectory::Elements(numerical).with_span(3600.0);
+    assert!(bodies_read(&spanned).contains(&Body::Moon));
+    // 月を第三体に入れない地球周回の数値伝播は太陽だけ。固体潮汐は月を読む
+    let mut forces = ForceConfig::gravity_only(GravityModel::J2);
+    forces.third_bodies = vec![Body::Sun];
+    let mut orbit = leo;
+    orbit.propagator = Propagator::Numerical {
+        forces: forces.clone(),
+    };
+    assert_eq!(
+        bodies_read(&Trajectory::Elements(orbit.clone())),
+        vec![Body::Sun]
+    );
+    forces.solid_tide = true;
+    orbit.propagator = Propagator::Numerical { forces };
+    assert!(bodies_read(&Trajectory::Elements(orbit)).contains(&Body::Moon));
+    // 太陽を回る軌道: 中心天体の太陽は重ならずに 1 回だけ
+    assert_eq!(
+        bodies_read(&Trajectory::Elements(cruise())),
+        vec![Body::Sun]
+    );
+}
+
+/// 元期を付け替えた太陽–地球のハローは、位相の基準元期（区間の外。表の外でもありうる）の太陽の位置も読む。
+/// 出所の判定は区間の両端だけでなく、この（太陽, 基準元期）の組を含めること。連鎖・期間つきの中のハローも同じ。
+#[test]
+fn a_rebased_halo_reads_the_sun_at_its_phase_reference_epoch() {
+    use sat_astro::orbit::cr3bp::{Branch, LibrationPoint};
+    use sat_astro::orbit::{HaloSpec, SynodicSpec};
+    let reference = epoch();
+    let halo = SynodicSpec::new(
+        reference,
+        CentralBody::Sun,
+        CentralBody::Earth,
+        LibrationPoint::L2,
+        Some(HaloSpec {
+            amplitude_z_m: 120_000e3,
+            branch: Branch::North,
+        }),
+    );
+    let start = reference.plus_seconds(100.0 * SECONDS_PER_DAY);
+    let end = start.plus_seconds(10.0 * SECONDS_PER_DAY);
+    let rebased = Trajectory::Synodic(halo)
+        .starting_at(start)
+        .expect("rebased halo");
+    let reads = reads_of(&rebased, start, end, &analytic_source);
+    assert!(reads.contains(&(Body::Sun, reference)), "{reads:?}");
+    let spanned = rebased.with_span(10.0 * SECONDS_PER_DAY);
+    assert!(reads_of(&spanned, start, end, &analytic_source).contains(&(Body::Sun, reference)));
+}
+
+/// 窓 `[from, to]` の中の `body` だけが DE440 の暦の出所。
+fn covered_in(from: Epoch, to: Epoch, covered: Body) -> impl Fn(Body, Epoch) -> EphemerisSource {
+    move |b, e| {
+        if b == covered && e.seconds_since(from) >= 0.0 && to.seconds_since(e) >= 0.0 {
+            EphemerisSource::De440
+        } else {
+            EphemerisSource::Analytic
+        }
+    }
+}
+
+/// 読む組がすべて暦の DE440 の範囲か（`source_for_reads` と同じ規則）。
+fn all_de440(reads: &[(Body, Epoch)], source: &dyn Fn(Body, Epoch) -> EphemerisSource) -> bool {
+    !reads.is_empty()
+        && reads
+            .iter()
+            .all(|(b, t)| source(*b, *t) == EphemerisSource::De440)
+}
+
+/// 連鎖で、後の弧だけが使う天体（火星の摂動）は、その弧の期間で読む。火星の表が後の弧だけを覆うなら、前の弧の始めで火星を
+/// 読まないので、読む組はすべて DE440 の範囲になる（全体の両端で見ると前の弧の始めが表の外で解析式になる）。
+#[test]
+fn a_body_only_a_later_arc_uses_is_read_over_that_arcs_period_only() {
+    use sat_astro::force::{ForceConfig, GravityModel};
+    let (leo, _) = leo();
+    let day = SECONDS_PER_DAY;
+    let first = Trajectory::Elements(leo.clone()).with_span(day);
+    let mut second_spec = Trajectory::Elements(leo)
+        .starting_at(epoch().plus_seconds(day))
+        .expect("rebased")
+        .elements()
+        .cloned()
+        .expect("elements");
+    let mut forces = ForceConfig::gravity_only(GravityModel::J2);
+    forces.third_bodies = vec![Body::Sun, Body::Mars];
+    second_spec.propagator = Propagator::Numerical { forces };
+    let second = Trajectory::Elements(second_spec).with_span(day);
+    let chain = Trajectory::chain(vec![first, second]).expect("chain");
+    let (start, end) = (epoch(), epoch().plus_seconds(2.0 * day));
+    let mid = epoch().plus_seconds(day);
+    let source = |b: Body, e: Epoch| match b {
+        Body::Mars => covered_in(mid, end, Body::Mars)(b, e),
+        _ => EphemerisSource::De440,
+    };
+    let reads = reads_of(&chain, start, end, &source);
+    assert!(reads.contains(&(Body::Mars, mid)), "{reads:?}");
+    assert!(reads.contains(&(Body::Mars, end)), "{reads:?}");
+    assert!(!reads.contains(&(Body::Mars, start)), "{reads:?}");
+    assert!(all_de440(&reads, &source), "{reads:?}");
+}
+
+/// 2 天体の回転座標系の軌道は、副天体の主天体まわりの速度を暦の差分（前後 60 秒の位置）から取る。差分の前後が表の外なら、
+/// 位置の読みが表の内でも出所は DE440 ではない。短い部分表（元期の 10 秒前から 20 秒後まで）では解析式になる。
+#[test]
+fn the_velocity_difference_reads_count_toward_the_source() {
+    use sat_astro::orbit::cr3bp::{Branch, LibrationPoint};
+    use sat_astro::orbit::{HaloSpec, SynodicSpec};
+    let halo = SynodicSpec::new(
+        epoch(),
+        CentralBody::Sun,
+        CentralBody::Earth,
+        LibrationPoint::L2,
+        Some(HaloSpec {
+            amplitude_z_m: 120_000e3,
+            branch: Branch::North,
+        }),
+    );
+    let (start, end) = (epoch(), epoch().plus_seconds(10.0));
+    let source = covered_in(
+        epoch().plus_seconds(-10.0),
+        epoch().plus_seconds(20.0),
+        Body::Sun,
+    );
+    let reads = reads_of(&Trajectory::Synodic(halo), start, end, &source);
+    assert!(
+        reads
+            .iter()
+            .all(|(_, t)| t.seconds_since(start).abs() <= 70.0)
+    );
+    assert!(
+        reads.iter().any(|(_, t)| t.seconds_since(start) <= -60.0),
+        "{reads:?}"
+    );
+    assert!(!all_de440(&reads, &source), "{reads:?}");
+}
