@@ -230,6 +230,38 @@ fn unreached_target_does_not_run_out_at_the_trial_mass() {
     );
 }
 
+/// 同じ配置（届かない目標で 1 日噴き続けると推薬 10.02 kg）で、反復を乾燥質量 10 kg の仮の質量から始めると推薬が尽きる。
+/// 尽きるのは質量が低いからなので、解析全体の失敗にせず質量を増やして試し直し、初期質量が 乾燥 + 10.02 kg
+/// （残る推薬 0）に収束する。入力の誤りは別（試し直さない）。
+#[test]
+fn exhaustion_at_a_trial_mass_retries_with_more_mass() {
+    let mut i = input(vec![raise(TransferMethod::Propagated, false)]);
+    i.initial_orbit = OrbitSpec::circular(
+        i.initial_orbit.epoch,
+        Qty::from_raw(400e3),
+        Qty::ZERO,
+        Qty::ZERO,
+    );
+    i.initial_orbit.propagator = Propagator::Kepler;
+    i.thrusters.push(thruster("WEAK", 0.0116, 100.0 / G0));
+    let m = &mut i.maneuvers[0];
+    m.thruster = Some("WEAK".to_owned());
+    m.thrust.steering = ThrustSteering::Inertial;
+    m.target = OrbitTarget {
+        inclination: Some(Qty::from_raw(1e-4)),
+        ..OrbitTarget::default()
+    };
+    let dry = i.dry_mass.value();
+    let seq = super::sequence::converge(&i, super::sequence::Options::NOMINAL, dry, true)
+        .expect("a low trial mass is retried, not a failure");
+    let hand = dry + 0.0116 / 100.0 * 86_400.0;
+    assert!(
+        (seq.initial_mass_kg - hand).abs() < 1e-3 * hand,
+        "{} vs {hand}",
+        seq.initial_mass_kg
+    );
+}
+
 #[test]
 fn extremely_low_duty_is_rejected_as_an_excessive_control_step_count() {
     let mut m = raise(TransferMethod::Propagated, false);

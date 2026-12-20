@@ -359,3 +359,33 @@ fn the_tie_set_follows_the_merge_tolerance() {
     i.merge_tolerance = Some(len(0.0005));
     assert_eq!(solve(&i).attachments.len(), 1);
 }
+
+/// 固定の対象・拘束の種類（タグ付きの列挙）も未知の欄を拒否する。`clamp` を `target` の中に書き間違えても、
+/// 既定の `false`（並進だけ固定）で黙って解析されない。正しい書き方は読める。
+#[test]
+fn tagged_enums_reject_unknown_fields() {
+    let misplaced = serde_json::json!({"type": "face", "face": "-z", "clamp": true});
+    assert!(serde_json::from_value::<ModalFemTarget>(misplaced).is_err());
+    // 欄を持つ種類の綴り違い（欄を持たない `free`・`rails` は、書き間違える欄がない）
+    let typo = serde_json::json!({"type": "base_fixed", "face": "-z", "faces": "-x"});
+    assert!(serde_json::from_value::<ModalFemSupport>(typo).is_err());
+    let nested = serde_json::json!({
+        "type": "fixed",
+        "items": [{"target": {"type": "point", "position": [0.0, 0.0, 0.0], "clamp": true}}]
+    });
+    assert!(serde_json::from_value::<ModalFemSupport>(nested).is_err());
+    let ok = serde_json::json!({
+        "type": "fixed",
+        "items": [{"target": {"type": "face", "face": "-z"}, "clamp": true}]
+    });
+    assert!(serde_json::from_value::<ModalFemSupport>(ok).is_ok());
+}
+
+/// モデルにしなかったパネルの要素も未知の欄を拒否する（親の拒否は要素の中には及ばない）。`id` と `reason` だけなら読める。
+#[test]
+fn skipped_panels_reject_unknown_fields() {
+    let extra = serde_json::json!({"id": "P", "reason": "left out", "mass": 1.0});
+    assert!(serde_json::from_value::<ModalFemSkipped>(extra).is_err());
+    let ok = serde_json::json!({"id": "P", "reason": "left out"});
+    assert!(serde_json::from_value::<ModalFemSkipped>(ok).is_ok());
+}

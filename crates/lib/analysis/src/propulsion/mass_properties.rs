@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 /// 質量特性の入力（乾燥の部品）と推進系の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PropellantMassInput {
     pub structure: MassPropertiesInput,

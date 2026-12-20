@@ -152,3 +152,46 @@ fn a_node_without_heat_capacity_is_refused() {
         assert!(e.contains("must be positive"), "{e}");
     }
 }
+
+/// 部品の温度範囲は部品の直下に平らに書く（`flatten`）。そこでも未知の欄は拒否する:
+/// `operating` を `operatin` と書き間違えても、範囲なし（判定から外れる）として通してはならない。
+#[test]
+fn a_misspelled_range_key_on_a_part_is_rejected() {
+    let ok: ThermalNodePart = serde_json::from_value(serde_json::json!({
+        "id": "x", "mass": 1.0, "specific_heat": 900.0,
+        "operating": {"min": 233.0, "max": 343.0},
+    }))
+    .expect("a correct part");
+    assert!(ok.ranges.operating.is_some());
+    let err = serde_json::from_value::<ThermalNodePart>(serde_json::json!({
+        "id": "x", "mass": 1.0, "specific_heat": 900.0,
+        "operatin": {"min": 233.0, "max": 343.0},
+    }))
+    .expect_err("unknown key");
+    assert!(err.to_string().contains("operatin"), "{err}");
+}
+
+/// 読み込み用の形（`part_input`）が `ThermalNodePart` の欄を過不足なく持つ: 書き出したものがそのまま読み戻せる。
+#[test]
+fn a_part_survives_a_serialize_and_read_round_trip() {
+    let part = ThermalNodePart {
+        id: "b".to_owned(),
+        mass: Qty::from_raw(0.5),
+        count: 3,
+        specific_heat: Qty::from_raw(500.0),
+        ranges: ThermalRanges {
+            storage: range(223.0, 373.0),
+            operating: range(253.0, 358.0),
+            performance: range(263.0, 333.0),
+        },
+        redundancy: crate::modes::Redundancy::None,
+        states: vec!["warm".to_owned()],
+    };
+    let back: ThermalNodePart =
+        serde_json::from_value(serde_json::to_value(&part).expect("serialize")).expect("read");
+    assert_eq!(back.id, part.id);
+    assert_eq!(back.count, 3);
+    assert_eq!(back.ranges, part.ranges);
+    assert_eq!(back.states, part.states);
+    assert_eq!(back.mass.value(), 0.5);
+}

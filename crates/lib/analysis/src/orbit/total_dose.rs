@@ -25,6 +25,7 @@ pub const DEFAULT_DESIGN_MARGIN: f64 = 2.0;
 
 /// 環境の表の点 1 つ（遮蔽の厚さ → 線量率）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DoseDepthPoint {
     /// 等価アルミの遮蔽厚さ
@@ -46,6 +47,7 @@ pub enum EnvironmentSource {
 
 /// 区間の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DoseLegInput {
     /// フェーズの ID（フェーズが無い設計は `None`）
@@ -61,6 +63,7 @@ pub struct DoseLegInput {
 
 /// 部品の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DosePartInput {
     pub part: String,
@@ -74,6 +77,7 @@ pub struct DosePartInput {
 
 /// 総線量の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct TotalDoseInput {
     pub legs: Vec<DoseLegInput>,

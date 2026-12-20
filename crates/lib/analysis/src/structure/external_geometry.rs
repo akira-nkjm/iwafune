@@ -88,6 +88,7 @@ impl FaceDirection {
 
 /// 外形の面積の報告の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ExternalGeometryInput {
     /// 寸法を持つ部品の箱（干渉の確認と同じ）

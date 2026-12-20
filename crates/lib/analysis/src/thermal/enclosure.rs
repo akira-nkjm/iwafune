@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 /// 箱の寸法（機体座標の X・Y・Z 方向の長さ）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalBoxSize {
     pub x: Qty<Length>,
@@ -25,6 +26,7 @@ pub struct ThermalBoxSize {
 
 /// 箱型の外殻の内面の放射モデルの入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalEnclosure {
     /// 箱の寸法（機体の根の部品の外形。決まらなければ `None` で、外殻の放射は使わない）

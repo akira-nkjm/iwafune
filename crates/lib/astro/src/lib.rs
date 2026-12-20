@@ -59,6 +59,9 @@ pub enum AstroError {
     /// 入力が物理的に不正（負の長半径、離心率 ≥ 1 など）。
     #[error("Invalid input: {0}")]
     InvalidInput(String),
+    /// 推薬が尽きて質量が 0 以下になった（積んだ推薬より多く噴く伝播。入力の誤りではなく、質量の見積もりが低いことを示す）。
+    #[error("Invalid input: Propellant ran out and the mass became 0 or less")]
+    PropellantExhausted,
     /// 時刻の文字列を解釈できない。
     #[error("Cannot parse time: {0}")]
     InvalidEpoch(String),

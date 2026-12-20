@@ -68,6 +68,7 @@ pub const PRESETS: [SolarActivity; 3] = [
 
 /// 高度低下の解析の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct OrbitDecayInput {
     /// 初期の軌道（元期・長半径・傾斜角・RAAN）
@@ -106,6 +107,12 @@ impl OrbitDecayInput {
     /// 軌道寿命の積分期間の上限 [s]（書かれていなければ既定値）。
     pub fn span_s(&self) -> f64 {
         self.span.map_or(DEFAULT_SPAN_S, |q| q.value())
+    }
+
+    /// 入力の検査だけを行う（`run` が最初に断る入力かどうか。積分はしない。
+    /// 呼び出し側が、断られる入力のために大きな補助の列を作らないために使う）。
+    pub fn check(&self) -> Result<(), AnalysisError> {
+        used_values(self).map(|_| ())
     }
 
     /// 軌道維持の積算期間 [s]（ミッション期間が無ければ既定値）。

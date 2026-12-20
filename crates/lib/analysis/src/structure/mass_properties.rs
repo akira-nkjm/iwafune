@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 /// 質量を持つ 1 部品。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MassPropertiesItem {
     pub id: String,
@@ -49,6 +50,7 @@ pub struct MassPropertiesItem {
 
 /// 重心の許容範囲（機体座標系の箱）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MassPropertiesComBox {
     /// 箱の中心 [m]
@@ -59,6 +61,7 @@ pub struct MassPropertiesComBox {
 
 /// 質量特性の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MassPropertiesInput {
     pub items: Vec<MassPropertiesItem>,

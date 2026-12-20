@@ -27,6 +27,7 @@ mod removed_keys;
 mod rename;
 mod rename_records;
 mod rename_with_errors;
+mod rename_with_errors_typed;
 mod requirements;
 mod sequences;
 mod serde_roundtrip;

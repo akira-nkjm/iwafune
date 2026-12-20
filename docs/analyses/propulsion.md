@@ -64,7 +64,7 @@ In design mode every burn of delta-v $\Delta v_i$ uses $m_\mathrm p = m(1-e^{-s\
 
 Which load the sequence starts from is decided in one place (`load.rs`, used by `sequence.rs`). **Without a written load** (no tank has `propellant_mass`) the start mass is not an input: the load is back-computed as what the sequence needs, as below. **With a written load** (any tank has `propellant_mass`) the start mass is the dry mass plus the sum of the written loads, $m_0=m_\mathrm d+\sum m_{\mathrm{load},k}$, for the nominal and the design sequence alike; each maneuver draws its propellant from that mass by (1), and the residual fraction no longer shapes the start mass (it only splits the remaining propellant, see `propulsion.propellant`). A tank without `propellant_mass` counts as empty in that sum, and `propulsion.propellant` reports a violation for such a tank when propellant is needed in it (write `0 kg` for a tank that is meant to be empty). Every analysis that reads the sequence (`propulsion.maneuvers`, `propulsion.dv_budget`, `propulsion.orbit_history`, `propulsion.thruster_usage`, and the wet mass used by the mass budget and the launch fit) therefore sees the same load.
 
-Without a written load the solver iterates on $m_0$ until the final mass equals the dry mass plus the residual propellant, which is $f_\mathrm r$ times the propellant used (it fails with "The propellant mass does not converge" otherwise):
+Without a written load the solver iterates on $m_0$ until the final mass equals the dry mass plus the residual propellant, which is $f_\mathrm r$ times the propellant used (it fails with "The propellant mass does not converge" otherwise). When a numerically propagated maneuver runs out of propellant at a trial mass (the trial is too low, not an input error), the solver doubles the trial mass and starts the iteration again:
 
 ```math
 m_\mathrm{end}=m_\mathrm d+f_\mathrm r\,(m_0-m_\mathrm{end})
@@ -75,7 +75,7 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 
 Each `propagated` maneuver starts at the current orbit, time and mass of the sequence. The Edelbaum estimate sets the time limit for the integration. The integrated delta-v and duration are used for that maneuver, and the ending orbit provides any omitted target elements for the next maneuver, even if the target was missed. With an unwritten propellant load, each initial-mass iteration recomputes the sequence. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant from the nominal integration. When the analytic mass iteration exhausts its ratio updates, it tries a secant update.
 
-Powered propagation requires an inclination change of at most 2 radians (about 114.6°) for Edelbaum steering. When the inclination is the stopping condition (the inclination change dominates the semi-major-axis change) and the target is 0° or 180°, it resolves arrival to the angle swept by the orbit normal in each control step and ends at the interpolated closest approach to the equator within the step where it arrives. When the semi-major-axis change dominates, the semi-major axis is the stopping condition and there is no such interpolation.
+Powered propagation requires an inclination change of at most 2 radians (about 114.6°) for Edelbaum steering. When the inclination is the stopping condition (the inclination change dominates the semi-major-axis change) and the target is 0° or 180°, it resolves arrival to the angle swept by the orbit normal in each control step and ends at the interpolated closest approach to the equator within the step where it arrives. When the semi-major-axis change dominates, the semi-major axis is the stopping condition and there is no such interpolation. When a control step carries the orbit out of the ellipse before the semi-major-axis target, the arrival is placed by bisection on the step; the state it returns must lie within a relative $10^{-6}$ of the target, otherwise the propagation is rejected as an error (`The orbit became non-elliptic before the target was reached`) instead of reporting a reached target. A remainder of the time cap that is only the rounding of the accumulated elapsed time is not integrated.
 
 ## propulsion.dv_budget — Delta-v budget
 
@@ -373,7 +373,7 @@ A Lambert arc is a two-body solution about the Sun. Does the cruise still reach 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Dated transfers | | | Maneuvers with `[transfer]` | none: empty list |
-| Ephemeris | | | DE440 when installed and covering the dates | analytic series (shown, not judged) |
+| Ephemeris | | | DE440 when installed and covering the dates for **every body the transfer reads** (departure, arrival, flyby bodies and the parent; a table that holds only the Sun and the Moon does not count) | analytic series (shown, not judged) |
 
 ### Equations
 
@@ -544,7 +544,7 @@ Which orbit is the spacecraft in at each time of the nominal maneuver sequence, 
 
 ### Equations
 
-The first maneuver starts at the epoch of the first orbit and each next one when the previous ends, with no waiting time. A maneuver that is not propagated ends after its transfer time and puts the spacecraft in an orbit with the target semi-major axis, eccentricity and inclination. The other elements (right ascension, argument of periapsis, mean anomaly) are those of the previous orbit advanced to that time, and the mass is the mass after the maneuver. A `propagated` maneuver adds one segment per saved state (about one per revolution, marked `thrusting`), then a final segment from the end elements (orbit-averaged for J2). A lookup at a time uses the last segment that started not later than it.
+The first maneuver starts at the epoch of the first orbit and each next one when the previous ends, with no waiting time. A maneuver that is not propagated ends after its transfer time and puts the spacecraft in an orbit with the target semi-major axis, eccentricity and inclination. The other elements (right ascension, argument of periapsis, mean anomaly) are those of the previous orbit advanced to that time, and the mass is the mass after the maneuver. A `propagated` maneuver adds one segment per saved state (about one per revolution, marked `thrusting`), then a final segment from the end elements (orbit-averaged for J2). A low-thrust transfer between bodies without dates (the spiral estimate) does not propagate the orbit: when its transfer time is known and positive, that time is a segment marked `estimated` that keeps the departure orbit as a placeholder, then the arrival segment follows; without a transfer time (for example when no thruster is given) there is no `estimated` segment and the arrival segment starts when the maneuver starts. A lookup at a time uses the last segment that started not later than it.
 
 For a maneuver $j$ with transfer time $T_i$ for each earlier maneuver $i$ (the duration of the integration for a propagated one), the start time (s since the first epoch) and the altitudes (m) of a segment orbit are
 

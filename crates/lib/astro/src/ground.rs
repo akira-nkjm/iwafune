@@ -143,8 +143,10 @@ struct Track<'a> {
     station: &'a GroundStation,
     topo: Topocentric,
     start: Epoch,
-    /// `start` からの秒
+    /// `start` からの秒（`grid` に、弧の連鎖の境の標本を足したもの。補間の標本）
     times: Vec<f64>,
+    /// 呼び出し側が指定した刻みの標本の時刻（`start` からの秒）。集計はこの標本だけで数え、境の標本は数えない。
+    grid: Vec<f64>,
     states: Vec<crate::orbit::OrbitState>,
     min_el: f64,
     /// 地球以外の中心天体（衛星が天体の陰に入ると見えない。地球が中心なら地平線が遮るので `None`）
@@ -179,7 +181,8 @@ impl<'a> Track<'a> {
             .into_iter()
             .flat_map(|b| [b - BREAK_SPLIT_S, b])
             .collect();
-        let times = times_with_breaks(&sample_times(span_s, step_s)?, &breaks);
+        let grid = sample_times(span_s, step_s)?;
+        let times = times_with_breaks(&grid, &breaks);
         let offset = start.seconds_since(orbit.epoch());
         let abs: Vec<f64> = times.iter().map(|t| t + offset).collect();
         // 地上局は地球にあるので、地球以外が中心の軌道は地心の位置・速度に直す。
@@ -201,6 +204,7 @@ impl<'a> Track<'a> {
             topo: Topocentric::new(station),
             start,
             times,
+            grid,
             states,
             min_el,
             occulter: (central != CentralBody::Earth).then_some(central),

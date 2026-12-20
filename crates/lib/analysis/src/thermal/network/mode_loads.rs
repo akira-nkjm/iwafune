@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// モード発熱の部品（単体値と員数）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalModePart {
     /// モード割り当ての部品 ID。
@@ -36,6 +37,7 @@ pub struct ThermalModePart {
 
 /// 熱ケースで評価するモードと部品。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalModeLoads {
     /// 共通のモード定義。

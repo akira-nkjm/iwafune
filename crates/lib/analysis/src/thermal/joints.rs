@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 /// 外面または影の箱を動かす関節。軸・支点・追尾方向は、書かれた姿勢の機体座標系。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalJoint {
     pub id: String,

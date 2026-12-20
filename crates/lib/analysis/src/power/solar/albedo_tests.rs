@@ -275,3 +275,23 @@ fn sunlit_check_follows_each_cases_central_body() {
     assert!(checks[1].message.contains("albedo 12.0 %") && checks[1].message.contains("moon"));
     assert!(!checks[0].message.contains("moon") && !checks[1].message.contains("earth"));
 }
+
+/// 感度 0 でオンにしても、サンプルごとの反射の 0 を作って持たない（パネル × サンプルぶんのメモリ）。
+/// 出すときは 0 の列で、合計・発電は感度 1 でないオフの値と同じ。
+#[test]
+fn zero_response_does_not_keep_a_per_sample_series() {
+    let samples = [subsolar_sample(550.0e3), subsolar_sample(560.0e3)];
+    let zero = SolarAlbedo {
+        value: None,
+        response: Some(Fraction::new(0.0)),
+    };
+    let on = array(vec![panel("N", -Vec3::X)], Some(zero));
+    let model = on.albedo_model(CentralBody::Earth).unwrap();
+    let with = SolarProfile::build(&on, &samples, model.as_ref());
+    assert!(with.panel_albedo_bol.iter().all(Vec::is_empty));
+    assert_eq!(with.panel_albedo(0, SolarLife::Bol), Some(vec![0.0, 0.0]));
+    assert_eq!(with.total_albedo(SolarLife::Eol), Some(vec![0.0, 0.0]));
+    let off = array(vec![panel("N", -Vec3::X)], None);
+    let without = SolarProfile::build(&off, &samples, None);
+    assert_eq!(with.panel_bol, without.panel_bol);
+}

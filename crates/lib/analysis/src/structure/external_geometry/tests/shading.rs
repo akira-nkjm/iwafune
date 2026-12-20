@@ -187,6 +187,25 @@ fn the_surface_list_gives_the_fractions_a_summary_and_the_unshadowed() {
     assert!(LitSurfaces::new(&off, Footprint::Blocks, surfaces).is_none());
 }
 
+/// 覆いの集計は報告する評価器（熱の外面）だけが走らせる。太陽電池（`Blocks`）の日照の集計では走らない。
+#[test]
+fn the_cover_aggregation_runs_only_for_a_reporting_evaluator() {
+    use crate::structure::external_geometry::lit::COVER_PASSES;
+    let input = ShadowingInput {
+        boxes: vec![boxed("PLATE", [0.0, 0.0, 0.0], [1.0, 1.0, 0.01])],
+        enabled: None,
+    };
+    let surfaces = [("PLATE", Vec3::Z)];
+    let passes = |footprint| {
+        COVER_PASSES.with(|c| c.set(0));
+        let lit = LitSurfaces::new(&input, footprint, surfaces).unwrap();
+        lit.summary(&[Vec3::Z]);
+        COVER_PASSES.with(std::cell::Cell::get)
+    };
+    assert_eq!(passes(Footprint::Blocks), 0);
+    assert!(passes(Footprint::Credited) > 0);
+}
+
 /// 面に載る箱（x ∈ [0, 0.5]、面の平面から高さ 0.1。接地面は面の半分）。真上の光では、遮る扱い（太陽電池）なら接地面の下が影で 0.5、
 /// 面の一部として数える扱い（熱の外面）なら影は接地面の中だけなので 1。+X 側 45° の光では影が −x へ高さ 0.1 だけ伸びて
 /// x ∈ [-0.1, 0.5]（幅 0.6）: 遮る扱いは 1 − 0.6 = 0.4、数える扱いは接地面（幅 0.5）の外の 0.1 だけを引いて 0.9。

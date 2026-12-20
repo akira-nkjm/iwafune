@@ -9,6 +9,11 @@ use sat_analysis::structure::static_load::StaticLoadOutput;
 use sat_astro::constants::G0;
 
 fn design(load: &str, tank_kind: bool, catalog_allowable: &str) -> Design {
+    design_rooted(load, tank_kind, catalog_allowable, "BUS")
+}
+
+/// 取付の木の根の部品の ID を `root` にした設計。
+fn design_rooted(load: &str, tank_kind: bool, catalog_allowable: &str, root: &str) -> Design {
     let mut files = FileSet::new();
     files.insert(
         "fune.toml",
@@ -23,8 +28,8 @@ fn design(load: &str, tank_kind: bool, catalog_allowable: &str) -> Design {
         "analysis/structure.toml",
         "fastener_allowable = { value = 500, unit = 'N' }\n",
     );
-    files.insert("parts/BUS.toml", "[mount_points.TOP]\nposition = { x = 0, y = 0, z = 1, unit = 'm' }\n[attr]\nmass = { value = 2, unit = 'kg' }\n");
-    files.insert("parts/BRACKET.toml", format!("[mount]\non = 'BUS'\npoint = 'TOP'\n{load}\n[pose]\nposition = {{ x = 0, y = 0, z = 1, unit = 'm' }}\n[attr]\nmass = {{ value = 1, unit = 'kg' }}\n"));
+    files.insert(format!("parts/{root}.toml"), "[mount_points.TOP]\nposition = { x = 0, y = 0, z = 1, unit = 'm' }\n[attr]\nmass = { value = 2, unit = 'kg' }\n");
+    files.insert("parts/BRACKET.toml", format!("[mount]\non = '{root}'\npoint = 'TOP'\n{load}\n[pose]\nposition = {{ x = 0, y = 0, z = 1, unit = 'm' }}\n[attr]\nmass = {{ value = 1, unit = 'kg' }}\n"));
     let tank = if tank_kind {
         "kind = 'propellant_tank'\ncount = 2\n"
     } else {
@@ -133,4 +138,21 @@ fn a_massless_part_in_the_mounting_chain_passes_the_mass_through() {
     let out = run(&d);
     let lv = out.mounts.iter().find(|m| m.mount == "LV").unwrap();
     assert_eq!(lv.carried_mass.value(), 4.0 - 1.0);
+}
+
+/// `LV` は打ち上げ機の名前に予約してある。既存の設計に `LV` という名前の部品があれば `fune check` は誤りにして、名前を変えるよう促す。
+/// 予約する名前は、解析の結果の取付先の名前（`LAUNCH_VEHICLE_MOUNT`）と同じ（どちらも見られる箇所で一致を確かめる）。
+#[test]
+fn a_part_named_lv_is_a_check_error_and_the_reserved_name_matches_the_analysis() {
+    assert_eq!(
+        fune_model::id::LAUNCH_VEHICLE_ID,
+        sat_analysis::structure::static_load::LAUNCH_VEHICLE_MOUNT
+    );
+    let d = design_rooted("", false, "", "LV");
+    let diagnostics = fune_model::check(&d);
+    let found = diagnostics
+        .iter()
+        .find(|x| x.code == "id.invalid" && x.message.contains("launch vehicle"))
+        .unwrap_or_else(|| panic!("{diagnostics:?}"));
+    assert!(found.message.contains("rename"), "{}", found.message);
 }

@@ -369,3 +369,137 @@ fn a_step_that_escapes_still_stops_at_the_target() {
     );
     assert!(out.duration_s < 60.0, "{}", out.duration_s);
 }
+
+/// 制御の刻み（1e12 s）が上限の時間（600 s）より遙かに長くても、上限の分は積分する。
+/// 刻みとの比（600 / 1e12 < 1e-9）で捨てて、0 s で返してはならない。目標には届かないので `reached` は偽。
+#[test]
+fn a_max_duration_far_shorter_than_the_control_step_is_still_integrated() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let long_step = ThrustArc {
+        control_step_s: 1.0e12,
+        max_duration_s: 600.0,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &long_step, target);
+    assert!(!out.reached);
+    assert!((out.duration_s - 600.0).abs() < 1e-9, "{}", out.duration_s);
+    assert!(out.delta_v_m_s > 0.0);
+}
+
+/// 二分法が非楕円の境界へ収束しただけの状態（値が目標から遠い・値が定まらない）は、目標に着いたとみなさない。
+#[test]
+fn a_state_far_from_the_goal_after_the_escape_bisection_is_not_reached() {
+    assert!(at_goal(Ok(7.0e6), 7.0e6));
+    assert!(at_goal(Ok(7.0e6 * (1.0 + 1e-9)), 7.0e6));
+    assert!(!at_goal(Ok(9.0e6), 7.0e6));
+    assert!(!at_goal(
+        Err(AstroError::InvalidInput("non-elliptic".into())),
+        7.0e6
+    ));
+}
+
+/// 制御の刻み 0.3 s・上限 2.7 s: 9 刻み後の経過時刻は 2.6999999999999997 で、上限との差は丸め残差（約 4.4e-16 s）。
+/// この残差を積分器へ渡すと「刻みが小さすぎる」で正常な伝播が誤りになる。残差は捨てて、上限まで伝播した結果を返す。
+#[test]
+fn a_rounding_residual_of_the_elapsed_time_is_not_integrated() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let odd = ThrustArc {
+        control_step_s: 0.3,
+        max_duration_s: 2.7,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &odd, target);
+    assert!(!out.reached);
+    assert!((out.duration_s - 2.7).abs() < 1e-9, "{}", out.duration_s);
+}
+
+/// 上限までの残りが長いのに通常の刻みを残差として捨て、短い経過時刻を正常な結果として返してはならない。
+#[test]
+fn a_full_control_step_is_never_a_rounding_residual() {
+    let t = 16_777_216.0;
+    assert!(!is_rounding_residual(1.0, 1.0, t, 0.0, 2.0 * t));
+    // 上限の直前の端数（0.3 s 刻み・上限 2.7 s の 9 刻み後）は残差のまま。
+    let t = (0..9).fold(0.0, |t, _| t + 0.3);
+    assert!(is_rounding_residual(2.7 - t, 0.3, t, 0.0, 2.7));
+}
+
+/// 脱出のすぐ手前の目標（長半径 1e13 m。脱出までの残りが 1e-4 s 未満）: 二分法を時間割合の幅 1e-9 で止めると、
+/// 返る終端の長半径が相対 1e-6 を外れ、到達できる目標を「非楕円になった」誤りにしていた。
+#[test]
+fn a_target_just_below_escape_is_reached_in_a_strong_step() {
+    let target = PoweredTarget {
+        semi_major_axis_m: 1.0e13,
+        inclination_rad: 0.0,
+    };
+    let strong = ThrustArc {
+        thrust_n: 1000.0,
+        exhaust_velocity_m_s: 1.0e5,
+        ..arc(false)
+    };
+    let out = fly(GravityModel::PointMass, start(0.0), &strong, target);
+    assert!(out.reached);
+    let end = out.samples.last().unwrap();
+    assert!(
+        (end.mean_semi_major_axis_m / 1.0e13 - 1.0).abs() < 1e-6,
+        "{} m",
+        end.mean_semi_major_axis_m
+    );
+}
+
+/// 1 s 刻みで 16777216 刻みした後の経過時刻は正確（整数の和に丸めは無い）。上限 16777216.5 s までの残り 0.5 s は
+/// 有効な最後の区間で、丸め残差として捨ててはならない。
+#[test]
+fn an_exact_last_fraction_is_not_a_rounding_residual() {
+    let t = 16_777_216.0;
+    assert!(!is_rounding_residual(0.5, 1.0, t, 0.0, t + 0.5));
+}
+
+/// 足し算の誤差 `t_err` が負（足した刻みの正確な和は `t` より小さい）なら、見かけの残り `h` より実際の残りは長い。
+/// 100000 刻み（0.1 s）の後に上限 10000.00000003 s までの残り（約 3e-8 s）は有効な最後の区間で、`|t_err|` で捨ててはならない。
+#[test]
+fn a_negative_addition_error_does_not_hide_the_last_interval() {
+    let (dt, limit) = (0.1, 10000.00000003);
+    let (mut t, mut t_err) = (0.0_f64, 0.0_f64);
+    for _ in 0..100_000 {
+        let next = t + dt;
+        let back = next - dt;
+        t_err += (t - back) + (dt - (next - back));
+        t = next;
+    }
+    assert!(t_err < 0.0);
+    assert!(!is_rounding_residual(limit - t, dt, t, t_err, limit));
+}
+
+/// 制御の刻み 0.1 s・上限 30.00000000000016 s（目標に届かない）: 300 刻み後の残りは約 3.6e-15 s で、`h - t_err` の判定は
+/// 通すが、積分器は経過時刻に対して小さすぎる刻み（`0.1 h <= |t| ε`）を拒む。表し方の誤差以下の残りは残差として捨てる。
+#[test]
+fn a_remainder_below_the_integrators_minimum_step_is_a_residual() {
+    let target = PoweredTarget {
+        semi_major_axis_m: A1,
+        inclination_rad: 0.0,
+    };
+    let odd = ThrustArc {
+        control_step_s: 0.1,
+        max_duration_s: 30.00000000000016,
+        ..arc(false)
+    };
+    let forces = ForceConfig::gravity_only(GravityModel::PointMass);
+    let out = propagate_powered(
+        CentralBody::Earth,
+        &forces,
+        Epoch { j2000_s: 0.0 },
+        start(0.0),
+        10.0,
+        &odd,
+        &target,
+    )
+    .expect("a remainder the integrator cannot resolve must not fail the propagation");
+    assert!(!out.reached);
+    assert!((out.duration_s - 30.0).abs() < 1e-9, "{}", out.duration_s);
+}

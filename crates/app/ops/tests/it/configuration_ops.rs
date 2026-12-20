@@ -552,3 +552,29 @@ fn the_mount_warning_follows_the_plan_it_is_part_of() {
         [Some("configurations.FOLDED.pose.B".to_string())]
     );
 }
+/// 同じ計画で部品を改名しても、上書きは残っているので付け替えの警告を維持する（#731）。
+#[test]
+fn the_mount_warning_follows_a_part_rename_in_the_same_plan() {
+    let snap = run(
+        snapshot(),
+        &[
+            create("STOWED"),
+            place_in("B", "STOWED", Some(mm(2.6, -1.5, 0.0)), None),
+        ],
+    );
+    let rename = Op::RenamePart {
+        id: "B".into(),
+        to: "B_NEW".into(),
+    };
+    let p = plan(&snap, &[base_place(Some("C"), None, None), rename]).unwrap();
+    let warned: Vec<_> = p
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "configuration.mount_changed")
+        .map(|d| d.path())
+        .collect();
+    assert_eq!(
+        warned,
+        [Some("configurations.STOWED.pose.B_NEW".to_string())]
+    );
+}

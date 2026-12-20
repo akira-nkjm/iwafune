@@ -133,6 +133,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - epoch は表の始まりで、ハローが xz 平面を横切るのは元の軌道の元期のときだけです。ケースの `epoch` を変えた新しい元期では、一般にそこで横切りません。表の位相は、副天体が主天体のまわりに進んだ角度で、元の軌道の元期における副天体の軌道面で測ります。ケースの `epoch` を変えても、その基準の面は保たれ、同じ軌道を新しい時刻で評価します（`Trajectory::starting_at`）。付け替えた解析の JSON は、任意の `phase_reference_epoch` を持ちます。
   - 原点、繰り返し、影: 原点の天体（`central()`。直下点、影、掩蔽に使います）は副天体です。この source では `central` を書きません。周期は `Periodic` で、ハローの補正済みの周期（Sun–Earth L2 の 120 000 km のハローで約 180 日、L1 で 177.9 日）、点そのものなら 2 天体の恒星周期（太陽の幾何がそれで繰り返します）です。
     副天体以外の天体も影を落とせます（`Trajectory::extra_shadow_caster`。主天体が太陽でなければ主天体なので、地球は地球–月の L1/L2 に影を落とします。日照の割合は 2 天体の係数の小さいほうで、それを持たない軌道は変わりません）。Sun–Earth L2 では、地球の半影と本影が通常どおり副天体の影です。
+  - **解析用 JSON の互換性**（解析の入力と出力にある `Trajectory` の表現の話で、設計のファイルではありません。`conditions/orbit.toml` に `span_s` のキーは無く、そこに足すとどの版でも未知のキーとして拒みます）: 旧版は `source = "libration"` の JSON を読めますが `span_s` を無視します。期間を持つ JSON を旧版で実行すると、フェーズの期間または 1 周期が使われ、旧版で保存した結果では期間が消えます。
   - ケプラー専用の解析は`transfer` や `state` と同じく「適用外」と答えます。時系列の解析と `orbit.geometry` は動きます。Sun–Earth L2 では、太陽–探査機–地球の角度は 0°、太陽–地球–探査機の角度は 180° で（太陽と地球は探査機から見て同じ側）、L1 ではその逆です。
     すべての解析結果に `orbit_model` の注記（検査キー。判定は ok）が付き、軌道が暦に載せた CR3BP 軌道で、軌道維持は推定していないことを述べます。
 - 設定のテーブル（軌道ページとフェーズの上書きダイアログ）は、source ごとに、書かれていなくてもその source が使うキーを挙げます（`OrbitSource::offered_keys`）。`state` は `epoch`、`central`、`position`、`velocity`、`span` を挙げ、ケプラー要素は 1 つも挙げません。`libration` は `epoch`、`primary`、`secondary`、`point`、`amplitude_z`、`branch` を挙げます。そこで入力したセルは文字列として送られ、サービスが読みます（`orbit_field_type` / `/ops/from_text`。ベクトルは `1 0 0 km`）。読めない値はセルの下に表示されます。
@@ -1487,7 +1488,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
   ただし、その検査は `warning` ではなく `ok` で、文は `Acknowledged: <reason>.` で始まります（判定に情報のレベルはありません。文つきの `ok` が所見を見えるままにします）。形態に固有の承認は、その形態が有効なときだけ適用されます（`fune_projection::structure::acknowledgements`）。全体の判定は検査に従うので、所見がすべて承認済みの解析は `ok` です。
 - KPI（`structure_kpi`）: 集計は `flagged`（未承認の所見。円錐では、円錐の中に未承認の部品があるキャリア）と `acknowledged`（承認済みの所見。円錐では、円錐の中の部品がすべて承認済みのキャリア）を持つので、Web が数えることはありません。
   文は `N / M need review, K acknowledged` の形です（`M` は判定した組の数）。
-- 古くなった承認: どの現在の所見にも一致しない項目は、`fune check`（と GUI の診断）の**警告** `acknowledged.stale` です。モデルの `check` は解析を走らせられないので、`fune_service::stale_acknowledgements` が両方の解析を（既定のケースが選ぶ配置と、各形態について）走らせて比べます。`Snapshot::of` から呼ばれ、射影を必要とするほかの診断の隣にあります。
+- 古くなった承認: どの現在の所見にも一致しない項目は、`fune check`（と GUI の診断）の**警告** `acknowledged.stale` です。モデルの `check` は解析を走らせられないので、`fune_service::stale_acknowledgements` が両方の解析を（既定のケースが選ぶ配置と、各形態について）走らせて比べます。`Snapshot::of` から呼ばれ、射影を必要とするほかの診断の隣にあります。円錐の解析が関節を走査できなかった配置（`unswept_joints`）は根拠にならず、そこに組が出ないことで承認が古くなることはありません（出た組には今までどおり一致します）。
   `configuration` を持つ項目はその形態の所見とだけ比べます。持たない項目は、どれかの配置に一致するだけでよいのです（所見は形態によって違うので、1 つの配置だけでは古いとは言えません）。比べられる配置のどれでも解析が走らなかった項目（たとえば大きさが欠けている）は、古いとは言いません。
   限界: 「既定のケースが選ぶ」配置は、既定のケースのフェーズが形態を名指さない限り、基準の配置です。
   今は**辺の接触**（§5.7）になった承認済みの干渉の組も、古いものです（辺の接触は重なりではなく、所見でもないため）。警告はそう述べ（「is now an edge contact … no longer needed」）、`fune acknowledged rm` コマンドを名指します。
@@ -1654,7 +1655,7 @@ parts/
   バジェットでは、「組立品自身 + 子の部品の和」が組立品の質量です。
 - 部品を別のグルーピングに移すと、ファイルが移り、git はそれをリネームとして表示します。
 - 1 つの系の部品をグルーピングする（たとえば `aocs` の下に 3 つのリアクションホイールを `RW` として）: `fune part mv RW_X aocs/RW` は、部品を `parts/aocs/RW/` に移し、なければ作ります。移動先は ID のパスで、外側が先です
-  （`aocs/RW`、または深いグループには `aocs/RW/pair`）。最初の ID は既に存在しなければならず、新しいグループは系またはほかのグループの下に置き、部品の下には置きません。`fune part add RW_W --kind reaction_wheel --group aocs/RW` はその中に部品を作り、素の ID（`--group RW`）は、今も既存のノードを意味します。
+  （`aocs/RW`、または深いグループには `aocs/RW/pair`）。最初の ID は既に存在しなければならず、新しいグループは系またはほかのグループの下に置き、部品の下には置かず、最後の ID を既存の部品にもできません（その部品が組立品に変わってしまうので拒否します。組立品への移動は、パスなしの `fune part mv GPS STT` です）。`fune part add RW_W --kind reaction_wheel --group aocs/RW` はその中に部品を作り、素の ID（`--group RW`）は、今も既存のノードを意味します。
   部品を戻すには `fune part mv RW_X aocs`（最後に出た部品が空のフォルダを削除します）、グループの名前を変えるには `fune part rename-group RW WHEELS` です。Op では同じことが `MovePart { id, to: "RW", under: ["aocs"] }` と `CreatePart { group: "RW", group_under: ["aocs"] }` です。
   グルーピングは部品の ID、系、解析やバジェットの数値を変えません。変わるのはファイルのパス（`PartRow.dir`、`parent`）と製品ツリーだけです。グループは自分の表示名を持ちません（フォルダの ID が表示されます）。グループと部品の ID は 1 つの名前空間にあるので、グループに部品と同じ名前は付けられません。別の場所にある同じ名前のディレクトリ（`parts/power/spares/` と `parts/payload/spares/`）は同じグループ ID になるので、読み込みは 2 つ目に `id.duplicate` を出します（その下の部品は、最初のグループの下に表示されます）。
   部品のページにも同じ操作があります。部品のヘッダの「Group…」（同じ親のチェックした部品）と、概観のグループの枠での名前の変更とグループ解除です。
@@ -2123,7 +2124,7 @@ check    = "range_low:BAT:operating"
 **適合表**（`fune requirement compliance`、`GET /requirements/compliance`、要求のページ）: 要求ごとに、記述、制約、出典、何が確かめるか、評価したケース、
 評価した値（バジェットの合計。解析の検査は、メッセージを持ちますが値は持ちません）、判定です。量化された各ケースは単独で判定されます（解析やバジェットはケースごとに 1 回走り、要求をまたいで再利用されます）。
 行の判定は最悪のケースで、**violation > not verified > warning > ok** の順に並べます（どれかのケースが検証できなければ、要求は「ok」ではありません）。未検証には理由があります。
-`no_link`（確かめるものがない）、`design_input`（要求が解析の入力を与えるので、確かめるものがない）、`missing_inputs`（解析またはバジェットに入力が足りない。`detail` に挙げる）、`failed`、`key_not_produced`、`unknown_target`（解析、バジェット、またはケースが存在しない）です。
+`no_link`（確かめるものがない）、`design_input`（要求が解析の入力を与えるので、確かめるものがない）、`missing_inputs`（解析またはバジェットに入力が足りない。`detail` に挙げる）、`failed`、`key_not_produced`、`unknown_target`（解析、バジェット、またはケースが存在しない）、`criterion_not_applied`（その判定は基準を要求から取るが、この要求は向きか次元が合わず基準になっていない。既定で出た同じキーの判定をこの要求の根拠にしない）です。
 
 未計上の部品があるバジェットのケースは未検証となり、部品 ID を `detail` に示します。電力では、そのケースの集計に使ったモードで割り当てがない部品や、平均消費電力を求められない部品が対象です。質量では、推薬の入力不足や推薬解析の失敗も理由に示します。推進系のない設計は乾燥質量で判定します。すでにバジェットの違反が判明している場合は、その判定を優先します。
 
@@ -2155,7 +2156,7 @@ check    = "range_low:BAT:operating"
 - 1 つの基準に複数の要求: 最も厳しいものが適用されます（`at_most` は最小、`at_least` は最大）。適合表は今も**各行を自分の制約に対して判定します**。
   その基準を共有するほかの要求なしに、解析やバジェットを再実行するので（`RemoveRequirement` の Op の下書きで。何も保存しません）、緩い要求は、厳しいものが満たされれば満たされ、違反した厳しい要求が、緩いものを失敗にすることはありません。
 - 方向や次元が違う: 制約の種類や次元が宣言された検査と一致しない要求（または `at_most` でないバジェットの要求）は、基準ではなく、`fune check` は
-  `requirement.criterion_kind` / `requirement.criterion_dimension` をエラーとして報告します。
+  `requirement.criterion_kind` / `requirement.criterion_dimension` をエラーとして報告します。族を指す `check`（`structure.launch_fit` の軸なしの `frequency`）は、その族に含まれる宣言に対して検査します。同じ族の宣言は向きと次元が同じ（`frequency:lateral` と `frequency:axial`）なので、どの宣言で検査しても結果は変わりません。
 - 要求が無い: 解析またはバジェットは、設定が無かったときと同じように走ります（その検査に判定はなく、解析の既定、または DoD の限度は入力不足）。
 - 部品の温度範囲は部品の属性のままです（`temp_op`、`temp_survival`、`temp_perf`）。温度の要求（`range_low:<node>:<kind>`、`range_high:<node>:<kind>`）は、その検査について、節点の範囲を**厳しくだけ**できます
   （部品の範囲と要求のうち厳しいほうが適用されます）。部品の範囲より緩い要求はそれを広げません。検査のメッセージは、効果がないと述べます（部品の範囲と等しい要求は何も加えません）。
@@ -2250,7 +2251,7 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
 - 機体座標での配置（`fune part place --body-pos`、GUI の 3D のドラッグ、`POST /parts/{id}/place_body`）も形態を取ります。機体の位置はその形態の解決した設計（`Resolved::in_configuration`）で読みます。親の姿勢がそこで上書きされていることがあるからです。基準と同じ `fune_projection::pose::body_to_mount_local` で取付の局所の姿勢に変換し、結果は `configuration` つきの `Place` です。
 - 読み取り。`PartRow.mount` と `PartRow.body`（部品の一覧と部品の詳細）は、任意の形態を取り（`GET /parts?configuration=`、`GET /parts/{id}?configuration=`、`PartViewRequest.configuration`、`fune part ls|show --configuration <ID>`）、その形態での姿勢を返します。未知の形態はエラーです（基準としては読みません）。
   `MountView.overridden` は、形態が部品の姿勢を上書きするかを示します（書かれた `authored_*` の値と `relative` は、そのとき上書きです）。`GET /configurations` と `GET /design`（`configurations`）は形態を一覧します。ID、ラベル（ラベル、なければ ID）、`label_en`（または null）、説明、上書きされた部品の ID、編集フィールドの初期値です。
-- 基準の取付が変わったときの診断。`[pose.<PART>]` は部品の基準の取付点に対する相対なので、形態が部品を上書きしているあいだに、部品自身の取付の `on` か `point` を変える（`configuration` なしの）`Place` は、そのような形態ごとに警告 `configuration.mount_changed` を返します
+- 基準の取付が変わったときの診断。`[pose.<PART>]` は部品の基準の取付点に対する相対なので、形態が部品を上書きしているあいだに、部品自身の取付の `on` か `point` を変える（`configuration` なしの）`Place` は、そのような形態ごとに警告 `configuration.mount_changed` を返します（同じ計画で部品か形態を改名しても警告は新しい名前に付き、同じ計画で上書きを消したときは出しません）
   （対象は `configurations.<ID>.pose.<PART>`、行の位置つき）。これは、保存された設計ではなく編集の警告です（Op の結果の診断にあります）。保存された設計の検査は、取付が変わったことを知りえないからです。親の取付点の移動（`SetMountPoint`）は検出されません。
 - CLI（GUI は同じ引数を `POST /ops/from_command` に送ります）: `fune configuration ls|show|add|set|rm|rename`（`add` と `set` は `--label`、`--label-en`、`--description` を取ります。`ls` は、どれかの形態が持つときだけ「English name」の列を加えます）、`fune configuration unset-pose <ID> <PART>`、
   `fune part place <PART> --configuration <ID> --position "…" --rotation "…"`（`--on`/`--point` は任意。`--body-pos "x y z mm"` はその形態での機体座標を読みます）、`fune part ls|show --configuration <ID>`。
@@ -2422,7 +2423,7 @@ pinned_at   = 2026-11-06T10:30:00+09:00
 
 `fune fmt` と `fune check` が強制する書き方の規則です。
 
-1. 1 ファイルに 1 エンティティ。ID はファイル名の語幹で、全体で一意です（大文字小文字を区別せず、Windows の予約名は不可、`_` で始めてはいけません）。
+1. 1 ファイルに 1 エンティティ。ID はファイル名の語幹で、全体で一意です（大文字小文字を区別せず、Windows の予約名は不可、`_` で始めてはいけません）。部品とグループの ID は `LV`（大文字小文字を問わず）にもできません。荷重の解析が `LV` を打ち上げ機に使うためで、`fune check` はその ID の部品を誤りにするので、名前を変えてください（`fune part rename LV <新しい ID>`）。作成・名前の変更・移動でその ID にすることも断ります。
    属性 ID は部品とカタログ品のフィールド名（`label`、`count`、`maturity` など。`fune_model::field_names::{PartFieldName, CatalogFieldName}`）を使えません
    （パス表記 `RW_X.label` が、属性とフィールドを区別できなくなるため。`fune check` の `def.reserved`。`fune attr add` も拒否します）。
 2. 入れ子は最大 2 段です。ツリーはディレクトリで、エンティティ間の関係は ID の参照で表します。
@@ -2865,7 +2866,7 @@ lock の commit がキャッシュにあれば、取得元に接続しなくて�
   由来は読み込みのときに付きます（`lab/ds_rw10`）。このプロジェクトの部品の値も`from.source = "lab/ds_rw10"` で参照できます。
   `datasheet` に URL やパスを直接書く古い形は、由来を付けずに保たれます（`source.datasheet_location` の警告）。
 - 共有の品と出典は読み取り専用です（`CatalogItemView.editable` と `SourceView.editable` は false。fune-ops も書き込みを拒否します）。
-  書き込めるかは 1 か所、`CatalogSource::local_dir` で決まります（カタログが共有かは `CatalogSource::shared_git` と `Design::shared_catalog_of`）。
+  書き込めるかは 1 か所、`CatalogSource::editable_dir`（プロジェクトの中に収まる `path = …`。書かれたパスで判定し、外を指すパスは書き込めません）で決まります。書き込みの確定時には、実際のパスでも改めて検査します（`fune_store::write::commit` は、プロジェクトの外を指すリンクのディレクトリを拒みます）（カタログが共有かは `CatalogSource::shared_git` と `Design::shared_catalog_of`）。
 - 共有の品が公開できない出典（`distribution = "restricted"`）を使えば、エラーです（`source.restricted`。§7.8）。
 - 診断の位置はキャッシュの中のファイルです（`.fune/catalogs/lab/<commit>/catalog/rw_18mNms.toml`）。
 

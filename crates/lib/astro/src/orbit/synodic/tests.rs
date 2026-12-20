@@ -303,3 +303,34 @@ fn changing_the_halo_after_the_table_is_built_rebuilds_the_table() {
 fn the_default_halo_branch_is_north() {
     assert_eq!(Branch::default(), Branch::North);
 }
+
+/// 設定を書き換えたあとに作った表も覚えておく（同じ設定なら同じ表。毎回補正と 400 区間のサンプリングをやり直さない）。
+#[test]
+fn a_table_built_after_changing_the_halo_is_reused() {
+    let mut spec = sun_earth(LibrationPoint::L2, Some(halo_120k(Branch::North)));
+    spec.halo_table().expect("table");
+    spec.halo = Some(HaloSpec {
+        amplitude_z_m: 250_000e3,
+        branch: Branch::North,
+    });
+    let first = spec.halo_table().expect("table");
+    let second = spec.halo_table().expect("table");
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+}
+
+/// `source = "libration"` の `span_s` は正の有限値だけ読める（負・0 は期間を負・0 にして、発電解析の周期を壊す）。
+#[test]
+fn a_libration_span_must_be_positive_and_finite() {
+    let t = Trajectory::Synodic(sun_earth(LibrationPoint::L2, None));
+    let mut json = serde_json::to_value(&t).expect("ser");
+    for bad in [-1.0, 0.0] {
+        json["span_s"] = serde_json::json!(bad);
+        let err = serde_json::from_value::<Trajectory>(json.clone())
+            .expect_err("a non-positive span is rejected")
+            .to_string();
+        assert!(err.contains("span_s") && err.contains("positive"), "{err}");
+    }
+    json["span_s"] = serde_json::json!(86_400.0);
+    let ok: Trajectory = serde_json::from_value(json).expect("a positive span");
+    assert_eq!(ok.span_s(), Some(86_400.0));
+}

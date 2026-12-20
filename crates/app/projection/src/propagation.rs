@@ -14,8 +14,8 @@ use std::sync::{Mutex, PoisonError};
 pub enum PropagationReport {
     /// 軌道を要素から読む解析（長い期間・季節・高度低下など）。書かれた平均要素を解析的に伝播する。
     Analytic,
-    /// 数値伝播にしたかったが、換算できない軌道なので J2 のまま（理由は sat-astro の誤り）。
-    FellBack { reason: String },
+    /// 数値伝播にしたかったが、換算できない軌道なので J2 のまま（理由は sat-astro の誤り。区間ごとに理由が違えば、異なる理由をすべて残す）。
+    FellBack { reasons: Vec<String> },
     /// 時系列の軌道を数値伝播した（力は `forces`。機体の値が足りず外した力は `left_out`）。
     Numerical {
         central: CentralBody,
@@ -36,6 +36,7 @@ impl PropagationReport {
     }
 
     /// すでにある記録 `old` に `new` を重ねた記録。強いものを残し、数値伝播と戻しが混じれば戻した理由を数値伝播に載せる。
+    /// 戻しどうしは、異なる理由をすべて残す（数値伝播の区間が先でも後でも、区間の順序で表示が変わらない）。
     fn merged(old: Option<Self>, new: Self) -> Self {
         use PropagationReport::{FellBack, Numerical};
         let Some(old) = old else {
@@ -46,16 +47,19 @@ impl PropagationReport {
         } else {
             (old, new)
         };
-        if let Numerical { fell_back, .. } = &mut kept {
-            let more = match other {
-                FellBack { reason } => vec![reason],
-                Numerical { fell_back, .. } => fell_back,
-                Self::Analytic => Vec::new(),
-            };
-            for reason in more {
-                if !fell_back.contains(&reason) {
-                    fell_back.push(reason);
-                }
+        let more = match other {
+            FellBack { reasons } => reasons,
+            Numerical { fell_back, .. } => fell_back,
+            Self::Analytic => Vec::new(),
+        };
+        let reasons = match &mut kept {
+            Numerical { fell_back, .. } => fell_back,
+            FellBack { reasons } => reasons,
+            Self::Analytic => return kept,
+        };
+        for reason in more {
+            if !reasons.contains(&reason) {
+                reasons.push(reason);
             }
         }
         kept
@@ -102,7 +106,7 @@ mod tests {
 
     fn fell(reason: &str) -> PropagationReport {
         PropagationReport::FellBack {
-            reason: reason.to_owned(),
+            reasons: vec![reason.to_owned()],
         }
     }
 
@@ -140,7 +144,33 @@ mod tests {
         let log = PropagationLog::new();
         log.record(PropagationReport::Analytic);
         log.record(fell("a"));
-        log.record(fell("b"));
+        log.record(fell("a"));
         assert_eq!(log.report(), Some(fell("a")));
+    }
+
+    /// 理由の違う戻しが先に続き、数値伝播の区間が後に来ても、戻した理由はすべて残る（数値伝播が先の順序と同じ表示）。
+    #[test]
+    fn different_fall_back_reasons_survive_whatever_the_leg_order() {
+        let orders: [&[usize]; 3] = [&[0, 1, 2], &[2, 0, 1], &[0, 2, 1]];
+        for order in orders {
+            let log = PropagationLog::new();
+            let legs = [fell("equatorial"), fell("eccentric"), numerical()];
+            for &i in order {
+                log.record(legs[i].clone());
+            }
+            let mut got = fell_back_of(log.report());
+            got.sort();
+            assert_eq!(got, ["eccentric", "equatorial"], "{order:?}");
+        }
+        // 戻しだけなら、異なる理由はどちらも残る
+        let log = PropagationLog::new();
+        log.record(fell("a"));
+        log.record(fell("b"));
+        assert_eq!(
+            log.report(),
+            Some(PropagationReport::FellBack {
+                reasons: vec!["a".into(), "b".into()]
+            })
+        );
     }
 }

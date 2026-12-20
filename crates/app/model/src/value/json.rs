@@ -3,13 +3,21 @@
 use super::{Curve, Quantity, Quaternion, SettingValue, Vector3};
 use serde_json::Value as Json;
 
+/// 量の形か（欄が `value`・`unit`・`from` だけで、`value` が数値）。**量の形の判定はここだけ**。
+/// `allow_null_value` なら `value` が `null` でもよい（JSON は非有限の数 `nan`・`inf` を `null` にする。
+/// 出典の参照を集める側は、数の妥当性が別の検査の仕事なので、`null` の量も量として扱う）。
+pub fn is_quantity_shape(map: &serde_json::Map<String, Json>, allow_null_value: bool) -> bool {
+    map.keys()
+        .all(|k| matches!(k.as_str(), "value" | "unit" | "from"))
+        && map
+            .get("value")
+            .is_some_and(|v| v.is_number() || (allow_null_value && v.is_null()))
+}
+
 /// `{ value, unit, from? }`（`value` が数値）なら量として読む。
 pub fn quantity_from_json(v: &Json) -> Option<Quantity> {
     let map = v.as_object()?;
-    let only = map
-        .keys()
-        .all(|k| matches!(k.as_str(), "value" | "unit" | "from"));
-    if !(only && map.get("value").is_some_and(Json::is_number)) {
+    if !is_quantity_shape(map, false) {
         return None;
     }
     serde_json::from_value(v.clone()).ok()
@@ -96,6 +104,18 @@ pub fn is_quantity_json(v: &Json) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// 量の形の判定（`from_json` と出典の収集が同じものを使う）。`null` の値を許すかだけが違う。
+    #[test]
+    fn the_quantity_shape_is_shared_between_loading_and_source_collection() {
+        let q = json!({ "value": null, "unit": "km", "from": { "source": "s" } });
+        let map = q.as_object().unwrap();
+        assert!(is_quantity_shape(map, true));
+        assert!(!is_quantity_shape(map, false));
+        assert!(quantity_from_json(&q).is_none());
+        let extra = json!({ "value": 1.0, "min": 0.5 });
+        assert!(!is_quantity_shape(extra.as_object().unwrap(), true));
+    }
 
     #[test]
     fn shapes_are_recognised() {

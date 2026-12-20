@@ -188,3 +188,15 @@ fn spare_state_priority_and_zero_active_units() {
     };
     assert_eq!(counted_states(&a, cold).unwrap().last().unwrap().0, "off");
 }
+
+/// 状態ごとの値の表も未知の欄を拒否する。`by_state` を `by_statte` と書き間違えると、空の表として読まれて
+/// その部品が評価から黙って除かれ、合計に 0 が足されてしまう。
+#[test]
+fn state_values_reject_unknown_fields() {
+    use sat_units::typed::Power;
+    let typo = r#"{"by_statte": {"on": 1}}"#;
+    assert!(serde_json::from_str::<StateValues<Power>>(typo).is_err());
+    let extra = r#"{"default": 1, "unit": "mW"}"#;
+    assert!(serde_json::from_str::<StateValues<Power>>(extra).is_err());
+    assert!(serde_json::from_str::<StateValues<Power>>(r#"{"default": 1}"#).is_ok());
+}

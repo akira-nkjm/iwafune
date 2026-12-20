@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 /// スラスタ 1 本。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Thruster {
     pub id: String,

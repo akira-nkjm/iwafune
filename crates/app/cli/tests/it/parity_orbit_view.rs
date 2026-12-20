@@ -107,3 +107,30 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
     }
     assert_eq!(v["events"].as_array().unwrap().len(), 2);
 }
+
+/// 軌跡が作れても不足入力が残る区間（期間の単位が不正）は、表の下に不足入力の理由を出す（`--json` だけで診断を取らせない）。
+#[test]
+fn orbit_view_text_names_the_missing_inputs_of_a_phase_that_has_a_path() {
+    let (_t, root) = demo_copy();
+    let path = root.join("phases/NOMINAL_OPS.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace("unit = \"d\"", "unit = \"kg\"")).unwrap();
+    let v = cli_json(&root, &["orbit", "view"]);
+    let phase = v["phases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "NOMINAL_OPS")
+        .unwrap();
+    assert!(!phase["path"].is_null(), "{phase}");
+    assert!(!phase["missing"].as_array().unwrap().is_empty(), "{phase}");
+    let out = fune()
+        .arg("-C")
+        .arg(&root)
+        .args(["orbit", "view"])
+        .output()
+        .unwrap();
+    let summary = String::from_utf8(out.stdout).unwrap();
+    assert!(summary.contains("missing inputs:"), "{summary}");
+    assert!(summary.contains("duration"), "{summary}");
+}

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 /// 熱環境（高温・低温のケースで値を変える）。書かれていない値はプリセット、それも無ければ中心天体の既定値。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalEnvironment {
     /// 最悪ケースのプリセット（書かれていない太陽光・アルベド・赤外に使う。`thermal::preset`）

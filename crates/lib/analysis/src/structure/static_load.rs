@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 
 /// 質量を持つ部品と取付先。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StaticLoadItem {
     pub id: String,
@@ -33,6 +34,7 @@ pub struct StaticLoadItem {
 
 /// 荷重のケース（荷重倍数は g₀ の倍数。符号は問わない）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StaticLoadCase {
     pub id: String,
@@ -57,6 +59,7 @@ impl StaticLoadCase {
 
 /// 取付部の許容荷重。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StaticLoadInterface {
     /// 取付先の ID（[`StaticLoadItem::mount`] と同じ。`None` は打ち上げ機）
@@ -86,6 +89,7 @@ pub struct StaticLoadInterface {
 
 /// 準静的荷重の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StaticLoadInput {
     pub items: Vec<StaticLoadItem>,

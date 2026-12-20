@@ -80,7 +80,16 @@ fn prepare_depths(depths: &[f64]) -> Result<(Vec<f64>, Vec<f64>), AstroError> {
             "Depths must be strictly increasing".into(),
         ));
     }
-    let ln_z = z.iter().map(|d| d.ln()).collect();
+    let ln_z: Vec<f64> = z.iter().map(|d| d.ln()).collect();
+    // 深さが違っても `ln` が丸めで一致すると、球の線量の傾き（`dlnD/dlnz`）の分母が 0 になって非有限値が `Ok` で出る。
+    if ln_z
+        .windows(2)
+        .any(|w| w[1].partial_cmp(&w[0]) != Some(core::cmp::Ordering::Greater))
+    {
+        return Err(AstroError::InvalidInput(
+            "Depths must be strictly increasing on a logarithmic scale (two depths are too close to tell apart)".into(),
+        ));
+    }
     Ok((z, ln_z))
 }
 
@@ -205,5 +214,20 @@ impl ShieldingModel {
             electrons: one(false),
             bremsstrahlung: one(true),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prepare_depths;
+
+    /// 深さが厳密に増えていても、`ln` が一致するほど近い 2 点（100 と、その次の f64）は受け付けない
+    /// （球の線量の傾きの分母 `ln z₁ − ln z₀` が 0 になる）。ふつうの 2 点は通る。
+    #[test]
+    fn depths_indistinguishable_on_a_log_scale_are_rejected() {
+        let next = f64::from_bits(100.0_f64.to_bits() + 1);
+        assert!(next > 100.0 && next.ln() == 100.0_f64.ln());
+        assert!(prepare_depths(&[100.0, next]).is_err());
+        assert!(prepare_depths(&[100.0, 101.0]).is_ok());
     }
 }
