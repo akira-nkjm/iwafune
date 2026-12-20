@@ -459,3 +459,19 @@ fn an_exact_last_fraction_is_not_a_rounding_residual() {
     let t = 16_777_216.0;
     assert!(!is_rounding_residual(0.5, 1.0, t, 0.0, t + 0.5));
 }
+
+/// 足し算の誤差 `t_err` が負（足した刻みの正確な和は `t` より小さい）なら、見かけの残り `h` より実際の残りは長い。
+/// 100000 刻み（0.1 s）の後に上限 10000.00000003 s までの残り（約 3e-8 s）は有効な最後の区間で、`|t_err|` で捨ててはならない。
+#[test]
+fn a_negative_addition_error_does_not_hide_the_last_interval() {
+    let (dt, limit) = (0.1, 10000.00000003);
+    let (mut t, mut t_err) = (0.0_f64, 0.0_f64);
+    for _ in 0..100_000 {
+        let next = t + dt;
+        let back = next - dt;
+        t_err += (t - back) + (dt - (next - back));
+        t = next;
+    }
+    assert!(t_err < 0.0);
+    assert!(!is_rounding_residual(limit - t, dt, t, t_err, limit));
+}
