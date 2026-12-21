@@ -1,4 +1,12 @@
-import { Box3, Quaternion, Vector3 } from "three";
+import {
+  Box3,
+  BoxGeometry,
+  type BufferGeometry,
+  CylinderGeometry,
+  Quaternion,
+  SphereGeometry,
+  Vector3,
+} from "three";
 import type { DefsView, DesignView, PartRow } from "@/api/types";
 import type { V3 } from "@/kit/scene3d/types";
 import { systemTone } from "@/lib/systems";
@@ -6,6 +14,10 @@ import { type Scheme, type Tone, toneHexFor } from "@/lib/tone";
 
 export type { V3 };
 export type Q4 = [number, number, number, number];
+
+/** 部品の形（`shape` 属性）。箱の `size` はどの形でも外接する箱 */
+export type PartShape = "box" | "cylinder" | "sphere";
+export type ShapeAxis = "x" | "y" | "z";
 
 export interface Box3D {
   id: string;
@@ -15,6 +27,10 @@ export interface Box3D {
   orientation: Q4;
   /** 箱の辺 [m]（size 属性の SI 値。無ければ取付点の印の外接の大きさ） */
   size: V3;
+  /** 外接する箱の中の形（既定は箱） */
+  shape: PartShape;
+  /** 円柱の軸（部品座標。既定は z） */
+  axis: ShapeAxis;
   color: string;
   sized: boolean;
   /** API が構造の部品と返したもの（`PartRow.structural`。名前や ID から推測しない）。 */
@@ -162,6 +178,34 @@ function sizeOf(p: PartRow): V3 | null {
   return v?.type === "vector" ? v.si : null;
 }
 
+function enumOf(p: PartRow, attr: string): string | null {
+  const v = p.values[attr]?.value;
+  return v?.type === "enum" ? v.value : null;
+}
+
+function shapeOf(p: PartRow): PartShape {
+  const s = enumOf(p, "shape");
+  return s === "cylinder" || s === "sphere" ? s : "box";
+}
+
+function axisOf(p: PartRow): ShapeAxis {
+  const a = enumOf(p, "shape_axis");
+  return a === "x" || a === "y" ? a : "z";
+}
+
+/** 外接する箱 `size` に内接する形のジオメトリ（箱・円柱・球。直交する辺が違えば楕円柱・楕円体） */
+export function bodyGeometry(shape: PartShape, axis: ShapeAxis, size: V3): BufferGeometry {
+  if (shape === "sphere") return new SphereGeometry(0.5, 32, 16).scale(...size);
+  if (shape === "cylinder") {
+    // three の円柱は軸が y。軸を向けてから外接する箱の辺に合わせて伸ばす
+    const g = new CylinderGeometry(0.5, 0.5, 1, 40);
+    if (axis === "z") g.rotateX(Math.PI / 2);
+    else if (axis === "x") g.rotateZ(Math.PI / 2);
+    return g.scale(...size);
+  }
+  return new BoxGeometry(...size);
+}
+
 /** 部品が大きさ（size）を持つか。持たない部品は箱ではなく取付点の印で描く */
 export function hasSize(p: PartRow): boolean {
   return sizeOf(p) !== null;
@@ -188,6 +232,8 @@ export function boxesOf(
       position: body.position,
       orientation: body.orientation,
       size: size ?? [0, 0, 0],
+      shape: size ? shapeOf(p) : "box",
+      axis: axisOf(p),
       color: colorOf?.(p.id) ?? toneHexFor(scheme)[systemTone(p.system)],
       sized: size !== null,
       structure: p.structural,

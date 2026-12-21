@@ -13,6 +13,7 @@ import {
   type Axis3D,
   axisColor,
   type Box3D,
+  bodyGeometry,
   boxMaterial,
   FOV_OPACITY,
   type Fov3D,
@@ -222,7 +223,7 @@ export function Scene3D({
             onSelect(pickBox(hits, selected));
           }}
         >
-          {b.sized ? <boxGeometry args={b.size} /> : <octahedronGeometry args={[b.size[0] / 2]} />}
+          {b.sized ? <PartGeometry box={b} /> : <octahedronGeometry args={[b.size[0] / 2]} />}
           <meshStandardMaterial
             {...boxMaterial(
               b,
@@ -267,6 +268,17 @@ const SUN_ECLIPSE_OPACITY = 0.25;
  * 場面は機体座標系なので変換は要らない）。ArrowHelper は 1 つ作って、時刻が進むたびに向きと色だけ更新する（再生中に作り直さない）。
  * 全体を収める範囲（Bounds）には入れない。クリックの当たりには数えない。
  */
+/** 部品の形（箱・円柱・球）のジオメトリ。寸法が替わったときだけ作り直し、古いものは捨てる */
+function PartGeometry({ box }: { box: Box3D }) {
+  const [x, y, z] = box.size;
+  const geometry = useMemo(
+    () => bodyGeometry(box.shape, box.axis, [x, y, z]),
+    [box.shape, box.axis, x, y, z],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <primitive object={geometry} attach="geometry" />;
+}
+
 function SunArrowMark({
   sun,
   dimensions,

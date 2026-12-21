@@ -158,6 +158,7 @@ fn item(id: &str, mass: f64, z: f64) -> MassPropertiesItem {
         size: None,
         orientation: None,
         inertia: None,
+        shape: Default::default(),
         moved_by: Vec::new(),
     }
 }

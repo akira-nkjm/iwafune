@@ -22,6 +22,22 @@ units        = ["mm", "m", "cm"]
 display_unit = "mm"
 section      = "structure"
 
+[shape]
+label       = "形"
+label_en    = "Shape"
+description = "The shape of the part inside its envelope `size` (which is always the bounding box). box (default): the whole box; cylinder: a cylinder along `shape_axis`; sphere: a sphere (an ellipsoid when the sides differ). The 3D view and the mass properties use the shape; the other analyses use the bounding box"
+type        = "enum"
+symbols     = ["box", "cylinder", "sphere"]
+section     = "structure"
+
+[shape_axis]
+label       = "円柱の軸"
+label_en    = "Cylinder axis"
+description = "The axis of a cylinder shape, along the part's own axes (default z). The height is the `size` along this axis and the diameter is the other two sides"
+type        = "enum"
+symbols     = ["x", "y", "z"]
+section     = "structure"
+
 [power]
 label        = "消費電力"
 label_en     = "Power consumption"
