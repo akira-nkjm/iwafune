@@ -34,6 +34,8 @@ const COST = {
 } as const;
 /** 探す範囲: 両端を囲む長方形をこれだけの格子だけ広げる（見つからなければ全体で探す） */
 const MARGIN = 30;
+/** 関係の無い枠に入らない探索（全体）の上限: 取り出す状態の数。超えたら横切りを許す探索に戻る */
+const STRICT_LIMIT = 8_000;
 
 /** 線の端。`side` は端子の向き（その向きへ出る）。null はジャンクション（どの向きからでもよい） */
 export interface Terminal {
@@ -85,6 +87,8 @@ interface Search {
   foreign: Uint8Array;
   /** true なら、関係の無い枠の中へは入らない（通れる道が無いときは null を返す） */
   strict?: boolean;
+  /** 取り出す状態の数の上限（超えたら null。枠に囲まれて着かない探索が全体を調べ尽くすのを防ぐ） */
+  limit?: number;
   box: [number, number, number, number];
 }
 
@@ -99,6 +103,7 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
   work.ensure(states + 1);
   work.stamp += 1;
   const { g, parent, seen, closed, stamp, heap } = work;
+  const limit = s.limit ?? Number.POSITIVE_INFINITY;
   heap.clear();
   const [bx0, by0, bx1, by1] = s.box;
   const gxGoal = s.goal % nx;
@@ -117,7 +122,9 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
   const [sx, sy] = [s.start % nx, Math.floor(s.start / nx)];
   for (let d = 0; d < 4; d++)
     if (s.startDir < 0 || d === s.startDir) relax(s.start * 4 + d, 0, -1, rest(sx, sy));
+  let pops = 0;
   while (heap.size > 0) {
+    if (++pops > limit) return null;
     const state = heap.pop();
     if (state === end) return { path: trace(parent, state), cost: g[state] ?? 0 };
     if (closed[state] === stamp) continue;
@@ -388,14 +395,11 @@ function routeOne(
   ];
   // 関係の無い枠には入らない経路を、近く、全体の順で探す。無ければ（枠に囲まれた端子など）横切りに費用をつけて探す
   const strict = { ...s, strict: true };
-  const clean = search(board, work, { ...strict, box: nearBox }) ?? search(board, work, strict);
+  const clean =
+    search(board, work, { ...strict, box: nearBox, limit: STRICT_LIMIT }) ??
+    search(board, work, { ...strict, limit: STRICT_LIMIT });
   if (clean) return clean;
   const near = search(board, work, { ...s, box: nearBox });
-  // 近くの探索が関係のない枠を横切る経路になったときは、全体でも探して安いほうを取る
-  if (near && near.cost >= COST.frameCross) {
-    const whole = search(board, work, s);
-    return whole && whole.cost < near.cost ? whole : near;
-  }
   // 見つからなければ全体で、それでも無ければ（囲まれているとき）端どうしを段差でつなぐ
   return near ?? search(board, work, s) ?? { path: [a, b], cost: UNROUTED };
 }
