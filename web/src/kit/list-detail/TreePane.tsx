@@ -42,7 +42,8 @@ function usePaneWidth(spec: PaneWidth, sign: 1 | -1, fixed: "list" | "detail") {
   };
   const finish = (event: PointerEvent) => {
     if (!drag.current) return;
-    update(dragged(event, drag.current), true);
+    // つまみを動かしていないクリックでは、表示上限で収めた幅を保存値として確定しない
+    if (event.clientX !== drag.current.x) update(dragged(event, drag.current), true);
     drag.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -62,7 +63,7 @@ function usePaneWidth(spec: PaneWidth, sign: 1 | -1, fixed: "list" | "detail") {
       onPointerUp: finish,
       onPointerCancel: () => {
         drag.current = null;
-        writeTreeWidth(width, undefined, spec);
+        writeTreeWidth(saved, undefined, spec);
       },
       onLostPointerCapture: () => {
         drag.current = null;
