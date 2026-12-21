@@ -114,14 +114,14 @@ function SeriesPlot({
             timeline ? !timeline.show_time_axis : false,
           )}
           {timeline?.bands
-            .filter((band) => band.eclipse)
+            .filter((band) => band.shadow !== null)
             .map((band) => (
               <ReferenceArea
-                key={`${band.start}:${band.eclipse}`}
+                key={`${band.start}:${band.shadow}`}
                 x1={band.start}
                 x2={band.end}
                 fill="var(--color-ink-4)"
-                fillOpacity={0.15}
+                fillOpacity={band.shadow === "umbra" ? 0.3 : 0.12}
               />
             ))}
           {timeline?.reference !== null && timeline?.reference !== undefined && (

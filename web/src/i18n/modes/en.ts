@@ -41,6 +41,8 @@ export const modesEn: typeof modesJa = {
     lighting: "Lighting period",
     sunlit: "Sunlit",
     eclipseView: "Eclipse",
+    umbra: "Umbra",
+    penumbra: "Penumbra",
     sameAsSunlit: "Same as sunlit",
     eclipseOverride: "Eclipse override",
     restoreSunlit: "Restore sunlit state",
