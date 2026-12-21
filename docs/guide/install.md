@@ -145,6 +145,18 @@ Before it replaces anything, `self-update` downloads the archive with `curl`, un
 
 `fune self-update` changes the program itself. It does not touch your projects.
 
+### Update notice
+
+When you run an ordinary command in a terminal, `fune` tells you on stderr if a newer release exists:
+
+```text
+fune 0.13.0 が出ています（いまは 0.12.0）。`fune self-update` で更新できます。
+```
+
+To do this, `fune` asks GitHub for the latest release at most once a day. The time of the last check and the version it found are kept in `update-check` in your user cache (`~/.cache/iwafune/`, or under `$XDG_CACHE_HOME`). The check has a short time limit and runs beside your command, so a slow or missing network does not change the output or the exit code. The notice that appears comes from the last check.
+
+`fune` does not check or notice when stderr is not a terminal (pipes), when `CI` is set, inside a container, with `--json`, or for `fune self-update` itself. To turn it off, set `FUNE_NO_UPDATE_CHECK=1`. The container image sets it.
+
 ## Optional data sets
 
 A few analyses use data that is too large to bundle. Until you fetch the data, they report it as a missing input and do not run. Check what is cached:

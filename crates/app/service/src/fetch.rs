@@ -58,3 +58,13 @@ pub(crate) fn text(url: &str) -> Result<String> {
     String::from_utf8(output.stdout)
         .map_err(|_| ServiceError::Data(format!("The response from {url} is not UTF-8 text")))
 }
+
+/// `url` の本文を、短い制限時間（`secs` 秒）で取る。実行を遅らせたくない問い合わせ用。
+pub(crate) fn text_within(url: &str, secs: u32) -> Result<String> {
+    let mut c = base(false);
+    c.args(["--max-time", &secs.to_string()]);
+    c.arg(url);
+    let output = run(c, url)?;
+    String::from_utf8(output.stdout)
+        .map_err(|_| ServiceError::Data(format!("The response from {url} is not UTF-8 text")))
+}

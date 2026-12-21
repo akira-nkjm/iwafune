@@ -1,0 +1,168 @@
+//! 普通のコマンドで「新しい版が出ています」と知らせるための確認と記憶。
+//!
+//! 確認は 1 日に 1 回まで。結果（確かめた時刻と最新の版）はユーザーのキャッシュの `update-check` に残す。
+//! 確認に失敗しても時刻は残す（ネットワークが無い環境で毎回待たないため）。
+//! 知らせを出すかどうか（端末か・CI か・止める設定か）は CLI が決める。ここは確認とキャッシュだけ。
+
+use super::version::Version;
+use super::{asset, repository};
+use crate::error::Result;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// 確認の間隔。
+const INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+/// 問い合わせの制限時間（秒）。
+const TIMEOUT_SECS: u32 = 3;
+/// キャッシュのファイル名。
+const FILE: &str = "update-check";
+
+/// 知らせる内容。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    /// 実行中の版
+    pub current: String,
+    /// 最新の版
+    pub latest: String,
+}
+
+/// 確認の記録のファイル（ユーザーのキャッシュ。データのキャッシュの親）。
+pub fn cache_file() -> Result<PathBuf> {
+    let data = crate::data::cache_dir()?;
+    let dir = data.parent().map_or(data.clone(), Path::to_path_buf);
+    Ok(dir.join(FILE))
+}
+
+/// 記録: 確かめた時刻（UNIX 秒）と、見つけた最新の版（確認に失敗したときは無し）。
+struct Record {
+    at: u64,
+    latest: Option<Version>,
+}
+
+fn read(file: &Path) -> Option<Record> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let mut lines = text.lines();
+    let at = lines.next()?.trim().parse().ok()?;
+    let latest = lines.next().and_then(|l| Version::parse(l.trim()).ok());
+    Some(Record { at, latest })
+}
+
+fn write(file: &Path, record: &Record) {
+    let body = format!(
+        "{}\n{}\n",
+        record.at,
+        record.latest.map(|v| v.to_string()).unwrap_or_default()
+    );
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(file, body);
+}
+
+fn unix(now: SystemTime) -> u64 {
+    now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// 記録にある最新の版が、実行中の版より新しければ知らせる内容を返す。
+pub fn pending(file: &Path, current: &str) -> Option<Notice> {
+    let current_version = Version::parse(current).ok()?;
+    let latest = read(file)?.latest?;
+    (latest > current_version).then(|| Notice {
+        current: current_version.to_string(),
+        latest: latest.to_string(),
+    })
+}
+
+/// 前回の確認から間隔が過ぎているか（記録が無い・読めない・時計が戻ったときも確認する）。
+pub fn is_due(file: &Path, now: SystemTime) -> bool {
+    match read(file) {
+        Some(r) => unix(now)
+            .checked_sub(r.at)
+            .is_none_or(|elapsed| elapsed >= INTERVAL.as_secs()),
+        None => true,
+    }
+}
+
+/// 最新のリリースを問い合わせて記録する。失敗は黙って記録だけする（呼び出し側へは返さない）。
+pub fn refresh(file: &Path, now: SystemTime) {
+    refresh_with(file, now, &|url| {
+        crate::fetch::text_within(url, TIMEOUT_SECS)
+    });
+}
+
+/// [`refresh`]（取得を渡す。テスト用）。
+pub fn refresh_with(file: &Path, now: SystemTime, fetch: &dyn Fn(&str) -> Result<String>) {
+    let latest = asset::latest_api_url(repository())
+        .and_then(|url| fetch(&url))
+        .ok()
+        .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+        .and_then(|json| json.get("tag_name")?.as_str().map(str::to_owned))
+        .and_then(|tag| Version::parse(&tag).ok());
+    write(
+        file,
+        &Record {
+            at: unix(now),
+            latest,
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::ServiceError;
+
+    fn at(secs: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(secs)
+    }
+
+    fn release(tag: &str) -> impl Fn(&str) -> Result<String> {
+        let body = format!(r#"{{"tag_name":"{tag}"}}"#);
+        move |_| Ok(body.clone())
+    }
+
+    #[test]
+    fn newer_release_is_pending_and_checked_once_a_day() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sub/update-check");
+        assert!(is_due(&file, at(1000)));
+        refresh_with(&file, at(1000), &release("v0.13.0"));
+        let notice = pending(&file, "0.12.0").unwrap();
+        assert_eq!(
+            (notice.current.as_str(), notice.latest.as_str()),
+            ("0.12.0", "0.13.0")
+        );
+        assert!(!is_due(&file, at(1000 + 3600)));
+        assert!(is_due(&file, at(1000 + 24 * 3600)));
+    }
+
+    #[test]
+    fn nothing_is_pending_when_current_or_ahead() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("update-check");
+        refresh_with(&file, at(5), &release("0.12.0"));
+        assert_eq!(pending(&file, "0.12.0"), None);
+        assert_eq!(pending(&file, "0.13.0-dev"), None);
+    }
+
+    #[test]
+    fn failure_is_silent_and_not_retried_until_due() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("update-check");
+        let fail = |_: &str| -> Result<String> { Err(ServiceError::Data("offline".into())) };
+        refresh_with(&file, at(10), &fail);
+        assert_eq!(pending(&file, "0.12.0"), None);
+        assert!(!is_due(&file, at(20)));
+        refresh_with(&file, at(30), &|_: &str| Ok("not json".to_owned()));
+        assert_eq!(pending(&file, "0.12.0"), None);
+    }
+
+    #[test]
+    fn broken_cache_is_due_and_not_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("update-check");
+        std::fs::write(&file, "garbage").unwrap();
+        assert!(is_due(&file, at(1)));
+        assert_eq!(pending(&file, "0.12.0"), None);
+    }
+}
