@@ -420,3 +420,29 @@ describe("関係の無い枠を避ける（route.ts）", () => {
     expect(routes.get("a")?.length).toBe(2);
   });
 });
+
+describe("関係の無い枠しか通れないとき（route.ts）", () => {
+  it("枠が行く手をふさいでいても、線は引ける（横切りは最後の手段）", () => {
+    // 図の端から端までを 1 つの枠がふさぎ、その向こうへ行く線
+    const frame = {
+      id: "f",
+      box: { x: 120, y: -2000, width: 160, height: 4000 },
+      title: { x: 120, y: -2000, width: 160, height: 24 },
+      depth: 0,
+    };
+    const routes = routeWires(
+      [
+        {
+          id: "a",
+          net: "N1",
+          from: { at: { x: 3, y: 96 }, side: "right" as const },
+          to: { at: { x: 397, y: 96 }, side: "left" as const },
+          frames: new Set<string>(),
+        },
+      ],
+      [],
+      [frame],
+    );
+    expect(routes.get("a")?.at(-1)).toEqual({ x: 397, y: 96 });
+  });
+});

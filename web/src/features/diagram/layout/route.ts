@@ -83,6 +83,8 @@ interface Search {
   net: number;
   /** 枠の番号 + 1（盤面の frame）→ 線の両端と関係の無い枠なら 1（0 番は枠の外で 0） */
   foreign: Uint8Array;
+  /** true なら、関係の無い枠の中へは入らない（通れる道が無いときは null を返す） */
+  strict?: boolean;
   box: [number, number, number, number];
 }
 
@@ -141,6 +143,7 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
       if (qx < bx0 || qy < by0 || qx > bx1 || qy > by1) continue;
       const q = qy * nx + qx;
       if (blocked[q] && q !== s.goal) continue;
+      if (s.strict && s.foreign[frame[q] ?? 0] && q !== s.goal) continue;
       // 1 格子進む費用。足す順は変えない（浮動小数点の丸めが変わると、同じ費用の経路の選び方が変わりうる）
       const horizontal = nd < 2;
       const along = horizontal ? occH : occV;
@@ -377,16 +380,18 @@ function routeOne(
   };
   const [ax, ay] = [a % board.nx, Math.floor(a / board.nx)];
   const [bx, by] = [b % board.nx, Math.floor(b / board.nx)];
-  const near = search(board, work, {
-    ...s,
-    box: [
-      Math.max(0, Math.min(ax, bx) - MARGIN),
-      Math.max(0, Math.min(ay, by) - MARGIN),
-      Math.min(board.nx - 1, Math.max(ax, bx) + MARGIN),
-      Math.min(board.ny - 1, Math.max(ay, by) + MARGIN),
-    ],
-  });
-  // 近くの探索が関係のない枠を横切る経路になったときは、全体でも探して安いほうを取る（枠の外の遠回りを見逃さない）
+  const nearBox: Search["box"] = [
+    Math.max(0, Math.min(ax, bx) - MARGIN),
+    Math.max(0, Math.min(ay, by) - MARGIN),
+    Math.min(board.nx - 1, Math.max(ax, bx) + MARGIN),
+    Math.min(board.ny - 1, Math.max(ay, by) + MARGIN),
+  ];
+  // 関係の無い枠には入らない経路を、近く、全体の順で探す。無ければ（枠に囲まれた端子など）横切りに費用をつけて探す
+  const strict = { ...s, strict: true };
+  const clean = search(board, work, { ...strict, box: nearBox }) ?? search(board, work, strict);
+  if (clean) return clean;
+  const near = search(board, work, { ...s, box: nearBox });
+  // 近くの探索が関係のない枠を横切る経路になったときは、全体でも探して安いほうを取る
   if (near && near.cost >= COST.frameCross) {
     const whole = search(board, work, s);
     return whole && whole.cost < near.cost ? whole : near;
