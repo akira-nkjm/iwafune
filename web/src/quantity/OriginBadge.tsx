@@ -38,8 +38,8 @@ export function OriginBadge({
       <span className="shrink-0">{originText}</span>
       {evidenceText && origin !== "unset" && (
         <span className={cn("shrink-0", weak ? "text-warn-ink" : "text-ink-4")}>
-            · {evidenceText}
-          </span>
+          · {evidenceText}
+        </span>
       )}
       {source && <span className="min-w-0 truncate text-ink-4">· {source}</span>}
     </span>
