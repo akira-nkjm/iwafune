@@ -396,7 +396,7 @@ function routeOne(
   // 関係の無い枠には入らない経路を、近く、全体の順で探す。無ければ（枠に囲まれた端子など）横切りに費用をつけて探す
   const strict = { ...s, strict: true };
   const clean =
-    search(board, work, { ...strict, box: nearBox, limit: STRICT_LIMIT }) ??
+    search(board, work, { ...strict, box: nearBox }) ??
     search(board, work, { ...strict, limit: STRICT_LIMIT });
   if (clean) return clean;
   const near = search(board, work, { ...s, box: nearBox });
