@@ -24,7 +24,7 @@ pub struct Env {
 
 impl Env {
     pub fn system() -> Self {
-        let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+        let set = |name: &str| std::env::var_os(name).is_some();
         Self {
             stderr_is_terminal: std::io::IsTerminal::is_terminal(&std::io::stderr()),
             ci: set("CI"),
@@ -87,14 +87,16 @@ fn start_with(
             n.latest, n.current
         );
     }
-    if !notice::is_due(&file, SystemTime::now()) {
+    if !notice::begin(&file, SystemTime::now()) {
         return None;
     }
     let (tx, done) = mpsc::channel();
-    std::thread::spawn(move || {
-        refresh(&file);
-        let _ = tx.send(());
-    });
+    std::thread::Builder::new()
+        .spawn(move || {
+            refresh(&file);
+            let _ = tx.send(());
+        })
+        .ok()?;
     Some(Pending { done })
 }
 

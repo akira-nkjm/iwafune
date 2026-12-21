@@ -56,7 +56,11 @@ fn write(file: &Path, record: &Record) {
     if let Some(dir) = file.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(file, body);
+    // 同じディレクトリの一時ファイルに書いてから置き換える（並行するコマンドが書きかけを読まない）
+    let tmp = file.with_extension(format!("tmp{}", std::process::id()));
+    if std::fs::write(&tmp, body).is_ok() && std::fs::rename(&tmp, file).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
 }
 
 fn unix(now: SystemTime) -> u64 {
@@ -83,6 +87,22 @@ pub fn is_due(file: &Path, now: SystemTime) -> bool {
     }
 }
 
+/// 確認する番なら、試行の時刻を**通信の前に**記録して true を返す（見つけていた版は残す）。
+/// 通信が遅くてプロセスが先に終わっても、次の確認は 1 日後になる。並行するコマンドも、先に記録した側だけが確認する。
+pub fn begin(file: &Path, now: SystemTime) -> bool {
+    if !is_due(file, now) {
+        return false;
+    }
+    write(
+        file,
+        &Record {
+            at: unix(now),
+            latest: read(file).and_then(|r| r.latest),
+        },
+    );
+    true
+}
+
 /// 最新のリリースを問い合わせて記録する。失敗は黙って記録だけする（呼び出し側へは返さない）。
 pub fn refresh(file: &Path, now: SystemTime) {
     refresh_with(file, now, &|url| {
@@ -98,6 +118,8 @@ pub fn refresh_with(file: &Path, now: SystemTime, fetch: &dyn Fn(&str) -> Result
         .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
         .and_then(|json| json.get("tag_name")?.as_str().map(str::to_owned))
         .and_then(|tag| Version::parse(&tag).ok());
+    // 失敗したときは、前に見つけた版を消さない
+    let latest = latest.or_else(|| read(file).and_then(|r| r.latest));
     write(
         file,
         &Record {
@@ -155,6 +177,21 @@ mod tests {
         assert!(!is_due(&file, at(20)));
         refresh_with(&file, at(30), &|_: &str| Ok("not json".to_owned()));
         assert_eq!(pending(&file, "0.12.0"), None);
+    }
+
+    #[test]
+    fn begin_claims_the_day_before_any_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("update-check");
+        refresh_with(&file, at(0), &release("0.13.0"));
+        assert!(begin(&file, at(24 * 3600)));
+        assert!(!begin(&file, at(24 * 3600 + 1)));
+        // the version found earlier survives, even when the lookup then fails
+        assert!(pending(&file, "0.12.0").is_some());
+        refresh_with(&file, at(24 * 3600 + 2), &|_: &str| -> Result<String> {
+            Err(ServiceError::Data("offline".into()))
+        });
+        assert!(pending(&file, "0.12.0").is_some());
     }
 
     #[test]
