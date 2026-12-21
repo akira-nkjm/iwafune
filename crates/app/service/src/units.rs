@@ -133,7 +133,10 @@ pub fn quantity_from_si(
         .and_then(|u| parse_unit(u).ok().map(|unit| (u, unit.dimension())));
     let formatted = match (unit_dim, dimension) {
         (Some((u, _)), _) => format_in_unit(si, u).ok(),
-        (None, Some(d)) => format_quantity(si, d).ok(),
+        // 名前の無い次元は SI の組立単位の式（`m^2*kg/(s^3*A*K)`）が来るので、そのまま単位として整形する
+        (None, Some(d)) => format_quantity(si, d)
+            .ok()
+            .or_else(|| format_in_unit(si, d).ok()),
         (None, None) => None,
     };
     let formatted = formatted.unwrap_or_else(|| FormattedQuantity {
@@ -149,6 +152,11 @@ pub fn quantity_from_si(
             .to_owned(),
     };
     view(si, formatted, dim_name)
+}
+
+/// 次元名として読めるか（名前の無い組立次元なら false）。
+pub fn is_named_dimension(name: &str) -> bool {
+    format_quantity(0.0, name).is_ok()
 }
 
 /// 割合（0〜1 の比）を `%` で表示する（例: 0.1 → `"10.0 %"`）。

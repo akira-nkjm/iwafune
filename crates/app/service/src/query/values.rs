@@ -1,7 +1,9 @@
 //! 解決済みの値・書かれた量 → 表示用の型。表示文字列はすべて `crate::units`（中身は `sat_units::format`）で作る。
 
 use crate::dto::{QuantityView, StateBounds, ValueData, ValueView};
-use crate::units::{number_text, quantity_auto, quantity_from_authored, quantity_from_si};
+use crate::units::{
+    is_named_dimension, number_text, quantity_auto, quantity_from_authored, quantity_from_si,
+};
 use fune_model::resolve::{ResolvedValue, SiScalar, SiValue};
 use fune_model::value::{Quantity, Value};
 use std::collections::BTreeMap;
@@ -17,11 +19,12 @@ pub(crate) fn authored_quantity(q: &Quantity, dimension: Option<&str>) -> Quanti
     })
 }
 
-/// SI 値を、次元名があれば自動の単位で、無ければ表示単位で整形する。
+/// SI 値を、次元名があれば自動の単位で、無ければ（名前の無い組立次元なら）表示単位で整形する。
+/// 表示単位も無ければ SI の組立単位の式を付ける。単位なしの数値にはしない。
 fn si_view(si: f64, rv: &ResolvedValue) -> QuantityView {
     match rv.dimension.as_deref() {
-        Some(d) => quantity_auto(si, d),
-        None => quantity_from_si(si, Some(rv.display_unit.as_str()), None),
+        Some(d) if is_named_dimension(d) => quantity_auto(si, d),
+        d => quantity_from_si(si, Some(rv.display_unit.as_str()), d),
     }
 }
 
@@ -280,5 +283,29 @@ mod tests {
         let with_on = BTreeMap::from([("on".to_owned(), q(1.0)), ("peak".to_owned(), q(5.0))]);
         assert_eq!(representative_state(&with_on).as_deref(), Some("on"));
         assert_eq!(representative_state(&BTreeMap::new()), None);
+    }
+
+    /// 名前の無い組立次元（mV/K）でも、表示単位で単位付きに出る。表示単位が無ければ SI の組立単位を付ける。
+    #[test]
+    fn unnamed_dimension_keeps_its_unit() {
+        let rv = |display_unit: &str| ResolvedValue {
+            value: fune_model::resolve::Cell::Unset,
+            origin: fune_model::resolve::Origin::Unset,
+            evidence: fune_model::resolve::Evidence::Unsourced,
+            dimension: Some("m^2*kg/(s^3*A*K)".into()),
+            display_unit: display_unit.into(),
+            authored: None,
+            from: None,
+            loc: None,
+        };
+        assert_eq!(si_view(-0.00666, &rv("mV/K")).display, "-6.66 mV/K");
+        assert_eq!(si_view(2e-6, &rv("µA/K")).display, "2.00 µA/K");
+        let bare = si_view(-0.00666, &rv("")).display;
+        assert!(bare.contains('K'), "{bare}");
+        let named = ResolvedValue {
+            dimension: Some("Power".into()),
+            ..rv("W")
+        };
+        assert_eq!(si_view(2.0, &named).display, "2.00 W");
     }
 }
