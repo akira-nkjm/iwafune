@@ -270,6 +270,26 @@ describe("グループをたたむ", () => {
     expect(m.edges.every((e) => !e.ends.includes("TRX"))).toBe(true);
   });
 
+  it("隠した系の部品が中心の線は、たたむと残りの端どうしの線にならない", () => {
+    const d = withBus();
+    const can = d.nets.find((n) => n.id === "CAN") as NetView;
+    const trx = can.members.find((m) => m.part === "TRX");
+    if (!trx) throw new Error("no TRX");
+    const design = {
+      ...d,
+      nets: d.nets.map((n) => (n.id === "CAN" ? { ...n, hub: { port: trx, collects: false } } : n)),
+    };
+    const edges = (folded: string[]) =>
+      buildModel(design, {
+        layers: both,
+        mergeSiblings: false,
+        hiddenSystems: new Set(["comm"]),
+        foldedGroups: new Set(folded),
+      }).edges.filter((e) => e.nets.includes("CAN"));
+    expect(edges([])).toEqual([]);
+    expect(edges(["bus"])).toEqual([]);
+  });
+
   it("たたんだカードに接する線は、外側の部品も切り離せない", () => {
     const m = open(["bus"]);
     for (const e of m.edges)

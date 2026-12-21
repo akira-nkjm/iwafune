@@ -312,6 +312,13 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
   for (const net of design.nets.toSorted((a, b) => a.id.localeCompare(b.id))) {
     const layer = layerOf(net);
     if (!opts.layers.has(layer)) continue;
+    // 隠した系の部品が中心（ハブ）の線は、たたんだカードの中にあっても丸ごと出さない
+    // （隠れたハブを残りの端どうしの線に置き換えない。たたまなければカードごと消えるのと同じ）
+    const hubPart = net.hub?.port.part;
+    const hubCard = hubPart ? cardOfPart.get(hubPart) : undefined;
+    const hubSystem = hubPart ? partSystem.get(hubPart) : undefined;
+    if (hubCard && foldedCards.has(hubCard) && hubSystem && opts.hiddenSystems?.has(hubSystem))
+      continue;
     const seen = new Set<string>();
     const ends: End[] = [];
     for (const m of net.members) {
