@@ -29,7 +29,12 @@ pub struct Notice {
 /// 確認の記録のファイル（ユーザーのキャッシュ。データのキャッシュの親）。
 pub fn cache_file() -> Result<PathBuf> {
     let data = crate::data::cache_dir()?;
-    let dir = data.parent().map_or(data.clone(), Path::to_path_buf);
+    // `IWAFUNE_DATA_DIR` で場所を指定したときは、その親には書かない（指定したディレクトリの中だけを使う）
+    let overridden = std::env::var_os("IWAFUNE_DATA_DIR").is_some_and(|d| !d.is_empty());
+    let dir = match data.parent() {
+        Some(parent) if !overridden => parent.to_path_buf(),
+        _ => data,
+    };
     Ok(dir.join(FILE))
 }
 
