@@ -5,7 +5,7 @@ import type { DiagramModel } from "../model";
  * 結果が変わる変更をしたら、必ず上げる。結果を残す鍵（`planKey`）に入るので、上げると古い結果は使われない。
  * 上げ忘れは plan-key.test.ts が（デモの結果の写しとの照合で）見つける。
  */
-export const LAYOUT_VERSION = 2;
+export const LAYOUT_VERSION = 3;
 
 /** オブジェクトのキーを並べ替えて JSON にする（同じ中身なら、作られ方に依らず同じ文字列） */
 function stable(value: unknown): string {

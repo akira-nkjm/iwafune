@@ -359,3 +359,54 @@ describe("升目の逆引き", () => {
     expect(index.get(1)).toBeUndefined();
   });
 });
+
+describe("関係の無い枠を避ける（route.ts）", () => {
+  it("両端が入っていない枠は、迂回できるなら横切らない", () => {
+    const frame = {
+      id: "f",
+      box: { x: 120, y: 24, width: 160, height: 96 },
+      title: { x: 120, y: 24, width: 160, height: 24 },
+      depth: 0,
+    };
+    const routes = routeWires(
+      [
+        {
+          id: "a",
+          net: "N1",
+          from: { at: { x: 3, y: 96 }, side: "right" as const },
+          to: { at: { x: 397, y: 96 }, side: "left" as const },
+          frames: new Set<string>(),
+        },
+      ],
+      [],
+      [frame],
+    );
+    const a = routes.get("a") ?? [];
+    const inside = a.some((p) => p.x > 120 && p.x < 280 && p.y > 24 && p.y < 120);
+    expect(a.length).toBeGreaterThan(2);
+    expect(inside).toBe(false);
+  });
+
+  it("両端が入っている枠の中は、これまでどおり通れる", () => {
+    const frame = {
+      id: "f",
+      box: { x: 0, y: 0, width: 400, height: 200 },
+      title: { x: 280, y: 0, width: 120, height: 24 },
+      depth: 0,
+    };
+    const routes = routeWires(
+      [
+        {
+          id: "a",
+          net: "N1",
+          from: { at: { x: 40, y: 96 }, side: "right" as const },
+          to: { at: { x: 360, y: 96 }, side: "left" as const },
+          frames: new Set(["f"]),
+        },
+      ],
+      [],
+      [frame],
+    );
+    expect(routes.get("a")?.length).toBe(2);
+  });
+});

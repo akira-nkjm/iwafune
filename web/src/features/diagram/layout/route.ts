@@ -25,6 +25,8 @@ const COST = {
   corner: 40,
   /** 線の両端が入っていない枠の中を通る 1 格子（枠の間の通り道を優先する） */
   foreign: 0.4,
+  /** 線の両端と関係の無い枠の縁を横切って中へ入る（出る）1 回。通れる道が無いときだけ横切る */
+  frameCross: 60,
   /** 枠の縁（とその内外 1 格子）に沿って走る 1 格子 */
   border: 3,
   /** 同じネットの線の上を進む 1 格子（幹の共有を少しだけ好む） */
@@ -159,6 +161,10 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
       const bit = horizontal ? 1 : 2;
       if (((border[q] ?? 0) & bit) !== 0 && (ib & bit) !== 0) c += COST.border;
       if (s.foreign[frame[q] ?? 0]) c += COST.foreign;
+      // 関係の無い枠の縁を横切る（中へ入る・外へ出る・別の枠へ移る）
+      const fq = frame[q] ?? 0;
+      const fi = frame[i] ?? 0;
+      if (fq !== fi && (s.foreign[fq] || s.foreign[fi])) c += COST.frameCross;
       relax(q * 4 + nd, base + c, state, rest(qx, qy));
     }
   }
