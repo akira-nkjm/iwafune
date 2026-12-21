@@ -150,7 +150,7 @@ Checking the latest release...
 端末でふつうのコマンドを実行したとき、新しいリリースがあれば `fune` が標準エラーに知らせます。
 
 ```text
-fune 0.13.0 が出ています（いまは 0.12.0）。`fune self-update` で更新できます。
+fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.
 ```
 
 このために `fune` は、最新のリリースを GitHub に 1 日に 1 回まで問い合わせます。最後に確かめた時刻と見つけた版は、ユーザーのキャッシュ（`~/.cache/iwafune/`、または `$XDG_CACHE_HOME` の下）の `update-check` に残します。問い合わせの制限時間は短く、コマンドと並べて行うので、ネットワークが遅くても無くても、出力と終了コードは変わりません。表示されるお知らせは、前回の確認の結果です。

@@ -83,7 +83,7 @@ fn start_with(
     let file = file?;
     if let Some(n) = notice::pending(&file, env!("CARGO_PKG_VERSION")) {
         eprintln!(
-            "fune {} が出ています（いまは {}）。`fune self-update` で更新できます。",
+            "fune {} is available (you have {}). Run `fune self-update` to update.",
             n.latest, n.current
         );
     }

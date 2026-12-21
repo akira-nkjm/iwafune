@@ -150,7 +150,7 @@ Before it replaces anything, `self-update` downloads the archive with `curl`, un
 When you run an ordinary command in a terminal, `fune` tells you on stderr if a newer release exists:
 
 ```text
-fune 0.13.0 が出ています（いまは 0.12.0）。`fune self-update` で更新できます。
+fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.
 ```
 
 To do this, `fune` asks GitHub for the latest release at most once a day. The time of the last check and the version it found are kept in `update-check` in your user cache (`~/.cache/iwafune/`, or under `$XDG_CACHE_HOME`). The check has a short time limit and runs beside your command, so a slow or missing network does not change the output or the exit code. The notice that appears comes from the last check.
