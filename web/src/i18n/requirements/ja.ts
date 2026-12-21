@@ -7,6 +7,10 @@ export const requirementsJa = {
       "requirements/<ID>.toml（文・制約・量化・出典）。適合表は、確かめる先の解析の判定・バジェットを量化したケースで集めたもの",
     tabCompliance: "適合表",
     tabList: "要求の一覧",
+    tabGraph: "グラフ",
+    graphRequirements: "要求（上位 → 下位）",
+    graphHint:
+      "クリックで上下のつながりを強調、ダブルクリックで編集。親子は `derives_from`（子が親を指す）",
     add: "要求を追加",
     edit: "編集",
     remove: "削除",
@@ -59,6 +63,9 @@ export const requirementsJa = {
       quantity: "制約する量の次元",
       quantityHint: "Mass・Power・Temperature など。制約の値の単位はこの次元でなければなりません",
       source: "出典",
+      derivesFrom: "上位の要求",
+      derivesFromHint:
+        "親の要求の ID をカンマ区切りで（例: R_MISSION）。循環や存在しない ID は検査が出す",
       kind: "制約の向き",
       value: "値",
       tolerance: "許容の幅（等しいときだけ）",

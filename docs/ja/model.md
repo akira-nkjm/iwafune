@@ -2082,7 +2082,7 @@ by           = "system-lead"
 
 ### 7.9 requirements/: 要求ごとに 1 ファイルと適合表
 
-要求は平らな一覧です（ツリー、親子、配分はありません。ツリーは #10 の範囲外です）。ID はファイル名です。要求は
+要求は平らな一覧で、上位の要求への参照（`derives_from`）を任意に持てます（配分はありません）。ID はファイル名です。要求は
 何を、どのように、どのケースについて制約し、どこから来て、何が確かめるかを述べます。**判定はここでは決めません。** 要求が指す
 解析の検査またはバジェットの判定であり、適合表がそれらを集めます。
 ```toml
@@ -2091,6 +2091,7 @@ label     = "Battery operating temperature"
 statement = "The battery shall stay above 0 degC in every analysis case."
 quantity  = "Temperature"           # the dimension of the constrained quantity (the unit of the constraint must have it)
 source    = "ds_vendor"             # a source ID (sources/). A missing source is a warning
+derives_from = ["R_MISSION"]        # optional: the parent requirements (a child points to its parents)
 
 [constraint]
 kind  = "at_least"                  # at_most / at_least / equal / range
@@ -2117,7 +2118,9 @@ check    = "range_low:BAT:operating"
   解析を走らせなければ分かりません。そのため `fune check` が検証するのは静的なものだけです（登録された解析に対する解析の ID、バジェットの種類、次元、参照、ID）。
   適合表は解析を走らせるときにキーを検証します。解析が作らなかったキーは、行を、作られたキーを添えた「未検証」にします。
   （`fune_model::design::ANALYSIS_IDS` は解析のレジストリを写しています。fune-model は sat-analysis に依存できないからです。fune-projection のテストが、両者が一致することを確かめます。）
-- マヌーバと違い、名前の変更はありません。要求を ID で参照するものはないからです。要求が指す出典やケースの削除は、編集の検査が拒否します（`ref.source`、`ref.case`）。
+- **親子**（`derives_from`、任意）: この要求が導かれた上位の要求の ID の一覧です（ミッション要求 → システム要求）。子が親を指します。検査は、自分自身を指す（`requirement.derives_self`）、存在しない ID（`ref.requirement`）、重複（`requirement.derives_duplicate`）、循環（`requirement.derives_cycle`。循環上のすべての要求に出ます）を誤りにします。
+  親子は要求を整理するだけで、判定は引き継ぎません（GUI のグラフタブが 出典 → 要求 → 確かめる先 を描きます）。編集は `--derives-from R_A,R_B` か `fune set requirements.<ID>.derives_from R_A,R_B` です。
+- マヌーバと違い、名前の変更はありません。要求を削除すると、子の `derives_from` からその ID が外れます。要求が指す出典やケースの削除は、編集の検査が拒否します（`ref.source`、`ref.case`）。
 - 書き方: 最上位の値のあとで、`[constraint]`、`[quantify]`、`[verify]` は見出しのテーブルで、中の量は `{ value, unit }` です
   （`fune_store::write::records::REQUIREMENT_SECTIONS`）。編集は `fune requirement add|set|rm` を使います（GUI は同じ引数を `POST /ops/from_command` に送ります）。
 

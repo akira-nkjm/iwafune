@@ -1,7 +1,8 @@
-label     = "S-band downlink margin"
-statement = "The S-band downlink margin to the primary ground station shall be at least 3 dB."
-quantity  = "Dimensionless"
-source    = "sys_judgement"
+label        = "S-band downlink margin"
+statement    = "The S-band downlink margin to the primary ground station shall be at least 3 dB."
+quantity     = "Dimensionless"
+source       = "sys_judgement"
+derives_from = ["R_LINK_MARGIN"]
 
 [constraint]
 kind  = "at_least"

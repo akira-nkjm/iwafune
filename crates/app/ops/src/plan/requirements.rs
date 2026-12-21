@@ -36,7 +36,18 @@ pub(super) fn remove_requirement(
         Record::Requirement,
         id,
         &layout::requirement_file(id),
-    )
+    )?;
+    // 親として指していた子からは、その ID を外す（残すと子の `ref.requirement` で計画が拒まれ、解析のための一時的な削除もできない）
+    for child in design
+        .requirements
+        .values()
+        .filter(|c| c.derives_from.iter().any(|p| p.as_str() == id))
+    {
+        let mut pruned = child.clone();
+        pruned.derives_from.retain(|p| p.as_str() != id);
+        set(edits, design, &pruned)?;
+    }
+    Ok(())
 }
 
 pub(super) fn set(edits: &mut Edits, design: &Design, r: &Requirement) -> Result<(), OpError> {

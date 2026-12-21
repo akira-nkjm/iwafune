@@ -2107,7 +2107,7 @@ it is referenced by the URL in `ref`, and the SHA-256 of what was retrieved is k
 
 ### 7.9 requirements/: one file per requirement, and the compliance table
 
-A requirement is a flat list (no tree, no parent and child, no allocation; the tree is out of scope of #10). The ID is the file name. A requirement says
+A requirement is a flat list with an optional parent link (`derives_from`; there is no allocation). The ID is the file name. A requirement says
 what it constrains, how, for which cases, where it comes from, and what verifies it. **The verdict is not decided here**: it is the verdict of the
 analysis check or the budget that the requirement points to, and the compliance table collects them.
 
@@ -2117,6 +2117,7 @@ label     = "Battery operating temperature"
 statement = "The battery shall stay above 0 degC in every analysis case."
 quantity  = "Temperature"           # the dimension of the constrained quantity (the unit of the constraint must have it)
 source    = "ds_vendor"             # a source ID (sources/). A missing source is a warning
+derives_from = ["R_MISSION"]        # optional: the parent requirements (a child points to its parents)
 
 [constraint]
 kind  = "at_least"                  # at_most / at_least / equal / range
@@ -2138,12 +2139,15 @@ check    = "range_low:BAT:operating"
   or `budget` (`mass` / `power` / `data`; its dimension must match `quantity`, `requirement.verify_dimension`). A `check` without an `analysis`, or a `budget` together with an `analysis`, is an error.
   Without `check`, the verdict of the analysis as a whole (the worst of its checks) counts. If several checks share the key (per mode, per component), the worst one counts.
   A `check` matches a produced key by prefix at a separator (`margin` covers `margin:s_down@TOKYO_GS`), so one requirement can cover every link and station.
+- **Parent and child** (`derives_from`, optional): a list of requirement IDs, the requirements this one is derived from (mission requirement → system requirement). A child points to its parents. The check reports
+  a requirement that names itself (`requirement.derives_self`), an ID that does not exist (`ref.requirement`), a repeated ID (`requirement.derives_duplicate`) and a cycle (`requirement.derives_cycle`, reported on every requirement on the cycle).
+  The link only organizes the requirements (the GUI graph tab shows source → requirement → verification); verdicts are not inherited. Edit it with `--derives-from R_A,R_B` or `fune set requirements.<ID>.derives_from R_A,R_B`.
 - `input` (top level, optional): the analysis input the requirement gives (`mission_duration`); see "Criteria live in requirements" below. It is not part of `[verify]`.
 - **Where the check keys are validated**: a check key is a string the analysis builds each run (`dod`, `margin:s_down@TOKYO_GS`, `range_low:BAT:operating`), so the set of keys cannot be known without
   running the analysis. `fune check` therefore validates only what is static (the analysis ID against the registered analyses, the budget kind, the dimension, the references and the ID),
   and the compliance table validates the key when it runs the analysis: a key the analysis did not produce makes the row "not verified" with the keys that were produced.
   (`fune_model::design::ANALYSIS_IDS` mirrors the analysis registry because fune-model cannot depend on sat-analysis; a fune-projection test checks that they agree.)
-- Unlike the maneuver, there is no rename: nothing refers to a requirement by ID. Removing a source or a case that a requirement points to is refused by the edit check (`ref.source`, `ref.case`).
+- Unlike the maneuver, there is no rename. Removing a requirement drops its ID from the `derives_from` of its children. Removing a source or a case that a requirement points to is refused by the edit check (`ref.source`, `ref.case`).
 - How to write: after the top-level values, `[constraint]`, `[quantify]` and `[verify]` are heading tables, and quantities inside are `{ value, unit }`
   (`fune_store::write::records::REQUIREMENT_SECTIONS`). Edits use `fune requirement add|set|rm` (the GUI sends the same arguments to `POST /ops/from_command`).
 

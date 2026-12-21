@@ -9,6 +9,10 @@ export const requirementsEn: typeof requirementsJa = {
       "requirements/<ID>.toml (statement, constraint, quantification, source). The compliance table collects the verdicts of the analysis checks and budgets that verify each requirement, over the cases it must hold for",
     tabCompliance: "Compliance",
     tabList: "Requirements",
+    tabGraph: "Graph",
+    graphRequirements: "Requirements (parent → child)",
+    graphHint:
+      "Click to highlight what a node depends on and what depends on it; double-click to edit. Parent links are `derives_from` (a child points to its parent)",
     add: "Add requirement",
     edit: "Edit",
     remove: "Remove",
@@ -62,6 +66,9 @@ export const requirementsEn: typeof requirementsJa = {
       quantityHint:
         "Mass, Power, Temperature, … The unit of the constraint must have this dimension",
       source: "Source",
+      derivesFrom: "Parent requirements",
+      derivesFromHint:
+        "Comma-separated IDs of the requirements this one derives from (e.g. R_MISSION). Cycles and unknown IDs are reported by the check",
       kind: "Direction of the constraint",
       value: "Value",
       tolerance: "Tolerance (equal only)",

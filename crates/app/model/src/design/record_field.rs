@@ -113,6 +113,7 @@ const REQUIREMENT_FIELDS: &[FieldSpec] = &[
     f("statement_en", Text),
     f("quantity", Text),
     f("source", Text),
+    f("derives_from", List),
     f("input", Choice(RequirementInput::NAMES)),
     f("constraint.kind", Choice(ConstraintKind::NAMES)),
     f("constraint.value", Q),

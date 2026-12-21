@@ -18,6 +18,7 @@ fn requirement(id: &str) -> Requirement {
         statement_en: None,
         quantity: "Mass".into(),
         source: Some("sys_judgement".into()),
+        derives_from: Vec::new(),
         input: None,
         constraint: Constraint {
             kind: ConstraintKind::AtMost,
@@ -145,4 +146,14 @@ fn moved_criterion_settings_cannot_be_set_but_can_be_unset() {
         value: None,
     };
     assert!(plan(&snap, &[unset]).is_ok());
+}
+
+#[test]
+fn removing_a_parent_requirement_drops_it_from_its_children() {
+    let snap = snapshot();
+    let op = Op::RemoveRequirement {
+        id: "R_LINK_MARGIN".into(),
+    };
+    let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
+    assert!(!written(&p, "requirements/R_LINK_S.toml").contains("derives_from"));
 }

@@ -25,6 +25,7 @@ fn text(a: &RequirementArgs) -> RequirementText {
         label: a.label.clone(),
         quantity: a.quantity.clone(),
         source: a.source.clone(),
+        derives_from: a.derives_from.clone(),
         kind: a.kind.clone(),
         value: a.value.clone(),
         value_from: a.value_from.clone(),
