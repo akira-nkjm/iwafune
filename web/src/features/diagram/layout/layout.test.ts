@@ -430,6 +430,7 @@ describe("関係の無い枠しか通れないとき（route.ts）", () => {
       title: { x: 120, y: -2000, width: 160, height: 24 },
       depth: 0,
     };
+    const unrouted = new Set<string>();
     const routes = routeWires(
       [
         {
@@ -442,7 +443,10 @@ describe("関係の無い枠しか通れないとき（route.ts）", () => {
       ],
       [],
       [frame],
+      unrouted,
     );
     expect(routes.get("a")?.at(-1)).toEqual({ x: 397, y: 96 });
+    // 端どうしを段差でつないだだけの代わりの線ではなく、探索で見つけた経路であること
+    expect(unrouted.size).toBe(0);
   });
 });
