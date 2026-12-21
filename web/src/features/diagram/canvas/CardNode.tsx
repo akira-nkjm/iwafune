@@ -73,7 +73,7 @@ export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
               type="button"
               title={td.unfoldGroup}
               aria-label={td.unfoldGroup}
-              className="nodrag nopan mr-0.5 inline-block rounded align-middle hover:bg-black/10"
+              className="nodrag nopan mr-0.5 inline-block rounded align-middle hover:bg-panel-2"
               onClick={(e) => {
                 e.stopPropagation();
                 if (card.folded) data.onUnfold?.(card.folded.group);

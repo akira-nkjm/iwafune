@@ -39,7 +39,7 @@ export function ContainerNode({ id, data, width, height, selected }: NodeProps<C
             type="button"
             title={td.foldGroup}
             aria-label={td.foldGroup}
-            className="nodrag nopan rounded p-0.5 hover:bg-black/10"
+            className="nodrag nopan rounded p-0.5 hover:bg-panel-2"
             onClick={(e) => {
               e.stopPropagation();
               data.onFold?.(viewIdOf(id));
