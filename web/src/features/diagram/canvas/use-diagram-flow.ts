@@ -49,19 +49,31 @@ export function useDiagramModel(
   layers: ReadonlySet<Layer>,
   merge: boolean,
   hiddenSystems: ReadonlySet<System>,
+  foldedGroups: ReadonlySet<string>,
 ) {
   const lang = useLang();
   const model = useStableModel(
     useMemo(
-      () => (d ? buildModel(d, { layers, mergeSiblings: merge, lang, hiddenSystems }) : null),
-      [d, layers, merge, lang, hiddenSystems],
+      () =>
+        d
+          ? buildModel(d, { layers, mergeSiblings: merge, lang, hiddenSystems, foldedGroups })
+          : null,
+      [d, layers, merge, lang, hiddenSystems, foldedGroups],
     ),
   );
   const full = useStableModel(
     useMemo(
       () =>
-        d ? buildModel(d, { layers: ALL_LAYERS, mergeSiblings: merge, lang, hiddenSystems }) : null,
-      [d, merge, lang, hiddenSystems],
+        d
+          ? buildModel(d, {
+              layers: ALL_LAYERS,
+              mergeSiblings: merge,
+              lang,
+              hiddenSystems,
+              foldedGroups,
+            })
+          : null,
+      [d, merge, lang, hiddenSystems, foldedGroups],
     ),
   );
   const [plan, setPlan] = useState<{ full: DiagramModel; plan: LayoutPlan } | null>(null);
@@ -137,6 +149,7 @@ export function useDiagramFlow(
   d: DesignView | undefined,
   model: DiagramModel | null,
   layout: DiagramLayout | null,
+  onToggleFold?: (group: string) => void,
 ) {
   const persist = usePersistLayout();
   const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
@@ -210,14 +223,14 @@ export function useDiagramFlow(
       return { ...edge, sourceHandle, targetHandle, data: { ...edge.data, manual } };
     });
     setNodes(
-      flowNodes(model, layout, saved, { onResized }).map((n) =>
+      flowNodes(model, layout, saved, { onResized, onToggleFold }).map((n) =>
         attachments.has(n.id)
           ? { ...n, data: { ...n.data, attachments: attachments.get(n.id) } }
           : n,
       ),
     );
     setEdges(edges);
-  }, [d, model, layout, saved, moved, onResized, setNodes, setEdges]);
+  }, [d, model, layout, saved, moved, onResized, onToggleFold, setNodes, setEdges]);
   const onNodeDragStop = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");

@@ -37,6 +37,9 @@ export const diagramEn: typeof diagramJa = {
     autoLayoutTitle:
       "Move the groups and cards you moved back to their automatic positions. Hand-drawn wires stay as they are.",
     autoLayoutSummary: "Reset group and card positions",
+    foldGroup: "Fold this group",
+    unfoldGroup: "Unfold this group",
+    foldedParts: (n: number) => `${n} ${n === 1 ? "part" : "parts"}`,
     resizeSummary: (id: string) => `Resize ${id}`,
     moveSummary: (ids: string) => `Move ${ids}`,
     connectSummary: (port: string, net: string) => `Connect ${port} to ${net}`,

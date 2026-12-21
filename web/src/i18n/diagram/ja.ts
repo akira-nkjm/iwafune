@@ -34,6 +34,9 @@ export const diagramJa = {
     autoLayoutTitle:
       "手で動かした枠とカードを、自動で並べた位置に戻します。手で引いた線はそのまま残ります。",
     autoLayoutSummary: "枠とカードの位置を自動に戻す",
+    foldGroup: "このグループをたたむ",
+    unfoldGroup: "このグループを開く",
+    foldedParts: (n: number) => `部品 ${n} 点`,
     resizeSummary: (id: string) => `${id} の枠の大きさ`,
     moveSummary: (ids: string) => `${ids} の位置`,
     connectSummary: (port: string, net: string) => `${port} を ${net} に接続`,
