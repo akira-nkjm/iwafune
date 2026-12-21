@@ -167,14 +167,14 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/noto-sans-jp':
+        specifier: 5.3.2
+        version: 5.3.2
+      '@fontsource-variable/noto-sans-mono':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource-variable/noto-sans-mono':
-        specifier: 5.3.0
-        version: 5.3.0
       '@fontsource/biz-udgothic':
-        specifier: 5.3.0
-        version: 5.3.0
+        specifier: 5.3.1
+        version: 5.3.1
       '@react-three/drei':
         specifier: 10.7.9
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.9)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.3)(@types/three@0.187.0)(immer@11.2.9)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
@@ -427,14 +427,14 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/noto-sans-jp@5.3.1':
-    resolution: {integrity: sha512-/anGvJFc5y36f8DJ+3TSh2+KAvaRLA9PaLUMvneeY5s4j8m+8X4F3lE/sjTuG9YI5BX4sykvCk4TuJMG7ecMRQ==}
+  '@fontsource-variable/noto-sans-jp@5.3.2':
+    resolution: {integrity: sha512-cTSTDvPrhRmsn1Ks55chkQ364Tem6a0MVrFhgscMPf62CP6+vK27s3mLSZMyB0hwte7HafZ+g1EBtltPZGaJIA==}
 
-  '@fontsource-variable/noto-sans-mono@5.3.0':
-    resolution: {integrity: sha512-EgozyWG4nG2U1OT+zfdyHP1L8O0fUFMUBOilVF9urTshqIdfeGV9/FUQxaNHdPvHtV1cQCs1Ql0W1q93SiPK2w==}
+  '@fontsource-variable/noto-sans-mono@5.3.1':
+    resolution: {integrity: sha512-RgJzbamLkmJQSLK5WrDpmX9H58ceFSk+HOm7f8LBBao9aRCt6LZWrAmgR4or9Rm0ceMOJjZuCLlW3j8izIAyYw==}
 
-  '@fontsource/biz-udgothic@5.3.0':
-    resolution: {integrity: sha512-1jccDNmjsrgfxXa4MiBQzvhg+z8McslunaiSUl3OWB9QrUYzbp88tD78soiwqp2U5ZFXG/BvBT1Rhgd6tOgGwQ==}
+  '@fontsource/biz-udgothic@5.3.1':
+    resolution: {integrity: sha512-3pLI6va8/kg+PSnA3EtR9u9RnGCA7ZF1+3SAc/NOrBKPcyeywwsIwxIPisT28jwK2CewRaVDllpCkkIrWrYutA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -2969,11 +2969,11 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/noto-sans-jp@5.3.1': {}
+  '@fontsource-variable/noto-sans-jp@5.3.2': {}
 
-  '@fontsource-variable/noto-sans-mono@5.3.0': {}
+  '@fontsource-variable/noto-sans-mono@5.3.1': {}
 
-  '@fontsource/biz-udgothic@5.3.0': {}
+  '@fontsource/biz-udgothic@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
