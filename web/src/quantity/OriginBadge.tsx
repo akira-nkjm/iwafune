@@ -29,17 +29,17 @@ export function OriginBadge({
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[11px]",
+        "flex w-full min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[11px]",
         ink[origin],
         className,
       )}
       title={[originText, evidenceText, source].filter(Boolean).join(" · ")}
     >
-      {originText}
+      <span className="shrink-0">{originText}</span>
       {evidenceText && origin !== "unset" && (
-        <span className={weak ? "text-warn-ink" : "text-ink-4"}>· {evidenceText}</span>
+        <span className={cn("shrink-0", weak ? "text-warn-ink" : "text-ink-4")}>· {evidenceText}</span>
       )}
-      {source && <span className="truncate text-ink-4">· {source}</span>}
+      {source && <span className="min-w-0 truncate text-ink-4">· {source}</span>}
     </span>
   );
 }
