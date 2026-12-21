@@ -386,6 +386,11 @@ function routeOne(
       Math.min(board.ny - 1, Math.max(ay, by) + MARGIN),
     ],
   });
+  // 近くの探索が関係のない枠を横切る経路になったときは、全体でも探して安いほうを取る（枠の外の遠回りを見逃さない）
+  if (near && near.cost >= COST.frameCross) {
+    const whole = search(board, work, s);
+    return whole && whole.cost < near.cost ? whole : near;
+  }
   // 見つからなければ全体で、それでも無ければ（囲まれているとき）端どうしを段差でつなぐ
   return near ?? search(board, work, s) ?? { path: [a, b], cost: UNROUTED };
 }

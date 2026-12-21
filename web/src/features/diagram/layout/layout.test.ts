@@ -382,7 +382,17 @@ describe("関係の無い枠を避ける（route.ts）", () => {
       [frame],
     );
     const a = routes.get("a") ?? [];
-    const inside = a.some((p) => p.x > 120 && p.x < 280 && p.y > 24 && p.y < 120);
+    // 頂点ではなく、各線分が枠の内側を通るかを見る（まっすぐな中間点は消されるので、頂点だけでは見逃す）
+    const inside = a.slice(1).some((q, i) => {
+      const p = a[i] as Pt;
+      return (
+        Math.max(p.x, q.x) > 120 &&
+        Math.min(p.x, q.x) < 280 &&
+        Math.max(p.y, q.y) > 24 &&
+        Math.min(p.y, q.y) < 120 &&
+        (p.x !== q.x ? p.y > 24 && p.y < 120 : p.x > 120 && p.x < 280)
+      );
+    });
     expect(a.length).toBeGreaterThan(2);
     expect(inside).toBe(false);
   });
