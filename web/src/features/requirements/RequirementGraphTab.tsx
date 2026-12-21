@@ -145,20 +145,19 @@ function Graph({
   });
   // 列の見出し（出典 | 要求 | 確かめる先）。要求の列は最初の 1 列だけに付ける
   const columns = Math.max(...graph.nodes.map((n) => n.column), 0);
-  const headers: Node<{ text: string }>[] = [
-    [0, t.source],
-    [1, t.graphRequirements],
-    [columns, t.verify],
-  ]
-    .filter(([c], i, all) => i < 2 || c !== all[1]?.[0])
-    .map(([c, text]) => ({
-      id: `header:${c}`,
-      type: "header",
-      position: { x: Number(c) * COLUMN_W, y: -44 },
-      draggable: false,
-      selectable: false,
-      data: { text: String(text) },
-    }));
+  const heads: { column: number; text: string }[] = [
+    { column: 0, text: t.source },
+    { column: 1, text: t.graphRequirements },
+  ];
+  if (columns > 1) heads.push({ column: columns, text: t.verify });
+  const headers: Node<{ text: string }>[] = heads.map((h) => ({
+    id: `header:${h.column}`,
+    type: "header",
+    position: { x: h.column * COLUMN_W, y: -44 },
+    draggable: false,
+    selectable: false,
+    data: { text: h.text },
+  }));
   const edges: Edge[] = graph.edges.map((e) => {
     const on = lit === null || (lit.has(e.from) && lit.has(e.to));
     return {
