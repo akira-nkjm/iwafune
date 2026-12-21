@@ -45,7 +45,9 @@ pub(super) fn read(ctx: &Context<'_>, m: &mut MissingInputs) -> Frames {
             continue;
         };
         let mass = extensive(p, kg);
-        let (width, wall) = (ctx.scalar(p, attr::WIDTH), ctx.scalar(p, attr::WALL));
+        let width =
+            ctx.scalar_written::<sat_units::typed::Length>(p, attr::WIDTH, "Member width", m);
+        let wall = ctx.scalar_written::<sat_units::typed::Length>(p, attr::WALL, "Member wall", m);
         let Some(width) = width else {
             if wall.is_some() {
                 m.push(
@@ -77,9 +79,10 @@ fn read_one(
         Target::attr(&p.id, "size"),
         "Frame outline (the box of the members)",
     );
-    let (e, nu, _) = match &material {
-        Some((name, mat)) => panel::properties(name, mat, m),
-        None => (None, None, None),
+    // フレームは質量を明示して使う（密度は要らない）
+    let (e, nu) = match &material {
+        Some((name, mat)) => panel::stiffness(name, mat, m),
+        None => (None, None),
     };
     let extents = size.and_then(|s| axis_aligned_extents(ctx.resolved, &p.id, s));
     if size.is_some() && extents.is_none() {

@@ -13,6 +13,7 @@
 
 use super::{BudgetKind, ConstraintKind, Design, Requirement, RequirementInput};
 use crate::value::Quantity;
+use crate::value::units::parse_dimension_name;
 use sat_checkkey::family;
 
 /// 基準を要求から取る判定 1 つの宣言。
@@ -142,6 +143,30 @@ pub fn key_covers(requirement_key: &str, produced: &str) -> bool {
             .is_some_and(|rest| rest.starts_with([':', '@']))
 }
 
+/// 軸なしの `frequency` 族が、すべての軸のキーを含むことを表す正規化後のキー。
+const ALL_AXES: &str = "*";
+
+/// 正規化後のキー同士が、同じ基準に効くほど重なるか（`ALL_AXES` はどの軸とも重なる）。
+fn keys_overlap(a: &str, b: &str) -> bool {
+    a == ALL_AXES || b == ALL_AXES || key_covers(a, b) || key_covers(b, a)
+}
+
+/// 要求の確かめる先 `(解析, 判定のキー)` を、基準が同じ物になるよう正規化したもの。
+/// `structure.launch_fit` の `frequency:<軸>` は `structure.modal_estimate` の `<軸>` と同じ下限候補に入る（兄弟の判定はこの形で比べる）。
+fn verify_key(r: &Requirement) -> Option<(String, String)> {
+    let (a, c) = (r.verify.analysis.as_deref()?, r.verify.check.as_deref()?);
+    match (a, c.strip_prefix("frequency:")) {
+        ("structure.launch_fit", Some(axis)) => {
+            Some(("structure.modal_estimate".to_owned(), axis.to_owned()))
+        }
+        // 軸なしの `frequency` 族は両方の軸を含む（`ALL_AXES` は実在のキーと衝突しない印）
+        ("structure.launch_fit", None) if c == "frequency" => {
+            Some(("structure.modal_estimate".to_owned(), ALL_AXES.to_owned()))
+        }
+        _ => Some((a.to_owned(), c.to_owned())),
+    }
+}
+
 /// 解析 `analysis` の判定 `key` が基準を要求から取るなら、その宣言。
 pub fn declared(analysis: &str, key: &str) -> Option<&'static CriterionDecl> {
     CRITERIA
@@ -150,11 +175,18 @@ pub fn declared(analysis: &str, key: &str) -> Option<&'static CriterionDecl> {
 }
 
 /// 要求の `verify.check` が当たる宣言（要求の側から引く。キーの族でも個別のキーでもよい）。
-pub fn declared_for_requirement(r: &Requirement) -> Option<&'static CriterionDecl> {
-    let (analysis, key) = (r.verify.analysis.as_deref()?, r.verify.check.as_deref()?);
+/// 軸なしの `frequency` のような族は、族に含まれる具体的な宣言（`frequency:lateral`・`frequency:axial`）をすべて返す。
+pub fn declared_for_requirement(r: &Requirement) -> Vec<&'static CriterionDecl> {
+    let (Some(analysis), Some(key)) = (r.verify.analysis.as_deref(), r.verify.check.as_deref())
+    else {
+        return Vec::new();
+    };
     CRITERIA
         .iter()
-        .find(|d| d.analysis == analysis && key_covers(d.check, key))
+        .filter(|d| {
+            d.analysis == analysis && (key_covers(d.check, key) || key_covers(key, d.check))
+        })
+        .collect()
 }
 
 /// 引き当てた基準 1 つ。
@@ -175,8 +207,16 @@ impl Criterion {
         if r.constraint.kind != kind {
             return None;
         }
+        // 要求が宣言した次元（`quantity`）も、基準の次元と合うこと（単位省略の無次元の値が別の次元の基準に入らない）
+        let (have, want) = (
+            parse_dimension_name(&r.quantity).ok()?,
+            parse_dimension_name(quantity).ok()?,
+        );
+        if !have.is_compatible_with(want) {
+            return None;
+        }
         let value = r.constraint.value.clone()?;
-        let si = value.si_as(quantity).ok()?;
+        let si = value.si_as(quantity).ok().filter(|v| v.is_finite())?;
         Some(Self {
             requirement: r.id.to_string(),
             value,
@@ -247,12 +287,8 @@ impl Design {
             if let Some(kind) = r.verify.budget {
                 return o.verify.budget == Some(kind);
             }
-            match (&r.verify.analysis, &r.verify.check) {
-                (Some(a), Some(c)) if o.verify.analysis.as_ref() == Some(a) => o
-                    .verify
-                    .check
-                    .as_deref()
-                    .is_some_and(|oc| key_covers(c, oc) || key_covers(oc, c)),
+            match (verify_key(r), verify_key(o)) {
+                (Some((a, c)), Some((oa, oc))) => a == oa && keys_overlap(&c, &oc),
                 _ => false,
             }
         };
@@ -332,6 +368,36 @@ mod tests {
         assert_eq!(d.budget_limit(BudgetKind::Power), None);
         let a = d.requirements.get("A").expect("A");
         assert_eq!(d.criterion_siblings(a), vec!["B".to_owned()]);
+    }
+
+    /// `structure.launch_fit` の `frequency` 族は、軸別の `frequency:lateral` と同じ下限候補に入る兄弟である。
+    #[test]
+    fn the_frequency_family_is_a_sibling_of_each_axis() {
+        let mut d = Design::default();
+        let mk = |id: &str, check: &str, hz: f64| {
+            let verify = Verification {
+                analysis: Some("structure.launch_fit".into()),
+                check: Some(check.into()),
+                ..Default::default()
+            };
+            let mut r = req(id, ConstraintKind::AtLeast, hz, "Hz", verify);
+            r.quantity = "Frequency".into();
+            r
+        };
+        for r in [
+            mk("F", "frequency", 50.0),
+            mk("L", "frequency:lateral", 100.0),
+            mk("A", "frequency:axial", 80.0),
+        ] {
+            d.requirements.insert(r.id.clone(), r);
+        }
+        let f = d.requirements.get("F").expect("F");
+        assert_eq!(
+            d.criterion_siblings(f),
+            vec!["A".to_owned(), "L".to_owned()]
+        );
+        let l = d.requirements.get("L").expect("L");
+        assert_eq!(d.criterion_siblings(l), vec!["F".to_owned()]);
     }
 
     /// 向きが `at_most` でない要求は上限にならない。

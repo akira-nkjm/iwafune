@@ -98,7 +98,17 @@ impl De440 {
             return Err(invalid("unsupported format version"));
         }
         let count = u32_at(12)? as usize;
-        let mut offset = HEADER_BYTES + count * DESCRIPTOR_BYTES;
+        // 区間が 0 個の表は期間が定まらない（どの時刻も覆うことになる）。記述子の領域がファイルに収まることを
+        // 確かめてから、その数でメモリを確保する。
+        if count == 0 {
+            return Err(invalid("the table has no segments"));
+        }
+        let descriptors_end = count
+            .checked_mul(DESCRIPTOR_BYTES)
+            .and_then(|n| n.checked_add(HEADER_BYTES))
+            .filter(|&end| end <= bytes.len())
+            .ok_or_else(|| invalid("the descriptor area does not fit in the file"))?;
+        let mut offset = descriptors_end;
         let mut segments = HashMap::with_capacity(count);
         let mut span = (f64::NEG_INFINITY, f64::INFINITY);
         for i in 0..count {
@@ -122,7 +132,14 @@ impl De440 {
             if !ok {
                 return Err(invalid("invalid interval descriptor"));
             }
-            offset += seg.components * seg.n_intervals * seg.row_bytes();
+            // 係数領域の長さはチェック付きで計算する（壊れた記述子の桁あふれで panic・回り込みをしない）。
+            let area = seg
+                .components
+                .checked_mul(seg.n_intervals)
+                .and_then(|n| n.checked_mul(seg.row_bytes()))
+                .and_then(|n| offset.checked_add(n))
+                .ok_or_else(|| invalid("the coefficient area overflows"))?;
+            offset = area;
             span = (span.0.max(seg.init_s), span.1.min(seg.end_s()));
             let key = (
                 read::<4>(&bytes, at).map(i32::from_le_bytes)?,
@@ -149,6 +166,23 @@ impl De440 {
     pub fn covers(&self, epoch: Epoch) -> bool {
         let tdb = tt_to_tdb_s(epoch.j2000_s);
         (self.span_s.0..=self.span_s.1).contains(&tdb)
+    }
+
+    /// 天体 `target`（[`body_id`]）の地心位置に要る区間が表にそろい、すべてが `epoch` を覆うか。
+    /// 太陽と月だけの部分表は、惑星に対して `false`（[`De440::covers`] は全区間の共通期間だけを見る）。
+    pub fn covers_body(&self, target: i32, epoch: Epoch) -> bool {
+        use body_id::{EARTH, EARTH_MOON_BARYCENTER as EMB, MOON, SSB};
+        let tdb = tt_to_tdb_s(epoch.j2000_s);
+        let has = |key: (i32, i32)| {
+            self.segments
+                .get(&key)
+                .is_some_and(|s| (s.init_s..=s.end_s()).contains(&tdb))
+        };
+        if target == MOON {
+            has((EMB, EARTH)) && has((EMB, MOON))
+        } else {
+            has((EMB, EARTH)) && has((SSB, EMB)) && has((SSB, target))
+        }
     }
 
     fn coefficient(&self, seg: &Segment, component: usize, interval: usize, k: usize) -> f64 {

@@ -1,0 +1,293 @@
+//! 書かれているのに読めない値（次元違い・単位が読めない・形が違う）は、無いことにも空の表にもせず、対象を名指しした不足入力になる。
+//! 検査（`fune check`）が誤りにする値は、編集では書けず、ファイルを直接書いたときだけ解析に届く（#697）。
+
+use fune_model::Design;
+use fune_model::design::AocsSettings;
+use fune_model::value::{Authored, Curve, Quantity, RangeValue, Scalar, Value, Vector3};
+use fune_projection::{Context, ProjectionError, project_json};
+use fune_store::FileSet;
+use fune_store::read::design_of;
+use std::path::Path;
+
+fn demo() -> Design {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+    fune_store::load(&root)
+        .expect("the demo should load")
+        .design
+}
+
+/// 解析 `id` を射影して、不足入力のパスを返す（組み立てられれば空）。
+fn missing_paths(design: &Design, id: &str) -> Vec<String> {
+    let resolved = fune_model::resolve(design);
+    let ctx = Context::new(design, &resolved, Some("hot_imaging")).unwrap();
+    match project_json(id, &ctx) {
+        Ok(_) => Vec::new(),
+        Err(ProjectionError::Missing(m)) => m.into_vec().into_iter().map(|x| x.path).collect(),
+        Err(e) => panic!("{id}: {e}"),
+    }
+}
+
+fn set_value(d: &mut Design, part: &str, attr: &str, value: Value) {
+    d.parts
+        .get_mut(part)
+        .expect("part")
+        .attr
+        .insert(fune_model::Id::new(attr), Authored::bare(value));
+}
+
+fn scalar(value: f64, unit: &str) -> Value {
+    Value::Scalar(Scalar::new(value, unit))
+}
+
+fn aocs_mut(d: &mut Design) -> &mut AocsSettings {
+    d.analysis.aocs.get_or_insert_with(Default::default)
+}
+
+/// ベクトル設定（圧力中心・残留磁気）の単位の次元が違えば、書いた欄を名指しする（長さ・磁気モーメントのまま通さない）。
+#[test]
+fn a_vector_setting_with_the_wrong_dimension_is_a_missing_input() {
+    let bad = |unit: &str| Vector3 {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+        unit: Some(unit.to_owned()),
+        frame: None,
+    };
+    for (field, path) in [
+        ("cp_offset_aero", "analysis.aocs.cp_offset_aero"),
+        ("cp_offset_srp", "analysis.aocs.cp_offset_srp"),
+        ("residual_dipole", "analysis.aocs.residual_dipole"),
+    ] {
+        let mut d = demo();
+        let s = aocs_mut(&mut d);
+        match field {
+            "cp_offset_aero" => s.cp_offset_aero = Some(bad("kg")),
+            "cp_offset_srp" => s.cp_offset_srp = Some(bad("kg")),
+            _ => s.residual_dipole = Some(bad("kg")),
+        }
+        let missing = missing_paths(&d, "aocs.rw_unloading");
+        assert!(missing.iter().any(|p| p == path), "{path}: {missing:?}");
+    }
+}
+
+/// 損失の設定に、無次元でない単位（長さ）を書けば、dB に直さず不足入力にする。
+#[test]
+fn a_loss_in_a_length_unit_is_a_missing_input() {
+    let mut d = demo();
+    let link = d
+        .analysis
+        .comm
+        .as_mut()
+        .unwrap()
+        .links
+        .get_mut("s_down")
+        .unwrap();
+    link.pointing_loss = Some(Quantity::new(3.0, "m"));
+    let missing = missing_paths(&d, "comm.link_budget");
+    assert!(
+        missing
+            .iter()
+            .any(|p| p == "analysis.comm.link.s_down.pointing_loss"),
+        "{missing:?}"
+    );
+}
+
+/// 単位つきの荷重倍数は加速度の次元でなければならない（質量の単位を `g` に直さない）。
+#[test]
+fn a_load_factor_in_a_mass_unit_is_a_missing_input() {
+    let mut d = demo();
+    d.conditions.launch.as_mut().unwrap().load_axial = Some(Quantity::new(6.0, "kg"));
+    let missing = missing_paths(&d, "structure.static_load");
+    assert!(
+        missing.iter().any(|p| p == "conditions.launch.load_axial"),
+        "{missing:?}"
+    );
+}
+
+/// 曲線の引数と値の数が違えば、長い方を黙って切り捨てず、表の欄を指す不足入力にする。
+#[test]
+fn a_curve_with_different_lengths_is_a_missing_input() {
+    let mut d = demo();
+    d.conditions.orbit.as_mut().unwrap().dose_rate_by_shielding = Some(Curve {
+        at: vec![1.0, 10.0, 20.0],
+        at_unit: "mm".into(),
+        values: vec![100.0, 10.0],
+        unit: "Gy/yr".into(),
+    });
+    set_value(&mut d, "OBC", "tid_tolerance", scalar(100.0, "Gy"));
+    let missing = missing_paths(&d, "orbit.total_dose");
+    assert!(
+        missing
+            .iter()
+            .any(|p| p == "conditions.orbit.dose_rate_by_shielding"),
+        "{missing:?}"
+    );
+}
+
+/// 許容線量が読めない（範囲・単位が読めない）なら、未指定にせず部品の欄を名指しする。
+#[test]
+fn an_unreadable_dose_tolerance_is_a_missing_input() {
+    for bad in [
+        Value::Range(RangeValue {
+            min: 100.0,
+            max: 200.0,
+            unit: "Gy".into(),
+        }),
+        scalar(100.0, "furlongs"),
+    ] {
+        let mut d = demo();
+        d.conditions.orbit.as_mut().unwrap().dose_rate_by_shielding = Some(Curve {
+            at: vec![1.0, 10.0],
+            at_unit: "mm".into(),
+            values: vec![100.0, 10.0],
+            unit: "Gy/yr".into(),
+        });
+        set_value(&mut d, "OBC", "tid_tolerance", bad.clone());
+        let missing = missing_paths(&d, "orbit.total_dose");
+        assert!(
+            missing.iter().any(|p| p == "OBC.tid_tolerance"),
+            "{bad:?}: {missing:?}"
+        );
+    }
+}
+
+/// データレートがスカラーでも状態ごとの値でもない（ベクトル）なら、空の表にせず部品の欄を名指しする。
+#[test]
+fn a_data_rate_that_is_not_a_scalar_is_a_missing_input() {
+    let mut d = demo();
+    let v = Vector3 {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+        unit: None,
+        frame: None,
+    };
+    set_value(&mut d, "OBC", "hk_rate", Value::Vec3(v));
+    let missing = missing_paths(&d, "cdh.data_budget");
+    assert!(missing.iter().any(|p| p == "OBC.hk_rate"), "{missing:?}");
+}
+
+/// データレートの単位が読めなければ（SI の値が無く、書いた値だけが残る）、そのレートの部品を外さず、部品の欄を名指しする。
+/// 別にデータを発生する部品が残っていても、この部品のレートを除いた入力にはしない。
+#[test]
+fn a_data_rate_with_an_unknown_unit_is_a_missing_input() {
+    let mut d = demo();
+    set_value(&mut d, "OBC", "hk_rate", scalar(2.0, "no_such_unit"));
+    let missing = missing_paths(&d, "cdh.data_budget");
+    assert!(missing.iter().any(|p| p == "OBC.hk_rate"), "{missing:?}");
+}
+
+const FUNE: &str = "[project]\nname = \"t\"\n[[catalog]]\nname = \"local\"\npath = \"catalog\"\n";
+const MATERIAL: &str = "[material.al]\ndensity = { value = 2700.0, unit = \"kg/m^3\" }\nyoungs_modulus = { value = 70.0, unit = \"GPa\" }\npoisson_ratio = 0.3\n[material.beam]\nyoungs_modulus = { value = 70.0, unit = \"GPa\" }\npoisson_ratio = 0.3\n";
+const PLATE: &str = "kind = \"panel\"\n[attr]\nsize = { x = 0.2, y = 0.3, z = 0.002, unit = \"m\" }\nthickness = { value = 0.002, unit = \"m\" }\nmaterial = \"al\"\n";
+const CLAMP_X: &str = "launch_constraint = \"base_fixed\"\nlaunch_constraint_face = \"-x\"\n";
+
+fn structure(files: &[(&str, &str)]) -> Design {
+    let mut set = FileSet::new();
+    set.insert("fune.toml", FUNE);
+    set.insert("analysis/structure.toml", MATERIAL);
+    for (path, text) in files {
+        set.insert(*path, *text);
+    }
+    design_of(&set)
+}
+
+fn fem_missing(files: &[(&str, &str)]) -> Result<(), Vec<String>> {
+    let d = structure(files);
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::bare(&d, &resolved);
+    match project_json("structure.modal_fem", &ctx) {
+        Ok(_) => Ok(()),
+        Err(ProjectionError::Missing(m)) => Err(m.into_vec().into_iter().map(|x| x.path).collect()),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// パネルの `mass` に読めない単位を書けば、密度から出した質量に替えず、`mass` を名指しする。
+#[test]
+fn an_unreadable_panel_mass_is_a_missing_input() {
+    let plate = format!("{PLATE}mass = {{ value = 1.0, unit = \"bogus\" }}\n");
+    let r = fem_missing(&[
+        ("parts/P.toml", &plate),
+        ("conditions/launch.toml", CLAMP_X),
+    ]);
+    assert!(r.unwrap_err().iter().any(|p| p == "P.mass"));
+}
+
+/// フレームの `member_wall` に読めない単位を書けば、中実断面にせず `member_wall` を名指しする。
+#[test]
+fn an_unreadable_member_wall_is_a_missing_input() {
+    let frame = "kind = \"structure\"\n[attr]\nsize = { x = 0.1, y = 0.2, z = 0.3, unit = \"m\" }\nmaterial = \"beam\"\nmember_width = { value = 6.0, unit = \"mm\" }\nmember_wall = { value = 1.0, unit = \"furlongs\" }\nmass = { value = 0.3, unit = \"kg\" }\n";
+    let r = fem_missing(&[
+        ("parts/P.toml", PLATE),
+        ("parts/F.toml", frame),
+        ("conditions/launch.toml", CLAMP_X),
+    ]);
+    assert!(r.unwrap_err().iter().any(|p| p == "F.member_wall"));
+}
+
+/// 次元の違う単位（質量に長さ、断面寸法に質量）は、読める単位でも別の量として解析へ渡さず、欄を名指しする。
+#[test]
+fn a_panel_mass_and_a_member_size_with_the_wrong_dimension_are_missing_inputs() {
+    let plate = format!("{PLATE}mass = {{ value = 1.0, unit = \"m\" }}\n");
+    let r = fem_missing(&[
+        ("parts/P.toml", &plate),
+        ("conditions/launch.toml", CLAMP_X),
+    ]);
+    assert!(r.unwrap_err().iter().any(|p| p == "P.mass"));
+    let frame = "kind = \"structure\"\n[attr]\nsize = { x = 0.1, y = 0.2, z = 0.3, unit = \"m\" }\nmaterial = \"beam\"\nmember_width = { value = 6.0, unit = \"kg\" }\nmember_wall = { value = 1.0, unit = \"s\" }\nmass = { value = 0.3, unit = \"kg\" }\n";
+    let r = fem_missing(&[
+        ("parts/P.toml", PLATE),
+        ("parts/F.toml", frame),
+        ("conditions/launch.toml", CLAMP_X),
+    ]);
+    let missing = r.unwrap_err();
+    assert!(missing.iter().any(|p| p == "F.member_width"), "{missing:?}");
+    assert!(missing.iter().any(|p| p == "F.member_wall"), "{missing:?}");
+}
+
+/// フレームは質量を明示して使うので、材料の密度は要らない（密度の無い材料でも不足にならない）。
+#[test]
+fn a_frame_does_not_need_a_density() {
+    let frame = "kind = \"structure\"\n[attr]\nsize = { x = 0.1, y = 0.2, z = 0.3, unit = \"m\" }\nmaterial = \"beam\"\nmember_width = { value = 6.0, unit = \"mm\" }\nmass = { value = 0.3, unit = \"kg\" }\n";
+    let r = fem_missing(&[
+        ("parts/P.toml", PLATE),
+        ("parts/F.toml", frame),
+        ("conditions/launch.toml", CLAMP_X),
+    ]);
+    assert_eq!(r, Ok(()));
+}
+
+/// 軸がゼロの関節は、走査から黙って外さず、関節を名指しした不足入力にする。
+#[test]
+fn a_zero_joint_axis_is_a_missing_input() {
+    let mut d = demo();
+    let id = d
+        .parts
+        .iter()
+        .find(|(_, p)| p.joint.is_some())
+        .map(|(id, _)| id.clone())
+        .expect("the demo has a joint");
+    let joint = d.parts.get_mut(&id).unwrap().joint.as_mut().unwrap();
+    joint.axis = Vector3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+        unit: None,
+        frame: None,
+    };
+    let missing = missing_paths(&d, "structure.interference");
+    assert!(
+        missing.iter().any(|p| p.starts_with(id.as_str())),
+        "{id}: {missing:?}"
+    );
+}
+
+/// 別の次元の単位で書いた `mass`（長さなど）は、質量として通さず、部品を名指しした不足入力になる（質量特性・荷重・固有振動で共有）。
+#[test]
+fn a_mass_with_the_wrong_dimension_is_a_missing_input() {
+    let mut d = demo();
+    set_value(&mut d, "OBC", "mass", scalar(1.0, "m"));
+    let paths = missing_paths(&d, "structure.mass_properties");
+    assert!(paths.iter().any(|p| p == "OBC.mass"), "{paths:?}");
+}

@@ -130,3 +130,89 @@ fn both_forms_read_to_the_same_value() {
         assert_eq!(a, b, "{key}");
     }
 }
+
+/// 状態の名前が値の形のキー（`x`・`w`・`m`・`at`・`table`・`min`+`max`・`value`・`from`）と同じでも、
+/// スカラー型の属性では状態ごとの値として読め、書いたとおりに往復する（#696）。
+#[test]
+fn state_names_that_look_like_value_keys_round_trip() {
+    let hint = Some(ValueType::Scalar);
+    for names in [
+        vec!["x"],
+        vec!["on", "x"],
+        vec!["w"],
+        vec!["m"],
+        vec!["at"],
+        vec!["table"],
+        vec!["min", "max"],
+        vec!["value"],
+        vec!["value", "off"],
+        vec!["from"],
+        vec!["x", "y", "z"],
+    ] {
+        let cells: BTreeMap<String, Authored<Scalar>> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                (
+                    (*n).to_string(),
+                    Authored::bare(Scalar::new(1.0 + i as f64, "W")),
+                )
+            })
+            .collect();
+        let value = Authored::bare(Value::ByState(cells));
+        let text = encoded_text(&value);
+        let doc: toml::Table = toml::from_str(&text).unwrap();
+        let back = decode_value(&doc["attr"]["v"], hint)
+            .unwrap_or_else(|e| panic!("{names:?}: {e}\n{text}"));
+        assert_eq!(back, value, "{names:?}\n{text}");
+    }
+    // 単位の無い状態 `value` も、スカラーと取り違えずに往復する
+    let cells = BTreeMap::from([("value".to_string(), Authored::bare(Scalar::new(2.0, "")))]);
+    let value = Authored::bare(Value::ByState(cells));
+    let text = encoded_text(&value);
+    let doc: toml::Table = toml::from_str(&text).unwrap();
+    assert_eq!(
+        decode_value(&doc["attr"]["v"], hint).unwrap(),
+        value,
+        "{text}"
+    );
+}
+
+/// 通常のスカラーは、型の手掛かりがあっても今までどおり読める。
+#[test]
+fn scalar_hint_keeps_plain_scalars() {
+    let hint = Some(ValueType::Scalar);
+    for src in [
+        r#"{ value = 1.0, unit = "W" }"#,
+        r#"{ value = 1.0, min = 0.5, max = 2.0, unit = "W" }"#,
+    ] {
+        let doc: toml::Table = toml::from_str(&format!("v = {src}")).unwrap();
+        let v = decode_value(&doc["v"], hint).unwrap();
+        assert!(matches!(v.value, Value::Scalar(_)), "{src}");
+    }
+}
+
+/// クォータニオンの出典（`from`）が書き出しで落ちない（#696）。
+#[test]
+fn quaternion_keeps_its_source() {
+    let v = roundtrip(
+        r#"{ w = 1.0, x = 0.0, y = 0.0, z = 0.0, from = { source = "ds" } }"#,
+        None,
+    );
+    assert!(v.from.is_some());
+    assert!(
+        encoded_text(&v).contains("from.source"),
+        "{}",
+        encoded_text(&v)
+    );
+}
+
+/// 3×3 テンソルの座標系（`frame`）が書き出しで落ちない（#696）。
+#[test]
+fn tensor_keeps_its_frame() {
+    let v = roundtrip(
+        r#"{ m = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], unit = "kg*m^2", frame = "body" }"#,
+        None,
+    );
+    assert!(matches!(&v.value, Value::Tensor3(t) if t.frame.as_deref() == Some("body")));
+}

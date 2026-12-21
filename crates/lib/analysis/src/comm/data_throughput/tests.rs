@@ -42,7 +42,30 @@ fn input() -> DataThroughputInput {
         downlink: None,
         other_downlinks: Vec::new(),
         required_margin_db: None,
+        generated_checks: Vec::new(),
     }
+}
+
+/// 入力の `generated_checks` は発生量の算出の注記（警告）だけを運ぶ。違反の判定は、計算値を変えずに総合判定を変えられるので受け付けない。
+/// 警告はそのまま結果の先頭に出る。
+#[test]
+fn generated_checks_only_carry_warnings() {
+    let mut i = input();
+    i.generated_checks = vec![Check::new(
+        "missing_value",
+        "Rate",
+        Verdict::Warning,
+        "left out",
+    )];
+    let out = DataThroughput::run(&i).unwrap();
+    assert_eq!(out.checks[0].key, "missing_value");
+    i.generated_checks = vec![Check::new(
+        "forged",
+        "Forged",
+        Verdict::Violation,
+        "injected",
+    )];
+    assert!(DataThroughput::run(&i).is_err());
 }
 
 #[test]
@@ -292,4 +315,50 @@ fn moon_orbiter_closure_uses_the_earth_distance() {
     assert!(!closes.passes.is_empty());
     let never = run(20.0);
     assert_eq!(never.link_closure, DataThroughputLinkClosure::NeverCloses);
+}
+
+#[test]
+fn invalid_station_link_ids_are_rejected() {
+    let link = DataThroughputStationLink {
+        station: "TKY".to_owned(),
+        link: DataThroughputLink {
+            rf: uhf(),
+            required_eb_n0_db: Decibel::new(40.0),
+        },
+    };
+    for station in ["UNKNOWN", "TKY"] {
+        let mut i = input();
+        i.station_links = vec![
+            link.clone(),
+            DataThroughputStationLink {
+                station: station.to_owned(),
+                ..link.clone()
+            },
+        ];
+        assert!(
+            matches!(DataThroughput::run(&i), Err(AnalysisError::InvalidInput(message)) if message.contains(station))
+        );
+    }
+}
+
+#[test]
+fn a_station_without_rf_data_prevents_a_definite_link_violation() {
+    let mut i = input();
+    i.stations.push(second_station());
+    i.station_links.push(DataThroughputStationLink {
+        station: "TKY".to_owned(),
+        link: DataThroughputLink {
+            rf: uhf(),
+            required_eb_n0_db: Decibel::new(40.0),
+        },
+    });
+    let out = DataThroughput::run(&i).unwrap();
+    assert_eq!(out.link_closure, DataThroughputLinkClosure::NotEvaluated);
+    assert!(out.passes.iter().any(|p| p.station == "SVB"));
+    assert!(out.checks.iter().all(|c| c.key != "link_closes"));
+    assert!(
+        out.checks
+            .iter()
+            .any(|c| c.key == "link_closes:TKY" && c.verdict == Verdict::Warning)
+    );
 }

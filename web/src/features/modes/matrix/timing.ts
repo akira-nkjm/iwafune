@@ -1,4 +1,5 @@
 import type { CommandText, ModeHeader, ModeStartView, ModeWhen } from "@/api/types";
+import { quantityInputText } from "@/quantity/format";
 
 /** 時刻の指定の欄の値（打った文字列。数として読むのは service。`fune mode timing` と同じ） */
 export interface TimingFields {
@@ -13,7 +14,7 @@ export function timingFields(mode: Pick<ModeHeader, "when" | "start">): TimingFi
   return {
     when: mode.when ?? null,
     start: mode.start?.from ?? null,
-    offset: mode.start?.offset?.display ?? "",
+    offset: quantityInputText(mode.start?.offset),
   };
 }
 

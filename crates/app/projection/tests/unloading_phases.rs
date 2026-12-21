@@ -169,3 +169,102 @@ fn without_thrusters_nothing_is_added() {
     let out = DvBudget::run(&input).unwrap();
     assert!(out.unloading.is_none() && out.rows.iter().all(|r| !r.includes_rcs_unloading));
 }
+
+/// 期間のないフェーズの入力が足りなくても（そのフェーズの寄与は 0）、期間のある他のフェーズの寄与を捨てない。
+/// 期間のあるフェーズの入力が足りなければ、これまでどおり RCS のアンロードは足さない。
+#[test]
+fn a_phase_without_duration_that_cannot_be_evaluated_does_not_drop_the_others() {
+    use fune_model::design::{AttitudeLawKind, AttitudeLawSetting, Phase};
+    let tmp = tempfile::tempdir().unwrap();
+    let mut d = demo_with_rcs(tmp.path());
+    let mut extra: Phase = d.phases.get("LEOP").unwrap().clone();
+    extra.id = "EXTRA".into();
+    extra.order = 99;
+    extra.duration = None;
+    extra.modes = vec!["NOMINAL".into()];
+    // 向け先の無い天体指向: このフェーズの `rw_unloading` は組み立てられない
+    extra.law.insert(
+        "NOMINAL".into(),
+        AttitudeLawSetting {
+            law: AttitudeLawKind::BodyPointing,
+            target: None,
+            axis: None,
+            secondary: None,
+            along_track: None,
+            secondary_reference: None,
+            secondary_target: None,
+            orientation: None,
+        },
+    );
+    d.phases.insert("EXTRA".into(), extra);
+    let input = dv_budget_input(&d);
+    let legs = &input
+        .unloading
+        .as_ref()
+        .expect("the others are summed")
+        .legs;
+    let phases: Vec<_> = legs.iter().map(|l| l.phase.as_deref().unwrap()).collect();
+    assert_eq!(phases, ["LEOP", "NOMINAL_OPS", "DISPOSAL"]);
+    // 期間を与えれば、そのフェーズの不足は無視できない
+    d.phases.get_mut("EXTRA").unwrap().duration = Some(fune_model::value::Quantity::new(1.0, "d"));
+    let input = dv_budget_input(&d);
+    assert!(input.unloading.is_none());
+    assert_eq!(
+        input.unloading_note,
+        Some(UnloadingNote::UnloadingInputsMissing)
+    );
+}
+
+/// 期間のないフェーズが定義のない形態を指しても、そのフェーズを区間にしないだけで、期間のある他のフェーズの区間は失われない。
+/// 期間のあるフェーズの形態の不足は、これまでどおり RCS のアンロードを足さない。
+#[test]
+fn an_undefined_configuration_in_a_phase_without_duration_does_not_drop_the_others() {
+    use fune_model::design::Phase;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut d = demo_with_rcs(tmp.path());
+    let mut extra: Phase = d.phases.get("LEOP").unwrap().clone();
+    extra.id = "EXTRA".into();
+    extra.order = 99;
+    extra.duration = None;
+    extra.configuration = Some("UNDEFINED".into());
+    d.phases.insert("EXTRA".into(), extra);
+    let input = dv_budget_input(&d);
+    let legs = &input
+        .unloading
+        .as_ref()
+        .expect("the others are summed")
+        .legs;
+    let phases: Vec<_> = legs.iter().map(|l| l.phase.as_deref().unwrap()).collect();
+    assert_eq!(phases, ["LEOP", "NOMINAL_OPS", "DISPOSAL"]);
+    d.phases.get_mut("EXTRA").unwrap().duration = Some(fune_model::value::Quantity::new(1.0, "d"));
+    let input = dv_budget_input(&d);
+    assert!(input.unloading.is_none());
+    assert_eq!(
+        input.unloading_note,
+        Some(UnloadingNote::UnloadingInputsMissing)
+    );
+}
+
+/// 期間のないフェーズが定義のない形態を指して区間にならなくても、その期間を読んだこと（分岐を決めた値）は記録に残る。
+#[test]
+fn the_duration_of_a_skipped_phase_is_recorded_as_read() {
+    use fune_model::Target;
+    use fune_model::design::Phase;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut d = demo_with_rcs(tmp.path());
+    let mut extra: Phase = d.phases.get("LEOP").unwrap().clone();
+    extra.id = "EXTRA".into();
+    extra.order = 99;
+    extra.duration = None;
+    extra.configuration = Some("UNDEFINED".into());
+    d.phases.insert("EXTRA".into(), extra);
+    let resolved = fune_model::resolve(&d);
+    let log = fune_projection::ReadLog::new();
+    let ctx = Context::bare(&d, &resolved).with_reads(Some(&log));
+    propulsion::dv_budget(&ctx).unwrap();
+    let reads = log.into_targets();
+    assert!(
+        reads.contains(&Target::phase("EXTRA", Some("duration"))),
+        "{reads:?}"
+    );
+}

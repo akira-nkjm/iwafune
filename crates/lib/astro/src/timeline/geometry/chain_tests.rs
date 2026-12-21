@@ -105,6 +105,26 @@ fn a_kink_minimum_is_found_exactly_at_the_break() {
     assert_eq!(outside.max, plain.max);
 }
 
+/// 折れ目がサンプルに足されていないとき、サンプルの極値の前後の区間の外にある折れ目も候補になる。
+/// 値は `t < 5` で `3 + t`、それ以外で `|t − 14| + 1`（折れ目 `t = 14` の谷底が値 1）。サンプル 0・1・10・20 の最小は `t = 0`（値 3）で、
+/// その前後の区間 `[0, 1]` に折れ目は無い。
+#[test]
+fn a_break_outside_the_neighbourhood_of_the_best_sample_is_still_a_candidate() {
+    let g = |t: f64| (t - 14.0).abs() + 1.0;
+    let times = [0.0_f64, 1.0, 10.0, 20.0];
+    let values = [3.0, 4.0, 5.0, 7.0];
+    let f = |t: f64| Ok(if t < 5.0 { 3.0 + t } else { g(t) });
+    let got = extremes_by_split(&times, &values, &[14.0], f)
+        .expect("ok")
+        .expect("some");
+    assert_eq!((got.min.t_s, got.min.value), (14.0, 1.0));
+    // 折れ目を渡さなければ、最小のサンプルの近傍（t = 0）にとどまる
+    let without = extremes_by_split(&times, &values, &[], f)
+        .expect("ok")
+        .expect("some");
+    assert_eq!(without.min.t_s, 0.0);
+}
+
 /// 折れ目はサンプルの列に昇順で加わる（範囲の外・すでにある時刻は加えない）。折れ目が無ければ列そのまま。
 #[test]
 fn breaks_are_merged_into_the_sample_times() {

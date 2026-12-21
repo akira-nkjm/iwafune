@@ -25,6 +25,7 @@ pub fn usable_momentum_fraction(given: Option<Fraction>) -> Result<Fraction, Ana
 
 /// リアクションホイール 1 台。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RwWheel {
     pub id: String,

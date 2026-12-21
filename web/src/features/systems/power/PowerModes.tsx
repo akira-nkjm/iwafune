@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { PowerModeView } from "@/api/types";
+import { ChecksList } from "@/analysis/ChecksList";
+import type { CheckView, PowerModeView } from "@/api/types";
 import { LightingSwitch } from "@/features/modes/matrix/ModesMatrix";
 import { useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
@@ -29,15 +30,21 @@ export function PowerModes({ kase }: { kase: string | null }) {
     <QueryState query={query} skeleton={<SkeletonPanel lines={6} />}>
       {(view) => (
         <Refreshable active={query.isFetching}>
-          <PowerModesView modes={powerModesOf(view)} />
+          <PowerModesView modes={powerModesOf(view)} checks={view.checks} />
         </Refreshable>
       )}
     </QueryState>
   );
 }
 
-/** モードごとの棒（問い合わせは `PowerModes`）。 */
-export function PowerModesView({ modes }: { modes: PowerModeView[] }) {
+/** 電力収支全体の判定とモードごとの棒（問い合わせは `PowerModes`）。 */
+export function PowerModesView({
+  modes,
+  checks = [],
+}: {
+  modes: PowerModeView[];
+  checks?: CheckView[];
+}) {
   const t = useT();
   const tp = t.systems.power;
   const [eclipse, setEclipse] = useState(false);
@@ -51,42 +58,50 @@ export function PowerModesView({ modes }: { modes: PowerModeView[] }) {
       : withBudget;
   const shown = all ? sorted : sorted.slice(0, SHORT_LIST);
   return (
-    <Panel>
-      <PanelHeader
-        title={eclipse ? tp.budgetEclipse : tp.budgetSunlit}
-        caption={eclipse ? tp.budgetEclipseCaption : tp.budgetSunlitCaption}
-        right={
-          <div className="flex flex-wrap items-center gap-2">
-            <Segmented<Order>
-              size="sm"
-              label={tp.order}
-              value={order}
-              onChange={setOrder}
-              options={[
-                { value: "tight", label: tp.orderTight },
-                { value: "defined", label: tp.orderDefined },
-              ]}
-            />
-            <LightingSwitch value={eclipse} onChange={setEclipse} />
-          </div>
-        }
-      />
-      {shown.length === 0 ? (
-        <Empty>{tp.unavailable}</Empty>
-      ) : (
-        <>
-          <PowerBudget modes={shown} eclipse={eclipse} thin={shown.length > THIN_ROWS} />
-          {sorted.length > SHORT_LIST && (
-            <button
-              type="button"
-              onClick={() => setAll((v) => !v)}
-              className="mt-2 px-2 text-accent text-xs hover:underline"
-            >
-              {all ? tp.showFewer : tp.showAll(sorted.length)}
-            </button>
-          )}
-        </>
+    <>
+      {checks.length > 0 && (
+        <Panel className="mb-3">
+          <PanelHeader title={tp.balanceChecks} />
+          <ChecksList checks={checks} showScope={false} />
+        </Panel>
       )}
-    </Panel>
+      <Panel>
+        <PanelHeader
+          title={eclipse ? tp.budgetEclipse : tp.budgetSunlit}
+          caption={eclipse ? tp.budgetEclipseCaption : tp.budgetSunlitCaption}
+          right={
+            <div className="flex flex-wrap items-center gap-2">
+              <Segmented<Order>
+                size="sm"
+                label={tp.order}
+                value={order}
+                onChange={setOrder}
+                options={[
+                  { value: "tight", label: tp.orderTight },
+                  { value: "defined", label: tp.orderDefined },
+                ]}
+              />
+              <LightingSwitch value={eclipse} onChange={setEclipse} />
+            </div>
+          }
+        />
+        {shown.length === 0 ? (
+          <Empty>{tp.unavailable}</Empty>
+        ) : (
+          <>
+            <PowerBudget modes={shown} eclipse={eclipse} thin={shown.length > THIN_ROWS} />
+            {sorted.length > SHORT_LIST && (
+              <button
+                type="button"
+                onClick={() => setAll((v) => !v)}
+                className="mt-2 px-2 text-accent text-xs hover:underline"
+              >
+                {all ? tp.showFewer : tp.showAll(sorted.length)}
+              </button>
+            )}
+          </>
+        )}
+      </Panel>
+    </>
   );
 }

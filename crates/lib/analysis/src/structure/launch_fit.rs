@@ -51,6 +51,7 @@ pub struct LaunchFitMassLimit {
 
 /// 固有振動数の下限の候補 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchFitFrequencyLimit {
     /// 値の出所
@@ -60,6 +61,7 @@ pub struct LaunchFitFrequencyLimit {
 
 /// 打ち上げ適合の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchFitInput {
     /// 部品の行（1 個あたりの質量・員数・成長余裕。質量バジェットと同じ行）
@@ -231,6 +233,7 @@ impl Analysis for LaunchFit {
                 .iter()
                 .map(|f| frequency::check(f, &input.unavailable)),
         );
+        checks.extend(envelope::coverage_check(&skipped));
         Ok(LaunchFitOutput {
             mass,
             envelope_origin,

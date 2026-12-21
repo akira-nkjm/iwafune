@@ -34,7 +34,7 @@ For each link and ground station, how much $E_b/N_0$ margin is left at the farth
 
 ### Inputs
 
-`link` is `analysis.comm.link.<name>` and `band` is `conditions.ground.<ID>.link.<band>`. Each pair of a link and a station that has that band is one row of the result.
+`link` is `analysis.comm.link.<name>` and `band` is `conditions.ground.<ID>.link.<band>`. A loss is a dimensionless quantity (a plain number is a linear ratio, `dB` is a decibel value); a loss written in another unit, such as a length, is a missing input. Each pair of a link and a station that has that band is one row of the result.
 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
@@ -233,10 +233,10 @@ Can the selected downlink carry the data that the spacecraft generates in a day,
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Downlink rate, radio settings | $R$ | bit/s | `analysis.comm.data_downlink` names the link; the selected link’s `data_rate` (or transceiver `data_rate_down` if omitted) and the radio settings of the [link budget](#commlink_budget--link-budget) | first downlink in name order |
-| Required link margin | $M_\mathrm{req}$ | dB | Tightest `margin` criterion over the stations that have the downlink band | 3 |
+| Required link margin | $M_\mathrm{req}$ | dB | Tightest `margin` criterion over the stations that have the downlink band; a station without a criterion counts as the default (so one station with a looser criterion does not relax the others) | 3 |
 | Search window | $T,\Delta t$ | s | As in visibility | as in visibility |
 | Lunar closure range span | — | s | Same mission duration or one-off trajectory span as the link budget | Same as the link budget |
-| Daily generation | $G$ | bit/day | `total_per_day` of `cdh.data_budget` | must be computable |
+| Daily generation | $G$ | bit/day | `total_per_day` of `cdh.data_budget`; its warnings (for example a state without a rate, counted as 0) are kept and shown among the checks (only warnings can be carried in this way; a violation in the input is rejected) | must be computable |
 | Usable fraction of a pass, initial backlog | $u,B_0$ | 1, bit | `analysis.comm.usable_pass_fraction`, `analysis.comm.initial_backlog` | 1, 0 |
 | Storage capacity | $C$ | bit | Tightest `at_most` requirement with `verify.budget = "data"` | optional |
 
@@ -244,7 +244,7 @@ Can the selected downlink carry the data that the spacecraft generates in a day,
 
 Only one downlink contributes capacity (other downlinks are named in a notice), and a station with no settings for its band is not counted. Data are generated at a constant rate $g=G/D$. During a contact the transmitter sends at the effective rate $Ru$ and can serve both the queued data and the data generated at that moment. Between contacts the queue grows at $g$. One transmitter works at a time, so when two stations see the spacecraft at once, the pass that starts first keeps the interval and the later pass gets only the time after it ends.
 
-Before the queue is simulated, each station is limited to the elevations where the downlink closes with the required margin. This uses the link equations (2) to (7) of the [link budget](#commlink_budget--link-budget) at the full rate $R$ and the slant range of its equation (1). For an Earth orbit the closure elevation is found by bisection between horizon and zenith, so a link that fails at zenith never closes. For a lunar orbit, throughput evaluates the selected downlink at the same maximum visible station range as the link budget, with the same Earth-centre fallback if the station never sees the spacecraft during the range span. Other trajectories that use time-sampled distances use their maximum Earth-centre distance within the pass-search window. For these time-sampled models, a station with sufficient margin keeps all its visible passes. Stations that never close are dropped, and the mask of the others is raised to the larger of its own mask and the closure elevation. Passes are found and sorted by AOS as in visibility, and each pass gets the time after the end of the previously assigned pass (a fully covered pass gets none).
+Before the queue is simulated, each station is limited to the elevations where the downlink closes with the required margin. This uses the link equations (2) to (7) of the [link budget](#commlink_budget--link-budget) at the full rate $R$ and the slant range of its equation (1). For an Earth orbit the closure elevation is found by bisection between horizon and zenith, so a link that fails at zenith never closes. For a lunar orbit, throughput evaluates the selected downlink at the same maximum visible station range as the link budget, with the same Earth-centre fallback if the station never sees the spacecraft during the range span. Other trajectories that use time-sampled distances use their maximum Earth-centre distance within the pass-search window. For these time-sampled models, a station with sufficient margin keeps all its visible passes. Stations that never close are dropped, and the mask of the others is raised to the larger of its own mask and the closure elevation. Passes are found and sorted by AOS as in visibility, and each pass gets the time after the end of the previously assigned pass (a fully covered pass gets none). With direct typed inputs, RF settings must name known stations and each station may occur at most once. If none are known to close and an eligible station has no RF evaluation, the aggregate is `not_evaluated` and the unevaluated station retains its geometric passes.
 
 $D=86400$ s is one day. $t_i$ is the time assigned to pass $i$ in s, and $B$ is the backlog in bit. For an interval of duration $\delta t$ in s, the rate is $r=Ru$ during contact and $r=0$ otherwise. $V_\mathrm{sent}$ is the data sent in the interval, in bit. Intervals are split at day boundaries.
 
@@ -272,7 +272,7 @@ The daily margin shown as `downlink_margin` is the ratio $V_\mathrm{cap/day}/G-1
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `link_closes` | — | no station closes | a station never closes (the key names the station, and it is not counted) |
+| `link_closes` | — | every evaluated station fails to close and no eligible station remains unevaluated | a station never closes (the key names the station, and it is not counted) |
 | `capacity` | capacity − generation (bit, no reserve) | negative | — |
 | `storage` (only with a storage capacity) | capacity − largest backlog | negative | — |
 
@@ -334,7 +334,7 @@ How much housekeeping (HK) and mission data does the spacecraft generate in a da
 
 ### Equations
 
-Each part has a data rate for each state. As for the [mode load](power.md#powermode_load--mode-power-consumption), the mode definitions give the state, duty and unit count, which yields the mean rate $\bar r_{im}$ of a part in a mode. The time share of each mode gives the average over a day. Time not assigned to any mode generates no data, and a warning reports it. The compression ratio multiplies the mission stream, and the packet overhead is a fraction added to the HK stream. The required storage is the data generated over the retention time $T_\mathrm{ret}$, while the spacecraft cannot downlink. The data budget view (`fune budget data`, see [budgets](budgets.md)) uses the same retained volume and compares it with the requirement limit after the budget’s system reserve.
+Each part has a data rate for each state. As for the [mode load](power.md#powermode_load--mode-power-consumption), the mode definitions give the state, duty and unit count, which yields the mean rate $\bar r_{im}$ of a part in a mode. The time share of each mode gives the average over a day. A rate that is written but is neither a value nor a value per state (for example a vector), or whose unit cannot be read, is a missing input naming the part, not an empty table; the C&DH mode view shows no value for that part (no total, a warning) rather than 0. Time not assigned to any mode generates no data, and a warning reports it. The compression ratio multiplies the mission stream, and the packet overhead is a fraction added to the HK stream. The required storage is the data generated over the retention time $T_\mathrm{ret}$, while the spacecraft cannot downlink. The data budget view (`fune budget data`, see [budgets](budgets.md)) uses the same retained volume and compares it with the requirement limit after the budget’s system reserve. The daily and retained data volumes must be finite and non-negative before the storage check is evaluated.
 
 For part $i$ and mode $m$, the state $s'$ has time fraction $f_{ims'}$ (its duty), unit count $n_{ims'}$ and rate $r_{ims'}$, in bit/s. $\bar r_{im}$ is the weighted rate of part $i$ in mode $m$ in bit/s. $G_\mathrm{HK}$ and $G_\mathrm{mission}$ are the daily volumes in bit. $B_\mathrm{req}$ is the required capacity in bit. $m_\mathrm{store}$ is the storage margin and $m_\mathrm{warn}$ its warning boundary. $D=86400$ s.
 

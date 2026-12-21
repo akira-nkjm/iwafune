@@ -130,8 +130,10 @@ fn read_panels(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<ModalFemPanel> {
             density: read.density,
             // `mass` があれば質量行列だけがそれになる（肉抜きの表現）。剛性は密度と板厚から
             mass: ctx
-                .scalar(p, "mass")
+                .scalar_written::<sat_units::typed::Mass>(p, "mass", "Part mass", m)
                 .map(|kg| Qty::from_raw(extensive(p, kg))),
+            // 密度から質量を出すとき（`mass` が無いとき）の員数
+            count: (p.count_or_one() > 1).then(|| p.count_or_one()),
         });
     }
     out
@@ -325,12 +327,11 @@ fn unusable_support(
         ModalFemSupportError::FaceRequired => (
             launch_path(&[attr::CONSTRAINT_FACE]),
             format!(
-                "Face of the launch support `{}` ({}), one of {}: write `{}` in conditions/launch.toml or give the `{}` attribute to the dispenser or launcher",
+                "Face of the launch support `{}` ({}), one of {}: {}",
                 kind,
                 origin,
                 face_names(),
-                attr::CONSTRAINT_FACE,
-                attr::CONSTRAINT_FACE,
+                face_advice(origin),
             ),
         ),
         ModalFemSupportError::UnknownKind => (
@@ -342,6 +343,24 @@ fn unusable_support(
                 ModalFemSupport::LAUNCH_KINDS.join(", ")
             ),
         ),
+    }
+}
+
+/// 面の書き直し方。面は種類と同じ出所からだけ読む（`LaunchValues::text_set`）ので、種類が品にあるときは、`conditions/launch.toml` に
+/// 面だけを書いても効かない（種類も一緒に書く）。
+fn face_advice(origin: &str) -> String {
+    if origin == "conditions/launch.toml" {
+        format!(
+            "write `{}` in conditions/launch.toml next to `{}`",
+            attr::CONSTRAINT_FACE,
+            attr::CONSTRAINT
+        )
+    } else {
+        format!(
+            "give the `{face}` attribute to {origin} (the face is read from the same source as the type), or write both `{kind}` and `{face}` in conditions/launch.toml",
+            face = attr::CONSTRAINT_FACE,
+            kind = attr::CONSTRAINT
+        )
     }
 }
 

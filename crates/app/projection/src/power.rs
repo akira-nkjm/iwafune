@@ -12,7 +12,7 @@ use sat_analysis::power::energy_balance::{
     EnergyBalance, EnergyBalanceBattery, EnergyBalanceCase, EnergyBalanceLoad,
 };
 use sat_analysis::power::mode_load::ModeLoadPart;
-use sat_analysis::power::solar::{SolarArray, SolarPanel};
+use sat_analysis::power::solar::{SolarAlbedo, SolarArray, SolarPanel};
 use sat_analysis::power::solar_sunlit::{SolarSunlitCase, SolarSunlitSun};
 use sat_analysis::power::{
     EnergyBalanceInput, ModeLoadInput, OrbitGenerationInput, SolarSunlitInput,
@@ -20,6 +20,7 @@ use sat_analysis::power::{
 use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_astro::timeline::TimelineSpec;
 use sat_units::typed::{Area, Energy, Fraction, Power, Time, Voltage};
+use std::collections::BTreeSet;
 
 mod joints;
 mod sequence;
@@ -106,6 +107,7 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
     SolarArray {
         panels,
         joints,
+        albedo: albedo(ctx, m),
         solar_flux: None,
         conversion_efficiency: ctx
             .setting(
@@ -119,6 +121,39 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
             .map(Fraction::new),
         shadowing,
     }
+}
+
+/// アルベドの入射（`analysis.power.albedo.enabled = true` のときだけ。書かれていなければオフ）。値は書かれたままで、既定値は解析が持つ。
+/// 中心天体が既定のアルベドを持たず値も無ければ、不足入力にする（熱のアルベドは読まない）。
+fn albedo(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<SolarAlbedo> {
+    let settings = ctx
+        .design
+        .analysis
+        .power
+        .as_ref()
+        .and_then(|p| p.albedo.as_ref());
+    ctx.note(power_key(&["albedo", "enabled"]));
+    let settings = settings.filter(|a| a.enabled == Some(true))?;
+    ctx.note(power_key(&["albedo", "value"]));
+    ctx.note(power_key(&["albedo", "response"]));
+    // 実際の中心天体は軌道の組み立てが決める（ラグランジュ点の軌道は `primary`/`secondary` から）。軌道の不足入力は
+    // 時系列の射影が報告するので、ここでは捨てる。軌道が決まらなければ判断しない。
+    let central = ctx
+        .trajectory(&mut MissingInputs::new())
+        .map(|t| t.central());
+    if let Some(central) = central
+        && settings.value.is_none()
+        && central.default_albedo().is_none()
+    {
+        m.push(
+            power_key(&["albedo", "value"]),
+            format!("Albedo of central body {central:?}"),
+        );
+    }
+    Some(SolarAlbedo {
+        value: settings.value.map(Fraction::new),
+        response: settings.response.map(Fraction::new),
+    })
 }
 
 /// `analysis.power.<…>`（`analysis/power.toml` のキー）。
@@ -172,6 +207,15 @@ pub fn orbit_generation(ctx: &Context<'_>) -> Result<OrbitGenerationInput, Missi
 /// `power.energy_balance`: モードごとに 1 ケース（ケースを選べばそのモードだけ）と、モードの並び
 /// （`analysis.power.active_sequence` の並び。[`sequence::active`]）・基本のモード（`analysis.power.base_mode`）・モードの最長継続時間。
 pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingInputs> {
+    energy_balance_with_modes(ctx, &[])
+}
+
+/// 電力収支の入力。`extra_modes` は、ケースがモードを選んで姿勢則を絞るときにも姿勢則を残すモード
+/// （`power.thrust_balance` の噴射のモード。並びにも基本のモードにも無いことがある）。
+pub(crate) fn energy_balance_with_modes(
+    ctx: &Context<'_>,
+    extra_modes: &[String],
+) -> Result<EnergyBalanceInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let array = solar_array(ctx, &mut m);
     let loads = mode_load_input(ctx, &mut m);
@@ -195,7 +239,16 @@ pub fn energy_balance(ctx: &Context<'_>) -> Result<EnergyBalanceInput, MissingIn
         .collect();
     let (sequence, sequence_timing) = sequence::active(ctx, &mut m);
     let base_mode = base_mode(ctx);
-    let mode_attitudes = mode_law_map(ctx, &mut m);
+    // ケースがモードを選ぶなら、そのモードと、並び・基本のモードが使うモードの姿勢則だけを読む
+    // （選んだケースと無関係なモードの不完全な姿勢則で、解析全体を失敗させない）
+    let used: Option<BTreeSet<String>> = mode.as_ref().map(|id| {
+        std::iter::once(id.clone())
+            .chain(sequence.iter().map(|s| s.mode.clone()))
+            .chain(base_mode.clone())
+            .chain(extra_modes.iter().cloned())
+            .collect()
+    });
+    let mode_attitudes = mode_law_map(ctx, used.as_ref(), &mut m);
     m.finish(|| {
         Some(EnergyBalanceInput {
             timeline: t?,
@@ -258,14 +311,16 @@ fn attitude_timeline(
     ))
 }
 
-/// モードごとの姿勢則（書かれているモードだけ）。
+/// モードごとの姿勢則（書かれているモードだけ。`only` があればそのモードだけ）。
 fn mode_law_map(
     ctx: &Context<'_>,
+    only: Option<&BTreeSet<String>>,
     m: &mut MissingInputs,
 ) -> std::collections::BTreeMap<String, sat_astro::attitude::AttitudeLaw> {
     ctx.design
         .modes
         .values()
+        .filter(|md| only.is_none_or(|set| set.contains(md.id.as_str())))
         .filter_map(|md| Some((md.id.to_string(), mode_law(ctx, md.id.as_str(), m)?)))
         .collect()
 }

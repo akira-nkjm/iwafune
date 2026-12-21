@@ -11,7 +11,7 @@ use fune_model::design::{
 };
 use fune_model::id::Id;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// `start` から上へ fune.toml を探し、見つかったディレクトリを返す。
 pub fn find_root(start: &Path) -> Result<PathBuf, StoreError> {
@@ -22,6 +22,7 @@ pub fn find_root(start: &Path) -> Result<PathBuf, StoreError> {
             .map_err(|e| StoreError::io(start, e))?
             .join(start)
     };
+    let start = resolve_dots(start);
     let mut dir = Some(start.as_path());
     while let Some(d) = dir {
         if d.join(PROJECT_FILE).is_file() {
@@ -32,6 +33,35 @@ pub fn find_root(start: &Path) -> Result<PathBuf, StoreError> {
     Err(StoreError::NotAProject {
         start: start.display().to_string(),
     })
+}
+
+/// `..` を含む開始パスを、OS が指す場所へ直す（字句上の `parent()` は `a/../b` の親を `a/..` → `a` と数えてしまう）。
+/// 実在すれば `canonicalize`、なければ前から畳む（`..` の直前までの実在する接頭辞は、シンボリックリンクを解いてから親へ戻る。
+/// 末尾が無くても `link/../x` は OS と同じく、リンク先の親の `x`）。`..` が無ければそのまま返す（シンボリックリンクも解かない）。
+fn resolve_dots(path: PathBuf) -> PathBuf {
+    if !path.components().any(|c| c == Component::ParentDir) {
+        return path;
+    }
+    if let Ok(real) = path.canonicalize() {
+        return real;
+    }
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::ParentDir => {
+                // 実在する接頭辞は、リンクを解いてから親へ戻る（字句上の `pop` はリンク自身の親へ戻ってしまう）
+                if let Ok(real) = out.canonicalize() {
+                    out = real;
+                }
+                if !out.pop() {
+                    out.push(c);
+                }
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// git のブランチ名（`root` から上の `.git/HEAD` を読む。git でなければ None）。
@@ -150,6 +180,23 @@ pub fn init(dir: &Path, name: &str) -> Result<Vec<String>, StoreError> {
 mod tests {
     use super::*;
 
+    /// 末尾が無くても、`link/../missing` はリンク先の親の `missing`（別のプロジェクト）から探す（#727）。
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_tail_after_a_symlink_resolves_through_the_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (base, other) = (dir.path().join("base"), dir.path().join("other"));
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::create_dir_all(other.join("child")).unwrap();
+        std::fs::write(base.join(PROJECT_FILE), "").unwrap();
+        std::fs::write(other.join(PROJECT_FILE), "").unwrap();
+        std::os::unix::fs::symlink(other.join("child"), base.join("link")).unwrap();
+        let root = find_root(&base.join("link/../missing")).unwrap();
+        assert_eq!(root, other.canonicalize().unwrap());
+        // 普通の `A/sub/..` と、存在しない末尾の字句処理は変わらない
+        assert_eq!(find_root(&base.join("x/..")).unwrap(), base);
+    }
+
     #[test]
     fn reads_the_git_branch() {
         let dir = tempfile::tempdir().unwrap();
@@ -226,5 +273,32 @@ mod tests {
             snap.design.load_diagnostics
         );
         assert!(init(dir.path(), "again").is_err());
+    }
+
+    /// まだ無いディレクトリにも作れる（親ディレクトリも作る。書き込み先の包含検査は作ったあとのルートで行う）。
+    #[test]
+    fn init_creates_a_missing_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("new/project");
+        let created = init(&root, "demo").unwrap();
+        assert!(created.contains(&"fune.toml".to_string()));
+        assert!(root.join("fune.toml").is_file());
+    }
+
+    /// `..` を含む開始パスは、OS が指す場所から探す（祖先でないプロジェクトを選ばない）（#696）。
+    #[test]
+    fn find_root_resolves_parent_components() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(base.join("A")).unwrap();
+        std::fs::create_dir_all(base.join("B")).unwrap();
+        std::fs::write(base.join("A/fune.toml"), "").unwrap();
+        // B はプロジェクトでなく、祖先にも無い。A から ../B で指しても A を返さない
+        let err = find_root(&base.join("A/../B")).unwrap_err();
+        assert!(matches!(err, StoreError::NotAProject { .. }), "{err:?}");
+        // 実在しない場所も字句上で畳んで探す
+        assert!(find_root(&base.join("A/../B/none")).is_err());
+        assert_eq!(find_root(&base.join("B/../A")).unwrap(), base.join("A"));
+        assert_eq!(find_root(&base.join("A/sub/..")).unwrap(), base.join("A"));
     }
 }

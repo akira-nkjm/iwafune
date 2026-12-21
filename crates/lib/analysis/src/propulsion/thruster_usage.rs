@@ -2,11 +2,13 @@
 //!
 //! - 数値伝播以外のマヌーバは、マージン込みの設計値の列（`propulsion.propellant` と同じ）から、スラスタごとに総インパルス `Σ m_p v_e`（= 推力 × 噴射時間）、
 //!   累積噴射時間、噴射回数（インパルス・有限噴射は噴射の数、低推力は 1 マヌーバを 1 回の連続噴射として数える）を足す。
-//! - 数値伝播のマヌーバは、伝播で積分した噴射時間と推薬（総インパルス = 推薬 × 排気速度）を使う。
+//! - 数値伝播のマヌーバは、公称の列で積分した噴射時間と推薬（総インパルス = 推薬 × 排気速度）を使う。
 //! - 定格（総インパルス・累積噴射時間・噴射回数）があれば比の余裕 `定格 / 使う量 − 1` を判定する
 //!   （警告の幅 [`super::input::RATING_MARGIN_WARNING`]）。
 
+use super::flight::Flight;
 use super::input::{PropulsionInput, PropulsionThruster, RATING_MARGIN_WARNING, TransferMethod};
+use super::maneuvers::nominal;
 use super::sequence::{Options, Sequence, run};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, margin_verdict,
@@ -89,10 +91,19 @@ impl Analysis for ThrusterUsage {
     fn run(input: &Self::Input) -> Result<Self::Output, AnalysisError> {
         let opts = Options::design(input)?;
         let seq = run(input, opts)?;
+        let flight_seq = seq
+            .flights
+            .iter()
+            .any(Option::is_some)
+            .then(|| nominal(input))
+            .transpose()?;
+        let flights = flight_seq
+            .as_ref()
+            .map_or(&[][..], |nom| nom.flights.as_slice());
         let thrusters = input
             .thrusters
             .iter()
-            .map(|t| row(t, &seq))
+            .map(|t| row(t, &seq, flights))
             .collect::<Result<_, _>>()?;
         Ok(ThrusterUsageOutput {
             thrusters,
@@ -105,6 +116,7 @@ impl Analysis for ThrusterUsage {
 fn usage(
     t: &PropulsionThruster,
     seq: &Sequence<'_>,
+    flights: &[Option<Flight>],
 ) -> Result<(Vec<String>, u32, f64, f64), AnalysisError> {
     let mut maneuvers = Vec::new();
     let mut firings = 0;
@@ -120,7 +132,7 @@ fn usage(
             TransferMethod::LowThrust => 1,
             _ => leg.burns.len(),
         };
-        if let Some(flight) = seq.flights.get(i).and_then(Option::as_ref) {
+        if let Some(flight) = flights.get(i).and_then(Option::as_ref) {
             integrated_time += flight.arc.firing_time_s;
             integrated_impulse += flight.arc.propellant_kg * t.exhaust_velocity()?;
         } else {
@@ -136,8 +148,12 @@ fn usage(
 }
 
 /// スラスタ 1 本の使い方と定格の判定。
-fn row(t: &PropulsionThruster, seq: &Sequence<'_>) -> Result<ThrusterUsageRow, AnalysisError> {
-    let (maneuvers, firings, time, impulse) = usage(t, seq)?;
+fn row(
+    t: &PropulsionThruster,
+    seq: &Sequence<'_>,
+    flights: &[Option<Flight>],
+) -> Result<ThrusterUsageRow, AnalysisError> {
+    let (maneuvers, firings, time, impulse) = usage(t, seq, flights)?;
     let mut checks = Vec::new();
     let impulse_margin = rating(
         "total_impulse",

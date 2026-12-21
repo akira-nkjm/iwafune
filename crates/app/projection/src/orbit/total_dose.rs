@@ -70,6 +70,7 @@ fn legs(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DoseLegInput> {
             .into_iter()
             .map(|p| {
                 let c = ctx.in_phase(p);
+                c.require_configuration_in(m);
                 let target = Target::phase(p.id.as_str(), Some("duration"));
                 ctx.note(target.clone());
                 let duration = qty_opt::<Time>(p.duration.as_ref(), target, m);
@@ -112,7 +113,7 @@ fn environment(
     }
     // 期間の無い区間は総線量から除かれるので、数秒かかる計算をしない
     let computed = if has_duration {
-        super::computed_environment(c)
+        super::computed_environment(c, m)
     } else {
         None
     };
@@ -191,13 +192,28 @@ fn parts(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DosePartInput> {
     ctx.resolved
         .parts
         .values()
-        .filter(|p| p.value(SHIELDING).is_some() || p.value(TOLERANCE).is_some())
+        .filter(|p| {
+            [SHIELDING, TOLERANCE]
+                .iter()
+                .any(|a| p.value(a).is_some() || crate::parts::written(p, a))
+        })
         .map(|p| {
-            let shielding = ctx.scalar(p, SHIELDING).map(Qty::from_raw);
-            let tolerance = ctx.scalar(p, TOLERANCE).map(Qty::from_raw);
-            if p.value(SHIELDING).is_some() && shielding.is_none() {
-                m.push(Target::attr(&p.id, SHIELDING), "Part shielding thickness");
-            }
+            let shielding = ctx
+                .scalar_written::<sat_units::typed::Length>(
+                    p,
+                    SHIELDING,
+                    "Part shielding thickness",
+                    m,
+                )
+                .map(Qty::from_raw);
+            let tolerance = ctx
+                .scalar_written::<sat_units::typed::AbsorbedDose>(
+                    p,
+                    TOLERANCE,
+                    "Part total dose tolerance",
+                    m,
+                )
+                .map(Qty::from_raw);
             DosePartInput {
                 part: p.id.clone(),
                 shielding,

@@ -10,7 +10,7 @@ use fune_model::design::{EntityKey, Maneuver};
 use fune_model::{Design, Diagnostic, Target};
 use sat_astro::ephem::{CentralBody, covers};
 use sat_astro::time::Epoch;
-use sat_astro::transfer::is_parent_child;
+use sat_astro::transfer::{is_parent_child, sibling_parent};
 
 /// 読んだ出発・到着の日付。
 pub type Dates = (Epoch, Epoch);
@@ -47,23 +47,20 @@ pub fn parse_flybys(m: &Maneuver) -> Vec<Result<(CentralBody, Epoch), String>> {
         .collect()
 }
 
-/// マヌーバの前の中心天体（`after` の鎖をたどり、目標の天体を書いたマヌーバで替わる。始めは最初の軌道の中心天体）。
+/// マヌーバの前の中心天体（解析と同じ実行の順 `Design::ordered_maneuvers` で、目標の天体を書いたマヌーバごとに替える。始めは最初の軌道の中心天体）。
+/// `after` でつながらないマヌーバも、実行の順で先に来たものが替えた天体を引き継ぐ。
 pub fn central_before(design: &Design, m: &Maneuver) -> CentralBody {
-    let mut chain = Vec::new();
-    let mut at = m.after.as_deref();
-    while let Some(prev) = at.and_then(|a| design.maneuvers.get(a)) {
-        if chain.len() > design.maneuvers.len() {
-            break; // 循環（`maneuver.cycle` が誤りにする）
-        }
-        chain.push(prev);
-        at = prev.after.as_deref();
-    }
     // 始めの軌道の中心天体は、設計の軌道の読み手（`context`）に聞く（出どころ ごとに決め方が違う）
-    let initial = design_orbit_central(design);
-    chain
-        .iter()
-        .rev()
-        .fold(initial, |c, p| p.target.body.map_or(c, central_body))
+    let mut central = design_orbit_central(design);
+    for prev in design.ordered_maneuvers() {
+        if prev.id == m.id {
+            break;
+        }
+        if let Some(b) = prev.target.body {
+            central = central_body(b);
+        }
+    }
+    central
 }
 
 /// 日付つきの遷移の診断（暦を要るものと日付の読み方）。`transfer` の無いマヌーバは見ない。
@@ -137,7 +134,7 @@ fn check_one(
 
 /// 遷移の両端の天体の問題（同じ親を回る別々の天体、または親と子の関係でなければ、理由の英語の 1 文）。
 fn bodies_problem(from: CentralBody, to: CentralBody) -> Option<String> {
-    let siblings = from != to && from.parent().is_some() && from.parent() == to.parent();
+    let siblings = sibling_parent(from, to).is_some();
     (!(siblings || is_parent_child(from, to))).then(|| {
         format!(
             "Dated transfers need two bodies orbiting the same parent (planet to planet) or a body and its own moon; {from:?} to {to:?} is not supported"
@@ -211,7 +208,7 @@ fn leg_problems(
             ),
         ));
     }
-    if !(a != b && a.parent().is_some() && a.parent() == b.parent()) {
+    if sibling_parent(a, b).is_none() {
         out.push((
             "maneuver.flyby_bodies",
             format!(
@@ -303,18 +300,20 @@ mod tests {
         assert_eq!(diags, ["maneuver.transfer_bodies"]);
     }
 
-    /// 出発の天体は、前のマヌーバが替えた中心天体（火星に着いたあとの火星 → 地球は兄弟、火星 → 火星は誤り）。
+    /// 出発の天体は、実行の順で前のマヌーバが替えた中心天体（火星に着いたあとの火星 → 地球は兄弟、続く地球 → 地球は誤り）。
     #[test]
     fn the_departure_body_follows_the_previous_maneuvers() {
         let mut d = Design::default();
         let a = maneuver("A", None, CentralBodyKind::Mars, GOOD);
         let b = maneuver("B", Some("A"), CentralBodyKind::Earth, GOOD);
-        let c = maneuver("C", Some("A"), CentralBodyKind::Mars, GOOD);
+        let c = maneuver("C", Some("A"), CentralBodyKind::Earth, GOOD);
         for m in [&a, &b, &c] {
             d.maneuvers.insert(m.id.clone(), m.clone());
         }
         assert_eq!(central_before(&d, &a), CentralBody::Earth);
         assert_eq!(central_before(&d, &b), CentralBody::Mars);
+        // C は実行の順で B のあとなので、地球から出発する
+        assert_eq!(central_before(&d, &c), CentralBody::Earth);
         let diags: Vec<_> = check(&d).into_iter().map(|x| (x.path(), x.code)).collect();
         assert_eq!(
             diags,
@@ -323,6 +322,19 @@ mod tests {
                 "maneuver.transfer_bodies".to_owned()
             )]
         );
+    }
+
+    /// `after` でつながらないマヌーバも、実行の順（ID 順）で先に来たものが替えた天体から出発する。
+    #[test]
+    fn the_departure_body_follows_the_execution_order_without_after() {
+        let mut d = Design::default();
+        let a = maneuver("A", None, CentralBodyKind::Mars, GOOD);
+        let b = maneuver("B", None, CentralBodyKind::Earth, GOOD);
+        for m in [&a, &b] {
+            d.maneuvers.insert(m.id.clone(), m.clone());
+        }
+        assert_eq!(central_before(&d, &a), CentralBody::Earth);
+        assert_eq!(central_before(&d, &b), CentralBody::Mars);
     }
 
     fn with_flybys(flybys: Vec<(CentralBodyKind, &str)>) -> Maneuver {

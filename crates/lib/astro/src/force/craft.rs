@@ -8,19 +8,28 @@ use crate::AstroError;
 use crate::atmosphere::AtmosphereModel;
 use crate::ephem::CentralBody;
 
-/// 機体の値（SI）。足りない値は `None`（その値を要る力だけが外れる）。係数は呼ぶ側が既定値を当てて渡す。
+/// 抗力係数 Cd の既定値（自由分子流の中の箱形の衛星の慣例値 2.2。Vallado, 4th ed., §8.6.2）。**既定値はここだけ**
+/// （`orbit.decay` も同じ値を使う）。
+pub const DEFAULT_DRAG_COEFFICIENT: f64 = 2.2;
+
+/// 太陽輻射圧の反射係数 Cr の既定値（1.3）。Cr は完全吸収で 1、完全鏡面反射で 2（Montenbruck & Gill, *Satellite Orbits*, §3.4）。
+/// 1.3 は箱形で一部が反射する機体の慣例の値。**既定値はここだけ**。
+pub const DEFAULT_REFLECTIVITY_COEFFICIENT: f64 = 1.3;
+
+/// 機体の値（SI）。足りない値は `None`（面積・質量はその値を要る力だけが外れる。係数は既定値 [`DEFAULT_DRAG_COEFFICIENT`]・
+/// [`DEFAULT_REFLECTIVITY_COEFFICIENT`] を当てる）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CraftValues {
     /// 機体の質量 [kg]
     pub mass_kg: Option<f64>,
     /// 抗力の面積 [m²]
     pub drag_area_m2: Option<f64>,
-    /// 抗力係数 Cd
-    pub drag_coefficient: f64,
+    /// 抗力係数 Cd（無ければ [`DEFAULT_DRAG_COEFFICIENT`]）
+    pub drag_coefficient: Option<f64>,
     /// 太陽輻射圧の面積 [m²]
     pub srp_area_m2: Option<f64>,
-    /// 反射係数 Cr
-    pub reflectivity: f64,
+    /// 反射係数 Cr（無ければ [`DEFAULT_REFLECTIVITY_COEFFICIENT`]）
+    pub reflectivity: Option<f64>,
 }
 
 /// 力を外した理由。
@@ -108,7 +117,7 @@ impl ForceConfig {
         match drag {
             Ok(area_to_mass) => {
                 forces.drag = Some(DragParams {
-                    cd: craft.drag_coefficient,
+                    cd: craft.drag_coefficient.unwrap_or(DEFAULT_DRAG_COEFFICIENT),
                     area_to_mass,
                     atmosphere: AtmosphereModel::Exponential,
                 });
@@ -126,7 +135,9 @@ impl ForceConfig {
         match srp {
             Ok(area_to_mass) => {
                 forces.srp = Some(SrpParams {
-                    cr: craft.reflectivity,
+                    cr: craft
+                        .reflectivity
+                        .unwrap_or(DEFAULT_REFLECTIVITY_COEFFICIENT),
                     area_to_mass,
                 });
             }

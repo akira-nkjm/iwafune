@@ -3,7 +3,7 @@
 //! モードは「部品 ID → 状態（＋デューティ比）」の割り当ての集まり。部品は文字列の ID で識別し、
 //! 部品の中身（電力・データレートなど）はこのモジュールは知らない。値は呼び出し側が状態名から引く。
 //! 部品の状態ごとの値の表は [`StateValues`]（単体値。員数・冗長・語彙は `Population` で受け、`counted_states` だけが台数を数える）。
-//! モードでの電源のオン・オフ（熱の温度範囲の選び方）は [`power_states`]（`counted_states` の上に作る）。
+//! モードでの電源のオン・オフ（熱の温度範囲の選び方）は [`power_states`]（`counted_states` の上に作る）、通電している台数は [`powered_units`]。
 //!
 //! **方針（ここだけ）**: モードで状態が割り当てられていない部品と、使う状態の値が無い部品は、
 //! 0 とみなさず**警告して合計から除く**（[`evaluate`]・[`ModeEvaluation::checks`]）。
@@ -19,7 +19,7 @@ pub const DUTY_TOLERANCE: f64 = 1e-9;
 /// 部品 1 台の状態ごとの値（消費電力・データレートなど、単体値）。`by_state` に無い状態は `default`
 /// （それも無ければ値なし）。**状態ごとの値の表はこれを使う**（電源・C&DH・熱で共有）。
 #[derive(Serialize, Deserialize)]
-#[serde(bound = "")]
+#[serde(bound = "", deny_unknown_fields)]
 #[cfg_attr(
     feature = "ts",
     derive(ts_rs::TS),
@@ -85,6 +85,7 @@ pub enum UnlistedParts {
 
 /// 衛星のモード（部品ごとの状態の割り当て）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModeDef {
     pub id: String,
@@ -139,6 +140,7 @@ impl ModeDef {
 ///
 /// 例: `state = "rx"`, `duty = {"tx": 0.1}` → rx 90 %・tx 10 %。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StateAssignment {
     pub part: String,
@@ -299,6 +301,24 @@ pub struct Population<'a> {
     pub states: &'a [String],
 }
 
+/// 割り当て `a` で稼働させる台数（冗長のある部品の `active`、省略時は全台）。**稼働台数の解釈はここだけ**
+/// （`counted_states` と、容量・推力を台数倍する射影が共有する）。割り当てが無ければ `count`。
+/// `active` が `count` を超える指定と、冗長のない部品への `active` はエラー（切り詰めない）。
+pub fn active_units(a: Option<&StateAssignment>, p: Population<'_>) -> Result<u32, AnalysisError> {
+    let Some(a) = a else {
+        return Ok(p.count);
+    };
+    let invalid = |why: &str| AnalysisError::InvalidInput(format!("Part {}: {why}", a.part));
+    let active = a.active.unwrap_or(p.count);
+    if active > p.count {
+        return Err(invalid("active exceeds count"));
+    }
+    if a.active.is_some() && matches!(p.redundancy, Redundancy::None) {
+        return Err(invalid("active requires redundancy"));
+    }
+    Ok(active)
+}
+
 /// 各状態の (状態名, 時間割合, 台数)。稼働台の duty と、常時その状態にいる予備を分ける。
 pub fn counted_states(
     a: &StateAssignment,
@@ -311,13 +331,7 @@ pub fn counted_states(
     {
         return Err(invalid("spare_state is not in the kind vocabulary"));
     }
-    let active = a.active.unwrap_or(p.count);
-    if active > p.count {
-        return Err(invalid("active exceeds count"));
-    }
-    if a.active.is_some() && matches!(p.redundancy, Redundancy::None) {
-        return Err(invalid("active requires redundancy"));
-    }
+    let active = active_units(Some(a), p)?;
     let mut out: Vec<_> = a
         .fractions()?
         .into_iter()
@@ -394,7 +408,7 @@ pub fn evaluate<'a, 'p>(
 }
 
 mod power;
-pub use power::{PowerStates, power_states};
+pub use power::{PowerStates, power_states, powered_units};
 
 #[cfg(test)]
 mod tests;

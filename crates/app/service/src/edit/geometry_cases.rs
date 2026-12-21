@@ -22,6 +22,14 @@ const WORST_DAYS: [(&str, &str); 3] = [
 /// 最新の条件から幾何を解析し、最悪の日の `SetCase` Op を返す（太陽距離の最大・最小・地球距離の最大の 3 つ）。
 /// 同じ ID のケースが既にあれば、`epoch`・`phase`・説明（と、要求にあればモード）だけを書き換え、ほかの欄は残す。
 pub fn cases_from_geometry_ops(ws: &Workspace, req: &CaseFromGeometryRequest) -> Result<Vec<Op>> {
+    cases_from_geometry_with_revision(ws, req).map(|(ops, _)| ops)
+}
+
+/// 幾何の計算で読んだ設計の revision を Op と一緒に返す。
+pub fn cases_from_geometry_with_revision(
+    ws: &Workspace,
+    req: &CaseFromGeometryRequest,
+) -> Result<(Vec<Op>, String)> {
     let snap = ws.snapshot()?;
     let design = &snap.design;
     check_request(design, req)?;
@@ -36,14 +44,15 @@ pub fn cases_from_geometry_ops(ws: &Workspace, req: &CaseFromGeometryRequest) ->
         leg.sun_distance.min.epoch,
         leg.earth_distance.max.epoch,
     ];
-    WORST_DAYS
+    let ops = WORST_DAYS
         .iter()
         .zip(days)
         .map(|(&(suffix, what), epoch)| {
             let id = case_id(req, suffix);
             case_op(design, req, &id, what, epoch)
         })
-        .collect()
+        .collect::<Result<_>>()?;
+    Ok((ops, snap.design.revision.0))
 }
 
 /// 要求の形（前置き・フェーズ・モード）を調べる。

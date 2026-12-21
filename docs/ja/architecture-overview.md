@@ -68,6 +68,7 @@ flowchart TD
     model --> ck
     store --> model
     ops --> store
+    ops --> astro
     proj --> model
     proj --> analysis
     service --> ops
@@ -239,7 +240,7 @@ Web 側のこの規則は `cargo xtask check` が強制します（7 節）。
 
 [`sat-units`](../../crates/lib/units/src/lib.rs) は `no_std` のカーネルで、単位とは何かを知る唯一の場所です。
 
-- 次元: `Dimension`（[dimension.rs](../../crates/lib/units/src/dimension.rs)）は、9 つの基本次元に対する有理数の指数のベクトルで、実行時に使います。
+- 次元: `Dimension`（[dimension.rs](../../crates/lib/units/src/dimension.rs)）は、9 つの基本次元に対する有理数の指数のベクトルで、実行時に使います。指数は 8 ビットの有理数で持ちます。指数が −128 の単位の文字列（`m^-128`）や、正の形では +128 が要る負の冪（`(m^64)^-2`）は、書かれたとおりに読みます。ただし単位の倍率が有限で 0 でない数に収まる場合に限ります（`km^-128` は倍率がアンダーフローするので、これまでどおり断ります）。v0.11.0 では、前の 2 つは単位の文字列を解析するときに誤り（未知の単位、または指数の溢れ）になりました。部品の属性の単位はファイルの読み込みでは文字列のまま持つので、そこでは読み込みでは断られず、チェックとその単位を読む解析で失敗します。
   [dimensions.rs](../../crates/lib/units/src/dimensions.rs) は、型レベルの対応物と共有の別名を持ちます。
 - 型付きの量: `Qty<D, T>`（[typed.rs](../../crates/lib/units/src/typed.rs)）は、次元をコンパイル時に検査するスカラーです。解析の入出力は SI の値でこれを使います。
   長さと時間を足すとコンパイルできません。生の数から `Qty` を作ることは、境界でだけ使う、印のついた抜け道です。

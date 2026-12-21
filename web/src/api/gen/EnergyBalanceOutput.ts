@@ -44,6 +44,10 @@ span_fallback: SpanFallback | null,
  */
 orbit_average_generation: number, 
 /**
+ * `orbit_average_generation` のうちアルベド（中心天体が反射した太陽光）のぶん。アルベドを足したときだけ付く
+ */
+orbit_average_albedo?: number, 
+/**
  * 日照の割合（0〜1）
  */
 sunlit_fraction: number, 

@@ -2,6 +2,7 @@
 //! 寸法を持たない部品は一覧にするだけで、不足入力にはしない（箱が 2 つに満たなくても、重なり無しの成功になる）。
 
 use super::acknowledged::acknowledgements;
+use super::joints::swept_joints;
 use crate::body_boxes::boxes;
 use crate::context::Context;
 use crate::missing::MissingInputs;
@@ -27,12 +28,14 @@ pub fn interference(ctx: &Context<'_>) -> Result<InterferenceInput, MissingInput
         &mut m,
     );
     let acknowledged = acknowledgements(ctx, FindingKind::Interference);
+    let joints = swept_joints(ctx, &mut m);
     m.finish(|| {
         Some(InterferenceInput {
             boxes: body.boxes.into_iter().map(InterferenceBox::from).collect(),
             unsized_parts: body.unsized_parts,
             tolerance,
             acknowledged,
+            joints,
         })
     })
 }

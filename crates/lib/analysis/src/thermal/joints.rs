@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 /// 外面または影の箱を動かす関節。軸・支点・追尾方向は、書かれた姿勢の機体座標系。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalJoint {
     pub id: String,
@@ -132,8 +133,9 @@ impl Motion {
             .map_or(normal, |i| poses[i].motion.rotation.rotate(normal))
     }
 
-    /// 動かした影の箱と受光面。影の姿勢の角度は電源と同じ丸め（`shadow_angle`）で、丸めた角度の組ごとに使い回す。
-    /// 動く箱が書かれた姿勢のままなら `None`（`shading` をそのまま使う）。覆いは `shading` の書かれた姿勢から引き継ぐ。
+    /// 動かした影の箱と受光面（覆い・向き合う面と、環境に開いている割合も動かした箱で求め直したもの）。
+    /// 影の姿勢の角度は電源と同じ丸め（`shadow_angle`）で、丸めた角度の組ごとに 1 つだけ作って使い回す（幾何の使い回しはここだけ）。
+    /// 動く箱が書かれた姿勢のままなら `None`（`shading` をそのまま使う）。
     pub(super) fn shading(
         &self,
         shading: &LitSurfaces,
@@ -172,7 +174,9 @@ impl Motion {
             Verdict::Ok,
             format!(
                 "Direct solar, albedo, and planetary infrared use the joint-dependent surface normals. {shadows} \
-                 Covered and facing faces, internal view factors, enclosure radiation, conductive couplings, and the thermal image use the written pose."
+                 The covered and facing fractions of the faces (which scale albedo, planetary infrared, and emission to space) follow the joint pose too; \
+                 internal view factors, enclosure radiation, conductive couplings, and the thermal image use the written pose; \
+                 interference and cone clearance are reported over the joint range by their own analyses."
             ),
         ))
     }

@@ -4,6 +4,7 @@ import {
   clampTreeWidth,
   DETAIL_WIDTH,
   type PaneWidth,
+  paneColumns,
   readTreeWidth,
   TREE_WIDTH,
   writeTreeWidth,
@@ -83,14 +84,10 @@ export function TreePane({
   const spec = fixed === "list" ? TREE_WIDTH : DETAIL_WIDTH;
   const { width, separator } = usePaneWidth(spec, fixed === "list" ? 1 : -1);
   const alone = fixed === "detail" && !detail;
-  const columns = alone
-    ? "minmax(0, 1fr)"
-    : fixed === "list"
-      ? `${width}px 6px minmax(0, 1fr)`
-      : `minmax(0, 1fr) 6px ${width}px`;
+  const columns = paneColumns(fixed, width, alone);
   return (
     <div
-      className="grid min-h-0 flex-1 border-line border-t"
+      className="grid min-h-0 flex-1 overflow-x-auto border-line border-t"
       style={{ gridTemplateColumns: columns }}
     >
       <div className="min-h-0 min-w-0 overflow-hidden">{list}</div>

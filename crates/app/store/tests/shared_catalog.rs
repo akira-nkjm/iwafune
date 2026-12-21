@@ -223,3 +223,103 @@ fn scan_reads_the_cache_of_the_locked_commit() {
         after.load_diagnostics
     );
 }
+
+/// 同じ名前の項目が 2 つある lock は読まない（先の項目に後の commit の本文が混ざらない）（#696）。
+#[test]
+fn a_lock_with_a_repeated_name_is_refused() {
+    let one = catalog_lock_text(&lock("v1")).unwrap();
+    let entry = one.split_once("[[catalog]]").unwrap().1;
+    let twice = format!("{one}\n[[catalog]]{entry}");
+    assert!(parse_lock(&one).is_ok());
+    let err = parse_lock(&twice).unwrap_err();
+    assert!(err.contains("lab"), "{err}");
+}
+
+/// 読めないキャッシュのディレクトリは「無い」ことにせず、読み込みの誤りにする（#696）。
+#[cfg(unix)]
+#[test]
+fn an_unreadable_cache_directory_is_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = |rel: &str, text: &str| {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("fune.toml", &project("v1"));
+    write("catalog.lock", &catalog_lock_text(&lock("v1")).unwrap());
+    let cache = format!(".fune/catalogs/lab/{COMMIT}");
+    write(&format!("{cache}/catalog/rw.toml"), RW);
+    let sub = root.join(&cache).join("catalog");
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = std::fs::read_dir(&sub).is_ok(); // root では読めてしまう
+    let loaded = fune_store::load(root);
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if !readable {
+        assert!(loaded.is_err(), "the unreadable cache must not be skipped");
+    }
+}
+
+/// 同じ名前の項目が重なっていても、別のカタログの固定版は読み込みに残る（診断は出す）。
+/// 捨てると、`fetch` が無関係なカタログの `rev` を解き直して commit を動かす（#727）。
+#[test]
+fn a_repeated_lock_name_does_not_drop_the_other_pins() {
+    let one = catalog_lock_text(&lock("v1")).unwrap();
+    let entry = one.split_once("[[catalog]]").unwrap().1;
+    let twin = entry.replace("\"lab\"", "\"twin\"");
+    let text = format!("{one}\n[[catalog]]{twin}\n[[catalog]]{twin}");
+    let mut set = FileSet::new();
+    set.insert(
+        "fune.toml",
+        format!(
+            "{}\n[[catalog]]\nname = \"twin\"\ngit = \"{GIT}\"\nrev = \"v1\"\n",
+            project("v1")
+        ),
+    );
+    set.insert("catalog.lock", text);
+    let d = design_of(&set);
+    let lock = d.catalog_lock.as_ref().expect("the unique pin is kept");
+    assert_eq!(lock.get("lab").map(|l| l.commit.as_str()), Some(COMMIT));
+    assert!(lock.get("twin").is_none());
+    assert!(
+        d.load_diagnostics
+            .iter()
+            .any(|x| x.is_error() && x.message.contains("more than once")),
+        "{:?}",
+        d.load_diagnostics
+    );
+}
+
+/// 取得（`fune catalog fetch`）の読み込みだけは、読めないキャッシュを飛ばして設計を読める。通常の読み込みは誤りのまま（#727）。
+#[cfg(unix)]
+#[test]
+fn a_lenient_load_skips_an_unreadable_cache() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = |rel: &str, text: &str| {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("fune.toml", &project("v1"));
+    write("catalog.lock", &catalog_lock_text(&lock("v1")).unwrap());
+    let cache = format!(".fune/catalogs/lab/{COMMIT}");
+    write(&format!("{cache}/catalog/rw.toml"), RW);
+    let sub = root.join(&cache).join("catalog");
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = std::fs::read_dir(&sub).is_ok(); // root では読めてしまう
+    let strict = fune_store::load(root);
+    let lenient = fune_store::load_lenient(root);
+    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if !readable {
+        assert!(strict.is_err());
+        let snapshot = lenient.expect("a lenient load skips the unreadable cache");
+        assert!(snapshot.design.catalog.is_empty());
+        assert_eq!(
+            snapshot.design.shared_catalog_statuses()[0].state,
+            SharedCatalogState::NotFetched
+        );
+    }
+}

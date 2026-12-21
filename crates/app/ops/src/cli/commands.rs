@@ -315,7 +315,7 @@ fn scalar_cmd(head: &[&str], path: &str, s: &Scalar, from: Option<&Provenance>) 
 }
 
 /// 値を書くコマンド。`head` はコマンドの頭（`["fune", "set"]`）、`base` は状態を除いたパス（`RW_X.power`）。
-/// 状態ごとの値を丸ごと書くときは 1 状態 1 行。
+/// 状態ごとの値を丸ごと書くときは、古い状態のセルを残さず置き換える 1 行（値の JSON）にする。
 pub(super) fn value_cmds(
     head: &[&str],
     base: &str,
@@ -327,28 +327,25 @@ pub(super) fn value_cmds(
         Some(s) => format!("{base}.{s}"),
         None => base.to_string(),
     };
+    // 値の JSON で渡す（`{` で始まる文字列は、サービスが JSON と読むのでこの形にする）。出典の旗は別に付ける
+    let json = || {
+        let json = serde_json::to_string(value).unwrap_or_default();
+        vec![
+            Cmd::new(head)
+                .arg(&path)
+                .flag("json", Some(&json))
+                .from(from)
+                .done(),
+        ]
+    };
     let text = match value {
         Value::Scalar(s) => return vec![scalar_cmd(head, &path, s, from)],
-        Value::ByState(cells) => {
-            return cells
-                .iter()
-                .map(|(s, c)| {
-                    scalar_cmd(
-                        head,
-                        &format!("{base}.{s}"),
-                        &c.value,
-                        c.from.as_ref().or(from),
-                    )
-                })
-                .collect();
-        }
+        Value::ByState(_) => return json(),
+        Value::Text(t) if t.trim_start().starts_with('{') => return json(),
         other => match value_to_text(other) {
             Some(text) => text,
             // 1 つの文字列にならない値（テンソル）は値の JSON で渡す
-            None => {
-                let json = serde_json::to_string(value).unwrap_or_default();
-                return vec![Cmd::new(head).arg(&path).flag("json", Some(&json)).done()];
-            }
+            None => return json(),
         },
     };
     vec![Cmd::new(head).arg(&path).arg(&text).from(from).done()]
@@ -431,10 +428,17 @@ fn net_cmd(verb: &str, net: &Net) -> String {
 
 fn view_cmds(view: &str, nodes: &[ViewNodePos], remove: &[String]) -> Vec<String> {
     let set = nodes.iter().map(|n| {
+        // 両方あれば `--size W,H`、片方だけなら `--width`・`--height`（片方を黙って落とさない）
         let size = n.w.zip(n.h).map(|(w, h)| format!("{w},{h}"));
+        let (w, h) = match size {
+            Some(_) => (None, None),
+            None => (n.w.map(|w| w.to_string()), n.h.map(|h| h.to_string())),
+        };
         Cmd::new(&["fune", "view", "set", view, &n.id])
             .flag("pos", Some(&format!("{},{}", n.x, n.y)))
             .flag("size", size.as_deref())
+            .flag("width", w.as_deref())
+            .flag("height", h.as_deref())
             .done()
     });
     let rm = remove

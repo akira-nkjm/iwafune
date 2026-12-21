@@ -448,10 +448,13 @@ pub enum Op {
     UnsetPhaseOrbit {
         phase: String,
     },
-    /// フェーズのモードの姿勢則の上書き（`[law.<モード>]`）を丸ごと消す（設計の姿勢則に戻る）。
+    /// フェーズのモードの姿勢則の上書き（`[law.<モード>]`）を丸ごと消す（設計の姿勢則に戻る）。`mode` が無ければ
+    /// すべてのモードの上書きを消す（上書きが 1 つも無くても通る。姿勢則を丸ごと置き換える編集の前置き）。
     UnsetPhaseLaw {
         phase: String,
-        mode: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        mode: Option<String>,
     },
     /// 解析ケースのフェーズを書く（None なら外す。ケースのほかの欄は変えない）。
     SetCasePhase {

@@ -1,7 +1,7 @@
 import type { CommandText, ThermalCellText } from "@/api/types";
 
 /**
- * 熱の結合・表面の下書き: 変えたセル。同じ対象への編集は 1 つにまとめる（後の編集が前の編集を置き換える）。
+ * 熱の結合・表面の下書き: 変えたセル。同じ対象への編集は 1 つにまとめる（後の編集が前の編集を置き換え、末尾に並ぶ）。
  * セルは `fune set|unset analysis.thermal.…` の宛先と値の組で、パスの組み立てと値の型は service が決める。
  */
 export type ThermalDraft = ReadonlyMap<string, ThermalCellText>;
@@ -27,10 +27,15 @@ export function cellKey(cell: ThermalCellText): string {
   }
 }
 
-/** セルを加えた下書き（同じ対象のセルは置き換える。順序は最初に加えた順） */
+/**
+ * セルを加えた下書き（同じ対象のセルは置き換える）。置き換えるセルは末尾へ移す: service は並びの順に適用するので、
+ * 「追加 → 対象全体の解除 → 再追加」で再追加が元の位置のままだと、解除が最後に効いて操作と逆の結果が保存される。
+ */
 export function withCell(draft: ThermalDraft, cell: ThermalCellText): ThermalDraft {
   const next = new Map(draft);
-  next.set(cellKey(cell), cell);
+  const key = cellKey(cell);
+  next.delete(key);
+  next.set(key, cell);
   return next;
 }
 

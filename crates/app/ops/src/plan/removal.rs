@@ -241,7 +241,12 @@ fn refuse_check_keys(what: &str, id: &str, sites: &[RefSite], verb: &str) -> Res
 }
 
 fn refuse_definition(what: &str, id: &str, sites: &[RefSite]) -> Result<(), OpError> {
-    let users: Vec<String> = sites.iter().filter_map(definition_user).collect();
+    // 自分自身を `fov_axis` にしている参照は、削除する属性のファイルとともに消えるので利用者に数えない
+    let users: Vec<String> = sites
+        .iter()
+        .filter(|s| !matches!(s, RefSite::AttributeFovAxis { attribute } if attribute == id))
+        .filter_map(definition_user)
+        .collect();
     if users.is_empty() {
         return Ok(());
     }
@@ -259,6 +264,7 @@ fn definition_user(site: &RefSite) -> Option<String> {
             format!("catalog item {item}")
         }
         RefSite::KindExtends { kind } | RefSite::KindAttribute { kind } => format!("kind {kind}"),
+        RefSite::AttributeFovAxis { attribute } => format!("attribute {attribute}"),
         _ => return None,
     })
 }

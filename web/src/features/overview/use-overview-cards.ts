@@ -47,7 +47,7 @@ export function useOverviewCards(): { cards: OverviewCard[]; conditions: Overvie
         label: localized(s.def.label, s.def.label_en),
         value: kpiText(s.kpi, () => "—"),
         fill: s.kpi?.fill ?? null,
-        tone: verdictTone[s.kpi?.verdict ?? "ok"],
+        tone: s.kpi?.verdict ? verdictTone[s.kpi.verdict] : "accent",
         footer: "",
         footerRight: "",
         to: paths.area(s.area),

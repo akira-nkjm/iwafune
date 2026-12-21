@@ -20,7 +20,7 @@
 ### すべての解析に共通する入力
 
 - 最初の軌道は設計の軌道（`conditions/orbit.toml`）で、ケプラー要素に直して使います。時刻、慣性軸、伝播法は[軌道の共通の前提](orbit.md)にあります。
-- マヌーバは `maneuvers/` のファイルです。順序は `Design::ordered_maneuvers` で決まり、`after` のないマヌーバが ID 順に先頭に並び、続くマヌーバは `after` でつなぎます。データモデルは[設計モデル §7.7](../../model.md)にあります。
+- マヌーバは `maneuvers/` のファイルです。順序は `Design::ordered_maneuvers` で決まり、`after` のないマヌーバが ID 順に先頭に並び、続くマヌーバは `after` でつなぎます。マヌーバの出発天体は、この順で前のマヌーバが替えた中心天体で、`after` でつながっているかは問いません。データモデルは[設計モデル §7.7](../../model.md)にあります。
 - 乾燥質量は `analysis.propulsion.dry_mass` です。設定がなければ部品の質量特性の総質量を使います。`propulsion.mass_properties` は常に部品の項目を使います。
 - スラスタは役割 `propulsion_thruster` の部品と、マヌーバが `thruster` で指す部品で、`thrust`（N）と `isp`（s）が必須です。タンクは役割 `propellant_tank` の部品で、`tank_volume` が必須、`propellant_mass`（搭載量）は任意です。
 - `thruster` のないマヌーバは ΔV だけを求めます（注記 `no_thruster`）。
@@ -64,7 +64,7 @@ t_\mathrm b = \frac{m_\mathrm p}{\dot m_\mathrm p}.
 
 列がどの搭載量から始まるかは 1 か所（`load.rs`。`sequence.rs` が使います）で決めます。**搭載量を書かないとき**（どのタンクにも `propellant_mass` がない）、初期質量は入力ではなく、列が必要とする量を逆算して積みます（下記）。**搭載量を書くとき**（どれかのタンクに `propellant_mass` がある）、初期質量は乾燥質量に書いた搭載量の合計を足した値 $m_0=m_\mathrm d+\sum m_{\mathrm{load},k}$ で、公称の列も設計の列も同じ質量から始まります。各マヌーバはその質量から式 (1) で推薬を引き、残留割合は初期質量を決めません（残った推薬を使えない分と余りに分けるだけです。`propulsion.propellant` を参照）。`propellant_mass` のないタンクは、この合計では空として数え、そのタンクに推薬が要るときは `propulsion.propellant` が違反にします（空にするタンクには `0 kg` を書きます）。列を読む解析（`propulsion.maneuvers`、`propulsion.dv_budget`、`propulsion.orbit_history`、`propulsion.thruster_usage`、質量バジェットと打ち上げ機の確認が使うウェット質量）は、どれも同じ搭載量を見ます。
 
-搭載量を書かないときは、列の最後に残る質量が乾燥質量に残留推薬を足した値になるまで $m_0$ を繰り返し更新します。残留推薬は使った推薬の $f_\mathrm r$ 倍です（収束しなければ「The propellant mass does not converge」の誤りにします）。
+搭載量を書かないときは、列の最後に残る質量が乾燥質量に残留推薬を足した値になるまで $m_0$ を繰り返し更新します。残留推薬は使った推薬の $f_\mathrm r$ 倍です（収束しなければ「The propellant mass does not converge」の誤りにします）。数値伝播のマヌーバが仮の質量で推薬を使い切ったとき（入力の誤りではなく、仮の質量が低いだけ）は、仮の質量を 2 倍にして繰り返しをやり直します。
 
 ```math
 m_\mathrm{end}=m_\mathrm d+f_\mathrm r\,(m_0-m_\mathrm{end})
@@ -73,7 +73,9 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 \tag{2}
 ```
 
-数値伝播（`propagated`）のマヌーバがあると、列の計算は 2 回走ります。解析的な見積もりの公称の列で各マヌーバの直前の質量を決め、その質量から推力を伝播して、伝播で得た ΔV、所要時間、最終軌道で見積もりを置き換えます。推薬バジェットでは伝播した ΔV に式 (1) を使います。スラスタの使用量の解析では、積分で得た噴射時間と推薬を使います。
+数値伝播（`propagated`）のマヌーバは、列のその時点の軌道・時刻・質量から始まります。Edelbaum の見積もりで積分時間の上限を決めます。そのマヌーバには積分で得た ΔV と所要時間を使い、目標に届かなかった場合も、終了軌道で後続の目標の省略した要素を補います。推薬の搭載量を省略したときは、初期質量を反復するたびに列を計算します。推薬バジェットでは伝播した ΔV に式 (1) を使います。スラスタの使用量の解析では、公称の列で積分した噴射時間と推薬を使います。解析の質量の反復で比による更新が上限に達した場合は、割線法の更新を試します。
+
+数値伝播は、Edelbaum の操舵のため、傾斜角の変化が 2 ラジアン（約 114.6°）以下であることを求めます。傾斜角が停止条件に選ばれる（傾斜角の変化が長半径の変化より支配的な）0° か 180° の面変更では、各制御刻みで軌道法線が掃く角度で到達を決め、到達した刻みの中で赤道に最も近づく補間した時点で終わります。長半径の変化が支配的なときは長半径が停止条件になり、この補間は行いません。制御の刻みの途中で軌道が楕円を外れて長半径の目標を越えるときは、その刻みを二分法で按分して到達とします。返す状態の値が目標の相対 $10^{-6}$ 以内でなければ、到達とせず誤り（`The orbit became non-elliptic before the target was reached`）にします。経過時刻の足し算の丸めだけの、上限までの残りは積分しません。
 
 ## propulsion.dv_budget ΔV バジェット
 
@@ -111,7 +113,7 @@ flowchart LR
 
 *計算したアンロード分は区分 `unloading` に書いた余裕へ加算します。*
 
-**区間ごとのアンロード。** 区間は、期間のあるフェーズがあればフェーズの順で、なければ設計の軌道とミッション期間の 1 区間です。区間ごとに `aocs.rw_unloading` を機体の ±x、±y、±z の 6 方向で評価します。最悪の方向は、どのスラスタも捨てられない方向、なければ最も時間のかかる方向で、これが 1 日あたりの代表の ΔV $u_j$（m/s 毎日）を決めます。$\mathbf H_\mathrm{sec}$ は周期 $P$ の 1 周回に溜まる永年の角運動量、$T_\mathrm{day}=86400$ s とします。
+**区間ごとのアンロード。** 区間は、期間のあるフェーズがあればフェーズの順で（期間のないフェーズは、アンロードの入力を作れるときは区間として一覧に載せますが数えません。作れないときに限って、寄与が 0 なので区間にせず、ほかの区間を止めません。例外は未定義の形態を参照するフェーズで、不足入力になるため、アンロード全体が `unloading_inputs_missing` になります）、なければ設計の軌道とミッション期間の 1 区間です。区間ごとに `aocs.rw_unloading` で機体の正負の軸方向と対角方向をサンプルにします。RCS がすべてのサンプルでアンロードできるなら、最も推薬を必要とする方向が 1 日あたりの ΔV $u_j$（m/s 毎日）を決めます。$\mathbf H_\mathrm{sec}$ は周期 $P$ の 1 周回に溜まる永年の角運動量、$T_\mathrm{day}=86400$ s とします。
 
 ```math
 H_\mathrm{day}=\frac{\lVert\mathbf H_\mathrm{sec}\rVert\,T_\mathrm{day}}{P},\qquad
@@ -122,7 +124,7 @@ v_\mathrm{e,eff}=\frac{\sum_i F_i}{\sum_i F_i/v_{\mathrm e,i}} .
 
 $H_\mathrm{day}$ は 1 日に捨てる運動量（N·m·s）です。$m_\mathrm{day}$ は同時に噴射するスラスタが 1 日に使う推薬（kg）で、[姿勢系のアンロード時間](aocs.md)と同じ方法で求めます。$m_\mathrm{sc}$ は姿勢系の入力にある機体の質量で、和は噴射するスラスタについて取ります。
 
-**合計。** 行は区分ごとにまとめ（軌道投入、軌道維持、アンロード、廃棄、その他）、合計に対する割合も付けます。期間のない区間は一覧に載せますが数えません。最悪の方向に使えるスラスタがない区間も数えず、警告を出します。
+**合計。** 行は区分ごとにまとめ（軌道投入、軌道維持、アンロード、廃棄、その他）、合計に対する割合も付けます。期間のない区間は一覧に載せますが数えません。アンロードできない方向のサンプルがある区間も数えず、警告を出します。1 日分のアンロードに 1 日を超える噴射が必要でも、バジェットには ΔV の見積もりを含めます。噴射時間の違反は `aocs.rw_unloading` に出ます。1 日分の推進剤が機体質量以上の区間は集計から外し、ΔV に換算できないことを `unloading_delta_v` で警告します。
 
 ```math
 \Delta v_\mathrm{total}=\sum_i\Delta v_i+\sum_j u_j\frac{T_j}{T_\mathrm{day}},\qquad
@@ -183,7 +185,7 @@ $H_\mathrm{day}$ は 1 日に捨てる運動量（N·m·s）です。$m_\mathrm{
 | 入力 | 式 | 出力 | 判定 |
 |---|---|---|---|
 | 初期軌道と目標軌道 | 速さと噴射 (5) | ΔV $\Delta v$、`ideal_delta_v` | `dated_transfer_plane` |
-| 方式、スラスタ | 低推力 (6)、有限噴射 (7) | 遷移時間、噴射時間 | `dated_transfer_timing` |
+| 方式、スラスタ | 低推力 (6)、天体間の渦巻き (6a)、有限噴射 (7) | 遷移時間、噴射時間 | `dated_transfer_timing` |
 | 遷移の日付、フライバイ | Lambert の弧、脱出と捕獲 (8)、月の遷移の親のまわりの円錐曲線 (8a) | $C_3$、$v_\infty$、赤緯 | `swing_by_turn`、`swing_by_unpowered` |
 | 推力つき飛行の制約 | フライバイ (9) | 推薬、質量 | `finite_burn_arc` |
 
@@ -214,7 +216,7 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 \tag{5}
 ```
 
-面の角度 $\theta=|\Delta i|$ は半径の大きい側の噴射に合わせます。遷移時間は遷移楕円の周期の半分で、`via_altitude` を書くとバイエリプティック遷移になります。
+面の角度 $\theta=|\Delta i|$ は半径の大きい側の噴射に合わせます。公称のホーマンの遷移時間は遷移楕円の周期の半分で、`via_altitude` を書くとバイエリプティック遷移になります。どちらも、報告する巡航時間は残した噴射が及ぶ時間範囲で、無視できる端の噴射があれば、それに隣る区間は除きます。
 
 ![遠点・近点間の遷移と接線噴射](../../assets/figures/propulsion-transfer.svg)
 
@@ -227,6 +229,15 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 \tag{6}
 ```
 
+**天体間の低推力**（日付なしの `target.body` と `method = "low_thrust"`）。それぞれの中心天体のまわりの 3 つの連続噴射（渦巻き）を順につなぎます。推力は一定で、太陽からの距離では変えません。(i) 出発の天体のまわりで、現在の軌道 $a_0$ から脱出します。これは (6) の $a_1\to\infty$、つまり $v_1\to0$・$\Delta i=0$ の極限で、円軌道の速さになります。(ii) 共通の親のまわりで、2 つの天体の軌道半径 $r_1,r_2$（ホーマンの見積もりと同じ半径）の間を Edelbaum の式 (6) で渡ります。$\Delta i$ は 2 つの軌道面の法線のなす角で、法線は Standish の表の J2000 の平均の傾斜角と昇交点から決めます（地球は約 0°、火星は 1.85°）。(iii) 到着の天体のまわりで、目標の軌道 $a_2$ へ捕獲されます（(i) と同じ極限）。注記は `low_thrust_spiral`（常に）、`low_thrust_circular_approximation`（離心軌道。長半径の円で置き換えます）、`via_altitude_ignored` です。区間ごとに式 (1) で推薬を順に引き、遷移時間は噴射時間の合計です。マヌーバのあとの軌道は、到着の天体のまわりの目標の軌道です。
+
+```math
+\Delta v_\mathrm{esc}=\sqrt{\mu_1/a_0},\qquad
+\Delta v_\mathrm{helio}=\sqrt{v_{r_1}^2+v_{r_2}^2-2v_{r_1}v_{r_2}\cos\left(\tfrac\pi2\Delta i\right)},\qquad
+\Delta v_\mathrm{cap}=\sqrt{\mu_2/a_2}.
+\tag{6a}
+```
+
 **有限噴射**（Robbins 1966）。向きを固定した噴射が弧 $\phi=nt_\mathrm b$（$n=\sqrt{\mu/r^3}$ は噴射半径での値）を掃くので、推力のうち速度方向の成分だけが役に立ちます。$\phi>\pi$ のとき、または繰り返しが収束しないときは、理想の ΔV を使います。
 
 ```math
@@ -235,9 +246,9 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 \tag{7}
 ```
 
-**数値伝播。** 状態と ΔV を、最初の軌道の力モデルで、見積もり（式 6）から積分します。`steering` は `tangential`（速度の向き。傾斜角も変えるときは面の外へ偏揺れさせます）か `inertial` です。`duty` $d$ は噴射した時間を噴射してよい時間の $d$ 倍までにし、`sunlit_only` は日照中だけ噴射します。停止は 1 つの観測量が目標を横切ったとき（$|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$ なら平均の長半径、そうでなければ接触傾斜角）か、時間の上限です（`propagation_not_reached`）。
+**数値伝播。** 状態と ΔV を、最初の軌道の力モデルで、見積もり（式 6）から積分します。`steering` は `tangential`（速度の向き。傾斜角も変えるときは面の外へ偏揺れさせます）か `inertial` です。`duty` $d$ は噴射した時間を噴射してよい時間の $d$ 倍までにし、`sunlit_only` は日照中だけ噴射します。停止は 1 つの観測量が目標を横切ったとき（$|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$ なら平均の長半径、そうでなければ接触傾斜角）か、時間の上限です（最後の制御の刻みは上限で切ります。`propagation_not_reached`）。Edelbaum の見積もりでは、出発と到着の軌道を長半径が同じ円軌道として扱います。伝播が目標への到達を判定する量は長半径か傾斜角です。時間の上限が 2,000,000 制御ステップを超える入力は拒否します。
 
-**天体間の遷移とフライバイ。** `target.body` が中心天体と違えば、軌道は円で同一平面とみなします（兄弟の天体の間は太陽のまわり、親子の間は親のまわりのホーマン）。傾斜角の変更は無視し（`plane_change_ignored`）、対応するのは `impulsive` と `finite_burn` だけです。`transfer` を書くと、各弧は `departure` の出発天体と `arrival` の目標天体の間の Lambert の問題です（DE440 または解析式の暦。`ephemeris` を参照）。周回数 0 の順行の解（普遍変数。Curtis アルゴリズム 5.2、Vallado アルゴリズム 58。[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) を参照）が弧の速度 $\mathbf v_1,\mathbf v_2$ を与えます。超過速度は $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$、$\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$ で、パーキング軌道または捕獲軌道の近点半径 $r_\mathrm p$（長半径 $a_\mathrm{orbit}$、$\mu$ はその天体のもの）での噴射の費用は次のとおりです。
+**天体間の遷移とフライバイ。** `target.body` が中心天体と違えば、軌道は円で同一平面とみなします（兄弟の天体の間は太陽のまわり、親子の間は親のまわりのホーマン）。傾斜角の変更は無視し（`plane_change_ignored`）、対応するのは `impulsive` と `finite_burn` です（日付なしで兄弟の天体の間の `low_thrust` は渦巻きの見積もり (6a) です。`propagated`、日付つきの `low_thrust`、親子の組の `low_thrust` はエラーです）。`transfer` を書くと、各弧は `departure` の出発天体と `arrival` の目標天体の間の Lambert の問題です（DE440 または解析式の暦。`ephemeris` を参照）。周回数 0 の順行の解（普遍変数。Curtis アルゴリズム 5.2、Vallado アルゴリズム 58。[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) を参照）が弧の速度 $\mathbf v_1,\mathbf v_2$ を与えます。超過速度は $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$、$\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$ で、パーキング軌道または捕獲軌道の近点半径 $r_\mathrm p$（長半径 $a_\mathrm{orbit}$、$\mu$ はその天体のもの）での噴射の費用は次のとおりです。
 
 ```math
 C_3=\lVert\mathbf v_{\infty,\mathrm{dep}}\rVert^2,\qquad
@@ -286,11 +297,11 @@ $\mathbf v_R$ は $R$ での円錐曲線の速度です（動径成分は $\pm\s
 
 ### 検査と判定
 
-直接書いた `delta_v` は `impulsive` と `low_thrust` で使えます。`finite_burn` または `propagated` と組み合わせると、`fune check` と解析の両方でエラーになります。次の検査は警告です。
+直接書いた `delta_v` は `impulsive` と `low_thrust` で使えます。`finite_burn` または `propagated` と組み合わせると、`fune check` と解析の両方でエラーになります。目標の傾斜角は有限とし、到着天体の中心から測った捕獲軌道の半径は近点・遠点ともに正で有限とします。次の検査は警告です。
 
 | 検査 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
-| `dated_transfer_plane` | — | — | 出発の赤緯（月の遷移では、その日の月の赤緯）がパーキング軌道の傾斜角を超える。面の変更は数えない |
+| `dated_transfer_plane` | — | — | 出発の赤緯の絶対値（親の天体からその月への遷移では、その日の月の赤緯の絶対値）が、パーキング軌道の傾斜角 $i$ に対する $\min(i,\pi-i)$ を超えます。必要な軌道面の変更は見積もりの対象外です。 |
 | `dated_transfer_timing` | — | — | 前のマヌーバの終わりが `departure` より後 |
 | `swing_by_turn` | — | — | 必要な偏向が最小高度での最大の偏向を超えます。動力ありの場合は不足分を近点の噴射に加え、動力なしの場合は報告してバジェットから外します。 |
 | `swing_by_unpowered` | — | — | 動力なしのフライバイで、数えなかった噴射が $10^{-3}$ m/s を超える |
@@ -309,6 +320,17 @@ $\mathbf v_R$ は $R$ での円錐曲線の速度です（動径成分は $\pm\s
 | 高度 300 km の火星軌道への捕獲（$\mu_\mathrm M=4.282837\times10^{13}$、$r=3\,696\,190$ m、$v_\infty=3171.190$ m/s） | (8) | $5764.615-3403.993=2360.622$ m/s |
 | 金星のフライバイ、$v_\infty=5$ km/s、$\delta=60^\circ$ | (9) | $r_\mathrm p=\mu/v_\infty^2=12\,994\,360$ m、噴射なし |
 
+火星への低推力 (6a): `RAISE` と `DEORBIT` を外して `SPIRAL` を足したコピー（`fune maneuver add SPIRAL --category insertion --method low_thrust --thruster EPT --body mars --altitude "300 km"`）。$\mu_\mathrm{Sun}=1.32712440018\times10^{20}$ m³/s²、軌道半径は 1.0000026 AU と 1.5237104 AU なので $v_{r_1}=29\,784.653$、$v_{r_2}=24\,129.143$ m/s、$\Delta i=1.850^\circ$ です。
+
+| 量 | 式 | 値 |
+|---|---|---|
+| 550 km からの脱出（$a_0=6\,928\,137$ m） | (6a) | $\sqrt{\mu/a_0}=7585.0885$ m/s（プログラム 7585.08854） |
+| 太陽のまわり | (6a) | $\sqrt{5655.510^2+4v_{r_1}v_{r_2}\sin^2(\pi\Delta i/4)}=5816.57$ m/s（プログラム 5816.5736） |
+| 火星の 300 km への捕獲（$a_2=3\,696\,190$ m） | (6a) | $\sqrt{4.282837\times10^{13}/a_2}=3403.9928$ m/s |
+| 合計・推薬・時間 | (1) | 16 805.655 m/s、$5.548(e^{16805.655/11767.98}-1)=17.591$ kg、$17.591\cdot11767.98/0.0012=1.725\times10^8$ s（5.47 年） |
+
+6U のデモではこれは飛べません。結果はキセノン 17.6 kg と 5 年半で、この見積もりが返したい答えそのものです。
+
 日付つきの地球 → 月（テスト `hand_calculation_to_child`）: 高度 200 km の円のパーキング軌道（$q=6\,578\,137$ m）、月の状態は文字どおりの値 $\mathbf r_\mathrm M=(-2.9,2.1,1.2)\times10^8$ m、$\mathbf v_\mathrm M=(-500,-800,450)$ m/s（$R=377\,624.152$ km、赤緯 $18.5285^\circ$）で、離心率を $e=0.97$ と決め、飛行時間をそこから出します。
 
 | 量 | 式 | 値 |
@@ -326,11 +348,12 @@ $\mathbf v_R$ は $R$ での円錐曲線の速度です（動径成分は $\pm\s
 - 近点線は揃っていて、面の変更は 1 回の噴射にしか合わせません。日付のない天体間の遷移はホーマンの見積もりで、日付つきはパッチドコニックです。
 - 天体とその子の天体の間の日付つきの遷移は、月の中心を狙うパッチドコニックです。影響圏の通過は飛ばず、巡航中の第三の天体の摂動は無く、出発は月の軌道面と同一面です（報告する赤緯は、パーキング軌道の傾斜角の下限にすぎません。面の赤道に対する傾斜角はそれより大きくなります）。遠点を過ぎる到着は扱わず、フライバイは拒否します。`propulsion.transfer_check`（太陽と惑星の巡航の確認）と `transfer` の軌道の出どころはこの遷移を扱わず、`propulsion.launch_window` は探索しません（一覧は空です）。
 - 解析的な低推力（式 6）は `sunlit_only` と `duty` を守りません。有限噴射は一次の損失です。
+- 天体間の渦巻き (6a) は、円軌道どうし・ほぼ同一平面の見積もりです。脱出と捕獲は無限遠までとするので、わずかに大きめに出ます（実際の渦巻きは影響圏の縁で終わります）。推力は一定で、太陽電池の電力が太陽からの距離で落ちる効果は入れません。面の角は日付でなく J2000 の平均の軌道面のものです。軌跡も日付もないので、蝕・電力・熱・通信の解析は、マヌーバの前後の軌道を使い続けます。推薬と所要時間の目安です。日付つきの低推力と、形を仮定した軌跡はまだありません。
 - `propagated` は 1 つの観測量しか検査せず、天体間の遷移はできません。
 
 ### 検証とソース
 
-手計算と文献との比較があり、例として `lambert_matches_vallado_example_7_5` があります。月の遷移には、`hand_calculation_to_child` と `hand_calculation_to_parent`（上記）、`circular_moon_at_hohmann_time_reproduces_the_patched_conic`（平均距離の円軌道の月とホーマンの飛行時間で、日付なしのパッチドコニックの噴射に相対 $10^{-9}$ で一致します。共通の式の丸めの範囲です）、`perigee_and_apogee_arrivals_differ_as_expected` があります（[child](../../../crates/lib/astro/src/transfer/child.rs)）。ソースは [maneuvers.rs](../../../crates/lib/analysis/src/propulsion/maneuvers.rs)、[sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs)、[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) です。
+手計算と文献との比較があり、例として `lambert_matches_vallado_example_7_5` があります。天体間の渦巻きには `spiral_tests.rs`（astro: 脱出の極限と円軌道の速さの比較、$a_1$ を非常に大きくした `edelbaum`。解析: 地球 → 火星の 3 区間・推薬・時間の手計算）と、`heliocentric_spiral_matches_edelbaum_about_the_sun`（太陽のまわりを 1.000 → 1.524 AU まで推力を入れて数値伝播すると 5655.99 m/s で、式 (6) の 5655.51 m/s と 0.01 % で一致します。1 つの惑星のまわりの同じ比較は `propagated_raise_matches_low_thrust_within_one_percent`）があります。月の遷移には、`hand_calculation_to_child` と `hand_calculation_to_parent`（上記）、`circular_moon_at_hohmann_time_reproduces_the_patched_conic`（平均距離の円軌道の月とホーマンの飛行時間で、日付なしのパッチドコニックの噴射に相対 $10^{-9}$ で一致します。共通の式の丸めの範囲です）、`perigee_and_apogee_arrivals_differ_as_expected` があります（[child](../../../crates/lib/astro/src/transfer/child.rs)）。ソースは [maneuvers.rs](../../../crates/lib/analysis/src/propulsion/maneuvers.rs)、[sequence.rs](../../../crates/lib/analysis/src/propulsion/sequence.rs)、[lambert.rs](../../../crates/lib/astro/src/transfer/lambert.rs) です。
 
 ## propulsion.transfer_check 遷移の多体の確認
 
@@ -342,7 +365,7 @@ Lambert の弧は太陽のまわりの二体の解です。ほかの惑星が探
 | 入力 | 式 | 出力 | 判定 |
 |---|---|---|---|
 | 日付つきの遷移 | 距離、影響圏、余裕 (10) | ずれ、最接近 | `transfer_check_arrival_miss` |
-| 暦（DE440） | | 余裕 $\mathcal R$ | `transfer_check_closest_approach` |
+| 暦（DE440） | | 余裕 $\mathcal R$（暦が DE440 になるのは、遷移が読むすべての天体（出発・到着・フライバイの天体と親）を表が覆うときだけです。太陽と月だけの表では DE440 とは言いません） | `transfer_check_closest_approach` |
 | | | 到着の超過速度の差 | |
 
 ### 入力
@@ -471,7 +494,7 @@ $\Delta v_\mathrm{counted}$ は脱出、動力ありのフライバイ、捕獲�
 | 注記 | 意味 |
 |---|---|
 | `analytic_ephemeris` | 解析式の暦を使う。日付が数日ずれることがある |
-| `declination_above_inclination` | 最小の点が、数えていない面の変更を要する |
+| `declination_above_inclination` | ΔV が最小の点の出発の赤緯の絶対値が軌道面の上限 $\min(i,\pi-i)$ を超えます。必要な軌道面の変更は見積もりの対象外です。 |
 | `minimum_at_grid_edge` | 最小が格子の端または解けない点に接する。窓を広げると下がるかもしれない |
 | `written_dates_unsolved`、`written_flyby_infeasible` | 書いた日付が解けない、または書いたフライバイが十分に曲がれない |
 | `unpowered_flyby_not_ballistic` | 最良の点でも動力なしのフライバイの噴射が $10^{-3}$ m/s を超える。報告する ΔV はその分だけ小さい |
@@ -521,7 +544,7 @@ $\Delta v_\mathrm{counted}$ は脱出、動力ありのフライバイ、捕獲�
 
 ### 式
 
-最初のマヌーバは最初の軌道の元期に始まり、次のマヌーバは前のマヌーバが終わったときに始まります（待ち時間なし）。数値伝播でないマヌーバは、遷移時間のあとに終わり、目標の長半径、離心率、傾斜角の軌道に移ります。ほかの要素（昇交点赤経、近地点引数、平均近点角）は前の軌道をその時刻まで進めた値で、質量はマヌーバのあとの質量です。`propagated` のマヌーバは、保存した状態（約 1 周回に 1 つ。`thrusting` の印を付けます）ごとに区間を足し、そのあとに終わりの要素（J2 では周回平均）から最後の区間を足します。ある時刻の引き当ては、その時刻以前に始まった最後の区間を使います。
+最初のマヌーバは最初の軌道の元期に始まり、次のマヌーバは前のマヌーバが終わったときに始まります（待ち時間なし）。数値伝播でないマヌーバは、遷移時間のあとに終わり、目標の長半径、離心率、傾斜角の軌道に移ります。ほかの要素（昇交点赤経、近地点引数、平均近点角）は前の軌道をその時刻まで進めた値で、質量はマヌーバのあとの質量です。`propagated` のマヌーバは、保存した状態（約 1 周回に 1 つ。`thrusting` の印を付けます）ごとに区間を足し、そのあとに終わりの要素（J2 では周回平均）から最後の区間を足します。日付のない天体間の低推力（渦巻きの見積もり）は軌道を伝播しないので、遷移時間が分かっていて正なら、その間は出発の軌道を仮置きにした `estimated` の印の区間とし、そのあとに到着の区間が続きます。遷移時間が無い（スラスタを与えないなど）ときは `estimated` の区間を作らず、マヌーバの始まりの時刻に到着の区間を置きます。ある時刻の引き当ては、その時刻以前に始まった最後の区間を使います。
 
 マヌーバ $j$ に対し、それ以前の各マヌーバ $i$ の遷移時間を $T_i$（数値伝播では積分の所要時間）とします。区間の始めの時刻（最初の元期からの s）と、区間の軌道の高度（m）は次のとおりです。
 
@@ -586,7 +609,7 @@ t_j=\sum_{i<j}T_i,\qquad h_\mathrm p=a(1-e)-R,\qquad h_\mathrm a=a(1+e)-R .
 | タンクの容積 | $V$ | m³ | 役割 `propellant_tank` の部品の `tank_volume` | 必須 |
 | 書いた搭載量 | $m_\mathrm{load}$ | kg | 役割 `propellant_tank` の部品の `propellant_mass`（`fune set XE_TANK.propellant_mass "112 g"`） | なければ、必要な量を積む |
 | 推薬の名前、密度 | $\rho$ | kg/m³ | タンクの `propellant`、`propellant_density`、スラスタの `propellant` | 容積の検査には密度が要る |
-| スラスタのタンク | | | 役割 `propulsion_thruster` または RCS の `thruster` の部品の `tank` | 書かなければ、同じ推薬の任意のタンク |
+| スラスタのタンク | | | 役割 `propulsion_thruster` または RCS の `thruster` の部品、またはマヌーバが `thruster` に指す部品の `tank` | 書かなければ、同じ推薬の任意のタンク |
 | RCS のアンロード | | | `propulsion.dv_budget` と同じ。RCS のスラスタがタンクを指すと供給される | 任意 |
 
 ### 式
@@ -717,7 +740,7 @@ m_{\mathrm{sur},k}=m_{\mathrm{rem},k}-m_{\mathrm{res},k}=m_{\mathrm{load},k}-(1+
 
 ### 式
 
-`propagated` のマヌーバでは日照やデューティなどの制約を反映した、積分で得た噴射時間と推薬を使います。他の方式では ΔV のマージン込みの設計の列を使い、式 (1) で噴射時間を求めます。1 回の噴射は、`impulsive` または `finite_burn` のマヌーバの噴射 1 つで、`low_thrust` と `propagated` のマヌーバは連続した 1 回の噴射として数えます。スラスタのないマヌーバは、どのスラスタにも数えません。スラスタの噴射 $i$ について、推薬を $m_{\mathrm p,i}$、噴射時間を $t_{\mathrm b,i}$ とします。
+`propagated` のマヌーバでは日照やデューティなどの制約を反映した、公称の列の積分で得た噴射時間と推薬を使います。他の方式では ΔV のマージン込みの設計の列を使い、式 (1) で噴射時間を求めます。1 回の噴射は、`impulsive` または `finite_burn` のマヌーバの噴射 1 つで、`low_thrust` と `propagated` のマヌーバは連続した 1 回の噴射として数えます。スラスタのないマヌーバは、どのスラスタにも数えません。スラスタの噴射 $i$ について、推薬を $m_{\mathrm p,i}$、噴射時間を $t_{\mathrm b,i}$ とします。
 
 ```math
 T=\sum_it_{\mathrm b,i},\qquad J=FT=\sum_im_{\mathrm p,i}v_\mathrm e,\qquad
@@ -820,14 +843,14 @@ M=\sum_im_i,\qquad
 
 ### 計算例
 
-デモの乾燥質量は 5.548 kg で、重心は $(1.6157,\,9.8219,\,3.2314)$ mm です。`XE_TANK` は $(0,\,0.06,\,-0.09)$ m にあり、BOL で 0.06721868 kg、EOL で 0.00195783 kg を積みます（比は $0.0019578/0.0672187=0.029126=0.03/1.03$）。
+デモの乾燥質量は 5.548 kg で、重心は $(1.2372,\,6.5762,\,-2.6671)$ mm です。`XE_TANK` は $(0,\,0.06,\,-0.09)$ m にあり、BOL で 0.06721868 kg、EOL で 0.00195783 kg を積みます（比は $0.0019578/0.0672187=0.029126=0.03/1.03$）。
 
 | 量 | 式 | 値 |
 |---|---|---|
 | BOL の質量 | (16) | $5.548+0.06721868=5.61521868$ kg |
-| BOL の $y$ | (16) | $(5.548\times0.0098219+0.06721868\times0.06)/5.61521868=0.0104226$ m |
-| EOL の質量、$y$ | (16) | 5.549957826 kg、0.0098396 m |
-| 移動 | | $\lVert\mathbf r_\mathrm{BOL}-\mathbf r_\mathrm{EOL}\rVert=0.001230227$ m |
+| BOL の $y$ | (16) | $(5.548\times0.0065762+0.06721868\times0.06)/5.61521868=0.0072157$ m |
+| EOL の質量、$y$ | (16) | 5.549957826 kg、0.0065950 m |
+| 移動 | | $\lVert\mathbf r_\mathrm{BOL}-\mathbf r_\mathrm{EOL}\rVert=0.001189512$ m |
 
 プログラムはこれらの質量と $y$ の値を出力します。
 

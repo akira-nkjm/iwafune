@@ -20,7 +20,7 @@ The power available while a thruster fires is analysed by [`power.thrust_balance
 ### Inputs shared by all the analyses
 
 - The first orbit is the design orbit (`conditions/orbit.toml`), reduced to its Kepler elements. See [orbit conventions](orbit.md#common-ground) for epochs, inertial axes and propagators.
-- The maneuvers are the files under `maneuvers/`. `Design::ordered_maneuvers` fixes the order: maneuvers with no `after` first in ID order, then each one linked by `after`. The data model is in [design model §7.7](../model.md).
+- The maneuvers are the files under `maneuvers/`. `Design::ordered_maneuvers` fixes the order: maneuvers with no `after` first in ID order, then each one linked by `after`. The central body a maneuver departs from is the one the earlier maneuvers in this order left it in, whether or not they are linked by `after`. The data model is in [design model §7.7](../model.md).
 - The dry mass is `analysis.propulsion.dry_mass`, or the total mass of the part mass properties when absent. `propulsion.mass_properties` always uses the part items.
 - Thrusters are parts with the role `propulsion_thruster`, plus any part a maneuver names in `thruster`; `thrust` (N) and `isp` (s) are required. Tanks are parts with the role `propellant_tank`; `tank_volume` is required, and `propellant_mass` (the loaded propellant) is optional.
 - Without a `thruster`, a maneuver gets its delta-v only (note `no_thruster`).
@@ -64,7 +64,7 @@ In design mode every burn of delta-v $\Delta v_i$ uses $m_\mathrm p = m(1-e^{-s\
 
 Which load the sequence starts from is decided in one place (`load.rs`, used by `sequence.rs`). **Without a written load** (no tank has `propellant_mass`) the start mass is not an input: the load is back-computed as what the sequence needs, as below. **With a written load** (any tank has `propellant_mass`) the start mass is the dry mass plus the sum of the written loads, $m_0=m_\mathrm d+\sum m_{\mathrm{load},k}$, for the nominal and the design sequence alike; each maneuver draws its propellant from that mass by (1), and the residual fraction no longer shapes the start mass (it only splits the remaining propellant, see `propulsion.propellant`). A tank without `propellant_mass` counts as empty in that sum, and `propulsion.propellant` reports a violation for such a tank when propellant is needed in it (write `0 kg` for a tank that is meant to be empty). Every analysis that reads the sequence (`propulsion.maneuvers`, `propulsion.dv_budget`, `propulsion.orbit_history`, `propulsion.thruster_usage`, and the wet mass used by the mass budget and the launch fit) therefore sees the same load.
 
-Without a written load the solver iterates on $m_0$ until the final mass equals the dry mass plus the residual propellant, which is $f_\mathrm r$ times the propellant used (it fails with "The propellant mass does not converge" otherwise):
+Without a written load the solver iterates on $m_0$ until the final mass equals the dry mass plus the residual propellant, which is $f_\mathrm r$ times the propellant used (it fails with "The propellant mass does not converge" otherwise). When a numerically propagated maneuver runs out of propellant at a trial mass (the trial is too low, not an input error), the solver doubles the trial mass and starts the iteration again:
 
 ```math
 m_\mathrm{end}=m_\mathrm d+f_\mathrm r\,(m_0-m_\mathrm{end})
@@ -73,7 +73,9 @@ m_\mathrm{end}=\frac{m_\mathrm d+f_\mathrm r m_0}{1+f_\mathrm r}.
 \tag{2}
 ```
 
-If any maneuver is `propagated`, the solver runs twice. A nominal sequence with the analytic estimate fixes the mass at the start of each propagated maneuver, then the thrust is propagated from that mass and its delta-v, duration and final orbit replace the estimate. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant directly from the integration.
+Each `propagated` maneuver starts at the current orbit, time and mass of the sequence. The Edelbaum estimate sets the time limit for the integration. The integrated delta-v and duration are used for that maneuver, and the ending orbit provides any omitted target elements for the next maneuver, even if the target was missed. With an unwritten propellant load, each initial-mass iteration recomputes the sequence. The propellant budget applies (1) to the propagated delta-v. The thruster usage analysis takes firing time and propellant from the nominal integration. When the analytic mass iteration exhausts its ratio updates, it tries a secant update.
+
+Powered propagation requires an inclination change of at most 2 radians (about 114.6°) for Edelbaum steering. When the inclination is the stopping condition (the inclination change dominates the semi-major-axis change) and the target is 0° or 180°, it resolves arrival to the angle swept by the orbit normal in each control step and ends at the interpolated closest approach to the equator within the step where it arrives. When the semi-major-axis change dominates, the semi-major axis is the stopping condition and there is no such interpolation. When a control step carries the orbit out of the ellipse before the semi-major-axis target, the arrival is placed by bisection on the step; the state it returns must lie within a relative $10^{-6}$ of the target, otherwise the propagation is rejected as an error (`The orbit became non-elliptic before the target was reached`) instead of reporting a reached target. A remainder of the time cap that is only the rounding of the accumulated elapsed time is not integrated.
 
 ## propulsion.dv_budget — Delta-v budget
 
@@ -111,7 +113,7 @@ flowchart LR
 
 *Computed unloading adds to any written allowance in the category `unloading`.*
 
-**Unloading per leg.** The legs are the phases in order when any has a `duration`, otherwise one leg with the design orbit and the mission duration. For each leg `aocs.rw_unloading` is evaluated for the six body directions ±x, ±y, ±z. The worst direction is one that no thruster can dump, otherwise the one that takes longest, and it gives the representative daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
+**Unloading per leg.** The legs are the phases in order when any has a `duration` (a phase without a `duration` whose unloading cannot be built contributes nothing and is not a leg, so it does not stop the other legs; the exception is a phase that names an undefined configuration, which is a missing input and makes the whole unloading estimate `unloading_inputs_missing`), otherwise one leg with the design orbit and the mission duration. For each leg, `aocs.rw_unloading` samples the signed body axes and body diagonals. When the RCS can unload each sample, the direction requiring the most propellant supplies the daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
 
 ```math
 H_\mathrm{day}=\frac{\lVert\mathbf H_\mathrm{sec}\rVert\,T_\mathrm{day}}{P},\qquad
@@ -122,7 +124,7 @@ v_\mathrm{e,eff}=\frac{\sum_i F_i}{\sum_i F_i/v_{\mathrm e,i}} .
 
 $H_\mathrm{day}$ is the momentum to dump per day (N·m·s). $m_\mathrm{day}$ is the propellant (kg) used in a day by the thrusters firing together, found as in [AOCS unload time](aocs.md#aocsunload_time--momentum-unloading-time). $m_\mathrm{sc}$ is the spacecraft mass in the AOCS input, and the sum runs over the firing thrusters.
 
-**Totals.** Rows are the maneuvers grouped by category (insertion, station keeping, unloading, deorbit, other), each with its share of the total. A leg with no duration is listed but not counted. A leg with no thruster for the worst direction is not counted and raises a warning.
+**Totals.** Rows are the maneuvers grouped by category (insertion, station keeping, unloading, deorbit, other), each with its share of the total. A leg with no duration is listed but not counted. A leg with an infeasible sampled direction is excluded and raises a warning. The budget includes the estimated ΔV for a daily dump that exceeds one day of firing. The firing-time violation appears in `aocs.rw_unloading`. If the daily propellant mass reaches or exceeds the spacecraft mass, that leg is omitted and `unloading_delta_v` warns that the conversion is unavailable.
 
 ```math
 \Delta v_\mathrm{total}=\sum_i\Delta v_i+\sum_j u_j\frac{T_j}{T_\mathrm{day}},\qquad
@@ -183,7 +185,7 @@ For each maneuver in order: delta-v, elapsed time, burn time, propellant, and th
 | Inputs | Equations | Outputs | Checks |
 |---|---|---|---|
 | Initial and target orbit | Speeds and burns (5) | Delta-v $\Delta v$, `ideal_delta_v` | `dated_transfer_plane` |
-| Method, thruster | Low thrust (6), finite burn (7) | Transfer time, burn time | `dated_transfer_timing` |
+| Method, thruster | Low thrust (6), spiral between bodies (6a), finite burn (7) | Transfer time, burn time | `dated_transfer_timing` |
 | Transfer dates, flybys | Lambert arc, escape and capture (8), conic about the parent for a moon (8a) | $C_3$, $v_\infty$, declination | `swing_by_turn`, `swing_by_unpowered` |
 | Powered-flight constraints | Flyby (9) | Propellant, masses | `finite_burn_arc` |
 
@@ -214,7 +216,7 @@ v(r,a)=\sqrt{\mu\left(\frac2r-\frac1a\right)},\qquad
 \tag{5}
 ```
 
-The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. The transfer time is half the ellipse period; `via_altitude` makes it bi-elliptic.
+The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. A nominal Hohmann coast is half the ellipse period. With `via_altitude` the transfer is bi-elliptic. In either case the reported coast is the time span covered by the retained burns. A negligible endpoint burn removes its adjacent coast leg.
 
 ![Apsidal transfer and tangent burns](../assets/figures/propulsion-transfer.svg)
 
@@ -227,6 +229,15 @@ The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. The
 \tag{6}
 ```
 
+**Low thrust between bodies** (undated `target.body`, `method = "low_thrust"`). Three continuous spirals in a row, each about its own central body, with the thrust constant (it does not change with the distance from the Sun). (i) Escape from the current orbit $a_0$ about the departure body. This is (6) with $a_1\to\infty$, so $v_1\to0$ and $\Delta i=0$, which leaves the circular speed. (ii) Edelbaum (6) about the common parent between the two bodies' orbit radii $r_1,r_2$ (the same radii as the Hohmann estimate), with $\Delta i$ the angle between the two orbit normals. The normals come from the mean inclination and ascending node at J2000 in the Standish table (Earth about 0°, Mars 1.85°). (iii) Capture into the target orbit $a_2$ about the arrival body, the same limit as (i). The notes `low_thrust_spiral` (always), `low_thrust_circular_approximation` (an eccentric orbit, replaced by a circle of its semi-major axis) and `via_altitude_ignored` apply. Each leg burns its propellant in order with (1); the transfer time is the sum of the burn times. After the maneuver the orbit is the target orbit about the arrival body.
+
+```math
+\Delta v_\mathrm{esc}=\sqrt{\mu_1/a_0},\qquad
+\Delta v_\mathrm{helio}=\sqrt{v_{r_1}^2+v_{r_2}^2-2v_{r_1}v_{r_2}\cos\left(\tfrac\pi2\Delta i\right)},\qquad
+\Delta v_\mathrm{cap}=\sqrt{\mu_2/a_2}.
+\tag{6a}
+```
+
 **Finite burn** (Robbins 1966). A fixed-direction burn sweeps the arc $\phi=nt_\mathrm b$ ($n=\sqrt{\mu/r^3}$ at the burn radius), so only the thrust along the velocity helps. If $\phi>\pi$ or the iteration does not converge, the ideal delta-v is used.
 
 ```math
@@ -235,9 +246,9 @@ The plane angle $\theta=|\Delta i|$ goes with the burn at the larger radius. The
 \tag{7}
 ```
 
-**Propagated.** State and delta-v are integrated with the first orbit's force model from the estimate (6). `steering` is `tangential` (along the velocity, yawed out of the plane when the inclination changes) or `inertial`. `duty` $d$ caps the fired time at $d$ times the allowed time, and `sunlit_only` fires only when sunlit. It stops when one observable crosses its target (the mean semi-major axis if $|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$, else the osculating inclination), or at a time cap (`propagation_not_reached`).
+**Propagated.** State and delta-v are integrated with the first orbit's force model from the estimate (6). `steering` is `tangential` (along the velocity, yawed out of the plane when the inclination changes) or `inertial`. `duty` $d$ caps the fired time at $d$ times the allowed time, and `sunlit_only` fires only when sunlit. It stops when one observable crosses its target (the mean semi-major axis if $|v_0-v_1|\ge\tfrac\pi2 v_0|\Delta i|$, else the osculating inclination), or at a time cap (the last control step is cut at the cap; `propagation_not_reached`). The Edelbaum estimate treats the endpoints as circular orbits with the given semi-major axes. The propagation stopping target uses only semi-major axis or inclination. If the time cap would require more than 2,000,000 control steps, the analysis rejects the input.
 
-**Transfers and flybys.** If `target.body` differs from the central body, the orbits are circular and coplanar (Hohmann about the Sun between siblings, about the parent between parent and child), the inclination change is ignored (`plane_change_ignored`) and only `impulsive` and `finite_burn` apply. With `transfer`, each arc is Lambert's problem between the departure body on `departure` and the target body on `arrival` (DE440 or an analytic series, see `ephemeris`). The zero-revolution prograde solution (universal variables; Curtis, algorithm 5.2; Vallado, algorithm 58; see [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs)) gives the arc velocities $\mathbf v_1,\mathbf v_2$. The excess velocities are $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$ and $\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$, and burns at periapsis radius $r_\mathrm p$ of the parking or capture orbit (semi-major axis $a_\mathrm{orbit}$, $\mu$ of that body) cost:
+**Transfers and flybys.** If `target.body` differs from the central body, the orbits are circular and coplanar (Hohmann about the Sun between siblings, about the parent between parent and child), the inclination change is ignored (`plane_change_ignored`) and `impulsive` and `finite_burn` apply (an undated `low_thrust` between sibling bodies is the spiral estimate (6a); `propagated`, a dated `low_thrust` and a low-thrust parent-child pair are errors). With `transfer`, each arc is Lambert's problem between the departure body on `departure` and the target body on `arrival` (DE440 or an analytic series, see `ephemeris`). The zero-revolution prograde solution (universal variables; Curtis, algorithm 5.2; Vallado, algorithm 58; see [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs)) gives the arc velocities $\mathbf v_1,\mathbf v_2$. The excess velocities are $\mathbf v_{\infty,\mathrm{dep}}=\mathbf v_1-\mathbf v_\mathrm{body,dep}$ and $\mathbf v_{\infty,\mathrm{arr}}=\mathbf v_2-\mathbf v_\mathrm{body,arr}$, and burns at periapsis radius $r_\mathrm p$ of the parking or capture orbit (semi-major axis $a_\mathrm{orbit}$, $\mu$ of that body) cost:
 
 ```math
 C_3=\lVert\mathbf v_{\infty,\mathrm{dep}}\rVert^2,\qquad
@@ -286,11 +297,11 @@ For equal speeds, $r_\mathrm p=(\mu/v_\infty^2)(1/\sin(\delta/2)-1)$ and $\Delta
 
 ### Checks and verdicts
 
-A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune check` and the analysis reject it with `finite_burn` or `propagated`. The following checks are warnings.
+A written `delta_v` is accepted with `impulsive` and `low_thrust`. Both `fune check` and the analysis reject it with `finite_burn` or `propagated`. Target inclination must be finite. Both capture radii measured from the target body’s centre must be positive and finite. The following checks are warnings.
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `dated_transfer_plane` | — | — | Departure declination above the parking inclination (for a moon: the moon's declination on its date); plane change not counted |
+| `dated_transfer_plane` | — | — | The magnitude of the departure declination exceeds $\min(i,\pi-i)$ for parking inclination $i$ (for a transfer from a parent body to its moon, use the moon's declination on the transfer date). The required plane change is outside the estimate. |
 | `dated_transfer_timing` | — | — | Earlier maneuvers end after `departure` |
 | `swing_by_turn` | — | — | Needed turn exceeds the maximum at the minimum altitude. For a powered flyby, the shortfall is charged at periapsis. For an unpowered flyby, it is reported and left out of the budget. |
 | `swing_by_unpowered` | — | — | Unpowered flyby with an uncounted burn above $10^{-3}$ m/s |
@@ -309,6 +320,17 @@ Demo `fixtures/demo-6u` ($\mu=3.986004418\times10^{14}$ m³/s², dry mass 5.548 
 | Capture into a 300 km Mars orbit ($\mu_\mathrm M=4.282837\times10^{13}$, $r=3\,696\,190$ m, $v_\infty=3171.190$ m/s) | (8) | $5764.615-3403.993=2360.622$ m/s |
 | Venus flyby, $v_\infty=5$ km/s, $\delta=60^\circ$ | (9) | $r_\mathrm p=\mu/v_\infty^2=12\,994\,360$ m, no burn |
 
+Low thrust to Mars (6a): a copy with `RAISE` and `DEORBIT` removed and `SPIRAL` added (`fune maneuver add SPIRAL --category insertion --method low_thrust --thruster EPT --body mars --altitude "300 km"`). $\mu_\mathrm{Sun}=1.32712440018\times10^{20}$ m³/s², orbit radii 1.0000026 AU and 1.5237104 AU, so $v_{r_1}=29\,784.653$ and $v_{r_2}=24\,129.143$ m/s, $\Delta i=1.850^\circ$.
+
+| Quantity | Equation | Value |
+|---|---|---|
+| Escape from 550 km ($a_0=6\,928\,137$ m) | (6a) | $\sqrt{\mu/a_0}=7585.0885$ m/s (program 7585.08854) |
+| About the Sun | (6a) | $\sqrt{5655.510^2+4v_{r_1}v_{r_2}\sin^2(\pi\Delta i/4)}=5816.57$ m/s (program 5816.5736) |
+| Capture into 300 km about Mars ($a_2=3\,696\,190$ m) | (6a) | $\sqrt{4.282837\times10^{13}/a_2}=3403.9928$ m/s |
+| Total, propellant, time | (1) | 16 805.655 m/s; $5.548(e^{16805.655/11767.98}-1)=17.591$ kg; $17.591\cdot11767.98/0.0012=1.725\times10^8$ s (5.47 yr) |
+
+The 6U demo cannot fly this: the result is 17.6 kg of xenon and five and a half years, which is the kind of answer the estimate is for.
+
 Earth to Moon, dated (the test `hand_calculation_to_child`): parking orbit 200 km circular ($q=6\,578\,137$ m), Moon state given as literals $\mathbf r_\mathrm M=(-2.9,2.1,1.2)\times10^8$ m, $\mathbf v_\mathrm M=(-500,-800,450)$ m/s ($R=377\,624.152$ km, declination $18.5285^\circ$), eccentricity chosen as $e=0.97$ and the time of flight computed from it.
 
 | Quantity | Equation | Value |
@@ -326,11 +348,12 @@ For a 4-day transfer on analytic-series dates the same function gives 3127.6 m/s
 - Apsides are aligned and the plane change goes with one burn. Undated interbody transfers are a Hohmann estimate; dated ones are patched conics.
 - A dated transfer between a body and its moon is a patched conic aimed at the moon's centre: the sphere-of-influence passage is not flown, there is no third-body perturbation on the coast, the departure is coplanar with the moon's orbit plane (the reported declination is only a lower bound for the parking inclination, since the plane's inclination to the equator is larger), arrival after apoapsis is not supported, and flybys are rejected. `propulsion.transfer_check` (a Sun-and-planets cruise check) and the `transfer` orbit source do not take such a transfer, and `propulsion.launch_window` does not search it (it lists none).
 - Analytic low thrust (6) ignores `sunlit_only` and `duty`; finite burn is a first-order loss.
+- The spiral between bodies (6a) is an estimate between circular, nearly coplanar orbits: escape and capture are taken to infinity, so they over-estimate slightly (the real spiral ends at the edge of the sphere of influence); the thrust is constant although the power from a solar array falls with the distance from the Sun; the plane angle is the one of the J2000 mean orbit planes, not of the dates; and there is no trajectory and there are no dates. The eclipse, power, thermal and communication analyses therefore keep using the orbit before and after the maneuver. It is a measure of propellant and duration. A dated low-thrust transfer and a shape-based trajectory are not available yet.
 - `propagated` checks one observable and cannot do interbody transfers.
 
 ### Verification and source
 
-Tests compare with hand calculations and literature, for example `lambert_matches_vallado_example_7_5`. For a moon transfer, `hand_calculation_to_child` and `hand_calculation_to_parent` (above), `circular_moon_at_hohmann_time_reproduces_the_patched_conic` (a circular Moon at the mean distance with the Hohmann time of flight reproduces the undated patched-conic burns to a relative $10^{-9}$, the rounding of the shared formulas) and `perigee_and_apogee_arrivals_differ_as_expected` in [child](../../crates/lib/astro/src/transfer/child.rs). Source: [maneuvers.rs](../../crates/lib/analysis/src/propulsion/maneuvers.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs), [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs).
+Tests compare with hand calculations and literature, for example `lambert_matches_vallado_example_7_5`. The spiral between bodies: `spiral_tests.rs` (astro: the escape limit against the circular speed and `edelbaum` with a very large $a_1$; analysis: the three legs, propellant and time of the Earth-to-Mars case by hand), and `heliocentric_spiral_matches_edelbaum_about_the_sun` (thrust-propelled numerical propagation about the Sun from 1.000 to 1.524 AU gives 5655.99 m/s against 5655.51 m/s from (6), 0.01 %; the same comparison about one planet is `propagated_raise_matches_low_thrust_within_one_percent`). For a moon transfer, `hand_calculation_to_child` and `hand_calculation_to_parent` (above), `circular_moon_at_hohmann_time_reproduces_the_patched_conic` (a circular Moon at the mean distance with the Hohmann time of flight reproduces the undated patched-conic burns to a relative $10^{-9}$, the rounding of the shared formulas) and `perigee_and_apogee_arrivals_differ_as_expected` in [child](../../crates/lib/astro/src/transfer/child.rs). Source: [maneuvers.rs](../../crates/lib/analysis/src/propulsion/maneuvers.rs), [sequence.rs](../../crates/lib/analysis/src/propulsion/sequence.rs), [lambert.rs](../../crates/lib/astro/src/transfer/lambert.rs).
 
 ## propulsion.transfer_check — Transfer check (n-body)
 
@@ -350,7 +373,7 @@ A Lambert arc is a two-body solution about the Sun. Does the cruise still reach 
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Dated transfers | | | Maneuvers with `[transfer]` | none: empty list |
-| Ephemeris | | | DE440 when installed and covering the dates | analytic series (shown, not judged) |
+| Ephemeris | | | DE440 when installed and covering the dates for **every body the transfer reads** (departure, arrival, flyby bodies and the parent; a table that holds only the Sun and the Moon does not count) | analytic series (shown, not judged) |
 
 ### Equations
 
@@ -471,7 +494,7 @@ The search gives notes, not verdicts.
 | Note | Meaning |
 |---|---|
 | `analytic_ephemeris` | Analytic series used; dates can move by days |
-| `declination_above_inclination` | The minimum needs a plane change that is not counted |
+| `declination_above_inclination` | The minimum delta-V point exceeds the parking orbit plane’s declination limit $\min(i,\pi-i)$, so it needs a plane change outside the estimate |
 | `minimum_at_grid_edge` | The minimum touches the grid edge or an unsolved point; a wider window could be lower |
 | `written_dates_unsolved`, `written_flyby_infeasible` | Written dates cannot be solved, or a written flyby cannot turn enough |
 | `unpowered_flyby_not_ballistic` | Best point still has an unpowered flyby burn above $10^{-3}$ m/s; reported delta-v is lower by that |
@@ -521,7 +544,7 @@ Which orbit is the spacecraft in at each time of the nominal maneuver sequence, 
 
 ### Equations
 
-The first maneuver starts at the epoch of the first orbit and each next one when the previous ends, with no waiting time. A maneuver that is not propagated ends after its transfer time and puts the spacecraft in an orbit with the target semi-major axis, eccentricity and inclination. The other elements (right ascension, argument of periapsis, mean anomaly) are those of the previous orbit advanced to that time, and the mass is the mass after the maneuver. A `propagated` maneuver adds one segment per saved state (about one per revolution, marked `thrusting`), then a final segment from the end elements (orbit-averaged for J2). A lookup at a time uses the last segment that started not later than it.
+The first maneuver starts at the epoch of the first orbit and each next one when the previous ends, with no waiting time. A maneuver that is not propagated ends after its transfer time and puts the spacecraft in an orbit with the target semi-major axis, eccentricity and inclination. The other elements (right ascension, argument of periapsis, mean anomaly) are those of the previous orbit advanced to that time, and the mass is the mass after the maneuver. A `propagated` maneuver adds one segment per saved state (about one per revolution, marked `thrusting`), then a final segment from the end elements (orbit-averaged for J2). A low-thrust transfer between bodies without dates (the spiral estimate) does not propagate the orbit: when its transfer time is known and positive, that time is a segment marked `estimated` that keeps the departure orbit as a placeholder, then the arrival segment follows; without a transfer time (for example when no thruster is given) there is no `estimated` segment and the arrival segment starts when the maneuver starts. A lookup at a time uses the last segment that started not later than it.
 
 For a maneuver $j$ with transfer time $T_i$ for each earlier maneuver $i$ (the duration of the integration for a propagated one), the start time (s since the first epoch) and the altitudes (m) of a segment orbit are
 
@@ -586,7 +609,7 @@ How much propellant must be loaded for the design sequence, how much remains unu
 | Tank volume | $V$ | m³ | `tank_volume` of a `propellant_tank` part | required |
 | Written load | $m_\mathrm{load}$ | kg | `propellant_mass` of a `propellant_tank` part (`fune set XE_TANK.propellant_mass "112 g"`) | absent: load what is needed |
 | Propellant name, density | $\rho$ | kg/m³ | `propellant`, `propellant_density` of the tank; `propellant` of the thruster | density needed for the volume check |
-| Thruster's tank | | | `tank` of a `propulsion_thruster` or RCS `thruster` part | unnamed: any tank with the same propellant |
+| Thruster's tank | | | `tank` of a `propulsion_thruster` or RCS `thruster` part, or of any part a maneuver names as its `thruster` | unnamed: any tank with the same propellant |
 | RCS unloading | | | As in `propulsion.dv_budget`, when an RCS thruster names a tank | optional |
 
 ### Equations
@@ -717,7 +740,7 @@ Does the design sequence use more impulse, firing time or firings than each thru
 
 ### Equations
 
-For `propagated` maneuvers the analysis uses the integrated firing time and propellant, including the effect of constraints such as sunlight or duty cycle. For other methods it uses the design sequence with the delta-v margin and the burn time from (1). A firing is one burn of an `impulsive` or `finite_burn` maneuver; a `low_thrust` or `propagated` maneuver counts as one continuous firing. A maneuver without a thruster is not counted for any thruster. For the burns $i$ of a thruster, with propellant $m_{\mathrm p,i}$ and burn time $t_{\mathrm b,i}$:
+For `propagated` maneuvers the analysis uses the firing time and propellant integrated in the nominal sequence, including the effect of constraints such as sunlight or duty cycle. For other methods it uses the design sequence with the delta-v margin and the burn time from (1). A firing is one burn of an `impulsive` or `finite_burn` maneuver; a `low_thrust` or `propagated` maneuver counts as one continuous firing. A maneuver without a thruster is not counted for any thruster. For the burns $i$ of a thruster, with propellant $m_{\mathrm p,i}$ and burn time $t_{\mathrm b,i}$:
 
 ```math
 T=\sum_it_{\mathrm b,i},\qquad J=FT=\sum_im_{\mathrm p,i}v_\mathrm e,\qquad
@@ -820,14 +843,14 @@ There is no mass-property limit here.
 
 ### Worked example
 
-The demo has 5.548 kg of dry mass with its centre at $(1.6157,\,9.8219,\,3.2314)$ mm. `XE_TANK` is at $(0,\,0.06,\,-0.09)$ m and carries 0.06721868 kg at BOL and 0.00195783 kg at EOL (ratio $0.0019578/0.0672187=0.029126=0.03/1.03$).
+The demo has 5.548 kg of dry mass with its centre at $(1.2372,\,6.5762,\,-2.6671)$ mm. `XE_TANK` is at $(0,\,0.06,\,-0.09)$ m and carries 0.06721868 kg at BOL and 0.00195783 kg at EOL (ratio $0.0019578/0.0672187=0.029126=0.03/1.03$).
 
 | Quantity | Equation | Value |
 |---|---|---|
 | BOL mass | (16) | $5.548+0.06721868=5.61521868$ kg |
-| BOL $y$ | (16) | $(5.548\times0.0098219+0.06721868\times0.06)/5.61521868=0.0104226$ m |
-| EOL mass, $y$ | (16) | 5.549957826 kg, 0.0098396 m |
-| Shift | | $\lVert\mathbf r_\mathrm{BOL}-\mathbf r_\mathrm{EOL}\rVert=0.001230227$ m |
+| BOL $y$ | (16) | $(5.548\times0.0065762+0.06721868\times0.06)/5.61521868=0.0072157$ m |
+| EOL mass, $y$ | (16) | 5.549957826 kg, 0.0065950 m |
+| Shift | | $\lVert\mathbf r_\mathrm{BOL}-\mathbf r_\mathrm{EOL}\rVert=0.001189512$ m |
 
 The program prints these masses and $y$ values.
 

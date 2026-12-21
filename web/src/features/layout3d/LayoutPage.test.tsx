@@ -9,7 +9,25 @@ import { fixture, mountAt } from "@/test/fixture";
 import type { Layout3DProps } from "./Layout3D";
 import { LayoutPage } from "./LayoutPage";
 
-const route = vi.hoisted(() => ({ params: new URLSearchParams(), set: vi.fn(), effect: vi.fn() }));
+const route = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  set: vi.fn(),
+  effect: vi.fn(),
+  /** 部品の取得が前の形態の一覧を出している間（keepPreviousData）を作る */
+  placeholder: false,
+}));
+
+vi.mock("@tanstack/react-query", async (original) => {
+  const real = await original<typeof import("@tanstack/react-query")>();
+  return {
+    ...real,
+    useQuery: (options: Parameters<typeof real.useQuery>[0]) => {
+      const result = real.useQuery(options);
+      const isParts = JSON.stringify(options.queryKey).includes('"parts"');
+      return route.placeholder && isParts ? { ...result, isPlaceholderData: true } : result;
+    },
+  };
+});
 
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
@@ -32,6 +50,7 @@ vi.mock("./LazyLayout3D", () => ({
         props.design.parts.filter((p) => p.mount?.overridden).map((p) => p.id),
       )}
       data-com={JSON.stringify(props.variant === "placement" ? props.com : null)}
+      data-editable={String(props.variant === "placement" && props.editable !== false)}
     />
   ),
 }));
@@ -145,4 +164,24 @@ it.each(["UNKNOWN", stowed.id])("未知または削除済みの形態 %s は基�
   render(mass, `${paths.layout()}?other=keep`);
   route.effect.mock.lastCall?.[0]();
   expect(route.set).not.toHaveBeenCalled();
+});
+
+it("形態を切り替えた直後（前の形態の部品を出している間）は、配置の編集を渡さない", () => {
+  expect(render(mass, paths.layout(stowed.id), [stowed])).toContain('data-editable="true"');
+  route.placeholder = true;
+  try {
+    expect(render(mass, paths.layout(stowed.id), [stowed])).toContain('data-editable="false"');
+  } finally {
+    route.placeholder = false;
+  }
+});
+
+it("形態を切り替えた直後は、前の形態の行の「上書き」の印（mount.overridden）を新しい形態のものとして出さない", () => {
+  route.placeholder = true;
+  try {
+    const html = render(mass, paths.layout(stowed.id), [stowed]);
+    expect(html).toContain('data-overridden="[]"');
+  } finally {
+    route.placeholder = false;
+  }
 });

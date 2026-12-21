@@ -168,6 +168,53 @@ fn keys_that_are_not_produced_and_unknown_targets_are_not_verified() {
     );
 }
 
+/// 基準を取る判定（`frequency:lateral`）を確かめる要求が、宣言の次元と合わず基準にならないときは、
+/// 同じキーの判定が出ても（解析の既定の下限で良になる）、その要求の根拠にしない（確かめられない）。
+#[test]
+fn a_requirement_that_is_not_the_criterion_does_not_borrow_the_same_named_verdict() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("demo-6u");
+    copy_dir(&demo_root(), &root);
+    let body = "statement = \"s\"\nquantity = \"Mass\"\nsource = \"lv_icd\"\n[constraint]\nkind = \"at_least\"\nvalue = { value = 5000.0, unit = \"Hz\" }\n[verify]\nanalysis = \"structure.launch_fit\"\ncheck = \"frequency:lateral\"\n";
+    std::fs::write(root.join("requirements").join("X_FREQ.toml"), body).unwrap();
+    let report = compliance(&Workspace::open(&root).unwrap()).unwrap();
+    let x = row(&report, "X_FREQ");
+    assert_eq!(x.verdict, None, "{x:?}");
+    assert_eq!(x.reason, Some(NotVerifiedReason::CriterionNotApplied));
+    // 次元の合う要求は今までどおり判定される
+    assert_eq!(row(&report, "R_FREQ_LATERAL").verdict, Some(Verdict::Ok));
+}
+
+/// 軸なしの `frequency`（`frequency:lateral` と `frequency:axial` の族）を確かめる要求も、宣言の次元と合わなければ基準にならず、
+/// 確かめられない。次元の合う要求は基準になる（PR #748）。
+#[test]
+fn an_axis_less_frequency_requirement_is_checked_against_the_declared_dimension() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("demo-6u");
+    copy_dir(&demo_root(), &root);
+    let write = |name: &str, quantity: &str, unit: &str| {
+        let body = format!(
+            "statement = \"s\"\nquantity = \"{quantity}\"\nsource = \"lv_icd\"\n[constraint]\nkind = \"at_least\"\nvalue = {{ value = 5000.0, unit = \"{unit}\" }}\n[verify]\nanalysis = \"structure.launch_fit\"\ncheck = \"frequency\"\n"
+        );
+        std::fs::write(root.join("requirements").join(format!("{name}.toml")), body).unwrap();
+    };
+    write("X_FAM_BAD", "Mass", "kg");
+    let report = compliance(&Workspace::open(&root).unwrap()).unwrap();
+    let bad = row(&report, "X_FAM_BAD");
+    assert_eq!(bad.verdict, None, "{bad:?}");
+    assert_eq!(bad.reason, Some(NotVerifiedReason::CriterionNotApplied));
+    std::fs::remove_file(root.join("requirements").join("X_FAM_BAD.toml")).unwrap();
+    write("X_FAM_OK", "Frequency", "Hz");
+    let report = compliance(&Workspace::open(&root).unwrap()).unwrap();
+    let ok = row(&report, "X_FAM_OK");
+    assert_ne!(
+        ok.reason,
+        Some(NotVerifiedReason::CriterionNotApplied),
+        "{ok:?}"
+    );
+    assert!(ok.verdict.is_some(), "{ok:?}");
+}
+
 /// 同じ基準（質量の上限）に要求が複数あれば、バジェットは最も厳しい上限を使うが、各要求の行は**その要求自身の制約**で判定する。
 /// 緩い要求は、厳しい要求が違反でも満たされる。
 #[test]
@@ -290,4 +337,67 @@ fn a_budget_row_names_the_deciding_case() {
     assert_eq!(storage.decisive_case.as_deref(), Some("hot_imaging"));
     assert!(storage.check.is_none());
     assert!(storage.margin.is_some_and(|m| m < 0.0));
+}
+
+/// 配分の行の単位が質量と合わなくても、要求が持つ上限との比較（要求レベルの違反）は止めない。
+/// 直接のバジェットは入力の誤りのまま（行を直すまで出さない）。
+#[test]
+fn an_invalid_allocation_row_does_not_hide_a_requirement_violation() {
+    let tmp = tempfile::tempdir().unwrap();
+    copy_dir(&demo_root(), tmp.path());
+    let allocation = tmp.path().join("budget/allocation.toml");
+    let text = std::fs::read_to_string(&allocation).unwrap();
+    let text = text.replacen(
+        "{ value = 1.6, unit = \"kg\" }",
+        "{ value = 1.6, unit = \"V\" }",
+        1,
+    );
+    std::fs::write(&allocation, text).unwrap();
+    let requirement = tmp.path().join("requirements/R_MASS.toml");
+    let text = std::fs::read_to_string(&requirement).unwrap();
+    std::fs::write(&requirement, text.replace("value = 12.0", "value = 0.5")).unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let report = compliance(&ws).unwrap();
+    let mass = row(&report, "R_MASS");
+    assert_eq!(mass.verdict, Some(Verdict::Violation), "{mass:?}");
+    assert!(fails(&report, false));
+    // 判定は続けても、読めなかった配分の行の誤りは捨てない
+    let detail = mass.detail.as_deref().unwrap_or_default();
+    assert!(detail.contains("Allocation rows not read"), "{mass:?}");
+
+    let direct = fune_service::budget::budget(
+        &ws,
+        fune_service::dto::BudgetKind::Mass,
+        &fune_service::dto::BudgetRequest::default(),
+    );
+    assert!(direct.is_err(), "the direct budget keeps the input error");
+}
+
+/// 未計上の部品で未検証に戻るときも、読めなかった配分の行の誤りは捨てない（未計上の部品の説明と並べる）。
+#[test]
+fn an_invalid_allocation_row_is_reported_when_the_budget_is_not_verified() {
+    let tmp = tempfile::tempdir().unwrap();
+    copy_dir(&demo_root(), tmp.path());
+    let allocation = tmp.path().join("budget/allocation.toml");
+    let text = std::fs::read_to_string(&allocation).unwrap();
+    let text = text.replacen(
+        "{ value = 1.6, unit = \"kg\" }",
+        "{ value = 1.6, unit = \"V\" }",
+        1,
+    );
+    std::fs::write(&allocation, text).unwrap();
+    // 質量の無い部品を作る（合計は上限の内のまま、未計上の部品が残る）
+    let panel = tmp.path().join("parts/structure/PANEL_PZ.toml");
+    let text = std::fs::read_to_string(&panel).unwrap();
+    let start = text.find("[attr.mass]").unwrap();
+    std::fs::write(&panel, &text[..start]).unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let report = compliance(&ws).unwrap();
+    let mass = row(&report, "R_MASS");
+    assert_eq!(mass.verdict, None, "{mass:?}");
+    let detail = mass.detail.as_deref().unwrap_or_default();
+    assert!(detail.contains("PANEL_PZ"), "{mass:?}");
+    assert!(detail.contains("Allocation rows not read"), "{mass:?}");
 }

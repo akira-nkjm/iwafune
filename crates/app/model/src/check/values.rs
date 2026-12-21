@@ -3,7 +3,9 @@
 use crate::design::AttributeDef;
 use crate::diagnostic::Severity;
 use crate::resolve::{SiValue, si_value};
-use crate::value::units::{dimension_label, parse_dimension_name, same_dimension, unit_info};
+use crate::value::units::{
+    dimension_label, parse_dimension_name, parse_dimension_spec, same_dimension, unit_info,
+};
 use crate::value::{Quantity, Value, ValueError, ValueType};
 
 /// 位置なしの診断（重さ・コード・本文）。
@@ -96,11 +98,10 @@ fn unit_findings(def: &AttributeDef, unit: &str) -> Vec<Finding> {
         Ok(info) => info,
         Err(e) => return vec![(Severity::Error, "unit.parse", e.to_string())],
     };
-    let expected = match (&def.dimension, def.units.first()) {
-        (Some(name), _) => parse_dimension_name(name).ok(),
-        (None, Some(first)) => unit_info(first).ok().map(|i| i.dimension),
-        (None, None) => None,
-    };
+    // 省略された次元の導き方は `declared_dimension` だけ（許可単位の先頭、無ければ表示単位）
+    let expected = def
+        .declared_dimension()
+        .and_then(|spec| parse_dimension_spec(&spec).ok());
     let mut out = Vec::new();
     if let Some(want) = expected
         && !info.dimension.is_compatible_with(want)
@@ -156,23 +157,10 @@ fn curve_argument_findings(def: &AttributeDef, unit: &str) -> Vec<Finding> {
     }
 }
 
-/// 曲線の形（点が 1 つ以上、引数と値が同じ数、引数が有限で増える順）。
+/// 曲線の形（点が 1 つ以上、引数と値が同じ数、引数が有限で増える順）。判定は `Curve::shape_problem`（射影も同じ判定を使う）。
 pub(super) fn curve_shape(at: &[f64], values: &[f64]) -> Option<Finding> {
-    let bad = |message: String| Some((Severity::Error, "curve.shape", message));
-    if at.is_empty() || at.len() != values.len() {
-        return bad(format!(
-            "A curve needs at least one point and as many values as arguments ({} arguments, {} values)",
-            at.len(),
-            values.len()
-        ));
-    }
-    if at.iter().chain(values).any(|v| !v.is_finite()) {
-        return bad("A curve point is not a finite number".to_string());
-    }
-    if at.windows(2).any(|w| w[1] <= w[0]) {
-        return bad("The arguments of a curve must be strictly increasing".to_string());
-    }
-    None
+    crate::value::Curve::shape_problem(at, values)
+        .map(|message| (Severity::Error, "curve.shape", message))
 }
 
 /// 範囲の向き・不確かさの順序・値域・方向ベクトル・列挙の語彙。

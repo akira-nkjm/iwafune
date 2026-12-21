@@ -213,9 +213,11 @@ fn box_at(id: &str, position: Vec3, size: Vec3) -> InterferenceBox {
 }
 
 /// +Z から照らす。支点 (1, 0, 1) を通る Y 軸で 90° 回すと、遮る立方体の中心 (1, 0, 0) は (0, 0, 1) へ移る。
-/// 0.05 m 四方の影は 0.1 m 四方の面の 1/4。書かれた配置には覆いも向き合う面も無い。
+/// 0.05 m 四方の影は 0.1 m 四方の面の 1/4。書かれた配置には覆いも向き合う面も無い。動かした姿勢では、立方体の下面（0.05 m 四方）が
+/// 面の真上 d = 1 − 0.005 − 0.025 = 0.97 m に平行に向き合う。小さな面どうしの形態係数 F ≈ A₂/(π d²) = 0.0025/(π·0.97²) = 8.46e-4
+/// （面の中心からの距離の cos² による補正は、平均で −2·(0.1²/6 + 0.05²/6)/d² ≈ −0.44 %。許容は 1 %）。覆いは無い。
 #[test]
-fn moving_box_casts_a_shadow_with_written_exposure() {
+fn moving_box_casts_a_shadow_and_faces_the_plate_in_its_pose() {
     let mut net = plate(Vec3::Z);
     net.shadowing = Some(ShadowingInput {
         enabled: None,
@@ -246,14 +248,21 @@ fn moving_box_casts_a_shadow_with_written_exposure() {
     let report = moved.shadowing.unwrap();
     assert_eq!(report.casters, ["blocker"]);
     assert_eq!(report.parts[0].covered.unwrap().value(), 0.0);
-    assert_eq!(report.parts[0].facing.unwrap().value(), 0.0);
+    let facing = 0.0025 / (PI * 0.97 * 0.97);
+    let measured = report.parts[0].facing.unwrap().value();
+    assert!(
+        (measured - facing).abs() < 0.01 * facing,
+        "{measured} vs {facing}"
+    );
+    assert_eq!(report.parts[0].facing_by.as_deref().unwrap(), ["blocker"]);
     assert!((report.parts[0].mean.value() - 0.75).abs() < 1e-12);
 }
 
-/// 書かれた姿勢で外面の 1/4 を覆う箱を、X 軸のまわりに半回転させて面の裏へ動かす。
-/// 影を落とす部品からは外れるが、直達日射から除く覆いの領域は変わらない。
+/// 書かれた姿勢で外面の 1/4 を覆う箱（z ∈ [0.005, 0.055]、面の平面 z = 0.005 に接する 0.05 m 四方）を、X 軸のまわりに半回転させて
+/// 面の裏（z ∈ [−0.055, −0.005]）へ動かす。動かした姿勢では面 +Z は覆われないので、直達日射は全部（ABSORBED）で、覆われた割合は 0。
+/// 書かれた姿勢で覆っていた部品は、覆う部品の一覧に残る。
 #[test]
-fn moving_a_cover_keeps_the_written_covered_area() {
+fn moving_a_cover_uncovers_the_face_in_its_pose() {
     let mut net = plate(Vec3::Z);
     net.shadowing = Some(ShadowingInput {
         enabled: None,
@@ -276,10 +285,11 @@ fn moving_a_cover_keeps_the_written_covered_area() {
         central: CentralBody::Earth,
     };
     let moved = steady(net, env(SOLAR, 3.0), exposure, vec![]);
-    assert!((moved.nodes[0].absorbed.value() - 0.75 * ABSORBED).abs() < 1e-9);
+    assert!((moved.nodes[0].absorbed.value() - ABSORBED).abs() < 1e-9);
     let report = moved.shadowing.unwrap();
     assert!(report.casters.is_empty());
-    assert!((report.parts[0].covered.unwrap().value() - 0.25).abs() < 1e-12);
+    assert_eq!(report.parts[0].covered.unwrap().value(), 0.0);
+    assert_eq!(report.parts[0].covered_by.as_deref().unwrap(), ["cover"]);
 }
 
 /// 親が +Z まわりに 90° 回すと、子の追尾軸 +Y は −X になり、子は太陽 (Y+Z)/√2 に正対できる。

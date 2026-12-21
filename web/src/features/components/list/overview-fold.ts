@@ -21,6 +21,15 @@ export function partsWithin(n: TreeNode, tree: ShownTree): string[] {
   ]);
 }
 
+/** `partsWithin` のうち、絞り込みに合う部品だけ（子孫が合うために出ている親の組立品は数えない） */
+export function matchingPartsWithin(
+  n: TreeNode,
+  tree: ShownTree,
+  matches: (id: string) => boolean,
+): string[] {
+  return partsWithin(n, tree).filter(matches);
+}
+
 /**
  * たためる枠: 系の下の入れ子の Group か組立品（子を持つ部品）で、出すものを中に持つもの
  * （Group は、中に組立品や別のグループがあってもよい）。系の枠そのものはたたまない。

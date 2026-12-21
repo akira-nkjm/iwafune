@@ -9,15 +9,21 @@
 mod write;
 
 pub use write::{
-    list_to_text, number_to_text, number_unit_to_text, quantity_to_text, quaternion_to_text,
-    range_to_text, setting_to_text, value_to_text, vector_to_text,
+    list_to_text, number_to_text, number_unit_to_text, provenance_to_text, quantity_to_text,
+    quaternion_to_text, range_to_text, setting_to_text, value_to_text, vector_to_text,
 };
 
 use super::units::unit_info;
 use super::{
-    Curve, Quantity, Quaternion, RangeValue, Scalar, SettingValue, Value, ValueError, ValueType,
-    Vector3,
+    Curve, Provenance, Quantity, Quaternion, RangeValue, Scalar, SettingValue, Value, ValueError,
+    ValueType, Vector3,
 };
+
+/// 出典の文字列（`{"source":"S1","at":"p.12","note":"…"}` の JSON。旗 `--value-from` など、量の出典を 1 つの引数で渡す所で使う）→ 出典。
+/// [`provenance_to_text`] の逆。読めなければ [`ValueError::Syntax`]。
+pub fn provenance_from_text(text: &str) -> Result<Provenance, ValueError> {
+    serde_json::from_str(text.trim()).map_err(|_| ValueError::Syntax(text.trim().to_owned()))
+}
 
 /// `"620 g"`・`"0.3"`・`"-20degC"` → (数値, 単位)。単位が無ければ無次元（空文字列）。
 pub fn parse_number_unit(text: &str) -> Result<(f64, String), ValueError> {
@@ -74,6 +80,10 @@ fn number_prefix_len(text: &str) -> usize {
 /// - curve: `"0:480 10:360 20:150 (km^2/s^2 -> kg)"`（`引数:値` の並びと、括弧の中に引数の単位 `->` 値の単位）
 /// - bool: `"true"` / `"false"`、enum / text / table: そのまま
 pub fn value_from_text(text: &str, value_type: ValueType) -> Result<Value, ValueError> {
+    // 明示した文字列型は前後の空白も値のうち（読み戻しで変わらない）。ほかの型は空白を除いて読む
+    if value_type == ValueType::Text {
+        return Ok(Value::Text(text.to_string()));
+    }
     let text = text.trim();
     match value_type {
         ValueType::Scalar => {
@@ -144,21 +154,23 @@ fn parse_range(text: &str) -> Result<RangeValue, ValueError> {
     Ok(RangeValue { min, max, unit })
 }
 
-/// 空白またはカンマ区切りの数値列と、末尾の単位。
+/// 空白またはカンマ区切りの数値列と、そのあとの単位（最初の数値でない語から終わりまで。`m / s` のように空白を含んでよい）。
 fn split_numbers(text: &str) -> Result<(Vec<f64>, String), ValueError> {
     let mut numbers = Vec::new();
-    let mut unit = String::new();
-    for token in text.split(|c: char| c.is_whitespace() || c == ',') {
-        if token.is_empty() {
-            continue;
+    let mut rest = text.trim_start_matches(|c: char| c.is_whitespace() || c == ',');
+    while !rest.is_empty() {
+        let end = rest
+            .find(|c: char| c.is_whitespace() || c == ',')
+            .unwrap_or(rest.len());
+        match rest[..end].parse::<f64>() {
+            // `inf`・`nan` も f64 としては読めるが、値としては受けない（JSON では `null` になり、読み戻せない）
+            Ok(n) if !n.is_finite() => return Err(ValueError::Syntax(rest[..end].to_string())),
+            Ok(n) => numbers.push(n),
+            Err(_) => return Ok((numbers, rest.trim().to_string())),
         }
-        match token.parse::<f64>() {
-            Ok(n) if unit.is_empty() => numbers.push(n),
-            _ if unit.is_empty() => unit = token.to_string(),
-            _ => return Err(ValueError::Syntax(text.to_string())),
-        }
+        rest = rest[end..].trim_start_matches(|c: char| c.is_whitespace() || c == ',');
     }
-    Ok((numbers, unit))
+    Ok((numbers, String::new()))
 }
 
 fn parse_vector(text: &str) -> Result<Vector3, ValueError> {
@@ -219,7 +231,8 @@ pub fn setting_from_text(
         Some(SettingValue::Quaternion(_)) => SettingValue::Quaternion(parse_quaternion(t)?),
         Some(SettingValue::List(_)) => SettingValue::List(setting_list_from_text(t)?),
         Some(SettingValue::Curve(_)) => SettingValue::Curve(parse_curve(t)?),
-        Some(SettingValue::Text(_)) => SettingValue::Text(t.to_owned()),
+        // 今の値が文字列なら、前後の空白も値のうち
+        Some(SettingValue::Text(_)) => SettingValue::Text(text.to_owned()),
         None => guess_setting(t),
     })
 }
@@ -271,6 +284,27 @@ pub fn parse_clock_hours(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ベクトルとクォータニオンの成分は有限の数だけ（`inf`・`nan` は誤り）。
+    #[test]
+    fn non_finite_components_are_rejected() {
+        for text in ["0 0 inf m", "nan 0 0", "0 -inf 0", "1 0 0 NaN"] {
+            for t in [ValueType::Vec3, ValueType::Quat] {
+                assert!(value_from_text(text, t).is_err(), "{text} as {t:?}");
+            }
+        }
+        assert!(value_from_text("0 0 1 m", ValueType::Vec3).is_ok());
+    }
+
+    /// 出典の文字列は往復で元に戻り、読めない文字列は誤り。
+    #[test]
+    fn a_provenance_round_trips_through_its_text() {
+        let p =
+            Provenance::from_parts(Some("S1".into()), Some("p.12 \"表 3\"".into()), None).unwrap();
+        assert_eq!(provenance_from_text(&provenance_to_text(&p)).unwrap(), p);
+        assert!(provenance_from_text("S1").is_err());
+        assert!(provenance_from_text("{\"sauce\":1}").is_err());
+    }
 
     #[test]
     fn clock_hours_read_hh_mm_only() {

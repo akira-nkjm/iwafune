@@ -134,3 +134,70 @@ fn fixing_x0_also_converges_for_a_halo_and_keeps_x0() {
     assert_eq!(o.state[0], g.state[0]);
     assert!(o.residual <= cfg.tolerance);
 }
+
+/// 周期の目安は有限の正値でなければならない（NaN・0・負の値で積分の区間や無効にする時間が壊れる）。
+#[test]
+fn a_non_positive_or_non_finite_period_guess_is_rejected() {
+    let cr = earth_moon();
+    let c = RichardsonCoefficients::new(&cr, LibrationPoint::L1).expect("coefficients");
+    let mut state = c.local_state(0.05, 0.0, 1.0, 0.0);
+    state.iter_mut().for_each(|v| *v *= c.gamma);
+    state[0] += cr.libration_point(LibrationPoint::L1).expect("point")[0];
+    for period in [f64::NAN, 0.0, -3.0, f64::INFINITY] {
+        let r = cr.correct_periodic(
+            &PeriodicGuess { state, period },
+            &CorrectorConfig::default(),
+        );
+        assert!(
+            matches!(r, Err(Cr3bpError::InvalidArgument(_))),
+            "period {period}: {r:?}"
+        );
+    }
+}
+
+/// 周期の目安が実際の周期よりずっと長くても、y = 0 でない点を横切りとして返さない
+/// （返すなら、y が 0 の点・垂直に横切る補正の結果）。
+#[test]
+fn an_overlong_period_guess_never_returns_a_point_off_the_plane() {
+    let cr = earth_moon();
+    let c = RichardsonCoefficients::new(&cr, LibrationPoint::L1).expect("coefficients");
+    let mut state = c.local_state(0.05, 0.0, 1.0, 0.0);
+    state.iter_mut().for_each(|v| *v *= c.gamma);
+    state[0] += cr.libration_point(LibrationPoint::L1).expect("point")[0];
+    let nu = 1.0 + c.s1 * 0.05 * 0.05;
+    let true_period = TAU / (c.lambda * nu);
+    let cfg = CorrectorConfig {
+        fixed: Fixed::X0,
+        ..CorrectorConfig::default()
+    };
+    for factor in [3.0, 10.0, 40.0] {
+        let r = cr.correct_periodic(
+            &PeriodicGuess {
+                state,
+                period: factor * true_period,
+            },
+            &cfg,
+        );
+        if let Ok(o) = r {
+            assert!(
+                (o.period / true_period - 1.0).abs() < 0.2,
+                "factor {factor}: period {} vs {true_period}",
+                o.period
+            );
+        }
+    }
+}
+
+/// 別の質量比の周期軌道は、黙って積分せずエラー（`mu` が自分のものと違う）。
+#[test]
+fn sampling_an_orbit_of_another_mass_ratio_is_an_error() {
+    let cr = earth_moon();
+    let (orbit, _) = lyapunov(&cr, LibrationPoint::L1, 0.02);
+    let other = Cr3bp::new(0.01).expect("mu");
+    let r = other.sample_orbit(&orbit, 8, &CorrectorConfig::default().integrator);
+    assert!(matches!(r, Err(Cr3bpError::InvalidArgument(_))), "{r:?}");
+    assert!(
+        cr.sample_orbit(&orbit, 8, &CorrectorConfig::default().integrator)
+            .is_ok()
+    );
+}

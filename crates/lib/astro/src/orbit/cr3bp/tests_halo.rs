@@ -210,3 +210,37 @@ fn sun_earth_l1_halo_period_is_near_the_published_value() {
         assert!((173.5..181.6).contains(&days), "{az_km}: {days}");
     }
 }
+
+/// 地球–月 L2 の北枝で振幅 30 000 km は、周期の目安（約 14 日）から大きく離れた別の周期軌道に収束するので、`Ok` にしない。
+#[test]
+fn a_corrected_halo_far_from_the_estimated_period_is_rejected() {
+    let cr = earth_moon();
+    let r = cr.halo_orbit(
+        LibrationPoint::L2,
+        Branch::North,
+        30_000e3 / 3.844e8,
+        &CorrectorConfig::default(),
+    );
+    assert!(matches!(r, Err(Cr3bpError::NotConverged { .. })), "{r:?}");
+}
+
+/// 解析近似が返すハローの推測値は、求めた z 振幅（位相 0 の |z|）が目標に合っている。固定点反復が収束しない振幅は
+/// 合わないまま返さず、ハローなし（`NoHaloAtAmplitude`）のエラーにする。
+#[test]
+fn halo_guess_either_hits_the_target_amplitude_or_fails() {
+    let cr =
+        Cr3bp::from_bodies(CentralBody::Earth, Secondary::Body(CentralBody::Moon)).expect("mu");
+    for point in [LibrationPoint::L1, LibrationPoint::L2] {
+        for k in 1..400 {
+            let amplitude = 0.001 * f64::from(k);
+            match cr.halo_guess(point, Branch::North, amplitude) {
+                Ok(g) => assert!(
+                    (g.state[2].abs() - amplitude).abs() <= 1e-6 * amplitude,
+                    "{point:?} {amplitude}: z0 = {}",
+                    g.state[2]
+                ),
+                Err(e) => assert!(matches!(e, Cr3bpError::NoHaloAtAmplitude { .. }), "{e:?}"),
+            }
+        }
+    }
+}

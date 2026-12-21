@@ -8,10 +8,9 @@ use super::{
 use crate::modes::find_mode;
 use crate::power::battery::{self, BatteryTrace};
 use crate::power::mode_load::evaluate_mode;
-use crate::power::solar::joint_angle_channels;
 use crate::spec::{
-    AnalysisError, Channel, ChannelKind, Check, Series, SpanFallback, orbit_mean, orbit_segment,
-    span_fallback,
+    AnalysisError, Channel, ChannelKind, Check, Series, SpanFallback, ensure_non_negative,
+    orbit_mean, orbit_segment, span_fallback,
 };
 use sat_units::typed::{Energy, Fraction, Power, Qty, Time};
 
@@ -51,7 +50,10 @@ pub(super) fn case_loads(
             mode_loads(input, sunlit_mode, checks)?.0,
             mode_loads(input, eclipse_mode, checks)?.1,
         )),
-        EnergyBalanceLoad::Constant { power } => Ok((*power, *power)),
+        EnergyBalanceLoad::Constant { power } => {
+            ensure_non_negative("Constant load power", power.value())?;
+            Ok((*power, *power))
+        }
     }
 }
 
@@ -108,6 +110,7 @@ pub(super) fn evaluate_case(
         load,
         checks,
         CONTINUOUS_BASIS,
+        ctx.generation_channels(ctx.profile),
     );
     result.duty = duty_of(ctx.input, case_modes(case));
     Ok((result, trace))
@@ -123,6 +126,7 @@ pub(super) fn balance(
     load: Vec<f64>,
     mut checks: Vec<Check>,
     basis: &str,
+    generation_channels: Vec<Channel>,
 ) -> (EnergyBalanceCaseResult, BatteryTrace) {
     let net: Vec<f64> = ctx
         .generation
@@ -134,7 +138,7 @@ pub(super) fn balance(
     let capacity = ctx.battery.capacity.value();
     let soc: Vec<f64> = trace.energy.iter().map(|e| e / capacity).collect();
     let orbits = orbit_summaries(ctx, &load, &trace, &soc);
-    let min_soc = soc.iter().copied().fold(f64::INFINITY, f64::min).min(1.0);
+    let min_soc = (trace.minimum_from(0) / capacity).min(1.0);
     let (margin, margin_over_span) = margins(ctx, &orbits, &trace);
     let peak = |v: &[f64]| v.iter().copied().fold(0.0, f64::max);
     let peak_discharge = peak(&trace.discharge);
@@ -177,10 +181,11 @@ pub(super) fn balance(
         peak_discharge_power: Qty::from_raw(peak_discharge),
         peak_discharge_current: Qty::<Power>::from_raw(peak_discharge) / ctx.battery.voltage,
         orbits,
-        series: case_series(ctx, load, soc, &trace),
+        series: case_series(ctx, load, soc, &trace, generation_channels),
         checks,
         evaluation: EnergyBalanceEvaluation::Continuous,
         by_max_duration: None,
+        duration_unavailable: None,
         duty: EnergyBalanceDuty::NotUsed,
     };
     (result, trace)
@@ -232,7 +237,13 @@ fn orbit_summaries(
                 generation: to_energy(&ctx.generation),
                 load: to_energy(load),
                 margin: Qty::from_raw(margin),
-                min_soc: Fraction::new(soc[seg].iter().copied().fold(f64::INFINITY, f64::min)),
+                min_soc: Fraction::new(
+                    trace.step_minima[start..end]
+                        .iter()
+                        .fold(soc[start], |minimum, &energy| {
+                            minimum.min(energy / ctx.battery.capacity.value())
+                        }),
+                ),
                 end_soc: Fraction::new(soc[end]),
             }
         })
@@ -263,7 +274,13 @@ pub(super) fn max_eclipse_drop(sunlit: &[bool], soc: &[f64]) -> f64 {
     worst
 }
 
-fn case_series(ctx: &Context, load: Vec<f64>, soc: Vec<f64>, trace: &BatteryTrace) -> Series {
+fn case_series(
+    ctx: &Context,
+    load: Vec<f64>,
+    soc: Vec<f64>,
+    trace: &BatteryTrace,
+    generation_channels: Vec<Channel>,
+) -> Series {
     let mut series = Series {
         t: ctx.profile.t.clone(),
         channels: vec![
@@ -287,18 +304,6 @@ fn case_series(ctx: &Context, load: Vec<f64>, soc: Vec<f64>, trace: &BatteryTrac
             Channel::of::<Power>("shunt_power", ChannelKind::ShuntPower, trace.shunt.clone()),
         ],
     };
-    for (i, panel) in ctx.input.array.panels.iter().enumerate() {
-        series.channels.push(
-            Channel::of::<Power>(
-                format!("panel:{}", panel.id),
-                ChannelKind::PanelGeneration,
-                ctx.profile.panel(i, ctx.input.life()),
-            )
-            .about(&panel.id),
-        );
-    }
-    series
-        .channels
-        .extend(joint_angle_channels(&ctx.profile.joints));
+    series.channels.extend(generation_channels);
     series
 }

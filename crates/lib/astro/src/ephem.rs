@@ -42,21 +42,127 @@ pub enum EphemerisSource {
     Analytic,
 }
 
-/// `epoch` で [`position_eci_m`] が使う暦。
-pub fn source_at(epoch: Epoch) -> EphemerisSource {
-    match DE440.get() {
-        Some(t) if t.covers(epoch) => EphemerisSource::De440,
-        _ => EphemerisSource::Analytic,
+/// 暦の 1 つの状態（登録した DE440 を使うか、解析式だけか）への参照。**全天体の位置の実体はここ**で、
+/// モジュールの関数（[`position_eci_m`] など）は登録済みの表の写しを取ってここへ渡すだけ。
+///
+/// 2 回以上位置を引く計算（地心から離れた中心天体に対する相対位置など）は、写しを 1 度だけ取り、同じ [`Ephemeris`] で
+/// 全部を引く。計算の途中で DE440 の登録が入っても、解析式と DE440 の位置が混ざらない。
+/// 表を引数で渡せるので、テストはプロセス全体の登録（`OnceLock`）を変えずに DE440 の経路を検証できる。
+#[derive(Debug, Clone, Copy)]
+pub struct Ephemeris<'a> {
+    table: Option<&'a De440>,
+}
+
+impl<'a> Ephemeris<'a> {
+    /// 登録済みの DE440（あれば）の写しを取る。
+    pub fn registered() -> Ephemeris<'static> {
+        Ephemeris { table: DE440.get() }
     }
+
+    /// 解析式だけを使う（DE440 を登録していても使わない）。
+    pub fn analytic() -> Ephemeris<'static> {
+        Ephemeris { table: None }
+    }
+
+    /// 指定した表を使う（登録はしない）。
+    pub fn with_table(table: &'a De440) -> Ephemeris<'a> {
+        Ephemeris { table: Some(table) }
+    }
+
+    /// `epoch` の天体 `body` の位置に使う暦。表が `body` に要る区間をすべて持ち、期間内なら DE440。
+    pub fn source_for(&self, body: Body, epoch: Epoch) -> EphemerisSource {
+        match self.table {
+            Some(t) if t.covers_body(de440_id(body), epoch) => EphemerisSource::De440,
+            _ => EphemerisSource::Analytic,
+        }
+    }
+
+    /// `epoch` で、天体 `bodies` の位置がすべて DE440 から引かれるか（1 つでも解析式なら解析式）。
+    /// 計算が実際に読む天体だけで出所を決める（読まない天体の区間の有無で変わらない）。天体が無ければ解析式。
+    /// 天体ごとに読む日が違うなら [`Ephemeris::source_for_reads`]。
+    pub fn source_for_bodies(&self, epoch: Epoch, bodies: &[Body]) -> EphemerisSource {
+        let reads: Vec<_> = bodies.iter().map(|b| (*b, epoch)).collect();
+        self.source_for_reads(&reads)
+    }
+
+    /// 計算が実際に読む（天体, 日時）の組 `reads` の位置がすべて DE440 から引かれるか（1 つでも解析式なら解析式）。
+    /// 天体と日時の直積ではなく、読む組だけで決める（出発の日に読まない天体の区間の有無で変わらない）。組が無ければ解析式。
+    pub fn source_for_reads(&self, reads: &[(Body, Epoch)]) -> EphemerisSource {
+        if !reads.is_empty()
+            && reads
+                .iter()
+                .all(|(b, t)| self.source_for(*b, *t) == EphemerisSource::De440)
+        {
+            EphemerisSource::De440
+        } else {
+            EphemerisSource::Analytic
+        }
+    }
+
+    /// `epoch` で表が全天体（太陽・月・惑星）を覆うか。
+    fn covers_all_bodies(&self, epoch: Epoch) -> bool {
+        self.table.is_some_and(|t| {
+            CentralBody::ALL
+                .iter()
+                .filter_map(|c| c.as_body())
+                .all(|b| t.covers_body(de440_id(b), epoch))
+        })
+    }
+
+    /// 地心から天体への位置（ECI）[m]。表が `body` を覆うなら DE440、そうでなければ解析式。
+    pub fn position_eci_m(&self, body: Body, epoch: Epoch) -> Vec3 {
+        if let Some(p) = self
+            .table
+            .and_then(|t| t.geocentric_position_m(de440_id(body), epoch))
+        {
+            return p;
+        }
+        analytic_position_eci_m(body, epoch)
+    }
+
+    /// 中心天体 `central` の地心位置（ECI）[m]。地球は 0。
+    pub fn central_position_eci_m(&self, central: CentralBody, epoch: Epoch) -> Vec3 {
+        central
+            .as_body()
+            .map_or(Vec3::ZERO, |b| self.position_eci_m(b, epoch))
+    }
+
+    /// 中心天体から見た天体 `body` の位置（ECI の向き）[m]。2 つの位置を同じ暦から引く。
+    pub fn relative_position_m(&self, central: CentralBody, body: Body, epoch: Epoch) -> Vec3 {
+        self.position_eci_m(body, epoch) - self.central_position_eci_m(central, epoch)
+    }
+}
+
+/// `epoch` で [`position_eci_m`] が使う暦（太陽と月について。惑星は [`Ephemeris::source_for`]）。
+pub fn source_at(epoch: Epoch) -> EphemerisSource {
+    source_for_bodies(epoch, &[Body::Sun, Body::Moon])
+}
+
+/// `epoch` で、計算が読む天体 `bodies` の位置に使う暦（登録した DE440 が、そのすべての区間を持てば DE440）。
+/// 惑星間の遷移・軌道の幾何は、実際に読む天体（出発・到着・フライバイ・中心天体・太陽）でこれを呼ぶ。
+pub fn source_for_bodies(epoch: Epoch, bodies: &[Body]) -> EphemerisSource {
+    Ephemeris::registered().source_for_bodies(epoch, bodies)
+}
+
+/// 計算が読む（天体, 日時）の組 `reads` の位置に使う暦（登録した DE440 が、そのすべての区間を持てば DE440）。
+/// 天体ごとに読む日が違う計算（出発の日と到着の日で読む天体が違う遷移）は、読む組だけでこれを呼ぶ。
+pub fn source_for_reads(reads: &[(Body, Epoch)]) -> EphemerisSource {
+    Ephemeris::registered().source_for_reads(reads)
 }
 
 /// 解析式（Standish の表 1）が使える範囲 [ユリウス世紀]: 1800〜2050 年（J2000 から −2.0〜+0.5 世紀）。
 const ANALYTIC_SPAN_CENTURIES: (f64, f64) = (-2.0, 0.5);
 
-/// `epoch` で暦が使えるか。DE440 を登録していて期間内なら真、そうでなければ解析式の範囲（1800〜2050 年）の中なら真。
+/// `epoch` で暦が使えるか。登録した DE440 が全天体（太陽・月・惑星）をそろえて期間内なら真、そうでなければ解析式の範囲
+/// （1800〜2050 年）の中なら真。太陽と月だけの部分表は、2050 年を超える惑星の位置を DE440 とは言わない。
 /// 日付つきの惑星間遷移が、暦の外の日付を断るのに使う。
 pub fn covers(epoch: Epoch) -> bool {
-    source_at(epoch) == EphemerisSource::De440
+    covers_with(&Ephemeris::registered(), epoch)
+}
+
+/// [`covers`] の実体（暦を引数で受ける）。
+fn covers_with(eph: &Ephemeris<'_>, epoch: Epoch) -> bool {
+    eph.covers_all_bodies(epoch)
         || (ANALYTIC_SPAN_CENTURIES.0..=ANALYTIC_SPAN_CENTURIES.1)
             .contains(&epoch.julian_centuries())
 }
@@ -98,13 +204,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// DE440 を登録していて（[`install_de440`]）期間内なら DE440、それ以外は解析式（[`analytic_position_eci_m`]）。
 pub fn position_eci_m(body: Body, epoch: Epoch) -> Vec3 {
-    if let Some(p) = DE440
-        .get()
-        .and_then(|t| t.geocentric_position_m(de440_id(body), epoch))
-    {
-        return p;
-    }
-    analytic_position_eci_m(body, epoch)
+    Ephemeris::registered().position_eci_m(body, epoch)
 }
 
 /// 解析式だけによる地心の位置 [m]（DE440 を登録していても使わない。精度の比較用）。

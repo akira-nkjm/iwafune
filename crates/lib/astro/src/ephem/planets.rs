@@ -85,6 +85,22 @@ pub(super) fn semi_major_axis_m(body: Option<Body>) -> Option<f64> {
     elements(name).map(|e| e.at_j2000[0] * AU)
 }
 
+/// 地球（`body` が `None`）と惑星の日心軌道の面の法線（J2000 平均黄道の直交座標の単位ベクトル）。表の J2000 の傾斜角 `I` と
+/// 昇交点黄経 `Ω` から `(sin I sin Ω, −sin I cos Ω, cos I)`（変化率は使わない）。太陽・月は `None`。
+pub(super) fn orbit_normal_ecliptic(body: Option<Body>) -> Option<Vec3> {
+    let name = match body {
+        None => "Earth",
+        Some(Body::Sun | Body::Moon) => return None,
+        Some(b) => table_name(b),
+    };
+    let [_, _, inc, _, _, node] = elements(name)?.at_j2000;
+    Some(Vec3::new(
+        inc.sin() * node.sin(),
+        -inc.sin() * node.cos(),
+        inc.cos(),
+    ))
+}
+
 /// 惑星の地心位置（ECI = J2000 平均赤道）[m]。表に無いとき（埋め込みデータの破損）は NaN。
 pub(super) fn position_eci_m(body: Body, epoch: Epoch) -> Vec3 {
     let t = epoch.julian_centuries();

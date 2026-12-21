@@ -237,13 +237,12 @@ fn nasa_readme_point() {
         );
         // README の値は IGRF 自身の双極子モーメントで L と B₀ を求める道具のもの。同じ定義の比較用では 1 % 以内で一致する。
         // 文献の定義は L の定義が違うので値が離れる（L が 0.01 違うと約 15 %）。こちらは桁だけを確かめる。
-        let tolerance = match convention {
-            BeltConvention::ModelDipoleLineMinimum => 0.01,
-            BeltConvention::Literature => 1.0,
+        // 文献の定義は「2 倍以内」（上にも下にも 2 倍の範囲。比が 0.5〜2）。
+        let ratio = flux / 2642.5;
+        let within = match convention {
+            BeltConvention::ModelDipoleLineMinimum => (ratio - 1.0).abs() < 0.01,
+            BeltConvention::Literature => (0.5..2.0).contains(&ratio),
         };
-        assert!(
-            (flux / 2642.5 - 1.0).abs() < tolerance,
-            "{convention:?}: {flux}"
-        );
+        assert!(within, "{convention:?}: {flux}");
     }
 }

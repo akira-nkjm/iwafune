@@ -39,8 +39,12 @@ pub(super) fn thrust_balance_note(n: ThrustBalanceNote) -> AnalysisLabel {
             "The duty while sunlit is treated as firing through the whole sunlit arc (conservative)",
         ),
         ThrustBalanceNote::DutyAsBlockPerOrbit => label(
-            "デューティの分を 1 周の中でまとめて噴くとみなした（保守側）",
-            "The duty is treated as one firing block per orbit (conservative)",
+            "デューティの分を 1 周の中でまとめて噴くとみなした",
+            "The duty is treated as one firing block per orbit",
+        ),
+        ThrustBalanceNote::DutyAveraged => label(
+            "各サンプルの噴射時と休止時の負荷と発電をデューティで平均した",
+            "Firing and resting loads and generation are averaged by duty at each sample",
         ),
     }
 }
@@ -73,8 +77,8 @@ pub(super) fn launch_window_note(n: LaunchWindowNote) -> AnalysisLabel {
             "Body positions are analytic (not DE440): errors of the order of 10^5 km for Mars, so the best dates may shift by days",
         ),
         LaunchWindowNote::DeclinationAboveInclination => label(
-            "ΔV が最小の点の出発の漸近線の赤緯がパーキング軌道の傾斜角より大きい（軌道面の変更は数えない）",
-            "The departure asymptote declination of the minimum delta-V point is above the parking orbit inclination (the plane change is not counted)",
+            "ΔV が最小の点の出発の赤緯の絶対値がパーキング軌道面の上限を超える（軌道面の変更は見積もりの対象外）",
+            "The magnitude of the departure declination at the minimum delta-V point exceeds the parking orbit plane's limit (a plane change is outside the estimate)",
         ),
         LaunchWindowNote::MinimumAtGridEdge => label(
             "ΔV が最小の点が格子の端（軸の端・飛行時間の範囲の端・解けない点の隣）にある。窓や飛行時間の範囲を広げると下がるかもしれない",
@@ -143,6 +147,10 @@ pub(super) fn note(n: ManeuverNote) -> AnalysisLabel {
             "Edelbaum の式は円軌道どうしの式なので、長半径の円軌道で近似した",
             "Edelbaum's equation is for circular orbits, so the orbits are approximated by circles of the same semi-major axis",
         ),
+        ManeuverNote::LowThrustSpiral => label(
+            "天体間の低推力を、円軌道どうしの渦巻き 3 区間（脱出・親のまわり・捕獲）の見積もりで計算した（脱出・捕獲は無限遠まで。軌跡・日付は無く、推力は一定）",
+            "Computed as a low-thrust spiral estimate between circular orbits (escape, heliocentric, capture; escape and capture taken to infinity; no trajectory or dates; constant thrust)",
+        ),
         ManeuverNote::NoThruster => label(
             "スラスタが無いので ΔV だけを求めた（推薬・噴射時間は求めない）",
             "No thruster, so only the delta-V is computed (no propellant or burn time)",
@@ -197,8 +205,8 @@ pub(super) fn unloading(n: UnloadingNote) -> AnalysisLabel {
             "No phase duration or mission duration, so unloading delta-V is not included",
         ),
         UnloadingNote::NotUnloadable => label(
-            "RCS で捨てられない向きがあるので、アンロードの ΔV は含めない",
-            "The RCS cannot unload every direction, so unloading delta-V is not included",
+            "RCS アンロードを見積もれないので、アンロードの ΔV は含めない",
+            "No RCS unloading delta-V estimate is available",
         ),
     }
 }

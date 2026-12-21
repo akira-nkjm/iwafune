@@ -11,12 +11,39 @@ use sat_analysis::orbit::{DoseDepthPoint, TrappedDose, TrappedDoseInput};
 use sat_analysis::spec::Analysis;
 use sat_astro::radiation::RadiationTables;
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// 同じキーの計算を 1 回にまとめる覚え。同じ入力の同時の要求は同じ枠を待ち、計算（数秒）を重複させない
+/// （計算の間は枠だけが待ち、覚え全体のロックは持たない）。上限を超えたら捨てて作り直す。
+struct Memo<V> {
+    slots: Mutex<HashMap<String, Arc<OnceLock<V>>>>,
+    limit: usize,
+}
+
+impl<V: Clone> Memo<V> {
+    fn new(limit: usize) -> Self {
+        Self {
+            slots: Mutex::new(HashMap::new()),
+            limit,
+        }
+    }
+
+    /// `key` の結果。無ければ `compute` で 1 回だけ作る（ロックが壊れていれば `None`）。
+    fn get_or_compute(&self, key: String, compute: impl FnOnce() -> V) -> Option<V> {
+        let slot = {
+            let mut map = self.slots.lock().ok()?;
+            if map.len() >= self.limit && !map.contains_key(&key) {
+                map.clear();
+            }
+            Arc::clone(map.entry(key).or_default())
+        };
+        Some(slot.get_or_init(compute).clone())
+    }
+}
 
 /// 計算した環境の覚え（入力の JSON → 表）。同じ軌道の区間が何度も出る（フェーズ・GUI の問い合わせの繰り返し）ので、
 /// 1 回の計算（数秒）を使い回す。データの読み込みはプロセスで一度きりなので、入力が同じなら結果も同じ。
-type Memo = Mutex<HashMap<String, Option<Vec<DoseDepthPoint>>>>;
-static MEMO: OnceLock<Memo> = OnceLock::new();
+static MEMO: OnceLock<Memo<Option<Vec<DoseDepthPoint>>>> = OnceLock::new();
 
 /// 覚えておく数の上限（超えたら捨てて作り直す）。
 const MEMO_LIMIT: usize = 64;
@@ -63,25 +90,85 @@ pub fn trapped_dose(ctx: &Context<'_>) -> Result<TrappedDoseInput, MissingInputs
 
 /// 区間の軌道の捕捉粒子による環境の表（遮蔽の厚さ → 線量率。太陽活動の極小・極大の悪い方）。
 /// データがそろっていない・軌道が地球の周りでない・計算できないときは `None`（呼び出し側が「環境の表なし」の区間にする）。
-pub fn computed_environment(ctx: &Context<'_>) -> Option<Vec<DoseDepthPoint>> {
+/// サンプルは取れたが、書かれた入力（ケースの β の次元違いなど）が読めなかったときは、β なしの表を作らず、その不足入力を `m` に返して `None`。
+pub fn computed_environment(
+    ctx: &Context<'_>,
+    m: &mut MissingInputs,
+) -> Option<Vec<DoseDepthPoint>> {
     if !dose_data_missing().is_empty() {
         return None;
     }
-    let mut ignored = MissingInputs::new();
-    let input = input_of(crate::timeline::day_sampling(ctx, &mut ignored)?);
+    let mut unreadable = MissingInputs::new();
+    let sampling = crate::timeline::day_sampling(ctx, &mut unreadable);
+    // 書かれているのに読めない欄（ケースの `epoch`・β。書かれていなければ記録されない）は、原因を失わずに返す。
+    // 軌道の欄が書かれていない区間（元期などの不足）は、これまでどおり黙って「環境の表なし」の区間にする
+    // （区間の軌道が不足していても、ほかの区間の計算は続ける）
+    let written = written_but_unreadable(unreadable);
+    if !written.is_empty() {
+        m.extend(written);
+        return None;
+    }
+    let sampling = sampling?;
+    let input = input_of(sampling);
     let key = serde_json::to_string(&input).ok()?;
-    let memo = MEMO.get_or_init(Default::default);
-    if let Some(hit) = memo.lock().ok()?.get(&key) {
-        return hit.clone();
+    MEMO.get_or_init(|| Memo::new(MEMO_LIMIT))
+        .get_or_compute(key, || {
+            TrappedDose::run(&input)
+                .ok()
+                .map(|out| out.worst_case_table())
+                .filter(|t| !t.is_empty())
+        })
+        .flatten()
+}
+
+/// サンプルの取り方の不足のうち、ケースに書かれているのに読めない欄（ケースの対象。未記入なら記録されない）だけ。
+fn written_but_unreadable(all: MissingInputs) -> MissingInputs {
+    let mut out = MissingInputs::new();
+    for u in all.into_vec() {
+        if let Some(target @ Target::Case { .. }) = u.target {
+            out.push(target, u.reason);
+        }
     }
-    let table = TrappedDose::run(&input)
-        .ok()
-        .map(|out| out.worst_case_table())
-        .filter(|t| !t.is_empty());
-    let mut map = memo.lock().ok()?;
-    if map.len() >= MEMO_LIMIT {
-        map.clear();
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Memo;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// 同じキーの同時の要求は、計算を 1 回にまとめる（待たされた要求も同じ結果を受け取る）。
+    #[test]
+    fn concurrent_requests_for_one_key_compute_once() {
+        let memo = Memo::new(8);
+        let runs = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    let got = memo.get_or_compute("k".to_owned(), || {
+                        runs.fetch_add(1, Ordering::SeqCst);
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        7
+                    });
+                    assert_eq!(got, Some(7));
+                });
+            }
+        });
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
     }
-    map.insert(key, table.clone());
-    table
+
+    /// 上限を超えたら捨てて作り直す。
+    #[test]
+    fn the_memo_is_cleared_at_its_limit() {
+        let memo = Memo::new(2);
+        for key in ["a", "b", "c"] {
+            memo.get_or_compute(key.to_owned(), || 1);
+        }
+        let runs = AtomicUsize::new(0);
+        memo.get_or_compute("a".to_owned(), || {
+            runs.fetch_add(1, Ordering::SeqCst);
+            1
+        });
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+    }
 }

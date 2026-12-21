@@ -5,7 +5,7 @@ use super::views::file_of;
 use crate::dto::{ConstraintView, RequirementText, RequirementView};
 use fune_model::Target;
 use fune_model::design::{Constraint, ConstraintKind, Design, EntityKey, Requirement};
-use fune_model::value::{Quantity, quantity_to_text};
+use fune_model::value::{Quantity, provenance_to_text, quantity_to_text};
 use std::collections::BTreeMap;
 
 /// 編集の欄（`RequirementText` の欄）→ 対象のキー（`Target::requirement` の `field`。検査が付ける対象と同じ）。
@@ -84,6 +84,11 @@ pub(crate) fn constraint_view(r: &Requirement) -> ConstraintView {
 /// 今の要求 → 打った引数（`edit::requirement_op` で読み直すと同じ要求になる。GUI の編集の欄の初期値）。
 pub(crate) fn requirement_text(r: &Requirement) -> RequirementText {
     let q = |x: &Option<Quantity>| x.as_ref().map(quantity_to_text);
+    let from = |x: &Option<Quantity>| {
+        x.as_ref()
+            .and_then(|q| q.from.as_ref())
+            .map(provenance_to_text)
+    };
     let c: &Constraint = &r.constraint;
     let cases = (!r.quantify.cases.is_empty()).then(|| {
         r.quantify
@@ -102,9 +107,13 @@ pub(crate) fn requirement_text(r: &Requirement) -> RequirementText {
         source: r.source.as_ref().map(ToString::to_string),
         kind: c.kind.as_str().to_owned(),
         value: q(&c.value),
+        value_from: from(&c.value),
         tolerance: q(&c.tolerance),
+        tolerance_from: from(&c.tolerance),
         min: q(&c.min),
+        min_from: from(&c.min),
         max: q(&c.max),
+        max_from: from(&c.max),
         all_cases: r.quantify.all_cases.then(|| "true".to_owned()),
         cases,
         analysis: r.verify.analysis.clone(),

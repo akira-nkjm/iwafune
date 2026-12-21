@@ -6,6 +6,7 @@
 //! （形態を選べば、その配置で判定する）。軸や半頂角が読めない担い手は、不足入力にせず、そのまま解析へ渡して理由つきで一覧に残す。
 
 use super::acknowledged::acknowledgements;
+use super::joints::swept_joints;
 use crate::body_boxes::{boxes, placed};
 use crate::context::Context;
 use crate::missing::MissingInputs;
@@ -81,6 +82,7 @@ pub fn cone_clearance(ctx: &Context<'_>) -> Result<ConeClearanceInput, MissingIn
     let range = setting_opt(&dims::STRUCTURE_CONE_CLEARANCE_RANGE, &[], range, &mut m);
     let carriers = carriers(ctx);
     let acknowledged = acknowledgements(ctx, FindingKind::ConeClearance);
+    let joints = swept_joints(ctx, &mut m);
     m.finish(|| {
         Some(ConeClearanceInput {
             boxes: body.boxes.into_iter().map(InterferenceBox::from).collect(),
@@ -88,6 +90,7 @@ pub fn cone_clearance(ctx: &Context<'_>) -> Result<ConeClearanceInput, MissingIn
             carriers,
             range,
             acknowledged,
+            joints,
         })
     })
 }

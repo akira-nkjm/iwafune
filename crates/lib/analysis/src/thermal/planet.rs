@@ -3,7 +3,7 @@
 //! | 天体 | アルベド | 赤外放射 | 出典 |
 //! |---|---|---|---|
 //! | 地球 | 0.30（`sat_astro::constants::EARTH_ALBEDO`） | 一律 237 W/m²（`EARTH_IR`。大気上端の平均） | Gilmore, *Spacecraft Thermal Control Handbook* Vol. I, 2nd ed., §2 |
-//! | 月 | 0.12（[`MOON_ALBEDO`]） | 直下点の太陽天頂角 θ で変わる: 昼側 `(1 − A)·S·cos θ`、夜側の下限 `ε σ T_夜⁴`（[`MOON_NIGHT_TEMPERATURE_K`]・[`MOON_EMISSIVITY`]） | NASA GSFC Moon Fact Sheet（幾何アルベド 0.12）、Williams et al., Icarus 283 (2017)（Diviner: 赤道の昼 ≈ 390 K・夜 ≈ 95〜100 K）、Vasavada et al., JGR 117 (2012)（放射率 0.95） |
+//! | 月 | 0.12（`sat_astro::constants::MOON_ALBEDO`） | 直下点の太陽天頂角 θ で変わる: 昼側 `(1 − A)·S·cos θ`、夜側の下限 `ε σ T_夜⁴`（[`MOON_NIGHT_TEMPERATURE_K`]・[`MOON_EMISSIVITY`]） | NASA GSFC Moon Fact Sheet（幾何アルベド 0.12）、Williams et al., Icarus 283 (2017)（Diviner: 赤道の昼 ≈ 390 K・夜 ≈ 95〜100 K）、Vasavada et al., JGR 117 (2012)（放射率 0.95） |
 //!
 //! 月の昼側は熱慣性が小さく、吸収した太陽光をその場で放射するとみなす（放射平衡）。直下点の温度は
 //! `T = ((1 − A) S cos θ / (ε σ))^¼` で、S = 1414 W/m² なら ≈ 390 K、夜側は ≈ 100 K で一定。
@@ -15,11 +15,9 @@
 //! 直達の太陽光の 1.4 万分の 1、月の昼側の項の 1.4 万分の 1 しかないので、概念設計の熱収支には効かない（テスト
 //! `earth_at_the_moon_is_negligible` が根拠の数値を固定する。限界は `docs/analyses/thermal.md`）。
 
-use sat_astro::constants::{EARTH_ALBEDO, EARTH_IR, SIGMA_SB};
+use sat_astro::constants::{EARTH_IR, SIGMA_SB};
 use sat_astro::ephem::CentralBody;
 
-/// 月のアルベド。
-pub const MOON_ALBEDO: f64 = 0.12;
 /// 月の夜側の表面温度 [K]。
 pub const MOON_NIGHT_TEMPERATURE_K: f64 = 100.0;
 /// 月の表面の赤外の放射率。
@@ -56,29 +54,24 @@ pub struct PlanetEnvironment {
 
 /// 中心天体の熱環境の既定値（既定値を持たない天体は `None`）。
 pub fn planet_environment(central: CentralBody) -> Option<PlanetEnvironment> {
-    match central {
-        CentralBody::Earth => Some(PlanetEnvironment {
-            albedo: EARTH_ALBEDO,
-            ir: PlanetIr::Uniform(EARTH_IR),
-        }),
-        CentralBody::Moon => Some(PlanetEnvironment {
-            albedo: MOON_ALBEDO,
-            ir: PlanetIr::LocalTime {
-                night_w_m2: MOON_EMISSIVITY * SIGMA_SB * MOON_NIGHT_TEMPERATURE_K.powi(4),
-            },
-        }),
+    // アルベドは天体ごとの既定値（`CentralBody::default_albedo`）。赤外のモデルだけをここで決める。
+    let albedo = central.default_albedo()?;
+    let ir = match central {
+        CentralBody::Earth => PlanetIr::Uniform(EARTH_IR),
+        CentralBody::Moon => PlanetIr::LocalTime {
+            night_w_m2: MOON_EMISSIVITY * SIGMA_SB * MOON_NIGHT_TEMPERATURE_K.powi(4),
+        },
         // 太陽を回る軌道（惑星間の巡航）。反射も天体の赤外も無く、入熱は直達の太陽光だけ（蝕も無い）
-        CentralBody::Sun => Some(PlanetEnvironment {
-            albedo: 0.0,
-            ir: PlanetIr::Uniform(0.0),
-        }),
-        _ => None,
-    }
+        CentralBody::Sun => PlanetIr::Uniform(0.0),
+        _ => return None,
+    };
+    Some(PlanetEnvironment { albedo, ir })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sat_astro::constants::EARTH_ALBEDO;
 
     /// 月の直下点の温度: 高温（1414 W/m²）の正午で ≈ 390 K、夜側は 100 K（σ T⁴ ε ≈ 5.4 W/m²）。
     #[test]

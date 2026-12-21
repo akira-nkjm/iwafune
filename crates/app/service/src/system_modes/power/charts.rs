@@ -5,13 +5,14 @@ use crate::dto::{DisplaySeries, PowerChartBand, PowerChartView, PowerModeView};
 use sat_analysis::power::{
     energy_balance::EnergyBalanceOutput, orbit_generation::OrbitGenerationOutput,
 };
+use sat_astro::ephem::CentralBody;
 
 /// 電力収支のケース `index`（モード `mode`）のグラフ。
 pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<PowerChartView> {
     let Some(case) = out.cases.get(index) else {
         return Vec::new();
     };
-    let series = display_series(&case.series);
+    let series = display_series(&case.series, CentralBody::default());
     let domain = [
         series.t.first().copied().unwrap_or(0.0),
         series.t.last().copied().unwrap_or(0.0),
@@ -102,7 +103,7 @@ pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<
 
 /// 電力収支が未実行でも、軌道発電の結果だけで発電のグラフを表示できる。
 pub(super) fn orbital(out: &OrbitGenerationOutput) -> Vec<PowerModeView> {
-    let mut series = display_series(&out.series);
+    let mut series = display_series(&out.series, CentralBody::default());
     series.channels.retain(|c| c.channel.key != "sunlit");
     let domain = [
         series.t.first().copied().unwrap_or(0.0),

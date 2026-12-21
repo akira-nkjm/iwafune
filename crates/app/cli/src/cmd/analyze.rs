@@ -114,7 +114,7 @@ fn tally_text(t: fune_service::dto::KpiTally) -> String {
 }
 
 /// 出力の `checks`（どの解析も同じ形）を表にする。モードごとなど同じ項目が並ぶので、対象の列を付ける。
-fn print_checks(checks: &[fune_service::dto::CheckView], out: &Out) {
+pub(super) fn print_checks(checks: &[fune_service::dto::CheckView], out: &Out) {
     if checks.is_empty() {
         return;
     }
@@ -241,7 +241,7 @@ fn print_budget(b: &BudgetView, out: &Out) {
         .numeric(&[2, 3, 4, 5]);
     for r in &b.rows {
         t.row(vec![
-            verdict_cell(r.verdict),
+            r.verdict.map_or(C::Dim(String::new()), verdict_cell),
             C::Strong(row_name(r)),
             C::Num(r.current.display.clone()),
             C::Num(r.with_growth.display.clone()),
@@ -301,11 +301,7 @@ fn print_uncounted(list: &[BudgetUncounted], out: &Out) {
     let names: Vec<String> = list
         .iter()
         .map(|u| {
-            let name = if u.label == u.part {
-                u.part.clone()
-            } else {
-                format!("{} ({})", u.part, u.label)
-            };
+            let name = fune_service::query::name_with_id(Some(&u.label), &u.part);
             if u.modes.is_empty() {
                 name
             } else {

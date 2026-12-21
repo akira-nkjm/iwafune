@@ -175,8 +175,9 @@ fn extent(b: &structure::BodyBox) -> ([f64; 3], [f64; 3]) {
 /// 打ち上げ条件が STOWED を指す設計と、実行時に STOWED を明示した設計の結果は同じ。
 ///
 /// 手計算（mm）: x は太陽センサー SS_MX の外面 −56.5（パネル外面 −51.5 から 5 の箱の半分）から、収納したパドルの外面 60.2 まで 116.7。
-/// y は SS_MY・SS_PY の外面 ∓119.5 で 239.0、z は EPT の −185 から PANEL_PZ の 184 まで 369。許容は 125・245・380 なので、
-/// 余裕は x 125 / 116.7 − 1 = 7.1 %、y 245 / 239 − 1 = 2.5 %、z 380 / 369 − 1 = 3.0 %。すべての軸で正（収まる）。
+/// y は SS_MY の外面 −119.5 から収納したパドルの端 116 で 235.5（パドルの箱は y = 116 まで。もとは SS_PY の 119.5 が上端だった）、
+/// z は SS_MZ の外面 −190 から PANEL_PZ の 184 まで 374。許容は 125・245・380 なので、
+/// 余裕は x 125 / 116.7 − 1 = 7.1 %、y 245 / 235.5 − 1 = 4.0 %、z 380 / 374 − 1 = 1.6 %。すべての軸で正（収まる）。
 #[test]
 fn the_demo_stowed_envelope_matches_its_part_boxes() {
     let d = demo();
@@ -254,9 +255,10 @@ fn the_demo_stowed_paddle_adds_no_overlap() {
 }
 
 /// デモの STOWED のパドルは、+X 面の太陽電池パネルと太陽センサーから正の隙間を持つ。
+/// 太陽センサー SS_PX は y = -80 mm にあり、収納したパドルでは 4 つのセル（パドルの長さ方向に並ぶ）のうち CELL_MOD_4 の下に来る。
 /// 手計算（mm）: 太陽電池 SP_PX の x は 51.2〜52.8、太陽センサー SS_PX は 46.5〜56.5。収納したパドルの中心面は 50 + 9.2 = 59.2、
-/// 厚さ 2 で 58.2〜60.2。セル（厚さ 0.3、パドルの中心面から 2 だけ本体側）は 57.05〜57.35。よってセルと SS_PX の隙間は 57.05 − 56.5 = 0.55、
-/// SP_PX との隙間は 57.05 − 52.8 = 4.25、パドルの板と SS_PX は 58.2 − 56.5 = 1.7。
+/// 厚さ 2 で 58.2〜60.2。セル（厚さ 0.3、パドルの中心面から 2 だけ本体側）は 57.05〜57.35。よってセル（CELL_MOD_4）と SS_PX の隙間は 57.05 − 56.5 = 0.55、
+/// CELL_MOD_4 と SP_PX の隙間は 57.05 − 52.8 = 4.25、パドルの板と SS_PX は 58.2 − 56.5 = 1.7。
 #[test]
 fn the_demo_stowed_paddle_clears_the_body_panel_and_the_sun_sensor() {
     let d = demo();
@@ -271,8 +273,8 @@ fn the_demo_stowed_paddle_clears_the_body_panel_and_the_sun_sensor() {
     };
     let gap = |a: &str, b: &str| separation(&find(a), &find(b)).distance;
     for (a, b, mm) in [
-        ("CELL_MOD_1", "SS_PX", 0.55),
-        ("CELL_MOD_1", "SP_PX", 4.25),
+        ("CELL_MOD_4", "SS_PX", 0.55),
+        ("CELL_MOD_4", "SP_PX", 4.25),
         ("SAP_PY", "SS_PX", 1.7),
         ("SAP_PY", "SP_PX", 5.4),
     ] {
@@ -297,9 +299,10 @@ fn the_x_sun_sensors_are_mirror_images_and_clear_the_internal_boxes() {
     assert!((mx.center.x + px.center.x).abs() < 1e-12);
     assert!((mx.center.y - px.center.y).abs() < 1e-12 && (mx.center.z - px.center.z).abs() < 1e-12);
     assert!((px.center.x - 0.0515).abs() < 1e-12);
-    for other in ["PCDU", "OBC", "STX", "BAT", "CAM"] {
+    for other in ["RW_X", "RW_Y", "PCDU", "OBC", "STX", "BAT", "CAM"] {
         let g = separation(&mx, &find(other)).distance;
         assert!(g >= 1.5e-3 - 1e-9, "SS_MX {other}: {g}");
     }
-    assert!((separation(&mx, &find("PCDU")).distance - 1.5e-3).abs() < 1e-9);
+    // 最も近い内部の箱は RW_Y（x = -45 の面）で、隙間はちょうど 1.5 mm
+    assert!((separation(&mx, &find("RW_Y")).distance - 1.5e-3).abs() < 1e-9);
 }

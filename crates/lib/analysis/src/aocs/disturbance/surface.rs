@@ -17,6 +17,7 @@ use std::collections::HashMap;
 
 /// 力を受ける面（キャノンボール近似: 向きによらない一定の係数。面積と圧力中心は書くか、箱から出す）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DisturbanceSurface {
     /// 係数（空力は Cd、太陽輻射圧は Cr）
@@ -32,6 +33,7 @@ pub struct DisturbanceSurface {
 
 /// 面積と圧力中心を出すための、部品の箱と重心。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DisturbanceGeometry {
     /// 寸法を持つ部品の箱（機体座標系。`structure.external_geometry` と同じ入力）

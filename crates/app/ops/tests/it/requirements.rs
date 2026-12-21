@@ -65,6 +65,24 @@ fn requirements_are_created_once_in_canonical_form() {
     );
 }
 
+/// 制約の量の出典（`from`）は、「CLI としてコピー」の `--value-from` などに出る（落とすと貼った要求の根拠が消える）。
+#[test]
+fn a_constraint_quantity_with_a_source_copies_with_its_provenance() {
+    use fune_model::value::Provenance;
+    let mut r = requirement("T_REQ");
+    r.constraint.value = Some(Quantity {
+        from: Provenance::from_parts(Some("sys_judgement".into()), Some("p.4".into()), None),
+        ..Quantity::new(12.0, "kg")
+    });
+    let lines = to_cli(&Op::CreateRequirement { requirement: r });
+    assert_eq!(
+        lines,
+        [
+            r#"fune requirement add T_REQ --statement "The mass shall not exceed the limit." --quantity Mass --source sys_judgement --kind at_most --value "12 kg" --value-from "{\"source\":\"sys_judgement\",\"at\":\"p.4\"}""#
+        ]
+    );
+}
+
 #[test]
 fn a_requirement_that_fails_the_check_is_rejected() {
     let snap = snapshot();

@@ -102,7 +102,10 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
 /// 区間の軌道からサンプルを取る（軌道を作れなければ不足入力、サンプルを取れなければその理由を残す）。
 fn build(s: &Snapshot, leg: input::ViewLeg) -> Built {
     let (orbit, missing) = match &leg.orbit {
-        Ok(o) => (Some(o.clone()), Vec::new()),
+        Ok(o) => (
+            Some(o.clone()),
+            crate::fixes::complete(s, leg.missing.clone().into_vec()),
+        ),
         Err(m) => (None, crate::fixes::complete(s, m.clone().into_vec())),
     };
     let Some(orbit) = orbit else {

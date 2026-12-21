@@ -12,7 +12,7 @@ use fune_model::design::{BudgetKind, LinkDirection, setting_dims};
 use sat_analysis::comm::DataThroughputInput;
 use sat_analysis::comm::data_throughput::{DataThroughputLink, DataThroughputStationLink};
 use sat_analysis::comm::link_budget::uses_station_range;
-use sat_analysis::spec::Analysis;
+use sat_analysis::spec::{Analysis, Check, Verdict};
 use sat_astro::ground::GroundStation;
 use sat_units::typed::{Decibel, Fraction, Qty};
 
@@ -45,7 +45,10 @@ pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, Missing
     let station_links = down
         .map(|(name, l)| station_links(ctx, name, l, &stations, &mut m))
         .unwrap_or_default();
-    let generated = generated_per_day(ctx, &mut m);
+    let (generated, generated_checks) = match generated_per_day(ctx, &mut m) {
+        Some((g, c)) => (Some(g), c),
+        None => (None, Vec::new()),
+    };
     let required_margin_db = tightest_margin(ctx, down.map(|(n, _)| n.as_str()), &stations);
     let initial_backlog = crate::quantity::setting_opt(
         &setting_dims::COMM_INITIAL_BACKLOG,
@@ -71,6 +74,7 @@ pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, Missing
             downlink: down.map(|(name, _)| name.clone()),
             other_downlinks,
             required_margin_db,
+            generated_checks,
         })
     })
 }
@@ -133,13 +137,22 @@ fn station_links(
         .collect()
 }
 
+/// 1 日の発生量と、`cdh.data_budget` の警告（判定が警告のもの。レートの無い状態を 0 として除外したなど。結果にそのまま出す）。
 fn generated_per_day(
     ctx: &Context<'_>,
     m: &mut MissingInputs,
-) -> Option<Qty<sat_units::typed::Information>> {
+) -> Option<(Qty<sat_units::typed::Information>, Vec<Check>)> {
     match cdh::data_budget(ctx) {
         Ok(input) => match sat_analysis::cdh::DataBudget::run(&input) {
-            Ok(out) => Some(out.total_per_day),
+            Ok(out) => {
+                // 警告だけを引き継ぐ（容量の判定などはデータ収支の解析自身の判定で、ここでは重ねない）
+                let warnings = out
+                    .checks
+                    .into_iter()
+                    .filter(|c| c.verdict == Verdict::Warning)
+                    .collect();
+                Some((out.total_per_day, warnings))
+            }
             Err(e) => {
                 let target = Target::Analysis {
                     id: sat_analysis::cdh::DataBudget::ID.to_owned(),
@@ -156,15 +169,23 @@ fn generated_per_day(
 }
 
 /// 回線の余裕の要求（送信量に数える下り回線の、数える局ごとの `margin:<回線>@<局>` の基準）のうち最も厳しいもの。
-/// この解析は 1 つの値をすべての局に使うので、局ごとの要求が違えば厳しい方に合わせる。要求が無ければ `None`（既定値は解析が持つ）。
+/// この解析は 1 つの値をすべての局に使うので、局ごとの要求が違えば厳しい方に合わせる。**要求の無い局は解析の既定値で要求する**
+/// （`comm.link_budget` が局ごとに既定を当てるのと同じ。既定値は解析が持ち、ここへ複製しない）。どの局にも要求が無ければ `None`。
 fn tightest_margin(
     ctx: &Context<'_>,
     downlink: Option<&str>,
     stations: &[GroundStation],
 ) -> Option<Decibel> {
     let link = downlink?;
-    stations
+    let per_station: Vec<Option<Decibel>> = stations
         .iter()
-        .filter_map(|st| super::margin_criterion(ctx, link, &st.id))
+        .map(|st| super::margin_criterion(ctx, link, &st.id))
+        .collect();
+    if per_station.iter().all(Option::is_none) {
+        return None;
+    }
+    per_station
+        .into_iter()
+        .map(sat_analysis::comm::link::required_margin)
         .max_by(|a, b| a.value().total_cmp(&b.value()))
 }

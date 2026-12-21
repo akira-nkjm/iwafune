@@ -33,6 +33,7 @@ const MIN_CAPACITY_FOR_RATIO: f64 = 1e-30;
 
 /// RW アンロード頻度の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RwUnloadingInput {
     pub timeline: TimelineSpec,
@@ -164,7 +165,7 @@ impl Analysis for RwUnloading {
         let model = input.spacecraft.model()?;
         let usable = usable_momentum_fraction(input.usable_momentum_fraction)?;
         let set = WheelSet::new(&input.wheels)?;
-        let samples = timeline::build(&input.timeline)?;
+        let samples = timeline::build_at_orbit_boundaries(&input.timeline)?;
         let trace = Trace::build(&model, input.timeline.orbit().central(), &set, &samples);
         let mut out = summarize(input, usable, &set, &samples, &trace);
         if let Some(r) = &input.rcs {

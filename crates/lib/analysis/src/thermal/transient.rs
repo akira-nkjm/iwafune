@@ -48,6 +48,7 @@ pub const DEFAULT_PHASE_DURATION_S: f64 = sat_astro::constants::SECONDS_PER_DAY;
 
 /// 内部発熱の 1 区間（例: モード 1 つ）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalHeatPhase {
     /// 例: モードの ID
@@ -80,6 +81,7 @@ pub enum ThermalInitial {
 
 /// 熱（非定常）の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalTransientInput {
     pub network: ThermalNetwork,
@@ -197,8 +199,7 @@ impl Analysis for ThermalTransient {
         let t0 = t.first().copied().unwrap_or(0.0);
         let t_end = t.last().copied().unwrap_or(0.0);
         let window_start = t0.max(t_end - timeline.orbit().cycle().length_s());
-        let mut control =
-            HeaterControl::new(&specs, &temps, phases.enabled_at(t0), t0, window_start);
+        let mut control = HeaterControl::new(&specs, &temps, phases.units_at(t0), t0, window_start);
         let sim = Simulation {
             net: &net,
             env: &env,

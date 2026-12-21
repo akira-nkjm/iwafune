@@ -24,7 +24,7 @@ pub fn catalog_location(design: &Design, reference: &str) -> CatalogLocation {
         return CatalogLocation::Unknown;
     };
     match design.project.catalogs.iter().find(|c| c.name == source) {
-        Some(c) => match c.local_dir() {
+        Some(c) => match c.editable_dir() {
             Some(path) => {
                 let base = path.trim_end_matches('/').to_string();
                 let file = design
@@ -33,6 +33,8 @@ pub fn catalog_location(design: &Design, reference: &str) -> CatalogLocation {
                     .map_or_else(|| file_in_dir(&base, &[], id), str::to_string);
                 CatalogLocation::Local { file, base }
             }
+            // プロジェクトの外を指すパス（`..`・絶対パス）は編集先にしない
+            None if c.local_dir().is_some() => CatalogLocation::Unknown,
             None => CatalogLocation::Shared {
                 source: source.to_string(),
             },
@@ -87,8 +89,9 @@ pub fn parse_local_catalog_path(design: &Design, text: &str) -> Result<String, S
                 .into(),
         );
     };
+    // 大文字小文字を区別しないボリュームでは `Parts` と `parts` が同じ場所なので、小文字にそろえて比べる
     let used = PROJECT_DIRS.iter().chain(RESERVED_DIRS).chain(IGNORED_DIRS);
-    if used.into_iter().any(|d| d == first) {
+    if used.into_iter().any(|d| d.eq_ignore_ascii_case(first)) {
         return Err(format!(
             "`{first}` is a directory the project layout uses, so it cannot hold a catalog"
         ));
@@ -101,12 +104,69 @@ pub fn parse_local_catalog_path(design: &Design, text: &str) -> Result<String, S
         .filter_map(CatalogSource::local_dir)
     {
         let other = other.trim_end_matches('/');
+        let (path_key, other_key) = (path.to_lowercase(), other.to_lowercase());
         let nested = |a: &str, b: &str| a == b || a.starts_with(&format!("{b}/"));
-        if nested(&path, other) || nested(other, &path) {
+        if nested(&path_key, &other_key) || nested(&other_key, &path_key) {
             return Err(format!(
                 "The directory `{path}` overlaps the directory `{other}` of another catalog"
             ));
         }
     }
     Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn design_with(catalogs: &[(&str, &str)]) -> Design {
+        let mut design = Design::default();
+        for (name, path) in catalogs {
+            design.project.catalogs.push(CatalogSource {
+                name: (*name).to_string(),
+                path: Some((*path).to_string()),
+                git: None,
+                rev: None,
+            });
+        }
+        design
+    }
+
+    /// 大文字小文字だけが違うパスも、重複・予約ディレクトリとして拒む（#696）。
+    #[test]
+    fn local_catalog_paths_are_compared_ignoring_case() {
+        let design = design_with(&[("local", "catalog")]);
+        for text in ["Catalog", "CATALOG/sub", "Parts", "Sources", "Modes"] {
+            assert!(parse_local_catalog_path(&design, text).is_err(), "{text}");
+        }
+        assert_eq!(
+            parse_local_catalog_path(&design, "lab").as_deref(),
+            Ok("lab")
+        );
+    }
+
+    /// プロジェクトの外を指すカタログのパスは、編集先にならない（#696）。
+    #[test]
+    fn catalog_paths_outside_the_project_are_not_edit_targets() {
+        let design = design_with(&[
+            ("up", "../outside"),
+            ("deep", "a/../../outside"),
+            ("abs", "/etc/catalog"),
+            ("ok", "lab/items/"),
+        ]);
+        for name in ["up", "deep", "abs"] {
+            assert_eq!(
+                catalog_location(&design, &format!("{name}/x")),
+                CatalogLocation::Unknown,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            catalog_location(&design, "ok/x"),
+            CatalogLocation::Local {
+                file: "lab/items/x.toml".into(),
+                base: "lab/items".into()
+            }
+        );
+    }
 }

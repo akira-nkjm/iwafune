@@ -3,7 +3,7 @@ use super::*;
 use sat_astro::{math::Quat, orbit::Cycle, timeline::TimelineSample};
 
 fn profile(input: &EnergyBalanceInput) -> SolarProfile {
-    let mut p = SolarProfile::build(&input.array, &[]);
+    let mut p = SolarProfile::build(&input.array, &[], None);
     p.t = vec![0.0, 10.0, 20.0];
     p.lit = vec![true, true, false];
     p.sunlit = vec![1.0, 1.0, 0.0];
@@ -75,7 +75,7 @@ fn output_limits_mode_loads_and_eclipses_by_hand() {
         })
         .collect();
     // 日照率 0.5 は日照。蝕は t=20,30 s の二サンプル → 区間 20..30 s。
-    let p = SolarProfile::build(&i.array, &samples);
+    let p = SolarProfile::build(&i.array, &samples, None);
     let battery = EnergyBalanceBattery::combine(&i.batteries).unwrap().battery;
     let profiles = Profiles::new(&i);
     let out = Context::new(

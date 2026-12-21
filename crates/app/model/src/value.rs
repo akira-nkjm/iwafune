@@ -11,12 +11,14 @@ pub mod units;
 
 pub use date::is_calendar_date;
 pub use json::{
-    curve_from_json, is_quantity_json, quantity_from_json, quaternion_from_json, vector_from_json,
+    curve_from_json, is_quantity_json, quantity_from_json, quaternion_from_json, setting_to_json,
+    vector_from_json,
 };
 pub use text::{
     list_from_text, list_to_text, number_to_text, number_unit_to_text, parse_clock_hours,
-    parse_number_unit, quantity_from_text, quantity_to_text, quaternion_to_text, range_to_text,
-    setting_from_text, setting_to_text, value_from_text, value_to_text, vector_to_text,
+    parse_number_unit, provenance_from_text, provenance_to_text, quantity_from_text,
+    quantity_to_text, quaternion_to_text, range_to_text, setting_from_text, setting_to_text,
+    value_from_text, value_to_text, vector_to_text,
 };
 pub use units::{UnitInfo, dimension_label, unit_dimension, unit_info};
 
@@ -223,6 +225,26 @@ pub struct Curve {
     pub values: Vec<f64>,
     #[serde(default)]
     pub unit: String,
+}
+
+impl Curve {
+    /// 曲線の形の問題（点が 1 つ以上、引数と値が同じ数、引数が有限で増える順）。**この判定はここだけ**（検査と射影が共有する）。
+    pub fn shape_problem(at: &[f64], values: &[f64]) -> Option<String> {
+        if at.is_empty() || at.len() != values.len() {
+            return Some(format!(
+                "A curve needs at least one point and as many values as arguments ({} arguments, {} values)",
+                at.len(),
+                values.len()
+            ));
+        }
+        if at.iter().chain(values).any(|v| !v.is_finite()) {
+            return Some("A curve point is not a finite number".to_string());
+        }
+        if at.windows(2).any(|w| w[1] <= w[0]) {
+            return Some("The arguments of a curve must be strictly increasing".to_string());
+        }
+        None
+    }
 }
 
 /// 属性の値。型は AttributeDef が宣言し、`check` が一致を検査する。

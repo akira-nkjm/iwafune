@@ -83,12 +83,17 @@ fn range_kind(envelope: &[ThermalSteadyEnvelope]) -> Option<ThermalRangeKind> {
 }
 
 fn kind_label(lang: ReportLang, kind: Option<ThermalRangeKind>) -> &'static str {
+    range_kind_label(lang, kind.unwrap_or(ThermalRangeKind::Operating))
+}
+
+/// 温度範囲の種類の呼び名（**設計書の温度範囲の呼び名はここだけ**。表の見出しも図の凡例もここを通る）。
+pub(super) fn range_kind_label(lang: ReportLang, kind: ThermalRangeKind) -> &'static str {
     t(
         lang,
         match kind {
-            Some(ThermalRangeKind::Storage) => Text::RangeStorage,
-            Some(ThermalRangeKind::Performance) => Text::RangePerformance,
-            Some(ThermalRangeKind::Operating) | None => Text::RangeOperating,
+            ThermalRangeKind::Storage => Text::RangeStorage,
+            ThermalRangeKind::Operating => Text::RangeOperating,
+            ThermalRangeKind::Performance => Text::RangePerformance,
         },
     )
 }

@@ -9,7 +9,7 @@
 //! | `kpi` | KPI（代表値の選び方・判定・塗りの比・判定の数え方） |
 //! | `overview` | 系の概要の解析の表の行（主な結果の選び方・判定の文の持ち主ごとのまとまり・電源の棒グラフと隠す表） |
 //! | `part_findings` | 幾何の所見（箱の重なり・円錐に入る部品）に関わる部品ごとの状態（承知でない所見が残るか・すべて承知済みか） |
-//! | `part_heat` | 熱の定常解析の部品ごとの代表の温度（節点と部品の対応・代表の選び方） |
+//! | `part_heat` | 熱の定常解析の部品ごとの代表の温度（節点と部品の対応・代表の選び方）と、非定常解析の節点ごとの温度の時系列（升に分けた板は最も高い升） |
 //! | `patch` | 入力への JSON Merge Patch（RFC 7396。`source: patched` の入力の上書き） |
 //! | `typed` | 型付きの実行（入力・出力を型のまま返す。電源のモードの見方・概要の隠す表が使う） |
 //! | `cached` | 実行の記憶（`session::Session`）を使う実行（同じ解析・ケースは 1 回だけ。JSON の結果と型付きの結果） |
@@ -171,14 +171,18 @@ fn execute(
             .clone(),
         _ => run_inner(id, req, snapshot, case.as_deref())?,
     };
-    let mut result = finish(id, (case, case_source, side), outcome);
+    let mut result = finish(id, (case, case_source, side), outcome)?;
     overview::add_system_parts(&mut result, session, req.case.as_deref());
     Ok(result)
 }
 
 /// 実行の途中の値から結果を組み立てる（判定・KPI・表示用の補足）。JSON の実行と型付きの実行が同じ組み立てを通る。
-fn finish(id: &str, (case, case_source, side): CaseInfo, outcome: Outcome) -> AnalysisRunResult {
-    let checks = checks::collect_checks(outcome.output.as_ref());
+fn finish(
+    id: &str,
+    (case, case_source, side): CaseInfo,
+    outcome: Outcome,
+) -> Result<AnalysisRunResult> {
+    let checks = checks::collect_checks(outcome.output.as_ref())?;
     let verdict = sat_analysis::spec::Verdict::worst(checks.iter().map(|c| c.verdict));
     let kpis = kpi::kpis(
         id,
@@ -217,12 +221,14 @@ fn finish(id: &str, (case, case_source, side): CaseInfo, outcome: Outcome) -> An
         detail: outcome.detail,
         overview: crate::dto::AnalysisOverview::default(),
         part_heat: None,
+        node_series: None,
         part_findings: None,
     };
     result.part_heat = part_heat::part_heat(&result);
+    result.node_series = part_heat::node_series(&result);
     result.part_findings = part_findings::part_findings(&result);
     result.overview = overview::overview(&result, None, Vec::new());
-    result
+    Ok(result)
 }
 
 /// projection のケース選択を DTO に写す。上段の姿勢則専用の ID は全体に渡さない。
@@ -292,9 +298,13 @@ fn run_inner(
             let configuration = configuration.map(|(id, source)| (id.to_owned(), source));
             match projected {
                 Ok(mut p) => {
-                    if let AnalysisInputSource::Patched { patch } = source {
+                    let patch = if let AnalysisInputSource::Patched { patch } = source {
                         p.input = patch::merge_patch(p.input, patch);
-                    }
+                        Some(patch)
+                    } else {
+                        None
+                    };
+                    (p.input, p.space_weather) = weather::attach(id, p.input, patch);
                     (p, configuration)
                 }
                 Err(ProjectionError::Missing(m)) => {
@@ -354,7 +364,6 @@ fn evaluate(
         Err(e) => Outcome {
             input: Some(input),
             configuration,
-            space_weather,
             propagation,
             ..Outcome::failed(e.to_string())
         },
@@ -362,7 +371,6 @@ fn evaluate(
 }
 
 /// 設計（依頼の `ops` があれば書き込まずに当てたもの）から解析の入力を組み立てる。ケースのモードも添える。
-/// 外部データの要る解析には、ここでキャッシュの表から引いた値を足す（`weather::attach`）。
 fn project<'a>(
     snapshot: &'a crate::workspace::Snapshot,
     id: &str,
@@ -379,14 +387,11 @@ fn project<'a>(
     };
     let (input, configuration) = project_json_with_configuration(id, &ctx, explicit);
     let case_mode = ctx.case_mode().map(|m| m.id.to_string());
-    let projected = input.map(|input| {
-        let (input, space_weather) = weather::attach(id, input);
-        Projected {
-            input,
-            case_mode,
-            space_weather,
-            propagation: log.report(),
-        }
+    let projected = input.map(|input| Projected {
+        input,
+        case_mode,
+        space_weather: None,
+        propagation: log.report(),
     });
     (projected, configuration)
 }

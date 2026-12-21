@@ -241,3 +241,23 @@ fn a_state_orbit_round_trips_with_the_source_tag() {
     bad.as_object_mut().unwrap().remove("state");
     assert!(serde_json::from_value::<Trajectory>(bad).is_err());
 }
+
+/// 期間つきの回転座標系の軌跡（ラグランジュ点）も JSON に書け、読み戻すと同じ軌跡になる。
+#[test]
+fn a_spanned_libration_orbit_round_trips_through_json() {
+    use crate::orbit::SynodicSpec;
+    use crate::orbit::cr3bp::LibrationPoint;
+    let spec = SynodicSpec::new(
+        epoch(),
+        CentralBody::Sun,
+        CentralBody::Earth,
+        LibrationPoint::L2,
+        None,
+    );
+    let spanned = Trajectory::Synodic(spec).with_span(86_400.0 * 30.0);
+    let json = serde_json::to_string(&spanned).expect("serialize");
+    assert!(json.contains("\"span_s\""), "{json}");
+    let back: Trajectory = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(back.span_s(), Some(86_400.0 * 30.0));
+    assert_eq!(serde_json::to_string(&back).expect("again"), json);
+}

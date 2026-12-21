@@ -1,10 +1,11 @@
 //! 解析ケース・出典・ハーネス・マヌーバの Op の解釈（ID の検査 → store の書き込み）。
 
-use super::ids::{Record, absent, found, require, writable_id};
+use super::ids::{Record, absent, file_absent, found, require, writable_id};
 use super::removal::{Removal, refuse};
 use super::subdir::{move_file, placed_file};
 use crate::error::OpError;
 use fune_model::Design;
+use fune_model::design::maneuver::keep_provenance;
 use fune_model::design::{Case, Harness, Maneuver, Source};
 use fune_store::Edits;
 use fune_store::layout;
@@ -62,6 +63,12 @@ pub(super) fn create_maneuver(
     maneuver: &Maneuver,
 ) -> Result<(), OpError> {
     absent(design, Record::Maneuver, maneuver.id.as_str())?;
+    file_absent(
+        edits,
+        Record::Maneuver,
+        maneuver.id.as_str(),
+        &layout::maneuver_file(maneuver.id.as_str()),
+    )?;
     set_maneuver(edits, design, maneuver)
 }
 
@@ -129,6 +136,15 @@ pub(super) fn set_maneuver(
     let id = m.id.as_str();
     writable_id(design, Record::Maneuver, id)?;
     let file = layout::maneuver_file(id);
+    // 全欄を書き直す編集は量の出典（`from`）を持てないので、値を変えていない量の出典は今のマヌーバから引き継ぐ
+    let kept;
+    let m = match design.maneuvers.get(id) {
+        Some(old) => {
+            kept = keep_provenance(old, m);
+            &kept
+        }
+        None => m,
+    };
     Ok(write_record_with_sections(
         edits,
         &file,
@@ -144,13 +160,15 @@ pub(super) fn remove_maneuver(edits: &mut Edits, design: &Design, id: &str) -> R
     // （表 `removal` は `after` を数えない）
     refuse(design, Removal::Maneuver, id)?;
     edits.remove(&layout::maneuver_file(id))?;
+    // 消すマヌーバが自分を `after` にしている（自己参照）と、後続へ消えた ID を渡してしまうので、そのときは外す
+    let inherited = gone.after.clone().filter(|a| a != id);
     for m in design
         .maneuvers
         .values()
-        .filter(|m| m.after.as_deref() == Some(id))
+        .filter(|m| m.after.as_deref() == Some(id) && m.id.as_str() != id)
     {
         let relinked = Maneuver {
-            after: gone.after.clone(),
+            after: inherited.clone(),
             ..m.clone()
         };
         let file = layout::maneuver_file(m.id.as_str());

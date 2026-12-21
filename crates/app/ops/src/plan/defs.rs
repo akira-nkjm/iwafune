@@ -8,7 +8,7 @@ use fune_model::Design;
 use fune_model::builtin;
 use fune_model::check::attribute_def_problems;
 use fune_model::design::{AttributeDef, KindDef, RefSite, Referent};
-use fune_model::id::validate_local_name;
+use fune_model::id::{clash, validate_local_name};
 use fune_store::Edits;
 use fune_store::layout::{self, CatalogLocation, catalog_location};
 use fune_store::write::{entities, refs};
@@ -28,12 +28,36 @@ pub(super) fn create_attribute(
     def: &AttributeDef,
 ) -> Result<(), OpError> {
     let id = def.id.as_str();
-    if design.attribute(id).is_some() {
-        return Err(already_exists(Record::Attribute, id));
-    }
+    new_definition_id(design, Record::Attribute, id, None)?;
     check_attribute(def)?;
     let file = layout::attribute_file(id);
     Ok(edits.create(&file, entities::new_attribute_text(&file, def)?)?)
+}
+
+/// 新しい定義（属性・種別）の ID として使えるか。プロジェクト独自のものと組み込みのどちらとも、大文字小文字を無視して
+/// 重ならないこと（大文字小文字を区別しないファイルシステムで、既存の定義のファイルを上書きしないため）。
+/// `renaming` は改名元（自分自身の綴りだけを変える改名は重ならない）。
+fn new_definition_id(
+    design: &Design,
+    record: Record,
+    id: &str,
+    renaming: Option<&str>,
+) -> Result<(), OpError> {
+    let (own, builtin): (Vec<&str>, Vec<&str>) = match record {
+        Record::Kind => (
+            design.kinds.keys().map(|k| k.as_str()).collect(),
+            builtin::kinds().keys().map(|k| k.as_str()).collect(),
+        ),
+        _ => (
+            design.attributes.keys().map(|k| k.as_str()).collect(),
+            builtin::attributes().keys().map(|k| k.as_str()).collect(),
+        ),
+    };
+    let mut existing = own.into_iter().chain(builtin);
+    if clash(existing.by_ref().filter(|e| Some(*e) != renaming), id).is_some() {
+        return Err(already_exists(record, id));
+    }
+    Ok(())
 }
 
 /// プロジェクト独自の属性定義のファイル。組み込みなら書き換え・削除できない（`what` は動詞）。
@@ -76,9 +100,7 @@ pub(super) fn create_kind(
 ) -> Result<(), OpError> {
     let id = def.id.as_str();
     validate_local_name(id).map_err(|e| OpError::invalid(e.to_string()))?;
-    if design.kind(id).is_some() || builtin::is_builtin_kind(id) {
-        return Err(already_exists(Record::Kind, id));
-    }
+    new_definition_id(design, Record::Kind, id, None)?;
     let file = layout::kind_file(id);
     Ok(edits.create(&file, entities::new_kind_text(&file, def)?)?)
 }
@@ -120,9 +142,7 @@ pub(super) fn rename_attribute(
 ) -> Result<(), OpError> {
     own_attribute(design, id, "rename")?;
     validate_local_name(to).map_err(|e| OpError::invalid(e.to_string()))?;
-    if design.attribute(to).is_some() {
-        return Err(already_exists(Record::Attribute, to));
-    }
+    new_definition_id(design, Record::Attribute, to, Some(id))?;
     refuse_shared_users(
         "attribute",
         id,
@@ -141,9 +161,7 @@ pub(super) fn rename_kind(
 ) -> Result<(), OpError> {
     own_kind(design, id, "rename")?;
     validate_local_name(to).map_err(|e| OpError::invalid(e.to_string()))?;
-    if design.kind(to).is_some() || builtin::is_builtin_kind(to) {
-        return Err(already_exists(Record::Kind, to));
-    }
+    new_definition_id(design, Record::Kind, to, Some(id))?;
     refuse_shared_users("kind", id, design.references(Referent::Kind(id)), design)?;
     Ok(refs::rename_kind(edits, design, id, to)?)
 }

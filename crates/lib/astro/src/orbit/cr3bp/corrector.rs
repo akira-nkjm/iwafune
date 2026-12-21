@@ -73,6 +73,9 @@ pub struct PeriodicOrbit {
     pub residual: f64,
 }
 
+/// 横切りの点の |y|（正規化）がこれ以下なら xz 平面の上にあるとみなす（イベントの位置の許容より十分大きい）。
+const CROSSING_PLANE_TOLERANCE: f64 = 1e-6;
+
 /// 半周期の点での積分の結果。
 struct Crossing {
     t: f64,
@@ -102,6 +105,13 @@ impl Cr3bp {
         if !seg.event {
             return Err(Cr3bpError::NoCrossing { limit });
         }
+        // 離れる区間（`skip`）の間にすでに平面を横切って戻っていると、イベントは離れ終わった点で成立してしまう。
+        // その y ≠ 0 の点を横切りとして返さない（周期の目安が実際の周期よりずっと長い）。
+        if seg.y[1].abs() > CROSSING_PLANE_TOLERANCE {
+            return Err(Cr3bpError::InvalidArgument(
+                "the period guess is too long: the orbit crossed the xz-plane before the departure interval ended".to_string(),
+            ));
+        }
         Ok(Crossing { t: seg.t, s: seg.y })
     }
 
@@ -119,6 +129,11 @@ impl Cr3bp {
             return Err(Cr3bpError::InvalidArgument(
                 "vy0 must be non-zero (it sets the direction of departure from the xz-plane)"
                     .to_string(),
+            ));
+        }
+        if !(guess.period.is_finite() && guess.period > 0.0) {
+            return Err(Cr3bpError::InvalidArgument(
+                "the period guess must be a positive finite value".to_string(),
             ));
         }
         let skip = 0.02 * guess.period;

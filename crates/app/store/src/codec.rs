@@ -99,7 +99,19 @@ fn only_keys(t: &TomlTable, allowed: &[&str]) -> Result<(), String> {
     }
 }
 
+/// スカラー型の属性で、表がスカラー（数・真偽・文字列の `value`、または `unit` の文字列を持つ形）で
+/// なければ、状態ごとの値。状態の名前が `x`・`w`・`m`・`at`・`table`・`min`・`max`・`value`・`from` でも
+/// 値の形のキーと取り違えない（型の手掛かりが無いときは、キーの形で振り分ける）。
+fn is_by_state_of_scalar(t: &TomlTable, hint: Option<ValueType>) -> bool {
+    hint == Some(ValueType::Scalar)
+        && !t.get("value").is_some_and(|v| !v.is_table())
+        && !t.get("unit").is_some_and(toml::Value::is_str)
+}
+
 fn decode_table(t: &TomlTable, hint: Option<ValueType>) -> Result<Authored<Value>, String> {
+    if is_by_state_of_scalar(t, hint) {
+        return by_state(t).map(Authored::bare);
+    }
     let from = provenance(t)?;
     let has = |k: &str| t.contains_key(k);
     let value = if has("value") {
@@ -318,12 +330,13 @@ pub fn encode_range(r: &RangeValue, from: Option<&Provenance>) -> toml_edit::Val
 }
 
 /// クォータニオン（`{ w, x, y, z }`）。
-pub fn encode_quaternion(q: &Quaternion) -> toml_edit::Value {
+pub fn encode_quaternion(q: &Quaternion, from: Option<&Provenance>) -> toml_edit::Value {
     let mut t = InlineTable::new();
     t.insert("w", float(q.w));
     t.insert("x", float(q.x));
     t.insert("y", float(q.y));
     t.insert("z", float(q.z));
+    push_from(&mut t, from);
     toml_edit::Value::InlineTable(t)
 }
 
@@ -349,11 +362,27 @@ fn text(s: &str, from: Option<&Provenance>) -> toml_edit::Value {
 }
 
 /// 状態ごとの値の 1 セル（`[attr.<名前>]` の 1 行。出典があればドット付きキーの行）。
-pub fn encode_cell(cell: &Authored<Scalar>) -> Item {
+fn encode_cell(cell: &Authored<Scalar>) -> Item {
     lay_out(
         encode_scalar(&cell.value, cell.from.as_ref()),
         ATTR_DEPTH + 1,
     )
+}
+
+/// 状態ごとの値の 1 セル。状態の名前が `value` で単位も出典も無いと、数だけの行がスカラーと
+/// 区別できないので、`{ value, unit }` の形で書く。
+pub fn encode_state_cell(state: &str, cell: &Authored<Scalar>) -> Item {
+    let bare = cell.value.unit.is_empty()
+        && cell.value.min.is_none()
+        && cell.value.max.is_none()
+        && cell.from.is_none();
+    if state == "value" && bare {
+        let mut t = InlineTable::new();
+        t.insert("value", float(cell.value.value));
+        t.insert("unit", "".into());
+        return lay_out(toml_edit::Value::InlineTable(t), ATTR_DEPTH + 1);
+    }
+    encode_cell(cell)
 }
 
 /// [`Value`] → ファイルの値（`[attr]` の 1 行）。状態ごとの値と出典の付いた値は `[attr.<名前>]` の表になる。
@@ -364,12 +393,12 @@ pub fn encode_value(value: &Authored<Value>) -> Item {
         Value::ByState(cells) => {
             let mut table = Table::new();
             for (state, cell) in cells {
-                table.insert(state, encode_cell(cell));
+                table.insert(state, encode_state_cell(state, cell));
             }
             return Item::Table(table);
         }
         Value::Vec3(v) => encode_vector(v, from),
-        Value::Quat(q) => encode_quaternion(q),
+        Value::Quat(q) => encode_quaternion(q, from),
         Value::Tensor3(t) => {
             let mut it = InlineTable::new();
             let rows: toml_edit::Array =
@@ -381,6 +410,9 @@ pub fn encode_value(value: &Authored<Value>) -> Item {
                     .collect();
             it.insert("m", toml_edit::Value::Array(rows));
             it.insert("unit", t.unit.as_str().into());
+            if let Some(f) = &t.frame {
+                it.insert("frame", f.as_str().into());
+            }
             push_from(&mut it, from);
             toml_edit::Value::InlineTable(it)
         }

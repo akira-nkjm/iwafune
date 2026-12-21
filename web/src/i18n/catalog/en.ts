@@ -98,6 +98,8 @@ export const catalogEn: typeof catalogJa = {
       explain:
         "Fetch downloads the version recorded in catalog.lock. Update moves the record to the latest commit.",
       upToDate: "Already up to date",
+      notCompared:
+        "The previous version could not be compared (its cache was missing or unreadable), so no item changes are listed",
       updated: (name: string, from: string, to: string) => `${name}: ${from} → ${to}`,
       updatedNew: (name: string, to: string) => `${name}: ${to}`,
       lockRewritten: "Rewrote catalog.lock (commit it)",

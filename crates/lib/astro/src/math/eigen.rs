@@ -2,6 +2,7 @@
 // 3×3 の添字を明示したほうが式（Jacobi 回転）と対応が取りやすいので、範囲ループを許す。
 #![allow(clippy::needless_range_loop)]
 
+use super::sym_eigen::{block_units, blocks, symmetric_part};
 use super::{Mat3, Vec3};
 
 impl Mat3 {
@@ -9,10 +10,15 @@ impl Mat3 {
     ///
     /// 巡回 Jacobi 法で非対角成分を消す。入力は対称とみなし、上三角と下三角の平均を使う。
     pub fn symmetric_eigen(&self) -> (Vec3, Mat3) {
-        let mut a = self.m;
+        // 独立した区画ごとに最大絶対値で割って尺度を 1 にそろえる（平均の和や回転係数の差・二乗がオーバーフローしないように）。
+        // 固有値は最後に区画の尺度で戻す。区画の決め方は密行列の固有値分解と同じ（`sym_eigen::blocks`）。
+        let flat: Vec<f64> = self.m.iter().flatten().copied().collect();
+        let unit = block_units(&flat, 3, &blocks(&flat, 3));
+        let mut a = [[0.0; 3]; 3];
         for i in 0..3 {
+            a[i][i] = self.m[i][i] / unit[i];
             for j in (i + 1)..3 {
-                let s = 0.5 * (a[i][j] + a[j][i]);
+                let s = symmetric_part(self.m[i][j], self.m[j][i], unit[i]);
                 a[i][j] = s;
                 a[j][i] = s;
             }
@@ -28,6 +34,7 @@ impl Mat3 {
                 rotate(&mut a, &mut v, p, q);
             }
         }
+        (0..3).for_each(|i| a[i][i] *= unit[i]);
         sorted(a, v)
     }
 }
@@ -37,8 +44,9 @@ fn rotate(a: &mut [[f64; 3]; 3], v: &mut [[f64; 3]; 3], p: usize, q: usize) {
     if a[p][q] == 0.0 {
         return;
     }
-    let theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
-    let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+    // 尺度をそろえた後でも、対角差と二乗が大きくならないように hypot を使う。
+    let theta = (0.5 * a[q][q] - 0.5 * a[p][p]) / a[p][q];
+    let t = theta.signum() / (theta.abs() + theta.hypot(1.0));
     let t = if theta == 0.0 { 1.0 } else { t };
     let c = 1.0 / (t * t + 1.0).sqrt();
     let s = t * c;
@@ -76,6 +84,70 @@ fn sorted(a: [[f64; 3]; 3], v: [[f64; 3]; 3]) -> (Vec3, Mat3) {
 mod tests {
     use super::*;
     use crate::math::Quat;
+
+    /// 対角行列の固有値は対角成分そのもの。最大値で割ると 1e-100 / 1e308 が 0 に潰れるので、割らない。
+    #[test]
+    fn a_diagonal_matrix_keeps_a_tiny_eigenvalue_next_to_a_huge_one() {
+        let (w, _) = Mat3::diagonal(Vec3::new(1e308, 1.0, 1e-100)).symmetric_eigen();
+        assert_eq!((w.x, w.y, w.z), (1e-100, 1.0, 1e308));
+    }
+
+    /// 最小サブノーマル `s` の非対角（平均 `0.5*s+0.5*0` が 0 に潰れる）を対角行列と誤判定して消してはならない。
+    /// 固有値は ±s と 0。
+    #[test]
+    fn a_smallest_subnormal_off_diagonal_is_not_taken_for_a_diagonal_matrix() {
+        let s = f64::from_bits(1);
+        let m = Mat3 {
+            m: [[0.0, s, 0.0], [s, 0.0, 0.0], [0.0, 0.0, 0.0]],
+        };
+        let (w, _) = m.symmetric_eigen();
+        assert_eq!((w.x, w.y, w.z), (-s, 0.0, s));
+    }
+
+    /// 独立した対角成分（ほかの成分と非対角でつながらない）は、別の区画の大きな成分で割って潰さない。
+    /// `[[1e308, s, 0], [s, 1, 0], [0, 0, 1e-100]]`（s は最小サブノーマル）の 1e-100 は残る。
+    #[test]
+    fn an_independent_tiny_entry_survives_a_coupled_huge_block() {
+        let s = f64::from_bits(1);
+        let m = Mat3 {
+            m: [[1e308, s, 0.0], [s, 1.0, 0.0], [0.0, 0.0, 1e-100]],
+        };
+        let (w, _) = m.symmetric_eigen();
+        // 1 は 1e308 と同じ区画なので、尺度をそろえると 1e-308（サブノーマル）になり末尾の桁を失う。
+        assert_eq!((w.x, w.z), (1e-100, 1e308));
+        assert!((w.y - 1.0).abs() < 1e-15, "{w:?}");
+    }
+
+    #[test]
+    fn huge_entries_do_not_overflow() {
+        // 非対角の和 2.4e308 が f64 を超える。固有値は ±1.2e308。
+        let m = Mat3 {
+            m: [[0.0, 1.2e308, 0.0], [1.2e308, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        };
+        let (w, v) = m.symmetric_eigen();
+        assert!(
+            w.x.is_finite() && w.y.is_finite() && w.z.is_finite(),
+            "{w:?}"
+        );
+        assert!(
+            (w.x + 1.2e308).abs() < 1e293 && (w.z - 1.2e308).abs() < 1e293,
+            "{w:?}"
+        );
+        assert!((v.determinant() - 1.0).abs() < 1e-12);
+        // 対角差が f64 を超える（1.5e308 − (−1.5e308)）。
+        let m = Mat3 {
+            m: [
+                [1.5e308, 1e300, 0.0],
+                [1e300, -1.5e308, 0.0],
+                [0.0, 0.0, 0.0],
+            ],
+        };
+        let (w, _) = m.symmetric_eigen();
+        assert!(
+            (w.x + 1.5e308).abs() < 1e293 && (w.z - 1.5e308).abs() < 1e293,
+            "{w:?}"
+        );
+    }
 
     #[test]
     fn diagonal_tensor() {

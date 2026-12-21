@@ -21,6 +21,7 @@ pub const DEFAULT_STORAGE_RESERVE: Fraction = Fraction::new(0.2);
 
 /// データを出す部品。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DataBudgetPart {
     /// 員数。レートは単体値を渡す（省略時 1）。
@@ -44,6 +45,7 @@ pub struct DataBudgetPart {
 
 /// 搭載ストレージ（部品 1 つ。容量 × 員数を足し合わせる）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DataBudgetStorage {
     pub part: String,
@@ -56,6 +58,7 @@ pub struct DataBudgetStorage {
 
 /// 1 日に占めるモードの割合。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DataBudgetModeShare {
     pub mode: String,
@@ -65,6 +68,7 @@ pub struct DataBudgetModeShare {
 
 /// データ量とストレージの入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DataBudgetInput {
     pub parts: Vec<DataBudgetPart>,
@@ -278,6 +282,7 @@ fn build_output(
     let hk: f64 = part_rates.iter().map(|r| r.0).sum::<f64>() * SECONDS_PER_DAY;
     let mission: f64 = part_rates.iter().map(|r| r.1).sum::<f64>() * SECONDS_PER_DAY;
     let total = hk + mission;
+    ensure_non_negative("Total daily data volume", total)?;
     let parts: Vec<DataBudgetPartResult> = input
         .parts
         .iter()
@@ -294,6 +299,7 @@ fn build_output(
         })
         .collect();
     let required = stored_volume(Qty::from_raw(total), input.retention());
+    ensure_non_negative("Required stored data volume", required.value())?;
     let margin = ratio_margin(p.storage_bits, required.value());
     let balance = input.downlink_per_day.map(|d| d.value() - total);
     let downlink = input.downlink_per_day.map(Qty::value);

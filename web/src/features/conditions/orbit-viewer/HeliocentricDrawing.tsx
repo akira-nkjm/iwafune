@@ -15,7 +15,7 @@ import {
 } from "./heliocentric-model";
 import { LazySpaceView } from "./LazySpaceView";
 import { type PlaneDim, planeWindow, toPlane } from "./rotating-model";
-import { eclipseLines3d, phaseTone, scale3, type Vec3 } from "./view-model";
+import { orbitLayers, phaseTone, scale3, type Vec3 } from "./view-model";
 
 /** 3D の場面の大きさ（軌道の広がりを、場面の座標でこの値にそろえる） */
 const SCENE_EXTENT = 10;
@@ -93,19 +93,7 @@ function markName(
 
 function PlaneDrawing({ view, paths, planets, marks, sun, craft, current }: DrawingProps) {
   const m = useT().conditions.viewer.helio;
-  const layers = useMemo(
-    () =>
-      paths.map(({ index, path }) => ({
-        index,
-        tone: phaseTone(index),
-        points: toPlane(path.position_m),
-        eclipses: eclipseLines3d(path, view.eclipses, index).map((l) => ({
-          kind: l.kind,
-          points: toPlane(l.points),
-        })),
-      })),
-    [paths, view.eclipses],
-  );
+  const layers = useMemo(() => orbitLayers(paths, view.eclipses, toPlane), [paths, view.eclipses]);
   const rings = useMemo(() => planets.map((p) => toPlane(p.planet.ring)), [planets]);
   const window = useMemo(
     () =>
@@ -160,16 +148,7 @@ function SpaceDrawing({ view, paths, planets, marks, sun, craft, current }: Draw
     return far > 0 ? SCENE_EXTENT / far : 1;
   }, [paths, planets]);
   const layers = useMemo(
-    () =>
-      paths.map(({ index, path }) => ({
-        index,
-        tone: phaseTone(index),
-        points: scale3(path.position_m, k),
-        eclipses: eclipseLines3d(path, view.eclipses, index).map((l) => ({
-          kind: l.kind,
-          points: scale3(l.points, k),
-        })),
-      })),
+    () => orbitLayers(paths, view.eclipses, (points) => scale3(points, k)),
     [paths, view.eclipses, k],
   );
   const rings = useMemo(() => planets.map((p) => scale3(p.planet.ring, k)), [planets, k]);

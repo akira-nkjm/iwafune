@@ -27,7 +27,11 @@ pub(super) fn phase_op(op: &Op) -> Option<Vec<String>> {
             vec![Cmd::new(&["fune", "phase", "unset-orbit", phase]).done()]
         }
         Op::UnsetPhaseLaw { phase, mode } => {
-            vec![Cmd::new(&["fune", "phase", "unset-law", phase, mode]).done()]
+            let mut cmd = Cmd::new(&["fune", "phase", "unset-law", phase]);
+            if let Some(mode) = mode {
+                cmd = cmd.arg(mode);
+            }
+            vec![cmd.done()]
         }
         Op::SetCasePhase { case, phase } => vec![match phase {
             Some(p) => Cmd::new(&["fune", "case", "set-phase", case, p]).done(),
@@ -41,10 +45,10 @@ pub(super) fn phase_op(op: &Op) -> Option<Vec<String>> {
     })
 }
 
-/// 見出しの欄の `phase add|set` と、軌道・姿勢則の葉ごとの `phase set-field`（フェーズの `set` は軌道と姿勢則を今のまま残すので、
-/// 葉を足して書く）。
+/// `phase add|set` の 1 行。見出しの欄に加えて、軌道の上書き（`--orbit` と `--field orbit.<キー>=<値>`）と姿勢則の上書き
+/// （`--field law.<モード>.<キー>=<値>`）も同じ行に書く。コマンドは 1 行 = 1 回の編集なので、途中で止まっても
+/// 古い上書きと新しい上書きの中間は残らず、`SetPhase` を 1 回適用したのと同じ結果になる。姿勢則の `law` の欄は、モードごとに先に書く。
 fn with_fields(verb: &str, p: &Phase) -> Vec<String> {
-    let mut lines = vec![phase_cmd(verb, p)];
     let leaves = |root: &str, json: serde_json::Value| {
         let root = SettingPath::conditions(&[root]);
         entries_under(&root, &json)
@@ -54,20 +58,21 @@ fn with_fields(verb: &str, p: &Phase) -> Vec<String> {
     };
     let orbit = serde_json::to_value(&p.orbit).unwrap_or_default();
     let law = serde_json::to_value(&p.law).unwrap_or_default();
-    let all = leaves("orbit", orbit).into_iter().chain(leaves("law", law));
-    for (path, value) in all {
-        lines.push(
-            Cmd::new(&["fune", "phase", "set-field", p.id.as_str(), &path])
-                .arg(&setting_to_text(&value))
-                .done(),
-        );
-    }
-    lines
+    let mut law = leaves("law", law);
+    law.sort_by_key(|(path, _)| !path.ends_with(".law"));
+    let fields: Vec<String> = leaves("orbit", orbit)
+        .into_iter()
+        .chain(law)
+        .map(|(path, value)| format!("{path}={}", setting_to_text(&value)))
+        .collect();
+    // 空の軌道の上書き（欄が無い）は `--orbit` だけで置き換えを表す
+    let cmd = phase_cmd(verb, p).switch("orbit", p.orbit.is_some());
+    vec![cmd.flags("field", fields.iter().map(String::as_str)).done()]
 }
 
 /// `fune phase add|set <ID> --label … --order 1 --start … --end … --duration "30 d" --modes SAFE,NOMINAL`
 /// （旗は `fune_service` の `PhaseText` と 1 対 1）。
-fn phase_cmd(verb: &str, p: &Phase) -> String {
+fn phase_cmd(verb: &str, p: &Phase) -> Cmd {
     let order = (p.order != 0).then(|| p.order.to_string());
     let duration = p.duration.as_ref().map(quantity_to_text);
     let modes = (!p.modes.is_empty()).then(|| list_to_text(p.modes.iter().map(|m| m.as_str())));
@@ -82,5 +87,4 @@ fn phase_cmd(verb: &str, p: &Phase) -> String {
             "configuration",
             p.configuration.as_ref().map(|id| id.as_str()),
         )
-        .done()
 }

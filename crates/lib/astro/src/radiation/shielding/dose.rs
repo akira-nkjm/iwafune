@@ -80,27 +80,48 @@ fn prepare_depths(depths: &[f64]) -> Result<(Vec<f64>, Vec<f64>), AstroError> {
             "Depths must be strictly increasing".into(),
         ));
     }
-    let ln_z = z.iter().map(|d| d.ln()).collect();
+    let ln_z: Vec<f64> = z.iter().map(|d| d.ln()).collect();
+    // 深さが違っても `ln` が丸めで一致すると、球の線量の傾き（`dlnD/dlnz`）の分母が 0 になって非有限値が `Ok` で出る。
+    if ln_z
+        .windows(2)
+        .any(|w| w[1].partial_cmp(&w[0]) != Some(core::cmp::Ordering::Greater))
+    {
+        return Err(AstroError::InvalidInput(
+            "Depths must be strictly increasing on a logarithmic scale (two depths are too close to tell apart)".into(),
+        ));
+    }
     Ok((z, ln_z))
 }
 
 /// 板の曲線から球の中心の「半分の線量」（`SPHERE`）: 直進近似で `D_sphere = D (1 − dlnD/dlnz)`。
-/// 先頭から線量が正の深さ（3 点以上）までで求め、線量が 0 になった深さから先は 0。
-/// 正の深さが 3 点未満なら補間できないので全部 0。
+/// 先頭から線量が正の深さまでで求め、線量が 0 になった深さから先は 0（本当の 0）。傾きの出し方は正の深さの数で変える
+/// （[`log_slopes`]）。補間点が足りない深さを 0 にすると本当の 0 と区別できないので、2 点以下でも 0 にしない。
 pub(super) fn sphere_from_slab(ln_z: &[f64], dose: &[f64]) -> Vec<f64> {
     let positive = dose.iter().take_while(|d| **d > 0.0).count();
     let mut out = vec![0.0; dose.len()];
-    if positive < 3 {
-        return out;
-    }
     let ln_d: Vec<f64> = dose[..positive].iter().map(|d| d.ln()).collect();
-    let Some(spline) = NaturalSpline::new(&ln_z[..positive], &ln_d) else {
-        return out;
-    };
+    let slopes = log_slopes(&ln_z[..positive], &ln_d);
     for i in 0..positive {
-        out[i] = dose[i] * (1.0 - spline.derivative(ln_z[i]));
+        out[i] = dose[i] * (1.0 - slopes[i]);
     }
     out
+}
+
+/// `dln D / dln z` を各点で。3 点以上は自然スプライン、2 点は ln–ln の直線の傾き、1 点は傾きを 0 とみなす
+/// （減る曲線の傾きは負なので、球の線量は板の線量以上。1 点では板の線量を下限にする）。
+fn log_slopes(ln_z: &[f64], ln_d: &[f64]) -> Vec<f64> {
+    match ln_z.len() {
+        0 => Vec::new(),
+        1 => vec![0.0],
+        2 => {
+            let s = (ln_d[1] - ln_d[0]) / (ln_z[1] - ln_z[0]);
+            vec![s, s]
+        }
+        n => NaturalSpline::new(ln_z, ln_d).map_or_else(
+            || vec![0.0; n],
+            |spline| ln_z.iter().map(|z| spline.derivative(*z)).collect(),
+        ),
+    }
 }
 
 fn geometry(semi: Vec<f64>, finite: Vec<f64>, ln_z: &[f64]) -> GeometryDoses {
@@ -193,5 +214,20 @@ impl ShieldingModel {
             electrons: one(false),
             bremsstrahlung: one(true),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prepare_depths;
+
+    /// 深さが厳密に増えていても、`ln` が一致するほど近い 2 点（100 と、その次の f64）は受け付けない
+    /// （球の線量の傾きの分母 `ln z₁ − ln z₀` が 0 になる）。ふつうの 2 点は通る。
+    #[test]
+    fn depths_indistinguishable_on_a_log_scale_are_rejected() {
+        let next = f64::from_bits(100.0_f64.to_bits() + 1);
+        assert!(next > 100.0 && next.ln() == 100.0_f64.ln());
+        assert!(prepare_depths(&[100.0, next]).is_err());
+        assert!(prepare_depths(&[100.0, 101.0]).is_ok());
     }
 }

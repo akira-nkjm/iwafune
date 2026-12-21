@@ -21,6 +21,7 @@
 //! | `launch_fit` | `structure.launch_fit` の射影 |
 //! | `maneuver_dates` | マヌーバの日付つきの遷移（`[transfer]`）の日付の読み方と、暦を要る検査（`fune check` の診断に service が足す） |
 //! | `aocs` `cdh` `comm` `power` `propulsion` `structure` `thermal` | 系ごとの射影 |
+//! | `maneuver_spiral` | 日付なしの天体間の低推力（渦巻きの見積もり）の診断（両端が同じ親を回る別々の天体か。`fune check` の診断に service が足す） |
 //! | `orbit_central` | 設計の中心天体の読み替え（`central_body`）と設計の軌道の中心天体（葉のモジュール。`context` と `maneuver_dates` が使う） |
 //! | `orbit` | 軌道条件の解析の入力（季節解析: 軌道・期間・任意の刻み。高度低下: 軌道・質量・外形・抗力係数・`[decay]` の設定・推進系） |
 //! | `orbit_view` | 軌道ビューアの入力（区間ごとの軌道と不足入力・日付つきの遷移の印・地上局） |
@@ -43,6 +44,7 @@ pub mod launch;
 pub mod launch_fit;
 mod launch_mass;
 pub mod maneuver_dates;
+pub mod maneuver_spiral;
 mod mass_geometry;
 pub mod missing;
 /// 軌道条件の解析（季節解析・高度低下）への写し替え。

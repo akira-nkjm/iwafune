@@ -96,4 +96,17 @@ describe("コンポーネント追加ダイアログ（カタログの品から�
     expect(html).toContain("battery");
     expect(html).not.toContain("reaction_wheel");
   });
+
+  it("絞り込みで種別だけ渡され、カタログの品の候補が空なら、全部のカタログの品を出さない", () => {
+    const html = renderToStaticMarkup(
+      <AddPartDialog
+        design={design}
+        open
+        onOpenChange={() => {}}
+        onDone={() => {}}
+        narrow={{ kinds: ["battery"], catalogItems: [] }}
+      />,
+    );
+    expect(html).not.toContain("lab/rw_10");
+  });
 });

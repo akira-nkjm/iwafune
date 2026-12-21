@@ -232,6 +232,9 @@ fn phase_boundaries_inside_an_interval() {
     // 区間が無ければ切り替わりも無い
     let none = Phases::new(&net, &[], &[]).unwrap();
     assert!(none.boundaries(0.0, 1e6).is_empty());
+    // 区間が 1 つなら周期の境界でも発熱は変わらない。極小の周期でも、境界を数え上げずに空を返す
+    let one = Phases::new(&net, &[phase("A", 1.0e-3)], &[]).unwrap();
+    assert!(one.boundaries(0.0, 1.0e7).is_empty());
 }
 
 /// 積分の設定と費用の報告: 許容誤差の既定値と入力の上書きが報告に出て、最大刻みは刻みの上限になる。
@@ -352,4 +355,50 @@ fn plate_detail_is_min_max_and_end_per_cell() {
             .detail
             .is_none()
     );
+}
+
+/// 発熱の区間が 1 つで最大刻みが極小のとき、サンプルの間（60 s）を 1 区間で積分すると
+/// 必要な刻みの数（60 / 1e-6 = 6e7）が区間の上限（5e6）を超える。上限の半分に収まる長さに等分する。
+/// 手計算: 1 区間の長さの上限 = 1e-6 × (5e6 / 2) = 2.5 s なので、60 s は 24 等分（各 2.5 s）。
+#[test]
+fn a_tiny_max_step_splits_a_long_smooth_interval() {
+    use super::simulate::split_for_step_cap;
+    let cuts = split_for_step_cap(&[0.0, 60.0], 1e-6, 5_000_000).unwrap();
+    assert_eq!(cuts.len(), 25);
+    for w in cuts.windows(2) {
+        assert!((w[1] - w[0] - 2.5).abs() < 1e-9);
+    }
+    // 最大刻みが無ければ、また短い区間なら変えない
+    assert_eq!(
+        split_for_step_cap(&[0.0, 60.0], f64::INFINITY, 5_000_000).unwrap(),
+        vec![0.0, 60.0]
+    );
+    assert_eq!(
+        split_for_step_cap(&[0.0, 2.0, 3.0], 1e-6, 5_000_000).unwrap(),
+        vec![0.0, 2.0, 3.0]
+    );
+}
+
+/// 最大刻みが 1e-16 s だと 60 s の区間は 2.4e11 分割になり、境界だけで約 1.9 TB を確保する。確保の前に誤りにする。
+/// （分割の数が溢れて非有限になる最大刻みも同じ。24 分割は上のテストのとおり通る。）
+#[test]
+fn a_too_small_max_step_is_an_error_before_any_boundary_is_allocated() {
+    use super::simulate::split_for_step_cap;
+    for max_step in [1e-16, 1e-300, f64::MIN_POSITIVE] {
+        let err = split_for_step_cap(&[0.0, 60.0], max_step, 5_000_000).expect_err("too fine");
+        assert!(err.to_string().contains("too small"), "{err}");
+    }
+}
+
+/// 発熱の区間が多いと、区間ごとの分割は上限に収まっても、1 つのサンプルの間の全区間の境界が積分の前に 1 つの配列に積まれる。
+/// 10 区間（各 1250 s）を 1e-6 s の最大刻みで分けると、各 500 分割・合わせて 4990 個の境界を足す。確保の前に誤りにする。
+#[test]
+fn the_split_points_of_all_intervals_in_one_sample_gap_are_capped_together() {
+    use super::simulate::split_for_step_cap;
+    let cuts: Vec<f64> = (0..=10).map(|k| 1250.0 * f64::from(k)).collect();
+    let err = split_for_step_cap(&cuts, 1e-6, 5_000_000).expect_err("too many in total");
+    assert!(err.to_string().contains("too small"), "{err}");
+    // 合わせて上限以内（2 区間・各 500 分割で 998 個）なら分ける
+    let cuts = split_for_step_cap(&[0.0, 1250.0, 2500.0], 1e-6, 5_000_000).unwrap();
+    assert_eq!(cuts.len(), 1001);
 }

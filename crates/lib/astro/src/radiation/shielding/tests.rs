@@ -197,14 +197,19 @@ fn sphere_from_a_power_law_slab_curve_matches_the_analytic_derivative() {
         let expected = slab[i] * (2.0 + 0.2 * lz[i]);
         assert!((sphere[i] / expected - 1.0).abs() < 1e-3, "{i}");
     }
-    // 線量が 0 になった深さから先は 0。正の深さが 3 点未満なら全部 0
+    // 線量が 0 になった深さから先は 0。正の深さが 2 点なら ln–ln の直線の傾き、1 点なら板の線量そのもの（下限）。
+    // どの深さも 0 のときだけ全部 0（本当の 0）
     let cut = sphere_from_slab(&ln_z, &[3.0, 2.0, 1.0, 0.0, 0.0, 0.0]);
     assert!(cut[0] > 0.0 && cut[2] > 0.0 && cut[3..].iter().all(|v| *v == 0.0));
-    assert!(
-        sphere_from_slab(&ln_z, &[1.0, 0.5, 0.0, 0.0, 0.0, 0.0])
-            .iter()
-            .all(|v| *v == 0.0)
-    );
+    // 2 点（z = 0.01 と 0.03 で D = 1 と 0.5）: 傾き = ln 0.5 / ln 3、球の線量 = D (1 − 傾き)
+    let slope = 0.5_f64.ln() / (ln_z[1] - ln_z[0]);
+    let two = sphere_from_slab(&ln_z, &[1.0, 0.5, 0.0, 0.0, 0.0, 0.0]);
+    assert!((two[0] - (1.0 - slope)).abs() < 1e-12 && (two[1] - 0.5 * (1.0 - slope)).abs() < 1e-12);
+    assert!(two[2..].iter().all(|v| *v == 0.0));
+    let one = sphere_from_slab(&ln_z, &[1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(one[0], 1.0);
+    assert!(one[1..].iter().all(|v| *v == 0.0));
+    assert!(sphere_from_slab(&ln_z, &[0.0; 6]).iter().all(|v| *v == 0.0));
 }
 
 /// NBS TN 1116 の付録 C の例（静止軌道の太陽陽子: 指数分布 E0 = 26.5 MeV、フルエンス C = 2.45e10、範囲 2〜1000 MeV）の印刷値
@@ -245,13 +250,27 @@ fn differential_from_a_power_law_integral_flux_and_its_cut_off() {
         *v = 0.0;
     }
     let (e2, _) = differential_from_integral(&es, &cut);
-    assert_eq!(e2.len(), 41); // F が 0 になる区間までの 40 区間 + 先頭の延長
-    assert!(*e2.last().unwrap() < es[40]);
+    assert_eq!(e2.len(), 42); // F が 0 になる区間までの 40 区間 + 先頭の延長 + 0 になる区間の上端
+    assert_eq!(*e2.last().unwrap(), es[40]); // 粒子数はその区間の上端まで保たれる
     assert!(
         differential_from_integral(&es, &vec![0.0; es.len()])
             .0
             .is_empty()
     );
+}
+
+/// 積分フラックスが 0 になる区間の上端まで粒子数を保つ。粗い 4 点の表 `E = 1, 2, 4, 8`、`F = 7, 6, 4, 0`（真の粒子数は
+/// `F(1) − F(8) = 7`）は、台形で積分した微分フラックスの粒子数が 7 に一致する（上端の点が無いと 4.657 に減る）。
+#[test]
+fn the_differential_spectrum_keeps_the_particles_up_to_the_top_of_the_closing_interval() {
+    let (e, j) = differential_from_integral(&[1.0, 2.0, 4.0, 8.0], &[7.0, 6.0, 4.0, 0.0]);
+    assert_eq!(*e.last().unwrap(), 8.0);
+    let number: f64 = e
+        .windows(2)
+        .zip(j.windows(2))
+        .map(|(x, y)| 0.5 * (y[0] + y[1]) * (x[1] - x[0]))
+        .sum();
+    assert!((number - 7.0).abs() < 1e-12, "{number}");
 }
 
 /// 電子: アルミの深さが電子の飛程を十分越えれば電子の線量は 0、制動放射は残る。電子の線量は深さとともに単調に減る。
@@ -307,3 +326,13 @@ fn depths_must_increase_and_grids_must_be_valid() {
     assert!(GridSpectrum::from_table(grid, &[1.0, 2.0, 3.0], &[1.0, 0.0, 1.0]).is_err());
     assert_eq!(Detector::Silicon.index(), 2);
 }
+
+/// 表が格子の 3 点に満たない範囲にしか当たらないスペクトルは、積分できないので拒否する。
+#[test]
+fn a_table_covering_fewer_than_three_grid_points_is_rejected() {
+    let grid = EnergyGrid::new(1.0, 1000.0, 10).unwrap();
+    let r = GridSpectrum::from_table(grid, &[2.00, 2.02, 2.04], &[1.0, 0.9, 0.8]);
+    assert!(r.is_err(), "{r:?}");
+}
+
+mod tn1116_electron;

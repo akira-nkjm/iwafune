@@ -21,7 +21,8 @@ pub fn parallel_opposed(a: f64, b: f64, c: f64) -> f64 {
     }
     let (x, y) = (a / c, b / c);
     let (rx, ry) = ((1.0 + x * x).sqrt(), (1.0 + y * y).sqrt());
-    let log = 0.5 * ((1.0 + x * x) * (1.0 + y * y) / (1.0 + x * x + y * y)).ln();
+    // ln[(1+x²)(1+y²)/(1+x²+y²)] = ln(1 + x²y²/(1+x²+y²))。距離が寸法よりずっと大きいとき、1 に近い引数の対数を丸めで 0 にしない
+    let log = 0.5 * (x * x * y * y / (1.0 + x * x + y * y)).ln_1p();
     let terms =
         log + x * ry * (x / ry).atan() + y * rx * (y / rx).atan() - x * x.atan() - y * y.atan();
     2.0 / (PI * x * y) * terms
@@ -88,6 +89,21 @@ mod tests {
         let f = box_faces([1.0, 1.0, 1.0]);
         assert!((f[0][1] - 0.19982).abs() < 5e-6);
         assert!((f[0][2] - 0.20004).abs() < 5e-6);
+    }
+
+    /// 距離が寸法よりずっと大きいとき、形態係数は微小面の極限 `a b / (π c²)` に近づく（誤差は `O((a² + b²)/c²)`）。
+    /// 対数の引数を 1 に丸めると、`c = 16384` で 0、`c = 3000` で 0.7 % 高く出た。
+    #[test]
+    fn a_far_parallel_pair_approaches_the_small_area_limit() {
+        for c in [1000.0, 3000.0, 16_384.0, 1.0e5] {
+            let limit = 1.0 / (PI * c * c);
+            let got = parallel_opposed(1.0, 1.0, c);
+            // 次の項は相対で (a² + b²)/(c²) 程度（c = 1000 で 2e-6 級）。許容 1e-4（c = 1e5 の丸めは 1e-6 級）
+            assert!(
+                (got / limit - 1.0).abs() < 1e-4,
+                "c = {c}: {got:e} vs {limit:e}"
+            );
+        }
     }
 
     /// 閉じた箱では Σ_j F_ij = 1（辺の長さが違っても）、相反則 A_i F_ij = A_j F_ji。

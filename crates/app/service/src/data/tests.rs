@@ -90,6 +90,29 @@ fn install_failure_is_reported_in_the_status() {
 }
 
 #[test]
+fn fetch_retries_failed_startup_registration_in_the_same_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let ds = test_dataset(|bytes| {
+        if bytes == BYTES {
+            Ok(())
+        } else {
+            Err("broken cache".into())
+        }
+    });
+    std::fs::write(dir.path().join(FILE), b"broken").unwrap();
+    ds.install_cached(dir.path());
+    let before = ds.item(dir.path()).unwrap();
+    assert!(!before.installed);
+    assert_eq!(before.install_error.as_deref(), Some("broken cache"));
+
+    fetch_in(dir.path(), "test_data", &[&ds], &serving(BYTES)).unwrap();
+    let after = ds.item(dir.path()).unwrap();
+    assert_eq!(after.verified, Some(true));
+    assert!(after.installed, "{:?}", after.install_error);
+    assert!(after.install_error.is_none());
+}
+
+#[test]
 fn sha_mismatch_leaves_the_existing_file() {
     let dir = tempfile::tempdir().unwrap();
     let existing = dir.path().join(FILE);
@@ -219,4 +242,30 @@ fn the_missing_input_hint_names_the_radiation_group() {
         "{hint}"
     );
     assert!(hint.contains("--from <DIR>"));
+}
+
+#[test]
+fn concurrent_fetches_do_not_share_a_download_directory() {
+    use std::sync::{Barrier, Mutex};
+    let dir = tempfile::tempdir().unwrap();
+    let ds = test_dataset(accept);
+    let barrier = Barrier::new(2);
+    let seen = Mutex::new(Vec::new());
+    let download = |spec: &ReleaseSpec, tmp: &Path| -> Result<()> {
+        seen.lock().unwrap().push(tmp.to_path_buf());
+        // 2 件とも取得の最中になってから書く（一時ディレクトリを共有していれば、先に終えた側が消してしまう）。
+        barrier.wait();
+        std::fs::write(tmp.join(spec.file), BYTES).map_err(|e| io_error(tmp, e))
+    };
+    std::thread::scope(|s| {
+        let a = s.spawn(|| fetch_in(dir.path(), "test_data", &[&ds], &download));
+        let b = s.spawn(|| fetch_in(dir.path(), "test_data", &[&ds], &download));
+        let _ = (a.join().unwrap(), b.join().unwrap());
+    });
+    let seen = seen.into_inner().unwrap();
+    assert_eq!(seen.len(), 2);
+    assert_ne!(
+        seen[0], seen[1],
+        "each fetch has its own download directory"
+    );
 }

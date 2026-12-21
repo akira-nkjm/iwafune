@@ -121,6 +121,10 @@ fn check_power(ctx: &mut Ctx) {
     s.fraction(&["dod_max"], p.dod_max);
     s.fraction(&["initial_soc"], p.initial_soc);
     s.fraction(&["conversion_efficiency"], p.conversion_efficiency);
+    if let Some(a) = &p.albedo {
+        s.fraction(&["albedo", "value"], a.value);
+        s.fraction(&["albedo", "response"], a.response);
+    }
     for (mode, share) in &p.mode_share {
         let keys = ["mode_share", mode.as_str()];
         s.reference(
@@ -236,11 +240,14 @@ fn check_comm(ctx: &mut Ctx) {
     };
     let mut s = scope(ctx, AnalysisSystem::Comm.setting_path());
     s.fraction(&["usable_pass_fraction"], c.usable_pass_fraction);
-    if c.initial_backlog.as_ref().is_some_and(|q| q.value < 0.0) {
+    if c.initial_backlog
+        .as_ref()
+        .is_some_and(|q| !q.value.is_finite() || q.value < 0.0)
+    {
         s.error(
             &["initial_backlog"],
             "setting.range",
-            "Initial backlog must be non-negative".into(),
+            "Initial backlog must be a finite, non-negative number".into(),
         );
     }
     for station in &c.stations {

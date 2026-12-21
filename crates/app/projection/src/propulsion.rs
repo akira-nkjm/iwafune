@@ -38,6 +38,7 @@ use sat_units::typed::{
 };
 
 mod launch_window;
+pub mod tank_check;
 pub mod tank_refs;
 pub use launch_window::launch_window;
 
@@ -62,12 +63,13 @@ pub fn method(m: ManeuverMethod) -> TransferMethod {
     }
 }
 
-/// 設計の出発の噴射を行うもの → 解析の出発の噴射を行うもの（書かなければ衛星）。
+/// 設計の出発の噴射を行うもの → 解析の出発の噴射を行うもの（書かなければ解析の既定値。モデルの既定も衛星で、解析の `Default` と同じ）。
 pub fn departure_by(d: Option<ModelDepartureBy>) -> DepartureProvider {
-    match d {
-        None | Some(ModelDepartureBy::Spacecraft) => DepartureProvider::Spacecraft,
-        Some(ModelDepartureBy::Launcher) => DepartureProvider::Launcher,
-    }
+    d.map(|d| match d {
+        ModelDepartureBy::Spacecraft => DepartureProvider::Spacecraft,
+        ModelDepartureBy::Launcher => DepartureProvider::Launcher,
+    })
+    .unwrap_or_default()
 }
 
 /// 設計の推力の向き → 解析の推力の向き。
@@ -354,16 +356,22 @@ fn name_of(ctx: &Context<'_>, p: &ResolvedPart, attr: &str) -> Option<String> {
     }
 }
 
+/// マヌーバが指すスラスタの部品 ID。**推進系の入力が役割によらず採用する部品はここで決める**
+/// （`thrusters` と `tank_refs::thrusters` が共有する）。
+pub(crate) fn maneuver_thrusters<'a>(ordered: &[&'a Maneuver]) -> Vec<&'a str> {
+    ordered
+        .iter()
+        .filter_map(|x| x.thruster.as_ref().map(|p| p.as_str()))
+        .collect()
+}
+
 /// 推進系のスラスタ（役割 `propulsion_thruster`）と、マヌーバが指す部品（ID 順）。
 fn thrusters(
     ctx: &Context<'_>,
     ordered: &[&Maneuver],
     m: &mut MissingInputs,
 ) -> Vec<PropulsionThruster> {
-    let referenced: Vec<&str> = ordered
-        .iter()
-        .filter_map(|x| x.thruster.as_ref().map(|p| p.as_str()))
-        .collect();
+    let referenced = maneuver_thrusters(ordered);
     ctx.resolved
         .parts
         .values()
@@ -468,12 +476,22 @@ fn mission_leg(ctx: &Context<'_>) -> Result<Vec<UnloadingLeg>, ()> {
 /// なければフェーズの `modes` のうち姿勢則を持つ唯一のもの（無い・複数なら姿勢則の表から一意に選べるときだけ。選べなければ入力不足）。
 fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>, ()> {
     let mut m = MissingInputs::new();
-    let legs: Vec<Option<UnloadingLeg>> = phases
+    let legs: Vec<Option<Option<UnloadingLeg>>> = phases
         .iter()
         .map(|&p| {
             let c = ctx.in_phase(p);
+            // 期間の有無は区間にするかを決めるので、区間にしないフェーズでも読んだと記録する
             let target = Target::phase(p.id.as_str(), Some("duration"));
             ctx.note(target.clone());
+            // 形態の不足はフェーズ単位で持つ。期間のないフェーズは区間にしないので、その不足を共有の `m` へ足さない
+            let mut phase_missing = MissingInputs::new();
+            c.require_configuration_in(&mut phase_missing);
+            if !phase_missing.is_empty() {
+                if p.duration.is_none() {
+                    return Some(None);
+                }
+                m.extend(phase_missing);
+            }
             let duration = qty_opt::<Time>(p.duration.as_ref(), target, &mut m);
             let laws = c.laws();
             let mut with_law = p.modes.iter().filter(|id| laws.contains_key(id.as_str()));
@@ -482,23 +500,39 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
                 .case_mode()
                 .map(|x| x.id.as_str())
                 .or(unique.map(|id| id.as_str()));
-            let rw_unloading = aocs::rw_unloading_for_mode(&c, mode).ok()?;
-            Some(UnloadingLeg {
-                phase: Some(p.id.as_str().to_owned()),
-                rw_unloading,
-                duration,
-            })
+            // 期間のないフェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
+            match aocs::rw_unloading_for_mode(&c, mode) {
+                Ok(rw_unloading) => Some(Some(UnloadingLeg {
+                    phase: Some(p.id.as_str().to_owned()),
+                    rw_unloading,
+                    duration,
+                })),
+                Err(_) if p.duration.is_none() => Some(None),
+                Err(_) => None,
+            }
         })
         .collect();
     if !m.is_empty() {
         return Err(());
     }
-    legs.into_iter().collect::<Option<Vec<_>>>().ok_or(())
+    let legs: Vec<Option<UnloadingLeg>> = legs.into_iter().collect::<Option<_>>().ok_or(())?;
+    Ok(legs.into_iter().flatten().collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 出発の噴射を行うものを書かなければ、解析の既定値（衛星）。書けばその値。
+    #[test]
+    fn an_omitted_departure_provider_takes_the_analysis_default() {
+        assert_eq!(departure_by(None), DepartureProvider::default());
+        assert_eq!(departure_by(None), DepartureProvider::Spacecraft);
+        assert_eq!(
+            departure_by(Some(ModelDepartureBy::Launcher)),
+            DepartureProvider::Launcher
+        );
+    }
 
     /// 区分と計算の段階の綴りは設計と解析で同じ。
     #[test]

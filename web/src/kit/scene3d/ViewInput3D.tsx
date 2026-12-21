@@ -21,6 +21,8 @@ export interface ZoomRequest {
 interface Orbit {
   target: Vector3;
   update: () => void;
+  /** 直接動かす前に、進行中のカメラの移動を止める */
+  interrupt: () => void;
 }
 
 /** 注視点を中心に（cursor があればそのカーソルの下の点を中心に）factor 倍に拡大する */
@@ -65,6 +67,7 @@ export function ViewInput3D({ request }: { request: ZoomRequest | null }) {
       // ほかの要素のホイールの処理（ページのスクロールなど）へは渡さない
       e.stopImmediatePropagation();
       const kind = classify(e, e.timeStamp);
+      controls.interrupt();
       const rect = el.getBoundingClientRect();
       camera.updateMatrixWorld();
       if (kind === "scroll") {
@@ -97,6 +100,7 @@ export function ViewInput3D({ request }: { request: ZoomRequest | null }) {
     if (!request || request.n === done.current) return;
     done.current = request.n;
     if (!controls || !(camera instanceof PerspectiveCamera)) return;
+    controls.interrupt();
     camera.updateMatrixWorld();
     zoomView(camera, controls, request.factor, null);
     invalidate();

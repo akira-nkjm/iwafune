@@ -19,7 +19,7 @@ import { AttrTable } from "./AttrTable";
 import { BasicSection } from "./BasicSection";
 import { JointSection } from "./JointSection";
 import { PartModes } from "./PartModes";
-import { PlacementOverrides, PlacementSection } from "./PlacementSection";
+import { PlacementOverrides, PlacementSection, placementKey } from "./PlacementSection";
 import { PortsSection } from "./PortsSection";
 
 function modesFromTable(design: DesignView, id: string): Record<string, StateAssign> {
@@ -48,6 +48,8 @@ export function PartDetail({
   const t = useT().components.detail;
   const detail = useQuery(q.part(item.id));
   const part = detail.data?.part ?? item;
+  // 詳細が届くと仮の区分から API の区分へ並び直る。その前に始めた編集は欄ごと消えるので、届くまで編集させない
+  const pending = !detail.data;
   // 区分（系）と並びは API（fune_model::builtin）が正本。詳細が届くまでは 1 つの「基本」に並べる
   const basic = design.defs.labels.section.basic;
   const sections = detail.data?.sections ?? [
@@ -112,17 +114,17 @@ export function PartDetail({
         .filter((s) => s.attrs.length > 0)
         .map((s) => (
           <DetailSection key={s.key} title={localized(s.label, s.label_en)}>
-            <AttrTable defs={design.defs} part={part} attrIds={s.attrs} />
+            <AttrTable defs={design.defs} part={part} attrIds={s.attrs} disabled={pending} />
           </DetailSection>
         ))}
       {rest.length > 0 && (
         <DetailSection title={localized(basic?.label ?? "basic", basic?.label_en)}>
-          <AttrTable defs={design.defs} part={part} attrIds={rest} />
+          <AttrTable defs={design.defs} part={part} attrIds={rest} disabled={pending} />
         </DetailSection>
       )}
       <DetailSection title={t.placement}>
         <PlacementSection
-          key={`${part.id}-${design.project.revision}`}
+          key={`${placementKey(part)}-${design.project.revision}`}
           design={design}
           part={part}
         />

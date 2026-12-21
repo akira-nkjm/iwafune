@@ -244,6 +244,33 @@ fn energy_balance_kpis_use_the_judged_operation() {
     assert_eq!(values(&output(sequence)), vec![10.0, 0.22]);
 }
 
+/// 最長継続時間の窓を評価できなかったケース（`duration_unavailable`）は、連続の値で代用せず KPI から除く。
+#[test]
+fn energy_balance_kpis_leave_out_a_case_whose_duration_was_not_evaluated() {
+    let mut unavailable = balance_case(0.9, -100.0, None);
+    unavailable["duration_unavailable"] = json!("No start fits inside the span");
+    let output = json!({
+        "life": "eol", "period": 5736.0, "complete_orbits": 15, "span_fallback": null,
+        "condition": {"epoch": "2027-04-01T00:00:00Z", "beta": null, "beta_imposed": false},
+        "orbit_average_generation": 20.0, "sunlit_fraction": 0.6,
+        "series": {"t": [], "channels": []},
+        "eclipses": [], "dod_limit": 0.3, "min_allowed_soc": 0.7,
+        "mode_loads": {"modes": []},
+        "cases": [balance_case(0.14, 17.4, None), unavailable],
+        "sequence": null,
+    });
+    let values: Vec<f64> = kpis(
+        "power.energy_balance",
+        Some(&output),
+        &[],
+        KpiContext::default(),
+    )
+    .iter()
+    .map(|k| k.value.as_ref().unwrap().si)
+    .collect();
+    assert_eq!(values, vec![17.4, 0.14]);
+}
+
 /// アンロード時間の出力（MTQ と RCS のどちらかか両方）。RCS の最悪の向きの時間は `rcs_time`（None は捨てられない向き）。
 pub(crate) fn unload_output(mtq_time: Option<f64>, rcs_time: Option<Option<f64>>) -> Value {
     use sat_analysis::aocs::unload_time::rcs::{UnloadTimeRcs, UnloadTimeRcsResult};
@@ -323,7 +350,7 @@ fn unload_time_kpis_follow_the_means_the_analysis_produced() {
 
 /// 解析の出力から判定を集めて KPI を作る（実行の結果と同じ道筋）。
 fn judged_unload_kpis(o: &Value) -> Vec<(KpiKey, Option<f64>, Option<Verdict>)> {
-    let checks = crate::analysis::checks::collect_checks(Some(o));
+    let checks = crate::analysis::checks::collect_checks(Some(o)).unwrap();
     kpis("aocs.unload_time", Some(o), &checks, KpiContext::default())
         .iter()
         .map(|k| (k.key, k.value.as_ref().map(|v| v.si), k.verdict))
@@ -364,7 +391,7 @@ fn mtq_without_a_field_model_keeps_its_kpi_with_the_verdict() {
         judged_unload_kpis(&covered),
         [(Mtq, None, Some(Verdict::Ok)), (Rcs, Some(40.0), None)]
     );
-    let checks = crate::analysis::checks::collect_checks(Some(&covered));
+    let checks = crate::analysis::checks::collect_checks(Some(&covered)).unwrap();
     assert_eq!(
         Verdict::worst(checks.iter().map(|c| c.verdict)),
         Some(Verdict::Ok)
@@ -415,4 +442,27 @@ fn nodes_in_range_counts_one_item_per_node_and_kind() {
     );
     assert!((tally.ok_share().unwrap().ratio - 1.0 / 3.0).abs() < 1e-12);
     assert_eq!(rule::Tally::None.count(&checks), None);
+}
+
+/// 円錐の遮り: 関節を走査できなかったのに所見が無いとき、KPI は「判定した円錐のうち遮りは 0」と言わず、値を出さない。
+/// 所見があるときは数える。走査できた設計（欄が無い）は従来どおり数える。
+#[test]
+fn an_unswept_joint_keeps_the_cone_kpi_from_saying_all_clear() {
+    let output = |unswept: serde_json::Value| -> sat_analysis::structure::ConeClearanceOutput {
+        let mut v = json!({
+            "range": 1.0, "range_is_default": true, "parts_with_box": 2,
+            "cones_judged": 1, "cones_obstructed": 0,
+            "cones": [], "skipped_carriers": [], "skipped": [], "checks": []
+        });
+        v["unswept_joints"] = unswept;
+        serde_json::from_value(v).expect("output")
+    };
+    let ctx = KpiContext::default;
+    let clean = output(json!([]));
+    assert_eq!(
+        structure_kpi::cone_obstructions(&clean, ctx()).map(|t| (t.checked, t.flagged)),
+        Some((1, 0))
+    );
+    let unswept = output(json!([{ "id": "BAD", "reason": "angle is not finite" }]));
+    assert!(structure_kpi::cone_obstructions(&unswept, ctx()).is_none());
 }

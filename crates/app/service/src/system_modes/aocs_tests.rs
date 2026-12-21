@@ -78,7 +78,7 @@ fn default_projection_is_identical_to_explicit_default_mode() {
 }
 
 #[test]
-fn cards_handle_missing_law_and_failed_analysis_independently() {
+fn cards_keep_missing_law_details() {
     let mut s = demo().snapshot().unwrap();
     s.design.analysis.aocs.as_mut().unwrap().law.remove("SAFE");
     let view = aocs::mode_view(&s, "SAFE").unwrap();
@@ -94,17 +94,32 @@ fn cards_handle_missing_law_and_failed_analysis_independently() {
             .iter()
             .any(|m| m.path == "analysis.aocs.law.SAFE")
     );
+}
+
+#[test]
+fn a_failed_analysis_fails_the_view_and_keeps_its_error() {
+    let mut s = demo().snapshot().unwrap();
     s.design
         .analysis
         .aocs
         .as_mut()
         .unwrap()
         .usable_momentum_fraction = Some(2.0);
-    let view = aocs::mode_view(&s, "NOMINAL").unwrap();
+    let cards = system_modes_of(&s, sat_analysis::spec::System::Aocs).unwrap();
+    let view = cards
+        .modes
+        .iter()
+        .find(|m| m.id == "NOMINAL")
+        .unwrap()
+        .aocs
+        .as_ref()
+        .unwrap();
     assert_eq!(view.rw.status, AnalysisRunStatus::Failed);
     assert!(view.rw.error.is_some());
     assert!(view.momentum_per_orbit.is_none());
     assert_eq!(view.sensor_fov.status, AnalysisRunStatus::Ok);
+    assert!(view.rw.verdict.is_none());
+    assert!(fails(&cards));
 }
 
 #[test]
@@ -147,6 +162,50 @@ fn counted_devices_include_duty_cold_spares_off_and_unassigned() {
     );
     // RW_Y と RW_Z の各 1 台 + RW_X の稼働 2 台（予備 1 台は含めない）。
     assert_eq!((group.active_count, group.total_count), (4, 5));
+}
+
+/// 軌道条件は共有しても、アンロード時間は各モードの機器構成で評価する（既定ケースのモードの結果を全モードに写さない）。
+/// 大容量のホイールを NOMINAL では使わず（`active = 0`）、SAFE では使えば、SAFE の時間は直接 SAFE を解析した結果と一致し、NOMINAL より長い。
+#[test]
+fn unload_time_follows_the_devices_of_each_mode() {
+    let mut s = demo().snapshot().unwrap();
+    let mut big = s.design.parts.get("RW_X").unwrap().clone();
+    big.id = "RW_BIG".into();
+    big.count = 2;
+    big.redundancy = fune_model::design::Redundancy::Cold;
+    big.attr.insert(
+        "max_momentum".into(),
+        fune_model::value::Authored::bare(fune_model::value::Value::Scalar(
+            fune_model::value::Scalar::new(10.0, "N*m*s"),
+        )),
+    );
+    s.design.parts.insert("RW_BIG".into(), big);
+    let mut idle = fune_model::design::StateAssign::new(STATE_OFF);
+    idle.active = Some(0);
+    s.design
+        .modes
+        .get_mut("NOMINAL")
+        .unwrap()
+        .states
+        .insert("RW_BIG".into(), idle);
+    let s = Snapshot::of(s.design, Default::default());
+    let mtq = |view: &crate::dto::AocsModeView| {
+        view.unload_times
+            .iter()
+            .find(|t| t.means == crate::dto::AocsUnloadMeans::Mtq)
+            .map(|t| t.time.si)
+            .unwrap()
+    };
+    let nominal = mtq(&aocs::mode_view(&s, "NOMINAL").unwrap());
+    let safe = mtq(&aocs::mode_view(&s, "SAFE").unwrap());
+    assert!(safe > nominal, "{safe} {nominal}");
+    // 直接 SAFE を解析した結果と一致する
+    let ctx = aocs::case_context(&s).unwrap();
+    let direct = run_typed::<UnloadTime>(
+        &fune_projection::aocs::unload_time_for_mode(&ctx, Some("SAFE")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(safe, direct.mtq.unwrap().time.value());
 }
 
 #[test]

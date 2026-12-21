@@ -59,11 +59,36 @@ pub(super) fn remount_of(design: &Design, op: &Op) -> Option<Remount> {
     })
 }
 
-/// 警告の診断（適用後の設計 `design` で位置を付ける）。形態ごとに 1 件。
+/// 付け替えのあとの Op が形態や部品を改名したら、警告の形態・部品の名前も新しい名前にする（`remount_of` は Op を当てる前の設計で見る）。
+pub(super) fn follow(remounts: &mut [Remount], op: &Op) {
+    match op {
+        Op::RenameConfiguration { id, to } => {
+            for r in remounts {
+                for c in r.configurations.iter_mut().filter(|c| *c == id) {
+                    c.clone_from(to);
+                }
+            }
+        }
+        Op::RenamePart { id, to } => {
+            for r in remounts.iter_mut().filter(|r| r.part == *id) {
+                r.part.clone_from(to);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// 警告の診断（適用後の設計 `design` で位置を付ける）。形態ごとに 1 件。同じ計画で上書きを消した形態には出さない。
 pub(super) fn diagnostics(design: &Design, remounts: &[Remount]) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for r in remounts {
-        for configuration in &r.configurations {
+        let still_overridden = |c: &&String| {
+            design
+                .configurations
+                .get(c.as_str())
+                .is_some_and(|c| c.pose.contains_key(r.part.as_str()))
+        };
+        for configuration in r.configurations.iter().filter(still_overridden) {
             let field = format!("pose.{}", r.part);
             let loc = design.source_map.locate(
                 &EntityKey::Configuration(configuration.clone()),

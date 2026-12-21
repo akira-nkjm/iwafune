@@ -92,6 +92,7 @@ impl ModalFemFace {
 
 /// 長方形のパネル（中央面）。`orientation` が無ければ座標軸に平行（法線は座標軸）、あれば箱の姿勢で斜めに置く。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalFemPanel {
     pub id: String,
@@ -110,13 +111,19 @@ pub struct ModalFemPanel {
     pub youngs_modulus: Qty<Pressure>,
     pub poisson_ratio: f64,
     pub density: Qty<MassDensity>,
-    /// 板の全質量。与えると質量行列だけ密度 × 板厚 × 面積の代わりにこの値を使う（剛性は変えない。肉抜きの表現）
+    /// 板の全質量（員数込み）。与えると質量行列だけ密度 × 板厚 × 面積の代わりにこの値を使う（剛性は変えない。肉抜きの表現）
     #[serde(default)]
     pub mass: Option<Qty<Mass>>,
+    /// 同じ姿勢を共有する複製の員数（無ければ 1）。`mass` が無いとき、密度 × 板厚 × 面積にかける（質量だけで、剛性は変えない）。
+    /// `mass` を与えたときは員数込みの全質量なので使わない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub count: Option<u32>,
 }
 
 /// 集中質量（搭載部品など）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalFemLumped {
     pub id: String,
@@ -137,6 +144,7 @@ pub struct ModalFemLumped {
 
 /// フレームの部材の断面（正方形。中実か、肉厚一定の角パイプ）。面積と断面二次モーメントは解析が出す（`beam`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalFemMemberSection {
     /// 外側の辺の長さ [m]
@@ -149,6 +157,7 @@ pub struct ModalFemMemberSection {
 /// フレーム（構体の枠）。箱（軸に平行）の 12 本の辺を、辺の上のパネルの節点どうしをつなぐ梁（部材）にする。
 /// 質量は部材に沿って配る（断面の寸法から出る質量ではなく、`mass` が正）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalFemFrame {
     pub id: String,
@@ -166,7 +175,7 @@ pub struct ModalFemFrame {
 /// 固定する対象。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModalFemTarget {
     /// 面（機体を囲む箱の面）にある節点
     Face { face: ModalFemFace },
@@ -178,6 +187,7 @@ pub enum ModalFemTarget {
 
 /// 固定の 1 件。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalFemFixedItem {
     pub target: ModalFemTarget,
@@ -189,7 +199,7 @@ pub struct ModalFemFixedItem {
 /// 拘束の種類。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModalFemSupport {
     /// 拘束なし（テストと診断）
     Free,
@@ -243,6 +253,7 @@ impl ModalFemSupport {
 
 /// モデルにしなかったパネル（理由つき。入力から出力へそのまま渡して、結果の読み手に見せる）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalFemSkipped {
     pub id: String,
@@ -252,6 +263,7 @@ pub struct ModalFemSkipped {
 
 /// `structure.modal_fem` の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalFemInput {
     pub panels: Vec<ModalFemPanel>,

@@ -485,6 +485,10 @@ pub struct SystemModesView {
     pub modes: Vec<SystemModeView>,
     /// 表を作るのに足りなかった入力（解析の `missing` と同じ形。電力の表で、消費電力を持つ部品や運用モードが無いとき）
     pub missing: Vec<fune_projection::MissingInput>,
+    /// モードによらない解析結果の判定（解析付きの電源表示の電力収支）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<super::CheckView>>")]
+    pub checks: Vec<super::CheckView>,
     /// 表の足もとに並べる合計・収支の行（上から順。どの行を出すかは系ごとに service が決める。数値の行列を持たない系は空）
     pub summary: Vec<ModeSummaryRow>,
 }

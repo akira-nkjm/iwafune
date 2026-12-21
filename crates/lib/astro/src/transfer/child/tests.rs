@@ -320,3 +320,72 @@ fn perigee_and_apogee_arrivals_differ_as_expected() {
         assert!(d.departure_declination_rad.abs() < 30f64.to_radians());
     }
 }
+
+/// 離心率が上限（`MAX_ECCENTRICITY`）を超える解は、区間の広げ方の端数で成功として返さずエラーにする。
+#[test]
+fn an_eccentricity_above_the_limit_is_an_error() {
+    let (q, r) = (R_EARTH + 300e3, 384_400e3);
+    for e in [
+        1.01 * MAX_ECCENTRICITY,
+        1.02 * MAX_ECCENTRICITY,
+        1.5 * MAX_ECCENTRICITY,
+    ] {
+        let tof = time_from_periapsis_s(MU_EARTH, q, r, e);
+        let res = solve_conic(MU_EARTH, q, r, tof);
+        assert!(res.is_err(), "e = {e}: {res:?}");
+    }
+}
+
+/// 子 → 親は出発の日にだけ子の状態を読む（到着の日は読まない）。親 → 子は到着の日にだけ読む。地球は暦の天体でないので含めない。
+/// 速度は ±60 s の中心差分なので、その前後の位置も読む。
+#[test]
+fn the_child_transfer_reads_only_the_day_it_takes_the_child_state() {
+    use crate::ephem::{Body, EphemerisSource};
+    let (depart, arrive) = (Epoch { j2000_s: 0.0 }, Epoch { j2000_s: 86_400.0 });
+    let bodies = (CentralBody::Earth, CentralBody::Moon);
+    let analytic = |_: Body, _: Epoch| EphemerisSource::Analytic;
+    let around = |t: Epoch| {
+        vec![
+            (Body::Moon, t),
+            (Body::Moon, t.plus_seconds(-60.0)),
+            (Body::Moon, t.plus_seconds(60.0)),
+        ]
+    };
+    assert_eq!(
+        child_reads(bodies, Direction::ToParent, (depart, arrive), &analytic),
+        around(depart)
+    );
+    assert_eq!(
+        child_reads(bodies, Direction::ToChild, (depart, arrive), &analytic),
+        around(arrive)
+    );
+}
+
+/// 月の部分表が到着の前後 30 s だけを覆うと、速度の中心差分（±60 s）は表の外の解析式の位置を読むので、出所は解析式。
+/// 表が到着の後ろへ 90 s 覆えば、速度は表の中の片側差分だけで求まるので DE440 のまま。
+#[test]
+fn the_points_of_the_velocity_difference_decide_the_source_too() {
+    use crate::ephem::{Body, EphemerisSource};
+    let (depart, arrive) = (Epoch { j2000_s: 0.0 }, Epoch { j2000_s: 86_400.0 });
+    let bodies = (CentralBody::Earth, CentralBody::Moon);
+    let all_de440 = |reads: &[(Body, Epoch)], src: &dyn Fn(Body, Epoch) -> EphemerisSource| {
+        reads
+            .iter()
+            .all(|(b, t)| src(*b, *t) == EphemerisSource::De440)
+    };
+    let table = |from: f64, to: f64| {
+        move |_: Body, e: Epoch| {
+            if (from..=to).contains(&(e.j2000_s - arrive.j2000_s)) {
+                EphemerisSource::De440
+            } else {
+                EphemerisSource::Analytic
+            }
+        }
+    };
+    let narrow = table(-30.0, 30.0);
+    let reads = child_reads(bodies, Direction::ToChild, (depart, arrive), &narrow);
+    assert!(!all_de440(&reads, &narrow), "{reads:?}");
+    let after = table(-30.0, 90.0);
+    let reads = child_reads(bodies, Direction::ToChild, (depart, arrive), &after);
+    assert!(all_de440(&reads, &after), "{reads:?}");
+}

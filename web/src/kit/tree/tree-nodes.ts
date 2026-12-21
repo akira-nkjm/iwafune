@@ -153,7 +153,7 @@ function groupPath(
 
 /**
  * カタログ品を `by` の分け方でフォルダーにまとめる。値の無い品は「未設定」のフォルダー（根では末尾）。
- * `kind` は種別定義の親子（`kinds` の `parent`）を入れ子のフォルダーにする。フォルダーの key は段の値の並びの JSON で一意。
+ * `kind` は種別定義の親子（`kinds` の `parent`）を入れ子のフォルダーにする。フォルダーの key は分け方と段の値の並びの JSON で一意（分け方が違えば、値の無いフォルダーも別の key）。
  */
 export function catalogTree<T extends CatalogTreeItem>(
   items: readonly T[],
@@ -171,7 +171,7 @@ export function catalogTree<T extends CatalogTreeItem>(
       const ids: (string | null)[] = [];
       for (const step of path) {
         ids.push(step.id);
-        const key = `folder/${JSON.stringify(ids)}`;
+        const key = `folder/${by}/${JSON.stringify(ids)}`;
         let node = children.find((n) => n.key === key);
         if (!node) {
           node = { key, label: step.label, children: [] };

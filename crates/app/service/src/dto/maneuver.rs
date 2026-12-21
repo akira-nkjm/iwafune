@@ -52,7 +52,13 @@ pub struct ManeuverText {
     /// 途中のスイングバイ（`"venus@2029-02-01T00:00:00Z"`、`,min_altitude=400 km`・`,powered=false` を続けられる。繰り返す旗。
     /// 日付と一緒にだけ書ける。GUI の編集では、書かれたものをそのまま送り返す）
     #[ts(as = "Option<Vec<String>>")]
+    #[serde(deserialize_with = "null_as_empty")]
     pub flybys: Vec<String>,
+}
+
+/// 明示の `null` を空の一覧として読む（TS の型は `null` を許す。キーの欠落は `#[serde(default)]` が空にする）。
+fn null_as_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::<Vec<String>>::deserialize(d)?.unwrap_or_default())
 }
 
 /// 目標の軌道の要素 1 つ。
@@ -89,4 +95,23 @@ pub struct ManeuverView {
     /// 欄の名前（`ManeuverText` の欄）→ 対象のパス（`maneuvers.RAISE.thruster`。診断の `DiagnosticView.path` と同じ）
     pub field_paths: BTreeMap<String, String>,
     pub file: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// `flybys` は TS の型どおり、明示の `null`・キーの欠落・空の配列がどれも空の一覧になり、書いた値は残る。
+    #[test]
+    fn flybys_accepts_null_missing_and_list() {
+        let read = |v: serde_json::Value| serde_json::from_value::<ManeuverText>(v).unwrap();
+        assert!(read(json!({ "id": "A", "flybys": null })).flybys.is_empty());
+        assert!(read(json!({ "id": "A" })).flybys.is_empty());
+        assert!(read(json!({ "id": "A", "flybys": [] })).flybys.is_empty());
+        assert_eq!(
+            read(json!({ "id": "A", "flybys": ["venus@2029-02-01T00:00:00Z"] })).flybys,
+            ["venus@2029-02-01T00:00:00Z"]
+        );
+    }
 }

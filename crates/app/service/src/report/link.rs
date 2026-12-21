@@ -106,6 +106,32 @@ fn rows(ctx: &Ctx, specs: &[(Text, Option<f64>, &str)]) -> Vec<Row> {
         .collect()
 }
 
+/// 地表の電力束密度の 3 行。値と限度は dB ではなく dBW/m²（基準帯域あたり）、余裕は差なので dB。
+fn pfd_rows(ctx: &Ctx, res: &LinkBudgetLinkResult) -> Vec<Row> {
+    let db = |v: Option<Decibel>| v.map(Decibel::value);
+    let levels = [
+        (Text::Pfd, db(res.pfd_dbw_m2), "Decibel"),
+        (Text::PfdLimit, db(res.pfd_limit_db), "Decibel"),
+    ];
+    let mut out: Vec<Row> = rows(ctx, &levels)
+        .into_iter()
+        .map(|row| with_unit(ctx, row, Text::PfdUnit))
+        .collect();
+    out.extend(rows(
+        ctx,
+        &[(Text::PfdMargin, db(res.pfd_margin_db), "Decibel")],
+    ));
+    out
+}
+
+/// 行の単位の列を、名前（`Text`）で書き換える（次元の自動の単位では足りない量の行）。
+fn with_unit(ctx: &Ctx, mut row: Row, unit: Text) -> Row {
+    if let Some(cell) = row.cells.last_mut() {
+        *cell = Cell::text(t(ctx.lang, unit));
+    }
+    row
+}
+
 fn table(ctx: &Ctx, variant: &str, subject: &str, caption: String, rows: Vec<Row>) -> Table {
     let mut notes = Vec::new();
     if variant == "result" {
@@ -173,7 +199,6 @@ fn result_table(
     scenario: &str,
     verdict: Option<Verdict>,
 ) -> Table {
-    let db = |v: Option<Decibel>| v.map(Decibel::value);
     let specs = [
         (Text::SlantRange, Some(res.slant_range.value()), "Length"),
         (Text::RangeMin, Some(res.range_min.value()), "Length"),
@@ -204,11 +229,9 @@ fn result_table(
             Some(res.max_data_rate.value()),
             "DataRate",
         ),
-        (Text::Pfd, db(res.pfd_dbw_m2), "Decibel"),
-        (Text::PfdLimit, db(res.pfd_limit_db), "Decibel"),
-        (Text::PfdMargin, db(res.pfd_margin_db), "Decibel"),
     ];
     let mut body = rows(ctx, &specs);
+    body.extend(pfd_rows(ctx, res));
     if let Some(v) = verdict {
         body.push(Row {
             style: RowStyle::Total,

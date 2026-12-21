@@ -45,4 +45,41 @@ describe("parseMarker / findMarkers", () => {
     expect(findMarkers(md).map((m) => m.route)).toEqual(["/a"]);
     expect(findMarkers("例: `<!-- screenshot: /x — X -->` と書く")).toEqual([]);
   });
+  it("行内のコードやエスケープの `<!--` ではコメントを始めない", () => {
+    const md =
+      "`<!--`\n```\n<!-- screenshot: /hidden — Inside code -->\n```\n<!-- screenshot: /visible — Outside code -->\n";
+    expect(findMarkers(md).map((m) => m.route)).toEqual(["/visible"]);
+    const esc = "\\<!--\n```\n<!-- screenshot: /hidden — H -->\n```\n<!-- screenshot: /v — V -->\n";
+    expect(findMarkers(esc).map((m) => m.route)).toEqual(["/v"]);
+  });
+  it("バックスラッシュが偶数個なら、それらが互いをエスケープするので `<!--` はコメントの開始", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/699#discussion_r4948153864
+    const two = "text \\\\<!-- screenshot: /design/x — 説明 -->\n";
+    expect(findMarkers(two).map((m) => m.route)).toEqual(["/design/x"]);
+    const three = "text \\\\\\<!-- screenshot: /design/y — 説明 -->\n";
+    expect(findMarkers(three)).toEqual([]);
+  });
+  it("リスト項目の中のコードの字下げは、タブを 4 桁のタブ位置で数える（空白に置き換えても同じ結果）", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/746#discussion_r4976150587
+    const body = (indent: string) =>
+      `- item\n  \`\`\`\n${indent}<!-- screenshot: /hidden — H -->\n  \`\`\`\n<!-- screenshot: /visible — V -->\n`;
+    expect(findMarkers(body("\t")).map((m) => m.route)).toEqual(["/visible"]);
+    expect(findMarkers(body("    ")).map((m) => m.route)).toEqual(["/visible"]);
+  });
+  it("水平線（`- - -`）はリスト項目ではない", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/746#discussion_r4976150601
+    const md =
+      "- - -\n  ```\n<!-- screenshot: /hidden — H -->\n  ```\n<!-- screenshot: /visible — V -->\n";
+    expect(findMarkers(md).map((m) => m.route)).toEqual(["/visible"]);
+  });
+  it("リスト項目の中で閉じていないフェンスは、リストの終わりで閉じる（Markdown のビルドと同じ範囲）", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/699#pullrequestreview-6374059653
+    const md = "- 項目\n  ```\n  code\n\n<!-- screenshot: /after — A -->\n";
+    expect(findMarkers(md).map((m) => m.route)).toEqual(["/after"]);
+    const inside =
+      "- 項目\n  ```\n  <!-- screenshot: /in — I -->\n  ```\n<!-- screenshot: /out — O -->\n";
+    expect(findMarkers(inside).map((m) => m.route)).toEqual(["/out"]);
+    const top = "```\n<!-- screenshot: /in — I -->\n\n<!-- screenshot: /still-in — S -->\n";
+    expect(findMarkers(top)).toEqual([]);
+  });
 });

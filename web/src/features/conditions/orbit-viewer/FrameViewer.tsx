@@ -23,8 +23,10 @@ import {
   eclipseAt,
   isHeliocentric,
   phaseTitle,
+  reconcilePhases,
   spanOf,
   togglePhase,
+  unframedIndices,
   viewableIndices,
 } from "./view-model";
 import { centralRadius } from "./viewer-data";
@@ -88,6 +90,14 @@ export function FrameViewer({
   const viewable = useMemo(() => viewableIndices(view, frame), [view, frame]);
   const [enabled, setEnabled] = useState<number[]>(initial?.enabled ?? viewable);
   const [selected, setSelected] = useState<number | null>(initial?.selected ?? null);
+  // 再取得で区間の並びが変わったら、添字ではなく区間の ID で描く区間と時刻を動かす区間を引き継ぐ
+  const [seenPhases, setSeenPhases] = useState(view.phases);
+  if (seenPhases !== view.phases) {
+    const next = reconcilePhases(seenPhases, view.phases, enabled, selected, viewable);
+    setSeenPhases(view.phases);
+    setEnabled(next.enabled);
+    setSelected(next.selected);
+  }
   const [mode, setMode] = useState<ViewMode | null>(initial?.mode ?? null);
   const [rotatingPick, setRotatingPick] = useState<number | null>(initial?.rotatingFrame ?? null);
   const [planeDim, setPlaneDim] = useState<PlaneDim>(initial?.planeDim ?? "plane");
@@ -112,9 +122,13 @@ export function FrameViewer({
 
   // フレームが複数あるとき、ほかのフレームの区間も一覧に出す（描けないので、どのフレームの表示にあるかを添える）
   const elsewhere = useMemo(() => otherFramePhases(frames, frame), [frames, frame]);
+  // どのフレームにも入らない区間（サンプルを取れなかったもの）も、不足入力と失敗の理由を見せるために出す
   const listed = useMemo(
-    () => [...frame.phases, ...elsewhere.keys()].sort((a, b) => a - b),
-    [frame, elsewhere],
+    () =>
+      [...frame.phases, ...elsewhere.keys(), ...unframedIndices(view, frames)].sort(
+        (a, b) => a - b,
+      ),
+    [view, frame, frames, elsewhere],
   );
 
   const current = currentPhase(enabled, selected);

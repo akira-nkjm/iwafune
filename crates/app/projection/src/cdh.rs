@@ -12,10 +12,13 @@ use sat_analysis::cdh::DataBudgetInput;
 use sat_analysis::cdh::data_budget::{DataBudgetModeShare, DataBudgetPart, DataBudgetStorage};
 use sat_units::typed::{Fraction, Qty};
 
+/// 発生レートの属性。
+const RATES: [&str; 2] = ["hk_rate", "mission_rate"];
+
 /// `cdh.data_budget`
 pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let parts = data_parts(ctx);
+    let parts = data_parts(ctx, &mut m);
     if parts.is_empty() {
         m.push(
             Target::any_part("hk_rate"),
@@ -88,19 +91,34 @@ pub fn mode_shares(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetMo
     }
 }
 
-/// データを発生する部品の射影（モード表示とデータ量で共用）。
-pub fn data_parts(ctx: &Context<'_>) -> Vec<DataBudgetPart> {
+/// データを発生する部品の射影（モード表示とデータ量で共用）。レートが書かれているのにスカラーでも状態ごとの値でもない
+/// （ベクトルなど）ときと、単位が読めず SI の値にならないときは、部品を外さず・空の表にせず、対象を名指しして不足入力に記録する（記入の有無は `parts::written`）。
+pub fn data_parts(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetPart> {
+    let rate = |p: &fune_model::resolve::ResolvedPart, attr: &str, m: &mut MissingInputs| {
+        let table = state_values(ctx, p, attr);
+        if table.is_none() && (ctx.attr(p, attr).is_some() || crate::parts::written(p, attr)) {
+            m.push(
+                Target::attr(&p.id, attr),
+                "Data rate (a value, or a value per state)",
+            );
+        }
+        table.unwrap_or_default()
+    };
     ctx.resolved
         .parts
         .values()
-        .filter(|p| p.value("hk_rate").is_some() || p.value("mission_rate").is_some())
+        .filter(|p| {
+            RATES
+                .iter()
+                .any(|a| p.value(a).is_some() || crate::parts::written(p, a))
+        })
         .map(|p| DataBudgetPart {
             id: p.id.clone(),
             count: p.count_or_one(),
             redundancy: crate::parts::redundancy(p),
             states: p.states.clone(),
-            hk_rate: state_values(ctx, p, "hk_rate").unwrap_or_default(),
-            mission_rate: state_values(ctx, p, "mission_rate").unwrap_or_default(),
+            hk_rate: rate(p, "hk_rate", m),
+            mission_rate: rate(p, "mission_rate", m),
         })
         .collect()
 }

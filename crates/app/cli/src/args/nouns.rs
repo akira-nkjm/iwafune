@@ -367,7 +367,7 @@ pub struct NetArgs {
     #[arg(long)]
     pub source: Option<String>,
     /// Rail voltage (e.g. `"12 V"`)
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub rail: Option<String>,
     /// Current limit (e.g. `"2 A"`)
     #[arg(long)]
@@ -592,8 +592,14 @@ pub enum ViewCmd {
         #[arg(long, allow_hyphen_values = true)]
         pos: String,
         /// Size `W,H` (integers)
-        #[arg(long)]
+        #[arg(long, conflicts_with_all = ["width", "height"])]
         size: Option<String>,
+        /// Width only (integer; leaves the height automatic)
+        #[arg(long)]
+        width: Option<i32>,
+        /// Height only (integer; leaves the width automatic)
+        #[arg(long)]
+        height: Option<i32>,
         #[command(flatten)]
         edit: EditOpts,
     },

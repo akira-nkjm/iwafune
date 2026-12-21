@@ -5,6 +5,7 @@ import {
   helioMissionFixture,
   orbitViewFixture as view,
 } from "@/test/orbit-view";
+import { toPlane } from "./rotating-model";
 import {
   bracket,
   currentPhase,
@@ -14,13 +15,16 @@ import {
   isHeliocentric,
   isViewable,
   missionTime,
+  orbitLayers,
   phaseTone,
+  reconcilePhases,
   scale3,
   sceneExtent,
   sliceByTime,
   subSatellitePoint,
   sunDirection,
   togglePhase,
+  unframedIndices,
   unit,
   unviewableReason,
   vecAt,
@@ -95,6 +99,50 @@ describe("蝕の区間の線", () => {
   });
 });
 
+describe("軌道の層", () => {
+  it("選んだ区間の順と色を保ち、対応する蝕だけを平面へ写す", () => {
+    if (!path) throw new Error("fixture");
+    const layers = orbitLayers(
+      [
+        { index: 4, path },
+        { index: 0, path },
+      ],
+      view.eclipses,
+      toPlane,
+    );
+    expect(layers.map(({ index, tone }) => ({ index, tone }))).toEqual([
+      { index: 4, tone: phaseTone(4) },
+      { index: 0, tone: phaseTone(0) },
+    ]);
+    expect(layers[0]?.eclipses).toEqual([]);
+    expect(layers[1]?.eclipses.map(({ kind }) => kind)).toEqual(["penumbra", "umbra"]);
+    expect(layers[1]?.eclipses[1]?.points).toEqual([
+      [-3_500_000, 3_500_000],
+      [-7_000_000, 0],
+      [-3_500_000, -3_500_000],
+    ]);
+  });
+
+  it("軌道の点と補間した蝕の両端を同じ縮尺で 3D に写す", () => {
+    if (!path) throw new Error("fixture");
+    const [layer] = orbitLayers([{ index: 0, path }], view.eclipses, (points) =>
+      scale3(points, 0.5),
+    );
+    expect(layer?.points).toEqual([
+      [3_500_000, 0, 0],
+      [0, 3_500_000, 0],
+      [-3_500_000, 0, 0],
+      [0, -3_500_000, 0],
+      [3_500_000, 0, 0],
+    ]);
+    expect(layer?.eclipses[1]?.points).toEqual([
+      [-1_750_000, 1_750_000, 0],
+      [-3_500_000, 0, 0],
+      [-1_750_000, -1_750_000, 0],
+    ]);
+  });
+});
+
 describe("直下点", () => {
   it("線分の中の時刻は補間し、日付変更線の境の点は両側の線分で同じ時刻", () => {
     if (!track) throw new Error("fixture");
@@ -155,6 +203,10 @@ describe("区間の切り替えと選び", () => {
       "missing",
       "error",
     ]);
+    // 軌跡が作れていれば、不足入力が残っていても描く（診断は別に出す）
+    const withMissing = { ...ok, missing: missing.missing };
+    expect(isViewable(withMissing)).toBe(true);
+    expect(unviewableReason(withMissing)).toBeNull();
     const frame = view.frames[0];
     if (!frame) throw new Error("fixture");
     expect(viewableIndices(view, frame)).toEqual([0]);
@@ -179,5 +231,50 @@ describe("図の大きさ", () => {
     expect(sceneExtent(view, [0], 3_500_000)).toBeCloseTo(2, 12);
     expect(sceneExtent(view, [], 3_500_000)).toBeCloseTo(1, 12);
     expect(scale3([[2, 4, 6]], 0.5)).toEqual([[1, 2, 3]]);
+  });
+});
+
+describe("再取得での描く区間の照らし合わせ", () => {
+  const ph = (id: string) => ({ ...earthPhase, id });
+  it("添字がずれても区間の ID で追う。なくなった区間は外し、新しい区間は描く", () => {
+    const prev = [ph("A"), ph("B"), ph("C")];
+    const next = [ph("B"), ph("C"), ph("D")];
+    // A と C を描き、C の時刻を動かしていた。A はなくなり、D が増えた
+    expect(reconcilePhases(prev, next, [0, 2], 2, [0, 1, 2])).toEqual({
+      enabled: [1, 2],
+      selected: 1,
+    });
+  });
+  it("明示の選択がなくても、時刻を動かしていた区間（先頭）を ID で引き継ぐ", () => {
+    // 先頭は A だった。並びが [B, A] に変わっても、時刻の対象は A のまま
+    expect(reconcilePhases([ph("A"), ph("B")], [ph("B"), ph("A")], [0, 1], null, [0, 1])).toEqual({
+      enabled: [0, 1],
+      selected: 1,
+    });
+    // 並びが変わらなければ、明示の選択のないまま
+    expect(reconcilePhases([ph("A"), ph("B")], [ph("A"), ph("B")], [0, 1], null, [0, 1])).toEqual({
+      enabled: [0, 1],
+      selected: null,
+    });
+  });
+  it("描けなくなった区間は外し、区間が減って添字が範囲外にならない", () => {
+    const prev = [ph("A"), ph("B"), ph("C")];
+    const next = [ph("A")];
+    expect(reconcilePhases(prev, next, [0, 1, 2], 2, [0])).toEqual({
+      enabled: [0],
+      selected: null,
+    });
+  });
+});
+
+describe("フレームに所属しない区間", () => {
+  it("どのフレームにも入らない区間（失敗したもの）の添字を返す", () => {
+    const frames = [{ ...view.frames[0]!, phases: [0] }];
+    const v = {
+      ...view,
+      phases: [view.phases[0]!, { ...earthPhase, id: "X", path: null }],
+      frames,
+    };
+    expect(unframedIndices(v, frames)).toEqual([1]);
   });
 });

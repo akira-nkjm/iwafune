@@ -2,7 +2,7 @@
 //! 1 点の入熱の計算は親の `absorbed`。
 
 use super::{
-    Blockers, Geometry, ThermalEnvironment, ThermalExposure, absorbed, absorbed_with,
+    Blockers, Geometry, ThermalEnvironment, ThermalExposure, absorbed_posed, absorbed_with,
     timeline_geometry,
 };
 use crate::spec::{
@@ -16,11 +16,24 @@ use sat_astro::math::Vec3;
 use sat_astro::orbit::semi_major_axis_from_altitude;
 use sat_astro::timeline::{TimelineSample, TimelineSpec, time_mean};
 use sat_units::typed::{Fraction, Power, Qty};
+use std::borrow::Cow;
 use std::rc::Rc;
+
+impl ExternalHeat {
+    /// この入熱と同じ姿勢の係数で宇宙へ放射する網（定常解を解くのに使う。係数が書かれた姿勢のままなら元の網）。
+    pub(crate) fn network<'a>(&self, net: &'a Compiled) -> Cow<'a, Compiled> {
+        match &self.space {
+            Some(space) => Cow::Owned(net.with_space(space.clone())),
+            None => Cow::Borrowed(net),
+        }
+    }
+}
 
 /// 節点ごとの外部入熱 [W] と、影を数えたときの面の日照割合の報告。
 pub(crate) struct ExternalHeat {
     pub q: Vec<f64>,
+    /// 宇宙への放射の係数 [W/K⁴] の、入熱と同じサンプルでの平均（関節の姿勢で覆いが変わるとき。書かれた姿勢のままなら `None` で `Compiled::space`）
+    pub space: Option<Vec<f64>>,
     pub shadowing: Option<ShadowingReport>,
 }
 
@@ -150,29 +163,30 @@ pub(crate) fn mean_heat(
     let env = env.resolve(spec.orbit().central())?;
     let (t, geo) = timeline_geometry(spec)?;
     let ranges = orbit_ranges(&t, spec.orbit().cycle());
-    let per_sample: Vec<Vec<f64>> = joint_samples(net, &geo)
-        .map(|(g, poses)| absorbed(net, &env, g, &poses))
-        .collect();
-    let q = (0..net.len())
-        .map(|i| {
-            let v: Vec<f64> = per_sample.iter().map(|q| q[i]).collect();
-            orbit_mean(&t, &v, &ranges)
-        })
-        .collect();
+    let (per_sample, spaces): (Vec<Vec<f64>>, Vec<Option<Vec<f64>>>) = joint_samples(net, &geo)
+        .map(|(g, poses)| absorbed_posed(net, &env, g, &poses))
+        .unzip();
+    let average = |at: &dyn Fn(usize, usize) -> f64| -> Vec<f64> {
+        (0..net.len())
+            .map(|i| {
+                let v: Vec<f64> = (0..per_sample.len()).map(|k| at(k, i)).collect();
+                orbit_mean(&t, &v, &ranges)
+            })
+            .collect()
+    };
+    let q = average(&|k, i| per_sample[k][i]);
+    // 宇宙への放射の係数は、入熱と同じサンプルの平均（一定の節点温度なら、放射の平均は係数の平均 × T⁴）。
+    // 動かした姿勢が 1 つも無ければ書かれた姿勢の係数のまま
+    let space = spaces
+        .iter()
+        .any(Option::is_some)
+        .then(|| average(&|k, i| spaces[k].as_ref().map_or(net.space[i], |v| v[i])));
     let mean = |v: &[f64]| orbit_mean(&t, v, &ranges);
     Ok(ExternalHeat {
         q,
+        space,
         shadowing: shadowing_report(net, &env, &geo, &mean),
     })
-}
-
-/// 時系列の入熱の周回平均 [W]（[`mean_heat`] の入熱だけ）。
-pub(crate) fn mean_absorbed(
-    net: &Compiled,
-    env: &ThermalEnvironment,
-    spec: &TimelineSpec,
-) -> Result<Vec<f64>, AnalysisError> {
-    Ok(mean_heat(net, env, spec)?.q)
 }
 
 /// 定常解析の入熱 [W] と、影の報告。
@@ -209,8 +223,10 @@ pub(crate) fn exposure_heat(
                 solar_flux_w_m2: flux,
                 r_m: r,
             };
+            let (q, space) = absorbed_posed(net, &env, &g, &net.motion.at(g.sun_dir, &[]));
             Ok(ExternalHeat {
-                q: absorbed(net, &env, &g, &net.motion.at(g.sun_dir, &[])),
+                q,
+                space,
                 shadowing: shadowing_report(net, &env, &[g], &|v| {
                     v.first().copied().unwrap_or(0.0)
                 }),

@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router";
 import { FINDING_ANALYSES } from "@/analysis/geometry-findings";
 import { analysisOutput } from "@/api/analysis-output";
 import { q, useDesign } from "@/api/queries";
-import type { AnalysisRunResult, DesignView } from "@/api/types";
+import type { AnalysisRunResult, DesignView, PartRow } from "@/api/types";
 import { useT } from "@/i18n";
 import { SkeletonBlock } from "@/kit/feedback/Loading";
 import { QueryState } from "@/kit/feedback/QueryState";
@@ -86,13 +86,22 @@ function LayoutContent({ design }: { design: DesignView }) {
         {(rows) => (
           <LazyLayout3D
             variant="placement"
-            design={{ ...design, parts: rows }}
+            design={{ ...design, parts: parts.isPlaceholderData ? withoutPoseState(rows) : rows }}
             configuration={configuration}
             com={com}
             findings={findings}
+            editable={!parts.isPlaceholderData}
           />
         )}
       </QueryState>
     </>
   );
+}
+
+/**
+ * 前の形態の行を出している間（`keepPreviousData`）の行。`mount.overridden` は問い合わせた形態のものなので、
+ * 新しい形態の上書きとして出さないよう外す（形態の一覧から読む根の部品は影響を受けない）。
+ */
+function withoutPoseState(rows: PartRow[]): PartRow[] {
+  return rows.map((p) => (p.mount ? { ...p, mount: { ...p.mount, overridden: false } } : p));
 }

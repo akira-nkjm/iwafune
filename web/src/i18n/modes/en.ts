@@ -97,6 +97,8 @@ export const modesEn: typeof modesJa = {
       rename: "Rename",
       remove: "Delete",
       renameTitle: (id: string) => `Rename mode ${id}`,
+      renameBlocked:
+        "Rename is unavailable while there are unsaved changes. Save or discard them first.",
       renameDescription: "The display order and analysis cases that refer to it are rewritten too.",
       renameSummary: (id: string, to: string) => `Mode ${id} → ${to}`,
       renameConfirm: "Rename",

@@ -50,6 +50,22 @@ fn check_frame(f: &ModalFemFrame) -> Result<(), AnalysisError> {
     }
 }
 
+/// 節点数の見積りの上限（これを超える要素の大きさは、確保の前に入力エラーにする）。
+pub const MAX_ESTIMATED_NODES: f64 = 200_000.0;
+
+/// 要素の大きさが細かすぎて節点が際限なく増える入力を、メッシュを作る前に拒否する。
+/// 見積りは [`super::mesh::estimated_nodes`]（共通の格子の分割を含み、共有する節点は数え直すので、実際より多めになる）。
+fn check_mesh_cost(input: &ModalFemInput) -> Result<(), AnalysisError> {
+    let h = super::mesh::mesh_size(input);
+    let estimate = super::mesh::estimated_nodes(input);
+    if estimate > MAX_ESTIMATED_NODES {
+        return Err(invalid(format!(
+            "The mesh size {h} m would make about {estimate:.0} nodes, more than the limit of {MAX_ESTIMATED_NODES:.0}; use a larger mesh size"
+        )));
+    }
+    Ok(())
+}
+
 /// 入力の検査。
 pub fn check(input: &ModalFemInput) -> Result<(), AnalysisError> {
     if input.panels.is_empty() {
@@ -104,7 +120,7 @@ pub fn check(input: &ModalFemInput) -> Result<(), AnalysisError> {
             .drilling_factor
             .is_none_or(|f| f.is_finite() && f >= 0.0);
     if settings_ok {
-        Ok(())
+        check_mesh_cost(input)
     } else {
         Err(invalid(
             "The mesh size must be positive, and the tolerance, distributed mass and drilling factor must not be negative"

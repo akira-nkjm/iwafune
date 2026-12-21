@@ -1,3 +1,4 @@
+use crate::logarithmic::{linear_to_log, log_to_linear};
 use crate::{DimError, Dimension};
 
 /// 単位。SI 値との対応は 2 種類ある（[`Unit::to_si`] / [`Unit::from_si`]）:
@@ -27,16 +28,20 @@ enum Mapping {
     Logarithmic { factor: f64 },
 }
 
+/// 単位の解析、換算、算術で発生するエラー。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum UnitError {
+    /// 換算元と換算先の次元が一致しない。
     DimensionMismatch,
+    /// オフセット付きの単位を複合式の演算に使った。
     AffineInArithmetic,
     /// 対数単位（`dB`/`dBm` 等）を積・商・冪・接頭辞・複合式に入れた。
     /// 対数の値どうしの和は線形の積であり、一次式の単位代数では意味が変わるため拒否する。
     LogarithmicInArithmetic,
     /// 対数単位へ変換する SI 値が正でない（0・負・NaN）。`10 log10` が有限にならない。
     NonPositiveForLogarithmic,
+    /// 単位の記号や式を解析できない。
     UnknownUnit,
     /// `krad` / `Mrad` のように、倍率が 1 より大きい接頭辞を `rad` に付けた。
     /// 放射線分野の `krad`（1000 rad = 10 Gy、旧吸収線量単位）と角度の区別が付かないため拒否する。
@@ -44,7 +49,9 @@ pub enum UnitError {
     AmbiguousRadian,
     /// 単位式の冪に小数（`Hz^0.5`）を書いた。分数は括弧付きの `^(1/2)` で書く。
     DecimalExponent,
+    /// 名前付きの次元が見つからない。
     UnknownDimension,
+    /// 次元の算術で指数が表現範囲を超えた。
     Dim(DimError),
     /// try_mul/try_div の結果 scale が非有限またはゼロ（オーバー/アンダーフロー）。
     ScaleOutOfRange,
@@ -126,18 +133,22 @@ impl Unit {
         }
     }
 
+    /// 単位の物理次元を返す。
     pub fn dimension(&self) -> Dimension {
         self.dimension
     }
 
+    /// 一次式の倍率、または対数単位の線形の基準値を返す。
     pub fn scale(&self) -> f64 {
         self.scale
     }
 
+    /// 一次式の SI オフセットを返す。対数単位では 0。
     pub fn offset(&self) -> f64 {
         self.offset
     }
 
+    /// SI への一次式がゼロ以外のオフセットを持つかを返す。
     pub fn is_affine(&self) -> bool {
         self.offset != 0.0
     }
@@ -167,18 +178,18 @@ impl Unit {
     pub fn to_si(&self, value: f64) -> f64 {
         match self.mapping {
             Mapping::Linear => value * self.scale + self.offset,
-            Mapping::Logarithmic { factor } => self.scale * libm::exp10(value / factor),
+            Mapping::Logarithmic { factor } => log_to_linear(value, self.scale, factor),
         }
     }
 
     /// SI 値を表示値に直す。
     ///
-    /// 対数単位では `si = 0` が `-∞`、負・NaN が NaN になる（`log10` の IEEE の振る舞い）。
+    /// 対数単位では `si = 0` が係数の符号に応じた無限大、負・NaN が NaN になる（`log10` の IEEE の振る舞い）。
     /// 黙って非有限値を流さないため、検査付きの変換は [`Unit::convert`] を使う。
     pub fn from_si(&self, si: f64) -> f64 {
         match self.mapping {
             Mapping::Linear => (si - self.offset) / self.scale,
-            Mapping::Logarithmic { factor } => factor * libm::log10(si / self.scale),
+            Mapping::Logarithmic { factor } => linear_to_log(si, self.scale, factor),
         }
     }
 
@@ -199,6 +210,7 @@ impl Unit {
         Ok(to.from_si(si))
     }
 
+    /// 線形単位の積を求める。非線形の単位や表現範囲を超える結果はエラーを返す。
     pub fn try_mul(&self, rhs: &Unit) -> Result<Unit, UnitError> {
         self.ensure_linear(rhs)?;
         let dimension = self
@@ -209,6 +221,7 @@ impl Unit {
         Ok(Unit::new(dimension, scale, 0.0))
     }
 
+    /// 線形単位の商を求める。非線形の単位や表現範囲を超える結果はエラーを返す。
     pub fn try_div(&self, rhs: &Unit) -> Result<Unit, UnitError> {
         self.ensure_linear(rhs)?;
         let dimension = self

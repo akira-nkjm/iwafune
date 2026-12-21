@@ -128,12 +128,24 @@ fn try_step<S: OdeState>(
 }
 
 /// 受理したステップに密出力用の追加段（k13..k15）を足す。
-pub(super) fn extend_for_dense<S: OdeState>(f: &impl Fn(f64, &S) -> S, step: &mut Step<S>) {
+/// 追加段の状態や微分が有限でなければエラー（NaN のまま補間して、イベントや出力を黙って誤らないように）。
+pub(super) fn extend_for_dense<S: OdeState>(
+    f: &impl Fn(f64, &S) -> S,
+    step: &mut Step<S>,
+) -> Result<(), AstroError> {
     for stage in (N_STAGES + 1)..N_STAGES_EXTENDED {
         let ys = stage_state(&step.y0, &step.k, &A[stage][..stage], step.h);
-        let kj = f(step.t0 + C[stage] * step.h, &ys);
+        let t_stage = step.t0 + C[stage] * step.h;
+        if !is_finite(&ys) {
+            return Err(not_finite(t_stage));
+        }
+        let kj = f(t_stage, &ys);
+        if !is_finite(&kj) {
+            return Err(not_finite(t_stage));
+        }
         step.k.push(kj);
     }
+    Ok(())
 }
 
 fn error_norm<S: OdeState>(cfg: &Dop853, y0: &S, y1: &S, k: &[S], h: f64) -> f64 {
@@ -150,8 +162,24 @@ fn error_norm<S: OdeState>(cfg: &Dop853, y0: &S, y1: &S, k: &[S], h: f64) -> f64
             e3 += E3[stage] * v;
             e5 += E5[stage] * v;
         }
-        err3 += (e3 / sc) * (e3 / sc);
-        err5 += (e5 / sc) * (e5 / sc);
+        // 尺度が 0（atol = 0 で y が 0）の成分は、誤差が 0 なら無視し、0 でなければ無限大（棄却）にする。
+        // 0/0 の NaN が全体の誤差ノルムを NaN にして、誤差制御を無効にするのを防ぐ。
+        let ratio = |e: f64| {
+            if sc > 0.0 {
+                e / sc
+            } else if e == 0.0 {
+                0.0
+            } else {
+                f64::INFINITY
+            }
+        };
+        let (r3, r5) = (ratio(e3), ratio(e5));
+        // 無限大のまま 2 乗和に入れると `h·err5·√(1/(n·deno))` が ∞·0 の NaN になり、棄却されず受理される。合成の前に棄却する。
+        if r3.is_infinite() || r5.is_infinite() {
+            return f64::INFINITY;
+        }
+        err3 += r3.powi(2);
+        err5 += r5.powi(2);
     }
     let deno = if err5 + 0.01 * err3 > 0.0 {
         err5 + 0.01 * err3
@@ -174,7 +202,7 @@ fn initial_step<S: OdeState>(
     let (ys, ks) = (y0.as_slice(), k0.as_slice());
     let (mut dny, mut dnf) = (0.0, 0.0);
     for (y, k) in ys.iter().zip(ks.iter()) {
-        let sc = scale(cfg, *y, *y);
+        let sc = scale(cfg, *y, *y).max(f64::MIN_POSITIVE);
         dny += (y / sc) * (y / sc);
         dnf += (k / sc) * (k / sc);
     }
@@ -188,7 +216,7 @@ fn initial_step<S: OdeState>(
     let k1 = f(t0 + h0, &y1);
     let mut der2 = 0.0;
     for ((y, a), b) in ys.iter().zip(ks.iter()).zip(k1.as_slice().iter()) {
-        let d = (b - a) / scale(cfg, *y, *y);
+        let d = (b - a) / scale(cfg, *y, *y).max(f64::MIN_POSITIVE);
         der2 += d * d;
     }
     let der2 = der2.sqrt() / h0;
@@ -312,9 +340,13 @@ pub(super) fn integrate_at<S: OdeState>(
     if idx == times.len() {
         return Ok(out);
     }
+    let mut dense_failed = None;
     drive(cfg, f, t0, x0, t_end, None, |step, t_new| {
         if idx < times.len() && times[idx] <= t_new {
-            extend_for_dense(f, step);
+            if let Err(e) = extend_for_dense(f, step) {
+                dense_failed = Some(e);
+                return Control::Stop;
+            }
             while idx < times.len() && times[idx] <= t_new {
                 let ti = times[idx];
                 out.push(if ti >= t_new {
@@ -327,6 +359,9 @@ pub(super) fn integrate_at<S: OdeState>(
         }
         Control::Continue
     })?;
+    if let Some(e) = dense_failed {
+        return Err(e);
+    }
     Ok(out)
 }
 
@@ -363,6 +398,20 @@ pub(super) fn validate<S: OdeState>(
 #[cfg(test)]
 mod tests {
     use super::super::Dop853;
+
+    /// 尺度が 0（atol = 0 で y が 0）の成分に非零の誤差があれば、誤差ノルムは NaN ではなく無限大（棄却）。
+    #[test]
+    fn a_nonzero_error_on_a_zero_scale_component_is_rejected() {
+        let cfg = Dop853 {
+            rtol: 1e-10,
+            atol: 0.0,
+            ..Dop853::default()
+        };
+        let mut k = vec![[0.0_f64]; super::N_STAGES];
+        k[0] = [1.0];
+        let norm = super::error_norm(&cfg, &[0.0], &[0.0], &k, 1.0);
+        assert_eq!(norm, f64::INFINITY);
+    }
 
     /// 二体問題（μ = 1、円軌道）: 1 周後に元の位置へ戻る。
     #[test]

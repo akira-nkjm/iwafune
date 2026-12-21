@@ -1,4 +1,5 @@
 import type { Connection } from "@xyflow/react";
+import type { DesignView } from "@/api/types";
 import { getT } from "@/i18n";
 import type { DiagramModel } from "../model";
 
@@ -16,12 +17,21 @@ function endOf(
   handle: string | null | undefined,
   nets: Map<string, string | null>,
 ): End | null {
-  if (node.startsWith("junction:")) return { junction: node.slice("junction:".length) };
+  const junction = model.junctions.find((j) => j.id === node);
+  if (junction) return { junction: junction.net };
   const card = model.cards.find((c) => c.id === node);
   const port = card?.ports.find((p) => p.id === handle);
   const part = card?.members[0];
   if (!card || !port || !part || card.members.length > 1) return null;
   return { part, port: port.port, net: nets.get(`${part}.${port.port}`) ?? null };
+}
+
+/** 端子（`部品.ポート`）→ 接続しているネット（未接続は null）。API の部品の端子の接続先をそのまま引く */
+export function portNetsOf(design: DesignView | undefined): Map<string, string | null> {
+  const nets = new Map<string, string | null>();
+  for (const part of design?.parts ?? [])
+    for (const port of part.ports) nets.set(`${part.id}.${port.id}`, port.net);
+  return nets;
 }
 
 /**

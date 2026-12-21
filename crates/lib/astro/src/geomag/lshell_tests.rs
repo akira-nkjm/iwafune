@@ -286,3 +286,28 @@ fn l_shell_timing() {
         eprintln!("{label}: {:.1} us per L ({ok}/{} ok)", dt * 1e6, pts.len());
     }
 }
+
+/// 赤道上の初期点が磁力線に沿う |B| の局所最大になる合成の場（g10 = g30 = −30000 nT、g50 = −72000/7 nT）。
+/// 極小の向きへ進めず、最大点を極小として L を返してはならない。
+#[test]
+fn an_equatorial_local_maximum_of_b_is_not_a_minimum() {
+    let mdl = model(vec![
+        term(1, 0, -30_000.0, 0.0),
+        term(3, 0, -30_000.0, 0.0),
+        term(5, 0, -72_000.0 / 7.0, 0.0),
+    ]);
+    let snap = mdl.at(epoch());
+    for r in [A, 1.02 * A] {
+        let p = at(r, 0.0, 0.3);
+        let got = snap.l_shell(p, &LOptions::default()).expect("closed line");
+        // 極大から極小へ進むので、最小点は初期点と別で、|B| はそこで小さい
+        assert!(got.b_over_b0 > 1.0 + 1e-6, "r = {r}: {got:?}");
+        assert!((got.minimum_ecef_m - p).norm() > 1e3, "r = {r}: {got:?}");
+        assert!(got.i_m > 0.0);
+    }
+    // 遠い赤道（1.1 a）は本当の極小なので、これまでどおり初期点が極小
+    let far = snap
+        .l_shell(at(1.1 * A, 0.0, 0.3), &LOptions::default())
+        .expect("closed line");
+    assert_eq!(far.i_m, 0.0);
+}

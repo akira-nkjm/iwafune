@@ -21,8 +21,10 @@ export const keys = {
       ? (["design", "system_modes", system, opsJson] as const)
       : (["design", "system_modes", system, opsJson, summary] as const),
   /** 解析も回した系別のモード表示（電源のモードタブ・時系列タブ）。解析の再計算・暦の取得でも無効化する */
-  analyzedModes: (system: string, kase: string | null, opsJson: string) =>
-    ["analysis", "system_modes", system, kase, opsJson] as const,
+  analyzedModes: (system: string, kase: string | null, opsJson: string, summary = "all") =>
+    summary === "all"
+      ? (["analysis", "system_modes", system, kase, opsJson] as const)
+      : (["analysis", "system_modes", system, kase, opsJson, summary] as const),
   /** 解析も回した系別のモード表示すべて（「再計算」で無効化する先頭） */
   analyzedModesAll: ["analysis", "system_modes"] as const,
   /** 熱の結合・表面の表。`opsJson` は保存していない編集（下書き）を当てたもの（空なら保存済みの設計）。解析の結果と同じく編集で無効化する */
@@ -76,6 +78,8 @@ export const keys = {
   /** 季節解析から作った新しいケースの Op（`POST /ops/case_from_eclipse`。書き込まない）。revision が変われば別のキー */
   eclipseCaseOp: (revision: string | null, json: string) =>
     ["eclipse-case-op", revision, json] as const,
+  /** 季節解析・最悪の日から作ったケースの Op すべて（天体の暦の読み込みで無効化する先頭） */
+  caseOpsAll: [["eclipse-case-op"], ["geometry-case-ops"]] as const,
 };
 
 /** どの Op の後でも無効化するキーの先頭（設計・診断・解析・バジェットはすべて設計から導出される） */
@@ -87,6 +91,13 @@ export const invalidatedByOps: readonly (readonly string[])[] = [
   keys.analysisResults,
   ["budget"],
   keys.compliance,
+];
+
+/** 天体の暦（DE440）の読み込みで無効化するキーの先頭。設計の revision は変わらないが、解析と、解析から導く表・ケースの Op は変わる */
+export const invalidatedByEphemeris: readonly (readonly string[])[] = [
+  keys.analysisResults,
+  keys.compliance,
+  ...keys.caseOpsAll,
 ];
 
 /**

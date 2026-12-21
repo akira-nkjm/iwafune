@@ -18,6 +18,10 @@ maneuver: string | null,
  */
 thrusting: boolean, 
 /**
+ * 区間の軌道が見積もりの仮置きか（軌道を伝播しない天体間の低推力の移動中。軌道は出発した天体のままで、移動中の状態ではない）
+ */
+estimated: boolean, 
+/**
  * 区間の始めの質量（推薬を求めたときだけ）
  */
 mass: number | null, 

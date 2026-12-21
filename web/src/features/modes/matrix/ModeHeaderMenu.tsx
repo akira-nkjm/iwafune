@@ -9,6 +9,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 
@@ -17,10 +18,13 @@ export function ModeHeaderMenu({
   mode,
   previous,
   next,
+  drafted = false,
 }: {
   mode: ModeHeader;
   previous?: string;
   next?: string;
+  /** このモードに未保存の編集がある（名前を変えると下書きが旧 ID のまま取り残されて保存から落ちるので、変えさせない） */
+  drafted?: boolean;
 }) {
   const tm = useT().modes.menu;
   const edit = useCommandText();
@@ -76,7 +80,15 @@ export function ModeHeaderMenu({
           >
             {tm.moveRight}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => dialogs.show("rename")}>{tm.rename}</DropdownMenuItem>
+          {drafted && (
+            // 無効な項目は操作を受けないので、title では理由が読めない（マウスを載せられず、タッチでは出ない）。メニューの中に文で出す
+            <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal">
+              {tm.renameBlocked}
+            </DropdownMenuLabel>
+          )}
+          <DropdownMenuItem disabled={drafted} onSelect={() => dialogs.show("rename")}>
+            {tm.rename}
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onSelect={() => dialogs.show("remove")}>
             {tm.remove}
           </DropdownMenuItem>

@@ -44,15 +44,17 @@ impl Context<'_> {
             Ok((numerical, left_out)) => {
                 if let Propagator::NumericalMean { forces } = &numerical.propagator {
                     self.record_propagation(PropagationReport::Numerical {
+                        central: numerical.central,
                         forces: (**forces).clone(),
                         left_out,
+                        fell_back: Vec::new(),
                     });
                 }
                 Trajectory::Elements(numerical)
             }
             Err(e) => {
                 self.record_propagation(PropagationReport::FellBack {
-                    reason: e.to_string(),
+                    reasons: vec![e.to_string()],
                 });
                 orbit
             }

@@ -10,6 +10,7 @@ import {
   findParamPath,
   idWithName,
   kindLabel,
+  nodeLabel,
   nodeName,
   paramPath,
   parentOptions,
@@ -145,9 +146,36 @@ describe("系別のツリーと置き場所", () => {
     expect(systemTree(design)).toHaveLength(1);
     expect(parentOptions(design).some((o) => o.value === "payload")).toBe(true);
   });
+  it("系でない最上位のフォルダ（custom など）も配置先に残す", () => {
+    const custom = {
+      ...fixture.tree[0]!,
+      id: "custom",
+      node: "group" as const,
+      label: "custom",
+      system: null,
+      parent: null,
+      children: [],
+    };
+    const design = { ...fixture, tree: [...fixture.tree, custom] };
+    const values = parentOptions(design).map((o) => o.value);
+    expect(values).toContain("custom");
+    // 系は defs.systems から 1 回だけ
+    expect(values.filter((v) => v === fixture.defs.systems[0])).toHaveLength(1);
+  });
   it("系の表示名は API の語彙の日英名を使う", () => {
     const node = { id: "payload", label: "ミッション機器", label_en: "Payload" };
     expect(nodeName(node, "ja")).toBe("ミッション機器");
     expect(nodeName(node, "en")).toBe("Payload");
+  });
+});
+
+describe("nodeLabel の言語", () => {
+  const before = getLang();
+  afterEach(() => setLang(before));
+  it("系の表示名も、渡した言語（現在の言語でなく）で引く", () => {
+    setLang("ja");
+    expect(nodeLabel(fixture, "power", "en")).toBe("Power");
+    setLang("en");
+    expect(nodeLabel(fixture, "power", "ja")).toBe("電源");
   });
 });

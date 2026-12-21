@@ -7,7 +7,7 @@
 | 方法 | 向いている場合 |
 |---|---|
 | [リリースのバイナリ](#リリースのバイナリ) | いちばん簡単に入れたい場合。Linux（x86_64）と macOS |
-| [cargo-binstall](#cargo-binstall) | すでに Rust のツールを使っていて、1 つのコマンドで済ませたい場合 |
+| [cargo-binstall](#cargo-binstall) | Rust のツールを使っている（または入れてもよい）場合。バイナリの配置を `cargo` に任せられます |
 | [コンテナイメージ](#コンテナイメージ) | CI のジョブで `fune check` だけを実行したい場合 |
 | [ソースから](#ソースから) | お使いのプラットフォーム向けのリリースバイナリがない場合や、iwafune 自体を開発する場合 |
 
@@ -43,7 +43,31 @@ xattr -d com.apple.quarantine fune
 
 ## cargo-binstall
 
-[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) は、ビルドせずにリリースのバイナリをダウンロードします。
+[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) は、ビルドせずにリリースのバイナリをダウンロードします。以下の手順は、Rust が入っていない状態から始めます。
+
+[rustup](https://rustup.rs/) で最新の安定版の Rust を入れます。そのあと新しいターミナルを開くか `. "$HOME/.cargo/env"` を実行して、`cargo` に `PATH` を通します。
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+rustup で入れた Rust がすでにある場合は、代わりに最新版へ更新します。ほかのパッケージマネージャで入れた Rust は、そのパッケージマネージャで更新します。
+
+```bash
+rustup update stable
+```
+
+これは stable のツールチェーンを更新します。既定のツールチェーンが別のものなら、更新した stable が使われるように、後続の `cargo` のコマンドを `cargo +stable …` として実行してください。
+
+cargo-binstall を入れます。インストール用のスクリプトは、ビルド済みの `cargo-binstall` を取得します。
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+```
+
+`cargo install cargo-binstall` でソースからビルドしても構いません。
+
+`fune` を入れます。このコマンドには `git` が要ります。バイナリは `~/.cargo/bin` に置かれ、ここには rustup が `PATH` を通しています。ほかのパッケージマネージャで入れた Rust では、`cargo binstall` と `fune` が見つかるように、このディレクトリを自分で `PATH` に足します（シェルの設定ファイルに `export PATH="$HOME/.cargo/bin:$PATH"`）。`CARGO_INSTALL_ROOT`（または Cargo の設定の `install.root`）を設定している場合、`fune` は代わりにそのディレクトリの `bin` に置かれるので、その `bin` を `PATH` に足してください。
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli
@@ -88,7 +112,7 @@ cargo run -p fune-cli -- -C fixtures/demo-6u part ls
 
 ```console
 $ fune --version
-fune 0.11.0
+fune 0.12.0
 $ fune --help
 The `fune` command-line interface: argument parsing and output only (tables, colors, diagnostics)
 
@@ -112,7 +136,7 @@ Commands:
 ```console
 $ fune self-update --check
 Checking the latest release...
-✔ fune 0.11.0 is already the latest version
+✔ fune 0.12.0 is already the latest version
 ```
 
 新しいリリースがあるときは、出力にそう表示されます。更新するには `fune self-update` を実行します。古い版も含めて特定の版を入れるには、`fune self-update --version <major.minor.patch>` を使います。
@@ -167,6 +191,8 @@ fune data fetch radiation --from <DIR>
 ```
 
 `fune data fetch` は `--from` のときも含めて、サイズと SHA-256 を確認します。取得したあと、`fune data status` ではその行が `✔ SHA-256 matches` になります。放射線データの出典と帰属は [捕捉放射線のデータ](../../trapped-radiation.md)にあります。データは GUI からも取得できます。[設定](gui.md#設定) を参照してください。
+
+実行中のサーバーでリリースのデータの登録に失敗した場合は、GUI の設定から取得し直すと（`POST /data/{id}/fetch`）、サーバーが再起動なしで登録を再試行します。別のプロセスで実行した `fune data fetch` はキャッシュに置くだけで、サーバーは次に起動したときに読み込みます。
 
 ## アンインストール
 

@@ -32,21 +32,26 @@ export function AttitudeLine({ item, mode }: { item: AocsAttitudeView; mode: str
           </span>
         )}
       </p>
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={t.editLawOf(mode)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-control px-1.5 py-0.5 text-ink-3 hover:bg-panel-2 hover:text-ink"
-          >
-            <Pencil size={12} aria-hidden />
-            {t.edit}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 p-3" aria-label={t.editLawOf(mode)}>
-          <Attitude item={item} />
-        </PopoverContent>
-      </Popover>
+      {item.overridden_by ? (
+        // フェーズがこのモードの姿勢則を上書きしている。設計の欄へ書いても効かないので、編集させない
+        <span className="shrink-0 text-ink-3">{t.overriddenBy(item.overridden_by)}</span>
+      ) : (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={t.editLawOf(mode)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-control px-1.5 py-0.5 text-ink-3 hover:bg-panel-2 hover:text-ink"
+            >
+              <Pencil size={12} aria-hidden />
+              {t.edit}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-80 p-3" aria-label={t.editLawOf(mode)}>
+            <Attitude item={item} />
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }

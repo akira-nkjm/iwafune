@@ -18,8 +18,12 @@ pub(super) const EVENT_TOL_K: f64 = 1e-5;
 struct State {
     /// ヒータごとの今の状態（オンか）
     on: Vec<bool>,
-    /// ヒータごとにサーモスタットが働いているか（働かなければ常にオフ）
-    enabled: Vec<bool>,
+    /// ヒータごとの通電台数（0 ならサーモスタットが働かず、常にオフ）
+    units: Vec<u32>,
+    /// ヒータごとの、これまでに通電した台数の最大（容量の報告に使う）
+    peak_units: Vec<u32>,
+    /// ヒータごとの発熱の積算 [J]（通電台数が区間で変わるので、平均電力はここから求める）
+    energy_j: Vec<f64>,
     /// 最後の 1 周の始まり [s]
     window_start: f64,
     on_time: Vec<f64>,
@@ -42,24 +46,26 @@ pub(super) struct HeaterControl<'a> {
 }
 
 impl<'a> HeaterControl<'a> {
-    /// 時刻 `t0` の初期温度 `temps`・働くか `enabled` から始める。`window_start` は最後の 1 周の始まり。
+    /// 時刻 `t0` の初期温度 `temps`・通電台数 `units` から始める。`window_start` は最後の 1 周の始まり。
     pub fn new(
         specs: &'a [HeaterSpec],
         temps: &[f64],
-        enabled: &[bool],
+        units: &[u32],
         t0: f64,
         window_start: f64,
     ) -> Self {
         let n = specs.len();
         let on: Vec<bool> = specs
             .iter()
-            .zip(enabled)
-            .map(|(h, e)| *e && h.initial_state(temps[h.node]))
+            .zip(units)
+            .map(|(h, u)| *u > 0 && h.initial_state(temps[h.node]))
             .collect();
         let state = State {
             on_since: on.iter().map(|o| o.then_some(t0)).collect(),
             on,
-            enabled: enabled.to_vec(),
+            units: units.to_vec(),
+            peak_units: units.to_vec(),
+            energy_j: vec![0.0; n],
             window_start,
             on_time: vec![0.0; n],
             on_time_window: vec![0.0; n],
@@ -75,9 +81,9 @@ impl<'a> HeaterControl<'a> {
     /// 発熱の区間の入熱 `base` [W]（節点ごと）に、今の状態のヒータの発熱を足した入熱。
     pub fn heat(&self, base: &[f64]) -> Vec<f64> {
         let mut q = base.to_vec();
-        for (h, on) in self.specs.iter().zip(&self.state.on) {
+        for ((h, on), u) in self.specs.iter().zip(&self.state.on).zip(&self.state.units) {
             if *on {
-                q[h.node] += h.max_w;
+                q[h.node] += h.unit_w * f64::from(*u);
             }
         }
         q
@@ -90,15 +96,18 @@ impl<'a> HeaterControl<'a> {
         self.specs
             .iter()
             .enumerate()
-            .filter(|(i, _)| s.enabled[*i])
+            .filter(|(i, _)| s.units[*i] > 0)
             .map(|(i, h)| h.margin(s.on[i], temps[h.node]))
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// 発熱の区間の始めに、働くか `enabled` を更新し、温度 `temps` が設定温度に届いているヒータを切り替える
+    /// 発熱の区間の始めに、通電台数 `units` を更新し、温度 `temps` が設定温度に届いているヒータを切り替える
     /// （働かないヒータはオフにする）。時刻は `t`。
-    pub fn begin_segment(&mut self, t: f64, temps: &[f64], enabled: &[bool]) {
-        self.state.enabled.copy_from_slice(enabled);
+    pub fn begin_segment(&mut self, t: f64, temps: &[f64], units: &[u32]) {
+        self.state.units.copy_from_slice(units);
+        for (peak, u) in self.state.peak_units.iter_mut().zip(units) {
+            *peak = (*peak).max(*u);
+        }
         self.switch(t, temps);
     }
 
@@ -107,7 +116,7 @@ impl<'a> HeaterControl<'a> {
     pub fn switch(&mut self, t: f64, temps: &[f64]) {
         let s = &mut self.state;
         for (i, h) in self.specs.iter().enumerate() {
-            let next = s.enabled[i] && h.next_state(s.on[i], temps[h.node], EVENT_TOL_K);
+            let next = s.units[i] > 0 && h.next_state(s.on[i], temps[h.node], EVENT_TOL_K);
             if next == s.on[i] {
                 continue;
             }
@@ -124,8 +133,8 @@ impl<'a> HeaterControl<'a> {
     /// サンプルの時刻の発熱 [W] を記録する。
     pub fn record_power(&mut self) {
         let s = &mut self.state;
-        for ((series, on), h) in s.power.iter_mut().zip(&s.on).zip(self.specs) {
-            series.push(if *on { h.max_w } else { 0.0 });
+        for (((series, on), h), u) in s.power.iter_mut().zip(&s.on).zip(self.specs).zip(&s.units) {
+            series.push(if *on { h.unit_w * f64::from(*u) } else { 0.0 });
         }
     }
 
@@ -135,6 +144,7 @@ impl<'a> HeaterControl<'a> {
         let in_window = (b - a.max(s.window_start)).max(0.0);
         for (i, h) in self.specs.iter().enumerate() {
             if s.on[i] {
+                s.energy_j[i] += (b - a) * h.unit_w * f64::from(s.units[i]);
                 s.on_time[i] += b - a;
                 s.on_time_window[i] += in_window;
             } else if in_window > 0.0 {
@@ -168,15 +178,19 @@ impl<'a> HeaterControl<'a> {
                 ThermalHeaterRun {
                     id: input.id.clone(),
                     node: input.node.clone(),
-                    capacity: Qty::from_raw(h.max_w),
+                    capacity: Qty::from_raw(h.capacity_w(s.peak_units[i])),
                     on_below: Qty::from_raw(h.on_below),
                     off_above: Qty::from_raw(h.off_above),
                     duty_fraction: duty,
                     duty_fraction_last_orbit: ratio(s.on_time_window[i], window),
-                    mean_power: Qty::from_raw(duty.value() * h.max_w),
+                    mean_power: Qty::from_raw(if span > 0.0 {
+                        s.energy_j[i] / span
+                    } else {
+                        0.0
+                    }),
                     switchings: s.switchings[i],
                     max_on_duration: Qty::from_raw(s.max_on[i].max(open)),
-                    saturated: s.enabled[i]
+                    saturated: s.units[i] > 0
                         && !s.off_in_window[i]
                         && s.on_time_window[i] > 0.0
                         && s.max_t_window[i] < h.on_below,

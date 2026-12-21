@@ -108,6 +108,9 @@ impl Design {
                 _ => return None,
             };
         }
+        if is_named_number_table(path) {
+            return None;
+        }
         leaf(&v).flatten()
     }
 
@@ -169,13 +172,25 @@ fn leaf(v: &Json) -> Option<Option<SettingValue>> {
     }))
 }
 
+/// 鍵が利用者の付けた名前で、値が数の表（`analysis.thermal.surface.<部品>`）か。JSON の形だけでは量（`{value}`）と区別できない。
+fn is_named_number_table(path: &SettingPath) -> bool {
+    path.scope == SettingScope::Analysis
+        && matches!(path.segments.as_slice(), [system, table, _] if system == "thermal" && table == "surface")
+}
+
 fn walk(path: &SettingPath, v: &Json, out: &mut Vec<SettingEntry>) {
     let child = |key: String| {
         let mut p = path.clone();
         p.segments.push(key);
         p
     };
-    if let Some(value) = leaf(v) {
+    // 名前を鍵にした数の表（表面材 `surface.<部品>`）は、鍵が `value` などでも量・ベクトルと読まず、表として歩く
+    let leaf_value = if is_named_number_table(path) {
+        None
+    } else {
+        leaf(v)
+    };
+    if let Some(value) = leaf_value {
         if !path.segments.is_empty() {
             out.push(SettingEntry {
                 path: path.clone(),

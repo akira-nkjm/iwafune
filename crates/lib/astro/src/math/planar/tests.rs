@@ -348,3 +348,33 @@ fn static_union_matches_union_measure_bit_for_bit() {
         }
     }
 }
+
+#[test]
+fn area_far_from_origin_keeps_digits() {
+    // 原点から遠い単位正方形。原点基準の靴紐の公式では、1e16 の項の桁落ちで面積が 1 から大きくずれる。
+    let square = rect(1e8, 1e8, 1e8 + 1.0, 1e8 + 1.0);
+    assert!((square.area() - 1.0).abs() < 1e-9, "{}", square.area());
+}
+
+#[test]
+fn centroid_far_from_origin_keeps_digits() {
+    // x の 1 次モーメント (R² − L²)/2 の桁落ちで、図心が 1 近くずれる。
+    let m = union_measure(&[rect(1e8, 0.0, 1e8 + 1.0, 1.0)]);
+    let c = m.centroid.expect("centroid");
+    assert!((c[0] - (1e8 + 0.5)).abs() < 1e-6, "{}", c[0]);
+}
+
+#[test]
+fn thin_polygon_far_from_origin_is_not_merged_away() {
+    // 高さ 1e-8 は切れ目の統合幅（1e-13 × 1e6 = 1e-7）より小さいが、面積は 1e-8 ある。
+    let m = union_measure(&[rect(0.0, 1e6, 1.0, 1e6 + 1e-8)]);
+    assert!((m.area - 1e-8).abs() < 1e-10, "{}", m.area);
+}
+
+#[test]
+fn touching_polygons_intersect_to_an_empty_figure() {
+    // 辺だけで接する 2 つの正方形の共通部分は面積 0。頂点の数で退化を判定しないで、空として返す。
+    let cut = rect(0.0, 0.0, 1.0, 1.0).intersection(&rect(1.0, 0.0, 2.0, 1.0));
+    assert_eq!(cut.area(), 0.0);
+    assert!(cut.vertices().is_empty(), "{:?}", cut.vertices());
+}

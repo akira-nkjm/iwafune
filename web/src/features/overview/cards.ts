@@ -67,13 +67,13 @@ export function overviewCards(o: Dict["overview"], s: OverviewSources): Overview
       label: localized(slot.def.label, slot.def.label_en),
       value: kpiText(slot.kpi, range),
       fill: attached ? (attached.data?.fill ?? null) : (slot.kpi?.fill ?? null),
-      tone: verdictTone[slot.kpi?.verdict ?? "ok"],
+      tone: slot.kpi?.verdict ? verdictTone[slot.kpi.verdict] : "accent",
       footer: attached
         ? attached.data?.total
           ? o.consumption(attached.data.total.display)
           : ""
         : footerOf(slot.def.overview?.footer ?? []),
-      footerRight: attached?.data?.limit ? o.generationLimit(attached.data.limit.display) : "",
+      footerRight: attached?.data?.limit ? o.limit(attached.data.limit.display) : "",
       to: paths.area(slot.area),
       loading: slot.loading,
     };

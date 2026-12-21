@@ -237,3 +237,63 @@ fn rejects_bad_input_without_panicking() {
     assert_eq!(ldl.pivot(4), None);
     assert!(Skyline::from_couplings(2, [(0, 5)]).is_err());
 }
+
+/// 階数不足（特異）な不定行列を、慣性を数えて成功として返さない（零のピボットとして報告する）。
+#[test]
+fn singular_indefinite_matrices_report_zero_pivot() {
+    let mut seed = 12345_u64;
+    let mut rnd = || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 33) % 17) as f64 - 8.0
+    };
+    let mut bad = Vec::new();
+    for trial in 0..2000 {
+        let n = 4;
+        let (u, v): (Vec<f64>, Vec<f64>) = (
+            (0..n).map(|_| rnd()).collect(),
+            (0..n).map(|_| rnd()).collect(),
+        );
+        let (su, sv) = (10f64.powi(trial % 7), 10f64.powi((trial / 7) % 7 - 3));
+        let mut k = Skyline::new(&vec![0; n]).unwrap();
+        for col in 0..n {
+            for row in 0..=col {
+                k.add(row, col, su * u[row] * u[col] - sv * v[row] * v[col])
+                    .unwrap();
+            }
+        }
+        if let Ok(c) = k.count_negative_eigenvalues() {
+            bad.push((trial, c));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} {:?}",
+        bad.len(),
+        &bad[..bad.len().min(5)]
+    );
+}
+
+/// 正定値 [[1e308, 1e308], [1e308, 1.5e308]]: 第 2 列は u = 1、d = 1.5e308 − 1e308 = 5e307（有限）。
+/// ピボットの尺度 1.5e308 + 1e308 は f64 を超えるが、尺度だけのオーバーフローで有限のピボットを零と判定してはならない。
+#[test]
+fn a_pivot_scale_that_only_overflows_in_the_sum_is_not_a_zero_pivot() {
+    let ldl = from_dense(&[1e308, 1e308, 1e308, 1.5e308], 2)
+        .into_ldl()
+        .expect("positive definite");
+    assert_eq!(ldl.pivot(0), Some(1e308));
+    assert!((ldl.pivot(1).unwrap() / 5e307 - 1.0).abs() < 1e-12);
+}
+
+/// 正定値 diag(s, s)（s は最小サブノーマル）を第 2 列まで保持した場合。重み 0.5 を掛けると s が 0 に潰れ、
+/// 非零のピボットを零ピボットと誤判定していた。先頭行を `[0, 1]` にした場合（成功する）と同じ結果になること。
+#[test]
+fn a_tiny_nonzero_pivot_is_not_a_zero_pivot_when_the_column_is_stored_full() {
+    let s = f64::from_bits(1);
+    let mut a = Skyline::new(&[0, 0]).expect("profile");
+    a.add(0, 0, s).expect("inside");
+    a.add(1, 1, s).expect("inside");
+    let ldl = a.into_ldl().expect("positive definite");
+    assert_eq!(ldl.pivot(1), Some(s));
+}

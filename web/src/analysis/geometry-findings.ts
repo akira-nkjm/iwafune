@@ -21,7 +21,12 @@ export const FINDING_ANALYSES = ["structure.interference", "structure.cone_clear
 
 /** 解析の結果から幾何の所見を取り出す（ほかの解析・入力不足・失敗は空）。並びは API の出力の順 */
 export function geometryFindings(result: AnalysisRunResult | null | undefined): GeometryFinding[] {
-  const overlaps = analysisOutput(result, "structure.interference")?.overlaps;
+  const interference = analysisOutput(result, "structure.interference");
+  // 書かれた姿勢で重なる組と、関節の可動範囲だけで重なる組（承知は組ごとで、どちらにも効く）
+  const overlaps = interference && [
+    ...interference.overlaps,
+    ...(interference.joint_overlaps ?? []).filter((p) => !p.at_written_pose),
+  ];
   if (overlaps)
     return overlaps.map((p) => ({
       kind: "interference",
@@ -31,17 +36,19 @@ export function geometryFindings(result: AnalysisRunResult | null | undefined): 
       reason: p.reason ?? null,
       acknowledgedConfiguration: p.acknowledged_configuration ?? null,
     }));
-  const cones = analysisOutput(result, "structure.cone_clearance")?.cones;
-  return (cones ?? []).flatMap((c) =>
-    c.obstructions.map((o) => ({
-      kind: "cone_clearance" as const,
-      first: c.id,
-      second: o.part,
-      acknowledged: o.acknowledged,
-      reason: o.reason ?? null,
-      acknowledgedConfiguration: o.acknowledged_configuration ?? null,
-    })),
-  );
+  const cone = analysisOutput(result, "structure.cone_clearance");
+  if (!cone) return [];
+  const written = cone.cones.flatMap((c) => c.obstructions.map((o) => ({ carrier: c.id, ...o })));
+  // 関節の可動範囲だけで円錐に入る部品（承知は組ごとで、どちらにも効く）
+  const ranged = (cone.joint_obstructions ?? []).filter((o) => !o.at_written_pose);
+  return [...written, ...ranged].map((o) => ({
+    kind: "cone_clearance" as const,
+    first: o.carrier,
+    second: o.part,
+    acknowledged: o.acknowledged,
+    reason: o.reason ?? null,
+    acknowledgedConfiguration: o.acknowledged_configuration ?? null,
+  }));
 }
 
 /** 所見の組の識別（一覧の行のキー。種類と 2 つの部品。形態は結果が 1 つの配置のものなので要らない） */

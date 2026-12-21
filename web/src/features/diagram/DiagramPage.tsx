@@ -85,7 +85,7 @@ export function DiagramPage() {
   // キー（⌘Z・⇧⌘Z。画面全体で受ける。shell/use-history-keys.ts）でもボタンでも同じ
   const { resetMoved } = flow;
   useEffect(() => onBeforeHistoryStep(resetMoved), [resetMoved]);
-  const connect = useDiagramConnect(model);
+  const connect = useDiagramConnect(model, d);
   return (
     <>
       <PageHeader

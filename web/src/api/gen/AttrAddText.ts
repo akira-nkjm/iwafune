@@ -45,6 +45,10 @@ unit_vector: boolean,
  */
 fov_axis?: string | null, 
 /**
+ * 曲線（`curve`）の引数の次元名（`Length`。曲線の定義だけが持つ）
+ */
+at_dimension?: string | null, 
+/**
  * 文字列の値が指す先（`part`）。あれば画面は候補から選ばせる
  */
 references?: string | null, 

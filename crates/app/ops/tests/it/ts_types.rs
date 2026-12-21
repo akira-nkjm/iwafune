@@ -26,6 +26,19 @@ fn api_types_export_to_typescript() {
     assert!(value.contains("\"type\": \"by_state\""), "{value}");
 }
 
+/// 省略を受理する JSON の入力は、生成した型でも省略できる（`mode?: string | null`）。
+#[test]
+fn an_omittable_phase_law_mode_is_optional_in_the_generated_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = Config::new().with_out_dir(dir.path());
+    fune_ops::Op::export_all(&cfg).unwrap();
+    let op = std::fs::read_to_string(dir.path().join("Op.ts")).unwrap();
+    assert!(
+        op.contains("\"op\": \"unset_phase_law\", phase: string, mode?: string | null,"),
+        "{op}"
+    );
+}
+
 #[test]
 #[ignore]
 fn dump_ts() {

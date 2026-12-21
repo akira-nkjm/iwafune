@@ -43,6 +43,9 @@ pub struct LibrationRepr {
     pub source: String,
     #[serde(flatten)]
     pub spec: SynodicSpec,
+    /// 1 回限りの期間 [s]（周期的な軌跡は書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span_s: Option<f64>,
 }
 
 /// 要素の軌道の JSON の形（[`OrbitSpec`] の欄に、期間があれば `span_s` を並べる）。
@@ -93,12 +96,22 @@ impl Serialize for Trajectory {
             Self::Synodic(spec) => LibrationRepr {
                 source: LIBRATION_SOURCE.to_owned(),
                 spec: spec.clone(),
+                span_s: None,
             }
             .serialize(s),
-            // 期間は 1 段だけ（`with_span` が置き換える）。入れ子は作らない
-            Self::Spanned { .. } => arc_repr(self)
-                .ok_or_else(|| serde::ser::Error::custom("Nested trajectory span"))?
+            // 期間は 1 段だけ（`with_span` が置き換える）。入れ子は作らない。期間つきの回転座標系の軌跡は
+            // `source = "libration"` の欄に `span_s` を足した形。
+            Self::Spanned { orbit, span_s } => match orbit.as_ref() {
+                Self::Synodic(spec) => LibrationRepr {
+                    source: LIBRATION_SOURCE.to_owned(),
+                    spec: spec.clone(),
+                    span_s: Some(*span_s),
+                }
                 .serialize(s),
+                _ => arc_repr(self)
+                    .ok_or_else(|| serde::ser::Error::custom("Nested trajectory span"))?
+                    .serialize(s),
+            },
             Self::Arcs(chain) => ArcsRepr {
                 source: ARCS_SOURCE.to_owned(),
                 arcs: chain
@@ -138,9 +151,20 @@ impl<'de> Deserialize<'de> for Trajectory {
                 .map_err(D::Error::custom);
         }
         if tag == Some(LIBRATION_SOURCE) {
-            return SynodicSpec::deserialize(value)
-                .map(Self::Synodic)
-                .map_err(D::Error::custom);
+            let span = value.as_object_mut().and_then(|map| map.remove("span_s"));
+            let spec = SynodicSpec::deserialize(value).map_err(D::Error::custom)?;
+            return match span {
+                None | Some(serde_json::Value::Null) => Ok(Self::Synodic(spec)),
+                Some(v) => v
+                    .as_f64()
+                    .filter(|span_s| span_s.is_finite() && *span_s > 0.0)
+                    .map(|span_s| Self::Synodic(spec).with_span(span_s))
+                    .ok_or_else(|| {
+                        D::Error::custom(
+                            "The span of an orbit (span_s) must be a positive number of seconds",
+                        )
+                    }),
+            };
         }
         if tag == Some(ARCS_SOURCE) {
             return chain_of(value).map_err(D::Error::custom);

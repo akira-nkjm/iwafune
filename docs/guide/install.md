@@ -7,7 +7,7 @@ This page shows how to install `fune`, check that it runs, update it, fetch the 
 | Method | Use it when |
 |---|---|
 | [Release binary](#release-binary) | You want the simplest install. Linux (x86_64) and macOS. |
-| [cargo-binstall](#cargo-binstall) | You already use Rust tools and want one command. |
+| [cargo-binstall](#cargo-binstall) | You use Rust tools, or do not mind installing them, and want `cargo` to place the binary. |
 | [Container image](#container-image) | You only want to run `fune check` in a CI job. |
 | [From source](#from-source) | Your platform has no release binary, or you work on iwafune itself. |
 
@@ -43,7 +43,31 @@ Then go to [Check the install](#check-the-install).
 
 ## cargo-binstall
 
-[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) downloads the release binary instead of building it:
+[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) downloads the release binary instead of building it. The steps below start from a machine with no Rust.
+
+Install the latest stable Rust with [rustup](https://rustup.rs/). Then open a new terminal, or run `. "$HOME/.cargo/env"`, so that `cargo` is on your `PATH`:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+If Rust is already installed through rustup, bring it up to date instead. A Rust that came from another package manager is updated with that one:
+
+```bash
+rustup update stable
+```
+
+This updates the stable toolchain. If your default toolchain is a different one, run the later `cargo` commands as `cargo +stable …` so that the updated stable is used.
+
+Install cargo-binstall. Its installer script fetches a prebuilt `cargo-binstall`:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+```
+
+`cargo install cargo-binstall` builds it from source and works too.
+
+Install `fune`. The command needs `git`, and puts the binary in `~/.cargo/bin`, which rustup has added to your `PATH`. With a Rust from another package manager, add that directory yourself (`export PATH="$HOME/.cargo/bin:$PATH"` in your shell profile) so that `cargo binstall` and `fune` are found. If you set `CARGO_INSTALL_ROOT` (or `install.root` in the Cargo configuration), `fune` goes to `bin` under that directory instead, and that `bin` directory must be on your `PATH`:
 
 ```bash
 cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli
@@ -88,7 +112,7 @@ The second command builds `fune` and lists the parts of the demo project. You sh
 
 ```console
 $ fune --version
-fune 0.11.0
+fune 0.12.0
 $ fune --help
 The `fune` command-line interface: argument parsing and output only (tables, colors, diagnostics)
 
@@ -112,7 +136,7 @@ To try the program on a design, follow the [quickstart](quickstart.md).
 ```console
 $ fune self-update --check
 Checking the latest release...
-✔ fune 0.11.0 is already the latest version
+✔ fune 0.12.0 is already the latest version
 ```
 
 If a newer release exists, the output says so. Run `fune self-update` to update. To install an exact version, even an older one, use `fune self-update --version <major.minor.patch>`.
@@ -167,6 +191,8 @@ fune data fetch radiation --from <DIR>
 ```
 
 `fune data fetch` checks size and SHA-256, with `--from` too. After a fetch, `fune data status` shows `✔ SHA-256 matches` for that row. The sources and attribution of the radiation data are in [Trapped radiation data](../trapped-radiation.md). You can also fetch the data from the GUI: see [Settings](gui.md#settings).
+
+If a release dataset fails to register in the running server, fetch it again from the GUI's Settings (`POST /data/{id}/fetch`): the server then retries the registration without a restart. `fune data fetch` run in another process fills the cache only, and the server reads it when it next starts.
 
 ## Uninstall
 

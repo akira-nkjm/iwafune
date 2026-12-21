@@ -10,6 +10,12 @@ point = "HINGE"
 [pose]
 position = { x = 0.0, y = 111.5, z = 0.0, unit = "mm" }
 
+[joint]
+axis  = { x = 0.0, y = 1.0, z = 0.0 }
+law   = "sun_tracking"
+track = { x = 1.0, y = 0.0, z = 0.0 }
+range = { min = -90.0, max = 90.0, unit = "deg" }
+
 [mount_points.CELL_AREA]
 position    = { x = 2.0, y = 113.0, z = 0.0, unit = "mm" }
 orientation = { w = 0.7071067811865476, x = 0.0, y = 0.7071067811865476, z = 0.0 }

@@ -5,24 +5,21 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { type CSSProperties, useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useT } from "@/i18n";
+import { useScheme } from "@/lib/theme";
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  // next-themes の代わりに html.dark を見る（テーマは src/lib/theme.ts が管理）
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-  useEffect(() => {
-    const el = document.documentElement;
-    const sync = () => setTheme(el.classList.contains("dark") ? "dark" : "light");
-    sync();
-    const mo = new MutationObserver(sync);
-    mo.observe(el, { attributes: true, attributeFilter: ["class"] });
-    return () => mo.disconnect();
-  }, []);
+const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
+  // アプリの配色は <html data-theme> で、状態は lib/theme.ts の useScheme が持つ
+  const theme = useScheme();
+  const t = useT().common;
 
   return (
     <Sonner
       theme={theme}
+      // 通知領域と閉じるボタンの読み上げ名（sonner の既定は英語）
+      containerAriaLabel={t.notifications}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -41,12 +38,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius-card)",
         } as CSSProperties
       }
-      toastOptions={{
-        classNames: {
-          toast: "cn-toast",
-        },
-      }}
       {...props}
+      // 呼び手の toastOptions は、既定の classNames（cn-toast）を置き換えずに足す
+      toastOptions={{
+        closeButtonAriaLabel: t.closeNotification,
+        ...toastOptions,
+        classNames: { toast: "cn-toast", ...toastOptions?.classNames },
+      }}
     />
   );
 };

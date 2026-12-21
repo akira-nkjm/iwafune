@@ -230,3 +230,107 @@ fn json_roundtrip() {
     let back: Trajectory = serde_json::from_value(json.clone()).expect("de");
     assert_eq!(serde_json::to_value(&back).expect("ser"), json);
 }
+
+/// 地球–月 L2 の振幅 3 万 km では周期は約 14〜15 日（Lunar Trajectory Design, Fig. 2-27）。
+#[test]
+fn earth_moon_l2_rejects_unrelated_periodic_orbits() {
+    for amplitude_km in [20_000.0, 25_000.0, 30_000.0, 35_000.0, 40_000.0] {
+        let spec = earth_moon_halo(amplitude_km);
+        match spec.validate() {
+            Ok(()) => {
+                let days = spec.period_s() / 86_400.0;
+                assert!(
+                    (13.0..16.0).contains(&days),
+                    "Az={amplitude_km} km: {days} days"
+                );
+            }
+            Err(e) => assert!(amplitude_km > 20_000.0, "{e}"),
+        }
+    }
+}
+
+fn earth_moon_halo(amplitude_km: f64) -> SynodicSpec {
+    SynodicSpec::new(
+        epoch(),
+        CentralBody::Earth,
+        CentralBody::Moon,
+        LibrationPoint::L2,
+        Some(HaloSpec {
+            amplitude_z_m: amplitude_km * 1e3,
+            branch: Branch::North,
+        }),
+    )
+}
+
+/// 日時だけの付け替えなら、数年後も絶対時刻ごとの位置・速度が同じ。
+#[test]
+fn lunar_halo_keeps_absolute_states_across_rebases_and_json() {
+    let spec = Trajectory::Synodic(earth_moon_halo(20_000.0));
+    let year = 365.25 * 86_400.0;
+    let later = spec.starting_at(epoch().plus_seconds(year)).unwrap();
+    let latest = later.starting_at(epoch().plus_seconds(3.0 * year)).unwrap();
+    let json = serde_json::to_string(&latest).unwrap();
+    let roundtrip: Trajectory = serde_json::from_str(&json).unwrap();
+    for dt in [0.0, 86_400.0, 20.0 * 86_400.0] {
+        let expected = spec.state_at(3.0 * year + dt).unwrap();
+        let actual = roundtrip.state_at(dt).unwrap();
+        let dr = (actual.r_eci - expected.r_eci).norm();
+        let dv = (actual.v_eci - expected.v_eci).norm();
+        assert!(dr < 0.01 && dv < 1e-5, "t={dt}: dr={dr} m, dv={dv} m/s");
+    }
+}
+
+/// 表を作ったあとにハローの設定（振幅）を書き換えても、古い表の周期を使い続けない。
+#[test]
+fn changing_the_halo_after_the_table_is_built_rebuilds_the_table() {
+    let mut spec = sun_earth(LibrationPoint::L2, Some(halo_120k(Branch::North)));
+    let before = spec.period_s();
+    spec.halo = Some(HaloSpec {
+        amplitude_z_m: 250_000e3,
+        branch: Branch::North,
+    });
+    let after = spec.period_s();
+    let fresh = sun_earth(LibrationPoint::L2, spec.halo).period_s();
+    assert!((after - fresh).abs() < 1e-9 * fresh, "{after} vs {fresh}");
+    assert!(
+        (after - before).abs() > 1e-6 * before,
+        "{after} == {before}"
+    );
+}
+
+/// 枝の既定は北（設計が枝を書かないときに使う。射影はこの既定へ任せる）。
+#[test]
+fn the_default_halo_branch_is_north() {
+    assert_eq!(Branch::default(), Branch::North);
+}
+
+/// 設定を書き換えたあとに作った表も覚えておく（同じ設定なら同じ表。毎回補正と 400 区間のサンプリングをやり直さない）。
+#[test]
+fn a_table_built_after_changing_the_halo_is_reused() {
+    let mut spec = sun_earth(LibrationPoint::L2, Some(halo_120k(Branch::North)));
+    spec.halo_table().expect("table");
+    spec.halo = Some(HaloSpec {
+        amplitude_z_m: 250_000e3,
+        branch: Branch::North,
+    });
+    let first = spec.halo_table().expect("table");
+    let second = spec.halo_table().expect("table");
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+}
+
+/// `source = "libration"` の `span_s` は正の有限値だけ読める（負・0 は期間を負・0 にして、発電解析の周期を壊す）。
+#[test]
+fn a_libration_span_must_be_positive_and_finite() {
+    let t = Trajectory::Synodic(sun_earth(LibrationPoint::L2, None));
+    let mut json = serde_json::to_value(&t).expect("ser");
+    for bad in [-1.0, 0.0] {
+        json["span_s"] = serde_json::json!(bad);
+        let err = serde_json::from_value::<Trajectory>(json.clone())
+            .expect_err("a non-positive span is rejected")
+            .to_string();
+        assert!(err.contains("span_s") && err.contains("positive"), "{err}");
+    }
+    json["span_s"] = serde_json::json!(86_400.0);
+    let ok: Trajectory = serde_json::from_value(json).expect("a positive span");
+    assert_eq!(ok.span_s(), Some(86_400.0));
+}

@@ -20,6 +20,8 @@ export const commonEn: typeof commonJa = {
     remove: "Delete",
     change: "Change",
     close: "Close",
+    notifications: "Notifications",
+    closeNotification: "Close notification",
     undo: "Undo",
     redo: "Redo",
     undoTitle: "Undo the last edit (⌘Z / Ctrl+Z)",

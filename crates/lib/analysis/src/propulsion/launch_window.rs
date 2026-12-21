@@ -22,7 +22,8 @@ mod output;
 #[cfg(test)]
 mod tests;
 
-use super::input::{DatedTransferInput, PropulsionInput};
+use super::dated::exceeded_declination_limit;
+use super::input::{DatedTransferInput, DepartureProvider, PropulsionInput};
 use super::maneuvers::nominal;
 use super::plan::ManeuverNote;
 use super::sequence::Leg;
@@ -47,6 +48,7 @@ use serde::{Deserialize, Serialize};
 
 /// `propulsion.launch_window` の入力: 推進系の入力（`propulsion.maneuvers` と同じ）と探索の設定。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchWindowInput {
     pub propulsion: PropulsionInput,
@@ -78,9 +80,7 @@ fn point(
 fn is_interplanetary(leg: &Leg<'_>) -> bool {
     let (from, to) = (leg.planned.from.central, leg.planned.to.central);
     leg.planned.notes.contains(&ManeuverNote::PatchedConic)
-        && from != to
-        && from.parent().is_some()
-        && from.parent() == to.parent()
+        && sat_astro::transfer::sibling_parent(from, to).is_some()
 }
 
 /// 格子の点 `(di, aj)` の値。直接の遷移は 1 回解く（`Evaluator::at`）。通過があれば、通過の日を最適にした値
@@ -202,7 +202,12 @@ fn search(
         notes.push(LaunchWindowNote::AnalyticEphemeris);
         EphemerisSource::Analytic
     };
-    if dv.declination_rad.abs() > leg.planned.from.inclination_rad {
+    // 打上げ機が漸近線まで送る出発では、パーキング軌道面は関係しない（`dated` の判定と同じ）
+    let launcher_departure = written.is_some_and(|t| t.departure_by == DepartureProvider::Launcher);
+    if !launcher_departure
+        && exceeded_declination_limit(dv.declination_rad, leg.planned.from.inclination_rad)
+            .is_some()
+    {
         notes.push(LaunchWindowNote::DeclinationAboveInclination);
     }
     if grid.on_edge((dv_di, dv_aj), axes.departures.len()) {

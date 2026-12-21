@@ -17,7 +17,8 @@
 //! 判定のキーは、要求の `check` が接頭辞として当たるもの（`margin` は `margin:<回線>@<局>` のすべて。`key_covers`）を集める。
 
 use crate::analysis::run_cached;
-use crate::budget::budget_cached;
+use crate::budget::budget_totals_cached;
+use crate::budget::failure::propellant_gap;
 use crate::dto::{
     AnalysisRunResult, AnalysisRunStatus, BudgetKind, BudgetPropellant, BudgetView, CheckView,
     ComplianceCase, ComplianceReport, ComplianceRow, ComplianceSummary, DecisiveCheck,
@@ -27,7 +28,7 @@ use crate::error::Result;
 use crate::query::requirements::constraint_view;
 use crate::session::Session;
 use crate::workspace::Workspace;
-use fune_model::design::{Design, Requirement, key_covers};
+use fune_model::design::{Design, Requirement, declared_for_requirement, key_covers};
 use sat_analysis::spec::{Verdict, margin_order};
 use std::rc::Rc;
 
@@ -163,10 +164,37 @@ fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> Compli
     let Some(analysis) = r.verify.analysis.as_deref() else {
         return unverified(case, NotVerifiedReason::NoLink, None);
     };
+    // この要求が基準を取る判定なのに、要求が基準にならなかったとき（向き・次元が合わないなど）は、解析の既定やほかの下限の判定を
+    // この要求の根拠にしない
+    if let Ok(d) = &draft
+        && let Some(gap) = criterion_gap(&d.snapshot().design, r, analysis)
+    {
+        return unverified(case, NotVerifiedReason::CriterionNotApplied, Some(gap));
+    }
     match draft.and_then(|d| run_cached(&d, analysis, case.as_deref())) {
         Err(e) => unverified(case, NotVerifiedReason::UnknownTarget, Some(e.to_string())),
         Ok(result) => judge_analysis(&result, r.verify.check.as_deref(), case),
     }
+}
+
+/// 要求 `r` が基準を取る判定（`declared_for_requirement`）を確かめるのに、`design`（同じ基準に効くほかの要求を外したもの）で
+/// `r` が基準になっていなければ、その旨。軸なしの `frequency` のような族は、含まれる具体的な宣言のキーごとに確かめる。
+fn criterion_gap(design: &Design, r: &Requirement, analysis: &str) -> Option<String> {
+    let key = r.verify.check.as_deref()?;
+    declared_for_requirement(r).into_iter().find_map(|decl| {
+        let concrete = if key_covers(key, decl.check) {
+            decl.check
+        } else {
+            key
+        };
+        match design.criterion(analysis, concrete) {
+            Some(c) if c.requirement == r.id.as_str() => None,
+            _ => Some(format!(
+                "The constraint is not used as the {} limit of `{concrete}` (it must be {:?} with a value in {})",
+                decl.quantity, decl.kind, decl.quantity
+            )),
+        }
+    })
 }
 
 /// 要求を外す編集（保存しない。解析とバジェットの `ops`）。
@@ -241,18 +269,37 @@ fn judge_budget(
     kind: BudgetKind,
     case: Option<String>,
 ) -> ComplianceCase {
-    let b = match draft.and_then(|d| budget_cached(&d, kind, case.as_deref())) {
+    let totals = match draft.and_then(|d| budget_totals_cached(&d, kind, case.as_deref())) {
         Err(e) => return unverified(case, NotVerifiedReason::Failed, Some(e.to_string())),
-        Ok(b) => b,
+        Ok(t) => t,
     };
-    let b: &BudgetView = &b;
+    let mut judged = judge_budget_view(&totals.view, kind, case);
+    // 判定しても未検証に戻っても、読めなかった配分の行の誤りは添える（直すまで直接のバジェットは出ない）
+    if let Some(e) = &totals.rows_error {
+        let note = format!("Allocation rows not read: {e}");
+        judged.detail = Some(match judged.detail.take() {
+            Some(d) => format!("{d}; {note}"),
+            None => note,
+        });
+    }
+    judged
+}
+
+/// 集計したバジェット `b` と要求の上限の比較（配分の行の誤りは呼び手が添える）。
+fn judge_budget_view(b: &BudgetView, kind: BudgetKind, case: Option<String>) -> ComplianceCase {
     if !b.missing.is_empty() {
         let paths: Vec<&str> = b.missing.iter().map(|m| m.path.as_str()).collect();
         let detail = Some(paths.join(", "));
         return unverified(case, NotVerifiedReason::MissingInputs, detail);
     }
     let candidates = budget_judgements(b);
-    let Some(verdict) = Verdict::worst(candidates.iter().map(|c| c.0)) else {
+    let verdict = Verdict::worst(candidates.iter().map(|c| c.0));
+    if verdict != Some(Verdict::Violation)
+        && let Some((reason, detail)) = budget_gap(b)
+    {
+        return unverified(case, reason, Some(detail));
+    }
+    let Some(verdict) = verdict else {
         let detail = Some(format!("No requirement sets the {kind} limit"));
         return unverified(case, NotVerifiedReason::MissingInputs, detail);
     };
@@ -277,6 +324,26 @@ fn judge_budget(
         margin: decisive.and_then(|c| c.1.map(|m| m.si)),
         decisive: false,
     }
+}
+
+/// 適合の根拠が足りない理由。電力はそのケースで数えたモードの部品だけを見る。
+fn budget_gap(b: &BudgetView) -> Option<(NotVerifiedReason, String)> {
+    let parts: Vec<_> = b
+        .uncounted
+        .iter()
+        .filter(|u| u.modes.is_empty() || b.mode.as_ref().is_some_and(|m| u.modes.contains(m)))
+        .map(|u| u.part.as_str())
+        .collect();
+    let propellant = propellant_gap(b);
+    if parts.is_empty() {
+        return propellant;
+    }
+    let mut detail = format!("The budget did not count {}", parts.join(", "));
+    if let Some((_, message)) = propellant {
+        detail.push_str(". ");
+        detail.push_str(&message);
+    }
+    Some((NotVerifiedReason::MissingInputs, detail))
 }
 
 /// バジェットの乾燥の合計と推薬込みの合計の判定（推薬込みを先に並べる: 同じなら推薬込みの値を出す）。余裕はバジェット自身の余裕（上限までの量）。

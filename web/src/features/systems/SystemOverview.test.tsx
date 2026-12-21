@@ -129,4 +129,29 @@ describe("系の概要（結果のタブ）", () => {
     expect(cards).toContain(getT().systems.status.ok);
     expect(cards).toContain("定常の熱");
   });
+
+  it("熱の結果のタブは、図が出せない間（計算中・失敗・入力不足）も理由のカードを出し、空白にしない", () => {
+    const entries = [
+      entry("thermal.steady", "thermal", "定常の熱"),
+      entry("thermal.transient", "thermal", "非定常の熱"),
+    ];
+    const failed = render(
+      "thermal",
+      [
+        state("thermal.steady", { result: undefined, error: "接続できません" }),
+        state("thermal.transient"),
+      ],
+      entries,
+    );
+    expect(failed).toContain("定常の熱");
+    expect(failed).toContain("接続できません");
+    // 問題の無い解析のカードは解析結果のタブに任せる
+    expect(failed).not.toContain("非定常の熱");
+    const running = render(
+      "thermal",
+      [state("thermal.steady", { result: undefined, loading: true })],
+      entries,
+    );
+    expect(running).toContain("定常の熱");
+  });
 });

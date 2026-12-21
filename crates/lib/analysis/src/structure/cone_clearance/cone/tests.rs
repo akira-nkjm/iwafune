@@ -277,3 +277,31 @@ fn agrees_with_dense_sampling_of_the_box_surface() {
     }
     assert!(compared > 40, "too few intersecting cases: {compared}");
 }
+
+/// 狭い円錐（半頂角 1e-6 rad）で、長さの余裕が角度の余裕に化けないこと。
+/// 軸を x = 10 で横切る薄い板（z 軸まわりに傾き 7.5e-6 rad）の、手前の端 (2, ≈6e-5) は軸から 3e-5 rad の外にあり、円錐の外。
+/// 円錐の中の板は x = 10 のあたりだけなので、最短距離は 8 より大きく、上限 5 では交わらない。
+#[test]
+fn a_narrow_cone_does_not_count_points_outside_it_for_the_distance() {
+    let slope = 7.5e-6_f64;
+    let tilt = Quat::from_axis_angle(Vec3::Z, slope.atan());
+    let plate = boxed([12.0, 0.0, 0.0], [20.0, 1e-7, 1.0], tilt);
+    let narrow = |range| Cone::new(Vec3::ZERO, Vec3::X, 1e-6, range).unwrap();
+    let c = contact(&narrow(None), &plate).unwrap();
+    assert!(c.min_distance > 8.0, "distance {}", c.min_distance);
+    assert!(contact(&narrow(Some(5.0)), &plate).is_none());
+}
+
+/// 辺が母線にほぼ沿う狭い円錐（半頂角 1e-6 rad、上限 11.5 m）。
+/// 箱の辺 `y = 7.5e-6 (x − 12)`（z = 2e-6）…が円錐面（`√(y² + z²) = 1e-6 x`）と交わる点は、
+/// 2 次方程式の丸め誤差で角度が 1e-12 rad の余裕を超えてずれても、交点として拾う。
+/// 箱は上限の内側（約 10.6 m）で円錐と交わるので、`contact` は `Some` で、最短距離は上限以下になる。
+#[test]
+fn a_narrow_cone_keeps_the_edge_intersection_inside_the_range() {
+    let slope = 7.5e-6_f64;
+    let tilt = Quat::from_axis_angle(Vec3::Z, slope.atan());
+    let thin = boxed([12.0, 0.0, 3e-6], [20.0, 1e-7, 2e-6], tilt);
+    let narrow = Cone::new(Vec3::ZERO, Vec3::X, 1e-6, Some(11.5)).unwrap();
+    let c = contact(&narrow, &thin).expect("the box meets the cone inside the range");
+    assert!(c.min_distance <= 11.5, "distance {}", c.min_distance);
+}

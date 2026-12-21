@@ -18,7 +18,8 @@ const state = vi.hoisted(() => ({
   toggle: (_value: boolean) => {},
   slide: (_value: number) => {},
   scene: vi.fn(),
-  placeBody: vi.fn(),
+  placeBody: vi.fn((..._args: unknown[]) => Promise.resolve()),
+  placement: vi.fn(),
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
@@ -79,8 +80,13 @@ vi.mock("@/i18n", async (original) => ({
   ...(await original<typeof import("@/i18n")>()),
   useT: () => getT(),
 }));
-vi.mock("@/api/ops", () => ({ usePlaceBody: () => ({ mutate: state.placeBody }) }));
-vi.mock("@/features/components/detail/PlacementSection", () => ({ PlacementSection: () => null }));
+vi.mock("@/api/ops", () => ({ usePlaceBody: () => ({ mutateAsync: state.placeBody }) }));
+vi.mock("@/features/components/detail/PlacementSection", () => ({
+  PlacementSection: (props: unknown) => {
+    state.placement(props);
+    return null;
+  },
+}));
 vi.mock("@/kit/selection/Switch", () => ({
   Switch: ({ onChange, children }: { onChange: typeof state.toggle; children: string }) => {
     state.toggle = onChange;
@@ -133,6 +139,7 @@ beforeEach(() => {
   state.scene.mockClear();
   state.browser.mockClear();
   state.placeBody.mockClear();
+  state.placement.mockClear();
 });
 afterEach(() => setLang("ja"));
 
@@ -164,6 +171,18 @@ it("スライダーの変更を場面に渡し、選んだ部品を編集対象�
     });
     expect(html).toContain(getT().systems.layout3d.placementOf(design.parts[0]!.id));
   }
+});
+
+it("編集できない間（形態の切り替え直後）は、インスペクタの配置の欄も読み取り専用にする", () => {
+  state.selected = design.parts[0]!.id;
+  renderToStaticMarkup(
+    <Layout3D variant="placement" design={design} com={null} configuration="B" editable={false} />,
+  );
+  expect(state.placement.mock.lastCall?.[0]).toMatchObject({ readOnly: true });
+  renderToStaticMarkup(
+    <Layout3D variant="placement" design={design} com={null} configuration="B" />,
+  );
+  expect(state.placement.mock.lastCall?.[0]).toMatchObject({ readOnly: false });
 });
 
 type BrowserProps = {
@@ -269,7 +288,8 @@ it.each([undefined, "STOWED"])("3D の移動は表示中の形態 %s に送る",
   render(configuration);
   const { edit } = state.scene.mock.lastCall![0] as { edit: SceneEdit };
   const id = design.parts[0]!.id;
-  edit.onPlace(id, [0.1, 0.2, 0.3], [1, 0, 0, 0]);
+  const onFailed = vi.fn();
+  edit.onPlace(id, [0.1, 0.2, 0.3], [1, 0, 0, 0], onFailed);
   expect(state.placeBody).toHaveBeenLastCalledWith(
     expect.objectContaining({
       part: id,
@@ -278,6 +298,7 @@ it.each([undefined, "STOWED"])("3D の移動は表示中の形態 %s に送る",
       orientation: { w: 1, x: 0, y: 0, z: 0 },
     }),
   );
+  expect(onFailed).not.toHaveBeenCalled();
 });
 
 it("取付の根も 3D で動かせる: 離したときの機体座標がそのまま配置の依頼になる", () => {
@@ -293,12 +314,12 @@ it("取付の根も 3D で動かせる: 離したときの機体座標がその�
   );
   const props = state.scene.mock.lastCall![0] as {
     boxes: { id: string; position: number[] }[];
-    edit?: { onPlace: (id: string, p: number[], q: number[]) => void };
+    edit?: { onPlace: (id: string, p: number[], q: number[], onFailed: () => void) => void };
   };
   // 根は掴む対象から外れない（箱は根の位置に出て、編集の手段が渡る）
   expect(props.boxes).toMatchObject([{ id: "FRAME", position: [-0.045, 0, 0] }]);
   expect(props.edit).toBeDefined();
-  props.edit!.onPlace("FRAME", [0.01, 0.02, 0.03], [s, 0, 0, s]);
+  props.edit!.onPlace("FRAME", [0.01, 0.02, 0.03], [s, 0, 0, s], vi.fn());
   expect(state.placeBody).toHaveBeenCalledWith(
     expect.objectContaining({
       part: "FRAME",
@@ -306,4 +327,20 @@ it("取付の根も 3D で動かせる: 離したときの機体座標がその�
       orientation: { w: s, x: 0, y: 0, z: s },
     }),
   );
+});
+
+it("保存の失敗は、その要求ごとに復元する（続けて別の部品を保存しても、前の要求の失敗が取りこぼされない）", async () => {
+  render();
+  const { edit } = state.scene.mock.lastCall![0] as { edit: SceneEdit };
+  const id = design.parts[0]!.id;
+  const first = vi.fn();
+  const second = vi.fn();
+  state.placeBody.mockRejectedValueOnce(new Error("x"));
+  state.placeBody.mockResolvedValueOnce(undefined);
+  edit.onPlace(id, [0.1, 0, 0], [1, 0, 0, 0], first);
+  edit.onPlace(id, [0.2, 0, 0], [1, 0, 0, 0], second);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(first).toHaveBeenCalledTimes(1);
+  expect(second).not.toHaveBeenCalled();
 });

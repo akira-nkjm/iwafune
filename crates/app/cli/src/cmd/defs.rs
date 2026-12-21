@@ -30,7 +30,7 @@ fn attr_text(a: &AttrAddArgs) -> AttrAddText {
         label: a.label.clone(),
         label_en: a.label_en.clone(),
         description: a.description.clone(),
-        value_type: Some(a.value_type.clone()),
+        value_type: a.value_type.clone(),
         by_state: a.by_state,
         dimension: a.dimension.clone(),
         units: list(&a.units),
@@ -42,6 +42,7 @@ fn attr_text(a: &AttrAddArgs) -> AttrAddText {
         budget: a.budget.clone(),
         unit_vector: a.unit_vector,
         fov_axis: a.fov_axis.clone(),
+        at_dimension: a.at_dimension.clone(),
         references: a.references.clone(),
         reference_roles: list(&a.reference_roles),
         section: a.section.clone(),
@@ -115,5 +116,14 @@ mod tests {
             (def.min, def.max, def.label.as_str()),
             (Some(-40.0), Some(1000.0), "depth")
         );
+    }
+
+    #[test]
+    fn omitted_attribute_type_is_left_to_the_service() {
+        let cli = Cli::try_parse_from(["fune", "attr", "add", "rating"]).unwrap();
+        let crate::args::Command::Attr(AttrCmd::Add(args)) = cli.command else {
+            panic!("expected attr add");
+        };
+        assert_eq!(attr_text(&args).value_type, None);
     }
 }

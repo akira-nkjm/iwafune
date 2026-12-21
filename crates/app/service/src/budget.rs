@@ -14,10 +14,9 @@ use crate::units::quantity_auto;
 use crate::workspace::{Snapshot, Workspace};
 use fune_model::design::{Allocation, AnalysisSystem, Design, NodeRef};
 use fune_model::id::Id;
-use fune_model::value::units::to_si;
+use fune_model::path::SettingPath;
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
-use sat_analysis::spec::Verdict;
 use sat_units::typed::{Information, Qty, Time};
 use std::rc::Rc;
 
@@ -46,15 +45,53 @@ pub(crate) fn budget_cached(
     session.cached_result(&(kind, case), || budget_in(session.snapshot(), kind, case))
 }
 
+/// 開いた設計の、合計と判定だけが要るバジェット（要求の適合表）。配分の行が読めなくても
+/// （単位が合わないなど）、要求が持つ上限との比較は止めず、`rows` を空にして、行の誤りを `rows_error` に添えて返す。
+/// 行の誤りを含めて確かめるときは [`budget_cached`] を使う。
+pub(crate) fn budget_totals_cached(
+    session: &Session,
+    kind: BudgetKind,
+    case: Option<&str>,
+) -> Result<Rc<BudgetTotals>> {
+    session.cached_result(&(kind, case, "totals"), || {
+        let (view, rows_error) = budget_view(session.snapshot(), kind, case, Rows::Skippable)?;
+        Ok(BudgetTotals { view, rows_error })
+    })
+}
+
+/// 合計と判定だけのバジェットと、読めなかった配分の行の誤り（読めれば None）。
+pub(crate) struct BudgetTotals {
+    pub view: BudgetView,
+    pub rows_error: Option<String>,
+}
+
+/// 配分の行を読めないとき、誤りにするか（直接のバジェット）、行を空にして合計だけ返すか（要求の適合表）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rows {
+    Strict,
+    Skippable,
+}
+
 /// 読み込み済みの設計 `s` のバジェット（[`budget`] と [`budget_cached`] の中身）。
 fn budget_in(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<BudgetView> {
+    budget_view(s, kind, case, Rows::Strict).map(|(view, _)| view)
+}
+
+/// バジェットと、`Rows::Skippable` で読み飛ばした配分の行の誤り。
+fn budget_view(
+    s: &Snapshot,
+    kind: BudgetKind,
+    case: Option<&str>,
+    rows: Rows,
+) -> Result<(BudgetView, Option<String>)> {
     let mut view = header(&s.design, kind, case.map(str::to_owned));
+    let mut rows_error = None;
     match count(s, kind, case) {
-        Ok(counted) => fill(&s.design, &mut view, counted)?,
+        Ok(counted) => rows_error = fill(&s.design, &mut view, counted, rows)?,
         Err(Uncounted::Missing(m)) => view.missing = crate::fixes::complete(s, m.into_vec()),
         Err(Uncounted::Failed(e)) => return Err(e),
     }
-    Ok(view)
+    Ok((view, rows_error))
 }
 
 /// `"mass"` などの文字列からバジェットの種類を読む。
@@ -201,10 +238,6 @@ fn mass_items(ctx: &Context<'_>) -> Vec<BudgetItem> {
     fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new())
 }
 
-fn si(x: &fune_model::value::Quantity) -> Option<f64> {
-    to_si(x.value, &x.unit).ok()
-}
-
 /// 配分の上限（SI。**上限は要求が持つ**: `verify.budget` がこの種類の要求のうち最も厳しいもの。`Design::budget_limit`）と
 /// システム余裕（比。配分が無ければ 0）。
 pub(crate) fn allocated(design: &Design, kind: BudgetKind) -> (Option<f64>, f64) {
@@ -219,17 +252,10 @@ fn rollup(items: &[BudgetItem], limit: Option<f64>, margin: f64) -> Result<Budge
     budget_rollup(items, limit, margin).map_err(analysis_error)
 }
 
-fn verdict(r: &BudgetRollup) -> Verdict {
-    r.verdict.unwrap_or(Verdict::Ok)
-}
-
 /// 配分の行（配分のキーの順、そのあとに配分の無い行、最後に「その他」）。行ごとの判定も `budget_rollup` で行う。
-fn rows(
-    design: &Design,
-    alloc: Option<&Allocation>,
-    items: &[BudgetItem],
-    dim: &str,
-) -> Result<Vec<BudgetRow>> {
+fn rows(design: &Design, kind: BudgetKind, items: &[BudgetItem]) -> Result<Vec<BudgetRow>> {
+    let alloc = design.budget.allocation.get(kind);
+    let dim = kind.dimension();
     let q = |v: f64| quantity_auto(v, dim);
     let placed: Vec<(Option<String>, &BudgetItem)> = items
         .iter()
@@ -251,10 +277,18 @@ fn rows(
             .filter(|(k, _)| *k == key)
             .map(|(_, i)| (*i).clone())
             .collect();
-        let allocated = key
+        let written = key
             .as_ref()
-            .and_then(|k| alloc.and_then(|a| a.alloc.get(k)))
-            .and_then(si);
+            .zip(alloc)
+            .and_then(|(node, a)| a.alloc.get(node).map(|q| (node, q)));
+        let allocated = written
+            .map(|(node, q)| {
+                q.si_as(dim).map_err(|e| {
+                    let path = SettingPath::budget(&[kind.as_str(), "alloc", node]);
+                    ServiceError::InvalidInput(format!("{path}: {e}"))
+                })
+            })
+            .transpose()?;
         let r = rollup(&group, allocated, 0.0)?;
         out.push(BudgetRow {
             label: key.as_ref().map(|k| {
@@ -283,7 +317,7 @@ fn rows(
             with_growth: q(r.total_with_growth),
             allocated: allocated.map(q),
             margin: r.margin.map(q),
-            verdict: verdict(&r),
+            verdict: r.verdict,
             fill: FillRatio::used_over_limit(r.total_with_growth, allocated),
         });
     }
@@ -332,17 +366,25 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
     }
 }
 
-/// 数えた結果から合計・余裕・判定・行を入れる。
-fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted) -> Result<()> {
+/// 数えた結果から合計・余裕・判定・行を入れる。`Rows::Skippable` で読めなかった配分の行の誤りを返す。
+fn fill(
+    design: &Design,
+    view: &mut BudgetView,
+    mut counted: Counted,
+    mode: Rows,
+) -> Result<Option<String>> {
     let dim = view.kind.dimension();
     let q = |v: f64| quantity_auto(v, dim);
     let (limit, system_margin) = allocated(design, view.kind);
-    view.rows = rows(
-        design,
-        design.budget.allocation.get(view.kind),
-        &counted.items,
-        dim,
-    )?;
+    let mut rows_error = None;
+    view.rows = match rows(design, view.kind, &counted.items) {
+        Ok(rows) => rows,
+        Err(e) if mode == Rows::Skippable => {
+            rows_error = Some(e.to_string());
+            Vec::new()
+        }
+        Err(e) => return Err(e),
+    };
     if view.kind == BudgetKind::Mass
         && let Some(item) = harness::allowance(design, &counted.items)?
     {
@@ -367,7 +409,7 @@ fn fill(design: &Design, view: &mut BudgetView, mut counted: Counted) -> Result<
     view.modes = counted.modes;
     view.uncounted = counted.uncounted;
     view.mode = counted.mode;
-    Ok(())
+    Ok(rows_error)
 }
 
 /// 見出しの合計: 推薬を数えたときは推薬込み、そうでなければ乾燥（質量以外はそのバジェットの合計）。合計が無ければ None。

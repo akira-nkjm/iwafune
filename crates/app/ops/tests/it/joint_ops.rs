@@ -3,12 +3,31 @@
 
 use fune_model::design::{Joint, JointLaw};
 use fune_model::value::{Quantity, RangeValue, Vector3};
-use fune_ops::{Op, OpError, plan, to_cli};
+use fune_ops::{ApplyOptions, Op, OpError, apply, plan, to_cli};
 use fune_store::{Snapshot, load};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// 関節の無いデモ（デモは `SAP_PY` に太陽追尾の関節を持つので、一時コピーから Op で外して読み直す）。
+/// 一時ディレクトリは読み終えてから消す。
 fn snapshot() -> Snapshot {
-    load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u")).unwrap()
+    let dir = tempfile::tempdir().unwrap();
+    let demo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+    copy_dir(&demo, dir.path());
+    apply(dir.path(), &[set("SAP_PY", None)], &ApplyOptions::default()).unwrap();
+    load(dir.path()).unwrap()
 }
 
 fn tracking() -> Joint {

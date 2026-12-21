@@ -8,6 +8,7 @@ import { SceneShell } from "@/kit/scene3d/SceneShell";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Scheme, toneHexFor, uiHexFor } from "@/lib/tone";
+import { PoseEpochs, restoreIfCurrent } from "./placement-revert";
 import {
   type Axis3D,
   axisColor,
@@ -33,8 +34,10 @@ export interface SceneEdit {
   mode: TransformMode;
   /** 並進のスナップ [m] */
   snap: number;
+  /** 編集の対象の形態（無ければ空）。替わったら、前の形態で出した保存の失敗では箱を戻さない */
+  scope: string;
   /** 動かし終えた箱の機体座標の位置 [m] と姿勢 [w, x, y, z] */
-  onPlace: (id: string, position: V3, orientation: Q4) => void;
+  onPlace: (id: string, position: V3, orientation: Q4, onFailed: () => void) => void;
 }
 
 /**
@@ -94,6 +97,18 @@ export function Scene3D({
     Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > CLICK_SLOP_PX;
   // TransformControls を掴んだときの位置・姿勢（離したときに動いたかを比べる）
   const grabbed = useRef<{ p: Vector3; q: Quaternion } | null>(null);
+  // 失敗の復元の世代: 形態を替えたとき（全部品）・その部品の保存済みの姿勢が更新されたとき（その部品）に進める。
+  // 選択が替わっただけでは進めない（保存中に別の部品を選んでも、前の部品の失敗は戻す）
+  const epochs = useRef(new PoseEpochs());
+  const scope = edit?.scope ?? "";
+  const savedPoses = JSON.stringify(boxes.map((b) => [b.id, b.position, b.orientation]));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `savedPoses` は箱の姿勢の文字列で、替わったときだけ世代を見直す
+  useEffect(() => {
+    epochs.current.observe(
+      scope,
+      new Map(boxes.map((b) => [b.id, JSON.stringify([b.position, b.orientation])])),
+    );
+  }, [scope, savedPoses]);
   const ids = new Set(boxes.map((b) => b.id));
   // 選んだ部品があれば、ほかの部品を淡く描く
   const dimmed = (id: string) => selected !== null && ids.has(selected) && id !== selected;
@@ -173,7 +188,14 @@ export function Scene3D({
                 grabbed.current = null;
                 // 掴んで離しただけ（動いていない）なら書かない。押すだけで配置の変更が保存されないように
                 if (from?.p.equals(p) && from.q.equals(q)) return;
-                edit.onPlace(selected, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z]);
+                // 弾かれたら（検証エラーなど）mesh を掴む前へ戻す。props の再適用では戻らない
+                const failed = { p: p.clone(), q: q.clone() };
+                const id = selected;
+                const requested = epochs.current.of(id);
+                const restore = () =>
+                  from &&
+                  restoreIfCurrent(() => epochs.current.of(id), requested, target, failed, from);
+                edit.onPlace(selected, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z], restore);
               }}
             />
           )}

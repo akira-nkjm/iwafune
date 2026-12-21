@@ -214,9 +214,9 @@ fn nearest_in_cone(l: &Local, cone: &Cone) -> f64 {
     let (cos, sin) = (cone.half_angle.cos(), cone.half_angle.sin());
     let mut best = f64::INFINITY;
     let mut take = |p: Vec3| {
-        let along = p.dot(a);
-        let t = l.tol(p);
-        if l.contains(p) && along >= -t && along >= p.norm() * cos - t {
+        // 円錐に入るかは角度で判定する（長さの余裕を `cos` との比較に使うと、狭い円錐では角度の余裕に化けて円錐の外の点を拾う）
+        let in_cone = p.norm() <= l.tol(p) || angle_between(p, a) <= cone.half_angle + ANGLE_EPS;
+        if l.contains(p) && in_cone {
             best = best.min(p.norm());
         }
     };
@@ -224,7 +224,7 @@ fn nearest_in_cone(l: &Local, cone: &Cone) -> f64 {
         take(l.vertex(k));
     }
     for (p, d) in l.edges() {
-        for s in edge_parameters(p, d, a, cos) {
+        for s in edge_parameters(p, d, a, cone.half_angle) {
             take(p + d.scale(s));
         }
     }
@@ -251,18 +251,22 @@ fn nearest_in_cone(l: &Local, cone: &Cone) -> f64 {
     best
 }
 
-/// 辺 `p + s·d` の上の候補の `s`: 両端、頂点に最も近い点、円錐の面との交点（`(q·a)² = cos²θ |q|²` の 2 次方程式の根）。
+/// 辺 `p + s·d` の上の候補の `s`: 両端、頂点に最も近い点、円錐の面との交点。
+/// 円錐の面は `|q × a|² = tan²θ (q·a)²`（2 次方程式）で解く。`(q·a)² = cos²θ |q|²` の形は、狭い円錐では
+/// 近い大きさの二つの項の差になり（桁落ち）、根の角度が許容差を超えてずれるので、外積で直接測る形にする。
 /// すべて `[0, 1]` に収める。
-fn edge_parameters(p: Vec3, d: Vec3, a: Vec3, cos: f64) -> Vec<f64> {
+fn edge_parameters(p: Vec3, d: Vec3, a: Vec3, half_angle: f64) -> Vec<f64> {
     let mut out = vec![0.0, 1.0];
     let dd = d.dot(d);
     if dd > 0.0 {
         out.push(-p.dot(d) / dd);
     }
-    let c2 = cos * cos;
-    let qa = 2.0 * ((p.dot(a)) * (d.dot(a)) - c2 * p.dot(d));
-    let qq = d.dot(a).powi(2) - c2 * dd;
-    let qc = p.dot(a).powi(2) - c2 * p.dot(p);
+    let t2 = half_angle.tan().powi(2);
+    let (pc, dc) = (p.cross(a), d.cross(a));
+    let (pa, da) = (p.dot(a), d.dot(a));
+    let qa = 2.0 * (pc.dot(dc) - t2 * pa * da);
+    let qq = dc.dot(dc) - t2 * da * da;
+    let qc = pc.dot(pc) - t2 * pa * pa;
     let scale = dd.max(p.dot(p)).max(f64::MIN_POSITIVE);
     if qq.abs() < 1e-14 * scale {
         if qa.abs() > 1e-14 * scale {

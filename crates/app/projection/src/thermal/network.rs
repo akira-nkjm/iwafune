@@ -56,8 +56,8 @@ pub(super) fn network(
         plates: super::plates::plates(ctx, s, &map, m),
         nodes: nodes(ctx, &map, analysis, m),
         mounts,
-        conductive: conductive(s, m),
-        radiative: radiative(s, m),
+        conductive: conductive(s, &map, m),
+        radiative: radiative(s, &map, m),
         enclosure: enclosure(ctx, s),
         view_factors: view_factors(ctx, s),
         surfaces,
@@ -67,16 +67,24 @@ pub(super) fn network(
 }
 
 /// 明示の伝導（`[conductive.<節点>] <節点> = …`。優先順位と置き換えは解析が決める）。
-fn conductive(s: &ThermalSettings, m: &mut MissingInputs) -> Vec<ThermalConductiveLink> {
-    pairs(&s.conductive, &dims::THERMAL_CONDUCTIVE, m)
+fn conductive(
+    s: &ThermalSettings,
+    map: &ThermalNodes,
+    m: &mut MissingInputs,
+) -> Vec<ThermalConductiveLink> {
+    pairs(&s.conductive, &dims::THERMAL_CONDUCTIVE, map, m)
         .into_iter()
         .map(|(a, b, conductance)| ThermalConductiveLink { a, b, conductance })
         .collect()
 }
 
 /// 明示の放射（`[radiative.<節点>] <節点> = …`）。
-fn radiative(s: &ThermalSettings, m: &mut MissingInputs) -> Vec<ThermalRadiativeLink> {
-    pairs(&s.radiative, &dims::THERMAL_RADIATIVE, m)
+fn radiative(
+    s: &ThermalSettings,
+    map: &ThermalNodes,
+    m: &mut MissingInputs,
+) -> Vec<ThermalRadiativeLink> {
+    pairs(&s.radiative, &dims::THERMAL_RADIATIVE, map, m)
         .into_iter()
         .map(|(a, b, exchange_area)| ThermalRadiativeLink {
             a,
@@ -87,17 +95,45 @@ fn radiative(s: &ThermalSettings, m: &mut MissingInputs) -> Vec<ThermalRadiative
 }
 
 /// 節点対の表（節点 → 節点 → 量）を (a, b, 型付きの量) に直す（次元が合わない量は不足入力に記録して飛ばす）。
+/// 端点が節点にまとめられた部品の ID（質量 0 の部品の自動集約）なら、その部品が入った節点に読み替える。
+/// 既にその名前の節点があれば（`[nodes]` のキー、または部品ごとの節点）名前を優先し、読み替えない
+/// （節点の名前は部品の ID と同じ名前空間にあり、別の節点に所属済みの部品と同名の節点も書ける。熱を入れる先の `heat_nodes` と同じ優先順位）。
 fn pairs<D: sat_units::typed::Dimension>(
     table: &BTreeMap<String, BTreeMap<String, Quantity>>,
     key: &SettingQuantity<D>,
+    map: &ThermalNodes,
     m: &mut MissingInputs,
 ) -> Vec<(String, String, Qty<D>)> {
+    let node = |name: &str| map.resolve(name).to_owned();
     let mut out = Vec::new();
+    // 節点対（順序なし）→ 読み替えを経た対か
+    let mut seen: BTreeMap<(String, String), bool> = BTreeMap::new();
     for (a, row) in table {
         for (b, q) in row {
-            if let Some(v) = setting_opt(key, &[a, b], Some(q), m) {
-                out.push((a.clone(), b.clone(), v));
+            let Some(v) = setting_opt(key, &[a, b], Some(q), m) else {
+                continue;
+            };
+            let (na, nb) = (node(a), node(b));
+            let renamed = (na.as_str(), nb.as_str()) != (a.as_str(), b.as_str());
+            let pair = (na.clone().min(nb.clone()), na.clone().max(nb.clone()));
+            // 読み替えた結果、自分自身への結合や同じ節点対の重複になるリンクは、解析に渡さず（解析は入力全体を拒む）、書いたリンクを名指しする
+            let reason = if renamed && na == nb {
+                Some(format!(
+                    "After massless parts are lumped into nodes, this link joins node {na} to itself"
+                ))
+            } else if seen.get(&pair).is_some_and(|earlier| renamed || *earlier) {
+                Some(format!(
+                    "After massless parts are lumped into nodes, this link repeats another link between {na} and {nb}"
+                ))
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                m.push(key.at(&[a, b]), reason);
+                continue;
             }
+            seen.insert(pair, renamed);
+            out.push((na, nb, v));
         }
     }
     out

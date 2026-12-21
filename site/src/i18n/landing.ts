@@ -193,7 +193,7 @@ export const landing: Record<Lang, LandingCopy> = {
       installLabel: "Install the release binary",
       terminalTitle: "my-sat — fune",
       terminalAlt:
-        "A terminal session: create a project, place a part, set a value, check, analyse, open the GUI",
+        "A terminal session: create a project, add a catalog part, place it on the structure, show the mass budget, open the GUI",
       terminalNote:
         "Every GUI edit shows the same command, so a session is easy to repeat or review.",
     },
@@ -287,7 +287,7 @@ export const landing: Record<Lang, LandingCopy> = {
       installLabel: "リリースのバイナリをインストール",
       terminalTitle: "my-sat — fune",
       terminalAlt:
-        "端末の操作例: プロジェクトを作り、部品を置き、値を設定し、検査と解析を実行して GUI を開く",
+        "端末の操作例: プロジェクトを作り、カタログの部品を追加して構体に置き、質量バジェットを表示して GUI を開く",
       terminalNote:
         "GUI での編集には同じコマンドが表示されるので、操作を繰り返したり見直したりしやすくなります。",
     },

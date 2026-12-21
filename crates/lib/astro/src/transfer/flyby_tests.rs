@@ -282,3 +282,14 @@ fn flyby_dates_must_be_ordered_and_bodies_must_differ() {
     };
     assert!(run(&[a, b]).is_err());
 }
+
+/// 超過速度が小さく偏向角が小さいだけの動力なしの通過は、近点が非常に遠くなるだけで実現可能。
+#[test]
+fn a_small_turn_at_a_small_excess_speed_is_solved() {
+    let turn = 2e-9_f64;
+    let v_in = Vec3::new(100.0, 0.0, 0.0);
+    let v_out = Vec3::new(100.0 * turn.cos(), 100.0 * turn.sin(), 0.0);
+    let pass = venus_flyby(v_in, v_out);
+    assert!(pass.feasible);
+    assert!(pass.periapsis_radius_m.is_some_and(|r| r > 1e18));
+}

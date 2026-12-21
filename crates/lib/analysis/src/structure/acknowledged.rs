@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 /// 承知済みの組 1 つ（いま見ている配置に効くもの）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Acknowledgement {
     /// 1 つめの部品（円錐では担い手）

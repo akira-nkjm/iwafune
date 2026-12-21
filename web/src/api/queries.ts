@@ -45,6 +45,13 @@ export const queryClient = new QueryClient({
   },
 });
 
+/** キャッシュにある設計の revision（設計がなければプロジェクトの revision）。 */
+export function currentRevision(qc: QueryClient): string | null {
+  const design = qc.getQueryData<DesignView>(keys.design);
+  const project = qc.getQueryData<ProjectInfo>(keys.project);
+  return design?.project.revision ?? project?.revision ?? null;
+}
+
 /** `q.systemModes` の指定 */
 export interface SystemModesOptions {
   /** 解析ケースの ID（`analyzed` の解析に使う。部品別の値はケースを取らない） */
@@ -74,7 +81,7 @@ export const q = {
     const opsJson = JSON.stringify(ops);
     return queryOptions({
       queryKey: analyzed
-        ? keys.analyzedModes(system, kase, opsJson)
+        ? keys.analyzedModes(system, kase, opsJson, summary)
         : keys.systemModes(system, opsJson, summary),
       queryFn: () =>
         api<SystemModesView>(`/system_modes/${seg(system)}`, {
@@ -303,7 +310,14 @@ function systemEntries(entries: readonly AnalysisEntry[], system: string | null)
 export function useSystemAnalyses(system: string | null) {
   const catalog = useQuery(q.analyses());
   const entries = systemEntries(catalog.data ?? [], system);
-  return { entries, ids: entries.map((e) => e.info.id), loading: catalog.isPending };
+  return {
+    entries,
+    ids: entries.map((e) => e.info.id),
+    loading: catalog.isPending,
+    /** 一覧を読めなかったとき（空の一覧と区別する） */
+    error: catalog.error,
+    refetch: catalog.refetch,
+  };
 }
 
 /**
@@ -329,5 +343,12 @@ export function useConditionAnalyses(topic: ConditionTopic) {
   const entries = listable(catalog.data ?? []).filter(
     (e) => e.info.area.kind === "condition" && e.info.area.value === topic,
   );
-  return { entries, ids: entries.map((e) => e.info.id), loading: catalog.isPending };
+  return {
+    entries,
+    ids: entries.map((e) => e.info.id),
+    loading: catalog.isPending,
+    /** 一覧を読めなかったとき（空の一覧と区別する） */
+    error: catalog.error,
+    refetch: catalog.refetch,
+  };
 }

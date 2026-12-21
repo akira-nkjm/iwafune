@@ -6,7 +6,7 @@ import { TextInput } from "@/kit/forms/TextInput";
 import { nodeLabel } from "@/lib/design";
 import { OpDialog } from "@/ops/OpDialog";
 import { useOpCheck } from "@/ops/use-op-check";
-import { groupOps, siblingParts } from "./group-ops";
+import { groupIssue, groupOps, siblingParts } from "./group-ops";
 
 /**
  * 同じ親の部品をグループにまとめる（部品ごとの MovePart）。開いた部品に印を付けた状態で、同じ親の部品から足し引きする。
@@ -34,7 +34,8 @@ export function GroupPartsDialog({
   const siblings = siblingParts(design, part);
   const parent = part.parent;
   const ids = siblings.map((p) => p.id).filter((id) => checked.has(id));
-  const ops = parent && group && ids.length > 0 ? groupOps(parent, group, ids) : null;
+  const issue = groupIssue(design, group);
+  const ops = parent && group && ids.length > 0 && !issue ? groupOps(parent, group, ids) : null;
   const failed = useOpCheck(open ? ops : null).failed;
   const toggle = (id: string) =>
     setChecked((prev) => {
@@ -53,12 +54,17 @@ export function GroupPartsDialog({
       confirmLabel={tg.confirm}
       onDone={() => onDone(group)}
     >
-      <Field label={tg.idLabel} htmlFor={idField} hint={tg.idHint}>
+      <Field
+        label={tg.idLabel}
+        htmlFor={idField}
+        hint={tg.idHint}
+        error={issue === "part" ? tg.idIsPart : null}
+      >
         <TextInput
           id={idField}
           mono
           value={group}
-          invalid={failed}
+          invalid={failed || !!issue}
           placeholder="RW"
           onChange={(e) => setGroup(e.target.value)}
         />

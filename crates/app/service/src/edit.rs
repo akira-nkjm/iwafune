@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `text` | `fune set`・`fune unset`・`fune setting set|unset` のパスと値（[`set_op`]・[`unset_op`]）と、値の読み方 |
 //! | `record_field` | `fune set|unset <集まり>.<ID>.<欄>` のレコードの欄 1 つ（`SetRecordField`。ケースのフェーズと時刻は `SetCasePhase`・`SetCaseEpoch`） |
-//! | `catalog` | `fune catalog set|unset`・`fune catalog source add`・`add-local`（[`catalog_source_add_op`]・[`catalog_local_add_op`]） |
+//! | `catalog` | `fune catalog add|set|unset`・`fune catalog source add`・`add-local`（[`catalog_add_op`]・[`catalog_source_add_op`]・[`catalog_local_add_op`]） |
 //! | `command` | 名詞のコマンドの引数（[`command_ops`]。`fune net set|unset`・`fune part place`・`fune mode set|unset`） |
 //! | `configuration` | `fune configuration add\|set\|unset-pose` の引数（[`configuration_op`]・[`unset_pose_op`]。逆の向きは `query::configurations`） |
 //! | `defs` | `fune attr add`・`fune kind add` |
@@ -18,6 +18,8 @@
 //! | `ground` | `fune ground add` の引数（[`ground_add_op`]） |
 //! | `link` | `fune link add` の引数（[`link_add_op`]） |
 //! | `case` | `fune case set` の引数（[`case_set_op`]。ケースを丸ごと書く `SetCase`） |
+//! | `source` | `fune source set` の引数（[`source_set_op`]。出典の種類・配布の区分を読む） |
+//! | `harness` | `fune harness set` の引数（[`harness_set_op`]。ポート・ネット・長さを読む） |
 //! | `project` | `fune project set\|unset` の引数（[`project_field_op`]） |
 //! | `group` | `fune part mv|add` の置き先 `aocs/RW`（[`group_target`]。ID の列に読む） |
 //! | `thermal` | 熱の結合・表面材・面の割合の下書き（[`thermal_set_ops`]。`fune set|unset analysis.thermal.…` と同じ `SetSetting` の列） |
@@ -42,6 +44,7 @@ mod eclipse;
 mod geometry_cases;
 mod ground;
 mod group;
+mod harness;
 mod joint;
 mod link;
 mod maneuver;
@@ -54,13 +57,14 @@ mod record_field;
 #[cfg(test)]
 mod record_roundtrip;
 mod requirement;
+mod source;
 mod sun_distance;
 mod text;
 mod thermal;
 mod window;
 
 pub use case::case_set_op;
-pub use catalog::{catalog_item_ref, catalog_local_add_op, catalog_source_add_op};
+pub use catalog::{catalog_add_op, catalog_item_ref, catalog_local_add_op, catalog_source_add_op};
 pub use command::{
     command_ops, duty_from_text, mode_duration_op, mode_move_op, mode_set_op, mode_timing_op,
     net_set_ops, net_unset_op, sequence_set_op,
@@ -71,9 +75,10 @@ pub use defs::{
 };
 pub use eclipse::case_from_eclipse_op;
 pub use fune_ops::{to_cli, to_cli_script};
-pub use geometry_cases::cases_from_geometry_ops;
+pub use geometry_cases::{cases_from_geometry_ops, cases_from_geometry_with_revision};
 pub use ground::ground_add_op;
 pub use group::group_target;
+pub use harness::harness_set_op;
 pub use joint::joint_op;
 pub use link::link_add_op;
 pub use maneuver::maneuver_op;
@@ -84,13 +89,14 @@ pub use phase::{
 pub use place::{place_body, place_body_mounted_op, place_body_op, place_op, rotation_from_text};
 pub use project::project_field_op;
 pub use requirement::requirement_op;
+pub use source::source_set_op;
 pub use sun_distance::case_from_sun_distance_op;
 pub use text::{
     SetText, UnsetText, list_from_text, maturity, net_kind, pair_from_text, points_from_text,
-    quantity_from_text, quaternion_from_text, vector_from_text, xy_from_text,
+    port_from_text, quantity_from_text, quaternion_from_text, vector_from_text, xy_from_text,
 };
 pub use thermal::thermal_set_ops;
-pub use window::maneuver_window_op;
+pub use window::{maneuver_window_op, maneuver_window_with_revision};
 
 /// 人が打った値の文字列 → Op（`fune set`・`fune catalog set`・`POST /ops/from_text`）。
 /// `item` があればカタログ品の値かフィールド（`SetCatalogValue`・`SetCatalogField`）、無ければ部品の値・フィールドか設定
@@ -149,20 +155,22 @@ pub fn apply(ws: &Workspace, req: &ApplyRequest) -> Result<ApplyResult> {
         changed,
         diagnostics,
         removed: out.plan.removed,
+        renamed: out.plan.renamed,
         cli: req.ops.iter().flat_map(fune_ops::to_cli).collect(),
     })
 }
 
-/// 変わったファイルの一覧（同じ本文の削除と新規の組は移動とみなす）。
+/// 変わったファイルの一覧（同じ本文の削除と新規の組は移動とみなす。1 つの削除は 1 つの新規の移動元にしかならない）。
 pub(crate) fn changed_files(changes: &[fune_store::FileChange]) -> Vec<ChangedFile> {
     let mut out = Vec::new();
     let mut moved_from: Vec<&str> = Vec::new();
     for c in changes {
         let (kind, from) = match (&c.before, &c.after) {
-            (None, Some(after)) => match changes
-                .iter()
-                .find(|d| d.after.is_none() && d.before.as_ref() == Some(after))
-            {
+            (None, Some(after)) => match changes.iter().find(|d| {
+                d.after.is_none()
+                    && d.before.as_ref() == Some(after)
+                    && !moved_from.contains(&d.path.as_str())
+            }) {
                 Some(d) => {
                     moved_from.push(&d.path);
                     (FileChangeKind::Renamed, Some(d.path.clone()))
@@ -291,4 +299,47 @@ fn missing_ancestors(dir: &Path) -> Vec<PathBuf> {
         .collect();
     missing.reverse();
     missing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fune_store::FileChange;
+
+    fn change(path: &str, before: Option<&str>, after: Option<&str>) -> FileChange {
+        FileChange {
+            path: path.into(),
+            before: before.map(Into::into),
+            after: after.map(Into::into),
+        }
+    }
+
+    /// 消した 1 つのファイルは、同じ内容の複数の新規のうち 1 つだけの移動元になる（残りは作成）。
+    #[test]
+    fn one_deleted_file_is_the_source_of_one_move_only() {
+        let files = changed_files(&[
+            change("old.toml", Some("x = 1\n"), None),
+            change("a.toml", None, Some("x = 1\n")),
+            change("b.toml", None, Some("x = 1\n")),
+        ]);
+        let kinds: Vec<_> = files.iter().map(|f| (f.path.as_str(), f.change)).collect();
+        assert_eq!(
+            kinds,
+            [
+                ("a.toml", FileChangeKind::Renamed),
+                ("b.toml", FileChangeKind::Created)
+            ]
+        );
+        assert_eq!(files[0].from.as_deref(), Some("old.toml"));
+        assert_eq!(files[1].from, None);
+        // 削除が 2 つなら、新規 2 つはそれぞれ別の削除から移る
+        let two = changed_files(&[
+            change("o1.toml", Some("x = 1\n"), None),
+            change("o2.toml", Some("x = 1\n"), None),
+            change("a.toml", None, Some("x = 1\n")),
+            change("b.toml", None, Some("x = 1\n")),
+        ]);
+        let from: Vec<_> = two.iter().map(|f| f.from.as_deref()).collect();
+        assert_eq!(from, [Some("o1.toml"), Some("o2.toml")]);
+    }
 }

@@ -43,6 +43,8 @@ fn stumpff_c(z: f64) -> f64 {
 
 /// 二分法の上限の回数。
 const MAX_ITERATIONS: usize = 400;
+/// 探索する普遍変数 `z` の下限（`√(−z) ≈ 300` で双曲関数がまだ有限。これより鋭い双曲線は解かない）。
+const MIN_Z: f64 = -9.0e4;
 
 /// 重力定数 `mu` [m³/s²] の天体のまわりで、位置 `r1_m` から `r2_m` [m] へ飛行時間 `tof_s` [s] で行く軌道（周回数 0）。
 /// `prograde` が真なら角運動量の z 成分が正の向き（順行）に回る解を選ぶ。2 点が同じ向き・正反対で面が決まらない、
@@ -92,6 +94,17 @@ pub fn lambert_about_normal(
         (y / stumpff_c(z)).powf(1.5) * stumpff_s(z) + a * y.sqrt() - mu.sqrt() * tof_s
     };
     let (mut lo, mut hi) = (-4.0 * PI * PI, 4.0 * PI * PI * (1.0 - 1e-12));
+    // 飛行時間が短い高エネルギー（双曲線、`z ≲ −39`）の解は初めの下限の外にある。下限を倍々に広げて、解を挟むまで探索を広げる。
+    while lo > MIN_Z {
+        let below = |z: f64| {
+            let yz = y(z);
+            yz < 0.0 || f(z, yz) < 0.0
+        };
+        if below(lo) {
+            break;
+        }
+        lo *= 2.0;
+    }
     let mut z = 0.0;
     for _ in 0..MAX_ITERATIONS {
         z = 0.5 * (lo + hi);

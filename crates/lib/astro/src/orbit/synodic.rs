@@ -32,7 +32,7 @@ use crate::math::Vec3;
 use crate::time::Epoch;
 use core::f64::consts::TAU;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex};
 
 /// ハロー軌道の表の区間の数（1 周期）。3 次のエルミート補間の誤差は `(2π/400)⁴/384` 程度。
 const HALO_TABLE_INTERVALS: usize = 400;
@@ -65,10 +65,65 @@ pub struct SynodicSpec {
     /// 元期での表の位相 [rad]（ハローだけ。`starting_at` で元期を付け替えたときに残る。書かなければ 0）
     #[serde(default, skip_serializing_if = "is_zero")]
     pub phase_rad: f64,
-    /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る）
+    /// 位相を測る基準面の元期。未指定なら `epoch`。元期を付け替えてもこの基準面を使う。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    phase_reference_epoch: Option<Epoch>,
+    /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る。作ったときの設定の鍵を添えて持ち、設定を書き換えたら使わない）
     #[serde(skip)]
     #[cfg_attr(feature = "ts", ts(skip))]
-    table: OnceLock<Result<Arc<SampledOrbit>, String>>,
+    table: TableCache,
+}
+
+/// 作った表と、その設定の鍵（直近の 1 つ）。設定を書き換えたあとに作った表も入れ替えて持つので、同じ設定なら毎回は作らない。
+#[derive(Debug, Default)]
+struct TableCache(Mutex<Option<CachedTable>>);
+
+/// 鍵と、その鍵で作った表（作れなかったときはその理由）。
+type CachedTable = (TableKey, Result<Arc<SampledOrbit>, String>);
+
+impl Clone for TableCache {
+    fn clone(&self) -> Self {
+        Self(Mutex::new(self.slot().clone()))
+    }
+}
+
+impl TableCache {
+    /// 中身（ロックが毒されていても、中身は 1 回の代入なので使える）。
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<CachedTable>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// 鍵 `key` の表（無ければ `build` で作って入れる。別の鍵のものは入れ替える）。
+    fn get_or_build(
+        &self,
+        key: TableKey,
+        build: impl FnOnce() -> Result<Arc<SampledOrbit>, String>,
+    ) -> Result<Arc<SampledOrbit>, String> {
+        let mut slot = self.slot();
+        if let Some((_, t)) = slot.as_ref().filter(|(k, _)| *k == key) {
+            return t.clone();
+        }
+        let built = build();
+        *slot = Some((key, built.clone()));
+        built
+    }
+
+    /// 作ってある表を入れる（別の spec が作った同じ設定の表を使い回す）。
+    fn store(&self, key: TableKey, table: Arc<SampledOrbit>) {
+        *self.slot() = Some((key, Ok(table)));
+    }
+}
+
+/// 表が作られた設定（主天体・副天体・ラグランジュ点・ハローの指定）。公開の項目を書き換えたとき、古い表を使い続けないための鍵。
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TableKey {
+    primary: CentralBody,
+    secondary: CentralBody,
+    point: LibrationPoint,
+    halo: Option<HaloSpec>,
 }
 
 fn is_zero(x: &f64) -> bool {
@@ -90,6 +145,15 @@ struct Prepared {
     /// 位相の基準の向き（元期の副天体の方向と、その軌道面内の直交方向）
     ex0: Vec3,
     ey0: Vec3,
+    swept_at_epoch: f64,
+}
+
+impl Prepared {
+    /// 位相の基準元期から副天体が掃いた角 [rad]（巻き数は平均運動で数える）。
+    fn swept_angle(&self, t_s: f64, sec: &OrbitState) -> f64 {
+        let wrapped = sec.r_eci.dot(self.ey0).atan2(sec.r_eci.dot(self.ex0));
+        wrapped + TAU * ((self.n_mean * t_s - wrapped) / TAU).round()
+    }
 }
 
 impl SynodicSpec {
@@ -108,8 +172,15 @@ impl SynodicSpec {
             point,
             halo,
             phase_rad: 0.0,
-            table: OnceLock::new(),
+            phase_reference_epoch: None,
+            table: TableCache::default(),
         }
+    }
+
+    /// 位相を測る基準面の元期（未指定なら `epoch`）。軌道の準備がこの日の副天体の状態を暦から読むので、
+    /// 暦の出所の判定は、この日の主天体・副天体の読みも含める。
+    pub fn phase_reference_epoch(&self) -> Epoch {
+        self.phase_reference_epoch.unwrap_or(self.epoch)
     }
 
     /// 原点の天体（位置・速度の基準、直下点・日陰・遮りの基準）。副天体。
@@ -181,12 +252,19 @@ impl SynodicSpec {
 
     /// 補正した 1 周期の表（初めて要るときに 1 回だけ作る）。
     fn halo_table(&self) -> Result<Arc<SampledOrbit>, AstroError> {
-        let built = self
-            .table
-            .get_or_init(|| self.build_halo().map(Arc::new).map_err(|e| e.to_string()));
-        built
-            .clone()
-            .map_err(|e| AstroError::InvalidInput(format!("Cannot build the halo orbit ({e})")))
+        let built = self.table.get_or_build(self.table_key(), || {
+            self.build_halo().map(Arc::new).map_err(|e| e.to_string())
+        });
+        built.map_err(|e| AstroError::InvalidInput(format!("Cannot build the halo orbit ({e})")))
+    }
+
+    fn table_key(&self) -> TableKey {
+        TableKey {
+            primary: self.primary,
+            secondary: self.secondary,
+            point: self.point,
+            halo: self.halo,
+        }
     }
 
     fn build_halo(&self) -> Result<SampledOrbit, AstroError> {
@@ -229,20 +307,29 @@ impl SynodicSpec {
                 Shape::Fixed([p[0], p[1], p[2], 0.0, 0.0, 0.0])
             }
         };
-        let s0 = self.secondary_state(self.epoch)?;
+        let reference = self.phase_reference_epoch();
+        let s0 = self.secondary_state(reference)?;
         let ex0 = s0.r_eci.normalized().ok_or_else(zero_separation)?;
         let ez0 = s0
             .r_eci
             .cross(s0.v_eci)
             .normalized()
             .ok_or_else(zero_separation)?;
-        Ok(Prepared {
+        let mut p = Prepared {
             cr,
             shape,
             n_mean: self.mean_motion_rad_s()?,
             ex0,
             ey0: ez0.cross(ex0),
-        })
+            swept_at_epoch: 0.0,
+        };
+        if reference != self.epoch {
+            p.swept_at_epoch = p.swept_angle(
+                self.epoch.seconds_since(reference),
+                &self.secondary_state(self.epoch)?,
+            );
+        }
+        Ok(p)
     }
 
     /// 副天体の主天体まわりの状態（暦から）。
@@ -255,19 +342,21 @@ impl SynodicSpec {
         })
     }
 
-    /// 元期から `t_s` 秒後までに副天体が主天体のまわりで掃いた角 [rad]（巻き数は平均運動で数える）。
-    fn swept_angle(&self, p: &Prepared, t_s: f64, sec: &OrbitState) -> f64 {
-        let wrapped = sec.r_eci.dot(p.ey0).atan2(sec.r_eci.dot(p.ex0));
-        wrapped + TAU * ((p.n_mean * t_s - wrapped) / TAU).round()
+    /// 元期からの時間ではなく、位相の基準元期からの経過を使って巻き数をそろえる。
+    fn phase_at(&self, p: &Prepared, epoch: Epoch, sec: &OrbitState) -> f64 {
+        let reference = self.phase_reference_epoch();
+        let angle = p.swept_angle(epoch.seconds_since(reference), sec);
+        self.phase_rad + (angle - p.swept_at_epoch)
     }
 
     /// 元期からの秒 `t_s` での状態（原点は副天体、向きは ECI）。
     fn state_with(&self, p: &Prepared, t_s: f64) -> Result<OrbitState, AstroError> {
-        let sec = self.secondary_state(self.epoch.plus_seconds(t_s))?;
+        let epoch = self.epoch.plus_seconds(t_s);
+        let sec = self.secondary_state(epoch)?;
         let x = match &p.shape {
             Shape::Fixed(x) => *x,
             Shape::Periodic { track, period } => {
-                let tau = (self.phase_rad + self.swept_angle(p, t_s, &sec)).rem_euclid(*period);
+                let tau = self.phase_at(p, epoch, &sec).rem_euclid(*period);
                 let s = track.state_at(tau);
                 [
                     s.r_eci.x, s.r_eci.y, s.r_eci.z, s.v_eci.x, s.v_eci.y, s.v_eci.z,
@@ -291,14 +380,15 @@ impl SynodicSpec {
 
     /// `start` を元期にした同じ軌道（ハローは `start` での表の位相を `phase_rad` に持つ）。
     pub fn rebased_at(&self, start: Epoch) -> Result<Self, AstroError> {
-        let dt = start.seconds_since(self.epoch);
         let mut out = Self::new(start, self.primary, self.secondary, self.point, self.halo);
         if let Some(t) = self.halo.as_ref().map(|_| self.halo_table()).transpose()? {
             let p = self.prepare()?;
             let sec = self.secondary_state(start)?;
-            out.phase_rad = (self.phase_rad + self.swept_angle(&p, dt, &sec)).rem_euclid(t.period);
+            out.phase_rad = self.phase_at(&p, start, &sec).rem_euclid(t.period);
+            let reference = self.phase_reference_epoch();
+            out.phase_reference_epoch = (start != reference).then_some(reference);
             // 同じ表を使い回す（作り直さない）
-            let _ = out.table.set(Ok(t));
+            out.table.store(out.table_key(), t);
         }
         Ok(out)
     }

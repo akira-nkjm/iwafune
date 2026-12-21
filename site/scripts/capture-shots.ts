@@ -1,7 +1,7 @@
 /**
  * docs/ の画面写真の目印（`<!-- screenshot: <route> [as <name>] — <description> -->`）から、実際の画面の写真を撮る。
  *
- *   pnpm -C site shots -- --fune <path of the fune binary> [--only <id>[,<id>]] [--lang en|ja] [--browser <chromium path>]
+ *   pnpm -C site shots -- --fune <path of the fune binary, from the repository root> [--only <id>[,<id>]] [--lang en|ja] [--browser <chromium path>]
  *
  * 環境変数 FUNE_BIN で `--fune` を、CHROMIUM_PATH で `--browser` を渡してもよい（`--browser` を省くと Playwright が入れた Chromium を使う。
  * 入れるには `pnpm -C site exec playwright-core install chromium`）。
@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { findMarkers, shotFileName, shotId } from "../src/lib/shots.ts";
 import { docsDir, repoRoot, SHOTS_DIR } from "../src/lib/site.ts";
@@ -59,7 +60,8 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   if (lang && lang !== "en" && lang !== "ja") throw new Error("--lang must be en or ja");
   const browser = get("browser") ?? env.CHROMIUM_PATH;
   return {
-    fune: path.resolve(fune),
+    // 相対パスはリポジトリのルートから読む（`pnpm -C site` は site/ で動くので、文書の `target/debug/fune` がそのまま通る）。
+    fune: path.resolve(repoRoot(), fune),
     ...(browser ? { browser } : {}),
     only: (get("only") ?? "").split(",").filter(Boolean),
     langs: lang ? [lang as Lang] : ["en", "ja"],
@@ -231,7 +233,7 @@ async function main(): Promise<void> {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);

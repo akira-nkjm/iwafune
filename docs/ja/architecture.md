@@ -70,9 +70,9 @@ iwafune は小型衛星の概念設計のための道具です。1 組の設計�
 
 - toml_edit を使い、値を変えた行だけを書き換えます。コメント、キーの順序、書かれた単位（`620 g` は `g` のまま）が残ります。
 - 新しいファイルと `fune fmt` は、正規形（TOML 1.0 の範囲で、キーの順序を固定し、`=` を揃える）で書きます。
-- 複数のファイルにまたがる変更は、一時ファイルに書いてから rename で入れ替えます。途中で失敗したときは、すでに入れ替えたファイルを元に戻してからエラーを返します。
+- 複数のファイルにまたがる変更は、一時ファイルに書いてから rename で入れ替えます。途中で失敗したときは、すでに入れ替えたファイルを元に戻してからエラーを返します。一時ファイルと退避は必ず新しく作り（既にあるものは、シンボリックリンクでも、通して書かずに消します）、変更が新しく作るファイルは、その間に現れたファイルの上に置きません。プロジェクトの外へ出るパス（絶対パスや `..`、途中のディレクトリがプロジェクトの外を指すシンボリックリンクのもの）は拒否します。ハードリンクを張れない場所でも、新しいファイルは排他的に作り、その間に現れたファイルを置き換えません。
 - revision は追跡ファイル（パスと本文）の BLAKE3 です。読んだときの revision が現在の revision と違えば、何も書きません（楽観ロック）。
-- 別のプロセスからの同時の書き込みは `.fune/lock` で防ぎます。
+- 別のプロセスからの同時の書き込みは `.fune/lock` で防ぎます。書き手はこのファイルに OS のロックを取り、書いているあいだ持ち続けます（カタログの取得は転送のあいだずっと持ちます）。ロックは動いているプロセスのものなので、生きている書き手から奪われることはなく、プロセスが落ちれば OS が解きます。時間がたったロックを残骸とみなす仕組みはありません。ファイル自体は消しません。ロックのファイルはシンボリックリンクを辿らずに開くので、ロックのパスが別のファイルを指していると誤りになり、そのファイルを切り詰めることはありません。
 - 編集の履歴（取り消しとやり直し）。適用した Op の列（ドライランを除く）は、変えたファイルの前後の中身を `.fune/history.jsonl`（git の管理外。CLI と GUI が共有する。
   ファイル、位置、上限は `fune_store::journal` が持つ）に記録します。ファイルは追記専用の JSON Lines で、1 行が 1 つのレコードです。各行は `type` で種類を名乗り、最初が `header`（形の版）、そのあとは適用した編集ごとの `entry` と、取り消し・やり直しのたびの `head`（新しい位置）です。編集の記録も位置の移動も 1 行を足すだけで、ファイル全体は書き直しません。読むときは行を順に再生します。再生で捨てられる行（上限で落ちた編集、捨てたやり直しの側、古い位置）が、残る行より多くなったときだけ、一時ファイルに書いて rename し直すので、サイズは有界です。最後の行が途中で切れている・読めない（追記の中断）ときはその行を無視して、次に足す前に切り落とします。ほかの壊れ方では、履歴は空として読みます。かつての `.fune/history.json` はもう読まず、新しいファイルを初めて書くときに削除します。直近 100 件の編集と、ファイルの中身の合計で最大 32 MiB までを保持し、古いものから捨てます。`fune undo` と `fune redo`（`POST /undo`、`POST /redo`）は、記録した中身を
   編集と同じロックと revision の確認のもとで、1 回の commit として書き戻します（`fune_ops::history`）。取り消しには、現在の revision がその編集の直後の revision と一致していること、やり直しには直前の revision と一致していることが必要です。そのあとに別の方法で
@@ -111,7 +111,7 @@ NDA や輸出管理の対象になる値を、公開リポジトリに入れて�
 | `sat-analysis` | units, astro, checkkey | サブシステムごとの解析と判定。入出力は型付きの SI の量。モデル化の既定値は解析が持つ（入力は `Option`） | `fune-*` への依存、I/O |
 | `fune-model` | units, checkkey | 設計データの型、組み込みの属性、種類、語彙の表示名、解決（Resolved）、検査（check） | ファイル I/O |
 | `fune-store` | model | ディレクトリ ⇄ Design の読み書き（toml_edit、正規形）、revision、ロック、編集の履歴 | 検査、物理の計算 |
-| `fune-ops` | model, store | Op（編集の唯一の入口）、plan / apply、取り消しとやり直し（`history`）、Op → CLI コマンド（`to_cli`） | HTTP、表示 |
+| `fune-ops` | model, store, astro | Op（編集の唯一の入口）、plan / apply、取り消しとやり直し（`history`）、Op → CLI コマンド（`to_cli`） | HTTP、表示 |
 | `fune-projection` | model, units, astro, analysis, checkkey | Resolved を解析の入力の型に写すことと、足りない入力の一覧 | 物理の計算、モデル化の既定値 |
 | `fune-report` | units | 設計書の書き出し。表、図、値のデータモデル、SVG のグラフの書き出し、Typst のモジュール、ファイルの配置（[report.md](report.md) を参照） | 設計や解析についての知識、ファイル I/O |
 | `fune-service` | 上記すべて | CLI と HTTP が呼ぶすべての関数と、その入出力の型（TS は ts-rs で生成）。表示文字列は `sat_units::format` で作る | HTTP についての知識、整形の規則を自分で持つこと |
@@ -246,7 +246,7 @@ HTTP の失敗は `{ "error": { "code", "message" }, "diagnostics": [...] }` と
 `fune check` は、error があれば 1 で終了します（`--deny-warnings` を付けたときは warning でも同じです）。
 
 `fune` の実行ファイルの終了コードは1 つの約束に従います。0 は成功です。1 は「設計か結果が失敗している」（検査の error、結果を判定する読み出しでは、入力の不足、実行の失敗、violation の判定）か内部エラーです。2 は不正な入力か、見つからないことです（`--ops` に渡した読めないファイルのように、service のエラーでないものも 2 で終了します）。3 は競合です。
-warning で失敗することはありません。「結果が失敗している」という判定は service の関数が行うので、`--json` と表が一致し、HTTP も同じ判定を示せます。`analysis::fails`（`fune analyze`: 実行が `ok` でない、または検査が violation）、`budget::failure::fails`（`fune budget`）、`system_modes::fails`（`fune mode view`）、`requirements::fails`（`fune requirement compliance`）です。
+warning で失敗することはありません。「結果が失敗している」という判定は service の関数が行うので、`--json` と表が一致し、HTTP も同じ判定を示せます。`analysis::fails`（`fune analyze`: 実行が `ok` でない、または検査が violation）、`budget::failure::fails`（`fune budget`。質量では推薬解析の入力不足と失敗を含みます）、`system_modes::fails`（`fune mode view`）、`requirements::fails`（`fune requirement compliance`）です。
 
 ## 5. サーバーと Web アプリ
 
@@ -257,12 +257,15 @@ warning で失敗することはありません。「結果が失敗している
 - 既定では `127.0.0.1:3000` で待ち受けて `http://localhost:3000/?token=…` を開きます。そのポートが使用中で `--port` がなければ、次に空いているポートを使います。`--port`、`--host`、`--no-open` で変えられます。
 - 起動ごとに OS の乱数からトークンを作ります。固定するには `FUNE_GUI_TOKEN` を設定します。`--no-token` は認証を無効にし、端末に警告を表示します。
 - `/api/v1` では、有効な `Authorization: Bearer <token>` ヘッダーかセッション Cookie が必要です。資格情報が無効または無い場合は 401 を返します。トークンは定時間で比較します。
-- SPA は URL のトークンを `POST /api/v1/session` の Bearer ヘッダーで送り、Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`。HTTP で使うため `Secure` は付きません）を受け取り、アドレスバーからトークンを消します。トークンなしで開いた SPA は `GET /api/v1/session` でセッションを確認し、401 のときは端末に表示された URL を開くよう案内します。
+- SPA は URL のトークンを `POST /api/v1/session` の Bearer ヘッダーで送り、サーバー起動時に独立した乱数で作った資格情報を入れた Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`。HTTP で使うため `Secure` は付きません）を受け取り、アドレスバーからトークンを消します。トークンなしで開いた SPA は `GET /api/v1/session` でセッションを確認し、401 のときは端末に表示された URL を開くよう案内します。
+  ブラウザーはホストとパスに基づいて Cookie を送ります。同じホストの別ポートにもセッション Cookie が送られることがあるため、この値も機密として扱います。
 - API は `/api/v1` の下にあります。ハンドラは引数を読み、service を呼び、結果を JSON にするだけです。ファイル I/O と解析は `spawn_blocking` で別のスレッドに移します。
 - Host の許可リスト: API は設計ファイルを書けるので、Host ヘッダーが許可リストにないリクエストは 403（`host_not_allowed`）で拒否します（DNS リバインディングへの防御）。
   許可するのは、`localhost`、`127.0.0.1`、`[::1]`（任意のポート）、`--host` で与えた IP（`0.0.0.0` を除く）、`--allow-host` で足した名前です。
   Host ヘッダーのないリクエスト（ブラウザ以外のクライアント）は通します。
-- CORS: オリジンが localhost のリクエストだけを許します（GET、POST、`Content-Type`）。開発用の Vite（別のポート）から呼べるようにするためです。
+- GET と HEAD 以外では、許可されたリクエストの Host を用いて、ポートを含むサーバーの HTTP オリジンと `Origin` を照合します。`Origin` がなく `Sec-Fetch-Site` がある場合は `same-origin` を求めます。一致しない場合は 403（`origin_not_allowed`）を返します。`Authorization` ヘッダーのあるリクエストはこの検査を省きます。ブラウザーは別オリジンからこのヘッダーを付けられず（CORS の preflight で拒まれます）、無効な Bearer は 401 で拒まれるからです。`Origin` も `Sec-Fetch-Site` もなく Cookie だけに頼るリクエストは 403 になります。Bearer 認証を使うか、`--no-token` で資格情報なしで送ってください。
+- CORS は localhost のオリジンに対して GET、POST、`Content-Type` を許可します。POST にはオリジン検証も適用します。開発用の Vite は自身のオリジンから API へのリクエストを中継し、`Host` ヘッダーを書き換えません（`changeOrigin: false`）。そのため `Host` と `Origin` は一致したままです。
+- HTTP 経由のデータ取得は、データセット ID をまたいで作業ディレクトリを共有するため、サーバープロセス内で直列に実行します。
 - SPA の同梱: `web/dist` を rust-embed でバイナリに埋め込みます。クライアント側のパス（`/design/components/RW_X` など）には `index.html` を返し、
   `assets/` の下のファイルは長くキャッシュさせます。`web/dist` なしでビルドした場合は、GUI のビルド手順を説明するページを返します。
 - サーバーは設計を記憶せず、リクエストのたびにディレクトリから読み直します（数十ファイルで数 ms）。CLI で書き換えても、次のリクエストから GUI に反映されます。
@@ -274,7 +277,7 @@ warning で失敗することはありません。「結果が失敗している
 | `POST /ops`, `/ops/from_text`, `/ops/unset_from_text`, `/ops/from_command`, `/ops/case_from_eclipse`, `/ops/maneuver_window`, `/ops/case_from_sun_distance`, `/ops/cases_from_geometry`, `/fmt` | 編集（4.3 節） |
 | `POST /undo`, `POST /redo`, `GET /history` | 直前の編集の取り消しとやり直し、編集の履歴（2.4 節） |
 | `POST /parts/{id}` | 保存していない編集（`ops`）を、書かずに当てた部品（`GET` と同じ形。`fune part show --ops`） |
-| `POST /parts/{id}/place_body` | 機体座標での配置を、取り付け先からの相対の `Place` に変換して適用する |
+| `POST /parts/{id}/place_body` | 長さの単位で指定した機体座標での配置を、取り付け先からの相対の `Place` に変換します。`base_revision` を省略すると計算に使った設計の版を使います。長さ以外の単位には 400、版が一致しなければ 409 を返します |
 | `GET /units`, `POST /units/parse`, `/units/format` | 単位の一覧、入力の解析（次元と SI への換算）、SI の値の表示文字列 |
 | `GET /analyses`, `POST /analyses/{id}`, `GET`/`POST /budgets/{kind}` | 解析とバジェットの一覧と実行（6 節。POST の `case` と `ops` で、解析ケースと下書きを指定する） |
 | `POST /system_modes/{system}` | サブシステムごとのモード表示（電力、C&DH、熱、姿勢系の値、合計、判定。リクエストの `ops`、`case`、`analyzed`、`summary` で、下書きと表示を選ぶ） |
@@ -296,6 +299,7 @@ UI の部品には Tailwind CSS 4 と Radix を、系統図には @xyflow/react 
   サブシステムのページはそのサブシステムに関わる部品を、そのサブシステムの属性の列だけで一覧し、セルで編集でき、同じページに解析の結果を表示します。
 - サブシステムごとのモード表示は Rust で計算します。`POST /system_modes/{system}`（`fune_service::system_modes`、`fune mode view <system>`）は、モードのタブの値、合計、判定を返します。これは、既存の projection と解析から作ります。リクエストでは下書き（`ops`）、解析ケース（`case`）、
   解析を実行するか（`analyzed`。Power では、Power の解析を型付きで実行して作る `SystemModeView.power` が加わります）、足もとに何行返すか（`summary`）を選びます。
+  解析付きの電源モード表示では、設計書の書き出しと同じ service の関数で明示されたケース ID を確かめます。電力収支の最上位の判定は `SystemModesView.checks` に載ります。
   姿勢系のカードの値（運動量の蓄積、アンローディングの頻度、MTQ のアンローディング時間、センサの視野の判定）は、`fune_projection::aocs::{rw_unloading_for_mode, sensor_fov_for_mode}` が評価します。
   これらはモードを明示的に受け取り、既定のケースの軌道条件を保ったまま姿勢則だけを選ぶので、通常の解析のケースの選択、入力、数値は変わりません。Web は、Rust が返したものを描くだけです。
 - モードのセルは下書きとして編集します。モードの表のセルの編集は下書き（`features/modes/draft/draft.ts`）として持ち、`fune mode set|unset` の引数 → Op として送ります。同じ下書きを、上の表示に `ops` として渡すので、合計と判定は保存していない編集に追随します。保存はほかの編集と同じく Op を適用します。
@@ -336,7 +340,7 @@ Web がしないことは次のとおりです。
 | 構造 | `structure.mass_properties`（質量特性）, `structure.static_load`（準静的荷重）, `structure.modal_estimate`（簡易の固有振動数。FEM ではない）, `structure.modal_fem`（軸に平行なパネル、集中質量、支持の種類からなる機体全体の粗い有限要素モード。打ち上げ形態の設計データから作る。支持は、ランチャーかディスペンサーの属性 `launch_constraint` から得る）, `structure.launch_fit`（ランチャーとディスペンサーに対する、質量、収納時の外形、固有振動数。機体全体の振動数は、まず `structure.modal_fem` から、なければ `structure.modal_estimate` から得る。有限要素モデルは任意の入力）, `structure.interference`（部品の箱の重なり。警告のみ）, `structure.cone_clearance`（スラスタのプルームの円錐かセンサの視野の円錐に入る部品。警告のみ）, `structure.external_geometry`（部品の箱の投影面積と露出面積。報告のみ） | — |
 | 熱 | `thermal.steady`（多節点の定常温度） | `thermal.transient`（多節点の過渡温度） |
 
-熱解析の外部入力の射影は取付の連鎖と部品の姿勢を渡し、解析は電源と共通の角度の則で法線と影の箱を動かします。熱ネットワークの覆い・向き合う面・内部放射・伝導と熱画像の形状は書かれた姿勢から作ります。
+熱解析の外部入力の射影は取付の連鎖と部品の姿勢を渡し、解析は電源と共通の角度の則で法線・影の箱・覆いと向き合う面を動かします（アルベド・惑星赤外・宇宙への放射が姿勢に従います）。熱ネットワークの内部放射・伝導と熱画像の形状は書かれた姿勢から作ります。
 
 定常か時系列かの分類は`sat_analysis` の各解析の `KIND` です。入力、式、検査を載せた解析ごとのページは、[解析リファレンス](analyses/index.md)にあります。
 
@@ -386,7 +390,7 @@ Web がしないことは次のとおりです。
 余裕の 3 段階の判定は `spec::margin_verdict` が決め（警告の幅は解析ごとの名前付きの定数です）、判定の文の中の数値は `spec::quantity_text::<dimension type>` で書きます（内部は sat-units の整形です）。
 比の余裕の定義は `spec::ratio_margin`（`capability / requirement − 1`）だけにあります。
 バジェット（質量、電力、データ量）の集計と判定は、`sat_analysis::budget::budget_rollup` が行います。質量バジェットは、ハーネスの記録がないときに方針に基づく暫定見積もりの行を加えます。データバジェットは `sat_analysis::cdh::data_budget` で求めた保持量と保持期間を使います。通信の射影は未送信量の判定にデータバジェットの要求上限を渡します。
-service は部品と解析の結果を項目として並べ、`budget/allocation.toml` の配分の行に割り当てるだけです。成長の余裕は部品の成熟度と `budget/policy.toml` から決めます。
+service は部品と解析の結果を項目として並べ、`budget/allocation.toml` の配分の行に割り当てます。配分は `Quantity::si_as` でバジェットの次元に従って換算し、換算できなければエラーを返します。成長の余裕は部品の成熟度と `budget/policy.toml` から決めます。
 バジェットでも解析ケースを指定できます（`POST /budgets/{kind}` の `case`、`fune budget --case`）。電力はケースのモードで数え、データ量はケースのモードだけで数えます。
 どのサブシステムにも属さず、部品への明示的な配分もない部品は、「Other」の行にまとめます（行の `node` は null で、文言は CLI と Web が作ります）。
 
@@ -433,6 +437,7 @@ git やバイナリに入れるには大きすぎる、または制約の強い�
 - 表のどの行もファイル（リリースと同じ名前）を置いたディレクトリから `fune data fetch <id> --from <DIR>` でインストールできます（CLI 専用のオプションです。HTTP はサーバーの上のパスを受け取りません。CONTRIBUTING.md の対等性の例外を参照してください）。
   大きさと SHA-256 はダウンロードのときと同じに確かめます。放射線の行（`ap8min` から `shieldose2` まで）は、群の ID `radiation` でまとめて取得することもできます（`data/radiation.rs` の `GROUP_IDS`）。
 - CLI とサーバーは起動時にキャッシュを 1 度読み（`install_cached_datasets`）、sat-astro に登録します。ファイルを読むのは `fune_service::data` で、sat-astro はバイト列を受け取るだけです。
+  リリースのデータの登録に失敗した場合、検証に通ったファイルを取得し直すと、同じプロセスで登録を再試行します。 登録に成功したデータセットはプロセス内で保持します。
 - 登録したあとは、1849 年から 2150 年までは DE440 を使い、それ以外には解析式を使います。今どちらを使っているかは、`fune data status` と `GET /data/status` で分かります。
 - 放射線のファイルがなければ、`orbit.trapped_flux` と `orbit.trapped_dose` は、理由に `fune data fetch radiation` を挙げた入力不足を報告し、`orbit.total_dose` は、データができる前と同じに動きます。
 
@@ -448,7 +453,8 @@ NRLMSISE-00 の F10.7 と Ap を日付で引くための表です（CelesTrak �
 - 日付による検索は`fune data space-weather <date> [--activity low|moderate|high]` と `GET /data/space_weather?date=…&activity=…` です。
   F10.7 は前日の観測値、81 日平均はその日を中心とした平均、Ap はその日の日平均です（3 時間値がそろっていれば、NRLMSISE-00 の 3 時間 Ap の履歴も含みます）。
   表の範囲の外の値と空白は、太陽活動のプリセット（ECSS-E-ST-10-04C の表 6-3 の長期の値）に戻り、各値の出どころと、使った表のバージョン
-  （取得時刻、SHA-256、観測と予測の最後の日）を返します。解析はこのバージョンを結果に残します。F10.7 と Ap を手で与えた場合（`AtmosphereModel::Nrlmsise00`）は、それが優先されます。
+  （取得時刻、SHA-256、観測と予測の最後の日）を返します。F10.7 と Ap を手で与えた場合（`AtmosphereModel::Nrlmsise00`）は、それが優先されます。
+- `orbit.decay` では、`fune_service::analysis::weather` が入力の上書きを適用した後の元期から、軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。上書きで `dated_weather` を指定または削除した場合は、その指定が優先されます。作った列を使った解析結果に表の版を記録します。
 
 ### 6.7 地磁気の係数（配布ファイルの形式）
 
@@ -465,7 +471,7 @@ radius_km: 6371.2                # required: reference radius a
 1 1 -1410.0 4545.0 8.0 -20.0
 ```
 
-ヘッダー行は `key: value` の形（`name`、`epoch`、`radius_km`）で、それ以外の行は 1 行が 1 つの係数です。最大次数の行はありません。次数は現れる最大の `n` です（50 まで）。欠けている項は 0 です。
+ヘッダー行は `key: value` の形（`name`、`epoch`、`radius_km`）で、それ以外の行は 1 行が 1 つの係数です。`name` では、`to_text` がバックスラッシュ、`#`、改行、復帰を `\\`、`\#`、`\n`、`\r` と書くので、`#` や改行を含む名前も読み戻して同じになります（退避していない `#` はコメントの始まりです）。互換性: この退避で書いたファイルを旧版で読むと `#` からコメントになり、`#` を含む名前の後半が失われます。旧版のファイルで、バックスラッシュと `n` が文字どおりの名前は、新版では改行として読みます。形式に版の印はありません。最大次数の行はありません。次数は現れる最大の `n` です（50 まで）。欠けている項は 0 です。
 同じ `(n, m)` が 2 回あること、`m > n`、`m = 0` で `h` が 0 以外であること、有限でない数は、エラーです。ポテンシャルは `V = a Σ (a/r)^(n+1) (g cos mφ + h sin mφ) P_n^m(cos θ)`、`B = −∇V` で、
 時刻 `t` の係数は、経過時間をユリウス年で測った `g + ġ (t − epoch)` です（外挿も同じ線形の規則です）。
 
@@ -479,16 +485,16 @@ AP-8/AE-8 のマップの古い係数ファイル（Jensen & Cain 1960、GSFC 12
 
 ## 7. 機械的な検査
 
-`cargo xtask check`（`crates/xtask`）は、構成の規則を検査し、違反があれば失敗します。
+`cargo xtask check`（`crates/xtask`）は、構成の規則を検査し、違反があれば失敗します。ソース一覧は通常ファイルを対象とし、除外するディレクトリは名前の完全一致で判定します。行単位で検査する対象の Web ソース（TS、TSX、CSS。色の検査を含む）が読めない場合は違反になります。Web のテストファイルは Vitest と同じ `.test.ts` と `.test.tsx` の接尾辞で判定します。
 
 | 検査 | 内容 |
 |---|---|
 | 依存の向き | ワークスペースの crate が、3 節の表で許された crate にだけ依存しているか（`deps.rs` の `ALLOWED`。dev-dependencies は見ない） |
-| モジュールの循環 | crate の中のモジュールが循環していないか（`module_cycles.rs`） |
+| モジュールの循環 | 本番モジュールの依存が循環していないか。マクロの呼び出し先も調べる（`module_cycles.rs`） |
 | レジストリ | すべての crate が [registry.md](architecture/registry.md) の crate の表に載っているか（`registry.rs`） |
-| 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、繰り返すモードの並びの中の位置は `spec::segment_at` だけ、向きつきボックスの面は `OrientedBox::faces` だけ、スラスタの推力と比推力の検査は `thrusters::ensure_thrust_and_isp` だけ、DOP853 の受理・棄却・刻み更新のループは `dop853::drive` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、カタログ参照の分割と組み立ては `fune_model::design::CatalogRef` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
-| 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか（取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
-| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて `mod` の行で宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。`test_modules.rs`） |
+| 単一の置き場所 | レジストリで置き場所を決めた定義（積分器、μ や地球の半径のような定数、影、座標変換、単位の解析、解析の登録、推進剤の質量流量は `sat_astro::rocket` だけ、面へのアルベドの入射は `sat_astro::illumination` だけ、天体ごとの既定のアルベドは `CentralBody::default_albedo` だけ、繰り返すモードの並びの中の位置は `spec::segment_at` だけ、向きつきボックスの面は `OrientedBox::faces` だけ、スラスタの推力と比推力の検査は `thrusters::ensure_thrust_and_isp` だけ、DOP853 の受理・棄却・刻み更新のループは `dop853::drive` だけ、表示名から ID へのフォールバックは `fune_model::display_name` だけ、カタログ参照の分割と組み立ては `fune_model::design::CatalogRef` だけ、など）が、ほかのファイルに現れていないか。また、同じ種類の Web の規則（`fetch(` は API クライアントだけ、数の整形、`queryKey: [`、`animate-pulse`、`tracking-tight`、フィードバックの部品、リテラルで書いたバジェットの種類）も見る。許したパスのどこにも当たらない規則は、それ自体が違反（`single_home.rs`、規則は `single_home/rules.rs`） |
+| 書き込みの入口 | 設計ファイルを書く `write::commit` を呼ぶのが store と ops だけか。Rust のパスと `use` の別名を調べる（別名は、それを定義したスコープで先まで読むので、関数の中の `use` が名前を隠しても、外で定義した別名の行き先は変わらない。検査が中を見られないモジュールを通るパスは、そのモジュールの所属を名前に残すので、無関係な `write` モジュールの `storage::write::commit` を `fune_store::write::commit` と取り違えない。`self::`・`super::` を通して読む外部 crate（`extern crate` やその `pub use`）は外部 crate のまま扱い、道が続く同名の再公開（`pub use x::y as x;`）の先頭は crate の根で外部 crate の名前として読む。ワークスペースの外の実体を指すファイルは、それを指すすべての名前で検査する。中のディレクトリは別名から先に辿っても実体のパスで辿り、`target` など見ないディレクトリを指すリンクは辿らない。取り消しとやり直しは、記録した Op の結果を再生する `fune-ops` にある。Op を通さない例外は `fmt` と `catalog.lock` の取り込みで、理由を許可リストに書いている。`store_writes.rs`） |
+| まとめた統合テスト | `tests/it/main.rs` の隣のファイルが、すべて外部モジュールとして宣言されているか（宣言のないファイルはコンパイルされず、テストが黙って実行されなくなる。検査が `cfg` の条件を偽と決められる宣言は数えず、`feature` のように決められない条件の宣言は数える。`#[path = "./a.rs"]` は `mod a;` と同じに扱い、シンボリックリンクを通るパスはディスク上で解決する（`sub/../a.rs` はリンク先の親を読む）。`test_modules.rs`） |
 | projection の既定値 | `fune-projection` にモデル化の既定値がないか（`const DEFAULT_…`、`unwrap_or(` と `map_or(` の中の数のリテラル。`projection_defaults.rs`） |
 | レポートの JSON | `fune-service` の設計書の書き出しが、JSON をフィールド名で読まずに、型付きの解析の出力を読んでいるか（`serde_json`、`.get("…")`、`.pointer("…")`、`x["…"]`。設計書のファイルが 1 つも見つからない規則は、それ自体が違反。`report_json.rs`） |
 | Web: 文字列 | Web が ID やパスを `/` や `.` で分割していないか、打たれた文字列を `Number(` や `parseFloat(` で数にしていないか（`web_strings.rs`） |

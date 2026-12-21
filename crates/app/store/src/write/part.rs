@@ -3,7 +3,9 @@
 use super::Edits;
 use super::doc::{self, set, set_opt, string, strings, table_mut, table_opt};
 use super::joint::joint_table;
-use crate::codec::{encode_cell, encode_quantity, encode_quaternion, encode_value, encode_vector};
+use crate::codec::{
+    encode_quantity, encode_quaternion, encode_state_cell, encode_value, encode_vector,
+};
 use crate::error::StoreError;
 use crate::profile as format;
 use fune_model::design::{Joint, Mount, MountLoad, Part, PartField, PartFieldName, Pose};
@@ -43,7 +45,7 @@ fn pose_table(pose: &Pose) -> Table {
         t.insert("position", Item::Value(encode_vector(p, None)));
     }
     if let Some(q) = &pose.orientation {
-        t.insert("orientation", Item::Value(encode_quaternion(q)));
+        t.insert("orientation", Item::Value(encode_quaternion(q, None)));
     }
     t
 }
@@ -299,7 +301,7 @@ pub fn set_attr_state(
     edit_part(edits, file, |doc| {
         let fresh = table_opt(doc, &["attr", attr]).is_none();
         let table = table_mut(doc, &["attr", attr])?;
-        put(table, state, encode_cell(cell));
+        put(table, state, encode_state_cell(state, cell));
         if fresh {
             // 新しい属性の表（`[attr.power]`）も、値ごと書く場合と同じ正規の位置に置く
             place_sorted(table_mut(doc, &["attr"])?, attr);

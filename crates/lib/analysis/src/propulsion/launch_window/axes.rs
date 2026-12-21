@@ -41,6 +41,7 @@ pub const MAX_CELLS: u64 = 250_000;
 
 /// 探索の設定（`analysis/propulsion.toml` の `[launch_window]`）。どれも任意で、既定値は上の規則で決める。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LaunchWindowSettings {
     /// 出発の窓の始め

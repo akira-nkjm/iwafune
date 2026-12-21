@@ -6,7 +6,13 @@ import type { ConfigurationView, PartRow, PoseQuantities } from "@/api/types";
 import { getT, setLang } from "@/i18n";
 import { byLabel, findElement, fire } from "@/test/elements";
 import { bodyAt, fixture, mountAt, qv, zeroPose } from "@/test/fixture";
-import { initialForm, PlacementOverrides, PlacementSection, placeText } from "./PlacementSection";
+import {
+  initialForm,
+  PlacementOverrides,
+  PlacementSection,
+  placementKey,
+  placeText,
+} from "./PlacementSection";
 
 const state = vi.hoisted(() => ({
   mutate: vi.fn(),
@@ -309,4 +315,68 @@ it("取付の根の欄は機体座標での `[pose]` から始まり、打った
   });
   const html = renderToStaticMarkup(<PlacementSection design={fixture} part={root} />);
   expect(html).toMatch(/aria-label="Z 軸まわりの角度（度）"[^>]*value="90"/);
+});
+
+it("欄を作り直す鍵は部品の配置の値を含む（設計の応答が部品の応答より先に届いても古い位置で固まらない）", () => {
+  const { part } = mounted();
+  const moved: PartRow = {
+    ...part,
+    mount: part.mount && {
+      ...part.mount,
+      authored_position: { x: 5, y: 0, z: 0, unit: "mm", frame: null },
+    },
+  };
+  expect(placementKey(moved)).not.toBe(placementKey(part));
+  expect(placementKey(part)).toBe(placementKey({ ...part }));
+});
+
+it("取付のない部品（根）の形態別の姿勢の上書きは body の姿勢を表示する", () => {
+  const { part } = mounted();
+  const root: PartRow = {
+    ...part,
+    mount: null,
+    body: {
+      ...bodyAt([0, 0, 0], [1, 0, 0, 0], true),
+      quantities: { ...zeroPose(), rotation: [deg(0, "0.0°"), deg(45, "45.0°"), deg(0, "0.0°")] },
+    },
+  };
+  const stowed: ConfigurationView = {
+    id: "STOWED",
+    label: "収納",
+    label_en: "Stowed",
+    description: null,
+    file: "configurations/STOWED.toml",
+    text: { id: "STOWED" },
+    overridden: [root.id],
+  };
+  const client = new QueryClient();
+  client.setQueryData(q.part(root.id, [], "STOWED").queryKey, {
+    part: root,
+    sections: [],
+    modes: {},
+    harnesses: [],
+    diagnostics: [],
+  });
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <PlacementOverrides design={{ ...fixture, configurations: [stowed] }} part={root} />
+    </QueryClientProvider>,
+  );
+  client.clear();
+  expect(html).toContain("45.0°");
+});
+
+it("読み取り専用（形態を切り替えた直後など）では、数値の入力・適用・上書き解除を使えなくする", () => {
+  const { part, parent } = mounted();
+  const overridden = { ...part, mount: { ...part.mount!, overridden: true } };
+  const design = { ...fixture, parts: [overridden, parent] };
+  const t = getT().components.placement;
+  const html = renderToStaticMarkup(
+    <PlacementSection design={design} part={overridden} configuration="STOWED" readOnly />,
+  );
+  expect(html).toMatch(new RegExp(`aria-label="${t.position}"[^>]*disabled`));
+  for (const axis of ["X", "Y", "Z"] as const)
+    expect(html).toMatch(new RegExp(`aria-label="${t.axisAngle(axis)}"[^>]*disabled`));
+  expect(html).toMatch(new RegExp(`disabled=""[^>]*>${t.apply}<`));
+  expect(html).toMatch(new RegExp(`disabled=""[^>]*>${t.resetOverride}<`));
 });

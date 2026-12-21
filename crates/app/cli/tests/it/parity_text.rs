@@ -25,6 +25,9 @@ fn gui_text_edits_match_cli() {
         ("analysis.common.default_case", "hot_imaging"),
         ("analysis.power.orbits", "12"),
         ("analysis.power.initial_soc", "0.8"),
+        ("analysis.power.albedo.enabled", "true"),
+        ("analysis.power.albedo.value", "0.25"),
+        ("analysis.power.albedo.response", "0.8"),
         ("conditions.orbit.altitude", "560 km"),
         ("conditions.orbit.ltdn", "11:00"),
     ];

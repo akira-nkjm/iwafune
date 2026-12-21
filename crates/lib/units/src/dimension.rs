@@ -16,9 +16,11 @@ pub enum BaseDimension {
     Information,
 }
 
+/// 次元の算術で指数を表現できないときのエラー。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DimError {
+    /// 指数の分子または分母が表現範囲を超えた。
     ExponentOverflow,
 }
 
@@ -29,10 +31,12 @@ pub struct Dimension {
 }
 
 impl Dimension {
+    /// 指数がすべて 0 の無次元量の次元。
     pub const DIMENSIONLESS: Dimension = Dimension {
         exponents: [Rational::ZERO; BASE_DIMENSIONS],
     };
 
+    /// 指定した基底次元の指数だけを 1 にした次元を返す。
     pub const fn base(dim: BaseDimension) -> Dimension {
         let mut exponents = [Rational::ZERO; BASE_DIMENSIONS];
         exponents[dim as usize] = Rational::ONE;
@@ -43,26 +47,32 @@ impl Dimension {
         Dimension { exponents }
     }
 
+    /// 各基底次元の有理指数を定義順に返す。
     pub const fn exponents(self) -> [Rational; BASE_DIMENSIONS] {
         self.exponents
     }
 
+    /// すべての基底次元の指数が一致するかを返す。
     pub fn is_compatible_with(self, other: Dimension) -> bool {
         self.exponents == other.exponents
     }
 
+    /// 指数を足して積の次元を求める。表現範囲を超える場合はエラーを返す。
     pub fn try_mul(self, rhs: Dimension) -> Result<Dimension, DimError> {
         self.zip_exponents(rhs, Rational::checked_add)
     }
 
+    /// 指数を引いて商の次元を求める。表現範囲を超える場合はエラーを返す。
     pub fn try_div(self, rhs: Dimension) -> Result<Dimension, DimError> {
         self.zip_exponents(rhs, Rational::checked_sub)
     }
 
+    /// 整数冪の次元を求める。表現範囲を超える場合はエラーを返す。
     pub fn powi(self, n: i8) -> Result<Dimension, DimError> {
         self.powr(Rational::from_int(n))
     }
 
+    /// 有理数冪の次元を求める。表現範囲を超える場合はエラーを返す。
     pub fn powr(self, r: Rational) -> Result<Dimension, DimError> {
         let mut exponents = [Rational::ZERO; BASE_DIMENSIONS];
         let mut index = 0;

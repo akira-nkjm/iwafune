@@ -3,7 +3,7 @@
 //! `system_modes` の電源も使う）。成長余裕は解析が部品ごとに適用した値（`ModeLoadPart::growth_margin`。成熟度の引き当ては
 //! 射影の `parts::growth`、書かれていなければ解析の既定値）で、集計と判定は `sat_analysis::budget::budget_rollup`。
 
-use super::{Uncounted, allocated, analysis_error, rollup, verdict};
+use super::{Uncounted, allocated, analysis_error, rollup};
 use crate::dto::{BudgetKind, BudgetRow, FillRatio};
 use crate::error::Result;
 use crate::units::quantity_auto;
@@ -86,7 +86,7 @@ pub(super) fn modes(design: &Design, out: &ModeLoadOutput) -> Result<Vec<BudgetR
                 with_growth: q(r.total_with_growth),
                 allocated: r.allowed.map(q),
                 margin: r.margin.map(q),
-                verdict: verdict(&r),
+                verdict: r.verdict,
                 fill: FillRatio::used_over_limit(r.total_with_growth, r.allowed),
             })
         })

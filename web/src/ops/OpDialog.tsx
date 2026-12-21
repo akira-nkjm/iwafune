@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useApplyOps } from "@/api/ops";
-import type { Op } from "@/api/types";
+import type { ApplyResult, Op } from "@/api/types";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
@@ -14,6 +14,19 @@ import {
 } from "@/ui/dialog";
 import { OpPreview } from "./OpPreview";
 import { useOpCheck } from "./use-op-check";
+
+/**
+ * 開閉の要求を通すか。送信中に閉じて元の画面の編集に戻ると、送った変更（名前の変更など）が済んだあとに
+ * その編集が食い違う（旧 ID の未保存の編集が取り残される）ので、送信中は閉じる要求を無視する。
+ */
+export function guardOpenChange(
+  applying: boolean,
+  onOpenChange: (open: boolean) => void,
+): (next: boolean) => void {
+  return (next) => {
+    if (!applying || next) onOpenChange(next);
+  };
+}
 
 /**
  * 編集のダイアログの共通形: フォーム + 同じ操作の CLI（dry_run）+ 確定。
@@ -45,7 +58,8 @@ export function OpDialog({
   wide?: boolean;
   /** 送る直前（設計の再読込の前）に呼ぶ。消すものを見ている画面が、消えたものを読みに行かないよう移るのに使う */
   onBeforeApply?: () => void;
-  onDone?: () => void;
+  /** 成功して閉じたあとに呼ぶ（サーバーの結果。名前の変更の確定した ID は `renamed`） */
+  onDone?: (result: ApplyResult) => void;
 }) {
   const t = useT();
   const apply = useApplyOps();
@@ -59,16 +73,16 @@ export function OpDialog({
     onBeforeApply?.();
     // 設計の再読込で詳細が消えても、閉じる処理と選び直しを最後まで実行する。
     void apply.mutateAsync({ ops, summary }).then(
-      () => {
+      (result) => {
         onOpenChange(false);
-        onDone?.();
+        onDone?.(result);
       },
       // エラー表示は mutation の状態に任せ、ダイアログは開いたままにする。
       () => {},
     );
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={guardOpenChange(apply.isPending, onOpenChange)}>
       <DialogContent className={cn(wide ? "sm:max-w-2xl" : "sm:max-w-md")}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -85,7 +99,12 @@ export function OpDialog({
           {live && <OpPreview ops={ops} reserve />}
           {apply.isError && <p className="text-neg-ink text-xs">{apply.error.message}</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={apply.isPending}
+              onClick={() => onOpenChange(false)}
+            >
               {t.common.cancel}
             </Button>
             <Button

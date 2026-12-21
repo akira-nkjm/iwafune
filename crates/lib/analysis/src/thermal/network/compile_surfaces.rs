@@ -4,7 +4,6 @@
 use super::{Compiled, Surface, ThermalNetwork, ThermalSurface, invalid};
 use crate::spec::AnalysisError;
 use crate::structure::external_geometry::{Footprint, LitSurfaces};
-use sat_astro::constants::SIGMA_SB;
 use std::collections::BTreeMap;
 
 impl Compiled {
@@ -26,15 +25,15 @@ impl Compiled {
         });
         for (k, s) in net.surfaces.iter().enumerate() {
             for mut surface in self.surface(s, k)? {
-                surface.exposed = self.shading.as_ref().map_or(1.0, |l| match surface.cell {
-                    Some(c) => l.exposed_cell(k, c),
-                    None => l.exposed(k),
-                });
-                self.space[surface.node] +=
-                    surface.eps * SIGMA_SB * surface.area_m2 * surface.exposed;
+                surface.exposed = self
+                    .shading
+                    .as_ref()
+                    .map_or(1.0, |l| surface.exposed_in(l, false));
                 self.surfaces.push(surface);
             }
         }
+        // 書かれた姿勢の係数（関節の姿勢ごとの係数は `Compiled::space_at`。組み立ては `space_with`）
+        self.space = self.space_with(|s| s.exposed);
         Ok(())
     }
 

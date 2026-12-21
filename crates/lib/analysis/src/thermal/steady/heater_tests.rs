@@ -47,7 +47,11 @@ fn case(id: &str, other_w: f64, heaters: Vec<ThermalHeater>) -> ThermalSteadyCas
 }
 
 fn run(cases: Vec<ThermalSteadyCase>) -> ThermalSteadyOutput {
-    ThermalSteady::run(&ThermalSteadyInput {
+    ThermalSteady::run(&steady_input(cases)).unwrap()
+}
+
+fn steady_input(cases: Vec<ThermalSteadyCase>) -> ThermalSteadyInput {
+    ThermalSteadyInput {
         network: ThermalNetwork {
             joints: Vec::new(),
             plates: Vec::new(),
@@ -71,8 +75,7 @@ fn run(cases: Vec<ThermalSteadyCase>) -> ThermalSteadyOutput {
         },
         cases,
         margin: ThermalMarginPolicy::default(),
-    })
-    .unwrap()
+    }
 }
 
 fn heater_check(o: &ThermalSteadyOutput) -> &Check {
@@ -143,4 +146,62 @@ fn heater_is_off_in_a_mode_that_disables_it() {
     let t_free = (3.0 / (0.8 * SIGMA_SB * 0.1)).powf(0.25);
     assert!((out.cases[0].nodes[0].temperature.value() - t_free).abs() < 1e-6);
     assert_eq!(heater_check(&out).verdict, Verdict::Ok);
+}
+
+/// 1 台 15 W、cold の予備 1 台は停止。3 + 15 W を放射する温度では 280 K に届かない。
+#[test]
+fn cold_spare_does_not_heat_in_steady_state() {
+    let mut h = heater(15.0);
+    h.count = 2;
+    h.redundancy = Redundancy::Cold;
+    h.states = vec!["on".into(), "off".into()];
+    let mut c = case("cold", 3.0, vec![h]);
+    c.mode_loads = Some(ThermalModeLoads {
+        mode: ModeDef {
+            id: "COLD".into(),
+            label: "Cold".into(),
+            assignments: vec![StateAssignment {
+                part: "H".into(),
+                state: "on".into(),
+                active: Some(1),
+                duty: Default::default(),
+                spare_state: None,
+            }],
+            eclipse: vec![],
+        },
+        parts: vec![],
+    });
+    let out = run(vec![c]);
+    let result = &out.cases[0];
+    let h = &result.heaters[0];
+    let expected = (18.0 / (0.8 * SIGMA_SB * 0.1)).powf(0.25);
+    assert!(
+        (h.capacity.value(), h.power.value()) == (15.0, 15.0)
+            && (result.nodes[0].temperature.value() - expected).abs() < 1e-6,
+        "capacity {} W, power {} W, temperature {} K (expected {expected} K)",
+        h.capacity.value(),
+        h.power.value(),
+        result.nodes[0].temperature.value()
+    );
+    assert_eq!(h.state, crate::thermal::ThermalHeaterState::Saturated);
+    assert_eq!(heater_check(&out).verdict, Verdict::Violation);
+}
+
+/// 面は 5 W の負の日射を吸うため、内部発熱 8 W との収支だけを見れば 3 W で収束する。
+#[test]
+fn negative_solar_flux_is_rejected_even_if_the_heat_balances() {
+    let mut c = case("cold", 8.0, vec![]);
+    c.environment.solar_flux = Some(Qty::from_raw(-100.0));
+    c.environment.albedo = Some(Fraction::new(0.0));
+    c.environment.planet_ir = Some(Qty::from_raw(0.0));
+    if let ThermalExposure::Fixed { sun_dir_body, .. } = &mut c.exposure {
+        *sun_dir_body = Some(Vec3::X);
+    }
+    let result = ThermalSteady::run(&steady_input(vec![c]));
+    match result {
+        Err(AnalysisError::InvalidInput(message)) => {
+            assert!(message.contains("solar_flux"), "{message}")
+        }
+        other => panic!("expected invalid solar_flux, got {other:?}"),
+    }
 }

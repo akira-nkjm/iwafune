@@ -178,3 +178,18 @@ fn a_dated_transfer_is_written_and_has_cli_flags() {
         ]
     );
 }
+/// 自分を `after` にしている古い設計でそのマヌーバを消しても、後続は消えた自分への参照を引き継がない（#731）。
+#[test]
+fn removing_a_self_referencing_maneuver_does_not_hand_its_own_id_to_the_successor() {
+    let mut snap = snapshot();
+    let body = |after: &str| {
+        format!(
+            "label = \"x\"\ncategory = \"insertion\"\nmethod = \"impulsive\"\nthruster = \"RW_X\"\nafter = \"{after}\"\n\n[target]\naltitude = {{ value = 600.0, unit = \"km\" }}\n\n[constraints]\nmode = \"NOMINAL\"\n"
+        )
+    };
+    snap.files.insert("maneuvers/A.toml", body("A"));
+    snap.files.insert("maneuvers/B.toml", body("A"));
+    snap.design = fune_store::read::design_of(&snap.files);
+    let p = plan(&snap, &[Op::RemoveManeuver { id: "A".into() }]).unwrap();
+    assert_eq!(p.design.maneuvers["B"].after, None);
+}

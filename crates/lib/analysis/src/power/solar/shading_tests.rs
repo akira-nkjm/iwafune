@@ -27,6 +27,7 @@ fn array(others: Vec<InterferenceBox>, enabled: Option<bool>) -> SolarArray {
     let mut boxes = vec![boxed("P", [0.0, 0.0, 0.0], [1.0, 1.0, 0.01])];
     boxes.extend(others);
     SolarArray {
+        albedo: None,
         panels: vec![SolarPanel {
             id: "P".to_owned(),
             area: Qty::from_raw(1.0),
@@ -291,15 +292,15 @@ fn tracking_generation_uses_the_moved_shadows_and_reports_the_same_samples() {
         .retain(|b| b.id != "BODY");
     let mut unblocked_written = written.clone();
     unblocked_written.shadowing = unblocked.shadowing.clone();
-    let tracked = SolarProfile::build(&a, &samples);
-    let from_written = SolarProfile::build(&written, &samples);
-    let unobstructed = SolarProfile::build(&unblocked, &samples);
+    let tracked = SolarProfile::build(&a, &samples, None);
+    let from_written = SolarProfile::build(&written, &samples, None);
+    let unobstructed = SolarProfile::build(&unblocked, &samples, None);
     assert_eq!(from_written.panel_bol[0], vec![0.0; samples.len()]);
     assert!(tracked.panel_bol[0].iter().all(|p| *p > 0.0));
     assert_eq!(tracked.panel_bol, unobstructed.panel_bol);
     assert_eq!(
         tracked.panel_bol,
-        SolarProfile::build(&unblocked_written, &samples).panel_bol
+        SolarProfile::build(&unblocked_written, &samples, None).panel_bol
     );
     let shade = tracked.shadowing.unwrap();
     assert_eq!(shade.parts[0].min.value(), 1.0);

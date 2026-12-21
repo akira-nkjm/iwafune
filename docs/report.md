@@ -15,10 +15,10 @@ typst compile exports/report/example.typ            # a complete example that in
 
 | Option | Meaning |
 |---|---|
-| `--out <dir>` | Output directory. Default: `exports/report` under the project root. Stale `figs/*.svg` from a previous export are removed. |
+| `--out <dir>` | Output directory. Default: `exports/report` under the project root. Figures that a previous export wrote and the new one no longer produces are removed (the export records what it wrote in `.fune-report-figures`; your own files in `figs/` are kept; only direct `figs/*.svg` entries are ever removed, a figure that could not be removed stays recorded for the next export, a figure with the same path as one in the current export is overwritten unconditionally, even if you edited it, so move an edited figure away first; a path can be recorded with several hashes and is removed if its content matches any of them; every file is written through a short temporary file (`.fune-tmp-<pid>-<n>`) and renamed, keeping the permissions of the file it replaces (an interrupted export can leave files whose names start with `.fune-tmp-`; the next export does not touch them, so delete them by hand); the export creates `.fune-report-lock` and a temporary list in the directory, so it needs permission to create files there). |
 | `--case <ID>` | Analysis case (`cases/<ID>.toml`) for the case-dependent items; repeat for several. Default: the analyses' default case (`analysis/common.toml` `default_case`), once. |
-| `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`; repeat for several. Default: all. |
-| `--lang ja\|en` | Language of headings, captions and notes (default `en`). Names that come from your design (parts, modes, cases) are as you wrote them. |
+| `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `joints`; repeat for several. Default: all (`joints` only when the design has a part with a `[joint]`). |
+| `--lang ja\|en` | Language of headings, captions and notes (default `en`). Names that come from your design (parts, modes, cases) are as you wrote them. The section headings in `example.typ` use the same language. |
 
 The same operation is `POST /api/v1/report/export` with `{ items?, cases?, lang? }`. The server returns the files' contents (`files[].path` and `files[].content`, `revision`, `unavailable`) and writes nothing;
 the CLI writes what the same service function returns. So the two produce the same bytes, and the export needs no exception to "design files are written only through Ops" (it writes derived files, not design files).
@@ -29,7 +29,7 @@ the CLI writes what the same service function returns. So the two produce the sa
 ```
 exports/report/
   data.json        every exported table, figure summary and citable value (SI values and display strings)
-  iwafune.typ      the Typst module (the same file every time; no language-dependent text)
+  iwafune.typ      the Typst module (the same file for the same items; no language-dependent text; the joint functions are added only when `joints` is exported)
   example.typ      a document that includes everything that was exported
   figs/
     thermal-history-<case>.svg
@@ -44,7 +44,7 @@ Excerpt of `data.json` (the demo, mass table):
   "revision": "b3:5e54…",
   "project": "IWAFUNE 6U (demo)",
   "lang": "en",
-  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history"],
+  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history", "joints"],
   "cases": ["hot_imaging"],
   "tables": [
     {
@@ -82,16 +82,20 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 #thermal-result(case: "hot_imaging")
 #thermal-history(case: "hot_imaging")
 #power-history(case: "hot_imaging")
+#joint-table()
+#joint-mass-table()
 ```
 
 | Function | Item |
 |---|---|
 | `#mass-table()` | Items per subsystem with quantity, unit mass, mass, growth and mass with growth; subtotals; total; limit; margin; propellant and wet total when counted |
 | `#mode-power-table()` | Components by modes (mean power without growth margin, with the state and time fraction under it); totals per mode without and with growth margin; eclipse totals when they differ; peak |
-| `#link-budget(link: auto)` | An input table and a result table per link × station (`link: "<name>@<station>"` picks one). The caption names the link, its direction, the station, the band name and the frequency |
+| `#link-budget(link: auto)` | An input table and a result table per link × station (`link: "<name>@<station>"` picks one). The caption names the link, its direction, the station, the band name and the frequency. The ground power flux density and its limit are in dBW/m² (per reference bandwidth); the margin is in dB |
 | `#thermal-result(case: auto)` | Nodes by the steady-state cases (hot, cold, …) with min, max over the cases, the allowable range (operating, else the first kind) and the node's verdict |
-| `#thermal-history(case: auto)` | Figure: all node temperatures on one axis, eclipse bands (from `power.orbit_generation` of the same case), the allowable ranges as dashed lines |
-| `#power-history(case: auto)` | Figure: generation and load, and the battery state of charge with its lower limit, with eclipse bands |
+| `#thermal-history(case: auto)` | Figure: all node temperatures on one axis, eclipse bands (from `power.orbit_generation` of the same case), the allowable ranges as dashed lines (the operating range, else the first kind the node has; the legend names the kind used) |
+| `#power-history(case: auto)` | Figure: generation and load, and the battery state of charge with its lower limit, with eclipse bands. It draws the first mode only; when the case has several modes (a design with no analysis case), the caption says which mode is drawn |
+| `#joint-table(case: auto)` | Joints (`joints` item): a row per part with a `[joint]`, with its axis (part frame), law, tracked direction or fixed angle, range, and the smallest and largest angle used over the orbit in that case (`joint_angles` of `power.orbit_generation`). Written only for a design with a joint |
+| `#joint-mass-table()` | Centre of mass (three coordinates) and principal moments (three) over the range of each swept joint, and the largest change of the principal moments against the written pose (`joint_sweeps` of `structure.mass_properties`; a `fixed` joint is not swept) |
 | `#value("<key>", unit: true)` | One value with its unit for prose. Keys: `part.<ID>.mass` (per unit), `budget.mass.{total,limit,margin}`, `kpi.<analysis>.<kpi>[@<case>]` |
 | `#value-si("<key>")` | The SI number of that value |
 | `revision` | The design revision the files were written from (compare with `fune status`) to find stale tables |
@@ -107,7 +111,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 - **Margins**: each table says whether the growth margin is included and how the margin is measured (notes under the table, and the labels of the rows).
 - **Case in the caption** for the items that depend on the case, and **the model revision in a note under every table and figure** and in `data.json`.
 - Values are the analyses' and the budget's results; nothing is recomputed in the export. Verdicts are the analyses' verdicts.
-- Figures are plain SVG: white background, thin axes, monochrome-safe line styles (colours first, then dash patterns, in `fune_report::palette`), text as real `<text>`, fixed 2-decimal coordinates.
+- Figures are plain SVG: white background, thin axes, monochrome-safe line styles (colours first, then dash patterns, in `fune_report::palette`), text as real `<text>`, fixed 2-decimal coordinates. Ticks stay within the axis, and long legend labels wrap within the figure. Dashed limit lines are drawn for finite bounds.
   The width is 640 units (about 160 mm at report width).
 
 ## Where it lives

@@ -46,6 +46,41 @@ impl Context<'_> {
         }
     }
 
+    /// 任意のスカラー属性（次元 `D`）。**書かれていなければ `None`（記録しない）。書かれているのに読めない（単位が読めない・スカラーでない・
+    /// 単位の次元が `D` と違う）なら、対象を名指しして不足入力に記録して `None`**（読めないものを未指定にすると、既定の扱いに黙って替わり、
+    /// 次元違いの値は別の量として解析に渡る）。単位を書いていない値は SI として読む（解決と同じ）。
+    pub fn scalar_written<D: Dimension>(
+        &self,
+        p: &ResolvedPart,
+        attr: &str,
+        reason: &str,
+        m: &mut MissingInputs,
+    ) -> Option<f64> {
+        let value = self.scalar(p, attr);
+        if !written(p, attr) {
+            return value;
+        }
+        let Some(v) = value else {
+            m.push(Target::attr(&p.id, attr), reason);
+            return None;
+        };
+        match p.attr.get(attr).and_then(|r| r.authored.as_ref()) {
+            Some(fune_model::value::Value::Scalar(s)) if !s.unit.is_empty() => {
+                let q = fune_model::value::Quantity {
+                    value: s.value,
+                    unit: s.unit.clone(),
+                    from: None,
+                };
+                if let Err(e) = crate::quantity::si::<D>(&q) {
+                    m.push(Target::attr(&p.id, attr), format!("{reason} ({e})"));
+                    return None;
+                }
+                Some(v)
+            }
+            _ => Some(v),
+        }
+    }
+
     /// 部品の属性のベクトル（SI）。
     pub fn vec3(&self, p: &ResolvedPart, attr: &str) -> Option<[f64; 3]> {
         match self.attr(p, attr)? {
@@ -153,6 +188,11 @@ pub fn state_values<D: Dimension>(
     }
 }
 
+/// 属性に値が書かれているか（種別の既定値ではなく、部品かカタログ品が書いた値。単位が読めなくて SI にできない値も含む）。
+pub fn written(p: &ResolvedPart, attr: &str) -> bool {
+    p.attr.get(attr).is_some_and(|v| v.authored.is_some())
+}
+
 /// 表示名（無ければ ID）。
 pub fn label(p: &ResolvedPart) -> String {
     fune_model::display_name::name_or_id(p.label.as_deref(), &p.id)
@@ -163,11 +203,11 @@ pub fn total_mass(ctx: &Context<'_>, p: &ResolvedPart) -> Option<f64> {
     ctx.scalar(p, "mass").map(|m| extensive(p, m))
 }
 
-/// 1 個あたりの質量 [kg]。`mass` を書いてあるのに値が読めない部品は不足入力に記録する
+/// 1 個あたりの質量 [kg]。`mass` を書いてあるのに値が読めない（単位が読めない・質量の次元でない）部品は不足入力に記録する
 /// （`mass` をまったく書かない部品は質量を持たない部品として、記録せずに `None`）。質量特性・荷重・固有振動の項目で共有する。
 pub fn mass_or_missing(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> Option<f64> {
-    let mass = ctx.scalar(p, "mass");
-    if mass.is_none() && p.attr.contains_key("mass") {
+    let mass = ctx.scalar_written::<sat_units::typed::Mass>(p, "mass", "Part mass", m);
+    if mass.is_none() && !written(p, "mass") && p.attr.contains_key("mass") {
         m.push(Target::attr(&p.id, "mass"), "Part mass");
     }
     mass
@@ -198,13 +238,8 @@ pub fn growth(design: &fune_model::Design, p: &ResolvedPart) -> Option<f64> {
 /// 質量バジェットの 1 行（1 個あたりの値・員数・成熟度から引いた成長余裕）。**行の組み立てはここだけ**
 /// （service のバジェットと `structure.launch_fit` の入力が同じ行を使う）。
 pub fn budget_item(design: &fune_model::Design, p: &ResolvedPart, value: f64) -> BudgetItem {
-    BudgetItem {
-        id: p.id.clone(),
-        group: String::new(),
-        value,
-        count: p.count_or_one(),
-        growth: growth(design, p).unwrap_or_default(),
-    }
+    // 成熟度から成長余裕が決まらないときの既定値は解析が持つ（ここでは補わない）
+    BudgetItem::grown(p.id.clone(), value, p.count_or_one(), growth(design, p))
 }
 
 /// 質量バジェットの部品の行（質量はケースの `side` が指す側。質量の無い部品は数えず、

@@ -6,20 +6,20 @@
 //! | 種類 | 式 |
 //! |---|---|
 //! | 重力傾斜 | `τ = 3μ/|r|⁵ · r × (I r)`（`r` は中心天体 → 衛星、機体座標系。μ は中心天体のもの） |
-//! | 空力 | `F = −½ ρ (Cd·A) |v| v`（`sat_astro::force::drag_force`）、`τ = r_cp × F`（`v` は `sat_astro::force::earth_relative_wind_eci`、ρ は `atmosphere::density_about_kg_m3`。地球以外は 0。[`DisturbanceSpacecraft::environment_check`]） |
+//! | 空力 | `F = −½ ρ (Cd·A) |v| v`（`sat_astro::force::drag_force`）、`τ = r_cp × F`（`v` は `sat_astro::force::earth_relative_wind_eci`、ρ は `atmosphere::drag_density_about_kg_m3`。地球以外は 0。[`DisturbanceSpacecraft::environment_check`]） |
 //! | 太陽輻射圧 | `F = −P (Cr·A) ŝ`、`P = force::srp_pressure(太陽距離) · ν`、`τ = r_cp × F` |
 //!
 //! 空力・太陽輻射圧の `A`（流れ・太陽の向きに沿った投影面積）と `r_cp`（重心から投影の図心への腕）は、書かれていればその値、
 //! 無ければ部品の箱から時系列の点ごとに出す（[`surface`]）。
 //! | 残留磁気 | `τ = m × B`（B は `geomag::field_about_eci_t`。地球以外は 0。同上） |
-//! | 推力誤差 | `τ = Σ f_i (r_i − r_cm) × F_i d̂_i`（推力の線と重心のずれ。[`super::thrusters`]）。`f_i` はモードで噴射している時間の割合で、機体座標系で一定の平均トルクとして足す |
+//! | 推力誤差 | `τ = Σ f_i (r_i − r_cm) × F_i d̂_i`（推力の線と重心のずれ。[`super::thrusters`]）。`f_i` はモードで噴射している時間の割合で、機体座標系で一定の平均トルクとして足す。モードが蝕の上書きを持てば、日照中と蝕の中のトルクを点ごとの日照率で重ねる |
 
 use super::thrusters::Thruster;
 use crate::spec::{
     AnalysisError, ChannelKind, ensure_fraction, ensure_non_negative, ensure_positive,
 };
-use crate::structure::mass_properties::attitude::{AttitudeJointNotes, CenterOfMassRange};
-use sat_astro::atmosphere::{AtmosphereModel, density_about_kg_m3};
+use crate::structure::mass_properties::attitude::{AttitudeJointNotes, CenterOfMassRange, largest};
+use sat_astro::atmosphere::{AtmosphereModel, drag_density_about_kg_m3};
 use sat_astro::body::EnvironmentModel;
 use sat_astro::ephem::CentralBody;
 use sat_astro::force::{drag_force, earth_relative_wind_eci, srp_pressure};
@@ -33,6 +33,7 @@ pub use surface::{DisturbanceGeometry, DisturbanceSurface, SurfaceSample, Surfac
 
 /// 擾乱を求めるための機体の値。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DisturbanceSpacecraft {
     /// 重心まわりの慣性テンソル [kg·m²]（機体座標系）
@@ -67,6 +68,7 @@ pub struct DisturbanceSpacecraft {
 
 /// 擾乱トルクが関節の可動範囲の最悪値を使うための値。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DisturbanceJointEnvelope {
     /// 重心の包絡（空力・太陽輻射圧・推力誤差の腕に使う）
@@ -77,16 +79,23 @@ pub struct DisturbanceJointEnvelope {
 
 /// 推力誤差の擾乱: 噴射するスラスタと重心。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThrustDisturbance {
     /// 重心 [m]（機体座標系）
     pub center_of_mass: Vec3,
-    /// 噴射するスラスタ（噴射の割合が 0 のものは入れなくてよい）
+    /// 日照中に噴射するスラスタ（噴射の割合が 0 のものは入れなくてよい）
     pub firing: Vec<FiringThruster>,
+    /// 蝕の中に噴射するスラスタ。モードが蝕の上書きを持つときだけ（無ければ蝕の中も `firing` と同じ）。
+    /// 空なら蝕の中は噴射しない。点ごとの日照率で、日照中と蝕の中のトルクを重ねる
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub eclipse_firing: Option<Vec<FiringThruster>>,
 }
 
 /// 噴射するスラスタ 1 本と、噴射している時間の割合。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FiringThruster {
     pub thruster: Thruster,
@@ -94,21 +103,34 @@ pub struct FiringThruster {
     pub firing_fraction: Fraction,
 }
 
+/// 噴射するスラスタの時間平均のトルクの和 `Σ f_i τ_i` [N·m]。
+fn firing_torque(firing: &[FiringThruster], center_of_mass: Vec3) -> Result<Vec3, AnalysisError> {
+    let mut total = Vec3::ZERO;
+    for f in firing {
+        let share = f.firing_fraction.value();
+        ensure_fraction(&format!("Thruster {} burn fraction", f.thruster.id), share)?;
+        total += f.thruster.torque_about(center_of_mass)?.torque * share;
+    }
+    Ok(total)
+}
+
 impl ThrustDisturbance {
-    /// 時間平均の推力誤差のトルク `Σ f_i τ_i` [N·m]（機体座標系）。スラスタの値が不正なら `InvalidInput`。
+    /// 日照中の時間平均の推力誤差のトルク `Σ f_i τ_i` [N·m]（機体座標系）。スラスタの値が不正なら `InvalidInput`。
     pub fn torque(&self) -> Result<Vec3, AnalysisError> {
         self.torque_at(self.center_of_mass)
     }
 
-    /// 重心を `center_of_mass` [m] に置いたときの時間平均の推力誤差のトルク [N·m]。
+    /// 重心を `center_of_mass` [m] に置いたときの、日照中の時間平均の推力誤差のトルク [N·m]。
     pub fn torque_at(&self, center_of_mass: Vec3) -> Result<Vec3, AnalysisError> {
-        let mut total = Vec3::ZERO;
-        for f in &self.firing {
-            let share = f.firing_fraction.value();
-            ensure_fraction(&format!("Thruster {} burn fraction", f.thruster.id), share)?;
-            total += f.thruster.torque_about(center_of_mass)?.torque * share;
-        }
-        Ok(total)
+        firing_torque(&self.firing, center_of_mass)
+    }
+
+    /// 重心を `center_of_mass` [m] に置いたときの、蝕の中のトルク [N·m]。蝕の上書きが無ければ `None`（日照中と同じ）。
+    pub fn eclipse_torque_at(&self, center_of_mass: Vec3) -> Result<Option<Vec3>, AnalysisError> {
+        self.eclipse_firing
+            .as_deref()
+            .map(|f| firing_torque(f, center_of_mass))
+            .transpose()
     }
 }
 
@@ -224,6 +246,7 @@ impl DisturbanceSpacecraft {
         }
         if let Some(t) = &self.thrust {
             t.torque()?;
+            t.eclipse_torque_at(t.center_of_mass)?;
         }
         Ok(())
     }
@@ -249,13 +272,12 @@ impl DisturbanceSpacecraft {
     /// 値を調べて、時系列の点ごとにトルクを求める評価器にする（箱の幾何と、向きごとの投影の使い回しを持つ）。
     pub fn model(&self) -> Result<DisturbanceModel<'_>, AnalysisError> {
         self.validate()?;
-        // 推力誤差は時間によらない一定のトルク。関節があれば重心の包絡の頂点のうち最大のもの
-        let thrust = self.thrust.as_ref().map(|t| match &self.joint_envelope {
-            Some(e) => e
-                .center_of_mass
-                .worst_at_corners(|c| t.torque_at(c).unwrap_or(Vec3::ZERO)),
-            None => t.torque().unwrap_or(Vec3::ZERO),
-        });
+        // 推力誤差は日照中と蝕の中で一定のトルク（点ごとに日照率で重ねる）。関節があれば重心の包絡の頂点（と書かれた姿勢）ごとに
+        // 日照中・蝕のトルクを組で持ち、点ごとに同じ重心で重ねてから最大のものを選ぶ（別々に最大を選ぶと、半影で相殺して過小になる）。
+        let thrust = self
+            .thrust
+            .as_ref()
+            .map(|t| ThrustTorque::new(t, self.joint_envelope.as_ref().map(|e| &e.center_of_mass)));
         Ok(DisturbanceModel {
             sc: self,
             surface: SurfaceModel::new(self.geometry.as_ref()),
@@ -269,7 +291,48 @@ pub struct DisturbanceModel<'a> {
     sc: &'a DisturbanceSpacecraft,
     surface: SurfaceModel,
     /// 推力誤差のトルク（推力誤差が無ければ `None`）
-    thrust: Option<Vec3>,
+    thrust: Option<ThrustTorque>,
+}
+
+/// 推力誤差のトルク。重心の候補ごとの（日照中のトルク, 蝕の中のトルク）の組。
+/// 蝕の上書きが無ければ蝕の中は `None` で、蝕の中も日照中と同じ。
+struct ThrustTorque {
+    candidates: Vec<(Vec3, Option<Vec3>)>,
+}
+
+impl ThrustTorque {
+    /// 推力誤差 `t` から作る。重心の範囲（関節がある設計）があれば、その候補（書かれた姿勢と箱の頂点）ごとの組、無ければ書かれた重心だけ。
+    fn new(t: &ThrustDisturbance, range: Option<&CenterOfMassRange>) -> Self {
+        let centers = range.map_or_else(|| vec![t.center_of_mass], CenterOfMassRange::candidates);
+        Self {
+            candidates: centers
+                .into_iter()
+                .map(|c| {
+                    (
+                        t.torque_at(c).unwrap_or(Vec3::ZERO),
+                        t.eclipse_torque_at(c).ok().flatten(),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    /// 重心の候補が 1 つ（関節が無い）の場合。
+    #[cfg(test)]
+    fn single(sunlit: Vec3, eclipse: Option<Vec3>) -> Self {
+        Self {
+            candidates: vec![(sunlit, eclipse)],
+        }
+    }
+
+    /// 日照率 `sunlit`（0〜1）の点のトルク。半影は日照率で重ね、同じ重心の組で重ねたうちの最大を選ぶ。
+    fn at(&self, sunlit: f64) -> Vec3 {
+        let s = sunlit.clamp(0.0, 1.0);
+        largest(self.candidates.iter().map(|(day, eclipse)| match eclipse {
+            None => *day,
+            Some(eclipse) => *day * s + *eclipse * (1.0 - s),
+        }))
+    }
 }
 
 impl DisturbanceModel<'_> {
@@ -284,7 +347,7 @@ impl DisturbanceModel<'_> {
             gravity_gradient: gravity_gradient(&sc.inertia, r_body, central.gm()),
             magnetic: magnetic(sc.residual_dipole(), s.to_body(b_eci)),
             // 値は validate で調べてある（不正なら 0 にせず、解析の前にエラーになる）
-            thrust: self.thrust.unwrap_or(Vec3::ZERO),
+            thrust: self.thrust.as_ref().map_or(Vec3::ZERO, |t| t.at(s.sunlit)),
             ..Default::default()
         };
         // 大気のモデルは地球だけ（ほかの天体は 0 のまま。理由は [`DisturbanceSpacecraft::environment_check`]）
@@ -293,8 +356,8 @@ impl DisturbanceModel<'_> {
             .as_ref()
             .filter(|_| central.atmosphere_model() == EnvironmentModel::Modelled);
         if let Some(surface) = aero_surface {
-            let rho =
-                density_about_kg_m3(central, &sc.atmosphere, s.r_eci, s.epoch) * sc.density_scale();
+            let rho = drag_density_about_kg_m3(central, &sc.atmosphere, s.r_eci, s.epoch)
+                * sc.density_scale();
             let wind = s.to_body(earth_relative_wind_eci(s.r_eci, s.v_eci));
             // 力は流れの向きに沿う。投影は流れの向き（機体座標系）で見る
             let mut sample = self.surface.evaluate(surface, wind);
@@ -435,6 +498,7 @@ mod tests {
                 },
                 firing_fraction: Fraction::new(0.25),
             }],
+            eclipse_firing: None,
         };
         let tau = t.torque().unwrap();
         assert!((tau - Vec3::new(0.0, -5e-4, 0.0)).norm() < 1e-15, "{tau:?}");
@@ -446,5 +510,72 @@ mod tests {
             ..t
         };
         assert!(bad.torque().is_err());
+    }
+
+    /// 蝕の上書き: 日照中は噴射せず（0）、蝕の中だけ時間の 25 % 噴射するスラスタ。トルクは日照率で重なる
+    /// （全日照で 0、全蝕で `(0, −0.5 mN·m, 0)`、日照率 0.4 で `0.6 ×` その値）。蝕の上書きが無ければ日照率によらず一定。
+    #[test]
+    fn eclipse_only_firing_follows_the_sunlit_fraction() {
+        let thruster = Thruster {
+            id: "T".to_owned(),
+            thrust: Qty::from_raw(1.0),
+            isp: Qty::from_raw(220.0),
+            position: Vec3::new(0.0, 0.0, -0.2),
+            direction: Vec3::Z,
+        };
+        let fire = |f: f64| FiringThruster {
+            thruster: thruster.clone(),
+            firing_fraction: Fraction::new(f),
+        };
+        let t = ThrustDisturbance {
+            center_of_mass: Vec3::new(-0.002, 0.0, 0.1),
+            firing: Vec::new(),
+            eclipse_firing: Some(vec![fire(0.25)]),
+        };
+        let eclipse = t.eclipse_torque_at(t.center_of_mass).unwrap().unwrap();
+        assert!(
+            (eclipse - Vec3::new(0.0, -5e-4, 0.0)).norm() < 1e-15,
+            "{eclipse:?}"
+        );
+        let tt = ThrustTorque::single(t.torque().unwrap(), Some(eclipse));
+        assert_eq!(tt.at(1.0), Vec3::ZERO);
+        assert!((tt.at(0.0) - eclipse).norm() < 1e-15);
+        assert!((tt.at(0.4) - eclipse * 0.6).norm() < 1e-15);
+        let constant = ThrustTorque::single(eclipse, None);
+        assert_eq!(constant.at(0.0), constant.at(1.0));
+    }
+
+    /// 重心の範囲 x ∈ [−1, 1] m、日照中のスラスタは x = −0.25 m、蝕のスラスタは x = +0.25 m（どちらも +Z に 1 N、噴射割合 1）。
+    /// 重心 (cx, 0, 0) のトルクは `r × F = (x − cx, 0, 0) × (0, 0, 1) = (0, −(x − cx), 0)` なので、
+    /// 日照中は τy = 0.25 + cx、蝕は τy = cx − 0.25。日照率 0.5 の同じ重心の平均は τy = cx（|cx| ≤ 1 の最大は 1）。
+    /// 別々に最大（日照中 1.25・蝕 −1.25）を選ぶと 0 に相殺して過小になる。全日照・全蝕の最大はそれぞれ 1.25。
+    #[test]
+    fn the_penumbra_torque_is_blended_at_the_same_center_of_mass() {
+        let thruster = |id: &str, x: f64| Thruster {
+            id: id.to_owned(),
+            thrust: Qty::from_raw(1.0),
+            isp: Qty::from_raw(220.0),
+            position: Vec3::new(x, 0.0, 0.0),
+            direction: Vec3::Z,
+        };
+        let fire = |id: &str, x: f64| FiringThruster {
+            thruster: thruster(id, x),
+            firing_fraction: Fraction::new(1.0),
+        };
+        let t = ThrustDisturbance {
+            center_of_mass: Vec3::ZERO,
+            firing: vec![fire("D", -0.25)],
+            eclipse_firing: Some(vec![fire("E", 0.25)]),
+        };
+        let range = CenterOfMassRange {
+            written: Vec3::ZERO,
+            min: Vec3::new(-1.0, 0.0, 0.0),
+            max: Vec3::new(1.0, 0.0, 0.0),
+        };
+        let tt = ThrustTorque::new(&t, Some(&range));
+        assert!((tt.at(1.0).norm() - 1.25).abs() < 1e-12);
+        assert!((tt.at(0.0).norm() - 1.25).abs() < 1e-12);
+        let half = tt.at(0.5);
+        assert!((half.norm() - 1.0).abs() < 1e-12, "{half:?}");
     }
 }

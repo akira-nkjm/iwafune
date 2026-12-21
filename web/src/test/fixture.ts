@@ -210,7 +210,7 @@ export const fixture: DesignView = {
           { type: "by_state", states: { off: qv(0, "W", "Power"), on: qv(1, "W", "Power") } },
           "off 0 W / on 1 W",
         ),
-        scalar("max_momentum", qv(18, "mN*m*s", "AngularMomentum")),
+        scalar("max_momentum", qv(18, "mN*m*s", "AngularMomentum", 0.018)),
       ],
       [
         { id: "PWR", net: "P12V" },

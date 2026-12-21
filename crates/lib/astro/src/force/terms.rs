@@ -3,9 +3,10 @@
 
 use super::gravity;
 use super::{DragParams, GravityModel, SrpParams};
-use crate::atmosphere::earth_density_kg_m3;
+use crate::atmosphere::drag_density_about_kg_m3;
 use crate::constants::{C_LIGHT, J2_EARTH, MU_EARTH, OMEGA_EARTH, R_EARTH};
 use crate::earth::{ecef_to_eci, eci_to_ecef};
+use crate::ephem::CentralBody;
 use crate::illumination::solar_flux_w_m2;
 use crate::math::Vec3;
 use crate::shadow::{ShadowModel, earth_shadow_factor};
@@ -88,11 +89,11 @@ pub fn earth_srp_eci(p: &SrpParams, r_sat: Vec3, r_sun: Vec3) -> Vec3 {
     srp_with_shadow(p, r_sat, r_sun, nu)
 }
 
-/// 大気抵抗（キャノンボール、大気は地球と共回転。**地球が中心のときだけ**）。密度は [`crate::atmosphere::earth_density_kg_m3`]。
+/// 大気抵抗（キャノンボール、大気は地球と共回転。**地球が中心のときだけ**）。密度は [`crate::atmosphere::drag_density_about_kg_m3`]。
 /// 加速度は [`drag_force`] に `Cd·A/m` を渡したもの。
 pub fn earth_drag_eci(p: &DragParams, epoch: Epoch, state: &OrbitState) -> Vec3 {
     let v_rel = earth_relative_wind_eci(state.r_eci, state.v_eci);
-    let rho = earth_density_kg_m3(&p.atmosphere, state.r_eci, epoch);
+    let rho = drag_density_about_kg_m3(CentralBody::Earth, &p.atmosphere, state.r_eci, epoch);
     drag_force(rho, p.cd * p.area_to_mass, v_rel)
 }
 

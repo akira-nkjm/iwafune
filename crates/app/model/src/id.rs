@@ -135,16 +135,22 @@ pub fn clash<'a>(existing: impl IntoIterator<Item = &'a str>, id: &str) -> Optio
 
 /// 一覧の中で、先に出てきた ID と大文字小文字を無視して重なるもの（重なった ID の番号, 先に出てきた ID の番号）。検査が使う。
 pub fn duplicates<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<(usize, usize)> {
-    let mut seen: Vec<(usize, &'a str)> = Vec::new();
+    // 正規化した ID（`fold`）で索引にして、一覧の長さに比例する時間で見つける
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut out = Vec::new();
     for (i, id) in ids.into_iter().enumerate() {
-        match seen.iter().find(|(_, s)| same_id(s, id)) {
-            Some((first, _)) => out.push((i, *first)),
-            None => seen.push((i, id)),
+        match seen.entry(fold(id)) {
+            std::collections::hash_map::Entry::Occupied(first) => out.push((i, *first.get())),
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(i);
+            }
         }
     }
     out
 }
+
+/// 打ち上げ機を表す名前（荷重の解析の結果の取付先と判定のキー `interface:LV`）。部品・グループの ID には使えない（大文字小文字を区別しない）。
+pub const LAUNCH_VEHICLE_ID: &str = "LV";
 
 /// パスの先頭に来る予約語（部品 ID に使えない）。`conditions.orbit.altitude` などと区別するため。
 pub const RESERVED_ROOTS: &[&str] = &["conditions", "analysis", "budget", "modes", "nets"];
@@ -165,10 +171,18 @@ pub enum IdError {
         "ID `{0}` contains characters that are not allowed (only letters, digits, `_` and `-`; must start with a letter)"
     )]
     InvalidChar(String),
+    #[error(
+        "Name `{0}` contains characters that are not allowed (only letters, digits and `_`; must start with a letter)"
+    )]
+    InvalidLocalName(String),
     #[error("ID `{0}` is a reserved Windows name")]
     WindowsReserved(String),
     #[error("ID `{0}` is a reserved word")]
     Reserved(String),
+    #[error(
+        "ID `{0}` names the launch vehicle in the load analyses (the results and the `interface:LV` check key), so a part or group cannot use it; rename it to another ID"
+    )]
+    LaunchVehicle(String),
 }
 
 /// エンティティ（部品・グループ・モード・ネットなど）の ID の規則を検査する。
@@ -196,6 +210,9 @@ pub fn validate_node_id(id: &str) -> Result<(), IdError> {
     if RESERVED_ROOTS.contains(&fold(id).as_str()) {
         return Err(IdError::Reserved(id.to_string()));
     }
+    if same_id(id, LAUNCH_VEHICLE_ID) {
+        return Err(IdError::LaunchVehicle(id.to_string()));
+    }
     Ok(())
 }
 
@@ -204,7 +221,7 @@ pub fn validate_local_name(name: &str) -> Result<(), IdError> {
     let first = name.chars().next().ok_or(IdError::Empty)?;
     let ok_rest = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if !first.is_ascii_alphabetic() || !ok_rest {
-        return Err(IdError::InvalidChar(name.to_string()));
+        return Err(IdError::InvalidLocalName(name.to_string()));
     }
     Ok(())
 }
@@ -222,6 +239,13 @@ mod tests {
         assert!(validate_entity_id("con").is_err());
         assert!(validate_entity_id("MISSION").is_ok());
         assert!(validate_node_id("Conditions").is_err());
+        // `LV` は打ち上げ機の名前（大文字小文字を問わず）。部品・グループの ID にだけ効き、ほかの ID には効かない
+        assert!(matches!(
+            validate_node_id("Lv"),
+            Err(IdError::LaunchVehicle(_))
+        ));
+        assert!(validate_node_id("LV2").is_ok());
+        assert!(validate_entity_id("LV").is_ok());
         assert!(validate_entity_id("").is_err());
     }
 

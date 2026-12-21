@@ -28,6 +28,7 @@ pub const FREQUENCY_MARGIN_WARNING_BAND: Fraction = Fraction::new(0.0);
 
 /// 四辺単純支持のパネル。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimatePanel {
     pub id: String,
@@ -46,6 +47,7 @@ pub struct ModalEstimatePanel {
 
 /// パネルに載る部品。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimateMounted {
     pub id: String,
@@ -58,6 +60,7 @@ pub struct ModalEstimateMounted {
 
 /// 根元固定の片持ち梁（機体全体など）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimateBeam {
     pub id: String,
@@ -76,6 +79,7 @@ pub struct ModalEstimateBeam {
 
 /// 要求する一次固有振動数の下限（無いものは判定しない）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimateRequirements {
     #[serde(default)]
@@ -88,6 +92,7 @@ pub struct ModalEstimateRequirements {
 
 /// 簡易固有振動数の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ModalEstimateInput {
     #[serde(default)]
@@ -253,11 +258,13 @@ pub fn panel_frequency_hz(p: &ModalEstimatePanel) -> Result<f64, AnalysisError> 
     let (a, b, t) = (p.length_a.value(), p.length_b.value(), p.thickness.value());
     let (e, nu, rho) = (p.youngs_modulus.value(), p.poisson_ratio, p.density.value());
     let m_ns = mounted_mass(&p.mounted)?;
-    if !(a > 0.0
-        && b > 0.0
-        && t > 0.0
-        && e > 0.0
-        && rho > 0.0
+    let positive = |x: f64| x.is_finite() && x > 0.0;
+    if !(positive(a)
+        && positive(b)
+        && positive(t)
+        && positive(e)
+        && positive(rho)
+        && m_ns.is_finite()
         && m_ns >= 0.0
         && (0.0..0.5).contains(&nu))
     {
@@ -277,12 +284,14 @@ pub fn beam_frequencies_hz(b: &ModalEstimateBeam) -> Result<(f64, Option<f64>), 
     );
     let tip = b.tip_mass.map_or(0.0, Qty::value);
     let ea = b.axial_stiffness.map(Qty::value);
-    if !(l > 0.0
-        && ei > 0.0
-        && m >= 0.0
-        && tip >= 0.0
+    let positive = |x: f64| x.is_finite() && x > 0.0;
+    let non_negative = |x: f64| x.is_finite() && x >= 0.0;
+    if !(positive(l)
+        && positive(ei)
+        && non_negative(m)
+        && non_negative(tip)
         && m + tip > 0.0
-        && ea.is_none_or(|x| x > 0.0))
+        && ea.is_none_or(positive))
     {
         return Err(invalid(&b.id));
     }
@@ -383,6 +392,26 @@ mod tests {
         assert!((ax.unwrap() / axial_point - 1.0).abs() < 1e-5);
         let (lat0, _) = beam_frequencies_hz(&beam(0.0, 10.0)).unwrap();
         assert!((lat0 / lat - 1.0).abs() < 1e-4);
+    }
+
+    /// 無限大の入力は NaN・0 の振動数にならず、入力エラー（NaN は比較で弾かれるので、無限大だけ確かめる）。
+    #[test]
+    fn non_finite_inputs_are_rejected() {
+        let mut p = aluminium_panel(None);
+        p.length_a = Qty::from_raw(f64::INFINITY);
+        assert!(panel_frequency_hz(&p).is_err());
+        let mut p = aluminium_panel(None);
+        p.density = Qty::from_raw(f64::INFINITY);
+        assert!(panel_frequency_hz(&p).is_err());
+        let mut b = beam(10.0, 0.0);
+        b.bending_stiffness = Qty::from_raw(f64::INFINITY);
+        assert!(beam_frequencies_hz(&b).is_err());
+        let mut b = beam(10.0, 0.0);
+        b.mass = Qty::from_raw(f64::INFINITY);
+        assert!(beam_frequencies_hz(&b).is_err());
+        let mut b = beam(10.0, 0.0);
+        b.axial_stiffness = Some(Qty::from_raw(f64::INFINITY));
+        assert!(beam_frequencies_hz(&b).is_err());
     }
 
     #[test]

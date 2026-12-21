@@ -170,3 +170,26 @@ fn invalid_mass_ratio_and_non_collinear_requests_are_typed_errors() {
         Err(Cr3bpError::NotCollinear(_))
     ));
 }
+
+/// 質量比が非常に小さくても（γ ≈ (μ/3)^(1/3) が固定の余白 1e-9 より小さい）、L1・L2 の根を外さない。
+#[test]
+fn collinear_points_exist_for_a_tiny_mass_ratio() {
+    let cr = Cr3bp::new(1e-27).expect("mu");
+    let gamma_hill = (1e-27_f64 / 3.0).cbrt();
+    for p in [LibrationPoint::L1, LibrationPoint::L2] {
+        let g = cr.gamma(p).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+        assert!(
+            (g / gamma_hill - 1.0).abs() < 1e-6,
+            "{p:?}: {g} vs {gamma_hill}"
+        );
+    }
+}
+
+/// μ = 1e-300 でも L3 は求まる（L3 は主天体の側。上端の余白を μ に合わせて縮めると、主天体までの距離 ≈ 7e-104 の
+/// 逆三乗が f64 を超えて、二分法が端点を拒否する）。L3 ≈ −(1 + 5μ/12) は、μ が極小なら −1。
+#[test]
+fn l3_exists_for_an_extremely_small_mass_ratio() {
+    let cr = Cr3bp::new(1e-300).expect("mu");
+    let l3 = cr.libration_point(LibrationPoint::L3).expect("L3");
+    assert!((l3[0] + 1.0).abs() < 1e-12, "{}", l3[0]);
+}

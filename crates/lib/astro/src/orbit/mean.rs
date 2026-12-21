@@ -3,13 +3,15 @@
 //!
 //! Brouwer の 1 次の短周期項（Vallado, *Fundamentals of Astrodynamics and Applications*, 4th ed., §9.6 の
 //! 平均 ⇄ 接触の換算）: `a_sp = (J2 R²/a) [ (3cos²i − 1)/2 · ((a/r)³ − (1 − e²)^(−3/2)) + (3/2) sin²i (a/r)³ cos 2u ]`、
-//! `a_平均 = a_接触 − a_sp`。右辺は接触要素で評価する（誤差は J2² の程度）。傾斜角は ECI の赤道に対して測る。
+//! `a_平均 = a_接触 − a_sp`。右辺は接触要素で評価する（誤差は J2² の程度）。傾斜角・昇交点からの引数は中心天体の赤道に対して測る
+//! （地球は ECI の赤道。それ以外は元期の自転軸を z にした赤道座標系。[`super::mean_to_osculating_state`] と同じ）。
 
 use super::{
     KeplerElements, OrbitState, elements_to_state, mean_motion_rad_s, osculating_elements,
 };
 use crate::AstroError;
 use crate::ephem::CentralBody;
+use crate::ephem::orientation::equatorial_frame;
 use crate::force::{ForceConfig, GravityModel};
 use crate::math::Vec3;
 use crate::time::Epoch;
@@ -19,8 +21,12 @@ use core::f64::consts::TAU;
 const AVERAGE_SAMPLES: usize = 72;
 
 /// 平均の長半径 [m]。`with_j2` が偽（点質量の重力）なら接触の長半径のまま。
+///
+/// 月などの地球以外では、J2 の短周期項の傾斜角と `cos 2u` を元期 `epoch` の自転軸を z にした赤道座標系で測る
+/// （ECI の z 軸を基準にすると、月の自転軸との 22° のずれで長半径が数十 m ずれる）。
 pub fn mean_semi_major_axis_m(
     central: CentralBody,
+    epoch: Epoch,
     state: &OrbitState,
     with_j2: bool,
 ) -> Result<f64, AstroError> {
@@ -28,10 +34,30 @@ pub fn mean_semi_major_axis_m(
     if !with_j2 {
         return Ok(el.a_m);
     }
-    let r = state.r_eci.norm();
+    let eq = in_equatorial_frame(central, epoch, state);
+    let el_eq = osculating_elements(&eq, central.gm())?;
+    let r = eq.r_eci.norm();
     let ar3 = (el.a_m / r).powi(3);
-    let sp = short_period_delta_a_m(central.j2(), central.radius_m(), &el, ar3, cos_two_u(state));
+    let sp = short_period_delta_a_m(
+        central.j2(),
+        central.radius_m(),
+        &el_eq,
+        ar3,
+        cos_two_u(&eq),
+    );
     Ok(el.a_m - sp)
+}
+
+/// 状態を中心天体の赤道座標系（地球は ECI のまま。それ以外は元期の自転軸が z）の向きにする。
+fn in_equatorial_frame(central: CentralBody, epoch: Epoch, state: &OrbitState) -> OrbitState {
+    if central == CentralBody::Earth {
+        return *state;
+    }
+    let rot = equatorial_frame(central, epoch);
+    OrbitState {
+        r_eci: rot.mul_vec(state.r_eci),
+        v_eci: rot.mul_vec(state.v_eci),
+    }
 }
 
 /// J2 の 1 次の短周期項のうち長半径の分（接触 − 平均）[m]。`el` は項を評価する点の長半径・離心率・傾斜角、
@@ -54,13 +80,14 @@ pub(super) fn short_period_delta_a_m(
 /// （[`mean_semi_major_axis_m`] の逆。ほかの要素の短周期項は小さいので平均のまま）。推力を入れた伝播の始めの状態に使う。
 pub fn osculating_state_from_mean(
     central: CentralBody,
+    epoch: Epoch,
     mean: &KeplerElements,
 ) -> Result<OrbitState, AstroError> {
     let mu = central.gm();
     let mut el = *mean;
     let mut state = elements_to_state(&el, mu);
     for _ in 0..3 {
-        let a_mean = mean_semi_major_axis_m(central, &state, true)?;
+        let a_mean = mean_semi_major_axis_m(central, epoch, &state, true)?;
         el.a_m += mean.a_m - a_mean;
         state = elements_to_state(&el, mu);
     }
@@ -80,7 +107,7 @@ pub fn orbit_averaged_elements(
     let mu = central.gm();
     let osc = osculating_elements(state, mu)?;
     let with_j2 = forces.gravity != GravityModel::PointMass;
-    let a = mean_semi_major_axis_m(central, state, with_j2)?;
+    let a = mean_semi_major_axis_m(central, epoch, state, with_j2)?;
     let period = TAU / mean_motion_rad_s(mu, a);
     let times: Vec<f64> = (0..AVERAGE_SAMPLES)
         .map(|k| period * k as f64 / AVERAGE_SAMPLES as f64)
@@ -151,11 +178,11 @@ mod tests {
         let states = spec.states_at(&times).unwrap();
         let osc: Vec<f64> = states
             .iter()
-            .map(|s| mean_semi_major_axis_m(CentralBody::Earth, s, false).unwrap())
+            .map(|s| mean_semi_major_axis_m(CentralBody::Earth, spec.epoch, s, false).unwrap())
             .collect();
         let mean: Vec<f64> = states
             .iter()
-            .map(|s| mean_semi_major_axis_m(CentralBody::Earth, s, true).unwrap())
+            .map(|s| mean_semi_major_axis_m(CentralBody::Earth, spec.epoch, s, true).unwrap())
             .collect();
         let spread = |v: &[f64]| {
             v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min)
@@ -164,8 +191,8 @@ mod tests {
         assert!(spread(&mean) < 100.0, "{}", spread(&mean));
         // 逆向き: 平均要素から作った接触の状態の平均の長半径は元の値
         let el = spec.kepler_elements().unwrap();
-        let x = osculating_state_from_mean(CentralBody::Earth, &el).unwrap();
-        let back = mean_semi_major_axis_m(CentralBody::Earth, &x, true).unwrap();
+        let x = osculating_state_from_mean(CentralBody::Earth, spec.epoch, &el).unwrap();
+        let back = mean_semi_major_axis_m(CentralBody::Earth, spec.epoch, &x, true).unwrap();
         assert!((back - a).abs() < 1e-3, "{back}");
         // 接触の離心率は J2 で周回の中で振れるが、周回平均は周回のどこから求めてもほぼ同じ（1e-5 以内）
         let forces = ForceConfig::gravity_only(GravityModel::J2);
@@ -183,5 +210,22 @@ mod tests {
         let (a10, a40) = (avg(10), avg(40));
         assert!((a10.e - a40.e).abs() < 1e-5, "{} vs {}", a10.e, a40.e);
         assert!((a10.a_m - mean[10]).abs() < 1e-6);
+    }
+
+    /// 月の赤道面の円軌道では J2 の短周期項が 0 なので、平均の長半径は接触の長半径に等しい。
+    /// 項を ECI の z 軸基準で評価すると、月の自転軸との 22° のずれで傾斜角 22° の軌道として −70 m ほどずれる。
+    #[test]
+    fn lunar_equatorial_circular_orbit_has_no_short_period_term() {
+        let moon = CentralBody::Moon;
+        let epoch = Epoch::parse("2027-04-01T00:00:00Z").unwrap();
+        let a = moon.radius_m() + 100e3;
+        let v = (moon.gm() / a).sqrt();
+        let back = equatorial_frame(moon, epoch).transpose();
+        let state = OrbitState {
+            r_eci: back.mul_vec(Vec3::new(a, 0.0, 0.0)),
+            v_eci: back.mul_vec(Vec3::new(0.0, v, 0.0)),
+        };
+        let mean = mean_semi_major_axis_m(moon, epoch, &state, true).unwrap();
+        assert!((mean - a).abs() < 1.0, "{} m", mean - a);
     }
 }

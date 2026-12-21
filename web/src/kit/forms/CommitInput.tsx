@@ -36,6 +36,8 @@ export function CommitInput({
     else if (text !== value) onCommit(text);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // IME の変換を確定する Enter は、欄を終える操作ではない
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape") event.currentTarget.value = value;
     else if (event.key !== "Enter") return;
     event.preventDefault();

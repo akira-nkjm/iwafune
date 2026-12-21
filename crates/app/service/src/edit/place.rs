@@ -9,7 +9,7 @@ use crate::dto::{ApplyRequest, ApplyResult, PlaceBodyRequest, PlaceText};
 use crate::error::{Result, ServiceError};
 use crate::query::pose;
 use crate::workspace::{Snapshot, Workspace};
-use fune_model::value::units::{expect_dimension, to_si, unit_info};
+use fune_model::value::units::{expect_dimension, unit_info};
 use fune_model::value::{Quaternion, Vector3};
 use fune_ops::Op;
 use sat_astro::math::{Quat, Vec3};
@@ -32,6 +32,11 @@ pub fn place_op(t: &PlaceText) -> Result<Op> {
     // 形態の中の配置は取付を変えないので、取付先を書かなくても取付点（書くなら部品の取付と同じ）を渡せる
     let point = match configuration {
         Some(_) => given(&t.point),
+        // 取付先を書いていない（`on` が無い）のに取付点だけ書いても、行き先が無い。黙って捨てずに断る。
+        // 取付先を空に書いたとき（`--root`・GUI の根の選択）は根に置くので、残った取付点は書かない
+        None if t.on.is_none() && given(&t.point).is_some() => {
+            return Err(invalid("--point needs --on"));
+        }
         None => on.and(given(&t.point)),
     };
     Ok(Op::Place {
@@ -92,13 +97,26 @@ pub fn place_body_mounted_op(
     configuration: Option<&str>,
 ) -> Result<Op> {
     let s = ws.snapshot()?;
+    place_body_mounted_in(ws, &s, id, mount, position, orientation, configuration)
+}
+
+/// 読み込んだ設計で機体座標を変換する。付け替えも同じスナップショットで試算する。
+fn place_body_mounted_in(
+    ws: &Workspace,
+    s: &Snapshot,
+    id: &str,
+    mount: Option<(&str, Option<&str>)>,
+    position: &Vector3,
+    orientation: Option<&Quaternion>,
+    configuration: Option<&str>,
+) -> Result<Op> {
     let Some((on, point)) = mount.filter(|(on, _)| !on.trim().is_empty()) else {
         if mount.is_some_and(|(_, point)| point.is_some_and(|p| !p.trim().is_empty())) {
             return Err(invalid(
                 "--point needs --on when placing in vehicle coordinates",
             ));
         }
-        return place_body_in(&s, id, position, orientation, configuration);
+        return place_body_in(s, id, position, orientation, configuration);
     };
     let (on, point) = (on.trim(), point.map(str::trim).filter(|p| !p.is_empty()));
     if let Some(cfg) = configuration {
@@ -113,7 +131,7 @@ pub fn place_body_mounted_op(
                 "Cannot re-mount part `{id}` inside configuration `{cfg}`: a configuration pose is relative to the base mount. Re-mount without --configuration"
             )));
         }
-        return place_body_in(&s, id, position, orientation, configuration);
+        return place_body_in(s, id, position, orientation, configuration);
     }
     let remount = Op::Place {
         part: id.to_owned(),
@@ -123,7 +141,7 @@ pub fn place_body_mounted_op(
         orientation: None,
         configuration: None,
     };
-    let moved = crate::preview::snapshot_with(ws, &[remount])?;
+    let moved = crate::preview::draft_of(ws, s, &[remount])?;
     place_body_in(&moved, id, position, orientation, None)
 }
 
@@ -142,8 +160,12 @@ fn place_body_in(
         .get(id)
         .ok_or_else(|| ServiceError::not_found("part", id))?;
     let unit = fune_model::design::position_unit(position);
-    let si = |v: f64| to_si(v, unit).map_err(|e| ServiceError::InvalidInput(e.to_string()));
-    let p_body = Vec3::new(si(position.x)?, si(position.y)?, si(position.z)?);
+    let length = expect_dimension(unit, "Length").map_err(invalid)?;
+    let p_body = Vec3::new(
+        length.to_si(position.x),
+        length.to_si(position.y),
+        length.to_si(position.z),
+    );
     let (_, q_now) =
         fune_projection::pose::body_pose(resolved, id).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
     let q_body = orientation.map_or(q_now, |q| Quat {
@@ -193,24 +215,43 @@ fn place_body_in(
     })
 }
 
-/// 機体座標での配置を適用する（`POST /parts/{id}/place_body`）。
+/// 機体座標での配置を適用する（`--body-pos`、`POST /parts/{id}/place_body`）。
 pub fn place_body(ws: &Workspace, id: &str, req: &PlaceBodyRequest) -> Result<ApplyResult> {
-    let op = place_body_mounted_op(
+    super::apply(ws, &prepare_body_placement(ws, id, req)?)
+}
+
+/// 機体座標での配置を適用するための依頼を組み立てる。
+fn prepare_body_placement(
+    ws: &Workspace,
+    id: &str,
+    req: &PlaceBodyRequest,
+) -> Result<ApplyRequest> {
+    let s = ws.snapshot()?;
+    let op = place_body_mounted_in(
         ws,
+        &s,
         id,
-        req.on.as_deref().map(|on| (on, req.point.as_deref())),
+        mount_of(req),
         &req.position,
         req.orientation.as_ref(),
         req.configuration.as_deref(),
     )?;
-    super::apply(
-        ws,
-        &ApplyRequest {
-            ops: vec![op],
-            base_revision: req.base_revision.clone(),
-            dry_run: req.dry_run,
-        },
-    )
+    Ok(ApplyRequest {
+        ops: vec![op],
+        base_revision: Some(req.base_revision.clone().unwrap_or(s.design.revision.0)),
+        dry_run: req.dry_run,
+    })
+}
+
+/// 依頼の取付先・取付点（[`place_body_mounted_in`] の `mount`）。取付先を書かずに取付点だけ書いたときは、
+/// 黙って捨てずに空の取付先として渡し、そちらの検査（"--point needs --on …"）で断る。形態の中は取付を変えないので従来どおり。
+fn mount_of(req: &PlaceBodyRequest) -> Option<(&str, Option<&str>)> {
+    let point = req.point.as_deref();
+    match (req.on.as_deref(), req.configuration.is_some()) {
+        (Some(on), _) => Some((on, point)),
+        (None, false) if point.is_some_and(|p| !p.trim().is_empty()) => Some(("", point)),
+        (None, _) => None,
+    }
 }
 
 /// ファイルに書く数値を 6 桁の小数に丸める（逆変換の丸め誤差でファイルが揺れないように）。
@@ -222,6 +263,70 @@ fn round6(v: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 計算後に親が動くと、通常の配置も付け替えも古い相対位置を保存しない。
+    #[test]
+    fn body_placement_rejects_parent_move_after_calculation() {
+        for on in [None, Some("PANEL_PX")] {
+            let dir = tempfile::tempdir().unwrap();
+            super::super::init_demo(dir.path(), None).unwrap();
+            let ws = Workspace::open(dir.path()).unwrap();
+            let req = PlaceBodyRequest {
+                position: vector_from_text("10 20 30 mm").unwrap(),
+                orientation: None,
+                configuration: None,
+                on: on.map(str::to_owned),
+                point: None,
+                base_revision: None,
+                dry_run: false,
+            };
+            let expected = ws.snapshot().unwrap().design.revision.0;
+            let pending = prepare_body_placement(&ws, "RW_Z", &req).unwrap();
+            let moved = place_body(
+                &ws,
+                on.unwrap_or("PANEL_MZ"),
+                &PlaceBodyRequest { on: None, ..req },
+            )
+            .unwrap();
+            assert!(
+                matches!(super::super::apply(&ws, &pending),
+                    Err(ServiceError::Conflict { expected: old, actual: new })
+                    if old == expected && new == moved.revision),
+                "on: {on:?}"
+            );
+            assert_eq!(ws.snapshot().unwrap().design.revision.0, moved.revision);
+        }
+    }
+
+    /// 機体座標の配置で、取付先なしの取付点は断る（CLI と HTTP は同じ `prepare_body_placement`）。形態の中は従来どおり。
+    #[test]
+    fn body_placement_refuses_a_point_without_on() {
+        let dir = tempfile::tempdir().unwrap();
+        super::super::init_demo(dir.path(), None).unwrap();
+        let ws = Workspace::open(dir.path()).unwrap();
+        let req = |configuration: Option<&str>| PlaceBodyRequest {
+            position: vector_from_text("10 20 30 mm").unwrap(),
+            orientation: None,
+            configuration: configuration.map(str::to_owned),
+            on: None,
+            point: Some("RW_SLOT_X".into()),
+            base_revision: None,
+            dry_run: false,
+        };
+        let err = prepare_body_placement(&ws, "RW_Z", &req(None)).unwrap_err();
+        assert!(err.to_string().contains("--point needs --on"), "{err}");
+        let cfg = ws
+            .snapshot()
+            .unwrap()
+            .design
+            .configurations
+            .keys()
+            .next()
+            .cloned();
+        if let Some(c) = cfg {
+            assert!(prepare_body_placement(&ws, "RW_Z", &req(Some(c.as_str()))).is_ok());
+        }
+    }
 
     fn text(orientation: Option<&str>, rotation: Option<&str>) -> PlaceText {
         PlaceText {
@@ -278,6 +383,21 @@ mod tests {
             panic!()
         };
         assert_eq!((on, point, position), (None, None, None));
+        // 取付先を書かずに取付点だけ書くのは、黙って捨てずに断る（形態の中は取付を変えないので書ける。空の取付先は根）
+        let orphan = PlaceText {
+            on: None,
+            ..t.clone()
+        };
+        assert!(place_op(&orphan).is_err());
+        let config = Some("deployed".into());
+        assert!(
+            place_op(&PlaceText {
+                on: None,
+                configuration: config,
+                ..t.clone()
+            })
+            .is_ok()
+        );
         let bad = PlaceText {
             position: Some("0 0 mm".into()),
             ..t

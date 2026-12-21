@@ -7,7 +7,7 @@ use common::{demo_copy, fune};
 use serde_json::Value;
 use std::path::Path;
 
-/// `fune analyze <id> --json` の不足入力（終了コードは不足があれば 1 なので見ない）。
+/// 成功または不足入力の応答から、不足入力の一覧を読む。
 fn missing(root: &Path, id: &str) -> Vec<Value> {
     let out = fune()
         .arg("-C")
@@ -16,7 +16,11 @@ fn missing(root: &Path, id: &str) -> Vec<Value> {
         .output()
         .unwrap();
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    v["missing"].as_array().cloned().unwrap_or_default()
+    assert!(
+        matches!(v["status"].as_str(), Some("ok" | "missing_inputs")),
+        "analysis did not return usable results: {v}"
+    );
+    v["missing"].as_array().expect("missing input list").clone()
 }
 
 /// 不足入力のうち、パスが `path` のもの。
@@ -166,4 +170,11 @@ fn catalog_item_fix_removes_the_missing_input() {
     run_fix(&root, fix["command"].as_str().unwrap(), &[("<item>", item)]);
     let after = missing(&root, "structure.launch_fit");
     assert!(find(&after, "conditions.launch.launcher").is_none());
+}
+
+#[test]
+#[should_panic(expected = "analysis did not return usable results")]
+fn missing_rejects_an_analysis_error_envelope() {
+    let (_tmp, root) = demo_copy();
+    let _ = missing(&root, "unknown.analysis");
 }

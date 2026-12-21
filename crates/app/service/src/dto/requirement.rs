@@ -30,12 +30,20 @@ pub struct RequirementText {
     pub kind: String,
     /// 境界の値（`"12 kg"`。`at_most`・`at_least`・`equal`）
     pub value: Option<String>,
+    /// `value` の出典（JSON。`{"source":"S1","at":"p.12"}`。書かれたキーだけ）
+    pub value_from: Option<String>,
     /// 許容の幅（`"0.5 K"`。`equal` だけ）
     pub tolerance: Option<String>,
+    /// `tolerance` の出典（JSON）
+    pub tolerance_from: Option<String>,
     /// 範囲の下限（`range` だけ）
     pub min: Option<String>,
+    /// `min` の出典（JSON）
+    pub min_from: Option<String>,
     /// 範囲の上限（`range` だけ）
     pub max: Option<String>,
+    /// `max` の出典（JSON）
+    pub max_from: Option<String>,
     /// すべてのケースで成り立つ（`"true"` / `"false"`）
     pub all_cases: Option<String>,
     /// 成り立つケース（カンマ区切り。`"hot_imaging,cold_safe"`）
@@ -95,6 +103,9 @@ pub enum NotVerifiedReason {
     KeyNotProduced,
     /// 確かめる先の解析かバジェットが無い、またはケースが無い（`detail` に名前）
     UnknownTarget,
+    /// 要求が基準を取る判定（`design::criteria`）を確かめるのに、その要求が基準にならなかった（制約の向きか次元が宣言と合わない、
+    /// 値が有限でないなど）。ほかの要求の基準や解析の既定で出た判定を、この要求の根拠にしない（`detail` に基準にならなかった理由）
+    CriterionNotApplied,
     /// 解析の入力を与える要求で、確かめる先を持たない（`detail` に入力の名前。判定の対象ではない）
     DesignInput,
 }
@@ -120,7 +131,7 @@ pub struct ComplianceCase {
     pub verdict: Option<Verdict>,
     /// 確かめられなかった理由（判定があれば null）
     pub reason: Option<NotVerifiedReason>,
-    /// 理由の補足（英語）
+    /// 理由の補足。判定したときは、判定を止めなかった入力の誤り（読めなかった配分の行など。英語）
     pub detail: Option<String>,
     /// 最も悪い判定の文（解析の判定の `message`）
     pub message: Option<String>,

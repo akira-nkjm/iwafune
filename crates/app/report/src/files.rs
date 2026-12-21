@@ -39,7 +39,7 @@ pub fn build_files(
         },
         ReportFile {
             path: MODULE_FILE.into(),
-            content: typst::MODULE.into(),
+            content: typst::module(data),
         },
         ReportFile {
             path: EXAMPLE_FILE.into(),

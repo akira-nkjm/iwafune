@@ -472,7 +472,7 @@ fn a_law_override_is_created_by_its_kind_and_removed_whole() {
     assert_eq!(p.design.phases["T1"].law.len(), 2);
     let unset = Op::UnsetPhaseLaw {
         phase: "T1".into(),
-        mode: "NOMINAL".into(),
+        mode: Some("NOMINAL".into()),
     };
     let mut all = ops.to_vec();
     all.push(unset.clone());
@@ -483,4 +483,135 @@ fn a_law_override_is_created_by_its_kind_and_removed_whole() {
     // 上書きの無いモードは拒む
     let again = plan(&snap, &[ops[0].clone(), unset]);
     assert!(matches!(again, Err(OpError::NotFound { .. })), "{again:?}");
+}
+
+/// 読めない時刻は、専用の Op でも `SetRecordField` でも書けない（`fune case set-epoch` と同じ読み方）。
+#[test]
+fn an_unreadable_case_epoch_is_refused_by_both_ops() {
+    use fune_model::design::{RecordKind, RecordValue};
+    let snap = snapshot();
+    let dedicated = Op::SetCaseEpoch {
+        case: "hot_imaging".into(),
+        epoch: Some("next tuesday".into()),
+    };
+    let generic = Op::SetRecordField {
+        record: RecordKind::Case,
+        id: "hot_imaging".into(),
+        field: "epoch".into(),
+        value: Some(RecordValue::Text("tomorrow".into())),
+    };
+    for op in [dedicated, generic] {
+        let result = plan(&snap, &[op]);
+        assert!(
+            matches!(result, Err(OpError::Invalid { .. })),
+            "{:?}",
+            result.map(|p| p.changes)
+        );
+    }
+    let ok = Op::SetRecordField {
+        record: RecordKind::Case,
+        id: "hot_imaging".into(),
+        field: "epoch".into(),
+        value: Some(RecordValue::Text("2031-05-02T00:00:00Z".into())),
+    };
+    plan(&snap, &[ok]).unwrap();
+}
+
+/// 「CLI としてコピー」は 1 行で、姿勢則の `law` を `axis` などより先に出す（`--field` は順に読むので、`axis` を先に書くと読みづらい）。
+/// 軌道と姿勢則の置き換えは `unset-orbit` などの別のコミットにせず、同じ行の `--orbit`・`--field` で表す。
+#[test]
+fn phase_commands_are_one_line_with_the_law_before_its_axis() {
+    let mut p = phase("T1");
+    p.law = serde_json::from_value(serde_json::json!({
+        "NOMINAL": {"law": "body_pointing", "target": "sun", "axis": {"x": 0.0, "y": 0.0, "z": 1.0}}
+    }))
+    .unwrap();
+    p.orbit = serde_json::from_value(serde_json::json!({
+        "altitude": {"value": 400.0, "unit": "km"}
+    }))
+    .ok();
+    assert!(p.orbit.is_some());
+    for op in [
+        Op::CreatePhase { phase: p.clone() },
+        Op::SetPhase { phase: p.clone() },
+    ] {
+        let lines = to_cli(&op);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let line = &lines[0];
+        let at = |needle: &str| {
+            line.find(needle)
+                .unwrap_or_else(|| panic!("{needle} in {line}"))
+        };
+        assert!(at("law.NOMINAL.law") < at("law.NOMINAL.axis"));
+        assert!(at("law.NOMINAL.law") < at("law.NOMINAL.target"));
+        assert!(
+            at("--orbit") < at("--field \"orbit.altitude=400 km\""),
+            "{line}"
+        );
+        assert!(!line.contains("unset-"), "{line}");
+    }
+    // 空の軌道の上書きは `--orbit` だけで表す
+    let mut empty = phase("T1");
+    empty.orbit = Some(Default::default());
+    assert_eq!(
+        to_cli(&Op::SetPhase { phase: empty }),
+        [format!(
+            "{} --orbit",
+            to_cli(&Op::SetPhase { phase: phase("T1") })[0]
+        )]
+    );
+}
+
+/// `SetPhase` が姿勢則を丸ごと置き換えるとき、「CLI としてコピー」は 1 行の `--field law.*` で表す（`phase set` は `law.*` の欄があれば
+/// 姿勢則の上書きを丸ごと置き換えるので、新しい値に無いモードの上書きは残らない）。
+#[test]
+fn replacing_the_whole_law_copies_as_a_replacement() {
+    let snap = snapshot();
+    // 古いフェーズ: NOMINAL と SAFE の姿勢則の上書きを持つ
+    let mut old = phase("T1");
+    old.law = serde_json::from_value(serde_json::json!({
+        "NOMINAL": {"law": "sun_pointing", "axis": {"x": 0.0, "y": 0.0, "z": 1.0}},
+        "SAFE": {"law": "inertial"}
+    }))
+    .unwrap();
+    // 新しいフェーズ: NOMINAL だけ
+    let mut new = phase("T1");
+    new.law = serde_json::from_value(serde_json::json!({
+        "NOMINAL": {"law": "nadir_pointing"}
+    }))
+    .unwrap();
+    let applied = plan(
+        &snap,
+        &[
+            Op::CreatePhase { phase: old },
+            Op::SetPhase { phase: new.clone() },
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        applied.design.phases["T1"].law.keys().collect::<Vec<_>>(),
+        ["NOMINAL"]
+    );
+    let lines = to_cli(&Op::SetPhase { phase: new });
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].ends_with("--field law.NOMINAL.law=nadir_pointing"),
+        "{lines:?}"
+    );
+    // 姿勢則を持たない `SetPhase` は今の姿勢則を残すので、消さない
+    let lines = to_cli(&Op::SetPhase { phase: phase("T1") });
+    assert!(!lines[0].contains("--field"), "{lines:?}");
+    // モードを省いた消去は、上書きが 1 つも無くても通る
+    let cleared = plan(
+        &snap,
+        &[
+            Op::CreatePhase { phase: phase("T1") },
+            Op::UnsetPhaseLaw {
+                phase: "T1".into(),
+                mode: None,
+            },
+        ],
+    )
+    .unwrap();
+    assert!(cleared.design.phases["T1"].law.is_empty());
 }

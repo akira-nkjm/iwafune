@@ -180,12 +180,10 @@ fn parts_on_a_frame_with_members_tie_to_its_edges() {
         (out.frames[0].edges, out.frames[0].unmodelled_edges.len()),
         (12, 0)
     );
-    assert!(
-        out.attachments
-            .iter()
-            .filter(|r| r.id == "A")
-            .all(|r| r.panel == "F" && r.edge.is_some())
-    );
+    let a_rows: Vec<_> = out.attachments.iter().filter(|r| r.id == "A").collect();
+    // 行が 1 つも無くても `all` は真になるので、A の接続行があることを先に確かめる
+    assert!(!a_rows.is_empty());
+    assert!(a_rows.iter().all(|r| r.panel == "F" && r.edge.is_some()));
     let b_rows: Vec<_> = out.attachments.iter().filter(|r| r.id == "B").collect();
     assert_eq!(
         (
@@ -197,4 +195,63 @@ fn parts_on_a_frame_with_members_tie_to_its_edges() {
     );
     let panels = 2.0 * 2700.0 * 0.0015 * (0.2 * 0.3 + 0.1 * 0.3 + 0.1 * 0.2);
     assert!((out.total_mass.value() - (panels + 0.3 + 0.5 + 0.2)).abs() < 1e-9);
+}
+
+/// 員数が 2 のパネルは、`mass` を書かなくても質量が 2 倍になる（密度 × 板厚 × 面積 × 員数 = 2 × 0.324 kg）。剛性は変わらない。
+/// `mass` を書けば員数込みの全質量（員数が 2 でもその値のまま）。
+#[test]
+fn the_count_of_a_panel_scales_its_density_mass() {
+    let one = design(&[("parts/P.toml", PLATE), ("conditions/launch.toml", CLAMP_X)]);
+    let two_text = format!("count = 2\n{PLATE}");
+    let two = design(&[
+        ("parts/P.toml", &two_text),
+        ("conditions/launch.toml", CLAMP_X),
+    ]);
+    let (a, b) = (input(&one), input(&two));
+    assert_eq!(a.panels[0].count, None);
+    assert_eq!(b.panels[0].count, Some(2));
+    assert!((run(&a).total_mass.value() - 0.324).abs() < 1e-9);
+    assert!((run(&b).total_mass.value() - 0.648).abs() < 1e-9);
+    // 質量を書けば、員数は掛けずにその値（`mass` は員数込みの全質量。射影が員数倍にして渡す）
+    let written = format!("count = 2\n{PLATE}mass = {{ value = 0.2, unit = \"kg\" }}\n");
+    let c = input(&design(&[
+        ("parts/P.toml", &written),
+        ("conditions/launch.toml", CLAMP_X),
+    ]));
+    assert!((run(&c).total_mass.value() - 0.4).abs() < 1e-9);
+}
+
+/// 面が足りないときの案内は、種類の出所に合わせる: 種類が `launch.toml` にあれば面もそこへ、品にあれば品へ書くか、
+/// `launch.toml` に種類と面を組で書く（面だけを `launch.toml` に書いても、種類が品にあるうちは効かない）。
+#[test]
+fn the_face_advice_follows_the_source_of_the_kind() {
+    let disp = "kind = \"dispenser\"\n[attr]\nlaunch_constraint = \"tabs\"\n";
+    let d = design(&[
+        ("parts/P.toml", PLATE),
+        ("catalog/disp.toml", disp),
+        ("conditions/launch.toml", "dispenser = \"local/disp\"\n"),
+    ]);
+    let reasons = |d: &Design| match project(d) {
+        Err(ProjectionError::Missing(m)) => m
+            .into_vec()
+            .into_iter()
+            .map(|x| x.reason)
+            .collect::<Vec<_>>(),
+        other => panic!("expected a missing face, got {:?}", other.map(|_| ())),
+    };
+    let from_catalog = reasons(&d);
+    assert!(
+        from_catalog[0].contains("or write both `launch_constraint` and `launch_constraint_face` in conditions/launch.toml"),
+        "{from_catalog:?}"
+    );
+    let d = design(&[
+        ("parts/P.toml", PLATE),
+        ("conditions/launch.toml", "launch_constraint = \"tabs\"\n"),
+    ]);
+    let from_launch = reasons(&d);
+    assert!(
+        from_launch[0].contains("next to `launch_constraint`"),
+        "{from_launch:?}"
+    );
+    assert!(!from_launch[0].contains("or write both"), "{from_launch:?}");
 }

@@ -98,10 +98,12 @@ pub enum CommandText {
     PhaseUnsetOrbit {
         phase: String,
     },
-    /// `fune phase unset-law <ID> <モード>`（そのモードの姿勢則の上書きを丸ごと消す）
+    /// `fune phase unset-law <ID> [<モード>]`（そのモードの姿勢則の上書きを丸ごと消す。モードが無ければ全モード分）
     PhaseUnsetLaw {
         phase: String,
-        mode: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        mode: Option<String>,
     },
     /// `fune case set-phase <ケース> <フェーズ>`（`phase` が無ければ `unset-phase` で外す）
     CasePhase {
@@ -129,12 +131,18 @@ pub enum CommandText {
     CatalogSourceAdd(CatalogSourceAddText),
     /// `fune catalog source add-local <名前> --path <ディレクトリ>`（fune.toml にこのプロジェクトの中のカタログを足す）
     CatalogLocalAdd(super::CatalogLocalAddText),
+    /// `fune catalog add <品> --kind … --maturity …`（品の ID はカタログ名を補う。成熟度の綴りは service が読む）
+    CatalogAdd(super::CatalogAddText),
     /// `fune link add <ID> --direction down --part STX --band s_band`（`analysis/comm.toml` に回線を足す。同じ名前があれば拒む）
     LinkAdd(super::LinkAddText),
     /// `fune case set <ID> --label … --mode … --beta "60 deg" …`（`cases/<ID>.toml` を作る。あれば丸ごと置き換え、書かなかった欄は無くなる）
     CaseSet(super::CaseSetText),
     /// `fune project set <フィールド> <値>`・`fune project unset <フィールド>`（fune.toml の `[project]`）
     ProjectSet(super::ProjectSetText),
+    /// `fune source set <ID> --kind datasheet …`（`sources/<ID>.toml` を作る。あれば丸ごと置き換える）
+    SourceSet(super::SourceSetText),
+    /// `fune harness set <ID> --from … --to …`（`harness/<ID>.toml` を作る。あれば丸ごと置き換える）
+    HarnessSet(super::HarnessSetText),
 }
 
 /// `fune catalog source add` の引数。前後の空白は除き、空の `rev` は省いたのと同じ（既定のブランチ）。
@@ -301,6 +309,8 @@ pub struct AttrAddText {
     pub unit_vector: bool,
     /// 視野の半角のとき、どの方向の属性のまわりの視野か
     pub fov_axis: Option<String>,
+    /// 曲線（`curve`）の引数の次元名（`Length`。曲線の定義だけが持つ）
+    pub at_dimension: Option<String>,
     /// 文字列の値が指す先（`part`）。あれば画面は候補から選ばせる
     pub references: Option<String>,
     /// `references = "part"` の候補を絞る部品の役割（CLI は `--reference-roles a,b` を分けたもの）

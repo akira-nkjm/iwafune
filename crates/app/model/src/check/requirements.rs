@@ -94,6 +94,13 @@ fn check_constraint(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
             report(ctx, r, entity, &field, "requirement.constraint_extra", msg);
         }
     }
+    for (key, q) in c.quantities() {
+        if !q.value.is_finite() {
+            let field = format!("constraint.{key}");
+            let msg = format!("`{key}` must be a finite number");
+            report(ctx, r, entity, &field, "requirement.constraint_value", msg);
+        }
+    }
     if parse_dimension_name(&r.quantity).is_err() {
         return;
     }
@@ -112,9 +119,11 @@ fn check_constraint(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
 fn check_bounds(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
     let c = &r.constraint;
     let si = |q: &crate::value::Quantity| q.si_as(&r.quantity).ok();
+    // 許容幅は差なので、温度でも単位の目盛りの符号だけで決める（degC の -1 を絶対温度へ換算して正にしない。目盛りは常に正）
     if c.kind == ConstraintKind::Equal
-        && let Some(t) = c.tolerance.as_ref().and_then(si)
-        && t < 0.0
+        && let Some(t) = c.tolerance.as_ref()
+        && si(t).is_some()
+        && t.value < 0.0
     {
         let msg = "The tolerance must be 0 or greater";
         report(
@@ -222,7 +231,7 @@ fn check_criterion(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
             kind.dimension(),
             format!("The {kind} budget limit"),
         )
-    } else if let Some(d) = declared_for_requirement(r) {
+    } else if let Some(d) = declared_for_requirement(r).first() {
         let what = format!(
             "The criterion of `{}` / `{}`",
             d.analysis,
@@ -246,10 +255,13 @@ fn check_criterion(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
             msg,
         );
     }
-    if let (Ok(have), Ok(want)) = (
-        parse_dimension_name(&r.quantity),
-        parse_dimension_name(want_dim),
-    ) && !have.is_compatible_with(want)
+    // バジェットの次元は `check_verify` が見る（同じ誤りを 2 度出さない）
+    if r.verify.budget.is_none()
+        && let (Ok(have), Ok(want)) = (
+            parse_dimension_name(&r.quantity),
+            parse_dimension_name(want_dim),
+        )
+        && !have.is_compatible_with(want)
     {
         let msg = format!(
             "{what} is {want_dim}, but the requirement constrains {}",

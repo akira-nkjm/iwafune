@@ -4,7 +4,7 @@
 //! 共有カタログの出所を足す引数（`fune catalog source add`）→ `CreateCatalogSource`、ローカルのカタログ（`add-local`）→ `CreateLocalCatalog` も持つ（[`catalog_source_add_op`]・[`catalog_local_add_op`]）。
 
 use super::text::{AttrSlot, SetText, attr_value, given, invalid, list_from_text, maturity};
-use crate::dto::{CatalogLocalAddText, CatalogSourceAddText};
+use crate::dto::{CatalogAddText, CatalogLocalAddText, CatalogSourceAddText};
 use crate::error::Result;
 use crate::preview::snapshot_with;
 use crate::workspace::Workspace;
@@ -26,15 +26,36 @@ pub fn catalog_item_ref(ws: &Workspace, text: &str, ops: &[Op]) -> Result<Catalo
 }
 
 /// 品の中のパス（`mass`・`power.on`・`label`）→ 属性と状態。品のパラメーターパス（`local/rw_10mNms.power.on`。
-/// `CatalogItemView.paths` の値で、GUI はこれを送る）も受け、品が `item` と違えば拒む。読み方は `fune_model::path`。
-fn item_path(item: &str, path: &str) -> Result<AttrPath> {
+/// `CatalogItemView.paths` の値で、GUI はこれを送る）も受け、品が `item`（カタログ名を補った形。補い方は [`catalog_item_ref`]）と
+/// 違えば拒む。読み方は `fune_model::path`。
+fn item_path(item: &CatalogRef, path: &str) -> Result<AttrPath> {
     match parse_catalog_attr(path) {
-        Ok((owner, p)) if owner == item => Ok(p),
+        Ok((owner, p)) if owner == item.as_str() => Ok(p),
         Ok((owner, _)) => Err(invalid(format!(
-            "`{path}` is a path of catalog item `{owner}` (the item being edited is `{item}`)"
+            "`{path}` is a path of catalog item `{owner}` (the item being edited is `{item}`)",
+            item = item.as_str()
         ))),
         Err(_) => AttrPath::parse(path).map_err(invalid),
     }
+}
+
+/// 入力だけで決まる食い違い（品のパラメーターパスの持ち主が、編集する品と同じ品になり得ないとき）を、
+/// スナップショットを読む前に拒む。省略されたカタログ名は補ってから比べる（[`item_path`]）。
+fn reject_foreign_item_path(item: &str, path: &str) -> Result<()> {
+    let Ok((owner, _)) = parse_catalog_attr(path) else {
+        return Ok(());
+    };
+    let could_match = if CatalogRef::is_unqualified(item) {
+        CatalogRef::split(&owner).is_some_and(|(_, id)| id == item)
+    } else {
+        owner == item
+    };
+    if could_match {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "`{path}` is a path of catalog item `{owner}` (the item being edited is `{item}`)"
+    )))
 }
 
 /// フィールド名（`CatalogFieldName`）なら、そのフィールド。状態の付いたパスはフィールドではない。
@@ -47,17 +68,22 @@ fn field_name(p: &AttrPath) -> Option<CatalogFieldName> {
 
 /// `fune catalog set <品> <属性[.状態] | フィールド> <値>`。`t.path` は品の中のパス。
 pub(super) fn catalog_set_op(ws: &Workspace, item: &str, t: &SetText) -> Result<Op> {
-    let path = item_path(item, &t.path)?;
+    reject_foreign_item_path(item, &t.path)?;
+    // 品の名前は 1 回だけ補い（1 つのスナップショット）、検査にも Op にも同じ値を使う
+    let item = catalog_item_ref(ws, item, &t.ops)?;
+    let path = item_path(&item, &t.path)?;
     if let Some(name) = field_name(&path) {
         let field = catalog_field(name, Some(&t.value))?;
-        let item = catalog_item_ref(ws, item, &t.ops)?.to_string();
-        return Ok(Op::SetCatalogField { item, field });
+        return Ok(Op::SetCatalogField {
+            item: item.to_string(),
+            field,
+        });
     }
     let AttrPath { attr, state } = path;
     let value = attr_value(ws, &attr, AttrSlot::of(state.as_deref()), t)?;
     let from = t.provenance();
     Ok(Op::SetCatalogValue {
-        item: catalog_item_ref(ws, item, &t.ops)?.to_string(),
+        item: item.to_string(),
         attr,
         state,
         value,
@@ -67,15 +93,19 @@ pub(super) fn catalog_set_op(ws: &Workspace, item: &str, t: &SetText) -> Result<
 
 /// `fune catalog unset <品> <属性[.状態] | フィールド>`。
 pub(super) fn catalog_unset_op(ws: &Workspace, item: &str, path: &str) -> Result<Op> {
-    let path = item_path(item, path)?;
+    reject_foreign_item_path(item, path)?;
+    let item = catalog_item_ref(ws, item, &[])?;
+    let path = item_path(&item, path)?;
     if let Some(name) = field_name(&path) {
         let field = catalog_field(name, None)?;
-        let item = catalog_item_ref(ws, item, &[])?.to_string();
-        return Ok(Op::SetCatalogField { item, field });
+        return Ok(Op::SetCatalogField {
+            item: item.to_string(),
+            field,
+        });
     }
     let AttrPath { attr, state } = path;
     Ok(Op::UnsetCatalogValue {
-        item: catalog_item_ref(ws, item, &[])?.to_string(),
+        item: item.to_string(),
         attr,
         state,
     })
@@ -118,6 +148,21 @@ pub fn catalog_local_add_op(t: &CatalogLocalAddText) -> Op {
     }
 }
 
+/// `fune catalog add <品> --kind … --maturity …` → `CreateCatalogItem`（品の ID はカタログ名を補う。成熟度の綴りを読むのはここ。
+/// 前後の空白を除き、空の旗は書かない）。
+pub fn catalog_add_op(ws: &Workspace, t: &CatalogAddText) -> Result<Op> {
+    let text = |v: &Option<String>| given(v).map(str::to_owned);
+    Ok(Op::CreateCatalogItem {
+        id: catalog_item_ref(ws, t.id.trim(), &[])?.to_string(),
+        kind: t.kind.trim().to_owned(),
+        label: text(&t.label),
+        label_en: text(&t.label_en),
+        maturity: given(&t.maturity).map(maturity).transpose()?,
+        copy_from_part: text(&t.from_part),
+        dir: text(&t.subdir),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +194,38 @@ mod tests {
             CatalogField::Tags(vec!["flight_proven".into(), "国産".into(), "b".into()])
         );
         assert_eq!(tags(None), CatalogField::Tags(vec![]));
+    }
+
+    #[test]
+    fn typed_text_becomes_a_catalog_item() {
+        let ws = Workspace::open(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"),
+        )
+        .unwrap();
+        let t = CatalogAddText {
+            id: " rw_new ".into(),
+            kind: "reaction_wheel".into(),
+            maturity: Some("modified".into()),
+            label: Some(" ".into()),
+            ..Default::default()
+        };
+        let Op::CreateCatalogItem {
+            id,
+            label,
+            maturity,
+            ..
+        } = catalog_add_op(&ws, &t).unwrap()
+        else {
+            panic!("not CreateCatalogItem");
+        };
+        assert!(id.ends_with("rw_new"), "{id}");
+        assert_eq!(label, None);
+        assert!(maturity.is_some());
+        let bad = CatalogAddText {
+            maturity: Some("brand_new".into()),
+            ..t
+        };
+        assert!(catalog_add_op(&ws, &bad).is_err());
     }
 
     #[test]
@@ -193,8 +270,50 @@ mod tests {
             catalog_unset_op(&ws, item, "label.on").unwrap(),
             Op::UnsetCatalogValue { .. }
         ));
+        // 片方だけカタログ名がついていても同じ品（省いた側は最初のローカルカタログで補う）
+        assert_eq!(
+            catalog_unset_op(&ws, "rw_10mNms", "local/rw_10mNms.power.peak").unwrap(),
+            catalog_unset_op(&ws, item, "power.peak").unwrap()
+        );
+        let text = SetText {
+            path: "local/rw_10mNms.label_en".into(),
+            value: "Updated label".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            catalog_set_op(&ws, "rw_10mNms", &text).unwrap(),
+            catalog_set_op(&ws, item, &text).unwrap()
+        );
         // 別の品のパスは拒む
         assert!(catalog_unset_op(&ws, item, "local/obc_m7.mass").is_err());
+    }
+
+    /// 入力だけで食い違いが分かるパスは、設計を読む（下書きの編集を当てる）前に拒む。
+    #[test]
+    fn a_foreign_item_path_is_rejected_before_any_snapshot_work() {
+        let ws = Workspace::open(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"),
+        )
+        .unwrap();
+        // 当てると失敗する下書き: 読みに行けば、この誤りが先に出る
+        let ops: Vec<Op> = serde_json::from_value(serde_json::json!([
+            { "op": "unset_value", "part": "NO_SUCH_PART", "attr": "mass" }
+        ]))
+        .unwrap();
+        let text = SetText {
+            path: "local/obc_m7.mass".into(),
+            value: "1 kg".into(),
+            ops,
+            ..Default::default()
+        };
+        for item in ["rw_10mNms", "local/rw_10mNms"] {
+            let error = catalog_set_op(&ws, item, &text).unwrap_err().to_string();
+            assert!(error.contains("is a path of catalog item"), "{error}");
+        }
+        let error = catalog_unset_op(&ws, "rw_10mNms", "local/obc_m7.mass")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("is a path of catalog item"), "{error}");
     }
 
     /// 共有カタログを足す引数: 前後の空白を除き、空の rev は省いたのと同じ（CLI と GUI の欄の両方がここを通る）。

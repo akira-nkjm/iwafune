@@ -159,3 +159,124 @@ fn invalid_orbits_are_rejected() {
     assert!(hohmann(0.0, 7e6, 7e6).is_err());
     assert!(edelbaum(MU_EARTH, f64::NAN, 7e6, 0.0).is_err());
 }
+
+#[test]
+fn bi_elliptic_coast_excludes_omitted_endpoint_burns() {
+    let (low, high) = (7e6, 105e6);
+    let mu = crate::constants::MU_EARTH;
+    let half_period = std::f64::consts::PI * (((low + high) / 2.0_f64).powi(3) / mu).sqrt();
+    for (from, to) in [(low, high), (high, low)] {
+        let out = bi_elliptic(
+            mu,
+            Apsides::circular(from),
+            Apsides::circular(to),
+            high,
+            0.0,
+        )
+        .unwrap();
+        assert_eq!(out.burns.len(), 2);
+        assert!(
+            (out.coast_s - half_period).abs() < 1e-8,
+            "{} vs {half_period} s",
+            out.coast_s
+        );
+    }
+}
+
+/// 微小な角度の ΔV が余弦の丸めで 0 にならない（`2 v sin(θ/2)`）。
+#[test]
+fn a_tiny_plane_change_keeps_its_delta_v() {
+    let v = 7500.0;
+    let theta = 1e-9;
+    close(plane_change_m_s(v, theta) / (v * theta), 1.0, 1e-9);
+    close(combined_burn_m_s(7500.0, 7500.0 + 1e-6, 0.0), 1e-6, 1e-12);
+}
+
+/// 軌道の半径の組は、近点が正で遠点が近点以上でなければならない（フィールドを直接組んだ不正な値を通さない）。
+#[test]
+fn apsides_check_rejects_an_apoapsis_below_the_periapsis() {
+    let bad = |periapsis_m, apoapsis_m| Apsides {
+        periapsis_m,
+        apoapsis_m,
+    };
+    assert!(bad(7e6, 8e6).check().is_ok());
+    assert!(bad(7e6, 7e6).check().is_ok());
+    assert!(bad(7e6, 6e6).check().is_err());
+    assert!(bad(7e6, -1.0).check().is_err());
+    assert!(bad(7e6, 0.0).check().is_err());
+}
+
+/// 短い飛行時間の高エネルギー（双曲線）の Lambert 解を、探索の下限で打ち切らずに解く。
+#[test]
+fn lambert_solves_a_very_short_hyperbolic_arc() {
+    use crate::math::Vec3;
+    let (r1, r2) = (Vec3::new(7.0e6, 0.0, 0.0), Vec3::new(0.0, 1.4e7, 0.0));
+    for tof in [
+        2.0, 5.0, 10.0, 30.0, 60.0, 100.0, 200.0, 300.0, 500.0, 800.0,
+    ] {
+        let sol = lambert(MU_EARTH, r1, r2, tof, true);
+        let sol = sol.unwrap_or_else(|e| panic!("tof {tof}: {e}"));
+        // 二体の保存量: 角運動量と比エネルギーが両端で一致する。
+        let (h1, h2) = (r1.cross(sol.v1_m_s), r2.cross(sol.v2_m_s));
+        assert!((h1 - h2).norm() < 1e-6 * h1.norm(), "tof {tof}: h");
+        let e1 = 0.5 * sol.v1_m_s.norm_squared() - MU_EARTH / r1.norm();
+        let e2 = 0.5 * sol.v2_m_s.norm_squared() - MU_EARTH / r2.norm();
+        assert!(
+            (e1 - e2).abs() < 1e-6 * e1.abs().max(1.0),
+            "tof {tof}: energy"
+        );
+        // 双曲線なら、双曲線アノマリーから求めた飛行時間が与えた時間に一致する（保存量だけでは時間が合う保証にならない）。
+        if e1 > 0.0 {
+            let a = -MU_EARTH / (2.0 * e1);
+            let p = h1.norm_squared() / MU_EARTH;
+            let ecc = (1.0 - p / a).sqrt();
+            let mean = |r: Vec3, v: Vec3| {
+                let nu_abs = ((p / r.norm() - 1.0) / ecc).clamp(-1.0, 1.0).acos();
+                let nu = if r.dot(v) >= 0.0 { nu_abs } else { -nu_abs };
+                let f = 2.0 * (((ecc - 1.0) / (ecc + 1.0)).sqrt() * (0.5 * nu).tan()).atanh();
+                ecc * f.sinh() - f
+            };
+            let n = (MU_EARTH / (-a).powi(3)).sqrt();
+            let t = (mean(r2, sol.v2_m_s) - mean(r1, sol.v1_m_s)) / n;
+            assert!(
+                (t - tof).abs() < 1e-4 * tof,
+                "tof {tof}: solved arc takes {t}"
+            );
+        }
+    }
+}
+
+/// 日心の弧で、逆行の 270° の遷移を、速さが約 100 km/s を超える短い飛行時間でも解く（解は初めの探索の下限 `z = −4π²` の外にある双曲線）。
+/// 両端の位置は 1 AU で直交。二体の保存量（角運動量・比エネルギー）が両端で一致し、解いた弧の飛行時間（双曲線アノマリー）が与えた時間に合う。
+#[test]
+fn lambert_solves_a_fast_retrograde_heliocentric_arc() {
+    use crate::constants::{AU, GM_SUN};
+    use crate::math::Vec3;
+    let (r1, r2) = (Vec3::new(AU, 0.0, 0.0), Vec3::new(0.0, AU, 0.0));
+    for tof in [5.0e5, 1.0e6, 1.52e6, 2.0e6] {
+        let sol = lambert(GM_SUN, r1, r2, tof, false).unwrap_or_else(|e| panic!("tof {tof}: {e}"));
+        let (h1, h2) = (r1.cross(sol.v1_m_s), r2.cross(sol.v2_m_s));
+        assert!((h1 - h2).norm() < 1e-6 * h1.norm(), "tof {tof}: h");
+        let e1 = 0.5 * sol.v1_m_s.norm_squared() - GM_SUN / r1.norm();
+        let e2 = 0.5 * sol.v2_m_s.norm_squared() - GM_SUN / r2.norm();
+        assert!((e1 - e2).abs() < 1e-6 * e1.abs(), "tof {tof}: energy");
+        assert!(e1 > 0.0, "tof {tof}: hyperbolic");
+        let a = -GM_SUN / (2.0 * e1);
+        let p = h1.norm_squared() / GM_SUN;
+        let ecc = (1.0 - p / a).sqrt();
+        let mean = |r: Vec3, v: Vec3| {
+            let nu_abs = ((p / r.norm() - 1.0) / ecc).clamp(-1.0, 1.0).acos();
+            let nu = if r.dot(v) >= 0.0 { nu_abs } else { -nu_abs };
+            let f = 2.0 * (((ecc - 1.0) / (ecc + 1.0)).sqrt() * (0.5 * nu).tan()).atanh();
+            ecc * f.sinh() - f
+        };
+        let n = (GM_SUN / (-a).powi(3)).sqrt();
+        let t = (mean(r2, sol.v2_m_s) - mean(r1, sol.v1_m_s)) / n;
+        // 逆行の 270° の弧は近点を通る（双曲線アノマリーの符号が変わる）。時間は符号つきで比べる
+        // （両端の速度を反転した誤った解は t = −tof になり、絶対値の比較では通ってしまう）
+        assert!(
+            (t - tof).abs() < 1e-4 * tof,
+            "tof {tof}: solved arc takes {t}"
+        );
+    }
+}

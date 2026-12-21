@@ -15,8 +15,9 @@ use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, ConditionTopic,
     Series, ensure_positive,
 };
-use sat_astro::ephem::{CentralBody, EphemerisSource, source_at};
-use sat_astro::orbit::{Cycle, Trajectory};
+use sat_astro::ephem::{Body, CentralBody, Ephemeris, EphemerisSource};
+use sat_astro::force::ForceConfig;
+use sat_astro::orbit::{Cycle, Propagator, Trajectory};
 use sat_astro::time::Epoch;
 use sat_astro::timeline::geometry::{
     Extremum, GeometrySample, Metric, geometry_at, refined_extremes,
@@ -30,6 +31,7 @@ pub const SAMPLES_PER_LEG: usize = 720;
 
 /// 区間の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct GeometryLegInput {
     /// フェーズの ID（フェーズが無い設計の設計の軌道は `None`）
@@ -42,6 +44,7 @@ pub struct GeometryLegInput {
 
 /// 幾何の入力。区間はフェーズの並びの順。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct GeometryInput {
     pub legs: Vec<GeometryLegInput>,
@@ -200,10 +203,11 @@ fn leg(input: &GeometryLegInput) -> Result<GeometryLeg, AnalysisError> {
         extremes(Metric::SunDistance)?,
         extremes(Metric::EarthDistance)?,
     );
-    let ephemeris = match (source_at(start), source_at(start.plus_seconds(span))) {
-        (EphemerisSource::De440, EphemerisSource::De440) => EphemerisSource::De440,
-        _ => EphemerisSource::Analytic,
-    };
+    let eph = Ephemeris::registered();
+    let reads = reads_of(orbit, start, start.plus_seconds(span), &|b, e| {
+        eph.source_for(b, e)
+    });
+    let ephemeris = eph.source_for_reads(&reads);
     let series = series(times, &samples);
     Ok(GeometryLeg {
         phase: input.phase.clone(),
@@ -225,6 +229,125 @@ fn leg(input: &GeometryLegInput) -> Result<GeometryLeg, AnalysisError> {
         ephemeris,
         series,
     })
+}
+
+/// 天体と日時の暦の出所を引く関数（[`sat_astro::ephem::Ephemeris::source_for`]）。
+type SourceFn<'a> = &'a dyn Fn(Body, Epoch) -> EphemerisSource;
+
+/// 区間（`start` から `end`）の計算が暦から実際に読む（天体, 日時）の組（出所の判定に使う）。太陽（幾何の基準）を区間の両端で読み、
+/// 軌道は、その軌道が伝播する期間の両端で自分が読む天体を読む（連鎖は弧ごと。後の弧だけが使う天体を前の弧の端では読まない）。
+fn reads_of(orbit: &Trajectory, start: Epoch, end: Epoch, source: SourceFn) -> Vec<(Body, Epoch)> {
+    let mut reads = Vec::new();
+    for t in [start, end] {
+        add_read(&mut reads, Body::Sun, t);
+    }
+    orbit_reads(orbit, (start, end), source, &mut reads);
+    reads
+}
+
+fn add_read(out: &mut Vec<(Body, Epoch)>, body: Body, at: Epoch) {
+    if !out.contains(&(body, at)) {
+        out.push((body, at));
+    }
+}
+
+/// 軌道が期間 `window`（始め, 終わり）に読む（天体, 日時）の組。連鎖は弧ごとに、その弧の期間と窓の重なりで見る
+/// （最後の弧は窓の終わりまで延長する）。期間つきの軌道は中身を見る。
+fn orbit_reads(
+    orbit: &Trajectory,
+    window: (Epoch, Epoch),
+    source: SourceFn,
+    out: &mut Vec<(Body, Epoch)>,
+) {
+    match orbit {
+        Trajectory::Spanned { orbit, .. } => orbit_reads(orbit, window, source, out),
+        Trajectory::Arcs(chain) => arcs_reads(chain.arcs(), window, source, out),
+        Trajectory::Elements(spec) => {
+            let mut bodies: Vec<Body> = spec.central.as_body().into_iter().collect();
+            match &spec.propagator {
+                Propagator::Numerical { forces } => {
+                    bodies.extend(forces_bodies(spec.central, forces));
+                }
+                Propagator::NumericalMean { forces } => {
+                    bodies.extend(forces_bodies(spec.central, forces));
+                }
+                _ => {}
+            }
+            add_bodies(out, &bodies, window);
+        }
+        Trajectory::State(spec) => {
+            let mut bodies: Vec<Body> = spec.central.as_body().into_iter().collect();
+            bodies.extend(forces_bodies(spec.central, &spec.forces));
+            add_bodies(out, &bodies, window);
+        }
+        Trajectory::Synodic(spec) => {
+            // 位相の基準元期（元期を付け替えると窓の外に残る）と窓の両端で、副天体の主天体まわりの状態を取る。
+            // 状態は位置と速度の差分（前後の位置）を暦から読むので、それも含める（[`CentralBody::state_about_parent_reads`]）。
+            let pair: Vec<Body> = [spec.primary, spec.secondary]
+                .into_iter()
+                .filter_map(CentralBody::as_body)
+                .collect();
+            add_bodies(out, &pair, window);
+            let reference = spec.phase_reference_epoch();
+            for b in [spec.primary, spec.secondary]
+                .into_iter()
+                .filter_map(CentralBody::as_body)
+            {
+                add_read(out, b, reference);
+            }
+            for t in [window.0, window.1, reference] {
+                for (b, at) in spec.secondary.state_about_parent_reads(t, source) {
+                    add_read(out, b, at);
+                }
+            }
+        }
+    }
+}
+
+/// 連鎖の弧ごとに、その弧の期間と窓の重なりで読む組を集める（最後の弧は窓の終わりまで延長する）。
+fn arcs_reads(
+    arcs: &[Trajectory],
+    window: (Epoch, Epoch),
+    source: SourceFn,
+    out: &mut Vec<(Body, Epoch)>,
+) {
+    for (i, arc) in arcs.iter().enumerate() {
+        let lo = if arc.epoch().seconds_since(window.0) > 0.0 {
+            arc.epoch()
+        } else {
+            window.0
+        };
+        let own_end = arc.epoch().plus_seconds(arc.span_s().unwrap_or(0.0));
+        let hi = if i + 1 == arcs.len() || own_end.seconds_since(window.1) > 0.0 {
+            window.1
+        } else {
+            own_end
+        };
+        if hi.seconds_since(lo) >= 0.0 {
+            orbit_reads(arc, (lo, hi), source, out);
+        }
+    }
+}
+
+/// 天体を、窓の両端で読む組にする。
+fn add_bodies(out: &mut Vec<(Body, Epoch)>, bodies: &[Body], window: (Epoch, Epoch)) {
+    for b in bodies {
+        for t in [window.0, window.1] {
+            add_read(out, *b, t);
+        }
+    }
+}
+
+/// 数値伝播の力モデルが読む天体（第三体は中心天体自身を除く。固体潮汐は太陽と月の位置を使う）。
+fn forces_bodies(central: CentralBody, forces: &ForceConfig) -> Vec<Body> {
+    let tide = forces.solid_tide.then_some(Body::Moon);
+    forces
+        .third_bodies
+        .iter()
+        .copied()
+        .chain(tide)
+        .filter(|b| Some(*b) != central.as_body())
+        .collect()
 }
 
 #[cfg(test)]

@@ -1,4 +1,9 @@
-import type { PartHeat, ThermalSteadyOutput, ThermalTransientOutput } from "@/api/types";
+import type {
+  NodeSeries,
+  PartHeat,
+  ThermalSteadyOutput,
+  ThermalTransientOutput,
+} from "@/api/types";
 import { type HeatScale, heatRatio, heatScaleOfValues } from "@/lib/heat-scale";
 import { heatHex, type Scheme, toneHexFor } from "@/lib/tone";
 
@@ -8,7 +13,7 @@ export type HeatSource =
   | { kind: "case"; id: string }
   | { kind: "transient"; index: number };
 
-/** 非定常の節点ごとの温度の時系列（API の `series` から温度の系列だけ取り出したもの） */
+/** 非定常の節点ごとの温度の時系列（API の `node_series`。節点の名前は `part_heat` の `node` と同じ） */
 export interface TransientTemperatures {
   /** 経過時間 [s] */
   t: number[];
@@ -16,15 +21,16 @@ export interface TransientTemperatures {
   nodes: Map<string, number[]>;
 }
 
-/** thermal.transient の出力から節点ごとの温度の時系列を取り出す（温度の次元の系列だけ。値は SI のまま） */
+/**
+ * 非定常の節点ごとの温度の時系列。節点の系列は API が節点の ID ごとの 1 本にして返す（升に分けた板は各時刻で最も高い升。
+ * 板をまとめる規則は service の `node_series` だけ）ので、ここは時刻と並べるだけ。系列が無ければ null。
+ */
 export function transientTemperatures(
   output: ThermalTransientOutput | null,
+  series: readonly NodeSeries[] | undefined,
 ): TransientTemperatures | null {
-  if (!output || output.series.t.length === 0) return null;
-  const nodes = new Map<string, number[]>();
-  for (const c of output.series.channels)
-    if (c.kind === "node_temperature") nodes.set(c.subject ?? c.key, c.values);
-  return nodes.size === 0 ? null : { t: output.series.t, nodes };
+  if (!output || output.series.t.length === 0 || !series || series.length === 0) return null;
+  return { t: output.series.t, nodes: new Map(series.map((s) => [s.node, s.values])) };
 }
 
 /**

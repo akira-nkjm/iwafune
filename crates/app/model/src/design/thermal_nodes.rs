@@ -46,6 +46,17 @@ impl ThermalNodes {
         self.node_of.get(part).map(String::as_str)
     }
 
+    /// 名前 `name` が指す節点。その名前の節点があればそれ（節点の名前は部品の ID と同じ名前空間にあり、名前を優先する）、
+    /// 無ければ `name` を部品とみなしてその部品が属する節点（熱容量の無い部品をまとめた先）、どちらでもなければ `name` のまま。
+    /// 明示の熱リンクの端点と、熱を入れる先（`heat_node`）の解決で共有する。
+    pub fn resolve<'a>(&'a self, name: &'a str) -> &'a str {
+        if self.contains(name) {
+            name
+        } else {
+            self.node_of(name).unwrap_or(name)
+        }
+    }
+
     /// `[nodes]` のキーと名前がぶつかって節点を持てなかった部品（名前順）。
     pub fn clashes(&self) -> &[String] {
         &self.clashes
@@ -181,5 +192,16 @@ mod tests {
         let m = settings(&[("C", &["A"]), ("D", &["C"])]).node_map(["A", "C"]);
         assert!(m.clashes().is_empty());
         assert_eq!(m.node_of("C"), Some("D"));
+    }
+
+    /// 名前の解決: 節点の名前を優先し、無ければ部品の属する節点、どちらでもなければそのまま。
+    #[test]
+    fn a_name_resolves_to_a_node_before_a_part() {
+        let mut m = settings(&[("C", &["A"]), ("D", &["C"])]).node_map(["A", "C", "E", "F"]);
+        assert!(m.lump_into("F", "E"));
+        assert_eq!(m.resolve("C"), "C", "the node named C wins over part C");
+        assert_eq!(m.resolve("A"), "C");
+        assert_eq!(m.resolve("F"), "E", "a lumped part goes to its node");
+        assert_eq!(m.resolve("X"), "X");
     }
 }
