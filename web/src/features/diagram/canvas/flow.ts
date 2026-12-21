@@ -48,6 +48,8 @@ export function flowNodes(
   const byDepth = <T extends { id: string }>(xs: T[]) =>
     [...xs].sort((a, b) => depth(a.id, parents) - depth(b.id, parents));
   const out: Node[] = [];
+  const hasContent = (id: string) =>
+    model.cards.some((c) => c.parent === id) || model.containers.some((c) => c.parent === id);
   for (const c of byDepth(model.containers)) {
     const p = place(c.id, true);
     out.push({
@@ -59,7 +61,8 @@ export function flowNodes(
       data: {
         container: c,
         onResized: opts.onResized,
-        onFold: c.parent !== null ? (opts.onToggleFold ?? null) : null,
+        // 中が空の枠はたためない（たたんでも見た目が変わらない）
+        onFold: c.parent !== null && hasContent(c.id) ? (opts.onToggleFold ?? null) : null,
       },
       deletable: false,
       zIndex: 0,

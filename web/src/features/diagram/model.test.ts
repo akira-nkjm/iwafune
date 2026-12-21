@@ -249,4 +249,31 @@ describe("グループをたたむ", () => {
     expect(m.containers.map((c) => c.id)).toContain(groupNodeId("power"));
     expect(m.cards.some((c) => c.folded)).toBe(false);
   });
+
+  it("同種をまとめて 1 枚だけの枠でも、たたんだ枠は外さずカードにする", () => {
+    const m = buildModel(withBus(), {
+      layers: both,
+      mergeSiblings: true,
+      foldedGroups: new Set(["bus"]),
+    });
+    expect(m.cards.find((c) => c.folded)?.id).toBe(cardNodeId("bus"));
+  });
+
+  it("隠した系の部品につながる線は、たたんでも出さない", () => {
+    const m = buildModel(withBus(), {
+      layers: both,
+      mergeSiblings: false,
+      hiddenSystems: new Set(["comm"]),
+      foldedGroups: new Set(["bus"]),
+    });
+    expect(m.edges.length).toBeGreaterThan(0);
+    expect(m.edges.every((e) => !e.ends.includes("TRX"))).toBe(true);
+  });
+
+  it("たたんだカードに接する線は、外側の部品も切り離せない", () => {
+    const m = open(["bus"]);
+    for (const e of m.edges)
+      if (e.source.node === cardNodeId("bus") || e.target.node === cardNodeId("bus"))
+        expect(e.detach).toBeNull();
+  });
 });
