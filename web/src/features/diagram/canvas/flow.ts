@@ -24,13 +24,18 @@ export function flowNodes(
   model: DiagramModel,
   layout: DiagramLayout,
   saved: ReadonlyMap<string, ViewNodePos>,
-  opts: { onResized: (id: string, w: number, h: number) => void },
+  opts: {
+    onResized: (id: string, w: number, h: number) => void;
+    onToggleFold?: (group: string) => void;
+  },
 ): Node[] {
   const parents = parentsOf(model);
   // 保存した位置と大きさを優先する。枠（`fit`）は、保存した大きさが自動配置で並べた中身より小さければ中身に合わせて
   // 広げる（自動配置の並べ方が変わったとき、中のカードが枠からはみ出さないように）
+  // たたんだカードは、同じ ID の枠の保存した位置を使わない（開いたときの枠の位置・大きさは別に残してある）
+  const foldedIds = new Set(model.cards.filter((c) => c.folded).map((c) => c.id));
   const place = (id: string, fit = false) => {
-    const s = saved.get(viewIdOf(id));
+    const s = foldedIds.has(id) ? undefined : saved.get(viewIdOf(id));
     const b = layout.boxes.get(id) ?? { x: 0, y: 0, width: 150, height: 52 };
     const size = (stored: number | null | undefined, auto: number) =>
       stored == null ? auto : fit ? Math.max(stored, auto) : stored;
@@ -43,6 +48,8 @@ export function flowNodes(
   const byDepth = <T extends { id: string }>(xs: T[]) =>
     [...xs].sort((a, b) => depth(a.id, parents) - depth(b.id, parents));
   const out: Node[] = [];
+  const hasContent = (id: string) =>
+    model.cards.some((c) => c.parent === id) || model.containers.some((c) => c.parent === id);
   for (const c of byDepth(model.containers)) {
     const p = place(c.id, true);
     out.push({
@@ -51,7 +58,12 @@ export function flowNodes(
       ...p,
       style: { width: p.width, height: p.height },
       parentId: c.parent ?? undefined,
-      data: { container: c, onResized: opts.onResized },
+      data: {
+        container: c,
+        onResized: opts.onResized,
+        // 中が空の枠はたためない（たたんでも見た目が変わらない）
+        onFold: c.parent !== null && hasContent(c.id) ? (opts.onToggleFold ?? null) : null,
+      },
       deletable: false,
       zIndex: 0,
     });
@@ -64,11 +76,13 @@ export function flowNodes(
       ...p,
       parentId: c.parent ?? undefined,
       deletable: false,
+      draggable: !c.folded,
       zIndex: 2 + depth(c.id, parents),
       data: {
         card: c,
         selected: false,
-        connectable: c.members.length === 1,
+        connectable: c.members.length === 1 && !c.folded,
+        onUnfold: opts.onToggleFold,
         ports: c.ports.flatMap((port) => {
           const at = layout.ports.get(port.id);
           return at ? [{ ...port, ...at }] : [];
@@ -101,9 +115,10 @@ export function flowEdges(
   saved: ReadonlyMap<string, ViewNodePos>,
 ): Edge[] {
   const parents = parentsOf(model);
+  const folded = new Set(model.cards.filter((c) => c.folded).map((c) => c.id));
   const stale = (id: string): boolean => {
     for (let p: string | null = id; p; p = parents.get(p) ?? null)
-      if (moved.has(p) || saved.has(viewIdOf(p))) return true;
+      if (moved.has(p) || (!folded.has(p) && saved.has(viewIdOf(p)))) return true;
     return false;
   };
   return model.edges.map((e) => {

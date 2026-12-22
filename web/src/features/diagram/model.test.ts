@@ -173,3 +173,127 @@ describe("未接続のポート", () => {
     expect(card?.ports.map((p) => p.port)).toContain("SPARE");
   });
 });
+
+/** 電源系の下に入れ子のグループ `bus` を作り、PCDU と TRX を入れた設計（RW_X は枠の外） */
+function withBus(): DesignView {
+  const move = (id: string) => (id === "PCDU" || id === "TRX" ? "bus" : null);
+  return {
+    ...fixture,
+    parts: fixture.parts.map((p) => (move(p.id) ? { ...p, parent: "bus" } : p)),
+    tree: [
+      ...fixture.tree.map((n) =>
+        move(n.id)
+          ? { ...n, parent: "bus" }
+          : n.id === "power"
+            ? { ...n, children: ["bus"] }
+            : n.id === "comm"
+              ? { ...n, children: [] }
+              : n,
+      ),
+      {
+        id: "bus",
+        node: "group" as const,
+        label_en: null,
+        system: "power",
+        label: "BUS",
+        parent: "power",
+        children: ["PCDU", "TRX"],
+      },
+    ],
+  };
+}
+
+describe("グループをたたむ", () => {
+  const open = (folded: string[]) =>
+    buildModel(withBus(), {
+      layers: both,
+      mergeSiblings: false,
+      foldedGroups: new Set(folded),
+    });
+
+  it("たたまなければ枠と部品のカードのまま", () => {
+    const m = open([]);
+    expect(m.containers.map((c) => c.id)).toContain(groupNodeId("bus"));
+    expect(m.cards.some((c) => c.folded)).toBe(false);
+  });
+
+  it("たたむと枠と中のカードが 1 枚のカードになり、部品の数を持つ", () => {
+    const m = open(["bus"]);
+    expect(m.containers.map((c) => c.id)).not.toContain(groupNodeId("bus"));
+    const card = m.cards.find((c) => c.folded);
+    expect(card?.id).toBe(cardNodeId("bus"));
+    expect(card?.folded).toEqual({ group: "bus", parts: 2 });
+    expect(card?.parent).toBe(groupNodeId("power"));
+    expect(m.cards.map((c) => c.id)).not.toContain(cardNodeId("PCDU"));
+  });
+
+  it("中の部品につながる線はたたんだカードの端子（ネットごと）につなぎ替え、中だけの線は消える", () => {
+    const m = open(["bus"]);
+    const bus = cardNodeId("bus");
+    expect(m.edges.length).toBeGreaterThan(0);
+    for (const e of m.edges) {
+      expect(e.source.node).not.toBe(e.target.node);
+      for (const end of [e.source, e.target])
+        if (end.node === bus) expect(end.port?.startsWith(`${bus}::`)).toBe(true);
+    }
+    const touching = m.edges.filter((e) => e.source.node === bus || e.target.node === bus);
+    expect(touching.length).toBeGreaterThan(0);
+    const ports = new Set(m.cards.find((c) => c.id === bus)?.ports.map((p) => p.id));
+    for (const e of touching)
+      for (const end of [e.source, e.target])
+        if (end.node === bus) expect(ports.has(end.port ?? "")).toBe(true);
+  });
+
+  it("系の枠（入れ子でない枠）はたためない", () => {
+    const m = open(["power"]);
+    expect(m.containers.map((c) => c.id)).toContain(groupNodeId("power"));
+    expect(m.cards.some((c) => c.folded)).toBe(false);
+  });
+
+  it("同種をまとめて 1 枚だけの枠でも、たたんだ枠は外さずカードにする", () => {
+    const m = buildModel(withBus(), {
+      layers: both,
+      mergeSiblings: true,
+      foldedGroups: new Set(["bus"]),
+    });
+    expect(m.cards.find((c) => c.folded)?.id).toBe(cardNodeId("bus"));
+  });
+
+  it("隠した系の部品につながる線は、たたんでも出さない", () => {
+    const m = buildModel(withBus(), {
+      layers: both,
+      mergeSiblings: false,
+      hiddenSystems: new Set(["comm"]),
+      foldedGroups: new Set(["bus"]),
+    });
+    expect(m.edges.length).toBeGreaterThan(0);
+    expect(m.edges.every((e) => !e.ends.includes("TRX"))).toBe(true);
+  });
+
+  it("隠した系の部品が中心の線は、たたむと残りの端どうしの線にならない", () => {
+    const d = withBus();
+    const can = d.nets.find((n) => n.id === "CAN") as NetView;
+    const trx = can.members.find((m) => m.part === "TRX");
+    if (!trx) throw new Error("no TRX");
+    const design = {
+      ...d,
+      nets: d.nets.map((n) => (n.id === "CAN" ? { ...n, hub: { port: trx, collects: false } } : n)),
+    };
+    const edges = (folded: string[]) =>
+      buildModel(design, {
+        layers: both,
+        mergeSiblings: false,
+        hiddenSystems: new Set(["comm"]),
+        foldedGroups: new Set(folded),
+      }).edges.filter((e) => e.nets.includes("CAN"));
+    expect(edges([])).toEqual([]);
+    expect(edges(["bus"])).toEqual([]);
+  });
+
+  it("たたんだカードに接する線は、外側の部品も切り離せない", () => {
+    const m = open(["bus"]);
+    for (const e of m.edges)
+      if (e.source.node === cardNodeId("bus") || e.target.node === cardNodeId("bus"))
+        expect(e.detach).toBeNull();
+  });
+});

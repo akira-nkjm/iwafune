@@ -1,5 +1,5 @@
 import { LayoutGrid, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { onBeforeHistoryStep } from "@/api/history";
 import { useDesign } from "@/api/queries";
@@ -22,6 +22,7 @@ import { DiagramToolbar } from "./DiagramToolbar";
 import { NewNetDialog } from "./editing/NewNetDialog";
 import { useDiagramConnect } from "./editing/use-diagram-connect";
 import { useViewEdits } from "./editing/view-edits";
+import { readFolded, writeFolded } from "./fold-state";
 import type { Layer } from "./power";
 
 /**
@@ -61,13 +62,35 @@ export function DiagramPage() {
     () => diagramHiddenSystems(params, d?.defs ?? { systems: [], diagram_hidden_systems: [] }),
     [params, d?.defs],
   );
+  // たたんだグループ（閲覧者ごと・プロジェクトごとに覚える。fold-state.ts）。同じ名前の別のプロジェクトと共有しないよう、キーはルートのパス
+  const project = d?.project.root ?? "";
+  const [folded, setFolded] = useState<{ project: string; ids: ReadonlySet<string> }>(() => ({
+    project,
+    ids: readFolded(project),
+  }));
+  const foldedGroups = useMemo(
+    () => (folded.project === project ? folded.ids : readFolded(project)),
+    [folded, project],
+  );
+  const toggleFold = useCallback(
+    (group: string) => {
+      setSelected(null);
+      setFolded((old) => {
+        const next = new Set(old.project === project ? old.ids : readFolded(project));
+        if (!next.delete(group)) next.add(group);
+        writeFolded(project, next, () => true);
+        return { project, ids: next };
+      });
+    },
+    [project],
+  );
   const {
     model,
     layout,
     pending,
     error: layoutError,
     retry,
-  } = useDiagramModel(d, layers, merge, hiddenSystems);
+  } = useDiagramModel(d, layers, merge, hiddenSystems, foldedGroups);
   // 表示の切り替え（系・層・まとめ方）は図を作り直す重い更新なので、先に「作り直し中」を画面に出してから始める。
   // そうしないと、押しても作り直しが終わるまで何も変わらず、固まって見える
   const [queued, setQueued] = useState(false);
@@ -80,7 +103,7 @@ export function DiagramPage() {
   useEffect(() => {
     if (!pending) setQueued(false);
   }, [pending, hiddenSystems, layers, merge]);
-  const flow = useDiagramFlow(d, model, layout);
+  const flow = useDiagramFlow(d, model, layout, toggleFold);
   // 元に戻す・やり直すの前に、手で動かした印と保存待ちの位置を捨てる（保存した位置だけを描くように）。
   // キー（⌘Z・⇧⌘Z。画面全体で受ける。shell/use-history-keys.ts）でもボタンでも同じ
   const { resetMoved } = flow;
