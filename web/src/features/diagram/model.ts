@@ -1,8 +1,8 @@
 import type { DesignView, NetView, PartRow, Role, System } from "@/api/types";
 import { nodeName, systemTree } from "@/lib/design";
 import { systemTone } from "@/lib/systems";
-import { type Tone, toneVar, uiVar } from "@/lib/tone";
-import { type Layer, layerOf, type PowerCategory, powerCategories } from "./power";
+import { type Tone, uiVar } from "@/lib/tone";
+import { type Layer, layerOf, type PowerCategory, powerCategories, SIGNAL_COLORS } from "./power";
 import { visibleModel } from "./visibility";
 
 /**
@@ -96,9 +96,6 @@ export function viewIdOf(nodeId: string): string {
   }
   return nodeId;
 }
-
-const SIGNAL_COLOR = toneVar.blue;
-const RF_COLOR = toneVar.rose;
 
 function commonPrefix(ids: string[]): string {
   let p = ids[0] ?? "";
@@ -340,8 +337,8 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
     const color =
       layer === "signal"
         ? net.kind === "rf"
-          ? RF_COLOR
-          : SIGNAL_COLOR
+          ? SIGNAL_COLORS.rf
+          : SIGNAL_COLORS.data
         : (cat?.color ?? uiVar.ink3);
     const mergedEnd = (e: End) =>
       foldedCards.has(e.card) || (cardById.get(e.card)?.members.length ?? 1) > 1;

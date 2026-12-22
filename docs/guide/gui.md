@@ -213,7 +213,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 ### System diagram
 
-**What it shows.** System diagram draws the parts as cards and the nets as lines: power and signal connections, with the power systems coloured by rail (battery, solar array, unregulated bus, regulated rails). Groups of parts are drawn as containers.
+**What it shows.** System diagram draws the parts as cards and the nets as lines: power and signal connections, with the power systems coloured by rail (battery, solar array, unregulated bus, regulated rails). Data lines are blue and RF lines are dashed violet; no power system uses a colour close to the data blue. Groups of parts are drawn as containers.
 
 - **Toolbar.** "Visible subsystems" hides subsystems (the structure is hidden by default). "Layers" turns "Power", "Signal" and "GND" on and off. "Group identical" shows sibling parts with the same catalog item and connections as one card "×N".
 - **Details** panel: select a card or a line to see its details. A net has "Rail voltage", "Current limit", "Protocol" and the list of its ports, with "Disconnect" and "Delete".
