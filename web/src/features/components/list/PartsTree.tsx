@@ -5,7 +5,7 @@ import { SystemDot } from "@/kit/SystemDot";
 import { Tree } from "@/kit/tree/Tree";
 import { filterTree, partsTree, type TreeNode } from "@/kit/tree/tree-nodes";
 import { attrOf } from "@/lib/design";
-import { valueText } from "@/quantity/format";
+import { nominalText, valueText } from "@/quantity/format";
 
 /**
  * 部品のファイル階層と組立品の親子。絞り込みでも祖先を残す（`CatalogTree` と同じ形の Props）。
@@ -70,8 +70,11 @@ function PartTreeRow({ part, compact }: { part: PartRow; compact: boolean }) {
           <span className="shrink-0 text-right tabular-nums" title={t.count}>
             {part.count}
           </span>
-          <span className="w-14 shrink-0 text-right tabular-nums" title={t.mass}>
-            {mass ? valueText(mass) : "—"}
+          <span
+            className="w-14 shrink-0 whitespace-nowrap text-right tabular-nums"
+            title={mass ? `${t.mass}: ${valueText(mass)}` : t.mass}
+          >
+            {mass ? nominalText(mass) : "—"}
           </span>
         </>
       )}
