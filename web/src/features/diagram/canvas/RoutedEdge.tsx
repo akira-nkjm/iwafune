@@ -14,8 +14,9 @@ import { RouteControls } from "../editing/RouteControls";
 import { useViewEdits } from "../editing/view-edits";
 import type { Pt } from "../layout/geometry";
 import { TITLE_H } from "../layout/geometry";
-import { placeLabels } from "../layout/labels";
+import { endNamesBox, placeLabels } from "../layout/labels";
 import { followEnds, orthogonal, storedRoute } from "../layout/routes";
+import { endNames } from "../model";
 import { jumpPath, labelPoint } from "./jumps";
 import { useOtherLines } from "./line-store";
 
@@ -92,7 +93,7 @@ function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boole
     getEdges().flatMap((e) => (e.data?.points ? [[e.id, e.data.points as Pt[]] as const] : [])),
   );
   routes.set(props.id, points);
-  // 避けるもの: カードと、枠の見出しの帯（自動配置のラベルと同じ。layout.ts）
+  // 避けるもの: カードと、枠の見出しの帯と、この線の端に並ぶ端子の名前（自動配置のラベルと同じ。layout.ts）
   const obstacles = getNodes()
     .filter((n) => n.type === "card" || n.type === "container")
     .flatMap((n) => {
@@ -107,11 +108,26 @@ function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boole
           ]
         : [];
     });
+  const ends = [
+    [props.data?.sourceLabel, points[0], props.sourcePosition],
+    [props.data?.targetLabel, points.at(-1), props.targetPosition],
+  ] as const;
+  for (const [label, at, side] of ends) {
+    const names = endNames(label ?? "");
+    if (at && names.length > 1) obstacles.push(endNamesBox(at, sideOf(side), names));
+  }
   return (
     placeLabels(routes, new Map([[props.id, props.data?.label ?? ""]]), obstacles).get(props.id) ??
     labelPoint(points)
   );
 }
+
+/**
+ * 端子の名前の文字列。まとめた線は名前がいくつもあるので、上下の側では縦に並べる（横に続けると、右隣の端子の
+ * 名前と重なる。端子の間隔は名前 1 つ分。layout/ports.ts の gapOf）。左右の側は横に空きがあるので 1 行のまま。
+ */
+const endText = (label: string | null | undefined, side: ViewPortSide) =>
+  label && (side === "top" || side === "bottom") ? endNames(label).join("\n") : label;
 
 /**
  * 端子の名前を置く向き。カードの外の、線の脇: 上下の側は線の右（上の側は上へ、下の側は下へ）、左右の側は線の上
@@ -143,14 +159,14 @@ function LineLabels({
     { key: "protocol", label: data?.label, at: mid, shift: "translate(-50%, -50%)", main: true },
     {
       key: "source",
-      label: data?.sourceLabel,
+      label: endText(data?.sourceLabel, startSide),
       at: start,
       shift: END_LABEL[startSide],
       main: false,
     },
     {
       key: "target",
-      label: data?.targetLabel,
+      label: endText(data?.targetLabel, finishSide),
       at: finish,
       shift: END_LABEL[finishSide],
       main: false,
@@ -166,7 +182,7 @@ function LineLabels({
               className={
                 main
                   ? "nodrag nopan pointer-events-none absolute rounded-[5px] bg-panel/95 px-1 font-bold text-[10px] text-ink"
-                  : "pointer-events-none absolute whitespace-nowrap rounded-[4px] bg-panel/90 px-0.5 font-mono text-[9.5px] text-ink-3 leading-none"
+                  : "pointer-events-none absolute whitespace-pre rounded-[4px] bg-panel/90 px-0.5 font-mono text-[9.5px] text-ink-3 leading-none"
               }
               style={{
                 transform: `translate(${at.x}px, ${at.y}px) ${shift}`,

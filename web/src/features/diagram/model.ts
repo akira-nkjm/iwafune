@@ -44,6 +44,11 @@ export interface DiagramCard {
   /** 親: 組立品のカード（`card:` で始まる）か、サブシステムの枠（`group:`）か、なし */
   parent: string | null;
   ports: { id: string; port: string }[];
+  /**
+   * 線を 1 本にまとめたので（`aggregate`）、端子を描かないポートの名前。線はまとめた先頭のポートの端子から出て、
+   * 名前は線の端に並べて書く。無ければ省く（端子の間隔を決めるときだけ読む。layout/ports.ts）
+   */
+  bundled?: string[];
   assembly: boolean;
   /** たたんだグループ（中の部品の数と、開くためのグループの ID）。線の端子はネットごと */
   folded?: { group: string; parts: number };
@@ -392,10 +397,13 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
   }
 
   const edges = aggregate(raw);
-  for (const e of edges) {
-    if (e.source.port) usedPorts.add(e.source.port);
-    if (e.target.port) usedPorts.add(e.target.port);
-  }
+  for (const e of edges) for (const { port } of [e.source, e.target]) if (port) usedPorts.add(port);
+  // 線はあるのに、まとめた線の先頭でないので端が出ないポート。端子を残すと未接続に見えるので描かない
+  const bundledPorts = new Set(
+    raw
+      .flatMap((e) => [e.source.port, e.target.port])
+      .filter((p): p is string => p !== null && !usedPorts.has(p)),
+  );
   const legend = [
     ...new Map(
       [...categories.entries()]
@@ -409,22 +417,36 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
 
   const model: DiagramModel = {
     containers,
-    cards: cards.map((c) => ({
-      ...c,
-      // 単一部品のカードは未接続のポートも残す（そこから新しいネットを作れるように）。まとめたカードは接続済みだけ
-      ports: (c.folded
+    cards: cards.map((c) => {
+      const all = c.folded
         ? [...(foldedPorts.get(c.id) ?? [])]
             .sort()
             .map((port) => ({ id: `${c.id}::${port}`, port }))
-        : c.ports
-      ).filter((p) => usedPorts.has(p.id) || p.port === "" || c.members.length === 1),
-    })),
+        : c.ports;
+      const bundled = all.filter((p) => bundledPorts.has(p.id)).map((p) => p.port);
+      return {
+        ...c,
+        // 単一部品のカードは未接続のポートも残す（そこから新しいネットを作れるように）。まとめたカードは接続済みだけ
+        ports: all.filter(
+          (p) =>
+            !bundledPorts.has(p.id) &&
+            (usedPorts.has(p.id) || p.port === "" || c.members.length === 1),
+        ),
+        ...(bundled.length > 0 ? { bundled } : {}),
+      };
+    }),
     junctions,
     edges,
     legend,
   };
   return opts.hiddenSystems ? visibleModel(model, design, opts.hiddenSystems) : model;
 }
+
+/** まとめた線の端に並べる端子の名前の区切り */
+const NAME_SEPARATOR = ",";
+
+/** 線の端の名前を、端子 1 つずつに分ける（まとめた線は複数。上下の側では 1 行に 1 つずつ書く） */
+export const endNames = (label: string): string[] => label.split(NAME_SEPARATOR);
 
 /** 同じ 2 枚のカードの間の、同じプロトコル（電源は同じ系統）の辺を 1 本にまとめて「×N」にする */
 function aggregate(raw: DiagramEdge[]): DiagramEdge[] {
@@ -437,7 +459,7 @@ function aggregate(raw: DiagramEdge[]): DiagramEdge[] {
     const first = list[0] as DiagramEdge;
     if (list.length === 1) return first;
     const uniq = (xs: (string | null)[]) =>
-      [...new Set(xs.filter((x): x is string => !!x))].join(",");
+      [...new Set(xs.filter((x): x is string => !!x))].join(NAME_SEPARATOR);
     return {
       ...first,
       id: list.map((e) => e.id).join("+"),

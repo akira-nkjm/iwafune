@@ -132,12 +132,16 @@ export function planPorts(
 
 /**
  * 同じ側に並ぶ端子の間隔 [px]。上下の側は端子の名前（線の端のラベル。等幅 9.5px で 1 文字およそ 6px）を線の右に
- * 置くので、いちばん長い名前が隣の線に届かない間隔にする。左右の側は名前（高さおよそ 12px）を線の上に置くので、
+ * 置くので、いちばん長い名前が隣の線に届かない間隔にする（まとめた線の
+ * 名前は 1 行に 1 つずつ書くので、1 つの名前の長さで決まる）。左右の側は名前（高さおよそ 12px）を線の上に置くので、
  * PORT_GAP より 1 格子広く。
  */
 function gapOf(card: DiagramModel["cards"][number], side: Side): number {
   if (side === "left" || side === "right") return PORT_GAP + GRID;
-  const longest = Math.max(0, ...card.ports.map((p) => p.port.length));
+  const longest = Math.max(
+    0,
+    ...[...card.ports.map((p) => p.port), ...(card.bundled ?? [])].map((n) => n.length),
+  );
   return Math.max(PORT_GAP, snapUp(longest * 6 + 14));
 }
 

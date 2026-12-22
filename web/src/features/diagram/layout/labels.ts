@@ -1,4 +1,4 @@
-import type { Box, Pt } from "./geometry";
+import type { Box, Pt, Side } from "./geometry";
 
 /**
  * 線のラベル（プロトコル名）を、線の脇の空いた場所に置く。カード・枠の見出し・先に置いたラベル・どの線とも
@@ -54,4 +54,29 @@ export function placeLabels(
     out.set(id, at);
   }
   return out;
+}
+
+/** 端子の名前の 1 文字の幅と 1 行の高さ [px]（等幅 9.5px、行間なし。canvas/RoutedEdge.tsx） */
+const NAME_CHAR = 6;
+const NAME_LINE = 9.5;
+
+/** 経路の端 `at` から次の点 `next` への向き = 線が出るカードの側 */
+export const sideOfEnd = (at: Pt, next: Pt): Side =>
+  at.x === next.x ? (next.y > at.y ? "bottom" : "top") : next.x > at.x ? "right" : "left";
+
+/**
+ * まとめた線の端に書く端子の名前が占める箱（置く向きは RoutedEdge の END_LABEL と同じ: 上下の側は線の右に縦に並べ、
+ * 左右の側は線の上に 1 行）。線のラベルがこの上に重ならないよう、`placeLabels` で避ける。
+ */
+export function endNamesBox(at: Pt, side: Side, names: readonly string[]): Box {
+  const stacked = side === "top" || side === "bottom";
+  const chars = stacked ? Math.max(...names.map((n) => n.length)) : names.join(",").length;
+  const width = chars * NAME_CHAR + 4;
+  const height = (stacked ? names.length : 1) * NAME_LINE;
+  return {
+    x: side === "left" ? at.x - 4 - width : at.x + 4,
+    y: side === "bottom" ? at.y + 2 : at.y - 2 - height,
+    width,
+    height,
+  };
 }
