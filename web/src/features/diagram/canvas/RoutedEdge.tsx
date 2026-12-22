@@ -86,7 +86,8 @@ function geometry(props: Props, preview: Pt[] | null) {
 
 const NO_NETS: string[] = [];
 
-function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boolean): Pt {
+/** 線のラベルの位置。置ける場所が無ければ null（自動配置と同じく、重ねずにラベルを出さない） */
+function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boolean): Pt | null {
   const { getNodes, getInternalNode, getEdges } = useReactFlow();
   if (!editing && fresh && props.data?.labelAt) return props.data.labelAt;
   const routes = new Map(
@@ -118,7 +119,7 @@ function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boole
   }
   return (
     placeLabels(routes, new Map([[props.id, props.data?.label ?? ""]]), obstacles).get(props.id) ??
-    labelPoint(points)
+    null
   );
 }
 
@@ -145,7 +146,7 @@ function LineLabels({
   finishSide,
 }: {
   data: Props["data"];
-  mid: Pt;
+  mid: Pt | null;
   start: Pt;
   finish: Pt;
   startSide: ViewPortSide;
@@ -172,7 +173,8 @@ function LineLabels({
     <>
       {labels.map(
         ({ key, label, at, shift, main }) =>
-          label && (
+          label &&
+          at && (
             <div
               key={key}
               className={
@@ -239,7 +241,7 @@ export function RoutedEdge(props: Props) {
           <>
             <EdgeEditor points={points} onChange={save} onPreview={setPreview} />
             <RouteControls
-              at={mid}
+              at={mid ?? labelPoint(points)}
               manual={data.manual}
               source={props.source}
               target={props.target}

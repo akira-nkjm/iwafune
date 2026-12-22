@@ -88,7 +88,7 @@ function arrange(
   compact(tree, first, ends);
   const plan = planPorts(full, first, choice?.sides);
   const sizes = cardSizes(full, first, plan);
-  const margins = nameMargins(full, first, plan);
+  const margins = nameMargins(full, first, plan, sizes, choice?.offsets);
   const placed = place(tree, arr, (id) => sizes.get(id) ?? base(), margins);
   compact(tree, placed, ends, margins);
   const { ports, taps } = portPositions(full, placed, plan, choice?.offsets);

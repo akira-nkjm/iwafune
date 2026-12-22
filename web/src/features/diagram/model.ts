@@ -3,7 +3,7 @@ import { nodeName, systemTree } from "@/lib/design";
 import { systemTone } from "@/lib/systems";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
 import { type Layer, layerOf, type PowerCategory, powerCategories } from "./power";
-import { visibleModel } from "./visibility";
+import { visibleCards, visibleModel } from "./visibility";
 
 /**
  * 系統図の表示モデル。設計（部品・製品ツリー・ネット）から、サブシステムの枠・部品のカード・辺を組み立てる。
@@ -397,12 +397,19 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
   }
 
   const edges = shareNames(aggregate(raw));
-  for (const e of edges) for (const { port } of [e.source, e.target]) if (port) usedPorts.add(port);
+  for (const e of raw) for (const { port } of [e.source, e.target]) if (port) usedPorts.add(port);
+  const heads = new Set(edges.flatMap((e) => [e.source.port, e.target.port]));
+  // 相手のカードを系ごと隠した線は、線も端の名前も出ない。まとめた線に入っていても、端子は残す
+  const shown = opts.hiddenSystems
+    ? new Set(visibleCards(cards, design, opts.hiddenSystems).map((c) => c.id))
+    : null;
+  const drawn = (id: string) => !shown || !cardById.has(id) || shown.has(id);
   // 線はあるのに、まとめた線の先頭でないので端が出ないポート。端子を残すと未接続に見えるので描かない
   const bundledPorts = new Set(
     raw
+      .filter((e) => drawn(e.source.node) && drawn(e.target.node))
       .flatMap((e) => [e.source.port, e.target.port])
-      .filter((p): p is string => p !== null && !usedPorts.has(p)),
+      .filter((p): p is string => p !== null && !heads.has(p)),
   );
   const legend = [
     ...new Map(

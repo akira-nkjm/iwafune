@@ -5,6 +5,7 @@ import {
   CARD_W,
   GRID,
   type Margin,
+  NO_MARGIN,
   type Placement,
   PORT_GAP,
   type Pt,
@@ -237,27 +238,51 @@ export function cardSizes(
 
 /** 名前がカードの間のすき間や枠の余白（pack.ts の GAP の半分と FRAME_PAD）に収まる幅 [px]。上は枠の見出しの分だけ狭い */
 const FREE: Margin = { left: 24, right: 24, top: 16, bottom: 24 };
+/** 組立品の中のカードの場合（pack.ts の ASSEMBLY_PAD は枠の余白より狭い） */
+const ASSEMBLY_FREE: Margin = { left: 16, right: 16, top: 16, bottom: 16 };
 
 /**
  * カードの周りに足して空ける幅。まとめた線の名前の列は 1 つの名前より大きく、点を描かないポートの名前はここにしか
- * 出ないので、向かい合う列どうし・隣のカード・枠に重ならないだけ離す。まとめた線の無いカードは入れない。
+ * 出ないので、向かい合う列どうし・隣のカード・枠に重ならないだけ離す。上下の側の名前は線の右へ伸びるので、カードの右の縁からはみ出す分も右に空ける。まとめた線の無い
+ * カードは入れない。`sizes` はカードの大きさ、`offsets` は選び直した端子の位置（portPositions と同じ）。
  */
 export function nameMargins(
   model: DiagramModel,
   placement: Placement,
   plan: PortPlan,
+  sizes: ReadonlyMap<string, Size>,
+  offsets: ReadonlyMap<string, number> = new Map(),
 ): Map<string, Margin> {
-  const cardOf = new Map(model.cards.flatMap((c) => c.ports.map((p) => [p.id, c.id] as const)));
   const out = new Map<string, Margin>();
-  for (const e of endsOf(model, placement)) {
-    const card = cardOf.get(e.port);
-    if (e.names.length === 0 || !card) continue;
-    const side = plan.taps.get(e.edge)?.[e.end] ?? plan.sides.get(e.port) ?? "left";
-    const size = namesSize(e.names);
-    const need = side === "left" || side === "right" ? size.width : size.height;
-    const m = out.get(card) ?? { left: 0, right: 0, top: 0, bottom: 0 };
-    m[side] = Math.max(m[side], snapUp(Math.max(0, need - FREE[side])));
-    out.set(card, m);
+  const ends = endsOf(model, placement);
+  const assemblies = new Set(model.cards.filter((c) => c.assembly).map((c) => c.id));
+  for (const card of model.cards) {
+    const ids = new Set(card.ports.map((p) => p.id));
+    const mine = ends.filter((e) => e.names.length > 0 && ids.has(e.port));
+    if (mine.length === 0) continue;
+    const free = card.parent && assemblies.has(card.parent) ? ASSEMBLY_FREE : FREE;
+    const items = itemsOf(card, plan, ends);
+    const width = sizes.get(card.id)?.width ?? CARD_W;
+    const m = { ...NO_MARGIN };
+    const widen = (side: Side, need: number) => {
+      m[side] = Math.max(m[side], snapUp(Math.max(0, need - free[side])));
+    };
+    for (const e of mine) {
+      const tap = plan.taps.get(e.edge)?.[e.end];
+      const side = tap ?? plan.sides.get(e.port) ?? "left";
+      const size = namesSize(e.names);
+      if (side === "left" || side === "right") {
+        widen(side, size.width);
+        continue;
+      }
+      widen(side, size.height);
+      // 端子からカードの右の縁まで（並びの右端の端子とみなす。選び直した位置があれば、近いほう）
+      const count = items.get(side)?.length ?? 1;
+      const last = (width - (count - 1) * gapOf(card, side)) / 2;
+      const chosen = tap ? undefined : offsets.get(e.port);
+      widen("right", size.width - Math.min(last, chosen === undefined ? last : width - chosen));
+    }
+    out.set(card.id, m);
   }
   return out;
 }
@@ -303,8 +328,11 @@ export function portPositions(
           wanted !== undefined &&
           wanted >= GRID &&
           wanted <= length - GRID &&
-          (first <= gapOf(card, side) || i > 0 || wanted >= first) &&
-          alongs.every((a, j) => j === i || Math.abs(a - wanted) >= (rooms[Math.max(i, j)] ?? 0));
+          (rooms[i] === gapOf(card, side) || wanted >= (rooms[i] ?? 0)) &&
+          // 離す間隔は、動かしたあとに下（右）になるほうの分（順が入れ替わることがある）
+          alongs.every(
+            (a, j) => j === i || Math.abs(a - wanted) >= (rooms[a > wanted ? j : i] ?? 0),
+          );
         if (fits) alongs[i] = wanted;
       });
       sorted.forEach((it, i) => {
