@@ -588,6 +588,7 @@ export type * from "./SettingView";
 export type * from "./Severity";
 export type * from "./ShadowLoss";
 export type * from "./ShadowModel";
+export type * from "./ShadowPhase";
 export type * from "./ShadowingInput";
 export type * from "./ShadowingReport";
 export type * from "./SharedCatalogState";

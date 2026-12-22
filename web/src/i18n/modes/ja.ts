@@ -39,6 +39,8 @@ export const modesJa = {
     lighting: "表示する期間",
     sunlit: "日照",
     eclipseView: "蝕",
+    umbra: "本影",
+    penumbra: "半影",
     sameAsSunlit: "日照時と同じ",
     eclipseOverride: "蝕の上書き",
     restoreSunlit: "日照時に戻す",

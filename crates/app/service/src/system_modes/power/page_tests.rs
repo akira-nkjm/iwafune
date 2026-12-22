@@ -28,7 +28,7 @@ fn analyzed_view_adds_budgets_and_charts_in_design_order() {
         let power = mode.power.as_ref().unwrap();
         assert_eq!(power.id, mode.id);
         assert!(power.sunlit.is_some() && power.eclipse.is_some());
-        assert_eq!(power.charts.len(), 3);
+        assert_eq!(power.charts.len(), 4);
         // 部品別の値の表は変わらない
         assert!(mode.sunlit.total.is_some());
     }
@@ -54,7 +54,7 @@ fn case_limits_the_balance_to_its_mode() {
             .as_ref()
             .unwrap()
     };
-    assert_eq!(power("MISSION").charts.len(), 3);
+    assert_eq!(power("MISSION").charts.len(), 4);
     assert!(power("MISSION").sunlit.is_some());
     assert!(power("NOMINAL").sunlit.is_none());
     assert_eq!(power("NOMINAL").charts[0].id, "generation");
