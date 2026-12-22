@@ -396,7 +396,7 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
     }
   }
 
-  const edges = aggregate(raw);
+  const edges = shareNames(aggregate(raw));
   for (const e of edges) for (const { port } of [e.source, e.target]) if (port) usedPorts.add(port);
   // 線はあるのに、まとめた線の先頭でないので端が出ないポート。端子を残すと未接続に見えるので描かない
   const bundledPorts = new Set(
@@ -445,8 +445,29 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
 /** まとめた線の端に並べる端子の名前の区切り */
 const NAME_SEPARATOR = ",";
 
-/** 線の端の名前を、端子 1 つずつに分ける（まとめた線は複数。上下の側では 1 行に 1 つずつ書く） */
+/** 線の端の名前を、端子 1 つずつに分ける（まとめた線は複数。1 行に 1 つずつ書く） */
 export const endNames = (label: string): string[] => label.split(NAME_SEPARATOR);
+
+/**
+ * 同じ端子から出る線の端の名前をそろえる。名前は端子の脇の同じ場所に書くので、まとめた線の名前の列に、同じ端子の
+ * ほかの線の短い列が重なって隠さないように、どの線にも全部の名前を付ける。
+ */
+function shareNames(edges: DiagramEdge[]): DiagramEdge[] {
+  const names = new Map<string, Set<string>>();
+  const ends = edges.flatMap((e) => [
+    { port: e.source.port, label: e.sourceLabel },
+    { port: e.target.port, label: e.targetLabel },
+  ]);
+  for (const { port, label } of ends)
+    if (port && label) names.set(port, new Set([...(names.get(port) ?? []), ...endNames(label)]));
+  const all = (port: string | null, label: string | null) =>
+    port && label ? [...(names.get(port) ?? [])].join(NAME_SEPARATOR) : label;
+  return edges.map((e) => ({
+    ...e,
+    sourceLabel: all(e.source.port, e.sourceLabel),
+    targetLabel: all(e.target.port, e.targetLabel),
+  }));
+}
 
 /** 同じ 2 枚のカードの間の、同じプロトコル（電源は同じ系統）の辺を 1 本にまとめて「×N」にする */
 function aggregate(raw: DiagramEdge[]): DiagramEdge[] {

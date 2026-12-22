@@ -206,6 +206,30 @@ describe("未接続のポート", () => {
     expect(trx?.ports.map((p) => p.port)).toEqual(["PWR", "CAN", "RF", "SPARE"]);
     expect(trx?.bundled).toEqual(["CAN_B"]);
   });
+
+  it("まとめた線と同じ端子から出るほかの線にも、端の名前を全部書く（短い名前が重なって隠さない）", () => {
+    const can = fixture.nets.find((n) => n.id === "CAN") as NetView;
+    const b1 = { part: "PCDU", port: "CAN_B" };
+    const b2 = { part: "TRX", port: "CAN_B" };
+    const addPort = (id: string) => (p: PartRow) =>
+      p.id === id ? { ...p, ports: [...p.ports, { id: "CAN_B", net: "CAN2" }] } : p;
+    const design: DesignView = {
+      ...fixture,
+      parts: fixture.parts.map(addPort("PCDU")).map(addPort("TRX")),
+      nets: [
+        ...fixture.nets,
+        { ...can, id: "CAN2", master: b1, hub: { port: b1, collects: false }, members: [b1, b2] },
+      ],
+    };
+    const m = buildModel(design, { layers: both, mergeSiblings: false });
+    const at = `${cardNodeId("PCDU")}::CAN1`;
+    const shared = m.edges.flatMap((e) => [
+      ...(e.source.port === at ? [e.sourceLabel] : []),
+      ...(e.target.port === at ? [e.targetLabel] : []),
+    ]);
+    expect(shared.length).toBeGreaterThan(1);
+    for (const label of shared) expect(endNames(label ?? "")).toEqual(["CAN1", "CAN_B"]);
+  });
 });
 
 /** 電源系の下に入れ子のグループ `bus` を作り、PCDU と TRX を入れた設計（RW_X は枠の外） */

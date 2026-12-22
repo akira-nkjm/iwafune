@@ -14,7 +14,7 @@ import { gridUnlinked, placeUnlinked } from "./grid";
 import { endNamesBox, placeLabels, sideOfEnd } from "./labels";
 import { connectedNodes, type Tree, treeOf } from "./pack";
 import { type Arrangement, arrangements, place } from "./place";
-import { cardSizes, planPorts, portPositions } from "./ports";
+import { cardSizes, nameMargins, planPorts, portPositions } from "./ports";
 import { type PortChoice, type Proposal, refinePorts } from "./refine";
 import { type Router, routeKeeping } from "./route";
 import { layoutCost } from "./score";
@@ -88,8 +88,9 @@ function arrange(
   compact(tree, first, ends);
   const plan = planPorts(full, first, choice?.sides);
   const sizes = cardSizes(full, first, plan);
-  const placed = place(tree, arr, (id) => sizes.get(id) ?? base());
-  compact(tree, placed, ends);
+  const margins = nameMargins(full, first, plan);
+  const placed = place(tree, arr, (id) => sizes.get(id) ?? base(), margins);
+  compact(tree, placed, ends, margins);
   const { ports, taps } = portPositions(full, placed, plan, choice?.offsets);
   return {
     boxes: placed.boxes,

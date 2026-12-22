@@ -64,19 +64,22 @@ const NAME_LINE = 9.5;
 export const sideOfEnd = (at: Pt, next: Pt): Side =>
   at.x === next.x ? (next.y > at.y ? "bottom" : "top") : next.x > at.x ? "right" : "left";
 
+/** 端子の名前を縦に並べた大きさ [px]（線とカードからの離れを含む） */
+export const namesSize = (names: readonly string[]) => ({
+  width: Math.max(...names.map((n) => n.length)) * NAME_CHAR + 8,
+  height: names.length * NAME_LINE + 2,
+});
+
 /**
- * まとめた線の端に書く端子の名前が占める箱（置く向きは RoutedEdge の END_LABEL と同じ: 上下の側は線の右に縦に並べ、
- * 左右の側は線の上に 1 行）。線のラベルがこの上に重ならないよう、`placeLabels` で避ける。
+ * まとめた線の端に書く端子の名前が占める箱（置く向きは RoutedEdge の END_LABEL と同じ: 縦に並べて、上下の側は線の右、
+ * 左右の側は線の上）。線のラベルがこの上に重ならないよう、`placeLabels` で避ける。
  */
 export function endNamesBox(at: Pt, side: Side, names: readonly string[]): Box {
-  const stacked = side === "top" || side === "bottom";
-  const chars = stacked ? Math.max(...names.map((n) => n.length)) : names.join(",").length;
-  const width = chars * NAME_CHAR + 4;
-  const height = (stacked ? names.length : 1) * NAME_LINE;
+  const { width, height } = namesSize(names);
   return {
-    x: side === "left" ? at.x - 4 - width : at.x + 4,
-    y: side === "bottom" ? at.y + 2 : at.y - 2 - height,
-    width,
-    height,
+    x: side === "left" ? at.x - width : at.x + 4,
+    y: side === "bottom" ? at.y + 2 : at.y - height,
+    width: width - 4,
+    height: height - 2,
   };
 }

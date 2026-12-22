@@ -122,12 +122,8 @@ function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boole
   );
 }
 
-/**
- * 端子の名前の文字列。まとめた線は名前がいくつもあるので、上下の側では縦に並べる（横に続けると、右隣の端子の
- * 名前と重なる。端子の間隔は名前 1 つ分。layout/ports.ts の gapOf）。左右の側は横に空きがあるので 1 行のまま。
- */
-const endText = (label: string | null | undefined, side: ViewPortSide) =>
-  label && (side === "top" || side === "bottom") ? endNames(label).join("\n") : label;
+/** 端子の名前の文字列。まとめた線は名前がいくつもあるので縦に並べる（場所は layout/ports.ts の nameMargins が空ける） */
+const endText = (label: string | null | undefined) => label && endNames(label).join("\n");
 
 /**
  * 端子の名前を置く向き。カードの外の、線の脇: 上下の側は線の右（上の側は上へ、下の側は下へ）、左右の側は線の上
@@ -159,14 +155,14 @@ function LineLabels({
     { key: "protocol", label: data?.label, at: mid, shift: "translate(-50%, -50%)", main: true },
     {
       key: "source",
-      label: endText(data?.sourceLabel, startSide),
+      label: endText(data?.sourceLabel),
       at: start,
       shift: END_LABEL[startSide],
       main: false,
     },
     {
       key: "target",
-      label: endText(data?.targetLabel, finishSide),
+      label: endText(data?.targetLabel),
       at: finish,
       shift: END_LABEL[finishSide],
       main: false,
@@ -186,6 +182,7 @@ function LineLabels({
               }
               style={{
                 transform: `translate(${at.x}px, ${at.y}px) ${shift}`,
+                textAlign: shift === END_LABEL.left ? "right" : undefined,
                 // 枠（サブシステムの箱）やカードの上に描く。下に描くと枠の地に隠れて読めない
                 zIndex: LABEL_Z,
               }}
