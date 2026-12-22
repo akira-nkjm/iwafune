@@ -8,6 +8,7 @@ export const requirementsJa = {
     tabCompliance: "適合表",
     tabList: "要求の一覧",
     tabGraph: "グラフ",
+    graphVerdictsLoading: "判定を読み込んでいます…",
     graphVerdictsFailed: "判定を読み込めませんでした（グラフは判定なしで表示しています）",
     graphRequirements: "要求（上位 → 下位）",
     graphHint:

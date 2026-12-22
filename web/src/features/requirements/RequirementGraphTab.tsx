@@ -173,6 +173,11 @@ function Graph({
   });
   return (
     <div className="flex flex-col gap-2">
+      {compliance.isPending && (
+        <p role="status" className="text-ink-3 text-xs">
+          {t.graphVerdictsLoading}
+        </p>
+      )}
       {compliance.error && (
         <p role="alert" className="flex items-center gap-2 text-ink-3 text-xs">
           {t.graphVerdictsFailed}
