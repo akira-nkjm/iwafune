@@ -3,6 +3,9 @@ import type { RequirementView } from "@/api/types";
 import {
   buildRequirementGraph,
   connectedTo,
+  edgeSide,
+  focusGraph,
+  relations,
   requirementDepths,
   requirementNodeId,
 } from "./requirement-graph";
@@ -52,4 +55,27 @@ it("lays out source | requirements | verification and links them", () => {
   expect([...hit].sort()).toEqual(
     ["requirement:M", "requirement:R", "source:S", "verify:power.sizing"].sort(),
   );
+});
+
+it("tells what a node depends on from what depends on it, and focuses on them", () => {
+  const reqs = [
+    req("M", { source: "S" }),
+    req("R", { derives_from: ["M"], verify: { analysis: "power.sizing" } }),
+    req("O", { verify: { budget: "mass" } }),
+  ];
+  const g = buildRequirementGraph(reqs);
+  const rel = relations(g, "requirement:R");
+  expect([...rel.up].sort()).toEqual(["requirement:M", "source:S"]);
+  expect([...rel.down]).toEqual(["verify:power.sizing"]);
+  const side = (from: string, to: string) =>
+    edgeSide(rel, "requirement:R", { id: `${from}->${to}`, from, to });
+  expect(side("requirement:M", "requirement:R")).toBe("up");
+  expect(side("requirement:R", "verify:power.sizing")).toBe("down");
+  expect(side("requirement:O", "verify:budget:mass")).toBeNull();
+  const focus = focusGraph(g, "requirement:R");
+  expect(focus.nodes.map((n) => n.id).sort()).toEqual(
+    ["requirement:M", "requirement:R", "source:S", "verify:power.sizing"].sort(),
+  );
+  expect(focus.nodes.every((n) => n.row === 0)).toBe(true);
+  expect(focus.edges).toHaveLength(3);
 });

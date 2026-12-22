@@ -24,13 +24,21 @@ import { Button } from "@/ui/button";
 import {
   buildRequirementGraph,
   connectedTo,
+  edgeSide,
+  focusGraph,
   type GraphNodeKind,
+  relations,
   requirementNodeId,
   verifyKey,
 } from "./requirement-graph";
 
 const COLUMN_W = 300;
+/** 選んだカードから見た線の色: 依存している側（上流）は青、依存されている側（下流）はオレンジ */
+const SIDE_COLOR = { up: "var(--color-cat-blue)", down: "var(--color-cat-orange)" } as const;
 const ROW_H = 80;
+/** 縦向き: 層（列）の間隔と、層の中のカードの間隔 */
+const LAYER_H = 130;
+const SLOT_W = 270;
 
 type NodeData = {
   kind: GraphNodeKind;
@@ -38,6 +46,7 @@ type NodeData = {
   sub?: string;
   verdict?: Verdict | null;
   dim: boolean;
+  vertical: boolean;
   chosen: boolean;
 };
 
@@ -57,19 +66,31 @@ function GraphCard({ data }: NodeProps<Node<NodeData>>) {
         data.dim && "opacity-30",
       )}
     >
-      <Handle type="target" position={Position.Left} className="!bg-ink-4" />
+      <Handle
+        type="target"
+        position={data.vertical ? Position.Top : Position.Left}
+        className="!bg-ink-4"
+      />
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0 break-words font-medium font-mono text-[12px]">{data.title}</span>
         {data.verdict && <VerdictPill verdict={data.verdict} />}
       </div>
       {data.sub && <div className="mt-0.5 line-clamp-1 text-ink-3 text-xs">{data.sub}</div>}
-      <Handle type="source" position={Position.Right} className="!bg-ink-4" />
+      <Handle
+        type="source"
+        position={data.vertical ? Position.Bottom : Position.Right}
+        className="!bg-ink-4"
+      />
     </div>
   );
 }
 
-function GraphHeader({ data }: NodeProps<Node<{ text: string }>>) {
-  return <div className="w-60 font-medium text-ink-3 text-xs">{data.text}</div>;
+function GraphHeader({ data }: NodeProps<Node<{ text: string; vertical: boolean }>>) {
+  return (
+    <div className={cn("font-medium text-ink-3 text-xs", data.vertical ? "w-32" : "w-60")}>
+      {data.text}
+    </div>
+  );
 }
 
 const nodeTypes = { card: GraphCard, header: GraphHeader };
@@ -112,13 +133,23 @@ function Graph({
   const { data: report, refetch: again } = compliance;
   const common = useT().common;
   const [chosen, setChosen] = useState<string | null>(null);
-  const graph = useMemo(() => buildRequirementGraph(requirements), [requirements]);
+  const [focus, setFocus] = useState(false);
+  // 向き: 横（左が上位）か縦（上が上位）か
+  const [vertical, setVertical] = useState(false);
+  const full = useMemo(() => buildRequirementGraph(requirements), [requirements]);
+  // 絞り込み: 選んだカードとその上下のつながりだけを、行を詰めて出す（選択が無ければ全体）
+  const focused = focus && chosen !== null && full.nodes.some((n) => n.id === chosen);
+  const graph = useMemo(
+    () => (focused && chosen ? focusGraph(full, chosen) : full),
+    [full, focused, chosen],
+  );
   const verdicts = useMemo(
     () => new Map((report?.rows ?? []).map((row) => [row.id, row.verdict])),
     [report],
   );
   const byId = useMemo(() => new Map(requirements.map((r) => [r.id, r])), [requirements]);
   const lit = useMemo(() => (chosen ? connectedTo(graph, chosen) : null), [graph, chosen]);
+  const rel = useMemo(() => (chosen ? relations(graph, chosen) : null), [graph, chosen]);
 
   const nodes: Node<NodeData>[] = graph.nodes.map((n) => {
     const r = n.requirement ? byId.get(n.requirement) : undefined;
@@ -134,7 +165,9 @@ function Graph({
     return {
       id: n.id,
       type: "card",
-      position: { x: n.column * COLUMN_W, y: n.row * ROW_H },
+      position: vertical
+        ? { x: n.row * SLOT_W, y: n.column * LAYER_H }
+        : { x: n.column * COLUMN_W, y: n.row * ROW_H },
       draggable: false,
       data: {
         kind: n.kind,
@@ -142,6 +175,7 @@ function Graph({
         sub: r && r.label !== r.id ? r.label : r && localized(r.statement, r.statement_en),
         verdict: r ? verdicts.get(r.id) : undefined,
         dim: lit !== null && !lit.has(n.id),
+        vertical,
         chosen: n.id === chosen,
       },
     };
@@ -153,22 +187,29 @@ function Graph({
     { column: 1, text: t.graphRequirements },
   ];
   if (graph.nodes.some((n) => n.kind === "verify")) heads.push({ column: columns, text: t.verify });
-  const headers: Node<{ text: string }>[] = heads.map((h) => ({
+  const headers: Node<{ text: string; vertical: boolean }>[] = heads.map((h) => ({
     id: `header:${h.column}`,
     type: "header",
-    position: { x: h.column * COLUMN_W, y: -44 },
+    position: vertical
+      ? { x: -150, y: h.column * LAYER_H + 12 }
+      : { x: h.column * COLUMN_W, y: -44 },
     draggable: false,
     selectable: false,
-    data: { text: h.text },
+    data: { text: h.text, vertical },
   }));
   const edges: Edge[] = graph.edges.map((e) => {
-    const on = lit === null || (lit.has(e.from) && lit.has(e.to));
+    const side = chosen && rel ? edgeSide(rel, chosen, e) : null;
+    const on = lit === null || side !== null;
     return {
       id: e.id,
       source: e.from,
       target: e.to,
-      animated: lit !== null && on,
-      style: { opacity: on ? 1 : 0.15, strokeWidth: lit !== null && on ? 2 : 1 },
+      animated: side !== null,
+      style: {
+        opacity: on ? 1 : 0.12,
+        strokeWidth: side ? 2.5 : 1,
+        ...(side ? { stroke: SIDE_COLOR[side] } : {}),
+      },
     };
   });
   return (
@@ -186,6 +227,33 @@ function Graph({
           </Button>
         </p>
       )}
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <Button
+          size="sm"
+          variant={focused ? "default" : "outline"}
+          aria-pressed={focused}
+          disabled={chosen === null}
+          onClick={() => setFocus((f) => !f)}
+        >
+          {t.graphFocus}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={vertical}
+          onClick={() => setVertical((v) => !v)}
+        >
+          {vertical ? t.graphHorizontal : t.graphVertical}
+        </Button>
+        <span className="flex items-center gap-1 text-ink-3">
+          <span className="inline-block h-0.5 w-5" style={{ background: SIDE_COLOR.up }} />
+          {t.graphUp}
+        </span>
+        <span className="flex items-center gap-1 text-ink-3">
+          <span className="inline-block h-0.5 w-5" style={{ background: SIDE_COLOR.down }} />
+          {t.graphDown}
+        </span>
+      </div>
       <div
         className="h-[calc(100vh-21rem)] min-h-96 rounded-md border border-line"
         data-testid="requirement-graph"
@@ -196,7 +264,8 @@ function Graph({
           nodeTypes={nodeTypes}
           nodesDraggable={false}
           nodesConnectable={false}
-          defaultViewport={{ x: 24, y: 64, zoom: 0.85 }}
+          key={vertical ? "vertical" : "horizontal"}
+          defaultViewport={vertical ? { x: 230, y: 24, zoom: 0.8 } : { x: 24, y: 64, zoom: 0.85 }}
           panOnScroll
           zoomOnDoubleClick={false}
           minZoom={0.2}

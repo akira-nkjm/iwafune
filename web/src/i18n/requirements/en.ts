@@ -13,6 +13,11 @@ export const requirementsEn: typeof requirementsJa = {
     graphVerdictsLoading: "Loading verdicts…",
     graphVerdictsFailed: "The verdicts could not be loaded (the graph is shown without them)",
     graphRequirements: "Requirements (parent → child)",
+    graphFocus: "Show only the selected card and its links",
+    graphVertical: "Vertical layout (parents on top)",
+    graphHorizontal: "Horizontal layout (parents on the left)",
+    graphUp: "Depends on (upstream)",
+    graphDown: "Depended on by (downstream)",
     graphHint:
       "Click to highlight what a node depends on and what depends on it; double-click to edit. Parent links are `derives_from` (a child points to its parent)",
     add: "Add requirement",

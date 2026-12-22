@@ -89,24 +89,54 @@ export function buildRequirementGraph(reqs: RequirementView[]): RequirementGraph
   return { nodes, edges };
 }
 
-/** `id` から辺をさかのぼった先と、たどった先（自分も含む）。クリックしたノードの上下のつながりを強調する */
-export function connectedTo(graph: RequirementGraph, id: string): Set<string> {
-  const out = new Set([id]);
-  for (const dir of ["up", "down"] as const) {
+/** `id` が依存している先（辺をさかのぼった先）と、`id` に依存しているもの（辺をたどった先）。どちらも `id` 自身は含まない */
+export type Relations = { up: Set<string>; down: Set<string> };
+
+export function relations(graph: RequirementGraph, id: string): Relations {
+  const walk = (dir: "up" | "down") => {
+    const out = new Set<string>();
     const stack = [id];
-    const done = new Set<string>();
     while (stack.length > 0) {
       const at = stack.pop() ?? "";
-      if (done.has(at)) continue;
-      done.add(at);
       for (const e of graph.edges) {
         const next = dir === "up" ? (e.to === at ? e.from : null) : e.from === at ? e.to : null;
-        if (next) {
+        if (next && next !== id && !out.has(next)) {
           out.add(next);
           stack.push(next);
         }
       }
     }
-  }
-  return out;
+    return out;
+  };
+  return { up: walk("up"), down: walk("down") };
+}
+
+/** `id` と、その上下のつながり（自分も含む）。クリックしたノードの強調に使う */
+export function connectedTo(graph: RequirementGraph, id: string): Set<string> {
+  const { up, down } = relations(graph, id);
+  return new Set([id, ...up, ...down]);
+}
+
+/** 辺の向き（選んだノードから見て、依存している側か、依存されている側か）。つながっていなければ null */
+export function edgeSide(rel: Relations, id: string, edge: GraphEdge): "up" | "down" | null {
+  const inUp = (n: string) => n === id || rel.up.has(n);
+  const inDown = (n: string) => n === id || rel.down.has(n);
+  if (inUp(edge.from) && inUp(edge.to)) return "up";
+  if (inDown(edge.from) && inDown(edge.to)) return "down";
+  return null;
+}
+
+/** `id` とその上下のつながりだけを残したグラフ。列は変えず、列の中の行を上から詰め直す */
+export function focusGraph(graph: RequirementGraph, id: string): RequirementGraph {
+  const keep = connectedTo(graph, id);
+  const rows = new Map<number, number>();
+  const nodes = graph.nodes
+    .filter((n) => keep.has(n.id))
+    .sort((a, b) => a.column - b.column || a.row - b.row)
+    .map((n) => {
+      const row = rows.get(n.column) ?? 0;
+      rows.set(n.column, row + 1);
+      return { ...n, row };
+    });
+  return { nodes, edges: graph.edges.filter((e) => keep.has(e.from) && keep.has(e.to)) };
 }
