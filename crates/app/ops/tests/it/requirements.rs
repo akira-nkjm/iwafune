@@ -155,7 +155,17 @@ fn removing_a_parent_requirement_drops_it_from_its_children() {
         id: "R_LINK_MARGIN".into(),
     };
     let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
-    assert!(!written(&p, "requirements/R_LINK_S.toml").contains("derives_from"));
+    let child = p
+        .changes
+        .iter()
+        .find(|c| c.path == "requirements/R_LINK_S.toml")
+        .expect("the child requirement must be rewritten");
+    assert!(
+        child
+            .after
+            .as_deref()
+            .is_some_and(|t| !t.contains("derives_from"))
+    );
 }
 
 #[test]
