@@ -9,6 +9,20 @@ export const requirementsEn: typeof requirementsJa = {
       "requirements/<ID>.toml (statement, constraint, quantification, source). The compliance table collects the verdicts of the analysis checks and budgets that verify each requirement, over the cases it must hold for",
     tabCompliance: "Compliance",
     tabList: "Requirements",
+    tabGraph: "Graph",
+    graphVerdictsLoading: "Loading verdicts…",
+    graphVerdictsFailed: "The verdicts could not be loaded (the graph is shown without them)",
+    graphRequirements: "Requirements (parent → child)",
+    graphFocus: "Show only the selected card and its links",
+    graphVertical: "Vertical layout (parents on top)",
+    graphHorizontal: "Horizontal layout (parents on the left)",
+    graphSummary: (id: string) => `Update the parent requirements of ${id}`,
+    graphCycle: (parent: string, child: string) =>
+      `${parent} cannot be the parent of ${child}: that would make a cycle (${parent} descends from ${child})`,
+    graphUp: "Depends on (upstream)",
+    graphDown: "Depended on by (downstream)",
+    graphHint:
+      "Click to highlight what a node depends on and what depends on it; double-click to edit. Drag from the dot on the right of a parent (bottom in the vertical layout) to a child to link them; select a link and press Delete to remove it. Parent links are `derives_from` (a child points to its parent)",
     add: "Add requirement",
     edit: "Edit",
     remove: "Remove",
@@ -62,6 +76,9 @@ export const requirementsEn: typeof requirementsJa = {
       quantityHint:
         "Mass, Power, Temperature, … The unit of the constraint must have this dimension",
       source: "Source",
+      derivesFrom: "Parent requirements",
+      derivesFromHint:
+        "Comma-separated IDs of the requirements this one derives from (e.g. R_MISSION). Cycles and unknown IDs are reported by the check",
       kind: "Direction of the constraint",
       value: "Value",
       tolerance: "Tolerance (equal only)",

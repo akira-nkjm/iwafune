@@ -51,6 +51,12 @@ fn requirement_of(t: &RequirementText) -> Result<Requirement> {
         statement_en: owned(&t.statement_en),
         quantity: t.quantity.trim().to_owned(),
         source: owned(&t.source).map(Into::into),
+        derives_from: given(&t.derives_from)
+            .map(list_from_text)
+            .unwrap_or_default()
+            .into_iter()
+            .map(Into::into)
+            .collect(),
         input: given(&t.input)
             .map(|i| i.parse().map_err(invalid))
             .transpose()?,

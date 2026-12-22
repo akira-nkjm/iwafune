@@ -240,10 +240,11 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 ### Requirements
 
-**What it shows.** Requirements has two tabs:
+**What it shows.** Requirements has three tabs:
 
 - **Compliance**: one row per requirement with the requirement text, the constraint, the cases, the "Verified by" analysis or budget, the result and the verdict. At the top, counts: "Requirements", "Met", "Warning", "Violated" and "Not verified". A row that is not verified says why: "No analysis check or budget is linked", "Inputs are missing", "The analysis failed", and so on. A verified row can also carry a note below its result, such as an allocation row that could not be read while the requirement's limit was still compared.
 - **Requirements**: the list, with "Add requirement", "Edit" and "Remove".
+- **Graph**: sources, requirements (parents on the left, children to the right) and the analyses or budgets that verify them, joined by lines. A requirement shows its verdict. Click a node to highlight what it depends on and what depends on it; double-click a requirement to edit it. Parent links are the "Parent requirements" field of the dialog (`derives_from`), or drag from a parent to a child in the graph to link them. Select a link and press Delete to remove it. A link that would make a cycle is refused.
 
 **What you can edit.** Requirements. The dialog takes a short name, the statement (and an English statement), the dimension of the constrained quantity, the source, the direction of the constraint and the value, the cases it must hold in, and either a verifying analysis with its check key or a verifying budget. Typed quantities are read exactly as in `fune requirement add`.
 

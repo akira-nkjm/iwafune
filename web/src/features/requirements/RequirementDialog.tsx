@@ -97,6 +97,7 @@ export function RequirementDialog({
           />
         </Field>
         {input("statement_en", td.statementEn)}
+        {input("derives_from", td.derivesFrom, "R_MISSION", td.derivesFromHint)}
         {select(
           "source",
           td.source,

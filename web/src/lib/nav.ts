@@ -57,7 +57,7 @@ function withSearch(path: string, search: Record<string, string | null | undefin
 }
 
 /** 要求のページのタブ（適合表は既定のタブで、URL に足さない） */
-export type RequirementsTab = "list";
+export type RequirementsTab = "list" | "graph";
 
 /** 軌道のページのタブ（既定のタブは今までの軌道の内容で、URL に足さない） */
 export type OrbitTab = "viewer";

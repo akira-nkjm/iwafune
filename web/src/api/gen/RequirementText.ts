@@ -26,6 +26,10 @@ quantity: string,
  */
 source?: string | null, 
 /**
+ * 上位の要求の ID（カンマ区切り。`"R_MISSION,R_ORBIT"`）
+ */
+derives_from?: string | null, 
+/**
  * `at_most` / `at_least` / `equal` / `range`
  */
 kind: string, 

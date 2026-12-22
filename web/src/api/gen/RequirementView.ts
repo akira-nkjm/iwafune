@@ -16,7 +16,11 @@ label: string, statement: string, statement_en: string | null,
 /**
  * 制約する量の次元名
  */
-quantity: string, source: string | null, constraint: ConstraintView, quantify: Quantification, verify: Verification, 
+quantity: string, source: string | null, 
+/**
+ * 上位の要求の ID（子が親を指す）
+ */
+derives_from: Array<string>, constraint: ConstraintView, quantify: Quantification, verify: Verification, 
 /**
  * 解析の入力として与える値（`mission_duration`。無ければ null）
  */

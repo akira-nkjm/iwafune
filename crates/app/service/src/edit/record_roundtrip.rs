@@ -109,6 +109,7 @@ fn fully_populated_records_survive_the_dialog_text() {
         statement_en: Some("The mission shall last".into()),
         quantity: "Time".into(),
         source: Some("sys_judgement".into()),
+        derives_from: vec!["REQ_PARENT".into()],
         input: Some(RequirementInput::MissionDuration),
         constraint: Constraint {
             kind: ConstraintKind::Range,

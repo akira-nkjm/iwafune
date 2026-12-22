@@ -47,6 +47,7 @@ pub(super) fn check_requirements(ctx: &mut Ctx) {
                 "A requirement should name its source (a source ID in sources/)",
             );
         }
+        check_derives_from(ctx, r, &entity);
         check_constraint(ctx, r, &entity);
         check_quantify(ctx, r, &entity);
         check_verify(ctx, r, &entity);
@@ -67,6 +68,66 @@ fn report(
     let keys: Vec<&str> = field.split('.').collect();
     let target = Some(Target::requirement(r.id.as_str(), Some(field)));
     ctx.error(code, entity, &keys, target, message);
+}
+
+/// 親子（`derives_from`）: 自己参照・存在しない ID・重複・循環。循環は、辿って自分に戻る要求のそれぞれに 1 件ずつ出す。
+fn check_derives_from(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
+    let mut seen = std::collections::BTreeSet::new();
+    for parent in &r.derives_from {
+        let target = || Some(Target::requirement(r.id.as_str(), Some("derives_from")));
+        let keys = ["derives_from"];
+        if parent == &r.id {
+            let msg = "A requirement cannot derive from itself";
+            ctx.error("requirement.derives_self", entity, &keys, target(), msg);
+        } else if !ctx.design.requirements.contains_key(parent.as_str()) {
+            let msg = format!("Requirement `{parent}` is not defined");
+            ctx.error("ref.requirement", entity, &keys, target(), msg);
+        }
+        if !seen.insert(parent.as_str()) {
+            let msg = format!("`{parent}` is listed more than once");
+            ctx.error(
+                "requirement.derives_duplicate",
+                entity,
+                &keys,
+                target(),
+                msg,
+            );
+        }
+    }
+    if derives_cycle(ctx.design, r) {
+        let target = Some(Target::requirement(r.id.as_str(), Some("derives_from")));
+        let msg = "The derives_from chain leads back to this requirement";
+        ctx.error(
+            "requirement.derives_cycle",
+            entity,
+            &["derives_from"],
+            target,
+            msg,
+        );
+    }
+}
+
+/// `r` から親を辿って `r` に戻るか（存在しない ID・自己参照は別の検査が見るので辿らない）。
+fn derives_cycle(design: &crate::design::Design, r: &Requirement) -> bool {
+    let mut stack: Vec<&str> = r
+        .derives_from
+        .iter()
+        .map(|p| p.as_str())
+        .filter(|p| *p != r.id.as_str())
+        .collect();
+    let mut visited = std::collections::BTreeSet::new();
+    while let Some(id) = stack.pop() {
+        if id == r.id.as_str() {
+            return true;
+        }
+        if !visited.insert(id) {
+            continue;
+        }
+        if let Some(p) = design.requirements.get(id) {
+            stack.extend(p.derives_from.iter().map(|x| x.as_str()));
+        }
+    }
+    false
 }
 
 /// 制約: 向きに合う欄だけが書かれていること、値が `quantity` の次元であること、幅が 0 以上、範囲の下限が上限以下。
