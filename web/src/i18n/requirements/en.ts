@@ -16,10 +16,13 @@ export const requirementsEn: typeof requirementsJa = {
     graphFocus: "Show only the selected card and its links",
     graphVertical: "Vertical layout (parents on top)",
     graphHorizontal: "Horizontal layout (parents on the left)",
+    graphSummary: (id: string) => `Update the parent requirements of ${id}`,
+    graphCycle: (parent: string, child: string) =>
+      `${parent} cannot be the parent of ${child}: that would make a cycle (${parent} descends from ${child})`,
     graphUp: "Depends on (upstream)",
     graphDown: "Depended on by (downstream)",
     graphHint:
-      "Click to highlight what a node depends on and what depends on it; double-click to edit. Parent links are `derives_from` (a child points to its parent)",
+      "Click to highlight what a node depends on and what depends on it; double-click to edit. Drag from the dot on the right of a parent (bottom in the vertical layout) to a child to link them; select a link and press Delete to remove it. Parent links are `derives_from` (a child points to its parent)",
     add: "Add requirement",
     edit: "Edit",
     remove: "Remove",

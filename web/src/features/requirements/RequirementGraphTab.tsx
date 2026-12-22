@@ -2,6 +2,7 @@ import "@xyflow/react/dist/style.css";
 import { useQuery } from "@tanstack/react-query";
 import {
   Background,
+  type Connection,
   Controls,
   type Edge,
   Handle,
@@ -11,7 +12,9 @@ import {
   ReactFlow,
 } from "@xyflow/react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useEnumLabel } from "@/api/labels";
+import { useSetText, useUnsetText } from "@/api/ops";
 import { q } from "@/api/queries";
 import type { DesignView, RequirementText, RequirementView, Verdict } from "@/api/types";
 import { localized, useT } from "@/i18n";
@@ -133,7 +136,11 @@ function Graph({
   const { data: report, refetch: again } = compliance;
   const common = useT().common;
   const [chosen, setChosen] = useState<string | null>(null);
+  const setText = useSetText();
+  const unsetText = useUnsetText();
   const [focus, setFocus] = useState(false);
+  /** 選んだ線（edges は props で渡すので、選択の状態はここで持つ） */
+  const [pickedEdge, setPickedEdge] = useState<string | null>(null);
   // 向き: 横（左が上位）か縦（上が上位）か
   const [vertical, setVertical] = useState(false);
   const full = useMemo(() => buildRequirementGraph(requirements), [requirements]);
@@ -150,6 +157,45 @@ function Graph({
   const byId = useMemo(() => new Map(requirements.map((r) => [r.id, r])), [requirements]);
   const lit = useMemo(() => (chosen ? connectedTo(graph, chosen) : null), [graph, chosen]);
   const rel = useMemo(() => (chosen ? relations(graph, chosen) : null), [graph, chosen]);
+
+  /** 子 `child` の親の一覧を `parents` に書き換える（空なら欄ごと消す）。書き方の検査は service と dry_run が行う */
+  const writeParents = (child: string, parents: string[]) => {
+    const path = `requirements.${child}.derives_from`;
+    const summary = t.graphSummary(child);
+    if (parents.length === 0) unsetText.mutate({ path, summary });
+    else setText.mutate({ path, value: parents.join(","), summary });
+  };
+  /** ノードの ID → 要求の ID（要求のノードでなければ null） */
+  const requirementOf = (nodeId: string) =>
+    nodeId.startsWith("requirement:") ? nodeId.slice("requirement:".length) : null;
+  const connect = (c: Connection) => {
+    const parent = requirementOf(c.source);
+    const child = requirementOf(c.target);
+    const view = child ? byId.get(child) : undefined;
+    if (!(parent && child && view) || parent === child) return;
+    if (view.derives_from.includes(parent)) return;
+    // 子から親をたどって届くなら、つなぐと循環になる（確定前に断る。service の検査も同じ規則）
+    if (relations(full, c.target).down.has(c.source)) {
+      toast.error(t.graphCycle(parent, child));
+      return;
+    }
+    writeParents(child, [...view.derives_from, parent]);
+  };
+  const disconnect = (gone: Edge[]) => {
+    const remaining = new Map<string, string[]>();
+    for (const e of gone) {
+      const parent = requirementOf(e.source);
+      const child = requirementOf(e.target);
+      const view = child ? byId.get(child) : undefined;
+      if (!(parent && child && view)) continue;
+      remaining.set(
+        child,
+        (remaining.get(child) ?? view.derives_from).filter((p) => p !== parent),
+      );
+    }
+    setPickedEdge(null);
+    for (const [child, parents] of remaining) writeParents(child, parents);
+  };
 
   const nodes: Node<NodeData>[] = graph.nodes.map((n) => {
     const r = n.requirement ? byId.get(n.requirement) : undefined;
@@ -204,10 +250,14 @@ function Graph({
       id: e.id,
       source: e.from,
       target: e.to,
+      // 親子の線だけが消せる（出典・確かめる先の線は、要求の別の欄の編集）
+      selected: e.id === pickedEdge,
+      deletable: requirementOf(e.from) !== null && requirementOf(e.to) !== null,
       animated: side !== null,
       style: {
         opacity: on ? 1 : 0.12,
-        strokeWidth: side ? 2.5 : 1,
+        strokeWidth: side || e.id === pickedEdge ? 2.5 : 1,
+        ...(e.id === pickedEdge ? { strokeDasharray: "6 3" } : {}),
         ...(side ? { stroke: SIDE_COLOR[side] } : {}),
       },
     };
@@ -263,13 +313,22 @@ function Graph({
           edges={edges}
           nodeTypes={nodeTypes}
           nodesDraggable={false}
-          nodesConnectable={false}
+          nodesConnectable
+          isValidConnection={(c) =>
+            requirementOf(c.source) !== null && requirementOf(c.target) !== null
+          }
+          onConnect={connect}
+          onEdgesDelete={disconnect}
+          deleteKeyCode={["Delete", "Backspace"]}
           key={vertical ? "vertical" : "horizontal"}
           defaultViewport={vertical ? { x: 230, y: 24, zoom: 0.8 } : { x: 24, y: 64, zoom: 0.85 }}
           panOnScroll
           zoomOnDoubleClick={false}
           minZoom={0.2}
           proOptions={{ hideAttribution: true }}
+          onEdgeClick={(_, e) => {
+            setPickedEdge(e.id);
+          }}
           onNodeClick={(_, n) => setChosen((c) => (c === n.id ? null : n.id))}
           onNodeDoubleClick={(_, n) => {
             const id = n.id.startsWith(requirementNodeId(""))
@@ -278,7 +337,10 @@ function Graph({
             const r = id ? byId.get(id) : undefined;
             if (r) onEdit(r.text);
           }}
-          onPaneClick={() => setChosen(null)}
+          onPaneClick={() => {
+            setChosen(null);
+            setPickedEdge(null);
+          }}
         >
           <Background gap={20} size={1} />
           <Controls showInteractive={false} />

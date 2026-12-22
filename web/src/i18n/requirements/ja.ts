@@ -14,10 +14,13 @@ export const requirementsJa = {
     graphFocus: "選んだカードの前後だけ表示",
     graphVertical: "縦向きにする（上が上位）",
     graphHorizontal: "横向きにする（左が上位）",
+    graphSummary: (id: string) => `要求 ${id} の上位の要求を更新`,
+    graphCycle: (parent: string, child: string) =>
+      `${parent} を ${child} の親にすると循環します（${parent} は ${child} の子孫です）`,
     graphUp: "依存している先（上流）",
     graphDown: "依存されている側（下流）",
     graphHint:
-      "クリックで上下のつながりを色付きで強調（「前後だけ表示」で絞り込み）、ダブルクリックで編集。親子は `derives_from`（子が親を指す）",
+      "クリックで上下のつながりを色付きで強調（「前後だけ表示」で絞り込み）、ダブルクリックで編集。要求どうしは、親の右（縦向きでは下）の点から子の点へドラッグでつなぎ、線を選んで Delete で外せます。親子は `derives_from`（子が親を指す）",
     add: "要求を追加",
     edit: "編集",
     remove: "削除",
