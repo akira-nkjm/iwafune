@@ -45,6 +45,10 @@ struct Record {
 }
 
 fn read(file: &Path) -> Option<Record> {
+    // 通常のファイルだけ読む（FIFO などの特殊ファイルで、読み取りが止まらないように）
+    if !std::fs::metadata(file).ok()?.is_file() {
+        return None;
+    }
     let text = std::fs::read_to_string(file).ok()?;
     let mut lines = text.lines();
     let at = lines.next()?.trim().parse().ok()?;
@@ -101,12 +105,14 @@ pub fn pending(file: &Path, current: &str) -> Option<Notice> {
     })
 }
 
-/// 前回の確認から間隔が過ぎているか（記録が無い・読めない・時計が戻ったときも確認する）。
+/// 前回の確認から間隔が過ぎているか（記録が無い・読めない・記録が 1 日より先の時刻のときも確認する）。
 pub fn is_due(file: &Path, now: SystemTime) -> bool {
     match read(file) {
-        Some(r) => unix(now)
-            .checked_sub(r.at)
-            .is_none_or(|elapsed| elapsed >= INTERVAL.as_secs()),
+        // 時計が少し戻っても 1 日は待つ。記録が 1 日より先の時刻なら壊れているとみて確認する
+        Some(r) => match unix(now).checked_sub(r.at) {
+            Some(elapsed) => elapsed >= INTERVAL.as_secs(),
+            None => r.at - unix(now) > INTERVAL.as_secs(),
+        },
         None => true,
     }
 }
@@ -216,6 +222,25 @@ mod tests {
             Err(ServiceError::Data("offline".into()))
         });
         assert!(pending(&file, "0.12.0").is_some());
+    }
+
+    #[test]
+    fn clock_going_back_waits_but_far_future_record_is_due() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("update-check");
+        refresh_with(&file, at(1_000_000), &release("0.13.0"));
+        assert!(!is_due(&file, at(1_000_000 - 3600)));
+        assert!(is_due(&file, at(1_000_000 - 2 * 24 * 3600)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn special_file_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("update-check");
+        std::fs::create_dir(&file).unwrap();
+        assert!(is_due(&file, at(1)));
+        assert_eq!(pending(&file, "0.12.0"), None);
     }
 
     #[test]
