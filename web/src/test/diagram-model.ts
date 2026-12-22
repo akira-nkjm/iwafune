@@ -5,7 +5,7 @@ import { toneVar, uiVar } from "@/lib/tone";
 // biome-ignore format: generated snapshot, one record per line keeps the data reviewable.
 export const diagramDemo: DiagramModel = {
   containers: [
-    {"id":"group:aocs","label":"姿勢系","tone":"blue","parent":null},
+    {"id":"group:aocs","label":"AOCS","tone":"blue","parent":null},
     {"id":"group:cdh","label":"C&DH","tone":"navy","parent":null},
     {"id":"group:comm","label":"通信","tone":"gold","parent":null},
     {"id":"group:payload","label":"ミッション機器","tone":"rose","parent":null},
@@ -18,7 +18,7 @@ export const diagramDemo: DiagramModel = {
     {"id":"card:BAT","label":"BAT","sub":"local/bat_2s2p","role":"battery","tone":"green","members":["BAT"],"count":1,"parent":"group:power","ports":[{"id":"card:BAT::PWR","port":"PWR"}],"assembly":false},
     {"id":"card:BUS_FRAME","label":"BUS_FRAME","sub":"structure","role":"structure","tone":"violet","members":["BUS_FRAME"],"count":1,"parent":"group:structure","ports":[],"assembly":false},
     {"id":"card:CAM","label":"CAM","sub":"local/cam_ms_5m","role":"camera","tone":"rose","members":["CAM"],"count":1,"parent":"group:payload","ports":[{"id":"card:CAM::DATA","port":"DATA"},{"id":"card:CAM::PWR","port":"PWR"}],"assembly":false},
-    {"id":"card:CELL_MOD_1","label":"CELL_MOD","sub":"local/tj_module_5","role":"solar_panel","tone":"green","members":["CELL_MOD_1","CELL_MOD_2","CELL_MOD_3","CELL_MOD_4"],"count":4,"parent":"card:SAP_PY","ports":[{"id":"card:CELL_MOD_1::PWR","port":"PWR"}],"assembly":false},
+    {"id":"card:CELLS","label":"CELLS","sub":"local/tj_cell_30","role":"solar_panel","tone":"green","members":["CELLS"],"count":20,"parent":"card:SAP_PY","ports":[{"id":"card:CELLS::PWR","port":"PWR"}],"assembly":false},
     {"id":"card:EPT","label":"EPT","sub":"propulsion_thruster","role":"propulsion_thruster","tone":"magenta","members":["EPT"],"count":1,"parent":"group:propulsion","ports":[],"assembly":false},
     {"id":"card:GPS","label":"GPS","sub":"local/gps_l1","role":"gps","tone":"blue","members":["GPS"],"count":1,"parent":"group:aocs","ports":[{"id":"card:GPS::DATA","port":"DATA"},{"id":"card:GPS::PWR","port":"PWR"}],"assembly":false},
     {"id":"card:HTR_BAT","label":"HTR_BAT","sub":"heater","role":"heater","tone":"orange","members":["HTR_BAT"],"count":1,"parent":"group:thermal","ports":[{"id":"card:HTR_BAT::PWR","port":"PWR"}],"assembly":false},
@@ -36,7 +36,7 @@ export const diagramDemo: DiagramModel = {
     {"id":"card:SAP_PY","label":"SAP_PY","sub":"structure","role":"structure","tone":"green","members":["SAP_PY"],"count":1,"parent":"group:power","ports":[],"assembly":true},
     {"id":"card:SP_MX","label":"SP","sub":"local/sp_2u3u","role":"solar_panel","tone":"green","members":["SP_MX","SP_PX"],"count":2,"parent":"group:power","ports":[{"id":"card:SP_MX::PWR","port":"PWR"}],"assembly":false},
     {"id":"card:SP_MY","label":"SP","sub":"local/sp_1u3u","role":"solar_panel","tone":"green","members":["SP_MY","SP_PY"],"count":2,"parent":"group:power","ports":[{"id":"card:SP_MY::PWR","port":"PWR"}],"assembly":false},
-    {"id":"card:SS_MX","label":"SS","sub":"local/fss_60","role":"sun_sensor","tone":"blue","members":["SS_MX","SS_MY","SS_MZ","SS_PX"],"count":4,"parent":"group:aocs","ports":[{"id":"card:SS_MX::PWR","port":"PWR"}],"assembly":false},
+    {"id":"card:SS_MX","label":"SS","sub":"local/fss_60","role":"sun_sensor","tone":"blue","members":["SS_MX","SS_MY","SS_PX","SS_PY"],"count":4,"parent":"group:aocs","ports":[{"id":"card:SS_MX::PWR","port":"PWR"}],"assembly":false},
     {"id":"card:STT","label":"STT","sub":"local/stt_nano","role":"star_tracker","tone":"blue","members":["STT"],"count":1,"parent":"group:aocs","ports":[{"id":"card:STT::DATA","port":"DATA"},{"id":"card:STT::PWR","port":"PWR"}],"assembly":false},
     {"id":"card:STX","label":"STX","sub":"local/sband_tx_2m","role":"transceiver","tone":"gold","members":["STX"],"count":1,"parent":"group:comm","ports":[{"id":"card:STX::DATA","port":"DATA"},{"id":"card:STX::PWR","port":"PWR"}],"assembly":false},
     {"id":"card:UHF_TRX","label":"UHF_TRX","sub":"local/uhf_trx_9k6","role":"transceiver","tone":"gold","members":["UHF_TRX"],"count":1,"parent":"group:comm","ports":[{"id":"card:UHF_TRX::DATA","port":"DATA"},{"id":"card:UHF_TRX::PWR","port":"PWR"}],"assembly":false},
@@ -64,7 +64,7 @@ export const diagramDemo: DiagramModel = {
     {"id":"P5V#2","layer":"power","nets":["P5V"],"ends":"PCDU.OUT2>MTQ_X.PWR","source":{"node":"card:PCDU","port":"card:PCDU::OUT2"},"target":{"node":"card:MTQ_X","port":"card:MTQ_X::PWR"},"label":null,"sourceLabel":"OUT2","targetLabel":"PWR","color":toneVar.magenta,"dashed":false,"detach":null},
     {"id":"P5V#3","layer":"power","nets":["P5V"],"ends":"PCDU.OUT2>STT.PWR","source":{"node":"card:PCDU","port":"card:PCDU::OUT2"},"target":{"node":"card:STT","port":"card:STT::PWR"},"label":null,"sourceLabel":"OUT2","targetLabel":"PWR","color":toneVar.magenta,"dashed":false,"detach":{"part":"STT","port":"PWR"}},
     {"id":"P5V#4","layer":"power","nets":["P5V"],"ends":"PCDU.OUT2>UHF_TRX.PWR","source":{"node":"card:PCDU","port":"card:PCDU::OUT2"},"target":{"node":"card:UHF_TRX","port":"card:UHF_TRX::PWR"},"label":null,"sourceLabel":"OUT2","targetLabel":"PWR","color":toneVar.magenta,"dashed":false,"detach":{"part":"UHF_TRX","port":"PWR"}},
-    {"id":"SA_BUS#0","layer":"power","nets":["SA_BUS"],"ends":"CELL_MOD_1.PWR>PCDU.SA","source":{"node":"card:CELL_MOD_1","port":"card:CELL_MOD_1::PWR"},"target":{"node":"card:PCDU","port":"card:PCDU::SA"},"label":null,"sourceLabel":"PWR","targetLabel":"SA","color":toneVar.orange,"dashed":false,"detach":null},
+    {"id":"SA_BUS#0","layer":"power","nets":["SA_BUS"],"ends":"CELLS.PWR>PCDU.SA","source":{"node":"card:CELLS","port":"card:CELLS::PWR"},"target":{"node":"card:PCDU","port":"card:PCDU::SA"},"label":null,"sourceLabel":"PWR","targetLabel":"SA","color":toneVar.orange,"dashed":false,"detach":{"part":"CELLS","port":"PWR"}},
     {"id":"SA_BUS#1","layer":"power","nets":["SA_BUS"],"ends":"SP_MX.PWR>PCDU.SA","source":{"node":"card:SP_MX","port":"card:SP_MX::PWR"},"target":{"node":"card:PCDU","port":"card:PCDU::SA"},"label":null,"sourceLabel":"PWR","targetLabel":"SA","color":toneVar.orange,"dashed":false,"detach":null},
     {"id":"SA_BUS#2","layer":"power","nets":["SA_BUS"],"ends":"SP_MY.PWR>PCDU.SA","source":{"node":"card:SP_MY","port":"card:SP_MY::PWR"},"target":{"node":"card:PCDU","port":"card:PCDU::SA"},"label":null,"sourceLabel":"PWR","targetLabel":"SA","color":toneVar.orange,"dashed":false,"detach":null},
     {"id":"SPW_PL#0","layer":"signal","nets":["SPW_PL"],"ends":"OBC.SPW1>CAM.DATA","source":{"node":"card:OBC","port":"card:OBC::SPW1"},"target":{"node":"card:CAM","port":"card:CAM::DATA"},"label":"SpaceWire","sourceLabel":"SPW1","targetLabel":"DATA","color":toneVar.blue,"dashed":false,"detach":{"part":"CAM","port":"DATA"}},
