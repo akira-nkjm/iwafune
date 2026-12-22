@@ -65,14 +65,21 @@ fn write(file: &Path, record: &Record) -> bool {
     }
     // 同じディレクトリの一時ファイルに書いてから置き換える（並行するコマンドが書きかけを読まない）。
     // 一時ファイルは新規作成だけ許す（`create_new`）ので、同名の symlink があっても辿らない。
-    let tmp = file.with_extension(format!("tmp{}", std::process::id()));
-    let _ = std::fs::remove_file(&tmp);
-    let written = std::fs::OpenOptions::new()
+    // 名前は PID と時刻で一意にし、既存のパスは消さない（作れなければ記録しない）
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let tmp = file.with_extension(format!("tmp{}-{nanos}", std::process::id()));
+    let Ok(mut f) = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&tmp)
-        .and_then(|mut f| f.write_all(body.as_bytes()))
-        .is_ok();
+    else {
+        return false;
+    };
+    // ここから先の一時ファイルは自分が作ったものなので、失敗したら片付ける
+    let written = f.write_all(body.as_bytes()).is_ok();
+    drop(f);
     let saved = written && std::fs::rename(&tmp, file).is_ok();
     if !saved {
         let _ = std::fs::remove_file(&tmp);
