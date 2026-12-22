@@ -1,5 +1,5 @@
 import { useT } from "@/i18n";
-import type { PowerCategory } from "./power";
+import { type PowerCategory, SIGNAL_COLORS } from "./power";
 
 /** 右下の凡例: 電源の系統ごとの線の色と、信号・RF */
 export function DiagramLegend({
@@ -24,11 +24,14 @@ export function DiagramLegend({
         {signal && (
           <>
             <li className="flex items-center gap-2">
-              <span className="inline-block h-0.5 w-6 bg-cat-blue" />
+              <span className="inline-block h-0.5 w-6" style={{ background: SIGNAL_COLORS.data }} />
               {t.signal}
             </li>
             <li className="flex items-center gap-2">
-              <span className="inline-block h-0 w-6 border-cat-rose border-t-2 border-dashed" />
+              <span
+                className="inline-block h-0 w-6 border-t-2 border-dashed"
+                style={{ borderColor: SIGNAL_COLORS.rf }}
+              />
               {t.rf}
             </li>
           </>
