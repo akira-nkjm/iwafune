@@ -79,8 +79,16 @@ function BandLegend({
   umbra: string;
   penumbra: string;
 }) {
+  const bands = charts.flatMap((c) => c.bands);
+  const umbras = bands.filter((b) => b.shadow === "umbra");
+  // 本影の帯と同じ区間にしかない半影の帯は、淡い領域として見えないので凡例に出さない
   const has = (phase: "umbra" | "penumbra") =>
-    charts.some((c) => c.bands.some((b) => b.shadow === phase));
+    phase === "umbra"
+      ? umbras.length > 0
+      : bands.some(
+          (b) =>
+            b.shadow === "penumbra" && !umbras.some((u) => u.start <= b.start && b.end <= u.end),
+        );
   const items = [
     { phase: "penumbra" as const, label: penumbra, swatch: "bg-ink-4/20" },
     { phase: "umbra" as const, label: umbra, swatch: "bg-ink-4/50" },

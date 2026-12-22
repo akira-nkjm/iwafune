@@ -127,6 +127,7 @@ function SeriesPlot({
           {timeline?.reference !== null && timeline?.reference !== undefined && (
             <ReferenceLine
               y={timeline.reference}
+              ifOverflow={timeline.id === "sunlit" ? "extendDomain" : "discard"}
               stroke="var(--color-warn)"
               strokeDasharray="4 3"
               label={
