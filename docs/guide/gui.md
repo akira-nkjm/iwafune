@@ -215,7 +215,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 **What it shows.** System diagram draws the parts as cards and the nets as lines: power and signal connections, with the power systems coloured by rail (battery, solar array, unregulated bus, regulated rails). Groups of parts are drawn as containers.
 
-- **Toolbar.** "Visible subsystems" hides subsystems (the structure is hidden by default). "Layers" turns "Power", "Signal" and "GND" on and off. "Group identical" shows sibling parts with the same catalog item and connections as one card "×N". A long name wraps to a second line inside its card; a name that still does not fit ends in "…", and pointing at it shows the whole name.
+- **Toolbar.** "Visible subsystems" hides subsystems (the structure is hidden by default). "Layers" turns "Power", "Signal" and "GND" on and off. "Group identical" shows sibling parts with the same catalog item and connections as one card "×N". A long name wraps inside its card; a name that still does not fit ends in "…", and pointing at it shows the whole name.
 - **Details** panel: select a card or a line to see its details. A net has "Rail voltage", "Current limit", "Protocol" and the list of its ports, with "Disconnect" and "Delete".
 - **Zoom** buttons and keys, an overview map, and the **Undo** and **Redo** buttons.
 
