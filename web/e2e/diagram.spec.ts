@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+import { withProject } from "./project";
+
+test.use({ viewport: { width: 1400, height: 900 }, locale: "en-US" });
+
+test("long part names stay inside the diagram cards", async ({ page }) => {
+  // 部品を改名するので、ほかのテストと共有しないプロジェクトを使う
+  await withProject(async ({ url, cli }) => {
+    // 同種 4 枚をまとめたカード（SAP2_PANEL1_FRONT ×4）、折り返せる 1 枚、2 行にも収まらない 1 枚
+    for (const n of [1, 2, 3, 4]) cli("part", "rename", `CELL_MOD_${n}`, `SAP2_PANEL1_FRONT_${n}`);
+    cli("part", "rename", "STT", "STAR_TRACKER_MINUS_Y");
+    const tooLong = "UHFTRANSCEIVERWITHAVERYLONGNAMEANDNOSEPARATORATALL";
+    cli("part", "rename", "UHF_TRX", tooLong);
+
+    await page.goto(url);
+    await page.locator('#app-sidebar a[href="/design/diagram"]').click();
+    const nodes = page.locator(".react-flow__node-card");
+    await expect(nodes.first()).toBeVisible({ timeout: 90_000 });
+    await page.evaluate(() => document.fonts.ready);
+
+    const card = (name: string) => nodes.filter({ has: page.getByTitle(name, { exact: true }) });
+    await expect(card("SAP2_PANEL1_FRONT")).toContainText("×4");
+    for (const name of ["SAP2_PANEL1_FRONT", "STAR_TRACKER_MINUS_Y", tooLong]) {
+      await expect(card(name)).toHaveCount(1);
+      // 文字の描かれる範囲で比べる（要素の箱は、はみ出した文字を含まない）。端子と影は見ない
+      const spill = await card(name).evaluate((node) => {
+        const outer = node.getBoundingClientRect();
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        const out: string[] = [];
+        while (walker.nextNode()) {
+          const text = walker.currentNode;
+          const clip = text.parentElement?.closest(".truncate, .line-clamp-2");
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const r = clip?.getBoundingClientRect() ?? range.getBoundingClientRect();
+          if (
+            r.left < outer.left ||
+            r.right > outer.right ||
+            r.top < outer.top ||
+            r.bottom > outer.bottom
+          )
+            out.push(text.textContent ?? "");
+        }
+        return out;
+      });
+      expect(spill, name).toEqual([]);
+    }
+    // 2 行に収まる名前は省略しない（行間より字が高いぶんの数 px は数えない。1 行はおよそ 16 px）
+    for (const name of ["SAP2_PANEL1_FRONT", "STAR_TRACKER_MINUS_Y"]) {
+      const hidden = await page
+        .getByTitle(name, { exact: true })
+        .evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
+      expect(Math.max(...hidden), name).toBeLessThan(8);
+    }
+  });
+});

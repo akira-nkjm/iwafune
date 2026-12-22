@@ -1,5 +1,6 @@
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
 import { ChevronRight } from "lucide-react";
+import { Fragment } from "react";
 import type { ViewPortSide } from "@/api/types";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -36,15 +37,33 @@ const sidePos = {
   bottom: Position.Bottom,
 } as const;
 
+/** 名前を `_` の後ろで折り返せるようにする（`<wbr>` なので、名前の文字は変わらない） */
+function BreakableName({ name }: { name: string }) {
+  let at = 0;
+  return name.split(/(?<=_)(?!_)/).map((piece) => {
+    const start = at;
+    at += piece.length;
+    return (
+      <Fragment key={start}>
+        {start > 0 && <wbr />}
+        {piece}
+      </Fragment>
+    );
+  });
+}
+
 /**
  * 部品のカード: サブシステム色の淡い地と枠、ID（太字）とカタログ・種別。員数が 2 以上か、同種をまとめたときは
  * 重ねたカードに「×N」。組立品は子のカードを中に持つ（大きさは自動配置が決める）。ポートは自動配置の位置にハンドルを置く。
+ * カードの幅は名前の長さで変えない（保存した位置と線を動かさないため）。長い名前は 2 行に折り返し、それでも収まらない
+ * 分は省略記号にして、全体をツールチップで見せる。員数は省略しない。
  */
 export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
   const { card } = data;
   const td = useT().diagram;
   const stroke = toneVar[card.tone];
   const stacked = card.count > 1 && !card.assembly && !card.folded;
+  const sub = card.folded ? td.foldedParts(card.folded.parts) : card.sub;
   return (
     <div
       className={cn(
@@ -67,13 +86,18 @@ export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
           card.assembly ? "pt-1.5" : "flex h-full flex-col items-center justify-center text-center",
         )}
       >
-        <div className="truncate font-bold text-[12.5px] leading-tight">
+        <div
+          className={cn(
+            "flex max-w-full items-center font-bold text-[12.5px] leading-tight",
+            card.assembly ? "justify-start" : "justify-center",
+          )}
+        >
           {card.folded && data.onUnfold && (
             <button
               type="button"
               title={td.unfoldGroup}
               aria-label={td.unfoldGroup}
-              className="nodrag nopan mr-0.5 inline-block rounded align-middle hover:bg-panel-2"
+              className="nodrag nopan mr-0.5 shrink-0 rounded hover:bg-panel-2"
               onClick={(e) => {
                 e.stopPropagation();
                 if (card.folded) data.onUnfold?.(card.folded.group);
@@ -82,11 +106,22 @@ export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
               <ChevronRight size={13} />
             </button>
           )}
-          {card.label}
-          {stacked && <span className="ml-0.5">×{card.count}</span>}
+          <span
+            title={card.label}
+            className={cn(
+              "min-w-0",
+              card.assembly ? "truncate" : "line-clamp-2 [overflow-wrap:anywhere]",
+            )}
+          >
+            <BreakableName name={card.label} />
+          </span>
+          {stacked && <span className="ml-0.5 shrink-0">×{card.count}</span>}
         </div>
-        <div className="truncate text-[10px] text-ink-3 leading-tight">
-          {card.folded ? td.foldedParts(card.folded.parts) : card.sub}
+        <div
+          title={sub ?? undefined}
+          className="max-w-full truncate text-[10px] text-ink-3 leading-tight"
+        >
+          {sub}
         </div>
       </div>
       {data.ports
