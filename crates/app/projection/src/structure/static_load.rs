@@ -262,6 +262,7 @@ fn set_heights(
                     size: None,
                     orientation: None,
                     inertia: None,
+                    shape: Default::default(),
                     moved_by: Vec::new(),
                 },
                 ctx.resolved.mount_ancestors(&it.id),

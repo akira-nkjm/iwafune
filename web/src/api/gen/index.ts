@@ -48,6 +48,7 @@ export type * from "./AxisProjection";
 export type * from "./Body";
 export type * from "./BodyAxis";
 export type * from "./BodyPoseView";
+export type * from "./BodyShape";
 export type * from "./Branch";
 export type * from "./BudgetBasis";
 export type * from "./BudgetHeadline";

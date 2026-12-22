@@ -204,7 +204,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 - **The scene**: select a box by clicking it. The tool "Operation" chooses "Move" or "Rotate" handles in the scene; "Snap" rounds the movement; "Structure opacity" makes the structure transparent so you can see inside.
 - **Helpers**: toggles for "FoV" (field-of-view cones), "Origin axes", "Grid", "View cube", "Sun" and "Wireframe".
 - **Axes, normals, boresights**: coloured lines show spin axes, magnetorquer axes, normals, boresights and thrust directions.
-- **Findings**: "Show analysis findings as colours" paints overlaps and plume or field-of-view hits found by the structure analyses. The list "Findings" names them and lets you select the part. A part with no size is drawn as a diamond marker.
+- **Findings**: "Show analysis findings as colours" paints overlaps and plume or field-of-view hits found by the structure analyses. The list "Findings" names them and lets you select the part. A part with no size is drawn as a diamond marker. A part with `shape` set to `cylinder` or `sphere` is drawn as that shape inside its `size` box (the box stays the bounding box for the other analyses).
 - **Placement configuration** (top): see the configuration selector above. The view controls are in [The 3D view](#the-3d-view).
 
 **What you can edit.** The panel "Placement of <ID>" lets you change the mount, the position and the orientation numerically. You can also drag a part with the move or rotate handles. With a configuration chosen, the change goes to that configuration.

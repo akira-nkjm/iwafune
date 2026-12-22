@@ -34,6 +34,7 @@ pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem
             count: p.count_or_one(),
             position: at.position,
             size: at.size,
+            shape: at.shape,
             orientation: Some(at.orientation),
             inertia: None,
             moved_by: pose::moving_joints(ctx.resolved, &p.id)

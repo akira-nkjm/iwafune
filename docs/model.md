@@ -1630,6 +1630,10 @@ It is an order-of-magnitude and trend tool, not a detailed model. How the model 
 
 Known biases: **without a member section** the frame stiffness is omitted (frequencies low); **with one** the members are straight beams of one square section along the box edges, with no eccentricity to the panels, no shear deformation, and any stiffness of the real corner joints is rigid (frequencies tend high compared with bolted joints); parts are tied rigidly at one point or one projected area (a heavy part on a thin panel gives a low local mode), the tie to members drops the offset from the segment of the two chosen edges, the nearest-panel tie is a modelling choice made by distance only, the joints between panels are rigid, and the joints of skewed panels exist only where nodes coincide.
 
+### Part shape (`shape`, `shape_axis`)
+
+A part's `size` is its bounding box. The optional enumeration attribute `shape` says what fills the box: `box` (the default when not written, so existing designs read as before), `cylinder` or `sphere`. For a cylinder, `shape_axis` (`x`, `y` or `z`; default `z`; the part's own axes) is the axis: the height is `size` along it and the diameter is the other two sides (an elliptic cylinder if they differ; a sphere is an ellipsoid if the sides differ). An unknown value reads as a box. **`size` is always the whole bounding box of the shape.** The 3-D view and `structure.mass_properties` use the shape (and so does every analysis that takes the inertia from the shared mass properties: the attitude analyses, e.g. `aocs.slew_time` and the gravity-gradient torque, change with the inertia of a cylinder or sphere) (`fune_projection::body_boxes::shape_of`, `sat_analysis::structure::BodyShape`); every other analysis (interference, launch fit, outline, thermal, aerodynamic and solar areas, the coarse FEM) uses the bounding box, so a cylinder or sphere is treated slightly larger there.
+
 ## 6. Product tree and mounting
 
 ### 6.1 Two hierarchies
