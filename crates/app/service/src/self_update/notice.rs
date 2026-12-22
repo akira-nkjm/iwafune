@@ -52,7 +52,9 @@ fn read(file: &Path) -> Option<Record> {
     Some(Record { at, latest })
 }
 
-fn write(file: &Path, record: &Record) {
+/// 記録を書く。成功したら true。
+fn write(file: &Path, record: &Record) -> bool {
+    use std::io::Write;
     let body = format!(
         "{}\n{}\n",
         record.at,
@@ -61,11 +63,21 @@ fn write(file: &Path, record: &Record) {
     if let Some(dir) = file.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    // 同じディレクトリの一時ファイルに書いてから置き換える（並行するコマンドが書きかけを読まない）
+    // 同じディレクトリの一時ファイルに書いてから置き換える（並行するコマンドが書きかけを読まない）。
+    // 一時ファイルは新規作成だけ許す（`create_new`）ので、同名の symlink があっても辿らない。
     let tmp = file.with_extension(format!("tmp{}", std::process::id()));
-    if std::fs::write(&tmp, body).is_ok() && std::fs::rename(&tmp, file).is_err() {
+    let _ = std::fs::remove_file(&tmp);
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(body.as_bytes()))
+        .is_ok();
+    let saved = written && std::fs::rename(&tmp, file).is_ok();
+    if !saved {
         let _ = std::fs::remove_file(&tmp);
     }
+    saved
 }
 
 fn unix(now: SystemTime) -> u64 {
@@ -92,20 +104,20 @@ pub fn is_due(file: &Path, now: SystemTime) -> bool {
     }
 }
 
-/// 確認する番なら、試行の時刻を**通信の前に**記録して true を返す（見つけていた版は残す）。
+/// 確認する番なら、試行の時刻を**通信の前に**記録して true を返す（記録できなければ false）（見つけていた版は残す）。
 /// 通信が遅くてプロセスが先に終わっても、次の確認は 1 日後になる。並行するコマンドも、先に記録した側だけが確認する。
 pub fn begin(file: &Path, now: SystemTime) -> bool {
     if !is_due(file, now) {
         return false;
     }
+    // 記録できないときは確認しない（毎回確認して待つことになるため）
     write(
         file,
         &Record {
             at: unix(now),
             latest: read(file).and_then(|r| r.latest),
         },
-    );
-    true
+    )
 }
 
 /// 最新のリリースを問い合わせて記録する。失敗は黙って記録だけする（呼び出し側へは返さない）。
@@ -125,7 +137,7 @@ pub fn refresh_with(file: &Path, now: SystemTime, fetch: &dyn Fn(&str) -> Result
         .and_then(|tag| Version::parse(&tag).ok());
     // 失敗したときは、前に見つけた版を消さない
     let latest = latest.or_else(|| read(file).and_then(|r| r.latest));
-    write(
+    let _ = write(
         file,
         &Record {
             at: unix(now),
