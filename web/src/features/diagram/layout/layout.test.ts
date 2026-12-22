@@ -404,6 +404,7 @@ describe("関係の無い枠を避ける（route.ts）", () => {
       title: { x: 280, y: 0, width: 120, height: 24 },
       depth: 0,
     };
+    const unrouted = new Set<string>();
     const routes = routeWires(
       [
         {
@@ -416,8 +417,11 @@ describe("関係の無い枠を避ける（route.ts）", () => {
       ],
       [],
       [frame],
+      unrouted,
     );
     expect(routes.get("a")?.length).toBe(2);
+    // 探索に失敗したときの代わりの線（端どうしを結ぶだけ）も 2 点になるので、見つかった経路であることを確かめる
+    expect(unrouted.size).toBe(0);
   });
 });
 
