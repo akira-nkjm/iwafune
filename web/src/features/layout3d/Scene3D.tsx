@@ -234,6 +234,7 @@ export function Scene3D({
             )}
           />
           <Edges
+            threshold={30}
             color={b.id === selected ? ui.ink : dimmed(b.id) ? ui.tick : ui.ink3}
             lineWidth={b.id === selected ? 2 : 1}
           />
