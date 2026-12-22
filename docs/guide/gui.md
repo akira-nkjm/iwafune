@@ -121,7 +121,7 @@ The Layout page and the "Thermal image" tab of the Thermal page show the satelli
 |---|---|
 | Orbit (rotate) | Drag with the left mouse button, or one finger. You can roll about any axis, upside down too |
 | Pan | Mouse: middle or right button drag, or Shift and left drag. Trackpad: two-finger scroll |
-| Zoom | Mouse wheel, or pinch on a trackpad. It zooms about the pointer. The zoom-out and zoom-in buttons at the top right zoom about the centre |
+| Zoom | Mouse wheel (with or without Ctrl or ⌘), or pinch on a trackpad. It zooms about the pointer. The zoom-out and zoom-in buttons at the top right zoom about the centre |
 | Look from a direction | Click a face, an edge or a corner of the **view cube** at the bottom right. The view moves to the nearest upright view, with no tilt. A corner gives a Y-shaped view along the diagonal of the cube |
 | Roll the view | The two curved arrows beside the view cube (counter-clockwise and clockwise) turn the picture about the viewing line: by 120° when you look from a corner, otherwise by 90° |
 | Reset | The **Home** button (a house) at the top right resets the camera and the direction |
@@ -132,7 +132,7 @@ The Layout page and the "Thermal image" tab of the Thermal page show the satelli
 
 ### The 2D diagram view
 
-The System diagram page uses the same ideas in 2D. Zoom with the wheel or a pinch, pan with a two-finger scroll or by dragging the background or the middle button. The keys `+`, `-`, `0` (fit to view), `1` (100 %) and `F` (zoom to the selected item) work when no text field has focus.
+The System diagram page uses the same ideas in 2D. With a mouse, the wheel moves the view up and down, Shift and the wheel move it left and right, and Ctrl (⌘ on a Mac) and the wheel zoom about the pointer. On a trackpad, a two-finger scroll pans and a pinch zooms. Dragging the background or the middle button also pans. The keys `+`, `-`, `0` (fit to view), `1` (100 %) and `F` (zoom to the selected item) work when no text field has focus.
 
 ## Overview
 

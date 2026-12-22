@@ -3,6 +3,7 @@ import {
   clampZoom,
   classifyWheel,
   createWheelClassifier,
+  diagramWheelAction,
   NOTCH_ZOOM_STEP,
   SCROLL_HOLD_MS,
   type WheelLike,
@@ -51,6 +52,21 @@ it("速く払ったトラックパッド（直前にスクロールがあった�
   expect(classify(ev({ deltaY: 4 }), 5010)).toBe("scroll");
   expect(classify(ev({ deltaMode: 1, deltaY: 3 }), 5020)).toBe("notch");
   expect(classify(ev({ ctrlKey: true, deltaY: 100 }), 5030)).toBe("notch");
+});
+
+it("図の割り当て: Ctrl / ⌘ 付きの目盛りだけが拡大・縮小、Shift 付きの横の量は左右の移動、ほかは React Flow", () => {
+  const act = (o: Partial<WheelLike & { shiftKey: boolean }>) => {
+    const e = { ...ev(o), shiftKey: o.shiftKey ?? false };
+    return diagramWheelAction(classifyWheel(e), e);
+  };
+  expect(act({ ctrlKey: true, deltaY: -100 })).toBe("zoom");
+  expect(act({ metaKey: true, deltaMode: 1, deltaY: 3 })).toBe("zoom");
+  expect(act({ shiftKey: true, deltaX: 100 })).toBe("sideways");
+  // 修飾キー無しと Shift 付きの目盛り、2 本指のスクロール、ピンチ
+  expect(act({ deltaY: 100 })).toBeNull();
+  expect(act({ shiftKey: true, deltaY: 100 })).toBeNull();
+  expect(act({ deltaX: 12, deltaY: -7 })).toBeNull();
+  expect(act({ ctrlKey: true, deltaY: -4.2 })).toBeNull();
 });
 
 it("拡大率: 目盛りは一定の段（拡大と縮小で逆数）、ピンチは量に比例、範囲に収める", () => {
