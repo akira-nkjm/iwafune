@@ -14,7 +14,7 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useEnumLabel } from "@/api/labels";
-import { useSetText, useUnsetText } from "@/api/ops";
+import { useCommandText } from "@/api/ops";
 import { q } from "@/api/queries";
 import type { DesignView, RequirementText, RequirementView, Verdict } from "@/api/types";
 import { localized, useT } from "@/i18n";
@@ -24,6 +24,7 @@ import { type QueryLike, QueryState } from "@/kit/feedback/QueryState";
 import { VerdictPill } from "@/kit/status/VerdictPill";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
+import { requirementCommand } from "./requirement-form";
 import {
   buildRequirementGraph,
   connectedTo,
@@ -136,8 +137,7 @@ function Graph({
   const { data: report, refetch: again } = compliance;
   const common = useT().common;
   const [chosen, setChosen] = useState<string | null>(null);
-  const setText = useSetText();
-  const unsetText = useUnsetText();
+  const command = useCommandText();
   const [focus, setFocus] = useState(false);
   /** 選んだ線（edges は props で渡すので、選択の状態はここで持つ） */
   const [pickedEdge, setPickedEdge] = useState<string | null>(null);
@@ -158,12 +158,13 @@ function Graph({
   const lit = useMemo(() => (chosen ? connectedTo(graph, chosen) : null), [graph, chosen]);
   const rel = useMemo(() => (chosen ? relations(graph, chosen) : null), [graph, chosen]);
 
-  /** 子 `child` の親の一覧を `parents` に書き換える（空なら欄ごと消す）。書き方の検査は service と dry_run が行う */
-  const writeParents = (child: string, parents: string[]) => {
-    const path = `requirements.${child}.derives_from`;
-    const summary = t.graphSummary(child);
-    if (parents.length === 0) unsetText.mutate({ path, summary });
-    else setText.mutate({ path, value: parents.join(","), summary });
+  /**
+   * 子 `view` の親の一覧を `parents` に書き換える（空なら欄を空にする）。ダイアログと同じ `requirement set` の引数で送るので、
+   * 対象は要求に決まる（`fune set` のパスのように部品として読まれない）。書き方の検査は service と dry_run が行う。
+   */
+  const writeParents = (view: RequirementView, parents: string[]) => {
+    const next = requirementCommand({ ...view.text, derives_from: parents.join(",") }, false);
+    if (next) command.mutate({ command: next, summary: t.graphSummary(view.id), paths: [] });
   };
   /** ノードの ID → 要求の ID（要求のノードでなければ null） */
   const requirementOf = (nodeId: string) =>
@@ -179,22 +180,22 @@ function Graph({
       toast.error(t.graphCycle(parent, child));
       return;
     }
-    writeParents(child, [...view.derives_from, parent]);
+    writeParents(view, [...view.derives_from, parent]);
   };
   const disconnect = (gone: Edge[]) => {
-    const remaining = new Map<string, string[]>();
+    const remaining = new Map<RequirementView, string[]>();
     for (const e of gone) {
       const parent = requirementOf(e.source);
       const child = requirementOf(e.target);
       const view = child ? byId.get(child) : undefined;
       if (!(parent && child && view)) continue;
       remaining.set(
-        child,
-        (remaining.get(child) ?? view.derives_from).filter((p) => p !== parent),
+        view,
+        (remaining.get(view) ?? view.derives_from).filter((p) => p !== parent),
       );
     }
     setPickedEdge(null);
-    for (const [child, parents] of remaining) writeParents(child, parents);
+    for (const [view, parents] of remaining) writeParents(view, parents);
   };
 
   const nodes: Node<NodeData>[] = graph.nodes.map((n) => {
