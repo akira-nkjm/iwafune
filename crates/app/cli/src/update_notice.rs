@@ -64,8 +64,8 @@ pub fn start(command: &Command, json: bool) -> Option<Pending> {
         json,
         &Env::system(),
         notice::cache_file().ok(),
-        &|file| {
-            notice::refresh(file, SystemTime::now());
+        &|file, now| {
+            notice::refresh(file, now);
         },
     )
 }
@@ -75,7 +75,7 @@ fn start_with(
     json: bool,
     env: &Env,
     file: Option<PathBuf>,
-    refresh: &'static (dyn Fn(&std::path::Path) + Sync),
+    refresh: &'static (dyn Fn(&std::path::Path, SystemTime) + Sync),
 ) -> Option<Pending> {
     if !enabled(command, json, env) {
         return None;
@@ -87,13 +87,14 @@ fn start_with(
             n.latest, n.current
         );
     }
-    if !notice::begin(&file, SystemTime::now()) {
-        return None;
-    }
+    // 試行の記録（`begin`）は別のスレッドの中で行う。スレッドを作れなかったときは何も記録しないので、次の起動でやり直せる。
     let (tx, done) = mpsc::channel();
     std::thread::Builder::new()
         .spawn(move || {
-            refresh(&file);
+            let now = SystemTime::now();
+            if notice::begin(&file, now) {
+                refresh(&file, now);
+            }
             let _ = tx.send(());
         })
         .ok()?;
@@ -163,7 +164,7 @@ mod tests {
             false,
             &env,
             Some(dir.path().join("update-check")),
-            &|_| {
+            &|_, _| {
                 CALLS.fetch_add(1, Ordering::SeqCst);
             },
         );
@@ -180,7 +181,7 @@ mod tests {
             false,
             &terminal(),
             Some(dir.path().join("update-check")),
-            &|_| {
+            &|_, _| {
                 CALLS.fetch_add(1, Ordering::SeqCst);
             },
         )

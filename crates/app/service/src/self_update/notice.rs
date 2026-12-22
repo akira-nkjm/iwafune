@@ -133,14 +133,14 @@ pub fn begin(file: &Path, now: SystemTime) -> bool {
     )
 }
 
-/// 最新のリリースを問い合わせて記録する。失敗は黙って記録だけする（呼び出し側へは返さない）。
+/// 最新のリリースを問い合わせて記録する。`begin` が true を返した同じ時刻 `now` で呼ぶ。失敗は黙って記録だけする（呼び出し側へは返さない）。
 pub fn refresh(file: &Path, now: SystemTime) {
     refresh_with(file, now, &|url| {
         crate::fetch::text_within(url, TIMEOUT_SECS)
     });
 }
 
-/// [`refresh`]（取得を渡す。テスト用）。
+/// [`refresh`]（取得を渡す。テスト用）。`begin` が true を返した同じ時刻 `now` で呼ぶ。
 pub fn refresh_with(file: &Path, now: SystemTime, fetch: &dyn Fn(&str) -> Result<String>) {
     let latest = asset::latest_api_url(repository())
         .and_then(|url| fetch(&url))
@@ -148,8 +148,14 @@ pub fn refresh_with(file: &Path, now: SystemTime, fetch: &dyn Fn(&str) -> Result
         .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
         .and_then(|json| json.get("tag_name")?.as_str().map(str::to_owned))
         .and_then(|tag| Version::parse(&tag).ok());
+    // 自分の試行（`begin` が記録した時刻）がまだ現行のときだけ書く。長く止まっていた古い試行が、
+    // 後から始まった試行の結果を上書きしない。
+    let current = read(file);
+    if current.as_ref().map(|r| r.at) != Some(unix(now)) {
+        return;
+    }
     // 失敗したときは、前に見つけた版を消さない
-    let latest = latest.or_else(|| read(file).and_then(|r| r.latest));
+    let latest = latest.or_else(|| current.and_then(|r| r.latest));
     let _ = write(
         file,
         &Record {
@@ -168,6 +174,13 @@ mod tests {
         UNIX_EPOCH + Duration::from_secs(secs)
     }
 
+    /// `begin` してから問い合わせる（本物の流れ）。
+    fn lookup(file: &Path, secs: u64, fetch: &dyn Fn(&str) -> Result<String>) {
+        if begin(file, at(secs)) {
+            refresh_with(file, at(secs), fetch);
+        }
+    }
+
     fn release(tag: &str) -> impl Fn(&str) -> Result<String> {
         let body = format!(r#"{{"tag_name":"{tag}"}}"#);
         move |_| Ok(body.clone())
@@ -178,7 +191,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sub/update-check");
         assert!(is_due(&file, at(1000)));
-        refresh_with(&file, at(1000), &release("v0.13.0"));
+        lookup(&file, 1000, &release("v0.13.0"));
         let notice = pending(&file, "0.12.0").unwrap();
         assert_eq!(
             (notice.current.as_str(), notice.latest.as_str()),
@@ -192,7 +205,7 @@ mod tests {
     fn nothing_is_pending_when_current_or_ahead() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("update-check");
-        refresh_with(&file, at(5), &release("0.12.0"));
+        lookup(&file, 5, &release("0.12.0"));
         assert_eq!(pending(&file, "0.12.0"), None);
         assert_eq!(pending(&file, "0.13.0-dev"), None);
     }
@@ -202,10 +215,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("update-check");
         let fail = |_: &str| -> Result<String> { Err(ServiceError::Data("offline".into())) };
-        refresh_with(&file, at(10), &fail);
+        lookup(&file, 10, &fail);
         assert_eq!(pending(&file, "0.12.0"), None);
         assert!(!is_due(&file, at(20)));
-        refresh_with(&file, at(30), &|_: &str| Ok("not json".to_owned()));
+        lookup(&file, 30, &|_: &str| Ok("not json".to_owned()));
         assert_eq!(pending(&file, "0.12.0"), None);
     }
 
@@ -213,12 +226,12 @@ mod tests {
     fn begin_claims_the_day_before_any_lookup() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("update-check");
-        refresh_with(&file, at(0), &release("0.13.0"));
+        lookup(&file, 0, &release("0.13.0"));
         assert!(begin(&file, at(24 * 3600)));
         assert!(!begin(&file, at(24 * 3600 + 1)));
         // the version found earlier survives, even when the lookup then fails
         assert!(pending(&file, "0.12.0").is_some());
-        refresh_with(&file, at(24 * 3600 + 2), &|_: &str| -> Result<String> {
+        refresh_with(&file, at(24 * 3600), &|_: &str| -> Result<String> {
             Err(ServiceError::Data("offline".into()))
         });
         assert!(pending(&file, "0.12.0").is_some());
@@ -228,9 +241,23 @@ mod tests {
     fn clock_going_back_waits_but_far_future_record_is_due() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("update-check");
-        refresh_with(&file, at(1_000_000), &release("0.13.0"));
+        lookup(&file, 1_000_000, &release("0.13.0"));
         assert!(!is_due(&file, at(1_000_000 - 3600)));
         assert!(is_due(&file, at(1_000_000 - 2 * 24 * 3600)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stale_attempt_does_not_overwrite_a_newer_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("update-check");
+        assert!(begin(&file, at(0)));
+        // a later attempt claims the next day and finishes first
+        assert!(begin(&file, at(24 * 3600)));
+        refresh_with(&file, at(24 * 3600), &release("0.14.0"));
+        // the first attempt wakes up late and must not write
+        refresh_with(&file, at(0), &release("0.13.0"));
+        assert_eq!(pending(&file, "0.12.0").unwrap().latest, "0.14.0");
     }
 
     #[cfg(unix)]
