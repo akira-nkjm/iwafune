@@ -3,6 +3,7 @@ import { useT } from "@/i18n";
 import {
   clampTreeWidth,
   DETAIL_WIDTH,
+  maxPaneWidth,
   type PaneWidth,
   paneColumns,
   readTreeWidth,
@@ -11,12 +12,26 @@ import {
 } from "./tree-width";
 
 /** 幅を決める欄の幅と、境目のつまみの操作。`sign` は右へ動かしたときに幅が増えるなら 1、減るなら -1 */
-function usePaneWidth(spec: PaneWidth, sign: 1 | -1) {
-  const [width, setWidth] = useState<number>(spec.initial);
+function usePaneWidth(spec: PaneWidth, sign: 1 | -1, fixed: "list" | "detail") {
+  const [saved, setWidth] = useState<number>(spec.initial);
+  const container = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(0);
+  useEffect(() => {
+    const el = container.current;
+    if (!el) return;
+    setContainerWidth(el.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setContainerWidth(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // 上限が無い欄は、ウィンドウを狭めたときに保存値がはみ出さないよう表示時にも収める（保存値は変えない）
+  const limit = maxPaneWidth(spec, fixed, containerWidth);
+  const width = Math.min(saved, limit);
   const drag = useRef<{ x: number; width: number } | null>(null);
   useEffect(() => setWidth(readTreeWidth(undefined, spec)), [spec]);
   const update = (next: number, save = false) => {
-    const value = clampTreeWidth(next, spec);
+    const value = Math.min(clampTreeWidth(next, spec), limit);
     setWidth(value);
     if (save) writeTreeWidth(value, undefined, spec);
   };
@@ -27,13 +42,16 @@ function usePaneWidth(spec: PaneWidth, sign: 1 | -1) {
   };
   const finish = (event: PointerEvent) => {
     if (!drag.current) return;
-    update(dragged(event, drag.current), true);
+    // つまみを動かしていないクリックでは、表示上限で収めた幅を保存値として確定しない
+    if (event.clientX !== drag.current.x) update(dragged(event, drag.current), true);
     drag.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
   };
   return {
     width,
+    limit,
+    container,
     separator: {
       onPointerDown: (event: PointerEvent) => {
         if (event.button !== 0) return;
@@ -45,7 +63,7 @@ function usePaneWidth(spec: PaneWidth, sign: 1 | -1) {
       onPointerUp: finish,
       onPointerCancel: () => {
         drag.current = null;
-        writeTreeWidth(width, undefined, spec);
+        writeTreeWidth(saved, undefined, spec);
       },
       onLostPointerCapture: () => {
         drag.current = null;
@@ -55,7 +73,7 @@ function usePaneWidth(spec: PaneWidth, sign: 1 | -1) {
           ArrowLeft: width - sign * 10,
           ArrowRight: width + sign * 10,
           Home: spec.min,
-          End: spec.max,
+          End: limit,
         };
         const next = widths[event.key];
         if (next === undefined) return;
@@ -82,11 +100,16 @@ export function TreePane({
 }) {
   const t = useT().common;
   const spec = fixed === "list" ? TREE_WIDTH : DETAIL_WIDTH;
-  const { width, separator } = usePaneWidth(spec, fixed === "list" ? 1 : -1);
+  const { width, limit, container, separator } = usePaneWidth(
+    spec,
+    fixed === "list" ? 1 : -1,
+    fixed,
+  );
   const alone = fixed === "detail" && !detail;
   const columns = paneColumns(fixed, width, alone);
   return (
     <div
+      ref={container}
       className="grid min-h-0 flex-1 overflow-x-auto border-line border-t"
       style={{ gridTemplateColumns: columns }}
     >
@@ -101,7 +124,7 @@ export function TreePane({
             aria-label={t.resizeTree}
             aria-orientation="vertical"
             aria-valuemin={spec.min}
-            aria-valuemax={spec.max}
+            aria-valuemax={limit}
             aria-valuenow={width}
             className="touch-none cursor-col-resize border-line border-x bg-panel-2 hover:bg-accent-tint focus-visible:bg-accent-tint focus-visible:outline-2 focus-visible:outline-accent"
           />
