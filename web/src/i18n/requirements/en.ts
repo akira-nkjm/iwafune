@@ -10,6 +10,7 @@ export const requirementsEn: typeof requirementsJa = {
     tabCompliance: "Compliance",
     tabList: "Requirements",
     tabGraph: "Graph",
+    graphVerdictsFailed: "The verdicts could not be loaded (the graph is shown without them)",
     graphRequirements: "Requirements (parent → child)",
     graphHint:
       "Click to highlight what a node depends on and what depends on it; double-click to edit. Parent links are `derives_from` (a child points to its parent)",

@@ -8,6 +8,7 @@ export const requirementsJa = {
     tabCompliance: "適合表",
     tabList: "要求の一覧",
     tabGraph: "グラフ",
+    graphVerdictsFailed: "判定を読み込めませんでした（グラフは判定なしで表示しています）",
     graphRequirements: "要求（上位 → 下位）",
     graphHint:
       "クリックで上下のつながりを強調、ダブルクリックで編集。親子は `derives_from`（子が親を指す）",

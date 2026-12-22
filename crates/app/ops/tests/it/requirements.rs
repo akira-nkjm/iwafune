@@ -157,3 +157,37 @@ fn removing_a_parent_requirement_drops_it_from_its_children() {
     let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
     assert!(!written(&p, "requirements/R_LINK_S.toml").contains("derives_from"));
 }
+
+#[test]
+fn removing_a_requirement_that_names_itself_removes_it() {
+    fn copy(from: &std::path::Path, to: &std::path::Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap() {
+            let e = e.unwrap();
+            let target = to.join(e.file_name());
+            if e.file_type().unwrap().is_dir() {
+                copy(&e.path(), &target);
+            } else {
+                std::fs::copy(e.path(), target).unwrap();
+            }
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("fune-self-derive-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"),
+        &dir,
+    );
+    let file = dir.join("requirements/R_DOD.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("[\"R_MISSION\"]", "[\"R_DOD\"]")).unwrap();
+    let snap = load(&dir).unwrap();
+    let op = Op::RemoveRequirement { id: "R_DOD".into() };
+    let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        p.changes
+            .iter()
+            .any(|c| c.path == "requirements/R_DOD.toml" && c.after.is_none())
+    );
+}

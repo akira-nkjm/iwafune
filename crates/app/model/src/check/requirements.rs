@@ -74,17 +74,24 @@ fn report(
 fn check_derives_from(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
     let mut seen = std::collections::BTreeSet::new();
     for parent in &r.derives_from {
-        let target = Some(Target::requirement(r.id.as_str(), Some("derives_from")));
+        let target = || Some(Target::requirement(r.id.as_str(), Some("derives_from")));
         let keys = ["derives_from"];
         if parent == &r.id {
             let msg = "A requirement cannot derive from itself";
-            ctx.error("requirement.derives_self", entity, &keys, target, msg);
+            ctx.error("requirement.derives_self", entity, &keys, target(), msg);
         } else if !ctx.design.requirements.contains_key(parent.as_str()) {
             let msg = format!("Requirement `{parent}` is not defined");
-            ctx.error("ref.requirement", entity, &keys, target, msg);
-        } else if !seen.insert(parent.as_str()) {
+            ctx.error("ref.requirement", entity, &keys, target(), msg);
+        }
+        if !seen.insert(parent.as_str()) {
             let msg = format!("`{parent}` is listed more than once");
-            ctx.error("requirement.derives_duplicate", entity, &keys, target, msg);
+            ctx.error(
+                "requirement.derives_duplicate",
+                entity,
+                &keys,
+                target(),
+                msg,
+            );
         }
     }
     if derives_cycle(ctx.design, r) {

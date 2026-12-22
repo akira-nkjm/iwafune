@@ -41,7 +41,7 @@ pub(super) fn remove_requirement(
     for child in design
         .requirements
         .values()
-        .filter(|c| c.derives_from.iter().any(|p| p.as_str() == id))
+        .filter(|c| c.id.as_str() != id && c.derives_from.iter().any(|p| p.as_str() == id))
     {
         let mut pruned = child.clone();
         pruned.derives_from.retain(|p| p.as_str() != id);

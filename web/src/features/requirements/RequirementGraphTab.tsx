@@ -14,12 +14,13 @@ import { useMemo, useState } from "react";
 import { useEnumLabel } from "@/api/labels";
 import { q } from "@/api/queries";
 import type { DesignView, RequirementText, RequirementView, Verdict } from "@/api/types";
-import { useT } from "@/i18n";
+import { localized, useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
 import { SkeletonTable } from "@/kit/feedback/Loading";
 import { type QueryLike, QueryState } from "@/kit/feedback/QueryState";
 import { VerdictPill } from "@/kit/status/VerdictPill";
 import { cn } from "@/lib/cn";
+import { Button } from "@/ui/button";
 import {
   buildRequirementGraph,
   connectedTo,
@@ -41,9 +42,9 @@ type NodeData = {
 };
 
 const KIND_STYLE: Record<GraphNodeKind, string> = {
-  source: "border-dashed bg-surface-2",
-  requirement: "bg-surface",
-  verify: "bg-surface-2",
+  source: "border-dashed bg-panel-2",
+  requirement: "bg-panel",
+  verify: "bg-panel-2",
 };
 
 function GraphCard({ data }: NodeProps<Node<NodeData>>) {
@@ -107,7 +108,9 @@ function Graph({
 }) {
   const t = useT().requirements;
   const label = useEnumLabel();
-  const report = useQuery(q.compliance()).data;
+  const compliance = useQuery(q.compliance());
+  const { data: report, refetch: again } = compliance;
+  const common = useT().common;
   const [chosen, setChosen] = useState<string | null>(null);
   const graph = useMemo(() => buildRequirementGraph(requirements), [requirements]);
   const verdicts = useMemo(
@@ -136,7 +139,7 @@ function Graph({
       data: {
         kind: n.kind,
         title,
-        sub: r && r.label !== r.id ? r.label : r?.statement,
+        sub: r && r.label !== r.id ? r.label : r && localized(r.statement, r.statement_en),
         verdict: r ? verdicts.get(r.id) : undefined,
         dim: lit !== null && !lit.has(n.id),
         chosen: n.id === chosen,
@@ -149,7 +152,7 @@ function Graph({
     { column: 0, text: t.source },
     { column: 1, text: t.graphRequirements },
   ];
-  if (columns > 1) heads.push({ column: columns, text: t.verify });
+  if (graph.nodes.some((n) => n.kind === "verify")) heads.push({ column: columns, text: t.verify });
   const headers: Node<{ text: string }>[] = heads.map((h) => ({
     id: `header:${h.column}`,
     type: "header",
@@ -170,6 +173,14 @@ function Graph({
   });
   return (
     <div className="flex flex-col gap-2">
+      {compliance.error && (
+        <p role="alert" className="flex items-center gap-2 text-ink-3 text-xs">
+          {t.graphVerdictsFailed}
+          <Button size="sm" variant="outline" onClick={() => void again()}>
+            {common.retry}
+          </Button>
+        </p>
+      )}
       <div
         className="h-[calc(100vh-21rem)] min-h-96 rounded-md border border-line"
         data-testid="requirement-graph"
