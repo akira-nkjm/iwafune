@@ -29,6 +29,10 @@ quantity: string,
  */
 source?: string | null, 
 /**
+ * 上位の要求の ID（子が親を指す。ミッション要求 → システム要求のように下ろす。自己参照・存在しない ID・重複・循環は検査が誤りにする）
+ */
+derives_from?: Array<string>, 
+/**
  * 解析の入力として与える値（`mission_duration`。制約の値が入力の値になる。設計全体で同じ入力を与える要求は 1 つ）。
  * 判定の基準を与える `verify` とは別の欄（`verify.check` を入力の指定には使わない）
  */

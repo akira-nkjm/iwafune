@@ -1,7 +1,8 @@
-label     = "Orbital lifetime"
-statement = "The orbital lifetime after the end of the mission shall not exceed 25 years."
-quantity  = "Time"
-source    = "sys_judgement"
+label        = "Orbital lifetime"
+statement    = "The orbital lifetime after the end of the mission shall not exceed 25 years."
+quantity     = "Time"
+source       = "sys_judgement"
+derives_from = ["R_MISSION"]
 
 [constraint]
 kind  = "at_most"

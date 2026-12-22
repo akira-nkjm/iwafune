@@ -11,7 +11,11 @@ import type { Verification } from "./Verification";
 /**
  * 適合表の 1 行（要求 1 つ）。判定は確かめたケースのうち、違反 > 確かめられない > 警告 > 良の順に最も悪いもの。
  */
-export type ComplianceRow = { id: string, label: string, statement: string, statement_en: string | null, quantity: string, constraint: ConstraintView, source: string | null, verify: Verification, 
+export type ComplianceRow = { id: string, label: string, statement: string, statement_en: string | null, quantity: string, constraint: ConstraintView, source: string | null, 
+/**
+ * 上位の要求の ID
+ */
+derives_from: Array<string>, verify: Verification, 
 /**
  * 解析の入力として与える値（`mission_duration`。無ければ null）
  */

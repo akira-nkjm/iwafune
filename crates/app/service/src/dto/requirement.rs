@@ -26,6 +26,8 @@ pub struct RequirementText {
     pub quantity: String,
     /// 出典の ID
     pub source: Option<String>,
+    /// 上位の要求の ID（カンマ区切り。`"R_MISSION,R_ORBIT"`）
+    pub derives_from: Option<String>,
     /// `at_most` / `at_least` / `equal` / `range`
     pub kind: String,
     /// 境界の値（`"12 kg"`。`at_most`・`at_least`・`equal`）
@@ -77,6 +79,8 @@ pub struct RequirementView {
     /// 制約する量の次元名
     pub quantity: String,
     pub source: Option<String>,
+    /// 上位の要求の ID（子が親を指す）
+    pub derives_from: Vec<String>,
     pub constraint: ConstraintView,
     pub quantify: Quantification,
     pub verify: Verification,
@@ -157,6 +161,8 @@ pub struct ComplianceRow {
     pub quantity: String,
     pub constraint: ConstraintView,
     pub source: Option<String>,
+    /// 上位の要求の ID
+    pub derives_from: Vec<String>,
     pub verify: Verification,
     /// 解析の入力として与える値（`mission_duration`。無ければ null）
     pub input: Option<RequirementInput>,

@@ -18,6 +18,7 @@ fn requirement(id: &str) -> Requirement {
         statement_en: None,
         quantity: "Mass".into(),
         source: Some("sys_judgement".into()),
+        derives_from: Vec::new(),
         input: None,
         constraint: Constraint {
             kind: ConstraintKind::AtMost,
@@ -145,4 +146,58 @@ fn moved_criterion_settings_cannot_be_set_but_can_be_unset() {
         value: None,
     };
     assert!(plan(&snap, &[unset]).is_ok());
+}
+
+#[test]
+fn removing_a_parent_requirement_drops_it_from_its_children() {
+    let snap = snapshot();
+    let op = Op::RemoveRequirement {
+        id: "R_LINK_MARGIN".into(),
+    };
+    let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
+    let child = p
+        .changes
+        .iter()
+        .find(|c| c.path == "requirements/R_LINK_S.toml")
+        .expect("the child requirement must be rewritten");
+    assert!(
+        child
+            .after
+            .as_deref()
+            .is_some_and(|t| !t.contains("derives_from"))
+    );
+}
+
+#[test]
+fn removing_a_requirement_that_names_itself_removes_it() {
+    fn copy(from: &std::path::Path, to: &std::path::Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap() {
+            let e = e.unwrap();
+            let target = to.join(e.file_name());
+            if e.file_type().unwrap().is_dir() {
+                copy(&e.path(), &target);
+            } else {
+                std::fs::copy(e.path(), target).unwrap();
+            }
+        }
+    }
+    // the guard removes the directory even when an assertion below panics
+    let guard = tempfile::tempdir().unwrap();
+    let dir = guard.path().to_path_buf();
+    copy(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"),
+        &dir,
+    );
+    let file = dir.join("requirements/R_DOD.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("[\"R_MISSION\"]", "[\"R_DOD\"]")).unwrap();
+    let snap = load(&dir).unwrap();
+    let op = Op::RemoveRequirement { id: "R_DOD".into() };
+    let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
+    assert!(
+        p.changes
+            .iter()
+            .any(|c| c.path == "requirements/R_DOD.toml" && c.after.is_none())
+    );
 }

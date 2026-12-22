@@ -83,6 +83,7 @@ fn row(session: &Rc<Session>, r: &Requirement) -> ComplianceRow {
         quantity: r.quantity.clone(),
         constraint: constraint_view(r),
         source: r.source.as_ref().map(ToString::to_string),
+        derives_from: r.derives_from.iter().map(ToString::to_string).collect(),
         verify: r.verify.clone(),
         input: r.input,
         verdict: decided.verdict,
