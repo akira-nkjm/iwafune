@@ -6,7 +6,7 @@ import { anchorOf, type Box, type DiagramLayout, extentOf, type Pt } from "./geo
 import { layoutModel } from "./layout";
 import { connectedNodes } from "./pack";
 import { compactShape, slotIndex } from "./place";
-import { routeWires } from "./route";
+import { routeKeeping, routeWires } from "./route";
 import { lineStats } from "./score";
 
 /**
@@ -422,6 +422,23 @@ describe("関係の無い枠を避ける（route.ts）", () => {
     expect(routes.get("a")?.length).toBe(2);
     // 探索に失敗したときの代わりの線（端どうしを結ぶだけ）も 2 点になるので、見つかった経路であることを確かめる
     expect(unrouted.size).toBe(0);
+    // 同じ線を、枠が関係の無い枠だったとして引くと、枠の中の 1 格子ごとの費用が足されて高くなる。
+    // 枠の所属の判定を誤ると、経路は同じ直線のままでも費用が上がるので、費用で確かめる
+    const costWith = (frames: string[]) =>
+      routeKeeping(
+        [
+          {
+            id: "a",
+            net: "N1",
+            from: { at: { x: 40, y: 96 }, side: "right" as const },
+            to: { at: { x: 360, y: 96 }, side: "left" as const },
+            frames: new Set(frames),
+          },
+        ],
+        [],
+        [frame],
+      ).router.cost("a");
+    expect(costWith(["f"])).toBeLessThan(costWith([]));
   });
 });
 
@@ -449,8 +466,21 @@ describe("関係の無い枠しか通れないとき（route.ts）", () => {
       [frame],
       unrouted,
     );
-    expect(routes.get("a")?.at(-1)).toEqual({ x: 397, y: 96 });
+    const a = routes.get("a") ?? [];
+    expect(a.at(-1)).toEqual({ x: 397, y: 96 });
     // 端どうしを段差でつないだだけの代わりの線ではなく、探索で見つけた経路であること
     expect(unrouted.size).toBe(0);
+    // 迂回路が無いので、枠の内側を通って向こうへ着く（横切りは最後の手段）
+    const crosses = a.slice(1).some((q, k) => {
+      const p = a[k] as Pt;
+      return (
+        p.y === q.y &&
+        p.y > -2000 &&
+        p.y < 2000 &&
+        Math.min(p.x, q.x) < 280 &&
+        Math.max(p.x, q.x) > 120
+      );
+    });
+    expect(crosses).toBe(true);
   });
 });
