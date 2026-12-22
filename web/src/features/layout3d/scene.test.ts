@@ -13,6 +13,7 @@ import {
   DEFAULT_STRUCTURE_OPACITY,
   DIMMED_OPACITY_RATIO,
   directionAttrs,
+  ellipsoidRings,
   FOV_DRAW_MAX,
   fovsOf,
   hasSize,
@@ -345,5 +346,17 @@ describe("部品の形（外接する箱の中）", () => {
       max = Math.max(max, r);
     }
     expect(max).toBeCloseTo(0.2, 6);
+  });
+
+  it("楕円体の輪郭は 3 本の閉じた大円で、どの点も楕円体の表面にある", () => {
+    const rings = ellipsoidRings([0.2, 0.1, 0.1], 16);
+    expect(rings).toHaveLength(3);
+    for (const ring of rings) {
+      const [first, last] = [ring[0] ?? [], ring.at(-1) ?? []];
+      for (const i of [0, 1, 2]) expect(first[i]).toBeCloseTo(last[i] ?? Number.NaN, 9);
+      for (const [x, y, z] of ring) {
+        expect((x / 0.1) ** 2 + (y / 0.05) ** 2 + (z / 0.05) ** 2).toBeCloseTo(1, 9);
+      }
+    }
   });
 });

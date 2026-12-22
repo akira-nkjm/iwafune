@@ -1621,7 +1621,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
 
 ### 部品の形（`shape`・`shape_axis`）
 
-部品の `size` は外接する箱です。任意の列挙属性 `shape` が、箱の中身の形を決めます。`box`（書かなければ既定。既存の設計は従来どおり読めます）・`cylinder`・`sphere` です。円柱では `shape_axis`（`x`・`y`・`z`、既定は `z`、部品自身の軸）が軸で、高さは軸方向の `size`、直径は残りの 2 辺です（辺が違えば楕円柱。球も辺が違えば楕円体）。知らない値は箱として読みます。**`size` はどの形でも外接する箱全体**です。3D 表示と `structure.mass_properties` は形を使い（`fune_projection::body_boxes::shape_of`、`sat_analysis::structure::BodyShape`）、ほかの解析（干渉・打上げの外形・外形・熱・空力と日射の面積・粗い FEM）は外接する箱を使うので、円柱・球はそこでやや大きく扱われます。
+部品の `size` は外接する箱です。任意の列挙属性 `shape` が、箱の中身の形を決めます。`box`（書かなければ既定。既存の設計は従来どおり読めます）・`cylinder`・`sphere` です。円柱では `shape_axis`（`x`・`y`・`z`、既定は `z`、部品自身の軸）が軸で、高さは軸方向の `size`、直径は残りの 2 辺です（辺が違えば楕円柱。球も辺が違えば楕円体）。知らない値は箱として読みます。**`size` はどの形でも外接する箱全体**です。3D 表示と `structure.mass_properties` は形を使い（共有の質量特性から慣性を取る解析も同じです。`aocs.slew_time` や重力傾斜トルクなどの姿勢の解析は、円柱・球の慣性で値が変わります）（`fune_projection::body_boxes::shape_of`、`sat_analysis::structure::BodyShape`）、ほかの解析（干渉・打上げの外形・外形・熱・空力と日射の面積・粗い FEM）は外接する箱を使うので、円柱・球はそこでやや大きく扱われます。
 
 ## 6. 製品ツリーと取付
 

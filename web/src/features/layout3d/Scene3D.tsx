@@ -1,4 +1,4 @@
-import { Edges, Grid, TransformControls } from "@react-three/drei";
+import { Edges, Grid, Line, TransformControls } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Material, Mesh } from "three";
@@ -15,6 +15,7 @@ import {
   type Box3D,
   bodyGeometry,
   boxMaterial,
+  ellipsoidRings,
   FOV_OPACITY,
   type Fov3D,
   pickBox,
@@ -233,11 +234,25 @@ export function Scene3D({
               helpers.wireframe,
             )}
           />
-          <Edges
-            threshold={30}
-            color={b.id === selected ? ui.ink : dimmed(b.id) ? ui.tick : ui.ink3}
-            lineWidth={b.id === selected ? 2 : 1}
-          />
+          {b.sized && b.shape === "sphere" ? (
+            // 球面は辺の検出では線が出ないので、断面の輪で輪郭を描く
+            ellipsoidRings(b.size).map((points) => (
+              <Line
+                key={points[1]?.join(",")}
+                points={points}
+                color={b.id === selected ? ui.ink : dimmed(b.id) ? ui.tick : ui.ink3}
+                lineWidth={b.id === selected ? 2 : 1}
+                raycast={() => null}
+              />
+            ))
+          ) : (
+            // 円柱は側面の継ぎ目に線を引かず、上下の縁だけを描く（箱の辺は 90° なので閾値の影響を受けない）
+            <Edges
+              threshold={30}
+              color={b.id === selected ? ui.ink : dimmed(b.id) ? ui.tick : ui.ink3}
+              lineWidth={b.id === selected ? 2 : 1}
+            />
+          )}
           {axes
             ?.filter((a) => a.part === b.id)
             .map((a) => (

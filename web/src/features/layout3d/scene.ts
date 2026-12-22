@@ -206,6 +206,24 @@ export function bodyGeometry(shape: PartShape, axis: ShapeAxis, size: V3): Buffe
   return new BoxGeometry(...size);
 }
 
+/**
+ * 楕円体（球）の輪郭に描く 3 本の大円（xy・xz・yz 面の断面）。球面は面のなす角が小さく、辺の検出では線が出ないので、
+ * 輪郭の線は断面の輪として別に作る。各輪は閉じた折れ線（始点を終点にも置く）
+ */
+export function ellipsoidRings(size: V3, segments = 64): V3[][] {
+  const [rx, ry, rz] = [size[0] / 2, size[1] / 2, size[2] / 2];
+  const ring = (point: (c: number, s: number) => V3): V3[] =>
+    Array.from({ length: segments + 1 }, (_, i) => {
+      const t = (2 * Math.PI * i) / segments;
+      return point(Math.cos(t), Math.sin(t));
+    });
+  return [
+    ring((c, s) => [rx * c, ry * s, 0]),
+    ring((c, s) => [rx * c, 0, rz * s]),
+    ring((c, s) => [0, ry * c, rz * s]),
+  ];
+}
+
 /** 部品が大きさ（size）を持つか。持たない部品は箱ではなく取付点の印で描く */
 export function hasSize(p: PartRow): boolean {
   return sizeOf(p) !== null;
