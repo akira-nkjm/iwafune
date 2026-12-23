@@ -234,7 +234,7 @@ mod tests {
         lookup(&file, 0, &release("0.13.0"));
         assert!(begin(&file, at(24 * 3600)));
         assert!(!begin(&file, at(24 * 3600 + 1)));
-        // the version found earlier survives, even when the lookup then fails
+        // 前に見つけた版は、そのあとの確認が失敗しても残る
         assert!(pending(&file, "0.12.0").is_some());
         refresh_with(&file, at(24 * 3600), &|_: &str| -> Result<String> {
             Err(ServiceError::Data("offline".into()))
@@ -257,10 +257,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("update-check");
         assert!(begin(&file, at(0)));
-        // a later attempt claims the next day and finishes first
+        // あとの試行が翌日の分を取り、先に終わる
         assert!(begin(&file, at(24 * 3600)));
         refresh_with(&file, at(24 * 3600), &release("0.14.0"));
-        // the first attempt wakes up late and must not write
+        // 最初の試行が遅れて動き出しても、書き込んではいけない
         refresh_with(&file, at(0), &release("0.13.0"));
         assert_eq!(pending(&file, "0.12.0").unwrap().latest, "0.14.0");
     }

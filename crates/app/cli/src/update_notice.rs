@@ -25,6 +25,8 @@ pub struct Env {
 }
 
 impl Env {
+    /// 実行中の環境から判定材料を集める。標準エラーが端末か、環境変数 `CI` と `FUNE_NO_UPDATE_CHECK` があるか（値は見ず、あるかどうかだけ）、
+    /// コンテナの目印（`/.dockerenv`・`/run/.containerenv`）があるか、ビルド時に `FUNE_DISPLAY_VERSION` が渡された beta のビルドかを調べる。
     pub fn system() -> Self {
         let set = |name: &str| std::env::var_os(name).is_some();
         Self {
