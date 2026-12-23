@@ -10,6 +10,17 @@ const OFFSETS = [18, -18, 32, -32];
 /** 区間のどこに置くかの候補（区間の長さに対する割合。中ほどを優先） */
 const ALONG = [0.5, 0.25, 0.75];
 
+/** 中心 `at` に置いた線のラベルが占める箱（等幅の文字の幅のおよその見積もり） */
+export function labelBox(at: Pt, text: string): Box {
+  const width = Math.max(28, text.length * 8 + 8);
+  const height = 16;
+  return { x: at.x - width / 2, y: at.y - height / 2, width, height };
+}
+
+/** 2 つの箱が重なるか（縁が接するだけなら重ならない） */
+export const overlaps = (r: Box, b: Box): boolean =>
+  r.x < b.x + b.width && r.x + r.width > b.x && r.y < b.y + b.height && r.y + r.height > b.y;
+
 export function placeLabels(
   routes: ReadonlyMap<string, Pt[]>,
   labels: ReadonlyMap<string, string>,
@@ -22,10 +33,8 @@ export function placeLabels(
   );
   for (const [id, text] of labels) {
     const pts = routes.get(id) ?? [];
-    const width = Math.max(28, text.length * 8 + 8);
-    const height = 16;
-    const overlaps = (r: Box, b: { x: number; y: number; width: number; height: number }) =>
-      r.x < b.x + b.width && r.x + r.width > b.x && r.y < b.y + b.height && r.y + r.height > b.y;
+    const rect = (c: Pt): Box => labelBox(c, text);
+    const { width } = rect({ x: 0, y: 0 });
     const crossesLine = (r: Box) =>
       segments.some(
         ({ a, b }) =>
@@ -45,7 +54,6 @@ export function placeLabels(
       );
     });
     // まずどの線とも重ならない場所、無ければ線とは重なってもよい場所（カード・見出し・ラベルとは重ねない）
-    const rect = (c: Pt): Box => ({ x: c.x - width / 2, y: c.y - height / 2, width, height });
     const fits = (c: Pt, avoidLines: boolean) =>
       !occupied.some((b) => overlaps(rect(c), b)) && !(avoidLines && crossesLine(rect(c)));
     // どれもカード・見出し・先のラベルと重なるなら置かない（重ねると文字が読めない。ラベルの無い線として描く）

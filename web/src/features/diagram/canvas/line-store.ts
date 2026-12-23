@@ -1,12 +1,13 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
-import type { Pt } from "../layout/geometry";
+import type { Box, Pt } from "../layout/geometry";
 import { type Seg, segmentsOf } from "./jumps";
 
-/** 描いている線 1 本（経路とネット） */
+/** 描いている線 1 本（経路とネットと、端に縦に並ぶ端子の名前の箱） */
 interface DrawnLine {
   key: string;
   points: Pt[];
   nets: readonly string[];
+  names: readonly Box[];
 }
 
 /**
@@ -47,6 +48,11 @@ export class LineStore {
     return new Map([...this.lines].map(([id, l]) => [id, l.points]));
   }
 
+  /** `id` のほかの線の端に並ぶ、端子の名前の箱（いま描いている場所） */
+  otherNames(id: string): Box[] {
+    return [...this.lines].flatMap(([other, l]) => (other === id ? [] : l.names));
+  }
+
   /** `id` の線とネットを共有しない、ほかの線の線分 */
   others(id: string, nets: readonly string[]): Seg[] {
     return [...this.lines]
@@ -58,19 +64,27 @@ export class LineStore {
 export const LineStoreContext = createContext<LineStore | null>(null);
 
 /**
- * この線の経路を登録し、交差に飛び越しを入れるときに避ける相手（ほかのネットの線の線分）を返す。
+ * この線の経路と端の名前の箱を登録し、交差に飛び越しを入れるときに避ける相手（ほかのネットの線の線分）を返す。
  * 同じネットの線どうしはつながっているので飛び越さない。
  */
-export function useOtherLines(id: string, points: Pt[], nets: readonly string[]): Seg[] {
+export function useOtherLines(
+  id: string,
+  points: Pt[],
+  nets: readonly string[],
+  names: readonly Box[],
+): Seg[] {
   const store = useContext(LineStoreContext);
-  const key = points.map((p) => `${p.x},${p.y}`).join(" ");
+  const key = [
+    ...points.map((p) => `${p.x},${p.y}`),
+    ...names.map((b) => `${b.x},${b.y},${b.width},${b.height}`),
+  ].join(" ");
   const version = useSyncExternalStore(
     store?.subscribe ?? noopSubscribe,
     store?.snapshot ?? zero,
     store?.snapshot ?? zero,
   );
   useLayoutEffect(() => {
-    store?.set(id, { key, points, nets });
+    store?.set(id, { key, points, nets, names });
   });
   useLayoutEffect(() => () => store?.set(id, null), [store, id]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: version は store の中身が変わった印

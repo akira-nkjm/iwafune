@@ -12,9 +12,9 @@ import { uiVar } from "@/lib/tone";
 import { EdgeEditor } from "../editing/EdgeEditor";
 import { RouteControls } from "../editing/RouteControls";
 import { useViewEdits } from "../editing/view-edits";
-import type { Pt } from "../layout/geometry";
+import type { Box, Pt } from "../layout/geometry";
 import { TITLE_H } from "../layout/geometry";
-import { bundledNames, placeLabels } from "../layout/labels";
+import { endNamesBox, labelBox, overlaps, placeLabels } from "../layout/labels";
 import { followEnds, orthogonal, storedRoute } from "../layout/routes";
 import { endNames } from "../model";
 import { jumpPath, labelPoint } from "./jumps";
@@ -86,17 +86,37 @@ function geometry(props: Props, preview: Pt[] | null) {
 
 const NO_NETS: string[] = [];
 
-/** 線のラベルの位置。置ける場所が無ければ null（自動配置と同じく、重ねずにラベルを出さない） */
-function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boolean): Pt | null {
-  const { getNodes, getInternalNode, getEdges } = useReactFlow();
+/** この線の端に縦に並ぶ端子の名前の箱。経路の向きではなく、名前を描くのと同じ端子の側で決める（LineLabels） */
+function nameBoxes(props: Props): Box[] {
+  const { data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition } = props;
+  return (
+    [
+      [data?.sourceLabel, { x: sourceX, y: sourceY }, sourcePosition],
+      [data?.targetLabel, { x: targetX, y: targetY }, targetPosition],
+    ] as const
+  ).flatMap(([label, at, side]) => {
+    const names = endNames(label ?? "");
+    return names.length > 1 ? [endNamesBox(at, sideOf(side), names)] : [];
+  });
+}
+
+/**
+ * 線のラベルの位置。自動配置の位置が空いていればそこ、ほかのカードを動かして名前やカードが重なったら置き直す。
+ * 置ける場所が無ければ null（自動配置と同じく、重ねずにラベルを出さない）
+ */
+function useLineLabel(
+  props: Props,
+  points: Pt[],
+  names: Box[],
+  fresh: boolean,
+  editing: boolean,
+): Pt | null {
+  const { getNodes, getInternalNode } = useReactFlow();
   const store = useContext(LineStoreContext);
-  if (!editing && fresh && props.data?.labelAt) return props.data.labelAt;
-  // ほかの線は、いま描いている経路で見る（カードを動かした線・手で引いた線・端を付け替えた線は、自動配置の経路と違う）。
-  // 経路が変われば useOtherLines の購読で描き直す
-  const routes = store?.routes() ?? new Map<string, Pt[]>();
-  routes.set(props.id, points);
-  // 避けるもの: カードと、枠の見出しの帯と、線の端に並ぶ端子の名前（ほかの線の分も。自動配置のラベルと同じ。layout.ts）
-  const obstacles = getNodes()
+  const text = props.data?.label ?? "";
+  // 避けるもの: カードと、枠の見出しの帯と、線の端に並ぶ端子の名前（自動配置のラベルと同じ。layout.ts）。ほかの線の
+  // 名前は、いま描いている場所で見る（変われば useOtherLines の購読で描き直す）
+  const obstacles: Box[] = getNodes()
     .filter((n) => n.type === "card" || n.type === "container")
     .flatMap((n) => {
       const internal = getInternalNode(n.id);
@@ -110,12 +130,13 @@ function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boole
           ]
         : [];
     });
-  const labelled = getEdges().map((e) => ({ id: e.id, ...(e.data as RoutedEdgeType["data"]) }));
-  obstacles.push(...bundledNames(labelled, routes));
-  return (
-    placeLabels(routes, new Map([[props.id, props.data?.label ?? ""]]), obstacles).get(props.id) ??
-    null
-  );
+  obstacles.push(...names, ...(store?.otherNames(props.id) ?? []));
+  const auto = !editing && fresh ? props.data?.labelAt : undefined;
+  if (auto && !obstacles.some((b) => overlaps(labelBox(auto, text), b))) return auto;
+  // ほかの線の経路も、いま描いているもので見る（カードを動かした線・手で引いた線は、自動配置の経路と違う）
+  const routes = store?.routes() ?? new Map<string, Pt[]>();
+  routes.set(props.id, points);
+  return placeLabels(routes, new Map([[props.id, text]]), obstacles).get(props.id) ?? null;
 }
 
 /** 端子の名前の文字列。まとめた線は名前がいくつもあるので縦に並べる（場所は layout/ports.ts の nameMargins が空ける） */
@@ -208,9 +229,10 @@ export function RoutedEdge(props: Props) {
   useEffect(() => setPending(null), [data?.manual]);
   const shown = preview ?? pending;
   const { points, fresh } = geometry(props, shown);
-  const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS);
+  const names = nameBoxes(props);
+  const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS, names);
   const path = jumpPath(points, others);
-  const mid = useLineLabel(props, points, fresh, !!data?.manual || !!shown);
+  const mid = useLineLabel(props, points, names, fresh, !!data?.manual || !!shown);
   const save = (pts: Pt[], sides = data?.manual) => {
     if (!data) return;
     const route = storedRoute(pts, sides);
