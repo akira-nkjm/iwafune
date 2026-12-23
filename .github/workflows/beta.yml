@@ -20,7 +20,6 @@ on:
       - "LICENSE-MIT"
       - "LICENSE-APACHE"
       - "THIRD-PARTY-NOTICES.md"
-  workflow_dispatch:
 
 # Jobs get read-only access to the repository unless they ask for more.
 permissions:
@@ -33,7 +32,6 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/develop'
     runs-on: macos-15
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -125,6 +123,7 @@ jobs:
           asset=fune-beta-aarch64-apple-darwin.tar.gz
           repo="repos/$GITHUB_REPOSITORY"
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/beta/$asset"
+          asset_id() { gh api "$repo/releases/tags/beta" --jq ".assets[] | select(.name == \"$1\") | .id"; }
 
           # Re-running only this job of an old run would bring its old file back: skip when the tag is past its commit.
           # An API error stops the job here, before anything is changed.
@@ -132,6 +131,10 @@ jobs:
           if [ -n "$current" ]; then
             status=$(gh api "$repo/compare/$current...$SHA" --jq .status)
             if [ "$status" = behind ]; then
+              if [ -z "$(asset_id "$asset")" ]; then
+                echo "::error::the beta has no file to download; re-run the newest beta run"
+                exit 1
+              fi
               echo "::notice::a newer beta is already published"
               exit 0
             fi
@@ -157,14 +160,13 @@ jobs:
             gh api "$repo/git/refs" -f ref=refs/tags/beta -f sha="$SHA" > /dev/null
           fi
 
+          # Created without the file: with one, an interrupted `gh release create` leaves a draft behind.
           if ! gh release view beta > /dev/null 2>&1; then
-            gh release create beta "$asset" --verify-tag --title "$title" --notes-file notes.md --prerelease --latest=false
-            exit 0
+            gh release create beta --verify-tag --title "$title" --notes-file notes.md --prerelease --latest=false
           fi
 
           # A file cannot be replaced in place. Upload the new one under another name first, so that a failed upload
           # leaves the published file alone, and then switch: delete the published file and rename the new one.
-          asset_id() { gh api "$repo/releases/tags/beta" --jq ".assets[] | select(.name == \"$1\") | .id"; }
           publish_new() { gh api -X PATCH "$repo/releases/assets/$1" -f name="$asset" > /dev/null; }
           published=$(asset_id "$asset")
           if [ -z "$published" ]; then
