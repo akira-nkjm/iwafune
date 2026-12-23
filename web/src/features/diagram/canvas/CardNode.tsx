@@ -5,6 +5,7 @@ import type { ViewPortSide } from "@/api/types";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { toneBorder, toneTint, toneVar } from "@/lib/tone";
+import { CARD_H } from "../layout/geometry";
 import type { DiagramCard } from "../model";
 
 /** 線の端を手で付けた所（ハンドル ID・カードの側・その側の左か上の角からの距離 [px]） */
@@ -37,6 +38,12 @@ const sidePos = {
   bottom: Position.Bottom,
 } as const;
 
+/**
+ * 名前を 2 行に折り返せるカードの高さの下限 [px]（名前 2 行とカタログの行、上下の枠）。CLI で手で書いた高さは
+ * これより低いことがあり、そのときは名前を 1 行のまま省略して、カタログの行を潰さない。
+ */
+const WRAP_MIN_H = 47;
+
 /** 名前を `_` の後ろで折り返せるようにする（`<wbr>` なので、名前の文字は変わらない） */
 function BreakableName({ name }: { name: string }) {
   let at = 0;
@@ -55,14 +62,15 @@ function BreakableName({ name }: { name: string }) {
 /**
  * 部品のカード: サブシステム色の淡い地と枠、ID（太字）とカタログ・種別。員数が 2 以上か、同種をまとめたときは
  * 重ねたカードに「×N」。組立品は子のカードを中に持つ（大きさは自動配置が決める）。ポートは自動配置の位置にハンドルを置く。
- * カードの幅は名前の長さで変えない（保存した位置と線を動かさないため）。長い名前は 2 行に折り返し、それでも収まらない
- * 分は省略記号にして、全体をツールチップで見せる。員数は省略しない。
+ * カードの幅は名前の長さで変えない（保存した位置と線を動かさないため）。長い名前は 2 行に折り返し（組立品と
+ * 低いカードは 1 行のまま）、それでも収まらない分は省略記号にして、全体をツールチップで見せる。員数は省略しない。
  */
 export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
   const { card } = data;
   const td = useT().diagram;
   const stroke = toneVar[card.tone];
   const stacked = card.count > 1 && !card.assembly && !card.folded;
+  const wraps = !card.assembly && (height ?? CARD_H) >= WRAP_MIN_H;
   const sub = card.folded ? td.foldedParts(card.folded.parts) : card.sub;
   return (
     <div
@@ -108,12 +116,10 @@ export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
           )}
           <span
             title={card.label}
-            className={cn(
-              "min-w-0",
-              card.assembly ? "truncate" : "line-clamp-2 [overflow-wrap:anywhere]",
-            )}
+            className={cn("min-w-0", wraps ? "line-clamp-2 [overflow-wrap:anywhere]" : "truncate")}
           >
-            <BreakableName name={card.label} />
+            {/* `<wbr>` は nowrap の中でも折り返すので、1 行のときは入れない */}
+            {wraps ? <BreakableName name={card.label} /> : card.label}
           </span>
           {stacked && <span className="ml-0.5 shrink-0">×{card.count}</span>}
         </div>

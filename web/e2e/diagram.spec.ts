@@ -11,6 +11,13 @@ test("long part names stay inside the diagram cards", async ({ page }) => {
     cli("part", "rename", "STT", "STAR_TRACKER_MINUS_Y");
     const tooLong = "UHFTRANSCEIVERWITHAVERYLONGNAMEANDNOSEPARATORATALL";
     cli("part", "rename", "UHF_TRX", tooLong);
+    // 高さを 2 行ぶんより低く書いたカード。折り返さずに省略し、カタログの行も潰さない
+    const low = "ONBOARD_COMPUTER_MAIN_UNIT";
+    cli("part", "rename", "OBC", low);
+    // 組立品の見出しは 1 行のまま省略する（中のカードの上に重ねない）
+    const assembly = "SOLAR_ARRAY_PADDLE_ON_THE_PLUS_Y_SIDE";
+    cli("part", "rename", "SAP_PY", assembly);
+    cli("view", "set", "electrical", low, "--pos", "20,40", "--height", "40");
 
     await page.goto(url);
     await page.locator('#app-sidebar a[href="/design/diagram"]').click();
@@ -20,7 +27,7 @@ test("long part names stay inside the diagram cards", async ({ page }) => {
 
     const card = (name: string) => nodes.filter({ has: page.getByTitle(name, { exact: true }) });
     await expect(card("SAP2_PANEL1_FRONT")).toContainText("×4");
-    for (const name of ["SAP2_PANEL1_FRONT", "STAR_TRACKER_MINUS_Y", tooLong]) {
+    for (const name of ["SAP2_PANEL1_FRONT", "STAR_TRACKER_MINUS_Y", tooLong, low]) {
       await expect(card(name)).toHaveCount(1);
       // 文字の描かれる範囲で比べる（要素の箱は、はみ出した文字を含まない）。端子と影は見ない
       const spill = await card(name).evaluate((node) => {
@@ -51,6 +58,18 @@ test("long part names stay inside the diagram cards", async ({ page }) => {
         .getByTitle(name, { exact: true })
         .evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
       expect(Math.max(...hidden), name).toBeLessThan(8);
+    }
+    for (const name of [low, assembly]) {
+      const rows = await card(name)
+        .locator(".truncate")
+        .evaluateAll((els) =>
+          els.map((el) => [el.clientHeight, el.scrollHeight - el.clientHeight]),
+        );
+      expect(rows, name).toHaveLength(2);
+      for (const [height = 0, hidden = 0] of rows) {
+        expect(height, name).toBeLessThan(20);
+        expect(hidden, name).toBeLessThan(4);
+      }
     }
     // 収まらない名前は、語の途中でも折り返して 2 行を使い、残りを省略する（1 行のまま横で切れない）
     const long = await page.getByTitle(tooLong, { exact: true }).evaluate((el) => ({
