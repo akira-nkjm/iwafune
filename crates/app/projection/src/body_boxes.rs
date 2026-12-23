@@ -5,6 +5,7 @@
 use crate::context::Context;
 use crate::pose;
 use fune_model::resolve::ResolvedPart;
+use sat_analysis::structure::BodyShape;
 use sat_analysis::structure::interference::InterferenceBox;
 use sat_astro::math::{Quat, Vec3};
 
@@ -18,6 +19,21 @@ pub struct Placed {
     pub orientation: Quat,
     /// 箱の辺の長さ（部品座標系）[m]
     pub size: Option<Vec3>,
+    /// 箱の中の形（`shape`・`shape_axis`。書かれていなければ箱）
+    pub shape: BodyShape,
+}
+
+/// 部品の形（属性 `shape`・`shape_axis`）。知らない値や、軸の無い円柱は読まずに箱（外接する箱）とする。
+pub fn shape_of(ctx: &Context<'_>, p: &ResolvedPart) -> BodyShape {
+    match ctx.symbol(p, "shape") {
+        Some("sphere") => BodyShape::Sphere,
+        Some("cylinder") => match ctx.symbol(p, "shape_axis") {
+            Some("x") => BodyShape::CylinderX,
+            Some("y") => BodyShape::CylinderY,
+            _ => BodyShape::CylinderZ,
+        },
+        _ => BodyShape::Box,
+    }
 }
 
 /// 部品の置き場所と箱。取付が無ければ原点・恒等姿勢。
@@ -29,6 +45,7 @@ pub fn placed(ctx: &Context<'_>, p: &ResolvedPart) -> Placed {
         position,
         orientation,
         size: ctx.vec3(p, "size").map(|s| Vec3::new(s[0], s[1], s[2])),
+        shape: shape_of(ctx, p),
     }
 }
 

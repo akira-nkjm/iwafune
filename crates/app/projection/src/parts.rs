@@ -81,6 +81,14 @@ impl Context<'_> {
         }
     }
 
+    /// 部品の列挙属性の値（シンボル）。
+    pub fn symbol<'p>(&self, p: &'p ResolvedPart, attr: &str) -> Option<&'p str> {
+        match self.attr(p, attr)? {
+            SiValue::Enum(s) => Some(s),
+            _ => None,
+        }
+    }
+
     /// 部品の属性のベクトル（SI）。
     pub fn vec3(&self, p: &ResolvedPart, attr: &str) -> Option<[f64; 3]> {
         match self.attr(p, attr)? {

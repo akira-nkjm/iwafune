@@ -22,7 +22,7 @@ function endOf(
   const card = model.cards.find((c) => c.id === node);
   const port = card?.ports.find((p) => p.id === handle);
   const part = card?.members[0];
-  if (!card || !port || !part || card.members.length > 1) return null;
+  if (!card || !port || !part || card.members.length > 1 || card.folded) return null;
   return { part, port: port.port, net: nets.get(`${part}.${port.port}`) ?? null };
 }
 

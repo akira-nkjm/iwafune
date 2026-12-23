@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { NetView } from "@/api/types";
+import { deltaE } from "@/lib/color";
+import { cssColorTokens, cssColorTokensDark } from "@/lib/tone";
 import { fixture } from "@/test/fixture";
-import { layerOf, powerCategories } from "./power";
+import { layerOf, powerCategories, RAIL_COLORS, SIGNAL_COLORS } from "./power";
 
 const power = fixture.nets.find((n) => n.kind === "power") as NetView;
 
@@ -39,5 +41,42 @@ describe("ネットの層と系統", () => {
     for (const n of fixture.nets.filter((x) => x.kind !== "power")) {
       expect(layerOf(n)).toBe("signal");
     }
+  });
+});
+
+describe.each([
+  ["明るい配色", cssColorTokens()],
+  ["暗い配色", cssColorTokensDark()],
+])("線の色: %s", (_, css) => {
+  /** `var(--color-…)` → その配色の hex */
+  const hex = (color: string) => {
+    const name = /^var\((--[\w-]+)\)$/.exec(color)?.[1];
+    const value = css.match(new RegExp(`${name}: (#[0-9a-f]{6});`))?.[1];
+    if (!value) throw new Error(`色が無い: ${color}`);
+    return value;
+  };
+  const nets: NetView[] = (["battery", "solar", "unregulated"] as const).map((power_class) => ({
+    ...power,
+    id: power_class,
+    is_return: false,
+    rail: null,
+    power_class,
+  }));
+  const colors = [
+    ...[...powerCategories({ ...fixture, nets }).values()].map((c) => c.color),
+    ...RAIL_COLORS,
+  ];
+
+  it("電源のどの系統も、データの青とはっきり違う（OKLab ΔE ≥ 0.15）", () => {
+    expect(colors).toHaveLength(3 + RAIL_COLORS.length);
+    expect(colors.filter((c) => deltaE(hex(c), hex(SIGNAL_COLORS.data)) < 0.15)).toEqual([]);
+  });
+
+  it("電源の系統どうしと RF は、互いに見分けられる（OKLab ΔE ≥ 0.08）", () => {
+    const all = [...colors, SIGNAL_COLORS.rf];
+    const close = all.flatMap((a, i) =>
+      all.slice(i + 1).flatMap((b) => (deltaE(hex(a), hex(b)) < 0.08 ? [`${a} / ${b}`] : [])),
+    );
+    expect(close).toEqual([]);
   });
 });

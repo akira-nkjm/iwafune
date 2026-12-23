@@ -7,7 +7,7 @@ import { Td } from "@/kit/table/Td";
 import { Th } from "@/kit/table/Th";
 import { type SortHeaderProps, useTableSort } from "@/kit/table/useTableSort";
 import { attrOf, systemTitle } from "@/lib/design";
-import { valueText } from "@/quantity/format";
+import { nominalText, valueText } from "@/quantity/format";
 import { partsComparators } from "./parts-sort";
 
 /** 部品の一覧（密な表）。行を選ぶと右のパネルに詳細を出す */
@@ -69,7 +69,9 @@ function PartTableRow({
         {p.catalog ?? "—"}
       </Td>
       <Td align="right">{p.count}</Td>
-      <Td align="right">{mass ? valueText(mass) : "—"}</Td>
+      <Td align="right" className="whitespace-nowrap">
+        <span title={mass ? valueText(mass) : undefined}>{mass ? nominalText(mass) : "—"}</span>
+      </Td>
       <Td className="max-w-56 truncate text-ink-2">
         <span title={power ? valueText(power) : undefined}>{power ? valueText(power) : "—"}</span>
       </Td>

@@ -560,7 +560,7 @@ requirement.source_missing
   ⚠ A requirement should name its source (a source ID in sources/)
 ```
 
-The warning at the end asks for `--source <ID>`. Further options: `--statement-en`, `--label`, `--tolerance`, `--min`/`--max` (a range), `--value-from`/`--tolerance-from`/`--min-from`/`--max-from` (the source of that quantity as a JSON object such as `'{"source":"lv_icd","at":"p.4"}'`; keys `source`, `at`, `note`), `--all-cases true|false`, `--cases a,b`, `--input mission_duration`. `fune requirement set` replaces a whole requirement. `fune requirement rm` removes one.
+The warning at the end asks for `--source <ID>`. Further options: `--statement-en`, `--label`, `--tolerance`, `--min`/`--max` (a range), `--value-from`/`--tolerance-from`/`--min-from`/`--max-from` (the source of that quantity as a JSON object such as `'{"source":"lv_icd","at":"p.4"}'`; keys `source`, `at`, `note`), `--all-cases true|false`, `--cases a,b`, `--derives-from R_A,R_B` (the parent requirements), `--input mission_duration`. `fune requirement set` replaces a whole requirement. `fune requirement rm` removes one.
 
 **The compliance table** collects the verdicts. It exits with code 1 on a violation. Budget cases that would otherwise pass are not verified when parts are uncounted in the evaluated budget (for power, in its mode), propulsion inputs are missing, or the propellant analysis fails. The table gives the reason. A row of `budget/allocation.toml` that cannot be read (for example a unit of the wrong dimension) does not stop the comparison with the requirement's limit; the row's error is shown beside the verdict, or beside the reason when the case is not verified (`fune budget` itself still fails until the row is fixed).
 

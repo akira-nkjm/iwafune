@@ -20,6 +20,7 @@ fn item(
         size,
         orientation: None,
         inertia: None,
+        shape: Default::default(),
         moved_by: moved_by.iter().map(|s| (*s).to_owned()).collect(),
     }
 }
@@ -143,6 +144,7 @@ fn no_joint_means_no_sweep_and_the_same_output() {
     let plain: Vec<_> = items
         .iter()
         .map(|it| MassPropertiesItem {
+            shape: Default::default(),
             moved_by: Vec::new(),
             ..it.clone()
         })

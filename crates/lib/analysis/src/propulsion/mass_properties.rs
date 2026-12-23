@@ -96,6 +96,7 @@ pub fn propellant_point(
         size: None,
         orientation: None,
         inertia: None,
+        shape: Default::default(),
         moved_by: moved_by.to_vec(),
     }
 }
@@ -186,6 +187,7 @@ mod tests {
             size: None,
             orientation: None,
             inertia: None,
+            shape: Default::default(),
             moved_by: Vec::new(),
         }
     }

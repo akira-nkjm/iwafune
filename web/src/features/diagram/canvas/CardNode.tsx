@@ -1,5 +1,7 @@
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
+import { ChevronRight } from "lucide-react";
 import type { ViewPortSide } from "@/api/types";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { toneBorder, toneTint, toneVar } from "@/lib/tone";
 import type { DiagramCard } from "../model";
@@ -21,6 +23,8 @@ export type CardNodeType = Node<
     connectable: boolean;
     /** 線の端を手で付けた所（use-diagram-flow.ts）。その位置に端子を描く */
     attachments?: Attachment[];
+    /** たたんだグループのカードを開く */
+    onUnfold?: (group: string) => void;
   },
   "card"
 >;
@@ -38,8 +42,9 @@ const sidePos = {
  */
 export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
   const { card } = data;
+  const td = useT().diagram;
   const stroke = toneVar[card.tone];
-  const stacked = card.count > 1 && !card.assembly;
+  const stacked = card.count > 1 && !card.assembly && !card.folded;
   return (
     <div
       className={cn(
@@ -63,10 +68,26 @@ export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
         )}
       >
         <div className="truncate font-bold text-[12.5px] leading-tight">
+          {card.folded && data.onUnfold && (
+            <button
+              type="button"
+              title={td.unfoldGroup}
+              aria-label={td.unfoldGroup}
+              className="nodrag nopan mr-0.5 inline-block rounded align-middle hover:bg-panel-2"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (card.folded) data.onUnfold?.(card.folded.group);
+              }}
+            >
+              <ChevronRight size={13} />
+            </button>
+          )}
           {card.label}
           {stacked && <span className="ml-0.5">×{card.count}</span>}
         </div>
-        <div className="truncate text-[10px] text-ink-3 leading-tight">{card.sub}</div>
+        <div className="truncate text-[10px] text-ink-3 leading-tight">
+          {card.folded ? td.foldedParts(card.folded.parts) : card.sub}
+        </div>
       </div>
       {data.ports
         .flatMap((p, index) => [

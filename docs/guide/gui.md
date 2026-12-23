@@ -204,7 +204,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 - **The scene**: select a box by clicking it. The tool "Operation" chooses "Move" or "Rotate" handles in the scene; "Snap" rounds the movement; "Structure opacity" makes the structure transparent so you can see inside.
 - **Helpers**: toggles for "FoV" (field-of-view cones), "Origin axes", "Grid", "View cube", "Sun" and "Wireframe".
 - **Axes, normals, boresights**: coloured lines show spin axes, magnetorquer axes, normals, boresights and thrust directions.
-- **Findings**: "Show analysis findings as colours" paints overlaps and plume or field-of-view hits found by the structure analyses. The list "Findings" names them and lets you select the part. A part with no size is drawn as a diamond marker.
+- **Findings**: "Show analysis findings as colours" paints overlaps and plume or field-of-view hits found by the structure analyses. The list "Findings" names them and lets you select the part. A part with no size is drawn as a diamond marker. A part with `shape` set to `cylinder` or `sphere` is drawn as that shape inside its `size` box (the box stays the bounding box for the other analyses).
 - **Placement configuration** (top): see the configuration selector above. The view controls are in [The 3D view](#the-3d-view).
 
 **What you can edit.** The panel "Placement of <ID>" lets you change the mount, the position and the orientation numerically. You can also drag a part with the move or rotate handles. With a configuration chosen, the change goes to that configuration.
@@ -213,7 +213,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 ### System diagram
 
-**What it shows.** System diagram draws the parts as cards and the nets as lines: power and signal connections, with the power systems coloured by rail (battery, solar array, unregulated bus, regulated rails). Groups of parts are drawn as containers.
+**What it shows.** System diagram draws the parts as cards and the nets as lines: power and signal connections, with the power systems coloured by rail (battery, solar array, unregulated bus, regulated rails). Data lines are blue and RF lines are dashed violet; no power system uses a colour close to the data blue. Groups of parts are drawn as containers.
 
 - **Toolbar.** "Visible subsystems" hides subsystems (the structure is hidden by default). "Layers" turns "Power", "Signal" and "GND" on and off. "Group identical" shows sibling parts with the same catalog item and connections as one card "×N".
 - **Details** panel: select a card or a line to see its details. A net has "Rail voltage", "Current limit", "Protocol" and the list of its ports, with "Disconnect" and "Delete".
@@ -240,10 +240,11 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 ### Requirements
 
-**What it shows.** Requirements has two tabs:
+**What it shows.** Requirements has three tabs:
 
 - **Compliance**: one row per requirement with the requirement text, the constraint, the cases, the "Verified by" analysis or budget, the result and the verdict. At the top, counts: "Requirements", "Met", "Warning", "Violated" and "Not verified". A row that is not verified says why: "No analysis check or budget is linked", "Inputs are missing", "The analysis failed", and so on. A verified row can also carry a note below its result, such as an allocation row that could not be read while the requirement's limit was still compared.
 - **Requirements**: the list, with "Add requirement", "Edit" and "Remove".
+- **Graph**: sources, requirements (parents on the left, children to the right) and the analyses or budgets that verify them, joined by lines. A requirement shows its verdict. Click a node to highlight what it depends on and what depends on it; double-click a requirement to edit it. Parent links are the "Parent requirements" field of the dialog (`derives_from`), or drag from a parent to a child in the graph to link them. Select a link and press Delete to remove it. A link that would make a cycle is refused.
 
 **What you can edit.** Requirements. The dialog takes a short name, the statement (and an English statement), the dimension of the constrained quantity, the source, the direction of the constraint and the value, the cases it must hold in, and either a verifying analysis with its check key or a verifying budget. Typed quantities are read exactly as in `fune requirement add`.
 

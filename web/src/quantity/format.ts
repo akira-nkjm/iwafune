@@ -14,6 +14,20 @@ export function valueText(v: ValueView | null | undefined): string {
   return v.display ?? "—";
 }
 
+/**
+ * 一覧向けに「代表の値だけ」を 1 行にする（範囲は含めない。範囲は詳細欄で見る）。
+ * scalar は nominal、by_state は代表の状態の値、それ以外は display のまま。
+ */
+export function nominalText(v: ValueView | null | undefined): string {
+  if (!v || v.value.type === "unset") return "—";
+  if (v.value.type === "scalar") return v.value.nominal.display;
+  if (v.value.type === "by_state" && v.value.representative) {
+    const rep = v.value.states[v.value.representative];
+    if (rep) return rep.display;
+  }
+  return v.display ?? "—";
+}
+
 /** 入力欄の初期値（書かれたままの数値と単位。換算しない） */
 export function quantityInputText(q: QuantityView | null | undefined): string {
   if (!q) return "";
