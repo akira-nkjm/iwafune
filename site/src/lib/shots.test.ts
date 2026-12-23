@@ -84,6 +84,11 @@ describe("parseMarker / findMarkers", () => {
     ])
       expect(findMarkers(md).map((m) => m.route)).toEqual(["/visible"]);
   });
+  it("ビルドと同じ GFM で読む（脚注の中の目印も拾う）", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/802#discussion_r5037743117
+    const md = "Text[^n].\n\n[^n]: note\n\n    <!-- screenshot: /design/components — A -->\n";
+    expect(findMarkers(md).map((m) => m.route)).toEqual(["/design/components"]);
+  });
   it("リスト項目の中で閉じていないフェンスは、リストの終わりで閉じる（Markdown のビルドと同じ範囲）", () => {
     // https://github.com/akira-nkjm/iwafune/pull/699#pullrequestreview-6374059653
     const md = "- 項目\n  ```\n  code\n\n<!-- screenshot: /after — A -->\n";

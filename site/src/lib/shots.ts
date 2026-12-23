@@ -4,6 +4,7 @@
  * ビルド用の remark プラグインと scripts/capture-shots.ts が同じ規則を使う（正本はここだけ）。
  */
 
+import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -50,11 +51,12 @@ export function markerOfHtml(html: string): ShotMarker | null {
 
 /**
  * Markdown の本文にある目印を全部読む。コードブロックやエスケープの読み方を自前で持たず、文書のビルドと同じ
- * パーサ（remark）の html ノードだけを見るので、撮る写真と、ビルドが写真に置き換える目印は食い違わない。
+ * パーサ（remark。GFM と数式を含む）の html ノードだけを見るので、撮る写真と、ビルドが写真に置き換える目印は食い違わない。
  */
 export function findMarkers(markdown: string): ShotMarker[] {
   const out: ShotMarker[] = [];
-  visit(unified().use(remarkParse).use(remarkMath).parse(markdown), "html", (node) => {
+  const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(markdown);
+  visit(tree, "html", (node) => {
     const marker = markerOfHtml(node.value);
     if (marker) out.push(marker);
   });
