@@ -72,6 +72,18 @@ describe("parseMarker / findMarkers", () => {
       "- - -\n  ```\n<!-- screenshot: /hidden — H -->\n  ```\n<!-- screenshot: /visible — V -->\n";
     expect(findMarkers(md).map((m) => m.route)).toEqual(["/visible"]);
   });
+  it("深く字下げしたリスト項目の中のコードも読まない（番号が 2 桁・入れ子・タブの字下げ・印のあとのタブ）", () => {
+    const code = (lead: string, indent: string) =>
+      `${lead}\n${indent}\`\`\`\n${indent}<!-- screenshot: /hidden — H -->\n${indent}\`\`\`\n\n<!-- screenshot: /visible — V -->\n`;
+    for (const md of [
+      code("10. item", "    "),
+      code("- a\n  - b", "    "),
+      code("- a\n  - b\n    - c", "      "),
+      code("- item", "\t"),
+      code("-\titem", "    "),
+    ])
+      expect(findMarkers(md).map((m) => m.route)).toEqual(["/visible"]);
+  });
   it("リスト項目の中で閉じていないフェンスは、リストの終わりで閉じる（Markdown のビルドと同じ範囲）", () => {
     // https://github.com/akira-nkjm/iwafune/pull/699#pullrequestreview-6374059653
     const md = "- 項目\n  ```\n  code\n\n<!-- screenshot: /after — A -->\n";
