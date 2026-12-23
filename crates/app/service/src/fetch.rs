@@ -62,7 +62,8 @@ pub(crate) fn text(url: &str) -> Result<String> {
 /// `url` の本文を、短い制限時間（`secs` 秒）で取る。実行を遅らせたくない問い合わせ用。
 pub(crate) fn text_within(url: &str, secs: u32) -> Result<String> {
     let mut c = base(false);
-    c.args(["--max-time", &secs.to_string()]);
+    // `.curlrc` の `retry` で待ち時間が延びないように、再試行はしない（制限時間は再試行も含めて 1 回で切る）。
+    c.args(["--max-time", &secs.to_string(), "--retry", "0"]);
     c.arg(url);
     let output = run(c, url)?;
     String::from_utf8(output.stdout)
