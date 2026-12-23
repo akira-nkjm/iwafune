@@ -155,7 +155,7 @@ fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.
 
 To do this, `fune` asks GitHub for the latest release at most once a day. The time of the last check and the version it found are kept in `update-check` in your user cache (`~/.cache/iwafune/`, or under `$XDG_CACHE_HOME`). The check has a short time limit and runs beside your command, so a slow or missing network does not change the output or the exit code. The notice that appears comes from the last check.
 
-`fune` does not check or notice when stderr is not a terminal (pipes), when `CI` is set, inside a container, with `--json`, or for `fune self-update` itself. To turn it off, set `FUNE_NO_UPDATE_CHECK=1`. The container image sets it.
+`fune` does not check or notice when stderr is not a terminal (pipes), when `CI` is set, inside a container, with `--json`, for `fune self-update` itself, or in the beta build (`fune-beta`). To turn it off, set `FUNE_NO_UPDATE_CHECK=1`. The container image sets it.
 
 ## Optional data sets
 

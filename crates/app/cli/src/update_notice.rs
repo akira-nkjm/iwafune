@@ -3,7 +3,7 @@
 //! 知らせるのは、前回までに見つけた版（キャッシュ）。確認そのものは別のスレッドで行い、コマンドの終わりに
 //! 少しだけ待つ。失敗しても何も出さず、終了コードも変えない。
 //! 確認も知らせもしない: 標準エラーが端末でない・`CI` がある・`FUNE_NO_UPDATE_CHECK` がある・コンテナ・
-//! `fune self-update` 自身・`--json`。
+//! `fune self-update` 自身・`--json`・beta のビルド（`fune-beta` が `fune self-update` を案内すると、普段の `fune` が更新されてしまう）。
 
 use crate::args::Command;
 use fune_service::self_update::notice;
@@ -20,6 +20,8 @@ pub struct Env {
     pub ci: bool,
     pub opted_out: bool,
     pub container: bool,
+    /// beta のビルド（ビルド時に `FUNE_DISPLAY_VERSION` が渡されたもの。`args.rs` の `DISPLAY_VERSION` と同じ見分け方）。
+    pub beta: bool,
 }
 
 impl Env {
@@ -31,6 +33,7 @@ impl Env {
             opted_out: set("FUNE_NO_UPDATE_CHECK"),
             container: std::path::Path::new("/.dockerenv").exists()
                 || std::path::Path::new("/run/.containerenv").exists(),
+            beta: option_env!("FUNE_DISPLAY_VERSION").is_some(),
         }
     }
 }
@@ -43,6 +46,7 @@ pub fn enabled(command: &Command, json: bool, env: &Env) -> bool {
         && !env.ci
         && !env.opted_out
         && !env.container
+        && !env.beta
 }
 
 /// 進行中の確認。
@@ -112,6 +116,7 @@ mod tests {
             ci: false,
             opted_out: false,
             container: false,
+            beta: false,
         }
     }
 
@@ -138,6 +143,10 @@ mod tests {
             },
             Env {
                 container: true,
+                ..terminal()
+            },
+            Env {
+                beta: true,
                 ..terminal()
             },
         ] {
