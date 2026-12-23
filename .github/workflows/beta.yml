@@ -37,11 +37,15 @@ jobs:
     runs-on: macos-15
     outputs:
       version: ${{ steps.v.outputs.version }}
+      sha: ${{ steps.v.outputs.sha }}
     env:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: -D warnings
     steps:
+      # Always the newest develop, not the commit that started the run: re-running an old run also builds the newest.
       - uses: actions/checkout@v7
+        with:
+          ref: develop
       - id: v
         name: the version names the commit
         run: |
@@ -49,7 +53,11 @@ jobs:
           if [ -z "$version" ]; then
             echo "::error::no [workspace.package] version in Cargo.toml"; exit 1
           fi
-          echo "version=$version (develop ${GITHUB_SHA:0:8})" >> "$GITHUB_OUTPUT"
+          sha=$(git rev-parse HEAD)
+          {
+            echo "version=$version (develop ${sha:0:8})"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: web/package.json
@@ -112,15 +120,21 @@ jobs:
       - name: replace the file of the beta prerelease
         env:
           VERSION: ${{ needs.build.outputs.version }}
+          SHA: ${{ needs.build.outputs.sha }}
         run: |
           asset=fune-beta-aarch64-apple-darwin.tar.gz
           repo="repos/$GITHUB_REPOSITORY"
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/beta/$asset"
 
-          # Re-running an old build must not take the beta back: skip when the tag is already past this commit.
-          if [ "$(gh api "$repo/compare/$GITHUB_SHA...beta" --jq .status 2> /dev/null)" = ahead ]; then
-            echo "::notice::a newer beta is already published"
-            exit 0
+          # Re-running only this job of an old run would bring its old file back: skip when the tag is past its commit.
+          # An API error stops the job here, before anything is changed.
+          current=$(gh api "$repo/git/matching-refs/tags/beta" --jq '.[] | select(.ref == "refs/tags/beta") | .object.sha')
+          if [ -n "$current" ]; then
+            status=$(gh api "$repo/compare/$current...$SHA" --jq .status)
+            if [ "$status" = behind ]; then
+              echo "::notice::a newer beta is already published"
+              exit 0
+            fi
           fi
 
           cat > notes.md <<EOF
@@ -136,33 +150,31 @@ jobs:
           EOF
           title="fune beta: $VERSION"
 
-          asset_id() { gh api "$repo/releases/tags/beta" --jq ".assets[] | select(.name == \"$1\") | .id"; }
-          rename_asset() { gh api -X PATCH "$repo/releases/assets/$1" -f name="$2" > /dev/null; }
-          # The tag may outlive a deleted release, so it is set on its own.
-          point_tag() {
-            gh api -X PATCH "$repo/git/refs/tags/beta" -f sha="$GITHUB_SHA" -F force=true > /dev/null 2>&1 ||
-              gh api "$repo/git/refs" -f ref=refs/tags/beta -f sha="$GITHUB_SHA" > /dev/null
-          }
+          # The tag moves before the file, so the check above never sees a tag older than the published file.
+          if [ -n "$current" ]; then
+            gh api -X PATCH "$repo/git/refs/tags/beta" -f sha="$SHA" -F force=true > /dev/null
+          else
+            gh api "$repo/git/refs" -f ref=refs/tags/beta -f sha="$SHA" > /dev/null
+          fi
 
           if ! gh release view beta > /dev/null 2>&1; then
-            point_tag
             gh release create beta "$asset" --verify-tag --title "$title" --notes-file notes.md --prerelease --latest=false
             exit 0
           fi
 
-          # Upload under another name first and then swap the names, so a failed upload leaves the published file in place.
-          leftover=$(asset_id "old-$asset")
-          if [ -n "$leftover" ]; then gh api -X DELETE "$repo/releases/assets/$leftover"; fi
+          # A file cannot be replaced in place. Upload the new one under another name first, so that a failed upload
+          # leaves the published file alone, and then switch: delete the published file and rename the new one.
+          asset_id() { gh api "$repo/releases/tags/beta" --jq ".assets[] | select(.name == \"$1\") | .id"; }
+          publish_new() { gh api -X PATCH "$repo/releases/assets/$1" -f name="$asset" > /dev/null; }
+          published=$(asset_id "$asset")
+          if [ -z "$published" ]; then
+            # An earlier run stopped in the middle of the switch: finish it, so a file is published during this upload.
+            published=$(asset_id "new-$asset")
+            if [ -n "$published" ]; then publish_new "$published"; fi
+          fi
           mv "$asset" "new-$asset"
           gh release upload beta "new-$asset" --clobber
           new=$(asset_id "new-$asset")
-          old=$(asset_id "$asset")
-          if [ -n "$old" ]; then rename_asset "$old" "old-$asset"; fi
-          if ! rename_asset "$new" "$asset"; then
-            if [ -n "$old" ]; then rename_asset "$old" "$asset"; fi
-            echo "::error::could not switch to the new file"
-            exit 1
-          fi
-          if [ -n "$old" ]; then gh api -X DELETE "$repo/releases/assets/$old"; fi
-          point_tag
+          if [ -n "$published" ]; then gh api -X DELETE "$repo/releases/assets/$published"; fi
+          publish_new "$new" || { sleep 5; publish_new "$new"; }
           gh release edit beta --title "$title" --notes-file notes.md --prerelease --latest=false
