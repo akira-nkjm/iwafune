@@ -18,7 +18,7 @@ import { endNamesBox, labelBox, overlaps, placeLabels } from "../layout/labels";
 import { followEnds, orthogonal, storedRoute } from "../layout/routes";
 import { endNames } from "../model";
 import { jumpPath, labelPoint } from "./jumps";
-import { LineStoreContext, useOtherLines } from "./line-store";
+import { LineStoreContext, useDrawnLabel, useOtherLines } from "./line-store";
 
 export type RoutedEdgeType = Edge<
   {
@@ -101,7 +101,8 @@ function nameBoxes(props: Props): Box[] {
 }
 
 /**
- * 線のラベルの位置。自動配置の位置が空いていればそこ、ほかのカードを動かして名前やカードが重なったら置き直す。
+ * 線のラベルの位置。自動配置の位置が空いていればそこ、ほかのカードを動かして名前やカードが重なったら、ほかの線の
+ * ラベルも避けて置き直す。決めた位置は、ほかの線が避けられるように登録する。
  * 置ける場所が無ければ null（自動配置と同じく、重ねずにラベルを出さない）
  */
 function useLineLabel(
@@ -131,12 +132,19 @@ function useLineLabel(
         : [];
     });
   obstacles.push(...names, ...(store?.otherNames(props.id) ?? []));
-  const auto = !editing && fresh ? props.data?.labelAt : undefined;
-  if (auto && !obstacles.some((b) => overlaps(labelBox(auto, text), b))) return auto;
-  // ほかの線の経路も、いま描いているもので見る（カードを動かした線・手で引いた線は、自動配置の経路と違う）
-  const routes = store?.routes() ?? new Map<string, Pt[]>();
-  routes.set(props.id, points);
-  return placeLabels(routes, new Map([[props.id, text]]), obstacles).get(props.id) ?? null;
+  const planned = !editing && fresh ? props.data?.labelAt : undefined;
+  const auto = !!planned && !obstacles.some((b) => overlaps(labelBox(planned, text), b));
+  const at = auto ? planned : replaced();
+  useDrawnLabel(props.id, text && at ? { box: labelBox(at, text), auto } : null);
+  return at;
+
+  function replaced(): Pt | null {
+    // ほかの線の経路も、いま描いているもので見る（カードを動かした線・手で引いた線は、自動配置の経路と違う）
+    const routes = store?.routes() ?? new Map<string, Pt[]>();
+    routes.set(props.id, points);
+    const blocked = [...obstacles, ...(store?.otherLabels(props.id) ?? [])];
+    return placeLabels(routes, new Map([[props.id, text]]), blocked).get(props.id) ?? null;
+  }
 }
 
 /** 端子の名前の文字列。まとめた線は名前がいくつもあるので縦に並べる（場所は layout/ports.ts の nameMargins が空ける） */
