@@ -6,7 +6,7 @@ import type { Layer } from "../power";
 import type { Box, DiagramLayout } from "./geometry";
 import { bundledNames, endNamesBox, sideOfEnd } from "./labels";
 import { drawLayout, layoutModel, planLayout } from "./layout";
-import { cardSizes, planPorts, portPositions } from "./ports";
+import { cardSizes, planPorts, portPositions, restoredPorts } from "./ports";
 
 /** 自動配置を丸ごと回すテストの時間の上限（CI の runner は手元より数倍遅いことがある） */
 const LAYOUT_TIMEOUT_MS = 30_000;
@@ -289,4 +289,22 @@ it("先頭の端子に名前が 2 つ並んでも、名前の列はカードの�
   expect(first()).toBeGreaterThanOrEqual(0);
   // 選び直した位置でも同じ
   expect(first(new Map([["card:A::P1", 8]]))).toBeGreaterThanOrEqual(0);
+});
+
+it("戻す端子が格子の数より多くても、どれにも重ならない位置を付ける", () => {
+  const names = Array.from({ length: 100 }, (_, i) => `P${i}`);
+  const m = {
+    ...{ containers: [], junctions: [], edges: [], legend: [] },
+    cards: [card("card:A", names.map(port))],
+  };
+  const layout: DiagramLayout = {
+    boxes: new Map([["card:A", { x: 0, y: 0, width: 150, height: 52 }]]),
+    absolute: new Map([["card:A", { x: 0, y: 0 }]]),
+    ports: new Map([["card:A::P0", { x: 72, y: 0, side: "top" }]]),
+    ...{ taps: new Map(), routes: new Map(), labels: new Map() },
+  };
+  const restored = restoredPorts(m, layout);
+  expect(restored.has("card:A::P0")).toBe(false);
+  const spots = [...layout.ports.values(), ...restored.values()].map((p) => `${p.x},${p.y}`);
+  expect(new Set(spots).size).toBe(names.length);
 });

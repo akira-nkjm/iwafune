@@ -355,9 +355,6 @@ export function portPositions(
   return { ports, taps };
 }
 
-/** 戻す端子の間隔の候補 [px]（広い順。空きが足りなければ詰める） */
-const RESTORE_GAPS = [PORT_GAP + GRID, PORT_GAP, GRID];
-
 /**
  * 位置の決まっていない端子の位置。位置は全部の層の線で決めるので、まとめた線に入っていて端子を描かないポートには
  * 位置が無い。その層の表示を切ると線も名前も消え、端子だけが残る（`model` はポートに数える）ので、カードの縁の
@@ -381,7 +378,6 @@ export function restoredPorts(model: DiagramModel, layout: DiagramLayout): Diagr
     ].filter((p) => p !== undefined);
     for (const port of missing) {
       const at = freeSpot(box, taken);
-      if (!at) break;
       taken.push(at);
       out.set(port.id, at);
     }
@@ -389,23 +385,25 @@ export function restoredPorts(model: DiagramModel, layout: DiagramLayout): Diagr
   return out;
 }
 
-/** カードの縁で、`taken` のどれからも離れた所（未接続の端子と同じく、左の側から探す） */
-function freeSpot(box: Size, taken: readonly (Pt & { side: Side })[]) {
-  for (const gap of RESTORE_GAPS)
+/**
+ * カードの縁で、`taken` のどれからも離れた所（未接続の端子と同じく、左の側から探す）。間隔は広いほうから試し、空きが
+ * 足りなければ詰める（格子でも足りなければ半分ずつ。どの数の端子にも必ず場所がある）
+ */
+function freeSpot(box: Size, taken: readonly (Pt & { side: Side })[]): Pt & { side: Side } {
+  for (let gap = PORT_GAP + GRID; ; gap = gap > GRID ? gap - GRID : gap / 2)
     for (const side of ["left", "right", "bottom", "top"] as const) {
       const vertical = side === "left" || side === "right";
       const length = vertical ? box.height : box.width;
-      for (let along = GRID; along <= length - GRID; along += GRID) {
-        const at = {
-          x: side === "left" ? 0 : side === "right" ? box.width : along,
-          y: side === "top" ? 0 : side === "bottom" ? box.height : along,
-          side,
-        };
+      for (let along = GRID; along <= length - GRID; along += Math.min(gap, GRID)) {
         const free = taken.every(
           (p) => p.side !== side || Math.abs((vertical ? p.y : p.x) - along) >= gap,
         );
-        if (free) return at;
+        if (free)
+          return {
+            x: side === "left" ? 0 : side === "right" ? box.width : along,
+            y: side === "top" ? 0 : side === "bottom" ? box.height : along,
+            side,
+          };
       }
     }
-  return null;
 }
