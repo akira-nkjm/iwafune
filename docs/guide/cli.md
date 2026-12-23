@@ -435,6 +435,8 @@ In the AOCS view, RCS unload time uses the slowest sample across the body axes a
 
 `fune mode view power --analyzed` adds per-mode power budgets and displays checks that apply to the whole energy balance, such as a battery value mismatch, in **Power balance checks** (top-level `checks` in JSON when present). A warning alone does not fail the command. An unknown explicit `--case <ID>` for the analyzed view returns `not_found` and exits with code 2, as report export does. The energy balance warns on DoD and energy balance when a longest-duration window cannot fit the span.
 
+In `fune mode view power` and `fune mode view thermal`, a part whose power consumption is written but cannot be read (for example an unknown unit) stays in the table without a value, the total has no value, and the part is reported as a missing input, so the command exits with code 1. For heat, the same applies to an unreadable `rf_output` or `heat_fraction`.
+
 If a sequence interval is shorter than the analysis step, `fune analyze power.energy_balance` reports `sequence_resolution`.
 
 **Sequences.** A named sequence is an ordered list of modes with durations. The power analysis simulates the one that is in use. `fune sequence ls` lists them, `fune sequence set` writes one in full, and `fune sequence rm` removes one:

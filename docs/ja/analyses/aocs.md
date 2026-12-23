@@ -137,7 +137,7 @@ $h_i$ の代わりに $\tau_{\max,i}$ を使った同じ関数で、ある方向
 | 中心天体の禁止角 | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | なければ判定しない |
 | そのほかの明るい天体の禁止角 | $\theta_\mathrm{ex,body}$ | rad | `exclusion_moon`（地球周回の月にも、月周回の地球にも使います） | なければ判定しない |
 
-`fov_half_angle` は出力に載せるだけで、どの判定にも入りません。明るい天体を視野から外したいときは、半角を禁止角に含めてください。`aocs.sensor_fov` を確かめる無次元の `at_most` の要求が、侵入の上限 $f_\mathrm{max}$（0 から 1）を与えます。`intrusion:<sensor>` では全天体を合わせた侵入、`intrusion:<sensor>:<body>`（`sun`、`earth_limb`、`moon`、`earth`）ではその天体だけの侵入を制限します。判定ごとに、当てはまる要求のうち最も厳しい上限が適用されます。
+`fov_half_angle` は出力に載せるだけで、どの判定にも入りません。明るい天体を視野から外したいときは、半角を禁止角に含めてください。`aocs.sensor_fov` を確かめる無次元の `at_most` の要求が、侵入の上限 $f_\mathrm{max}$（0 から 1）を与えます。`intrusion:<sensor>` では全天体を合わせた侵入、`intrusion:<sensor>:<body>`（`sun`、`earth_limb`、`moon`、`earth`）ではその天体だけの侵入を制限します。判定ごとに、当てはまる要求のうち最も厳しい上限が適用されます。視野や禁止角が書かれているのに読めないときは、未記入とはみなさず、センサを名指しする不足入力にします。
 
 ### 式
 

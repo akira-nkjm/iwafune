@@ -279,3 +279,52 @@ fn mode_levels_cover_the_design_page_and_every_mode_system() {
         assert_eq!(of(Some(system)), ModeLevels::States);
     }
 }
+
+/// 読めない消費電力の部品は、電力と熱の表に値なしで残り、合計は（ほかの部品の値があっても）無し。不足入力に 1 件だけ出て、失敗と判定する。
+/// モードの無い設計でも、熱の表は同じ不足を出す。
+#[test]
+fn an_unreadable_power_keeps_the_part_and_drops_the_total() {
+    let mut design = snapshot().design;
+    let mut bad = design.parts["TEST"].clone();
+    bad.id = "BAD".into();
+    bad.attr.insert(
+        "power".into(),
+        Authored::bare(Value::Scalar(Scalar::new(5.0, "not_a_unit"))),
+    );
+    design.parts.insert(bad.id.clone(), bad);
+    let mode = design.modes.get_mut("TEST").unwrap();
+    let state = mode.states["TEST"].clone();
+    mode.states.insert("BAD".into(), state);
+    for system in [System::Power, System::Thermal] {
+        let s = Snapshot::of(design.clone(), Default::default());
+        let view = system_modes_of(&s, system).unwrap();
+        for values in [&view.modes[0].sunlit, &view.modes[0].eclipse] {
+            assert!(values.parts["BAD"].is_none(), "{system:?}");
+            assert!(values.parts["TEST"].is_some(), "{system:?}");
+            assert!(values.total.is_none() && values.margin.is_none());
+            assert_eq!(values.verdict, Some(Verdict::Warning));
+        }
+        let paths: Vec<&str> = view.missing.iter().map(|m| m.path.as_str()).collect();
+        assert_eq!(paths, ["BAD.power"], "{system:?}");
+        assert!(!view.missing[0].fixes.is_empty());
+        assert!(fails(&view));
+    }
+    design.modes.clear();
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Thermal).unwrap();
+    assert!(view.modes.is_empty());
+    assert_eq!(view.missing[0].path, "BAD.power");
+}
+
+/// 読めない発熱の割合の部品は、全部が熱になる扱いにせず値なしにする。
+#[test]
+fn an_unreadable_heat_fraction_has_no_heat() {
+    let mut design = snapshot().design;
+    design.parts.get_mut("TEST").unwrap().attr.insert(
+        "heat_fraction".into(),
+        Authored::bare(Value::Scalar(Scalar::new(0.5, "not_a_unit"))),
+    );
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Thermal).unwrap();
+    assert!(view.modes[0].sunlit.parts["TEST"].is_none());
+    assert!(view.modes[0].sunlit.total.is_none());
+    assert_eq!(view.missing[0].path, "TEST.heat_fraction");
+}

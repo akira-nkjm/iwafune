@@ -2,7 +2,7 @@
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use crate::parts::{self, by_role, direction_body, label, ratio, state_values};
+use crate::parts::{self, by_role, direction_body, has_value, label, ratio, state_values_written};
 use crate::quantity::qty_opt;
 use crate::timeline;
 use fune_model::Target;
@@ -29,6 +29,9 @@ mod thrust;
 pub use sizing::sizing;
 pub use thrust::thrust_balance;
 
+/// 読めない消費電力の不足入力の理由（電源と熱で共有）。
+pub(crate) const POWER_REASON: &str = "Power consumption (a value, or a value per state)";
+
 /// `power.mode_load`
 pub fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadInput, MissingInputs> {
     let mut m = MissingInputs::new();
@@ -36,20 +39,24 @@ pub fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadInput, MissingInputs> {
     m.finish(|| Some(input))
 }
 
-/// 部品の電力とモードから `ModeLoadInput` を作る（収支でも使う）。
+/// 部品の電力とモードから `ModeLoadInput` を作る（収支でも使う）。`power` が書かれているのに読めない部品は、外さずに
+/// 空の表（どの状態の値も無い）で残し、対象を名指しして不足入力に記録する。
 pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInput {
-    let parts: Vec<ModeLoadPart> = parts::with_attr(ctx, "power")
-        .filter_map(|p| {
-            Some(ModeLoadPart {
-                id: p.id.clone(),
-                label: label(p),
-                group: p.system.map(|s| s.to_string()).unwrap_or_default(),
-                count: p.count_or_one(),
-                redundancy: crate::parts::redundancy(p),
-                states: p.states.clone(),
-                power: state_values::<Power>(ctx, p, "power")?,
-                growth_margin: parts::growth(ctx.design, p).map(Fraction::new),
-            })
+    let parts: Vec<ModeLoadPart> = ctx
+        .resolved
+        .parts
+        .values()
+        .filter(|p| has_value(p, "power"))
+        .map(|p| ModeLoadPart {
+            id: p.id.clone(),
+            label: label(p),
+            group: p.system.map(|s| s.to_string()).unwrap_or_default(),
+            count: p.count_or_one(),
+            redundancy: crate::parts::redundancy(p),
+            states: p.states.clone(),
+            power: state_values_written::<Power>(ctx, p, "power", POWER_REASON, m)
+                .unwrap_or_default(),
+            growth_margin: parts::growth(ctx.design, p).map(Fraction::new),
         })
         .collect();
     if parts.is_empty() {

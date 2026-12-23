@@ -11,7 +11,8 @@ mod plates;
 
 use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
-use crate::parts::state_values;
+use crate::parts::{has_value, state_values, state_values_written};
+use crate::power::POWER_REASON;
 use crate::quantity::setting_opt;
 use crate::timeline;
 pub use capacity::check;
@@ -34,7 +35,7 @@ use sat_analysis::thermal::{
 };
 use sat_analysis::thermal::{ThermalSteady, ThermalTransient};
 use sat_astro::ephem::CentralBody;
-use sat_units::typed::{Fraction, Power, Qty};
+use sat_units::typed::{Dimensionless, Fraction, Power, Qty};
 
 fn settings<'a>(ctx: &'a Context<'_>, m: &mut MissingInputs) -> Option<&'a ThermalSettings> {
     let s = ctx.design.analysis.thermal.as_ref();
@@ -57,35 +58,39 @@ pub(crate) fn thermal_nodes(ctx: &Context<'_>, s: &ThermalSettings) -> ThermalNo
     capacity::lump_massless(ctx, s, map)
 }
 
-/// モードでの内部発熱の源（部品の平均電力・RF 出力・heat_fraction。発熱への変換は解析の中）。
+/// 内部発熱の源のすべて（部品の状態ごとの電力・RF 出力・heat_fraction。発熱への変換は解析の中。モード表示が使う）。モードによらない。
 /// 熱を出す節点は `[heat_node]` に書いた節点、無ければ部品の属する節点（既定は部品自身の節点）。
-pub fn loads(
+/// 書かれているのに読めない値は、部品を外さずに、対象を名指しして不足入力に記録する。
+pub fn heat_sources(
     ctx: &Context<'_>,
     s: &ThermalSettings,
-    mode: Option<&str>,
-) -> Option<ThermalModeLoads> {
-    mode_loads(ctx, s, mode, true)
+    m: &mut MissingInputs,
+) -> Vec<ThermalModePart> {
+    sources(ctx, s, true, m)
 }
 
-/// 解析に渡す発熱の源: [`loads`] からサーモスタット付きのヒータを除いたもの（ヒータは [`heaters`] で別に渡す。二重に数えない）。
+/// 解析に渡すモードの発熱の源: [`heat_sources`] からサーモスタット付きのヒータを除いたもの（ヒータは [`heaters`] で別に渡す。二重に数えない）。
 fn analysis_loads(
     ctx: &Context<'_>,
     s: &ThermalSettings,
     mode: Option<&str>,
-) -> Option<ThermalModeLoads> {
-    mode_loads(ctx, s, mode, false)
-}
-
-/// モードでの内部発熱の源。`with_thermostats` が偽ならサーモスタット付きのヒータを除く。
-fn mode_loads(
-    ctx: &Context<'_>,
-    s: &ThermalSettings,
-    mode: Option<&str>,
-    with_thermostats: bool,
+    m: &mut MissingInputs,
 ) -> Option<ThermalModeLoads> {
     let mode = mode.and_then(|id| ctx.design.modes.get(id))?;
-    let sources = heaters::heat_nodes(ctx, s);
-    let parts = sources
+    Some(ThermalModeLoads {
+        mode: mode_def(mode),
+        parts: sources(ctx, s, false, m),
+    })
+}
+
+/// 内部発熱の源。`with_thermostats` が偽ならサーモスタット付きのヒータを除く。
+fn sources(
+    ctx: &Context<'_>,
+    s: &ThermalSettings,
+    with_thermostats: bool,
+    m: &mut MissingInputs,
+) -> Vec<ThermalModePart> {
+    heaters::heat_nodes(ctx, s)
         .iter()
         .filter_map(|(pid, node)| {
             let p = ctx.resolved.parts.get(*pid)?;
@@ -93,22 +98,31 @@ fn mode_loads(
                 return None;
             }
             // 消費電力を持つ部品だけが発熱の源（構体やパネルは渡さない。電源の mode_load と同じ選び方）
+            if !has_value(p, "power") {
+                return None;
+            }
+            let power = state_values_written::<Power>(ctx, p, "power", POWER_REASON, m);
+            let why = "Fraction of the power that becomes heat";
+            let heat_fraction = ctx.scalar_written::<Dimensionless>(p, "heat_fraction", why, m);
+            // 熱になる割合があれば RF 出力は使わない（`ThermalLoad::dissipation`）ので、読めなくても不足にしない
+            let rf_output = if heat_fraction.is_some() {
+                state_values(ctx, p, "rf_output")
+            } else {
+                let why = "RF output (a value, or a value per state)";
+                state_values_written(ctx, p, "rf_output", why, m)
+            };
             Some(ThermalModePart {
                 id: p.id.clone(),
                 node: node.to_string(),
                 count: p.count_or_one(),
                 redundancy: crate::parts::redundancy(p),
                 states: p.states.clone(),
-                power: state_values::<Power>(ctx, p, "power")?,
-                rf_output: state_values::<Power>(ctx, p, "rf_output").unwrap_or_default(),
-                heat_fraction: ctx.scalar(p, "heat_fraction").map(Fraction::new),
+                power: power.unwrap_or_default(),
+                rf_output: rf_output.unwrap_or_default(),
+                heat_fraction: heat_fraction.map(Fraction::new),
             })
         })
-        .collect();
-    Some(ThermalModeLoads {
-        mode: mode_def(mode),
-        parts,
-    })
+        .collect()
 }
 
 /// プリセットの対応（値は解析の `thermal::preset` が持つ）。
@@ -220,7 +234,7 @@ pub fn steady(ctx: &Context<'_>) -> Result<ThermalSteadyInput, MissingInputs> {
             environment: environment(id, c, Some(t.orbit().central()), &mut m),
             exposure: ThermalExposure::OrbitAverage { timeline: t },
             loads: Vec::new(),
-            mode_loads: analysis_loads(ctx, s, mode),
+            mode_loads: analysis_loads(ctx, s, mode, &mut m),
             heaters: thermostats.clone(),
         });
     }
@@ -304,7 +318,7 @@ pub fn transient(ctx: &Context<'_>) -> Result<ThermalTransientInput, MissingInpu
         label: mode.unwrap_or("").to_owned(),
         duration: None,
         loads: Vec::new(),
-        mode_loads: analysis_loads(ctx, s, mode),
+        mode_loads: analysis_loads(ctx, s, mode, &mut m),
     }];
     let heaters = heaters(ctx, s, &mut m);
     m.finish(|| {

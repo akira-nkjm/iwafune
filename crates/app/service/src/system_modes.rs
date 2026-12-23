@@ -4,6 +4,7 @@
 mod aocs;
 mod devices;
 mod failure;
+mod heat;
 mod power;
 
 use crate::dto::{ModeSummaryScope, SystemModesRequest};
@@ -89,12 +90,20 @@ fn system_modes_of(
         let input = fune_projection::power::mode_load_input(&ctx, &mut missing);
         let out = sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(mode_analysis_error)?;
+        let unreadable = !unreadable_parts(&missing).is_empty();
         for mode in out.modes {
             let mut sunlit = power_mode_values(&s.design, &mode, false)?;
             let mut eclipse = power_mode_values(&s.design, &mode, true)?;
             for part in &input.parts {
                 sunlit.parts.entry(part.id.clone()).or_insert(None);
                 eclipse.parts.entry(part.id.clone()).or_insert(None);
+            }
+            if unreadable {
+                // 読めない消費電力があれば合計と余裕は無し（読めた部品だけの部分和にしない）。部分和でも上限を超えていれば違反は残る
+                for view in [&mut sunlit, &mut eclipse] {
+                    view.total = None;
+                    view.margin = None;
+                }
             }
             modes.push(SystemModeView {
                 id: mode.id.clone(),
@@ -123,6 +132,11 @@ fn matrix_modes(
 ) -> Result<Vec<crate::dto::SystemModeView>> {
     use crate::dto::SystemModeView;
     use sat_analysis::spec::System;
+    // 読めない値はモードによらないので、モードごとの処理の外で 1 回だけ調べる（モードの無い設計でも不足入力になる）
+    let heat = match system {
+        System::Thermal => heat::HeatSources::read(ctx, missing),
+        _ => heat::HeatSources::default(),
+    };
     let mut modes = Vec::new();
     for mode in ctx.modes() {
         let (sunlit, eclipse) = match system {
@@ -131,8 +145,8 @@ fn matrix_modes(
                 data_mode_values(ctx, &mode.in_eclipse(), missing)?,
             ),
             System::Thermal => (
-                heat_mode_values(ctx, &mode.id, false)?,
-                heat_mode_values(ctx, &mode.id, true)?,
+                heat.mode_values(mode.clone())?,
+                heat.mode_values(mode.in_eclipse())?,
             ),
             _ => (Default::default(), Default::default()),
         };
@@ -145,6 +159,14 @@ fn matrix_modes(
         });
     }
     Ok(modes)
+}
+
+/// 不足入力が名指しする部品（書かれているのに読めない値を持つ部品）。
+fn unreadable_parts(
+    missing: &fune_projection::MissingInputs,
+) -> std::collections::BTreeSet<String> {
+    let all = missing.clone().into_vec();
+    all.into_iter().filter_map(|m| m.part).collect()
 }
 
 fn mode_analysis_error(e: sat_analysis::spec::AnalysisError) -> crate::error::ServiceError {
@@ -237,34 +259,6 @@ fn data_mode_values(
         }
     }
     Ok(view)
-}
-
-fn heat_mode_values(
-    ctx: &fune_projection::Context<'_>,
-    mode: &str,
-    eclipse: bool,
-) -> Result<crate::dto::ModeValuesView> {
-    use sat_units::typed::{NamedKind, Power};
-    let Some(mut input) = ctx
-        .design
-        .analysis
-        .thermal
-        .as_ref()
-        .and_then(|s| fune_projection::thermal::loads(ctx, s, Some(mode)))
-    else {
-        return Ok(mode_values([], Power::name(), &[]));
-    };
-    if eclipse {
-        input.mode = input.mode.in_eclipse();
-    }
-    let (parts, checks) = input.evaluate_parts().map_err(mode_analysis_error)?;
-    Ok(mode_values(
-        parts
-            .into_iter()
-            .map(|(id, heat)| (id, heat.map(|v| v.value()))),
-        Power::name(),
-        &checks,
-    ))
 }
 
 /// 系の ID を既存の model と analysis の対応で読む。

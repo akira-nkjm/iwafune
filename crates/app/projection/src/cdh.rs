@@ -2,7 +2,7 @@
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use crate::parts::{by_role, state_values};
+use crate::parts::{by_role, has_value, state_values_written};
 use crate::quantity::setting_opt;
 use fune_model::Target;
 use fune_model::builtin::Role;
@@ -92,26 +92,16 @@ pub fn mode_shares(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetMo
 }
 
 /// データを発生する部品の射影（モード表示とデータ量で共用）。レートが書かれているのにスカラーでも状態ごとの値でもない
-/// （ベクトルなど）ときと、単位が読めず SI の値にならないときは、部品を外さず・空の表にせず、対象を名指しして不足入力に記録する（記入の有無は `parts::written`）。
+/// （ベクトルなど）ときと、単位が読めず SI の値にならないときは、部品を外さず・空の表にせず、対象を名指しして不足入力に記録する（`parts::state_values_written`）。
 pub fn data_parts(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetPart> {
     let rate = |p: &fune_model::resolve::ResolvedPart, attr: &str, m: &mut MissingInputs| {
-        let table = state_values(ctx, p, attr);
-        if table.is_none() && (ctx.attr(p, attr).is_some() || crate::parts::written(p, attr)) {
-            m.push(
-                Target::attr(&p.id, attr),
-                "Data rate (a value, or a value per state)",
-            );
-        }
-        table.unwrap_or_default()
+        let why = "Data rate (a value, or a value per state)";
+        state_values_written(ctx, p, attr, why, m).unwrap_or_default()
     };
     ctx.resolved
         .parts
         .values()
-        .filter(|p| {
-            RATES
-                .iter()
-                .any(|a| p.value(a).is_some() || crate::parts::written(p, a))
-        })
+        .filter(|p| RATES.iter().any(|a| has_value(p, a)))
         .map(|p| DataBudgetPart {
             id: p.id.clone(),
             count: p.count_or_one(),

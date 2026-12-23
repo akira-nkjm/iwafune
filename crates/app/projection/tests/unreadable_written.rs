@@ -177,6 +177,91 @@ fn a_data_rate_with_an_unknown_unit_is_a_missing_input() {
     assert!(missing.iter().any(|p| p == "OBC.hk_rate"), "{missing:?}");
 }
 
+/// 消費電力が読めない（単位が読めない・次元が違う・状態ごとの値の 1 つが読めない・形が違う）部品は、合計から黙って外さず、
+/// 電力を使うどの解析でも部品の欄を名指しする。
+#[test]
+fn an_unreadable_power_is_a_missing_input_in_every_analysis_that_uses_it() {
+    let by_state = |unit: &str| {
+        let cell = |v: f64, unit: &str| Authored::bare(Scalar::new(v, unit));
+        Value::ByState(
+            [
+                ("off".into(), cell(0.0, "W")),
+                ("on".into(), cell(5.0, unit)),
+            ]
+            .into(),
+        )
+    };
+    let range = Value::Range(RangeValue {
+        min: 1.0,
+        max: 2.0,
+        unit: "W".into(),
+    });
+    for bad in [
+        scalar(5.0, "furlong"),
+        scalar(5.0, "kg"),
+        by_state("furlong"),
+        by_state("kg"),
+        range,
+    ] {
+        let mut d = demo();
+        set_value(&mut d, "OBC", "power", bad.clone());
+        for id in [
+            "power.mode_load",
+            "power.energy_balance",
+            "power.sizing",
+            "thermal.steady",
+            "thermal.transient",
+        ] {
+            let missing = missing_paths(&d, id);
+            assert_eq!(missing, ["OBC.power"], "{id}: {bad:?}");
+        }
+    }
+}
+
+/// 熱の RF 出力と発熱の割合も、読めなければ「書かれていない」（RF 0 W・全部が熱）にせず、部品の欄を名指しする。
+/// 発熱の割合が読めれば RF 出力は使わないので、RF 出力が読めなくても不足にしない。
+#[test]
+fn an_unreadable_heat_split_is_a_missing_input() {
+    let mut d = demo();
+    set_value(&mut d, "STX", "rf_output", scalar(2.0, "furlong"));
+    assert_eq!(missing_paths(&d, "thermal.steady"), ["STX.rf_output"]);
+    set_value(&mut d, "STX", "heat_fraction", scalar(0.5, ""));
+    assert!(missing_paths(&d, "thermal.steady").is_empty());
+
+    let mut d = demo();
+    set_value(&mut d, "OBC", "heat_fraction", scalar(0.5, "W"));
+    assert_eq!(missing_paths(&d, "thermal.steady"), ["OBC.heat_fraction"]);
+}
+
+/// センサの視野と禁止角が読めなければ、禁止角の無いセンサにせず、部品の欄を名指しする。
+#[test]
+fn an_unreadable_sensor_angle_is_a_missing_input() {
+    for attr in [
+        "fov_half_angle",
+        "exclusion_sun",
+        "exclusion_earth",
+        "exclusion_moon",
+    ] {
+        for unit in ["furlong", "kg"] {
+            let mut d = demo();
+            let sensor = sensor_of(&d);
+            set_value(&mut d, &sensor, attr, scalar(20.0, unit));
+            let missing = missing_paths(&d, "aocs.sensor_fov");
+            assert_eq!(missing, [format!("{sensor}.{attr}")], "{unit}");
+        }
+    }
+}
+
+/// 視線を持つスタートラッカの部品 ID。
+fn sensor_of(d: &Design) -> String {
+    let resolved = fune_model::resolve(d);
+    let tracker = |p: &&fune_model::resolve::ResolvedPart| {
+        p.role == Some(fune_model::builtin::Role::StarTracker) && p.value("boresight").is_some()
+    };
+    let part = resolved.parts.values().find(tracker);
+    part.expect("the demo has a star tracker").id.clone()
+}
+
 const FUNE: &str = "[project]\nname = \"t\"\n[[catalog]]\nname = \"local\"\npath = \"catalog\"\n";
 const MATERIAL: &str = "[material.al]\ndensity = { value = 2700.0, unit = \"kg/m^3\" }\nyoungs_modulus = { value = 70.0, unit = \"GPa\" }\npoisson_ratio = 0.3\n[material.beam]\nyoungs_modulus = { value = 70.0, unit = \"GPa\" }\npoisson_ratio = 0.3\n";
 const PLATE: &str = "kind = \"panel\"\n[attr]\nsize = { x = 0.2, y = 0.3, z = 0.002, unit = \"m\" }\nthickness = { value = 0.002, unit = \"m\" }\nmaterial = \"al\"\n";

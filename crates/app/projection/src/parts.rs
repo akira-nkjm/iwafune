@@ -120,17 +120,6 @@ pub fn in_system<'a>(
         .filter(move |p| p.system == Some(system))
 }
 
-/// 属性が設定されている部品（ID 順）。
-pub fn with_attr<'a>(
-    ctx: &'a Context<'_>,
-    attr: &'a str,
-) -> impl Iterator<Item = &'a ResolvedPart> + 'a {
-    ctx.resolved
-        .parts
-        .values()
-        .filter(move |p| p.value(attr).is_some())
-}
-
 /// スカラーの nominal を `Qty<D>` で。無ければ `PART.attr` を記録。
 pub fn part_qty<D: Dimension>(
     ctx: &Context<'_>,
@@ -174,13 +163,18 @@ pub fn direction_body(
 
 /// 1 台の状態ごとの値の表（`sat_analysis::modes::StateValues`。員数は掛けず、解析に `count` で渡す）。
 /// 状態ごとの値はそのまま `by_state`、スカラーは `default`（どの状態でもその値）。値が無いか、スカラーでも
-/// 状態ごとでもなければ `None`。**状態ごとの値の写し替えはこれだけ**（電源・C&DH・熱）。
+/// 状態ごとでもないか、書かれた単位の次元が `D` と違えば `None`。**状態ごとの値の写し替えはこれだけ**（電源・C&DH・熱）。
+/// `None` のうち「書かれているのに読めない」を不足入力にするときは [`state_values_written`]。
 pub fn state_values<D: Dimension>(
     ctx: &Context<'_>,
     p: &ResolvedPart,
     attr: &str,
 ) -> Option<StateValues<D>> {
-    match ctx.attr(p, attr)? {
+    let value = ctx.attr(p, attr)?;
+    if !units_match::<D>(p, attr) {
+        return None;
+    }
+    match value {
         SiValue::ByState(map) => Some(StateValues {
             default: None,
             by_state: map
@@ -194,6 +188,41 @@ pub fn state_values<D: Dimension>(
         }),
         _ => None,
     }
+}
+
+/// 任意の状態ごとの値。**書かれていなければ `None`（記録しない）。書かれているのに読めなければ、対象を名指しして不足入力に記録して
+/// `None`**（[`Context::scalar_written`] の状態ごとの値版。読めない部品を外すと、合計が黙って小さくなる）。
+pub fn state_values_written<D: Dimension>(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    attr: &str,
+    reason: &str,
+    m: &mut MissingInputs,
+) -> Option<StateValues<D>> {
+    let table = state_values(ctx, p, attr);
+    if table.is_none() && has_value(p, attr) {
+        m.push(Target::attr(&p.id, attr), reason);
+    }
+    table
+}
+
+/// 書かれたスカラー・状態ごとの値の単位が、どれも次元 `D` か（単位を書いていない値は SI として読むので合うとみなす）。
+fn units_match<D: Dimension>(p: &ResolvedPart, attr: &str) -> bool {
+    use fune_model::value::{Quantity, Scalar, Value};
+    let ok = |s: &Scalar| {
+        s.unit.is_empty()
+            || crate::quantity::si::<D>(&Quantity::new(s.value, s.unit.clone())).is_ok()
+    };
+    match p.attr.get(attr).and_then(|v| v.authored.as_ref()) {
+        Some(Value::Scalar(s)) => ok(s),
+        Some(Value::ByState(cells)) => cells.values().all(|c| ok(&c.value)),
+        _ => true,
+    }
+}
+
+/// 属性に値があるか（読めた値・種別の既定値・書かれているのに読めない値のどれか）。値を持つ部品を、読めないものも外さずに選ぶのに使う。
+pub fn has_value(p: &ResolvedPart, attr: &str) -> bool {
+    p.value(attr).is_some() || written(p, attr)
 }
 
 /// 属性に値が書かれているか（種別の既定値ではなく、部品かカタログ品が書いた値。単位が読めなくて SI にできない値も含む）。
