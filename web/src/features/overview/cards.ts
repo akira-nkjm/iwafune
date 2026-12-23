@@ -18,6 +18,8 @@ export interface OverviewCard {
   key: string;
   label: string;
   value: string;
+  /** 値が量ではなく文（判定の数え方など）。カードの幅で折り返す */
+  valueWraps: boolean;
   /** 塗りの比（API の `fill`）。null は測れるものが無い */
   fill: FillRatio | null;
   tone: TickTone;
@@ -66,6 +68,7 @@ export function overviewCards(o: Dict["overview"], s: OverviewSources): Overview
       key: slot.def.key,
       label: localized(slot.def.label, slot.def.label_en),
       value: kpiText(slot.kpi, range),
+      valueWraps: !slot.kpi?.value,
       fill: attached ? (attached.data?.fill ?? null) : (slot.kpi?.fill ?? null),
       tone: slot.kpi?.verdict ? verdictTone[slot.kpi.verdict] : "accent",
       footer: attached
@@ -109,6 +112,7 @@ function massCard(o: Dict["overview"], mass: BudgetState): OverviewCard {
     key: "mass",
     label: o.massMargin,
     value: head?.total.margin?.display ?? "—",
+    valueWraps: false,
     fill: head?.total.fill ?? null,
     tone: verdict ? verdictTone[verdict] : "accent",
     footer: dry ? (wet ? o.massDryWet(dry, wet) : o.massTotal(dry)) : o.massBudget,

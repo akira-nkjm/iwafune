@@ -55,6 +55,7 @@ function OverviewKpis({ cards }: { cards: readonly OverviewCard[] }) {
           key={x.key}
           label={x.label}
           value={x.value}
+          valueWraps={x.valueWraps}
           ratio={x.fill?.ratio ?? null}
           barLabel={x.fill ? withNote(x.label, t.systems.kpiFill[x.fill.basis]) : undefined}
           tone={x.tone}

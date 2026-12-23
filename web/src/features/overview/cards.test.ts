@@ -169,7 +169,11 @@ describe("overviewCards", () => {
       footerRight: o.limit("24.0 W"),
       to: "/systems/power",
     });
-    expect(card("max_dod")).toMatchObject({ value: "100 %", fill: { ratio: 1, basis: "value" } });
+    expect(card("max_dod")).toMatchObject({
+      value: "100 %",
+      valueWraps: false,
+      fill: { ratio: 1, basis: "value" },
+    });
   });
 
   it("並びは API の `order`（解析の一覧の順ではない）", () => {
@@ -193,6 +197,7 @@ describe("overviewCards", () => {
   it("温度は判定の数え方（API の tally）から文言を選び、塗りは OK の割合", () => {
     expect(card("nodes_in_range")).toMatchObject({
       value: o.nodesToCheck(4),
+      valueWraps: true,
       fill: { ratio: 5 / 9, basis: "ok_share" },
       tone: "neg",
       footer: "max_temperature 50.5 °C / min_temperature -32.2 °C",
