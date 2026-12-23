@@ -27,6 +27,8 @@ import type { DiagramSelection } from "../DiagramInspector";
 export const ZOOM_RANGE = { min: 0.1, max: 10 } as const;
 /** ホイールとスクロールの量に対する移動の速さ（React Flow の panOnScrollSpeed にも渡す） */
 export const PAN_SPEED = 0.5;
+/** 行単位で届いた量の 1 行 [px]。React Flow の panOnScroll と同じ値にし、Shift + ホイールの届き方で速さが変わらないようにする */
+const PAN_LINE_PX = 20;
 /** 拡大・縮小・寄せる動きの時間 [ms] */
 const DURATION = 200;
 /** 拡大・移動が止まってから、図をいまの拡大率で描き直すまでの時間 [ms] */
@@ -148,7 +150,7 @@ function useWheelZoom() {
       e.stopPropagation();
       const { x, y, zoom } = getViewport();
       if (action === "sideways") {
-        const move = wheelPixels(e, domNode.clientWidth).x * PAN_SPEED;
+        const move = wheelPixels(e, domNode.clientWidth, PAN_LINE_PX).x * PAN_SPEED;
         void setViewport({ x: x - move, y, zoom });
         return;
       }

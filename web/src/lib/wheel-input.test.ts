@@ -83,5 +83,6 @@ it("拡大率: 目盛りは一定の段（拡大と縮小で逆数）、ピン�
 it("量をピクセルにそろえる（行は 16 px、ページは渡した高さ）", () => {
   expect(wheelPixels({ deltaMode: 0, deltaX: 2, deltaY: 3 }, 800)).toEqual({ x: 2, y: 3 });
   expect(wheelPixels({ deltaMode: 1, deltaX: 0, deltaY: 3 }, 800)).toEqual({ x: 0, y: 48 });
+  expect(wheelPixels({ deltaMode: 1, deltaX: 3, deltaY: 0 }, 800, 20)).toEqual({ x: 60, y: 0 });
   expect(wheelPixels({ deltaMode: 2, deltaX: 0, deltaY: 1 }, 800)).toEqual({ x: 0, y: 800 });
 });

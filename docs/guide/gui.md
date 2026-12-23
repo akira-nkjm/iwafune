@@ -121,7 +121,7 @@ The Layout page and the "Thermal image" tab of the Thermal page show the satelli
 |---|---|
 | Orbit (rotate) | Drag with the left mouse button, or one finger. You can roll about any axis, upside down too |
 | Pan | Mouse: middle or right button drag, or Shift and left drag. Trackpad: two-finger scroll |
-| Zoom | Mouse wheel (with or without Ctrl or ⌘), or pinch on a trackpad. It zooms about the pointer. The zoom-out and zoom-in buttons at the top right zoom about the centre |
+| Zoom | Mouse wheel (with or without Ctrl or ⌘), or pinch on a trackpad. It zooms about the pointer. A mouse that scrolls in very small steps can be read as a trackpad and pan instead; hold Ctrl or ⌘ to zoom with it. The zoom-out and zoom-in buttons at the top right zoom about the centre |
 | Look from a direction | Click a face, an edge or a corner of the **view cube** at the bottom right. The view moves to the nearest upright view, with no tilt. A corner gives a Y-shaped view along the diagonal of the cube |
 | Roll the view | The two curved arrows beside the view cube (counter-clockwise and clockwise) turn the picture about the viewing line: by 120° when you look from a corner, otherwise by 90° |
 | Reset | The **Home** button (a house) at the top right resets the camera and the direction |

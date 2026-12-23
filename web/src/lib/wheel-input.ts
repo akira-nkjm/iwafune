@@ -82,8 +82,12 @@ export function clampZoom(zoom: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, zoom));
 }
 
-/** スクロールの量をピクセルにそろえる（行・ページ単位を直す） */
-export function wheelPixels(e: Pick<WheelLike, "deltaMode" | "deltaX" | "deltaY">, pagePx: number) {
-  const k = e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? pagePx : 1;
+/** スクロールの量をピクセルにそろえる（行・ページ単位を直す）。1 行の量は `linePx` で変えられる */
+export function wheelPixels(
+  e: Pick<WheelLike, "deltaMode" | "deltaX" | "deltaY">,
+  pagePx: number,
+  linePx: number = LINE_PX,
+) {
+  const k = e.deltaMode === 1 ? linePx : e.deltaMode === 2 ? pagePx : 1;
   return { x: e.deltaX * k, y: e.deltaY * k };
 }
