@@ -9,6 +9,7 @@ export function KpiCard({
   label,
   caption,
   value,
+  valueWraps = false,
   ratio,
   tone = "accent",
   marker,
@@ -21,6 +22,8 @@ export function KpiCard({
   label: string;
   caption?: ReactNode;
   value: ReactNode;
+  /** 値が文のとき true（カードの幅で折り返す）。量は値と単位を離さないので折り返さない */
+  valueWraps?: boolean;
   /** 0..1。null は測れるものが無い（破線） */
   ratio: number | null;
   tone?: TickTone;
@@ -42,8 +45,8 @@ export function KpiCard({
           <SkeletonBlock className="h-7 w-32" />
         </Loading>
       ) : (
-        <div className="num line-clamp-2 font-semibold text-[24px] text-ink leading-tight ">
-          <QuantityText>{value}</QuantityText>
+        <div className="num font-semibold text-[24px] text-ink leading-tight">
+          {valueWraps ? value : <QuantityText>{value}</QuantityText>}
         </div>
       )}
       {/* 読み込み中のバーは見た目だけ（0% のメーターとして読み上げさせない）。測れるものが無いカードは破線のまま */}

@@ -75,3 +75,21 @@ describe("KpiCard の目盛りバー", () => {
     expect(html({ ratio: 0.4, barLabel: "使用率" })).toContain('aria-label="使用率"');
   });
 });
+
+describe("KpiCard の値", () => {
+  const html = (value: string, valueWraps?: boolean) =>
+    renderToStaticMarkup(<KpiCard label="x" value={value} valueWraps={valueWraps} ratio={null} />);
+  /** 値を直接囲む要素の属性 */
+  const attrsOf = (out: string, value: string) =>
+    out
+      .slice(0, out.indexOf(`>${value}<`))
+      .split("<")
+      .at(-1);
+
+  it("量は値と単位を離さず、文は折り返す", () => {
+    expect(attrsOf(html("4.50 kg"), "4.50 kg")).toContain("whitespace-nowrap");
+    const text = attrsOf(html("1 node needs attention", true), "1 node needs attention");
+    expect(text).toContain("text-[24px]");
+    expect(text).not.toContain("whitespace-nowrap");
+  });
+});
