@@ -218,7 +218,12 @@ mod tests {
         lookup(&file, 10, &fail);
         assert_eq!(pending(&file, "0.12.0"), None);
         assert!(!is_due(&file, at(20)));
-        lookup(&file, 30, &|_: &str| Ok("not json".to_owned()));
+        let called = std::cell::Cell::new(false);
+        lookup(&file, 10 + 24 * 3600, &|_: &str| {
+            called.set(true);
+            Ok("not json".to_owned())
+        });
+        assert!(called.get());
         assert_eq!(pending(&file, "0.12.0"), None);
     }
 

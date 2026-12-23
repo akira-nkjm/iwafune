@@ -1030,6 +1030,8 @@ Installing again does nothing if the file is current, and replaces it if another
 
 **Update the program.** `fune self-update --check` reports the current and the latest version and changes nothing. `fune self-update` installs the latest release, and `fune self-update --version <MAJOR.MINOR.PATCH>` installs exactly that version. It needs `curl` and `tar` and works outside a project. See [Install](install.md#update).
 
+Ordinary commands also tell you about a new release. When stderr is a terminal and a newer release than the one you run is known, they print one line on stderr, for example `fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.` The latest release is looked up at most once a day, and the notice comes from the last lookup. Nothing is looked up or printed when stderr is not a terminal, when `CI` is set, inside a container, with `--json`, or for `fune self-update`. Set `FUNE_NO_UPDATE_CHECK=1` to turn it off. Details are in [Install](install.md#update-notice).
+
 When you check a specific release with `--check --version <VERSION>`, the suggested installation command includes that version.
 
 ```console
