@@ -35,9 +35,16 @@ pub use thermal::ThermalCmd;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
+// `--version` に出す版。beta のビルド（`.github/workflows/beta.yml`）だけが、コミットの入った表示を
+// 環境変数で渡す。リリースの表示は版だけにする（`self-update` が取得したバイナリの表示と照合する）。
+const DISPLAY_VERSION: &str = match option_env!("FUNE_DISPLAY_VERSION") {
+    Some(text) => text,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 /// Read and write satellite design data from the CLI and run analyses.
 #[derive(Debug, Parser)]
-#[command(name = "fune", version, about, propagate_version = true)]
+#[command(name = "fune", version = DISPLAY_VERSION, about, propagate_version = true)]
 pub struct Cli {
     #[command(flatten)]
     pub global: GlobalOpts,

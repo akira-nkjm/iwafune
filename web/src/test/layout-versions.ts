@@ -6,4 +6,5 @@
 export const LAYOUT_RESULT_DIGESTS: Record<number, string> = {
   1: "9850d640c59443e8ba185318a80f8ef89799f932bb02fa146bf628948ddf6e02",
   2: "5f73bbd65e207f6faf7757a10ec0df47096caf5435de83358f1cb0febb8bb93f",
+  3: "01c7282f0d38d75e27c04bd105bb7fbef68a6e2411f0e3069135f521d5512c94",
 };

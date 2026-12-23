@@ -6,7 +6,7 @@ import { anchorOf, type Box, type DiagramLayout, extentOf, type Pt } from "./geo
 import { layoutModel } from "./layout";
 import { connectedNodes } from "./pack";
 import { compactShape, slotIndex } from "./place";
-import { routeWires } from "./route";
+import { routeKeeping, routeWires } from "./route";
 import { lineStats } from "./score";
 
 /**
@@ -357,5 +357,131 @@ describe("升目の逆引き", () => {
     expect(index.get(2)).toBe("A");
     expect(index.get(0)).toBe("B");
     expect(index.get(1)).toBeUndefined();
+  });
+});
+
+describe("関係の無い枠を避ける（route.ts）", () => {
+  it("両端が入っていない枠は、迂回できるなら横切らない", () => {
+    const frame = {
+      id: "f",
+      box: { x: 120, y: 24, width: 160, height: 96 },
+      title: { x: 120, y: 24, width: 160, height: 24 },
+      depth: 0,
+    };
+    const routes = routeWires(
+      [
+        {
+          id: "a",
+          net: "N1",
+          from: { at: { x: 3, y: 96 }, side: "right" as const },
+          to: { at: { x: 397, y: 96 }, side: "left" as const },
+          frames: new Set<string>(),
+        },
+      ],
+      [],
+      [frame],
+    );
+    const a = routes.get("a") ?? [];
+    // 頂点ではなく、各線分が枠の内側を通るかを見る（まっすぐな中間点は消されるので、頂点だけでは見逃す）
+    const inside = a.slice(1).some((q, i) => {
+      const p = a[i] as Pt;
+      return (
+        Math.max(p.x, q.x) > 120 &&
+        Math.min(p.x, q.x) < 280 &&
+        Math.max(p.y, q.y) > 24 &&
+        Math.min(p.y, q.y) < 120 &&
+        (p.x !== q.x ? p.y > 24 && p.y < 120 : p.x > 120 && p.x < 280)
+      );
+    });
+    expect(a.length).toBeGreaterThan(2);
+    expect(inside).toBe(false);
+  });
+
+  it("両端が入っている枠の中は、これまでどおり通れる", () => {
+    const frame = {
+      id: "f",
+      box: { x: 0, y: 0, width: 400, height: 200 },
+      title: { x: 280, y: 0, width: 120, height: 24 },
+      depth: 0,
+    };
+    const unrouted = new Set<string>();
+    const routes = routeWires(
+      [
+        {
+          id: "a",
+          net: "N1",
+          from: { at: { x: 40, y: 96 }, side: "right" as const },
+          to: { at: { x: 360, y: 96 }, side: "left" as const },
+          frames: new Set(["f"]),
+        },
+      ],
+      [],
+      [frame],
+      unrouted,
+    );
+    expect(routes.get("a")?.length).toBe(2);
+    // 探索に失敗したときの代わりの線（端どうしを結ぶだけ）も 2 点になるので、見つかった経路であることを確かめる
+    expect(unrouted.size).toBe(0);
+    // 同じ線を、枠が関係の無い枠だったとして引くと、枠の中の 1 格子ごとの費用が足されて高くなる。
+    // 枠の所属の判定を誤ると、経路は同じ直線のままでも費用が上がるので、費用で確かめる
+    const costWith = (frames: string[]) =>
+      routeKeeping(
+        [
+          {
+            id: "a",
+            net: "N1",
+            from: { at: { x: 40, y: 96 }, side: "right" as const },
+            to: { at: { x: 360, y: 96 }, side: "left" as const },
+            frames: new Set(frames),
+          },
+        ],
+        [],
+        [frame],
+      ).router.cost("a");
+    expect(costWith(["f"])).toBeLessThan(costWith([]));
+  });
+});
+
+describe("枠を避ける迂回路が遠すぎるとき（route.ts）", () => {
+  it("迂回路が探索の上限（STRICT_LIMIT）で見つからなくても、横切りを許す探索で線は引ける", () => {
+    // 図の端から端までの高さの枠が行く手をふさぎ、その向こうへ行く線。枠の上下の余白を回る迂回路はあるが、
+    // 遠すぎて、枠に入らない探索の上限に達する（なので、枠の内側を通る経路に戻る）
+    const frame = {
+      id: "f",
+      box: { x: 120, y: -2000, width: 160, height: 4000 },
+      title: { x: 120, y: -2000, width: 160, height: 24 },
+      depth: 0,
+    };
+    const unrouted = new Set<string>();
+    const routes = routeWires(
+      [
+        {
+          id: "a",
+          net: "N1",
+          from: { at: { x: 3, y: 96 }, side: "right" as const },
+          to: { at: { x: 397, y: 96 }, side: "left" as const },
+          frames: new Set<string>(),
+        },
+      ],
+      [],
+      [frame],
+      unrouted,
+    );
+    const a = routes.get("a") ?? [];
+    expect(a.at(-1)).toEqual({ x: 397, y: 96 });
+    // 端どうしを段差でつないだだけの代わりの線ではなく、探索で見つけた経路であること
+    expect(unrouted.size).toBe(0);
+    // 枠に入らない探索が見つからなかったので、横切りを許す探索の経路（枠の内側を通る）になる
+    const crosses = a.slice(1).some((q, k) => {
+      const p = a[k] as Pt;
+      return (
+        p.y === q.y &&
+        p.y > -2000 &&
+        p.y < 2000 &&
+        Math.min(p.x, q.x) < 280 &&
+        Math.max(p.x, q.x) > 120
+      );
+    });
+    expect(crosses).toBe(true);
   });
 });
