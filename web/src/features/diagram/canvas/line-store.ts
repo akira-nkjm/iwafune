@@ -42,6 +42,11 @@ export class LineStore {
     });
   }
 
+  /** 描いているすべての線の経路（線の ID → 経路） */
+  routes(): Map<string, Pt[]> {
+    return new Map([...this.lines].map(([id, l]) => [id, l.points]));
+  }
+
   /** `id` の線とネットを共有しない、ほかの線の線分 */
   others(id: string, nets: readonly string[]): Seg[] {
     return [...this.lines]

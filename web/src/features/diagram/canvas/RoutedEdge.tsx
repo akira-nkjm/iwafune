@@ -6,7 +6,7 @@ import {
   type Position,
   useReactFlow,
 } from "@xyflow/react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { ViewEdge, ViewPortSide } from "@/api/types";
 import { uiVar } from "@/lib/tone";
 import { EdgeEditor } from "../editing/EdgeEditor";
@@ -18,7 +18,7 @@ import { bundledNames, placeLabels } from "../layout/labels";
 import { followEnds, orthogonal, storedRoute } from "../layout/routes";
 import { endNames } from "../model";
 import { jumpPath, labelPoint } from "./jumps";
-import { useOtherLines } from "./line-store";
+import { LineStoreContext, useOtherLines } from "./line-store";
 
 export type RoutedEdgeType = Edge<
   {
@@ -89,10 +89,11 @@ const NO_NETS: string[] = [];
 /** 線のラベルの位置。置ける場所が無ければ null（自動配置と同じく、重ねずにラベルを出さない） */
 function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boolean): Pt | null {
   const { getNodes, getInternalNode, getEdges } = useReactFlow();
+  const store = useContext(LineStoreContext);
   if (!editing && fresh && props.data?.labelAt) return props.data.labelAt;
-  const routes = new Map(
-    getEdges().flatMap((e) => (e.data?.points ? [[e.id, e.data.points as Pt[]] as const] : [])),
-  );
+  // ほかの線は、いま描いている経路で見る（カードを動かした線・手で引いた線・端を付け替えた線は、自動配置の経路と違う）。
+  // 経路が変われば useOtherLines の購読で描き直す
+  const routes = store?.routes() ?? new Map<string, Pt[]>();
   routes.set(props.id, points);
   // 避けるもの: カードと、枠の見出しの帯と、線の端に並ぶ端子の名前（ほかの線の分も。自動配置のラベルと同じ。layout.ts）
   const obstacles = getNodes()
