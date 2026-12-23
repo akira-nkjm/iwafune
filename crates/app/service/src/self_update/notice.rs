@@ -12,8 +12,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 確認の間隔。
 const INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
-/// 問い合わせの制限時間（秒）。
-const TIMEOUT_SECS: u32 = 3;
+/// 問い合わせの制限時間（秒）。コマンドの終わりに待つ時間（CLI の `WAIT`、2 秒）と同じにして、コマンドが終わったあとに通信が残る時間をほぼなくす。
+const TIMEOUT_SECS: u32 = 2;
 /// キャッシュのファイル名。
 const FILE: &str = "update-check";
 
