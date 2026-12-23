@@ -104,3 +104,16 @@ Playwright で 1440×900・2 倍の解像度・ライトテーマの画面を、
 日々の作業は `develop` に入れます。`main` は `develop` からのプルリクエストだけを受け取り、1 つ 1 つがリリースになります。
 先に `develop` でバージョンを上げます（`Cargo.toml` の `[workspace.package] version` と `web/package.json` の `version` を同じ値にします）。
 [release.yml](../../.github/workflows/release.yml) は、プルリクエストでバージョンが整合していて未リリースであることを確かめます。マージ後にコンテナイメージを公開し（[image.yml](../../.github/workflows/image.yml)）、タグ `vX.Y.Z` とその GitHub Release を作ります。タグは手で push しません。
+
+### beta 版
+
+[beta.yml](../../.github/workflows/beta.yml) は、最新の `develop` を macOS（Apple Silicon）向けにビルドし、タグ `beta` の 1 つの prerelease に置きます。ファイルはビルドのたびに置き換わります。入れるときも、あとで更新するときも、同じコマンドを使います。
+
+```bash
+mkdir -p ~/.local/bin && curl -fsSL https://github.com/akira-nkjm/iwafune/releases/download/beta/fune-beta-aarch64-apple-darwin.tar.gz | tar -xz -C ~/.local/bin fune-beta
+```
+
+プログラムの名前は `fune-beta` なので、入れてある `fune` はそのまま残ります。`fune-beta --version` は、ビルド元のコミットを表示します。
+
+- 設計はコピーで試します。beta 版で保存したものを、リリース版の `fune` が読めないことがあります。
+- `fune-beta self-update` では更新しません。新しいリリースがあると、リリース版に置き換わります。

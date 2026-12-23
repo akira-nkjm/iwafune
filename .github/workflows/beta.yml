@@ -1,0 +1,133 @@
+name: beta
+
+# The beta build: the newest develop as a macOS (Apple Silicon) binary named `fune-beta`, attached to one rolling
+# prerelease (tag `beta`) whose file is replaced on every build.
+# - It must stay a prerelease: `fune self-update` reads releases/latest, which skips prereleases.
+# - The tag must not start with `v`: release.yml finds the previous release among the `v*` tags.
+on:
+  push:
+    branches: [develop]
+    # What the binary is built from (the demo project is embedded in it).
+    paths:
+      - "crates/**"
+      - "web/**"
+      - "fixtures/demo-6u/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - ".github/workflows/beta.yml"
+  workflow_dispatch:
+
+# Jobs get read-only access to the repository unless they ask for more.
+permissions:
+  contents: read
+
+# One build at a time. A newer push replaces the one that waits, and a publish is never cut off halfway.
+concurrency:
+  group: beta
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        name: the version names the commit
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          if [ -z "$version" ]; then
+            echo "::error::no [workspace.package] version in Cargo.toml"; exit 1
+          fi
+          echo "version=$version (develop ${GITHUB_SHA:0:8})" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: build the GUI
+        run: |
+          pnpm -C web install --frozen-lockfile
+          pnpm -C web build
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100"
+      - uses: Swatinem/rust-cache@v2
+      - name: build the binary
+        env:
+          FUNE_DISPLAY_VERSION: ${{ steps.v.outputs.version }}
+        run: cargo build --release -p fune-cli
+      - name: the binary reports the commit and serves the embedded GUI
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          test "fune $VERSION" = "$(./target/release/fune --version)"
+          FUNE_GUI_TOKEN=$(openssl rand -hex 32)
+          export FUNE_GUI_TOKEN
+          ./target/release/fune -C fixtures/demo-6u gui --no-open --port 8787 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in $(seq 1 30); do curl -sf -H "Authorization: Bearer $FUNE_GUI_TOKEN" http://127.0.0.1:8787/api/v1/project > /dev/null && break; sleep 1; done
+          curl -sf -H "Authorization: Bearer $FUNE_GUI_TOKEN" http://127.0.0.1:8787/api/v1/project > /dev/null
+          curl -sf http://127.0.0.1:8787/ | grep -qi '<html'
+      - name: package the binary
+        env:
+          COPYFILE_DISABLE: "1"
+        run: |
+          mkdir beta
+          cp target/release/fune beta/fune-beta
+          cp LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md beta/
+          tar -C beta -czf fune-beta-aarch64-apple-darwin.tar.gz fune-beta LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fune-beta
+          path: fune-beta-aarch64-apple-darwin.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fune-beta
+      - name: replace the file of the beta prerelease
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          asset=fune-beta-aarch64-apple-darwin.tar.gz
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/beta/$asset"
+          cat > notes.md <<EOF
+          An unreleased build of \`develop\` for macOS (Apple Silicon), replaced on every change. For normal use, take the latest release instead.
+
+          Install or update (it is named \`fune-beta\` and leaves \`fune\` alone):
+
+          \`\`\`bash
+          mkdir -p ~/.local/bin && curl -fsSL $url | tar -xz -C ~/.local/bin fune-beta
+          \`\`\`
+
+          Try it on a copy of a design: a released \`fune\` may not read what this build saves.
+          EOF
+          title="fune beta: $VERSION"
+          if gh release view beta > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/beta" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release upload beta "$asset" --clobber
+            gh release edit beta --title "$title" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create beta "$asset" --target "$GITHUB_SHA" --title "$title" --notes-file notes.md --prerelease --latest=false
+          fi

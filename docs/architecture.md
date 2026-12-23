@@ -531,6 +531,8 @@ CI (`.github/workflows/ci.yml`) runs on pushes to main and develop and on PRs. O
   After confirming that the binary serves the bundled GUI, it packs `fune-<version>-x86_64-linux-gnu.tar.gz` (binary, README, license).
   It builds the image with `docker/fune.Dockerfile`, passes `fune check` and `fune fmt --check` on the demo design data,
   and then pushes `ghcr.io/<owner>/fune:<version>` and `:latest`.
+- `beta.yml` (push to `develop`): builds `fune-beta` for macOS on Apple Silicon and replaces the file of the one prerelease with the tag `beta`.
+  It stays a prerelease because `fune self-update` reads the latest release, and its tag does not start with `v` because `release.yml` finds the previous release among the `v*` tags.
 - Do not create tags by hand.
 
 ## 9. Going forward
