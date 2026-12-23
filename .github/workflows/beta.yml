@@ -7,7 +7,7 @@ name: beta
 on:
   push:
     branches: [develop]
-    # What the binary is built from (the demo project is embedded in it).
+    # What the archive is made from (the demo project is embedded in the binary).
     paths:
       - "crates/**"
       - "web/**"
@@ -17,6 +17,9 @@ on:
       - "rust-toolchain.toml"
       - ".cargo/**"
       - ".github/workflows/beta.yml"
+      - "LICENSE-MIT"
+      - "LICENSE-APACHE"
+      - "THIRD-PARTY-NOTICES.md"
   workflow_dispatch:
 
 # Jobs get read-only access to the repository unless they ask for more.
@@ -111,23 +114,55 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           asset=fune-beta-aarch64-apple-darwin.tar.gz
+          repo="repos/$GITHUB_REPOSITORY"
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/beta/$asset"
+
+          # Re-running an old build must not take the beta back: skip when the tag is already past this commit.
+          if [ "$(gh api "$repo/compare/$GITHUB_SHA...beta" --jq .status 2> /dev/null)" = ahead ]; then
+            echo "::notice::a newer beta is already published"
+            exit 0
+          fi
+
           cat > notes.md <<EOF
           An unreleased build of \`develop\` for macOS (Apple Silicon), replaced on every change. For normal use, take the latest release instead.
 
           Install or update (it is named \`fune-beta\` and leaves \`fune\` alone):
 
           \`\`\`bash
-          mkdir -p ~/.local/bin && curl -fsSL $url | tar -xz -C ~/.local/bin fune-beta
+          (cd "\$(mktemp -d)" && curl -fsSLO $url && tar -xzf $asset fune-beta && mkdir -p ~/.local/bin && mv fune-beta ~/.local/bin/)
           \`\`\`
 
           Try it on a copy of a design: a released \`fune\` may not read what this build saves.
           EOF
           title="fune beta: $VERSION"
-          if gh release view beta > /dev/null 2>&1; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/beta" -f sha="$GITHUB_SHA" -F force=true > /dev/null
-            gh release upload beta "$asset" --clobber
-            gh release edit beta --title "$title" --notes-file notes.md --prerelease --latest=false
-          else
-            gh release create beta "$asset" --target "$GITHUB_SHA" --title "$title" --notes-file notes.md --prerelease --latest=false
+
+          asset_id() { gh api "$repo/releases/tags/beta" --jq ".assets[] | select(.name == \"$1\") | .id"; }
+          rename_asset() { gh api -X PATCH "$repo/releases/assets/$1" -f name="$2" > /dev/null; }
+          # The tag may outlive a deleted release, so it is set on its own.
+          point_tag() {
+            gh api -X PATCH "$repo/git/refs/tags/beta" -f sha="$GITHUB_SHA" -F force=true > /dev/null 2>&1 ||
+              gh api "$repo/git/refs" -f ref=refs/tags/beta -f sha="$GITHUB_SHA" > /dev/null
+          }
+
+          if ! gh release view beta > /dev/null 2>&1; then
+            point_tag
+            gh release create beta "$asset" --verify-tag --title "$title" --notes-file notes.md --prerelease --latest=false
+            exit 0
           fi
+
+          # Upload under another name first and then swap the names, so a failed upload leaves the published file in place.
+          leftover=$(asset_id "old-$asset")
+          if [ -n "$leftover" ]; then gh api -X DELETE "$repo/releases/assets/$leftover"; fi
+          mv "$asset" "new-$asset"
+          gh release upload beta "new-$asset" --clobber
+          new=$(asset_id "new-$asset")
+          old=$(asset_id "$asset")
+          if [ -n "$old" ]; then rename_asset "$old" "old-$asset"; fi
+          if ! rename_asset "$new" "$asset"; then
+            if [ -n "$old" ]; then rename_asset "$old" "$asset"; fi
+            echo "::error::could not switch to the new file"
+            exit 1
+          fi
+          if [ -n "$old" ]; then gh api -X DELETE "$repo/releases/assets/$old"; fi
+          point_tag
+          gh release edit beta --title "$title" --notes-file notes.md --prerelease --latest=false

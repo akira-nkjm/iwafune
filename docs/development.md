@@ -152,10 +152,10 @@ then creates the tag `vX.Y.Z` and its GitHub Release. Tags are not pushed by han
 [beta.yml](../.github/workflows/beta.yml) builds the newest `develop` for macOS (Apple Silicon) and puts it on one prerelease, tag `beta`, whose file is replaced on every build. Install it, and update it later, with the same command:
 
 ```bash
-mkdir -p ~/.local/bin && curl -fsSL https://github.com/akira-nkjm/iwafune/releases/download/beta/fune-beta-aarch64-apple-darwin.tar.gz | tar -xz -C ~/.local/bin fune-beta
+(cd "$(mktemp -d)" && curl -fsSLO https://github.com/akira-nkjm/iwafune/releases/download/beta/fune-beta-aarch64-apple-darwin.tar.gz && tar -xzf fune-beta-aarch64-apple-darwin.tar.gz fune-beta && mkdir -p ~/.local/bin && mv fune-beta ~/.local/bin/)
 ```
 
-The program is named `fune-beta`, so an installed `fune` stays as it is. `fune-beta --version` shows the commit it was built from.
+The program is named `fune-beta`, so an installed `fune` stays as it is. If the shell does not find it, add `~/.local/bin` to your `PATH`. `fune-beta --version` shows the commit it was built from.
 
 - Try it on a copy of a design. A released `fune` may not read what a beta build saves.
 - Do not update it with `fune-beta self-update`: that replaces it with a release once a newer one exists.
