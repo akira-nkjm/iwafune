@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { DesignView, NetView, PartRow, TreeNode } from "@/api/types";
 import { fixture } from "@/test/fixture";
 import { buildModel, endNames } from "../model";
+import type { Layer } from "../power";
 import type { Box, DiagramLayout } from "./geometry";
-import { endNamesBox, sideOfEnd } from "./labels";
-import { layoutModel } from "./layout";
+import { bundledNames, endNamesBox, sideOfEnd } from "./labels";
+import { drawLayout, layoutModel, planLayout } from "./layout";
 import { cardSizes, planPorts, portPositions } from "./ports";
 
 /** 自動配置を丸ごと回すテストの時間の上限（CI の runner は手元より数倍遅いことがある） */
@@ -147,20 +148,83 @@ describe("まとめた線の端に並ぶ名前", () => {
         },
         LAYOUT_TIMEOUT_MS,
       );
+
+  it(
+    "層の表示を切ると、まとめていたポートの端子をカードの縁の空いた所に戻す（配置は変えない）",
+    async () => {
+      for (const lines of [2, 8]) {
+        const design = designOf([["AA", "BB", lines]], "枠の中");
+        const of = (layer: Layer[]) =>
+          buildModel(design, { layers: new Set(layer), mergeSiblings: false });
+        const full = of(["power", "signal"]);
+        const shown = of(["signal"]);
+        expect(full.cards.map((c) => c.bundled?.length)).toEqual([lines - 1, lines - 1]);
+        const plan = planLayout(full);
+        const before = drawLayout(plan, full);
+        const after = drawLayout(plan, shown);
+        expect(after.boxes).toEqual(before.boxes);
+        for (const c of shown.cards) {
+          expect(c.ports).toHaveLength(lines);
+          const b = after.boxes.get(c.id) as Box;
+          const spots = c.ports.map((p) => {
+            const at = after.ports.get(p.id);
+            if (!at) throw new Error(`no position: ${p.id}`);
+            expect(at.x === 0 || at.x === b.width || at.y === 0 || at.y === b.height).toBe(true);
+            expect(at.x >= 0 && at.x <= b.width && at.y >= 0 && at.y <= b.height).toBe(true);
+            return `${at.x},${at.y}`;
+          });
+          expect(new Set(spots).size).toBe(lines);
+        }
+      }
+    },
+    LAYOUT_TIMEOUT_MS,
+  );
+});
+
+it("名前の箱は、渡した線すべての、名前が 2 つ以上ある端の分だけ", () => {
+  const routes = new Map([
+    [
+      "a",
+      [
+        { x: 0, y: 100 },
+        { x: 80, y: 100 },
+      ],
+    ],
+    [
+      "b",
+      [
+        { x: 0, y: 200 },
+        { x: 80, y: 200 },
+      ],
+    ],
+  ]);
+  const boxes = bundledNames(
+    [
+      { id: "a", sourceLabel: "P1", targetLabel: "Q1,Q2" },
+      { id: "b", sourceLabel: "R1,R2,R3", targetLabel: null },
+      { id: "no-route", sourceLabel: "S1,S2", targetLabel: null },
+    ],
+    routes,
+  );
+  expect(boxes).toEqual([
+    endNamesBox({ x: 80, y: 100 }, "left", ["Q1", "Q2"]),
+    endNamesBox({ x: 0, y: 200 }, "right", ["R1", "R2", "R3"]),
+  ]);
+});
+
+const port = (id: string) => ({ id: `card:A::${id}`, port: id });
+const card = (id: string, ports: { id: string; port: string }[]) => ({
+  ...{ id, label: id, sub: null, tone: "blue" as const, members: [id], count: 1 },
+  ...{ parent: null, ports, assembly: false },
+});
+const edge = (from: string, to: string, names: string) => ({
+  ...{ id: from, layer: "power" as const, nets: [from], ends: from, label: null },
+  source: { node: "card:A", port: `card:A::${from}` },
+  target: { node: `card:${to}`, port: null },
+  ...{ sourceLabel: names, targetLabel: null, color: "", dashed: false, detach: null },
 });
 
 it("選び直した位置が名前の列の場所に足りなければ使わない（端子の順が入れ替わるときも）", () => {
-  const port = (id: string) => ({ id: `card:A::${id}`, port: id });
-  const card = (id: string, ports: { id: string; port: string }[]) => ({
-    ...{ id, label: id, sub: null, tone: "blue" as const, members: [id], count: 1 },
-    ...{ parent: null, ports, assembly: false },
-  });
-  const edge = (from: string, to: string, names: string) => ({
-    ...{ id: from, layer: "power" as const, nets: [from], ends: from, label: null },
-    source: { node: "card:A", port: `card:A::${from}` },
-    target: { node: `card:${to}`, port: null },
-    ...{ sourceLabel: names, targetLabel: null, color: "", dashed: false, detach: null },
-  });
   const m = {
     containers: [],
     cards: [
@@ -190,4 +254,39 @@ it("選び直した位置が名前の列の場所に足りなければ使わな�
   // P3 の下 24 px は、名前 1 つなら足りるが、P2 の名前の列（4 行）には足りない
   expect(p3 + 24).toBeLessThanOrEqual(height + 16);
   expect(y(new Map([["card:A::P2", p3 + 24]]))[1]).toBe(p2);
+});
+
+it("先頭の端子に名前が 2 つ並んでも、名前の列はカードの上の縁から出ない", () => {
+  const m = {
+    containers: [],
+    cards: [
+      card("card:A", ["P1", "P2"].map(port)),
+      ...["X", "Y"].map((id) => card(`card:${id}`, [])),
+    ],
+    junctions: [],
+    edges: [edge("P1", "X", "P1,B"), edge("P2", "Y", "P2")],
+    legend: [],
+  };
+  const at = { A: [0, 0], X: [600, -40], Y: [600, 100] } as const;
+  const placement = {
+    absolute: new Map(Object.entries(at).map(([id, [x, y]]) => [`card:${id}`, { x, y }])),
+    boxes: new Map(
+      Object.entries(at).map(([id, [x, y]]) => [`card:${id}`, { x, y, width: 150, height: 52 }]),
+    ),
+  };
+  const plan = planPorts(m, placement);
+  const size = cardSizes(m, placement, plan).get("card:A");
+  if (!size) throw new Error("no size");
+  placement.boxes.set("card:A", { x: 0, y: 0, ...size });
+  const first = (offsets?: Map<string, number>) => {
+    const p = portPositions(m, placement, plan, offsets).ports;
+    const [p1, p2] = [p.get("card:A::P1"), p.get("card:A::P2")];
+    if (!p1 || !p2) throw new Error("no port");
+    expect([p1.side, p2.side]).toEqual(["right", "right"]);
+    expect(p2.y).toBeLessThan(size.height);
+    return endNamesBox(p1, "right", ["P1", "B"]).y;
+  };
+  expect(first()).toBeGreaterThanOrEqual(0);
+  // 選び直した位置でも同じ
+  expect(first(new Map([["card:A::P1", 8]]))).toBeGreaterThanOrEqual(0);
 });

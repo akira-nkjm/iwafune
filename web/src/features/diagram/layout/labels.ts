@@ -1,3 +1,4 @@
+import { endNames } from "../model";
 import type { Box, Pt, Side } from "./geometry";
 
 /**
@@ -82,4 +83,23 @@ export function endNamesBox(at: Pt, side: Side, names: readonly string[]): Box {
     width: width - 4,
     height: height - 2,
   };
+}
+
+/** `edges` のうち、まとめた線の端に並ぶ名前の箱（1 つだけの名前は小さく、線のラベルは元から離れているので数えない） */
+export function bundledNames(
+  edges: readonly { id: string; sourceLabel?: string | null; targetLabel?: string | null }[],
+  routes: ReadonlyMap<string, Pt[]>,
+): Box[] {
+  return edges.flatMap((e) => {
+    const pts = routes.get(e.id) ?? [];
+    return (
+      [
+        [e.sourceLabel, pts[0], pts[1]],
+        [e.targetLabel, pts.at(-1), pts.at(-2)],
+      ] as const
+    ).flatMap(([label, at, next]) => {
+      const names = endNames(label ?? "");
+      return at && next && names.length > 1 ? [endNamesBox(at, sideOfEnd(at, next), names)] : [];
+    });
+  });
 }

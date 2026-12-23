@@ -233,6 +233,18 @@ describe("未接続のポート", () => {
     expect(pcdu("comm")?.bundled).toBeUndefined();
     expect(pcdu("aocs")?.ports.map((p) => p.port)).not.toContain("CAN_B");
     expect(pcdu("aocs")?.bundled).toEqual(["CAN_B"]);
+    // 隠した線の名前（CAN_B）は、同じ端子から出て残る線に書かない
+    const at = `${cardNodeId("PCDU")}::CAN1`;
+    const left = buildModel(design, {
+      layers: both,
+      mergeSiblings: false,
+      hiddenSystems: new Set(["comm"]),
+    }).edges.flatMap((e) => [
+      ...(e.source.port === at ? [e.sourceLabel] : []),
+      ...(e.target.port === at ? [e.targetLabel] : []),
+    ]);
+    expect(left.length).toBeGreaterThan(0);
+    for (const label of left) expect(label).toBe("CAN1");
   });
 
   it("まとめた線と同じ端子から出るほかの線にも、端の名前を全部書く（短い名前が重なって隠さない）", () => {

@@ -393,7 +393,7 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
     }
   }
 
-  const edges = shareNames(aggregate(raw));
+  const edges = aggregate(raw);
   for (const e of raw) for (const { port } of [e.source, e.target]) if (port) usedPorts.add(port);
   const heads = new Set(edges.flatMap((e) => [e.source.port, e.target.port]));
   // 相手のカードを系ごと隠した線は、線も端の名前も出ない。まとめた線に入っていても、端子は残す
@@ -443,7 +443,9 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
     edges,
     legend,
   };
-  return opts.hiddenSystems ? visibleModel(model, design, opts.hiddenSystems) : model;
+  const visible = opts.hiddenSystems ? visibleModel(model, design, opts.hiddenSystems) : model;
+  // 名前をそろえるのは、出す線が決まってから（隠した線の名前を、残る線に書かない）
+  return { ...visible, edges: shareNames(visible.edges) };
 }
 
 /** まとめた線の端に並べる端子の名前の区切り */

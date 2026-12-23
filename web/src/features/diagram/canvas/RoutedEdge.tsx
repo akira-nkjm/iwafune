@@ -14,7 +14,7 @@ import { RouteControls } from "../editing/RouteControls";
 import { useViewEdits } from "../editing/view-edits";
 import type { Pt } from "../layout/geometry";
 import { TITLE_H } from "../layout/geometry";
-import { endNamesBox, placeLabels } from "../layout/labels";
+import { bundledNames, placeLabels } from "../layout/labels";
 import { followEnds, orthogonal, storedRoute } from "../layout/routes";
 import { endNames } from "../model";
 import { jumpPath, labelPoint } from "./jumps";
@@ -94,7 +94,7 @@ function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boole
     getEdges().flatMap((e) => (e.data?.points ? [[e.id, e.data.points as Pt[]] as const] : [])),
   );
   routes.set(props.id, points);
-  // 避けるもの: カードと、枠の見出しの帯と、この線の端に並ぶ端子の名前（自動配置のラベルと同じ。layout.ts）
+  // 避けるもの: カードと、枠の見出しの帯と、線の端に並ぶ端子の名前（ほかの線の分も。自動配置のラベルと同じ。layout.ts）
   const obstacles = getNodes()
     .filter((n) => n.type === "card" || n.type === "container")
     .flatMap((n) => {
@@ -109,14 +109,8 @@ function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boole
           ]
         : [];
     });
-  const ends = [
-    [props.data?.sourceLabel, points[0], props.sourcePosition],
-    [props.data?.targetLabel, points.at(-1), props.targetPosition],
-  ] as const;
-  for (const [label, at, side] of ends) {
-    const names = endNames(label ?? "");
-    if (at && names.length > 1) obstacles.push(endNamesBox(at, sideOf(side), names));
-  }
+  const labelled = getEdges().map((e) => ({ id: e.id, ...(e.data as RoutedEdgeType["data"]) }));
+  obstacles.push(...bundledNames(labelled, routes));
   return (
     placeLabels(routes, new Map([[props.id, props.data?.label ?? ""]]), obstacles).get(props.id) ??
     null

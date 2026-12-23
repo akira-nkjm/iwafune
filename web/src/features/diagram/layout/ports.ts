@@ -3,6 +3,7 @@ import {
   type Box,
   CARD_H,
   CARD_W,
+  type DiagramLayout,
   GRID,
   type Margin,
   NO_MARGIN,
@@ -166,13 +167,17 @@ interface Item {
   names: number;
 }
 
+/** 名前の列が線の上に伸びるか（左右の側の、まとめた線の端） */
+const stacks = (side: Side, item: Item): boolean =>
+  item.names > 1 && (side === "left" || side === "right");
+
 /**
  * `side` に並ぶ `item` が、1 つ前（左右の側なら上）の端子から離れる間隔。左右の側では名前の列が線の上に伸びるので、
  * 列の高さの分を空ける。
  */
 const roomOf = (card: DiagramModel["cards"][number], side: Side, item: Item): number => {
   const gap = gapOf(card, side);
-  return item.names > 1 && (side === "left" || side === "right")
+  return stacks(side, item)
     ? Math.max(gap, snapUp(namesSize(Array(item.names).fill("")).height))
     : gap;
 };
@@ -180,7 +185,7 @@ const roomOf = (card: DiagramModel["cards"][number], side: Side, item: Item): nu
 /** 側に並ぶものが収まる長さ。左右の側に名前の列があれば、先頭の列もカードの高さの中に収める */
 function lengthOf(card: DiagramModel["cards"][number], side: Side, items: Item[]): number {
   const rooms = items.map((it) => roomOf(card, side, it));
-  const stacked = rooms.some((r) => r > gapOf(card, side));
+  const stacked = items.some((it) => stacks(side, it));
   return rooms.reduce((a, b) => a + b, 0) + (stacked ? GRID : 0);
 }
 
@@ -316,7 +321,7 @@ export function portPositions(
       const span = rooms.reduce((a, b) => a + b, 0) - first;
       const centred = snapDown((length - span) / 2);
       // 先頭が名前の列なら、列がカードの上の縁から出ない所から始める
-      const start = first > gapOf(card, side) ? Math.max(first, centred) : centred;
+      const start = sorted[0] && stacks(side, sorted[0]) ? Math.max(first, centred) : centred;
       let next = start - first;
       const alongs = rooms.map((room) => {
         next += room;
@@ -328,7 +333,7 @@ export function portPositions(
           wanted !== undefined &&
           wanted >= GRID &&
           wanted <= length - GRID &&
-          (rooms[i] === gapOf(card, side) || wanted >= (rooms[i] ?? 0)) &&
+          (!stacks(side, it) || wanted >= (rooms[i] ?? 0)) &&
           // 離す間隔は、動かしたあとに下（右）になるほうの分（順が入れ替わることがある）
           alongs.every(
             (a, j) => j === i || Math.abs(a - wanted) >= (rooms[a > wanted ? j : i] ?? 0),
@@ -348,4 +353,59 @@ export function portPositions(
     }
   }
   return { ports, taps };
+}
+
+/** 戻す端子の間隔の候補 [px]（広い順。空きが足りなければ詰める） */
+const RESTORE_GAPS = [PORT_GAP + GRID, PORT_GAP, GRID];
+
+/**
+ * 位置の決まっていない端子の位置。位置は全部の層の線で決めるので、まとめた線に入っていて端子を描かないポートには
+ * 位置が無い。その層の表示を切ると線も名前も消え、端子だけが残る（`model` はポートに数える）ので、カードの縁の
+ * 空いた所に置く（配置は変えない）。`layout` の端子と分かれ口からは離す。
+ */
+export function restoredPorts(model: DiagramModel, layout: DiagramLayout): DiagramLayout["ports"] {
+  const out = new Map<string, Pt & { side: Side }>();
+  for (const card of model.cards) {
+    const box = layout.boxes.get(card.id);
+    const missing = card.ports.filter((p) => !layout.ports.has(p.id));
+    if (!box || missing.length === 0) continue;
+    const taken = [
+      ...card.ports.map((p) => layout.ports.get(p.id)),
+      ...model.edges.flatMap((e) => {
+        const tap = layout.taps.get(e.id);
+        return [
+          e.source.node === card.id ? tap?.source : undefined,
+          e.target.node === card.id ? tap?.target : undefined,
+        ];
+      }),
+    ].filter((p) => p !== undefined);
+    for (const port of missing) {
+      const at = freeSpot(box, taken);
+      if (!at) break;
+      taken.push(at);
+      out.set(port.id, at);
+    }
+  }
+  return out;
+}
+
+/** カードの縁で、`taken` のどれからも離れた所（未接続の端子と同じく、左の側から探す） */
+function freeSpot(box: Size, taken: readonly (Pt & { side: Side })[]) {
+  for (const gap of RESTORE_GAPS)
+    for (const side of ["left", "right", "bottom", "top"] as const) {
+      const vertical = side === "left" || side === "right";
+      const length = vertical ? box.height : box.width;
+      for (let along = GRID; along <= length - GRID; along += GRID) {
+        const at = {
+          x: side === "left" ? 0 : side === "right" ? box.width : along,
+          y: side === "top" ? 0 : side === "bottom" ? box.height : along,
+          side,
+        };
+        const free = taken.every(
+          (p) => p.side !== side || Math.abs((vertical ? p.y : p.x) - along) >= gap,
+        );
+        if (free) return at;
+      }
+    }
+  return null;
 }

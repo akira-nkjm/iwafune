@@ -1,20 +1,12 @@
-import { type DiagramModel, endNames } from "../model";
+import type { DiagramModel } from "../model";
 import { compact } from "./compact";
 import { wireEnds } from "./estimate";
-import {
-  type Box,
-  CARD_H,
-  CARD_W,
-  type DiagramLayout,
-  type Pt,
-  type Size,
-  TITLE_H,
-} from "./geometry";
+import { CARD_H, CARD_W, type DiagramLayout, type Pt, type Size, TITLE_H } from "./geometry";
 import { gridUnlinked, placeUnlinked } from "./grid";
-import { endNamesBox, placeLabels, sideOfEnd } from "./labels";
+import { bundledNames, placeLabels } from "./labels";
 import { connectedNodes, type Tree, treeOf } from "./pack";
 import { type Arrangement, arrangements, place } from "./place";
-import { cardSizes, nameMargins, planPorts, portPositions } from "./ports";
+import { cardSizes, nameMargins, planPorts, portPositions, restoredPorts } from "./ports";
 import { type PortChoice, type Proposal, refinePorts } from "./refine";
 import { type Router, routeKeeping } from "./route";
 import { layoutCost } from "./score";
@@ -35,22 +27,6 @@ function labelledEdges(model: DiagramModel): Set<string> {
   return new Set(first.values());
 }
 
-/** まとめた線の端に並ぶ端子の名前の箱（1 つだけの名前は小さく、線のラベルは元から離れているので数えない） */
-function bundledNames(model: DiagramModel, routes: DiagramLayout["routes"]): Box[] {
-  return model.edges.flatMap((e) => {
-    const pts = routes.get(e.id) ?? [];
-    return (
-      [
-        [e.sourceLabel, pts[0], pts[1]],
-        [e.targetLabel, pts.at(-1), pts.at(-2)],
-      ] as const
-    ).flatMap(([label, at, next]) => {
-      const names = endNames(label ?? "");
-      return at && next && names.length > 1 ? [endNamesBox(at, sideOfEnd(at, next), names)] : [];
-    });
-  });
-}
-
 /** ラベルの位置（labels.ts）。避けるのはカードと、枠の見出しの帯と、まとめた線の端子の名前 */
 function labelPositions(
   model: DiagramModel,
@@ -65,7 +41,7 @@ function labelPositions(
   const obstacles = [
     ...model.cards.flatMap((c) => box(c.id)),
     ...model.containers.flatMap((c) => box(c.id, TITLE_H)),
-    ...bundledNames(model, layout.routes),
+    ...bundledNames(model.edges, layout.routes),
   ];
   const texts = new Map(
     model.edges.flatMap((e) => (e.label && labelled.has(e.id) ? [[e.id, e.label] as const] : [])),
@@ -232,6 +208,7 @@ function refine(full: DiagramModel, tree: Tree, start: Best, unlinked: readonly 
 /** 決めた配置の上に、表示する層の線（`model`）を引き、ラベルを置く */
 export function drawLayout(plan: LayoutPlan, model: DiagramModel): DiagramLayout {
   const { layout } = wire(model, plan.tree, plan.geometry);
+  layout.ports = new Map([...layout.ports, ...restoredPorts(model, layout)]);
   layout.labels = labelPositions(model, layout, labelledEdges(model));
   return layout;
 }
