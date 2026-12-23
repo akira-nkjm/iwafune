@@ -52,5 +52,14 @@ test("long part names stay inside the diagram cards", async ({ page }) => {
         .evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
       expect(Math.max(...hidden), name).toBeLessThan(8);
     }
+    // 収まらない名前は、語の途中でも折り返して 2 行を使い、残りを省略する（1 行のまま横で切れない）
+    const long = await page.getByTitle(tooLong, { exact: true }).evaluate((el) => ({
+      overflowX: el.scrollWidth - el.clientWidth,
+      hiddenY: el.scrollHeight - el.clientHeight,
+      lines: Math.round(el.clientHeight / Number.parseFloat(getComputedStyle(el).lineHeight)),
+    }));
+    expect(long.overflowX, tooLong).toBeLessThanOrEqual(1);
+    expect(long.lines, tooLong).toBe(2);
+    expect(long.hiddenY, tooLong).toBeGreaterThan(8);
   });
 });
