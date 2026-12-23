@@ -10,7 +10,7 @@ use fune_model::design::AnalysisSystem;
 use fune_model::design::setting_dims as dims;
 use sat_analysis::cdh::DataBudgetInput;
 use sat_analysis::cdh::data_budget::{DataBudgetModeShare, DataBudgetPart, DataBudgetStorage};
-use sat_units::typed::{Fraction, Qty};
+use sat_units::typed::{Fraction, Information, Qty};
 
 /// 発生レートの属性。
 const RATES: [&str; 2] = ["hk_rate", "mission_rate"];
@@ -27,16 +27,19 @@ pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> 
     }
     let mode_shares = mode_shares(ctx, &mut m);
     // 容量の合計（員数込み）は解析が求めるので、1 台あたりの容量と員数をそのまま渡す。
+    // 容量が書かれているのに読めない部品は、合計から黙って外さず不足入力にする。
+    let why = "Onboard storage capacity";
     let storage: Vec<DataBudgetStorage> = by_role(ctx, Role::Obc)
         .filter_map(|p| {
+            let capacity = ctx.scalar_written::<Information>(p, "storage_capacity", why, &mut m)?;
             Some(DataBudgetStorage {
                 part: p.id.clone(),
-                capacity: Qty::from_raw(ctx.scalar(p, "storage_capacity")?),
+                capacity: Qty::from_raw(capacity),
                 count: p.count_or_one(),
             })
         })
         .collect();
-    if storage.is_empty() {
+    if !by_role(ctx, Role::Obc).any(|p| has_value(p, "storage_capacity")) {
         m.push(
             Target::any_of_roles(&[Role::Obc], Some("storage_capacity")),
             "Onboard storage capacity (part with role = obc)",

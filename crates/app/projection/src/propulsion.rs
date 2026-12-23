@@ -17,7 +17,7 @@
 use crate::context::Context;
 use crate::maneuver_dates;
 use crate::missing::MissingInputs;
-use crate::parts::{self, by_role};
+use crate::parts::{self, POWER_REASON, by_role};
 use crate::quantity::{qty_opt, setting_opt};
 use crate::{aocs, mass_geometry};
 use fune_model::Target;
@@ -34,7 +34,8 @@ use sat_analysis::propulsion::{
 };
 use sat_astro::force::thrust::ThrustSteering;
 use sat_units::typed::{
-    Force, Fraction, Impulse, Length, Mass, MassDensity, Power, Qty, Time, Velocity, Volume,
+    Dimensionless, Force, Fraction, Impulse, Length, Mass, MassDensity, Power, Qty, Time, Velocity,
+    Volume,
 };
 
 mod launch_window;
@@ -337,15 +338,28 @@ pub fn mass_properties(ctx: &Context<'_>) -> Result<PropellantMassInput, Missing
     })
 }
 
-/// 噴射の状態の消費電力（状態ごとの値ならその状態、スカラーならその値）。
-fn firing_power(ctx: &Context<'_>, p: &ResolvedPart) -> Option<Qty<Power>> {
-    match ctx.attr(p, "power")? {
-        SiValue::ByState(map) => map
-            .get(STATE_THRUSTER_FIRING)
-            .map(|v| Qty::from_raw(ctx.read(v))),
-        SiValue::Scalar(v) => Some(Qty::from_raw(ctx.read(v))),
-        _ => None,
+/// 噴射の状態の消費電力（状態ごとの値ならその状態、スカラーならその値）。書かれているのに読めなければ不足入力。
+fn firing_power(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> Option<Qty<Power>> {
+    parts::state_values_written(ctx, p, "power", POWER_REASON, m)?.get(STATE_THRUSTER_FIRING)
+}
+
+/// スラスタの定格の噴射回数（任意。整数に丸める）。書かれているのに読めない・有限で 0 以上でない値は不足入力。
+fn rated_firings(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    why: &str,
+    m: &mut MissingInputs,
+) -> Option<u32> {
+    let attr = "rated_firings";
+    let n = ctx.scalar_written::<Dimensionless>(p, attr, why, m)?;
+    if !n.is_finite() || n < 0.0 {
+        m.push(
+            Target::attr(&p.id, attr),
+            "Rated firing count must be finite and nonnegative",
+        );
+        return None;
     }
+    Some(n.round().min(f64::from(u32::MAX)) as u32)
 }
 
 /// 名前（列挙の値）の属性。
@@ -380,22 +394,22 @@ fn thrusters(
             let why = "Propulsion thruster values";
             let thrust = parts::part_qty::<Force>(ctx, p, "thrust", why, m);
             let isp = parts::part_qty::<Time>(ctx, p, "isp", why, m);
-            let rated_firings = ctx
-                .scalar(p, "rated_firings")
-                .filter(|n| n.is_finite() && *n >= 0.0)
-                .map(|n| n.round().min(f64::from(u32::MAX)) as u32);
+            // 任意の値も、書かれているのに読めなければ「定格なし」にせず不足入力にする
+            let min_impulse_bit = ctx.scalar_written::<Impulse>(p, "min_impulse_bit", why, m);
+            let total_impulse = ctx.scalar_written::<Impulse>(p, "rated_total_impulse", why, m);
+            let firing_time = ctx.scalar_written::<Time>(p, "rated_firing_time", why, m);
+            let rated_firings = rated_firings(ctx, p, why, m);
+            let firing_power = firing_power(ctx, p, m);
             Some(PropulsionThruster {
                 id: p.id.clone(),
                 thrust: thrust?,
                 isp: isp?,
                 propellant: name_of(ctx, p, "propellant"),
-                min_impulse_bit: ctx
-                    .scalar(p, "min_impulse_bit")
-                    .map(Qty::<Impulse>::from_raw),
-                rated_total_impulse: ctx.scalar(p, "rated_total_impulse").map(Qty::from_raw),
-                rated_firing_time: ctx.scalar(p, "rated_firing_time").map(Qty::from_raw),
+                min_impulse_bit: min_impulse_bit.map(Qty::from_raw),
+                rated_total_impulse: total_impulse.map(Qty::from_raw),
+                rated_firing_time: firing_time.map(Qty::from_raw),
                 rated_firings,
-                firing_power: firing_power(ctx, p),
+                firing_power,
             })
         })
         .collect()
@@ -405,28 +419,29 @@ fn thrusters(
 fn tanks(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<PropellantTank> {
     by_role(ctx, Role::PropellantTank)
         .filter_map(|p| {
-            let volume = parts::part_qty::<Volume>(ctx, p, "tank_volume", "Tank volume", m)?;
+            let volume = parts::part_qty::<Volume>(ctx, p, "tank_volume", "Tank volume", m);
+            let why = "Propellant density";
+            let density = ctx.scalar_written::<MassDensity>(p, "propellant_density", why, m);
+            let loaded = written_tank_load(ctx, p, m);
             Some(PropellantTank {
                 id: p.id.clone(),
-                volume,
+                volume: volume?,
                 propellant: name_of(ctx, p, "propellant"),
-                density: ctx
-                    .scalar(p, "propellant_density")
-                    .map(Qty::<MassDensity>::from_raw),
-                loaded: written_tank_load(ctx, p, m),
+                density: density.map(Qty::from_raw),
+                loaded,
             })
         })
         .collect()
 }
 
-/// タンクに書いた搭載推薬。推進系と打ち上げ時の質量が共有する。
+/// タンクに書いた搭載推薬。推進系と打ち上げ時の質量が共有する。書かれているのに読めなければ不足入力（「書いていない」にしない）。
 pub(crate) fn written_tank_load(
     ctx: &Context<'_>,
     part: &ResolvedPart,
     m: &mut MissingInputs,
 ) -> Option<Qty<Mass>> {
     let attr = "propellant_mass";
-    let kg = ctx.scalar(part, attr)?;
+    let kg = ctx.scalar_written::<Mass>(part, attr, "Loaded propellant mass", m)?;
     if !kg.is_finite() || kg < 0.0 {
         m.push(
             Target::attr(&part.id, attr),
