@@ -531,6 +531,8 @@ CI（`.github/workflows/ci.yml`）は、main と develop への push と、PR �
   バイナリが同梱した GUI を配信することを確かめてから、`fune-<version>-x86_64-linux-gnu.tar.gz`（バイナリ、README、ライセンス）にまとめます。
   `docker/fune.Dockerfile` でイメージを作り、デモの設計データで `fune check` と `fune fmt --check` を通してから、
   `ghcr.io/<owner>/fune:<version>` と `:latest` を push します。
+- `beta.yml`（`develop` への push）: Apple Silicon の macOS 向けに `fune-beta` をビルドし、タグ `beta` の 1 つの prerelease のファイルを置き換えます。
+  `fune self-update` が最新のリリースを読むので、必ず prerelease のままにします。`release.yml` が前の版を `v*` のタグから探すので、タグは `v` で始めません。
 - タグを手で作ってはいけません。
 
 ## 9. 今後

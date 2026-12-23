@@ -180,3 +180,28 @@ test("power values and units share a line at 900 px", async ({ page, gui }) => {
   });
   expect(lines).toBe(1);
 });
+
+test("a sentence on an Overview card wraps inside the card instead of being cut off", async ({
+  page,
+  gui,
+}) => {
+  const value = gui.main.getByText(/^\d+ nodes? needs? attention$/);
+  // 列の幅が変わっても（最小は 230px）切れない
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(value).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const cut = await value.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const inner = text.getBoundingClientRect();
+      const card = element.closest("button")?.getBoundingClientRect();
+      if (!card) throw new Error("the value is not on a card");
+      return {
+        right: inner.right > card.right + 0.5,
+        bottom: inner.bottom > card.bottom + 0.5,
+      };
+    });
+    expect(cut, `${width}px`).toEqual({ right: false, bottom: false });
+  }
+});

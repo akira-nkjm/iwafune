@@ -13,7 +13,7 @@ import { useState } from "react";
 import type { DiagramSelection } from "../DiagramInspector";
 import { CardNode } from "./CardNode";
 import { ContainerNode } from "./ContainerNode";
-import { DiagramZoom, ZOOM_RANGE } from "./DiagramZoom";
+import { DiagramZoom, PAN_SPEED, ZOOM_RANGE } from "./DiagramZoom";
 import { JunctionNode } from "./JunctionNode";
 import { LineStore, LineStoreContext } from "./line-store";
 import { RoutedEdge } from "./RoutedEdge";
@@ -99,9 +99,11 @@ export function DiagramCanvas({
         snapToGrid
         snapGrid={[10, 10]}
         fitView
-        // トラックパッドの 2 本指のスクロールは移動、ピンチは拡大・縮小（React Flow）。マウスのホイールの目盛りは拡大・縮小
-        // （DiagramZoom の useWheelZoom。読み方は lib/wheel-input.ts）。左ドラッグ（何もない所）と中ボタンのドラッグで移動
+        // トラックパッドの 2 本指のスクロールは移動、ピンチは拡大・縮小。マウスのホイールは上下、Shift 付きは左右の移動
+        // （React Flow）。Ctrl / ⌘ 付きのホイールは拡大・縮小（DiagramZoom の useWheelZoom。割り当ては
+        // lib/wheel-input.ts）。左ドラッグ（何もない所）と中ボタンのドラッグで移動
         panOnScroll
+        panOnScrollSpeed={PAN_SPEED}
         panOnDrag={[0, 1]}
         zoomActivationKeyCode={["Meta", "Control"]}
         minZoom={ZOOM_RANGE.min}
