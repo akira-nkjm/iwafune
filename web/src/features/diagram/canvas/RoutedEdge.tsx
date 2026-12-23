@@ -6,18 +6,19 @@ import {
   type Position,
   useReactFlow,
 } from "@xyflow/react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { ViewEdge, ViewPortSide } from "@/api/types";
 import { uiVar } from "@/lib/tone";
 import { EdgeEditor } from "../editing/EdgeEditor";
 import { RouteControls } from "../editing/RouteControls";
 import { useViewEdits } from "../editing/view-edits";
-import type { Pt } from "../layout/geometry";
+import type { Box, Pt } from "../layout/geometry";
 import { TITLE_H } from "../layout/geometry";
-import { placeLabels } from "../layout/labels";
+import { endNamesBox, labelBox, overlaps, placeLabels } from "../layout/labels";
 import { followEnds, orthogonal, storedRoute } from "../layout/routes";
+import { endNames } from "../model";
 import { jumpPath, labelPoint } from "./jumps";
-import { useOtherLines } from "./line-store";
+import { LineStoreContext, useDrawnLabel, useOtherLines } from "./line-store";
 
 export type RoutedEdgeType = Edge<
   {
@@ -85,15 +86,38 @@ function geometry(props: Props, preview: Pt[] | null) {
 
 const NO_NETS: string[] = [];
 
-function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boolean): Pt {
-  const { getNodes, getInternalNode, getEdges } = useReactFlow();
-  if (!editing && fresh && props.data?.labelAt) return props.data.labelAt;
-  const routes = new Map(
-    getEdges().flatMap((e) => (e.data?.points ? [[e.id, e.data.points as Pt[]] as const] : [])),
-  );
-  routes.set(props.id, points);
-  // 避けるもの: カードと、枠の見出しの帯（自動配置のラベルと同じ。layout.ts）
-  const obstacles = getNodes()
+/** この線の端に縦に並ぶ端子の名前の箱。経路の向きではなく、名前を描くのと同じ端子の側で決める（LineLabels） */
+function nameBoxes(props: Props): Box[] {
+  const { data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition } = props;
+  return (
+    [
+      [data?.sourceLabel, { x: sourceX, y: sourceY }, sourcePosition],
+      [data?.targetLabel, { x: targetX, y: targetY }, targetPosition],
+    ] as const
+  ).flatMap(([label, at, side]) => {
+    const names = endNames(label ?? "");
+    return names.length > 1 ? [endNamesBox(at, sideOf(side), names)] : [];
+  });
+}
+
+/**
+ * 線のラベルの位置。自動配置の位置が空いていればそこ、ほかのカードを動かして名前やカードが重なったら、ほかの線の
+ * ラベルも避けて置き直す。決めた位置は、ほかの線が避けられるように登録する。
+ * 置ける場所が無ければ null（自動配置と同じく、重ねずにラベルを出さない）
+ */
+function useLineLabel(
+  props: Props,
+  points: Pt[],
+  names: Box[],
+  fresh: boolean,
+  editing: boolean,
+): Pt | null {
+  const { getNodes, getInternalNode } = useReactFlow();
+  const store = useContext(LineStoreContext);
+  const text = props.data?.label ?? "";
+  // 避けるもの: カードと、枠の見出しの帯と、線の端に並ぶ端子の名前（自動配置のラベルと同じ。layout.ts）。ほかの線の
+  // 名前は、いま描いている場所で見る（変われば useOtherLines の購読で描き直す）
+  const obstacles: Box[] = getNodes()
     .filter((n) => n.type === "card" || n.type === "container")
     .flatMap((n) => {
       const internal = getInternalNode(n.id);
@@ -107,11 +131,24 @@ function useLineLabel(props: Props, points: Pt[], fresh: boolean, editing: boole
           ]
         : [];
     });
-  return (
-    placeLabels(routes, new Map([[props.id, props.data?.label ?? ""]]), obstacles).get(props.id) ??
-    labelPoint(points)
-  );
+  obstacles.push(...names, ...(store?.otherNames(props.id) ?? []));
+  const planned = !editing && fresh ? props.data?.labelAt : undefined;
+  const auto = !!planned && !obstacles.some((b) => overlaps(labelBox(planned, text), b));
+  const at = auto ? planned : replaced();
+  useDrawnLabel(props.id, text && at ? { box: labelBox(at, text), auto } : null);
+  return at;
+
+  function replaced(): Pt | null {
+    // ほかの線の経路も、いま描いているもので見る（カードを動かした線・手で引いた線は、自動配置の経路と違う）
+    const routes = store?.routes() ?? new Map<string, Pt[]>();
+    routes.set(props.id, points);
+    const blocked = [...obstacles, ...(store?.otherLabels(props.id) ?? [])];
+    return placeLabels(routes, new Map([[props.id, text]]), blocked).get(props.id) ?? null;
+  }
 }
+
+/** 端子の名前の文字列。まとめた線は名前がいくつもあるので縦に並べる（場所は layout/ports.ts の nameMargins が空ける） */
+const endText = (label: string | null | undefined) => label && endNames(label).join("\n");
 
 /**
  * 端子の名前を置く向き。カードの外の、線の脇: 上下の側は線の右（上の側は上へ、下の側は下へ）、左右の側は線の上
@@ -133,7 +170,7 @@ function LineLabels({
   finishSide,
 }: {
   data: Props["data"];
-  mid: Pt;
+  mid: Pt | null;
   start: Pt;
   finish: Pt;
   startSide: ViewPortSide;
@@ -143,14 +180,14 @@ function LineLabels({
     { key: "protocol", label: data?.label, at: mid, shift: "translate(-50%, -50%)", main: true },
     {
       key: "source",
-      label: data?.sourceLabel,
+      label: endText(data?.sourceLabel),
       at: start,
       shift: END_LABEL[startSide],
       main: false,
     },
     {
       key: "target",
-      label: data?.targetLabel,
+      label: endText(data?.targetLabel),
       at: finish,
       shift: END_LABEL[finishSide],
       main: false,
@@ -160,16 +197,18 @@ function LineLabels({
     <>
       {labels.map(
         ({ key, label, at, shift, main }) =>
-          label && (
+          label &&
+          at && (
             <div
               key={key}
               className={
                 main
                   ? "nodrag nopan pointer-events-none absolute rounded-[5px] bg-panel/95 px-1 font-bold text-[10px] text-ink"
-                  : "pointer-events-none absolute whitespace-nowrap rounded-[4px] bg-panel/90 px-0.5 font-mono text-[9.5px] text-ink-3 leading-none"
+                  : "pointer-events-none absolute whitespace-pre rounded-[4px] bg-panel/90 px-0.5 font-mono text-[9.5px] text-ink-3 leading-none"
               }
               style={{
                 transform: `translate(${at.x}px, ${at.y}px) ${shift}`,
+                textAlign: shift === END_LABEL.left ? "right" : undefined,
                 // 枠（サブシステムの箱）やカードの上に描く。下に描くと枠の地に隠れて読めない
                 zIndex: LABEL_Z,
               }}
@@ -198,9 +237,10 @@ export function RoutedEdge(props: Props) {
   useEffect(() => setPending(null), [data?.manual]);
   const shown = preview ?? pending;
   const { points, fresh } = geometry(props, shown);
-  const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS);
+  const names = nameBoxes(props);
+  const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS, names);
   const path = jumpPath(points, others);
-  const mid = useLineLabel(props, points, fresh, !!data?.manual || !!shown);
+  const mid = useLineLabel(props, points, names, fresh, !!data?.manual || !!shown);
   const save = (pts: Pt[], sides = data?.manual) => {
     if (!data) return;
     const route = storedRoute(pts, sides);
@@ -226,7 +266,7 @@ export function RoutedEdge(props: Props) {
           <>
             <EdgeEditor points={points} onChange={save} onPreview={setPreview} />
             <RouteControls
-              at={mid}
+              at={mid ?? labelPoint(points)}
               manual={data.manual}
               source={props.source}
               target={props.target}

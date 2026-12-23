@@ -55,6 +55,10 @@ export interface DiagramLayout {
   unrouted?: ReadonlySet<string>;
 }
 
+/** カードの周りに空ける幅 [px]（GRID の倍数）。まとめた線の端子の名前が、隣のカードや枠に重ならないように取る */
+export type Margin = Record<Side, number>;
+export const NO_MARGIN: Margin = { left: 0, right: 0, top: 0, bottom: 0 };
+
 /** 並べた結果: 親からの相対の箱と、絶対位置 */
 export interface Placement {
   boxes: Map<string, Box>;
