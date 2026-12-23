@@ -1,6 +1,6 @@
 //! 時系列のサンプルから、影を落とした天体ごとの影の区間を取り出す（グラフの影の帯に使う）。
 
-use super::{TimelineSample, Window, windows};
+use super::{TimelineSample, UMBRA_LIMIT, Window, windows};
 use crate::ephem::CentralBody;
 use crate::orbit::Trajectory;
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ pub struct CasterWindows {
     pub central: bool,
     /// 半影と本影を含む区間（この天体による日照率が 1 未満）
     pub outer: Vec<Window>,
-    /// 本影の区間（この天体による日照率が 0）
+    /// 本影の区間（この天体による日照率が [`UMBRA_LIMIT`] 以下）
     pub umbra: Vec<Window>,
 }
 
@@ -32,7 +32,7 @@ pub fn caster_windows(orbit: &Trajectory, samples: &[TimelineSample]) -> Vec<Cas
             caster,
             central,
             outer: below(|nu| nu < 1.0),
-            umbra: below(|nu| nu <= 0.0),
+            umbra: below(|nu| nu <= UMBRA_LIMIT),
         }
     };
     let central = of(orbit.central(), true, |s| s.shadow.central);

@@ -19,6 +19,6 @@ central: boolean,
  */
 outer: Array<Window>, 
 /**
- * 本影の区間（この天体による日照率が 0）
+ * 本影の区間（この天体による日照率が [`UMBRA_LIMIT`] 以下）
  */
 umbra: Array<Window>, };

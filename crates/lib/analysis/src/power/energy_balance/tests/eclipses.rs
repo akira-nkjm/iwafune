@@ -1,4 +1,7 @@
-use super::{EnergyBalance, constant, input, pz_panel, sun_pointing_z};
+use super::{
+    EnergyBalance, EnergyBalanceLoad, EnergyBalanceOutput, constant, input, pz_panel,
+    sun_pointing_z,
+};
 use crate::orbit::{EclipseSeason, EclipseSeasonInput};
 use crate::power::testkit::leo;
 use crate::spec::{Analysis, ChannelKind, orbit_step_s};
@@ -9,8 +12,8 @@ use sat_astro::math::{Vec3, bisect};
 use sat_astro::orbit::{OrbitSpec, Propagator};
 use sat_astro::shadow::{SHADOW_EDGE_TOL_S, ShadowModel};
 use sat_astro::time::Epoch;
-use sat_astro::timeline::{TimelineSpec, cumulative_trapezoid};
-use sat_units::typed::Qty;
+use sat_astro::timeline::{TimelineSpec, Window, cumulative_trapezoid};
+use sat_units::typed::{Fraction, Qty};
 use std::f64::consts::{PI, TAU};
 
 #[test]
@@ -102,4 +105,59 @@ fn power_eclipse_agrees_with_season_on_the_same_orbit_and_date() {
     // 低軌道の 1 周における太陽の移動は、半影の幅より小さい。
     assert!(duration >= point.umbra.value());
     assert!(duration <= point.umbra.value() + point.penumbra.value());
+}
+
+/// 蝕の負荷に切り替えるしきい値: 蝕の負荷をかけた時間は、0 なら本影、1 なら半影を含む影の区間の長さに等しい。
+/// 省略は 0.5 と同じ結果で、しきい値を変えても蝕の区間と日照の割合は変わらない。
+#[test]
+fn eclipse_load_threshold_moves_only_the_load_switch() {
+    let run = |threshold: Option<f64>| {
+        let mut i = input(vec![pz_panel()], vec![constant("nominal", 0.0)]);
+        i.cases[0].load = EnergyBalanceLoad::Mode {
+            mode: "nominal".into(),
+        };
+        // 日照 30 W、蝕 15 W
+        i.loads = serde_json::from_value(serde_json::json!({
+            "parts":[{"id":"CPU","power":{"by_state":{"on":30,"idle":15}}}],
+            "modes":[{"id":"nominal","label":"","assignments":[{"part":"CPU","state":"on"}],"eclipse":[{"part":"CPU","state":"idle"}]}]
+        }))
+        .unwrap();
+        i.timeline.shadow = ShadowModel::Conical; // 円柱影には半影が無い
+        i.eclipse_load_threshold = threshold.map(Fraction::new);
+        EnergyBalance::run(&i).unwrap()
+    };
+    let eclipse_load_s = |out: &EnergyBalanceOutput| {
+        let series = &out.cases[0].series;
+        let load = &series.channels.iter().find(|c| c.key == "load").unwrap();
+        let eclipse: Vec<f64> = load.values.iter().map(|w| (30.0 - w) / 15.0).collect();
+        *cumulative_trapezoid(&series.t, &eclipse).last().unwrap()
+    };
+    let length = |w: &[Window]| w.iter().map(|w| w.duration.value()).sum::<f64>();
+    let (none, half) = (run(None), run(Some(0.5)));
+    assert_eq!(none.eclipse_load_threshold.value(), 0.5);
+    assert_eq!(
+        serde_json::to_value(&none).unwrap(),
+        serde_json::to_value(&half).unwrap()
+    );
+    let (umbra, outer) = (run(Some(0.0)), run(Some(1.0)));
+    let tol = |w: &[Window]| 8.0 * SHADOW_EDGE_TOL_S * w.len() as f64;
+    // 影の端では、日照率が UMBRA_LIMIT だけ内側の値を横切る数ミリ秒ぶんだけずれうる（半影は 8.6 秒ほど）
+    let edge_tol = |w: &[Window]| tol(w) + 0.01 * w.len() as f64;
+    let shadow = &umbra.series.shadows[0];
+    assert!((eclipse_load_s(&umbra) - length(&shadow.umbra)).abs() <= edge_tol(&shadow.umbra));
+    let shadow = &outer.series.shadows[0];
+    assert!((eclipse_load_s(&outer) - length(&shadow.outer)).abs() <= edge_tol(&shadow.outer));
+    assert!(eclipse_load_s(&umbra) + 1.0 < eclipse_load_s(&half));
+    assert!(eclipse_load_s(&half) + 1.0 < eclipse_load_s(&outer));
+    // しきい値を上げるほど蝕の負荷の時間は延びる（影の端の近くでも、丸めで切り替わりがずれない）
+    let swept = [0.0, 1e-3, 0.1, 0.5, 0.9, 0.999, 1.0].map(|t| eclipse_load_s(&run(Some(t))));
+    assert!(swept.is_sorted(), "{swept:?}");
+    for out in [&umbra, &outer] {
+        assert!((length(&out.eclipses) - length(&half.eclipses)).abs() <= tol(&out.eclipses));
+        let change = out.sunlit_fraction.value() - half.sunlit_fraction.value();
+        assert!(change.abs() < 1e-6, "{change}");
+    }
+    let mut bad = input(vec![pz_panel()], vec![constant("load", 1.0)]);
+    bad.eclipse_load_threshold = Some(Fraction::new(1.5));
+    assert!(EnergyBalance::run(&bad).is_err());
 }

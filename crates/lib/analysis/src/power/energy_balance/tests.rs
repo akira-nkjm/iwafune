@@ -60,6 +60,7 @@ fn input(panels: Vec<SolarPanel>, cases: Vec<EnergyBalanceCase>) -> EnergyBalanc
         batteries: vec![battery_100wh()],
         loads: ModeLoadInput::default(),
         load_growth: Some(LoadGrowth::Included),
+        eclipse_load_threshold: None,
         cases,
         sequence: Vec::new(),
         sequence_timing: Default::default(),

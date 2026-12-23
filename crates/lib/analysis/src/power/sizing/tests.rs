@@ -87,6 +87,7 @@ fn input() -> SizingInput {
         sequence_timing: Default::default(),
         sequence: Vec::new(),
         base_mode: None,
+        eclipse_load_threshold: None,
     }
 }
 

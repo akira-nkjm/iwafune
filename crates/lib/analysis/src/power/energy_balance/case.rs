@@ -84,7 +84,7 @@ pub(super) fn duty_of<'a>(
     }
 }
 
-/// 日照中のサンプルは `sun`、日陰中は `ecl` の負荷の列。
+/// 日照の負荷をかけるサンプル（`SolarProfile::load_lit`）は `sun`、ほかは `ecl` の負荷の列。
 pub(super) fn lit_load(lit: &[bool], sun: Qty<Power>, ecl: Qty<Power>) -> Vec<f64> {
     lit.iter()
         .map(|&f| if f { sun.value() } else { ecl.value() })
@@ -102,7 +102,7 @@ pub(super) fn evaluate_case(
 ) -> Result<(EnergyBalanceCaseResult, BatteryTrace), AnalysisError> {
     let mut checks = Vec::new();
     let (sun, ecl) = case_loads(ctx.input, case, &mut checks)?;
-    let load = lit_load(&ctx.profile.lit, sun, ecl);
+    let load = lit_load(&ctx.profile.load_lit, sun, ecl);
     let (mut result, trace) = balance(
         ctx,
         (&case.id, &case.label),
@@ -146,7 +146,7 @@ pub(super) fn balance(
     let orbit_load = orbit_mean(&ctx.profile.t, &load, &ctx.ranges);
     let sunlit_mean = |v: &[f64]| {
         Qty::from_raw(
-            crate::spec::masked_time_mean(&ctx.profile.t, v, &ctx.profile.lit).unwrap_or(0.0),
+            crate::spec::masked_time_mean(&ctx.profile.t, v, &ctx.profile.load_lit).unwrap_or(0.0),
         )
     };
     checks.extend(verdicts(

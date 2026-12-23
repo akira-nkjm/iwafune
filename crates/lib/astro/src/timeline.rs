@@ -8,7 +8,10 @@ pub mod geometry;
 mod orbit_plane;
 
 pub use caster_windows::{CasterWindows, caster_windows};
-pub use eclipses::{CasterShadow, SUNLIT_THRESHOLD, eclipse_intervals, shadow_scan_step_s};
+pub use eclipses::{
+    CasterShadow, SUNLIT_THRESHOLD, UMBRA_LIMIT, eclipse_intervals, load_switch_level,
+    shadow_scan_step_s,
+};
 pub use evaluator::TimelineEvaluator;
 pub use orbit_plane::{OrbitPlaneTrack, orbit_plane_track};
 
@@ -205,6 +208,16 @@ pub fn build(spec: &TimelineSpec) -> Result<Vec<TimelineSample>, AstroError> {
 /// 周回ごとの積分のために、基本格子と蝕に加えて周期の境界もサンプルする。
 pub fn build_at_orbit_boundaries(spec: &TimelineSpec) -> Result<Vec<TimelineSample>, AstroError> {
     TimelineEvaluator::new(spec)?
+        .with_orbit_boundaries()?
+        .samples()
+}
+
+/// [`build_at_orbit_boundaries`] に、負荷を切り替える日照率 `load_threshold` の前後のサンプルを足す。
+pub fn build_for_load(
+    spec: &TimelineSpec,
+    load_threshold: f64,
+) -> Result<Vec<TimelineSample>, AstroError> {
+    TimelineEvaluator::with_load_threshold(spec, Some(load_threshold))?
         .with_orbit_boundaries()?
         .samples()
 }

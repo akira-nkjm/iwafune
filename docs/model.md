@@ -659,7 +659,7 @@ were evaluated under is written in the case's `evaluation`.
   The battery integration splits at the window’s start and end. Inside the window it uses the load and generation under that mode’s attitude law. The full window must fit inside the span. With no eligible start, `by_max_duration` is absent and the `dod` and `energy_balance` checks warn.
 - **Mode sequence** (`sequence`): the sequence in use (see "Named sequences" below; `[[sequence]]` in the old form) is repeated to cover the analysis span, and the integration uses the load of the mode of the segment into which the remainder falls
   after dividing the elapsed time from the start of the sequence (the start of the analysis, or the sequence's anchor) by one period (sunlit and eclipse, and eclipse overrides, are evaluated as in `mode_load`) and the generation under the attitude law. The result is the output's
-  `sequence.balance` (the same shape as a case; `load_sunlit` and `load_eclipse` are averages over the sunlit and eclipse samples), which holds the
+  `sequence.balance` (the same shape as a case; `load_sunlit` and `load_eclipse` are averages over the samples that use the sunlit and the eclipse load), which holds the
   DoD, minimum SOC, per-orbit balance (`orbits`) and verdicts over the whole operation, plus `name` (the sequence used; none for the old unnamed form), `cycle` and `origin` (the start time of the sequence). If there is no sequence, `sequence = null`.
 
 Duty (the time fraction of a state) is turned into an average power consumption and applied as a constant in every operation (the time distribution within an orbit is not handled). If a mode used
@@ -677,6 +677,13 @@ duration = { value = 76.0, unit = "min" }
 [[sequence]]
 mode     = "DOWNLINK"
 duration = { value = 9.6, unit = "min" }
+```
+
+**When the eclipse load applies.** `analysis.power.eclipse_load_threshold` (0 to 1, default 0.5) is the illuminated fraction below which the power balance uses the eclipse load of a mode. `0` keeps the sunlit load through the penumbra and uses the eclipse load in the umbra only. It changes nothing but the load (see `docs/analyses/power.md`).
+
+```toml
+# analysis/power.toml
+eclipse_load_threshold = 0.0   # eclipse load in the umbra only
 ```
 
 **Named sequences.** Several sequences can be kept by name (for example nominal operation, an imaging day, a downlink burst) and one is used by the analyses.
@@ -1235,7 +1242,7 @@ Its inputs are the orbit, the mission duration (the requirement `input = "missio
 If parts, orbit, duration, modes, attitude law or the DoD limit (the `at_most` requirement verified by `power.energy_balance` / `dod`) are missing, it returns a missing input.
 If the explicit analysis case has a mode, that mode is used; otherwise every mode (and, for the time-series reverse computation, the mode sequence as well) is reverse-computed in turn,
 and the result is decided by the operation with the largest required area (`area_mode`) and the operation with the largest required capacity (`capacity_mode`).
-The time-series reverse computation uses the mode's `max_duration` and timing (`when`, `start`), the sequence in use (`analysis.power.active_sequence`, `[[sequence]]`, `[sequences.<name>]`) and `analysis.power.base_mode` in the same way as `power.energy_balance`. Longest-duration capacity is the maximum across all eligible starts. The time-series capacity calculation has no solution if initial DoD exceeds the limit.
+The time-series reverse computation uses the mode's `max_duration` and timing (`when`, `start`), the sequence in use (`analysis.power.active_sequence`, `[[sequence]]`, `[sequences.<name>]`), `analysis.power.base_mode` and `analysis.power.eclipse_load_threshold` in the same way as `power.energy_balance`. Longest-duration capacity is the maximum across all eligible starts. The time-series capacity calculation has no solution if initial DoD exceeds the limit.
 The capacity is closed-form over the whole span of the judged operation (including the initial transient), so it is never smaller than the DoD after the window needs.
 Growth margin, count, redundancy and eclipse overrides share the aggregation of `power.mode_load`.
 For a mode that includes missing assignments or power values, the analysis stops so as not to underestimate the requirement.

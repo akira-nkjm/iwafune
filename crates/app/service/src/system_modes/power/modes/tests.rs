@@ -106,6 +106,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
         life: Some(SolarLife::Bol),
         loads: Default::default(),
         load_growth: Some(LoadGrowth::Included),
+        eclipse_load_threshold: None,
         cases: vec![EnergyBalanceCase {
             max_duration: None,
             timing: Default::default(),
@@ -166,6 +167,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
         orbit_average_generation: Qty::from_raw(30.0),
         orbit_average_albedo: None,
         sunlit_fraction: Fraction::new(0.5),
+        eclipse_load_threshold: Fraction::new(0.5),
         eclipses: vec![sat_astro::timeline::Window {
             start: Qty::from_raw(10.0),
             end: Qty::from_raw(20.0),

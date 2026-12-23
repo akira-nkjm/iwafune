@@ -2,7 +2,7 @@
 //!
 //! 軌道と姿勢則の時系列に沿った発電（[`super::solar`]）と、ケースごとの負荷（モードの平均消費電力
 //! [`super::mode_load::evaluate_mode`] か一定値）から、電池の充放電（[`super::battery`]）を積分する。
-//! 日照中（[`crate::spec::is_sunlit`]）と日陰中で別のモードを使える。
+//! 日照と蝕で別の負荷を使える（切り替えは日照率のしきい値 `eclipse_load_threshold`。蝕の区間の判定は [`crate::spec::is_sunlit`] のまま）。
 //!
 //! - ケースは既定で解析期間ずっと続けたとして評価する（[`case`]）。
 //! - 最長継続時間を持つモードのケースは、基本のモードの上でその時間だけ続けたときの最悪で判定し直す（[`duration`]）。
@@ -17,8 +17,9 @@ use super::solar::{
     JointAngleSummary, SolarArray, SolarLife, SolarProfile, joint_angle_channels, joint_check,
 };
 use crate::spec::{
-    Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, Check, Series,
-    SpanFallback, System, orbit_mean, span_note, time_fraction,
+    Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, Check,
+    SUNLIT_THRESHOLD, Series, SpanFallback, System, ensure_fraction, orbit_mean, span_note,
+    time_fraction,
 };
 use sat_astro::attitude::AttitudeLaw;
 use sat_astro::timeline::TimelineSpec;
@@ -44,6 +45,11 @@ pub struct EnergyBalanceInput {
     /// モードの消費電力に成長余裕を含めるか（省略時は含める。[`LoadGrowth::default`]）
     #[serde(default)]
     pub load_growth: Option<LoadGrowth>,
+    /// 蝕の負荷に切り替える日照率のしきい値（0〜1）。日照率がこれを下回るか 0 のとき、蝕の負荷をかける
+    /// （0 なら本影の中だけ、1 なら半影に入った時点から）。省略時 [`SUNLIT_THRESHOLD`]。
+    /// 負荷の選び方だけを変え、蝕の区間や日照の割合は変えない
+    #[serde(default)]
+    pub eclipse_load_threshold: Option<Fraction>,
     pub cases: Vec<EnergyBalanceCase>,
     /// モードの並び（1 周期分。繰り返して解析期間を覆う）。空なら並びの収支を出さない
     #[serde(default)]
@@ -68,6 +74,12 @@ impl EnergyBalanceInput {
     /// 成長余裕の扱い（省略時は [`LoadGrowth::default`] = 含める）。
     pub fn load_growth(&self) -> LoadGrowth {
         self.load_growth.unwrap_or_default()
+    }
+
+    /// 蝕の負荷に切り替える日照率のしきい値（省略時は [`SUNLIT_THRESHOLD`]）。出力の `eclipse_load_threshold` に載る。
+    pub fn eclipse_load_threshold(&self) -> Fraction {
+        self.eclipse_load_threshold
+            .unwrap_or(Fraction::new(SUNLIT_THRESHOLD))
     }
 }
 
@@ -147,6 +159,8 @@ pub struct EnergyBalanceOutput {
     pub orbit_average_albedo: Option<Qty<Power>>,
     /// 日照の割合（0〜1）
     pub sunlit_fraction: Fraction,
+    /// 蝕の負荷に切り替えた日照率のしきい値
+    pub eclipse_load_threshold: Fraction,
     /// 共通の影の判定による蝕区間。
     pub eclipses: Vec<sat_astro::timeline::Window>,
     /// 時系列（`timeline.attitude` の姿勢則）: `generation`・`sunlit`
@@ -203,19 +217,19 @@ pub enum EnergyBalanceDuty {
 pub struct EnergyBalanceCaseResult {
     pub id: String,
     pub label: String,
-    /// 日照中の負荷
+    /// 日照の負荷
     pub load_sunlit: Qty<Power>,
-    /// 日陰中の負荷
+    /// 蝕の負荷
     pub load_eclipse: Qty<Power>,
     /// 軌道平均の発電（このケースの姿勢則で）
     pub orbit_average_generation: Qty<Power>,
-    /// このケースの姿勢則での日照中の平均発電。
+    /// このケースの姿勢則での、日照の負荷をかけている間の平均発電。
     pub sunlit_average_generation: Qty<Power>,
-    /// 日照中のバス側平均充電電力。
+    /// 日照の負荷をかけている間のバス側平均充電電力。
     pub sunlit_average_charge: Qty<Power>,
-    /// 日照中のバス側平均放電電力。
+    /// 日照の負荷をかけている間のバス側平均放電電力。
     pub sunlit_average_discharge: Qty<Power>,
-    /// 日照中のバス側平均シャント電力。
+    /// 日照の負荷をかけている間のバス側平均シャント電力。
     pub sunlit_average_shunt: Qty<Power>,
     /// 軌道平均の負荷。
     pub orbit_average_load: Qty<Power>,
@@ -303,6 +317,10 @@ impl EnergyBalance {
         let mismatch = combined.mismatch_check();
         let battery = combined.battery;
         input.array.validate()?;
+        ensure_fraction(
+            "Eclipse load threshold",
+            input.eclipse_load_threshold().value(),
+        )?;
         super::mode_load::validate(&input.loads)?;
         sequence::validate(input)?;
         let cycle = input.timeline.orbit().cycle();
@@ -365,6 +383,7 @@ impl Context<'_> {
             orbit_average_albedo: p
                 .total_albedo(self.input.life())
                 .map(|a| Qty::from_raw(orbit_mean(&p.t, &a, &self.ranges))),
+            eclipse_load_threshold: self.input.eclipse_load_threshold(),
             eclipses: p.eclipses.clone(),
             sunlit_fraction: time_fraction(&p.t, &p.lit, &self.ranges),
             series: Series {

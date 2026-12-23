@@ -112,6 +112,9 @@ pub struct SizingInput {
     /// 最長継続時間の評価で下に敷く基本のモード（`power.energy_balance` と同じ）
     #[serde(default)]
     pub base_mode: Option<String>,
+    /// 蝕の負荷に切り替える日照率のしきい値（`power.energy_balance` と同じ。時系列の逆算だけが使う）
+    #[serde(default)]
+    pub eclipse_load_threshold: Option<Fraction>,
 }
 
 /// 計算に用いた仮定。寿命はミッション期間の Julian year 換算。

@@ -6,6 +6,7 @@ fn profile(input: &EnergyBalanceInput) -> SolarProfile {
     let mut p = SolarProfile::build(&input.array, &[], None);
     p.t = vec![0.0, 10.0, 20.0];
     p.lit = vec![true, true, false];
+    p.load_lit = p.lit.clone();
     p.sunlit = vec![1.0, 1.0, 0.0];
     p.panel_bol = vec![vec![60.0, 60.0, 0.0]];
     p

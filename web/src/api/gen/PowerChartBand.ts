@@ -5,6 +5,6 @@
  */
 export type PowerChartBand = { start: number, end: number, 
 /**
- * 日照率 ν が負荷を切り替えるしきい値（0.5）を下回る区間か。
+ * 蝕の区間（日照率 ν が 0.5 を下回る）か。
  */
 eclipse: boolean, mode_index: number, label: string, };

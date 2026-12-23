@@ -85,7 +85,7 @@ impl BaseMode {
         // 基本のモードの警告はそのモードのケースが出す
         let (sun, ecl) = mode_loads(input, &id, &mut Vec::new())?;
         Ok(Some(Self {
-            load: lit_load(&ctx.profile.lit, sun, ecl),
+            load: lit_load(&ctx.profile.load_lit, sun, ecl),
             generation: mode_generation(ctx, &id)?,
             id,
         }))
@@ -128,7 +128,11 @@ pub(super) fn apply(
         d.value(),
         &case.timing,
     );
-    let load = lit_load(&ctx.profile.lit, result.load_sunlit, result.load_eclipse);
+    let load = lit_load(
+        &ctx.profile.load_lit,
+        result.load_sunlit,
+        result.load_eclipse,
+    );
     let Some((duration, capacity)) =
         sweep(ctx, base, &load, d.value(), &selection, capacity_limits)
     else {

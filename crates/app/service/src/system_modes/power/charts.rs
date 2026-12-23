@@ -1,12 +1,11 @@
 //! グラフのチャンネルと共通横軸・時間帯の表示定義。
 use crate::analysis::channels::display_series;
 use crate::analysis::labels::label;
-use crate::dto::{DisplaySeries, PowerChartBand, PowerChartView, PowerModeView};
+use crate::dto::{AnalysisLabel, DisplaySeries, PowerChartBand, PowerChartView, PowerModeView};
 use sat_analysis::power::{
     energy_balance::EnergyBalanceOutput, orbit_generation::OrbitGenerationOutput,
 };
 use sat_astro::ephem::CentralBody;
-use sat_astro::timeline::SUNLIT_THRESHOLD;
 
 /// 電力収支のケース `index`（モード `mode`）のグラフ。
 pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<PowerChartView> {
@@ -92,17 +91,16 @@ pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<
                 .first()
                 .map(|c| out.min_allowed_soc.value() * c.display_scale)
         } else if id == "sunlit" {
-            channels.first().map(|c| SUNLIT_THRESHOLD * c.display_scale)
+            channels
+                .first()
+                .map(|c| out.eclipse_load_threshold.value() * c.display_scale)
         } else {
             None
         };
         let reference_label = if soc {
             Some(label("許容 DoD", "Allowed DoD"))
         } else if id == "sunlit" {
-            Some(label(
-                "ν = 0.5（これ未満で蝕の負荷）",
-                "ν = 0.5 (eclipse load below this)",
-            ))
+            Some(threshold_label(out.eclipse_load_threshold.value()))
         } else {
             None
         };
@@ -122,6 +120,20 @@ pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<
         }
     })
     .collect()
+}
+
+/// 負荷を切り替える日照率の線の名前。0 は「下回る」が無いので、本影の中だけと書く。
+fn threshold_label(threshold: f64) -> AnalysisLabel {
+    if threshold <= 0.0 {
+        return label(
+            "ν = 0（本影の中だけ蝕の負荷）",
+            "ν = 0 (eclipse load in the umbra only)",
+        );
+    }
+    label(
+        format!("ν = {threshold}（これ未満で蝕の負荷）"),
+        format!("ν = {threshold} (eclipse load below this)"),
+    )
 }
 
 /// 電力収支が未実行でも、軌道発電の結果だけで発電のグラフを表示できる。

@@ -70,7 +70,7 @@ pub struct PowerChartView {
 pub struct PowerChartBand {
     pub start: f64,
     pub end: f64,
-    /// 日照率 ν が負荷を切り替えるしきい値（0.5）を下回る区間か。
+    /// 蝕の区間（日照率 ν が 0.5 を下回る）か。
     pub eclipse: bool,
     pub mode_index: usize,
     pub label: String,
