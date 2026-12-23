@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keys } from "@/api/keys";
-import type { AocsAnalysisState, AocsModeView } from "@/api/types";
+import type { AocsAnalysisState, AocsModeView, MissingInput } from "@/api/types";
 import { getT, setLang } from "@/i18n";
 import { fixture, qv } from "@/test/fixture";
 import { AocsModeCard, AocsModeDetails, AocsModes } from "./AocsModes";
@@ -97,7 +97,12 @@ function defsWithVocabulary() {
 
 type View = "card" | "connected" | "details" | "editor";
 
-function render(value = item, lang: "ja" | "en" = "ja", view: View = "card") {
+function render(
+  value = item,
+  lang: "ja" | "en" = "ja",
+  view: View = "card",
+  missing: MissingInput[] = [],
+) {
   setLang(lang);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(keys.defs, defsWithVocabulary());
@@ -111,6 +116,7 @@ function render(value = item, lang: "ja" | "en" = "ja", view: View = "card") {
         aocs: value,
       },
     ],
+    missing,
   });
   return renderToStaticMarkup(
     <MemoryRouter>
@@ -213,6 +219,13 @@ describe("AOCS mode cards", () => {
     expect(html).toContain("7.25 mN m s");
     expect(html.split(getT().systems.aocsModes.basis)).toHaveLength(2);
     expect(html).toContain("xl:grid-cols-4");
+  });
+  it("lists the missing inputs of the whole view (values that cannot be read, without modes)", () => {
+    const missing = [
+      { path: "RW_X.max_momentum", part: "RW_X", target: null, reason: "momentum", fixes: [] },
+    ];
+    expect(render(item, "ja", "connected", missing)).toContain("RW_X.max_momentum");
+    expect(render(item, "ja", "connected")).not.toContain("RW_X.max_momentum");
   });
   it("renders English labels and targets", () => {
     const html = render(item, "en");

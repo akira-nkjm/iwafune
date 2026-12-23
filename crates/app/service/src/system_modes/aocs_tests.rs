@@ -504,3 +504,52 @@ fn rcs_only_unloading_shows_on_the_card() {
     assert_eq!(times[0].time.si, 40.0);
     assert_eq!(times[0].label, "RCS（最悪の向き）");
 }
+
+/// モードの無い設計の姿勢系の表示: 書かれているのに読めない値（部品の属性・設定・どれかの部品の属性）だけを不足入力として出す。
+/// 書かれていないだけの値は出さない。モードがあれば各モードのカードが出すので、全体の不足入力には重ねない。
+#[test]
+fn unreadable_values_are_reported_without_modes() {
+    use crate::system_modes::{fails, system_modes_of};
+    use fune_model::value::{Authored, Quantity, Scalar, Value};
+    use sat_analysis::spec::System;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+    let with_modes = Workspace::open(root).unwrap().snapshot().unwrap().design;
+    let view = |design: &fune_model::Design| {
+        system_modes_of(
+            &Snapshot::of(design.clone(), Default::default()),
+            System::Aocs,
+        )
+        .unwrap()
+    };
+    let paths = |design: &fune_model::Design| -> Vec<String> {
+        view(design).missing.into_iter().map(|m| m.path).collect()
+    };
+    let unreadable = || Authored::bare(Value::Scalar(Scalar::new(1.0, "not_a_unit")));
+
+    let mut design = with_modes.clone();
+    design.modes.clear();
+    assert!(!fails(&view(&design)));
+    // 値の無いだけの部品（ホイールの角運動量なし）は、モードの無い設計では問題にしない
+    let mut absent = design.clone();
+    absent.parts.retain(|id, _| id.as_str() != "RW_X");
+    absent.conditions.orbit = Default::default();
+    assert!(!fails(&view(&absent)), "{:?}", view(&absent).missing);
+
+    let set = |design: &mut fune_model::Design, attr: &str| {
+        let part = design.parts.get_mut("RW_X").unwrap();
+        part.attr.insert(attr.into(), unreadable());
+    };
+    set(&mut design, "max_momentum");
+    assert_eq!(paths(&design), ["RW_X.max_momentum"]);
+    assert!(fails(&view(&design)));
+    design.conditions.orbit.as_mut().unwrap().altitude = Some(Quantity::new(500.0, "not_a_unit"));
+    assert_eq!(
+        paths(&design),
+        ["conditions.orbit.altitude", "RW_X.max_momentum"]
+    );
+
+    let mut design = with_modes;
+    set(&mut design, "max_momentum");
+    let view = view(&design);
+    assert!(view.missing.is_empty() && fails(&view));
+}
