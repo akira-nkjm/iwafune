@@ -74,14 +74,4 @@ pub struct PowerChartBand {
     pub eclipse: bool,
     pub mode_index: usize,
     pub label: String,
-    /// 影の段（本影・半影）。影の帯でなければ `None`。
-    pub shadow: Option<ShadowPhase>,
-}
-
-/// 影の段。半影の帯（0 < ν < 1）の上に、本影の帯（ν = 0）を重ねて描く。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-pub enum ShadowPhase {
-    Umbra,
-    Penumbra,
 }

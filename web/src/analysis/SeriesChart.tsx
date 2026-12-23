@@ -18,6 +18,7 @@ import type {
 import { localized, useT } from "@/i18n";
 import { toneAt, toneVar } from "@/lib/tone";
 import { NumText, numText } from "@/quantity/chart";
+import { ShadowLegend, shadowColor } from "./shadows";
 
 /** サンプルを表示だけ間引く。表示値は API の display_scale を掛ける。 */
 /** 同じグラフの線すべての絶対値の最大（表示単位）。ツールチップで丸めの残り（10⁻¹⁶ など）を 0 と出すのに使う */
@@ -60,6 +61,8 @@ export function SeriesChart({
     groups.set(c.display_unit, [...(groups.get(c.display_unit) ?? []), c]);
   return (
     <div className="space-y-4">
+      {/* 電力のページ（timeline）は、並べたグラフ全体の上に凡例を 1 つだけ出す */}
+      {!timeline && <ShadowLegend shadows={series.shadows} />}
       {[...groups.entries()].map(([unit, channels]) => (
         <figure key={unit} className="m-0">
           <figcaption className="mb-1 text-ink-3 text-xs">
@@ -113,17 +116,7 @@ function SeriesPlot({
             timeline?.domain,
             timeline ? !timeline.show_time_axis : false,
           )}
-          {timeline?.bands
-            .filter((band) => band.shadow !== null)
-            .map((band) => (
-              <ReferenceArea
-                key={`${band.start}:${band.shadow}`}
-                x1={band.start}
-                x2={band.end}
-                fill="var(--color-ink-4)"
-                fillOpacity={band.shadow === "umbra" ? 0.3 : 0.12}
-              />
-            ))}
+          {shadowAreas(series.shadows)}
           {timeline?.reference !== null && timeline?.reference !== undefined && (
             <ReferenceLine
               y={timeline.reference}
@@ -209,4 +202,24 @@ function chartAxes(elapsed: string, domain?: [number, number], hide = false) {
       width={56}
     />,
   ];
+}
+
+/** グラフに重ねる影の帯。半影を薄く塗り、その上に本影を濃く塗る。recharts の図の子として直接置く。 */
+function shadowAreas(shadows: Series["shadows"]) {
+  return (shadows ?? []).flatMap((s) =>
+    [
+      { phase: "penumbra", windows: s.outer, opacity: 0.12 },
+      { phase: "umbra", windows: s.umbra, opacity: 0.3 },
+    ].flatMap(({ phase, windows, opacity }) =>
+      windows.map((w) => (
+        <ReferenceArea
+          key={`${s.caster}:${phase}:${w.start}`}
+          x1={w.start}
+          x2={w.end}
+          fill={shadowColor(s)}
+          fillOpacity={opacity}
+        />
+      )),
+    ),
+  );
 }

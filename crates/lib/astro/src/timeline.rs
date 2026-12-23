@@ -1,11 +1,13 @@
 //! 軌道上の時系列（時刻・位置・速度・太陽方向・日陰・機体姿勢）。
 //! **時系列を使う解析（電源・姿勢・センサ・通信・熱）は、自分でループを書かずにこれを使う。**
 
+mod caster_windows;
 mod eclipses;
 mod evaluator;
 pub mod geometry;
 mod orbit_plane;
 
+pub use caster_windows::{CasterWindows, caster_windows};
 pub use eclipses::{CasterShadow, SUNLIT_THRESHOLD, eclipse_intervals, shadow_scan_step_s};
 pub use evaluator::TimelineEvaluator;
 pub use orbit_plane::{OrbitPlaneTrack, orbit_plane_track};
@@ -15,7 +17,7 @@ use crate::attitude::{AttitudeContext, AttitudeLaw, body_to_eci};
 use crate::ephem::Body;
 use crate::math::{Quat, Vec3};
 use crate::orbit::{OrbitState, Trajectory, raan_for_beta};
-use crate::shadow::{ShadowModel, shadow_factors};
+use crate::shadow::{ShadowFactors, ShadowModel, shadow_factors};
 use crate::time::Epoch;
 use sat_units::typed::{Angle, Qty, Time};
 use serde::{Deserialize, Serialize};
@@ -157,8 +159,10 @@ pub struct TimelineSample {
     pub sun_dir_eci: Vec3,
     /// 太陽までの距離 [m]
     pub sun_distance_m: f64,
-    /// 日照率（1 = 全日照）
+    /// 日照率（1 = 全日照）。`shadow` を合成した値
     pub sunlit: f64,
+    /// 影を落とす天体ごとの日照率（中心天体と、ほかに影を落とす天体）
+    pub shadow: ShadowFactors,
     /// 機体 → ECI
     pub q_body_to_eci: Quat,
 }
@@ -213,15 +217,14 @@ fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
     let r_sun = central.relative_position_m(Body::Sun, epoch);
     let to_sun = r_sun - state.r_eci;
     // 中心天体のほかに日陰を作る天体（月の周回の地球、回転座標系の軌跡の主天体）があれば、いちばん暗い方
-    let sunlit = shadow_factors(
+    let shadow = shadow_factors(
         central,
         spec.orbit().extra_shadow_caster(),
         epoch,
         state.r_eci,
         r_sun,
         spec.shadow,
-    )
-    .sunlit();
+    );
     let sun_distance_m = to_sun.norm();
     let sun_dir_eci = to_sun.normalized().unwrap_or(Vec3::X);
     TimelineSample {
@@ -231,7 +234,8 @@ fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
         v_eci: state.v_eci,
         sun_dir_eci,
         sun_distance_m,
-        sunlit,
+        sunlit: shadow.sunlit(),
+        shadow,
         q_body_to_eci: body_to_eci(
             &spec.attitude,
             &AttitudeContext {

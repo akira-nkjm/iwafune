@@ -121,6 +121,17 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
         base_mode: None,
         mode_attitudes: Default::default(),
     };
+    let window = sat_astro::timeline::Window {
+        start: Qty::from_raw(10.0),
+        end: Qty::from_raw(20.0),
+        duration: Qty::from_raw(10.0),
+    };
+    let shadows = vec![sat_astro::timeline::CasterWindows {
+        caster: sat_astro::ephem::CentralBody::Earth,
+        central: true,
+        outer: vec![window],
+        umbra: Vec::new(),
+    }];
     case.series = Series {
         t: vec![0.0, 10.0, 20.0],
         channels: vec![
@@ -136,6 +147,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
             ),
             Channel::of::<Fraction>("soc", ChannelKind::Soc, vec![1.0, 1.0, 0.8]),
         ],
+        shadows: shadows.clone(),
     };
     case.checks = vec![Check::new("dod", "DoD", Verdict::Ok, "within limit")];
     let out = EnergyBalanceOutput {
@@ -166,6 +178,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
                 ChannelKind::Sunlit,
                 vec![1.0, 0.0, 1.0],
             )],
+            shadows: shadows.clone(),
         },
         cases: vec![case],
         sequence: None,
@@ -184,19 +197,8 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
     assert_eq!(mode.charts[0].bands[0].end, 20.0);
     assert_eq!(mode.charts[0].bands[1].start, 10.0);
     assert!(mode.charts[0].bands[1].eclipse);
-    // ν = [1, 0, 1]: 半影の帯の上に本影の帯が重なる
-    let shadows: Vec<_> = mode.charts[0]
-        .bands
-        .iter()
-        .filter_map(|b| b.shadow.map(|p| (p, b.start, b.end)))
-        .collect();
-    assert_eq!(
-        shadows,
-        vec![
-            (crate::dto::ShadowPhase::Penumbra, 10.0, 10.0),
-            (crate::dto::ShadowPhase::Umbra, 10.0, 10.0)
-        ]
-    );
+    // 影の帯は系列が天体ごとに持ち、どのグラフにも同じものが付く
+    assert!(mode.charts.iter().all(|c| c.series.shadows == shadows));
     assert_eq!(mode.charts[1].id, "sunlit");
     assert_eq!(mode.charts[1].reference, Some(50.0)); // ν は % 表示
     assert_eq!(mode.charts[3].reference, Some(60.0));

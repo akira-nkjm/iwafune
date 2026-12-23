@@ -71,6 +71,7 @@ fn output_limits_mode_loads_and_eclipses_by_hand() {
             sun_dir_eci: Vec3::Z,
             sun_distance_m: sat_astro::constants::AU,
             sunlit,
+            shadow: sat_astro::shadow::ShadowFactors::central_only(sunlit),
             q_body_to_eci: Quat::IDENTITY,
         })
         .collect();

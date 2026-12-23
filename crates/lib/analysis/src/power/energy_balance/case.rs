@@ -303,6 +303,7 @@ fn case_series(
             ),
             Channel::of::<Power>("shunt_power", ChannelKind::ShuntPower, trace.shunt.clone()),
         ],
+        shadows: ctx.profile.shadows.clone(),
     };
     series.channels.extend(generation_channels);
     series

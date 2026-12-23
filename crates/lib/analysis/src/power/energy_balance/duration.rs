@@ -369,6 +369,7 @@ fn summarize(
                 Channel::of::<Power>("load", ChannelKind::Load, load),
                 Channel::of::<Fraction>("soc", ChannelKind::Soc, soc),
             ],
+            shadows: ctx.profile.shadows.clone(),
         },
     }
 }

@@ -376,6 +376,7 @@ impl Context<'_> {
                 .chain(joint_angle_channels(&p.joints))
                 .collect(),
                 t: p.t.clone(),
+                shadows: p.shadows.clone(),
             },
             shadowing: p.shadowing.clone(),
             joint_angles: p.joints.iter().map(|j| j.summary(None)).collect(),

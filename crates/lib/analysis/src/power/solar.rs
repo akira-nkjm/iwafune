@@ -35,7 +35,7 @@ use crate::spec::{
 use crate::structure::external_geometry::{LitSurfaces, ShadowingInput, ShadowingReport};
 use sat_astro::illumination::{solar_flux_or_nominal_w_m2, solar_incidence};
 use sat_astro::math::Vec3;
-use sat_astro::timeline::{TimelineSample, Window, shadow_windows};
+use sat_astro::timeline::{CasterWindows, TimelineSample, Window, shadow_windows};
 use sat_units::typed::{Area, Fraction, Irradiance, Power, Qty};
 use serde::{Deserialize, Serialize};
 pub use shading::SolarShading;
@@ -265,6 +265,8 @@ pub fn total(powers: &[Qty<Power>]) -> Qty<Power> {
 pub struct SolarProfile {
     /// 共通の影の判定による蝕区間。
     pub eclipses: Vec<Window>,
+    /// 影を落とした天体ごとの影の区間（[`SolarProfile::with_shadows`] で付ける。グラフの帯に使う）
+    pub shadows: Vec<CasterWindows>,
     /// 元期からの経過 [s]
     pub t: Vec<f64>,
     /// 日照率
@@ -348,6 +350,7 @@ impl SolarProfile {
         Self {
             shadowing: shading.map(|s| s.summary(&shadow_samples)),
             eclipses: eclipses(samples),
+            shadows: Vec::new(),
             t: samples.iter().map(|s| s.t_s).collect(),
             sunlit: samples.iter().map(|s| s.sunlit).collect(),
             lit: samples.iter().map(is_sunlit).collect(),
@@ -357,6 +360,12 @@ impl SolarProfile {
             panel_albedo_bol: panel_albedo,
             eol_factors: array.panels.iter().map(SolarPanel::eol).collect(),
         }
+    }
+
+    /// 影を落とした天体ごとの影の区間（`sat_astro::timeline::caster_windows`）を付ける。
+    pub(crate) fn with_shadows(mut self, shadows: Vec<CasterWindows>) -> Self {
+        self.shadows = shadows;
+        self
     }
 
     /// パネル `i` の発電の時系列 [W]。
