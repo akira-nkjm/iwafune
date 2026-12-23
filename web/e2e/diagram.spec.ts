@@ -63,12 +63,17 @@ test("long part names stay inside the diagram cards", async ({ page }) => {
       const rows = await card(name)
         .locator(".truncate")
         .evaluateAll((els) =>
-          els.map((el) => [el.clientHeight, el.scrollHeight - el.clientHeight]),
+          els.map((el) => ({
+            height: el.clientHeight,
+            hidden: el.scrollHeight - el.clientHeight,
+            overflow: getComputedStyle(el).textOverflow,
+          })),
         );
       expect(rows, name).toHaveLength(2);
-      for (const [height = 0, hidden = 0] of rows) {
+      for (const { height, hidden, overflow } of rows) {
         expect(height, name).toBeLessThan(20);
         expect(hidden, name).toBeLessThan(4);
+        expect(overflow, name).toBe("ellipsis");
       }
     }
     // 収まらない名前は、語の途中でも折り返して 2 行を使い、残りを省略する（1 行のまま横で切れない）
@@ -76,9 +81,12 @@ test("long part names stay inside the diagram cards", async ({ page }) => {
       overflowX: el.scrollWidth - el.clientWidth,
       hiddenY: el.scrollHeight - el.clientHeight,
       lines: Math.round(el.clientHeight / Number.parseFloat(getComputedStyle(el).lineHeight)),
+      // 「…」は DOM に現れないので、それを描く CSS を見る
+      clamp: getComputedStyle(el).webkitLineClamp,
     }));
     expect(long.overflowX, tooLong).toBeLessThanOrEqual(1);
     expect(long.lines, tooLong).toBe(2);
     expect(long.hiddenY, tooLong).toBeGreaterThan(8);
+    expect(long.clamp, tooLong).toBe("2");
   });
 });
