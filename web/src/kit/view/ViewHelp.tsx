@@ -9,13 +9,13 @@ export function ViewHelp({ view }: { view: "diagram" | "3d" }) {
   const rows =
     view === "3d"
       ? [
-          { action: L.zoom, how: L.zoomHow },
+          { action: L.zoom, how: L.zoom3dHow },
           { action: L.pan, how: L.pan3dHow },
           { action: L.rotate, how: L.rotateHow },
           { action: L.fit, how: L.fit3dHow },
         ]
       : [
-          { action: L.zoom, how: L.zoomHow },
+          { action: L.zoom, how: L.zoomDiagramHow },
           { action: L.pan, how: L.panDiagramHow },
           { action: L.fit, how: L.fitDiagramHow },
         ];
