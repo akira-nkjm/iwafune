@@ -199,8 +199,9 @@ function shownMoved(
   const list = owner.kind === "part" ? design.parts : design.catalog;
   const now = list.find((x) => x.id === owner.owner.id)?.values[attr];
   const was = owner.owner.values[attr];
+  // 単位も読めないベクトルは、書かれていても（`origin`）値の型が `unset` で届く
   const framed = (v: ValueView | undefined) =>
-    (v?.value.type === "vector" || v?.value.type === "nozzles") && keepsFrame(v);
+    !!v && ["vector", "nozzles", "unset"].includes(v.value.type) && keepsFrame(v);
   if (framed(now) && !framed(was)) return true;
   const table = [was, now].some((v) => v?.value.type === "nozzles");
   return table && JSON.stringify(was?.value) !== JSON.stringify(now?.value);

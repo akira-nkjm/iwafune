@@ -70,9 +70,14 @@ describe("表全体を置き換える値の競合", () => {
     });
     expect(await send(vector(1, null), vector(1, "body"))).toBe(false);
     expect(await send(undefined, vector(1, "body"))).toBe(false);
+    // 単位が読めないと、書かれていても値の型は `unset` で、`input_text` も無い
+    expect(await send(vector(1, null), view({ type: "unset" }))).toBe(false);
     expect(sent.ops).toBe(0);
     // 座標系の無いベクトルは、打った値で置き換える
     expect(await send(vector(1, null), vector(2, null))).toBe(true);
+    // 消されただけの値（どこにも書かれていない）には、打った値を書ける
+    const cleared: ValueView = { ...view({ type: "unset" }), origin: "unset" };
+    expect(await send(vector(1, null), cleared)).toBe(true);
   });
 
   it("同じ表と、表でない値は送る", async () => {
