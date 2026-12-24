@@ -114,9 +114,11 @@ export function NozzlesEditor({
 }) {
   const t = useT().quantity;
   const [draft, setDraft] = useState<NozzleRow[] | null>(null);
-  // 確定した表。保存が弾かれると値は変わらないので、次に開いたとき打った内容から直せるように残す
+  // 確定した表。保存が弾かれると値は変わらないので、次に開いたとき打った内容から直せるように残す。
+  // 値が変わったら（保存が通ったら）忘れる: 残すと、undo で前の値に戻ったときに打った内容のほうが出てしまう
   const [sent, setSent] = useState<SentRows | null>(null);
   const current = nozzlesText(rowsOf(value));
+  if (sent && sent.over !== current) setSent(null);
   const text = draft && nozzlesText(draft);
   return (
     <Popover

@@ -37,6 +37,18 @@ test("nozzles and the cone apex are edited on the component page", async ({
     .poll(() => cones()?.find((c) => c.nozzle === "main")?.apex, { timeout: 60_000 })
     .toEqual([0.02, 0, -0.05]);
 
+  // undo で前の値（ノズル無し）に戻ると、表も送った行ではなく今の値を出す
+  const button = page.getByRole("button", { name: "EPT.nozzles" });
+  await expect(button).toContainText("canted", { timeout: 60_000 });
+  await page.keyboard.press("Control+z");
+  await expect(button).not.toContainText("canted", { timeout: 60_000 });
+  await button.click();
+  await expect(page.getByRole("button", { name: "Add nozzle" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /Name$/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add nozzle" }).press("Escape");
+  await page.keyboard.press("Control+y");
+  await expect(button).toContainText("canted", { timeout: 60_000 });
+
   const apex = page.getByRole("textbox", { name: "EPT.cone_apex" });
   await apex.fill("0 0 -40 mm");
   await apex.press("Enter");
