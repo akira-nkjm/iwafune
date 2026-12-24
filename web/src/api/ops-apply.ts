@@ -10,7 +10,7 @@ import { getT, localized } from "@/i18n";
 import { paramPath } from "@/lib/design";
 import { clearFieldErrors, setFieldErrors } from "@/lib/field-errors";
 import { copyText, recordChange } from "@/lib/history";
-import { type ApiError, api, seg } from "./client";
+import { ApiError, api, seg } from "./client";
 import { keys, type Retired, retiredBy } from "./keys";
 import { currentRevision, q } from "./queries";
 import { refreshDerived } from "./refresh";
@@ -179,6 +179,25 @@ export interface SetTextEdit {
   path: string;
   value: string;
   summary: string;
+  /** 欄が出していた値。表全体を置き換える値だけ、版を取った設計の値と比べる（`tableMoved`） */
+  shown?: { owner: AttrOwner; attr: string };
+}
+
+/**
+ * 表全体を置き換える値（ノズル）が、欄に出ていた値と、版を取った設計とで違うか。
+ * 部品の詳細（`GET /parts/{id}`）は設計（`GET /design`）と別に届くので、設計だけが先に新しくなると、古い表と新しい版の
+ * 組になり、service の版の検査では他の編集を消すことに気づけない。
+ */
+function tableMoved(
+  design: DesignView | undefined,
+  { owner, attr }: NonNullable<SetTextEdit["shown"]>,
+) {
+  if (!design) return false;
+  const list = owner.kind === "part" ? design.parts : design.catalog;
+  const now = list.find((x) => x.id === owner.owner.id)?.values[attr];
+  const was = owner.owner.values[attr];
+  const table = [was, now].some((v) => v?.value.type === "nozzles");
+  return table && JSON.stringify(was?.value) !== JSON.stringify(now?.value);
 }
 
 /** 人が打ったパスの値を消す（部品の上書き・カタログ品の値・フィールド・設定など） */
@@ -205,8 +224,16 @@ async function sendText(
  * ベクトル・範囲）と不確かさを決めるのは `fune set`・`fune catalog set` と同じ service の関数（ここでは型を決めない）。
  */
 export function useSetText() {
-  return useEdit<SetTextEdit>(
-    ({ item, path, value }, revision) => {
+  return useMutation(setTextOptions(useQueryClient()));
+}
+
+/** `useSetText` の mutation の設定（hook を通さない検査も使う） */
+export function setTextOptions(qc: QueryClient) {
+  return editOptions<SetTextEdit>(
+    qc,
+    async ({ item, path, value, shown }, revision) => {
+      if (shown && tableMoved(qc.getQueryData<DesignView>(keys.design), shown))
+        throw new ApiError(409, "revision_conflict", getT().ops.conflict);
       const text: SetText = {
         item: item ?? null,
         path,
@@ -226,8 +253,8 @@ export function useSetText() {
 
 /** 属性の値を持つもの（部品・カタログ品）。パスは API の `paths`（`RW_X.power.on`・`local/rw_10mNms.power.on`） */
 export type AttrOwner =
-  | { kind: "part"; owner: Pick<PartRow, "paths"> }
-  | { kind: "catalog"; owner: Pick<CatalogItemView, "id" | "paths"> };
+  | { kind: "part"; owner: Pick<PartRow, "id" | "paths" | "values"> }
+  | { kind: "catalog"; owner: Pick<CatalogItemView, "id" | "paths" | "values"> };
 
 /**
  * 属性の値の欄の編集（部品・カタログ品で共通の送り口）。打った文字列とパラメーターパスをそのまま
@@ -241,8 +268,9 @@ export function useAttrEdit(target: AttrOwner) {
     /** 保存が通ったかを返す（弾かれた理由は mutation が欄の下とトーストに出す） */
     set: (attr: string, state: string | null, value: string): Promise<boolean> => {
       const path = paramPath(target.owner, attr, state);
+      const summary = getT().quantity.setSummary(path, value);
       return setText
-        .mutateAsync({ item, path, value, summary: getT().quantity.setSummary(path, value) })
+        .mutateAsync({ item, path, value, summary, shown: { owner: target, attr } })
         .then(
           () => true,
           () => false,
