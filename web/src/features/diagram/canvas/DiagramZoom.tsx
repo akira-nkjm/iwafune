@@ -14,11 +14,21 @@ import { ViewHelp } from "@/kit/view/ViewHelp";
 import { ViewButton, ViewToolbar } from "@/kit/view/ViewToolbar";
 import { keepsPromotedLayerResolution } from "@/lib/browser";
 import { inkVeil, uiVar } from "@/lib/tone";
-import { clampZoom, createWheelClassifier, zoomFactor } from "@/lib/wheel-input";
+import {
+  clampZoom,
+  createWheelClassifier,
+  diagramWheelAction,
+  wheelPixels,
+  zoomFactor,
+} from "@/lib/wheel-input";
 import type { DiagramSelection } from "../DiagramInspector";
 
 /** 拡大率の範囲（10%〜1000%） */
 export const ZOOM_RANGE = { min: 0.1, max: 10 } as const;
+/** ホイールとスクロールの量に対する移動の速さ（React Flow の panOnScrollSpeed にも渡す） */
+export const PAN_SPEED = 0.5;
+/** 行単位で届いた量の 1 行 [px]。React Flow の panOnScroll と同じ値にし、Shift + ホイールの届き方で速さが変わらないようにする */
+const PAN_LINE_PX = 20;
 /** 拡大・縮小・寄せる動きの時間 [ms] */
 const DURATION = 200;
 /** 拡大・移動が止まってから、図をいまの拡大率で描き直すまでの時間 [ms] */
@@ -38,7 +48,7 @@ function focusNodes(selected: DiagramSelection, edges: readonly Edge[]): { id: s
 /**
  * 系統図の拡大・縮小の操作（左下）: 縮小・いまの拡大率（押すと 100%）・拡大・全体を見る・選んだものに寄る・
  * 全体図（ミニマップ）の表示。キーボードでも操作できる（+ / − で拡大・縮小、0 で全体、1 で 100%、F で選んだものに寄る。
- * 文字を入力している欄の中では効かない）。ホイールの読み方は lib/wheel-input.ts（マウスのホイール目盛りは拡大・縮小、トラックパッドの 2 本指は移動、ピンチは拡大・縮小）。
+ * 文字を入力している欄の中では効かない）。ホイールの読み方は lib/wheel-input.ts（マウスのホイールは上下、Shift 付きは左右の移動、Ctrl / ⌘ 付きは拡大・縮小。トラックパッドの 2 本指は移動、ピンチは拡大・縮小）。
  */
 export function DiagramZoom({
   selected,
@@ -121,10 +131,11 @@ export function DiagramZoom({
 }
 
 /**
- * マウスのホイールの 1 目盛り（lib/wheel-input.ts が notch と読んだもの。Ctrl / ⌘ 付きも含む）で、カーソルの位置を中心に
- * 1 目盛り NOTCH_ZOOM_STEP 倍ずつ拡大・縮小する。React Flow は Ctrl 付きのホイールをトラックパッドのピンチとして扱い、
+ * Ctrl / ⌘ 付きのマウスのホイールの 1 目盛りで、カーソルの位置を中心に NOTCH_ZOOM_STEP 倍ずつ拡大・縮小する
+ * （割り当ては lib/wheel-input.ts の diagramWheelAction）。React Flow は Ctrl 付きのホイールをトラックパッドのピンチとして扱い、
  * Mac ではマウスの 1 目盛りで 4 倍も動いてしまうので、目盛りはここで受ける。トラックパッドのピンチ（小さな量）は
- * React Flow の zoomOnPinch、2 本指のスクロールは panOnScroll に任せる。ページのスクロールとブラウザの拡大は止める。
+ * React Flow の zoomOnPinch、修飾キー無しと Shift 付きの目盛り、2 本指のスクロールは panOnScroll に任せる（Shift 付きで
+ * 横の量だけで届くものは、ここで動かす）。ページのスクロールとブラウザの拡大は止める。
  */
 function useWheelZoom() {
   const { getViewport, setViewport } = useReactFlow();
@@ -133,10 +144,16 @@ function useWheelZoom() {
     if (!domNode) return;
     const classify = createWheelClassifier();
     const onWheel = (e: WheelEvent) => {
-      if (classify(e, e.timeStamp) !== "notch") return;
+      const action = diagramWheelAction(classify(e, e.timeStamp), e);
+      if (!action) return;
       e.preventDefault();
       e.stopPropagation();
       const { x, y, zoom } = getViewport();
+      if (action === "sideways") {
+        const move = wheelPixels(e, domNode.clientWidth, PAN_LINE_PX).x * PAN_SPEED;
+        void setViewport({ x: x - move, y, zoom });
+        return;
+      }
       const next = clampZoom(zoom * zoomFactor("notch", e.deltaY), ZOOM_RANGE.min, ZOOM_RANGE.max);
       const r = domNode.getBoundingClientRect();
       const px = e.clientX - r.left;

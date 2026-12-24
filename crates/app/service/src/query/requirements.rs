@@ -13,6 +13,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("statement", "statement"),
     ("quantity", "quantity"),
     ("source", "source"),
+    ("derives_from", "derives_from"),
     ("kind", "constraint.kind"),
     ("value", "constraint.value"),
     ("tolerance", "constraint.tolerance"),
@@ -44,6 +45,7 @@ fn view(design: &Design, r: &Requirement) -> RequirementView {
         statement_en: r.statement_en.clone(),
         quantity: r.quantity.clone(),
         source: r.source.as_ref().map(ToString::to_string),
+        derives_from: derives_of(r),
         constraint: constraint_view(r),
         quantify: r.quantify.clone(),
         verify: r.verify.clone(),
@@ -58,6 +60,10 @@ fn view(design: &Design, r: &Requirement) -> RequirementView {
             .collect::<BTreeMap<_, _>>(),
         file: file_of(design, EntityKey::Requirement(id.to_owned())),
     }
+}
+
+fn derives_of(r: &Requirement) -> Vec<String> {
+    r.derives_from.iter().map(ToString::to_string).collect()
 }
 
 /// 制約の向きと、値を書かれた単位のまま整形した文（`≤ 12.0 kg`・`= 20.0 degC ± 2.0 K`・`0.0 degC … 40.0 degC`）。
@@ -105,6 +111,7 @@ pub(crate) fn requirement_text(r: &Requirement) -> RequirementText {
         label: r.label.clone(),
         quantity: r.quantity.clone(),
         source: r.source.as_ref().map(ToString::to_string),
+        derives_from: (!r.derives_from.is_empty()).then(|| derives_of(r).join(",")),
         kind: c.kind.as_str().to_owned(),
         value: q(&c.value),
         value_from: from(&c.value),

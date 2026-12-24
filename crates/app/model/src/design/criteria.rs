@@ -321,6 +321,7 @@ mod tests {
             statement_en: None,
             quantity: "Mass".into(),
             source: None,
+            derives_from: Vec::new(),
             input: None,
             constraint: Constraint {
                 kind,

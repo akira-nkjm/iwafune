@@ -1,0 +1,179 @@
+name: beta
+
+# The beta build: the newest develop as a macOS (Apple Silicon) binary named `fune-beta`, attached to one rolling
+# prerelease (tag `beta`) whose file is replaced on every build.
+# - It must stay a prerelease: `fune self-update` reads releases/latest, which skips prereleases.
+# - The tag must not start with `v`: release.yml finds the previous release among the `v*` tags.
+on:
+  push:
+    branches: [develop]
+    # What the archive is made from (the demo project is embedded in the binary).
+    paths:
+      - "crates/**"
+      - "web/**"
+      - "fixtures/demo-6u/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - ".github/workflows/beta.yml"
+      - "LICENSE-MIT"
+      - "LICENSE-APACHE"
+      - "THIRD-PARTY-NOTICES.md"
+
+# Jobs get read-only access to the repository unless they ask for more.
+permissions:
+  contents: read
+
+# One build at a time. A newer push replaces the one that waits, and a publish is never cut off halfway.
+concurrency:
+  group: beta
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      sha: ${{ steps.v.outputs.sha }}
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: -D warnings
+    steps:
+      # Always the newest develop, not the commit that started the run: re-running an old run also builds the newest.
+      - uses: actions/checkout@v7
+        with:
+          ref: develop
+      - id: v
+        name: the version names the commit
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          if [ -z "$version" ]; then
+            echo "::error::no [workspace.package] version in Cargo.toml"; exit 1
+          fi
+          sha=$(git rev-parse HEAD)
+          {
+            echo "version=$version (develop ${sha:0:8})"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: build the GUI
+        run: |
+          pnpm -C web install --frozen-lockfile
+          pnpm -C web build
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100"
+      - uses: Swatinem/rust-cache@v2
+      - name: build the binary
+        env:
+          FUNE_DISPLAY_VERSION: ${{ steps.v.outputs.version }}
+        run: cargo build --release -p fune-cli
+      - name: the binary reports the commit and serves the embedded GUI
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          test "fune $VERSION" = "$(./target/release/fune --version)"
+          FUNE_GUI_TOKEN=$(openssl rand -hex 32)
+          export FUNE_GUI_TOKEN
+          ./target/release/fune -C fixtures/demo-6u gui --no-open --port 8787 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in $(seq 1 30); do curl -sf -H "Authorization: Bearer $FUNE_GUI_TOKEN" http://127.0.0.1:8787/api/v1/project > /dev/null && break; sleep 1; done
+          curl -sf -H "Authorization: Bearer $FUNE_GUI_TOKEN" http://127.0.0.1:8787/api/v1/project > /dev/null
+          curl -sf http://127.0.0.1:8787/ | grep -qi '<html'
+      - name: package the binary
+        env:
+          COPYFILE_DISABLE: "1"
+        run: |
+          mkdir beta
+          cp target/release/fune beta/fune-beta
+          cp LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md beta/
+          tar -C beta -czf fune-beta-aarch64-apple-darwin.tar.gz fune-beta LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fune-beta
+          path: fune-beta-aarch64-apple-darwin.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fune-beta
+      - name: replace the file of the beta prerelease
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          asset=fune-beta-aarch64-apple-darwin.tar.gz
+          repo="repos/$GITHUB_REPOSITORY"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/beta/$asset"
+
+          # Re-running only this job of an old run would bring its old file back: refuse when the tag is past its commit.
+          # An API error stops the job here, before anything is changed.
+          current=$(gh api "$repo/git/matching-refs/tags/beta" --jq '.[] | select(.ref == "refs/tags/beta") | .object.sha')
+          if [ -n "$current" ]; then
+            status=$(gh api "$repo/compare/$current...$SHA" --jq .status)
+            if [ "$status" = behind ]; then
+              echo "::error::this build is older than the beta; re-run all jobs instead, which builds the newest develop"
+              exit 1
+            fi
+          fi
+
+          cat > notes.md <<EOF
+          An unreleased build of \`develop\` for macOS (Apple Silicon), replaced on every change. For normal use, take the latest release instead.
+
+          Install or update (it is named \`fune-beta\` and leaves \`fune\` alone):
+
+          \`\`\`bash
+          (cd "\$(mktemp -d)" && curl -fsSLO $url && tar -xzf $asset fune-beta && mkdir -p ~/.local/bin && mv fune-beta ~/.local/bin/)
+          \`\`\`
+
+          Try it on a copy of a design: a released \`fune\` may not read what this build saves.
+          EOF
+          title="fune beta: $VERSION"
+
+          # The tag moves before the file, so the check above never sees a tag older than the published file.
+          if [ -n "$current" ]; then
+            gh api -X PATCH "$repo/git/refs/tags/beta" -f sha="$SHA" -F force=true > /dev/null
+          else
+            gh api "$repo/git/refs" -f ref=refs/tags/beta -f sha="$SHA" > /dev/null
+          fi
+
+          # Created without the file: with one, an interrupted `gh release create` leaves a draft behind.
+          if ! gh release view beta > /dev/null 2>&1; then
+            gh release create beta --verify-tag --title "$title" --notes-file notes.md --prerelease --latest=false
+          fi
+
+          # A file cannot be replaced in place. Upload the new one under another name first, so that a failed upload
+          # leaves the published file alone, and then switch: delete the published file and rename the new one.
+          # An upload that failed halfway can leave an empty file whose state is not "uploaded".
+          asset_id() { gh api "$repo/releases/tags/beta" --jq ".assets[] | select(.name == \"$1\" and .state == \"uploaded\") | .id"; }
+          publish_new() { gh api -X PATCH "$repo/releases/assets/$1" -f name="$asset" > /dev/null; }
+          published=$(asset_id "$asset")
+          if [ -z "$published" ]; then
+            # An earlier run stopped in the middle of the switch: finish it, so a file is published during this upload.
+            published=$(asset_id "new-$asset")
+            if [ -n "$published" ]; then publish_new "$published"; fi
+          fi
+          mv "$asset" "new-$asset"
+          gh release upload beta "new-$asset" --clobber
+          new=$(asset_id "new-$asset")
+          if [ -n "$published" ]; then gh api -X DELETE "$repo/releases/assets/$published"; fi
+          publish_new "$new" || { sleep 5; publish_new "$new"; }
+          gh release edit beta --title "$title" --notes-file notes.md --prerelease --latest=false

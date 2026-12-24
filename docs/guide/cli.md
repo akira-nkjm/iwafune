@@ -560,7 +560,7 @@ requirement.source_missing
   ⚠ A requirement should name its source (a source ID in sources/)
 ```
 
-The warning at the end asks for `--source <ID>`. Further options: `--statement-en`, `--label`, `--tolerance`, `--min`/`--max` (a range), `--value-from`/`--tolerance-from`/`--min-from`/`--max-from` (the source of that quantity as a JSON object such as `'{"source":"lv_icd","at":"p.4"}'`; keys `source`, `at`, `note`), `--all-cases true|false`, `--cases a,b`, `--input mission_duration`. `fune requirement set` replaces a whole requirement. `fune requirement rm` removes one.
+The warning at the end asks for `--source <ID>`. Further options: `--statement-en`, `--label`, `--tolerance`, `--min`/`--max` (a range), `--value-from`/`--tolerance-from`/`--min-from`/`--max-from` (the source of that quantity as a JSON object such as `'{"source":"lv_icd","at":"p.4"}'`; keys `source`, `at`, `note`), `--all-cases true|false`, `--cases a,b`, `--derives-from R_A,R_B` (the parent requirements), `--input mission_duration`. `fune requirement set` replaces a whole requirement. `fune requirement rm` removes one.
 
 **The compliance table** collects the verdicts. It exits with code 1 on a violation. Budget cases that would otherwise pass are not verified when parts are uncounted in the evaluated budget (for power, in its mode), propulsion inputs are missing, or the propellant analysis fails. The table gives the reason. A row of `budget/allocation.toml` that cannot be read (for example a unit of the wrong dimension) does not stop the comparison with the requirement's limit; the row's error is shown beside the verdict, or beside the reason when the case is not verified (`fune budget` itself still fails until the row is fixed).
 
@@ -1029,6 +1029,8 @@ $ fune skill install
 Installing again does nothing if the file is current, and replaces it if another version wrote it. It refuses (exit code 3) if you edited it, unless you add `--force`. `--skills-dir <PATH>` installs into another skills directory. The text says to edit only through the CLI, to run `fune check` and `fune fmt --check`, and to write units.
 
 **Update the program.** `fune self-update --check` reports the current and the latest version and changes nothing. `fune self-update` installs the latest release, and `fune self-update --version <MAJOR.MINOR.PATCH>` installs exactly that version. It needs `curl` and `tar` and works outside a project. See [Install](install.md#update).
+
+Ordinary commands also tell you about a new release. When stderr is a terminal and a newer release than the one you run is known, they print one line on stderr, for example ``fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.`` The latest release is looked up at most once a day, and the notice comes from the last lookup. Nothing is looked up or printed when stderr is not a terminal, when `CI` is set, inside a container, with `--json`, for `fune self-update`, or in the beta build (`fune-beta`). Set `FUNE_NO_UPDATE_CHECK=1` to turn it off. Details are in [Install](install.md#update-notice).
 
 When you check a specific release with `--check --version <VERSION>`, the suggested installation command includes that version.
 

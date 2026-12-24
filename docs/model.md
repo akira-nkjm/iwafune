@@ -1630,6 +1630,10 @@ It is an order-of-magnitude and trend tool, not a detailed model. How the model 
 
 Known biases: **without a member section** the frame stiffness is omitted (frequencies low); **with one** the members are straight beams of one square section along the box edges, with no eccentricity to the panels, no shear deformation, and any stiffness of the real corner joints is rigid (frequencies tend high compared with bolted joints); parts are tied rigidly at one point or one projected area (a heavy part on a thin panel gives a low local mode), the tie to members drops the offset from the segment of the two chosen edges, the nearest-panel tie is a modelling choice made by distance only, the joints between panels are rigid, and the joints of skewed panels exist only where nodes coincide.
 
+### Part shape (`shape`, `shape_axis`)
+
+A part's `size` is its bounding box. The optional enumeration attribute `shape` says what fills the box: `box` (the default when not written, so existing designs read as before), `cylinder` or `sphere`. For a cylinder, `shape_axis` (`x`, `y` or `z`; default `z`; the part's own axes) is the axis: the height is `size` along it and the diameter is the other two sides (an elliptic cylinder if they differ; a sphere is an ellipsoid if the sides differ). An unknown value reads as a box. **`size` is always the whole bounding box of the shape.** The 3-D view and `structure.mass_properties` use the shape (and so does every analysis that takes the inertia from the shared mass properties: the attitude analyses, e.g. `aocs.slew_time` and the gravity-gradient torque, change with the inertia of a cylinder or sphere) (`fune_projection::body_boxes::shape_of`, `sat_analysis::structure::BodyShape`); every other analysis (interference, launch fit, outline, thermal, aerodynamic and solar areas, the coarse FEM) uses the bounding box, so a cylinder or sphere is treated slightly larger there.
+
 ## 6. Product tree and mounting
 
 ### 6.1 Two hierarchies
@@ -2107,7 +2111,7 @@ it is referenced by the URL in `ref`, and the SHA-256 of what was retrieved is k
 
 ### 7.9 requirements/: one file per requirement, and the compliance table
 
-A requirement is a flat list (no tree, no parent and child, no allocation; the tree is out of scope of #10). The ID is the file name. A requirement says
+A requirement is a flat list with an optional parent link (`derives_from`; there is no allocation). The ID is the file name. A requirement says
 what it constrains, how, for which cases, where it comes from, and what verifies it. **The verdict is not decided here**: it is the verdict of the
 analysis check or the budget that the requirement points to, and the compliance table collects them.
 
@@ -2117,6 +2121,7 @@ label     = "Battery operating temperature"
 statement = "The battery shall stay above 0 degC in every analysis case."
 quantity  = "Temperature"           # the dimension of the constrained quantity (the unit of the constraint must have it)
 source    = "ds_vendor"             # a source ID (sources/). A missing source is a warning
+derives_from = ["R_MISSION"]        # optional: the parent requirements (a child points to its parents)
 
 [constraint]
 kind  = "at_least"                  # at_most / at_least / equal / range
@@ -2138,12 +2143,15 @@ check    = "range_low:BAT:operating"
   or `budget` (`mass` / `power` / `data`; its dimension must match `quantity`, `requirement.verify_dimension`). A `check` without an `analysis`, or a `budget` together with an `analysis`, is an error.
   Without `check`, the verdict of the analysis as a whole (the worst of its checks) counts. If several checks share the key (per mode, per component), the worst one counts.
   A `check` matches a produced key by prefix at a separator (`margin` covers `margin:s_down@TOKYO_GS`), so one requirement can cover every link and station.
+- **Parent and child** (`derives_from`, optional): a list of requirement IDs, the requirements this one is derived from (mission requirement → system requirement). A child points to its parents. The check reports
+  a requirement that names itself (`requirement.derives_self`), an ID that does not exist (`ref.requirement`), a repeated ID (`requirement.derives_duplicate`) and a cycle (`requirement.derives_cycle`, reported on every requirement on the cycle).
+  The link only organizes the requirements (the GUI graph tab shows source → requirement → verification); verdicts are not inherited. Edit it with `--derives-from R_A,R_B` or `fune set requirements.<ID>.derives_from R_A,R_B`.
 - `input` (top level, optional): the analysis input the requirement gives (`mission_duration`); see "Criteria live in requirements" below. It is not part of `[verify]`.
 - **Where the check keys are validated**: a check key is a string the analysis builds each run (`dod`, `margin:s_down@TOKYO_GS`, `range_low:BAT:operating`), so the set of keys cannot be known without
   running the analysis. `fune check` therefore validates only what is static (the analysis ID against the registered analyses, the budget kind, the dimension, the references and the ID),
   and the compliance table validates the key when it runs the analysis: a key the analysis did not produce makes the row "not verified" with the keys that were produced.
   (`fune_model::design::ANALYSIS_IDS` mirrors the analysis registry because fune-model cannot depend on sat-analysis; a fune-projection test checks that they agree.)
-- Unlike the maneuver, there is no rename: nothing refers to a requirement by ID. Removing a source or a case that a requirement points to is refused by the edit check (`ref.source`, `ref.case`).
+- Unlike the maneuver, there is no rename. Removing a requirement drops its ID from the `derives_from` of its children. Removing a source or a case that a requirement points to is refused by the edit check (`ref.source`, `ref.case`).
 - How to write: after the top-level values, `[constraint]`, `[quantify]` and `[verify]` are heading tables, and quantities inside are `{ value, unit }`
   (`fune_store::write::records::REQUIREMENT_SECTIONS`). Edits use `fune requirement add|set|rm` (the GUI sends the same arguments to `POST /ops/from_command`).
 
@@ -2602,7 +2610,7 @@ The conditions for the automatic layout are as follows (`web/src/features/diagra
 - Compaction: frames placed in cells are pulled toward their line counterparts, horizontally and then vertically (the median of positions aligned with the counterparts). Frames in the same band keep their
   order and leave a gap of at least 64 px. Extra gaps left by the cell sizes and line lengths shrink, and frames do not come too close to each other.
 - The side (top, bottom, left, right) of a terminal is chosen by where the counterpart (average) of its lines lies farthest outside the card. Terminals on the same side are lined up in the order of their counterparts' positions
-  (24 px on left and right sides; on top and bottom sides, a spacing at which the terminal names do not overlap), and the card is enlarged to fit the number of terminals.
+  (24 px on left and right sides; on top and bottom sides, a spacing at which the terminal names do not overlap), and the card is enlarged to fit the number of terminals. The length of the card's name does not enlarge it: a long name wraps inside the card (the heading of an assembly, and a card whose saved height is too low for it, does not wrap), and the part that does not fit is cut off with "…", so that saved positions and routes stay valid.
   For a terminal from which many lines come out (a bus), lines whose counterpart is on the opposite side of the card (behind it) get a branch point on the counterpart's side
   and come out from there (it is the same terminal, so the end name is the same. This avoids lines that go around the card to return to a terminal behind it). Branch points are lined up
   on the side like terminals, and for lines whose ends were reattached by hand, the manually chosen position takes priority.

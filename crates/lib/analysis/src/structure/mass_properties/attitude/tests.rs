@@ -20,6 +20,7 @@ fn item(id: &str, mass: f64, pos: Vec3, size: Vec3, moved_by: &[&str]) -> MassPr
         size: Some(size),
         orientation: None,
         inertia: None,
+        shape: Default::default(),
         moved_by: moved_by.iter().map(|s| (*s).to_owned()).collect(),
     }
 }

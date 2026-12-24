@@ -177,15 +177,30 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
     let mode = &modes[0];
     assert_eq!(mode.id, "nominal");
     assert_eq!(mode.verdict, Some(Verdict::Ok));
-    assert_eq!(mode.charts.len(), 3);
+    assert_eq!(mode.charts.len(), 4);
     assert_eq!(mode.charts[0].domain, [0.0, 20.0]);
     assert_eq!(mode.charts[0].series.channels.len(), 2);
     assert_eq!(mode.charts[0].bands[0].start, 0.0);
     assert_eq!(mode.charts[0].bands[0].end, 20.0);
     assert_eq!(mode.charts[0].bands[1].start, 10.0);
     assert!(mode.charts[0].bands[1].eclipse);
-    assert_eq!(mode.charts[2].reference, Some(60.0));
-    assert!(mode.charts[2].show_time_axis);
+    // ν = [1, 0, 1]: 半影の帯の上に本影の帯が重なる
+    let shadows: Vec<_> = mode.charts[0]
+        .bands
+        .iter()
+        .filter_map(|b| b.shadow.map(|p| (p, b.start, b.end)))
+        .collect();
+    assert_eq!(
+        shadows,
+        vec![
+            (crate::dto::ShadowPhase::Penumbra, 10.0, 10.0),
+            (crate::dto::ShadowPhase::Umbra, 10.0, 10.0)
+        ]
+    );
+    assert_eq!(mode.charts[1].id, "sunlit");
+    assert_eq!(mode.charts[1].reference, Some(50.0)); // ν は % 表示
+    assert_eq!(mode.charts[3].reference, Some(60.0));
+    assert!(mode.charts[3].show_time_axis);
     assert!(!mode.charts[0].show_time_axis);
     // 表示名と表示単位は出力の JSON に付く（`fix_channels`）ものと同じ（グラフは型のままの系列から付ける）
     assert_eq!(mode.charts[0].series.channels[0].label, "発電の合計");

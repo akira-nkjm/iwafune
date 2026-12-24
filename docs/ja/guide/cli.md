@@ -560,7 +560,7 @@ requirement.source_missing
   ⚠ A requirement should name its source (a source ID in sources/)
 ```
 
-末尾の警告は `--source <ID>` を求めています。そのほかのオプションは`--statement-en`、`--label`、`--tolerance`、`--min`/`--max`（範囲）、`--value-from`/`--tolerance-from`/`--min-from`/`--max-from`（その量の出典を `'{"source":"lv_icd","at":"p.4"}'` のような JSON オブジェクトで渡します。キーは `source`、`at`、`note`）、`--all-cases true|false`、`--cases a,b`、`--input mission_duration` です。`fune requirement set` は要求全体を置き換えます。`fune requirement rm` は要求を削除します。
+末尾の警告は `--source <ID>` を求めています。そのほかのオプションは`--statement-en`、`--label`、`--tolerance`、`--min`/`--max`（範囲）、`--value-from`/`--tolerance-from`/`--min-from`/`--max-from`（その量の出典を `'{"source":"lv_icd","at":"p.4"}'` のような JSON オブジェクトで渡します。キーは `source`、`at`、`note`）、`--all-cases true|false`、`--cases a,b`、`--derives-from R_A,R_B`（上位の要求）、`--input mission_duration` です。`fune requirement set` は要求全体を置き換えます。`fune requirement rm` は要求を削除します。
 
 適合表は判定を集めたものです。違反があると、終了コード 1 で終わります。集計対象の部品（電力では集計したモードの部品）が未計上の場合、推薬の入力が不足している場合、または推薬解析が失敗した場合は、違反が確認されていないケースを未検証とし、理由を示します。`budget/allocation.toml` の行が読めなくても（次元の違う単位など）、要求の上限との比較は止めず、判定に（未検証のケースではその理由に）その行の誤りを添えて示します（`fune budget` そのものは、行を直すまで失敗します）。
 
@@ -1029,6 +1029,8 @@ $ fune skill install
 もう一度インストールしても、ファイルが最新なら何もせず、別のバージョンが書いたものなら置き換えます。自分で編集していると、`--force` を付けない限り拒否されます（終了コード 3）。`--skills-dir <PATH>` を使うと、別のスキルのディレクトリにインストールします。指示文は編集は CLI だけで行うこと、`fune check` と `fune fmt --check` を実行すること、単位を書くことを求めています。
 
 プログラムを更新します。`fune self-update --check` は、現在のバージョンと最新のバージョンを表示し、何も変えません。`fune self-update` は最新のリリースをインストールし、`fune self-update --version <MAJOR.MINOR.PATCH>` はそのバージョンをちょうどインストールします。`curl` と `tar` が必要で、プロジェクトの外でも動きます。[インストール](install.md#更新)を参照してください。
+
+ふつうのコマンドも、新しいリリースを知らせます。標準エラーが端末で、いま使っているものより新しいリリースが分かっているときは、標準エラーに 1 行を出します。例: ``fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.`` 最新のリリースの問い合わせは 1 日に 1 回までで、お知らせは前回の問い合わせの結果です。標準エラーが端末でないとき、`CI` があるとき、コンテナの中、`--json` のとき、`fune self-update` 自身のとき、beta 版（`fune-beta`）のときは、問い合わせもお知らせもしません。止めるには `FUNE_NO_UPDATE_CHECK=1` を設定します。詳しくは[インストール](install.md#更新のお知らせ)を参照してください。
 
 `--check --version <VERSION>` で指定した版を確認すると、表示されるインストールコマンドにもその版が入ります。
 

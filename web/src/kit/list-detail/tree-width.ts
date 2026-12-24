@@ -13,11 +13,14 @@ export const TREE_WIDTH: PaneWidth = {
   max: 380,
   initial: 350,
 };
-/** 詳細の欄の幅（一覧の表示。カードの並びが残りの幅を使う） */
+/**
+ * 詳細の欄の幅（一覧の表示。カードの並びが残りの幅を使う）。上限は持たず、コンテナ幅から
+ * 一覧の最小幅を引いた分まで広げられる（`maxPaneWidth`）。
+ */
 export const DETAIL_WIDTH: PaneWidth = {
   key: "iwafune.detail.width",
   min: 440,
-  max: 760,
+  max: Number.POSITIVE_INFINITY,
   initial: 560,
 };
 /**
@@ -36,6 +39,24 @@ export function paneColumns(fixed: "list" | "detail", width: number, alone = fal
   return fixed === "list"
     ? `${width}px 6px minmax(${REST_MIN.detail}px, 1fr)`
     : `minmax(${REST_MIN.list}px, 1fr) 6px ${width}px`;
+}
+
+/** 境目のつまみの幅 [px]（`paneColumns` の 6px と同じ） */
+export const SEPARATOR_WIDTH = 6;
+
+/**
+ * 実際に広げられる上限 [px]。`spec.max` が有限ならそのまま、無限なら（コンテナ幅 − 隣の欄の最小幅 − つまみ）。
+ * コンテナ幅が分からない間（未測定）は `spec.min` を下回らない範囲で `spec.initial` を使う。
+ */
+export function maxPaneWidth(
+  spec: PaneWidth,
+  fixed: "list" | "detail",
+  containerWidth: number,
+): number {
+  if (Number.isFinite(spec.max)) return spec.max;
+  if (!(containerWidth > 0)) return Math.max(spec.min, spec.initial);
+  const rest = fixed === "list" ? REST_MIN.detail : REST_MIN.list;
+  return Math.max(spec.min, containerWidth - rest - SEPARATOR_WIDTH);
 }
 
 type WidthStorage = Pick<Storage, "getItem" | "setItem">;

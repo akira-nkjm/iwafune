@@ -121,7 +121,7 @@ The Layout page and the "Thermal image" tab of the Thermal page show the satelli
 |---|---|
 | Orbit (rotate) | Drag with the left mouse button, or one finger. You can roll about any axis, upside down too |
 | Pan | Mouse: middle or right button drag, or Shift and left drag. Trackpad: two-finger scroll |
-| Zoom | Mouse wheel, or pinch on a trackpad. It zooms about the pointer. The zoom-out and zoom-in buttons at the top right zoom about the centre |
+| Zoom | Mouse wheel (with or without Ctrl or ⌘), or pinch on a trackpad. It zooms about the pointer. A mouse that scrolls in very small steps can be read as a trackpad and pan instead; hold Ctrl or ⌘ to zoom with it. The zoom-out and zoom-in buttons at the top right zoom about the centre |
 | Look from a direction | Click a face, an edge or a corner of the **view cube** at the bottom right. The view moves to the nearest upright view, with no tilt. A corner gives a Y-shaped view along the diagonal of the cube |
 | Roll the view | The two curved arrows beside the view cube (counter-clockwise and clockwise) turn the picture about the viewing line: by 120° when you look from a corner, otherwise by 90° |
 | Reset | The **Home** button (a house) at the top right resets the camera and the direction |
@@ -132,7 +132,7 @@ The Layout page and the "Thermal image" tab of the Thermal page show the satelli
 
 ### The 2D diagram view
 
-The System diagram page uses the same ideas in 2D. Zoom with the wheel or a pinch, pan with a two-finger scroll or by dragging the background or the middle button. The keys `+`, `-`, `0` (fit to view), `1` (100 %) and `F` (zoom to the selected item) work when no text field has focus.
+The System diagram page uses the same ideas in 2D. With a mouse, the wheel moves the view up and down, Shift and the wheel move it left and right, and Ctrl (⌘ on a Mac) and the wheel zoom about the pointer. On a trackpad, a two-finger scroll pans and a pinch zooms. Dragging the background or the middle button also pans. The keys `+`, `-`, `0` (fit to view), `1` (100 %) and `F` (zoom to the selected item) work when no text field has focus.
 
 ## Overview
 
@@ -204,7 +204,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 - **The scene**: select a box by clicking it. The tool "Operation" chooses "Move" or "Rotate" handles in the scene; "Snap" rounds the movement; "Structure opacity" makes the structure transparent so you can see inside.
 - **Helpers**: toggles for "FoV" (field-of-view cones), "Origin axes", "Grid", "View cube", "Sun" and "Wireframe".
 - **Axes, normals, boresights**: coloured lines show spin axes, magnetorquer axes, normals, boresights and thrust directions.
-- **Findings**: "Show analysis findings as colours" paints overlaps and plume or field-of-view hits found by the structure analyses. The list "Findings" names them and lets you select the part. A part with no size is drawn as a diamond marker.
+- **Findings**: "Show analysis findings as colours" paints overlaps and plume or field-of-view hits found by the structure analyses. The list "Findings" names them and lets you select the part. A part with no size is drawn as a diamond marker. A part with `shape` set to `cylinder` or `sphere` is drawn as that shape inside its `size` box (the box stays the bounding box for the other analyses).
 - **Placement configuration** (top): see the configuration selector above. The view controls are in [The 3D view](#the-3d-view).
 
 **What you can edit.** The panel "Placement of <ID>" lets you change the mount, the position and the orientation numerically. You can also drag a part with the move or rotate handles. With a configuration chosen, the change goes to that configuration.
@@ -213,13 +213,13 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 ### System diagram
 
-**What it shows.** System diagram draws the parts as cards and the nets as lines: power and signal connections, with the power systems coloured by rail (battery, solar array, unregulated bus, regulated rails). Groups of parts are drawn as containers.
+**What it shows.** System diagram draws the parts as cards and the nets as lines: power and signal connections, with the power systems coloured by rail (battery, solar array, unregulated bus, regulated rails). Data lines are blue and RF lines are dashed violet; no power system uses a colour close to the data blue. Groups of parts are drawn as containers.
 
-- **Toolbar.** "Visible subsystems" hides subsystems (the structure is hidden by default). "Layers" turns "Power", "Signal" and "GND" on and off. "Group identical" shows sibling parts with the same catalog item and connections as one card "×N".
+- **Toolbar.** "Visible subsystems" hides subsystems (the structure is hidden by default). "Layers" turns "Power", "Signal" and "GND" on and off. "Group identical" shows sibling parts with the same catalog item and connections as one card "×N". A long part name wraps inside its card (the heading of an assembly, and a card whose saved height is too low for it, does not wrap); a name that still does not fit ends in "…", and pointing at it shows the whole name.
 - **Details** panel: select a card or a line to see its details. A net has "Rail voltage", "Current limit", "Protocol" and the list of its ports, with "Disconnect" and "Delete".
 - **Zoom** buttons and keys, an overview map, and the **Undo** and **Redo** buttons.
 
-**What you can edit.** Positions, routes and connections. Drag a card or a group to move it. Drag from a port to another port to connect them: if one of them is on a net, the other joins that net; if neither is, a dialog creates a net; if both are already on nets, the connection is refused. A card of a single part shows all of its named ports, also those that are on no net yet, so you can start a connection from them. Drag the end of a line to attach it elsewhere on the card edge. Drag a line segment to route it by hand; double-click a segment to add a bend, and a bend to remove it. "Reset positions" returns moved cards to the automatic layout and keeps hand-drawn wires. "Reset positions and wires" clears both.
+**What you can edit.** Positions, routes and connections. Drag a card or a group to move it. Drag from a port to another port to connect them: if one of them is on a net, the other joins that net; if neither is, a dialog creates a net; if both are already on nets, the connection is refused. A card of a single part shows all of its named ports, also those that are on no net yet, so you can start a connection from them. Connections of the same kind between the same cards (signals with the same protocol, or power of the same power system) are merged into a line marked "×N" (the mark is left out if there is no free space beside the line). The names of all its ports are written at the end of the line. A port has no dot if all of its lines are merged into the line of another port. When "Visible subsystems" or "Layers" hides the line, such a port gets its dot back. You cannot join another port to the nets of the ports without a dot by dragging. To do that, use `fune net connect`. Drag the end of a line to attach it elsewhere on the card edge. Drag a line segment to route it by hand; double-click a segment to add a bend, and a bend to remove it. "Reset positions" returns moved cards to the automatic layout and keeps hand-drawn wires. "Reset positions and wires" clears both.
 
 **Typical task.** Connect a new part to a power rail: drag from its power port to the port of the rail.
 
@@ -240,10 +240,11 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 ### Requirements
 
-**What it shows.** Requirements has two tabs:
+**What it shows.** Requirements has three tabs:
 
 - **Compliance**: one row per requirement with the requirement text, the constraint, the cases, the "Verified by" analysis or budget, the result and the verdict. At the top, counts: "Requirements", "Met", "Warning", "Violated" and "Not verified". A row that is not verified says why: "No analysis check or budget is linked", "Inputs are missing", "The analysis failed", and so on. A verified row can also carry a note below its result, such as an allocation row that could not be read while the requirement's limit was still compared.
 - **Requirements**: the list, with "Add requirement", "Edit" and "Remove".
+- **Graph**: sources, requirements (parents on the left, children to the right) and the analyses or budgets that verify them, joined by lines. A requirement shows its verdict. Click a node to highlight what it depends on and what depends on it; double-click a requirement to edit it. Parent links are the "Parent requirements" field of the dialog (`derives_from`), or drag from a parent to a child in the graph to link them. Select a link and press Delete to remove it. A link that would make a cycle is refused.
 
 **What you can edit.** Requirements. The dialog takes a short name, the statement (and an English statement), the dimension of the constrained quantity, the source, the direction of the constraint and the value, the cases it must hold in, and either a verifying analysis with its check key or a verifying budget. Typed quantities are read exactly as in `fune requirement add`.
 

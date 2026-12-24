@@ -3,10 +3,10 @@ import { compact } from "./compact";
 import { wireEnds } from "./estimate";
 import { CARD_H, CARD_W, type DiagramLayout, type Pt, type Size, TITLE_H } from "./geometry";
 import { gridUnlinked, placeUnlinked } from "./grid";
-import { placeLabels } from "./labels";
+import { bundledNames, placeLabels } from "./labels";
 import { connectedNodes, type Tree, treeOf } from "./pack";
 import { type Arrangement, arrangements, place } from "./place";
-import { cardSizes, planPorts, portPositions } from "./ports";
+import { cardSizes, nameMargins, planPorts, portPositions, restoredPorts } from "./ports";
 import { type PortChoice, type Proposal, refinePorts } from "./refine";
 import { type Router, routeKeeping } from "./route";
 import { layoutCost } from "./score";
@@ -27,7 +27,7 @@ function labelledEdges(model: DiagramModel): Set<string> {
   return new Set(first.values());
 }
 
-/** ラベルの位置（labels.ts）。避けるのはカードと、枠の見出しの帯 */
+/** ラベルの位置（labels.ts）。避けるのはカードと、枠の見出しの帯と、まとめた線の端子の名前 */
 function labelPositions(
   model: DiagramModel,
   layout: DiagramLayout,
@@ -41,6 +41,7 @@ function labelPositions(
   const obstacles = [
     ...model.cards.flatMap((c) => box(c.id)),
     ...model.containers.flatMap((c) => box(c.id, TITLE_H)),
+    ...bundledNames(model.edges, layout.routes),
   ];
   const texts = new Map(
     model.edges.flatMap((e) => (e.label && labelled.has(e.id) ? [[e.id, e.label] as const] : [])),
@@ -63,8 +64,9 @@ function arrange(
   compact(tree, first, ends);
   const plan = planPorts(full, first, choice?.sides);
   const sizes = cardSizes(full, first, plan);
-  const placed = place(tree, arr, (id) => sizes.get(id) ?? base());
-  compact(tree, placed, ends);
+  const margins = nameMargins(full, first, plan, sizes, choice?.offsets);
+  const placed = place(tree, arr, (id) => sizes.get(id) ?? base(), margins);
+  compact(tree, placed, ends, margins);
   const { ports, taps } = portPositions(full, placed, plan, choice?.offsets);
   return {
     boxes: placed.boxes,
@@ -206,6 +208,7 @@ function refine(full: DiagramModel, tree: Tree, start: Best, unlinked: readonly 
 /** 決めた配置の上に、表示する層の線（`model`）を引き、ラベルを置く */
 export function drawLayout(plan: LayoutPlan, model: DiagramModel): DiagramLayout {
   const { layout } = wire(model, plan.tree, plan.geometry);
+  layout.ports = new Map([...layout.ports, ...restoredPorts(model, layout)]);
   layout.labels = labelPositions(model, layout, labelledEdges(model));
   return layout;
 }

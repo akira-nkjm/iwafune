@@ -1619,6 +1619,10 @@ reason        = "The sun sensor is not used while the paddle is folded"
 
 既知の偏り: **部材の断面が無ければ**、フレームの剛性は省かれます（振動数は低め）。**あれば**、部材は箱の辺に沿った 1 つの正方形断面のまっすぐな梁で、パネルへの偏心も、せん断変形もなく、実際の角の接合の剛性は剛です（ボルト接合に比べて振動数は高めの傾向）。部品は 1 点または 1 つの投影面積で剛に結合されます（薄いパネルの上の重い部品は低い局所モードを与えます）。部材への結合は、選んだ 2 つの辺の線分からのずれを落とし、最も近いパネルへの結合は距離だけで決めたモデリングの選択で、パネル間の接合は剛で、傾いたパネルの接合は、節点が一致する所にだけあります。
 
+### 部品の形（`shape`・`shape_axis`）
+
+部品の `size` は外接する箱です。任意の列挙属性 `shape` が、箱の中身の形を決めます。`box`（書かなければ既定。既存の設計は従来どおり読めます）・`cylinder`・`sphere` です。円柱では `shape_axis`（`x`・`y`・`z`、既定は `z`、部品自身の軸）が軸で、高さは軸方向の `size`、直径は残りの 2 辺です（辺が違えば楕円柱。球も辺が違えば楕円体）。知らない値は箱として読みます。**`size` はどの形でも外接する箱全体**です。3D 表示と `structure.mass_properties` は形を使い（共有の質量特性から慣性を取る解析も同じです。`aocs.slew_time` や重力傾斜トルクなどの姿勢の解析は、円柱・球の慣性で値が変わります）（`fune_projection::body_boxes::shape_of`、`sat_analysis::structure::BodyShape`）、ほかの解析（干渉・打上げの外形・外形・熱・空力と日射の面積・粗い FEM）は外接する箱を使うので、円柱・球はそこでやや大きく扱われます。
+
 ## 6. 製品ツリーと取付
 
 ### 6.1 2 つの階層
@@ -2082,7 +2086,7 @@ by           = "system-lead"
 
 ### 7.9 requirements/: 要求ごとに 1 ファイルと適合表
 
-要求は平らな一覧です（ツリー、親子、配分はありません。ツリーは #10 の範囲外です）。ID はファイル名です。要求は
+要求は平らな一覧で、上位の要求への参照（`derives_from`）を任意に持てます（配分はありません）。ID はファイル名です。要求は
 何を、どのように、どのケースについて制約し、どこから来て、何が確かめるかを述べます。**判定はここでは決めません。** 要求が指す
 解析の検査またはバジェットの判定であり、適合表がそれらを集めます。
 ```toml
@@ -2091,6 +2095,7 @@ label     = "Battery operating temperature"
 statement = "The battery shall stay above 0 degC in every analysis case."
 quantity  = "Temperature"           # the dimension of the constrained quantity (the unit of the constraint must have it)
 source    = "ds_vendor"             # a source ID (sources/). A missing source is a warning
+derives_from = ["R_MISSION"]        # optional: the parent requirements (a child points to its parents)
 
 [constraint]
 kind  = "at_least"                  # at_most / at_least / equal / range
@@ -2117,7 +2122,9 @@ check    = "range_low:BAT:operating"
   解析を走らせなければ分かりません。そのため `fune check` が検証するのは静的なものだけです（登録された解析に対する解析の ID、バジェットの種類、次元、参照、ID）。
   適合表は解析を走らせるときにキーを検証します。解析が作らなかったキーは、行を、作られたキーを添えた「未検証」にします。
   （`fune_model::design::ANALYSIS_IDS` は解析のレジストリを写しています。fune-model は sat-analysis に依存できないからです。fune-projection のテストが、両者が一致することを確かめます。）
-- マヌーバと違い、名前の変更はありません。要求を ID で参照するものはないからです。要求が指す出典やケースの削除は、編集の検査が拒否します（`ref.source`、`ref.case`）。
+- **親子**（`derives_from`、任意）: この要求が導かれた上位の要求の ID の一覧です（ミッション要求 → システム要求）。子が親を指します。検査は、自分自身を指す（`requirement.derives_self`）、存在しない ID（`ref.requirement`）、重複（`requirement.derives_duplicate`）、循環（`requirement.derives_cycle`。循環上のすべての要求に出ます）を誤りにします。
+  親子は要求を整理するだけで、判定は引き継ぎません（GUI のグラフタブが 出典 → 要求 → 確かめる先 を描きます）。編集は `--derives-from R_A,R_B` か `fune set requirements.<ID>.derives_from R_A,R_B` です。
+- マヌーバと違い、名前の変更はありません。要求を削除すると、子の `derives_from` からその ID が外れます。要求が指す出典やケースの削除は、編集の検査が拒否します（`ref.source`、`ref.case`）。
 - 書き方: 最上位の値のあとで、`[constraint]`、`[quantify]`、`[verify]` は見出しのテーブルで、中の量は `{ value, unit }` です
   （`fune_store::write::records::REQUIREMENT_SECTIONS`）。編集は `fune requirement add|set|rm` を使います（GUI は同じ引数を `POST /ops/from_command` に送ります）。
 
@@ -2564,7 +2571,7 @@ power = { x = 20, y = 20 }
 - 詰め: セルに置いた枠は線の相手の方へ、横、次に縦に引き寄せます（相手と揃えた位置の中央値）。同じ帯の枠は
   順序を保ち、少なくとも 64 px の隙間を空けます。セルの大きさと線の長さが残す余分な隙間は縮まり、枠が近づきすぎることはありません。
 - 端子の辺（上、下、左、右）は、線の相手（の平均）がカードの外のどこに最も遠くあるかで選びます。同じ辺の端子は相手の位置の順に並べます
-  （左右の辺は 24 px。上下の辺は、端子の名前が重ならない間隔）。カードは端子の数に合わせて大きくなります。
+  （左右の辺は 24 px。上下の辺は、端子の名前が重ならない間隔）。カードは端子の数に合わせて大きくなります。カードの名前の長さでは大きくせず、長い名前はカードの中で折り返し（組立品の見出しと、保存した高さが足りないカードでは折り返しません）、収まらない分は「…」で省略します（保存した位置と線を動かさないため）。
   多くの線が出る端子（バス）では、相手がカードの反対側（後ろ）にある線は、相手の側に分岐点を持ち、
   そこから出ます（同じ端子なので、端の名前は同じです。後ろの端子へ戻るためにカードを回る線を避けます）。分岐点は、端子と同じように辺に並べ、
   端を手でつなぎ直した線では、手で選んだ位置が優先されます。

@@ -232,6 +232,12 @@ fn parse_errors_respect_the_json_flag() {
     for flag in ["--help", "--version"] {
         fune().args(["--json", flag]).assert().success();
     }
+    // 通常のビルドの表示は版だけ（self-update が取得したバイナリの表示と照合する）。
+    let out = fune().arg("--version").output().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        format!("fune {}", env!("CARGO_PKG_VERSION"))
+    );
     // オプションの終端より後は位置引数として扱う。
     let out = fune()
         .args(["part", "rm", "--", "--json", "extra"])

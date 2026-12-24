@@ -47,6 +47,9 @@ pub struct RequirementArgs {
     /// Source ID (sources/)
     #[arg(long)]
     pub source: Option<String>,
+    /// Parent requirement IDs it derives from (comma-separated, e.g. `R_MISSION,R_ORBIT`)
+    #[arg(long)]
+    pub derives_from: Option<String>,
     /// Direction of the constraint: at_most / at_least / equal / range
     #[arg(long)]
     pub kind: String,

@@ -25,6 +25,8 @@ const COST = {
   corner: 40,
   /** 線の両端が入っていない枠の中を通る 1 格子（枠の間の通り道を優先する） */
   foreign: 0.4,
+  /** 線の両端と関係の無い枠の縁を横切って中へ入る（出る）1 回。通れる道が無いときだけ横切る */
+  frameCross: 60,
   /** 枠の縁（とその内外 1 格子）に沿って走る 1 格子 */
   border: 3,
   /** 同じネットの線の上を進む 1 格子（幹の共有を少しだけ好む） */
@@ -32,6 +34,8 @@ const COST = {
 } as const;
 /** 探す範囲: 両端を囲む長方形をこれだけの格子だけ広げる（見つからなければ全体で探す） */
 const MARGIN = 30;
+/** 関係の無い枠に入らない探索（全体）の上限: 取り出す状態の数。超えたら横切りを許す探索に戻る */
+const STRICT_LIMIT = 8_000;
 
 /** 線の端。`side` は端子の向き（その向きへ出る）。null はジャンクション（どの向きからでもよい） */
 export interface Terminal {
@@ -81,6 +85,10 @@ interface Search {
   net: number;
   /** 枠の番号 + 1（盤面の frame）→ 線の両端と関係の無い枠なら 1（0 番は枠の外で 0） */
   foreign: Uint8Array;
+  /** true なら、関係の無い枠の中へは入らない（通れる道が無いときは null を返す） */
+  strict?: boolean;
+  /** 取り出す状態の数の上限（超えたら null。枠に囲まれて着かない探索が全体を調べ尽くすのを防ぐ） */
+  limit?: number;
   box: [number, number, number, number];
 }
 
@@ -95,6 +103,7 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
   work.ensure(states + 1);
   work.stamp += 1;
   const { g, parent, seen, closed, stamp, heap } = work;
+  const limit = s.limit ?? Number.POSITIVE_INFINITY;
   heap.clear();
   const [bx0, by0, bx1, by1] = s.box;
   const gxGoal = s.goal % nx;
@@ -113,7 +122,9 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
   const [sx, sy] = [s.start % nx, Math.floor(s.start / nx)];
   for (let d = 0; d < 4; d++)
     if (s.startDir < 0 || d === s.startDir) relax(s.start * 4 + d, 0, -1, rest(sx, sy));
+  let pops = 0;
   while (heap.size > 0) {
+    if (++pops > limit) return null;
     const state = heap.pop();
     if (state === end) return { path: trace(parent, state), cost: g[state] ?? 0 };
     if (closed[state] === stamp) continue;
@@ -139,6 +150,7 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
       if (qx < bx0 || qy < by0 || qx > bx1 || qy > by1) continue;
       const q = qy * nx + qx;
       if (blocked[q] && q !== s.goal) continue;
+      if (s.strict && s.foreign[frame[q] ?? 0] && q !== s.goal) continue;
       // 1 格子進む費用。足す順は変えない（浮動小数点の丸めが変わると、同じ費用の経路の選び方が変わりうる）
       const horizontal = nd < 2;
       const along = horizontal ? occH : occV;
@@ -159,6 +171,10 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
       const bit = horizontal ? 1 : 2;
       if (((border[q] ?? 0) & bit) !== 0 && (ib & bit) !== 0) c += COST.border;
       if (s.foreign[frame[q] ?? 0]) c += COST.foreign;
+      // 関係の無い枠の縁を横切る（中へ入る・外へ出る・別の枠へ移る）
+      const fq = frame[q] ?? 0;
+      const fi = frame[i] ?? 0;
+      if (fq !== fi && (s.foreign[fq] || s.foreign[fi])) c += COST.frameCross;
       relax(q * 4 + nd, base + c, state, rest(qx, qy));
     }
   }
@@ -371,15 +387,19 @@ function routeOne(
   };
   const [ax, ay] = [a % board.nx, Math.floor(a / board.nx)];
   const [bx, by] = [b % board.nx, Math.floor(b / board.nx)];
-  const near = search(board, work, {
-    ...s,
-    box: [
-      Math.max(0, Math.min(ax, bx) - MARGIN),
-      Math.max(0, Math.min(ay, by) - MARGIN),
-      Math.min(board.nx - 1, Math.max(ax, bx) + MARGIN),
-      Math.min(board.ny - 1, Math.max(ay, by) + MARGIN),
-    ],
-  });
+  const nearBox: Search["box"] = [
+    Math.max(0, Math.min(ax, bx) - MARGIN),
+    Math.max(0, Math.min(ay, by) - MARGIN),
+    Math.min(board.nx - 1, Math.max(ax, bx) + MARGIN),
+    Math.min(board.ny - 1, Math.max(ay, by) + MARGIN),
+  ];
+  // 関係の無い枠には入らない経路を、近く、全体の順で探す。無ければ（枠に囲まれた端子など）横切りに費用をつけて探す
+  const strict = { ...s, strict: true };
+  const clean =
+    search(board, work, { ...strict, box: nearBox }) ??
+    search(board, work, { ...strict, limit: STRICT_LIMIT });
+  if (clean) return clean;
+  const near = search(board, work, { ...s, box: nearBox });
   // 見つからなければ全体で、それでも無ければ（囲まれているとき）端どうしを段差でつなぐ
   return near ?? search(board, work, s) ?? { path: [a, b], cost: UNROUTED };
 }

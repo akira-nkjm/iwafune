@@ -14,6 +14,7 @@ fn requirement() -> Requirement {
         statement_en: None,
         quantity: "Mass".into(),
         source: Some("sys".into()),
+        derives_from: Vec::new(),
         input: None,
         constraint: Constraint {
             kind: ConstraintKind::AtMost,
@@ -223,5 +224,56 @@ fn a_mission_duration_requirement_is_an_at_least_time_and_unique() {
     assert_eq!(
         design.mission_duration().map(|c| c.requirement),
         Some("R1".to_owned())
+    );
+}
+
+#[test]
+fn derives_from_must_be_an_acyclic_list_of_existing_requirements() {
+    let design_with = |edit: &dyn Fn(&mut Design)| {
+        let mut design = Design::default();
+        design
+            .sources
+            .insert("sys".into(), Source::new("sys", SourceKind::Judgement));
+        for id in ["A", "B", "C"] {
+            let mut r = requirement();
+            r.id = id.into();
+            design.requirements.insert(r.id.clone(), r);
+        }
+        edit(&mut design);
+        fune_model::check(&design)
+            .into_iter()
+            .map(|d| d.code)
+            .collect::<Vec<_>>()
+    };
+    let set = |d: &mut Design, id: &str, parents: &[&str]| {
+        d.requirements.get_mut(id).unwrap().derives_from =
+            parents.iter().map(|p| (*p).into()).collect();
+    };
+    assert!(!has(
+        &design_with(&|d| set(d, "B", &["A"])),
+        "requirement.derives_cycle"
+    ));
+    assert!(has(
+        &design_with(&|d| set(d, "A", &["A"])),
+        "requirement.derives_self"
+    ));
+    assert!(has(
+        &design_with(&|d| set(d, "A", &["missing"])),
+        "ref.requirement"
+    ));
+    assert!(has(
+        &design_with(&|d| set(d, "B", &["A", "A"])),
+        "requirement.derives_duplicate"
+    ));
+    let cyc = design_with(&|d| {
+        set(d, "A", &["B"]);
+        set(d, "B", &["C"]);
+        set(d, "C", &["A"]);
+    });
+    assert_eq!(
+        cyc.iter()
+            .filter(|c| *c == "requirement.derives_cycle")
+            .count(),
+        3
     );
 }

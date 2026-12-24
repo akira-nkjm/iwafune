@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   clampTreeWidth,
+  DETAIL_WIDTH,
+  maxPaneWidth,
   paneColumns,
   REST_MIN,
   readTreeWidth,
@@ -78,5 +80,21 @@ describe("paneColumns", () => {
 
   it("詳細が無いときの一覧だけの配置は全幅", () => {
     expect(paneColumns("detail", 560, true)).toBe("minmax(0, 1fr)");
+  });
+});
+
+describe("detail width", () => {
+  it("has no upper limit of its own", () => {
+    expect(clampTreeWidth(2000, DETAIL_WIDTH)).toBe(2000);
+    expect(clampTreeWidth(10, DETAIL_WIDTH)).toBe(DETAIL_WIDTH.min);
+    expect(readTreeWidth(() => memoryStorage("1800"), DETAIL_WIDTH)).toBe(1800);
+  });
+  it("is limited by the container minus the other pane's minimum and the separator", () => {
+    expect(maxPaneWidth(DETAIL_WIDTH, "detail", 2000)).toBe(2000 - REST_MIN.list - 6);
+    expect(maxPaneWidth(DETAIL_WIDTH, "detail", 500)).toBe(DETAIL_WIDTH.min);
+    expect(maxPaneWidth(DETAIL_WIDTH, "detail", 0)).toBe(DETAIL_WIDTH.initial);
+  });
+  it("keeps the finite limit of the tree list", () => {
+    expect(maxPaneWidth(TREE_WIDTH, "list", 3000)).toBe(TREE_WIDTH.max);
   });
 });

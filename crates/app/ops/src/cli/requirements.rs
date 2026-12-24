@@ -34,6 +34,13 @@ fn requirement_cmd(verb: &str, r: &Requirement) -> String {
             .collect::<Vec<_>>()
             .join(",")
     });
+    let derives = (!r.derives_from.is_empty()).then(|| {
+        r.derives_from
+            .iter()
+            .map(|d| d.as_str())
+            .collect::<Vec<_>>()
+            .join(",")
+    });
     let all = r.quantify.all_cases.then_some("true");
     Cmd::new(&["fune", "requirement", verb, r.id.as_str()])
         .flag("statement", Some(&r.statement))
@@ -41,6 +48,7 @@ fn requirement_cmd(verb: &str, r: &Requirement) -> String {
         .flag("label", r.label.as_deref())
         .flag("quantity", Some(&r.quantity))
         .flag("source", r.source.as_ref().map(|s| s.as_str()))
+        .flag("derives-from", derives.as_deref())
         .flag("kind", Some(c.kind.as_str()))
         .flag("value", q(&c.value).as_deref())
         .flag("value-from", from(&c.value).as_deref())

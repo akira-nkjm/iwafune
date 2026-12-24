@@ -5,7 +5,7 @@ const GRID = {
   /** ラベル + 値 */
   pair: "grid-cols-[minmax(100px,30%)_minmax(0,1fr)]",
   /** ラベル + 値 + 出所 + 操作 */
-  values: "grid-cols-[minmax(100px,28%)_minmax(0,1fr)_160px_28px]",
+  values: "grid-cols-[minmax(100px,28%)_minmax(0,1fr)_minmax(160px,22%)_28px]",
   /** ラベル + 値 + 操作 */
   action: "grid-cols-[minmax(100px,30%)_minmax(0,1fr)_28px]",
 } as const;

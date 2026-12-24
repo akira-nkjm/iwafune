@@ -6,12 +6,14 @@ import { toneHex } from "@/lib/tone";
 import { bodyAt, fixture, mountAt } from "@/test/fixture";
 import {
   axesOf,
+  bodyGeometry,
   boundsOf,
   boxesOf,
   boxMaterial,
   DEFAULT_STRUCTURE_OPACITY,
   DIMMED_OPACITY_RATIO,
   directionAttrs,
+  ellipsoidRings,
   FOV_DRAW_MAX,
   fovsOf,
   hasSize,
@@ -314,5 +316,47 @@ describe("枠線だけの表示", () => {
     });
     expect(boxMaterial(box, false, 1, true, true).opacity).toBe(WIREFRAME_OPACITY);
     expect(boxMaterial(box, true, 1, false, true).opacity).toBe(WIREFRAME_SELECTED_OPACITY);
+  });
+});
+
+describe("部品の形（外接する箱の中）", () => {
+  const extent = (shape: "box" | "cylinder" | "sphere", axis: "x" | "y" | "z") => {
+    const g = bodyGeometry(shape, axis, [0.2, 0.4, 0.6]);
+    g.computeBoundingBox();
+    const size = new Vector3();
+    g.boundingBox!.getSize(size);
+    return size.toArray().map((v) => Math.round(v * 1e6) / 1e6);
+  };
+
+  it("どの形でも外接する箱は size（円柱は軸が選んだ軸）", () => {
+    for (const axis of ["x", "y", "z"] as const) {
+      expect(extent("box", axis)).toEqual([0.2, 0.4, 0.6]);
+      expect(extent("cylinder", axis)).toEqual([0.2, 0.4, 0.6]);
+      expect(extent("sphere", axis)).toEqual([0.2, 0.4, 0.6]);
+    }
+  });
+
+  it("円柱は軸の向きの断面が円（軸に垂直な面で外接する箱いっぱいに広がる）", () => {
+    const g = bodyGeometry("cylinder", "z", [0.4, 0.4, 1]);
+    const pos = g.getAttribute("position");
+    let max = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const r = Math.hypot(pos.getX(i), pos.getY(i));
+      expect(r).toBeLessThanOrEqual(0.2 + 1e-6);
+      max = Math.max(max, r);
+    }
+    expect(max).toBeCloseTo(0.2, 6);
+  });
+
+  it("楕円体の輪郭は 3 本の閉じた大円で、どの点も楕円体の表面にある", () => {
+    const rings = ellipsoidRings([0.2, 0.1, 0.1], 16);
+    expect(rings).toHaveLength(3);
+    for (const ring of rings) {
+      const [first, last] = [ring[0] ?? [], ring.at(-1) ?? []];
+      for (const i of [0, 1, 2]) expect(first[i]).toBeCloseTo(last[i] ?? Number.NaN, 9);
+      for (const [x, y, z] of ring) {
+        expect((x / 0.1) ** 2 + (y / 0.05) ** 2 + (z / 0.05) ** 2).toBeCloseTo(1, 9);
+      }
+    }
   });
 });

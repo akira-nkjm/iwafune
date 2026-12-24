@@ -12,6 +12,7 @@ import { PageHeader } from "@/shell/PageHeader";
 import { Button } from "@/ui/button";
 import { ComplianceTab } from "./ComplianceTab";
 import { RequirementDialog } from "./RequirementDialog";
+import { RequirementGraphTab } from "./RequirementGraphTab";
 import { RequirementsTable } from "./RequirementsTable";
 import { emptyRequirementText } from "./requirement-form";
 
@@ -33,6 +34,7 @@ export function RequirementsPage() {
   const [open, setOpen] = useState<Open>(null);
   const close = (o: boolean) => !o && setOpen(null);
   const list = tab === "list";
+  const graph = tab === "graph";
   const d = design.data;
   return (
     <>
@@ -51,10 +53,17 @@ export function RequirementsPage() {
         tabs={[
           { to: paths.requirements(), label: t.tabCompliance },
           { to: paths.requirements("list"), label: t.tabList, count: d?.requirements.length },
+          { to: paths.requirements("graph"), label: t.tabGraph },
         ]}
       />
       <PageBody>
-        {list ? <RequirementsTable design={design} onOpen={setOpen} /> : <ComplianceTab />}
+        {list ? (
+          <RequirementsTable design={design} onOpen={setOpen} />
+        ) : graph ? (
+          <RequirementGraphTab design={design} onEdit={(text) => setOpen({ kind: "edit", text })} />
+        ) : (
+          <ComplianceTab />
+        )}
       </PageBody>
       {d && open?.kind === "add" && (
         <RequirementDialog

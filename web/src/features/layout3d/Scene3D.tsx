@@ -1,4 +1,4 @@
-import { Edges, Grid, TransformControls } from "@react-three/drei";
+import { Edges, Grid, Line, TransformControls } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Material, Mesh } from "three";
@@ -13,7 +13,9 @@ import {
   type Axis3D,
   axisColor,
   type Box3D,
+  bodyGeometry,
   boxMaterial,
+  ellipsoidRings,
   FOV_OPACITY,
   type Fov3D,
   pickBox,
@@ -222,7 +224,7 @@ export function Scene3D({
             onSelect(pickBox(hits, selected));
           }}
         >
-          {b.sized ? <boxGeometry args={b.size} /> : <octahedronGeometry args={[b.size[0] / 2]} />}
+          {b.sized ? <PartGeometry box={b} /> : <octahedronGeometry args={[b.size[0] / 2]} />}
           <meshStandardMaterial
             {...boxMaterial(
               b,
@@ -232,10 +234,25 @@ export function Scene3D({
               helpers.wireframe,
             )}
           />
-          <Edges
-            color={b.id === selected ? ui.ink : dimmed(b.id) ? ui.tick : ui.ink3}
-            lineWidth={b.id === selected ? 2 : 1}
-          />
+          {b.sized && b.shape === "sphere" ? (
+            // 球面は辺の検出では線が出ないので、断面の輪で輪郭を描く
+            ellipsoidRings(b.size).map((points) => (
+              <Line
+                key={points[1]?.join(",")}
+                points={points}
+                color={b.id === selected ? ui.ink : dimmed(b.id) ? ui.tick : ui.ink3}
+                lineWidth={b.id === selected ? 2 : 1}
+                raycast={() => null}
+              />
+            ))
+          ) : (
+            // 円柱は側面の継ぎ目に線を引かず、上下の縁だけを描く（箱の辺は 90° なので閾値の影響を受けない）
+            <Edges
+              threshold={30}
+              color={b.id === selected ? ui.ink : dimmed(b.id) ? ui.tick : ui.ink3}
+              lineWidth={b.id === selected ? 2 : 1}
+            />
+          )}
           {axes
             ?.filter((a) => a.part === b.id)
             .map((a) => (
@@ -267,6 +284,17 @@ const SUN_ECLIPSE_OPACITY = 0.25;
  * 場面は機体座標系なので変換は要らない）。ArrowHelper は 1 つ作って、時刻が進むたびに向きと色だけ更新する（再生中に作り直さない）。
  * 全体を収める範囲（Bounds）には入れない。クリックの当たりには数えない。
  */
+/** 部品の形（箱・円柱・球）のジオメトリ。寸法が替わったときだけ作り直し、古いものは捨てる */
+function PartGeometry({ box }: { box: Box3D }) {
+  const [x, y, z] = box.size;
+  const geometry = useMemo(
+    () => bodyGeometry(box.shape, box.axis, [x, y, z]),
+    [box.shape, box.axis, x, y, z],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <primitive object={geometry} attach="geometry" />;
+}
+
 function SunArrowMark({
   sun,
   dimensions,
