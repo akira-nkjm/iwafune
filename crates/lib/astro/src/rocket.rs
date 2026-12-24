@@ -46,7 +46,7 @@ pub fn burn_time(thrust_n: f64, exhaust_velocity_m_s: f64, propellant_kg: f64) -
         && thrust_n > 0.0
         && exhaust_velocity_m_s > 0.0
         && propellant_kg >= 0.0;
-    valid.then(|| propellant_kg * exhaust_velocity_m_s / thrust_n)
+    valid.then_some(propellant_kg * exhaust_velocity_m_s / thrust_n)
 }
 
 /// 推力 `thrust_n` [N]・有効排気速度 `exhaust_velocity_m_s` [m/s] の推薬の流量 [kg/s]: `ṁ = F / v_e`。

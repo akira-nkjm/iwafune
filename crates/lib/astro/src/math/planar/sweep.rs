@@ -205,7 +205,7 @@ impl StaticUnion {
         let total = sweep(&all, &cuts);
         UnionMeasure {
             area: total.area,
-            centroid: (total.area > 0.0).then(|| [total.mx / total.area, total.my / total.area]),
+            centroid: (total.area > 0.0).then_some([total.mx / total.area, total.my / total.area]),
         }
     }
 }

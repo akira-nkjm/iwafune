@@ -155,7 +155,7 @@ impl CentralBody {
             Some((parent.gm() / (a * a * a)).sqrt())
         };
         let dn = (n(self)? - n(other)?).abs();
-        (dn > 0.0).then(|| core::f64::consts::TAU / dn)
+        (dn > 0.0).then_some(core::f64::consts::TAU / dn)
     }
 
     /// 親の天体を回る公転周期 `2π√(a³/GM_親)` [s]（`a` は [`CentralBody::orbit_radius_m`]、天体自身の質量は無視）。
