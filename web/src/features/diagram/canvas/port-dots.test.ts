@@ -31,3 +31,14 @@ it("点を描かないポートの点を、線の端の名前と同じ行の高�
   }
   expect(bundledDots(card, [end], new Map())).toEqual([]);
 });
+
+it("名前に「,」を含むポートは、分かれた行の真ん中に点を置く", () => {
+  const end = { handle: portId(id, "P1"), names: ["P1", "P", "2", "P3"] };
+  const handles = new Map([[end.handle, { x: 0, y: 40, side: "left" as const }]]);
+  const [whole, last] = bundledDots({ id, bundled: ["P,2", "P3"] }, [end], handles);
+  const [upper, lower] = bundledDots({ id, bundled: ["P", "2"] }, [end], handles);
+  if (!whole || !last || !upper || !lower) throw new Error("no dot");
+  expect(whole.port).toBe("P,2");
+  expect(whole.y).toBeCloseTo((upper.y + lower.y) / 2);
+  expect(whole.y).toBeLessThan(last.y);
+});

@@ -53,6 +53,26 @@ describe("connectIntent（ドラッグで繋ぐ）", () => {
       net: "CAN",
     });
   });
+  it("分岐点とは、未接続のポートだけがつながる（ネットにあるポートを付け替えない）", () => {
+    const at = { ...model, junctions: [{ id: "junction:SA", net: "SA" }] } as DiagramModel;
+    const nets = portNetsOf(design);
+    const from = { source: "junction:SA", sourceHandle: null };
+    const to = (part: string, port: string) => ({ target: part, targetHandle: `${part}.${port}` });
+    expect(connectIntent(at, { ...from, ...to("TRX", "RF") }, nets)).toEqual({
+      kind: "join",
+      part: "TRX",
+      port: "RF",
+      net: "SA",
+    });
+    expect(connectIntent(at, { ...from, ...to("PCDU", "CAN1") }, nets).kind).toBe("invalid");
+    const back = {
+      source: "PCDU",
+      sourceHandle: "PCDU.CAN1",
+      target: "junction:SA",
+      targetHandle: null,
+    };
+    expect(connectIntent(at, back, nets).kind).toBe("invalid");
+  });
   it("両方とも未接続なら新しいネット", () => {
     const intent = connectIntent(model, drag("TRX", "RF", "OBC", "CAN1"), portNetsOf(design));
     expect(intent.kind).toBe("new_net");

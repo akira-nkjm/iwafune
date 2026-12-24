@@ -369,10 +369,11 @@ it("縦一列の相手には、遠いものほど外側（か内側）の端子�
     [...portPositions(m, placement, plan, new Map(), swaps, far).ports]
       .filter(([, p]) => p.side === "bottom")
       .toSorted(([, p], [, q]) => p.x - q.x)
-      .map(([id]) => id.slice(-2));
-  expect(order([], "outer")).toEqual(["P2", "P1", "P3", "P4"]);
-  expect(order([], "inner")).toEqual(["P1", "P2", "P4", "P3"]);
-  expect(order([["card:A::P1", "card:A::P3"]], "outer")).toEqual(["P2", "P3", "P1", "P4"]);
+      .map(([id]) => id);
+  const ids = (...ports: string[]) => ports.map((p) => `card:A::${p}`);
+  expect(order([], "outer")).toEqual(ids("P2", "P1", "P3", "P4"));
+  expect(order([], "inner")).toEqual(ids("P1", "P2", "P4", "P3"));
+  expect(order([["card:A::P1", "card:A::P3"]], "outer")).toEqual(ids("P2", "P3", "P1", "P4"));
 });
 
 it("先頭の端子に名前が 2 つ並んでも、名前の列はカードの上の縁から出ない", () => {
