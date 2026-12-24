@@ -34,8 +34,10 @@ test("the border between a list and its detail is dragged, and the width is kept
   expect((await detail.boundingBox())?.width).toBe(660);
 
   // 読み直しても、それぞれの幅を覚えている
+  await gui.settled();
   await page.reload();
   await expect(separator).toHaveAttribute("aria-valuenow", "660");
+  await gui.settled();
   await gui.main.locator('a[href$="?view=tree"]').click();
   await expect(separator).toHaveAttribute("aria-valuenow", "320");
 });
