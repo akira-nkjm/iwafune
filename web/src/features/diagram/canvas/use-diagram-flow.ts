@@ -243,8 +243,9 @@ export function useDiagramFlow(
       const folded = new Set(model?.cards.filter((c) => c.folded).map((c) => c.id));
       const pos = list.map((n) => {
         const id = viewIdOf(n.id);
-        // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す
-        const open = folded.has(n.id) ? saved.get(id) : null;
+        // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す。保存待ちの
+        // 位置に付いた大きさは古いことがあるので、読み直した設計のものを使う
+        const open = folded.has(n.id) ? stored.get(id) : null;
         return {
           id,
           x: snap(n.position.x),
@@ -259,7 +260,7 @@ export function useDiagramFlow(
         setPending((p) => new Map([...p].filter(([id]) => !pos.some((x) => x.id === id))));
       persist(pos, getT().diagram.moveSummary(list.map((n) => viewIdOf(n.id)).join(", ")), undo);
     },
-    [persist, model, saved],
+    [persist, model, stored],
   );
   // 手で動かした印と保存待ちの位置を捨てる（配置を戻す・元に戻す・やり直す前に。保存した位置だけを描くように）
   const resetMoved = useCallback(() => {

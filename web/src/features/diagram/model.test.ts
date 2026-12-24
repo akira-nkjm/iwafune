@@ -334,7 +334,7 @@ describe("グループをたたむ", () => {
     for (const e of m.edges) {
       expect(e.source.node).not.toBe(e.target.node);
       for (const end of [e.source, e.target])
-        if (end.node === bus) expect(end.port?.startsWith(`${bus}::`)).toBe(true);
+        if (end.node === bus) expect(end.port?.startsWith(`inner:${bus}::`)).toBe(true);
     }
     const touching = m.edges.filter((e) => e.source.node === bus || e.target.node === bus);
     expect(touching.length).toBeGreaterThan(0);
@@ -511,25 +511,30 @@ describe("組立品をたたむ", () => {
     for (const e of touching) expect(ports.has(e.port ?? "")).toBe(true);
   });
 
-  it("ネットと同じ名前のポートがあっても、端子は混ざらない", () => {
-    const d = withoutOwnNets();
-    const net = d.nets.find((n) => n.members.some((m) => m.part === "TRX")) as NetView;
-    const design = {
-      ...d,
-      parts: d.parts.map((p) =>
-        p.id === "PCDU"
-          ? {
-              ...p,
-              ports: [{ ...(p.ports[0] as PartRow["ports"][number]), id: net.id, net: null }],
-            }
-          : p,
-      ),
-    } as DesignView;
-    const ports = build(design, ["PCDU"]).cards.find((c) => c.id === id)?.ports ?? [];
-    const same = ports.filter((p) => p.port === net.id);
-    expect(same.map((p) => p.inner ?? false).sort()).toEqual([false, true]);
-    expect(new Set(same.map((p) => p.id)).size).toBe(2);
-  });
+  it.each(["", "net:", "inner:"])(
+    "ポートの名前が「%s<ネット>」でも、端子は混ざらない",
+    (prefix) => {
+      const d = withoutOwnNets();
+      const net = d.nets.find((n) => n.members.some((m) => m.part === "TRX")) as NetView;
+      const design = {
+        ...d,
+        parts: d.parts.map((p) =>
+          p.id === "PCDU"
+            ? {
+                ...p,
+                ports: [
+                  { ...(p.ports[0] as PartRow["ports"][number]), id: prefix + net.id, net: null },
+                ],
+              }
+            : p,
+        ),
+      } as DesignView;
+      const ports = build(design, ["PCDU"]).cards.find((c) => c.id === id)?.ports ?? [];
+      expect(ports.filter((p) => !p.inner).map((p) => p.port)).toEqual([prefix + net.id]);
+      expect(ports.filter((p) => p.inner).map((p) => p.port)).toContain(net.id);
+      expect(new Set(ports.map((p) => p.id)).size).toBe(ports.length);
+    },
+  );
 
   it("自身のポートからはドラッグで接続でき、中の部品の端子からはできない", () => {
     const m = build(withoutOwnNets(), ["PCDU"]);

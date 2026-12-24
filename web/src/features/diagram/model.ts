@@ -105,8 +105,8 @@ export const groupNodeId = (id: string) => `group:${id}`;
 export const cardNodeId = (id: string) => `card:${id}`;
 /** カード（ノード ID）のポートの ID（React Flow のハンドル ID にもなる） */
 export const portId = (card: string, port: string) => `${card}::${port}`;
-/** たたんだ中の部品につながるネットの端子の ID。同じ名前のポートと混ざらないように分ける */
-const innerId = (card: string, net: string) => portId(card, `net:${net}`);
+/** たたんだ中の部品につながるネットの端子の ID。ポートの ID（`card:` で始まる）とは、ポートの名前が何でも重ならない */
+const innerId = (card: string, net: string) => `inner:${portId(card, net)}`;
 export const junctionNodeId = (net: string) => `junction:${net}`;
 
 /** ノード ID → 図の保存（`view/<view>.toml` の `nodes`）の ID（部品・グループ・ネットの ID そのもの） */

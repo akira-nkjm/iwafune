@@ -87,7 +87,8 @@ export function flowNodes(
       ...p,
       parentId: c.parent ?? undefined,
       deletable: false,
-      // たたむと親の枠も小さくなるので、開いた枠の位置のままだと枠の外に出ることがある。枠の中に収める
+      // たたむと親の枠も小さくなるので、開いた枠の位置のままだと枠の外に出ることがある。枠の中に収めて
+      // 描く。保存した位置は変えない（動かさずに開けば、枠は元の場所に戻る）
       ...(c.folded && c.parent ? { extent: "parent" as const } : {}),
       zIndex: raised(c, saved) ? RAISED_Z : 2 + depth(c.id, parents),
       data: {
