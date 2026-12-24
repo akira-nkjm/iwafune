@@ -54,6 +54,23 @@ export function createWheelClassifier(): (e: WheelLike, at: number) => WheelKind
   };
 }
 
+/** 図で、React Flow に任せずに受ける操作（zoom: 拡大・縮小、sideways: 左右の移動） */
+export type DiagramWheelAction = "zoom" | "sideways";
+
+/**
+ * 図のホイールの割り当て。Ctrl / ⌘ 付きの目盛りは拡大・縮小、Shift 付きで横の量だけで届いたものは左右の移動。
+ * ほか（修飾キー無しの目盛り = 上下の移動、Shift 付きの縦の量 = 左右の移動、2 本指のスクロール、ピンチ）は null で、
+ * React Flow に任せる。横の量を分けるのは、React Flow が Mac 以外の Shift 付きを「縦の量を横に読み替える」と扱い、
+ * すでに横で届いた量を捨てるため。
+ */
+export function diagramWheelAction(
+  kind: WheelKind,
+  e: WheelLike & { shiftKey: boolean },
+): DiagramWheelAction | null {
+  if (e.ctrlKey || e.metaKey) return kind === "notch" ? "zoom" : null;
+  return e.shiftKey && e.deltaX !== 0 && e.deltaY === 0 ? "sideways" : null;
+}
+
 /** 1 回のイベントの拡大率（>1 で拡大）。notch は一定の段、pinch は量に比例（指を開く = deltaY が負 = 拡大） */
 export function zoomFactor(kind: "pinch" | "notch", deltaY: number): number {
   if (kind === "notch") return deltaY < 0 ? NOTCH_ZOOM_STEP : 1 / NOTCH_ZOOM_STEP;
@@ -65,8 +82,12 @@ export function clampZoom(zoom: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, zoom));
 }
 
-/** スクロールの量をピクセルにそろえる（行・ページ単位を直す） */
-export function wheelPixels(e: Pick<WheelLike, "deltaMode" | "deltaX" | "deltaY">, pagePx: number) {
-  const k = e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? pagePx : 1;
+/** スクロールの量をピクセルにそろえる（行・ページ単位を直す）。1 行の量は `linePx` で変えられる */
+export function wheelPixels(
+  e: Pick<WheelLike, "deltaMode" | "deltaX" | "deltaY">,
+  pagePx: number,
+  linePx: number = LINE_PX,
+) {
+  const k = e.deltaMode === 1 ? linePx : e.deltaMode === 2 ? pagePx : 1;
   return { x: e.deltaX * k, y: e.deltaY * k };
 }
