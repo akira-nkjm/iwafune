@@ -6,13 +6,14 @@ import { Button } from "@/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { valueText } from "./format";
 import {
+  draftOf,
   hasSeparator,
+  isStale,
+  type NozzleDraft,
   type NozzleRow,
   newNozzle,
   nozzlesText,
   rowsOf,
-  rowsToOpen,
-  type SentRows,
 } from "./nozzles";
 
 /** ノズルの表（1 行 1 本。名前・噴射の向き・位置・半角と、行の削除・追加）。打った文字を読むのは service */
@@ -99,6 +100,9 @@ export function NozzleRows({
   );
 }
 
+/** 確定した表（保存の結果を待つ間と、保存が弾かれたあとに持つ） */
+type SentDraft = NozzleDraft & { failed: boolean };
+
 /** 詳細の行の欄: 今のノズルを 1 行で出し、押すと表を開いて直す（まとめて 1 回の編集として確定する） */
 export function NozzlesEditor({
   value,
@@ -109,26 +113,37 @@ export function NozzlesEditor({
   value: ValueView | undefined;
   /** パラメーターのパス */
   label: string;
-  onCommit: (text: string) => void;
+  /** 確定。保存が通ったかを返す */
+  onCommit: (text: string) => Promise<boolean>;
   disabled?: boolean;
 }) {
   const t = useT().quantity;
-  const [draft, setDraft] = useState<NozzleRow[] | null>(null);
-  // 確定した表。保存が弾かれると値は変わらないので、次に開いたとき打った内容から直せるように残す。
-  // 値が変わったら（保存が通ったら）忘れる: 残すと、undo で前の値に戻ったときに打った内容のほうが出てしまう
-  const [sent, setSent] = useState<SentRows | null>(null);
-  const current = nozzlesText(rowsOf(value));
-  if (sent && sent.over !== current) setSent(null);
-  const text = draft && nozzlesText(draft);
+  const [draft, setDraft] = useState<NozzleDraft | null>(null);
+  const [sent, setSent] = useState<SentDraft | null>(null);
+  const text = draft && nozzlesText(draft.rows);
+  const stale = !!draft && isStale(draft, value);
+  // 結果を待つ間は開けない（まだ前の値なので、開くと前の行が出る）。新しい値が届けば、保存の後処理は待たない
+  const saving = !!sent && !sent.failed && !isStale(sent, value);
+
+  const open = () => {
+    // 保存が弾かれていたら、打った内容から直せるようにその表を 1 度だけ出す
+    setDraft(sent?.failed ? { rows: sent.rows, base: sent.base } : draftOf(value));
+    if (sent?.failed) setSent(null);
+  };
+  const apply = async (edited: NozzleDraft, edit: string) => {
+    const mine: SentDraft = { ...edited, failed: false };
+    setSent(mine);
+    setDraft(null);
+    const saved = await onCommit(edit);
+    // 結果は送信ごとに見る（待つ間に次の表を送っていたら、そちらの状態を変えない）
+    setSent((now) => (now !== mine ? now : saved ? null : { ...mine, failed: true }));
+  };
   return (
-    <Popover
-      open={draft !== null}
-      onOpenChange={(open) => setDraft(open ? rowsToOpen(sent, value) : null)}
-    >
+    <Popover open={draft !== null} onOpenChange={(next) => (next ? open() : setDraft(null))}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || saving}
           aria-label={t.edit(label)}
           title={valueText(value)}
           className="max-w-full truncate rounded-[6px] px-1 py-0.5 text-left font-mono text-[12px] enabled:hover:bg-accent-tint"
@@ -138,18 +153,21 @@ export function NozzlesEditor({
       </PopoverTrigger>
       <PopoverContent className="w-[34rem] max-w-[95vw] p-2">
         <p className="mb-1 px-1 font-mono text-[11px] text-ink-3">{label}</p>
-        <NozzleRows rows={draft ?? []} onChange={setDraft} />
-        <div className="mt-2 flex justify-end">
+        <NozzleRows
+          rows={draft?.rows ?? []}
+          onChange={(rows) => setDraft((d) => d && { ...d, rows })}
+        />
+        {stale && <p className="mt-2 px-1 text-[11px] text-neg-ink">{t.nozzles.stale}</p>}
+        <div className="mt-2 flex justify-end gap-1">
+          {stale && (
+            <Button size="sm" variant="ghost" onClick={() => setDraft(draftOf(value))}>
+              {t.nozzles.reload}
+            </Button>
+          )}
           <Button
             size="sm"
-            disabled={!text || text === current}
-            onClick={() => {
-              if (draft && text) {
-                setSent({ rows: draft, over: current });
-                onCommit(text);
-              }
-              setDraft(null);
-            }}
+            disabled={!text || stale || text === nozzlesText(rowsOf(value))}
+            onClick={() => draft && text && void apply(draft, text)}
           >
             {t.nozzles.apply}
           </Button>

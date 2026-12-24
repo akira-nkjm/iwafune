@@ -21,13 +21,27 @@ test("nozzles and the cone apex are edited on the component page", async ({
     .filter({ has: page.getByRole("cell", { name: "EPT", exact: true }) })
     .click();
 
-  await page.getByRole("button", { name: "EPT.nozzles" }).click();
+  // 1 本を保存して undo すると、表は送った行ではなく、戻った値（ノズル無し）を出す
+  const button = page.getByRole("button", { name: "EPT.nozzles" });
+  const names = page.getByRole("textbox", { name: /Name$/ });
+  await button.click();
+  await page.getByRole("button", { name: "Add nozzle" }).click();
+  await names.fill("undone");
+  await page.getByRole("textbox", { name: "undone Exhaust direction" }).fill("0 0 -1");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(button).toContainText("undone", { timeout: 60_000 });
+  await page.keyboard.press("Control+z");
+  await expect(button).not.toContainText("undone", { timeout: 60_000 });
+  await button.click();
+  await expect(page.getByRole("button", { name: "Add nozzle" })).toBeVisible();
+  await expect(names).toHaveCount(0);
+
   for (const [index, name, values] of [
     [0, "main", { "Exhaust direction": "0 0 -1", "Position (optional)": "20 0 -50 mm" }],
     [1, "canted", { "Exhaust direction": "0 0.6 -0.8", "Half angle (optional)": "12 deg" }],
   ] as const) {
     await page.getByRole("button", { name: "Add nozzle" }).click();
-    await page.getByRole("textbox", { name: /Name$/ }).nth(index).fill(name);
+    await names.nth(index).fill(name);
     for (const [column, value] of Object.entries(values))
       await page.getByRole("textbox", { name: `${name} ${column}` }).fill(value);
   }
@@ -36,18 +50,6 @@ test("nozzles and the cone apex are edited on the component page", async ({
   await expect
     .poll(() => cones()?.find((c) => c.nozzle === "main")?.apex, { timeout: 60_000 })
     .toEqual([0.02, 0, -0.05]);
-
-  // undo で前の値（ノズル無し）に戻ると、表も送った行ではなく今の値を出す
-  const button = page.getByRole("button", { name: "EPT.nozzles" });
-  await expect(button).toContainText("canted", { timeout: 60_000 });
-  await page.keyboard.press("Control+z");
-  await expect(button).not.toContainText("canted", { timeout: 60_000 });
-  await button.click();
-  await expect(page.getByRole("button", { name: "Add nozzle" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: /Name$/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Add nozzle" }).press("Escape");
-  await page.keyboard.press("Control+y");
-  await expect(button).toContainText("canted", { timeout: 60_000 });
 
   const apex = page.getByRole("textbox", { name: "EPT.cone_apex" });
   await apex.fill("0 0 -40 mm");

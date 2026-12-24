@@ -14,8 +14,8 @@ export interface InputFieldProps<K extends AttrInput["kind"]> {
   input: Extract<AttrInput, { kind: K }>;
   value: ValueView | undefined;
   label: string;
-  /** 確定: 選んだ・打った文字列（型は service が決める。`useAttrEdit` の `set` に渡す） */
-  onCommit: (text: string) => void;
+  /** 確定: 選んだ・打った文字列（型は service が決める。`useAttrEdit` の `set` に渡す）。保存が通ったかを返す */
+  onCommit: (text: string) => Promise<boolean>;
   disabled?: boolean;
 }
 

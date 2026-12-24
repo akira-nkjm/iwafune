@@ -11,19 +11,25 @@ export function rowsOf(value: ValueView | undefined): NozzleRow[] {
   return v?.type === "nozzles" ? v.nozzles.map((n, key) => ({ ...n, key })) : [];
 }
 
-/** 確定のために送った表と、そのとき書かれていた値（文字列） */
-export interface SentRows {
+/** 編集中の表と、その元にした値（`isStale` が今の値と比べる） */
+export interface NozzleDraft {
   rows: NozzleRow[];
-  over: string | null;
+  base: string;
+}
+
+const baseOf = (value: ValueView | undefined) => JSON.stringify(rowsOf(value));
+
+/** 書かれている値から始める表 */
+export function draftOf(value: ValueView | undefined): NozzleDraft {
+  return { rows: rowsOf(value), base: baseOf(value) };
 }
 
 /**
- * 表を開いたときの行。送ったのに値が変わっていない（保存が弾かれた・届かなかった）なら、打った内容から直せるよう送った行、
- * ほかは書かれている値の行
+ * 表を作ったあとで値が変わったか（別の画面や CLI の編集、undo）。確定は表全体を置き換えるので、
+ * このまま送ると、間に入った編集を黙って消してしまう
  */
-export function rowsToOpen(sent: SentRows | null, value: ValueView | undefined): NozzleRow[] {
-  const rows = rowsOf(value);
-  return sent && sent.over === nozzlesText(rows) ? sent.rows : rows;
+export function isStale(draft: NozzleDraft, value: ValueView | undefined): boolean {
+  return draft.base !== baseOf(value);
 }
 
 /** 足す行（名前は a, b, … のうち使っていないもの。ほかは空） */

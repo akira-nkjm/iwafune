@@ -44,7 +44,7 @@ function cell(input: AttrInput, value: ValueView | undefined) {
       attr="attr"
       def={def(input)}
       value={value}
-      onCommit={() => {}}
+      onCommit={async () => true}
     />,
   );
 }
@@ -108,7 +108,7 @@ describe("属性の値の欄（入力の種類ごと）", () => {
       input: { kind: "text" },
       value: undefined,
       label,
-      onCommit: () => {},
+      onCommit: async () => true,
     }) as ReactElement;
     expect(el.type).toBe(INPUT_FIELDS.text);
   });
@@ -184,7 +184,7 @@ describe("属性の値の欄（入力の種類ごと）", () => {
         attr="zz"
         def={undefined}
         value={view({ type: "text", value: "abc" })}
-        onCommit={() => {}}
+        onCommit={async () => true}
       />,
     );
     expect(html).not.toContain("<input");

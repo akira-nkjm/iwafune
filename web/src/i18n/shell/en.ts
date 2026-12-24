@@ -118,6 +118,9 @@ export const shellEn: typeof shellJa = {
       apply: "Apply",
       separator:
         "A cell cannot contain ; or : or the words exhaust, position and half_angle. Use one row per nozzle.",
+      stale:
+        "The nozzles changed after this table was opened. Applying would overwrite that change. Load the current nozzles and edit them again.",
+      reload: "Load current nozzles",
       hint: "The exhaust direction is where the exhaust goes (opposite to the thrust), a unit vector in the part frame. Without a position the cone apex is used (or the point where the axis leaves the box); without a half angle, the plume half angle of the part.",
     },
     // 欄では直せない値の型ごとの説明（`AttrReadOnlyReason`）

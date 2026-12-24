@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ValueView } from "@/api/types";
-import { hasSeparator, newNozzle, nozzlesText, rowsToOpen } from "./nozzles";
+import { draftOf, hasSeparator, isStale, newNozzle, nozzlesText } from "./nozzles";
 
 const row = { key: 0, name: "a", exhaust: "0 0 -1", position: null, half_angle: null };
 
@@ -36,7 +36,7 @@ describe("ノズルの表", () => {
     expect(hasSeparator([{ ...row, exhaust: "0, 0, -1", name: "position" }])).toBe(false);
   });
 
-  it("保存が弾かれて値が変わらなければ送った行から、通って変われば書かれた値の行から開く", () => {
+  it("表は書かれた値から始まり、行を直しても元の値は変わらず、値のほうが変わると古い表になる", () => {
     const value = (exhaust: string): ValueView => ({
       attr: "nozzles",
       value: {
@@ -51,12 +51,14 @@ describe("ノズルの表", () => {
       file: null,
       line: null,
     });
-    const rows = [{ ...row, exhaust: "0 0" }];
-    const sent = { rows, over: "a: exhaust 0 0 -1" };
-    expect(rowsToOpen(sent, value("0 0 -1"))).toBe(rows);
-    expect(rowsToOpen(sent, value("0 1 0"))[0]?.exhaust).toBe("0 1 0");
-    expect(rowsToOpen({ rows, over: null }, undefined)).toBe(rows);
-    expect(rowsToOpen(null, undefined)).toEqual([]);
+    const draft = draftOf(value("0 0 -1"));
+    expect(draft.rows).toEqual([row]);
+    const edited = { ...draft, rows: [{ ...row, exhaust: "0 0" }] };
+    expect(isStale(edited, value("0 0 -1"))).toBe(false);
+    expect(isStale(edited, value("0 1 0"))).toBe(true);
+    expect(isStale(edited, undefined)).toBe(true);
+    expect(draftOf(undefined).rows).toEqual([]);
+    expect(isStale(draftOf(undefined), undefined)).toBe(false);
   });
 
   it("足す行は、使っていない名前と、重ならない key を持つ", () => {

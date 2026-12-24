@@ -238,9 +238,15 @@ export function useAttrEdit(target: AttrOwner) {
   const unsetText = useUnsetText();
   const item = target.kind === "catalog" ? target.owner.id : null;
   return {
-    set: (attr: string, state: string | null, value: string) => {
+    /** 保存が通ったかを返す（弾かれた理由は mutation が欄の下とトーストに出す） */
+    set: (attr: string, state: string | null, value: string): Promise<boolean> => {
       const path = paramPath(target.owner, attr, state);
-      setText.mutate({ item, path, value, summary: getT().quantity.setSummary(path, value) });
+      return setText
+        .mutateAsync({ item, path, value, summary: getT().quantity.setSummary(path, value) })
+        .then(
+          () => true,
+          () => false,
+        );
     },
     unset: (attr: string, state: string | null = null) => {
       const path = paramPath(target.owner, attr, state);
