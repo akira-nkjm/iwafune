@@ -92,11 +92,15 @@ export function Scene3D({
 }) {
   const { scheme, tone, ui } = useHex();
   const [target, setTarget] = useState<Mesh | null>(null);
-  // 押したときの画面の位置（離したときに動いていればドラッグ）
-  const pressed = useRef<{ x: number; y: number } | null>(null);
-  const dragged = (e: MouseEvent) =>
+  // 押したときの画面の位置（離したときに動いていればドラッグ）と、つまみ（TransformControls）を押したか
+  const pressed = useRef<{ x: number; y: number; handle: boolean } | null>(null);
+  // つまみの `onMouseDown` は、同じ押下の `onPointerDown` より先に呼ばれる。そこで立て、`onPointerDown` が読んで下ろす
+  const handlePressed = useRef(false);
+  // 選択を変えない押下: つまみを押したとき（奥の部品にも当たるため）と、ドラッグしたとき
+  const keepsSelection = (e: MouseEvent) =>
     pressed.current !== null &&
-    Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > CLICK_SLOP_PX;
+    (pressed.current.handle ||
+      Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > CLICK_SLOP_PX);
   // TransformControls を掴んだときの位置・姿勢（離したときに動いたかを比べる）
   const grabbed = useRef<{ p: Vector3; q: Quaternion } | null>(null);
   // 失敗の復元の世代: 形態を替えたとき（全部品）・その部品の保存済みの姿勢が更新されたとき（その部品）に進める。
@@ -128,10 +132,11 @@ export function Scene3D({
       focus={focus}
       gizmo={helpers.gizmo}
       onPointerDown={(e) => {
-        pressed.current = { x: e.clientX, y: e.clientY };
+        pressed.current = { x: e.clientX, y: e.clientY, handle: handlePressed.current };
+        handlePressed.current = false;
       }}
       onPointerMissed={(e) => {
-        if (!dragged(e)) onSelect(null);
+        if (!keepsSelection(e)) onSelect(null);
       }}
       behind={
         <>
@@ -181,6 +186,7 @@ export function Scene3D({
               rotationSnap={Math.PI / 12}
               size={0.7}
               onMouseDown={() => {
+                handlePressed.current = true;
                 grabbed.current = { p: target.position.clone(), q: target.quaternion.clone() };
               }}
               onMouseUp={() => {
@@ -213,8 +219,8 @@ export function Scene3D({
           quaternion={[b.orientation[1], b.orientation[2], b.orientation[3], b.orientation[0]]}
           onClick={(e) => {
             e.stopPropagation();
-            // 視点を回す・動かすドラッグの終わりはクリックとして扱わない（選択が奥へ移ったり外れたりしないように）
-            if (dragged(e.nativeEvent)) return;
+            // つまみの押下と、視点を回す・動かすドラッグの終わりはクリックとして扱わない（選択が奥へ移ったり外れたりしないように）
+            if (keepsSelection(e.nativeEvent)) return;
             // 光線上の当たり（近い順）のうち、箱の面（name = 部品の ID の mesh）に当たったものだけを数える。
             // 縁の線・軸の矢印の線は three の既定では 1 m 以内を通れば当たりになり、離れた部品を拾うため
             const hits = e.intersections
