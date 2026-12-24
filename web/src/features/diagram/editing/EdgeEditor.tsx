@@ -4,8 +4,10 @@ import { useT } from "@/i18n";
 import type { Pt } from "../layout/geometry";
 import { addBend, moveSegment, orthogonal, removeBend } from "../layout/routes";
 
-/** 取っ手の重なり順（線とラベルより上） */
+/** 操作の欄の重なり順（線とラベルより上） */
 export const EDIT_Z = 1001;
+/** 取っ手の重なり順。取っ手は動かせないが欄は動かせるので、重なったときは取っ手を上に出す */
+export const HANDLE_Z = EDIT_Z + 1;
 
 type EditProps = {
   points: Pt[];
@@ -36,7 +38,7 @@ function RouteHandle({
         transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`,
         borderRadius: bend ? "50%" : 0,
         // 線（React Flow の辺の層）より上に出す。下にあると、線の太い当たり判定に押す操作を取られる
-        zIndex: EDIT_Z,
+        zIndex: HANDLE_Z,
       }}
       onPointerDown={(e) => {
         e.stopPropagation();
