@@ -15,7 +15,7 @@ describe("配置の結果は変わらない", () => {
     for (const c of layoutCases) out[c.name] = snapshotOf(await layoutModel(c.model, c.full));
   }, TIMEOUT_MS);
 
-  // layout-golden.json は、速くする前の配置（探索の書き換え・端子の選び直しでの引き直しの省略の前）の結果。
+  // layout-golden.json は、いまの版（LAYOUT_VERSION）の配置の結果。結果を変えない変更（高速化など）では、
   // 位置・経路・ラベル・端子・分かれ口が 1 つも違わないこと
   for (const c of layoutCases)
     it(`${c.name}: 位置・経路・ラベルが写しと同じ`, () => {

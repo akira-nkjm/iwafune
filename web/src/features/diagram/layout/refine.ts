@@ -10,24 +10,29 @@ import {
   snapDown,
 } from "./geometry";
 import type { Tree } from "./pack";
-import { type Alternative, compareEnds, type Router } from "./route";
+import type { FarSide, Swaps } from "./ports";
+import { type Alternative, compareEnds, type Router, routeKeeping } from "./route";
+import { crossingEdges } from "./score";
 import { absBox, wiresOf } from "./wires";
 
 const SIDES: readonly Side[] = ["left", "right", "top", "bottom"];
 /** 端子を変えるのは、線の費用がこれより下がるときだけ（1 格子 1） */
 const MARGIN = 6;
 
-/** 選び直した端子: 側と、側の上の位置（左か上の角からの距離 [px]） */
+/** 選び直した端子: 側と、側の上の位置（左か上の角からの距離 [px]）と、並びの中で入れ替える組（順に適用する） */
 export interface PortChoice {
   sides: Map<string, Side>;
   offsets: Map<string, number>;
+  swaps: Swaps;
+  far: FarSide;
 }
 
-/** 選び直しの案 1 つ: 端子と、新しい側か位置と、その端子の線の費用がどれだけ下がるか */
+/** 選び直しの案 1 つ: 端子と、新しい側か位置か入れ替える相手と、その端子の線の費用がどれだけ下がるか */
 export interface Proposal {
   port: string;
   side?: Side;
   offset?: number;
+  swapWith?: string;
   gain: number;
 }
 
@@ -100,12 +105,13 @@ function bestPerPort<K>(
  * route.ts）、MARGIN より安くなる案を返す。分かれ口の線とジャンクションの端は選び直さない。
  * - 側: ほかの 3 つの側の、ほかの端子と重ならない位置のうち線の相手にいちばん近い所から出す
  * - 位置: 端子を出てすぐ横へずれてまた外へ向かう線（段）があれば、段の分だけ端子をずらしてまっすぐにする
+ * - 入れ替え: 線がほかの線と交わる端子を、同じ側の隣の端子と入れ替える（両方の端子の線を引き直して比べる）
  */
 export function refinePorts(
   model: DiagramModel,
   tree: Tree,
   geometry: DiagramLayout,
-  mode: "sides" | "offsets",
+  mode: "sides" | "offsets" | "swaps",
   routed?: Router,
 ): Proposal[] {
   const layout: DiagramLayout = {
@@ -116,6 +122,24 @@ export function refinePorts(
   const { wires, cards, frames } = wiresOf(model, tree, layout);
   const ends = portEnds(model, layout, new Set(wires.map((w) => w.id)));
   if (ends.length === 0) return [];
+  if (mode === "swaps") {
+    const router = routed ?? routeKeeping(wires, cards, frames).router;
+    const crossing = crossingEdges(model, router.result());
+    return neighbours(ends, crossing).flatMap(([a, b]) => {
+      const terminals = (from: PortEnd[], to: PortEnd) =>
+        from.map((e): Alternative => {
+          const { side } = to.at;
+          const at = anchorOf({ x: to.card.x + to.at.x, y: to.card.y + to.at.y }, side);
+          return { wire: e.wire, end: e.end, terminal: { at, side } };
+        });
+      const [p, q] = [a[0], b[0]];
+      if (!p || !q) return [];
+      // いまの並びも同じ引き方で測る（引く順による差を、入れ替えの得と取り違えないように）
+      const now = router.costTogether([...terminals(a, p), ...terminals(b, q)]);
+      const gain = now - router.costTogether([...terminals(a, q), ...terminals(b, p)]);
+      return gain > MARGIN ? [{ port: p.port, swapWith: q.port, gain }] : [];
+    });
+  }
   if (mode === "sides") {
     const partner = (e: PortEnd) => {
       const w = wires.find((x) => x.id === e.wire);
@@ -170,6 +194,26 @@ export function refinePorts(
       gain: p.gain,
     }));
   }
+}
+
+/** 同じ側で隣り合う 2 つの端子（それぞれの線の端のすべて）のうち、どちらかの線がほかの線と交わる組 */
+function neighbours(ends: PortEnd[], crossing: ReadonlySet<string>): [PortEnd[], PortEnd[]][] {
+  const sides = new Map<string, Map<string, PortEnd[]>>();
+  for (const e of ends) {
+    const key = `${e.card.x},${e.card.y},${e.at.side}`;
+    const ports = sides.get(key) ?? new Map<string, PortEnd[]>();
+    ports.set(e.port, [...(ports.get(e.port) ?? []), e]);
+    sides.set(key, ports);
+  }
+  const along = ([e]: PortEnd[]) =>
+    e ? (e.at.side === "left" || e.at.side === "right" ? e.at.y : e.at.x) : 0;
+  return [...sides.values()].flatMap((ports) => {
+    const row = [...ports.values()].toSorted((a, b) => along(a) - along(b));
+    return row
+      .slice(1)
+      .map((b, i): [PortEnd[], PortEnd[]] => [row[i] as PortEnd[], b])
+      .filter((pair) => pair.flat().some((e) => crossing.has(e.wire)));
+  });
 }
 
 /**

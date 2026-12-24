@@ -9,7 +9,7 @@ import {
   type OnNodesChange,
   ReactFlow,
 } from "@xyflow/react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { DiagramSelection } from "../DiagramInspector";
 import { CardNode } from "./CardNode";
 import { ContainerNode } from "./ContainerNode";
@@ -24,6 +24,8 @@ const nodeTypes = {
   junction: JunctionNode,
 };
 const edgeTypes = { routed: RoutedEdge };
+/** 線の無いポートの一覧を開いたカードの重なり順（線のラベルより上。RoutedEdge の LABEL_Z） */
+const OPEN_Z = 2000;
 const MINIMAP_KEY = "iwafune.diagram.minimap";
 
 /** React Flow のキャンバス。選んだカード・辺を強調し、クリックを選択に変える */
@@ -48,11 +50,26 @@ export function DiagramCanvas({
   onEdgesDelete: (e: Edge[]) => void;
   onNodeDragStop: (e: unknown, node: Node, nodes: Node[]) => void;
 }) {
-  const shownNodes = nodes.map((n) =>
-    n.type === "card" && selected?.kind === "card"
-      ? { ...n, data: { ...n.data, selected: selected.id === n.id } }
-      : n,
+  // 線の無いポートの一覧を開いているカード（1 枚だけ。ほかのカードと線の上に出す）
+  const [looseOpen, setLooseOpen] = useState<string | null>(null);
+  const toggleLoose = useCallback(
+    (card: string) => setLooseOpen((open) => (open === card ? null : card)),
+    [],
   );
+  const shownNodes = nodes.map((n) => {
+    if (n.type !== "card") return n;
+    const open = looseOpen === n.id;
+    return {
+      ...n,
+      ...(open ? { zIndex: OPEN_Z } : {}),
+      data: {
+        ...n.data,
+        ...(selected?.kind === "card" ? { selected: selected.id === n.id } : {}),
+        looseOpen: open,
+        onToggleLoose: toggleLoose,
+      },
+    };
+  });
   const shownEdges = edges.map((e) => ({
     ...e,
     data: { ...e.data, selected: selected?.kind === "edge" && selected.id === e.id },
@@ -93,13 +110,16 @@ export function DiagramCanvas({
             onSelect({ kind: "net", id: String((n.data as { net?: string }).net ?? "") });
         }}
         onEdgeClick={(_, e) => onSelect({ kind: "edge", id: e.id })}
-        onPaneClick={() => onSelect(null)}
+        onPaneClick={() => {
+          setLooseOpen(null);
+          onSelect(null);
+        }}
         connectionMode={ConnectionMode.Loose}
         deleteKeyCode={["Delete", "Backspace"]}
         snapToGrid
         snapGrid={[10, 10]}
         fitView
-        // 選んだ線を手前に出さない。React Flow 13 の既定では取っ手（EdgeEditor の EDIT_Z）より上に来て、
+        // 選んだ線を手前に出さない。React Flow 13 の既定では取っ手（EdgeEditor の HANDLE_Z）より上に来て、
         // 線の当たり判定が取っ手のドラッグを取ってしまう
         elevateEdgesOnSelect={false}
         // トラックパッドの 2 本指のスクロールは移動、ピンチは拡大・縮小。マウスのホイールは上下、Shift 付きは左右の移動
