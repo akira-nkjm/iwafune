@@ -462,11 +462,16 @@ export function portPositions(
   return { ports, taps };
 }
 
-/** 全部の層の線を入れた表示モデルで、線が 1 本も出ないポート（まとめた線に入っているものは除く。model.ts の bundled） */
+/**
+ * 全部の層の線を入れた表示モデルで、線が 1 本も出ないポート。まとめた線に入っているもの（model.ts の bundled）と、
+ * 相手の系を隠したので線が出ないもの（hiddenEnds。端子は restoredPorts が置く）は除く
+ */
 export function loosePorts(full: DiagramModel): Set<string> {
   const wired = new Set(full.edges.flatMap((e) => [e.source.port, e.target.port]));
   return new Set(
-    full.cards.flatMap((c) => c.ports.map((p) => p.id)).filter((id) => !wired.has(id)),
+    full.cards.flatMap((c) =>
+      c.ports.filter((p) => !wired.has(p.id) && !c.hiddenEnds?.includes(p.port)).map((p) => p.id),
+    ),
   );
 }
 

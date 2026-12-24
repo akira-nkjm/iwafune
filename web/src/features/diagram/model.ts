@@ -50,6 +50,11 @@ export interface DiagramCard {
    * 点を出すとき（canvas/port-dots.ts）に読む）
    */
   bundled?: string[];
+  /**
+   * 線はあるが、相手のカードを系ごと隠したので出ないポートの名前。もともと線の無いポートと違い、端子を残す
+   * （layout/ports.ts の loosePorts）。無ければ省く
+   */
+  hiddenEnds?: string[];
   assembly: boolean;
   /** たたんだグループ（中の部品の数と、開くためのグループの ID）。線の端子はネットごと */
   folded?: { group: string; parts: number };
@@ -446,9 +451,21 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
     edges,
     legend,
   };
-  const visible = opts.hiddenSystems ? visibleModel(model, design, opts.hiddenSystems) : model;
+  const visible = opts.hiddenSystems
+    ? withHiddenEnds(visibleModel(model, design, opts.hiddenSystems), usedPorts)
+    : model;
   // 名前をそろえるのは、出す線が決まってから（隠した線の名前を、残る線に書かない）
   return { ...visible, edges: shareNames(visible.edges) };
+}
+
+/** 線のあるポート（`used`）のうち、系を隠した図に線が残らないものを、カードに書き添える */
+function withHiddenEnds(model: DiagramModel, used: ReadonlySet<string>): DiagramModel {
+  const ends = new Set(model.edges.flatMap((e) => [e.source.port, e.target.port]));
+  const cards = model.cards.map((c) => {
+    const hiddenEnds = c.ports.filter((p) => used.has(p.id) && !ends.has(p.id)).map((p) => p.port);
+    return hiddenEnds.length > 0 ? { ...c, hiddenEnds } : c;
+  });
+  return { ...model, cards };
 }
 
 /** まとめた線の端に並べる端子の名前の区切り。手で書いた設計の名前は「,」を含むことがあるので、使わない */

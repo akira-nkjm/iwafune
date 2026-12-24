@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { DesignView, NetView, PartRow, TreeNode } from "@/api/types";
+import type { DesignView, NetView, PartRow, System, TreeNode } from "@/api/types";
 import { fixture } from "@/test/fixture";
 import { sensorsDesign, wheelsDesign } from "@/test/linked-design";
-import { buildModel, endNames } from "../model";
+import { buildModel, type DiagramModel, endNames } from "../model";
 import type { Layer } from "../power";
 import type { Box, DiagramLayout, Pt } from "./geometry";
 import { endNameBoxes, endNamesBox, labelBox, overlaps, sideOfEnd } from "./labels";
@@ -256,6 +256,36 @@ it(
       return `${p.x},${p.y}`;
     });
     expect(new Set(spots).size).toBe(spare.length);
+  },
+  LAYOUT_TIMEOUT_MS,
+);
+
+it(
+  "相手の系を隠して線が出ないポートは、線の無いポートに数えず、端子を残す",
+  async () => {
+    const design: DesignView = {
+      ...fixture,
+      parts: fixture.parts.map((p) =>
+        p.id === "PCDU" ? { ...p, ports: [...p.ports, { id: "SPARE", net: null }] } : p,
+      ),
+    };
+    const of = (hidden: System[]) =>
+      buildModel(design, {
+        layers: new Set(["power", "signal", "gnd"]),
+        mergeSiblings: false,
+        hiddenSystems: new Set(hidden),
+      });
+    const pcdu = (m: DiagramModel) => m.cards.find((c) => c.members[0] === "PCDU");
+    const hidden = of(["aocs", "comm"]);
+    expect(pcdu(of([]))?.hiddenEnds).toBeUndefined();
+    const ends = pcdu(hidden)?.hiddenEnds ?? [];
+    expect(ends.length).toBeGreaterThan(0);
+    expect(ends).not.toContain("SPARE");
+    const l = await layoutModel(hidden);
+    for (const port of ends) expect(l.ports.has(`card:PCDU::${port}`), port).toBe(true);
+    const loose = [...(l.loose?.keys() ?? [])];
+    expect(loose).toContain("card:PCDU::SPARE");
+    for (const port of ends) expect(loose).not.toContain(`card:PCDU::${port}`);
   },
   LAYOUT_TIMEOUT_MS,
 );
