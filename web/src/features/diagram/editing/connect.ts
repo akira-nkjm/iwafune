@@ -1,7 +1,7 @@
 import type { Connection } from "@xyflow/react";
 import type { DesignView } from "@/api/types";
 import { getT } from "@/i18n";
-import type { DiagramModel } from "../model";
+import { type DiagramModel, portId } from "../model";
 
 /** ドラッグで 2 つのハンドルを繋いだときの意味 */
 export type ConnectIntent =
@@ -20,10 +20,13 @@ function endOf(
   const junction = model.junctions.find((j) => j.id === node);
   if (junction) return { junction: junction.net };
   const card = model.cards.find((c) => c.id === node);
-  const port = card?.ports.find((p) => p.id === handle);
+  // 点を描かないポート（まとめた線の先頭でないもの）も、ドラッグの間は点を出すので落とせる
+  const port =
+    card?.ports.find((p) => p.id === handle)?.port ??
+    card?.bundled?.find((name) => portId(card.id, name) === handle);
   const part = card?.members[0];
-  if (!card || !port || !part || card.members.length > 1 || card.folded) return null;
-  return { part, port: port.port, net: nets.get(`${part}.${port.port}`) ?? null };
+  if (!card || port === undefined || !part || card.members.length > 1 || card.folded) return null;
+  return { part, port, net: nets.get(`${part}.${port}`) ?? null };
 }
 
 /** 端子（`部品.ポート`）→ 接続しているネット（未接続は null）。API の部品の端子の接続先をそのまま引く */

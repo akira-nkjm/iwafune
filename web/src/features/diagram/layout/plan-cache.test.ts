@@ -19,6 +19,7 @@ const planOf = (tag: string): LayoutPlan => ({
     routes: new Map(),
     labels: new Map(),
   },
+  loose: new Set<string>(),
 });
 
 /** メモリ上の保存領域（`broken` で全部の出し入れを失敗させられる） */

@@ -470,7 +470,8 @@
 | 「主（注）」の表示（ID と表示名、名前と種類など） | `web/src/lib/design.ts` の `withNote` | **ID と名前を並べるのはここだけ。** 括弧の書き方は i18n の `common.withNote`（日本語は全角、英語は半角）。注がないか主と同じなら、主だけにする。`idWithName`、`defWithId`、`useEnumOptions`、ポートの接続先、カタログ項目の候補、次元の SI 単位、変更されるファイルの一覧が使う |
 | 属性と種類の定義の引き当てと表示名（言語ごと） | `web/src/lib/design.ts` の `attrDef` / `attrLabel` / `kindDef` / `kindLabel` / `defName` / `defWithId` | **`defs.attributes` と `defs.kinds` を ID で探して名前にするのはここだけ。** `label_en` があれば英語ではそれを使う（`localized`）。定義がなければ ID。選択肢「ID（表示名）」は `defWithId` |
 | システムダイアグラムのサブシステムごとの表示フィルタ | `web/src/features/diagram/visibility.ts`、`DiagramSystems.tsx`、`web/src/lib/nav.ts` の `diagramHiddenSystems` と `withDiagramHiddenSystems` | 一覧は DefsView.systems。structure は既定で隠し、URL の hidden-system に保存する（繰り返し可。空は全部を表示）。カードと接続線は隠し、残った線は結び直さない。空の枠は取り除き、隠した組立品の子は、見えている祖先の下に置く |
-| システムダイアグラムの表示モデルと線の飛び越し | `web/src/features/diagram/{model,power}.ts`、`web/src/features/diagram/canvas/{jumps,line-store}.ts` | 位置は表示専用。手で動かした位置は `set_view_layout` |
+| システムダイアグラムの表示モデルと線の飛び越し | `web/src/features/diagram/{model,power}.ts`、`web/src/features/diagram/canvas/{jumps,line-store}.ts` | 位置は表示専用。手で動かした位置は `set_view_layout`。ポートのハンドルの ID は `portId`（`model.ts`） |
+| システムダイアグラムの、点を描かないポート（ほかのポートの線にまとめたもの、線のないもの）。「+N」の一覧と、接続中に出す点 | `web/src/features/diagram/canvas/{HiddenPorts.tsx,port-dots.ts}`、`web/src/features/diagram/layout/ports.ts` の `loosePorts` と `restoredPorts` | 配置と線は変えない。条件は docs/ja/model.md §10.4 |
 | 型レベルの次元の定義 | `sat_units::dimensions` | typed、parse、unit で共有する。typed の公開名は再エクスポートで保つ |
 | 診断の位置 | `fune_model::diagnostic::Loc` | design::Loc と source_map::Loc は再エクスポートする |
 | カタログ参照の文字列形式 | `fune_model::design::CatalogRef`、`xtask::single_home` | `<catalog>/<id>` の分割と組み立てはこの型だけにあります。TOML と JSON では従来どおり文字列です。Web は `CatalogItemView.{scope, name}` を使います |
@@ -597,6 +598,7 @@ kind の役割（kind）: `obc` `pcdu` `battery` `solar_panel` `reaction_wheel` 
 
 | 日付 | 変更 | 理由 |
 |---|---|---|
+| 2026-12-24 | システム図で、カードの辺に並ぶポートの順を線の交差が減るように選ぶ（#819）。線のラベルはすべてのポート名を避ける（#818）。ほかのポートの線にまとめたポートへも、ドラッグで接続できる（#799）。線のないポートは「+N」の一覧にまとめ、カードを大きくしない（#822）。`LAYOUT_VERSION` は 4。 | 避けられる交差と重なり、縦長のカードが、図を読みにくくしていた。 |
 | 2026-12-18 | `Op::CreatePhase` と `Op::SetPhase` の「CLI としてコピー」を 1 コマンドにした。`fune phase add|set` が `--field PATH=VALUE`（繰り返せる）と `--orbit` を取り（`PhaseText.fields`・`PhaseText.orbit`。`edit::phase::overrides` が `fune_model::value::setting_to_json` で読む）、`to_cli` は `unset-orbit`・`unset-law` と葉ごとの `set-field` を別々のコミットとして書かない（#712）。 | コピーしたスクリプトが途中で止まると、フェーズの軌道と姿勢則の上書きが古いものでも新しいものでもなくなった。 |
 | 2026-12-16 | 帳票の言語とグラフ、単位の極値、xtask のソース走査を修正した（#683）。対数換算は `sat_units::logarithmic` にまとめた。 | 表示・数値変換・ソース検査の境界条件を正しく扱うため。 |
 | 2026-12-05 | バジェットを使う要求の適合表に未計上の部品と推薬の不足を示します。質量バジェットは推薬解析の入力不足や失敗でも終了コード 1 になり、バジェットの行は換算できない配分の単位をエラーにします（#625）。 | 不完全な合計や無効な配分が適合に見えるのを防ぎます。 |

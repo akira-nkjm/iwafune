@@ -46,7 +46,8 @@ export interface DiagramCard {
   ports: { id: string; port: string }[];
   /**
    * 線を 1 本にまとめたので（`aggregate`）、端子を描かないポートの名前。線はまとめた先頭のポートの端子から出て、
-   * 名前は線の端に並べて書く。無ければ省く（端子の間隔を決めるときだけ読む。layout/ports.ts）
+   * 名前は線の端に並べて書く。無ければ省く（端子の間隔を決めるとき（layout/ports.ts）と、つなぐドラッグの間だけ
+   * 点を出すとき（canvas/port-dots.ts）に読む）
    */
   bundled?: string[];
   assembly: boolean;
@@ -91,6 +92,8 @@ export interface DiagramModel {
  */
 export const groupNodeId = (id: string) => `group:${id}`;
 export const cardNodeId = (id: string) => `card:${id}`;
+/** カード（ノード ID）のポートの ID（React Flow のハンドル ID にもなる） */
+export const portId = (card: string, port: string) => `${card}::${port}`;
 export const junctionNodeId = (net: string) => `junction:${net}`;
 
 /** ノード ID → 図の保存（`view/<view>.toml` の `nodes`）の ID（部品・グループ・ネットの ID そのもの） */
@@ -155,7 +158,7 @@ function buildCards(design: DesignView, merge: boolean): CardIndex {
       members: group.map((p) => p.id),
       count,
       parent: parentNode(first),
-      ports: first.ports.map((x) => ({ id: `${id}::${x.id}`, port: x.id })),
+      ports: first.ports.map((x) => ({ id: portId(id, x.id), port: x.id })),
       assembly: isAssembly(first.id),
     });
   }
@@ -282,7 +285,7 @@ function hubOf(
 type Endpoint = { node: string; port: string | null; label: string | null; name: string };
 const endpointOf = (e: End): Endpoint => ({
   node: e.card,
-  port: `${e.card}::${e.port}`,
+  port: portId(e.card, e.port),
   label: e.port,
   name: `${e.part}.${e.port}`,
 });
@@ -425,7 +428,7 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
       const all = c.folded
         ? [...(foldedPorts.get(c.id) ?? [])]
             .sort()
-            .map((port) => ({ id: `${c.id}::${port}`, port }))
+            .map((port) => ({ id: portId(c.id, port), port }))
         : c.ports;
       const bundled = all.filter((p) => bundledPorts.has(p.id)).map((p) => p.port);
       return {
