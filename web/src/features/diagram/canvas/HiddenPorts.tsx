@@ -6,7 +6,7 @@ import {
   useInternalNode,
   useUpdateNodeInternals,
 } from "@xyflow/react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { Side, Size } from "../layout/geometry";
@@ -63,8 +63,14 @@ export function HiddenPorts({
   // 増えた・消えたハンドルの位置を React Flow に測り直させる（近くで離しても吸い付くように）
   const shown = [open, ...dots.map((d) => d.id), ...(open ? loose.map((d) => d.id) : [])].join();
   const updateNodeInternals = useUpdateNodeInternals();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: shown が変わるとハンドルが増減する
-  useEffect(() => updateNodeInternals(id), [shown, id, updateNodeInternals]);
+  // 初めて描いたときは測り直さない。React Flow が全カードを測る前に 1 枚だけ測ることになり、最初の全体表示が
+  // そのカードだけに寄ってしまう
+  const measured = useRef(shown);
+  useEffect(() => {
+    if (measured.current === shown) return;
+    measured.current = shown;
+    updateNodeInternals(id);
+  }, [shown, id, updateNodeInternals]);
   const title = (port: string) => `${card.members.join(", ")}.${port}`;
   const target = dots.find((d) => d.id === over);
   return (
