@@ -5,7 +5,8 @@ use crate::codec::decode_value;
 use crate::layout;
 use fune_model::Severity;
 use fune_model::design::{
-    CatalogItem, Group, Joint, Maturity, Mount, NetKind, NodeRef, Part, PortBinding, Pose,
+    CatalogItem, EntityKey, Group, Joint, Maturity, Mount, NetKind, NodeRef, Part, PortBinding,
+    Pose,
 };
 use fune_model::id::{Id, validate_entity_id};
 use fune_model::value::{Authored, Value};
@@ -60,10 +61,11 @@ struct CatalogDoc {
 }
 
 impl Decoder<'_> {
-    /// `[attr]` の値を読む（読めない値は診断にして飛ばす）。
+    /// `[attr]` の値を読む（形が誤っていて読めない値は診断にして飛ばし、`entity` の `malformed_attrs` に残す）。
     pub(super) fn read_attrs(
         &mut self,
         path: &str,
+        entity: &EntityKey,
         raw: BTreeMap<String, toml::Value>,
     ) -> BTreeMap<Id<fune_model::design::AttributeDef>, Authored<Value>> {
         let mut out = BTreeMap::new();
@@ -86,6 +88,11 @@ impl Decoder<'_> {
                         line,
                         format!("attr.{attr}: {message}"),
                     );
+                    self.design
+                        .malformed_attrs
+                        .entry(entity.clone())
+                        .or_default()
+                        .insert(attr);
                 }
             }
         }
@@ -140,7 +147,8 @@ impl Decoder<'_> {
         let Some(doc) = self.parse::<CatalogDoc>(path) else {
             return false;
         };
-        let attr = self.read_attrs(path, doc.attr);
+        let entity = EntityKey::Catalog(reference.clone());
+        let attr = self.read_attrs(path, &entity, doc.attr);
         let item = CatalogItem {
             id: reference.clone(),
             kind: Id::new(doc.kind),
@@ -188,7 +196,8 @@ impl Decoder<'_> {
             );
             return;
         }
-        let attr = self.read_attrs(path, doc.attr);
+        let entity = EntityKey::Part(id.to_owned());
+        let attr = self.read_attrs(path, &entity, doc.attr);
         let part = Part {
             id: Id::new(id),
             parent: None,

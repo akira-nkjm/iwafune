@@ -249,9 +249,9 @@ pub fn has_value(p: &ResolvedPart, attr: &str) -> bool {
     p.value(attr).is_some() || written(p, attr)
 }
 
-/// 属性に値が書かれているか（種別の既定値ではなく、部品かカタログ品が書いた値。単位が読めなくて SI にできない値も含む）。
+/// 属性に値が書かれているか（[`ResolvedPart::is_written`]。単位が読めない値と、形が誤っていて読み込みが除いた値も含む）。
 pub fn written(p: &ResolvedPart, attr: &str) -> bool {
-    p.attr.get(attr).is_some_and(|v| v.authored.is_some())
+    p.is_written(attr)
 }
 
 /// 表示名（無ければ ID）。

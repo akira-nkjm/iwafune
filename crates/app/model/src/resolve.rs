@@ -193,6 +193,10 @@ pub struct ResolvedValue {
     pub from: Option<Provenance>,
     /// 値が書かれている位置
     pub loc: Option<Loc>,
+    /// 書かれているのに、形が誤っていて読み込みが除いた値か（`Design::malformed_attrs`。値は無く、`authored` も無い。API には出さない）
+    #[serde(skip)]
+    #[ts(skip)]
+    pub malformed: bool,
 }
 
 /// SI の相対姿勢。`orientation`（w, x, y, z）は子の座標系のベクトルを親の座標系へ回す回転、
@@ -257,6 +261,14 @@ impl ResolvedPart {
     /// 属性の値（設定されていれば）。
     pub fn value(&self, attr: &str) -> Option<&SiValue> {
         self.attr.get(attr).and_then(|v| v.value.get())
+    }
+
+    /// 属性に値が書かれているか（種別の既定値ではなく、部品かカタログ品が書いた値。単位が読めない値と、形が誤っていて
+    /// 読み込みが除いた値も含む）。**「書かれているか」の判定はここだけ。**
+    pub fn is_written(&self, attr: &str) -> bool {
+        self.attr
+            .get(attr)
+            .is_some_and(|v| v.authored.is_some() || v.malformed)
     }
 
     /// スカラーの nominal（SI）。

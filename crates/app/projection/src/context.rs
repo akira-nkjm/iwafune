@@ -83,6 +83,12 @@ impl<'a> Context<'a> {
         self
     }
 
+    /// 同じ文脈で、読んだものを `log` にだけ記録するもの（`malformed` が射影 1 回の読み出しを集めるのに使う）。
+    pub(crate) fn reading_into<'b>(&'b self, log: &'b ReadLog) -> Context<'b> {
+        let ctx: Context<'b> = Context { ..*self };
+        ctx.with_reads(Some(log))
+    }
+
     /// 軌道の伝播の扱いを `propagation` に記録する文脈にする。
     pub fn with_propagation(mut self, propagation: Option<&'a PropagationLog>) -> Self {
         self.propagation = propagation;

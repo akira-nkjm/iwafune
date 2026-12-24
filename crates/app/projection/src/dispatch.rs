@@ -69,7 +69,7 @@ fn project_with<A: Analysis>(
     let project = p.ok_or_else(|| ProjectionError::NotImplemented(A::ID.to_owned()))?;
     ctx.require_configuration()?;
     ctx.require_case_mode()?;
-    Ok(project(ctx)?)
+    Ok(crate::malformed::checked(ctx, project)?)
 }
 
 fn to_json<A: Analysis>(ctx: &Context<'_>, p: Projector<A>) -> Result<Value, ProjectionError> {

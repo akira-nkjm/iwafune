@@ -5,6 +5,7 @@ use crate::dto::{
 };
 use crate::error::{Result, ServiceError};
 use crate::workspace::Snapshot;
+use fune_projection::malformed::checked;
 use fune_projection::{Context, MissingInputs, aocs};
 use sat_analysis::aocs::{RwUnloading, SensorFov, UnloadTime, UnloadTimeOutput};
 use sat_analysis::spec::{Analysis, Verdict};
@@ -70,19 +71,19 @@ pub(super) fn mode_view(s: &Snapshot, mode: &str) -> Result<AocsModeView> {
         s,
         ctx.as_ref()
             .map_err(Clone::clone)
-            .and_then(|c| aocs::rw_unloading_for_mode(c, Some(mode))),
+            .and_then(|c| checked(c, |c| aocs::rw_unloading_for_mode(c, Some(mode)))),
     )?;
     let (unload_out, unloading) = evaluate::<UnloadTime>(
         s,
         ctx.as_ref()
             .map_err(Clone::clone)
-            .and_then(|c| aocs::unload_time_for_mode(c, Some(mode))),
+            .and_then(|c| checked(c, |c| aocs::unload_time_for_mode(c, Some(mode)))),
     )?;
     let (_, sensor_fov) = evaluate::<SensorFov>(
         s,
         ctx.as_ref()
             .map_err(Clone::clone)
-            .and_then(|c| aocs::sensor_fov_for_mode(c, Some(mode))),
+            .and_then(|c| checked(c, |c| aocs::sensor_fov_for_mode(c, Some(mode)))),
     )?;
     Ok(AocsModeView {
         attitude: crate::attitude_view::view(context, mode),

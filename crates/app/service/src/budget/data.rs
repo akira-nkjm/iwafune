@@ -2,6 +2,7 @@
 
 use super::{Uncounted, analysis_error};
 use fune_projection::Context;
+use fune_projection::malformed::checked;
 use sat_analysis::budget::BudgetItem;
 use sat_analysis::cdh::{DataBudget, data_budget::stored_volume};
 use sat_analysis::spec::Analysis;
@@ -15,7 +16,7 @@ pub(super) struct Retained {
 }
 
 pub(super) fn count(ctx: &Context<'_>) -> Result<Retained, Uncounted> {
-    let input = fune_projection::cdh::data_budget(ctx)?;
+    let input = checked(ctx, fune_projection::cdh::data_budget)?;
     let out = DataBudget::run(&input).map_err(analysis_error)?;
     let retention = input.retention();
     let items = out

@@ -9,12 +9,13 @@ use crate::error::Result;
 use crate::units::quantity_auto;
 use fune_model::design::Design;
 use fune_projection::Context;
+use fune_projection::malformed::checked;
 use sat_analysis::budget::{BudgetItem, BudgetRollup};
 use sat_analysis::power::mode_load::{ModeLoadMode, ModeLoadOutput};
 
 /// 電力の解析（power.mode_load）。全体の行もモード別の行もこの 1 回の出力から作る。
 pub(super) fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadOutput, Uncounted> {
-    let input = fune_projection::power::mode_load(ctx)?;
+    let input = checked(ctx, fune_projection::power::mode_load)?;
     Ok(
         sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(analysis_error)?,

@@ -860,6 +860,8 @@ fune fmt --check             # list files not in canonical form; exit 1 if any
 fune fmt                     # rewrite them
 ```
 
+A part or catalog attribute whose form is wrong (`value.syntax`: a required key is missing, or a key is not allowed) is an error of `fune check`, and it is not treated as an attribute that is not written. Every analysis that reads it, and the mass, power and data budgets, report `<part>.<attribute>` as a missing input and exit with code 1. They do not continue with the default, with the catalog's value, or without the part.
+
 `fune fmt` puts files in canonical form: a fixed key order, aligned `=`, TOML 1.0. Files that `fune` writes are already in canonical form, so `fmt --check` reports files only after you edited them by hand. `fune fmt` is not an Op, so it cannot be undone with `fune undo`.
 
 ### Undo and history

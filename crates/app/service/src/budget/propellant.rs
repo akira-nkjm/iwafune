@@ -10,6 +10,7 @@ use crate::error::Result;
 use crate::units::{percent, quantity_auto};
 use crate::workspace::Snapshot;
 use fune_projection::Context;
+use fune_projection::malformed::checked;
 use sat_analysis::budget::BudgetItem;
 use sat_analysis::propulsion::{Propellant, PropellantOutput};
 use sat_analysis::spec::Analysis;
@@ -27,7 +28,7 @@ pub(super) fn load(s: &Snapshot, ctx: &Context<'_>) -> Load {
     if !fune_projection::propulsion::present(ctx) {
         return Load::Omitted(BudgetPropellant::NoPropulsion);
     }
-    let input = match fune_projection::propulsion::maneuvers(ctx) {
+    let input = match checked(ctx, fune_projection::propulsion::maneuvers) {
         Ok(input) => input,
         Err(m) => {
             return Load::Omitted(BudgetPropellant::Missing {

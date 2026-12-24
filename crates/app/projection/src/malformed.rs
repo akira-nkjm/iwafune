@@ -1,0 +1,57 @@
+//! 書かれているのに形が誤っていて、読み込みが除いた値（`ResolvedValue::malformed`。`value.syntax`）を不足入力にする。
+//! **どの属性でも、読んだ計算は既定値や「無い」のまま進めない**: 属性ごとの読み方によらず、読み出しの記録（[`ReadLog`]）から
+//! 見つける。解析は `dispatch` が、`dispatch` を通さずに射影を呼ぶ表示（service のバジェットとモード表示）は呼ぶ側が、ここを通す。
+
+use crate::context::Context;
+use crate::missing::MissingInputs;
+use crate::reads::ReadLog;
+use fune_model::Target;
+use fune_model::path::ParamPath;
+
+/// 不足入力の理由。
+const REASON: &str = "The written value cannot be read (see `value.syntax` in `fune check`)";
+
+/// 射影 `f` を実行し、読んだ値のうち形が誤っているものを不足入力に加える。
+pub fn checked<T>(
+    ctx: &Context<'_>,
+    f: impl FnOnce(&Context<'_>) -> Result<T, MissingInputs>,
+) -> Result<T, MissingInputs> {
+    let mut missing = MissingInputs::new();
+    let result = checked_into(ctx, &mut missing, |ctx, m| f(ctx).map_err(|e| m.extend(e)));
+    match result {
+        Ok(v) if missing.is_empty() => Ok(v),
+        _ => Err(missing),
+    }
+}
+
+/// [`checked`] の、不足があっても途中までの値を返す射影の版（不足は `missing` に足す）。
+pub fn checked_into<T>(
+    ctx: &Context<'_>,
+    missing: &mut MissingInputs,
+    f: impl FnOnce(&Context<'_>, &mut MissingInputs) -> T,
+) -> T {
+    let log = ReadLog::new();
+    let mut found = MissingInputs::new();
+    let value = f(&ctx.reading_into(&log), &mut found);
+    found.set_reason(REASON, |t| is_malformed(ctx, t));
+    for target in log.into_targets() {
+        if is_malformed(ctx, &target) && !found.contains(&target) {
+            found.push(target.clone(), REASON);
+        }
+        ctx.note(target);
+    }
+    missing.extend(found);
+    value
+}
+
+/// 対象が、形が誤っていて読み込みが除いた部品の属性か。
+fn is_malformed(ctx: &Context<'_>, target: &Target) -> bool {
+    let Target::Param(ParamPath::Attr { part, attr, .. }) = target else {
+        return false;
+    };
+    ctx.resolved
+        .parts
+        .get(part.as_str())
+        .and_then(|p| p.attr.get(attr.as_str()))
+        .is_some_and(|v| v.malformed)
+}
