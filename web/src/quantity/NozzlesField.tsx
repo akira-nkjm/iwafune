@@ -100,7 +100,7 @@ export function NozzleRows({
   );
 }
 
-/** 確定した表（保存の結果を待つ間と、保存が弾かれたあとに持つ） */
+/** 確定した表（保存の結果を待つ間と、保存が弾かれたあと、直して通すか今の値を読み込むまで持つ） */
 type SentDraft = NozzleDraft & { failed: boolean };
 
 /** 詳細の行の欄: 今のノズルを 1 行で出し、押すと表を開いて直す（まとめて 1 回の編集として確定する） */
@@ -125,10 +125,18 @@ export function NozzlesEditor({
   // 結果を待つ間は開けない（まだ前の値なので、開くと前の行が出る）。新しい値が届けば、保存の後処理は待たない
   const saving = !!sent && !sent.failed && !isStale(sent, value);
 
-  const open = () => {
-    // 保存が弾かれていたら、打った内容から直せるようにその表を 1 度だけ出す
-    setDraft(sent?.failed ? { rows: sent.rows, base: sent.base } : draftOf(value));
-    if (sent?.failed) setSent(null);
+  const failed = sent?.failed ? sent : null;
+
+  // 保存が弾かれていたら、打った内容から直せるようにその表を出す
+  const open = () => setDraft(failed ? { rows: failed.rows, base: failed.base } : draftOf(value));
+  // 弾かれた表は、確定せずに閉じても、直しかけのまま残す
+  const close = () => {
+    if (failed && draft) setSent({ ...draft, failed: true });
+    setDraft(null);
+  };
+  const reload = () => {
+    setSent(null);
+    setDraft(draftOf(value));
   };
   const apply = async (edited: NozzleDraft, edit: string) => {
     const mine: SentDraft = { ...edited, failed: false };
@@ -139,7 +147,7 @@ export function NozzlesEditor({
     setSent((now) => (now !== mine ? now : saved ? null : { ...mine, failed: true }));
   };
   return (
-    <Popover open={draft !== null} onOpenChange={(next) => (next ? open() : setDraft(null))}>
+    <Popover open={draft !== null} onOpenChange={(next) => (next ? open() : close())}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -159,8 +167,8 @@ export function NozzlesEditor({
         />
         {stale && <p className="mt-2 px-1 text-[11px] text-neg-ink">{t.nozzles.stale}</p>}
         <div className="mt-2 flex justify-end gap-1">
-          {stale && (
-            <Button size="sm" variant="ghost" onClick={() => setDraft(draftOf(value))}>
+          {(stale || failed) && (
+            <Button size="sm" variant="ghost" onClick={reload}>
               {t.nozzles.reload}
             </Button>
           )}

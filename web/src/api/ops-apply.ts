@@ -27,6 +27,7 @@ import type {
   PlaceBodyRequest,
   SetText,
   UnsetText,
+  ValueView,
 } from "./types";
 
 /** 編集の説明（トーストと変更履歴の見出し） */
@@ -187,6 +188,7 @@ export interface SetTextEdit {
  * 表全体を置き換える値（ノズル）が、欄に出ていた値と、版を取った設計とで違うか。
  * 部品の詳細（`GET /parts/{id}`）は設計（`GET /design`）と別に届くので、設計だけが先に新しくなると、古い表と新しい版の
  * 組になり、service の版の検査では他の編集を消すことに気づけない。
+ * 行に出ない座標系の変更は、`input_text`（座標系があると返らない）の有無に出るので、それも比べる。
  */
 function tableMoved(
   design: DesignView | undefined,
@@ -197,7 +199,8 @@ function tableMoved(
   const now = list.find((x) => x.id === owner.owner.id)?.values[attr];
   const was = owner.owner.values[attr];
   const table = [was, now].some((v) => v?.value.type === "nozzles");
-  return table && JSON.stringify(was?.value) !== JSON.stringify(now?.value);
+  const content = (v: ValueView | undefined) => JSON.stringify([v?.value, v?.input_text]);
+  return table && content(was) !== content(now);
 }
 
 /** 人が打ったパスの値を消す（部品の上書き・カタログ品の値・フィールド・設定など） */

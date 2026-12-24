@@ -57,6 +57,9 @@ describe("表全体を置き換える値の競合", () => {
     expect(await send(nozzles("0 0 -1"), nozzles("0 1 0"))).toBe(false);
     expect(await send(undefined, nozzles("0 1 0"))).toBe(false);
     expect(await send(nozzles("0 0 -1"), undefined)).toBe(false);
+    // 行は同じで、座標系だけが書かれた（文字列で直せなくなり、`input_text` が返らない）
+    const editable = { ...nozzles("0 0 -1"), input_text: "a: exhaust 0 0 -1" };
+    expect(await send(editable, nozzles("0 0 -1"))).toBe(false);
     expect(sent.ops).toBe(0);
   });
 
