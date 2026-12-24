@@ -70,11 +70,15 @@ test("system diagram: a selected line can be rerouted with its handles", async (
       expect(after, title).not.toBe(before);
       // 端のつなぎ直し（followEnds）で端子の描画のずれぶん動くことがあるので、4 px までの差は同じとみなす
       const drawn = [...after.matchAll(/L (\S+) (\S+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-      for (const [x, y] of corners)
-        expect(
-          drawn.some(([u = 0, v = 0]) => Math.abs(u - x) <= 4 && Math.abs(v - y) <= 4),
-          `${title}: ${x},${y} in ${JSON.stringify(drawn)}`,
-        ).toBe(true);
+      // 線の順にたどって、保存した曲がり角が同じ並びで出てくることを見る
+      let from = 0;
+      for (const [x, y] of corners) {
+        const at = drawn.findIndex(
+          ([u = 0, v = 0], i) => i >= from && Math.abs(u - x) <= 4 && Math.abs(v - y) <= 4,
+        );
+        expect(at, `${title}: ${x},${y} in ${JSON.stringify(drawn)}`).not.toBe(-1);
+        from = at + 1;
+      }
     }
   });
 });
