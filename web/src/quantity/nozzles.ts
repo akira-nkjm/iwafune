@@ -34,8 +34,11 @@ export function newNozzle(rows: readonly NozzleRow[]): NozzleRow {
   return { key, name, exhaust: "", position: null, half_angle: null };
 }
 
-/** 欄に打つと、欄や行の区切りとして読まれてしまう文字と語（`fune set` の書き方の区切り） */
-const SEPARATOR = /[;:]|(^|[\s,])(exhaust|position|half_angle)($|[\s,])/;
+/**
+ * 欄に打つと、欄や行の区切りとして読まれてしまう文字と語（`fune set` の書き方の区切り）。
+ * 空白は service の読み方（Unicode の White_Space）に合わせる。`\s` は U+0085 を含まない。
+ */
+const SEPARATOR = /[;:]|(^|[\p{White_Space},])(exhaust|position|half_angle)($|[\p{White_Space},])/u;
 
 /** 欄の中に区切りがあるか（そのままつなぐと、見えている表と違う行や欄になる） */
 export function hasSeparator(rows: readonly NozzleRow[]): boolean {

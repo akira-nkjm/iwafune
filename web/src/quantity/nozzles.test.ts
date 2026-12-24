@@ -24,6 +24,7 @@ describe("ノズルの表", () => {
     for (const bad of [
       { exhaust: "0 0 -1; b: exhaust 0 1 0" },
       { exhaust: "0 0 -1, position 0 0 5 mm" },
+      { exhaust: "0 0 -1\u0085position\u00850 0 5 mm" },
       { position: "0 0 5 mm half_angle 20 deg" },
       { half_angle: "20 deg;" },
       { name: "a: exhaust 0 1 0; b" },
