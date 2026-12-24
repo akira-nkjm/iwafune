@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { drag, pointIn, settled } from "./mouse";
+import { drag, type Point, pointIn, settled } from "./mouse";
 import { withProject } from "./project";
 
 test.use({ viewport: { width: 1600, height: 1000 }, locale: "en-US" });
@@ -37,6 +37,15 @@ test("system diagram: cards and frames are moved and resized with the mouse, and
   await withProject(async ({ dir, url }) => {
     const { zoom } = await openDiagram(page, url);
     const saved = () => readFile(join(dir, "view", "electrical.toml"), "utf8").catch(() => "");
+    // 保存すると設計を読み直してノードを置き直し、選択が外れる。次の操作と重ならないよう、描き直しまで待つ
+    const dragAndReload = async (target: Locator, by: Point) => {
+      const reload = page.waitForResponse(
+        (r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/v1/design",
+      );
+      await drag(page, await pointIn(target), { x: by.x * zoom, y: by.y * zoom });
+      await (await reload).finished();
+      await settled(() => page.locator(".react-flow__nodes").innerHTML());
+    };
     const card = node(page, "card:OBC");
     const frame = node(page, "group:cdh");
 
@@ -45,7 +54,7 @@ test("system diagram: cards and frames are moved and resized with the mouse, and
     // あとで引く枠の右下の角に重ならないよう、左上へ動かす
     const name = card.getByTitle("OBC", { exact: true });
     const start = await placeOf(card);
-    await drag(page, await pointIn(name), { x: -60 * zoom, y: -40 * zoom });
+    await dragAndReload(name, { x: -60, y: -40 });
     await expect.poll(saved).toMatch(/^OBC\s+=/m);
     const moved = await settled(() => placeOf(card));
     expect(Math.abs(moved.x - start.x + 60)).toBeLessThanOrEqual(15);
@@ -54,7 +63,7 @@ test("system diagram: cards and frames are moved and resized with the mouse, and
     // 枠: 名前を持って動かすと、中のカードも一緒に動く
     const label = frame.locator("div.font-bold");
     const frameStart = await placeOf(frame);
-    await drag(page, await pointIn(label), { x: -50 * zoom, y: 30 * zoom });
+    await dragAndReload(label, { x: -50, y: 30 });
     await expect.poll(saved).toMatch(/^cdh\s+=/m);
     const frameMoved = await settled(() => placeOf(frame));
     expect(frameMoved.x).toBeLessThan(frameStart.x);
@@ -68,7 +77,7 @@ test("system diagram: cards and frames are moved and resized with the mouse, and
     const corner = frame.locator(".react-flow__resize-control.handle.bottom.right");
     await expect(corner).toBeVisible();
     const before = await saved();
-    await drag(page, await pointIn(corner), { x: 80 * zoom, y: 60 * zoom });
+    await dragAndReload(corner, { x: 80, y: 60 });
     await expect.poll(saved).not.toBe(before);
     const resized = await settled(() => placeOf(frame));
     expect(resized.w).toBeGreaterThan(frameMoved.w + 60);
