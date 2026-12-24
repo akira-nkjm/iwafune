@@ -1,7 +1,7 @@
 import type { Connection } from "@xyflow/react";
 import type { DesignView } from "@/api/types";
 import { getT } from "@/i18n";
-import type { DiagramModel } from "../model";
+import { type DiagramModel, ownerOf } from "../model";
 
 /** ドラッグで 2 つのハンドルを繋いだときの意味 */
 export type ConnectIntent =
@@ -21,8 +21,8 @@ function endOf(
   if (junction) return { junction: junction.net };
   const card = model.cards.find((c) => c.id === node);
   const port = card?.ports.find((p) => p.id === handle);
-  const part = card?.members[0];
-  if (!card || !port || !part || card.members.length > 1 || card.folded) return null;
+  const part = card ? ownerOf(card) : null;
+  if (!port || port.inner || !part) return null;
   return { part, port: port.port, net: nets.get(`${part}.${port.port}`) ?? null };
 }
 
@@ -36,7 +36,7 @@ export function portNetsOf(design: DesignView | undefined): Map<string, string |
 
 /**
  * 繋いだ 2 点から Op を決める: 分岐点に落とす → そのネットに参加 / 片方がネット付き → そちらに参加 /
- * 両方未接続 → 新しいネット。まとめたカード（×N）のポートは繋げない（どの部品か決まらないため）。
+ * 両方未接続 → 新しいネット。まとめたカード（×N）のポートと、たたんだ中の部品の端子は繋げない（どの部品か決まらないため）。
  */
 export function connectIntent(
   model: DiagramModel,

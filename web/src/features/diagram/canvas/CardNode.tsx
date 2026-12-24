@@ -1,12 +1,12 @@
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment } from "react";
 import type { ViewPortSide } from "@/api/types";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { toneBorder, toneTint, toneVar } from "@/lib/tone";
 import { CARD_H } from "../layout/geometry";
-import type { DiagramCard } from "../model";
+import { type DiagramCard, viewIdOf } from "../model";
 
 /** 線の端を手で付けた所（ハンドル ID・カードの側・その側の左か上の角からの距離 [px]） */
 export type Attachment = { id: string; side: ViewPortSide; offset: number };
@@ -18,6 +18,7 @@ export type CardNodeType = Node<
     ports: {
       id: string;
       port: string;
+      inner?: true;
       x: number;
       y: number;
       side: "left" | "right" | "top" | "bottom";
@@ -25,8 +26,8 @@ export type CardNodeType = Node<
     connectable: boolean;
     /** 線の端を手で付けた所（use-diagram-flow.ts）。その位置に端子を描く */
     attachments?: Attachment[];
-    /** たたんだグループのカードを開く */
-    onUnfold?: (group: string) => void;
+    /** たたんだカードを開く・組立品をたたむ（どちらでもないカードには無い） */
+    onToggleFold?: (group: string) => void;
   },
   "card"
 >;
@@ -65,9 +66,15 @@ function BreakableName({ name }: { name: string }) {
  * カードの幅は名前の長さで変えない（保存した位置と線を動かさないため）。長い名前は 2 行に折り返し（組立品と
  * 低いカードは 1 行のまま）、それでも収まらない分は省略記号にして、全体をツールチップで見せる。員数は省略しない。
  */
-export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
+export function CardNode({ id, data, width, height }: NodeProps<CardNodeType>) {
   const { card } = data;
   const td = useT().diagram;
+  const foldLabel = card.assembly
+    ? td.foldAssembly
+    : card.folded?.part
+      ? td.unfoldAssembly
+      : td.unfoldGroup;
+  const FoldIcon = card.assembly ? ChevronDown : ChevronRight;
   const stroke = toneVar[card.tone];
   const stacked = card.count > 1 && !card.assembly && !card.folded;
   const wraps = !card.assembly && (height ?? CARD_H) >= WRAP_MIN_H;
@@ -100,18 +107,18 @@ export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
             card.assembly ? "justify-start" : "justify-center",
           )}
         >
-          {card.folded && data.onUnfold && (
+          {data.onToggleFold && (
             <button
               type="button"
-              title={td.unfoldGroup}
-              aria-label={td.unfoldGroup}
+              title={foldLabel}
+              aria-label={foldLabel}
               className="nodrag nopan mr-0.5 shrink-0 rounded hover:bg-panel-2"
               onClick={(e) => {
                 e.stopPropagation();
-                if (card.folded) data.onUnfold?.(card.folded.group);
+                data.onToggleFold?.(viewIdOf(id));
               }}
             >
-              <ChevronRight size={13} />
+              <FoldIcon size={13} />
             </button>
           )}
           <span
@@ -157,14 +164,14 @@ export function CardNode({ data, width, height }: NodeProps<CardNodeType>) {
             id={p.id}
             type="source"
             position={sidePos[p.side]}
-            isConnectable={data.connectable && !p.id.includes("@")}
+            isConnectable={data.connectable && !p.inner && !p.id.includes("@")}
             className={
               p.id.includes("@")
                 ? "!opacity-0 !pointer-events-none"
                 : "!size-1.5 !min-h-0 !min-w-0 !border-0 !bg-ink-3"
             }
             style={{ left: p.x, top: p.y, transform: "translate(-50%, -50%)" }}
-            title={`${card.members.join(", ")}.${p.port}`}
+            title={p.inner ? p.port : `${card.folded?.part ?? card.members.join(", ")}.${p.port}`}
           />
         ))}
       {/* 線の端を手で付けた所の端子（位置はカードの大きさの中に収める） */}

@@ -235,20 +235,26 @@ export function useDiagramFlow(
     (_: unknown, node: Node, dragged: Node[]) => {
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
       setMoved((m) => new Set([...m, ...list.map((n) => n.id)]));
-      const pos = list.map((n) => ({
-        id: viewIdOf(n.id),
-        x: snap(n.position.x),
-        y: snap(n.position.y),
-        w: n.width ? snap(n.width) : null,
-        h: n.height ? snap(n.height) : null,
-      }));
+      const folded = new Set(model?.cards.filter((c) => c.folded).map((c) => c.id));
+      const pos = list.map((n) => {
+        const id = viewIdOf(n.id);
+        // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す
+        const open = folded.has(n.id) ? saved.get(id) : null;
+        return {
+          id,
+          x: snap(n.position.x),
+          y: snap(n.position.y),
+          w: folded.has(n.id) ? (open?.w ?? null) : n.width ? snap(n.width) : null,
+          h: folded.has(n.id) ? (open?.h ?? null) : n.height ? snap(n.height) : null,
+        };
+      });
       setPending((p) => new Map([...p, ...pos.map((x) => [x.id, x] as const)]));
       // 保存できなかったら、保存待ちの位置を取り消して元の位置に戻す
       const undo = () =>
         setPending((p) => new Map([...p].filter(([id]) => !pos.some((x) => x.id === id))));
       persist(pos, getT().diagram.moveSummary(list.map((n) => viewIdOf(n.id)).join(", ")), undo);
     },
-    [persist],
+    [persist, model, saved],
   );
   // 手で動かした印と保存待ちの位置を捨てる（配置を戻す・元に戻す・やり直す前に。保存した位置だけを描くように）
   const resetMoved = useCallback(() => {

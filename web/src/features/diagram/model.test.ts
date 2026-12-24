@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView, NetView, PartRow } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { buildModel, cardNodeId, endNames, groupNodeId } from "./model";
+import { connectIntent } from "./editing/connect";
+import { buildModel, cardNodeId, endNames, groupNodeId, ownerOf } from "./model";
 import type { Layer } from "./power";
 
 const both = new Set<Layer>(["power", "signal"]);
@@ -393,5 +394,162 @@ describe("グループをたたむ", () => {
     for (const e of m.edges)
       if (e.source.node === cardNodeId("bus") || e.target.node === cardNodeId("bus"))
         expect(e.detach).toBeNull();
+  });
+});
+
+/** PCDU を組立品にし、TRX を中に入れた設計。RW_X は外。どちらも P5V と CAN につながる */
+function withAssembly(): DesignView {
+  return {
+    ...fixture,
+    parts: fixture.parts.map((p) => (p.id === "TRX" ? { ...p, parent: "PCDU" } : p)),
+    tree: fixture.tree.map((n) =>
+      n.id === "TRX"
+        ? { ...n, parent: "PCDU" }
+        : n.id === "PCDU"
+          ? { ...n, children: ["TRX"] }
+          : n.id === "comm"
+            ? { ...n, children: [] }
+            : n,
+    ),
+  };
+}
+
+describe("組立品をたたむ", () => {
+  const id = cardNodeId("PCDU");
+  const build = (design: DesignView, folded: string[], hidden: string[] = []) =>
+    buildModel(design, {
+      layers: both,
+      mergeSiblings: false,
+      foldedGroups: new Set(folded),
+      hiddenSystems: new Set(hidden) as never,
+    });
+  /** 組立品自身を、すべてのネットから外した設計 */
+  const withoutOwnNets = (): DesignView => {
+    const d = withAssembly();
+    return {
+      ...d,
+      nets: d.nets.map((n) => ({
+        ...n,
+        hub: n.hub?.port.part === "PCDU" ? null : n.hub,
+        members: n.members.filter((m) => m.part !== "PCDU"),
+      })),
+    };
+  };
+
+  it("中のカードごと 1 枚になり、開くと元に戻る", () => {
+    const open = build(withAssembly(), []).cards;
+    expect(open.find((c) => c.id === id)?.assembly).toBe(true);
+    expect(open.map((c) => c.id)).toContain(cardNodeId("TRX"));
+    const cards = build(withAssembly(), ["PCDU"]).cards;
+    const card = cards.find((c) => c.id === id);
+    expect(card?.assembly).toBe(false);
+    expect(card?.folded).toEqual({ group: "PCDU", parts: 1, part: "PCDU" });
+    expect(card?.parent).toBe(groupNodeId("power"));
+    expect(card?.members).toEqual(["PCDU", "TRX"]);
+    expect(cards.map((c) => c.id)).not.toContain(cardNodeId("TRX"));
+  });
+
+  it("組立品自身のポートは名前のまま残し、同じネットの中の部品もそこに合わせる", () => {
+    const m = build(withAssembly(), ["PCDU"]);
+    const own = fixture.parts.find((p) => p.id === "PCDU")?.ports.map((p) => p.id);
+    const card = m.cards.find((c) => c.id === id);
+    const connected = withAssembly().nets.flatMap((n) => n.members);
+    const shown = card?.ports ?? [];
+    expect(shown.filter((p) => !p.inner).map((p) => p.port)).toEqual(
+      own?.filter((p) => !(card?.bundled ?? []).includes(p)),
+    );
+    // 自身のポートと同じネットには、中の部品の端子を別に出さない
+    for (const p of shown.filter((x) => x.inner)) {
+      const net = fixture.nets.find((n) => n.id === p.port);
+      expect(net?.members.some((x) => x.part === "PCDU")).toBe(false);
+    }
+    expect(connected.length).toBeGreaterThan(0);
+    for (const e of m.edges) expect(e.source.node).not.toBe(e.target.node);
+    const power = m.edges.find((e) => e.layer === "power");
+    expect(power?.ends.startsWith("PCDU.")).toBe(true);
+    // 中の部品も合流している線は、切り離せない
+    expect(power?.detach).toBeNull();
+  });
+
+  it("組立品がネットにつながっていなくても、中の部品の線はネットの端子につながる", () => {
+    const m = build(withoutOwnNets(), ["PCDU"]);
+    const inner = m.cards.find((c) => c.id === id)?.ports.filter((p) => p.inner) ?? [];
+    expect(inner.length).toBeGreaterThan(0);
+    const ports = new Set(inner.map((p) => p.id));
+    const touching = m.edges.flatMap((e) => [e.source, e.target]).filter((e) => e.node === id);
+    expect(touching.length).toBeGreaterThan(0);
+    for (const e of touching) expect(ports.has(e.port ?? "")).toBe(true);
+  });
+
+  it("ネットと同じ名前のポートがあっても、端子は混ざらない", () => {
+    const d = withoutOwnNets();
+    const net = d.nets.find((n) => n.members.some((m) => m.part === "TRX")) as NetView;
+    const design = {
+      ...d,
+      parts: d.parts.map((p) =>
+        p.id === "PCDU"
+          ? {
+              ...p,
+              ports: [{ ...(p.ports[0] as PartRow["ports"][number]), id: net.id, net: null }],
+            }
+          : p,
+      ),
+    } as DesignView;
+    const ports = build(design, ["PCDU"]).cards.find((c) => c.id === id)?.ports ?? [];
+    const same = ports.filter((p) => p.port === net.id);
+    expect(same.map((p) => p.inner ?? false).sort()).toEqual([false, true]);
+    expect(new Set(same.map((p) => p.id)).size).toBe(2);
+  });
+
+  it("自身のポートからはドラッグで接続でき、中の部品の端子からはできない", () => {
+    const m = build(withoutOwnNets(), ["PCDU"]);
+    const card = m.cards.find((c) => c.id === id);
+    if (!card) throw new Error("no card");
+    expect(ownerOf(card)).toBe("PCDU");
+    const own = card.ports.find((p) => !p.inner);
+    const inner = card.ports.find((p) => p.inner);
+    const wheel = m.cards.find((c) => c.id === cardNodeId("RW_X"));
+    const to = { target: cardNodeId("RW_X"), targetHandle: wheel?.ports[0]?.id ?? null };
+    expect(connectIntent(m, { source: id, sourceHandle: own?.id ?? null, ...to }).kind).not.toBe(
+      "invalid",
+    );
+    expect(connectIntent(m, { source: id, sourceHandle: inner?.id ?? null, ...to }).kind).toBe(
+      "invalid",
+    );
+  });
+
+  it("組立品の系を隠すと、中の部品が残っても自身のポートは出さない", () => {
+    const m = build(withAssembly(), ["PCDU"], ["power"]);
+    const card = m.cards.find((c) => c.id === id);
+    expect(card).toBeDefined();
+    expect(card?.ports.every((p) => p.inner)).toBe(true);
+  });
+
+  it("外側のグループをたたむと、たたんだ組立品も一緒に入る", () => {
+    const d = withAssembly();
+    const design: DesignView = {
+      ...d,
+      parts: d.parts.map((p) => (p.id === "PCDU" ? { ...p, parent: "bus" } : p)),
+      tree: [
+        ...d.tree.map((n) =>
+          n.id === "PCDU"
+            ? { ...n, parent: "bus" }
+            : n.id === "power"
+              ? { ...n, children: ["bus"] }
+              : n,
+        ),
+        {
+          id: "bus",
+          node: "group" as const,
+          label_en: null,
+          system: "power",
+          label: "BUS",
+          parent: "power",
+          children: ["PCDU"],
+        },
+      ],
+    };
+    const folded = build(design, ["bus", "PCDU"]).cards.filter((c) => c.folded);
+    expect(folded.map((c) => c.folded)).toEqual([{ group: "bus", parts: 2 }]);
   });
 });

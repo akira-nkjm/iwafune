@@ -36,6 +36,8 @@ export const diagramJa = {
     autoLayoutSummary: "枠とカードの位置を自動に戻す",
     foldGroup: "このグループをたたむ",
     unfoldGroup: "このグループを開く",
+    foldAssembly: "この組立品をたたむ",
+    unfoldAssembly: "この組立品を開く",
     foldedParts: (n: number) => `部品 ${n} 点`,
     resizeSummary: (id: string) => `${id} の枠の大きさ`,
     moveSummary: (ids: string) => `${ids} の位置`,

@@ -3,7 +3,7 @@ import type { ViewNodePos } from "@/api/types";
 
 import type { DiagramLayout } from "../layout/geometry";
 import { waypointKey } from "../layout/routes";
-import { type DiagramModel, viewIdOf } from "../model";
+import { type DiagramCard, type DiagramModel, ownerOf, viewIdOf } from "../model";
 
 function parentsOf(model: DiagramModel): Map<string, string | null> {
   const m = new Map<string, string | null>();
@@ -19,6 +19,17 @@ function depth(id: string, parents: Map<string, string | null>): number {
   return n;
 }
 
+/**
+ * 手で置いたたたんだカードの重なりの順。手で置いた場所は自動配置の線が避けないので、線より手前に出し、開くボタンを
+ * 線の当たり判定で塞がない。React Flow は線の順に、枠の中にある端のカードの順を足す（getElevatedEdgeZIndex）ので、
+ * このカードにつながる線は、足した結果がほかの線と同じくらい（LINE_Z_TOP）になるように下げる
+ */
+const RAISED_Z = 100;
+const LINE_Z = 5;
+const LINE_Z_TOP = 20;
+const raised = (c: DiagramCard, saved: ReadonlyMap<string, ViewNodePos>) =>
+  c.folded !== undefined && saved.has(viewIdOf(c.id));
+
 /** 表示モデル + 自動配置（+ 保存した位置）→ React Flow のノード。親を子より先に並べる */
 export function flowNodes(
   model: DiagramModel,
@@ -32,17 +43,17 @@ export function flowNodes(
   const parents = parentsOf(model);
   // 保存した位置と大きさを優先する。枠（`fit`）は、保存した大きさが自動配置で並べた中身より小さければ中身に合わせて
   // 広げる（自動配置の並べ方が変わったとき、中のカードが枠からはみ出さないように）
-  // たたんだカードは、同じ ID の枠の保存した位置を使わない（開いたときの枠の位置・大きさは別に残してある）
+  // たたんだカードは、開いたときの枠（組立品）と同じ位置に置く。保存した大きさは開いたときのものなので使わない
   const foldedIds = new Set(model.cards.filter((c) => c.folded).map((c) => c.id));
   const place = (id: string, fit = false) => {
-    const s = foldedIds.has(id) ? undefined : saved.get(viewIdOf(id));
+    const s = saved.get(viewIdOf(id));
     const b = layout.boxes.get(id) ?? { x: 0, y: 0, width: 150, height: 52 };
     const size = (stored: number | null | undefined, auto: number) =>
       stored == null ? auto : fit ? Math.max(stored, auto) : stored;
     return {
       position: s ? { x: s.x, y: s.y } : { x: b.x, y: b.y },
-      width: size(s?.w, b.width),
-      height: size(s?.h, b.height),
+      width: size(foldedIds.has(id) ? null : s?.w, b.width),
+      height: size(foldedIds.has(id) ? null : s?.h, b.height),
     };
   };
   const byDepth = <T extends { id: string }>(xs: T[]) =>
@@ -76,13 +87,15 @@ export function flowNodes(
       ...p,
       parentId: c.parent ?? undefined,
       deletable: false,
-      draggable: !c.folded,
-      zIndex: 2 + depth(c.id, parents),
+      // たたむと親の枠も小さくなるので、開いた枠の位置のままだと枠の外に出ることがある。枠の中に収める
+      ...(c.folded && c.parent ? { extent: "parent" as const } : {}),
+      zIndex: raised(c, saved) ? RAISED_Z : 2 + depth(c.id, parents),
       data: {
         card: c,
         selected: false,
-        connectable: c.members.length === 1 && !c.folded,
-        onUnfold: opts.onToggleFold,
+        connectable: ownerOf(c) !== null,
+        // 中のカードを系ごと隠した組立品はたためない（たたんでも見た目が変わらない）
+        onToggleFold: c.folded || (c.assembly && hasContent(c.id)) ? opts.onToggleFold : undefined,
         ports: c.ports.flatMap((port) => {
           const at = layout.ports.get(port.id);
           return at ? [{ ...port, ...at }] : [];
@@ -115,10 +128,10 @@ export function flowEdges(
   saved: ReadonlyMap<string, ViewNodePos>,
 ): Edge[] {
   const parents = parentsOf(model);
-  const folded = new Set(model.cards.filter((c) => c.folded).map((c) => c.id));
+  const inFront = new Set(model.cards.filter((c) => c.parent && raised(c, saved)).map((c) => c.id));
   const stale = (id: string): boolean => {
     for (let p: string | null = id; p; p = parents.get(p) ?? null)
-      if (moved.has(p) || (!folded.has(p) && saved.has(viewIdOf(p)))) return true;
+      if (moved.has(p) || saved.has(viewIdOf(p))) return true;
     return false;
   };
   return model.edges.map((e) => {
@@ -131,7 +144,8 @@ export function flowEdges(
       sourceHandle: e.source.port ?? "j",
       target: e.target.node,
       targetHandle: e.target.port ?? "j",
-      zIndex: 5,
+      zIndex:
+        inFront.has(e.source.node) || inFront.has(e.target.node) ? LINE_Z_TOP - RAISED_Z : LINE_Z,
       data: {
         routeKey: waypointKey(e),
         nets: e.nets,

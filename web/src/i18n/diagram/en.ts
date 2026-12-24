@@ -39,6 +39,8 @@ export const diagramEn: typeof diagramJa = {
     autoLayoutSummary: "Reset group and card positions",
     foldGroup: "Fold this group",
     unfoldGroup: "Unfold this group",
+    foldAssembly: "Fold this assembly",
+    unfoldAssembly: "Unfold this assembly",
     foldedParts: (n: number) => `${n} ${n === 1 ? "part" : "parts"}`,
     resizeSummary: (id: string) => `Resize ${id}`,
     moveSummary: (ids: string) => `Move ${ids}`,
