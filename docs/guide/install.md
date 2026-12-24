@@ -157,6 +157,8 @@ To do this, `fune` asks GitHub for the latest release at most once a day. The ti
 
 `fune` does not check or notice when stderr is not a terminal (pipes), when `CI` is set, inside a container, with `--json`, for `fune self-update` itself, or in the beta build (`fune-beta`). To turn it off, set `FUNE_NO_UPDATE_CHECK=1`. The container image sets it.
 
+The lookup does not read your `.curlrc`, so an `output`, `write-out`, `stderr` or `retry` setting there cannot change it. This also means a proxy written only in `.curlrc` is not used; set `HTTPS_PROXY` (or `https_proxy`) for the lookup to use a proxy, or turn the lookup off.
+
 ## Optional data sets
 
 A few analyses use data that is too large to bundle. Until you fetch the data, they report it as a missing input and do not run. Check what is cached:
