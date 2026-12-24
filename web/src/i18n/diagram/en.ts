@@ -42,6 +42,7 @@ export const diagramEn: typeof diagramJa = {
     foldAssembly: "Fold this assembly",
     unfoldAssembly: "Unfold this assembly",
     foldedParts: (n: number) => `${n} ${n === 1 ? "part" : "parts"}`,
+    loosePorts: (n: number) => `${n} ${n === 1 ? "port" : "ports"} without a line`,
     resizeSummary: (id: string) => `Resize ${id}`,
     moveSummary: (ids: string) => `Move ${ids}`,
     connectSummary: (port: string, net: string) => `Connect ${port} to ${net}`,

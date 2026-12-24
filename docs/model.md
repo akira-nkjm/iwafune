@@ -2610,7 +2610,8 @@ The conditions for the automatic layout are as follows (`web/src/features/diagra
 - Compaction: frames placed in cells are pulled toward their line counterparts, horizontally and then vertically (the median of positions aligned with the counterparts). Frames in the same band keep their
   order and leave a gap of at least 64 px. Extra gaps left by the cell sizes and line lengths shrink, and frames do not come too close to each other.
 - The side (top, bottom, left, right) of a terminal is chosen by where the counterpart (average) of its lines lies farthest outside the card. Terminals on the same side are lined up in the order of their counterparts' positions
-  (24 px on left and right sides; on top and bottom sides, a spacing at which the terminal names do not overlap), and the card is enlarged to fit the number of terminals. The length of the card's name does not enlarge it: a long name wraps inside the card (the heading of an assembly, and a card whose saved height is too low for it, does not wrap), and the part that does not fit is cut off with "…", so that saved positions and routes stay valid.
+  (when the counterparts stand in one line as seen from the card, that is, their positions along the side differ by less than half a card, the lines to the far ones go around the near ones, so the far ones are put on the outer side of the row; the reverse is also tried, and the cheaper diagram is used. Terminals joined to the same card follow the order of that card's terminals)
+  (24 px on left and right sides; on top and bottom sides, a spacing at which the terminal names do not overlap), and the card is enlarged to fit the number of terminals that have a line. Ports without a line are not lined up and do not affect the card's size: the card shows "+N" at its corner, and pressing it lists their names, from which a connection can be started. While a connection is being dragged from another card, dots appear for them on the free part of the card's edge (and for the ports merged into another port's line). The length of the card's name does not enlarge it: a long name wraps inside the card (the heading of an assembly, and a card whose saved height is too low for it, does not wrap), and the part that does not fit is cut off with "…", so that saved positions and routes stay valid.
   For a terminal from which many lines come out (a bus), lines whose counterpart is on the opposite side of the card (behind it) get a branch point on the counterpart's side
   and come out from there (it is the same terminal, so the end name is the same. This avoids lines that go around the card to return to a terminal behind it). Branch points are lined up
   on the side like terminals, and for lines whose ends were reattached by hand, the manually chosen position takes priority.
@@ -2619,15 +2620,15 @@ The conditions for the automatic layout are as follows (`web/src/features/diagra
   1.5 where it runs right beside another net's line in parallel, 40 where it bends on another net's line, 0.4 inside a frame containing neither end, and
   3 where it runs along a frame's edge (and one grid cell inside and outside it). On a line of the same net it is 0.9, so branches share a trunk. After drawing all lines,
   they are removed and redrawn one at a time. The route's ends are the terminal points (the outward edge of the terminal, where React Flow connects lines).
-- Lines (of all layers) are drawn for the 6 candidates with the smallest estimates, and the one with the smallest "20 × number of lines with no route found + 0.5 × number of line crossings + 4 ×
-  number of overlaps + 8 × aspect-ratio deviation (difference of the log of the ratio) + 0.4 × number of bends + total line length / the diagram's diagonal" is used
-  (lines of the same terminal or the same net are not counted as crossings or overlaps). The result is the same every time. Fewer crossings are better, but they are not weighed as heavily as bends and
-  length (crossings are drawn with hops, so they remain readable).
+- Lines (of all layers) are drawn for the 6 candidates with the smallest estimates, and the one with the smallest "20 × number of lines with no route found + 1 × number of line crossings + 4 ×
+  number of overlaps + 2 × number of pairs of terminal names that overlap + 1 × number of lines passing through a frame of neither end + 8 × aspect-ratio deviation (difference of the log of the ratio) + 0.4 × number of bends + total line length / the diagram's diagonal" is used
+  (lines of the same terminal or the same net are not counted as crossings or overlaps). The result is the same every time. Fewer crossings are better, but they are weighed less than overlaps and unreadable names (crossings are drawn with hops, so they remain readable).
 - Reselecting terminals: with all lines of the chosen candidate drawn, the next proposal is made for each terminal, and those that lower the cost of redrawing only that terminal's lines (other
   lines unchanged) are kept (`refine.ts`).
   - Side: from the other three sides, the terminal comes out at the position closest to its line counterpart that does not overlap other terminals of the same card (if none is free,
     just outside the lined-up terminals; the card grows as terminals increase, so this is anticipated)
   - Position: a line that leaves the terminal, shifts sideways and heads outward again (a step) is straightened by shifting the terminal along the side by the step
+  - Swap: neighbouring terminals on a side trade places, where a line of either crosses another line
   Proposals are tried one at a time, up to 6, in order of largest gain, and only those that lower the total cost are adopted. If any were adopted, proposals are generated again, repeating up to 4 times
   (because moving one terminal can open space for another to move. Example: moving the OBC's SPW1 down lets LVDS1 move left).
   The side of a terminal is decided by the direction of the counterpart's center, but actual lines go around cards in between and around the trunk of the same net, so reselecting can make lines shorter
@@ -2635,9 +2636,9 @@ The conditions for the automatic layout are as follows (`web/src/features/diagra
 - The layout runs in a Web Worker so that the page stays responsive, and its result (frame and card positions and terminals, before the lines of the shown layers are drawn) is kept in memory and in the browser (IndexedDB) under a key made from the layout input and `LAYOUT_VERSION`. The same input always gives the same diagram, so a kept result is used as is. Positions and routes saved in `view/electrical.toml` are applied on top and never enter the key.
 - Frames with no lines (such as the structure) are made a 3-column grid and placed below or to the right of the diagram, whichever brings the whole closer to 16:10.
 - A line's label (protocol name) is attached only once to lines of the same protocol coming from the same terminal, and is placed beside the line where it does not overlap cards, frame headings,
-  other labels or lines.
+  terminal names (also the name of a single line), other labels or lines. The label is left out if there is no such place.
 - Terminal names are placed beside the line outside the card (to the right of the line for top and bottom sides, above the line for left and right sides). Terminals on the top and bottom sides are lined up at a spacing at which the longest name
-  does not reach the adjacent line (and are not brought closer than this spacing when the position along the side is reselected).
+  does not reach the adjacent line (and are not brought closer than this spacing when the position along the side is reselected). Where a name is longer than the gap to the next card, the gap is widened to fit it; names that face each other in the same frame share the gap.
 - Crossings are drawn with hops (semicircles), placed where a horizontal line passes over another net's vertical line. They are also put on hand-drawn lines and on lines reconnected after moving a card
   (the route each line draws is shared through `line-store.ts`).
 - Positions saved by manual moves take priority over the automatic layout (if a saved frame's size is smaller than its contents arranged automatically, it is widened to fit the contents).

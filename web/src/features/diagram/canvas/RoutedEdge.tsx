@@ -86,7 +86,7 @@ function geometry(props: Props, preview: Pt[] | null) {
 
 const NO_NETS: string[] = [];
 
-/** この線の端に縦に並ぶ端子の名前の箱。経路の向きではなく、名前を描くのと同じ端子の側で決める（LineLabels） */
+/** この線の端に書く端子の名前の箱（まとめた線は縦に並んだ名前の全体）。経路の向きではなく、名前を描くのと同じ端子の側で決める（LineLabels） */
 function nameBoxes(props: Props): Box[] {
   const { data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition } = props;
   return (
@@ -94,10 +94,7 @@ function nameBoxes(props: Props): Box[] {
       [data?.sourceLabel, { x: sourceX, y: sourceY }, sourcePosition],
       [data?.targetLabel, { x: targetX, y: targetY }, targetPosition],
     ] as const
-  ).flatMap(([label, at, side]) => {
-    const names = endNames(label ?? "");
-    return names.length > 1 ? [endNamesBox(at, sideOf(side), names)] : [];
-  });
+  ).flatMap(([label, at, side]) => (label ? [endNamesBox(at, sideOf(side), endNames(label))] : []));
 }
 
 /**
@@ -115,7 +112,7 @@ function useLineLabel(
   const { getNodes, getInternalNode } = useReactFlow();
   const store = useContext(LineStoreContext);
   const text = props.data?.label ?? "";
-  // 避けるもの: カードと、枠の見出しの帯と、線の端に並ぶ端子の名前（自動配置のラベルと同じ。layout.ts）。ほかの線の
+  // 避けるもの: カードと、枠の見出しの帯と、線の端の端子の名前（自動配置のラベルと同じ。layout.ts）。ほかの線の
   // 名前は、いま描いている場所で見る（変われば useOtherLines の購読で描き直す）
   const obstacles: Box[] = getNodes()
     .filter((n) => n.type === "card" || n.type === "container")

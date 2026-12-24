@@ -47,9 +47,17 @@ export interface DiagramCard {
   ports: { id: string; port: string; inner?: true }[];
   /**
    * 線を 1 本にまとめたので（`aggregate`）、端子を描かないポートの名前。線はまとめた先頭のポートの端子から出て、
-   * 名前は線の端に並べて書く。無ければ省く（端子の間隔を決めるときだけ読む。layout/ports.ts）
+   * 名前は線の端に並べて書く。無ければ省く（端子の間隔を決めるとき（layout/ports.ts）と、つなぐドラッグの間だけ
+   * 点を出すとき（canvas/port-dots.ts）に読む）
    */
   bundled?: string[];
+  /** `bundled` と同じく端子を描かない、たたんだ中の部品のネットの端子（つなげないので、点を出さない） */
+  bundledInner?: string[];
+  /**
+   * 線はあるが、相手のカードを系ごと隠したので出ないポートの名前。もともと線の無いポートと違い、端子を残す
+   * （layout/ports.ts の loosePorts）。無ければ省く
+   */
+  hiddenEnds?: string[];
   assembly: boolean;
   /**
    * たたんだグループか組立品（開くための ID と、中の部品の数）。中の部品の線の端子はネットごと。
@@ -95,6 +103,10 @@ export interface DiagramModel {
  */
 export const groupNodeId = (id: string) => `group:${id}`;
 export const cardNodeId = (id: string) => `card:${id}`;
+/** カード（ノード ID）のポートの ID（React Flow のハンドル ID にもなる） */
+export const portId = (card: string, port: string) => `${card}::${port}`;
+/** たたんだ中の部品につながるネットの端子の ID。同じ名前のポートと混ざらないように分ける */
+const innerId = (card: string, net: string) => portId(card, `net:${net}`);
 export const junctionNodeId = (net: string) => `junction:${net}`;
 
 /** ノード ID → 図の保存（`view/<view>.toml` の `nodes`）の ID（部品・グループ・ネットの ID そのもの） */
@@ -165,7 +177,7 @@ function buildCards(design: DesignView, merge: boolean): CardIndex {
       members: group.map((p) => p.id),
       count,
       parent: parentNode(first),
-      ports: first.ports.map((x) => ({ id: `${id}::${x.id}`, port: x.id })),
+      ports: first.ports.map((x) => ({ id: portId(id, x.id), port: x.id })),
       assembly: isAssembly(first.id),
     });
   }
@@ -333,21 +345,16 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
   const junctions: DiagramJunction[] = [];
   const raw: DiagramEdge[] = [];
   const usedPorts = new Set<string>();
+  // 系を隠さなければ線の出るポート（下で隠した系の端を落とす前に集める。たたんでも、たたまなくても同じになるように）
+  const wiredPorts = new Set<string>();
 
   for (const net of design.nets.toSorted((a, b) => a.id.localeCompare(b.id))) {
     const layer = layerOf(net);
     if (!opts.layers.has(layer)) continue;
-    // 隠した系の部品が中心（ハブ）の線は、たたんだカードの中にあっても丸ごと出さない
-    // （隠れたハブを残りの端どうしの線に置き換えない。たたまなければカードごと消えるのと同じ）
-    const hubPart = net.hub?.port.part;
-    const hubCard = hubPart ? cardOfPart.get(hubPart) : undefined;
-    const hubSystem = hubPart ? partSystem.get(hubPart) : undefined;
-    if (hubCard && foldedCards.has(hubCard) && hubSystem && opts.hiddenSystems?.has(hubSystem))
-      continue;
     // 端子: 部品のポート。たたんだカードの中の部品はネットごとに 1 つにまとめ、組立品自身のポートが同じネットに
     // あればそのポートに合わせる（同じ所へ行く端子を 2 つ出さない）
     const terminal = (card: string, part: string, port: string): Omit<End, "card"> => {
-      const own = (name: string) => ({ id: `${card}::${name}`, port: name });
+      const own = (name: string) => ({ id: portId(card, name), port: name });
       if (!foldedCards.has(card)) return { ...own(port), part, inner: false };
       const owner = cardById.get(card)?.folded?.part;
       if (part === owner) return { ...own(port), part, inner: false };
@@ -357,8 +364,22 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
           ? net.members.find((m) => m.part === owner && m.port)?.port
           : undefined;
       if (owner && shared) return { ...own(shared), part: owner, inner: true };
-      return { id: `${card}::net:${net.id}`, port: net.id, part, inner: true };
+      return { id: innerId(card, net.id), port: net.id, part, inner: true };
     };
+    const wired = new Set(
+      net.members.flatMap(({ part, port }) => {
+        const card = part ? cardOfPart.get(part) : undefined;
+        return card && port ? [terminal(card, part ?? "", port).id] : [];
+      }),
+    );
+    if (wired.size > 1) for (const id of wired) wiredPorts.add(id);
+    // 隠した系の部品が中心（ハブ）の線は、たたんだカードの中にあっても丸ごと出さない
+    // （隠れたハブを残りの端どうしの線に置き換えない。たたまなければカードごと消えるのと同じ）
+    const hubPart = net.hub?.port.part;
+    const hubCard = hubPart ? cardOfPart.get(hubPart) : undefined;
+    const hubSystem = hubPart ? partSystem.get(hubPart) : undefined;
+    if (hubCard && foldedCards.has(hubCard) && hubSystem && opts.hiddenSystems?.has(hubSystem))
+      continue;
     const seen = new Map<string, End>();
     for (const m of net.members) {
       const { part } = m;
@@ -467,12 +488,14 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
     cards: cards.map((c) => {
       const inner = [...(foldedPorts.get(c.id) ?? [])]
         .sort()
-        .map((net) => ({ id: `${c.id}::net:${net}`, port: net, inner: true as const }));
+        .map((net) => ({ id: innerId(c.id, net), port: net, inner: true as const }));
       // 隠した系の組立品は、たたむ前はカードごと消えるので、自身のポートは出さない
       const system = c.folded?.part ? partSystem.get(c.folded.part) : undefined;
       const own = system && opts.hiddenSystems?.has(system) ? [] : c.ports;
       const all: DiagramCard["ports"] = [...own, ...inner];
-      const bundled = all.filter((p) => bundledPorts.has(p.id)).map((p) => p.port);
+      const namesOf = (inner: boolean) =>
+        all.filter((p) => bundledPorts.has(p.id) && !!p.inner === inner).map((p) => p.port);
+      const [bundled, bundledInner] = [namesOf(false), namesOf(true)];
       return {
         ...c,
         // 単一部品のカードは未接続のポートも残す（そこから新しいネットを作れるように）。まとめたカードは接続済みだけ
@@ -482,19 +505,32 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
             (usedPorts.has(p.id) || p.port === "" || (ownerOf(c) !== null && !p.inner)),
         ),
         ...(bundled.length > 0 ? { bundled } : {}),
+        ...(bundledInner.length > 0 ? { bundledInner } : {}),
       };
     }),
     junctions,
     edges,
     legend,
   };
-  const visible = opts.hiddenSystems ? visibleModel(model, design, opts.hiddenSystems) : model;
+  const visible = opts.hiddenSystems
+    ? withHiddenEnds(visibleModel(model, design, opts.hiddenSystems), wiredPorts)
+    : model;
   // 名前をそろえるのは、出す線が決まってから（隠した線の名前を、残る線に書かない）
   return { ...visible, edges: shareNames(visible.edges) };
 }
 
-/** まとめた線の端に並べる端子の名前の区切り */
-const NAME_SEPARATOR = ",";
+/** 系を隠さなければ線の出るポート（`wired`）のうち、系を隠した図に線が残らないものを、カードに書き添える */
+function withHiddenEnds(model: DiagramModel, wired: ReadonlySet<string>): DiagramModel {
+  const ends = new Set(model.edges.flatMap((e) => [e.source.port, e.target.port]));
+  const cards = model.cards.map((c) => {
+    const hiddenEnds = c.ports.filter((p) => wired.has(p.id) && !ends.has(p.id)).map((p) => p.port);
+    return hiddenEnds.length > 0 ? { ...c, hiddenEnds } : c;
+  });
+  return { ...model, cards };
+}
+
+/** まとめた線の端に並べる端子の名前の区切り。手で書いた設計の名前は「,」を含むことがあるので、使わない */
+const NAME_SEPARATOR = "\n";
 
 /** 線の端の名前を、端子 1 つずつに分ける（まとめた線は複数。1 行に 1 つずつ書く） */
 export const endNames = (label: string): string[] => label.split(NAME_SEPARATOR);
