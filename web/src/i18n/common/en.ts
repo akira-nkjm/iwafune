@@ -47,10 +47,11 @@ export const commonEn: typeof commonJa = {
       pan: "Pan",
       rotate: "Rotate",
       fit: "Fit all",
-      zoomHow:
+      zoomDiagramHow: "Trackpad: pinch. Mouse: Ctrl / ⌘ + wheel. Zooms about the pointer.",
+      zoom3dHow:
         "Trackpad: pinch. Mouse: wheel (Ctrl / ⌘ + wheel also works). Zooms about the pointer.",
       panDiagramHow:
-        "Trackpad: two-finger scroll. Mouse: middle-button drag, or left-drag on empty background.",
+        "Trackpad: two-finger scroll. Mouse: wheel for up and down, Shift + wheel for left and right. Middle-button drag, or left-drag on empty background, also works.",
       pan3dHow:
         "Trackpad: two-finger scroll. Mouse: middle- or right-button drag, or Shift + left drag.",
       rotateHow:
