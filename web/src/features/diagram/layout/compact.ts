@@ -1,5 +1,5 @@
 import type { WireEnds } from "./estimate";
-import { type Box, type Placement, snapDown, snapUp } from "./geometry";
+import { type Box, type Margin, NO_MARGIN, type Placement, snapDown, snapUp } from "./geometry";
 import type { Tree } from "./pack";
 
 /** いちばん外の枠どうしのすき間の最小 [px]。線が数本並んで通れる幅で、これより近づけない */
@@ -10,9 +10,15 @@ const ITERATIONS = 12;
 /**
  * 詰め: 格子の升目に置いたいちばん外の枠を、横・縦の順に、線の相手のほうへ寄せる（相手と揃う位置の中央値）。
  * 同じ帯（もう一方の向きで MIN_GAP 以内に重なる）にある枠とは、いまの並びの順と MIN_GAP のすき間を守るので、
- * 枠は重ならず、近づきすぎない。升目の大きさで空いていた余分なすき間と線の長さが縮む。`placement` を書き換える。
+ * 枠は重ならず、近づきすぎない。升目の大きさで空いていた余分なすき間と線の長さが縮む。
+ * `margins` の幅はすき間に足す。`placement` を書き換える。
  */
-export function compact(tree: Tree, placement: Placement, wires: readonly WireEnds[]): void {
+export function compact(
+  tree: Tree,
+  placement: Placement,
+  wires: readonly WireEnds[],
+  margins: ReadonlyMap<string, Margin> = new Map(),
+): void {
   const roots = tree.roots.filter((r) => placement.absolute.has(r) && placement.boxes.has(r));
   if (roots.length < 2) return;
   const rootOf = new Map<string, string>();
@@ -22,6 +28,10 @@ export function compact(tree: Tree, placement: Placement, wires: readonly WireEn
   };
   for (const r of roots) mark(r, r);
   const box = (id: string) => placement.boxes.get(id) as Box;
+  const margin = (id: string) => margins.get(id) ?? NO_MARGIN;
+  // 左（上）の `p` と右（下）の `q` の間に空けるすき間
+  const gapX = (p: string, q: string) => MIN_GAP + margin(p).right + margin(q).left;
+  const gapY = (p: string, q: string) => MIN_GAP + margin(p).bottom + margin(q).top;
   const pos = new Map(roots.map((r) => [r, { ...(placement.absolute.get(r) ?? { x: 0, y: 0 }) }]));
   // カードの中心の、いちばん外の枠の左上からの位置
   const offset = (id: string) => {
@@ -41,9 +51,10 @@ export function compact(tree: Tree, placement: Placement, wires: readonly WireEn
     const other = axis === "x" ? "y" : "x";
     const len = axis === "x" ? "width" : "height";
     const olen = axis === "x" ? "height" : "width";
+    const [gap, ogap] = axis === "x" ? [gapX, gapY] : [gapY, gapX];
     const sameBand = (p: string, q: string) => {
       const [a, b] = [pos.get(p)?.[other] ?? 0, pos.get(q)?.[other] ?? 0];
-      return a < b + box(q)[olen] + MIN_GAP && b < a + box(p)[olen] + MIN_GAP;
+      return a < b + box(q)[olen] + ogap(q, p) && b < a + box(p)[olen] + ogap(p, q);
     };
     for (let it = 0; it < ITERATIONS; it++) {
       let moved = false;
@@ -63,8 +74,8 @@ export function compact(tree: Tree, placement: Placement, wires: readonly WireEn
         for (const q of roots) {
           if (q === r || !sameBand(q, r)) continue;
           const qa = pos.get(q)?.[axis] ?? 0;
-          if (qa < at[axis]) lo = Math.max(lo, snapUp(qa + box(q)[len] + MIN_GAP));
-          else hi = Math.min(hi, snapDown(qa - MIN_GAP - box(r)[len]));
+          if (qa < at[axis]) lo = Math.max(lo, snapUp(qa + box(q)[len] + gap(q, r)));
+          else hi = Math.min(hi, snapDown(qa - gap(r, q) - box(r)[len]));
         }
         if (lo > hi) continue;
         const sorted = wants.toSorted((a, b) => a - b);

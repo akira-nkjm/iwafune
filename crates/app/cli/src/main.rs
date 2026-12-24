@@ -8,6 +8,7 @@
 //! | `cmd` | コマンドごとに service を呼び、結果を表示する |
 //! | `output` | 表・色・状態の行・JSON |
 //! | `diag` | 診断の表示（miette） |
+//! | `update_notice` | 新しい版の知らせ（端末のときだけ・1 日 1 回まで） |
 //!
 //! 終了コード: 0 正常 / 1 検証エラー / 2 引数エラー / 3 競合。
 
@@ -15,6 +16,7 @@ mod args;
 mod cmd;
 mod diag;
 mod output;
+mod update_notice;
 
 use clap::Parser;
 use fune_service::{ErrorKind, ServiceError};
@@ -37,7 +39,12 @@ fn main() -> ExitCode {
         }
     };
     let out = output::Out::new(cli.global.json, cli.global.color);
-    match cmd::run(&cli, &out) {
+    let lookup = update_notice::start(&cli.command, cli.global.json);
+    let result = cmd::run(&cli, &out);
+    if let Some(lookup) = lookup {
+        lookup.finish();
+    }
+    match result {
         Ok(code) => ExitCode::from(code),
         Err(e) => ExitCode::from(report(&out, &e)),
     }
