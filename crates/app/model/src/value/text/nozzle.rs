@@ -102,6 +102,34 @@ mod tests {
         }
     }
 
+    /// 座標系を書いた値は、文字列にすると座標系が落ちるので文字列にしない（コマンドでは JSON で渡る）。
+    #[test]
+    fn a_value_with_a_frame_has_no_text() {
+        use crate::value::{Value, value_to_text};
+        let mut n = nozzles_from_text(TEXT).unwrap();
+        assert!(value_to_text(&Value::Nozzles(n.clone())).is_some());
+        let straight = n.get_mut("straight").unwrap();
+        straight.position.as_mut().unwrap().frame = Some("part".into());
+        let position = straight.position.clone().unwrap();
+        assert_eq!(value_to_text(&Value::Nozzles(n)), None);
+        assert_eq!(value_to_text(&Value::Vec3(position)), None);
+    }
+
+    #[test]
+    fn numbers_that_are_not_finite_are_refused() {
+        let good = nozzles_from_text(TEXT).unwrap();
+        let edits: [fn(&mut Nozzle); 3] = [
+            |n| n.exhaust.x = f64::NAN,
+            |n| n.position.as_mut().unwrap().y = f64::INFINITY,
+            |n| n.half_angle.as_mut().unwrap().value = f64::NAN,
+        ];
+        for edit in edits {
+            let mut n = good.clone();
+            edit(n.get_mut("straight").unwrap());
+            assert!(si_nozzles(&n).is_err());
+        }
+    }
+
     #[test]
     fn si_values_check_the_dimensions() {
         let si = si_nozzles(&nozzles_from_text(TEXT).unwrap()).unwrap();

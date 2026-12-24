@@ -101,9 +101,11 @@ export const shellJa = {
     unsetChoice: "— （未設定）",
     noCandidates: "候補がありません",
     vector: {
-      direction: "x y z を空白で区切った単位ベクトル（部品座標）",
+      dimensionless: "x y z を空白で区切って打つ（単位なし。向きは単位ベクトル）",
       quantity: "x y z と単位を空白で区切って打つ（例: 0 0 50 mm）",
     },
+    /** 座標系を書いた値を欄で直せない理由 */
+    frame: "座標系（frame）を書いた値です。文字列では座標系を残せないので、TOML で直してください。",
     nozzles: {
       name: "名前",
       exhaust: "噴射の向き",
@@ -112,6 +114,8 @@ export const shellJa = {
       add: "ノズルを追加",
       remove: "削除",
       apply: "適用",
+      separator:
+        "欄の中に ; と : と、語 exhaust・position・half_angle は書けません。ノズルは 1 本ずつ行に分けてください。",
       hint: "噴射の向きは排気が出る向き（推力の逆）で、部品座標の単位ベクトルです。位置が空なら円錐の頂点（無ければ箱から出る点）、半角が空なら部品の噴流の半角を使います。",
     },
     // 欄では直せない値の型ごとの説明（`AttrReadOnlyReason`）

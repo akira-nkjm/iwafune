@@ -369,7 +369,7 @@ The cone is a circular cone with apex $\mathbf p_0$, cut off by a sphere of radi
 
 Without a written apex, the box face crossed by the axis sets it. The analysis tests the finite cone against each candidate obstacle box in the body frame.
 
-$\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q=\mathbf x-\mathbf p_0$ the vector to a point $\mathbf x$ of an obstacle box, in m. The carrier box axes and half-lengths are $\hat{\mathbf u}_i,h_i$. The first equation is the default apex. A point lies in the finite cone when the second and third conditions hold.
+$\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q=\mathbf x-\mathbf p_0$ the vector to a point $\mathbf x$ of an obstacle box, in m. The carrier box axes and half-lengths are $\hat{\mathbf u}_i,h_i$. The equation for $\mathbf p_0$ gives the default apex. A point lies in the finite cone when both the angle condition (with $\cos\theta$) and the range condition (with $R_{\mathrm c}$) hold.
 
 ```math
 \mathbf p_0=\mathbf r_0+\hat{\mathbf a}\min_{i:\,|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|>0}\frac{h_i}{|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|},\qquad

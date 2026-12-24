@@ -172,6 +172,14 @@ fn unreadable_values_are_reported_not_replaced() {
         ),
         ("cone_apex", "cone_apex = { x = 1.0, y = 0.0, z = 0.0 }\n"),
         (
+            "cone_apex",
+            "cone_apex = { x = 0.0, y = nan, z = 0.0, unit = \"m\" }\n",
+        ),
+        (
+            "nozzles",
+            "nozzles = { a = { exhaust = { x = nan, y = 0.0, z = 1.0 } } }\n",
+        ),
+        (
             "nozzles",
             "nozzles = { a = { exhaust = { x = 0.0, y = 0.0, z = 1.0 }, position = { x = 1.0, y = 0.0, z = 0.0, unit = \"kg\" } } }\n",
         ),
@@ -183,5 +191,20 @@ fn unreadable_values_are_reported_not_replaced() {
         assert_eq!(missing.len(), 1, "{bad}");
         assert!(format!("{:?}", missing[0]).contains(attr), "{missing:?}");
         assert!(drawn_cones(&ctx, &ctx.resolved.parts["THR"]).is_empty());
+    }
+}
+
+/// 判定できない半角（90° 以上）の噴流は、判定の一覧に理由つきで残り、3D にも描かない。
+#[test]
+fn a_plume_that_cannot_be_judged_is_not_drawn() {
+    for (deg, judged) in [(89.0, 1), (90.0, 0)] {
+        let (out, drawn) = run(&design(&part(
+            "thruster",
+            &format!(
+                "{SIZE}direction = {{ x = 0.0, y = 0.0, z = -1.0 }}\nplume_half_angle = {{ value = {deg:?}, unit = \"deg\" }}\n"
+            ),
+        )));
+        assert_eq!((out.cones.len(), drawn.len()), (judged, judged), "{deg}");
+        assert_eq!(out.skipped_carriers.len(), 1 - judged);
     }
 }

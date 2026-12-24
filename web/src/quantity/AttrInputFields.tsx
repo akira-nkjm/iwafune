@@ -22,11 +22,11 @@ export interface InputFieldProps<K extends AttrInput["kind"]> {
 /** 検証で弾かれた理由をその欄（パラメーターのパス）の下に出す */
 function WithError({ label, children }: { label: string; children: ReactNode }) {
   const error = useFieldError(label);
-  if (!error) return <>{children}</>;
+  // 理由の有無で要素の形を変えない（変えると欄が作り直され、弾かれた入力の下書きが消える）
   return (
-    <span className="inline-flex min-w-0 flex-col">
+    <span className={error ? "inline-flex min-w-0 flex-col" : "contents"}>
       {children}
-      <span className="px-1 text-[11px] text-neg-ink">{error}</span>
+      {error && <span className="px-1 text-[11px] text-neg-ink">{error}</span>}
     </span>
   );
 }
@@ -103,9 +103,23 @@ function TextField({ value, label, onCommit, disabled }: InputFieldProps<"text">
   );
 }
 
+/** 書かれているのに、欄に入れる文字列が無い値（座標系を書いた値。文字列で直すと座標系が落ちる） */
+const keepsFrame = (value: ValueView | undefined) =>
+  !!value && value.origin !== "unset" && value.input_text === undefined;
+
+/** 表示だけの値（ホバーで直し方を出す） */
+function ShownValue({ value, reason }: { value: ValueView | undefined; reason: string }) {
+  return (
+    <span className="block truncate font-mono text-[12px]" title={`${valueText(value)}\n${reason}`}>
+      {valueText(value)}
+    </span>
+  );
+}
+
 /** 3 成分のベクトル（`0 0 50 mm` のように打つ。Enter か欄を離れたときに確定。空では確定しない） */
 function VectorField({ input, value, label, onCommit, disabled }: InputFieldProps<"vector">) {
   const t = useT().quantity;
+  if (keepsFrame(value)) return <ShownValue value={value} reason={t.frame} />;
   return (
     <WithError label={label}>
       <CommitInput
@@ -113,7 +127,7 @@ function VectorField({ input, value, label, onCommit, disabled }: InputFieldProp
         allowEmpty={false}
         className="w-48 max-w-full"
         label={label}
-        title={input.dimension === "Dimensionless" ? t.vector.direction : t.vector.quantity}
+        title={input.dimension === "Dimensionless" ? t.vector.dimensionless : t.vector.quantity}
         placeholder={input.dimension === "Length" ? "0 0 50 mm" : "0 0 1"}
         value={value?.input_text ?? ""}
         onCommit={onCommit}
@@ -125,6 +139,8 @@ function VectorField({ input, value, label, onCommit, disabled }: InputFieldProp
 
 /** ノズルの表（押すと開く） */
 function NozzlesField({ value, label, onCommit, disabled }: InputFieldProps<"nozzles">) {
+  const t = useT().quantity;
+  if (keepsFrame(value)) return <ShownValue value={value} reason={t.frame} />;
   return (
     <WithError label={label}>
       <NozzlesEditor value={value} label={label} onCommit={onCommit} disabled={disabled} />
@@ -135,14 +151,7 @@ function NozzlesField({ value, label, onCommit, disabled }: InputFieldProps<"noz
 /** 欄では直せない値（理由は値の型。ホバーで直し方を出す） */
 function ReadOnlyField({ input, value }: InputFieldProps<"read_only">) {
   const t = useT().quantity;
-  return (
-    <span
-      className="block truncate font-mono text-[12px]"
-      title={`${valueText(value)}\n${t.readOnly[input.reason]}`}
-    >
-      {valueText(value)}
-    </span>
-  );
+  return <ShownValue value={value} reason={t.readOnly[input.reason]} />;
 }
 
 /** 量以外の入力の種類 → 欄の部品（種類を足すと、ここに足さない限り型エラーになる） */

@@ -31,7 +31,11 @@ fn si_view(si: f64, rv: &ResolvedValue) -> QuantityView {
 /// 解決済みの値 1 つを表示用に。
 pub(crate) fn value_view(attr: &str, rv: &ResolvedValue) -> ValueView {
     let value = match rv.value.get() {
-        None => ValueData::Unset,
+        // 単位の誤りなどで読めないノズルも、書かれたままの行を見せて直せるようにする
+        None => match &rv.authored {
+            Some(Value::Nozzles(n)) => nozzles_data(n),
+            _ => ValueData::Unset,
+        },
         Some(v) => value_data(v, rv),
     };
     let display = display_of(&value);
@@ -40,7 +44,7 @@ pub(crate) fn value_view(attr: &str, rv: &ResolvedValue) -> ValueView {
         value,
         display,
         input_text: match &rv.authored {
-            Some(v @ Value::Vec3(_)) => value_to_text(v),
+            Some(v @ (Value::Vec3(_) | Value::Nozzles(_))) => value_to_text(v),
             _ => None,
         },
         origin: rv.origin,
@@ -94,6 +98,12 @@ fn representative_state(states: &BTreeMap<String, QuantityView>) -> Option<Strin
         .iter()
         .max_by(|a, b| a.1.si.total_cmp(&b.1.si))
         .map(|(s, _)| s.clone())
+}
+
+fn nozzles_data(nozzles: &BTreeMap<String, Nozzle>) -> ValueData {
+    ValueData::Nozzles {
+        nozzles: nozzles.iter().map(nozzle_view).collect(),
+    }
 }
 
 fn nozzle_view((name, n): (&String, &Nozzle)) -> NozzleView {
@@ -162,11 +172,9 @@ fn value_data(v: &SiValue, rv: &ResolvedValue) -> ValueData {
                 si_values: values.clone(),
             }
         }
-        SiValue::Nozzles(_) => ValueData::Nozzles {
-            nozzles: match &rv.authored {
-                Some(Value::Nozzles(n)) => n.iter().map(nozzle_view).collect(),
-                _ => Vec::new(),
-            },
+        SiValue::Nozzles(_) => match &rv.authored {
+            Some(Value::Nozzles(n)) => nozzles_data(n),
+            _ => ValueData::Unset,
         },
         SiValue::Enum(s) => ValueData::Enum { value: s.clone() },
         SiValue::Bool(b) => ValueData::Bool { value: *b },
@@ -255,6 +263,36 @@ pub(crate) fn display_of(v: &ValueData) -> Option<String> {
 mod tests {
     use super::*;
     use fune_model::resolve::{ResolvedValue, SiScalar, SiValue};
+
+    /// 単位の違うノズルも、書かれた行を返す（直せるように）。座標系を書いた値は、欄に入れる文字列を返さない。
+    #[test]
+    fn authored_nozzles_are_shown_and_frames_block_typing() {
+        use fune_model::value::{ValueType, value_from_text};
+        let view = |v: Value| {
+            let rv = ResolvedValue {
+                value: fune_model::resolve::Cell::Unset,
+                origin: fune_model::resolve::Origin::Override,
+                evidence: fune_model::resolve::Evidence::Unsourced,
+                dimension: None,
+                display_unit: String::new(),
+                authored: Some(v),
+                from: None,
+                loc: None,
+            };
+            value_view("nozzles", &rv)
+        };
+        let text = "a: exhaust 0 0 -1, position 1 2 3 kg";
+        let v = value_from_text(text, ValueType::Nozzles).unwrap();
+        let shown = view(v.clone());
+        assert_eq!(shown.input_text.as_deref(), Some(text));
+        let ValueData::Nozzles { nozzles } = shown.value else {
+            panic!("nozzles")
+        };
+        assert_eq!(nozzles[0].position.as_deref(), Some("1 2 3 kg"));
+        let Value::Nozzles(mut n) = v else { panic!() };
+        n.get_mut("a").unwrap().exhaust.frame = Some("part".into());
+        assert_eq!(view(Value::Nozzles(n)).input_text, None);
+    }
 
     /// 状態ごとの値に書いた下限・上限は、状態ごとに API の値に残り、表示文字列にも出る（書いていない状態は出ない）。
     #[test]

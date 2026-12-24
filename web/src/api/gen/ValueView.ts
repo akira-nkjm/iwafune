@@ -12,7 +12,8 @@ export type ValueView = { attr: string, value: ValueData,
  */
 display: string | null, 
 /**
- * 欄に入れて直すための、`fune set` と同じ書き方の文字列（ベクトルが書かれているときだけ。ほかは省く）
+ * 欄に入れて直すための、`fune set` と同じ書き方の文字列（ベクトルとノズルだけ。
+ * 座標系を書いた値のように、文字列にすると中身が落ちるものは省く = 欄では直せない）
  */
 input_text?: string, origin: AttrOrigin, 
 /**

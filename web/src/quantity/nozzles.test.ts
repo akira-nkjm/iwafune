@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { newNozzle, nozzlesText } from "./nozzles";
+import type { ValueView } from "@/api/types";
+import { hasSeparator, newNozzle, nozzlesText, rowsToOpen } from "./nozzles";
 
 const row = { key: 0, name: "a", exhaust: "0 0 -1", position: null, half_angle: null };
 
@@ -17,6 +18,44 @@ describe("ノズルの表", () => {
     expect(nozzlesText([])).toBeNull();
     expect(nozzlesText([{ ...row, name: " " }])).toBeNull();
     expect(nozzlesText([row, { ...row, key: 1, name: "b", exhaust: "" }])).toBeNull();
+  });
+
+  it("欄の中の区切りで行や欄を増やせない（確定できず、理由を出す）", () => {
+    for (const bad of [
+      { exhaust: "0 0 -1; b: exhaust 0 1 0" },
+      { exhaust: "0 0 -1, position 0 0 5 mm" },
+      { position: "0 0 5 mm half_angle 20 deg" },
+      { half_angle: "20 deg;" },
+      { name: "a: exhaust 0 1 0; b" },
+    ]) {
+      const rows = [{ ...row, ...bad }];
+      expect(hasSeparator(rows)).toBe(true);
+      expect(nozzlesText(rows)).toBeNull();
+    }
+    expect(hasSeparator([{ ...row, exhaust: "0, 0, -1", name: "position" }])).toBe(false);
+  });
+
+  it("保存が弾かれて値が変わらなければ送った行から、通って変われば書かれた値の行から開く", () => {
+    const value = (exhaust: string): ValueView => ({
+      attr: "nozzles",
+      value: {
+        type: "nozzles",
+        nozzles: [{ name: "a", exhaust, position: null, half_angle: null }],
+      },
+      display: null,
+      origin: "override",
+      evidence: "unsourced",
+      source: null,
+      note: null,
+      file: null,
+      line: null,
+    });
+    const rows = [{ ...row, exhaust: "0 0" }];
+    const sent = { rows, over: "a: exhaust 0 0 -1" };
+    expect(rowsToOpen(sent, value("0 0 -1"))).toBe(rows);
+    expect(rowsToOpen(sent, value("0 1 0"))[0]?.exhaust).toBe("0 1 0");
+    expect(rowsToOpen({ rows, over: null }, undefined)).toBe(rows);
+    expect(rowsToOpen(null, undefined)).toEqual([]);
   });
 
   it("足す行は、使っていない名前と、重ならない key を持つ", () => {

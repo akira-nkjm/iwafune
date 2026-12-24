@@ -5,7 +5,15 @@ import { TextInput } from "@/kit/forms/TextInput";
 import { Button } from "@/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { valueText } from "./format";
-import { type NozzleRow, newNozzle, nozzlesText, rowsOf } from "./nozzles";
+import {
+  hasSeparator,
+  type NozzleRow,
+  newNozzle,
+  nozzlesText,
+  rowsOf,
+  rowsToOpen,
+  type SentRows,
+} from "./nozzles";
 
 /** ノズルの表（1 行 1 本。名前・噴射の向き・位置・半角と、行の削除・追加）。打った文字を読むのは service */
 export function NozzleRows({
@@ -85,6 +93,7 @@ export function NozzleRows({
           {t.add}
         </Button>
       </div>
+      {hasSeparator(rows) && <p className="px-1 text-[11px] text-neg-ink">{t.separator}</p>}
       <p className="px-1 text-[11px] text-ink-3">{t.hint}</p>
     </div>
   );
@@ -105,9 +114,15 @@ export function NozzlesEditor({
 }) {
   const t = useT().quantity;
   const [draft, setDraft] = useState<NozzleRow[] | null>(null);
+  // 確定した表。保存が弾かれると値は変わらないので、次に開いたとき打った内容から直せるように残す
+  const [sent, setSent] = useState<SentRows | null>(null);
+  const current = nozzlesText(rowsOf(value));
   const text = draft && nozzlesText(draft);
   return (
-    <Popover open={draft !== null} onOpenChange={(open) => setDraft(open ? rowsOf(value) : null)}>
+    <Popover
+      open={draft !== null}
+      onOpenChange={(open) => setDraft(open ? rowsToOpen(sent, value) : null)}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -125,9 +140,12 @@ export function NozzlesEditor({
         <div className="mt-2 flex justify-end">
           <Button
             size="sm"
-            disabled={!text || text === nozzlesText(rowsOf(value))}
+            disabled={!text || text === current}
             onClick={() => {
-              if (text) onCommit(text);
+              if (draft && text) {
+                setSent({ rows: draft, over: current });
+                onCommit(text);
+              }
               setDraft(null);
             }}
           >

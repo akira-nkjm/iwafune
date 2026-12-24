@@ -369,7 +369,7 @@ m=2R\sin\frac{h}{4}
 
 頂点を書かなければ、軸が通る箱の面で頂点が決まります。有限の円錐を、機体座標で候補となる遮る側の箱ごとに判定します。
 
-$\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf q=\mathbf x-\mathbf p_0$ は遮る側の箱の点 $\mathbf x$ へのベクトル（m）です。担い手の箱の軸と半長を $\hat{\mathbf u}_i,h_i$ とします。1 つ目の式は既定の頂点です。2 つ目と 3 つ目の条件を満たす点が、有限の円錐の中にあります。
+$\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf q=\mathbf x-\mathbf p_0$ は遮る側の箱の点 $\mathbf x$ へのベクトル（m）です。担い手の箱の軸と半長を $\hat{\mathbf u}_i,h_i$ とします。$\mathbf p_0$ の式は既定の頂点です。角度の条件（$\cos\theta$ を含む）と距離の条件（$R_{\mathrm c}$ を含む）の両方を満たす点が、有限の円錐の中にあります。
 
 ```math
 \mathbf p_0=\mathbf r_0+\hat{\mathbf a}\min_{i:\,|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|>0}\frac{h_i}{|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|},\qquad

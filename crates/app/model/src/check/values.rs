@@ -200,6 +200,11 @@ fn shape_findings(def: &AttributeDef, value: &Value) -> Vec<Finding> {
             nominals.extend(values.iter().copied());
         }
         SiValue::Nozzles(n) => nozzle_findings(&mut out, n),
+        SiValue::Vec3(v) if v.iter().any(|c| !c.is_finite()) => out.push((
+            Severity::Error,
+            "vector.not_finite",
+            "Every component must be a finite number".to_string(),
+        )),
         SiValue::Vec3(v) if def.unit_vector => out.extend(direction(v)),
         SiValue::Enum(s) | SiValue::Text(s)
             if def.value_type == ValueType::Enum

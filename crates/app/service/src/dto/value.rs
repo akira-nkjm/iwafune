@@ -13,7 +13,8 @@ pub struct ValueView {
     pub value: ValueData,
     /// 表示文字列（例: `"620 g"`、`"on 1.2 W / idle 0.3 W"`）。未設定（`value` が `unset`）なら null で、文言は CLI と Web が作る
     pub display: Option<String>,
-    /// 欄に入れて直すための、`fune set` と同じ書き方の文字列（ベクトルが書かれているときだけ。ほかは省く）
+    /// 欄に入れて直すための、`fune set` と同じ書き方の文字列（ベクトルとノズルだけ。
+    /// 座標系を書いた値のように、文字列にすると中身が落ちるものは省く = 欄では直せない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub input_text: Option<String>,

@@ -136,9 +136,35 @@ describe("属性の値の欄（入力の種類ごと）", () => {
   });
 
   it("ノズル: 今の値を出すボタン（押すと表が開く）", () => {
-    const html = cell({ kind: "nozzles" }, view({ type: "nozzles", nozzles: [] }));
+    const html = cell(
+      { kind: "nozzles" },
+      {
+        ...view({ type: "nozzles", nozzles: [] }),
+        input_text: "a: exhaust 0 0 -1",
+      },
+    );
     expect(html).toContain("<button");
     expect(html).toContain(`aria-label="${getT().quantity.edit(label)}"`);
+  });
+
+  it("座標系を書いたベクトルとノズル（API が入力の文字列を返さない）は、表示だけで理由を出す", () => {
+    const vector = view({
+      type: "vector",
+      x: 0,
+      y: 0,
+      z: 1,
+      unit: "",
+      si: [0, 0, 1],
+      frame: "part",
+    });
+    for (const html of [
+      cell({ kind: "vector", dimension: null }, vector),
+      cell({ kind: "nozzles" }, view({ type: "nozzles", nozzles: [] })),
+    ]) {
+      expect(html).toContain(getT().quantity.frame);
+      expect(html).not.toContain("<input");
+      expect(html).not.toContain("<button");
+    }
   });
 
   it("量: 量の欄（今の表示のボタン）。直せない型は表示だけで、理由は型ごとの説明", () => {

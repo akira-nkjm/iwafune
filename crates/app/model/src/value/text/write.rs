@@ -104,8 +104,11 @@ pub fn list_to_text<S: AsRef<str>>(items: impl IntoIterator<Item = S>) -> String
 
 /// 属性の値（[`super::value_from_text`] で同じ型として読み直せる文字列）。スカラーは nominal だけ（不確かさは
 /// `--min`・`--max` に [`number_unit_to_text`] で書く）。状態ごとの値（1 状態ずつ書く）とテンソル（JSON で渡す）は
-/// 1 つの文字列にならないので None。
+/// 1 つの文字列にならないので None。座標系（`frame`）を書いたベクトルとノズルも、文字列では座標系が落ちるので None。
 pub fn value_to_text(value: &Value) -> Option<String> {
+    if names_a_frame(value) {
+        return None;
+    }
     Some(match value {
         Value::Scalar(s) => number_unit_to_text(s.value, &s.unit),
         Value::Vec3(v) => vector_to_text(v),
@@ -117,6 +120,18 @@ pub fn value_to_text(value: &Value) -> Option<String> {
         Value::Bool(b) => b.to_string(),
         Value::ByState(_) | Value::Tensor3(_) => return None,
     })
+}
+
+/// 座標系（`frame`）を書いたベクトルを持つか。
+fn names_a_frame(value: &Value) -> bool {
+    match value {
+        Value::Vec3(v) => v.frame.is_some(),
+        Value::Nozzles(n) => n
+            .values()
+            .flat_map(|n| std::iter::once(&n.exhaust).chain(&n.position))
+            .any(|v| v.frame.is_some()),
+        _ => false,
+    }
 }
 
 /// 設定の値（[`super::setting_from_text`] に今の値を渡すと同じ値に読み直せる文字列）。

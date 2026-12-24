@@ -49,7 +49,17 @@ fn si_vector(v: &Vector3, dimension: &str) -> Result<[f64; 3], ValueError> {
     Ok([v.x, v.y, v.z].map(|c| unit.to_si(c)))
 }
 
-/// 書かれたノズル → SI。単位が読めない・次元が違えば誤り。
+/// 有限の数だけか（TOML には `nan`・`inf` を書ける）。
+fn check_finite(name: &str, field: &str, values: &[f64]) -> Result<(), ValueError> {
+    if values.iter().all(|v| v.is_finite()) {
+        return Ok(());
+    }
+    Err(ValueError::Syntax(format!(
+        "{name}: {field} (every number must be finite)"
+    )))
+}
+
+/// 書かれたノズル → SI。単位が読めない・次元が違う・有限でない数があれば誤り。
 pub fn si_nozzles(
     nozzles: &BTreeMap<String, Nozzle>,
 ) -> Result<BTreeMap<String, SiNozzle>, ValueError> {
@@ -69,6 +79,9 @@ pub fn si_nozzles(
                     .map(|q| q.si_as("Angle"))
                     .transpose()?,
             };
+            check_finite(name, EXHAUST, &si.exhaust)?;
+            check_finite(name, POSITION, si.position.as_ref().map_or(&[], |p| p))?;
+            check_finite(name, HALF_ANGLE, si.half_angle.as_slice())?;
             Ok((name.clone(), si))
         })
         .collect()

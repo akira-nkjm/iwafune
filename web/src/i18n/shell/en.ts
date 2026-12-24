@@ -103,9 +103,11 @@ export const shellEn: typeof shellJa = {
     unsetChoice: "— (unset)",
     noCandidates: "No candidates",
     vector: {
-      direction: "A unit vector in the part frame: x y z separated by spaces",
+      dimensionless: "x y z separated by spaces, without a unit (a direction is a unit vector)",
       quantity: "x y z and a unit separated by spaces (for example 0 0 50 mm)",
     },
+    /** 座標系を書いた値を欄で直せない理由 */
+    frame: "This value names a frame, which a typed value cannot keep. Edit it in TOML.",
     nozzles: {
       name: "Name",
       exhaust: "Exhaust direction",
@@ -114,6 +116,8 @@ export const shellEn: typeof shellJa = {
       add: "Add nozzle",
       remove: "Remove",
       apply: "Apply",
+      separator:
+        "A cell cannot contain ; or : or the words exhaust, position and half_angle. Use one row per nozzle.",
       hint: "The exhaust direction is where the exhaust goes (opposite to the thrust), a unit vector in the part frame. Without a position the cone apex is used (or the point where the axis leaves the box); without a half angle, the plume half angle of the part.",
     },
     // 欄では直せない値の型ごとの説明（`AttrReadOnlyReason`）

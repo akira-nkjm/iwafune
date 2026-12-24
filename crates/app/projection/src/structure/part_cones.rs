@@ -14,7 +14,7 @@ use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::resolve::{ResolvedPart, SiValue};
 use fune_model::value::{Quantity, SiNozzle, Value};
-use sat_analysis::structure::cone_clearance::{ConeKind, own_box_exit};
+use sat_analysis::structure::cone_clearance::{ConeKind, judgeable_half_angle, own_box_exit};
 use sat_astro::math::Vec3;
 use sat_units::typed::Length;
 use std::collections::BTreeMap;
@@ -137,9 +137,11 @@ pub fn part_cones(
     }]
 }
 
-/// 書かれた頂点。書かれているのに読めない（単位が読めない・長さでない）なら記録する。
+/// 書かれた頂点。書かれているのに読めない（単位が読めない・長さでない・有限でない数がある）なら記録する。
 fn written_apex(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> Option<Vec3> {
-    let value = ctx.vec3(p, APEX_ATTR);
+    let value = ctx
+        .vec3(p, APEX_ATTR)
+        .filter(|v| v.iter().all(|c| c.is_finite()));
     let authored = p.attr.get(APEX_ATTR).and_then(|v| v.authored.as_ref());
     let length = match authored {
         Some(Value::Vec3(v)) => {
@@ -172,7 +174,8 @@ fn written_nozzles<'p>(
 }
 
 /// 3D に描く円錐: 噴流（担い手の表の行）と、視野（属性の定義の `fov_axis` が半角と軸を結ぶもの。独自の属性も含む）。
-/// 軸か半角が無い・読めない円錐は描かない。書かれているのに読めない頂点やノズルがある円錐も、違う場所に描かないよう描かない。
+/// 軸か半角が無い・読めない円錐は描かない。判定できない半角の噴流も、判定済みに見えないよう描かない
+/// （視野は 90° 以上でも、広い視野として描く）。書かれているのに読めない頂点やノズルがある円錐も、違う場所に描かないよう描かない。
 pub fn drawn_cones(ctx: &Context<'_>, p: &ResolvedPart) -> Vec<DrawnCone> {
     let half_size = ctx
         .vec3(p, "size")
@@ -214,7 +217,10 @@ pub fn drawn_cones(ctx: &Context<'_>, p: &ResolvedPart) -> Vec<DrawnCone> {
 
 fn drawn(attr: String, c: PartCone, half_size: Option<[f64; 3]>) -> Option<DrawnCone> {
     let axis = c.axis?.normalized()?;
-    let half_angle = c.half_angle.filter(|h| h.is_finite() && *h > 0.0)?;
+    let half_angle = c.half_angle.filter(|h| match c.kind {
+        ConeKind::Plume => judgeable_half_angle(*h),
+        ConeKind::FieldOfView | ConeKind::Beam => h.is_finite() && *h > 0.0,
+    })?;
     let apex = c
         .apex
         .unwrap_or_else(|| axis.scale(own_box_exit(axis.to_array(), half_size)));

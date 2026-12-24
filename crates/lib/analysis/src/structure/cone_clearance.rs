@@ -414,6 +414,11 @@ pub fn own_box_exit(axis: [f64; 3], half: Option<[f64; 3]>) -> f64 {
     })
 }
 
+/// 判定できる半頂角 [rad] か（0 より大きく 90° より小さい）。3D に描く噴流も同じ条件で選ぶ。
+pub fn judgeable_half_angle(half: f64) -> bool {
+    half.is_finite() && half > 0.0 && half < FRAC_PI_2
+}
+
 /// 担い手の円錐（頂点は、書かれた点か、軸が自身の箱から出る点）。作れなければ理由。
 fn cone_of(
     c: &ConeCarrier,
@@ -427,7 +432,7 @@ fn cone_of(
         .normalized()
         .filter(|u| u.to_array().iter().all(|v| v.is_finite()))
         .ok_or(ConeSkipReason::InvalidAxis)?;
-    if !(half.is_finite() && half > 0.0 && half < FRAC_PI_2) {
+    if !judgeable_half_angle(half) {
         return Err(ConeSkipReason::InvalidHalfAngle);
     }
     let apex = c.apex.unwrap_or_else(|| {
