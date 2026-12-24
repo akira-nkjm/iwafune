@@ -13,14 +13,20 @@ export type ViewOp = Extract<
 
 /**
  * 系統図の配置の編集を送る。元に戻す・やり直すは画面全体の `POST /undo`・`POST /redo`（`api/history.ts`。
- * 配置の編集も普通の Op なので、サーバーの履歴にほかの編集と同じ順で積まれる）。送れなかったら `onError` を呼ぶ。
+ * 配置の編集も普通の Op なので、サーバーの履歴にほかの編集と同じ順で積まれる）。
+ * 通って設計を読み直したあとに `onDone`、送れなかったら `onError` を呼ぶ（続けて送っても、1 回ずつ呼ぶ）。
  */
 export function useViewEdits() {
-  const { mutate } = useApplyOps();
+  const { mutateAsync } = useApplyOps();
   const send = useCallback(
-    (ops: ViewOp[], summary: string, onError?: () => void) =>
-      mutate({ ops, summary }, { onError: () => onError?.() }),
-    [mutate],
+    (ops: ViewOp[], summary: string, onError?: () => void, onDone?: () => void) => {
+      // mutate のコールバックは最後に送った 1 回の分しか呼ばれないので、送るごとの Promise で受ける
+      void mutateAsync({ ops, summary }).then(
+        () => onDone?.(),
+        () => onError?.(),
+      );
+    },
+    [mutateAsync],
   );
   /** 線の経路を書く・消す（`edge` を省くと消す）。`key` が null なら全体をリセット */
   const editRoute = useCallback(

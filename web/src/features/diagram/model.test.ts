@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView, NetView, PartRow } from "@/api/types";
 import { fixture } from "@/test/fixture";
+import { flowNodes } from "./canvas/flow";
 import { connectIntent } from "./editing/connect";
+import { layoutModel } from "./layout/layout";
 import { buildModel, cardNodeId, endNames, groupNodeId, ownerOf } from "./model";
 import type { Layer } from "./power";
 
@@ -604,5 +606,77 @@ describe("組立品をたたむ", () => {
     };
     const folded = build(design, ["bus", "PCDU"]).cards.filter((c) => c.folded);
     expect(folded.map((c) => c.folded)).toEqual([{ group: "bus", parts: 2 }]);
+  });
+
+  /** 組立品 PCDU の下にグループ BRD があり、TRX はその中にある設計。`direct` なら RW_X を PCDU の直下にも置く */
+  const withInnerGroup = (direct: boolean): DesignView => {
+    const d = withAssembly();
+    const kids = direct ? ["RW_X", "BRD"] : ["BRD"];
+    const parentOf: Record<string, string> = { TRX: "BRD", ...(direct ? { RW_X: "PCDU" } : {}) };
+    return {
+      ...d,
+      parts: d.parts.map((p) => ({ ...p, parent: parentOf[p.id] ?? p.parent })),
+      tree: [
+        ...d.tree.map((n) => ({
+          ...n,
+          parent: parentOf[n.id] ?? n.parent,
+          children: n.id === "PCDU" ? kids : n.children.filter((c) => parentOf[c] === undefined),
+        })),
+        {
+          id: "BRD",
+          node: "group" as const,
+          label: "BRD",
+          label_en: null,
+          system: "power",
+          parent: "PCDU",
+          children: ["TRX"],
+        },
+      ],
+    };
+  };
+
+  it.each([true, false])("中のグループの部品も一緒に 1 枚に入る（直下の部品: %s）", (direct) => {
+    const design = withInnerGroup(direct);
+    const open = build(design, []);
+    expect(open.containers.find((c) => c.id === groupNodeId("BRD"))?.parent ?? id).toBe(id);
+    expect(open.cards.find((c) => c.id === id)?.assembly).toBe(true);
+    const m = build(design, ["PCDU"]);
+    const inside = direct ? ["RW_X", "TRX"] : ["TRX"];
+    const card = m.cards.find((c) => c.id === id);
+    expect(card?.folded).toEqual({ group: "PCDU", parts: inside.length, part: "PCDU" });
+    expect(card?.members.toSorted()).toEqual(["PCDU", ...inside]);
+    for (const part of inside) expect(m.cards.map((c) => c.id)).not.toContain(cardNodeId(part));
+    expect(m.containers.map((c) => c.id)).not.toContain(groupNodeId("BRD"));
+  });
+
+  it("組立品の中のグループの枠は、組立品の中に並び、親が先に来る", async () => {
+    // BRD にカードが 2 枚あり、枠が残る
+    const d = withInnerGroup(false);
+    const design: DesignView = {
+      ...d,
+      parts: d.parts.map((p) => (p.id === "RW_X" ? { ...p, parent: "BRD" } : p)),
+      tree: d.tree.map((n) =>
+        n.id === "RW_X"
+          ? { ...n, parent: "BRD" }
+          : n.id === "BRD"
+            ? { ...n, children: ["TRX", "RW_X"] }
+            : { ...n, children: n.children.filter((c) => c !== "RW_X") },
+      ),
+    };
+    const m = build(design, []);
+    const layout = await layoutModel(m);
+    const nodes = flowNodes(m, layout, new Map(), { onResized: () => {} });
+    const index = new Map(nodes.map((n, i) => [n.id, i]));
+    for (const n of nodes)
+      if (n.parentId) expect(index.get(n.parentId)).toBeLessThan(index.get(n.id) ?? -1);
+    const frame = layout.boxes.get(groupNodeId("BRD"));
+    const outer = layout.boxes.get(id);
+    if (!frame || !outer) throw new Error("no box");
+    expect(nodes.find((n) => n.id === groupNodeId("BRD"))?.parentId).toBe(id);
+    expect(frame.x + frame.width).toBeLessThanOrEqual(outer.width);
+    expect(frame.y + frame.height).toBeLessThanOrEqual(outer.height);
+    const folded = build(design, ["PCDU"]);
+    expect(folded.cards.find((c) => c.id === id)?.folded?.parts).toBe(2);
+    expect(folded.containers.map((c) => c.id)).not.toContain(groupNodeId("BRD"));
   });
 });

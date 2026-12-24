@@ -27,6 +27,7 @@ export interface DiagramContainer {
   id: string;
   label: string;
   tone: Tone;
+  /** 親: 上のグループの枠（`group:`）か、組立品のカード（`card:`）か、なし */
   parent: string | null;
 }
 
@@ -103,6 +104,9 @@ export interface DiagramModel {
  */
 export const groupNodeId = (id: string) => `group:${id}`;
 export const cardNodeId = (id: string) => `card:${id}`;
+/** 親の部品（組立品）かグループのノード ID */
+const containerNodeId = (id: string, parts: { has(id: string): boolean }) =>
+  parts.has(id) ? cardNodeId(id) : groupNodeId(id);
 /** カード（ノード ID）のポートの ID（React Flow のハンドル ID にもなる） */
 export const portId = (card: string, port: string) => `${card}::${port}`;
 /** たたんだ中の部品につながるネットの端子の ID。ポートの ID（`card:` で始まる）とは、ポートの名前が何でも重ならない */
@@ -144,11 +148,11 @@ interface CardIndex {
 function buildCards(design: DesignView, merge: boolean): CardIndex {
   const tree = new Map(design.tree.map((n) => [n.id, n]));
   const parts = new Map(design.parts.map((p) => [p.id, p]));
-  const isAssembly = (id: string) => tree.get(id)?.children.some((c) => parts.has(c)) ?? false;
+  // 子がグループだけの部品も組立品（中に枠が入る）
+  const isAssembly = (id: string) => (tree.get(id)?.children.length ?? 0) > 0;
   const parentNode = (p: PartRow): string | null => {
     const parent = tree.get(p.id)?.parent ?? p.parent;
-    if (!parent) return null;
-    return parts.has(parent) ? cardNodeId(parent) : groupNodeId(parent);
+    return parent ? containerNodeId(parent, parts) : null;
   };
   const buckets = new Map<string, PartRow[]>();
   for (const p of design.parts.toSorted((a, b) => a.id.localeCompare(b.id))) {
@@ -185,13 +189,14 @@ function buildCards(design: DesignView, merge: boolean): CardIndex {
 }
 
 function containersOf(design: DesignView, lang: "ja" | "en"): DiagramContainer[] {
+  const parts = new Set(design.parts.map((p) => p.id));
   return design.tree
     .filter((n) => n.node === "group")
     .map((n) => ({
       id: groupNodeId(n.id),
       label: nodeName(n, lang),
       tone: systemTone(n.system),
-      parent: n.parent ? groupNodeId(n.parent) : null,
+      parent: n.parent ? containerNodeId(n.parent, parts) : null,
     }));
 }
 

@@ -59,9 +59,10 @@ export function flowNodes(
   const byDepth = <T extends { id: string }>(xs: T[]) =>
     [...xs].sort((a, b) => depth(a.id, parents) - depth(b.id, parents));
   const out: Node[] = [];
-  const hasContent = (id: string) =>
-    model.cards.some((c) => c.parent === id) || model.containers.some((c) => c.parent === id);
-  for (const c of byDepth(model.containers)) {
+  // 中（入れ子の枠の中も）にカードがあるもの。無ければたたんでも見た目が変わらない
+  const filled = new Set<string>();
+  for (const c of model.cards) for (let p = c.parent; p; p = parents.get(p) ?? null) filled.add(p);
+  for (const c of model.containers) {
     const p = place(c.id, true);
     out.push({
       id: c.id,
@@ -73,13 +74,13 @@ export function flowNodes(
         container: c,
         onResized: opts.onResized,
         // 中が空の枠はたためない（たたんでも見た目が変わらない）
-        onFold: c.parent !== null && hasContent(c.id) ? (opts.onToggleFold ?? null) : null,
+        onFold: c.parent !== null && filled.has(c.id) ? (opts.onToggleFold ?? null) : null,
       },
       deletable: false,
       zIndex: 0,
     });
   }
-  for (const c of byDepth(model.cards)) {
+  for (const c of model.cards) {
     const p = place(c.id);
     out.push({
       id: c.id,
@@ -96,7 +97,7 @@ export function flowNodes(
         selected: false,
         connectable: ownerOf(c) !== null,
         // 中のカードを系ごと隠した組立品はたためない（たたんでも見た目が変わらない）
-        onToggleFold: c.folded || (c.assembly && hasContent(c.id)) ? opts.onToggleFold : undefined,
+        onToggleFold: c.folded || (c.assembly && filled.has(c.id)) ? opts.onToggleFold : undefined,
         ports: c.ports.flatMap((port) => {
           const at = layout.ports.get(port.id);
           return at ? [{ ...port, ...at }] : [];
@@ -119,7 +120,8 @@ export function flowNodes(
       zIndex: 3,
     });
   }
-  return out;
+  // 組立品の中に枠があることも、枠の中に組立品があることもあるので、種類を混ぜて親を先に並べる
+  return byDepth(out);
 }
 
 /**

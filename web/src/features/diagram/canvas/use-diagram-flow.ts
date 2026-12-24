@@ -2,7 +2,7 @@ import { type Edge, type Node, useEdgesState, useNodesState } from "@xyflow/reac
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
-import { savedLayout, savedView, snap } from "../editing/saved";
+import { type PendingPos, savedLayout, savedView, snap, unsettled } from "../editing/saved";
 import { useViewEdits, VIEW } from "../editing/view-edits";
 import type { DiagramLayout } from "../layout/geometry";
 import { drawLayout, type LayoutPlan } from "../layout/layout";
@@ -131,13 +131,18 @@ export function useDiagramModel(
 
 /**
  * 位置と枠の大きさを view/electrical.toml に保存する（set_view_layout。元に戻せる。api/history.ts）。
- * `remove` に挙げたノードの位置は消す（自動配置の位置に戻る）。失敗したら `onError` を呼ぶ
+ * `remove` に挙げたノードの位置は消す（自動配置の位置に戻る）。失敗したら `onError`、
+ * 保存できて設計を読み直したら `onDone` を呼ぶ
  */
 export function usePersistLayout() {
   const { send } = useViewEdits();
   return useCallback(
-    (nodes: ViewNodePos[], summary: string, onError?: () => void, remove: string[] = []) =>
-      send([{ op: "set_view_layout", view: VIEW, nodes, remove }], summary, onError),
+    (
+      nodes: ViewNodePos[],
+      summary: string,
+      on: { error?: () => void; done?: () => void } = {},
+      remove: string[] = [],
+    ) => send([{ op: "set_view_layout", view: VIEW, nodes, remove }], summary, on.error, on.done),
     [send],
   );
 }
@@ -155,20 +160,18 @@ export function useDiagramFlow(
   const persist = usePersistLayout();
   const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
   const stored = useMemo(() => (d ? savedLayout(d, VIEW) : new Map<string, ViewNodePos>()), [d]);
-  // 保存待ちの位置（動かして離したが、まだサーバーの返事が来ていないもの）。返事が来るまでこちらを描く。
+  // 保存待ちの位置（動かして離したが、読み直した設計にまだ入っていないもの）。入るまでこちらを描く。
   // 描き直しに保存前の位置を使うと、離した瞬間に一度元の位置へ戻ってしまうため
-  const [pending, setPending] = useState<ReadonlyMap<string, ViewNodePos>>(new Map());
-  const saved = useMemo(() => new Map([...stored, ...pending]), [stored, pending]);
-  // 読み直した設計に同じ位置が入ったら、保存待ちから外す
+  const [pending, setPending] = useState<ReadonlyMap<string, PendingPos>>(new Map());
+  const saved = useMemo(
+    () => new Map([...stored, ...[...pending].map(([id, p]) => [id, p.pos] as const)]),
+    [stored, pending],
+  );
+  // 読み直した設計に入ったら、保存待ちから外す
   useEffect(() => {
-    setPending((p) => {
-      const left = [...p].filter(([id, pos]) => {
-        const now = stored.get(id);
-        return !now || now.x !== pos.x || now.y !== pos.y;
-      });
-      return left.length === p.size ? p : new Map(left);
-    });
-  }, [stored]);
+    const left = unsettled(pending, stored);
+    if (left.size !== pending.size) setPending(left);
+  }, [stored, pending]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   // nodes を依存にすると、ノードを置き直すたびにコールバックが変わって描き直しが止まらなくなる
@@ -254,11 +257,29 @@ export function useDiagramFlow(
           h: folded.has(n.id) ? (open?.h ?? null) : n.height ? snap(n.height) : null,
         };
       });
-      setPending((p) => new Map([...p, ...pos.map((x) => [x.id, x] as const)]));
-      // 保存できなかったら、保存待ちの位置を取り消して元の位置に戻す
-      const undo = () =>
-        setPending((p) => new Map([...p].filter(([id]) => !pos.some((x) => x.id === id))));
-      persist(pos, getT().diagram.moveSummary(list.map((n) => viewIdOf(n.id)).join(", ")), undo);
+      setPending(
+        (p) =>
+          new Map([
+            ...p,
+            ...pos.map((x) => [x.id, { pos: x, before: stored, done: false }] as const),
+          ]),
+      );
+      // この移動の保存待ちだけを変える（そのあとにもう一度動かしていれば、そちらはそのまま）
+      const settle = (next: (p: PendingPos) => PendingPos | null) =>
+        setPending(
+          (p) =>
+            new Map(
+              [...p].flatMap(([id, x]) => {
+                const now = pos.includes(x.pos) ? next(x) : x;
+                return now ? [[id, now] as const] : [];
+              }),
+            ),
+        );
+      persist(pos, getT().diagram.moveSummary(list.map((n) => viewIdOf(n.id)).join(", ")), {
+        // 保存できなかったら、保存待ちの位置を取り消して元の位置に戻す
+        error: () => settle(() => null),
+        done: () => settle((x) => ({ ...x, done: true })),
+      });
     },
     [persist, model, stored],
   );
@@ -272,7 +293,7 @@ export function useDiagramFlow(
     setMoved(new Set());
     setPending(new Map());
     const ids = [...stored.keys()];
-    if (ids.length > 0) persist([], getT().diagram.autoLayoutSummary, undefined, ids);
+    if (ids.length > 0) persist([], getT().diagram.autoLayoutSummary, {}, ids);
   }, [stored, persist]);
   return { nodes, edges, onNodesChange, onEdgesChange, onNodeDragStop, resetMoved, autoLayout };
 }
