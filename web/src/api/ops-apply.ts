@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getT, localized } from "@/i18n";
-import { paramPath } from "@/lib/design";
+import { keepsFrame, paramPath } from "@/lib/design";
 import { clearFieldErrors, setFieldErrors } from "@/lib/field-errors";
 import { copyText, recordChange } from "@/lib/history";
 import { ApiError, api, seg } from "./client";
@@ -180,17 +180,18 @@ export interface SetTextEdit {
   path: string;
   value: string;
   summary: string;
-  /** 欄が出していた値。表全体を置き換える値だけ、版を取った設計の値と比べる（`tableMoved`） */
+  /** 欄が出していた値。版を取った設計の値と比べる（`shownMoved`） */
   shown?: { owner: AttrOwner; attr: string };
 }
 
 /**
- * 表全体を置き換える値（ノズル）が、欄に出ていた値と、版を取った設計とで違うか。
+ * 欄に出ていた値から保存すると、版を取った設計にある他の編集を気づかずに消すか。
  * 部品の詳細（`GET /parts/{id}`）は設計（`GET /design`）と別に届くので、設計だけが先に新しくなると、古い表と新しい版の
  * 組になり、service の版の検査では他の編集を消すことに気づけない。
- * 行に出ない座標系の変更は、`input_text`（座標系があると返らない）の有無に出るので、それも比べる。
+ * 比べるのは、打った文字列に出ないものが消える場合だけ: 表全体を置き換えるノズルの変更と、文字列では残せない座標系が
+ * ベクトルかノズルに書かれたこと（1 つの値を打ち直すほかの欄は、打った値で置き換えるのが意図どおり）。
  */
-function tableMoved(
+function shownMoved(
   design: DesignView | undefined,
   { owner, attr }: NonNullable<SetTextEdit["shown"]>,
 ) {
@@ -198,9 +199,11 @@ function tableMoved(
   const list = owner.kind === "part" ? design.parts : design.catalog;
   const now = list.find((x) => x.id === owner.owner.id)?.values[attr];
   const was = owner.owner.values[attr];
+  const framed = (v: ValueView | undefined) =>
+    (v?.value.type === "vector" || v?.value.type === "nozzles") && keepsFrame(v);
+  if (framed(now) && !framed(was)) return true;
   const table = [was, now].some((v) => v?.value.type === "nozzles");
-  const content = (v: ValueView | undefined) => JSON.stringify([v?.value, v?.input_text]);
-  return table && content(was) !== content(now);
+  return table && JSON.stringify(was?.value) !== JSON.stringify(now?.value);
 }
 
 /** 人が打ったパスの値を消す（部品の上書き・カタログ品の値・フィールド・設定など） */
@@ -235,7 +238,7 @@ export function setTextOptions(qc: QueryClient) {
   return editOptions<SetTextEdit>(
     qc,
     async ({ item, path, value, shown }, revision) => {
-      if (shown && tableMoved(qc.getQueryData<DesignView>(keys.design), shown))
+      if (shown && shownMoved(qc.getQueryData<DesignView>(keys.design), shown))
         throw new ApiError(409, "revision_conflict", getT().ops.conflict);
       const text: SetText = {
         item: item ?? null,

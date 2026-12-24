@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { NozzleView, ValueView } from "@/api/types";
 import { useT } from "@/i18n";
 import { TextInput } from "@/kit/forms/TextInput";
+import { keepsFrame } from "@/lib/design";
 import { Button } from "@/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { valueText } from "./format";
@@ -15,6 +16,7 @@ import {
   nozzlesText,
   rowsOf,
 } from "./nozzles";
+import { ShownValue } from "./ShownValue";
 
 /** ノズルの表（1 行 1 本。名前・噴射の向き・位置・半角と、行の削除・追加）。打った文字を読むのは service */
 export function NozzleRows({
@@ -126,6 +128,8 @@ export function NozzlesEditor({
   const saving = !!sent && !sent.failed && !isStale(sent, value);
 
   const failed = sent?.failed ? sent : null;
+  // 座標系を書いた値は直せない。直している間に書かれたら、打った行を写せるように表は残し、適用だけを止める
+  const framed = keepsFrame(value);
 
   // 保存が弾かれていたら、打った内容から直せるようにその表を出す
   const open = () => setDraft(failed ? { rows: failed.rows, base: failed.base } : draftOf(value));
@@ -136,7 +140,7 @@ export function NozzlesEditor({
   };
   const reload = () => {
     setSent(null);
-    setDraft(draftOf(value));
+    setDraft(framed ? null : draftOf(value));
   };
   const apply = async (edited: NozzleDraft, edit: string) => {
     const mine: SentDraft = { ...edited, failed: false };
@@ -146,6 +150,7 @@ export function NozzlesEditor({
     // 結果は送信ごとに見る（待つ間に次の表を送っていたら、そちらの状態を変えない）
     setSent((now) => (now !== mine ? now : saved ? null : { ...mine, failed: true }));
   };
+  if (framed && !draft && !sent) return <ShownValue value={value} reason={t.frame} />;
   return (
     <Popover open={draft !== null} onOpenChange={(next) => (next ? open() : close())}>
       <PopoverTrigger asChild>
@@ -165,16 +170,18 @@ export function NozzlesEditor({
           rows={draft?.rows ?? []}
           onChange={(rows) => setDraft((d) => d && { ...d, rows })}
         />
-        {stale && <p className="mt-2 px-1 text-[11px] text-neg-ink">{t.nozzles.stale}</p>}
+        {(framed || stale) && (
+          <p className="mt-2 px-1 text-[11px] text-neg-ink">{framed ? t.frame : t.nozzles.stale}</p>
+        )}
         <div className="mt-2 flex justify-end gap-1">
-          {(stale || failed) && (
+          {(framed || stale || failed) && (
             <Button size="sm" variant="ghost" onClick={reload}>
               {t.nozzles.reload}
             </Button>
           )}
           <Button
             size="sm"
-            disabled={!text || stale || text === nozzlesText(rowsOf(value))}
+            disabled={!text || framed || stale || text === nozzlesText(rowsOf(value))}
             onClick={() => draft && text && void apply(draft, text)}
           >
             {t.nozzles.apply}

@@ -4,10 +4,11 @@ import { useT } from "@/i18n";
 import { CommitInput } from "@/kit/forms/CommitInput";
 import { choiceLabel } from "@/kit/forms/choice-label";
 import { NativeSelect } from "@/kit/forms/NativeSelect";
+import { keepsFrame } from "@/lib/design";
 import { useFieldError } from "@/lib/field-errors";
 import { choiceText } from "./attr-mode";
-import { valueText } from "./format";
 import { NozzlesEditor } from "./NozzlesField";
+import { ShownValue } from "./ShownValue";
 
 /** 量以外の入力欄（選ぶ・部品を選ぶ・打つ・直せない）に渡すもの。`label` はパラメーターのパス */
 export interface InputFieldProps<K extends AttrInput["kind"]> {
@@ -103,19 +104,6 @@ function TextField({ value, label, onCommit, disabled }: InputFieldProps<"text">
   );
 }
 
-/** 書かれているのに、欄に入れる文字列が無い値（座標系を書いた値。文字列で直すと座標系が落ちる） */
-const keepsFrame = (value: ValueView | undefined) =>
-  !!value && value.origin !== "unset" && value.input_text === undefined;
-
-/** 表示だけの値（ホバーで直し方を出す） */
-function ShownValue({ value, reason }: { value: ValueView | undefined; reason: string }) {
-  return (
-    <span className="block truncate font-mono text-[12px]" title={`${valueText(value)}\n${reason}`}>
-      {valueText(value)}
-    </span>
-  );
-}
-
 /** 3 成分のベクトル（`0 0 50 mm` のように打つ。Enter か欄を離れたときに確定。空では確定しない） */
 function VectorField({ input, value, label, onCommit, disabled }: InputFieldProps<"vector">) {
   const t = useT().quantity;
@@ -137,10 +125,8 @@ function VectorField({ input, value, label, onCommit, disabled }: InputFieldProp
   );
 }
 
-/** ノズルの表（押すと開く） */
+/** ノズルの表（押すと開く）。途中で座標系が書かれても打った行を失わないよう、直せない間も同じ部品のまま出す */
 function NozzlesField({ value, label, onCommit, disabled }: InputFieldProps<"nozzles">) {
-  const t = useT().quantity;
-  if (keepsFrame(value)) return <ShownValue value={value} reason={t.frame} />;
   return (
     <WithError label={label}>
       <NozzlesEditor value={value} label={label} onCommit={onCommit} disabled={disabled} />

@@ -63,6 +63,18 @@ describe("表全体を置き換える値の競合", () => {
     expect(sent.ops).toBe(0);
   });
 
+  it("文字列で残せない座標系がベクトルに書かれていれば、送らずに弾く", async () => {
+    const vector = (z: number, frame: string | null) => ({
+      ...view({ type: "vector", x: 0, y: 0, z, unit: "", si: [0, 0, z], frame }),
+      ...(frame ? {} : { input_text: `0 0 ${z}` }),
+    });
+    expect(await send(vector(1, null), vector(1, "body"))).toBe(false);
+    expect(await send(undefined, vector(1, "body"))).toBe(false);
+    expect(sent.ops).toBe(0);
+    // 座標系の無いベクトルは、打った値で置き換える
+    expect(await send(vector(1, null), vector(2, null))).toBe(true);
+  });
+
   it("同じ表と、表でない値は送る", async () => {
     expect(await send(nozzles("0 0 -1"), nozzles("0 0 -1"))).toBe(true);
     expect(await send(undefined, undefined)).toBe(true);
