@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type Edge, type Node, useEdgesState, useNodesState } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { keys } from "@/api/keys";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
 import { type PendingPos, savedLayout, savedView, snap, unsettled } from "../editing/saved";
@@ -157,6 +159,7 @@ export function useDiagramFlow(
   layout: DiagramLayout | null,
   onToggleFold?: (group: string) => void,
 ) {
+  const qc = useQueryClient();
   const persist = usePersistLayout();
   const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
   const stored = useMemo(() => (d ? savedLayout(d, VIEW) : new Map<string, ViewNodePos>()), [d]);
@@ -244,11 +247,14 @@ export function useDiagramFlow(
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
       setMoved((m) => new Set([...m, ...list.map((n) => n.id)]));
       const folded = new Set(model?.cards.filter((c) => c.folded).map((c) => c.id));
+      // 送るときの版（currentRevision）と同じキャッシュの設計から読む。画面の設計は、読み直した直後は 1 つ前のことがある
+      const design = qc.getQueryData<DesignView>(keys.design);
+      const latest = design ? savedLayout(design, VIEW) : stored;
       const pos = list.map((n) => {
         const id = viewIdOf(n.id);
         // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す。保存待ちの
         // 位置に付いた大きさは古いことがあるので、読み直した設計のものを使う
-        const open = folded.has(n.id) ? stored.get(id) : null;
+        const open = folded.has(n.id) ? latest.get(id) : null;
         return {
           id,
           x: snap(n.position.x),
@@ -281,7 +287,7 @@ export function useDiagramFlow(
         done: () => settle((x) => ({ ...x, done: true })),
       });
     },
-    [persist, model, stored],
+    [persist, model, stored, qc],
   );
   // 手で動かした印と保存待ちの位置を捨てる（配置を戻す・元に戻す・やり直す前に。保存した位置だけを描くように）
   const resetMoved = useCallback(() => {
