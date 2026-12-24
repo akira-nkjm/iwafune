@@ -11,7 +11,15 @@ const MAX_TIME_SECS: &str = "300";
 /// `curl` の共通の引数（HTTPS だけ・TLS 1.2 以上・リダイレクトに従う・HTTP の誤りは失敗にする）。
 /// `progress` のときは進捗バーを描かせる（`--silent` の代わりに `--progress-bar`。バーは curl が標準エラーへ描く）。
 fn base(progress: bool) -> Command {
+    base_with(progress, false)
+}
+
+/// `base` と同じ。`ignore_curlrc` のときは設定ファイル（`.curlrc`）を読まない（`-q` は最初の引数でなければ効かない）。
+fn base_with(progress: bool, ignore_curlrc: bool) -> Command {
     let mut c = Command::new("curl");
+    if ignore_curlrc {
+        c.arg("-q");
+    }
     c.args(["--fail", "--show-error", "--location"])
         .arg(if progress {
             "--progress-bar"
@@ -53,6 +61,18 @@ pub(crate) fn download(url: &str, target: &Path, progress: bool) -> Result<()> {
 /// `url` の本文を文字列で取る。
 pub(crate) fn text(url: &str) -> Result<String> {
     let mut c = base(false);
+    c.arg(url);
+    let output = run(c, url)?;
+    String::from_utf8(output.stdout)
+        .map_err(|_| ServiceError::Data(format!("The response from {url} is not UTF-8 text")))
+}
+
+/// `url` の本文を、短い制限時間（`secs` 秒）で取る。実行を遅らせたくない問い合わせ用。
+pub(crate) fn text_within(url: &str, secs: u32) -> Result<String> {
+    // 利用者の `.curlrc`（`output`・`write-out`・`stderr`・`retry` など）で、本文が変わったり、ファイルが上書きされたり、
+    // 待ち時間が延びたりしないように、設定ファイルは読まない。
+    let mut c = base_with(false, true);
+    c.args(["--max-time", &secs.to_string(), "--retry", "0"]);
     c.arg(url);
     let output = run(c, url)?;
     String::from_utf8(output.stdout)
