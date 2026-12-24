@@ -103,6 +103,9 @@ export const shellJa = {
     vector: {
       dimensionless: "x y z を空白で区切って打つ（単位なし。向きは単位ベクトル）",
       quantity: "x y z と単位を空白で区切って打つ（例: 0 0 50 mm）",
+      /** 座標系が書かれて弾かれた入力 */
+      notSaved: (text: string) => `保存していない入力: ${text}`,
+      discard: "捨てる",
     },
     /** 座標系を書いた値を欄で直せない理由 */
     frame: "座標系（frame）を書いた値です。文字列では座標系を残せないので、TOML で直してください。",

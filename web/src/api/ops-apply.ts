@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getT, localized } from "@/i18n";
-import { keepsFrame, paramPath } from "@/lib/design";
+import { attrDef, keepsFrame, paramPath } from "@/lib/design";
 import { clearFieldErrors, setFieldErrors } from "@/lib/field-errors";
 import { copyText, recordChange } from "@/lib/history";
 import { ApiError, api, seg } from "./client";
@@ -27,7 +27,6 @@ import type {
   PlaceBodyRequest,
   SetText,
   UnsetText,
-  ValueView,
 } from "./types";
 
 /** 編集の説明（トーストと変更履歴の見出し） */
@@ -188,8 +187,9 @@ export interface SetTextEdit {
  * 欄に出ていた値から保存すると、版を取った設計にある他の編集を気づかずに消すか。
  * 部品の詳細（`GET /parts/{id}`）は設計（`GET /design`）と別に届くので、設計だけが先に新しくなると、古い表と新しい版の
  * 組になり、service の版の検査では他の編集を消すことに気づけない。
- * 比べるのは、打った文字列に出ないものが消える場合だけ: 表全体を置き換えるノズルの変更と、文字列では残せない座標系が
- * ベクトルかノズルに書かれたこと（1 つの値を打ち直すほかの欄は、打った値で置き換えるのが意図どおり）。
+ * 止めるのは、打った文字列に出ないものが消える場合だけ: 設計のベクトルかノズルに、文字列では残せない座標系が書かれている
+ * とき（どの欄から送っても）と、表全体を置き換えるノズルが欄の表と違うとき。1 つの値を打ち直すほかの欄は、打った値で
+ * 置き換えるのが意図どおり。
  */
 function shownMoved(
   design: DesignView | undefined,
@@ -199,11 +199,10 @@ function shownMoved(
   const list = owner.kind === "part" ? design.parts : design.catalog;
   const now = list.find((x) => x.id === owner.owner.id)?.values[attr];
   const was = owner.owner.values[attr];
-  // 単位も読めないベクトルは、書かれていても（`origin`）値の型が `unset` で届く
-  const framed = (v: ValueView | undefined) =>
-    !!v && ["vector", "nozzles", "unset"].includes(v.value.type) && keepsFrame(v);
-  if (framed(now) && !framed(was)) return true;
-  const table = [was, now].some((v) => v?.value.type === "nozzles");
+  // 単位の読めない値は型が `unset` で届くので、値ではなく属性の定義で見分ける
+  const kind = attrDef(design.defs, attr)?.input.kind;
+  if ((kind === "vector" || kind === "nozzles") && keepsFrame(now)) return true;
+  const table = kind === "nozzles";
   return table && JSON.stringify(was?.value) !== JSON.stringify(now?.value);
 }
 

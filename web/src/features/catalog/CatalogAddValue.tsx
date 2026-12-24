@@ -9,7 +9,13 @@ import { NozzleRows } from "@/quantity/NozzlesField";
 import { type NozzleRow, nozzlesText } from "@/quantity/nozzles";
 import { QuantityInput } from "@/quantity/QuantityInput";
 import { Button } from "@/ui/button";
-import { type AddValueDraft, addableAttributes, addTarget, selectAddAttr } from "./add-value";
+import {
+  type AddValueDraft,
+  addableAttributes,
+  addTarget,
+  mustEditInRow,
+  selectAddAttr,
+} from "./add-value";
 
 /** カタログ品に値を足す行（属性・状態・値）。確定は呼び手が打った文字列のまま service に渡す */
 export function CatalogAddValue({
@@ -36,7 +42,8 @@ export function CatalogAddValue({
     [],
   );
   const def = attrDef(defs, attr);
-  const target = addTarget(def, states, state, text);
+  const inRow = mustEditInRow(def, item.values[attr]);
+  const target = inRow ? null : addTarget(def, states, state, text);
   return (
     <div className="grid grid-cols-[1fr_90px_1fr_auto] items-start gap-2">
       <NativeSelect
@@ -74,6 +81,7 @@ export function CatalogAddValue({
       >
         {t.catalog.addValue}
       </Button>
+      {inRow && <p className="col-span-full px-1 text-[11px] text-ink-3">{t.catalog.editInRow}</p>}
     </div>
   );
 }
