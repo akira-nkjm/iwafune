@@ -175,9 +175,10 @@ describe("未接続のポート", () => {
   });
 
   it("まとめた線（×N）に入ったポートは、端子を残さず名前だけを線の端に書く", () => {
+    // 名前の「,」は区切りとして読まない（手で書いた設計にはある）
     const can = fixture.nets.find((n) => n.id === "CAN") as NetView;
-    const b1 = { part: "PCDU", port: "CAN_B" };
-    const b2 = { part: "TRX", port: "CAN_B" };
+    const b1 = { part: "PCDU", port: "CAN,B" };
+    const b2 = { part: "TRX", port: "CAN,B" };
     const design: DesignView = {
       ...fixture,
       parts: fixture.parts.map((p) =>
@@ -186,7 +187,7 @@ describe("未接続のポート", () => {
               ...p,
               ports: [
                 ...p.ports,
-                { id: "CAN_B", net: "CAN2" },
+                { id: "CAN,B", net: "CAN2" },
                 ...(p.id === "TRX" ? [{ id: "SPARE", net: null }] : []),
               ],
             }
@@ -200,11 +201,11 @@ describe("未接続のポート", () => {
     const m = buildModel(design, { layers: both, mergeSiblings: false });
     const wire = m.edges.find((e) => e.nets.includes("CAN2"));
     expect(wire?.label).toBe("CAN×2");
-    expect(endNames(wire?.targetLabel ?? "")).toEqual(["CAN", "CAN_B"]);
+    expect(endNames(wire?.targetLabel ?? "")).toEqual(["CAN", "CAN,B"]);
     const trx = m.cards.find((c) => c.id === cardNodeId("TRX"));
     // 線の付いた端子と未接続の端子は残り、線をまとめて端の無くなった端子だけが消える
     expect(trx?.ports.map((p) => p.port)).toEqual(["PWR", "CAN", "RF", "SPARE"]);
-    expect(trx?.bundled).toEqual(["CAN_B"]);
+    expect(trx?.bundled).toEqual(["CAN,B"]);
   });
 
   it("まとめた線の相手を系ごと隠したら、まとめたポートの端子も残す（線も名前も出ないため）", () => {

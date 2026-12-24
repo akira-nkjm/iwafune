@@ -8,7 +8,7 @@ const names = ["P1", "P2", "P3"];
 it("名前が 2 つ以上並ぶ線の端だけを、カードごとに集める", () => {
   const edge = { id: "e", source: id, sourceHandle: portId(id, "P1"), target: "card:B" };
   const ends = namedEnds([
-    { ...edge, targetHandle: "h", data: { sourceLabel: "P1,P2,P3", targetLabel: "Q1" } },
+    { ...edge, targetHandle: "h", data: { sourceLabel: "P1\nP2\nP3", targetLabel: "Q1" } },
   ]);
   expect([...ends]).toEqual([[id, [{ handle: portId(id, "P1"), names }]]]);
 });
@@ -30,15 +30,4 @@ it("点を描かないポートの点を、線の端の名前と同じ行の高�
     if (side !== "top") expect(p2.x > 0 && p2.x < 150).toBe(true);
   }
   expect(bundledDots(card, [end], new Map())).toEqual([]);
-});
-
-it("名前に「,」を含むポートは、分かれた行の真ん中に点を置く", () => {
-  const end = { handle: portId(id, "P1"), names: ["P1", "P", "2", "P3"] };
-  const handles = new Map([[end.handle, { x: 0, y: 40, side: "left" as const }]]);
-  const [whole, last] = bundledDots({ id, bundled: ["P,2", "P3"] }, [end], handles);
-  const [upper, lower] = bundledDots({ id, bundled: ["P", "2"] }, [end], handles);
-  if (!whole || !last || !upper || !lower) throw new Error("no dot");
-  expect(whole.port).toBe("P,2");
-  expect(whole.y).toBeCloseTo((upper.y + lower.y) / 2);
-  expect(whole.y).toBeLessThan(last.y);
 });

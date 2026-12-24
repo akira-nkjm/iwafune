@@ -279,10 +279,10 @@ it("名前の箱は、渡した線すべての、名前のある端の分だけ�
   ]);
   const boxes = endNameBoxes(
     [
-      { id: "a", sourceLabel: "P1", targetLabel: "Q1,Q2" },
-      { id: "b", sourceLabel: "R1,R2,R3", targetLabel: null },
-      { id: "b", sourceLabel: "R1,R2,R3", targetLabel: null },
-      { id: "no-route", sourceLabel: "S1,S2", targetLabel: null },
+      { id: "a", sourceLabel: "P1", targetLabel: "Q1\nQ2" },
+      { id: "b", sourceLabel: "R1\nR2\nR3", targetLabel: null },
+      { id: "b", sourceLabel: "R1\nR2\nR3", targetLabel: null },
+      { id: "no-route", sourceLabel: "S1\nS2", targetLabel: null },
     ],
     routes,
   );
@@ -313,7 +313,7 @@ it("選び直した位置が名前の列の場所に足りなければ使わな�
       ...["X", "Y", "Z"].map((id) => card(`card:${id}`, [])),
     ],
     junctions: [],
-    edges: [edge("P1", "X", "P1"), edge("P2", "Y", "P2,B,C,D"), edge("P3", "Z", "P3")],
+    edges: [edge("P1", "X", "P1"), edge("P2", "Y", "P2\nB\nC\nD"), edge("P3", "Z", "P3")],
     legend: [],
   };
   const at = { A: [0, 0], X: [600, -40], Y: [600, 30], Z: [600, 100] } as const;
@@ -384,7 +384,7 @@ it("先頭の端子に名前が 2 つ並んでも、名前の列はカードの�
       ...["X", "Y"].map((id) => card(`card:${id}`, [])),
     ],
     junctions: [],
-    edges: [edge("P1", "X", "P1,B"), edge("P2", "Y", "P2")],
+    edges: [edge("P1", "X", "P1\nB"), edge("P2", "Y", "P2")],
     legend: [],
   };
   const at = { A: [0, 0], X: [600, -40], Y: [600, 100] } as const;

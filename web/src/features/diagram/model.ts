@@ -451,8 +451,8 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
   return { ...visible, edges: shareNames(visible.edges) };
 }
 
-/** まとめた線の端に並べる端子の名前の区切り */
-const NAME_SEPARATOR = ",";
+/** まとめた線の端に並べる端子の名前の区切り。手で書いた設計の名前は「,」を含むことがあるので、使わない */
+const NAME_SEPARATOR = "\n";
 
 /** 線の端の名前を、端子 1 つずつに分ける（まとめた線は複数。1 行に 1 つずつ書く） */
 export const endNames = (label: string): string[] => label.split(NAME_SEPARATOR);
