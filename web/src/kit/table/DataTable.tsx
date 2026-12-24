@@ -14,7 +14,10 @@ export function DataTable({
   className?: string;
   /** スクロールする器の中でヘッダを固定する */
   stickyHead?: boolean;
-  /** 長い値を折り返す密な表。数と単位は量の表示部品がまとめる。 */
+  /**
+   * 長い値を語の区切りで折り返す密な表（語や ID の途中では切らない。見出しは日本語も語の途中で切らない）。数と単位は量の表示部品がまとめる。
+   * 折り返さない短い列は Th / Td の `nowrap`、語の途中でも切ってよい長いパスは Td の `breakAnywhere` で示す。
+   */
   compact?: boolean;
 }) {
   return (
@@ -23,7 +26,7 @@ export function DataTable({
         className={cn(
           "w-full caption-bottom border-collapse text-md",
           compact &&
-            "[&>thead>tr>th]:px-1.5 [&>tbody>tr>td]:px-1.5 [&>thead>tr>th]:whitespace-normal [&>tbody>tr>td]:whitespace-normal [&>thead>tr>th]:[overflow-wrap:anywhere] [&>tbody>tr>td]:[overflow-wrap:anywhere]",
+            "[&>thead>tr>th]:px-1.5 [&>tbody>tr>td]:px-1.5 [&>thead>tr>th]:whitespace-normal [&>thead>tr>th]:break-keep [&>tbody>tr>td]:whitespace-normal",
         )}
       >
         <thead className={cn(stickyHead && "sticky top-0 z-10")}>
