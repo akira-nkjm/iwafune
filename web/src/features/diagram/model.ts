@@ -318,10 +318,19 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
   const junctions: DiagramJunction[] = [];
   const raw: DiagramEdge[] = [];
   const usedPorts = new Set<string>();
+  // 系を隠さなければ線の出るポート（下で隠した系の端を落とす前に集める。たたんでも、たたまなくても同じになるように）
+  const wiredPorts = new Set<string>();
 
   for (const net of design.nets.toSorted((a, b) => a.id.localeCompare(b.id))) {
     const layer = layerOf(net);
     if (!opts.layers.has(layer)) continue;
+    const wired = new Set(
+      net.members.flatMap(({ part, port }) => {
+        const card = part ? cardOfPart.get(part) : undefined;
+        return card && port ? [portId(card, portName(card, port, net.id))] : [];
+      }),
+    );
+    if (wired.size > 1) for (const id of wired) wiredPorts.add(id);
     // 隠した系の部品が中心（ハブ）の線は、たたんだカードの中にあっても丸ごと出さない
     // （隠れたハブを残りの端どうしの線に置き換えない。たたまなければカードごと消えるのと同じ）
     const hubPart = net.hub?.port.part;
@@ -452,17 +461,17 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
     legend,
   };
   const visible = opts.hiddenSystems
-    ? withHiddenEnds(visibleModel(model, design, opts.hiddenSystems), usedPorts)
+    ? withHiddenEnds(visibleModel(model, design, opts.hiddenSystems), wiredPorts)
     : model;
   // 名前をそろえるのは、出す線が決まってから（隠した線の名前を、残る線に書かない）
   return { ...visible, edges: shareNames(visible.edges) };
 }
 
-/** 線のあるポート（`used`）のうち、系を隠した図に線が残らないものを、カードに書き添える */
-function withHiddenEnds(model: DiagramModel, used: ReadonlySet<string>): DiagramModel {
+/** 系を隠さなければ線の出るポート（`wired`）のうち、系を隠した図に線が残らないものを、カードに書き添える */
+function withHiddenEnds(model: DiagramModel, wired: ReadonlySet<string>): DiagramModel {
   const ends = new Set(model.edges.flatMap((e) => [e.source.port, e.target.port]));
   const cards = model.cards.map((c) => {
-    const hiddenEnds = c.ports.filter((p) => used.has(p.id) && !ends.has(p.id)).map((p) => p.port);
+    const hiddenEnds = c.ports.filter((p) => wired.has(p.id) && !ends.has(p.id)).map((p) => p.port);
     return hiddenEnds.length > 0 ? { ...c, hiddenEnds } : c;
   });
   return { ...model, cards };

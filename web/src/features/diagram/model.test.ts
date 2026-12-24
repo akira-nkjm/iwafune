@@ -389,6 +389,35 @@ describe("グループをたたむ", () => {
     expect(edges(["bus"])).toEqual([]);
   });
 
+  it("系を隠して線が出なくなったポートは、相手のグループをたたんでも同じ（線の無いポートと区別する）", () => {
+    const d = withBus();
+    const can = d.nets.find((n) => n.id === "CAN") as NetView;
+    const end = (part: string) => {
+      const m = can.members.find((x) => x.part === part);
+      if (!m) throw new Error(`no ${part}`);
+      return m;
+    };
+    const hub = { port: end("TRX"), collects: false };
+    const hiddenEnds = (net: NetView, folded: string[]) =>
+      buildModel(
+        { ...d, nets: d.nets.map((n) => (n.id === "CAN" ? net : n)) },
+        {
+          layers: both,
+          mergeSiblings: false,
+          hiddenSystems: new Set(["comm"]),
+          foldedGroups: new Set(folded),
+        },
+      ).cards.find((c) => c.id === cardNodeId("RW_X"))?.hiddenEnds;
+    // 隠した系の部品がハブのネットと、隠した系の部品とだけつながるネット
+    for (const net of [
+      { ...can, hub },
+      { ...can, hub: null, members: [end("RW_X"), end("TRX")] },
+    ]) {
+      expect(hiddenEnds(net, [])).toContain("DATA");
+      expect(hiddenEnds(net, ["bus"])).toEqual(hiddenEnds(net, []));
+    }
+  });
+
   it("たたんだカードに接する線は、外側の部品も切り離せない", () => {
     const m = open(["bus"]);
     for (const e of m.edges)
