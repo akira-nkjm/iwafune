@@ -1,9 +1,11 @@
 //! 値 → 人が打つ文字列（`fune set` の値・`fune setting set` の値・旗の値。GUI の「CLI としてコピー」も同じ）。
 //! [`super`] の読み方の逆で、同じ型として読み直すと元の値に戻る（往復のテストは [`super`] の tests）。
 
+use crate::value::nozzle::{EXHAUST, HALF_ANGLE, Nozzle, POSITION};
 use crate::value::{
     Curve, Provenance, Quantity, Quaternion, RangeValue, SettingValue, Value, Vector3,
 };
+use std::collections::BTreeMap;
 
 /// 数（`0.25`・`-5`・`1e-7`）。Rust の最短の往復表記（読み直すと同じ f64）。
 pub fn number_to_text(value: f64) -> String {
@@ -73,6 +75,24 @@ pub fn curve_to_text(c: &Curve) -> String {
     }
 }
 
+/// ノズル → 打つ文字列（[`super::value_from_text`] の逆）。
+pub fn nozzles_to_text(nozzles: &BTreeMap<String, Nozzle>) -> String {
+    nozzles
+        .iter()
+        .map(|(name, n)| {
+            let mut text = format!("{name}: {EXHAUST} {}", vector_to_text(&n.exhaust));
+            if let Some(p) = &n.position {
+                text.push_str(&format!(", {POSITION} {}", vector_to_text(p)));
+            }
+            if let Some(h) = &n.half_angle {
+                text.push_str(&format!(", {HALF_ANGLE} {}", quantity_to_text(h)));
+            }
+            text
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// 一覧（`"off,on"`）。[`super::list_from_text`] の逆（語にカンマや前後の空白が無いとき）。
 pub fn list_to_text<S: AsRef<str>>(items: impl IntoIterator<Item = S>) -> String {
     items
@@ -92,6 +112,7 @@ pub fn value_to_text(value: &Value) -> Option<String> {
         Value::Quat(q) => quaternion_to_text(q),
         Value::Range(r) => range_to_text(r),
         Value::Curve(c) => curve_to_text(c),
+        Value::Nozzles(n) => nozzles_to_text(n),
         Value::Enum(s) | Value::Text(s) | Value::Table(s) => s.clone(),
         Value::Bool(b) => b.to_string(),
         Value::ByState(_) | Value::Tensor3(_) => return None,

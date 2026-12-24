@@ -21,6 +21,8 @@ fn cube(id: &str, center: [f64; 3], side: f64) -> InterferenceBox {
 /// 原点にある担い手。軸は +x、半頂角 30°。
 fn carrier(id: &str, kind: ConeKind) -> ConeCarrier {
     ConeCarrier {
+        nozzle: None,
+        apex: None,
         id: id.to_owned(),
         kind,
         position: Vec3::ZERO,
@@ -295,4 +297,51 @@ fn nothing_judged_because_every_carrier_was_skipped_is_a_warning() {
     assert_eq!(out.checks[0].verdict, Verdict::Warning);
     let none = run(&input(vec![cube("X", [3.0, 0.0, 0.0], 1.0)], vec![]));
     assert_eq!(none.checks[0].verdict, Verdict::Ok);
+}
+
+/// 書かれた頂点を使う。箱の外の頂点も含めて、既定の距離の上限は何も除かない。
+#[test]
+fn a_written_apex_replaces_the_box_exit() {
+    let mut c = carrier("EPT", ConeKind::Plume);
+    c.apex = Some(Vec3::new(-3.0, 0.0, 0.0));
+    let out = run(&input(
+        vec![
+            cube("EPT", [0.0, 0.0, 0.0], 0.2),
+            cube("X", [2.0, 0.0, 0.0], 0.2),
+        ],
+        vec![c],
+    ));
+    close(out.cones[0].apex.x, -3.0);
+    close(out.cones[0].obstructions[0].min_distance.value(), 4.9);
+}
+
+/// 2 本のノズルが同じ部品に当たれば、円錐は 2 つのまま、検査は（担い手, 部品）で 1 件にまとまり、文に両方の名前が出る。
+/// 承知は組に効くので、1 件の承知で両方が `ok` になる。
+#[test]
+fn two_nozzles_hitting_one_part_make_one_check() {
+    let nozzle = |name: &str, y: f64| {
+        let mut c = carrier("RCS", ConeKind::Plume);
+        c.nozzle = Some(name.to_owned());
+        c.apex = Some(Vec3::new(0.0, y, 0.0));
+        c
+    };
+    let mut i = input(
+        vec![cube("X", [2.0, 0.0, 0.0], 0.2)],
+        vec![nozzle("a", 0.0), nozzle("b", 0.1)],
+    );
+    let out = run(&i);
+    assert_eq!((out.cones.len(), out.cones_obstructed), (2, 2));
+    assert_eq!(out.checks.len(), 1);
+    assert_eq!(out.checks[0].key, "obstruction:RCS:X");
+    assert!(
+        out.checks[0].message.contains("nozzle `a`")
+            && out.checks[0].message.contains("nozzle `b`")
+    );
+    i.acknowledged = vec![Acknowledgement {
+        first: "RCS".into(),
+        second: "X".into(),
+        reason: "known".into(),
+        configuration: None,
+    }];
+    assert_eq!(run(&i).checks[0].verdict, Verdict::Ok);
 }

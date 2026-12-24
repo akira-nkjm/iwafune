@@ -185,7 +185,7 @@ Thermal external heat follows the joint. Thermal image playback displays parts i
 
 **What it shows.** Catalog lists the catalog items of every catalog: your own (`local/…`) and shared ones. Tabs "Tree" and "Table". Filters: catalog, kind and a search box. "Group by" arranges the tree by catalog, manufacturer, kind, maturity, tag or subsystem. Select an item to see "Basics" (name, English name, manufacturer, part number, maturity, tags, datasheet), "Values", "Ports", "States" and the list "Used by" (the parts that use it).
 
-**What you can edit.** Values, and rename or delete the item (deleting is refused while a part uses it). "Add a value" below the values adds an attribute: a quantity, a choice, a part reference or free text (attributes that cannot be typed, such as vectors and tables, are not offered). A state-dependent attribute takes a state; an item without states takes a value that applies throughout. "Add to design" makes a part from it. **New catalog item** creates one, optionally copying the values of an existing part. Items of a shared catalog are read-only: "To change a value, open a PR on the shared repository or override it on the part." The **Shared catalogs** button opens a dialog that lists each shared catalog with its state:
+**What you can edit.** Values, and rename or delete the item (deleting is refused while a part uses it). "Add a value" below the values adds an attribute: a quantity, a vector, nozzles, a choice, a part reference or free text (attributes that cannot be typed, such as curves, are not offered). A state-dependent attribute takes a state; an item without states takes a value that applies throughout. "Add to design" makes a part from it. **New catalog item** creates one, optionally copying the values of an existing part. Items of a shared catalog are read-only: "To change a value, open a PR on the shared repository or override it on the part." The **Shared catalogs** button opens a dialog that lists each shared catalog with its state:
 
 - **Fetch** downloads the commits recorded in `catalog.lock`. It is the same as `fune catalog fetch`.
 - **Update** moves the record to the latest commit and shows the items that were added, removed or changed.
@@ -202,8 +202,9 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 
 - **Parts tree** (left): the product tree. Use the eye buttons to hide or show a part, and "Show only <part>" to isolate one.
 - **The scene**: select a box by clicking it. The tool "Operation" chooses "Move" or "Rotate" handles in the scene; "Snap" rounds the movement; "Structure opacity" makes the structure transparent so you can see inside.
-- **Helpers**: toggles for "FoV" (field-of-view cones), "Origin axes", "Grid", "View cube", "Sun" and "Wireframe".
+- **Helpers**: toggles for "FoV" (field-of-view cones), "Plume" (thruster plume cones, one per nozzle), "Origin axes", "Grid", "View cube", "Sun" and "Wireframe".
 - **Axes, normals, boresights**: coloured lines show spin axes, magnetorquer axes, normals, boresights and thrust directions.
+- **Where a cone starts**: a cone opens from the point where its axis leaves the part's box. To start it elsewhere, set "Cone apex" (`cone_apex`) of the part on the Components page, for example `0 0 50 mm`. A thruster with several nozzles takes a row per nozzle in "Nozzles" (`nozzles`). The cone clearance analysis uses the same cones.
 - **Findings**: "Show analysis findings as colours" paints overlaps and plume or field-of-view hits found by the structure analyses. The list "Findings" names them and lets you select the part. A part with no size is drawn as a diamond marker. A part with `shape` set to `cylinder` or `sphere` is drawn as that shape inside its `size` box (the box stays the bounding box for the other analyses).
 - **Placement configuration** (top): see the configuration selector above. The view controls are in [The 3D view](#the-3d-view).
 

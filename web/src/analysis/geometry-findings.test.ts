@@ -91,6 +91,19 @@ describe("geometryFindings", () => {
     ]);
   });
 
+  it("ノズルごとの円錐が同じ部品に当たっても、所見は（担い手, 部品）で 1 件", () => {
+    const cone = result("structure.cone_clearance", {
+      cones: [
+        { id: "R", nozzle: "a", obstructions: [{ part: "X", acknowledged: false }] },
+        { id: "R", nozzle: "b", obstructions: [{ part: "X", acknowledged: false }] },
+      ],
+      joint_obstructions: [
+        { carrier: "R", nozzle: "c", part: "X", at_written_pose: false, acknowledged: false },
+      ],
+    });
+    expect(geometryFindings(cone).map((f) => [f.first, f.second])).toEqual([["R", "X"]]);
+  });
+
   it("ほかの解析・入力不足・結果なしは空", () => {
     expect(
       geometryFindings(result("power.energy_balance", { overlaps: [overlap("A", "B")] })),

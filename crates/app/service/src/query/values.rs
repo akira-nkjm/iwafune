@@ -1,11 +1,11 @@
 //! 解決済みの値・書かれた量 → 表示用の型。表示文字列はすべて `crate::units`（中身は `sat_units::format`）で作る。
 
-use crate::dto::{QuantityView, StateBounds, ValueData, ValueView};
+use crate::dto::{NozzleView, QuantityView, StateBounds, ValueData, ValueView};
 use crate::units::{
     is_named_dimension, number_text, quantity_auto, quantity_from_authored, quantity_from_si,
 };
 use fune_model::resolve::{ResolvedValue, SiScalar, SiValue};
-use fune_model::value::{Quantity, Value};
+use fune_model::value::{Nozzle, Quantity, Value, quantity_to_text, value_to_text, vector_to_text};
 use std::collections::BTreeMap;
 
 /// 書かれた量 `{ value, unit }` を表示用に（表示は書かれた単位のまま）。単位が読めなければ数値と単位をそのまま出す。
@@ -39,6 +39,10 @@ pub(crate) fn value_view(attr: &str, rv: &ResolvedValue) -> ValueView {
         attr: attr.to_owned(),
         value,
         display,
+        input_text: match &rv.authored {
+            Some(v @ Value::Vec3(_)) => value_to_text(v),
+            _ => None,
+        },
         origin: rv.origin,
         evidence: rv.evidence,
         source: rv.from.as_ref().and_then(|f| f.source.clone()),
@@ -90,6 +94,15 @@ fn representative_state(states: &BTreeMap<String, QuantityView>) -> Option<Strin
         .iter()
         .max_by(|a, b| a.1.si.total_cmp(&b.1.si))
         .map(|(s, _)| s.clone())
+}
+
+fn nozzle_view((name, n): (&String, &Nozzle)) -> NozzleView {
+    NozzleView {
+        name: name.clone(),
+        exhaust: vector_to_text(&n.exhaust),
+        position: n.position.as_ref().map(vector_to_text),
+        half_angle: n.half_angle.as_ref().map(quantity_to_text),
+    }
 }
 
 fn value_data(v: &SiValue, rv: &ResolvedValue) -> ValueData {
@@ -149,6 +162,12 @@ fn value_data(v: &SiValue, rv: &ResolvedValue) -> ValueData {
                 si_values: values.clone(),
             }
         }
+        SiValue::Nozzles(_) => ValueData::Nozzles {
+            nozzles: match &rv.authored {
+                Some(Value::Nozzles(n)) => n.iter().map(nozzle_view).collect(),
+                _ => Vec::new(),
+            },
+        },
         SiValue::Enum(s) => ValueData::Enum { value: s.clone() },
         SiValue::Bool(b) => ValueData::Bool { value: *b },
         SiValue::Text(s) => ValueData::Text { value: s.clone() },
@@ -198,6 +217,18 @@ pub(crate) fn display_of(v: &ValueData) -> Option<String> {
             number_text(*z)
         ),
         ValueData::Tensor { .. } => "3×3".to_owned(),
+        ValueData::Nozzles { nozzles } => nozzles
+            .iter()
+            .map(|n| {
+                let rest = [&n.position, &n.half_angle].into_iter().flatten();
+                let fields: Vec<&str> = std::iter::once(&n.exhaust)
+                    .chain(rest)
+                    .map(String::as_str)
+                    .collect();
+                format!("{}: {}", n.name, fields.join(", "))
+            })
+            .collect::<Vec<_>>()
+            .join(" / "),
         ValueData::Range { min, max } => format!("{} … {}", min.display, max.display),
         ValueData::Curve {
             at,

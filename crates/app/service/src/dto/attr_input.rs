@@ -10,8 +10,6 @@ use ts_rs::TS;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum AttrReadOnlyReason {
-    /// 3 成分のベクトル
-    Vector,
     /// クォータニオン
     Quaternion,
     /// 3x3 のテンソル（文字列では打てない）
@@ -45,6 +43,13 @@ pub enum AttrInput {
         /// 候補が無いときに足す CLI のコマンド
         add_command: Option<String>,
     },
+    /// 3 成分のベクトル（`"0 0 50 mm"` と打つ。今の値は `ValueView.input_text`）
+    Vector {
+        /// 次元の名前（無次元の方向なら単位なし）
+        dimension: Option<String>,
+    },
+    /// ノズルの表（1 本ずつ、名前・噴射の向き・位置・半角）
+    Nozzles,
     /// 自由に文字列を打つ（語彙が決まっていない列挙・文字列）
     Text,
     /// 欄では直せない（理由は値の型）

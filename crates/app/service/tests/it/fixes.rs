@@ -654,6 +654,11 @@ fn attribute_input_follows_the_definition() {
             "dir",
             json!({ "type": "vec3", "dimension": "Length", "units": ["m"] }),
         ),
+        ("jets", json!({ "type": "nozzles" })),
+        (
+            "span",
+            json!({ "type": "range", "dimension": "Length", "units": ["m"] }),
+        ),
     ] {
         design.attributes.insert(id.into(), def(d));
     }
@@ -700,11 +705,19 @@ fn attribute_input_follows_the_definition() {
         panic!()
     };
     assert_eq!(choices.len(), design.parts.len());
-    // 直せない: 値の型が理由
+    // ベクトルは 3 つの数と単位を打つ欄、ノズルは表の欄
     assert_eq!(
         input("dir"),
+        AttrInput::Vector {
+            dimension: Some("Length".into())
+        }
+    );
+    assert_eq!(input("jets"), AttrInput::Nozzles);
+    // 直せない: 値の型が理由
+    assert_eq!(
+        input("span"),
         AttrInput::ReadOnly {
-            reason: AttrReadOnlyReason::Vector
+            reason: AttrReadOnlyReason::Range
         }
     );
     // 定義の無い属性は None

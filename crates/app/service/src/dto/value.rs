@@ -13,6 +13,10 @@ pub struct ValueView {
     pub value: ValueData,
     /// 表示文字列（例: `"620 g"`、`"on 1.2 W / idle 0.3 W"`）。未設定（`value` が `unset`）なら null で、文言は CLI と Web が作る
     pub display: Option<String>,
+    /// 欄に入れて直すための、`fune set` と同じ書き方の文字列（ベクトルが書かれているときだけ。ほかは省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub input_text: Option<String>,
     pub origin: Origin,
     /// 根拠の強さ
     pub evidence: Evidence,
@@ -29,6 +33,18 @@ pub struct ValueView {
 pub struct StateBounds {
     pub min: Option<QuantityView>,
     pub max: Option<QuantityView>,
+}
+
+/// ノズル 1 本（どの欄も `fune set` と同じ書き方の文字列。書かれていない欄は null）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct NozzleView {
+    pub name: String,
+    /// 噴射の向き（`"0 0 -1"`。推力の逆）
+    pub exhaust: String,
+    /// 位置（`"20 0 -50 mm"`）
+    pub position: Option<String>,
+    /// 広がりの半角（`"20 deg"`）
+    pub half_angle: Option<String>,
 }
 
 /// 値の中身（型ごと）。
@@ -85,6 +101,10 @@ pub enum ValueData {
         /// SI の引数と値（同じ並び）
         si_at: Vec<f64>,
         si_values: Vec<f64>,
+    },
+    /// 名前つきのノズル（名前の順）
+    Nozzles {
+        nozzles: Vec<NozzleView>,
     },
     Enum {
         value: String,

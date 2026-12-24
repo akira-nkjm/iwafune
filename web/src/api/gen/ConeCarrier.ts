@@ -7,9 +7,17 @@ import type { Vec3 } from "./Vec3";
  */
 export type ConeCarrier = { id: string, kind: ConeKind, 
 /**
+ * 1 部品に円錐が複数あるときの、どのノズルのものか（ノズルに分けていなければ無い）
+ */
+nozzle?: string, 
+/**
  * 部品の原点の位置（機体座標系）[m]
  */
 position: Vec3, 
+/**
+ * 円錐の頂点（機体座標系）[m]。無ければ、軸が自身の箱から出る点（箱が無ければ部品の原点）
+ */
+apex?: Vec3, 
 /**
  * 円錐が開く向き（機体座標系。噴流なら推力の反対。長さは問わず、零は不正）。読めなければ `None`
  */

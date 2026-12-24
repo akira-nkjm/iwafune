@@ -1,6 +1,6 @@
 import type { AttributeDefView } from "@/api/types";
 
-/** カタログ品に足せる属性: 欄で直せるもの（量・選ぶ・部品を選ぶ・打つ）。ベクトルや表など欄で直せないものは除く */
+/** カタログ品に足せる属性: 欄で直せるもの（量・選ぶ・部品を選ぶ・打つ・ベクトル・ノズル）。範囲や表など欄で直せないものは除く */
 export function addableAttributes(attrs: readonly AttributeDefView[]): AttributeDefView[] {
   return attrs.filter((a) => a.input.kind !== "read_only");
 }

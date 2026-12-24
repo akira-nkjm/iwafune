@@ -351,6 +351,8 @@ m=2R\sin\frac{h}{4}
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 担い手の軸と半頂角 | $\hat{\mathbf a},\theta$ | 1, rad | スラスタは `direction` の反転と `plume_half_angle`。センサは `boresight` と `fov_half_angle`。アンテナは `boresight` と、半値全幅 `beamwidth` の半分 | 判定する担い手には必須 |
+| 円錐の頂点 | $\mathbf p_0$ | m | `cone_apex`（部品座標）、またはノズルの `position` | 軸が担い手自身の箱から出る点 |
+| ノズル | $\hat{\mathbf a},\theta,\mathbf p_0$ | 1, rad, m | スラスタの `nozzles`。名前つきのノズルごとの `exhaust`、`half_angle`、`position` | `direction` からの 1 本の噴流。`half_angle` のないノズルは `plume_half_angle`、`position` のないノズルは `cone_apex` を使う |
 | 担い手と遮る側の箱 | $B_i$ | m | `size`、取付の配置、形態 | 寸法のない遮る側は対象外。寸法のない担い手は部品原点を使う |
 | 距離上限 | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | 使える箱と担い手の原点に、走査する関節の支点を中心に、その関節が動かす部品が届く球を加えて含む、機体軸に平行な箱の対角線（既定ではどの関節の角度でも何も除かない。書いた値は走査にも効く） |
 | 承知済みの所見 | — | — | `analysis.structure.acknowledged`、`finding = "cone_clearance"` | なし |
@@ -361,13 +363,13 @@ m=2R\sin\frac{h}{4}
 
 ### 式
 
-円錐は頂点 $\mathbf p_0$ を中心とする半径 $R_{\mathrm c}$ の球で切り取ります。頂点は、担い手の中心から軸方向に伸ばした半直線が自身の箱の面を最初に通る点です。箱がなければ部品の原点を使います。担い手自身の箱と、その取付の連鎖にある部品は判定から除きます。
+円錐は頂点 $\mathbf p_0$ を中心とする半径 $R_{\mathrm c}$ の球で切り取ります。頂点は、書かれた `cone_apex`（またはノズルの `position`）を、部品の配置で機体座標に直した点です。どちらもなければ、担い手の中心から軸方向に伸ばした半直線が自身の箱の面を最初に通る点です。箱がなければ部品の原点を使います。担い手自身の箱と、その取付の連鎖にある部品は判定から除きます。
 
 ![担い手の箱、出口の面上の頂点、半頂角と距離上限の球面、円錐を横切る遮る側の箱](../../assets/figures/structure-cone.svg)
 
-軸が通る箱の面で頂点が決まります。有限の円錐を、機体座標で候補となる遮る側の箱ごとに判定します。
+頂点を書かなければ、軸が通る箱の面で頂点が決まります。有限の円錐を、機体座標で候補となる遮る側の箱ごとに判定します。
 
-$\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf q=\mathbf x-\mathbf p_0$ は遮る側の箱の点 $\mathbf x$ へのベクトル（m）です。担い手の箱の軸と半長を $\hat{\mathbf u}_i,h_i$ とします。2 つ目と 3 つ目の条件を満たす点が、有限の円錐の中にあります。
+$\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf q=\mathbf x-\mathbf p_0$ は遮る側の箱の点 $\mathbf x$ へのベクトル（m）です。担い手の箱の軸と半長を $\hat{\mathbf u}_i,h_i$ とします。1 つ目の式は既定の頂点です。2 つ目と 3 つ目の条件を満たす点が、有限の円錐の中にあります。
 
 ```math
 \mathbf p_0=\mathbf r_0+\hat{\mathbf a}\min_{i:\,|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|>0}\frac{h_i}{|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|},\qquad
@@ -386,7 +388,7 @@ $\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf 
 
 | 出力 | 単位 | 意味 |
 |---|---|---|
-| `range`、`cones` | m, rad, 1 | 距離上限と、各円錐の頂点、角度、軸 |
+| `range`、`cones` | m, rad, 1 | 距離上限と、各円錐の頂点、角度、軸。名前つきのノズルの円錐なら `nozzle`（`joint_obstructions` と `skipped_carriers` でも同じ） |
 | `cones[].obstructions` | m, rad | 円錐内で最も近い距離、最小の角度、承知の有無（書かれた姿勢） |
 | `joint_obstructions[]` | m, rad | 関節の可動範囲のどこかで円錐に入る部品。`carrier`、`part`、`at_written_pose`（書かれた姿勢でも円錐に入る部品で、その行は `obstructions` にあり、範囲で変わるときだけここに載ります）、承知の有無、関節ごとの `by_joint[]`: `intervals`（`from_angle` から `to_angle` までのサンプルの角度の区間。端は刻み 1 つぶん不確か）、`worst_min_angle`、`worst_min_distance`、`worst_angle`。関節がなければありません |
 | `joint_sweeps[]` | rad, m | 走査した関節ごとに、範囲、`samples`、`angle_step`、`items_swept`、`reach`、`miss_margin`。関節がなければありません |
@@ -397,7 +399,7 @@ $\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf 
 
 | 検査 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
-| `obstruction:<carrier>:<part>` | — | なし | 承知されていない命中ごと（許容差以内の接線も含む） |
+| `obstruction:<carrier>:<part>` | — | なし | 承知されていない命中ごと（許容差以内の接線も含む）。1 つの担い手のノズルが同じ部品に当たれば、検査は 1 つにまとめる |
 | `cone_clearance` | — | なし | 命中がなければ `ok` の要約（関節の可動範囲を走査したときはそのことも述べる）。命中がなくても走査できなかった関節がある（`unswept_joints`）とき、または担い手が与えられたのにどれも判定できなかったときは `warning` |
 | `joint_clearance`（走査した関節ごと）、`joint_clearance_combined` | — | なし | `ok`: 範囲、サンプル、比べた組、刻みの限界。関節が複数あるときは、1 つずつ走査したと述べる。走査できなかった関節は `warning` で、名前と理由を示す |
 
@@ -418,6 +420,7 @@ $\mathbf p_0$ は頂点（m）、$\mathbf r_0$ は担い手の中心、$\mathbf 
 ### 限界
 
 - 円錐は視野、ビーム、噴流の近似で、箱は実際の遮りを過大に見せることがあります。点が円錐に入るかは軸との角度（許容 1e-12 rad）で決め、長さの許容では決めないので、ごく狭い円錐でも外の点を取り込みません。
+- 書かれた頂点はそのまま使います。実際の開口から離れた点を書けば、円錐もそこから開きます。
 - 取付の連鎖を除くので、担い手自身の取付先による遮りは見えません。
 - サイドローブ、反射、選んだ円錐を超える噴流の広がり、形態による変化は扱いません。
 - 関節の可動範囲は標本で走査します（上の刻みの誤差）。サンプルの間にだけ現れる、$m$ より浅い侵入は見落とすことがあります。複数の関節は 1 つずつ走査します。`fixed` の関節は書かれた角度だけで評価し、見出しの結果はその角度を適用しません。ストッパと動きの時間は扱わず、範囲のどの角度も到達できるものとして扱い、形態は関節を変えません（デモの畳んだ `STOWED` のパドルも範囲を走査します）。

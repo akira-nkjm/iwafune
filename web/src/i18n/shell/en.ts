@@ -102,9 +102,22 @@ export const shellEn: typeof shellJa = {
     byState: "by state",
     unsetChoice: "— (unset)",
     noCandidates: "No candidates",
+    vector: {
+      direction: "A unit vector in the part frame: x y z separated by spaces",
+      quantity: "x y z and a unit separated by spaces (for example 0 0 50 mm)",
+    },
+    nozzles: {
+      name: "Name",
+      exhaust: "Exhaust direction",
+      position: "Position (optional)",
+      halfAngle: "Half angle (optional)",
+      add: "Add nozzle",
+      remove: "Remove",
+      apply: "Apply",
+      hint: "The exhaust direction is where the exhaust goes (opposite to the thrust), a unit vector in the part frame. Without a position the cone apex is used (or the point where the axis leaves the box); without a half angle, the plume half angle of the part.",
+    },
     // 欄では直せない値の型ごとの説明（`AttrReadOnlyReason`）
     readOnly: {
-      vector: "A 3-component vector. Edit it with `fune set` or in TOML.",
       quaternion: "A quaternion. Edit it with `fune set` or in TOML.",
       tensor: "A 3x3 tensor. Edit it with `fune set --json` or in TOML.",
       range: "A range. Edit it with `fune set` or in TOML.",

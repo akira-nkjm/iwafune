@@ -21,6 +21,8 @@ fn tiny(id: &str, center: Vec3) -> InterferenceBox {
 
 fn sensor(half_deg: f64) -> ConeCarrier {
     ConeCarrier {
+        nozzle: None,
+        apex: None,
         id: "S".to_owned(),
         kind: ConeKind::FieldOfView,
         position: Vec3::ZERO,

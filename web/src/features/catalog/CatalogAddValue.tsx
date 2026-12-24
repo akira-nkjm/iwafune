@@ -5,6 +5,8 @@ import { choiceLabel } from "@/kit/forms/choice-label";
 import { NativeSelect } from "@/kit/forms/NativeSelect";
 import { TextInput } from "@/kit/forms/TextInput";
 import { attrDef, defWithId } from "@/lib/design";
+import { NozzleRows } from "@/quantity/NozzlesField";
+import { type NozzleRow, nozzlesText } from "@/quantity/nozzles";
 import { QuantityInput } from "@/quantity/QuantityInput";
 import { Button } from "@/ui/button";
 import { type AddValueDraft, addableAttributes, addTarget, selectAddAttr } from "./add-value";
@@ -102,9 +104,26 @@ export function ValueField({
         options={input.choices.map((c) => ({ value: c.value, label: choiceLabel(c) }))}
       />
     );
-  if (input?.kind === "text") return <TextValue label={label} onChangeValid={onChangeValid} />;
+  if (input?.kind === "nozzles") return <NozzlesValue onChangeValid={onChangeValid} />;
+  if (input?.kind === "text" || input?.kind === "vector")
+    return <TextValue label={label} onChangeValid={onChangeValid} />;
   return (
     <QuantityInput initial="" dimension={dimension} label={label} onChangeValid={onChangeValid} />
+  );
+}
+
+/** ノズルの表（名前と向きの揃った行だけになれば有効） */
+function NozzlesValue({ onChangeValid }: { onChangeValid: (text: string, ok: boolean) => void }) {
+  const [rows, setRows] = useState<NozzleRow[]>([]);
+  return (
+    <NozzleRows
+      rows={rows}
+      onChange={(next) => {
+        setRows(next);
+        const text = nozzlesText(next);
+        onChangeValid(text ?? "", text !== null);
+      }}
+    />
   );
 }
 

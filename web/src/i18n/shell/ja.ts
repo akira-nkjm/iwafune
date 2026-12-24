@@ -100,9 +100,22 @@ export const shellJa = {
     byState: "状態ごと",
     unsetChoice: "— （未設定）",
     noCandidates: "候補がありません",
+    vector: {
+      direction: "x y z を空白で区切った単位ベクトル（部品座標）",
+      quantity: "x y z と単位を空白で区切って打つ（例: 0 0 50 mm）",
+    },
+    nozzles: {
+      name: "名前",
+      exhaust: "噴射の向き",
+      position: "位置（任意）",
+      halfAngle: "半角（任意）",
+      add: "ノズルを追加",
+      remove: "削除",
+      apply: "適用",
+      hint: "噴射の向きは排気が出る向き（推力の逆）で、部品座標の単位ベクトルです。位置が空なら円錐の頂点（無ければ箱から出る点）、半角が空なら部品の噴流の半角を使います。",
+    },
     // 欄では直せない値の型ごとの説明（`AttrReadOnlyReason`）
     readOnly: {
-      vector: "3 成分のベクトルです。`fune set` か TOML で直してください。",
       quaternion: "クォータニオンです。`fune set` か TOML で直してください。",
       tensor: "3x3 のテンソルです。`fune set --json` か TOML で直してください。",
       range: "範囲です。`fune set` か TOML で直してください。",

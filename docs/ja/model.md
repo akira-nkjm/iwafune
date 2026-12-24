@@ -369,7 +369,7 @@ flowchart LR
 | Project | プロジェクト全体の設定 | `fune.toml` | スキーマのバージョン、書き出す TOML のバージョン、共有カタログへの参照 |
 | Allocation | 配分 | `budget/allocation.toml` | バジェットの種類（質量、電力、データ）ごとのシステムマージンと、系（または部品）ごとの配分。上限は要求（`verify.budget`、§7.9）が持ち、ここのキーではありません |
 | BudgetPolicy | マージンの方針 | `budget/policy.toml` | 成熟度ごとの成長マージン、不確かさの既定の幅、ハーネスの余裕 |
-| AttributeDef | 量の種類 | `defs/attribute/<id>.toml` | 値の型、次元、使える単位、表示単位、値の範囲、状態ごとに引くか、どのバジェットに入るか、方向か（`unit_vector`。部品座標の単位ベクトルで、3D では軸として描きます）、視野の半角ならそれが回りにある方向の属性（`fov_axis`。たとえば組み込みの `fov_half_angle` は `fov_axis = "boresight"` を持ち、3D はそこから視野の円錐を描きます）。`fune attr add` は `--unit-vector` と `--fov-axis <attribute>` を受け取ります。Web は属性 ID を知りません。テキスト属性は `references = "part"`（と `reference_roles`。`fune attr add --references part --reference-roles a,b`）で部品を名指しでき、GUI はその部品を選択肢として出し、部品が無ければ `ref.part`、部品の名前の変更は値を書き換え、名指しされた部品の削除は拒否します（`tank` と同じです）。`fov_axis` も方向の属性への参照なので、その属性の名前の変更に追従します。定義の ID は大文字小文字を無視して一意です（組み込みの定義とも重なりません）。`foo_x` があるときに `Foo_x` を足す・そこへ改名するのは、大文字小文字を区別しないファイルシステムで 2 つのファイルが同じファイルになるので拒みます。曲線の属性（`type = "curve"`）は、引数の次元を `at_dimension` に書きます（`fune attr add --at-dimension Length`）。 |
+| AttributeDef | 量の種類 | `defs/attribute/<id>.toml` | 値の型、次元、使える単位、表示単位、値の範囲、状態ごとに引くか、どのバジェットに入るか、方向か（`unit_vector`。部品座標の単位ベクトルで、3D では軸として描きます）、視野の半角ならそれが回りにある方向の属性（`fov_axis`。たとえば組み込みの `fov_half_angle` は `fov_axis = "boresight"` を持ち、3D はそこから §5.8 の頂点で視野の円錐を描きます）。`fune attr add` は `--unit-vector` と `--fov-axis <attribute>` を受け取ります。Web は属性 ID を知りません。テキスト属性は `references = "part"`（と `reference_roles`。`fune attr add --references part --reference-roles a,b`）で部品を名指しでき、GUI はその部品を選択肢として出し、部品が無ければ `ref.part`、部品の名前の変更は値を書き換え、名指しされた部品の削除は拒否します（`tank` と同じです）。`fov_axis` も方向の属性への参照なので、その属性の名前の変更に追従します。定義の ID は大文字小文字を無視して一意です（組み込みの定義とも重なりません）。`foo_x` があるときに `Foo_x` を足す・そこへ改名するのは、大文字小文字を区別しないファイルシステムで 2 つのファイルが同じファイルになるので拒みます。曲線の属性（`type = "curve"`）は、引数の次元を `at_dimension` に書きます（`fune attr add --at-dimension Length`）。 |
 | KindDef | 部品の種別 | `defs/kind/<id>.toml` | 親の種別、必須と任意の属性、機器の状態の語彙（off / standby / on …）、ポートのテンプレート、役割。`extends` を書かない種別ファイルは何も継承しません（`component` の属性、たとえば比熱の既定値は付きません）。そのため `fune kind add` は `--extends` を省くと `extends = "component"` を書き、`--extends none` で何も継承しない種別（デモの `wire` のようなもの）を作ります |
 | CatalogItem | 購入品または設計品の定義（ElementDefinition） | 共有カタログ、または `catalog/[<dir>/…]<id>.toml`（§11.1） | 種別、型番、成熟度、タグ（`tags = ["flight_proven", "domestic"]`。製造元でも種別でもない自由な分類で、空なら書きません。`fune catalog set <item> tags a,b` / `unset`。タグは空でなく、前後に空白がなく、`,` を含まず、同じ品の中で重複しません）、属性値、ポートの値、形状、データシートの出典（出典の ID。§7.8） |
 | Group | 系または入れ子のフォルダ | `parts/` の下の、同名のファイルが無いディレクトリ（最上位は通常、系の ID） | なし（系の表示名は組み込みの語彙の項目です。配分は `budget/allocation.toml` にあります） |
@@ -467,6 +467,7 @@ pub enum Value {
     Text(String),
     Range { min: Quantity, max: Quantity },
     Curve { at: Vec<f64>, at_unit: UnitExpr, values: Vec<f64>, unit: UnitExpr },  // §5.6
+    Nozzles(BTreeMap<String, Nozzle>),                   // §5.8: 噴射の向き、任意の位置と半角
     Table(Id<Table>),                                    // reserved: tables/ is not read yet
 }
 
@@ -1498,7 +1499,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
 - デモでは（`fixtures/demo-6u`）: `SAP_PY` と `SP_PY` の 1 mm のヒンジの辺の重なりが承認されています。（パネルの角の重なり、0.75 mm は、§5.7 の規則で辺の接触なので、承認は要りません。ヒンジの辺の組は辺の接触ではありません。重なりは 1.0 mm × 1.6 mm × 366 mm ですが、パドルの箱の Y 軸（113 から 339 mm）に沿って 113.7 から 115.3 mm にわたり、パドルの下端に接しない（0.7 mm 離れており、許容誤差の 0.1 mm より大きい）ので、規則はそれを重なりのままにし、承認されたままです。）ほかの所見は警告のままです。太陽電池パネルの箱に沈んだ太陽センサの箱（`SP_*`/`SS_*`）、`PANEL_MZ` に対する `EPT`、
   円錐の所見（太陽センサの視野の中のパドル、`SP_MY` に対する `STT`）は、受容されたものとして記録されておらず、そのいくつかは実際のものかもしれません。
 - 3D（レイアウトのページ）: スイッチ（既定でオフ）が、表示中の形態の所見が関与する部品を塗ります。未承認の所見を持つ部品は警告色、所見がすべて承認済みの部品は良好の色、それ以外は灰色です（`lib/tone.ts` の `findingHex`）。所見も一覧し、部品名を選ぶとそれを選択して注視します。
-  各部品の状態はサービスが決め（`AnalysisRunResult.part_findings`、`analysis::part_findings`）、Web は塗るだけです。円錐自体は描きません。
+  各部品の状態はサービスが決め（`AnalysisRunResult.part_findings`、`analysis::part_findings`）、Web は塗るだけです。§5.8 の円錐は「視野」と「噴流」の切り替えで描きます。
 
 ### 5.8 プルームと視野のクリアランス（`structure.cone_clearance`、#397）
 
@@ -1515,8 +1516,20 @@ reason        = "The sun sensor is not used while the paddle is folded"
 - `plume_half_angle`（新しい組み込みの属性。Angle、0 から 90°、`thruster` と `propulsion_thruster` で任意）: 排気が広がる円錐の半角。無ければ何も仮定しません。スラスタは `skipped_carriers` に、理由 `no_half_angle` で挙がります
   （読める軸がない、軸が 0、半角が (0, 90°) の外のキャリアは、`no_axis`、`invalid_axis`、`invalid_half_angle` で挙がります）。入力不足ではありません。
 - `beamwidth`（新しい組み込みの属性。Angle、0 から 180°、`antenna` で任意）: `boresight` を中心とする、半値全幅のビーム幅。これと `boresight` の両方が任意です。どちらかを持たないアンテナ（無指向性や低利得のアンテナは `boresight` を持たない）は、`skipped_carriers` に挙がり（理由 `no_half_angle` / `no_axis`）、入力不足にも仮定した幅にもなりません。
-  ビームは半値幅の円錐としてモデル化するので、その中の箱は、半値の円錐が関係する範囲でだけ警告です。サイドローブと近傍界はモデル化しません。3D には描きません（`fov_axis` は半角用で、`beamwidth` は全幅です）。
-- 頂点: キャリアの中心から軸方向に伸ばした半直線が自身の箱の面を最初に通る点。キャリアが `size` を持たなければ、部品の原点です。ノズルや開口は、軸が通る箱の面にあるものとします。
+  ビームは半値幅の円錐としてモデル化するので、その中の箱は、半値の円錐が関係する範囲でだけ警告です。サイドローブと近傍界はモデル化しません。3D には描きません。
+- 頂点（#814）: キャリア（`thruster`、`propulsion_thruster`、`star_tracker`、`sun_sensor`、`camera`、`antenna`）の任意の属性 `cone_apex`。部品座標の点で、長さの単位を付けたベクトル（たとえば `"0 0 50 mm"`）です。箱の内側でも外側でも、書いたとおりに使います。無ければ、キャリアの中心から軸方向に伸ばした半直線が自身の箱の面を最初に通る点で、キャリアが `size` を持たなければ部品の原点です。この既定では、ノズルや開口は、軸が通る箱の面にあるものとします。
+  書かれているのに読めない `cone_apex` は入力不足で、代わりに既定を使うことはしません。
+- ノズル（#815）: `thruster` と `propulsion_thruster` の任意の属性 `nozzles` で、1 つの部品に名前つきのノズルを複数持たせ、それぞれに円錐を持たせます。
+
+  ```toml
+  [attr.nozzles]
+  main   = { exhaust = { x = 0.0, y = 0.0, z = -1.0 }, position = { x = 20.0, y = 0.0, z = -50.0, unit = "mm" }, half_angle = { value = 20.0, unit = "deg" } }
+  canted = { exhaust = { x = 0.0, y = 0.6, z = -0.8 } }
+  ```
+
+  `exhaust` は排気が出る向き（部品座標）なので、推力や `direction` とは逆向きです。`half_angle` が無ければ部品の `plume_half_angle` を、`position` が無ければ `cone_apex` を、それも無ければそのノズルの軸が箱から出る点を使います。ノズルを書くと、`direction` から作る 1 本の噴流の代わりになります。`direction` と `thrust` は部品全体のもののままで、推進と姿勢の解析が読むのはこちらです。`nozzles` は読みません。
+  ノズルごとに別の円錐として判定します（出力の行の `nozzle`）。検査キーは `obstruction:<carrier>:<part>` のままです。2 つのノズルが同じ部品に届くと、両方を挙げる 1 つの検査になり、承知はその組に効きます。`check` は、空の表（`nozzle.empty`）、使えない名前（`id.invalid`）、長さ 0 の向き、次元の違う単位、範囲外の半角を報告します。
+- 3D の表示: サービスは円錐を 1 か所（`fune_projection::structure::part_cones`）で読み、判定と表示（`PartRow.cones`）の両方に使うので、頂点・軸・半角は同じです。配置のビューは、視野（「視野」）と噴流（「噴流」）を別々の切り替えで描きます。描く長さは表示のためだけのもので、判定の範囲ではありません。
 - 判定しないもの: キャリア自身の箱と、その取付の連鎖にある部品（その箱がキャリアとその頂点を含む取付の祖先と、キャリアに取り付けられた部品）。兄弟、別の枝の部品、展開物は常に判定します。
   この規則の限界: 自分の取付に向かうキャリア（たとえば、バスを通して噴射するスラスタ）は、取付の部品自身では検出されず、途中にあるほかの部品を通してだけ検出されます。この理由で飛ばした箱の数は `parts_in_mount_chain` です。
 - 範囲: 頂点の範囲内の点だけを数えます。既定はすべての部品の箱とすべてのキャリアの位置に、走査する関節ごとに、その関節が動かす部品が届く支点を中心にした球（支点のまわりの回転は支点からの距離を変えません）を加えて収める軸平行の箱の対角線です。書かれた姿勢でも関節のどの角度でも機体の 2 点間の最大の距離なので、既定では走査でも何も除外されません。範囲を書いた場合は、書かれた姿勢と同じように走査にも効きます。
@@ -1524,10 +1537,10 @@ reason        = "The sun sensor is not used while the paddle is folded"
 - **関節の可動範囲**（§7.12）: §5.7 と同じく、書かれた姿勢の結果は変わらず、可動範囲を持つ関節ごとに質量特性と同じ格子で走査します。関節が動かす箱、または関節を持つ部品の上の担い手（頂点は点として、軸は回転として）を `RigidMotion` で回し、片方だけが動く（担い手, 箱）の組ごとに円錐の判定を各角度で繰り返します。一部の角度でだけ円錐に入る部品は `joint_obstructions` に載ります（`carrier`、`part`、関節、角度の区間、最も近い角度と距離とそれが出る角度。書かれた姿勢でも円錐に入る部品は、範囲で変わるときだけ載ります）。検査キーは同じ `obstruction:<carrier>:<part>`、判定と承知も同じです。`joint_sweeps` が刻みの限界を述べます。関節は 1 つずつ走査し、関節がなければ出力は変わりません。
 - 幾何は箱について厳密: 円錐は円錐（半角は厳密に 0 と 90° の間）で、箱は凸多面体です。軸からの最小の角度は、軸の半直線が箱に当たれば 0、そうでなければ 12 本の辺について閉形式で求めます。頂点から円錐の中にある箱の部分までの最小の距離は、
   閉形式の候補（頂点、辺と円錐の交差、面への垂線の足、円錐面の母線が面の法線に最も近い面の点）のうち最小のものです。接していればヒットです（±1e-12 rad）。報告する角度は範囲に限らず箱全体のものです。残る誤差は箱の近似そのもので、幾何ではありません。
-- 出力: `cones`（判定したキャリアごと: `id`、`kind`、`half_angle`、`axis`、`apex`、`range`、`parts_judged`、`parts_in_mount_chain`、`obstructions` = `part`、`min_angle`、`min_distance`。近いものから）、`skipped_carriers`、`skipped`（大きさのない部品）、`range`、`range_is_default`、`parts_with_box`、`cones_judged`、`cones_obstructed`、`checks`。
+- 出力: `cones`（判定した円錐ごと: `id`、名前のあるノズルの円錐なら `nozzle`、`kind`、`half_angle`、`axis`、`apex`、`range`、`parts_judged`、`parts_in_mount_chain`、`obstructions` = `part`、`min_angle`、`min_distance`。近いものから）、`skipped_carriers`、`skipped`（大きさのない部品）、`range`、`range_is_default`、`parts_with_box`、`cones_judged`、`cones_obstructed`、`checks`。
 - `aocs.sensor_fov` との関係: あちらは時間領域の解析（どの天体が視野に入るか、軌道にわたる除外角）で、こちらは静的な幾何です（機体自身のどの部品がそれを遮るか）。同じ属性（`boresight`、`fov_half_angle`）を読み、どちらも他方に入力を与えません。
 
-モデル化していないもの: プルームが当たるものへの影響（加熱、力とトルク、汚染。プルームの流れのモデルが要ります）、実際の形状（STEP、#344）、円錐でない視野（矩形の視野）、円錐の 3D 描画（レイアウトのビューは `fov_axis` から視野の円錐を描きます。プルームには軸の符号も要るので、まだ描きません）。
+モデル化していないもの: プルームが当たるものへの影響（加熱、力とトルク、汚染。プルームの流れのモデルが要ります）、実際の形状（STEP、#344）、円錐でない視野（矩形の視野）、アンテナのビームの 3D 描画。
 
 ### 5.9 外部の幾何（`structure.external_geometry`、#388）
 

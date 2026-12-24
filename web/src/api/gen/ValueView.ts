@@ -10,7 +10,11 @@ export type ValueView = { attr: string, value: ValueData,
 /**
  * 表示文字列（例: `"620 g"`、`"on 1.2 W / idle 0.3 W"`）。未設定（`value` が `unset`）なら null で、文言は CLI と Web が作る
  */
-display: string | null, origin: AttrOrigin, 
+display: string | null, 
+/**
+ * 欄に入れて直すための、`fune set` と同じ書き方の文字列（ベクトルが書かれているときだけ。ほかは省く）
+ */
+input_text?: string, origin: AttrOrigin, 
 /**
  * 根拠の強さ
  */

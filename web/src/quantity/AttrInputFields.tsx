@@ -7,6 +7,7 @@ import { NativeSelect } from "@/kit/forms/NativeSelect";
 import { useFieldError } from "@/lib/field-errors";
 import { choiceText } from "./attr-mode";
 import { valueText } from "./format";
+import { NozzlesEditor } from "./NozzlesField";
 
 /** 量以外の入力欄（選ぶ・部品を選ぶ・打つ・直せない）に渡すもの。`label` はパラメーターのパス */
 export interface InputFieldProps<K extends AttrInput["kind"]> {
@@ -102,6 +103,35 @@ function TextField({ value, label, onCommit, disabled }: InputFieldProps<"text">
   );
 }
 
+/** 3 成分のベクトル（`0 0 50 mm` のように打つ。Enter か欄を離れたときに確定。空では確定しない） */
+function VectorField({ input, value, label, onCommit, disabled }: InputFieldProps<"vector">) {
+  const t = useT().quantity;
+  return (
+    <WithError label={label}>
+      <CommitInput
+        mono
+        allowEmpty={false}
+        className="w-48 max-w-full"
+        label={label}
+        title={input.dimension === "Dimensionless" ? t.vector.direction : t.vector.quantity}
+        placeholder={input.dimension === "Length" ? "0 0 50 mm" : "0 0 1"}
+        value={value?.input_text ?? ""}
+        onCommit={onCommit}
+        disabled={disabled}
+      />
+    </WithError>
+  );
+}
+
+/** ノズルの表（押すと開く） */
+function NozzlesField({ value, label, onCommit, disabled }: InputFieldProps<"nozzles">) {
+  return (
+    <WithError label={label}>
+      <NozzlesEditor value={value} label={label} onCommit={onCommit} disabled={disabled} />
+    </WithError>
+  );
+}
+
 /** 欄では直せない値（理由は値の型。ホバーで直し方を出す） */
 function ReadOnlyField({ input, value }: InputFieldProps<"read_only">) {
   const t = useT().quantity;
@@ -122,6 +152,8 @@ export const INPUT_FIELDS: {
   choice: ChoiceField,
   reference: ReferenceField,
   text: TextField,
+  vector: VectorField,
+  nozzles: NozzlesField,
   read_only: ReadOnlyField,
 };
 
