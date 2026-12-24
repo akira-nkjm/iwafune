@@ -99,6 +99,9 @@ export function DiagramCanvas({
         snapToGrid
         snapGrid={[10, 10]}
         fitView
+        // 選んだ線を手前に出さない。React Flow 13 の既定では取っ手（EdgeEditor の EDIT_Z）より上に来て、
+        // 線の当たり判定が取っ手のドラッグを取ってしまう
+        elevateEdgesOnSelect={false}
         // トラックパッドの 2 本指のスクロールは移動、ピンチは拡大・縮小。マウスのホイールは上下、Shift 付きは左右の移動
         // （React Flow）。Ctrl / ⌘ 付きのホイールは拡大・縮小（DiagramZoom の useWheelZoom。割り当ては
         // lib/wheel-input.ts）。左ドラッグ（何もない所）と中ボタンのドラッグで移動
