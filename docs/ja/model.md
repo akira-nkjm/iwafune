@@ -1508,7 +1508,7 @@ reason        = "The sun sensor is not used while the paddle is folded"
 
 **ヒットは警告にすぎません**。§5.7 と同じ理由で、箱は実際の形より大きいからです。`fune check` の診断はなく、実行は `ok` で、解析の失敗にはならず、編集も妨げません。（キャリア、部品）ごとに 1 つの `warning` の検査で、キーは `obstruction:<carrier>:<part>` です（部品の名前を変えるとキーも書き換わります）。ヒットが無ければ、`ok` の検査 `cone_clearance` が 1 つです。設計者が承認した組（§5.7「承認済みの組」）は今も挙がります（`acknowledged`、`reason`）が、その検査は `ok` です。
 
-- キャリアの表（`fune_projection::structure::CARRIERS`。円錐を与える属性を言う唯一の場所）: 行にある役割の部品は、軸が `axis_sign × <軸の属性>`（`parts::direction_body` を通して読むので機体座標）で、半角が `<半角の属性>` の円錐を持ちます。
+- キャリアの表（`fune_projection::structure::CARRIERS`。円錐を与える属性を言う唯一の場所）: 行にある役割の部品は、軸が `axis_sign × <軸の属性>`（`part_cones` が部品座標で読み、判定のために `pose::to_body` で機体座標に直す）で、半角が `<半角の属性>` の円錐を持ちます。
   現在: **スラスタ**（役割 `thruster`、`propulsion_thruster`）: 軸 = −`direction`（排気は推力と逆に出ます。`direction` は機体が押される向きです）、半角 = `plume_half_angle`、種類 `plume`。したがって `direction` は、排気ではなく機体にかかる力の向きです。バスの −Z 面にあるスラスタの `direction` は +Z です（組み込みの属性の説明も同じことを述べます）。
   **視野を持つセンサ**（`aocs.sensor_fov` のセンサの役割: `star_tracker`、`sun_sensor`、`camera`）: 軸 = `boresight`、半角 = `fov_half_angle`、種類 `field_of_view`。
   **アンテナ**（役割 `antenna`、#414）: 軸 = `boresight`、半角 = **`beamwidth` の半分**（行の `half_angle_scale` は 0.5、ほかは 1）、種類 `beam`。キャリアの追加はこの表の 1 行です
