@@ -194,6 +194,33 @@ fn unreadable_values_are_reported_not_replaced() {
     }
 }
 
+/// 読めないノズルは噴流だけを消し、同じ部品の視野は描く。頂点が読めなければ、それを使う視野も描かない。
+#[test]
+fn an_unreadable_nozzle_does_not_hide_the_field_of_view() {
+    let fov = "boresight = { x = 0.0, y = 0.0, z = 1.0 }\nfov_half_angle = { value = 10.0, unit = \"deg\" }\nplume_half_angle = { value = 20.0, unit = \"deg\" }\n";
+    let nozzles = |unit: &str| {
+        format!(
+            "nozzles = {{ a = {{ exhaust = {{ x = 0.0, y = 0.0, z = 1.0 }}, position = {{ x = 1.0, y = 0.0, z = 0.0, unit = \"{unit}\" }} }} }}\n"
+        )
+    };
+    let kinds = |attr: &str| {
+        let d = design(&part("thruster", &format!("{SIZE}{fov}{attr}")));
+        let resolved = fune_model::resolve(&d);
+        let ctx = Context::bare(&d, resolved.in_configuration(None));
+        drawn_cones(&ctx, &ctx.resolved.parts["THR"])
+            .iter()
+            .map(|c| c.kind)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kinds(&nozzles("m")),
+        [ConeKind::Plume, ConeKind::FieldOfView]
+    );
+    assert_eq!(kinds(&nozzles("kg")), [ConeKind::FieldOfView]);
+    let bad_apex = "cone_apex = { x = 1.0, y = 0.0, z = 0.0, unit = \"kg\" }\n";
+    assert!(kinds(&format!("{}{bad_apex}", nozzles("m"))).is_empty());
+}
+
 /// 判定できない半角（90° 以上）の噴流は、判定の一覧に理由つきで残り、3D にも描かない。
 #[test]
 fn a_plume_that_cannot_be_judged_is_not_drawn() {

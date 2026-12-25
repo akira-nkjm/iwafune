@@ -181,37 +181,47 @@ pub fn drawn_cones(ctx: &Context<'_>, p: &ResolvedPart) -> Vec<DrawnCone> {
         .vec3(p, "size")
         .filter(|s| s.iter().all(|v| v.is_finite() && *v > 0.0))
         .map(|s| s.map(|v| v / 2.0));
-    let mut m = MissingInputs::new();
-    let mut out: Vec<(String, PartCone)> = CARRIERS
+    let mut out: Vec<(String, PartCone)> = Vec::new();
+    // 読めない値は、それを使う円錐だけを消す（ノズルが読めなくても、視野は描く）
+    for row in CARRIERS
         .iter()
         .filter(|row| row.kind == ConeKind::Plume && p.role.is_some_and(|r| row.roles.contains(&r)))
-        .flat_map(|row| {
-            part_cones(ctx, p, row, &mut m)
-                .into_iter()
-                .map(|c| (row.half_angle_attr.to_owned(), c))
-        })
-        .collect();
-    let apex = written_apex(ctx, p, &mut m);
-    if !m.is_empty() {
-        return Vec::new();
+    {
+        let mut m = MissingInputs::new();
+        let cones = part_cones(ctx, p, row, &mut m);
+        if m.is_empty() {
+            out.extend(
+                cones
+                    .into_iter()
+                    .map(|c| (row.half_angle_attr.to_owned(), c)),
+            );
+        }
     }
-    for attr in p.attr.keys() {
-        let Some(axis) = ctx.design.attribute(attr).and_then(|d| d.fov_axis.as_ref()) else {
-            continue;
-        };
-        out.push((
-            attr.clone(),
-            PartCone {
+    let mut m = MissingInputs::new();
+    let apex = written_apex(ctx, p, &mut m);
+    if m.is_empty() {
+        out.extend(fov_cones(ctx, p, apex));
+    }
+    out.into_iter()
+        .filter_map(|(attr, c)| drawn(attr, c, half_size))
+        .collect()
+}
+
+/// 視野の円錐（属性の定義の `fov_axis` が半角と軸を結ぶもの。頂点は部品の `cone_apex`）。
+fn fov_cones(ctx: &Context<'_>, p: &ResolvedPart, apex: Option<Vec3>) -> Vec<(String, PartCone)> {
+    p.attr
+        .keys()
+        .filter_map(|attr| {
+            let axis = ctx.design.attribute(attr)?.fov_axis.as_ref()?;
+            let cone = PartCone {
                 kind: ConeKind::FieldOfView,
                 nozzle: None,
                 apex,
                 axis: ctx.vec3(p, axis.as_str()).map(Vec3::from_array),
                 half_angle: ctx.scalar(p, attr),
-            },
-        ));
-    }
-    out.into_iter()
-        .filter_map(|(attr, c)| drawn(attr, c, half_size))
+            };
+            Some((attr.clone(), cone))
+        })
         .collect()
 }
 

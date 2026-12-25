@@ -110,7 +110,13 @@ function VectorField({ input, value, label, onCommit, disabled }: InputFieldProp
   const t = useT().quantity;
   // 弾かれた文字列。打っている間に値が変わると欄は新しい値に戻るので、保存が通るか捨てるまで欄の下に残す
   const [rejected, setRejected] = useState<string | null>(null);
+  // 捨てた回数。欄を作り直して、弾かれた文字列を保存済みの値に戻す（残すと、欄を離れるたびに送り直す）
+  const [discards, setDiscards] = useState(0);
   const latest = useRef(0);
+  const discard = () => {
+    setRejected(null);
+    setDiscards((n) => n + 1);
+  };
   const commit = async (text: string) => {
     const id = ++latest.current;
     const saved = await onCommit(text);
@@ -124,6 +130,7 @@ function VectorField({ input, value, label, onCommit, disabled }: InputFieldProp
       ) : (
         <WithError label={label}>
           <CommitInput
+            key={discards}
             mono
             allowEmpty={false}
             className="w-48 max-w-full"
@@ -139,7 +146,7 @@ function VectorField({ input, value, label, onCommit, disabled }: InputFieldProp
       {rejected && (
         <span className="flex items-center gap-1 text-[11px] text-neg-ink">
           <span className="select-text">{t.vector.notSaved(rejected)}</span>
-          <Button size="sm" variant="ghost" onClick={() => setRejected(null)}>
+          <Button size="sm" variant="ghost" onClick={discard}>
             {t.vector.discard}
           </Button>
         </span>
