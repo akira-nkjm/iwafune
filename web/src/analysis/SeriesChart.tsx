@@ -216,6 +216,8 @@ function shadowAreas(shadows: Series["shadows"]) {
           key={`${s.caster}:${phase}:${w.start}`}
           x1={w.start}
           x2={w.end}
+          // 間引きで最後のサンプルが落ちると、帯の端が横軸の外に出る。帯ごと消さず、軸の中だけ描く
+          ifOverflow="hidden"
           fill={shadowColor(s)}
           fillOpacity={opacity}
         />

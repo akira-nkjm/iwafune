@@ -81,6 +81,14 @@ impl EnergyBalanceInput {
         self.eclipse_load_threshold
             .unwrap_or(Fraction::new(SUNLIT_THRESHOLD))
     }
+
+    /// 蝕の負荷に切り替えるしきい値が 0〜1 かを確かめる（電力収支と、`power.sizing` の時系列の逆算の両方の入口で使う）。
+    fn validate_load_threshold(&self) -> Result<(), AnalysisError> {
+        ensure_fraction(
+            "Eclipse load threshold",
+            self.eclipse_load_threshold().value(),
+        )
+    }
 }
 
 /// モードの消費電力に成長余裕を含めるか。
@@ -317,10 +325,7 @@ impl EnergyBalance {
         let mismatch = combined.mismatch_check();
         let battery = combined.battery;
         input.array.validate()?;
-        ensure_fraction(
-            "Eclipse load threshold",
-            input.eclipse_load_threshold().value(),
-        )?;
+        input.validate_load_threshold()?;
         super::mode_load::validate(&input.loads)?;
         sequence::validate(input)?;
         let cycle = input.timeline.orbit().cycle();

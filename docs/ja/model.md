@@ -1237,7 +1237,7 @@ PFD の限度は、要求が持つ基準です。`verify.analysis = "comm.link_b
 部品、軌道、期間、モード、姿勢則、または DoD の限度（`power.energy_balance` / `dod` で検証される `at_most` の要求）が欠けていれば、入力不足を返します。
 明示的な解析ケースにモードがあれば、そのモードを使います。そうでなければ、すべてのモード（と、時系列の逆算ではモードの並びも）を順に逆算し、
 結果は、必要な面積が最大の運用（`area_mode`）と、必要な容量が最大の運用（`capacity_mode`）で決まります。
-時系列の逆算は`power.energy_balance` と同じように、モードの `max_duration` とタイミング（`when`、`start`）、使用中の並び（`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`）、`analysis.power.base_mode` を使います。最長継続時間の容量は有効な全開始時刻から求めた値の最大です。初期 DoD が上限を超えると、時系列の容量逆算に解はありません。
+時系列の逆算は`power.energy_balance` と同じように、モードの `max_duration` とタイミング（`when`、`start`）、使用中の並び（`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`）、`analysis.power.base_mode`、`analysis.power.eclipse_load_threshold` を使います。最長継続時間の容量は有効な全開始時刻から求めた値の最大です。初期 DoD が上限を超えると、時系列の容量逆算に解はありません。
 容量は判定する運用のスパン全体（初期の過渡を含む）にわたる閉形式なので、窓のあとの DoD が必要とする値より小さくなることはありません。
 成長マージン、員数、冗長、蝕の上書きは、`power.mode_load` の集計を共有します。
 割り当てや電力値が欠けたモードを含むときは、要求を過小評価しないよう、解析は止まります。

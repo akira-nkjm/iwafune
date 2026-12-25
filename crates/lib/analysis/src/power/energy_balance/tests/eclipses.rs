@@ -1,6 +1,6 @@
 use super::{
-    EnergyBalance, EnergyBalanceLoad, EnergyBalanceOutput, constant, input, pz_panel,
-    sun_pointing_z,
+    EnergyBalance, EnergyBalanceLoad, EnergyBalanceOutput, ScaledBalance, constant, input,
+    pz_panel, sun_pointing_z,
 };
 use crate::orbit::{EclipseSeason, EclipseSeasonInput};
 use crate::power::testkit::leo;
@@ -158,6 +158,9 @@ fn eclipse_load_threshold_moves_only_the_load_switch() {
         assert!(change.abs() < 1e-6, "{change}");
     }
     let mut bad = input(vec![pz_panel()], vec![constant("load", 1.0)]);
-    bad.eclipse_load_threshold = Some(Fraction::new(1.5));
-    assert!(EnergyBalance::run(&bad).is_err());
+    for value in [1.5, -0.1, f64::NAN] {
+        bad.eclipse_load_threshold = Some(Fraction::new(value));
+        assert!(EnergyBalance::run(&bad).is_err());
+        assert!(ScaledBalance::new(&bad).is_err());
+    }
 }
