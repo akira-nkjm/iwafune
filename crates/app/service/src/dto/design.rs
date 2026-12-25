@@ -141,6 +141,10 @@ pub struct PartRow {
     pub joint: Option<super::JointView>,
     /// 機体座標での位置・姿勢（取付のある部品と、取付の根。どちらでもない未配置の部品は null）
     pub body: Option<BodyPoseView>,
+    /// 3D に描く噴流と視野の円錐（部品座標。遮りの判定 `structure.cone_clearance` と同じ頂点・軸・半角。無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<PartConeView>>")]
+    pub cones: Vec<PartConeView>,
     /// 機器の状態の語彙（kind から）
     pub states: Vec<String>,
     /// 部品ファイル（ルートからの相対パス）
@@ -148,6 +152,25 @@ pub struct PartRow {
     /// 部品ファイルの置き場所の `parts/` からのディレクトリの区間（例: `["power", "SAP_PY"]`）。
     /// 各区間は製品ツリーのノードの ID（表示名は `DesignView.tree`）。`parts/` の直下なら空
     pub dir: Vec<String>,
+}
+
+/// 部品の円錐 1 つ（部品座標）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct PartConeView {
+    /// 噴流か視野か
+    pub kind: sat_analysis::structure::cone_clearance::ConeKind,
+    /// 半角の属性（`attr` と `nozzle` の組が、部品の中で円錐を見分ける）
+    pub attr: String,
+    /// どのノズルのものか（ノズルに分けていなければ省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub nozzle: Option<String>,
+    /// 頂点 [m]
+    pub apex: [f64; 3],
+    /// 開く向き（単位ベクトル。噴流は噴射の向き）
+    pub axis: [f64; 3],
+    /// 半頂角 [rad]
+    pub half_angle: f64,
 }
 
 /// 1 部品の表示の依頼（`POST /parts/{id}`、`fune part show <ID> --ops`）。

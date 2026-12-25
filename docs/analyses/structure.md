@@ -351,8 +351,10 @@ Does a spacecraft part box enter a thruster plume, sensor field of view or anten
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Carrier axis and half-angle | $\hat{\mathbf a},\theta$ | 1, rad | Thruster `direction` reversed and `plume_half_angle`. Sensor `boresight` and `fov_half_angle`. Antenna `boresight` and half the full half-power `beamwidth` | Required for a carrier to be judged |
+| Cone apex | $\mathbf p_0$ | m | `cone_apex` (part frame), or a nozzle's `position` | Where the axis leaves the carrier's own box |
+| Nozzles | $\hat{\mathbf a},\theta,\mathbf p_0$ | 1, rad, m | Thruster `nozzles`: `exhaust`, `half_angle`, `position` of each named nozzle | One plume from `direction`. A nozzle without `half_angle` uses `plume_half_angle`, without `position` the `cone_apex` |
 | Carrier and obstacle boxes | $B_i$ | m | `size`, mount pose and configuration | Unsized obstacles skipped. Unsized carrier uses part origin |
-| Range | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | Diagonal of the body-aligned bounding box of usable boxes and carrier origins, and of the sphere about each swept joint's pivot that its moved parts can reach (so the default drops nothing at any joint angle; a written value applies to the sweep as well) |
+| Range | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | Diagonal of the body-aligned bounding box of usable boxes, carrier origins and the written apex of every carrier and nozzle (its `position`, or else `cone_apex`; also when it is listed in `skipped_carriers`), and, for each joint except a `fixed` one at angle 0, the whole sphere about its pivot that the boxes, carrier origins and written apexes it moves can reach (so the default drops nothing at any joint angle; a written value applies to the sweep as well) |
 | Accepted findings | — | — | `analysis.structure.acknowledged`, `finding = "cone_clearance"` | None |
 | Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)) | None: written pose only. A zero axis is a missing input naming the joint. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint is evaluated at its written `angle` only |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (`pose::moving_joints`); a carrier on such a part turns its cone | — |
@@ -361,13 +363,13 @@ A carrier without an axis, with a zero axis, without a half-angle or with one ou
 
 ### Equations
 
-The cone is a circular cone with apex $\mathbf p_0$, cut off by a sphere of radius $R_{\mathrm c}$ about the apex. The apex is where the forward ray from the carrier centre first crosses a face of its own box. Without a box, the apex is the part origin. The carrier's own box and its mount-chain relatives are excluded.
+The cone is a circular cone with apex $\mathbf p_0$, cut off by a sphere of radius $R_{\mathrm c}$ about the apex. The apex is the written `cone_apex` (or the `position` of the nozzle), turned and moved to the body frame with the part's pose. When neither is written, it is where the forward ray from the carrier centre first crosses a face of its own box. Without a box, the apex is the part origin. The carrier's own box and its mount-chain relatives are excluded, except a mount ancestor whose box does not contain a written apex: that box is judged like any other.
 
 ![Carrier box, apex on the exit face, cone with half-angle and range cap, and an obstacle box crossing the cone](../assets/figures/structure-cone.svg)
 
-The box face crossed by the axis sets the apex. The analysis tests the finite cone against each candidate obstacle box in the body frame.
+Without a written apex, the box face crossed by the axis sets it. The analysis tests the finite cone against each candidate obstacle box in the body frame.
 
-$\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q=\mathbf x-\mathbf p_0$ the vector to a point $\mathbf x$ of an obstacle box, in m. The carrier box axes and half-lengths are $\hat{\mathbf u}_i,h_i$. A point lies in the finite cone when the second and third conditions hold.
+$\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q=\mathbf x-\mathbf p_0$ the vector to a point $\mathbf x$ of an obstacle box, in m. The carrier box axes and half-lengths are $\hat{\mathbf u}_i,h_i$. The equation for $\mathbf p_0$ gives the default apex. A point lies in the finite cone when both the angle condition (with $\cos\theta$) and the range condition (with $R_{\mathrm c}$) hold.
 
 ```math
 \mathbf p_0=\mathbf r_0+\hat{\mathbf a}\min_{i:\,|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|>0}\frac{h_i}{|\hat{\mathbf a}\cdot\hat{\mathbf u}_i|},\qquad
@@ -378,7 +380,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 
 **Search.** In coordinates centred on the apex, a box that contains the apex has distance and angle zero. Otherwise the least angle to the axis is angle 0 if the forward axis hits the box (slab ray test), else it lies on one of the 12 box edges. If it is within the half-angle, the nearest in-cone point of the box (from vertices, edge and face candidates) gives the obstruction distance. A box beyond $R_{\mathrm c}$ is not reported. The reported minimum angle uses the entire box, even where the range clips it. Obstructions are sorted by distance, then part ID.
 
-**Over a joint range.** The result above is for the written pose and is not changed. For each joint with a range the analysis repeats the test of (4) at the angles of the **same grid as the mass properties sweep** (`structure::joint_range`), turning with `RigidMotion` either the boxes the joint moves (obstacles) or, when the carrier is on the jointed part or mounted on it, the cone (the apex as a point, the axis as a rotation; the half-angle and the range do not change). A carrier and a box that move together do not change and are not swept; the carrier's own box and its mount-chain relatives are excluded as before. Joints are swept one at a time with the others at the written pose (the check `joint_clearance_combined` says so). Pairs are skipped without testing only when they cannot touch (the sphere about the apex with radius $R_{\mathrm c}$ against the sphere around the box, for the whole joint when swept about the pivot and at each angle). The measure is the existing one: the least angle to the axis (smaller is deeper; 0 when the axis hits the box) and the nearest in-cone distance; the worst sample is the one with the smallest angle, then the smallest distance.
+**Over a joint range.** The result above is for the written pose and is not changed. For each joint with a range the analysis repeats the test of (4) at the angles of the **same grid as the mass properties sweep** (`structure::joint_range`), turning with `RigidMotion` either the boxes the joint moves (obstacles) or, when the carrier is on the jointed part or mounted on it, the cone (the apex as a point, the axis as a rotation; the half-angle and the range do not change). A carrier and a box that move together do not change and are not swept; the carrier's own box and its mount-chain relatives are excluded as before (for a written apex, a mount ancestor is excluded only at the angles where its box contains the apex). Joints are swept one at a time with the others at the written pose (the check `joint_clearance_combined` says so). Pairs are skipped without testing only when they cannot touch (the sphere about the apex with radius $R_{\mathrm c}$ against the sphere around the box, for the whole joint when swept about the pivot and at each angle). The measure is the existing one: the least angle to the axis (smaller is deeper; 0 when the axis hits the box) and the nearest in-cone distance; the worst sample is the one with the smallest angle, then the smallest distance.
 
 **Step error.** As for interference: with grid step $h$ and $R$ the largest distance from the axis of the moved items (the box spheres, or the apex distance plus $R_{\mathrm c}$ for a moved cone), the moved item is at most $m=2R\sin(h/4)$ from where it is at the nearest sample. An intrusion deeper than $m$ in that sense is found at a sample; a shallower one between two samples can be missed, and interval ends are uncertain by one step. The result states $m$ per joint (`miss_margin`) and in every range finding.
 
@@ -386,7 +388,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 
 | Output | Unit | Meaning |
 |---|---|---|
-| `range`, `cones` | m, rad, 1 | Range and each cone's apex, angle and axis |
+| `range`, `cones` | m, rad, 1 | Range and each cone's apex, angle and axis, and `nozzle` when the cone belongs to a named nozzle (also in `joint_obstructions` and `skipped_carriers`) |
 | `cones[].obstructions` | m, rad | Nearest in-cone distance, least angle and acknowledgement (written pose) |
 | `joint_obstructions[]` | m, rad | Parts that enter a cone at some angle of a joint range: `carrier`, `part`, `at_written_pose` (the part is also in the cone at the written pose, has its row in `obstructions` and is listed only if it changes over the range), acknowledgement, and per joint `by_joint[]`: `intervals` (`from_angle` to `to_angle`: sample angles, ends uncertain by one step), `worst_min_angle`, `worst_min_distance`, `worst_angle`. Absent without a joint |
 | `joint_sweeps[]` | rad, m | Per swept joint: range, `samples`, `angle_step`, `items_swept`, `reach`, `miss_margin`. Absent without a joint |
@@ -397,7 +399,7 @@ $\mathbf p_0$ is the apex in m, $\mathbf r_0$ the carrier centre, and $\mathbf q
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `obstruction:<carrier>:<part>` | — | None | Each unacknowledged hit, including tangency within tolerance |
+| `obstruction:<carrier>:<part>` | — | None | Each unacknowledged hit, including tangency within tolerance. Nozzles of one carrier that hit the same part share one check |
 | `cone_clearance` | — | None | `ok` summary if there are no hits (it also says when the joint ranges were swept); `warning` if there are no hits but a joint could not be swept (`unswept_joints`), or if carriers were given but none could be judged |
 | `joint_clearance` (one per swept joint), `joint_clearance_combined` | — | None | `ok`: the range, the samples, the pairs compared and the step limit; with several joints, that they are swept one at a time. `warning` for a joint that could not be swept, with its name and the reason |
 
@@ -418,7 +420,8 @@ Run `fune -C target-wt/structure-demo analyze structure.cone_clearance --json` (
 ### Limits
 
 - Cones approximate the field, beam or plume, and boxes can overstate the obstruction. Whether a point is inside the cone is decided by its angle to the axis (tolerance 1e-12 rad), not by a length tolerance, so a very narrow cone does not take in points outside it.
-- The mount-chain exclusion hides obstruction by the carrier's own mount.
+- A written apex is used as it is: one placed away from the real opening moves the cone with it.
+- The mount-chain exclusion hides obstruction by the carrier's own mount, unless the apex is written and lies outside the box of the mount.
 - Sidelobes, reflections, plume spread beyond the cone and changes between configurations are not modelled.
 - Joint ranges are sampled (step error above): an intrusion between two samples shallower than $m$ can be missed. Several joints are swept one at a time. A `fixed` joint is evaluated at its written angle only, and the headline result does not apply that angle. Stops and the timing of a motion are not modelled: any angle in the range counts as reachable, and a configuration does not change the joint (the demo's folded `STOWED` paddle is swept over its range too).
 

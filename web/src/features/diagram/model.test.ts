@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView, NetView, PartRow } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { buildModel, cardNodeId, groupNodeId } from "./model";
+import { buildModel, cardNodeId, endNames, groupNodeId } from "./model";
 import type { Layer } from "./power";
 
 const both = new Set<Layer>(["power", "signal"]);
@@ -171,6 +171,105 @@ describe("未接続のポート", () => {
     const m = buildModel(withSpare, { layers: both, mergeSiblings: false });
     const card = m.cards.find((c) => c.id === cardNodeId("PCDU"));
     expect(card?.ports.map((p) => p.port)).toContain("SPARE");
+    expect(card?.bundled).toBeUndefined();
+  });
+
+  it("まとめた線（×N）に入ったポートは、端子を残さず名前だけを線の端に書く", () => {
+    // 名前の「,」は区切りとして読まない（手で書いた設計にはある）
+    const can = fixture.nets.find((n) => n.id === "CAN") as NetView;
+    const b1 = { part: "PCDU", port: "CAN,B" };
+    const b2 = { part: "TRX", port: "CAN,B" };
+    const design: DesignView = {
+      ...fixture,
+      parts: fixture.parts.map((p) =>
+        p.id === "PCDU" || p.id === "TRX"
+          ? {
+              ...p,
+              ports: [
+                ...p.ports,
+                { id: "CAN,B", net: "CAN2" },
+                ...(p.id === "TRX" ? [{ id: "SPARE", net: null }] : []),
+              ],
+            }
+          : p,
+      ),
+      nets: [
+        ...fixture.nets,
+        { ...can, id: "CAN2", master: b1, hub: { port: b1, collects: false }, members: [b1, b2] },
+      ],
+    };
+    const m = buildModel(design, { layers: both, mergeSiblings: false });
+    const wire = m.edges.find((e) => e.nets.includes("CAN2"));
+    expect(wire?.label).toBe("CAN×2");
+    expect(endNames(wire?.targetLabel ?? "")).toEqual(["CAN", "CAN,B"]);
+    const trx = m.cards.find((c) => c.id === cardNodeId("TRX"));
+    // 線の付いた端子と未接続の端子は残り、線をまとめて端の無くなった端子だけが消える
+    expect(trx?.ports.map((p) => p.port)).toEqual(["PWR", "CAN", "RF", "SPARE"]);
+    expect(trx?.bundled).toEqual(["CAN,B"]);
+  });
+
+  it("まとめた線の相手を系ごと隠したら、まとめたポートの端子も残す（線も名前も出ないため）", () => {
+    const can = fixture.nets.find((n) => n.id === "CAN") as NetView;
+    const b1 = { part: "PCDU", port: "CAN_B" };
+    const b2 = { part: "TRX", port: "CAN_B" };
+    const design: DesignView = {
+      ...fixture,
+      parts: fixture.parts.map((p) =>
+        p.id === "PCDU" || p.id === "TRX"
+          ? { ...p, ports: [...p.ports, { id: "CAN_B", net: "CAN2" }] }
+          : p,
+      ),
+      nets: [
+        ...fixture.nets,
+        { ...can, id: "CAN2", master: b1, hub: { port: b1, collects: false }, members: [b1, b2] },
+      ],
+    };
+    const pcdu = (hidden: "aocs" | "comm") =>
+      buildModel(design, {
+        layers: both,
+        mergeSiblings: false,
+        hiddenSystems: new Set([hidden]),
+      }).cards.find((c) => c.id === cardNodeId("PCDU"));
+    expect(pcdu("comm")?.ports.map((p) => p.port)).toContain("CAN_B");
+    expect(pcdu("comm")?.bundled).toBeUndefined();
+    expect(pcdu("aocs")?.ports.map((p) => p.port)).not.toContain("CAN_B");
+    expect(pcdu("aocs")?.bundled).toEqual(["CAN_B"]);
+    // 隠した線の名前（CAN_B）は、同じ端子から出て残る線に書かない
+    const at = `${cardNodeId("PCDU")}::CAN1`;
+    const left = buildModel(design, {
+      layers: both,
+      mergeSiblings: false,
+      hiddenSystems: new Set(["comm"]),
+    }).edges.flatMap((e) => [
+      ...(e.source.port === at ? [e.sourceLabel] : []),
+      ...(e.target.port === at ? [e.targetLabel] : []),
+    ]);
+    expect(left.length).toBeGreaterThan(0);
+    for (const label of left) expect(label).toBe("CAN1");
+  });
+
+  it("まとめた線と同じ端子から出るほかの線にも、端の名前を全部書く（短い名前が重なって隠さない）", () => {
+    const can = fixture.nets.find((n) => n.id === "CAN") as NetView;
+    const b1 = { part: "PCDU", port: "CAN_B" };
+    const b2 = { part: "TRX", port: "CAN_B" };
+    const addPort = (id: string) => (p: PartRow) =>
+      p.id === id ? { ...p, ports: [...p.ports, { id: "CAN_B", net: "CAN2" }] } : p;
+    const design: DesignView = {
+      ...fixture,
+      parts: fixture.parts.map(addPort("PCDU")).map(addPort("TRX")),
+      nets: [
+        ...fixture.nets,
+        { ...can, id: "CAN2", master: b1, hub: { port: b1, collects: false }, members: [b1, b2] },
+      ],
+    };
+    const m = buildModel(design, { layers: both, mergeSiblings: false });
+    const at = `${cardNodeId("PCDU")}::CAN1`;
+    const shared = m.edges.flatMap((e) => [
+      ...(e.source.port === at ? [e.sourceLabel] : []),
+      ...(e.target.port === at ? [e.targetLabel] : []),
+    ]);
+    expect(shared.length).toBeGreaterThan(1);
+    for (const label of shared) expect(endNames(label ?? "")).toEqual(["CAN1", "CAN_B"]);
   });
 });
 
@@ -288,6 +387,35 @@ describe("グループをたたむ", () => {
       }).edges.filter((e) => e.nets.includes("CAN"));
     expect(edges([])).toEqual([]);
     expect(edges(["bus"])).toEqual([]);
+  });
+
+  it("系を隠して線が出なくなったポートは、相手のグループをたたんでも同じ（線の無いポートと区別する）", () => {
+    const d = withBus();
+    const can = d.nets.find((n) => n.id === "CAN") as NetView;
+    const end = (part: string) => {
+      const m = can.members.find((x) => x.part === part);
+      if (!m) throw new Error(`no ${part}`);
+      return m;
+    };
+    const hub = { port: end("TRX"), collects: false };
+    const hiddenEnds = (net: NetView, folded: string[]) =>
+      buildModel(
+        { ...d, nets: d.nets.map((n) => (n.id === "CAN" ? net : n)) },
+        {
+          layers: both,
+          mergeSiblings: false,
+          hiddenSystems: new Set(["comm"]),
+          foldedGroups: new Set(folded),
+        },
+      ).cards.find((c) => c.id === cardNodeId("RW_X"))?.hiddenEnds;
+    // 隠した系の部品がハブのネットと、隠した系の部品とだけつながるネット
+    for (const net of [
+      { ...can, hub },
+      { ...can, hub: null, members: [end("RW_X"), end("TRX")] },
+    ]) {
+      expect(hiddenEnds(net, [])).toContain("DATA");
+      expect(hiddenEnds(net, ["bus"])).toEqual(hiddenEnds(net, []));
+    }
   });
 
   it("たたんだカードに接する線は、外側の部品も切り離せない", () => {

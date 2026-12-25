@@ -334,6 +334,7 @@ pub fn si_value(value: &Value) -> Result<SiValue, ValueError> {
                 .map(|v| to_si(*v, &c.unit))
                 .collect::<Result<_, _>>()?,
         },
+        Value::Nozzles(n) => SiValue::Nozzles(crate::value::nozzle::si_nozzles(n)?),
         Value::Table(t) => SiValue::Table(t.clone()),
     })
 }

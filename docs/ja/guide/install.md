@@ -112,7 +112,7 @@ cargo run -p fune-cli -- -C fixtures/demo-6u part ls
 
 ```console
 $ fune --version
-fune 0.12.0
+fune 0.13.0
 $ fune --help
 The `fune` command-line interface: argument parsing and output only (tables, colors, diagnostics)
 
@@ -136,7 +136,7 @@ Commands:
 ```console
 $ fune self-update --check
 Checking the latest release...
-✔ fune 0.12.0 is already the latest version
+✔ fune 0.13.0 is already the latest version
 ```
 
 新しいリリースがあるときは、出力にそう表示されます。更新するには `fune self-update` を実行します。古い版も含めて特定の版を入れるには、`fune self-update --version <major.minor.patch>` を使います。
@@ -144,6 +144,20 @@ Checking the latest release...
 `self-update` は何かを置き換える前に、`curl` でアーカイブをダウンロードし、`tar` で展開し、SHA-256 を検証し、新しいバイナリが期待する版を報告することを確かめます。どれかの手順に失敗したときは、何も置き換えません。`fune` を置いたディレクトリへの書き込み権限が必要です。バイナリの入れ方（リリースのアーカイブ、cargo-binstall、ソースからのビルド）によらず使えます。
 
 `fune self-update` が変更するのはプログラム自体です。プロジェクトには触れません。
+
+### 更新のお知らせ
+
+端末でふつうのコマンドを実行したとき、新しいリリースがあれば `fune` が標準エラーに知らせます。
+
+```text
+fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.
+```
+
+このために `fune` は、最新のリリースを GitHub に 1 日に 1 回まで問い合わせます。最後に確かめた時刻と見つけた版は、ユーザーのキャッシュ（`~/.cache/iwafune/`、または `$XDG_CACHE_HOME` の下）の `update-check` に残します。問い合わせの制限時間は短く、コマンドと並べて行うので、ネットワークが遅くても無くても、出力と終了コードは変わりません。表示されるお知らせは、前回の確認の結果です。
+
+標準エラーが端末でないとき（パイプ）、`CI` があるとき、コンテナの中、`--json` のとき、`fune self-update` 自身のとき、beta 版（`fune-beta`）のときは、確認もお知らせもしません。止めるには `FUNE_NO_UPDATE_CHECK=1` を設定します。コンテナイメージでは設定済みです。
+
+確認は `.curlrc` を読まないので、そこにある `output`・`write-out`・`stderr`・`retry` の設定で確認が変わることはありません。そのため、`.curlrc` にだけ書いたプロキシも使われません。確認でプロキシを使うには `HTTPS_PROXY`（または `https_proxy`）を設定するか、確認を止めてください。
 
 ## 任意のデータセット
 

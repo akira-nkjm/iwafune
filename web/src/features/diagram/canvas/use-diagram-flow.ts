@@ -13,6 +13,7 @@ import { LAYERS, type Layer } from "../power";
 import { withAttachment } from "./attachments";
 import type { Attachment } from "./CardNode";
 import { flowEdges, flowNodes } from "./flow";
+import { namedEnds } from "./port-dots";
 
 /**
  * React Flow のハンドル ID。手で側を選んだ端は `ポート@側`、位置まで決めた端は `ポート@側@位置`
@@ -222,10 +223,14 @@ export function useDiagramFlow(
       const targetHandle = handle("target", edge.targetHandle, edge.target);
       return { ...edge, sourceHandle, targetHandle, data: { ...edge.data, manual } };
     });
+    const named = namedEnds(edges);
     setNodes(
       flowNodes(model, layout, saved, { onResized, onToggleFold }).map((n) =>
-        attachments.has(n.id)
-          ? { ...n, data: { ...n.data, attachments: attachments.get(n.id) } }
+        attachments.has(n.id) || named.has(n.id)
+          ? {
+              ...n,
+              data: { ...n.data, attachments: attachments.get(n.id), namedEnds: named.get(n.id) },
+            }
           : n,
       ),
     );

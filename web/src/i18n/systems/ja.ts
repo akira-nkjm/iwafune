@@ -331,6 +331,7 @@ export const systemsJa = {
       viewCubeFace: (name: string) => `${name} の向きから見る`,
       helper: {
         fov: "視野",
+        plume: "噴流",
         origin: "原点の軸",
         grid: "格子",
         gizmo: "ビューキューブ",

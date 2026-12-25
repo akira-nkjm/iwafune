@@ -35,21 +35,16 @@ pub(super) fn interference_overlaps(o: &InterferenceOutput, _: Ctx<'_>) -> Optio
     )
 }
 
-/// 円錐の遮り: 判定した円錐のうち部品が入っている担い手の数（判定した円錐が無ければ None）。承知でない部品が入っている担い手は
+/// 円錐の遮り: 判定した円錐のうち部品が入っているものの数（判定した円錐が無ければ None）。承知でない部品が入っている担い手は
 /// `flagged`、入っている部品がすべて承知済みの担い手は `acknowledged` に数える。関節の可動範囲だけで入る部品
 /// （`joint_obstructions`）も同じ規則で数える。関節を走査できず（`unswept_joints`）、承知でない所見も無いときは、確かめきれていないので値を出さない。
 pub(super) fn cone_obstructions(o: &ConeClearanceOutput, _: Ctx<'_>) -> Option<KpiTally> {
-    let ranged = |c: &ConeReport| {
-        o.joint_obstructions
-            .iter()
-            .filter(|x| x.carrier == c.id)
-            .count()
-    };
+    let ranged = |c: &ConeReport| o.joint_obstructions.iter().filter(|x| x.is_of(c)).count();
     let open = |c: &&ConeReport| {
         c.obstructions.iter().any(|x| !x.acknowledged)
             || o.joint_obstructions
                 .iter()
-                .any(|x| x.carrier == c.id && !x.acknowledged)
+                .any(|x| x.is_of(c) && !x.acknowledged)
     };
     let any = |c: &&ConeReport| !c.obstructions.is_empty() || ranged(c) > 0;
     let flagged = o.cones.iter().filter(open).count();
