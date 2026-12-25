@@ -44,7 +44,7 @@ function cell(input: AttrInput, value: ValueView | undefined) {
       attr="attr"
       def={def(input)}
       value={value}
-      onCommit={() => {}}
+      onCommit={async () => true}
     />,
   );
 }
@@ -108,7 +108,7 @@ describe("属性の値の欄（入力の種類ごと）", () => {
       input: { kind: "text" },
       value: undefined,
       label,
-      onCommit: () => {},
+      onCommit: async () => true,
     }) as ReactElement;
     expect(el.type).toBe(INPUT_FIELDS.text);
   });
@@ -120,13 +120,65 @@ describe("属性の値の欄（入力の種類ごと）", () => {
     expect(html).not.toContain("<select");
   });
 
+  it("ベクトル: 書かれたままの文字列の入った欄。未設定なら空で、書き方の例を出す", () => {
+    const input: AttrInput = { kind: "vector", dimension: "Length" };
+    const value = view({
+      type: "vector",
+      x: 0,
+      y: 0,
+      z: 40,
+      unit: "mm",
+      si: [0, 0, 0.04],
+      frame: null,
+    });
+    expect(cell(input, { ...value, input_text: "0 0 40 mm" })).toContain('value="0 0 40 mm"');
+    expect(cell(input, undefined)).toContain('placeholder="0 0 50 mm"');
+    expect(cell({ kind: "vector", dimension: "Dimensionless" }, undefined)).toContain(
+      'placeholder="0 0 1"',
+    );
+    // 単位の要る次元に、単位の無い例を出さない
+    expect(cell({ kind: "vector", dimension: "Force" }, undefined)).not.toContain("0 0 1");
+  });
+
+  it("ノズル: 今の値を出すボタン（押すと表が開く）", () => {
+    const html = cell(
+      { kind: "nozzles" },
+      {
+        ...view({ type: "nozzles", nozzles: [] }),
+        input_text: "a: exhaust 0 0 -1",
+      },
+    );
+    expect(html).toContain("<button");
+    expect(html).toContain(`aria-label="${getT().quantity.edit(label)}"`);
+  });
+
+  it("座標系を書いたベクトルとノズル（API が入力の文字列を返さない）は、表示だけで理由を出す", () => {
+    const vector = view({
+      type: "vector",
+      x: 0,
+      y: 0,
+      z: 1,
+      unit: "",
+      si: [0, 0, 1],
+      frame: "part",
+    });
+    for (const html of [
+      cell({ kind: "vector", dimension: null }, vector),
+      cell({ kind: "nozzles" }, view({ type: "nozzles", nozzles: [] })),
+    ]) {
+      expect(html).toContain(getT().quantity.frame);
+      expect(html).not.toContain("<input");
+      expect(html).not.toContain("<button");
+    }
+  });
+
   it("量: 量の欄（今の表示のボタン）。直せない型は表示だけで、理由は型ごとの説明", () => {
     const quantity = cell({ kind: "quantity", dimension: "Mass", by_state: false }, undefined);
     expect(quantity).toContain(`aria-label="${getT().quantity.edit(label)}"`);
-    const vector = cell({ kind: "read_only", reason: "vector" }, view({ type: "unset" }));
-    expect(vector).toContain(getT().quantity.readOnly.vector);
-    expect(vector).not.toContain("<input");
-    expect(vector).not.toContain("<select");
+    const range = cell({ kind: "read_only", reason: "range" }, view({ type: "unset" }));
+    expect(range).toContain(getT().quantity.readOnly.range);
+    expect(range).not.toContain("<input");
+    expect(range).not.toContain("<select");
   });
 
   it("定義の無い属性は表示だけ", () => {
@@ -137,7 +189,7 @@ describe("属性の値の欄（入力の種類ごと）", () => {
         attr="zz"
         def={undefined}
         value={view({ type: "text", value: "abc" })}
-        onCommit={() => {}}
+        onCommit={async () => true}
       />,
     );
     expect(html).not.toContain("<input");
@@ -145,7 +197,14 @@ describe("属性の値の欄（入力の種類ごと）", () => {
   });
 
   it("入力の種類の表は、量以外のすべての種類の欄を持つ", () => {
-    expect(Object.keys(INPUT_FIELDS).sort()).toEqual(["choice", "read_only", "reference", "text"]);
+    expect(Object.keys(INPUT_FIELDS).sort()).toEqual([
+      "choice",
+      "nozzles",
+      "read_only",
+      "reference",
+      "text",
+      "vector",
+    ]);
   });
 });
 
