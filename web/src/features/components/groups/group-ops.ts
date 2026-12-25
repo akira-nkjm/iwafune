@@ -3,7 +3,8 @@ import type { DesignView, Op, PartRow, TreeNode } from "@/api/types";
 /**
  * 部品を、親 `parent`（系・グループ・組立品の ID）の下のグループ `group` へまとめる Op（部品ごとに `move_part`）。
  * `under` は親の 1 つだけで足りる（親から上の連鎖は `parts/` の下の置き場所としてサーバーが決める）。
- * グループが無ければ作り、あれば（同じ親の下なら）そこへ入れる。ID の規則と重複はサーバー（dry_run）が検査する。
+ * グループが無ければ作り、あれば（同じ親の下なら）そこへ入れる。ID の規則・重複・既存の部品の ID を断ることは
+ * サーバー（dry_run）が検査し、ここでは持たない（持つと Rust と TS の両方を直すことになる）。
  */
 export function groupOps(parent: string, group: string, partIds: readonly string[]): Op[] {
   return partIds.map((id) => ({ op: "move_part", id, to: group, under: [parent] }));
@@ -32,15 +33,4 @@ export function ungroupParts(
   const kids = group.children.map((id) => nodes.get(id));
   if (kids.length === 0 || kids.some((n) => n?.node !== "part")) return null;
   return group.children;
-}
-
-/**
- * 打ったグループの ID の問題（無ければ null）。既存の部品の ID なら、その部品が組立品になって子として入る（`part`）。
- * これは API が受け付ける操作を、このダイアログでは意図しない入力として止める画面の方針。
- * ID の規則・重複・組立品の下に新しいグループを作れない規則などは、ops の `move_part`（dry_run が検査する）が正本で、
- * ここでは持たない（持つと Rust と TS の両方を直すことになる）。
- */
-export function groupIssue(design: Pick<DesignView, "parts">, group: string): "part" | null {
-  if (!group) return null;
-  return design.parts.some((p) => p.id === group) ? "part" : null;
 }

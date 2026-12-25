@@ -113,7 +113,7 @@ flowchart LR
 
 *Computed unloading adds to any written allowance in the category `unloading`.*
 
-**Unloading per leg.** The legs are the phases in order when any has a `duration` (a phase without a `duration` whose unloading cannot be built contributes nothing and is not a leg, so it does not stop the other legs; the exception is a phase that names an undefined configuration, which is a missing input and makes the whole unloading estimate `unloading_inputs_missing`), otherwise one leg with the design orbit and the mission duration. For each leg, `aocs.rw_unloading` samples the signed body axes and body diagonals. When the RCS can unload each sample, the direction requiring the most propellant supplies the daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
+**Unloading per leg.** The legs are the phases in order when any has a `duration` (a phase without a `duration` whose unloading cannot be built contributes nothing and is not a leg, so it does not stop the other legs, also when it names an undefined configuration; the same gap in a phase with a `duration` makes the whole unloading estimate `unloading_inputs_missing`), otherwise one leg with the design orbit and the mission duration. For each leg, `aocs.rw_unloading` samples the signed body axes and body diagonals. When the RCS can unload each sample, the direction requiring the most propellant supplies the daily delta-v $u_j$ (m/s per day). Let $\mathbf H_\mathrm{sec}$ be the secular momentum gained per orbit of period $P$, and $T_\mathrm{day}=86400$ s:
 
 ```math
 H_\mathrm{day}=\frac{\lVert\mathbf H_\mathrm{sec}\rVert\,T_\mathrm{day}}{P},\qquad
