@@ -119,9 +119,11 @@ export function useDiagramModel(
     model: DiagramModel;
     layout: DiagramLayout;
   } | null>(null);
-  if (model && layout) last.current = { design: d, model, layout };
   const fresh = model !== null && layout !== null;
-  const shown = last.current;
+  const shown = fresh ? { design: d, model, layout } : last.current;
+  useEffect(() => {
+    if (model && layout) last.current = { design: d, model, layout };
+  }, [d, model, layout]);
   // 失敗は、いまの入力についてのものだけ出す（別の入力に替わったら、新しい計算の結果を待つ）
   const error = failed && failed.full === full ? { message: failed.message } : null;
   return {
@@ -255,17 +257,11 @@ export function useDiagramFlow(
     );
     setEdges(edges);
   }, [d, revision, model, layout, saved, moved, onResized, onToggleFold, setNodes, setEdges]);
-  // 動かし始めたときの、描いていた設計の revision と、カードごとの親
-  const grabbed = useRef<{ revision?: string; parents: ReadonlyMap<string, string | undefined> }>({
-    parents: new Map(),
-  });
-  const onNodeDragStart = useCallback(
-    (_: unknown, node: Node, dragged: Node[]) => {
-      const parents = new Map([node, ...dragged].map((n) => [n.id, n.parentId]));
-      grabbed.current = { revision, parents };
-    },
-    [revision],
-  );
+  // 動かし始めたときに描いていた図と、その設計の revision
+  const grabbed = useRef<{ model: DiagramModel | null; revision?: string }>({ model: null });
+  const onNodeDragStart = useCallback(() => {
+    grabbed.current = { model, revision };
+  }, [model, revision]);
   const onNodeDragStop = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
@@ -284,13 +280,13 @@ export function useDiagramFlow(
         };
       });
       const summary = getT().diagram.moveSummary(nodes.map((n) => n.id).join(", "));
-      // 位置は親からの相対なので、動かしている間に親が変わっていたら、始めたときの revision を付けて弾かせる
-      const { parents, revision: from } = grabbed.current;
-      const same = list.every((n) => parents.get(n.id) === n.parentId);
+      // 位置は親からの相対なので、動かしている間にカードや親が変わっていたら、始めたときの revision を付けて弾かせる。
+      // 図の中身が同じ（位置の保存などで設計を読み直しただけ）なら、同じ表示モデルのまま（useStableModel）
+      const from = grabbed.current;
       const mine: SentMove | null = revision ? { revision, nodes } : null;
       if (mine) setMoves((m) => [...m, mine]);
       persist({ nodes }, summary, {
-        ...(same ? {} : { revision: from }),
+        ...(from.model === model ? {} : { revision: from.revision }),
         // 保存できなかった移動だけを取り消す（前の移動が保存待ちなら、その位置に戻る）
         onError: () => setMoves((m) => m.filter((x) => x !== mine)),
       });

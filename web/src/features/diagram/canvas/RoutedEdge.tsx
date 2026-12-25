@@ -230,6 +230,12 @@ function LineLabels({
  * つながりは変えない。
  */
 export function RoutedEdge(props: Props) {
+  // 辺の ID はネットの中の連番なので、たたむと別の線が同じ ID になることがある。引きかけ・保存待ちの経路を別の線に
+  // 引き継がないよう、線のキーで作り直す
+  return <Line key={props.data?.routeKey} {...props} />;
+}
+
+function Line(props: Props) {
   const { data, sourceX, sourceY, targetX, targetY } = props;
   const { editRoute: edit } = useViewEdits();
   const [preview, setPreview] = useState<Pt[] | null>(null);
@@ -241,12 +247,14 @@ export function RoutedEdge(props: Props) {
   const pending = sent.findLast((x) => x.revision === revision)?.points ?? null;
   const shown = preview ?? pending;
   const { points, fresh } = geometry(props, shown);
-  // 取っ手を動かし始めたときの経路と revision
+  // 取っ手を押したときの経路と revision
   const grabbed = useRef<{ points: Pt[]; revision?: string } | null>(null);
   const onPreview = (next: Pt[] | null) => {
     if (!next) grabbed.current = null;
-    else grabbed.current ??= { points, revision };
     setPreview(next);
+  };
+  const onGrab = () => {
+    grabbed.current = { points, revision };
   };
   const names = nameBoxes(props);
   const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS, names);
@@ -284,7 +292,7 @@ export function RoutedEdge(props: Props) {
       <EdgeLabelRenderer>
         {data?.selected && (
           <>
-            <EdgeEditor points={points} onChange={save} onPreview={onPreview} />
+            <EdgeEditor points={points} onGrab={onGrab} onChange={save} onPreview={onPreview} />
             <RouteControls
               at={mid ?? labelPoint(points)}
               manual={data.manual}
@@ -293,6 +301,7 @@ export function RoutedEdge(props: Props) {
               start={start}
               finish={finish}
               points={points}
+              onGrab={onGrab}
               onPreview={onPreview}
               onReset={() => edit(data.routeKey, undefined, { revision })}
               // 端を縁の好きな位置へ付け替えた: 側と位置（左か上の角からの距離）を経路と一緒に保存する

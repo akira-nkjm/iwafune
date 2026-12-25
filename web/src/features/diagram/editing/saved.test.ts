@@ -22,6 +22,12 @@ describe("送った移動", () => {
     expect(drawn([move("r1", 50), move("r1", 90)], "r1")).toBe(90);
   });
 
+  it("別のカードを続けて動かしても、先に動かしたカードの位置を残す", () => {
+    const rack = { ...at(70), id: "rack" };
+    const both = withMoves(stored, [move("r1", 50), { revision: "r1", nodes: [rack] }], "r1");
+    expect([both.get("bus")?.x, both.get("rack")?.x]).toEqual([50, 70]);
+  });
+
   it("あとの移動が弾かれたら、まだ読み直していない前の移動の位置に戻る", () => {
     const [a, b] = [move("r1", 50), move("r1", 90)];
     expect(

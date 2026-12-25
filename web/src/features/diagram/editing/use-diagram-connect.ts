@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useApplyOps } from "@/api/ops";
 import type { DesignView } from "@/api/types";
 import { getT } from "@/i18n";
+import type { RoutedEdgeType } from "../canvas/RoutedEdge";
 import type { DiagramModel } from "../model";
 import { connectIntent, portNetsOf } from "./connect";
 
@@ -23,6 +24,7 @@ export function useDiagramConnect(model: DiagramModel | null, design: DesignView
         mutate({
           ops: [{ op: "set_port", part: intent.part, port: intent.port, net: intent.net }],
           summary: getT().diagram.connectSummary(`${intent.part}.${intent.port}`, intent.net),
+          revision: design?.project.revision,
         });
     },
     [model, design, mutate],
@@ -41,6 +43,8 @@ export function useDiagramConnect(model: DiagramModel | null, design: DesignView
         mutate({
           ops,
           summary: getT().diagram.detachSummary(ops.map((o) => `${o.part}.${o.port}`).join(", ")),
+          // 消した線を描いた設計のもの。そのあと端子が別のネットに移っていれば、弾かれる
+          revision: (removed[0] as RoutedEdgeType | undefined)?.data?.revision,
         });
     },
     [model, mutate],

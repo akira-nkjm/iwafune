@@ -22,6 +22,7 @@ function EndpointHandle({
   end,
   at,
   points,
+  onGrab,
   onPreview,
   onAttach,
 }: {
@@ -29,6 +30,7 @@ function EndpointHandle({
   end: "source" | "target";
   at: Pt;
   points: Pt[];
+  onGrab: () => void;
   onPreview: (points: Pt[] | null) => void;
   onAttach: (end: "source" | "target", attach: Attach) => void;
 }) {
@@ -69,6 +71,7 @@ function EndpointHandle({
       onPointerDown={(e) => {
         e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);
+        onGrab();
         drag.current = attachAt(e.clientX, e.clientY);
       }}
       onPointerMove={(e) => {
@@ -189,6 +192,7 @@ export function RouteControls({
   start,
   finish,
   points,
+  onGrab,
   onPreview,
   onAttach,
   onSide,
@@ -202,6 +206,8 @@ export function RouteControls({
   finish: Pt;
   /** いま描いている経路（端を付け替えるときの元） */
   points: Pt[];
+  /** 端の取っ手を押した（動かし始める前） */
+  onGrab: () => void;
   onPreview: (points: Pt[] | null) => void;
   onAttach: (end: "source" | "target", attach: Attach) => void;
   onSide: (end: "source" | "target", side: ViewPortSide | undefined) => void;
@@ -221,6 +227,7 @@ export function RouteControls({
           end={end}
           at={end === "source" ? start : finish}
           points={points}
+          onGrab={onGrab}
           onPreview={onPreview}
           onAttach={onAttach}
         />

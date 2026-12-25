@@ -11,6 +11,8 @@ export const HANDLE_Z = EDIT_Z + 1;
 
 type EditProps = {
   points: Pt[];
+  /** 取っ手を押した（動かし始める前） */
+  onGrab: () => void;
   onChange: (points: Pt[]) => void;
   onPreview: (points: Pt[] | null) => void;
 };
@@ -20,6 +22,7 @@ function RouteHandle({
   index,
   bend,
   points,
+  onGrab,
   onChange,
   onPreview,
 }: EditProps & { at: Pt; index: number; bend: boolean }) {
@@ -43,6 +46,7 @@ function RouteHandle({
       onPointerDown={(e) => {
         e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);
+        onGrab();
         drag.current = { base: points, next: points, moved: false };
       }}
       onPointerMove={(e) => {
