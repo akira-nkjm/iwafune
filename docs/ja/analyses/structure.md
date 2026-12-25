@@ -354,7 +354,7 @@ m=2R\sin\frac{h}{4}
 | 円錐の頂点 | $\mathbf p_0$ | m | `cone_apex`（部品座標）、またはノズルの `position` | 軸が担い手自身の箱から出る点 |
 | ノズル | $\hat{\mathbf a},\theta,\mathbf p_0$ | 1, rad, m | スラスタの `nozzles`。名前つきのノズルごとの `exhaust`、`half_angle`、`position` | `direction` からの 1 本の噴流。`half_angle` のないノズルは `plume_half_angle`、`position` のないノズルは `cone_apex` を使う |
 | 担い手と遮る側の箱 | $B_i$ | m | `size`、取付の配置、形態 | 寸法のない遮る側は対象外。寸法のない担い手は部品原点を使う |
-| 距離上限 | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | 使える箱、担い手の原点、書かれた頂点に、走査する関節の支点を中心に、その関節が動かす部品とその書かれた頂点が届く球を加えて含む、機体軸に平行な箱の対角線（既定ではどの関節の角度でも何も除かない。書いた値は走査にも効く） |
+| 距離上限 | $R_{\mathrm c}$ | m | `analysis.structure.cone_clearance_range` | 使える箱、担い手の原点、円錐が使う書かれた頂点に、走査する関節の支点を中心に、その関節が動かす部品とそれらの頂点が届く球を加えて含む、機体軸に平行な箱の対角線（既定ではどの関節の角度でも何も除かない。書いた値は走査にも効く） |
 | 承知済みの所見 | — | — | `analysis.structure.acknowledged`、`finding = "cone_clearance"` | なし |
 | 関節、軸、支点、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)） | なし（書かれた姿勢だけ）。軸がゼロなら、関節を名指しした入力不足。範囲のない `sun_tracking` の関節は全周（4 周を超える幅の範囲は入力の誤り）、`fixed` の関節は書かれた `angle` だけで評価 |
 | 関節が動かす部品 | — | — | 関節を持つ部品と、その上に取り付いたものすべて（`pose::moving_joints`）。そのような部品の上の担い手は、視野の円錐ごと回る | — |
