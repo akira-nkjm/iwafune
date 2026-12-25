@@ -8,7 +8,7 @@ import path from "node:path";
 import type { Image, Paragraph, Parent, PhrasingContent, Root } from "mdast";
 import type { Plugin } from "unified";
 import { visit } from "unist-util-visit";
-import { parseMarker, shotFileName } from "../lib/shots.ts";
+import { markerOfHtml, shotFileName } from "../lib/shots.ts";
 import { docsDir, SHOTS_DIR } from "../lib/site.ts";
 
 export interface ScreenshotsOptions {
@@ -41,8 +41,7 @@ const remarkScreenshots: Plugin<[ScreenshotsOptions?], Root> = (options = {}) =>
     const lang = fromDocs.startsWith("ja/") ? "ja" : "en";
     visit(tree, "html", (node, index, parent: Parent | undefined) => {
       if (!parent || index === undefined) return;
-      const comment = /^<!--([\s\S]*?)-->$/.exec(node.value.trim());
-      const marker = comment ? parseMarker(comment[1] ?? "") : null;
+      const marker = markerOfHtml(node.value);
       if (!marker) return;
       const candidates = [
         shotFileName(marker.route, lang, marker.name),
