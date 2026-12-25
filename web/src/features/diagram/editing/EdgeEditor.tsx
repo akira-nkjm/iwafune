@@ -11,6 +11,8 @@ export const HANDLE_Z = EDIT_Z + 1;
 
 type EditProps = {
   points: Pt[];
+  /** 保存の最中で、まだ動かせない（取っ手は、キーで動かしている間に選択が外れないよう disabled にはしない） */
+  locked: boolean;
   /** 取っ手を押した（動かし始める前） */
   onGrab: () => void;
   onChange: (points: Pt[]) => void;
@@ -22,6 +24,7 @@ function RouteHandle({
   index,
   bend,
   points,
+  locked,
   onGrab,
   onChange,
   onPreview,
@@ -45,6 +48,7 @@ function RouteHandle({
       }}
       onPointerDown={(e) => {
         e.stopPropagation();
+        if (locked) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         onGrab();
         drag.current = { base: points, next: points, moved: false };

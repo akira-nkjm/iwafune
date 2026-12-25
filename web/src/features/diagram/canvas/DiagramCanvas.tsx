@@ -33,6 +33,7 @@ export function DiagramCanvas({
   nodes,
   edges,
   selected,
+  placing,
   onSelect,
   onNodesChange,
   onEdgesChange,
@@ -44,12 +45,14 @@ export function DiagramCanvas({
   nodes: Node[];
   edges: Edge[];
   selected: DiagramSelection;
+  /** 位置を保存している最中（その間は次の移動・大きさの変更・線の編集を始めさせない） */
+  placing: boolean;
   onSelect: (s: DiagramSelection) => void;
   onNodesChange: OnNodesChange<Node>;
   onEdgesChange: OnEdgesChange<Edge>;
   onConnect: (c: Connection) => void;
   onEdgesDelete: (e: Edge[]) => void;
-  onNodeDragStart: () => void;
+  onNodeDragStart: (e: unknown, node: Node, nodes: Node[]) => void;
   onNodeDragStop: (e: unknown, node: Node, nodes: Node[]) => void;
 }) {
   // 線の無いポートの一覧を開いているカード（1 枚だけ。ほかのカードと線の上に出す）
@@ -58,7 +61,10 @@ export function DiagramCanvas({
     (card: string) => setLooseOpen((open) => (open === card ? null : card)),
     [],
   );
-  const shownNodes = nodes.map((n) => {
+  const shownNodes = nodes.map((node) => {
+    // 動かせない間につかんでも、図の全体が動かないように（React Flow は動かせるノードにだけ nopan を付ける）
+    const n = placing ? { ...node, className: "nopan" } : node;
+    if (n.type === "container") return { ...n, data: { ...n.data, placing } };
     if (n.type !== "card") return n;
     const open = looseOpen === n.id;
     return {
@@ -74,7 +80,7 @@ export function DiagramCanvas({
   });
   const shownEdges = edges.map((e) => ({
     ...e,
-    data: { ...e.data, selected: selected?.kind === "edge" && selected.id === e.id },
+    data: { ...e.data, placing, selected: selected?.kind === "edge" && selected.id === e.id },
   }));
   // 線どうしで経路を分け合う場所（交差の飛び越し。line-store.ts）
   const [lines] = useState(() => new LineStore());
@@ -101,6 +107,7 @@ export function DiagramCanvas({
         edges={shownEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        nodesDraggable={!placing}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}

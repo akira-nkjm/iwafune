@@ -7,7 +7,10 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import { useContext, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { useApplying } from "@/api/ops";
 import type { ViewEdge, ViewPortSide } from "@/api/types";
+import { getT } from "@/i18n";
 import { uiVar } from "@/lib/tone";
 import { EdgeEditor } from "../editing/EdgeEditor";
 import { RouteControls } from "../editing/RouteControls";
@@ -35,6 +38,8 @@ export type RoutedEdgeType = Edge<
     sourceLabel: string | null;
     targetLabel: string | null;
     selected: boolean;
+    /** カードや枠の位置を保存している最中 */
+    placing?: boolean;
     labelAt?: Pt;
   },
   "routed"
@@ -245,6 +250,10 @@ function Line(props: Props) {
   const [sent, setSent] = useState<readonly { points: Pt[]; revision?: string }[]>([]);
   useEffect(() => setSent((s) => s.filter((x) => x.revision === revision)), [revision]);
   const pending = sent.findLast((x) => x.revision === revision)?.points ?? null;
+  // カードの位置かこの線の経路を保存している間は、次の編集を始めさせない（保存できなかったとき、まだ保存していない位置を
+  // 元にした経路だけが残らないように）
+  const applying = useApplying();
+  const locked = !!data?.placing || (applying && pending !== null);
   const shown = preview ?? pending;
   const { points, fresh } = geometry(props, shown);
   // 取っ手を押したときの経路と revision
@@ -261,14 +270,20 @@ function Line(props: Props) {
   const path = jumpPath(points, others);
   const mid = useLineLabel(props, points, names, fresh, !!data?.manual || !!shown);
   const save = (pts: Pt[], sides = data?.manual, onRefused?: () => void) => {
-    if (!data) return;
-    const route = storedRoute(pts, sides);
-    const mine = { points: route.points.map(([x, y]) => ({ x, y })), revision };
-    setSent((s) => [...s, mine]);
+    if (!data || locked) return;
     // 行全体を書くので、もとにした経路の revision を付け、古くなっていれば弾かれるようにする。動かしている間に
     // 設計を読み直しても、経路が同じならいまの revision でよい
     const from = grabbed.current;
     const same = !from || samePoints(from.points, geometry(props, pending).points);
+    // 設計は同じまま図だけが変わったときは、revision の検査では弾けないので送らない（use-diagram-flow.ts の移動と同じ）
+    if (!same && from.revision === revision) {
+      onRefused?.();
+      toast.error(getT().diagram.moveUndone);
+      return;
+    }
+    const route = storedRoute(pts, sides);
+    const mine = { points: route.points.map(([x, y]) => ({ x, y })), revision };
+    setSent((s) => [...s, mine]);
     edit(data.routeKey, route, {
       revision: same ? revision : from.revision,
       // 保存できなかった経路だけを取り消す
@@ -297,6 +312,7 @@ function Line(props: Props) {
           <>
             <EdgeEditor
               points={points}
+              locked={locked}
               onGrab={onGrab}
               onChange={(next) => save(next)}
               onPreview={onPreview}
@@ -309,6 +325,7 @@ function Line(props: Props) {
               start={start}
               finish={finish}
               points={points}
+              locked={locked}
               onGrab={onGrab}
               onPreview={onPreview}
               onReset={() => edit(data.routeKey, undefined, { revision })}

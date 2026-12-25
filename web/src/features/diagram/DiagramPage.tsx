@@ -206,6 +206,7 @@ export function DiagramPage() {
                 nodes={flow.nodes}
                 edges={flow.edges}
                 selected={selected}
+                placing={flow.placing}
                 onSelect={setSelected}
                 onNodesChange={flow.onNodesChange}
                 onEdgesChange={flow.onEdgesChange}

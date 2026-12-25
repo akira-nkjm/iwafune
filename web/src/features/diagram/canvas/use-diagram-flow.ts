@@ -1,6 +1,7 @@
 import { type Edge, type Node, useEdgesState, useNodesState } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useApplying } from "@/api/ops";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
 import {
@@ -165,6 +166,11 @@ function usePersistLayout(d: DesignView | undefined) {
   );
 }
 
+/** 動かし始めたノードのもとになった図と、そのときの大きさ（ノードの ID → 保存する大きさ） */
+interface Grabbed extends Placed {
+  sizes: ReadonlyMap<string, Pick<ViewNodePos, "w" | "h">>;
+}
+
 /** 描いているノードのもと: 表示モデルと、その設計の部品・位置・revision */
 interface Placed {
   model: DiagramModel | null;
@@ -192,6 +198,11 @@ export function useDiagramFlow(
   const [moves, setMoves] = useState<readonly SentMove[]>([]);
   const revision = d?.project.revision;
   const saved = useMemo(() => withMoves(stored, moves, revision), [stored, moves, revision]);
+  // 枠やカードの位置・大きさを保存している最中か。まだ保存できていない位置を元に、次の移動や線の経路を作らせないために見る
+  // （保存できなかったとき、次の編集だけが残る）。新しい設計を描くか、弾かれて元に戻すまでの間だけ。何も変わらない移動は
+  // 設計の revision が進まず `moves` に残るので、送っている最中かも見る
+  const applying = useApplying();
+  const placing = applying && currentMoves(moves, revision).length > 0;
   // 使わなくなった移動は捨てる（取り消しで設計が前の revision に戻ったときに、また描かないように）
   useEffect(() => setMoves((m) => currentMoves(m, revision)), [revision]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -203,6 +214,18 @@ export function useDiagramFlow(
   // nodes を依存にすると、ノードを置き直すたびにコールバックが変わって描き直しが止まらなくなる
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
+  /** 位置と大きさを保存する。設計を読み直すまで送った位置を描き、保存できなかったらそれだけを取り消す */
+  const place = useCallback(
+    (nodes: ViewNodePos[], summary: string, on: string | undefined, sent = on) => {
+      const mine: SentMove | null = on ? { revision: on, nodes } : null;
+      if (mine) setMoves((m) => [...m, mine]);
+      persist({ nodes }, summary, {
+        revision: sent,
+        onError: () => setMoves((m) => m.filter((x) => x !== mine)),
+      });
+    },
+    [persist],
+  );
   const onResized = useCallback(
     (id: string, w: number, h: number) => {
       const n = nodesRef.current.find((x) => x.id === id);
@@ -214,9 +237,9 @@ export function useDiagramFlow(
         w: snap(w),
         h: snap(h),
       };
-      persist({ nodes: [pos] }, getT().diagram.resizeSummary(viewIdOf(id)));
+      place([pos], getT().diagram.resizeSummary(viewIdOf(id)), revision);
     },
-    [persist],
+    [place, revision],
   );
   useEffect(() => {
     if (!model || !layout) return;
@@ -272,53 +295,57 @@ export function useDiagramFlow(
     setPlaced({ model, parts, saved, revision });
   }, [d, parts, revision, model, layout, saved, onResized, onToggleFold, setNodes, setEdges]);
   // 動かし始めたノードのもとになった図
-  const grabbed = useRef<Placed>({ model: null });
-  const onNodeDragStart = useCallback(() => {
-    grabbed.current = placed;
-  }, [placed]);
+  const grabbed = useRef<Grabbed>({ model: null, sizes: new Map() });
+  const onNodeDragStart = useCallback(
+    (_: unknown, node: Node, dragged: Node[]) => {
+      const folded = new Set(placed.model?.cards.filter((c) => c.folded).map((c) => c.id));
+      // 大きさは始めたときのものを送る（始めたときの revision を付けて送ることがあるので、あとで読んだ設計の大きさを混ぜない）。
+      // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す
+      const sizes = new Map(
+        (dragged.length > 0 ? dragged : [node]).map((n) => {
+          const open = placed.saved?.get(viewIdOf(n.id));
+          const size = folded.has(n.id)
+            ? { w: open?.w ?? null, h: open?.h ?? null }
+            : { w: n.width ? snap(n.width) : null, h: n.height ? snap(n.height) : null };
+          return [n.id, size] as const;
+        }),
+      );
+      grabbed.current = { ...placed, sizes };
+    },
+    [placed],
+  );
   const onNodeDragStop = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
-      const folded = new Set(placed.model?.cards.filter((c) => c.folded).map((c) => c.id));
-      const nodes = list.map((n) => {
-        const id = viewIdOf(n.id);
-        // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す
-        const open = folded.has(n.id) ? stored.get(id) : null;
-        return {
-          id,
-          x: snap(n.position.x),
-          y: snap(n.position.y),
-          w: folded.has(n.id) ? (open?.w ?? null) : n.width ? snap(n.width) : null,
-          h: folded.has(n.id) ? (open?.h ?? null) : n.height ? snap(n.height) : null,
-        };
-      });
+      const from = grabbed.current;
+      const nodes = list.map((n) => ({
+        id: viewIdOf(n.id),
+        x: snap(n.position.x),
+        y: snap(n.position.y),
+        w: null,
+        h: null,
+        ...from.sizes.get(n.id),
+      }));
       const summary = getT().diagram.moveSummary(nodes.map((n) => n.id).join(", "));
       // 位置は親からの相対なので、動かしている間に部品や図、動かしたノードかそれを囲む枠の位置が変わっていたら、始めたときの revision を付けて弾かせる。
       // ほかのカードの位置の保存などで設計を読み直しただけなら、表示モデル（useStableModel）も部品（TanStack Query は読み直しても
       // 中身が同じものを同じオブジェクトのまま残す）も同じまま
-      const from = grabbed.current;
       const { model } = placed;
       const same =
         model !== null &&
         from.model === model &&
         from.parts === placed.parts &&
         list.every((n) => samePlace(model, n.id, from.saved, placed.saved));
-      // 設計は同じまま図だけが変わった（保存待ちだった枠の移動が弾かれて戻ったなど）ときは、revision の検査では弾けない。
+      // 設計は同じまま図だけが変わった（別の枠をたたんだなど）ときは、revision の検査では弾けない。
       // 送らずに、置き直して元の位置に戻す
       if (!same && from.revision === placed.revision) {
         setMoves((m) => [...m]);
         toast.error(getT().diagram.moveUndone);
         return;
       }
-      const mine: SentMove | null = placed.revision ? { revision: placed.revision, nodes } : null;
-      if (mine) setMoves((m) => [...m, mine]);
-      persist({ nodes }, summary, {
-        revision: same ? placed.revision : from.revision,
-        // 保存できなかった移動だけを取り消す（前の移動が保存待ちなら、その位置に戻る）
-        onError: () => setMoves((m) => m.filter((x) => x !== mine)),
-      });
+      place(nodes, summary, placed.revision, same ? placed.revision : from.revision);
     },
-    [persist, placed, stored],
+    [place, placed],
   );
   // 保存待ちの位置を捨てる（元に戻す・やり直す前に。保存した位置だけを描くように）
   const resetMoved = useCallback(() => setMoves([]), []);
@@ -334,6 +361,7 @@ export function useDiagramFlow(
   return {
     nodes,
     edges,
+    placing,
     onNodesChange,
     onEdgesChange,
     onNodeDragStart,
