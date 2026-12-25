@@ -11,8 +11,9 @@
 
 use super::ConeCarrier;
 use super::cone::{Cone, contact};
+use super::mount;
+use crate::structure::interference::InterferenceBox;
 use crate::structure::interference::obb::OrientedBox;
-use crate::structure::interference::{InterferenceBox, on_mount_chain};
 use crate::structure::joint_range::{JointRangeSweep, SweptJoint, UnsweptJoint, orbit_disjoint};
 use sat_astro::math::Vec3;
 
@@ -80,7 +81,7 @@ pub(super) fn sweep_joints(
             moving.push(sphere);
         }
         let sweep = JointRangeSweep::new(joint, &samples, candidates.len(), joint.reach(&moving));
-        let pairs = evaluate(cones, placed, joint, &samples.angles, &candidates);
+        let pairs = evaluate(cones, (boxes, placed), joint, &samples.angles, &candidates);
         out.push(JointCones {
             sweep,
             angles: samples.angles,
@@ -90,7 +91,8 @@ pub(super) fn sweep_joints(
     (out, failures)
 }
 
-/// 走査する（円錐, 箱）の組: 片方だけが動き、担い手自身・取付の連鎖の上の部品でなく、通る領域が離れていないもの。
+/// 走査する（円錐, 箱）の組: 片方だけが動き、担い手自身・いつも除く取付の連鎖の部品でなく、通る領域が離れていないもの。
+/// 頂点を書いた担い手の祖先は残し、頂点が箱の外に出る角度だけを [`evaluate`] で判定する。
 fn candidates(
     cones: &[(&ConeCarrier, Cone)],
     boxes: &[&InterferenceBox],
@@ -101,10 +103,7 @@ fn candidates(
     for (k, (c, cone)) in cones.iter().enumerate() {
         let moved_cone = joint.moves_part(&c.id);
         for (i, b) in boxes.iter().enumerate() {
-            if b.id == c.id
-                || joint.moves_part(&b.id) == moved_cone
-                || on_mount_chain(&c.id, &c.mount_ancestors, &b.id, &b.mount_ancestors)
-            {
+            if b.id == c.id || joint.moves_part(&b.id) == moved_cone || mount::always_skips(c, b) {
                 continue;
             }
             if let Some(cs) = cone_sphere(cone) {
@@ -126,7 +125,7 @@ fn candidates(
 /// 組ごとに、全角度を判定する。
 fn evaluate(
     cones: &[(&ConeCarrier, Cone)],
-    placed: &[OrientedBox],
+    (boxes, placed): (&[&InterferenceBox], &[OrientedBox]),
     joint: &SweptJoint,
     angles: &[f64],
     candidates: &[(usize, usize)],
@@ -167,6 +166,9 @@ fn evaluate(
                     .range
                     .is_some_and(|range| (c - cone.apex).norm() > range + r)
                 {
+                    return None;
+                }
+                if mount::skips(carrier, &cone, boxes[pair.part], &shape) {
                     return None;
                 }
                 contact(&cone, &shape)

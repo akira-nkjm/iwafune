@@ -7,10 +7,10 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getT, localized } from "@/i18n";
-import { paramPath } from "@/lib/design";
+import { attrDef, keepsFrame, paramPath } from "@/lib/design";
 import { clearFieldErrors, setFieldErrors } from "@/lib/field-errors";
 import { copyText, recordChange } from "@/lib/history";
-import { type ApiError, api, seg } from "./client";
+import { ApiError, api, seg } from "./client";
 import { keys, type Retired, retiredBy } from "./keys";
 import { currentRevision, q } from "./queries";
 import { refreshDerived } from "./refresh";
@@ -179,6 +179,31 @@ export interface SetTextEdit {
   path: string;
   value: string;
   summary: string;
+  /** 欄が出していた値。版を取った設計の値と比べる（`shownMoved`） */
+  shown?: { owner: AttrOwner; attr: string };
+}
+
+/**
+ * 欄に出ていた値から保存すると、版を取った設計にある他の編集を気づかずに消すか。
+ * 部品の詳細（`GET /parts/{id}`）は設計（`GET /design`）と別に届くので、設計だけが先に新しくなると、古い表と新しい版の
+ * 組になり、service の版の検査では他の編集を消すことに気づけない。
+ * 止めるのは、打った文字列に出ないものが消える場合だけ: 設計のベクトルかノズルに、文字列では残せない座標系が書かれている
+ * とき（どの欄から送っても）と、表全体を置き換えるノズルが欄の表と違うとき。1 つの値を打ち直すほかの欄は、打った値で
+ * 置き換えるのが意図どおり。
+ */
+function shownMoved(
+  design: DesignView | undefined,
+  { owner, attr }: NonNullable<SetTextEdit["shown"]>,
+) {
+  if (!design) return false;
+  const list = owner.kind === "part" ? design.parts : design.catalog;
+  const now = list.find((x) => x.id === owner.owner.id)?.values[attr];
+  const was = owner.owner.values[attr];
+  // 単位の読めない値は型が `unset` で届くので、値ではなく属性の定義で見分ける
+  const kind = attrDef(design.defs, attr)?.input.kind;
+  if ((kind === "vector" || kind === "nozzles") && keepsFrame(now)) return true;
+  const table = kind === "nozzles";
+  return table && JSON.stringify(was?.value) !== JSON.stringify(now?.value);
 }
 
 /** 人が打ったパスの値を消す（部品の上書き・カタログ品の値・フィールド・設定など） */
@@ -205,8 +230,16 @@ async function sendText(
  * ベクトル・範囲）と不確かさを決めるのは `fune set`・`fune catalog set` と同じ service の関数（ここでは型を決めない）。
  */
 export function useSetText() {
-  return useEdit<SetTextEdit>(
-    ({ item, path, value }, revision) => {
+  return useMutation(setTextOptions(useQueryClient()));
+}
+
+/** `useSetText` の mutation の設定（hook を通さない検査も使う） */
+export function setTextOptions(qc: QueryClient) {
+  return editOptions<SetTextEdit>(
+    qc,
+    async ({ item, path, value, shown }, revision) => {
+      if (shown && shownMoved(qc.getQueryData<DesignView>(keys.design), shown))
+        throw new ApiError(409, "revision_conflict", getT().ops.conflict);
       const text: SetText = {
         item: item ?? null,
         path,
@@ -226,8 +259,8 @@ export function useSetText() {
 
 /** 属性の値を持つもの（部品・カタログ品）。パスは API の `paths`（`RW_X.power.on`・`local/rw_10mNms.power.on`） */
 export type AttrOwner =
-  | { kind: "part"; owner: Pick<PartRow, "paths"> }
-  | { kind: "catalog"; owner: Pick<CatalogItemView, "id" | "paths"> };
+  | { kind: "part"; owner: Pick<PartRow, "id" | "paths" | "values"> }
+  | { kind: "catalog"; owner: Pick<CatalogItemView, "id" | "paths" | "values"> };
 
 /**
  * 属性の値の欄の編集（部品・カタログ品で共通の送り口）。打った文字列とパラメーターパスをそのまま
@@ -238,9 +271,16 @@ export function useAttrEdit(target: AttrOwner) {
   const unsetText = useUnsetText();
   const item = target.kind === "catalog" ? target.owner.id : null;
   return {
-    set: (attr: string, state: string | null, value: string) => {
+    /** 保存が通ったかを返す（弾かれた理由は mutation が欄の下とトーストに出す） */
+    set: (attr: string, state: string | null, value: string): Promise<boolean> => {
       const path = paramPath(target.owner, attr, state);
-      setText.mutate({ item, path, value, summary: getT().quantity.setSummary(path, value) });
+      const summary = getT().quantity.setSummary(path, value);
+      return setText
+        .mutateAsync({ item, path, value, summary, shown: { owner: target, attr } })
+        .then(
+          () => true,
+          () => false,
+        );
     },
     unset: (attr: string, state: string | null = null) => {
       const path = paramPath(target.owner, attr, state);

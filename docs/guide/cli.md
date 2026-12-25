@@ -242,6 +242,7 @@ You type the value as text, and `fune` reads it against the definition of the at
 | Number without a unit (a fraction, an efficiency) | A plain number | `0.28` |
 | Range | `min .. max` and one unit at the end. Both numbers may carry the unit, but it must be the same | `"-10 .. 50 degC"` |
 | Vector of three | Three numbers separated by spaces or commas, with an optional unit at the end | `"0 0 1"`, `"100 100 20 mm"` |
+| Nozzles | `name: exhaust x y z`, then optional `position x y z unit` and `half_angle` with a unit, separated by commas; `;` between nozzles | `"a: exhaust 0 0 -1, position 20 0 -50 mm, half_angle 20 deg; b: exhaust 0 0.6 -0.8"` |
 | Quaternion | Four numbers: w x y z | `"1 0 0 0"` |
 | Curve | `x:y` pairs, then the units in brackets: the unit of x, `->`, the unit of y | `"0:480 10:360 20:150 (km^2/s^2 -> kg)"` |
 | Boolean | `true` or `false` | `true` |
