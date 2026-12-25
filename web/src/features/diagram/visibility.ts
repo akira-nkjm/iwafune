@@ -1,5 +1,20 @@
 import type { DesignView, System } from "@/api/types";
-import type { DiagramModel } from "./model";
+import type { DiagramCard, DiagramModel } from "./model";
+
+/** 系を隠しても残るカード（隠していない系か、系の無い部品を含む） */
+export function visibleCards(
+  cards: readonly DiagramCard[],
+  design: DesignView,
+  hidden: ReadonlySet<System>,
+): DiagramCard[] {
+  const parts = new Map(design.parts.map((p) => [p.id, p]));
+  return cards.filter((c) =>
+    c.members.some((id) => {
+      const system = parts.get(id)?.system;
+      return !system || !hidden.has(system);
+    }),
+  );
+}
 
 /** カードとそれに接する線を隠す。隠れたハブを別の端に置き換えず、設計上の接続を維持する。 */
 export function visibleModel(
@@ -7,13 +22,7 @@ export function visibleModel(
   design: DesignView,
   hidden: ReadonlySet<System>,
 ): DiagramModel {
-  const parts = new Map(design.parts.map((p) => [p.id, p]));
-  const cards = model.cards.filter((c) =>
-    c.members.some((id) => {
-      const system = parts.get(id)?.system;
-      return !system || !hidden.has(system);
-    }),
-  );
+  const cards = visibleCards(model.cards, design, hidden);
   const visible = new Set(cards.map((c) => c.id));
   const parents = new Map([...model.containers, ...model.cards].map((n) => [n.id, n.parent]));
   const removed = new Set(model.cards.filter((c) => !visible.has(c.id)).map((c) => c.id));

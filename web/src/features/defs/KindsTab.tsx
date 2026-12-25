@@ -70,7 +70,7 @@ export function KindsTab({ design }: { design: DesignView }) {
         {kinds.map((k) => (
           <tr key={k.id}>
             <Td mono>{k.id}</Td>
-            <Td>{defName(k)}</Td>
+            <Td className="min-w-20">{defName(k)}</Td>
             <Td mono className="text-ink-3">
               {k.role ?? "—"}
             </Td>

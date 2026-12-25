@@ -1,6 +1,6 @@
 import type { DiagramModel } from "../model";
 import { estimate, wireEnds } from "./estimate";
-import { type Placement, type Pt, type Size, snapDown } from "./geometry";
+import { type Margin, NO_MARGIN, type Placement, type Pt, type Size, snapDown } from "./geometry";
 import { defaultColumns, type Packing, pack, type Tree } from "./pack";
 
 /** いちばん外の枠どうしのすき間 [px]。枠の間を線がまとまって通る */
@@ -30,10 +30,19 @@ export interface Arrangement {
 
 /**
  * いちばん外の枠とカードを格子の升目に、中のものは枠ごとの格子に置く。升目の列の幅と行の高さはそこに置いた枠の
- * 大きさの最大で、枠は升目の中ほどに置く。空の列と行は詰める。
+ * 大きさ（`margins` の幅を足したもの）の最大で、枠は升目の中ほどに置く。空の列と行は詰める。
  */
-export function place(tree: Tree, arr: Arrangement, sizeOf: (id: string) => Size): Placement {
-  const boxes = pack(tree, arr.packing, sizeOf);
+export function place(
+  tree: Tree,
+  arr: Arrangement,
+  sizeOf: (id: string) => Size,
+  margins: ReadonlyMap<string, Margin> = new Map(),
+): Placement {
+  const boxes = pack(tree, arr.packing, sizeOf, margins);
+  const outer = (id: string, b: Size) => {
+    const m = margins.get(id) ?? NO_MARGIN;
+    return { m, width: b.width + m.left + m.right, height: b.height + m.top + m.bottom };
+  };
   const colW = Array.from({ length: arr.cols }, () => 0);
   const rowH = Array.from({ length: arr.rows }, () => 0);
   for (const [id, s] of arr.slot) {
@@ -41,8 +50,9 @@ export function place(tree: Tree, arr: Arrangement, sizeOf: (id: string) => Size
     if (!b) continue;
     const c = s % arr.cols;
     const r = Math.floor(s / arr.cols);
-    colW[c] = Math.max(colW[c] ?? 0, b.width);
-    rowH[r] = Math.max(rowH[r] ?? 0, b.height);
+    const o = outer(id, b);
+    colW[c] = Math.max(colW[c] ?? 0, o.width);
+    rowH[r] = Math.max(rowH[r] ?? 0, o.height);
   }
   const starts = (sizes: number[]) => {
     const out: number[] = [];
@@ -68,8 +78,9 @@ export function place(tree: Tree, arr: Arrangement, sizeOf: (id: string) => Size
     if (!b) continue;
     const c = s % arr.cols;
     const r = Math.floor(s / arr.cols);
-    b.x = (xs[c] ?? 0) + snapDown(((colW[c] ?? 0) - b.width) / 2);
-    b.y = (ys[r] ?? 0) + snapDown(((rowH[r] ?? 0) - b.height) / 2);
+    const o = outer(id, b);
+    b.x = (xs[c] ?? 0) + snapDown(((colW[c] ?? 0) - o.width) / 2) + o.m.left;
+    b.y = (ys[r] ?? 0) + snapDown(((rowH[r] ?? 0) - o.height) / 2) + o.m.top;
     walk(id, b.x, b.y);
   }
   return { boxes, absolute };

@@ -51,9 +51,15 @@ export interface DiagramLayout {
   routes: Map<string, Pt[]>;
   /** ラベルを描く辺と、その中心（絶対座標）。同じ端子から出る同じプロトコルの線は 1 本にだけ付ける */
   labels: Map<string, Pt>;
+  /** 線の無いポートの点を、つなぐドラッグの間だけ出す所（カードの左上からの相対。ports.ts の looseSpots） */
+  loose?: ReadonlyMap<string, Pt & { side: Side }>;
   /** 経路が見つからなかった線（候補を比べるときだけ使う。score.ts） */
   unrouted?: ReadonlySet<string>;
 }
+
+/** カードの周りに空ける幅 [px]（GRID の倍数）。まとめた線の端子の名前が、隣のカードや枠に重ならないように取る */
+export type Margin = Record<Side, number>;
+export const NO_MARGIN: Margin = { left: 0, right: 0, top: 0, bottom: 0 };
 
 /** 並べた結果: 親からの相対の箱と、絶対位置 */
 export interface Placement {

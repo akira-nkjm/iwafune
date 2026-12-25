@@ -422,6 +422,10 @@ label_en = "Range"
 label    = "曲線"
 label_en = "Curve"
 
+[enum.value_type.nozzles]
+label    = "ノズル"
+label_en = "Nozzles"
+
 [enum.value_type.table]
 label    = "表"
 label_en = "Table"

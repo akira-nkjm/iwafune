@@ -5,9 +5,17 @@ import { choiceLabel } from "@/kit/forms/choice-label";
 import { NativeSelect } from "@/kit/forms/NativeSelect";
 import { TextInput } from "@/kit/forms/TextInput";
 import { attrDef, defWithId } from "@/lib/design";
+import { NozzleRows } from "@/quantity/NozzlesField";
+import { type NozzleRow, nozzlesText } from "@/quantity/nozzles";
 import { QuantityInput } from "@/quantity/QuantityInput";
 import { Button } from "@/ui/button";
-import { type AddValueDraft, addableAttributes, addTarget, selectAddAttr } from "./add-value";
+import {
+  type AddValueDraft,
+  addableAttributes,
+  addTarget,
+  mustEditInRow,
+  selectAddAttr,
+} from "./add-value";
 
 /** カタログ品に値を足す行（属性・状態・値）。確定は呼び手が打った文字列のまま service に渡す */
 export function CatalogAddValue({
@@ -34,7 +42,8 @@ export function CatalogAddValue({
     [],
   );
   const def = attrDef(defs, attr);
-  const target = addTarget(def, states, state, text);
+  const inRow = mustEditInRow(def, item.values[attr]);
+  const target = inRow ? null : addTarget(def, states, state, text);
   return (
     <div className="grid grid-cols-[1fr_90px_1fr_auto] items-start gap-2">
       <NativeSelect
@@ -72,6 +81,7 @@ export function CatalogAddValue({
       >
         {t.catalog.addValue}
       </Button>
+      {inRow && <p className="col-span-full px-1 text-[11px] text-ink-3">{t.catalog.editInRow}</p>}
     </div>
   );
 }
@@ -102,9 +112,26 @@ export function ValueField({
         options={input.choices.map((c) => ({ value: c.value, label: choiceLabel(c) }))}
       />
     );
-  if (input?.kind === "text") return <TextValue label={label} onChangeValid={onChangeValid} />;
+  if (input?.kind === "nozzles") return <NozzlesValue onChangeValid={onChangeValid} />;
+  if (input?.kind === "text" || input?.kind === "vector")
+    return <TextValue label={label} onChangeValid={onChangeValid} />;
   return (
     <QuantityInput initial="" dimension={dimension} label={label} onChangeValid={onChangeValid} />
+  );
+}
+
+/** ノズルの表（名前と向きの揃った行だけになれば有効） */
+function NozzlesValue({ onChangeValid }: { onChangeValid: (text: string, ok: boolean) => void }) {
+  const [rows, setRows] = useState<NozzleRow[]>([]);
+  return (
+    <NozzleRows
+      rows={rows}
+      onChange={(next) => {
+        setRows(next);
+        const text = nozzlesText(next);
+        onChangeValid(text ?? "", text !== null);
+      }}
+    />
   );
 }
 
