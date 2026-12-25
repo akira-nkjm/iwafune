@@ -34,7 +34,7 @@ export interface OpsRequest {
   ops: Op[];
   summary: string;
   /** `ops` を作るのに読んだ設計の revision。省くと、送るときにキャッシュにある設計のもの */
-  revision?: string | null;
+  revision?: string;
 }
 
 /** Op が触るパラメーターのパス（欄のエラーを消すため） */
@@ -161,7 +161,7 @@ export function applyOpsOptions(qc: QueryClient) {
     ({ ops, revision: read }, revision) => {
       const body: ApplyRequest = {
         ops,
-        base_revision: read === undefined ? revision : read,
+        base_revision: read ?? revision,
         dry_run: false,
       };
       return api<ApplyResult>("/ops", { method: "POST", body });

@@ -21,7 +21,6 @@ import { DiagramSystems } from "./DiagramSystems";
 import { DiagramToolbar } from "./DiagramToolbar";
 import { NewNetDialog } from "./editing/NewNetDialog";
 import { useDiagramConnect } from "./editing/use-diagram-connect";
-import { useViewEdits } from "./editing/view-edits";
 import { readFolded, writeFolded } from "./fold-state";
 import type { Layer } from "./power";
 
@@ -38,7 +37,6 @@ export function DiagramPage() {
   const td = t.diagram;
   const [layers, setLayers] = useState<ReadonlySet<Layer>>(new Set<Layer>(["power", "signal"]));
   const [merge, setMerge] = useState(true);
-  const { editRoute } = useViewEdits();
   const [inspectorOpen, setInspectorOpen] = useState(() => {
     try {
       return localStorage.getItem("iwafune.diagram.inspector") !== "hidden";
@@ -85,6 +83,7 @@ export function DiagramPage() {
     [project],
   );
   const {
+    design: drawn,
     model,
     layout,
     pending,
@@ -103,7 +102,7 @@ export function DiagramPage() {
   useEffect(() => {
     if (!pending) setQueued(false);
   }, [pending, hiddenSystems, layers, merge]);
-  const flow = useDiagramFlow(d, model, layout, toggleFold);
+  const flow = useDiagramFlow(drawn, model, layout, toggleFold);
   // 元に戻す・やり直すの前に、手で動かした印と保存待ちの位置を捨てる（保存した位置だけを描くように）。
   // キー（⌘Z・⇧⌘Z。画面全体で受ける。shell/use-history-keys.ts）でもボタンでも同じ
   const { resetMoved } = flow;
@@ -168,10 +167,7 @@ export function DiagramPage() {
                   size="sm"
                   variant="outline"
                   title={td.resetLayoutTitle}
-                  onClick={() => {
-                    flow.resetMoved();
-                    editRoute(null);
-                  }}
+                  onClick={flow.resetView}
                 >
                   <RotateCcw size={13} />
                   {td.resetLayout}
@@ -210,6 +206,7 @@ export function DiagramPage() {
                 onEdgesChange={flow.onEdgesChange}
                 onConnect={connect.onConnect}
                 onEdgesDelete={connect.onEdgesDelete}
+                onNodeDragStart={flow.onNodeDragStart}
                 onNodeDragStop={flow.onNodeDragStop}
               />
               <DiagramLegend categories={shown.model.legend} signal={layers.has("signal")} />

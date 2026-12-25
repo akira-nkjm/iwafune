@@ -19,26 +19,31 @@ export function savedLayout(design: DesignView, view: string): Map<string, ViewN
   return out;
 }
 
-/** 保存待ちの位置。`unread` は、保存は済んだが設計を読み直せなかったときの、キャッシュに残った前の設計 */
-export interface PendingPos {
-  pos: ViewNodePos;
-  unread?: DesignView;
+/** 送った移動。設計を読み直して保存した位置が入るまで、こちらの位置を描く */
+export interface SentMove {
+  /** 動かしたときに描いていた設計の revision */
+  revision: string;
+  nodes: readonly ViewNodePos[];
 }
 
 /**
- * まだ描くのに使う保存待ちの位置。読み直した設計に同じ位置が入ったものと、保存が済んで、そのあと別の設計を
- * 読み直せたもの（位置が違えば、ほかの編集者が動かした）は外す
+ * まだ描くのに使う移動: 描いている設計から動かしたもの（送った順）。設計の revision が変わったら、もう使わない。
+ * 保存できた移動は新しい設計に入っていて、入っていない移動は revision が古いので弾かれるため
  */
-export function unsettled(
-  pending: ReadonlyMap<string, PendingPos>,
+export function currentMoves(
+  moves: readonly SentMove[],
+  revision: string | undefined,
+): readonly SentMove[] {
+  const left = moves.filter((m) => m.revision === revision);
+  return left.length === moves.length ? moves : left;
+}
+
+/** 描く位置: 保存された位置に、まだ使う移動を送った順に重ねる */
+export function withMoves(
   stored: ReadonlyMap<string, ViewNodePos>,
-  design: DesignView | undefined,
-): Map<string, PendingPos> {
-  return new Map(
-    [...pending].filter(([id, { pos, unread }]) => {
-      const now = stored.get(id);
-      if (now && now.x === pos.x && now.y === pos.y) return false;
-      return !unread || design === unread;
-    }),
-  );
+  moves: readonly SentMove[],
+  revision: string | undefined,
+): Map<string, ViewNodePos> {
+  const rows = currentMoves(moves, revision).flatMap((m) => m.nodes);
+  return new Map([...stored, ...rows.map((n) => [n.id, n] as const)]);
 }

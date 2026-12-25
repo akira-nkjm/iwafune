@@ -81,9 +81,9 @@ function EndpointHandle({
         e.stopPropagation();
         const attach = drag.current;
         drag.current = null;
-        onPreview(null);
         if (attach) onAttach(end, attach);
         else setHeld(null);
+        onPreview(null);
       }}
       onPointerCancel={() => {
         drag.current = null;

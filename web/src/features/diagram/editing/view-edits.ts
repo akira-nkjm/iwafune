@@ -1,6 +1,4 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { keys } from "@/api/keys";
 import { type OpsRequest, useApplyOps } from "@/api/ops";
 import type { Op, ViewEdge } from "@/api/types";
 import { getT } from "@/i18n";
@@ -16,26 +14,8 @@ export type ViewOp = Extract<
 /** 配置の編集 1 回分 */
 export interface ViewEdit extends OpsRequest {
   ops: ViewOp[];
-  /** 通ったとき。`read` は、そのあと設計を読み直せたか */
-  onDone?: (read: boolean) => void;
-  /** 送れなかったとき */
+  /** 送れなかった・弾かれたとき */
   onError?: () => void;
-}
-
-/** 配置の編集を送り、結果をその編集だけに知らせる */
-export async function sendViewEdit(
-  qc: QueryClient,
-  apply: (req: OpsRequest) => Promise<unknown>,
-  { onDone, onError, ...req }: ViewEdit,
-): Promise<void> {
-  try {
-    await apply(req);
-  } catch {
-    onError?.();
-    return;
-  }
-  const state = qc.getQueryState(keys.design);
-  onDone?.(state?.status === "success" && !state.isInvalidated);
 }
 
 /**
@@ -43,20 +23,17 @@ export async function sendViewEdit(
  * 配置の編集も普通の Op なので、サーバーの履歴にほかの編集と同じ順で積まれる）。
  */
 export function useViewEdits() {
-  const qc = useQueryClient();
   // mutate のコールバックは最後に送った 1 回の分しか呼ばれないので、送るごとの Promise で受ける
   const { mutateAsync } = useApplyOps();
   const send = useCallback(
-    (edit: ViewEdit) => void sendViewEdit(qc, mutateAsync, edit),
-    [qc, mutateAsync],
+    ({ onError, ...req }: ViewEdit) => {
+      mutateAsync(req).catch(() => onError?.());
+    },
+    [mutateAsync],
   );
   /** 線の経路を書く・消す（`edge` を省くと消す）。`key` が null なら全体をリセット。`on.revision` は `edge` を作るのに読んだ設計のもの */
   const editRoute = useCallback(
-    (
-      key: string | null,
-      edge?: ViewEdge,
-      on: Pick<ViewEdit, "revision" | "onDone" | "onError"> = {},
-    ) => {
+    (key: string | null, edge?: ViewEdge, on: Pick<ViewEdit, "revision" | "onError"> = {}) => {
       const op: ViewOp =
         key === null
           ? { op: "reset_view", view: VIEW }

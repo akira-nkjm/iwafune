@@ -38,6 +38,7 @@ export function DiagramCanvas({
   onEdgesChange,
   onConnect,
   onEdgesDelete,
+  onNodeDragStart,
   onNodeDragStop,
 }: {
   nodes: Node[];
@@ -48,6 +49,7 @@ export function DiagramCanvas({
   onEdgesChange: OnEdgesChange<Edge>;
   onConnect: (c: Connection) => void;
   onEdgesDelete: (e: Edge[]) => void;
+  onNodeDragStart: (e: unknown, node: Node, nodes: Node[]) => void;
   onNodeDragStop: (e: unknown, node: Node, nodes: Node[]) => void;
 }) {
   // 線の無いポートの一覧を開いているカード（1 枚だけ。ほかのカードと線の上に出す）
@@ -103,6 +105,7 @@ export function DiagramCanvas({
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onEdgesDelete={onEdgesDelete}
+        onNodeDragStart={onNodeDragStart}
         onNodeDragStop={onNodeDragStop}
         onNodeClick={(_, n) => {
           if (n.type === "card") onSelect({ kind: "card", id: n.id });

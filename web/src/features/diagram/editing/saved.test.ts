@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView, ViewNodePos } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { type PendingPos, savedLayout, savedView, unsettled } from "./saved";
+import { currentMoves, type SentMove, savedLayout, savedView, withMoves } from "./saved";
 
 it("views を返さない（古い）サーバーの設計でも、保存された図は無いものとして読む", () => {
   const old = { ...fixture, views: undefined } as unknown as DesignView;
@@ -10,21 +10,31 @@ it("views を返さない（古い）サーバーの設計でも、保存され�
   expect(savedLayout(old, "diagram").size).toBe(0);
 });
 
-describe("保存待ちの位置", () => {
+describe("送った移動", () => {
   const at = (x: number): ViewNodePos => ({ id: "bus", x, y: 0, w: null, h: null });
-  const stored = (x: number) => new Map([["bus", at(x)]]);
-  const pending = (unread?: DesignView) =>
-    new Map<string, PendingPos>([["bus", { pos: at(50), unread }]]);
-  const next = { ...fixture };
+  const stored = new Map([["bus", at(0)]]);
+  const move = (revision: string, x: number): SentMove => ({ revision, nodes: [at(x)] });
+  const drawn = (moves: SentMove[], revision: string) =>
+    withMoves(stored, moves, revision).get("bus")?.x;
 
-  it("読み直した設計に同じ位置が入るまで残す", () => {
-    expect(unsettled(pending(), stored(0), fixture).size).toBe(1);
-    expect(unsettled(pending(), stored(90), next).size).toBe(1);
-    expect(unsettled(pending(), stored(50), next).size).toBe(0);
+  it("設計を読み直すまで、最後に送った位置を描く", () => {
+    expect(drawn([], "r1")).toBe(0);
+    expect(drawn([move("r1", 50), move("r1", 90)], "r1")).toBe(90);
   });
 
-  it("保存のあと読み直せなかったら、次に読み直すまで残し、読み直したらその位置に従う", () => {
-    expect(unsettled(pending(fixture), stored(0), fixture).size).toBe(1);
-    expect(unsettled(pending(fixture), stored(90), next).size).toBe(0);
+  it("あとの移動が弾かれたら、まだ読み直していない前の移動の位置に戻る", () => {
+    const [a, b] = [move("r1", 50), move("r1", 90)];
+    expect(
+      drawn(
+        [a, b].filter((m) => m !== b),
+        "r1",
+      ),
+    ).toBe(50);
+  });
+
+  it("設計の revision が変わったら、保存された位置に従う", () => {
+    expect(drawn([move("r1", 50)], "r2")).toBe(0);
+    const [old, now] = [move("r1", 50), move("r2", 90)];
+    expect(currentMoves([old, now], "r2")).toEqual([now]);
   });
 });
