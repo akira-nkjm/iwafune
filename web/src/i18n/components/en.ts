@@ -170,8 +170,6 @@ export const componentsEn: typeof componentsJa = {
       idLabel: "Group ID",
       idHint:
         "Becomes the folder name (parts/<subsystem>/<ID>/). An ID of an existing group under the same parent adds to it.",
-      idIsPart:
-        "That ID is an existing part. Using it turns that part into an assembly and makes the checked parts its children.",
       partsLabel: "Parts in the group (same parent)",
       summary: (group: string, count: number) => `Group ${plural(count, "part")} as ${group}`,
       confirm: "Group",

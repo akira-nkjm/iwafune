@@ -23,33 +23,26 @@ export function useDryRun(ops: Op[] | null) {
   return useQuery(dryRunOptions(qc, ops, useApplying()));
 }
 
-/** dry_run を 1 回送る */
-function sendDryRun(ops: Op[], revision: string | null) {
-  const body: ApplyRequest = { ops, base_revision: revision, dry_run: true };
-  return api<ApplyResult>("/ops", { method: "POST", body });
-}
-
 /**
- * dry_run を送り、版ずれ（`revision_conflict`）で弾かれたら設計を読み直して 1 回だけ送り直す。
- * 外（CLI・別のタブ）で設計が進んだあとに開いたダイアログが、人の操作なしで確定できるようにする。
- * 読み直しても revision が進まない・また版ずれなら、そのまま弾かれた理由として返す（ループしない）。
- * 通ったら、進んだ revision のキーにも結果を入れておく（描き直しで revision が追いついても取り直さない）。
+ * `revision` を元に dry_run を 1 回送る。版ずれ（`revision_conflict`）で弾かれたら、設計を読み直してから、弾かれた理由を返す。
+ * **ここでは送り直さない。** 問い合わせ直すのは設計を購読している側（`useDryRun`）で、読み直しで revision が進めばキーが
+ * 変わり、新しい revision の問い合わせが 1 つだけ始まる。だから、キーの revision と送った revision はいつも同じで、
+ * 確定の最中（`applying`）に回復が重なっても、余分な dry_run は飛ばない。
+ * 外（CLI・別のタブ）で設計が進んだあとに開いたダイアログも、これで人の操作なしに確定できる。
+ * 読み直しても revision が進まなければキーは変わらないので、弾かれた理由が残る（ループしない）。
  */
-async function dryRunRecovering(qc: QueryClient, ops: Op[], json: string): Promise<ApplyResult> {
-  const sent = currentRevision(qc);
+async function sendDryRun(
+  qc: QueryClient,
+  ops: Op[],
+  revision: string | null,
+): Promise<ApplyResult> {
+  const body: ApplyRequest = { ops, base_revision: revision, dry_run: true };
   try {
-    return await sendDryRun(ops, sent);
+    return await api<ApplyResult>("/ops", { method: "POST", body });
   } catch (e) {
-    if (!(e as ApiError).revisionConflict) throw e;
-    const now = await recovering(async () => {
-      // 要るのは設計の revision だけ。画面の解析などの読み直しは始めるだけで、待たない
-      await refreshDesignFirst(qc);
-      return currentRevision(qc);
-    });
-    if (now === null || now === sent) throw e;
-    const result = await sendDryRun(ops, now);
-    qc.setQueryData(keys.dryRun(now, json), result);
-    return result;
+    // 要るのは設計の revision だけ。画面の解析などの読み直しは始めるだけで、待たない
+    if ((e as ApiError).revisionConflict) await recovering(() => refreshDesignFirst(qc));
+    throw e;
   }
 }
 
@@ -59,7 +52,7 @@ export function dryRunOptions(qc: QueryClient, ops: Op[] | null, applying: boole
   const json = ops && ops.length > 0 ? JSON.stringify(ops) : "";
   return queryOptions<ApplyResult, ApiError>({
     queryKey: keys.dryRun(revision ?? "", json),
-    queryFn: () => dryRunRecovering(qc, ops ?? [], json),
+    queryFn: () => sendDryRun(qc, ops ?? [], revision),
     // 確定の最中は問い合わせない（確定で revision が進んだあとの、同じ Op の取り直しを避ける）
     enabled: json.length > 0 && !applying,
     retry: false,
