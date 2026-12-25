@@ -5,4 +5,8 @@ import type { ConeSkipReason } from "./ConeSkipReason";
 /**
  * 判定しなかった担い手。
  */
-export type ConeCarrierSkipped = { id: string, kind: ConeKind, reason: ConeSkipReason, };
+export type ConeCarrierSkipped = { id: string, kind: ConeKind, 
+/**
+ * 1 部品に円錐が複数あるときの、どのノズルのものか（ノズルに分けていなければ無い）
+ */
+nozzle?: string, reason: ConeSkipReason, };

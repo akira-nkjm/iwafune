@@ -78,6 +78,13 @@ fn a_malformed_value_is_a_missing_input_of_every_analysis_that_reads_it() {
             "structure.cone_clearance",
             "EPT.plume_half_angle",
         ),
+        (
+            EPT,
+            "nozzles",
+            "main = { position = { x = 0.0, y = 0.0, z = 0.0, unit = \"mm\" } }",
+            "structure.cone_clearance",
+            "EPT.nozzles",
+        ),
         (EPT, "size", "x = 1.0", "structure.interference", "EPT.size"),
         (
             EPT,

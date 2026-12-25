@@ -112,7 +112,7 @@ The second command builds `fune` and lists the parts of the demo project. You sh
 
 ```console
 $ fune --version
-fune 0.12.0
+fune 0.13.0
 $ fune --help
 The `fune` command-line interface: argument parsing and output only (tables, colors, diagnostics)
 
@@ -136,7 +136,7 @@ To try the program on a design, follow the [quickstart](quickstart.md).
 ```console
 $ fune self-update --check
 Checking the latest release...
-✔ fune 0.12.0 is already the latest version
+✔ fune 0.13.0 is already the latest version
 ```
 
 If a newer release exists, the output says so. Run `fune self-update` to update. To install an exact version, even an older one, use `fune self-update --version <major.minor.patch>`.
@@ -144,6 +144,20 @@ If a newer release exists, the output says so. Run `fune self-update` to update.
 Before it replaces anything, `self-update` downloads the archive with `curl`, unpacks it with `tar`, verifies its SHA-256 and checks that the new binary reports the expected version. If any step fails, it replaces nothing. It needs write access to the directory that holds `fune`. This works whichever way the binary was installed (release archive, cargo-binstall or a build from source).
 
 `fune self-update` changes the program itself. It does not touch your projects.
+
+### Update notice
+
+When you run an ordinary command in a terminal, `fune` tells you on stderr if a newer release exists:
+
+```text
+fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.
+```
+
+To do this, `fune` asks GitHub for the latest release at most once a day. The time of the last check and the version it found are kept in `update-check` in your user cache (`~/.cache/iwafune/`, or under `$XDG_CACHE_HOME`). The check has a short time limit and runs beside your command, so a slow or missing network does not change the output or the exit code. The notice that appears comes from the last check.
+
+`fune` does not check or notice when stderr is not a terminal (pipes), when `CI` is set, inside a container, with `--json`, for `fune self-update` itself, or in the beta build (`fune-beta`). To turn it off, set `FUNE_NO_UPDATE_CHECK=1`. The container image sets it.
+
+The lookup does not read your `.curlrc`, so an `output`, `write-out`, `stderr` or `retry` setting there cannot change it. This also means a proxy written only in `.curlrc` is not used; set `HTTPS_PROXY` (or `https_proxy`) for the lookup to use a proxy, or turn the lookup off.
 
 ## Optional data sets
 

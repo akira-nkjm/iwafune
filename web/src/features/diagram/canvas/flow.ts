@@ -87,6 +87,10 @@ export function flowNodes(
           const at = layout.ports.get(port.id);
           return at ? [{ ...port, ...at }] : [];
         }),
+        loose: c.ports.flatMap((port) => {
+          const at = layout.loose?.get(port.id);
+          return at ? [{ ...port, ...at }] : [];
+        }),
       },
     });
   }

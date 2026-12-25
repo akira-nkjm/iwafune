@@ -69,20 +69,26 @@ export function UnitsTab({ design }: { design: DesignView | undefined }) {
               compact
               head={
                 <>
-                  <Th>{tu.symbol}</Th>
-                  <Th>{tu.dimension}</Th>
-                  <Th>{tu.mapping}</Th>
-                  <Th align="right">{tu.scale}</Th>
+                  <Th nowrap>{tu.symbol}</Th>
+                  <Th nowrap>{tu.dimension}</Th>
+                  <Th nowrap>{tu.mapping}</Th>
+                  <Th align="right" nowrap>
+                    {tu.scale}
+                  </Th>
                   <Th>{tu.usedBy}</Th>
                 </>
               }
             >
               {data.units.map((u) => (
                 <tr key={u.symbol}>
-                  <Td mono>{u.symbol}</Td>
-                  <Td>{dimensionLabel(u.dimension)}</Td>
-                  <Td className="text-ink-3">{mappingLabel[u.mapping]}</Td>
-                  <Td align="right" mono>
+                  <Td mono nowrap>
+                    {u.symbol}
+                  </Td>
+                  <Td nowrap>{dimensionLabel(u.dimension)}</Td>
+                  <Td nowrap className="text-ink-3">
+                    {mappingLabel[u.mapping]}
+                  </Td>
+                  <Td align="right" mono nowrap>
                     <Formatted si={u.scale} dimension="Dimensionless" fallback={u.scale_text} />
                     {u.offset !== 0 && (
                       <>

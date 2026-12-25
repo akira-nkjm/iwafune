@@ -3,10 +3,12 @@
 use crate::design::AttributeDef;
 use crate::diagnostic::Severity;
 use crate::resolve::{SiValue, si_value};
+use crate::value::nozzle::name_problem;
 use crate::value::units::{
     dimension_label, parse_dimension_name, parse_dimension_spec, same_dimension, unit_info,
 };
-use crate::value::{Quantity, Value, ValueError, ValueType};
+use crate::value::{Quantity, SiNozzle, Value, ValueError, ValueType};
+use std::collections::BTreeMap;
 
 /// 位置なしの診断（重さ・コード・本文）。
 pub type Finding = (Severity, &'static str, String);
@@ -197,6 +199,12 @@ fn shape_findings(def: &AttributeDef, value: &Value) -> Vec<Finding> {
             out.extend(curve_shape(at, values));
             nominals.extend(values.iter().copied());
         }
+        SiValue::Nozzles(n) => nozzle_findings(&mut out, n),
+        SiValue::Vec3(v) if v.iter().any(|c| !c.is_finite()) => out.push((
+            Severity::Error,
+            "vector.not_finite",
+            "Every component must be a finite number".to_string(),
+        )),
         SiValue::Vec3(v) if def.unit_vector => out.extend(direction(v)),
         SiValue::Enum(s) | SiValue::Text(s)
             if def.value_type == ValueType::Enum
@@ -217,6 +225,38 @@ fn shape_findings(def: &AttributeDef, value: &Value) -> Vec<Finding> {
     }
     out.extend(nominals.into_iter().filter_map(|v| domain(def, v)));
     out
+}
+
+/// ノズル: 1 本以上あること、名前、噴射の向きが単位ベクトルであること、半角が 0 より大きく 90° より小さいこと。
+fn nozzle_findings(out: &mut Vec<Finding>, nozzles: &BTreeMap<String, SiNozzle>) {
+    if nozzles.is_empty() {
+        out.push((
+            Severity::Error,
+            "nozzle.empty",
+            "At least one nozzle is needed (remove the attribute for a part without nozzles)"
+                .to_string(),
+        ));
+    }
+    for (name, n) in nozzles {
+        if let Some(problem) = name_problem(name) {
+            out.push((Severity::Error, "id.invalid", problem));
+        }
+        out.extend(
+            direction(&n.exhaust)
+                .map(|(s, code, message)| (s, code, format!("Nozzle `{name}`: {message}"))),
+        );
+        if n.half_angle
+            .is_some_and(|h| !(h > 0.0 && h < std::f64::consts::FRAC_PI_2))
+        {
+            out.push((
+                Severity::Warning,
+                "value.out_of_range",
+                format!(
+                    "Nozzle `{name}`: the half angle must be greater than 0 and less than 90 deg"
+                ),
+            ));
+        }
+    }
 }
 
 /// 値域（SI）の外なら warning。

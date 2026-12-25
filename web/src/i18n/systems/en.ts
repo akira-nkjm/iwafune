@@ -341,6 +341,7 @@ export const systemsEn: typeof systemsJa = {
       viewCubeFace: (name: string) => `Look from ${name}`,
       helper: {
         fov: "FoV",
+        plume: "Plume",
         origin: "Origin axes",
         grid: "Grid",
         gizmo: "View cube",
