@@ -55,7 +55,7 @@ export interface DiagramCard {
   /** `bundled` と同じく端子を描かない、たたんだ中の部品のネットの端子（つなげないので、点を出さない） */
   bundledInner?: string[];
   /**
-   * 線はあるが、相手のカードを系ごと隠したので出ないポートの名前。もともと線の無いポートと違い、端子を残す
+   * 線はあるが、相手のカードを系ごと隠したので出ない端子の ID（名前は、ポートと中の部品のネットで重なることがある）。もともと線の無いポートと違い、端子を残す
    * （layout/ports.ts の loosePorts）。無ければ省く
    */
   hiddenEnds?: string[];
@@ -413,8 +413,14 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
       const card = cardById.get(e.card);
       return card !== undefined && ownerOf(card) === null;
     };
-    // member: 中心でない側の端（線を消すとこのポートを切り離す）
-    const edge = (from: Endpoint, to: Endpoint, member: End, i: number): DiagramEdge => ({
+    // member: 中心でない側の端（線を消すとこのポートを切り離す）。other: 中心の端（ジャンクションなら null）
+    const edge = (
+      from: Endpoint,
+      to: Endpoint,
+      member: End,
+      other: End | null,
+      i: number,
+    ): DiagramEdge => ({
       id: `${net.id}#${i}`,
       layer,
       nets: [net.id],
@@ -426,9 +432,10 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
       targetLabel: to.label,
       color,
       dashed: net.kind === "rf",
-      // たたんだ中の部品につながる線は、外側の端も切り離せない（たたんだ中のつながりは編集しない）
+      // たたんだ中の部品につながる線は、外側の端も切り離せない（たたんだ中のつながりは編集しない）。同じネットの
+      // ほかの線は切り離せる
       detach:
-        mergedEnd(member) || ends.some((x) => x.inner)
+        mergedEnd(member) || member.inner || other?.inner
           ? null
           : { part: member.part, port: member.port },
     });
@@ -444,7 +451,7 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
         .filter((e) => e !== h)
         .forEach((e, i) => {
           const [from, to] = collects ? [e, h] : [h, e];
-          raw.push(edge(endpointOf(from), endpointOf(to), e, i));
+          raw.push(edge(endpointOf(from), endpointOf(to), e, h, i));
         });
     } else {
       const j = junctionNodeId(net.id);
@@ -456,7 +463,13 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
       });
       ends.forEach((e, i) => {
         raw.push(
-          edge({ node: j, port: null, label: null, name: `(${net.id})` }, endpointOf(e), e, i),
+          edge(
+            { node: j, port: null, label: null, name: `(${net.id})` },
+            endpointOf(e),
+            e,
+            null,
+            i,
+          ),
         );
       });
     }
@@ -528,7 +541,7 @@ export function buildModel(design: DesignView, opts: DiagramOptions): DiagramMod
 function withHiddenEnds(model: DiagramModel, wired: ReadonlySet<string>): DiagramModel {
   const ends = new Set(model.edges.flatMap((e) => [e.source.port, e.target.port]));
   const cards = model.cards.map((c) => {
-    const hiddenEnds = c.ports.filter((p) => wired.has(p.id) && !ends.has(p.id)).map((p) => p.port);
+    const hiddenEnds = c.ports.filter((p) => wired.has(p.id) && !ends.has(p.id)).map((p) => p.id);
     return hiddenEnds.length > 0 ? { ...c, hiddenEnds } : c;
   });
   return { ...model, cards };

@@ -98,3 +98,45 @@ test("system diagram: a folded assembly and a folded group can be moved, and ope
     expect(await saved()).toMatch(/^SS\s+= \{.*w = 700, h = 400/m);
   });
 });
+
+test("system diagram: moves made in a row are all saved, and a reset right after them removes them", async ({
+  page,
+}) => {
+  await withProject(async ({ dir, url }) => {
+    await openDiagram(page, url);
+    const saved = () => readFile(join(dir, "view", "electrical.toml"), "utf8").catch(() => "");
+    await page
+      .locator('.react-flow__node[data-id="card:SAP_PY"]')
+      .getByRole("button", { name: "Fold this assembly" })
+      .click();
+    const card = page.locator('.react-flow__node[data-id="card:SAP_PY"]');
+    await expect(card.getByRole("button", { name: "Unfold this assembly" })).toBeVisible({
+      timeout: 90_000,
+    });
+    // 保存が済む前に次の操作をするように、編集を遅らせて送る
+    const answers: number[] = [];
+    await page.route("**/api/v1/ops", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    page.on("response", (r) => {
+      if (r.url().endsWith("/api/v1/ops")) answers.push(r.status());
+    });
+    const name = (await card.locator("span[title]").first().getAttribute("title")) ?? "";
+    const before = await boxOf(page, card, "group:power");
+    const step = before.x > 60 ? -20 : 20;
+    await drag(page, card, name, step, 0);
+    await drag(page, card, name, step, 0);
+    expect(answers).toEqual([]);
+    await expect.poll(() => answers, { timeout: 15_000 }).toEqual([200, 200]);
+    const moved = await boxOf(page, card, "group:power");
+    const at = (await saved()).match(/^SAP_PY\s+= \{ x = (-?\d+)/m)?.[1];
+    expect(Math.abs(Number(at) - moved.x)).toBeLessThanOrEqual(5);
+
+    await drag(page, card, name, -step, 0);
+    await page.getByRole("button", { name: "Reset positions", exact: true }).click();
+    expect(answers).toHaveLength(2);
+    await expect.poll(() => answers, { timeout: 15_000 }).toEqual([200, 200, 200, 200]);
+    expect(await saved()).not.toMatch(/^SAP_PY\b/m);
+  });
+});

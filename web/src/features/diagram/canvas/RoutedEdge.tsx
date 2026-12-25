@@ -229,10 +229,11 @@ export function RoutedEdge(props: Props) {
   const { editRoute: edit } = useViewEdits();
   const [preview, setPreview] = useState<Pt[] | null>(null);
   // 保存した経路は、読み直した設計に入るまで描き続ける（離した瞬間に元の経路へ戻らないように）
-  const [pending, setPending] = useState<Pt[] | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 設計を読み直して手引きの経路が変わったら、保存待ちを外す
-  useEffect(() => setPending(null), [data?.manual]);
-  const shown = preview ?? pending;
+  const [pending, setPending] = useState<{ points: Pt[]; saved: boolean } | null>(null);
+  // 保存は済んだのに読み直せなかった経路は、次に読み直して手引きの経路が変わったら外す
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 手引きの経路が変わったときだけ外す
+  useEffect(() => setPending((p) => (p?.saved ? null : p)), [data?.manual]);
+  const shown = preview ?? pending?.points ?? null;
   const { points, fresh } = geometry(props, shown);
   const names = nameBoxes(props);
   const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS, names);
@@ -241,8 +242,14 @@ export function RoutedEdge(props: Props) {
   const save = (pts: Pt[], sides = data?.manual) => {
     if (!data) return;
     const route = storedRoute(pts, sides);
-    setPending(route.points.map(([x, y]) => ({ x, y })));
-    edit(data.routeKey, route, () => setPending(null));
+    const mine = { points: route.points.map(([x, y]) => ({ x, y })), saved: false };
+    setPending(mine);
+    // この保存の経路だけを外す（そのあとに引き直していれば、そちらを描き続ける）
+    const settle = (next: typeof pending) => setPending((p) => (p === mine ? next : p));
+    edit(data.routeKey, route, {
+      onDone: (read) => settle(read ? null : { ...mine, saved: true }),
+      onError: () => settle(null),
+    });
   };
   const start = { x: sourceX, y: sourceY };
   const finish = { x: targetX, y: targetY };

@@ -19,26 +19,26 @@ export function savedLayout(design: DesignView, view: string): Map<string, ViewN
   return out;
 }
 
-/** 保存待ちの位置。`before` は動かしたときに読んであった保存済みの位置、`done` は保存できて設計を読み直したか */
+/** 保存待ちの位置。`unread` は、保存は済んだが設計を読み直せなかったときの、キャッシュに残った前の設計 */
 export interface PendingPos {
   pos: ViewNodePos;
-  before: ReadonlyMap<string, ViewNodePos>;
-  done: boolean;
+  unread?: DesignView;
 }
 
 /**
- * まだ描くのに使う保存待ちの位置。読み直した設計に同じ位置が入ったものは外す。保存が済んだものは、読み直した
- * 設計の位置が違っても外す（読み直す前にほかの編集者が動かした。読み直しに失敗して設計が前のままなら残す）
+ * まだ描くのに使う保存待ちの位置。読み直した設計に同じ位置が入ったものと、保存が済んで、そのあと別の設計を
+ * 読み直せたもの（位置が違えば、ほかの編集者が動かした）は外す
  */
 export function unsettled(
   pending: ReadonlyMap<string, PendingPos>,
   stored: ReadonlyMap<string, ViewNodePos>,
+  design: DesignView | undefined,
 ): Map<string, PendingPos> {
   return new Map(
-    [...pending].filter(([id, { pos, before, done }]) => {
+    [...pending].filter(([id, { pos, unread }]) => {
       const now = stored.get(id);
       if (now && now.x === pos.x && now.y === pos.y) return false;
-      return !(done && stored !== before);
+      return !unread || design === unread;
     }),
   );
 }

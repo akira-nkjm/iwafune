@@ -471,7 +471,7 @@ export function loosePorts(full: DiagramModel): Set<string> {
   const wired = new Set(full.edges.flatMap((e) => [e.source.port, e.target.port]));
   return new Set(
     full.cards.flatMap((c) =>
-      c.ports.filter((p) => !wired.has(p.id) && !c.hiddenEnds?.includes(p.port)).map((p) => p.id),
+      c.ports.filter((p) => !wired.has(p.id) && !c.hiddenEnds?.includes(p.id)).map((p) => p.id),
     ),
   );
 }

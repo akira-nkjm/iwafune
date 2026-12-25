@@ -24,8 +24,8 @@ const nodeTypes = {
   junction: JunctionNode,
 };
 const edgeTypes = { routed: RoutedEdge };
-/** 線の無いポートの一覧を開いたカードの重なり順（線のラベルより上。RoutedEdge の LABEL_Z） */
-const OPEN_Z = 2000;
+/** 線の無いポートの一覧を開いたカードの重なり順（線のラベルと取っ手より上。RoutedEdge の LABEL_Z、EdgeEditor の HANDLE_Z） */
+const OPEN_Z = 5000;
 const MINIMAP_KEY = "iwafune.diagram.minimap";
 
 /** React Flow のキャンバス。選んだカード・辺を強調し、クリックを選択に変える */

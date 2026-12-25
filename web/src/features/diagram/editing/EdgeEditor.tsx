@@ -4,8 +4,8 @@ import { useT } from "@/i18n";
 import type { Pt } from "../layout/geometry";
 import { addBend, moveSegment, orthogonal, removeBend } from "../layout/routes";
 
-/** 操作の欄の重なり順（線とラベルより上） */
-export const EDIT_Z = 1001;
+/** 操作の欄の重なり順（線とラベル、手で置いたたたんだカードより上。canvas/flow.ts の RAISED_Z） */
+export const EDIT_Z = 4000;
 /** 取っ手の重なり順。取っ手は動かせないが欄は動かせるので、重なったときは取っ手を上に出す */
 export const HANDLE_Z = EDIT_Z + 1;
 

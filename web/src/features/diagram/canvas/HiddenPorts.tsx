@@ -16,7 +16,7 @@ import { type PortDot, SIDE_POSITION } from "./port-dots";
 /** 一覧の 1 列に並べるポートの数（多いときは列を増やす） */
 const ROWS = 12;
 /** 落とす先のポートの名前の重なり順（線のラベルより上。RoutedEdge の LABEL_Z） */
-const NAME_Z = 1100;
+const NAME_Z = 3500;
 
 /** 点の名前を置く向き（カードの外側） */
 const NAME_AT: Record<Side, string> = {

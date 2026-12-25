@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView, NetView, PartRow } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { flowNodes } from "./canvas/flow";
+import { flowEdges, flowNodes } from "./canvas/flow";
 import { connectIntent } from "./editing/connect";
 import { layoutModel } from "./layout/layout";
-import { buildModel, cardNodeId, endNames, groupNodeId, ownerOf } from "./model";
+import { loosePorts } from "./layout/ports";
+import { buildModel, cardNodeId, endNames, groupNodeId, ownerOf, portId } from "./model";
 import type { Layer } from "./power";
 
 const both = new Set<Layer>(["power", "signal"]);
@@ -416,7 +417,7 @@ describe("グループをたたむ", () => {
       { ...can, hub },
       { ...can, hub: null, members: [end("RW_X"), end("TRX")] },
     ]) {
-      expect(hiddenEnds(net, [])).toContain("DATA");
+      expect(hiddenEnds(net, [])).toContain(portId(cardNodeId("RW_X"), "DATA"));
       expect(hiddenEnds(net, ["bus"])).toEqual(hiddenEnds(net, []));
     }
   });
@@ -678,5 +679,66 @@ describe("組立品をたたむ", () => {
     const folded = build(design, ["PCDU"]);
     expect(folded.cards.find((c) => c.id === id)?.folded?.parts).toBe(2);
     expect(folded.containers.map((c) => c.id)).not.toContain(groupNodeId("BRD"));
+  });
+
+  it("組立品の未接続のポートは、同じ名前の中のネットの相手を隠しても、未接続のまま", () => {
+    const d = withoutOwnNets();
+    const design = {
+      ...d,
+      parts: d.parts.map((p) =>
+        p.id === "PCDU"
+          ? { ...p, ports: [{ ...(p.ports[0] as PartRow["ports"][number]), id: "CAN", net: null }] }
+          : p,
+      ),
+    } as DesignView;
+    const others = new Set(
+      d.parts.filter((p) => p.id !== "PCDU" && p.id !== "TRX").flatMap((p) => p.system ?? []),
+    );
+    const m = build(design, ["PCDU"], [...others]);
+    const card = m.cards.find((c) => c.id === id);
+    const inner = card?.ports.find((p) => p.inner && p.port === "CAN");
+    expect(card?.hiddenEnds).toContain(inner?.id);
+    expect(card?.hiddenEnds).not.toContain(portId(id, "CAN"));
+    expect(loosePorts(m).has(portId(id, "CAN"))).toBe(true);
+  });
+
+  it("中の部品に触れない線は、同じネットの別の線が中につながっていても切り離せる", () => {
+    const d = withoutOwnNets();
+    const can = d.nets.find((n) => n.id === "CAN") as NetView;
+    const rw = can.members.find((m) => m.part === "RW_X");
+    const trx = can.members.find((m) => m.part === "TRX");
+    if (!rw || !trx) throw new Error("fixture");
+    const extra = { ...rw, part: "RW_Z" };
+    const net = { ...can, members: [rw, trx, extra], hub: { port: rw, collects: false } };
+    const wheel = d.parts.find((p) => p.id === "RW_X") as PartRow;
+    const node = d.tree.find((n) => n.id === "RW_X") as DesignView["tree"][number];
+    const design = {
+      ...d,
+      parts: [...d.parts, { ...wheel, id: "RW_Z" }],
+      tree: [...d.tree, { ...node, id: "RW_Z" }],
+      nets: [net],
+    };
+    const m = build(design, ["PCDU"]);
+    const to = (node: string) =>
+      m.edges.find((e) => [e.source.node, e.target.node].includes(node) && e.nets.includes("CAN"));
+    expect(to(cardNodeId("RW_Z"))?.detach).toEqual({ part: "RW_Z", port: rw.port });
+    expect(to(id)?.detach).toBeNull();
+  });
+
+  it("手で置いたたたんだカードは、端のカードを選んで上がった線よりも手前に出る", async () => {
+    const m = build(withAssembly(), ["PCDU"]);
+    const layout = await layoutModel(m);
+    const saved = new Map([["PCDU", { id: "PCDU", x: 0, y: 0, w: null, h: null }]]);
+    const nodes = flowNodes(m, layout, saved, { onResized: () => {} });
+    const z = (node: string) => nodes.find((n) => n.id === node)?.zIndex ?? 0;
+    // React Flow は選んだノードを 1000 上げ、線の順に端のノードの順の大きいほうを足す
+    const edges = flowEdges(m, layout, new Set(), saved);
+    expect(edges.length).toBeGreaterThan(0);
+    for (const e of edges)
+      for (const picked of [e.source, e.target]) {
+        const end = (n: string) => z(n) + (n === picked ? 1000 : 0);
+        const line = (e.zIndex ?? 0) + Math.max(end(e.source), end(e.target));
+        expect(line).toBeLessThan(end(id));
+      }
   });
 });

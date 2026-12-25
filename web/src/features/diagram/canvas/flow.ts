@@ -21,10 +21,11 @@ function depth(id: string, parents: Map<string, string | null>): number {
 
 /**
  * 手で置いたたたんだカードの重なりの順。手で置いた場所は自動配置の線が避けないので、線より手前に出し、開くボタンを
- * 線の当たり判定で塞がない。React Flow は線の順に、枠の中にある端のカードの順を足す（getElevatedEdgeZIndex）ので、
- * このカードにつながる線は、足した結果がほかの線と同じくらい（LINE_Z_TOP）になるように下げる
+ * 線の当たり判定で塞がない。React Flow は線の順に、枠の中にある端のカードの順を足す（getElevatedEdgeZIndex）。カードの順は
+ * 選ぶと 1000 上がるので、その線よりも上になる大きさにする。このカードにつながる線は、足した結果がほかの線と同じ
+ * くらい（LINE_Z_TOP）になるように下げる。取っ手（EdgeEditor の EDIT_Z）はこのカードより上
  */
-const RAISED_Z = 100;
+const RAISED_Z = 2000;
 const LINE_Z = 5;
 const LINE_Z_TOP = 20;
 const raised = (c: DiagramCard, saved: ReadonlyMap<string, ViewNodePos>) =>

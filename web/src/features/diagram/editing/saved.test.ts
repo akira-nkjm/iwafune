@@ -13,22 +13,18 @@ it("views を返さない（古い）サーバーの設計でも、保存され�
 describe("保存待ちの位置", () => {
   const at = (x: number): ViewNodePos => ({ id: "bus", x, y: 0, w: null, h: null });
   const stored = (x: number) => new Map([["bus", at(x)]]);
-  const before = stored(0);
-  const pending = (done: boolean) =>
-    new Map<string, PendingPos>([["bus", { pos: at(50), before, done }]]);
+  const pending = (unread?: DesignView) =>
+    new Map<string, PendingPos>([["bus", { pos: at(50), unread }]]);
+  const next = { ...fixture };
 
   it("読み直した設計に同じ位置が入るまで残す", () => {
-    expect(unsettled(pending(false), before).size).toBe(1);
-    expect(unsettled(pending(false), stored(50)).size).toBe(0);
+    expect(unsettled(pending(), stored(0), fixture).size).toBe(1);
+    expect(unsettled(pending(), stored(90), next).size).toBe(1);
+    expect(unsettled(pending(), stored(50), next).size).toBe(0);
   });
 
-  it("保存が済んだら、ほかの編集者が動かして位置が違っていても、読み直した設計に従う", () => {
-    expect(unsettled(pending(true), stored(90)).size).toBe(0);
-    expect(unsettled(pending(true), new Map()).size).toBe(0);
-  });
-
-  it("保存の前に設計が変わっただけなら残し、保存のあと読み直せていなければ残す", () => {
-    expect(unsettled(pending(false), stored(90)).size).toBe(1);
-    expect(unsettled(pending(true), before).size).toBe(1);
+  it("保存のあと読み直せなかったら、次に読み直すまで残し、読み直したらその位置に従う", () => {
+    expect(unsettled(pending(fixture), stored(0), fixture).size).toBe(1);
+    expect(unsettled(pending(fixture), stored(90), next).size).toBe(0);
   });
 });

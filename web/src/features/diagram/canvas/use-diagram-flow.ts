@@ -5,7 +5,7 @@ import { keys } from "@/api/keys";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
 import { type PendingPos, savedLayout, savedView, snap, unsettled } from "../editing/saved";
-import { useViewEdits, VIEW } from "../editing/view-edits";
+import { useViewEdits, VIEW, type ViewEdit } from "../editing/view-edits";
 import type { DiagramLayout } from "../layout/geometry";
 import { drawLayout, type LayoutPlan } from "../layout/layout";
 import { SupersededError } from "../layout/plan-service";
@@ -133,18 +133,28 @@ export function useDiagramModel(
 
 /**
  * 位置と枠の大きさを view/electrical.toml に保存する（set_view_layout。元に戻せる。api/history.ts）。
- * `remove` に挙げたノードの位置は消す（自動配置の位置に戻る）。失敗したら `onError`、
- * 保存できて設計を読み直したら `onDone` を呼ぶ
+ * `rows` は送る直前の設計から、書く位置と、消す位置（自動配置の位置に戻る）を作る
  */
 export function usePersistLayout() {
   const { send } = useViewEdits();
   return useCallback(
     (
-      nodes: ViewNodePos[],
+      rows: (stored: ReadonlyMap<string, ViewNodePos>) => {
+        nodes?: ViewNodePos[];
+        remove?: string[];
+      },
       summary: string,
-      on: { error?: () => void; done?: () => void } = {},
-      remove: string[] = [],
-    ) => send([{ op: "set_view_layout", view: VIEW, nodes, remove }], summary, on.error, on.done),
+      on: Pick<ViewEdit, "onDone" | "onError"> = {},
+    ) =>
+      send({
+        build: (design) => {
+          const { nodes = [], remove = [] } = rows(design ? savedLayout(design, VIEW) : new Map());
+          if (nodes.length + remove.length === 0) return [];
+          return [{ op: "set_view_layout", view: VIEW, nodes, remove }];
+        },
+        summary,
+        ...on,
+      }),
     [send],
   );
 }
@@ -172,9 +182,9 @@ export function useDiagramFlow(
   );
   // 読み直した設計に入ったら、保存待ちから外す
   useEffect(() => {
-    const left = unsettled(pending, stored);
+    const left = unsettled(pending, stored, d);
     if (left.size !== pending.size) setPending(left);
-  }, [stored, pending]);
+  }, [stored, pending, d]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   // nodes を依存にすると、ノードを置き直すたびにコールバックが変わって描き直しが止まらなくなる
@@ -191,7 +201,7 @@ export function useDiagramFlow(
         w: snap(w),
         h: snap(h),
       };
-      persist([pos], getT().diagram.resizeSummary(viewIdOf(id)));
+      persist(() => ({ nodes: [pos] }), getT().diagram.resizeSummary(viewIdOf(id)));
     },
     [persist],
   );
@@ -247,29 +257,22 @@ export function useDiagramFlow(
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
       setMoved((m) => new Set([...m, ...list.map((n) => n.id)]));
       const folded = new Set(model?.cards.filter((c) => c.folded).map((c) => c.id));
-      // 送るときの版（currentRevision）と同じキャッシュの設計から読む。画面の設計は、読み直した直後は 1 つ前のことがある
-      const design = qc.getQueryData<DesignView>(keys.design);
-      const latest = design ? savedLayout(design, VIEW) : stored;
-      const pos = list.map((n) => {
-        const id = viewIdOf(n.id);
-        // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す。保存待ちの
-        // 位置に付いた大きさは古いことがあるので、読み直した設計のものを使う
-        const open = folded.has(n.id) ? latest.get(id) : null;
-        return {
-          id,
-          x: snap(n.position.x),
-          y: snap(n.position.y),
-          w: folded.has(n.id) ? (open?.w ?? null) : n.width ? snap(n.width) : null,
-          h: folded.has(n.id) ? (open?.h ?? null) : n.height ? snap(n.height) : null,
-        };
-      });
-      setPending(
-        (p) =>
-          new Map([
-            ...p,
-            ...pos.map((x) => [x.id, { pos: x, before: stored, done: false }] as const),
-          ]),
-      );
+      // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す。大きさは、
+      // 送る直前の設計のものを書く
+      const rows = (latest: ReadonlyMap<string, ViewNodePos>) =>
+        list.map((n) => {
+          const id = viewIdOf(n.id);
+          const open = folded.has(n.id) ? latest.get(id) : null;
+          return {
+            id,
+            x: snap(n.position.x),
+            y: snap(n.position.y),
+            w: folded.has(n.id) ? (open?.w ?? null) : n.width ? snap(n.width) : null,
+            h: folded.has(n.id) ? (open?.h ?? null) : n.height ? snap(n.height) : null,
+          };
+        });
+      const pos = rows(stored);
+      setPending((p) => new Map([...p, ...pos.map((x) => [x.id, { pos: x }] as const)]));
       // この移動の保存待ちだけを変える（そのあとにもう一度動かしていれば、そちらはそのまま）
       const settle = (next: (p: PendingPos) => PendingPos | null) =>
         setPending(
@@ -281,10 +284,16 @@ export function useDiagramFlow(
               }),
             ),
         );
-      persist(pos, getT().diagram.moveSummary(list.map((n) => viewIdOf(n.id)).join(", ")), {
+      const summary = getT().diagram.moveSummary(list.map((n) => viewIdOf(n.id)).join(", "));
+      persist((latest) => ({ nodes: rows(latest) }), summary, {
+        // 読み直した設計を描く（ほかの編集者がさらに動かしていれば、そちらの位置になる）。読み直せていなければ、
+        // 次に読み直すまで残す
+        onDone: (read) => {
+          const unread = read ? undefined : qc.getQueryData<DesignView>(keys.design);
+          settle((x) => (unread ? { ...x, unread } : null));
+        },
         // 保存できなかったら、保存待ちの位置を取り消して元の位置に戻す
-        error: () => settle(() => null),
-        done: () => settle((x) => ({ ...x, done: true })),
+        onError: () => settle(() => null),
       });
     },
     [persist, model, stored, qc],
@@ -298,8 +307,8 @@ export function useDiagramFlow(
   const autoLayout = useCallback(() => {
     setMoved(new Set());
     setPending(new Map());
-    const ids = [...stored.keys()];
-    if (ids.length > 0) persist([], getT().diagram.autoLayoutSummary, {}, ids);
-  }, [stored, persist]);
+    // 保存待ちの移動も、保存されたあとに消す（消す行は送る直前の設計から選ぶ）
+    persist((latest) => ({ remove: [...latest.keys()] }), getT().diagram.autoLayoutSummary);
+  }, [persist]);
   return { nodes, edges, onNodesChange, onEdgesChange, onNodeDragStop, resetMoved, autoLayout };
 }

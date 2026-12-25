@@ -33,6 +33,8 @@ import type {
 export interface OpsRequest {
   ops: Op[];
   summary: string;
+  /** `ops` を作るのに読んだ設計の revision。省くと、送るときにキャッシュにある設計のもの */
+  revision?: string | null;
 }
 
 /** Op が触るパラメーターのパス（欄のエラーを消すため） */
@@ -156,8 +158,12 @@ function useEdit<R extends { summary: string }>(
 export function applyOpsOptions(qc: QueryClient) {
   return editOptions<OpsRequest>(
     qc,
-    ({ ops }, revision) => {
-      const body: ApplyRequest = { ops, base_revision: revision, dry_run: false };
+    ({ ops, revision: read }, revision) => {
+      const body: ApplyRequest = {
+        ops,
+        base_revision: read === undefined ? revision : read,
+        dry_run: false,
+      };
       return api<ApplyResult>("/ops", { method: "POST", body });
     },
     (req) => opPaths(req.ops, qc.getQueryData<DesignView>(keys.design)),
