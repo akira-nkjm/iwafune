@@ -103,7 +103,7 @@ export const shellJa = {
     vector: {
       dimensionless: "x y z を空白で区切って打つ（単位なし。向きは単位ベクトル）",
       quantity: "x y z と単位を空白で区切って打つ（例: 0 0 50 mm）",
-      /** 座標系が書かれて弾かれた入力 */
+      /** 保存が弾かれた入力 */
       notSaved: (text: string) => `保存していない入力: ${text}`,
       discard: "捨てる",
     },

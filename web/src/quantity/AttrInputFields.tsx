@@ -1,4 +1,4 @@
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import type { AttrInput, ValueView } from "@/api/types";
 import { useT } from "@/i18n";
 import { CommitInput } from "@/kit/forms/CommitInput";
@@ -108,37 +108,43 @@ function TextField({ value, label, onCommit, disabled }: InputFieldProps<"text">
 /** 3 成分のベクトル（`0 0 50 mm` のように打つ。Enter か欄を離れたときに確定。空では確定しない） */
 function VectorField({ input, value, label, onCommit, disabled }: InputFieldProps<"vector">) {
   const t = useT().quantity;
-  // 打っている間に座標系が書かれると、保存は弾かれて欄も消える。打った文字列は、捨てるまで値の下に残す
+  // 弾かれた文字列。打っている間に値が変わると欄は新しい値に戻るので、保存が通るか捨てるまで欄の下に残す
   const [rejected, setRejected] = useState<string | null>(null);
-  const commit = async (text: string) => setRejected((await onCommit(text)) ? null : text);
-  if (keepsFrame(value))
-    return (
-      <span className="flex min-w-0 flex-col items-start">
-        <ShownValue value={value} reason={t.frame} />
-        {rejected && (
-          <span className="flex items-center gap-1 text-[11px] text-neg-ink">
-            <span className="select-text">{t.vector.notSaved(rejected)}</span>
-            <Button size="sm" variant="ghost" onClick={() => setRejected(null)}>
-              {t.vector.discard}
-            </Button>
-          </span>
-        )}
-      </span>
-    );
+  const latest = useRef(0);
+  const commit = async (text: string) => {
+    const id = ++latest.current;
+    const saved = await onCommit(text);
+    // 続けて送ったときは、最後に送ったものの結果だけを出す
+    if (id === latest.current) setRejected(saved ? null : text);
+  };
   return (
-    <WithError label={label}>
-      <CommitInput
-        mono
-        allowEmpty={false}
-        className="w-48 max-w-full"
-        label={label}
-        title={input.dimension === "Dimensionless" ? t.vector.dimensionless : t.vector.quantity}
-        placeholder={input.dimension === "Length" ? "0 0 50 mm" : "0 0 1"}
-        value={value?.input_text ?? ""}
-        onCommit={(text) => void commit(text)}
-        disabled={disabled}
-      />
-    </WithError>
+    <span className="flex min-w-0 flex-col items-start">
+      {keepsFrame(value) ? (
+        <ShownValue value={value} reason={t.frame} />
+      ) : (
+        <WithError label={label}>
+          <CommitInput
+            mono
+            allowEmpty={false}
+            className="w-48 max-w-full"
+            label={label}
+            title={input.dimension === "Dimensionless" ? t.vector.dimensionless : t.vector.quantity}
+            placeholder={input.dimension === "Length" ? "0 0 50 mm" : "0 0 1"}
+            value={value?.input_text ?? ""}
+            onCommit={(text) => void commit(text)}
+            disabled={disabled}
+          />
+        </WithError>
+      )}
+      {rejected && (
+        <span className="flex items-center gap-1 text-[11px] text-neg-ink">
+          <span className="select-text">{t.vector.notSaved(rejected)}</span>
+          <Button size="sm" variant="ghost" onClick={() => setRejected(null)}>
+            {t.vector.discard}
+          </Button>
+        </span>
+      )}
+    </span>
   );
 }
 

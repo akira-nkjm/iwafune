@@ -105,7 +105,7 @@ export const shellEn: typeof shellJa = {
     vector: {
       dimensionless: "x y z separated by spaces, without a unit (a direction is a unit vector)",
       quantity: "x y z and a unit separated by spaces (for example 0 0 50 mm)",
-      /** 座標系が書かれて弾かれた入力 */
+      /** 保存が弾かれた入力 */
       notSaved: (text: string) => `Not saved: ${text}`,
       discard: "Discard",
     },
