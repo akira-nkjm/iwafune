@@ -6,6 +6,7 @@
 //! | `version` | `major.minor.patch` の解析と数としての比較 |
 //! | `asset` | 成果物の名前・取得先・実行環境の選択・`.sha256` の読み方（**名前の規則はここだけ**） |
 //! | `install` | 取得 → SHA-256 の照合 → 展開 → 版の確認 → 置き換え（失敗しても何も置き換えず、一時ディレクトリを消す） |
+//! | `notice` | 普通のコマンドで新しい版を知らせる（1 日 1 回までの確認と、ユーザーのキャッシュ） |
 //! | `step` | 進行の報告（[`Step`]。表示は CLI） |
 //! | `system` | 本物の [`Host`]（`curl`・`tar`・実行中のバイナリの `--version`） |
 //!
@@ -14,6 +15,7 @@
 
 mod asset;
 mod install;
+pub mod notice;
 mod step;
 mod system;
 mod version;

@@ -64,6 +64,11 @@ pub struct ConeContact {
     pub min_distance: f64,
 }
 
+/// 円錐の頂点が箱（境界を含む）の中にあるか。
+pub fn apex_inside(cone: &Cone, b: &OrientedBox) -> bool {
+    Local::new(cone, b).contains(Vec3::ZERO)
+}
+
 /// 円錐と箱の交差。交わらなければ `None`。
 pub fn contact(cone: &Cone, b: &OrientedBox) -> Option<ConeContact> {
     let local = Local::new(cone, b);

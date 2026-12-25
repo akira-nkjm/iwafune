@@ -37,6 +37,7 @@ export const diagramJa = {
     foldGroup: "このグループをたたむ",
     unfoldGroup: "このグループを開く",
     foldedParts: (n: number) => `部品 ${n} 点`,
+    loosePorts: (n: number) => `線のないポート ${n} 個`,
     resizeSummary: (id: string) => `${id} の枠の大きさ`,
     moveSummary: (ids: string) => `${ids} の位置`,
     connectSummary: (port: string, net: string) => `${port} を ${net} に接続`,

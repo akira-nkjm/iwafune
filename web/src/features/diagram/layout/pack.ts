@@ -1,5 +1,14 @@
 import type { DiagramModel } from "../model";
-import { type Box, CARD_H, CARD_W, type Size, snapDown, snapUp } from "./geometry";
+import {
+  type Box,
+  CARD_H,
+  CARD_W,
+  type Margin,
+  NO_MARGIN,
+  type Size,
+  snapDown,
+  snapUp,
+} from "./geometry";
 
 /** 枠（サブシステム）の内側の余白（上は見出しの帯の分）[px]。線が枠の縁に沿わずに入れるよう広めにとる */
 const FRAME_PAD = { top: 48, side: 24, bottom: 24 };
@@ -77,9 +86,15 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 /**
  * 枠と組立品の中を格子に並べ、親からの相対の箱を返す（いちばん外のものは位置 0, 0 で大きさだけ）。
- * 列の幅と行の高さは中のものの大きさの最大で、位置はすべて GRID の倍数（端子と線を格子に乗せるため）。
+ * 列の幅と行の高さは中のものの大きさ（`margins` の幅を足したもの）の最大で、位置はすべて GRID の倍数（端子と線を
+ * 格子に乗せるため）。
  */
-export function pack(tree: Tree, packing: Packing, sizeOf: (id: string) => Size): Map<string, Box> {
+export function pack(
+  tree: Tree,
+  packing: Packing,
+  sizeOf: (id: string) => Size,
+  margins: ReadonlyMap<string, Margin> = new Map(),
+): Map<string, Box> {
   const boxes = new Map<string, Box>();
   const measure = (id: string): Size => {
     const kids = packing.order.get(id) ?? tree.children.get(id) ?? [];
@@ -89,7 +104,12 @@ export function pack(tree: Tree, packing: Packing, sizeOf: (id: string) => Size)
         : sizeOf(id);
     }
     const pad = tree.assemblies.has(id) ? ASSEMBLY_PAD : FRAME_PAD;
-    const sizes = kids.map(measure);
+    const inner = kids.map(measure);
+    const around = kids.map((k) => margins.get(k) ?? NO_MARGIN);
+    const sizes = inner.map((s, i) => {
+      const m = around[i] ?? NO_MARGIN;
+      return { width: s.width + m.left + m.right, height: s.height + m.top + m.bottom };
+    });
     const cols = Math.min(
       kids.length,
       Math.max(1, packing.columns.get(id) ?? defaultColumns(kids.length)),
@@ -109,11 +129,12 @@ export function pack(tree: Tree, packing: Packing, sizeOf: (id: string) => Size)
       const c = i % cols;
       const r = Math.floor(i / cols);
       const s = sizes[i] ?? { width: CARD_W, height: CARD_H };
+      const m = around[i] ?? NO_MARGIN;
       boxes.set(k, {
-        x: (xs[c] ?? 0) + snapDown(((colW[c] ?? 0) - s.width) / 2),
-        y: (ys[r] ?? 0) + snapDown(((rowH[r] ?? 0) - s.height) / 2),
-        width: s.width,
-        height: s.height,
+        x: (xs[c] ?? 0) + snapDown(((colW[c] ?? 0) - s.width) / 2) + m.left,
+        y: (ys[r] ?? 0) + snapDown(((rowH[r] ?? 0) - s.height) / 2) + m.top,
+        width: s.width - m.left - m.right,
+        height: s.height - m.top - m.bottom,
       });
     });
     const content = {

@@ -148,7 +148,7 @@ export function SettingsTable({
         const v = s.value;
         return (
           <tr key={s.key} className="hover:bg-panel-2/60">
-            <Td mono className="text-ink-2">
+            <Td mono breakAnywhere className="text-ink-2">
               {grouped ? s.field : s.key}
             </Td>
             <Td>
@@ -202,7 +202,7 @@ export function SettingsTable({
               )}
             </Td>
             {!grouped && (
-              <Td mono className="text-ink-4">
+              <Td mono breakAnywhere className="text-ink-4">
                 {s.file ?? "—"}
               </Td>
             )}

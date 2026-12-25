@@ -25,8 +25,8 @@ import { Scene3D, type SceneEdit, type TransformMode } from "./Scene3D";
 import {
   axesOf,
   boxesOf,
+  conesOf,
   DEFAULT_STRUCTURE_OPACITY,
-  fovsOf,
   hasSize,
   type SunArrow,
   type V3,
@@ -245,7 +245,7 @@ function Layout3DFrame({
     [design, tint, scheme],
   );
   const placed = useMemo(() => new Set(boxes.map((b) => b.id)), [boxes]);
-  const fovs = useMemo(() => fovsOf(design), [design]);
+  const cones = useMemo(() => conesOf(design), [design]);
   const shown = boxes.filter((b) => !hidden.has(b.id));
   // ツリーで押した部品は選び、視点を寄せる（3D で押したときは選ぶだけ）
   const pick = (id: string) => {
@@ -359,7 +359,7 @@ function Layout3DFrame({
               home={home}
               zoom={zoom}
               roll={roll}
-              fovs={fovs}
+              cones={cones}
               sun={helpers.sun ? (sun ?? null) : null}
             />
           )}
