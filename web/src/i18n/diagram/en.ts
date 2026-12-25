@@ -44,6 +44,8 @@ export const diagramEn: typeof diagramJa = {
     foldedParts: (n: number) => `${n} ${n === 1 ? "part" : "parts"}`,
     loosePorts: (n: number) => `${n} ${n === 1 ? "port" : "ports"} without a line`,
     resizeSummary: (id: string) => `Resize ${id}`,
+    moveUndone:
+      "The diagram changed while you were moving it, so the move was undone. Please try again.",
     moveSummary: (ids: string) => `Move ${ids}`,
     connectSummary: (port: string, net: string) => `Connect ${port} to ${net}`,
     detachSummary: (ports: string) => `Disconnect ${ports}`,

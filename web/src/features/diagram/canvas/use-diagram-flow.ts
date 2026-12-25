@@ -1,5 +1,6 @@
 import { type Edge, type Node, useEdgesState, useNodesState } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
 import {
@@ -302,6 +303,13 @@ export function useDiagramFlow(
         from.model === model &&
         from.parts === placed.parts &&
         list.every((n) => samePlace(model, n.id, from.saved, placed.saved));
+      // 設計は同じまま図だけが変わった（保存待ちだった枠の移動が弾かれて戻ったなど）ときは、revision の検査では弾けない。
+      // 送らずに、置き直して元の位置に戻す
+      if (!same && from.revision === placed.revision) {
+        setMoves((m) => [...m]);
+        toast.error(getT().diagram.moveUndone);
+        return;
+      }
       const mine: SentMove | null = placed.revision ? { revision: placed.revision, nodes } : null;
       if (mine) setMoves((m) => [...m, mine]);
       persist({ nodes }, summary, {

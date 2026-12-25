@@ -41,6 +41,8 @@ export const diagramJa = {
     foldedParts: (n: number) => `部品 ${n} 点`,
     loosePorts: (n: number) => `線のないポート ${n} 個`,
     resizeSummary: (id: string) => `${id} の枠の大きさ`,
+    moveUndone:
+      "動かしている間に図が変わったため、移動を取り消しました。もう一度動かしてください。",
     moveSummary: (ids: string) => `${ids} の位置`,
     connectSummary: (port: string, net: string) => `${port} を ${net} に接続`,
     detachSummary: (ports: string) => `${ports} を切り離す`,

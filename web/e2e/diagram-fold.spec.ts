@@ -153,3 +153,58 @@ test("system diagram: positions can be reset only after a move is saved, and a r
     expect(await saved()).not.toMatch(/^SAP_PY\b/m);
   });
 });
+
+test("system diagram: a card moved while its frame's own move is refused is put back, not saved", async ({
+  page,
+}) => {
+  await withProject(async ({ dir, url }) => {
+    await openDiagram(page, url);
+    const card = page.locator('.react-flow__node[data-id="card:SAP_PY"]');
+    const frame = page.locator('.react-flow__node[data-id="group:power"]');
+    await card.getByRole("button", { name: "Fold this assembly" }).click();
+    await expect(card.getByRole("button", { name: "Unfold this assembly" })).toBeVisible({
+      timeout: 90_000,
+    });
+    // 枠の移動だけを、カードを動かしている間に弾く（設計は変わらないので、revision は同じまま）
+    let refuse = () => {};
+    const held = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    let sent = 0;
+    await page.route("**/api/v1/ops", async (route) => {
+      sent += 1;
+      await held;
+      await route.fulfill({
+        status: 500,
+        json: { code: "io", message: "disk full", diagnostics: [] },
+      });
+    });
+    const at = (n: Locator) => n.evaluate((el) => (el as HTMLElement).style.transform);
+    const [frameAt, cardAt] = [await at(frame), await at(card)];
+    const box = await frame.boundingBox();
+    if (!box) throw new Error("the frame is not visible");
+    await page.mouse.move(box.x + 30, box.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 70, box.y + 50, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => sent).toBe(1);
+    expect(await at(frame)).not.toBe(frameAt);
+
+    const name = (await card.locator("span[title]").first().getAttribute("title")) ?? "";
+    const grip = await card.getByTitle(name, { exact: true }).boundingBox();
+    if (!grip) throw new Error("the card is not visible");
+    const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 20, y + 20, { steps: 8 });
+    refuse();
+    await expect.poll(() => at(frame)).toBe(frameAt);
+    await page.mouse.move(x + 30, y + 30, { steps: 4 });
+    await page.mouse.up();
+
+    await expect(page.getByText("so the move was undone", { exact: false })).toBeVisible();
+    await expect.poll(() => at(card)).toBe(cardAt);
+    expect(sent).toBe(1);
+    expect(await readFile(join(dir, "view", "electrical.toml"), "utf8").catch(() => "")).toBe("");
+  });
+});
