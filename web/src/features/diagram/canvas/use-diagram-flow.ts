@@ -164,6 +164,13 @@ function usePersistLayout(d: DesignView | undefined) {
   );
 }
 
+/** 描いているノードのもと: 表示モデルと、その設計の部品と revision */
+interface Placed {
+  model: DiagramModel | null;
+  parts?: DesignView["parts"];
+  revision?: string;
+}
+
 /**
  * React Flow のノードと辺。保存した位置があればそれを使い、手で動かしたノードは記録して辺を段差の線に戻す。
  * 自動配置の再実行後も、保存した位置・経路を常に優先する。
@@ -187,6 +194,10 @@ export function useDiagramFlow(
   useEffect(() => setMoves((m) => currentMoves(m, revision)), [revision]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  // `nodes` のもとになった図と、その設計の部品と revision。ノードは描いたあとの effect で置き直すので、同時に替える
+  // （新しい設計を受け取ってから置き直すまでの間に動かしたノードを、新しい設計のものとして送らないように）
+  const parts = d?.parts;
+  const [placed, setPlaced] = useState<Placed>({ model: null });
   // nodes を依存にすると、ノードを置き直すたびにコールバックが変わって描き直しが止まらなくなる
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
@@ -256,22 +267,30 @@ export function useDiagramFlow(
       ),
     );
     setEdges(edges);
-  }, [d, revision, model, layout, saved, moved, onResized, onToggleFold, setNodes, setEdges]);
-  // 動かし始めたときに描いていた図と、その設計の部品と revision
-  const parts = d?.parts;
-  const grabbed = useRef<{
-    model: DiagramModel | null;
-    parts?: DesignView["parts"];
-    revision?: string;
-  }>({ model: null });
+    setPlaced({ model, parts, revision });
+  }, [
+    d,
+    parts,
+    revision,
+    model,
+    layout,
+    saved,
+    moved,
+    onResized,
+    onToggleFold,
+    setNodes,
+    setEdges,
+  ]);
+  // 動かし始めたノードのもとになった図
+  const grabbed = useRef<Placed>({ model: null });
   const onNodeDragStart = useCallback(() => {
-    grabbed.current = { model, parts, revision };
-  }, [model, parts, revision]);
+    grabbed.current = placed;
+  }, [placed]);
   const onNodeDragStop = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
       setMoved((m) => new Set([...m, ...list.map((n) => n.id)]));
-      const folded = new Set(model?.cards.filter((c) => c.folded).map((c) => c.id));
+      const folded = new Set(placed.model?.cards.filter((c) => c.folded).map((c) => c.id));
       const nodes = list.map((n) => {
         const id = viewIdOf(n.id);
         // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す
@@ -289,16 +308,16 @@ export function useDiagramFlow(
       // 位置の保存などで設計を読み直しただけなら、表示モデル（useStableModel）も部品（TanStack Query は読み直しても
       // 中身が同じものを同じオブジェクトのまま残す）も同じまま
       const from = grabbed.current;
-      const same = from.model === model && from.parts === parts;
-      const mine: SentMove | null = revision ? { revision, nodes } : null;
+      const same = from.model === placed.model && from.parts === placed.parts;
+      const mine: SentMove | null = placed.revision ? { revision: placed.revision, nodes } : null;
       if (mine) setMoves((m) => [...m, mine]);
       persist({ nodes }, summary, {
-        ...(same ? {} : { revision: from.revision }),
+        revision: same ? placed.revision : from.revision,
         // 保存できなかった移動だけを取り消す（前の移動が保存待ちなら、その位置に戻る）
         onError: () => setMoves((m) => m.filter((x) => x !== mine)),
       });
     },
-    [persist, model, parts, stored, revision],
+    [persist, placed, stored],
   );
   // 手で動かした印と保存待ちの位置を捨てる（元に戻す・やり直す前に。保存した位置だけを描くように）
   const resetMoved = useCallback(() => {

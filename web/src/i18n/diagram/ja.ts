@@ -99,8 +99,7 @@ export const diagramJa = {
       removeConfirm: "削除",
     },
     newNet: {
-      taken: (port: string, net: string) =>
-        `開いている間に ${port} が ${net} に接続されました。閉じてからやり直してください`,
+      changed: "ポートを選んだあとに設計が変わりました。閉じてから、もう一度繋いでください",
       title: "新しいネットで繋ぐ",
       description: (a: string, b: string) =>
         `${a} と ${b} を新しいネットに入れます（nets/<ID>.toml と 2 つの部品ファイル）。`,

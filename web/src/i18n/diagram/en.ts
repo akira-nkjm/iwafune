@@ -103,8 +103,8 @@ export const diagramEn: typeof diagramJa = {
       removeConfirm: "Delete",
     },
     newNet: {
-      taken: (port: string, net: string) =>
-        `${port} has been connected to ${net} in the meantime. Close this and start again`,
+      changed:
+        "The design has changed since you picked these ports. Close this and connect them again",
       title: "Connect with a new net",
       description: (a: string, b: string) =>
         `Puts ${a} and ${b} on a new net (nets/<ID>.toml and the two part files).`,

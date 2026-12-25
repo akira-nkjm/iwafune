@@ -8,7 +8,12 @@ import type { RoutedEdgeType } from "../canvas/RoutedEdge";
 import type { DiagramModel } from "../model";
 import { connectIntent, portNetsOf } from "./connect";
 
-export type PendingNet = { a: { part: string; port: string }; b: { part: string; port: string } };
+export type PendingNet = {
+  a: { part: string; port: string };
+  b: { part: string; port: string };
+  /** 2 つの端子を選んだときの設計の revision */
+  revision?: string;
+};
 
 /** ハンドルどうしを繋ぐ（SetPort / 新しいネット）と、辺を消す（切り離し） */
 export function useDiagramConnect(model: DiagramModel | null, design: DesignView | undefined) {
@@ -19,7 +24,8 @@ export function useDiagramConnect(model: DiagramModel | null, design: DesignView
       if (!model) return;
       const intent = connectIntent(model, c, portNetsOf(design));
       if (intent.kind === "invalid") toast.error(intent.reason);
-      else if (intent.kind === "new_net") setPending({ a: intent.a, b: intent.b });
+      else if (intent.kind === "new_net")
+        setPending({ a: intent.a, b: intent.b, revision: design?.project.revision });
       else
         mutate({
           ops: [{ op: "set_port", part: intent.part, port: intent.port, net: intent.net }],

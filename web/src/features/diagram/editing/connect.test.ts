@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView } from "@/api/types";
 import { type DiagramModel, portId } from "../model";
-import { connectIntent, portNetsOf, takenPort } from "./connect";
+import { connectIntent, portNetsOf } from "./connect";
 
 const card = (part: string, ports: string[]) => ({
   id: part,
@@ -76,22 +76,5 @@ describe("connectIntent（ドラッグで繋ぐ）", () => {
   it("両方とも未接続なら新しいネット", () => {
     const intent = connectIntent(model, drag("TRX", "RF", "OBC", "CAN1"), portNetsOf(design));
     expect(intent.kind).toBe("new_net");
-  });
-});
-
-describe("新しいネットを作る間の端子", () => {
-  const nets = new Map([
-    ["OBC.can", null],
-    ["RW_X.can", "BUS_NEW"],
-    ["RW_Y.can", "BUS_CAN"],
-  ]);
-
-  it("どちらも未接続か、いま作ったネットに入っているなら、確定してよい", () => {
-    expect(takenPort(nets, ["OBC.can", "RW_X.can"], "BUS_NEW")).toBeNull();
-  });
-
-  it("開いている間にほかのネットに入った端子を返す", () => {
-    const taken = takenPort(nets, ["OBC.can", "RW_Y.can"], "BUS_NEW");
-    expect(taken).toEqual({ port: "RW_Y.can", net: "BUS_CAN" });
   });
 });

@@ -37,10 +37,14 @@ function EndpointHandle({
 }) {
   const { getInternalNode, screenToFlowPosition } = useReactFlow();
   const drag = useRef<(Attach & { edge: Pt }) | null>(null);
-  // ドラッグ中と保存待ちの間の取っ手の位置（縁の上の点）。端子の位置（`at`）が変わったら外す
+  // ドラッグ中と保存待ちの間の取っ手の位置（縁の上の点）。端子の位置（`at`）が変わったら外す（ドラッグ中は除く）
   const [held, setHeld] = useState<Pt | null>(null);
+  // 何回目のドラッグか。前の付け替えが弾かれた知らせで、あとから始めたドラッグの取っ手を戻さないために見る
+  const grabs = useRef(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 端子の位置が変わった（保存した位置に描かれた）ら外す
-  useEffect(() => setHeld(null), [at.x, at.y]);
+  useEffect(() => {
+    if (!drag.current) setHeld(null);
+  }, [at.x, at.y]);
   const td = useT().diagram;
   const attachAt = (clientX: number, clientY: number): (Attach & { edge: Pt }) | null => {
     const n = getInternalNode(node);
@@ -73,6 +77,7 @@ function EndpointHandle({
         e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);
         onGrab();
+        grabs.current += 1;
         drag.current = attachAt(e.clientX, e.clientY);
       }}
       onPointerMove={(e) => {
@@ -85,8 +90,9 @@ function EndpointHandle({
         e.stopPropagation();
         const attach = drag.current;
         drag.current = null;
+        const mine = grabs.current;
         // 弾かれたら端子の位置は変わらないので、ここで取っ手も戻す
-        if (attach) onAttach(end, attach, () => setHeld(null));
+        if (attach) onAttach(end, attach, () => mine === grabs.current && setHeld(null));
         else setHeld(null);
         onPreview(null);
       }}

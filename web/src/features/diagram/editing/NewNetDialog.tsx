@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { quantityOf } from "@/api/op-values";
+import { useApplying } from "@/api/ops";
 import type { DesignView, NetKind, Op, QuantityView } from "@/api/types";
 import { useT } from "@/i18n";
 import { Field } from "@/kit/forms/Field";
@@ -9,7 +10,6 @@ import { TextInput } from "@/kit/forms/TextInput";
 import { OpDialog } from "@/ops/OpDialog";
 import { useOpCheck } from "@/ops/use-op-check";
 import { QuantityInput } from "@/quantity/QuantityInput";
-import { portNetsOf, takenPort } from "./connect";
 
 type DiagramView = "power" | "signal";
 
@@ -19,6 +19,7 @@ type End = { part: string; port: string };
 export function NewNetDialog({
   view,
   design,
+  revision,
   a,
   b,
   open,
@@ -26,8 +27,10 @@ export function NewNetDialog({
 }: {
   /** 今の図（電源の図ならネットの種類の初期値を電源にする） */
   view: DiagramView;
-  /** いまの設計（開いている間に端子がほかで繋がれていないかを見る） */
+  /** いまの設計（開いている間に変わっていないかを見る） */
   design: DesignView | undefined;
+  /** 2 つのポートを選んだときの設計の revision */
+  revision: string | undefined;
   /** 繋いだ 2 つのポート */
   a: End;
   b: End;
@@ -51,11 +54,13 @@ export function NewNetDialog({
   );
 
   const ends = [`${a.part}.${a.port}`, `${b.part}.${b.port}`];
-  const nets = useMemo(() => portNetsOf(design), [design]);
-  const taken = takenPort(nets, ends, id);
+  // 選んだあとに設計が変わったら、繋ぎ直してもらう（端子がほかのネットに入ったり、同じ ID の別の部品に替わったりして
+  // いることがある）。自分の確定で設計が進んでから閉じるまでの間は見ない
+  const applying = useApplying();
+  const changed = !applying && design?.project.revision !== revision;
   const railOk = kind !== "power" || rail.text.trim() === "" || rail.ok;
   const ops: Op[] | null =
-    id && railOk && !taken
+    id && railOk && !changed
       ? [
           {
             op: "create_net",
@@ -81,11 +86,11 @@ export function NewNetDialog({
       title={tn.title}
       description={tn.description(ends[0] ?? "", ends[1] ?? "")}
       ops={ops}
-      revision={design?.project.revision}
+      revision={revision}
       summary={tn.summary(id)}
       confirmLabel={tn.confirm}
     >
-      {taken && <p className="text-neg-ink text-xs">{tn.taken(taken.port, taken.net)}</p>}
+      {changed && <p className="text-neg-ink text-xs">{tn.changed}</p>}
       <div className="grid grid-cols-2 gap-3">
         <Field label={tn.id} htmlFor="net-id">
           <TextInput
