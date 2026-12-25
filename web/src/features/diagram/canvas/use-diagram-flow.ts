@@ -155,7 +155,7 @@ function usePersistLayout(d: DesignView | undefined) {
     (
       rows: { nodes?: ViewNodePos[]; remove?: string[] },
       summary: string,
-      sent: { revision?: string; onError?: () => void } = {},
+      sent: { revision?: string; onUnchanged?: () => void } = {},
     ) => {
       const { nodes = [], remove = [] } = rows;
       if (nodes.length + remove.length === 0) return;
@@ -199,8 +199,8 @@ export function useDiagramFlow(
   const revision = d?.project.revision;
   const saved = useMemo(() => withMoves(stored, moves, revision), [stored, moves, revision]);
   // 枠やカードの位置・大きさを保存している最中か。まだ保存できていない位置を元に、次の移動や線の経路を作らせないために見る
-  // （保存できなかったとき、次の編集だけが残る）。新しい設計を描くか、弾かれて元に戻すまでの間だけ。何も変わらない移動は
-  // 設計の revision が進まず `moves` に残るので、送っている最中かも見る
+  // （保存できなかったとき、次の編集だけが残る）。新しい設計を描くか、設計が変わらずに終わるまでの間だけ。設計を読み直せなかったときに
+  // 止まったままにならないよう、送っている最中かも見る
   const applying = useApplying();
   const placing = applying && currentMoves(moves, revision).length > 0;
   // 使わなくなった移動は捨てる（取り消しで設計が前の revision に戻ったときに、また描かないように）
@@ -214,14 +214,14 @@ export function useDiagramFlow(
   // nodes を依存にすると、ノードを置き直すたびにコールバックが変わって描き直しが止まらなくなる
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
-  /** 位置と大きさを保存する。設計を読み直すまで送った位置を描き、保存できなかったらそれだけを取り消す */
+  /** 位置と大きさを保存する。設計を読み直すまで送った位置を描く。設計が変わらずに終わったら（弾かれたなど）、それだけを外す */
   const place = useCallback(
     (nodes: ViewNodePos[], summary: string, on: string | undefined, sent = on) => {
       const mine: SentMove | null = on ? { revision: on, nodes } : null;
       if (mine) setMoves((m) => [...m, mine]);
       persist({ nodes }, summary, {
         revision: sent,
-        onError: () => setMoves((m) => m.filter((x) => x !== mine)),
+        onUnchanged: () => setMoves((m) => m.filter((x) => x !== mine)),
       });
     },
     [persist],

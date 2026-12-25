@@ -269,15 +269,19 @@ function Line(props: Props) {
   const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS, names);
   const path = jumpPath(points, others);
   const mid = useLineLabel(props, points, names, fresh, !!data?.manual || !!shown);
-  const save = (pts: Pt[], sides = data?.manual, onRefused?: () => void) => {
-    if (!data || locked) return;
+  const save = (pts: Pt[], sides = data?.manual, onUnchanged?: () => void) => {
+    if (!data) return;
+    if (locked) {
+      onUnchanged?.();
+      return;
+    }
     // 行全体を書くので、もとにした経路の revision を付け、古くなっていれば弾かれるようにする。動かしている間に
     // 設計を読み直しても、経路が同じならいまの revision でよい
     const from = grabbed.current;
     const same = !from || samePoints(from.points, geometry(props, pending).points);
     // 設計は同じまま図だけが変わったときは、revision の検査では弾けないので送らない（use-diagram-flow.ts の移動と同じ）
     if (!same && from.revision === revision) {
-      onRefused?.();
+      onUnchanged?.();
       toast.error(getT().diagram.moveUndone);
       return;
     }
@@ -286,10 +290,10 @@ function Line(props: Props) {
     setSent((s) => [...s, mine]);
     edit(data.routeKey, route, {
       revision: same ? revision : from.revision,
-      // 保存できなかった経路だけを取り消す
-      onError: () => {
+      // 設計が変わらずに終わった（弾かれたなど）経路だけを外す
+      onUnchanged: () => {
         setSent((s) => s.filter((x) => x !== mine));
-        onRefused?.();
+        onUnchanged?.();
       },
     });
   };
@@ -330,7 +334,7 @@ function Line(props: Props) {
               onPreview={onPreview}
               onReset={() => edit(data.routeKey, undefined, { revision })}
               // 端を縁の好きな位置へ付け替えた: 側と位置（左か上の角からの距離）を経路と一緒に保存する
-              onAttach={(end, { side, offset, points: next }, onRefused) =>
+              onAttach={(end, { side, offset, points: next }, onUnchanged) =>
                 save(
                   next,
                   {
@@ -338,7 +342,7 @@ function Line(props: Props) {
                     [`${end}_side`]: side,
                     [`${end}_offset`]: offset,
                   },
-                  onRefused,
+                  onUnchanged,
                 )
               }
               // 側だけを選び直した: 位置は端子の並びで決まる位置に戻す

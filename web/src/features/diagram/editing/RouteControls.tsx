@@ -34,8 +34,8 @@ function EndpointHandle({
   locked: boolean;
   onGrab: () => void;
   onPreview: (points: Pt[] | null) => void;
-  /** 付け替えを保存する。保存できなかったら `onRefused` を呼ぶ */
-  onAttach: (end: "source" | "target", attach: Attach, onRefused: () => void) => void;
+  /** 付け替えを保存する。設計が変わらずに終わったら（弾かれたなど）`onUnchanged` を呼ぶ */
+  onAttach: (end: "source" | "target", attach: Attach, onUnchanged: () => void) => void;
 }) {
   const { getInternalNode, screenToFlowPosition } = useReactFlow();
   const drag = useRef<(Attach & { edge: Pt }) | null>(null);
@@ -95,7 +95,7 @@ function EndpointHandle({
         const attach = drag.current;
         drag.current = null;
         const mine = grabs.current;
-        // 弾かれたら端子の位置は変わらないので、ここで取っ手も戻す
+        // 設計が変わらなければ端子の位置も変わらないので、ここで取っ手も戻す
         onAttach(end, attach, () => mine === grabs.current && setHeld(null));
         onPreview(null);
       }}
@@ -227,8 +227,8 @@ export function RouteControls({
   /** 端の取っ手を押した（動かし始める前） */
   onGrab: () => void;
   onPreview: (points: Pt[] | null) => void;
-  /** 付け替えを保存する。保存できなかったら `onRefused` を呼ぶ */
-  onAttach: (end: "source" | "target", attach: Attach, onRefused: () => void) => void;
+  /** 付け替えを保存する。設計が変わらずに終わったら（弾かれたなど）`onUnchanged` を呼ぶ */
+  onAttach: (end: "source" | "target", attach: Attach, onUnchanged: () => void) => void;
   onSide: (end: "source" | "target", side: ViewPortSide | undefined) => void;
   onReset: () => void;
 }) {

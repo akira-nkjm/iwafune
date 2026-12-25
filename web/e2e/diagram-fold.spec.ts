@@ -212,6 +212,32 @@ test("system diagram: nothing else is moved while a move is being saved, and a r
       .poll(() => readFile(join(dir, "view", "electrical.toml"), "utf8").catch(() => ""))
       .toMatch(/^SAP_PY\b/m);
     expect(await transform(frame)).toBe(frameAt);
+    await expect(card).toHaveClass(/draggable/);
+
+    // いまの設計と同じで何も書かれなかった移動は、終わったら残らない。そのあとの別の編集の間は、図を動かせるまま
+    await page.route("**/api/v1/ops", (route) =>
+      route.fulfill({ json: { cli: [], changed: [], diagnostics: [] } }),
+    );
+    const savedAt = await transform(card);
+    const now = await boxOf(page, card, "group:power");
+    await drag(page, card, name, now.x > 60 ? -20 : 20, 0);
+    await expect.poll(() => transform(card)).toBe(savedAt);
+    await expect(card).toHaveClass(/draggable/);
+    await page.unroute("**/api/v1/ops");
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/v1/ops", async (route) => {
+      await waiting;
+      await route.continue();
+    });
+    const other = page.waitForRequest((r) => r.url().endsWith("/api/v1/ops"));
+    await page.getByRole("button", { name: "Reset positions and wires" }).click();
+    await other;
+    await expect(page.getByRole("button", { name: "Reset positions", exact: true })).toBeDisabled();
+    await expect(card).toHaveClass(/draggable/);
+    answer();
   });
 });
 

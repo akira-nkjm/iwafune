@@ -14,8 +14,8 @@ export type ViewOp = Extract<
 /** 配置の編集 1 回分 */
 export interface ViewEdit extends OpsRequest {
   ops: ViewOp[];
-  /** 送れなかった・弾かれたとき */
-  onError?: () => void;
+  /** 設計が変わらずに終わったとき（送れなかった・弾かれた・いまの設計と同じだった）。変わったら、新しい設計が届く */
+  onUnchanged?: () => void;
 }
 
 /**
@@ -26,14 +26,19 @@ export function useViewEdits() {
   // mutate のコールバックは最後に送った 1 回の分しか呼ばれないので、送るごとの Promise で受ける
   const { mutateAsync } = useApplyOps();
   const send = useCallback(
-    ({ onError, ...req }: ViewEdit) => {
-      mutateAsync(req).catch(() => onError?.());
+    ({ onUnchanged, ...req }: ViewEdit) => {
+      mutateAsync(req).then(
+        (r) => {
+          if (r.changed.length === 0) onUnchanged?.();
+        },
+        () => onUnchanged?.(),
+      );
     },
     [mutateAsync],
   );
   /** 線の経路を書く・消す（`edge` を省くと消す）。`key` が null なら全体をリセット。`on.revision` は `edge` を作るのに読んだ設計のもの */
   const editRoute = useCallback(
-    (key: string | null, edge?: ViewEdge, on: Pick<ViewEdit, "revision" | "onError"> = {}) => {
+    (key: string | null, edge?: ViewEdge, on: Pick<ViewEdit, "revision" | "onUnchanged"> = {}) => {
       const op: ViewOp =
         key === null
           ? { op: "reset_view", view: VIEW }
