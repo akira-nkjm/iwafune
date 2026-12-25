@@ -260,7 +260,7 @@ function Line(props: Props) {
   const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS, names);
   const path = jumpPath(points, others);
   const mid = useLineLabel(props, points, names, fresh, !!data?.manual || !!shown);
-  const save = (pts: Pt[], sides = data?.manual) => {
+  const save = (pts: Pt[], sides = data?.manual, onRefused?: () => void) => {
     if (!data) return;
     const route = storedRoute(pts, sides);
     const mine = { points: route.points.map(([x, y]) => ({ x, y })), revision };
@@ -272,7 +272,10 @@ function Line(props: Props) {
     edit(data.routeKey, route, {
       revision: same ? revision : from.revision,
       // 保存できなかった経路だけを取り消す
-      onError: () => setSent((s) => s.filter((x) => x !== mine)),
+      onError: () => {
+        setSent((s) => s.filter((x) => x !== mine));
+        onRefused?.();
+      },
     });
   };
   const start = { x: sourceX, y: sourceY };
@@ -292,7 +295,12 @@ function Line(props: Props) {
       <EdgeLabelRenderer>
         {data?.selected && (
           <>
-            <EdgeEditor points={points} onGrab={onGrab} onChange={save} onPreview={onPreview} />
+            <EdgeEditor
+              points={points}
+              onGrab={onGrab}
+              onChange={(next) => save(next)}
+              onPreview={onPreview}
+            />
             <RouteControls
               at={mid ?? labelPoint(points)}
               manual={data.manual}
@@ -305,12 +313,16 @@ function Line(props: Props) {
               onPreview={onPreview}
               onReset={() => edit(data.routeKey, undefined, { revision })}
               // 端を縁の好きな位置へ付け替えた: 側と位置（左か上の角からの距離）を経路と一緒に保存する
-              onAttach={(end, { side, offset, points: next }) =>
-                save(next, {
-                  ...storedRoute(points, data.manual),
-                  [`${end}_side`]: side,
-                  [`${end}_offset`]: offset,
-                })
+              onAttach={(end, { side, offset, points: next }, onRefused) =>
+                save(
+                  next,
+                  {
+                    ...storedRoute(points, data.manual),
+                    [`${end}_side`]: side,
+                    [`${end}_offset`]: offset,
+                  },
+                  onRefused,
+                )
               }
               // 側だけを選び直した: 位置は端子の並びで決まる位置に戻す
               onSide={(end, side) =>

@@ -39,6 +39,7 @@ export function OpDialog({
   description,
   children,
   ops,
+  revision,
   summary,
   confirmLabel,
   destructive,
@@ -52,6 +53,8 @@ export function OpDialog({
   description?: ReactNode;
   children?: ReactNode;
   ops: Op[] | null;
+  /** `ops` を送ってよいと確かめた設計の revision。省くと、送るときにキャッシュにある設計のもの */
+  revision?: string;
   summary: string;
   confirmLabel?: string;
   destructive?: boolean;
@@ -72,7 +75,7 @@ export function OpDialog({
     if (!ops) return;
     onBeforeApply?.();
     // 設計の再読込で詳細が消えても、閉じる処理と選び直しを最後まで実行する。
-    void apply.mutateAsync({ ops, summary }).then(
+    void apply.mutateAsync({ ops, summary, revision }).then(
       (result) => {
         onOpenChange(false);
         onDone?.(result);

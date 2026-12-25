@@ -217,6 +217,7 @@ export function DiagramPage() {
       {connect.pending && (
         <NewNetDialog
           view={layers.has("power") && !layers.has("signal") ? "power" : "signal"}
+          design={d}
           a={connect.pending.a}
           b={connect.pending.b}
           open

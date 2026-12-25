@@ -257,11 +257,16 @@ export function useDiagramFlow(
     );
     setEdges(edges);
   }, [d, revision, model, layout, saved, moved, onResized, onToggleFold, setNodes, setEdges]);
-  // 動かし始めたときに描いていた図と、その設計の revision
-  const grabbed = useRef<{ model: DiagramModel | null; revision?: string }>({ model: null });
+  // 動かし始めたときに描いていた図と、その設計の部品と revision
+  const parts = d?.parts;
+  const grabbed = useRef<{
+    model: DiagramModel | null;
+    parts?: DesignView["parts"];
+    revision?: string;
+  }>({ model: null });
   const onNodeDragStart = useCallback(() => {
-    grabbed.current = { model, revision };
-  }, [model, revision]);
+    grabbed.current = { model, parts, revision };
+  }, [model, parts, revision]);
   const onNodeDragStop = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
@@ -280,18 +285,20 @@ export function useDiagramFlow(
         };
       });
       const summary = getT().diagram.moveSummary(nodes.map((n) => n.id).join(", "));
-      // 位置は親からの相対なので、動かしている間にカードや親が変わっていたら、始めたときの revision を付けて弾かせる。
-      // 図の中身が同じ（位置の保存などで設計を読み直しただけ）なら、同じ表示モデルのまま（useStableModel）
+      // 位置は親からの相対なので、動かしている間に部品や図が変わっていたら、始めたときの revision を付けて弾かせる。
+      // 位置の保存などで設計を読み直しただけなら、表示モデル（useStableModel）も部品（TanStack Query は読み直しても
+      // 中身が同じものを同じオブジェクトのまま残す）も同じまま
       const from = grabbed.current;
+      const same = from.model === model && from.parts === parts;
       const mine: SentMove | null = revision ? { revision, nodes } : null;
       if (mine) setMoves((m) => [...m, mine]);
       persist({ nodes }, summary, {
-        ...(from.model === model ? {} : { revision: from.revision }),
+        ...(same ? {} : { revision: from.revision }),
         // 保存できなかった移動だけを取り消す（前の移動が保存待ちなら、その位置に戻る）
         onError: () => setMoves((m) => m.filter((x) => x !== mine)),
       });
     },
-    [persist, model, stored, revision],
+    [persist, model, parts, stored, revision],
   );
   // 手で動かした印と保存待ちの位置を捨てる（元に戻す・やり直す前に。保存した位置だけを描くように）
   const resetMoved = useCallback(() => {

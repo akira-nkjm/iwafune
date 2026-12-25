@@ -42,6 +42,22 @@ export function portNetsOf(design: DesignView | undefined): Map<string, string |
 }
 
 /**
+ * 新しいネット `id` を作る間に、ほかのネットに入った端子。確定するとその接続を付け替えてしまうので、無いことを確かめる
+ * （`id` に入っているのは、いま作ったネット）
+ */
+export function takenPort(
+  nets: ReadonlyMap<string, string | null>,
+  ports: readonly string[],
+  id: string,
+): { port: string; net: string } | null {
+  for (const port of ports) {
+    const net = nets.get(port);
+    if (net && net !== id) return { port, net };
+  }
+  return null;
+}
+
+/**
  * 繋いだ 2 点から Op を決める: 片方がネット付きか分岐点 → そのネットに参加 / 両方未接続 → 新しいネット /
  * 両方ともネット付き（分岐点を含む） → 断る。まとめたカード（×N）のポートと、たたんだ中の部品の端子は繋げない（どの部品か決まらないため）。
  */
