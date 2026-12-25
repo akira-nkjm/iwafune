@@ -4,10 +4,11 @@ use crate::body_boxes::placed;
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::pose;
-use crate::quantity::qty_opt;
+use crate::quantity::{qty_opt, si};
 use fune_model::Target;
 use fune_model::design::BudgetKind;
 use fune_model::design::JointLaw;
+use fune_model::value::Quantity;
 use sat_analysis::structure::mass_properties::attitude::{
     AttitudeMassProperties, attitude_mass_properties,
 };
@@ -17,7 +18,7 @@ use sat_analysis::structure::mass_properties::{
 use sat_analysis::structure::{
     MassPropertiesInput, MassPropertiesJoint, mass_properties as compute,
 };
-use sat_units::typed::{Mass, Qty};
+use sat_units::typed::{Angle, Mass, Qty};
 
 /// 質量を持つ部品の質量特性の項目（位置は取付をたどった機体座標の部品原点。外形 `size` があれば箱として慣性を足す）。
 pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem> {
@@ -51,6 +52,7 @@ pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem
 
 /// 可動範囲を走査する関節（`[joint]` を持つ部品の ID 順。`fixed` は角度が 1 つなので範囲が無く、含めない）。
 /// 軸は部品座標から機体座標へ直し、回転の中心は部品の原点（機体座標）。範囲が無ければ解析が全周として走査する。
+/// 書かれているのに読めない範囲は 0 の範囲にせず、関節を持つ部品を名指しして不足入力に記録する。
 /// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
 pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoint> {
     ctx.resolved
@@ -58,6 +60,15 @@ pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoi
         .values()
         .filter_map(|p| {
             let joint = p.joint.as_ref().filter(|j| j.law != JointLaw::Fixed)?;
+            // 換算済みの範囲は読めない単位を 0 とみなすので、書かれた単位を確かめる
+            let written = ctx.design.parts.get(p.id.as_str());
+            let written = written.and_then(|p| p.joint.as_ref()?.range.as_ref());
+            if let Some(range) = written
+                && let Err(e) = si::<Angle>(&Quantity::new(range.min, range.unit.clone()))
+            {
+                let part = Target::Part { id: p.id.clone() };
+                m.push(part, format!("Joint range (an angle) ({e})"));
+            }
             let (pivot, axis, _) = pose::joint_pivot_axis(ctx.resolved, &p.id)?;
             Some(MassPropertiesJoint {
                 id: p.id.clone(),

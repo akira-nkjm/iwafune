@@ -137,7 +137,7 @@ It finds the fraction of an orbit during which the Sun, the limb of the central 
 | Central-body exclusion | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | Not checked if absent |
 | Other-bright-body exclusion | $\theta_\mathrm{ex,body}$ | rad | `exclusion_moon` (used for the Moon around the Earth and for the Earth around the Moon) | Not checked if absent |
 
-`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. A dimensionless `at_most` requirement on `aocs.sensor_fov` sets an intrusion limit $f_\mathrm{max}$ (0 to 1). With `intrusion:<sensor>` it limits all bodies together; with `intrusion:<sensor>:<body>` (`sun`, `earth_limb`, `moon`, `earth`) it limits that body alone. The tightest matching limit applies to each check. A field of view or an exclusion angle that is written but cannot be read is a missing input naming the sensor, not an absent angle.
+`fov_half_angle` is only reported and enters no check, so include the half-angle in the exclusion angle yourself. A dimensionless `at_most` requirement on `aocs.sensor_fov` sets an intrusion limit $f_\mathrm{max}$ (0 to 1). With `intrusion:<sensor>` it limits all bodies together; with `intrusion:<sensor>:<body>` (`sun`, `earth_limb`, `moon`, `earth`) it limits that body alone. The tightest matching limit applies to each check. A field of view or an exclusion angle that is written but cannot be read is a missing input naming the sensor, not an absent angle, and the analysis does not run until it is fixed. This includes `fov_half_angle`, although it enters no check.
 
 ### Equations
 

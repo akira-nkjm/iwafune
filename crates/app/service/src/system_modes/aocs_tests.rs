@@ -631,3 +631,71 @@ fn unreadable_optional_values_are_reported_without_modes() {
         ]
     );
 }
+
+/// 既定ケースが選んだフェーズの軌道と、部品の関節の読めない値も、モードの無い設計で報告する（フェーズに書かれていない欄は報告しない）。
+#[test]
+fn unreadable_phase_orbits_and_joints_are_reported_without_modes() {
+    use crate::system_modes::{fails, system_modes_of};
+    use fune_model::design::{Joint, JointLaw, Phase};
+    use fune_model::value::{Quantity, RangeValue, Vector3};
+    use sat_analysis::spec::System;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+    let mut design = Workspace::open(root).unwrap().snapshot().unwrap().design;
+    design.modes.clear();
+    let paths = |design: &fune_model::Design| -> Vec<String> {
+        let view = system_modes_of(
+            &Snapshot::of(design.clone(), Default::default()),
+            System::Aocs,
+        )
+        .unwrap();
+        assert_eq!(fails(&view), !view.missing.is_empty());
+        view.missing.into_iter().map(|m| m.path).collect()
+    };
+
+    let mut phased = design.clone();
+    let mut orbit = phased.conditions.orbit.clone().unwrap();
+    orbit.altitude = None;
+    let phase = Phase {
+        id: "LEOP".into(),
+        orbit: Some(orbit),
+        ..Default::default()
+    };
+    phased.phases.insert("LEOP".into(), phase);
+    for case in phased.cases.values_mut() {
+        case.phase = Some("LEOP".into());
+    }
+    assert_eq!(paths(&phased), [""; 0]);
+    let phase = phased.phases.get_mut("LEOP").unwrap();
+    phase.orbit.as_mut().unwrap().altitude = Some(Quantity::new(500.0, "not_a_unit"));
+    assert_eq!(paths(&phased), ["phases.LEOP.orbit.altitude"]);
+
+    let axis = |x: f64| Vector3 {
+        x,
+        y: 0.0,
+        z: 0.0,
+        unit: None,
+        frame: None,
+    };
+    let mut joint = Joint::new(axis(1.0), JointLaw::SunTracking);
+    joint.track = Some(Vector3 {
+        z: 1.0,
+        ..axis(0.0)
+    });
+    let with = |joint: &Joint| {
+        let mut design = design.clone();
+        design.parts.get_mut("CAM").unwrap().joint = Some(joint.clone());
+        paths(&design)
+    };
+    let range = |unit: &str| RangeValue {
+        min: -90.0,
+        max: 90.0,
+        unit: unit.into(),
+    };
+    joint.range = Some(range("deg"));
+    assert_eq!(with(&joint), [""; 0]);
+    joint.range = Some(range("not_a_unit"));
+    assert_eq!(with(&joint), ["CAM"]);
+    joint.range = None;
+    joint.axis = axis(0.0);
+    assert_eq!(with(&joint), ["CAM"]);
+}
