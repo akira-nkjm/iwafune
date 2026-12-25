@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView, NetView, PartRow } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { flowEdges, flowNodes } from "./canvas/flow";
+import { flowEdges, flowNodes, samePlace } from "./canvas/flow";
 import { connectIntent } from "./editing/connect";
 import { layoutModel } from "./layout/layout";
 import { loosePorts } from "./layout/ports";
-import { buildModel, cardNodeId, endNames, groupNodeId, ownerOf, portId } from "./model";
+import { buildModel, cardNodeId, endNames, groupNodeId, ownerOf, portId, viewIdOf } from "./model";
 import type { Layer } from "./power";
 
 const both = new Set<Layer>(["power", "signal"]);
@@ -723,6 +723,24 @@ describe("組立品をたたむ", () => {
       m.edges.find((e) => [e.source.node, e.target.node].includes(node) && e.nets.includes("CAN"));
     expect(to(cardNodeId("RW_Z"))?.detach).toEqual({ part: "RW_Z", port: rw.port });
     expect(to(id)?.detach).toBeNull();
+  });
+
+  it("動かしたカードの場所が変わったかは、カードと、囲む枠すべての位置と大きさで見る", () => {
+    const m = build(withAssembly(), ["PCDU"]);
+    const parent = m.cards.find((c) => c.id === id)?.parent;
+    if (!parent) throw new Error("fixture");
+    const other = m.cards.find((c) => c.id !== id && c.parent !== id);
+    const row = (node: string, x: number, w: number | null = null) =>
+      [viewIdOf(node), { id: viewIdOf(node), x, y: 0, w, h: null }] as const;
+    const from = new Map([row(id, 10), row(parent, 20, 300)]);
+    const same = (...rows: ReturnType<typeof row>[]) =>
+      samePlace(m, id, from, new Map([...from, ...rows]));
+    expect(same()).toBe(true);
+    expect(same(row(other?.id ?? "", 90))).toBe(true);
+    expect(same(row(id, 11))).toBe(false);
+    expect(same(row(parent, 21, 300))).toBe(false);
+    expect(same(row(parent, 20, 200))).toBe(false);
+    expect(samePlace(m, id, from, undefined)).toBe(false);
   });
 
   it("手で置いたたたんだカードは、端のカードを選んで上がった線よりも手前に出る", async () => {

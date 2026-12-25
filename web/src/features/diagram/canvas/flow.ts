@@ -1,6 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { ViewNodePos } from "@/api/types";
-
+import { samePos } from "../editing/saved";
 import type { DiagramLayout } from "../layout/geometry";
 import { waypointKey } from "../layout/routes";
 import { type DiagramCard, type DiagramModel, ownerOf, viewIdOf } from "../model";
@@ -30,6 +30,22 @@ const LINE_Z = 5;
 const LINE_Z_TOP = 20;
 const raised = (c: DiagramCard, saved: ReadonlyMap<string, ViewNodePos>) =>
   c.folded !== undefined && saved.has(viewIdOf(c.id));
+
+/**
+ * ノードと、それを囲む枠（親をたどって全部）の手で決めた位置と大きさが、どちらでも同じか。同じ表示モデルなら、ノードの
+ * 描く場所はこれだけで決まる（位置は親の枠からの相対なので、枠が変われば同じ位置でも別の場所になる）
+ */
+export function samePlace(
+  model: DiagramModel,
+  id: string,
+  from: ReadonlyMap<string, ViewNodePos> | undefined,
+  to: ReadonlyMap<string, ViewNodePos> | undefined,
+): boolean {
+  const parents = parentsOf(model);
+  for (let p: string | null = id; p; p = parents.get(p) ?? null)
+    if (!samePos(from?.get(viewIdOf(p)), to?.get(viewIdOf(p)))) return false;
+  return true;
+}
 
 /** 表示モデル + 自動配置（+ 保存した位置）→ React Flow のノード。親を子より先に並べる */
 export function flowNodes(

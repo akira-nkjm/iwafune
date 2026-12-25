@@ -5,7 +5,6 @@ import { getT, useLang } from "@/i18n";
 import {
   currentMoves,
   type SentMove,
-  samePos,
   savedLayout,
   savedView,
   snap,
@@ -20,7 +19,7 @@ import { buildModel, type DiagramModel, viewIdOf } from "../model";
 import { LAYERS, type Layer } from "../power";
 import { withAttachment } from "./attachments";
 import type { Attachment } from "./CardNode";
-import { flowEdges, flowNodes } from "./flow";
+import { flowEdges, flowNodes, samePlace } from "./flow";
 import { namedEnds } from "./port-dots";
 
 /**
@@ -293,14 +292,16 @@ export function useDiagramFlow(
         };
       });
       const summary = getT().diagram.moveSummary(nodes.map((n) => n.id).join(", "));
-      // 位置は親からの相対なので、動かしている間に部品や図、動かしたノードの位置が変わっていたら、始めたときの revision を付けて弾かせる。
-      // ほかの位置の保存などで設計を読み直しただけなら、表示モデル（useStableModel）も部品（TanStack Query は読み直しても
+      // 位置は親からの相対なので、動かしている間に部品や図、動かしたノードかそれを囲む枠の位置が変わっていたら、始めたときの revision を付けて弾かせる。
+      // ほかのカードの位置の保存などで設計を読み直しただけなら、表示モデル（useStableModel）も部品（TanStack Query は読み直しても
       // 中身が同じものを同じオブジェクトのまま残す）も同じまま
       const from = grabbed.current;
+      const { model } = placed;
       const same =
-        from.model === placed.model &&
+        model !== null &&
+        from.model === model &&
         from.parts === placed.parts &&
-        nodes.every((n) => samePos(from.saved?.get(n.id), placed.saved?.get(n.id)));
+        list.every((n) => samePlace(model, n.id, from.saved, placed.saved));
       const mine: SentMove | null = placed.revision ? { revision: placed.revision, nodes } : null;
       if (mine) setMoves((m) => [...m, mine]);
       persist({ nodes }, summary, {
