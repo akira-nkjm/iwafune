@@ -108,7 +108,9 @@ export function DiagramPage() {
   // キー（⌘Z・⇧⌘Z。画面全体で受ける。shell/use-history-keys.ts）でもボタンでも同じ
   const { resetMoved } = flow;
   useEffect(() => onBeforeHistoryStep(resetMoved), [resetMoved]);
-  const connect = useDiagramConnect(model, d);
+  // 図がいまの設計のものでない間（位置を探し直している・失敗した）は、つながない。始めていたドラッグを落とすと、
+  // 見えているのとは別のネットへつなぐことがあるため
+  const connect = useDiagramConnect(pending || layoutError ? null : model, d);
   return (
     <>
       <PageHeader

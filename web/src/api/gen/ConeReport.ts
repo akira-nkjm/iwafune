@@ -10,7 +10,11 @@ export type ConeReport = {
 /**
  * 担い手の部品
  */
-id: string, kind: ConeKind, half_angle: number, 
+id: string, kind: ConeKind, 
+/**
+ * 1 部品に円錐が複数あるときの、どのノズルのものか（ノズルに分けていなければ無い）
+ */
+nozzle?: string, half_angle: number, 
 /**
  * 軸の向き（機体座標系の単位ベクトル）
  */

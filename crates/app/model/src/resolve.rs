@@ -164,6 +164,8 @@ pub enum SiValue {
         at: Vec<f64>,
         values: Vec<f64>,
     },
+    /// 名前つきのノズル
+    Nozzles(BTreeMap<String, crate::value::SiNozzle>),
     Table(String),
 }
 

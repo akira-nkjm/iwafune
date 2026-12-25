@@ -216,3 +216,32 @@ fn tensor_keeps_its_frame() {
     );
     assert!(matches!(&v.value, Value::Tensor3(t) if t.frame.as_deref() == Some("body")));
 }
+
+/// ノズル: 出典が無ければ 1 行 1 本、あれば 1 行 1 要素。どちらも読み直すと同じ値になる。名前は値の形のキーと同じ綴り（`x`・`at`）でもよい。
+#[test]
+fn nozzles_round_trip_with_and_without_a_source() {
+    let hint = Some(ValueType::Nozzles);
+    let bare = roundtrip(
+        r#"{ x = { exhaust = { x = 0, y = 0.0, z = -1.0 }, position = { x = 20.0, y = 0.0, z = -50.0, unit = "mm" }, half_angle = { value = 20.0, unit = "deg" } }, at = { exhaust = { x = 0.0, y = 0.6, z = -0.8 } } }"#,
+        hint,
+    );
+    assert!(matches!(&bare.value, Value::Nozzles(n) if n.len() == 2 && n["at"].position.is_none()));
+    let text = encoded_text(&bare);
+    assert!(
+        text.contains("at = { exhaust = { x = 0.0, y = 0.6, z = -0.8 } }"),
+        "{text}"
+    );
+    let sourced = roundtrip(
+        r#"{ a = { exhaust = { x = 0.0, y = 0.0, z = -1.0 } }, from = { source = "ds" } }"#,
+        hint,
+    );
+    assert_eq!(sourced.from.unwrap().source.as_deref(), Some("ds"));
+    for bad in [
+        r#"{ a = { position = { x = 0.0, y = 0.0, z = 0.0, unit = "mm" } } }"#,
+        r#"{ a = { exhaust = { x = 0.0, y = 0.0, z = 1.0 }, angle = 3.0 } }"#,
+        r#"{ a = 1.0 }"#,
+    ] {
+        let doc: toml::Table = toml::from_str(&format!("v = {bad}")).unwrap();
+        assert!(decode_value(&doc["v"], hint).is_err(), "{bad}");
+    }
+}

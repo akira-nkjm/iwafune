@@ -6,7 +6,7 @@ import { useT } from "@/i18n";
 import { NativeSelect } from "@/kit/forms/NativeSelect";
 import { CARD_H, CARD_W, type Pt } from "../layout/geometry";
 import { attachTo, reattach } from "../layout/routes";
-import { EDIT_Z } from "./EdgeEditor";
+import { EDIT_Z, HANDLE_Z } from "./EdgeEditor";
 
 /** 付け替えたときに渡すもの: 側・側の上の位置（左か上の角からの距離 [px]）・付け替えた経路 */
 export type Attach = { side: ViewPortSide; offset: number; points: Pt[] };
@@ -64,7 +64,7 @@ function EndpointHandle({
       className="nodrag nopan pointer-events-auto absolute size-3 cursor-grab rounded-full border-2 border-accent bg-panel"
       style={{
         transform: `translate(-50%, -50%) translate(${shown.x}px, ${shown.y}px)`,
-        zIndex: EDIT_Z,
+        zIndex: HANDLE_Z,
       }}
       onPointerDown={(e) => {
         e.stopPropagation();

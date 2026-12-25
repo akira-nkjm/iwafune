@@ -21,6 +21,8 @@ fn cube(id: &str, center: [f64; 3], side: f64) -> InterferenceBox {
 /// 原点にある担い手。軸は +x、半頂角 30°。
 fn carrier(id: &str, kind: ConeKind) -> ConeCarrier {
     ConeCarrier {
+        nozzle: None,
+        apex: None,
         id: id.to_owned(),
         kind,
         position: Vec3::ZERO,
@@ -129,6 +131,35 @@ fn mount_ancestors_and_descendants_are_not_judged_but_siblings_are() {
     let hit: Vec<&str> = cone.obstructions.iter().map(|o| o.part.as_str()).collect();
     assert_eq!(hit, ["SIBLING"]);
     assert_eq!((cone.parts_judged, cone.parts_in_mount_chain), (1, 2));
+}
+
+/// 書かれた頂点が祖先の箱（一辺 2 m、x ∈ [−1, 1]）の外にあれば、祖先も判定する: 頂点 (2, 0, 0) から −x へ開く円錐は、距離 1 m で箱に当たる。
+/// 頂点が箱の中か面の上にあるとき、頂点を書いていないとき、また担い手に取り付けた部品は、これまでどおり除く。
+#[test]
+fn a_mount_ancestor_is_judged_when_the_written_apex_is_outside_its_box() {
+    let frame = cube("FRAME", [0.0; 3], 2.0);
+    let mut child = cube("CHILD", [1.5, 0.0, 0.0], 0.1);
+    child.mount_ancestors = vec!["EPT".to_owned(), "FRAME".to_owned()];
+    let judge = |apex: Option<f64>| {
+        let mut c = carrier("EPT", ConeKind::Plume);
+        c.mount_ancestors = vec!["FRAME".to_owned()];
+        c.axis = Some(Vec3::new(-1.0, 0.0, 0.0));
+        c.apex = apex.map(|x| Vec3::new(x, 0.0, 0.0));
+        run(&input(vec![frame.clone(), child.clone()], vec![c]))
+            .cones
+            .remove(0)
+    };
+    let outside = judge(Some(2.0));
+    assert_eq!(outside.obstructions.len(), 1);
+    assert_eq!(outside.obstructions[0].part, "FRAME");
+    close(outside.obstructions[0].min_angle.value(), 0.0);
+    close(outside.obstructions[0].min_distance.value(), 1.0);
+    assert_eq!((outside.parts_judged, outside.parts_in_mount_chain), (1, 1));
+    for apex in [Some(0.5), Some(1.0), None] {
+        let c = judge(apex);
+        assert!(c.obstructions.is_empty(), "{apex:?}");
+        assert_eq!((c.parts_judged, c.parts_in_mount_chain), (0, 2));
+    }
 }
 
 /// 半頂角が無い担い手は、判定せず理由つきで一覧に残す（既定を仮定しない）。軸が無い・値が不正なものも同じ。他の担い手の判定は続く。
@@ -295,4 +326,51 @@ fn nothing_judged_because_every_carrier_was_skipped_is_a_warning() {
     assert_eq!(out.checks[0].verdict, Verdict::Warning);
     let none = run(&input(vec![cube("X", [3.0, 0.0, 0.0], 1.0)], vec![]));
     assert_eq!(none.checks[0].verdict, Verdict::Ok);
+}
+
+/// 書かれた頂点を使う。箱の外の頂点も含めて、既定の距離の上限は何も除かない。
+#[test]
+fn a_written_apex_replaces_the_box_exit() {
+    let mut c = carrier("EPT", ConeKind::Plume);
+    c.apex = Some(Vec3::new(-3.0, 0.0, 0.0));
+    let out = run(&input(
+        vec![
+            cube("EPT", [0.0, 0.0, 0.0], 0.2),
+            cube("X", [2.0, 0.0, 0.0], 0.2),
+        ],
+        vec![c],
+    ));
+    close(out.cones[0].apex.x, -3.0);
+    close(out.cones[0].obstructions[0].min_distance.value(), 4.9);
+}
+
+/// 2 本のノズルが同じ部品に当たれば、円錐は 2 つのまま、検査は（担い手, 部品）で 1 件にまとまり、文に両方の名前が出る。
+/// 承知は組に効くので、1 件の承知で両方が `ok` になる。
+#[test]
+fn two_nozzles_hitting_one_part_make_one_check() {
+    let nozzle = |name: &str, y: f64| {
+        let mut c = carrier("RCS", ConeKind::Plume);
+        c.nozzle = Some(name.to_owned());
+        c.apex = Some(Vec3::new(0.0, y, 0.0));
+        c
+    };
+    let mut i = input(
+        vec![cube("X", [2.0, 0.0, 0.0], 0.2)],
+        vec![nozzle("a", 0.0), nozzle("b", 0.1)],
+    );
+    let out = run(&i);
+    assert_eq!((out.cones.len(), out.cones_obstructed), (2, 2));
+    assert_eq!(out.checks.len(), 1);
+    assert_eq!(out.checks[0].key, "obstruction:RCS:X");
+    assert!(
+        out.checks[0].message.contains("nozzle `a`")
+            && out.checks[0].message.contains("nozzle `b`")
+    );
+    i.acknowledged = vec![Acknowledgement {
+        first: "RCS".into(),
+        second: "X".into(),
+        reason: "known".into(),
+        configuration: None,
+    }];
+    assert_eq!(run(&i).checks[0].verdict, Verdict::Ok);
 }
