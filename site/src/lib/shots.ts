@@ -9,6 +9,7 @@ import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
+import { stripFrontmatter } from "./docs-meta.ts";
 
 /** 目印 1 つ。 */
 export interface ShotMarker {
@@ -52,10 +53,15 @@ export function markerOfHtml(html: string): ShotMarker | null {
 /**
  * Markdown の本文にある目印を全部読む。コードブロックやエスケープの読み方を自前で持たず、文書のビルドと同じ
  * パーサ（remark。GFM と数式を含む）の html ノードだけを見るので、撮る写真と、ビルドが写真に置き換える目印は食い違わない。
+ * front matter も、ビルドと同じく解析の前に除く。
  */
 export function findMarkers(markdown: string): ShotMarker[] {
   const out: ShotMarker[] = [];
-  const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(markdown);
+  const tree = unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkMath)
+    .parse(stripFrontmatter(markdown));
   visit(tree, "html", (node) => {
     const marker = markerOfHtml(node.value);
     if (marker) out.push(marker);

@@ -89,6 +89,12 @@ describe("parseMarker / findMarkers", () => {
     const md = "Text[^n].\n\n[^n]: note\n\n    <!-- screenshot: /design/components — A -->\n";
     expect(findMarkers(md).map((m) => m.route)).toEqual(["/design/components"]);
   });
+  it("front matter を除いた本文だけを読む（ビルドと同じ。front matter の中のフェンスは本文に及ばない）", () => {
+    // https://github.com/akira-nkjm/iwafune/pull/802#discussion_r5056044884
+    const md =
+      "---\ndescription: |\n  ```\n  <!-- screenshot: /meta — M -->\n---\n<!-- screenshot: /visible — V -->\n";
+    expect(findMarkers(md).map((m) => m.route)).toEqual(["/visible"]);
+  });
   it("リスト項目の中で閉じていないフェンスは、リストの終わりで閉じる（Markdown のビルドと同じ範囲）", () => {
     // https://github.com/akira-nkjm/iwafune/pull/699#pullrequestreview-6374059653
     const md = "- 項目\n  ```\n  code\n\n<!-- screenshot: /after — A -->\n";
