@@ -26,6 +26,8 @@ export type RoutedEdgeType = Edge<
     /** 線のネット（同じネットの線どうしは交差に飛び越しを入れない） */
     nets: string[];
     manual?: ViewEdge;
+    /** `manual` を読んだ設計の revision */
+    revision?: string | null;
     points: Pt[] | null;
     color: string;
     dashed: boolean;
@@ -247,6 +249,8 @@ export function RoutedEdge(props: Props) {
     // この保存の経路だけを外す（そのあとに引き直していれば、そちらを描き続ける）
     const settle = (next: typeof pending) => setPending((p) => (p === mine ? next : p));
     edit(data.routeKey, route, {
+      // 行全体を書くので、写した `manual` が古くなっていれば弾かれるようにする
+      revision: data.revision,
       onDone: (read) => settle(read ? null : { ...mine, saved: true }),
       onError: () => settle(null),
     });

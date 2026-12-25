@@ -133,9 +133,11 @@ export function useDiagramModel(
 
 /**
  * 位置と枠の大きさを view/electrical.toml に保存する（set_view_layout。元に戻せる。api/history.ts）。
- * `rows` は送る直前の設計から、書く位置と、消す位置（自動配置の位置に戻る）を作る
+ * `rows` は読んである設計の位置から、書く位置と、消す位置（自動配置の位置に戻る）を作る。その設計の revision を
+ * 付けて送るので、作ってから送るまでに設計が変わっていれば弾かれる
  */
 export function usePersistLayout() {
+  const qc = useQueryClient();
   const { send } = useViewEdits();
   return useCallback(
     (
@@ -145,17 +147,18 @@ export function usePersistLayout() {
       },
       summary: string,
       on: Pick<ViewEdit, "onDone" | "onError"> = {},
-    ) =>
+    ) => {
+      const design = qc.getQueryData<DesignView>(keys.design);
+      const { nodes = [], remove = [] } = rows(design ? savedLayout(design, VIEW) : new Map());
+      if (nodes.length + remove.length === 0) return;
       send({
-        build: (design) => {
-          const { nodes = [], remove = [] } = rows(design ? savedLayout(design, VIEW) : new Map());
-          if (nodes.length + remove.length === 0) return [];
-          return [{ op: "set_view_layout", view: VIEW, nodes, remove }];
-        },
+        ops: [{ op: "set_view_layout", view: VIEW, nodes, remove }],
         summary,
+        revision: design?.project.revision,
         ...on,
-      }),
-    [send],
+      });
+    },
+    [qc, send],
   );
 }
 
@@ -237,7 +240,12 @@ export function useDiagramFlow(
       };
       const sourceHandle = handle("source", edge.sourceHandle, edge.source);
       const targetHandle = handle("target", edge.targetHandle, edge.target);
-      return { ...edge, sourceHandle, targetHandle, data: { ...edge.data, manual } };
+      return {
+        ...edge,
+        sourceHandle,
+        targetHandle,
+        data: { ...edge.data, manual, revision: d?.project.revision },
+      };
     });
     const named = namedEnds(edges);
     setNodes(
@@ -258,7 +266,7 @@ export function useDiagramFlow(
       setMoved((m) => new Set([...m, ...list.map((n) => n.id)]));
       const folded = new Set(model?.cards.filter((c) => c.folded).map((c) => c.id));
       // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す。大きさは、
-      // 送る直前の設計のものを書く
+      // 読み直した設計のものを書く（画面の設計は、読み直した直後は 1 つ前のことがある）
       const rows = (latest: ReadonlyMap<string, ViewNodePos>) =>
         list.map((n) => {
           const id = viewIdOf(n.id);
@@ -307,8 +315,11 @@ export function useDiagramFlow(
   const autoLayout = useCallback(() => {
     setMoved(new Set());
     setPending(new Map());
-    // 保存待ちの移動も、保存されたあとに消す（消す行は送る直前の設計から選ぶ）
-    persist((latest) => ({ remove: [...latest.keys()] }), getT().diagram.autoLayoutSummary);
-  }, [persist]);
+    // 保存待ちの移動も消す。まだ保存の途中なら版ずれとして弾かれ、読み直した図とその知らせが出る
+    persist(
+      (latest) => ({ remove: [...new Set([...latest.keys(), ...pending.keys()])] }),
+      getT().diagram.autoLayoutSummary,
+    );
+  }, [persist, pending]);
   return { nodes, edges, onNodesChange, onEdgesChange, onNodeDragStop, resetMoved, autoLayout };
 }

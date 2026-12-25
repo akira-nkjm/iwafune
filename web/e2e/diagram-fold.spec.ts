@@ -99,7 +99,7 @@ test("system diagram: a folded assembly and a folded group can be moved, and ope
   });
 });
 
-test("system diagram: moves made in a row are all saved, and a reset right after them removes them", async ({
+test("system diagram: a reset while a move is being saved is refused with a message, and works after it", async ({
   page,
 }) => {
   await withProject(async ({ dir, url }) => {
@@ -124,19 +124,19 @@ test("system diagram: moves made in a row are all saved, and a reset right after
     });
     const name = (await card.locator("span[title]").first().getAttribute("title")) ?? "";
     const before = await boxOf(page, card, "group:power");
-    const step = before.x > 60 ? -20 : 20;
-    await drag(page, card, name, step, 0);
-    await drag(page, card, name, step, 0);
+    await drag(page, card, name, before.x > 60 ? -20 : 20, 0);
+    const reset = page.getByRole("button", { name: "Reset positions", exact: true });
+    await reset.click();
     expect(answers).toEqual([]);
-    await expect.poll(() => answers, { timeout: 15_000 }).toEqual([200, 200]);
-    const moved = await boxOf(page, card, "group:power");
-    const at = (await saved()).match(/^SAP_PY\s+= \{ x = (-?\d+)/m)?.[1];
-    expect(Math.abs(Number(at) - moved.x)).toBeLessThanOrEqual(5);
-
-    await drag(page, card, name, -step, 0);
-    await page.getByRole("button", { name: "Reset positions", exact: true }).click();
-    expect(answers).toHaveLength(2);
-    await expect.poll(() => answers, { timeout: 15_000 }).toEqual([200, 200, 200, 200]);
+    await expect.poll(() => [...answers].sort(), { timeout: 15_000 }).toEqual([200, 409]);
+    await expect(page.getByText("The design changed", { exact: false }).first()).toBeVisible();
+    // 移動は保存されていて、読み直した図に出る
+    expect(await saved()).toMatch(/^SAP_PY\b/m);
+    await expect.poll(async () => (await boxOf(page, card, "group:power")).x).not.toBe(before.x);
+    await page.reload();
+    await expect(card).toBeVisible({ timeout: 90_000 });
+    await reset.click();
+    await expect.poll(() => answers, { timeout: 15_000 }).toHaveLength(3);
     expect(await saved()).not.toMatch(/^SAP_PY\b/m);
   });
 });
