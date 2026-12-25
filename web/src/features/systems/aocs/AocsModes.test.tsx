@@ -101,27 +101,23 @@ function render(
   value = item,
   lang: "ja" | "en" = "ja",
   view: View = "card",
-  missing: MissingInput[] = [],
+  viewOf: { modes?: boolean; missing?: MissingInput[] } = {},
 ) {
+  // モードの無い設計は、設計のモードも API の応答の `modes` も空
+  const { modes = true, missing = [] } = viewOf;
+  const design = modes ? fixture : { ...fixture, modes: { ...fixture.modes, modes: [] } };
   setLang(lang);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(keys.defs, defsWithVocabulary());
   qc.setQueryData(keys.systemModes("aocs", "[]"), {
     system: "aocs",
-    modes: [
-      {
-        id: header.id,
-        sunlit: {},
-        eclipse: {},
-        aocs: value,
-      },
-    ],
+    modes: modes ? [{ id: header.id, sunlit: {}, eclipse: {}, aocs: value }] : [],
     missing,
   });
   return renderToStaticMarkup(
     <MemoryRouter>
       <QueryClientProvider client={qc}>
-        {view === "connected" && <AocsModes design={fixture} />}
+        {view === "connected" && <AocsModes design={design} />}
         {view === "card" && <AocsModeCard design={fixture} header={header} item={value} />}
         {view === "details" && <AocsModeDetails design={fixture} item={value} />}
         {view === "editor" && <Attitude item={value.attitude} />}
@@ -220,12 +216,18 @@ describe("AOCS mode cards", () => {
     expect(html.split(getT().systems.aocsModes.basis)).toHaveLength(2);
     expect(html).toContain("xl:grid-cols-4");
   });
-  it("lists the missing inputs of the whole view (values that cannot be read, without modes)", () => {
+  it("lists the values that cannot be read in a design without modes", () => {
     const missing = [
       { path: "RW_X.max_momentum", part: "RW_X", target: null, reason: "momentum", fixes: [] },
     ];
-    expect(render(item, "ja", "connected", missing)).toContain("RW_X.max_momentum");
-    expect(render(item, "ja", "connected")).not.toContain("RW_X.max_momentum");
+    const unreadable = render(item, "ja", "connected", { modes: false, missing });
+    const readable = render(item, "ja", "connected", { modes: false });
+    expect(unreadable).toContain("RW_X.max_momentum");
+    expect(readable).not.toContain("RW_X.max_momentum");
+    for (const html of [unreadable, readable]) {
+      expect(html).toContain(getT().systems.aocsModes.empty);
+      expect(html).not.toContain("7.25 mN m s");
+    }
   });
   it("renders English labels and targets", () => {
     const html = render(item, "en");

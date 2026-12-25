@@ -553,3 +553,81 @@ fn unreadable_values_are_reported_without_modes() {
     let view = view(&design);
     assert!(view.missing.is_empty() && fails(&view));
 }
+
+/// 任意の値も、書かれているのに読めなければモードの無い設計で報告する: センサの視野・禁止角（視線が無くても）と、
+/// 質量特性を作れない（部品の無い）設計の擾乱の設定。書かれていない任意の値は報告しない。
+#[test]
+fn unreadable_optional_values_are_reported_without_modes() {
+    use crate::system_modes::{fails, system_modes_of};
+    use fune_model::value::{Authored, Quantity, Scalar, Value, Vector3};
+    use sat_analysis::spec::System;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+    let mut design = Workspace::open(root).unwrap().snapshot().unwrap().design;
+    design.modes.clear();
+    let paths = |design: &fune_model::Design| -> Vec<String> {
+        let view = system_modes_of(
+            &Snapshot::of(design.clone(), Default::default()),
+            System::Aocs,
+        )
+        .unwrap();
+        assert_eq!(fails(&view), !view.missing.is_empty());
+        view.missing.into_iter().map(|m| m.path).collect()
+    };
+
+    for attr in [
+        "fov_half_angle",
+        "exclusion_sun",
+        "exclusion_earth",
+        "exclusion_moon",
+    ] {
+        let mut design = design.clone();
+        let sensor = design.parts.get_mut("CAM").unwrap();
+        sensor.attr.insert(
+            attr.into(),
+            Authored::bare(Value::Scalar(Scalar::new(1.0, "not_a_unit"))),
+        );
+        assert_eq!(paths(&design), [format!("CAM.{attr}")]);
+        design
+            .parts
+            .get_mut("CAM")
+            .unwrap()
+            .attr
+            .remove("boresight");
+        assert_eq!(paths(&design), [format!("CAM.{attr}")]);
+    }
+
+    // 部品が無く、質量特性を作れない設計
+    design.parts.clear();
+    let aocs = design.analysis.aocs.get_or_insert_default();
+    aocs.aero_area = None;
+    aocs.srp_area = None;
+    aocs.cp_offset_aero = None;
+    aocs.cp_offset_srp = None;
+    aocs.residual_dipole = None;
+    assert_eq!(paths(&design), [""; 0]);
+    let vector = || Vector3 {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+        unit: Some("not_a_unit".into()),
+        frame: None,
+    };
+    let aocs = design.analysis.aocs.as_mut().unwrap();
+    aocs.aero_area = Some(Quantity::new(1.0, "not_a_unit"));
+    aocs.srp_area = Some(Quantity::new(1.0, "not_a_unit"));
+    aocs.cp_offset_aero = Some(vector());
+    aocs.cp_offset_srp = Some(vector());
+    aocs.residual_dipole = Some(vector());
+    let mut found = paths(&design);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "analysis.aocs.aero_area",
+            "analysis.aocs.cp_offset_aero",
+            "analysis.aocs.cp_offset_srp",
+            "analysis.aocs.residual_dipole",
+            "analysis.aocs.srp_area",
+        ]
+    );
+}

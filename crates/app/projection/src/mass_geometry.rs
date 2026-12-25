@@ -112,6 +112,8 @@ pub fn attitude(
     m: &mut MissingInputs,
 ) -> Option<(MassPropertiesSummary, AttitudeMassProperties)> {
     let items = items(ctx, m);
+    // 質量特性を作れなくても、関節の読めない値は報告する
+    let joint_list = joints(ctx, m);
     let summary = match compute(&items) {
         Ok(s) => s,
         Err(e) => {
@@ -122,7 +124,6 @@ pub fn attitude(
             return None;
         }
     };
-    let joint_list = joints(ctx, m);
     let sweeps = match joint_sweeps(&items, &joint_list) {
         Ok(s) => s,
         Err(e) => {
