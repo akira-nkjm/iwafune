@@ -133,6 +133,35 @@ fn mount_ancestors_and_descendants_are_not_judged_but_siblings_are() {
     assert_eq!((cone.parts_judged, cone.parts_in_mount_chain), (1, 2));
 }
 
+/// 書かれた頂点が祖先の箱（一辺 2 m、x ∈ [−1, 1]）の外にあれば、祖先も判定する: 頂点 (2, 0, 0) から −x へ開く円錐は、距離 1 m で箱に当たる。
+/// 頂点が箱の中か面の上にあるとき、頂点を書いていないとき、また担い手に取り付けた部品は、これまでどおり除く。
+#[test]
+fn a_mount_ancestor_is_judged_when_the_written_apex_is_outside_its_box() {
+    let frame = cube("FRAME", [0.0; 3], 2.0);
+    let mut child = cube("CHILD", [1.5, 0.0, 0.0], 0.1);
+    child.mount_ancestors = vec!["EPT".to_owned(), "FRAME".to_owned()];
+    let judge = |apex: Option<f64>| {
+        let mut c = carrier("EPT", ConeKind::Plume);
+        c.mount_ancestors = vec!["FRAME".to_owned()];
+        c.axis = Some(Vec3::new(-1.0, 0.0, 0.0));
+        c.apex = apex.map(|x| Vec3::new(x, 0.0, 0.0));
+        run(&input(vec![frame.clone(), child.clone()], vec![c]))
+            .cones
+            .remove(0)
+    };
+    let outside = judge(Some(2.0));
+    assert_eq!(outside.obstructions.len(), 1);
+    assert_eq!(outside.obstructions[0].part, "FRAME");
+    close(outside.obstructions[0].min_angle.value(), 0.0);
+    close(outside.obstructions[0].min_distance.value(), 1.0);
+    assert_eq!((outside.parts_judged, outside.parts_in_mount_chain), (1, 1));
+    for apex in [Some(0.5), Some(1.0), None] {
+        let c = judge(apex);
+        assert!(c.obstructions.is_empty(), "{apex:?}");
+        assert_eq!((c.parts_judged, c.parts_in_mount_chain), (0, 2));
+    }
+}
+
 /// 半頂角が無い担い手は、判定せず理由つきで一覧に残す（既定を仮定しない）。軸が無い・値が不正なものも同じ。他の担い手の判定は続く。
 #[test]
 fn carriers_without_a_usable_cone_are_listed_not_assumed() {

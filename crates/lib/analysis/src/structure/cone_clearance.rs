@@ -14,7 +14,9 @@
 //!   検査のキーと承知は（担い手, 部品）の組のままで、2 本のノズルが同じ部品に当たれば 1 件にまとめて文に両方を書く。
 //! - **担い手自身の箱は判定しない。取付の連鎖の上にある部品（担い手の取付先の祖先と、担い手を取付先とする子孫）も判定しない**:
 //!   スラスタやセンサは取付先の箱の面に付くのが普通で、フレームやパネルの箱は担い手を含むので、いつも円錐に入ってしまう。
-//!   兄弟・別の枝の部品（展開したパドルを含む）は、いつも判定する。限界: 担い手が自分の取付先の中へ向いていても見えない。
+//!   兄弟・別の枝の部品（展開したパドルを含む）は、いつも判定する。
+//!   例外は、頂点を書いた担い手の祖先で、その箱が頂点を含まないとき（[`mount::skips`]）。頂点が箱の外にあると書かれているので、
+//!   その箱も円錐を遮りうるものとして判定する。限界: 頂点を書いていない担い手は、自分の取付先の中へ向いていても見えない。
 //! - **距離の上限**: 頂点からの距離がこれ以下の点だけを見る。入力が無ければ、機体の大きさから決める
 //!   （全部品の箱と担い手の位置に、関節が動かす物が支点のまわりに届く球を加えて含む軸平行な箱の対角線。書かれた姿勢でも
 //!   関節のどの角度でも、機体の中の 2 点の距離はこれを超えないので、既定では何も除かない。書いた上限は関節の走査にも同じに効く）。
@@ -28,14 +30,13 @@
 
 mod checks;
 pub mod cone;
+mod mount;
 pub mod range_report;
 mod swept;
 
 use super::acknowledged::{Acknowledgement, find};
 use super::interference::obb::OrientedBox;
-use super::interference::{
-    InterferenceBox, InterferenceSkipped, count, on_mount_chain, usable_boxes,
-};
+use super::interference::{InterferenceBox, InterferenceSkipped, count, usable_boxes};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, ensure_non_negative,
 };
@@ -84,7 +85,8 @@ pub struct ConeCarrier {
     /// 半頂角（読めなければ `None`）
     #[serde(default)]
     pub half_angle: Option<Qty<Angle>>,
-    /// 取付先をたどった部品の ID（近いほうから）。この上にある部品と、これを取付先とする部品は判定しない
+    /// 取付先をたどった部品の ID（近いほうから）。この上にある部品（書かれた `apex` を箱が含まないものを除く）と、
+    /// これを取付先とする部品は判定しない
     #[serde(default)]
     pub mount_ancestors: Vec<String>,
 }
@@ -463,7 +465,7 @@ fn report(
         if b.id == c.id {
             continue;
         }
-        if on_mount_chain(&c.id, &c.mount_ancestors, &b.id, &b.mount_ancestors) {
+        if mount::skips(c, cone, b, shape) {
             related += 1;
             continue;
         }

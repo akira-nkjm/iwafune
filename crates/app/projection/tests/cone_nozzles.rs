@@ -217,8 +217,40 @@ fn an_unreadable_nozzle_does_not_hide_the_field_of_view() {
         [ConeKind::Plume, ConeKind::FieldOfView]
     );
     assert_eq!(kinds(&nozzles("kg")), [ConeKind::FieldOfView]);
+    // 位置を書いたノズルは `cone_apex` を使わないので、その噴流だけが残る
     let bad_apex = "cone_apex = { x = 1.0, y = 0.0, z = 0.0, unit = \"kg\" }\n";
-    assert!(kinds(&format!("{}{bad_apex}", nozzles("m"))).is_empty());
+    assert_eq!(
+        kinds(&format!("{}{bad_apex}", nozzles("m"))),
+        [ConeKind::Plume]
+    );
+}
+
+/// 読めない `cone_apex` は、それを使う円錐だけに効く: どのノズルにも位置があれば判定でき、1 本でも無ければ不足入力になる
+/// （位置のあるノズルは描く）。
+#[test]
+fn an_unreadable_apex_matters_only_to_the_nozzles_that_use_it() {
+    let nozzle = |name: &str, position: &str| {
+        format!("{name} = {{ exhaust = {{ x = 0.0, y = 0.0, z = 1.0 }}{position} }}")
+    };
+    let at = ", position = { x = 0.0, y = 0.0, z = 0.1, unit = \"m\" }";
+    for (b, judged) in [(at, true), ("", false)] {
+        let d = design(&part(
+            "thruster",
+            &format!(
+                "{SIZE}plume_half_angle = {{ value = 20.0, unit = \"deg\" }}\ncone_apex = {{ x = 1.0, y = 0.0, z = 0.0, unit = \"kg\" }}\nnozzles = {{ {}, {} }}\n",
+                nozzle("a", at),
+                nozzle("b", b)
+            ),
+        ));
+        let resolved = fune_model::resolve(&d);
+        let ctx = Context::bare(&d, resolved.in_configuration(None));
+        assert_eq!(structure::cone_clearance(&ctx).is_ok(), judged);
+        let names: Vec<_> = drawn_cones(&ctx, &ctx.resolved.parts["THR"])
+            .into_iter()
+            .filter_map(|c| c.nozzle)
+            .collect();
+        assert_eq!(names, if judged { vec!["a", "b"] } else { vec!["a"] });
+    }
 }
 
 /// 判定できない半角（90° 以上）の噴流は、判定の一覧に理由つきで残り、3D にも描かない。

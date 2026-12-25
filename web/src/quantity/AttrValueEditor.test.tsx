@@ -133,6 +133,11 @@ describe("属性の値の欄（入力の種類ごと）", () => {
     });
     expect(cell(input, { ...value, input_text: "0 0 40 mm" })).toContain('value="0 0 40 mm"');
     expect(cell(input, undefined)).toContain('placeholder="0 0 50 mm"');
+    expect(cell({ kind: "vector", dimension: "Dimensionless" }, undefined)).toContain(
+      'placeholder="0 0 1"',
+    );
+    // 単位の要る次元に、単位の無い例を出さない
+    expect(cell({ kind: "vector", dimension: "Force" }, undefined)).not.toContain("0 0 1");
   });
 
   it("ノズル: 今の値を出すボタン（押すと表が開く）", () => {

@@ -329,3 +329,35 @@ fn the_default_range_covers_where_a_joint_carries_a_box() {
     let hit = &out.joint_obstructions[0];
     assert_eq!((hit.carrier.as_str(), hit.part.as_str()), ("S", "T"));
 }
+
+/// 関節で回る担い手と、その取付先の箱 FRAME（一辺 2 m、原点）。頂点は支点 (1.5, 0, 0) から 1 m 先で、角度 θ のとき
+/// (1.5 + cosθ, sinθ)、軸は θ の向き。θ = 0 では箱から離れる向き。頂点が箱の面 x = 1 に着くのは θ = 120° で、その手前では、
+/// 円錐の縁（θ + 30° の向き）が箱の角をかすめる（θ = 115° では x = 1 で y = 0.96 < 1）。120° からは頂点が箱の中なので除く。
+#[test]
+fn a_mount_ancestor_is_swept_only_where_the_written_apex_is_outside_its_box() {
+    let mut frame = tiny("FRAME", Vec3::ZERO);
+    frame.size = Vec3::new(2.0, 2.0, 2.0);
+    let swept = |apex: Option<Vec3>| {
+        let mut s = input(
+            vec![frame.clone()],
+            vec![joint("J", Vec3::new(1.5, 0.0, 0.0), [0.0, 180.0], &["S"])],
+        );
+        s.carriers[0].position = Vec3::new(2.5, 0.0, 0.0);
+        s.carriers[0].mount_ancestors = vec!["FRAME".to_owned()];
+        s.carriers[0].apex = apex;
+        ConeClearance::run(&s).unwrap()
+    };
+    let out = swept(Some(Vec3::new(2.5, 0.0, 0.0)));
+    assert!(out.cones[0].obstructions.is_empty());
+    assert_eq!(out.joint_obstructions.len(), 1);
+    assert_eq!(out.joint_obstructions[0].part, "FRAME");
+    let intervals = &out.joint_obstructions[0].by_joint[0].intervals;
+    assert_eq!(intervals.len(), 1);
+    let (from, to) = (
+        intervals[0].from_angle.value(),
+        intervals[0].to_angle.value(),
+    );
+    assert!(from > 105.0 * DEG && from < 116.0 * DEG, "{from}");
+    assert!(to > 114.0 * DEG && to < 120.0 * DEG, "{to}");
+    assert!(swept(None).joint_obstructions.is_empty());
+}

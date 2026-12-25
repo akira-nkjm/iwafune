@@ -101,31 +101,50 @@ pub struct DrawnCone {
 }
 
 /// 担い手の表の 1 行について、部品の円錐を読む（ノズルを書いた噴流はノズルの数だけ、ほかは 1 つ）。
-/// 書かれているのに（単位や次元が）読めない頂点とノズルは、既定の頂点や 1 本の噴流に黙って替えず、不足入力に記録する。
+/// 書かれているのに（単位や次元が）読めない頂点とノズルは、既定の頂点や 1 本の噴流に黙って替えず、不足入力に記録して、
+/// それを使う円錐を返さない（どのノズルにも位置があれば、使われない `cone_apex` は読まない）。
 pub fn part_cones(
     ctx: &Context<'_>,
     p: &ResolvedPart,
     row: &CarrierRow,
     m: &mut MissingInputs,
 ) -> Vec<PartCone> {
-    let apex = written_apex(ctx, p, m);
+    let nozzles = match row.kind {
+        ConeKind::Plume => written_nozzles(ctx, p, m),
+        ConeKind::FieldOfView | ConeKind::Beam => Ok(None),
+    };
+    let Ok(nozzles) = nozzles else {
+        return Vec::new();
+    };
+    let apex = if nozzles.is_some_and(|n| n.values().all(|n| n.position.is_some())) {
+        Ok(None)
+    } else {
+        written_apex(ctx, p, m)
+    };
     let half_angle = ctx
         .scalar(p, row.half_angle_attr)
         .map(|v| v * row.half_angle_scale);
-    if row.kind == ConeKind::Plume
-        && let Some(nozzles) = written_nozzles(ctx, p, m)
-    {
+    if let Some(nozzles) = nozzles {
         return nozzles
             .iter()
-            .map(|(name, n)| PartCone {
-                kind: row.kind,
-                nozzle: Some(name.clone()),
-                apex: n.position.map(Vec3::from_array).or(apex),
-                axis: Some(Vec3::from_array(n.exhaust)),
-                half_angle: n.half_angle.or(half_angle),
+            .filter_map(|(name, n)| {
+                let apex = match n.position {
+                    Some(at) => Some(Vec3::from_array(at)),
+                    None => apex.ok()?,
+                };
+                Some(PartCone {
+                    kind: row.kind,
+                    nozzle: Some(name.clone()),
+                    apex,
+                    axis: Some(Vec3::from_array(n.exhaust)),
+                    half_angle: n.half_angle.or(half_angle),
+                })
             })
             .collect();
     }
+    let Ok(apex) = apex else {
+        return Vec::new();
+    };
     vec![PartCone {
         kind: row.kind,
         nozzle: None,
@@ -137,8 +156,16 @@ pub fn part_cones(
     }]
 }
 
-/// 書かれた頂点。書かれているのに読めない（単位が読めない・長さでない・有限でない数がある）なら記録する。
-fn written_apex(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> Option<Vec3> {
+/// 書かれているのに読めない値（不足入力には記録済み）。
+#[derive(Debug, Clone, Copy)]
+struct Unreadable;
+
+/// 書かれた頂点（無ければ `None`）。書かれているのに読めない（単位が読めない・長さでない・有限でない数がある）なら記録する。
+fn written_apex(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    m: &mut MissingInputs,
+) -> Result<Option<Vec3>, Unreadable> {
     let value = ctx
         .vec3(p, APEX_ATTR)
         .filter(|v| v.iter().all(|c| c.is_finite()));
@@ -151,25 +178,24 @@ fn written_apex(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> O
     };
     if written(p, APEX_ATTR) && (value.is_none() || !length) {
         m.push(Target::attr(&p.id, APEX_ATTR), "Cone apex");
-        return None;
+        return Err(Unreadable);
     }
-    value.map(Vec3::from_array)
+    Ok(value.map(Vec3::from_array))
 }
 
-/// 書かれたノズル。書かれているのに読めなければ記録する。
+/// 書かれたノズル（無ければ `None`）。書かれているのに読めなければ記録する。
 fn written_nozzles<'p>(
     ctx: &Context<'_>,
     p: &'p ResolvedPart,
     m: &mut MissingInputs,
-) -> Option<&'p BTreeMap<String, SiNozzle>> {
+) -> Result<Option<&'p BTreeMap<String, SiNozzle>>, Unreadable> {
     match ctx.attr(p, NOZZLES_ATTR) {
-        Some(SiValue::Nozzles(n)) => Some(n),
-        _ => {
-            if written(p, NOZZLES_ATTR) {
-                m.push(Target::attr(&p.id, NOZZLES_ATTR), "Nozzles");
-            }
-            None
+        Some(SiValue::Nozzles(n)) => Ok(Some(n)),
+        _ if written(p, NOZZLES_ATTR) => {
+            m.push(Target::attr(&p.id, NOZZLES_ATTR), "Nozzles");
+            Err(Unreadable)
         }
+        _ => Ok(None),
     }
 }
 
@@ -181,25 +207,18 @@ pub fn drawn_cones(ctx: &Context<'_>, p: &ResolvedPart) -> Vec<DrawnCone> {
         .vec3(p, "size")
         .filter(|s| s.iter().all(|v| v.is_finite() && *v > 0.0))
         .map(|s| s.map(|v| v / 2.0));
-    let mut out: Vec<(String, PartCone)> = Vec::new();
-    // 読めない値は、それを使う円錐だけを消す（ノズルが読めなくても、視野は描く）
-    for row in CARRIERS
+    // 読めない値は、それを使う円錐だけを消す（ノズルが読めなくても、視野は描く）。不足入力として伝えるのは判定の側
+    let mut unread = MissingInputs::new();
+    let mut out: Vec<(String, PartCone)> = CARRIERS
         .iter()
         .filter(|row| row.kind == ConeKind::Plume && p.role.is_some_and(|r| row.roles.contains(&r)))
-    {
-        let mut m = MissingInputs::new();
-        let cones = part_cones(ctx, p, row, &mut m);
-        if m.is_empty() {
-            out.extend(
-                cones
-                    .into_iter()
-                    .map(|c| (row.half_angle_attr.to_owned(), c)),
-            );
-        }
-    }
-    let mut m = MissingInputs::new();
-    let apex = written_apex(ctx, p, &mut m);
-    if m.is_empty() {
+        .flat_map(|row| {
+            part_cones(ctx, p, row, &mut unread)
+                .into_iter()
+                .map(|c| (row.half_angle_attr.to_owned(), c))
+        })
+        .collect();
+    if let Ok(apex) = written_apex(ctx, p, &mut unread) {
         out.extend(fov_cones(ctx, p, apex));
     }
     out.into_iter()

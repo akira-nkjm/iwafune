@@ -105,6 +105,12 @@ function TextField({ value, label, onCommit, disabled }: InputFieldProps<"text">
   );
 }
 
+/** 打ち方の例。独自の属性の次元は、合う単位をここでは知らないので例を出さない（書き方はホバーの説明に出す） */
+function vectorExample(dimension: string | null): string | undefined {
+  if (dimension === "Length") return "0 0 50 mm";
+  return dimension === null || dimension === "Dimensionless" ? "0 0 1" : undefined;
+}
+
 /** 3 成分のベクトル（`0 0 50 mm` のように打つ。Enter か欄を離れたときに確定。空では確定しない） */
 function VectorField({ input, value, label, onCommit, disabled }: InputFieldProps<"vector">) {
   const t = useT().quantity;
@@ -114,6 +120,8 @@ function VectorField({ input, value, label, onCommit, disabled }: InputFieldProp
   const [discards, setDiscards] = useState(0);
   const latest = useRef(0);
   const discard = () => {
+    // 押すと欄が離れて送り直すことがある。その結果が後から届いても、捨てた通知を出し直さない
+    latest.current++;
     setRejected(null);
     setDiscards((n) => n + 1);
   };
@@ -136,7 +144,7 @@ function VectorField({ input, value, label, onCommit, disabled }: InputFieldProp
             className="w-48 max-w-full"
             label={label}
             title={input.dimension === "Dimensionless" ? t.vector.dimensionless : t.vector.quantity}
-            placeholder={input.dimension === "Length" ? "0 0 50 mm" : "0 0 1"}
+            placeholder={vectorExample(input.dimension)}
             value={value?.input_text ?? ""}
             onCommit={(text) => void commit(text)}
             disabled={disabled}
