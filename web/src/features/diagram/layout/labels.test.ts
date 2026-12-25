@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { placeLabels } from "./labels";
+import { endNamesBox, placeLabels } from "./labels";
 
 it("ラベルは平行な線・カード・先に置いたラベルと重ならない場所に置く", () => {
   const routes = new Map([
@@ -92,4 +92,23 @@ it("どこに置いてもカードと重なるラベルは置かない（重ね�
   ]);
   const cards = [{ x: -200, y: -200, width: 600, height: 400 }];
   expect(placeLabels(routes, new Map([["CAN", "CAN"]]), cards).has("CAN")).toBe(false);
+});
+
+it("線のラベルは、まとめた線の端に縦に並ぶ端子の名前と重ならない", () => {
+  const from = { x: 200, y: 0 };
+  const to = { x: 200, y: 56 };
+  const names = [
+    endNamesBox(from, "bottom", ["SA_P1_IN", "SA_P2_IN"]),
+    endNamesBox(to, "top", ["PWR1", "PWR2"]),
+  ];
+  const at = placeLabels(new Map([["SA", [from, to]]]), new Map([["SA", "×2"]]), names).get("SA");
+  if (!at) throw new Error("label not placed");
+  for (const b of names) {
+    const apart =
+      at.x + width("×2") / 2 <= b.x ||
+      at.x - width("×2") / 2 >= b.x + b.width ||
+      at.y + 8 <= b.y ||
+      at.y - 8 >= b.y + b.height;
+    expect(apart).toBe(true);
+  }
 });

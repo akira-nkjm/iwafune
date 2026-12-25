@@ -1,9 +1,11 @@
 //! 値 → 人が打つ文字列（`fune set` の値・`fune setting set` の値・旗の値。GUI の「CLI としてコピー」も同じ）。
 //! [`super`] の読み方の逆で、同じ型として読み直すと元の値に戻る（往復のテストは [`super`] の tests）。
 
+use crate::value::nozzle::{EXHAUST, HALF_ANGLE, Nozzle, POSITION};
 use crate::value::{
     Curve, Provenance, Quantity, Quaternion, RangeValue, SettingValue, Value, Vector3,
 };
+use std::collections::BTreeMap;
 
 /// 数（`0.25`・`-5`・`1e-7`）。Rust の最短の往復表記（読み直すと同じ f64）。
 pub fn number_to_text(value: f64) -> String {
@@ -73,6 +75,24 @@ pub fn curve_to_text(c: &Curve) -> String {
     }
 }
 
+/// ノズル → 打つ文字列（[`super::value_from_text`] の逆）。
+pub fn nozzles_to_text(nozzles: &BTreeMap<String, Nozzle>) -> String {
+    nozzles
+        .iter()
+        .map(|(name, n)| {
+            let mut text = format!("{name}: {EXHAUST} {}", vector_to_text(&n.exhaust));
+            if let Some(p) = &n.position {
+                text.push_str(&format!(", {POSITION} {}", vector_to_text(p)));
+            }
+            if let Some(h) = &n.half_angle {
+                text.push_str(&format!(", {HALF_ANGLE} {}", quantity_to_text(h)));
+            }
+            text
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// 一覧（`"off,on"`）。[`super::list_from_text`] の逆（語にカンマや前後の空白が無いとき）。
 pub fn list_to_text<S: AsRef<str>>(items: impl IntoIterator<Item = S>) -> String {
     items
@@ -84,18 +104,34 @@ pub fn list_to_text<S: AsRef<str>>(items: impl IntoIterator<Item = S>) -> String
 
 /// 属性の値（[`super::value_from_text`] で同じ型として読み直せる文字列）。スカラーは nominal だけ（不確かさは
 /// `--min`・`--max` に [`number_unit_to_text`] で書く）。状態ごとの値（1 状態ずつ書く）とテンソル（JSON で渡す）は
-/// 1 つの文字列にならないので None。
+/// 1 つの文字列にならないので None。座標系（`frame`）を書いたベクトルとノズルも、文字列では座標系が落ちるので None。
 pub fn value_to_text(value: &Value) -> Option<String> {
+    if names_a_frame(value) {
+        return None;
+    }
     Some(match value {
         Value::Scalar(s) => number_unit_to_text(s.value, &s.unit),
         Value::Vec3(v) => vector_to_text(v),
         Value::Quat(q) => quaternion_to_text(q),
         Value::Range(r) => range_to_text(r),
         Value::Curve(c) => curve_to_text(c),
+        Value::Nozzles(n) => nozzles_to_text(n),
         Value::Enum(s) | Value::Text(s) | Value::Table(s) => s.clone(),
         Value::Bool(b) => b.to_string(),
         Value::ByState(_) | Value::Tensor3(_) => return None,
     })
+}
+
+/// 座標系（`frame`）を書いたベクトルを持つか。
+fn names_a_frame(value: &Value) -> bool {
+    match value {
+        Value::Vec3(v) => v.frame.is_some(),
+        Value::Nozzles(n) => n
+            .values()
+            .flat_map(|n| std::iter::once(&n.exhaust).chain(&n.position))
+            .any(|v| v.frame.is_some()),
+        _ => false,
+    }
 }
 
 /// 設定の値（[`super::setting_from_text`] に今の値を渡すと同じ値に読み直せる文字列）。

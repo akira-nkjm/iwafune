@@ -504,6 +504,7 @@ const labels: Record<string, string> = {
   tolerance: "Overlap tolerance",
   cone_axis: "Cone axis (body frame)",
   half_angle: "Half angle",
+  nozzle: "Nozzle",
   apex: "Apex (body frame)",
   range: "Range from the apex",
   range_is_default: "Range is the default (from the spacecraft size)",

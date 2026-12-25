@@ -14,6 +14,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
+# The image is updated by pulling a new tag, not by `fune self-update`.
+ENV FUNE_NO_UPDATE_CHECK=1
+
 COPY fune /usr/local/bin/fune
 COPY LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md /usr/share/doc/fune/
 

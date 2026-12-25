@@ -502,6 +502,7 @@ const labels: Record<string, string> = {
   tolerance: "重なりの許容差",
   cone_axis: "円錐の軸（機体座標）",
   half_angle: "半頂角",
+  nozzle: "ノズル",
   apex: "頂点（機体座標）",
   range: "頂点からの距離の上限",
   range_is_default: "距離の上限は既定（機体の大きさから決めた値）",

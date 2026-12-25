@@ -2,7 +2,7 @@ import { useT } from "@/i18n";
 import { Toggle } from "@/kit/selection/Toggle";
 import { type SceneHelpers, visibleHelpers } from "./visibility";
 
-/** 視野と座標の表示（原点の軸・地面の格子・画面隅の軸）を 1 つずつ出し入れするボタンの組（3D の操作の帯。配置でも熱画像でも出す） */
+/** 視野・噴流と座標の表示（原点の軸・地面の格子・画面隅の軸）を 1 つずつ出し入れするボタンの組（3D の操作の帯。配置でも熱画像でも出す） */
 export function HelperToggles({
   value,
   onChange,

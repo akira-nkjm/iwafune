@@ -16,6 +16,25 @@ async function expectTablesToFit(main: Locator) {
   expect(overflow).toEqual(overflow.map(() => 0));
 }
 
+/** 指定した列（0 始まり）の見出しと値が、どれも 1 行に収まっている */
+async function expectColumnsOnOneLine(table: Locator, columns: number[]) {
+  const wrapped = await table.evaluate(
+    (element, indexes) =>
+      [...(element as HTMLTableElement).rows].flatMap((row) =>
+        indexes.flatMap((index) => {
+          const cell = row.cells[index];
+          if (!cell) return [];
+          const text = document.createRange();
+          text.selectNodeContents(cell);
+          const lineHeight = Number.parseFloat(getComputedStyle(cell).lineHeight);
+          return text.getBoundingClientRect().height > lineHeight * 1.5 ? [cell.textContent] : [];
+        }),
+      ),
+    columns,
+  );
+  expect(wrapped).toEqual([]);
+}
+
 test("project, phase, maneuver, orbit and ground station tables fit at 1400 px", async ({
   page,
   gui,
@@ -37,9 +56,16 @@ test("project, phase, maneuver, orbit and ground station tables fit at 1400 px",
       await page.evaluate(() => document.fonts.ready);
       await expectTablesToFit(gui.main);
       if (path === "/project/defs") {
+        // 属性の並び（設計の読み込みのあとに出る）が幅を取っても、記号・次元・対応・倍率の列は折り返さない
+        await expect(gui.main.getByRole("table")).toContainText("absorptivity, antenna_gain");
+        await expectColumnsOnOneLine(gui.main.getByRole("table"), [0, 1, 2, 3]);
         for (const tab of ["Attributes", "Kinds"]) {
           await gui.main.getByRole("link", { name: new RegExp(`^${tab}`) }).click();
+          await expect(
+            gui.main.getByRole("columnheader", { name: "ID", exact: true }),
+          ).toBeVisible();
           await expectTablesToFit(gui.main);
+          await expectColumnsOnOneLine(gui.main.getByRole("table"), [0]);
         }
       }
     });

@@ -90,7 +90,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | [Radiation](radiation.md) | `orbit.total_dose` | S | Part total ionising dose |
 | | `orbit.trapped_dose` | S | Trapped dose versus shielding depth, with a warning for unusable two-point spectra |
 | | `orbit.trapped_flux` | S | Trapped particle flux and fluence |
-| [Structure](structure.md) | `structure.cone_clearance` | S | Plume and field-of-view clearance from the carrier box exit |
+| [Structure](structure.md) | `structure.cone_clearance` | S | Plume, field-of-view and beam clearance from the written apex, or from the carrier box exit without one |
 | | `structure.external_geometry` | S | Exposed surface area and projected area of the part boxes |
 | | `structure.interference` | S | Part interference at the written pose and sampled joint angles |
 | | `structure.launch_fit` | S | Launch vehicle and dispenser fit, with a check that reports parts left out of the envelope |

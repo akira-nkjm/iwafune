@@ -242,6 +242,7 @@ You type the value as text, and `fune` reads it against the definition of the at
 | Number without a unit (a fraction, an efficiency) | A plain number | `0.28` |
 | Range | `min .. max` and one unit at the end. Both numbers may carry the unit, but it must be the same | `"-10 .. 50 degC"` |
 | Vector of three | Three numbers separated by spaces or commas, with an optional unit at the end | `"0 0 1"`, `"100 100 20 mm"` |
+| Nozzles | `name: exhaust x y z`, then optional `position x y z unit` and `half_angle` with a unit, separated by commas; `;` between nozzles | `"a: exhaust 0 0 -1, position 20 0 -50 mm, half_angle 20 deg; b: exhaust 0 0.6 -0.8"` |
 | Quaternion | Four numbers: w x y z | `"1 0 0 0"` |
 | Curve | `x:y` pairs, then the units in brackets: the unit of x, `->`, the unit of y | `"0:480 10:360 20:150 (km^2/s^2 -> kg)"` |
 | Boolean | `true` or `false` | `true` |
@@ -1029,6 +1030,8 @@ $ fune skill install
 Installing again does nothing if the file is current, and replaces it if another version wrote it. It refuses (exit code 3) if you edited it, unless you add `--force`. `--skills-dir <PATH>` installs into another skills directory. The text says to edit only through the CLI, to run `fune check` and `fune fmt --check`, and to write units.
 
 **Update the program.** `fune self-update --check` reports the current and the latest version and changes nothing. `fune self-update` installs the latest release, and `fune self-update --version <MAJOR.MINOR.PATCH>` installs exactly that version. It needs `curl` and `tar` and works outside a project. See [Install](install.md#update).
+
+Ordinary commands also tell you about a new release. When stderr is a terminal and a newer release than the one you run is known, they print one line on stderr, for example ``fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.`` The latest release is looked up at most once a day, and the notice comes from the last lookup. Nothing is looked up or printed when stderr is not a terminal, when `CI` is set, inside a container, with `--json`, for `fune self-update`, or in the beta build (`fune-beta`). Set `FUNE_NO_UPDATE_CHECK=1` to turn it off. Details are in [Install](install.md#update-notice).
 
 When you check a specific release with `--check --version <VERSION>`, the suggested installation command includes that version.
 
