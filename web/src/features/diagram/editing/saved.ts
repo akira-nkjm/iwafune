@@ -19,6 +19,14 @@ export function savedLayout(design: DesignView, view: string): Map<string, ViewN
   return out;
 }
 
+/** 手で決めた位置と大きさが同じか（どちらも決めていないときも同じ） */
+export function samePos(a: ViewNodePos | undefined, b: ViewNodePos | undefined): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.x === b.x && a.y === b.y && (a.w ?? null) === (b.w ?? null) && (a.h ?? null) === (b.h ?? null)
+  );
+}
+
 /** 送った移動。設計を読み直して保存した位置が入るまで、こちらの位置を描く */
 export interface SentMove {
   /** 動かしたときに描いていた設計の revision */

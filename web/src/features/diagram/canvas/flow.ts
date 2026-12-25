@@ -127,19 +127,18 @@ export function flowNodes(
 
 /**
  * 辺。自動配置の経路を使う（交差の飛び越しは RoutedEdge が描くときに入れる）。
- * 端のノード（かその親）を手で動かした・保存した位置にした辺は、自動配置の経路が合わないので段差の線に戻す。
+ * 端のノード（かその親）を手で決めた位置（`saved`）に置いた辺は、自動配置の経路が合わないので段差の線に戻す。
  */
 export function flowEdges(
   model: DiagramModel,
   layout: DiagramLayout,
-  moved: ReadonlySet<string>,
   saved: ReadonlyMap<string, ViewNodePos>,
 ): Edge[] {
   const parents = parentsOf(model);
   const inFront = new Set(model.cards.filter((c) => c.parent && raised(c, saved)).map((c) => c.id));
   const stale = (id: string): boolean => {
     for (let p: string | null = id; p; p = parents.get(p) ?? null)
-      if (moved.has(p) || saved.has(viewIdOf(p))) return true;
+      if (saved.has(viewIdOf(p))) return true;
     return false;
   };
   return model.edges.map((e) => {

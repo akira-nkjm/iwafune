@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView, ViewNodePos } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { currentMoves, type SentMove, savedLayout, savedView, withMoves } from "./saved";
+import { currentMoves, type SentMove, samePos, savedLayout, savedView, withMoves } from "./saved";
 
 it("views を返さない（古い）サーバーの設計でも、保存された図は無いものとして読む", () => {
   const old = { ...fixture, views: undefined } as unknown as DesignView;
   expect(savedView(old, "diagram")).toBeUndefined();
   expect(savedView(undefined, "diagram")).toBeUndefined();
   expect(savedLayout(old, "diagram").size).toBe(0);
+});
+
+it("位置と大きさがすべて同じときだけ、同じ位置とみなす", () => {
+  const row: ViewNodePos = { id: "bus", x: 10, y: 20, w: null, h: null };
+  expect(samePos(undefined, undefined)).toBe(true);
+  expect(samePos(row, undefined)).toBe(false);
+  expect(samePos(row, { ...row })).toBe(true);
+  expect(samePos(row, { ...row, x: 30 })).toBe(false);
+  expect(samePos(row, { ...row, w: 300 })).toBe(false);
 });
 
 describe("送った移動", () => {

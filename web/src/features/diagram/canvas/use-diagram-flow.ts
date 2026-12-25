@@ -5,6 +5,7 @@ import { getT, useLang } from "@/i18n";
 import {
   currentMoves,
   type SentMove,
+  samePos,
   savedLayout,
   savedView,
   snap,
@@ -164,10 +165,12 @@ function usePersistLayout(d: DesignView | undefined) {
   );
 }
 
-/** 描いているノードのもと: 表示モデルと、その設計の部品と revision */
+/** 描いているノードのもと: 表示モデルと、その設計の部品・位置・revision */
 interface Placed {
   model: DiagramModel | null;
   parts?: DesignView["parts"];
+  /** 手で決めた位置（保存待ちの移動を含む） */
+  saved?: ReadonlyMap<string, ViewNodePos>;
   revision?: string;
 }
 
@@ -183,7 +186,6 @@ export function useDiagramFlow(
 ) {
   const persist = usePersistLayout(d);
   const { editRoute } = useViewEdits();
-  const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
   const stored = useMemo(() => (d ? savedLayout(d, VIEW) : new Map<string, ViewNodePos>()), [d]);
   // 送った移動。描き直しに保存前の位置を使うと、離した瞬間に一度元の位置へ戻ってしまうため、設計を読み直すまで
   // こちらを描く
@@ -223,7 +225,7 @@ export function useDiagramFlow(
     const attachments = new Map<string, Attachment[]>();
     const attach = (node: string, id: string, side: ViewPortSide, offset: number) =>
       attachments.set(node, withAttachment(attachments.get(node), { id, side, offset }));
-    const edges = flowEdges(model, layout, moved, saved).map((edge) => {
+    const edges = flowEdges(model, layout, saved).map((edge) => {
       const manual = view?.edge?.[String(edge.data?.routeKey)];
       const tap = layout.taps.get(edge.id);
       // 線の端の付け所: 手で決めた側と位置があればそれ、無ければ自動配置の分かれ口、どちらも無ければ端子
@@ -267,20 +269,8 @@ export function useDiagramFlow(
       ),
     );
     setEdges(edges);
-    setPlaced({ model, parts, revision });
-  }, [
-    d,
-    parts,
-    revision,
-    model,
-    layout,
-    saved,
-    moved,
-    onResized,
-    onToggleFold,
-    setNodes,
-    setEdges,
-  ]);
+    setPlaced({ model, parts, saved, revision });
+  }, [d, parts, revision, model, layout, saved, onResized, onToggleFold, setNodes, setEdges]);
   // 動かし始めたノードのもとになった図
   const grabbed = useRef<Placed>({ model: null });
   const onNodeDragStart = useCallback(() => {
@@ -289,7 +279,6 @@ export function useDiagramFlow(
   const onNodeDragStop = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
-      setMoved((m) => new Set([...m, ...list.map((n) => n.id)]));
       const folded = new Set(placed.model?.cards.filter((c) => c.folded).map((c) => c.id));
       const nodes = list.map((n) => {
         const id = viewIdOf(n.id);
@@ -304,11 +293,14 @@ export function useDiagramFlow(
         };
       });
       const summary = getT().diagram.moveSummary(nodes.map((n) => n.id).join(", "));
-      // 位置は親からの相対なので、動かしている間に部品や図が変わっていたら、始めたときの revision を付けて弾かせる。
-      // 位置の保存などで設計を読み直しただけなら、表示モデル（useStableModel）も部品（TanStack Query は読み直しても
+      // 位置は親からの相対なので、動かしている間に部品や図、動かしたノードの位置が変わっていたら、始めたときの revision を付けて弾かせる。
+      // ほかの位置の保存などで設計を読み直しただけなら、表示モデル（useStableModel）も部品（TanStack Query は読み直しても
       // 中身が同じものを同じオブジェクトのまま残す）も同じまま
       const from = grabbed.current;
-      const same = from.model === placed.model && from.parts === placed.parts;
+      const same =
+        from.model === placed.model &&
+        from.parts === placed.parts &&
+        nodes.every((n) => samePos(from.saved?.get(n.id), placed.saved?.get(n.id)));
       const mine: SentMove | null = placed.revision ? { revision: placed.revision, nodes } : null;
       if (mine) setMoves((m) => [...m, mine]);
       persist({ nodes }, summary, {
@@ -319,20 +311,15 @@ export function useDiagramFlow(
     },
     [persist, placed, stored],
   );
-  // 手で動かした印と保存待ちの位置を捨てる（元に戻す・やり直す前に。保存した位置だけを描くように）
-  const resetMoved = useCallback(() => {
-    setMoved(new Set());
-    setMoves([]);
-  }, []);
+  // 保存待ちの位置を捨てる（元に戻す・やり直す前に。保存した位置だけを描くように）
+  const resetMoved = useCallback(() => setMoves([]), []);
   // 自動配置: 手で動かした枠とカードの位置を消して、自動配置の位置に戻す（手で引いた線の経路は残す。端はカードに付いていく）。
-  // 保存待ちの移動は、リセットが通って設計を読み直すまで残す（弾かれたら、移動のほうが保存されている）
+  // 移動の保存が済むまでは、画面がこのボタンと全体のリセットを押せないようにする（DiagramPage）
   const autoLayout = useCallback(() => {
-    setMoved(new Set());
     persist({ remove: [...saved.keys()] }, getT().diagram.autoLayoutSummary);
   }, [persist, saved]);
   // 全体のリセット: 手で決めた位置と線の経路をすべて消す
   const resetView = useCallback(() => {
-    setMoved(new Set());
     editRoute(null, undefined, { revision });
   }, [editRoute, revision]);
   return {

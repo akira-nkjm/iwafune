@@ -99,10 +99,10 @@ test("system diagram: a folded assembly and a folded group can be moved, and ope
   });
 });
 
-test("system diagram: a reset while a move is being saved is refused with a message, and works after it", async ({
+test("system diagram: positions can be reset only after a move is saved, and a refused move is undone", async ({
   page,
 }) => {
-  await withProject(async ({ dir, url }) => {
+  await withProject(async ({ dir, url, cli }) => {
     await openDiagram(page, url);
     const saved = () => readFile(join(dir, "view", "electrical.toml"), "utf8").catch(() => "");
     await page
@@ -113,7 +113,7 @@ test("system diagram: a reset while a move is being saved is refused with a mess
     await expect(card.getByRole("button", { name: "Unfold this assembly" })).toBeVisible({
       timeout: 90_000,
     });
-    // 保存が済む前に次の操作をするように、編集を遅らせて送る
+    // 保存が済む前の画面を見るため、編集を遅らせて送る
     const answers: number[] = [];
     await page.route("**/api/v1/ops", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -124,19 +124,32 @@ test("system diagram: a reset while a move is being saved is refused with a mess
     });
     const name = (await card.locator("span[title]").first().getAttribute("title")) ?? "";
     const before = await boxOf(page, card, "group:power");
-    await drag(page, card, name, before.x > 60 ? -20 : 20, 0);
+    const move = () => drag(page, card, name, before.x > 60 ? -20 : 20, 0);
     const reset = page.getByRole("button", { name: "Reset positions", exact: true });
-    await reset.click();
+
+    // 移動を保存している間は押せず、済んだら読み直さなくても押せる
+    await move();
+    await expect(reset).toBeDisabled();
     expect(answers).toEqual([]);
-    await expect.poll(() => [...answers].sort(), { timeout: 15_000 }).toEqual([200, 409]);
-    await expect(page.getByText("The design changed", { exact: false }).first()).toBeVisible();
-    // 移動は保存されていて、読み直した図に出る
-    expect(await saved()).toMatch(/^SAP_PY\b/m);
-    await expect.poll(async () => (await boxOf(page, card, "group:power")).x).not.toBe(before.x);
-    await page.reload();
-    await expect(card).toBeVisible({ timeout: 90_000 });
     await reset.click();
-    await expect.poll(() => answers, { timeout: 15_000 }).toHaveLength(3);
+    await expect.poll(() => answers, { timeout: 15_000 }).toEqual([200, 200]);
+    await expect.poll(saved).not.toMatch(/^SAP_PY\b/m);
+    await expect.poll(() => boxOf(page, card, "group:power")).toEqual(before);
+
+    // 外の CLI で設計が進んでいると弾かれ、カードも線も元に戻る
+    await expect(reset).toBeEnabled();
+    const lines = () =>
+      page
+        .locator(".react-flow__edge-path")
+        .evaluateAll((all) => all.map((p) => p.getAttribute("d")));
+    const drawn = await lines();
+    cli("case", "set", "e2e_external", "--mode", "NOMINAL");
+    await move();
+    expect(await lines()).not.toEqual(drawn);
+    await expect.poll(() => answers, { timeout: 15_000 }).toEqual([200, 200, 409]);
+    await expect(page.getByText("The design changed", { exact: false }).first()).toBeVisible();
+    await expect.poll(() => boxOf(page, card, "group:power")).toEqual(before);
+    await expect.poll(lines).toEqual(drawn);
     expect(await saved()).not.toMatch(/^SAP_PY\b/m);
   });
 });

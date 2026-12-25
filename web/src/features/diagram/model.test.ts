@@ -732,7 +732,7 @@ describe("組立品をたたむ", () => {
     const nodes = flowNodes(m, layout, saved, { onResized: () => {} });
     const z = (node: string) => nodes.find((n) => n.id === node)?.zIndex ?? 0;
     // React Flow は選んだノードを 1000 上げ、線の順に端のノードの順の大きいほうを足す
-    const edges = flowEdges(m, layout, new Set(), saved);
+    const edges = flowEdges(m, layout, saved);
     expect(edges.length).toBeGreaterThan(0);
     for (const e of edges)
       for (const picked of [e.source, e.target]) {

@@ -55,9 +55,10 @@ export function NewNetDialog({
 
   const ends = [`${a.part}.${a.port}`, `${b.part}.${b.port}`];
   // 選んだあとに設計が変わったら、繋ぎ直してもらう（端子がほかのネットに入ったり、同じ ID の別の部品に替わったりして
-  // いることがある）。自分の確定で設計が進んでから閉じるまでの間は見ない
+  // いることがある）
+  const changed = design?.project.revision !== revision;
+  // 自分の確定で設計が進んでから閉じるまでの間は、知らせない
   const applying = useApplying();
-  const changed = !applying && design?.project.revision !== revision;
   const railOk = kind !== "power" || rail.text.trim() === "" || rail.ok;
   const ops: Op[] | null =
     id && railOk && !changed
@@ -78,7 +79,7 @@ export function NewNetDialog({
         ]
       : null;
   // ID の規則と重複はサーバー（dry_run）が検査する
-  const failed = useOpCheck(ops).failed;
+  const failed = useOpCheck(ops, revision).failed;
   return (
     <OpDialog
       open={open}
@@ -90,7 +91,7 @@ export function NewNetDialog({
       summary={tn.summary(id)}
       confirmLabel={tn.confirm}
     >
-      {changed && <p className="text-neg-ink text-xs">{tn.changed}</p>}
+      {changed && !applying && <p className="text-neg-ink text-xs">{tn.changed}</p>}
       <div className="grid grid-cols-2 gap-3">
         <Field label={tn.id} htmlFor="net-id">
           <TextInput

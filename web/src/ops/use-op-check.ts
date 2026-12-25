@@ -36,10 +36,11 @@ export function opCheckOk(state: {
  *
  * 版ずれ（外で設計が進んだ）は理由の文ではなく `revision` で伝える。読み直して 1 回だけ問い合わせ直すのは問い合わせの層
  * （`api/ops.ts` の `dryRunOptions`）がするので、ここを使う画面はみな回復する。回復できなかったときは `reload` で人が押し直せる。
+ * `read` は ops を作るのに読んだ設計の revision（確定にも同じものを渡すとき）。渡すと、その revision だけで検査する。
  */
-export function useOpCheck(ops: Op[] | null) {
+export function useOpCheck(ops: Op[] | null, read?: string) {
   const debounced = useDebounced(ops, 250);
-  const dry = useDryRun(debounced);
+  const dry = useDryRun(debounced, read);
   const { refetch: recheck } = dry;
   const settled = opsSettled(debounced, ops);
   const recoveringNow = useRecovering();

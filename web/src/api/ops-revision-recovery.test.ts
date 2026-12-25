@@ -118,6 +118,14 @@ describe("dry_run の版ずれからの回復", () => {
     });
   });
 
+  it("ops を作るのに読んだ revision を渡すと、設計は読み直すが、新しい revision では試さない", async () => {
+    await expect(qc.fetchQuery(dryRunOptions(qc, OPS, false, "r1"))).rejects.toMatchObject({
+      revisionConflict: true,
+    });
+    expect(server.dryRuns).toEqual(["r1"]);
+    expect(server.designReads).toBeGreaterThan(0);
+  });
+
   it("版ずれ以外の 409（ID の重複など）は読み直さず、そのまま弾かれた理由にする", async () => {
     server.dup = true;
     const observer = new QueryObserver(qc, dryRunOptions(qc, OPS, false));

@@ -2,6 +2,7 @@ import { LayoutGrid, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { onBeforeHistoryStep } from "@/api/history";
+import { useApplying } from "@/api/ops";
 import { useDesign } from "@/api/queries";
 import { useT } from "@/i18n";
 import { SkeletonCanvas } from "@/kit/feedback/Loading";
@@ -103,7 +104,9 @@ export function DiagramPage() {
     if (!pending) setQueued(false);
   }, [pending, hiddenSystems, layers, merge]);
   const flow = useDiagramFlow(drawn, model, layout, toggleFold);
-  // 元に戻す・やり直すの前に、手で動かした印と保存待ちの位置を捨てる（保存した位置だけを描くように）。
+  // 移動の保存を待たずに位置を消すと、消したあとに移動が保存されることがあるので、編集を送っている間は押せない
+  const saving = useApplying();
+  // 元に戻す・やり直すの前に、保存待ちの位置を捨てる（保存した位置だけを描くように）。
   // キー（⌘Z・⇧⌘Z。画面全体で受ける。shell/use-history-keys.ts）でもボタンでも同じ
   const { resetMoved } = flow;
   useEffect(() => onBeforeHistoryStep(resetMoved), [resetMoved]);
@@ -158,6 +161,7 @@ export function DiagramPage() {
                   size="sm"
                   variant="outline"
                   title={td.autoLayoutTitle}
+                  disabled={saving}
                   onClick={flow.autoLayout}
                 >
                   <LayoutGrid size={13} />
@@ -167,6 +171,7 @@ export function DiagramPage() {
                   size="sm"
                   variant="outline"
                   title={td.resetLayoutTitle}
+                  disabled={saving}
                   onClick={flow.resetView}
                 >
                   <RotateCcw size={13} />
