@@ -29,6 +29,10 @@ export function findParamPath(
   return owner.paths[attr]?.[state ?? ""] ?? null;
 }
 
+/** 書かれているのに、欄に入れる文字列が無い値（座標系を書いたベクトル・ノズル。文字列で直すと座標系が落ちる） */
+export const keepsFrame = (value: ValueView | undefined): boolean =>
+  !!value && value.origin !== "unset" && value.input_text === undefined;
+
 /** パラメーターのパス（`findParamPath`。API の `paths` に無ければ属性 ID を見出しに出す） */
 export function paramPath(
   part: Pick<PartRow, "paths">,

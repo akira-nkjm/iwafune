@@ -136,9 +136,9 @@ pub use design::{
     AddChoices, AttrSection, AttributeDefView, CaseView, DefsView, DesignCounts, DesignView,
     HarnessView, KindDefView, ModeHeader, ModeRow, ModeSegmentView, ModeSequenceView,
     ModeStartView, ModeSummaryField, ModeSummaryLabel, ModeSummaryRow, ModeSummaryScope, ModeTable,
-    ModeValuesView, NetView, PartQuery, PartRow, PartView, PartsQuery, PortView, ProjectInfo,
-    SettingView, SystemModeView, SystemModesRequest, SystemModesView, TreeNode, TreeNodeKind,
-    ValueAnswer, ValueQuery,
+    ModeValuesView, NetView, PartConeView, PartQuery, PartRow, PartView, PartsQuery, PortView,
+    ProjectInfo, SettingView, SystemModeView, SystemModesRequest, SystemModesView, TreeNode,
+    TreeNodeKind, ValueAnswer, ValueQuery,
 };
 pub use edit::{
     ApplyRequest, ApplyResult, ChangedFile, FileChangeKind, InitResult, PlaceBodyRequest, SetText,
@@ -178,6 +178,6 @@ pub use units::{
     DimensionInfo, FormatItem, FormatRequest, FormatResponse, ParseQuantityRequest, ParsedQuantity,
     UnitInfo, UnitMapping, UnitsCatalog, UnitsQuery,
 };
-pub use value::{StateBounds, ValueData, ValueView};
+pub use value::{NozzleView, StateBounds, ValueData, ValueView};
 
 pub use crate::export::{ExportError, export_ts};

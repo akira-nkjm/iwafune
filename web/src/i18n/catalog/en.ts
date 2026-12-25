@@ -54,6 +54,7 @@ export const catalogEn: typeof catalogJa = {
     openDatasheet: "Open datasheet",
     source: "Source",
     addValue: "Add value",
+    editInRow: "This item already has this value. Edit it in the list above.",
     attr: "Attribute",
     state: "State",
     value: "Value",

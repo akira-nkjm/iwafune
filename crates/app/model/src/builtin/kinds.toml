@@ -65,7 +65,7 @@ extends  = "component"
 role     = "thruster"
 states   = ["off", "standby", "on"]
 required = ["power", "thrust", "isp", "direction"]
-optional = ["plume_half_angle", "propellant", "tank"]
+optional = ["plume_half_angle", "nozzles", "cone_apex", "propellant", "tank"]
 
 [star_tracker]
 label    = "スタートラッカ"
@@ -74,7 +74,7 @@ extends  = "component"
 role     = "star_tracker"
 states   = ["off", "on"]
 required = ["power", "boresight", "fov_half_angle"]
-optional = ["exclusion_sun", "exclusion_earth", "exclusion_moon"]
+optional = ["cone_apex", "exclusion_sun", "exclusion_earth", "exclusion_moon"]
 
 [sun_sensor]
 label    = "太陽センサ"
@@ -83,7 +83,7 @@ extends  = "component"
 role     = "sun_sensor"
 states   = ["off", "on"]
 required = ["boresight", "fov_half_angle"]
-optional = ["power"]
+optional = ["power", "cone_apex"]
 
 [gyro]
 label    = "ジャイロ"
@@ -124,7 +124,7 @@ label_en = "Antenna"
 extends  = "component"
 role     = "antenna"
 required = ["antenna_gain"]
-optional = ["boresight", "beamwidth"]
+optional = ["boresight", "beamwidth", "cone_apex"]
 
 [camera]
 label    = "カメラ"
@@ -133,7 +133,7 @@ extends  = "component"
 role     = "camera"
 states   = ["off", "standby", "on"]
 required = ["power", "boresight", "fov_half_angle"]
-optional = ["mission_rate", "exclusion_sun"]
+optional = ["mission_rate", "cone_apex", "exclusion_sun"]
 
 [heater]
 label    = "ヒータ"
@@ -165,7 +165,7 @@ extends  = "component"
 role     = "propulsion_thruster"
 states   = ["off", "standby", "on"]
 required = ["power", "thrust", "isp"]
-optional = ["propellant", "min_impulse_bit", "rated_total_impulse", "rated_firing_time", "rated_firings", "direction", "plume_half_angle", "tank"]
+optional = ["propellant", "min_impulse_bit", "rated_total_impulse", "rated_firing_time", "rated_firings", "direction", "plume_half_angle", "nozzles", "cone_apex", "tank"]
 
 [propellant_tank]
 label    = "推薬タンク"

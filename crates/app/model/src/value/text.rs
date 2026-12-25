@@ -6,69 +6,25 @@
 //! 単位の部分はそのまま文字列で残す（次元の検査は `check`）。量として読むときだけ単位が読めるかを確かめる（[`super::units`]）。
 //! どの型で読むか（属性定義・設定の今の値）は呼ぶ側（fune-service）が決める。
 
+mod nozzle;
+mod parts;
 mod write;
 
+pub use parts::{parse_number_unit, quantity_from_text};
 pub use write::{
     list_to_text, number_to_text, number_unit_to_text, provenance_to_text, quantity_to_text,
     quaternion_to_text, range_to_text, setting_to_text, value_to_text, vector_to_text,
 };
 
-use super::units::unit_info;
 use super::{
-    Curve, Provenance, Quantity, Quaternion, RangeValue, Scalar, SettingValue, Value, ValueError,
-    ValueType, Vector3,
+    Curve, Provenance, Quaternion, RangeValue, Scalar, SettingValue, Value, ValueError, ValueType,
 };
+use parts::{parse_vector, split_numbers};
 
 /// 出典の文字列（`{"source":"S1","at":"p.12","note":"…"}` の JSON。旗 `--value-from` など、量の出典を 1 つの引数で渡す所で使う）→ 出典。
 /// [`provenance_to_text`] の逆。読めなければ [`ValueError::Syntax`]。
 pub fn provenance_from_text(text: &str) -> Result<Provenance, ValueError> {
     serde_json::from_str(text.trim()).map_err(|_| ValueError::Syntax(text.trim().to_owned()))
-}
-
-/// `"620 g"`・`"0.3"`・`"-20degC"` → (数値, 単位)。単位が無ければ無次元（空文字列）。
-pub fn parse_number_unit(text: &str) -> Result<(f64, String), ValueError> {
-    let text = text.trim();
-    let split = number_prefix_len(text);
-    if split == 0 {
-        return Err(ValueError::Syntax(text.to_string()));
-    }
-    let number: f64 = text[..split]
-        .parse()
-        .map_err(|_| ValueError::Syntax(text.to_string()))?;
-    if !number.is_finite() {
-        return Err(ValueError::Syntax(text.to_string()));
-    }
-    Ok((number, text[split..].trim().to_string()))
-}
-
-/// 先頭の数値（符号・小数点・指数を含む）の長さ。
-fn number_prefix_len(text: &str) -> usize {
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    if matches!(bytes.first(), Some(b'+' | b'-')) {
-        i += 1;
-    }
-    let digits_start = i;
-    while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
-        i += 1;
-    }
-    if i == digits_start {
-        return 0;
-    }
-    // 指数部（`1e-3`）。`e` の後に数字が続くときだけ数値の一部とみなす。
-    if i < bytes.len() && matches!(bytes[i], b'e' | b'E') {
-        let mut j = i + 1;
-        if j < bytes.len() && matches!(bytes[j], b'+' | b'-') {
-            j += 1;
-        }
-        if j < bytes.len() && bytes[j].is_ascii_digit() {
-            while j < bytes.len() && bytes[j].is_ascii_digit() {
-                j += 1;
-            }
-            i = j;
-        }
-    }
-    i
 }
 
 /// 値の型に合わせて文字列を解釈する。
@@ -78,6 +34,7 @@ fn number_prefix_len(text: &str) -> usize {
 /// - vec3: `"0 0 1"`・`"100 100 20 mm"`
 /// - quat: `"1 0 0 0"`（w x y z）
 /// - curve: `"0:480 10:360 20:150 (km^2/s^2 -> kg)"`（`引数:値` の並びと、括弧の中に引数の単位 `->` 値の単位）
+/// - nozzles: `"a: exhaust 0 0 -1, position 20 0 -50 mm, half_angle 20 deg; b: exhaust 0 1 0"`（[`nozzle`]）
 /// - bool: `"true"` / `"false"`、enum / text / table: そのまま
 pub fn value_from_text(text: &str, value_type: ValueType) -> Result<Value, ValueError> {
     // 明示した文字列型は前後の空白も値のうち（読み戻しで変わらない）。ほかの型は空白を除いて読む
@@ -92,6 +49,7 @@ pub fn value_from_text(text: &str, value_type: ValueType) -> Result<Value, Value
         }
         ValueType::Range => parse_range(text).map(Value::Range),
         ValueType::Curve => parse_curve(text).map(Value::Curve),
+        ValueType::Nozzles => nozzle::nozzles_from_text(text).map(Value::Nozzles),
         ValueType::Vec3 => parse_vector(text).map(Value::Vec3),
         ValueType::Quat => parse_quaternion(text).map(Value::Quat),
         ValueType::Bool => match text {
@@ -154,38 +112,6 @@ fn parse_range(text: &str) -> Result<RangeValue, ValueError> {
     Ok(RangeValue { min, max, unit })
 }
 
-/// 空白またはカンマ区切りの数値列と、そのあとの単位（最初の数値でない語から終わりまで。`m / s` のように空白を含んでよい）。
-fn split_numbers(text: &str) -> Result<(Vec<f64>, String), ValueError> {
-    let mut numbers = Vec::new();
-    let mut rest = text.trim_start_matches(|c: char| c.is_whitespace() || c == ',');
-    while !rest.is_empty() {
-        let end = rest
-            .find(|c: char| c.is_whitespace() || c == ',')
-            .unwrap_or(rest.len());
-        match rest[..end].parse::<f64>() {
-            // `inf`・`nan` も f64 としては読めるが、値としては受けない（JSON では `null` になり、読み戻せない）
-            Ok(n) if !n.is_finite() => return Err(ValueError::Syntax(rest[..end].to_string())),
-            Ok(n) => numbers.push(n),
-            Err(_) => return Ok((numbers, rest.trim().to_string())),
-        }
-        rest = rest[end..].trim_start_matches(|c: char| c.is_whitespace() || c == ',');
-    }
-    Ok((numbers, String::new()))
-}
-
-fn parse_vector(text: &str) -> Result<Vector3, ValueError> {
-    match split_numbers(text)? {
-        (n, unit) if n.len() == 3 => Ok(Vector3 {
-            x: n[0],
-            y: n[1],
-            z: n[2],
-            unit: (!unit.is_empty()).then_some(unit),
-            frame: None,
-        }),
-        _ => Err(ValueError::Syntax(text.to_string())),
-    }
-}
-
 fn parse_quaternion(text: &str) -> Result<Quaternion, ValueError> {
     match split_numbers(text)? {
         (n, unit) if n.len() == 4 && unit.is_empty() => Ok(Quaternion {
@@ -196,13 +122,6 @@ fn parse_quaternion(text: &str) -> Result<Quaternion, ValueError> {
         }),
         _ => Err(ValueError::Syntax(text.to_string())),
     }
-}
-
-/// 量（`"12 V"`・`"-5 deg"`）。単位が読めなければ [`ValueError::Unit`]（次元は見ない）。
-pub fn quantity_from_text(text: &str) -> Result<Quantity, ValueError> {
-    let (value, unit) = parse_number_unit(text)?;
-    unit_info(&unit)?;
-    Ok(Quantity::new(value, unit))
 }
 
 /// カンマ区切りの一覧（`"off,on"`・`"mass, power"`）→ 語の列（空白を除き、空の語は捨てる）。
@@ -284,6 +203,7 @@ pub fn parse_clock_hours(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::value::{Quantity, Vector3};
 
     /// ベクトルとクォータニオンの成分は有限の数だけ（`inf`・`nan` は誤り）。
     #[test]
