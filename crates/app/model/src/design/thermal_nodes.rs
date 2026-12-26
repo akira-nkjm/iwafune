@@ -62,6 +62,16 @@ impl ThermalNodes {
         &self.clashes
     }
 
+    /// 節点の名前と同じ ID の部品が、別の節点に入っている組（その名前, 部品が入った節点。名前順）。
+    /// この名前を設定に書くと [`ThermalNodes::resolve`] は節点を指すので、部品のつもりで書いた人の意図と食い違いうる。
+    /// 部品ごとの節点は自分の部品を持つので、ここには出ない。部品が設計にあるかは見ない（`node_map` は `[nodes]` に書かれた部品を確かめない）。
+    pub fn shadowed_parts(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.nodes
+            .keys()
+            .filter_map(|name| Some((name.as_str(), self.node_of(name)?)))
+            .filter(|(name, node)| name != node)
+    }
+
     /// 熱容量の無い部品をまとめた記録（部品, まとめた先の節点）。
     pub fn lumps(&self) -> &[(String, String)] {
         &self.lumps
@@ -192,6 +202,15 @@ mod tests {
         let m = settings(&[("C", &["A"]), ("D", &["C"])]).node_map(["A", "C"]);
         assert!(m.clashes().is_empty());
         assert_eq!(m.node_of("C"), Some("D"));
+        assert_eq!(m.shadowed_parts().collect::<Vec<_>>(), [("C", "D")]);
+    }
+
+    /// 部品ごとの節点・自分の部品を持つ節点・まとめた質量 0 の部品は、名前が部品を隠す組にならない。
+    #[test]
+    fn a_node_that_holds_its_namesake_part_shadows_nothing() {
+        let mut m = settings(&[("N", &["N", "A"])]).node_map(["N", "A", "B", "C"]);
+        assert!(m.lump_into("B", "C"));
+        assert_eq!(m.shadowed_parts().count(), 0);
     }
 
     /// 名前の解決: 節点の名前を優先し、無ければ部品の属する節点、どちらでもなければそのまま。

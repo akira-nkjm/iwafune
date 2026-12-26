@@ -9,6 +9,8 @@ use crate::quantity::qty_opt;
 use fune_model::Target;
 use fune_model::design::BudgetKind;
 use fune_model::design::JointLaw;
+use fune_model::resolve::ResolvedPart;
+use sat_analysis::structure::joint_range::travel;
 use sat_analysis::structure::mass_properties::attitude::{
     AttitudeMassProperties, attitude_mass_properties,
 };
@@ -19,7 +21,7 @@ use sat_analysis::structure::{
     MassPropertiesInput, MassPropertiesJoint, mass_properties as compute,
 };
 use sat_astro::math::Vec3;
-use sat_units::typed::{Mass, Qty};
+use sat_units::typed::{Angle, Length, Mass, Qty};
 
 /// 質量を持つ部品の質量特性の項目（位置は取付をたどった機体座標の部品原点。外形 `size` があれば箱として慣性を足す）。
 pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem> {
@@ -53,22 +55,39 @@ pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem
 
 /// 可動範囲を走査する関節（`[joint]` を持つ部品の ID 順。`fixed` は角度が 1 つなので範囲が無く、含めない）。
 /// 軸は部品座標から機体座標へ直し、回転の中心は部品の原点（機体座標）。範囲が無ければ解析が全周として走査する。
+/// 読めない範囲・走査できない範囲の関節は、不足入力に記録して除く（[`joint_range`]）。
 /// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
 pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoint> {
     ctx.resolved
         .parts
         .values()
         .filter_map(|p| {
-            let joint = p.joint.as_ref().filter(|j| j.law != JointLaw::Fixed)?;
+            p.joint.as_ref().filter(|j| j.law != JointLaw::Fixed)?;
+            let range = joint_range(p, m);
             let (pivot, axis, _) = pose::joint_pivot_axis(ctx.resolved, &p.id)?;
             Some(MassPropertiesJoint {
                 id: p.id.clone(),
                 axis: pose::unit_axis(&p.id, axis, m)?,
                 pivot,
-                range: pose::joint_range(&p.id, joint, m)?,
+                range: range?,
             })
         })
         .collect()
+}
+
+/// 走査する関節の可動範囲（書かれていなければ `Some(None)`）。読めない範囲（[`pose::joint_range`]）と、走査できない範囲
+/// （有限でない・`min < max` でない・広すぎる。判定は解析の [`travel`]）は、関節を持つ部品を名指しして不足入力に記録して `None`。
+/// 質量のある部品を動かさない関節でも確かめる（ゼロの軸と同じ扱い）。
+fn joint_range(p: &ResolvedPart, m: &mut MissingInputs) -> Option<Option<[Qty<Angle>; 2]>> {
+    let range = pose::joint_range(&p.id, p.joint.as_ref()?, m)?;
+    match travel(&p.id, range) {
+        Ok(_) => Some(range),
+        Err(e) => {
+            let part = Target::Part { id: p.id.clone() };
+            m.push(part, format!("Joint range (an angle) ({e})"));
+            None
+        }
+    }
 }
 
 /// `structure.mass_properties`
@@ -114,6 +133,11 @@ pub(crate) fn mass_and_center(
     optional(ctx, |ctx| summary(ctx, m)).map(|s| (s.total_mass, s.center_of_mass))
 }
 
+/// 部品の外形が書かれているのに読めなければ、不足入力に記録する。
+pub(crate) fn written_size(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) {
+    ctx.vec3_written::<Length>(p, "size", "Part size (lengths along x, y and z)", m);
+}
+
 /// 姿勢の解析に渡す質量特性: 書かれた姿勢の質量特性と、関節の可動範囲での最悪値（慣性・重心の包絡。値の選び方は
 /// `sat_analysis::structure::mass_properties::attitude`）。関節が無い設計では最悪値も書かれた姿勢の値のまま。
 pub fn attitude(
@@ -121,6 +145,15 @@ pub fn attitude(
     m: &mut MissingInputs,
 ) -> Option<(MassPropertiesSummary, AttitudeMassProperties)> {
     let items = items(ctx, m);
+    // 質量のある部品の読めない外形は、点とみなさず不足入力にする（質量の無い部品の外形は慣性に入らない）
+    for p in items
+        .iter()
+        .filter_map(|i| ctx.resolved.parts.get(i.id.as_str()))
+    {
+        written_size(ctx, p, m);
+    }
+    // 質量特性を作れなくても、関節の読めない値は報告する
+    let joint_list = joints(ctx, m);
     let summary = match compute(&items) {
         Ok(s) => s,
         Err(e) => {
@@ -131,8 +164,13 @@ pub fn attitude(
             return None;
         }
     };
-    let joint_list = joints(ctx, m);
-    let sweeps = match joint_sweeps(&items, &joint_list) {
+    // 解析が走らないとき（不足がある・入力の誤りだけを調べる文脈）は、角度ごとに質量特性を計算し直す走査を省く（返す値は使われない）
+    let swept = if m.is_empty() && !ctx.is_inputs_only() {
+        &joint_list[..]
+    } else {
+        &[]
+    };
+    let sweeps = match joint_sweeps(&items, swept) {
         Ok(s) => s,
         Err(e) => {
             m.push(

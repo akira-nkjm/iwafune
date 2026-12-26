@@ -116,6 +116,12 @@ impl<'a> Context<'a> {
                 self.orbit_target(&[]),
                 "Orbit settings (conditions/orbit.toml)",
             );
+            // 中心天体が決まらないので、ケースの太陽距離は読めるかだけを確かめる
+            if let Some(case) = self.case.filter(|c| c.sun_distance.is_some()) {
+                let target = Target::case(case.id.as_str(), Some("sun_distance"));
+                self.note(target.clone());
+                qty_opt::<Length>(case.sun_distance.as_ref(), target, m);
+            }
             return None;
         };
         self.note(self.orbit_target(&["source"]));
@@ -189,42 +195,47 @@ impl<'a> Context<'a> {
             // （長い期間を伝播する解析は `Context::record_analytic_orbit` でそのことを結果に載せる）
             Some(PropagatorKind::Numerical) | None => Propagator::default(),
         };
+        // 軌道の要素が足りなくても、ケースの値の誤りは記録する
+        let sun_distance = self.case_sun_distance(central, m);
         let elements = OrbitElements::with_defaults(a?, inc?, o.eccentricity, raan?, argp, ma);
         let mut spec = OrbitSpec::new(epoch?, elements, propagator);
         spec.central = central;
-        self.with_case_sun_distance(spec, m)
+        if let Some(d) = sun_distance? {
+            spec.elements.semi_major_axis = d;
+            spec.elements.eccentricity = DEFAULT_ECCENTRICITY;
+        }
+        Some(spec)
     }
 
-    /// ケースの太陽距離（`sun_distance`）があれば、軌道をその半径の円軌道に置き換える（惑星間の巡航の近日点・遠日点のケース）。
-    /// 傾斜角・RAAN・元期はそのまま。太陽を中心天体にしない軌道では使えない（不足入力として記録する）。
-    fn with_case_sun_distance(
+    /// ケースの太陽距離（`sun_distance`。書かれていなければ `Some(None)`）。あれば [`Context::orbit`] が、軌道をその半径の円軌道に
+    /// 置き換える（惑星間の巡航の近日点・遠日点のケース。傾斜角・RAAN・元期はそのまま）。
+    /// 読めない値と、太陽を中心天体にしない軌道での指定は、不足入力に記録して `None`。
+    fn case_sun_distance(
         &self,
-        mut spec: OrbitSpec,
+        central: CentralBody,
         m: &mut MissingInputs,
-    ) -> Option<OrbitSpec> {
+    ) -> Option<Option<Qty<Length>>> {
         let Some(case) = self.case.filter(|c| c.sun_distance.is_some()) else {
-            return Some(spec);
+            return Some(None);
         };
         let target = Target::case(case.id.as_str(), Some("sun_distance"));
         self.note(target.clone());
         let d = qty_opt::<Length>(case.sun_distance.as_ref(), target.clone(), m)?;
-        if spec.central != CentralBody::Sun {
+        if central != CentralBody::Sun {
             m.push(
                 target,
                 "The case's sun_distance applies only to an orbit about the Sun (set conditions.orbit.central = \"sun\")",
             );
             return None;
         }
-        if d.value() <= spec.central.radius_m() {
+        if d.value() <= central.radius_m() {
             m.push(
                 target,
                 "The case's sun_distance must be larger than the radius of the Sun",
             );
             return None;
         }
-        spec.elements.semi_major_axis = d;
-        spec.elements.eccentricity = DEFAULT_ECCENTRICITY;
-        Some(spec)
+        Some(Some(d))
     }
 
     fn semi_major_axis(
