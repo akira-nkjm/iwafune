@@ -10,6 +10,8 @@ export type ContainerNodeType = Node<
     onResized: (id: string, w: number, h: number) => void;
     /** 入れ子の枠をたたむ（系の枠は null） */
     onFold: ((group: string) => void) | null;
+    /** 位置を保存している最中（大きさを変えさせない） */
+    placing?: boolean;
   },
   "container"
 >;
@@ -24,7 +26,7 @@ export function ContainerNode({ id, data, width, height, selected }: NodeProps<C
       style={{ width, height, background: toneTint(c.tone, "frame") }}
     >
       <NodeResizer
-        isVisible={selected}
+        isVisible={selected && !data.placing}
         minWidth={160}
         minHeight={90}
         lineClassName="!border-accent"

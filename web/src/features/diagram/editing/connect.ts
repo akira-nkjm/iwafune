@@ -1,7 +1,7 @@
 import type { Connection } from "@xyflow/react";
 import type { DesignView } from "@/api/types";
 import { getT } from "@/i18n";
-import { type DiagramModel, portId } from "../model";
+import { type DiagramModel, ownerOf, portId } from "../model";
 
 /** ドラッグで 2 つのハンドルを繋いだときの意味 */
 export type ConnectIntent =
@@ -23,12 +23,13 @@ function endOf(
   const junction = model.junctions.find((j) => j.id === node);
   if (junction) return { junction: junction.net };
   const card = model.cards.find((c) => c.id === node);
+  const part = card ? ownerOf(card) : null;
+  if (!card || !part) return null;
+  const drawn = card.ports.find((p) => p.id === handle);
+  if (drawn?.inner) return null;
   // 点を描かないポート（まとめた線の先頭でないもの）も、ドラッグの間は点を出すので落とせる
-  const port =
-    card?.ports.find((p) => p.id === handle)?.port ??
-    card?.bundled?.find((name) => portId(card.id, name) === handle);
-  const part = card?.members[0];
-  if (!card || port === undefined || !part || card.members.length > 1 || card.folded) return null;
+  const port = drawn?.port ?? card.bundled?.find((name) => portId(card.id, name) === handle);
+  if (port === undefined) return null;
   return { part, port, net: nets.get(`${part}.${port}`) ?? null };
 }
 
@@ -42,7 +43,7 @@ export function portNetsOf(design: DesignView | undefined): Map<string, string |
 
 /**
  * 繋いだ 2 点から Op を決める: 片方がネット付きか分岐点 → そのネットに参加 / 両方未接続 → 新しいネット /
- * 両方ともネット付き（分岐点を含む） → 断る。まとめたカード（×N）のポートは繋げない（どの部品か決まらないため）。
+ * 両方ともネット付き（分岐点を含む） → 断る。まとめたカード（×N）のポートと、たたんだ中の部品の端子は繋げない（どの部品か決まらないため）。
  */
 export function connectIntent(
   model: DiagramModel,

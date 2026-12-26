@@ -2,6 +2,7 @@ import { LayoutGrid, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { onBeforeHistoryStep } from "@/api/history";
+import { useApplying } from "@/api/ops";
 import { useDesign } from "@/api/queries";
 import { useT } from "@/i18n";
 import { SkeletonCanvas } from "@/kit/feedback/Loading";
@@ -21,7 +22,6 @@ import { DiagramSystems } from "./DiagramSystems";
 import { DiagramToolbar } from "./DiagramToolbar";
 import { NewNetDialog } from "./editing/NewNetDialog";
 import { useDiagramConnect } from "./editing/use-diagram-connect";
-import { useViewEdits } from "./editing/view-edits";
 import { readFolded, writeFolded } from "./fold-state";
 import type { Layer } from "./power";
 
@@ -38,7 +38,6 @@ export function DiagramPage() {
   const td = t.diagram;
   const [layers, setLayers] = useState<ReadonlySet<Layer>>(new Set<Layer>(["power", "signal"]));
   const [merge, setMerge] = useState(true);
-  const { editRoute } = useViewEdits();
   const [inspectorOpen, setInspectorOpen] = useState(() => {
     try {
       return localStorage.getItem("iwafune.diagram.inspector") !== "hidden";
@@ -85,6 +84,7 @@ export function DiagramPage() {
     [project],
   );
   const {
+    design: drawn,
     model,
     layout,
     pending,
@@ -103,8 +103,10 @@ export function DiagramPage() {
   useEffect(() => {
     if (!pending) setQueued(false);
   }, [pending, hiddenSystems, layers, merge]);
-  const flow = useDiagramFlow(d, model, layout, toggleFold);
-  // 元に戻す・やり直すの前に、手で動かした印と保存待ちの位置を捨てる（保存した位置だけを描くように）。
+  const flow = useDiagramFlow(drawn, model, layout, toggleFold);
+  // 移動の保存を待たずに位置を消すと、消したあとに移動が保存されることがあるので、編集を送っている間は押せない
+  const saving = useApplying();
+  // 元に戻す・やり直すの前に、保存待ちの位置を捨てる（保存した位置だけを描くように）。
   // キー（⌘Z・⇧⌘Z。画面全体で受ける。shell/use-history-keys.ts）でもボタンでも同じ
   const { resetMoved } = flow;
   useEffect(() => onBeforeHistoryStep(resetMoved), [resetMoved]);
@@ -159,6 +161,7 @@ export function DiagramPage() {
                   size="sm"
                   variant="outline"
                   title={td.autoLayoutTitle}
+                  disabled={saving}
                   onClick={flow.autoLayout}
                 >
                   <LayoutGrid size={13} />
@@ -168,10 +171,8 @@ export function DiagramPage() {
                   size="sm"
                   variant="outline"
                   title={td.resetLayoutTitle}
-                  onClick={() => {
-                    flow.resetMoved();
-                    editRoute(null);
-                  }}
+                  disabled={saving}
+                  onClick={flow.resetView}
                 >
                   <RotateCcw size={13} />
                   {td.resetLayout}
@@ -205,11 +206,13 @@ export function DiagramPage() {
                 nodes={flow.nodes}
                 edges={flow.edges}
                 selected={selected}
+                placing={flow.placing}
                 onSelect={setSelected}
                 onNodesChange={flow.onNodesChange}
                 onEdgesChange={flow.onEdgesChange}
                 onConnect={connect.onConnect}
                 onEdgesDelete={connect.onEdgesDelete}
+                onNodeDragStart={flow.onNodeDragStart}
                 onNodeDragStop={flow.onNodeDragStop}
               />
               <DiagramLegend categories={shown.model.legend} signal={layers.has("signal")} />
@@ -220,6 +223,8 @@ export function DiagramPage() {
       {connect.pending && (
         <NewNetDialog
           view={layers.has("power") && !layers.has("signal") ? "power" : "signal"}
+          design={d}
+          revision={connect.pending.revision}
           a={connect.pending.a}
           b={connect.pending.b}
           open
