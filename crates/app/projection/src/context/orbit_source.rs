@@ -63,10 +63,11 @@ impl Context<'_> {
 
     /// [`Context::case_trajectory`] の、伝播の指定を当てる前の軌道（ケースの `epoch` から始める）。
     pub(crate) fn start_at_case_epoch(&self, m: &mut MissingInputs) -> Option<Trajectory> {
-        let orbit = self.trajectory(m)?;
+        let orbit = self.trajectory(m);
         let Some((case, text)) = self.case.and_then(|c| Some((c, c.epoch.as_deref()?))) else {
-            return Some(orbit);
+            return orbit;
         };
+        // 軌道を作れなくても、ケースの元期の誤りは記録する
         let target = Target::case(case.id.as_str(), Some("epoch"));
         self.note(target.clone());
         let start = match Epoch::parse(text) {
@@ -76,7 +77,7 @@ impl Context<'_> {
                 return None;
             }
         };
-        match orbit.starting_at(start) {
+        match orbit?.starting_at(start) {
             Ok(orbit) => Some(orbit),
             Err(e) => {
                 m.push(target, format!("Cannot start at the case epoch ({e})"));

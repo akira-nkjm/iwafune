@@ -669,6 +669,26 @@ fn unreadable_phase_orbits_joints_and_sizes_are_reported_without_modes() {
     phase.orbit.as_mut().unwrap().altitude = Some(Quantity::new(500.0, "not_a_unit"));
     assert_eq!(paths(&phased), ["phases.LEOP.orbit.altitude"]);
 
+    // 既定ケースの値の誤りは、軌道の高度が書かれていなくて軌道を作れなくても報告する
+    let mut cased = design.clone();
+    let id = cased.cases.keys().next().unwrap().clone();
+    cased.analysis.common.get_or_insert_default().default_case = Some(id.to_string());
+    cased.conditions.orbit.as_mut().unwrap().altitude = None;
+    assert_eq!(paths(&cased), [""; 0]);
+    let case = cased.cases.get_mut(&id).unwrap();
+    // 読めても、地球を回る軌道には当てられない
+    case.sun_distance = Some(Quantity::new(1.0, "AU"));
+    assert_eq!(paths(&cased), [format!("cases.{id}.sun_distance")]);
+    let case = cased.cases.get_mut(&id).unwrap();
+    case.sun_distance = Some(Quantity::new(1.0, "not_a_unit"));
+    case.beta = Some(Quantity::new(1.0, "not_a_unit"));
+    case.epoch = Some("not a date".into());
+    let keys = ["beta", "epoch", "sun_distance"];
+    let all = keys.map(|k| format!("cases.{id}.{k}"));
+    assert_eq!(paths(&cased), all);
+    cased.conditions.orbit = None;
+    assert_eq!(paths(&cased), all);
+
     let axis = |x: f64| Vector3 {
         x,
         y: 0.0,
