@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { ShadowLegend } from "@/analysis/shadows";
 import type { PowerModeView } from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
@@ -42,7 +43,7 @@ export function PowerSeriesView({ modes }: { modes: PowerModeView[] }) {
   return (
     <div className="space-y-5">
       <PowerControls modes={modes} selected={mode?.id} onSelect={setSelected} />
-      <BandLegend charts={charts} umbra={t.modes.umbra} penumbra={t.modes.penumbra} />
+      <ShadowLegend shadows={charts[0]?.series.shadows} />
       {charts.length === 0 ? (
         <Empty>{t.systems.noSeries}</Empty>
       ) : (
@@ -65,46 +66,6 @@ export function PowerSeriesView({ modes }: { modes: PowerModeView[] }) {
           ))}
         </PowerOutline>
       )}
-    </div>
-  );
-}
-
-/** グラフの帯の凡例（本影を濃く、半影を薄く。モードは上の選択で 1 つに決まるので帯にしない） */
-function BandLegend({
-  charts,
-  umbra,
-  penumbra,
-}: {
-  charts: PowerModeView["charts"];
-  umbra: string;
-  penumbra: string;
-}) {
-  const bands = charts.flatMap((c) => c.bands);
-  // 幅のない帯（1 サンプルだけ）は描かれないので数えない
-  const umbras = bands.filter((b) => b.shadow === "umbra" && b.end > b.start);
-  // 本影の帯と同じ区間にしかない半影の帯は、淡い領域として見えないので凡例に出さない
-  const has = (phase: "umbra" | "penumbra") =>
-    phase === "umbra"
-      ? umbras.length > 0
-      : bands.some(
-          (b) =>
-            b.shadow === "penumbra" &&
-            b.end > b.start &&
-            !umbras.some((u) => u.start <= b.start && b.end <= u.end),
-        );
-  const items = [
-    { phase: "penumbra" as const, label: penumbra, swatch: "bg-ink-4/20" },
-    { phase: "umbra" as const, label: umbra, swatch: "bg-ink-4/50" },
-  ].filter((i) => has(i.phase));
-  if (items.length === 0) return null;
-  return (
-    <div className="flex items-center gap-3 text-ink-3 text-xs">
-      {items.map((i) => (
-        <span key={i.phase} className="flex items-center gap-1.5">
-          <span aria-hidden="true" className={`inline-block size-2.5 rounded-sm ${i.swatch}`} />
-          {i.label}
-        </span>
-      ))}
     </div>
   );
 }

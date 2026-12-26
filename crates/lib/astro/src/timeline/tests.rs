@@ -278,8 +278,8 @@ fn earth_moon_l1_is_in_the_earth_umbra_during_a_total_lunar_eclipse() {
     );
 }
 
-/// 低い月周回軌道の日照率を、時刻 `start` から `hours` 時間の間 30 s ごとに求める。
-fn lunar_sunlit(start: &str, hours: f64) -> Vec<f64> {
+/// 低い月周回軌道の時系列の作り方。時刻 `start` から `hours` 時間の間 30 s ごと。
+fn lunar_spec(start: &str, hours: f64) -> TimelineSpec {
     let epoch = Epoch::parse(start).expect("epoch");
     let mut o = OrbitSpec::circular_about(
         CentralBody::Moon,
@@ -289,7 +289,7 @@ fn lunar_sunlit(start: &str, hours: f64) -> Vec<f64> {
         Qty::ZERO,
     );
     o.propagator = Propagator::Kepler;
-    let sp = TimelineSpec::new(
+    TimelineSpec::new(
         Trajectory::Elements(o),
         AttitudeLaw::SunPointing {
             axis: Vec3::Z,
@@ -298,8 +298,12 @@ fn lunar_sunlit(start: &str, hours: f64) -> Vec<f64> {
         },
         Qty::from_raw(hours * 3600.0),
         Qty::from_raw(30.0),
-    );
-    build(&sp)
+    )
+}
+
+/// 低い月周回軌道の日照率（[`lunar_spec`] の時系列）。
+fn lunar_sunlit(start: &str, hours: f64) -> Vec<f64> {
+    build(&lunar_spec(start, hours))
         .expect("timeline")
         .iter()
         .map(|s| s.sunlit)
@@ -319,6 +323,64 @@ fn lunar_orbiter_enters_the_earth_umbra_during_a_lunar_eclipse() {
     // 1 週間後は、軌道の一部が月自身の影に入るだけで、全周が蝕にはならない
     let week = lunar_sunlit("2029-07-03T02:00:00Z", 2.0);
     assert!(week.contains(&1.0));
+}
+
+/// 部分月食（2035-08-19、極大 01:11 UT 頃）の日の月周回: 月の影と地球の影が別の区間として出る。
+/// 区間は蝕の境界の探索（`eclipse_intervals`）と一致し（端はサンプルの時刻なので、基本格子の刻みまで内側）、
+/// 月の影は縁が急（半影は数十秒）、地球の半影は数時間続く。
+#[test]
+fn caster_windows_separate_the_moon_and_earth_shadows() {
+    let sp = lunar_spec("2035-08-18T22:00:00Z", 6.0);
+    let orbit = sp.resolved_orbit().expect("orbit");
+    let samples = build(&sp).expect("timeline");
+    let shadows = caster_windows(&orbit, &samples);
+    let casters: Vec<_> = shadows.iter().map(|w| (w.caster, w.central)).collect();
+    assert_eq!(
+        casters,
+        [(CentralBody::Moon, true), (CentralBody::Earth, false)]
+    );
+    let span = sp.sampling.span.value();
+    let track = orbit.track(span, orbit.table_step_s()).expect("track");
+    let exact = eclipse_intervals(&orbit, &track, span, sp.shadow).expect("intervals");
+    for (got, want) in shadows.iter().zip(&exact) {
+        assert_eq!(got.caster, want.caster);
+        for (g, w) in [(&got.outer, &want.outer), (&got.umbra, &want.umbra)] {
+            assert_eq!(g.len(), w.len(), "{:?}", got.caster);
+            for (g, w) in g.iter().zip(w) {
+                assert!((g.start.value() - w.start).abs() <= 30.0);
+                assert!((g.end.value() - w.end).abs() <= 30.0);
+            }
+        }
+    }
+    let (moon, earth) = (&shadows[0], &shadows[1]);
+    for u in &moon.umbra {
+        let o = moon
+            .outer
+            .iter()
+            .find(|o| o.start <= u.start && u.end <= o.end)
+            .expect("the umbra is inside a penumbra window");
+        assert!(o.duration.value() - u.duration.value() < 120.0);
+    }
+    assert!(
+        earth
+            .outer
+            .iter()
+            .any(|o| o.duration.value() > 2.0 * 3600.0)
+    );
+}
+
+/// 地球の周回で影を落とすのは地球だけ。影に入らない期間では何も返さない。
+#[test]
+fn caster_windows_of_an_earth_orbit_hold_the_earth_only() {
+    let sp = spec(ShadowModel::Conical);
+    let samples = build(&sp).expect("timeline");
+    let shadows = caster_windows(sp.orbit(), &samples);
+    assert_eq!(shadows.len(), 1);
+    assert!(shadows[0].central && shadows[0].caster == CentralBody::Earth);
+    assert_eq!(shadows[0].umbra.len(), 1);
+    // 全日照の区間だけなら、影を落とした天体は無い
+    let lit: Vec<_> = samples.into_iter().filter(|s| s.sunlit >= 1.0).collect();
+    assert!(caster_windows(sp.orbit(), &lit).is_empty());
 }
 
 /// `eclipse_intervals` の本影の端は、同じ軌道の時系列のサンプルに入る蝕の境界と同じ時刻で、区間の中のサンプルは日照率 0、

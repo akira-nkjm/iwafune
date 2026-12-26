@@ -236,6 +236,7 @@ mod tests {
             sun_dir_eci: sat_astro::math::Vec3::X,
             sun_distance_m: sat_astro::constants::AU,
             sunlit,
+            shadow: sat_astro::shadow::ShadowFactors::central_only(sunlit),
             q_body_to_eci: sat_astro::math::Quat::IDENTITY,
         };
         assert!(is_sunlit(&sample(1.0)) && is_sunlit(&sample(0.5)));

@@ -50,4 +50,8 @@ sequence_timing: SequenceTiming,
 /**
  * 最長継続時間の評価で下に敷く基本のモード（`power.energy_balance` と同じ）
  */
-base_mode: string | null, };
+base_mode: string | null, 
+/**
+ * 蝕の負荷に切り替える日照率のしきい値（`power.energy_balance` と同じ。時系列の逆算だけが使う）
+ */
+eclipse_load_threshold: number | null, };

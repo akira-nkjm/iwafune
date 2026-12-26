@@ -184,6 +184,7 @@ fn series(times: Vec<f64>, samples: &[GeometrySample]) -> Series {
                 samples.iter().map(|s| s.spe_rad).collect(),
             ),
         ],
+        shadows: Vec::new(),
     }
 }
 

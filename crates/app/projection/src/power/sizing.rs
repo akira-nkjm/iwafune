@@ -1,8 +1,8 @@
 //! 電源サイジングへの写し替え。最長蝕の計算は解析に渡す。SAP と姿勢則は電力収支と同じものを渡す。
 use super::sequence;
 use super::{
-    attitude_timeline, base_mode, batteries, max_duration, mode_law_map, mode_load_input,
-    power_key, solar_array,
+    attitude_timeline, base_mode, batteries, eclipse_load_threshold, max_duration, mode_law_map,
+    mode_load_input, power_key, solar_array,
 };
 use crate::parts::by_role;
 use crate::quantity::setting_opt;
@@ -66,6 +66,7 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
             sequence,
             sequence_timing,
             base_mode: base_mode(ctx),
+            eclipse_load_threshold: eclipse_load_threshold(ctx),
         })
     })
 }
