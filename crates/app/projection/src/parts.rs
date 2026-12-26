@@ -120,17 +120,6 @@ pub fn in_system<'a>(
         .filter(move |p| p.system == Some(system))
 }
 
-/// 属性が設定されている部品（ID 順）。
-pub fn with_attr<'a>(
-    ctx: &'a Context<'_>,
-    attr: &'a str,
-) -> impl Iterator<Item = &'a ResolvedPart> + 'a {
-    ctx.resolved
-        .parts
-        .values()
-        .filter(move |p| p.value(attr).is_some())
-}
-
 /// スカラーの nominal を `Qty<D>` で。無ければ `PART.attr` を記録。
 pub fn part_qty<D: Dimension>(
     ctx: &Context<'_>,
@@ -175,25 +164,84 @@ pub fn direction_body(
 /// 1 台の状態ごとの値の表（`sat_analysis::modes::StateValues`。員数は掛けず、解析に `count` で渡す）。
 /// 状態ごとの値はそのまま `by_state`、スカラーは `default`（どの状態でもその値）。値が無いか、スカラーでも
 /// 状態ごとでもなければ `None`。**状態ごとの値の写し替えはこれだけ**（電源・C&DH・熱）。
+/// 読めない値（単位が読めない・単位の次元が `D` と違う）は表に入れず、ほかの状態の読めた値は残す。
+/// 読めない値があることを不足入力にするときは [`state_values_written`]。
 pub fn state_values<D: Dimension>(
     ctx: &Context<'_>,
     p: &ResolvedPart,
     attr: &str,
 ) -> Option<StateValues<D>> {
-    match ctx.attr(p, attr)? {
-        SiValue::ByState(map) => Some(StateValues {
+    use fune_model::value::Value;
+    let value = ctx.attr(p, attr);
+    let qty = |s: &SiScalar| Qty::from_raw(ctx.read(s));
+    let authored = p.attr.get(attr).and_then(|v| v.authored.as_ref());
+    if let Some(Value::ByState(cells)) = authored {
+        // 解決した値は、1 つでも単位が読めなければ表ごと無いので、書かれた値を状態ごとに読む
+        return Some(StateValues {
             default: None,
-            by_state: map
+            by_state: cells
                 .iter()
-                .map(|(s, v)| (s.clone(), Qty::from_raw(ctx.read(v))))
+                .filter_map(|(s, c)| Some((s.clone(), qty(&si_scalar::<D>(&c.value)?))))
                 .collect(),
-        }),
-        SiValue::Scalar(s) => Some(StateValues {
-            default: Some(Qty::from_raw(ctx.read(s))),
+        });
+    }
+    match (value?, authored) {
+        (SiValue::Scalar(_), Some(Value::Scalar(s))) if si_scalar::<D>(s).is_none() => None,
+        (SiValue::Scalar(s), _) => Some(StateValues {
+            default: Some(qty(s)),
             by_state: BTreeMap::new(),
+        }),
+        (SiValue::ByState(map), _) => Some(StateValues {
+            default: None,
+            by_state: map.iter().map(|(s, v)| (s.clone(), qty(v))).collect(),
         }),
         _ => None,
     }
+}
+
+/// 任意の状態ごとの値。**書かれていなければ `None`（記録しない）。書かれているのに読めない値があれば、対象を名指しして不足入力に
+/// 記録する**（[`Context::scalar_written`] の状態ごとの値版。読めない部品を外すと、合計が黙って小さくなる）。
+/// 一部の状態だけが読めないときも記録し、読めた状態の値を返す（読めた値だけで分かる上限の違反を見落とさないため）。
+pub fn state_values_written<D: Dimension>(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    attr: &str,
+    reason: &str,
+    m: &mut MissingInputs,
+) -> Option<StateValues<D>> {
+    use fune_model::value::Value;
+    let table = state_values(ctx, p, attr);
+    let partial = match p.attr.get(attr).and_then(|v| v.authored.as_ref()) {
+        Some(Value::ByState(cells)) => cells.values().any(|c| si_scalar::<D>(&c.value).is_none()),
+        _ => false,
+    };
+    if partial || (table.is_none() && has_value(p, attr)) {
+        m.push(Target::attr(&p.id, attr), reason);
+    }
+    table
+}
+
+/// 読めない状態の値を 0 として数える表（読めた状態の寄与だけの下限。読めない値がいくつでも、実際の平均はこれ以上）。
+/// **上限をすでに超えているかを見るときだけに使い、合計としては出さない。**
+pub(crate) fn unreadable_as_zero<D: Dimension>(table: &mut StateValues<D>) {
+    table.default = table.default.or(Some(Qty::ZERO));
+}
+
+/// 書かれたスカラーの SI の値。単位が読めないか、次元が `D` と違えば `None`（単位を書いていない値は SI として読む）。
+fn si_scalar<D: Dimension>(s: &fune_model::value::Scalar) -> Option<SiScalar> {
+    use fune_model::value::{Quantity, Value};
+    if !s.unit.is_empty() {
+        crate::quantity::si::<D>(&Quantity::new(s.value, s.unit.clone())).ok()?;
+    }
+    match fune_model::resolve::si_value(&Value::Scalar(s.clone())).ok()? {
+        SiValue::Scalar(v) => Some(v),
+        _ => None,
+    }
+}
+
+/// 属性に値があるか（読めた値・種別の既定値・書かれているのに読めない値のどれか）。値を持つ部品を、読めないものも外さずに選ぶのに使う。
+pub fn has_value(p: &ResolvedPart, attr: &str) -> bool {
+    p.value(attr).is_some() || written(p, attr)
 }
 
 /// 属性に値が書かれているか（種別の既定値ではなく、部品かカタログ品が書いた値。単位が読めなくて SI にできない値も含む）。

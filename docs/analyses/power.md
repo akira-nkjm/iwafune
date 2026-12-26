@@ -133,7 +133,7 @@ Equation (3) assumes that every part is in its highest state at the same moment.
 
 ### Checks and verdicts
 
-No criterion is applied. The warning keys `unassigned`, `missing_value` and `unknown_part` mark incomplete sums. An inconsistent state list (a share outside 0 to 1, `active` above `count` and the like) is an input error. Consumption against an allocation is judged by the [power budget](budgets.md).
+No criterion is applied. The warning keys `unassigned`, `missing_value` and `unknown_part` mark incomplete sums. An inconsistent state list (a share outside 0 to 1, `active` above `count` and the like) is an input error. Consumption against an allocation is judged by the [power budget](budgets.md). A part whose `power` is written but cannot be read (an unknown unit, a wrong dimension, or neither a value nor a value per state) is a missing input naming the part, for every analysis that uses the mode loads; it is not left out of the sums.
 
 ### Worked example
 
