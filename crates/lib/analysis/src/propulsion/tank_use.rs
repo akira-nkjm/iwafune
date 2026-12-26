@@ -168,7 +168,7 @@ pub(super) fn account(
             let surplus = remaining - res;
             let end_short = (short[i].is_none()
                 && -surplus > SHORT_TOLERANCE * (1.0 + residual) * used)
-                .then(|| Shortfall {
+                .then_some(Shortfall {
                     maneuver: None,
                     kg: -surplus,
                 });

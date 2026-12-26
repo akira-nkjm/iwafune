@@ -73,7 +73,7 @@ fn evaluate(
         }
     }
     let along = torque.dot(dump);
-    let time = (along > 0.0).then(|| momentum / along);
+    let time = (along > 0.0).then_some(momentum / along);
     UnloadTimeRcsResult {
         label: label.to_owned(),
         momentum_direction: h_hat,

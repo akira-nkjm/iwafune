@@ -99,7 +99,7 @@ The [CLI guide](cli.md#shared-catalogs) shows the extra step for shared catalogs
 
 ## From source
 
-Use this when no release binary fits your platform. You need Rust 1.100 or later, Node.js 24 or later, and pnpm. The GUI is built first, because the `fune` binary serves the built files:
+Use this when no release binary fits your platform. You need Rust 1.101 or later, Node.js 24 or later, and pnpm. The GUI is built first, because the `fune` binary serves the built files:
 
 ```bash
 pnpm -C web install && pnpm -C web build
