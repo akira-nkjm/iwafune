@@ -247,3 +247,31 @@ fn unreadable_values_without_modes_exit_with_one() {
         assert_eq!(json, post_json(&rt, &root, &uri, json!({ "ops": [] })));
     }
 }
+
+/// 書かれているのに読めない消費電力は、電力と熱のモード表示で部品を消さずに不足入力になり、終了コードは表でも `--json` でも 1
+/// （HTTP と同じ JSON）。電力のバジェットも、その部品を除いた合計を出さない。
+#[test]
+fn an_unreadable_power_exits_with_one_in_the_power_and_thermal_modes() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t, root) = demo_copy();
+    let path = root.join("parts/cdh/OBC.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let bad = format!("{text}\n[attr.power]\nvalue = 5.0\nunit = \"furlong\"\n");
+    std::fs::write(&path, bad).unwrap();
+    for system in ["power", "thermal"] {
+        let args = ["mode", "view", system];
+        let (code, table) = cli(&root, &args);
+        assert_eq!(code, Some(1), "{system}");
+        assert!(String::from_utf8(table).unwrap().contains("OBC.power"));
+        assert_eq!(cli(&root, &["--json", "mode", "view", system]).0, Some(1));
+        let json = cli_json(&root, &args);
+        assert_eq!(json["missing"][0]["path"], "OBC.power");
+        assert!(json["modes"][0]["sunlit"]["parts"]["OBC"].is_null());
+        assert!(json["modes"][0]["sunlit"]["total"].is_null());
+        let uri = format!("/api/v1/system_modes/{system}");
+        assert_eq!(json, post_json(&rt, &root, &uri, json!({ "ops": [] })));
+    }
+    let budget = cli_json(&root, &["budget", "power"]);
+    assert!(budget["total"].is_null());
+    assert_eq!(budget["missing"][0]["path"], "OBC.power");
+}

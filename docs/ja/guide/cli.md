@@ -436,6 +436,8 @@ Sunlit
 
 `fune mode view power --analyzed` は、モードごとの電力バジェットと、電池の値の不一致など電力収支全体の判定を表示します。全体の判定は **Power balance checks** に載ります（JSON では、判定があるときに最上位の `checks` に載ります）。警告だけならコマンドは成功します。解析付きの表示で存在しない `--case <ID>` を指定すると、設計書の書き出しと同じく `not_found` を返し、終了コードは 2 になります。電力収支は、最長継続時間が解析期間に収まらないときは DoD とエネルギー収支を警告にします。
 
+`fune mode view power` と `fune mode view thermal` では、書かれているのに読めない消費電力（たとえば未知の単位）の部品は値なしで表に残り、合計も値なしになります。その部品は入力不足として報告されるので、終了コードは 1 になります。熱では、読めない `heat_fraction` と、`heat_fraction` を書いていないときの読めない `rf_output` も同じ扱いです（`heat_fraction` を書いてあればそれを優先し、`rf_output` は使いません）。
+
 並びに解析刻みより短い区間があるとき、`fune analyze power.energy_balance` は `sequence_resolution` を出します。
 
 シーケンスは継続時間つきのモードを順に並べたものです。電力の解析は使用中のシーケンスをシミュレーションします。`fune sequence ls` は一覧を表示し、`fune sequence set` は 1 つを丸ごと書き、`fune sequence rm` は 1 つを削除します。
@@ -563,7 +565,7 @@ requirement.source_missing
 
 末尾の警告は `--source <ID>` を求めています。そのほかのオプションは`--statement-en`、`--label`、`--tolerance`、`--min`/`--max`（範囲）、`--value-from`/`--tolerance-from`/`--min-from`/`--max-from`（その量の出典を `'{"source":"lv_icd","at":"p.4"}'` のような JSON オブジェクトで渡します。キーは `source`、`at`、`note`）、`--all-cases true|false`、`--cases a,b`、`--derives-from R_A,R_B`（上位の要求）、`--input mission_duration` です。`fune requirement set` は要求全体を置き換えます。`fune requirement rm` は要求を削除します。
 
-適合表は判定を集めたものです。違反があると、終了コード 1 で終わります。集計対象の部品（電力では集計したモードの部品）が未計上の場合、推薬の入力が不足している場合、または推薬解析が失敗した場合は、違反が確認されていないケースを未検証とし、理由を示します。`budget/allocation.toml` の行が読めなくても（次元の違う単位など）、要求の上限との比較は止めず、判定に（未検証のケースではその理由に）その行の誤りを添えて示します（`fune budget` そのものは、行を直すまで失敗します）。
+適合表は判定を集めたものです。違反があると、終了コード 1 で終わります。集計対象の部品（電力では集計したモードの部品）が未計上の場合、推薬の入力が不足している場合、または推薬解析が失敗した場合は、違反が確認されていないケースを未検証とし、理由を示します。書かれているのに読めない消費電力やデータレートの部品があると、そのバジェットの合計は出ません。このときは、読める値だけで上限を超えていれば違反、超えていなければ未検証です。部品の一部の状態だけが読めないときは、その部品の読める状態の値を時間割合を掛けてこの判定に使い、読めない状態は 0 として数えます。`budget/allocation.toml` の行が読めなくても（次元の違う単位など）、要求の上限との比較は止めず、判定に（未検証のケースではその理由に）その行の誤りを添えて示します（`fune budget` そのものは、行を直すまで失敗します）。
 
 ```console
 $ fune requirement compliance

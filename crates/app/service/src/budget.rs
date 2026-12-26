@@ -6,7 +6,7 @@
 
 use crate::dto::{
     BudgetBasis, BudgetHeadline, BudgetKind, BudgetPropellant, BudgetRequest, BudgetRow,
-    BudgetTotal, BudgetUncounted, BudgetView, FillRatio,
+    BudgetTotal, BudgetUncounted, BudgetView, FillRatio, QuantityView,
 };
 use crate::error::{Result, ServiceError};
 use crate::session::Session;
@@ -17,6 +17,7 @@ use fune_model::id::Id;
 use fune_model::path::SettingPath;
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
+use sat_analysis::spec::Verdict;
 use sat_units::typed::{Information, Qty, Time};
 use std::rc::Rc;
 
@@ -55,7 +56,17 @@ pub(crate) fn budget_totals_cached(
 ) -> Result<Rc<BudgetTotals>> {
     session.cached_result(&(kind, case, "totals"), || {
         let (view, rows_error) = budget_view(session.snapshot(), kind, case, Rows::Skippable)?;
-        Ok(BudgetTotals { view, rows_error })
+        let known_violation = if view.missing.is_empty() {
+            None
+        } else {
+            // 読めた値だけで数えられなければ、`view` の不足入力だけを返す
+            known_violation(session.snapshot(), kind, case).unwrap_or_default()
+        };
+        Ok(BudgetTotals {
+            view,
+            rows_error,
+            known_violation,
+        })
     })
 }
 
@@ -63,6 +74,41 @@ pub(crate) fn budget_totals_cached(
 pub(crate) struct BudgetTotals {
     pub view: BudgetView,
     pub rows_error: Option<String>,
+    /// 入力が足りず合計は無いが、読めた値だけで上限を超えているとき（[`known_violation`]）
+    pub known_violation: Option<KnownViolation>,
+}
+
+/// 読めた値だけの合計と、上限までの余裕（負。実際の合計はこれ以上）。
+pub(crate) struct KnownViolation {
+    pub total: QuantityView,
+    pub margin: Option<QuantityView>,
+}
+
+/// 書かれているのに読めない値があって合計が出ないとき、読めた値だけで上限を超えているか（読めない値がいくつでも違反）。
+/// 超えていなければ何も言えないので None。質量は読めない値を不足入力にしないので、ここには来ない。
+fn known_violation(
+    s: &Snapshot,
+    kind: BudgetKind,
+    case: Option<&str>,
+) -> Result<Option<KnownViolation>, Uncounted> {
+    let ctx = Context::new(&s.design, &s.resolved, case)?;
+    let items = match kind {
+        BudgetKind::Mass => return Ok(None),
+        BudgetKind::Power => power::readable_items(&ctx)?,
+        BudgetKind::Data => match data::count_readable(&ctx)? {
+            Some(data) => vec![BudgetItem::counted("", data.total.value(), 1)],
+            None => return Ok(None),
+        },
+    };
+    let (limit, system_margin) = allocated(&s.design, kind);
+    let r = rollup(&items, limit, system_margin)?;
+    let q = |v: f64| quantity_auto(v, kind.dimension());
+    Ok(
+        (r.verdict == Some(Verdict::Violation)).then(|| KnownViolation {
+            total: q(r.total_with_growth),
+            margin: r.margin.map(q),
+        }),
+    )
 }
 
 /// 配分の行を読めないとき、誤りにするか（直接のバジェット）、行を空にして合計だけ返すか（要求の適合表）。
