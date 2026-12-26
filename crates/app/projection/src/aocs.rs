@@ -419,8 +419,10 @@ pub fn sensor_fov_for_mode(
 ) -> Result<SensorFovInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let t = timeline::timeline_over(ctx, mode, SamplingSpan::OrbitAverage, &mut m);
-    let angle = |p: &fune_model::resolve::ResolvedPart, a: &str| {
-        ctx.scalar(p, a).map(Qty::<Angle>::from_raw)
+    // 書かれているのに読めない視野・禁止角は、無いこと（禁止角なし）にせず不足入力にする
+    let angle = |p: &fune_model::resolve::ResolvedPart, a: &str, m: &mut MissingInputs| {
+        ctx.scalar_written::<Angle>(p, a, "Sensor field of view or exclusion angle", m)
+            .map(Qty::<Angle>::from_raw)
     };
     let sensors: Vec<SensorFovSensor> = ctx
         .resolved
@@ -437,10 +439,10 @@ pub fn sensor_fov_for_mode(
                     "Boresight direction (part frame)",
                     &mut m,
                 )?,
-                fov_half_angle: angle(p, "fov_half_angle"),
-                exclusion_sun: angle(p, "exclusion_sun"),
-                exclusion_earth: angle(p, "exclusion_earth"),
-                exclusion_moon: angle(p, "exclusion_moon"),
+                fov_half_angle: angle(p, "fov_half_angle", &mut m),
+                exclusion_sun: angle(p, "exclusion_sun", &mut m),
+                exclusion_earth: angle(p, "exclusion_earth", &mut m),
+                exclusion_moon: angle(p, "exclusion_moon", &mut m),
                 max_intrusion_fraction: ctx
                     .criterion("aocs.sensor_fov", &sat_checkkey::sensor_intrusion(&p.id))
                     .map(|c| Fraction::new(c.si)),
