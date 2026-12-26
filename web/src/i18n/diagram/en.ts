@@ -39,9 +39,13 @@ export const diagramEn: typeof diagramJa = {
     autoLayoutSummary: "Reset group and card positions",
     foldGroup: "Fold this group",
     unfoldGroup: "Unfold this group",
+    foldAssembly: "Fold this assembly",
+    unfoldAssembly: "Unfold this assembly",
     foldedParts: (n: number) => `${n} ${n === 1 ? "part" : "parts"}`,
     loosePorts: (n: number) => `${n} ${n === 1 ? "port" : "ports"} without a line`,
     resizeSummary: (id: string) => `Resize ${id}`,
+    moveUndone:
+      "The diagram changed while you were moving it, so the move was undone. Please try again.",
     moveSummary: (ids: string) => `Move ${ids}`,
     connectSummary: (port: string, net: string) => `Connect ${port} to ${net}`,
     detachSummary: (ports: string) => `Disconnect ${ports}`,
@@ -101,6 +105,8 @@ export const diagramEn: typeof diagramJa = {
       removeConfirm: "Delete",
     },
     newNet: {
+      changed:
+        "The design has changed since you picked these ports. Close this and connect them again",
       title: "Connect with a new net",
       description: (a: string, b: string) =>
         `Puts ${a} and ${b} on a new net (nets/<ID>.toml and the two part files).`,

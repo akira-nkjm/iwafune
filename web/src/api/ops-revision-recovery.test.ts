@@ -42,8 +42,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 const applyingNow = (qc: QueryClient) => qc.isMutating({ mutationKey: keys.applyOps }) > 0;
 
 /** `useDryRun` と同じ: 設計が読み直されるか、確定の最中かが変わったら、今の revision で問い合わせの設定を作り直す */
-function watchDryRun(qc: QueryClient) {
-  const options = () => dryRunOptions(qc, OPS, applyingNow(qc));
+function watchDryRun(qc: QueryClient, read?: string) {
+  const options = () => dryRunOptions(qc, OPS, applyingNow(qc), read);
   const observer = new QueryObserver(qc, options());
   let last = "";
   const rebuild = () => {
@@ -174,6 +174,15 @@ describe("dry_run の版ずれからの回復", () => {
     await settle();
     expect(dry.observer.getCurrentResult().data?.cli).toEqual(["fune x"]);
     expect(server.dryRuns).toEqual(["r1", "r2", "r3"]);
+    dry.stop();
+  });
+
+  it("ops を作るのに読んだ revision を渡すと、設計は読み直すが、新しい revision では試さない", async () => {
+    const dry = watchDryRun(qc, "r1");
+    await settle();
+    expect(dry.observer.getCurrentResult().error?.revisionConflict).toBe(true);
+    expect(server.dryRuns).toEqual(["r1"]);
+    expect(server.designReads).toBeGreaterThan(0);
     dry.stop();
   });
 

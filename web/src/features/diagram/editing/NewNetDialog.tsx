@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { quantityOf } from "@/api/op-values";
-import type { NetKind, Op, QuantityView } from "@/api/types";
+import { useApplying } from "@/api/ops";
+import type { DesignView, NetKind, Op, QuantityView } from "@/api/types";
 import { useT } from "@/i18n";
 import { Field } from "@/kit/forms/Field";
 import { NativeSelect } from "@/kit/forms/NativeSelect";
@@ -17,6 +18,8 @@ type End = { part: string; port: string };
 /** 未接続のポートどうしを繋いだとき: 新しいネットを作り（CreateNet）、両方のポートをそこに入れる（SetPort） */
 export function NewNetDialog({
   view,
+  design,
+  revision,
   a,
   b,
   open,
@@ -24,6 +27,10 @@ export function NewNetDialog({
 }: {
   /** 今の図（電源の図ならネットの種類の初期値を電源にする） */
   view: DiagramView;
+  /** いまの設計（開いている間に変わっていないかを見る） */
+  design: DesignView | undefined;
+  /** 2 つのポートを選んだときの設計の revision */
+  revision: string | undefined;
   /** 繋いだ 2 つのポート */
   a: End;
   b: End;
@@ -46,9 +53,15 @@ export function NewNetDialog({
     [],
   );
 
+  const ends = [`${a.part}.${a.port}`, `${b.part}.${b.port}`];
+  // 選んだあとに設計が変わったら、繋ぎ直してもらう（端子がほかのネットに入ったり、同じ ID の別の部品に替わったりして
+  // いることがある）
+  const changed = design?.project.revision !== revision;
+  // 自分の確定で設計が進んでから閉じるまでの間は、知らせない
+  const applying = useApplying();
   const railOk = kind !== "power" || rail.text.trim() === "" || rail.ok;
   const ops: Op[] | null =
-    id && railOk
+    id && railOk && !changed
       ? [
           {
             op: "create_net",
@@ -66,8 +79,7 @@ export function NewNetDialog({
         ]
       : null;
   // ID の規則と重複はサーバー（dry_run）が検査する
-  const failed = useOpCheck(ops).failed;
-  const ends = [`${a.part}.${a.port}`, `${b.part}.${b.port}`];
+  const failed = useOpCheck(ops, revision).failed;
   return (
     <OpDialog
       open={open}
@@ -75,9 +87,11 @@ export function NewNetDialog({
       title={tn.title}
       description={tn.description(ends[0] ?? "", ends[1] ?? "")}
       ops={ops}
+      revision={revision}
       summary={tn.summary(id)}
       confirmLabel={tn.confirm}
     >
+      {changed && !applying && <p className="text-neg-ink text-xs">{tn.changed}</p>}
       <div className="grid grid-cols-2 gap-3">
         <Field label={tn.id} htmlFor="net-id">
           <TextInput

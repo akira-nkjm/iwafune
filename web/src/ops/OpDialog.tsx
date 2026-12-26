@@ -39,6 +39,7 @@ export function OpDialog({
   description,
   children,
   ops,
+  revision,
   summary,
   confirmLabel,
   destructive,
@@ -52,6 +53,8 @@ export function OpDialog({
   description?: ReactNode;
   children?: ReactNode;
   ops: Op[] | null;
+  /** `ops` を作るのに読んだ設計の revision。検査も確定もこれで行う。省くと、そのときにキャッシュにある設計のもの */
+  revision?: string;
   summary: string;
   confirmLabel?: string;
   destructive?: boolean;
@@ -67,12 +70,14 @@ export function OpDialog({
   // 成功したあとは検査もプレビューも止める。成功で設計が読み直されて revision が進んでも、閉じるまでの間に
   // 同じ Op の dry_run を新しい revision へ取り直さない（消した対象は 404、足した対象は 409 になる）
   const live = open && !apply.isSuccess;
-  const check = useOpCheck(live ? ops : null);
+  // 送っている間は、送ったものを出しておく（確定で設計が進んで呼び手の ops が変わっても、閉じるまで表示を替えない）
+  const shown = apply.isPending ? apply.variables.ops : ops;
+  const check = useOpCheck(live ? shown : null, revision);
   const submit = () => {
     if (!ops) return;
     onBeforeApply?.();
     // 設計の再読込で詳細が消えても、閉じる処理と選び直しを最後まで実行する。
-    void apply.mutateAsync({ ops, summary }).then(
+    void apply.mutateAsync({ ops, summary, revision }).then(
       (result) => {
         onOpenChange(false);
         onDone?.(result);
@@ -96,7 +101,7 @@ export function OpDialog({
           }}
         >
           {children}
-          {live && <OpPreview ops={ops} reserve />}
+          {live && <OpPreview ops={shown} revision={revision} reserve />}
           {apply.isError && <p className="text-neg-ink text-xs">{apply.error.message}</p>}
           <DialogFooter>
             <Button
