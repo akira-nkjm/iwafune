@@ -19,7 +19,7 @@ import type { Box, Pt } from "../layout/geometry";
 import { TITLE_H } from "../layout/geometry";
 import { endNamesBox, labelBox, overlaps, placeLabels } from "../layout/labels";
 import { followEnds, orthogonal, storedRoute } from "../layout/routes";
-import { endNames } from "../model";
+import { type DiagramEdge, endNames } from "../model";
 import { jumpPath, labelPoint } from "./jumps";
 import { LineStoreContext, useDrawnLabel, useOtherLines } from "./line-store";
 
@@ -28,6 +28,8 @@ export type RoutedEdgeType = Edge<
     routeKey: string;
     /** 線のネット（同じネットの線どうしは交差に飛び越しを入れない） */
     nets: string[];
+    /** 消したときに切り離すポート（まとめたカードでは null） */
+    detach: DiagramEdge["detach"];
     manual?: ViewEdge;
     /** `manual` を読んだ設計の revision */
     revision?: string;

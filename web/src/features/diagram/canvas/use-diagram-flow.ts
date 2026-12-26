@@ -9,6 +9,7 @@ import {
   type SentMove,
   savedLayout,
   savedView,
+  sizeToSend,
   snap,
   withMoves,
 } from "../editing/saved";
@@ -177,6 +178,8 @@ interface Placed {
   parts?: DesignView["parts"];
   /** 手で決めた位置（保存待ちの移動を含む） */
   saved?: ReadonlyMap<string, ViewNodePos>;
+  /** 読んだ設計にある、手で決めた位置（保存待ちの移動を含まない） */
+  stored?: ReadonlyMap<string, ViewNodePos>;
   revision?: string;
 }
 
@@ -290,22 +293,30 @@ export function useDiagramFlow(
       ),
     );
     setEdges(edges);
-    setPlaced({ model, parts, saved, revision });
-  }, [d, parts, revision, model, layout, saved, onResized, onToggleFold, setNodes, setEdges]);
+    setPlaced({ model, parts, saved, stored, revision });
+  }, [
+    d,
+    parts,
+    revision,
+    model,
+    layout,
+    saved,
+    stored,
+    onResized,
+    onToggleFold,
+    setNodes,
+    setEdges,
+  ]);
   // 動かし始めたノードのもとになった図
   const grabbed = useRef<Grabbed>({ model: null, sizes: new Map() });
   const onNodeDragStart = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
       const folded = new Set(placed.model?.cards.filter((c) => c.folded).map((c) => c.id));
-      // 大きさは始めたときのものを送る（始めたときの revision を付けて送ることがあるので、あとで読んだ設計の大きさを混ぜない）。
-      // たたんだカードは位置だけを変え、開いたときの大きさ（手で決めていなければ無し）はそのまま残す
+      // 大きさは始めたときのものを送る（始めたときの revision を付けて送ることがあるので、あとで読んだ設計の大きさを混ぜない）
       const sizes = new Map(
         (dragged.length > 0 ? dragged : [node]).map((n) => {
-          const open = placed.saved?.get(viewIdOf(n.id));
-          const size = folded.has(n.id)
-            ? { w: open?.w ?? null, h: open?.h ?? null }
-            : { w: n.width ? snap(n.width) : null, h: n.height ? snap(n.height) : null };
-          return [n.id, size] as const;
+          const [stored, saved] = [placed.stored, placed.saved].map((m) => m?.get(viewIdOf(n.id)));
+          return [n.id, sizeToSend(n, folded.has(n.id), stored, saved)] as const;
         }),
       );
       grabbed.current = { ...placed, sizes };

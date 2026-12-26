@@ -27,6 +27,22 @@ export function samePos(a: ViewNodePos | undefined, b: ViewNodePos | undefined):
   );
 }
 
+/**
+ * 位置と一緒に送る大きさ。ふつうは描いている大きさ `drawn` を送る。たたんだカード（`folded`。描いているのはカードの大きさ）と、
+ * 送った大きさをまだ設計から読み直していないものは、読んだ設計の大きさ `stored`（手で決めていなければ無し）のままにする。
+ * 読み直しに失敗している間に、ほかの人が元に戻した大きさを、書き戻さないように
+ */
+export function sizeToSend(
+  drawn: { width?: number; height?: number },
+  folded: boolean,
+  stored: ViewNodePos | undefined,
+  saved: ViewNodePos | undefined,
+): Pick<ViewNodePos, "w" | "h"> {
+  const [w, h] = [stored?.w ?? null, stored?.h ?? null];
+  if (folded || (saved?.w ?? null) !== w || (saved?.h ?? null) !== h) return { w, h };
+  return { w: drawn.width ? snap(drawn.width) : null, h: drawn.height ? snap(drawn.height) : null };
+}
+
 /** 送った編集。保存の最中（返事を待っている間）は `saving` */
 export interface Sent {
   saving: boolean;

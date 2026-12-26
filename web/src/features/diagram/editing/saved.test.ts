@@ -8,6 +8,7 @@ import {
   samePos,
   savedLayout,
   savedView,
+  sizeToSend,
   withMoves,
 } from "./saved";
 
@@ -25,6 +26,25 @@ it("位置と大きさがすべて同じときだけ、同じ位置とみなす"
   expect(samePos(row, { ...row })).toBe(true);
   expect(samePos(row, { ...row, x: 30 })).toBe(false);
   expect(samePos(row, { ...row, w: 300 })).toBe(false);
+});
+
+describe("位置と一緒に送る大きさ", () => {
+  const row = (w: number | null, h = w): ViewNodePos => ({ id: "bus", x: 0, y: 0, w, h });
+  const drawn = { width: 304, height: 198 };
+
+  it("描いている大きさを送る。たたんだカードは、開いたときの大きさを変えない", () => {
+    expect(sizeToSend(drawn, false, undefined, undefined)).toEqual({ w: 300, h: 200 });
+    expect(sizeToSend(drawn, false, row(500), row(500))).toEqual({ w: 300, h: 200 });
+    expect(sizeToSend(drawn, true, row(500), row(500))).toEqual({ w: 500, h: 500 });
+    expect(sizeToSend(drawn, true, undefined, undefined)).toEqual({ w: null, h: null });
+  });
+
+  it("送った大きさを読み直していなければ、読んだ設計の大きさのままにする", () => {
+    for (const folded of [true, false]) {
+      expect(sizeToSend(drawn, folded, row(500), row(700))).toEqual({ w: 500, h: 500 });
+      expect(sizeToSend(drawn, folded, undefined, row(700))).toEqual({ w: null, h: null });
+    }
+  });
 });
 
 describe("送った移動", () => {

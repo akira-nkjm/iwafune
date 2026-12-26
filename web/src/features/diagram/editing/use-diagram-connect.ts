@@ -37,23 +37,22 @@ export function useDiagramConnect(model: DiagramModel | null, design: DesignView
   );
   const onEdgesDelete = useCallback(
     (removed: Edge[]) => {
-      if (!model) return;
-      const ops = removed.flatMap((r) => {
-        const e = model.edges.find((x) => x.id === r.id);
-        return e?.detach
-          ? [{ op: "set_port" as const, part: e.detach.part, port: e.detach.port, net: null }]
-          : [];
-      });
+      // 切り離すポートは、消した線そのものが持つものを使う。辺の ID は連番で、組立品をたたむなどで図が変わると別の線を指すため、
+      // いまの表示モデルから引き直さない
+      const drawn = removed as RoutedEdgeType[];
+      const ops = drawn.flatMap(({ data }) =>
+        data?.detach ? [{ op: "set_port" as const, ...data.detach, net: null }] : [],
+      );
       if (ops.length === 0) toast.message(getT().diagram.mergedDetach);
       else
         mutate({
           ops,
           summary: getT().diagram.detachSummary(ops.map((o) => `${o.part}.${o.port}`).join(", ")),
           // 消した線を描いた設計のもの。そのあと端子が別のネットに移っていれば、弾かれる
-          revision: (removed[0] as RoutedEdgeType | undefined)?.data?.revision,
+          revision: drawn[0]?.data?.revision,
         });
     },
-    [model, mutate],
+    [mutate],
   );
   return { onConnect, onEdgesDelete, pending, clearPending: () => setPending(null) };
 }

@@ -172,6 +172,7 @@ export function flowEdges(
       data: {
         routeKey: waypointKey(e),
         nets: e.nets,
+        detach: e.detach,
         // ラベルの位置は自動配置が線と重ならないように取ったもの。同じ端子・同じプロトコルの線は 1 本にだけ付ける
         labelAt: layout.labels.get(e.id),
         points: fresh,
