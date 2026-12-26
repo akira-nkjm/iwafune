@@ -6,4 +6,4 @@
 
 pub mod data_budget;
 
-pub use data_budget::{DataBudget, DataBudgetInput, DataBudgetOutput};
+pub use data_budget::{DataBudget, DataBudgetInput, DataBudgetOutput, DataVolumes, data_volumes};

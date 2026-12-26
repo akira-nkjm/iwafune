@@ -22,7 +22,7 @@
 - 最初の軌道は設計の軌道（`conditions/orbit.toml`）で、ケプラー要素に直して使います。時刻、慣性軸、伝播法は[軌道の共通の前提](orbit.md)にあります。
 - マヌーバは `maneuvers/` のファイルです。順序は `Design::ordered_maneuvers` で決まり、`after` のないマヌーバが ID 順に先頭に並び、続くマヌーバは `after` でつなぎます。マヌーバの出発天体は、この順で前のマヌーバが替えた中心天体で、`after` でつながっているかは問いません。データモデルは[設計モデル §7.7](../../model.md)にあります。
 - 乾燥質量は `analysis.propulsion.dry_mass` です。設定がなければ部品の質量特性の総質量を使います。`propulsion.mass_properties` は常に部品の項目を使います。
-- スラスタは役割 `propulsion_thruster` の部品と、マヌーバが `thruster` で指す部品で、`thrust`（N）と `isp`（s）が必須です。タンクは役割 `propellant_tank` の部品で、`tank_volume` が必須、`propellant_mass`（搭載量）は任意です。任意の値（スラスタの定格、`min_impulse_bit`、`power`、タンクの `propellant_mass`、`propellant_density`）が書かれているのに読めないときは、値がないことにせず、部品を名指しした入力不足にします。負の `rated_firings` も同じです。
+- スラスタは役割 `propulsion_thruster` の部品と、マヌーバが `thruster` で指す部品で、`thrust`（N）と `isp`（s）が必須です。タンクは役割 `propellant_tank` の部品で、`tank_volume` が必須、`propellant_mass`（搭載量）は任意です。任意の値（スラスタの定格、`min_impulse_bit`、`power`、タンクの `propellant_mass`、`propellant_density`）が書かれているのに読めないときは、値がないことにせず、部品を名指しした入力不足にします。負の `rated_firings` も同じです。このページの解析のうち、定格と `min_impulse_bit` を読むのは `propulsion.thruster_usage` だけ、`power` を読むのは `propulsion.maneuvers` だけなので、ほかの解析は止まりません。
 - `thruster` のないマヌーバは ΔV だけを求めます（注記 `no_thruster`）。
 - 設定は `analysis.propulsion.dry_mass`、`dv_margin`（既定 0.10）、`residual_fraction`（既定 0.03）、`[launch_window]` の表です。既定値は projection ではなく `crates/lib/analysis/src/propulsion/input.rs` に置いてあります。
 
