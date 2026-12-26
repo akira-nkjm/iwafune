@@ -441,3 +441,48 @@ fn an_unreadable_power_does_not_hide_a_known_violation() {
     assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
     assert!(!fails(&report, false));
 }
+
+/// データ量も同じ: 読めたレートだけで上限を超えていれば違反のまま、超えていなければ未検証。
+/// レートのほかに読めない入力（保持期間）があれば、読めたレートの保持量も下限と言えないので未検証。
+#[test]
+fn an_unreadable_data_rate_does_not_hide_a_known_violation() {
+    let judge = |edits: &[(&str, &str, &str)]| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        for (file, from, to) in edits {
+            let path = tmp.path().join(file);
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(text.contains(from), "{file}: {from}");
+            std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+        }
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        row(&report, "R_STORAGE").clone()
+    };
+    let bad_hk = (
+        "catalog/obc_m7.toml",
+        "{ value = 2.0, unit = \"kbit/s\" }",
+        "{ value = 2.0, unit = \"kg\" }",
+    );
+    let bad_mission = (
+        "catalog/cam_ms_5m.toml",
+        "{ value = 20.0, unit = \"Mbit/s\" }",
+        "{ value = 20.0, unit = \"kg\" }",
+    );
+    let bad_retention = (
+        "analysis/cdh.toml",
+        "{ value = 2.0, unit = \"d\" }",
+        "{ value = 2.0, unit = \"kg\" }",
+    );
+
+    let storage = judge(&[bad_hk]);
+    assert_eq!(storage.verdict, Some(Verdict::Violation), "{storage:?}");
+    assert!(storage.detail.as_deref().unwrap().contains("OBC.hk_rate"));
+    assert!(storage.margin.unwrap() < 0.0);
+
+    let storage = judge(&[bad_mission]);
+    assert_eq!(storage.verdict, None, "{storage:?}");
+    assert_eq!(storage.reason, Some(NotVerifiedReason::MissingInputs));
+
+    let storage = judge(&[bad_hk, bad_retention]);
+    assert_eq!(storage.verdict, None, "{storage:?}");
+}
