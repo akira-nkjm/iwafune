@@ -227,6 +227,9 @@ fn an_unreadable_heat_split_is_a_missing_input() {
     assert_eq!(missing_paths(&d, "thermal.steady"), ["STX.rf_output"]);
     set_value(&mut d, "STX", "heat_fraction", scalar(0.5, ""));
     assert!(missing_paths(&d, "thermal.steady").is_empty());
+    // 割合が書かれていて読めないときも、使わない RF 出力は不足にしない
+    set_value(&mut d, "STX", "heat_fraction", scalar(0.5, "kg"));
+    assert_eq!(missing_paths(&d, "thermal.steady"), ["STX.heat_fraction"]);
 
     let mut d = demo();
     set_value(&mut d, "OBC", "heat_fraction", scalar(0.5, "W"));

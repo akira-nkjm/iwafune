@@ -4,7 +4,7 @@ use super::{mode_analysis_error, mode_values, unreadable_parts};
 use crate::dto::ModeValuesView;
 use crate::error::Result;
 use fune_projection::{Context, MissingInputs};
-use sat_analysis::modes::ModeDef;
+use sat_analysis::modes::{ModeDef, StateValues};
 use sat_analysis::thermal::network::{ThermalModeLoads, ThermalModePart};
 use sat_units::typed::{NamedKind, Power, Qty};
 use std::collections::BTreeSet;
@@ -23,23 +23,26 @@ impl HeatSources {
             return Self::default();
         };
         let mut found = MissingInputs::new();
-        let parts = fune_projection::thermal::heat_sources(ctx, settings, &mut found);
+        let mut parts = fune_projection::thermal::heat_sources(ctx, settings, &mut found);
         let unreadable = unreadable_parts(&found);
+        // 読めない値の部品は、残りの値だけで発熱を計算しない（割合が読めないと、RF 出力が消費電力を超える誤りになりうる）
+        for part in parts.iter_mut().filter(|p| unreadable.contains(&p.id)) {
+            part.power = StateValues::default();
+        }
         missing.extend(found);
         Self { parts, unreadable }
     }
 
-    /// 1 モードの値。読めない値の部品は値なしにし、合計も無しにする（読めた部品だけの部分和にしない）。
+    /// 1 モードの値。読めない値の部品は（電力を空にしてあるので）値なしになり、合計も無しにする（読めた部品だけの部分和にしない）。
     pub(super) fn mode_values(&self, mode: ModeDef) -> Result<ModeValuesView> {
         let loads = ThermalModeLoads {
             mode,
             parts: self.parts.clone(),
         };
         let (parts, checks) = loads.evaluate_parts().map_err(mode_analysis_error)?;
-        let values = parts.into_iter().map(|(id, heat)| {
-            let heat = heat.filter(|_| !self.unreadable.contains(&id));
-            (id, heat.map(Qty::value))
-        });
+        let values = parts
+            .into_iter()
+            .map(|(id, heat)| (id, heat.map(Qty::value)));
         let mut view = mode_values(values, Power::name(), &checks);
         if !self.unreadable.is_empty() {
             view.total = None;

@@ -104,8 +104,9 @@ fn sources(
             let power = state_values_written::<Power>(ctx, p, "power", POWER_REASON, m);
             let why = "Fraction of the power that becomes heat";
             let heat_fraction = ctx.scalar_written::<Dimensionless>(p, "heat_fraction", why, m);
-            // 熱になる割合があれば RF 出力は使わない（`ThermalLoad::dissipation`）ので、読めなくても不足にしない
-            let rf_output = if heat_fraction.is_some() {
+            // 熱になる割合が書かれていれば RF 出力は使わない（`ThermalLoad::dissipation`）ので、RF 出力が読めなくても不足にしない
+            // （割合のほうが読めないときも、不足は割合だけ）
+            let rf_output = if has_value(p, "heat_fraction") {
                 state_values(ctx, p, "rf_output")
             } else {
                 let why = "RF output (a value, or a value per state)";
