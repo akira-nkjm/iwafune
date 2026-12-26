@@ -63,9 +63,7 @@ pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoi
                 id: p.id.clone(),
                 axis: pose::unit_axis(&p.id, axis, m)?,
                 pivot,
-                range: joint
-                    .range
-                    .map(|[min, max]| [Qty::from_raw(min), Qty::from_raw(max)]),
+                range: pose::joint_range(&p.id, joint, m)?,
             })
         })
         .collect()

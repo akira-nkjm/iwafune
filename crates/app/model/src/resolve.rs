@@ -227,12 +227,22 @@ pub struct JointSi {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub track: Option<[f64; 3]>,
-    /// 一定の角度 [rad]（`fixed`。省略は 0）
-    pub angle: f64,
-    /// 動ける範囲 `[min, max]` [rad]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub range: Option<[f64; 2]>,
+    /// 一定の角度 [rad]（`fixed`。省略は 0）。None は、書かれているのに単位が読めない（角度の単位でない）
+    pub angle: Option<f64>,
+    /// 動ける範囲
+    pub range: JointTravel,
+}
+
+/// 関節の動ける範囲。書かれていないことと、書かれているのに読めないことを区別する。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum JointTravel {
+    /// 書かれていない（制限なし）
+    Free,
+    /// `[min, max]` [rad]
+    Range([f64; 2]),
+    /// 書かれているのに単位が読めない（角度の単位でない）
+    Unreadable,
 }
 
 /// 取付 1 段（取付先・取付点の姿勢・取付点に対する自分の姿勢）。

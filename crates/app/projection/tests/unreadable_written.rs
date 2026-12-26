@@ -393,6 +393,61 @@ fn a_zero_joint_axis_is_a_missing_input() {
     );
 }
 
+/// 読めない単位の固定角は 0 とみなさず、読めない範囲は 0 から 0 とみなさない（#837）。関節を使うどの解析でも、関節を持つ部品を
+/// 名指しする。角度を書かない関節は、これまでどおり 0 で計算する。
+#[test]
+fn an_unreadable_joint_angle_or_range_is_a_missing_input() {
+    use fune_model::design::{Joint, JointLaw};
+    let id = "SAP_PY";
+    let with = |edit: &dyn Fn(&mut Joint)| {
+        let mut d = demo();
+        edit(d.parts.get_mut(id).unwrap().joint.as_mut().unwrap());
+        d
+    };
+    let fixed = |angle: Option<Quantity>| {
+        with(&move |j| {
+            *j = Joint::new(j.axis.clone(), JointLaw::Fixed);
+            j.angle = angle.clone();
+        })
+    };
+    let ranged = |unit: &str| {
+        with(&|j| {
+            j.range = Some(RangeValue {
+                min: -10.0,
+                max: 10.0,
+                unit: unit.to_owned(),
+            })
+        })
+    };
+    let angle_readers = [
+        "power.orbit_generation",
+        "structure.interference",
+        "structure.cone_clearance",
+        "thermal.steady",
+    ];
+    for unit in ["furlong", "kg"] {
+        let bad_angle = fixed(Some(Quantity::new(60.0, unit)));
+        let bad_range = ranged(unit);
+        for analysis in angle_readers {
+            assert_eq!(missing_paths(&bad_angle, analysis), [id], "{analysis}");
+            assert_eq!(missing_paths(&bad_range, analysis), [id], "{analysis}");
+        }
+        // 質量特性は範囲だけを走査する
+        let analysis = "structure.mass_properties";
+        assert!(missing_paths(&bad_angle, analysis).is_empty());
+        assert_eq!(missing_paths(&bad_range, analysis), [id]);
+    }
+    for good in [
+        fixed(None),
+        fixed(Some(Quantity::new(60.0, "deg"))),
+        ranged("deg"),
+    ] {
+        for analysis in angle_readers {
+            assert!(missing_paths(&good, analysis).is_empty(), "{analysis}");
+        }
+    }
+}
+
 /// 別の次元の単位で書いた `mass`（長さなど）は、質量として通さず、部品を名指しした不足入力になる（質量特性・荷重・固有振動で共有）。
 #[test]
 fn a_mass_with_the_wrong_dimension_is_a_missing_input() {

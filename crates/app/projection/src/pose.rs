@@ -2,11 +2,11 @@
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use fune_model::resolve::{PoseSi, Resolved};
+use fune_model::resolve::{JointSi, JointTravel, PoseSi, Resolved};
 use fune_model::{Target, design::JointLaw};
 use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange};
 use sat_astro::math::{Quat, Vec3};
-use sat_units::typed::Qty;
+use sat_units::typed::{Angle, Qty};
 
 /// 部品の機体座標での原点の位置 [m] と姿勢（部品 → 機体）。部品が無ければ None。取付の根は自分の `[pose]`
 /// （書かれていなければ原点・恒等）。
@@ -115,6 +115,8 @@ pub(crate) fn joint_motion(
     let joint = ctx.resolved.parts.get(id)?.joint.as_ref()?;
     let (pivot, axis, frame) = joint_pivot_axis(ctx.resolved, id)?;
     let body = |[x, y, z]: [f64; 3]| frame.rotate(Vec3::new(x, y, z));
+    // 範囲と角度の両方が読めなければ、両方を記録する
+    let range = joint_range(id, joint, m);
     let law = match joint.law {
         JointLaw::SunTracking => SolarJointLaw::SunTracking {
             track: body(m.need(
@@ -124,12 +126,35 @@ pub(crate) fn joint_motion(
             )?),
         },
         JointLaw::Fixed => SolarJointLaw::Fixed {
-            angle: Qty::from_raw(joint.angle),
+            angle: Qty::from_raw(m.need(
+                joint.angle,
+                Target::Part { id: id.to_owned() },
+                "The joint `angle` cannot be read as an angle (see `fune check`)",
+            )?),
         },
     };
-    let range = joint.range.map(|[min, max]| SolarJointRange {
-        min: Qty::from_raw(min),
-        max: Qty::from_raw(max),
-    });
+    let range = range?.map(|[min, max]| SolarJointRange { min, max });
     Some((pivot, axis, law, range))
+}
+
+/// 関節の動ける範囲（書かれていなければ `Some(None)`）。書かれているのに読めなければ、制限なしとみなさず、関節を持つ部品を
+/// 名指しして不足入力に記録する（`None`）。
+pub(crate) fn joint_range(
+    part: &str,
+    joint: &JointSi,
+    m: &mut MissingInputs,
+) -> Option<Option<[Qty<Angle>; 2]>> {
+    match joint.range {
+        JointTravel::Free => Some(None),
+        JointTravel::Range(range) => Some(Some(range.map(Qty::from_raw))),
+        JointTravel::Unreadable => {
+            m.push(
+                Target::Part {
+                    id: part.to_owned(),
+                },
+                "The joint `range` cannot be read as an angle (see `fune check`)",
+            );
+            None
+        }
+    }
 }
