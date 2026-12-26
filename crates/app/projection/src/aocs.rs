@@ -143,26 +143,27 @@ fn wheels_in_mode(
     out
 }
 
-/// 空力・太陽輻射圧の面（係数・書かれた面積と圧力中心）と、書かれていない分を出すための部品の箱と重心。
-fn surfaces(
-    ctx: &Context<'_>,
-    center_of_mass: Vec3,
-    m: &mut MissingInputs,
-) -> (
-    Option<DisturbanceSurface>,
-    Option<DisturbanceSurface>,
-    Option<DisturbanceGeometry>,
-) {
+/// 擾乱の計算に使う姿勢系の設定（書かれた面と残留磁気）。
+struct DisturbanceSettings {
+    aero: Option<DisturbanceSurface>,
+    srp: Option<DisturbanceSurface>,
+    residual_dipole: Option<Vec3>,
+}
+
+/// 擾乱の設定を読む。**質量特性とは別に読む**（質量特性を作れない設計でも、書かれているのに読めない設定を不足入力にするため）。
+/// 書かれていない設定は記録しない（部品の箱から出すか、その擾乱を入れない）。
+fn disturbance_settings(ctx: &Context<'_>, m: &mut MissingInputs) -> DisturbanceSettings {
     let s = settings(ctx);
-    let v = |x: Option<&fune_model::value::Vector3>, path: SettingPath, m: &mut MissingInputs| {
+    // ベクトルの設定（パスは設定の次元の表の欄から。単位どおりに SI へ直す）
+    let cp = |x: Option<&fune_model::value::Vector3>, path: SettingPath, m: &mut MissingInputs| {
         x.and_then(|x| vec_qty::<Length>(Some(x), path, "Centre-of-pressure offset (length)", m))
     };
-    let aero_cp = v(
+    let aero_cp = cp(
         s.and_then(|s| s.cp_offset_aero.as_ref()),
         dims::AOCS_CP_OFFSET_AERO.at(&[]),
         m,
     );
-    let srp_cp = v(
+    let srp_cp = cp(
         s.and_then(|s| s.cp_offset_srp.as_ref()),
         dims::AOCS_CP_OFFSET_SRP.at(&[]),
         m,
@@ -188,9 +189,42 @@ fn surfaces(
     };
     let aero = surface(s.and_then(|s| s.drag_coefficient), aero_area, aero_cp);
     let srp = surface(s.and_then(|s| s.srp_coefficient), srp_area, srp_cp);
-    let derived = [(&aero, &aero_area, &aero_cp), (&srp, &srp_area, &srp_cp)]
-        .iter()
-        .any(|(surface, area, cp)| surface.is_some() && (area.is_none() || cp.is_none()));
+    // 部品の箱から出す面は、質量の無い部品の外形も使う
+    if needs_boxes([&aero, &srp]) {
+        for p in ctx.resolved.parts.values() {
+            mass_geometry::written_size(ctx, p, m);
+        }
+    }
+    DisturbanceSettings {
+        aero,
+        srp,
+        residual_dipole: s.and_then(|s| s.residual_dipole.as_ref()).and_then(|x| {
+            vec_qty::<MagneticDipoleMoment>(
+                Some(x),
+                dims::AOCS_RESIDUAL_DIPOLE.at(&[]),
+                "Residual magnetic dipole",
+                m,
+            )
+        }),
+    }
+}
+
+/// 面積か圧力中心が書かれていない（部品の箱から出す）面があるか。
+fn needs_boxes(surfaces: [&Option<DisturbanceSurface>; 2]) -> bool {
+    surfaces
+        .into_iter()
+        .flatten()
+        .any(|s| s.area.is_none() || s.cp_offset.is_none())
+}
+
+/// 面積か圧力中心が書かれていない面があるとき、それを出すための部品の箱と重心。
+fn surface_geometry(
+    ctx: &Context<'_>,
+    surfaces: [&Option<DisturbanceSurface>; 2],
+    center_of_mass: Vec3,
+    m: &mut MissingInputs,
+) -> Option<DisturbanceGeometry> {
+    let derived = needs_boxes(surfaces);
     let boxes = body_boxes::boxes(ctx).boxes;
     if derived && boxes.is_empty() {
         m.push(
@@ -198,39 +232,33 @@ fn surfaces(
             "A part with a size (its box gives the area and the centre of pressure of the aerodynamic and solar-pressure surfaces, unless both are written in the AOCS settings)",
         );
     }
-    let geometry = derived.then(|| DisturbanceGeometry {
+    derived.then(|| DisturbanceGeometry {
         boxes: boxes.into_iter().map(InterferenceBox::from).collect(),
         center_of_mass,
-    });
-    (aero, srp, geometry)
+    })
 }
 
 /// 擾乱の計算に使う機体の性質（慣性・受圧面と圧力中心・残留磁気）。推力誤差は呼び出し側が足す。
 fn spacecraft(
     ctx: &Context<'_>,
+    settings: DisturbanceSettings,
     summary: &MassPropertiesSummary,
     basis: &AttitudeMassProperties,
     m: &mut MissingInputs,
 ) -> DisturbanceSpacecraft {
-    let s = settings(ctx);
-    // ベクトルの設定（パスは設定の次元の表の欄から。単位どおりに SI へ直す）
-    let v = |x: Option<&fune_model::value::Vector3>, path: SettingPath, m: &mut MissingInputs| {
-        x.and_then(|x| {
-            vec_qty::<MagneticDipoleMoment>(Some(x), path, "Residual magnetic dipole", m)
-        })
-    };
-    let (aero, srp, geometry) = surfaces(ctx, summary.center_of_mass, m);
+    let DisturbanceSettings {
+        aero,
+        srp,
+        residual_dipole,
+    } = settings;
+    let geometry = surface_geometry(ctx, [&aero, &srp], summary.center_of_mass, m);
     DisturbanceSpacecraft {
         // 関節があれば、重力傾斜は主慣性モーメントの差が最大の姿勢の慣性、腕は重心の包絡の最悪値（`attitude`）
         inertia: basis.gravity_gradient_inertia,
         aero,
         srp,
         geometry,
-        residual_dipole: v(
-            s.and_then(|s| s.residual_dipole.as_ref()),
-            dims::AOCS_RESIDUAL_DIPOLE.at(&[]),
-            m,
-        ),
+        residual_dipole,
         atmosphere: Default::default(),
         density_scale: None,
         thrust: None,
@@ -290,9 +318,10 @@ pub fn rw_unloading_for_mode(
     let wheels = wheels_in_mode(ctx, mode, true, &mut m);
     let thrusters = thrust::thrusters(ctx, mode, &mut m);
     let attitude = mass_geometry::attitude(ctx, &mut m);
+    let disturbance = disturbance_settings(ctx, &mut m);
     let sc = attitude.as_ref().map(|(mp, basis)| DisturbanceSpacecraft {
         thrust: thrust::disturbance(ctx, mode, &thrusters, mp, &mut m),
-        ..spacecraft(ctx, mp, basis, &mut m)
+        ..spacecraft(ctx, disturbance, mp, basis, &mut m)
     });
     let combined = thrust::combined(ctx, mode, &thrusters, &mut m);
     let rcs = attitude
@@ -430,19 +459,33 @@ pub fn sensor_fov_for_mode(
         .values()
         .filter(|p| p.role.is_some_and(|r| SENSOR_ROLES.contains(&r)))
         .filter_map(|p| {
+            // 視線が無くても角度は読む（読めない角度をまとめて報告するため）
+            let boresight = direction_body(
+                ctx,
+                p,
+                "boresight",
+                "Boresight direction (part frame)",
+                &mut m,
+            );
+            let [
+                fov_half_angle,
+                exclusion_sun,
+                exclusion_earth,
+                exclusion_moon,
+            ] = [
+                "fov_half_angle",
+                "exclusion_sun",
+                "exclusion_earth",
+                "exclusion_moon",
+            ]
+            .map(|a| angle(p, a, &mut m));
             Some(SensorFovSensor {
                 id: p.id.clone(),
-                boresight: direction_body(
-                    ctx,
-                    p,
-                    "boresight",
-                    "Boresight direction (part frame)",
-                    &mut m,
-                )?,
-                fov_half_angle: angle(p, "fov_half_angle", &mut m),
-                exclusion_sun: angle(p, "exclusion_sun", &mut m),
-                exclusion_earth: angle(p, "exclusion_earth", &mut m),
-                exclusion_moon: angle(p, "exclusion_moon", &mut m),
+                boresight: boresight?,
+                fov_half_angle,
+                exclusion_sun,
+                exclusion_earth,
+                exclusion_moon,
                 max_intrusion_fraction: ctx
                     .criterion("aocs.sensor_fov", &sat_checkkey::sensor_intrusion(&p.id))
                     .map(|c| Fraction::new(c.si)),

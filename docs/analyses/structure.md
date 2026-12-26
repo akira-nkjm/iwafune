@@ -49,7 +49,7 @@ Where is the spacecraft's centre of mass and how is its inertia distributed abou
 | Box dimensions and pose | $a_i,b_i,c_i,\mathbf r_i,\mathbf R_i$ | m, m, m, m, 1 | `size`, mount chain and configuration | Point mass without size, origin and identity rotation if unplaced |
 | Mass cap | $M_{\mathrm{lim}}$ | kg | Mass budget requirement, `constraint.value` | Optional |
 | Centre-of-mass box, intrinsic inertia | — | m, kg·m² | Library inputs `com_box`, `inertia` | Unset by the design projection |
-| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: no envelope. A zero axis is a missing input naming the joint. A `sun_tracking` joint without `range` is a full turn (a range wider than four turns is an input error); a `fixed` joint has one angle and is not swept |
+| Joint, axis, pivot, range | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | `[joint]` of a part ([model.md §7.12](../model.md)), axis in body axes, pivot = the part origin | None: no envelope. A zero axis is a missing input naming the joint, and so is a written range that cannot be read, is not finite with min below max, or is wider than four turns (checked for every movable joint, even one that moves no mass). A `sun_tracking` joint without `range` is a full turn; a `fixed` joint has one angle and is not swept |
 | Parts moved by a joint | — | — | The jointed part and everything mounted on it (the mount chain; the same rule as the solar panels) | — |
 
 ### Equations
