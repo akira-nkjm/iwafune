@@ -14,6 +14,7 @@ const labels: Record<string, string> = {
   sunlit_average_discharge: "Sunlit-average discharge power",
   sunlit_average_shunt: "Sunlit-average shunt power",
   dod_limit: "Allowed DoD",
+  eclipse_load_threshold: "Eclipse load threshold (illuminated fraction)",
   min_allowed_soc: "Minimum allowed SOC",
   mode_loads: "Mode loads",
   mode_checks: "Mode verdicts",

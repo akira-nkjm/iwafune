@@ -95,6 +95,7 @@ pub(crate) fn display_series(series: &Series, central: CentralBody) -> DisplaySe
             .iter()
             .map(|c| display_channel(c, central))
             .collect(),
+        shadows: series.shadows.clone(),
     }
 }
 
@@ -179,6 +180,7 @@ mod tests {
         let series = Series {
             t: vec![0.0],
             channels: vec![channel],
+            shadows: Vec::new(),
         };
         let label = |central| {
             display_series(&series, central).channels[0]

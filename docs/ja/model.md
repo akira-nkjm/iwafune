@@ -658,7 +658,7 @@ KPI の電力収支は平均電力（`orbit_average_balance`。電池効率を�
   窓の開始と終了で電池の積分を分け、窓の中ではそのモードの姿勢則での負荷と発電を使います。窓全体が解析期間に収まる開始だけを評価します。収まる開始がなければ、`by_max_duration` は空で、`dod` と `energy_balance` は警告になります。
 - モードの並び（`sequence`）: 使用中の並び（下の「名前つきのシーケンス」を参照。古い形の `[[sequence]]`）を、解析スパンを覆うように繰り返し、積分は並びの始まり（解析の始まり、または並びのアンカー）からの経過時間を
   1 周期（日照と蝕、および蝕の上書きは、`mode_load` と同じく評価します）で割った余りが入るセグメントのモードの負荷と、姿勢則での発電を使います。結果は出力の
-  `sequence.balance`（ケースと同じ形で、`load_sunlit` と `load_eclipse` は日照と蝕のサンプルでの平均）で、運用全体にわたる
+  `sequence.balance`（ケースと同じ形で、`load_sunlit` と `load_eclipse` は日照の負荷と蝕の負荷をかけるサンプルでの平均）で、運用全体にわたる
   DoD、最小 SOC、周回あたりの収支（`orbits`）、判定を持ち、加えて `name`（使った並び。古い名前なしの形では無し）、`cycle`、`origin`（並びの始まりの時刻）を持ちます。並びが無ければ `sequence = null` です。
 
 デューティ（状態の時間の割合）は平均の消費電力に換算し、どの運用でも一定として適用します（周回内の時間配分は扱いません）。使うモードに
@@ -675,6 +675,13 @@ duration = { value = 76.0, unit = "min" }
 [[sequence]]
 mode     = "DOWNLINK"
 duration = { value = 9.6, unit = "min" }
+```
+
+**蝕の負荷をかける範囲。** `analysis.power.eclipse_load_threshold`（0〜1、既定 0.5）は、電力収支がモードの蝕の負荷に切り替える、照らされている割合のしきい値です。`0` なら半影の間は日照の負荷のまま、本影の中だけ蝕の負荷にします。変わるのは負荷だけです（`docs/ja/analyses/power.md` を参照）。
+
+```toml
+# analysis/power.toml
+eclipse_load_threshold = 0.0   # eclipse load in the umbra only
 ```
 
 **名前つきのシーケンス。** 複数の並びを名前で持てます（たとえば、通常運用、撮像日、ダウンリンクのバースト）。解析が使うのはそのうち 1 つです。
@@ -1230,7 +1237,7 @@ PFD の限度は、要求が持つ基準です。`verify.analysis = "comm.link_b
 部品、軌道、期間、モード、姿勢則、または DoD の限度（`power.energy_balance` / `dod` で検証される `at_most` の要求）が欠けていれば、入力不足を返します。
 明示的な解析ケースにモードがあれば、そのモードを使います。そうでなければ、すべてのモード（と、時系列の逆算ではモードの並びも）を順に逆算し、
 結果は、必要な面積が最大の運用（`area_mode`）と、必要な容量が最大の運用（`capacity_mode`）で決まります。
-時系列の逆算は`power.energy_balance` と同じように、モードの `max_duration` とタイミング（`when`、`start`）、使用中の並び（`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`）、`analysis.power.base_mode` を使います。最長継続時間の容量は有効な全開始時刻から求めた値の最大です。初期 DoD が上限を超えると、時系列の容量逆算に解はありません。
+時系列の逆算は`power.energy_balance` と同じように、モードの `max_duration` とタイミング（`when`、`start`）、使用中の並び（`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`）、`analysis.power.base_mode`、`analysis.power.eclipse_load_threshold` を使います。最長継続時間の容量は有効な全開始時刻から求めた値の最大です。初期 DoD が上限を超えると、時系列の容量逆算に解はありません。
 容量は判定する運用のスパン全体（初期の過渡を含む）にわたる閉形式なので、窓のあとの DoD が必要とする値より小さくなることはありません。
 成長マージン、員数、冗長、蝕の上書きは、`power.mode_load` の集計を共有します。
 割り当てや電力値が欠けたモードを含むときは、要求を過小評価しないよう、解析は止まります。
