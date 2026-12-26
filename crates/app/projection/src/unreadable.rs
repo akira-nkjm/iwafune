@@ -10,7 +10,7 @@ use fune_model::path::ParamPath;
 /// `all` のうち、設計に値が書かれている対象の不足だけ（対象ごとに 1 件。理由は並べ替えて最初のもの）。
 /// 部品そのものを指す不足は、同じ関節の別の欄（軸と範囲）の誤りがありうるので、理由ごとに残す。
 /// 「どれかの部品の属性」（[`Target::AnyPart`]）の不足は、その属性を書いてあるのに読めない部品を名指しする不足に直す。
-/// 部品の属性・部品の関節・設定・ケースとフェーズの欄だけを見る（ほかの対象は、書かれているかをここでは決めない）。
+/// 部品の属性・部品の関節・設定・ケース・フェーズ・マヌーバの欄だけを見る（ほかの対象は、書かれているかをここでは決めない）。
 pub fn unreadable(ctx: &Context<'_>, all: MissingInputs) -> MissingInputs {
     let mut out = MissingInputs::new();
     let mut seen = std::collections::BTreeSet::new();
@@ -38,7 +38,11 @@ fn written_targets(ctx: &Context<'_>, target: Target) -> Vec<Target> {
         Target::Phase {
             id,
             field: Some(field),
-        } => phase_field_written(ctx, id, field),
+        } => field_written(ctx.design.phases.get(id.as_str()), field),
+        Target::Maneuver {
+            id,
+            field: Some(field),
+        } => field_written(ctx.design.maneuvers.get(id.as_str()), field),
         // ケースの欄は、書かれているときだけ記録される
         Target::Case { field, .. } => field.is_some(),
         Target::AnyPart {
@@ -57,14 +61,13 @@ fn written_targets(ctx: &Context<'_>, target: Target) -> Vec<Target> {
     is_written.then_some(target).into_iter().collect()
 }
 
-/// フェーズの欄（`orbit.altitude`・`law.<モード>.axis` など）に値が書かれているか。
-fn phase_field_written(ctx: &Context<'_>, id: &str, field: &str) -> bool {
-    let phase = ctx.design.phases.get(id);
-    let Some(json) = phase.and_then(|p| serde_json::to_value(p).ok()) else {
+/// フェーズ・マヌーバの欄（`orbit.altitude`・`law.<モード>.axis`・`transfer.departure` など）に値が書かれているか（空白だけの文字列は書かれていない）。
+fn field_written<T: serde::Serialize>(entity: Option<&T>, field: &str) -> bool {
+    let Some(json) = entity.and_then(|e| serde_json::to_value(e).ok()) else {
         return false;
     };
     field
         .split('.')
         .try_fold(&json, |value, key| value.get(key))
-        .is_some_and(|value| !value.is_null())
+        .is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|s| !s.trim().is_empty()))
 }

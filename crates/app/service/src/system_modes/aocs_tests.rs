@@ -669,6 +669,29 @@ fn unreadable_phase_orbits_joints_and_sizes_are_reported_without_modes() {
     phase.orbit.as_mut().unwrap().altitude = Some(Quantity::new(500.0, "not_a_unit"));
     assert_eq!(paths(&phased), ["phases.LEOP.orbit.altitude"]);
 
+    // 遷移のマヌーバの日付（読めないものをすべて。書かれていない日付は報告しない）
+    let mut cruise = design.clone();
+    let maneuver = r#"{"id": "MT", "category": "insertion", "method": "impulsive", "target": {"body": "mars"},
+        "transfer": {"departure": "not a date", "arrival": "not a date", "flybys": [{"body": "venus", "date": "not a date"}]}}"#;
+    let maneuver = serde_json::from_str::<fune_model::design::Maneuver>(maneuver).unwrap();
+    cruise.maneuvers.insert("MT".into(), maneuver);
+    let orbit = cruise.conditions.orbit.as_mut().unwrap();
+    orbit.source = Some(fune_model::design::OrbitSource::Transfer);
+    orbit.maneuver = Some("MT".into());
+    for case in cruise.cases.values_mut() {
+        (case.phase, case.beta) = (None, None);
+    }
+    let keys = ["arrival", "departure", "flybys"];
+    assert_eq!(
+        paths(&cruise),
+        keys.map(|k| format!("maneuvers.MT.transfer.{k}"))
+    );
+    let transfer = cruise.maneuvers.get_mut("MT").unwrap().transfer.as_mut();
+    let transfer = transfer.unwrap();
+    transfer.flybys.clear();
+    (transfer.departure, transfer.arrival) = (None, Some(" ".into()));
+    assert_eq!(paths(&cruise), [""; 0]);
+
     // 既定ケースの値の誤りは、軌道の高度が書かれていなくて軌道を作れなくても報告する
     let mut cased = design.clone();
     let id = cased.cases.keys().next().unwrap().clone();

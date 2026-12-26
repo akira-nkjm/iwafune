@@ -77,7 +77,13 @@ impl Context<'_> {
                 return None;
             }
         };
-        match orbit?.starting_at(start) {
+        let orbit = orbit?;
+        let started = if self.inputs_only {
+            orbit.check_start(start).map(|()| orbit)
+        } else {
+            orbit.starting_at(start)
+        };
+        match started {
             Ok(orbit) => Some(orbit),
             Err(e) => {
                 m.push(target, format!("Cannot start at the case epoch ({e})"));
@@ -189,10 +195,14 @@ impl Context<'_> {
         let overrides = self.reject_case_overrides(m);
         let maneuver = self.transfer_maneuver(o, m)?;
         let id = maneuver.id.as_str();
+        // 日付のどれかが読めなくても、ほかの日付の誤りも記録する
+        let flybys = self.transfer_flybys(maneuver, m);
         let dates = match maneuver_dates::parse(maneuver) {
             Some(Ok(dates)) => dates,
-            Some(Err((key, why))) => {
-                m.push(Target::maneuver(id, Some(&format!("transfer.{key}"))), why);
+            Some(Err(problems)) => {
+                for (key, why) in problems {
+                    m.push(Target::maneuver(id, Some(&format!("transfer.{key}"))), why);
+                }
                 return None;
             }
             None => {
@@ -203,10 +213,9 @@ impl Context<'_> {
                 return None;
             }
         };
-        let flybys = self.transfer_flybys(maneuver, m)?;
         let to = self.maneuver_target_body(maneuver, m)?;
         let from = maneuver_dates::central_before(self.design, maneuver);
-        let orbit = self.cruise_orbit(maneuver, (from, to), dates, &flybys, m)?;
+        let orbit = self.cruise_orbit(maneuver, (from, to), dates, &flybys?, m)?;
         overrides.then_some(orbit)
     }
 

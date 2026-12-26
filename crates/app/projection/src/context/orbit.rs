@@ -117,8 +117,9 @@ impl<'a> Context<'a> {
                 "Orbit settings (conditions/orbit.toml)",
             );
             // 中心天体が決まらないので、ケースの太陽距離は読めるかだけを確かめる
-            if let Some(case) = self.case {
+            if let Some(case) = self.case.filter(|c| c.sun_distance.is_some()) {
                 let target = Target::case(case.id.as_str(), Some("sun_distance"));
+                self.note(target.clone());
                 qty_opt::<Length>(case.sun_distance.as_ref(), target, m);
             }
             return None;

@@ -269,9 +269,11 @@ fn transfer_input(x: &Maneuver, m: &mut MissingInputs) -> Option<Option<DatedTra
             departure_by: departure_by(x.transfer.as_ref().and_then(|t| t.departure_by)),
             flybys: flyby_inputs(x, m)?,
         })),
-        Some(Err((key, why))) => {
-            let field = format!("transfer.{key}");
-            m.push(Target::maneuver(x.id.as_str(), Some(&field)), why);
+        Some(Err(problems)) => {
+            for (key, why) in problems {
+                let field = format!("transfer.{key}");
+                m.push(Target::maneuver(x.id.as_str(), Some(&field)), why);
+            }
             None
         }
     }
