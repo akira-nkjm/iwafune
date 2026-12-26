@@ -36,9 +36,13 @@ export const diagramJa = {
     autoLayoutSummary: "枠とカードの位置を自動に戻す",
     foldGroup: "このグループをたたむ",
     unfoldGroup: "このグループを開く",
+    foldAssembly: "この組立品をたたむ",
+    unfoldAssembly: "この組立品を開く",
     foldedParts: (n: number) => `部品 ${n} 点`,
     loosePorts: (n: number) => `線のないポート ${n} 個`,
     resizeSummary: (id: string) => `${id} の枠の大きさ`,
+    moveUndone:
+      "動かしている間に図が変わったため、移動を取り消しました。もう一度動かしてください。",
     moveSummary: (ids: string) => `${ids} の位置`,
     connectSummary: (port: string, net: string) => `${port} を ${net} に接続`,
     detachSummary: (ports: string) => `${ports} を切り離す`,
@@ -97,6 +101,7 @@ export const diagramJa = {
       removeConfirm: "削除",
     },
     newNet: {
+      changed: "ポートを選んだあとに設計が変わりました。閉じてから、もう一度繋いでください",
       title: "新しいネットで繋ぐ",
       description: (a: string, b: string) =>
         `${a} と ${b} を新しいネットに入れます（nets/<ID>.toml と 2 つの部品ファイル）。`,

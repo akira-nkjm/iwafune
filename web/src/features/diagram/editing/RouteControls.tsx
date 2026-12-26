@@ -22,6 +22,8 @@ function EndpointHandle({
   end,
   at,
   points,
+  locked,
+  onGrab,
   onPreview,
   onAttach,
 }: {
@@ -29,15 +31,22 @@ function EndpointHandle({
   end: "source" | "target";
   at: Pt;
   points: Pt[];
+  locked: boolean;
+  onGrab: () => void;
   onPreview: (points: Pt[] | null) => void;
-  onAttach: (end: "source" | "target", attach: Attach) => void;
+  /** 付け替えを保存する。設計が変わらずに終わったら（弾かれたなど）`onUnchanged` を呼ぶ */
+  onAttach: (end: "source" | "target", attach: Attach, onUnchanged: () => void) => void;
 }) {
   const { getInternalNode, screenToFlowPosition } = useReactFlow();
   const drag = useRef<(Attach & { edge: Pt }) | null>(null);
-  // ドラッグ中と保存待ちの間の取っ手の位置（縁の上の点）。端子の位置（`at`）が変わったら外す
+  // ドラッグ中と保存待ちの間の取っ手の位置（縁の上の点）。端子の位置（`at`）が変わったら外す（ドラッグ中は除く）
   const [held, setHeld] = useState<Pt | null>(null);
+  // 何回目のドラッグか。前の付け替えが弾かれた知らせで、あとから始めたドラッグの取っ手を戻さないために見る
+  const grabs = useRef(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 端子の位置が変わった（保存した位置に描かれた）ら外す
-  useEffect(() => setHeld(null), [at.x, at.y]);
+  useEffect(() => {
+    if (!drag.current) setHeld(null);
+  }, [at.x, at.y]);
   const td = useT().diagram;
   const attachAt = (clientX: number, clientY: number): (Attach & { edge: Pt }) | null => {
     const n = getInternalNode(node);
@@ -68,7 +77,10 @@ function EndpointHandle({
       }}
       onPointerDown={(e) => {
         e.stopPropagation();
+        if (locked) return;
         e.currentTarget.setPointerCapture(e.pointerId);
+        onGrab();
+        grabs.current += 1;
         drag.current = attachAt(e.clientX, e.clientY);
       }}
       onPointerMove={(e) => {
@@ -79,11 +91,13 @@ function EndpointHandle({
       }}
       onPointerUp={(e) => {
         e.stopPropagation();
+        if (!drag.current) return;
         const attach = drag.current;
         drag.current = null;
+        const mine = grabs.current;
+        // 設計が変わらなければ端子の位置も変わらないので、ここで取っ手も戻す
+        onAttach(end, attach, () => mine === grabs.current && setHeld(null));
         onPreview(null);
-        if (attach) onAttach(end, attach);
-        else setHeld(null);
       }}
       onPointerCancel={() => {
         drag.current = null;
@@ -102,12 +116,14 @@ function RoutePanel({
   at,
   manual,
   ends,
+  locked,
   onSide,
   onReset,
 }: {
   at: Pt;
   manual?: ViewEdge;
   ends: ("source" | "target")[];
+  locked: boolean;
   onSide: (end: "source" | "target", side: ViewPortSide | undefined) => void;
   onReset: () => void;
 }) {
@@ -154,8 +170,9 @@ function RoutePanel({
       </button>
       <button
         type="button"
+        disabled={locked}
         onClick={onReset}
-        className="flex h-6 items-center gap-1 rounded-[7px] border border-line px-1.5 font-medium text-ink-2 hover:bg-sunken hover:text-ink"
+        className="flex h-6 items-center gap-1 rounded-[7px] border border-line px-1.5 font-medium text-ink-2 hover:bg-sunken hover:text-ink disabled:opacity-50"
       >
         <RotateCcw size={11} aria-hidden />
         {td.resetRoute}
@@ -166,6 +183,7 @@ function RoutePanel({
           <NativeSelect
             aria-label={end === "source" ? td.sourceSide : td.targetSide}
             size="sm"
+            disabled={locked}
             className="h-6 text-[11px]"
             value={manual?.[`${end}_side`] ?? ""}
             onChange={(e) => onSide(end, (e.target.value || undefined) as ViewPortSide | undefined)}
@@ -189,6 +207,8 @@ export function RouteControls({
   start,
   finish,
   points,
+  locked,
+  onGrab,
   onPreview,
   onAttach,
   onSide,
@@ -202,8 +222,13 @@ export function RouteControls({
   finish: Pt;
   /** いま描いている経路（端を付け替えるときの元） */
   points: Pt[];
+  /** 保存の最中で、まだ編集できない */
+  locked: boolean;
+  /** 端の取っ手を押した（動かし始める前） */
+  onGrab: () => void;
   onPreview: (points: Pt[] | null) => void;
-  onAttach: (end: "source" | "target", attach: Attach) => void;
+  /** 付け替えを保存する。設計が変わらずに終わったら（弾かれたなど）`onUnchanged` を呼ぶ */
+  onAttach: (end: "source" | "target", attach: Attach, onUnchanged: () => void) => void;
   onSide: (end: "source" | "target", side: ViewPortSide | undefined) => void;
   onReset: () => void;
 }) {
@@ -221,11 +246,20 @@ export function RouteControls({
           end={end}
           at={end === "source" ? start : finish}
           points={points}
+          locked={locked}
+          onGrab={onGrab}
           onPreview={onPreview}
           onAttach={onAttach}
         />
       ))}
-      <RoutePanel at={at} manual={manual} ends={ends} onSide={onSide} onReset={onReset} />
+      <RoutePanel
+        at={at}
+        manual={manual}
+        ends={ends}
+        locked={locked}
+        onSide={onSide}
+        onReset={onReset}
+      />
     </>
   );
 }
