@@ -49,14 +49,23 @@ fn elements_of(el: &KeplerElements) -> OrbitElements {
 }
 
 impl Trajectory {
+    /// `start` から始められるか（1 回限りの期間の中か）だけを確かめる。軌道は付け替えず、伝播もしない。
+    pub fn check_start(&self, start: Epoch) -> Result<(), AstroError> {
+        match self.span_s() {
+            Some(span_s) => {
+                let dt = start.seconds_since(self.epoch());
+                check_inside(self.epoch(), span_s, start, dt)
+            }
+            None => Ok(()),
+        }
+    }
+
     /// `start` を元期にした同じ軌道（解析ケースの `epoch`。周期的な軌道は `start` が元期の前後どちらでもよい）。
     /// 1 回限りの期間を持つ軌道は、`start` が期間の中（元期以上・終わり未満）でなければ `InvalidInput`
     /// （終わりちょうどは残りの期間が 0 で解析できない）。期間は残りの長さ（終わりまで）になる。
     pub fn starting_at(&self, start: Epoch) -> Result<Self, AstroError> {
+        self.check_start(start)?;
         let dt = start.seconds_since(self.epoch());
-        if let Some(span_s) = self.span_s() {
-            check_inside(self.epoch(), span_s, start, dt)?;
-        }
         match self {
             Self::Elements(o) => Ok(Self::Elements(o.rebased_at(start)?)),
             Self::State(s) => {

@@ -1,12 +1,14 @@
 //! 解析ケースの文脈: 設計・解決済みの値・ケースと、どの解析でも使う入力（軌道・地上局・姿勢則・モード）の組み立て。
 
 mod configuration;
+mod inputs_only;
 mod law;
 mod orbit;
 mod orbit_source;
 mod propagation;
 
 pub use crate::orbit_central::central_body;
+pub use inputs_only::Cruises;
 pub use law::{IncompleteLaw, law_of};
 
 use crate::missing::MissingInputs;
@@ -45,6 +47,8 @@ pub struct Context<'a> {
     propagation: Option<&'a PropagationLog>,
     /// 効いているフェーズの指定（[`Context::in_phase`]。あればケースのフェーズより優先する）
     phase_override: Option<&'a Phase>,
+    /// 入力の誤りだけを調べる文脈なら、使い回す巡航の軌道（[`Context::inputs_only`]）
+    inputs_only: Option<&'a Cruises>,
 }
 
 impl<'a> Context<'a> {
@@ -60,6 +64,7 @@ impl<'a> Context<'a> {
             reads: None,
             propagation: None,
             phase_override: None,
+            inputs_only: None,
         }
     }
 

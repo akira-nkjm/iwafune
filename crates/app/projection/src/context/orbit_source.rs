@@ -63,10 +63,11 @@ impl Context<'_> {
 
     /// [`Context::case_trajectory`] の、伝播の指定を当てる前の軌道（ケースの `epoch` から始める）。
     pub(crate) fn start_at_case_epoch(&self, m: &mut MissingInputs) -> Option<Trajectory> {
-        let orbit = self.trajectory(m)?;
+        let orbit = self.trajectory(m);
         let Some((case, text)) = self.case.and_then(|c| Some((c, c.epoch.as_deref()?))) else {
-            return Some(orbit);
+            return orbit;
         };
+        // 軌道を作れなくても、ケースの元期の誤りは記録する
         let target = Target::case(case.id.as_str(), Some("epoch"));
         self.note(target.clone());
         let start = match Epoch::parse(text) {
@@ -76,7 +77,13 @@ impl Context<'_> {
                 return None;
             }
         };
-        match orbit.starting_at(start) {
+        let orbit = orbit?;
+        let started = if self.is_inputs_only() {
+            orbit.check_start(start).map(|()| orbit)
+        } else {
+            orbit.starting_at(start)
+        };
+        match started {
             Ok(orbit) => Some(orbit),
             Err(e) => {
                 m.push(target, format!("Cannot start at the case epoch ({e})"));
@@ -188,10 +195,14 @@ impl Context<'_> {
         let overrides = self.reject_case_overrides(m);
         let maneuver = self.transfer_maneuver(o, m)?;
         let id = maneuver.id.as_str();
+        // 日付のどれかが読めなくても、ほかの日付の誤りも記録する
+        let flybys = self.transfer_flybys(maneuver, m);
         let dates = match maneuver_dates::parse(maneuver) {
             Some(Ok(dates)) => dates,
-            Some(Err((key, why))) => {
-                m.push(Target::maneuver(id, Some(&format!("transfer.{key}"))), why);
+            Some(Err(problems)) => {
+                for (key, why) in problems {
+                    m.push(Target::maneuver(id, Some(&format!("transfer.{key}"))), why);
+                }
                 return None;
             }
             None => {
@@ -202,10 +213,9 @@ impl Context<'_> {
                 return None;
             }
         };
-        let flybys = self.transfer_flybys(maneuver, m)?;
         let to = self.maneuver_target_body(maneuver, m)?;
         let from = maneuver_dates::central_before(self.design, maneuver);
-        let orbit = self.cruise_orbit(maneuver, (from, to), dates, &flybys, m)?;
+        let orbit = self.cruise_orbit(maneuver, (from, to), dates, &flybys?, m)?;
         overrides.then_some(orbit)
     }
 
@@ -237,28 +247,32 @@ impl Context<'_> {
         )
     }
 
-    /// 途中のスイングバイ（`[[transfer.flybys]]`。日付の順。無ければ空）。日付が読めなければ不足入力に記録して `None`。
+    /// 途中のスイングバイ（`[[transfer.flybys]]`。日付の順。無ければ空）。読めない日付はすべて不足入力に記録して `None`。
     /// 近点の高度の下限は巡航の軌道に効かない（通過は一瞬で、位置は天体の位置を通る）ので読まない。
     fn transfer_flybys(&self, x: &Maneuver, m: &mut MissingInputs) -> Option<Vec<FlybyStop>> {
         self.note(Target::maneuver(x.id.as_str(), Some("transfer.flybys")));
-        let mut out = Vec::new();
+        let mut out = Some(Vec::new());
         for read in maneuver_dates::parse_flybys(x) {
             match read {
-                Ok((body, date)) => out.push(FlybyStop {
-                    body,
-                    date,
-                    min_altitude_m: None,
-                }),
+                Ok((body, date)) => {
+                    if let Some(stops) = &mut out {
+                        stops.push(FlybyStop {
+                            body,
+                            date,
+                            min_altitude_m: None,
+                        });
+                    }
+                }
                 Err(why) => {
                     m.push(
                         Target::maneuver(x.id.as_str(), Some("transfer.flybys")),
                         why,
                     );
-                    return None;
+                    out = None;
                 }
             }
         }
-        Some(out)
+        out
     }
 
     /// 巡航の軌道（Lambert の弧を親のまわりの二体の軌道にし、両端の天体の影響圏の外の区間に切り出す。期間はその長さ）。
@@ -287,7 +301,11 @@ impl Context<'_> {
             );
             return None;
         }
-        match sat_astro::transfer::cruise_trajectory(from, to, departure, arrival, flybys) {
+        let built = self.cruise(x.id.as_str(), || {
+            sat_astro::transfer::cruise_trajectory(from, to, departure, arrival, flybys)
+                .map_err(|e| e.to_string())
+        });
+        match built {
             Ok(orbit) => Some(orbit),
             Err(e) => {
                 m.push(
