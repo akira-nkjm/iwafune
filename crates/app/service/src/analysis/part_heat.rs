@@ -120,6 +120,7 @@ mod tests {
                 channel("P[1,0]", "P", vec![305.0, 295.0]),
                 channel("B", "B", vec![280.0, 281.0]),
             ],
+            shadows: Vec::new(),
         };
         let out = series_of_nodes(&series);
         let find = |n: &str| out.iter().find(|s| s.node == n).map(|s| s.values.clone());

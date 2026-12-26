@@ -174,6 +174,66 @@ pub struct DataBudgetOutput {
     pub checks: Vec<Check>,
 }
 
+/// 発生量と保持に必要な量（搭載ストレージの容量によらない部分）。
+#[derive(Debug, Clone)]
+pub struct DataVolumes {
+    pub hk_per_day: Qty<Information>,
+    pub mission_per_day: Qty<Information>,
+    pub total_per_day: Qty<Information>,
+    pub modes: Vec<DataBudgetModeResult>,
+    pub parts: Vec<DataBudgetPartResult>,
+    /// 保持に必要な量 = total_per_day × retention / 1 日
+    pub storage_required: Qty<Information>,
+    /// モードの状態と割合の警告
+    pub checks: Vec<Check>,
+}
+
+/// 発生量と保持に必要な量を求める。**入力の `storage`・`storage_reserve`・`downlink_per_day` は読まない**ので、
+/// 容量を使わない計算（データ量のバジェット・送信の収支）は、容量が読めなくてもここから値を得る。
+pub fn data_volumes(input: &DataBudgetInput) -> Result<DataVolumes, AnalysisError> {
+    let share_sum = validate_volumes(input)?;
+    let (compression, hk_factor) = (input.compression_ratio(), 1.0 + input.hk_overhead());
+    let mut checks = Vec::new();
+    let mut modes = Vec::with_capacity(input.mode_shares.len());
+    // 部品ごとの (HK, ミッション) の 1 日平均レート [bit/s]
+    let mut part_rates = vec![(0.0, 0.0); input.parts.len()];
+    for share in &input.mode_shares {
+        let mode = find_mode(&input.modes, &share.mode)?;
+        let (rates, warnings) = mode_rates(mode, &input.parts)?;
+        checks.extend(warnings);
+        let (mut hk, mut mission) = (0.0, 0.0);
+        for (i, r) in rates.iter().enumerate() {
+            let (h, m) = (r[0] * hk_factor, r[1] * compression);
+            part_rates[i].0 += share.fraction.value() * h;
+            part_rates[i].1 += share.fraction.value() * m;
+            hk += h;
+            mission += m;
+        }
+        modes.push(DataBudgetModeResult {
+            mode: share.mode.clone(),
+            fraction: share.fraction,
+            hk_rate: Qty::from_raw(hk),
+            mission_rate: Qty::from_raw(mission),
+        });
+    }
+    checks.extend(share_check(share_sum));
+    let hk: f64 = part_rates.iter().map(|r| r.0).sum::<f64>() * SECONDS_PER_DAY;
+    let mission: f64 = part_rates.iter().map(|r| r.1).sum::<f64>() * SECONDS_PER_DAY;
+    let total = hk + mission;
+    ensure_non_negative("Total daily data volume", total)?;
+    let required = stored_volume(Qty::from_raw(total), input.retention());
+    ensure_non_negative("Required stored data volume", required.value())?;
+    Ok(DataVolumes {
+        hk_per_day: Qty::from_raw(hk),
+        mission_per_day: Qty::from_raw(mission),
+        total_per_day: Qty::from_raw(total),
+        modes,
+        parts: part_results(&input.parts, &part_rates, total),
+        storage_required: required,
+        checks,
+    })
+}
+
 /// データ量とストレージ。
 pub struct DataBudget;
 
@@ -191,40 +251,30 @@ impl Analysis for DataBudget {
     type Output = DataBudgetOutput;
 
     fn run(input: &Self::Input) -> Result<Self::Output, AnalysisError> {
-        let (share_sum, p) = validate(input)?;
-        let mut warnings = Vec::new();
-        let mut modes = Vec::with_capacity(input.mode_shares.len());
-        // 部品ごとの (HK, ミッション) の 1 日平均レート [bit/s]
-        let mut part_rates = vec![(0.0, 0.0); input.parts.len()];
-        for share in &input.mode_shares {
-            let mode = find_mode(&input.modes, &share.mode)?;
-            let (rates, checks) = mode_rates(mode, &input.parts)?;
-            warnings.extend(checks);
-            let (mut hk, mut mission) = (0.0, 0.0);
-            for (i, r) in rates.iter().enumerate() {
-                let (h, m) = (r[0] * p.hk_factor, r[1] * p.compression);
-                part_rates[i].0 += share.fraction.value() * h;
-                part_rates[i].1 += share.fraction.value() * m;
-                hk += h;
-                mission += m;
-            }
-            modes.push(DataBudgetModeResult {
-                mode: share.mode.clone(),
-                fraction: share.fraction,
-                hk_rate: Qty::from_raw(hk),
-                mission_rate: Qty::from_raw(mission),
-            });
+        let (storage_bits, reserve) = validate_storage(input)?;
+        let v = data_volumes(input)?;
+        let margin = ratio_margin(storage_bits, v.storage_required.value());
+        let mut checks = v.checks;
+        checks.push(storage_check(reserve, margin));
+        if let Some(limit) = input.downlink_per_day {
+            checks.extend(downlink_check(&v.parts, limit)?);
         }
-        build_output(input, &p, share_sum, modes, &part_rates, warnings)
+        Ok(DataBudgetOutput {
+            hk_per_day: v.hk_per_day,
+            mission_per_day: v.mission_per_day,
+            total_per_day: v.total_per_day,
+            average_rate: Qty::from_raw(v.total_per_day.value() / SECONDS_PER_DAY),
+            modes: v.modes,
+            parts: v.parts,
+            storage_capacity: Qty::from_raw(storage_bits),
+            storage_reserve: reserve,
+            required_capacity_margin: required_capacity_margin(reserve),
+            storage_required: v.storage_required,
+            capacity_margin: margin,
+            downlink_balance_per_day: input.downlink_per_day.map(|d| d - v.total_per_day),
+            checks,
+        })
     }
-}
-
-/// 既定値を埋めた係数と、足し合わせたストレージ容量。
-struct Params {
-    storage_bits: f64,
-    reserve: Fraction,
-    compression: f64,
-    hk_factor: f64,
 }
 
 /// ストレージの容量の合計 Σ 容量 × 員数（`budget::counted_total` で数える）。
@@ -236,25 +286,26 @@ fn storage_total(storage: &[DataBudgetStorage]) -> Result<f64, AnalysisError> {
     counted_total(&items)
 }
 
-/// 入力を検査し、モードの割合の合計と係数を返す。
-fn validate(input: &DataBudgetInput) -> Result<(f64, Params), AnalysisError> {
-    let p = Params {
-        storage_bits: storage_total(&input.storage)?,
-        reserve: input.storage_reserve(),
-        compression: input.compression_ratio(),
-        hk_factor: 1.0 + input.hk_overhead(),
-    };
-    ensure_positive("Total storage capacity", p.storage_bits)?;
-    ensure_fraction("Fraction of storage to keep free", p.reserve.value())?;
+/// ストレージの入力を検査し、容量の合計 [bit] と残しておく割合を返す。
+fn validate_storage(input: &DataBudgetInput) -> Result<(f64, Fraction), AnalysisError> {
+    let storage_bits = storage_total(&input.storage)?;
+    let reserve = input.storage_reserve();
+    ensure_positive("Total storage capacity", storage_bits)?;
+    ensure_fraction("Fraction of storage to keep free", reserve.value())?;
     // 1 だと使える量が 0 になる（バジェットのシステム余裕と同じ範囲）
-    if p.reserve.value() >= 1.0 {
+    if reserve.value() >= 1.0 {
         return Err(AnalysisError::InvalidInput(
             "Fraction of storage to keep free must be less than 1".to_owned(),
         ));
     }
+    Ok((storage_bits, reserve))
+}
+
+/// 発生量の入力を検査し、モードの割合の合計を返す。
+fn validate_volumes(input: &DataBudgetInput) -> Result<f64, AnalysisError> {
     ensure_non_negative("Retention period", input.retention().value())?;
-    ensure_non_negative("Compression ratio", p.compression)?;
-    ensure_non_negative("HK overhead", p.hk_factor - 1.0)?;
+    ensure_non_negative("Compression ratio", input.compression_ratio())?;
+    ensure_non_negative("HK overhead", input.hk_overhead())?;
     for s in &input.mode_shares {
         ensure_fraction(&format!("Fraction of mode {}", s.mode), s.fraction.value())?;
     }
@@ -264,29 +315,22 @@ fn validate(input: &DataBudgetInput) -> Result<(f64, Params), AnalysisError> {
             "The mode fractions add up to more than 1".to_owned(),
         ));
     }
-    Ok((sum, p))
+    Ok(sum)
 }
 
 mod mode_rates;
 use mode_rates::mode_rates;
 pub use mode_rates::{ModePartRates, mode_part_rates};
 
-fn build_output(
-    input: &DataBudgetInput,
-    p: &Params,
-    share_sum: f64,
-    modes: Vec<DataBudgetModeResult>,
-    part_rates: &[(f64, f64)],
-    mut checks: Vec<Check>,
-) -> Result<DataBudgetOutput, AnalysisError> {
-    let hk: f64 = part_rates.iter().map(|r| r.0).sum::<f64>() * SECONDS_PER_DAY;
-    let mission: f64 = part_rates.iter().map(|r| r.1).sum::<f64>() * SECONDS_PER_DAY;
-    let total = hk + mission;
-    ensure_non_negative("Total daily data volume", total)?;
-    let parts: Vec<DataBudgetPartResult> = input
-        .parts
+/// 部品ごとの 1 日の発生量と、全体 `total` に占める割合。
+fn part_results(
+    parts: &[DataBudgetPart],
+    rates: &[(f64, f64)],
+    total: f64,
+) -> Vec<DataBudgetPartResult> {
+    parts
         .iter()
-        .zip(part_rates)
+        .zip(rates)
         .map(|(p, &(h, m))| DataBudgetPartResult {
             part: p.id.clone(),
             hk_per_day: Qty::from_raw(h * SECONDS_PER_DAY),
@@ -297,43 +341,13 @@ fn build_output(
                 0.0
             }),
         })
-        .collect();
-    let required = stored_volume(Qty::from_raw(total), input.retention());
-    ensure_non_negative("Required stored data volume", required.value())?;
-    let margin = ratio_margin(p.storage_bits, required.value());
-    let balance = input.downlink_per_day.map(|d| d.value() - total);
-    let downlink = input.downlink_per_day.map(Qty::value);
-    checks.extend(summary_checks(
-        p.reserve, share_sum, margin, &parts, downlink,
-    )?);
-    Ok(DataBudgetOutput {
-        hk_per_day: Qty::from_raw(hk),
-        mission_per_day: Qty::from_raw(mission),
-        total_per_day: Qty::from_raw(total),
-        average_rate: Qty::from_raw(total / SECONDS_PER_DAY),
-        modes,
-        parts,
-        storage_capacity: Qty::from_raw(p.storage_bits),
-        storage_reserve: p.reserve,
-        required_capacity_margin: required_capacity_margin(p.reserve),
-        storage_required: required,
-        capacity_margin: margin,
-        downlink_balance_per_day: balance.map(Qty::from_raw),
-        checks,
-    })
+        .collect()
 }
 
-/// モードの割合・ストレージ余裕・送信の収支の判定。収支は `budget::limit_check`（部品ごとの 1 日の発生量 ≤ 送信可能量）。
-fn summary_checks(
-    reserve: Fraction,
-    share_sum: f64,
-    margin: Option<Fraction>,
-    parts: &[DataBudgetPartResult],
-    downlink_per_day: Option<f64>,
-) -> Result<Vec<Check>, AnalysisError> {
-    let mut checks = Vec::new();
-    if share_sum < 1.0 - DUTY_TOLERANCE {
-        checks.push(Check::new(
+/// モードの割合の合計が 1 に足りないときの警告。
+fn share_check(share_sum: f64) -> Option<Check> {
+    (share_sum < 1.0 - DUTY_TOLERANCE).then(|| {
+        Check::new(
             "mode_shares",
             "Mode fractions",
             Verdict::Warning,
@@ -341,42 +355,44 @@ fn summary_checks(
                 "Mode fractions add up to {} (the rest is treated as time without data output)",
                 quantity_text::<Fraction>(share_sum)
             ),
-        ));
-    }
-    // 警告の幅 = 容量の余裕の要求値（残す割合から）。必要量が容量の (1 − 残す割合) 倍を超えると警告、容量を超えると違反
+        )
+    })
+}
+
+/// ストレージ余裕の判定。警告の幅 = 容量の余裕の要求値（残す割合から）。必要量が容量の (1 − 残す割合) 倍を超えると警告、
+/// 容量を超えると違反。
+fn storage_check(reserve: Fraction, margin: Option<Fraction>) -> Check {
     let required = required_capacity_margin(reserve);
     let shown = margin.map_or("required 0".to_owned(), |m| {
         quantity_text::<Fraction>(m.value())
     });
-    checks.push(
-        Check::new(
-            "storage_margin",
-            "Storage margin",
-            ratio_margin_verdict(margin, required),
-            format!(
-                "Capacity margin {shown} (required at least {} = keep {} of capacity free)",
-                quantity_text::<Fraction>(required.value()),
-                quantity_text::<Fraction>(reserve.value())
-            ),
-        )
-        .with_ratio_margin(margin),
-    );
-    if let Some(limit) = downlink_per_day {
-        let items: Vec<BudgetItem> = parts
-            .iter()
-            .map(|p| {
-                let per_day = p.hk_per_day.value() + p.mission_per_day.value();
-                BudgetItem::counted(p.part.clone(), per_day, 1)
-            })
-            .collect();
-        checks.extend(limit_check::<Information>(
-            &items,
-            limit,
-            "downlink",
-            "Daily downlink volume and generated data",
-        )?);
-    }
-    Ok(checks)
+    Check::new(
+        "storage_margin",
+        "Storage margin",
+        ratio_margin_verdict(margin, required),
+        format!(
+            "Capacity margin {shown} (required at least {} = keep {} of capacity free)",
+            quantity_text::<Fraction>(required.value()),
+            quantity_text::<Fraction>(reserve.value())
+        ),
+    )
+    .with_ratio_margin(margin)
+}
+
+/// 送信の収支の判定（`budget::limit_check`。部品ごとの 1 日の発生量 ≤ 送信可能量）。
+fn downlink_check(
+    parts: &[DataBudgetPartResult],
+    limit: Qty<Information>,
+) -> Result<Option<Check>, AnalysisError> {
+    let items: Vec<BudgetItem> = parts
+        .iter()
+        .map(|p| {
+            let per_day = p.hk_per_day.value() + p.mission_per_day.value();
+            BudgetItem::counted(p.part.clone(), per_day, 1)
+        })
+        .collect();
+    let label = "Daily downlink volume and generated data";
+    limit_check::<Information>(&items, limit.value(), "downlink", label)
 }
 
 #[cfg(test)]

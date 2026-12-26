@@ -12,6 +12,7 @@ const labels: Record<string, string> = {
   sunlit_average_discharge: "日照中の平均放電電力",
   sunlit_average_shunt: "日照中の平均シャント電力",
   dod_limit: "許容 DoD",
+  eclipse_load_threshold: "蝕の負荷に切り替える日照率",
   min_allowed_soc: "許容 SOC の下限",
   mode_loads: "モード別の負荷",
   mode_checks: "モード別の判定",

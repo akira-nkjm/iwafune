@@ -1,15 +1,13 @@
 //! 月周回の設計に対する環境モデルの判定を、サービスの解析出力で確かめる。
 
-use fune_service::dto::{AnalysisRunResult, AnalysisRunStatus, RunAnalysisRequest, Verdict};
+use fune_service::dto::{AnalysisRunResult, AnalysisRunStatus, Op, RunAnalysisRequest, Verdict};
 use fune_service::{Workspace, analysis};
 use serde_json::json;
 use std::path::Path;
 
-fn analyze_lunar_demo(id: &str) -> AnalysisRunResult {
-    let ws =
-        Workspace::open(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"))
-            .expect("demo");
-    let ops = serde_json::from_value(json!([
+/// デモの軌道を、高度 100 km の月の極軌道にする編集。
+fn lunar_ops() -> Vec<Op> {
+    serde_json::from_value(json!([
         { "op": "set_setting", "path": "conditions.orbit.sun_synchronous", "value": null },
         { "op": "set_setting", "path": "conditions.orbit.inclination",
           "value": { "type": "quantity", "value": { "value": 90.0, "unit": "deg" } } },
@@ -18,7 +16,18 @@ fn analyze_lunar_demo(id: &str) -> AnalysisRunResult {
         { "op": "set_setting", "path": "conditions.orbit.central",
           "value": { "type": "text", "value": "moon" } }
     ]))
-    .expect("orbit edits");
+    .expect("orbit edits")
+}
+
+fn analyze_lunar_demo(id: &str) -> AnalysisRunResult {
+    analyze(id, lunar_ops())
+}
+
+/// デモに `ops` を（書き込まずに）当てて解析する。
+fn analyze(id: &str, ops: Vec<Op>) -> AnalysisRunResult {
+    let ws =
+        Workspace::open(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u"))
+            .expect("demo");
     analysis::run_analysis(
         &ws,
         id,
@@ -85,4 +94,49 @@ fn lunar_decay_reports_that_the_earth_model_does_not_apply() {
             && item.reason.starts_with("Not applicable")
             && item.fixes.is_empty()
     }));
+}
+
+/// 部分月食（2035-08-19）の日の月周回: 軌道の時系列を使う解析はどれも、月の影と地球の影を分けた区間を系列に付ける
+/// （グラフの帯が天体ごとに分かれる。#788）。地球の周回では地球の影だけ。
+#[test]
+fn orbit_time_series_name_the_body_that_casts_each_shadow() {
+    let ids = [
+        "power.energy_balance",
+        "power.orbit_generation",
+        "thermal.transient",
+        "aocs.sensor_fov",
+        "aocs.rw_unloading",
+    ];
+    let epoch: Vec<Op> = serde_json::from_value(json!([
+        { "op": "set_setting", "path": "conditions.orbit.epoch",
+          "value": { "type": "text", "value": "2035-08-19T00:00:00Z" } }
+    ]))
+    .expect("epoch edit");
+    let casters = |ops: &[Op], id: &str| -> Vec<(String, bool)> {
+        let run = analyze(id, ops.to_vec());
+        assert_eq!(run.status, AnalysisRunStatus::Ok, "{id}: {:?}", run.error);
+        let output = run.output.expect("output");
+        let shadows = output["series"]["shadows"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{id}: no shadows"));
+        shadows
+            .iter()
+            .map(|s| {
+                assert!(!s["outer"].as_array().unwrap().is_empty(), "{id}");
+                (
+                    s["caster"].as_str().unwrap().to_owned(),
+                    s["central"].as_bool().unwrap(),
+                )
+            })
+            .collect()
+    };
+    let lunar: Vec<Op> = lunar_ops().into_iter().chain(epoch).collect();
+    for id in ids {
+        assert_eq!(
+            casters(&lunar, id),
+            [("moon".to_owned(), true), ("earth".to_owned(), false)],
+            "{id}"
+        );
+        assert_eq!(casters(&[], id), [("earth".to_owned(), true)], "{id}");
+    }
 }

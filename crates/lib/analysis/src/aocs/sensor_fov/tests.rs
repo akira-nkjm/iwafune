@@ -81,6 +81,7 @@ fn isolated_intrusions_match_trapezoidal_sample_weights() {
     let mut series = Series {
         t: t.to_vec(),
         channels: Vec::new(),
+        shadows: Vec::new(),
     };
     let result = evaluate_sensor(&s, &EARTH_ORBIT_TARGETS, &t, &geometry, &mut series);
     let sun = &result.targets[0];
@@ -193,6 +194,7 @@ fn per_body_limit_judges_only_that_body() {
     let mut series = Series {
         t: t.to_vec(),
         channels: Vec::new(),
+        shadows: Vec::new(),
     };
     let r = evaluate_sensor(&s, &EARTH_ORBIT_TARGETS, &t, &geometry, &mut series);
     assert_eq!(r.intrusion_fraction.value(), 1.0);

@@ -23,7 +23,8 @@ export async function refreshDerived(qc: QueryClient, retired?: Retired): Promis
 /**
  * 設計（と project）だけを読み直して待ち、ほかの導出データ（診断・解析・バジェットなど）と、設計の下の問い合わせ
  * （部品の詳細など。キーが `design` で始まる）の読み直しは始めるだけで待たない。
- * 設計の revision だけが要る呼び手（dry_run の版ずれからの回復）が、画面の遅い読み直しに待たされないため。
+ * 設計の revision だけが要る呼び手（dry_run の版ずれからの回復。`ops-preview.ts`）が、画面の遅い読み直しに待たされないため。
+ * 呼び手は読み直すだけで、進んだ revision での問い合わせ直しは設計を購読している側に任せる。
  * 待つのは `project` と `design` のキーそのものだけ（無効化は既定で前方一致なので、`exact` で絞る）。
  */
 export async function refreshDesignFirst(qc: QueryClient): Promise<void> {

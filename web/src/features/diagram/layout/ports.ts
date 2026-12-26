@@ -162,6 +162,7 @@ function gapOf(card: Card, side: Side, plan: PortPlan): number {
     ...[
       ...card.ports.filter((p) => plan.sides.has(p.id)).map((p) => p.port),
       ...(card.bundled ?? []),
+      ...(card.bundledInner ?? []),
     ].map((n) => n.length),
   );
   return Math.max(PORT_GAP, snapUp(longest * 6 + 14));
@@ -470,7 +471,7 @@ export function loosePorts(full: DiagramModel): Set<string> {
   const wired = new Set(full.edges.flatMap((e) => [e.source.port, e.target.port]));
   return new Set(
     full.cards.flatMap((c) =>
-      c.ports.filter((p) => !wired.has(p.id) && !c.hiddenEnds?.includes(p.port)).map((p) => p.id),
+      c.ports.filter((p) => !wired.has(p.id) && !c.hiddenEnds?.includes(p.id)).map((p) => p.id),
     ),
   );
 }

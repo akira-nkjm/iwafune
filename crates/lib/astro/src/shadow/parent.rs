@@ -25,6 +25,14 @@ pub struct ShadowFactors {
 }
 
 impl ShadowFactors {
+    /// 中心天体の影だけがあるとき（ほかの天体は影を落とさない）。
+    pub fn central_only(central: f64) -> Self {
+        Self {
+            central,
+            caster: 1.0,
+        }
+    }
+
     /// 合成した日照率（いちばん暗い方）。
     pub fn sunlit(self) -> f64 {
         self.central.min(self.caster)

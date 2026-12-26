@@ -120,6 +120,7 @@ fn check_power(ctx: &mut Ctx) {
     let mut s = scope(ctx, AnalysisSystem::Power.setting_path());
     s.fraction(&["dod_max"], p.dod_max);
     s.fraction(&["initial_soc"], p.initial_soc);
+    s.fraction(&["eclipse_load_threshold"], p.eclipse_load_threshold);
     s.fraction(&["conversion_efficiency"], p.conversion_efficiency);
     if let Some(a) = &p.albedo {
         s.fraction(&["albedo", "value"], a.value);

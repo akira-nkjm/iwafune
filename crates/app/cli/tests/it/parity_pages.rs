@@ -214,3 +214,88 @@ fn violations_exit_with_one_for_table_and_json() {
         assert_eq!(cli(&root, flags).0, Some(1), "{flags:?}");
     }
 }
+
+/// モードの無い設計でも、書かれているのに読めない値があれば不足入力として出し、終了コードは表でも `--json` でも 1（HTTP と同じ JSON）。
+/// 読めない値が無ければ 0。
+#[test]
+fn unreadable_values_without_modes_exit_with_one() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t, root) = demo_copy();
+    std::fs::remove_dir_all(root.join("modes")).unwrap();
+    for system in ["cdh", "aocs"] {
+        assert_eq!(cli(&root, &["mode", "view", system]).0, Some(0), "{system}");
+    }
+    for (file, attr) in [
+        ("parts/cdh/OBC.toml", "hk_rate"),
+        ("parts/aocs/RW/RW_X.toml", "max_momentum"),
+    ] {
+        let path = root.join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let bad = format!("{text}\n[attr.{attr}]\nvalue = 5.0\nunit = \"not_a_unit\"\n");
+        std::fs::write(&path, bad).unwrap();
+    }
+    for (system, missing) in [("cdh", "OBC.hk_rate"), ("aocs", "RW_X.max_momentum")] {
+        let args = ["mode", "view", system];
+        let (code, table) = cli(&root, &args);
+        assert_eq!(code, Some(1), "{system}");
+        assert!(String::from_utf8(table).unwrap().contains(missing));
+        assert_eq!(cli(&root, &["--json", "mode", "view", system]).0, Some(1));
+        let json = cli_json(&root, &args);
+        assert_eq!(json["missing"].as_array().unwrap().len(), 1, "{system}");
+        assert_eq!(json["missing"][0]["path"], missing);
+        let uri = format!("/api/v1/system_modes/{system}");
+        assert_eq!(json, post_json(&rt, &root, &uri, json!({ "ops": [] })));
+    }
+}
+
+/// 書かれているのに読めない消費電力は、電力と熱のモード表示で部品を消さずに不足入力になり、終了コードは表でも `--json` でも 1
+/// （HTTP と同じ JSON）。電力のバジェットも、その部品を除いた合計を出さない。
+#[test]
+fn an_unreadable_power_exits_with_one_in_the_power_and_thermal_modes() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t, root) = demo_copy();
+    let path = root.join("parts/cdh/OBC.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let bad = format!("{text}\n[attr.power]\nvalue = 5.0\nunit = \"furlong\"\n");
+    std::fs::write(&path, bad).unwrap();
+    for system in ["power", "thermal"] {
+        let args = ["mode", "view", system];
+        let (code, table) = cli(&root, &args);
+        assert_eq!(code, Some(1), "{system}");
+        assert!(String::from_utf8(table).unwrap().contains("OBC.power"));
+        assert_eq!(cli(&root, &["--json", "mode", "view", system]).0, Some(1));
+        let json = cli_json(&root, &args);
+        assert_eq!(json["missing"][0]["path"], "OBC.power");
+        assert!(json["modes"][0]["sunlit"]["parts"]["OBC"].is_null());
+        assert!(json["modes"][0]["sunlit"]["total"].is_null());
+        let uri = format!("/api/v1/system_modes/{system}");
+        assert_eq!(json, post_json(&rt, &root, &uri, json!({ "ops": [] })));
+    }
+    let budget = cli_json(&root, &["budget", "power"]);
+    assert!(budget["total"].is_null());
+    assert_eq!(budget["missing"][0]["path"], "OBC.power");
+}
+
+/// 読めない値は、それを使わないバジェットを止めない: 搭載容量はデータ量のバジェット（保持量）に、スラスタの定格は推薬込みの
+/// 質量に使わないので、どちらの結果も変わらない。使う解析は、部品を名指しする不足入力で止まる。
+#[test]
+fn an_unreadable_value_does_not_change_the_budgets_that_do_not_use_it() {
+    let (_t, root) = demo_copy();
+    let budgets = || ["data", "mass"].map(|kind| cli_json(&root, &["budget", kind]));
+    let before = budgets();
+    assert_eq!(before[1]["propellant"]["status"], "counted");
+    let obc = root.join("parts/cdh/OBC.toml");
+    let text = std::fs::read_to_string(&obc).unwrap();
+    let capacity = "[attr.storage_capacity]\nvalue = 8.0\nunit = \"furlong\"\n";
+    std::fs::write(&obc, format!("{text}\n{capacity}")).unwrap();
+    let ept = root.join("parts/propulsion/EPT.toml");
+    let text = std::fs::read_to_string(&ept).unwrap();
+    let rated = "[attr.rated_firings]\nvalue       = ";
+    let bad = text.replace(&format!("{rated}5000.0"), &format!("{rated}-1.0"));
+    assert_ne!(text, bad);
+    std::fs::write(&ept, bad).unwrap();
+    assert_eq!(budgets(), before);
+    for id in ["cdh.data_budget", "propulsion.thruster_usage"] {
+        assert_eq!(cli(&root, &["analyze", id]).0, Some(1), "{id}");
+    }
+}

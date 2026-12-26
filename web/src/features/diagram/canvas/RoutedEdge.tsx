@@ -6,17 +6,20 @@ import {
   type Position,
   useReactFlow,
 } from "@xyflow/react";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import type { ViewEdge, ViewPortSide } from "@/api/types";
+import { getT } from "@/i18n";
 import { uiVar } from "@/lib/tone";
 import { EdgeEditor } from "../editing/EdgeEditor";
 import { RouteControls } from "../editing/RouteControls";
+import { finished, type Sent } from "../editing/saved";
 import { useViewEdits } from "../editing/view-edits";
 import type { Box, Pt } from "../layout/geometry";
 import { TITLE_H } from "../layout/geometry";
 import { endNamesBox, labelBox, overlaps, placeLabels } from "../layout/labels";
 import { followEnds, orthogonal, storedRoute } from "../layout/routes";
-import { endNames } from "../model";
+import { type DiagramEdge, endNames } from "../model";
 import { jumpPath, labelPoint } from "./jumps";
 import { LineStoreContext, useDrawnLabel, useOtherLines } from "./line-store";
 
@@ -25,7 +28,11 @@ export type RoutedEdgeType = Edge<
     routeKey: string;
     /** 線のネット（同じネットの線どうしは交差に飛び越しを入れない） */
     nets: string[];
+    /** 消したときに切り離すポート（まとめたカードでは null） */
+    detach: DiagramEdge["detach"];
     manual?: ViewEdge;
+    /** `manual` を読んだ設計の revision */
+    revision?: string;
     points: Pt[] | null;
     color: string;
     dashed: boolean;
@@ -33,6 +40,8 @@ export type RoutedEdgeType = Edge<
     sourceLabel: string | null;
     targetLabel: string | null;
     selected: boolean;
+    /** カードや枠の位置を保存している最中 */
+    placing?: boolean;
     labelAt?: Pt;
   },
   "routed"
@@ -83,6 +92,9 @@ function geometry(props: Props, preview: Pt[] | null) {
           ]));
   return { points, fresh };
 }
+
+const samePoints = (a: readonly Pt[], b: readonly Pt[]) =>
+  a.length === b.length && a.every((p, i) => p.x === b[i]?.x && p.y === b[i]?.y);
 
 const NO_NETS: string[] = [];
 
@@ -225,24 +237,73 @@ function LineLabels({
  * つながりは変えない。
  */
 export function RoutedEdge(props: Props) {
+  // 辺の ID はネットの中の連番なので、たたむと別の線が同じ ID になることがある。引きかけ・保存待ちの経路を別の線に
+  // 引き継がないよう、線のキーで作り直す
+  return <Line key={props.data?.routeKey} {...props} />;
+}
+
+/** 送った経路と、引いたときに描いていた設計の revision */
+interface SentRoute extends Sent {
+  points: Pt[];
+  revision?: string;
+}
+
+function Line(props: Props) {
   const { data, sourceX, sourceY, targetX, targetY } = props;
   const { editRoute: edit } = useViewEdits();
   const [preview, setPreview] = useState<Pt[] | null>(null);
-  // 保存した経路は、読み直した設計に入るまで描き続ける（離した瞬間に元の経路へ戻らないように）
-  const [pending, setPending] = useState<Pt[] | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 設計を読み直して手引きの経路が変わったら、保存待ちを外す
-  useEffect(() => setPending(null), [data?.manual]);
+  const revision = data?.revision;
+  // 送った経路（送った順）と、引いたときに描いていた設計の revision。離した瞬間に元の経路へ戻らないように、設計を
+  // 読み直して revision が変わるまで描く（保存できた経路は新しい設計に入っている。editing/saved.ts の currentMoves と同じ）
+  const [sent, setSent] = useState<readonly SentRoute[]>([]);
+  useEffect(() => setSent((s) => s.filter((x) => x.revision === revision)), [revision]);
+  const waiting = sent.filter((x) => x.revision === revision);
+  const pending = waiting.at(-1)?.points ?? null;
+  // カードの位置かこの線の経路を保存している間は、次の編集を始めさせない（保存できなかったとき、まだ保存していない位置を
+  // 元にした経路だけが残らないように）
+  const locked = !!data?.placing || waiting.some((x) => x.saving);
   const shown = preview ?? pending;
   const { points, fresh } = geometry(props, shown);
+  // 取っ手を押したときの経路と revision
+  const grabbed = useRef<{ points: Pt[]; revision?: string } | null>(null);
+  const onPreview = (next: Pt[] | null) => {
+    if (!next) grabbed.current = null;
+    setPreview(next);
+  };
+  const onGrab = () => {
+    grabbed.current = { points, revision };
+  };
   const names = nameBoxes(props);
   const others = useOtherLines(props.id, points, data?.nets ?? NO_NETS, names);
   const path = jumpPath(points, others);
   const mid = useLineLabel(props, points, names, fresh, !!data?.manual || !!shown);
-  const save = (pts: Pt[], sides = data?.manual) => {
+  const save = (pts: Pt[], sides = data?.manual, onUnchanged?: () => void) => {
     if (!data) return;
+    if (locked) {
+      onUnchanged?.();
+      return;
+    }
+    // 行全体を書くので、もとにした経路の revision を付け、古くなっていれば弾かれるようにする。動かしている間に
+    // 設計を読み直しても、経路が同じならいまの revision でよい
+    const from = grabbed.current;
+    const same = !from || samePoints(from.points, geometry(props, pending).points);
+    // 設計は同じまま図だけが変わったときは、revision の検査では弾けないので送らない（use-diagram-flow.ts の移動と同じ）
+    if (!same && from.revision === revision) {
+      onUnchanged?.();
+      toast.error(getT().diagram.moveUndone);
+      return;
+    }
     const route = storedRoute(pts, sides);
-    setPending(route.points.map(([x, y]) => ({ x, y })));
-    edit(data.routeKey, route, () => setPending(null));
+    const points = route.points.map(([x, y]) => ({ x, y }));
+    const mine: SentRoute = { points, revision, saving: true };
+    setSent((s) => [...s, mine]);
+    edit(data.routeKey, route, {
+      revision: same ? revision : from.revision,
+      onDone: (changed) => {
+        setSent((s) => finished(s, mine, changed));
+        if (!changed) onUnchanged?.();
+      },
+    });
   };
   const start = { x: sourceX, y: sourceY };
   const finish = { x: targetX, y: targetY };
@@ -261,7 +322,13 @@ export function RoutedEdge(props: Props) {
       <EdgeLabelRenderer>
         {data?.selected && (
           <>
-            <EdgeEditor points={points} onChange={save} onPreview={setPreview} />
+            <EdgeEditor
+              points={points}
+              locked={locked}
+              onGrab={onGrab}
+              onChange={(next) => save(next)}
+              onPreview={onPreview}
+            />
             <RouteControls
               at={mid ?? labelPoint(points)}
               manual={data.manual}
@@ -270,15 +337,21 @@ export function RoutedEdge(props: Props) {
               start={start}
               finish={finish}
               points={points}
-              onPreview={setPreview}
-              onReset={() => edit(data.routeKey)}
+              locked={locked}
+              onGrab={onGrab}
+              onPreview={onPreview}
+              onReset={() => edit(data.routeKey, undefined, { revision })}
               // 端を縁の好きな位置へ付け替えた: 側と位置（左か上の角からの距離）を経路と一緒に保存する
-              onAttach={(end, { side, offset, points: next }) =>
-                save(next, {
-                  ...storedRoute(points, data.manual),
-                  [`${end}_side`]: side,
-                  [`${end}_offset`]: offset,
-                })
+              onAttach={(end, { side, offset, points: next }, onUnchanged) =>
+                save(
+                  next,
+                  {
+                    ...storedRoute(points, data.manual),
+                    [`${end}_side`]: side,
+                    [`${end}_offset`]: offset,
+                  },
+                  onUnchanged,
+                )
               }
               // 側だけを選び直した: 位置は端子の並びで決まる位置に戻す
               onSide={(end, side) =>

@@ -168,6 +168,7 @@ impl Analysis for RwUnloading {
         let samples = timeline::build_at_orbit_boundaries(&input.timeline)?;
         let trace = Trace::build(&model, input.timeline.orbit().central(), &set, &samples);
         let mut out = summarize(input, usable, &set, &samples, &trace);
+        out.series.shadows = timeline::caster_windows(input.timeline.orbit(), &samples);
         if let Some(r) = &input.rcs {
             let (budget, check) =
                 rcs::per_day(r, out.secular_per_orbit.value(), out.period.value())?;

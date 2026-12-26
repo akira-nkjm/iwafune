@@ -44,6 +44,7 @@ pub(super) fn series(input: &RwUnloadingInput, kinds: &[DisturbanceKind], tr: &T
     Series {
         t: tr.t.clone(),
         channels,
+        shadows: Vec::new(),
     }
 }
 

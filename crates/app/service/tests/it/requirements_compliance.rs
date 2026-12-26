@@ -401,3 +401,189 @@ fn an_invalid_allocation_row_is_reported_when_the_budget_is_not_verified() {
     assert!(detail.contains("PANEL_PZ"), "{mass:?}");
     assert!(detail.contains("Allocation rows not read"), "{mass:?}");
 }
+
+/// 読めない消費電力の部品があって合計が出なくても、読めた部品だけで上限を超えていれば違反のまま（終了コード 1）。
+/// 超えていなければ、良とも違反とも言わず未検証にする。どちらも読めない部品を名指しする。
+#[test]
+fn an_unreadable_power_does_not_hide_a_known_violation() {
+    let judge = |limit: &str| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        let edit = |file: &str, from: &str, to: &str| {
+            let path = tmp.path().join(file);
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(text.contains(from), "{file}: {from}");
+            std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+        };
+        edit(
+            "catalog/obc_m7.toml",
+            "{ value = 0.65, unit = \"W\" }",
+            "{ value = 0.65, unit = \"furlong\" }",
+        );
+        edit("requirements/R_POWER.toml", "value = 24.0", limit);
+        // ほかの違反（R_STORAGE）を外して、終了コードを電力だけで決める
+        std::fs::remove_file(tmp.path().join("requirements/R_STORAGE.toml")).unwrap();
+        compliance(&Workspace::open(tmp.path()).unwrap()).unwrap()
+    };
+
+    let report = judge("value = 1.0");
+    let power = row(&report, "R_POWER");
+    assert_eq!(power.verdict, Some(Verdict::Violation), "{power:?}");
+    assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
+    assert!(power.value.as_ref().unwrap().si > 1.0);
+    assert!(power.margin.unwrap() < 0.0);
+    assert!(fails(&report, false));
+
+    let report = judge("value = 24.0");
+    let power = row(&report, "R_POWER");
+    assert_eq!(power.verdict, None, "{power:?}");
+    assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
+    assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
+    assert!(!fails(&report, false));
+}
+
+/// 部品の一部の状態だけが読めないときは、同じ部品の読める状態の値も違反の判定に使う（未知の単位でも次元違いでも）。
+/// 使う状態のほうが読めなければ、その部品は数えられないので未検証。
+#[test]
+fn an_unreadable_state_does_not_hide_the_readable_ones() {
+    let judge = |off: &str, on: &str| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        let path = tmp.path().join("catalog/obc_m7.toml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut edited = text.clone();
+        for (from, value, unit) in [
+            ("{ value = 0.0, unit = \"W\" }", 0.0, off),
+            ("{ value = 0.65, unit = \"W\" }", 100.0, on),
+        ] {
+            assert!(edited.contains(from), "{from}");
+            let to = format!("{{ value = {value:?}, unit = \"{unit}\" }}");
+            edited = edited.replacen(from, &to, 1);
+        }
+        std::fs::write(&path, edited).unwrap();
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        row(&report, "R_POWER").clone()
+    };
+    for bad in ["furlong", "kg"] {
+        // どのモードも OBC は on（100 W）で、上限は 24 W
+        let power = judge(bad, "W");
+        assert_eq!(power.verdict, Some(Verdict::Violation), "{bad}: {power:?}");
+        assert!(power.value.as_ref().unwrap().si > 100.0);
+        assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
+
+        let power = judge("W", bad);
+        assert_eq!(power.verdict, None, "{bad}: {power:?}");
+        assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
+    }
+}
+
+/// 1 つのモードが読める状態と読めない状態の両方を使うときは、読める状態の寄与（時間割合を掛けた値）だけで判定する。
+#[test]
+fn a_mode_that_uses_an_unreadable_state_still_counts_the_readable_ones() {
+    // CAM は MISSION で on（mission_rate 20 Mbit/s・電力 100 W）と standby（読めない）を半分ずつ使う
+    let judge = |attr: &str, edits: &[(&str, &str)]| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        let path = tmp.path().join("catalog/cam_ms_5m.toml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (head, tail) = text.split_once(attr).unwrap();
+        let mut tail = tail.to_owned();
+        for (from, to) in edits {
+            assert!(tail.contains(from), "{attr}: {from}");
+            tail = tail.replacen(from, to, 1);
+        }
+        std::fs::write(&path, format!("{head}{attr}{tail}")).unwrap();
+        compliance(&Workspace::open(tmp.path()).unwrap()).unwrap()
+    };
+    let standby = (
+        "standby = { value = 1.6, unit = \"W\" }",
+        "standby = { value = 1.6, unit = \"kg\" }",
+    );
+    let on = ("value = 6.8", "value = 100.0");
+
+    let power = row(&judge("[attr.power]", &[standby, on]), "R_POWER").clone();
+    assert_eq!(power.verdict, Some(Verdict::Violation), "{power:?}");
+    let total = power.value.as_ref().unwrap().si;
+    assert!(total > 50.0 && total < 100.0, "{total}");
+    assert!(power.detail.as_deref().unwrap().contains("CAM.power"));
+
+    // 読める寄与だけでは上限（24 W）を超えなければ未検証
+    let power = row(&judge("[attr.power]", &[standby]), "R_POWER").clone();
+    assert_eq!(power.verdict, None, "{power:?}");
+    assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
+
+    let standby = (
+        "standby = { value = 0.0, unit = \"Mbit/s\" }",
+        "standby = { value = 0.0, unit = \"kg\" }",
+    );
+    let storage = row(&judge("[attr.mission_rate]", &[standby]), "R_STORAGE").clone();
+    assert_eq!(storage.verdict, Some(Verdict::Violation), "{storage:?}");
+    assert!(
+        storage
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("CAM.mission_rate")
+    );
+}
+
+/// データ量も同じ: 読めたレートだけで上限を超えていれば違反のまま、超えていなければ未検証。
+/// レートのほかに読めない入力（保持期間）があれば、読めたレートの保持量も下限と言えないので未検証。
+#[test]
+fn an_unreadable_data_rate_does_not_hide_a_known_violation() {
+    let judge = |edits: &[(&str, &str, &str)]| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        for (file, from, to) in edits {
+            let path = tmp.path().join(file);
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(text.contains(from), "{file}: {from}");
+            std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+        }
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        row(&report, "R_STORAGE").clone()
+    };
+    let bad_hk = (
+        "catalog/obc_m7.toml",
+        "{ value = 2.0, unit = \"kbit/s\" }",
+        "{ value = 2.0, unit = \"kg\" }",
+    );
+    let bad_mission = (
+        "catalog/cam_ms_5m.toml",
+        "{ value = 20.0, unit = \"Mbit/s\" }",
+        "{ value = 20.0, unit = \"kg\" }",
+    );
+    let bad_retention = (
+        "analysis/cdh.toml",
+        "{ value = 2.0, unit = \"d\" }",
+        "{ value = 2.0, unit = \"kg\" }",
+    );
+
+    let storage = judge(&[bad_hk]);
+    assert_eq!(storage.verdict, Some(Verdict::Violation), "{storage:?}");
+    assert!(storage.detail.as_deref().unwrap().contains("OBC.hk_rate"));
+    assert!(storage.margin.unwrap() < 0.0);
+
+    let storage = judge(&[bad_mission]);
+    assert_eq!(storage.verdict, None, "{storage:?}");
+    assert_eq!(storage.reason, Some(NotVerifiedReason::MissingInputs));
+
+    // どのケースのモードも使わない状態（off）だけが読めない
+    let bad_off = (
+        "catalog/cam_ms_5m.toml",
+        "{ value = 0.0, unit = \"Mbit/s\" }",
+        "{ value = 0.0, unit = \"kg\" }",
+    );
+    let storage = judge(&[bad_off]);
+    assert_eq!(storage.verdict, Some(Verdict::Violation), "{storage:?}");
+    assert!(
+        storage
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("CAM.mission_rate")
+    );
+
+    let storage = judge(&[bad_hk, bad_retention]);
+    assert_eq!(storage.verdict, None, "{storage:?}");
+}

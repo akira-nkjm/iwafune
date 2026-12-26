@@ -10,7 +10,8 @@ import type { SystemModeView } from "./SystemModeView";
  */
 export type SystemModesView = { system: System, modes: Array<SystemModeView>, 
 /**
- * 表を作るのに足りなかった入力（解析の `missing` と同じ形。電力の表で、消費電力を持つ部品や運用モードが無いとき）
+ * 表を作るのに足りなかった入力（解析の `missing` と同じ形。電力の表で、消費電力を持つ部品や運用モードが無いとき。
+ * C&DH の読めないデータレート。モードの無い設計の姿勢系で、書かれているのに読めない値）
  */
 missing: Array<MissingInput>, 
 /**

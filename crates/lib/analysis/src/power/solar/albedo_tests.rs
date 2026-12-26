@@ -43,6 +43,7 @@ fn subsolar_sample(altitude_m: f64) -> TimelineSample {
         sun_dir_eci: Vec3::X,
         sun_distance_m: sat_astro::constants::AU,
         sunlit: 1.0,
+        shadow: sat_astro::shadow::ShadowFactors::central_only(1.0),
         q_body_to_eci: Quat::IDENTITY,
     }
 }

@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesignView } from "@/api/types";
 import { fixture } from "@/test/fixture";
+import { flowEdges } from "../canvas/flow";
+import type { DiagramLayout } from "../layout/geometry";
 import { buildModel, cardNodeId, type DiagramModel } from "../model";
 import { useDiagramConnect } from "./use-diagram-connect";
 
@@ -52,5 +54,23 @@ describe("ハンドルの接続", () => {
     expect(state.mutate).not.toHaveBeenCalled();
     expect(hook.pending).toBeNull();
     expect(toastError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("線を消す", () => {
+  it("消した線を描いたときの端子を切り離す。図が変わって、同じ ID が別の線を指していても", () => {
+    const { hook, model } = connect(fixture);
+    const [first, other] = model.edges.filter((e) => e.detach);
+    if (!first || !other) throw new Error("fixture");
+    const layout = { boxes: new Map(), ports: new Map(), routes: new Map(), labels: new Map() };
+    const before = { ...model, edges: [{ ...other, id: first.id }] };
+    const [drawn] = flowEdges(before, layout as unknown as DiagramLayout, new Map());
+    if (!drawn) throw new Error("edge");
+    hook.onEdgesDelete([{ ...drawn, data: { ...drawn.data, revision: "r1" } }]);
+    expect(state.mutate).toHaveBeenCalledTimes(1);
+    expect(state.mutate.mock.calls[0]?.[0]).toMatchObject({
+      ops: [{ op: "set_port", ...other.detach, net: null }],
+      revision: "r1",
+    });
   });
 });

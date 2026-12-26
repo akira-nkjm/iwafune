@@ -78,6 +78,7 @@ fn input(base: Option<&str>) -> EnergyBalanceInput {
             default_growth_margin: Some(Fraction::new(0.0)),
         },
         load_growth: Some(LoadGrowth::Included),
+        eclipse_load_threshold: None,
         cases: Vec::new(),
         sequence: Vec::new(),
         sequence_timing: Default::default(),

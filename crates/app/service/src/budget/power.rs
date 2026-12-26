@@ -8,17 +8,27 @@ use crate::dto::{BudgetKind, BudgetRow, FillRatio};
 use crate::error::Result;
 use crate::units::quantity_auto;
 use fune_model::design::Design;
-use fune_projection::Context;
+use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup};
-use sat_analysis::power::mode_load::{ModeLoadMode, ModeLoadOutput};
+use sat_analysis::power::mode_load::{ModeLoadInput, ModeLoadMode, ModeLoadOutput};
 
 /// 電力の解析（power.mode_load）。全体の行もモード別の行もこの 1 回の出力から作る。
 pub(super) fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadOutput, Uncounted> {
-    let input = fune_projection::power::mode_load(ctx)?;
+    run(&fune_projection::power::mode_load(ctx)?)
+}
+
+fn run(input: &ModeLoadInput) -> Result<ModeLoadOutput, Uncounted> {
     Ok(
-        sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
+        sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(input)
             .map_err(analysis_error)?,
     )
+}
+
+/// 読めない消費電力があって合計が出ないときの、読めた値だけの下限（[`items`] と同じモードの選び方）。
+pub(super) fn readable_items(ctx: &Context<'_>) -> Result<Vec<BudgetItem>, Uncounted> {
+    // 不足入力はバジェットの `missing` が持つ
+    let input = fune_projection::power::mode_load_readable(ctx, &mut MissingInputs::new());
+    Ok(items(ctx, &run(&input)?).0)
 }
 
 /// 1 つのモードの、部品ごとの平均消費電力（員数込み。日照中 `eclipse = false`、蝕中 `true`）。
