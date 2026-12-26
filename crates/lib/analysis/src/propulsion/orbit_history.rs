@@ -87,7 +87,11 @@ impl Analysis for OrbitHistoryAnalysis {
             history,
             maneuvers_end,
             propagated,
-            series: Series { t, channels },
+            series: Series {
+                t,
+                channels,
+                shadows: Vec::new(),
+            },
         })
     }
 }

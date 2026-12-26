@@ -1,12 +1,11 @@
 //! グラフのチャンネルと共通横軸・時間帯の表示定義。
 use crate::analysis::channels::display_series;
 use crate::analysis::labels::label;
-use crate::dto::{DisplaySeries, PowerChartBand, PowerChartView, PowerModeView, ShadowPhase};
+use crate::dto::{AnalysisLabel, DisplaySeries, PowerChartBand, PowerChartView, PowerModeView};
 use sat_analysis::power::{
     energy_balance::EnergyBalanceOutput, orbit_generation::OrbitGenerationOutput,
 };
 use sat_astro::ephem::CentralBody;
-use sat_astro::timeline::{SUNLIT_THRESHOLD, windows};
 
 /// 電力収支のケース `index`（モード `mode`）のグラフ。
 pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<PowerChartView> {
@@ -24,7 +23,6 @@ pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<
         eclipse: false,
         mode_index: index,
         label: mode.into(),
-        shadow: None,
     }];
     bands.extend(out.eclipses.iter().map(|w| PowerChartBand {
         start: w.start.value(),
@@ -32,10 +30,8 @@ pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<
         eclipse: true,
         mode_index: index,
         label: String::new(),
-        shadow: None,
     }));
     let orbit = display_series(&out.series, CentralBody::default());
-    bands.extend(shadow_bands(&orbit, index));
     [
         (
             "power",
@@ -95,17 +91,16 @@ pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<
                 .first()
                 .map(|c| out.min_allowed_soc.value() * c.display_scale)
         } else if id == "sunlit" {
-            channels.first().map(|c| SUNLIT_THRESHOLD * c.display_scale)
+            channels
+                .first()
+                .map(|c| out.eclipse_load_threshold.value() * c.display_scale)
         } else {
             None
         };
         let reference_label = if soc {
             Some(label("許容 DoD", "Allowed DoD"))
         } else if id == "sunlit" {
-            Some(label(
-                "ν = 0.5（これ未満で蝕の負荷）",
-                "ν = 0.5 (eclipse load below this)",
-            ))
+            Some(threshold_label(out.eclipse_load_threshold.value()))
         } else {
             None
         };
@@ -115,6 +110,7 @@ pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<
             series: DisplaySeries {
                 t: source.t.clone(),
                 channels,
+                shadows: series.shadows.clone(),
             },
             domain,
             show_time_axis: soc,
@@ -126,10 +122,23 @@ pub(super) fn build(out: &EnergyBalanceOutput, index: usize, mode: &str) -> Vec<
     .collect()
 }
 
+/// 負荷を切り替える日照率の線の名前。0 は「下回る」が無いので、本影の中だけと書く。
+fn threshold_label(threshold: f64) -> AnalysisLabel {
+    if threshold <= 0.0 {
+        return label(
+            "ν = 0（本影の中だけ蝕の負荷）",
+            "ν = 0 (eclipse load in the umbra only)",
+        );
+    }
+    label(
+        format!("ν = {threshold}（これ未満で蝕の負荷）"),
+        format!("ν = {threshold} (eclipse load below this)"),
+    )
+}
+
 /// 電力収支が未実行でも、軌道発電の結果だけで発電のグラフを表示できる。
 pub(super) fn orbital(out: &OrbitGenerationOutput) -> Vec<PowerModeView> {
     let mut series = display_series(&out.series, CentralBody::default());
-    let shadow = shadow_bands(&series, 0);
     series.channels.retain(|c| c.channel.key != "sunlit");
     let domain = [
         series.t.first().copied().unwrap_or(0.0),
@@ -144,10 +153,8 @@ pub(super) fn orbital(out: &OrbitGenerationOutput) -> Vec<PowerModeView> {
             eclipse: true,
             mode_index: 0,
             label: String::new(),
-            shadow: None,
         })
         .collect();
-    bands.extend(shadow);
     bands.insert(
         0,
         PowerChartBand {
@@ -156,7 +163,6 @@ pub(super) fn orbital(out: &OrbitGenerationOutput) -> Vec<PowerModeView> {
             eclipse: false,
             mode_index: 0,
             label: String::new(),
-            shadow: None,
         },
     );
     vec![PowerModeView {
@@ -180,37 +186,4 @@ pub(super) fn orbital(out: &OrbitGenerationOutput) -> Vec<PowerModeView> {
             reference_label: None,
         }],
     }]
-}
-
-/// 日照率 ν の系列から影の帯を作る。半影（0 < ν < 1）の区間と、本影（ν = 0）の区間。
-/// 区間の端はサンプルの時刻（半影の帯の上に本影の帯を重ねて描く）。
-fn shadow_bands(series: &DisplaySeries, mode_index: usize) -> Vec<PowerChartBand> {
-    let Some(nu) = series.channels.iter().find(|c| c.channel.key == "sunlit") else {
-        return Vec::new();
-    };
-    let t = &series.t;
-    let values = &nu.channel.values;
-    let phases = [
-        (
-            ShadowPhase::Penumbra,
-            values.iter().map(|&v| v < 1.0).collect::<Vec<_>>(),
-        ),
-        (
-            ShadowPhase::Umbra,
-            values.iter().map(|&v| v <= 0.0).collect(),
-        ),
-    ];
-    phases
-        .into_iter()
-        .flat_map(|(phase, flags)| {
-            windows(t, &flags).into_iter().map(move |w| PowerChartBand {
-                start: w.start.value(),
-                end: w.end.value(),
-                eclipse: false,
-                mode_index,
-                label: String::new(),
-                shadow: Some(phase),
-            })
-        })
-        .collect()
 }
