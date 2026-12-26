@@ -3,6 +3,7 @@
 //! 時系列の集計の部品（日照の判定・周回の切り出しと平均・時間の割合・最長の区間・期間不足の扱い）は子の `orbit` に置き、ここで再公開する。
 //! **解析は表示名を持たない**: 時系列は種類（[`ChannelKind`]）と対象の ID、列挙は値の綴りだけを返し、日本語・英語の表示名は service が引く。
 
+use sat_astro::timeline::CasterWindows;
 use sat_units::typed::{Fraction, NamedKind};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -116,6 +117,10 @@ pub struct Series {
     /// 元期からの経過 [s]
     pub t: Vec<f64>,
     pub channels: Vec<Channel>,
+    /// 影を落とした天体ごとの影の区間（軌道の時系列から作る解析だけ。影に入らなければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CasterWindows>>"))]
+    pub shadows: Vec<CasterWindows>,
 }
 
 /// 時系列の 1 系列。表示名は持たない（service が [`ChannelKind`] と `subject` から語彙で引く）。

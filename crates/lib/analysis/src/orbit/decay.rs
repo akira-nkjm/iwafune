@@ -381,6 +381,7 @@ fn altitude_series(track: &DecayTrack) -> Series {
             ChannelKind::Altitude,
             track.points.iter().map(|p| p.1).collect(),
         )],
+        shadows: Vec::new(),
     }
 }
 

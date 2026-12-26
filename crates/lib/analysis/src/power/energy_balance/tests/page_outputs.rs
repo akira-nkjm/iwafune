@@ -6,6 +6,7 @@ fn profile(input: &EnergyBalanceInput) -> SolarProfile {
     let mut p = SolarProfile::build(&input.array, &[], None);
     p.t = vec![0.0, 10.0, 20.0];
     p.lit = vec![true, true, false];
+    p.load_lit = p.lit.clone();
     p.sunlit = vec![1.0, 1.0, 0.0];
     p.panel_bol = vec![vec![60.0, 60.0, 0.0]];
     p
@@ -71,6 +72,7 @@ fn output_limits_mode_loads_and_eclipses_by_hand() {
             sun_dir_eci: Vec3::Z,
             sun_distance_m: sat_astro::constants::AU,
             sunlit,
+            shadow: sat_astro::shadow::ShadowFactors::central_only(sunlit),
             q_body_to_eci: Quat::IDENTITY,
         })
         .collect();

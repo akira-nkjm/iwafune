@@ -18,6 +18,15 @@ pub struct TimelineEvaluator<'a> {
 impl<'a> TimelineEvaluator<'a> {
     /// `spec` の期間（元期から `sampling.span` まで）で使う道具を作る。β の当て込みと軌道の検査は [`build`](super::build) と同じ。
     pub fn new(spec: &'a TimelineSpec) -> Result<Self, AstroError> {
+        Self::with_load_threshold(spec, None)
+    }
+
+    /// 負荷を切り替える日照率 `load_threshold` の前後にもサンプルを置く（切り替わりを台形則で引き延ばさない）。
+    /// `None` か [`SUNLIT_THRESHOLD`](super::SUNLIT_THRESHOLD) なら [`TimelineEvaluator::new`] と同じ。
+    pub(super) fn with_load_threshold(
+        spec: &'a TimelineSpec,
+        load_threshold: Option<f64>,
+    ) -> Result<Self, AstroError> {
         let mut times = spec.sampling.times()?;
         let orbit = spec.resolved_orbit()?;
         let step = spec.sampling.step.value();
@@ -25,7 +34,8 @@ impl<'a> TimelineEvaluator<'a> {
             .ceil()
             .max(1.0);
         let track = orbit.track(spec.sampling.span.value(), step / split)?;
-        let EclipseTimes { edges, samples } = EclipseTimes::search(spec, &orbit, &track, &times)?;
+        let EclipseTimes { edges, samples } =
+            EclipseTimes::search(spec, &orbit, &track, &times, load_threshold)?;
         times.extend(samples);
         sort_unique(&mut times);
         if times.len() > MAX_SAMPLES {
