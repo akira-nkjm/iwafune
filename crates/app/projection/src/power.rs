@@ -74,6 +74,24 @@ pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInpu
     }
 }
 
+/// 読めない消費電力を 0 として数えた入力（[`parts::unreadable_as_zero`]。モードの合計は下限になる）。上限の違反が読めた値だけで
+/// 分かるかを見るときだけに使う。読めない部品は [`mode_load_input`] と同じく `m` に記録する。
+pub fn mode_load_readable(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInput {
+    let mut found = MissingInputs::new();
+    let mut input = mode_load_input(ctx, &mut found);
+    for u in found.clone().into_vec() {
+        for part in input
+            .parts
+            .iter_mut()
+            .filter(|p| u.part.as_ref() == Some(&p.id))
+        {
+            parts::unreadable_as_zero(&mut part.power);
+        }
+    }
+    m.extend(found);
+    input
+}
+
 /// 太陽電池パネル（role = solar_panel）の並び。
 pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
     let panels: Vec<SolarPanel> = by_role(ctx, Role::SolarPanel)

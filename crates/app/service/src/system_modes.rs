@@ -88,7 +88,12 @@ fn system_modes_of(
     let mut modes = Vec::new();
     let mut missing = fune_projection::MissingInputs::new();
     if system == System::Power {
-        let input = checked_into(&ctx, &mut missing, fune_projection::power::mode_load_input);
+        // 読めない値は 0 として数え、違反の判定にだけ使う（部品の値と合計は下で消す）
+        let input = checked_into(
+            &ctx,
+            &mut missing,
+            fune_projection::power::mode_load_readable,
+        );
         let out = sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(mode_analysis_error)?;
         let unreadable = unreadable_parts(&missing);
