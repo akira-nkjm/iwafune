@@ -17,15 +17,34 @@ const RATES: [&str; 2] = ["hk_rate", "mission_rate"];
 
 /// `cdh.data_budget`
 pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> {
-    let mut m = MissingInputs::new();
-    let parts = data_parts(ctx, &mut m);
+    let (mut missing, mut rest) = (MissingInputs::new(), MissingInputs::new());
+    let input = data_budget_input(ctx, &mut missing, &mut rest);
+    missing.extend(rest);
+    missing.finish(|| Some(input))
+}
+
+/// 読めないレートだけが足りないときの入力（そのレートは空の表。結果のデータ量は下限になる）。
+/// ほかの入力（保持期間やモードの割合など）も足りなければ、下限とも言えないので None。
+pub fn data_budget_readable(ctx: &Context<'_>) -> Option<DataBudgetInput> {
+    let mut rest = MissingInputs::new();
+    let input = data_budget_input(ctx, &mut MissingInputs::new(), &mut rest);
+    rest.is_empty().then_some(input)
+}
+
+/// `DataBudgetInput` を作る。読めないレートは `rates` に、ほかの足りない入力は `m` に記録する。
+fn data_budget_input(
+    ctx: &Context<'_>,
+    rates: &mut MissingInputs,
+    m: &mut MissingInputs,
+) -> DataBudgetInput {
+    let parts = data_parts(ctx, rates);
     if parts.is_empty() {
         m.push(
             Target::any_part("hk_rate"),
             "No part with an HK or mission data rate",
         );
     }
-    let mode_shares = mode_shares(ctx, &mut m);
+    let mode_shares = mode_shares(ctx, m);
     // 容量の合計（員数込み）は解析が求めるので、1 台あたりの容量と員数をそのまま渡す。
     let storage: Vec<DataBudgetStorage> = by_role(ctx, Role::Obc)
         .filter_map(|p| {
@@ -47,21 +66,19 @@ pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> 
         &dims::CDH_RETENTION,
         &[],
         s.and_then(|s| s.retention.as_ref()),
-        &mut m,
+        m,
     );
-    m.finish(|| {
-        Some(DataBudgetInput {
-            parts,
-            modes: ctx.modes(),
-            mode_shares,
-            storage,
-            retention,
-            downlink_per_day: None,
-            storage_reserve: s.and_then(|s| s.storage_margin).map(Fraction::new),
-            compression_ratio: s.and_then(|s| s.compression_ratio),
-            hk_overhead: s.and_then(|s| s.packet_overhead),
-        })
-    })
+    DataBudgetInput {
+        parts,
+        modes: ctx.modes(),
+        mode_shares,
+        storage,
+        retention,
+        downlink_per_day: None,
+        storage_reserve: s.and_then(|s| s.storage_margin).map(Fraction::new),
+        compression_ratio: s.and_then(|s| s.compression_ratio),
+        hk_overhead: s.and_then(|s| s.packet_overhead),
+    }
 }
 
 /// 1 日に占めるモードの割合（`analysis.power.mode_share`。ケースがあればそのモードだけで 1）。
