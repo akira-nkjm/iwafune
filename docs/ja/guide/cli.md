@@ -436,7 +436,7 @@ Sunlit
 
 `fune mode view power --analyzed` は、モードごとの電力バジェットと、電池の値の不一致など電力収支全体の判定を表示します。全体の判定は **Power balance checks** に載ります（JSON では、判定があるときに最上位の `checks` に載ります）。警告だけならコマンドは成功します。解析付きの表示で存在しない `--case <ID>` を指定すると、設計書の書き出しと同じく `not_found` を返し、終了コードは 2 になります。電力収支は、最長継続時間が解析期間に収まらないときは DoD とエネルギー収支を警告にします。
 
-`fune mode view power` と `fune mode view thermal` では、書かれているのに読めない消費電力（たとえば未知の単位）の部品は値なしで表に残り、合計も値なしになります。その部品は入力不足として報告されるので、終了コードは 1 になります。熱では、読めない `rf_output` と `heat_fraction` も同じ扱いです。
+`fune mode view power` と `fune mode view thermal` では、書かれているのに読めない消費電力（たとえば未知の単位）の部品は値なしで表に残り、合計も値なしになります。その部品は入力不足として報告されるので、終了コードは 1 になります。熱では、読めない `heat_fraction` と、`heat_fraction` を書いていないときの読めない `rf_output` も同じ扱いです（`heat_fraction` を書いてあればそれを優先し、`rf_output` は使いません）。
 
 並びに解析刻みより短い区間があるとき、`fune analyze power.energy_balance` は `sequence_resolution` を出します。
 
