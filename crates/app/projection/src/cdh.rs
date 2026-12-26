@@ -17,6 +17,19 @@ const RATES: [&str; 2] = ["hk_rate", "mission_rate"];
 
 /// `cdh.data_budget`
 pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> {
+    input(ctx, storage)
+}
+
+/// 発生量と保持に必要な量だけを求める入力（`sat_analysis::cdh::data_volumes`。データ量のバジェットと送信の収支が使う）。
+/// 搭載ストレージの容量は使わないので読まず、書かれていなくても読めなくても止めない。
+pub fn data_volumes(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> {
+    input(ctx, |_, _| Vec::new())
+}
+
+fn input(
+    ctx: &Context<'_>,
+    storage: impl FnOnce(&Context<'_>, &mut MissingInputs) -> Vec<DataBudgetStorage>,
+) -> Result<DataBudgetInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let parts = data_parts(ctx, &mut m);
     if parts.is_empty() {
@@ -26,25 +39,7 @@ pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> 
         );
     }
     let mode_shares = mode_shares(ctx, &mut m);
-    // 容量の合計（員数込み）は解析が求めるので、1 台あたりの容量と員数をそのまま渡す。
-    // 容量が書かれているのに読めない部品は、合計から黙って外さず不足入力にする。
-    let why = "Onboard storage capacity";
-    let storage: Vec<DataBudgetStorage> = by_role(ctx, Role::Obc)
-        .filter_map(|p| {
-            let capacity = ctx.scalar_written::<Information>(p, "storage_capacity", why, &mut m)?;
-            Some(DataBudgetStorage {
-                part: p.id.clone(),
-                capacity: Qty::from_raw(capacity),
-                count: p.count_or_one(),
-            })
-        })
-        .collect();
-    if !by_role(ctx, Role::Obc).any(|p| has_value(p, "storage_capacity")) {
-        m.push(
-            Target::any_of_roles(&[Role::Obc], Some("storage_capacity")),
-            "Onboard storage capacity (part with role = obc)",
-        );
-    }
+    let storage = storage(ctx, &mut m);
     let s = ctx.design.analysis.cdh.as_ref();
     let retention = setting_opt(
         &dims::CDH_RETENTION,
@@ -65,6 +60,29 @@ pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> 
             hk_overhead: s.and_then(|s| s.packet_overhead),
         })
     })
+}
+
+/// 搭載ストレージ。容量の合計（員数込み）は解析が求めるので、1 台あたりの容量と員数をそのまま渡す。
+/// 容量が書かれているのに読めない部品は、合計から黙って外さず不足入力にする。
+fn storage(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetStorage> {
+    let why = "Onboard storage capacity";
+    let storage = by_role(ctx, Role::Obc)
+        .filter_map(|p| {
+            let capacity = ctx.scalar_written::<Information>(p, "storage_capacity", why, m)?;
+            Some(DataBudgetStorage {
+                part: p.id.clone(),
+                capacity: Qty::from_raw(capacity),
+                count: p.count_or_one(),
+            })
+        })
+        .collect();
+    if !by_role(ctx, Role::Obc).any(|p| has_value(p, "storage_capacity")) {
+        m.push(
+            Target::any_of_roles(&[Role::Obc], Some("storage_capacity")),
+            "Onboard storage capacity (part with role = obc)",
+        );
+    }
+    storage
 }
 
 /// 1 日に占めるモードの割合（`analysis.power.mode_share`。ケースがあればそのモードだけで 1）。

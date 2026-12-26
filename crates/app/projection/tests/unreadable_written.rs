@@ -4,6 +4,7 @@
 use fune_model::Design;
 use fune_model::design::AocsSettings;
 use fune_model::value::{Authored, Curve, Quantity, RangeValue, Scalar, Value, Vector3};
+use fune_projection::parts::written;
 use fune_projection::{Context, ProjectionError, project_json};
 use fune_store::FileSet;
 use fune_store::read::design_of;
@@ -405,7 +406,7 @@ fn an_unreadable_optional_value_is_a_missing_input() {
         ("EPT", "min_impulse_bit", "propulsion.thruster_usage"),
         ("EPT", "rated_total_impulse", "propulsion.thruster_usage"),
         ("EPT", "rated_firing_time", "propulsion.thruster_usage"),
-        ("EPT", "power", "propulsion.thruster_usage"),
+        ("EPT", "power", "propulsion.maneuvers"),
         ("XE_TANK", "propellant_density", "propulsion.propellant"),
         ("XE_TANK", "propellant_mass", "propulsion.propellant"),
         ("PANEL_PX", "area", "thermal.steady"),
@@ -441,11 +442,36 @@ fn an_unreadable_temperature_range_is_a_missing_input() {
     }
 }
 
-/// 書かれていないだけの任意の値は、これまでどおり不足にしない。
+/// 読めない値は、それを使わない解析を止めない（スラスタの定格・噴射の電力は推薬の計算に、搭載容量は送信の収支に使わない）。
+#[test]
+fn an_unreadable_value_does_not_stop_the_analyses_that_do_not_use_it() {
+    let mut d = demo();
+    for (part, attr) in [
+        ("EPT", "rated_firings"),
+        ("EPT", "rated_total_impulse"),
+        ("EPT", "power"),
+        ("OBC", "storage_capacity"),
+    ] {
+        set_value(&mut d, part, attr, scalar(-1.0, "furlong"));
+    }
+    for id in [
+        "propulsion.propellant",
+        "propulsion.dv_budget",
+        "propulsion.mass_properties",
+        "propulsion.orbit_history",
+        "comm.data_throughput",
+    ] {
+        assert_eq!(missing_paths(&d, id), [""; 0], "{id}");
+    }
+    let missing = missing_paths(&d, "propulsion.maneuvers");
+    assert_eq!(missing, ["EPT.power"]);
+}
+
+/// 書かれていないだけの任意の値は、これまでどおり不足にしない（部品と、部品が参照するカタログ品の両方から除く）。
 #[test]
 fn an_optional_value_that_is_not_written_is_not_missing() {
     let mut d = demo();
-    for (part, attr) in [
+    for (part_id, attr) in [
         ("BAT", "charge_efficiency"),
         ("BAT", "discharge_efficiency"),
         ("BAT", "temp_op"),
@@ -458,11 +484,19 @@ fn an_optional_value_that_is_not_written_is_not_missing() {
         ("EPT", "power"),
         ("HTR_BAT", "setpoint"),
     ] {
-        d.parts.get_mut(part).unwrap().attr.remove(attr);
+        let part = d.parts.get_mut(part_id).unwrap();
+        part.attr.remove(attr);
+        if let Some(item) = part.catalog.as_ref().and_then(|c| d.catalog.get_mut(c)) {
+            item.attr.remove(attr);
+        }
+        let resolved = fune_model::resolve(&d);
+        assert!(!written(&resolved.parts[part_id], attr), "{part_id}.{attr}");
     }
     for id in [
         "power.energy_balance",
+        "power.orbit_generation",
         "power.sizing",
+        "propulsion.maneuvers",
         "propulsion.thruster_usage",
         "thermal.steady",
     ] {

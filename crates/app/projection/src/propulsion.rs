@@ -110,9 +110,33 @@ pub fn model_method(m: TransferMethod) -> ManeuverMethod {
     }
 }
 
-/// `propulsion.maneuvers`・`propulsion.propellant`・`propulsion.thruster_usage`（アンロードを含めない）。
+/// マヌーバの列と推薬の計算に使う入力（`propulsion.propellant` など。アンロードを含めない）。質量のバジェットの推薬や
+/// ほかの系の解析もこれを使う。噴射の電力とスラスタの定格は使わないので読まず、読めなくても止めない。
+pub fn sequence(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
+    input(ctx, Extra::None)
+}
+
+/// `propulsion.maneuvers`（噴射の電力も出す）。
 pub fn maneuvers(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
-    input(ctx, false)
+    input(ctx, Extra::FiringPower)
+}
+
+/// `propulsion.thruster_usage`（スラスタの定格と比べる）。
+pub fn thruster_usage(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
+    input(ctx, Extra::Ratings)
+}
+
+/// [`sequence`] に足して、1 つの解析だけが使う入力。**使わない解析では読まない**（書かれているのに読めない値で、それを使わない
+/// 解析まで止めないため）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Extra {
+    None,
+    /// 噴射の電力（`power`）
+    FiringPower,
+    /// 定格（`rated_*`）と最小インパルスビット
+    Ratings,
+    /// RCS でのアンロード
+    Unloading,
 }
 
 /// 推進系が有るか: マヌーバか、推進系の部品（役割 `propulsion_thruster`・`propellant_tank`）がある。
@@ -127,10 +151,10 @@ pub fn present(ctx: &Context<'_>) -> bool {
 
 /// `propulsion.dv_budget`（RCS でのアンロードの ΔV を含める）。
 pub fn dv_budget(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
-    input(ctx, true)
+    input(ctx, Extra::Unloading)
 }
 
-fn input(ctx: &Context<'_>, with_unloading: bool) -> Result<PropulsionInput, MissingInputs> {
+fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let orbit = ctx.orbit(&mut m);
     let s = ctx.design.analysis.propulsion.as_ref();
@@ -154,11 +178,12 @@ fn input(ctx: &Context<'_>, with_unloading: bool) -> Result<PropulsionInput, Mis
         .iter()
         .filter_map(|x| maneuver(ctx, x, &mut m))
         .collect();
-    let thrusters = thrusters(ctx, &ordered, &mut m);
+    let thrusters = thrusters(ctx, &ordered, extra, &mut m);
     let tanks = tanks(ctx, &mut m);
     let thruster_tanks = tank_refs::thruster_tanks(ctx, &mut m);
     // RCS のスラスタがタンクを名指していれば、アンロードの推薬をそのタンクに数えるので、ΔV バジェット以外の解析にも入力を付ける
-    let (unloading, unloading_note) = if with_unloading || tank_refs::rcs_names_tank(ctx) {
+    let (unloading, unloading_note) = if extra == Extra::Unloading || tank_refs::rcs_names_tank(ctx)
+    {
         unloading(ctx)
     } else {
         (None, None)
@@ -329,7 +354,7 @@ pub fn mass_properties(ctx: &Context<'_>) -> Result<PropellantMassInput, Missing
     let structure = mass_geometry::mass_properties(ctx)
         .map_err(|e| m.extend(e))
         .ok();
-    let propulsion = maneuvers(ctx).map_err(|e| m.extend(e)).ok();
+    let propulsion = sequence(ctx).map_err(|e| m.extend(e)).ok();
     m.finish(|| {
         Some(PropellantMassInput {
             structure: structure?,
@@ -362,6 +387,18 @@ fn rated_firings(
     Some(n.round().min(f64::from(u32::MAX)) as u32)
 }
 
+/// スラスタの定格と最小インパルスビット（任意）。書かれているのに読めなければ「定格なし」にせず不足入力にする。
+fn ratings(ctx: &Context<'_>, p: &ResolvedPart, t: &mut PropulsionThruster, m: &mut MissingInputs) {
+    let why = "Propulsion thruster values";
+    let impulse_bit = ctx.scalar_written::<Impulse>(p, "min_impulse_bit", why, m);
+    let total_impulse = ctx.scalar_written::<Impulse>(p, "rated_total_impulse", why, m);
+    let firing_time = ctx.scalar_written::<Time>(p, "rated_firing_time", why, m);
+    t.min_impulse_bit = impulse_bit.map(Qty::from_raw);
+    t.rated_total_impulse = total_impulse.map(Qty::from_raw);
+    t.rated_firing_time = firing_time.map(Qty::from_raw);
+    t.rated_firings = rated_firings(ctx, p, why, m);
+}
+
 /// 名前（列挙の値）の属性。
 fn name_of(ctx: &Context<'_>, p: &ResolvedPart, attr: &str) -> Option<String> {
     match ctx.attr(p, attr)? {
@@ -383,6 +420,7 @@ pub(crate) fn maneuver_thrusters<'a>(ordered: &[&'a Maneuver]) -> Vec<&'a str> {
 fn thrusters(
     ctx: &Context<'_>,
     ordered: &[&Maneuver],
+    extra: Extra,
     m: &mut MissingInputs,
 ) -> Vec<PropulsionThruster> {
     let referenced = maneuver_thrusters(ordered);
@@ -394,23 +432,23 @@ fn thrusters(
             let why = "Propulsion thruster values";
             let thrust = parts::part_qty::<Force>(ctx, p, "thrust", why, m);
             let isp = parts::part_qty::<Time>(ctx, p, "isp", why, m);
-            // 任意の値も、書かれているのに読めなければ「定格なし」にせず不足入力にする
-            let min_impulse_bit = ctx.scalar_written::<Impulse>(p, "min_impulse_bit", why, m);
-            let total_impulse = ctx.scalar_written::<Impulse>(p, "rated_total_impulse", why, m);
-            let firing_time = ctx.scalar_written::<Time>(p, "rated_firing_time", why, m);
-            let rated_firings = rated_firings(ctx, p, why, m);
-            let firing_power = firing_power(ctx, p, m);
-            Some(PropulsionThruster {
+            let mut t = PropulsionThruster {
                 id: p.id.clone(),
                 thrust: thrust?,
                 isp: isp?,
                 propellant: name_of(ctx, p, "propellant"),
-                min_impulse_bit: min_impulse_bit.map(Qty::from_raw),
-                rated_total_impulse: total_impulse.map(Qty::from_raw),
-                rated_firing_time: firing_time.map(Qty::from_raw),
-                rated_firings,
-                firing_power,
-            })
+                min_impulse_bit: None,
+                rated_total_impulse: None,
+                rated_firing_time: None,
+                rated_firings: None,
+                firing_power: None,
+            };
+            match extra {
+                Extra::FiringPower => t.firing_power = firing_power(ctx, p, m),
+                Extra::Ratings => ratings(ctx, p, &mut t, m),
+                Extra::None | Extra::Unloading => {}
+            }
+            Some(t)
         })
         .collect()
 }
