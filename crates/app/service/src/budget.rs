@@ -6,7 +6,7 @@
 
 use crate::dto::{
     BudgetBasis, BudgetHeadline, BudgetKind, BudgetPropellant, BudgetRequest, BudgetRow,
-    BudgetTotal, BudgetUncounted, BudgetView, FillRatio,
+    BudgetTotal, BudgetUncounted, BudgetView, FillRatio, QuantityView,
 };
 use crate::error::{Result, ServiceError};
 use crate::session::Session;
@@ -56,7 +56,22 @@ pub(crate) fn budget_totals_cached(
 ) -> Result<Rc<BudgetTotals>> {
     session.cached_result(&(kind, case, "totals"), || {
         let (view, rows_error) = budget_view(session.snapshot(), kind, case, Rows::Skippable)?;
-        Ok(BudgetTotals { view, rows_error })
+        let known_violation = if kind == BudgetKind::Power && !view.missing.is_empty() {
+            power::known_violation(session.snapshot(), case)?.map(|r| {
+                let q = |v: f64| quantity_auto(v, kind.dimension());
+                KnownViolation {
+                    total: q(r.total_with_growth),
+                    margin: r.margin.map(q),
+                }
+            })
+        } else {
+            None
+        };
+        Ok(BudgetTotals {
+            view,
+            rows_error,
+            known_violation,
+        })
     })
 }
 
@@ -64,6 +79,14 @@ pub(crate) fn budget_totals_cached(
 pub(crate) struct BudgetTotals {
     pub view: BudgetView,
     pub rows_error: Option<String>,
+    /// 入力が足りず合計は無いが、読めた部品だけで上限を超えているとき（電力だけ）
+    pub known_violation: Option<KnownViolation>,
+}
+
+/// 読めた部品だけの合計と、上限までの余裕（負。実際の合計はこれ以上）。
+pub(crate) struct KnownViolation {
+    pub total: QuantityView,
+    pub margin: Option<QuantityView>,
 }
 
 /// 配分の行を読めないとき、誤りにするか（直接のバジェット）、行を空にして合計だけ返すか（要求の適合表）。

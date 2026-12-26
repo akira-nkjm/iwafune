@@ -401,3 +401,46 @@ fn an_invalid_allocation_row_is_reported_when_the_budget_is_not_verified() {
     assert!(detail.contains("PANEL_PZ"), "{mass:?}");
     assert!(detail.contains("Allocation rows not read"), "{mass:?}");
 }
+
+/// 読めない消費電力の部品があって合計が出なくても、読めた部品だけで上限を超えていれば違反のまま（終了コード 1）。
+/// 超えていなければ、良とも違反とも言わず未検証にする。どちらも読めない部品を名指しする。
+/// 単位が読めない値も、形が誤っていて読み込みが除いた値（#827）も同じ。
+#[test]
+fn an_unreadable_power_does_not_hide_a_known_violation() {
+    let judge = |unreadable: &str, limit: &str| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        let edit = |file: &str, from: &str, to: &str| {
+            let path = tmp.path().join(file);
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(text.contains(from), "{file}: {from}");
+            std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+        };
+        edit(
+            "catalog/obc_m7.toml",
+            "{ value = 0.65, unit = \"W\" }",
+            unreadable,
+        );
+        edit("requirements/R_POWER.toml", "value = 24.0", limit);
+        // ほかの違反（R_STORAGE）を外して、終了コードを電力だけで決める
+        std::fs::remove_file(tmp.path().join("requirements/R_STORAGE.toml")).unwrap();
+        compliance(&Workspace::open(tmp.path()).unwrap()).unwrap()
+    };
+
+    for unreadable in ["{ value = 0.65, unit = \"furlong\" }", "{ unit = \"W\" }"] {
+        let report = judge(unreadable, "value = 1.0");
+        let power = row(&report, "R_POWER");
+        assert_eq!(power.verdict, Some(Verdict::Violation), "{power:?}");
+        assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
+        assert!(power.value.as_ref().unwrap().si > 1.0);
+        assert!(power.margin.unwrap() < 0.0);
+        assert!(fails(&report, false));
+
+        let report = judge(unreadable, "value = 24.0");
+        let power = row(&report, "R_POWER");
+        assert_eq!(power.verdict, None, "{power:?}");
+        assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
+        assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
+        assert!(!fails(&report, false));
+    }
+}
