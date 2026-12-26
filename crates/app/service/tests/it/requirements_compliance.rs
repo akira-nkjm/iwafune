@@ -442,6 +442,41 @@ fn an_unreadable_power_does_not_hide_a_known_violation() {
     assert!(!fails(&report, false));
 }
 
+/// 部品の一部の状態だけが読めないときは、同じ部品の読める状態の値も違反の判定に使う（未知の単位でも次元違いでも）。
+/// 使う状態のほうが読めなければ、その部品は数えられないので未検証。
+#[test]
+fn an_unreadable_state_does_not_hide_the_readable_ones() {
+    let judge = |off: &str, on: &str| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        let path = tmp.path().join("catalog/obc_m7.toml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut edited = text.clone();
+        for (from, value, unit) in [
+            ("{ value = 0.0, unit = \"W\" }", 0.0, off),
+            ("{ value = 0.65, unit = \"W\" }", 100.0, on),
+        ] {
+            assert!(edited.contains(from), "{from}");
+            let to = format!("{{ value = {value:?}, unit = \"{unit}\" }}");
+            edited = edited.replacen(from, &to, 1);
+        }
+        std::fs::write(&path, edited).unwrap();
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        row(&report, "R_POWER").clone()
+    };
+    for bad in ["furlong", "kg"] {
+        // どのモードも OBC は on（100 W）で、上限は 24 W
+        let power = judge(bad, "W");
+        assert_eq!(power.verdict, Some(Verdict::Violation), "{bad}: {power:?}");
+        assert!(power.value.as_ref().unwrap().si > 100.0);
+        assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
+
+        let power = judge("W", bad);
+        assert_eq!(power.verdict, None, "{bad}: {power:?}");
+        assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
+    }
+}
+
 /// データ量も同じ: 読めたレートだけで上限を超えていれば違反のまま、超えていなければ未検証。
 /// レートのほかに読めない入力（保持期間）があれば、読めたレートの保持量も下限と言えないので未検証。
 #[test]
@@ -482,6 +517,22 @@ fn an_unreadable_data_rate_does_not_hide_a_known_violation() {
     let storage = judge(&[bad_mission]);
     assert_eq!(storage.verdict, None, "{storage:?}");
     assert_eq!(storage.reason, Some(NotVerifiedReason::MissingInputs));
+
+    // どのケースのモードも使わない状態（off）だけが読めない
+    let bad_off = (
+        "catalog/cam_ms_5m.toml",
+        "{ value = 0.0, unit = \"Mbit/s\" }",
+        "{ value = 0.0, unit = \"kg\" }",
+    );
+    let storage = judge(&[bad_off]);
+    assert_eq!(storage.verdict, Some(Verdict::Violation), "{storage:?}");
+    assert!(
+        storage
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("CAM.mission_rate")
+    );
 
     let storage = judge(&[bad_hk, bad_retention]);
     assert_eq!(storage.verdict, None, "{storage:?}");

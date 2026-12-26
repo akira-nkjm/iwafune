@@ -354,3 +354,43 @@ fn an_unreadable_heat_fraction_does_not_fall_back_to_the_rf_output() {
     let paths: Vec<&str> = view.missing.iter().map(|m| m.path.as_str()).collect();
     assert_eq!(paths, ["BAD.heat_fraction"]);
 }
+
+/// 一部の状態だけが読めない部品は、読める状態を使うモードでも値なし・合計なし・警告にする（3 つの系で同じ）。
+/// 読める状態の値だけで上限を超えていれば、電源の判定は違反のまま。
+#[test]
+fn a_partly_unreadable_part_has_no_value_in_any_mode() {
+    let view = |limit: f64, system: System| {
+        let mut design = snapshot().design;
+        set_power_limit(&mut design, limit);
+        let part = design.parts.get_mut("TEST").unwrap();
+        for (key, unit) in [("power", "W"), ("mission_rate", "bit/s")] {
+            part.attr.insert(
+                key.into(),
+                Authored::bare(Value::ByState(
+                    [
+                        ("on".into(), Authored::bare(Scalar::new(10.0, unit))),
+                        ("off".into(), Authored::bare(Scalar::new(0.0, "kg"))),
+                    ]
+                    .into(),
+                )),
+            );
+        }
+        system_modes_of(&Snapshot::of(design, Default::default()), system).unwrap()
+    };
+    for (system, path) in [
+        (System::Power, "TEST.power"),
+        (System::Thermal, "TEST.power"),
+        (System::Cdh, "TEST.mission_rate"),
+    ] {
+        let view = view(100.0, system);
+        let sunlit = &view.modes[0].sunlit; // 日照中は読める on
+        assert!(sunlit.parts["TEST"].is_none(), "{system:?}");
+        assert!(sunlit.total.is_none() && sunlit.margin.is_none());
+        assert_eq!(sunlit.verdict, Some(Verdict::Warning), "{system:?}");
+        assert!(view.missing.iter().any(|m| m.path == path), "{system:?}");
+        assert!(fails(&view));
+    }
+    let over = view(1.0, System::Power);
+    assert_eq!(over.modes[0].sunlit.verdict, Some(Verdict::Violation));
+    assert!(over.modes[0].sunlit.parts["TEST"].is_none());
+}

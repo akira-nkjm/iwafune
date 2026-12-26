@@ -68,7 +68,7 @@ fn system_modes_of(
     system: sat_analysis::spec::System,
 ) -> Result<crate::dto::SystemModesView> {
     use crate::dto::{SystemModeView, SystemModesView};
-    use sat_analysis::spec::System;
+    use sat_analysis::spec::{System, Verdict};
     if !mode_systems().contains(&system) {
         return Err(crate::error::ServiceError::InvalidInput(
             "This subsystem has no mode view".into(),
@@ -90,7 +90,7 @@ fn system_modes_of(
         let input = fune_projection::power::mode_load_input(&ctx, &mut missing);
         let out = sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(mode_analysis_error)?;
-        let unreadable = !unreadable_parts(&missing).is_empty();
+        let unreadable = unreadable_parts(&missing);
         for mode in out.modes {
             let mut sunlit = power_mode_values(&s.design, &mode, false)?;
             let mut eclipse = power_mode_values(&s.design, &mode, true)?;
@@ -98,9 +98,14 @@ fn system_modes_of(
                 sunlit.parts.entry(part.id.clone()).or_insert(None);
                 eclipse.parts.entry(part.id.clone()).or_insert(None);
             }
-            if unreadable {
-                // 読めない消費電力があれば合計と余裕は無し（読めた部品だけの部分和にしない）。部分和でも上限を超えていれば違反は残る
+            if !unreadable.is_empty() {
+                // 読めない消費電力があれば、その部品の値と、合計と余裕は無し（読めた値だけの部分和にしない）。部分和でも上限を超えていれば違反は残る
                 for view in [&mut sunlit, &mut eclipse] {
+                    for id in &unreadable {
+                        view.parts.insert(id.clone(), None);
+                    }
+                    view.verdict =
+                        Verdict::worst(view.verdict.into_iter().chain([Verdict::Warning]));
                     view.total = None;
                     view.margin = None;
                 }

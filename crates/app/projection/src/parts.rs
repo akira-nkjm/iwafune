@@ -93,8 +93,15 @@ impl Context<'_> {
         reason: &str,
         m: &mut MissingInputs,
     ) -> Option<(Qty<D>, Qty<D>)> {
+        use fune_model::value::{Quantity, Value};
+        let unit_ok = match p.attr.get(attr).and_then(|v| v.authored.as_ref()) {
+            Some(Value::Range(r)) if !r.unit.is_empty() => {
+                crate::quantity::si::<D>(&Quantity::new(r.min, r.unit.clone())).is_ok()
+            }
+            _ => true,
+        };
         let value = match self.attr(p, attr) {
-            Some(SiValue::Range { min, max }) if units_match::<D>(p, attr) => {
+            Some(SiValue::Range { min, max }) if unit_ok => {
                 Some((Qty::from_raw(*min), Qty::from_raw(*max)))
             }
             _ => None,
@@ -187,35 +194,45 @@ pub fn direction_body(
 
 /// 1 台の状態ごとの値の表（`sat_analysis::modes::StateValues`。員数は掛けず、解析に `count` で渡す）。
 /// 状態ごとの値はそのまま `by_state`、スカラーは `default`（どの状態でもその値）。値が無いか、スカラーでも
-/// 状態ごとでもないか、書かれた単位の次元が `D` と違えば `None`。**状態ごとの値の写し替えはこれだけ**（電源・C&DH・熱）。
-/// `None` のうち「書かれているのに読めない」を不足入力にするときは [`state_values_written`]。
+/// 状態ごとでもなければ `None`。**状態ごとの値の写し替えはこれだけ**（電源・C&DH・熱）。
+/// 読めない値（単位が読めない・単位の次元が `D` と違う）は表に入れず、ほかの状態の読めた値は残す。
+/// 読めない値があることを不足入力にするときは [`state_values_written`]。
 pub fn state_values<D: Dimension>(
     ctx: &Context<'_>,
     p: &ResolvedPart,
     attr: &str,
 ) -> Option<StateValues<D>> {
-    let value = ctx.attr(p, attr)?;
-    if !units_match::<D>(p, attr) {
-        return None;
-    }
-    match value {
-        SiValue::ByState(map) => Some(StateValues {
+    use fune_model::value::Value;
+    let value = ctx.attr(p, attr);
+    let qty = |s: &SiScalar| Qty::from_raw(ctx.read(s));
+    let authored = p.attr.get(attr).and_then(|v| v.authored.as_ref());
+    if let Some(Value::ByState(cells)) = authored {
+        // 解決した値は、1 つでも単位が読めなければ表ごと無いので、書かれた値を状態ごとに読む
+        return Some(StateValues {
             default: None,
-            by_state: map
+            by_state: cells
                 .iter()
-                .map(|(s, v)| (s.clone(), Qty::from_raw(ctx.read(v))))
+                .filter_map(|(s, c)| Some((s.clone(), qty(&si_scalar::<D>(&c.value)?))))
                 .collect(),
-        }),
-        SiValue::Scalar(s) => Some(StateValues {
-            default: Some(Qty::from_raw(ctx.read(s))),
+        });
+    }
+    match (value?, authored) {
+        (SiValue::Scalar(_), Some(Value::Scalar(s))) if si_scalar::<D>(s).is_none() => None,
+        (SiValue::Scalar(s), _) => Some(StateValues {
+            default: Some(qty(s)),
             by_state: BTreeMap::new(),
+        }),
+        (SiValue::ByState(map), _) => Some(StateValues {
+            default: None,
+            by_state: map.iter().map(|(s, v)| (s.clone(), qty(v))).collect(),
         }),
         _ => None,
     }
 }
 
-/// 任意の状態ごとの値。**書かれていなければ `None`（記録しない）。書かれているのに読めなければ、対象を名指しして不足入力に記録して
-/// `None`**（[`Context::scalar_written`] の状態ごとの値版。読めない部品を外すと、合計が黙って小さくなる）。
+/// 任意の状態ごとの値。**書かれていなければ `None`（記録しない）。書かれているのに読めない値があれば、対象を名指しして不足入力に
+/// 記録する**（[`Context::scalar_written`] の状態ごとの値版。読めない部品を外すと、合計が黙って小さくなる）。
+/// 一部の状態だけが読めないときも記録し、読めた状態の値を返す（読めた値だけで分かる上限の違反を見落とさないため）。
 pub fn state_values_written<D: Dimension>(
     ctx: &Context<'_>,
     p: &ResolvedPart,
@@ -223,24 +240,27 @@ pub fn state_values_written<D: Dimension>(
     reason: &str,
     m: &mut MissingInputs,
 ) -> Option<StateValues<D>> {
+    use fune_model::value::Value;
     let table = state_values(ctx, p, attr);
-    if table.is_none() && has_value(p, attr) {
+    let partial = match p.attr.get(attr).and_then(|v| v.authored.as_ref()) {
+        Some(Value::ByState(cells)) => cells.values().any(|c| si_scalar::<D>(&c.value).is_none()),
+        _ => false,
+    };
+    if partial || (table.is_none() && has_value(p, attr)) {
         m.push(Target::attr(&p.id, attr), reason);
     }
     table
 }
 
-/// 書かれたスカラー・状態ごとの値・範囲の単位が、どれも次元 `D` か（単位を書いていない値は SI として読むので合うとみなす）。
-fn units_match<D: Dimension>(p: &ResolvedPart, attr: &str) -> bool {
+/// 書かれたスカラーの SI の値。単位が読めないか、次元が `D` と違えば `None`（単位を書いていない値は SI として読む）。
+fn si_scalar<D: Dimension>(s: &fune_model::value::Scalar) -> Option<SiScalar> {
     use fune_model::value::{Quantity, Value};
-    let ok = |value: f64, unit: &str| {
-        unit.is_empty() || crate::quantity::si::<D>(&Quantity::new(value, unit)).is_ok()
-    };
-    match p.attr.get(attr).and_then(|v| v.authored.as_ref()) {
-        Some(Value::Scalar(s)) => ok(s.value, &s.unit),
-        Some(Value::ByState(cells)) => cells.values().all(|c| ok(c.value.value, &c.value.unit)),
-        Some(Value::Range(r)) => ok(r.min, &r.unit),
-        _ => true,
+    if !s.unit.is_empty() {
+        crate::quantity::si::<D>(&Quantity::new(s.value, s.unit.clone())).ok()?;
+    }
+    match fune_model::resolve::si_value(&Value::Scalar(s.clone())).ok()? {
+        SiValue::Scalar(v) => Some(v),
+        _ => None,
     }
 }
 
