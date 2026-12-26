@@ -66,6 +66,9 @@ pub struct LaunchFitPartBoxes {
     /// 寸法を持たないので測れない部品の ID
     #[serde(default)]
     pub unsized_parts: Vec<String>,
+    /// 寸法が書かれているのに読めないので測れない部品の ID（使えない寸法として警告にする）
+    #[serde(default)]
+    pub unreadable_parts: Vec<String>,
 }
 
 /// 外形の 1 軸の判定。
@@ -159,6 +162,10 @@ fn measure_parts(
     parts: &LaunchFitPartBoxes,
 ) -> Result<([Measured; 3], Vec<InterferenceSkipped>), AnalysisError> {
     let (judged, mut skipped) = usable_boxes(&parts.boxes, &parts.unsized_parts);
+    skipped.extend(parts.unreadable_parts.iter().map(|id| InterferenceSkipped {
+        id: id.clone(),
+        reason: InterferenceSkipReason::InvalidSize,
+    }));
     skipped.sort_by(|a, b| a.id.cmp(&b.id));
     // 員数が 2 以上の部品は同じ位置・姿勢に重なるので、箱は 1 つ
     let placed: Vec<OrientedBox> = judged
@@ -242,7 +249,7 @@ pub(super) fn axis_check(a: &LaunchFitAxis, origin: &str) -> Check {
 
 /// 包絡に入っていない部品があれば、軸ごとの判定とは別に知らせる。
 /// 寸法の無い部品（フィルムヒータなど、モデルに外形を持たない部品）だけなら判定は変えない。
-/// 寸法が書いてあるのに使えない部品（正の有限値でない）があれば、外形を持つはずの部品を測れていないので警告にする。
+/// 寸法が書いてあるのに使えない部品（正の有限値でない・読めない）があれば、外形を持つはずの部品を測れていないので警告にする。
 pub(super) fn coverage_check(skipped: &[InterferenceSkipped]) -> Option<Check> {
     let invalid = skipped
         .iter()

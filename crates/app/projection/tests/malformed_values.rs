@@ -13,6 +13,7 @@ const EPT: &str = "parts/propulsion/EPT.toml";
 const OBC: &str = "parts/cdh/OBC.toml";
 const PANEL: &str = "parts/power/SP_PX.toml";
 const HEATER: &str = "parts/thermal/HTR_BAT.toml";
+const FRAME: &str = "parts/structure/BUS_FRAME.toml";
 const OBC_ITEM: &str = "catalog/obc_m7.toml";
 
 fn demo_files() -> FileSet {
@@ -175,4 +176,68 @@ fn a_malformed_override_does_not_fall_back_to_the_catalog_value() {
     assert!(malformed(&d));
     write(&mut d, "value = 1.0\nunit = \"W\"");
     assert!(!malformed(&d));
+}
+
+fn input(d: &Design, id: &str) -> serde_json::Value {
+    let resolved = fune_model::resolve(d);
+    let ctx = Context::new(d, &resolved, Some("hot_imaging")).unwrap();
+    project_json(id, &ctx).unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+
+/// 熱になる割合が書かれていれば RF 出力は使わないので、RF 出力の形が誤っていても熱の解析を止めない。割合が無ければ不足入力。
+#[test]
+fn a_malformed_rf_output_is_not_read_when_a_heat_fraction_is_written() {
+    let mut d = demo_with(OBC, "rf_output", "unit = \"W\"");
+    assert_eq!(missing_paths(&d, "thermal.steady"), ["OBC.rf_output"]);
+    let fraction = demo_with(OBC, "heat_fraction", "value = 0.5\nunit = \"\"");
+    let fraction = fraction.parts["OBC"].attr["heat_fraction"].clone();
+    d.parts
+        .get_mut("OBC")
+        .unwrap()
+        .attr
+        .insert("heat_fraction".into(), fraction);
+    assert!(missing_paths(&d, "thermal.steady").is_empty());
+}
+
+/// 任意の入力（打ち上げ適合の有限要素）だけが読む値の形が誤っていても、ほかの判定は止めず、使えなかった理由を残す。
+/// 同じ値を必須の入力として読む解析は、これまでどおり不足入力にする。
+#[test]
+fn a_malformed_value_of_an_optional_input_does_not_stop_the_analysis() {
+    let d = demo_with(FRAME, "member_width", "unit = \"mm\"");
+    assert_eq!(
+        missing_paths(&d, "structure.modal_fem"),
+        ["BUS_FRAME.member_width"]
+    );
+    let fit = input(&d, "structure.launch_fit");
+    let notes = fit["unavailable"].as_array().unwrap();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    let reason = notes[0]["reason"].as_str().unwrap();
+    assert!(reason.contains("BUS_FRAME.member_width"), "{reason}");
+}
+
+/// 収納外形は、寸法の形が誤っている部品を測れない部品として渡し、測れた箱は残す。どの部品も測れなければ、その部品を名指しする。
+#[test]
+fn a_malformed_size_is_reported_as_unmeasured_by_the_launch_fit() {
+    let d = demo_with(EPT, "size", "x = 1.0");
+    let boxes = &input(&d, "structure.launch_fit")["part_boxes"];
+    assert_eq!(boxes["unreadable_parts"], serde_json::json!(["EPT"]));
+    assert!(!boxes["boxes"].as_array().unwrap().is_empty());
+    let listed = boxes["unsized_parts"].as_array().unwrap();
+    assert!(!listed.iter().any(|id| id == "EPT"));
+
+    // 質量の合計だけを使う推薬の計算は、慣性にしか効かない外形では止めない
+    assert!(missing_paths(&d, "propulsion.propellant").is_empty());
+    assert_eq!(missing_paths(&d, "structure.mass_properties"), ["EPT.size"]);
+
+    let mut only = d;
+    for (id, p) in &mut only.parts {
+        if id.as_str() != "EPT" {
+            p.attr.remove("size");
+        }
+    }
+    for item in only.catalog.values_mut() {
+        item.attr.remove("size");
+    }
+    let missing = missing_paths(&only, "structure.launch_fit");
+    assert!(missing.contains(&"EPT.size".to_owned()), "{missing:?}");
 }

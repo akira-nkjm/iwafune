@@ -15,6 +15,7 @@
 //! - マージンなどの既定値は持たない（解析が持つ）。区分と計算の段階は model ⇄ analysis の対応で写す。
 
 use crate::context::Context;
+use crate::malformed::{checked, optional};
 use crate::maneuver_dates;
 use crate::missing::MissingInputs;
 use crate::parts::{self, POWER_REASON, by_role};
@@ -165,7 +166,7 @@ fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInpu
         &mut m,
     ) {
         Some(d) => Some(d),
-        None => mass_geometry::summary(ctx, &mut m).map(|mp| mp.total_mass),
+        None => mass_geometry::mass_and_center(ctx, &mut m).map(|(mass, _)| mass),
     };
     let ordered = ctx.design.ordered_maneuvers();
     if ordered.is_empty() {
@@ -184,7 +185,8 @@ fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInpu
     // RCS のスラスタがタンクを名指していれば、アンロードの推薬をそのタンクに数えるので、ΔV バジェット以外の解析にも入力を付ける
     let (unloading, unloading_note) = if extra == Extra::Unloading || tank_refs::rcs_names_tank(ctx)
     {
-        unloading(ctx)
+        // アンロードの入力が足りないことは注意で知らせ、ほかの推薬の計算は止めない
+        optional(ctx, unloading)
     } else {
         (None, None)
     };
@@ -517,7 +519,7 @@ fn unloading(ctx: &Context<'_>) -> (Option<UnloadingInput>, Option<UnloadingNote
 
 /// 設計の軌道とミッション期間の 1 区間（フェーズに期間が無い設計。期間が無ければ区間の長さも `None`）。
 fn mission_leg(ctx: &Context<'_>) -> Result<Vec<UnloadingLeg>, ()> {
-    let rw_unloading = aocs::rw_unloading(ctx).map_err(|_| ())?;
+    let rw_unloading = checked(ctx, aocs::rw_unloading).map_err(|_| ())?;
     Ok(vec![UnloadingLeg {
         phase: None,
         rw_unloading,
@@ -554,7 +556,7 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
                 .map(|x| x.id.as_str())
                 .or(unique.map(|id| id.as_str()));
             // 期間のないフェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
-            match aocs::rw_unloading_for_mode(&c, mode) {
+            match checked(&c, |c| aocs::rw_unloading_for_mode(c, mode)) {
                 Ok(rw_unloading) => Some(Some(UnloadingLeg {
                     phase: Some(p.id.as_str().to_owned()),
                     rw_unloading,

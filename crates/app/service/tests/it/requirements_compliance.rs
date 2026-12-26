@@ -478,6 +478,84 @@ fn an_unreadable_mass_does_not_hide_a_known_violation() {
     }
 }
 
+/// デモの `EPT.mass` の単位を読めなくし、`edits`（ファイル・元・置き換え）を当てた作業ツリー。
+fn demo_with_unreadable_mass(edits: &[(&str, &str, &str)]) -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    copy_dir(&demo_root(), tmp.path());
+    let ept = (
+        "parts/propulsion/EPT.toml",
+        "value       = 0.4\nunit        = \"kg\"",
+        "value       = 0.4\nunit        = \"furlong\"",
+    );
+    for (file, from, to) in std::iter::once(&ept).chain(edits) {
+        let path = tmp.path().join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{file}: {from}");
+        std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+    }
+    tmp
+}
+
+/// 読めた部品だけの違反の判定にも、ハーネスの記録が無いときの暫定見積もりを足す（足さなければ上限の内に見える）。
+#[test]
+fn a_known_mass_violation_counts_the_harness_allowance() {
+    let judge = |allowance: &str, limit: f64| {
+        let tmp = demo_with_unreadable_mass(&[
+            ("budget/policy.toml", "allowance = 0.05", allowance),
+            (
+                "requirements/R_MASS.toml",
+                "value = 12.0",
+                &format!("value = {limit:?}"),
+            ),
+        ]);
+        std::fs::remove_dir_all(tmp.path().join("harness")).unwrap();
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        row(&report, "R_MASS").clone()
+    };
+    let total = |r: &ComplianceRow| r.value.as_ref().unwrap().si;
+    let bare = total(&judge("allowance = 0.0", 1.0));
+    let with_harness = total(&judge("allowance = 0.05", 1.0));
+    assert!(with_harness > bare * 1.01, "{with_harness} {bare}");
+    // 上限（システム余裕 10 % を引いて比べる）を 2 つの合計の間に置く
+    let limit = (bare + with_harness) / 2.0 * 1.1;
+    let verdicts = ["allowance = 0.0", "allowance = 0.05"].map(|a| judge(a, limit).verdict);
+    assert_eq!(verdicts, [None, Some(Verdict::Violation)]);
+}
+
+/// 読めない質量で合計が出ないときも、質量を書いていない部品の一覧と、読めない配分の行の誤りは残す。
+/// 読めない部品は不足入力だけに出し、未計上の一覧には入れない。
+#[test]
+fn an_unreadable_mass_keeps_the_uncounted_parts_and_the_allocation_error() {
+    let tmp = demo_with_unreadable_mass(&[(
+        "budget/allocation.toml",
+        "{ value = 1.6, unit = \"kg\" }",
+        "{ value = 1.6, unit = \"V\" }",
+    )]);
+    let panel = tmp.path().join("parts/structure/PANEL_PZ.toml");
+    let text = std::fs::read_to_string(&panel).unwrap();
+    let start = text.find("[attr.mass]").unwrap();
+    std::fs::write(&panel, &text[..start]).unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let report = compliance(&ws).unwrap();
+    let mass = row(&report, "R_MASS");
+    assert_eq!(mass.verdict, None, "{mass:?}");
+    let detail = mass.detail.as_deref().unwrap();
+    assert!(detail.contains("EPT.mass"), "{detail}");
+    assert!(detail.contains("Allocation rows not read"), "{detail}");
+
+    let view = fune_service::budget::budget(
+        &ws,
+        fune_service::dto::BudgetKind::Mass,
+        &fune_service::dto::BudgetRequest::default(),
+    )
+    .unwrap();
+    assert!(view.total.is_none());
+    assert_eq!(view.missing.len(), 1);
+    let uncounted: Vec<&str> = view.uncounted.iter().map(|u| u.part.as_str()).collect();
+    assert_eq!(uncounted, ["PANEL_PZ"]);
+}
+
 /// 部品の一部の状態だけが読めないときは、同じ部品の読める状態の値も違反の判定に使う（未知の単位でも次元違いでも）。
 /// 使う状態のほうが読めなければ、その部品は数えられないので未検証。
 #[test]

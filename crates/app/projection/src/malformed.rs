@@ -7,6 +7,7 @@ use crate::missing::MissingInputs;
 use crate::reads::ReadLog;
 use fune_model::Target;
 use fune_model::path::ParamPath;
+use fune_model::resolve::ResolvedPart;
 
 /// 不足入力の理由。
 const REASON: &str = "The written value cannot be read (see `value.syntax` in `fune check`)";
@@ -34,13 +35,24 @@ pub fn checked_into<T>(
     let mut found = MissingInputs::new();
     let value = f(&ctx.reading_into(&log), &mut found);
     found.set_reason(REASON, |t| is_malformed(ctx, t));
-    for target in log.into_targets() {
-        if is_malformed(ctx, &target) && !found.contains(&target) {
+    for (target, required) in log.into_reads() {
+        if required && is_malformed(ctx, &target) && !found.contains(&target) {
             found.push(target.clone(), REASON);
         }
-        ctx.note(target);
+        ctx.note_read(target, required);
     }
     missing.extend(found);
+    value
+}
+
+/// 読めなくても計算を続ける任意の入力の読み出し `f`。ここだけで読んだ値の形が誤っていても、外側の [`checked`] は不足入力にしない
+/// （読めなかったことの扱いは呼ぶ側が決める。`f` の中で [`checked`] を使えば、誤りを受け取れる）。読んだことは記録する。
+pub(crate) fn optional<T>(ctx: &Context<'_>, f: impl FnOnce(&Context<'_>) -> T) -> T {
+    let log = ReadLog::new();
+    let value = f(&ctx.reading_into(&log));
+    for target in log.into_targets() {
+        ctx.note_read(target, false);
+    }
     value
 }
 
@@ -52,6 +64,10 @@ fn is_malformed(ctx: &Context<'_>, target: &Target) -> bool {
     ctx.resolved
         .parts
         .get(part.as_str())
-        .and_then(|p| p.attr.get(attr.as_str()))
-        .is_some_and(|v| v.malformed)
+        .is_some_and(|p| is_malformed_attr(p, attr.as_str()))
+}
+
+/// 部品 `p` の属性 `attr` が、形が誤っていて読み込みが除いた値か。
+pub(crate) fn is_malformed_attr(p: &ResolvedPart, attr: &str) -> bool {
+    p.attr.get(attr).is_some_and(|v| v.malformed)
 }

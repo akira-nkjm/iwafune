@@ -11,7 +11,7 @@ mod plates;
 
 use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
-use crate::parts::{POWER_REASON, has_value, state_values, state_values_written};
+use crate::parts::{POWER_REASON, has_value, state_values_written};
 use crate::quantity::setting_opt;
 use crate::timeline;
 pub use capacity::check;
@@ -103,10 +103,10 @@ fn sources(
             let power = state_values_written::<Power>(ctx, p, "power", POWER_REASON, m);
             let why = "Fraction of the power that becomes heat";
             let heat_fraction = ctx.scalar_written::<Dimensionless>(p, "heat_fraction", why, m);
-            // 熱になる割合が書かれていれば RF 出力は使わない（`ThermalLoad::dissipation`）ので、RF 出力が読めなくても不足にしない
+            // 熱になる割合が書かれていれば RF 出力は使わない（`ThermalLoad::dissipation`）ので読まない
             // （割合のほうが読めないときも、不足は割合だけ）
             let rf_output = if has_value(p, "heat_fraction") {
-                state_values(ctx, p, "rf_output")
+                None
             } else {
                 let why = "RF output (a value, or a value per state)";
                 state_values_written(ctx, p, "rf_output", why, m)
