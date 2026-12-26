@@ -221,6 +221,12 @@ pub fn state_values_written<D: Dimension>(
     table
 }
 
+/// 読めない状態の値を 0 として数える表（読めた状態の寄与だけの下限。読めない値がいくつでも、実際の平均はこれ以上）。
+/// **上限をすでに超えているかを見るときだけに使い、合計としては出さない。**
+pub(crate) fn unreadable_as_zero<D: Dimension>(table: &mut StateValues<D>) {
+    table.default = table.default.or(Some(Qty::ZERO));
+}
+
 /// 書かれたスカラーの SI の値。単位が読めないか、次元が `D` と違えば `None`（単位を書いていない値は SI として読む）。
 fn si_scalar<D: Dimension>(s: &fune_model::value::Scalar) -> Option<SiScalar> {
     use fune_model::value::{Quantity, Value};

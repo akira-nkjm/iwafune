@@ -236,6 +236,27 @@ fn an_unreadable_heat_split_is_a_missing_input() {
     assert_eq!(missing_paths(&d, "thermal.steady"), ["OBC.heat_fraction"]);
 }
 
+/// サーモスタット付きのヒータは `on` の電力だけを使うが、ほかの状態が読めないときも部品の欄を 1 件で名指しする。
+#[test]
+fn an_unreadable_heater_state_is_a_missing_input() {
+    let power = |on: &str, off: &str| {
+        let cell = |value: f64, unit: &str| Authored::bare(Scalar::new(value, unit));
+        Value::ByState([("on".into(), cell(3.0, on)), ("off".into(), cell(0.0, off))].into())
+    };
+    for (on, off, missing) in [
+        ("W", "W", &[][..]),
+        ("W", "furlong", &["HTR_BAT.power"]),
+        ("kg", "W", &["HTR_BAT.power"]),
+        ("kg", "furlong", &["HTR_BAT.power"]),
+    ] {
+        let mut d = demo();
+        set_value(&mut d, "HTR_BAT", "power", power(on, off));
+        for id in ["thermal.steady", "thermal.transient"] {
+            assert_eq!(missing_paths(&d, id), missing, "{id}: {on} {off}");
+        }
+    }
+}
+
 /// センサの視野と禁止角が読めなければ、禁止角の無いセンサにせず、部品の欄を名指しする。
 #[test]
 fn an_unreadable_sensor_angle_is_a_missing_input() {
