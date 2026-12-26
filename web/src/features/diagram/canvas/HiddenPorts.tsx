@@ -10,13 +10,13 @@ import { useEffect, useRef } from "react";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { Side, Size } from "../layout/geometry";
-import type { DiagramCard } from "../model";
+import { type DiagramCard, ownerOf } from "../model";
 import { type PortDot, SIDE_POSITION } from "./port-dots";
 
 /** 一覧の 1 列に並べるポートの数（多いときは列を増やす） */
 const ROWS = 12;
 /** 落とす先のポートの名前の重なり順（線のラベルより上。RoutedEdge の LABEL_Z） */
-const NAME_Z = 1100;
+const NAME_Z = 3500;
 
 /** 点の名前を置く向き（カードの外側） */
 const NAME_AT: Record<Side, string> = {
@@ -71,7 +71,7 @@ export function HiddenPorts({
     measured.current = shown;
     updateNodeInternals(id);
   }, [shown, id, updateNodeInternals]);
-  const title = (port: string) => `${card.members.join(", ")}.${port}`;
+  const title = (port: string) => `${ownerOf(card) ?? card.members.join(", ")}.${port}`;
   const target = dots.find((d) => d.id === over);
   return (
     <>
