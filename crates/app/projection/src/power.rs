@@ -270,6 +270,7 @@ pub(crate) fn energy_balance_with_modes(
             batteries,
             loads,
             load_growth: None,
+            eclipse_load_threshold: eclipse_load_threshold(ctx),
             cases,
             sequence,
             sequence_timing,
@@ -289,6 +290,19 @@ fn max_duration(
         Target::mode(md.id.as_str(), None),
         m,
     )
+}
+
+/// 蝕の負荷に切り替える日照率のしきい値（`analysis.power.eclipse_load_threshold`。省略時は解析の既定）。
+fn eclipse_load_threshold(ctx: &Context<'_>) -> Option<Fraction> {
+    ctx.setting(
+        power_key(&["eclipse_load_threshold"]),
+        ctx.design
+            .analysis
+            .power
+            .as_ref()
+            .and_then(|p| p.eclipse_load_threshold),
+    )
+    .map(Fraction::new)
 }
 
 /// 最長継続時間の評価で下に敷く基本のモード（`analysis.power.base_mode`）。

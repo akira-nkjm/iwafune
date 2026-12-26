@@ -52,6 +52,10 @@ orbit_average_albedo?: number,
  */
 sunlit_fraction: number, 
 /**
+ * 蝕の負荷に切り替えた日照率のしきい値
+ */
+eclipse_load_threshold: number, 
+/**
  * 共通の影の判定による蝕区間。
  */
 eclipses: Array<Window>, 

@@ -41,6 +41,7 @@ export const modesJa = {
     eclipseView: "蝕",
     umbra: "本影",
     penumbra: "半影",
+    shadowOf: (body: string, phase: string) => `${body}の${phase}`,
     sameAsSunlit: "日照時と同じ",
     eclipseOverride: "蝕の上書き",
     restoreSunlit: "日照時に戻す",

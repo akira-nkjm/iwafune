@@ -63,7 +63,7 @@ where $T$ is the orbital period in s. The span is $N$ orbits: the case's `orbits
 
 ### Illumination and eclipse
 
-The illumination fraction $\nu$ is the smaller of the fractions from the central body and its parent. Power treats $\nu\ge0.5$ as sunlight. The timeline adds geometrically located umbra and penumbra contacts, penumbra quadrature points and samples on both sides of $\nu=0.5$ to the base grid. A short umbra also gets an interior sample. Eclipse windows use the samples just inside the contacts, and averages and energy integrals use the elapsed time between samples.
+The illumination fraction $\nu$ is the smaller of the fractions from the central body and its parent. Power treats $\nu\ge0.5$ as sunlight (the threshold that switches the load can be set separately, see `power.energy_balance`). The timeline adds geometrically located umbra and penumbra contacts, penumbra quadrature points and samples on both sides of $\nu=0.5$ to the base grid. A short umbra also gets an interior sample. Eclipse windows use the samples just inside the contacts, and averages and energy integrals use the elapsed time between samples.
 
 ### Orbit averages
 
@@ -426,6 +426,7 @@ Does the battery stay within its allowed depth of discharge (DoD), and does each
 | Generation, load | $P_\mathrm{gen},P_\mathrm{load}$ | W | `power.orbit_generation` (EOL) for the mode's law; `power.mode_load` (sunlit, eclipse) with growth | as there |
 | Capacity, voltage | $C,V$ | J, V | `battery` `capacity` times `count` (parts add), `voltage` | required |
 | Efficiencies, initial state of charge | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1 (shown as %) | `charge_efficiency`, `discharge_efficiency`, `analysis.power.initial_soc` | 1 |
+| Eclipse load threshold | $\nu_\mathrm{load}$ | 1 | `analysis.power.eclipse_load_threshold`, 0 to 1 | 0.5 |
 | Allowed DoD | $D_\mathrm{lim}$ | 1 (shown as %) | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
 | Charge power limit | $P_\mathrm{lim}$ | W | Typed input `max_charge_power` | no limit |
 
@@ -433,7 +434,7 @@ Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), 
 
 ### Equations
 
-The batteries form one lumped battery: capacities and charge limits add, and the other values come from the first battery (`battery_mismatch` warning if they differ). The energy stays between 0 and $C$ (surplus goes to a shunt, a deficit at zero energy is unserved). The load is the mode's mean sunlit or eclipse load chosen per sample by $\nu\ge0.5$.
+The batteries form one lumped battery: capacities and charge limits add, and the other values come from the first battery (`battery_mismatch` warning if they differ). The energy stays between 0 and $C$ (surplus goes to a shunt, a deficit at zero energy is unserved). The load is the mode's mean sunlit load where $\nu\ge\nu_\mathrm{load}$, and its eclipse load elsewhere: with 0 the eclipse load runs in the umbra only, with 1 from the first contact of the penumbra ($\nu_\mathrm{load}$ is compared after limiting it to $10^{-5}$ to $1-10^{-5}$, because $\nu$ carries rounding error at the contacts). Samples are added on both sides of the switch. The threshold moves only the load and the averages taken while the sunlit load runs; the eclipse windows, the sunlit fraction, the DoD per eclipse, mode timing anchored to an eclipse and every other analysis keep $\nu=0.5$. The time-series calculation of `power.sizing` uses the same threshold; its closed-form estimate does not.
 
 **Net power and rate.** $p$ is the net bus power in W and $\dot E$ the rate of change of the stored energy in W:
 
