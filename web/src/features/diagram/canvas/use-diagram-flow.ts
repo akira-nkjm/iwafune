@@ -9,7 +9,6 @@ import {
   type SentMove,
   savedLayout,
   savedView,
-  sizeToSend,
   snap,
   withMoves,
 } from "../editing/saved";
@@ -22,7 +21,8 @@ import { buildModel, type DiagramModel, viewIdOf } from "../model";
 import { LAYERS, type Layer } from "../power";
 import { withAttachment } from "./attachments";
 import type { Attachment } from "./CardNode";
-import { flowEdges, flowNodes, samePlace } from "./flow";
+import { dropped, type Grabbed, type Placed } from "./drop";
+import { flowEdges, flowNodes } from "./flow";
 import { namedEnds } from "./port-dots";
 
 /**
@@ -167,22 +167,6 @@ function usePersistLayout(d: DesignView | undefined) {
   );
 }
 
-/** 動かし始めたノードのもとになった図と、そのときの大きさ（ノードの ID → 保存する大きさ） */
-interface Grabbed extends Placed {
-  sizes: ReadonlyMap<string, Pick<ViewNodePos, "w" | "h">>;
-}
-
-/** 描いているノードのもと: 表示モデルと、その設計の部品・位置・revision */
-interface Placed {
-  model: DiagramModel | null;
-  parts?: DesignView["parts"];
-  /** 手で決めた位置（保存待ちの移動を含む） */
-  saved?: ReadonlyMap<string, ViewNodePos>;
-  /** 読んだ設計にある、手で決めた位置（保存待ちの移動を含まない） */
-  stored?: ReadonlyMap<string, ViewNodePos>;
-  revision?: string;
-}
-
 /**
  * React Flow のノードと辺。保存した位置があればそれを使い、手で動かしたノードは記録して辺を段差の線に戻す。
  * 自動配置の再実行後も、保存した位置・経路を常に優先する。
@@ -311,14 +295,8 @@ export function useDiagramFlow(
   const grabbed = useRef<Grabbed>({ model: null, sizes: new Map() });
   const onNodeDragStart = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
-      const folded = new Set(placed.model?.cards.filter((c) => c.folded).map((c) => c.id));
-      // 大きさは始めたときのものを送る（始めたときの revision を付けて送ることがあるので、あとで読んだ設計の大きさを混ぜない）
-      const sizes = new Map(
-        (dragged.length > 0 ? dragged : [node]).map((n) => {
-          const [stored, saved] = [placed.stored, placed.saved].map((m) => m?.get(viewIdOf(n.id)));
-          return [n.id, sizeToSend(n, folded.has(n.id), stored, saved)] as const;
-        }),
-      );
+      const list = dragged.length > 0 ? dragged : [node];
+      const sizes = new Map(list.map((n) => [n.id, { width: n.width, height: n.height }]));
       grabbed.current = { ...placed, sizes };
     },
     [placed],
@@ -326,33 +304,16 @@ export function useDiagramFlow(
   const onNodeDragStop = useCallback(
     (_: unknown, node: Node, dragged: Node[]) => {
       const list = (dragged.length > 0 ? dragged : [node]).filter((n) => n.type !== "block");
-      const from = grabbed.current;
-      const nodes = list.map((n) => ({
-        id: viewIdOf(n.id),
-        x: snap(n.position.x),
-        y: snap(n.position.y),
-        w: null,
-        h: null,
-        ...from.sizes.get(n.id),
-      }));
-      const summary = getT().diagram.moveSummary(nodes.map((n) => n.id).join(", "));
-      // 位置は親からの相対なので、動かしている間に部品や図、動かしたノードかそれを囲む枠の位置が変わっていたら、始めたときの revision を付けて弾かせる。
-      // ほかのカードの位置の保存などで設計を読み直しただけなら、表示モデル（useStableModel）も部品（TanStack Query は読み直しても
-      // 中身が同じものを同じオブジェクトのまま残す）も同じまま
-      const { model } = placed;
-      const same =
-        model !== null &&
-        from.model === model &&
-        from.parts === placed.parts &&
-        list.every((n) => samePlace(model, n.id, from.saved, placed.saved));
-      // 設計は同じまま図だけが変わった（別の枠をたたんだなど）ときは、revision の検査では弾けない。
+      const drop = dropped(grabbed.current, placed, list);
       // 送らずに、置き直して元の位置に戻す
-      if (!same && from.revision === placed.revision) {
+      if (!drop) {
         setMoves((m) => [...m]);
         toast.error(getT().diagram.moveUndone);
         return;
       }
-      place(nodes, summary, placed.revision, same ? placed.revision : from.revision);
+      const { rows, revision } = drop;
+      const summary = getT().diagram.moveSummary(rows.map((n) => n.id).join(", "));
+      place(rows, summary, placed.revision, revision);
     },
     [place, placed],
   );
