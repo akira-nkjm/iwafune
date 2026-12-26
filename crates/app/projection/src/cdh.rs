@@ -26,40 +26,58 @@ pub fn data_volumes(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs>
     input(ctx, |_, _| Vec::new())
 }
 
+/// 読めないレートだけが足りないときの [`data_volumes`] の入力（そのレートは空の表。結果のデータ量は下限になる）。
+/// ほかの入力（保持期間やモードの割合など）も足りなければ、下限とも言えないので None。
+pub fn data_volumes_readable(ctx: &Context<'_>) -> Option<DataBudgetInput> {
+    let mut rest = MissingInputs::new();
+    let input = build(ctx, |_, _| Vec::new(), &mut MissingInputs::new(), &mut rest);
+    rest.is_empty().then_some(input)
+}
+
 fn input(
     ctx: &Context<'_>,
     storage: impl FnOnce(&Context<'_>, &mut MissingInputs) -> Vec<DataBudgetStorage>,
 ) -> Result<DataBudgetInput, MissingInputs> {
-    let mut m = MissingInputs::new();
-    let parts = data_parts(ctx, &mut m);
+    let (mut missing, mut rest) = (MissingInputs::new(), MissingInputs::new());
+    let input = build(ctx, storage, &mut missing, &mut rest);
+    missing.extend(rest);
+    missing.finish(|| Some(input))
+}
+
+/// `DataBudgetInput` を作る。読めないレートは `rates` に、ほかの足りない入力は `m` に記録する。
+fn build(
+    ctx: &Context<'_>,
+    storage: impl FnOnce(&Context<'_>, &mut MissingInputs) -> Vec<DataBudgetStorage>,
+    rates: &mut MissingInputs,
+    m: &mut MissingInputs,
+) -> DataBudgetInput {
+    let parts = data_parts(ctx, rates);
     if parts.is_empty() {
         m.push(
             Target::any_part("hk_rate"),
             "No part with an HK or mission data rate",
         );
     }
-    let mode_shares = mode_shares(ctx, &mut m);
-    let storage = storage(ctx, &mut m);
+    let mode_shares = mode_shares(ctx, m);
+    let storage = storage(ctx, m);
     let s = ctx.design.analysis.cdh.as_ref();
     let retention = setting_opt(
         &dims::CDH_RETENTION,
         &[],
         s.and_then(|s| s.retention.as_ref()),
-        &mut m,
+        m,
     );
-    m.finish(|| {
-        Some(DataBudgetInput {
-            parts,
-            modes: ctx.modes(),
-            mode_shares,
-            storage,
-            retention,
-            downlink_per_day: None,
-            storage_reserve: s.and_then(|s| s.storage_margin).map(Fraction::new),
-            compression_ratio: s.and_then(|s| s.compression_ratio),
-            hk_overhead: s.and_then(|s| s.packet_overhead),
-        })
-    })
+    DataBudgetInput {
+        parts,
+        modes: ctx.modes(),
+        mode_shares,
+        storage,
+        retention,
+        downlink_per_day: None,
+        storage_reserve: s.and_then(|s| s.storage_margin).map(Fraction::new),
+        compression_ratio: s.and_then(|s| s.compression_ratio),
+        hk_overhead: s.and_then(|s| s.packet_overhead),
+    }
 }
 
 /// 搭載ストレージ。容量の合計（員数込み）は解析が求めるので、1 台あたりの容量と員数をそのまま渡す。
