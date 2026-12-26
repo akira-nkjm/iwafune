@@ -8,6 +8,7 @@ use fune_model::Target;
 use fune_model::path::ParamPath;
 
 /// `all` のうち、設計に値が書かれている対象の不足だけ（対象ごとに 1 件。理由は並べ替えて最初のもの）。
+/// 部品そのものを指す不足は、同じ関節の別の欄（軸と範囲）の誤りがありうるので、理由ごとに残す。
 /// 「どれかの部品の属性」（[`Target::AnyPart`]）の不足は、その属性を書いてあるのに読めない部品を名指しする不足に直す。
 /// 部品の属性・部品の関節・設定・ケースとフェーズの欄だけを見る（ほかの対象は、書かれているかをここでは決めない）。
 pub fn unreadable(ctx: &Context<'_>, all: MissingInputs) -> MissingInputs {
@@ -16,7 +17,8 @@ pub fn unreadable(ctx: &Context<'_>, all: MissingInputs) -> MissingInputs {
     for m in all.into_vec() {
         let Some(target) = m.target else { continue };
         for target in written_targets(ctx, target) {
-            if seen.insert(target.clone()) {
+            let part_reason = matches!(target, Target::Part { .. }).then(|| m.reason.clone());
+            if seen.insert((target.clone(), part_reason)) {
                 out.push(target, m.reason.clone());
             }
         }

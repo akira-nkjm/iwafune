@@ -96,6 +96,31 @@ impl Context<'_> {
             _ => None,
         }
     }
+
+    /// 任意のベクトル属性（次元 `D`）。[`Context::scalar_written`] のベクトル版: **書かれていなければ `None`（記録しない）。
+    /// 書かれているのに読めない（単位が読めない・ベクトルでない・単位の次元が `D` と違う）なら、対象を名指しして不足入力に記録して `None`**。
+    pub fn vec3_written<D: Dimension>(
+        &self,
+        p: &ResolvedPart,
+        attr: &str,
+        reason: &str,
+        m: &mut MissingInputs,
+    ) -> Option<[f64; 3]> {
+        let value = self.vec3(p, attr);
+        if !written(p, attr) {
+            return value;
+        }
+        let target = || Target::attr(&p.id, attr);
+        if value.is_none() {
+            m.push(target(), reason);
+        }
+        match p.attr.get(attr).and_then(|r| r.authored.as_ref()) {
+            Some(fune_model::value::Value::Vec3(v)) if value.is_some() && v.unit.is_some() => {
+                crate::quantity::vec_qty::<D>(Some(v), target(), reason, m).and(value)
+            }
+            _ => value,
+        }
+    }
 }
 
 /// 役割（kind の role）が `role` の部品（ID 順）。

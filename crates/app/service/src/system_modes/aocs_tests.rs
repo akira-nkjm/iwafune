@@ -632,12 +632,12 @@ fn unreadable_optional_values_are_reported_without_modes() {
     );
 }
 
-/// 既定ケースが選んだフェーズの軌道と、部品の関節の読めない値も、モードの無い設計で報告する（フェーズに書かれていない欄は報告しない）。
+/// 既定ケースが選んだフェーズの軌道と、部品の関節・外形の読めない値も、モードの無い設計で報告する（フェーズに書かれていない欄は報告しない）。
 #[test]
-fn unreadable_phase_orbits_and_joints_are_reported_without_modes() {
+fn unreadable_phase_orbits_joints_and_sizes_are_reported_without_modes() {
     use crate::system_modes::{fails, system_modes_of};
     use fune_model::design::{Joint, JointLaw, Phase};
-    use fune_model::value::{Quantity, RangeValue, Vector3};
+    use fune_model::value::{Authored, Quantity, RangeValue, Scalar, Value, Vector3};
     use sat_analysis::spec::System;
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
     let mut design = Workspace::open(root).unwrap().snapshot().unwrap().design;
@@ -695,7 +695,38 @@ fn unreadable_phase_orbits_and_joints_are_reported_without_modes() {
     assert_eq!(with(&joint), [""; 0]);
     joint.range = Some(range("not_a_unit"));
     assert_eq!(with(&joint), ["CAM"]);
-    joint.range = None;
-    joint.axis = axis(0.0);
+    joint.range = Some(RangeValue {
+        max: f64::INFINITY,
+        ..range("deg")
+    });
     assert_eq!(with(&joint), ["CAM"]);
+    // 質量特性を作れない設計（質量を持つ部品が無い）でも報告する
+    let mut massless = design.clone();
+    massless.parts.retain(|id, _| id.as_str() == "CAM");
+    let cam = massless.parts.get_mut("CAM").unwrap();
+    cam.attr.remove("mass");
+    cam.catalog = None;
+    cam.mount = None;
+    assert_eq!(paths(&massless), [""; 0]);
+    massless.parts.get_mut("CAM").unwrap().joint = Some(joint.clone());
+    assert_eq!(paths(&massless), ["CAM"]);
+    // 同じ関節の範囲と軸の誤りは、両方出す
+    joint.axis = axis(0.0);
+    assert_eq!(with(&joint), ["CAM", "CAM"]);
+    joint.range = None;
+    assert_eq!(with(&joint), ["CAM"]);
+
+    // 形の違う・次元の違う外形
+    for value in [
+        Value::Scalar(Scalar::new(0.1, "m")),
+        Value::Vec3(Vector3 {
+            unit: Some("kg".into()),
+            ..axis(1.0)
+        }),
+    ] {
+        let mut design = design.clone();
+        let cam = design.parts.get_mut("CAM").unwrap();
+        cam.attr.insert("size".into(), Authored::bare(value));
+        assert_eq!(paths(&design), ["CAM.size"]);
+    }
 }
