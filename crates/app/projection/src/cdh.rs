@@ -23,7 +23,7 @@ pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> 
     missing.finish(|| Some(input))
 }
 
-/// 読めないレートだけが足りないときの入力（そのレートは空の表。結果のデータ量は下限になる）。
+/// 読めないレートだけが足りないときの入力（そのレートは読めた状態の値だけの表。結果のデータ量は下限になる）。
 /// ほかの入力（保持期間やモードの割合など）も足りなければ、下限とも言えないので None。
 pub fn data_budget_readable(ctx: &Context<'_>) -> Option<DataBudgetInput> {
     let mut rest = MissingInputs::new();

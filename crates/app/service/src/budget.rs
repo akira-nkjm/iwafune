@@ -59,7 +59,7 @@ pub(crate) fn budget_totals_cached(
         let known_violation = if view.missing.is_empty() {
             None
         } else {
-            // 読めた部品だけで数えられなければ、`view` の不足入力だけを返す
+            // 読めた値だけで数えられなければ、`view` の不足入力だけを返す
             known_violation(session.snapshot(), kind, case).unwrap_or_default()
         };
         Ok(BudgetTotals {
@@ -74,17 +74,17 @@ pub(crate) fn budget_totals_cached(
 pub(crate) struct BudgetTotals {
     pub view: BudgetView,
     pub rows_error: Option<String>,
-    /// 入力が足りず合計は無いが、読めた部品だけで上限を超えているとき（[`known_violation`]）
+    /// 入力が足りず合計は無いが、読めた値だけで上限を超えているとき（[`known_violation`]）
     pub known_violation: Option<KnownViolation>,
 }
 
-/// 読めた部品だけの合計と、上限までの余裕（負。実際の合計はこれ以上）。
+/// 読めた値だけの合計と、上限までの余裕（負。実際の合計はこれ以上）。
 pub(crate) struct KnownViolation {
     pub total: QuantityView,
     pub margin: Option<QuantityView>,
 }
 
-/// 書かれているのに読めない値があって合計が出ないとき、読めた部品だけで上限を超えているか（読めない値がいくつでも違反）。
+/// 書かれているのに読めない値があって合計が出ないとき、読めた値だけで上限を超えているか（読めない値がいくつでも違反）。
 /// 超えていなければ何も言えないので None。質量は読めない値を不足入力にしないので、ここには来ない。
 fn known_violation(
     s: &Snapshot,

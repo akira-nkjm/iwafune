@@ -40,7 +40,7 @@ pub fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadInput, MissingInputs> {
 }
 
 /// 部品の電力とモードから `ModeLoadInput` を作る（収支でも使う）。`power` が書かれているのに読めない部品は、外さずに
-/// 空の表（どの状態の値も無い）で残し、対象を名指しして不足入力に記録する。
+/// 読めた状態の値だけの表（無ければ空）で残し、対象を名指しして不足入力に記録する。
 pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInput {
     let parts: Vec<ModeLoadPart> = ctx
         .resolved
