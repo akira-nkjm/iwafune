@@ -187,9 +187,17 @@ fn disturbance_settings(ctx: &Context<'_>, m: &mut MissingInputs) -> Disturbance
             cp_offset: cp,
         })
     };
+    let aero = surface(s.and_then(|s| s.drag_coefficient), aero_area, aero_cp);
+    let srp = surface(s.and_then(|s| s.srp_coefficient), srp_area, srp_cp);
+    // 部品の箱から出す面は、質量の無い部品の外形も使う
+    if needs_boxes([&aero, &srp]) {
+        for p in ctx.resolved.parts.values() {
+            mass_geometry::written_size(ctx, p, m);
+        }
+    }
     DisturbanceSettings {
-        aero: surface(s.and_then(|s| s.drag_coefficient), aero_area, aero_cp),
-        srp: surface(s.and_then(|s| s.srp_coefficient), srp_area, srp_cp),
+        aero,
+        srp,
         residual_dipole: s.and_then(|s| s.residual_dipole.as_ref()).and_then(|x| {
             vec_qty::<MagneticDipoleMoment>(
                 Some(x),
@@ -201,6 +209,14 @@ fn disturbance_settings(ctx: &Context<'_>, m: &mut MissingInputs) -> Disturbance
     }
 }
 
+/// 面積か圧力中心が書かれていない（部品の箱から出す）面があるか。
+fn needs_boxes(surfaces: [&Option<DisturbanceSurface>; 2]) -> bool {
+    surfaces
+        .into_iter()
+        .flatten()
+        .any(|s| s.area.is_none() || s.cp_offset.is_none())
+}
+
 /// 面積か圧力中心が書かれていない面があるとき、それを出すための部品の箱と重心。
 fn surface_geometry(
     ctx: &Context<'_>,
@@ -208,10 +224,7 @@ fn surface_geometry(
     center_of_mass: Vec3,
     m: &mut MissingInputs,
 ) -> Option<DisturbanceGeometry> {
-    let derived = surfaces
-        .into_iter()
-        .flatten()
-        .any(|s| s.area.is_none() || s.cp_offset.is_none());
+    let derived = needs_boxes(surfaces);
     let boxes = body_boxes::boxes(ctx).boxes;
     if derived && boxes.is_empty() {
         m.push(

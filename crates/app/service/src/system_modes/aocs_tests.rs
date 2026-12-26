@@ -739,5 +739,21 @@ fn unreadable_phase_orbits_joints_and_sizes_are_reported_without_modes() {
         let cam = design.parts.get_mut("CAM").unwrap();
         cam.attr.insert("size".into(), Authored::bare(value));
         assert_eq!(paths(&design), ["CAM.size"]);
+
+        // 質量の無い部品の外形は、部品の箱から出す受圧面にだけ使う（姿勢変更の時間は止めない）
+        let cam = design.parts.get_mut("CAM").unwrap();
+        cam.attr.remove("mass");
+        cam.catalog = None;
+        assert_eq!(paths(&design), ["CAM.size"]);
+        let s = Snapshot::of(design.clone(), Default::default());
+        let ctx = fune_projection::Context::bare(&s.design, &s.resolved);
+        let slew = fune_projection::aocs::slew_time(&ctx)
+            .err()
+            .unwrap_or_default()
+            .into_vec();
+        assert!(slew.iter().all(|m| m.path != "CAM.size"), "{slew:?}");
+        let settings = design.analysis.aocs.as_mut().unwrap();
+        (settings.drag_coefficient, settings.srp_coefficient) = (None, None);
+        assert_eq!(paths(&design), [""; 0]);
     }
 }

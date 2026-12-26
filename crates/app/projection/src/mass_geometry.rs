@@ -140,6 +140,11 @@ pub fn summary(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<MassPropertie
     }
 }
 
+/// 部品の外形が書かれているのに読めなければ、不足入力に記録する。
+pub(crate) fn written_size(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) {
+    ctx.vec3_written::<Length>(p, "size", "Part size (lengths along x, y and z)", m);
+}
+
 /// 姿勢の解析に渡す質量特性: 書かれた姿勢の質量特性と、関節の可動範囲での最悪値（慣性・重心の包絡。値の選び方は
 /// `sat_analysis::structure::mass_properties::attitude`）。関節が無い設計では最悪値も書かれた姿勢の値のまま。
 pub fn attitude(
@@ -147,9 +152,12 @@ pub fn attitude(
     m: &mut MissingInputs,
 ) -> Option<(MassPropertiesSummary, AttitudeMassProperties)> {
     let items = items(ctx, m);
-    // 読めない外形は、点とみなさず不足入力にする（慣性と受圧面に使う）
-    for p in ctx.resolved.parts.values() {
-        ctx.vec3_written::<Length>(p, "size", "Part size (lengths along x, y and z)", m);
+    // 質量のある部品の読めない外形は、点とみなさず不足入力にする（質量の無い部品の外形は慣性に入らない）
+    for p in items
+        .iter()
+        .filter_map(|i| ctx.resolved.parts.get(i.id.as_str()))
+    {
+        written_size(ctx, p, m);
     }
     // 質量特性を作れなくても、関節の読めない値は報告する
     let joint_list = joints(ctx, m);
