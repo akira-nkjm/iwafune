@@ -78,7 +78,7 @@ impl Context<'_> {
             }
         };
         let orbit = orbit?;
-        let started = if self.inputs_only {
+        let started = if self.is_inputs_only() {
             orbit.check_start(start).map(|()| orbit)
         } else {
             orbit.starting_at(start)
@@ -247,28 +247,32 @@ impl Context<'_> {
         )
     }
 
-    /// 途中のスイングバイ（`[[transfer.flybys]]`。日付の順。無ければ空）。日付が読めなければ不足入力に記録して `None`。
+    /// 途中のスイングバイ（`[[transfer.flybys]]`。日付の順。無ければ空）。読めない日付はすべて不足入力に記録して `None`。
     /// 近点の高度の下限は巡航の軌道に効かない（通過は一瞬で、位置は天体の位置を通る）ので読まない。
     fn transfer_flybys(&self, x: &Maneuver, m: &mut MissingInputs) -> Option<Vec<FlybyStop>> {
         self.note(Target::maneuver(x.id.as_str(), Some("transfer.flybys")));
-        let mut out = Vec::new();
+        let mut out = Some(Vec::new());
         for read in maneuver_dates::parse_flybys(x) {
             match read {
-                Ok((body, date)) => out.push(FlybyStop {
-                    body,
-                    date,
-                    min_altitude_m: None,
-                }),
+                Ok((body, date)) => {
+                    if let Some(stops) = &mut out {
+                        stops.push(FlybyStop {
+                            body,
+                            date,
+                            min_altitude_m: None,
+                        });
+                    }
+                }
                 Err(why) => {
                     m.push(
                         Target::maneuver(x.id.as_str(), Some("transfer.flybys")),
                         why,
                     );
-                    return None;
+                    out = None;
                 }
             }
         }
-        Some(out)
+        out
     }
 
     /// 巡航の軌道（Lambert の弧を親のまわりの二体の軌道にし、両端の天体の影響圏の外の区間に切り出す。期間はその長さ）。
@@ -297,7 +301,11 @@ impl Context<'_> {
             );
             return None;
         }
-        match sat_astro::transfer::cruise_trajectory(from, to, departure, arrival, flybys) {
+        let built = self.cruise(x.id.as_str(), || {
+            sat_astro::transfer::cruise_trajectory(from, to, departure, arrival, flybys)
+                .map_err(|e| e.to_string())
+        });
+        match built {
             Ok(orbit) => Some(orbit),
             Err(e) => {
                 m.push(

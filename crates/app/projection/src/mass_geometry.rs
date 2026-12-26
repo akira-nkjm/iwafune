@@ -172,7 +172,7 @@ pub fn attitude(
         }
     };
     // 解析が走らないとき（不足がある・入力の誤りだけを調べる文脈）は、角度ごとに質量特性を計算し直す走査を省く（返す値は使われない）
-    let swept = if m.is_empty() && !ctx.inputs_only {
+    let swept = if m.is_empty() && !ctx.is_inputs_only() {
         &joint_list[..]
     } else {
         &[]

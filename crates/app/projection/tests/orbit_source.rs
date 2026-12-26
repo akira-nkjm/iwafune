@@ -459,6 +459,26 @@ fn an_unreadable_or_invalid_flyby_is_a_missing_input() {
     let m = trajectory(&d, Some("cruise")).expect_err("must refuse");
     assert_eq!(m.len(), 1, "{m:?}");
     assert!(m[0].reason.contains("Cannot parse the date of flyby 1"));
+    // 読めない通過が 2 つなら、2 つとも出す（軌道でも、マヌーバの解析でも）
+    d.maneuvers
+        .get_mut("MARS_TRANSFER")
+        .and_then(|m| m.transfer.as_mut())
+        .expect("transfer")
+        .flybys
+        .push(venus_flyby("later"));
+    let from_orbit = trajectory(&d, Some("cruise")).expect_err("must refuse");
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::new(&d, &resolved, Some("cruise")).unwrap();
+    let from_maneuvers = fune_projection::propulsion::maneuvers(&ctx).expect_err("must refuse");
+    for missing in [from_orbit, from_maneuvers.into_vec()] {
+        for i in [1, 2] {
+            let why = format!("Cannot parse the date of flyby {i} ");
+            assert!(
+                missing.iter().any(|m| m.reason.starts_with(&why)),
+                "{missing:?}"
+            );
+        }
+    }
     let mut d = with_swing_by();
     d.maneuvers
         .get_mut("MARS_TRANSFER")
@@ -646,7 +666,12 @@ fn an_inputs_only_context_checks_the_case_epoch_without_propagating() {
     let start = |d: &Design, inputs_only: bool| {
         let resolved = fune_model::resolve::resolve(d);
         let ctx = Context::new(d, &resolved, Some("cruise")).unwrap();
-        let ctx = if inputs_only { ctx.inputs_only() } else { ctx };
+        let cruises = fune_projection::context::Cruises::default();
+        let ctx = if inputs_only {
+            ctx.inputs_only(&cruises)
+        } else {
+            ctx
+        };
         let mut m = MissingInputs::new();
         let orbit = ctx.case_trajectory(&mut m).map(|t| t.epoch());
         (orbit, m.into_vec().into_iter().map(|m| m.path).collect())

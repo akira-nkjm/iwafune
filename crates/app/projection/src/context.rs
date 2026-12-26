@@ -1,12 +1,14 @@
 //! 解析ケースの文脈: 設計・解決済みの値・ケースと、どの解析でも使う入力（軌道・地上局・姿勢則・モード）の組み立て。
 
 mod configuration;
+mod inputs_only;
 mod law;
 mod orbit;
 mod orbit_source;
 mod propagation;
 
 pub use crate::orbit_central::central_body;
+pub use inputs_only::Cruises;
 pub use law::{IncompleteLaw, law_of};
 
 use crate::missing::MissingInputs;
@@ -45,8 +47,8 @@ pub struct Context<'a> {
     propagation: Option<&'a PropagationLog>,
     /// 効いているフェーズの指定（[`Context::in_phase`]。あればケースのフェーズより優先する）
     phase_override: Option<&'a Phase>,
-    /// 入力の誤りだけを調べる文脈か（[`Context::inputs_only`]）
-    pub(crate) inputs_only: bool,
+    /// 入力の誤りだけを調べる文脈なら、使い回す巡航の軌道（[`Context::inputs_only`]）
+    inputs_only: Option<&'a Cruises>,
 }
 
 impl<'a> Context<'a> {
@@ -62,15 +64,8 @@ impl<'a> Context<'a> {
             reads: None,
             propagation: None,
             phase_override: None,
-            inputs_only: false,
+            inputs_only: None,
         }
-    }
-
-    /// 入力の誤りだけを調べる文脈にする。射影は不足入力を記録するが、時間のかかる計算（軌道の数値伝播・関節の可動範囲の走査）を省く。
-    /// **この文脈で作れた入力は、解析に渡さない**（ケースの `epoch` から始まらない軌道と、走査していない質量特性を持つ）。
-    pub fn inputs_only(mut self) -> Self {
-        self.inputs_only = true;
-        self
     }
 
     /// フェーズ `phase` が効いている文脈（ケース・記録先はそのまま。軌道・姿勢則はケースのフェーズの代わりにこのフェーズのものを読む）。

@@ -672,7 +672,8 @@ fn unreadable_phase_orbits_joints_and_sizes_are_reported_without_modes() {
     // 遷移のマヌーバの日付（読めないものをすべて。書かれていない日付は報告しない）
     let mut cruise = design.clone();
     let maneuver = r#"{"id": "MT", "category": "insertion", "method": "impulsive", "target": {"body": "mars"},
-        "transfer": {"departure": "not a date", "arrival": "not a date", "flybys": [{"body": "venus", "date": "not a date"}]}}"#;
+        "transfer": {"departure": "not a date", "arrival": "not a date", "flybys": [
+            {"body": "venus", "date": "not a date"}, {"body": "earth", "date": "not a date"}]}}"#;
     let maneuver = serde_json::from_str::<fune_model::design::Maneuver>(maneuver).unwrap();
     cruise.maneuvers.insert("MT".into(), maneuver);
     let orbit = cruise.conditions.orbit.as_mut().unwrap();
@@ -681,7 +682,7 @@ fn unreadable_phase_orbits_joints_and_sizes_are_reported_without_modes() {
     for case in cruise.cases.values_mut() {
         (case.phase, case.beta) = (None, None);
     }
-    let keys = ["arrival", "departure", "flybys"];
+    let keys = ["arrival", "departure", "flybys", "flybys"]; // 通過は読めない日付ごとに 1 件
     assert_eq!(
         paths(&cruise),
         keys.map(|k| format!("maneuvers.MT.transfer.{k}"))

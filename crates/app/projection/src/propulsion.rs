@@ -279,30 +279,36 @@ fn transfer_input(x: &Maneuver, m: &mut MissingInputs) -> Option<Option<DatedTra
     }
 }
 
-/// `[[transfer.flybys]]`（日付の順。日付が読めなければ不足入力に記録して `None`、高度の下限の次元が違えば不足入力に記録する）。
+/// `[[transfer.flybys]]`（日付の順。読めない日付はすべて不足入力に記録して `None`、高度の下限の次元が違えば不足入力に記録する）。
 fn flyby_inputs(x: &Maneuver, m: &mut MissingInputs) -> Option<Vec<FlybyInput>> {
     let written = x
         .transfer
         .as_ref()
         .map(|t| t.flybys.as_slice())
         .unwrap_or_default();
-    let mut out = Vec::with_capacity(written.len());
+    let mut out = Some(Vec::with_capacity(written.len()));
     for (f, read) in written.iter().zip(maneuver_dates::parse_flybys(x)) {
         let target = Target::maneuver(x.id.as_str(), Some("transfer.flybys"));
+        // 日付が読めなくても、同じ通過の高度の誤りも記録する
+        let min_altitude = qty_opt(f.min_altitude.as_ref(), target.clone(), m);
         match read {
-            Ok((body, date)) => out.push(FlybyInput {
-                body,
-                date,
-                min_altitude: qty_opt(f.min_altitude.as_ref(), target, m),
-                powered: f.is_powered(),
-            }),
+            Ok((body, date)) => {
+                if let Some(flybys) = &mut out {
+                    flybys.push(FlybyInput {
+                        body,
+                        date,
+                        min_altitude,
+                        powered: f.is_powered(),
+                    });
+                }
+            }
             Err(why) => {
                 m.push(target, why);
-                return None;
+                out = None;
             }
         }
     }
-    Some(out)
+    out
 }
 
 /// 数値伝播で効く制約（`[constraints]`）。

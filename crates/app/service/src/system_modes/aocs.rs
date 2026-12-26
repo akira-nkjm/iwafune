@@ -31,8 +31,9 @@ pub(super) fn views(s: &Snapshot) -> Result<Vec<crate::dto::SystemModeView>> {
 /// 書かれていないだけの値（モードが無いので決まらない姿勢則など）は数えない。
 pub(super) fn unreadable_without_modes(s: &Snapshot) -> MissingInputs {
     let ctx = case_context(s).unwrap_or_else(|_| Context::bare(&s.design, &s.resolved));
-    // 一覧を開くだけで、軌道の数値伝播や関節の走査を待たせない
-    let ctx = ctx.inputs_only();
+    // 一覧を開くだけで、軌道の数値伝播や関節の走査を待たせない（巡航の軌道は 3 つの射影で 1 回だけ組み立てる）
+    let cruises = fune_projection::context::Cruises::default();
+    let ctx = ctx.inputs_only(&cruises);
     let mut all = MissingInputs::new();
     for missing in [
         aocs::rw_unloading_for_mode(&ctx, None).err(),
