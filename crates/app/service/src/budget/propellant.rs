@@ -28,7 +28,7 @@ pub(super) fn load(s: &Snapshot, ctx: &Context<'_>) -> Load {
     if !fune_projection::propulsion::present(ctx) {
         return Load::Omitted(BudgetPropellant::NoPropulsion);
     }
-    let input = match checked(ctx, fune_projection::propulsion::maneuvers) {
+    let input = match checked(ctx, fune_projection::propulsion::sequence) {
         Ok(input) => input,
         Err(m) => {
             return Load::Omitted(BudgetPropellant::Missing {

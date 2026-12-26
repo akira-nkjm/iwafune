@@ -296,3 +296,27 @@ fn a_malformed_power_is_a_missing_input_of_the_budget_and_the_mode_view() {
         assert!(reason.contains("value.syntax"), "{reason}");
     }
 }
+
+/// 読めない値は、それを使わないバジェットを止めない: 搭載容量はデータ量のバジェット（保持量）に、スラスタの定格は推薬込みの
+/// 質量に使わないので、どちらの結果も変わらない。使う解析は、部品を名指しする不足入力で止まる。
+#[test]
+fn an_unreadable_value_does_not_change_the_budgets_that_do_not_use_it() {
+    let (_t, root) = demo_copy();
+    let budgets = || ["data", "mass"].map(|kind| cli_json(&root, &["budget", kind]));
+    let before = budgets();
+    assert_eq!(before[1]["propellant"]["status"], "counted");
+    let obc = root.join("parts/cdh/OBC.toml");
+    let text = std::fs::read_to_string(&obc).unwrap();
+    let capacity = "[attr.storage_capacity]\nvalue = 8.0\nunit = \"furlong\"\n";
+    std::fs::write(&obc, format!("{text}\n{capacity}")).unwrap();
+    let ept = root.join("parts/propulsion/EPT.toml");
+    let text = std::fs::read_to_string(&ept).unwrap();
+    let rated = "[attr.rated_firings]\nvalue       = ";
+    let bad = text.replace(&format!("{rated}5000.0"), &format!("{rated}-1.0"));
+    assert_ne!(text, bad);
+    std::fs::write(&ept, bad).unwrap();
+    assert_eq!(budgets(), before);
+    for id in ["cdh.data_budget", "propulsion.thruster_usage"] {
+        assert_eq!(cli(&root, &["analyze", id]).0, Some(1), "{id}");
+    }
+}

@@ -4,8 +4,7 @@ use super::{Uncounted, analysis_error};
 use fune_projection::Context;
 use fune_projection::malformed::checked;
 use sat_analysis::budget::BudgetItem;
-use sat_analysis::cdh::{DataBudget, data_budget::stored_volume};
-use sat_analysis::spec::Analysis;
+use sat_analysis::cdh::{data_budget::stored_volume, data_volumes};
 use sat_units::typed::{Information, Qty, Time};
 
 /// 配分する部品ごとの保持量と、解析が報告する全体の保持量。
@@ -16,8 +15,8 @@ pub(super) struct Retained {
 }
 
 pub(super) fn count(ctx: &Context<'_>) -> Result<Retained, Uncounted> {
-    let input = checked(ctx, fune_projection::cdh::data_budget)?;
-    let out = DataBudget::run(&input).map_err(analysis_error)?;
+    let input = checked(ctx, fune_projection::cdh::data_volumes)?;
+    let out = data_volumes(&input).map_err(analysis_error)?;
     let retention = input.retention();
     let items = out
         .parts
