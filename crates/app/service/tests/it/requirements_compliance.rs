@@ -513,6 +513,56 @@ fn an_unreadable_state_does_not_hide_the_readable_ones() {
     }
 }
 
+/// 1 つのモードが読める状態と読めない状態の両方を使うときは、読める状態の寄与（時間割合を掛けた値）だけで判定する。
+#[test]
+fn a_mode_that_uses_an_unreadable_state_still_counts_the_readable_ones() {
+    // CAM は MISSION で on（mission_rate 20 Mbit/s・電力 100 W）と standby（読めない）を半分ずつ使う
+    let judge = |attr: &str, edits: &[(&str, &str)]| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        let path = tmp.path().join("catalog/cam_ms_5m.toml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (head, tail) = text.split_once(attr).unwrap();
+        let mut tail = tail.to_owned();
+        for (from, to) in edits {
+            assert!(tail.contains(from), "{attr}: {from}");
+            tail = tail.replacen(from, to, 1);
+        }
+        std::fs::write(&path, format!("{head}{attr}{tail}")).unwrap();
+        compliance(&Workspace::open(tmp.path()).unwrap()).unwrap()
+    };
+    let standby = (
+        "standby = { value = 1.6, unit = \"W\" }",
+        "standby = { value = 1.6, unit = \"kg\" }",
+    );
+    let on = ("value = 6.8", "value = 100.0");
+
+    let power = row(&judge("[attr.power]", &[standby, on]), "R_POWER").clone();
+    assert_eq!(power.verdict, Some(Verdict::Violation), "{power:?}");
+    let total = power.value.as_ref().unwrap().si;
+    assert!(total > 50.0 && total < 100.0, "{total}");
+    assert!(power.detail.as_deref().unwrap().contains("CAM.power"));
+
+    // 読める寄与だけでは上限（24 W）を超えなければ未検証
+    let power = row(&judge("[attr.power]", &[standby]), "R_POWER").clone();
+    assert_eq!(power.verdict, None, "{power:?}");
+    assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
+
+    let standby = (
+        "standby = { value = 0.0, unit = \"Mbit/s\" }",
+        "standby = { value = 0.0, unit = \"kg\" }",
+    );
+    let storage = row(&judge("[attr.mission_rate]", &[standby]), "R_STORAGE").clone();
+    assert_eq!(storage.verdict, Some(Verdict::Violation), "{storage:?}");
+    assert!(
+        storage
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("CAM.mission_rate")
+    );
+}
+
 /// データ量も同じ: 読めたレートだけで上限を超えていれば違反のまま、超えていなければ未検証。
 /// レートのほかに読めない入力（保持期間）があれば、読めたレートの保持量も下限と言えないので未検証。
 #[test]
