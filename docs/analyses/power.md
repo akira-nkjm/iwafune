@@ -185,6 +185,8 @@ How much power does each solar panel deliver to the bus while the spacecraft is 
 | Cell response to reflected light | $r$ | 1 (shown as %) | `analysis.power.albedo.response` | 1 |
 | Joint of a panel | $\mathbf a,\mathbf t,\theta$ | 1, rad | `[joint]` on the panel's part or an ancestor in its mount chain, axis and direction in the body frame of the configuration in effect ([model.md §7.12](../model.md)) | none: the panel does not move |
 
+A `packing_factor` or `eol_factor` that is written but cannot be read (an unknown unit or a wrong dimension) is a missing input naming the panel; the default is used only when it is not written.
+
 `analysis.power.shadowing = false` switches shadowing off. `analysis.power.albedo.enabled = true` adds the sunlight reflected by the central body (equation 6b); it is off by default, and then no result changes. The typed input accepts a fixed `solar_flux` or a single body-frame Sun direction instead of an orbit.
 
 ### Equations
@@ -428,7 +430,7 @@ Does the battery stay within its allowed depth of discharge (DoD), and does each
 | Allowed DoD | $D_\mathrm{lim}$ | 1 (shown as %) | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
 | Charge power limit | $P_\mathrm{lim}$ | W | Typed input `max_charge_power` | no limit |
 
-Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default). An `active_sequence` that names no sequence is a missing input, not an empty sequence. A case that names a mode which does not exist is a missing input for every analysis, not a case without a mode. With a case that selects a mode, the attitude laws are read only for that mode, the modes of the sequence and the base mode, so an incomplete law of an unrelated mode does not stop the analysis.
+Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default). An `active_sequence` that names no sequence is a missing input, not an empty sequence. A case that names a mode which does not exist is a missing input for every analysis, not a case without a mode. With a case that selects a mode, the attitude laws are read only for that mode, the modes of the sequence and the base mode, so an incomplete law of an unrelated mode does not stop the analysis. A `charge_efficiency` or `discharge_efficiency` that is written but cannot be read is a missing input naming the battery, not the default of 1.
 
 ### Equations
 
@@ -543,7 +545,7 @@ How large must the solar array and the battery be to support all operating modes
 | Battery strings | $N_\mathrm{bat}$ | 1 | `analysis.power.sizing.battery_strings` | 1 |
 | Sun distance | $d$ | m | `analysis.power.sizing.sun_distance` | 1 au for Earth and Moon; else the largest in the mission |
 
-Other inputs: `analysis.power.sizing.bus_voltage` with the panel attributes `cell_voltage` and `cell_current` gives cell counts. A case with a `mode` sizes that mode only, otherwise every mode (and the sequence, in the time-series branch).
+Other inputs: `analysis.power.sizing.bus_voltage` with the panel attributes `cell_voltage` and `cell_current` gives cell counts. A case with a `mode` sizes that mode only, otherwise every mode (and the sequence, in the time-series branch). A cell value that is written but cannot be read is a missing input naming the panel.
 
 ### Equations
 

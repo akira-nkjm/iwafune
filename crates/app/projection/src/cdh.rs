@@ -10,24 +10,27 @@ use fune_model::design::AnalysisSystem;
 use fune_model::design::setting_dims as dims;
 use sat_analysis::cdh::DataBudgetInput;
 use sat_analysis::cdh::data_budget::{DataBudgetModeShare, DataBudgetPart, DataBudgetStorage};
-use sat_units::typed::{Fraction, Qty};
+use sat_units::typed::{Fraction, Information, Qty};
 
 /// 発生レートの属性。
 const RATES: [&str; 2] = ["hk_rate", "mission_rate"];
 
 /// `cdh.data_budget`
 pub fn data_budget(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> {
-    let (mut missing, mut rest) = (MissingInputs::new(), MissingInputs::new());
-    let input = data_budget_input(ctx, &mut missing, &mut rest);
-    missing.extend(rest);
-    missing.finish(|| Some(input))
+    input(ctx, storage)
 }
 
-/// 読めないレートだけが足りないときの入力（読めない値は 0 として数え、結果のデータ量は下限になる。[`parts::unreadable_as_zero`]）。
+/// 発生量と保持に必要な量だけを求める入力（`sat_analysis::cdh::data_volumes`。データ量のバジェットと送信の収支が使う）。
+/// 搭載ストレージの容量は使わないので読まず、書かれていなくても読めなくても止めない。
+pub fn data_volumes(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs> {
+    input(ctx, |_, _| Vec::new())
+}
+
+/// 読めないレートだけが足りないときの [`data_volumes`] の入力（読めない値は 0 として数え、結果のデータ量は下限になる。[`parts::unreadable_as_zero`]）。
 /// ほかの入力（保持期間やモードの割合など）も足りなければ、下限とも言えないので None。
-pub fn data_budget_readable(ctx: &Context<'_>) -> Option<DataBudgetInput> {
+pub fn data_volumes_readable(ctx: &Context<'_>) -> Option<DataBudgetInput> {
     let (mut unreadable, mut rest) = (MissingInputs::new(), MissingInputs::new());
-    let mut input = data_budget_input(ctx, &mut unreadable, &mut rest);
+    let mut input = build(ctx, |_, _| Vec::new(), &mut unreadable, &mut rest);
     for u in unreadable.into_vec() {
         for part in input
             .parts
@@ -41,9 +44,20 @@ pub fn data_budget_readable(ctx: &Context<'_>) -> Option<DataBudgetInput> {
     rest.is_empty().then_some(input)
 }
 
-/// `DataBudgetInput` を作る。読めないレートは `rates` に、ほかの足りない入力は `m` に記録する。
-fn data_budget_input(
+fn input(
     ctx: &Context<'_>,
+    storage: impl FnOnce(&Context<'_>, &mut MissingInputs) -> Vec<DataBudgetStorage>,
+) -> Result<DataBudgetInput, MissingInputs> {
+    let (mut missing, mut rest) = (MissingInputs::new(), MissingInputs::new());
+    let input = build(ctx, storage, &mut missing, &mut rest);
+    missing.extend(rest);
+    missing.finish(|| Some(input))
+}
+
+/// `DataBudgetInput` を作る。読めないレートは `rates` に、ほかの足りない入力は `m` に記録する。
+fn build(
+    ctx: &Context<'_>,
+    storage: impl FnOnce(&Context<'_>, &mut MissingInputs) -> Vec<DataBudgetStorage>,
     rates: &mut MissingInputs,
     m: &mut MissingInputs,
 ) -> DataBudgetInput {
@@ -55,22 +69,7 @@ fn data_budget_input(
         );
     }
     let mode_shares = mode_shares(ctx, m);
-    // 容量の合計（員数込み）は解析が求めるので、1 台あたりの容量と員数をそのまま渡す。
-    let storage: Vec<DataBudgetStorage> = by_role(ctx, Role::Obc)
-        .filter_map(|p| {
-            Some(DataBudgetStorage {
-                part: p.id.clone(),
-                capacity: Qty::from_raw(ctx.scalar(p, "storage_capacity")?),
-                count: p.count_or_one(),
-            })
-        })
-        .collect();
-    if storage.is_empty() {
-        m.push(
-            Target::any_of_roles(&[Role::Obc], Some("storage_capacity")),
-            "Onboard storage capacity (part with role = obc)",
-        );
-    }
+    let storage = storage(ctx, m);
     let s = ctx.design.analysis.cdh.as_ref();
     let retention = setting_opt(
         &dims::CDH_RETENTION,
@@ -89,6 +88,29 @@ fn data_budget_input(
         compression_ratio: s.and_then(|s| s.compression_ratio),
         hk_overhead: s.and_then(|s| s.packet_overhead),
     }
+}
+
+/// 搭載ストレージ。容量の合計（員数込み）は解析が求めるので、1 台あたりの容量と員数をそのまま渡す。
+/// 容量が書かれているのに読めない部品は、合計から黙って外さず不足入力にする。
+fn storage(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetStorage> {
+    let why = "Onboard storage capacity";
+    let storage = by_role(ctx, Role::Obc)
+        .filter_map(|p| {
+            let capacity = ctx.scalar_written::<Information>(p, "storage_capacity", why, m)?;
+            Some(DataBudgetStorage {
+                part: p.id.clone(),
+                capacity: Qty::from_raw(capacity),
+                count: p.count_or_one(),
+            })
+        })
+        .collect();
+    if !by_role(ctx, Role::Obc).any(|p| has_value(p, "storage_capacity")) {
+        m.push(
+            Target::any_of_roles(&[Role::Obc], Some("storage_capacity")),
+            "Onboard storage capacity (part with role = obc)",
+        );
+    }
+    storage
 }
 
 /// 1 日に占めるモードの割合（`analysis.power.mode_share`。ケースがあればそのモードだけで 1）。

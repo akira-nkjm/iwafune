@@ -2,7 +2,9 @@
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use crate::parts::{self, by_role, direction_body, has_value, label, ratio, state_values_written};
+use crate::parts::{
+    self, POWER_REASON, by_role, direction_body, has_value, label, ratio, state_values_written,
+};
 use crate::quantity::qty_opt;
 use crate::timeline;
 use fune_model::Target;
@@ -19,7 +21,7 @@ use sat_analysis::power::{
 };
 use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_astro::timeline::TimelineSpec;
-use sat_units::typed::{Area, Energy, Fraction, Power, Time, Voltage};
+use sat_units::typed::{Area, Dimensionless, Energy, Fraction, Power, Time, Voltage};
 use std::collections::BTreeSet;
 
 mod joints;
@@ -28,9 +30,6 @@ mod sizing;
 mod thrust;
 pub use sizing::sizing;
 pub use thrust::thrust_balance;
-
-/// 読めない消費電力の不足入力の理由（電源と熱で共有）。
-pub(crate) const POWER_REASON: &str = "Power consumption (a value, or a value per state)";
 
 /// `power.mode_load`
 pub fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadInput, MissingInputs> {
@@ -107,12 +106,19 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
                 "Generating-surface normal (part frame)",
                 m,
             );
+            // 任意の係数は書かれていなければ None（既定値は解析が持つ）。書かれているのに読めなければ不足入力
+            let mut factor = |attr: &str| {
+                ctx.scalar_written::<Dimensionless>(p, attr, why, m)
+                    .map(Fraction::new)
+            };
+            let packing_factor = factor("packing_factor");
+            let eol_factor = factor("eol_factor");
             Some(SolarPanel {
                 id: p.id.clone(),
                 area: area?,
                 cell_efficiency: Fraction::new(eff?),
-                packing_factor: ctx.scalar(p, "packing_factor").map(Fraction::new),
-                eol_factor: ctx.scalar(p, "eol_factor").map(Fraction::new),
+                packing_factor,
+                eol_factor,
                 normal: normal?,
             })
         })
@@ -396,15 +402,23 @@ fn batteries(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<EnergyBalanceBatte
         settings.and_then(|s| s.initial_soc),
     );
 
-    // 効率と初期 SOC は書かれていなければ None（既定値は解析が持つ）。
+    // 効率と初期 SOC は書かれていなければ None（既定値は解析が持つ）。効率が書かれているのに読めなければ不足入力。
     cells
         .into_iter()
         .filter_map(|cell| {
+            let capacity = parts::extensive_qty::<Energy>(ctx, cell, "capacity", why, m);
+            let voltage = parts::part_qty::<Voltage>(ctx, cell, "voltage", why, m);
+            let mut efficiency = |attr: &str| {
+                ctx.scalar_written::<Dimensionless>(cell, attr, why, m)
+                    .map(Fraction::new)
+            };
+            let charge_efficiency = efficiency("charge_efficiency");
+            let discharge_efficiency = efficiency("discharge_efficiency");
             Some(EnergyBalanceBattery {
-                capacity: parts::extensive_qty::<Energy>(ctx, cell, "capacity", why, m)?,
-                voltage: parts::part_qty::<Voltage>(ctx, cell, "voltage", why, m)?,
-                charge_efficiency: ctx.scalar(cell, "charge_efficiency").map(Fraction::new),
-                discharge_efficiency: ctx.scalar(cell, "discharge_efficiency").map(Fraction::new),
+                capacity: capacity?,
+                voltage: voltage?,
+                charge_efficiency,
+                discharge_efficiency,
                 initial_soc,
                 dod_limit: Fraction::new(dod?),
                 max_charge_power: None,

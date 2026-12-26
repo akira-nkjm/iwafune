@@ -185,6 +185,8 @@ P_\mathrm{peak}=\sum_i (1+g_i)\left(\max_{s:\,f_{is}>0}\,a_i\,p_{is}\;+\;(N_i-a_
 | 反射光へのセルの感度 | $r$ | 1（% 表示） | `analysis.power.albedo.response` | 1 |
 | パネルの関節 | $\mathbf a,\mathbf t,\theta$ | 1、rad | パネルの部品、または取付の連鎖の祖先の `[joint]`。軸と方向は有効な形態の機体座標系で（[model.md §7.12](../model.md)） | なし（パネルは動かない） |
 
+`packing_factor` と `eol_factor` は、書かれているのに読めない（未知の単位、次元違い）とき、パネルを名指しした入力不足です。既定値を使うのは、書かれていないときだけです。
+
 `analysis.power.shadowing = false` で遮蔽を切ります。`analysis.power.albedo.enabled = true` で、中心天体が反射した太陽光を足します（式 6b）。既定はオフで、オフならどの結果も変わりません。型付きの入力では軌道の代わりに固定の `solar_flux` や機体座標系の太陽方向 1 つを渡せます。
 
 ### 式
@@ -428,7 +430,7 @@ E_\mathrm{orbit}=\bar P\,T,\qquad
 | 許容 DoD | $D_\mathrm{lim}$ | 1（% で表示） | `power.energy_balance` の `dod` で検証する `at_most` の要求 | 必須 |
 | 充電電力の上限 | $P_\mathrm{lim}$ | W | 型付きの入力 `max_charge_power` | 上限なし |
 
-そのほかの入力は次のとおりです。`analysis.power.base_mode`（なければ並びの最初のモード）、`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`（`anchor` を持つ）、モードの `max_duration`、`when`、`start`、型付きの `load_growth`（既定は成長余裕を含める）です。`active_sequence` が存在しない並びを指すときは、空の並びではなく入力不足です。存在しないモードを書いたケースは、モードのないケースではなく、どの解析でも入力不足です。モードを選ぶケースでは、姿勢則をそのモードと並び・基本のモードについてだけ読むので、無関係なモードの不完全な姿勢則で解析は止まりません。
+そのほかの入力は次のとおりです。`analysis.power.base_mode`（なければ並びの最初のモード）、`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`（`anchor` を持つ）、モードの `max_duration`、`when`、`start`、型付きの `load_growth`（既定は成長余裕を含める）です。`active_sequence` が存在しない並びを指すときは、空の並びではなく入力不足です。存在しないモードを書いたケースは、モードのないケースではなく、どの解析でも入力不足です。モードを選ぶケースでは、姿勢則をそのモードと並び・基本のモードについてだけ読むので、無関係なモードの不完全な姿勢則で解析は止まりません。`charge_efficiency` と `discharge_efficiency` は、書かれているのに読めないとき、既定の 1 にせず、電池を名指しした入力不足です。
 
 ### 式
 
@@ -543,7 +545,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{i=a_j}^{b_j-1}G_i,\qquad G_i=\sum_{k\,\in\,\t
 | 電池の組数 | $N_\mathrm{bat}$ | 1 | `analysis.power.sizing.battery_strings` | 1 |
 | 太陽距離 | $d$ | m | `analysis.power.sizing.sun_distance` | 地球と月は 1 au、それ以外はミッション中の最大 |
 
-そのほかの入力として、`analysis.power.sizing.bus_voltage` とパネルの属性 `cell_voltage`、`cell_current` を与えると、セルの数を出します。ケースに `mode` があればそのモードだけを、なければ全モード（時系列の側ではモードの並びも）を見積もります。
+そのほかの入力として、`analysis.power.sizing.bus_voltage` とパネルの属性 `cell_voltage`、`cell_current` を与えると、セルの数を出します。ケースに `mode` があればそのモードだけを、なければ全モード（時系列の側ではモードの並びも）を見積もります。セルの値が書かれているのに読めないときは、パネルを名指しした入力不足です。
 
 ### 式
 

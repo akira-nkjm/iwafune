@@ -135,7 +135,7 @@ fn launcher_departure(
     {
         return None;
     }
-    let input = match crate::propulsion::maneuvers(ctx) {
+    let input = match crate::propulsion::sequence(ctx) {
         Ok(input) => input,
         Err(missing) => {
             // 曲線が黙って外れて、スカラーの上限だけで判定しないよう、足りない入力をそのまま返す

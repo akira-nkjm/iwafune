@@ -11,8 +11,7 @@ mod plates;
 
 use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
-use crate::parts::{has_value, state_values, state_values_written};
-use crate::power::POWER_REASON;
+use crate::parts::{POWER_REASON, has_value, state_values, state_values_written};
 use crate::quantity::setting_opt;
 use crate::timeline;
 pub use capacity::check;
