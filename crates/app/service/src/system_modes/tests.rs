@@ -328,3 +328,29 @@ fn an_unreadable_heat_fraction_has_no_heat() {
     assert!(view.modes[0].sunlit.total.is_none());
     assert_eq!(view.missing[0].path, "TEST.heat_fraction");
 }
+
+/// 割合が読めない部品は、残った RF 出力（消費電力 10 W を超える 20 W）で発熱を計算して解析の誤りにせず、値なしで残す。
+/// 読める部品の値はそのまま出る。
+#[test]
+fn an_unreadable_heat_fraction_does_not_fall_back_to_the_rf_output() {
+    let mut design = snapshot().design;
+    let mut bad = design.parts["TEST"].clone();
+    bad.id = "BAD".into();
+    for (key, value) in [("heat_fraction", 0.5), ("rf_output", 20.0)] {
+        bad.attr.insert(
+            key.into(),
+            Authored::bare(Value::Scalar(Scalar::new(value, "W"))),
+        );
+    }
+    design.parts.insert(bad.id.clone(), bad);
+    let mode = design.modes.get_mut("TEST").unwrap();
+    let state = mode.states["TEST"].clone();
+    mode.states.insert("BAD".into(), state);
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Thermal).unwrap();
+    let sunlit = &view.modes[0].sunlit;
+    assert!(sunlit.parts["BAD"].is_none());
+    assert_eq!(sunlit.parts["TEST"].as_ref().unwrap().si, 10.0); // 2 × 10 × 0.5
+    assert!(sunlit.total.is_none());
+    let paths: Vec<&str> = view.missing.iter().map(|m| m.path.as_str()).collect();
+    assert_eq!(paths, ["BAD.heat_fraction"]);
+}
