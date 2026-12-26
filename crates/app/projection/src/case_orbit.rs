@@ -33,7 +33,7 @@ impl Context<'_> {
         let Trajectory::Elements(spec) = &orbit else {
             return orbit;
         };
-        if !requested {
+        if !requested || self.inputs_only {
             return orbit;
         }
         let built = crate::craft_forces::element_orbit_forces(self, spec.central).and_then(|f| {

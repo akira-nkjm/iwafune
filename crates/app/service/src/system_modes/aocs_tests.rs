@@ -504,3 +504,299 @@ fn rcs_only_unloading_shows_on_the_card() {
     assert_eq!(times[0].time.si, 40.0);
     assert_eq!(times[0].label, "RCS（最悪の向き）");
 }
+
+/// モードの無い設計の姿勢系の表示: 書かれているのに読めない値（部品の属性・設定・どれかの部品の属性）だけを不足入力として出す。
+/// 書かれていないだけの値は出さない。モードがあれば各モードのカードが出すので、全体の不足入力には重ねない。
+#[test]
+fn unreadable_values_are_reported_without_modes() {
+    use crate::system_modes::{fails, system_modes_of};
+    use fune_model::value::{Authored, Quantity, Scalar, Value};
+    use sat_analysis::spec::System;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+    let with_modes = Workspace::open(root).unwrap().snapshot().unwrap().design;
+    let view = |design: &fune_model::Design| {
+        system_modes_of(
+            &Snapshot::of(design.clone(), Default::default()),
+            System::Aocs,
+        )
+        .unwrap()
+    };
+    let paths = |design: &fune_model::Design| -> Vec<String> {
+        view(design).missing.into_iter().map(|m| m.path).collect()
+    };
+    let unreadable = || Authored::bare(Value::Scalar(Scalar::new(1.0, "not_a_unit")));
+
+    let mut design = with_modes.clone();
+    design.modes.clear();
+    assert!(!fails(&view(&design)));
+    // 値の無いだけの部品（ホイールの角運動量なし）は、モードの無い設計では問題にしない
+    let mut absent = design.clone();
+    absent.parts.retain(|id, _| id.as_str() != "RW_X");
+    absent.conditions.orbit = Default::default();
+    assert!(!fails(&view(&absent)), "{:?}", view(&absent).missing);
+
+    let set = |design: &mut fune_model::Design, attr: &str| {
+        let part = design.parts.get_mut("RW_X").unwrap();
+        part.attr.insert(attr.into(), unreadable());
+    };
+    set(&mut design, "max_momentum");
+    assert_eq!(paths(&design), ["RW_X.max_momentum"]);
+    assert!(fails(&view(&design)));
+    design.conditions.orbit.as_mut().unwrap().altitude = Some(Quantity::new(500.0, "not_a_unit"));
+    assert_eq!(
+        paths(&design),
+        ["conditions.orbit.altitude", "RW_X.max_momentum"]
+    );
+
+    let mut design = with_modes;
+    set(&mut design, "max_momentum");
+    let view = view(&design);
+    assert!(view.missing.is_empty() && fails(&view));
+}
+
+/// 任意の値も、書かれているのに読めなければモードの無い設計で報告する: センサの視野・禁止角（視線が無くても）と、
+/// 質量特性を作れない（部品の無い）設計の擾乱の設定。書かれていない任意の値は報告しない。
+#[test]
+fn unreadable_optional_values_are_reported_without_modes() {
+    use crate::system_modes::{fails, system_modes_of};
+    use fune_model::value::{Authored, Quantity, Scalar, Value, Vector3};
+    use sat_analysis::spec::System;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+    let mut design = Workspace::open(root).unwrap().snapshot().unwrap().design;
+    design.modes.clear();
+    let paths = |design: &fune_model::Design| -> Vec<String> {
+        let view = system_modes_of(
+            &Snapshot::of(design.clone(), Default::default()),
+            System::Aocs,
+        )
+        .unwrap();
+        assert_eq!(fails(&view), !view.missing.is_empty());
+        view.missing.into_iter().map(|m| m.path).collect()
+    };
+
+    for attr in [
+        "fov_half_angle",
+        "exclusion_sun",
+        "exclusion_earth",
+        "exclusion_moon",
+    ] {
+        let mut design = design.clone();
+        let sensor = design.parts.get_mut("CAM").unwrap();
+        sensor.attr.insert(
+            attr.into(),
+            Authored::bare(Value::Scalar(Scalar::new(1.0, "not_a_unit"))),
+        );
+        assert_eq!(paths(&design), [format!("CAM.{attr}")]);
+        design
+            .parts
+            .get_mut("CAM")
+            .unwrap()
+            .attr
+            .remove("boresight");
+        assert_eq!(paths(&design), [format!("CAM.{attr}")]);
+    }
+
+    // 部品が無く、質量特性を作れない設計
+    design.parts.clear();
+    let aocs = design.analysis.aocs.get_or_insert_default();
+    aocs.aero_area = None;
+    aocs.srp_area = None;
+    aocs.cp_offset_aero = None;
+    aocs.cp_offset_srp = None;
+    aocs.residual_dipole = None;
+    assert_eq!(paths(&design), [""; 0]);
+    let vector = || Vector3 {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+        unit: Some("not_a_unit".into()),
+        frame: None,
+    };
+    let aocs = design.analysis.aocs.as_mut().unwrap();
+    aocs.aero_area = Some(Quantity::new(1.0, "not_a_unit"));
+    aocs.srp_area = Some(Quantity::new(1.0, "not_a_unit"));
+    aocs.cp_offset_aero = Some(vector());
+    aocs.cp_offset_srp = Some(vector());
+    aocs.residual_dipole = Some(vector());
+    let mut found = paths(&design);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "analysis.aocs.aero_area",
+            "analysis.aocs.cp_offset_aero",
+            "analysis.aocs.cp_offset_srp",
+            "analysis.aocs.residual_dipole",
+            "analysis.aocs.srp_area",
+        ]
+    );
+}
+
+/// 既定ケースが選んだフェーズの軌道と、部品の関節・外形の読めない値も、モードの無い設計で報告する（フェーズに書かれていない欄は報告しない）。
+#[test]
+fn unreadable_phase_orbits_joints_and_sizes_are_reported_without_modes() {
+    use crate::system_modes::{fails, system_modes_of};
+    use fune_model::design::{Joint, JointLaw, Phase};
+    use fune_model::value::{Authored, Quantity, RangeValue, Scalar, Value, Vector3};
+    use sat_analysis::spec::System;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u");
+    let mut design = Workspace::open(root).unwrap().snapshot().unwrap().design;
+    design.modes.clear();
+    let paths = |design: &fune_model::Design| -> Vec<String> {
+        let view = system_modes_of(
+            &Snapshot::of(design.clone(), Default::default()),
+            System::Aocs,
+        )
+        .unwrap();
+        assert_eq!(fails(&view), !view.missing.is_empty());
+        view.missing.into_iter().map(|m| m.path).collect()
+    };
+
+    let mut phased = design.clone();
+    let mut orbit = phased.conditions.orbit.clone().unwrap();
+    orbit.altitude = None;
+    let phase = Phase {
+        id: "LEOP".into(),
+        orbit: Some(orbit),
+        ..Default::default()
+    };
+    phased.phases.insert("LEOP".into(), phase);
+    for case in phased.cases.values_mut() {
+        case.phase = Some("LEOP".into());
+    }
+    assert_eq!(paths(&phased), [""; 0]);
+    let phase = phased.phases.get_mut("LEOP").unwrap();
+    phase.orbit.as_mut().unwrap().altitude = Some(Quantity::new(500.0, "not_a_unit"));
+    assert_eq!(paths(&phased), ["phases.LEOP.orbit.altitude"]);
+
+    // 遷移のマヌーバの日付（読めないものをすべて。書かれていない日付は報告しない）
+    let mut cruise = design.clone();
+    let maneuver = r#"{"id": "MT", "category": "insertion", "method": "impulsive", "target": {"body": "mars"},
+        "transfer": {"departure": "not a date", "arrival": "not a date", "flybys": [{"body": "venus", "date": "not a date"}]}}"#;
+    let maneuver = serde_json::from_str::<fune_model::design::Maneuver>(maneuver).unwrap();
+    cruise.maneuvers.insert("MT".into(), maneuver);
+    let orbit = cruise.conditions.orbit.as_mut().unwrap();
+    orbit.source = Some(fune_model::design::OrbitSource::Transfer);
+    orbit.maneuver = Some("MT".into());
+    for case in cruise.cases.values_mut() {
+        (case.phase, case.beta) = (None, None);
+    }
+    let keys = ["arrival", "departure", "flybys"];
+    assert_eq!(
+        paths(&cruise),
+        keys.map(|k| format!("maneuvers.MT.transfer.{k}"))
+    );
+    let transfer = cruise.maneuvers.get_mut("MT").unwrap().transfer.as_mut();
+    let transfer = transfer.unwrap();
+    transfer.flybys.clear();
+    (transfer.departure, transfer.arrival) = (None, Some(" ".into()));
+    assert_eq!(paths(&cruise), [""; 0]);
+
+    // 既定ケースの値の誤りは、軌道の高度が書かれていなくて軌道を作れなくても報告する
+    let mut cased = design.clone();
+    let id = cased.cases.keys().next().unwrap().clone();
+    cased.analysis.common.get_or_insert_default().default_case = Some(id.to_string());
+    cased.conditions.orbit.as_mut().unwrap().altitude = None;
+    assert_eq!(paths(&cased), [""; 0]);
+    let case = cased.cases.get_mut(&id).unwrap();
+    // 読めても、地球を回る軌道には当てられない
+    case.sun_distance = Some(Quantity::new(1.0, "AU"));
+    assert_eq!(paths(&cased), [format!("cases.{id}.sun_distance")]);
+    let case = cased.cases.get_mut(&id).unwrap();
+    case.sun_distance = Some(Quantity::new(1.0, "not_a_unit"));
+    case.beta = Some(Quantity::new(1.0, "not_a_unit"));
+    case.epoch = Some("not a date".into());
+    let keys = ["beta", "epoch", "sun_distance"];
+    let all = keys.map(|k| format!("cases.{id}.{k}"));
+    assert_eq!(paths(&cased), all);
+    cased.conditions.orbit = None;
+    assert_eq!(paths(&cased), all);
+
+    let axis = |x: f64| Vector3 {
+        x,
+        y: 0.0,
+        z: 0.0,
+        unit: None,
+        frame: None,
+    };
+    let mut joint = Joint::new(axis(1.0), JointLaw::SunTracking);
+    joint.track = Some(Vector3 {
+        z: 1.0,
+        ..axis(0.0)
+    });
+    let with = |joint: &Joint| {
+        let mut design = design.clone();
+        design.parts.get_mut("CAM").unwrap().joint = Some(joint.clone());
+        paths(&design)
+    };
+    let range = |unit: &str| RangeValue {
+        min: -90.0,
+        max: 90.0,
+        unit: unit.into(),
+    };
+    joint.range = Some(range("deg"));
+    assert_eq!(with(&joint), [""; 0]);
+    joint.range = Some(range("not_a_unit"));
+    assert_eq!(with(&joint), ["CAM"]);
+    joint.range = Some(RangeValue {
+        max: f64::INFINITY,
+        ..range("deg")
+    });
+    assert_eq!(with(&joint), ["CAM"]);
+    // 質量特性を作れない設計（質量を持つ部品が無い）でも報告する
+    let mut massless = design.clone();
+    massless.parts.retain(|id, _| id.as_str() == "CAM");
+    let cam = massless.parts.get_mut("CAM").unwrap();
+    cam.attr.remove("mass");
+    cam.catalog = None;
+    cam.mount = None;
+    assert_eq!(paths(&massless), [""; 0]);
+    massless.parts.get_mut("CAM").unwrap().joint = Some(joint.clone());
+    assert_eq!(paths(&massless), ["CAM"]);
+    // 同じ関節の範囲と軸の誤りは、両方出す
+    joint.axis = axis(0.0);
+    assert_eq!(with(&joint), ["CAM", "CAM"]);
+    joint.range = None;
+    assert_eq!(with(&joint), ["CAM"]);
+
+    // 空文字列の単位は、単位を書いていないのと同じ（SI として読む）
+    let mut unitless = design.clone();
+    let size = Value::Vec3(Vector3 {
+        y: 1.0,
+        z: 1.0,
+        unit: Some(String::new()),
+        ..axis(1.0)
+    });
+    let cam = unitless.parts.get_mut("CAM").unwrap();
+    cam.attr.insert("size".into(), Authored::bare(size));
+    assert_eq!(paths(&unitless), [""; 0]);
+    // 形の違う・次元の違う外形
+    for value in [
+        Value::Scalar(Scalar::new(0.1, "m")),
+        Value::Vec3(Vector3 {
+            unit: Some("kg".into()),
+            ..axis(1.0)
+        }),
+    ] {
+        let mut design = design.clone();
+        let cam = design.parts.get_mut("CAM").unwrap();
+        cam.attr.insert("size".into(), Authored::bare(value));
+        assert_eq!(paths(&design), ["CAM.size"]);
+
+        // 質量の無い部品の外形は、部品の箱から出す受圧面にだけ使う（姿勢変更の時間は止めない）
+        let cam = design.parts.get_mut("CAM").unwrap();
+        cam.attr.remove("mass");
+        cam.catalog = None;
+        assert_eq!(paths(&design), ["CAM.size"]);
+        let s = Snapshot::of(design.clone(), Default::default());
+        let ctx = fune_projection::Context::bare(&s.design, &s.resolved);
+        let slew = fune_projection::aocs::slew_time(&ctx)
+            .err()
+            .unwrap_or_default()
+            .into_vec();
+        assert!(slew.iter().all(|m| m.path != "CAM.size"), "{slew:?}");
+        let settings = design.analysis.aocs.as_mut().unwrap();
+        (settings.drag_coefficient, settings.srp_coefficient) = (None, None);
+        assert_eq!(paths(&design), [""; 0]);
+    }
+}

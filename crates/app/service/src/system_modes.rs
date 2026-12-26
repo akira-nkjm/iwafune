@@ -75,10 +75,16 @@ fn system_modes_of(
         ));
     }
     if system == System::Aocs {
+        let modes = aocs::views(s)?;
+        let missing = if modes.is_empty() {
+            aocs::unreadable_without_modes(s)
+        } else {
+            fune_projection::MissingInputs::new()
+        };
         return Ok(SystemModesView {
             system,
-            modes: aocs::views(s)?,
-            missing: Vec::new(),
+            modes,
+            missing: crate::fixes::complete(s, missing.into_vec()),
             checks: Vec::new(),
             summary: summary_rows(system, ModeSummaryScope::All),
         });
@@ -139,6 +145,10 @@ fn matrix_modes(
     use crate::dto::SystemModeView;
     use sat_analysis::spec::System;
     // 読めない値はモードによらないので、モードごとの処理の外で 1 回だけ調べる（モードの無い設計でも不足入力になる）
+    let data = match system {
+        System::Cdh => DataRates::read(ctx, missing),
+        _ => DataRates::default(),
+    };
     let heat = match system {
         System::Thermal => heat::HeatSources::read(ctx, missing),
         _ => heat::HeatSources::default(),
@@ -147,8 +157,8 @@ fn matrix_modes(
     for mode in ctx.modes() {
         let (sunlit, eclipse) = match system {
             System::Cdh => (
-                data_mode_values(ctx, &mode, missing)?,
-                data_mode_values(ctx, &mode.in_eclipse(), missing)?,
+                data.mode_values(&mode)?,
+                data.mode_values(&mode.in_eclipse())?,
             ),
             System::Thermal => (
                 heat.mode_values(mode.clone())?,
@@ -231,40 +241,51 @@ fn power_mode_values(
     Ok(view)
 }
 
-/// HK とミッションの発生レート（圧縮・パケット化前）。既存の射影と台数評価を使う。
-/// 書かれているのに読めないレート（単位が読めない、など）の部品は、0 にせず値なしにして（合計は無し・警告）、不足入力を `missing` に足す。
-fn data_mode_values(
-    ctx: &fune_projection::Context<'_>,
-    mode: &sat_analysis::modes::ModeDef,
-    missing: &mut fune_projection::MissingInputs,
-) -> Result<crate::dto::ModeValuesView> {
-    use sat_units::typed::{DataRate, NamedKind};
-    let mut unreadable = fune_projection::MissingInputs::new();
-    let parts = fune_projection::cdh::data_parts(ctx, &mut unreadable);
-    let (rates, checks) = sat_analysis::cdh::data_budget::mode_part_rates(mode, &parts)
-        .map_err(mode_analysis_error)?;
-    let unreadable = unreadable.into_vec();
-    let values = parts.iter().zip(rates).map(|(p, rates)| {
-        let unreadable = unreadable.iter().any(|u| u.part.as_deref() == Some(&p.id));
-        (
-            p.id.clone(),
-            rates[0]
-                .zip(rates[1])
-                .map(|(hk, mission)| hk + mission)
-                .filter(|_| !unreadable),
-        )
-    });
-    let mut view = mode_values(values, DataRate::name(), &checks);
-    if !unreadable.is_empty() {
-        // 読めないレートがあれば合計は無し（読めた部品だけの部分和にしない）
-        view.total = None;
+/// HK とミッションの発生レート（圧縮・パケット化前）の部品と、書かれているのに読めないレート（単位が読めない、など）を持つ部品。
+/// 既存の射影と台数評価を使う。
+#[derive(Default)]
+struct DataRates {
+    parts: Vec<sat_analysis::cdh::data_budget::DataBudgetPart>,
+    unreadable: std::collections::BTreeSet<String>,
+}
+
+impl DataRates {
+    /// 読めないレートは `missing` に足す。
+    fn read(
+        ctx: &fune_projection::Context<'_>,
+        missing: &mut fune_projection::MissingInputs,
+    ) -> Self {
+        let mut found = fune_projection::MissingInputs::new();
+        let parts = fune_projection::cdh::data_parts(ctx, &mut found);
+        let unreadable = unreadable_parts(&found);
+        missing.extend(found);
+        Self { parts, unreadable }
     }
-    for u in unreadable.iter() {
-        if let Some(target) = &u.target {
-            missing.push(target.clone(), u.reason.clone());
+
+    /// 1 モードの値。読めないレートの部品は、0 にせず値なしにする（合計は無し・警告）。
+    fn mode_values(
+        &self,
+        mode: &sat_analysis::modes::ModeDef,
+    ) -> Result<crate::dto::ModeValuesView> {
+        use sat_units::typed::{DataRate, NamedKind};
+        let (rates, checks) = sat_analysis::cdh::data_budget::mode_part_rates(mode, &self.parts)
+            .map_err(mode_analysis_error)?;
+        let values = self.parts.iter().zip(rates).map(|(p, rates)| {
+            (
+                p.id.clone(),
+                rates[0]
+                    .zip(rates[1])
+                    .map(|(hk, mission)| hk + mission)
+                    .filter(|_| !self.unreadable.contains(&p.id)),
+            )
+        });
+        let mut view = mode_values(values, DataRate::name(), &checks);
+        if !self.unreadable.is_empty() {
+            // 読めないレートがあれば合計は無し（読めた部品だけの部分和にしない）
+            view.total = None;
         }
+        Ok(view)
     }
-    Ok(view)
 }
 
 /// 系の ID を既存の model と analysis の対応で読む。

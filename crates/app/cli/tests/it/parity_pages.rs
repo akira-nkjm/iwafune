@@ -215,6 +215,39 @@ fn violations_exit_with_one_for_table_and_json() {
     }
 }
 
+/// モードの無い設計でも、書かれているのに読めない値があれば不足入力として出し、終了コードは表でも `--json` でも 1（HTTP と同じ JSON）。
+/// 読めない値が無ければ 0。
+#[test]
+fn unreadable_values_without_modes_exit_with_one() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t, root) = demo_copy();
+    std::fs::remove_dir_all(root.join("modes")).unwrap();
+    for system in ["cdh", "aocs"] {
+        assert_eq!(cli(&root, &["mode", "view", system]).0, Some(0), "{system}");
+    }
+    for (file, attr) in [
+        ("parts/cdh/OBC.toml", "hk_rate"),
+        ("parts/aocs/RW/RW_X.toml", "max_momentum"),
+    ] {
+        let path = root.join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let bad = format!("{text}\n[attr.{attr}]\nvalue = 5.0\nunit = \"not_a_unit\"\n");
+        std::fs::write(&path, bad).unwrap();
+    }
+    for (system, missing) in [("cdh", "OBC.hk_rate"), ("aocs", "RW_X.max_momentum")] {
+        let args = ["mode", "view", system];
+        let (code, table) = cli(&root, &args);
+        assert_eq!(code, Some(1), "{system}");
+        assert!(String::from_utf8(table).unwrap().contains(missing));
+        assert_eq!(cli(&root, &["--json", "mode", "view", system]).0, Some(1));
+        let json = cli_json(&root, &args);
+        assert_eq!(json["missing"].as_array().unwrap().len(), 1, "{system}");
+        assert_eq!(json["missing"][0]["path"], missing);
+        let uri = format!("/api/v1/system_modes/{system}");
+        assert_eq!(json, post_json(&rt, &root, &uri, json!({ "ops": [] })));
+    }
+}
+
 /// 書かれているのに読めない消費電力は、電力と熱のモード表示で部品を消さずに不足入力になり、終了コードは表でも `--json` でも 1
 /// （HTTP と同じ JSON）。電力のバジェットも、その部品を除いた合計を出さない。
 #[test]

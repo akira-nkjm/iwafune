@@ -68,7 +68,8 @@ fn check_difference(s: &mut Scope, key: &str, q: Option<&Quantity>) {
 }
 
 /// 節点の部品の参照と、1 つの部品が 2 つの節点に入っていないか、`[nodes]` のキーが `[nodes]` に載っていない部品の ID と
-/// 同じ名前でないか（部品は既定で自分の ID の節点になるので、名前がぶつかる）。
+/// 同じ名前でないか（部品は既定で自分の ID の節点になるので、名前がぶつかる）。キーが別の節点にまとめた部品の ID と同じときは、
+/// 規則どおり節点として読めるので誤りにせず、どちらのつもりか確かめる警告にする（結合の端点・`[heat_node]`・要求の検査キーのどれでも同じ読み方）。
 fn check_nodes(s: &mut Scope, design: &Design, t: &ThermalSettings, nodes: &ThermalNodes) {
     let mut owner: std::collections::BTreeMap<&str, &str> = std::collections::BTreeMap::new();
     for (node, parts) in &t.nodes {
@@ -96,6 +97,25 @@ fn check_nodes(s: &mut Scope, design: &Design, t: &ThermalSettings, nodes: &Ther
             format!(
                 "Node `{part}` has the name of part `{part}`, which is not one of its parts. Every part not listed in [nodes] is a node named after the part, \
                  so rename the node or list part `{part}` in a node"
+            ),
+        );
+    }
+    for (name, node) in nodes.shadowed_parts() {
+        // 部品が無い（`ref.part`）・同じ名前の節点にも書かれている（`thermal.node_overlap`）ときは、その誤りだけを出す
+        let listed_here = t
+            .nodes
+            .get(name)
+            .is_some_and(|parts| parts.iter().any(|p| p == name));
+        if listed_here || !design.parts.contains_key(name) {
+            continue;
+        }
+        s.warning(
+            &["nodes", name],
+            "thermal.node_shadows_part",
+            format!(
+                "Node `{name}` has the ID of part `{name}`, but that part is lumped into node `{node}`. Wherever a node name is written \
+                 (conductive and radiative links, heat_node, requirement check keys), `{name}` means node `{name}`, not the part. \
+                 Write `{node}` where you mean the part, or rename node `{name}` to avoid the ambiguity"
             ),
         );
     }

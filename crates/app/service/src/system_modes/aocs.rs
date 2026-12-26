@@ -26,6 +26,24 @@ pub(super) fn views(s: &Snapshot) -> Result<Vec<crate::dto::SystemModeView>> {
         .collect()
 }
 
+/// モードが 1 つも無い設計で、姿勢系の解析が使う値のうち書かれているのに読めないもの。
+/// モードがあれば各モードのカードが不足入力として出すが、カードの無い設計では出す場所が無く、確かめていないことが問題なしに見える。
+/// 書かれていないだけの値（モードが無いので決まらない姿勢則など）は数えない。
+pub(super) fn unreadable_without_modes(s: &Snapshot) -> MissingInputs {
+    let ctx = case_context(s).unwrap_or_else(|_| Context::bare(&s.design, &s.resolved));
+    // 一覧を開くだけで、軌道の数値伝播や関節の走査を待たせない
+    let ctx = ctx.inputs_only();
+    let mut all = MissingInputs::new();
+    for missing in [
+        aocs::rw_unloading_for_mode(&ctx, None).err(),
+        aocs::unload_time_for_mode(&ctx, None).err(),
+        aocs::sensor_fov_for_mode(&ctx, None).err(),
+    ] {
+        all.extend(missing.unwrap_or_default());
+    }
+    fune_projection::unreadable::unreadable(&ctx, all)
+}
+
 /// 既定ケースの軌道条件を保つ文脈（姿勢則は各モードから選ぶので、ここでは選ばない）。
 pub(super) fn case_context(s: &Snapshot) -> std::result::Result<Context<'_>, MissingInputs> {
     let (case, _) =

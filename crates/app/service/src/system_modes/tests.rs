@@ -280,6 +280,35 @@ fn mode_levels_cover_the_design_page_and_every_mode_system() {
     }
 }
 
+/// 読めないレートは、モードが 1 つも無くても不足入力になり、失敗と判定する。読めない値が無ければ、これまでどおり失敗にしない。
+/// モードがいくつあっても（日照・蝕の両方を調べても）、同じ不足は 1 件だけ。
+#[test]
+fn an_unreadable_data_rate_is_reported_once_with_or_without_modes() {
+    let mut design = snapshot().design;
+    let mut other_mode = design.modes["TEST"].clone();
+    other_mode.id = "TEST2".into();
+    design.modes.insert(other_mode.id.clone(), other_mode);
+    let mut no_modes = design.clone();
+    no_modes.modes.clear();
+    let clean = system_modes_of(
+        &Snapshot::of(no_modes.clone(), Default::default()),
+        System::Cdh,
+    )
+    .unwrap();
+    assert!(clean.modes.is_empty() && clean.missing.is_empty() && !fails(&clean));
+    for mut design in [design, no_modes] {
+        design.parts.get_mut("TEST").unwrap().attr.insert(
+            "hk_rate".into(),
+            Authored::bare(Value::Scalar(Scalar::new(100.0, "not_a_unit"))),
+        );
+        let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Cdh).unwrap();
+        let paths: Vec<&str> = view.missing.iter().map(|m| m.path.as_str()).collect();
+        assert_eq!(paths, ["TEST.hk_rate"]);
+        assert!(!view.missing[0].fixes.is_empty());
+        assert!(fails(&view));
+    }
+}
+
 /// 読めない消費電力の部品は、電力と熱の表に値なしで残り、合計は（ほかの部品の値があっても）無し。不足入力に 1 件だけ出て、失敗と判定する。
 /// モードの無い設計でも、熱の表は同じ不足を出す。
 #[test]

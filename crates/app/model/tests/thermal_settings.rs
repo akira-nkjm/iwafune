@@ -212,7 +212,7 @@ fn an_unlisted_part_is_a_node_named_after_it() {
 }
 
 /// `[nodes]` のキーが、`[nodes]` に載っていない部品の ID と同じなら名前がぶつかる（誤り）。
-/// その部品を自分の節点の一覧に入れるか、別の節点に入れていれば、名前は空いている。
+/// その部品を自分の節点の一覧に入れれば、ぶつからない。別の節点に入れていれば誤りではないが、名前が部品を隠すので警告。
 #[test]
 fn a_node_named_like_an_unlisted_part_is_a_clash() {
     let clash = |nodes: &[(&str, &[&str])]| {
@@ -232,7 +232,49 @@ fn a_node_named_like_an_unlisted_part_is_a_clash() {
         [(Severity::Error, "thermal.node_name_clash".to_owned())]
     );
     assert!(clash(&[("BOX", &["PANEL", "BOX"])]).is_empty());
-    assert!(clash(&[("BOX", &["PANEL"]), ("LUMP", &["BOX"])]).is_empty());
+    assert_eq!(
+        clash(&[("BOX", &["PANEL"]), ("LUMP", &["BOX"])]),
+        [(Severity::Warning, "thermal.node_shadows_part".to_owned())]
+    );
+}
+
+/// 節点の名前が、別の節点にまとめた部品の ID と同じときの警告は、節点・部品・部品が入った節点を名指しする。
+/// 部品ごとに自動で作られる同名の節点には出ず、部品が無い・2 つの節点に書いた、のときは元の誤りだけを出す。
+#[test]
+fn a_node_that_hides_a_part_of_another_node_is_a_warning() {
+    let found = |nodes: &[(&str, &[&str])]| {
+        let mut d = design(ThermalSettings::default());
+        let other = Part::new("BOX");
+        d.parts.insert(other.id.clone(), other);
+        let t = d.analysis.thermal.as_mut().unwrap();
+        for (n, parts) in nodes {
+            t.nodes
+                .insert((*n).into(), parts.iter().map(|p| (*p).into()).collect());
+        }
+        // 結合の端点は節点 BOX を指す（読み方は変えないので、参照の誤りにはならない）
+        t.conductive
+            .entry("BOX".into())
+            .or_default()
+            .insert("PANEL".into(), Quantity::new(0.8, "W/K"));
+        fune_model::check(&d)
+            .into_iter()
+            .filter(|x| x.code == "thermal.node_shadows_part")
+            .collect::<Vec<_>>()
+    };
+    let hidden = found(&[("BOX", &["PANEL"]), ("LUMP", &["BOX"])]);
+    assert_eq!(hidden.len(), 1, "{hidden:?}");
+    assert_eq!(hidden[0].severity, Severity::Warning);
+    for text in ["Node `BOX`", "part `BOX`", "into node `LUMP`"] {
+        assert!(hidden[0].message.contains(text), "{}", hidden[0].message);
+    }
+    assert_eq!(
+        hidden[0].target.as_ref().unwrap().to_string(),
+        "analysis.thermal.nodes.BOX"
+    );
+    assert!(found(&[]).is_empty(), "per-part nodes");
+    assert!(found(&[("LUMP", &["BOX", "PANEL"])]).is_empty());
+    assert!(found(&[("NOPE", &["PANEL"]), ("LUMP", &["NOPE"])]).is_empty());
+    assert!(found(&[("BOX", &["BOX"]), ("LUMP", &["BOX"])]).is_empty());
 }
 
 /// 板の分け方: 1〜8 の升の数は通る。部品が無い・`[nodes]` でまとめた部品・上限（8）を超える・0・片方だけ書いた途中は、

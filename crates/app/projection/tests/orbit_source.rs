@@ -621,3 +621,60 @@ fn the_link_budget_and_kepler_only_analyses_handle_a_chain() {
         );
     }
 }
+
+/// 状態の軌道でケースの `epoch` が途中にあるとき、入力の誤りだけを調べる文脈は、期間の中かだけを確かめて伝播しない（元期はそのまま）。
+#[test]
+fn an_inputs_only_context_checks_the_case_epoch_without_propagating() {
+    let mut d = with_cruise();
+    let vector = |x: f64, y: f64, unit: &str| fune_model::value::Vector3 {
+        x,
+        y,
+        z: 0.0,
+        unit: Some(unit.into()),
+        frame: None,
+    };
+    d.phases.get_mut("CRUISE").unwrap().orbit = Some(OrbitSettings {
+        source: Some(OrbitSource::State),
+        epoch: Some(DEPARTURE.into()),
+        position: Some(vector(7000.0, 0.0, "km")),
+        velocity: Some(vector(0.0, 7.5, "km/s")),
+        span: Some(Quantity::new(2.0, "day")),
+        ..OrbitSettings::default()
+    });
+    let inside = "2028-12-11T00:00:00Z";
+    d.cases.get_mut("cruise").unwrap().epoch = Some(inside.into());
+    let start = |d: &Design, inputs_only: bool| {
+        let resolved = fune_model::resolve::resolve(d);
+        let ctx = Context::new(d, &resolved, Some("cruise")).unwrap();
+        let ctx = if inputs_only { ctx.inputs_only() } else { ctx };
+        let mut m = MissingInputs::new();
+        let orbit = ctx.case_trajectory(&mut m).map(|t| t.epoch());
+        (orbit, m.into_vec().into_iter().map(|m| m.path).collect())
+    };
+    let none = Vec::<String>::new();
+    assert_eq!(start(&d, false), (Some(epoch(inside)), none.clone()));
+    assert_eq!(start(&d, true), (Some(epoch(DEPARTURE)), none));
+    d.cases.get_mut("cruise").unwrap().epoch = Some("2028-12-13T00:00:00Z".into());
+    let outside = (None, vec!["cases.cruise.epoch".to_owned()]);
+    assert_eq!(start(&d, false), outside);
+    assert_eq!(start(&d, true), outside);
+}
+
+/// 軌道の設定が無くても、書かれたケースの `sun_distance` は読んだものとして記録する。
+#[test]
+fn the_case_sun_distance_is_recorded_without_an_orbit() {
+    let mut d = demo();
+    d.conditions.orbit = None;
+    let id = d.cases.keys().next().unwrap().to_string();
+    let read = |d: &Design| {
+        let resolved = fune_model::resolve::resolve(d);
+        let log = fune_projection::ReadLog::new();
+        let ctx = Context::new(d, &resolved, Some(&id)).unwrap();
+        ctx.with_reads(Some(&log)).orbit(&mut MissingInputs::new());
+        let path = format!("cases.{id}.sun_distance");
+        log.into_targets().iter().any(|t| t.to_string() == path)
+    };
+    assert!(!read(&d));
+    d.cases.get_mut(id.as_str()).unwrap().sun_distance = Some(Quantity::new(1.0, "AU"));
+    assert!(read(&d));
+}
