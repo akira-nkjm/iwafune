@@ -38,7 +38,7 @@ pub fn eclipse_season(ctx: &Context<'_>) -> Result<EclipseSeasonInput, MissingIn
     );
     // 数値伝播のマヌーバがあるときだけ、サンプル日の軌道をマヌーバの順の推移から引く（無ければ結果を変えない）
     let maneuvers = if crate::propulsion::has_propagated(ctx) {
-        crate::propulsion::maneuvers(ctx)
+        crate::propulsion::sequence(ctx)
             .map_err(|e| m.extend(e))
             .ok()
     } else {
@@ -114,7 +114,7 @@ pub fn sun_distance(ctx: &Context<'_>) -> Result<SunDistanceInput, MissingInputs
 }
 
 /// `orbit.decay`: 軌道・機体の質量（部品）・部品の箱（抗力の面積。書かれていなければ解析が全方向の平均の投影面積を出す）・抗力係数（`analysis.aocs.drag_coefficient`）・
-/// Mission durationと `[decay]` の任意の設定。軌道維持の推進系は推進系の解析と同じ入力（`propulsion::maneuvers`。
+/// Mission durationと `[decay]` の任意の設定。軌道維持の推進系は推進系の解析と同じ入力（`propulsion::sequence`。
 /// 推進系が無ければ付けず、有れば足りない入力も並べる）。宇宙天気の表から引いた列は service が足す（ここは表を読まない）。
 pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
     let mut m = MissingInputs::new();
@@ -144,7 +144,7 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
     // マヌーバが無い推進系の設計は、軌道維持の ΔV を求めず（推進系の入力を付けない）、推薬の状態だけを知らせる
     let unplanned_propulsion = crate::launch_mass::LaunchMass::without_maneuvers(ctx, &mut m);
     let propulsion = if unplanned_propulsion.is_none() && crate::propulsion::present(ctx) {
-        crate::propulsion::maneuvers(ctx)
+        crate::propulsion::sequence(ctx)
             .map_err(|e| m.extend(e))
             .ok()
     } else {

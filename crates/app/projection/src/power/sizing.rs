@@ -11,7 +11,7 @@ use fune_model::builtin::Role;
 use fune_model::design::setting_dims as dims;
 use sat_analysis::power::sizing::{Sizing, SizingCell, SizingInput, SizingOptions};
 use sat_analysis::spec::Analysis;
-use sat_units::typed::{Fraction, Qty};
+use sat_units::typed::{ElectricCurrent, Fraction, Qty, Voltage};
 
 /// 軌道・期間・時系列と姿勢則・モード・パネルと電池・電源設定。時系列の逆算に使う最長継続時間・
 /// モードの並び・基本のモードは `power.energy_balance` と同じものを渡す。
@@ -31,6 +31,7 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
     let array = solar_array(ctx, &mut m);
     let batteries = batteries(ctx, &mut m);
     let options = options(ctx, &mut m);
+    let cells = cells(ctx, &mut m);
     // 太陽距離は書かなければ、慣例値（地球・月は 1 AU）、それも無い中心天体は期間の最大（最悪の日）を解析が決める（不足にしない）
     let mode = crate::timeline::case_mode_id(ctx);
     let max_durations = ctx
@@ -57,7 +58,7 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
             mode_laws,
             loads,
             mode,
-            cells: cells(ctx),
+            cells,
             array,
             batteries,
             options,
@@ -71,14 +72,17 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
     })
 }
 
-/// セルの電圧・電流を両方持つパネル（直並列数を出すときだけ使う）。
-fn cells(ctx: &Context<'_>) -> Vec<SizingCell> {
+/// セルの電圧・電流を両方持つパネル（直並列数を出すときだけ使う）。書かれているのに読めない値は不足入力に記録する。
+fn cells(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<SizingCell> {
     by_role(ctx, Role::SolarPanel)
         .filter_map(|p| {
+            let why = "Solar cell voltage and current";
+            let voltage = ctx.scalar_written::<Voltage>(p, "cell_voltage", why, m);
+            let current = ctx.scalar_written::<ElectricCurrent>(p, "cell_current", why, m);
             Some(SizingCell {
                 panel: p.id.clone(),
-                voltage: Qty::from_raw(ctx.scalar(p, "cell_voltage")?),
-                current: Qty::from_raw(ctx.scalar(p, "cell_current")?),
+                voltage: Qty::from_raw(voltage?),
+                current: Qty::from_raw(current?),
             })
         })
         .collect()

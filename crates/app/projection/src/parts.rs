@@ -16,6 +16,9 @@ use std::collections::BTreeMap;
 /// 視線（`boresight`）と視野を持つセンサの役割。禁止角（`aocs.sensor_fov`）と視野の遮り（`structure.cone_clearance`）が共有する。
 pub const SENSOR_ROLES: &[Role] = &[Role::StarTracker, Role::SunSensor, Role::Camera];
 
+/// 読めない消費電力の不足入力の理由（電源・熱・推進で共有）。
+pub(crate) const POWER_REASON: &str = "Power consumption (a value, or a value per state)";
+
 /// 部品の属性の読み出し。**射影は部品の属性をここからだけ読む**（読んだ属性を `Context::note` で記録するため）。
 impl Context<'_> {
     /// 部品の属性の値（設定されていれば）。部品の種別がその属性を持てば、値が無くても読んだものとして記録する
@@ -79,6 +82,34 @@ impl Context<'_> {
             }
             _ => Some(v),
         }
+    }
+
+    /// 任意の範囲属性（次元 `D`。SI の下限と上限）。[`Context::scalar_written`] の範囲版: **書かれていなければ `None`（記録しない）。
+    /// 書かれているのに読めなければ、対象を名指しして不足入力に記録して `None`**。
+    pub fn range_written<D: Dimension>(
+        &self,
+        p: &ResolvedPart,
+        attr: &str,
+        reason: &str,
+        m: &mut MissingInputs,
+    ) -> Option<(Qty<D>, Qty<D>)> {
+        use fune_model::value::{Quantity, Value};
+        let unit_ok = match p.attr.get(attr).and_then(|v| v.authored.as_ref()) {
+            Some(Value::Range(r)) if !r.unit.is_empty() => {
+                crate::quantity::si::<D>(&Quantity::new(r.min, r.unit.clone())).is_ok()
+            }
+            _ => true,
+        };
+        let value = match self.attr(p, attr) {
+            Some(SiValue::Range { min, max }) if unit_ok => {
+                Some((Qty::from_raw(*min), Qty::from_raw(*max)))
+            }
+            _ => None,
+        };
+        if value.is_none() && has_value(p, attr) {
+            m.push(Target::attr(&p.id, attr), reason);
+        }
+        value
     }
 
     /// 部品の列挙属性の値（シンボル）。

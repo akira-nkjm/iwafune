@@ -17,7 +17,7 @@ pub(super) fn delta_v_by_id(ctx: &Context<'_>, built: &[Built]) -> BTreeMap<Stri
     if built.iter().all(|b| b.leg.maneuver.is_none()) {
         return BTreeMap::new();
     }
-    let Ok(input) = fune_projection::propulsion::maneuvers(ctx) else {
+    let Ok(input) = fune_projection::propulsion::sequence(ctx) else {
         return BTreeMap::new();
     };
     match sat_analysis::catalog::run_typed::<Maneuvers>(&input) {

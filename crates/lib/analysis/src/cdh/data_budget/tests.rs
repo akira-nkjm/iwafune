@@ -230,3 +230,19 @@ fn overflowing_daily_volume_is_rejected_even_with_zero_retention() {
         Err(AnalysisError::InvalidInput(message)) if message.contains("daily data volume")
     ));
 }
+
+/// 発生量と保持に必要な量は搭載ストレージによらない: 容量が無くても `cdh.data_budget` と同じ値になり、容量の判定は出さない。
+#[test]
+fn data_volumes_do_not_need_the_storage() {
+    let full = input();
+    let out = DataBudget::run(&full).unwrap();
+    let without = DataBudgetInput {
+        storage: Vec::new(),
+        ..full
+    };
+    assert!(DataBudget::run(&without).is_err());
+    let v = data_volumes(&without).unwrap();
+    assert_eq!(v.total_per_day, out.total_per_day);
+    assert_eq!(v.storage_required, out.storage_required);
+    assert!(v.checks.iter().all(|c| c.key != "storage_margin"));
+}
