@@ -167,6 +167,11 @@ pub struct Design {
     pub revision: Revision,
     /// 読み込みのときに見つかった問題（構文・型の誤り。該当エンティティは読み飛ばされている）
     pub load_diagnostics: Vec<Diagnostic>,
+    /// 値の形が誤っていて読み込みが除いた属性（部品かカタログ品 → 属性の ID。API には出さない。診断は `load_diagnostics` の
+    /// `value.syntax`）。書かれていない属性と区別するために残す（[`Design::is_malformed`]）
+    #[serde(skip)]
+    #[ts(skip)]
+    pub malformed_attrs: BTreeMap<EntityKey, BTreeSet<String>>,
     /// 位置の索引（API には出さない）
     #[serde(skip)]
     #[ts(skip)]
@@ -174,6 +179,13 @@ pub struct Design {
 }
 
 impl Design {
+    /// 部品かカタログ品 `entity` の属性 `attr` が、書かれているのに形が誤っていて読み込みが除いたものか。
+    pub fn is_malformed(&self, entity: &EntityKey, attr: &str) -> bool {
+        self.malformed_attrs
+            .get(entity)
+            .is_some_and(|attrs| attrs.contains(attr))
+    }
+
     /// 部品の種別 ID（部品に書かれた `kind`、無ければカタログ品の `kind`）。
     pub fn part_kind_id<'a>(&'a self, part: &'a Part) -> Option<&'a str> {
         part.kind.as_ref().map(Id::as_str).or_else(|| {

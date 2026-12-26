@@ -13,6 +13,7 @@ use crate::mode_systems::mode_systems;
 use crate::session::Session;
 use crate::workspace::{Snapshot, Workspace};
 pub use failure::fails;
+use fune_projection::malformed::checked_into;
 
 /// 系別のモード表示（POST /system_modes/{system}）。下書きは保存と同じ Op を書き込まずに当てる。
 /// `req.analyzed` が真なら、電源は解析も回してモードごとの電力の行き先・判定・グラフを足す（`req.case` のケースで）。
@@ -88,7 +89,11 @@ fn system_modes_of(
     let mut missing = fune_projection::MissingInputs::new();
     if system == System::Power {
         // 読めない値は 0 として数え、違反の判定にだけ使う（部品の値と合計は下で消す）
-        let input = fune_projection::power::mode_load_readable(&ctx, &mut missing);
+        let input = checked_into(
+            &ctx,
+            &mut missing,
+            fune_projection::power::mode_load_readable,
+        );
         let out = sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(mode_analysis_error)?;
         let unreadable = unreadable_parts(&missing);
@@ -240,7 +245,7 @@ fn data_mode_values(
 ) -> Result<crate::dto::ModeValuesView> {
     use sat_units::typed::{DataRate, NamedKind};
     let mut unreadable = fune_projection::MissingInputs::new();
-    let parts = fune_projection::cdh::data_parts(ctx, &mut unreadable);
+    let parts = checked_into(ctx, &mut unreadable, fune_projection::cdh::data_parts);
     let (rates, checks) = sat_analysis::cdh::data_budget::mode_part_rates(mode, &parts)
         .map_err(mode_analysis_error)?;
     let unreadable = unreadable.into_vec();

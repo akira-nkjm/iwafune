@@ -243,6 +243,60 @@ fn an_unreadable_power_exits_with_one_in_the_power_and_thermal_modes() {
     assert_eq!(budget["missing"][0]["path"], "OBC.power");
 }
 
+/// 形が誤っていて読み込みが除いた値（`value.syntax`）は、書かれていない値として数えない（#827）。質量のバジェットは、その部品を
+/// 除いた合計を出さずに部品を名指しする不足入力を返して終了コード 1、カタログへ写す編集は断る。単位が読めない質量も同じ。
+#[test]
+fn a_malformed_mass_is_a_missing_input_of_the_mass_budget() {
+    let (_t, root) = demo_copy();
+    let path = root.join("parts/propulsion/EPT.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let written = "[attr.mass]\nvalue       = 0.4\n";
+    assert!(text.contains(written));
+    std::fs::write(&path, text.replace(written, "[attr.mass]\n")).unwrap();
+    assert_eq!(cli(&root, &["budget", "mass"]).0, Some(1));
+    let budget = cli_json(&root, &["budget", "mass"]);
+    assert_eq!(budget["missing"][0]["path"], "EPT.mass");
+    let reason = budget["missing"][0]["reason"].as_str().unwrap();
+    assert!(reason.contains("value.syntax"), "{reason}");
+    assert!(budget["total"].is_null());
+    let promote = ["catalog", "add", "local/ept_copy"];
+    let from = ["--kind", "propulsion_thruster", "--from-part", "EPT"];
+    let mut command = fune();
+    command.arg("-C").arg(&root).args(promote).args(from);
+    let out = command.output().unwrap();
+    assert!(!out.status.success());
+    let message = String::from_utf8(out.stderr).unwrap();
+    assert!(message.contains("`mass`"), "{message}");
+
+    let unreadable = written.to_owned() + "unit        = \"furlong\"\n";
+    let bad = text.replace(
+        &(written.to_owned() + "unit        = \"kg\"\n"),
+        &unreadable,
+    );
+    assert_ne!(text, bad);
+    std::fs::write(&path, bad).unwrap();
+    let budget = cli_json(&root, &["budget", "mass"]);
+    assert_eq!(budget["missing"][0]["path"], "EPT.mass");
+    assert!(budget["total"].is_null());
+}
+
+/// 解析を通さずに射影を呼ぶ表示（電力のバジェットとモード表示）も、読んだ値の形が誤っていれば既定値で計算を続けない。
+#[test]
+fn a_malformed_power_is_a_missing_input_of_the_budget_and_the_mode_view() {
+    let (_t, root) = demo_copy();
+    let path = root.join("parts/cdh/OBC.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let bad = format!("{text}\n[attr.power]\non = {{ unit = \"W\" }}\n");
+    std::fs::write(&path, bad).unwrap();
+    for args in [&["budget", "power"][..], &["mode", "view", "power"]] {
+        assert_eq!(cli(&root, args).0, Some(1), "{args:?}");
+        let json = cli_json(&root, args);
+        assert_eq!(json["missing"][0]["path"], "OBC.power", "{args:?}");
+        let reason = json["missing"][0]["reason"].as_str().unwrap();
+        assert!(reason.contains("value.syntax"), "{reason}");
+    }
+}
+
 /// 読めない値は、それを使わないバジェットを止めない: 搭載容量はデータ量のバジェット（保持量）に、スラスタの定格は推薬込みの
 /// 質量に使わないので、どちらの結果も変わらない。使う解析は、部品を名指しする不足入力で止まる。
 #[test]

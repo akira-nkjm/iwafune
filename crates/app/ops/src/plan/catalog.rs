@@ -159,6 +159,12 @@ fn promote(design: &Design, part_id: &str, item: &mut CatalogItem) -> Result<(),
     let part = found(design.parts.get(part_id), Record::Part, part_id)?;
     let resolved = resolve(design);
     let rp = found(resolved.parts.get(part_id), Record::Part, part_id)?;
+    // 形が誤っていて読めない値は、黙って落とした品を作らず断る
+    if let Some((attr, _)) = rp.attr.iter().find(|(_, v)| v.malformed) {
+        return Err(OpError::invalid(format!(
+            "Attribute `{attr}` of part `{part_id}` is written but cannot be read (see `value.syntax` in `fune check`), so it cannot be copied to the catalog item. Fix the value first"
+        )));
+    }
     let old = part.catalog.as_ref().and_then(|c| design.catalog.get(c));
     // 出典のない上書きがあれば、品の `source`（出典の無い値すべての既定）は引き継げない（上書きの根拠が上がってしまう）。
     // そのときはカタログ由来の値へ品の出典を直接書いて、根拠を変えない。

@@ -404,9 +404,10 @@ fn an_invalid_allocation_row_is_reported_when_the_budget_is_not_verified() {
 
 /// 読めない消費電力の部品があって合計が出なくても、読めた部品だけで上限を超えていれば違反のまま（終了コード 1）。
 /// 超えていなければ、良とも違反とも言わず未検証にする。どちらも読めない部品を名指しする。
+/// 単位が読めない値も、形が誤っていて読み込みが除いた値（#827）も同じ。
 #[test]
 fn an_unreadable_power_does_not_hide_a_known_violation() {
-    let judge = |limit: &str| {
+    let judge = |unreadable: &str, limit: &str| {
         let tmp = tempfile::tempdir().unwrap();
         copy_dir(&demo_root(), tmp.path());
         let edit = |file: &str, from: &str, to: &str| {
@@ -418,7 +419,7 @@ fn an_unreadable_power_does_not_hide_a_known_violation() {
         edit(
             "catalog/obc_m7.toml",
             "{ value = 0.65, unit = \"W\" }",
-            "{ value = 0.65, unit = \"furlong\" }",
+            unreadable,
         );
         edit("requirements/R_POWER.toml", "value = 24.0", limit);
         // ほかの違反（R_STORAGE）を外して、終了コードを電力だけで決める
@@ -426,20 +427,55 @@ fn an_unreadable_power_does_not_hide_a_known_violation() {
         compliance(&Workspace::open(tmp.path()).unwrap()).unwrap()
     };
 
-    let report = judge("value = 1.0");
-    let power = row(&report, "R_POWER");
-    assert_eq!(power.verdict, Some(Verdict::Violation), "{power:?}");
-    assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
-    assert!(power.value.as_ref().unwrap().si > 1.0);
-    assert!(power.margin.unwrap() < 0.0);
-    assert!(fails(&report, false));
+    for unreadable in ["{ value = 0.65, unit = \"furlong\" }", "{ unit = \"W\" }"] {
+        let report = judge(unreadable, "value = 1.0");
+        let power = row(&report, "R_POWER");
+        assert_eq!(power.verdict, Some(Verdict::Violation), "{power:?}");
+        assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
+        assert!(power.value.as_ref().unwrap().si > 1.0);
+        assert!(power.margin.unwrap() < 0.0);
+        assert!(fails(&report, false));
 
-    let report = judge("value = 24.0");
-    let power = row(&report, "R_POWER");
-    assert_eq!(power.verdict, None, "{power:?}");
-    assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
-    assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
-    assert!(!fails(&report, false));
+        let report = judge(unreadable, "value = 24.0");
+        let power = row(&report, "R_POWER");
+        assert_eq!(power.verdict, None, "{power:?}");
+        assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
+        assert!(power.detail.as_deref().unwrap().contains("OBC.power"));
+        assert!(!fails(&report, false));
+    }
+}
+
+/// 質量も同じ: 読めない質量の部品があって合計が出なくても、読めた部品だけで上限を超えていれば違反のままにする（#827）。
+#[test]
+fn an_unreadable_mass_does_not_hide_a_known_violation() {
+    for unreadable in [
+        "value       = 0.4\nunit        = \"furlong\"",
+        "unit        = \"kg\"",
+    ] {
+        for (limit, verdict) in [
+            ("value = 1.0", Some(Verdict::Violation)),
+            ("value = 12.0", None),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            copy_dir(&demo_root(), tmp.path());
+            let edit = |file: &str, from: &str, to: &str| {
+                let path = tmp.path().join(file);
+                let text = std::fs::read_to_string(&path).unwrap();
+                assert!(text.contains(from), "{file}: {from}");
+                std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+            };
+            edit(
+                "parts/propulsion/EPT.toml",
+                "value       = 0.4\nunit        = \"kg\"",
+                unreadable,
+            );
+            edit("requirements/R_MASS.toml", "value = 12.0", limit);
+            let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+            let mass = row(&report, "R_MASS");
+            assert_eq!(mass.verdict, verdict, "{mass:?}");
+            assert!(mass.detail.as_deref().unwrap().contains("EPT.mass"));
+        }
+    }
 }
 
 /// 部品の一部の状態だけが読めないときは、同じ部品の読める状態の値も違反の判定に使う（未知の単位でも次元違いでも）。
@@ -559,10 +595,15 @@ fn an_unreadable_data_rate_does_not_hide_a_known_violation() {
         "{ value = 2.0, unit = \"kg\" }",
     );
 
-    let storage = judge(&[bad_hk]);
-    assert_eq!(storage.verdict, Some(Verdict::Violation), "{storage:?}");
-    assert!(storage.detail.as_deref().unwrap().contains("OBC.hk_rate"));
-    assert!(storage.margin.unwrap() < 0.0);
+    // 形が誤っていて読み込みが除いた値（#827）
+    let malformed_hk = (bad_hk.0, bad_hk.1, "{ unit = \"kbit/s\" }");
+
+    for unreadable in [bad_hk, malformed_hk] {
+        let storage = judge(&[unreadable]);
+        assert_eq!(storage.verdict, Some(Verdict::Violation), "{storage:?}");
+        assert!(storage.detail.as_deref().unwrap().contains("OBC.hk_rate"));
+        assert!(storage.margin.unwrap() < 0.0);
+    }
 
     let storage = judge(&[bad_mission]);
     assert_eq!(storage.verdict, None, "{storage:?}");
