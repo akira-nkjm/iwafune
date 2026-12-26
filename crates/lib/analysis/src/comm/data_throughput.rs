@@ -398,6 +398,7 @@ fn build_output(
                 ChannelKind::Backlog,
                 values,
             )],
+            shadows: Vec::new(),
         },
         checks,
     })

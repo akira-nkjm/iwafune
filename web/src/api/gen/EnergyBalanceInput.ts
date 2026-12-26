@@ -29,7 +29,13 @@ loads: ModeLoadInput,
 /**
  * モードの消費電力に成長余裕を含めるか（省略時は含める。[`LoadGrowth::default`]）
  */
-load_growth: LoadGrowth | null, cases: Array<EnergyBalanceCase>, 
+load_growth: LoadGrowth | null, 
+/**
+ * 蝕の負荷に切り替える日照率のしきい値（0〜1）。日照率がこれを下回るか 0 のとき、蝕の負荷をかける
+ * （0 なら本影の中だけ、1 なら半影に入った時点から）。省略時 [`SUNLIT_THRESHOLD`]。
+ * 負荷の選び方だけを変え、蝕の区間や日照の割合は変えない
+ */
+eclipse_load_threshold: number | null, cases: Array<EnergyBalanceCase>, 
 /**
  * モードの並び（1 周期分。繰り返して解析期間を覆う）。空なら並びの収支を出さない
  */

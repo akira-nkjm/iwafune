@@ -175,6 +175,7 @@ fn series(samples: &[CruiseSample]) -> Series {
     Series {
         t: column(&|s| s.t_s),
         channels,
+        shadows: Vec::new(),
     }
 }
 

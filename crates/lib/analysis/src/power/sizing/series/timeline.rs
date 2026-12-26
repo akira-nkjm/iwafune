@@ -54,6 +54,7 @@ pub(super) fn balance_input(
         batteries: vec![probe],
         loads: input.loads.clone(),
         load_growth: Some(LoadGrowth::Included),
+        eclipse_load_threshold: input.eclipse_load_threshold,
         cases,
         sequence: if input.mode.is_none() {
             input.sequence.clone()
