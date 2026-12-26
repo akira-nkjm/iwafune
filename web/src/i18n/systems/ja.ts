@@ -255,6 +255,8 @@ export const systemsJa = {
       addCoating: "下書きに足す",
       effectTitle: "節点の温度への影響（全ケース。保存の前）",
       effectNone: "温度は変わりません",
+      effectUnavailable:
+        "温度を比べられません（解析の結果が出ていません。解析結果のタブを見てください）",
       effectWorking: "温度を計算しています…",
       effectMin: "最低",
       effectMax: "最高",
