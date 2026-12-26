@@ -12,4 +12,8 @@ boxes: Array<InterferenceBox>,
 /**
  * 寸法を持たないので測れない部品の ID
  */
-unsized_parts: Array<string>, };
+unsized_parts: Array<string>, 
+/**
+ * 寸法が書かれているのに読めないので測れない部品の ID（使えない寸法として警告にする）
+ */
+unreadable_parts: Array<string>, };

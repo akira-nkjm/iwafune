@@ -7,7 +7,9 @@ use crate::launch::{
     LaunchValues, LauncherDeparture, capability, frequency_limits, mass_limits, need_selection,
 };
 use crate::launch_mass::LaunchMass;
+use crate::malformed::{checked, optional};
 use crate::missing::MissingInputs;
+use crate::parts::written;
 use fune_model::Target;
 use fune_model::design::launch::attr;
 use sat_analysis::propulsion::{DepartureProvider, Maneuvers};
@@ -42,7 +44,12 @@ fn direction_of(class: ModalFemModeClass) -> Option<Option<LaunchFitDirection>> 
 
 /// 簡易固有振動数の結果（`structure.modal_estimate`。梁の一次は機体全体、パネルの面外は局所）。見積もれなければ空。
 fn beam_modes(ctx: &Context<'_>, mass: &LaunchMass) -> Vec<LaunchFitMode> {
-    let Ok(input) = crate::structure::modal_estimate_with_mass(ctx, mass) else {
+    let input = optional(ctx, |ctx| {
+        checked(ctx, |ctx| {
+            crate::structure::modal_estimate_with_mass(ctx, mass)
+        })
+    });
+    let Ok(input) = input else {
         return Vec::new();
     };
     ModalEstimate::run(&input).map_or_else(
@@ -73,10 +80,17 @@ fn finite_element(ctx: &Context<'_>, mass: &LaunchMass) -> FrequencySources {
         unavailable: vec![LaunchFitSourceNote { source, reason }],
         ..FrequencySources::default()
     };
-    let mut input = match crate::structure::modal_fem_with_mass(ctx, mass) {
+    let input = optional(ctx, |ctx| {
+        checked(ctx, |ctx| crate::structure::modal_fem_with_mass(ctx, mass))
+    });
+    let mut input = match input {
         Ok(input) => input,
         Err(missing) => {
-            let reasons: Vec<String> = missing.into_vec().into_iter().map(|m| m.reason).collect();
+            let reasons: Vec<String> = missing
+                .into_vec()
+                .into_iter()
+                .map(|m| format!("{}: {}", m.path, m.reason))
+                .collect();
             return unavailable(reasons.join("; "));
         }
     };
@@ -170,6 +184,7 @@ fn launcher_departure(
 
 /// 収納外形の入力 `(根の寸法, 部品の箱)`。形態が効いている（打ち上げ条件か実行時の指定が形態を指す）ときは、
 /// 寸法を持つ全部品の箱（[`crate::structure::boxes`]。姿勢は形態のもの）を渡し、根の寸法は読まない。効いていなければ根の寸法（従来どおり）。
+/// 寸法が書かれているのに読めない部品は、測れない部品として渡し（解析が警告にする）、ほかの判定は止めない。
 /// どちらから外形を出すかの規則は解析にある。外形を判定するとき（許容の外形がある）に測るものが無ければ、不足入力にする。
 fn stowed_outline(
     ctx: &Context<'_>,
@@ -177,23 +192,36 @@ fn stowed_outline(
     m: &mut MissingInputs,
 ) -> (Option<Vec3>, Option<LaunchFitPartBoxes>) {
     if ctx.configuration().is_some() {
-        let body = crate::structure::boxes(ctx);
+        let body = optional(ctx, crate::structure::boxes);
+        let (unreadable_parts, unsized_parts): (Vec<String>, Vec<String>) =
+            body.unsized_parts.into_iter().partition(|id| {
+                let part = ctx.resolved.parts.get(id.as_str());
+                part.is_some_and(|p| written(p, "size"))
+            });
         if judged && body.boxes.is_empty() {
-            m.push(
-                Target::any_part("size"),
-                "A part with a size (its box makes the stowed envelope in the configuration)",
-            );
+            let why = "A part with a size (its box makes the stowed envelope in the configuration)";
+            for id in &unreadable_parts {
+                m.push(Target::attr(id, "size"), why);
+            }
+            if unreadable_parts.is_empty() {
+                m.push(Target::any_part("size"), why);
+            }
         }
         let part_boxes = LaunchFitPartBoxes {
             boxes: body.boxes.into_iter().map(InterferenceBox::from).collect(),
-            unsized_parts: body.unsized_parts,
+            unsized_parts,
+            unreadable_parts,
         };
         return (None, Some(part_boxes));
     }
     // 根の候補が複数あるという曖昧さは、外形を判定するとき（許容の外形がある）だけ不足入力にする
-    let mut ignored = MissingInputs::new();
-    let size = crate::aocs::reference_box(ctx, if judged { &mut *m } else { &mut ignored });
-    if judged && size.is_none() {
+    if !judged {
+        let mut ignored = MissingInputs::new();
+        let size = optional(ctx, |ctx| crate::aocs::reference_box(ctx, &mut ignored));
+        return (size, None);
+    }
+    let size = crate::aocs::reference_box(ctx, m);
+    if size.is_none() {
         m.push(
             Target::any_part("size"),
             "Stowed outer dimensions (the `size` of the root part of the mounting tree)",

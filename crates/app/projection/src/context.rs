@@ -109,8 +109,13 @@ impl<'a> Context<'a> {
 
     /// 読んだ対象を記録する。**読み出しの記録はすべてここを通る。**
     pub fn note(&self, target: impl Into<Target>) {
+        self.note_read(target.into(), true);
+    }
+
+    /// 別の記録先（[`Context::reading_into`]）に集めた読み出しを、この文脈の記録先に写す。`required` は [`ReadLog`]。
+    pub(crate) fn note_read(&self, target: Target, required: bool) {
         if let Some(log) = self.reads {
-            log.push(target.into());
+            log.push(target, required);
         }
     }
 

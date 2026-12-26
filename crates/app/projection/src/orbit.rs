@@ -140,7 +140,7 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
             body.boxes.into_iter().map(InterferenceBox::from).collect()
         }
     };
-    let mass = crate::structure::summary(ctx, &mut m).map(|s| s.total_mass);
+    let mass = crate::mass_geometry::mass_and_center(ctx, &mut m).map(|(mass, _)| mass);
     // マヌーバが無い推進系の設計は、軌道維持の ΔV を求めず（推進系の入力を付けない）、推薬の状態だけを知らせる
     let unplanned_propulsion = crate::launch_mass::LaunchMass::without_maneuvers(ctx, &mut m);
     let propulsion = if unplanned_propulsion.is_none() && crate::propulsion::present(ctx) {
