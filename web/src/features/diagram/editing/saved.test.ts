@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView, ViewNodePos } from "@/api/types";
 import { fixture } from "@/test/fixture";
-import { currentMoves, type SentMove, samePos, savedLayout, savedView, withMoves } from "./saved";
+import {
+  currentMoves,
+  finished,
+  type SentMove,
+  samePos,
+  savedLayout,
+  savedView,
+  withMoves,
+} from "./saved";
 
 it("views を返さない（古い）サーバーの設計でも、保存された図は無いものとして読む", () => {
   const old = { ...fixture, views: undefined } as unknown as DesignView;
@@ -22,7 +30,11 @@ it("位置と大きさがすべて同じときだけ、同じ位置とみなす"
 describe("送った移動", () => {
   const at = (x: number): ViewNodePos => ({ id: "bus", x, y: 0, w: null, h: null });
   const stored = new Map([["bus", at(0)]]);
-  const move = (revision: string, x: number): SentMove => ({ revision, nodes: [at(x)] });
+  const move = (revision: string, x: number): SentMove => ({
+    revision,
+    nodes: [at(x)],
+    saving: true,
+  });
   const drawn = (moves: SentMove[], revision: string) =>
     withMoves(stored, moves, revision).get("bus")?.x;
 
@@ -33,18 +45,20 @@ describe("送った移動", () => {
 
   it("別のカードを続けて動かしても、先に動かしたカードの位置を残す", () => {
     const rack = { ...at(70), id: "rack" };
-    const both = withMoves(stored, [move("r1", 50), { revision: "r1", nodes: [rack] }], "r1");
+    const both = withMoves(stored, [move("r1", 50), { ...move("r1", 0), nodes: [rack] }], "r1");
     expect([both.get("bus")?.x, both.get("rack")?.x]).toEqual([50, 70]);
   });
 
   it("あとの移動が弾かれたら、まだ読み直していない前の移動の位置に戻る", () => {
     const [a, b] = [move("r1", 50), move("r1", 90)];
-    expect(
-      drawn(
-        [a, b].filter((m) => m !== b),
-        "r1",
-      ),
-    ).toBe(50);
+    expect(drawn(finished([a, b], b, false), "r1")).toBe(50);
+  });
+
+  it("保存できたら、読み直すまで描くが、もう保存の最中とはみなさない（読み直しに失敗しても、次の移動を止めない）", () => {
+    const [a, b] = [move("r1", 50), move("r1", 90)];
+    const left = finished([a, b], a, true);
+    expect(left.map((m) => m.saving)).toEqual([false, true]);
+    expect(drawn(finished(left, b, true), "r1")).toBe(90);
   });
 
   it("設計の revision が変わったら、保存された位置に従う", () => {

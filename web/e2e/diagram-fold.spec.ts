@@ -214,15 +214,22 @@ test("system diagram: nothing else is moved while a move is being saved, and a r
     expect(await transform(frame)).toBe(frameAt);
     await expect(card).toHaveClass(/draggable/);
 
-    // いまの設計と同じで何も書かれなかった移動は、終わったら残らない。そのあとの別の編集の間は、図を動かせるまま
+    // いまの設計と同じで何も書かれなかった移動は、終わったら残らない
+    let changed: { path: string }[] = [];
     await page.route("**/api/v1/ops", (route) =>
-      route.fulfill({ json: { cli: [], changed: [], diagnostics: [] } }),
+      route.fulfill({ json: { cli: [], changed, diagnostics: [] } }),
     );
     const savedAt = await transform(card);
     const now = await boxOf(page, card, "group:power");
     await drag(page, card, name, now.x > 60 ? -20 : 20, 0);
     await expect.poll(() => transform(card)).toBe(savedAt);
     await expect(card).toHaveClass(/draggable/);
+    // 書けたのに新しい設計を読めなかった移動は、描いたまま残る。どちらのあとも、別の編集の間は図を動かせるまま
+    changed = [{ path: "view/electrical.toml" }];
+    await drag(page, card, name, now.x > 60 ? -20 : 20, 0);
+    await expect(page.getByRole("button", { name: "Reset positions", exact: true })).toBeEnabled();
+    await expect(card).toHaveClass(/draggable/);
+    expect(await transform(card)).not.toBe(savedAt);
     await page.unroute("**/api/v1/ops");
     let answer = () => {};
     const waiting = new Promise<void>((resolve) => {

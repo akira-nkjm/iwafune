@@ -27,8 +27,21 @@ export function samePos(a: ViewNodePos | undefined, b: ViewNodePos | undefined):
   );
 }
 
+/** 送った編集。保存の最中（返事を待っている間）は `saving` */
+export interface Sent {
+  saving: boolean;
+}
+
+/**
+ * 送った編集 `mine` が終わったあとの一覧。設計が変わらずに終わったら（弾かれた・いまの設計と同じだった）外し、変わったら
+ * 保存の最中でなくして残す（新しい設計が届くまで描く。読み直しに失敗しても、次の編集を止めない）
+ */
+export function finished<T extends Sent>(sent: readonly T[], mine: T, changed: boolean): T[] {
+  return sent.flatMap((x) => (x !== mine ? [x] : changed ? [{ ...x, saving: false }] : []));
+}
+
 /** 送った移動。設計を読み直して保存した位置が入るまで、こちらの位置を描く */
-export interface SentMove {
+export interface SentMove extends Sent {
   /** 動かしたときに描いていた設計の revision */
   revision: string;
   nodes: readonly ViewNodePos[];

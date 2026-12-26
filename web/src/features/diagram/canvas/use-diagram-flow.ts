@@ -1,11 +1,11 @@
 import { type Edge, type Node, useEdgesState, useNodesState } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useApplying } from "@/api/ops";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
 import {
   currentMoves,
+  finished,
   type SentMove,
   savedLayout,
   savedView,
@@ -155,7 +155,7 @@ function usePersistLayout(d: DesignView | undefined) {
     (
       rows: { nodes?: ViewNodePos[]; remove?: string[] },
       summary: string,
-      sent: { revision?: string; onUnchanged?: () => void } = {},
+      sent: { revision?: string; onDone?: (changed: boolean) => void } = {},
     ) => {
       const { nodes = [], remove = [] } = rows;
       if (nodes.length + remove.length === 0) return;
@@ -199,10 +199,8 @@ export function useDiagramFlow(
   const revision = d?.project.revision;
   const saved = useMemo(() => withMoves(stored, moves, revision), [stored, moves, revision]);
   // 枠やカードの位置・大きさを保存している最中か。まだ保存できていない位置を元に、次の移動や線の経路を作らせないために見る
-  // （保存できなかったとき、次の編集だけが残る）。新しい設計を描くか、設計が変わらずに終わるまでの間だけ。設計を読み直せなかったときに
-  // 止まったままにならないよう、送っている最中かも見る
-  const applying = useApplying();
-  const placing = applying && currentMoves(moves, revision).length > 0;
+  // （保存できなかったとき、次の編集だけが残る）。新しい設計を描くか、返事が来るまでの間だけ
+  const placing = currentMoves(moves, revision).some((m) => m.saving);
   // 使わなくなった移動は捨てる（取り消しで設計が前の revision に戻ったときに、また描かないように）
   useEffect(() => setMoves((m) => currentMoves(m, revision)), [revision]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -217,11 +215,11 @@ export function useDiagramFlow(
   /** 位置と大きさを保存する。設計を読み直すまで送った位置を描く。設計が変わらずに終わったら（弾かれたなど）、それだけを外す */
   const place = useCallback(
     (nodes: ViewNodePos[], summary: string, on: string | undefined, sent = on) => {
-      const mine: SentMove | null = on ? { revision: on, nodes } : null;
+      const mine: SentMove | null = on ? { revision: on, nodes, saving: true } : null;
       if (mine) setMoves((m) => [...m, mine]);
       persist({ nodes }, summary, {
         revision: sent,
-        onUnchanged: () => setMoves((m) => m.filter((x) => x !== mine)),
+        onDone: (changed) => mine && setMoves((m) => finished(m, mine, changed)),
       });
     },
     [persist],

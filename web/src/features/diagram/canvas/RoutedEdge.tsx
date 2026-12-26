@@ -8,12 +8,12 @@ import {
 } from "@xyflow/react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useApplying } from "@/api/ops";
 import type { ViewEdge, ViewPortSide } from "@/api/types";
 import { getT } from "@/i18n";
 import { uiVar } from "@/lib/tone";
 import { EdgeEditor } from "../editing/EdgeEditor";
 import { RouteControls } from "../editing/RouteControls";
+import { finished, type Sent } from "../editing/saved";
 import { useViewEdits } from "../editing/view-edits";
 import type { Box, Pt } from "../layout/geometry";
 import { TITLE_H } from "../layout/geometry";
@@ -240,6 +240,12 @@ export function RoutedEdge(props: Props) {
   return <Line key={props.data?.routeKey} {...props} />;
 }
 
+/** 送った経路と、引いたときに描いていた設計の revision */
+interface SentRoute extends Sent {
+  points: Pt[];
+  revision?: string;
+}
+
 function Line(props: Props) {
   const { data, sourceX, sourceY, targetX, targetY } = props;
   const { editRoute: edit } = useViewEdits();
@@ -247,13 +253,13 @@ function Line(props: Props) {
   const revision = data?.revision;
   // 送った経路（送った順）と、引いたときに描いていた設計の revision。離した瞬間に元の経路へ戻らないように、設計を
   // 読み直して revision が変わるまで描く（保存できた経路は新しい設計に入っている。editing/saved.ts の currentMoves と同じ）
-  const [sent, setSent] = useState<readonly { points: Pt[]; revision?: string }[]>([]);
+  const [sent, setSent] = useState<readonly SentRoute[]>([]);
   useEffect(() => setSent((s) => s.filter((x) => x.revision === revision)), [revision]);
-  const pending = sent.findLast((x) => x.revision === revision)?.points ?? null;
+  const waiting = sent.filter((x) => x.revision === revision);
+  const pending = waiting.at(-1)?.points ?? null;
   // カードの位置かこの線の経路を保存している間は、次の編集を始めさせない（保存できなかったとき、まだ保存していない位置を
   // 元にした経路だけが残らないように）
-  const applying = useApplying();
-  const locked = !!data?.placing || (applying && pending !== null);
+  const locked = !!data?.placing || waiting.some((x) => x.saving);
   const shown = preview ?? pending;
   const { points, fresh } = geometry(props, shown);
   // 取っ手を押したときの経路と revision
@@ -286,14 +292,14 @@ function Line(props: Props) {
       return;
     }
     const route = storedRoute(pts, sides);
-    const mine = { points: route.points.map(([x, y]) => ({ x, y })), revision };
+    const points = route.points.map(([x, y]) => ({ x, y }));
+    const mine: SentRoute = { points, revision, saving: true };
     setSent((s) => [...s, mine]);
     edit(data.routeKey, route, {
       revision: same ? revision : from.revision,
-      // 設計が変わらずに終わった（弾かれたなど）経路だけを外す
-      onUnchanged: () => {
-        setSent((s) => s.filter((x) => x !== mine));
-        onUnchanged?.();
+      onDone: (changed) => {
+        setSent((s) => finished(s, mine, changed));
+        if (!changed) onUnchanged?.();
       },
     });
   };
