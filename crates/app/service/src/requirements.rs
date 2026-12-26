@@ -295,7 +295,7 @@ fn missing_paths(b: &BudgetView) -> String {
     paths.join(", ")
 }
 
-/// 読めない値があって合計は出ないが、読めた部品だけで上限を超えている: 確かめられないではなく違反にする（足りない入力は添える）。
+/// 読めない値があって合計は出ないが、読めた値だけで上限を超えている: 確かめられないではなく違反にする（足りない入力は添える）。
 fn known_violation(b: &BudgetView, known: &KnownViolation, case: Option<String>) -> ComplianceCase {
     ComplianceCase {
         case,

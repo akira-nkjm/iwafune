@@ -25,7 +25,7 @@ fn run(input: &ModeLoadInput) -> Result<ModeLoadOutput, Uncounted> {
     )
 }
 
-/// 読めない消費電力があって合計が出ないときの、読めた部品だけの値（[`items`] と同じモード）。
+/// 読めない消費電力があって合計が出ないときの、読めた値だけの値（[`items`] と同じモード）。
 pub(super) fn readable_items(ctx: &Context<'_>) -> Result<Vec<BudgetItem>, Uncounted> {
     // 不足入力はバジェットの `missing` が持つ
     let input = fune_projection::power::mode_load_input(ctx, &mut MissingInputs::new());
