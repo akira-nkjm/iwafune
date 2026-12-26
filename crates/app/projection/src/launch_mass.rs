@@ -46,7 +46,7 @@ impl LaunchMass {
                 unwritten,
             };
         }
-        let input = match crate::propulsion::maneuvers(ctx) {
+        let input = match crate::propulsion::sequence(ctx) {
             Ok(input) => input,
             Err(e) => {
                 m.extend(e);
