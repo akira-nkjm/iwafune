@@ -5,7 +5,7 @@
 use super::thermal_nodes;
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use crate::parts::state_values;
+use crate::parts::state_values_written;
 use fune_model::Target;
 use fune_model::design::ThermalSettings;
 use fune_model::resolve::{ResolvedPart, SiValue};
@@ -55,12 +55,11 @@ pub fn heaters(
         else {
             continue;
         };
-        let power = state_values::<Power>(ctx, p, "power").and_then(|v| v.get(STATE_MAIN));
-        let Some(power) = m.need(
-            power,
-            Target::attr(pid, "power"),
-            "Power of the heater in the on state (the thermostat heat)",
-        ) else {
+        // 使わない状態だけが読めないときも不足入力にする（同じ理由にして、オンの電力も無いときに 2 件にしない）
+        let why = "Power of the heater (the thermostat heat is the value of the on state)";
+        let power =
+            state_values_written::<Power>(ctx, p, "power", why, m).and_then(|v| v.get(STATE_MAIN));
+        let Some(power) = m.need(power, Target::attr(pid, "power"), why) else {
             continue;
         };
         out.push(ThermalHeater {

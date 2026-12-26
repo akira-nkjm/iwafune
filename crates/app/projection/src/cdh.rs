@@ -2,7 +2,7 @@
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use crate::parts::{by_role, has_value, state_values_written};
+use crate::parts::{self, by_role, has_value, state_values_written};
 use crate::quantity::setting_opt;
 use fune_model::Target;
 use fune_model::builtin::Role;
@@ -26,11 +26,21 @@ pub fn data_volumes(ctx: &Context<'_>) -> Result<DataBudgetInput, MissingInputs>
     input(ctx, |_, _| Vec::new())
 }
 
-/// 読めないレートだけが足りないときの [`data_volumes`] の入力（そのレートは読めた状態の値だけの表。結果のデータ量は下限になる）。
+/// 読めないレートだけが足りないときの [`data_volumes`] の入力（読めない値は 0 として数え、結果のデータ量は下限になる。[`parts::unreadable_as_zero`]）。
 /// ほかの入力（保持期間やモードの割合など）も足りなければ、下限とも言えないので None。
 pub fn data_volumes_readable(ctx: &Context<'_>) -> Option<DataBudgetInput> {
-    let mut rest = MissingInputs::new();
-    let input = build(ctx, |_, _| Vec::new(), &mut MissingInputs::new(), &mut rest);
+    let (mut unreadable, mut rest) = (MissingInputs::new(), MissingInputs::new());
+    let mut input = build(ctx, |_, _| Vec::new(), &mut unreadable, &mut rest);
+    for u in unreadable.into_vec() {
+        for part in input
+            .parts
+            .iter_mut()
+            .filter(|p| u.part.as_ref() == Some(&p.id))
+        {
+            parts::unreadable_as_zero(&mut part.hk_rate);
+            parts::unreadable_as_zero(&mut part.mission_rate);
+        }
+    }
     rest.is_empty().then_some(input)
 }
 
