@@ -24,6 +24,7 @@ impl Cruises {
 impl<'a> Context<'a> {
     /// 入力の誤りだけを調べる文脈にする。射影は不足入力を記録するが、時間のかかる計算（軌道の数値伝播・関節の可動範囲の走査）を省き、
     /// 遷移の巡航の軌道は `cruises` に残して使い回す。
+    /// 巡航の組み立ては省かない（1〜2 ms で終わり、組み立てられない遷移とケースの `epoch` の誤りはその結果でしか分からない）。
     /// **この文脈で作れた入力は、解析に渡さない**（ケースの `epoch` から始まらない軌道と、走査していない質量特性を持つ）。
     pub fn inputs_only(mut self, cruises: &'a Cruises) -> Self {
         self.inputs_only = Some(cruises);

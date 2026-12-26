@@ -287,13 +287,15 @@ fn written_delta_v(x: &Maneuver, m: &mut MissingInputs) -> Option<Qty<Velocity>>
 
 /// `[transfer]` の日付（読めなければ不足入力に記録して外側が `None`、書かれていなければ `Some(None)`）。
 fn transfer_input(x: &Maneuver, m: &mut MissingInputs) -> Option<Option<DatedTransferInput>> {
+    // 出発・到着の日付が読めなくても、通過の誤りも記録する
+    let flybys = flyby_inputs(x, m);
     match maneuver_dates::parse(x) {
         None => Some(None),
         Some(Ok((departure, arrival))) => Some(Some(DatedTransferInput {
             departure,
             arrival,
             departure_by: departure_by(x.transfer.as_ref().and_then(|t| t.departure_by)),
-            flybys: flyby_inputs(x, m)?,
+            flybys: flybys?,
         })),
         Some(Err(problems)) => {
             for (key, why) in problems {

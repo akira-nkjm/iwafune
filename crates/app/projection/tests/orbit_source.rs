@@ -466,6 +466,12 @@ fn an_unreadable_or_invalid_flyby_is_a_missing_input() {
         .expect("transfer")
         .flybys
         .push(venus_flyby("later"));
+    // 出発の日付も読めなくても、通過の誤りは残る
+    d.maneuvers
+        .get_mut("MARS_TRANSFER")
+        .and_then(|m| m.transfer.as_mut())
+        .expect("transfer")
+        .departure = Some("someday".to_owned());
     let from_orbit = trajectory(&d, Some("cruise")).expect_err("must refuse");
     let resolved = fune_model::resolve(&d);
     let ctx = Context::new(&d, &resolved, Some("cruise")).unwrap();
