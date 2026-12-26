@@ -76,6 +76,7 @@ pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoi
 
 /// 関節の可動範囲（書かれていなければ `Some(None)`）。読めない単位と、走査できない範囲（有限でない・`min < max` でない・広すぎる。
 /// 判定は解析の [`travel`]）は、関節を持つ部品を名指しして不足入力に記録して `None`。
+/// 質量のある部品を動かさない関節でも確かめる（ゼロの軸と同じ扱い）。
 fn joint_range(
     ctx: &Context<'_>,
     p: &ResolvedPart,
@@ -162,7 +163,9 @@ pub fn attitude(
             return None;
         }
     };
-    let sweeps = match joint_sweeps(&items, &joint_list) {
+    // 不足があれば解析は走らないので、角度ごとに質量特性を計算し直す走査を省く（返す値は使われない）
+    let swept = if m.is_empty() { &joint_list[..] } else { &[] };
+    let sweeps = match joint_sweeps(&items, swept) {
         Ok(s) => s,
         Err(e) => {
             m.push(

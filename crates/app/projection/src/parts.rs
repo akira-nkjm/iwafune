@@ -99,6 +99,7 @@ impl Context<'_> {
 
     /// 任意のベクトル属性（次元 `D`）。[`Context::scalar_written`] のベクトル版: **書かれていなければ `None`（記録しない）。
     /// 書かれているのに読めない（単位が読めない・ベクトルでない・単位の次元が `D` と違う）なら、対象を名指しして不足入力に記録して `None`**。
+    /// 単位を書いていない（空文字列を含む）値は SI として読む。
     pub fn vec3_written<D: Dimension>(
         &self,
         p: &ResolvedPart,
@@ -115,7 +116,9 @@ impl Context<'_> {
             m.push(target(), reason);
         }
         match p.attr.get(attr).and_then(|r| r.authored.as_ref()) {
-            Some(fune_model::value::Value::Vec3(v)) if value.is_some() && v.unit.is_some() => {
+            Some(fune_model::value::Value::Vec3(v))
+                if value.is_some() && v.unit.as_deref().is_some_and(|u| !u.is_empty()) =>
+            {
                 crate::quantity::vec_qty::<D>(Some(v), target(), reason, m).and(value)
             }
             _ => value,

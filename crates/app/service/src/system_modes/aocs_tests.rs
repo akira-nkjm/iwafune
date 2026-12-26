@@ -716,6 +716,17 @@ fn unreadable_phase_orbits_joints_and_sizes_are_reported_without_modes() {
     joint.range = None;
     assert_eq!(with(&joint), ["CAM"]);
 
+    // 空文字列の単位は、単位を書いていないのと同じ（SI として読む）
+    let mut unitless = design.clone();
+    let size = Value::Vec3(Vector3 {
+        y: 1.0,
+        z: 1.0,
+        unit: Some(String::new()),
+        ..axis(1.0)
+    });
+    let cam = unitless.parts.get_mut("CAM").unwrap();
+    cam.attr.insert("size".into(), Authored::bare(size));
+    assert_eq!(paths(&unitless), [""; 0]);
     // 形の違う・次元の違う外形
     for value in [
         Value::Scalar(Scalar::new(0.1, "m")),
