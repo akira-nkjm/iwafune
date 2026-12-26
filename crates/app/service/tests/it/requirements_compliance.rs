@@ -444,3 +444,36 @@ fn an_unreadable_power_does_not_hide_a_known_violation() {
         assert!(!fails(&report, false));
     }
 }
+
+/// 質量も同じ: 読めない質量の部品があって合計が出なくても、読めた部品だけで上限を超えていれば違反のままにする（#827）。
+#[test]
+fn an_unreadable_mass_does_not_hide_a_known_violation() {
+    for unreadable in [
+        "value       = 0.4\nunit        = \"furlong\"",
+        "unit        = \"kg\"",
+    ] {
+        for (limit, verdict) in [
+            ("value = 1.0", Some(Verdict::Violation)),
+            ("value = 12.0", None),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            copy_dir(&demo_root(), tmp.path());
+            let edit = |file: &str, from: &str, to: &str| {
+                let path = tmp.path().join(file);
+                let text = std::fs::read_to_string(&path).unwrap();
+                assert!(text.contains(from), "{file}: {from}");
+                std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+            };
+            edit(
+                "parts/propulsion/EPT.toml",
+                "value       = 0.4\nunit        = \"kg\"",
+                unreadable,
+            );
+            edit("requirements/R_MASS.toml", "value = 12.0", limit);
+            let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+            let mass = row(&report, "R_MASS");
+            assert_eq!(mass.verdict, verdict, "{mass:?}");
+            assert!(mass.detail.as_deref().unwrap().contains("EPT.mass"));
+        }
+    }
+}

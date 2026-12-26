@@ -18,6 +18,7 @@ use fune_model::path::SettingPath;
 use fune_projection::malformed::checked;
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
+use sat_analysis::spec::Verdict;
 use sat_units::typed::{Information, Qty, Time};
 use std::rc::Rc;
 
@@ -56,17 +57,19 @@ pub(crate) fn budget_totals_cached(
 ) -> Result<Rc<BudgetTotals>> {
     session.cached_result(&(kind, case, "totals"), || {
         let (view, rows_error) = budget_view(session.snapshot(), kind, case, Rows::Skippable)?;
-        let known_violation = if kind == BudgetKind::Power && !view.missing.is_empty() {
-            power::known_violation(session.snapshot(), case)?.map(|r| {
-                let q = |v: f64| quantity_auto(v, kind.dimension());
-                KnownViolation {
-                    total: q(r.total_with_growth),
-                    margin: r.margin.map(q),
-                }
-            })
-        } else {
-            None
+        let known = match kind {
+            _ if view.missing.is_empty() => None,
+            BudgetKind::Mass => known_mass_violation(session.snapshot(), case)?,
+            BudgetKind::Power => power::known_violation(session.snapshot(), case)?,
+            BudgetKind::Data => None,
         };
+        let known_violation = known.map(|r| {
+            let q = |v: f64| quantity_auto(v, kind.dimension());
+            KnownViolation {
+                total: q(r.total_with_growth),
+                margin: r.margin.map(q),
+            }
+        });
         Ok(BudgetTotals {
             view,
             rows_error,
@@ -79,7 +82,7 @@ pub(crate) fn budget_totals_cached(
 pub(crate) struct BudgetTotals {
     pub view: BudgetView,
     pub rows_error: Option<String>,
-    /// 入力が足りず合計は無いが、読めた部品だけで上限を超えているとき（電力だけ）
+    /// 入力が足りず合計は無いが、読めた部品だけで上限を超えているとき（質量と電力）
     pub known_violation: Option<KnownViolation>,
 }
 
@@ -272,6 +275,22 @@ fn mass_items(ctx: &Context<'_>) -> Result<Vec<BudgetItem>, MissingInputs> {
         });
         unreadable.finish(|| Some(items))
     })
+}
+
+/// 読めない質量があって合計が出ないときの、読めた部品（と、求められれば推薬）だけの集計。それだけで上限を超えているときだけ返す
+/// （電力の [`power::known_violation`] と同じ規則）。
+fn known_mass_violation(s: &Snapshot, case: Option<&str>) -> Result<Option<BudgetRollup>> {
+    let Ok(ctx) = Context::new(&s.design, &s.resolved, case) else {
+        return Ok(None);
+    };
+    // 不足入力はバジェットの `missing` が持つ
+    let mut items = fune_projection::parts::mass_budget_items(&ctx, &mut MissingInputs::new());
+    if let propellant::Load::Loaded(kg, _) = propellant::load(s, &ctx) {
+        items.push(propellant::item(kg));
+    }
+    let (limit, system_margin) = allocated(&s.design, BudgetKind::Mass);
+    let known = rollup(&items, limit, system_margin)?;
+    Ok(Some(known).filter(|r| r.verdict == Some(Verdict::Violation)))
 }
 
 /// 配分の上限（SI。**上限は要求が持つ**: `verify.budget` がこの種類の要求のうち最も厳しいもの。`Design::budget_limit`）と
