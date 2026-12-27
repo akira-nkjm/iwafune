@@ -125,8 +125,17 @@ fn leg(l: &UnloadingLeg) -> Result<Option<(DvUnloadingLeg, Option<Check>)>, Anal
 pub(super) struct TankPropellant {
     /// タンクの部品の ID → 推薬 [kg]
     pub by_tank: BTreeMap<String, f64>,
-    /// 推薬を求められなかった区間のフェーズの ID（ミッション期間の区間は `None`）
-    pub unsolved: Vec<Option<String>>,
+    /// 推薬を求められなかった区間（その区間で使う RCS がタンクを名指すものだけ）
+    pub unsolved: Vec<UnsolvedLeg>,
+}
+
+/// 推薬を求められなかった区間。
+#[derive(Debug)]
+pub(super) struct UnsolvedLeg {
+    /// フェーズの ID（ミッション期間の区間は `None`）
+    pub phase: Option<String>,
+    /// その区間で使う、タンクを名指す RCS のスラスタの ID
+    pub thrusters: Vec<String>,
 }
 
 /// アンロードの推薬を、噴射するスラスタが取るタンクごとに分ける（タンクの部品の ID → 推薬 [kg]。マージン・残る分は含めない）。
@@ -142,11 +151,26 @@ pub(super) fn propellant_by_tank(
         let (Some(duration), Some(input)) = (l.duration, &l.rw_unloading.rcs) else {
             continue;
         };
+        // 長さ 0 の区間は、向きによらず推薬も 0
+        if duration.value() == 0.0 {
+            continue;
+        }
         let Some(rcs) = RwUnloading::run(&l.rw_unloading)?.rcs_unloading else {
             continue;
         };
         let Some(per_day) = rcs.per_day.propellant else {
-            out.unsolved.push(l.phase.clone());
+            let thrusters: Vec<String> = input
+                .thrusters
+                .iter()
+                .filter(|t| tanks.contains_key(&t.id))
+                .map(|t| t.id.clone())
+                .collect();
+            if !thrusters.is_empty() {
+                out.unsolved.push(UnsolvedLeg {
+                    phase: l.phase.clone(),
+                    thrusters,
+                });
+            }
             continue;
         };
         let leg_kg = per_day.value() * duration.value() / SECONDS_PER_DAY;

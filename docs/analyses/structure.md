@@ -666,7 +666,7 @@ The lowest $n$ modes come from shifted inverse subspace iteration with Rayleighâ
 |---|---|---|
 | `modal_fem_unconnected_panels` | Warning | A panel shares no node with any other panel or frame member. The text names the panels, the tolerance used and whether it was written or the default |
 | `modal_fem_rail_reach` | `ok` | Rails used the nearest nodes (see above) |
-| `unloading_propellant` | Warning | The tank loads lack [RCS unloading propellant that cannot be computed](propulsion.md#propulsionpropellant--propellant), so the real frequencies are lower |
+| `unloading_propellant` | Warning | The tank loads lack [RCS unloading propellant that cannot be computed](propulsion.md#propulsionpropellant--propellant), so the real frequencies may be lower |
 
 Panels that are not joined move as loose plates, so a model made only of such panels gives rigid-body modes and no first frequency. Close the gap in the placement or raise `analysis.structure.modal.joint_tolerance`.
 

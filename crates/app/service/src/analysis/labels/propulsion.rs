@@ -202,8 +202,8 @@ pub(super) fn uncounted_reason(r: UncountedReason) -> AnalysisLabel {
             "No phase duration or mission duration",
         ),
         UncountedReason::NotUnloadable => label(
-            "角運動量を捨てられるスラスタが無い",
-            "No thruster can dump the momentum",
+            "一部またはすべてのフェーズや向きで、スラスタが角運動量を捨てられない",
+            "Thrusters cannot dump the momentum in some or all phases or directions",
         ),
     }
 }

@@ -659,7 +659,7 @@ Without a written load the load is exactly $(1+f_\mathrm r)\,u$, so the remainin
 | `load_basis` | | `written` or `required`: where `loaded_propellant` comes from (also per group and tank) |
 | `remaining_propellant`, `usable_surplus` | kg | Propellant left in the tanks after the sequence (unloading drawn), and what is left beyond the residual (0 without a written load; negative when short) |
 | `groups[]`, `tanks[]`: `loaded_propellant` or `loaded`, `fill_ratio`, `used_propellant`, `remaining_propellant`, `residual_propellant`, `usable_surplus`; `groups[]`: `surplus_delta_v` | kg, 1, m/s | The load in effect, its ratio to the capacity, and the draw-down (15), (16). `required` and `required_volume` stay what the sequence needs |
-| `uncounted_unloading` | | Present only when RCS unloading propellant is missing from the loads (see the checks) |
+| `uncounted_unloading` | | Present only when some RCS unloading propellant cannot be computed (see the checks). Without a written load the tank load lacks it; with a written `propellant_mass` the load is known, but its margin is not confirmed |
 | `maneuver_draws[]` | kg | Per maneuver: mass before and after, `drawn_propellant`, and per tank the amount drawn and the propellant left in it |
 
 With a written load, `residual_propellant` is $f_\mathrm r\,m_\mathrm u$ (the unusable part), not the whole of what is left. The fields above are present with the same meaning without a written load.
@@ -680,7 +680,7 @@ The margin verdict is: violation below 0, warning below 0.10 (`TANK_MARGIN_WARNI
 | `tank_unused` | — | — | Thrusters name tanks, but none names this one |
 | `unloading_tank` | — | — | An RCS thruster names a tank, but its unloading propellant cannot be computed, or no phase unloads with the RCS |
 
-**When the unloading propellant cannot be computed.** An RCS thruster that names a tank puts its unloading propellant in that tank. If the propellant is unknown, it is not taken as 0: `uncounted_unloading` gives the thrusters, their tanks, the `reason` (`inputs_missing`: `aocs.rw_unloading` lacks inputs for a phase; `no_duration`: neither the phases nor the mission have a duration; `not_unloadable`: no thruster can dump the momentum in the `uncounted_phases` listed) and the masses above are those without it. Verdicts that a larger propellant mass could worsen are then a warning instead of `ok` (a violation stays one, and the margin is unchanged): `tank_volume` of those tanks without a written load, and `propellant_margin` with one. The mass budget, [launch analyses](structure.md) and [`orbit.decay`](orbit.md#orbitdecay--drag-decay-and-station-keeping) do the same and add the check `unloading_propellant`. Writing the tank load (`propellant_mass`) settles the mass. An RCS that is not used in any phase is a known 0.
+**When the unloading propellant cannot be computed.** An RCS thruster that names a tank puts its unloading propellant in that tank. If the propellant is unknown, it is not taken as 0: `uncounted_unloading` gives the thrusters, their tanks, the `reason` (`inputs_missing`: `aocs.rw_unloading` lacks inputs for a phase; `no_duration`: neither the phases nor the mission have a duration; `not_unloadable`: no thruster can dump the momentum in the `uncounted_phases` listed) and the masses above are those without it. Verdicts that a larger propellant mass could worsen are then a warning instead of `ok` (a violation stays one, and the margin is unchanged): `tank_volume` of those tanks without a written load, and `propellant_margin` with one. The [launch analyses](structure.md) and [`orbit.decay`](orbit.md#orbitdecay--drag-decay-and-station-keeping) do the same and add the check `unloading_propellant`. The mass budget has no checks: it lowers the verdict of the wet total and gives the same value in `propellant.uncounted_unloading`. Writing the tank load (`propellant_mass`) settles the mass. An RCS that is not used in any phase is a known 0.
 
 ### Worked example
 
@@ -842,7 +842,7 @@ There is no mass-property limit here.
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
 | `tank_position` | — | — | A tank is not among the mass-properties items |
-| `unloading_propellant` | — | — | The tank loads lack the RCS unloading propellant ([why](#propulsionpropellant--propellant)) |
+| `unloading_propellant` | — | — | Some RCS unloading propellant [cannot be computed](#propulsionpropellant--propellant). Without a written load the loaded mass lacks it; with a written `propellant_mass` the loaded mass is known, but the propellant left at the end of life is not confirmed |
 | `joint_envelope_dry`, `_bol`, `_eol` | — | — | — (verdict `ok`: the range, the samples and the largest change of a principal moment, per joint) |
 
 ### Worked example

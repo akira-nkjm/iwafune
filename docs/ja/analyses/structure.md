@@ -664,7 +664,7 @@ f=\frac{\sqrt{\max(0,\lambda)}}{2\pi},\qquad
 |---|---|---|
 | `modal_fem_unconnected_panels` | 警告 | あるパネルが、ほかのパネルにもフレームの部材にも節点を共有しません。文に、そのパネルと、使った許容差、それが書いた値か既定かを挙げます |
 | `modal_fem_rail_reach` | `ok` | レールが最も近い節点を使いました（上を参照） |
-| `unloading_propellant` | 警告 | タンクの積載量に[計算できない RCS でのアンロードの推薬](propulsion.md)が入っていません。実際の振動数はこれより低くなります |
+| `unloading_propellant` | 警告 | タンクの積載量に[計算できない RCS でのアンロードの推薬](propulsion.md)が入っていません。実際の振動数はこれより低い可能性があります |
 
 結合しないパネルは遊離した板として動くので、そのようなパネルだけのモデルでは剛体モードだけが出て、最初の振動数は出ません。配置のすき間をなくすか、`analysis.structure.modal.joint_tolerance` を大きくします。
 
