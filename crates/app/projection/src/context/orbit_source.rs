@@ -17,6 +17,9 @@
 //!   `sat_astro::orbit::SynodicSpec`（円制限三体問題の軌道を暦の 2 天体の位置に載せたもの。軌道維持は見積もらない）。原点は副天体。
 //!   繰り返しは周期的（ハローの周期、固定点は 2 天体の公転周期）。
 //!
+//! - `table`: 時刻ごとの状態の表（`table` が指す `tables/<ID>`）。`sat_astro::orbit::TableSpec`（行の間は補間、表の範囲の外はエラー）。
+//!   表の組み立て（単位・座標系・時刻）は `crate::orbit_table::build`。元期・中心天体・期間は表のもの。期間は 1 回限り。
+//!
 //! ケプラー要素が本当に要る解析は [`Context::orbit`] を使い、出どころが `elements` でなければ対象外になる。
 
 use super::Context;
@@ -27,7 +30,7 @@ use fune_model::Target;
 use fune_model::design::setting_dims as dims;
 use fune_model::design::{CentralBodyKind, Maneuver, OrbitSettings, OrbitSource};
 use sat_astro::ephem::CentralBody;
-use sat_astro::orbit::{HaloSpec, OrbitState, StateSpec, SynodicSpec, Trajectory};
+use sat_astro::orbit::{HaloSpec, OrbitState, StateSpec, SynodicSpec, TableSpec, Trajectory};
 use sat_astro::time::Epoch;
 use sat_astro::transfer::FlybyStop;
 use sat_units::typed::Qty;
@@ -57,6 +60,7 @@ impl Context<'_> {
             Some(o) if o.source_kind() == OrbitSource::Transfer => self.transfer_trajectory(o, m),
             Some(o) if o.source_kind() == OrbitSource::State => self.state_trajectory(o, m),
             Some(o) if o.source_kind() == OrbitSource::Libration => self.libration_trajectory(o, m),
+            Some(o) if o.source_kind() == OrbitSource::Table => self.table_trajectory(o, m),
             _ => self.orbit(m).map(Trajectory::Elements),
         }
     }
@@ -186,6 +190,50 @@ impl Context<'_> {
             return None;
         }
         overrides.then_some(Trajectory::Synodic(spec))
+    }
+
+    /// `source = "table"`: `table` が指す表の全体を使う軌道。表が無い・使えないなら、理由を不足入力に記録する。
+    fn table_trajectory(&self, o: &OrbitSettings, m: &mut MissingInputs) -> Option<Trajectory> {
+        for key in ["source", "table"] {
+            self.note(self.orbit_target(&[key]));
+        }
+        let overrides = self.reject_case_overrides(m);
+        let target = self.orbit_target(&["table"]);
+        let Some(id) = o.table.as_deref() else {
+            m.push(
+                target,
+                "Table of states to take the orbit from (tables/<ID>)",
+            );
+            return None;
+        };
+        let Some(table) = self.design.tables.get(id) else {
+            m.push(
+                target,
+                format!("Table {id} cannot be read (tables/{id}.toml); see fune check"),
+            );
+            return None;
+        };
+        let built = match crate::orbit_table::build(table) {
+            Ok(Some(built)) => built,
+            Ok(None) => {
+                m.push(
+                    target,
+                    format!(
+                        "The rows of table {id} cannot be read (tables/{id}.csv); see fune check"
+                    ),
+                );
+                return None;
+            }
+            Err(problem) => {
+                m.push(
+                    target,
+                    format!("Cannot use table {id} ({})", problem.message),
+                );
+                return None;
+            }
+        };
+        overrides
+            .then(|| Trajectory::Table(TableSpec::new(built.time_zero, built.central, built.table)))
     }
 
     /// `source = "transfer"`: マヌーバの日付つきの遷移の巡航の軌道。

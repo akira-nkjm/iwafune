@@ -34,7 +34,7 @@
 | $i,\Omega,\omega,M,E$ | 軌道傾斜角、昇交点赤経（RAAN）、近点引数、平均近点角、離心近点角 | rad |
 | $\mu,n$ | 重力定数、平均運動 | m³/s², rad/s |
 
-軌道は `conditions/orbit.toml` から読みます。フェーズに `[orbit]` テーブルがあれば、設計の軌道をそのテーブルが丸ごと置き換えます。キー `source` は `elements`（既定）、`state`、`libration`、`transfer` から選びます。
+軌道は `conditions/orbit.toml` から読みます。フェーズに `[orbit]` テーブルがあれば、設計の軌道をそのテーブルが丸ごと置き換えます。キー `source` は `elements`（既定）、`state`、`libration`、`transfer`、`table` から選びます。
 
 - `elements` は `central`（既定は地球）まわりの元期 `epoch` の平均要素です。`semi_major_axis` または `altitude`、`inclination` または `sun_synchronous = true` を書き、`eccentricity`、`raan`、`arg_perigee`、`mean_anomaly` を書かなければ 0 です。`inclination` と `raan` を明示すれば導出した値よりそちらを優先します。
 - 太陽同期では、地球に限り、式 (1) の $J_2$ による昇交点の移動率 $\dot\Omega$ が $n_\odot=2\pi/(365.2422\ \mathrm{d})$ に等しくなる傾斜角を選びます。つまり $\cos i=-n_\odot/\bigl(\tfrac32\,nJ_2(R/p)^2\bigr)$ です（$|\cos i|>1$ なら解なし）。ほかの天体では `inclination` を書いてください。
@@ -44,8 +44,9 @@
 - `libration` は円制限三体問題の周期軌道（`primary`、`secondary`、`point`、ハローでは `amplitude_z` と `branch`）を天体暦の上に載せたもので、力モデルによる伝播ではありません。
   ハローの補正は、周期が Richardson の見積もりから 25 % より離れたものを退けます。ケースの元期を変えても、ハローの位相を測る元の面は保たれます。
 - `transfer` は、日付つきの `[transfer]` を持つ `maneuver` の巡航弧です（[`propulsion.maneuvers`](propulsion.md) と[設計モデル](../../model.md)を参照）。
+- `table` は、ほかの道具で設計した `tables/<table>` の行（時刻、位置、速度）です。一回限りで、行の間は 3 次エルミート補間とし、伝播はしません。行の範囲の外の時刻はエラーです。書式と補間の誤差は[設計モデル](../../model.md) §7.12 にあります。
 
-`orbit.eclipse_season` と `orbit.decay` は要素が必要で、ほかの 3 つの出どころでは `source` を不足入力として報告します。`orbit.decay` は地球周回軌道だけが対象でもあり、ほかの天体を回る軌道では実行せず、不足入力 `central` に「Not applicable: the decay model covers orbits around the Earth only」という理由をつけて返します。
+`orbit.eclipse_season` と `orbit.decay` は要素が必要で、ほかの 4 つの出どころでは `source` を不足入力として報告します。`orbit.decay` は地球周回軌道だけが対象でもあり、ほかの天体を回る軌道では実行せず、不足入力 `central` に「Not applicable: the decay model covers orbits around the Earth only」という理由をつけて返します。
 
 ### 伝播器
 

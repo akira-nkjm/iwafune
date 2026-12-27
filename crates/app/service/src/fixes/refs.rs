@@ -204,6 +204,38 @@ fn configuration(design: &Design, site: Site<'_>, command: String) -> Fix {
     )
 }
 
+/// 時刻ごとの状態の表（`tables/<ID>`。ID の順）の選択肢。
+pub(crate) fn state_tables(design: &Design) -> Vec<Choice> {
+    design
+        .tables
+        .values()
+        .map(|t| Choice {
+            value: t.id.to_string(),
+            label: fune_model::display_name::name_or_id(t.label.as_deref(), t.id.as_str()),
+            label_en: None,
+        })
+        .collect()
+}
+
+/// `conditions.orbit.table`: 時刻ごとの状態の表から選ぶ候補。表は 2 つのファイルを置いて足す（足すコマンドは無い）。
+pub(super) fn orbit_table(
+    design: &Design,
+    site: (&Target, &MissingInput),
+    s: &SettingPath,
+) -> Option<Fix> {
+    if !pattern_matches(SettingScope::Conditions, &["orbit", "table"], s) {
+        return None;
+    }
+    Some(pick(
+        (site.0, &site.1.path),
+        RefKind::Table,
+        Scope::default(),
+        state_tables(design),
+        format!("fune set {} <table>", quote(&site.1.path)),
+        None,
+    ))
+}
+
 /// `conditions.orbit.maneuver`: 日付つきの遷移（`[transfer]`）を持つマヌーバから選ぶ候補（巡航の軌道を取るマヌーバ）。
 pub(super) fn orbit_maneuver(
     design: &Design,

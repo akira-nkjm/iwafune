@@ -136,6 +136,7 @@ export const conditionsJa = {
         transfer: "遷移",
         state: "状態ベクトル",
         libration: "ラグランジュ点",
+        table: "状態の表",
       },
       period: "周期",
       altitude: "高度",

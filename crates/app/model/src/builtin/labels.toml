@@ -338,6 +338,10 @@ label_en = "State vector"
 label    = "ラグランジュ点・ハロー軌道"
 label_en = "Libration point / halo orbit"
 
+[enum.orbit_source.table]
+label    = "状態の表"
+label_en = "Table of states"
+
 [enum.libration_point.l1]
 label    = "L1（2 天体の間）"
 label_en = "L1 (between the bodies)"

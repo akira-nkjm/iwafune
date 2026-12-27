@@ -34,7 +34,7 @@ The model does not distinguish UTC, Terrestrial Time (TT) and Barycentric Dynami
 | $i,\Omega,\omega,M,E$ | Inclination, right ascension of the ascending node (RAAN), argument of periapsis, mean and eccentric anomaly | rad |
 | $\mu,n$ | Gravitational parameter, mean motion | m³/s², rad/s |
 
-The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table, which replaces the design orbit as a whole. The key `source` selects `elements` (the default), `state`, `libration` or `transfer`.
+The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table, which replaces the design orbit as a whole. The key `source` selects `elements` (the default), `state`, `libration`, `transfer` or `table`.
 
 - **`elements`.** Mean elements at `epoch` about `central` (Earth by default): `semi_major_axis` or `altitude`, `inclination` or `sun_synchronous = true`; an unwritten `eccentricity`, `raan`, `arg_perigee` or `mean_anomaly` is 0, and an explicit `inclination` or `raan` wins over a derived value.
 - **Sun-synchronous.** For Earth, the inclination is the one at which the $J_2$ nodal rate $\dot\Omega$ of (1) equals $n_\odot=2\pi/(365.2422\ \mathrm{d})$, that is $\cos i=-n_\odot/\bigl(\tfrac32\,nJ_2(R/p)^2\bigr)$ (no solution if $|\cos i|>1$). For another body write `inclination`.
@@ -44,8 +44,9 @@ The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table,
 - **`libration`.** A periodic CR3BP orbit (`primary`, `secondary`, `point`, and for a halo `amplitude_z`, `branch`) carried on the ephemeris, not a force-model propagation.
   Halo correction rejects a period more than 25% from the Richardson estimate. Case-epoch changes preserve the original plane used to measure the halo phase.
 - **`transfer`.** The cruise arc of the `maneuver` that has a dated `[transfer]` (see [`propulsion.maneuvers`](propulsion.md#propulsionmaneuvers--maneuvers) and the [design model](../model.md)).
+- **`table`.** The rows of `tables/<table>` (time, position, velocity) designed elsewhere, one-off, with cubic Hermite interpolation between the rows and no propagation. A time outside the rows is an error. The format and the interpolation error are in the [design model](../model.md) §7.12.
 
-`orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for the other three. `orbit.decay` also covers Earth orbits only: for an orbit around another body it reports the missing input `central` with the reason "Not applicable: the decay model covers orbits around the Earth only" instead of running.
+`orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for the other four. `orbit.decay` also covers Earth orbits only: for an orbit around another body it reports the missing input `central` with the reason "Not applicable: the decay model covers orbits around the Earth only" instead of running.
 
 ### Propagators
 

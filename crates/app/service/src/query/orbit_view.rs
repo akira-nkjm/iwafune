@@ -220,6 +220,7 @@ fn kind(source: OrbitSource) -> OrbitViewPhaseKind {
         OrbitSource::Transfer => OrbitViewPhaseKind::Transfer,
         OrbitSource::State => OrbitViewPhaseKind::State,
         OrbitSource::Libration => OrbitViewPhaseKind::Libration,
+        OrbitSource::Table => OrbitViewPhaseKind::Table,
     }
 }
 

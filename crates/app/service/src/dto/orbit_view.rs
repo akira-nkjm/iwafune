@@ -75,6 +75,8 @@ pub enum OrbitViewPhaseKind {
     State,
     /// ラグランジュ点（またはそのまわりのハロー軌道）
     Libration,
+    /// 時刻ごとの状態の表の軌道
+    Table,
 }
 
 /// 間引いた位置の列。
