@@ -171,9 +171,13 @@ fn a_malformed_override_does_not_fall_back_to_the_catalog_value() {
             .attr
             .insert("power".into(), over);
     };
-    // 書いていない状態の値はカタログから来るので、読めないまま
+    // 書いていない状態の値はカタログから来るので、読めないまま（書いた状態の値は残す）
     write(&mut d, "on = { value = 1.0, unit = \"W\" }");
     assert!(malformed(&d));
+    let part = &fune_model::resolve(&d).parts["OBC"];
+    assert_eq!(part.at_state("power", "on").unwrap().value, 1.0);
+    assert!(part.at_state("power", "off").is_none());
+    assert_eq!(missing_paths(&d, "power.mode_load"), ["OBC.power"]);
     write(&mut d, "value = 1.0\nunit = \"W\"");
     assert!(!malformed(&d));
 }

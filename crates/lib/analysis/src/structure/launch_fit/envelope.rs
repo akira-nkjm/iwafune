@@ -66,8 +66,9 @@ pub struct LaunchFitPartBoxes {
     /// 寸法を持たないので測れない部品の ID
     #[serde(default)]
     pub unsized_parts: Vec<String>,
-    /// 寸法が書かれているのに読めないので測れない部品の ID（使えない寸法として警告にする）
-    #[serde(default)]
+    /// 寸法が書かれているのに読めないので測れない部品の ID（使えない寸法として警告にする。無ければ入力にも出さない）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub unreadable_parts: Vec<String>,
 }
 
