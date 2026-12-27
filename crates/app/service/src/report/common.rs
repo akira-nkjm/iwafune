@@ -34,12 +34,7 @@ pub(super) enum Counted<'a, A: Analysis> {
 }
 
 /// 解析を設計から実行する（書き出す設計の記憶から。同じ解析・ケースは 1 回だけ計算する。`case` が None なら解析の既定のケース）。
-pub(super) fn run<A>(ctx: &Ctx, case: Option<&str>) -> Result<Run<A>>
-where
-    A: Analysis + Projects + 'static,
-    A::Input: serde::de::DeserializeOwned + 'static,
-    A::Output: serde::de::DeserializeOwned + 'static,
-{
+pub(super) fn run<A: Projects>(ctx: &Ctx, case: Option<&str>) -> Result<Run<A>> {
     Ok(Run {
         result: run_cached(&ctx.session, A::ID, case)?,
         typed: typed_run::<A>(&ctx.session, case)?,

@@ -160,3 +160,43 @@ fn json_and_typed_results_share_one_computation() {
 fn demo_session() -> Rc<Session> {
     Session::open(&demo(), &[]).unwrap()
 }
+
+/// 不足入力の解析は、型付きの結果では入力も出力も無い（エラーにしない）。
+#[test]
+fn typed_run_of_missing_inputs_is_empty() {
+    use sat_analysis::power::ThrustBalance;
+    let session = demo_session();
+    let json = run_cached(&session, ThrustBalance::ID, None).unwrap();
+    assert!(!json.missing.is_empty());
+    let typed = typed_run::<ThrustBalance>(&session, None).unwrap();
+    assert!(typed.input.is_none() && typed.output.is_none());
+}
+
+/// 計算は型のままの入力で行うので、結果に載せた入力の JSON から計算し直しても同じ結果になる
+/// （JSON に書けない値・書いて落ちる値が入力に無い）。
+#[test]
+fn the_input_json_of_a_result_reproduces_the_result() {
+    use crate::analysis::run_analysis;
+    use crate::dto::{AnalysisInputSource, RunAnalysisRequest};
+    let session = demo_session();
+    for id in [
+        "aocs.sensor_fov",
+        "comm.link_budget",
+        "orbit.geometry",
+        "power.mode_load",
+        "structure.mass_properties",
+        "thermal.steady",
+    ] {
+        let design = run_cached(&session, id, None).unwrap();
+        assert!(design.output.is_some(), "{id}");
+        let req = RunAnalysisRequest {
+            source: AnalysisInputSource::Given {
+                input: design.input.clone().unwrap(),
+            },
+            ..RunAnalysisRequest::default()
+        };
+        let given = run_analysis(&demo(), id, &req).unwrap();
+        assert_eq!(given.output, design.output, "{id}");
+        assert_eq!(given.dims, design.dims, "{id}");
+    }
+}

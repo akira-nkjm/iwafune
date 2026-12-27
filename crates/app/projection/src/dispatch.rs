@@ -1,4 +1,5 @@
-//! 解析 ID → 射影（入力の JSON）。**射影の対応表はここだけ。** 解析の登録と実行は `sat_analysis::catalog`（service が呼ぶ）。
+//! 解析 ID → 解析の型と射影。**射影の対応表はここだけ。** 解析の登録と実行は `sat_analysis::catalog`（service が呼ぶ）。
+//! ID しか持たない呼び出し側は [`with_analysis`] で型を選び、入力と出力を型のまま扱う。
 //! `every_catalog_entry_has_a_row` のテストが、カタログとこの表がずれていないことを確かめる。
 
 use crate::configuration_policy::ConfigurationSource;
@@ -72,27 +73,67 @@ fn project_with<A: Analysis>(
     Ok(crate::malformed::checked(ctx, project)?)
 }
 
-fn to_json<A: Analysis>(ctx: &Context<'_>, p: Projector<A>) -> Result<Value, ProjectionError> {
-    let input = project_with::<A>(ctx, p)?;
-    serde_json::to_value(input).map_err(|e| ProjectionError::Json(e.to_string()))
-}
+/// 射影の結果と、使った形態・その選択元。
+pub type Projection<'a, T> = (
+    Result<T, ProjectionError>,
+    Option<(&'a str, ConfigurationSource)>,
+);
 
 /// 表の行を持つ解析（型のまま入力を組み立てられる）。`table!` がすべての解析に実装する。
-pub trait Projects: Analysis {
-    /// 設計データから型付きの入力を組み立てる（`project_json` と同じ射影）。
-    fn project(ctx: &Context<'_>) -> Result<Self::Input, ProjectionError>;
+pub trait Projects: Analysis<Input: 'static, Output: 'static> + 'static {
+    /// 形態の指定を受けて、設計データから型付きの入力を組み立てる。使う形態と選択元も返す。
+    fn project<'a>(ctx: &Context<'a>, explicit: Option<&'a str>) -> Projection<'a, Self::Input>;
+}
+
+/// ID で選んだ解析の型を受け取る（[`with_analysis`]）。
+pub trait AnalysisVisitor {
+    type Out;
+    fn visit<A: Projects>(self) -> Self::Out;
 }
 
 /// 解析の型から入力を組み立てる（型のまま解析を回す呼び出し側用。表の行は `project_json` と同じ）。
 pub fn project_typed<A: Projects>(ctx: &Context<'_>) -> Result<A::Input, ProjectionError> {
-    A::project(ctx)
+    A::project(ctx, None).0
+}
+
+/// 解析の入力を設計データから組み立てて JSON で返す。
+pub fn project_json(id: &str, ctx: &Context<'_>) -> Result<Value, ProjectionError> {
+    project_json_with_configuration(id, ctx, None).0
+}
+
+/// 形態の指定を受けて射影し、入力の JSON と、使う形態・選択元を返す。
+pub fn project_json_with_configuration<'a>(
+    id: &str,
+    ctx: &Context<'a>,
+    explicit: Option<&'a str>,
+) -> Projection<'a, Value> {
+    struct ToJson<'c, 'a> {
+        ctx: &'c Context<'a>,
+        explicit: Option<&'a str>,
+    }
+    impl<'a> AnalysisVisitor for ToJson<'_, 'a> {
+        type Out = Projection<'a, Value>;
+        fn visit<A: Projects>(self) -> Self::Out {
+            let (input, configuration) = A::project(self.ctx, self.explicit);
+            let json = input.and_then(|input| {
+                serde_json::to_value(input).map_err(|e| ProjectionError::Json(e.to_string()))
+            });
+            (json, configuration)
+        }
+    }
+    with_analysis(id, ToJson { ctx, explicit })
+        .unwrap_or_else(|| (Err(ProjectionError::UnknownAnalysis(id.to_owned())), None))
 }
 
 macro_rules! table {
     ($($a:ty => $p:expr),+ $(,)?) => {
         $(impl Projects for $a {
-            fn project(ctx: &Context<'_>) -> Result<<$a as Analysis>::Input, ProjectionError> {
-                project_with::<$a>(&ctx.for_analysis(Self::ID, None), $p)
+            fn project<'a>(
+                ctx: &Context<'a>,
+                explicit: Option<&'a str>,
+            ) -> Projection<'a, <$a as Analysis>::Input> {
+                let ctx = ctx.for_analysis(Self::ID, explicit);
+                (project_with::<$a>(&ctx, $p), ctx.configuration())
             }
         })+
 
@@ -101,22 +142,12 @@ macro_rules! table {
             vec![$(entry::<$a>($p)),+]
         }
 
-        /// 解析の入力を設計データから組み立てて JSON で返す。
-        pub fn project_json(id: &str, ctx: &Context<'_>) -> Result<Value, ProjectionError> {
-            project_json_with_configuration(id, ctx, None).0
-        }
-
-        /// 形態の指定を受けて射影し、使う形態と選択元も返す。
-        pub fn project_json_with_configuration<'a>(
-            id: &str,
-            ctx: &Context<'a>,
-            explicit: Option<&'a str>,
-        ) -> (Result<Value, ProjectionError>, Option<(&'a str, ConfigurationSource)>) {
+        /// ID の解析の型を選んで `v` に渡す（未知の ID は None）。
+        pub fn with_analysis<V: AnalysisVisitor>(id: &str, v: V) -> Option<V::Out> {
             $(if id == <$a as Analysis>::ID {
-                let ctx = ctx.for_analysis(id, explicit);
-                return (to_json::<$a>(&ctx, $p), ctx.configuration());
+                return Some(v.visit::<$a>());
             })+
-            (Err(ProjectionError::UnknownAnalysis(id.to_owned())), None)
+            None
         }
 
         /// すべての解析の入出力の TS 型を書き出す（service の TS の書き出しから呼ぶ）。
@@ -135,23 +166,7 @@ macro_rules! table {
                 v.visit::<<$a as Analysis>::Output>();
             )+
         }
-
-        /// 出力の JSON を解析の出力の型に戻して `v` に渡す（service が量の次元を集めるのに使う）。
-        pub fn visit_output<V: OutputVisitor>(id: &str, output: &Value, v: &mut V) -> Result<(), ProjectionError> {
-            $(if id == <$a as Analysis>::ID {
-                let typed: <$a as Analysis>::Output = serde_json::from_value(output.clone())
-                    .map_err(|e| ProjectionError::Json(e.to_string()))?;
-                v.visit(&typed);
-                return Ok(());
-            })+
-            Err(ProjectionError::UnknownAnalysis(id.to_owned()))
-        }
     };
-}
-
-/// 型の付いた解析の出力を受け取る（`visit_output`）。
-pub trait OutputVisitor {
-    fn visit<T: serde::Serialize>(&mut self, value: &T);
 }
 
 table!(
