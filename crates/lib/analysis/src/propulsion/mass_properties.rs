@@ -10,7 +10,6 @@
 
 use super::input::PropulsionInput;
 use super::propellant::Propellant;
-use crate::propulsion::load::LoadBasis;
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use crate::structure::{
     MassPropertiesInput, MassPropertiesItem, MassPropertiesJointSweep, MassPropertiesSummary,
@@ -122,10 +121,7 @@ impl Analysis for PropellantMassProperties {
         let mut checks: Vec<Check> = prop
             .uncounted_unloading
             .iter()
-            .map(|u| match prop.load_basis {
-                LoadBasis::Required => u.check(),
-                LoadBasis::Written => u.written_check(),
-            })
+            .flat_map(|u| u.checks(prop.uncounted_load.as_ref()))
             .collect();
         let tanks: Vec<TankLoad> = prop
             .tanks

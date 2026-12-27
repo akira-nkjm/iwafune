@@ -170,6 +170,15 @@ fn the_mass_budget_is_not_ok_without_the_unloading_propellant() {
     let v = mass(&unknown, written);
     assert_eq!((wet(&v).1, wet(&v).2), (Verdict::Ok, false));
     assert!(!budget::failure::fails(&v));
+    // 別のタンクにだけ書いても、RCS のタンクの分は足りないまま。打ち上げの解析も同じ
+    let other = json!([limit((heavy + light) / 2.0 / 0.9), { "op": "set_value", "part": "XE_TANK",
+        "attr": "propellant_mass", "value": { "type": "scalar", "data": { "value": 100.0, "unit": "g" } } }]);
+    let v = mass(&unknown, other.clone());
+    assert_eq!((wet(&v).1, wet(&v).2), (Verdict::Warning, true));
+    assert!(budget::failure::fails(&v));
+    let (checks, _) = run(&unknown, "structure.launch_fit", other);
+    let key = "unloading_propellant";
+    assert_eq!(verdict(&checks, key), Some(Verdict::Warning));
 }
 
 /// 要求の適合: 収まって見える質量は未確認（入力不足）。

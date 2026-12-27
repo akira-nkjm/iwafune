@@ -40,7 +40,7 @@ pub(super) fn load(s: &Snapshot, ctx: &Context<'_>) -> Load {
         Ok(out) => Load::Loaded(
             out.loaded_propellant.value(),
             tanks(&out),
-            out.uncounted_load().cloned(),
+            out.uncounted_load.clone(),
         ),
         Err(e) => Load::Omitted(BudgetPropellant::Failed {
             message: e.to_string(),

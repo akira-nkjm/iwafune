@@ -75,7 +75,7 @@ pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisErr
     let Some((thruster, used)) = found else {
         return Ok(StationKeeper::Undetermined(
             propellant_names(&out),
-            out.uncounted_load().cloned(),
+            out.uncounted_load.clone(),
         ));
     };
     ensure_positive("Specific impulse", thruster.isp.value())?;
@@ -93,7 +93,7 @@ pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisErr
         thruster: thruster.id.clone(),
         propellant: Qty::from_raw(used),
         delta_v: Qty::from_raw(dv),
-        uncounted: out.uncounted_load().cloned(),
+        uncounted: out.uncounted_load.clone(),
     }))
 }
 

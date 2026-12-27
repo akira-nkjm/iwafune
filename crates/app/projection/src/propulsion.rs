@@ -549,16 +549,18 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
             // 期間の有無は区間にするかを決めるので、区間にしないフェーズでも読んだと記録する
             let target = Target::phase(p.id.as_str(), Some("duration"));
             ctx.note(target.clone());
-            // 形態の不足はフェーズ単位で持つ。期間のないフェーズは区間にしないので、その不足を共有の `m` へ足さない
+            let duration = qty_opt::<Time>(p.duration.as_ref(), target, &mut m);
+            // 期間のない（または 0 の）フェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
+            let idle = p.duration.is_none() || duration.is_some_and(|d| d.value() == 0.0);
+            // 形態の不足はフェーズ単位で持ち、寄与が 0 のフェーズの分は共有の `m` へ足さない
             let mut phase_missing = MissingInputs::new();
             c.require_configuration_in(&mut phase_missing);
             if !phase_missing.is_empty() {
-                if p.duration.is_none() {
+                if idle {
                     return Some(None);
                 }
                 m.extend(phase_missing);
             }
-            let duration = qty_opt::<Time>(p.duration.as_ref(), target, &mut m);
             let laws = c.laws();
             let mut with_law = p.modes.iter().filter(|id| laws.contains_key(id.as_str()));
             let unique = with_law.next().filter(|_| with_law.next().is_none());
@@ -566,16 +568,13 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
                 .case_mode()
                 .map(|x| x.id.as_str())
                 .or(unique.map(|id| id.as_str()));
-            // 期間のない（または 0 の）フェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
             match checked(&c, |c| aocs::rw_unloading_for_mode(c, mode)) {
                 Ok(rw_unloading) => Some(Some(UnloadingLeg {
                     phase: Some(p.id.as_str().to_owned()),
                     rw_unloading,
                     duration,
                 })),
-                Err(_) if p.duration.is_none() || duration.is_some_and(|d| d.value() == 0.0) => {
-                    Some(None)
-                }
+                Err(_) if idle => Some(None),
                 Err(_) => None,
             }
         })

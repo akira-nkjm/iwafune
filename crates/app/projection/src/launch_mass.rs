@@ -14,6 +14,16 @@ use sat_analysis::spec::Analysis;
 use sat_units::typed::{Mass, Qty};
 use std::collections::BTreeMap;
 
+/// 搭載量を書いていないタンク `unwritten` に入るはずで、数えられなかった RCS でのアンロードの推薬。
+/// 書いた搭載量の質量は推進系の入力によらず決まるので、その入力が足りなくても質量は不足にしない（足りない入力は推進系の解析が伝える）。
+fn uncounted_in_unwritten(ctx: &Context<'_>, unwritten: &[String]) -> Option<UncountedUnloading> {
+    if unwritten.is_empty() || ctx.design.maneuvers.is_empty() {
+        return None;
+    }
+    let input = crate::propulsion::sequence(ctx).ok()?;
+    Propellant::run(&input).ok()?.uncounted_load
+}
+
 #[derive(Default)]
 pub(crate) struct LaunchMass {
     tanks: BTreeMap<String, Qty<Mass>>,
@@ -42,12 +52,13 @@ impl LaunchMass {
             let unwritten = parts::by_role(ctx, Role::PropellantTank)
                 .filter(|p| !tanks.contains_key(&p.id))
                 .map(|p| p.id.clone())
-                .collect();
+                .collect::<Vec<_>>();
+            let uncounted_unloading = uncounted_in_unwritten(ctx, &unwritten);
             return Self {
                 tanks,
                 total_propellant,
                 unwritten,
-                uncounted_unloading: None,
+                uncounted_unloading,
             };
         }
         let input = match crate::propulsion::sequence(ctx) {
@@ -59,7 +70,7 @@ impl LaunchMass {
         };
         match Propellant::run(&input) {
             Ok(out) => Self {
-                uncounted_unloading: out.uncounted_load().cloned(),
+                uncounted_unloading: out.uncounted_load,
                 total_propellant: Some(out.loaded_propellant),
                 tanks: out
                     .tanks
