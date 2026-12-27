@@ -114,3 +114,34 @@ fn an_angle_outside_the_range_is_a_missing_input() {
     assert_eq!(missing.len(), 1, "{missing:?}");
     assert!(format!("{missing:?}").contains("ARM"), "{missing:?}");
 }
+
+/// 質量のある部品を動かさない固定の関節でも、範囲の外の角度は `structure.mass_properties` を止め、その部品を 1 回だけ名指しする。
+/// 範囲の中の角度なら、結果は関節の無い設計と同じ。
+#[test]
+fn a_fixed_joint_that_moves_no_mass_is_checked_too() {
+    let with_pointer = |deg: f64| {
+        let mut d = design("", "");
+        let mut set = FileSet::new();
+        set.insert("fune.toml", "[project]\nname = \"t\"\n");
+        set.insert(
+            "parts/POINTER.toml",
+            fixed(deg) + "range = { min = -45.0, max = 45.0, unit = \"deg\" }\n",
+        );
+        d.parts.extend(design_of(&set).parts);
+        d
+    };
+
+    let outside = with_pointer(90.0);
+    let resolved = fune_model::resolve(&outside);
+    let missing = structure::mass_properties(&Context::bare(&outside, &resolved))
+        .expect_err("the angle is outside the range")
+        .into_vec();
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert_eq!(missing[0].part.as_deref(), Some("POINTER"));
+
+    let inside = mass(&with_pointer(30.0)).summary;
+    assert_eq!(
+        serde_json::to_value(&inside).unwrap(),
+        serde_json::to_value(mass(&design("", "")).summary).unwrap()
+    );
+}

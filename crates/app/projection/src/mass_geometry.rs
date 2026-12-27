@@ -71,7 +71,7 @@ fn written_items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassProperties
 /// 可動範囲を走査する関節（`[joint]` を持つ部品の ID 順。`fixed` は角度が 1 つなので範囲が無く、含めない）。
 /// 軸は部品座標から機体座標へ直し、回転の中心は部品の原点（機体座標）。取付の祖先に `fixed` の関節があれば、[`items`] と同じく
 /// その角度に回した軸と中心にする。範囲が無ければ解析が全周として走査する。
-/// 読めない範囲・走査できない範囲の関節は、不足入力に記録して除く（[`joint_range`]）。`fixed` の関節も、読めない範囲は記録する。
+/// 読めない範囲・走査できない範囲の関節は、不足入力に記録して除く（[`joint_range`]）。`fixed` の関節も、使えない角度・範囲・軸は記録する。
 /// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
 pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoint> {
     ctx.resolved
@@ -80,8 +80,9 @@ pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoi
         .filter_map(|p| {
             let joint = p.joint.as_ref()?;
             if joint.law == JointLaw::Fixed {
-                // 走査はしないが、読めない範囲は同じ関節を使うほかの解析と同じく報告する
-                pose::joint_range(&p.id, joint, m);
+                // 走査はしないが、質量のある部品を動かさない関節でも、角度・範囲・軸の誤りを報告する（質量のある部品を動かす関節は
+                // `items` も同じものを記録し、重複は `MissingInputs` がまとめる）
+                pose::fixed_motion(ctx, &p.id, m);
                 return None;
             }
             let range = joint_range(p, m);

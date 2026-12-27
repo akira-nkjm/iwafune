@@ -4,7 +4,7 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use fune_model::resolve::{JointSi, JointTravel, PoseSi, Resolved};
 use fune_model::{Target, design::JointLaw};
-use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange};
+use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange, fixed_angle_allowed};
 use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Quat, Vec3};
 use sat_units::typed::{Angle, Qty};
@@ -141,7 +141,8 @@ pub(crate) fn joint_motion(
 /// 部品 `part` を動かす `fixed` の関節（部品自身と取付の祖先）が、書かれた姿勢から書かれた角度まで動かす運動。動かなければ `None`
 /// （`fixed` の関節が無い・角度が 0）。連鎖した関節は近いほうから順に重ねる。`sun_tracking` の関節は動かさない（角度 0）。
 /// 読めない角度・ゼロの軸・範囲の外の角度は、関節を持つ部品を名指しして不足入力に記録し、その関節を重ねない。
-/// **`fixed` の角度の姿勢を決めるのはここだけ**（質量特性の見出し・可動範囲の走査の支点と軸・姿勢の解析のスラスタと箱が共有する）。
+/// **質量特性と姿勢の解析で `fixed` の角度の姿勢を決めるのはここだけ**（質量特性の見出し・可動範囲の走査の支点と軸・スラスタ・箱が共有する。
+/// 電源と熱は、追尾の関節と合わせて解析の側で姿勢を合成する）。
 pub(crate) fn fixed_motion(
     ctx: &Context<'_>,
     part: &str,
@@ -164,15 +165,14 @@ fn fixed_joint_motion(ctx: &Context<'_>, id: &str, m: &mut MissingInputs) -> Opt
     let SolarJointLaw::Fixed { angle } = law else {
         return None;
     };
-    let a = angle.value();
-    let inside = range.is_none_or(|r| a >= r.min.value() && a <= r.max.value());
-    if !(a.is_finite() && inside) {
+    if !fixed_angle_allowed(angle, range) {
         m.push(
             Target::Part { id: id.to_owned() },
             "The joint `angle` must be finite and inside its `range`",
         );
         return None;
     }
+    let a = angle.value();
     (a != 0.0).then(|| RigidMotion::about(axis, a, pivot))
 }
 
