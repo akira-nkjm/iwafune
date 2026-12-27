@@ -76,8 +76,11 @@ fn fragments(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// ファイルを読んで節に分ける。
+/// ファイルを読んで節に分ける。リンクは辿らない（リポジトリの外のファイルを、公開するノートに入れない）。
 fn read(file: &Path) -> Result<Notes> {
+    let kind =
+        fs::symlink_metadata(file).with_context(|| format!("cannot read {}", file.display()))?;
+    ensure!(kind.is_file(), "{}: not a regular file", file.display());
     let text =
         fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
     parse(&text).with_context(|| format!("{}", file.display()))
@@ -201,6 +204,19 @@ mod tests {
             );
             fs::remove_dir_all(root).unwrap();
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_not_followed() {
+        let root = project("link", &[]);
+        let outside = root.join("outside.md");
+        fs::write(&outside, "## Fixed\n\n- Outside\n").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("release-notes/next/1.md")).unwrap();
+        let error = format!("{:#}", collect(&root, "1.2.3").unwrap_err());
+        assert!(error.contains("not a regular file"), "{error}");
+        assert!(!root.join("release-notes/1.2.3.md").exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

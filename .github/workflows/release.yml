@@ -61,8 +61,14 @@ jobs:
               echo "::error::release-notes/$version.md is missing; run cargo xtask release-notes after the version bump"
               exit 1
             fi
-            # Any file, also a hidden one
-            if [ -d release-notes/next ] && [ -n "$(find release-notes/next -type f)" ]; then
+            # The release is created after the image is published, so notes it cannot take must stop here: GitHub allows
+            # 125000 characters including the list it adds, and one command argument takes 128 KiB.
+            if [ "$(wc -c < "release-notes/$version.md")" -gt 100000 ]; then
+              echo "::error::release-notes/$version.md is over 100000 bytes; shorten it"
+              exit 1
+            fi
+            # Anything but a directory, also a hidden file or a link
+            if [ -d release-notes/next ] && [ -n "$(find release-notes/next ! -type d)" ]; then
               echo "::error::release-notes/next still has notes that are not in release-notes/$version.md; run cargo xtask release-notes"
               exit 1
             fi
