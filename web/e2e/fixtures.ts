@@ -5,6 +5,8 @@ type Gui = {
   sidebar: Locator;
   main: Locator;
   open(link: Locator): Promise<void>;
+  /** 読み込みと送信中の要求が終わるまで待つ（読み直す前など、要求を途中で切らないように） */
+  settled(): Promise<void>;
 };
 
 export const test = base.extend<{ gui: Gui }, { project: Project }>({
@@ -55,7 +57,7 @@ export const test = base.extend<{ gui: Gui }, { project: Project }>({
       await expect(link).toHaveAttribute("aria-current", "page");
       await settled();
     };
-    await use({ sidebar, main, open });
+    await use({ sidebar, main, open, settled });
     // 最後の `settled()` のあと、テストの終わりまでに起きたエラーも見逃さない
     expect(failures).toEqual([]);
   },

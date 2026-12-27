@@ -195,7 +195,7 @@ fn parts(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DosePartInput> {
         .filter(|p| {
             [SHIELDING, TOLERANCE]
                 .iter()
-                .any(|a| p.value(a).is_some() || crate::parts::written(p, a))
+                .any(|a| crate::parts::has_value(p, a))
         })
         .map(|p| {
             let shielding = ctx

@@ -265,6 +265,8 @@ export const systemsEn: typeof systemsJa = {
       addCoating: "Add to draft",
       effectTitle: "Effect on node temperatures (all cases, before saving)",
       effectNone: "No temperature changes",
+      effectUnavailable:
+        "The temperatures cannot be compared (the analysis gave no result; see the Analysis results tab)",
       effectWorking: "Computing temperatures…",
       effectMin: "Min",
       effectMax: "Max",

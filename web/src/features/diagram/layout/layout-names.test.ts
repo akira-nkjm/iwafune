@@ -280,12 +280,12 @@ it(
     expect(pcdu(of([]))?.hiddenEnds).toBeUndefined();
     const ends = pcdu(hidden)?.hiddenEnds ?? [];
     expect(ends.length).toBeGreaterThan(0);
-    expect(ends).not.toContain("SPARE");
+    expect(ends).not.toContain("card:PCDU::SPARE");
     const l = await layoutModel(hidden);
-    for (const port of ends) expect(l.ports.has(`card:PCDU::${port}`), port).toBe(true);
+    for (const port of ends) expect(l.ports.has(port), port).toBe(true);
     const loose = [...(l.loose?.keys() ?? [])];
     expect(loose).toContain("card:PCDU::SPARE");
-    for (const port of ends) expect(loose).not.toContain(`card:PCDU::${port}`);
+    for (const port of ends) expect(loose).not.toContain(port);
   },
   LAYOUT_TIMEOUT_MS,
 );
