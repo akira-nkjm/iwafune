@@ -27,13 +27,16 @@ use crate::host::HostPolicy;
 use crate::session::{self, TokenAuth};
 use crate::spa;
 use axum::Router;
-use axum::extract::{FromRequest, FromRequestParts, Request};
+use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, Uri};
 use axum::routing::{get, post};
 use fune_service::Workspace;
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
+
+/// 形状ファイルの本文の上限 [byte]。service の上限（`shape_file::MAX_BYTES`）より少し広くし、超えた理由は service の文で返す。
+const SHAPE_BODY_LIMIT: usize = 65 * 1024 * 1024;
 
 /// ハンドラーが共有する状態。
 #[derive(Clone)]
@@ -116,7 +119,12 @@ fn api_routes() -> Router<AppState> {
         )
         .route("/report/export", post(report::export))
         .route("/geometry/export", get(geometry::export))
-        .route("/shapes/{file}", get(geometry::shape))
+        .route(
+            "/shapes/{file}",
+            get(geometry::shape)
+                .post(geometry::save_shape)
+                .layer(DefaultBodyLimit::max(SHAPE_BODY_LIMIT)),
+        )
         .route("/data/status", get(data::status))
         .route("/data/space_weather", get(data::space_weather))
         .route("/data/{id}/fetch", post(data::fetch))

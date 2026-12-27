@@ -101,6 +101,8 @@ pub fn export_ts(dir: &Path) -> Result<Vec<PathBuf>, ExportError> {
         ReportFile,
         GeometryQuery,
         GeometryExport,
+        SaveShapeQuery,
+        SavedShapeFile,
         ComplianceReport,
         sat_analysis::structure::ModalFemShapes,
         sat_analysis::thermal::ThermalPlateTemperatures,

@@ -22,6 +22,7 @@ import { findingHex } from "@/lib/tone";
 import { HelperToggles } from "./HelperToggles";
 import { LayoutBrowser } from "./LayoutBrowser";
 import { Scene3D, type SceneEdit, type TransformMode } from "./Scene3D";
+import { ShapeFileSection } from "./ShapeFileSection";
 import { ShapeNotices } from "./ShapeNotices";
 import {
   axesOf,
@@ -443,16 +444,19 @@ function Inspector({
       className={cn("min-w-0 overflow-y-auto border-line border-t p-3 wrap-anywhere", className)}
     >
       {part ? (
-        <DetailSection title={L.placementOf(part.id)}>
-          {!hasSize(part) && <p className="mb-2 text-ink-3 text-xs">{L.noSize}</p>}
-          <PlacementSection
-            key={JSON.stringify([part.id, design.project.revision, configuration, part.mount])}
-            design={design}
-            part={part}
-            configuration={configuration}
-            readOnly={readOnly}
-          />
-        </DetailSection>
+        <>
+          <DetailSection title={L.placementOf(part.id)}>
+            {!hasSize(part) && <p className="mb-2 text-ink-3 text-xs">{L.noSize}</p>}
+            <PlacementSection
+              key={JSON.stringify([part.id, design.project.revision, configuration, part.mount])}
+              design={design}
+              part={part}
+              configuration={configuration}
+              readOnly={readOnly}
+            />
+          </DetailSection>
+          <ShapeFileSection key={part.id} part={part} />
+        </>
       ) : (
         <div className="space-y-2 text-xs">
           <p className="text-ink-3">{L.hint}</p>

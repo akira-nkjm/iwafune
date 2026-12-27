@@ -172,7 +172,7 @@ The CLI and HTTP call the same functions of `fune-service`.
 | Edit history | `fune history` | `GET /history` | `history::view` |
 | Report tables and figures (derived files; the design is not changed) | `fune report export` | `POST /report/export` | `report::export` |
 | Geometry for external tools (derived; the design is not changed) | `fune geometry export` | `GET /geometry/export` | `geometry::export` |
-| Shape files of parts (GLB for the 3D view; read only) | `fune geometry shape` | `GET /shapes/{file}` | `shape_file::read` |
+| Shape files of parts (GLB for the 3D view; not in the revision or the edit history) | `fune geometry shape`, `fune geometry add-shape` | `GET /shapes/{file}`, `POST /shapes/{file}` | `shape_file::read`, `shape_file::save` |
 
 - Whether the `"620 g"` in `fune set RW_X.mass "620 g"` is read as a quantity, an integer, a vector or a per-state value is decided by the service by looking at the attribute definition.
   The GUI also turns the typed string into an Op with `/ops/from_text` and then sends it with `/ops`, so the interpretation does not split in two (the value fields of parts and catalog items,
@@ -221,6 +221,7 @@ The correspondence between HTTP routes and the CLI and service (`crates/app/cli/
 | `POST /report/export` | `fune report export` | `report::export` (the service returns the files' contents; the CLI writes them to `--out`) |
 | `GET /geometry/export` | `fune geometry export` | `geometry::export` (see [geometry.md](geometry.md); the CLI writes to standard output or `--out`) |
 | `GET /shapes/{file}` | `fune geometry shape` | `shape_file::read` (HTTP returns the GLB itself; the CLI checks it, or copies it with `--out`) |
+| `POST /shapes/{file}` | `fune geometry add-shape` | `shape_file::save` (the body is the GLB itself; `?replace=true` is `--replace`) |
 | `GET /data/status`, `/data/space_weather`, `POST /data/{id}/fetch` | `fune data status`, `space-weather`, `fetch` | `data::{data_status, space_weather::lookup, fetch}` |
 | `GET /catalog/{id}` | `fune catalog show` | `query::catalog_item` |
 | `POST /catalog/fetch`, `/catalog/update` | `fune catalog fetch`, `update` | `shared_catalog::{fetch, update}` |
@@ -290,6 +291,7 @@ Warnings never fail. The determination of "the result fails" is a service functi
 | `POST /report/export` | Exports the design report |
 | `GET /geometry/export` | The parts' shapes, placement and properties for external tools |
 | `GET /shapes/{file}` | A part's shape file (`model/gltf-binary`, not JSON) |
+| `POST /shapes/{file}` | Saves a shape file (409 if a different file has the name, unless `?replace=true`) |
 | `POST /catalog/fetch`, `POST /catalog/update` | Fetching and updating a shared catalog |
 
 ### 5.2 Web app

@@ -579,6 +579,8 @@ export type * from "./RwUnloadingRcsInput";
 export type * from "./RwUnloadingSurface";
 export type * from "./RwUnloadingWheelResult";
 export type * from "./RwWheel";
+export type * from "./SaveShapeQuery";
+export type * from "./SavedShapeFile";
 export type * from "./ScalarValue";
 export type * from "./SeasonCandidateKind";
 export type * from "./SecondaryReference";

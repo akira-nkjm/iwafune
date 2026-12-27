@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { boxGlb } from "../src/test/glb";
+import { boxStep } from "../src/test/step";
 import { test } from "./fixtures";
 
 test("a part's shape file is drawn, and a file that cannot be drawn is named", async ({
@@ -32,4 +33,31 @@ test("a part's shape file is drawn, and a file that cannot be drawn is named", a
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a STEP file chosen in the layout is converted, saved and drawn", async ({ gui, project }) => {
+  await gui.open(gui.sidebar.getByTestId("nav-layout"));
+  await gui.main.getByRole("treeitem", { name: "OBC", exact: true }).click();
+  const choose = (size: readonly [number, number, number]) =>
+    gui.main
+      .getByLabel("Choose a STEP or GLB file…")
+      .and(gui.main.locator("input"))
+      .setInputFiles({
+        name: "my box.step",
+        mimeType: "application/step",
+        buffer: Buffer.from(boxStep(size)),
+      });
+  await choose([300, 200, 100]);
+  await expect(gui.main.getByText("shapes/my_box.glb", { exact: true })).toBeVisible();
+  const notices = gui.main.getByRole("list", { name: "Shape file notices" });
+  await expect(notices).toContainText("OBC: my_box.glb is 300 mm × 200 mm × 100 mm");
+  expect(project.cli("geometry", "shape", "my_box.glb")).toContain("is a GLB file");
+
+  // 同じ名前の違うファイルは、確かめてから置き換え、描き直す
+  await choose([400, 200, 100]);
+  await expect(gui.main.getByText("already exists with different contents")).toBeVisible();
+  await expect(notices).toContainText("300 mm × 200 mm × 100 mm");
+  await gui.main.getByRole("button", { name: "Replace", exact: true }).click();
+  await expect(notices).toContainText("OBC: my_box.glb is 400 mm × 200 mm × 100 mm");
+  await gui.settled();
 });

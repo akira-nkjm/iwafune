@@ -40,3 +40,20 @@ pub struct GeometryMissing {
     pub path: String,
     pub reason: String,
 }
+
+/// 形状ファイルの保存の依頼（`POST /shapes/{file}?replace=true`。中身は本文の GLB）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+pub struct SaveShapeQuery {
+    /// 同じ名前の違う中身を置き換える
+    pub replace: bool,
+}
+
+/// 保存した形状ファイル。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct SavedShapeFile {
+    /// `shapes/` の中の名前（属性 `shape_file` に書く値）
+    pub file: String,
+    /// 前にあった違う中身を置き換えたか
+    pub replaced: bool,
+}

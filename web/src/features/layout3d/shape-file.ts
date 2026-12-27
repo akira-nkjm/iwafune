@@ -14,6 +14,8 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { DesignView, PartRow, ValueData } from "@/api/types";
 import type { V3 } from "@/kit/scene3d/types";
+import { MAX_TRIANGLES } from "./limits";
+import type { StepFailure } from "./step/convert";
 
 /** 部品の形状ファイル（属性 `shape_file`・`shape_file_rotation`・`shape_file_offset`）。3D の表示だけに使う */
 export interface PartShapeFile {
@@ -28,14 +30,12 @@ export interface PartShapeFile {
   size: V3 | null;
 }
 
-/** 描く三角形の数の上限。これより細かいファイルは箱で描き、理由を出す */
-export const MAX_TRIANGLES = 1_000_000;
 /** `size` とこの倍率を超えて違えば知らせる（突起の分は許し、単位や向きの取り違えを見つける） */
 export const SIZE_RATIO_LIMIT = 1.25;
 
-/** 形状ファイルを描けない理由（画面の文は i18n が決める） */
+/** 形状ファイルを描けない・取り込めない理由（画面の文は i18n が決める） */
 export class ShapeFileError extends Error {
-  readonly reason: "empty" | "too_fine" | "external";
+  readonly reason: StepFailure | "external" | "converter";
   constructor(reason: ShapeFileError["reason"]) {
     super(reason);
     this.name = "ShapeFileError";

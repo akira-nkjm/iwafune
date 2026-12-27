@@ -26,6 +26,7 @@ pub mod lock;
 pub mod project;
 pub mod read;
 pub mod revision;
+pub mod shapes;
 pub mod write;
 
 pub use error::StoreError;
