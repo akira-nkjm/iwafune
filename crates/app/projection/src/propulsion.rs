@@ -183,8 +183,8 @@ fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInpu
     let tanks = tanks(ctx, &mut m);
     let thruster_tanks = tank_refs::thruster_tanks(ctx, &mut m);
     // RCS のスラスタがタンクを名指していれば、アンロードの推薬をそのタンクに数えるので、ΔV バジェット以外の解析にも入力を付ける
-    let (unloading, unloading_note) = if extra == Extra::Unloading || tank_refs::rcs_names_tank(ctx)
-    {
+    let rcs_with_tank = tank_refs::rcs_with_tank(ctx);
+    let (unloading, unloading_note) = if extra == Extra::Unloading || !rcs_with_tank.is_empty() {
         // アンロードの入力が足りないことは注意で知らせ、ほかの推薬の計算は止めない
         optional(ctx, unloading)
     } else {
@@ -202,6 +202,7 @@ fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInpu
             residual_fraction: s.and_then(|s| s.residual_fraction).map(Fraction::new),
             unloading,
             unloading_note,
+            rcs_with_tank,
         })
     })
 }

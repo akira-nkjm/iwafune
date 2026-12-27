@@ -2,8 +2,13 @@
 import type { ModalEstimateBeam } from "./ModalEstimateBeam";
 import type { ModalEstimatePanel } from "./ModalEstimatePanel";
 import type { ModalEstimateRequirements } from "./ModalEstimateRequirements";
+import type { UncountedUnloading } from "./UncountedUnloading";
 
 /**
  * 簡易固有振動数の入力。
  */
-export type ModalEstimateInput = { panels: Array<ModalEstimatePanel>, beams: Array<ModalEstimateBeam>, requirements: ModalEstimateRequirements, };
+export type ModalEstimateInput = { panels: Array<ModalEstimatePanel>, beams: Array<ModalEstimateBeam>, requirements: ModalEstimateRequirements, 
+/**
+ * 積む推薬に数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+ */
+uncounted_unloading?: UncountedUnloading, };

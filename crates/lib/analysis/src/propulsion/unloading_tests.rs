@@ -7,6 +7,7 @@ use crate::aocs::disturbance::{DisturbanceSpacecraft, FiringThruster, ThrustDist
 use crate::aocs::rw_unloading::RwUnloadingRcsInput;
 use crate::aocs::thrusters::Thruster;
 use crate::aocs::wheels::RwWheel;
+use crate::budget::UncountedReason;
 use crate::power::testkit::{leo_timeline, nadir_pointing_z};
 use crate::spec::{Analysis, Verdict};
 use sat_astro::constants::G0;
@@ -310,9 +311,8 @@ fn unloading_propellant_goes_to_the_tanks_the_firing_thrusters_name() {
     assert_eq!(main.unloading_propellant.value(), 0.0);
 }
 
-/// RCS のスラスタがタンクを名指しているのに、アンロードの入力が無ければ、推薬は数えず警告する。
-#[test]
-fn a_named_tank_without_unloading_inputs_is_warned() {
+/// スラスタ `XP` がタンクを名指すが、アンロードの入力が足りない設計。
+fn without_unloading_inputs() -> PropulsionInput {
     let mut i = input(vec![maneuver(
         "KEEP",
         DvCategory::Unloading,
@@ -320,12 +320,100 @@ fn a_named_tank_without_unloading_inputs_is_warned() {
         550.0,
     )]);
     i.thruster_tanks = [("XP".to_owned(), "TANK".to_owned())].into();
-    let out = Propellant::run(&i).unwrap();
+    i.unloading_note = Some(UnloadingNote::UnloadingInputsMissing);
+    i
+}
+
+fn verdict_of(checks: &[crate::spec::Check], key: &str) -> Verdict {
+    checks.iter().find(|c| c.key == key).unwrap().verdict
+}
+
+/// RCS のスラスタがタンクを名指しているのに、アンロードの入力が無ければ、推薬は数えずに出力へ残し、タンクの容積を適合にしない。
+#[test]
+fn a_named_tank_without_unloading_inputs_is_not_confirmed() {
+    let out = Propellant::run(&without_unloading_inputs()).unwrap();
     assert_eq!(out.unloading_propellant.value(), 0.0);
-    assert!(
-        out.checks
-            .iter()
-            .any(|c| c.key == "unloading_tank" && c.verdict == Verdict::Warning)
+    assert_eq!(verdict_of(&out.checks, "unloading_tank"), Verdict::Warning);
+    let u = out.uncounted_load().unwrap();
+    assert_eq!(u.thrusters, ["XP"]);
+    assert_eq!(u.tanks, ["TANK"]);
+    assert_eq!(u.reason, UncountedReason::InputsMissing);
+    // 1 L のタンクにマヌーバの推薬だけなら余裕は大きい（入力がそろっていれば ok）
+    let volume = &out.groups[0].checks[0];
+    assert_eq!(volume.key, "tank_volume");
+    assert!(volume.margin.unwrap() > 0.0);
+    assert_eq!(volume.verdict, Verdict::Warning);
+}
+
+/// マヌーバにも使うスラスタだけがタンクを名指すときも、RCS なら同じ（`thrusters` に載っていても見落とさない）。
+/// マヌーバのスラスタだけがタンクを名指し、RCS が名指さないなら、アンロードの推薬は元からどのタンクにも数えない。
+#[test]
+fn a_thruster_shared_by_maneuvers_and_unloading_is_not_overlooked() {
+    let mut i = without_unloading_inputs();
+    i.thruster_tanks = [("CHEM".to_owned(), "TANK".to_owned())].into();
+    let out = Propellant::run(&i).unwrap();
+    assert!(out.uncounted_unloading.is_none() && out.checks.is_empty());
+    i.rcs_with_tank = vec!["CHEM".to_owned()];
+    let out = Propellant::run(&i).unwrap();
+    assert_eq!(out.uncounted_load().unwrap().thrusters, ["CHEM"]);
+}
+
+/// どの区間でも RCS を使わない（`NoRcs`）なら 0 で、分からないのではない。注意は残すが、判定は変えない。
+#[test]
+fn an_idle_rcs_is_zero_not_unknown() {
+    let mut i = without_unloading_inputs();
+    i.unloading_note = Some(UnloadingNote::NoRcs);
+    let out = Propellant::run(&i).unwrap();
+    assert!(out.uncounted_unloading.is_none());
+    assert_eq!(verdict_of(&out.checks, "unloading_tank"), Verdict::Warning);
+    assert_eq!(out.groups[0].checks[0].verdict, Verdict::Ok);
+}
+
+/// 100 日の区間 A は手計算どおり数え、捨てる向きのスラスタが無い区間 B は 0 とせずに名指しで残す。期間の無い区間 C は寄与 0。
+#[test]
+fn a_leg_that_cannot_unload_is_named() {
+    let mut i = without_unloading_inputs();
+    i.unloading_note = None;
+    let only_x: Vec<Thruster> = six_axis_rcs().into_iter().take(1).collect();
+    i.thruster_tanks = six_axis_rcs()
+        .into_iter()
+        .map(|t| (t.id, "TANK".to_owned()))
+        .collect();
+    i.unloading = Some(UnloadingInput {
+        legs: vec![
+            leg("A", Some(100.0), Some(six_axis_rcs())),
+            leg("B", Some(10.0), Some(only_x.clone())),
+            leg("C", None, Some(only_x)),
+        ],
+    });
+    let out = Propellant::run(&i).unwrap();
+    let expect = diagonal_propellant(8.64) * 1.03;
+    close(out.unloading_propellant.value(), expect, 1e-6);
+    let u = out.uncounted_load().unwrap();
+    assert_eq!(u.reason, UncountedReason::NotUnloadable);
+    assert_eq!(u.uncounted_phases, ["B"]);
+    assert!(u.message().contains("phase B"));
+}
+
+/// 搭載量を書いてあれば、積む推薬は書いた量なので質量は足りている。必要な量との余裕だけが確かめられない。
+#[test]
+fn a_written_load_keeps_the_mass_but_not_the_margin() {
+    let mut i = without_unloading_inputs();
+    i.tanks[0].loaded = Some(Qty::from_raw(0.9));
+    let out = Propellant::run(&i).unwrap();
+    assert!(out.uncounted_load().is_none());
+    assert!(out.uncounted_unloading.is_some());
+    let margin = out
+        .checks
+        .iter()
+        .find(|c| c.key == "propellant_margin")
+        .unwrap();
+    assert!(margin.margin.unwrap() > 0.1);
+    assert_eq!(margin.verdict, Verdict::Warning);
+    assert!(margin.message.contains("Not confirmed"));
+    assert_eq!(
+        verdict_of(&out.groups[0].checks, "tank_volume"),
+        Verdict::Ok
     );
 }
 

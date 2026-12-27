@@ -35,9 +35,12 @@ pub(super) fn named(ctx: &Context<'_>, p: &ResolvedPart) -> Option<String> {
     }
 }
 
-/// RCS（役割 `thruster`）の部品がタンクを名指しているか（名指していれば、推薬の解析にアンロードの入力が要る）。
-pub(super) fn rcs_names_tank(ctx: &Context<'_>) -> bool {
-    by_role(ctx, Role::Thruster).any(|p| named(ctx, p).is_some())
+/// タンクを名指す RCS（役割 `thruster`）の部品の ID（あれば、推薬の解析にアンロードの入力が要る）。
+pub(super) fn rcs_with_tank(ctx: &Context<'_>) -> Vec<String> {
+    by_role(ctx, Role::Thruster)
+        .filter(|p| named(ctx, p).is_some())
+        .map(|p| p.id.clone())
+        .collect()
 }
 
 /// スラスタの部品の ID → 推薬を取るタンクの部品の ID。タンクの部品が無い・役割が違うものは不足の入力にして表に載せない。
