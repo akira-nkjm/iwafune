@@ -1,5 +1,5 @@
 //! 書かれているのに読み込みがファイルごと飛ばしたもの（`toml.syntax`・`toml.schema`）を、書かれていないものとして扱わない
-//! （設定は #839、部品・カタログ品・モードなどは #847）。読んだ解析は、既定値や残りの部品だけで計算を続けず、ファイルを名指しする不足入力を返す。
+//! （設定は #839、部品・カタログ品・モードなどは #847、要求は #870）。読んだ解析は、既定値や残りの部品だけで計算を続けず、ファイルを名指しする不足入力を返す。
 
 use fune_model::Design;
 use fune_projection::{Context, MissingInput, ProjectionError, project_json};
@@ -143,7 +143,7 @@ fn an_unread_default_case_stops_only_the_runs_that_would_use_it() {
     assert!(run(&design, "power.mode_load", None).is_ok());
 }
 
-/// 部品・カタログ品・種別・モードなどのファイル（役割や使われ方が違うものを 1 つずつ）。
+/// 部品・カタログ品・種別・モード・要求などのファイル（役割や使われ方が違うものを 1 つずつ）。
 const ENTITIES: &[&str] = &[
     "parts/power/BAT.toml",
     "parts/power/SAP_PY.toml",
@@ -157,6 +157,13 @@ const ENTITIES: &[&str] = &[
     "phases/NOMINAL_OPS.toml",
     "configurations/STOWED.toml",
     "cases/hot_imaging.toml",
+    "requirements/R_BAT_TEMP.toml",
+    "requirements/R_DOD.toml",
+    "requirements/R_FREQ_AXIAL.toml",
+    "requirements/R_LINK_MARGIN.toml",
+    "requirements/R_MASS.toml",
+    "requirements/R_MISSION.toml",
+    "requirements/R_STT_SUN.toml",
     "fune.toml",
 ];
 
@@ -212,6 +219,9 @@ fn an_analysis_unrelated_to_the_unread_file_still_runs() {
         ("modes/DOWNLINK.toml", "comm.link_budget"),
         ("maneuvers/RAISE.toml", "power.energy_balance"),
         ("cases/cold_safe.toml", "power.energy_balance"),
+        ("requirements/R_DOD.toml", "comm.link_budget"),
+        ("requirements/R_POWER.toml", "power.energy_balance"),
+        ("requirements/R_DEPLOY.toml", "structure.mass_properties"),
     ] {
         let got = run(&with_unknown_key(&files, file), id, None);
         assert!(got.is_ok(), "{file}, {id}: {got:?}");

@@ -1,4 +1,4 @@
-//! パリティテスト（CI 必須）: 読み込みがファイルごと飛ばした設定（知らないキーなど。#839）と、部品・カタログ品・モードなど（#847）。解析・バジェット・モード表示は、
+//! パリティテスト（CI 必須）: 読み込みがファイルごと飛ばした設定（知らないキーなど。#839）と、部品・カタログ品・モードなど（#847）と、要求（#870）。解析・バジェット・モード表示は、
 //! 書かれていない設定と同じ既定値で計算を続けず、ファイルを名指しする不足入力と終了コード 1 を返す。HTTP も同じ JSON。
 
 use crate::common;
@@ -197,5 +197,85 @@ fn an_unread_case_is_named_and_not_skipped() {
             .unwrap()
             .contains("cases/eclipse_worst.toml, line 1: "),
         "{dod}"
+    );
+}
+
+/// 読めない要求は、適合表から消えず、確かめられない行としてファイルと行を示し、終了コード 1 になる。ほかの要求の判定は変わらない。
+#[test]
+fn an_unread_requirement_stays_in_the_compliance_table() {
+    let args = ["requirement", "compliance"];
+    let (_t, root) = demo_copy();
+    let base = cli_json_any_verdict(&root, &args);
+    let others = |report: &serde_json::Value, id: &str| -> Vec<serde_json::Value> {
+        let rows = report["rows"].as_array().unwrap().iter();
+        rows.filter(|r| r["id"] != id).cloned().collect()
+    };
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    // 違反していた唯一の要求・ほかの要求と同じ判定を確かめる要求・構文の誤りで確かめる先が分からない要求
+    for (id, line) in [
+        ("R_STORAGE", "some_future_key = 0.1"),
+        ("R_LINK_MARGIN", "some_future_key = 0.1"),
+        ("R_DOD", "label = = 1"),
+    ] {
+        let (_t, root) = demo_copy();
+        let file = format!("requirements/{id}.toml");
+        let text = std::fs::read_to_string(root.join(&file)).unwrap();
+        std::fs::write(root.join(&file), format!("{line}\n{text}")).unwrap();
+        let at = format!("{file}, line 1: ");
+        let (code, table) = run(&root, &args);
+        assert_eq!(code, Some(1), "{id}");
+        assert!(table.contains(&at), "{id}: {table}");
+        let report = cli_json_any_verdict(&root, &args);
+        let rows = report["rows"].as_array().unwrap();
+        let row = rows.iter().find(|r| r["id"] == id).unwrap();
+        assert_eq!(row["reason"], "unreadable_file", "{id}");
+        assert!(row["verdict"].is_null() && row["constraint"].is_null());
+        assert_eq!(report["summary"]["total"], base["summary"]["total"]);
+        if id != "R_DOD" {
+            assert_eq!(others(&report, id), others(&base, id), "{id}");
+        }
+        let http = get_json(&rt, &root, "/api/v1/requirements/compliance");
+        assert_eq!(report, http, "{id}");
+    }
+}
+
+/// 上限の要求が読めないバジェットは、「上限の要求が無い」とは言わず、ファイルと行を示して止まる。
+#[test]
+fn a_budget_names_the_unread_requirement_that_sets_its_limit() {
+    let (_t, root) = demo_copy();
+    break_file(&root, "requirements/R_MASS.toml");
+    let (code, text) = run(&root, &["budget", "mass"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        text.contains("requirements/R_MASS.toml, line 1: "),
+        "{text}"
+    );
+    assert!(!text.contains("No requirement sets"), "{text}");
+    let (_, check) = run(&root, &["check"]);
+    assert!(!check.contains("budget.limit_unset"), "{check}");
+    assert_eq!(run(&root, &["budget", "power"]).0, Some(0));
+
+    let (_t, root) = demo_copy();
+    break_file(&root, "requirements/R_POWER.toml");
+    let modes = cli_json_any_verdict(&root, &["mode", "view", "power"]);
+    let sunlit = &modes["modes"][0]["sunlit"];
+    assert!(
+        !sunlit["total"].is_null(),
+        "the total does not use the limit"
+    );
+    assert!(sunlit["available"].is_null() && sunlit["margin"].is_null());
+    assert_eq!(run(&root, &["mode", "view", "power"]).0, Some(1));
+}
+
+/// 要求のファイルが無いだけなら、これまでどおり、要求が無いものとして扱う。
+#[test]
+fn a_requirement_that_does_not_exist_is_treated_as_before() {
+    let (_t, root) = demo_copy();
+    std::fs::remove_file(root.join("requirements/R_MASS.toml")).unwrap();
+    let (code, text) = run(&root, &["budget", "mass"]);
+    assert_eq!(code, Some(0));
+    assert!(
+        text.contains("No requirement sets the mass limit"),
+        "{text}"
     );
 }

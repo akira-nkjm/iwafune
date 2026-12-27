@@ -2,7 +2,8 @@
 //! 構文の誤りか、知らないキーなど形の誤り）。設計には値も名前も残らないので、**書かれていないもの（ファイルが無い）と区別するのはここだけ**。
 //! 元は読み込みの診断（`load_diagnostics`）と、飛ばした部品・カタログ品のファイルから拾った種別（[`UnreadHead`]）。
 
-use super::{CatalogRef, Design, EntityKey, KindDef};
+use super::criteria::{declared, key_covers};
+use super::{BudgetKind, CatalogRef, Design, EntityKey, KindDef, RequirementInput, Verification};
 use crate::diagnostic::Diagnostic;
 use crate::id::Id;
 use crate::path::{ParamPath, SettingPath, SettingScope};
@@ -23,7 +24,75 @@ pub struct UnreadHead {
     pub catalog: Option<CatalogRef>,
 }
 
+/// 飛ばしたファイルの欄。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Kept<T> {
+    /// 何が書かれているか分からない（構文の誤りか、その欄自身の誤り）
+    #[default]
+    Unclear,
+    Known(T),
+}
+
+impl<T> Kept<T> {
+    /// 値が `of` に当たるか、分からないので当たるかもしれないか。
+    fn may_be(&self, of: impl FnOnce(&T) -> bool) -> bool {
+        match self {
+            Self::Unclear => true,
+            Self::Known(v) => of(v),
+        }
+    }
+}
+
+/// 飛ばした要求のファイルから拾ったもの。どの判定がその要求を基準にするはずだったかと、適合表の文にだけ使う
+/// （制約の値は読まない。読めないファイルの値を基準にしないため）。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UnreadRequirement {
+    pub label: Option<String>,
+    pub statement: Option<String>,
+    pub statement_en: Option<String>,
+    pub verify: Kept<Verification>,
+    pub input: Kept<Option<RequirementInput>>,
+}
+
 impl Design {
+    /// 読めなかった要求のうち、バジェット `kind` の上限を決めるかもしれないもの。
+    pub fn unread_budget_limits(&self, kind: BudgetKind) -> Vec<Target> {
+        self.unread_requirements_with(|r| r.verify.may_be(|v| v.budget == Some(kind)))
+    }
+
+    /// 読めなかった要求のうち、解析 `analysis` の判定 `key` の基準になるかもしれないもの（[`Design::criterion`] と同じ当て方）。
+    pub fn unread_criteria(&self, analysis: &str, key: &str) -> Vec<Target> {
+        if declared(analysis, key).is_none() {
+            return Vec::new();
+        }
+        self.unread_requirements_with(|r| {
+            r.verify.may_be(|v| {
+                let check = v.check.as_deref();
+                v.analysis.as_deref() == Some(analysis) && check.is_some_and(|c| key_covers(c, key))
+            })
+        })
+    }
+
+    /// 読めなかった要求のうち、解析の入力 `input` を与えるかもしれないもの。
+    pub fn unread_inputs(&self, input: RequirementInput) -> Vec<Target> {
+        self.unread_requirements_with(|r| r.input.may_be(|i| *i == Some(input)))
+    }
+
+    /// 読めなかった要求を、どの判定の基準にもしない設計（解析の入力を与えるかもしれないことは残す）。
+    /// 要求適合表が、読めた要求を、その要求の制約だけで判定するときに使う。
+    pub fn without_unread_criteria(&self) -> Self {
+        let mut out = self.clone();
+        for r in out.unread_requirements.values_mut() {
+            r.verify = Kept::Known(Verification::default());
+        }
+        out
+    }
+
+    fn unread_requirements_with(&self, of: impl Fn(&UnreadRequirement) -> bool) -> Vec<Target> {
+        let found = self.unread_requirements.iter().filter(|(_, r)| of(r));
+        found.map(|(id, _)| Target::requirement(id, None)).collect()
+    }
+
     /// 読めなかったファイル（そのファイルが書くものと、理由の診断）。同じ ID を別のファイルから読めたものは数えない。
     pub fn unread_files(&self) -> impl Iterator<Item = (&Target, &Diagnostic)> {
         self.load_diagnostics
@@ -170,6 +239,7 @@ fn writes(file: &Target, target: &Target) -> bool {
         | (Target::Maneuver { id: a, .. }, Target::Maneuver { id: b, .. })
         | (Target::Phase { id: a, .. }, Target::Phase { id: b, .. })
         | (Target::Configuration { id: a, .. }, Target::Configuration { id: b, .. })
+        | (Target::Requirement { id: a, .. }, Target::Requirement { id: b, .. })
         | (Target::Catalog { id: a, .. }, Target::Catalog { id: b, .. }) => a == b,
         _ => file == target,
     }
@@ -290,6 +360,46 @@ mod tests {
             .insert(Id::from("BAT"), crate::design::Part::new("BAT"));
         assert!(d.unread_file(&part_file("BAT")).is_none());
         assert!(d.unread_parts(None).is_empty());
+    }
+
+    /// 拾えた確かめる先で、基準を失った判定を絞る。分からない要求は、どの判定の基準でもありうる。
+    #[test]
+    fn a_skipped_requirement_counts_only_for_the_criteria_it_may_set() {
+        let verify = Verification {
+            analysis: Some("comm.link_budget".into()),
+            check: Some("margin".into()),
+            budget: None,
+        };
+        let known = UnreadRequirement {
+            verify: Kept::Known(verify),
+            input: Kept::Known(None),
+            ..Default::default()
+        };
+        let mut d = Design::default();
+        d.unread_requirements.insert("R_LINK".to_owned(), known);
+        let link = [Target::requirement("R_LINK", None)];
+        assert_eq!(d.unread_criteria("comm.link_budget", "margin:s@GS"), link);
+        assert!(d.unread_criteria("comm.link_budget", "pfd:s@GS").is_empty());
+        assert!(d.unread_budget_limits(BudgetKind::Mass).is_empty());
+        assert!(
+            d.unread_inputs(RequirementInput::MissionDuration)
+                .is_empty()
+        );
+
+        d.unread_requirements
+            .insert("R_ANY".to_owned(), UnreadRequirement::default());
+        assert_eq!(
+            d.unread_criteria("comm.link_budget", "margin:s@GS").len(),
+            2
+        );
+        let any = [Target::requirement("R_ANY", None)];
+        assert_eq!(d.unread_budget_limits(BudgetKind::Mass), any);
+        // 宣言の無い判定は基準を要求から取らないので、要求が読めなくても変わらない
+        assert!(d.unread_criteria("comm.link_budget", "other").is_empty());
+
+        let own = d.without_unread_criteria();
+        assert!(own.unread_budget_limits(BudgetKind::Mass).is_empty());
+        assert_eq!(own.unread_inputs(RequirementInput::MissionDuration), any);
     }
 
     /// ケースやモードは、中の属性を指す対象でも、それを書くファイルに当たる。別の ID には当たらない。

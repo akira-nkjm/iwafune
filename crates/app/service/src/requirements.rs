@@ -29,7 +29,8 @@ use crate::query::requirements::constraint_view;
 use crate::session::Session;
 use crate::workspace::Workspace;
 use fune_model::Target;
-use fune_model::design::{Design, Requirement, declared_for_requirement, key_covers};
+use fune_model::design::unread::{Kept, UnreadRequirement};
+use fune_model::design::{Design, Requirement, Verification, declared_for_requirement, key_covers};
 use fune_projection::unread::unread_reason;
 use sat_analysis::spec::{Verdict, margin_order};
 use std::collections::BTreeSet;
@@ -41,21 +42,25 @@ const KEYS_SHOWN: usize = 6;
 /// 要求適合表を作る（保存済みの設計。ID 順）。
 pub fn compliance(ws: &Workspace) -> Result<ComplianceReport> {
     let session = Session::open(ws, &[])?;
-    let rows: Vec<ComplianceRow> = session
-        .snapshot()
-        .design
-        .requirements
-        .values()
-        .map(|r| row(&session, r))
+    let design = &session.snapshot().design;
+    let read = design.requirements.values().map(|r| row(&session, r));
+    let unread = design.unread_requirements.iter();
+    let mut rows: Vec<ComplianceRow> = read
+        .chain(unread.map(|(id, r)| unread_row(design, id, r)))
         .collect();
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
     let summary = summarize(&rows);
     Ok(ComplianceReport { rows, summary })
 }
 
-/// 適合表が「失敗」か（`fune requirement compliance` の終了コード）: 違反の行がある。`deny_unverified` なら確かめられない行も。
+/// 適合表が「失敗」か（`fune requirement compliance` の終了コード）: 違反の行か、要求のファイルが読めない行がある
+/// （何を求めていたかも分からないので、確かめた結果として扱わない）。`deny_unverified` なら確かめられない行も。
 /// 警告は失敗にしない。`--json` でも表でも同じ判定を使う。
 pub fn fails(report: &ComplianceReport, deny_unverified: bool) -> bool {
-    report.summary.violation > 0 || (deny_unverified && report.summary.not_verified > 0)
+    let unreadable = |r: &ComplianceRow| r.reason == Some(NotVerifiedReason::UnreadableFile);
+    report.summary.violation > 0
+        || report.rows.iter().any(unreadable)
+        || (deny_unverified && report.summary.not_verified > 0)
 }
 
 fn row(session: &Rc<Session>, r: &Requirement) -> ComplianceRow {
@@ -84,7 +89,7 @@ fn row(session: &Rc<Session>, r: &Requirement) -> ComplianceRow {
         statement: r.statement.clone(),
         statement_en: r.statement_en.clone(),
         quantity: r.quantity.clone(),
-        constraint: constraint_view(r),
+        constraint: Some(constraint_view(r)),
         source: r.source.as_ref().map(ToString::to_string),
         derives_from: r.derives_from.iter().map(ToString::to_string).collect(),
         verify: r.verify.clone(),
@@ -99,6 +104,41 @@ fn row(session: &Rc<Session>, r: &Requirement) -> ComplianceRow {
         decisive_case: decided.case,
         margin: decided.margin,
         cases,
+    }
+}
+
+/// ファイルが読めなかった要求の行（拾えた文だけを出し、判定はしない）。
+fn unread_row(design: &Design, id: &str, r: &UnreadRequirement) -> ComplianceRow {
+    let detail = unread_reason(design, &Target::requirement(id, None));
+    let case = unverified(None, NotVerifiedReason::UnreadableFile, detail);
+    let verify = match &r.verify {
+        Kept::Known(v) => v.clone(),
+        Kept::Unclear => Verification::default(),
+    };
+    ComplianceRow {
+        id: id.to_owned(),
+        label: fune_model::display_name::name_or_id(r.label.as_deref(), id),
+        statement: r.statement.clone().unwrap_or_default(),
+        statement_en: r.statement_en.clone(),
+        quantity: String::new(),
+        constraint: None,
+        source: None,
+        derives_from: Vec::new(),
+        verify,
+        input: None,
+        verdict: None,
+        reason: case.reason,
+        detail: case.detail.clone(),
+        message: None,
+        message_en: None,
+        value: None,
+        check: None,
+        decisive_case: None,
+        margin: None,
+        cases: vec![ComplianceCase {
+            decisive: true,
+            ..case
+        }],
     }
 }
 
@@ -175,7 +215,15 @@ fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> Compli
         return unverified(case, NotVerifiedReason::UnknownTarget, detail);
     }
     // 同じ基準に効くほかの要求を外して、この要求の制約だけで判定する（外した設計は読み込み済みの設計から作る）
-    let draft = session.draft(&remove_ops(&design.criterion_siblings(r)));
+    // 読めない要求は自分の行を持つので、ほかの要求の判定は止めない
+    let draft = session
+        .draft(&remove_ops(&design.criterion_siblings(r)))
+        .map(|d| {
+            if d.snapshot().design.unread_requirements.is_empty() {
+                return d;
+            }
+            d.variant("own_criteria", Design::without_unread_criteria)
+        });
     if let Some(kind) = r.verify.budget {
         return judge_budget(draft, kind, case);
     }

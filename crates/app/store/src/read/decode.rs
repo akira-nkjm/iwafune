@@ -5,7 +5,7 @@
 use super::files::FileSet;
 use super::{profile, spans};
 use crate::layout::{self, FileRole};
-use fune_model::design::unread::{TOML_SCHEMA, TOML_SYNTAX};
+use fune_model::design::unread::{Kept, TOML_SCHEMA, TOML_SYNTAX, UnreadRequirement};
 use fune_model::design::{AnalysisSystem, Design, Project};
 use fune_model::id::Id;
 use fune_model::{Diagnostic, Severity, Target};
@@ -296,10 +296,16 @@ impl Decoder<'_> {
                 v.id = Id::new(id);
                 g.configurations.insert(Id::new(id), v);
             }),
-            FileRole::Requirement(id) => self.read_into(path, |g, mut v: d::Requirement| {
-                v.id = Id::new(id);
-                g.requirements.insert(Id::new(id), v);
-            }),
+            FileRole::Requirement(id) => match self.parse::<d::Requirement>(path) {
+                Some(mut v) => {
+                    v.id = Id::new(id);
+                    self.design.requirements.insert(Id::new(id), v);
+                }
+                None => {
+                    let kept = self.kept_requirement(path);
+                    self.design.unread_requirements.insert(id.clone(), kept);
+                }
+            },
             FileRole::Conditions(name) => self.read_conditions(path, name),
             FileRole::Ground(id) => self.read_into(path, |g, mut v: d::GroundStationSettings| {
                 v.id = id.clone();
@@ -318,6 +324,21 @@ impl Decoder<'_> {
                 None,
                 "This file matches none of the directory conventions (docs/model.md §11), so it is ignored".into(),
             ),
+        }
+    }
+
+    /// 飛ばす要求のファイルから、確かめる先・入力・文だけを拾う（`Design::unread_requirements`）。
+    fn kept_requirement(&self, path: &str) -> UnreadRequirement {
+        let Some(table) = self.text(path).and_then(|t| t.parse::<toml::Table>().ok()) else {
+            return UnreadRequirement::default();
+        };
+        let written = |key: &str| Some(table.get(key)?.as_str()?.to_owned());
+        UnreadRequirement {
+            label: written("label"),
+            statement: written("statement"),
+            statement_en: written("statement_en"),
+            verify: kept(&table, "verify"),
+            input: kept(&table, "input"),
         }
     }
 
@@ -360,5 +381,13 @@ fn file_id(role: &FileRole) -> Option<&str> {
         | FileRole::Ground(id)
         | FileRole::View(id) => Some(id),
         _ => None,
+    }
+}
+
+/// 表 `table` の欄 `key`（書かれていなければ既定の値。書かれているのに読めなければ分からない）。
+fn kept<T: DeserializeOwned + Default>(table: &toml::Table, key: &str) -> Kept<T> {
+    match table.get(key) {
+        None => Kept::Known(T::default()),
+        Some(v) => v.clone().try_into().map_or(Kept::Unclear, Kept::Known),
     }
 }

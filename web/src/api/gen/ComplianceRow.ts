@@ -11,7 +11,11 @@ import type { Verification } from "./Verification";
 /**
  * 適合表の 1 行（要求 1 つ）。判定は確かめたケースのうち、違反 > 確かめられない > 警告 > 良の順に最も悪いもの。
  */
-export type ComplianceRow = { id: string, label: string, statement: string, statement_en: string | null, quantity: string, constraint: ConstraintView, source: string | null, 
+export type ComplianceRow = { id: string, label: string, statement: string, statement_en: string | null, quantity: string, 
+/**
+ * 制約（要求のファイルが読めなければ null）
+ */
+constraint: ConstraintView | null, source: string | null, 
 /**
  * 上位の要求の ID
  */
