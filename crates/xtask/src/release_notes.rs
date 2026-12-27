@@ -49,8 +49,10 @@ pub fn collect(root: &Path, version: &str) -> Result<(PathBuf, usize)> {
             all.push_str(&new);
         }
     }
-    fs::write(&target, render(&notes))
-        .with_context(|| format!("cannot write {}", target.display()))?;
+    // 別の名前に書いてから置き換える（書き込みが途中で止まっても、今あるノートは残る）
+    let new = dir.join(format!("{version}.md.new"));
+    fs::write(&new, render(&notes)).with_context(|| format!("cannot write {}", new.display()))?;
+    fs::rename(&new, &target).with_context(|| format!("cannot write {}", target.display()))?;
     // 書き終えてから消す（途中で止まっても断片は残る）
     for file in &fragments {
         fs::remove_file(file).with_context(|| format!("cannot remove {}", file.display()))?;

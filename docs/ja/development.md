@@ -146,7 +146,8 @@ Playwright で 1440×900・2 倍の解像度・ライトテーマの画面を、
 
 1. `develop` へのプルリクエストで版を上げます（`Cargo.toml` の `[workspace.package] version` と `web/package.json` の `version` を同じ値にし、
    `Cargo.lock` と、`docs/guide/install.md` とその日本語版の出力例も合わせます）。続けて `cargo xtask release-notes` を実行し、できたファイルを整えます。
-   大事な項目を先に置き、前の版の既知の制限のうち、まだ残っているものを書き足します。
+   大事な項目を先に置き、前の版の既知の制限のうち、まだ残っているものを書き足します。できたファイルと、消えた元のファイルをコミットします。
+   `release-notes/next/` が空のとき（使う人が気づく変更がないとき）は、コマンドが止まります。その旨を 1 文で書いた `release-notes/X.Y.Z.md` を手で作ります。
 2. `develop` から `main` へのプルリクエストを開きます。release.yml は、版が整合していて未リリースであること、`release-notes/X.Y.Z.md` があること、
    `release-notes/next/` にファイルが残っていないことを確かめます。手順 1 のあとに変更がマージされていたら、`develop` でもう一度コマンドを実行します。新しい項目が同じファイルに足されます。
 3. マージします。release.yml がコンテナイメージを公開し（[image.yml](../../.github/workflows/image.yml)）、バイナリをビルドして、タグ `vX.Y.Z` とその GitHub Release を作ります。
@@ -155,12 +156,14 @@ Playwright で 1440×900・2 倍の解像度・ライトテーマの画面を、
 ### 緊急の修正の手順
 
 1. `develop` ではなく `main` からブランチを作ります: `git switch -c hotfix-<Issue の番号>-<短い名前> origin/main`。
-2. 修正とそのテスト、`release-notes/next/` のファイル、新しいパッチ版の番号（週 1 回のリリースと同じファイル）をコミットし、`cargo xtask release-notes` を実行します。
+2. 修正とそのテスト、`release-notes/next/` のファイル、新しいパッチ版の番号（週 1 回のリリースと同じファイル）を入れます。続けて `cargo xtask release-notes` を実行し、その結果もコミットします。
    修正がすでに `develop` にあるときは、`git cherry-pick` で取り込みます。
 3. `main` へのプルリクエストを開きます。同じ検査が動き、マージするとリリースされます。
 4. すぐにプルリクエストで `main` を `develop` に戻し、次の週のリリースにも修正が入るようにします。`Closes #<Issue の番号>` はこのプルリクエストに書きます。
    既定のブランチは `develop` なので、`main` へのプルリクエストでは Issue が閉じません。衝突したら、代わりに `develop` から作ったブランチに `main` をマージします。`develop` の版がもう新しくなっていたら、新しいほうの版を残します。
-   修正がもともと `develop` にあったときは、`release-notes/next/` のそのファイルを消し、同じ修正が 2 回載らないようにします。
+   修正がもともと `develop` にあったときは、`release-notes/next/` のそのファイルを消します。もう次の版のファイルにまとめてあれば、その項目を消します。同じ修正が 2 回載らないようにするためです。
+
+このコマンドと検査が `main` に入るのは 0.15.0 からです。0.14.0 の緊急の修正では、ノートのファイルとコマンドを省き、公開したあとで GitHub Release にノートを貼ります。
 
 ### beta 版
 

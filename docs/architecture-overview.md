@@ -385,7 +385,8 @@ When you add a rule, add it to xtask too. When you add a feature, add one line t
 ## 10. Release and distribution
 
 Daily work goes to `develop` through pull requests. `main` only receives pull requests, from `develop` or, for an urgent fix, from a branch made from `main`, and each one is a release
-([the steps](development.md#branches-and-releases)). Before that pull request, collect the release notes with `cargo xtask release-notes` and set the same version in `[workspace.package] version` in [Cargo.toml](../Cargo.toml) and `version` in [web/package.json](../web/package.json).
+([the steps](development.md#branches-and-releases)). Before that pull request, set the same version in `[workspace.package] version` in [Cargo.toml](../Cargo.toml) and `version` in [web/package.json](../web/package.json),
+and then collect the release notes for it with `cargo xtask release-notes`.
 
 [release.yml](../.github/workflows/release.yml) does the rest:
 

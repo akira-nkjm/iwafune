@@ -382,7 +382,8 @@ CLI とサーバーは起動時に `install_cached_datasets` を呼んで、キ�
 ## 10. リリースと配布
 
 日々の作業はプルリクエストで `develop` に入ります。`main` が受け取るのはプルリクエストだけで、`develop` からか、緊急の修正なら `main` から作ったブランチからです。そのたびに 1 回のリリースになります
-（[手順](development.md#ブランチとリリース)）。そのプルリクエストを出す前に、`cargo xtask release-notes` でリリースノートをまとめ、[Cargo.toml](../../Cargo.toml) の `[workspace.package] version` と [web/package.json](../../web/package.json) の `version` に同じバージョンを設定します。
+（[手順](development.md#ブランチとリリース)）。そのプルリクエストを出す前に、[Cargo.toml](../../Cargo.toml) の `[workspace.package] version` と [web/package.json](../../web/package.json) の `version` に同じバージョンを設定し、
+続けて `cargo xtask release-notes` で、そのバージョンのリリースノートをまとめます。
 
 残りは [release.yml](../../.github/workflows/release.yml) が行います。
 

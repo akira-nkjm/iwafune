@@ -61,7 +61,8 @@ jobs:
               echo "::error::release-notes/$version.md is missing; run cargo xtask release-notes after the version bump"
               exit 1
             fi
-            if compgen -G 'release-notes/next/*.md' > /dev/null; then
+            # Any file, also a hidden one
+            if [ -d release-notes/next ] && [ -n "$(find release-notes/next -type f)" ]; then
               echo "::error::release-notes/next still has notes that are not in release-notes/$version.md; run cargo xtask release-notes"
               exit 1
             fi
