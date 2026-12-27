@@ -11,15 +11,20 @@ function Editing({ revision }: { revision: string }) {
   return String(useEditingFrom(revision));
 }
 
-/** キャッシュの設計が r2 のときに編集を送り、返事を待つ間の r1・r2 についての結果と、送った revision を返す */
-async function whileSending(edit: Pick<OpsRequest, "revision">) {
+const designAt = (revision: string) => ({
+  ...fixture,
+  project: { ...fixture.project, revision },
+});
+
+/**
+ * キャッシュの設計が r2 のときに編集を送り、返事を待つ間の r1・r2 についての結果と、送った revision を返す。
+ * `reloaded` は、編集を始めてから送るまでの間に読み直した設計の revision
+ */
+async function whileSending(edit: Pick<OpsRequest, "revision">, reloaded?: string) {
   const fetcher = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {}));
   vi.stubGlobal("fetch", fetcher);
   const client = new QueryClient();
-  client.setQueryData(keys.design, {
-    ...fixture,
-    project: { ...fixture.project, revision: "r2" },
-  });
+  client.setQueryData(keys.design, designAt("r2"));
   const editing = (revision: string) =>
     renderToStaticMarkup(
       <QueryClientProvider client={client}>
@@ -27,9 +32,18 @@ async function whileSending(edit: Pick<OpsRequest, "revision">) {
       </QueryClientProvider>,
     ) === "true";
   expect([editing("r1"), editing("r2")]).toEqual([false, false]);
+  const options = applyOpsOptions(client);
+  const { onMutate } = options;
   void client
     .getMutationCache()
-    .build(client, applyOpsOptions(client))
+    .build(client, {
+      ...options,
+      onMutate: async (...args) => {
+        const before = await onMutate?.(...args);
+        if (reloaded) client.setQueryData(keys.design, designAt(reloaded));
+        return before as NonNullable<typeof before>;
+      },
+    })
     .execute({ ops: [], summary: "", ...edit });
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
   const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
@@ -42,4 +56,8 @@ it("送っている編集は、もとにした設計についてだけ編集中�
 
 it("もとの設計を持たない編集は、キャッシュにある設計をもとにしたものとみなす", async () => {
   expect(await whileSending({})).toEqual({ sent: "r2", r1: false, r2: true });
+});
+
+it("編集を始めてから送るまでに設計を読み直しても、記録した revision を送る", async () => {
+  expect(await whileSending({}, "r3")).toEqual({ sent: "r2", r1: false, r2: true });
 });

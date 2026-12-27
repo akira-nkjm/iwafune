@@ -136,9 +136,17 @@ async function onRejected(qc: QueryClient, e: ApiError, summary: string, paths: 
   });
 }
 
-/** 編集のもとにした設計の revision。編集が持っていなければ、キャッシュにある設計のもの */
-function baseRevision(qc: QueryClient, req: { revision?: string }): string | null {
-  return req.revision ?? currentRevision(qc);
+/**
+ * 編集ごとの、もとにした設計の revision。`onMutate` で決めて `mutationFn` で送る。`onMutate` の結果は `mutationFn` に渡らず、
+ * 間に設計を読み直すことがあるので、それぞれがキャッシュを読むと、記録した revision と送る revision がずれる
+ */
+const bases = new WeakMap<object, string | null>();
+
+/** 編集のもとにした設計の revision を決めて残す。編集が持っていなければ、キャッシュにある設計のもの */
+function fixBase(qc: QueryClient, req: { revision?: string }): string | null {
+  const revision = req.revision ?? currentRevision(qc);
+  bases.set(req, revision);
+  return revision;
 }
 
 /** 編集の mutation の設定（送り先だけが違う。`useEdit` と、hook を通さない検査が使う） */
@@ -150,8 +158,8 @@ export function editOptions<R extends { summary: string; revision?: string }>(
 ): UseMutationOptions<ApplyResult, ApiError, R, Before> {
   return {
     mutationKey: keys.applyOps,
-    onMutate: (req) => ({ totals: snapshot(qc), revision: baseRevision(qc, req) }),
-    mutationFn: (req) => send(req, baseRevision(qc, req)),
+    onMutate: (req) => ({ totals: snapshot(qc), revision: fixBase(qc, req) }),
+    mutationFn: (req) => send(req, bases.get(req) ?? fixBase(qc, req)),
     onSuccess: (r, req, before) =>
       onApplied(qc, r, req.summary, pathsOf(req), before?.totals ?? new Map(), retiredOf?.(req)),
     onError: (e, req) => onRejected(qc, e, req.summary, pathsOf(req)),
