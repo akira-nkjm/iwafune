@@ -5,6 +5,7 @@
 //! どの力を入れてどれを外すかは sat-astro（`ForceConfig::element_orbit_with_craft`）が決める。ここは値を集めて渡すだけ。
 
 use crate::Context;
+use crate::malformed::{is_malformed_attr, optional};
 use crate::missing::MissingInputs;
 use crate::orbit::decay_drag_area;
 use crate::quantity::setting_opt;
@@ -17,20 +18,30 @@ use sat_astro::force::{CraftValues, ELEMENT_ORBIT_ZONAL_DEGREE, ElementOrbitForc
 
 /// 設計の機体の値（足りない値は `None`。足りないことは不足入力にしない: 力を外して伝える）。
 pub(crate) fn craft_values(ctx: &Context<'_>) -> CraftValues {
+    optional(ctx, read)
+}
+
+fn read(ctx: &Context<'_>) -> CraftValues {
     // 足りない入力の記録は使わない（解析の入力としての不足は、その解析自身が知らせる）
     let mut sink = MissingInputs::new();
     // 質量の不足（欄が空の部品）があるときは、部分合計を機体質量にせず「質量なし」として力を外す
     let mut mass_missing = MissingInputs::new();
-    let mass_kg = crate::mass_geometry::summary(ctx, &mut mass_missing)
+    let mass_kg = crate::mass_geometry::mass_and_center(ctx, &mut mass_missing)
         .filter(|_| mass_missing.is_empty())
-        .map(|s| s.total_mass.value());
+        .map(|(mass, _)| mass.value());
     let decay = ctx.orbit_settings().and_then(|o| o.decay.as_ref());
     let given = decay_drag_area(ctx, decay, &mut sink);
     // 書かれているのに読めない面積は「未指定」ではない: 部品の箱へ黙って替えず、面積なしとして力を外す
     let drag_written = decay.is_some_and(|d| d.drag_area.is_some());
+    // 形の誤った寸法の部品があるときも同じ: その部品を除いた箱の面積は小さすぎる
+    let box_unreadable = ctx
+        .resolved
+        .parts
+        .values()
+        .any(|p| is_malformed_attr(p, "size"));
     let boxes: Vec<InterferenceBox> = match given {
         Some(_) => Vec::new(),
-        None if drag_written => Vec::new(),
+        None if drag_written || box_unreadable => Vec::new(),
         None => crate::body_boxes::boxes(ctx)
             .boxes
             .into_iter()

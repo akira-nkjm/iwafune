@@ -1,6 +1,7 @@
 import type { DiagramModel } from "../model";
 import { aspectMiss, type DiagramLayout, extentOf, type Pt, type Size } from "./geometry";
 import { besideOrBelow } from "./grid";
+import { endNameBoxes, overlaps } from "./labels";
 
 /** 線の混み具合（自動配置の候補を比べるための値） */
 export interface LineStats {
@@ -23,8 +24,8 @@ function crosses(h: Segment, v: Segment): boolean {
   return v.a.x > x0 && v.a.x < x1 && h.a.y > y0 && h.a.y < y1;
 }
 
-/** 自動配置の結果の、線の交差・折れ・長さ */
-export function lineStats(model: DiagramModel, layout: DiagramLayout): LineStats {
+/** 2 本の線が端子かネットを共有するか（つながっているので、交差・重なりに数えない） */
+function connected(model: DiagramModel): (a: string, b: string) => boolean {
   const ends = new Map(
     model.edges.map((e) => [
       e.id,
@@ -32,29 +33,63 @@ export function lineStats(model: DiagramModel, layout: DiagramLayout): LineStats
     ]),
   );
   const nets = new Map(model.edges.map((e) => [e.id, e.nets]));
-  const shareEnd = (a: string, b: string) => {
+  return (a, b) => {
     const [as, at] = ends.get(a) ?? [];
     const [bs, bt] = ends.get(b) ?? [];
     const na = nets.get(a) ?? [];
     return as === bs || at === bt || (nets.get(b) ?? []).some((n) => na.includes(n));
   };
+}
+
+/** 経路を水平と垂直の線分に分ける */
+function segmentsOf(routes: ReadonlyMap<string, Pt[]>): {
+  horizontal: Segment[];
+  vertical: Segment[];
+} {
   const horizontal: Segment[] = [];
   const vertical: Segment[] = [];
+  for (const [edge, pts] of routes)
+    pts.slice(1).forEach((b, i) => {
+      const a = pts[i] as Pt;
+      if (a.y === b.y && a.x !== b.x) horizontal.push({ a, b, edge });
+      else if (a.x === b.x && a.y !== b.y) vertical.push({ a, b, edge });
+    });
+  return { horizontal, vertical };
+}
+
+/** 交わる線の組（水平の線分と垂直の線分の組ごとに 1 つ。つながっている線どうしは除く） */
+function crossingPairs(
+  model: DiagramModel,
+  { horizontal, vertical }: ReturnType<typeof segmentsOf>,
+): [string, string][] {
+  const shareEnd = connected(model);
+  return horizontal.flatMap((h) =>
+    vertical
+      .filter((v) => h.edge !== v.edge && !shareEnd(h.edge, v.edge) && crosses(h, v))
+      .map((v): [string, string] => [h.edge, v.edge]),
+  );
+}
+
+/** ほかの線と交わる線の ID（数え方は lineStats の交差と同じ） */
+export const crossingEdges = (
+  model: DiagramModel,
+  routes: ReadonlyMap<string, Pt[]>,
+): Set<string> => new Set(crossingPairs(model, segmentsOf(routes)).flat());
+
+/** 自動配置の結果の、線の交差・折れ・長さ */
+export function lineStats(model: DiagramModel, layout: DiagramLayout): LineStats {
+  const shareEnd = connected(model);
   let bends = 0;
   let length = 0;
-  for (const [edge, pts] of layout.routes) {
+  for (const pts of layout.routes.values()) {
     bends += Math.max(0, pts.length - 2);
     pts.slice(1).forEach((b, i) => {
       const a = pts[i] as Pt;
       length += Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-      if (a.y === b.y && a.x !== b.x) horizontal.push({ a, b, edge });
-      else if (a.x === b.x && a.y !== b.y) vertical.push({ a, b, edge });
     });
   }
-  let crossings = 0;
-  for (const h of horizontal)
-    for (const v of vertical)
-      if (h.edge !== v.edge && !shareEnd(h.edge, v.edge) && crosses(h, v)) crossings++;
+  const { horizontal, vertical } = segmentsOf(layout.routes);
+  const crossings = crossingPairs(model, { horizontal, vertical }).length;
   let overlaps = 0;
   for (const segs of [horizontal, vertical])
     for (const [i, a] of segs.entries())
@@ -110,6 +145,12 @@ export function frameCrossings(model: DiagramModel, layout: DiagramLayout): numb
   return n;
 }
 
+/** 線の端に書く端子の名前どうしが重なる組の数 */
+export function nameOverlaps(model: DiagramModel, layout: DiagramLayout): number {
+  const names = endNameBoxes(model.edges, layout.routes);
+  return names.reduce((n, a, i) => n + names.slice(i + 1).filter((b) => overlaps(a, b)).length, 0);
+}
+
 /** 平行な 2 つの線分が同じ直線の上で 1 px より長く重なるか */
 function collinear(a: Segment, b: Segment): boolean {
   const horizontal = a.a.y === a.b.y;
@@ -125,7 +166,7 @@ function collinear(a: Segment, b: Segment): boolean {
  * 重くは見ない（交差には飛び越しを描くので読める）。経路の見つからない線は、どの候補よりも悪くする。
  */
 export const COST = {
-  crossing: 0.5,
+  crossing: 1,
   overlap: 4,
   aspect: 8,
   bend: 0.4,
@@ -133,6 +174,8 @@ export const COST = {
   unrouted: 20,
   /** 関係の無い枠の中を通る線 1 本 */
   frame: 1,
+  /** 重なって読めない端子の名前 1 組 */
+  names: 2,
 } as const;
 
 /** 候補の費用（小さいほど読みやすい）。線の無い枠（`unlinked`）を下か右に置いたあとの全体の形で比べる */
@@ -146,6 +189,7 @@ export function layoutCost(
   return (
     COST.unrouted * (layout.unrouted?.size ?? 0) +
     COST.frame * frameCrossings(model, layout) +
+    COST.names * nameOverlaps(model, layout) +
     COST.crossing * s.crossings +
     COST.overlap * s.overlaps +
     COST.aspect * aspectMiss(whole.width, whole.height) +

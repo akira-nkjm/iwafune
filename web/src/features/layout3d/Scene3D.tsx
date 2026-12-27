@@ -15,9 +15,9 @@ import {
   type Box3D,
   bodyGeometry,
   boxMaterial,
+  CONE_OPACITY,
+  type Cone3D,
   ellipsoidRings,
-  FOV_OPACITY,
-  type Fov3D,
   pickBox,
   type Q4,
   type SunArrow,
@@ -60,7 +60,7 @@ export function Scene3D({
   home = 0,
   zoom = null,
   roll = null,
-  fovs = [],
+  cones = [],
   sun = null,
 }: {
   boxes: Box3D[];
@@ -79,8 +79,8 @@ export function Scene3D({
   helpers?: SceneHelpers;
   /** 視点を寄せる部品（ツリーで押したとき。描いていない部品なら何もしない） */
   focus?: FocusRequest | null;
-  /** 視野の円錐（`helpers.fov` のときだけ描く） */
-  fovs?: Fov3D[];
+  /** 視野と噴流の円錐（`helpers.fov`・`helpers.plume` のときだけ描く） */
+  cones?: Cone3D[];
   /** 太陽の矢印（機体座標系の方向で、原点から描く。無ければ描かない。出し入れは呼び出し側が `helpers.sun` で決める） */
   sun?: SunArrow | null;
   /** ホームポジションに戻す依頼（押した回数。0 は依頼なし）。増えるたびに初めの向きへ戻し、全体が収まるまで引く */
@@ -92,11 +92,15 @@ export function Scene3D({
 }) {
   const { scheme, tone, ui } = useHex();
   const [target, setTarget] = useState<Mesh | null>(null);
-  // 押したときの画面の位置（離したときに動いていればドラッグ）
-  const pressed = useRef<{ x: number; y: number } | null>(null);
-  const dragged = (e: MouseEvent) =>
+  // 押したときの画面の位置（離したときに動いていればドラッグ）と、つまみ（TransformControls）を押したか
+  const pressed = useRef<{ x: number; y: number; handle: boolean } | null>(null);
+  // つまみの `onMouseDown` は、同じ押下の `onPointerDown` より先に呼ばれる。そこで立て、`onPointerDown` が読んで下ろす
+  const handlePressed = useRef(false);
+  // 選択を変えない押下: つまみを押したとき（奥の部品にも当たるため）と、ドラッグしたとき
+  const keepsSelection = (e: MouseEvent) =>
     pressed.current !== null &&
-    Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > CLICK_SLOP_PX;
+    (pressed.current.handle ||
+      Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > CLICK_SLOP_PX);
   // TransformControls を掴んだときの位置・姿勢（離したときに動いたかを比べる）
   const grabbed = useRef<{ p: Vector3; q: Quaternion } | null>(null);
   // 失敗の復元の世代: 形態を替えたとき（全部品）・その部品の保存済みの姿勢が更新されたとき（その部品）に進める。
@@ -128,10 +132,11 @@ export function Scene3D({
       focus={focus}
       gizmo={helpers.gizmo}
       onPointerDown={(e) => {
-        pressed.current = { x: e.clientX, y: e.clientY };
+        pressed.current = { x: e.clientX, y: e.clientY, handle: handlePressed.current };
+        handlePressed.current = false;
       }}
       onPointerMissed={(e) => {
-        if (!dragged(e)) onSelect(null);
+        if (!keepsSelection(e)) onSelect(null);
       }}
       behind={
         <>
@@ -152,13 +157,14 @@ export function Scene3D({
       }
       outside={
         <>
-          {/* 視野は全体を収める範囲（Bounds）に入れない（広い円錐で機体が小さく映らないように）。部品の位置・姿勢に置く */}
-          {helpers.fov &&
-            fovs.map((f) => {
-              const b = boxes.find((x) => x.id === f.part);
+          {/* 円錐は全体を収める範囲（Bounds）に入れない（広い円錐で機体が小さく映らないように）。部品の位置・姿勢に置く */}
+          {cones
+            .filter((c) => helpers[c.helper])
+            .map((c) => {
+              const b = boxes.find((x) => x.id === c.part);
               return b ? (
                 <group
-                  key={f.part}
+                  key={c.id}
                   position={b.position}
                   quaternion={[
                     b.orientation[1],
@@ -167,7 +173,11 @@ export function Scene3D({
                     b.orientation[0],
                   ]}
                 >
-                  <FovCone fov={f} length={dimensions.fovLength} color={b.color} />
+                  <ConeMark
+                    cone={c}
+                    length={dimensions.coneLength}
+                    color={c.helper === "plume" ? tone.orange : b.color}
+                  />
                 </group>
               ) : null;
             })}
@@ -181,6 +191,7 @@ export function Scene3D({
               rotationSnap={Math.PI / 12}
               size={0.7}
               onMouseDown={() => {
+                handlePressed.current = true;
                 grabbed.current = { p: target.position.clone(), q: target.quaternion.clone() };
               }}
               onMouseUp={() => {
@@ -213,8 +224,8 @@ export function Scene3D({
           quaternion={[b.orientation[1], b.orientation[2], b.orientation[3], b.orientation[0]]}
           onClick={(e) => {
             e.stopPropagation();
-            // 視点を回す・動かすドラッグの終わりはクリックとして扱わない（選択が奥へ移ったり外れたりしないように）
-            if (dragged(e.nativeEvent)) return;
+            // つまみの押下と、視点を回す・動かすドラッグの終わりはクリックとして扱わない（選択が奥へ移ったり外れたりしないように）
+            if (keepsSelection(e.nativeEvent)) return;
             // 光線上の当たり（近い順）のうち、箱の面（name = 部品の ID の mesh）に当たったものだけを数える。
             // 縁の線・軸の矢印の線は three の既定では 1 m 以内を通れば当たりになり、離れた部品を拾うため
             const hits = e.intersections
@@ -367,20 +378,20 @@ function CenterOfMass({
 const UP = new Vector3(0, 1, 0);
 
 /**
- * 視野の円錐（部品の位置・姿勢の group の子。部品座標。色は部品の箱と同じ）。頂点を部品の原点に、底を視線の向きに置く。three の円錐は +Y が頂点なので、
- * +Y を視線の逆向きに回し、中心を視線の向きに高さの半分ずらす。クリックの当たりには数えない。
+ * 視野・噴流の円錐（部品の位置・姿勢の group の子。部品座標。色は、視野は部品の箱と同じ、噴流はオレンジ）。頂点は API の値、底は開く向きに置く。
+ * three の円錐は +Y が頂点なので、+Y を開く向きの逆に回し、中心を頂点から開く向きに高さの半分ずらす。クリックの当たりには数えない。
  */
-function FovCone({ fov, length, color }: { fov: Fov3D; length: number; color: string }) {
-  const dir = new Vector3(...fov.dir);
-  const center = dir.clone().multiplyScalar(length / 2);
+function ConeMark({ cone, length, color }: { cone: Cone3D; length: number; color: string }) {
+  const dir = new Vector3(...cone.dir);
+  const center = new Vector3(...cone.apex).addScaledVector(dir, length / 2);
   const rotation = new Quaternion().setFromUnitVectors(UP, dir.clone().negate());
   return (
     <mesh position={center} quaternion={rotation} raycast={() => null}>
-      <coneGeometry args={[length * Math.tan(fov.halfAngle), length, 32, 1, true]} />
+      <coneGeometry args={[length * Math.tan(cone.halfAngle), length, 32, 1, true]} />
       <meshBasicMaterial
         color={color}
         transparent
-        opacity={FOV_OPACITY}
+        opacity={CONE_OPACITY[cone.helper]}
         depthWrite={false}
         side={DoubleSide}
       />

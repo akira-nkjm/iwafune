@@ -38,7 +38,10 @@ fn input_of(design: &Design, def: &AttributeDef) -> AttrInput {
             }
         }
         ValueType::Enum | ValueType::Text => AttrInput::Text,
-        ValueType::Vec3 => read_only(AttrReadOnlyReason::Vector),
+        ValueType::Vec3 => AttrInput::Vector {
+            dimension: def.declared_dimension(),
+        },
+        ValueType::Nozzles => AttrInput::Nozzles,
         ValueType::Quat => read_only(AttrReadOnlyReason::Quaternion),
         ValueType::Tensor3 => read_only(AttrReadOnlyReason::Tensor),
         ValueType::Range => read_only(AttrReadOnlyReason::Range),

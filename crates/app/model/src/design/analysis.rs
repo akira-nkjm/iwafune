@@ -145,6 +145,10 @@ pub struct PowerSettings {
     /// 解析開始時の SOC（0〜1）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_soc: Option<f64>,
+    /// 電力収支で蝕の負荷に切り替える日照率のしきい値（0〜1）。日照率がこれを下回るか 0 のとき蝕の負荷をかける
+    /// （0 なら本影の中だけ）。省略時 0.5。蝕の区間やほかの解析の日照の判定は変えない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eclipse_load_threshold: Option<f64>,
     /// 太陽電池 → バス → 負荷の変換効率
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversion_efficiency: Option<f64>,

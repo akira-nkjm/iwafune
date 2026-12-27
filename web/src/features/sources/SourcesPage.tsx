@@ -87,7 +87,7 @@ export function SourcesTable({
             <Th>{m.revision}</Th>
             <Th>{m.retrieved}</Th>
             <Th>{m.distribution}</Th>
-            <Th>{m.sha256}</Th>
+            <Th nowrap>{m.sha256}</Th>
             <Th>{m.date}</Th>
             <Th>{m.by}</Th>
             {/* sr-only は絶対配置なので、表のスクロール枠の外へ出てページの幅を広げないよう、Th を基準にする */}
@@ -104,7 +104,7 @@ export function SourcesTable({
             </Td>
             <Td>{label("source_kind", s.kind)}</Td>
             <Td>{s.label ?? "—"}</Td>
-            <Td className="max-w-[280px]">
+            <Td breakAnywhere className="max-w-[280px]">
               {s.link ? (
                 <span title={s.ref ?? s.link}>
                   <ExternalLink href={s.link} label={m.open} />
@@ -114,7 +114,9 @@ export function SourcesTable({
               )}
             </Td>
             <Td>{s.revision ?? "—"}</Td>
-            <Td mono>{s.retrieved ?? "—"}</Td>
+            <Td mono nowrap>
+              {s.retrieved ?? "—"}
+            </Td>
             <Td>{s.distribution ? label("distribution", s.distribution) : "—"}</Td>
             <Td mono className="text-ink-3">
               {s.sha256 ? (
@@ -125,7 +127,9 @@ export function SourcesTable({
                 "—"
               )}
             </Td>
-            <Td mono>{s.date ?? "—"}</Td>
+            <Td mono nowrap>
+              {s.date ?? "—"}
+            </Td>
             <Td>{s.by ?? "—"}</Td>
             <Td>
               {s.editable ? (

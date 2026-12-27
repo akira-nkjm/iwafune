@@ -8,12 +8,18 @@ export function Td({
   className,
   colSpan,
   mono,
+  nowrap,
+  breakAnywhere,
 }: {
   children?: ReactNode;
   align?: "left" | "right" | "center";
   className?: string;
   colSpan?: number;
   mono?: boolean;
+  /** 密な表（DataTable の compact）でも折り返さない短い値（記号・日付など） */
+  nowrap?: boolean;
+  /** 区切りの無い長い値（ファイルのパスなど）を、狭い幅では語の途中でも折り返す */
+  breakAnywhere?: boolean;
 }) {
   return (
     <td
@@ -23,6 +29,8 @@ export function Td({
         align === "right" && "num text-right",
         align === "center" && "text-center",
         mono && "font-mono text-[12px]",
+        nowrap && "whitespace-nowrap!",
+        breakAnywhere && "wrap-anywhere",
         className,
       )}
     >

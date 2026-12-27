@@ -115,15 +115,13 @@ describe("checkDist", () => {
 
   it("空白を含むスクリプトパスでも検査を実行する", () => {
     const original = path.join(import.meta.dirname, "check-dist.ts");
-    const script = path.join(import.meta.dirname, `.${path.basename(work)} check-dist.ts`);
+    // scripts/ には置かない（並行する no-hardcoded-colors.test.ts が列挙し、読む前に消えると落ちる）。
+    // work は名前に空白を含み、site/ の直下なので、相対の import（../src/lib/site.ts）もそのまま解決できる。
+    const script = path.join(work, "check-dist.ts");
     fs.copyFileSync(original, script);
-    try {
-      fs.writeFileSync(path.join(dist, "index.html"), '<img src="/iwafune/missing.png">');
-      const result = spawnSync(process.execPath, [script, dist], { encoding: "utf-8" });
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain("missing target");
-    } finally {
-      fs.rmSync(script);
-    }
+    fs.writeFileSync(path.join(dist, "index.html"), '<img src="/iwafune/missing.png">');
+    const result = spawnSync(process.execPath, [script, dist], { encoding: "utf-8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("missing target");
   });
 });

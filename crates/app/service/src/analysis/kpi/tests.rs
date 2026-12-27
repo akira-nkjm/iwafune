@@ -224,7 +224,7 @@ fn energy_balance_kpis_use_the_judged_operation() {
             "condition": {"epoch": "2027-04-01T00:00:00Z", "beta": null, "beta_imposed": false},
             "orbit_average_generation": 20.0, "sunlit_fraction": 0.6,
             "series": {"t": [], "channels": []},
-            "eclipses": [], "dod_limit": 0.3, "min_allowed_soc": 0.7,
+            "eclipses": [], "dod_limit": 0.3, "min_allowed_soc": 0.7, "eclipse_load_threshold": 0.5,
             "mode_loads": {"modes": []},
             "cases": [
                 balance_case(0.14, 17.4, None),
@@ -254,7 +254,7 @@ fn energy_balance_kpis_leave_out_a_case_whose_duration_was_not_evaluated() {
         "condition": {"epoch": "2027-04-01T00:00:00Z", "beta": null, "beta_imposed": false},
         "orbit_average_generation": 20.0, "sunlit_fraction": 0.6,
         "series": {"t": [], "channels": []},
-        "eclipses": [], "dod_limit": 0.3, "min_allowed_soc": 0.7,
+        "eclipses": [], "dod_limit": 0.3, "min_allowed_soc": 0.7, "eclipse_load_threshold": 0.5,
         "mode_loads": {"modes": []},
         "cases": [balance_case(0.14, 17.4, None), unavailable],
         "sequence": null,

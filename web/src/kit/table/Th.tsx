@@ -8,12 +8,15 @@ export function Th({
   children,
   align = "left",
   className,
+  nowrap,
   title,
   sort,
 }: {
   children?: ReactNode;
   align?: "left" | "right" | "center";
   className?: string;
+  /** 密な表（DataTable の compact）でも折り返さない */
+  nowrap?: boolean;
   title?: string;
   sort?: SortHeaderProps;
 }) {
@@ -25,6 +28,7 @@ export function Th({
       className={cn(
         "h-8 whitespace-nowrap px-3 font-medium text-[11px] text-ink-3 tracking-wide",
         align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left",
+        nowrap && "whitespace-nowrap!",
         className,
       )}
     >

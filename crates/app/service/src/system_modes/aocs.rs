@@ -5,6 +5,7 @@ use crate::dto::{
 };
 use crate::error::{Result, ServiceError};
 use crate::workspace::Snapshot;
+use fune_projection::malformed::checked;
 use fune_projection::{Context, MissingInputs, aocs};
 use sat_analysis::aocs::{RwUnloading, SensorFov, UnloadTime, UnloadTimeOutput};
 use sat_analysis::spec::{Analysis, Verdict};
@@ -24,6 +25,25 @@ pub(super) fn views(s: &Snapshot) -> Result<Vec<crate::dto::SystemModeView>> {
             })
         })
         .collect()
+}
+
+/// モードが 1 つも無い設計で、姿勢系の解析が使う値のうち書かれているのに読めないもの。
+/// モードがあれば各モードのカードが不足入力として出すが、カードの無い設計では出す場所が無く、確かめていないことが問題なしに見える。
+/// 書かれていないだけの値（モードが無いので決まらない姿勢則など）は数えない。
+pub(super) fn unreadable_without_modes(s: &Snapshot) -> MissingInputs {
+    let ctx = case_context(s).unwrap_or_else(|_| Context::bare(&s.design, &s.resolved));
+    // 一覧を開くだけで、軌道の数値伝播や関節の走査を待たせない（巡航の軌道は 3 つの射影で 1 回だけ組み立てる）
+    let cruises = fune_projection::context::Cruises::default();
+    let ctx = ctx.inputs_only(&cruises);
+    let mut all = MissingInputs::new();
+    for missing in [
+        checked(&ctx, |c| aocs::rw_unloading_for_mode(c, None)).err(),
+        checked(&ctx, |c| aocs::unload_time_for_mode(c, None)).err(),
+        checked(&ctx, |c| aocs::sensor_fov_for_mode(c, None)).err(),
+    ] {
+        all.extend(missing.unwrap_or_default());
+    }
+    fune_projection::unreadable::unreadable(&ctx, all)
 }
 
 /// 既定ケースの軌道条件を保つ文脈（姿勢則は各モードから選ぶので、ここでは選ばない）。
@@ -70,19 +90,19 @@ pub(super) fn mode_view(s: &Snapshot, mode: &str) -> Result<AocsModeView> {
         s,
         ctx.as_ref()
             .map_err(Clone::clone)
-            .and_then(|c| aocs::rw_unloading_for_mode(c, Some(mode))),
+            .and_then(|c| checked(c, |c| aocs::rw_unloading_for_mode(c, Some(mode)))),
     )?;
     let (unload_out, unloading) = evaluate::<UnloadTime>(
         s,
         ctx.as_ref()
             .map_err(Clone::clone)
-            .and_then(|c| aocs::unload_time_for_mode(c, Some(mode))),
+            .and_then(|c| checked(c, |c| aocs::unload_time_for_mode(c, Some(mode)))),
     )?;
     let (_, sensor_fov) = evaluate::<SensorFov>(
         s,
         ctx.as_ref()
             .map_err(Clone::clone)
-            .and_then(|c| aocs::sensor_fov_for_mode(c, Some(mode))),
+            .and_then(|c| checked(c, |c| aocs::sensor_fov_for_mode(c, Some(mode)))),
     )?;
     Ok(AocsModeView {
         attitude: crate::attitude_view::view(context, mode),

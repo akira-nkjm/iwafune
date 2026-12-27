@@ -15,9 +15,10 @@
 //! - マージンなどの既定値は持たない（解析が持つ）。区分と計算の段階は model ⇄ analysis の対応で写す。
 
 use crate::context::Context;
+use crate::malformed::{checked, optional};
 use crate::maneuver_dates;
 use crate::missing::MissingInputs;
-use crate::parts::{self, by_role};
+use crate::parts::{self, POWER_REASON, by_role};
 use crate::quantity::{qty_opt, setting_opt};
 use crate::{aocs, mass_geometry};
 use fune_model::Target;
@@ -34,7 +35,8 @@ use sat_analysis::propulsion::{
 };
 use sat_astro::force::thrust::ThrustSteering;
 use sat_units::typed::{
-    Force, Fraction, Impulse, Length, Mass, MassDensity, Power, Qty, Time, Velocity, Volume,
+    Dimensionless, Force, Fraction, Impulse, Length, Mass, MassDensity, Power, Qty, Time, Velocity,
+    Volume,
 };
 
 mod launch_window;
@@ -109,9 +111,33 @@ pub fn model_method(m: TransferMethod) -> ManeuverMethod {
     }
 }
 
-/// `propulsion.maneuvers`・`propulsion.propellant`・`propulsion.thruster_usage`（アンロードを含めない）。
+/// マヌーバの列と推薬の計算に使う入力（`propulsion.propellant` など。アンロードを含めない）。質量のバジェットの推薬や
+/// ほかの系の解析もこれを使う。噴射の電力とスラスタの定格は使わないので読まず、読めなくても止めない。
+pub fn sequence(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
+    input(ctx, Extra::None)
+}
+
+/// `propulsion.maneuvers`（噴射の電力も出す）。
 pub fn maneuvers(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
-    input(ctx, false)
+    input(ctx, Extra::FiringPower)
+}
+
+/// `propulsion.thruster_usage`（スラスタの定格と比べる）。
+pub fn thruster_usage(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
+    input(ctx, Extra::Ratings)
+}
+
+/// [`sequence`] に足して、1 つの解析だけが使う入力。**使わない解析では読まない**（書かれているのに読めない値で、それを使わない
+/// 解析まで止めないため）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Extra {
+    None,
+    /// 噴射の電力（`power`）
+    FiringPower,
+    /// 定格（`rated_*`）と最小インパルスビット
+    Ratings,
+    /// RCS でのアンロード
+    Unloading,
 }
 
 /// 推進系が有るか: マヌーバか、推進系の部品（役割 `propulsion_thruster`・`propellant_tank`）がある。
@@ -126,10 +152,10 @@ pub fn present(ctx: &Context<'_>) -> bool {
 
 /// `propulsion.dv_budget`（RCS でのアンロードの ΔV を含める）。
 pub fn dv_budget(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
-    input(ctx, true)
+    input(ctx, Extra::Unloading)
 }
 
-fn input(ctx: &Context<'_>, with_unloading: bool) -> Result<PropulsionInput, MissingInputs> {
+fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let orbit = ctx.orbit(&mut m);
     let s = ctx.design.analysis.propulsion.as_ref();
@@ -140,7 +166,7 @@ fn input(ctx: &Context<'_>, with_unloading: bool) -> Result<PropulsionInput, Mis
         &mut m,
     ) {
         Some(d) => Some(d),
-        None => mass_geometry::summary(ctx, &mut m).map(|mp| mp.total_mass),
+        None => mass_geometry::mass_and_center(ctx, &mut m).map(|(mass, _)| mass),
     };
     let ordered = ctx.design.ordered_maneuvers();
     if ordered.is_empty() {
@@ -153,12 +179,14 @@ fn input(ctx: &Context<'_>, with_unloading: bool) -> Result<PropulsionInput, Mis
         .iter()
         .filter_map(|x| maneuver(ctx, x, &mut m))
         .collect();
-    let thrusters = thrusters(ctx, &ordered, &mut m);
+    let thrusters = thrusters(ctx, &ordered, extra, &mut m);
     let tanks = tanks(ctx, &mut m);
     let thruster_tanks = tank_refs::thruster_tanks(ctx, &mut m);
     // RCS のスラスタがタンクを名指していれば、アンロードの推薬をそのタンクに数えるので、ΔV バジェット以外の解析にも入力を付ける
-    let (unloading, unloading_note) = if with_unloading || tank_refs::rcs_names_tank(ctx) {
-        unloading(ctx)
+    let (unloading, unloading_note) = if extra == Extra::Unloading || tank_refs::rcs_names_tank(ctx)
+    {
+        // アンロードの入力が足りないことは注意で知らせ、ほかの推薬の計算は止めない
+        optional(ctx, unloading)
     } else {
         (None, None)
     };
@@ -261,46 +289,56 @@ fn written_delta_v(x: &Maneuver, m: &mut MissingInputs) -> Option<Qty<Velocity>>
 
 /// `[transfer]` の日付（読めなければ不足入力に記録して外側が `None`、書かれていなければ `Some(None)`）。
 fn transfer_input(x: &Maneuver, m: &mut MissingInputs) -> Option<Option<DatedTransferInput>> {
+    // 出発・到着の日付が読めなくても、通過の誤りも記録する
+    let flybys = flyby_inputs(x, m);
     match maneuver_dates::parse(x) {
         None => Some(None),
         Some(Ok((departure, arrival))) => Some(Some(DatedTransferInput {
             departure,
             arrival,
             departure_by: departure_by(x.transfer.as_ref().and_then(|t| t.departure_by)),
-            flybys: flyby_inputs(x, m)?,
+            flybys: flybys?,
         })),
-        Some(Err((key, why))) => {
-            let field = format!("transfer.{key}");
-            m.push(Target::maneuver(x.id.as_str(), Some(&field)), why);
+        Some(Err(problems)) => {
+            for (key, why) in problems {
+                let field = format!("transfer.{key}");
+                m.push(Target::maneuver(x.id.as_str(), Some(&field)), why);
+            }
             None
         }
     }
 }
 
-/// `[[transfer.flybys]]`（日付の順。日付が読めなければ不足入力に記録して `None`、高度の下限の次元が違えば不足入力に記録する）。
+/// `[[transfer.flybys]]`（日付の順。読めない日付はすべて不足入力に記録して `None`、高度の下限の次元が違えば不足入力に記録する）。
 fn flyby_inputs(x: &Maneuver, m: &mut MissingInputs) -> Option<Vec<FlybyInput>> {
     let written = x
         .transfer
         .as_ref()
         .map(|t| t.flybys.as_slice())
         .unwrap_or_default();
-    let mut out = Vec::with_capacity(written.len());
+    let mut out = Some(Vec::with_capacity(written.len()));
     for (f, read) in written.iter().zip(maneuver_dates::parse_flybys(x)) {
         let target = Target::maneuver(x.id.as_str(), Some("transfer.flybys"));
+        // 日付が読めなくても、同じ通過の高度の誤りも記録する
+        let min_altitude = qty_opt(f.min_altitude.as_ref(), target.clone(), m);
         match read {
-            Ok((body, date)) => out.push(FlybyInput {
-                body,
-                date,
-                min_altitude: qty_opt(f.min_altitude.as_ref(), target, m),
-                powered: f.is_powered(),
-            }),
+            Ok((body, date)) => {
+                if let Some(flybys) = &mut out {
+                    flybys.push(FlybyInput {
+                        body,
+                        date,
+                        min_altitude,
+                        powered: f.is_powered(),
+                    });
+                }
+            }
             Err(why) => {
                 m.push(target, why);
-                return None;
+                out = None;
             }
         }
     }
-    Some(out)
+    out
 }
 
 /// 数値伝播で効く制約（`[constraints]`）。
@@ -328,7 +366,7 @@ pub fn mass_properties(ctx: &Context<'_>) -> Result<PropellantMassInput, Missing
     let structure = mass_geometry::mass_properties(ctx)
         .map_err(|e| m.extend(e))
         .ok();
-    let propulsion = maneuvers(ctx).map_err(|e| m.extend(e)).ok();
+    let propulsion = sequence(ctx).map_err(|e| m.extend(e)).ok();
     m.finish(|| {
         Some(PropellantMassInput {
             structure: structure?,
@@ -337,15 +375,40 @@ pub fn mass_properties(ctx: &Context<'_>) -> Result<PropellantMassInput, Missing
     })
 }
 
-/// 噴射の状態の消費電力（状態ごとの値ならその状態、スカラーならその値）。
-fn firing_power(ctx: &Context<'_>, p: &ResolvedPart) -> Option<Qty<Power>> {
-    match ctx.attr(p, "power")? {
-        SiValue::ByState(map) => map
-            .get(STATE_THRUSTER_FIRING)
-            .map(|v| Qty::from_raw(ctx.read(v))),
-        SiValue::Scalar(v) => Some(Qty::from_raw(ctx.read(v))),
-        _ => None,
+/// 噴射の状態の消費電力（状態ごとの値ならその状態、スカラーならその値）。書かれているのに読めなければ不足入力。
+fn firing_power(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> Option<Qty<Power>> {
+    parts::state_values_written(ctx, p, "power", POWER_REASON, m)?.get(STATE_THRUSTER_FIRING)
+}
+
+/// スラスタの定格の噴射回数（任意。整数に丸める）。書かれているのに読めない・有限で 0 以上でない値は不足入力。
+fn rated_firings(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    why: &str,
+    m: &mut MissingInputs,
+) -> Option<u32> {
+    let attr = "rated_firings";
+    let n = ctx.scalar_written::<Dimensionless>(p, attr, why, m)?;
+    if !n.is_finite() || n < 0.0 {
+        m.push(
+            Target::attr(&p.id, attr),
+            "Rated firing count must be finite and nonnegative",
+        );
+        return None;
     }
+    Some(n.round().min(f64::from(u32::MAX)) as u32)
+}
+
+/// スラスタの定格と最小インパルスビット（任意）。書かれているのに読めなければ「定格なし」にせず不足入力にする。
+fn ratings(ctx: &Context<'_>, p: &ResolvedPart, t: &mut PropulsionThruster, m: &mut MissingInputs) {
+    let why = "Propulsion thruster values";
+    let impulse_bit = ctx.scalar_written::<Impulse>(p, "min_impulse_bit", why, m);
+    let total_impulse = ctx.scalar_written::<Impulse>(p, "rated_total_impulse", why, m);
+    let firing_time = ctx.scalar_written::<Time>(p, "rated_firing_time", why, m);
+    t.min_impulse_bit = impulse_bit.map(Qty::from_raw);
+    t.rated_total_impulse = total_impulse.map(Qty::from_raw);
+    t.rated_firing_time = firing_time.map(Qty::from_raw);
+    t.rated_firings = rated_firings(ctx, p, why, m);
 }
 
 /// 名前（列挙の値）の属性。
@@ -369,6 +432,7 @@ pub(crate) fn maneuver_thrusters<'a>(ordered: &[&'a Maneuver]) -> Vec<&'a str> {
 fn thrusters(
     ctx: &Context<'_>,
     ordered: &[&Maneuver],
+    extra: Extra,
     m: &mut MissingInputs,
 ) -> Vec<PropulsionThruster> {
     let referenced = maneuver_thrusters(ordered);
@@ -380,23 +444,23 @@ fn thrusters(
             let why = "Propulsion thruster values";
             let thrust = parts::part_qty::<Force>(ctx, p, "thrust", why, m);
             let isp = parts::part_qty::<Time>(ctx, p, "isp", why, m);
-            let rated_firings = ctx
-                .scalar(p, "rated_firings")
-                .filter(|n| n.is_finite() && *n >= 0.0)
-                .map(|n| n.round().min(f64::from(u32::MAX)) as u32);
-            Some(PropulsionThruster {
+            let mut t = PropulsionThruster {
                 id: p.id.clone(),
                 thrust: thrust?,
                 isp: isp?,
                 propellant: name_of(ctx, p, "propellant"),
-                min_impulse_bit: ctx
-                    .scalar(p, "min_impulse_bit")
-                    .map(Qty::<Impulse>::from_raw),
-                rated_total_impulse: ctx.scalar(p, "rated_total_impulse").map(Qty::from_raw),
-                rated_firing_time: ctx.scalar(p, "rated_firing_time").map(Qty::from_raw),
-                rated_firings,
-                firing_power: firing_power(ctx, p),
-            })
+                min_impulse_bit: None,
+                rated_total_impulse: None,
+                rated_firing_time: None,
+                rated_firings: None,
+                firing_power: None,
+            };
+            match extra {
+                Extra::FiringPower => t.firing_power = firing_power(ctx, p, m),
+                Extra::Ratings => ratings(ctx, p, &mut t, m),
+                Extra::None | Extra::Unloading => {}
+            }
+            Some(t)
         })
         .collect()
 }
@@ -405,28 +469,29 @@ fn thrusters(
 fn tanks(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<PropellantTank> {
     by_role(ctx, Role::PropellantTank)
         .filter_map(|p| {
-            let volume = parts::part_qty::<Volume>(ctx, p, "tank_volume", "Tank volume", m)?;
+            let volume = parts::part_qty::<Volume>(ctx, p, "tank_volume", "Tank volume", m);
+            let why = "Propellant density";
+            let density = ctx.scalar_written::<MassDensity>(p, "propellant_density", why, m);
+            let loaded = written_tank_load(ctx, p, m);
             Some(PropellantTank {
                 id: p.id.clone(),
-                volume,
+                volume: volume?,
                 propellant: name_of(ctx, p, "propellant"),
-                density: ctx
-                    .scalar(p, "propellant_density")
-                    .map(Qty::<MassDensity>::from_raw),
-                loaded: written_tank_load(ctx, p, m),
+                density: density.map(Qty::from_raw),
+                loaded,
             })
         })
         .collect()
 }
 
-/// タンクに書いた搭載推薬。推進系と打ち上げ時の質量が共有する。
+/// タンクに書いた搭載推薬。推進系と打ち上げ時の質量が共有する。書かれているのに読めなければ不足入力（「書いていない」にしない）。
 pub(crate) fn written_tank_load(
     ctx: &Context<'_>,
     part: &ResolvedPart,
     m: &mut MissingInputs,
 ) -> Option<Qty<Mass>> {
     let attr = "propellant_mass";
-    let kg = ctx.scalar(part, attr)?;
+    let kg = ctx.scalar_written::<Mass>(part, attr, "Loaded propellant mass", m)?;
     if !kg.is_finite() || kg < 0.0 {
         m.push(
             Target::attr(&part.id, attr),
@@ -464,7 +529,7 @@ fn unloading(ctx: &Context<'_>) -> (Option<UnloadingInput>, Option<UnloadingNote
 
 /// 設計の軌道とミッション期間の 1 区間（フェーズに期間が無い設計。期間が無ければ区間の長さも `None`）。
 fn mission_leg(ctx: &Context<'_>) -> Result<Vec<UnloadingLeg>, ()> {
-    let rw_unloading = aocs::rw_unloading(ctx).map_err(|_| ())?;
+    let rw_unloading = checked(ctx, aocs::rw_unloading).map_err(|_| ())?;
     Ok(vec![UnloadingLeg {
         phase: None,
         rw_unloading,
@@ -501,7 +566,7 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
                 .map(|x| x.id.as_str())
                 .or(unique.map(|id| id.as_str()));
             // 期間のないフェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
-            match aocs::rw_unloading_for_mode(&c, mode) {
+            match checked(&c, |c| aocs::rw_unloading_for_mode(c, mode)) {
                 Ok(rw_unloading) => Some(Some(UnloadingLeg {
                     phase: Some(p.id.as_str().to_owned()),
                     rw_unloading,

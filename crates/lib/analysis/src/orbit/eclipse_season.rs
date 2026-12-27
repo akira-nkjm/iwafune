@@ -214,7 +214,11 @@ fn summarize(
         shadow_step: Qty::from_raw(shadow_step),
         fixed_sun_per_orbit: true,
         maneuvers: Vec::new(),
-        series: Series { t: times, channels },
+        series: Series {
+            t: times,
+            channels,
+            shadows: Vec::new(),
+        },
         parent_shadow: None,
         points,
     })

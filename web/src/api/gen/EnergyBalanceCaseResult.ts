@@ -11,11 +11,11 @@ import type { Series } from "./Series";
  */
 export type EnergyBalanceCaseResult = { id: string, label: string, 
 /**
- * 日照中の負荷
+ * 日照の負荷
  */
 load_sunlit: number, 
 /**
- * 日陰中の負荷
+ * 蝕の負荷
  */
 load_eclipse: number, 
 /**
@@ -23,19 +23,19 @@ load_eclipse: number,
  */
 orbit_average_generation: number, 
 /**
- * このケースの姿勢則での日照中の平均発電。
+ * このケースの姿勢則での、日照の負荷をかけている間の平均発電。
  */
 sunlit_average_generation: number, 
 /**
- * 日照中のバス側平均充電電力。
+ * 日照の負荷をかけている間のバス側平均充電電力。
  */
 sunlit_average_charge: number, 
 /**
- * 日照中のバス側平均放電電力。
+ * 日照の負荷をかけている間のバス側平均放電電力。
  */
 sunlit_average_discharge: number, 
 /**
- * 日照中のバス側平均シャント電力。
+ * 日照の負荷をかけている間のバス側平均シャント電力。
  */
 sunlit_average_shunt: number, 
 /**

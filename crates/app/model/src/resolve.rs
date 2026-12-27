@@ -164,6 +164,8 @@ pub enum SiValue {
         at: Vec<f64>,
         values: Vec<f64>,
     },
+    /// 名前つきのノズル
+    Nozzles(BTreeMap<String, crate::value::SiNozzle>),
     Table(String),
 }
 
@@ -193,6 +195,11 @@ pub struct ResolvedValue {
     pub from: Option<Provenance>,
     /// 値が書かれている位置
     pub loc: Option<Loc>,
+    /// 書かれているのに、形が誤っていて読み込みが除いた値か（`Design::malformed_attrs`。API には出さない）。値も `authored` も無い。
+    /// ただし、カタログの値の形が誤っていて、部品が一部の状態だけを上書きしているときは、上書きした状態の値を持つ
+    #[serde(skip)]
+    #[ts(skip)]
+    pub malformed: bool,
 }
 
 /// SI の相対姿勢。`orientation`（w, x, y, z）は子の座標系のベクトルを親の座標系へ回す回転、
@@ -221,12 +228,22 @@ pub struct JointSi {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub track: Option<[f64; 3]>,
-    /// 一定の角度 [rad]（`fixed`。省略は 0）
-    pub angle: f64,
-    /// 動ける範囲 `[min, max]` [rad]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub range: Option<[f64; 2]>,
+    /// 一定の角度 [rad]（`fixed`。省略は 0）。None は、書かれているのに単位が読めない（角度の単位でない）
+    pub angle: Option<f64>,
+    /// 動ける範囲
+    pub range: JointTravel,
+}
+
+/// 関節の動ける範囲。書かれていないことと、書かれているのに読めないことを区別する。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum JointTravel {
+    /// 書かれていない（制限なし）
+    Free,
+    /// `[min, max]` [rad]
+    Range([f64; 2]),
+    /// 書かれているのに単位が読めない（角度の単位でない）
+    Unreadable,
 }
 
 /// 取付 1 段（取付先・取付点の姿勢・取付点に対する自分の姿勢）。
@@ -257,6 +274,14 @@ impl ResolvedPart {
     /// 属性の値（設定されていれば）。
     pub fn value(&self, attr: &str) -> Option<&SiValue> {
         self.attr.get(attr).and_then(|v| v.value.get())
+    }
+
+    /// 属性に値が書かれているか（種別の既定値ではなく、部品かカタログ品が書いた値。単位が読めない値と、形が誤っていて
+    /// 読み込みが除いた値も含む）。**「書かれているか」の判定はここだけ。**
+    pub fn is_written(&self, attr: &str) -> bool {
+        self.attr
+            .get(attr)
+            .is_some_and(|v| v.authored.is_some() || v.malformed)
     }
 
     /// スカラーの nominal（SI）。

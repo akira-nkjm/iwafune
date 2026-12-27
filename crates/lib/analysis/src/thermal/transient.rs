@@ -23,7 +23,7 @@ use crate::thermal::range::{
     node_checks, range_margins, worst_verdict,
 };
 use sat_astro::timeline::{
-    OrbitPlaneTrack, TimelineEvaluator, TimelineSpec, orbit_plane_track, time_mean,
+    OrbitPlaneTrack, TimelineEvaluator, TimelineSpec, caster_windows, orbit_plane_track, time_mean,
 };
 use sat_units::typed::{Power, Qty, Temperature, Time};
 use serde::{Deserialize, Serialize};
@@ -225,6 +225,7 @@ impl Analysis for ThermalTransient {
         output.integration = integration;
         let shadow_below = crate::spec::SUNLIT_THRESHOLD;
         output.orbit_plane = orbit_plane_track(&samples, central, shadow_below);
+        output.series.shadows = caster_windows(timeline.orbit(), &samples);
         output.shadowing = sample_shadowing(&net, &env, &samples);
         let loss = output
             .shadowing
@@ -357,7 +358,11 @@ fn build_output(
         absorbed_total,
     ));
     ThermalTransientOutput {
-        series: Series { t, channels },
+        series: Series {
+            t,
+            channels,
+            shadows: Vec::new(),
+        },
         environment,
         nodes,
         margin,

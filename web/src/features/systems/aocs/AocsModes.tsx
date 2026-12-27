@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
+import { MissingList } from "@/analysis/MissingList";
 import { q } from "@/api/queries";
 import type { AocsModeView, DesignView, ModeHeader } from "@/api/types";
 import { useT } from "@/i18n";
@@ -32,6 +33,7 @@ export function AocsModes({ design }: { design: DesignView }) {
           <div className="space-y-3">
             <p className="text-ink-3 text-xs">{t.systems.aocsModes.basis}</p>
             {design.modes.modes.length === 0 && <Empty>{t.systems.aocsModes.empty}</Empty>}
+            {view.missing.length > 0 && <MissingList design={design} missing={view.missing} />}
             <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {view.modes.map((mode) => {
                 const header = design.modes.modes.find((m) => m.id === mode.id);

@@ -4,13 +4,13 @@
 use super::{thermal, thermal_nodes};
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use crate::parts::direction_body;
+use crate::parts::{direction_body, has_value};
 use crate::quantity::{setting, setting_opt};
 use fune_model::Target;
 use fune_model::design::setting_dims as dims;
 use fune_model::design::setting_dims::SettingQuantity;
 use fune_model::design::{AnalysisSystem, ThermalNodes, ThermalSettings};
-use fune_model::resolve::{ResolvedPart, SiValue};
+use fune_model::resolve::ResolvedPart;
 use fune_model::value::Quantity;
 use sat_analysis::structure::interference::InterferenceBox;
 use sat_analysis::thermal::network::{
@@ -23,7 +23,7 @@ use sat_analysis::thermal::{
     ThermalRangeKind, ThermalRangeSide, ThermalRanges, ThermalRequiredBound, ThermalRequiredRange,
     ThermalTempRange,
 };
-use sat_units::typed::{Fraction, Qty};
+use sat_units::typed::{Area, Dimensionless, Fraction, Qty};
 use std::collections::BTreeMap;
 
 /// 温度範囲の属性: 保管 = `temp_survival`（非動作の範囲）、動作 = `temp_op`、性能 = `temp_perf`。
@@ -269,25 +269,23 @@ pub(super) fn node_part(
         Target::attr(pid, "specific_heat"),
         "Specific heat (heat capacity of the thermal node)",
     );
+    let ranges = ranges(ctx, p, m);
     Some(ThermalNodePart {
         id: pid.to_owned(),
         mass: Qty::from_raw(mass?),
         count: p.count_or_one(),
         specific_heat: Qty::from_raw(c?),
-        ranges: ranges(ctx, p),
+        ranges,
         redundancy: crate::parts::redundancy(p),
         states: p.states.clone(),
     })
 }
 
-/// 部品の 3 種の温度範囲（書かれていない種類は `None`）。
-fn ranges(ctx: &Context<'_>, p: &ResolvedPart) -> ThermalRanges {
-    let range = |attr: &str| match ctx.attr(p, attr) {
-        Some(SiValue::Range { min, max }) => Some(ThermalTempRange {
-            min: Qty::from_raw(*min),
-            max: Qty::from_raw(*max),
-        }),
-        _ => None,
+/// 部品の 3 種の温度範囲（書かれていない種類は `None`。書かれているのに読めない種類は、判定を黙って省かず不足入力に記録する）。
+fn ranges(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> ThermalRanges {
+    let mut range = |attr: &str| {
+        ctx.range_written(p, attr, "Part temperature range", m)
+            .map(|(min, max)| ThermalTempRange { min, max })
     };
     ThermalRanges {
         storage: range(STORAGE_RANGE),
@@ -368,7 +366,7 @@ fn mount_boxes<'a>(
 }
 
 /// 外面: 節点に入る（既定はどの部品も節点に入る）部品のうち、面積と光学特性（設定の表面材 `[surface.<部品>]`、無ければ部品の吸収率・放射率）を持つ部品
-/// （員数を面積に掛ける）。表面材を書いた部品は部品の α/ε を使わない。
+/// （員数を面積に掛ける）。表面材を書いた部品は部品の α/ε を使わない。面積や α/ε が書かれているのに読めない外面は、黙って外さず不足入力に記録する。
 fn surfaces(
     ctx: &Context<'_>,
     s: &ThermalSettings,
@@ -377,7 +375,7 @@ fn surfaces(
 ) -> Vec<ThermalSurface> {
     let mut out = Vec::new();
     for p in ctx.resolved.parts.values() {
-        let (Some(n), Some(area)) = (node.node_of(&p.id), ctx.scalar(p, "area")) else {
+        let Some(n) = node.node_of(&p.id).filter(|_| has_value(p, "area")) else {
             continue;
         };
         let coatings = coatings(s, &p.id, m);
@@ -385,10 +383,19 @@ fn surfaces(
             Some(_) => (None, None),
             // α/ε を持たない部品は外面ではない（面積を持つだけの部品、例えばパネルの面に載る太陽電池は、
             // 面を担うパネルの表面材で入熱を数える）。ここで不足入力にすると、外面でない部品まで止めてしまう
-            None => match (ctx.scalar(p, "absorptivity"), ctx.scalar(p, "emissivity")) {
-                (Some(a), Some(e)) => (Some(a), Some(e)),
-                _ => continue,
-            },
+            None if !has_value(p, "absorptivity") || !has_value(p, "emissivity") => continue,
+            None => {
+                let why = "Outer-surface absorptivity and emissivity";
+                let mut optic = |attr: &str| ctx.scalar_written::<Dimensionless>(p, attr, why, m);
+                let read = (optic("absorptivity"), optic("emissivity"));
+                let (Some(_), Some(_)) = read else {
+                    continue;
+                };
+                read
+            }
+        };
+        let Some(area) = ctx.scalar_written::<Area>(p, "area", "Outer-surface area", m) else {
+            continue;
         };
         let Some(normal) = direction_body(ctx, p, "normal", "Outer-surface normal (part frame)", m)
         else {

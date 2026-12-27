@@ -2,7 +2,9 @@
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use crate::parts::{self, by_role, direction_body, label, ratio, state_values};
+use crate::parts::{
+    self, POWER_REASON, by_role, direction_body, has_value, label, ratio, state_values_written,
+};
 use crate::quantity::qty_opt;
 use crate::timeline;
 use fune_model::Target;
@@ -19,7 +21,7 @@ use sat_analysis::power::{
 };
 use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_astro::timeline::TimelineSpec;
-use sat_units::typed::{Area, Energy, Fraction, Power, Time, Voltage};
+use sat_units::typed::{Area, Dimensionless, Energy, Fraction, Power, Time, Voltage};
 use std::collections::BTreeSet;
 
 mod joints;
@@ -36,20 +38,24 @@ pub fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadInput, MissingInputs> {
     m.finish(|| Some(input))
 }
 
-/// 部品の電力とモードから `ModeLoadInput` を作る（収支でも使う）。
+/// 部品の電力とモードから `ModeLoadInput` を作る（収支でも使う）。`power` が書かれているのに読めない部品は、外さずに
+/// 読めた状態の値だけの表（無ければ空）で残し、対象を名指しして不足入力に記録する。
 pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInput {
-    let parts: Vec<ModeLoadPart> = parts::with_attr(ctx, "power")
-        .filter_map(|p| {
-            Some(ModeLoadPart {
-                id: p.id.clone(),
-                label: label(p),
-                group: p.system.map(|s| s.to_string()).unwrap_or_default(),
-                count: p.count_or_one(),
-                redundancy: crate::parts::redundancy(p),
-                states: p.states.clone(),
-                power: state_values::<Power>(ctx, p, "power")?,
-                growth_margin: parts::growth(ctx.design, p).map(Fraction::new),
-            })
+    let parts: Vec<ModeLoadPart> = ctx
+        .resolved
+        .parts
+        .values()
+        .filter(|p| has_value(p, "power"))
+        .map(|p| ModeLoadPart {
+            id: p.id.clone(),
+            label: label(p),
+            group: p.system.map(|s| s.to_string()).unwrap_or_default(),
+            count: p.count_or_one(),
+            redundancy: crate::parts::redundancy(p),
+            states: p.states.clone(),
+            power: state_values_written::<Power>(ctx, p, "power", POWER_REASON, m)
+                .unwrap_or_default(),
+            growth_margin: parts::growth(ctx.design, p).map(Fraction::new),
         })
         .collect();
     if parts.is_empty() {
@@ -68,6 +74,24 @@ pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInpu
     }
 }
 
+/// 読めない消費電力を 0 として数えた入力（[`parts::unreadable_as_zero`]。モードの合計は下限になる）。上限の違反が読めた値だけで
+/// 分かるかを見るときだけに使う。読めない部品は [`mode_load_input`] と同じく `m` に記録する。
+pub fn mode_load_readable(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInput {
+    let mut found = MissingInputs::new();
+    let mut input = mode_load_input(ctx, &mut found);
+    for u in found.clone().into_vec() {
+        for part in input
+            .parts
+            .iter_mut()
+            .filter(|p| u.part.as_ref() == Some(&p.id))
+        {
+            parts::unreadable_as_zero(&mut part.power);
+        }
+    }
+    m.extend(found);
+    input
+}
+
 /// 太陽電池パネル（role = solar_panel）の並び。
 pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
     let panels: Vec<SolarPanel> = by_role(ctx, Role::SolarPanel)
@@ -82,12 +106,19 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
                 "Generating-surface normal (part frame)",
                 m,
             );
+            // 任意の係数は書かれていなければ None（既定値は解析が持つ）。書かれているのに読めなければ不足入力
+            let mut factor = |attr: &str| {
+                ctx.scalar_written::<Dimensionless>(p, attr, why, m)
+                    .map(Fraction::new)
+            };
+            let packing_factor = factor("packing_factor");
+            let eol_factor = factor("eol_factor");
             Some(SolarPanel {
                 id: p.id.clone(),
                 area: area?,
                 cell_efficiency: Fraction::new(eff?),
-                packing_factor: ctx.scalar(p, "packing_factor").map(Fraction::new),
-                eol_factor: ctx.scalar(p, "eol_factor").map(Fraction::new),
+                packing_factor,
+                eol_factor,
                 normal: normal?,
             })
         })
@@ -257,6 +288,7 @@ pub(crate) fn energy_balance_with_modes(
             batteries,
             loads,
             load_growth: None,
+            eclipse_load_threshold: eclipse_load_threshold(ctx),
             cases,
             sequence,
             sequence_timing,
@@ -276,6 +308,19 @@ fn max_duration(
         Target::mode(md.id.as_str(), None),
         m,
     )
+}
+
+/// 蝕の負荷に切り替える日照率のしきい値（`analysis.power.eclipse_load_threshold`。省略時は解析の既定）。
+fn eclipse_load_threshold(ctx: &Context<'_>) -> Option<Fraction> {
+    ctx.setting(
+        power_key(&["eclipse_load_threshold"]),
+        ctx.design
+            .analysis
+            .power
+            .as_ref()
+            .and_then(|p| p.eclipse_load_threshold),
+    )
+    .map(Fraction::new)
 }
 
 /// 最長継続時間の評価で下に敷く基本のモード（`analysis.power.base_mode`）。
@@ -357,15 +402,23 @@ fn batteries(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<EnergyBalanceBatte
         settings.and_then(|s| s.initial_soc),
     );
 
-    // 効率と初期 SOC は書かれていなければ None（既定値は解析が持つ）。
+    // 効率と初期 SOC は書かれていなければ None（既定値は解析が持つ）。効率が書かれているのに読めなければ不足入力。
     cells
         .into_iter()
         .filter_map(|cell| {
+            let capacity = parts::extensive_qty::<Energy>(ctx, cell, "capacity", why, m);
+            let voltage = parts::part_qty::<Voltage>(ctx, cell, "voltage", why, m);
+            let mut efficiency = |attr: &str| {
+                ctx.scalar_written::<Dimensionless>(cell, attr, why, m)
+                    .map(Fraction::new)
+            };
+            let charge_efficiency = efficiency("charge_efficiency");
+            let discharge_efficiency = efficiency("discharge_efficiency");
             Some(EnergyBalanceBattery {
-                capacity: parts::extensive_qty::<Energy>(ctx, cell, "capacity", why, m)?,
-                voltage: parts::part_qty::<Voltage>(ctx, cell, "voltage", why, m)?,
-                charge_efficiency: ctx.scalar(cell, "charge_efficiency").map(Fraction::new),
-                discharge_efficiency: ctx.scalar(cell, "discharge_efficiency").map(Fraction::new),
+                capacity: capacity?,
+                voltage: voltage?,
+                charge_efficiency,
+                discharge_efficiency,
                 initial_soc,
                 dod_limit: Fraction::new(dod?),
                 max_charge_power: None,

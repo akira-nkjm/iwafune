@@ -51,6 +51,8 @@ export interface DiagramLayout {
   routes: Map<string, Pt[]>;
   /** ラベルを描く辺と、その中心（絶対座標）。同じ端子から出る同じプロトコルの線は 1 本にだけ付ける */
   labels: Map<string, Pt>;
+  /** 線の無いポートの点を、つなぐドラッグの間だけ出す所（カードの左上からの相対。ports.ts の looseSpots） */
+  loose?: ReadonlyMap<string, Pt & { side: Side }>;
   /** 経路が見つからなかった線（候補を比べるときだけ使う。score.ts） */
   unrouted?: ReadonlySet<string>;
 }

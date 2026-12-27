@@ -10,6 +10,10 @@ export type ConeRangeObstruction = {
  */
 carrier: string, 
 /**
+ * 1 部品に円錐が複数あるときの、どのノズルのものか（ノズルに分けていなければ無い）
+ */
+nozzle?: string, 
+/**
  * 円錐に入る箱の部品
  */
 part: string, 

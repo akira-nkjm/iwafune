@@ -77,6 +77,41 @@ function stubOf(t: Terminal): Pt {
   }
 }
 
+/** 見積もりの表を作る小さい格子の半径（3 回折れて戻る道が入る大きさ） */
+const REACH = 3;
+/**
+ * 残りの折れの数の下限: ゴールの向き（`goalDir + 1`。0 は向きなし）→ 進む向き → ゴールから見た位置の符号
+ * （横 × 3 + 縦）。邪魔の無い格子での最小の数で、位置の符号だけで決まる。探索の見積もりに使う（折れの費用は 1 格子の
+ * 費用より大きいので、これが無いと、折れないと着かない道をゴールの近くまで何通りも調べることになる）。
+ */
+const BENDS: readonly Uint8Array[] = [-1, 0, 1, 2, 3].map(bendsToGoal);
+
+function bendsToGoal(goalDir: number): Uint8Array {
+  const size = 2 * REACH + 1;
+  const at = (x: number, y: number, d: number) => ((y + REACH) * size + x + REACH) * 4 + d;
+  const best = new Uint8Array(size * size * 4).fill(9);
+  for (let d = 0; d < 4; d++) best[at(0, 0, d)] = goalDir < 0 || d === goalDir ? 0 : 1;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let y = -REACH; y <= REACH; y++)
+      for (let x = -REACH; x <= REACH; x++)
+        for (let d = 0; d < 4; d++)
+          for (let nd = 0; nd < 4; nd++) {
+            const [qx, qy] = [x + (DX[nd] ?? 0), y + (DY[nd] ?? 0)];
+            if (nd === OPPOSITE[d] || Math.abs(qx) > REACH || Math.abs(qy) > REACH) continue;
+            const n = (best[at(qx, qy, nd)] ?? 9) + (nd === d ? 0 : 1);
+            if (n >= (best[at(x, y, d)] ?? 9)) continue;
+            best[at(x, y, d)] = n;
+            changed = true;
+          }
+  }
+  const out = new Uint8Array(4 * 9);
+  for (let d = 0; d < 4; d++)
+    for (let x = -1; x <= 1; x++)
+      for (let y = -1; y <= 1; y++) out[d * 9 + (x + 1) * 3 + y + 1] = best[at(x, y, d)] ?? 0;
+  return out;
+}
+
 interface Search {
   start: number;
   startDir: number;
@@ -117,11 +152,18 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
     parent[state] = from;
     heap.push(cost + h, state);
   };
-  // 残りの見積もり（格子点の座標から。ゴールまでの格子の数 × 共有する線の上の費用）
-  const rest = (x: number, y: number) => COST.share * (Math.abs(x - gxGoal) + Math.abs(y - gyGoal));
+  // 残りの見積もり（格子点の座標と進む向きから。ゴールまでの格子の数 × 共有する線の上の費用 + 折れの数の下限の費用）
+  const bends = BENDS[s.goalDir + 1] as Uint8Array;
+  const rest = (x: number, y: number, d: number) => {
+    const dx = x - gxGoal;
+    const dy = y - gyGoal;
+    const sx = dx > 0 ? 6 : dx < 0 ? 0 : 3;
+    const sy = dy > 0 ? 2 : dy < 0 ? 0 : 1;
+    return COST.share * (Math.abs(dx) + Math.abs(dy)) + COST.bend * (bends[d * 9 + sx + sy] ?? 0);
+  };
   const [sx, sy] = [s.start % nx, Math.floor(s.start / nx)];
   for (let d = 0; d < 4; d++)
-    if (s.startDir < 0 || d === s.startDir) relax(s.start * 4 + d, 0, -1, rest(sx, sy));
+    if (s.startDir < 0 || d === s.startDir) relax(s.start * 4 + d, 0, -1, rest(sx, sy, d));
   let pops = 0;
   while (heap.size > 0) {
     if (++pops > limit) return null;
@@ -175,7 +217,7 @@ function search(board: Board, work: Work, s: Search): { path: number[]; cost: nu
       const fq = frame[q] ?? 0;
       const fi = frame[i] ?? 0;
       if (fq !== fi && (s.foreign[fq] || s.foreign[fi])) c += COST.frameCross;
-      relax(q * 4 + nd, base + c, state, rest(qx, qy));
+      relax(q * 4 + nd, base + c, state, rest(qx, qy, nd));
     }
   }
   return null;
@@ -271,6 +313,38 @@ export class Router {
       this.planOf({ ...p.w, [end]: terminal }, p.net),
       this.frameIds,
     ).cost;
+  }
+
+  /**
+   * 線の端をいくつか同時に付け替えて、その線だけを `routeAll` と同じ引き方で引き直した費用の合計（ほかの線はそのまま。
+   * 引いた経路は元に戻す）。付け替えた線どうしが互いを避ける・またぐ分も入るので、2 つの端子の入れ替えを比べられる。
+   */
+  costTogether(changes: readonly Alternative[]): number {
+    const before = new Map(this.paths);
+    const originals = [...this.plan];
+    const touched: number[] = [];
+    this.plan.forEach((p, i) => {
+      const mine = changes.filter((c) => c.wire === p.w.id);
+      if (mine.length === 0) return;
+      const w = { ...p.w };
+      for (const c of mine) w[c.end] = c.terminal;
+      this.plan[i] = this.planOf(w, p.net);
+      this.paths.delete(p.w.id);
+      touched.push(i);
+    });
+    const costs = new Map<number, number>();
+    for (const pass of [0, 1])
+      for (const i of touched) {
+        const p = this.plan[i] as Plan;
+        this.occupy(pass === 1 ? p.w.id : null);
+        const r = routeOne(this.board, this.work, p, this.frameIds);
+        this.paths.set(p.w.id, r.path);
+        costs.set(i, r.cost);
+      }
+    this.plan.splice(0, this.plan.length, ...originals);
+    this.paths.clear();
+    for (const [id, path] of before) this.paths.set(id, path);
+    return [...costs.values()].reduce((a, b) => a + b, 0);
   }
 
   /** 引いた線の費用（routeAll の 2 回目のもの） */

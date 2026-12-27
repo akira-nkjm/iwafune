@@ -90,7 +90,7 @@ m = C/D-1
 | [放射線](radiation.md) | `orbit.total_dose` | S | 部品のトータルドーズ |
 | | `orbit.trapped_dose` | S | 遮蔽の深さに対する捕捉粒子の線量。微分スペクトルが 2 点で積分できない場合は警告 |
 | | `orbit.trapped_flux` | S | 捕捉粒子のフラックスとフルエンス |
-| [構造](structure.md) | `structure.cone_clearance` | S | 担い手の箱の出口からのプルームと視野のクリアランス |
+| [構造](structure.md) | `structure.cone_clearance` | S | 書かれた頂点（無ければ担い手の箱の出口）からの、プルーム・視野・ビームのクリアランス |
 | | `structure.external_geometry` | S | 部品の箱の露出表面積と投影面積 |
 | | `structure.interference` | S | 書かれた姿勢と関節角度のサンプルでの部品の干渉 |
 | | `structure.launch_fit` | S | ロケットとディスペンサへの適合。包絡に入っていない部品があれば検査で知らせます |

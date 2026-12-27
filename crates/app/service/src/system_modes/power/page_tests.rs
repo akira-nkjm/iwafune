@@ -92,6 +92,34 @@ fn draft_ops_apply_without_writing() {
     );
 }
 
+/// 蝕の負荷に切り替えるしきい値の設定が解析まで届き、ν のグラフの線と注記がその値になる。省略時は 0.5。
+#[test]
+fn eclipse_load_threshold_reaches_the_balance_and_the_chart() {
+    let line = |ops: Vec<Op>| {
+        let view = analyzed(None, ops);
+        let charts = &view.modes[0].power.as_ref().unwrap().charts;
+        let nu = charts.iter().find(|c| c.id == "sunlit").unwrap();
+        (
+            nu.reference.unwrap(),
+            nu.reference_label.clone().unwrap().label_en,
+        )
+    };
+    // 表示単位は %
+    let (at, text) = line(Vec::new());
+    assert!((at - 50.0).abs() < 1e-9 && text.starts_with("ν = 0.5 "));
+    let set = |value: f64| {
+        serde_json::from_value(serde_json::json!([{
+            "op": "set_setting", "path": "analysis.power.eclipse_load_threshold",
+            "value": { "type": "number", "value": value }
+        }]))
+        .unwrap()
+    };
+    let (at, text) = line(set(0.25));
+    assert!((at - 25.0).abs() < 1e-9 && text.starts_with("ν = 0.25 "));
+    let (at, text) = line(set(0.0));
+    assert!(at == 0.0 && text.contains("umbra only"));
+}
+
 #[test]
 fn totals_scope_returns_only_the_total_row() {
     let ws = demo();
