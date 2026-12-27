@@ -111,7 +111,7 @@ The history is the one `fune undo` and `fune redo` use, so you can undo a CLI ed
 
 ### Tables and trees
 
-Table headers sort: click once for ascending, again for descending, a third time for the standard order of the table. Trees have "Expand all" and "Collapse all". Search boxes filter what you see; they do not change the design.
+Table headers sort: click once for ascending, again for descending, a third time for the standard order of the table. A table that already opens sorted by a column shows an arrow on that header, and the first click there gives descending. Trees have "Expand all" and "Collapse all". Search boxes filter what you see; they do not change the design.
 
 ### The 3D view
 
