@@ -71,7 +71,10 @@ pub const PROJECT_DIRS: &[&str] = &[
     CONDITIONS_DIR,
     ANALYSIS_DIR,
     VIEW_DIR,
+    SHAPES_DIR,
 ];
+/// 部品の形状ファイル（`shapes/<名前>.glb`。属性 `shape_file` が指す。表示だけに使い、追跡ファイルの集合には入れない）。
+pub const SHAPES_DIR: &str = "shapes";
 /// 図の配置（見た目だけ。`view/<名前>.toml`）。
 pub const VIEW_DIR: &str = "view";
 /// `conditions/` の直下のファイル。

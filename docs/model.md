@@ -1655,6 +1655,18 @@ Known biases: **without a member section** the frame stiffness is omitted (frequ
 
 A part's `size` is its bounding box. The optional enumeration attribute `shape` says what fills the box: `box` (the default when not written, so existing designs read as before), `cylinder` or `sphere`. For a cylinder, `shape_axis` (`x`, `y` or `z`; default `z`; the part's own axes) is the axis: the height is `size` along it and the diameter is the other two sides (an elliptic cylinder if they differ; a sphere is an ellipsoid if the sides differ). An unknown value reads as a box. **`size` is always the whole bounding box of the shape.** The 3-D view and `structure.mass_properties` use the shape (and so does every analysis that takes the inertia from the shared mass properties: the attitude analyses, e.g. `aocs.slew_time` and the gravity-gradient torque, change with the inertia of a cylinder or sphere) (`fune_projection::body_boxes::shape_of`, `sat_analysis::structure::BodyShape`); every other analysis (interference, launch fit, outline, thermal, aerodynamic and solar areas, the coarse FEM) uses the bounding box, so a cylinder or sphere is treated slightly larger there.
 
+### Shape file (`shape_file`, `shape_file_rotation`, `shape_file_offset`)
+
+A part can name a GLB file (binary glTF 2.0) that shows its real shape. The file is in the design's `shapes/` directory, and `shape_file` is its name, for example `stt.glb` (letters, digits, `_`, `-` and `.`; no subdirectory). A catalog item can set the attributes too; the file is always looked up in this design's `shapes/`. **The file is only a picture for the 3D view: no analysis reads it**, so `size` and `shape` are still needed.
+
+- **Axes.** glTF has Y up. The view turns the file back to Z up, so a file exported from CAD has the CAD's own axes. `shape_file_rotation` then rotates it about the part's x axis, then y, then z.
+- **Position.** The center of the file's bounding box, after the rotation, is put at the part's origin (the center of `size`). `shape_file_offset` moves it from there along the part's axes.
+- **Limits.** At most 64 MiB and 1,000,000 triangles, in one file: references to other files or URLs are not followed. Draco and meshopt compression are not supported. Colors, textures and animations are ignored; the part is drawn in the color of its subsystem, temperature or finding. Edge lines are not drawn above 100,000 triangles.
+- **Problems.** If the file cannot be drawn, the part is drawn from `size` and `shape`, and the page says why. The page also says so when a side of the file's bounding box differs from `size` by more than a factor of 1.25, which usually means a wrong unit or rotation.
+- **Revision.** `shapes/` is part of the design and belongs in git, but it is not part of the design's revision, and the edit history does not cover it. Do not put a vendor's CAD data in a public repository without permission; the converted file counts too.
+
+Not supported yet: importing STEP (#344), uploading from the GUI, and shape files in shared catalogs.
+
 ## 6. Product tree and mounting
 
 ### 6.1 Two hierarchies
@@ -2723,6 +2735,7 @@ my-sat-design/
 ├── requirements/<ID>.toml       # requirements (§7.9)
 ├── tables/<ID>.csv  tables/<ID>.toml   # reserved (not read for now)
 ├── view/
+├── shapes/<name>.glb            # shape files of parts, for the 3D view only (`shape_file`)
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS

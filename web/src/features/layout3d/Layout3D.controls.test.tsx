@@ -21,6 +21,10 @@ const state = vi.hoisted(() => ({
   placeBody: vi.fn((..._args: unknown[]) => Promise.resolve()),
   placement: vi.fn(),
 }));
+// 形状ファイルの読み込みはここでは見ない（API を使わない描画なので QueryClient が無い）
+vi.mock("./use-shape-files", () => ({
+  useShapeFiles: () => ({ shapes: new Map(), notices: [], any: false }),
+}));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useState: (initial: unknown) => {

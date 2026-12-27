@@ -927,6 +927,18 @@ $ fune geometry export --out exports/geometry.json
 
 The format is provisional and is described in [Geometry export](../geometry.md).
 
+## Show a part's real shape
+
+Put a GLB file in the design's `shapes/` directory and name it in the part. The Layout page then draws it instead of the box:
+
+```bash
+fune geometry shape stt.glb                                 # check shapes/stt.glb
+fune set STT.shape_file stt.glb
+fune set STT.shape_file_rotation "0 0 90 deg"               # only if its axes differ from the part's
+```
+
+The analyses do not use the file. The rules are in [Shape file](../model.md).
+
 ## Data sets
 
 ```console
@@ -1123,6 +1135,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune budget mass\|power\|data` | Budgets (`--case`, `--ops`) |
 | `fune report export` | Report tables and figures for a Typst design document (`--out`, `--case`, `--item`, `--lang`) |
 | `fune geometry export` | Geometry of the parts as JSON for external tools (`--out`, `--configuration`) |
+| `fune geometry shape <FILE>` | Check a shape file in `shapes/`, or copy it out (`--out`) |
 | `fune data status\|fetch\|space-weather` | External data (ephemeris, space weather, radiation data) |
 | `fune self-update` | Replace this binary with the latest release (`--check`, `--version`) |
 | `fune skill show\|install` | Show or install the instructions that teach an AI agent to use `fune` |

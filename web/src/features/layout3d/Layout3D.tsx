@@ -22,6 +22,7 @@ import { findingHex } from "@/lib/tone";
 import { HelperToggles } from "./HelperToggles";
 import { LayoutBrowser } from "./LayoutBrowser";
 import { Scene3D, type SceneEdit, type TransformMode } from "./Scene3D";
+import { ShapeNotices } from "./ShapeNotices";
 import {
   axesOf,
   boxesOf,
@@ -31,6 +32,7 @@ import {
   type SunArrow,
   type V3,
 } from "./scene";
+import { useShapeFiles } from "./use-shape-files";
 import {
   DEFAULT_SCENE_HELPERS,
   type FocusRequest,
@@ -246,6 +248,7 @@ function Layout3DFrame({
   );
   const placed = useMemo(() => new Set(boxes.map((b) => b.id)), [boxes]);
   const cones = useMemo(() => conesOf(design), [design]);
+  const shapeFiles = useShapeFiles(design);
   const shown = boxes.filter((b) => !hidden.has(b.id));
   // ツリーで押した部品は選び、視点を寄せる（3D で押したときは選ぶだけ）
   const pick = (id: string) => {
@@ -275,7 +278,12 @@ function Layout3DFrame({
             {L.axes}
           </Switch>
           {/* 視野・原点の軸・格子・隅の軸の出し入れは、配置でも熱画像でも使える */}
-          <HelperToggles value={helpers} onChange={setHelpers} hasSun={Boolean(sun)} />
+          <HelperToggles
+            value={helpers}
+            onChange={setHelpers}
+            hasSun={Boolean(sun)}
+            hasShapes={shapeFiles.any}
+          />
           {fill && (
             <label
               htmlFor={opacityId}
@@ -302,6 +310,7 @@ function Layout3DFrame({
           {tools}
         </div>
       </div>
+      <ShapeNotices notices={shapeFiles.notices} />
       {findings && showFindings && (
         <div className="max-h-32 shrink-0 overflow-y-auto border-line border-b px-4 py-2 text-xs">
           {findingList.length === 0 ? (
@@ -360,6 +369,7 @@ function Layout3DFrame({
               zoom={zoom}
               roll={roll}
               cones={cones}
+              shapes={shapeFiles.shapes}
               sun={helpers.sun ? (sun ?? null) : null}
             />
           )}

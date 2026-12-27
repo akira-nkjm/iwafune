@@ -339,6 +339,20 @@ export const systemsJa = {
         gizmo: "ビューキューブ",
         sun: "太陽",
         wireframe: "枠線だけ",
+        shapes: "形状ファイル",
+      },
+      shapeFile: {
+        notices: "形状ファイルの知らせ",
+        failed: (file: string, reason: string) =>
+          `shapes/${file} を描けないので、部品を箱で描いています: ${reason}`,
+        extent: (part: string, file: string) => `${part}: ${file} の大きさ`,
+        envelope: " が size の",
+        check: " と大きく違います。単位、回転、size を確かめてください。",
+        reason: {
+          empty: "面がありません",
+          too_fine: "三角形が 100 万個を超えています。粗い網で書き出してください",
+          external: "ほかのファイルを参照しています。1 つの GLB にまとめて書き出してください",
+        },
       },
       pageHint: "部品を選び、取付・位置・姿勢を確認・編集します。",
       parts: (n: number) => `${n} 部品`,

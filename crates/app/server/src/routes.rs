@@ -8,6 +8,7 @@
 //! | `units` | `/units` `/units/parse` `/units/format` |
 //! | `analyses` | `/analyses` `/analyses/{id}` `/budgets/{kind}`（GET と、下書きを当てる POST） |
 //! | `report` | `/report/export` |
+//! | `geometry` | `/geometry/export` `/shapes/{file}`（部品の形状ファイル。GLB のまま返す） |
 //! | `data` | `/data/status` `/data/space_weather` `/data/{id}/fetch` |
 //! | `catalog` | `/catalog/{id}`（カタログ品 1 件） `/catalog/fetch` `/catalog/update`（共有カタログ） |
 
@@ -115,6 +116,7 @@ fn api_routes() -> Router<AppState> {
         )
         .route("/report/export", post(report::export))
         .route("/geometry/export", get(geometry::export))
+        .route("/shapes/{file}", get(geometry::shape))
         .route("/data/status", get(data::status))
         .route("/data/space_weather", get(data::space_weather))
         .route("/data/{id}/fetch", post(data::fetch))

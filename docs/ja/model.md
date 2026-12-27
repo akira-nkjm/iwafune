@@ -1644,6 +1644,18 @@ reason        = "The sun sensor is not used while the paddle is folded"
 
 部品の `size` は外接する箱です。任意の列挙属性 `shape` が、箱の中身の形を決めます。`box`（書かなければ既定。既存の設計は従来どおり読めます）・`cylinder`・`sphere` です。円柱では `shape_axis`（`x`・`y`・`z`、既定は `z`、部品自身の軸）が軸で、高さは軸方向の `size`、直径は残りの 2 辺です（辺が違えば楕円柱。球も辺が違えば楕円体）。知らない値は箱として読みます。**`size` はどの形でも外接する箱全体**です。3D 表示と `structure.mass_properties` は形を使い（共有の質量特性から慣性を取る解析も同じです。`aocs.slew_time` や重力傾斜トルクなどの姿勢の解析は、円柱・球の慣性で値が変わります）（`fune_projection::body_boxes::shape_of`、`sat_analysis::structure::BodyShape`）、ほかの解析（干渉・打上げの外形・外形・熱・空力と日射の面積・粗い FEM）は外接する箱を使うので、円柱・球はそこでやや大きく扱われます。
 
+### 形状ファイル（`shape_file`・`shape_file_rotation`・`shape_file_offset`）
+
+部品は、実際の形を示す GLB ファイル（バイナリの glTF 2.0）を持てます。ファイルは設計の `shapes/` に置き、`shape_file` にその名前（例: `stt.glb`）を書きます。使える文字は英数字、`_`、`-`、`.` で、サブディレクトリは使えません。カタログの品目にも書けますが、ファイルは必ずこの設計の `shapes/` から探します。**ファイルは 3D 表示のためだけのもので、解析は読みません。** `size` と `shape` はこれまでどおり必要です。
+
+- **軸。** glTF は Y が上です。表示では Z が上になるように戻すので、CAD から書き出したファイルは CAD と同じ軸になります。続けて `shape_file_rotation` で、部品の x 軸、y 軸、z 軸の順に回します。
+- **位置。** 回したあとの外接箱の中心を、部品の原点（`size` の中心）に置きます。`shape_file_offset` は、そこから部品の軸に沿って動かします。
+- **上限。** 64 MiB、三角形 100 万個までで、1 つのファイルにまとまっている必要があります。ほかのファイルや URL への参照は読みに行きません。Draco と meshopt の圧縮には対応していません。色、画像、動きは無視し、部品は系、温度、所見の色で描きます。三角形が 10 万個を超えると、縁の線は描きません。
+- **問題があるとき。** 描けなければ `size` と `shape` の形で描き、理由を画面に出します。外接箱の辺が `size` と 1.25 倍を超えて違うときも知らせます。たいていは単位か回転の誤りです。
+- **revision。** `shapes/` は設計の一部で、git で管理します。ただし設計の revision には含まれず、編集の履歴の対象にもなりません。購入品の CAD データを、許可なく公開リポジトリに入れないでください。変換後のファイルも同じです。
+
+まだできないこと: STEP の取り込み（#344）、画面からのアップロード、共有カタログの形状ファイル。
+
 ## 6. 製品ツリーと取付
 
 ### 6.1 2 つの階層
@@ -2684,6 +2696,7 @@ my-sat-design/
 ├── requirements/<ID>.toml       # requirements (§7.9)
 ├── tables/<ID>.csv  tables/<ID>.toml   # reserved (not read for now)
 ├── view/
+├── shapes/<名前>.glb            # 部品の形状ファイル。3D 表示だけに使う（`shape_file`）
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS

@@ -349,6 +349,20 @@ export const systemsEn: typeof systemsJa = {
         gizmo: "View cube",
         sun: "Sun",
         wireframe: "Wireframe",
+        shapes: "Shape files",
+      },
+      shapeFile: {
+        notices: "Shape file notices",
+        failed: (file: string, reason: string) =>
+          `Cannot draw shapes/${file}, so its parts are drawn as boxes: ${reason}`,
+        extent: (part: string, file: string) => `${part}: ${file} is`,
+        envelope: ", but size is",
+        check: ". Check the unit, the rotation or the size.",
+        reason: {
+          empty: "it contains no surfaces",
+          too_fine: "it has more than 1,000,000 triangles; export it with a coarser mesh",
+          external: "it refers to other files; export it as one GLB file",
+        },
       },
       pageHint: "Select parts to inspect and edit their mounts, positions and orientations.",
       parts: (n: number) => plural(n, "part"),

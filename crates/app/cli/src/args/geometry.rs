@@ -12,6 +12,10 @@ pub enum GeometryCmd {
     /// Envelopes and masses that are not written, and values that cannot be read, are listed in `missing`. The format is
     /// provisional (version 0) and may change. Nothing in the design changes.
     Export(GeometryExportArgs),
+    /// Check a shape file of the design (`shapes/<name>.glb`), or copy it out with `--out`
+    ///
+    /// A part names its shape file in the attribute `shape_file`. The 3D view draws it; the analyses do not use it.
+    Shape(GeometryShapeArgs),
 }
 
 /// `fune geometry export`
@@ -23,4 +27,15 @@ pub struct GeometryExportArgs {
     /// Place the parts as in this configuration (default: the parts' own poses)
     #[arg(long, value_name = "ID")]
     pub configuration: Option<String>,
+}
+
+/// `fune geometry shape`
+#[derive(Debug, Args)]
+pub struct GeometryShapeArgs {
+    /// File name in `shapes/`, for example `stt.glb`
+    #[arg(value_name = "FILE")]
+    pub file: String,
+    /// Copy the file here
+    #[arg(long, value_name = "FILE")]
+    pub out: Option<PathBuf>,
 }

@@ -1,7 +1,7 @@
 import { Edges, Grid, Line, TransformControls } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Material, Mesh } from "three";
+import type { BufferGeometry, Material, Mesh } from "three";
 import { ArrowHelper, Color, DoubleSide, Quaternion, Vector3 } from "three";
 import type { RollRequest } from "@/kit/scene3d/CameraMover";
 import { SceneShell } from "@/kit/scene3d/SceneShell";
@@ -28,6 +28,11 @@ import { DEFAULT_SCENE_HELPERS, type FocusRequest, type SceneHelpers } from "./v
 
 /** 押してから離すまでにこれより動いたらドラッグ（視点の操作）とみなし、クリックにしない [px] */
 const CLICK_SLOP_PX = 4;
+
+const NO_SHAPES: ReadonlyMap<string, BufferGeometry> = new Map();
+
+/** 縁の線を引く形状の三角形の数の上限（縁の検出は三角形の数に比例して画面を止めるので、細かい形状は面だけ描く） */
+const EDGE_TRIANGLES = 100_000;
 
 export type TransformMode = "translate" | "rotate";
 
@@ -62,6 +67,7 @@ export function Scene3D({
   roll = null,
   cones = [],
   sun = null,
+  shapes = NO_SHAPES,
 }: {
   boxes: Box3D[];
   dimensions: ReturnType<typeof sceneDimensions>;
@@ -83,6 +89,8 @@ export function Scene3D({
   cones?: Cone3D[];
   /** 太陽の矢印（機体座標系の方向で、原点から描く。無ければ描かない。出し入れは呼び出し側が `helpers.sun` で決める） */
   sun?: SunArrow | null;
+  /** 形状ファイルで描く部品（部品座標。`helpers.shapes` のときだけ、箱の代わりに描く） */
+  shapes?: ReadonlyMap<string, BufferGeometry>;
   /** ホームポジションに戻す依頼（押した回数。0 は依頼なし）。増えるたびに初めの向きへ戻し、全体が収まるまで引く */
   home?: number;
   /** ボタンからの拡大・縮小の依頼（`ViewInput3D`）。無ければ依頼なし */
@@ -113,6 +121,7 @@ export function Scene3D({
   }, [scope, savedPoses]);
   const ids = new Set(boxes.map((b) => b.id));
   // 選んだ部品があれば、ほかの部品を淡く描く
+  const shapeOf = (b: Box3D) => (helpers.shapes ? shapes.get(b.id) : undefined);
   const dimmed = (id: string) => selected !== null && ids.has(selected) && id !== selected;
   return (
     // 枠（Canvas・照明・視点の操作・ビューキューブ）は `kit/scene3d/SceneShell`。ここは箱と、箱に付くものを渡す
@@ -229,7 +238,7 @@ export function Scene3D({
             onSelect(pickBox(hits, selected));
           }}
         >
-          {b.sized ? <PartGeometry box={b} /> : <octahedronGeometry args={[b.size[0] / 2]} />}
+          <PartGeometry box={b} shape={shapeOf(b)} />
           <meshStandardMaterial
             {...boxMaterial(
               b,
@@ -239,7 +248,9 @@ export function Scene3D({
               helpers.wireframe,
             )}
           />
-          {b.sized && b.shape === "sphere" ? (
+          {triangles(shapeOf(b)) > EDGE_TRIANGLES ? null : !shapeOf(b) &&
+            b.sized &&
+            b.shape === "sphere" ? (
             // 球面は辺の検出では線が出ないので、断面の輪で輪郭を描く
             ellipsoidRings(b.size).map((points) => (
               <Line
@@ -281,6 +292,8 @@ export function Scene3D({
   );
 }
 
+const triangles = (g: BufferGeometry | undefined) => (g?.getAttribute("position").count ?? 0) / 3;
+
 /** 日陰のときの太陽の矢印の不透明度（消さずに薄く描き、向きは読めるようにする） */
 const SUN_ECLIPSE_OPACITY = 0.25;
 
@@ -289,8 +302,16 @@ const SUN_ECLIPSE_OPACITY = 0.25;
  * 場面は機体座標系なので変換は要らない）。ArrowHelper は 1 つ作って、時刻が進むたびに向きと色だけ更新する（再生中に作り直さない）。
  * 全体を収める範囲（Bounds）には入れない。クリックの当たりには数えない。
  */
-/** 部品の形（箱・円柱・球）のジオメトリ。寸法が替わったときだけ作り直し、古いものは捨てる */
-function PartGeometry({ box }: { box: Box3D }) {
+/** 部品のジオメトリ: 形状ファイルがあればその形、大きさがあれば箱・円柱・球、無ければ取付点の印（ひし形） */
+function PartGeometry({ box, shape }: { box: Box3D; shape: BufferGeometry | undefined }) {
+  // 形状は `useShapeFiles` が持ち、そこで捨てる（ここで外れても捨てない）
+  if (shape) return <primitive object={shape} attach="geometry" dispose={null} />;
+  if (!box.sized) return <octahedronGeometry args={[box.size[0] / 2]} />;
+  return <EnvelopeGeometry box={box} />;
+}
+
+/** 外接する箱の中の形（箱・円柱・球）のジオメトリ。寸法が替わったときだけ作り直し、古いものは捨てる */
+function EnvelopeGeometry({ box }: { box: Box3D }) {
   const [x, y, z] = box.size;
   const geometry = useMemo(
     () => bodyGeometry(box.shape, box.axis, [x, y, z]),
