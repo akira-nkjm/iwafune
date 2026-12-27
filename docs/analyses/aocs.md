@@ -133,6 +133,7 @@ It finds the fraction of an orbit during which the Sun, the limb of the central 
 |---|---|---|---|---|
 | Orbit, attitude law | — | — | Effective orbit, law of the case's mode | Required |
 | Boresight | $\hat{\mathbf b}$ | 1 | `boresight` of parts with role `star_tracker`, `sun_sensor` or `camera` | Required |
+| Joints that move a sensor | $\mathbf R(t)$ | — | `[joint]` of the sensor or of a part it is mounted on | None: the boresight keeps the written pose |
 | Sun exclusion | $\theta_\mathrm{ex,Sun}$ | rad | `exclusion_sun` | Not checked if absent |
 | Central-body exclusion | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | Not checked if absent |
 | Other-bright-body exclusion | $\theta_\mathrm{ex,body}$ | rad | `exclusion_moon` (used for the Moon around the Earth and for the Earth around the Moon) | Not checked if absent |
@@ -150,6 +151,8 @@ At every sample the analysis computes, in the body frame, the angle between the 
 ```
 
 The second term of $\theta_\mathrm{limb}$ is the apparent angular radius of the disc.
+
+A sensor carried by a joint (its own `[joint]`, or that of a part it is mounted on) is turned at every sample: $\hat{\mathbf b}(t)=\mathbf R(t)\,\hat{\mathbf b}_0$, with $\hat{\mathbf b}_0$ the boresight at the written pose and $\mathbf R(t)$ the rotation by the joint angle, composed from parent to child when several joints lie on the mount chain. The angle law is the one of the power and thermal analyses ([model.md](../model.md) §7.12). The boresight of a sensor that no joint carries is constant, and its result does not depend on the joints.
 
 The other bright bodies are derived from the orbit's central body with the body tables, not listed by hand: the parent of the central body when it is not the Sun (the Earth around the Moon), and the natural satellites of the central body (the Moon around the Earth). Their positions relative to the central body are differences of `CentralBody::position_eci_m`. A parent is a disc: $\rho_\mathrm{body}=\arcsin(R_\mathrm{body}/d)$ with $d$ the distance from the spacecraft, so the Earth seen from lunar orbit (about 1° in radius) is handled like the central body. A satellite is a point ($\rho_\mathrm{body}=0$), as the Moon has always been. A central body with no parent other than the Sun and no natural satellites (Mars, for example) has only the Sun and the limb. They all use the attribute `exclusion_moon` (see Inputs). The central-body limb keeps the name `earth_limb` and the attribute `exclusion_earth` whatever the central body is (they are the check key and the file key), but its display name follows the central body of the orbit in effect: "Earth limb" for an Earth orbit and "Moon limb" for a lunar orbit, built from the central-body vocabulary. The output carries the central body (`central`) only when it is not the Earth, so an Earth-orbit result is unchanged. The attribute `exclusion_moon` is labelled as the exclusion angle of the other bright bodies (its name stays).
 
@@ -173,7 +176,7 @@ A boresight blocked by the spacecraft's own parts is judged statically by [struc
 | `intrusion:<sensor>` | $f_\mathrm{max}/f_\mathrm{intrusion}-1$ (with a limit and positive intrusion) | $f_\mathrm{intrusion}>f_\mathrm{max}$ | Any positive intrusion fraction (without a limit) |
 | `intrusion:<sensor>:<body>` | The same, with the intrusion fraction of that body | The same | The same |
 
-The check is `ok` at or below the limit, or at zero intrusion when there is no limit.
+The check is `ok` at or below the limit, or at zero intrusion when there is no limit. When a joint carries a sensor, the information check `joint_pose` names the sensors and the joints.
 
 ### Worked example
 
@@ -194,10 +197,11 @@ The limb angle is below the 0.4363323 rad exclusion, so every sample is flagged.
 - The Sun and a natural satellite (the Moon) are points, the limb and a parent (the Earth around the Moon) are spheres, and the directions come from the ephemeris. The Moon is not given a disc, to keep results for Earth orbits unchanged (its radius is about 0.26°).
 - Only the Earth and the Moon are checked as other bright bodies. Large moons of other planets, and the planets seen from the Sun, are not.
 - Structure obstruction is not modelled here.
+- A joint has the angle of its law at every sample. The time a drive needs to reach the angle is not modelled.
 
 ### Verification and source
 
-`aocs/sensor_fov/tests.rs` derives the limb angle at 500 km by hand ($\arcsin(6378.137/6878.137)$) and checks a sun-pointing sensor against the illumination fraction and the verdict rules. `aocs/sensor_fov/bodies_tests.rs` checks lunar orbit by hand: the Earth direction from the Moon and its angular radius $\arcsin(R_\oplus/d)$, a sensor on the Earth direction (inside the disc) and one on the opposite side (no intrusion), the far-side arc hidden by the Moon ($2\arcsin(R_\mathrm{M}/r)/2\pi$ of the orbit), the unchanged Earth-orbit bodies, and an orbit about Mars. Main sources: [analysis](../../crates/lib/analysis/src/aocs/sensor_fov.rs), [projection](../../crates/app/projection/src/aocs.rs) and [attitude laws](../../crates/lib/astro/src/attitude.rs).
+`aocs/sensor_fov/tests.rs` derives the limb angle at 500 km by hand ($\arcsin(6378.137/6878.137)$) and checks a sun-pointing sensor against the illumination fraction and the verdict rules. `aocs/sensor_fov/bodies_tests.rs` checks lunar orbit by hand: the Earth direction from the Moon and its angular radius $\arcsin(R_\oplus/d)$, a sensor on the Earth direction (inside the disc) and one on the opposite side (no intrusion), the far-side arc hidden by the Moon ($2\arcsin(R_\mathrm{M}/r)/2\pi$ of the orbit), the unchanged Earth-orbit bodies, and an orbit about Mars. `aocs/sensor_fov/joint_tests.rs` checks a fixed joint against a sensor written at the turned direction, a tracking joint whose boresight stays at 90° to the Sun, and two chained joints. Main sources: [analysis](../../crates/lib/analysis/src/aocs/sensor_fov.rs), [projection](../../crates/app/projection/src/aocs.rs) and [attitude laws](../../crates/lib/astro/src/attitude.rs).
 
 ## aocs.slew_time — Slew time
 

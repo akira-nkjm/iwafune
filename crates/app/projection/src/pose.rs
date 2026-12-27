@@ -4,9 +4,10 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use fune_model::resolve::{PoseSi, Resolved};
 use fune_model::{Target, design::JointLaw};
-use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange};
+use sat_analysis::joint::{SolarJointLaw, SolarJointRange, ThermalJoint};
 use sat_astro::math::{Quat, Vec3};
 use sat_units::typed::Qty;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 部品の機体座標での原点の位置 [m] と姿勢（部品 → 機体）。部品が無ければ None。取付の根は自分の `[pose]`
 /// （書かれていなければ原点・恒等）。
@@ -132,4 +133,39 @@ pub(crate) fn joint_motion(
         max: Qty::from_raw(max),
     });
     Some((pivot, axis, law, range))
+}
+
+/// `parts` を動かす関節と、その親の関節（関節を持つ部品の ID 順）。熱の外部入熱とセンサの視線（`aocs.sensor_fov`）が共有する。
+pub(crate) fn joints_of(
+    ctx: &Context<'_>,
+    parts: BTreeSet<&str>,
+    m: &mut MissingInputs,
+) -> Vec<ThermalJoint> {
+    let mut moved: BTreeMap<_, (Option<&str>, Vec<String>)> = BTreeMap::new();
+    for part in parts {
+        let chain = moving_joints(ctx.resolved, part);
+        for (i, &id) in chain.iter().enumerate() {
+            let (_, attached) = moved
+                .entry(id)
+                .or_insert_with(|| (chain.get(i + 1).copied(), Vec::new()));
+            if i == 0 {
+                attached.push(part.to_owned());
+            }
+        }
+    }
+    moved
+        .into_iter()
+        .filter_map(|(id, (parent, parts))| {
+            let (pivot, axis, law, range) = joint_motion(ctx, id, m)?;
+            Some(ThermalJoint {
+                id: id.to_owned(),
+                parent: parent.map(str::to_owned),
+                pivot,
+                axis,
+                law,
+                range,
+                parts,
+            })
+        })
+        .collect()
 }

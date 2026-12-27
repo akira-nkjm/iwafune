@@ -1,42 +1,18 @@
 //! 太陽電池の面を動かす 1 軸の関節（駆動機構つきのパドル）。**サンプルでのパネルの法線を決めるのは
 //! [`SolarArray::panel_normals`] だけ**で、`R(axis, θ)·normal`（θ はそのサンプルの機体座標の太陽方向から決まる角度）。
 //!
-//! - 軸・向ける方向・法線は同じ座標系（機体座標、有効な形態の姿勢）。角度 θ は軸まわりの右手系の回転で、`θ = 0` が書かれた姿勢。
-//! - `SunTracking`: `R(axis, θ)·track` を太陽方向に最も近づける θ（軸に垂直な面へ射影した 2 つのなす角。
-//!   `sat_astro::math::joint::align_angle`）。太陽が軸の方向にあって角度が決まらないときは 1 つ前のサンプルの角度を保つ
-//!   （最初のサンプルは 0。範囲があれば範囲に収める）。範囲があれば、範囲の中で理想に最も近い角度（`clamp_angle`）。
-//!   蝕の間も幾何のとおりに追う（太陽方向は日照率に関わらず時系列に入っている）。
-//! - `Fixed`: 一定の角度。
+//! 角度の則（太陽追尾・固定）は [`crate::joint`] が持ち、熱・センサの視野と共有する。
 //!
 //! 面や箱を動かす関節は 1 つです（連鎖に複数あれば射影が不足入力にします）。影の姿勢にも同じ角度を使います。
 
 use super::{SolarArray, SolarPanel};
+use crate::joint::{SolarJointLaw, SolarJointRange};
 use crate::spec::{AnalysisError, Check, Verdict};
 use sat_astro::math::Vec3;
-use sat_astro::math::joint::{align_angle, clamp_angle, rotate_about};
+use sat_astro::math::joint::rotate_about;
 use sat_units::typed::{Angle, Qty};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-
-/// 関節の角度を決める則。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum SolarJointLaw {
-    /// 部品座標（ここでは機体座標）の方向 `track` を太陽に向ける
-    SunTracking { track: Vec3 },
-    /// 一定の角度
-    Fixed { angle: Qty<Angle> },
-}
-
-/// 動ける角度の範囲（`min < max`）。
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-pub struct SolarJointRange {
-    pub min: Qty<Angle>,
-    pub max: Qty<Angle>,
-}
 
 /// 太陽電池の面を動かす関節 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,74 +67,6 @@ impl JointState {
     pub fn angles(&self) -> &[f64] {
         &self.angles
     }
-}
-
-impl SolarJointLaw {
-    /// 最初の角度。太陽追尾は 0 を可動範囲に収める。
-    pub(crate) fn initial_angle(&self, range: Option<SolarJointRange>) -> f64 {
-        match self {
-            Self::Fixed { angle } => angle.value(),
-            Self::SunTracking { .. } => fit(range, 0.0),
-        }
-    }
-
-    /// 太陽方向に対する角度。角度が決まらなければ直前の角度を保つ。
-    pub(crate) fn angle_for(
-        &self,
-        axis: Vec3,
-        range: Option<SolarJointRange>,
-        sun: Vec3,
-        previous: f64,
-    ) -> f64 {
-        match self {
-            Self::Fixed { angle } => angle.value(),
-            Self::SunTracking { track } => {
-                align_angle(axis, *track, sun).map_or(previous, |ideal| fit(range, ideal))
-            }
-        }
-    }
-
-    /// 軸と角度の則の入力を検査する。
-    pub(crate) fn validate(
-        &self,
-        axis: Vec3,
-        range: Option<SolarJointRange>,
-        kind: &str,
-        id: &str,
-    ) -> Result<(), AnalysisError> {
-        let bad = |what: &str| {
-            Err(AnalysisError::InvalidInput(format!(
-                "{kind} joint {id} {what}"
-            )))
-        };
-        if axis.normalized().is_none() {
-            return bad("axis is a zero vector");
-        }
-        if let SolarJointLaw::SunTracking { track } = self
-            && track.normalized().is_none()
-        {
-            return bad("track is a zero vector");
-        }
-        if let Some(r) = range {
-            let (min, max) = (r.min.value(), r.max.value());
-            if !(min.is_finite() && max.is_finite() && min < max) {
-                return bad("range needs min < max");
-            }
-        }
-        if let SolarJointLaw::Fixed { angle } = self {
-            let a = angle.value();
-            let inside = range.is_none_or(|r| a >= r.min.value() && a <= r.max.value());
-            if !(a.is_finite() && inside) {
-                return bad("angle is outside its range");
-            }
-        }
-        Ok(())
-    }
-}
-
-/// 理想の角度を可動範囲に収める。
-fn fit(range: Option<SolarJointRange>, ideal: f64) -> f64 {
-    range.map_or(ideal, |r| clamp_angle(ideal, r.min.value(), r.max.value()))
 }
 
 impl SolarArray {
