@@ -49,7 +49,7 @@
 | 箱の寸法と配置 | $a_i,b_i,c_i,\mathbf r_i,\mathbf R_i$ | m, m, m, m, 1 | `size`、取付の連鎖、形態 | 寸法がなければ質点、配置がなければ原点で回転なし |
 | 質量上限 | $M_{\mathrm{lim}}$ | kg | 質量バジェットの要求 `constraint.value` | 任意 |
 | 重心の許容箱、固有慣性 | — | m, kg·m² | ライブラリの `com_box`、`inertia` | 設計からの射影では未設定 |
-| 関節、軸、回転の中心、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)）。軸は機体軸、回転の中心は部品の原点 | なし（範囲を出さない）。軸がゼロなら、関節を名指しした入力不足。書かれた範囲が読めない、有限でない、最小が最大より小さくない、または 4 周より広いときも同じ（質量を動かさないものを含め、すべての可動の関節を確かめる）。`range` のない `sun_tracking` の関節は全周、`fixed` は角度が 1 つなので走査しない |
+| 関節、軸、回転の中心、可動範囲 | $\mathbf a,\mathbf p,[\theta_{\min},\theta_{\max}]$ | 1, m, rad | 部品の `[joint]`（[model.md §7.12](../model.md)）。軸は機体軸、回転の中心は部品の原点 | なし（範囲を出さない）。軸がゼロなら、関節を名指しした入力不足。書かれた範囲が読めない、有限でない、最小が最大より小さくない、または 4 周より広いときも同じ（質量を動かさないものを含め、すべての可動の関節を確かめる）。`range` のない `sun_tracking` の関節は全周、`fixed` は角度が 1 つなので走査しない（見出しがその角度を使う。読めない、有限でない、または範囲の外の角度は、関節を名指しした入力不足） |
 | 関節に動かされる部品 | — | — | 関節を持つ部品とその上に取り付いた部品すべて（取付の連鎖。太陽電池の面と同じ規則） | — |
 
 ### 式
@@ -74,7 +74,7 @@ M_i &= N_i m_i,\qquad M=\sum_i M_i,\qquad
 
 質量と箱の辺は 0 以上で、総質量は正でなければなりません。主慣性モーメントと主軸は、対称な $\mathbf J$ を巡回ヤコビ法で対角化して求めます。モーメントは昇順で返し、主軸は右手系です。
 
-**関節の可動範囲にわたって。** 上の結果と見出しの `summary` は、書かれた姿勢（$\theta=0$）のものです。`[joint]` を持つ部品は、部品の原点 $\mathbf p$ を通る軸 $\mathbf a$（機体座標）のまわりに回り、その上に取り付いた部品も一緒に回ります。範囲のある関節ごとに、これらの部品を剛体として $\mathbf r_i\to\mathbf p+\mathbf R(\mathbf a,\theta)(\mathbf r_i-\mathbf p)$、$\mathbf R_i\to\mathbf R(\mathbf a,\theta)\mathbf R_i$ と回し（回転は `Quat::from_axis_angle`。電力の解析と同じ右手系）、式 (1) を計算し直します。
+**関節の可動範囲にわたって。** 上の結果と見出しの `summary` は、書かれた姿勢（$\theta=0$）のものです。ただし `fixed` の関節は、書かれた `angle` に置きます（以下、これを含めて書かれた姿勢と呼びます。連鎖した固定の関節は取付の連鎖に沿って重ねます）。`[joint]` を持つ部品は、部品の原点 $\mathbf p$ を通る軸 $\mathbf a$（機体座標）のまわりに回り、その上に取り付いた部品も一緒に回ります。範囲のある関節ごとに、これらの部品を剛体として $\mathbf r_i\to\mathbf p+\mathbf R(\mathbf a,\theta)(\mathbf r_i-\mathbf p)$、$\mathbf R_i\to\mathbf R(\mathbf a,\theta)\mathbf R_i$ と回し（回転は `Quat::from_axis_angle`。電力の解析と同じ右手系）、式 (1) を計算し直します。
 
 ```math
 \mathbf r_{\mathrm{cm}}(\theta),\quad J_{xx}(\theta),J_{yy}(\theta),J_{zz}(\theta),\quad \lambda_1(\theta)\le\lambda_2(\theta)\le\lambda_3(\theta)\tag{1a}
@@ -132,11 +132,11 @@ M_i &= N_i m_i,\qquad M=\sum_i M_i,\qquad
 - 箱の寸法からは質量分布の不均一、内部の空洞、部品の重心の偏りは分かりません。
 - 同じ点に重ねて表した員数分は、実際の間隔を省いています。
 - 慣性乗積は箱に対しては厳密ですが、結果の精度は各箱の配置の精度までです。
-- 範囲は、部品の原点を通る 1 つの軸まわりに回る剛体について、上の刻みの誤差を含みます。複数の関節は 1 つずつ走査し、組み合わせません。`fixed` の関節は適用せず、見出しも範囲も書かれた姿勢を使います。姿勢系の解析は、見出しではなくこの範囲から最悪の値を取ります（[aocs.md](aocs.md)）。
+- 範囲は、部品の原点を通る 1 つの軸まわりに回る剛体について、上の刻みの誤差を含みます。複数の関節は 1 つずつ走査し、組み合わせません。`fixed` の関節は、見出しにも範囲にも書かれた `angle` で適用します（形態は関節を変えないので、形態を選んでも同じです）。`sun_tracking` の関節は、見出しでは $\theta=0$ です。打ち上げの解析は関節を読みません。姿勢系の解析は、見出しではなくこの範囲から最悪の値を取ります（[aocs.md](aocs.md)）。
 
 ### 検証とソース
 
-`mass_properties.rs` のテストが、手計算の結果と比べています。対象は単一の箱、2 つの質点（平行軸の定理）、0 でない慣性乗積、軸を入れ替える回転した箱、回転した棒の主軸、員数の掛け算と質量検査です。`mass_properties/joint_sweep/tests.rs` は、上の駆動機構の上のパネルの手計算、取り付いた部品、書いた範囲、関節のない設計（新しい項目がなく、`summary` が同じ）、複数の関節の注意、刻みの誤差を 0.05° の走査と比べます。`mass_properties/attitude/tests.rs` は、姿勢の解析が範囲から取る値（aocs.md）を同じ手計算の値で確かめます。実装は[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)、[射影](../../../crates/app/projection/src/mass_geometry.rs)、[対称行列の固有値分解](../../../crates/lib/astro/src/math/eigen.rs)です。
+`mass_properties.rs` のテストが、手計算の結果と比べています。対象は単一の箱、2 つの質点（平行軸の定理）、0 でない慣性乗積、軸を入れ替える回転した箱、回転した棒の主軸、員数の掛け算と質量検査です。`mass_properties/joint_sweep/tests.rs` は、上の駆動機構の上のパネルの手計算、取り付いた部品、書いた範囲、関節のない設計（新しい項目がなく、`summary` が同じ）、複数の関節の注意、刻みの誤差を 0.05° の走査と比べます。射影の `fixed_joint_pose.rs` は、固定角の見出し、連鎖した固定の関節、固定の関節に取り付けた追尾の関節を手計算と比べます。`mass_properties/attitude/tests.rs` は、姿勢の解析が範囲から取る値（aocs.md）を同じ手計算の値で確かめます。実装は[質量特性](../../../crates/lib/analysis/src/structure/mass_properties.rs)、[射影](../../../crates/app/projection/src/mass_geometry.rs)、[対称行列の固有値分解](../../../crates/lib/astro/src/math/eigen.rs)です。
 
 ## structure.external_geometry 外形
 

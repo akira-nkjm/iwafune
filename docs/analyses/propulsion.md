@@ -856,7 +856,7 @@ The program prints these masses and $y$ values.
 
 ### Limits
 
-The point-mass model omits the fluid distribution, slosh and the change of the fill geometry. The tank hardware is part of the dry items, and a tank's propellant has no inertia of its own. The joint envelope is the one of `structure.mass_properties` (the same function, with the propellant points added, which move with their tank): joints are swept one at a time, a `fixed` joint is not applied, and the step error is bounded as described there.
+The point-mass model omits the fluid distribution, slosh and the change of the fill geometry. The tank hardware is part of the dry items, and a tank's propellant has no inertia of its own. The joint envelope is the one of `structure.mass_properties` (the same function, with the propellant points added, which move with their tank): joints are swept one at a time, a `fixed` joint is applied at its angle, and the step error is bounded as described there.
 
 ### Verification and source
 

@@ -5,6 +5,7 @@ use crate::missing::MissingInputs;
 use fune_model::resolve::{JointSi, JointTravel, PoseSi, Resolved};
 use fune_model::{Target, design::JointLaw};
 use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange};
+use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Quat, Vec3};
 use sat_units::typed::{Angle, Qty};
 
@@ -135,6 +136,44 @@ pub(crate) fn joint_motion(
     };
     let range = range?.map(|[min, max]| SolarJointRange { min, max });
     Some((pivot, axis, law, range))
+}
+
+/// 部品 `part` を動かす `fixed` の関節（部品自身と取付の祖先）が、書かれた姿勢から書かれた角度まで動かす運動。動かなければ `None`
+/// （`fixed` の関節が無い・角度が 0）。連鎖した関節は近いほうから順に重ねる。`sun_tracking` の関節は動かさない（角度 0）。
+/// 読めない角度・ゼロの軸・範囲の外の角度は、関節を持つ部品を名指しして不足入力に記録し、その関節を重ねない。
+/// **`fixed` の角度の姿勢を決めるのはここだけ**（質量特性の見出し・可動範囲の走査の支点と軸・姿勢の解析のスラスタと箱が共有する）。
+pub(crate) fn fixed_motion(
+    ctx: &Context<'_>,
+    part: &str,
+    m: &mut MissingInputs,
+) -> Option<RigidMotion> {
+    moving_joints(ctx.resolved, part)
+        .into_iter()
+        .filter(|id| {
+            let joint = ctx.resolved.parts.get(*id).and_then(|p| p.joint.as_ref());
+            joint.is_some_and(|j| j.law == JointLaw::Fixed)
+        })
+        .filter_map(|id| fixed_joint_motion(ctx, id, m))
+        .reduce(RigidMotion::under)
+}
+
+/// `fixed` の関節 1 つの運動（書かれた姿勢の軸と支点で与える。角度 0 は `None`）。
+fn fixed_joint_motion(ctx: &Context<'_>, id: &str, m: &mut MissingInputs) -> Option<RigidMotion> {
+    let (pivot, axis, law, range) = joint_motion(ctx, id, m)?;
+    let axis = unit_axis(id, axis, m)?;
+    let SolarJointLaw::Fixed { angle } = law else {
+        return None;
+    };
+    let a = angle.value();
+    let inside = range.is_none_or(|r| a >= r.min.value() && a <= r.max.value());
+    if !(a.is_finite() && inside) {
+        m.push(
+            Target::Part { id: id.to_owned() },
+            "The joint `angle` must be finite and inside its `range`",
+        );
+        return None;
+    }
+    (a != 0.0).then(|| RigidMotion::about(axis, a, pivot))
 }
 
 /// 関節の動ける範囲（書かれていなければ `Some(None)`）。書かれているのに読めなければ、制限なしとみなさず、関節を持つ部品を

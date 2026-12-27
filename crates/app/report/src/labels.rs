@@ -324,8 +324,8 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "Angles are right-handed rotations; 0 is the written pose. A sun-tracking angle is the one that turns the tracked direction toward the Sun at each orbit sample, kept inside the range if there is one. The angle used depends on the mode (attitude law) of the analysis case.",
         ),
         JointMassNote => (
-            "見出しの質量特性は書かれた姿勢の値。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",
-            "The headline mass properties are for the written pose. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
+            "見出しの質量特性は書かれた姿勢の値（固定の関節は書かれた角度）。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",
+            "The headline mass properties are for the written pose, with a fixed joint at its angle. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
         ),
     }
 }
