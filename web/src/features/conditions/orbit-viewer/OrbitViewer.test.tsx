@@ -75,8 +75,8 @@ describe("軌道ビューアのタブ", () => {
     // 描ける区間
     expect(html).toContain("Early orbit");
     expect(html).toContain(m.kind.orbit);
-    for (const text of ["67 min", "620 km – 630 km"])
-      expect(html.replace(/<[^>]*>/g, "")).toContain(text);
+    // 高度の範囲は、最小と最大の間でだけ折り返せるように 2 つに分けて出す
+    for (const text of ["67 min", "620 km –", "630 km"]) expect(html).toContain(`>${text}</span>`);
     expect(html).toContain(`aria-label="${m.phaseShow("Early orbit")}"`);
     expect(html).toContain(`aria-label="${m.phasePick("Early orbit")}"`);
     expect(html).toContain('role="switch"');
