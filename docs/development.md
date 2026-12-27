@@ -187,9 +187,10 @@ Every pull request has its own file, so they do not conflict with each other. Th
 1. In a pull request to `develop`, set the version (`[workspace.package] version` in `Cargo.toml` and `version` in `web/package.json`, to the same value;
    also `Cargo.lock` and the example output in `docs/guide/install.md` and its Japanese edition), run `cargo xtask release-notes`, and edit the result:
    put the important items first, and carry over the known limitations of the previous version that still hold. Commit the new file and the deleted ones.
-   When `release-notes/next/` is empty (nothing that users notice has changed), the command stops; write `release-notes/X.Y.Z.md` by hand with one sentence that says so.
+   When `release-notes/next/` is empty (nothing that users notice has changed), the command stops; write `release-notes/X.Y.Z.md` by hand, with one item that says so under `## Highlights`.
 2. Open a pull request from `develop` to `main`. release.yml checks that the version is consistent and not released yet, that `release-notes/X.Y.Z.md` exists,
    and that no file is left in `release-notes/next/`. If a change was merged after step 1, run the command again on `develop`: it adds the new items to the same file.
+   If that file only said that nothing has changed, delete that item.
 3. Merge it. release.yml publishes the container image ([image.yml](../.github/workflows/image.yml)), builds the binaries, and creates the tag `vX.Y.Z` and its GitHub Release.
 4. Merge `main` back into `develop` with a pull request, close the milestone, and create the next one.
 
@@ -201,7 +202,8 @@ Every pull request has its own file, so they do not conflict with each other. Th
 3. Open a pull request to `main`. The same checks run, and merging it publishes the release.
 4. Merge `main` back into `develop` with a pull request right away, so the next weekly release contains the fix. Put `Closes #<issue number>` in this one:
    a pull request to `main` does not close an issue, because `develop` is the default branch. If the pull request conflicts, merge `main` into a branch made from `develop` instead; when `develop` already has a newer version, keep the newer one.
-   If the fix was already on `develop`, delete its file in `release-notes/next/`, or its item in the next version's file if it has been collected, so it is not announced twice.
+   If the fix was already on `develop`, delete its item in `release-notes/next/`, or in the next version's file if it has been collected, so it is not announced twice.
+   Keep the other items of the same file: they have not been released yet. Delete the file only when no item is left.
 
 `main` has the command and the checks from 0.15.0. A hotfix of 0.14.0 leaves out the note file and the command; paste its notes into the GitHub Release after it is published.
 

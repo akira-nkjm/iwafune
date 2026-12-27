@@ -6,6 +6,7 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// 節の見出し。リリースノートに並ぶ順。
@@ -22,7 +23,12 @@ type Notes = [String; SECTIONS.len()];
 /// 断片を `version` のリリースノートにまとめて断片を消し、書いたファイルと断片の数を返す。
 pub fn collect(root: &Path, version: &str) -> Result<(PathBuf, usize)> {
     let dir = root.join("release-notes");
-    let fragments = fragments(&dir.join("next"))?;
+    let next = dir.join("next");
+    // 置き場所がリンクなら、リポジトリの外を読み書きしたり消したりしてしまう
+    for d in [&dir, &next] {
+        ensure!(!d.is_symlink(), "{}: must not be a link", d.display());
+    }
+    let fragments = fragments(&next)?;
     ensure!(
         !fragments.is_empty(),
         "no fragments in release-notes/next: there is nothing to collect"
@@ -51,13 +57,21 @@ pub fn collect(root: &Path, version: &str) -> Result<(PathBuf, usize)> {
     }
     // 別の名前に書いてから置き換える（書き込みが途中で止まっても、今あるノートは残る）
     let new = dir.join(format!("{version}.md.new"));
-    fs::write(&new, render(&notes)).with_context(|| format!("cannot write {}", new.display()))?;
+    write_new(&new, &render(&notes)).with_context(|| format!("cannot write {}", new.display()))?;
     fs::rename(&new, &target).with_context(|| format!("cannot write {}", target.display()))?;
     // 書き終えてから消す（途中で止まっても断片は残る）
     for file in &fragments {
         fs::remove_file(file).with_context(|| format!("cannot remove {}", file.display()))?;
     }
     Ok((target, fragments.len()))
+}
+
+/// 新しいファイルとして書く。前の実行の残りやリンクがあれば、その先に書かずに、それ自体を消す。
+fn write_new(file: &Path, text: &str) -> std::io::Result<()> {
+    if file.symlink_metadata().is_ok() {
+        fs::remove_file(file)?;
+    }
+    fs::File::create_new(file)?.write_all(text.as_bytes())
 }
 
 /// 断片のファイルを名前の順に並べる。ディレクトリが無ければ空（git は空のディレクトリを残さない）。
@@ -216,6 +230,39 @@ mod tests {
         let error = format!("{:#}", collect(&root, "1.2.3").unwrap_err());
         assert!(error.contains("not a regular file"), "{error}");
         assert!(!root.join("release-notes/1.2.3.md").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_directory_is_refused() {
+        for linked in ["release-notes", "release-notes/next"] {
+            let root = project(
+                &format!("dir-{}", linked.len()),
+                &[("1.md", "## Fixed\n\n- A\n")],
+            );
+            let outside = root.join("outside");
+            fs::rename(root.join(linked), &outside).unwrap();
+            std::os::unix::fs::symlink(&outside, root.join(linked)).unwrap();
+            let error = format!("{:#}", collect(&root, "1.2.3").unwrap_err());
+            assert!(error.contains("must not be a link"), "{error}");
+            assert!(root.join("release-notes/next/1.md").exists());
+            assert!(!root.join("release-notes/1.2.3.md").exists());
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_place_of_the_temporary_file_is_not_written_through() {
+        let root = project("temporary", &[("1.md", "## Fixed\n\n- A\n")]);
+        let outside = root.join("outside.md");
+        fs::write(&outside, "keep").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("release-notes/1.2.3.md.new")).unwrap();
+        let (file, _) = collect(&root, "1.2.3").unwrap();
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "keep");
+        assert!(!file.is_symlink());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "## Fixed\n\n- A\n");
         fs::remove_dir_all(root).unwrap();
     }
 
