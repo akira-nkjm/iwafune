@@ -188,6 +188,8 @@ export function useDiagramFlow(
   // 枠やカードの位置・大きさを保存している最中か。まだ保存できていない位置を元に、次の移動や線の経路を作らせないために見る
   // （保存できなかったとき、次の編集だけが残る）。新しい設計を描くか、返事が来るまでの間だけ
   const placing = currentMoves(moves, revision).some((m) => m.saving);
+  // 送らなかった移動のあとに、ノードを描いている位置へ置き直すための印（位置のデータは変わらないので、これで effect を動かす）
+  const [undone, setUndone] = useState(0);
   // 使わなくなった移動は捨てる（取り消しで設計が前の revision に戻ったときに、また描かないように）
   useEffect(() => setMoves((m) => currentMoves(m, revision)), [revision]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -226,6 +228,7 @@ export function useDiagramFlow(
     },
     [place, revision],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: undone は置き直すためだけに依存に入れる
   useEffect(() => {
     if (!model || !layout) return;
     const view = savedView(d, VIEW);
@@ -286,6 +289,7 @@ export function useDiagramFlow(
     layout,
     saved,
     stored,
+    undone,
     onResized,
     onToggleFold,
     setNodes,
@@ -307,7 +311,7 @@ export function useDiagramFlow(
       const drop = dropped(grabbed.current, placed, list);
       // 送らずに、置き直して元の位置に戻す
       if (!drop) {
-        setMoves((m) => [...m]);
+        setUndone((n) => n + 1);
         toast.error(getT().diagram.moveUndone);
         return;
       }
