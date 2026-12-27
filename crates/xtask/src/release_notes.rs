@@ -35,12 +35,16 @@ pub fn collect(root: &Path, version: &str) -> Result<(PathBuf, usize)> {
     );
     let target = dir.join(format!("{version}.md"));
     let mut notes = if target.exists() {
-        read(&target)?
+        parse(&read(&target)?).with_context(|| format!("{}", target.display()))?
     } else {
         Notes::default()
     };
+    let mut collected = Vec::new();
     for file in &fragments {
-        for (all, new) in notes.iter_mut().zip(read(file)?) {
+        let text = read(file)?;
+        let items = parse(&text).with_context(|| format!("{}", file.display()))?;
+        collected.push((file.as_path(), text));
+        for (all, new) in notes.iter_mut().zip(items) {
             if new.is_empty() {
                 continue;
             }
@@ -59,11 +63,33 @@ pub fn collect(root: &Path, version: &str) -> Result<(PathBuf, usize)> {
     let new = dir.join(format!("{version}.md.new"));
     write_new(&new, &render(&notes)).with_context(|| format!("cannot write {}", new.display()))?;
     fs::rename(&new, &target).with_context(|| format!("cannot write {}", target.display()))?;
-    // 書き終えてから消す（途中で止まっても断片は残る）
-    for file in &fragments {
-        fs::remove_file(file).with_context(|| format!("cannot remove {}", file.display()))?;
-    }
+    remove(&collected, &target)?;
     Ok((target, fragments.len()))
+}
+
+/// まとめ終えた断片を消す。読んだあとに書き換えられた断片は、新しい中身を失わないように消さない。
+/// 残った断片はもうノートに入っているので、そのまま実行し直すと項目が重なる。何をすればよいかをエラーに書く。
+fn remove(collected: &[(&Path, String)], target: &Path) -> Result<()> {
+    let mut left = Vec::new();
+    for (file, text) in collected {
+        let result = match read(file) {
+            Ok(now) if now != *text => Err("changed while it was being collected".to_owned()),
+            Ok(_) => fs::remove_file(file).map_err(|e| e.to_string()),
+            Err(e) => Err(format!("{e:#}")),
+        };
+        if let Err(reason) = result {
+            left.push(format!("- {}: {reason}", file.display()));
+        }
+    }
+    ensure!(
+        left.is_empty(),
+        "{} is written and already has the items of these files, but they could not be removed:\n{}\n\
+         Do not run the command again yet, or their items will appear twice. Check that the notes have everything \
+         (add what is missing by hand), then delete these files.",
+        target.display(),
+        left.join("\n")
+    );
+    Ok(())
 }
 
 /// 新しいファイルとして書く。前の実行の残りやリンクがあれば、その先に書かずに、それ自体を消す。
@@ -90,14 +116,12 @@ fn fragments(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// ファイルを読んで節に分ける。リンクは辿らない（リポジトリの外のファイルを、公開するノートに入れない）。
-fn read(file: &Path) -> Result<Notes> {
+/// ファイルを読む。リンクは辿らない（リポジトリの外のファイルを、公開するノートに入れない）。
+fn read(file: &Path) -> Result<String> {
     let kind =
         fs::symlink_metadata(file).with_context(|| format!("cannot read {}", file.display()))?;
     ensure!(kind.is_file(), "{}: not a regular file", file.display());
-    let text =
-        fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
-    parse(&text).with_context(|| format!("{}", file.display()))
+    fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))
 }
 
 /// 本文を節に分ける。知らない見出し、見出しの前の文、中身のない本文は、黙って落とさずエラーにする。
@@ -263,6 +287,28 @@ mod tests {
         assert_eq!(fs::read_to_string(&outside).unwrap(), "keep");
         assert!(!file.is_symlink());
         assert_eq!(fs::read_to_string(&file).unwrap(), "## Fixed\n\n- A\n");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_fragment_that_cannot_be_removed_is_kept_and_explained() {
+        let old = "## Fixed\n\n- Old\n";
+        let root = project("kept", &[("1.md", "## Fixed\n\n- New\n"), ("2.md", old)]);
+        let next = root.join("release-notes/next");
+        let target = root.join("release-notes/1.2.3.md");
+        let (changed, same, gone) = (next.join("1.md"), next.join("2.md"), next.join("3.md"));
+        let collected = [&changed, &same, &gone].map(|f| (f.as_path(), old.to_owned()));
+        let error = format!("{:#}", remove(&collected, &target).unwrap_err());
+        for part in [
+            "1.2.3.md is written",
+            "1.md: changed",
+            "3.md: cannot read",
+            "Do not run",
+        ] {
+            assert!(error.contains(part), "{error}");
+        }
+        assert!(!error.contains("2.md:"), "{error}");
+        assert_eq!(fragments(&next).unwrap(), [changed]);
         fs::remove_dir_all(root).unwrap();
     }
 

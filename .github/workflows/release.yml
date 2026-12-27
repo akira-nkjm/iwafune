@@ -61,6 +61,11 @@ jobs:
               echo "::error::release-notes/$version.md is missing; run cargo xtask release-notes after the version bump"
               exit 1
             fi
+            # A link could put a file from outside the repository on the release page
+            if [ -n "$(find release-notes -type l)" ]; then
+              echo "::error::release-notes must not contain links"
+              exit 1
+            fi
             # The release is created after the image is published, so notes it cannot take must stop here: GitHub allows
             # 125000 characters including the list it adds, and one command argument takes 128 KiB.
             if [ "$(wc -c < "release-notes/$version.md")" -gt 100000 ]; then
