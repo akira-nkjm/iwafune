@@ -46,6 +46,11 @@ test("nozzles and the cone apex are edited on the component page", async ({
       await page.getByRole("textbox", { name: `${name} ${column}` }).fill(value);
   }
   await page.getByRole("button", { name: "Apply", exact: true }).click();
+  // CLI が読むファイルは、画面が新しい設計を受け取るより先に変わる。古い設計のまま次の欄を直すと版ずれで弾かれるので、
+  // 画面の読み直しのあとに出る保存の知らせを待つ（api/ops-apply.ts の onApplied）
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "canted:" })).toBeVisible({
+    timeout: 60_000,
+  });
   await expect.poll(() => cones()?.length, { timeout: 60_000 }).toBe(2);
   await expect
     .poll(() => cones()?.find((c) => c.nozzle === "main")?.apex, { timeout: 60_000 })
