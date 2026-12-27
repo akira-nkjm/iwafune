@@ -91,15 +91,12 @@ test("3D layout: a part is moved and turned by dragging its handle, and a click 
   const canvas = gui.main.locator("canvas");
   await expect(canvas).toBeVisible();
   // ツリーで選ぶと、視点が部品の中心へ寄り、つまみの中心が画面の中ほどに来る
-  const select = async () => {
-    await gui.main
-      .getByRole("complementary", { name: "Parts tree" })
-      .getByText(part, { exact: true })
-      .click();
-    await expect(gui.main.getByText(`Placement of ${part}`)).toBeVisible();
-    await settled(() => picture(page, canvas));
-  };
-  await select();
+  await gui.main
+    .getByRole("complementary", { name: "Parts tree" })
+    .getByText(part, { exact: true })
+    .click();
+  await expect(gui.main.getByText(`Placement of ${part}`)).toBeVisible();
+  await settled(() => picture(page, canvas));
   const handle = await pointIn(canvas);
 
   // 押して離しただけでは書かない
@@ -108,8 +105,6 @@ test("3D layout: a part is moved and turned by dragging its handle, and a click 
   await page.mouse.up();
   await settled(() => picture(page, canvas));
   expect(await projectFiles(project.dir)).toEqual(before);
-  // 部品の上で押して離すと、奥の部品に選択が移ることがあるので、選び直す
-  await select();
   // つまみにマウスを重ねると色が変わるので、絵を比べるときは 3D の外へ外す
   const scene = async () => {
     await page.mouse.move(handle.x, 5);
