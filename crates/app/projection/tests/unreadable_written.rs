@@ -432,7 +432,18 @@ fn an_unreadable_joint_angle_or_range_is_a_missing_input() {
             assert_eq!(missing_paths(&bad_angle, analysis), [id], "{analysis}");
             assert_eq!(missing_paths(&bad_range, analysis), [id], "{analysis}");
         }
-        // 質量特性は範囲だけを走査する
+        // 固定した関節の範囲も、読めなければどの解析でも同じ
+        let mut fixed_range = ranged(unit);
+        let joint = fixed_range.parts.get_mut(id).unwrap().joint.as_mut();
+        joint.unwrap().law = JointLaw::Fixed;
+        for analysis in angle_readers {
+            assert_eq!(missing_paths(&fixed_range, analysis), [id], "{analysis}");
+        }
+        assert_eq!(
+            missing_paths(&fixed_range, "structure.mass_properties"),
+            [id]
+        );
+        // 質量特性は範囲だけを読む
         let analysis = "structure.mass_properties";
         assert!(missing_paths(&bad_angle, analysis).is_empty());
         assert_eq!(missing_paths(&bad_range, analysis), [id]);

@@ -55,14 +55,19 @@ pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem
 
 /// 可動範囲を走査する関節（`[joint]` を持つ部品の ID 順。`fixed` は角度が 1 つなので範囲が無く、含めない）。
 /// 軸は部品座標から機体座標へ直し、回転の中心は部品の原点（機体座標）。範囲が無ければ解析が全周として走査する。
-/// 読めない範囲・走査できない範囲の関節は、不足入力に記録して除く（[`joint_range`]）。
+/// 読めない範囲・走査できない範囲の関節は、不足入力に記録して除く（[`joint_range`]）。`fixed` の関節も、読めない範囲は記録する。
 /// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
 pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoint> {
     ctx.resolved
         .parts
         .values()
         .filter_map(|p| {
-            p.joint.as_ref().filter(|j| j.law != JointLaw::Fixed)?;
+            let joint = p.joint.as_ref()?;
+            if joint.law == JointLaw::Fixed {
+                // 走査はしないが、読めない範囲は同じ関節を使うほかの解析と同じく報告する
+                pose::joint_range(&p.id, joint, m);
+                return None;
+            }
             let range = joint_range(p, m);
             let (pivot, axis, _) = pose::joint_pivot_axis(ctx.resolved, &p.id)?;
             Some(MassPropertiesJoint {
