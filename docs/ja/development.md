@@ -101,9 +101,66 @@ Playwright で 1440×900・2 倍の解像度・ライトテーマの画面を、
 
 ## ブランチとリリース
 
-日々の作業は `develop` に入れます。`main` は `develop` からのプルリクエストだけを受け取り、1 つ 1 つがリリースになります。
-先に `develop` でバージョンを上げます（`Cargo.toml` の `[workspace.package] version` と `web/package.json` の `version` を同じ値にします）。
-[release.yml](../../.github/workflows/release.yml) は、プルリクエストでバージョンが整合していて未リリースであることを確かめます。マージ後にコンテナイメージを公開し（[image.yml](../../.github/workflows/image.yml)）、タグ `vX.Y.Z` とその GitHub Release を作ります。タグは手で push しません。
+日々の作業は `develop` に入れます。`main` はリリースしたものを置くブランチです。プルリクエストだけを受け取り、1 つ 1 つがリリースになります。
+タグは手で push しません。
+
+| | 週 1 回のリリース | 緊急の修正 |
+|---|---|---|
+| 版 | マイナー: 0.14.1 → 0.15.0 | パッチ: 0.14.0 → 0.14.1 |
+| 時期 | 日曜（日本時間）。変更がなければ出さない | 修正ができしだい |
+| 中身 | その日の `develop` をそのまま | その修正だけ |
+| ブランチ | `develop` → `main` | `main` から作ったブランチ → `main`、そのあと `main` → `develop` |
+
+緊急の修正にするのは、計算結果が間違っている、設計データが壊れる、ふだんの操作ができない、のどれかに当たるときです。ほかは次の週のリリースに入れます。
+
+できあがっていない機能を待ってリリースを遅らせることはしません。その機能は次の版に入れます。全部そろって初めて役に立つ機能は、途中の状態でマージしません。
+版ごとに[マイルストーン](https://github.com/akira-nkjm/iwafune/milestones)（`v0.15.0`）を作り、その版に入れる予定の Issue を割り当てます。リリースのときに開いたままの Issue は、次のマイルストーンに移します。
+
+### リリースノート
+
+`fune` を使う人が気づく変更をするプルリクエストには、小さなファイル `release-notes/next/<Issue の番号>.md` を 1 つ足します（Issue がなければ、短い名前を付けます）。
+プルリクエストごとに別のファイルなので、互いに衝突しません。ファイルには次の節のうち必要なものを書き、どの節も箇条書きにします。GitHub Release に載るので英語で書きます。
+
+```markdown
+## Upgrading an existing project
+
+- **What changes for a design that already exists**, and what to do about it (#123)
+
+## Highlights
+
+- **A new feature**: what it does (#123)
+
+## Fixed
+
+- What was wrong and no longer is (#123)
+
+## Known limitations
+
+- What does not work yet (#123)
+```
+
+`cargo xtask release-notes` は、これらのファイルを `Cargo.toml` の版の `release-notes/X.Y.Z.md` にまとめ、元のファイルを消します。
+[release.yml](../../.github/workflows/release.yml) が、その内容を GitHub Release に載せます。その下に、GitHub が作るマージ済みプルリクエストの一覧が続きます。
+
+### 週 1 回のリリースの手順
+
+1. `develop` へのプルリクエストで版を上げます（`Cargo.toml` の `[workspace.package] version` と `web/package.json` の `version` を同じ値にし、
+   `Cargo.lock` と、`docs/guide/install.md` とその日本語版の出力例も合わせます）。続けて `cargo xtask release-notes` を実行し、できたファイルを整えます。
+   大事な項目を先に置き、前の版の既知の制限のうち、まだ残っているものを書き足します。
+2. `develop` から `main` へのプルリクエストを開きます。release.yml は、版が整合していて未リリースであること、`release-notes/X.Y.Z.md` があること、
+   `release-notes/next/` にファイルが残っていないことを確かめます。手順 1 のあとに変更がマージされていたら、`develop` でもう一度コマンドを実行します。新しい項目が同じファイルに足されます。
+3. マージします。release.yml がコンテナイメージを公開し（[image.yml](../../.github/workflows/image.yml)）、バイナリをビルドして、タグ `vX.Y.Z` とその GitHub Release を作ります。
+4. プルリクエストで `main` を `develop` に戻し、マイルストーンを閉じて、次のものを作ります。
+
+### 緊急の修正の手順
+
+1. `develop` ではなく `main` からブランチを作ります: `git switch -c hotfix-<Issue の番号>-<短い名前> origin/main`。
+2. 修正とそのテスト、`release-notes/next/` のファイル、新しいパッチ版の番号（週 1 回のリリースと同じファイル）をコミットし、`cargo xtask release-notes` を実行します。
+   修正がすでに `develop` にあるときは、`git cherry-pick` で取り込みます。
+3. `main` へのプルリクエストを開きます。同じ検査が動き、マージするとリリースされます。
+4. すぐにプルリクエストで `main` を `develop` に戻し、次の週のリリースにも修正が入るようにします。`Closes #<Issue の番号>` はこのプルリクエストに書きます。
+   既定のブランチは `develop` なので、`main` へのプルリクエストでは Issue が閉じません。衝突したら、代わりに `develop` から作ったブランチに `main` をマージします。`develop` の版がもう新しくなっていたら、新しいほうの版を残します。
+   修正がもともと `develop` にあったときは、`release-notes/next/` のそのファイルを消し、同じ修正が 2 回載らないようにします。
 
 ### beta 版
 

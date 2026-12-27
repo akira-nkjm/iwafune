@@ -1,12 +1,14 @@
 name: release
 
-# Branches: daily work goes to develop; main receives changes only through pull requests from develop, and every
-# change that reaches main is a release.
+# Branches: daily work goes to develop; main receives changes only through pull requests, from develop (the weekly
+# release) or from a hotfix branch made from main (a patch release), and every change that reaches main is a release.
+# The steps for both are in docs/development.md.
 # - On a pull request into main: the version (Cargo.toml [workspace.package] = web/package.json) must match and must
-#   not be released yet, so a release always carries a version bump made on develop.
+#   not be released yet, so a release always carries a version bump. The notes release-notes/X.Y.Z.md must exist, and
+#   release-notes/next/ must be empty, so no change is released without its note.
 # - On a push to main: publish the container image for that version (image.yml), build the macOS binary, then create
-#   the tag vX.Y.Z and its GitHub Release with the Linux and macOS binaries attached. Re-running on an already
-#   released commit does nothing.
+#   the tag vX.Y.Z and its GitHub Release with the notes (followed by GitHub's list of merged pull requests) and the
+#   Linux and macOS binaries attached. Re-running on an already released commit does nothing.
 on:
   pull_request:
     branches: [main]
@@ -49,7 +51,18 @@ jobs:
             if [ "$GITHUB_EVENT_NAME" = push ] && [ "$(git rev-list -n 1 "$tag")" = "$GITHUB_SHA" ]; then
               released=true
             else
-              echo "::error::$tag is already released; bump the version on develop (Cargo.toml and web/package.json)"
+              echo "::error::$tag is already released; bump the version (Cargo.toml and web/package.json)"
+              exit 1
+            fi
+          fi
+          # A release made before this check existed has no notes file, so an already released commit is not checked.
+          if [ "$released" = false ]; then
+            if [ ! -s "release-notes/$version.md" ]; then
+              echo "::error::release-notes/$version.md is missing; run cargo xtask release-notes after the version bump"
+              exit 1
+            fi
+            if compgen -G 'release-notes/next/*.md' > /dev/null; then
+              echo "::error::release-notes/next still has notes that are not in release-notes/$version.md; run cargo xtask release-notes"
               exit 1
             fi
           fi
@@ -140,6 +153,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For release-notes/
+      - uses: actions/checkout@v7
       # The packaged binaries (GUI embedded): Linux from image.yml, macOS from the job above
       - uses: actions/download-artifact@v8
         with:
@@ -152,6 +167,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PREVIOUS: ${{ needs.version.outputs.previous }}
         run: |
-          args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "fune $VERSION" --generate-notes)
+          args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "fune $VERSION")
+          # --notes goes above the list that --generate-notes makes
+          args+=(--notes "$(cat "release-notes/$VERSION.md")" --generate-notes)
           if [ -n "$PREVIOUS" ]; then args+=(--notes-start-tag "$PREVIOUS"); fi
           gh release create "v$VERSION" release/* "${args[@]}"

@@ -1,0 +1,210 @@
+//! リリースノートをまとめる。`cargo xtask release-notes` で実行する。
+//!
+//! 変更ごとの断片 `release-notes/next/*.md` を節ごとに集めて `release-notes/<版>.md` にし、断片を消す。
+//! 版はワークスペースの版（xtask 自身も同じ版）。版のファイルがもうあれば、そのあとに増えた断片を節の末尾に足す。
+//! できたファイルは release.yml が GitHub Release の本文にする。書き方は docs/development.md。
+
+use anyhow::{Context, Result, bail, ensure};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// 節の見出し。リリースノートに並ぶ順。
+const SECTIONS: [&str; 4] = [
+    "Upgrading an existing project",
+    "Highlights",
+    "Fixed",
+    "Known limitations",
+];
+
+/// 節ごとの本文（[`SECTIONS`] と同じ順。無い節は空）。
+type Notes = [String; SECTIONS.len()];
+
+/// 断片を `version` のリリースノートにまとめて断片を消し、書いたファイルと断片の数を返す。
+pub fn collect(root: &Path, version: &str) -> Result<(PathBuf, usize)> {
+    let dir = root.join("release-notes");
+    let fragments = fragments(&dir.join("next"))?;
+    ensure!(
+        !fragments.is_empty(),
+        "no fragments in release-notes/next: there is nothing to collect"
+    );
+    let target = dir.join(format!("{version}.md"));
+    let mut notes = if target.exists() {
+        read(&target)?
+    } else {
+        Notes::default()
+    };
+    for file in &fragments {
+        for (all, new) in notes.iter_mut().zip(read(file)?) {
+            if new.is_empty() {
+                continue;
+            }
+            ensure!(
+                new.starts_with("- "),
+                "{}: every section must be a list (`- …`)",
+                file.display()
+            );
+            if !all.is_empty() {
+                all.push('\n');
+            }
+            all.push_str(&new);
+        }
+    }
+    fs::write(&target, render(&notes))
+        .with_context(|| format!("cannot write {}", target.display()))?;
+    // 書き終えてから消す（途中で止まっても断片は残る）
+    for file in &fragments {
+        fs::remove_file(file).with_context(|| format!("cannot remove {}", file.display()))?;
+    }
+    Ok((target, fragments.len()))
+}
+
+/// 断片のファイルを名前の順に並べる。ディレクトリが無ければ空（git は空のディレクトリを残さない）。
+fn fragments(dir: &Path) -> Result<Vec<PathBuf>> {
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|e| e == "md") {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+/// ファイルを読んで節に分ける。
+fn read(file: &Path) -> Result<Notes> {
+    let text =
+        fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
+    parse(&text).with_context(|| format!("{}", file.display()))
+}
+
+/// 本文を節に分ける。知らない見出し、見出しの前の文、中身のない本文は、黙って落とさずエラーにする。
+fn parse(text: &str) -> Result<Notes> {
+    let mut notes = Notes::default();
+    let mut current = None;
+    for line in text.lines() {
+        if let Some(title) = line.strip_prefix("## ") {
+            let title = title.trim();
+            let Some(i) = SECTIONS.iter().position(|s| *s == title) else {
+                bail!(
+                    "unknown section \"{title}\" (use: {})",
+                    SECTIONS.join(" / ")
+                );
+            };
+            current = Some(i);
+        } else if let Some(i) = current {
+            notes[i].push_str(line);
+            notes[i].push('\n');
+        } else if !line.trim().is_empty() {
+            bail!("text before the first `## ` section: {line}");
+        }
+    }
+    for body in &mut notes {
+        *body = body.trim().to_owned();
+    }
+    ensure!(notes.iter().any(|b| !b.is_empty()), "no items");
+    Ok(notes)
+}
+
+/// 中身のある節だけを、見出しを付けて並べる。
+fn render(notes: &Notes) -> String {
+    let sections: Vec<String> = SECTIONS
+        .iter()
+        .zip(notes)
+        .filter(|(_, body)| !body.is_empty())
+        .map(|(title, body)| format!("## {title}\n\n{body}\n"))
+        .collect();
+    sections.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 断片を置いた一時ディレクトリ（テストの名前ごと）。
+    fn project(name: &str, fragments: &[(&str, &str)]) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("xtask-release-notes-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        add(&root, fragments);
+        root
+    }
+
+    fn add(root: &Path, fragments: &[(&str, &str)]) {
+        let next = root.join("release-notes/next");
+        fs::create_dir_all(&next).unwrap();
+        for (file, text) in fragments {
+            fs::write(next.join(file), text).unwrap();
+        }
+    }
+
+    #[test]
+    fn fragments_are_grouped_by_section_and_removed() {
+        let root = project(
+            "group",
+            &[
+                ("2.md", "## Fixed\n\n- Second (#2)\n"),
+                (
+                    "1.md",
+                    "## Fixed\n- First (#1)\n  continued\n\n## Upgrading an existing project\n\n- Changed (#1)\n",
+                ),
+            ],
+        );
+        let (file, count) = collect(&root, "1.2.3").unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(file, root.join("release-notes/1.2.3.md"));
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            "## Upgrading an existing project\n\n- Changed (#1)\n\n## Fixed\n\n- First (#1)\n  continued\n- Second (#2)\n"
+        );
+        assert!(
+            fragments(&root.join("release-notes/next"))
+                .unwrap()
+                .is_empty()
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn later_fragments_are_added_to_the_existing_notes() {
+        let root = project("later", &[("3.md", "## Fixed\n\n- Late (#3)\n")]);
+        let file = root.join("release-notes/1.2.3.md");
+        fs::write(&file, "## Fixed\n\nEdited by hand.\n\n- Early (#1)\n").unwrap();
+        collect(&root, "1.2.3").unwrap();
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            "## Fixed\n\nEdited by hand.\n\n- Early (#1)\n- Late (#3)\n"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_bad_fragment_stops_before_anything_changes() {
+        for (name, text, message) in [
+            ("heading", "## Bug fixes\n\n- A\n", "unknown section"),
+            ("before", "- A\n", "text before the first"),
+            ("empty", "## Fixed\n", "no items"),
+            ("prose", "## Fixed\n\nA sentence.\n", "must be a list"),
+        ] {
+            let root = project(name, &[("1.md", "## Fixed\n\n- Good\n"), ("2.md", text)]);
+            let error = format!("{:#}", collect(&root, "1.2.3").unwrap_err());
+            assert!(error.contains(message) && error.contains("2.md"), "{error}");
+            assert!(!root.join("release-notes/1.2.3.md").exists());
+            assert_eq!(
+                fragments(&root.join("release-notes/next")).unwrap().len(),
+                2
+            );
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn nothing_to_collect_is_an_error() {
+        let root = project("none", &[]);
+        assert!(collect(&root, "1.2.3").is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+}

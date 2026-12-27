@@ -381,17 +381,17 @@ CLI とサーバーは起動時に `install_cached_datasets` を呼んで、キ�
 
 ## 10. リリースと配布
 
-日々の作業はプルリクエストで `develop` に入ります。`main` が受け取るのは `develop` からのプルリクエストだけで、そのたびに 1 回のリリースになります。
-そのプルリクエストを出す前に、[Cargo.toml](../../Cargo.toml) の `[workspace.package] version` と [web/package.json](../../web/package.json) の `version` に同じバージョンを設定します。
+日々の作業はプルリクエストで `develop` に入ります。`main` が受け取るのはプルリクエストだけで、`develop` からか、緊急の修正なら `main` から作ったブランチからです。そのたびに 1 回のリリースになります
+（[手順](development.md#ブランチとリリース)）。そのプルリクエストを出す前に、`cargo xtask release-notes` でリリースノートをまとめ、[Cargo.toml](../../Cargo.toml) の `[workspace.package] version` と [web/package.json](../../web/package.json) の `version` に同じバージョンを設定します。
 
 残りは [release.yml](../../.github/workflows/release.yml) が行います。
 
-- `main` へのプルリクエストでは、`version` ジョブが、2 つのバージョンが一致していることと、タグがまだないことを確かめます。
+- `main` へのプルリクエストでは、`version` ジョブが、2 つのバージョンが一致していること、タグがまだないこと、リリースノートがそろっていることを確かめます。
 - `main` への push では[image.yml](../../.github/workflows/image.yml) を呼びます。このワークフローは GUI と Linux のバイナリをビルドし、
   バイナリが正しいバージョンを報告し、同梱した GUI を配信することを確かめて、`fune-<version>-x86_64-linux-gnu.tar.gz` にまとめます。
   `docker/fune.Dockerfile` からコンテナイメージを作り、その中でデモに `fune check` と `fune fmt --check` を実行し、`ghcr.io/<owner>/fune:<version>` と `:latest` を push します。
 - `macos` ジョブはarm64 と x86_64 のバイナリをビルドし、`lipo` で 1 つのユニバーサルアーカイブにまとめます。
-- `release` ジョブはタグ `v<version>` と、アーカイブとその SHA-256 ファイルを添えた GitHub Release を作ります。リリース済みのコミットで再実行しても、何も起きません。
+- `release` ジョブはタグ `v<version>` と、リリースノートを載せ、アーカイブとその SHA-256 ファイルを添えた GitHub Release を作ります。リリース済みのコミットで再実行しても、何も起きません。
 
 タグを手で作ることはありません。コンテナイメージは設計データのリポジトリの CI で使うためのものです。ジョブのコンテナとして指定すれば、何もビルドせずに `fune check` を実行できます。
 

@@ -384,17 +384,17 @@ When you add a rule, add it to xtask too. When you add a feature, add one line t
 
 ## 10. Release and distribution
 
-Daily work goes to `develop` through pull requests. `main` only receives pull requests from `develop`, and each one is a release.
-Before that pull request, set the same version in `[workspace.package] version` in [Cargo.toml](../Cargo.toml) and `version` in [web/package.json](../web/package.json).
+Daily work goes to `develop` through pull requests. `main` only receives pull requests, from `develop` or, for an urgent fix, from a branch made from `main`, and each one is a release
+([the steps](development.md#branches-and-releases)). Before that pull request, collect the release notes with `cargo xtask release-notes` and set the same version in `[workspace.package] version` in [Cargo.toml](../Cargo.toml) and `version` in [web/package.json](../web/package.json).
 
 [release.yml](../.github/workflows/release.yml) does the rest:
 
-- On the pull request to `main`, the `version` job checks that the two versions match and that the tag does not exist yet.
+- On the pull request to `main`, the `version` job checks that the two versions match, that the tag does not exist yet and that the release notes are complete.
 - On the push to `main`, it calls [image.yml](../.github/workflows/image.yml). That workflow builds the GUI and the Linux binary,
   checks that the binary reports the right version and serves the bundled GUI, and packs `fune-<version>-x86_64-linux-gnu.tar.gz`.
   It builds the container image from `docker/fune.Dockerfile`, runs `fune check` and `fune fmt --check` on the demo inside it, and pushes `ghcr.io/<owner>/fune:<version>` and `:latest`.
 - The `macos` job builds arm64 and x86_64 binaries and joins them with `lipo` into one universal archive.
-- The `release` job creates the tag `v<version>` and a GitHub Release with the archives and their SHA-256 files. Running it again on a released commit does nothing.
+- The `release` job creates the tag `v<version>` and a GitHub Release with the release notes, the archives and their SHA-256 files. Running it again on a released commit does nothing.
 
 Tags are never created by hand. The container image is meant for CI of design-data repositories: use it as the job's container to run `fune check` without building anything.
 
