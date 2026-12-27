@@ -38,13 +38,20 @@ test("system diagram: cards and frames are moved and resized with the mouse, and
     const { zoom } = await openDiagram(page, url);
     const saved = () => readFile(join(dir, "view", "electrical.toml"), "utf8").catch(() => "");
     // 保存すると設計を読み直してノードを置き直し、選択が外れる。次の操作と重ならないよう、描き直しまで待つ
+    const redrawn = () => settled(() => page.locator(".react-flow__nodes").innerHTML());
     const dragAndReload = async (target: Locator, by: Point) => {
       const reload = page.waitForResponse(
         (r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/v1/design",
       );
       await drag(page, await pointIn(target), { x: by.x * zoom, y: by.y * zoom });
       await (await reload).finished();
-      await settled(() => page.locator(".react-flow__nodes").innerHTML());
+      await redrawn();
+    };
+    // 取り消し・やり直しの途中に押したキーは無視されるので、終わりの知らせが出るまで待つ
+    const step = async (keys: string, done: RegExp) => {
+      await page.keyboard.press(keys);
+      await expect(page.getByText(done).first()).toBeVisible();
+      await redrawn();
     };
     const card = node(page, "card:OBC");
     const frame = node(page, "group:cdh");
@@ -54,11 +61,21 @@ test("system diagram: cards and frames are moved and resized with the mouse, and
     // あとで引く枠の右下の角に重ならないよう、左上へ動かす
     const name = card.getByTitle("OBC", { exact: true });
     const start = await placeOf(card);
+    const untouched = await saved();
     await dragAndReload(name, { x: -60, y: -40 });
     await expect.poll(saved).toMatch(/^OBC\s+=/m);
     const moved = await settled(() => placeOf(card));
     expect(Math.abs(moved.x - start.x + 60)).toBeLessThanOrEqual(15);
     expect(Math.abs(moved.y - start.y + 40)).toBeLessThanOrEqual(15);
+
+    // 元に戻すとカードは元の場所へ、やり直すと動かした場所へ戻る
+    const cardSaved = await saved();
+    await step("Control+z", /^Undo: /);
+    await expect.poll(saved).toBe(untouched);
+    await expect.poll(() => placeOf(card)).toEqual(start);
+    await step("Control+Shift+z", /^Redo: /);
+    await expect.poll(saved).toBe(cardSaved);
+    await expect.poll(() => placeOf(card)).toEqual(moved);
 
     // 枠: 名前を持って動かすと、中のカードも一緒に動く
     const label = frame.locator("div.font-bold");

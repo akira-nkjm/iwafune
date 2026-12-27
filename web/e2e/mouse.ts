@@ -28,6 +28,8 @@ export async function drag(
 /** 値が続けて同じになる（動きが終わる）まで待ち、その値を返す */
 export async function settled<T>(read: () => Promise<T>): Promise<T> {
   let last = await read();
+  // `poll` の最初の比較は間を置かないので、動き出す前の値どうしを比べないよう先に待つ
+  await new Promise((resolve) => setTimeout(resolve, 250));
   await expect
     .poll(
       async () => {
