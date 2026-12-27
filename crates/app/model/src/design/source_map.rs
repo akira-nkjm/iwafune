@@ -26,6 +26,8 @@ pub enum EntityKey {
     Phase(String),
     Configuration(String),
     Requirement(String),
+    /// 表のデータの宣言（`tables/<ID>.toml`）
+    Table(String),
     /// 設定ファイル（`conditions.orbit`・`conditions.ground.<局の ID>`・`analysis.power` のパス）
     Setting(SettingPath),
     /// 図の配置（`view/<名前>.toml`）

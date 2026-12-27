@@ -179,3 +179,23 @@ fn json_round_trips_and_is_checked() {
     long["span_s"] = 1.0e9.into();
     assert!(read_error(long).contains("outside the orbit table"));
 }
+
+/// 位置と速度の食い違いは、円軌道では台形則の誤差 `(2π/n)²/12`。速度の単位を 1000 倍誤ると 1 に近い。
+#[test]
+fn velocity_mismatch_is_small_for_a_real_orbit_and_large_for_a_wrong_unit() {
+    let (_, spec) = sampled(50, 1, 0.0);
+    let (_, ratio) = spec.table.velocity_mismatch();
+    let theory = (TAU / 50.0).powi(2) / 12.0;
+    assert!((ratio / theory - 1.0).abs() < 0.01, "{ratio} {theory}");
+    let wrong = spec
+        .table
+        .states()
+        .iter()
+        .map(|s| OrbitState {
+            v_eci: s.v_eci * 1e-3,
+            ..*s
+        })
+        .collect();
+    let wrong = StateTable::new(spec.table.times_s().to_vec(), wrong).unwrap();
+    assert!(wrong.velocity_mismatch().1 > 0.99);
+}

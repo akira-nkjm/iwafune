@@ -52,6 +52,7 @@ pub mod missing;
 /// 軌道条件の解析（季節解析・高度低下）への写し替え。
 pub mod orbit;
 mod orbit_central;
+pub mod orbit_table;
 pub mod orbit_view;
 pub mod outline;
 pub mod parts;

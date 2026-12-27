@@ -4,7 +4,7 @@
 設計データの形とファイル形式は [model.md](model.md) に、各機能の置き場所は [architecture/registry.md](architecture/registry.md)（レジストリ）に、
 開発の規則は [CONTRIBUTING.md](../../CONTRIBUTING.md) に、今後の機能は [roadmap.md](roadmap.md) と GitHub の Issue にあります。
 
-条件（軌道、地上局、打ち上げ条件）は `conditions/` に置きます。`mission/` と `tables/` は、今後の #9（ミッションと成功基準）のために予約したディレクトリで、現時点では読みません。フェーズは `phases/`（[model.md §7.10](model.md#710-phases-ミッションのフェーズごとに-1-ファイル)）に、部品の姿勢に名前を付けて重ねたものは `configurations/`（[model.md §7.11](model.md#711-configurations-部品の姿勢の名前つきの重ね合わせ)）に置きます。
+条件（軌道、地上局、打ち上げ条件）は `conditions/` に置きます。`mission/` は、今後の #9（ミッションと成功基準）のために予約したディレクトリで、現時点では読みません。時刻ごとの状態の表は `tables/`（[model.md §7.12](model.md#712-tables-時刻ごとの状態の表)）に置きます。フェーズは `phases/`（[model.md §7.10](model.md#710-phases-ミッションのフェーズごとに-1-ファイル)）に、部品の姿勢に名前を付けて重ねたものは `configurations/`（[model.md §7.11](model.md#711-configurations-部品の姿勢の名前つきの重ね合わせ)）に置きます。
 解析は `sat_analysis::spec::AnalysisArea`（サブシステムの `System` か、条件の話題の `Condition` のどちらか）に属します。
 話題ごとの設定は条件のファイルの中に置き、具体的な型は #3 で足します（[model.md §1.1](model.md#11-前提条件と解析の区分)）。
 CLI、API、Web は同じ分類を使い、KPI はサブシステムごと、または話題ごとに表示します。Web は、条件の KPI が空のときは隠します。

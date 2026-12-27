@@ -88,6 +88,7 @@ pub fn decode(files: &FileSet) -> Design {
             d.design.source_map.insert_file(entity, path);
         }
     }
+    d.report_undeclared_tables();
     d.read_shared();
     d.build_tree();
     for diag in &mut d.design.load_diagnostics {
@@ -299,6 +300,7 @@ impl Decoder<'_> {
                 v.id = Id::new(id);
                 g.requirements.insert(Id::new(id), v);
             }),
+            FileRole::Table(id) => self.read_table(path, id),
             FileRole::Conditions(name) => self.read_conditions(path, name),
             FileRole::Ground(id) => self.read_into(path, |g, mut v: d::GroundStationSettings| {
                 v.id = id.clone();
@@ -356,6 +358,7 @@ fn file_id(role: &FileRole) -> Option<&str> {
         | FileRole::Phase(id)
         | FileRole::Configuration(id)
         | FileRole::Requirement(id)
+        | FileRole::Table(id)
         | FileRole::Ground(id)
         | FileRole::View(id) => Some(id),
         _ => None,

@@ -157,6 +157,25 @@ impl StateTable {
         &self.states
     }
 
+    /// 位置の変化が速度と合わない度合いの最大: 隣り合う行 `i − 1`・`i` の、位置の差と `Δt (v₀ + v₁) / 2` の差の、
+    /// 移動の長さに対する割合。返すのは (後の行の添字 `i`, 割合)。円軌道では `(2π Δt / P)² / 12` ほどで、速度の単位か列を
+    /// 誤った表と、行の間隔が粗すぎる表で大きくなる。
+    pub fn velocity_mismatch(&self) -> (usize, f64) {
+        let mut worst = (0, 0.0);
+        for i in 1..self.times_s.len() {
+            let dt = self.times_s[i] - self.times_s[i - 1];
+            let (a, b) = (&self.states[i - 1], &self.states[i]);
+            let moved = b.r_eci - a.r_eci;
+            let expected = (a.v_eci + b.v_eci) * (0.5 * dt);
+            let length = moved.norm().max(expected.norm());
+            let ratio = (moved - expected).norm() / length;
+            if length > 0.0 && ratio > worst.1 {
+                worst = (i, ratio);
+            }
+        }
+        worst
+    }
+
     fn first_s(&self) -> f64 {
         self.times_s[0]
     }
