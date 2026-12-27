@@ -108,7 +108,7 @@ impl OrbitTrack {
 }
 
 /// 格子 `t`・状態 `s` を位置と速度から 3 次のエルミート補間で `t_s` の状態にする（速度はその導関数）。
-fn hermite(t: &[f64], s: &[OrbitState], t_s: f64) -> OrbitState {
+pub(super) fn hermite(t: &[f64], s: &[OrbitState], t_s: f64) -> OrbitState {
     let Some(last) = t.len().checked_sub(1).filter(|n| *n > 0) else {
         return s[0];
     };
