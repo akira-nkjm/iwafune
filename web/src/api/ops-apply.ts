@@ -3,6 +3,7 @@ import {
   type UseMutationOptions,
   useIsMutating,
   useMutation,
+  useMutationState,
   useQueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -67,6 +68,13 @@ function snapshot(qc: QueryClient): Snapshot {
     if (b?.total) s.set(k, b.total.display);
   }
   return s;
+}
+
+/** 編集を送る前に読んであったもの */
+interface Before {
+  totals: Snapshot;
+  /** 送ったときの設計の revision */
+  revision: string | null;
 }
 
 /** 変わったバジェットを「質量: 10.84 kg → 10.86 kg」の行にする（表示文字列を並べるだけ） */
@@ -134,13 +142,13 @@ export function editOptions<R extends { summary: string }>(
   send: (req: R, revision: string | null) => Promise<ApplyResult>,
   pathsOf: (req: R) => string[],
   retiredOf?: (req: R) => Retired,
-): UseMutationOptions<ApplyResult, ApiError, R, Snapshot> {
+): UseMutationOptions<ApplyResult, ApiError, R, Before> {
   return {
     mutationKey: keys.applyOps,
-    onMutate: () => snapshot(qc),
+    onMutate: () => ({ totals: snapshot(qc), revision: currentRevision(qc) }),
     mutationFn: (req) => send(req, currentRevision(qc)),
     onSuccess: (r, req, before) =>
-      onApplied(qc, r, req.summary, pathsOf(req), before ?? new Map(), retiredOf?.(req)),
+      onApplied(qc, r, req.summary, pathsOf(req), before?.totals ?? new Map(), retiredOf?.(req)),
     onError: (e, req) => onRejected(qc, e, req.summary, pathsOf(req)),
   };
 }
@@ -151,7 +159,7 @@ function useEdit<R extends { summary: string }>(
   pathsOf: (req: R) => string[],
 ) {
   const qc = useQueryClient();
-  return useMutation<ApplyResult, ApiError, R, Snapshot>(editOptions(qc, send, pathsOf));
+  return useMutation<ApplyResult, ApiError, R, Before>(editOptions(qc, send, pathsOf));
 }
 
 /** Op を POST /ops で送る mutation の設定（`useApplyOps` と、hook を通さない検査が使う） */
@@ -367,4 +375,16 @@ export function usePlaceBody() {
  */
 export function useApplying(): boolean {
   return useIsMutating({ mutationKey: keys.applyOps }) > 0;
+}
+
+/**
+ * `revision` の設計に対して送った編集が、まだ終わっていないか。読み直した新しい設計を描けば、ほかの導出データの読み直しを
+ * 待たずに false になる。その間に同じ設計を元にした編集を送ると版ずれで弾かれるので、始めさせないために見る。
+ */
+export function useEditingFrom(revision: string | undefined): boolean {
+  const from = useMutationState({
+    filters: { mutationKey: keys.applyOps, status: "pending" },
+    select: (m) => (m.state.context as Before | undefined)?.revision,
+  });
+  return revision !== undefined && from.includes(revision);
 }
