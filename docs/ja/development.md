@@ -5,7 +5,7 @@
 
 ## ソースからのビルド
 
-必要なもの: Rust 1.100 以降（edition 2024）、Node.js 24 以降、pnpm。
+必要なもの: Rust 1.101 以降（edition 2024）、Node.js 24 以降、pnpm。
 
 ```bash
 pnpm -C web install && pnpm -C web build                       # build the GUI (the fune binary embeds web/dist when it is compiled)
