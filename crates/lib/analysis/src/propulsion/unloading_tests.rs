@@ -334,7 +334,7 @@ fn a_named_tank_without_unloading_inputs_is_not_confirmed() {
     let out = Propellant::run(&without_unloading_inputs()).unwrap();
     assert_eq!(out.unloading_propellant.value(), 0.0);
     assert_eq!(verdict_of(&out.checks, "unloading_tank"), Verdict::Warning);
-    let u = out.uncounted_load().unwrap();
+    let u = out.uncounted_load.as_ref().unwrap();
     assert_eq!(u.thrusters, ["XP"]);
     assert_eq!(u.tanks, ["TANK"]);
     assert_eq!(u.reason, UncountedReason::InputsMissing);
@@ -355,7 +355,7 @@ fn a_thruster_shared_by_maneuvers_and_unloading_is_not_overlooked() {
     assert!(out.uncounted_unloading.is_none() && out.checks.is_empty());
     i.rcs_with_tank = vec!["CHEM".to_owned()];
     let out = Propellant::run(&i).unwrap();
-    assert_eq!(out.uncounted_load().unwrap().thrusters, ["CHEM"]);
+    assert_eq!(out.uncounted_load.as_ref().unwrap().thrusters, ["CHEM"]);
 }
 
 /// どの区間でも RCS を使わない（`NoRcs`）なら 0 で、分からないのではない。注意は残すが、判定は変えない。
@@ -389,7 +389,7 @@ fn a_leg_that_cannot_unload_is_named() {
     let out = Propellant::run(&i).unwrap();
     let expect = diagonal_propellant(8.64) * 1.03;
     close(out.unloading_propellant.value(), expect, 1e-6);
-    let u = out.uncounted_load().unwrap();
+    let u = out.uncounted_load.as_ref().unwrap();
     assert_eq!(u.reason, UncountedReason::NotUnloadable);
     assert_eq!(u.uncounted_phases, ["B"]);
     assert!(u.message().contains("phase B"));
@@ -421,7 +421,7 @@ fn a_written_load_keeps_the_mass_but_not_the_margin() {
     let mut i = without_unloading_inputs();
     i.tanks[0].loaded = Some(Qty::from_raw(0.9));
     let out = Propellant::run(&i).unwrap();
-    assert!(out.uncounted_load().is_none());
+    assert!(out.uncounted_load.is_none());
     assert!(out.uncounted_unloading.is_some());
     let margin = out
         .checks
@@ -438,6 +438,43 @@ fn a_written_load_keeps_the_mass_but_not_the_margin() {
         verdict_of(&out.groups[0].checks, "tank_volume"),
         Verdict::Ok
     );
+}
+
+/// 搭載量を書いたタンクと書いていないタンクが混ざるとき、書いていないタンクの分は積む推薬に足りない。文とスラスタもタンクごとに分ける。
+#[test]
+fn a_mixed_load_lacks_the_propellant_of_the_unwritten_tank() {
+    let mut i = without_unloading_inputs();
+    let mut second = i.tanks[0].clone();
+    second.id = "RCS".into();
+    second.propellant = Some("nitrogen".into());
+    i.tanks[0].loaded = Some(Qty::from_raw(0.9));
+    i.tanks.push(second);
+    i.thruster_tanks = [
+        ("XP".to_owned(), "TANK".to_owned()),
+        ("YP".to_owned(), "RCS".to_owned()),
+    ]
+    .into();
+    let out = Propellant::run(&i).unwrap();
+    let all = out.uncounted_unloading.as_ref().unwrap();
+    assert_eq!(all.tanks, ["RCS", "TANK"]);
+    let load = out.uncounted_load.as_ref().unwrap();
+    assert_eq!(
+        (load.thrusters.as_slice(), load.tanks.as_slice()),
+        (&["YP".to_owned()][..], &["RCS".to_owned()][..])
+    );
+    let text: Vec<&str> = out
+        .checks
+        .iter()
+        .filter(|c| c.key == "unloading_tank")
+        .map(|c| c.message.as_str())
+        .collect();
+    assert_eq!(text.len(), 2);
+    assert!(text[0].contains("in tank RCS (") && text[0].contains("may be higher"));
+    assert!(text[1].contains("from tank TANK ") && text[1].contains("written load"));
+    // 空のタンクは 0 kg と書けば、質量は決まる
+    i.tanks[1].loaded = Some(Qty::from_raw(0.0));
+    let out = Propellant::run(&i).unwrap();
+    assert!(out.uncounted_load.is_none() && out.uncounted_unloading.is_some());
 }
 
 #[test]

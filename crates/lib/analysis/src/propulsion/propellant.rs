@@ -61,16 +61,11 @@ pub struct PropellantOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub uncounted_unloading: Option<UncountedUnloading>,
+    /// そのうち、積む推薬（`loaded_propellant`・`wet_mass`）に足りない分: 搭載量を書いていないタンクの分（無ければ書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub uncounted_load: Option<UncountedUnloading>,
     pub checks: Vec<Check>,
-}
-
-impl PropellantOutput {
-    /// 積む推薬（`loaded_propellant`・`wet_mass`）に足りないアンロードの推薬。搭載量を書いてあれば、積む推薬は書いた量なので `None`。
-    pub fn uncounted_load(&self) -> Option<&UncountedUnloading> {
-        self.uncounted_unloading
-            .as_ref()
-            .filter(|_| self.load_basis == LoadBasis::Required)
-    }
 }
 
 /// 推薬の質量（ウェット・ドライ）とタンクの容積の余裕。
@@ -199,31 +194,57 @@ fn uncounted(
     })
 }
 
-/// アンロードの推薬がタンクに入っていないことの警告。RCS がどの区間でも噴射しない（`NoRcs`）ときも、名指したタンクに何も入らないことを知らせる。
-fn unloading_check(
+/// 数えられなかったアンロードの推薬 `all` のうち、積む推薬に足りない分（搭載量を書いていないタンクの分。書いたタンクは、書いた量に含まれる）。
+fn uncounted_load(
     input: &PropulsionInput,
-    basis: LoadBasis,
-    uncounted: Option<&UncountedUnloading>,
-) -> Option<Check> {
-    let message = match uncounted {
-        Some(u) if basis == LoadBasis::Written => u.written_message(),
-        Some(u) => u.message(),
-        None if input.unloading.is_none() && !input.rcs_tank_users().is_empty() => format!(
-            "RCS thrusters ({}) name a tank, but no phase unloads with them, so the tank holds no unloading propellant",
-            input.rcs_tank_users().join(", ")
-        ),
-        None => return None,
+    all: Option<&UncountedUnloading>,
+) -> Option<UncountedUnloading> {
+    let all = all?;
+    let unwritten = |id: &str| {
+        let tank = input.thruster_tanks.get(id);
+        input
+            .tanks
+            .iter()
+            .any(|t| Some(&t.id) == tank && t.loaded.is_none())
     };
-    Some(Check::new(
-        "unloading_tank",
-        "Unloading propellant tank",
-        Verdict::Warning,
-        message,
-    ))
+    let rcs = all.thrusters.iter().map(String::as_str);
+    uncounted(
+        input,
+        all.reason,
+        rcs.filter(|id| unwritten(id)).collect(),
+        all.uncounted_phases.clone(),
+    )
 }
 
-/// アンロードの推薬が入っていないタンク `short` と、その組の容積の判定を適合にしない（必要な量が実際より小さい。
-/// 書いた搭載量の容積の判定はアンロードの推薬によらないので、呼ばない）。
+/// アンロードの推薬がタンクに入っていないことの警告。RCS がどの区間でも噴射しない（`NoRcs`）ときも、名指したタンクに何も入らないことを知らせる。
+fn unloading_checks(
+    input: &PropulsionInput,
+    uncounted: Option<&UncountedUnloading>,
+    load: Option<&UncountedUnloading>,
+) -> Vec<Check> {
+    let messages = match uncounted {
+        Some(u) => u.messages(load),
+        None if input.unloading.is_none() && !input.rcs_tank_users().is_empty() => vec![format!(
+            "RCS thrusters ({}) name a tank, but no phase unloads with them, so the tank holds no unloading propellant",
+            input.rcs_tank_users().join(", ")
+        )],
+        None => Vec::new(),
+    };
+    messages
+        .into_iter()
+        .map(|message| {
+            Check::new(
+                "unloading_tank",
+                "Unloading propellant tank",
+                Verdict::Warning,
+                message,
+            )
+        })
+        .collect()
+}
+
+/// アンロードの推薬が入っていないタンク `short` と、その組の容積の判定を適合にしない（積む量が実際より小さい。
+/// 搭載量を書いたタンクの容積の判定はアンロードの推薬によらないので、`short` に入れない）。
 fn hold_volumes(tanks: &mut [PropellantTankRow], groups: &mut [PropellantGroup], short: &[String]) {
     let hold = |checks: &mut Vec<Check>| {
         *checks = std::mem::take(checks)
@@ -324,9 +345,8 @@ fn evaluate(
     let short: &[String] = uncounted_unloading
         .as_ref()
         .map_or(&[], |u| u.tanks.as_slice());
-    let mut checks: Vec<Check> = unloading_check(input, basis, uncounted_unloading.as_ref())
-        .into_iter()
-        .collect();
+    let uncounted_load = uncounted_load(input, uncounted_unloading.as_ref());
+    let mut checks = unloading_checks(input, uncounted_unloading.as_ref(), uncounted_load.as_ref());
     checks.extend(load_checks::checks(
         input,
         basis,
@@ -353,8 +373,8 @@ fn evaluate(
         account: &account.tanks,
         basis,
     });
-    if basis == LoadBasis::Required {
-        hold_volumes(&mut tanks, &mut groups, short);
+    if let Some(u) = &uncounted_load {
+        hold_volumes(&mut tanks, &mut groups, &u.tanks);
     }
     let out = PropellantOutput {
         dry_mass: input.dry_mass,
@@ -374,6 +394,7 @@ fn evaluate(
         maneuver_draws: account.draws,
         maneuvers_without_thruster: without,
         uncounted_unloading,
+        uncounted_load,
         checks,
     };
     Ok((out, by_category))

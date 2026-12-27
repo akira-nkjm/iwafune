@@ -63,4 +63,8 @@ maneuvers_without_thruster: Array<string>,
 /**
  * 数えられなかった RCS でのアンロードの推薬（無ければ書かない）
  */
-uncounted_unloading?: UncountedUnloading, checks: Array<Check>, };
+uncounted_unloading?: UncountedUnloading, 
+/**
+ * そのうち、積む推薬（`loaded_propellant`・`wet_mass`）に足りない分: 搭載量を書いていないタンクの分（無ければ書かない）
+ */
+uncounted_load?: UncountedUnloading, checks: Array<Check>, };
