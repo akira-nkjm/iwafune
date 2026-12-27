@@ -42,8 +42,8 @@ pub(super) enum StationKeeper {
     NoThruster,
     /// 決められた
     Found(Capacity),
-    /// 推薬が複数あり、どれで軌道維持をするか決められない（推薬の名前。名前が無ければスラスタの ID）
-    Undetermined(Vec<String>),
+    /// 推薬が複数あり、どれで軌道維持をするか決められない（推薬の名前。名前が無ければスラスタの ID。と、積む推薬に数えられなかったアンロードの推薬）
+    Undetermined(Vec<String>, Option<UncountedUnloading>),
 }
 
 /// 推進系の入力から、軌道維持に使えるスラスタ・推薬・ΔV を決める。
@@ -73,7 +73,10 @@ pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisErr
             .transpose()?
     };
     let Some((thruster, used)) = found else {
-        return Ok(StationKeeper::Undetermined(propellant_names(&out)));
+        return Ok(StationKeeper::Undetermined(
+            propellant_names(&out),
+            out.uncounted_load().cloned(),
+        ));
     };
     ensure_positive("Specific impulse", thruster.isp.value())?;
     let dv = delta_v(

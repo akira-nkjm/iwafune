@@ -395,6 +395,26 @@ fn a_leg_that_cannot_unload_is_named() {
     assert!(u.message().contains("phase B"));
 }
 
+/// 長さ 0 の区間と、タンクを名指さない RCS だけを使う区間は、向きを満たせなくてもタンクの推薬に影響しない。
+#[test]
+fn legs_that_draw_nothing_from_the_tank_are_not_a_gap() {
+    let mut i = without_unloading_inputs();
+    i.unloading_note = None;
+    let one =
+        |id: &str| -> Vec<Thruster> { six_axis_rcs().into_iter().filter(|t| t.id == id).collect() };
+    let mut run = |b: UnloadingLeg| {
+        i.unloading = Some(UnloadingInput {
+            legs: vec![leg("A", Some(100.0), Some(six_axis_rcs())), b],
+        });
+        Propellant::run(&i).unwrap().uncounted_unloading
+    };
+    // タンクを名指すのは XP だけ
+    assert!(run(leg("B", Some(0.0), Some(one("XP")))).is_none());
+    assert!(run(leg("B", Some(10.0), Some(one("YP")))).is_none());
+    let gap = run(leg("B", Some(10.0), Some(one("XP")))).unwrap();
+    assert_eq!(gap.thrusters, ["XP"]);
+}
+
 /// 搭載量を書いてあれば、積む推薬は書いた量なので質量は足りている。必要な量との余裕だけが確かめられない。
 #[test]
 fn a_written_load_keeps_the_mass_but_not_the_margin() {
@@ -411,6 +431,9 @@ fn a_written_load_keeps_the_mass_but_not_the_margin() {
     assert!(margin.margin.unwrap() > 0.1);
     assert_eq!(margin.verdict, Verdict::Warning);
     assert!(margin.message.contains("Not confirmed"));
+    let tank = out.checks.iter().find(|c| c.key == "unloading_tank");
+    let text = &tank.unwrap().message;
+    assert!(text.contains("written load") && !text.contains("may be higher"));
     assert_eq!(
         verdict_of(&out.groups[0].checks, "tank_volume"),
         Verdict::Ok

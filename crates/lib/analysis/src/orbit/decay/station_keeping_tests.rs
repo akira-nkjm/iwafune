@@ -181,6 +181,15 @@ fn two_propellants_without_station_keeping_is_undetermined() {
     for case in &o.cases {
         assert!(case.station_keeping.propellant_life.is_none());
     }
+    // 積む推薬にアンロードの分が抜けていれば、それも一緒に知らせる
+    assert!(check(&o, "unloading_propellant").is_none());
+    let mut gap = input.clone();
+    let p = gap.propulsion.as_mut().unwrap();
+    p.thruster_tanks = [("RCS".to_owned(), "TN2".to_owned())].into();
+    let o = OrbitDecay::run(&gap).unwrap();
+    assert!(check(&o, "station_keeping_thruster").is_some());
+    let c = check(&o, "unloading_propellant").unwrap();
+    assert!(c.message.contains("TN2"));
 }
 
 /// (d) 軌道維持のマヌーバが別々の推薬のスラスタにまたがる: 決められない。

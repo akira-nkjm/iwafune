@@ -215,15 +215,18 @@ fn used_values(
     }
     let mut notes = checks::PropulsionNotes::default();
     let sk = match input.propulsion.as_ref().map(propellant::capacity) {
-        Some(Ok(propellant::StationKeeper::Found(c))) => Some(c),
-        Some(Ok(propellant::StationKeeper::Undetermined(names))) => {
+        Some(Ok(propellant::StationKeeper::Found(c))) => {
+            notes.uncounted = c.uncounted.clone();
+            Some(c)
+        }
+        Some(Ok(propellant::StationKeeper::Undetermined(names, uncounted))) => {
             notes.undetermined = Some(names);
+            notes.uncounted = uncounted;
             None
         }
         Some(Ok(propellant::StationKeeper::NoThruster)) | None => None,
         Some(Err(e)) => return Err(e),
     };
-    notes.uncounted = sk.as_ref().and_then(|c| c.uncounted.clone());
     let used = DecayUsed {
         drag_coefficient,
         drag_area,

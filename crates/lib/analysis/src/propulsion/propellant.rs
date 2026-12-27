@@ -155,25 +155,38 @@ fn unloading_by_tank(
             Some(UnloadingNote::NotUnloadable) => UncountedReason::NotUnloadable,
             Some(UnloadingNote::UnloadingInputsMissing) | None => UncountedReason::InputsMissing,
         };
-        return Ok((BTreeMap::new(), uncounted(input, reason, Vec::new())));
+        return Ok((
+            BTreeMap::new(),
+            uncounted(input, reason, input.rcs_tank_users(), Vec::new()),
+        ));
     };
     let found = unloading::propellant_by_tank(u, &input.thruster_tanks)?;
     let gap = (!found.unsolved.is_empty())
         .then(|| {
-            let phases = found.unsolved.into_iter().flatten().collect();
-            uncounted(input, UncountedReason::NotUnloadable, phases)
+            let thrusters: BTreeSet<&str> = found
+                .unsolved
+                .iter()
+                .flat_map(|l| l.thrusters.iter().map(String::as_str))
+                .collect();
+            let phases = found
+                .unsolved
+                .iter()
+                .filter_map(|l| l.phase.clone())
+                .collect();
+            let reason = UncountedReason::NotUnloadable;
+            uncounted(input, reason, thrusters.into_iter().collect(), phases)
         })
         .flatten();
     Ok((found.by_tank, gap))
 }
 
-/// 数えられなかったアンロードの推薬（タンクを名指す RCS のスラスタが無ければ `None`）。
+/// 数えられなかったアンロードの推薬（求められなかった RCS `rcs` がタンクを名指していなければ `None`）。
 fn uncounted(
     input: &PropulsionInput,
     reason: UncountedReason,
+    rcs: Vec<&str>,
     phases: Vec<String>,
 ) -> Option<UncountedUnloading> {
-    let rcs = input.rcs_tank_users();
     let tanks: BTreeSet<&String> = rcs
         .iter()
         .filter_map(|id| input.thruster_tanks.get(*id))
@@ -189,9 +202,11 @@ fn uncounted(
 /// アンロードの推薬がタンクに入っていないことの警告。RCS がどの区間でも噴射しない（`NoRcs`）ときも、名指したタンクに何も入らないことを知らせる。
 fn unloading_check(
     input: &PropulsionInput,
+    basis: LoadBasis,
     uncounted: Option<&UncountedUnloading>,
 ) -> Option<Check> {
     let message = match uncounted {
+        Some(u) if basis == LoadBasis::Written => u.written_message(),
         Some(u) => u.message(),
         None if input.unloading.is_none() && !input.rcs_tank_users().is_empty() => format!(
             "RCS thrusters ({}) name a tank, but no phase unloads with them, so the tank holds no unloading propellant",
@@ -309,7 +324,7 @@ fn evaluate(
     let short: &[String] = uncounted_unloading
         .as_ref()
         .map_or(&[], |u| u.tanks.as_slice());
-    let mut checks: Vec<Check> = unloading_check(input, uncounted_unloading.as_ref())
+    let mut checks: Vec<Check> = unloading_check(input, basis, uncounted_unloading.as_ref())
         .into_iter()
         .collect();
     checks.extend(load_checks::checks(

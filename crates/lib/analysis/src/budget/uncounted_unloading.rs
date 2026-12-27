@@ -39,8 +39,8 @@ pub struct UncountedUnloading {
 }
 
 impl UncountedUnloading {
-    /// 理由と直し方の文（英語。文の終わりの句点は付けない）。
-    pub fn message(&self) -> String {
+    /// 計算できない理由とスラスタ。
+    fn cause(&self) -> String {
         let reason = match self.reason {
             UncountedReason::InputsMissing => {
                 "aocs.rw_unloading does not have all the inputs it needs".to_owned()
@@ -56,20 +56,43 @@ impl UncountedUnloading {
                 self.uncounted_phases.join(", ")
             ),
         };
+        format!("{reason}; thrusters {}", self.thrusters.join(", "))
+    }
+
+    /// 積む推薬に足りないとき（搭載量を書いていない）の、理由と直し方の文（英語。文の終わりの句点は付けない）。
+    pub fn message(&self) -> String {
         format!(
-            "The RCS unloading propellant is not counted in tank {} ({reason}; thrusters {}), so the real propellant mass is higher. Fix this, or write the tank load (`propellant_mass`)",
+            "The RCS unloading propellant is not counted in tank {} ({}), so the real propellant mass may be higher. Fix this, or write the tank load (`propellant_mass`)",
             self.tanks.join(", "),
-            self.thrusters.join(", ")
+            self.cause()
         )
     }
 
-    /// 使う側の解析に添える注意。
+    /// 搭載量を書いてあるときの文。質量は書いた量で決まり、確かめられないのは必要な量との余裕と、使ったあとの残り。
+    pub fn written_message(&self) -> String {
+        format!(
+            "The RCS unloading propellant drawn from tank {} cannot be computed ({}). The written load gives the loaded mass, but its margin and the propellant left at the end of life are not confirmed",
+            self.tanks.join(", "),
+            self.cause()
+        )
+    }
+
+    /// 積む推薬に足りない解析に添える注意。
     pub fn check(&self) -> Check {
+        Self::warning(self.message())
+    }
+
+    /// 搭載量を書いてあって、使ったあとの残りを確かめられない解析に添える注意。
+    pub fn written_check(&self) -> Check {
+        Self::warning(self.written_message())
+    }
+
+    fn warning(message: String) -> Check {
         Check::new(
             UNLOADING_PROPELLANT_KEY,
             "RCS unloading propellant",
             Verdict::Warning,
-            self.message(),
+            message,
         )
     }
 

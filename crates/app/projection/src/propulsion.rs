@@ -566,14 +566,16 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
                 .case_mode()
                 .map(|x| x.id.as_str())
                 .or(unique.map(|id| id.as_str()));
-            // 期間のないフェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
+            // 期間のない（または 0 の）フェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
             match checked(&c, |c| aocs::rw_unloading_for_mode(c, mode)) {
                 Ok(rw_unloading) => Some(Some(UnloadingLeg {
                     phase: Some(p.id.as_str().to_owned()),
                     rw_unloading,
                     duration,
                 })),
-                Err(_) if p.duration.is_none() => Some(None),
+                Err(_) if p.duration.is_none() || duration.is_some_and(|d| d.value() == 0.0) => {
+                    Some(None)
+                }
                 Err(_) => None,
             }
         })
