@@ -41,8 +41,8 @@ jobs:
           AFTER: ${{ github.sha }}
         run: |
           hit() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
-          # Browser tests: the GUI, the crates of the server it talks to, and the versions of their dependencies.
-          e2e='^(web/|crates/|Cargo\.(toml|lock)$)'
+          # Browser tests: the GUI, the crates of the server it talks to, the versions of their dependencies, and the Rust toolchain.
+          e2e='^(web/|crates/|Cargo\.(toml|lock)$|rust-toolchain|\.cargo/)'
           if [ "$EVENT" != "pull_request" ]; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "web=true" >> "$GITHUB_OUTPUT"
