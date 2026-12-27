@@ -16,6 +16,7 @@
 //! 先に減るなら実際の ΔV はこれより大きい。保守側の見積もり）。
 //! 決められないときは `Undetermined` を返し、軌道維持のマヌーバにスラスタを書くよう判定（`checks`）で伝える。
 
+use crate::budget::UncountedUnloading;
 use crate::propulsion::{
     DvCategory, Propellant, PropellantOutput, PropulsionInput, PropulsionThruster,
 };
@@ -31,6 +32,8 @@ pub(super) struct Capacity {
     pub propellant: Qty<Mass>,
     /// 使える推薬をすべて使ったときの ΔV
     pub delta_v: Qty<Velocity>,
+    /// 積む推薬に数えられなかったアンロードの推薬（あれば、噴射前の質量が軽く、ΔV は実際より大きい）
+    pub uncounted: Option<UncountedUnloading>,
 }
 
 /// 軌道維持の推進系の決まり方。
@@ -87,6 +90,7 @@ pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisErr
         thruster: thruster.id.clone(),
         propellant: Qty::from_raw(used),
         delta_v: Qty::from_raw(dv),
+        uncounted: out.uncounted_load().cloned(),
     }))
 }
 

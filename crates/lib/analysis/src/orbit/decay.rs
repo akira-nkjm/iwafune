@@ -149,7 +149,7 @@ impl Analysis for OrbitDecay {
     type Output = OrbitDecayOutput;
 
     fn run(input: &Self::Input) -> Result<Self::Output, AnalysisError> {
-        let (used, undetermined) = used_values(input)?;
+        let (used, notes) = used_values(input)?;
         let cd_a_over_m = used.drag_coefficient * used.drag_area.value() / input.mass.value();
         let mut conditions: Vec<(DecayCondition, Weather<'_>, DatedSpaceWeather)> = PRESETS
             .iter()
@@ -182,7 +182,7 @@ impl Analysis for OrbitDecay {
                 run_case(input, &used, &model, condition, initial)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let checks = checks::checks(input, &used, &cases, undetermined.as_deref());
+        let checks = checks::checks(input, &used, &cases, &notes);
         Ok(OrbitDecayOutput {
             cases,
             used,
@@ -191,8 +191,10 @@ impl Analysis for OrbitDecay {
     }
 }
 
-/// 既定値を当てた値と、入力の検査。軌道維持のスラスタを決められないときは、その推薬の名前も返す。
-fn used_values(input: &OrbitDecayInput) -> Result<(DecayUsed, Option<Vec<String>>), AnalysisError> {
+/// 既定値を当てた値と、入力の検査、推進系について知らせること。
+fn used_values(
+    input: &OrbitDecayInput,
+) -> Result<(DecayUsed, checks::PropulsionNotes), AnalysisError> {
     if input.orbit.central != CentralBody::Earth {
         return Err(AnalysisError::InvalidInput(
             "Altitude decay is not supported for bodies other than Earth".into(),
@@ -211,12 +213,17 @@ fn used_values(input: &OrbitDecayInput) -> Result<(DecayUsed, Option<Vec<String>
     if let Some(b) = input.band {
         ensure_positive("Station-keeping altitude band", b.value())?;
     }
-    let (sk, note) = match input.propulsion.as_ref().map(propellant::capacity) {
-        Some(Ok(propellant::StationKeeper::Found(c))) => (Some(c), None),
-        Some(Ok(propellant::StationKeeper::Undetermined(names))) => (None, Some(names)),
-        Some(Ok(propellant::StationKeeper::NoThruster)) | None => (None, None),
+    let mut notes = checks::PropulsionNotes::default();
+    let sk = match input.propulsion.as_ref().map(propellant::capacity) {
+        Some(Ok(propellant::StationKeeper::Found(c))) => Some(c),
+        Some(Ok(propellant::StationKeeper::Undetermined(names))) => {
+            notes.undetermined = Some(names);
+            None
+        }
+        Some(Ok(propellant::StationKeeper::NoThruster)) | None => None,
         Some(Err(e)) => return Err(e),
     };
+    notes.uncounted = sk.as_ref().and_then(|c| c.uncounted.clone());
     let used = DecayUsed {
         drag_coefficient,
         drag_area,
@@ -235,7 +242,7 @@ fn used_values(input: &OrbitDecayInput) -> Result<(DecayUsed, Option<Vec<String>
             .as_ref()
             .map(|_| Qty::from_raw(WEATHER_STEP_S)),
     };
-    Ok((used, note))
+    Ok((used, notes))
 }
 
 /// 抗力の面積と出どころ。書かれていればその値、無ければ部品の箱の全方向の平均の投影面積。

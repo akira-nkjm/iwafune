@@ -706,6 +706,8 @@ const labels: Record<string, string> = {
   loaded: "積む推薬（このタンク）",
   maneuver_propellant: "マヌーバ用の推薬",
   unloading_propellant: "RCS のアンロード用の推薬",
+  uncounted_unloading: "数えていない RCS のアンロード推薬",
+  uncounted_phases: "計算できなかったフェーズ",
   load_basis: "搭載量の決め方",
   fill_ratio: "容量に対する搭載量の割合",
   used_propellant: "使った推薬",

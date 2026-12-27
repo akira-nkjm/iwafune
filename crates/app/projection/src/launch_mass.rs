@@ -6,6 +6,7 @@ use crate::parts;
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::resolve::ResolvedPart;
+use sat_analysis::budget::UncountedUnloading;
 use sat_analysis::orbit::UnplannedPropulsion;
 use sat_analysis::propulsion::Propellant;
 use sat_analysis::propulsion::load::written_total;
@@ -19,6 +20,8 @@ pub(crate) struct LaunchMass {
     pub total_propellant: Option<Qty<Mass>>,
     /// 搭載量を書いていないタンクの ID（マヌーバが無いとき、推薬は 0 として数えるので、その注意に使う）。
     unwritten: Vec<String>,
+    /// 搭載推薬に数えられなかった RCS でのアンロードの推薬
+    pub uncounted_unloading: Option<UncountedUnloading>,
 }
 
 impl LaunchMass {
@@ -44,6 +47,7 @@ impl LaunchMass {
                 tanks,
                 total_propellant,
                 unwritten,
+                uncounted_unloading: None,
             };
         }
         let input = match crate::propulsion::sequence(ctx) {
@@ -55,6 +59,7 @@ impl LaunchMass {
         };
         match Propellant::run(&input) {
             Ok(out) => Self {
+                uncounted_unloading: out.uncounted_load().cloned(),
                 total_propellant: Some(out.loaded_propellant),
                 tanks: out
                     .tanks

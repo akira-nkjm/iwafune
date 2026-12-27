@@ -11,15 +11,17 @@ use super::input::{PROPELLANT_MARGIN_WARNING, PropulsionInput};
 use super::load::LoadBasis;
 use super::tank_load::Need;
 use super::tank_use::TankAccount;
+use crate::budget::UncountedUnloading;
 use crate::spec::{Check, Verdict, margin_verdict, quantity_text, ratio_margin};
 use sat_units::typed::Mass;
 
-/// 書いた搭載量の判定。
+/// 書いた搭載量の判定。`short` は、必要な量にアンロードの推薬を数えられなかったタンク。
 pub(super) fn checks(
     input: &PropulsionInput,
     basis: LoadBasis,
     residual: f64,
     (needs, account): (&[Need], &[TankAccount]),
+    short: &[String],
 ) -> Vec<Check> {
     if basis == LoadBasis::Required {
         return Vec::new();
@@ -61,19 +63,22 @@ pub(super) fn checks(
             let verdict = margin.map_or(Verdict::Ok, |m| {
                 margin_verdict(m.value(), PROPELLANT_MARGIN_WARNING)
             });
-            out.push(
-                Check::new(
-                    "propellant_margin",
-                    "Propellant remaining",
-                    verdict,
-                    format!(
-                        "Tank {id}: loaded {} / needed {}",
-                        quantity_text::<Mass>(loaded),
-                        quantity_text::<Mass>(needed)
-                    ),
-                )
-                .with_ratio_margin(margin),
-            );
+            let check = Check::new(
+                "propellant_margin",
+                "Propellant remaining",
+                verdict,
+                format!(
+                    "Tank {id}: loaded {} / needed {}",
+                    quantity_text::<Mass>(loaded),
+                    quantity_text::<Mass>(needed)
+                ),
+            )
+            .with_ratio_margin(margin);
+            out.push(if short.contains(id) {
+                UncountedUnloading::hold_check(check)
+            } else {
+                check
+            });
         }
     }
     out

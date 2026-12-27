@@ -3,6 +3,7 @@ import type { BudgetPropellantTank } from "./BudgetPropellantTank";
 import type { BudgetTotal } from "./BudgetTotal";
 import type { MissingInput } from "./MissingInput";
 import type { QuantityView } from "./QuantityView";
+import type { UncountedUnloading } from "./UncountedUnloading";
 
 /**
  * 質量のバジェットの推薬（`BudgetView.propellant`）。値は推進系の解析 `propulsion.propellant` の積む推薬
@@ -25,7 +26,12 @@ wet: BudgetTotal,
 /**
  * タンクごとの積む推薬と容積の余裕（`propulsion.propellant` の `tanks`。入力のタンクの順。タンクが無ければ省略。合計は `loaded`）
  */
-tanks?: Array<BudgetPropellantTank>, } | { "status": "no_propulsion" } | { "status": "missing", missing: Array<MissingInput>, } | { "status": "failed", 
+tanks?: Array<BudgetPropellantTank>, 
+/**
+ * `loaded` に入っていない、RCS でのアンロードの推薬（`propulsion.propellant` の `uncounted_unloading`。無ければ省略）。
+ * あれば、推薬込みの合計は上限に収まっていても適合（`ok`）にせず警告にし、要求は未確認にする
+ */
+uncounted_unloading?: UncountedUnloading, } | { "status": "no_propulsion" } | { "status": "missing", missing: Array<MissingInput>, } | { "status": "failed", 
 /**
  * 解析の誤りの文
  */

@@ -7,8 +7,9 @@
 //! - 推薬の名前（スラスタとタンクの `propellant`）ごとにまとめ（[`super::tank_group`]）、積む推薬の容積 `m / ρ` をタンクの容積と比べる
 //!   （比の余裕 `ratio_margin`、警告の幅 [`super::input::TANK_MARGIN_WARNING`]）。
 //! - RCS のスラスタがタンクを名指す場合は、そのアンロードの推薬をタンクと推薬の種類ごとの必要量に含める。
+//!   求められなければ `uncounted_unloading` に残し、そのタンクの判定を適合にしない（[`crate::budget::UncountedUnloading`]）。
 
-use super::input::{DvCategory, PropulsionInput};
+use super::input::{DvCategory, PropulsionInput, UnloadingNote};
 use super::load::{LoadBasis, basis};
 use super::load_checks;
 use super::sequence::{Options, Sequence, run};
@@ -16,10 +17,11 @@ use super::tank_group::{self, PropellantGroup};
 use super::tank_load::{self, PropellantTankRow};
 use super::tank_use::{self, ManeuverDraw};
 use super::unloading;
+use crate::budget::{UncountedReason, UncountedUnloading};
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use sat_units::typed::{Fraction, Mass, Qty};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// `propulsion.propellant` の出力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,7 +57,20 @@ pub struct PropellantOutput {
     pub maneuver_draws: Vec<ManeuverDraw>,
     /// スラスタが無く推薬を求められないマヌーバ
     pub maneuvers_without_thruster: Vec<String>,
+    /// 数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub uncounted_unloading: Option<UncountedUnloading>,
     pub checks: Vec<Check>,
+}
+
+impl PropellantOutput {
+    /// 積む推薬（`loaded_propellant`・`wet_mass`）に足りないアンロードの推薬。搭載量を書いてあれば、積む推薬は書いた量なので `None`。
+    pub fn uncounted_load(&self) -> Option<&UncountedUnloading> {
+        self.uncounted_unloading
+            .as_ref()
+            .filter(|_| self.load_basis == LoadBasis::Required)
+    }
 }
 
 /// 推薬の質量（ウェット・ドライ）とタンクの容積の余裕。
@@ -125,41 +140,90 @@ fn used_by_thruster(
         .collect()
 }
 
-/// RCS が名指したタンクごとのアンロードの推薬 [kg] と、足せないときの警告。RCS のスラスタ（マヌーバのスラスタに数えない部品）が
-/// タンクを名指していて、アンロードの入力が無ければ、その推薬はどのタンクにも入らないと警告する。
+/// RCS が名指したタンクごとのアンロードの推薬 [kg] と、求められなかったこと。
 fn unloading_by_tank(
     input: &PropulsionInput,
-) -> Result<(BTreeMap<String, f64>, Vec<Check>), AnalysisError> {
+) -> Result<(BTreeMap<String, f64>, Option<UncountedUnloading>), AnalysisError> {
     if input.thruster_tanks.is_empty() {
-        return Ok((BTreeMap::new(), Vec::new()));
+        return Ok((BTreeMap::new(), None));
     }
-    if let Some(u) = &input.unloading {
-        return Ok((
-            unloading::propellant_by_tank(u, &input.thruster_tanks)?,
-            Vec::new(),
-        ));
-    }
-    let rcs: Vec<&str> = input
-        .thruster_tanks
-        .keys()
-        .filter(|id| !input.thrusters.iter().any(|t| &&t.id == id))
-        .map(String::as_str)
-        .collect();
-    let checks = (!rcs.is_empty())
+    let Some(u) = &input.unloading else {
+        let reason = match input.unloading_note {
+            // どの区間でも RCS を使わない: 求められないのではなく 0
+            Some(UnloadingNote::NoRcs) => return Ok((BTreeMap::new(), None)),
+            Some(UnloadingNote::NoMissionDuration) => UncountedReason::NoDuration,
+            Some(UnloadingNote::NotUnloadable) => UncountedReason::NotUnloadable,
+            Some(UnloadingNote::UnloadingInputsMissing) | None => UncountedReason::InputsMissing,
+        };
+        return Ok((BTreeMap::new(), uncounted(input, reason, Vec::new())));
+    };
+    let found = unloading::propellant_by_tank(u, &input.thruster_tanks)?;
+    let gap = (!found.unsolved.is_empty())
         .then(|| {
-            Check::new(
-                "unloading_tank",
-                "Unloading propellant tank",
-                Verdict::Warning,
-                format!(
-                    "RCS thrusters ({}) name a tank, but the unloading propellant is not available, so it is not counted in the tank",
-                    rcs.join(", ")
-                ),
-            )
+            let phases = found.unsolved.into_iter().flatten().collect();
+            uncounted(input, UncountedReason::NotUnloadable, phases)
         })
-        .into_iter()
+        .flatten();
+    Ok((found.by_tank, gap))
+}
+
+/// 数えられなかったアンロードの推薬（タンクを名指す RCS のスラスタが無ければ `None`）。
+fn uncounted(
+    input: &PropulsionInput,
+    reason: UncountedReason,
+    phases: Vec<String>,
+) -> Option<UncountedUnloading> {
+    let rcs = input.rcs_tank_users();
+    let tanks: BTreeSet<&String> = rcs
+        .iter()
+        .filter_map(|id| input.thruster_tanks.get(*id))
         .collect();
-    Ok((BTreeMap::new(), checks))
+    (!tanks.is_empty()).then(|| UncountedUnloading {
+        thrusters: rcs.iter().map(|id| (*id).to_owned()).collect(),
+        tanks: tanks.into_iter().cloned().collect(),
+        reason,
+        uncounted_phases: phases,
+    })
+}
+
+/// アンロードの推薬がタンクに入っていないことの警告。RCS がどの区間でも噴射しない（`NoRcs`）ときも、名指したタンクに何も入らないことを知らせる。
+fn unloading_check(
+    input: &PropulsionInput,
+    uncounted: Option<&UncountedUnloading>,
+) -> Option<Check> {
+    let message = match uncounted {
+        Some(u) => u.message(),
+        None if input.unloading.is_none() && !input.rcs_tank_users().is_empty() => format!(
+            "RCS thrusters ({}) name a tank, but no phase unloads with them, so the tank holds no unloading propellant",
+            input.rcs_tank_users().join(", ")
+        ),
+        None => return None,
+    };
+    Some(Check::new(
+        "unloading_tank",
+        "Unloading propellant tank",
+        Verdict::Warning,
+        message,
+    ))
+}
+
+/// アンロードの推薬が入っていないタンク `short` と、その組の容積の判定を適合にしない（必要な量が実際より小さい。
+/// 書いた搭載量の容積の判定はアンロードの推薬によらないので、呼ばない）。
+fn hold_volumes(tanks: &mut [PropellantTankRow], groups: &mut [PropellantGroup], short: &[String]) {
+    let hold = |checks: &mut Vec<Check>| {
+        *checks = std::mem::take(checks)
+            .into_iter()
+            .map(UncountedUnloading::hold_check)
+            .collect();
+    };
+    for t in tanks.iter_mut().filter(|t| short.contains(&t.id)) {
+        hold(&mut t.checks);
+    }
+    for g in groups {
+        if g.tanks.iter().any(|id| short.contains(id)) {
+            hold(&mut g.checks);
+        }
+    }
 }
 
 /// スラスタの無いマヌーバの警告。
@@ -213,7 +277,7 @@ fn evaluate(
         LoadBasis::Required => seq.residual_kg(),
         LoadBasis::Written => opts.residual_fraction * usable,
     };
-    let (unloading_kg, unloading_checks) = unloading_by_tank(input)?;
+    let (unloading_kg, uncounted_unloading) = unloading_by_tank(input)?;
     let draws = tank_load::draws(input, &seq, opts.residual_fraction)?;
     let needs = tank_load::needs(input, &draws, opts.residual_fraction, &unloading_kg);
     // 搭載量が必要な量のとき、残る量は積む量の「残る / 積む」の比（マヌーバの分: 残る / 積む。アンロードの分も同じ割合で残る）
@@ -231,7 +295,7 @@ fn evaluate(
         &unloading_kg,
         (basis, opts.residual_fraction, eol_ratio),
     );
-    let tanks = tank_load::rows(input, &draws, &needs, &account.tanks);
+    let mut tanks = tank_load::rows(input, &draws, &needs, &account.tanks);
     let unloading_loaded = tanks
         .iter()
         .fold(0.0, |a, t| a + t.unloading_propellant.value());
@@ -242,12 +306,18 @@ fn evaluate(
         .filter(|l| l.thruster.is_none())
         .map(|l| l.maneuver.id.clone())
         .collect();
-    let mut checks = unloading_checks;
+    let short: &[String] = uncounted_unloading
+        .as_ref()
+        .map_or(&[], |u| u.tanks.as_slice());
+    let mut checks: Vec<Check> = unloading_check(input, uncounted_unloading.as_ref())
+        .into_iter()
+        .collect();
     checks.extend(load_checks::checks(
         input,
         basis,
         opts.residual_fraction,
         (&needs, &account.tanks),
+        short,
     ));
     checks.extend(thruster_checks(&without));
     checks.extend(tank_unused_checks(&tanks));
@@ -259,7 +329,7 @@ fn evaluate(
         ),
         LoadBasis::Written => (loaded_total, seq.initial_mass_kg),
     };
-    let groups = tank_group::groups(&tank_group::Context {
+    let mut groups = tank_group::groups(&tank_group::Context {
         input,
         seq: &seq,
         draws: &draws,
@@ -268,6 +338,9 @@ fn evaluate(
         account: &account.tanks,
         basis,
     });
+    if basis == LoadBasis::Required {
+        hold_volumes(&mut tanks, &mut groups, short);
+    }
     let out = PropellantOutput {
         dry_mass: input.dry_mass,
         nominal_propellant: Qty::from_raw(nominal.used_propellant_kg()),
@@ -285,6 +358,7 @@ fn evaluate(
         tanks,
         maneuver_draws: account.draws,
         maneuvers_without_thruster: without,
+        uncounted_unloading,
         checks,
     };
     Ok((out, by_category))

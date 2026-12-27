@@ -120,15 +120,24 @@ fn leg(l: &UnloadingLeg) -> Result<Option<(DvUnloadingLeg, Option<Check>)>, Anal
     )))
 }
 
+/// タンクごとのアンロードの推薬（[`propellant_by_tank`]）。
+#[derive(Debug, Default)]
+pub(super) struct TankPropellant {
+    /// タンクの部品の ID → 推薬 [kg]
+    pub by_tank: BTreeMap<String, f64>,
+    /// 推薬を求められなかった区間のフェーズの ID（ミッション期間の区間は `None`）
+    pub unsolved: Vec<Option<String>>,
+}
+
 /// アンロードの推薬を、噴射するスラスタが取るタンクごとに分ける（タンクの部品の ID → 推薬 [kg]。マージン・残る分は含めない）。
 /// 区間の推薬（足した区間と同じ: 期間があり、捨てる向きにスラスタがある区間）を、同時に同じ時間だけ噴射するスラスタの推薬の流量
 /// （`sat_astro::rocket::mass_flow_kg_s`）の比で分ける。`tanks` に載っていないスラスタの分はどのタンクにも入れない（タンクを書かなければ
-/// RCS の推薬はどのタンクにも数えない）。
+/// RCS の推薬はどのタンクにも数えない）。期間があるのに推薬を求められない区間（捨てる向きのスラスタが無い）は足さず、[`TankPropellant::unsolved`] に残す。
 pub(super) fn propellant_by_tank(
     u: &UnloadingInput,
     tanks: &BTreeMap<String, String>,
-) -> Result<BTreeMap<String, f64>, AnalysisError> {
-    let mut out = BTreeMap::new();
+) -> Result<TankPropellant, AnalysisError> {
+    let mut out = TankPropellant::default();
     for l in &u.legs {
         let (Some(duration), Some(input)) = (l.duration, &l.rw_unloading.rcs) else {
             continue;
@@ -137,6 +146,7 @@ pub(super) fn propellant_by_tank(
             continue;
         };
         let Some(per_day) = rcs.per_day.propellant else {
+            out.unsolved.push(l.phase.clone());
             continue;
         };
         let leg_kg = per_day.value() * duration.value() / SECONDS_PER_DAY;
@@ -155,7 +165,7 @@ pub(super) fn propellant_by_tank(
         }
         for (id, flow) in flows {
             if let Some(tank) = tanks.get(id) {
-                *out.entry(tank.clone()).or_insert(0.0) += leg_kg * flow / total;
+                *out.by_tank.entry(tank.clone()).or_insert(0.0) += leg_kg * flow / total;
             }
         }
     }
