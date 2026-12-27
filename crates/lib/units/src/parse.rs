@@ -238,7 +238,7 @@ fn parse_exponent(source: &str) -> Result<i8, UnitError> {
     {
         return Err(UnitError::DecimalExponent);
     }
-    let digits = source.strip_prefix(['-', '+']).unwrap_or(source);
+    let digits = source.trim_prefix(['-', '+']);
     if digits.len() > 3 {
         return Err(UnitError::UnknownUnit);
     }
