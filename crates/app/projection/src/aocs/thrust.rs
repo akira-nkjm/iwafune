@@ -42,7 +42,7 @@ pub(super) fn thrusters(
 /// 部品 `p` が、モード `mode` の割り当てでも、その蝕の上書きを当てた割り当て（`in_eclipse`）でも、使える台数が確かに 0 か。
 /// 稼働 0 台でも噴射の状態の warm 予備機がいれば 0 とみなさない（割り当てが不正で数えられないときも 0 とはみなさない）。台数の指定の誤りも 0 とみなさない（値を読み、誤りは `usable_units`・`firing_in` が不足入力にする）。
 fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool {
-    let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
+    let def = mode.and_then(|id| ctx.mode(id)).map(mode_def);
     let idle = |d: Option<&ModeDef>| {
         let population = Population {
             count: p.count_or_one(),
@@ -79,7 +79,7 @@ fn idle_in_mode(ctx: &Context<'_>, p: &ResolvedPart, mode: Option<&str>) -> bool
 /// モード `mode` で使える（使える台数が確かに 0 とは言えない）スラスタが 1 つでもあるか。値の読み取りの成否は見ない。
 pub(super) fn any_in_use(ctx: &Context<'_>, mode: Option<&str>) -> bool {
     by_role(ctx, Role::Thruster).any(|p| {
-        let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
+        let def = mode.and_then(|id| ctx.mode(id)).map(mode_def);
         let population = Population {
             count: p.count_or_one(),
             redundancy: parts::redundancy(p),
@@ -101,7 +101,7 @@ pub(super) fn combined(
     thrusters
         .iter()
         .filter_map(|t| {
-            let Some(p) = ctx.resolved.parts.get(t.id.as_str()) else {
+            let Some(p) = ctx.part(t.id.as_str()) else {
                 return Some(t.clone());
             };
             let units = super::usable_units(ctx, p, mode, m)?;
@@ -135,7 +135,7 @@ pub(super) fn disturbance(
     mp: &MassPropertiesSummary,
     m: &mut MissingInputs,
 ) -> Option<ThrustDisturbance> {
-    let mode = ctx.design.modes.get(mode?)?;
+    let mode = ctx.mode(mode?)?;
     let def = mode_def(mode);
     let firing = firing_in(ctx, &def, thrusters, m);
     // 蝕の割り当ての誤りも記録する（同じ誤りは日照中と同じ文なので、`MissingInputs::into_vec` が重複を除く）
@@ -160,7 +160,7 @@ fn firing_in(
         .iter()
         .filter_map(|t| {
             let a = def.assignment(&t.id)?;
-            let part = ctx.resolved.parts.get(t.id.as_str())?;
+            let part = ctx.part(t.id.as_str())?;
             let population = Population {
                 count: part.count_or_one(),
                 redundancy: parts::redundancy(part),

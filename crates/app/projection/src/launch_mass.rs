@@ -35,7 +35,7 @@ impl LaunchMass {
             })
             .collect();
         let total_propellant = written_total(tanks.values().copied());
-        if total_propellant.is_some() || ctx.design.maneuvers.is_empty() {
+        if total_propellant.is_some() || ctx.ordered_maneuvers().is_empty() {
             let unwritten = parts::by_role(ctx, Role::PropellantTank)
                 .filter(|p| !tanks.contains_key(&p.id))
                 .map(|p| p.id.clone())
@@ -79,7 +79,7 @@ impl LaunchMass {
         ctx: &Context<'_>,
         m: &mut MissingInputs,
     ) -> Option<UnplannedPropulsion> {
-        if !crate::propulsion::present(ctx) || !ctx.design.maneuvers.is_empty() {
+        if !crate::propulsion::present(ctx) || !ctx.ordered_maneuvers().is_empty() {
             return None;
         }
         let read = Self::read(ctx, m);

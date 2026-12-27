@@ -12,7 +12,7 @@ pub(super) fn joints(
     shadowing: Option<&ShadowingInput>,
     m: &mut MissingInputs,
 ) -> Vec<ThermalJoint> {
-    if !ctx.resolved.parts.values().any(|p| p.joint.is_some()) {
+    if !ctx.parts().any(|p| p.joint.is_some()) {
         return Vec::new();
     }
     let boxes = shadowing

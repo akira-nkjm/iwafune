@@ -112,7 +112,7 @@ pub(crate) fn joint_motion(
     id: &str,
     m: &mut MissingInputs,
 ) -> Option<(Vec3, Vec3, SolarJointLaw, Option<SolarJointRange>)> {
-    let joint = ctx.resolved.parts.get(id)?.joint.as_ref()?;
+    let joint = ctx.part(id)?.joint.as_ref()?;
     let (pivot, axis, frame) = joint_pivot_axis(ctx.resolved, id)?;
     let body = |[x, y, z]: [f64; 3]| frame.rotate(Vec3::new(x, y, z));
     let law = match joint.law {

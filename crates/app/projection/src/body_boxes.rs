@@ -88,7 +88,7 @@ pub struct BodyBoxes {
 /// 設計の全部品を箱として機体座標に置く。寸法を持たない部品は `unsized_parts` に入れる（不足入力にはしない）。
 pub fn boxes(ctx: &Context<'_>) -> BodyBoxes {
     let mut out = BodyBoxes::default();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         let at = placed(ctx, p);
         match at.size {
             Some(size) => out.boxes.push(BodyBox {

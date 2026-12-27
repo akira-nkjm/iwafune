@@ -231,7 +231,7 @@ impl Context<'_> {
             );
             return None;
         };
-        let found = self.design.maneuvers.get(id);
+        let found = self.maneuver(id);
         if found.is_none() {
             m.push(target, format!("Maneuver {id} not found"));
         }

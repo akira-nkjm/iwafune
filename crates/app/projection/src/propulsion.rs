@@ -143,7 +143,7 @@ enum Extra {
 /// 推進系が有るか: マヌーバか、推進系の部品（役割 `propulsion_thruster`・`propellant_tank`）がある。
 /// 無ければ推薬を数えない（質量のバジェットの推薬・高度低下の軌道維持）。有れば推進系の入力が要る。
 pub fn present(ctx: &Context<'_>) -> bool {
-    !ctx.design.maneuvers.is_empty()
+    !ctx.ordered_maneuvers().is_empty()
         || by_role(ctx, Role::PropulsionThruster)
             .chain(by_role(ctx, Role::PropellantTank))
             .next()
@@ -168,7 +168,7 @@ fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInpu
         Some(d) => Some(d),
         None => mass_geometry::mass_and_center(ctx, &mut m).map(|(mass, _)| mass),
     };
-    let ordered = ctx.design.ordered_maneuvers();
+    let ordered = ctx.ordered_maneuvers();
     if ordered.is_empty() {
         m.push(
             Target::Maneuvers,
@@ -219,7 +219,7 @@ fn maneuver(ctx: &Context<'_>, x: &Maneuver, m: &mut MissingInputs) -> Option<Ma
         return None;
     }
     if let Some(p) = &x.thruster
-        && !ctx.resolved.parts.contains_key(p.as_str())
+        && !ctx.part(p.as_str()).is_some()
     {
         m.push(
             Target::maneuver(id, Some("thruster")),
@@ -436,10 +436,8 @@ fn thrusters(
     m: &mut MissingInputs,
 ) -> Vec<PropulsionThruster> {
     let referenced = maneuver_thrusters(ordered);
-    ctx.resolved
-        .parts
-        .values()
-        .filter(|p| p.role == Some(Role::PropulsionThruster) || referenced.contains(&p.id.as_str()))
+    ctx.parts_with(&[Role::PropulsionThruster], &referenced)
+        .into_iter()
         .filter_map(|p| {
             let why = "Propulsion thruster values";
             let thrust = parts::part_qty::<Force>(ctx, p, "thrust", why, m);
@@ -509,7 +507,7 @@ fn unloading(ctx: &Context<'_>) -> (Option<UnloadingInput>, Option<UnloadingNote
     if by_role(ctx, Role::Thruster).next().is_none() {
         return (None, Some(UnloadingNote::NoRcs));
     }
-    let phases = ctx.design.ordered_phases();
+    let phases = ctx.ordered_phases();
     let legs = if phases.iter().any(|p| p.duration.is_some()) {
         phase_legs(ctx, &phases)
     } else {

@@ -3,6 +3,7 @@
 use super::Context;
 use crate::configuration_policy::{ConfigurationSource, is_launch_analysis};
 use crate::missing::MissingInputs;
+use crate::unread;
 use fune_model::Target;
 use fune_model::path::SettingPath;
 
@@ -74,11 +75,17 @@ impl<'a> Context<'a> {
         if self.configuration().is_some() {
             return Ok(());
         }
-        let mut missing = MissingInputs::new();
-        if let Some(target) = self.selection_target() {
-            missing.push(target, format!("Configuration `{id}` is not defined"));
-        }
-        Err(missing)
+        let Some(selected_by) = self.selection_target() else {
+            return Err(MissingInputs::new());
+        };
+        let reason = format!("Configuration `{id}` is not defined");
+        let configuration = Target::configuration(id, None);
+        Err(unread::absent(
+            self.design,
+            &configuration,
+            selected_by,
+            &reason,
+        ))
     }
 }
 

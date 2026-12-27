@@ -1,5 +1,5 @@
-//! 書かれているのに読み込みがファイルごと飛ばした設定（`toml.syntax`・`toml.schema`）を、書かれていない設定として扱わない（#839）。
-//! 読んだ解析は、既定値で計算を続けず、ファイルを名指しする不足入力を返す。
+//! 書かれているのに読み込みがファイルごと飛ばしたもの（`toml.syntax`・`toml.schema`）を、書かれていないものとして扱わない
+//! （設定は #839、部品・カタログ品・モードなどは #847）。読んだ解析は、既定値や残りの部品だけで計算を続けず、ファイルを名指しする不足入力を返す。
 
 use fune_model::Design;
 use fune_projection::{Context, MissingInput, ProjectionError, project_json};
@@ -47,7 +47,10 @@ fn with_unknown_key(files: &FileSet, file: &str) -> Design {
 
 fn run(design: &Design, id: &str, case: Option<&str>) -> Result<String, Vec<MissingInput>> {
     let resolved = fune_model::resolve(design);
-    let ctx = Context::new(design, &resolved, case).unwrap();
+    let ctx = match Context::new(design, &resolved, case) {
+        Ok(ctx) => ctx,
+        Err(m) => return Err(m.into_vec()),
+    };
     match project_json(id, &ctx) {
         Ok(input) => Ok(input.to_string()),
         Err(ProjectionError::Missing(m)) => Err(m.into_vec()),
@@ -138,4 +141,93 @@ fn an_unread_default_case_stops_only_the_runs_that_would_use_it() {
         assert!(run(&design, id, Some("hot_imaging")).is_ok(), "{id}");
     }
     assert!(run(&design, "power.mode_load", None).is_ok());
+}
+
+/// 部品・カタログ品・種別・モードなどのファイル（役割や使われ方が違うものを 1 つずつ）。
+const ENTITIES: &[&str] = &[
+    "parts/power/BAT.toml",
+    "parts/power/SAP_PY.toml",
+    "parts/comm/STX.toml",
+    "parts/propulsion/EPT.toml",
+    "parts/aocs/STT.toml",
+    "catalog/sband_tx_2m.toml",
+    "catalog/disp_6u_rs.toml",
+    "modes/DOWNLINK.toml",
+    "maneuvers/RAISE.toml",
+    "phases/NOMINAL_OPS.toml",
+    "configurations/STOWED.toml",
+    "cases/hot_imaging.toml",
+    "fune.toml",
+];
+
+/// 部品やモードのファイルでも同じ: ファイルの有無で入力が変わる解析は、読めないファイルを 1 件で名指しする。
+#[test]
+fn every_analysis_that_uses_an_unread_part_or_mode_names_it() {
+    let files = demo_files();
+    let written = design_of(&files);
+    let check = |file: &str| {
+        let mut removed = files.clone();
+        removed.remove(file);
+        let (removed, unread) = (design_of(&removed), with_unknown_key(&files, file));
+        let mut stopped = 0;
+        for id in fune_projection::entries().iter().map(|e| e.id) {
+            for case in [None, Some("hot_imaging")] {
+                let at = format!("{file}, {id}, case {case:?}");
+                let ok = run(&written, id, case);
+                let uses = ok != run(&removed, id, case);
+                let reason = format!("{file}, line 1: ");
+                match run(&unread, id, case) {
+                    Ok(input) => assert!(!uses || input.contains(&reason), "{at}"),
+                    Err(missing) => {
+                        stopped += usize::from(ok.is_ok());
+                        let named = missing.iter().filter(|m| m.reason.starts_with(&reason));
+                        assert!(
+                            named.count() == 1 || (!uses && ok.is_err()),
+                            "{at}: {missing:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(stopped > 0, "{file} is not used by any analysis");
+    };
+    std::thread::scope(|s| {
+        for file in ENTITIES {
+            s.spawn(|| check(file));
+        }
+    });
+}
+
+/// 読めないファイルと関係のない解析は、これまでと同じ入力で計算する。
+#[test]
+fn an_analysis_unrelated_to_the_unread_file_still_runs() {
+    let files = demo_files();
+    let written = design_of(&files);
+    for (file, id) in [
+        ("parts/power/BAT.toml", "comm.link_budget"),
+        ("parts/power/BAT.toml", "orbit.geometry"),
+        ("parts/comm/STX.toml", "orbit.geometry"),
+        ("catalog/sband_tx_2m.toml", "orbit.geometry"),
+        ("modes/DOWNLINK.toml", "structure.mass_properties"),
+        ("modes/DOWNLINK.toml", "comm.link_budget"),
+        ("maneuvers/RAISE.toml", "power.energy_balance"),
+        ("cases/cold_safe.toml", "power.energy_balance"),
+    ] {
+        let got = run(&with_unknown_key(&files, file), id, None);
+        assert!(got.is_ok(), "{file}, {id}: {got:?}");
+        assert_eq!(got, run(&written, id, None), "{file}, {id}");
+    }
+}
+
+/// 選んだケースのファイルが読めなければ、「無いケース」ではなくファイルと行を示す。
+#[test]
+fn the_selected_case_names_its_unread_file() {
+    let design = with_unknown_key(&demo_files(), "cases/hot_imaging.toml");
+    let missing = run(&design, "power.energy_balance", Some("hot_imaging")).unwrap_err();
+    assert!(
+        missing[0]
+            .reason
+            .starts_with("cases/hot_imaging.toml, line 1: "),
+        "{missing:?}"
+    );
 }

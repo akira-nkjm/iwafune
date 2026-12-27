@@ -104,7 +104,7 @@ pub fn static_load(ctx: &Context<'_>) -> Result<StaticLoadInput, MissingInputs> 
 fn load_items(ctx: &Context<'_>, mass: &LaunchMass, m: &mut MissingInputs) -> Vec<StaticLoadItem> {
     let mut items = BTreeMap::new();
     let mut ancestors = BTreeSet::new();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         if let Some((kg, count)) = mass.part(ctx, p, m) {
             items.insert(p.id.as_str(), load_item(p, kg, count));
             // 質量の属性を持たない部品が途中にあっても、その先の質量が打ち上げ機の接点に届くよう、取付の祖先は常に節にする
@@ -112,7 +112,7 @@ fn load_items(ctx: &Context<'_>, mass: &LaunchMass, m: &mut MissingInputs) -> Ve
         }
     }
     for id in ancestors {
-        if let Some(p) = ctx.resolved.parts.get(id) {
+        if let Some(p) = ctx.part(id) {
             items
                 .entry(id)
                 .or_insert_with(|| load_item(p, Qty::from_raw(0.0), 1));
@@ -249,7 +249,7 @@ fn set_heights(
     let masses: Vec<_> = items
         .iter()
         .filter_map(|it| {
-            let p = ctx.resolved.parts.get(it.id.as_str())?;
+            let p = ctx.part(it.id.as_str())?;
             Some((
                 MassPropertiesItem {
                     id: it.id.clone(),

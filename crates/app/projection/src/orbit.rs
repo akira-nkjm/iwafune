@@ -59,7 +59,7 @@ pub fn eclipse_season(ctx: &Context<'_>) -> Result<EclipseSeasonInput, MissingIn
 /// ケースが指すフェーズは使わず全フェーズを並べる。
 pub fn geometry(ctx: &Context<'_>) -> Result<GeometryInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let phases = ctx.design.ordered_phases();
+    let phases = ctx.ordered_phases();
     ctx.record_analytic_orbit();
     let legs: Vec<Option<GeometryLegInput>> = if phases.is_empty() {
         vec![ctx.trajectory(&mut m).map(|orbit| GeometryLegInput {

@@ -195,7 +195,7 @@ fn stowed_outline(
         let body = optional(ctx, crate::structure::boxes);
         let (unreadable_parts, unsized_parts): (Vec<String>, Vec<String>) =
             body.unsized_parts.into_iter().partition(|id| {
-                let part = ctx.resolved.parts.get(id.as_str());
+                let part = ctx.part(id.as_str());
                 part.is_some_and(|p| written(p, "size"))
             });
         if judged && body.boxes.is_empty() {

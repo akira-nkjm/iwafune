@@ -15,16 +15,9 @@ use std::collections::BTreeMap;
 
 /// 推薬を取るタンクを書ける部品（推進系のスラスタと RCS のスラスタ、マヌーバが指す部品。推進系の入力が採用する部品と同じ集合）。
 pub(super) fn thrusters<'a>(ctx: &'a Context<'_>) -> Vec<&'a ResolvedPart> {
-    let ordered = ctx.design.ordered_maneuvers();
+    let ordered = ctx.ordered_maneuvers();
     let referenced = super::maneuver_thrusters(&ordered);
-    ctx.resolved
-        .parts
-        .values()
-        .filter(|p| {
-            matches!(p.role, Some(Role::PropulsionThruster | Role::Thruster))
-                || referenced.contains(&p.id.as_str())
-        })
-        .collect()
+    ctx.parts_with(&[Role::PropulsionThruster, Role::Thruster], &referenced)
 }
 
 /// 部品が書いたタンクの部品の ID（書かれていなければ `None`）。
@@ -48,9 +41,7 @@ pub(super) fn thruster_tanks(ctx: &Context<'_>, m: &mut MissingInputs) -> BTreeM
             continue;
         };
         let is_tank = ctx
-            .resolved
-            .parts
-            .get(tank.as_str())
+            .part(tank.as_str())
             .is_some_and(|t| t.role == Some(Role::PropellantTank));
         if is_tank {
             out.insert(p.id.clone(), tank);

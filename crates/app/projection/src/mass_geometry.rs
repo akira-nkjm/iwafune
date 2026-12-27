@@ -27,7 +27,7 @@ use sat_units::typed::{Angle, Length, Mass, Qty};
 /// 質量を持つ部品の質量特性の項目（位置は取付をたどった機体座標の部品原点。外形 `size` があれば箱として慣性を足す）。
 pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem> {
     let mut out = Vec::new();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         // 1 個あたりの質量と員数を渡す（員数を掛けるのは解析）。
         let Some(mass) = crate::parts::mass_or_missing(ctx, p, m) else {
             continue;
@@ -59,9 +59,7 @@ pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem
 /// 読めない範囲・走査できない範囲の関節は、不足入力に記録して除く（[`joint_range`]）。
 /// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
 pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoint> {
-    ctx.resolved
-        .parts
-        .values()
+    ctx.parts()
         .filter_map(|p| {
             p.joint.as_ref().filter(|j| j.law != JointLaw::Fixed)?;
             let range = joint_range(ctx, p, m);
@@ -164,10 +162,7 @@ pub fn attitude(
 ) -> Option<(MassPropertiesSummary, AttitudeMassProperties)> {
     let items = items(ctx, m);
     // 質量のある部品の読めない外形は、点とみなさず不足入力にする（質量の無い部品の外形は慣性に入らない）
-    for p in items
-        .iter()
-        .filter_map(|i| ctx.resolved.parts.get(i.id.as_str()))
-    {
+    for p in items.iter().filter_map(|i| ctx.part(i.id.as_str())) {
         written_size(ctx, p, m);
     }
     // 質量特性を作れなくても、関節の読めない値は報告する

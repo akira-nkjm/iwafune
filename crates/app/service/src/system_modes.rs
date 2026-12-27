@@ -13,6 +13,7 @@ use crate::mode_systems::mode_systems;
 use crate::session::Session;
 use crate::workspace::{Snapshot, Workspace};
 pub use failure::fails;
+use fune_model::Target;
 use fune_model::path::SettingPath;
 use fune_projection::malformed::checked_into;
 
@@ -78,11 +79,16 @@ fn system_modes_of(
     }
     if system == System::Aocs {
         let modes = aocs::views(s)?;
-        let missing = if modes.is_empty() {
+        let mut missing = if modes.is_empty() {
             aocs::unreadable_without_modes(s)
         } else {
             fune_projection::MissingInputs::new()
         };
+        // 読めなかったモードにはカードが無いので、ここで知らせる
+        let bare = fune_projection::Context::bare(&s.design, &s.resolved);
+        checked_into(&bare, &mut missing, |ctx, _| {
+            ctx.ordered_modes();
+        });
         return Ok(SystemModesView {
             system,
             modes,
@@ -103,7 +109,7 @@ fn system_modes_of(
         );
         let out = sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(mode_analysis_error)?;
-        let unreadable = unreadable_parts(&missing);
+        let unreadable = Unreadable::of(&missing);
         // 上限と余裕を決める配分・方針のファイルが読めなければ、部品の値だけを出す
         if let Err(files) = crate::budget::require_budget_files(&ctx, BudgetKind::Power) {
             missing.extend(files);
@@ -118,16 +124,13 @@ fn system_modes_of(
                 sunlit.parts.entry(part.id.clone()).or_insert(None);
                 eclipse.parts.entry(part.id.clone()).or_insert(None);
             }
-            if !unreadable.is_empty() {
+            if unreadable.incomplete {
                 // 読めない消費電力があれば、その部品の値と、合計と余裕は無し（読めた値だけの部分和にしない）。部分和でも上限を超えていれば違反は残る
                 for view in [&mut sunlit, &mut eclipse] {
-                    for id in &unreadable {
+                    for id in &unreadable.parts {
                         view.parts.insert(id.clone(), None);
                     }
-                    view.verdict =
-                        Verdict::worst(view.verdict.into_iter().chain([Verdict::Warning]));
-                    view.total = None;
-                    view.margin = None;
+                    unreadable.hide_total(view);
                 }
             }
             if unread_budget {
@@ -198,12 +201,41 @@ fn matrix_modes(
     Ok(modes)
 }
 
-/// 不足入力が名指しする部品（書かれているのに読めない値を持つ部品）。
-fn unreadable_parts(
-    missing: &fune_projection::MissingInputs,
-) -> std::collections::BTreeSet<String> {
-    let all = missing.clone().into_vec();
-    all.into_iter().filter_map(|m| m.part).collect()
+/// 不足入力のうち、モードの値の合計を出せなくするもの。
+#[derive(Default)]
+struct Unreadable {
+    /// 書かれているのに読めない値を持つ部品と、ファイルごと読めなかった部品
+    parts: std::collections::BTreeSet<String>,
+    /// 合計に足りない部品があるか（`parts` のほか、カタログ品・種別・`fune.toml` が読めず、どの部品の値が無いか分からないときも）
+    incomplete: bool,
+}
+
+impl Unreadable {
+    fn of(missing: &fune_projection::MissingInputs) -> Self {
+        let all = missing.clone().into_vec();
+        let shared = all.iter().any(|m| {
+            matches!(
+                m.target,
+                Some(Target::Catalog { .. } | Target::KindDef { .. } | Target::Project)
+            )
+        });
+        let parts: std::collections::BTreeSet<String> =
+            all.into_iter().filter_map(|m| m.part).collect();
+        Self {
+            incomplete: shared || !parts.is_empty(),
+            parts,
+        }
+    }
+
+    /// 足りない部品があれば、合計と余裕を消して警告にする（読めた部品だけの部分和にしない。違反の判定は残す）。
+    fn hide_total(&self, view: &mut crate::dto::ModeValuesView) {
+        use sat_analysis::spec::Verdict;
+        if self.incomplete {
+            view.verdict = Verdict::worst(view.verdict.into_iter().chain([Verdict::Warning]));
+            view.total = None;
+            view.margin = None;
+        }
+    }
 }
 
 fn mode_analysis_error(e: sat_analysis::spec::AnalysisError) -> crate::error::ServiceError {
@@ -267,7 +299,7 @@ fn power_mode_values(
 #[derive(Default)]
 struct DataRates {
     parts: Vec<sat_analysis::cdh::data_budget::DataBudgetPart>,
-    unreadable: std::collections::BTreeSet<String>,
+    unreadable: Unreadable,
 }
 
 impl DataRates {
@@ -278,7 +310,7 @@ impl DataRates {
     ) -> Self {
         let mut found = fune_projection::MissingInputs::new();
         let parts = checked_into(ctx, &mut found, fune_projection::cdh::data_parts);
-        let unreadable = unreadable_parts(&found);
+        let unreadable = Unreadable::of(&found);
         missing.extend(found);
         Self { parts, unreadable }
     }
@@ -297,14 +329,11 @@ impl DataRates {
                 rates[0]
                     .zip(rates[1])
                     .map(|(hk, mission)| hk + mission)
-                    .filter(|_| !self.unreadable.contains(&p.id)),
+                    .filter(|_| !self.unreadable.parts.contains(&p.id)),
             )
         });
         let mut view = mode_values(values, DataRate::name(), &checks);
-        if !self.unreadable.is_empty() {
-            // 読めないレートがあれば合計は無し（読めた部品だけの部分和にしない）
-            view.total = None;
-        }
+        self.unreadable.hide_total(&mut view);
         Ok(view)
     }
 }

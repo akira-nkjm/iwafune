@@ -168,7 +168,7 @@ impl Ties {
                 .setting_path()
                 .child(&["modal", "tie", part]);
             ctx.note(path.clone());
-            if !ctx.resolved.parts.contains_key(part.as_str()) {
+            if !ctx.part(part.as_str()).is_some() {
                 m.push(path, format!("`{part}` is not a part of the design"));
             } else if !modelled.contains(panel) {
                 m.push(
@@ -214,9 +214,7 @@ fn lumped(
 ) -> Vec<ModalFemLumped> {
     let mut rows = Vec::new();
     for p in ctx
-        .resolved
-        .parts
-        .values()
+        .parts()
         .filter(|p| p.role != Some(Role::Structure) && !ties.modelled.contains(&p.id))
     {
         let dry = mass_or_missing(ctx, p, m);

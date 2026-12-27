@@ -42,9 +42,7 @@ pub fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadInput, MissingInputs> {
 /// 読めた状態の値だけの表（無ければ空）で残し、対象を名指しして不足入力に記録する。
 pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInput {
     let parts: Vec<ModeLoadPart> = ctx
-        .resolved
-        .parts
-        .values()
+        .parts()
         .filter(|p| has_value(p, "power"))
         .map(|p| ModeLoadPart {
             id: p.id.clone(),
@@ -64,7 +62,7 @@ pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInpu
             "No part with a power consumption",
         );
     }
-    if ctx.design.modes.is_empty() {
+    if ctx.ordered_modes().is_empty() {
         m.push(Target::Modes, "Operating modes (modes/<id>.toml)");
     }
     ModeLoadInput {

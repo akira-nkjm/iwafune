@@ -147,9 +147,7 @@ pub fn data_parts(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetPar
         let why = "Data rate (a value, or a value per state)";
         state_values_written(ctx, p, attr, why, m).unwrap_or_default()
     };
-    ctx.resolved
-        .parts
-        .values()
+    ctx.parts()
         .filter(|p| RATES.iter().any(|a| has_value(p, a)))
         .map(|p| DataBudgetPart {
             id: p.id.clone(),

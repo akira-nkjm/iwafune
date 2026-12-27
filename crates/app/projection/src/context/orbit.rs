@@ -25,8 +25,9 @@ impl<'a> Context<'a> {
             return Some(p);
         }
         let case = self.case?;
-        case.phase.as_ref()?;
+        let id = case.phase.as_ref()?;
         self.note(Target::case(case.id.as_str(), Some("phase")));
+        self.note_unread(|t| *t == Target::phase(id.as_str(), None));
         crate::case_policy::case_phase(self.design, self.case)
     }
 

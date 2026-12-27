@@ -44,7 +44,7 @@ pub fn cone_clearance(ctx: &Context<'_>) -> Result<ConeClearanceInput, MissingIn
 /// 表の役割を持つ部品（ID の昇順。部品が複数の行に当てはまれば行ごと、ノズルを書いた噴流はノズルごとに 1 つ）。
 fn carriers(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<ConeCarrier> {
     let mut out = Vec::new();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         let Some(role) = p.role else { continue };
         let position = placed(ctx, p).position;
         for row in CARRIERS.iter().filter(|r| r.roles.contains(&role)) {

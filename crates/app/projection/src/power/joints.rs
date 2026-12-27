@@ -19,7 +19,7 @@ pub(super) fn solar_joints(
     shadowing: Option<&ShadowingInput>,
     m: &mut MissingInputs,
 ) -> Vec<SolarJoint> {
-    if !ctx.resolved.parts.values().any(|p| p.joint.is_some()) {
+    if !ctx.parts().any(|p| p.joint.is_some()) {
         return Vec::new();
     }
     let mut parts: BTreeMap<&str, (bool, bool)> = panels

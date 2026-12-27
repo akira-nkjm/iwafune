@@ -12,6 +12,7 @@ use crate::error::{Result, ServiceError};
 use crate::session::Session;
 use crate::units::quantity_auto;
 use crate::workspace::{Snapshot, Workspace};
+use fune_model::Target;
 use fune_model::design::{Allocation, AnalysisSystem, Design, NodeRef};
 use fune_model::id::Id;
 use fune_model::path::SettingPath;
@@ -86,13 +87,15 @@ pub(crate) struct KnownViolation {
 }
 
 /// 書かれているのに読めない値があって合計が出ないとき、読めた値だけで上限を超えているか（読めない値がいくつでも違反）。
-/// 超えていなければ何も言えないので None。読めない設定のファイルがあるときも、余裕や保持期間が既定値になり下限とは言えないので None。
+/// 超えていなければ何も言えないので None。読めない設定のファイル（`fune.toml` も）があるときも、余裕や保持期間が既定値になり下限とは言えないので None。
 fn known_violation(
     s: &Snapshot,
     kind: BudgetKind,
     case: Option<&str>,
 ) -> Result<Option<KnownViolation>, Uncounted> {
-    if s.design.unread_settings().next().is_some() {
+    if s.design.unread_settings().next().is_some()
+        || s.design.unread_file(&Target::Project).is_some()
+    {
         return Ok(None);
     }
     let ctx = Context::new(&s.design, &s.resolved, case)?;
@@ -233,17 +236,18 @@ fn analysis_error(e: sat_analysis::spec::AnalysisError) -> ServiceError {
     ServiceError::Analysis(e.to_string())
 }
 
-/// 集計が読む設定のファイル（配分と、質量は方針も）が読めているか。読めなければ、既定の余裕で合計と判定を出さずに不足入力にする。
+/// 集計が読むファイル（配分と、質量は方針とハーネスも）が読めているか。読めなければ、既定の余裕で合計と判定を出さずに不足入力にする。
 /// 電力の成長余裕（方針）は射影が読む。
 pub(crate) fn require_budget_files(
     ctx: &Context<'_>,
     kind: BudgetKind,
 ) -> Result<(), MissingInputs> {
-    let allocation = SettingPath::budget(&[]);
-    match kind {
-        BudgetKind::Mass => require_files(ctx, &[allocation, SettingPath::budget(&["policy"])]),
-        BudgetKind::Power | BudgetKind::Data => require_files(ctx, &[allocation]),
+    let mut files: Vec<Target> = vec![SettingPath::budget(&[]).into()];
+    if kind == BudgetKind::Mass {
+        files.push(SettingPath::budget(&["policy"]).into());
+        files.extend(harness::unread(ctx.design));
     }
+    require_files(ctx, files)
 }
 
 /// 種類ごとの部品の値と、電力のモードごとの行。部品の値の不足と、集計の設定のファイルの不足は、まとめて返す。

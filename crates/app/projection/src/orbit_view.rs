@@ -54,7 +54,7 @@ pub struct TransferMarks {
 
 /// 区間の一覧（並びの順。フェーズが無い設計は設計の軌道 1 つ）。
 pub fn legs(ctx: &Context<'_>) -> Vec<ViewLeg> {
-    let phases = ctx.design.ordered_phases();
+    let phases = ctx.ordered_phases();
     if phases.is_empty() {
         return vec![leg(ctx, None, None)];
     }
