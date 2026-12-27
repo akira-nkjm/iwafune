@@ -29,6 +29,7 @@ mod power_modes;
 mod propellant_load;
 mod propellant_tanks;
 mod report_export;
+mod report_orbit;
 mod report_typst;
 mod requirement_key_renames;
 mod requirements_compliance;

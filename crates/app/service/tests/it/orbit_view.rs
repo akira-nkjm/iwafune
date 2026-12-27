@@ -62,7 +62,7 @@ fn cruise_phase() -> Phase {
     }
 }
 
-fn cruise_ops(flybys: Vec<ManeuverFlyby>, departure: &str, arrival: &str) -> Vec<Op> {
+pub(crate) fn cruise_ops(flybys: Vec<ManeuverFlyby>, departure: &str, arrival: &str) -> Vec<Op> {
     vec![
         Op::CreateManeuver {
             maneuver: mars_transfer(flybys, departure, arrival),
@@ -224,6 +224,8 @@ fn the_demo_frames_bodies_stations_and_eclipses() {
     let undated: Vec<_> = v.undated_maneuvers.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(undated, ["RAISE", "DEORBIT"]);
     assert!(v.undated_maneuvers.iter().all(|m| m.delta_v.is_some()));
+    // 地球の地上軌跡があるので、海岸線が付く
+    assert!(!v.coastline.is_empty());
     // 地球のまわりの軌道には、地球への見通しが無い
     assert!(v.phases.iter().all(|p| p.earth_sight.is_none()));
 }

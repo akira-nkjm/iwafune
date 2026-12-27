@@ -40,11 +40,12 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
   await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
   await expect(gui.main.getByTestId("view-cube-controls").getByRole("button")).toHaveCount(2);
 
-  // 地上軌跡に切り替える: 地図と直下点、海岸線を描かない旨の注記。
+  // 地上軌跡に切り替える: 地図と直下点、海岸線と、その出典の注記。
   await gui.main.getByRole("radio", { name: "Ground track" }).click();
   const map = gui.main.getByTestId("ground-track-map");
   await expect(map).toBeVisible();
-  await expect(gui.main.getByText("Coastlines are not drawn", { exact: false })).toBeVisible();
+  await expect(map.getByTestId("coastline")).toBeVisible();
+  await expect(gui.main.getByText("Natural Earth", { exact: false })).toBeVisible();
   const point = gui.main.getByTestId("sub-satellite-point");
   await expect(point).toBeVisible();
 

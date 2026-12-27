@@ -111,8 +111,7 @@ fn default_export_outline_on_the_demo() {
     insta::assert_snapshot!(outline(&data(&r)));
 }
 
-/// 関節の無い設計の書き出しは、関節の項目を足す前と同じ（`data.json`・モジュール・例・図がバイト単位で同じ）。
-/// 概要は、関節の項目を足す前のスナップショットをそのまま使う。項目を明示してもしなくても同じで、関節の表は出ない。
+/// 関節の無い設計の書き出しに、関節の項目は出ない（`data.json`・モジュール・例のどこにも）。項目を明示してもしなくても同じで、関節の表は出ない。
 #[test]
 fn a_design_without_joints_exports_as_before() {
     let (_tmp, ws) = demo_copy_without_joint();
@@ -124,11 +123,11 @@ fn a_design_without_joints_exports_as_before() {
     assert!(!file(&r, "iwafune.typ").contains("joint-table"));
     assert!(!file(&r, "example.typ").contains("joint"));
     insta::assert_snapshot!(outline(&d));
-    let six: Vec<ReportItem> = ReportItem::ALL
+    let others: Vec<ReportItem> = ReportItem::ALL
         .into_iter()
         .filter(|i| *i != ReportItem::Joints)
         .collect();
-    let explicit = export(&ws, &req(&six, &[]));
+    let explicit = export(&ws, &req(&others, &[]));
     assert_eq!(r.files, explicit.files);
 }
 
@@ -215,6 +214,8 @@ fn files_are_listed_in_a_fixed_order_and_are_byte_stable() {
             "data.json",
             "iwafune.typ",
             "example.typ",
+            "figs/ground-track-earth.svg",
+            "figs/orbit-earth.svg",
             "figs/power-history-cold_safe.svg",
             "figs/power-history-hot_imaging.svg",
             "figs/thermal-history-cold_safe.svg",

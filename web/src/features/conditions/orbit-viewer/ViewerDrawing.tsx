@@ -4,6 +4,7 @@ import { localized, useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
 import { Segmented } from "@/kit/selection/Segmented";
 import { GroundTrackMap } from "./GroundTrackMap";
+import { coastSegments } from "./graticule";
 import { HeliocentricDrawing } from "./HeliocentricDrawing";
 import { LazySpaceView } from "./LazySpaceView";
 import { footprintsAt, type OverlayOptions, surfaceAt } from "./overlay-model";
@@ -139,7 +140,16 @@ export function Drawing({
       />
     );
   if (mode === "ground_track")
-    return <Track view={view} enabled={enabled} current={current} t={t} overlays={overlays} />;
+    return (
+      <Track
+        view={view}
+        frame={frame}
+        enabled={enabled}
+        current={current}
+        t={t}
+        overlays={overlays}
+      />
+    );
   return radius === null ? null : (
     <Space
       view={view}
@@ -155,12 +165,14 @@ export function Drawing({
 
 function Track({
   view,
+  frame,
   enabled,
   current,
   t,
   overlays,
 }: {
   view: OrbitView;
+  frame: OrbitViewFrame;
   enabled: readonly number[];
   current: number | null;
   t: number;
@@ -176,6 +188,7 @@ function Track({
   return (
     <div className="overflow-hidden rounded-control border border-line">
       <GroundTrackMap
+        coastline={frame.central === "earth" ? view.coastline : []}
         layers={layers}
         stations={stations}
         footprints={overlays.footprint ? footprintsAt(phase, view.stations, t) : []}
@@ -204,6 +217,11 @@ function Space({
 }) {
   const m = useT().conditions.viewer;
   const layers = useMemo(() => pathLayers(view, enabled, radius), [view, enabled, radius]);
+  const earth = frame.central === "earth";
+  const coast = useMemo(
+    () => (earth ? coastSegments(view.coastline) : []),
+    [earth, view.coastline],
+  );
   const extent = useMemo(() => sceneExtent(view, enabled, radius), [view, enabled, radius]);
   return (
     <section
@@ -223,6 +241,7 @@ function Space({
           radius,
           overlays,
         )}
+        coastline={coast}
       />
     </section>
   );

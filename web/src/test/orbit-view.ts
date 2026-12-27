@@ -210,6 +210,18 @@ export const orbitViewFixture: OrbitView = {
       min_elevation_deg: 5,
     },
   ],
+  // 折れ線 2 本（線分は 2 + 1 本）
+  coastline: [
+    [
+      [0, 0],
+      [90, 0],
+      [90, 45],
+    ],
+    [
+      [-180, 60],
+      [-170, 62],
+    ],
+  ],
   limits: { max_points: 720, base_intervals: 180, max_turn_deg: 3, body_points: 64 },
 };
 

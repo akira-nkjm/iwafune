@@ -28,4 +28,8 @@ rotating_frames: Array<OrbitViewRotatingFrame>, stations: Array<OrbitViewStation
 /**
  * どの区間の軌道にも使われていない、日付の無いマヌーバ（実行の順。時刻が決まらず印にできないので、名前と ΔV だけ）
  */
-undated_maneuvers: Array<OrbitViewManeuver>, limits: OrbitViewLimits, };
+undated_maneuvers: Array<OrbitViewManeuver>, 
+/**
+ * 地球の海岸線の折れ線（経度 [deg]、緯度 [deg]。描くためだけの粗い線。地球の地上軌跡がある区間が無ければ空）
+ */
+coastline: Array<Array<[number, number]>>, limits: OrbitViewLimits, };

@@ -52,3 +52,24 @@ export function graticuleLines(radius = 1): Vec3[][] {
   cache.set(radius, lines);
   return lines;
 }
+
+/**
+ * 海岸線（経度・緯度 [deg] の折れ線）を、半径 1 の球面の上の線分の並び（始点・終点の組を続けたもの）にする。
+ * 1 つの線としてまとめて描くため（折れ線ごとに描くと、描画の呼び出しが百を超える）。
+ */
+export function coastSegments(lines: readonly (readonly (readonly [number, number])[])[]): Vec3[] {
+  const rad = Math.PI / 180;
+  return lines.flatMap((line) => {
+    const pts = line.map(
+      ([lon, lat]): Vec3 => [
+        Math.cos(lat * rad) * Math.cos(lon * rad),
+        Math.cos(lat * rad) * Math.sin(lon * rad),
+        Math.sin(lat * rad),
+      ],
+    );
+    return pts.flatMap((p, i) => {
+      const next = pts[i + 1];
+      return next ? [p, next] : [];
+    });
+  });
+}

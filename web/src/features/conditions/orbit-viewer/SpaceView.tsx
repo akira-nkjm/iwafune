@@ -16,6 +16,7 @@ export type SpaceViewProps = Pick<
   | "farBodies"
   | "sight"
   | "surface"
+  | "coastline"
 >;
 
 /**

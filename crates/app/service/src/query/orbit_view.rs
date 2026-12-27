@@ -31,7 +31,7 @@ use sat_analysis::orbit::view::{
 };
 use sat_analysis::orbit::{GeometrySpanBasis, geometry::leg_span};
 use sat_astro::ephem::{CentralBody, eci_to_ecliptic_j2000};
-use sat_astro::ground::GroundStation;
+use sat_astro::ground::{GroundStation, coastline_deg};
 use sat_astro::math::Vec3;
 use sat_astro::orbit::Trajectory;
 use sat_astro::time::Epoch;
@@ -95,12 +95,26 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
             .iter()
             .map(|m| maneuvers::view(m, m.id.as_str(), &delta_v))
             .collect(),
+        coastline: coastline(&built),
         limits: OrbitViewLimits {
             max_points: MAX_POINTS as u32,
             base_intervals: BASE_INTERVALS as u32,
             max_turn_deg: MAX_TURN_DEG,
             body_points: BODY_PATH_POINTS as u32,
         },
+    }
+}
+
+/// 地球の海岸線（地球の地上軌跡がある区間が無ければ空。設計によらない同じ線で、大きいので使わないときは返さない）。
+fn coastline(built: &[Built]) -> Vec<Vec<[f64; 2]>> {
+    let earth = built
+        .iter()
+        .filter_map(|b| b.sampled.as_ref())
+        .any(|s| s.orbit.central() == CentralBody::Earth && s.view.ground_track.is_some());
+    if earth {
+        coastline_deg().to_vec()
+    } else {
+        Vec::new()
     }
 }
 
@@ -310,7 +324,7 @@ pub(super) fn body_name(body: CentralBody) -> OrbitViewName {
 }
 
 /// 天体の綴り（`CentralBody` の JSON と同じ。語彙の値）。
-fn body_id(body: CentralBody) -> String {
+pub(crate) fn body_id(body: CentralBody) -> String {
     serde_json::to_value(body)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))
