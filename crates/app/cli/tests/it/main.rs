@@ -31,6 +31,7 @@ mod parity_defs;
 mod parity_dose_table;
 mod parity_eclipse;
 mod parity_geometry_cases;
+mod parity_geometry_export;
 mod parity_ground;
 mod parity_groups;
 mod parity_history;

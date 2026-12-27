@@ -1,0 +1,127 @@
+//! 形状データの書き出し（`geometry::parts`）: 取付の連鎖をたどった配置、1 台あたりの値、形態、読めない値と書かれていない値の一覧。
+
+use fune_model::Design;
+use fune_projection::Context;
+use fune_projection::geometry::{self, GeometryPart};
+use fune_store::FileSet;
+use fune_store::read::design_of;
+use sat_analysis::structure::BodyShape;
+use std::collections::BTreeMap;
+
+const KIND: &str = "[unit]\nrequired = [\"mass\"]\noptional = [\"size\", \"shape\", \"shape_axis\", \"power\", \"rf_output\", \"heat_fraction\", \"specific_heat\", \"absorptivity\", \"emissivity\", \"temp_op\", \"temp_survival\"]\nstates = [\"off\", \"on\"]\n";
+/// z 軸まわりに +90° 回し、x = 1 m に置いた板
+const PANEL: &str = "kind = \"unit\"\n[pose]\nposition = { x = 1.0, y = 0.0, z = 0.0 }\norientation = { w = 0.7071067811865476, x = 0.0, y = 0.0, z = 0.7071067811865476 }\n[attr]\nmass = { value = 1000.0, unit = \"g\" }\nsize = { x = 200.0, y = 100.0, z = 10.0, unit = \"mm\" }\n";
+/// 板の上で x = 0.1 m の円柱 2 台
+const UNIT: &str = "kind = \"unit\"\ncount = 2\n[mount]\non = \"PANEL\"\n[pose]\nposition = { x = 0.1, y = 0.0, z = 0.0 }\n[attr]\nmass = { value = 0.5, unit = \"kg\" }\nsize = { x = 0.1, y = 0.1, z = 0.2, unit = \"m\" }\nshape = \"cylinder\"\npower = { off = { value = 0.0, unit = \"W\" }, on = { value = 10.0, unit = \"W\" } }\nrf_output = { off = { value = 0.0, unit = \"W\" }, on = { value = 2.0, unit = \"W\" } }\ntemp_op = { min = -20.0, max = 50.0, unit = \"degC\" }\n";
+/// UNIT を板の x = 0.3 m へ動かす形態
+const MOVED: &str = "label = \"Moved\"\n[pose.UNIT]\nposition = { x = 0.3, y = 0.0, z = 0.0 }\n";
+
+fn design(extra: &[(&str, &str)]) -> Design {
+    let mut set = FileSet::new();
+    set.insert("fune.toml", "[project]\nname = \"t\"\n");
+    for (path, text) in [
+        ("defs/kinds.toml", KIND),
+        ("parts/PANEL.toml", PANEL),
+        ("parts/UNIT.toml", UNIT),
+        ("configurations/MOVED.toml", MOVED),
+    ]
+    .iter()
+    .chain(extra)
+    {
+        set.insert(*path, *text);
+    }
+    design_of(&set)
+}
+
+fn export(
+    d: &Design,
+    configuration: Option<&str>,
+) -> (BTreeMap<String, GeometryPart>, Vec<String>) {
+    let resolved = fune_model::resolve(d);
+    let ctx = Context::bare(d, resolved.in_configuration(configuration));
+    let (parts, missing) = geometry::parts(&ctx);
+    (
+        parts.into_iter().map(|p| (p.id.clone(), p)).collect(),
+        missing.into_vec().into_iter().map(|m| m.path).collect(),
+    )
+}
+
+fn close(a: &[f64], b: &[f64]) {
+    assert_eq!(a.len(), b.len());
+    for (x, y) in a.iter().zip(b) {
+        assert!((x - y).abs() < 1e-12, "{a:?} != {b:?}");
+    }
+}
+
+/// 板は +90° 回っているので、板の x = 0.1 m は機体の y = 0.1 m。質量と発熱は 1 台あたり（10 − 2 = 8 W）、単位は SI。
+#[test]
+fn placement_follows_the_mount_and_values_are_si_per_unit() {
+    let (parts, missing) = export(&design(&[]), None);
+    assert!(missing.is_empty(), "{missing:?}");
+    let panel = &parts["PANEL"];
+    close(&panel.size.unwrap(), &[0.2, 0.1, 0.01]);
+    assert_eq!((panel.mass, panel.shape), (Some(1.0), Some(BodyShape::Box)));
+    assert!(panel.mount.is_none() && panel.dissipation.is_none());
+
+    let unit = &parts["UNIT"];
+    close(&unit.position, &[1.0, 0.1, 0.0]);
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    close(&unit.orientation, &[half, 0.0, 0.0, half]);
+    assert_eq!((unit.count, unit.mass), (2, Some(0.5)));
+    // 軸を書いていない円柱は z
+    assert_eq!(unit.shape, Some(BodyShape::CylinderZ));
+    assert_eq!(unit.mount.as_ref().unwrap().on, "PANEL");
+    let heat = unit.dissipation.as_ref().unwrap();
+    assert_eq!(heat.default, None);
+    assert_eq!((heat.by_state["off"], heat.by_state["on"]), (0.0, 8.0));
+    close(&unit.temp_op.unwrap(), &[253.15, 323.15]);
+    assert_eq!(unit.temp_survival, None);
+}
+
+/// 形態を選ぶと、その形態の姿勢で置く。
+#[test]
+fn a_configuration_moves_the_parts() {
+    let (parts, _) = export(&design(&[]), Some("MOVED"));
+    close(&parts["UNIT"].position, &[1.0, 0.3, 0.0]);
+}
+
+/// 質量も寸法も無い部品は、行を残して両方を一覧に出す。
+#[test]
+fn unwritten_mass_and_size_are_listed_and_the_part_stays() {
+    let d = design(&[("parts/BARE.toml", "[mount]\non = \"PANEL\"\n")]);
+    let (parts, mut missing) = export(&d, None);
+    let bare = &parts["BARE"];
+    assert_eq!((bare.mass, bare.size, bare.shape), (None, None, None));
+    close(&bare.position, &[1.0, 0.0, 0.0]);
+    missing.sort();
+    assert_eq!(missing, ["BARE.mass", "BARE.size"]);
+}
+
+/// 熱になる割合が読めない部品は、電力の全部を発熱にせず `None` にする。次元の違う寸法も値を出さない。
+#[test]
+fn unreadable_values_are_listed_instead_of_being_guessed() {
+    let bad = "kind = \"unit\"\n[attr]\nmass = { value = 1.0, unit = \"kg\" }\nsize = { x = 1.0, y = 1.0, z = 1.0, unit = \"kg\" }\npower = { value = 5.0, unit = \"W\" }\nheat_fraction = { value = 0.5, unit = \"m\" }\n";
+    let (parts, mut missing) = export(&design(&[("parts/BAD.toml", bad)]), None);
+    let part = &parts["BAD"];
+    assert!(part.dissipation.is_none() && part.size.is_none() && part.shape.is_none());
+    missing.sort();
+    assert_eq!(missing, ["BAD.heat_fraction", "BAD.size"]);
+}
+
+/// 熱の設定に表面材を書いた部品は、面積割合と α/ε を並べる。
+#[test]
+fn coatings_come_from_the_thermal_settings() {
+    let thermal =
+        "[coating.white]\nabsorptivity = 0.2\nemissivity = 0.85\n[surface.PANEL]\nwhite = 1.0\n";
+    let (parts, missing) = export(&design(&[("analysis/thermal.toml", thermal)]), None);
+    assert!(missing.is_empty(), "{missing:?}");
+    let optics = &parts["PANEL"].optics;
+    assert_eq!(optics.coatings.len(), 1);
+    let c = &optics.coatings[0];
+    assert_eq!(
+        (c.id.as_str(), c.absorptivity, c.emissivity),
+        ("white", 0.2, 0.85)
+    );
+    assert_eq!((c.area_fraction.value(), optics.absorptivity), (1.0, None));
+    assert!(parts["UNIT"].optics.coatings.is_empty());
+}

@@ -1,0 +1,72 @@
+//! パリティテスト（CI 必須）: 形状データの書き出し。CLI（`fune geometry export` の標準出力と `--out`）と
+//! HTTP（`GET /api/v1/geometry/export`）が同じ JSON を返す。設計ファイルは変えない。
+
+use crate::common;
+
+use common::{cli_json, demo_copy, fune, get_json, run_cli, snapshot_files};
+use serde_json::Value;
+
+#[test]
+fn geometry_export_matches_http() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t, root) = demo_copy();
+    let before = snapshot_files(&root);
+    let out = tempfile::tempdir().unwrap();
+    let mut documents = Vec::new();
+    for (i, (args, query)) in [
+        (vec![], ""),
+        (vec!["--configuration", "STOWED"], "?configuration=STOWED"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut full = vec!["geometry", "export"];
+        full.extend(args);
+        let printed = cli_json(&root, &full);
+        let http = get_json(&rt, &root, &format!("/api/v1/geometry/export{query}"));
+        assert_eq!(printed, http);
+
+        let file = out.path().join(format!("sub{i}/geometry.json"));
+        full.extend(["--out", file.to_str().unwrap()]);
+        run_cli(&root, &full);
+        let written: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(written, http);
+        documents.push(http);
+    }
+    assert_eq!(snapshot_files(&root), before);
+
+    let (base, stowed) = (&documents[0], &documents[1]);
+    assert_eq!(
+        (&base["format"], &base["version"]),
+        (&"fune-geometry".into(), &0.into())
+    );
+    assert_eq!(
+        (&base["configuration"], &stowed["configuration"]),
+        (&Value::Null, &"STOWED".into())
+    );
+    let ids = |d: &Value| -> Vec<Value> {
+        d["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].clone())
+            .collect()
+    };
+    assert_eq!(ids(base), ids(stowed));
+    assert_ne!(
+        base["parts"], stowed["parts"],
+        "STOWED places parts differently"
+    );
+}
+
+#[test]
+fn an_unknown_configuration_is_refused() {
+    let (_t, root) = demo_copy();
+    let out = fune()
+        .arg("-C")
+        .arg(&root)
+        .args(["geometry", "export", "--configuration", "NOPE"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+}

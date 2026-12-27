@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 mod atomic;
 mod manifest;
-use atomic::write_replacing;
+pub(super) use atomic::write_replacing;
 use manifest::{
     final_manifest, planned_manifest, read_manifest, remove_stale_figures, write_manifest,
     written_figures,
