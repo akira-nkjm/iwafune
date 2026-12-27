@@ -83,20 +83,39 @@ impl TryFrom<StateRows> for StateTable {
                 v_eci: Vec3::new(v[0], v[1], v[2]),
             })
             .collect();
-        Self::new(rows.times_s, states)
+        Ok(Self::new(rows.times_s, states)?)
+    }
+}
+
+/// 表にできない行の誤り。呼ぶ側が元のファイルの行を示せるよう、行の添字を持つ。
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct StateTableError {
+    /// 誤りのある行の添字（0 から）。表全体の誤りなら `None`
+    pub row: Option<usize>,
+    pub message: String,
+}
+
+impl From<StateTableError> for AstroError {
+    fn from(e: StateTableError) -> Self {
+        Self::InvalidInput(e.message)
     }
 }
 
 impl StateTable {
     /// 行の時刻 [s] と状態から作る。2 行以上、時刻は有限で厳密に昇順、位置・速度は有限で位置は 0 でないこと。
-    /// エラーの行の番号は 1 から数える。
-    pub fn new(times_s: Vec<f64>, states: Vec<OrbitState>) -> Result<Self, AstroError> {
+    /// 誤りの文の行の番号は 1 から数える。
+    pub fn new(times_s: Vec<f64>, states: Vec<OrbitState>) -> Result<Self, StateTableError> {
+        let error = |row, message| Err(StateTableError { row, message });
         if times_s.len() != states.len() || times_s.len() < 2 {
-            return Err(AstroError::InvalidInput(format!(
-                "A state table needs at least two rows, each with a time and a state ({} times, {} states)",
-                times_s.len(),
-                states.len()
-            )));
+            return error(
+                None,
+                format!(
+                    "A state table needs at least two rows, each with a time and a state ({} times, {} states)",
+                    times_s.len(),
+                    states.len()
+                ),
+            );
         }
         for (i, (t, s)) in times_s.iter().zip(&states).enumerate() {
             let (r, v) = (s.r_eci, s.v_eci);
@@ -104,16 +123,22 @@ impl StateTable {
                 .iter()
                 .all(|c| c.is_finite());
             if !finite || r.norm() == 0.0 {
-                return Err(AstroError::InvalidInput(format!(
-                    "Row {} of the state table must have finite values and a position that is not zero",
-                    i + 1
-                )));
+                return error(
+                    Some(i),
+                    format!(
+                        "Row {} of the state table must have finite values and a position that is not zero",
+                        i + 1
+                    ),
+                );
             }
             if i > 0 && *t <= times_s[i - 1] {
-                return Err(AstroError::InvalidInput(format!(
-                    "The times of the state table must increase (row {} is not after row {i})",
-                    i + 1
-                )));
+                return error(
+                    Some(i),
+                    format!(
+                        "The times of the state table must increase (row {} is not after row {i})",
+                        i + 1
+                    ),
+                );
             }
         }
         Ok(Self {

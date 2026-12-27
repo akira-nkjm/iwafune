@@ -147,6 +147,8 @@ fn bad_rows_are_named() {
     assert!(error(vec![0.0, 1.0], vec![s]).contains("at least two rows"));
     assert!(error(vec![0.0, 5.0, 5.0], vec![s; 3]).contains("row 3 is not after row 2"));
     assert!(error(vec![0.0, f64::NAN], vec![s; 2]).contains("Row 2"));
+    let e = StateTable::new(vec![0.0, 5.0, 5.0], vec![s; 3]).unwrap_err();
+    assert_eq!(e.row, Some(2));
     let zero = OrbitState {
         r_eci: Vec3::ZERO,
         ..s

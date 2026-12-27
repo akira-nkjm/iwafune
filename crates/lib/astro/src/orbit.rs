@@ -43,7 +43,7 @@ pub use short_period::{
 };
 pub use state_spec::StateSpec;
 pub use synodic::{HaloSpec, SynodicSpec};
-pub use table_spec::{StateRows, StateTable, TABLE_TIME_TOL_S, TableSpec};
+pub use table_spec::{StateRows, StateTable, StateTableError, TABLE_TIME_TOL_S, TableSpec};
 pub use track::OrbitTrack;
 pub(crate) use track::arc_index;
 pub use trajectory::{Cycle, LIBRATION_SOURCE, Trajectory, measures_range_from_earth};
