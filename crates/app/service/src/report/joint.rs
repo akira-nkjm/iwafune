@@ -14,6 +14,7 @@ use crate::dto::{JointView, ReportItem};
 use crate::error::Result;
 use crate::query::pose::joint_view;
 use fune_model::design::JointLaw;
+use fune_model::resolve::JointTravel;
 use fune_report::chart::{Chart, Limit, Panel, Series};
 use fune_report::labels::{Text, t, tr};
 use fune_report::model::{Align, Cell, Column, Row, RowStyle, Table};
@@ -167,10 +168,12 @@ fn angle_chart(ctx: &Ctx, output: &OrbitGenerationOutput) -> Option<Chart> {
     })
 }
 
-/// 関節の可動範囲の破線（範囲が書かれていなければ `None`）。
+/// 関節の可動範囲の破線（範囲が書かれていないか、読めなければ `None`）。
 fn range_limit(ctx: &Ctx, id: &str, from: impl Fn(f64) -> f64) -> Option<Limit> {
     let part = ctx.snapshot().resolved.parts.get(id)?;
-    let [lo, hi] = part.joint.as_ref()?.range?;
+    let JointTravel::Range([lo, hi]) = part.joint.as_ref()?.range else {
+        return None;
+    };
     let span = format!("{} .. {}", display(lo, "Angle"), display(hi, "Angle"));
     Some(Limit {
         label: tr(ctx.lang, Text::JointRangeLegend, &[id, &span]),
@@ -215,7 +218,8 @@ fn definition_row(ctx: &Ctx, id: &str, j: &JointView, used: Option<&OrbitGenerat
                 .parts
                 .get(id)
                 .and_then(|p| p.joint.as_ref())
-                .map_or_else(|| "-".to_owned(), |r| display(r.angle, "Angle"))
+                .and_then(|j| j.angle)
+                .map_or_else(|| "-".to_owned(), |angle| display(angle, "Angle"))
         }),
     };
     let range = j
