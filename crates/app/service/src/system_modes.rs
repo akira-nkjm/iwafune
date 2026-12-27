@@ -7,12 +7,13 @@ mod failure;
 mod heat;
 mod power;
 
-use crate::dto::{ModeSummaryScope, SystemModesRequest};
+use crate::dto::{BudgetKind, ModeSummaryScope, SystemModesRequest};
 use crate::error::Result;
 use crate::mode_systems::mode_systems;
 use crate::session::Session;
 use crate::workspace::{Snapshot, Workspace};
 pub use failure::fails;
+use fune_model::path::SettingPath;
 use fune_projection::malformed::checked_into;
 
 /// 系別のモード表示（POST /system_modes/{system}）。下書きは保存と同じ Op を書き込まずに当てる。
@@ -103,6 +104,13 @@ fn system_modes_of(
         let out = sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(mode_analysis_error)?;
         let unreadable = unreadable_parts(&missing);
+        // 上限と余裕を決める配分・方針のファイルが読めなければ、部品の値だけを出す
+        if let Err(files) = crate::budget::require_budget_files(&ctx, BudgetKind::Power) {
+            missing.extend(files);
+        }
+        let unread_budget = [SettingPath::budget(&[]), SettingPath::budget(&["policy"])]
+            .iter()
+            .any(|file| s.design.unread_setting(file).is_some());
         for mode in out.modes {
             let mut sunlit = power_mode_values(&s.design, &mode, false)?;
             let mut eclipse = power_mode_values(&s.design, &mode, true)?;
@@ -119,6 +127,14 @@ fn system_modes_of(
                     view.verdict =
                         Verdict::worst(view.verdict.into_iter().chain([Verdict::Warning]));
                     view.total = None;
+                    view.margin = None;
+                }
+            }
+            if unread_budget {
+                for view in [&mut sunlit, &mut eclipse] {
+                    view.verdict = Some(Verdict::Warning);
+                    view.total = None;
+                    view.available = None;
                     view.margin = None;
                 }
             }

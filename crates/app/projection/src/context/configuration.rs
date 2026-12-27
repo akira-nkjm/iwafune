@@ -50,6 +50,9 @@ impl<'a> Context<'a> {
 
     /// 形態の選択に使った欄を読み出しの記録に残す（記録先が無ければ何もしない）。選択は入力を変えるので、読んだものとして数える。
     pub(super) fn note_configuration_choice(&self) {
+        if self.launch_analysis && self.explicit_configuration().is_none() {
+            self.launch_settings();
+        }
         if let Some(target) = self.selection_target() {
             self.note(target);
         }

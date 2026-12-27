@@ -158,7 +158,7 @@ pub fn dv_budget(ctx: &Context<'_>) -> Result<PropulsionInput, MissingInputs> {
 fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let orbit = ctx.orbit(&mut m);
-    let s = ctx.design.analysis.propulsion.as_ref();
+    let s = ctx.propulsion_settings();
     let dry = match setting_opt(
         &dims::PROPULSION_DRY_MASS,
         &[],

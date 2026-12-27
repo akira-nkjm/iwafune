@@ -37,7 +37,7 @@ use sat_astro::ephem::CentralBody;
 use sat_units::typed::{Dimensionless, Fraction, Power, Qty};
 
 fn settings<'a>(ctx: &'a Context<'_>, m: &mut MissingInputs) -> Option<&'a ThermalSettings> {
-    let s = ctx.design.analysis.thermal.as_ref();
+    let s = ctx.thermal_settings();
     m.need(
         s,
         thermal(&[]),

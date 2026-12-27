@@ -9,7 +9,7 @@ use crate::malformed::{is_malformed_attr, optional};
 use crate::missing::MissingInputs;
 use crate::orbit::decay_drag_area;
 use crate::quantity::setting_opt;
-use fune_model::design::setting_dims as dims;
+use fune_model::design::{AnalysisSystem, setting_dims as dims};
 use sat_analysis::orbit::decay::drag_area_of;
 use sat_analysis::structure::interference::InterferenceBox;
 use sat_astro::AstroError;
@@ -48,8 +48,13 @@ fn read(ctx: &Context<'_>) -> CraftValues {
             .map(InterferenceBox::from)
             .collect(),
     };
-    let drag_area_m2 = drag_area_of(given, &boxes).ok().map(|(a, _)| a.value());
-    let aocs = ctx.design.analysis.aocs.as_ref();
+    // 姿勢系の設定のファイルが読めなければ、係数と面積が書かれているかも分からない: 既定の係数で計算せず、面積なしとして力を外す
+    let aocs_unread = ctx.is_unread(&AnalysisSystem::Aocs.setting_path());
+    let drag_area_m2 = drag_area_of(given, &boxes)
+        .ok()
+        .filter(|_| !aocs_unread)
+        .map(|(a, _)| a.value());
+    let aocs = ctx.aocs_settings();
     let srp_area_written = aocs.is_some_and(|a| a.srp_area.is_some());
     let written_srp_area = setting_opt(
         &dims::AOCS_SRP_AREA,

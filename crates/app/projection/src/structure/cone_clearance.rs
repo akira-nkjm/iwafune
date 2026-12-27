@@ -23,10 +23,7 @@ pub fn cone_clearance(ctx: &Context<'_>) -> Result<ConeClearanceInput, MissingIn
     let mut m = MissingInputs::new();
     let body = boxes(ctx);
     let range = ctx
-        .design
-        .analysis
-        .structure
-        .as_ref()
+        .structure_settings()
         .and_then(|s| s.cone_clearance_range.as_ref());
     let range = setting_opt(&dims::STRUCTURE_CONE_CLEARANCE_RANGE, &[], range, &mut m);
     let carriers = carriers(ctx, &mut m);

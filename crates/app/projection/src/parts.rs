@@ -346,16 +346,15 @@ pub fn extensive_qty<D: Dimension>(
 }
 
 /// 成熟度ごとの成長余裕（`budget/policy.toml` の `[growth]`）。**成熟度 → 成長余裕の引き当てはここだけ**（service のバジェットも使う）。
-pub fn growth(design: &fune_model::Design, p: &ResolvedPart) -> Option<f64> {
-    p.maturity
-        .and_then(|mat| design.budget.policy.growth.get(mat))
+pub fn growth(ctx: &Context<'_>, p: &ResolvedPart) -> Option<f64> {
+    p.maturity.and_then(|mat| ctx.policy().growth.get(mat))
 }
 
 /// 質量バジェットの 1 行（1 個あたりの値・員数・成熟度から引いた成長余裕）。**行の組み立てはここだけ**
 /// （service のバジェットと `structure.launch_fit` の入力が同じ行を使う）。
-pub fn budget_item(design: &fune_model::Design, p: &ResolvedPart, value: f64) -> BudgetItem {
+pub fn budget_item(ctx: &Context<'_>, p: &ResolvedPart, value: f64) -> BudgetItem {
     // 成熟度から成長余裕が決まらないときの既定値は解析が持つ（ここでは補わない）
-    BudgetItem::grown(p.id.clone(), value, p.count_or_one(), growth(design, p))
+    BudgetItem::grown(p.id.clone(), value, p.count_or_one(), growth(ctx, p))
 }
 
 /// 質量バジェットの部品の行（質量はケースの `side` が指す側。質量の無い部品は数えず、
@@ -364,7 +363,7 @@ pub fn mass_budget_items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<Budget
     ctx.resolved
         .parts
         .values()
-        .filter_map(|p| Some(budget_item(ctx.design, p, mass_or_missing(ctx, p, m)?)))
+        .filter_map(|p| Some(budget_item(ctx, p, mass_or_missing(ctx, p, m)?)))
         .collect()
 }
 

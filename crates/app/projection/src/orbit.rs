@@ -150,12 +150,7 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
     } else {
         None
     };
-    let drag_coefficient = ctx
-        .design
-        .analysis
-        .aocs
-        .as_ref()
-        .and_then(|a| a.drag_coefficient);
+    let drag_coefficient = ctx.aocs_settings().and_then(|a| a.drag_coefficient);
     m.finish(|| {
         Some(OrbitDecayInput {
             orbit: orbit?,

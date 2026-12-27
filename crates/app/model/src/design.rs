@@ -26,6 +26,7 @@
 //! | `setting_dims` | 設定の量の次元の表（パスの形 → 次元。検査と射影が引く） |
 //! | `setting_lists` | 値が文字列の一覧になる設定の欄の表（パスの形 → 一覧。人が打った文字列を読む型を決める） |
 //! | `settings_view` | 型付きの設定をパス記法で読む（`Design::setting`・`setting_entries`・`settings_json`） |
+//! | `unread` | 書かれているのに、読み込みがファイルごと飛ばした設定（`Design::unread_setting`。書かれていない設定との区別） |
 //! | `source_map` | エンティティ → ファイル・キー → 行 |
 //! | `view` | 図の配置（見た目だけ） |
 
@@ -62,6 +63,7 @@ pub mod system;
 pub mod thermal_nodes;
 pub mod thermal_settings;
 pub mod timing;
+pub mod unread;
 pub mod view;
 
 pub use acknowledged::{AcknowledgedFinding, FindingKind};

@@ -22,12 +22,7 @@ pub fn total_dose(ctx: &Context<'_>) -> Result<TotalDoseInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let legs = legs(ctx, &mut m);
     let parts = parts(ctx, &mut m);
-    let radiation = ctx
-        .design
-        .analysis
-        .common
-        .as_ref()
-        .and_then(|c| c.radiation.as_ref());
+    let radiation = ctx.common_settings().and_then(|c| c.radiation.as_ref());
     let path = |key: &str| SettingPath::analysis(&["common", "radiation", key]);
     let default_shielding = qty_opt::<Length>(
         radiation.and_then(|r| r.default_shielding.as_ref()),

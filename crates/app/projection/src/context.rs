@@ -6,6 +6,7 @@ mod law;
 mod orbit;
 mod orbit_source;
 mod propagation;
+mod settings;
 
 pub use crate::orbit_central::central_body;
 pub use inputs_only::Cruises;
@@ -240,7 +241,11 @@ impl<'a> Context<'a> {
 
     /// 地上局（`ids` が空なら全局）。
     pub fn stations(&self, ids: &[String], m: &mut MissingInputs) -> Vec<GroundStation> {
-        let ground = &self.design.conditions.ground;
+        let ground = if ids.is_empty() {
+            self.all_stations()
+        } else {
+            &self.design.conditions.ground
+        };
         if ground.is_empty() {
             m.push(
                 SettingPath::conditions(&["ground"]),
@@ -299,7 +304,7 @@ impl<'a> Context<'a> {
     /// 効いている姿勢則の表（モード ID → 姿勢則）: 設計の `analysis.aocs.law` に、ケースのフェーズの `[law.<モード>]` を
     /// モードごとに重ねたもの（そのモードの姿勢則をフェーズの値が置き換える）。**姿勢則の表を読むのはここだけ。**
     pub fn laws(&self) -> BTreeMap<&'a str, &'a AttitudeLawSetting> {
-        let design = self.design.analysis.aocs.iter().flat_map(|a| a.law.iter());
+        let design = self.aocs_settings().into_iter().flat_map(|a| a.law.iter());
         let phase = self.phase().into_iter().flat_map(|p| p.law.iter());
         design.chain(phase).map(|(k, v)| (k.as_str(), v)).collect()
     }

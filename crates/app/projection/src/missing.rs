@@ -87,6 +87,11 @@ impl MissingInputs {
         }
     }
 
+    /// `keep` に当たる対象の不足だけを残す（対象を名指ししない不足は残す）。
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&Target) -> bool) {
+        self.0.retain(|m| m.target.as_ref().is_none_or(&mut keep));
+    }
+
     /// 部品の不足のうち、`keep` に当たる部品のものだけを残す（部品を名指ししない不足は残す）。
     pub fn retain_parts(&mut self, keep: impl Fn(&str) -> bool) {
         self.0.retain(|m| m.part.as_deref().is_none_or(&keep));

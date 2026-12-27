@@ -8,7 +8,7 @@ use sat_analysis::structure::acknowledged::Acknowledgement;
 
 /// `kind` の所見の承知のうち、`ctx` の配置（解析が使う形態。無ければ基準）に効くもの。
 pub fn acknowledgements(ctx: &Context<'_>, kind: FindingKind) -> Vec<Acknowledgement> {
-    let Some(structure) = &ctx.design.analysis.structure else {
+    let Some(structure) = ctx.structure_settings() else {
         return Vec::new();
     };
     let current = ctx.configuration().map(|(id, _)| id);

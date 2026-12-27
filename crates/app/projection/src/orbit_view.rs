@@ -5,6 +5,7 @@
 //! （出どころは問わない）、ケースは選ばない。**作れない区間は、区間の不足入力として残し、全体を落とさない。**
 
 use crate::context::Context;
+use crate::malformed::checked_into;
 use crate::maneuver_dates;
 use crate::missing::MissingInputs;
 use crate::orbit_central::central_body;
@@ -71,7 +72,7 @@ fn leg(ctx: &Context<'_>, id: Option<&str>, phase: Option<&fune_model::design::P
     });
     ctx.require_configuration_in(&mut m);
     let settings = ctx.orbit_settings();
-    let built = ctx.trajectory(&mut m);
+    let built = checked_into(ctx, &mut m, |ctx, m| ctx.trajectory(m));
     let (orbit, missing) = match built {
         Some(orbit) => (Ok(orbit), m),
         None => (Err(m), MissingInputs::new()),
@@ -116,7 +117,7 @@ pub fn transfers(design: &Design) -> Vec<TransferMarks> {
 
 /// 地上局（全局。地上局が無ければ空で、不足入力にはしない）。
 pub fn stations(ctx: &Context<'_>) -> Vec<GroundStation> {
-    if ctx.design.conditions.ground.is_empty() {
+    if ctx.all_stations().is_empty() {
         return Vec::new();
     }
     ctx.stations(&[], &mut MissingInputs::new())

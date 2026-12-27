@@ -111,6 +111,10 @@ fn attr_fix(
 
 /// 設定が足りないときの候補（部品を指す欄・一覧の空・量の値）。
 fn setting_fixes(design: &Design, site: (&Target, &MissingInput), s: &SettingPath) -> Vec<Fix> {
+    // 読めなかったファイルは、値を入れても直らない（理由が示す行を直す）
+    if design.unread_setting(s).is_some() {
+        return Vec::new();
+    }
     let comm =
         |last: &str| pattern_matches(SettingScope::Analysis, &["comm", "link", ANY, last], s);
     let roles: &[Role] = if comm("part") {

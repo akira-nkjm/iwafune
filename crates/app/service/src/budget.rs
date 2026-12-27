@@ -15,7 +15,7 @@ use crate::workspace::{Snapshot, Workspace};
 use fune_model::design::{Allocation, AnalysisSystem, Design, NodeRef};
 use fune_model::id::Id;
 use fune_model::path::SettingPath;
-use fune_projection::malformed::checked;
+use fune_projection::malformed::{checked, require_files};
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
 use sat_analysis::spec::Verdict;
@@ -86,12 +86,15 @@ pub(crate) struct KnownViolation {
 }
 
 /// 書かれているのに読めない値があって合計が出ないとき、読めた値だけで上限を超えているか（読めない値がいくつでも違反）。
-/// 超えていなければ何も言えないので None。
+/// 超えていなければ何も言えないので None。読めない設定のファイルがあるときも、余裕や保持期間が既定値になり下限とは言えないので None。
 fn known_violation(
     s: &Snapshot,
     kind: BudgetKind,
     case: Option<&str>,
 ) -> Result<Option<KnownViolation>, Uncounted> {
+    if s.design.unread_settings().next().is_some() {
+        return Ok(None);
+    }
     let ctx = Context::new(&s.design, &s.resolved, case)?;
     let items = match kind {
         BudgetKind::Mass => readable_mass_items(s, &ctx)?,
@@ -174,7 +177,8 @@ pub(crate) fn mass_part_lines(s: &Snapshot) -> Result<(Vec<PartLine>, f64)> {
         Ok(ctx) => ctx,
         Err(_) => return Ok((Vec::new(), 0.0)),
     };
-    let Ok(items) = mass_items(&ctx) else {
+    let Ok(items) = require_budget_files(&ctx, BudgetKind::Mass).and_then(|()| mass_items(&ctx))
+    else {
         return Ok((Vec::new(), 0.0));
     };
     let alloc = s.design.budget.allocation.get(BudgetKind::Mass);
@@ -229,9 +233,34 @@ fn analysis_error(e: sat_analysis::spec::AnalysisError) -> ServiceError {
     ServiceError::Analysis(e.to_string())
 }
 
-/// 種類ごとの部品の値と、電力のモードごとの行。
+/// 集計が読む設定のファイル（配分と、質量は方針も）が読めているか。読めなければ、既定の余裕で合計と判定を出さずに不足入力にする。
+/// 電力の成長余裕（方針）は射影が読む。
+pub(crate) fn require_budget_files(
+    ctx: &Context<'_>,
+    kind: BudgetKind,
+) -> Result<(), MissingInputs> {
+    let allocation = SettingPath::budget(&[]);
+    match kind {
+        BudgetKind::Mass => require_files(ctx, &[allocation, SettingPath::budget(&["policy"])]),
+        BudgetKind::Power | BudgetKind::Data => require_files(ctx, &[allocation]),
+    }
+}
+
+/// 種類ごとの部品の値と、電力のモードごとの行。部品の値の不足と、集計の設定のファイルの不足は、まとめて返す。
 fn count(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<Counted, Uncounted> {
     let ctx = Context::new(&s.design, &s.resolved, case)?;
+    let counted = count_items(s, &ctx, kind);
+    match (require_budget_files(&ctx, kind), counted) {
+        (Err(mut files), Err(Uncounted::Missing(items))) => {
+            files.extend(items);
+            Err(files.into())
+        }
+        (Err(files), Ok(_)) => Err(files.into()),
+        (_, counted) => counted,
+    }
+}
+
+fn count_items(s: &Snapshot, ctx: &Context<'_>, kind: BudgetKind) -> Result<Counted, Uncounted> {
     let plain = |items, uncounted| Counted {
         items,
         mode: None,
@@ -242,12 +271,12 @@ fn count(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<Counted, 
     };
     Ok(match kind {
         BudgetKind::Mass => Counted {
-            propellant: Some(propellant::load(s, &ctx)),
-            ..plain(mass_items(&ctx)?, uncounted::mass(s))
+            propellant: Some(propellant::load(s, ctx)),
+            ..plain(mass_items(ctx)?, uncounted::mass(s))
         },
         BudgetKind::Power => {
-            let out = power::mode_load(&ctx)?;
-            let (items, mode) = power::items(&ctx, &out);
+            let out = power::mode_load(ctx)?;
+            let (items, mode) = power::items(ctx, &out);
             Counted {
                 items,
                 mode,
@@ -258,7 +287,7 @@ fn count(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<Counted, 
             }
         }
         BudgetKind::Data => {
-            let data = data::count(&ctx)?;
+            let data = data::count(ctx)?;
             Counted {
                 retained: Some((data.retention, data.total)),
                 ..plain(data.items, Vec::new())
@@ -409,7 +438,8 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
     let key = kind.to_string();
     let label = fune_model::builtin::enum_label("budget_kind", &key);
     let mut notes = Vec::new();
-    if design.budget.allocation.get(kind).is_none() {
+    let unread = design.unread_setting(&SettingPath::budget(&[])).is_some();
+    if design.budget.allocation.get(kind).is_none() && !unread {
         notes.push(format!("budget/allocation.toml has no [{key}]"));
     }
     if design.budget_limit(kind).is_none() {

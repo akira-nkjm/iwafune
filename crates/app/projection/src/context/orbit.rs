@@ -6,7 +6,7 @@
 
 use super::Context;
 use crate::missing::MissingInputs;
-use crate::orbit_central::{central_body, design_orbit};
+use crate::orbit_central::central_body;
 use crate::quantity::{qty, qty_opt};
 use fune_model::Target;
 use fune_model::design::setting_dims::{self as dims, SettingQuantity};
@@ -35,7 +35,7 @@ impl<'a> Context<'a> {
     pub fn orbit_settings(&self) -> Option<&'a OrbitSettings> {
         match self.phase().and_then(|p| p.orbit.as_ref()) {
             Some(o) => Some(o),
-            None => design_orbit(self.design),
+            None => self.design_orbit_settings(),
         }
     }
 

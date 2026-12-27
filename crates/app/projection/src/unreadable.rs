@@ -41,7 +41,9 @@ fn written_targets(ctx: &Context<'_>, target: Target) -> Vec<Target> {
         Target::Param(ParamPath::Attr { part, attr, .. }) => {
             parts.get(part.as_str()).is_some_and(|p| written(p, attr))
         }
-        Target::Param(ParamPath::Setting(path)) => ctx.design.setting(path).is_some(),
+        Target::Param(ParamPath::Setting(path)) => {
+            ctx.design.setting(path).is_some() || ctx.is_unread(path)
+        }
         // 部品そのものを指す不足は、書かれた関節（`[joint]`）の誤りのとき
         Target::Part { id } => parts.get(id.as_str()).is_some_and(|p| p.joint.is_some()),
         Target::Phase {
