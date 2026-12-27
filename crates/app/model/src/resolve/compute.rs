@@ -126,7 +126,8 @@ fn resolve_part(design: &Design, part: &Part) -> ResolvedPart {
 }
 
 /// 1 つの属性を解決する（上書き → カタログ → 既定値）。上書きの形が誤っていれば、カタログの値や既定値に黙って替えず、
-/// 読めない値にする（カタログの値の形が誤っているときも、上書きだけで値が決まる場合を除いて同じ）。
+/// 読めない値にする。カタログの値の形が誤っているときは、上書きだけで値が決まる場合を除いて同じ。一部の状態だけを上書きして
+/// いれば、その状態の値は残して読めない値にする（書かれた値だけで分かる上限の違反を見落とさないため）。
 fn resolve_attr(
     design: &Design,
     part: &Part,
@@ -139,11 +140,14 @@ fn resolve_attr(
     if design.is_malformed(&part_key, id) {
         return malformed_value(design, id, Origin::Override, &part_key);
     }
+    let mut states_missing = false;
     if let Some(item) = catalog {
         let key = EntityKey::Catalog(item.id.clone());
-        let needs_base = over.is_none_or(|o| leaves_states(design.part_states(part), &o.value));
-        if needs_base && design.is_malformed(&key, id) {
-            return malformed_value(design, id, Origin::Catalog, &key);
+        if design.is_malformed(&key, id) {
+            let Some(over) = over else {
+                return malformed_value(design, id, Origin::Catalog, &key);
+            };
+            states_missing = leaves_states(design.part_states(part), &over.value);
         }
     }
     let authored = match (over, base) {
@@ -153,7 +157,10 @@ fn resolve_attr(
         (None, None) => return unset_or_default(design.attribute(id)),
     };
     let loc = locate_attr(&design.source_map, part_key, id);
-    authored_value(design, id, authored, Origin::Override, None, loc)
+    ResolvedValue {
+        malformed: states_missing,
+        ..authored_value(design, id, authored, Origin::Override, None, loc)
+    }
 }
 
 /// 状態ごとの上書きが、書いていない状態を残すか（その状態の値はカタログから来る。[`merge_by_state`]）。

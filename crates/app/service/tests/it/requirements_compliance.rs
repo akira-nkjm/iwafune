@@ -591,6 +591,52 @@ fn an_unreadable_state_does_not_hide_the_readable_ones() {
     }
 }
 
+/// カタログの値の形が誤っていても、部品が上書きした状態の値は違反の判定に使う。モードが使わない状態だけが読めないときも、
+/// 1 つのモードが読めない状態と半分ずつ使うときも同じ。読める値だけでは上限を超えなければ未検証。
+#[test]
+fn a_malformed_catalog_value_does_not_hide_the_overridden_states() {
+    let judge = |item: &str, from: &str, to: &str, part: &str, over: &str| {
+        let tmp = tempfile::tempdir().unwrap();
+        copy_dir(&demo_root(), tmp.path());
+        let path = tmp.path().join(item);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{from}");
+        std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+        let path = tmp.path().join(part);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("[attr.power]"));
+        std::fs::write(&path, format!("{text}\n[attr.power]\n{over}\n")).unwrap();
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        row(&report, "R_POWER").clone()
+    };
+    let obc = |on: &str| {
+        judge(
+            "catalog/obc_m7.toml",
+            "off = { value = 0.0, unit = \"W\" }",
+            "off = { unit = \"W\" }",
+            "parts/cdh/OBC.toml",
+            &format!("on = {{ value = {on}, unit = \"W\" }}"),
+        )
+    };
+    let cam = |on: &str| {
+        judge(
+            "catalog/cam_ms_5m.toml",
+            "standby = { value = 1.6, unit = \"W\" }",
+            "standby = { unit = \"W\" }",
+            "parts/payload/CAM.toml",
+            &format!("on = {{ value = {on}, unit = \"W\" }}"),
+        )
+    };
+    for (id, power) in [("OBC.power", obc("100.0")), ("CAM.power", cam("100.0"))] {
+        assert_eq!(power.verdict, Some(Verdict::Violation), "{id}: {power:?}");
+        assert!(power.detail.as_deref().unwrap().contains(id), "{power:?}");
+    }
+    for power in [obc("0.65"), cam("6.8")] {
+        assert_eq!(power.verdict, None, "{power:?}");
+        assert_eq!(power.reason, Some(NotVerifiedReason::MissingInputs));
+    }
+}
+
 /// 1 つのモードが読める状態と読めない状態の両方を使うときは、読める状態の寄与（時間割合を掛けた値）だけで判定する。
 #[test]
 fn a_mode_that_uses_an_unreadable_state_still_counts_the_readable_ones() {

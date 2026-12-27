@@ -195,7 +195,8 @@ pub struct ResolvedValue {
     pub from: Option<Provenance>,
     /// 値が書かれている位置
     pub loc: Option<Loc>,
-    /// 書かれているのに、形が誤っていて読み込みが除いた値か（`Design::malformed_attrs`。値は無く、`authored` も無い。API には出さない）
+    /// 書かれているのに、形が誤っていて読み込みが除いた値か（`Design::malformed_attrs`。API には出さない）。値も `authored` も無い。
+    /// ただし、カタログの値の形が誤っていて、部品が一部の状態だけを上書きしているときは、上書きした状態の値を持つ
     #[serde(skip)]
     #[ts(skip)]
     pub malformed: bool,

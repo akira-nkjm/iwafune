@@ -260,7 +260,7 @@ pub fn state_values<D: Dimension>(
 
 /// 任意の状態ごとの値。**書かれていなければ `None`（記録しない）。書かれているのに読めない値があれば、対象を名指しして不足入力に
 /// 記録する**（[`Context::scalar_written`] の状態ごとの値版。読めない部品を外すと、合計が黙って小さくなる）。
-/// 一部の状態だけが読めないときも記録し、読めた状態の値を返す（読めた値だけで分かる上限の違反を見落とさないため）。
+/// 一部の状態だけが読めないとき（カタログの値の形が誤っていて、部品が一部の状態だけを上書きしているときを含む）も記録し、読めた状態の値を返す（読めた値だけで分かる上限の違反を見落とさないため）。
 pub fn state_values_written<D: Dimension>(
     ctx: &Context<'_>,
     p: &ResolvedPart,
@@ -274,6 +274,7 @@ pub fn state_values_written<D: Dimension>(
         Some(Value::ByState(cells)) => cells.values().any(|c| si_scalar::<D>(&c.value).is_none()),
         _ => false,
     };
+    let partial = partial || crate::malformed::is_malformed_attr(p, attr);
     if partial || (table.is_none() && has_value(p, attr)) {
         m.push(Target::attr(&p.id, attr), reason);
     }
