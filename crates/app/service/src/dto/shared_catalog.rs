@@ -27,7 +27,8 @@ pub struct CatalogSyncResult {
     pub lock_changed: bool,
     /// 前後で変わった共有カタログの品（ID 順）。`items_compared` が偽のときは空
     pub items: Vec<CatalogItemChange>,
-    /// 古い版と比べられたか。偽は、古い版のキャッシュが読めず（作り直した）、または無くて取得もできず、版の間の差分を出せなかったこと
+    /// 古い版と比べられたか。偽は、commit が動いた共有カタログの古い版が手元に無い（読めずに作り直した・取得できなかった・
+    /// `update` の対象でないので取得しなかった）ため、版の間の差分を出せなかったこと
     /// （`items` が空でも「変わりなし」ではない）。
     pub items_compared: bool,
 }

@@ -9,11 +9,13 @@
 //! |---|---|
 //! | `git` | git の CLI（写しの作成・rev の解決・commit の取得・ファイルの取り出し） |
 //! | `cache` | commit の中身をキャッシュに置く（一時ディレクトリ → 名前の変更） |
+//! | `pipes` | git のパイプを読み書きするスレッドと、残ったスレッドの数の上限 |
 //! | `changes` | 前後の設計の共有の品の差分（変わった品と値） |
 
 mod cache;
 mod changes;
 mod git;
+mod pipes;
 
 use crate::dto::{CatalogFetchRequest, CatalogSyncEntry, CatalogSyncResult, CatalogUpdateRequest};
 use crate::error::{Result, ServiceError};
@@ -21,6 +23,7 @@ use crate::workspace::{Workspace, store_error};
 use fune_model::design::{CatalogLock, CatalogSource, LockedCatalog};
 use fune_store::FileChange;
 use fune_store::layout::LOCK_FILE;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 /// lock を合わせ、lock の commit を取得してキャッシュに置く（`fune catalog fetch`）。lock が fune.toml と合っていれば
@@ -40,7 +43,11 @@ fn sync(ws: &Workspace, target: Option<&str>, locked: bool) -> Result<CatalogSyn
     let root = ws.root();
     let _lock = fune_store::lock::ProjectLock::acquire(root, fune_ops::apply::LOCK_WAIT)
         .map_err(store_error)?;
-    let (before, compared) = load_before(root, target)?;
+    let Before {
+        snapshot: before,
+        compared,
+        missing,
+    } = load_before(root, target)?;
     let design = &before.design;
     let old = design.catalog_lock.clone().unwrap_or_default();
     let mut lock = CatalogLock::default();
@@ -73,12 +80,17 @@ fn sync(ws: &Workspace, target: Option<&str>, locked: bool) -> Result<CatalogSyn
     }
     let lock_changed = write_lock(root, before.files.get(LOCK_FILE), &lock, locked)?;
     let after = fune_store::load(root).map_err(store_error)?;
+    // 古い版を読めていない共有カタログの commit が動いていたら、変わった品を全部は並べられない
+    let compared = compared
+        && catalogs
+            .iter()
+            .all(|c| c.previous.as_ref() == Some(&c.commit) || !missing.contains(&c.name));
     Ok(CatalogSyncResult {
         catalogs,
         lock_changed,
         // 古い版を読めなかったときは、差分を取らない（全部が「追加」に見えるのを避ける）
         items: if compared {
-            changes::between(&before.design, &after.design)
+            changes::between(&before.design, &after.design, &missing)
         } else {
             Vec::new()
         },
@@ -86,32 +98,48 @@ fn sync(ws: &Workspace, target: Option<&str>, locked: bool) -> Result<CatalogSyn
     })
 }
 
-/// 取得・更新の前の設計と、その共有の品を新しい版と比べられるか。`update` の名前が共有カタログでなければ、何も取得せずに誤り。
+/// 取得・更新の前の設計。
+struct Before {
+    snapshot: fune_store::Snapshot,
+    /// 共有の品を新しい版と比べられるか（`fetch` が、読めない・無いキャッシュを作り直すときは偽）。
+    compared: bool,
+    /// 古い版のキャッシュが無いまま読んだ共有カタログの名前（`update` のとき。差分に入れない）。
+    missing: BTreeSet<String>,
+}
+
+/// 取得・更新の前の設計を読む。`update` の名前が共有カタログでなければ、何も取得せずに誤り。
 /// `fetch`（target なし）は、読めないキャッシュを飛ばして読む（取得が作り直す道）。飛ばした・lock の commit のキャッシュが無いなら
-/// 古い版を読めていないので、比べられない（`false`）。`update` は古い版との差分を取るので、読めないキャッシュは誤りにする。さらに、
-/// lock の commit のキャッシュが無い（修復を途中でやめた・`.fune/` を持たない clone など）共有カタログは、更新しないものも含めて
-/// 先にその commit を取得して置いてから読む（差分は共有カタログ全部を比べるため）。置けなかったものがあれば比べられない（`false`）。
-fn load_before(root: &Path, target: Option<&str>) -> Result<(fune_store::Snapshot, bool)> {
+/// 古い版を読めていないので、比べられない。`update` は古い版との差分を取るので、読めないキャッシュは誤りにする。さらに、
+/// 更新する共有カタログの lock の commit がキャッシュに無ければ（修復を途中でやめた・`.fune/` を持たない clone など）、先に
+/// 取得して置いてから読む。ほかの共有カタログの古い版は取得しない（プロジェクトのロックを持つ間に、更新と関係のない古い取得元を
+/// 待たないため。#755）。
+fn load_before(root: &Path, target: Option<&str>) -> Result<Before> {
     let Some(name) = target else {
-        return match fune_store::load(root) {
+        let (snapshot, compared) = match fune_store::load(root) {
             Ok(snapshot) => {
-                let compared = locked_caches_present(root, &snapshot.design);
-                Ok((snapshot, compared))
+                let compared = missing_caches(root, &snapshot.design).is_empty();
+                (snapshot, compared)
             }
-            Err(_) => fune_store::load_lenient(root)
-                .map(|snapshot| (snapshot, false))
-                .map_err(store_error),
+            Err(_) => (fune_store::load_lenient(root).map_err(store_error)?, false),
         };
+        return Ok(Before {
+            snapshot,
+            compared,
+            missing: BTreeSet::new(),
+        });
     };
-    let snapshot = fune_store::load(root).map_err(store_error)?;
+    let mut snapshot = fune_store::load(root).map_err(store_error)?;
     // 無い名前は、古い版の置き直し（取得）を始める前に拒む
     ensure_shared(&snapshot.design, name)?;
-    let restore = restore_locked(root, &snapshot.design);
-    let compared = restore.missing == 0;
-    if restore.restored > 0 {
-        return Ok((fune_store::load(root).map_err(store_error)?, compared));
+    if restore_locked(root, &snapshot.design, name) {
+        snapshot = fune_store::load(root).map_err(store_error)?;
     }
-    Ok((snapshot, compared))
+    let missing = missing_caches(root, &snapshot.design);
+    Ok(Before {
+        snapshot,
+        compared: true,
+        missing,
+    })
 }
 
 /// `name` が共有カタログ（`git` のある `[[catalog]]`）か。違えば見つからない誤り。
@@ -128,9 +156,12 @@ fn ensure_shared(design: &fune_model::Design, name: &str) -> Result<()> {
     }
 }
 
-/// lock に記録のある共有カタログの commit が、どれもキャッシュにあるか（無いものは、古い版を読めていない）。
-fn locked_caches_present(root: &Path, design: &fune_model::Design) -> bool {
-    locked_shared(design).all(|(source, locked)| cache::exists(root, &source.name, &locked.commit))
+/// lock に記録があるのに、その commit がキャッシュに無い共有カタログの名前（古い版を読めていないもの）。
+fn missing_caches(root: &Path, design: &fune_model::Design) -> BTreeSet<String> {
+    locked_shared(design)
+        .filter(|(source, locked)| !cache::exists(root, &source.name, &locked.commit))
+        .map(|(source, _)| source.name.clone())
+        .collect()
 }
 
 /// 共有カタログと、その lock の記録（記録のあるものだけ）。
@@ -144,32 +175,17 @@ fn locked_shared(
     })
 }
 
-/// [`restore_locked`] の結果（置き直した数と、置き直せなかった数）。
-struct Restored {
-    restored: usize,
-    missing: usize,
-}
-
-/// lock の commit のキャッシュが無い共有カタログを、lock に記録した取得元から取得して置く。取得元を `fune.toml` で
-/// 変えたあとでも、古い版は lock の取得元にある。取得元にも写しにも無い（消された・繋がらない）ものは置けないので数える
-/// （ここでは止めない。更新するカタログは、古い版が手に入らなくても新しい版へ進める。更新しないカタログは固定 commit の
-/// ままなので、後の `sync` がその取得に失敗すれば誤りになる）。`fune.toml` が別の取得元を指していても、lock の取得元に繋ぐ
-/// （lock は `fune.toml` と同じリポジトリで管理する、fune が書いたファイル）。
-fn restore_locked(root: &Path, design: &fune_model::Design) -> Restored {
-    let mut out = Restored {
-        restored: 0,
-        missing: 0,
-    };
-    for (source, locked) in locked_shared(design) {
-        if cache::exists(root, &source.name, &locked.commit) {
-            continue;
-        }
-        match fetch_one(root, source, &locked.git, Some(&locked.commit)) {
-            Ok(_) => out.restored += 1,
-            Err(_) => out.missing += 1,
-        }
-    }
-    out
+/// 更新する共有カタログ `name` の lock の commit がキャッシュに無ければ、lock に記録した取得元から取得して置く（置いたら true）。
+/// 取得元を `fune.toml` で変えたあとでも、古い版は lock の取得元にある（lock は `fune.toml` と同じリポジトリで管理する、
+/// fune が書いたファイル）。取得元にも写しにも無い（消された・繋がらない）ときは置けないが、古い版が手に入らなくても
+/// 新しい版へは進めるので、ここでは止めない。
+fn restore_locked(root: &Path, design: &fune_model::Design, name: &str) -> bool {
+    locked_shared(design)
+        .find(|(source, _)| source.name == name)
+        .is_some_and(|(source, locked)| {
+            !cache::exists(root, name, &locked.commit)
+                && fetch_one(root, source, &locked.git, Some(&locked.commit)).is_ok()
+        })
 }
 
 /// 共有カタログ 1 つを取得してキャッシュに置き、commit を返す。`keep` は動かさない lock の commit。
@@ -185,7 +201,10 @@ fn fetch_one(root: &Path, source: &CatalogSource, git: &str, keep: Option<&str>)
     }
     // 取得元の写しも、キャッシュの置き場も、プロジェクトの外を指すリンクの先には置かない
     cache::ensure_not_linked(root, fune_store::layout::shared_catalog_mirror(name))?;
-    let mirror = git::Mirror::open(&root.join(fune_store::layout::shared_catalog_mirror(name)))?;
+    let mirror = git::Mirror::open(
+        &root.join(fune_store::layout::shared_catalog_mirror(name)),
+        pipes::PipeThreads::of_project(root),
+    )?;
     let commit = match keep {
         Some(commit) => {
             mirror.ensure(git, commit)?;

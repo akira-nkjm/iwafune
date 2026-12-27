@@ -1,13 +1,14 @@
 //! git の CLI の呼び出し（取得元の写し = bare リポジトリ）。認証は手元の git の設定（資格情報の保存・SSH の鍵）に任せ、
 //! 端末で聞き返させない（`GIT_TERMINAL_PROMPT=0`。GUI から呼んでも止まらない）。
 
+use super::pipes::{self, PipeThreads};
 use crate::error::{Result, ServiceError};
-use std::io::{self, Read, Write};
+use std::io;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
 /// 共有カタログの git を 1 回呼ぶときの上限。遅い回線での最初の取得を切らないよう、長めに取る。
@@ -33,17 +34,20 @@ impl From<GitError> for ServiceError {
 /// 取得元の写し（`.fune/catalogs/<名前>/repo.git`）。
 pub(super) struct Mirror {
     dir: PathBuf,
+    pipes: PipeThreads,
 }
 
 impl Mirror {
-    /// 写しを開く（無ければ bare で作る）。
-    pub(super) fn open(dir: &Path) -> Result<Self> {
+    /// 写しを開く（無ければ bare で作る）。`pipes` はこのプロジェクトの、パイプのスレッドの数。
+    pub(super) fn open(dir: &Path, pipes: PipeThreads) -> Result<Self> {
         let mirror = Self {
             dir: dir.to_path_buf(),
+            pipes,
         };
         if !dir.join("HEAD").is_file() {
             std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
-            git(None, &["init", "--quiet", "--bare", &path_arg(dir)], None)?;
+            let args = ["init", "--quiet", "--bare", &path_arg(dir)];
+            git(None, &args, None, &mirror.pipes)?;
         }
         Ok(mirror)
     }
@@ -112,6 +116,7 @@ impl Mirror {
             Some(&self.dir),
             &["cat-file", "--batch"],
             Some(input.as_bytes()),
+            &self.pipes,
         )?;
         let contents = split_batch(&out)?;
         Ok(blobs.into_iter().map(|(p, _)| p).zip(contents).collect())
@@ -136,7 +141,7 @@ impl Mirror {
     }
 
     fn run(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
-        git(Some(&self.dir), args, None)
+        git(Some(&self.dir), args, None, &self.pipes)
     }
 }
 
@@ -177,8 +182,13 @@ fn split_batch(out: &[u8]) -> Result<Vec<Vec<u8>>> {
 }
 
 /// `git [--git-dir <dir>] <args>` を実行して標準出力を返す（失敗は標準エラーの文）。
-fn git(dir: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>, GitError> {
-    run_git(Command::new("git"), dir, args, stdin, GIT_TIMEOUT)
+fn git(
+    dir: Option<&Path>,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+    pipes: &PipeThreads,
+) -> Result<Vec<u8>, GitError> {
+    run_git(Command::new("git"), dir, args, stdin, GIT_TIMEOUT, pipes)
 }
 
 fn run_git(
@@ -187,7 +197,10 @@ fn run_git(
     args: &[&str],
     stdin: Option<&[u8]>,
     timeout: Duration,
+    pipes: &PipeThreads,
 ) -> Result<Vec<u8>, GitError> {
+    let command = args.first().copied().unwrap_or_default();
+    pipes.ensure_room(command).map_err(GitError::Execution)?;
     #[cfg(unix)]
     cmd.process_group(0);
     if let Some(dir) = dir {
@@ -205,8 +218,7 @@ fn run_git(
     let child = cmd
         .spawn()
         .map_err(|e| GitError::Execution(format!("Cannot run git (install git): {e}")))?;
-    let command = args.first().copied().unwrap_or_default();
-    collect_git_output(child, command, stdin, timeout)
+    collect_git_output(child, command, stdin, timeout, pipes)
 }
 
 fn collect_git_output(
@@ -214,20 +226,14 @@ fn collect_git_output(
     command: &str,
     stdin: Option<&[u8]>,
     timeout: Duration,
+    pipes: &PipeThreads,
 ) -> Result<Vec<u8>, GitError> {
     let deadline = Instant::now() + timeout;
     // 標準入力と出力を同時に処理して、互いのパイプが詰まるのを防ぐ。
     // 別セッションの子孫がパイプを持ち続けても呼び出しを戻せるよう、読み書きは scope ではなく切り離せるスレッドで行う。
-    let mut input = child.stdin.take();
-    let output = child.stdout.take();
-    let errors = child.stderr.take();
-    let bytes = stdin.map(<[u8]>::to_vec);
-    let writer = thread::spawn(move || match (bytes, input.as_mut()) {
-        (Some(bytes), Some(pipe)) => pipe.write_all(&bytes),
-        _ => Ok(()),
-    });
-    let stdout = thread::spawn(move || read_pipe(output));
-    let stderr = thread::spawn(move || read_pipe(errors));
+    let writer = pipes.write(child.stdin.take(), stdin.map(<[u8]>::to_vec));
+    let stdout = pipes.read(child.stdout.take());
+    let stderr = pipes.read(child.stderr.take());
     let status = wait_for_git(&mut child, deadline, || {
         writer.is_finished() && stdout.is_finished() && stderr.is_finished()
     });
@@ -235,9 +241,9 @@ fn collect_git_output(
         stop_git(&mut child);
         wait_for_pipes(|| writer.is_finished() && stdout.is_finished() && stderr.is_finished());
     }
-    let written = join_pipe(writer, "write to git");
-    let output = join_pipe(stdout, "read git stdout");
-    let errors = join_pipe(stderr, "read git stderr");
+    let written = pipes::join(writer, "write to git").map_err(GitError::Execution);
+    let output = pipes::join(stdout, "read git stdout").map_err(GitError::Execution);
+    let errors = pipes::join(stderr, "read git stderr").map_err(GitError::Execution);
 
     let status = status
         .map_err(|e| GitError::Execution(format!("Cannot wait for git to finish: {e}")))?
@@ -260,27 +266,6 @@ fn wait_for_pipes(done: impl Fn() -> bool) {
     while Instant::now() < end && !done() {
         thread::sleep(Duration::from_millis(10));
     }
-}
-
-fn read_pipe(pipe: Option<impl Read>) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    if let Some(mut pipe) = pipe {
-        pipe.read_to_end(&mut bytes)?;
-    }
-    Ok(bytes)
-}
-
-/// 終わったスレッドの結果を取る。終わっていなければ（別セッションの子孫がパイプを持つ）待たずに手放す。
-fn join_pipe<T>(thread: JoinHandle<io::Result<T>>, action: &str) -> Result<T, GitError> {
-    if !thread.is_finished() {
-        return Err(GitError::Execution(format!(
-            "Cannot {action}: another process still holds the pipe"
-        )));
-    }
-    thread
-        .join()
-        .map_err(|_| GitError::Execution(format!("Cannot {action}")))?
-        .map_err(|e| GitError::Execution(format!("Cannot {action}: {e}")))
 }
 
 fn wait_for_git(
@@ -342,9 +327,16 @@ mod tests {
         cmd.current_dir(dir.path());
 
         let start = Instant::now();
-        let error = run_git(cmd, None, &["fetch"], stdin, Duration::from_millis(200))
-            .unwrap_err()
-            .to_string();
+        let error = run_git(
+            cmd,
+            None,
+            &["fetch"],
+            stdin,
+            Duration::from_millis(200),
+            &PipeThreads::default(),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(error.contains("git fetch timed out after 200ms"), "{error}");
         assert!(start.elapsed() < Duration::from_secs(1));
         std::thread::sleep(Duration::from_millis(1100).saturating_sub(start.elapsed()));
@@ -373,6 +365,7 @@ mod tests {
         // 別セッションの孫がパイプを持ったまま残る（プロセスグループの停止では止まらない）。
         std::fs::write(&git, "#!/bin/sh\nsetsid sleep 4 &\nsleep 30\n").unwrap();
         std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let pipes = PipeThreads::default();
         let start = Instant::now();
         let error = run_git(
             Command::new(git),
@@ -380,6 +373,7 @@ mod tests {
             &["fetch"],
             None,
             Duration::from_millis(200),
+            &pipes,
         )
         .unwrap_err()
         .to_string();
