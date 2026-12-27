@@ -73,7 +73,7 @@ function snapshot(qc: QueryClient): Snapshot {
 /** 編集を送る前に読んであったもの */
 interface Before {
   totals: Snapshot;
-  /** 送ったときの設計の revision */
+  /** 編集のもとにした設計の revision（サーバーに送るもの） */
   revision: string | null;
 }
 
@@ -136,8 +136,13 @@ async function onRejected(qc: QueryClient, e: ApiError, summary: string, paths: 
   });
 }
 
+/** 編集のもとにした設計の revision。編集が持っていなければ、キャッシュにある設計のもの */
+function baseRevision(qc: QueryClient, req: { revision?: string }): string | null {
+  return req.revision ?? currentRevision(qc);
+}
+
 /** 編集の mutation の設定（送り先だけが違う。`useEdit` と、hook を通さない検査が使う） */
-export function editOptions<R extends { summary: string }>(
+export function editOptions<R extends { summary: string; revision?: string }>(
   qc: QueryClient,
   send: (req: R, revision: string | null) => Promise<ApplyResult>,
   pathsOf: (req: R) => string[],
@@ -145,8 +150,8 @@ export function editOptions<R extends { summary: string }>(
 ): UseMutationOptions<ApplyResult, ApiError, R, Before> {
   return {
     mutationKey: keys.applyOps,
-    onMutate: () => ({ totals: snapshot(qc), revision: currentRevision(qc) }),
-    mutationFn: (req) => send(req, currentRevision(qc)),
+    onMutate: (req) => ({ totals: snapshot(qc), revision: baseRevision(qc, req) }),
+    mutationFn: (req) => send(req, baseRevision(qc, req)),
     onSuccess: (r, req, before) =>
       onApplied(qc, r, req.summary, pathsOf(req), before?.totals ?? new Map(), retiredOf?.(req)),
     onError: (e, req) => onRejected(qc, e, req.summary, pathsOf(req)),
@@ -154,7 +159,7 @@ export function editOptions<R extends { summary: string }>(
 }
 
 /** 編集の mutation の共通形（送り先だけが違う） */
-function useEdit<R extends { summary: string }>(
+function useEdit<R extends { summary: string; revision?: string }>(
   send: (req: R, revision: string | null) => Promise<ApplyResult>,
   pathsOf: (req: R) => string[],
 ) {
@@ -166,10 +171,10 @@ function useEdit<R extends { summary: string }>(
 export function applyOpsOptions(qc: QueryClient) {
   return editOptions<OpsRequest>(
     qc,
-    ({ ops, revision: read }, revision) => {
+    ({ ops }, revision) => {
       const body: ApplyRequest = {
         ops,
-        base_revision: read ?? revision,
+        base_revision: revision,
         dry_run: false,
       };
       return api<ApplyResult>("/ops", { method: "POST", body });
@@ -378,7 +383,7 @@ export function useApplying(): boolean {
 }
 
 /**
- * `revision` の設計に対して送った編集が、まだ終わっていないか。読み直した新しい設計を描けば、ほかの導出データの読み直しを
+ * `revision` の設計をもとに送った編集が、まだ終わっていないか。読み直した新しい設計を描けば、ほかの導出データの読み直しを
  * 待たずに false になる。その間に同じ設計を元にした編集を送ると版ずれで弾かれるので、始めさせないために見る。
  */
 export function useEditingFrom(revision: string | undefined): boolean {
