@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { OrbitView } from "../src/api/gen/OrbitView";
 import { test } from "./fixtures";
+import { drag, pointIn } from "./mouse";
 
 test.use({ viewport: { width: 1400, height: 900 }, locale: "en-US" });
 
@@ -57,6 +58,14 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
   await slider.press("End");
   await expect(readout).not.toHaveText(elapsedBefore);
   await expect(date).not.toHaveText(originalDate ?? "");
+  await expect(point).not.toHaveAttribute("cx", xBefore ?? "");
+  await slider.press("Home");
+  await expect(readout).toHaveText(elapsedBefore);
+
+  // マウスでつまみを引いても、時刻と直下点が動く。
+  const [left, middle] = [await pointIn(slider, 0), await pointIn(slider)];
+  await drag(page, { x: left.x + 6, y: left.y }, { x: middle.x - left.x, y: 0 });
+  await expect(readout).not.toHaveText(elapsedBefore);
   await expect(point).not.toHaveAttribute("cx", xBefore ?? "");
   await slider.press("Home");
   await expect(readout).toHaveText(elapsedBefore);

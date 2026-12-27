@@ -506,7 +506,8 @@ pub enum ModeSummaryScope {
 pub struct SystemModesView {
     pub system: sat_analysis::spec::System,
     pub modes: Vec<SystemModeView>,
-    /// 表を作るのに足りなかった入力（解析の `missing` と同じ形。電力の表で、消費電力を持つ部品や運用モードが無いとき）
+    /// 表を作るのに足りなかった入力（解析の `missing` と同じ形。電力の表で、消費電力を持つ部品や運用モードが無いとき。
+    /// C&DH の読めないデータレート。モードの無い設計の姿勢系で、書かれているのに読めない値）
     pub missing: Vec<fune_projection::MissingInput>,
     /// モードによらない解析結果の判定（解析付きの電源表示の電力収支）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

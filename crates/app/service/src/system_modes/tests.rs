@@ -279,3 +279,147 @@ fn mode_levels_cover_the_design_page_and_every_mode_system() {
         assert_eq!(of(Some(system)), ModeLevels::States);
     }
 }
+
+/// 読めないレートは、モードが 1 つも無くても不足入力になり、失敗と判定する。読めない値が無ければ、これまでどおり失敗にしない。
+/// モードがいくつあっても（日照・蝕の両方を調べても）、同じ不足は 1 件だけ。
+#[test]
+fn an_unreadable_data_rate_is_reported_once_with_or_without_modes() {
+    let mut design = snapshot().design;
+    let mut other_mode = design.modes["TEST"].clone();
+    other_mode.id = "TEST2".into();
+    design.modes.insert(other_mode.id.clone(), other_mode);
+    let mut no_modes = design.clone();
+    no_modes.modes.clear();
+    let clean = system_modes_of(
+        &Snapshot::of(no_modes.clone(), Default::default()),
+        System::Cdh,
+    )
+    .unwrap();
+    assert!(clean.modes.is_empty() && clean.missing.is_empty() && !fails(&clean));
+    for mut design in [design, no_modes] {
+        design.parts.get_mut("TEST").unwrap().attr.insert(
+            "hk_rate".into(),
+            Authored::bare(Value::Scalar(Scalar::new(100.0, "not_a_unit"))),
+        );
+        let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Cdh).unwrap();
+        let paths: Vec<&str> = view.missing.iter().map(|m| m.path.as_str()).collect();
+        assert_eq!(paths, ["TEST.hk_rate"]);
+        assert!(!view.missing[0].fixes.is_empty());
+        assert!(fails(&view));
+    }
+}
+
+/// 読めない消費電力の部品は、電力と熱の表に値なしで残り、合計は（ほかの部品の値があっても）無し。不足入力に 1 件だけ出て、失敗と判定する。
+/// モードの無い設計でも、熱の表は同じ不足を出す。
+#[test]
+fn an_unreadable_power_keeps_the_part_and_drops_the_total() {
+    let mut design = snapshot().design;
+    let mut bad = design.parts["TEST"].clone();
+    bad.id = "BAD".into();
+    bad.attr.insert(
+        "power".into(),
+        Authored::bare(Value::Scalar(Scalar::new(5.0, "not_a_unit"))),
+    );
+    design.parts.insert(bad.id.clone(), bad);
+    let mode = design.modes.get_mut("TEST").unwrap();
+    let state = mode.states["TEST"].clone();
+    mode.states.insert("BAD".into(), state);
+    for system in [System::Power, System::Thermal] {
+        let s = Snapshot::of(design.clone(), Default::default());
+        let view = system_modes_of(&s, system).unwrap();
+        for values in [&view.modes[0].sunlit, &view.modes[0].eclipse] {
+            assert!(values.parts["BAD"].is_none(), "{system:?}");
+            assert!(values.parts["TEST"].is_some(), "{system:?}");
+            assert!(values.total.is_none() && values.margin.is_none());
+            assert_eq!(values.verdict, Some(Verdict::Warning));
+        }
+        let paths: Vec<&str> = view.missing.iter().map(|m| m.path.as_str()).collect();
+        assert_eq!(paths, ["BAD.power"], "{system:?}");
+        assert!(!view.missing[0].fixes.is_empty());
+        assert!(fails(&view));
+    }
+    design.modes.clear();
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Thermal).unwrap();
+    assert!(view.modes.is_empty());
+    assert_eq!(view.missing[0].path, "BAD.power");
+}
+
+/// 読めない発熱の割合の部品は、全部が熱になる扱いにせず値なしにする。
+#[test]
+fn an_unreadable_heat_fraction_has_no_heat() {
+    let mut design = snapshot().design;
+    design.parts.get_mut("TEST").unwrap().attr.insert(
+        "heat_fraction".into(),
+        Authored::bare(Value::Scalar(Scalar::new(0.5, "not_a_unit"))),
+    );
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Thermal).unwrap();
+    assert!(view.modes[0].sunlit.parts["TEST"].is_none());
+    assert!(view.modes[0].sunlit.total.is_none());
+    assert_eq!(view.missing[0].path, "TEST.heat_fraction");
+}
+
+/// 割合が読めない部品は、残った RF 出力（消費電力 10 W を超える 20 W）で発熱を計算して解析の誤りにせず、値なしで残す。
+/// 読める部品の値はそのまま出る。
+#[test]
+fn an_unreadable_heat_fraction_does_not_fall_back_to_the_rf_output() {
+    let mut design = snapshot().design;
+    let mut bad = design.parts["TEST"].clone();
+    bad.id = "BAD".into();
+    for (key, value) in [("heat_fraction", 0.5), ("rf_output", 20.0)] {
+        bad.attr.insert(
+            key.into(),
+            Authored::bare(Value::Scalar(Scalar::new(value, "W"))),
+        );
+    }
+    design.parts.insert(bad.id.clone(), bad);
+    let mode = design.modes.get_mut("TEST").unwrap();
+    let state = mode.states["TEST"].clone();
+    mode.states.insert("BAD".into(), state);
+    let view = system_modes_of(&Snapshot::of(design, Default::default()), System::Thermal).unwrap();
+    let sunlit = &view.modes[0].sunlit;
+    assert!(sunlit.parts["BAD"].is_none());
+    assert_eq!(sunlit.parts["TEST"].as_ref().unwrap().si, 10.0); // 2 × 10 × 0.5
+    assert!(sunlit.total.is_none());
+    let paths: Vec<&str> = view.missing.iter().map(|m| m.path.as_str()).collect();
+    assert_eq!(paths, ["BAD.heat_fraction"]);
+}
+
+/// 一部の状態だけが読めない部品は、読める状態を使うモードでも値なし・合計なし・警告にする（3 つの系で同じ）。
+/// 読める状態の値だけで上限を超えていれば、電源の判定は違反のまま。
+#[test]
+fn a_partly_unreadable_part_has_no_value_in_any_mode() {
+    let view = |limit: f64, system: System| {
+        let mut design = snapshot().design;
+        set_power_limit(&mut design, limit);
+        let part = design.parts.get_mut("TEST").unwrap();
+        for (key, unit) in [("power", "W"), ("mission_rate", "bit/s")] {
+            part.attr.insert(
+                key.into(),
+                Authored::bare(Value::ByState(
+                    [
+                        ("on".into(), Authored::bare(Scalar::new(10.0, unit))),
+                        ("off".into(), Authored::bare(Scalar::new(0.0, "kg"))),
+                    ]
+                    .into(),
+                )),
+            );
+        }
+        system_modes_of(&Snapshot::of(design, Default::default()), system).unwrap()
+    };
+    for (system, path) in [
+        (System::Power, "TEST.power"),
+        (System::Thermal, "TEST.power"),
+        (System::Cdh, "TEST.mission_rate"),
+    ] {
+        let view = view(100.0, system);
+        let sunlit = &view.modes[0].sunlit; // 日照中は読める on
+        assert!(sunlit.parts["TEST"].is_none(), "{system:?}");
+        assert!(sunlit.total.is_none() && sunlit.margin.is_none());
+        assert_eq!(sunlit.verdict, Some(Verdict::Warning), "{system:?}");
+        assert!(view.missing.iter().any(|m| m.path == path), "{system:?}");
+        assert!(fails(&view));
+    }
+    let over = view(1.0, System::Power);
+    assert_eq!(over.modes[0].sunlit.verdict, Some(Verdict::Violation));
+    assert!(over.modes[0].sunlit.parts["TEST"].is_none());
+}

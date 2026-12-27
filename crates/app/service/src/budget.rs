@@ -6,7 +6,7 @@
 
 use crate::dto::{
     BudgetBasis, BudgetHeadline, BudgetKind, BudgetPropellant, BudgetRequest, BudgetRow,
-    BudgetTotal, BudgetUncounted, BudgetView, FillRatio,
+    BudgetTotal, BudgetUncounted, BudgetView, FillRatio, QuantityView,
 };
 use crate::error::{Result, ServiceError};
 use crate::session::Session;
@@ -15,8 +15,10 @@ use crate::workspace::{Snapshot, Workspace};
 use fune_model::design::{Allocation, AnalysisSystem, Design, NodeRef};
 use fune_model::id::Id;
 use fune_model::path::SettingPath;
+use fune_projection::malformed::checked;
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
+use sat_analysis::spec::Verdict;
 use sat_units::typed::{Information, Qty, Time};
 use std::rc::Rc;
 
@@ -55,7 +57,17 @@ pub(crate) fn budget_totals_cached(
 ) -> Result<Rc<BudgetTotals>> {
     session.cached_result(&(kind, case, "totals"), || {
         let (view, rows_error) = budget_view(session.snapshot(), kind, case, Rows::Skippable)?;
-        Ok(BudgetTotals { view, rows_error })
+        let known_violation = if view.missing.is_empty() {
+            None
+        } else {
+            // 読めた値だけで数えられなければ、`view` の不足入力だけを返す
+            known_violation(session.snapshot(), kind, case).unwrap_or_default()
+        };
+        Ok(BudgetTotals {
+            view,
+            rows_error,
+            known_violation,
+        })
     })
 }
 
@@ -63,6 +75,41 @@ pub(crate) fn budget_totals_cached(
 pub(crate) struct BudgetTotals {
     pub view: BudgetView,
     pub rows_error: Option<String>,
+    /// 入力が足りず合計は無いが、読めた値だけで上限を超えているとき（[`known_violation`]）
+    pub known_violation: Option<KnownViolation>,
+}
+
+/// 読めた値だけの合計と、上限までの余裕（負。実際の合計はこれ以上）。
+pub(crate) struct KnownViolation {
+    pub total: QuantityView,
+    pub margin: Option<QuantityView>,
+}
+
+/// 書かれているのに読めない値があって合計が出ないとき、読めた値だけで上限を超えているか（読めない値がいくつでも違反）。
+/// 超えていなければ何も言えないので None。
+fn known_violation(
+    s: &Snapshot,
+    kind: BudgetKind,
+    case: Option<&str>,
+) -> Result<Option<KnownViolation>, Uncounted> {
+    let ctx = Context::new(&s.design, &s.resolved, case)?;
+    let items = match kind {
+        BudgetKind::Mass => readable_mass_items(s, &ctx)?,
+        BudgetKind::Power => power::readable_items(&ctx)?,
+        BudgetKind::Data => match data::count_readable(&ctx)? {
+            Some(data) => vec![BudgetItem::counted("", data.total.value(), 1)],
+            None => return Ok(None),
+        },
+    };
+    let (limit, system_margin) = allocated(&s.design, kind);
+    let r = rollup(&items, limit, system_margin)?;
+    let q = |v: f64| quantity_auto(v, kind.dimension());
+    Ok(
+        (r.verdict == Some(Verdict::Violation)).then(|| KnownViolation {
+            total: q(r.total_with_growth),
+            margin: r.margin.map(q),
+        }),
+    )
 }
 
 /// 配分の行を読めないとき、誤りにするか（直接のバジェット）、行を空にして合計だけ返すか（要求の適合表）。
@@ -77,7 +124,7 @@ fn budget_in(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<Budge
     budget_view(s, kind, case, Rows::Strict).map(|(view, _)| view)
 }
 
-/// バジェットと、`Rows::Skippable` で読み飛ばした配分の行の誤り。
+/// バジェットと、`Rows::Skippable` で読み飛ばした配分の行の誤り（入力が足りず合計が無いときは、どちらの指定でも誤りを返す）。
 fn budget_view(
     s: &Snapshot,
     kind: BudgetKind,
@@ -85,12 +132,20 @@ fn budget_view(
     rows: Rows,
 ) -> Result<(BudgetView, Option<String>)> {
     let mut view = header(&s.design, kind, case.map(str::to_owned));
-    let mut rows_error = None;
-    match count(s, kind, case) {
-        Ok(counted) => rows_error = fill(&s.design, &mut view, counted, rows)?,
-        Err(Uncounted::Missing(m)) => view.missing = crate::fixes::complete(s, m.into_vec()),
+    let rows_error = match count(s, kind, case) {
+        Ok(counted) => fill(&s.design, &mut view, counted, rows)?,
+        Err(Uncounted::Missing(m)) => {
+            view.missing = crate::fixes::complete(s, m.into_vec());
+            // 合計は無くても、質量を書いていない部品と、読めない配分の行は知らせる（部品の値によらず分かる）
+            if kind == BudgetKind::Mass {
+                view.uncounted = uncounted::mass(s);
+            }
+            self::rows(&s.design, kind, &[])
+                .err()
+                .map(|e| e.to_string())
+        }
         Err(Uncounted::Failed(e)) => return Err(e),
-    }
+    };
     Ok((view, rows_error))
 }
 
@@ -119,7 +174,9 @@ pub(crate) fn mass_part_lines(s: &Snapshot) -> Result<(Vec<PartLine>, f64)> {
         Ok(ctx) => ctx,
         Err(_) => return Ok((Vec::new(), 0.0)),
     };
-    let items = mass_items(&ctx);
+    let Ok(items) = mass_items(&ctx) else {
+        return Ok((Vec::new(), 0.0));
+    };
     let alloc = s.design.budget.allocation.get(BudgetKind::Mass);
     let (limit, margin) = allocated(&s.design, BudgetKind::Mass);
     let total = rollup(&items, limit, margin)?.total;
@@ -186,7 +243,7 @@ fn count(s: &Snapshot, kind: BudgetKind, case: Option<&str>) -> Result<Counted, 
     Ok(match kind {
         BudgetKind::Mass => Counted {
             propellant: Some(propellant::load(s, &ctx)),
-            ..plain(mass_items(&ctx), uncounted::mass(s))
+            ..plain(mass_items(&ctx)?, uncounted::mass(s))
         },
         BudgetKind::Power => {
             let out = power::mode_load(&ctx)?;
@@ -234,8 +291,29 @@ fn row_of(design: &Design, alloc: Option<&Allocation>, part: &str) -> Option<Str
 }
 
 /// 質量: 部品ごとの 1 個あたりの質量と員数。行は `fune_projection::parts::mass_budget_items`（`structure.launch_fit` と同じ行）。
-fn mass_items(ctx: &Context<'_>) -> Vec<BudgetItem> {
-    fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new())
+/// `mass` が書かれているのに読めない部品があれば、その部品を除いた合計を出さずに不足入力にする（書かれていないだけの部品は
+/// `uncounted` に並べる）。
+fn mass_items(ctx: &Context<'_>) -> Result<Vec<BudgetItem>, MissingInputs> {
+    checked(ctx, |ctx| {
+        let mut unreadable = MissingInputs::new();
+        let items = fune_projection::parts::mass_budget_items(ctx, &mut unreadable);
+        unreadable.retain_parts(|id| {
+            let part = ctx.resolved.parts.get(id);
+            part.is_some_and(|p| p.is_written("mass"))
+        });
+        unreadable.finish(|| Some(items))
+    })
+}
+
+/// 読めない質量があって合計が出ないときの、読めた部品（とそのハーネス暫定見積もり、求められれば推薬）だけの値。
+fn readable_mass_items(s: &Snapshot, ctx: &Context<'_>) -> Result<Vec<BudgetItem>> {
+    // 不足入力はバジェットの `missing` が持つ
+    let mut items = fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new());
+    items.extend(harness::allowance(&s.design, &items)?);
+    if let propellant::Load::Loaded(kg, _) = propellant::load(s, ctx) {
+        items.push(propellant::item(kg));
+    }
+    Ok(items)
 }
 
 /// 配分の上限（SI。**上限は要求が持つ**: `verify.budget` がこの種類の要求のうち最も厳しいもの。`Design::budget_limit`）と

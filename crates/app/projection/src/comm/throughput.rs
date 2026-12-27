@@ -137,15 +137,16 @@ fn station_links(
         .collect()
 }
 
-/// 1 日の発生量と、`cdh.data_budget` の警告（判定が警告のもの。レートの無い状態を 0 として除外したなど。結果にそのまま出す）。
+/// 1 日の発生量と、`cdh.data_budget` と同じ発生量の算出の警告（レートの無い状態を 0 として除外したなど。結果にそのまま出す）。
+/// 搭載ストレージの容量とその判定は使わない。
 fn generated_per_day(
     ctx: &Context<'_>,
     m: &mut MissingInputs,
 ) -> Option<(Qty<sat_units::typed::Information>, Vec<Check>)> {
-    match cdh::data_budget(ctx) {
-        Ok(input) => match sat_analysis::cdh::DataBudget::run(&input) {
+    match cdh::data_volumes(ctx) {
+        Ok(input) => match sat_analysis::cdh::data_volumes(&input) {
             Ok(out) => {
-                // 警告だけを引き継ぐ（容量の判定などはデータ収支の解析自身の判定で、ここでは重ねない）
+                // 警告だけを引き継ぐ
                 let warnings = out
                     .checks
                     .into_iter()

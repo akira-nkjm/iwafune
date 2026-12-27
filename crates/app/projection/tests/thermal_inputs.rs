@@ -85,7 +85,16 @@ fn rf_output_and_heat_node() {
     let resolved = fune_model::resolve(&design);
     let ctx = Context::new(&design, &resolved, None).unwrap();
     let s = design.analysis.thermal.as_ref().unwrap();
-    let loads = fune_projection::thermal::loads(&ctx, s, Some("DOWNLINK")).unwrap();
+    let mut missing = fune_projection::MissingInputs::new();
+    let loads = sat_analysis::thermal::network::ThermalModeLoads {
+        mode: ctx
+            .modes()
+            .into_iter()
+            .find(|m| m.id == "DOWNLINK")
+            .unwrap(),
+        parts: fune_projection::thermal::heat_sources(&ctx, s, &mut missing),
+    };
+    assert!(missing.is_empty(), "{missing}");
     let stx = loads.parts.iter().find(|p| p.id == "STX").unwrap();
     assert_eq!(stx.node, "PANEL_MZ");
     assert_eq!(stx.rf_output.get("tx").map(|q| q.value()), Some(2.0));
@@ -196,8 +205,9 @@ fn thermostat_heaters_are_passed_as_heaters_not_loads() {
     let analysis_parts = &case.mode_loads.as_ref().unwrap().parts;
     assert!(analysis_parts.iter().all(|p| !p.id.starts_with("HTR_")));
     let s = design.analysis.thermal.as_ref().unwrap();
-    let display = fune_projection::thermal::loads(&ctx, s, Some("SAFE")).unwrap();
-    assert!(display.parts.iter().any(|p| p.id == "HTR_BAT"));
+    let mut missing = fune_projection::MissingInputs::new();
+    let display = fune_projection::thermal::heat_sources(&ctx, s, &mut missing);
+    assert!(display.iter().any(|p| p.id == "HTR_BAT"));
     // setpoint の無いヒータは、これまでどおりモードの発熱の源（ヒータとしては渡さない）
     let mut plain = demo();
     plain

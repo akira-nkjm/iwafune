@@ -15,19 +15,28 @@ use sat_astro::transfer::{is_parent_child, sibling_parent};
 /// 読んだ出発・到着の日付。
 pub type Dates = (Epoch, Epoch);
 
-/// `[transfer]` の日付を読む（どちらかが書かれていない・読めないときは `Err`。理由は英語の 1 文と、そのキー）。
-pub fn parse(m: &Maneuver) -> Option<Result<Dates, (&'static str, String)>> {
+/// 書かれていない・読めない日付（キーと、理由の英語の 1 文）。
+pub type DateProblem = (&'static str, String);
+
+/// `[transfer]` の日付を読む（どちらかが書かれていない・読めないときは、その日付をすべて `Err` で返す）。
+pub fn parse(m: &Maneuver) -> Option<Result<Dates, Vec<DateProblem>>> {
     let tr = m.transfer.as_ref()?;
-    let read =
-        |key: &'static str, text: &Option<String>| -> Result<Epoch, (&'static str, String)> {
-            let text = text
-                .as_deref()
-                .map(str::trim)
-                .filter(|t| !t.is_empty())
-                .ok_or((key, format!("The {key} date is not set")))?;
-            Epoch::parse(text).map_err(|e| (key, format!("Cannot parse the {key} date ({e})")))
-        };
-    Some(read("departure", &tr.departure).and_then(|d| Ok((d, read("arrival", &tr.arrival)?))))
+    let read = |key: &'static str, text: &Option<String>| -> Result<Epoch, DateProblem> {
+        let text = text
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .ok_or((key, format!("The {key} date is not set")))?;
+        Epoch::parse(text).map_err(|e| (key, format!("Cannot parse the {key} date ({e})")))
+    };
+    let dates = [
+        read("departure", &tr.departure),
+        read("arrival", &tr.arrival),
+    ];
+    Some(match dates {
+        [Ok(departure), Ok(arrival)] => Ok((departure, arrival)),
+        dates => Err(dates.into_iter().filter_map(Result::err).collect()),
+    })
 }
 
 /// `[[transfer.flybys]]` の天体と日付を読む（日付の順の並びのまま。読めない通過は `Err` に理由の英語の 1 文）。
@@ -78,7 +87,7 @@ pub fn check(design: &Design) -> Vec<Diagnostic> {
 fn check_one(
     design: &Design,
     m: &Maneuver,
-    parsed: Result<Dates, (&'static str, String)>,
+    parsed: Result<Dates, Vec<DateProblem>>,
     out: &mut Vec<Diagnostic>,
 ) {
     let id = m.id.as_str();
@@ -98,11 +107,14 @@ fn check_one(
     let (departure, arrival) = match parsed {
         Ok(dates) => dates,
         // 欠けている日付は model の検査（`maneuver.transfer_dates`）が誤りにする
-        Err((key, why)) if why.starts_with("Cannot") => {
-            push("maneuver.transfer_epoch", key, why);
+        Err(problems) => {
+            for (key, why) in problems {
+                if why.starts_with("Cannot") {
+                    push("maneuver.transfer_epoch", key, why);
+                }
+            }
             return;
         }
-        Err(_) => return,
     };
     for (key, epoch) in [("departure", departure), ("arrival", arrival)] {
         if !covers(epoch) {

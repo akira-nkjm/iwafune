@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useCommandOps } from "@/api/ops";
 import { q } from "@/api/queries";
+import type { ThermalTablesView } from "@/api/types";
 import { SkeletonPanel } from "@/kit/feedback/Loading";
 import { QueryState } from "@/kit/feedback/QueryState";
 import { Reveal } from "@/kit/Reveal";
@@ -10,6 +11,10 @@ import { CouplingsPanel } from "./CouplingsPanel";
 import { draftCommand, type ThermalDraft } from "./draft";
 import { SurfacesPanel } from "./SurfacesPanel";
 import { ThermalSaveBar } from "./ThermalSaveBar";
+
+/** 表の節点の温度。解析が回らなかった表（`couplings.available` が偽）では、空の一覧ではなく null（比べられない）。 */
+const temperaturesOf = (v: ThermalTablesView | undefined) =>
+  v?.couplings.available ? v.temperatures : null;
 
 /**
  * 熱のページの「結合と表面」のタブ。結合・外面の表面材・表面材の 3 つの表を、保存していない下書きのまま直せる。
@@ -43,9 +48,9 @@ export function ThermalNetworkTab({ kase }: { kase: string | null }) {
                 ops={made.ops}
                 error={made.error}
                 count={draft.size}
-                before={saved.data?.temperatures ?? []}
-                after={shown.data?.temperatures ?? []}
-                working={shown.isFetching}
+                before={temperaturesOf(saved.data)}
+                after={temperaturesOf(shown.data)}
+                working={saved.isFetching || shown.isFetching}
                 onDone={() => setDraft(new Map())}
               />
             </Reveal>

@@ -1,12 +1,14 @@
 //! 解析ケースの文脈: 設計・解決済みの値・ケースと、どの解析でも使う入力（軌道・地上局・姿勢則・モード）の組み立て。
 
 mod configuration;
+mod inputs_only;
 mod law;
 mod orbit;
 mod orbit_source;
 mod propagation;
 
 pub use crate::orbit_central::central_body;
+pub use inputs_only::Cruises;
 pub use law::{IncompleteLaw, law_of};
 
 use crate::missing::MissingInputs;
@@ -45,6 +47,8 @@ pub struct Context<'a> {
     propagation: Option<&'a PropagationLog>,
     /// 効いているフェーズの指定（[`Context::in_phase`]。あればケースのフェーズより優先する）
     phase_override: Option<&'a Phase>,
+    /// 入力の誤りだけを調べる文脈なら、使い回す巡航の軌道（[`Context::inputs_only`]）
+    inputs_only: Option<&'a Cruises>,
 }
 
 impl<'a> Context<'a> {
@@ -60,6 +64,7 @@ impl<'a> Context<'a> {
             reads: None,
             propagation: None,
             phase_override: None,
+            inputs_only: None,
         }
     }
 
@@ -83,6 +88,12 @@ impl<'a> Context<'a> {
         self
     }
 
+    /// 同じ文脈で、読んだものを `log` にだけ記録するもの（`malformed` が射影 1 回の読み出しを集めるのに使う）。
+    pub(crate) fn reading_into<'b>(&'b self, log: &'b ReadLog) -> Context<'b> {
+        let ctx: Context<'b> = Context { ..*self };
+        ctx.with_reads(Some(log))
+    }
+
     /// 軌道の伝播の扱いを `propagation` に記録する文脈にする。
     pub fn with_propagation(mut self, propagation: Option<&'a PropagationLog>) -> Self {
         self.propagation = propagation;
@@ -103,8 +114,13 @@ impl<'a> Context<'a> {
 
     /// 読んだ対象を記録する。**読み出しの記録はすべてここを通る。**
     pub fn note(&self, target: impl Into<Target>) {
+        self.note_read(target.into(), true);
+    }
+
+    /// 別の記録先（[`Context::reading_into`]）に集めた読み出しを、この文脈の記録先に写す。`required` は [`ReadLog`]。
+    pub(crate) fn note_read(&self, target: Target, required: bool) {
         if let Some(log) = self.reads {
-            log.push(target.into());
+            log.push(target, required);
         }
     }
 

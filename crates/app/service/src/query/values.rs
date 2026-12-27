@@ -276,6 +276,7 @@ mod tests {
                 dimension: None,
                 display_unit: String::new(),
                 authored: Some(v),
+                malformed: false,
                 from: None,
                 loc: None,
             };
@@ -306,6 +307,7 @@ mod tests {
             authored: None,
             from: None,
             loc: None,
+            malformed: false,
         };
         let scalar = |value, min, max| SiScalar { value, min, max };
         let m = BTreeMap::from([
@@ -366,6 +368,7 @@ mod tests {
             authored: None,
             from: None,
             loc: None,
+            malformed: false,
         };
         assert_eq!(si_view(-0.00666, &rv("mV/K")).display, "-6.66 mV/K");
         assert_eq!(si_view(2e-6, &rv("µA/K")).display, "2.00 µA/K");
