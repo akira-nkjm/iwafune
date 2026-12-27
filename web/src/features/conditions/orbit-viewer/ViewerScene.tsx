@@ -1,4 +1,5 @@
-import { Line } from "@react-three/drei";
+import { Html, Line } from "@react-three/drei";
+import { useThree } from "@react-three/fiber";
 import { memo, useMemo } from "react";
 import { DoubleSide, Quaternion, Vector3 } from "three";
 import type { RollRequest } from "@/kit/scene3d/CameraMover";
@@ -20,22 +21,32 @@ export interface PathLayer {
   eclipses: readonly EclipseLine<Vec3>[];
 }
 
+/** 名前つきの点（印・天体。場面の座標） */
+export interface NamedPoint {
+  name: string;
+  position: Vec3;
+}
+
 export interface ViewerSceneProps {
   layers: readonly PathLayer[];
   /** 軌道の広がり（中心天体の半径に対する最大の距離。場面の大きさを決める） */
   extent: number;
-  /** 太陽の向き（単位ベクトル。無ければ描かない）と、その時刻が蝕の中か。回転座標系では組のもう一方の天体の向き */
-  sun: { dir: Vec3; inEclipse: boolean } | null;
+  /** 太陽の向き（単位ベクトル。無ければ描かない）と、その時刻が蝕の中か。回転座標系では組のもう一方の天体の向き（名前つき） */
+  sun: { dir: Vec3; inEclipse: boolean; name?: string } | null;
   /** 衛星の位置（半径を 1 とした座標）と、その区間の色 */
   satellite: { position: Vec3; tone: Tone } | null;
   /** 中心天体のまわりを回る天体の軌跡（回転座標系の輪。半径を 1 とした座標。場面の大きさには入れない） */
   rings?: readonly (readonly Vec3[])[];
-  /** 印の位置（回転座標系。半径を 1 とした座標） */
-  marks?: readonly Vec3[];
-  /** 中心の天体の球の半径（場面の座標。既定は 1 = 中心天体の半径）と、色（あれば塗りつぶし。日心の図の太陽） */
-  central?: { radius: number; tone?: Tone };
-  /** 中心のほかの天体の位置（日心の図の惑星。場面の座標）。小さな球で描く */
-  bodies?: readonly Vec3[];
+  /** 印（回転座標系・日心の図） */
+  marks?: readonly NamedPoint[];
+  /** 中心の天体の球の半径（場面の座標。既定は 1 = 中心天体の半径）と、色（あれば塗りつぶし。日心の図の太陽）・名前 */
+  central?: { radius: number; tone?: Tone; name?: string };
+  /** 中心のほかの天体（日心の図の惑星）。小さな球で描く */
+  bodies?: readonly NamedPoint[];
+  /** 場面の大きさに入れない天体（回転座標系の月。軌道の広がりよりずっと遠いことがある）。`bodies` と同じに描く */
+  farBodies?: readonly NamedPoint[];
+  /** 宇宙機から地球への見通しの線（太陽に隠れていれば破線） */
+  sight?: { from: Vec3; to: Vec3; blocked: boolean } | null;
   /** 球面の格子線を描くか（既定は描く。回転座標系では軸が天体の自転軸でないので描かない） */
   graticule?: boolean;
   surface?: SurfaceOverlay;
@@ -63,6 +74,8 @@ export function ViewerScene({
   graticule = true,
   central = { radius: 1 },
   bodies = [],
+  farBodies = [],
+  sight = null,
   surface,
   home,
   zoom,
@@ -102,6 +115,7 @@ export function ViewerScene({
             // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
             <Line key={i} points={points as Vec3[]} color={ui.ink4} lineWidth={1} dashed />
           ))}
+          <Bodies bodies={farBodies} size={size} />
         </>
       }
     >
@@ -130,20 +144,30 @@ export function ViewerScene({
             color={f.tone}
           />
         ))}
-      {bodies.map((position, i) => (
+      {central.name && <Name text={central.name} position={[0, 0, central.radius]} />}
+      <Bodies bodies={bodies} size={size} />
+      {marks.map(({ name, position }, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-        <mesh key={i} position={position}>
-          <sphereGeometry args={[size * 0.02, 16, 12]} />
-          <meshBasicMaterial color={ui.ink3} />
-        </mesh>
+        <group key={i}>
+          <mesh position={position}>
+            <octahedronGeometry args={[size * 0.025]} />
+            <meshBasicMaterial color={ui.ink} />
+          </mesh>
+          <Name text={name} position={position} />
+        </group>
       ))}
-      {marks.map((position, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-        <mesh key={i} position={position}>
-          <octahedronGeometry args={[size * 0.025]} />
-          <meshBasicMaterial color={ui.ink} />
-        </mesh>
-      ))}
+      {sight && (
+        <Line
+          // 実線と破線は材質が違うので、切り替わるときに作り直す
+          key={sight.blocked ? "blocked" : "clear"}
+          points={[sight.from, sight.to]}
+          color={sight.blocked ? tone.red : ui.ink3}
+          lineWidth={1}
+          dashed={sight.blocked}
+          dashSize={size * 0.03}
+          gapSize={size * 0.03}
+        />
+      )}
       {layers.map((l) => (
         <PathLines key={l.index} layer={l} ink={ui.ink} ink3={ui.ink3} color={tone[l.tone]} />
       ))}
@@ -154,6 +178,45 @@ export function ViewerScene({
         </mesh>
       )}
     </SceneShell>
+  );
+}
+
+/** 天体の小さな球と名前 */
+function Bodies({ bodies, size }: { bodies: readonly NamedPoint[]; size: number }) {
+  const { ui } = useHex();
+  return bodies.map(({ name, position }) => (
+    <group key={name}>
+      <mesh position={position}>
+        <sphereGeometry args={[size * 0.02, 16, 12]} />
+        <meshBasicMaterial color={ui.ink3} />
+      </mesh>
+      <Name text={name} position={position} />
+    </group>
+  ));
+}
+
+/**
+ * 場面の点の右上に添える名前。DOM の文字（画面で同じ大きさ、本文と同じ字体）で、視点の操作はそのまま下の図へ通す。
+ * 重なりの順は 0 に固定する（既定は大きな z-index で、図の右上の操作の帯を覆う）。置き場所は図の親の要素に決めて渡す
+ * （省くと、描き始めた後に drei が置き場所を替えて React の根を作り直し、その後に描き直されない名前が空のまま残る）。
+ */
+function Name({ text, position }: { text: string; position: Vec3 }) {
+  const host = useThree((s) => s.gl.domElement.parentElement);
+  const portal = useMemo(() => (host ? { current: host } : undefined), [host]);
+  return (
+    <Html
+      portal={portal}
+      position={position}
+      zIndexRange={[0, 0]}
+      style={{ pointerEvents: "none" }}
+    >
+      <span
+        data-testid="scene-name"
+        className="absolute bottom-1 left-2 select-none whitespace-nowrap text-[11px] text-ink"
+      >
+        {text}
+      </span>
+    </Html>
   );
 }
 
@@ -189,7 +252,17 @@ const PathLines = memo(function PathLines({
 });
 
 /** 太陽の向き: 原点から太陽の向きへ線と矢じり。蝕の間は薄い灰色にする */
-function SunArrow({ dir, inEclipse, length }: { dir: Vec3; inEclipse: boolean; length: number }) {
+function SunArrow({
+  dir,
+  inEclipse,
+  length,
+  name,
+}: {
+  dir: Vec3;
+  inEclipse: boolean;
+  length: number;
+  name?: string;
+}) {
   const { tone } = useHex();
   const [x, y, z] = unit(dir) ?? [0, 0, 1];
   const tip = useMemo<Vec3>(() => [x * length, y * length, z * length], [x, y, z, length]);
@@ -207,6 +280,7 @@ function SunArrow({ dir, inEclipse, length }: { dir: Vec3; inEclipse: boolean; l
         <coneGeometry args={[head * 0.5, head, 16]} />
         <meshBasicMaterial color={color} />
       </mesh>
+      {name && <Name text={name} position={tip} />}
     </group>
   );
 }

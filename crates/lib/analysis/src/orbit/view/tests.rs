@@ -1,6 +1,6 @@
 use super::*;
 use sat_astro::constants::R_EARTH;
-use sat_astro::orbit::OrbitSpec;
+use sat_astro::orbit::{OrbitSpec, OrbitState, StateSpec};
 use sat_units::typed::Qty;
 
 fn epoch() -> Epoch {
@@ -165,4 +165,53 @@ fn body_path_points_follow_the_period_within_the_limits() {
     assert_eq!(body_path_points(5.0 * year, Some(year)), 240);
     assert_eq!(body_path_points(1e3 * year, Some(year)), MAX_POINTS);
     assert_eq!(body_path_points(5.0 * year, None), BODY_PATH_POINTS);
+}
+
+/// 1.2 au の円軌道（黄道面、順行）の探査機が、太陽をはさんで地球の正反対から始まる。見えないのは、線と太陽の中心の距離
+/// `1.2 × 1.0 / (1.2 + 1.0) × δ` au（δ は正反対からのずれの角）が太陽の半径 0.00465 au より短い間で、δ < 0.489°。
+/// 角速度の差は 360°/365.25 d × (1 − 1.2^(−3/2)) = 0.236°/d なので、始めから 2.07 日。地球の速さの季節変動（±3.4%）を見込んで 15%。
+#[test]
+fn the_sun_hides_the_earth_from_a_probe_at_the_opposite_side() {
+    let start = epoch();
+    let earth = CentralBody::Earth.position_eci_m(start) - CentralBody::Sun.position_eci_m(start);
+    let out = earth.normalized().expect("direction");
+    let later = start.plus_seconds(86_400.0);
+    let next = CentralBody::Earth.position_eci_m(later) - CentralBody::Sun.position_eci_m(later);
+    let normal = earth.cross(next).normalized().expect("normal");
+    let radius = 1.2 * 1.495_978_707e11;
+    let orbit = Trajectory::State(StateSpec::with_defaults(
+        start,
+        CentralBody::Sun,
+        OrbitState {
+            r_eci: -out * radius,
+            v_eci: -normal.cross(out) * (CentralBody::Sun.gm() / radius).sqrt(),
+        },
+        60.0 * 86_400.0,
+        None,
+    ));
+    let hidden = leg_view(&orbit)
+        .expect("view")
+        .earth_hidden
+        .expect("heliocentric");
+    assert_eq!(hidden.len(), 1, "{hidden:?}");
+    assert_eq!(hidden[0].start, 0.0);
+    let days = hidden[0].end / 86_400.0;
+    assert!((days - 2.07).abs() < 0.15 * 2.07, "{days}");
+    // 地球のまわりの軌道は、この区間を持たない
+    assert!(
+        leg_view(&leo(550e3, 97.6))
+            .expect("view")
+            .earth_hidden
+            .is_none()
+    );
+}
+
+/// 位置を引くだけの列は、短い期間なら両端の 2 点、長い期間なら形を描く列と同じ密度。
+#[test]
+fn position_points_follow_the_period_with_no_floor() {
+    let month = 27.3 * 86_400.0;
+    assert_eq!(body_position_points(5_700.0, Some(month)), 2);
+    assert_eq!(body_position_points(10.0 * month, Some(month)), 480);
+    assert_eq!(body_position_points(1e12, Some(month)), MAX_POINTS);
+    assert_eq!(body_path_points(5_700.0, Some(month)), BODY_PATH_POINTS);
 }

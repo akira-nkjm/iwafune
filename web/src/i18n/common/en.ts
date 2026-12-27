@@ -52,11 +52,14 @@ export const commonEn: typeof commonJa = {
         "Trackpad: pinch. Mouse: wheel (Ctrl / ⌘ + wheel also works). Zooms about the pointer.",
       panDiagramHow:
         "Trackpad: two-finger scroll. Mouse: wheel for up and down, Shift + wheel for left and right. Middle-button drag, or left-drag on empty background, also works.",
+      panPlaneHow:
+        "Drag. Trackpad: two-finger scroll. Mouse: wheel for up and down, Shift + wheel for left and right.",
       pan3dHow:
         "Trackpad: two-finger scroll. Mouse: middle- or right-button drag, or Shift + left drag.",
       rotateHow:
         "One-finger drag, or left-button drag. Rolls about any axis (upside down too). Click a face, edge or corner of the cube at the bottom right to look from that direction with no tilt.",
       fitDiagramHow: "The fit button at the bottom left, or the 0 key.",
+      fitPlaneHow: "The home button at the top right.",
       fit3dHow: "The home button at the top right (also resets the direction).",
     },
   },

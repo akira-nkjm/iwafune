@@ -23,6 +23,7 @@ fn view(ws: &Workspace, out: &Out) -> Handled {
     print_rotating(&v, out);
     print_earth_range(&v, out);
     print_marks(&v, out);
+    print_undated(&v, out);
     print_visibility(&v, out);
     Ok(Some(0))
 }
@@ -126,6 +127,44 @@ fn print_rotating(v: &OrbitView, out: &Out) {
     t.print();
 }
 
+/// 地球が太陽に隠れる区間（始めの日と長さ。無ければ `never`、見通しを出さない区間は空）。
+fn hidden(p: &OrbitViewPhase) -> String {
+    let Some(sight) = &p.earth_sight else {
+        return String::new();
+    };
+    if sight.hidden.is_empty() {
+        return "never".to_owned();
+    }
+    let spans: Vec<String> = sight
+        .hidden
+        .iter()
+        .map(|h| format!("{} for {}", h.start, h.duration.display))
+        .collect();
+    spans.join(", ")
+}
+
+/// 印にならないマヌーバ（日付が無いので時刻が決まらない）。
+fn print_undated(v: &OrbitView, out: &Out) {
+    if v.undated_maneuvers.is_empty() {
+        return;
+    }
+    out.heading("Maneuvers without a date (not in the drawing)");
+    let mut t = out.table(&["Maneuver", "Name", "Delta-v"]);
+    for m in &v.undated_maneuvers {
+        t.row(vec![
+            C::Strong(m.id.clone()),
+            C::Text(m.name.clone()),
+            C::Num(
+                m.delta_v
+                    .as_ref()
+                    .map(|d| d.display.clone())
+                    .unwrap_or_default(),
+            ),
+        ]);
+    }
+    t.print();
+}
+
 /// 地球からの距離と片道の光の伝搬時間の、サンプルした期間での範囲（距離の読み出しを持つ遠方の区間だけ）。
 fn print_earth_range(v: &OrbitView, out: &Out) {
     let far: Vec<_> = v
@@ -137,12 +176,18 @@ fn print_earth_range(v: &OrbitView, out: &Out) {
         return;
     }
     out.heading("Distance from Earth and light time over sampled spans");
-    let mut table = out.table(&["Phase", "Distance", "One-way light time"]);
+    let mut table = out.table(&[
+        "Phase",
+        "Distance",
+        "One-way light time",
+        "Hidden by the Sun",
+    ]);
     for (p, d) in far {
         table.row(vec![
             C::Strong(phase_name(p)),
             C::Num(range(&d.earth_range)),
             C::Num(range(&d.light_time_range)),
+            C::Text(hidden(p)),
         ]);
     }
     table.print();

@@ -24,7 +24,7 @@ use sat_astro::ephem::CentralBody;
 use sat_astro::ground::{GroundTrackPoint, ground_track_of};
 use sat_astro::math::Vec3;
 use sat_astro::orbit::Trajectory;
-use sat_astro::shadow::ShadowModel;
+use sat_astro::shadow::{ShadowModel, occultation_intervals};
 use sat_astro::time::Epoch;
 use sat_astro::timeline::{eclipse_intervals, sample_times};
 
@@ -80,6 +80,8 @@ pub struct LegView {
     pub ground_track: Option<Vec<GroundTrackPoint>>,
     /// 取った期間の中の蝕の区間（影を作る天体ごと、時刻の順）
     pub eclipses: Vec<EclipseWindow>,
+    /// 日心の軌道で、地球の中心が太陽に隠れて見えない区間（元期からの秒。ほかの中心天体では `None`）
+    pub earth_hidden: Option<Vec<std::ops::Range<f64>>>,
 }
 
 /// 軌道 `orbit` の表示用のサンプルを作る（軌道の伝播は 1 回の表 [`Trajectory::track`] で、位置・蝕とも同じ表から取る）。
@@ -113,6 +115,13 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
         eclipses.extend(penumbra_windows(s.caster, &s.outer, &s.umbra));
     }
     eclipses.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
+    let earth_hidden = (orbit.central() == CentralBody::Sun).then(|| {
+        occultation_intervals(&t_s, CentralBody::Sun.radius_m(), |t| {
+            let e = orbit.epoch().plus_seconds(t);
+            let earth = CentralBody::Earth.position_eci_m(e) - CentralBody::Sun.position_eci_m(e);
+            (track.state_at(t).r_eci, earth, Vec3::ZERO)
+        })
+    });
     Ok(LegView {
         path: SampledPath {
             t_s,
@@ -122,6 +131,7 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
         },
         ground_track,
         eclipses,
+        earth_hidden,
     })
 }
 
@@ -245,10 +255,14 @@ pub fn heliocentric_period_s(body: CentralBody) -> Option<f64> {
 /// 天体の位置の列の点の数: 公転 1 周あたり [`BODY_POINTS_PER_ORBIT`] 点（周期が分かるとき）で、[`BODY_PATH_POINTS`] 以上
 /// [`MAX_POINTS`] 以下。
 pub fn body_path_points(span_s: f64, period_s: Option<f64>) -> usize {
-    let wanted = period_s
-        .filter(|p| *p > 0.0)
-        .map_or(0.0, |p| (span_s / p * BODY_POINTS_PER_ORBIT).ceil());
-    (wanted as usize).clamp(BODY_PATH_POINTS, MAX_POINTS)
+    body_position_points(span_s, period_s).max(BODY_PATH_POINTS)
+}
+
+/// 時刻の位置を引くためだけの（形を描かない）天体の位置の列の点の数: [`body_path_points`] と同じ密度で、下限は両端の 2 点。
+pub fn body_position_points(span_s: f64, period_s: Option<f64>) -> usize {
+    period_s.filter(|p| *p > 0.0).map_or(BODY_PATH_POINTS, |p| {
+        ((span_s / p * BODY_POINTS_PER_ORBIT).ceil() as usize).clamp(2, MAX_POINTS)
+    })
 }
 
 /// 天体 `body` の中心天体 `central` から見た位置の列（向きは ECI）。`origin` から `from_s` 秒後を始めに `span_s` 秒を
