@@ -119,7 +119,8 @@ impl Analysis for OrbitGeneration {
         let samples = timeline::build_at_orbit_boundaries(&input.timeline)?;
         let cycle = input.timeline.orbit().cycle();
         let model = input.array.albedo_model(input.timeline.orbit().central())?;
-        let profile = SolarProfile::build(&input.array, &samples, model.as_ref());
+        let profile = SolarProfile::build(&input.array, &samples, model.as_ref())
+            .with_shadows(timeline::caster_windows(input.timeline.orbit(), &samples));
         Ok(summarize(input, &profile, eclipses(&samples), cycle))
     }
 }
@@ -200,6 +201,7 @@ fn generation_series(
     Series {
         t: profile.t.clone(),
         channels,
+        shadows: profile.shadows.clone(),
     }
 }
 

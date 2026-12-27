@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import type { AttributeDefView, PartRow } from "@/api/types";
+import type { AttributeDefView, PartConeView, PartRow } from "@/api/types";
 import { systemTone } from "@/lib/systems";
 import { toneHex } from "@/lib/tone";
 import { bodyAt, fixture, mountAt } from "@/test/fixture";
@@ -10,12 +10,12 @@ import {
   boundsOf,
   boxesOf,
   boxMaterial,
+  conesOf,
   DEFAULT_STRUCTURE_OPACITY,
   DIMMED_OPACITY_RATIO,
   directionAttrs,
   ellipsoidRings,
   FOV_DRAW_MAX,
-  fovsOf,
   hasSize,
   pickBox,
   WIREFRAME_OPACITY,
@@ -80,16 +80,6 @@ describe("方向と視野の属性は API の定義で決まる", () => {
     attr,
     value: { type: "vector" as const, x: si[0], y: si[1], z: si[2], unit: "", si, frame: null },
   });
-  const scalarAngle = (attr: string, rad: number) => ({
-    ...(base.values.mass as PartRow["values"][string]),
-    attr,
-    value: {
-      type: "scalar" as const,
-      nominal: { value: rad, unit: "rad", si: rad, dimension: "Angle", display: "" },
-      min: null,
-      max: null,
-    },
-  });
   const def = (id: string, extra: Partial<AttributeDefView>): AttributeDefView => ({
     ...(fixture.defs.attributes[0] as AttributeDefView),
     id,
@@ -126,18 +116,6 @@ describe("方向と視野の属性は API の定義で決まる", () => {
   it("方向の印が無い属性は、ベクトルでも描かない", () => {
     const p = onBody({ foo: vec("foo", [1, 0, 0]) });
     expect(axesOf({ ...fixture, parts: [p] })).toEqual([]);
-  });
-
-  it("視野の対応は定義の fov_axis で決まる（独自の対応も描く）", () => {
-    const defs = {
-      ...fixture.defs,
-      attributes: [def("my_axis", { unit_vector: true }), def("my_fov", { fov_axis: "my_axis" })],
-    };
-    const p = onBody({ my_axis: vec("my_axis", [1, 0, 0]), my_fov: scalarAngle("my_fov", 0.2) });
-    expect(fovsOf({ ...fixture, defs, parts: [p] })).toEqual([
-      { part: p.id, dir: [1, 0, 0], halfAngle: 0.2 },
-    ]);
-    expect(fovsOf({ ...fixture, parts: [p] })).toEqual([]);
   });
 });
 
@@ -266,44 +244,47 @@ describe("クリックで選ぶ部品", () => {
   });
 });
 
-describe("視野の円錐", () => {
-  const body: PartRow["body"] = bodyAt([0, 0, 0], [1, 0, 0, 0]);
-  const withFov = (deg: number): PartRow => ({
+describe("視野と噴流の円錐", () => {
+  const cone = (extra: Partial<PartConeView>): PartConeView => ({
+    kind: "field_of_view",
+    attr: "fov_half_angle",
+    apex: [0, 0, 0.05],
+    axis: [0, 0, 1],
+    half_angle: 0.2,
+    ...extra,
+  });
+  const withCones = (...cones: PartConeView[]): PartRow => ({
     ...base,
-    body,
-    values: {
-      ...base.values,
-      boresight: {
-        ...(base.values.mass as PartRow["values"][string]),
-        attr: "boresight",
-        value: { type: "vector", x: 0, y: 0, z: 2, unit: "", si: [0, 0, 2], frame: null },
-      },
-      fov_half_angle: {
-        ...(base.values.mass as PartRow["values"][string]),
-        attr: "fov_half_angle",
-        value: {
-          type: "scalar",
-          nominal: {
-            value: deg,
-            unit: "deg",
-            si: (deg * Math.PI) / 180,
-            dimension: "Angle",
-            display: "",
-          },
-          min: null,
-          max: null,
-        },
-      },
-    },
+    body: bodyAt([0, 0, 0], [1, 0, 0, 0]),
+    cones,
   });
 
-  it("視線と半角を持つ部品だけを、長さ 1 の向きと半角 [rad] にする。広すぎる視野は上限で描く", () => {
-    const [f] = fovsOf({ ...fixture, parts: [withFov(10)] });
-    expect(f?.dir).toEqual([0, 0, 1]);
-    expect(f?.halfAngle).toBeCloseTo((10 * Math.PI) / 180);
-    expect(fovsOf({ ...fixture, parts: [withFov(89)] })[0]?.halfAngle).toBe(FOV_DRAW_MAX);
-    expect(fovsOf({ ...fixture, parts: [{ ...withFov(10), body: null }] })).toEqual([]);
-    expect(fovsOf(fixture)).toEqual([]);
+  it("API の円錐をそのままの頂点・向きで描き、広すぎる半角だけ上限にする", () => {
+    const [c] = conesOf({ ...fixture, parts: [withCones(cone({}))] });
+    expect(c).toMatchObject({ part: base.id, helper: "fov", halfAngle: 0.2 });
+    expect([c?.apex, c?.dir]).toEqual([
+      [0, 0, 0.05],
+      [0, 0, 1],
+    ]);
+    const wide = conesOf({ ...fixture, parts: [withCones(cone({ half_angle: 1.55 }))] });
+    expect(wide[0]?.halfAngle).toBe(FOV_DRAW_MAX);
+  });
+
+  it("置かれていない部品・円錐を持たない部品は描かない", () => {
+    expect(conesOf({ ...fixture, parts: [{ ...withCones(cone({})), body: null }] })).toEqual([]);
+    expect(conesOf(fixture)).toEqual([]);
+  });
+
+  it("1 部品の複数のノズルと視野は、別の識別を持ち、噴流は噴流のボタンに従う", () => {
+    const plume = { kind: "plume", attr: "plume_half_angle" } as const;
+    const cones = conesOf({
+      ...fixture,
+      parts: [
+        withCones(cone({ ...plume, nozzle: "a" }), cone({ ...plume, nozzle: "b" }), cone({})),
+      ],
+    });
+    expect(cones.map((c) => c.helper)).toEqual(["plume", "plume", "fov"]);
+    expect(new Set(cones.map((c) => c.id)).size).toBe(3);
   });
 });
 

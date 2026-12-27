@@ -22,8 +22,8 @@ export function restoreIfUnmoved(
 }
 
 /**
- * `restoreIfUnmoved` に、世代の確かめを足したもの。`epoch` は形態を替えたとき・保存済みの姿勢が更新されたときに進める。
- * 要求したときの世代（`requested`）から進んでいたら、その保存の失敗はもう今の表示と関係がない（別の形態の箱は、
+ * `restoreIfUnmoved` に、世代の確かめを足したもの。`current` は部品の今の世代を返す（{@link PoseEpochs.of}。形態を替えたとき・
+ * その部品の保存済みの姿勢が更新されたときに進む）。要求したときの世代（`requested`）から進んでいたら、その保存の失敗はもう今の表示と関係がない（別の形態の箱は、
  * 姿勢がたまたま同じでも戻してはいけない）ので戻さない。
  */
 export function restoreIfCurrent(

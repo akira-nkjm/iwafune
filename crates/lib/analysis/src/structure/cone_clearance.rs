@@ -8,12 +8,17 @@
 //! 噴流が当たった面への影響（熱・力・汚染）と、天体が視野に入る時間（`aocs.sensor_fov`）は、この解析の範囲外。
 //!
 //! 規則（モデル化の既定はここに持つ。入力は `Option`）:
-//! - **頂点**: 担い手の軸が担い手自身の箱から出る点（箱を持たなければ、部品の原点）。噴射口や受光面は、箱の軸に向いた面にあるとみなす。
+//! - **頂点**: 担い手が頂点を持てばその点（箱の内側でも外側でも、書かれたまま）。無ければ、担い手の軸が担い手自身の箱から出る点
+//!   （[`own_box_exit`]。箱を持たなければ、部品の原点）で、噴射口や受光面は、箱の軸に向いた面にあるとみなす。3D の表示も同じ関数を使う。
+//! - **1 部品に円錐が複数あるとき**（ノズルごとの噴流）: 円錐ごとに判定して `cones` に並べ、`nozzle` で見分ける。
+//!   検査のキーと承知は（担い手, 部品）の組のままで、2 本のノズルが同じ部品に当たれば 1 件にまとめて文に両方を書く。
 //! - **担い手自身の箱は判定しない。取付の連鎖の上にある部品（担い手の取付先の祖先と、担い手を取付先とする子孫）も判定しない**:
 //!   スラスタやセンサは取付先の箱の面に付くのが普通で、フレームやパネルの箱は担い手を含むので、いつも円錐に入ってしまう。
-//!   兄弟・別の枝の部品（展開したパドルを含む）は、いつも判定する。限界: 担い手が自分の取付先の中へ向いていても見えない。
+//!   兄弟・別の枝の部品（展開したパドルを含む）は、いつも判定する。
+//!   例外は、頂点を書いた担い手の祖先で、その箱が頂点を含まないとき（[`mount::skips`]）。頂点が箱の外にあると書かれているので、
+//!   その箱も円錐を遮りうるものとして判定する。限界: 頂点を書いていない担い手は、自分の取付先の中へ向いていても見えない。
 //! - **距離の上限**: 頂点からの距離がこれ以下の点だけを見る。入力が無ければ、機体の大きさから決める
-//!   （全部品の箱と担い手の位置に、関節が動かす物が支点のまわりに届く球を加えて含む軸平行な箱の対角線。書かれた姿勢でも
+//!   （全部品の箱、担い手の位置、書かれた頂点に、関節が動かす物が支点のまわりに届く球を加えて含む軸平行な箱の対角線。書かれた姿勢でも
 //!   関節のどの角度でも、機体の中の 2 点の距離はこれを超えないので、既定では何も除かない。書いた上限は関節の走査にも同じに効く）。
 //! - **半頂角が無い担い手は判定せず、一覧に残す**（噴流の半頂角は任意の属性なので、何も仮定しない）。軸が無い・値が不正なものも同じ。
 //! - 寸法が無い（または正でない）部品は判定せず、一覧に残す（箱の選び方は干渉の確認と共通）。
@@ -25,14 +30,13 @@
 
 mod checks;
 pub mod cone;
+mod mount;
 pub mod range_report;
 mod swept;
 
 use super::acknowledged::{Acknowledgement, find};
 use super::interference::obb::OrientedBox;
-use super::interference::{
-    InterferenceBox, InterferenceSkipped, count, on_mount_chain, usable_boxes,
-};
+use super::interference::{InterferenceBox, InterferenceSkipped, count, usable_boxes};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, ensure_non_negative,
 };
@@ -65,15 +69,24 @@ pub enum ConeKind {
 pub struct ConeCarrier {
     pub id: String,
     pub kind: ConeKind,
+    /// 1 部品に円錐が複数あるときの、どのノズルのものか（ノズルに分けていなければ無い）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub nozzle: Option<String>,
     /// 部品の原点の位置（機体座標系）[m]
     pub position: Vec3,
+    /// 円錐の頂点（機体座標系）[m]。無ければ、軸が自身の箱から出る点（箱が無ければ部品の原点）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub apex: Option<Vec3>,
     /// 円錐が開く向き（機体座標系。噴流なら推力の反対。長さは問わず、零は不正）。読めなければ `None`
     #[serde(default)]
     pub axis: Option<Vec3>,
     /// 半頂角（読めなければ `None`）
     #[serde(default)]
     pub half_angle: Option<Qty<Angle>>,
-    /// 取付先をたどった部品の ID（近いほうから）。この上にある部品と、これを取付先とする部品は判定しない
+    /// 取付先をたどった部品の ID（近いほうから）。この上にある部品（書かれた `apex` を箱が含まないものを除く）と、
+    /// これを取付先とする部品は判定しない
     #[serde(default)]
     pub mount_ancestors: Vec<String>,
 }
@@ -124,6 +137,10 @@ pub enum ConeSkipReason {
 pub struct ConeCarrierSkipped {
     pub id: String,
     pub kind: ConeKind,
+    /// 1 部品に円錐が複数あるときの、どのノズルのものか（ノズルに分けていなければ無い）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub nozzle: Option<String>,
     pub reason: ConeSkipReason,
 }
 
@@ -157,6 +174,10 @@ pub struct ConeReport {
     /// 担い手の部品
     pub id: String,
     pub kind: ConeKind,
+    /// 1 部品に円錐が複数あるときの、どのノズルのものか（ノズルに分けていなければ無い）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub nozzle: Option<String>,
     pub half_angle: Qty<Angle>,
     /// 軸の向き（機体座標系の単位ベクトル）
     pub cone_axis: Vec3,
@@ -184,7 +205,7 @@ pub struct ConeClearanceOutput {
     pub parts_with_box: u32,
     /// 判定した円錐の数
     pub cones_judged: u32,
-    /// 円錐に部品が入っている担い手の数（承知済みの組も数える。承知でない組が入っている担い手の数は `obstructions` の `acknowledged` から数える）
+    /// 部品が入っている円錐の数（承知済みの組も数える。承知でない組が入っている円錐の数は `obstructions` の `acknowledged` から数える）
     pub cones_obstructed: u32,
     /// 円錐ごとの結果（担い手の ID の昇順）
     pub cones: Vec<ConeReport>,
@@ -259,8 +280,7 @@ impl Analysis for ConeClearance {
                 cones
                     .iter()
                     .filter(|c| {
-                        !c.obstructions.is_empty()
-                            || joint_obstructions.iter().any(|o| o.carrier == c.id)
+                        !c.obstructions.is_empty() || joint_obstructions.iter().any(|o| o.is_of(c))
                     })
                     .count(),
             ),
@@ -303,6 +323,7 @@ fn judge_carriers<'a>(
             Err(reason) => skipped.push(ConeCarrierSkipped {
                 id: c.id.clone(),
                 kind: c.kind,
+                nozzle: c.nozzle.clone(),
                 reason,
             }),
         }
@@ -310,8 +331,9 @@ fn judge_carriers<'a>(
     (cones, made, skipped)
 }
 
-/// 距離の上限の既定: 全部品の箱と担い手の位置に加えて、走査する関節が動かす物が届く全域を含む、軸平行な箱の対角線 [m]。
-/// 関節が動かす物（箱・担い手の位置）は、支点のまわりの回転で支点からの距離が変わらないので、支点を中心に
+/// 距離の上限の既定: 全部品の箱、担い手の位置、書かれた頂点に加えて、走査する関節が動かす物が届く全域を含む、軸平行な箱の対角線 [m]。
+/// 書かれた頂点は、判定しない担い手のものも含める。
+/// 関節が動かす物（箱・担い手の位置・書かれた頂点）は、支点のまわりの回転で支点からの距離が変わらないので、支点を中心に
 /// 「支点から物の中心までの距離 + 箱を包む球の半径」を半径とする球の中のどこへでも動きうる。その球も含めるので、
 /// 関節のどの角度でも、機体の 2 点（頂点と箱）の距離はこれを超えず、走査でも何も除かない（上限を書いた設計だけが除く）。
 fn default_range(
@@ -344,10 +366,15 @@ fn default_range(
         );
         include(b.position, ext);
     }
-    for c in carriers {
-        if c.position.to_array().iter().all(|v| v.is_finite()) {
-            include(c.position, Vec3::ZERO);
-        }
+    // 書かれた頂点は箱の外にもありうるので、部品の原点とともに含める
+    let points = |c: &ConeCarrier| {
+        [Some(c.position), c.apex]
+            .into_iter()
+            .flatten()
+            .filter(|p| p.to_array().iter().all(|v| v.is_finite()))
+    };
+    for p in carriers.iter().flat_map(points) {
+        include(p, Vec3::ZERO);
     }
     for joint in joints
         .iter()
@@ -367,7 +394,7 @@ fn default_range(
             });
         }
         for c in carriers.iter().filter(|c| joint.moves_part(&c.id)) {
-            reaches(c.position, 0.0);
+            points(c).for_each(|p| reaches(p, 0.0));
         }
         if let Some(r) = reach.filter(|r| r.is_finite()) {
             include(joint.pivot, Vec3::new(r, r, r));
@@ -379,7 +406,23 @@ fn default_range(
     Qty::from_raw((hi - lo).norm())
 }
 
-/// 担い手の円錐（頂点は軸が自身の箱から出る点）。作れなければ理由。
+/// 箱の中心から軸に沿って進み、最初に箱の面を通るまでの距離 [m]。`axis` は箱の座標の単位ベクトル、`half` は箱の辺の半分。
+/// 箱が無ければ 0（部品の原点）。頂点を書いていない円錐はここから始まる。**この計算はここだけ**（判定と 3D の表示が共有する）。
+pub fn own_box_exit(axis: [f64; 3], half: Option<[f64; 3]>) -> f64 {
+    half.map_or(0.0, |half| {
+        axis.into_iter()
+            .zip(half)
+            .map(|(a, h)| h / a.abs())
+            .fold(f64::INFINITY, f64::min)
+    })
+}
+
+/// 判定できる半頂角 [rad] か（0 より大きく 90° より小さい）。3D に描く噴流も同じ条件で選ぶ。
+pub fn judgeable_half_angle(half: f64) -> bool {
+    half.is_finite() && half > 0.0 && half < FRAC_PI_2
+}
+
+/// 担い手の円錐（頂点は、書かれた点か、軸が自身の箱から出る点）。作れなければ理由。
 fn cone_of(
     c: &ConeCarrier,
     boxes: &[&InterferenceBox],
@@ -392,19 +435,20 @@ fn cone_of(
         .normalized()
         .filter(|u| u.to_array().iter().all(|v| v.is_finite()))
         .ok_or(ConeSkipReason::InvalidAxis)?;
-    if !(half.is_finite() && half > 0.0 && half < FRAC_PI_2) {
+    if !judgeable_half_angle(half) {
         return Err(ConeSkipReason::InvalidHalfAngle);
     }
-    // 自身の箱があれば、中心から軸に沿って最初に通る面までの距離
-    let own = boxes.iter().position(|b| b.id == c.id);
-    let exit = own.map_or(0.0, |i| {
-        let (u, h) = (placed[i].axes(), placed[i].half());
-        u.into_iter()
-            .zip(h)
-            .map(|(axis, half)| half / unit.dot(axis).abs())
-            .fold(f64::INFINITY, f64::min)
+    let apex = c.apex.unwrap_or_else(|| {
+        let own = boxes.iter().position(|b| b.id == c.id);
+        let (axis, half) = match own {
+            Some(i) => (
+                placed[i].axes().map(|a| unit.dot(a)),
+                Some(placed[i].half()),
+            ),
+            None => (unit.to_array(), None),
+        };
+        c.position + unit.scale(own_box_exit(axis, half))
     });
-    let apex = c.position + unit.scale(exit);
     Cone::new(apex, unit, half, Some(range.value())).ok_or(ConeSkipReason::InvalidAxis)
 }
 
@@ -422,7 +466,7 @@ fn report(
         if b.id == c.id {
             continue;
         }
-        if on_mount_chain(&c.id, &c.mount_ancestors, &b.id, &b.mount_ancestors) {
+        if mount::skips(c, cone, b, shape) {
             related += 1;
             continue;
         }
@@ -448,6 +492,7 @@ fn report(
     ConeReport {
         id: c.id.clone(),
         kind: c.kind,
+        nozzle: c.nozzle.clone(),
         half_angle: Qty::from_raw(cone.half_angle),
         cone_axis: cone.axis,
         apex: cone.apex,

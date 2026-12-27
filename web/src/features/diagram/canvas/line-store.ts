@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useSyncExternalSto
 import type { Box, Pt } from "../layout/geometry";
 import { type Seg, segmentsOf } from "./jumps";
 
-/** 描いている線 1 本（経路とネットと、端に縦に並ぶ端子の名前の箱） */
+/** 描いている線 1 本（経路とネットと、端に書く端子の名前の箱） */
 interface DrawnLine {
   key: string;
   points: Pt[];
@@ -68,7 +68,7 @@ export class LineStore {
     return new Map([...this.lines].map(([id, l]) => [id, l.points]));
   }
 
-  /** `id` のほかの線の端に並ぶ、端子の名前の箱（いま描いている場所） */
+  /** `id` のほかの線の端に書く、端子の名前の箱（いま描いている場所） */
   otherNames(id: string): Box[] {
     return [...this.lines].flatMap(([other, l]) => (other === id ? [] : l.names));
   }

@@ -69,7 +69,7 @@ fn project_with<A: Analysis>(
     let project = p.ok_or_else(|| ProjectionError::NotImplemented(A::ID.to_owned()))?;
     ctx.require_configuration()?;
     ctx.require_case_mode()?;
-    Ok(project(ctx)?)
+    Ok(crate::malformed::checked(ctx, project)?)
 }
 
 fn to_json<A: Analysis>(ctx: &Context<'_>, p: Projector<A>) -> Result<Value, ProjectionError> {
@@ -186,10 +186,10 @@ table!(
     sat_analysis::orbit::TrappedDose => Some(crate::orbit::trapped_dose),
     sat_analysis::propulsion::Maneuvers => Some(propulsion::maneuvers),
     sat_analysis::propulsion::DvBudget => Some(propulsion::dv_budget),
-    sat_analysis::propulsion::Propellant => Some(propulsion::maneuvers),
-    sat_analysis::propulsion::ThrusterUsage => Some(propulsion::maneuvers),
-    sat_analysis::propulsion::OrbitHistoryAnalysis => Some(propulsion::maneuvers),
-    sat_analysis::propulsion::TransferCheck => Some(propulsion::maneuvers),
+    sat_analysis::propulsion::Propellant => Some(propulsion::sequence),
+    sat_analysis::propulsion::ThrusterUsage => Some(propulsion::thruster_usage),
+    sat_analysis::propulsion::OrbitHistoryAnalysis => Some(propulsion::sequence),
+    sat_analysis::propulsion::TransferCheck => Some(propulsion::sequence),
     sat_analysis::propulsion::LaunchWindow => Some(propulsion::launch_window),
     sat_analysis::propulsion::PropellantMassProperties => Some(propulsion::mass_properties),
     apower::ThrustBalance => Some(power::thrust_balance),

@@ -1,6 +1,6 @@
-import type { AttributeDefView } from "@/api/types";
+import type { AttributeDefView, ValueView } from "@/api/types";
 
-/** カタログ品に足せる属性: 欄で直せるもの（量・選ぶ・部品を選ぶ・打つ）。ベクトルや表など欄で直せないものは除く */
+/** カタログ品に足せる属性: 欄で直せるもの（量・選ぶ・部品を選ぶ・打つ・ベクトル・ノズル）。範囲や表など欄で直せないものは除く */
 export function addableAttributes(attrs: readonly AttributeDefView[]): AttributeDefView[] {
   return attrs.filter((a) => a.input.kind !== "read_only");
 }
@@ -19,6 +19,18 @@ export function addTarget(
   if (!def.by_state) return { state: null, text };
   if (states.length === 0) return { state: null, text };
   return state ? { state, text } : null;
+}
+
+/**
+ * 既に書かれているベクトル・ノズルか。空の欄から足すと、今の座標系やほかのノズルを見せないまま消すので、足さずに
+ * 値の行で直す（座標系を書いた値は、その行が読み取り専用になる）。
+ */
+export function mustEditInRow(
+  def: Pick<AttributeDefView, "input"> | undefined,
+  value: ValueView | undefined,
+): boolean {
+  const kind = def?.input.kind;
+  return (kind === "vector" || kind === "nozzles") && !!value && value.origin !== "unset";
 }
 
 /** 「値を追加」の行の状態: 選んだ属性・状態と、欄が検証を通した文字列（通っていなければ null） */

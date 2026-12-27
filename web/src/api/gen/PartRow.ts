@@ -5,6 +5,7 @@ import type { JointView } from "./JointView";
 import type { Maturity } from "./Maturity";
 import type { MountPointView } from "./MountPointView";
 import type { MountView } from "./MountView";
+import type { PartConeView } from "./PartConeView";
 import type { PortView } from "./PortView";
 import type { Redundancy } from "./Redundancy";
 import type { Role } from "./Role";
@@ -72,6 +73,10 @@ joint?: JointView,
  * 機体座標での位置・姿勢（取付のある部品と、取付の根。どちらでもない未配置の部品は null）
  */
 body: BodyPoseView | null, 
+/**
+ * 3D に描く噴流と視野の円錐（部品座標。遮りの判定 `structure.cone_clearance` と同じ頂点・軸・半角。無ければ省く）
+ */
+cones?: Array<PartConeView>, 
 /**
  * 機器の状態の語彙（kind から）
  */

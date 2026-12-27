@@ -163,6 +163,7 @@ mod tests {
             sun_dir_eci: sun,
             sun_distance_m: 1.5e11,
             sunlit,
+            shadow: crate::shadow::ShadowFactors::central_only(sunlit),
             q_body_to_eci: Quat::IDENTITY,
         }
     }
@@ -242,6 +243,7 @@ mod tests {
             .map(|s| TimelineSample {
                 sun_dir_eci: sun_of(s.r_eci),
                 sunlit: 1.0,
+                shadow: crate::shadow::ShadowFactors::central_only(1.0),
                 ..s
             })
             .collect();

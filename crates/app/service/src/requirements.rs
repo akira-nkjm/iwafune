@@ -17,8 +17,8 @@
 //! 判定のキーは、要求の `check` が接頭辞として当たるもの（`margin` は `margin:<回線>@<局>` のすべて。`key_covers`）を集める。
 
 use crate::analysis::run_cached;
-use crate::budget::budget_totals_cached;
 use crate::budget::failure::propellant_gap;
+use crate::budget::{KnownViolation, budget_totals_cached};
 use crate::dto::{
     AnalysisRunResult, AnalysisRunStatus, BudgetKind, BudgetPropellant, BudgetView, CheckView,
     ComplianceCase, ComplianceReport, ComplianceRow, ComplianceSummary, DecisiveCheck,
@@ -274,7 +274,10 @@ fn judge_budget(
         Err(e) => return unverified(case, NotVerifiedReason::Failed, Some(e.to_string())),
         Ok(t) => t,
     };
-    let mut judged = judge_budget_view(&totals.view, kind, case);
+    let mut judged = match &totals.known_violation {
+        Some(known) => known_violation(&totals.view, known, case),
+        None => judge_budget_view(&totals.view, kind, case),
+    };
     // 判定しても未検証に戻っても、読めなかった配分の行の誤りは添える（直すまで直接のバジェットは出ない）
     if let Some(e) = &totals.rows_error {
         let note = format!("Allocation rows not read: {e}");
@@ -286,11 +289,37 @@ fn judge_budget(
     judged
 }
 
+/// 足りない入力の対象の並び（`detail` に出す）。
+fn missing_paths(b: &BudgetView) -> String {
+    let paths: Vec<&str> = b.missing.iter().map(|m| m.path.as_str()).collect();
+    paths.join(", ")
+}
+
+/// 読めない値があって合計は出ないが、読めた値だけで上限を超えている: 確かめられないではなく違反にする（足りない入力は添える）。
+fn known_violation(b: &BudgetView, known: &KnownViolation, case: Option<String>) -> ComplianceCase {
+    ComplianceCase {
+        case,
+        verdict: Some(Verdict::Violation),
+        reason: None,
+        detail: Some(format!("The total does not include {}", missing_paths(b))),
+        message: b.limit.as_ref().map(|l| {
+            format!(
+                "The readable parts alone total {} against limit {}",
+                known.total.display, l.display
+            )
+        }),
+        message_en: None,
+        value: Some(known.total.clone()),
+        check: None,
+        margin: known.margin.as_ref().map(|m| m.si),
+        decisive: false,
+    }
+}
+
 /// 集計したバジェット `b` と要求の上限の比較（配分の行の誤りは呼び手が添える）。
 fn judge_budget_view(b: &BudgetView, kind: BudgetKind, case: Option<String>) -> ComplianceCase {
     if !b.missing.is_empty() {
-        let paths: Vec<&str> = b.missing.iter().map(|m| m.path.as_str()).collect();
-        let detail = Some(paths.join(", "));
+        let detail = Some(missing_paths(b));
         return unverified(case, NotVerifiedReason::MissingInputs, detail);
     }
     let candidates = budget_judgements(b);

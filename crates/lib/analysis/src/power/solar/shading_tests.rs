@@ -277,6 +277,7 @@ fn tracking_generation_uses_the_moved_shadows_and_reports_the_same_samples() {
                 sun_dir_eci: Vec3::new(angle.cos(), 0.0, angle.sin()),
                 sun_distance_m: 1.0,
                 sunlit: 1.0,
+                shadow: sat_astro::shadow::ShadowFactors::central_only(1.0),
                 q_body_to_eci: Quat::IDENTITY,
             }
         })

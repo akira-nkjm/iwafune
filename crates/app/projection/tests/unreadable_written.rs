@@ -4,6 +4,7 @@
 use fune_model::Design;
 use fune_model::design::AocsSettings;
 use fune_model::value::{Authored, Curve, Quantity, RangeValue, Scalar, Value, Vector3};
+use fune_projection::parts::written;
 use fune_projection::{Context, ProjectionError, project_json};
 use fune_store::FileSet;
 use fune_store::read::design_of;
@@ -177,6 +178,115 @@ fn a_data_rate_with_an_unknown_unit_is_a_missing_input() {
     assert!(missing.iter().any(|p| p == "OBC.hk_rate"), "{missing:?}");
 }
 
+/// 消費電力が読めない（単位が読めない・次元が違う・状態ごとの値の 1 つが読めない・形が違う）部品は、合計から黙って外さず、
+/// 電力を使うどの解析でも部品の欄を名指しする。
+#[test]
+fn an_unreadable_power_is_a_missing_input_in_every_analysis_that_uses_it() {
+    let by_state = |unit: &str| {
+        let cell = |v: f64, unit: &str| Authored::bare(Scalar::new(v, unit));
+        Value::ByState(
+            [
+                ("off".into(), cell(0.0, "W")),
+                ("on".into(), cell(5.0, unit)),
+            ]
+            .into(),
+        )
+    };
+    let range = Value::Range(RangeValue {
+        min: 1.0,
+        max: 2.0,
+        unit: "W".into(),
+    });
+    for bad in [
+        scalar(5.0, "furlong"),
+        scalar(5.0, "kg"),
+        by_state("furlong"),
+        by_state("kg"),
+        range,
+    ] {
+        let mut d = demo();
+        set_value(&mut d, "OBC", "power", bad.clone());
+        for id in [
+            "power.mode_load",
+            "power.energy_balance",
+            "power.sizing",
+            "thermal.steady",
+            "thermal.transient",
+        ] {
+            let missing = missing_paths(&d, id);
+            assert_eq!(missing, ["OBC.power"], "{id}: {bad:?}");
+        }
+    }
+}
+
+/// 熱の RF 出力と発熱の割合も、読めなければ「書かれていない」（RF 0 W・全部が熱）にせず、部品の欄を名指しする。
+/// 発熱の割合が読めれば RF 出力は使わないので、RF 出力が読めなくても不足にしない。
+#[test]
+fn an_unreadable_heat_split_is_a_missing_input() {
+    let mut d = demo();
+    set_value(&mut d, "STX", "rf_output", scalar(2.0, "furlong"));
+    assert_eq!(missing_paths(&d, "thermal.steady"), ["STX.rf_output"]);
+    set_value(&mut d, "STX", "heat_fraction", scalar(0.5, ""));
+    assert!(missing_paths(&d, "thermal.steady").is_empty());
+    // 割合が書かれていて読めないときも、使わない RF 出力は不足にしない
+    set_value(&mut d, "STX", "heat_fraction", scalar(0.5, "kg"));
+    assert_eq!(missing_paths(&d, "thermal.steady"), ["STX.heat_fraction"]);
+
+    let mut d = demo();
+    set_value(&mut d, "OBC", "heat_fraction", scalar(0.5, "W"));
+    assert_eq!(missing_paths(&d, "thermal.steady"), ["OBC.heat_fraction"]);
+}
+
+/// サーモスタット付きのヒータは `on` の電力だけを使うが、ほかの状態が読めないときも部品の欄を 1 件で名指しする。
+#[test]
+fn an_unreadable_heater_state_is_a_missing_input() {
+    let power = |on: &str, off: &str| {
+        let cell = |value: f64, unit: &str| Authored::bare(Scalar::new(value, unit));
+        Value::ByState([("on".into(), cell(3.0, on)), ("off".into(), cell(0.0, off))].into())
+    };
+    for (on, off, missing) in [
+        ("W", "W", &[][..]),
+        ("W", "furlong", &["HTR_BAT.power"]),
+        ("kg", "W", &["HTR_BAT.power"]),
+        ("kg", "furlong", &["HTR_BAT.power"]),
+    ] {
+        let mut d = demo();
+        set_value(&mut d, "HTR_BAT", "power", power(on, off));
+        for id in ["thermal.steady", "thermal.transient"] {
+            assert_eq!(missing_paths(&d, id), missing, "{id}: {on} {off}");
+        }
+    }
+}
+
+/// センサの視野と禁止角が読めなければ、禁止角の無いセンサにせず、部品の欄を名指しする。
+#[test]
+fn an_unreadable_sensor_angle_is_a_missing_input() {
+    for attr in [
+        "fov_half_angle",
+        "exclusion_sun",
+        "exclusion_earth",
+        "exclusion_moon",
+    ] {
+        for unit in ["furlong", "kg"] {
+            let mut d = demo();
+            let sensor = sensor_of(&d);
+            set_value(&mut d, &sensor, attr, scalar(20.0, unit));
+            let missing = missing_paths(&d, "aocs.sensor_fov");
+            assert_eq!(missing, [format!("{sensor}.{attr}")], "{unit}");
+        }
+    }
+}
+
+/// 視線を持つスタートラッカの部品 ID。
+fn sensor_of(d: &Design) -> String {
+    let resolved = fune_model::resolve(d);
+    let tracker = |p: &&fune_model::resolve::ResolvedPart| {
+        p.role == Some(fune_model::builtin::Role::StarTracker) && p.value("boresight").is_some()
+    };
+    let part = resolved.parts.values().find(tracker);
+    part.expect("the demo has a star tracker").id.clone()
+}
+
 const FUNE: &str = "[project]\nname = \"t\"\n[[catalog]]\nname = \"local\"\npath = \"catalog\"\n";
 const MATERIAL: &str = "[material.al]\ndensity = { value = 2700.0, unit = \"kg/m^3\" }\nyoungs_modulus = { value = 70.0, unit = \"GPa\" }\npoisson_ratio = 0.3\n[material.beam]\nyoungs_modulus = { value = 70.0, unit = \"GPa\" }\npoisson_ratio = 0.3\n";
 const PLATE: &str = "kind = \"panel\"\n[attr]\nsize = { x = 0.2, y = 0.3, z = 0.002, unit = \"m\" }\nthickness = { value = 0.002, unit = \"m\" }\nmaterial = \"al\"\n";
@@ -290,4 +400,136 @@ fn a_mass_with_the_wrong_dimension_is_a_missing_input() {
     set_value(&mut d, "OBC", "mass", scalar(1.0, "m"));
     let paths = missing_paths(&d, "structure.mass_properties");
     assert!(paths.iter().any(|p| p == "OBC.mass"), "{paths:?}");
+}
+
+fn range(unit: &str) -> Value {
+    Value::Range(RangeValue {
+        min: 20.0,
+        max: 25.0,
+        unit: unit.into(),
+    })
+}
+
+/// 任意の値（既定値や「無い」で計算を続けられる値）でも、書かれているのに読めなければ（未知の単位・次元違い）、
+/// 使う解析は部品の欄だけを名指しする（#807）。
+#[test]
+fn an_unreadable_optional_value_is_a_missing_input() {
+    for (part, attr, analysis) in [
+        ("BAT", "charge_efficiency", "power.energy_balance"),
+        ("BAT", "discharge_efficiency", "power.energy_balance"),
+        ("BAT", "charge_efficiency", "power.sizing"),
+        ("SP_PX", "packing_factor", "power.orbit_generation"),
+        ("SP_PX", "eol_factor", "power.orbit_generation"),
+        ("SP_PX", "cell_voltage", "power.sizing"),
+        ("SP_PX", "cell_current", "power.sizing"),
+        ("OBC", "storage_capacity", "cdh.data_budget"),
+        ("EPT", "rated_firings", "propulsion.thruster_usage"),
+        ("EPT", "min_impulse_bit", "propulsion.thruster_usage"),
+        ("EPT", "rated_total_impulse", "propulsion.thruster_usage"),
+        ("EPT", "rated_firing_time", "propulsion.thruster_usage"),
+        ("EPT", "power", "propulsion.maneuvers"),
+        ("XE_TANK", "propellant_density", "propulsion.propellant"),
+        ("XE_TANK", "propellant_mass", "propulsion.propellant"),
+        ("PANEL_PX", "area", "thermal.steady"),
+        ("EPT", "absorptivity", "thermal.steady"),
+        ("EPT", "emissivity", "thermal.steady"),
+    ] {
+        for unit in ["furlong", "kg*m"] {
+            let mut d = demo();
+            set_value(&mut d, part, attr, scalar(0.5, unit));
+            let missing = missing_paths(&d, analysis);
+            assert_eq!(missing, [format!("{part}.{attr}")], "{analysis}: {unit}");
+        }
+    }
+}
+
+/// 設定温度と温度範囲が読めなければ、サーモスタットの無いヒータや判定の無い部品にせず、部品の欄を名指しする。
+#[test]
+fn an_unreadable_temperature_range_is_a_missing_input() {
+    for (part, attr) in [
+        ("HTR_BAT", "setpoint"),
+        ("BAT", "temp_op"),
+        ("BAT", "temp_survival"),
+        ("BAT", "temp_perf"),
+    ] {
+        for bad in [range("furlong"), range("W"), scalar(20.0, "degC")] {
+            let mut d = demo();
+            set_value(&mut d, part, attr, bad.clone());
+            for id in ["thermal.steady", "thermal.transient"] {
+                let missing = missing_paths(&d, id);
+                assert_eq!(missing, [format!("{part}.{attr}")], "{id}: {bad:?}");
+            }
+        }
+    }
+}
+
+/// 読めない値は、それを使わない解析を止めない（スラスタの定格・噴射の電力は推薬の計算に、搭載容量は送信の収支に使わない）。
+#[test]
+fn an_unreadable_value_does_not_stop_the_analyses_that_do_not_use_it() {
+    let mut d = demo();
+    for (part, attr) in [
+        ("EPT", "rated_firings"),
+        ("EPT", "rated_total_impulse"),
+        ("EPT", "power"),
+        ("OBC", "storage_capacity"),
+    ] {
+        set_value(&mut d, part, attr, scalar(-1.0, "furlong"));
+    }
+    for id in [
+        "propulsion.propellant",
+        "propulsion.dv_budget",
+        "propulsion.mass_properties",
+        "propulsion.orbit_history",
+        "comm.data_throughput",
+    ] {
+        assert_eq!(missing_paths(&d, id), [""; 0], "{id}");
+    }
+    let missing = missing_paths(&d, "propulsion.maneuvers");
+    assert_eq!(missing, ["EPT.power"]);
+}
+
+/// 書かれていないだけの任意の値は、これまでどおり不足にしない（部品と、部品が参照するカタログ品の両方から除く）。
+#[test]
+fn an_optional_value_that_is_not_written_is_not_missing() {
+    let mut d = demo();
+    for (part_id, attr) in [
+        ("BAT", "charge_efficiency"),
+        ("BAT", "discharge_efficiency"),
+        ("BAT", "temp_op"),
+        ("SP_PX", "packing_factor"),
+        ("SP_PX", "eol_factor"),
+        ("EPT", "rated_firings"),
+        ("EPT", "min_impulse_bit"),
+        ("EPT", "rated_total_impulse"),
+        ("EPT", "rated_firing_time"),
+        ("EPT", "power"),
+        ("HTR_BAT", "setpoint"),
+    ] {
+        let part = d.parts.get_mut(part_id).unwrap();
+        part.attr.remove(attr);
+        if let Some(item) = part.catalog.as_ref().and_then(|c| d.catalog.get_mut(c)) {
+            item.attr.remove(attr);
+        }
+        let resolved = fune_model::resolve(&d);
+        assert!(!written(&resolved.parts[part_id], attr), "{part_id}.{attr}");
+    }
+    for id in [
+        "power.energy_balance",
+        "power.orbit_generation",
+        "power.sizing",
+        "propulsion.maneuvers",
+        "propulsion.thruster_usage",
+        "thermal.steady",
+    ] {
+        assert!(missing_paths(&d, id).is_empty(), "{id}");
+    }
+}
+
+/// 負の定格の噴射回数は、「定格なし」にせず不足入力にする。
+#[test]
+fn a_negative_rated_firing_count_is_a_missing_input() {
+    let mut d = demo();
+    set_value(&mut d, "EPT", "rated_firings", scalar(-1.0, ""));
+    let missing = missing_paths(&d, "propulsion.thruster_usage");
+    assert_eq!(missing, ["EPT.rated_firings"]);
 }

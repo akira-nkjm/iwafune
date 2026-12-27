@@ -6,11 +6,12 @@ import { TextInput } from "@/kit/forms/TextInput";
 import { nodeLabel } from "@/lib/design";
 import { OpDialog } from "@/ops/OpDialog";
 import { useOpCheck } from "@/ops/use-op-check";
-import { groupIssue, groupOps, siblingParts } from "./group-ops";
+import { groupOps, siblingParts } from "./group-ops";
 
 /**
  * 同じ親の部品をグループにまとめる（部品ごとの MovePart）。開いた部品に印を付けた状態で、同じ親の部品から足し引きする。
- * グループの ID が無ければ親の下に作り、あれば（同じ親の下の）そのグループへ入れる。ID の規則と重複はサーバー（dry_run）が検査する。
+ * グループの ID が無ければ親の下に作り、あれば（同じ親の下の）そのグループへ入れる。ID の規則と重複・既存の部品の ID を断ることは
+ * サーバー（dry_run）が検査し、理由は `OpPreview` に出る。
  */
 export function GroupPartsDialog({
   design,
@@ -34,8 +35,7 @@ export function GroupPartsDialog({
   const siblings = siblingParts(design, part);
   const parent = part.parent;
   const ids = siblings.map((p) => p.id).filter((id) => checked.has(id));
-  const issue = groupIssue(design, group);
-  const ops = parent && group && ids.length > 0 && !issue ? groupOps(parent, group, ids) : null;
+  const ops = parent && group && ids.length > 0 ? groupOps(parent, group, ids) : null;
   const failed = useOpCheck(open ? ops : null).failed;
   const toggle = (id: string) =>
     setChecked((prev) => {
@@ -54,17 +54,12 @@ export function GroupPartsDialog({
       confirmLabel={tg.confirm}
       onDone={() => onDone(group)}
     >
-      <Field
-        label={tg.idLabel}
-        htmlFor={idField}
-        hint={tg.idHint}
-        error={issue === "part" ? tg.idIsPart : null}
-      >
+      <Field label={tg.idLabel} htmlFor={idField} hint={tg.idHint}>
         <TextInput
           id={idField}
           mono
           value={group}
-          invalid={failed || !!issue}
+          invalid={failed}
           placeholder="RW"
           onChange={(e) => setGroup(e.target.value)}
         />

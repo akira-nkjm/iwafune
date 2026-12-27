@@ -193,7 +193,7 @@ fn sequence_samples(
         .collect();
     let load = selected
         .iter()
-        .zip(&ctx.profile.lit)
+        .zip(&ctx.profile.load_lit)
         .map(|(mode, &lit)| {
             if lit {
                 mode.loads.0.value()
@@ -239,7 +239,7 @@ fn averaged_samples(
         .collect();
     let load = ctx
         .profile
-        .lit
+        .load_lit
         .iter()
         .map(|&lit| {
             weighted
@@ -284,8 +284,8 @@ fn averaged_samples(
     (load, generation, channels)
 }
 
-/// 日照中（`lit`）か日陰中の負荷の時間平均（台形則、`crate::spec::masked_time_mean`。その時間が無ければ 0）。
+/// 日照の負荷（`lit`）か蝕の負荷をかけている間の、負荷の時間平均（台形則、`crate::spec::masked_time_mean`。その時間が無ければ 0）。
 fn lit_mean(ctx: &Context, load: &[f64], lit: bool) -> Qty<Power> {
-    let mask: Vec<bool> = ctx.profile.lit.iter().map(|&l| l == lit).collect();
+    let mask: Vec<bool> = ctx.profile.load_lit.iter().map(|&l| l == lit).collect();
     Qty::from_raw(masked_time_mean(&ctx.profile.t, load, &mask).unwrap_or(0.0))
 }

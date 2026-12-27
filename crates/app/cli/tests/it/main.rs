@@ -40,6 +40,7 @@ mod parity_link_case_edit;
 mod parity_maneuver;
 mod parity_maneuver_delta_v;
 mod parity_mount_load;
+mod parity_nozzles;
 mod parity_orbit_libration;
 mod parity_orbit_source;
 mod parity_orbit_state;

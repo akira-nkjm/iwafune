@@ -4,7 +4,7 @@
 
 use fune_model::Design;
 use fune_ops::{ApplyOptions, Op, apply};
-use fune_projection::{Context, propulsion};
+use fune_projection::{Context, project_typed, propulsion};
 use sat_analysis::propulsion::{DvBudget, UnloadingNote};
 use sat_analysis::spec::Analysis;
 use std::path::Path;
@@ -208,6 +208,34 @@ fn a_phase_without_duration_that_cannot_be_evaluated_does_not_drop_the_others() 
     // 期間を与えれば、そのフェーズの不足は無視できない
     d.phases.get_mut("EXTRA").unwrap().duration = Some(fune_model::value::Quantity::new(1.0, "d"));
     let input = dv_budget_input(&d);
+    assert!(input.unloading.is_none());
+    assert_eq!(
+        input.unloading_note,
+        Some(UnloadingNote::UnloadingInputsMissing)
+    );
+}
+
+/// ホイールの値の形が誤っていても（`value.syntax`）、アンロードを足さずに理由を残し、ΔV と推薬の計算は止めない。
+#[test]
+fn a_malformed_wheel_value_leaves_out_the_unloading_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    demo_with_rcs(tmp.path());
+    let wheel = tmp.path().join("demo-6u/parts/aocs/RW/RW_X.toml");
+    let text = std::fs::read_to_string(&wheel).unwrap();
+    std::fs::write(
+        &wheel,
+        format!("{text}\n[attr.max_momentum]\nunit = \"N*m*s\"\n"),
+    )
+    .unwrap();
+    let mut d = fune_store::load(&tmp.path().join("demo-6u"))
+        .unwrap()
+        .design;
+    let aocs = d.analysis.aocs.as_mut().unwrap();
+    aocs.law.retain(|k, _| k == "NOMINAL");
+    assert_eq!(d.load_diagnostics.len(), 1, "{:?}", d.load_diagnostics);
+    let resolved = fune_model::resolve(&d);
+    let ctx = Context::bare(&d, &resolved);
+    let input = project_typed::<DvBudget>(&ctx).unwrap();
     assert!(input.unloading.is_none());
     assert_eq!(
         input.unloading_note,

@@ -52,6 +52,7 @@ export const catalogJa = {
     openDatasheet: "データシートを開く",
     source: "出典",
     addValue: "値を追加",
+    editInRow: "この品には、この値がもうあります。上の一覧の行で直してください。",
     attr: "属性",
     state: "状態",
     value: "値",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DesignView } from "@/api/types";
-import type { DiagramModel } from "../model";
+import { type DiagramModel, portId } from "../model";
 import { connectIntent, portNetsOf } from "./connect";
 
 const card = (part: string, ports: string[]) => ({
@@ -34,6 +34,44 @@ describe("connectIntent（ドラッグで繋ぐ）", () => {
   it("未接続のポートを、ネットにあるポートへ繋ぐと、そのネットへ参加する", () => {
     const intent = connectIntent(model, drag("TRX", "RF", "PCDU", "CAN1"), portNetsOf(design));
     expect(intent).toEqual({ kind: "join", part: "TRX", port: "RF", net: "CAN" });
+  });
+  it("点を描かないポート（まとめた線の先頭でないもの）へ落としても、そのポートのネットへ参加する", () => {
+    const bundled = {
+      ...model,
+      cards: [model.cards[0], { id: "card:PCDU", members: ["PCDU"], ports: [], bundled: ["CAN1"] }],
+    } as unknown as DiagramModel;
+    const c = {
+      source: "TRX",
+      sourceHandle: "TRX.RF",
+      target: "card:PCDU",
+      targetHandle: portId("card:PCDU", "CAN1"),
+    };
+    expect(connectIntent(bundled, c, portNetsOf(design))).toEqual({
+      kind: "join",
+      part: "TRX",
+      port: "RF",
+      net: "CAN",
+    });
+  });
+  it("分岐点とは、未接続のポートだけがつながる（ネットにあるポートを付け替えない）", () => {
+    const at = { ...model, junctions: [{ id: "junction:SA", net: "SA" }] } as DiagramModel;
+    const nets = portNetsOf(design);
+    const from = { source: "junction:SA", sourceHandle: null };
+    const to = (part: string, port: string) => ({ target: part, targetHandle: `${part}.${port}` });
+    expect(connectIntent(at, { ...from, ...to("TRX", "RF") }, nets)).toEqual({
+      kind: "join",
+      part: "TRX",
+      port: "RF",
+      net: "SA",
+    });
+    expect(connectIntent(at, { ...from, ...to("PCDU", "CAN1") }, nets).kind).toBe("invalid");
+    const back = {
+      source: "PCDU",
+      sourceHandle: "PCDU.CAN1",
+      target: "junction:SA",
+      targetHandle: null,
+    };
+    expect(connectIntent(at, back, nets).kind).toBe("invalid");
   });
   it("両方とも未接続なら新しいネット", () => {
     const intent = connectIntent(model, drag("TRX", "RF", "OBC", "CAN1"), portNetsOf(design));

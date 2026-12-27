@@ -6,6 +6,7 @@
 
 mod date;
 pub mod json;
+pub mod nozzle;
 mod text;
 pub mod units;
 
@@ -14,6 +15,7 @@ pub use json::{
     curve_from_json, is_quantity_json, quantity_from_json, quaternion_from_json, setting_to_json,
     vector_from_json,
 };
+pub use nozzle::{Nozzle, SiNozzle};
 pub use text::{
     list_from_text, list_to_text, number_to_text, number_unit_to_text, parse_clock_hours,
     parse_number_unit, provenance_from_text, provenance_to_text, quantity_from_text,
@@ -264,6 +266,8 @@ pub enum Value {
     Range(RangeValue),
     /// 1 変数の関数（引数と値の列。[`Curve`]）
     Curve(Curve),
+    /// 名前つきのノズル（1 部品に何本でも。[`Nozzle`]）
+    Nozzles(BTreeMap<String, Nozzle>),
     /// `tables/<ID>` の参照
     Table(String),
 }
@@ -281,6 +285,7 @@ impl Value {
             Value::Text(_) => ValueType::Text,
             Value::Range(_) => ValueType::Range,
             Value::Curve(_) => ValueType::Curve,
+            Value::Nozzles(_) => ValueType::Nozzles,
             Value::Table(_) => ValueType::Table,
         }
     }
@@ -313,6 +318,7 @@ enum_text! {
         Text = "text",
         Range = "range",
         Curve = "curve",
+        Nozzles = "nozzles",
         Table = "table",
     }
 }

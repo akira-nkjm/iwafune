@@ -41,6 +41,7 @@ fn balance(i: &SizingInput, o: &SizingOutput, area: f64, capacity: f64) -> Energ
         batteries: vec![battery],
         loads: i.loads.clone(),
         load_growth: Some(LoadGrowth::Included),
+        eclipse_load_threshold: i.eclipse_load_threshold,
         cases,
         sequence: i.sequence.clone(),
         sequence_timing: i.sequence_timing.clone(),

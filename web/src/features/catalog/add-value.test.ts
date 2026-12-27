@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AttributeDefView } from "@/api/types";
-import { addableAttributes, addTarget, selectAddAttr } from "./add-value";
+import type { AttributeDefView, ValueView } from "@/api/types";
+import { addableAttributes, addTarget, mustEditInRow, selectAddAttr } from "./add-value";
 
 const def = (id: string, input: AttributeDefView["input"], by_state = false) =>
   ({ id, input, by_state }) as AttributeDefView;
@@ -26,6 +26,20 @@ describe("カタログ品に足せる値", () => {
       text: "x",
     });
     expect(addTarget(byState, [], "", "")).toBeNull();
+  });
+});
+
+describe("mustEditInRow（書かれているベクトル・ノズルは、足さずに行で直す）", () => {
+  const written = { origin: "override", value: { type: "nozzles", nozzles: [] } } as unknown;
+  const unset = { origin: "unset", value: { type: "unset" } } as unknown;
+  it.each(["vector", "nozzles"] as const)("%s", (kind) => {
+    const attr = def("x", kind === "vector" ? { kind, dimension: null } : { kind });
+    expect(mustEditInRow(attr, written as ValueView)).toBe(true);
+    expect(mustEditInRow(attr, unset as ValueView)).toBe(false);
+    expect(mustEditInRow(attr, undefined)).toBe(false);
+  });
+  it("ほかの種類は、書かれていても足す操作で置き換えられる", () => {
+    expect(mustEditInRow(def("x", { kind: "text" }), written as ValueView)).toBe(false);
   });
 });
 

@@ -81,7 +81,7 @@ fn obstruction_list(
     let warnings: Vec<Check> = cones
         .iter()
         .flat_map(|c| obstruction_checks(c, joint_obstructions, sweeps))
-        .collect();
+        .fold(Vec::new(), merge_same_pair);
     if !warnings.is_empty() {
         return warnings;
     }
@@ -123,6 +123,23 @@ fn obstruction_list(
     )]
 }
 
+/// 同じ（担い手, 部品）の検査は 1 件にまとめる（ノズルごとの円錐が同じ部品に当たったとき。承知は組ごとなので判定は同じ）。
+fn merge_same_pair(mut out: Vec<Check>, next: Check) -> Vec<Check> {
+    match out.iter_mut().find(|c| c.key == next.key) {
+        Some(same) => same.message = format!("{}. Also: {}", same.message, next.message),
+        None => out.push(next),
+    }
+    out
+}
+
+/// 文に書く担い手の名前（ノズルの円錐なら、どのノズルかを添える）。
+fn carrier_text(c: &ConeReport) -> String {
+    match &c.nozzle {
+        Some(nozzle) => format!("{} (nozzle `{nozzle}`)", c.id),
+        None => c.id.clone(),
+    }
+}
+
 /// 範囲の 1 関節ぶんの文。
 fn range_text(r: &JointRangeObstruction) -> String {
     format!(
@@ -162,7 +179,7 @@ fn obstruction_checks(
     joint_obstructions: &[ConeRangeObstruction],
     sweeps: &[JointRangeSweep],
 ) -> Vec<Check> {
-    let mine = || joint_obstructions.iter().filter(|r| r.carrier == c.id);
+    let mine = || joint_obstructions.iter().filter(|r| r.is_of(c));
     let written = c.obstructions.iter().map(|o| {
         // 承知済みは判定を `ok` にして、承知であることと理由を文の頭に残す
         let (verdict, head) = match &o.reason {
@@ -186,7 +203,7 @@ fn obstruction_checks(
                 "{head}The box of {} lies inside the {} cone of {} (half angle {}, range {}): {} from the axis at the nearest, {} from the apex at the nearest. Boxes are larger than the real shapes, so the real part may not be in the cone (box approximation){range_note}",
                 o.part,
                 c.kind.text().0,
-                c.id,
+                carrier_text(c),
                 quantity_text::<Angle>(c.half_angle.value()),
                 quantity_text::<Length>(c.range.value()),
                 quantity_text::<Angle>(o.min_angle.value()),
@@ -218,7 +235,7 @@ fn range_check(c: &ConeReport, o: &ConeRangeObstruction, sweeps: &[JointRangeSwe
         format!(
             "{head}Outside the {} cone of {} (half angle {}, range {}) at the written pose, but over the joint range the box of {} lies inside it: {}. {}. Boxes are larger than the real shapes, so the real part may not be in the cone (box approximation)",
             c.kind.text().0,
-            c.id,
+            carrier_text(c),
             quantity_text::<Angle>(c.half_angle.value()),
             quantity_text::<Length>(c.range.value()),
             o.part,

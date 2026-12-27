@@ -43,6 +43,10 @@ pub struct JointRangeObstruction {
 pub struct ConeRangeObstruction {
     /// 円錐の担い手の部品
     pub carrier: String,
+    /// 1 部品に円錐が複数あるときの、どのノズルのものか（ノズルに分けていなければ無い）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub nozzle: Option<String>,
     /// 円錐に入る箱の部品
     pub part: String,
     /// 書かれた姿勢でも円錐に入っている部品か（そのときの行は円錐の `obstructions` にあり、ここは範囲で変わる様子を足す）
@@ -61,6 +65,11 @@ pub struct ConeRangeObstruction {
 }
 
 impl ConeRangeObstruction {
+    /// この円錐についての行か（担い手とノズルが同じ）。
+    pub fn is_of(&self, cone: &ConeReport) -> bool {
+        self.carrier == cone.id && self.nozzle == cone.nozzle
+    }
+
     /// 最悪の最小の角度（関節をまたいで最小）。
     pub fn worst_min_angle(&self) -> f64 {
         self.by_joint
@@ -105,7 +114,8 @@ pub(super) fn merge(
     let mut out: Vec<ConeRangeObstruction> = Vec::new();
     for joint in swept {
         for p in &joint.pairs {
-            let (carrier, part) = (&cones[p.cone].id, &boxes[p.part].id);
+            let (cone, part) = (&cones[p.cone], &boxes[p.part].id);
+            let carrier = &cone.id;
             let Some(row) = obstruction_of(&joint.sweep.id, &joint.angles, p) else {
                 continue;
             };
@@ -116,16 +126,14 @@ pub(super) fn merge(
             {
                 continue;
             }
-            if let Some(f) = out
-                .iter_mut()
-                .find(|f| (&f.carrier, &f.part) == (carrier, part))
-            {
+            if let Some(f) = out.iter_mut().find(|f| f.is_of(cone) && &f.part == part) {
                 f.by_joint.push(row);
                 continue;
             }
             let ack = find(acknowledged, carrier, part, true);
             out.push(ConeRangeObstruction {
                 carrier: carrier.clone(),
+                nozzle: cone.nozzle.clone(),
                 part: part.clone(),
                 at_written_pose: written.is_some(),
                 by_joint: vec![row],
@@ -145,7 +153,7 @@ pub(super) fn merge(
     out.sort_by(|x, y| {
         x.worst_min_angle()
             .total_cmp(&y.worst_min_angle())
-            .then_with(|| (&x.carrier, &x.part).cmp(&(&y.carrier, &y.part)))
+            .then_with(|| (&x.carrier, &x.nozzle, &x.part).cmp(&(&y.carrier, &y.nozzle, &y.part)))
     });
     out
 }

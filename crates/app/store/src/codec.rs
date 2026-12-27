@@ -8,6 +8,7 @@
 //! | クォータニオン | `{ w = 1.0, x = 0.0, y = 0.0, z = 0.0 }` |
 //! | 範囲 | `{ min = -20.0, max = 60.0, unit = "degC" }` |
 //! | 曲線（1 変数の関数） | `{ at = [0.0, 10.0], at_unit = "km^2/s^2", values = [480.0, 360.0], unit = "kg" }` |
+//! | ノズル | `[attr.nozzles]` の下に `a = { exhaust = { x, y, z }, position = { x, y, z, unit }, half_angle = { value, unit } }` を 1 行 1 本 |
 //! | 列挙・文字列・真偽 | `"al6061"`・`true`（出典を付けるなら `{ value = "al6061", from = … }`） |
 //! | 表 | `{ table = "SA_IV" }` |
 //!
@@ -15,8 +16,9 @@
 //! セルは `[attr.power]` の下に `on.value`・`on.from.source`…）。形は `crate::profile::lay_out` が決める。読み込みはどちらの形も同じ値になる。
 
 use crate::profile::lay_out;
+use fune_model::value::nozzle::{EXHAUST, HALF_ANGLE, POSITION, RESERVED_NAME};
 use fune_model::value::{
-    Authored, Curve, Provenance, Quantity, Quaternion, RangeValue, Scalar, Tensor3, Value,
+    Authored, Curve, Nozzle, Provenance, Quantity, Quaternion, RangeValue, Scalar, Tensor3, Value,
     ValueType, Vector3,
 };
 use std::collections::BTreeMap;
@@ -113,6 +115,12 @@ fn decode_table(t: &TomlTable, hint: Option<ValueType>) -> Result<Authored<Value
         return by_state(t).map(Authored::bare);
     }
     let from = provenance(t)?;
+    if hint == Some(ValueType::Nozzles) {
+        return Ok(Authored {
+            value: Value::Nozzles(nozzles(t)?),
+            from,
+        });
+    }
     let has = |k: &str| t.contains_key(k);
     let value = if has("value") {
         match t.get("value") {
@@ -168,6 +176,39 @@ fn decode_table(t: &TomlTable, hint: Option<ValueType>) -> Result<Authored<Value
         return by_state(t).map(Authored::bare);
     };
     Ok(Authored { value, from })
+}
+
+/// ノズル（名前 → 噴射の向き・位置・半角。`from` は属性全体の出典）。
+fn nozzles(t: &TomlTable) -> Result<BTreeMap<String, Nozzle>, String> {
+    t.iter()
+        .filter(|(name, _)| name.as_str() != RESERVED_NAME)
+        .map(|(name, raw)| {
+            // 整数で書いた成分も、ほかのベクトルと同じく読む（serde の f64 は TOML の整数も受ける）
+            let one: Nozzle = raw
+                .clone()
+                .try_into()
+                .map_err(|e| format!("Nozzle `{name}`: {e}"))?;
+            if one.half_angle.as_ref().is_some_and(|q| q.from.is_some()) {
+                return Err(format!(
+                    "Nozzle `{name}`: write the source (`from`) once for all nozzles"
+                ));
+            }
+            Ok((name.clone(), one))
+        })
+        .collect()
+}
+
+/// ノズル 1 本の行。
+fn encode_nozzle(n: &Nozzle) -> toml_edit::Value {
+    let mut t = InlineTable::new();
+    t.insert(EXHAUST, encode_vector(&n.exhaust, None));
+    if let Some(p) = &n.position {
+        t.insert(POSITION, encode_vector(p, None));
+    }
+    if let Some(h) = &n.half_angle {
+        t.insert(HALF_ANGLE, encode_quantity(h));
+    }
+    toml_edit::Value::InlineTable(t)
 }
 
 fn scalar(t: &TomlTable) -> Result<Scalar, String> {
@@ -428,6 +469,21 @@ pub fn encode_value(value: &Authored<Value>) -> Item {
         },
         Value::Range(r) => encode_range(r, from),
         Value::Curve(c) => encode_curve(c, from),
+        Value::Nozzles(nozzles) => {
+            if from.is_some() {
+                let mut t: InlineTable = nozzles
+                    .iter()
+                    .map(|(name, n)| (name.as_str(), encode_nozzle(n)))
+                    .collect();
+                push_from(&mut t, from);
+                return lay_out(toml_edit::Value::InlineTable(t), ATTR_DEPTH);
+            }
+            let mut table = Table::new();
+            for (name, n) in nozzles {
+                table.insert(name, Item::Value(encode_nozzle(n)));
+            }
+            return Item::Table(table);
+        }
         Value::Table(id) => {
             let mut t = InlineTable::new();
             t.insert("table", id.as_str().into());

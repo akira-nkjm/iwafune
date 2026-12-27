@@ -63,7 +63,7 @@ where $T$ is the orbital period in s. The span is $N$ orbits: the case's `orbits
 
 ### Illumination and eclipse
 
-The illumination fraction $\nu$ is the smaller of the fractions from the central body and its parent. Power treats $\nu\ge0.5$ as sunlight. The timeline adds geometrically located umbra and penumbra contacts, penumbra quadrature points and samples on both sides of $\nu=0.5$ to the base grid. A short umbra also gets an interior sample. Eclipse windows use the samples just inside the contacts, and averages and energy integrals use the elapsed time between samples.
+The illumination fraction $\nu$ is the smaller of the fractions from the central body and its parent. Power treats $\nu\ge0.5$ as sunlight (the threshold that switches the load can be set separately, see `power.energy_balance`). The timeline adds geometrically located umbra and penumbra contacts, penumbra quadrature points and samples on both sides of $\nu=0.5$ to the base grid. A short umbra also gets an interior sample. Eclipse windows use the samples just inside the contacts, and averages and energy integrals use the elapsed time between samples.
 
 ### Orbit averages
 
@@ -133,7 +133,7 @@ Equation (3) assumes that every part is in its highest state at the same moment.
 
 ### Checks and verdicts
 
-No criterion is applied. The warning keys `unassigned`, `missing_value` and `unknown_part` mark incomplete sums. An inconsistent state list (a share outside 0 to 1, `active` above `count` and the like) is an input error. Consumption against an allocation is judged by the [power budget](budgets.md).
+No criterion is applied. The warning keys `unassigned`, `missing_value` and `unknown_part` mark incomplete sums. An inconsistent state list (a share outside 0 to 1, `active` above `count` and the like) is an input error. Consumption against an allocation is judged by the [power budget](budgets.md). A part whose `power` is written but cannot be read (an unknown unit, a wrong dimension, or neither a value nor a value per state) is a missing input naming the part, for every analysis that uses the mode loads; it is not left out of the sums.
 
 ### Worked example
 
@@ -184,6 +184,8 @@ How much power does each solar panel deliver to the bus while the spacecraft is 
 | Albedo (optional) | $a$ | 1 (shown as %) | `analysis.power.albedo.value`; used only when `analysis.power.albedo.enabled` is true | the central body's default (Earth 0.30, Moon 0.12). The thermal cases' albedo is not read |
 | Cell response to reflected light | $r$ | 1 (shown as %) | `analysis.power.albedo.response` | 1 |
 | Joint of a panel | $\mathbf a,\mathbf t,\theta$ | 1, rad | `[joint]` on the panel's part or an ancestor in its mount chain, axis and direction in the body frame of the configuration in effect ([model.md §7.12](../model.md)) | none: the panel does not move |
+
+A `packing_factor` or `eol_factor` that is written but cannot be read (an unknown unit or a wrong dimension) is a missing input naming the panel; the default is used only when it is not written.
 
 `analysis.power.shadowing = false` switches shadowing off. `analysis.power.albedo.enabled = true` adds the sunlight reflected by the central body (equation 6b); it is off by default, and then no result changes. The typed input accepts a fixed `solar_flux` or a single body-frame Sun direction instead of an orbit.
 
@@ -424,14 +426,15 @@ Does the battery stay within its allowed depth of discharge (DoD), and does each
 | Generation, load | $P_\mathrm{gen},P_\mathrm{load}$ | W | `power.orbit_generation` (EOL) for the mode's law; `power.mode_load` (sunlit, eclipse) with growth | as there |
 | Capacity, voltage | $C,V$ | J, V | `battery` `capacity` times `count` (parts add), `voltage` | required |
 | Efficiencies, initial state of charge | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1 (shown as %) | `charge_efficiency`, `discharge_efficiency`, `analysis.power.initial_soc` | 1 |
+| Eclipse load threshold | $\nu_\mathrm{load}$ | 1 | `analysis.power.eclipse_load_threshold`, 0 to 1 | 0.5 |
 | Allowed DoD | $D_\mathrm{lim}$ | 1 (shown as %) | Requirement `at_most` verified by `power.energy_balance` / `dod` | required |
 | Charge power limit | $P_\mathrm{lim}$ | W | Typed input `max_charge_power` | no limit |
 
-Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default). An `active_sequence` that names no sequence is a missing input, not an empty sequence. A case that names a mode which does not exist is a missing input for every analysis, not a case without a mode. With a case that selects a mode, the attitude laws are read only for that mode, the modes of the sequence and the base mode, so an incomplete law of an unrelated mode does not stop the analysis.
+Other inputs: `analysis.power.base_mode` (else the first mode of the sequence), `analysis.power.active_sequence`, `[[sequence]]` and `[sequences.<name>]` (with `anchor`), mode `max_duration`, `when` and `start`, and the typed `load_growth` (growth included by default). An `active_sequence` that names no sequence is a missing input, not an empty sequence. A case that names a mode which does not exist is a missing input for every analysis, not a case without a mode. With a case that selects a mode, the attitude laws are read only for that mode, the modes of the sequence and the base mode, so an incomplete law of an unrelated mode does not stop the analysis. A `charge_efficiency` or `discharge_efficiency` that is written but cannot be read is a missing input naming the battery, not the default of 1.
 
 ### Equations
 
-The batteries form one lumped battery: capacities and charge limits add, and the other values come from the first battery (`battery_mismatch` warning if they differ). The energy stays between 0 and $C$ (surplus goes to a shunt, a deficit at zero energy is unserved). The load is the mode's mean sunlit or eclipse load chosen per sample by $\nu\ge0.5$.
+The batteries form one lumped battery: capacities and charge limits add, and the other values come from the first battery (`battery_mismatch` warning if they differ). The energy stays between 0 and $C$ (surplus goes to a shunt, a deficit at zero energy is unserved). The load is the mode's mean sunlit load where $\nu\ge\nu_\mathrm{load}$, and its eclipse load elsewhere: with 0 the eclipse load runs in the umbra only, with 1 from the first contact of the penumbra ($\nu_\mathrm{load}$ is compared after limiting it to $10^{-5}$ to $1-10^{-5}$, because $\nu$ carries rounding error at the contacts). Samples are added on both sides of the switch. The threshold moves only the load and the averages taken while the sunlit load runs; the eclipse windows, the sunlit fraction, the DoD per eclipse, mode timing anchored to an eclipse and every other analysis keep $\nu=0.5$. The time-series calculation of `power.sizing` uses the same threshold; its closed-form estimate does not.
 
 **Net power and rate.** $p$ is the net bus power in W and $\dot E$ the rate of change of the stored energy in W:
 
@@ -542,7 +545,7 @@ How large must the solar array and the battery be to support all operating modes
 | Battery strings | $N_\mathrm{bat}$ | 1 | `analysis.power.sizing.battery_strings` | 1 |
 | Sun distance | $d$ | m | `analysis.power.sizing.sun_distance` | 1 au for Earth and Moon; else the largest in the mission |
 
-Other inputs: `analysis.power.sizing.bus_voltage` with the panel attributes `cell_voltage` and `cell_current` gives cell counts. A case with a `mode` sizes that mode only, otherwise every mode (and the sequence, in the time-series branch).
+Other inputs: `analysis.power.sizing.bus_voltage` with the panel attributes `cell_voltage` and `cell_current` gives cell counts. A case with a `mode` sizes that mode only, otherwise every mode (and the sequence, in the time-series branch). A cell value that is written but cannot be read is a missing input naming the panel.
 
 ### Equations
 

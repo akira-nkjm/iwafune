@@ -1,7 +1,7 @@
-//! `propulsion.launch_window` の射影: 推進系の入力（`propulsion::maneuvers` と同じ。マヌーバの日付は `maneuver_dates` が読んだもの）に、
+//! `propulsion.launch_window` の射影: 推進系の入力（`propulsion::sequence` と同じ。マヌーバの日付は `maneuver_dates` が読んだもの）に、
 //! `analysis/propulsion.toml` の `[launch_window]` を写すだけ。既定値（窓・飛行時間・点の数）は解析が天体の組から決める。
 
-use super::maneuvers;
+use super::sequence;
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::quantity::setting_opt;
@@ -14,7 +14,7 @@ use sat_astro::time::Epoch;
 /// `propulsion.launch_window`。
 pub fn launch_window(ctx: &Context<'_>) -> Result<LaunchWindowInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let propulsion = maneuvers(ctx).map_err(|e| m.extend(e)).ok();
+    let propulsion = sequence(ctx).map_err(|e| m.extend(e)).ok();
     let written = ctx
         .design
         .analysis

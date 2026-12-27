@@ -70,6 +70,21 @@ fn resolve_part(design: &Design, part: &Part) -> ResolvedPart {
         ids.extend(item.attr.keys().map(|a| a.to_string()));
     }
     ids.extend(part.attr.keys().map(|a| a.to_string()));
+    // 形が誤っていて読み込みが除いた値も、書かれていない属性にしない
+    let malformed = [
+        Some(EntityKey::Part(part.id.to_string())),
+        part.catalog.clone().map(EntityKey::Catalog),
+    ];
+    for entity in malformed.iter().flatten() {
+        ids.extend(
+            design
+                .malformed_attrs
+                .get(entity)
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
+    }
     let attr: BTreeMap<String, ResolvedValue> = ids
         .into_iter()
         .map(|id| {
@@ -110,7 +125,9 @@ fn resolve_part(design: &Design, part: &Part) -> ResolvedPart {
     }
 }
 
-/// 1 つの属性を解決する（上書き → カタログ → 既定値）。
+/// 1 つの属性を解決する（上書き → カタログ → 既定値）。上書きの形が誤っていれば、カタログの値や既定値に黙って替えず、
+/// 読めない値にする。カタログの値の形が誤っているときは、上書きだけで値が決まる場合を除いて同じ。一部の状態だけを上書きして
+/// いれば、その状態の値は残して読めない値にする（書かれた値だけで分かる上限の違反を見落とさないため）。
 fn resolve_attr(
     design: &Design,
     part: &Part,
@@ -119,14 +136,48 @@ fn resolve_attr(
 ) -> ResolvedValue {
     let over = part.attr.get(id);
     let base = catalog.and_then(|c| c.attr.get(id).map(|b| (c, b)));
+    let part_key = EntityKey::Part(part.id.to_string());
+    if design.is_malformed(&part_key, id) {
+        return malformed_value(design, id, Origin::Override, &part_key);
+    }
+    let mut states_missing = false;
+    if let Some(item) = catalog {
+        let key = EntityKey::Catalog(item.id.clone());
+        if design.is_malformed(&key, id) {
+            let Some(over) = over else {
+                return malformed_value(design, id, Origin::Catalog, &key);
+            };
+            states_missing = leaves_states(design.part_states(part), &over.value);
+        }
+    }
     let authored = match (over, base) {
         (Some(o), Some((item, b))) => merge_by_state(design.part_states(part), item, b, o),
         (Some(o), None) => o.clone(),
         (None, Some((item, b))) => return catalog_value(design, item, id, b),
         (None, None) => return unset_or_default(design.attribute(id)),
     };
-    let loc = locate_attr(&design.source_map, EntityKey::Part(part.id.to_string()), id);
-    authored_value(design, id, authored, Origin::Override, None, loc)
+    let loc = locate_attr(&design.source_map, part_key, id);
+    ResolvedValue {
+        malformed: states_missing,
+        ..authored_value(design, id, authored, Origin::Override, None, loc)
+    }
+}
+
+/// 状態ごとの上書きが、書いていない状態を残すか（その状態の値はカタログから来る。[`merge_by_state`]）。
+fn leaves_states(states: &[String], over: &Value) -> bool {
+    matches!(over, Value::ByState(cells) if states.iter().any(|s| !cells.contains_key(s)))
+}
+
+/// 書かれているのに、形が誤っていて読み込みが除いた値（値は無い。`entity` はそれを書いた部品かカタログ品）。
+fn malformed_value(design: &Design, id: &str, origin: Origin, entity: &EntityKey) -> ResolvedValue {
+    ResolvedValue {
+        value: Cell::Unset,
+        origin,
+        evidence: Evidence::Unsourced,
+        loc: design.source_map.locate(entity, &["attr", id]),
+        malformed: true,
+        ..unset_or_default(design.attribute(id))
+    }
 }
 
 /// カタログ品に書かれた値を解決する（属性 ID → 値）。部品がその品を選んで上書きしていないときと同じ値
@@ -184,6 +235,7 @@ fn authored_value(
         from: authored.from.clone(),
         authored: Some(authored.value),
         loc,
+        malformed: false,
     }
 }
 
@@ -289,6 +341,7 @@ fn unset_or_default(def: Option<&AttributeDef>) -> ResolvedValue {
         authored: None,
         from: None,
         loc: None,
+        malformed: false,
     }
 }
 
@@ -334,6 +387,7 @@ pub fn si_value(value: &Value) -> Result<SiValue, ValueError> {
                 .map(|v| to_si(*v, &c.unit))
                 .collect::<Result<_, _>>()?,
         },
+        Value::Nozzles(n) => SiValue::Nozzles(crate::value::nozzle::si_nozzles(n)?),
         Value::Table(t) => SiValue::Table(t.clone()),
     })
 }

@@ -41,7 +41,11 @@ export function geometryFindings(result: AnalysisRunResult | null | undefined): 
   const written = cone.cones.flatMap((c) => c.obstructions.map((o) => ({ carrier: c.id, ...o })));
   // 関節の可動範囲だけで円錐に入る部品（承知は組ごとで、どちらにも効く）
   const ranged = (cone.joint_obstructions ?? []).filter((o) => !o.at_written_pose);
-  return [...written, ...ranged].map((o) => ({
+  // 所見と承知は（担い手, 部品）の組ごと。ノズルごとの円錐が同じ部品に当たっても 1 件にする
+  const pairs = new Map(
+    [...written, ...ranged].map((o) => [JSON.stringify([o.carrier, o.part]), o]),
+  );
+  return [...pairs.values()].map((o) => ({
     kind: "cone_clearance" as const,
     first: o.carrier,
     second: o.part,

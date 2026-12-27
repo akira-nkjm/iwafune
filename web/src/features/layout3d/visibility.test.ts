@@ -53,8 +53,9 @@ describe("太陽の矢印の補助", () => {
     expect(HEAT_SCENE_HELPERS.sun).toBe(true);
     expect(DEFAULT_SCENE_HELPERS.sun).toBe(false);
     expect(HEAT_SCENE_HELPERS.fov).toBe(false);
+    expect(HEAT_SCENE_HELPERS.plume).toBe(false);
     expect(visibleHelpers(true)).toContain("sun");
     expect(visibleHelpers(false)).not.toContain("sun");
-    expect(visibleHelpers(false)).toEqual(["fov", "origin", "grid", "gizmo", "wireframe"]);
+    expect(visibleHelpers(false)).toEqual(["fov", "plume", "origin", "grid", "gizmo", "wireframe"]);
   });
 });

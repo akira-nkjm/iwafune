@@ -19,4 +19,8 @@ roles: Array<Role>, choices: Array<Choice>,
 /**
  * 候補が無いときに足す CLI のコマンド
  */
-add_command: string | null, } | { "kind": "text" } | { "kind": "read_only", reason: AttrReadOnlyReason, };
+add_command: string | null, } | { "kind": "vector", 
+/**
+ * 次元の名前（無次元の方向なら単位なし）
+ */
+dimension: string | null, } | { "kind": "nozzles" } | { "kind": "text" } | { "kind": "read_only", reason: AttrReadOnlyReason, };
