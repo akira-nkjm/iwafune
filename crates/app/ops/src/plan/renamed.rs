@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use ts_rs::TS;
 
+mod text;
+use text::{Choice, Step, Text};
+
 /// 名前の変更の結果。`to` はサーバーが確定した ID（カタログ品はカタログ名を補った `<カタログ>/<ID>`）。
 /// GUI は打った文字列ではなくこれで、変更後の対象を選び直す。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -159,14 +162,6 @@ fn render(target: &Target, ids: &[String]) -> String {
     t.to_string()
 }
 
-/// 診断の比較に使う印（コード・対象の表示用のパス・文）。
-pub(super) type Key = (String, Option<String>, String);
-
-/// 診断の印。
-pub(super) fn key(d: &Diagnostic) -> Key {
-    (d.code.clone(), d.path(), d.message.clone())
-}
-
 /// 名前の変更 1 つ（変更前・変更後の ID と、変えるエンティティの種類）。作成の Op は `from` が空の `Rename`
 /// （[`Rename::created`]）で並べる。何も替えず、後の改名の判定（旧名の再利用）にだけ数える。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -218,102 +213,131 @@ pub(super) fn renames_of(design: &Design, ops: &[Op]) -> Vec<Rename> {
         .collect()
 }
 
-/// 変えた名前が同じ文字列の別の種類の ID（部品 `BUS` とモード `BUS` など）にも当たりうる上限（出現の数）。
-/// これを超えるときは「全部替える」と「何も替えない」の 2 通りだけ数える。
-const MAX_OCCURRENCES: usize = 8;
-/// 比べる印の数の上限（超えたら、全部替えた印だけにする）。
-const MAX_VARIANTS: usize = 4096;
-
-/// 適用前の診断の印として許す形。名前の変更 `renames`（Op の順）の ID を、出現ごとに「替える・替えない」の組み合わせで作る。
-/// 診断の文は ID の種類を持たないので、同じ文字列の別の種類の ID（名前を変えていないモードなど）を取り違えて、
-/// 有効な名前の変更を拒まないため。許す形を増やす分だけ、増えた error を見逃す側に寄るが、同じ文の error は元から
-/// あったものと同じ内容なので、見逃しは起きにくい。
-pub(super) fn through_renames(d: &Diagnostic, renames: &[Rename]) -> Vec<Key> {
-    let (code, path, message) = key(d);
-    let (paths, messages) = variants(path, &message, renames, d.target.as_ref());
-    let mut out = Vec::new();
-    for p in &paths {
-        for m in &messages {
-            out.push((code.clone(), p.clone(), m.clone()));
-        }
-    }
-    out
+/// 適用前の診断 1 つと、名前の変更で変わりうる範囲。適用後の診断がこの診断と同じものか（[`Followed::is`]）を判定する。
+/// 診断の文は ID の種類を持たないので、同じ文字列の別の種類の ID（名前を変えていないモードなど）や定型語を取り違えて
+/// 有効な名前の変更を拒まないよう、ID の出現ごとに「替える・替えない」の両方を許す。許す形を増やす分だけ、増えた error を
+/// 見逃す側に寄るが、同じ文の error は元からあったものと同じ内容なので、見逃しは起きにくい。
+/// 許す形の文字列は作らず、適用後の文と突き合わせる（[`Text`]。出現の数で組み合わせが増えないように）。
+pub(super) struct Followed {
+    code: String,
+    path: FollowedPath,
+    message: Text,
 }
 
-/// 対象のパス `path` と文 `message` の、名前の変更ごとの替える出現の選び方すべて（上限を超えたら全部替えるものと元のもの）。
-/// `target` は診断の対象。型付きの ID を持つ対象（[`slots_mut`]）のパスは、文字列の出現ではなく型付きの ID の場所ごとに
-/// 「替える・替えない」を選ぶ（取付点名・モードの行キーなど、同じ綴りの別の場所や別の種類の ID を書き換えない）。
-/// 改名が進むごとに、改名したエンティティ（同じ種類・同じ ID）の ID を新しい名前に更新して、次の改名の判定に引き継ぐ。
-fn variants(
-    path: Option<String>,
-    message: &str,
-    renames: &[Rename],
-    target: Option<&Target>,
-) -> (Vec<Option<String>>, Vec<String>) {
-    let mut paths: BTreeSet<Option<String>> = BTreeSet::from([path.clone()]);
-    let mut messages: BTreeSet<String> = BTreeSet::from([message.to_owned()]);
-    let mut held: Option<Vec<(&'static str, String)>> = target.and_then(target_ids);
-    let held0 = held.clone();
-    // パスが対象から作り直せるとき、型付きの ID の場所ごとの ID の組（形ごと）を持つ
-    let typed: Option<&Target> = target.filter(|t| {
-        path.as_deref() == Some(render(t, &typed_ids(&held)).as_str()) && held.is_some()
-    });
-    let kinds: Vec<&'static str> = held.iter().flatten().map(|&(kind, _)| kind).collect();
-    let mut slot_sets: BTreeSet<Vec<String>> = BTreeSet::new();
-    if typed.is_some() {
-        slot_sets.insert(typed_ids(&held));
-    }
-    for (i, r) in renames.iter().enumerate() {
-        let (reused, ambiguous) = forcing(renames, i, held.as_deref());
-        // パスで区別できるなら、強制はパスで足りる（替えたパスが、元の名前を引き継いだ別のエンティティのパスと区別する）。
-        // 文は ID と定型語（`active must be at most count` の `count`）を区別できないので強制しない
-        let pinned_by_path = pinned_by_path(&paths, r, held.as_deref());
-        let next_paths: BTreeSet<Option<String>> = if let Some(t) = typed {
-            slot_sets = slot_sets
-                .iter()
-                .flat_map(|ids| slot_step(&kinds, ids, r, reused))
-                .collect();
-            slot_sets.iter().map(|ids| Some(render(t, ids))).collect()
-        } else {
-            paths
-                .iter()
-                .flat_map(|p| match p {
-                    Some(p) => step(p, r, reused, ambiguous || reused)
-                        .into_iter()
-                        .map(Some)
-                        .collect(),
-                    None => vec![None],
-                })
-                .collect()
-        };
-        let next_messages: BTreeSet<String> = messages
-            .iter()
-            .flat_map(|m| step(m, r, reused && !pinned_by_path, ambiguous))
-            .collect();
-        if next_paths.len() > MAX_VARIANTS || next_messages.len() > MAX_VARIANTS {
-            // 組み合わせが多すぎるときは、全部替えた形だけにして打ち切る
-            let all = |text: &str| {
-                renames
-                    .iter()
-                    .fold(text.to_owned(), |t, r| replace_id(&t, &r.from, &r.to))
+/// 対象のパスの変わりうる範囲。型付きの ID を持つ対象（[`slots_mut`]）のパスは、文字列の出現ではなく型付きの ID の
+/// 場所ごとに「替える・替えない」を選ぶ（取付点名・モードの行キーなど、同じ綴りの別の場所や別の種類の ID を書き換えない）。
+enum FollowedPath {
+    /// 対象が無い
+    None,
+    /// 型付きの ID の場所から作ったパスすべて
+    Typed(BTreeSet<String>),
+    /// 種類を決められない対象のパス（文と同じく出現ごとに突き合わせる）
+    Untyped(Text),
+}
+
+impl Followed {
+    /// 適用前の診断 `d` に、名前の変更 `renames`（Op の順）を沿わせる。改名が進むごとに、改名したエンティティ
+    /// （同じ種類・同じ ID）の ID を新しい名前に更新して、次の改名の判定に引き継ぐ。
+    pub(super) fn new(d: &Diagnostic, renames: &[Rename]) -> Self {
+        let path = d.path();
+        let mut typed = d.target.as_ref().and_then(TypedPaths::new);
+        let mut held = d.target.as_ref().and_then(target_ids);
+        let mut path_steps: Vec<Step> = Vec::new();
+        let mut message_steps: Vec<Step> = Vec::new();
+        for (i, r) in renames.iter().enumerate() {
+            let (reused, ambiguous) = forcing(renames, i, held.as_deref());
+            // パスで区別できるなら、強制はパスで足りる（替えたパスが、元の名前を引き継いだ別のエンティティのパスと区別する）。
+            // 文は ID と定型語（`active must be at most count` の `count`）を区別できないので強制しない
+            let pinned = reused
+                && match (&typed, &path) {
+                    (Some(t), _) => t.pins(r),
+                    (None, Some(p)) => text::always_has(p, &path_steps, &r.from),
+                    (None, None) => false,
+                };
+            let step = |choice| Step {
+                from: r.from.clone(),
+                to: r.to.clone(),
+                choice,
             };
-            let all_path = match typed {
-                Some(t) => Some(render(t, &all_slots(&kinds, typed_ids(&held0), renames))),
-                None => path.as_deref().map(all),
-            };
-            return (vec![all_path], vec![all(message)]);
-        }
-        paths = next_paths;
-        messages = next_messages;
-        if let Some(h) = held.as_mut() {
-            for entry in h.iter_mut() {
-                if entry.0 == r.kind && entry.1 == r.from {
-                    entry.1.clone_from(&r.to);
+            path_steps.push(step(if reused { Choice::Some } else { Choice::Free }));
+            message_steps.push(step(match (reused && !pinned, ambiguous) {
+                (false, _) => Choice::Free,
+                (true, true) => Choice::Some,
+                (true, false) => Choice::All,
+            }));
+            if let Some(t) = typed.as_mut() {
+                t.advance(r, reused);
+            }
+            for (kind, id) in held.iter_mut().flatten() {
+                if *kind == r.kind && *id == r.from {
+                    id.clone_from(&r.to);
                 }
             }
         }
+        Self {
+            code: d.code.clone(),
+            path: match (typed, path) {
+                (Some(t), _) => FollowedPath::Typed(t.paths()),
+                (None, Some(p)) => FollowedPath::Untyped(Text::new(&p, &path_steps)),
+                (None, None) => FollowedPath::None,
+            },
+            message: Text::new(&d.message, &message_steps),
+        }
     }
-    (paths.into_iter().collect(), messages.into_iter().collect())
+
+    /// 適用後の診断 `after` は、この診断が名前の変更で変わったもの（または変わらなかったもの）か。
+    pub(super) fn is(&self, after: &Diagnostic) -> bool {
+        self.code == after.code
+            && match (&self.path, after.path()) {
+                (FollowedPath::None, None) => true,
+                (FollowedPath::Typed(paths), Some(p)) => paths.contains(&p),
+                (FollowedPath::Untyped(text), Some(p)) => text.becomes(&p),
+                _ => false,
+            }
+            && self.message.becomes(&after.message)
+    }
+}
+
+/// 型付きの ID を持つ対象のパスの、ID の組（形ごと）。ID の場所は対象ごとに 2 つまでなので、組は増え続けない。
+struct TypedPaths<'a> {
+    target: &'a Target,
+    kinds: Vec<&'static str>,
+    sets: BTreeSet<Vec<String>>,
+}
+
+impl<'a> TypedPaths<'a> {
+    fn new(target: &'a Target) -> Option<Self> {
+        let (kinds, ids): (Vec<_>, Vec<_>) = target_ids(target)?.into_iter().unzip();
+        Some(Self {
+            target,
+            kinds,
+            sets: BTreeSet::from([ids]),
+        })
+    }
+
+    fn paths(&self) -> BTreeSet<String> {
+        self.sets
+            .iter()
+            .map(|ids| render(self.target, ids))
+            .collect()
+    }
+
+    /// 改名 `r` を強制するとき、対象のパスの形だけで、元の名前を引き継いだ別のエンティティの診断と区別できるか。
+    /// 強制するのは、診断の対象が改名するエンティティ（同じ種類・同じ ID）を指すときだけ（[`forcing`]）なので、実際のパスは
+    /// `from` を含む形で、`from` を含まない形は前の改名で「替えない」を選んだ形（中間名を経由した改名の、改名しなかった場合）。
+    /// どれか 1 つの形に `from` があれば足りる。
+    fn pins(&self, r: &Rename) -> bool {
+        self.paths().iter().any(|p| text::has_id(p, &r.from))
+    }
+
+    /// 改名 `r` を当てた形に進める。
+    fn advance(&mut self, r: &Rename, forced: bool) {
+        self.sets = self
+            .sets
+            .iter()
+            .flat_map(|ids| slot_step(&self.kinds, ids, r, forced))
+            .collect();
+    }
 }
 
 /// 型付きの ID の組 `ids` に、改名 `r` を当てた形すべて。`forced`（元の名前を後の改名が引き継ぐ）なら、替えた形だけ。
@@ -339,50 +363,6 @@ fn slot_step(kinds: &[&str], ids: &[String], r: &Rename, forced: bool) -> Vec<Ve
     }
 }
 
-/// 型付きの ID の組に、改名をすべて当てた形。
-fn all_slots(kinds: &[&str], ids: Vec<String>, renames: &[Rename]) -> Vec<String> {
-    renames.iter().fold(ids, |ids, r| {
-        ids.into_iter()
-            .enumerate()
-            .map(|(j, id)| {
-                if kinds[j] == r.kind && id == r.from {
-                    r.to.clone()
-                } else {
-                    id
-                }
-            })
-            .collect()
-    })
-}
-
-/// 診断の対象が持つ型付きの ID だけ（種類は捨てる）。
-fn typed_ids(held: &Option<Vec<(&'static str, String)>>) -> Vec<String> {
-    held.iter().flatten().map(|(_, id)| id.clone()).collect()
-}
-
-/// 改名 `r` を強制するとき、対象のパスの形だけで、元の名前を引き継いだ別のエンティティの診断と区別できるか。
-/// パスの無い形があれば区別できない。診断の対象が改名するエンティティ（同じ種類・同じ ID）を指すなら、実際のパスは
-/// `from` を含む形で、`from` を含まない形は前の改名で「替えない」を選んだ形（中間名を経由した改名の、改名しなかった場合）
-/// なので、どれか 1 つの形に `from` があれば足りる。対象の種類を決められないときは、どの形にも `from` があることを求める。
-fn pinned_by_path(
-    paths: &BTreeSet<Option<String>>,
-    r: &Rename,
-    held: Option<&[(&'static str, String)]>,
-) -> bool {
-    let has_from = |p: &Option<String>| {
-        p.as_deref()
-            .is_some_and(|p| !id_spans(p, &r.from).is_empty())
-    };
-    if !paths.iter().all(Option::is_some) {
-        return false;
-    }
-    if held.is_some_and(|h| h.iter().any(|(k, id)| *k == r.kind && *id == r.from)) {
-        paths.iter().any(has_from)
-    } else {
-        paths.iter().all(has_from)
-    }
-}
-
 /// 改名 `renames[i]` で、替えた形だけにするか（`reused`）と、少なくとも 1 か所替えた形に絞るか（`ambiguous`）。
 fn forcing(renames: &[Rename], i: usize, held: Option<&[(&'static str, String)]>) -> (bool, bool) {
     let r = &renames[i];
@@ -401,114 +381,23 @@ fn forcing(renames: &[Rename], i: usize, held: Option<&[(&'static str, String)]>
     (reused, ambiguous)
 }
 
-/// 改名 `r` 1 つで `text` から作る形。`forced` なら替えた形だけ（`ambiguous` なら、少なくとも 1 か所替えた形）。
-fn step(text: &str, r: &Rename, forced: bool, ambiguous: bool) -> Vec<String> {
-    if !forced {
-        replace_some(text, &r.from, &r.to)
-    } else if ambiguous {
-        let mut v = replace_some(text, &r.from, &r.to);
-        if v.len() > 1 {
-            v.retain(|s| s != text);
-        }
-        v
-    } else {
-        vec![replace_id(text, &r.from, &r.to)]
-    }
-}
-
-/// `text` の中の独立した `from` の出現のうち、選んだものだけを `to` に替えた文字列すべて（選ばない形を含む）。
-fn replace_some(text: &str, from: &str, to: &str) -> Vec<String> {
-    let spans = id_spans(text, from);
-    if spans.is_empty() {
-        return vec![text.to_owned()];
-    }
-    if spans.len() > MAX_OCCURRENCES {
-        return vec![text.to_owned(), replace_id(text, from, to)];
-    }
-    (0..1usize << spans.len())
-        .map(|mask| {
-            let mut out = String::with_capacity(text.len());
-            let mut at = 0;
-            for (i, &(start, end)) in spans.iter().enumerate() {
-                out.push_str(&text[at..start]);
-                out.push_str(if mask >> i & 1 == 1 {
-                    to
-                } else {
-                    &text[start..end]
-                });
-                at = end;
-            }
-            out.push_str(&text[at..]);
-            out
-        })
-        .collect()
-}
-
-/// `text` の中の、ID として独立している `from` の位置（開始, 終了）。
-fn id_spans(text: &str, from: &str) -> Vec<(usize, usize)> {
-    if from.is_empty() {
-        return Vec::new();
-    }
-    let mut spans = Vec::new();
-    let mut pos = 0;
-    while let Some(found) = text[pos..].find(from) {
-        let start = pos + found;
-        let end = start + from.len();
-        let before = text[..start].chars().next_back();
-        let after = text[end..].chars().next();
-        if !before.is_some_and(is_id_char) && !after.is_some_and(is_id_char) {
-            spans.push((start, end));
-        }
-        pos = end;
-    }
-    spans
-}
-
-/// ID に使う文字（英数字・`_`・`-`）。これに続く・先立つ文字の中には ID の一部を置き換えない。
-fn is_id_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_' || c == '-'
-}
-
-/// `text` の中の、ID として独立している `from` を全部 `to` に替える（`RW` は `RW_X` の一部には当たらない）。
-fn replace_id(text: &str, from: &str, to: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut at = 0;
-    for (start, end) in id_spans(text, from) {
-        out.push_str(&text[at..start]);
-        out.push_str(to);
-        at = end;
-    }
-    out.push_str(&text[at..]);
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn replaces_only_whole_ids() {
-        assert_eq!(replace_id("RW_X.mass", "RW_X", "RW_Y"), "RW_Y.mass");
-        assert_eq!(
-            replace_id("part `RW` and RW_X", "RW", "W"),
-            "part `W` and RW_X"
-        );
-        assert_eq!(replace_id("A A.b xA", "A", "B"), "B B.b xA");
-        assert_eq!(replace_id("AA A", "A", "B"), "AA B");
-        assert_eq!(replace_id("abc", "", "x"), "abc");
-    }
 
     /// 部品 `BUS` を改名するとき、名前を変えていないモード `BUS` の error の文は、そのままの形も許される。
     #[test]
     fn a_same_named_entity_of_another_kind_keeps_its_text() {
         let d = Diagnostic::error("mode.empty", "mode `BUS` has no states");
         let renames = [Rename::new("BUS", "BUS2", "part")];
-        let keys = through_renames(&d, &renames);
-        assert!(keys.contains(&key(&d)), "{keys:?}");
+        let followed = Followed::new(&d, &renames);
+        let is = |message: &str| followed.is(&Diagnostic::error("mode.empty", message));
+        assert!(is("mode `BUS` has no states"));
         // 部品の側の改名に追従した形も許される
-        assert!(keys.iter().any(|k| k.2 == "mode `BUS2` has no states"));
-        // 無関係な文は許さない
-        assert!(!keys.iter().any(|k| k.2 == "mode `BUS3` has no states"));
+        assert!(is("mode `BUS2` has no states"));
+        // 無関係な文・別のコードは許さない
+        assert!(!is("mode `BUS3` has no states"));
+        assert!(!followed.is(&Diagnostic::error("mode.other", "mode `BUS` has no states")));
     }
 
     /// カタログ名を省いた古い形の Op でも、診断に出る `<カタログ>/<ID>` の形に揃う。
