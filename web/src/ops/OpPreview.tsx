@@ -19,16 +19,19 @@ const FRAME =
  */
 export function OpPreview({
   ops,
+  revision,
   compact = false,
   reserve = false,
 }: {
   ops: Op[] | null;
+  /** `ops` を作るのに読んだ設計の revision（確定にも渡すとき） */
+  revision?: string;
   compact?: boolean;
   /** 操作がまだ無い間も、通常の形の枠（高さ）を空けておく。操作が決まったとき、下のボタンが動かないように */
   reserve?: boolean;
 }) {
   const t = useT();
-  const check = useOpCheck(ops);
+  const check = useOpCheck(ops, revision);
   if (!ops || ops.length === 0) {
     return reserve && !compact ? (
       <div className={cn(FRAME, "text-ink-3")}>

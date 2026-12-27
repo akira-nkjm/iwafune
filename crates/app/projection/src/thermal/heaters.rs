@@ -5,13 +5,13 @@
 use super::thermal_nodes;
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use crate::parts::state_values;
+use crate::parts::state_values_written;
 use fune_model::Target;
 use fune_model::design::ThermalSettings;
 use fune_model::resolve::{ResolvedPart, SiValue};
 use fune_model::role::STATE_MAIN;
 use sat_analysis::thermal::ThermalHeater;
-use sat_units::typed::{Power, Qty};
+use sat_units::typed::{Power, Temperature};
 
 /// 部品がサーモスタット付きのヒータか（`setpoint` が範囲で書かれている）。
 pub(super) fn is_thermostat(ctx: &Context<'_>, p: &ResolvedPart) -> bool {
@@ -37,7 +37,7 @@ pub(super) fn heat_nodes<'a>(
     out
 }
 
-/// サーモスタット付きのヒータ（節点が決まる部品だけ）。オンの電力が無ければ不足入力。
+/// サーモスタット付きのヒータ（節点が決まる部品だけ）。オンの電力が無い・設定温度が読めなければ不足入力。
 pub fn heaters(
     ctx: &Context<'_>,
     s: &ThermalSettings,
@@ -49,22 +49,24 @@ pub fn heaters(
         let Some(p) = ctx.resolved.parts.get(pid) else {
             continue;
         };
-        let Some(SiValue::Range { min, max }) = ctx.attr(p, "setpoint") else {
+        // 書かれているのに読めない設定温度は、サーモスタットの無いヒータにせず不足入力にする
+        let why = "Heater set point (a range of temperatures)";
+        let Some((on_below, off_above)) = ctx.range_written::<Temperature>(p, "setpoint", why, m)
+        else {
             continue;
         };
-        let power = state_values::<Power>(ctx, p, "power").and_then(|v| v.get(STATE_MAIN));
-        let Some(power) = m.need(
-            power,
-            Target::attr(pid, "power"),
-            "Power of the heater in the on state (the thermostat heat)",
-        ) else {
+        // 使わない状態だけが読めないときも不足入力にする（同じ理由にして、オンの電力も無いときに 2 件にしない）
+        let why = "Power of the heater (the thermostat heat is the value of the on state)";
+        let power =
+            state_values_written::<Power>(ctx, p, "power", why, m).and_then(|v| v.get(STATE_MAIN));
+        let Some(power) = m.need(power, Target::attr(pid, "power"), why) else {
             continue;
         };
         out.push(ThermalHeater {
             id: p.id.clone(),
             node,
-            on_below: Qty::from_raw(*min),
-            off_above: Qty::from_raw(*max),
+            on_below,
+            off_above,
             power,
             count: p.count_or_one(),
             redundancy: crate::parts::redundancy(p),

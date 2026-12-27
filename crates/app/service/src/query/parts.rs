@@ -1,8 +1,8 @@
 //! 部品の表示（一覧の行・1 部品の全情報・1 つの値）。
 
 use crate::dto::{
-    AttrSection, DiagnosticCounts, DiagnosticView, PartRow, PartView, PartsQuery, PortView,
-    ValueAnswer, ValueQuery,
+    AttrSection, DiagnosticCounts, DiagnosticView, PartConeView, PartRow, PartView, PartsQuery,
+    PortView, ValueAnswer, ValueQuery,
 };
 use crate::error::{Result, ServiceError};
 use crate::query::values::value_view;
@@ -80,11 +80,28 @@ pub(crate) fn part_row(
             .and_then(|p| p.joint.as_ref())
             .map(super::pose::joint_view),
         body: super::pose::body_pose_view(design, posed, (part, rp_posed), (&unit, configuration)),
+        cones: cones(design, posed, rp_posed),
         states: rp.states.clone(),
         file: file_of(design, EntityKey::Part(rp.id.clone())),
         // 置き場所の区間はディレクトリの規約（`fune_store::layout`）が親の連鎖から作る（パスの文字列は分解しない）
         dir: fune_store::layout::dirs_for_parent(design, rp.parent.as_ref()),
     }
+}
+
+/// 3D に描く円錐（部品座標。読み方と頂点の規則は遮りの判定と同じ `fune_projection::structure::drawn_cones`）。
+fn cones(design: &Design, posed: &Resolved, rp: &ResolvedPart) -> Vec<PartConeView> {
+    let ctx = fune_projection::Context::bare(design, posed);
+    fune_projection::structure::drawn_cones(&ctx, rp)
+        .into_iter()
+        .map(|c| PartConeView {
+            kind: c.kind,
+            attr: c.attr,
+            nozzle: c.nozzle,
+            apex: c.apex.to_array(),
+            axis: c.axis.to_array(),
+            half_angle: c.half_angle,
+        })
+        .collect()
 }
 
 /// 部品の一覧（絞り込み付き）。

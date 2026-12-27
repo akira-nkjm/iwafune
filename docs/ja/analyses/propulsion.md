@@ -22,7 +22,7 @@
 - 最初の軌道は設計の軌道（`conditions/orbit.toml`）で、ケプラー要素に直して使います。時刻、慣性軸、伝播法は[軌道の共通の前提](orbit.md)にあります。
 - マヌーバは `maneuvers/` のファイルです。順序は `Design::ordered_maneuvers` で決まり、`after` のないマヌーバが ID 順に先頭に並び、続くマヌーバは `after` でつなぎます。マヌーバの出発天体は、この順で前のマヌーバが替えた中心天体で、`after` でつながっているかは問いません。データモデルは[設計モデル §7.7](../../model.md)にあります。
 - 乾燥質量は `analysis.propulsion.dry_mass` です。設定がなければ部品の質量特性の総質量を使います。`propulsion.mass_properties` は常に部品の項目を使います。
-- スラスタは役割 `propulsion_thruster` の部品と、マヌーバが `thruster` で指す部品で、`thrust`（N）と `isp`（s）が必須です。タンクは役割 `propellant_tank` の部品で、`tank_volume` が必須、`propellant_mass`（搭載量）は任意です。
+- スラスタは役割 `propulsion_thruster` の部品と、マヌーバが `thruster` で指す部品で、`thrust`（N）と `isp`（s）が必須です。タンクは役割 `propellant_tank` の部品で、`tank_volume` が必須、`propellant_mass`（搭載量）は任意です。任意の値（スラスタの定格、`min_impulse_bit`、`power`、タンクの `propellant_mass`、`propellant_density`）が書かれているのに読めないときは、値がないことにせず、部品を名指しした入力不足にします。負の `rated_firings` も同じです。このページの解析のうち、定格と `min_impulse_bit` を読むのは `propulsion.thruster_usage` だけ、`power` を読むのは `propulsion.maneuvers` だけなので、ほかの解析は止まりません。
 - `thruster` のないマヌーバは ΔV だけを求めます（注記 `no_thruster`）。
 - 設定は `analysis.propulsion.dry_mass`、`dv_margin`（既定 0.10）、`residual_fraction`（既定 0.03）、`[launch_window]` の表です。既定値は projection ではなく `crates/lib/analysis/src/propulsion/input.rs` に置いてあります。
 
@@ -113,7 +113,7 @@ flowchart LR
 
 *計算したアンロード分は区分 `unloading` に書いた余裕へ加算します。*
 
-**区間ごとのアンロード。** 区間は、期間のあるフェーズがあればフェーズの順で（期間のないフェーズは、アンロードの入力を作れるときは区間として一覧に載せますが数えません。作れないときに限って、寄与が 0 なので区間にせず、ほかの区間を止めません。例外は未定義の形態を参照するフェーズで、不足入力になるため、アンロード全体が `unloading_inputs_missing` になります）、なければ設計の軌道とミッション期間の 1 区間です。区間ごとに `aocs.rw_unloading` で機体の正負の軸方向と対角方向をサンプルにします。RCS がすべてのサンプルでアンロードできるなら、最も推薬を必要とする方向が 1 日あたりの ΔV $u_j$（m/s 毎日）を決めます。$\mathbf H_\mathrm{sec}$ は周期 $P$ の 1 周回に溜まる永年の角運動量、$T_\mathrm{day}=86400$ s とします。
+**区間ごとのアンロード。** 区間は、期間のあるフェーズがあればフェーズの順で（期間のないフェーズは、アンロードの入力を作れるときは区間として一覧に載せますが数えません。作れないときに限って、寄与が 0 なので区間にせず、ほかの区間を止めません。未定義の形態を参照するフェーズも同じです。期間のあるフェーズに同じ不足があれば、アンロード全体が `unloading_inputs_missing` になります）、なければ設計の軌道とミッション期間の 1 区間です。区間ごとに `aocs.rw_unloading` で機体の正負の軸方向と対角方向をサンプルにします。RCS がすべてのサンプルでアンロードできるなら、最も推薬を必要とする方向が 1 日あたりの ΔV $u_j$（m/s 毎日）を決めます。$\mathbf H_\mathrm{sec}$ は周期 $P$ の 1 周回に溜まる永年の角運動量、$T_\mathrm{day}=86400$ s とします。
 
 ```math
 H_\mathrm{day}=\frac{\lVert\mathbf H_\mathrm{sec}\rVert\,T_\mathrm{day}}{P},\qquad

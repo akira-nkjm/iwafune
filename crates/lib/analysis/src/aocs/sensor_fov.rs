@@ -214,6 +214,7 @@ impl Analysis for SensorFov {
         let mut series = Series {
             t: t.clone(),
             channels: Vec::new(),
+            shadows: timeline::caster_windows(input.timeline.orbit(), &samples),
         };
         let mut sensors = Vec::new();
         for s in &input.sensors {

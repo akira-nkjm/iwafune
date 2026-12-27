@@ -3,4 +3,4 @@
 /**
  * 欄で直せない理由（値の型。`fune set` か TOML で直す）。
  */
-export type AttrReadOnlyReason = "vector" | "quaternion" | "tensor" | "range" | "curve" | "table";
+export type AttrReadOnlyReason = "quaternion" | "tensor" | "range" | "curve" | "table";

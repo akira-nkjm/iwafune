@@ -27,14 +27,25 @@ export function toggleHidden(hidden: ReadonlySet<string>, ids: readonly string[]
   return next;
 }
 
-/** 補助の表示の種類（視野の円錐・原点の軸・地面の格子・画面隅の軸・太陽の矢印・枠線だけの表示）。太陽の矢印は太陽方向を渡したときだけ出す（`sunHelper`） */
-export const SCENE_HELPERS = ["fov", "origin", "grid", "gizmo", "sun", "wireframe"] as const;
+/** 補助の表示の種類（視野の円錐・噴流の円錐・原点の軸・地面の格子・画面隅の軸・太陽の矢印・枠線だけの表示）。太陽の矢印は太陽方向を渡したときだけ出す（`sunHelper`） */
+export const SCENE_HELPERS = [
+  "fov",
+  "plume",
+  "origin",
+  "grid",
+  "gizmo",
+  "sun",
+  "wireframe",
+] as const;
 export type SceneHelper = (typeof SCENE_HELPERS)[number];
+/** 円錐の表示の種類 */
+export type ConeHelper = Extract<SceneHelper, "fov" | "plume">;
 export type SceneHelpers = Record<SceneHelper, boolean>;
 
-/** 既定では視野と画面隅の軸だけ出す（原点の軸と地面の格子は、必要なときに出す） */
+/** 既定では視野と噴流と画面隅の軸だけ出す（原点の軸と地面の格子は、必要なときに出す） */
 export const DEFAULT_SCENE_HELPERS: SceneHelpers = {
   fov: true,
+  plume: true,
   origin: false,
   grid: false,
   gizmo: true,
@@ -44,12 +55,13 @@ export const DEFAULT_SCENE_HELPERS: SceneHelpers = {
 };
 
 /**
- * 熱の画像の既定: 視野の円錐は温度の色に重なって読みにくいので、最初は出さない（ボタンで出せる）。
+ * 熱の画像の既定: 視野と噴流の円錐は温度の色に重なって読みにくいので、最初は出さない（ボタンで出せる）。
  * 太陽の矢印は、太陽方向を渡したとき（非定常）に最初から出す。
  */
 export const HEAT_SCENE_HELPERS: SceneHelpers = {
   ...DEFAULT_SCENE_HELPERS,
   fov: false,
+  plume: false,
   sun: true,
 };
 

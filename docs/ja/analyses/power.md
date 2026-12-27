@@ -63,7 +63,7 @@ $T$ は軌道周期（s）です。期間は $N$ 周で、$N$ はケースの `o
 
 ### 照度と蝕
 
-照度率 $\nu$ は中心天体と親の天体の照度率のうち小さいほうです。$\nu\ge0.5$ を日照中とします。時系列は基本格子に、幾何で求めた半影と本影の境界、半影の積分用の点、$\nu=0.5$ の両側の点を足します。短い本影にも内部のサンプルを置きます。蝕の区間は日陰側の境界サンプルから求め、平均とエネルギーの積分には実際のサンプル間隔を使います。
+照度率 $\nu$ は中心天体と親の天体の照度率のうち小さいほうです。$\nu\ge0.5$ を日照中とします（負荷を切り替えるしきい値は別に設定できます。`power.energy_balance` を参照）。時系列は基本格子に、幾何で求めた半影と本影の境界、半影の積分用の点、$\nu=0.5$ の両側の点を足します。短い本影にも内部のサンプルを置きます。蝕の区間は日陰側の境界サンプルから求め、平均とエネルギーの積分には実際のサンプル間隔を使います。
 
 ### 周回平均
 
@@ -133,7 +133,7 @@ P_\mathrm{peak}=\sum_i (1+g_i)\left(\max_{s:\,f_{is}>0}\,a_i\,p_{is}\;+\;(N_i-a_
 
 ### 検査と判定
 
-判定の基準は適用しません。警告のキー `unassigned`、`missing_value`、`unknown_part` が合計の不完全さを示します。状態の一覧が矛盾する場合（0〜1 を外れた割合、`count` を超える `active` など）は入力エラーです。配分との比較は[電力バジェット](budgets.md)で判定します。
+判定の基準は適用しません。警告のキー `unassigned`、`missing_value`、`unknown_part` が合計の不完全さを示します。状態の一覧が矛盾する場合（0〜1 を外れた割合、`count` を超える `active` など）は入力エラーです。配分との比較は[電力バジェット](budgets.md)で判定します。`power` が書かれているのに読めない部品（未知の単位、次元違い、値でも状態ごとの値でもないもの）は、合計から外さず、部品を名指しする不足入力にします。モードの負荷を使うどの解析でも同じです。
 
 ### 計算例
 
@@ -184,6 +184,8 @@ P_\mathrm{peak}=\sum_i (1+g_i)\left(\max_{s:\,f_{is}>0}\,a_i\,p_{is}\;+\;(N_i-a_
 | アルベド（任意） | $a$ | 1（% 表示） | `analysis.power.albedo.value`。`analysis.power.albedo.enabled` が true のときだけ使います | 中心天体の既定値（地球 0.30、月 0.12）。熱のケースのアルベドは読みません |
 | 反射光へのセルの感度 | $r$ | 1（% 表示） | `analysis.power.albedo.response` | 1 |
 | パネルの関節 | $\mathbf a,\mathbf t,\theta$ | 1、rad | パネルの部品、または取付の連鎖の祖先の `[joint]`。軸と方向は有効な形態の機体座標系で（[model.md §7.12](../model.md)） | なし（パネルは動かない） |
+
+`packing_factor` と `eol_factor` は、書かれているのに読めない（未知の単位、次元違い）とき、パネルを名指しした入力不足です。既定値を使うのは、書かれていないときだけです。
 
 `analysis.power.shadowing = false` で遮蔽を切ります。`analysis.power.albedo.enabled = true` で、中心天体が反射した太陽光を足します（式 6b）。既定はオフで、オフならどの結果も変わりません。型付きの入力では軌道の代わりに固定の `solar_flux` や機体座標系の太陽方向 1 つを渡せます。
 
@@ -424,14 +426,15 @@ E_\mathrm{orbit}=\bar P\,T,\qquad
 | 発電、負荷 | $P_\mathrm{gen},P_\mathrm{load}$ | W | モードの姿勢則での `power.orbit_generation`（EOL）、成長余裕込みの `power.mode_load`（日照中と蝕中） | そこと同じ |
 | 容量、電圧 | $C,V$ | J、V | `battery` の `capacity` に `count` を掛けた値（部品は加算）、`voltage` | 必須 |
 | 効率、初期の充電状態 | $\eta_\mathrm{ch},\eta_\mathrm{dis},s_0$ | 1（% で表示） | `charge_efficiency`、`discharge_efficiency`、`analysis.power.initial_soc` | 1 |
+| 蝕の負荷に切り替えるしきい値 | $\nu_\mathrm{load}$ | 1 | `analysis.power.eclipse_load_threshold`、0〜1 | 0.5 |
 | 許容 DoD | $D_\mathrm{lim}$ | 1（% で表示） | `power.energy_balance` の `dod` で検証する `at_most` の要求 | 必須 |
 | 充電電力の上限 | $P_\mathrm{lim}$ | W | 型付きの入力 `max_charge_power` | 上限なし |
 
-そのほかの入力は次のとおりです。`analysis.power.base_mode`（なければ並びの最初のモード）、`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`（`anchor` を持つ）、モードの `max_duration`、`when`、`start`、型付きの `load_growth`（既定は成長余裕を含める）です。`active_sequence` が存在しない並びを指すときは、空の並びではなく入力不足です。存在しないモードを書いたケースは、モードのないケースではなく、どの解析でも入力不足です。モードを選ぶケースでは、姿勢則をそのモードと並び・基本のモードについてだけ読むので、無関係なモードの不完全な姿勢則で解析は止まりません。
+そのほかの入力は次のとおりです。`analysis.power.base_mode`（なければ並びの最初のモード）、`analysis.power.active_sequence`、`[[sequence]]`、`[sequences.<name>]`（`anchor` を持つ）、モードの `max_duration`、`when`、`start`、型付きの `load_growth`（既定は成長余裕を含める）です。`active_sequence` が存在しない並びを指すときは、空の並びではなく入力不足です。存在しないモードを書いたケースは、モードのないケースではなく、どの解析でも入力不足です。モードを選ぶケースでは、姿勢則をそのモードと並び・基本のモードについてだけ読むので、無関係なモードの不完全な姿勢則で解析は止まりません。`charge_efficiency` と `discharge_efficiency` は、書かれているのに読めないとき、既定の 1 にせず、電池を名指しした入力不足です。
 
 ### 式
 
-電池は 1 つの集中電池として扱います。容量と充電電力の上限は加算し、ほかの値は先頭の電池から取ります（違うときは `battery_mismatch` の警告を付けます）。エネルギーは 0 から $C$ のあいだに保ちます（満充電の余りはシャントに捨て、空での不足分は供給できません）。負荷はモードの日照中または蝕中の平均負荷で、サンプルごとに $\nu\ge0.5$ で選びます。
+電池は 1 つの集中電池として扱います。容量と充電電力の上限は加算し、ほかの値は先頭の電池から取ります（違うときは `battery_mismatch` の警告を付けます）。エネルギーは 0 から $C$ のあいだに保ちます（満充電の余りはシャントに捨て、空での不足分は供給できません）。負荷は、$\nu\ge\nu_\mathrm{load}$ のサンプルではモードの日照の平均負荷、ほかでは蝕の平均負荷です。0 なら本影の中だけ、1 なら半影に入った時点から蝕の負荷になります（接触点では $\nu$ に丸め誤差があるので、$\nu_\mathrm{load}$ は $10^{-5}$〜$1-10^{-5}$ に収めて比べます）。切り替わりの両側にはサンプルを足します。しきい値が変えるのは負荷と、日照の負荷をかけている間の平均だけです。蝕の区間、日照率、蝕 1 回あたりの DoD、蝕を基準にしたモードの時刻、ほかの解析は $\nu=0.5$ のままです。`power.sizing` の時系列の逆算は同じしきい値を使い、式による概算は使いません。
 
 **正味電力と変化率。** $p$ は正味のバス電力（W）、$\dot E$ は蓄積エネルギーの変化率（W）です。
 
@@ -542,7 +545,7 @@ M_j=\frac{T}{t_{b_j}-t_{a_j}}\sum_{i=a_j}^{b_j-1}G_i,\qquad G_i=\sum_{k\,\in\,\t
 | 電池の組数 | $N_\mathrm{bat}$ | 1 | `analysis.power.sizing.battery_strings` | 1 |
 | 太陽距離 | $d$ | m | `analysis.power.sizing.sun_distance` | 地球と月は 1 au、それ以外はミッション中の最大 |
 
-そのほかの入力として、`analysis.power.sizing.bus_voltage` とパネルの属性 `cell_voltage`、`cell_current` を与えると、セルの数を出します。ケースに `mode` があればそのモードだけを、なければ全モード（時系列の側ではモードの並びも）を見積もります。
+そのほかの入力として、`analysis.power.sizing.bus_voltage` とパネルの属性 `cell_voltage`、`cell_current` を与えると、セルの数を出します。ケースに `mode` があればそのモードだけを、なければ全モード（時系列の側ではモードの並びも）を見積もります。セルの値が書かれているのに読めないときは、パネルを名指しした入力不足です。
 
 ### 式
 

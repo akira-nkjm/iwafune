@@ -56,6 +56,7 @@ impl<'a> ScaledBalance<'a> {
     ) -> Result<Self, AnalysisError> {
         let battery = EnergyBalanceBattery::combine(&input.batteries)?.battery;
         input.array.validate()?;
+        input.validate_load_threshold()?;
         crate::power::mode_load::validate(&input.loads)?;
         sequence::validate(input)?;
         let profiles = Profiles::with_shading(input, shading);

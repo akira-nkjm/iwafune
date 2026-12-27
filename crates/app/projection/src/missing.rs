@@ -73,6 +73,25 @@ impl MissingInputs {
         self.0.extend(other.0);
     }
 
+    /// 対象が既に記録されているか。
+    pub(crate) fn contains(&self, target: &Target) -> bool {
+        self.0.iter().any(|m| m.target.as_ref() == Some(target))
+    }
+
+    /// `of` に当たる対象の理由を `reason` にする。
+    pub(crate) fn set_reason(&mut self, reason: &str, of: impl Fn(&Target) -> bool) {
+        for m in &mut self.0 {
+            if m.target.as_ref().is_some_and(&of) {
+                reason.clone_into(&mut m.reason);
+            }
+        }
+    }
+
+    /// 部品の不足のうち、`keep` に当たる部品のものだけを残す（部品を名指ししない不足は残す）。
+    pub fn retain_parts(&mut self, keep: impl Fn(&str) -> bool) {
+        self.0.retain(|m| m.part.as_deref().is_none_or(&keep));
+    }
+
     /// 不足が無いか。
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()

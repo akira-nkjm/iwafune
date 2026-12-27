@@ -25,24 +25,25 @@ function shifted(
 
 /**
  * 節点の温度への影響: 保存済みの設計と、下書きを当てた設計の最低・最高（全ケース）を、変わった節点だけ前 → 後で並べる。
- * 値と判定は API の整形のまま（ここでは計算しない）。
+ * 値と判定は API の整形のまま（ここでは計算しない）。どちらかの温度が無ければ（null）、「変わらない」ではなく比べられないと出す。
  */
-function Effect({
+export function ThermalEffect({
   before,
   after,
   working,
 }: {
-  before: readonly ThermalNodeTemperature[];
-  after: readonly ThermalNodeTemperature[];
+  before: readonly ThermalNodeTemperature[] | null;
+  after: readonly ThermalNodeTemperature[] | null;
   working: boolean;
 }) {
   const t = useT().systems.thermalNet;
-  const rows = shifted(before, after);
+  const rows = before && after ? shifted(before, after) : [];
+  const none = before && after ? t.effectNone : t.effectUnavailable;
   return (
     <div className="space-y-1" aria-live="polite">
       <p className="font-medium text-ink-2 text-xs">{t.effectTitle}</p>
       {rows.length === 0 ? (
-        <p className="text-[11.5px] text-ink-3">{working ? t.effectWorking : t.effectNone}</p>
+        <p className="text-[11.5px] text-ink-3">{working ? t.effectWorking : none}</p>
       ) : (
         <ul className="grid gap-x-4 gap-y-0.5 text-[11.5px] sm:grid-cols-2 xl:grid-cols-3">
           {rows.slice(0, SHOWN).map((r) => (
@@ -83,9 +84,11 @@ export function ThermalSaveBar({
   /** 下書きを Op にできなかった理由 */
   error: string | null;
   count: number;
-  before: readonly ThermalNodeTemperature[];
-  after: readonly ThermalNodeTemperature[];
-  /** 下書きを当てた温度を計算している最中 */
+  /** 保存済みの設計の温度（解析が回らないときは null） */
+  before: readonly ThermalNodeTemperature[] | null;
+  /** 下書きを当てた設計の温度（解析が回らないときは null） */
+  after: readonly ThermalNodeTemperature[] | null;
+  /** 温度を計算している最中 */
   working: boolean;
   onDone: () => void;
 }) {
@@ -104,7 +107,7 @@ export function ThermalSaveBar({
       <div className="min-w-0 flex-1 space-y-2">
         <OpPreview ops={ops} compact />
         {/* 検査が弾いた下書きは、温度を当てられない（理由は上の帯が出す） */}
-        {!check.failed && <Effect before={before} after={after} working={working} />}
+        {!check.failed && <ThermalEffect before={before} after={after} working={working} />}
         <p className="truncate text-[11px] text-ink-3">{t.systems.thermalNet.draftNote}</p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">

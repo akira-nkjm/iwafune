@@ -43,6 +43,7 @@ const fakePlan = (tag: string) => ({
     routes: new Map(),
     labels: new Map(),
   },
+  loose: new Set<string>(),
 });
 
 const withLabel = (label: string): DiagramModel => ({

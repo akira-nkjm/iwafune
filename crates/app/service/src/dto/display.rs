@@ -32,4 +32,8 @@ pub struct DisplaySeries {
     pub t: Vec<f64>,
     /// 表示情報を持つ系列。
     pub channels: Vec<DisplayChannel>,
+    /// 影を落とした天体ごとの影の区間（グラフの帯。影に入らない系列・軌道に沿わない系列では省く）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<sat_astro::timeline::CasterWindows>>")]
+    pub shadows: Vec<sat_astro::timeline::CasterWindows>,
 }

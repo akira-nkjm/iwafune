@@ -11,6 +11,7 @@ import type { DefsView, DesignView, PartRow } from "@/api/types";
 import type { V3 } from "@/kit/scene3d/types";
 import { systemTone } from "@/lib/systems";
 import { type Scheme, type Tone, toneHexFor } from "@/lib/tone";
+import type { ConeHelper } from "./visibility";
 
 export type { V3 };
 export type Q4 = [number, number, number, number];
@@ -57,44 +58,41 @@ export interface Axis3D {
   dir: V3;
 }
 
-/** 視野の円錐の不透明度（中の部品が透けて見える薄さ） */
-export const FOV_OPACITY = 0.08;
+/** 円錐の不透明度（中の部品が透けて見える薄さ）。噴流は色に加えて濃さでも視野と見分ける */
+export const CONE_OPACITY: Record<ConeHelper, number> = { fov: 0.08, plume: 0.2 };
 
-/** 視野の円錐（部品座標の視線の向きと半角）。部品の子として描く */
-export interface Fov3D {
+/** 3D に描く円錐（部品座標）。部品の子として描く */
+export interface Cone3D {
+  /** 場面の中での識別（部品・半角の属性・ノズル。1 部品に円錐がいくつあっても重ならない） */
+  id: string;
   part: string;
-  /** 部品座標の視線の向き（長さ 1） */
+  /** 視野か噴流か（別のボタンで出し入れする） */
+  helper: ConeHelper;
+  /** 頂点 [m]（API の値そのまま） */
+  apex: V3;
+  /** 開く向き（単位ベクトル） */
   dir: V3;
-  /** 視野の半角 [rad] */
+  /** 半頂角 [rad]（描く上限まで） */
   halfAngle: number;
 }
 
-/** 円錐を描く半角の上限 [rad]。これより広い視野は上限で描く（半球に近い円錐は平らになり形が読めないため） */
+/** 円錐を描く半角の上限 [rad]。これより広い視野と噴流は、判定の半角ではなく上限で描く（半球に近い円錐は平らになり形が読めないため） */
 export const FOV_DRAW_MAX = (80 * Math.PI) / 180;
 
-/**
- * 視野を持つ部品の円錐。視野の半角の属性と、そのまわりの方向の属性の対応は API の属性の定義
- * （`AttributeDefView.fov_axis`）が決める。両方の値を持つ部品だけ描く。
- */
-export function fovsOf(design: DesignView): Fov3D[] {
-  const out: Fov3D[] = [];
-  const fovAttrs = design.defs.attributes.flatMap((a) =>
-    a.fov_axis ? [{ half: a.id, axis: a.fov_axis }] : [],
+/** 置かれた部品の円錐。どの部品がどこから出る円錐を持つかは API（`PartRow.cones`。遮りの判定と同じ値）が決める */
+export function conesOf(design: DesignView): Cone3D[] {
+  return design.parts.flatMap((p) =>
+    p.body
+      ? (p.cones ?? []).map((c) => ({
+          id: JSON.stringify([p.id, c.attr, c.nozzle ?? null]),
+          part: p.id,
+          helper: c.kind === "plume" ? ("plume" as const) : ("fov" as const),
+          apex: c.apex,
+          dir: c.axis,
+          halfAngle: Math.min(c.half_angle, FOV_DRAW_MAX),
+        }))
+      : [],
   );
-  for (const p of design.parts) {
-    if (!p.body) continue;
-    for (const { half, axis } of fovAttrs) {
-      const dir = p.values[axis]?.value;
-      const value = p.values[half]?.value;
-      if (dir?.type !== "vector" || value?.type !== "scalar") continue;
-      const d = new Vector3(...dir.si);
-      const angle = value.nominal.si;
-      if (d.lengthSq() === 0 || !(angle > 0)) continue;
-      d.normalize();
-      out.push({ part: p.id, dir: [d.x, d.y, d.z], halfAngle: Math.min(angle, FOV_DRAW_MAX) });
-    }
-  }
-  return out;
 }
 
 /** 方向属性を部品の子として描く矢印にする。座標変換は親 mesh に任せる */
@@ -128,7 +126,7 @@ export const SCENE_RATIOS = {
   arrowHead: 0.06,
   arrowWidth: 0.035,
   comRadius: 0.012,
-  fovLength: 0.3,
+  coneLength: 0.3,
   sunArrow: 0.9,
   axes: 0.5,
   grid: 6,

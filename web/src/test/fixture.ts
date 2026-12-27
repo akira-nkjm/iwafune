@@ -375,7 +375,7 @@ export const fixture: DesignView = {
             builtin: true,
             description: null,
             input: unitVector
-              ? { kind: "read_only", reason: "vector" }
+              ? { kind: "vector", dimension: "Dimensionless" }
               : { kind: "quantity", dimension: null, by_state: false },
           }),
         ),

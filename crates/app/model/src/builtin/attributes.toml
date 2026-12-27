@@ -358,6 +358,23 @@ min          = 0.0
 max          = 1.5707963267948966
 section      = "propulsion"
 
+[nozzles]
+label       = "ノズル"
+label_en    = "Nozzles"
+description = "The nozzles of a thruster by name, each with the direction the exhaust leaves in (`exhaust`, a unit vector in the part frame, opposite to the thrust), and optionally its `position` in the part frame and the `half_angle` of its plume (without it, plume_half_angle is used). A thruster without nozzles has one plume, opposite to `direction`"
+type        = "nozzles"
+section     = "propulsion"
+
+[cone_apex]
+label        = "円錐の頂点"
+label_en     = "Cone apex"
+description  = "Where the field of view, plume or antenna beam starts (a position in the part frame, from the centre of its envelope). Without it, the cone starts where its axis leaves the envelope box"
+type         = "vec3"
+dimension    = "Length"
+units        = ["mm", "m", "cm"]
+display_unit = "mm"
+section      = "structure"
+
 [boresight]
 label       = "視線方向"
 label_en    = "Boresight"

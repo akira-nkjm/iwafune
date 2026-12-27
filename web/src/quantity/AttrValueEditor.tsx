@@ -23,8 +23,8 @@ interface Common {
   attr: string;
   def: AttributeDefView | undefined;
   value: ValueView | undefined;
-  /** 確定: 状態（属性全体なら null）と打った文字列（型は service が決める。`useAttrEdit` の `set` に渡す） */
-  onCommit: (state: string | null, text: string) => void;
+  /** 確定: 状態（属性全体なら null）と打った文字列（型は service が決める。`useAttrEdit` の `set` に渡す）。保存が通ったかを返す */
+  onCommit: (state: string | null, text: string) => Promise<boolean>;
   disabled?: boolean;
 }
 

@@ -27,12 +27,14 @@ const isMap = (v: unknown): boolean => v instanceof Map;
 /** 読み出した値が配置の結果の形をしているか（壊れた・古い形のものを使わないため） */
 export function isLayoutPlan(v: unknown): v is LayoutPlan {
   if (!v || typeof v !== "object") return false;
-  const { tree, geometry } = v as {
+  const { tree, geometry, loose } = v as {
+    loose?: unknown;
     tree?: Record<string, unknown>;
     geometry?: Record<string, unknown>;
   };
   if (!tree || !geometry) return false;
   return (
+    loose instanceof Set &&
     Array.isArray(tree.roots) &&
     isMap(tree.children) &&
     isMap(tree.parent) &&
