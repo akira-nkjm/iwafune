@@ -5,7 +5,7 @@ The rules for contributions (structure, coding conventions, workflow) are in [CO
 
 ## Building from source
 
-Requirements: Rust 1.100 or later (edition 2024), Node.js 24 or later, pnpm.
+Requirements: Rust 1.101 or later (edition 2024), Node.js 24 or later, pnpm.
 
 ```bash
 pnpm -C web install && pnpm -C web build                       # build the GUI (the fune binary embeds web/dist when it is compiled)
