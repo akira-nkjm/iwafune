@@ -149,6 +149,12 @@ function fixBase(qc: QueryClient, req: { revision?: string }): string | null {
   return revision;
 }
 
+/** `fixBase` で決めた revision（設計をまだ読んでいなければ null）。`onMutate` を通っていなければ、いま決める */
+function baseOf(qc: QueryClient, req: { revision?: string }): string | null {
+  const revision = bases.get(req);
+  return revision === undefined ? fixBase(qc, req) : revision;
+}
+
 /** 編集の mutation の設定（送り先だけが違う。`useEdit` と、hook を通さない検査が使う） */
 export function editOptions<R extends { summary: string; revision?: string }>(
   qc: QueryClient,
@@ -159,7 +165,7 @@ export function editOptions<R extends { summary: string; revision?: string }>(
   return {
     mutationKey: keys.applyOps,
     onMutate: (req) => ({ totals: snapshot(qc), revision: fixBase(qc, req) }),
-    mutationFn: (req) => send(req, bases.get(req) ?? fixBase(qc, req)),
+    mutationFn: (req) => send(req, baseOf(qc, req)),
     onSuccess: (r, req, before) =>
       onApplied(qc, r, req.summary, pathsOf(req), before?.totals ?? new Map(), retiredOf?.(req)),
     onError: (e, req) => onRejected(qc, e, req.summary, pathsOf(req)),
