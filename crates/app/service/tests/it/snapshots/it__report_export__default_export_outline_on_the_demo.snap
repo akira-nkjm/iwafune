@@ -29,4 +29,6 @@ figure thermal-history case="hot_imaging" file="figs/thermal-history-hot_imaging
   caption: Node temperatures over time (Hot (imaging))
 figure power-history case="hot_imaging" file="figs/power-history-hot_imaging.svg" shaded=15 x=Elapsed time [h] panels: Power [W] (2 series); State of charge [%] (1 series)
   caption: Generation, load and battery state of charge over time (Hot (imaging))
+figure joints case="hot_imaging" file="figs/joints-hot_imaging.svg" shaded=1 x=Elapsed time [min] panels: Joint angle [°] (1 series)
+  caption: Joint angles over one orbit (Hot (imaging))
 values: 50 (budget keys: budget.mass.limit, budget.mass.margin, budget.mass.total)

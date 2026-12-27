@@ -63,7 +63,7 @@ fn section(s: &mut String, item: Item, data: &ReportData) {
     let title = tr(data.lang, heading, &[]);
     let _ = writeln!(s, "\n= {title}");
     if item == Item::Joints {
-        let _ = writeln!(s, "#{call}()\n#joint-mass-table()");
+        let _ = writeln!(s, "#{call}()\n#joint-angle-history()\n#joint-mass-table()");
         return;
     }
     if item.per_case() && data.cases.is_empty() {

@@ -127,6 +127,10 @@ pub enum Text {
     JointPrincipalChange,
     JointsNote,
     JointMassNote,
+    JointAngle,
+    JointAngleCaption,
+    JointAngleNote,
+    JointRangeLegend,
     ExampleMass,
     ExampleModePower,
     ExampleLinkBudget,
@@ -327,6 +331,16 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "見出しの質量特性は書かれた姿勢の値。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",
             "The headline mass properties are for the written pose. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
         ),
+        JointAngle => ("関節の角度", "Joint angle"),
+        JointAngleCaption => (
+            "軌道 1 周の関節の角度（{}）",
+            "Joint angles over one orbit ({})",
+        ),
+        JointAngleNote => (
+            "角度 0 が書かれた姿勢。描くのは計算した最初の 1 周で、太陽電池か、太陽電池に影を落とす部品を動かす関節（電源の解析が使う角度）。",
+            "Zero is the written pose. The figure shows the first computed orbit, for the joints that move a solar panel or a part that can shade one (the angles the power analysis uses).",
+        ),
+        JointRangeLegend => ("可動範囲（{}）: {}", "Range ({}): {}"),
     }
 }
 

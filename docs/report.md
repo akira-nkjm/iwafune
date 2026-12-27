@@ -34,6 +34,7 @@ exports/report/
   figs/
     thermal-history-<case>.svg
     power-history-<case>.svg
+    joints-<case>.svg              (only when `joints` is exported)
 ```
 
 Excerpt of `data.json` (the demo, mass table):
@@ -83,6 +84,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 #thermal-history(case: "hot_imaging")
 #power-history(case: "hot_imaging")
 #joint-table()
+#joint-angle-history()
 #joint-mass-table()
 ```
 
@@ -95,6 +97,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | `#thermal-history(case: auto)` | Figure: all node temperatures on one axis, eclipse bands (from `power.orbit_generation` of the same case), the allowable ranges as dashed lines (the operating range, else the first kind the node has; the legend names the kind used) |
 | `#power-history(case: auto)` | Figure: generation and load, and the battery state of charge with its lower limit, with eclipse bands. It draws the first mode only; when the case has several modes (a design with no analysis case), the caption says which mode is drawn |
 | `#joint-table(case: auto)` | Joints (`joints` item): a row per part with a `[joint]`, with its axis (part frame), law, tracked direction or fixed angle, range, and the smallest and largest angle used over the orbit in that case (`joint_angles` of `power.orbit_generation`). Written only for a design with a joint |
+| `#joint-angle-history(case: auto)` | Figure (`joints` item): the joint angles over the first computed orbit (the `joint:<part>` series of `power.orbit_generation`; the table gives the smallest and largest over the whole computed span), for each joint that moves a solar panel or a part that can shade one, with eclipse bands and the written range as dashed lines. A design whose joints the power analysis does not use gets the "Not available" text instead |
 | `#joint-mass-table()` | Centre of mass (three coordinates) and principal moments (three) over the range of each swept joint, and the largest change of the principal moments against the written pose (`joint_sweeps` of `structure.mass_properties`; a `fixed` joint is not swept) |
 | `#value("<key>", unit: true)` | One value with its unit for prose. Keys: `part.<ID>.mass` (per unit), `budget.mass.{total,limit,margin}`, `kpi.<analysis>.<kpi>[@<case>]` |
 | `#value-si("<key>")` | The SI number of that value |
