@@ -33,6 +33,23 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
     await toggles.count(),
   );
 
+  // 行は名前のほか、値の所を押しても時刻を動かすフェーズに選べる。描くスイッチは、押しても選ぶフェーズを変えない。
+  const row = phases.getByRole("listitem").nth(1);
+  const pickRow = row.getByRole("button", { name: /^Move the time of / });
+  await expect(pickRow).toHaveAttribute("aria-pressed", "false");
+  await row.getByRole("switch").click();
+  await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  await expect(pickRow).toHaveAttribute("aria-pressed", "false");
+  const box = await row.boundingBox();
+  if (!box) throw new Error("the phase row has no box");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 12);
+  await expect(pickRow).toHaveAttribute("aria-pressed", "true");
+  await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+  await phases
+    .getByRole("button", { name: /^Move the time of / })
+    .first()
+    .click();
+
   // デモのマヌーバは日付が無いので、描かない旨を添えて一覧の下に挙げる。
   await expect(gui.main.getByTestId("undated-maneuvers")).toContainText("Orbit raise");
 
