@@ -222,9 +222,15 @@ fn check_part_attrs(ctx: &mut Ctx, part: &Part, entity: &EntityKey) {
         return;
     };
     let catalog = part.catalog.as_ref().and_then(|c| design.catalog.get(c));
+    // 形が誤っていて読み込みが除いた値は、書かれていないのではない（誤りは `value.syntax` が知らせる）
+    let malformed = |attr: &str| {
+        design.is_malformed(entity, attr)
+            || catalog.is_some_and(|c| design.is_malformed(&EntityKey::Catalog(c.id.clone()), attr))
+    };
     for k in design.kind_chain(kind) {
         for attr in &k.required {
             let present = part.attr.contains_key(attr.as_str())
+                || malformed(attr.as_str())
                 || catalog.is_some_and(|c| c.attr.contains_key(attr.as_str()))
                 || design
                     .attribute(attr.as_str())

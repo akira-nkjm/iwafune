@@ -2,6 +2,7 @@
 
 use super::{Uncounted, analysis_error};
 use fune_projection::Context;
+use fune_projection::malformed::checked;
 use sat_analysis::budget::BudgetItem;
 use sat_analysis::cdh::{DataBudgetInput, data_budget::stored_volume, data_volumes};
 use sat_units::typed::{Information, Qty, Time};
@@ -14,7 +15,7 @@ pub(super) struct Retained {
 }
 
 pub(super) fn count(ctx: &Context<'_>) -> Result<Retained, Uncounted> {
-    retained(&fune_projection::cdh::data_volumes(ctx)?)
+    retained(&checked(ctx, fune_projection::cdh::data_volumes)?)
 }
 
 /// 読めないレートがあって保持量が出ないときの、読めたレートだけの保持量（下限）。ほかの入力も足りなければ None。

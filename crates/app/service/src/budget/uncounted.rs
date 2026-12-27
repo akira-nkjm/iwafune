@@ -5,12 +5,12 @@ use crate::dto::BudgetUncounted;
 use crate::workspace::Snapshot;
 use sat_analysis::power::mode_load::ModeLoadOutput;
 
-/// 質量: `mass` を持たない部品。
+/// 質量: `mass` を持たない部品（書かれているのに読めない部品は不足入力なので並べない）。
 pub(super) fn mass(s: &Snapshot) -> Vec<BudgetUncounted> {
     s.resolved
         .parts
         .values()
-        .filter(|p| p.scalar("mass").is_none())
+        .filter(|p| p.scalar("mass").is_none() && !p.is_written("mass"))
         .map(|p| BudgetUncounted {
             part: p.id.clone(),
             label: fune_projection::parts::label(p),

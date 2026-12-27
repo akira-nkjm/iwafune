@@ -7,6 +7,7 @@ use crate::dto::OrbitViewManeuver;
 use crate::units::quantity_auto;
 use fune_model::design::Design;
 use fune_projection::Context;
+use fune_projection::malformed::checked;
 use sat_analysis::propulsion::Maneuvers;
 use sat_units::typed::{NamedKind, Velocity};
 use std::collections::BTreeMap;
@@ -17,7 +18,7 @@ pub(super) fn delta_v_by_id(ctx: &Context<'_>, built: &[Built]) -> BTreeMap<Stri
     if built.iter().all(|b| b.leg.maneuver.is_none()) {
         return BTreeMap::new();
     }
-    let Ok(input) = fune_projection::propulsion::sequence(ctx) else {
+    let Ok(input) = checked(ctx, fune_projection::propulsion::sequence) else {
         return BTreeMap::new();
     };
     match sat_analysis::catalog::run_typed::<Maneuvers>(&input) {

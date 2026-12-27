@@ -119,6 +119,29 @@ fn a_partial_mass_total_is_not_used_as_the_craft_mass() {
     assert!(left_out.iter().all(|l| l.reason == LeftOutReason::NoMass));
 }
 
+/// 寸法の形が誤っている部品（`value.syntax`）があれば、その部品を除いた面積を使わず、面積なしとして抗力を外す。軌道を使う解析は止めない。
+#[test]
+fn a_malformed_part_size_leaves_out_the_drag_only() {
+    use fune_model::design::EntityKey;
+    let mut design = numerical_demo();
+    let ept = design.parts.get_mut("EPT").expect("EPT");
+    ept.attr.remove("size").expect("EPT writes a size");
+    design
+        .malformed_attrs
+        .entry(EntityKey::Part("EPT".into()))
+        .or_default()
+        .insert("size".into());
+    let (forces, left_out) = recorded(&design);
+    assert!(forces.drag.is_none());
+    let drag = left_out.iter().find(|l| l.term == ForceTerm::Drag);
+    assert_eq!(drag.expect("drag").reason, LeftOutReason::NoDragArea);
+
+    let resolved = fune_model::resolve(&design);
+    let ctx = Context::new(&design, &resolved, Some("eclipse_worst")).expect("case");
+    project_json("orbit.geometry", &ctx).expect("the orbit does not need the size");
+    assert!(project_json("orbit.decay", &ctx).is_err());
+}
+
 /// 部品が無く質量も面積も無ければ、両方が外れて重力と第三体だけになる。伝播は数値のまま（誤りにしない）。
 #[test]
 fn without_any_part_both_forces_are_left_out() {

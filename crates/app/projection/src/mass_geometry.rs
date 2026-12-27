@@ -2,6 +2,7 @@
 
 use crate::body_boxes::placed;
 use crate::context::Context;
+use crate::malformed::optional;
 use crate::missing::MissingInputs;
 use crate::pose;
 use crate::quantity::{qty_opt, si};
@@ -20,6 +21,7 @@ use sat_analysis::structure::mass_properties::{
 use sat_analysis::structure::{
     MassPropertiesInput, MassPropertiesJoint, mass_properties as compute,
 };
+use sat_astro::math::Vec3;
 use sat_units::typed::{Angle, Length, Mass, Qty};
 
 /// 質量を持つ部品の質量特性の項目（位置は取付をたどった機体座標の部品原点。外形 `size` があれば箱として慣性を足す）。
@@ -138,6 +140,15 @@ pub fn summary(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<MassPropertie
             None
         }
     }
+}
+
+/// 機体の合計の質量と重心だけを使う計算のための [`summary`]。部品の外形と形は慣性にしか効かないので、形の誤った外形では止めない。
+pub(crate) fn mass_and_center(
+    ctx: &Context<'_>,
+    m: &mut MissingInputs,
+) -> Option<(Qty<Mass>, Vec3)> {
+    // 質量の不足は `items` が `m` に記録する
+    optional(ctx, |ctx| summary(ctx, m)).map(|s| (s.total_mass, s.center_of_mass))
 }
 
 /// 部品の外形が書かれているのに読めなければ、不足入力に記録する。

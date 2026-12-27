@@ -44,6 +44,7 @@ pub mod fix;
 pub mod launch;
 pub mod launch_fit;
 mod launch_mass;
+pub mod malformed;
 pub mod maneuver_dates;
 pub mod maneuver_spiral;
 mod mass_geometry;

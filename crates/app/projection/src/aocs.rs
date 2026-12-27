@@ -399,7 +399,7 @@ pub fn unload_time_for_mode(
     let center_of_mass = if thrusters.is_empty() {
         None
     } else {
-        mass_geometry::summary(ctx, &mut m).map(|s| s.center_of_mass)
+        mass_geometry::mass_and_center(ctx, &mut m).map(|(_, center)| center)
     };
     m.finish(|| {
         Some(UnloadTimeInput {

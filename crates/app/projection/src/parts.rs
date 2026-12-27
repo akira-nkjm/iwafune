@@ -260,7 +260,7 @@ pub fn state_values<D: Dimension>(
 
 /// 任意の状態ごとの値。**書かれていなければ `None`（記録しない）。書かれているのに読めない値があれば、対象を名指しして不足入力に
 /// 記録する**（[`Context::scalar_written`] の状態ごとの値版。読めない部品を外すと、合計が黙って小さくなる）。
-/// 一部の状態だけが読めないときも記録し、読めた状態の値を返す（読めた値だけで分かる上限の違反を見落とさないため）。
+/// 一部の状態だけが読めないとき（カタログの値の形が誤っていて、部品が一部の状態だけを上書きしているときを含む）も記録し、読めた状態の値を返す（読めた値だけで分かる上限の違反を見落とさないため）。
 pub fn state_values_written<D: Dimension>(
     ctx: &Context<'_>,
     p: &ResolvedPart,
@@ -274,6 +274,7 @@ pub fn state_values_written<D: Dimension>(
         Some(Value::ByState(cells)) => cells.values().any(|c| si_scalar::<D>(&c.value).is_none()),
         _ => false,
     };
+    let partial = partial || crate::malformed::is_malformed_attr(p, attr);
     if partial || (table.is_none() && has_value(p, attr)) {
         m.push(Target::attr(&p.id, attr), reason);
     }
@@ -303,9 +304,9 @@ pub fn has_value(p: &ResolvedPart, attr: &str) -> bool {
     p.value(attr).is_some() || written(p, attr)
 }
 
-/// 属性に値が書かれているか（種別の既定値ではなく、部品かカタログ品が書いた値。単位が読めなくて SI にできない値も含む）。
+/// 属性に値が書かれているか（[`ResolvedPart::is_written`]。単位が読めない値と、形が誤っていて読み込みが除いた値も含む）。
 pub fn written(p: &ResolvedPart, attr: &str) -> bool {
-    p.attr.get(attr).is_some_and(|v| v.authored.is_some())
+    p.is_written(attr)
 }
 
 /// 表示名（無ければ ID）。

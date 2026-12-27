@@ -3,6 +3,7 @@
 use super::{mode_analysis_error, mode_values, unreadable_parts};
 use crate::dto::ModeValuesView;
 use crate::error::Result;
+use fune_projection::malformed::checked_into;
 use fune_projection::{Context, MissingInputs};
 use sat_analysis::modes::{ModeDef, StateValues};
 use sat_analysis::thermal::network::{ThermalModeLoads, ThermalModePart};
@@ -23,7 +24,9 @@ impl HeatSources {
             return Self::default();
         };
         let mut found = MissingInputs::new();
-        let mut parts = fune_projection::thermal::heat_sources(ctx, settings, &mut found);
+        let mut parts = checked_into(ctx, &mut found, |ctx, m| {
+            fune_projection::thermal::heat_sources(ctx, settings, m)
+        });
         let unreadable = unreadable_parts(&found);
         // 読めない値の部品は、残りの値だけで発熱を計算しない（割合が読めないと、RF 出力が消費電力を超える誤りになりうる）
         for part in parts.iter_mut().filter(|p| unreadable.contains(&p.id)) {

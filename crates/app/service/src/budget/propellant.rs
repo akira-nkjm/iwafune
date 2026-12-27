@@ -10,6 +10,7 @@ use crate::error::Result;
 use crate::units::{percent, quantity_auto};
 use crate::workspace::Snapshot;
 use fune_projection::Context;
+use fune_projection::malformed::checked;
 use sat_analysis::budget::BudgetItem;
 use sat_analysis::propulsion::{Propellant, PropellantOutput};
 use sat_analysis::spec::Analysis;
@@ -27,7 +28,7 @@ pub(super) fn load(s: &Snapshot, ctx: &Context<'_>) -> Load {
     if !fune_projection::propulsion::present(ctx) {
         return Load::Omitted(BudgetPropellant::NoPropulsion);
     }
-    let input = match fune_projection::propulsion::sequence(ctx) {
+    let input = match checked(ctx, fune_projection::propulsion::sequence) {
         Ok(input) => input,
         Err(m) => {
             return Load::Omitted(BudgetPropellant::Missing {
@@ -58,6 +59,17 @@ fn tanks(out: &PropellantOutput) -> Vec<BudgetPropellantTank> {
         .collect()
 }
 
+/// 集計に足す推薬の 1 行（成長余裕 0）。
+pub(super) fn item(kg: f64) -> BudgetItem {
+    BudgetItem {
+        id: Propellant::ID.to_owned(),
+        group: String::new(),
+        value: kg,
+        count: 1,
+        growth: 0.0,
+    }
+}
+
 /// 推薬の表示。数えたときは乾燥の部品 `dry` に推薬の 1 行を足し、全体と同じ上限・システム余裕で集計と判定をする。
 pub(super) fn view(
     load: Load,
@@ -71,13 +83,7 @@ pub(super) fn view(
     };
     let q = |v: f64| quantity_auto(v, BudgetKind::Mass.dimension());
     let mut items = dry.to_vec();
-    items.push(BudgetItem {
-        id: Propellant::ID.to_owned(),
-        group: String::new(),
-        value: kg,
-        count: 1,
-        growth: 0.0,
-    });
+    items.push(item(kg));
     let r = rollup(&items, limit, system_margin)?;
     Ok(BudgetPropellant::Counted {
         analysis: Propellant::ID.to_owned(),

@@ -27,6 +27,7 @@ fn input(boxes: Option<Vec<InterferenceBox>>, unsized_parts: &[&str]) -> LaunchF
         part_boxes: boxes.map(|boxes| LaunchFitPartBoxes {
             boxes,
             unsized_parts: unsized_parts.iter().map(|s| (*s).to_owned()).collect(),
+            unreadable_parts: Vec::new(),
         }),
         max_mass: Vec::new(),
         capability: None,
@@ -178,6 +179,34 @@ fn an_unusable_size_warns_even_when_every_axis_fits() {
         "Stowed envelope: 1 part with an unusable size could not be measured; 1 part without a size is not included"
     );
     assert_eq!(warnings[0].margin, None);
+}
+
+/// 書かれているのに読めない寸法の部品（箱が無い）も、使えない寸法として警告にし、測れた軸の判定は残す。
+#[test]
+fn an_unreadable_size_warns_and_keeps_the_axes() {
+    let mut i = input(Some(vec![body()]), &["NOSIZE"]);
+    i.part_boxes.as_mut().unwrap().unreadable_parts = vec!["BAD".to_owned()];
+    let out = LaunchFit::run(&i).unwrap();
+    assert!(out.envelope.iter().all(|a| a.verdict == Verdict::Ok));
+    let coverage: Vec<_> = out
+        .checks
+        .iter()
+        .filter(|c| c.key == "envelope_incomplete")
+        .collect();
+    assert_eq!(coverage.len(), 1);
+    assert_eq!(coverage[0].verdict, Verdict::Warning);
+    let skipped: Vec<_> = out
+        .skipped
+        .iter()
+        .map(|s| (s.id.as_str(), s.reason))
+        .collect();
+    assert_eq!(
+        skipped,
+        [
+            ("BAD", InterferenceSkipReason::InvalidSize),
+            ("NOSIZE", InterferenceSkipReason::NoSize)
+        ]
+    );
 }
 
 /// 寸法なしの部品と無効な寸法の部品は、どちらも測れない部品に含めます。

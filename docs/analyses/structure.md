@@ -768,7 +768,7 @@ flowchart TD
 | `mass` | $M_{\mathrm{mass}}$ | Below 0, or beyond the capability curve | — |
 | `envelope:<axis>` | $M_{\mathrm{size},d}$ | Below 0 | — |
 | `frequency:<direction>` | $M_{\mathrm{freq},d}$ | Below 0 | Search unavailable or insufficient |
-| `envelope_incomplete` | — | — | A part has a size that cannot be used (not positive and finite), so it is missing from the measured envelope. Parts without a size are reported by this check without a warning |
+| `envelope_incomplete` | — | — | A part has a size that cannot be used (not positive and finite, or written but unreadable), so it is missing from the measured envelope. Parts without a size are reported by this check without a warning |
 
 Nonnegative margins are `ok`. The coverage check gives the number of parts left out of the envelope. Their IDs and reasons appear in `skipped`. Local modes and signed envelope centre offsets are diagnostic. If no check can be formed, the analysis returns an input error.
 
