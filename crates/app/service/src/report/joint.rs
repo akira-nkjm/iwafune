@@ -124,7 +124,8 @@ fn definition_row(ctx: &Ctx, id: &str, j: &JointView, used: Option<&OrbitGenerat
                 .parts
                 .get(id)
                 .and_then(|p| p.joint.as_ref())
-                .map_or_else(|| "-".to_owned(), |r| display(r.angle, "Angle"))
+                .and_then(|j| j.angle)
+                .map_or_else(|| "-".to_owned(), |angle| display(angle, "Angle"))
         }),
     };
     let range = j
