@@ -163,6 +163,7 @@ fn covers(op: &Op) -> &'static str {
         Op::RemoveConfiguration { .. } => "RemoveConfiguration",
         Op::RenameConfiguration { .. } => "RenameConfiguration",
         Op::UnsetConfigurationPose { .. } => "UnsetConfigurationPose",
+        Op::ImportTable { .. } => "ImportTable",
         Op::RenameNet { .. } => "RenameNet",
         Op::RenameHarness { .. } => "RenameHarness",
         Op::RenameCase { .. } => "RenameCase",
@@ -213,6 +214,7 @@ fn every_op_survives_to_cli_and_back() {
         system_ops(),
         record_ops(),
         catalog_ops(),
+        samples::table_ops(),
     ]
     .concat();
     let mut seen: Vec<&str> = all.iter().map(covers).collect();
@@ -223,5 +225,5 @@ fn every_op_survives_to_cli_and_back() {
     seen.dedup();
     assert!(seen.contains(&"SetMountLoad"), "missing mount load sample");
     seen.retain(|kind| *kind != "SetMountLoad");
-    assert_eq!(seen.len(), 91, "some Op kinds have no sample: {seen:?}");
+    assert_eq!(seen.len(), 92, "some Op kinds have no sample: {seen:?}");
 }

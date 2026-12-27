@@ -6,7 +6,7 @@ use super::configurations::{Placement, create as create_configuration, set_headi
 use super::parts::NewPart;
 use super::{
     acknowledged, catalog, catalog_source, configurations, defs, ground, link, modes, nets, parts,
-    phases, project, record_field, records, renames, requirements, settings, views,
+    phases, project, record_field, records, renames, requirements, settings, tables, views,
 };
 use crate::error::OpError;
 use crate::op::Op;
@@ -293,6 +293,13 @@ pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(
         Op::CreateRequirement { requirement } => requirements::create(edits, design, requirement),
         Op::SetRequirement { requirement } => requirements::set(edits, design, requirement),
         Op::RemoveRequirement { id } => requirements::remove_requirement(edits, design, id),
+        // ---- 状態の表
+        Op::ImportTable {
+            table,
+            data,
+            replace,
+            ..
+        } => tables::import(edits, design, table, data, *replace),
         // ---- 名前の変更
         Op::RenameNet { id, to } => renames::rename_net(edits, design, id, to),
         Op::RenameHarness { id, to } => renames::rename_harness(edits, design, id, to),

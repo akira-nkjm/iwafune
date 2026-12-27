@@ -662,6 +662,18 @@ In `fune analyze propulsion.maneuvers`, a maneuver inherits omitted target eleme
 
 `--thruster`, `--after`, `--altitude`, `--perigee-altitude`, `--apogee-altitude`, `--inclination` and `--body` describe the target. `fune maneuver set` replaces a maneuver (the source of a quantity whose value and unit are unchanged is kept), `rm` removes one (later maneuvers are re-linked to the one before it), `rename` renames and `set-window` writes the dates of a transfer from the date search.
 
+## Orbits designed elsewhere
+
+`fune table import` converts a CCSDS OEM file (the text form, KVN) into a table of states in `tables/`. Then select the table as the orbit:
+
+```sh
+fune table import CRUISE cruise.oem
+fune set conditions.orbit.table CRUISE
+fune set conditions.orbit.source table
+```
+
+If the file has several segments, choose one with `--segment 2`. `--replace` imports a newer file over the same table, and `--label` sets the display name. The formats and what is refused are in the [design model](../model.md#712-tables-tables-of-states).
+
 ## Nets, harnesses, definitions and diagram layout
 
 These commands are used less often. Each edit takes `--dry-run`.
@@ -1089,6 +1101,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune phase ls\|show\|add\|set\|rm\|rename\|set-field\|unset-field\|copy-orbit\|unset-orbit\|unset-law` | Mission phases |
 | `fune orbit view` | The data of the orbit viewer (read only) |
 | `fune configuration ls\|show\|add\|set\|rm\|rename\|unset-pose` | Configurations: named overlays of part poses, e.g. stowed and deployed |
+| `fune table import` | Tables of states: import a CCSDS OEM file into `tables/` |
 | `fune ground add\|rm\|rename` | Ground stations |
 | `fune link add\|rm\|rename` | Communication links |
 | `fune project set\|unset` | Project settings (`name`, `label` in `fune.toml`) |

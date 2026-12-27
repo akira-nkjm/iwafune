@@ -25,13 +25,17 @@ use crate::host::HostPolicy;
 use crate::session::{self, TokenAuth};
 use crate::spa;
 use axum::Router;
-use axum::extract::{FromRequest, FromRequestParts, Request};
+use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, Uri};
 use axum::routing::{get, post};
 use fune_service::Workspace;
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
+
+/// 編集の本文の上限 [byte]。状態の表の取り込み（`table_import` と `ImportTable`）は表の本文を運び、上限の 10 万行で
+/// 20 MB ほどになるので、axum の既定の 2 MB では足りない。
+const MAX_EDIT_BODY: usize = 64 * 1024 * 1024;
 
 /// ハンドラーが共有する状態。
 #[derive(Clone)]
@@ -89,10 +93,16 @@ fn api_routes() -> Router<AppState> {
         .route("/defs", get(design::defs))
         .route("/diagnostics", get(design::diagnostics))
         .route("/fmt", post(edit::format))
-        .route("/ops", post(edit::apply))
+        .route(
+            "/ops",
+            post(edit::apply).layer(DefaultBodyLimit::max(MAX_EDIT_BODY)),
+        )
         .route("/ops/from_text", post(edit::op_from_text))
         .route("/ops/unset_from_text", post(edit::op_unset_from_text))
-        .route("/ops/from_command", post(edit::ops_from_command))
+        .route(
+            "/ops/from_command",
+            post(edit::ops_from_command).layer(DefaultBodyLimit::max(MAX_EDIT_BODY)),
+        )
         .route("/ops/case_from_eclipse", post(edit::case_from_eclipse))
         .route("/ops/maneuver_window", post(edit::maneuver_window))
         .route(

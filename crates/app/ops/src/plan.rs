@@ -27,6 +27,7 @@
 //! | `link` | 通信の回線の Op（足す・消す・名前を変える） |
 //! | `project` | `fune.toml` の `[project]` の Op |
 //! | `requirements` | 要求の Op（足す・書く・消す） |
+//! | `tables` | 状態の表の Op（外のファイルから読んだ表を書く） |
 //! | `catalog` | カタログ品の Op（このプロジェクトの `catalog/` だけ） |
 //! | `catalog_source` | カタログの出所の Op（fune.toml の `[[catalog]]`。共有カタログ `git = …` とローカルのカタログ `path = …` を足す・外す） |
 //! | `subdir` | ディレクトリの下に置けるエンティティ（カタログ品・出典）の Op に共通の計画（ディレクトリを選ぶ・移す） |
@@ -59,6 +60,7 @@ mod renames;
 mod requirements;
 mod settings;
 mod subdir;
+mod tables;
 mod views;
 
 use crate::error::OpError;

@@ -58,6 +58,7 @@ mod parity_requirement;
 mod parity_root_pose;
 mod parity_source_dirs;
 mod parity_sun_distance;
+mod parity_table_import;
 mod parity_tank;
 mod parity_text;
 mod parity_text_lists;

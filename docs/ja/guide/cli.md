@@ -662,6 +662,18 @@ $ fune maneuver add TCM --category station_keeping --method impulsive --delta-v 
 
 `--thruster`、`--after`、`--altitude`、`--perigee-altitude`、`--apogee-altitude`、`--inclination`、`--body` は目標を記述します。`fune maneuver set` はマヌーバを置き換え（値と単位が変わらない量の出典は残ります）、`rm` は削除し（あとのマヌーバは、その前のマヌーバにつなぎ直されます）、`rename` は名前を変え、`set-window` は日付探索の結果から、天体間の遷移の日付を書きます。
 
+## ほかの道具で設計した軌道
+
+`fune table import` は、CCSDS OEM のファイル（文字の形式の KVN）を `tables/` の状態の表に変換します。そのあと、表を軌道として選びます。
+
+```sh
+fune table import CRUISE cruise.oem
+fune set conditions.orbit.table CRUISE
+fune set conditions.orbit.source table
+```
+
+ファイルに区間が複数あれば、`--segment 2` のように 1 つ選びます。`--replace` は新しいファイルで同じ表を置き換え、`--label` は表示名を決めます。書式と、取り込めないものは[設計モデル](../../model.md#712-tables-tables-of-states)にあります。
+
 ## ネット、ハーネス、定義、図の配置
 
 これらのコマンドは使う機会が少なめです。編集はどれも `--dry-run` を受け付けます。
@@ -1089,6 +1101,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune phase ls\|show\|add\|set\|rm\|rename\|set-field\|unset-field\|copy-orbit\|unset-orbit\|unset-law` | ミッションのフェーズ |
 | `fune orbit view` | 軌道ビューアのデータ（読み取り専用） |
 | `fune configuration ls\|show\|add\|set\|rm\|rename\|unset-pose` | 形態: 収納状態や展開状態など、部品の姿勢に名前を付けた重ね合わせ |
+| `fune table import` | 状態の表: CCSDS OEM のファイルを `tables/` に取り込みます |
 | `fune ground add\|rm\|rename` | 地上局 |
 | `fune link add\|rm\|rename` | 通信リンク |
 | `fune project set\|unset` | プロジェクトの設定（`fune.toml` の `name`、`label`） |
