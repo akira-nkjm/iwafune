@@ -61,6 +61,7 @@ pub fn orbit_model_checks(input: Option<&Value>) -> Vec<CheckView> {
 /// `span_fallback` があれば、その場所に期間不足の注意（key `span`、文は語彙の日本語と英語）を足す。
 /// `mtq_field_gap` があれば、その場所に判定（key [`MTQ_FIELD_MODEL_CHECK`]、判定は [`MtqFieldGap::verdict`]、文は語彙）を足す。
 /// フィールドを型に戻せない場合は、その場所を示す内部エラーを返す。
+/// ほかの名前の欄に入れた判定は集まらない（出力の型にそのような欄が無いことは、テスト `field_names` が確かめる）。
 pub fn collect_checks(output: Option<&Value>) -> Result<Vec<CheckView>> {
     let mut checks = Vec::new();
     if let Some(output) = output {
@@ -156,6 +157,9 @@ fn mtq_field_view(g: MtqFieldGap, at: String, scope: Option<String>) -> CheckVie
         margin: None,
     }
 }
+
+#[cfg(test)]
+mod field_names;
 
 #[cfg(test)]
 mod tests {
