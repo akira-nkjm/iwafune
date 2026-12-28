@@ -10,6 +10,7 @@ import { getT } from "@/i18n";
 import { recordChange } from "@/lib/history";
 import { type ApiError, api } from "./client";
 import { keys, retiredBetween } from "./keys";
+import { markStepped } from "./ops-editing";
 import { q } from "./queries";
 import { refreshDerived } from "./refresh";
 import type { DesignView, HistoryAction, HistoryStepResult, HistoryView } from "./types";
@@ -70,6 +71,7 @@ export function historyStepOptions(
       return api<HistoryStepResult>(`/${action}`, { method: "POST" });
     },
     onSuccess: async (r) => {
+      markStepped(qc);
       const summary = summaryOf(r);
       const files = r.changed.map((c) => c.path);
       recordChange({ summary, cli: [], files, kind: r.action });

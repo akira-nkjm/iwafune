@@ -3,7 +3,6 @@ import {
   type UseMutationOptions,
   useIsMutating,
   useMutation,
-  useMutationState,
   useQueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -13,7 +12,8 @@ import { clearFieldErrors, setFieldErrors } from "@/lib/field-errors";
 import { copyText, recordChange } from "@/lib/history";
 import { ApiError, api, seg } from "./client";
 import { keys, type Retired, retiredBy } from "./keys";
-import { currentRevision, q } from "./queries";
+import { baseOf, type EditBase, fixBase } from "./ops-editing";
+import { q } from "./queries";
 import { refreshDerived } from "./refresh";
 import type {
   ApplyRequest,
@@ -71,10 +71,8 @@ function snapshot(qc: QueryClient): Snapshot {
 }
 
 /** 編集を送る前に読んであったもの */
-interface Before {
+interface Before extends EditBase {
   totals: Snapshot;
-  /** 編集のもとにした設計の revision（サーバーに送るもの） */
-  revision: string | null;
 }
 
 /** 変わったバジェットを「質量: 10.84 kg → 10.86 kg」の行にする（表示文字列を並べるだけ） */
@@ -136,25 +134,6 @@ async function onRejected(qc: QueryClient, e: ApiError, summary: string, paths: 
   });
 }
 
-/**
- * 編集ごとの、もとにした設計の revision。`onMutate` で決めて `mutationFn` で送る。`onMutate` の結果は `mutationFn` に渡らず、
- * 間に設計を読み直すことがあるので、それぞれがキャッシュを読むと、記録した revision と送る revision がずれる
- */
-const bases = new WeakMap<object, string | null>();
-
-/** 編集のもとにした設計の revision を決めて残す。編集が持っていなければ、キャッシュにある設計のもの */
-function fixBase(qc: QueryClient, req: { revision?: string }): string | null {
-  const revision = req.revision ?? currentRevision(qc);
-  bases.set(req, revision);
-  return revision;
-}
-
-/** `fixBase` で決めた revision（設計をまだ読んでいなければ null）。`onMutate` を通っていなければ、いま決める */
-function baseOf(qc: QueryClient, req: { revision?: string }): string | null {
-  const revision = bases.get(req);
-  return revision === undefined ? fixBase(qc, req) : revision;
-}
-
 /** 編集の mutation の設定（送り先だけが違う。`useEdit` と、hook を通さない検査が使う） */
 export function editOptions<R extends { summary: string; revision?: string }>(
   qc: QueryClient,
@@ -166,8 +145,17 @@ export function editOptions<R extends { summary: string; revision?: string }>(
     mutationKey: keys.applyOps,
     onMutate: (req) => ({ totals: snapshot(qc), revision: fixBase(qc, req) }),
     mutationFn: (req) => send(req, baseOf(qc, req)),
-    onSuccess: (r, req, before) =>
-      onApplied(qc, r, req.summary, pathsOf(req), before?.totals ?? new Map(), retiredOf?.(req)),
+    onSuccess: (r, req, before) => {
+      if (before) before.written = true;
+      return onApplied(
+        qc,
+        r,
+        req.summary,
+        pathsOf(req),
+        before?.totals ?? new Map(),
+        retiredOf?.(req),
+      );
+    },
     onError: (e, req) => onRejected(qc, e, req.summary, pathsOf(req)),
   };
 }
@@ -394,16 +382,4 @@ export function usePlaceBody() {
  */
 export function useApplying(): boolean {
   return useIsMutating({ mutationKey: keys.applyOps }) > 0;
-}
-
-/**
- * `revision` の設計をもとに送った編集が、まだ終わっていないか。読み直した新しい設計を描けば、ほかの導出データの読み直しを
- * 待たずに false になる。その間に同じ設計を元にした編集を送ると版ずれで弾かれるので、始めさせないために見る。
- */
-export function useEditingFrom(revision: string | undefined): boolean {
-  const from = useMutationState({
-    filters: { mutationKey: keys.applyOps, status: "pending" },
-    select: (m) => (m.state.context as Before | undefined)?.revision,
-  });
-  return revision !== undefined && from.includes(revision);
 }
