@@ -12,7 +12,8 @@ import { clearFieldErrors, setFieldErrors } from "@/lib/field-errors";
 import { copyText, recordChange } from "@/lib/history";
 import { ApiError, api, seg } from "./client";
 import { keys, type Retired, retiredBy } from "./keys";
-import { currentRevision, q } from "./queries";
+import { baseOf, type EditBase, fixBase, markWritten } from "./ops-editing";
+import { q } from "./queries";
 import { refreshDerived } from "./refresh";
 import type {
   ApplyRequest,
@@ -67,6 +68,11 @@ function snapshot(qc: QueryClient): Snapshot {
     if (b?.total) s.set(k, b.total.display);
   }
   return s;
+}
+
+/** 編集を送る前に読んであったもの */
+interface Before extends EditBase {
+  totals: Snapshot;
 }
 
 /** 変わったバジェットを「質量: 10.84 kg → 10.86 kg」の行にする（表示文字列を並べるだけ） */
@@ -129,39 +135,48 @@ async function onRejected(qc: QueryClient, e: ApiError, summary: string, paths: 
 }
 
 /** 編集の mutation の設定（送り先だけが違う。`useEdit` と、hook を通さない検査が使う） */
-export function editOptions<R extends { summary: string }>(
+export function editOptions<R extends { summary: string; revision?: string }>(
   qc: QueryClient,
   send: (req: R, revision: string | null) => Promise<ApplyResult>,
   pathsOf: (req: R) => string[],
   retiredOf?: (req: R) => Retired,
-): UseMutationOptions<ApplyResult, ApiError, R, Snapshot> {
+): UseMutationOptions<ApplyResult, ApiError, R, Before> {
   return {
     mutationKey: keys.applyOps,
-    onMutate: () => snapshot(qc),
-    mutationFn: (req) => send(req, currentRevision(qc)),
-    onSuccess: (r, req, before) =>
-      onApplied(qc, r, req.summary, pathsOf(req), before ?? new Map(), retiredOf?.(req)),
+    onMutate: (req) => ({ totals: snapshot(qc), revision: fixBase(qc, req) }),
+    mutationFn: (req) => send(req, baseOf(qc, req)),
+    onSuccess: (r, req, before) => {
+      if (before) markWritten(qc, before);
+      return onApplied(
+        qc,
+        r,
+        req.summary,
+        pathsOf(req),
+        before?.totals ?? new Map(),
+        retiredOf?.(req),
+      );
+    },
     onError: (e, req) => onRejected(qc, e, req.summary, pathsOf(req)),
   };
 }
 
 /** 編集の mutation の共通形（送り先だけが違う） */
-function useEdit<R extends { summary: string }>(
+function useEdit<R extends { summary: string; revision?: string }>(
   send: (req: R, revision: string | null) => Promise<ApplyResult>,
   pathsOf: (req: R) => string[],
 ) {
   const qc = useQueryClient();
-  return useMutation<ApplyResult, ApiError, R, Snapshot>(editOptions(qc, send, pathsOf));
+  return useMutation<ApplyResult, ApiError, R, Before>(editOptions(qc, send, pathsOf));
 }
 
 /** Op を POST /ops で送る mutation の設定（`useApplyOps` と、hook を通さない検査が使う） */
 export function applyOpsOptions(qc: QueryClient) {
   return editOptions<OpsRequest>(
     qc,
-    ({ ops, revision: read }, revision) => {
+    ({ ops }, revision) => {
       const body: ApplyRequest = {
         ops,
-        base_revision: read ?? revision,
+        base_revision: revision,
         dry_run: false,
       };
       return api<ApplyResult>("/ops", { method: "POST", body });
