@@ -166,7 +166,7 @@ fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInpu
         &mut m,
     ) {
         Some(d) => Some(d),
-        None => mass_geometry::mass_and_center(ctx, &mut m).map(|(mass, _)| mass),
+        None => mass_geometry::total_mass(ctx, &mut m),
     };
     let ordered = ctx.design.ordered_maneuvers();
     if ordered.is_empty() {
