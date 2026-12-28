@@ -60,6 +60,7 @@ pub use shapes::{ModalFemModeShape, ModalFemShapeNorm, ModalFemShapes};
 pub use shell::SHEAR_CORRECTION;
 pub use supports::RAIL_REACH_FRACTION;
 
+use crate::budget::UncountedUnloading;
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Detailed, System};
 use beam::BeamProps;
 use sat_units::typed::{Fraction, Qty};
@@ -142,6 +143,12 @@ fn solve_model(
     out.checks = cautions::unconnected_check(&mesh, input)
         .into_iter()
         .chain(constraint.checks)
+        .chain(
+            input
+                .uncounted_unloading
+                .as_ref()
+                .map(UncountedUnloading::check),
+        )
         .collect();
     Ok((
         out,
