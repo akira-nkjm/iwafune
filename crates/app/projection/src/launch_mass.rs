@@ -13,7 +13,7 @@ use sat_analysis::propulsion::load::written_total;
 use sat_analysis::propulsion::{Propellant, PropellantOutput};
 use sat_analysis::spec::Analysis;
 use sat_units::typed::{Mass, Qty};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// 推薬の解析の出力。入力の不足と計算の失敗は `m` に足す。
 fn propellant(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<PropellantOutput> {
@@ -39,17 +39,13 @@ fn propellant(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<PropellantOutp
 /// 書いた搭載量だけで質量を決めるときに、書いていないタンク `unwritten` に抜けている RCS でのアンロードの推薬（名指す RCS が無ければ読まない）。
 /// 質量に推薬の解析は要らないので、その入力の不足や計算の失敗では止めず、抜けている量が分からないことを伝える（質量によらない判定は続けられる）。
 fn uncounted_beside_written(ctx: &Context<'_>, unwritten: &[String]) -> Option<UncountedUnloading> {
-    let rcs = crate::propulsion::tank_refs::rcs_drawing_from(ctx, unwritten);
-    if rcs.is_empty() {
-        return None;
-    }
+    let (thrusters, tanks) = crate::propulsion::tank_refs::rcs_drawing_from(ctx, unwritten)?;
     let input = optional(ctx, |ctx| checked(ctx, crate::propulsion::sequence));
     if let Some(out) = input.ok().and_then(|i| Propellant::run(&i).ok()) {
         return out.uncounted_load;
     }
-    let tanks: BTreeSet<_> = rcs.values().cloned().collect();
     Some(UncountedUnloading {
-        thrusters: rcs.into_keys().collect(),
+        thrusters: thrusters.into_iter().collect(),
         tanks: tanks.into_iter().collect(),
         reason: UncountedReason::PropellantNotComputed,
         uncounted_phases: Vec::new(),
