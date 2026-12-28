@@ -45,7 +45,7 @@ export function DiagramCanvas({
   nodes: Node[];
   edges: Edge[];
   selected: DiagramSelection;
-  /** 位置を保存している最中（その間は次の移動・大きさの変更・線の編集を始めさせない） */
+  /** 位置や線の経路などを保存している最中（その間は次の移動・大きさの変更・線の編集を始めさせない） */
   placing: boolean;
   onSelect: (s: DiagramSelection) => void;
   onNodesChange: OnNodesChange<Node>;
