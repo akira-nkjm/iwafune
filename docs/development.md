@@ -205,7 +205,7 @@ Every pull request has its own file, so they do not conflict with each other. Th
    If the fix was already on `develop`, delete its item in `release-notes/next/`, or in the next version's file if it has been collected, so it is not announced twice.
    Keep the other items of the same file: they have not been released yet. Delete the file only when no item is left.
 
-`main` has the command and the checks from 0.15.0. A hotfix of 0.14.0 leaves out the note file and the command; paste its notes into the GitHub Release after it is published.
+`main` has the command and the checks from 0.15.0. A hotfix of 0.14 leaves out the note file and the command; paste its notes into the GitHub Release after it is published.
 
 ### Beta build
 
