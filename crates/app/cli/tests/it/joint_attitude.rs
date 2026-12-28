@@ -44,16 +44,26 @@ fn the_attitude_analyses_use_the_worst_case_over_the_joint_range() {
     assert!(check(&before[0], "joint_envelope_inertia").is_none());
     assert!(check(&before[1], "joint_envelope_arm").is_none());
 
-    // 固定の関節（`fixed`）は範囲が無く、結果は変わらない
-    run_cli(
-        &root,
-        &[
-            "part", "joint", "SAP_PY", "--axis", "0 1 0", "--law", "fixed", "--angle", "30 deg",
-        ],
-    );
+    // 角度を書かない固定の関節（`fixed`）は書かれた姿勢と同じで、結果は変わらない
+    let fixed = [
+        "part", "joint", "SAP_PY", "--axis", "0 1 0", "--law", "fixed",
+    ];
+    run_cli(&root, &fixed);
     for (id, b) in ids.iter().zip(&before) {
         assert_eq!(&analyze(&root, id)["output"], &b["output"], "{id}");
     }
+
+    // 角度を書いた固定の関節は、範囲の注意を足さず、その角度の慣性を使う（#852）。パドルの幅が z 軸から x 軸へ移り、
+    // y 軸まわりは変わらない
+    run_cli(&root, &[&fixed[..], &["--angle", "90 deg"]].concat());
+    let turned = analyze(&root, "aocs.slew_time");
+    assert!(check(&turned, "joint_envelope_inertia").is_none());
+    let about = |v: &Value, k: usize| {
+        v["output"]["axes"][k]["moment_of_inertia"]
+            .as_f64()
+            .unwrap()
+    };
+    assert!(about(&turned, 2) > about(&before[0], 2) * 1.02);
 
     joint(&root, &["--range", "-90 .. 90 deg"]);
     let slew = analyze(&root, "aocs.slew_time");
