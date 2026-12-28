@@ -180,6 +180,17 @@ fn notes(ctx: &Ctx, view: &BudgetView) -> Vec<String> {
         tr(ctx.lang, Text::SystemMargin, &[&view.system_margin.display])
     );
     let mut notes = vec![t(ctx.lang, Text::MassNote).to_owned(), margin];
+    if let Some(BudgetPropellant::Counted {
+        uncounted_unloading: Some(u),
+        ..
+    }) = &view.propellant
+    {
+        notes.push(tr(
+            ctx.lang,
+            Text::UnloadingUncounted,
+            &[&u.tanks.join(", ")],
+        ));
+    }
     notes.extend(footer(ctx));
     notes
 }

@@ -8,6 +8,7 @@ import type { LaunchFitMode } from "./LaunchFitMode";
 import type { LaunchFitPartBoxes } from "./LaunchFitPartBoxes";
 import type { LaunchFitSearch } from "./LaunchFitSearch";
 import type { LaunchFitSourceNote } from "./LaunchFitSourceNote";
+import type { UncountedUnloading } from "./UncountedUnloading";
 import type { Vec3 } from "./Vec3";
 
 /**
@@ -22,6 +23,10 @@ parts: Array<BudgetItem>,
  * 積む推薬（推進系が無ければ `None`）
  */
 propellant_mass: number | null, 
+/**
+ * 積む推薬に数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+ */
+uncounted_unloading?: UncountedUnloading, 
 /**
  * 収納状態の外形（取付の根の部品の寸法。機体座標の x, y, z の長さ [m]。無ければ外形は判定しない。
  * `part_boxes` があればそちらが先で、この値は使わない）

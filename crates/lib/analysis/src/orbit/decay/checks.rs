@@ -3,20 +3,31 @@
 
 use super::UnplannedPropulsion;
 use super::{DATED, DecayCase, DecayUsed, MODERATE, NEAR_CIRCULAR_ECCENTRICITY, OrbitDecayInput};
+use crate::budget::UncountedUnloading;
 use crate::spec::{Check, Verdict, quantity_text, ratio_margin};
 use sat_units::typed::{Dimensionless, Mass, Time};
+
+/// 軌道維持の推進系について判定で知らせること。
+#[derive(Default)]
+pub(super) struct PropulsionNotes {
+    /// 軌道維持のスラスタを決められないときの、推薬の名前
+    pub undetermined: Option<Vec<String>>,
+    /// 積む推薬に数えられなかったアンロードの推薬
+    pub uncounted: Option<UncountedUnloading>,
+}
 
 /// すべての判定（書かれた要求があるものだけ）。
 pub(super) fn checks(
     input: &OrbitDecayInput,
     used: &DecayUsed,
     cases: &[DecayCase],
-    undetermined: Option<&[String]>,
+    notes: &PropulsionNotes,
 ) -> Vec<Check> {
     let mut out = Vec::new();
-    if let Some(names) = undetermined {
+    if let Some(names) = &notes.undetermined {
         out.push(thruster_check(names));
     }
+    out.extend(notes.uncounted.as_ref().map(UncountedUnloading::check));
     if let Some(u) = &input.unplanned_propulsion {
         out.push(unplanned_check(u));
     }
@@ -36,7 +47,12 @@ pub(super) fn checks(
     if let Some(mission) = input.mission_duration {
         out.push(mission_check(used, cases, mission.value()));
         if used.propulsion_delta_v.is_some() {
-            out.push(propellant_check(cases, mission.value()));
+            let check = propellant_check(cases, mission.value());
+            out.push(if notes.uncounted.is_some() {
+                UncountedUnloading::hold_check(check)
+            } else {
+                check
+            });
         }
     }
     if let Some(max) = input.max_lifetime {
