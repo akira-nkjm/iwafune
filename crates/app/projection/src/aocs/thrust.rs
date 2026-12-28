@@ -3,6 +3,7 @@
 use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
 use crate::parts::{self, by_role, direction_body};
+use crate::pose;
 use fune_model::Target;
 use fune_model::builtin::{Role, STATE_THRUSTER_FIRING};
 use fune_model::resolve::ResolvedPart;
@@ -14,6 +15,7 @@ use sat_analysis::structure::mass_properties::MassPropertiesSummary;
 use sat_units::typed::{Force, Fraction, Time};
 
 /// スラスタ（role = thruster）。位置は取付をたどった機体座標の部品原点、推力の向きは部品座標の `direction` を機体座標に回したもの。
+/// `fixed` の関節の上のスラスタは、質量特性と同じく書かれた角度に回す（[`pose::fixed_motion`]）。
 /// モード `mode` で日照中も蝕の中も使える台数が 0 のスラスタは、値を読まずに除く（[`idle_in_mode`]）。
 pub(super) fn thrusters(
     ctx: &Context<'_>,
@@ -27,13 +29,19 @@ pub(super) fn thrusters(
             let thrust = parts::part_qty::<Force>(ctx, p, "thrust", why, m);
             let isp = parts::part_qty::<Time>(ctx, p, "isp", why, m);
             let direction = direction_body(ctx, p, "direction", "Thrust direction (part frame)", m);
-            let (position, _) = crate::pose::body_pose(ctx.resolved, &p.id)?;
+            let (mut position, _) = pose::body_pose(ctx.resolved, &p.id)?;
+            let motion = pose::fixed_motion(ctx, &p.id, m);
+            let mut direction = direction?;
+            if let Some(motion) = motion {
+                position = motion.point(position);
+                direction = motion.rotation.rotate(direction);
+            }
             Some(Thruster {
                 id: p.id.clone(),
                 thrust: thrust?,
                 isp: isp?,
                 position,
-                direction: direction?,
+                direction,
             })
         })
         .collect()

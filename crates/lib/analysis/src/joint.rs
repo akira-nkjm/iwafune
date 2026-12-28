@@ -88,15 +88,19 @@ impl SolarJointLaw {
                 return bad("range needs min < max");
             }
         }
-        if let SolarJointLaw::Fixed { angle } = self {
-            let a = angle.value();
-            let inside = range.is_none_or(|r| a >= r.min.value() && a <= r.max.value());
-            if !(a.is_finite() && inside) {
-                return bad("angle is outside its range");
-            }
+        if let SolarJointLaw::Fixed { angle } = self
+            && !fixed_angle_allowed(*angle, range)
+        {
+            return bad("angle is outside its range");
         }
         Ok(())
     }
+}
+
+/// `fixed` の関節の角度が使えるか（有限で、範囲があればその中）。**この判定はここだけ**（電源・熱・センサの視野の検査と、質量特性と姿勢の射影が共有する）。
+pub fn fixed_angle_allowed(angle: Qty<Angle>, range: Option<SolarJointRange>) -> bool {
+    let a = angle.value();
+    a.is_finite() && range.is_none_or(|r| a >= r.min.value() && a <= r.max.value())
 }
 
 /// 理想の角度を可動範囲に収める。
