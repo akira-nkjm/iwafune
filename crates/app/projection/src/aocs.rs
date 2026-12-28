@@ -5,7 +5,7 @@ use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
 use crate::parts::{self, SENSOR_ROLES, by_role, direction_body};
 use crate::quantity::{setting, setting_opt, vec_qty};
-use crate::{body_boxes, mass_geometry, timeline};
+use crate::{body_boxes, mass_geometry, pose, timeline};
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::design::setting_dims as dims;
@@ -225,12 +225,20 @@ fn surface_geometry(
     m: &mut MissingInputs,
 ) -> Option<DisturbanceGeometry> {
     let derived = needs_boxes(surfaces);
-    let boxes = body_boxes::boxes(ctx).boxes;
+    let mut boxes = body_boxes::boxes(ctx).boxes;
     if derived && boxes.is_empty() {
         m.push(
             Target::any_part("size"),
             "A part with a size (its box gives the area and the centre of pressure of the aerodynamic and solar-pressure surfaces, unless both are written in the AOCS settings)",
         );
+    }
+    // 重心と同じ姿勢（`fixed` の関節は書かれた角度）に置く
+    if derived {
+        for b in &mut boxes {
+            if let Some(motion) = pose::fixed_motion(ctx, &b.id, m) {
+                (b.position, b.orientation) = motion.pose(b.position, b.orientation);
+            }
+        }
     }
     derived.then(|| DisturbanceGeometry {
         boxes: boxes.into_iter().map(InterferenceBox::from).collect(),
