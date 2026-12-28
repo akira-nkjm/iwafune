@@ -75,12 +75,16 @@ export function currentMoves(
   return left.length === moves.length ? moves : left;
 }
 
-/** 描く位置: 保存された位置に、まだ使う移動を送った順に重ねる */
+/**
+ * 描く位置: 保存された位置に、まだ使う移動を送った順に重ねる。重ねる移動が無ければ `stored` をそのまま返す。
+ * 新しい Map を返すと、済んだ移動の後始末だけでノードを置き直し、その間に選んだ枠の選択が外れるため
+ */
 export function withMoves(
   stored: ReadonlyMap<string, ViewNodePos>,
   moves: readonly SentMove[],
   revision: string | undefined,
-): Map<string, ViewNodePos> {
+): ReadonlyMap<string, ViewNodePos> {
   const rows = currentMoves(moves, revision).flatMap((m) => m.nodes);
+  if (rows.length === 0) return stored;
   return new Map([...stored, ...rows.map((n) => [n.id, n] as const)]);
 }

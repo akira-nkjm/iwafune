@@ -59,6 +59,7 @@ fn demo_counts_loaded_propellant_and_compares_dry_and_wet() {
         loaded: shown,
         wet,
         tanks,
+        uncounted_unloading: None,
     }) = &v.propellant
     else {
         panic!("{:?}", v.propellant);

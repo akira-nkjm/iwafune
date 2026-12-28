@@ -659,6 +659,8 @@ m_{\mathrm{sur},k}=m_{\mathrm{rem},k}-m_{\mathrm{res},k}=m_{\mathrm{load},k}-(1+
 | `load_basis` | | `written` か `required`。`loaded_propellant` の出どころ（組とタンクにもあります） |
 | `remaining_propellant`、`usable_surplus` | kg | 列のあと（アンロードを引いたあと）にタンクに残る推薬と、残留を超えて残る量（書かなければ 0、足りなければ負） |
 | `groups[]`、`tanks[]` の `loaded_propellant`（タンクは `loaded`）、`fill_ratio`、`used_propellant`、`remaining_propellant`、`residual_propellant`、`usable_surplus`、`groups[]` の `surplus_delta_v` | kg、1、m/s | 効く搭載量、容量に対する割合、引き出し (15)、(16)。`required` と `required_volume` は列が必要とする量のままです |
+| `uncounted_load` | | 計算できない RCS のアンロードの推薬のうち、積載量を書いていないタンクの分。積載質量とウェット質量に入っていません（検査を参照）。あるときだけ出ます |
+| `uncounted_use` | | 同じく、積載量を書いたタンクの分。質量は決まっていますが、使う量と残る量に入っていません。あるときだけ出ます |
 | `maneuver_draws[]` | kg | マヌーバごとの、前後の質量、`drawn_propellant`、引いたタンクごとの量とそのタンクの残り |
 
 搭載量を書いたとき、`residual_propellant` は使えない分 $f_\mathrm r\,m_\mathrm u$ で、残った分の全部ではありません。上の欄は、搭載量を書かなくても同じ意味で出ます。
@@ -677,7 +679,15 @@ m_{\mathrm{sur},k}=m_{\mathrm{rem},k}-m_{\mathrm{res},k}=m_{\mathrm{load},k}-(1+
 | `density` | — | — | どのタンクにも密度がなく、容積を検査しない（書いた搭載量でも同じ） |
 | `thruster` | — | — | スラスタのないマヌーバの推薬は求めない |
 | `tank_unused` | — | — | スラスタがタンクを指すが、このタンクはどれにも指されていない |
-| `unloading_tank` | — | — | RCS のスラスタがタンクを指すが、アンロードの入力がない |
+| `unloading_tank` | — | — | RCS のスラスタがタンクを指すが、そのアンロードの推薬を計算できない。または、どのフェーズでも RCS でアンロードしない |
+
+**アンロードの推薬を計算できないとき。** RCS のスラスタがタンクを指すと、アンロードの推薬はそのタンクに入ります。その量が分からないときは、0 とはみなしません。スラスタ、そのタンク、理由 `reason`（`inputs_missing`: あるフェーズで `aocs.rw_unloading` の入力が足りない。`no_duration`: フェーズにもミッションにも期間がない。`not_unloadable`: `uncounted_phases` に挙げたフェーズで、角運動量を捨てられるスラスタがない。どのフェーズにも期間がない設計ではミッション全体を 1 つの区間として評価するので、一覧は空になる）を出します。どれが噴射するか分からないので、`inputs_missing` と `no_duration` ではタンクを指す RCS のスラスタすべて、`not_unloadable` ではそのフェーズ（またはミッション）で使えるものすべてが対象です。そのあとの扱いは、そのタンクに搭載量（`propellant_mass`）を書いてあるかで変わります。
+
+書いていないタンク（`uncounted_load`）: 上の質量は、その推薬を含まない値です（ほかのタンクに搭載量を書いてあっても同じです）。推薬が増えると悪くなる判定は、`ok` ではなく警告にします（そのタンクの `tank_volume` など。違反は違反のままで、余裕の値は変えません）。[打ち上げの解析](structure.md)と [`orbit.decay`](orbit.md) も同じ扱いで、検査 `unloading_propellant` を足します。書いた積載量だけで質量が決まり（書いたタンクがあるか、マヌーバがない）、`propulsion.propellant` を計算できないときも、打ち上げの解析は止まらず、RCS のスラスタが指す（`tank` を読めなければ、指すかもしれない）積載量のないタンクについて警告します（`reason` は `propellant_not_computed`。その推薬が 0 と分かるときを除く）。推進用のスラスタがない `orbit.decay` も同じです。収納外形のように質量によらない判定には影響しません。質量バジェットには検査の一覧がないので、推薬込みの合計の判定を警告にし、`uncounted_load` の値を `propellant.uncounted_unloading` に出します。
+
+書いてあるタンク（`uncounted_use`）: 質量は決まっているので、質量バジェット、打ち上げの解析、`orbit.decay` は注意を出しません。確かめられないのは余裕と寿命末期の残量だけで、`propellant_margin` を `ok` ではなく警告にし、`propulsion.mass_properties` が検査 `unloading_propellant` を足します。
+
+入力がそろい、すべてのフェーズで角運動量を捨てられるときは、噴射しないスラスタの分は 0 です。どのフェーズでも RCS でアンロードしないときも 0 です。
 
 ### 計算例
 
@@ -839,6 +849,7 @@ M=\sum_im_i,\qquad
 | 検査 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
 | `tank_position` | — | — | タンクが質量特性の項目にない |
+| `unloading_propellant` | — | — | RCS でのアンロードの推薬に計算できない分がある（`propulsion.propellant` の検査を参照）。積載量を書いていなければ、積載質量にその分が入っていない。`propellant_mass` を書いてあれば積載質量は決まっているが、寿命末期の残量を確かめられない |
 | `joint_envelope_dry`、`_bol`、`_eol` | — | — | —（判定は `ok`。関節ごとの範囲、サンプル数、主慣性モーメントの最大の変化） |
 
 ### 計算例
