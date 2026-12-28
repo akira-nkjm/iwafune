@@ -1,5 +1,5 @@
 //! 形状データの書き出し（`fune geometry export`）の部品の行。部品の配置・形・質量・発熱・表面の光学特性を、特定の CAD や
-//! 解析ソフトに依存しない SI の値にまとめる。**ここは集めるだけ**: 配置は [`crate::body_boxes::placed`]、質量は
+//! 解析ソフトに依存しない SI の値にまとめる。**ここは集めるだけ**: 配置は [`crate::body_boxes::placed`] と [`pose::fixed_motion`]、質量は
 //! [`crate::parts::mass_or_missing`]、発熱の源と表面材は [`crate::thermal`]、発熱の式は解析の `ThermalLoad::dissipation`。
 //! 書かれていない寸法・質量と、書かれているのに読めない値は、行を省かずに値を `None` にして不足入力に記録する。
 
@@ -8,6 +8,7 @@ use crate::context::Context;
 use crate::malformed;
 use crate::missing::MissingInputs;
 use crate::parts::{has_value, mass_or_missing, written};
+use crate::pose;
 use crate::thermal;
 use fune_model::Target;
 use fune_model::resolve::ResolvedPart;
@@ -93,7 +94,10 @@ pub fn parts(ctx: &Context<'_>) -> (Vec<GeometryPart>, MissingInputs) {
 }
 
 fn part(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> GeometryPart {
-    let at = placed(ctx, p);
+    let mut at = placed(ctx, p);
+    if let Some(motion) = pose::fixed_motion(ctx, &p.id, m) {
+        (at.position, at.orientation) = motion.pose(at.position, at.orientation);
+    }
     let size = ctx.vec3_written::<Length>(p, "size", "Part envelope", m);
     if size.is_none() && !written(p, "size") {
         m.push(Target::attr(&p.id, "size"), "Part envelope");

@@ -21,7 +21,7 @@ The design data stays the source. Converting the document into the input of one 
 - `orientation` is a unit quaternion `[w, x, y, z]` that rotates a vector from the part frame into the body frame. A point `p` of the part is at `position + orientation · p` in the body frame.
 - The body frame is the frame in which the root part (the part with no mount) is placed. All frames are right-handed.
 - The pose already includes the whole chain of mounts. `mount` is only information; do not apply it again.
-- The pose is the written one. A part with a joint is placed at joint angle 0. To export a deployed or stowed state, choose the configuration.
+- The pose is the written one, turned by the `angle` of every `fixed` joint that moves the part, as in the mass properties. An angle that cannot be read or is outside `range` is listed in `missing`, and that joint is left at angle 0. A `sun_tracking` joint is left at angle 0. To export a deployed or stowed state, choose the configuration.
 
 ## Document
 
