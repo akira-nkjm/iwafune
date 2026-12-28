@@ -16,6 +16,7 @@
 //! 先に減るなら実際の ΔV はこれより大きい。保守側の見積もり）。
 //! 決められないときは `Undetermined` を返し、軌道維持のマヌーバにスラスタを書くよう判定（`checks`）で伝える。
 
+use crate::budget::UncountedUnloading;
 use crate::propulsion::{
     DvCategory, Propellant, PropellantOutput, PropulsionInput, PropulsionThruster,
 };
@@ -31,22 +32,31 @@ pub(super) struct Capacity {
     pub propellant: Qty<Mass>,
     /// 使える推薬をすべて使ったときの ΔV
     pub delta_v: Qty<Velocity>,
+    /// 積む推薬に数えられなかったアンロードの推薬（あれば、噴射前の質量が軽く、ΔV は実際より大きい）
+    pub uncounted: Option<UncountedUnloading>,
 }
 
 /// 軌道維持の推進系の決まり方。
 pub(super) enum StationKeeper {
-    /// 推進系にスラスタが無い
-    NoThruster,
+    /// 推進系にスラスタが無い（積む推薬に数えられなかったアンロードの推薬）
+    NoThruster(Option<UncountedUnloading>),
     /// 決められた
     Found(Capacity),
-    /// 推薬が複数あり、どれで軌道維持をするか決められない（推薬の名前。名前が無ければスラスタの ID）
-    Undetermined(Vec<String>),
+    /// 推薬が複数あり、どれで軌道維持をするか決められない（推薬の名前。名前が無ければスラスタの ID。と、積む推薬に数えられなかったアンロードの推薬）
+    Undetermined(Vec<String>, Option<UncountedUnloading>),
 }
 
 /// 推進系の入力から、軌道維持に使えるスラスタ・推薬・ΔV を決める。
 pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisError> {
     if p.thrusters.is_empty() {
-        return Ok(StationKeeper::NoThruster);
+        // RCS だけがタンクから取る設計でも、抜けている推薬は知らせる。推薬の値は使わないので、計算できなくても減衰の計算は止めない
+        let uncounted = if p.thruster_tanks.is_empty() {
+            None
+        } else {
+            Propellant::run_for_category(p, DvCategory::StationKeeping)
+                .map_or_else(|_| p.uncounted_without_propellant(), |r| r.0.uncounted_load)
+        };
+        return Ok(StationKeeper::NoThruster(uncounted));
     }
     let (out, named) = Propellant::run_for_category(p, DvCategory::StationKeeping)?;
     let found = if named.is_empty() {
@@ -70,7 +80,10 @@ pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisErr
             .transpose()?
     };
     let Some((thruster, used)) = found else {
-        return Ok(StationKeeper::Undetermined(propellant_names(&out)));
+        return Ok(StationKeeper::Undetermined(
+            propellant_names(&out),
+            out.uncounted_load.clone(),
+        ));
     };
     ensure_positive("Specific impulse", thruster.isp.value())?;
     let dv = delta_v(
@@ -87,6 +100,7 @@ pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisErr
         thruster: thruster.id.clone(),
         propellant: Qty::from_raw(used),
         delta_v: Qty::from_raw(dv),
+        uncounted: out.uncounted_load.clone(),
     }))
 }
 

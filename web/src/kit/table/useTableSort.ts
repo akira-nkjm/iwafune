@@ -18,12 +18,21 @@ export function tableComparator<Row, Value>(
   };
 }
 
-/** 列の昇順 → 降順 → 入力順。等しい値は入力順を保ち、入力配列は変更しない。 */
+/**
+ * 列の昇順 → 降順 → 標準の並び。標準の並びは `standard` の列の昇順で、渡さなければ入力順。
+ * 等しい値は入力順を保ち、入力配列は変更しない。
+ */
 export function useTableSort<Row, Column extends string>(
   items: readonly Row[],
   comparators: Record<Column, TableComparator<Row>>,
+  standard?: NoInfer<Column>,
 ) {
-  const [sort, setSort] = useState<{ column: Column; direction: SortDirection } | null>(null);
+  type Sort = { column: Column; direction: SortDirection } | null;
+  // 選んだ並び。null なら標準の並び
+  const [chosen, setChosen] = useState<Sort>(null);
+  const effective = (current: Sort): Sort =>
+    current ?? (standard ? { column: standard, direction: "ascending" } : null);
+  const sort = effective(chosen);
   const rows = sort
     ? items
         .map((row, index) => ({ row, index }))
@@ -35,7 +44,8 @@ export function useTableSort<Row, Column extends string>(
       sort: {
         direction: sort?.column === column ? sort.direction : "none",
         onSort: () =>
-          setSort((current) => {
+          setChosen((previous) => {
+            const current = effective(previous);
             if (current?.column !== column) return { column, direction: "ascending" };
             return current.direction === "ascending" ? { column, direction: "descending" } : null;
           }),
