@@ -333,6 +333,35 @@ fn legs_without_any_duration_are_not_zero() {
     assert!(Propellant::run(&i).unwrap().uncounted_load.is_none());
 }
 
+/// 推薬の解析を計算できない（残る割合が範囲外）とき: アンロードの推薬が 0 と分かれば未算定にしない。0 でないか分からなければ未算定にする。
+#[test]
+fn a_failed_propellant_analysis_keeps_a_known_zero() {
+    let mut i = without_unloading_inputs();
+    i.residual_fraction = Some(sat_units::typed::Fraction::new(-1.0));
+    assert!(Propellant::run(&i).is_err());
+    let reason = |i: &PropulsionInput| i.uncounted_without_propellant().map(|u| u.reason);
+    let unknown = Some(UncountedReason::PropellantNotComputed);
+    assert_eq!(reason(&i), unknown);
+    i.unloading_note = Some(UnloadingNote::NoRcs);
+    assert_eq!(reason(&i), None);
+    i.unloading_note = None;
+    let legs = |days, rcs| UnloadingInput {
+        legs: vec![leg("A", Some(days), rcs)],
+    };
+    // 期間が 0、または RCS を使わない区間だけなら 0
+    i.unloading = Some(legs(0.0, Some(six_axis_rcs())));
+    assert_eq!(reason(&i), None);
+    i.unloading = Some(legs(100.0, None));
+    assert_eq!(reason(&i), None);
+    // 区間の推薬は求められても、積む推薬に数えられない
+    i.unloading = Some(legs(100.0, Some(six_axis_rcs())));
+    i.thruster_tanks = six_axis_rcs()
+        .into_iter()
+        .map(|t| (t.id, "TANK".to_owned()))
+        .collect();
+    assert_eq!(reason(&i), unknown);
+}
+
 /// スラスタ `XP` がタンクを名指すが、アンロードの入力が足りない設計。
 fn without_unloading_inputs() -> PropulsionInput {
     let mut i = input(vec![maneuver(
