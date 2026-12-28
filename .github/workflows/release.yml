@@ -1,12 +1,14 @@
 name: release
 
-# Branches: daily work goes to develop; main receives changes only through pull requests from develop, and every
-# change that reaches main is a release.
+# Branches: daily work goes to develop; main receives changes only through pull requests, from develop (the weekly
+# release) or from a hotfix branch made from main (a patch release), and every change that reaches main is a release.
+# The steps for both are in docs/development.md.
 # - On a pull request into main: the version (Cargo.toml [workspace.package] = web/package.json) must match and must
-#   not be released yet, so a release always carries a version bump made on develop.
+#   not be released yet, so a release always carries a version bump. The notes release-notes/X.Y.Z.md must exist, and
+#   release-notes/next/ must be empty, so no change is released without its note.
 # - On a push to main: publish the container image for that version (image.yml), build the macOS binary, then create
-#   the tag vX.Y.Z and its GitHub Release with the Linux and macOS binaries attached. Re-running on an already
-#   released commit does nothing.
+#   the tag vX.Y.Z and its GitHub Release with the notes (followed by GitHub's list of merged pull requests) and the
+#   Linux and macOS binaries attached. Re-running on an already released commit does nothing.
 on:
   pull_request:
     branches: [main]
@@ -49,11 +51,40 @@ jobs:
             if [ "$GITHUB_EVENT_NAME" = push ] && [ "$(git rev-list -n 1 "$tag")" = "$GITHUB_SHA" ]; then
               released=true
             else
-              echo "::error::$tag is already released; bump the version on develop (Cargo.toml and web/package.json)"
+              echo "::error::$tag is already released; bump the version (Cargo.toml and web/package.json)"
+              exit 1
+            fi
+          fi
+          # A release made before this check existed has no notes file, so an already released commit is not checked.
+          if [ "$released" = false ]; then
+            if [ ! -f "release-notes/$version.md" ] || [ ! -s "release-notes/$version.md" ]; then
+              echo "::error::release-notes/$version.md is missing or empty; run cargo xtask release-notes after the version bump"
+              exit 1
+            fi
+            # A link could put a file from outside the repository on the release page
+            if [ -n "$(find release-notes -type l)" ]; then
+              echo "::error::release-notes must not contain links"
+              exit 1
+            fi
+            # The release is created after the image is published, so notes it cannot take must stop here. GitHub allows
+            # 125000 characters including its list of merged pull requests (about 150 each), so this leaves room for
+            # about 500 of them.
+            if [ "$(wc -c < "release-notes/$version.md")" -gt 50000 ]; then
+              echo "::error::release-notes/$version.md is over 50000 bytes; shorten it"
+              exit 1
+            fi
+            # Anything but a directory, also a hidden file or a link
+            if [ -d release-notes/next ] && [ -n "$(find release-notes/next ! -type d)" ]; then
+              echo "::error::release-notes/next still has notes that are not in release-notes/$version.md; run cargo xtask release-notes"
               exit 1
             fi
           fi
           previous=$(git tag -l 'v*' --sort=-v:refname | grep -vx "$tag" | head -n 1 || true)
+          # An older version (a mistyped bump, or an old run started again) would move the image tag latest back
+          if [ "$released" = false ] && [ "$(printf '%s\n' "$tag" "$previous" | sort -V | tail -n 1)" != "$tag" ]; then
+            echo "::error::$tag is older than the released $previous"
+            exit 1
+          fi
           {
             echo "version=$version"
             echo "previous=$previous"
@@ -140,6 +171,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For release-notes/
+      - uses: actions/checkout@v7
       # The packaged binaries (GUI embedded): Linux from image.yml, macOS from the job above
       - uses: actions/download-artifact@v8
         with:
@@ -152,6 +185,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PREVIOUS: ${{ needs.version.outputs.previous }}
         run: |
-          args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "fune $VERSION" --generate-notes)
+          args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "fune $VERSION")
+          # --notes goes above the list that --generate-notes makes
+          args+=(--notes "$(cat "release-notes/$VERSION.md")" --generate-notes)
           if [ -n "$PREVIOUS" ]; then args+=(--notes-start-tag "$PREVIOUS"); fi
           gh release create "v$VERSION" release/* "${args[@]}"

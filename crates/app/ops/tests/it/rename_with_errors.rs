@@ -410,3 +410,69 @@ fn a_forced_replacement_keeps_the_fixed_suffix_of_a_mount_path() {
     ];
     plan(&snap, &ops).expect("the renamed part's pre-existing error must not block the swap");
 }
+
+/// 1 つの診断の文に改名した ID が何度も現れるモード `of`（部品 `GPS` の状態の名前が `state`）。
+/// 文は「State `<state>` of `GPS` is not in the kind (…)」。
+fn with_repeated_ids(state: &str) -> Snapshot {
+    let mut snap = snapshot();
+    snap.files.insert(
+        "modes/of.toml",
+        format!("label = \"Of\"\n\n[states]\nGPS = {{ state = \"{state}\" }}\n"),
+    );
+    snap.design = fune_store::read::design_of(&snap.files);
+    let before = errors_of(&snap.design);
+    assert!(
+        before
+            .iter()
+            .any(|e| e.contains("state.unknown") && e.contains(state)),
+        "{before:?}"
+    );
+    snap
+}
+
+/// 定型語と同じ綴りのモード 2 つ（`of`・`kind`）を改名する列。文の中の出現は合わせて 13 回以上になる。
+fn rename_fixed_words(snap: &mut Snapshot) -> Vec<Op> {
+    snap.files.insert(
+        "modes/kind.toml",
+        "label = \"Kind\"\n\n[states]\nGPS = { state = \"on\" }\n",
+    );
+    snap.design = fune_store::read::design_of(&snap.files);
+    [("of", "of_A"), ("kind", "kind_A")]
+        .map(|(id, to)| Op::RenameMode {
+            id: id.into(),
+            to: to.into(),
+        })
+        .to_vec()
+}
+
+/// 改名した ID が 1 つの文に何度現れても、元からある error を新しい error 扱いにしない（#756）。
+#[test]
+fn a_message_that_repeats_the_renamed_ids_does_not_block_the_rename() {
+    let mut snap = with_repeated_ids(&["of kind"; 7].join(" "));
+    let ops = rename_fixed_words(&mut snap);
+    plan(&snap, &ops).expect("the pre-existing error must not block the renames");
+}
+
+/// 同じ改名のあと、旧名で新しく作ったモードの同じ文の error は、出現の数によらず新しい error として拒む（#756）。
+#[test]
+fn a_create_on_a_reused_name_is_rejected_even_if_the_message_repeats_the_ids() {
+    let mut snap = with_repeated_ids(&["of kind"; 7].join(" "));
+    let mut ops = rename_fixed_words(&mut snap);
+    ops.push(Op::CreateMode {
+        id: "of".into(),
+        label: None,
+        description: None,
+        copy_from: Some("of_A".into()),
+        fill: None,
+    });
+    match plan(&snap, &ops) {
+        Err(OpError::Rejected { diagnostics }) => {
+            let paths: Vec<_> = diagnostics.iter().filter_map(|d| d.path()).collect();
+            assert_eq!(paths, ["modes.of.GPS"], "{diagnostics:?}");
+        }
+        other => panic!(
+            "expected rejection, got {:?}",
+            other.map(|p| p.changes.len())
+        ),
+    }
+}
