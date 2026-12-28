@@ -259,7 +259,7 @@ function Line(props: Props) {
   useEffect(() => setSent((s) => s.filter((x) => x.revision === revision)), [revision]);
   const waiting = sent.filter((x) => x.revision === revision);
   const pending = waiting.at(-1)?.points ?? null;
-  // カードの位置かこの線の経路を保存している間は、次の編集を始めさせない（保存できなかったとき、まだ保存していない位置を
+  // カードの位置か線の経路（ほかの線も）を保存している間は、次の編集を始めさせない（保存できなかったとき、まだ保存していない位置を
   // 元にした経路だけが残らないように）
   const locked = !!data?.placing || waiting.some((x) => x.saving);
   const shown = preview ?? pending;
