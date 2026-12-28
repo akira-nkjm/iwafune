@@ -188,10 +188,11 @@ Every pull request has its own file, so they do not conflict with each other. Th
    also `Cargo.lock` and the example output in `docs/guide/install.md` and its Japanese edition), run `cargo xtask release-notes`, and edit the result:
    put the important items first, and carry over the known limitations of the previous version that still hold. Commit the new file and the deleted ones.
    When `release-notes/next/` is empty (nothing that users notice has changed), the command stops; write `release-notes/X.Y.Z.md` by hand, with one item that says so under `## Highlights`.
-2. Open a pull request from `develop` to `main`. release.yml checks that the version is consistent, not released yet and newer than the last release, that `release-notes/X.Y.Z.md` exists,
+2. Open a pull request from `develop` to `main`. release.yml checks that the version is consistent, not released yet and newer than the last release, that `release-notes/X.Y.Z.md` exists and has at most 50000 bytes,
    and that no file is left in `release-notes/next/`. If changes merged in the meantime left new files there, run the command again on a new branch from `develop`: it adds the new items to the same file.
    If that file only said that nothing has changed, delete that item. Commit the changed file and the deleted ones, and merge it into `develop` with a pull request.
 3. Merge the pull request to `main`. release.yml publishes the container image ([image.yml](../.github/workflows/image.yml)), builds the binaries, and creates the tag `vX.Y.Z` and its GitHub Release.
+   If the run fails, start all its jobs again, not only some: the first job stops a version older than the last release, which would move the image tag `latest` back.
 4. Merge `main` back into `develop` with a pull request, close the milestone, and create the next one.
 
 ### Hotfix
