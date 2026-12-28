@@ -218,9 +218,15 @@ fn launch_fit_goes_on_when_the_propellant_cannot_be_computed() {
     let maneuvers = root.join("maneuvers");
     std::fs::rename(&maneuvers, tmp.path().join("maneuvers")).unwrap();
     held(&fit(&root));
-    for id in ["ZP", "ZM", "XP", "XM", "YP", "YM"] {
-        edit(&format!("THR_{id}.toml"), "tank = \"GN2_TANK\"\n", "");
+    // 1 本だけ、タンクの値の形が誤っている（どのタンクか分からない）
+    let tank = "tank = \"GN2_TANK\"\n";
+    for id in ["ZP", "ZM", "XP", "XM", "YP"] {
+        edit(&format!("THR_{id}.toml"), tank, "");
     }
+    let malformed = "tank = { unit = \"kg\" }\n";
+    edit("THR_YM.toml", tank, malformed);
+    held(&fit(&root));
+    edit("THR_YM.toml", malformed, "");
     assert_eq!(verdict(&fit(&root), key), None);
 }
 
