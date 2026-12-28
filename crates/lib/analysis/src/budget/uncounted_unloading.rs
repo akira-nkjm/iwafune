@@ -21,7 +21,7 @@ pub enum UncountedReason {
     NoDuration,
     /// 捨てる向きのトルクを出せるスラスタが無い区間がある
     NotUnloadable,
-    /// `propulsion.propellant` を計算できない（質量は書いた搭載量で決まり、書いていないタンクの分だけが分からない）
+    /// `propulsion.propellant` を計算できない（その推薬の値を使わずに続けられる解析が、書いていないタンクの分が分からないことを伝える）
     PropellantNotComputed,
 }
 
