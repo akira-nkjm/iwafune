@@ -71,6 +71,7 @@ use fune_store::{Edits, FileChange, Snapshot, revision};
 pub use removed::RemovedKeys;
 pub use renamed::RenamedId;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use ts_rs::TS;
 
 /// 変更計画。
@@ -169,14 +170,21 @@ fn new_errors(
     after: &[Diagnostic],
     renames: &[renamed::Rename],
 ) -> Vec<Diagnostic> {
+    let added = after
+        .iter()
+        .filter(|d| d.is_error() && !FETCH_STATE_CODES.contains(&d.code.as_str()));
+    // 名前の変更が無ければ（通常の編集）、同じ診断があるかを引くだけで済む
+    if renames.is_empty() {
+        let key = |d: &Diagnostic| (d.code.clone(), d.path(), d.message.clone());
+        let old: BTreeSet<_> = before.iter().filter(|d| d.is_error()).map(key).collect();
+        return added.filter(|d| !old.contains(&key(d))).cloned().collect();
+    }
     let old: Vec<_> = before
         .iter()
         .filter(|d| d.is_error())
         .map(|d| renamed::Followed::new(d, renames))
         .collect();
-    after
-        .iter()
-        .filter(|d| d.is_error() && !FETCH_STATE_CODES.contains(&d.code.as_str()))
+    added
         .filter(|d| !old.iter().any(|o| o.is(d)))
         .cloned()
         .collect()

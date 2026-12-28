@@ -298,7 +298,8 @@ impl Followed {
     }
 }
 
-/// 型付きの ID を持つ対象のパスの、ID の組（形ごと）。ID の場所は対象ごとに 2 つまでなので、組は増え続けない。
+/// 型付きの ID を持つ対象のパスの、ID の組（形ごと）。ID の場所は対象ごとに 2 つまでなので、
+/// 組の数は多くても改名の件数の 2 乗に比例する。
 struct TypedPaths<'a> {
     target: &'a Target,
     kinds: Vec<&'static str>,

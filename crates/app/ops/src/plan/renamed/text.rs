@@ -51,7 +51,7 @@ pub(super) struct Text {
 
 impl Text {
     pub(super) fn new(text: &str, steps: &[Step]) -> Self {
-        let pieces = pieces(text, steps);
+        let pieces = pieces(text, steps.iter().map(|s| s.from.as_str()));
         let checks = watches(steps)
             .into_iter()
             .map(|watch| pieces.iter().map(|p| forms(p, steps, watch)).collect())
@@ -84,7 +84,9 @@ impl Text {
 
 /// `text` に `steps` を当てたどの形にも、`id` の出現が残るか。
 pub(super) fn always_has(text: &str, steps: &[Step], id: &str) -> bool {
-    let pieces = pieces(text, steps);
+    // `id` が区切りを含む（カタログ品）とき、片に分かれて見落とさないように、`id` の出現も 1 つの片にする
+    let ids = steps.iter().map(|s| s.from.as_str()).chain([id]);
+    let pieces = pieces(text, ids);
     // `id` の無い形が（どの制約の下でも）作れるなら、残るとは限らない
     let avoidable = watches(steps).into_iter().all(|watch| {
         let mut reached = BTreeSet::from([Seen::Absent]);
@@ -143,13 +145,12 @@ fn forms(piece: &str, steps: &[Step], watch: Option<usize>) -> Forms {
     forms
 }
 
-/// `text` を片に切る。つなぐと `text` に戻る。片は、ID に使う文字の続き・それ以外の文字の続き・名前の変更の `from` のうち
-/// 区切りを含むもの（カタログ品の `<カタログ>/<ID>`）の出現のどれか。
-fn pieces<'a>(text: &'a str, steps: &[Step]) -> Vec<&'a str> {
-    let mut compound: Vec<(usize, usize)> = steps
-        .iter()
-        .filter(|s| !s.from.chars().all(is_id_char))
-        .flat_map(|s| id_spans(text, &s.from))
+/// `text` を片に切る。つなぐと `text` に戻る。片は、ID に使う文字の続き・それ以外の文字の続き・`ids`（改名の `from` など）の
+/// うち区切りを含むもの（カタログ品の `<カタログ>/<ID>`）の出現のどれか。
+fn pieces<'a, 'i>(text: &'a str, ids: impl Iterator<Item = &'i str>) -> Vec<&'a str> {
+    let mut compound: Vec<(usize, usize)> = ids
+        .filter(|id| !id.chars().all(is_id_char))
+        .flat_map(|id| id_spans(text, id))
         .collect();
     // 重なるときは、先に始まるもの、同じ位置なら長いものを採る
     compound.sort_by_key(|&(start, end)| (start, std::cmp::Reverse(end)));
@@ -279,6 +280,9 @@ mod tests {
     fn an_id_that_every_form_keeps_is_found() {
         let free = [step("A", "B", Choice::Free)];
         assert!(always_has("A.mount", &[], "A"));
+        // 区切りを含むカタログ品の ID も見落とさない
+        assert!(always_has("local/a.mass", &[], "local/a"));
+        assert!(!always_has("local/ab.mass", &[], "local/a"));
         assert!(!always_has("A.mount", &free, "A"));
         assert!(!always_has("A.mount", &free, "B"));
         // 少なくとも 1 か所は替わるので、`B` の無い形は無い
