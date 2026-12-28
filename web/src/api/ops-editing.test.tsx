@@ -115,27 +115,46 @@ describe("編集が終わったら、編集中とみなさない", () => {
     expect(editingNow(client)).toEqual({ r1: false, r2: false });
   });
 
+  /** 読み直しを、終わらせずに待たせる */
+  const holdRefresh = (client: QueryClient) =>
+    vi.spyOn(client, "invalidateQueries").mockImplementation(() => new Promise(() => {}));
+
+  /** 編集を取り消して、r2 の設計に戻す */
+  const undo = (client: QueryClient) => {
+    const fetcher = vi.fn(async (url: string) =>
+      json(
+        url.endsWith("/undo")
+          ? { action: "undo", changed: applied.changed, edit_cli: [] }
+          : designAt("r2"),
+      ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    void client.getMutationCache().build(client, historyStepOptions(client)).execute("undo");
+  };
+
   it("書き終えた編集を取り消してもとの設計に戻ったら、編集の読み直しが残っていても", async () => {
     const { client, answer } = await send({});
-    // 編集のあとの読み直しを、終わらせずに待たせる
-    const refresh = vi
-      .spyOn(client, "invalidateQueries")
-      .mockImplementation(() => new Promise(() => {}));
+    const refresh = holdRefresh(client);
     answer(json(applied));
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(editingNow(client).r2).toBe(true);
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        json(
-          url.endsWith("/undo")
-            ? { action: "undo", changed: applied.changed, edit_cli: [] }
-            : designAt("r2"),
-        ),
-      ),
-    );
-    void client.getMutationCache().build(client, historyStepOptions(client)).execute("undo");
+    undo(client);
     await vi.waitFor(() => expect(editingNow(client)).toEqual({ r1: false, r2: false }));
+  });
+
+  it("編集が通った返事が、取り消しが通った返事よりあとに届いても", async () => {
+    const { client, answer } = await send({});
+    const refresh = holdRefresh(client);
+    undo(client);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+    // 書き終えたと分かるまでは、編集中とみなす
+    expect(editingNow(client).r2).toBe(true);
+
+    // 画面は mutation の知らせで見直すので、知らせが届いた時点の値を見る
+    const seen: boolean[] = [];
+    client.getMutationCache().subscribe(() => seen.push(editingNow(client).r2));
+    answer(json(applied));
+    await vi.waitFor(() => expect(seen.at(-1)).toBe(false));
   });
 });

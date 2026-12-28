@@ -12,7 +12,7 @@ import { clearFieldErrors, setFieldErrors } from "@/lib/field-errors";
 import { copyText, recordChange } from "@/lib/history";
 import { ApiError, api, seg } from "./client";
 import { keys, type Retired, retiredBy } from "./keys";
-import { baseOf, type EditBase, fixBase } from "./ops-editing";
+import { baseOf, type EditBase, fixBase, markWritten } from "./ops-editing";
 import { q } from "./queries";
 import { refreshDerived } from "./refresh";
 import type {
@@ -146,7 +146,7 @@ export function editOptions<R extends { summary: string; revision?: string }>(
     onMutate: (req) => ({ totals: snapshot(qc), revision: fixBase(qc, req) }),
     mutationFn: (req) => send(req, baseOf(qc, req)),
     onSuccess: (r, req, before) => {
-      if (before) before.written = true;
+      if (before) markWritten(qc, before);
       return onApplied(
         qc,
         r,
