@@ -1,4 +1,5 @@
 //! 開発用の検査。`cargo xtask check` で実行する（CI でも同じものを流す）。
+//! ほかに `cargo xtask release-notes` が、変更ごとの断片をリリースノートにまとめる（[`release_notes`]）。
 //!
 //! - 依存の向き: ワークスペース内の crate が、許された crate にだけ依存しているか（CONTRIBUTING.md の「依存の向き」。[`deps`]）
 //! - crate 内モジュールの循環: production の crate / super 参照（公開 re-export は定義先へ解決。[`module_cycles`]）
@@ -28,6 +29,7 @@ mod meta;
 mod module_cycles;
 mod projection_defaults;
 mod registry;
+mod release_notes;
 mod report_json;
 mod scan;
 mod single_home;
@@ -48,7 +50,13 @@ fn main() -> Result<()> {
     let task = std::env::args().nth(1).unwrap_or_default();
     match task.as_str() {
         "check" => check(),
-        _ => bail!("usage: cargo xtask check"),
+        "release-notes" => {
+            let root = meta::load()?.workspace_root;
+            let (file, count) = release_notes::collect(&root, env!("CARGO_PKG_VERSION"))?;
+            println!("{}: {count} fragment(s) collected", file.display());
+            Ok(())
+        }
+        _ => bail!("usage: cargo xtask <check | release-notes>"),
     }
 }
 
