@@ -10,6 +10,7 @@ use fune_model::resolve::ResolvedPart;
 use sat_analysis::budget::{UncountedReason, UncountedUnloading};
 use sat_analysis::orbit::UnplannedPropulsion;
 use sat_analysis::propulsion::load::written_total;
+use sat_analysis::propulsion::unloading::unloading_is_zero;
 use sat_analysis::propulsion::{Propellant, PropellantOutput};
 use sat_analysis::spec::Analysis;
 use sat_units::typed::{Mass, Qty};
@@ -40,13 +41,16 @@ fn propellant(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<PropellantOutp
 /// 質量に推薬の解析は要らないので、その入力の不足や計算の失敗では止めず、抜けている量が分からないことを伝える（質量によらない判定は続けられる）。
 fn uncounted_beside_written(ctx: &Context<'_>, unwritten: &[String]) -> Option<UncountedUnloading> {
     let (thrusters, tanks) = crate::propulsion::tank_refs::rcs_drawing_from(ctx, unwritten)?;
-    if let Ok(input) = optional(ctx, |ctx| checked(ctx, crate::propulsion::sequence)) {
-        return Propellant::run(&input).map_or_else(
-            |_| input.uncounted_without_propellant(),
-            |out| out.uncounted_load,
-        );
+    if let Ok(input) = optional(ctx, |ctx| checked(ctx, crate::propulsion::sequence))
+        && let Ok(out) = Propellant::run(&input)
+    {
+        return out.uncounted_load;
     }
-    // 推薬の解析の入力が足りない: アンロードの推薬が 0 かも分からない
+    // 推薬の解析は計算できない（マヌーバが無い設計も）。アンロードの推薬が 0 かは、アンロードの入力だけで分かることがある
+    let (unloading, note) = optional(ctx, crate::propulsion::unloading);
+    if unloading_is_zero(unloading.as_ref(), note, &thrusters) {
+        return None;
+    }
     Some(UncountedUnloading {
         thrusters: thrusters.into_iter().collect(),
         tanks: tanks.into_iter().collect(),

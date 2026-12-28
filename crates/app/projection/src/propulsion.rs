@@ -506,7 +506,7 @@ pub(crate) fn written_tank_load(
 /// RCS でのアンロードの入力（区間ごとの `aocs.rw_unloading` の射影と長さ）。足せなければ理由。
 /// 区間はフェーズの並びの順で、フェーズの軌道・姿勢則・形態で評価し、長さはフェーズの `duration`
 /// （どのフェーズにも期間が無い、またはフェーズが無い設計は、設計の軌道とミッション期間の 1 区間）。
-fn unloading(ctx: &Context<'_>) -> (Option<UnloadingInput>, Option<UnloadingNote>) {
+pub(crate) fn unloading(ctx: &Context<'_>) -> (Option<UnloadingInput>, Option<UnloadingNote>) {
     if by_role(ctx, Role::Thruster).next().is_none() {
         return (None, Some(UnloadingNote::NoRcs));
     }

@@ -218,6 +218,26 @@ fn launch_fit_goes_on_when_the_propellant_cannot_be_computed() {
     let maneuvers = root.join("maneuvers");
     std::fs::rename(&maneuvers, tmp.path().join("maneuvers")).unwrap();
     held(&fit(&root));
+    // マヌーバが無くても、どのフェーズの期間も 0 ならアンロードの推薬は 0 と分かる
+    let days = [
+        ("LEOP", "duration      = { value = 30.0"),
+        ("NOMINAL_OPS", "duration = { value = 730.0"),
+        ("DISPOSAL", "duration = { value = 180.0"),
+    ];
+    let phase = |id: &str, from: &str, to: &str| {
+        let path = root.join("phases").join(format!("{id}.toml"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{id}: {from}");
+        std::fs::write(&path, text.replace(from, to)).unwrap();
+    };
+    for (id, written) in days {
+        phase(id, written, "duration = { value = 0.0");
+    }
+    assert_eq!(fit(&root), before);
+    // 1 つでも期間があれば分からない
+    let (id, written) = days[1];
+    phase(id, "duration = { value = 0.0", written);
+    held(&fit(&root));
     // 1 本だけ、タンクの値の形が誤っている（どのタンクか分からない）
     let tank = "tank = \"GN2_TANK\"\n";
     for id in ["ZP", "ZM", "XP", "XM", "YP"] {
