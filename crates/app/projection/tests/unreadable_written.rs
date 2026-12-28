@@ -443,10 +443,12 @@ fn an_unreadable_joint_angle_or_range_is_a_missing_input() {
             missing_paths(&fixed_range, "structure.mass_properties"),
             [id]
         );
-        // 質量特性は範囲だけを読む
+        // 質量特性も固定角を見出しに使う（#852）
         let analysis = "structure.mass_properties";
-        assert!(missing_paths(&bad_angle, analysis).is_empty());
+        assert_eq!(missing_paths(&bad_angle, analysis), [id]);
         assert_eq!(missing_paths(&bad_range, analysis), [id]);
+        // 質量の合計だけを使う解析は、関節の角度を読まない
+        assert!(missing_paths(&bad_angle, "orbit.decay").is_empty());
     }
     for good in [
         fixed(None),
