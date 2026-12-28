@@ -285,8 +285,15 @@ impl UnloadingGap {
 
 impl PropulsionInput {
     /// 推薬の解析（`propulsion.propellant`）を計算できないときに、搭載量を書いていないタンクに数えられなかったアンロードの推薬
-    /// （どの区間か分からないので、タンクを名指す RCS をすべて対象にする）。
-    pub(crate) fn uncounted_without_propellant(&self) -> Option<UncountedUnloading> {
+    /// （タンクを名指す RCS をすべて対象にする）。推薬の解析によらずアンロードの推薬が 0 と分かれば（どの区間でも RCS を使わないなど）`None`。
+    pub fn uncounted_without_propellant(&self) -> Option<UncountedUnloading> {
+        let written = |id: &str| self.tanks.iter().any(|t| t.id == id && t.loaded.is_some());
+        if let Ok((solved, gap)) = by_tank(self)
+            && !solved.iter().any(|(id, kg)| *kg > 0.0 && !written(id))
+            && gap.and_then(|g| g.uncounted(self, false)).is_none()
+        {
+            return None;
+        }
         let users = self.rcs_tank_users();
         let gap = UnloadingGap {
             reason: UncountedReason::PropellantNotComputed,
