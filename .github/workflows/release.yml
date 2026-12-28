@@ -80,6 +80,11 @@ jobs:
             fi
           fi
           previous=$(git tag -l 'v*' --sort=-v:refname | grep -vx "$tag" | head -n 1 || true)
+          # An older version (a mistyped bump, or an old run started again) would move the image tag latest back
+          if [ "$released" = false ] && [ "$(printf '%s\n' "$tag" "$previous" | sort -V | tail -n 1)" != "$tag" ]; then
+            echo "::error::$tag is older than the released $previous"
+            exit 1
+          fi
           {
             echo "version=$version"
             echo "previous=$previous"
