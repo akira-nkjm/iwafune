@@ -141,11 +141,74 @@ CI runs the architecture check, the Rust checks (format, clippy, tests including
 
 ## Branches and releases
 
-Daily work goes to `develop`. `main` only receives pull requests from `develop`, and each one is a release: bump
-the version on `develop` first (`[workspace.package] version` in `Cargo.toml` and `version` in `web/package.json`,
-to the same value). [release.yml](../.github/workflows/release.yml) checks on the pull request that the version is
-consistent and not released yet; after the merge it publishes the container image ([image.yml](../.github/workflows/image.yml)),
-then creates the tag `vX.Y.Z` and its GitHub Release. Tags are not pushed by hand.
+Daily work goes to `develop`. `main` holds what has been released: it only receives pull requests, and each one is a release.
+Tags are not pushed by hand.
+
+| | Weekly release | Hotfix |
+|---|---|---|
+| Version | Minor: 0.14.1 → 0.15.0 | Patch: 0.14.0 → 0.14.1 |
+| When | Sundays (Japan time); skipped when nothing has changed | As soon as the fix is ready |
+| Contents | `develop` as it is that day | Only the fix |
+| Branch | `develop` → `main` | A branch made from `main` → `main`, then `main` → `develop` |
+
+A hotfix is for a wrong calculation result, damaged design data, or an everyday operation that cannot be done. Anything else waits for the next weekly release.
+
+A feature that is not ready does not hold a release back: it goes into the next one. A feature that is useful only when it is complete is not merged half done.
+Each version has a [milestone](https://github.com/akira-nkjm/iwafune/milestones) (`v0.15.0`) with the issues planned for it. At a release, issues that are still open move to the next milestone.
+
+### Release notes
+
+A pull request that changes something a user of `fune` notices adds one small file, `release-notes/next/<issue number>.md` (without an issue, any short name).
+Every pull request has its own file, so they do not conflict with each other. The file has one or more of these sections, each a list:
+
+```markdown
+## Upgrading an existing project
+
+- **What changes for a design that already exists**, and what to do about it (#123)
+
+## Highlights
+
+- **A new feature**: what it does (#123)
+
+## Fixed
+
+- What was wrong and no longer is (#123)
+
+## Known limitations
+
+- What does not work yet (#123)
+```
+
+`cargo xtask release-notes` collects these files into `release-notes/X.Y.Z.md`, for the version in `Cargo.toml`, and deletes them.
+[release.yml](../.github/workflows/release.yml) puts that file on the GitHub Release, above GitHub's list of merged pull requests.
+
+### Weekly release
+
+1. In a pull request to `develop`, set the version (`[workspace.package] version` in `Cargo.toml` and `version` in `web/package.json`, to the same value;
+   also `Cargo.lock` and the example output in `docs/guide/install.md` and its Japanese edition), run `cargo xtask release-notes`, and edit the result:
+   put the important items first, and carry over the known limitations of the previous version that still hold. Commit the new file and the deleted ones.
+   When `release-notes/next/` is empty (nothing that users notice has changed), the command stops; write `release-notes/X.Y.Z.md` by hand, with one item that says so under `## Highlights`.
+2. Open a pull request from `develop` to `main`. release.yml checks that the version is consistent, not released yet and newer than the last release, that `release-notes/X.Y.Z.md` exists and has at most 50000 bytes,
+   and that no file is left in `release-notes/next/`. If changes merged in the meantime left new files there, run the command again on a new branch from `develop`: it adds the new items to the same file.
+   If that file only said that nothing has changed, delete that item. Commit the changed file and the deleted ones, and merge it into `develop` with a pull request.
+3. Merge the pull request to `main`. release.yml publishes the container image ([image.yml](../.github/workflows/image.yml)), builds the binaries, and creates the tag `vX.Y.Z` and its GitHub Release.
+   If the run fails, start all its jobs again, not only some, so that the `version` job checks the version again.
+   Never start the run of an older version again once a newer version has been merged into main, even if the newer run also failed: it can move the image tag `latest` back. Complete the newer version instead.
+4. Merge `main` back into `develop` with a pull request, close the milestone, and create the next one.
+
+### Hotfix
+
+1. Make a branch from `main`, not from `develop`: `git switch -c hotfix-<issue number>-<short-name> origin/main`.
+2. Add the fix and its test, the note in `release-notes/next/`, and the new patch version (the same files as in the weekly release). Then run `cargo xtask release-notes`,
+   carry over the known limitations of the previous version that still hold, and commit the result too.
+   If the fix is already on `develop`, take it with `git cherry-pick`.
+3. Open a pull request to `main`. The same checks run, and merging it publishes the release.
+4. Right away, make a branch from `develop`, merge `main` into it, and open a pull request to `develop`, so the next weekly release contains the fix.
+   When `develop` already has a newer version, keep the newer one. Put `Closes #<issue number>` in this pull request: one to `main` does not close an issue, because `develop` is the default branch.
+   If the fix was already on `develop`, also delete its item on this branch, so it is not announced twice: in `release-notes/next/`, or in the next version's file if it has been collected.
+   Keep the other items, which have not been released yet. When no item is left, delete the file in `next/`; in the next version's file, write one item under `## Highlights` that says nothing has changed.
+
+`main` has the command and the checks from 0.15.0. A hotfix of 0.14 leaves out the note file and the command; paste its notes into the GitHub Release after it is published.
 
 ### Beta build
 
