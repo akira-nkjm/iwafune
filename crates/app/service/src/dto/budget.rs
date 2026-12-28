@@ -127,6 +127,11 @@ pub enum BudgetPropellant {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(optional, as = "Option<Vec<BudgetPropellantTank>>")]
         tanks: Vec<BudgetPropellantTank>,
+        /// `loaded` に入っていない、RCS でのアンロードの推薬（`propulsion.propellant` の `uncounted_load`。無ければ省略）。
+        /// あれば、推薬込みの合計は上限に収まっていても適合（`ok`）にせず警告にし、要求は未確認にする
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        uncounted_unloading: Option<sat_analysis::budget::UncountedUnloading>,
     },
     /// 推進系が無い（マヌーバも推進系の部品も無い）ので数えない
     NoPropulsion,
