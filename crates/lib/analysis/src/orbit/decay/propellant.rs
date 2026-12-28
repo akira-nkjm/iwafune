@@ -49,13 +49,12 @@ pub(super) enum StationKeeper {
 /// 推進系の入力から、軌道維持に使えるスラスタ・推薬・ΔV を決める。
 pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisError> {
     if p.thrusters.is_empty() {
-        // RCS だけがタンクから取る設計でも、抜けている推薬は知らせる
+        // RCS だけがタンクから取る設計でも、抜けている推薬は知らせる。推薬の値は使わないので、計算できなくても減衰の計算は止めない
         let uncounted = if p.thruster_tanks.is_empty() {
             None
         } else {
-            Propellant::run_for_category(p, DvCategory::StationKeeping)?
-                .0
-                .uncounted_load
+            Propellant::run_for_category(p, DvCategory::StationKeeping)
+                .map_or_else(|_| p.uncounted_without_propellant(), |r| r.0.uncounted_load)
         };
         return Ok(StationKeeper::NoThruster(uncounted));
     }

@@ -452,7 +452,7 @@ The analysis response includes `space_weather` when the run uses the series gene
 | `propellant_life` | Shortest hold life over the mission duration, minus 1 | — | Shortest hold life below the mission duration |
 | `max_lifetime` | $T_\mathrm{max}$ over the lifetime, minus 1 | Lifetime above the limit | No re-entry in a span shorter than the limit |
 | `station_keeping_unplanned` | — | — | Propulsion parts but no maneuver, and a tank without a written `propellant_mass` |
-| `unloading_propellant` | — | — | The wet mass lacks [RCS unloading propellant that cannot be computed](propulsion.md#propulsionpropellant--propellant), so the real delta-v is lower. `propellant_life` is then a warning instead of `ok` |
+| `unloading_propellant` | — | — | The wet mass lacks [RCS unloading propellant that cannot be computed](propulsion.md#propulsionpropellant--propellant), so the real delta-v is lower. `propellant_life` is then a warning instead of `ok`. Without a propulsion thruster the decay does not use the propellant, so it is computed even if `propulsion.propellant` cannot be |
 
 The drag mass $m$ is always the dry mass of the parts: it never includes the propellant, with or without maneuvers. A design with propulsion parts but no maneuver does not stop for a missing maneuver. The delta-v the propellant can give comes from the maneuvers, so it is not computed, and `station_keeping_unplanned` says so and states the propellant written on the tanks (a tank without a written load counts as 0 kg). It is a warning when a tank has neither a written load nor maneuvers (that tank is named), and otherwise informational. The tank loads are read by the same projection as the launch analyses (`LaunchMass`).
 

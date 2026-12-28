@@ -192,6 +192,27 @@ fn two_propellants_without_station_keeping_is_undetermined() {
     assert!(c.message.contains("TN2"));
 }
 
+/// 推進用のスラスタが無く RCS だけがタンクを名指す: 推薬を計算できなくても（残る割合が範囲外）減衰は計算し、抜けている推薬を知らせる。
+#[test]
+fn decay_without_a_thruster_does_not_need_the_propellant() {
+    let mut input = two_propellants(Vec::new());
+    let p = input.propulsion.as_mut().unwrap();
+    p.thrusters.clear();
+    p.maneuvers.clear();
+    let plain = OrbitDecay::run(&input).unwrap();
+    assert!(check(&plain, "unloading_propellant").is_none());
+    let p = input.propulsion.as_mut().unwrap();
+    p.thruster_tanks = [("RCS".to_owned(), "TN2".to_owned())].into();
+    p.residual_fraction = Some(sat_units::typed::Fraction::new(-1.0));
+    assert!(crate::propulsion::Propellant::run(p).is_err());
+    let o = OrbitDecay::run(&input).unwrap();
+    let c = check(&o, "unloading_propellant").unwrap();
+    assert_eq!(c.verdict, Verdict::Warning);
+    assert!(c.message.contains("RCS") && c.message.contains("TN2"));
+    let cases = |o: &OrbitDecayOutput| serde_json::to_string(&o.cases).unwrap();
+    assert_eq!(cases(&o), cases(&plain));
+}
+
 /// (d) 軌道維持のマヌーバが別々の推薬のスラスタにまたがる: 決められない。
 #[test]
 fn station_keeping_across_two_propellants_is_undetermined() {
