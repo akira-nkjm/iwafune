@@ -242,7 +242,7 @@ test("system diagram: nothing else is moved while a move is being saved, and a r
     await drag(page, card, name, now.x > 60 ? -20 : 20, 0);
     await expect.poll(() => transform(card)).toBe(savedAt);
     await expect(card).toHaveClass(/draggable/);
-    // 書けたのに新しい設計を読めなかった移動は、描いたまま残る。どちらのあとも、別の編集の間は図を動かせるまま
+    // 書けたのに新しい設計を読めなかった移動は、描いたまま残る。どちらのあとも、図を動かせる
     changed = [{ path: "view/electrical.toml" }];
     await drag(page, card, name, now.x > 60 ? -20 : 20, 0);
     await expect(page.getByRole("button", { name: "Reset positions", exact: true })).toBeEnabled();
@@ -261,8 +261,10 @@ test("system diagram: nothing else is moved while a move is being saved, and a r
     await page.getByRole("button", { name: "Reset positions and wires" }).click();
     await other;
     await expect(page.getByRole("button", { name: "Reset positions", exact: true })).toBeDisabled();
-    await expect(card).toHaveClass(/draggable/);
+    // 別の編集を送っている間は、図を動かせない（動かしても版ずれで弾かれる）。済んだら動かせる
+    await expect(card).not.toHaveClass(/draggable/);
     answer();
+    await expect(card).toHaveClass(/draggable/);
   });
 });
 
