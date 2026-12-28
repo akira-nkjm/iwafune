@@ -82,3 +82,50 @@ test("system diagram: a selected line can be rerouted with its handles", async (
     }
   });
 });
+
+test("system diagram: nothing else is moved while a rerouted line is being saved", async ({
+  page,
+}) => {
+  await withProject(async ({ url }) => {
+    await page.goto(url);
+    await page.locator('#app-sidebar a[href="/design/diagram"]').click();
+    const edge = page.locator('.react-flow__edge[data-id="CAN_BUS#1"]');
+    await expect(edge.locator("path.react-flow__edge-path")).toBeAttached({ timeout: 90_000 });
+    const card = page.locator('.react-flow__node[data-id="card:OBC"]');
+    const name = card.getByTitle("OBC", { exact: true });
+    const at = () => card.evaluate((el) => (el as HTMLElement).style.transform);
+    await expect(card).toHaveClass(/draggable/);
+
+    // 経路は保存できたが、新しい設計をまだ読めていないところで止める
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/v1/design", async (route) => {
+      await released;
+      await route.continue();
+    });
+    const answers: number[] = [];
+    page.on("response", (r) => {
+      if (r.url().endsWith("/api/v1/ops")) answers.push(r.status());
+    });
+    await select(page, edge);
+    const segment = page.getByTitle("Drag segment (double click to add bends)", { exact: true });
+    await drag(page, segment.nth(1), 40, 40);
+    await expect.poll(() => answers).toEqual([200]);
+
+    // その間はカードを動かせない（送ると、前の設計を元にした編集として弾かれる）
+    const before = await at();
+    await expect(card).not.toHaveClass(/draggable/);
+    await drag(page, name, -60, -40);
+    expect(await at()).toBe(before);
+    expect(answers).toEqual([200]);
+
+    // 新しい設計を描いたら動かせて、保存できる
+    release();
+    await expect(card).toHaveClass(/draggable/);
+    await drag(page, name, -60, -40);
+    await expect.poll(() => answers).toEqual([200, 200]);
+    await expect.poll(at).not.toBe(before);
+  });
+});
