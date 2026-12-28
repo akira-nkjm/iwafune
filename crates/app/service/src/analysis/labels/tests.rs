@@ -61,6 +61,7 @@ fn values_are_looked_up_by_type_and_spelling() {
         "Deorbit"
     );
     assert!(value_label("UnloadingNote", "no_rcs").is_some());
+    assert!(value_label("UncountedReason", "inputs_missing").is_some());
     assert!(value_label("MtqFieldReason", "not_modelled").is_some());
     let (l, m) = span_check(SpanFallback::OrbitMeanOverSpan);
     assert_eq!(l.label, "解析期間");
