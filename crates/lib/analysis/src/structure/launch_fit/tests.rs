@@ -35,6 +35,7 @@ fn mode(kind: ModalEstimateKind, hz: f64) -> LaunchFitMode {
 /// 推薬 1.5 kg（成長 0）。素の質量 9.5 kg、成長込み 10.3 kg。
 fn base() -> LaunchFitInput {
     LaunchFitInput {
+        uncounted_unloading: None,
         parts: vec![
             BudgetItem {
                 id: "A".to_owned(),
@@ -216,6 +217,7 @@ fn with_curve(c3_km2_s2: f64) -> LaunchFitInput {
         mass: Qty::from_raw(kg),
     };
     LaunchFitInput {
+        uncounted_unloading: None,
         capability: Some(LaunchFitCapability {
             origin: "launcher L".to_owned(),
             maneuver: "MARS".to_owned(),
@@ -461,4 +463,36 @@ fn an_unavailable_source_is_explained() {
             .message
             .contains("not used: no launch constraint")
     );
+}
+
+/// 積む推薬にアンロードの分が入っていなければ、収まる質量（10.3 / 11 kg）と固有振動数を適合にしない（余裕の値は変えない）。
+/// 外形は質量によらないので ok のまま、上限を超えていれば違反のまま。
+#[test]
+fn an_uncounted_unloading_propellant_is_not_confirmed() {
+    let mut input = base();
+    input.uncounted_unloading = Some(crate::budget::UncountedUnloading {
+        thrusters: vec!["RCS".to_owned()],
+        tanks: vec!["TANK".to_owned()],
+        reason: crate::budget::UncountedReason::InputsMissing,
+        uncounted_phases: Vec::new(),
+    });
+    let out = LaunchFit::run(&input).unwrap();
+    let mass = check(&out, "mass");
+    assert_eq!(mass.verdict, Verdict::Warning);
+    assert!((mass.margin.unwrap() - (11.0 / 10.3 - 1.0)).abs() < 1e-12);
+    assert_eq!(out.mass.as_ref().unwrap().verdict, Verdict::Warning);
+    assert!(
+        out.frequencies
+            .iter()
+            .all(|f| f.verdict == Verdict::Warning)
+    );
+    assert_eq!(check(&out, "frequency:lateral").verdict, Verdict::Warning);
+    assert_eq!(check(&out, "envelope:x").verdict, Verdict::Ok);
+    assert_eq!(
+        check(&out, "unloading_propellant").verdict,
+        Verdict::Warning
+    );
+    input.max_mass = vec![mass_limit("launcher L", 9.0)];
+    let out = LaunchFit::run(&input).unwrap();
+    assert_eq!(check(&out, "mass").verdict, Verdict::Violation);
 }

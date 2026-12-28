@@ -119,6 +119,59 @@ test("system diagram: cards and frames are moved and resized with the mouse, and
   });
 });
 
+test("system diagram: a frame stays selected while the rest of the app reloads after a move", async ({
+  page,
+}) => {
+  await withProject(async ({ dir, url }) => {
+    const { zoom } = await openDiagram(page, url);
+    const saved = () => readFile(join(dir, "view", "electrical.toml"), "utf8").catch(() => "");
+    const frame = node(page, "group:cdh");
+    const label = frame.locator("div.font-bold");
+    const corner = frame.locator(".react-flow__resize-control.handle.bottom.right");
+
+    // 移動を保存すると、設計のほかに診断やバジェットなども読み直す。設計だけを先に返し、ほかは止めておく
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = 0;
+    await page.route(
+      (at) => at.pathname.startsWith("/api/v1/") && at.pathname !== "/api/v1/design",
+      async (route) => {
+        if (route.request().method() === "GET") {
+          held += 1;
+          await released;
+        }
+        await route.continue();
+      },
+    );
+    const reload = page.waitForResponse(
+      (r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/v1/design",
+    );
+    await drag(page, await pointIn(label), { x: -50 * zoom, y: 30 * zoom });
+    await (await reload).finished();
+    await settled(() => page.locator(".react-flow__nodes").innerHTML());
+    expect(held).toBeGreaterThan(0);
+
+    // 新しい設計を描いたあとに選んだ枠は、残りの読み直しが済んでも（済むと知らせが出る）選ばれたまま
+    await label.click();
+    await expect(corner).toBeVisible();
+    release();
+    await expect(page.getByText(/^Move cdh/).first()).toBeVisible();
+    await settled(() => page.locator(".react-flow__nodes").innerHTML());
+    await expect(corner).toBeVisible();
+
+    // 角を引くと、枠が動かずに大きくなる
+    const before = await placeOf(frame);
+    const file = await saved();
+    await drag(page, await pointIn(corner), { x: 80 * zoom, y: 60 * zoom });
+    await expect.poll(saved).not.toBe(file);
+    const resized = await settled(() => placeOf(frame));
+    expect(resized.w).toBeGreaterThan(before.w + 60);
+    expect([resized.x, resized.y]).toEqual([before.x, before.y]);
+  });
+});
+
 test("system diagram: dragging the empty canvas or the overview map moves the view", async ({
   page,
 }) => {
