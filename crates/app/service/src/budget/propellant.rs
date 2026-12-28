@@ -11,14 +11,14 @@ use crate::units::{percent, quantity_auto};
 use crate::workspace::Snapshot;
 use fune_projection::Context;
 use fune_projection::malformed::checked;
-use sat_analysis::budget::BudgetItem;
+use sat_analysis::budget::{BudgetItem, UncountedUnloading};
 use sat_analysis::propulsion::{Propellant, PropellantOutput};
 use sat_analysis::spec::Analysis;
 
 /// 推進系の解析から読んだ推薬（合計に足す前）。
 pub(super) enum Load {
-    /// 積む推薬 [kg] とタンクごとの内訳
-    Loaded(f64, Vec<BudgetPropellantTank>),
+    /// 積む推薬 [kg]・タンクごとの内訳・積む推薬に数えられなかったアンロードの推薬
+    Loaded(f64, Vec<BudgetPropellantTank>, Option<UncountedUnloading>),
     /// 数えない理由
     Omitted(BudgetPropellant),
 }
@@ -37,7 +37,11 @@ pub(super) fn load(s: &Snapshot, ctx: &Context<'_>) -> Load {
         }
     };
     match sat_analysis::catalog::run_typed::<Propellant>(&input) {
-        Ok(out) => Load::Loaded(out.loaded_propellant.value(), tanks(&out)),
+        Ok(out) => Load::Loaded(
+            out.loaded_propellant.value(),
+            tanks(&out),
+            out.uncounted_load.clone(),
+        ),
         Err(e) => Load::Omitted(BudgetPropellant::Failed {
             message: e.to_string(),
         }),
@@ -77,8 +81,8 @@ pub(super) fn view(
     limit: Option<f64>,
     system_margin: f64,
 ) -> Result<BudgetPropellant> {
-    let (kg, tanks) = match load {
-        Load::Loaded(kg, tanks) => (kg, tanks),
+    let (kg, tanks, uncounted_unloading) = match load {
+        Load::Loaded(kg, tanks, uncounted) => (kg, tanks, uncounted),
         Load::Omitted(v) => return Ok(v),
     };
     let q = |v: f64| quantity_auto(v, BudgetKind::Mass.dimension());
@@ -91,9 +95,14 @@ pub(super) fn view(
         wet: Box::new(BudgetTotal {
             total: q(r.total_with_growth),
             margin: r.margin.map(q),
-            verdict: r.verdict,
+            verdict: if uncounted_unloading.is_some() {
+                r.verdict.map(UncountedUnloading::hold)
+            } else {
+                r.verdict
+            },
             fill: FillRatio::used_over_limit(r.total_with_growth, limit),
         }),
         tanks,
+        uncounted_unloading,
     })
 }

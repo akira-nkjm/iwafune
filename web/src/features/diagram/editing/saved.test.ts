@@ -63,6 +63,11 @@ describe("送った移動", () => {
     expect(drawn([move("r1", 50), move("r1", 90)], "r1")).toBe(90);
   });
 
+  it("重ねる移動が無ければ保存された位置をそのまま返す（移動の後始末だけで描き直さない）", () => {
+    expect(withMoves(stored, [], "r1")).toBe(stored);
+    expect(withMoves(stored, [move("r1", 50)], "r2")).toBe(stored);
+  });
+
   it("別のカードを続けて動かしても、先に動かしたカードの位置を残す", () => {
     const rack = { ...at(70), id: "rack" };
     const both = withMoves(stored, [move("r1", 50), { ...move("r1", 0), nodes: [rack] }], "r1");

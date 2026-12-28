@@ -96,6 +96,7 @@ pub fn static_load(ctx: &Context<'_>) -> Result<StaticLoadInput, MissingInputs> 
             interfaces,
             safety_factor,
             safety_factor_ultimate: launch.safety_factor_ultimate,
+            uncounted_unloading: mass.uncounted_unloading.clone(),
         })
     })
 }
