@@ -101,6 +101,7 @@ pub(crate) fn modal_estimate_with_mass(
             panels,
             beams: Vec::new(),
             requirements,
+            uncounted_unloading: mass.uncounted_unloading.clone(),
         })
     })
 }

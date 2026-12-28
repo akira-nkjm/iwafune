@@ -162,16 +162,16 @@ fn split_batch(out: &[u8]) -> Result<Vec<Vec<u8>>> {
     let mut rest = out;
     let mut contents = Vec::new();
     while !rest.is_empty() {
-        let end = rest.iter().position(|b| *b == b'\n').ok_or_else(bad)?;
-        let header = String::from_utf8_lossy(&rest[..end]);
+        let (header, after) = rest.split_once(|b| *b == b'\n').ok_or_else(bad)?;
+        let header = String::from_utf8_lossy(header);
         let size: usize = header
             .rsplit(' ')
             .next()
             .and_then(|s| s.parse().ok())
             .ok_or_else(bad)?;
-        let body = rest.get(end + 1..end + 1 + size).ok_or_else(bad)?;
+        let body = after.get(..size).ok_or_else(bad)?;
         contents.push(body.to_vec());
-        rest = rest.get(end + 2 + size..).unwrap_or_default();
+        rest = after.get(size + 1..).unwrap_or_default();
     }
     Ok(contents)
 }

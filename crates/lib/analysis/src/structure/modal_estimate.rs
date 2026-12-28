@@ -7,6 +7,7 @@
 //!   横: 1 + cos β cosh β + (M/m) β (cos β sinh β − sin β cosh β) = 0 の最小根 β から f = β²/(2π)·√(EI/(m L³))。
 //!   機軸（EA を与えたとき）: β tan β = m/M の最小根から f = β/(2π)·√(EA/(m L))。M = 0 なら β = π/2（f = ¼√(EA/(mL))）。
 
+use crate::budget::UncountedUnloading;
 use crate::budget::{BudgetItem, counted_total};
 use crate::spec::quantity_text;
 use crate::spec::{
@@ -101,6 +102,10 @@ pub struct ModalEstimateInput {
     pub beams: Vec<ModalEstimateBeam>,
     #[serde(default)]
     pub requirements: ModalEstimateRequirements,
+    /// 積む推薬に数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub uncounted_unloading: Option<UncountedUnloading>,
 }
 
 /// 見積もりの種類。
@@ -187,6 +192,10 @@ impl Analysis for ModalEstimate {
             return Err(AnalysisError::InvalidInput("No panels or beams".to_owned()));
         }
         let mut checks: Vec<Check> = results.iter().filter_map(check).collect();
+        if let Some(uncounted) = &input.uncounted_unloading {
+            hold(&mut results, &mut checks);
+            checks.push(uncounted.check());
+        }
         if input.beams.is_empty() {
             checks.push(Check::new(
                 NO_BEAM_CHECK,
@@ -197,6 +206,17 @@ impl Analysis for ModalEstimate {
         }
         Ok(ModalEstimateOutput { results, checks })
     }
+}
+
+/// 積む推薬が実際より少ないとき、要求のある要素を適合にしない（どの要素がタンクを載せているかは入力から分からないので、すべて）。
+fn hold(results: &mut [ModalEstimateResult], checks: &mut Vec<Check>) {
+    for r in results.iter_mut().filter(|r| r.required.is_some()) {
+        r.verdict = UncountedUnloading::hold(r.verdict);
+    }
+    *checks = std::mem::take(checks)
+        .into_iter()
+        .map(UncountedUnloading::hold_check)
+        .collect();
 }
 
 fn result(
@@ -417,6 +437,7 @@ mod tests {
     #[test]
     fn requirement_check() {
         let out = ModalEstimate::run(&ModalEstimateInput {
+            uncounted_unloading: None,
             panels: vec![aluminium_panel(None)],
             beams: vec![],
             requirements: ModalEstimateRequirements {
