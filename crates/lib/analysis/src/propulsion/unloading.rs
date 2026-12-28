@@ -288,13 +288,15 @@ impl PropulsionInput {
     /// （タンクを名指す RCS をすべて対象にする）。推薬の解析によらずアンロードの推薬が 0 と分かれば（どの区間でも RCS を使わないなど）`None`。
     pub fn uncounted_without_propellant(&self) -> Option<UncountedUnloading> {
         let written = |id: &str| self.tanks.iter().any(|t| t.id == id && t.loaded.is_some());
-        if let Ok((solved, gap)) = by_tank(self)
-            && !solved.iter().any(|(id, kg)| *kg > 0.0 && !written(id))
-            && gap.and_then(|g| g.uncounted(self, false)).is_none()
-        {
+        let users = self.rcs_tank_users();
+        let drawing = users.iter().filter(|id| {
+            let tank = self.thruster_tanks.get(**id);
+            tank.is_some_and(|tank| !written(tank))
+        });
+        let drawing = drawing.map(|id| (*id).to_owned()).collect();
+        if unloading_is_zero(self.unloading.as_ref(), self.unloading_note, &drawing) {
             return None;
         }
-        let users = self.rcs_tank_users();
         let gap = UnloadingGap {
             reason: UncountedReason::PropellantNotComputed,
             legs: vec![UnsolvedLeg {
@@ -304,6 +306,32 @@ impl PropulsionInput {
         };
         gap.uncounted(self, false)
     }
+}
+
+/// RCS のスラスタ `thrusters` がアンロードに使う推薬が 0 と分かるか（どの区間でも使わない・使う区間の期間が 0）。
+/// 推薬の解析（マヌーバなど）の入力は要らない。求められなければ 0 とは言えない（`false`）。
+pub fn unloading_is_zero(
+    unloading: Option<&UnloadingInput>,
+    note: Option<UnloadingNote>,
+    thrusters: &BTreeSet<String>,
+) -> bool {
+    let Some(u) = unloading else {
+        return matches!(note, Some(UnloadingNote::NoRcs));
+    };
+    // どの区間にも期間が無い: 使うなら 0 ではなく分からない
+    if u.legs.iter().all(|l| l.duration.is_none()) {
+        let rcs = u.legs.iter().filter_map(|l| l.rw_unloading.rcs.as_ref());
+        return !rcs
+            .flat_map(|r| &r.thrusters)
+            .any(|t| thrusters.contains(&t.id));
+    }
+    // どのタンクから取るかは 0 かどうかによらないので、スラスタごとに求める
+    let each = thrusters
+        .iter()
+        .map(|id| (id.clone(), id.clone()))
+        .collect();
+    propellant_by_tank(u, &each)
+        .is_ok_and(|p| p.unsolved.is_empty() && p.by_tank.values().all(|kg| *kg == 0.0))
 }
 
 /// RCS が名指したタンクごとのアンロードの推薬 [kg] と、求められなかったこと。
