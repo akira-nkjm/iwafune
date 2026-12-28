@@ -1,4 +1,4 @@
-import { type Mutation, type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { keys } from "./keys";
 import { currentRevision } from "./queries";
@@ -7,10 +7,8 @@ import { currentRevision } from "./queries";
 export interface EditBase {
   /** 編集のもとにした設計の revision（サーバーに送るもの） */
   revision: string | null;
-  /** サーバーが書き終えたか（そのあとの読み直しは、まだ続いていることがある） */
-  written?: boolean;
-  /** 終わらないうちに取り消し・やり直しが通ったか（`markStepped`） */
-  stepped?: boolean;
+  /** サーバーが書き終えたと分かったときまでに、設計を読んだ回数（まだ分からなければ undefined。`markWritten`） */
+  writtenAt?: number;
 }
 
 /**
@@ -32,47 +30,49 @@ export function baseOf(qc: QueryClient, req: { revision?: string }): string | nu
   return revision === undefined ? fixBase(qc, req) : revision;
 }
 
-/** まだ終わっていない編集の mutation（読み直しの途中のものも含む） */
-const pendingEdits = (qc: QueryClient) =>
-  qc.getMutationCache().findAll({ mutationKey: keys.applyOps, status: "pending" });
+/** キャッシュの設計を読んだ回数 */
+const designReads = (qc: QueryClient) => qc.getQueryState(keys.design)?.dataUpdateCount ?? 0;
 
-/** 編集の mutation が、送る前に残したもの */
-const editBase = (m: Mutation) => m.state.context as EditBase | undefined;
-
-/**
- * 取り消し・やり直しが通ったときに呼ぶ。設計が編集の前の revision に戻ると、書き終えて読み直しだけが残っている編集を、
- * `useEditingFrom` がこれから書く編集と見分けられないので、印を付けておく。編集が通った返事は、取り消しの返事よりあとに
- * 届くことがあるので、書き終えたとまだ分からない編集にも付ける
- */
-export function markStepped(qc: QueryClient) {
-  for (const m of pendingEdits(qc)) {
-    const edit = editBase(m);
-    if (edit) edit.stepped = true;
-  }
-}
-
-/** 編集が通ったときに呼ぶ。mutation は読み直しが終わるまで何も知らせないので、`useEditingFrom` に見直させる */
+/** 編集が通ったときに、設計を読み直し始める前に呼ぶ（このあとに読んだ設計には、この編集が入っている） */
 export function markWritten(qc: QueryClient, edit: EditBase) {
-  edit.written = true;
-  const mutation = pendingEdits(qc).find((m) => editBase(m) === edit);
-  if (mutation)
-    qc.getMutationCache().notify({ type: "updated", mutation, action: { type: "continue" } });
+  edit.writtenAt = designReads(qc);
 }
 
 /**
- * `revision` の設計をもとに送った編集が、まだ終わっていないか。読み直した新しい設計を描けば、ほかの導出データの読み直しを
- * 待たずに false になる。その間に同じ設計を元にした編集を送ると版ずれで弾かれるので、始めさせないために見る。
+ * `revision` の設計をもとに送った編集が、その設計を元にした次の編集を弾かせうるか。次のどちらかの間は弾かせうる:
+ *
+ * - 送ってから、書き終えたと分かったあとに設計を読み直すまで
+ * - 読み直した設計が `revision` と違い、まだ描いていない間
+ *
+ * ほかの導出データの読み直しは待たない。読み直したあとは、取り消しで設計が `revision` に戻っても、もう弾かせない。
+ */
+function blocks(qc: QueryClient, edit: EditBase | undefined, revision: string): boolean {
+  if (edit?.revision !== revision) return false;
+  const reread = edit.writtenAt !== undefined && designReads(qc) !== edit.writtenAt;
+  return !reread || currentRevision(qc) !== revision;
+}
+
+/**
+ * `revision` の設計をもとに送った編集が、まだ終わっていないか。その間に同じ設計を元にした編集を送ると版ずれで弾かれるので、
+ * 始めさせないために見る。新しい設計を描けば false になる。
  */
 export function useEditingFrom(revision: string | undefined): boolean {
   const qc = useQueryClient();
   const editing = () =>
     revision !== undefined &&
-    pendingEdits(qc).some((m) => {
-      const edit = editBase(m);
-      return edit?.revision === revision && !(edit.written && edit.stepped);
-    });
+    qc
+      .getMutationCache()
+      .findAll({ mutationKey: keys.applyOps, status: "pending" })
+      .some((m) => blocks(qc, m.state.context as EditBase | undefined, revision));
   return useSyncExternalStore(
-    (notify) => qc.getMutationCache().subscribe(notify),
+    (notify) => {
+      // キャッシュの知らせは描画の途中にも届くので、あとでまとめて伝える
+      const later = notifyManager.batchCalls(notify);
+      const stops = [qc.getMutationCache().subscribe(later), qc.getQueryCache().subscribe(later)];
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
     editing,
     editing,
   );

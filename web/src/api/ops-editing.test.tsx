@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixture } from "@/test/fixture";
-import { historyStepOptions } from "./history";
 import { keys } from "./keys";
 import { applyOpsOptions, type OpsRequest } from "./ops-apply";
 import { useEditingFrom } from "./ops-editing";
@@ -115,46 +114,47 @@ describe("編集が終わったら、編集中とみなさない", () => {
     expect(editingNow(client)).toEqual({ r1: false, r2: false });
   });
 
-  /** 読み直しを、終わらせずに待たせる */
+  /** 編集が通ったあとの読み直しを、終わらせずに待たせる（設計を読み直したことにするには `reread` を呼ぶ） */
   const holdRefresh = (client: QueryClient) =>
     vi.spyOn(client, "invalidateQueries").mockImplementation(() => new Promise(() => {}));
 
-  /** 編集を取り消して、r2 の設計に戻す */
-  const undo = (client: QueryClient) => {
-    const fetcher = vi.fn(async (url: string) =>
-      json(
-        url.endsWith("/undo")
-          ? { action: "undo", changed: applied.changed, edit_cli: [] }
-          : designAt("r2"),
-      ),
-    );
-    vi.stubGlobal("fetch", fetcher);
-    void client.getMutationCache().build(client, historyStepOptions(client)).execute("undo");
-  };
+  const reread = (client: QueryClient, revision: string) =>
+    client.setQueryData(keys.design, designAt(revision));
 
-  it("書き終えた編集を取り消してもとの設計に戻ったら、編集の読み直しが残っていても", async () => {
+  it("書き終えた編集を取り消してもとの設計に戻ったら、ほかの読み直しが残っていても", async () => {
     const { client, answer } = await send({});
     const refresh = holdRefresh(client);
     answer(json(applied));
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(editingNow(client).r2).toBe(true);
-
-    undo(client);
-    await vi.waitFor(() => expect(editingNow(client)).toEqual({ r1: false, r2: false }));
+    // 新しい設計を読んでも、まだ古い設計を描いている間は続いている
+    reread(client, "r3");
+    expect(editingNow(client).r2).toBe(true);
+    // 取り消しが通ったかどうかの返事は見ない
+    reread(client, "r2");
+    expect(editingNow(client).r2).toBe(false);
   });
 
-  it("編集が通った返事が、取り消しが通った返事よりあとに届いても", async () => {
+  it("設計が変わらなかったら、設計を読み直したところで", async () => {
     const { client, answer } = await send({});
     const refresh = holdRefresh(client);
-    undo(client);
+    answer(json({ ...applied, changed: [] }));
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
-    // 書き終えたと分かるまでは、編集中とみなす
     expect(editingNow(client).r2).toBe(true);
+    reread(client, "r2");
+    expect(editingNow(client).r2).toBe(false);
+  });
 
-    // 画面は mutation の知らせで見直すので、知らせが届いた時点の値を見る
-    const seen: boolean[] = [];
-    client.getMutationCache().subscribe(() => seen.push(editingNow(client).r2));
+  it("返事より先に設計がもとに戻っていても、返事のあとに設計を読み直すまでは編集中とみなす", async () => {
+    const { client, answer } = await send({});
+    const refresh = holdRefresh(client);
+    reread(client, "r3");
+    reread(client, "r2");
+    expect(editingNow(client).r2).toBe(true);
     answer(json(applied));
-    await vi.waitFor(() => expect(seen.at(-1)).toBe(false));
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(editingNow(client).r2).toBe(true);
+    reread(client, "r2");
+    expect(editingNow(client).r2).toBe(false);
   });
 });
