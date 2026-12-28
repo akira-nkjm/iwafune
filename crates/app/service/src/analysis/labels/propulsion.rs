@@ -205,6 +205,10 @@ pub(super) fn uncounted_reason(r: UncountedReason) -> AnalysisLabel {
             "一部またはすべてのフェーズや向きで、スラスタが角運動量を捨てられない",
             "Thrusters cannot dump the momentum in some or all phases or directions",
         ),
+        UncountedReason::PropellantNotComputed => label(
+            "propulsion.propellant を計算できない",
+            "propulsion.propellant cannot be computed",
+        ),
     }
 }
 

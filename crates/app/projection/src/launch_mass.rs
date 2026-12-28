@@ -1,18 +1,19 @@
 //! 打ち上げ時のタンクの搭載推薬。推進系の質量特性と同じタンク別の搭載量を読む。
 
 use crate::context::Context;
+use crate::malformed::{checked, optional};
 use crate::missing::MissingInputs;
 use crate::parts;
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::resolve::ResolvedPart;
-use sat_analysis::budget::UncountedUnloading;
+use sat_analysis::budget::{UncountedReason, UncountedUnloading};
 use sat_analysis::orbit::UnplannedPropulsion;
 use sat_analysis::propulsion::load::written_total;
 use sat_analysis::propulsion::{Propellant, PropellantOutput};
 use sat_analysis::spec::Analysis;
 use sat_units::typed::{Mass, Qty};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 推薬の解析の出力。入力の不足と計算の失敗は `m` に足す。
 fn propellant(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<PropellantOutput> {
@@ -33,6 +34,26 @@ fn propellant(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<PropellantOutp
             None
         }
     }
+}
+
+/// 書いた搭載量だけで質量を決めるときに、書いていないタンク `unwritten` に抜けている RCS でのアンロードの推薬（名指す RCS が無ければ読まない）。
+/// 質量に推薬の解析は要らないので、その入力の不足や計算の失敗では止めず、抜けている量が分からないことを伝える（質量によらない判定は続けられる）。
+fn uncounted_beside_written(ctx: &Context<'_>, unwritten: &[String]) -> Option<UncountedUnloading> {
+    let rcs = crate::propulsion::tank_refs::rcs_drawing_from(ctx, unwritten);
+    if rcs.is_empty() {
+        return None;
+    }
+    let input = optional(ctx, |ctx| checked(ctx, crate::propulsion::sequence));
+    if let Some(out) = input.ok().and_then(|i| Propellant::run(&i).ok()) {
+        return out.uncounted_load;
+    }
+    let tanks: BTreeSet<_> = rcs.values().cloned().collect();
+    Some(UncountedUnloading {
+        thrusters: rcs.into_keys().collect(),
+        tanks: tanks.into_iter().collect(),
+        reason: UncountedReason::PropellantNotComputed,
+        uncounted_phases: Vec::new(),
+    })
 }
 
 #[derive(Default)]
@@ -64,12 +85,7 @@ impl LaunchMass {
                 .filter(|p| !tanks.contains_key(&p.id))
                 .map(|p| p.id.clone())
                 .collect::<Vec<_>>();
-            // 書いた搭載量の質量に推薬の解析は要らない。書いていないタンクを RCS が名指すときだけ、抜けている推薬を読む
-            let rcs_draws = !ctx.design.maneuvers.is_empty()
-                && crate::propulsion::tank_refs::rcs_draws_from(ctx, &unwritten);
-            let uncounted_unloading = rcs_draws
-                .then(|| propellant(ctx, m)?.uncounted_load)
-                .flatten();
+            let uncounted_unloading = uncounted_beside_written(ctx, &unwritten);
             return Self {
                 tanks,
                 total_propellant,

@@ -181,43 +181,47 @@ fn the_mass_budget_is_not_ok_without_the_unloading_propellant() {
     assert_eq!(verdict(&checks, key), Some(Verdict::Warning));
 }
 
-/// 搭載量を書いていないタンクがあるときの打ち上げ適合: そのタンクを RCS が名指すなら、推薬の解析に要る値（RCS のタンクの容積）の不足を伝える。
-/// 名指さないなら、その値は読まない。
+/// 書いた搭載量で質量が決まるときの打ち上げ適合: 推薬の解析を計算できなくても（RCS のタンクの容積が無い・マヌーバが無い）止まらず、質量の判定だけを
+/// 警告にし、収納外形は判定する。書いていないタンクを名指す RCS が無ければ、注意も出ない。
 #[test]
-fn launch_fit_reads_the_propellant_analysis_only_for_rcs_tanks() {
+fn launch_fit_goes_on_when_the_propellant_cannot_be_computed() {
     let tmp = tempfile::tempdir().unwrap();
-    let missing = |ws: &Workspace| {
+    let key = "unloading_propellant";
+    let fit = |root: &Path| {
         let write = json!([{ "op": "set_value", "part": "XE_TANK", "attr": "propellant_mass",
             "value": { "type": "scalar", "data": { "value": 100.0, "unit": "g" } } }]);
-        let req = RunAnalysisRequest {
-            ops: ops(write),
-            ..RunAnalysisRequest::default()
-        };
-        let r = analysis::run_analysis(ws, "structure.launch_fit", &req).unwrap();
-        r.missing
-            .iter()
-            .map(|m| format!("{m:?}"))
-            .collect::<String>()
+        let ws = Workspace::open(root).unwrap();
+        run(&ws, "structure.launch_fit", write).0
     };
-    let root = tmp.path().join("many");
-    drop(demo_with_rcs(tmp.path(), false));
+    let root = tmp.path().join("one");
+    let before = fit(demo_with_rcs(tmp.path(), true).root());
+    let envelope = |c: &[(String, Verdict)]| -> Vec<_> {
+        let of = |k: &str| k != "mass" && k != key && !k.starts_with("frequency");
+        c.iter().filter(|c| of(&c.0)).cloned().collect()
+    };
+    assert!(!envelope(&before).is_empty(), "{before:?}");
+    let held = |c: &[(String, Verdict)]| {
+        assert_eq!(verdict(c, key), Some(Verdict::Warning), "{c:?}");
+        assert_eq!(verdict(c, "mass"), Some(Verdict::Warning), "{c:?}");
+        assert_eq!(envelope(c), envelope(&before));
+    };
     let edit = |file: &str, from: &str, to: &str| {
         let path = root.join("parts/propulsion").join(file);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains(from), "{file}: {from}");
         std::fs::write(&path, text.replace(from, to)).unwrap();
     };
-    edit(
-        "GN2_TANK.toml",
-        "tank_volume = { value = 5.0, unit = \"L\" }\n",
-        "",
-    );
-    let text = missing(&Workspace::open(root.clone()).unwrap());
-    assert!(text.contains("tank_volume"), "{text}");
+    let volume = "tank_volume = { value = 5.0, unit = \"L\" }\n";
+    edit("GN2_TANK.toml", volume, "");
+    held(&fit(&root));
+    edit("GN2_TANK.toml", "[attr]\n", &format!("[attr]\n{volume}"));
+    let maneuvers = root.join("maneuvers");
+    std::fs::rename(&maneuvers, tmp.path().join("maneuvers")).unwrap();
+    held(&fit(&root));
     for id in ["ZP", "ZM", "XP", "XM", "YP", "YM"] {
         edit(&format!("THR_{id}.toml"), "tank = \"GN2_TANK\"\n", "");
     }
-    assert_eq!(missing(&Workspace::open(root).unwrap()), "");
+    assert_eq!(verdict(&fit(&root), key), None);
 }
 
 /// 要求の適合: 収まって見える質量は未確認（入力不足）。

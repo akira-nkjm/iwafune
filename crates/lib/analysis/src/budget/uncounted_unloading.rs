@@ -21,6 +21,8 @@ pub enum UncountedReason {
     NoDuration,
     /// 捨てる向きのトルクを出せるスラスタが無い区間がある
     NotUnloadable,
+    /// `propulsion.propellant` を計算できない（質量は書いた搭載量で決まり、書いていないタンクの分だけが分からない）
+    PropellantNotComputed,
 }
 
 /// 数えられなかったアンロードの推薬。
@@ -55,6 +57,9 @@ impl UncountedUnloading {
                 "no thruster can produce the torque to dump the momentum in phase {}",
                 self.uncounted_phases.join(", ")
             ),
+            UncountedReason::PropellantNotComputed => {
+                "propulsion.propellant cannot be computed".to_owned()
+            }
         };
         format!("{reason}; thrusters {}", self.thrusters.join(", "))
     }

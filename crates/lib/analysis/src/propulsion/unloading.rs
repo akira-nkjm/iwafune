@@ -305,6 +305,21 @@ pub(super) fn by_tank(
         }];
         return Ok((BTreeMap::new(), Some(UnloadingGap { reason, legs })));
     };
+    // どの区間にも期間が無い: 区間の推薬は 0 ではなく分からない（一部の区間だけに無ければ、その区間の寄与は 0）
+    if u.legs.iter().all(|l| l.duration.is_none()) {
+        let rcs = u.legs.iter().filter_map(|l| l.rw_unloading.rcs.as_ref());
+        let named: BTreeSet<_> = rcs
+            .flat_map(|r| &r.thrusters)
+            .filter(|t| input.thruster_tanks.contains_key(&t.id))
+            .map(|t| t.id.clone())
+            .collect();
+        let legs = vec![UnsolvedLeg {
+            phase: None,
+            thrusters: named.into_iter().collect(),
+        }];
+        let reason = UncountedReason::NoDuration;
+        return Ok((BTreeMap::new(), Some(UnloadingGap { reason, legs })));
+    }
     let found = propellant_by_tank(u, &input.thruster_tanks)?;
     let gap = UnloadingGap {
         reason: UncountedReason::NotUnloadable,
