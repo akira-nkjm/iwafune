@@ -486,6 +486,8 @@ If a yield or ultimate moment allowable applies to an interface with lateral loa
 
 The `LV` row has no margin or pass/fail verdict when the selected catalog interface gives no allowable. Its check reports the missing allowable and any catalog support type, such as `rails`. The design-wide default no longer applies to `LV`. `LV` is reserved for the launch vehicle: no part or group can have that ID (`fune check` reports an existing one as an error; rename it), so for a design the `LV` row and the check key `interface:LV` always mean the launcher. Input given to the analysis directly (the library or a JSON input) is checked for this ID too: a part named `LV` is rejected as an input error, so the `LV` row always means the launcher there as well.
 
+When the tank loads lack [RCS unloading propellant that cannot be computed](propulsion.md#propulsionpropellant--propellant), the check `unloading_propellant` warns, and every mount that carries such a tank gets a warning instead of `ok`.
+
 ### Worked example
 
 A 1 kg bracket supports a tank of dry mass 2 kg and loaded propellant 2 kg. The bracket and tank origins are 1 m and 3 m along $Z$ from the bracket mount point. At 6 g axial and 2 g lateral, a mount with four fasteners carries 5 kg. Its demand is 73.549875 N in tension and 24.516625 N in shear per fastener. The bending moment is $(1\times1+4\times3)\times2g_0=254.9729$ N·m. An 80 N yield shear allowable gives $80/(1.25\times24.516625)-1\approx1.611$. Ultimate tension and moment allowables of 100 N and 300 N·m with factor 1.5 give margins of approximately −0.094 and −0.216.
@@ -561,6 +563,8 @@ With zero beam mass, the tip-only lateral and axial frequencies are $\sqrt{3EI/(
 | Frequency limit | $f/f_{\mathrm{req}}-1$, $f$ the estimate in Hz | Margin below 0 | — (zero band) |
 
 The design path returns local panel rows with no requirement check. It has no whole-body beam, so it gives no axial or lateral verdict, and the check `modal_estimate_scope` says so and points to `structure.modal_fem`. The whole-body frequencies come from the finite-element analysis, and [launch fit](#structurelaunch_fit--launch-vehicle-fit) compares them with the launcher's requirement.
+
+When the tank loads lack [RCS unloading propellant that cannot be computed](propulsion.md#propulsionpropellant--propellant), the check `unloading_propellant` warns and no frequency limit is `ok`.
 
 ### Worked example
 
@@ -662,6 +666,7 @@ The lowest $n$ modes come from shifted inverse subspace iteration with Rayleigh�
 |---|---|---|
 | `modal_fem_unconnected_panels` | Warning | A panel shares no node with any other panel or frame member. The text names the panels, the tolerance used and whether it was written or the default |
 | `modal_fem_rail_reach` | `ok` | Rails used the nearest nodes (see above) |
+| `unloading_propellant` | Warning | The tank loads lack [RCS unloading propellant that cannot be computed](propulsion.md#propulsionpropellant--propellant), so the real frequencies may be lower |
 
 Panels that are not joined move as loose plates, so a model made only of such panels gives rigid-body modes and no first frequency. Close the gap in the placement or raise `analysis.structure.modal.joint_tolerance`.
 
@@ -769,6 +774,7 @@ flowchart TD
 | `envelope:<axis>` | $M_{\mathrm{size},d}$ | Below 0 | — |
 | `frequency:<direction>` | $M_{\mathrm{freq},d}$ | Below 0 | Search unavailable or insufficient |
 | `envelope_incomplete` | — | — | A part has a size that cannot be used (not positive and finite, or written but unreadable), so it is missing from the measured envelope. Parts without a size are reported by this check without a warning |
+| `unloading_propellant` | — | — | The launch mass lacks [RCS unloading propellant that cannot be computed](propulsion.md#propulsionpropellant--propellant). `mass` and `frequency:<direction>` are then a warning instead of `ok` |
 
 Nonnegative margins are `ok`. The coverage check gives the number of parts left out of the envelope. Their IDs and reasons appear in `skipped`. Local modes and signed envelope centre offsets are diagnostic. If no check can be formed, the analysis returns an input error.
 

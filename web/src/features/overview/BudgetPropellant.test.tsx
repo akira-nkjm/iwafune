@@ -78,6 +78,24 @@ describe("質量のバジェットの推薬", () => {
     expect(one).not.toContain(o.budgetTank("MAIN"));
   });
 
+  it("RCS のアンロードの推薬を数えられなかったときは、推薬の行に注意を添える", () => {
+    const short: BudgetPropellant = {
+      ...counted,
+      uncounted_unloading: {
+        thrusters: ["RCS_1"],
+        tanks: ["RCS_TANK"],
+        reason: "inputs_missing",
+        uncounted_phases: [],
+      },
+    };
+    expect(render(<PropellantRow propellant={short} design={undefined} />)).toContain(
+      o.unloadingUncounted("RCS_TANK"),
+    );
+    expect(render(<PropellantRow propellant={counted} design={undefined} />)).not.toContain(
+      "アンロード",
+    );
+  });
+
   it("数えなかったときは推薬込みを出さず、理由（API の構造）を i18n の文言で出す", () => {
     const none: BudgetPropellant = { status: "no_propulsion" };
     const totals = render(
