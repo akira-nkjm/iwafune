@@ -42,4 +42,9 @@ unloading: UnloadingInput | null,
 /**
  * アンロードを足さない理由（`unloading` が無いとき）
  */
-unloading_note: UnloadingNote | null, };
+unloading_note: UnloadingNote | null, 
+/**
+ * タンクを名指す RCS のスラスタの部品の ID（役割 `thruster`。マヌーバにも使うものを含む）。空なら、`thruster_tanks` のスラスタのうち
+ * `thrusters` に無いものとみなす
+ */
+rcs_with_tank?: Array<string>, };

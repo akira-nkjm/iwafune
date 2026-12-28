@@ -790,6 +790,8 @@ export type * from "./TrappedFluxUsed";
 export type * from "./TreeNode";
 export type * from "./TreeNodeKind";
 export type * from "./UncertaintySide";
+export type * from "./UncountedReason";
+export type * from "./UncountedUnloading";
 export type * from "./UnitInfo";
 export type * from "./UnitMapping";
 export type * from "./UnitsCatalog";
