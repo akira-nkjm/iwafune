@@ -1,5 +1,6 @@
 //! `structure.modal_fem` の入力の型。座標はすべて機体座標（SI）。パネルは平らな長方形（座標軸に平行か、`orientation` で斜めに置く）。
 
+use crate::budget::UncountedUnloading;
 use sat_units::typed::{Length, Mass, MassDensity, Pressure, Qty};
 use serde::{Deserialize, Serialize};
 
@@ -294,4 +295,8 @@ pub struct ModalFemInput {
     /// 面内回転（ドリリング）の拘束の強さ（せん断弾性係数 × 板厚に対する倍率。既定は `DRILLING_FACTOR`）
     #[serde(default)]
     pub drilling_factor: Option<f64>,
+    /// 積む推薬に数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub uncounted_unloading: Option<UncountedUnloading>,
 }
