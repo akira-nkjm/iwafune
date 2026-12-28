@@ -352,7 +352,7 @@ fn a_thruster_shared_by_maneuvers_and_unloading_is_not_overlooked() {
     let mut i = without_unloading_inputs();
     i.thruster_tanks = [("CHEM".to_owned(), "TANK".to_owned())].into();
     let out = Propellant::run(&i).unwrap();
-    assert!(out.uncounted_unloading.is_none() && out.checks.is_empty());
+    assert!(out.uncounted_load.is_none() && out.checks.is_empty());
     i.rcs_with_tank = vec!["CHEM".to_owned()];
     let out = Propellant::run(&i).unwrap();
     assert_eq!(out.uncounted_load.as_ref().unwrap().thrusters, ["CHEM"]);
@@ -364,7 +364,7 @@ fn an_idle_rcs_is_zero_not_unknown() {
     let mut i = without_unloading_inputs();
     i.unloading_note = Some(UnloadingNote::NoRcs);
     let out = Propellant::run(&i).unwrap();
-    assert!(out.uncounted_unloading.is_none());
+    assert!(out.uncounted_load.is_none() && out.uncounted_use.is_none());
     assert_eq!(verdict_of(&out.checks, "unloading_tank"), Verdict::Warning);
     assert_eq!(out.groups[0].checks[0].verdict, Verdict::Ok);
 }
@@ -406,7 +406,7 @@ fn legs_that_draw_nothing_from_the_tank_are_not_a_gap() {
         i.unloading = Some(UnloadingInput {
             legs: vec![leg("A", Some(100.0), Some(six_axis_rcs())), b],
         });
-        Propellant::run(&i).unwrap().uncounted_unloading
+        Propellant::run(&i).unwrap().uncounted_load
     };
     // タンクを名指すのは XP だけ
     assert!(run(leg("B", Some(0.0), Some(one("XP")))).is_none());
@@ -422,7 +422,7 @@ fn a_written_load_keeps_the_mass_but_not_the_margin() {
     i.tanks[0].loaded = Some(Qty::from_raw(0.9));
     let out = Propellant::run(&i).unwrap();
     assert!(out.uncounted_load.is_none());
-    assert!(out.uncounted_unloading.is_some());
+    assert!(out.uncounted_use.is_some());
     let margin = out
         .checks
         .iter()
@@ -455,8 +455,12 @@ fn a_mixed_load_lacks_the_propellant_of_the_unwritten_tank() {
     ]
     .into();
     let out = Propellant::run(&i).unwrap();
-    let all = out.uncounted_unloading.as_ref().unwrap();
-    assert_eq!(all.tanks, ["RCS", "TANK"]);
+    let used = out.uncounted_use.as_ref().unwrap();
+    assert_eq!(
+        (used.thrusters[0].as_str(), used.tanks[0].as_str()),
+        ("XP", "TANK")
+    );
+    assert_eq!((used.thrusters.len(), used.tanks.len()), (1, 1));
     let load = out.uncounted_load.as_ref().unwrap();
     assert_eq!(
         (load.thrusters.as_slice(), load.tanks.as_slice()),
@@ -471,10 +475,27 @@ fn a_mixed_load_lacks_the_propellant_of_the_unwritten_tank() {
     assert_eq!(text.len(), 2);
     assert!(text[0].contains("in tank RCS (") && text[0].contains("may be higher"));
     assert!(text[1].contains("from tank TANK ") && text[1].contains("written load"));
-    // 空のタンクは 0 kg と書けば、質量は決まる
+    // 求められない区間も、そのタンクを使うものだけを挙げる
+    let one =
+        |id: &str| -> Vec<Thruster> { six_axis_rcs().into_iter().filter(|t| t.id == id).collect() };
+    let mut by_leg = i.clone();
+    by_leg.unloading_note = None;
+    by_leg.unloading = Some(UnloadingInput {
+        legs: vec![
+            leg("A", Some(10.0), Some(one("XP"))),
+            leg("B", Some(10.0), Some(one("YP"))),
+        ],
+    });
+    let out = Propellant::run(&by_leg).unwrap();
+    assert_eq!(out.uncounted_use.unwrap().uncounted_phases, ["A"]);
+    assert_eq!(out.uncounted_load.unwrap().uncounted_phases, ["B"]);
+    // 空のタンクは 0 kg と書けば、質量は決まる。数えた使う量が 0 のタンクも、余裕は確かめられない
     i.tanks[1].loaded = Some(Qty::from_raw(0.0));
     let out = Propellant::run(&i).unwrap();
-    assert!(out.uncounted_load.is_none() && out.uncounted_unloading.is_some());
+    assert!(out.uncounted_load.is_none() && out.uncounted_use.is_some());
+    let margins = out.checks.iter().filter(|c| c.key == "propellant_margin");
+    let held: Vec<_> = margins.map(|c| c.verdict).collect();
+    assert_eq!(held, [Verdict::Warning, Verdict::Warning]);
 }
 
 #[test]

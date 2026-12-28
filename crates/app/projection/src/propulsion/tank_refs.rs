@@ -43,6 +43,11 @@ pub(super) fn rcs_with_tank(ctx: &Context<'_>) -> Vec<String> {
         .collect()
 }
 
+/// RCS（役割 `thruster`）が `tanks` のどれかを名指すか。
+pub(crate) fn rcs_draws_from(ctx: &Context<'_>, tanks: &[String]) -> bool {
+    by_role(ctx, Role::Thruster).any(|p| named(ctx, p).is_some_and(|t| tanks.contains(&t)))
+}
+
 /// スラスタの部品の ID → 推薬を取るタンクの部品の ID。タンクの部品が無い・役割が違うものは不足の入力にして表に載せない。
 pub(super) fn thruster_tanks(ctx: &Context<'_>, m: &mut MissingInputs) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();

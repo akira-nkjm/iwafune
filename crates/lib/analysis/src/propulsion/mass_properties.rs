@@ -10,6 +10,7 @@
 
 use super::input::PropulsionInput;
 use super::propellant::Propellant;
+use crate::budget::UncountedUnloading;
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use crate::structure::{
     MassPropertiesInput, MassPropertiesItem, MassPropertiesJointSweep, MassPropertiesSummary,
@@ -118,11 +119,12 @@ impl Analysis for PropellantMassProperties {
         let items = &input.structure.items;
         let dry = mass_properties(items)?;
         let prop = Propellant::run(&input.propulsion)?;
-        let mut checks: Vec<Check> = prop
-            .uncounted_unloading
+        let load = prop.uncounted_load.iter().map(UncountedUnloading::check);
+        let used = prop
+            .uncounted_use
             .iter()
-            .flat_map(|u| u.checks(prop.uncounted_load.as_ref()))
-            .collect();
+            .map(UncountedUnloading::written_check);
+        let mut checks: Vec<Check> = load.chain(used).collect();
         let tanks: Vec<TankLoad> = prop
             .tanks
             .iter()

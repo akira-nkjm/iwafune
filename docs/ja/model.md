@@ -2055,7 +2055,7 @@ arrival   = "2029-09-25T00:00:00Z"
   - 質量バジェットの推進剤の行（`BudgetView.propellant.tanks`、`fune budget mass`）は、タンクごとに、同じ積載した推進剤と体積のマージンを一覧します。`propulsion.mass_properties` は、各タンクの積載した推進剤を、そのタンク部品の重心に置きます
     （使ったあとは、その残りの割合）。
   - 検査: `ref.part`（タンク部品が定義されていない。エラー）、`propulsion.tank_role`（部品が `propellant_tank` でない。警告）、`propulsion.tank_propellant`（スラスタの `propellant` とタンクのものが異なる。警告。どちらも書かれていなければなりません）、
-    および `propulsion.propellant` の警告 `tank_unused`（ほかのタンクが名指されているのに、どのスラスタも引かないタンク）と `unloading_tank`（RCS のスラスタがタンクを名指すが、アンローディングの推進剤を計算できない。理由は `uncounted_unloading`。どのフェーズでも RCS でアンローディングしないときにも出るが、量は 0 と分かっているので `uncounted_unloading` は付かない）。タンクでない部品を名指すと、
+    および `propulsion.propellant` の警告 `tank_unused`（ほかのタンクが名指されているのに、どのスラスタも引かないタンク）と `unloading_tank`（RCS のスラスタがタンクを名指すが、アンローディングの推進剤を計算できない。理由は `uncounted_load` か `uncounted_use`。どのフェーズでも RCS でアンローディングしないときにも出るが、量は 0 と分かっているのでどちらも付かない）。タンクでない部品を名指すと、
     それは `<thruster>.tank` の入力不足で、修正はタンクを選択肢として挙げます（`PickRef`）。
 - 書き方: 最上位の値のあとで、`[target]`、`[constraints]`、`[transfer]` は見出しのテーブルとして書かれ、中の量は `{ value, unit }` です
   （`fune_store::write::records::MANEUVER_SECTIONS`）。編集は `fune maneuver add|set|rm` を使います（GUI は同じ引数を `POST /ops/from_command` に送ります）。

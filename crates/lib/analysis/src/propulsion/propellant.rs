@@ -7,9 +7,9 @@
 //! - 推薬の名前（スラスタとタンクの `propellant`）ごとにまとめ（[`super::tank_group`]）、積む推薬の容積 `m / ρ` をタンクの容積と比べる
 //!   （比の余裕 `ratio_margin`、警告の幅 [`super::input::TANK_MARGIN_WARNING`]）。
 //! - RCS のスラスタがタンクを名指す場合は、そのアンロードの推薬をタンクと推薬の種類ごとの必要量に含める。
-//!   求められなければ `uncounted_unloading` に残し、そのタンクの判定を適合にしない（[`crate::budget::UncountedUnloading`]）。
+//!   求められなければ `uncounted_load`・`uncounted_use` に残し、そのタンクの判定を適合にしない（[`crate::budget::UncountedUnloading`]）。
 
-use super::input::{DvCategory, PropulsionInput, UnloadingNote};
+use super::input::{DvCategory, PropulsionInput};
 use super::load::{LoadBasis, basis};
 use super::load_checks;
 use super::sequence::{Options, Sequence, run};
@@ -17,11 +17,10 @@ use super::tank_group::{self, PropellantGroup};
 use super::tank_load::{self, PropellantTankRow};
 use super::tank_use::{self, ManeuverDraw};
 use super::unloading;
-use crate::budget::{UncountedReason, UncountedUnloading};
+use crate::budget::UncountedUnloading;
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use sat_units::typed::{Fraction, Mass, Qty};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
 
 /// `propulsion.propellant` の出力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,14 +56,15 @@ pub struct PropellantOutput {
     pub maneuver_draws: Vec<ManeuverDraw>,
     /// スラスタが無く推薬を求められないマヌーバ
     pub maneuvers_without_thruster: Vec<String>,
-    /// 数えられなかった RCS でのアンロードの推薬（無ければ書かない）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts", ts(optional))]
-    pub uncounted_unloading: Option<UncountedUnloading>,
-    /// そのうち、積む推薬（`loaded_propellant`・`wet_mass`）に足りない分: 搭載量を書いていないタンクの分（無ければ書かない）
+    /// 数えられなかった RCS でのアンロードの推薬のうち、搭載量を書いていないタンクの分。積む推薬（`loaded_propellant`・`wet_mass`）に
+    /// 足りない（無ければ書かない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub uncounted_load: Option<UncountedUnloading>,
+    /// 同じく、搭載量を書いたタンクの分。積む推薬は書いた量で決まり、使う量と残る量に足りない（無ければ書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub uncounted_use: Option<UncountedUnloading>,
     pub checks: Vec<Check>,
 }
 
@@ -135,101 +135,21 @@ fn used_by_thruster(
         .collect()
 }
 
-/// RCS が名指したタンクごとのアンロードの推薬 [kg] と、求められなかったこと。
-fn unloading_by_tank(
-    input: &PropulsionInput,
-) -> Result<(BTreeMap<String, f64>, Option<UncountedUnloading>), AnalysisError> {
-    if input.thruster_tanks.is_empty() {
-        return Ok((BTreeMap::new(), None));
-    }
-    let Some(u) = &input.unloading else {
-        let reason = match input.unloading_note {
-            // どの区間でも RCS を使わない: 求められないのではなく 0
-            Some(UnloadingNote::NoRcs) => return Ok((BTreeMap::new(), None)),
-            Some(UnloadingNote::NoMissionDuration) => UncountedReason::NoDuration,
-            Some(UnloadingNote::NotUnloadable) => UncountedReason::NotUnloadable,
-            Some(UnloadingNote::UnloadingInputsMissing) | None => UncountedReason::InputsMissing,
-        };
-        return Ok((
-            BTreeMap::new(),
-            uncounted(input, reason, input.rcs_tank_users(), Vec::new()),
-        ));
-    };
-    let found = unloading::propellant_by_tank(u, &input.thruster_tanks)?;
-    let gap = (!found.unsolved.is_empty())
-        .then(|| {
-            let thrusters: BTreeSet<&str> = found
-                .unsolved
-                .iter()
-                .flat_map(|l| l.thrusters.iter().map(String::as_str))
-                .collect();
-            let phases = found
-                .unsolved
-                .iter()
-                .filter_map(|l| l.phase.clone())
-                .collect();
-            let reason = UncountedReason::NotUnloadable;
-            uncounted(input, reason, thrusters.into_iter().collect(), phases)
-        })
-        .flatten();
-    Ok((found.by_tank, gap))
-}
-
-/// 数えられなかったアンロードの推薬（求められなかった RCS `rcs` がタンクを名指していなければ `None`）。
-fn uncounted(
-    input: &PropulsionInput,
-    reason: UncountedReason,
-    rcs: Vec<&str>,
-    phases: Vec<String>,
-) -> Option<UncountedUnloading> {
-    let tanks: BTreeSet<&String> = rcs
-        .iter()
-        .filter_map(|id| input.thruster_tanks.get(*id))
-        .collect();
-    (!tanks.is_empty()).then(|| UncountedUnloading {
-        thrusters: rcs.iter().map(|id| (*id).to_owned()).collect(),
-        tanks: tanks.into_iter().cloned().collect(),
-        reason,
-        uncounted_phases: phases,
-    })
-}
-
-/// 数えられなかったアンロードの推薬 `all` のうち、積む推薬に足りない分（搭載量を書いていないタンクの分。書いたタンクは、書いた量に含まれる）。
-fn uncounted_load(
-    input: &PropulsionInput,
-    all: Option<&UncountedUnloading>,
-) -> Option<UncountedUnloading> {
-    let all = all?;
-    let unwritten = |id: &str| {
-        let tank = input.thruster_tanks.get(id);
-        input
-            .tanks
-            .iter()
-            .any(|t| Some(&t.id) == tank && t.loaded.is_none())
-    };
-    let rcs = all.thrusters.iter().map(String::as_str);
-    uncounted(
-        input,
-        all.reason,
-        rcs.filter(|id| unwritten(id)).collect(),
-        all.uncounted_phases.clone(),
-    )
-}
-
-/// アンロードの推薬がタンクに入っていないことの警告。RCS がどの区間でも噴射しない（`NoRcs`）ときも、名指したタンクに何も入らないことを知らせる。
+/// アンロードの推薬がタンクに入っていないことの警告（`load`・`used` は出力の `uncounted_load`・`uncounted_use`）。
+/// RCS がどの区間でも噴射しない（`NoRcs`）ときも、名指したタンクに何も入らないことを知らせる。
 fn unloading_checks(
     input: &PropulsionInput,
-    uncounted: Option<&UncountedUnloading>,
     load: Option<&UncountedUnloading>,
+    used: Option<&UncountedUnloading>,
 ) -> Vec<Check> {
-    let messages = match uncounted {
-        Some(u) => u.messages(load),
-        None if input.unloading.is_none() && !input.rcs_tank_users().is_empty() => vec![format!(
+    let mut messages: Vec<String> = load.map(UncountedUnloading::message).into_iter().collect();
+    messages.extend(used.map(UncountedUnloading::written_message));
+    if messages.is_empty() && input.unloading.is_none() && !input.rcs_tank_users().is_empty() {
+        messages.push(format!(
             "RCS thrusters ({}) name a tank, but no phase unloads with them, so the tank holds no unloading propellant",
             input.rcs_tank_users().join(", ")
-        )],
-        None => Vec::new(),
-    };
+        ));
+    }
     messages
         .into_iter()
         .map(|message| {
@@ -313,7 +233,9 @@ fn evaluate(
         LoadBasis::Required => seq.residual_kg(),
         LoadBasis::Written => opts.residual_fraction * usable,
     };
-    let (unloading_kg, uncounted_unloading) = unloading_by_tank(input)?;
+    let (unloading_kg, gap) = unloading::by_tank(input)?;
+    let uncounted_load = gap.as_ref().and_then(|g| g.uncounted(input, false));
+    let uncounted_use = gap.as_ref().and_then(|g| g.uncounted(input, true));
     let draws = tank_load::draws(input, &seq, opts.residual_fraction)?;
     let needs = tank_load::needs(input, &draws, opts.residual_fraction, &unloading_kg);
     // 搭載量が必要な量のとき、残る量は積む量の「残る / 積む」の比（マヌーバの分: 残る / 積む。アンロードの分も同じ割合で残る）
@@ -342,11 +264,8 @@ fn evaluate(
         .filter(|l| l.thruster.is_none())
         .map(|l| l.maneuver.id.clone())
         .collect();
-    let short: &[String] = uncounted_unloading
-        .as_ref()
-        .map_or(&[], |u| u.tanks.as_slice());
-    let uncounted_load = uncounted_load(input, uncounted_unloading.as_ref());
-    let mut checks = unloading_checks(input, uncounted_unloading.as_ref(), uncounted_load.as_ref());
+    let short: &[String] = uncounted_use.as_ref().map_or(&[], |u| u.tanks.as_slice());
+    let mut checks = unloading_checks(input, uncounted_load.as_ref(), uncounted_use.as_ref());
     checks.extend(load_checks::checks(
         input,
         basis,
@@ -393,8 +312,8 @@ fn evaluate(
         tanks,
         maneuver_draws: account.draws,
         maneuvers_without_thruster: without,
-        uncounted_unloading,
         uncounted_load,
+        uncounted_use,
         checks,
     };
     Ok((out, by_category))

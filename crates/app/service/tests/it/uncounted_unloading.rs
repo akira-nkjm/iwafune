@@ -176,9 +176,48 @@ fn the_mass_budget_is_not_ok_without_the_unloading_propellant() {
     let v = mass(&unknown, other.clone());
     assert_eq!((wet(&v).1, wet(&v).2), (Verdict::Warning, true));
     assert!(budget::failure::fails(&v));
-    let (checks, _) = run(&unknown, "structure.launch_fit", other);
+    let (checks, _) = run(&unknown, "structure.launch_fit", other.clone());
     let key = "unloading_propellant";
     assert_eq!(verdict(&checks, key), Some(Verdict::Warning));
+}
+
+/// 搭載量を書いていないタンクがあるときの打ち上げ適合: そのタンクを RCS が名指すなら、推薬の解析に要る値（RCS のタンクの容積）の不足を伝える。
+/// 名指さないなら、その値は読まない。
+#[test]
+fn launch_fit_reads_the_propellant_analysis_only_for_rcs_tanks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let missing = |ws: &Workspace| {
+        let write = json!([{ "op": "set_value", "part": "XE_TANK", "attr": "propellant_mass",
+            "value": { "type": "scalar", "data": { "value": 100.0, "unit": "g" } } }]);
+        let req = RunAnalysisRequest {
+            ops: ops(write),
+            ..RunAnalysisRequest::default()
+        };
+        let r = analysis::run_analysis(ws, "structure.launch_fit", &req).unwrap();
+        r.missing
+            .iter()
+            .map(|m| format!("{m:?}"))
+            .collect::<String>()
+    };
+    let root = tmp.path().join("many");
+    drop(demo_with_rcs(tmp.path(), false));
+    let edit = |file: &str, from: &str, to: &str| {
+        let path = root.join("parts/propulsion").join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{file}: {from}");
+        std::fs::write(&path, text.replace(from, to)).unwrap();
+    };
+    edit(
+        "GN2_TANK.toml",
+        "tank_volume = { value = 5.0, unit = \"L\" }\n",
+        "",
+    );
+    let text = missing(&Workspace::open(root.clone()).unwrap());
+    assert!(text.contains("tank_volume"), "{text}");
+    for id in ["ZP", "ZM", "XP", "XM", "YP", "YM"] {
+        edit(&format!("THR_{id}.toml"), "tank = \"GN2_TANK\"\n", "");
+    }
+    assert_eq!(missing(&Workspace::open(root).unwrap()), "");
 }
 
 /// 要求の適合: 収まって見える質量は未確認（入力不足）。
@@ -220,6 +259,6 @@ fn the_analyses_that_use_the_mass_say_so() {
         }
     }
     let (_, out) = run(&unknown, "propulsion.propellant", json!([]));
-    assert_eq!(out["uncounted_unloading"]["reason"], "inputs_missing");
-    assert_eq!(out["uncounted_unloading"]["tanks"], json!(["GN2_TANK"]));
+    assert_eq!(out["uncounted_load"]["reason"], "inputs_missing");
+    assert_eq!(out["uncounted_load"]["tanks"], json!(["GN2_TANK"]));
 }
