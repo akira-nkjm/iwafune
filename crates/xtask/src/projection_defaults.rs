@@ -164,8 +164,9 @@ fn starts_literal(rest: &str) -> bool {
 
 /// 空でない文字列の直書きの書き出しか（`"x`・`String::from("x`）。
 fn starts_string_literal(rest: &str) -> bool {
-    let rest = rest.strip_prefix("String::from(").unwrap_or(rest);
-    rest.strip_prefix('"').is_some_and(|r| !r.starts_with('"'))
+    rest.trim_prefix("String::from(")
+        .strip_prefix('"')
+        .is_some_and(|r| !r.starts_with('"'))
 }
 
 #[cfg(test)]

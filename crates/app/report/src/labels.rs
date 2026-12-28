@@ -127,6 +127,7 @@ pub enum Text {
     JointPrincipalChange,
     JointsNote,
     JointMassNote,
+    UnloadingUncounted,
     ExampleMass,
     ExampleModePower,
     ExampleLinkBudget,
@@ -322,6 +323,10 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         JointsNote => (
             "角度は右手系の回転で、0 が書かれた姿勢。太陽追尾の角度は軌道の各サンプルで太陽に向く角度で、範囲があればその中に収める。使う角度は解析のケースのモード（姿勢則）による。",
             "Angles are right-handed rotations; 0 is the written pose. A sun-tracking angle is the one that turns the tracked direction toward the Sun at each orbit sample, kept inside the range if there is one. The angle used depends on the mode (attitude law) of the analysis case.",
+        ),
+        UnloadingUncounted => (
+            "{} に入る RCS アンロードの推薬の全部または一部を計算できず、推薬込みの質量に数えていない（実際はこれより重い可能性がある）。",
+            "Some or all of the RCS unloading propellant in {} cannot be computed and is not counted in the wet mass (the real mass may be higher).",
         ),
         JointMassNote => (
             "見出しの質量特性は書かれた姿勢の値。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",

@@ -13,6 +13,9 @@ use crate::spec::{AnalysisError, Check, Verdict, ensure_fraction, ensure_non_neg
 use sat_units::typed::{Fraction, NamedKind};
 use serde::{Deserialize, Serialize};
 
+mod uncounted_unloading;
+pub use uncounted_unloading::{UNLOADING_PROPELLANT_KEY, UncountedReason, UncountedUnloading};
+
 /// バジェットの 1 行（部品など）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

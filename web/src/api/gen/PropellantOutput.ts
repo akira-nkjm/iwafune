@@ -4,6 +4,7 @@ import type { LoadBasis } from "./LoadBasis";
 import type { ManeuverDraw } from "./ManeuverDraw";
 import type { PropellantGroup } from "./PropellantGroup";
 import type { PropellantTankRow } from "./PropellantTankRow";
+import type { UncountedUnloading } from "./UncountedUnloading";
 
 /**
  * `propulsion.propellant` の出力。
@@ -58,4 +59,13 @@ maneuver_draws: Array<ManeuverDraw>,
 /**
  * スラスタが無く推薬を求められないマヌーバ
  */
-maneuvers_without_thruster: Array<string>, checks: Array<Check>, };
+maneuvers_without_thruster: Array<string>, 
+/**
+ * 数えられなかった RCS でのアンロードの推薬のうち、搭載量を書いていないタンクの分。積む推薬（`loaded_propellant`・`wet_mass`）に
+ * 足りない（無ければ書かない）
+ */
+uncounted_load?: UncountedUnloading, 
+/**
+ * 同じく、搭載量を書いたタンクの分。積む推薬は書いた量で決まり、使う量と残る量に足りない（無ければ書かない）
+ */
+uncounted_use?: UncountedUnloading, checks: Array<Check>, };
