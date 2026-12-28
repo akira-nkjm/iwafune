@@ -1,6 +1,7 @@
 import { type Edge, type Node, useEdgesState, useNodesState } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useEditingFrom } from "@/api/ops";
 import type { DesignView, System, ViewNodePos, ViewPortSide } from "@/api/types";
 import { getT, useLang } from "@/i18n";
 import {
@@ -186,8 +187,10 @@ export function useDiagramFlow(
   const revision = d?.project.revision;
   const saved = useMemo(() => withMoves(stored, moves, revision), [stored, moves, revision]);
   // 枠やカードの位置・大きさを保存している最中か。まだ保存できていない位置を元に、次の移動や線の経路を作らせないために見る
-  // （保存できなかったとき、次の編集だけが残る）。新しい設計を描くか、返事が来るまでの間だけ
-  const placing = currentMoves(moves, revision).some((m) => m.saving);
+  // （保存できなかったとき、次の編集だけが残る）。線の経路など、ほかの編集を送っている間も、同じ設計を元にした移動は版ずれで
+  // 弾かれるので始めさせない。どちらも、新しい設計を描くか、返事が来るまでの間だけ
+  const editing = useEditingFrom(revision);
+  const placing = editing || currentMoves(moves, revision).some((m) => m.saving);
   // 送らなかった移動のあとに、ノードを描いている位置へ置き直すための印（位置のデータは変わらないので、これで effect を動かす）
   const [undone, setUndone] = useState(0);
   // 使わなくなった移動は捨てる（取り消しで設計が前の revision に戻ったときに、また描かないように）

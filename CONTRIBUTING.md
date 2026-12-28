@@ -66,9 +66,8 @@ skeletons (`ui/skeleton`) only in `kit/feedback/Loading.tsx`; the animated logo 
 - Tie work to an Issue. For each Issue, create a branch `issue-<number>-<short-name>` (for example `issue-21-port-refs`) from develop and
   merge it with a PR to develop. In the PR body, write `Closes #<number>` if it closes the Issue, or `Part of #<number>` if it is one stage of it.
   Also add `(#<number>)` at the end of the commit message subject. Small fixes without an Issue (such as a typo in a document) still go through a pull request (no Issue needed).
-- `main` is for releases only. Changes enter it only through a PR from develop, and before the PR you bump the version on develop (set `[workspace.package] version` in `Cargo.toml` and
-  `version` in `web/package.json` to the same value). On the PR, release.yml checks that "the versions match and it has not been released yet", and when it enters main it
-  creates the container image (`ghcr.io/<owner>/fune:<version>`), the tag `v<version>`, and a GitHub Release. Do not create tags by hand.
+- `main` is for releases only. Changes enter it only through a PR, from develop (the weekly release) or from a hotfix branch made from `main` (a patch release), and every merge publishes a release.
+  The steps, and which fixes are urgent enough for a hotfix, are in [docs/development.md](docs/development.md#branches-and-releases). Do not create tags by hand.
 - **Keep the documents in step with the code, in the same pull request.** A change is not finished until the documents that describe it are true again.
   Before opening a pull request, go through this table and update what the change touches. If a document is deliberately left for later, say so in the PR body.
 
@@ -82,7 +81,7 @@ skeletons (`ui/skeleton`) only in `kit/feedback/Loading.tsx`; the animated logo 
   | A GUI page, tab or editing flow changed | `docs/guide/gui.md` |
   | A check was added to `cargo xtask check` | The paragraph "`cargo xtask check` mechanically verifies" above, and the list of checks in `docs/architecture.md` |
   | A fetched data set was added or changed | The data section of `docs/architecture.md` and the document of the analysis that uses it |
-  | Results or behaviour change for an existing project | The "Upgrading an existing project" part of the next release notes |
+  | A user of `fune` notices the change (a feature, a fix, or different results for an existing project) | A new file in `release-notes/next/` ([how to write it](docs/development.md#release-notes)) |
   | A screen, a command or a feature that the documentation site shows changed | The site under `site/`: the landing page text, the feature list and the screenshots (captured from the demo by the site's script, so re-run it rather than editing images) |
 
   An English page that has a Japanese edition under `docs/ja/` is updated together with it. Do not write counts or positions in prose
