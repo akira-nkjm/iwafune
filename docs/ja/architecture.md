@@ -527,11 +527,12 @@ CI（`.github/workflows/ci.yml`）は、main と develop への push と、PR �
 
 ## 8. ブランチとリリース
 
-- 日々の作業は `develop` に入れます。`main` に入れるのは `develop` からの PR だけで、`main` に入ったものはすべてリリースになります。
-- PR を出す前に、`develop` でバージョンを上げます。`Cargo.toml` の `[workspace.package] version` と、`web/package.json` の `version` を同じ値にします。
+- 日々の作業は `develop` に入れます。`main` に入れるのは PR だけで、`develop` から（週 1 回のリリース）か、`main` から作った緊急修正のブランチから（パッチ版）です。`main` に入ったものはすべてリリースになります。
+  どちらの手順も [development.md](development.md#ブランチとリリース) にあります。
+- `main` への PR を出す前に、バージョンを上げ、`cargo xtask release-notes` でリリースノートをまとめます。バージョンは、`Cargo.toml` の `[workspace.package] version` と、`web/package.json` の `version` を同じ値にします。
 - `release.yml`
-  - main への PR: 2 つのバージョンが一致していることと、タグがまだないことを確かめます。
-  - main への push: `image.yml` を呼んでコンテナイメージを公開し、macOS のバイナリをビルドしてから、タグ `v<version>` と GitHub Release を作ります（変更点は自動で生成します）。
+  - main への PR: 2 つのバージョンが一致していること、タグがまだないこと、`release-notes/<version>.md` があること、`release-notes/next/` に残りがないことを確かめます。
+  - main への push: `image.yml` を呼んでコンテナイメージを公開し、macOS のバイナリをビルドしてから、タグ `v<version>` と GitHub Release を作ります（本文は `release-notes/<version>.md` で、その下に GitHub が作るマージ済み PR の一覧が続きます）。
     Release にはLinux と macOS のバイナリの tar.gz と、その SHA-256 を添えます。リリース済みのコミットで再実行しても、何も起きません。
   - macOS のバイナリ: Apple Silicon のランナー（macos-15）で arm64 をビルドし、x86_64 をクロスコンパイルして、`lipo` で 1 つにまとめます
     （`fune-<version>-universal-apple-darwin.tar.gz`）。GUI は `image.yml` がビルドしたものを使います。公証はしていません。
