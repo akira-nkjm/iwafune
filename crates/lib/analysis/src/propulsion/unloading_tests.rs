@@ -311,6 +311,28 @@ fn unloading_propellant_goes_to_the_tanks_the_firing_thrusters_name() {
     assert_eq!(main.unloading_propellant.value(), 0.0);
 }
 
+/// 区間のどれにも期間が無ければ、タンクを名指すスラスタの推薬は 0 ではなく分からない。一部の区間だけに無ければ、残りの区間で数える。
+#[test]
+fn legs_without_any_duration_are_not_zero() {
+    let mut i = without_unloading_inputs();
+    i.unloading_note = None;
+    let legs = |days: [Option<f64>; 2]| UnloadingInput {
+        legs: vec![
+            leg("A", days[0], Some(six_axis_rcs())),
+            leg("B", days[1], Some(six_axis_rcs())),
+        ],
+    };
+    i.unloading = Some(legs([None, None]));
+    let u = Propellant::run(&i).unwrap().uncounted_load.unwrap();
+    assert_eq!(
+        (u.thrusters, u.tanks),
+        (vec!["XP".into()], vec!["TANK".into()])
+    );
+    assert_eq!(u.reason, UncountedReason::NoDuration);
+    i.unloading = Some(legs([None, Some(100.0)]));
+    assert!(Propellant::run(&i).unwrap().uncounted_load.is_none());
+}
+
 /// スラスタ `XP` がタンクを名指すが、アンロードの入力が足りない設計。
 fn without_unloading_inputs() -> PropulsionInput {
     let mut i = input(vec![maneuver(

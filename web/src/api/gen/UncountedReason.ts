@@ -3,4 +3,4 @@
 /**
  * アンロードの推薬を求められない理由。
  */
-export type UncountedReason = "inputs_missing" | "no_duration" | "not_unloadable";
+export type UncountedReason = "inputs_missing" | "no_duration" | "not_unloadable" | "propellant_not_computed";
