@@ -333,8 +333,8 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "Some or all of the RCS unloading propellant in {} cannot be computed and is not counted in the wet mass (the real mass may be higher).",
         ),
         JointMassNote => (
-            "見出しの質量特性は書かれた姿勢の値。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",
-            "The headline mass properties are for the written pose. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
+            "見出しの質量特性は書かれた姿勢の値（固定の関節は書かれた角度）。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",
+            "The headline mass properties are for the written pose, with a fixed joint at its angle. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
         ),
         JointAngle => ("関節の角度", "Joint angle"),
         JointAngleCaption => (
