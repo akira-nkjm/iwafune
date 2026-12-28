@@ -85,6 +85,26 @@ fn a_configuration_moves_the_parts() {
     close(&parts["UNIT"].position, &[1.0, 0.3, 0.0]);
 }
 
+/// 板の `fixed` の関節を z 軸まわりに 90° 回すと、板は 180° の姿勢になり、載っている部品は板の原点（x = 1 m）のまわりに回って
+/// 機体の x = 0.9 m へ動く。範囲の外の角度は一覧に出し、書かれた姿勢のままにする。
+#[test]
+fn a_fixed_joint_turns_its_part_and_the_parts_on_it() {
+    let joint = |angle: &str| {
+        format!(
+            "{PANEL}[joint]\naxis = {{ x = 0.0, y = 0.0, z = 1.0 }}\nlaw = \"fixed\"\nrange = {{ min = -90.0, max = 90.0, unit = \"deg\" }}\nangle = {{ value = {angle}, unit = \"deg\" }}\n"
+        )
+    };
+    let (parts, missing) = export(&design(&[("parts/PANEL.toml", &joint("90.0"))]), None);
+    assert!(missing.is_empty(), "{missing:?}");
+    close(&parts["PANEL"].position, &[1.0, 0.0, 0.0]);
+    close(&parts["PANEL"].orientation, &[0.0, 0.0, 0.0, 1.0]);
+    close(&parts["UNIT"].position, &[0.9, 0.0, 0.0]);
+
+    let (parts, missing) = export(&design(&[("parts/PANEL.toml", &joint("120.0"))]), None);
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    close(&parts["UNIT"].position, &[1.0, 0.1, 0.0]);
+}
+
 /// 質量も寸法も無い部品は、行を残して両方を一覧に出す。
 #[test]
 fn unwritten_mass_and_size_are_listed_and_the_part_stays() {
