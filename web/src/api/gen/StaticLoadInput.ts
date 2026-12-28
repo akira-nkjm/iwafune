@@ -2,6 +2,7 @@
 import type { StaticLoadCase } from "./StaticLoadCase";
 import type { StaticLoadInterface } from "./StaticLoadInterface";
 import type { StaticLoadItem } from "./StaticLoadItem";
+import type { UncountedUnloading } from "./UncountedUnloading";
 
 /**
  * 準静的荷重の入力。
@@ -10,4 +11,8 @@ export type StaticLoadInput = { items: Array<StaticLoadItem>, cases: Array<Stati
 /**
  * 安全率（既定 [`DEFAULT_SAFETY_FACTOR`]）
  */
-safety_factor: number | null, safety_factor_ultimate: number | null, };
+safety_factor: number | null, safety_factor_ultimate: number | null, 
+/**
+ * 積む推薬に数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+ */
+uncounted_unloading?: UncountedUnloading, };

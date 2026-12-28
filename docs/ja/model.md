@@ -2069,7 +2069,7 @@ arrival   = "2029-09-25T00:00:00Z"
   - 質量バジェットの推進剤の行（`BudgetView.propellant.tanks`、`fune budget mass`）は、タンクごとに、同じ積載した推進剤と体積のマージンを一覧します。`propulsion.mass_properties` は、各タンクの積載した推進剤を、そのタンク部品の重心に置きます
     （使ったあとは、その残りの割合）。
   - 検査: `ref.part`（タンク部品が定義されていない。エラー）、`propulsion.tank_role`（部品が `propellant_tank` でない。警告）、`propulsion.tank_propellant`（スラスタの `propellant` とタンクのものが異なる。警告。どちらも書かれていなければなりません）、
-    および `propulsion.propellant` の警告 `tank_unused`（ほかのタンクが名指されているのに、どのスラスタも引かないタンク）と `unloading_tank`（RCS のスラスタがタンクを名指すが、アンローディングの入力がない）。タンクでない部品を名指すと、
+    および `propulsion.propellant` の警告 `tank_unused`（ほかのタンクが名指されているのに、どのスラスタも引かないタンク）と `unloading_tank`（RCS のスラスタがタンクを名指すが、アンローディングの推進剤を計算できない。理由は `uncounted_load` か `uncounted_use`。どのフェーズでも RCS でアンローディングしないときにも出るが、量は 0 と分かっているのでどちらも付かない）。タンクでない部品を名指すと、
     それは `<thruster>.tank` の入力不足で、修正はタンクを選択肢として挙げます（`PickRef`）。
 - 書き方: 最上位の値のあとで、`[target]`、`[constraints]`、`[transfer]` は見出しのテーブルとして書かれ、中の量は `{ value, unit }` です
   （`fune_store::write::records::MANEUVER_SECTIONS`）。編集は `fune maneuver add|set|rm` を使います（GUI は同じ引数を `POST /ops/from_command` に送ります）。
@@ -2401,7 +2401,7 @@ allowance = 0.05         # fraction of bare dry parts mass while there are no ha
 その値は、推進解析 `propulsion.propellant` が積載する推進剤（余裕を含めて使う部分 + 残りの部分）だけから取り、成長マージンは適用せず、
 配分の行にもしません。合計は乾燥（`total`。部品とハーネスの暫定見積もり）と推進剤つき（`propellant.wet.total` = 乾燥 + 推進剤）の両方を与え、両方を
 上限 × (1 − システムマージン) と比べます（判定は同じ `budget_rollup` を使います）。推進系（マヌーバ、または役割 `propulsion_thruster` や `propellant_tank` の部品）が無ければ、行は出力されず、理由 `no_propulsion` が返ります。
-推進の入力が不足していれば `missing`（足りない入力つき）、解析が失敗すれば `failed`（文言は CLI と Web にあります）です。`fune budget mass` は、`missing` や `failed` の場合、または乾燥か推薬込みの合計が違反の場合に終了コード 1 で終わります。概観の質量マージンのカードは、推進剤が数えられるとき、推進剤つきの
+推進の入力が不足していれば `missing`（足りない入力つき）、解析が失敗すれば `failed`（文言は CLI と Web にあります）です。`fune budget mass` は、`missing` や `failed` の場合、計算できない RCS のアンローディングの推進剤が抜けている場合（`propellant.uncounted_unloading`。推薬込みの合計は `ok` にならず、質量の要求は、数えた分だけで上限を超えていれば違反のまま、そうでなければ未確認になります）、または乾燥か推薬込みの合計が違反の場合に終了コード 1 で終わります。概観の質量マージンのカードは、推進剤が数えられるとき、推進剤つきの
 マージン、判定、充填率を示し、フッタに乾燥と推進剤つきの両方の合計を加えます。推進解析の乾燥質量（`analysis.propulsion.dry_mass`、無ければ部品の合計）には
 成長マージンが含まれないので、推進剤つきの合計は`propulsion.propellant` の `wet_mass` より成長余裕とハーネスの暫定見積もりの分だけ大きくなります。
 
