@@ -522,11 +522,12 @@ CI (`.github/workflows/ci.yml`) runs on pushes to main and develop and on PRs. O
 
 ## 8. Branches and releases
 
-- Day-to-day work goes into `develop`. Only PRs from `develop` go into `main`, and everything that enters `main` becomes a release.
-- Before opening a PR, bump the version on `develop`. Set `[workspace.package] version` in `Cargo.toml` and `version` in `web/package.json` to the same value.
+- Day-to-day work goes into `develop`. Only PRs go into `main`, from `develop` (the weekly release) or from a hotfix branch made from `main` (a patch release), and everything that enters `main` becomes a release.
+  The steps for both are in [development.md](development.md#branches-and-releases).
+- Before opening a PR to `main`, bump the version and collect the release notes with `cargo xtask release-notes`. For the version, set `[workspace.package] version` in `Cargo.toml` and `version` in `web/package.json` to the same value.
 - `release.yml`
-  - PR to main: checks that the two versions match and that the tag does not exist yet.
-  - Push to main: calls `image.yml` to publish the container image, builds the macOS binary, and then creates the tag `v<version>` and a GitHub Release (the changes are generated automatically).
+  - PR to main: checks that the two versions match, that the tag does not exist yet, that `release-notes/<version>.md` exists, and that no note is left in `release-notes/next/`.
+  - Push to main: calls `image.yml` to publish the container image, builds the macOS binary, and then creates the tag `v<version>` and a GitHub Release (its text is `release-notes/<version>.md`, followed by GitHub's list of merged PRs).
     The Release has the tar.gz of the Linux and macOS binaries and their SHA-256 attached. Re-running on an already released commit does nothing.
   - macOS binary: builds arm64 on an Apple Silicon runner (macos-15), cross-compiles x86_64, and combines them into one with `lipo`
     (`fune-<version>-universal-apple-darwin.tar.gz`). The GUI is the one that `image.yml` built. It is not notarized.
