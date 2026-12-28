@@ -3,6 +3,7 @@
 use super::label;
 use crate::dto::AnalysisLabel;
 use fune_projection::propulsion::{model_category, model_method, model_steering};
+use sat_analysis::budget::UncountedReason;
 use sat_analysis::power::thrust_balance::ThrustBalanceNote;
 use sat_analysis::propulsion::{
     DvCategory, LaunchWindowNote, LaunchWindowPointKind, LaunchWindowQuantity, ManeuverNote,
@@ -186,6 +187,27 @@ pub(super) fn note(n: ManeuverNote) -> AnalysisLabel {
         ManeuverNote::PlaneChangeIgnored => label(
             "天体間の遷移では傾斜角の変更の ΔV を数えない",
             "Inclination change delta-V is not counted for transfers between bodies",
+        ),
+    }
+}
+
+pub(super) fn uncounted_reason(r: UncountedReason) -> AnalysisLabel {
+    match r {
+        UncountedReason::InputsMissing => label(
+            "aocs.rw_unloading の入力が足りない",
+            "aocs.rw_unloading lacks inputs",
+        ),
+        UncountedReason::NoDuration => label(
+            "フェーズの期間もミッション期間も無い",
+            "No phase duration or mission duration",
+        ),
+        UncountedReason::NotUnloadable => label(
+            "一部またはすべてのフェーズや向きで、スラスタが角運動量を捨てられない",
+            "Thrusters cannot dump the momentum in some or all phases or directions",
+        ),
+        UncountedReason::PropellantNotComputed => label(
+            "propulsion.propellant を計算できない",
+            "propulsion.propellant cannot be computed",
         ),
     }
 }
