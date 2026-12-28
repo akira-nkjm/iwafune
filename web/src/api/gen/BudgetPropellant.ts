@@ -28,7 +28,7 @@ wet: BudgetTotal,
  */
 tanks?: Array<BudgetPropellantTank>, 
 /**
- * `loaded` に入っていない、RCS でのアンロードの推薬（`propulsion.propellant` の `uncounted_unloading`。無ければ省略）。
+ * `loaded` に入っていない、RCS でのアンロードの推薬（`propulsion.propellant` の `uncounted_load`。無ければ省略）。
  * あれば、推薬込みの合計は上限に収まっていても適合（`ok`）にせず警告にし、要求は未確認にする
  */
 uncounted_unloading?: UncountedUnloading, } | { "status": "no_propulsion" } | { "status": "missing", missing: Array<MissingInput>, } | { "status": "failed", 

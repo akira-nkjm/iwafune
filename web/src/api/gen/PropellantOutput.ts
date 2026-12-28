@@ -61,10 +61,11 @@ maneuver_draws: Array<ManeuverDraw>,
  */
 maneuvers_without_thruster: Array<string>, 
 /**
- * 数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+ * 数えられなかった RCS でのアンロードの推薬のうち、搭載量を書いていないタンクの分。積む推薬（`loaded_propellant`・`wet_mass`）に
+ * 足りない（無ければ書かない）
  */
-uncounted_unloading?: UncountedUnloading, 
+uncounted_load?: UncountedUnloading, 
 /**
- * そのうち、積む推薬（`loaded_propellant`・`wet_mass`）に足りない分: 搭載量を書いていないタンクの分（無ければ書かない）
+ * 同じく、搭載量を書いたタンクの分。積む推薬は書いた量で決まり、使う量と残る量に足りない（無ければ書かない）
  */
-uncounted_load?: UncountedUnloading, checks: Array<Check>, };
+uncounted_use?: UncountedUnloading, checks: Array<Check>, };

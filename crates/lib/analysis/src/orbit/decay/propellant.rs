@@ -38,8 +38,8 @@ pub(super) struct Capacity {
 
 /// 軌道維持の推進系の決まり方。
 pub(super) enum StationKeeper {
-    /// 推進系にスラスタが無い
-    NoThruster,
+    /// 推進系にスラスタが無い（積む推薬に数えられなかったアンロードの推薬）
+    NoThruster(Option<UncountedUnloading>),
     /// 決められた
     Found(Capacity),
     /// 推薬が複数あり、どれで軌道維持をするか決められない（推薬の名前。名前が無ければスラスタの ID。と、積む推薬に数えられなかったアンロードの推薬）
@@ -49,7 +49,15 @@ pub(super) enum StationKeeper {
 /// 推進系の入力から、軌道維持に使えるスラスタ・推薬・ΔV を決める。
 pub(super) fn capacity(p: &PropulsionInput) -> Result<StationKeeper, AnalysisError> {
     if p.thrusters.is_empty() {
-        return Ok(StationKeeper::NoThruster);
+        // RCS だけがタンクから取る設計でも、抜けている推薬は知らせる
+        let uncounted = if p.thruster_tanks.is_empty() {
+            None
+        } else {
+            Propellant::run_for_category(p, DvCategory::StationKeeping)?
+                .0
+                .uncounted_load
+        };
+        return Ok(StationKeeper::NoThruster(uncounted));
     }
     let (out, named) = Propellant::run_for_category(p, DvCategory::StationKeeping)?;
     let found = if named.is_empty() {

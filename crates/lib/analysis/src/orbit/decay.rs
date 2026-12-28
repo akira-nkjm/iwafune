@@ -224,7 +224,11 @@ fn used_values(
             notes.uncounted = uncounted;
             None
         }
-        Some(Ok(propellant::StationKeeper::NoThruster)) | None => None,
+        Some(Ok(propellant::StationKeeper::NoThruster(uncounted))) => {
+            notes.uncounted = uncounted;
+            None
+        }
+        None => None,
         Some(Err(e)) => return Err(e),
     };
     let used = DecayUsed {

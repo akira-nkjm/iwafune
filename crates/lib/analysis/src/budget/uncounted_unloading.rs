@@ -28,7 +28,7 @@ pub enum UncountedReason {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UncountedUnloading {
-    /// タンクを名指す RCS のスラスタの部品の ID
+    /// タンクを名指す RCS のスラスタの部品の ID（重複なし、ID の順）
     pub thrusters: Vec<String>,
     /// そのスラスタが推薬を取るタンクの部品の ID（重複なし、ID の順）
     pub tanks: Vec<String>,
@@ -69,7 +69,7 @@ impl UncountedUnloading {
     }
 
     /// 搭載量を書いてあるときの文。質量は書いた量で決まり、確かめられないのは必要な量との余裕と、使ったあとの残り。
-    fn written_message(&self) -> String {
+    pub fn written_message(&self) -> String {
         format!(
             "The RCS unloading propellant drawn from tank {} cannot be computed ({}). The written load gives the loaded mass, but its margin and the propellant left at the end of life are not confirmed",
             self.tanks.join(", "),
@@ -82,25 +82,9 @@ impl UncountedUnloading {
         Self::warning(self.message())
     }
 
-    /// 注意の文。`self` のうち積む推薬に足りない分が `load`（搭載量を書いていないタンクの分）で、残りは搭載量を書いたタンクの分。
-    pub fn messages(&self, load: Option<&Self>) -> Vec<String> {
-        let written = self.without(load).map(|w| w.written_message());
-        load.map(Self::message).into_iter().chain(written).collect()
-    }
-
-    /// [`Self::messages`] を判定にしたもの（搭載量と使ったあとの残りの両方を使う解析に添える）。
-    pub fn checks(&self, load: Option<&Self>) -> Vec<Check> {
-        self.messages(load).into_iter().map(Self::warning).collect()
-    }
-
-    /// `other` のスラスタとタンクを除いた残り（スラスタが名指すタンクは 1 つなので、両方を同じように除ける）。
-    fn without(&self, other: Option<&Self>) -> Option<Self> {
-        let mut rest = self.clone();
-        if let Some(o) = other {
-            rest.thrusters.retain(|t| !o.thrusters.contains(t));
-            rest.tanks.retain(|t| !o.tanks.contains(t));
-        }
-        (!rest.tanks.is_empty()).then_some(rest)
+    /// 搭載量を書いてあって、使ったあとの残りを確かめられない解析に添える注意。
+    pub fn written_check(&self) -> Check {
+        Self::warning(self.written_message())
     }
 
     fn warning(message: String) -> Check {

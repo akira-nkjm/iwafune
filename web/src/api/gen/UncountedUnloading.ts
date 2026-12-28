@@ -6,7 +6,7 @@ import type { UncountedReason } from "./UncountedReason";
  */
 export type UncountedUnloading = { 
 /**
- * タンクを名指す RCS のスラスタの部品の ID
+ * タンクを名指す RCS のスラスタの部品の ID（重複なし、ID の順）
  */
 thrusters: Array<string>, 
 /**

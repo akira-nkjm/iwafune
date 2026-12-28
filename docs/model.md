@@ -2079,7 +2079,7 @@ arrival   = "2029-09-25T00:00:00Z"
   - The mass budget's propellant row (`BudgetView.propellant.tanks`, `fune budget mass`) lists the same loaded propellant and volume margin per tank; `propulsion.mass_properties` puts each tank's loaded propellant at that tank part's center of mass
     (after use: the remaining fraction of it).
   - Checks: `ref.part` (the tank part is not defined, error), `propulsion.tank_role` (the part is not a `propellant_tank`, warning), `propulsion.tank_propellant` (the thruster's `propellant` and the tank's differ, warning; both must be written),
-    and in `propulsion.propellant` the warning `tank_unused` (a tank no thruster draws from, while other tanks are named) and `unloading_tank` (an RCS thruster names a tank, but its unloading propellant cannot be computed, and then `uncounted_unloading` says why, or no phase unloads with the RCS, which is a known 0 without that field). A named part that is not a tank
+    and in `propulsion.propellant` the warning `tank_unused` (a tank no thruster draws from, while other tanks are named) and `unloading_tank` (an RCS thruster names a tank, but its unloading propellant cannot be computed, and then `uncounted_load` or `uncounted_use` says why, or no phase unloads with the RCS, which is a known 0 without those fields). A named part that is not a tank
     is a missing input on `<thruster>.tank`, with the tanks as the choices of the fix (`PickRef`).
 - How to write: after the top-level values, `[target]`, `[constraints]` and `[transfer]` are written as heading tables, and quantities inside are `{ value, unit }`
   (`fune_store::write::records::MANEUVER_SECTIONS`). Edits use `fune maneuver add|set|rm` (the GUI sends the same arguments to `POST /ops/from_command`).

@@ -15,7 +15,7 @@ use crate::budget::UncountedUnloading;
 use crate::spec::{Check, Verdict, margin_verdict, quantity_text, ratio_margin};
 use sat_units::typed::Mass;
 
-/// 書いた搭載量の判定。`short` は、必要な量にアンロードの推薬を数えられなかったタンク。
+/// 書いた搭載量の判定。`short` は、必要な量にアンロードの推薬を数えられなかったタンク（数えた使う量が 0 でも、余裕を確かめられないと知らせる）。
 pub(super) fn checks(
     input: &PropulsionInput,
     basis: LoadBasis,
@@ -57,7 +57,7 @@ pub(super) fn checks(
                     quantity_text::<Mass>(s.kg)
                 ),
             ));
-        } else if a.used > 0.0 {
+        } else if a.used > 0.0 || short.contains(id) {
             let needed = (1.0 + residual) * a.used;
             let margin = ratio_margin(loaded, needed);
             let verdict = margin.map_or(Verdict::Ok, |m| {

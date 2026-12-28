@@ -710,6 +710,7 @@ const labels: Record<string, string> = {
   unloading_propellant: "Propellant for RCS unloading",
   uncounted_unloading: "RCS unloading propellant not counted",
   uncounted_load: "RCS unloading propellant missing from the load",
+  uncounted_use: "RCS unloading propellant missing from the use",
   uncounted_phases: "Phases that could not be computed",
   load_basis: "Load basis",
   fill_ratio: "Fill ratio (load / capacity)",

@@ -304,6 +304,11 @@ fn propellant_life_is_not_confirmed_without_the_unloading_propellant() {
     p.thruster_tanks = [("RCS".to_owned(), "TANK".to_owned())].into();
     let warning = Some(Verdict::Warning);
     assert_eq!(verdict(&p), (warning, warning));
+    // 推進系のスラスタが無く RCS だけがタンクから取るときも、抜けていることは知らせる
+    let mut rcs_only = p.clone();
+    rcs_only.thrusters.clear();
+    rcs_only.maneuvers[0].thruster = None;
+    assert_eq!(verdict(&rcs_only), (None, warning));
     // 搭載量を書けば、噴射前の質量は書いた量で決まる
     p.tanks[0].loaded = Some(Qty::from_raw(0.5));
     assert_eq!(verdict(&p), (Some(Verdict::Ok), None));

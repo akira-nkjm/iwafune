@@ -708,6 +708,7 @@ const labels: Record<string, string> = {
   unloading_propellant: "RCS のアンロード用の推薬",
   uncounted_unloading: "数えていない RCS のアンロード推薬",
   uncounted_load: "搭載量に入っていない RCS のアンロード推薬",
+  uncounted_use: "使う量に入っていない RCS のアンロード推薬",
   uncounted_phases: "計算できなかったフェーズ",
   load_basis: "搭載量の決め方",
   fill_ratio: "容量に対する搭載量の割合",

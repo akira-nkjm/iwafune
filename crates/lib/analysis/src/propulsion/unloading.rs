@@ -10,14 +10,15 @@
 //! - 捨てる向きのスラスタが無い区間は足さず、**警告**を出す（0 として黙って足さない）。足せる区間が 1 つも無ければ理由（[`UnloadingNote`]）を返す。
 //! - 磁気トルカでのアンロードは足さない（RCS が無ければ [`UnloadingNote::NoRcs`]）。
 
-use super::input::{UnloadingInput, UnloadingLeg, UnloadingNote};
+use super::input::{PropulsionInput, UnloadingInput, UnloadingLeg, UnloadingNote};
 use crate::aocs::RwUnloading;
+use crate::budget::{UncountedReason, UncountedUnloading};
 use crate::spec::{Analysis, AnalysisError, Check, Verdict};
 use sat_astro::constants::SECONDS_PER_DAY;
 use sat_astro::rocket::{exhaust_velocity, mass_flow_kg_s};
 use sat_units::typed::{AngularMomentum, Mass, Qty, Time, Velocity};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 区間 1 つのアンロード。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -238,4 +239,76 @@ pub(super) fn contribution(u: &UnloadingInput) -> Result<Contribution, AnalysisE
         note: None,
         checks,
     })
+}
+
+/// 求められなかったアンロードの推薬。
+pub(super) struct UnloadingGap {
+    reason: UncountedReason,
+    /// 求められなかった区間（どの区間か分からないときは、名指すスラスタをすべて持つ 1 つ）
+    legs: Vec<UnsolvedLeg>,
+}
+
+impl UnloadingGap {
+    /// 搭載量を書いたタンク（`written`）か、書いていないタンクの分（そのタンクを名指すスラスタが無ければ `None`）。
+    /// スラスタもフェーズも、そのタンクに関わるものだけにする。
+    pub(super) fn uncounted(
+        &self,
+        input: &PropulsionInput,
+        written: bool,
+    ) -> Option<UncountedUnloading> {
+        let is_written = |id: &str| input.tanks.iter().any(|t| t.id == id && t.loaded.is_some());
+        let mut thrusters = BTreeSet::new();
+        let mut tanks = BTreeSet::new();
+        let mut uncounted_phases = Vec::new();
+        for leg in &self.legs {
+            let named = leg.thrusters.iter().filter_map(|id| {
+                let tank = input.thruster_tanks.get(id)?;
+                (is_written(tank) == written).then(|| (id.clone(), tank.clone()))
+            });
+            let named: Vec<_> = named.collect();
+            if !named.is_empty() {
+                uncounted_phases.extend(leg.phase.clone());
+            }
+            for (thruster, tank) in named {
+                thrusters.insert(thruster);
+                tanks.insert(tank);
+            }
+        }
+        (!tanks.is_empty()).then(|| UncountedUnloading {
+            thrusters: thrusters.into_iter().collect(),
+            tanks: tanks.into_iter().collect(),
+            reason: self.reason,
+            uncounted_phases,
+        })
+    }
+}
+
+/// RCS が名指したタンクごとのアンロードの推薬 [kg] と、求められなかったこと。
+pub(super) fn by_tank(
+    input: &PropulsionInput,
+) -> Result<(BTreeMap<String, f64>, Option<UnloadingGap>), AnalysisError> {
+    if input.thruster_tanks.is_empty() {
+        return Ok((BTreeMap::new(), None));
+    }
+    let Some(u) = &input.unloading else {
+        let reason = match input.unloading_note {
+            // どの区間でも RCS を使わない: 求められないのではなく 0
+            Some(UnloadingNote::NoRcs) => return Ok((BTreeMap::new(), None)),
+            Some(UnloadingNote::NoMissionDuration) => UncountedReason::NoDuration,
+            Some(UnloadingNote::NotUnloadable) => UncountedReason::NotUnloadable,
+            Some(UnloadingNote::UnloadingInputsMissing) | None => UncountedReason::InputsMissing,
+        };
+        let users = input.rcs_tank_users();
+        let legs = vec![UnsolvedLeg {
+            phase: None,
+            thrusters: users.into_iter().map(str::to_owned).collect(),
+        }];
+        return Ok((BTreeMap::new(), Some(UnloadingGap { reason, legs })));
+    };
+    let found = propellant_by_tank(u, &input.thruster_tanks)?;
+    let gap = UnloadingGap {
+        reason: UncountedReason::NotUnloadable,
+        legs: found.unsolved,
+    };
+    Ok((found.by_tank, Some(gap)))
 }
