@@ -234,6 +234,7 @@ pub(super) fn propulsion(orbit: &OrbitSpec, dry_kg: f64) -> PropulsionInput {
         residual_fraction: None,
         unloading: None,
         unloading_note: None,
+        rcs_with_tank: Vec::new(),
     }
 }
 
@@ -283,6 +284,34 @@ fn propellant_life_and_checks() {
     let v2 = o2.checks.iter().find(|c| c.key == "max_lifetime").unwrap();
     assert_eq!(v2.verdict, Verdict::Warning);
     assert!(o.checks.iter().all(|c| c.key != "near_circular"));
+}
+
+/// 積む推薬にアンロードの分が入っていなければ、噴射前の質量が軽く ΔV は大きめなので、足りる推薬の寿命も適合にしない。
+#[test]
+fn propellant_life_is_not_confirmed_without_the_unloading_propellant() {
+    let mut input = cubesat_3u(500e3);
+    input.span = Some(Qty::from_raw(YEAR_S));
+    input.mission_duration = Some(Qty::from_raw(0.01 * YEAR_S));
+    let mut p = propulsion(&input.orbit, 4.0);
+    let verdict = |p: &PropulsionInput| {
+        let mut input = input.clone();
+        input.propulsion = Some(p.clone());
+        let o = OrbitDecay::run(&input).unwrap();
+        let of = |key: &str| o.checks.iter().find(|c| c.key == key).map(|c| c.verdict);
+        (of("propellant_life"), of("unloading_propellant"))
+    };
+    assert_eq!(verdict(&p), (Some(Verdict::Ok), None));
+    p.thruster_tanks = [("RCS".to_owned(), "TANK".to_owned())].into();
+    let warning = Some(Verdict::Warning);
+    assert_eq!(verdict(&p), (warning, warning));
+    // 推進系のスラスタが無く RCS だけがタンクから取るときも、抜けていることは知らせる
+    let mut rcs_only = p.clone();
+    rcs_only.thrusters.clear();
+    rcs_only.maneuvers[0].thruster = None;
+    assert_eq!(verdict(&rcs_only), (None, warning));
+    // 搭載量を書けば、噴射前の質量は書いた量で決まる
+    p.tanks[0].loaded = Some(Qty::from_raw(0.5));
+    assert_eq!(verdict(&p), (Some(Verdict::Ok), None));
 }
 
 /// 箱 1 つなら、全方向の平均の投影面積は表面積の 1/4（Cauchy の公式）= `(xy + yz + zx) / 2`（手計算）:

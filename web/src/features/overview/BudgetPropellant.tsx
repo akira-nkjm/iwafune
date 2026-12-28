@@ -70,6 +70,11 @@ export function PropellantRow({
               <span className="num whitespace-nowrap text-right">{k.loaded.display}</span>
             </li>
           ))}
+        {p.uncounted_unloading && (
+          <li className="text-[11px] text-warn-ink">
+            {t.unloadingUncounted(p.uncounted_unloading.tanks.join(", "))}
+          </li>
+        )}
       </>
     );
   return (

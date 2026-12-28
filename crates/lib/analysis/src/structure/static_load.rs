@@ -7,6 +7,7 @@
 //!   モーメント許容値がある接点では、横荷重に寄与する部品ごとに `cg_height` が必要。
 //! - 安全余裕 MS = 許容荷重 / (安全率 × 荷重) − 1。0 以上なら可。
 
+use crate::budget::UncountedUnloading;
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use sat_astro::constants::G0;
 use sat_units::typed::{Force, Fraction, Length, Mass, Qty, Torque};
@@ -101,6 +102,10 @@ pub struct StaticLoadInput {
     pub safety_factor: Option<f64>,
     #[serde(default)]
     pub safety_factor_ultimate: Option<f64>,
+    /// 積む推薬に数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub uncounted_unloading: Option<UncountedUnloading>,
 }
 
 /// 安全率の既定値。
@@ -242,12 +247,9 @@ impl Analysis for StaticLoad {
                 }
             })
             .collect();
-        let rows = mount_results(input, &carried, n_ax, n_lat)?;
+        let mut rows = mount_results(input, &carried, n_ax, n_lat)?;
         let total_mass = input.items.iter().map(StaticLoadItem::total_mass).sum();
-        let checks = rows
-            .iter()
-            .filter_map(|(mount, row)| interface_check(input, mount.as_deref(), row, total_mass))
-            .collect();
+        let checks = checks_of(input, &mut rows, total_mass);
         let mounts = rows.into_iter().map(|(_, row)| row).collect();
         Ok(StaticLoadOutput {
             items,
@@ -346,7 +348,7 @@ fn mount_label(mount: Option<&str>) -> String {
     mount.unwrap_or(LAUNCH_VEHICLE_MOUNT).to_owned()
 }
 mod validate;
-use results::{interface_check, mount_results};
+use results::{checks_of, mount_results};
 use validate::validate;
 
 #[cfg(test)]
