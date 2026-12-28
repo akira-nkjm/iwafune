@@ -192,7 +192,8 @@ Every pull request has its own file, so they do not conflict with each other. Th
    and that no file is left in `release-notes/next/`. If changes merged in the meantime left new files there, run the command again on a new branch from `develop`: it adds the new items to the same file.
    If that file only said that nothing has changed, delete that item. Commit the changed file and the deleted ones, and merge it into `develop` with a pull request.
 3. Merge the pull request to `main`. release.yml publishes the container image ([image.yml](../.github/workflows/image.yml)), builds the binaries, and creates the tag `vX.Y.Z` and its GitHub Release.
-   If the run fails, start all its jobs again, not only some: the first job stops a version older than the last release, which would move the image tag `latest` back.
+   If the run fails, start all its jobs again, not only some, so that the `version` job checks the version again.
+   Never start the run of an older version again once a newer version has been merged into main, even if the newer run also failed: it can move the image tag `latest` back. Complete the newer version instead.
 4. Merge `main` back into `develop` with a pull request, close the milestone, and create the next one.
 
 ### Hotfix
