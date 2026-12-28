@@ -3,7 +3,7 @@
 use crate::dto::{BudgetPropellant, BudgetView, NotVerifiedReason};
 use sat_analysis::spec::Verdict;
 
-/// バジェットが失敗か: 入力が足りない、乾燥・推薬込みの合計が違反、または入力不足や解析の失敗で推薬を数えられない。
+/// バジェットが失敗か: 入力が足りない、乾燥・推薬込みの合計が違反、または入力不足や解析の失敗で推薬（RCS でのアンロードの分を含む）を数えられない。
 /// 警告は失敗にしない。`--json` でも表でも同じ判定を使う。
 pub fn fails(b: &BudgetView) -> bool {
     let wet = match &b.propellant {
@@ -30,6 +30,10 @@ pub(crate) fn propellant_gap(b: &BudgetView) -> Option<(NotVerifiedReason, Strin
             NotVerifiedReason::Failed,
             format!("The propellant analysis failed ({message})"),
         )),
+        Some(BudgetPropellant::Counted {
+            uncounted_unloading: Some(u),
+            ..
+        }) => Some((NotVerifiedReason::MissingInputs, u.message())),
         Some(BudgetPropellant::Counted { .. } | BudgetPropellant::NoPropulsion) | None => None,
     }
 }

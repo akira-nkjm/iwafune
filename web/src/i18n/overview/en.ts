@@ -37,6 +37,8 @@ export const overviewEn: typeof overviewJa = {
     propellantMissing: "Propulsion inputs are missing, so propellant is not counted",
     propellantFailed: (msg: string) =>
       `The propulsion analysis failed, so propellant is not counted: ${msg}`,
+    unloadingUncounted: (tanks: string) =>
+      `The RCS unloading propellant in ${tanks} cannot be computed and is not counted, so the wet mass is not confirmed. See propulsion.propellant, or write the tank load`,
     budgetOther: "(other)",
     budgetOtherTitle: "Parts without a system or part allocation",
     budgetUncounted: (count: number, names: string) =>

@@ -55,6 +55,7 @@ fn missing_paths(d: &Design) -> Vec<String> {
 fn plate_by_hand() -> ModalFemInput {
     let m = Qty::<Length>::from_raw;
     ModalFemInput {
+        uncounted_unloading: None,
         panels: vec![ModalFemPanel {
             id: "P".to_owned(),
             center: [m(0.0), m(0.0), m(0.0)],
