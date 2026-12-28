@@ -323,6 +323,7 @@ fn print_propellant(p: &BudgetPropellant, out: &Out) {
             analysis,
             wet,
             tanks,
+            uncounted_unloading,
             ..
         } => {
             verdict_line(
@@ -347,6 +348,9 @@ fn print_propellant(p: &BudgetPropellant, out: &Out) {
                         ))
                     );
                 }
+            }
+            if let Some(u) = uncounted_unloading {
+                out.warn(u.message());
             }
         }
         BudgetPropellant::NoPropulsion => {

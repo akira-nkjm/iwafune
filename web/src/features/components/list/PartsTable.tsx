@@ -10,7 +10,7 @@ import { attrOf, systemTitle } from "@/lib/design";
 import { nominalText, valueText } from "@/quantity/format";
 import { partsComparators } from "./parts-sort";
 
-/** 部品の一覧（密な表）。行を選ぶと右のパネルに詳細を出す */
+/** 部品の一覧（密な表）。標準の並びはサブシステム順。行を選ぶと右のパネルに詳細を出す */
 export function PartsTable({
   design,
   items,
@@ -23,7 +23,7 @@ export function PartsTable({
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  const { rows, headerProps } = useTableSort(items, partsComparators(design));
+  const { rows, headerProps } = useTableSort(items, partsComparators(design), "group");
   return (
     <DataTable stickyHead className="h-full" head={<PartsTableHead headerProps={headerProps} />}>
       {rows.map((p) => (

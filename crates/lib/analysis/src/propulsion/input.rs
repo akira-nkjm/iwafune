@@ -356,6 +356,11 @@ pub struct PropulsionInput {
     /// アンロードを足さない理由（`unloading` が無いとき）
     #[serde(default)]
     pub unloading_note: Option<UnloadingNote>,
+    /// タンクを名指す RCS のスラスタの部品の ID（役割 `thruster`。マヌーバにも使うものを含む）。空なら、`thruster_tanks` のスラスタのうち
+    /// `thrusters` に無いものとみなす
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub rcs_with_tank: Vec<String>,
 }
 
 impl PropulsionInput {
@@ -373,6 +378,18 @@ impl PropulsionInput {
             .map_or(DEFAULT_RESIDUAL_FRACTION, Fraction::value);
         ensure_fraction("Remaining propellant fraction", r)?;
         Ok(r)
+    }
+
+    /// タンクを名指す RCS のスラスタ（[`Self::rcs_with_tank`]。空のときの決め方もここ）。
+    pub(super) fn rcs_tank_users(&self) -> Vec<&str> {
+        if !self.rcs_with_tank.is_empty() {
+            return self.rcs_with_tank.iter().map(String::as_str).collect();
+        }
+        self.thruster_tanks
+            .keys()
+            .filter(|id| !self.thrusters.iter().any(|t| &t.id == *id))
+            .map(String::as_str)
+            .collect()
     }
 
     /// マヌーバのスラスタ（無ければ `None`。ID が一覧に無ければ `InvalidInput`）。
