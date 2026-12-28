@@ -5,6 +5,7 @@ import type { ModalFemLumped } from "./ModalFemLumped";
 import type { ModalFemPanel } from "./ModalFemPanel";
 import type { ModalFemSkipped } from "./ModalFemSkipped";
 import type { ModalFemSupport } from "./ModalFemSupport";
+import type { UncountedUnloading } from "./UncountedUnloading";
 
 /**
  * `structure.modal_fem` の入力。
@@ -41,4 +42,8 @@ merge_tolerance: number | null,
 /**
  * 面内回転（ドリリング）の拘束の強さ（せん断弾性係数 × 板厚に対する倍率。既定は `DRILLING_FACTOR`）
  */
-drilling_factor: number | null, };
+drilling_factor: number | null, 
+/**
+ * 積む推薬に数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+ */
+uncounted_unloading?: UncountedUnloading, };

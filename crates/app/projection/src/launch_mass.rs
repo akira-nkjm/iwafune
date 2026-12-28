@@ -1,17 +1,63 @@
 //! 打ち上げ時のタンクの搭載推薬。推進系の質量特性と同じタンク別の搭載量を読む。
 
 use crate::context::Context;
+use crate::malformed::{checked, optional};
 use crate::missing::MissingInputs;
 use crate::parts;
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::resolve::ResolvedPart;
+use sat_analysis::budget::{UncountedReason, UncountedUnloading};
 use sat_analysis::orbit::UnplannedPropulsion;
-use sat_analysis::propulsion::Propellant;
 use sat_analysis::propulsion::load::written_total;
+use sat_analysis::propulsion::unloading::unloading_is_zero;
+use sat_analysis::propulsion::{Propellant, PropellantOutput};
 use sat_analysis::spec::Analysis;
 use sat_units::typed::{Mass, Qty};
 use std::collections::BTreeMap;
+
+/// 推薬の解析の出力。入力の不足と計算の失敗は `m` に足す。
+fn propellant(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<PropellantOutput> {
+    let input = match crate::propulsion::sequence(ctx) {
+        Ok(input) => input,
+        Err(e) => {
+            m.extend(e);
+            return None;
+        }
+    };
+    match Propellant::run(&input) {
+        Ok(out) => Some(out),
+        Err(e) => {
+            m.push(
+                Target::any_part("propellant"),
+                format!("Cannot compute the loaded propellant ({e})"),
+            );
+            None
+        }
+    }
+}
+
+/// 書いた搭載量だけで質量を決めるときに、書いていないタンク `unwritten` に抜けている RCS でのアンロードの推薬（名指す RCS が無ければ読まない）。
+/// 質量に推薬の解析は要らないので、その入力の不足や計算の失敗では止めず、抜けている量が分からないことを伝える（質量によらない判定は続けられる）。
+fn uncounted_beside_written(ctx: &Context<'_>, unwritten: &[String]) -> Option<UncountedUnloading> {
+    let (thrusters, tanks) = crate::propulsion::tank_refs::rcs_drawing_from(ctx, unwritten)?;
+    if let Ok(input) = optional(ctx, |ctx| checked(ctx, crate::propulsion::sequence))
+        && let Ok(out) = Propellant::run(&input)
+    {
+        return out.uncounted_load;
+    }
+    // 推薬の解析は計算できない（マヌーバが無い設計も）。アンロードの推薬が 0 かは、アンロードの入力だけで分かることがある
+    let (unloading, note) = optional(ctx, crate::propulsion::unloading);
+    if unloading_is_zero(unloading.as_ref(), note, &thrusters) {
+        return None;
+    }
+    Some(UncountedUnloading {
+        thrusters: thrusters.into_iter().collect(),
+        tanks: tanks.into_iter().collect(),
+        reason: UncountedReason::PropellantNotComputed,
+        uncounted_phases: Vec::new(),
+    })
+}
 
 #[derive(Default)]
 pub(crate) struct LaunchMass {
@@ -19,6 +65,8 @@ pub(crate) struct LaunchMass {
     pub total_propellant: Option<Qty<Mass>>,
     /// 搭載量を書いていないタンクの ID（マヌーバが無いとき、推薬は 0 として数えるので、その注意に使う）。
     unwritten: Vec<String>,
+    /// 搭載推薬に数えられなかった RCS でのアンロードの推薬
+    pub uncounted_unloading: Option<UncountedUnloading>,
 }
 
 impl LaunchMass {
@@ -39,37 +87,27 @@ impl LaunchMass {
             let unwritten = parts::by_role(ctx, Role::PropellantTank)
                 .filter(|p| !tanks.contains_key(&p.id))
                 .map(|p| p.id.clone())
-                .collect();
+                .collect::<Vec<_>>();
+            let uncounted_unloading = uncounted_beside_written(ctx, &unwritten);
             return Self {
                 tanks,
                 total_propellant,
                 unwritten,
+                uncounted_unloading,
             };
         }
-        let input = match crate::propulsion::sequence(ctx) {
-            Ok(input) => input,
-            Err(e) => {
-                m.extend(e);
-                return Self::default();
-            }
+        let Some(out) = propellant(ctx, m) else {
+            return Self::default();
         };
-        match Propellant::run(&input) {
-            Ok(out) => Self {
-                total_propellant: Some(out.loaded_propellant),
-                tanks: out
-                    .tanks
-                    .into_iter()
-                    .map(|row| (row.id, row.loaded))
-                    .collect(),
-                unwritten: Vec::new(),
-            },
-            Err(e) => {
-                m.push(
-                    Target::any_part("propellant"),
-                    format!("Cannot compute the loaded propellant ({e})"),
-                );
-                Self::default()
-            }
+        Self {
+            uncounted_unloading: out.uncounted_load,
+            total_propellant: Some(out.loaded_propellant),
+            tanks: out
+                .tanks
+                .into_iter()
+                .map(|row| (row.id, row.loaded))
+                .collect(),
+            unwritten: Vec::new(),
         }
     }
 

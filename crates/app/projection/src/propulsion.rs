@@ -183,8 +183,8 @@ fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInpu
     let tanks = tanks(ctx, &mut m);
     let thruster_tanks = tank_refs::thruster_tanks(ctx, &mut m);
     // RCS のスラスタがタンクを名指していれば、アンロードの推薬をそのタンクに数えるので、ΔV バジェット以外の解析にも入力を付ける
-    let (unloading, unloading_note) = if extra == Extra::Unloading || tank_refs::rcs_names_tank(ctx)
-    {
+    let rcs_with_tank = tank_refs::rcs_with_tank(ctx);
+    let (unloading, unloading_note) = if extra == Extra::Unloading || !rcs_with_tank.is_empty() {
         // アンロードの入力が足りないことは注意で知らせ、ほかの推薬の計算は止めない
         optional(ctx, unloading)
     } else {
@@ -202,6 +202,7 @@ fn input(ctx: &Context<'_>, extra: Extra) -> Result<PropulsionInput, MissingInpu
             residual_fraction: s.and_then(|s| s.residual_fraction).map(Fraction::new),
             unloading,
             unloading_note,
+            rcs_with_tank,
         })
     })
 }
@@ -503,11 +504,19 @@ pub(crate) fn written_tank_load(
 /// RCS でのアンロードの入力（区間ごとの `aocs.rw_unloading` の射影と長さ）。足せなければ理由。
 /// 区間はフェーズの並びの順で、フェーズの軌道・姿勢則・形態で評価し、長さはフェーズの `duration`
 /// （どのフェーズにも期間が無い、またはフェーズが無い設計は、設計の軌道とミッション期間の 1 区間）。
-fn unloading(ctx: &Context<'_>) -> (Option<UnloadingInput>, Option<UnloadingNote>) {
+pub(crate) fn unloading(ctx: &Context<'_>) -> (Option<UnloadingInput>, Option<UnloadingNote>) {
     if by_role(ctx, Role::Thruster).next().is_none() {
         return (None, Some(UnloadingNote::NoRcs));
     }
     let phases = ctx.ordered_phases();
+    // 読めないフェーズがあると、残りのフェーズだけでは使わない（0）とは言えない
+    let read = checked(ctx, |ctx| {
+        ctx.ordered_phases();
+        Ok(())
+    });
+    if read.is_err() {
+        return (None, Some(UnloadingNote::UnloadingInputsMissing));
+    }
     let legs = if phases.iter().any(|p| p.duration.is_some()) {
         phase_legs(ctx, &phases)
     } else {
@@ -546,16 +555,18 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
             // 期間の有無は区間にするかを決めるので、区間にしないフェーズでも読んだと記録する
             let target = Target::phase(p.id.as_str(), Some("duration"));
             ctx.note(target.clone());
-            // 形態の不足はフェーズ単位で持つ。期間のないフェーズは区間にしないので、その不足を共有の `m` へ足さない
+            let duration = qty_opt::<Time>(p.duration.as_ref(), target, &mut m);
+            // 期間のない（または 0 の）フェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
+            let idle = p.duration.is_none() || duration.is_some_and(|d| d.value() == 0.0);
+            // 形態の不足はフェーズ単位で持ち、寄与が 0 のフェーズの分は共有の `m` へ足さない
             let mut phase_missing = MissingInputs::new();
             c.require_configuration_in(&mut phase_missing);
             if !phase_missing.is_empty() {
-                if p.duration.is_none() {
+                if idle {
                     return Some(None);
                 }
                 m.extend(phase_missing);
             }
-            let duration = qty_opt::<Time>(p.duration.as_ref(), target, &mut m);
             let laws = c.laws();
             let mut with_law = p.modes.iter().filter(|id| laws.contains_key(id.as_str()));
             let unique = with_law.next().filter(|_| with_law.next().is_none());
@@ -563,14 +574,13 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
                 .case_mode()
                 .map(|x| x.id.as_str())
                 .or(unique.map(|id| id.as_str()));
-            // 期間のないフェーズは寄与が 0 なので、入力が足りなくても集計できる他のフェーズの寄与を捨てない（そのフェーズは区間にしない）
             match checked(&c, |c| aocs::rw_unloading_for_mode(c, mode)) {
                 Ok(rw_unloading) => Some(Some(UnloadingLeg {
                     phase: Some(p.id.as_str().to_owned()),
                     rw_unloading,
                     duration,
                 })),
-                Err(_) if p.duration.is_none() => Some(None),
+                Err(_) if idle => Some(None),
                 Err(_) => None,
             }
         })
