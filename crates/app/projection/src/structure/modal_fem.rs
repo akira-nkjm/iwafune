@@ -87,6 +87,7 @@ pub(crate) fn modal_fem_with_mass(
             mode_count: None,
             merge_tolerance,
             drilling_factor: None,
+            uncounted_unloading: mass.uncounted_unloading.clone(),
         })
     })
 }

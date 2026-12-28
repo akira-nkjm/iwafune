@@ -257,6 +257,7 @@ pub fn launch_fit(ctx: &Context<'_>) -> Result<LaunchFitInput, MissingInputs> {
         Some(LaunchFitInput {
             parts,
             propellant_mass: launch_mass.total_propellant,
+            uncounted_unloading: launch_mass.uncounted_unloading.clone(),
             size,
             part_boxes,
             max_mass,

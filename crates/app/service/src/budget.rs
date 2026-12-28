@@ -343,7 +343,7 @@ fn readable_mass_items(s: &Snapshot, ctx: &Context<'_>) -> Result<Vec<BudgetItem
     // 不足入力はバジェットの `missing` が持つ
     let mut items = fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new());
     items.extend(harness::allowance(&s.design, &items)?);
-    if let propellant::Load::Loaded(kg, _) = propellant::load(s, ctx) {
+    if let propellant::Load::Loaded(kg, ..) = propellant::load(s, ctx) {
         items.push(propellant::item(kg));
     }
     Ok(items)
