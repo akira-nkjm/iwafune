@@ -111,7 +111,7 @@ The history is the one `fune undo` and `fune redo` use, so you can undo a CLI ed
 
 ### Tables and trees
 
-Table headers sort: click once for ascending, again for descending, a third time for the original order. Trees have "Expand all" and "Collapse all". Search boxes filter what you see; they do not change the design.
+Table headers sort: click once for ascending, again for descending, a third time for the standard order of the table. A table that already opens sorted by a column shows an arrow on that header, and the first click there gives descending. Trees have "Expand all" and "Collapse all". Search boxes filter what you see; they do not change the design.
 
 ### The 3D view
 
@@ -158,7 +158,7 @@ The System diagram page uses the same ideas in 2D. With a mouse, the wheel moves
 
 - **Overview**: cards grouped by subsystem, group and assembly.
 - **Tree**: the product tree, with the directory structure of `parts/`.
-- **Table**: one row per part with ID, system, kind, catalog item, quantity, mass, power by state, unset attributes and diagnostics. It sorts.
+- **Table**: one row per part with ID, system, kind, catalog item, quantity, mass, power by state, unset attributes and diagnostics. It sorts; the standard order is by system, in the same order as the system filter.
 
 Use "Search parts" (ID, kind or catalog item) and the system filter to narrow the list. Select a part to open its detail, which shows everything about it across subsystems:
 

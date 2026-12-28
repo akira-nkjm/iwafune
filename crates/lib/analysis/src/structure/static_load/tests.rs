@@ -26,6 +26,7 @@ fn root(id: &str) -> StaticLoadItem {
 #[test]
 fn hand_calculated_tree() {
     let input = StaticLoadInput {
+        uncounted_unloading: None,
         items: vec![
             item("RW", 0.6, "PANEL", Some(0.02)),
             item("PANEL", 0.4, "FRAME", Some(0.05)),
@@ -76,6 +77,7 @@ fn hand_calculated_tree() {
 #[test]
 fn missing_moment_arm_requires_input_for_a_loaded_interface() {
     let mut input = StaticLoadInput {
+        uncounted_unloading: None,
         items: vec![item("CHILD", 2.0, "PANEL", None), root("PANEL")],
         cases: vec![StaticLoadCase::launch(None, 2.0, 3.0)],
         interfaces: vec![StaticLoadInterface {
@@ -124,6 +126,7 @@ fn missing_moment_arm_requires_input_for_a_loaded_interface() {
 #[test]
 fn mount_cycle_is_rejected() {
     let input = StaticLoadInput {
+        uncounted_unloading: None,
         items: vec![item("A", 1.0, "B", None), item("B", 1.0, "A", None)],
         cases: vec![StaticLoadCase {
             id: "a".to_owned(),
@@ -143,6 +146,7 @@ fn mount_cycle_is_rejected() {
 #[test]
 fn zero_load_has_no_margin() {
     let mut input = StaticLoadInput {
+        uncounted_unloading: None,
         items: vec![StaticLoadItem {
             mount: None,
             ..item("A", 1.0, "X", None)
@@ -185,6 +189,7 @@ fn zero_load_has_no_margin() {
 
 fn simple_input() -> StaticLoadInput {
     StaticLoadInput {
+        uncounted_unloading: None,
         items: vec![item("A", 1.0, "FRAME", Some(0.05)), root("FRAME")],
         cases: vec![StaticLoadCase::launch(None, 5.0, 2.0)],
         interfaces: vec![StaticLoadInterface {
@@ -257,6 +262,7 @@ fn lv_is_reserved_and_a_mount_must_name_a_listed_part() {
     };
     let run = |items| {
         StaticLoad::run(&StaticLoadInput {
+            uncounted_unloading: None,
             items,
             cases: vec![StaticLoadCase {
                 id: "a".to_owned(),
@@ -293,4 +299,47 @@ fn unknown_fields_in_a_direct_input_are_rejected() {
     let mut nested = ok;
     nested["items"][0]["mout"] = serde_json::json!("B");
     assert!(serde_json::from_value::<StaticLoadInput>(nested).is_err());
+}
+
+/// アンロードの推薬が入っていないタンクを支える取付（TANK → PANEL → 打ち上げ機）だけを適合にしない。隣の OTHER の取付は変わらない。
+#[test]
+fn only_the_mounts_that_carry_the_short_tank_are_not_confirmed() {
+    let limit = |mount: Option<&str>| StaticLoadInterface {
+        mount: mount.map(str::to_owned),
+        allowable_axial: Some(Qty::from_raw(1e4)),
+        ..StaticLoadInterface::default()
+    };
+    let mut input = StaticLoadInput {
+        uncounted_unloading: None,
+        items: vec![
+            item("TANK", 0.5, "PANEL", None),
+            item("BOX", 0.5, "OTHER", None),
+            root("PANEL"),
+            root("OTHER"),
+        ],
+        cases: vec![StaticLoadCase::launch(None, 5.0, 0.0)],
+        interfaces: vec![limit(Some("PANEL")), limit(Some("OTHER"))],
+        safety_factor: None,
+        safety_factor_ultimate: None,
+    };
+    let verdicts = |input: &StaticLoadInput| {
+        let out = StaticLoad::run(input).unwrap();
+        let row = |id: &str| out.mounts.iter().find(|m| m.mount == id).unwrap().verdict;
+        let checks: Vec<_> = out.checks.iter().map(|c| c.verdict).collect();
+        (row("PANEL"), row("OTHER"), checks)
+    };
+    let (ok, warning) = (Verdict::Ok, Verdict::Warning);
+    let (panel, other, checks) = verdicts(&input);
+    assert_eq!((panel, other), (Some(ok), Some(ok)));
+    let before = checks.len();
+    input.uncounted_unloading = Some(crate::budget::UncountedUnloading {
+        thrusters: vec!["RCS".to_owned()],
+        tanks: vec!["TANK".to_owned()],
+        reason: crate::budget::UncountedReason::InputsMissing,
+        uncounted_phases: Vec::new(),
+    });
+    let (panel, other, checks) = verdicts(&input);
+    assert_eq!((panel, other), (Some(warning), Some(ok)));
+    assert_eq!(checks.len(), before + 1);
+    assert!(checks.contains(&ok));
 }

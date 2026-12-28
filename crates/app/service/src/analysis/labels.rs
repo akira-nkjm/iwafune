@@ -582,6 +582,7 @@ pub fn value_label_about(ty: &str, value: &str, central: CentralBody) -> Option<
         "LaunchWindowPointKind" => parse(value).map(propulsion::launch_window_point_kind),
         "LaunchWindowQuantity" => parse(value).map(propulsion::launch_window_quantity),
         "TransferCheckNote" => parse(value).map(propulsion::transfer_check_note),
+        "UncountedReason" => parse(value).map(propulsion::uncounted_reason),
         "UnloadingNote" => parse(value).map(propulsion::unloading),
         _ => None,
     }
