@@ -32,6 +32,8 @@ export const overviewJa = {
     propellantNone: "推進系（マヌーバ・推進系の部品）が無いので、推薬は数えていません",
     propellantMissing: "推進系の入力が足りないので、推薬は数えていません",
     propellantFailed: (msg: string) => `推進系の解析が通らないので、推薬は数えていません: ${msg}`,
+    unloadingUncounted: (tanks: string) =>
+      `${tanks} に入る RCS アンロードの推薬を計算できず、数えていません。推薬込みの質量は未確認です（理由は propulsion.propellant。タンクの搭載量を書いても直せます）`,
     budgetOther: "（その他）",
     budgetOtherTitle: "系に属さず部品の配分も無い部品",
     budgetUncounted: (count: number, names: string) =>

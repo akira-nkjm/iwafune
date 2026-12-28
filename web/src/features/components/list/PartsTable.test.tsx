@@ -136,13 +136,42 @@ describe("parts table sorting", () => {
     expect(render("mass").header.props["aria-sort"]).toBe("none");
   });
 
+  it("starts in subsystem order and returns to it after another column", () => {
+    const standard = [1, 2, 0, 3, 4];
+    const table = (column: Column) => {
+      const result = useTableSort(items, comparators, "group");
+      return { ...result, header: Th({ ...result.headerProps(column), children: column }) };
+    };
+    const check = (column: Column, direction: string, order: number[]) => {
+      const result = table(column);
+      expect(result.header.props["aria-sort"]).toBe(direction);
+      expect(ids(result.rows)).toEqual(expected(order));
+    };
+    check("group", "ascending", standard);
+    click(table("group").header);
+    check("group", "descending", [0, 1, 2, 3, 4]);
+    click(table("group").header);
+    check("group", "ascending", standard);
+    click(table("id").header);
+    check("id", "ascending", [3, 1, 2, 0, 4]);
+    check("group", "none", [3, 1, 2, 0, 4]);
+    click(table("id").header);
+    click(table("id").header);
+    check("id", "none", standard);
+    check("group", "ascending", standard);
+  });
+
   it("connects all nine headers and sorted rows in PartsTable", () => {
     const props = { design, items, selected: null, onSelect: vi.fn() };
     const table = PartsTable(props);
     const head = table.props.head;
     const headers: ReactElement<ComponentProps<typeof Th>>[] = head.type(head.props).props.children;
     expect(headers).toHaveLength(9);
-    for (const header of headers) expect(header.props.sort?.direction).toBe("none");
+    expect(headers.map((header) => header.props.sort?.direction)).toEqual(
+      headers.map((_, i) => (i === 1 ? "ascending" : "none")),
+    );
+    const shown: ReactElement<{ p: PartRow }>[] = table.props.children;
+    expect(shown.map((row) => row.props.p.id)).toEqual(expected([1, 2, 0, 3, 4]));
     click(Th(headers[0]!.props));
     const sorted = PartsTable(props);
     const rows: ReactElement<{ p: PartRow; onSelect: () => void }>[] = sorted.props.children;

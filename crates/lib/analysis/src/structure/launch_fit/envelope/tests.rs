@@ -21,6 +21,7 @@ fn part(id: &str, position: Vec3, orientation: Quat, size: Vec3) -> Interference
 /// 外形だけを判定する入力（許容の外形は 0.11 × 0.24 × 0.38 m。根の寸法は 0.1 × 0.2 × 0.3 m）。
 fn input(boxes: Option<Vec<InterferenceBox>>, unsized_parts: &[&str]) -> LaunchFitInput {
     LaunchFitInput {
+        uncounted_unloading: None,
         parts: Vec::new(),
         propellant_mass: None,
         size: Some(Vec3::new(0.1, 0.2, 0.3)),
