@@ -189,21 +189,22 @@ Every pull request has its own file, so they do not conflict with each other. Th
    put the important items first, and carry over the known limitations of the previous version that still hold. Commit the new file and the deleted ones.
    When `release-notes/next/` is empty (nothing that users notice has changed), the command stops; write `release-notes/X.Y.Z.md` by hand, with one item that says so under `## Highlights`.
 2. Open a pull request from `develop` to `main`. release.yml checks that the version is consistent and not released yet, that `release-notes/X.Y.Z.md` exists,
-   and that no file is left in `release-notes/next/`. If a change was merged after step 1, run the command again on `develop`: it adds the new items to the same file.
-   If that file only said that nothing has changed, delete that item.
+   and that no file is left in `release-notes/next/`. If a change was merged after step 1, run the command again on a new branch from `develop`: it adds the new items to the same file.
+   If that file only said that nothing has changed, delete that item. Commit the result as in step 1, and merge it into `develop` with a pull request.
 3. Merge it. release.yml publishes the container image ([image.yml](../.github/workflows/image.yml)), builds the binaries, and creates the tag `vX.Y.Z` and its GitHub Release.
 4. Merge `main` back into `develop` with a pull request, close the milestone, and create the next one.
 
 ### Hotfix
 
 1. Make a branch from `main`, not from `develop`: `git switch -c hotfix-<issue number>-<short-name> origin/main`.
-2. Add the fix and its test, the note in `release-notes/next/`, and the new patch version (the same files as in the weekly release). Then run `cargo xtask release-notes`, and commit its result too.
+2. Add the fix and its test, the note in `release-notes/next/`, and the new patch version (the same files as in the weekly release). Then run `cargo xtask release-notes`,
+   carry over the known limitations of the previous version that still hold, and commit the result too.
    If the fix is already on `develop`, take it with `git cherry-pick`.
 3. Open a pull request to `main`. The same checks run, and merging it publishes the release.
-4. Merge `main` back into `develop` with a pull request right away, so the next weekly release contains the fix. Put `Closes #<issue number>` in this one:
-   a pull request to `main` does not close an issue, because `develop` is the default branch. If the pull request conflicts, merge `main` into a branch made from `develop` instead; when `develop` already has a newer version, keep the newer one.
-   If the fix was already on `develop`, delete its item in `release-notes/next/`, or in the next version's file if it has been collected, so it is not announced twice.
-   Keep the other items of the same file: they have not been released yet. Delete the file only when no item is left.
+4. Right away, make a branch from `develop`, merge `main` into it, and open a pull request to `develop`, so the next weekly release contains the fix.
+   When `develop` already has a newer version, keep the newer one. Put `Closes #<issue number>` in this pull request: one to `main` does not close an issue, because `develop` is the default branch.
+   If the fix was already on `develop`, also delete its item on this branch, so it is not announced twice: in `release-notes/next/`, or in the next version's file if it has been collected.
+   Keep the other items, which have not been released yet. When no item is left, delete the file in `next/`; in the next version's file, write the item that says nothing has changed, as in step 1 of the weekly release.
 
 `main` has the command and the checks from 0.15.0. A hotfix of 0.14 leaves out the note file and the command; paste its notes into the GitHub Release after it is published.
 

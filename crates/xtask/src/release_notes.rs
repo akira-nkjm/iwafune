@@ -73,7 +73,9 @@ fn remove(collected: &[(&Path, String)], target: &Path) -> Result<()> {
     let mut left = Vec::new();
     for (file, text) in collected {
         let result = match read(file) {
-            Ok(now) if now != *text => Err("changed while it was being collected".to_owned()),
+            Ok(now) if now != *text => {
+                Err("changed after it was read, so the notes only have its old text".to_owned())
+            }
             Ok(_) => fs::remove_file(file).map_err(|e| e.to_string()),
             Err(e) => Err(format!("{e:#}")),
         };
@@ -83,9 +85,9 @@ fn remove(collected: &[(&Path, String)], target: &Path) -> Result<()> {
     }
     ensure!(
         left.is_empty(),
-        "{} is written and already has the items of these files, but they could not be removed:\n{}\n\
-         Do not run the command again yet, or their items will appear twice. Check that the notes have everything \
-         (add what is missing by hand), then delete these files.",
+        "{} is written with the items of these files as they were read, but the files are still there:\n{}\n\
+         Do not run the command again yet, or their items will appear twice. Compare each file with the notes, \
+         add what is missing by hand, then delete the file.",
         target.display(),
         left.join("\n")
     );
@@ -301,7 +303,7 @@ mod tests {
         let error = format!("{:#}", remove(&collected, &target).unwrap_err());
         for part in [
             "1.2.3.md is written",
-            "1.md: changed",
+            "1.md: changed after it was read",
             "3.md: cannot read",
             "Do not run",
         ] {

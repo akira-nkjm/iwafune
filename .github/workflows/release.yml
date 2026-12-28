@@ -57,8 +57,8 @@ jobs:
           fi
           # A release made before this check existed has no notes file, so an already released commit is not checked.
           if [ "$released" = false ]; then
-            if [ ! -s "release-notes/$version.md" ]; then
-              echo "::error::release-notes/$version.md is missing; run cargo xtask release-notes after the version bump"
+            if [ ! -f "release-notes/$version.md" ] || [ ! -s "release-notes/$version.md" ]; then
+              echo "::error::release-notes/$version.md is missing or empty; run cargo xtask release-notes after the version bump"
               exit 1
             fi
             # A link could put a file from outside the repository on the release page
@@ -66,10 +66,11 @@ jobs:
               echo "::error::release-notes must not contain links"
               exit 1
             fi
-            # The release is created after the image is published, so notes it cannot take must stop here: GitHub allows
-            # 125000 characters including the list it adds, and one command argument takes 128 KiB.
-            if [ "$(wc -c < "release-notes/$version.md")" -gt 100000 ]; then
-              echo "::error::release-notes/$version.md is over 100000 bytes; shorten it"
+            # The release is created after the image is published, so notes it cannot take must stop here. GitHub allows
+            # 125000 characters including its list of merged pull requests (about 150 each), so this leaves room for
+            # about 500 of them.
+            if [ "$(wc -c < "release-notes/$version.md")" -gt 50000 ]; then
+              echo "::error::release-notes/$version.md is over 50000 bytes; shorten it"
               exit 1
             fi
             # Anything but a directory, also a hidden file or a link
