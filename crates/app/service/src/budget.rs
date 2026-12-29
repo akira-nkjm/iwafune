@@ -15,9 +15,9 @@ use crate::workspace::{Snapshot, Workspace};
 use fune_model::Target;
 use fune_model::design::{Allocation, AnalysisSystem, Design, NodeRef};
 use fune_model::id::Id;
-use fune_model::path::SettingPath;
+use fune_model::path::{ParamPath, SettingPath};
 use fune_projection::malformed::{checked, require_files};
-use fune_projection::{Context, MissingInputs};
+use fune_projection::{Context, MissingInput, MissingInputs};
 use sat_analysis::budget::{BudgetItem, BudgetRollup, budget_rollup};
 use sat_analysis::spec::Verdict;
 use sat_units::typed::{Information, Qty, Time};
@@ -62,7 +62,7 @@ pub(crate) fn budget_totals_cached(
             None
         } else {
             // 読めた値だけで数えられなければ、`view` の不足入力だけを返す
-            known_violation(session.snapshot(), kind, case).unwrap_or_default()
+            known_violation(session.snapshot(), kind, case, &view.missing).unwrap_or_default()
         };
         Ok(BudgetTotals {
             view,
@@ -87,15 +87,15 @@ pub(crate) struct KnownViolation {
 }
 
 /// 書かれているのに読めない値があって合計が出ないとき、読めた値だけで上限を超えているか（読めない値がいくつでも違反）。
-/// 超えていなければ何も言えないので None。読めない設定のファイル（`fune.toml` も）があるときも、余裕や保持期間が既定値になり下限とは言えないので None。
+/// 超えていなければ何も言えないので None。この集計が読む設定のファイルが読めないとき（`missing` が名指しする）も、余裕や保持期間が既定値になり
+/// 下限とは言えないので None。
 fn known_violation(
     s: &Snapshot,
     kind: BudgetKind,
     case: Option<&str>,
+    missing: &[MissingInput],
 ) -> Result<Option<KnownViolation>, Uncounted> {
-    if s.design.unread_settings().next().is_some()
-        || s.design.unread_file(&Target::Project).is_some()
-    {
+    if missing.iter().any(|m| is_unread_setting(&s.design, m)) {
         return Ok(None);
     }
     let ctx = Context::new(&s.design, &s.resolved, case)?;
@@ -116,6 +116,15 @@ fn known_violation(
             margin: r.margin.map(q),
         }),
     )
+}
+
+/// 不足入力が、読めなかった設定のファイルを指すか（モードの順などを決める `fune.toml` も）。
+fn is_unread_setting(design: &Design, m: &MissingInput) -> bool {
+    match &m.target {
+        Some(Target::Project) => true,
+        Some(Target::Param(ParamPath::Setting(path))) => design.unread_setting(path).is_some(),
+        _ => false,
+    }
 }
 
 /// 配分の行を読めないとき、誤りにするか（直接のバジェット）、行を空にして合計だけ返すか（要求の適合表）。
@@ -342,7 +351,10 @@ fn mass_items(ctx: &Context<'_>) -> Result<Vec<BudgetItem>, MissingInputs> {
 fn readable_mass_items(s: &Snapshot, ctx: &Context<'_>) -> Result<Vec<BudgetItem>> {
     // 不足入力はバジェットの `missing` が持つ
     let mut items = fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new());
-    items.extend(harness::allowance(&s.design, &items)?);
+    // ハーネスの記録が読めないだけなら、暫定見積もりは要らないかもしれないので、下限には足さない
+    if harness::unread(&s.design).is_empty() {
+        items.extend(harness::allowance(&s.design, &items)?);
+    }
     if let propellant::Load::Loaded(kg, ..) = propellant::load(s, ctx) {
         items.push(propellant::item(kg));
     }

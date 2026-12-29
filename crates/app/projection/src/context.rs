@@ -297,6 +297,18 @@ impl<'a> Context<'a> {
         design.chain(phase).map(|(k, v)| (k.as_str(), v)).collect()
     }
 
+    /// モード `mode` に効いている姿勢則（フェーズの上書きがあればその値で、設計のファイルは読まない）。
+    pub fn law(&self, mode: &str) -> Option<&'a AttitudeLawSetting> {
+        let phase = self.phase().and_then(|p| p.law.get(mode));
+        phase.or_else(|| self.aocs_settings()?.law.get(mode))
+    }
+
+    /// 効いている姿勢則が 1 つでもあるか（フェーズの上書きがあれば、設計のファイルは読まない）。
+    pub fn has_law(&self) -> bool {
+        self.phase().is_some_and(|p| !p.law.is_empty())
+            || self.aocs_settings().is_some_and(|a| !a.law.is_empty())
+    }
+
     /// モードの姿勢則の欄の対象（フェーズが上書きしていれば `phases.<ID>.law.<モード>`、なければ `analysis.aocs.law.<モード>`）。
     pub fn law_target(&self, mode: &str) -> Target {
         match self.phase().filter(|p| p.law.contains_key(mode)) {
@@ -321,18 +333,15 @@ impl<'a> Context<'a> {
 
     /// 指定モードの姿勢則。モード未指定なら唯一の姿勢則だけを使い、選べなければ不足入力。
     pub fn attitude_law(&self, mode: Option<&str>, m: &mut MissingInputs) -> Option<AttitudeLaw> {
-        let laws = self.laws();
-        let found = match mode {
-            Some(id) => laws.get(id).copied(),
-            None if laws.len() == 1 => laws.values().next().copied(),
-            None => None,
+        let (key, found) = match mode {
+            Some(id) => (Some(id), self.law(id)),
+            None => {
+                let laws = self.laws();
+                let only = laws.iter().next().filter(|_| laws.len() == 1);
+                (only.map(|(id, _)| *id), only.map(|(_, law)| *law))
+            }
         };
         let table = AnalysisSystem::Aocs.setting_path().child(&["law"]);
-        let key = match (mode, found.is_some()) {
-            (Some(id), _) => Some(id),
-            (None, true) => laws.keys().next().copied(),
-            (None, false) => None,
-        };
         self.note(key.map_or_else(|| table.clone().into(), |id| self.law_target(id)));
         let Some(setting) = found else {
             // モード未指定なら姿勢則の表を、指定済みならそのモードの欄を示す。
