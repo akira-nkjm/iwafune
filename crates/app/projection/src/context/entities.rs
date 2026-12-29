@@ -6,13 +6,18 @@ use super::Context;
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::design::{CatalogItem, LaunchInterface, Maneuver, Mode, Phase};
-use fune_model::resolve::ResolvedPart;
+use fune_model::resolve::{Resolved, ResolvedPart};
 
 impl<'a> Context<'a> {
     /// すべての部品（ID 順）。
     pub fn parts(&self) -> impl Iterator<Item = &'a ResolvedPart> + use<'a> {
-        self.note_files(self.design.unread_parts(None));
+        self.note_every_part();
         self.resolved.parts.values()
+    }
+
+    /// すべての部品を読んだものとして記録する（読めなかった部品があれば、それを除いた計算をしない）。
+    pub(crate) fn note_every_part(&self) {
+        self.note_files(self.design.unread_parts(None));
     }
 
     /// 役割（kind の role）が `roles` のどれかの部品と、ID を `named` で指した部品（ID 順）。読めなかった部品は、種別からどの役割でもないと
@@ -25,16 +30,20 @@ impl<'a> Context<'a> {
         let found = self.resolved.parts.values().filter(|p| {
             p.role.is_some_and(|r| roles.contains(&r)) || named.contains(&p.id.as_str())
         });
-        // 選んだ部品の取付先が読めなければ、その部品の姿勢も決まらない
-        found
-            .inspect(|p| self.note_files(self.design.unread_behind(&p.id)))
-            .collect()
+        found.collect()
     }
 
-    /// 部品 `id`（無ければ `None`）。
+    /// 部品 `id`（無ければ `None`）。属性だけを読む計算は取付先を使わないので、取付先のファイルは [`Context::mounted`] で記録する。
     pub fn part(&self, id: &str) -> Option<&'a ResolvedPart> {
-        self.note_files(self.design.unread_behind(id));
+        self.note_files(self.design.unread_definition(id));
         self.resolved.parts.get(id)
+    }
+
+    /// 部品 `id` の取付をたどって読む（機体座標の姿勢・関節・取付の祖先）ときの解決済みの設計。取付先のどれかのファイルが読めなければ
+    /// 位置が決まらないので、そのファイルを読んだものとして記録する。**射影が姿勢や取付の祖先を読むのはここを通す。**
+    pub(crate) fn mounted(&self, id: &str) -> &'a Resolved {
+        self.note_files(self.design.unread_mounts(id));
+        self.resolved
     }
 
     /// 打ち上げ条件が選んでいる品（参照が定義されていなければ `None`）。

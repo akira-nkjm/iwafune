@@ -29,7 +29,7 @@ pub(super) fn thrusters(
             let thrust = parts::part_qty::<Force>(ctx, p, "thrust", why, m);
             let isp = parts::part_qty::<Time>(ctx, p, "isp", why, m);
             let direction = direction_body(ctx, p, "direction", "Thrust direction (part frame)", m);
-            let (mut position, _) = pose::body_pose(ctx.resolved, &p.id)?;
+            let (mut position, _) = pose::body_pose(ctx.mounted(&p.id), &p.id)?;
             let motion = pose::fixed_motion(ctx, &p.id, m);
             let mut direction = direction?;
             if let Some(motion) = motion {

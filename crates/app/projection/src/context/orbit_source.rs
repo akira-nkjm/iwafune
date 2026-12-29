@@ -23,6 +23,7 @@ use super::Context;
 use crate::maneuver_dates;
 use crate::missing::MissingInputs;
 use crate::orbit_central::{central_body, halo_branch, libration_point};
+use crate::unread::unread_reason;
 use fune_model::Target;
 use fune_model::design::setting_dims as dims;
 use fune_model::design::{CentralBodyKind, Maneuver, OrbitSettings, OrbitSource};
@@ -214,6 +215,20 @@ impl Context<'_> {
             }
         };
         let to = self.maneuver_target_body(maneuver, m)?;
+        // 読めないマヌーバは実行の順も目標の天体も分からず、この遷移の前に中心天体を替えたかもしれない
+        let mut unread = self
+            .design
+            .unread_files()
+            .map(|(file, _)| file)
+            .filter(|t| matches!(t, Target::Maneuver { .. }))
+            .peekable();
+        if unread.peek().is_some() {
+            for file in unread {
+                let reason = unread_reason(self.design, file);
+                m.push(file.clone(), reason.unwrap_or_default());
+            }
+            return None;
+        }
         // 前のマヌーバが中心天体を替えていなければ、出発の天体は設計の軌道から決まる
         if maneuver_dates::central_changed_before(self.design, maneuver).is_none() {
             self.design_orbit_settings();

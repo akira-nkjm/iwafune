@@ -342,5 +342,5 @@ fn an_unread_shared_item_is_known_by_its_qualified_name() {
     };
     let (_, reason) = d.unread_file(&item).expect("the shared item is unread");
     assert_eq!(reason.line, Some(1));
-    assert_eq!(d.unread_behind("RW_X"), [&item]);
+    assert_eq!(d.unread_definition("RW_X"), [&item]);
 }

@@ -120,7 +120,7 @@ fn mounted_on(
             } else {
                 let propellant = mass.propellant_at(&c.id)?;
                 let carrier = ctx
-                    .resolved
+                    .mounted(&c.id)
                     .mount_ancestors(&c.id)
                     .into_iter()
                     .find(|id| ctx.part(id).is_some_and(|p| p.role == Some(Role::Panel)));

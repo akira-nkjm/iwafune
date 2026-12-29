@@ -177,7 +177,8 @@ fn matrix_modes(
         _ => heat::HeatSources::default(),
     };
     let mut modes = Vec::new();
-    for mode in ctx.modes() {
+    // 読めなかったモードには行が無いので、不足入力で知らせる
+    for mode in checked_into(ctx, missing, |ctx, _| ctx.modes()) {
         let (sunlit, eclipse) = match system {
             System::Cdh => (
                 data.mode_values(&mode)?,
