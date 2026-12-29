@@ -371,8 +371,12 @@ fn an_unread_policy_hides_the_totals_only_when_a_part_uses_it() {
     other.id = "GROWN".into();
     other.maturity = Some(fune_model::design::Maturity::New);
     grown.parts.insert(other.id.clone(), other);
-    // GROWN の日照中と蝕中の状態（`standby` には消費電力が無いので、数えない）
-    for (id, sunlit, eclipse) in [("BOTH", "on", "on"), ("NIGHT", "standby", "on")] {
+    // GROWN の日照中と蝕中の状態（`standby` には消費電力が無いので数えず、`off` は 0 W）
+    for (id, sunlit, eclipse) in [
+        ("BOTH", "on", "on"),
+        ("NIGHT", "standby", "on"),
+        ("IDLE", "off", "off"),
+    ] {
         let mode = serde_json::from_value::<fune_model::design::Mode>(serde_json::json!({
             "id": id, "states": {"TEST": {"state": "on"}, "GROWN": {"state": sunlit}},
             "eclipse": {"GROWN": {"state": eclipse}}
@@ -389,6 +393,10 @@ fn an_unread_policy_hides_the_totals_only_when_a_part_uses_it() {
     assert_eq!(has_total("TEST"), [true, true]);
     assert_eq!(has_total("BOTH"), [false, false]);
     assert_eq!(has_total("NIGHT"), [true, false]);
+    // 0 W には成長余裕が効かないので、ほかの部品による違反も残る
+    assert_eq!(has_total("IDLE"), [true, true]);
+    let idle = view.modes.iter().find(|m| m.id == "IDLE").unwrap();
+    assert_eq!(idle.sunlit.verdict, Some(Verdict::Violation));
 
     design.parts.get_mut("TEST").unwrap().maturity =
         Some(fune_model::design::Maturity::OffTheShelf);
