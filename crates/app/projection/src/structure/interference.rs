@@ -16,10 +16,7 @@ pub fn interference(ctx: &Context<'_>) -> Result<InterferenceInput, MissingInput
     let mut m = MissingInputs::new();
     let body = boxes(ctx);
     let tolerance = ctx
-        .design
-        .analysis
-        .structure
-        .as_ref()
+        .structure_settings()
         .and_then(|s| s.interference_tolerance.as_ref());
     let tolerance = setting_opt(
         &dims::STRUCTURE_INTERFERENCE_TOLERANCE,

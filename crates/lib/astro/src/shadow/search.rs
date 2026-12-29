@@ -1,6 +1,6 @@
 //! 日照率の平坦な部分にも符号付きの幾何を使い、走査点の間の蝕とその境界を探す。
 
-use super::{ShadowModel, cylinder_margin, disk_angles, occulter_behind_sun};
+use super::{ShadowModel, cylinder_margin, disk_angles, occulter_behind_sun, sight_margin_m};
 use crate::constants::R_SUN;
 use crate::math::{Vec3, bisect, golden_section_max, golden_section_min};
 use std::ops::Range;
@@ -65,6 +65,21 @@ pub fn shadow_intervals(
         intervals(&grid, 1, |t| margins(t)[1])
     };
     ShadowIntervals { outer, umbra }
+}
+
+/// 観測者から目標への線分が球にさえぎられる区間（[`super::occulted_by`] が `true` の間）。
+/// `positions` は同じ原点での観測者・目標・遮蔽天体の位置。走査より短い区間の扱いは [`shadow_intervals`] と同じ。
+pub fn occultation_intervals(
+    times: &[f64],
+    radius: f64,
+    positions: impl Fn(f64) -> (Vec3, Vec3, Vec3),
+) -> Vec<Range<f64>> {
+    let margin = |t| {
+        let (observer_m, target_m, occ_m) = positions(t);
+        sight_margin_m(occ_m, radius, observer_m, target_m)
+    };
+    let grid: Vec<_> = times.iter().map(|&t| (t, [margin(t); 2])).collect();
+    intervals(&grid, 0, margin)
 }
 
 /// 走査点の極値の両隣と、期間の両端の区間を詰める。符号が戻る区間を分けてから二分法を使う。
@@ -135,6 +150,28 @@ mod tests {
         assert!((r.start - 3.9).abs() <= SHADOW_EDGE_TOL_S / 2.0);
         assert!((r.end - 4.1).abs() <= SHADOW_EDGE_TOL_S / 2.0);
         assert_eq!(result.outer, result.umbra);
+    }
+
+    /// 観測者は x = −10、目標は x = +20 で、どちらも原点の半径 1 の球の横を y 方向に速度 0.5 で通る（線分は x 軸に平行なまま動く）。
+    /// さえぎられるのは |y| < 1 の間、つまり t = 30 ± 2（走査の刻み 20 より短い）。目標が球の手前（x = −5）なら、さえぎられない。
+    #[test]
+    fn a_sight_line_is_blocked_only_while_it_crosses_the_sphere() {
+        let times = [0.0, 20.0, 40.0, 60.0];
+        let at = |target_x: f64| {
+            occultation_intervals(&times, 1.0, |t| {
+                let y = 0.5 * (t - 30.0);
+                (
+                    Vec3::new(-10.0, y, 0.0),
+                    Vec3::new(target_x, y, 0.0),
+                    Vec3::ZERO,
+                )
+            })
+        };
+        let blocked = at(20.0);
+        assert_eq!(blocked.len(), 1);
+        assert!((blocked[0].start - 28.0).abs() <= SHADOW_EDGE_TOL_S);
+        assert!((blocked[0].end - 32.0).abs() <= SHADOW_EDGE_TOL_S);
+        assert!(at(-5.0).is_empty());
     }
 
     /// 太陽より奥の天体（衛星から見て、天体の手前の縁でも太陽までの距離以上）は、日照率と同じく蝕を作らない。

@@ -16,10 +16,7 @@ pub fn launch_window(ctx: &Context<'_>) -> Result<LaunchWindowInput, MissingInpu
     let mut m = MissingInputs::new();
     let propulsion = sequence(ctx).map_err(|e| m.extend(e)).ok();
     let written = ctx
-        .design
-        .analysis
-        .propulsion
-        .as_ref()
+        .propulsion_settings()
         .and_then(|s| s.launch_window.as_ref());
     let settings = settings(written, &mut m);
     m.finish(|| {

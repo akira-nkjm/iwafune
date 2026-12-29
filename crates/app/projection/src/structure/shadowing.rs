@@ -7,16 +7,24 @@ use fune_model::design::AnalysisSystem;
 use sat_analysis::structure::external_geometry::ShadowingInput;
 use sat_analysis::structure::interference::InterferenceBox;
 
-/// 影を数えるための入力。寸法を持つ部品が 1 つも無ければ `None`。`enabled` は設計の設定（`analysis.<系>.shadowing`。読んだことを記録する）。
+/// 影を数えるための入力。寸法を持つ部品が 1 つも無ければ `None`。影を切ってあれば部品を読まず、箱を空にして返す（読めない部品が
+/// あっても、影を数えない計算は止めない）。`enabled` は設計の設定（`analysis.<系>.shadowing`。読んだことを記録する）。
 pub fn shadowing(
     ctx: &Context<'_>,
     system: AnalysisSystem,
     enabled: Option<bool>,
 ) -> Option<ShadowingInput> {
     let enabled = ctx.setting(system.setting_path().child(&["shadowing"]), enabled);
-    let body = boxes(ctx);
-    (!body.boxes.is_empty()).then(|| ShadowingInput {
-        boxes: body.boxes.into_iter().map(InterferenceBox::from).collect(),
+    let mut input = ShadowingInput {
+        boxes: Vec::new(),
         enabled,
-    })
+    };
+    if input.is_enabled() {
+        let body = boxes(ctx).boxes.into_iter();
+        input.boxes = body.map(InterferenceBox::from).collect();
+        if input.boxes.is_empty() {
+            return None;
+        }
+    }
+    Some(input)
 }

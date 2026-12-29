@@ -2,6 +2,6 @@
 import type { QuantityView } from "./QuantityView";
 
 /**
- * 距離の範囲（最小と最大）。
+ * 量の範囲（最小と最大）。
  */
 export type OrbitViewRange = { min: QuantityView, max: QuantityView, };

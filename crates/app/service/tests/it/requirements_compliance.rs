@@ -478,6 +478,30 @@ fn an_unreadable_mass_does_not_hide_a_known_violation() {
     }
 }
 
+/// 集計が使わない設定のファイルが読めなくても、読めた値だけでの違反は残る。使う設定が読めなければ、下限と言えないので未検証（#839）。
+#[test]
+fn only_an_unread_file_the_budget_uses_hides_a_known_violation() {
+    for (file, verdict) in [
+        ("analysis/comm.toml", Some(Verdict::Violation)),
+        ("analysis/aocs.toml", Some(Verdict::Violation)),
+        ("budget/policy.toml", None),
+        ("budget/allocation.toml", None),
+    ] {
+        let tmp = demo_with_unreadable_mass(&[(
+            "requirements/R_MASS.toml",
+            "value = 12.0",
+            "value = 1.0",
+        )]);
+        let path = tmp.path().join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, format!("some_future_key = 0.1\n{text}")).unwrap();
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        let mass = row(&report, "R_MASS");
+        assert_eq!(mass.verdict, verdict, "{file}: {mass:?}");
+        assert!(mass.detail.as_deref().unwrap().contains("EPT.mass"));
+    }
+}
+
 /// デモの `EPT.mass` の単位を読めなくし、`edits`（ファイル・元・置き換え）を当てた作業ツリー。
 fn demo_with_unreadable_mass(edits: &[(&str, &str, &str)]) -> tempfile::TempDir {
     let tmp = tempfile::tempdir().unwrap();
@@ -520,6 +544,24 @@ fn a_known_mass_violation_counts_the_harness_allowance() {
     let limit = (bare + with_harness) / 2.0 * 1.1;
     let verdicts = ["allowance = 0.0", "allowance = 0.05"].map(|a| judge(a, limit).verdict);
     assert_eq!(verdicts, [None, Some(Verdict::Violation)]);
+
+    // ハーネスの記録が読めないだけなら、見積もりを足した合計は下限と言えない（部品だけで超えていれば違反は残る）
+    let unread = |limit: f64| {
+        let tmp = demo_with_unreadable_mass(&[(
+            "requirements/R_MASS.toml",
+            "value = 12.0",
+            &format!("value = {limit:?}"),
+        )]);
+        for file in std::fs::read_dir(tmp.path().join("harness")).unwrap() {
+            std::fs::write(file.unwrap().path(), "some_future_key = 0.1\n").unwrap();
+        }
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        row(&report, "R_MASS").verdict
+    };
+    assert_eq!(
+        [unread(limit), unread(1.0)],
+        [None, Some(Verdict::Violation)]
+    );
 }
 
 /// 読めない質量で合計が出ないときも、質量を書いていない部品の一覧と、読めない配分の行の誤りは残す。

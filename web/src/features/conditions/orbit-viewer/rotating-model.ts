@@ -12,6 +12,7 @@ import type {
   OrbitViewRotatingPhase,
   OrbitViewRotatingRole,
 } from "@/api/types";
+import { inWindow } from "./plane-window";
 import { type EarthView, missionTime, type Vec3, vecAt } from "./view-model";
 
 /** 平面の点（回転座標系の x, y [m]） */
@@ -94,6 +95,25 @@ export function partnerAtPhase(
   return partnerAt(rf, missionTime(view.phases[phase], t));
 }
 
+/** 原点のまわりを回る天体の、時刻の位置（名前つき） */
+export interface CompanionNow {
+  body: OrbitViewRotatingBody;
+  at: Vec3;
+}
+
+/** 区間 `phase` の時刻 `t`（区間の始めからの秒）の、原点のまわりを回る天体の位置（API が区間ごとに出す位置の列から） */
+export function companionsNow(
+  rf: OrbitViewRotatingFrame,
+  phase: number,
+  t: number,
+): CompanionNow[] {
+  return (rotatingPhase(rf, phase)?.companions ?? []).flatMap((c) => {
+    const body = byRole(rf, "companion").find((b) => b.body === c.body);
+    const at = vecAt(c.t_s, c.position_m, t);
+    return body && at ? [{ body, at }] : [];
+  });
+}
+
 /** 3 次元の点を x–y 平面に射影する（z を捨てる。回転座標系の z は組の公転の角運動量の向きなので、x–y が公転面） */
 export function toPlane(points: readonly Vec3[]): Pt[] {
   return points.map((p) => [p[0], p[1]]);
@@ -136,15 +156,13 @@ export function niceTicks(lo: number, hi: number, target = 4): number[] {
 
 /**
  * 組のもう一方の天体が図の外にあるとき、原点からその向きへ描く矢印の終点（窓の縁の手前）。
- * 窓の中にあれば null（記号を位置に描く）。平面の向きが 0（z 軸の向き）なら null。
+ * 窓の中にあれば null（記号を位置に描く）。平面の向きが 0（z 軸の向き）なら null。原点が窓の外（窓を動かしたとき）も null。
  */
 export function edgeArrow(origin: Pt, target: Pt, window: Window, inset = 0.9): Pt | null {
   const dx = target[0] - origin[0];
   const dy = target[1] - origin[1];
-  const inside =
-    Math.abs(target[0] - window.cx) <= window.half &&
-    Math.abs(target[1] - window.cy) <= window.half;
-  if (inside || Math.hypot(dx, dy) === 0) return null;
+  if (inWindow(window, target) || !inWindow(window, origin) || Math.hypot(dx, dy) === 0)
+    return null;
   // 原点から向きへ進んで、窓の境に着くまでの長さ（0 でない成分の上の境のうち近いほう）
   const reach = (d: number, o: number, c: number) =>
     d === 0 ? Number.POSITIVE_INFINITY : (c + Math.sign(d) * window.half - o) / d;

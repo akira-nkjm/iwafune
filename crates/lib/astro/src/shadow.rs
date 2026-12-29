@@ -11,7 +11,7 @@ mod search;
 
 pub use search::{
     MAX_SHADOW_STEPS_PER_ORBIT, SHADOW_EDGE_TOL_S, SHADOW_STEP_S, ShadowIntervals,
-    shadow_intervals, shadow_step_s,
+    occultation_intervals, shadow_intervals, shadow_step_s,
 };
 
 pub use parent::{
@@ -91,17 +91,27 @@ pub fn occulted_by(
     observer_m: Vec3,
     target_m: Vec3,
 ) -> bool {
+    sight_margin_m(occulter_m, occulter_radius_m, observer_m, target_m) < 0.0
+}
+
+/// 観測者から目標への線分と、球の表面との間のすき間 [m]（負ならさえぎられる。観測者が球の中なら必ず負）。
+fn sight_margin_m(
+    occulter_m: Vec3,
+    occulter_radius_m: f64,
+    observer_m: Vec3,
+    target_m: Vec3,
+) -> f64 {
     let to_occ = occulter_m - observer_m;
     if to_occ.norm() <= occulter_radius_m {
-        return true;
+        return -occulter_radius_m;
     }
     let seg = target_m - observer_m;
     let len2 = seg.norm_squared();
     if len2 <= 0.0 {
-        return false;
+        return to_occ.norm() - occulter_radius_m;
     }
     let s = (to_occ.dot(seg) / len2).clamp(0.0, 1.0);
-    (observer_m + seg * s - occulter_m).norm() < occulter_radius_m
+    (observer_m + seg * s - occulter_m).norm() - occulter_radius_m
 }
 
 fn cylindrical(r_sat: Vec3, r_sun: Vec3, radius: f64) -> f64 {

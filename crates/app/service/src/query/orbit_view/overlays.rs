@@ -1,9 +1,10 @@
 //! 軌道のサンプルと同じ時刻の読み出し・地球の自転・地上局の可視の表示。
 
-use super::Sampled;
+use super::{Sampled, range_of};
 use crate::dto::{
-    OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewFootprint, OrbitViewReadouts,
-    OrbitViewStationVisibility, OrbitViewVisibilityInterval,
+    OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewEarthSight, OrbitViewFootprint,
+    OrbitViewHiddenInterval, OrbitViewReadouts, OrbitViewStationVisibility,
+    OrbitViewVisibilityInterval,
 };
 use crate::units::quantity_auto;
 use sat_analysis::comm::passes::pass_interval;
@@ -11,7 +12,7 @@ use sat_analysis::orbit::view::{split_at_date_line, viewer_visibility};
 use sat_astro::ephem::CentralBody;
 use sat_astro::ground::{GroundStation, GroundTrackPoint, footprint_circle, footprint_radius_rad};
 use sat_astro::orbit::measures_range_from_earth;
-use sat_astro::timeline::geometry::body_distance_from_position_m;
+use sat_astro::timeline::geometry::{body_distance_from_position_m, light_time_s};
 use sat_units::typed::{Angle, Length, NamedKind, Time};
 use std::fmt::Write;
 
@@ -22,23 +23,9 @@ const MAP_UNITS_PER_DEG: u32 = 4;
 pub(super) fn readouts(s: &Sampled) -> OrbitViewReadouts {
     let path = &s.view.path;
     let central = s.orbit.central();
-    let distances = measures_range_from_earth(central, s.orbit.altitude_m()).then(|| {
-        let display = |body| {
-            path.t_s
-                .iter()
-                .zip(&path.r_m)
-                .map(|(&t, &r)| {
-                    let d =
-                        body_distance_from_position_m(central, s.start.plus_seconds(t), r, body);
-                    quantity_auto(d, Length::name()).display
-                })
-                .collect()
-        };
-        OrbitViewDistances {
-            sun: display(CentralBody::Sun),
-            earth: display(CentralBody::Earth),
-        }
-    });
+    let distances = measures_range_from_earth(central, s.orbit.altitude_m())
+        .then(|| distances(s))
+        .flatten();
     OrbitViewReadouts {
         dates: path
             .t_s
@@ -47,6 +34,51 @@ pub(super) fn readouts(s: &Sampled) -> OrbitViewReadouts {
             .collect(),
         distances,
     }
+}
+
+/// 太陽・地球までの距離と、地球までの片道の光の伝搬時間（サンプルが空なら `None`）。
+fn distances(s: &Sampled) -> Option<OrbitViewDistances> {
+    let path = &s.view.path;
+    let to = |body| -> Vec<f64> {
+        path.t_s
+            .iter()
+            .zip(&path.r_m)
+            .map(|(&t, &r)| {
+                let epoch = s.start.plus_seconds(t);
+                body_distance_from_position_m(s.orbit.central(), epoch, r, body)
+            })
+            .collect()
+    };
+    let earth = to(CentralBody::Earth);
+    let light: Vec<f64> = earth.iter().map(|&d| light_time_s(d)).collect();
+    Some(OrbitViewDistances {
+        sun: displays(&to(CentralBody::Sun), Length::name()),
+        earth: displays(&earth, Length::name()),
+        light_time: displays(&light, Time::name()),
+        earth_range: range_of(earth.into_iter(), Length::name())?,
+        light_time_range: range_of(light.into_iter(), Time::name())?,
+    })
+}
+
+fn displays(si: &[f64], kind: &str) -> Vec<String> {
+    si.iter().map(|&v| quantity_auto(v, kind).display).collect()
+}
+
+/// 日心の軌道の、地球への見通し（ほかの中心天体では `None`）。
+pub(super) fn earth_sight(s: &Sampled) -> Option<OrbitViewEarthSight> {
+    let hidden = s.view.earth_hidden.as_ref()?;
+    Some(OrbitViewEarthSight {
+        hidden: hidden
+            .iter()
+            .map(|r| OrbitViewHiddenInterval {
+                start_s: r.start,
+                end_s: r.end,
+                start: s.start.plus_seconds(r.start).to_iso(),
+                end: s.start.plus_seconds(r.end).to_iso(),
+                duration: quantity_auto(r.end - r.start, Time::name()),
+            })
+            .collect(),
+    })
 }
 
 pub(super) fn earth_overlay(

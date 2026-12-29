@@ -245,6 +245,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 These are used under no license conditions; each source file cites them.
 
 - EGM96 geopotential coefficients (NGA, public domain): `crates/lib/astro/data/egm96_to70.txt`
+- Natural Earth 1:110m land (public domain), taken from the npm package `world-atlas` 2.0.2:
+  `crates/lib/astro/data/coastline_110m.txt`
 - JPL DE440 planetary ephemeris: converted and published separately as the release `data-de440-v1`
 - JPL approximate Keplerian elements of the major planets (E. M. Standish): `crates/lib/astro/data/planets_standish_t1.txt`
 - VSOP87A (P. Bretagnon and G. Francou, 1988; CDS VizieR VI/81): `crates/lib/astro/src/ephem/vsop87a_earth.rs`
