@@ -244,6 +244,45 @@ fn no_occultation_is_lost_when_the_drawn_points_are_far_apart() {
     }
 }
 
+/// 期間を持たせた要素の軌道（`Trajectory::Spanned`）では、表の刻みは期間の 1/100 で、内側の軌道の周期より長くなる。それでも隠れる区間は
+/// 落とさず、同じ軌道を状態ベクトルで書いたときと一致する。0.02 au の円軌道（周期 0.02^1.5 = 0.002828 年）を黄道面（赤道から 23.44°）に
+/// 置くと、会合周期 1 / (1/0.002828 − 1) = 0.0028365 年ごとに 1 回隠れ、2 年で 705.1 回。
+#[test]
+fn a_spanned_orbit_is_scanned_at_the_step_of_the_orbit_inside() {
+    let span_s = 2.0 * 365.25 * 86_400.0;
+    let mut spec = OrbitSpec::circular(
+        epoch(),
+        Qty::from_raw(0.0),
+        Qty::from_raw(23.44_f64.to_radians()),
+        Qty::from_raw(0.0),
+    );
+    spec.central = CentralBody::Sun;
+    spec.elements.semi_major_axis = Qty::from_raw(0.02 * 1.495_978_707e11);
+    let spanned = Trajectory::from(spec).with_span(span_s);
+    assert!(matches!(spanned, Trajectory::Spanned { .. }));
+    let state = Trajectory::State(StateSpec::with_defaults(
+        epoch(),
+        CentralBody::Sun,
+        spanned.state_at(0.0).expect("state"),
+        span_s,
+        None,
+    ));
+    let hidden = |orbit: &Trajectory| {
+        leg_view(orbit)
+            .expect("view")
+            .earth_hidden
+            .expect("heliocentric")
+    };
+    let (a, b) = (hidden(&spanned), hidden(&state));
+    assert!((705..=706).contains(&a.len()), "{}", a.len());
+    assert_eq!(a.len(), b.len());
+    // 隠れる時間は 1 回あたり約 1.9 時間。2 つの伝播の差は、2 年の終わりでもその 1% より小さい
+    for (x, y) in a.iter().zip(&b) {
+        assert!((x.start - y.start).abs() < 60.0, "{x:?} {y:?}");
+        assert!((x.end - y.end).abs() < 60.0, "{x:?} {y:?}");
+    }
+}
+
 /// 位置を引くだけの列は、短い期間なら両端の 2 点、長い期間なら形を描く列と同じ密度。
 #[test]
 fn position_points_follow_the_period_with_no_floor() {
