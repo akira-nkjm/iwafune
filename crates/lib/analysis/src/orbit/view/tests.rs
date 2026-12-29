@@ -206,6 +206,44 @@ fn the_sun_hides_the_earth_from_a_probe_at_the_opposite_side() {
     );
 }
 
+/// 何周もする軌道では、描く点の数の上限のために点の間隔が粗くなるが、太陽が地球を隠す区間は落とさない。
+/// 0.1 au の円軌道（周期 0.1^1.5 = 0.03162 年）を地球の公転面に置くと、会合周期 1 / (1/0.03162 − 1) = 0.03266 年ごとに 1 回隠れる。
+/// 15 年を描く点は 720 点で、間隔は会合周期の半分より長い。隠れる回数は 15 / 0.03266 = 459.3。
+#[test]
+fn no_occultation_is_lost_when_the_drawn_points_are_far_apart() {
+    let year = 365.25 * 86_400.0;
+    let start = epoch();
+    let earth_at = |t: f64| {
+        let e = start.plus_seconds(t);
+        CentralBody::Earth.position_eci_m(e) - CentralBody::Sun.position_eci_m(e)
+    };
+    let out = earth_at(0.0).normalized().expect("earth");
+    let normal = earth_at(0.0)
+        .cross(earth_at(30.0 * 86_400.0))
+        .normalized()
+        .expect("normal");
+    let radius = 0.1 * 1.495_978_707e11;
+    let orbit = Trajectory::State(StateSpec::with_defaults(
+        start,
+        CentralBody::Sun,
+        OrbitState {
+            r_eci: out * radius,
+            v_eci: normal.cross(out) * (CentralBody::Sun.gm() / radius).sqrt(),
+        },
+        15.0 * year,
+        None,
+    ));
+    let view = leg_view(&orbit).expect("view");
+    assert!(view.path.t_s.len() <= MAX_POINTS);
+    let hidden = view.earth_hidden.expect("heliocentric");
+    assert!((459..=460).contains(&hidden.len()), "{}", hidden.len());
+    // 地球の速さの季節変動のぶん、間隔は会合周期の前後に振れる
+    for w in hidden.windows(2) {
+        let gap = (w[1].start - w[0].start) / year;
+        assert!((gap - 0.03266).abs() < 0.05 * 0.03266, "{gap}");
+    }
+}
+
 /// 位置を引くだけの列は、短い期間なら両端の 2 点、長い期間なら形を描く列と同じ密度。
 #[test]
 fn position_points_follow_the_period_with_no_floor() {
