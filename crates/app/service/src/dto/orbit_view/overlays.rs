@@ -1,5 +1,6 @@
 //! 軌道ビューワーの自転・可視・読み出し。
 
+use super::OrbitViewRange;
 use crate::dto::QuantityView;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -13,11 +14,34 @@ pub struct OrbitViewReadouts {
     pub distances: Option<OrbitViewDistances>,
 }
 
-/// 軌道と同じ添字の整形済みの距離。
+/// 軌道と同じ添字の整形済みの距離と光の伝搬時間（範囲は期間の全体）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct OrbitViewDistances {
     pub sun: Vec<String>,
     pub earth: Vec<String>,
+    /// 地球までの片道の光の伝搬時間。
+    pub light_time: Vec<String>,
+    /// サンプルの中の、地球までの距離の範囲。
+    pub earth_range: OrbitViewRange,
+    /// サンプルの中の、片道の光の伝搬時間の範囲。
+    pub light_time_range: OrbitViewRange,
+}
+
+/// 日心の軌道の、地球への見通し。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewEarthSight {
+    /// 地球が太陽に隠れて見えない区間（時刻の順。空ならいつも見える）
+    pub hidden: Vec<OrbitViewHiddenInterval>,
+}
+
+/// 地球が見えない区間（軌道と同じくフェーズの開始からの秒と、日付 [ISO 8601、UTC]）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewHiddenInterval {
+    pub start_s: f64,
+    pub end_s: f64,
+    pub start: String,
+    pub end: String,
+    pub duration: QuantityView,
 }
 
 /// 地球まわりの表示用データ。

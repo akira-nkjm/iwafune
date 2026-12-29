@@ -107,6 +107,21 @@ pub enum Text {
     ValueMassTotal,
     ValueMassLimit,
     ValueMassMargin,
+    // 軌道と地上軌跡の図
+    OrbitCaption,
+    GroundTrackCaption,
+    DesignOrbit,
+    Longitude,
+    Latitude,
+    DistanceFromCentre,
+    OrbitViewNote,
+    EclipticViewNote,
+    OnePeriodNote,
+    NotDrawnNote,
+    CoastlineNote,
+    MarkDeparture,
+    MarkFlyby,
+    MarkArrival,
     // 関節
     JointsCaption,
     JointMassCaption,
@@ -127,12 +142,15 @@ pub enum Text {
     JointPrincipalChange,
     JointsNote,
     JointMassNote,
+    UnloadingUncounted,
     ExampleMass,
     ExampleModePower,
     ExampleLinkBudget,
     ExampleThermalResult,
     ExampleThermalHistory,
     ExamplePowerHistory,
+    ExampleOrbit,
+    ExampleGroundTrack,
     ExampleJoints,
 }
 
@@ -283,6 +301,35 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         ),
         ValueMassLimit => ("質量の上限", "Mass limit"),
         ValueMassMargin => ("質量の余裕", "Mass margin"),
+        OrbitCaption => ("軌道（中心天体: {}）", "Orbits (central body: {})"),
+        GroundTrackCaption => ("地上軌跡（{}）", "Ground tracks ({})"),
+        DesignOrbit => ("設計の軌道", "Design orbit"),
+        Longitude => ("経度", "Longitude"),
+        Latitude => ("緯度", "Latitude"),
+        DistanceFromCentre => ("中心からの距離", "Distance from the centre"),
+        OrbitViewNote => (
+            "J2000 平均赤道の慣性座標を決まった向きから見た平行投影（上が地球の北）。点線は天体に隠れる部分。",
+            "Parallel projection of the J2000 mean equatorial inertial frame from a fixed direction (the north of the Earth is up). The dotted parts are behind the body.",
+        ),
+        EclipticViewNote => (
+            "J2000 平均黄道面への射影（黄道の北から見る）。破線は惑星の軌道。天体の大きさは縮尺どおりではない。",
+            "Projection on the J2000 mean ecliptic plane, seen from the ecliptic north. The dashed lines are the orbits of the planets. The bodies are not drawn to scale.",
+        ),
+        OnePeriodNote => (
+            "周期的な軌道は 1 周分を描く: {}",
+            "One revolution is drawn for a periodic orbit: {}",
+        ),
+        NotDrawnNote => (
+            "軌道を作れず描いていないフェーズ: {}",
+            "Phases not drawn because their orbit cannot be built: {}",
+        ),
+        CoastlineNote => (
+            "海岸線は Natural Earth 1:110m。",
+            "Coastlines: Natural Earth 1:110m.",
+        ),
+        MarkDeparture => ("{}: 出発（{}）", "{}: departure ({})"),
+        MarkFlyby => ("{}: 通過（{}）", "{}: flyby ({})"),
+        MarkArrival => ("{}: 到着（{}）", "{}: arrival ({})"),
         JointsCaption => ("関節（{}）", "Joints ({})"),
         JointMassCaption => (
             "関節の可動範囲での重心と主慣性モーメントの範囲",
@@ -294,6 +341,8 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         ExampleThermalResult => ("熱解析の結果", "Thermal results"),
         ExampleThermalHistory => ("温度履歴", "Temperature history"),
         ExamplePowerHistory => ("電力とバッテリーの履歴", "Power and battery history"),
+        ExampleOrbit => ("軌道", "Orbits"),
+        ExampleGroundTrack => ("地上軌跡", "Ground tracks"),
         ExampleJoints => ("関節", "Joints"),
         JointPart => ("部品", "Part"),
         JointAxis => ("軸（部品の座標系）", "Axis (part frame)"),
@@ -323,9 +372,13 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "角度は右手系の回転で、0 が書かれた姿勢。太陽追尾の角度は軌道の各サンプルで太陽に向く角度で、範囲があればその中に収める。使う角度は解析のケースのモード（姿勢則）による。",
             "Angles are right-handed rotations; 0 is the written pose. A sun-tracking angle is the one that turns the tracked direction toward the Sun at each orbit sample, kept inside the range if there is one. The angle used depends on the mode (attitude law) of the analysis case.",
         ),
+        UnloadingUncounted => (
+            "{} に入る RCS アンロードの推薬の全部または一部を計算できず、推薬込みの質量に数えていない（実際はこれより重い可能性がある）。",
+            "Some or all of the RCS unloading propellant in {} cannot be computed and is not counted in the wet mass (the real mass may be higher).",
+        ),
         JointMassNote => (
-            "見出しの質量特性は書かれた姿勢の値。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",
-            "The headline mass properties are for the written pose. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
+            "見出しの質量特性は書かれた姿勢の値（固定の関節は書かれた角度）。ここは関節ごとに可動範囲を走査し、その部品と取り付いた部品を関節の軸まわりに回した範囲（固定の関節は走査しない）。",
+            "The headline mass properties are for the written pose, with a fixed joint at its angle. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
         ),
     }
 }

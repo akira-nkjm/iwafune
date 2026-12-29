@@ -376,7 +376,7 @@ An analysis runs as follows (`fune_service::analysis::run_analysis`. `fune analy
 3. If any input is missing, it returns `missing_inputs` without calling the analysis. `missing_inputs` expresses what is missing as a parameter path (`RW_X.max_momentum`, `conditions.orbit.altitude`) and a reason,
    and lists everything that was found.
    Each missing input also carries `fixes`: structured candidates for what would fill it (enter a value, add or assign a part, pick the part a field refers to, add a list item; `fune_service::fixes`, the only place that decides them). `fune analyze` (and `fune budget`, `fune mode view`) prints each candidate as a command with `<…>` placeholders (for example `fune set RW_X.max_momentum "<value>"`), and `--json` returns the same candidates; the GUI row actions use them too.
-4. Run the analysis with `sat_analysis::catalog::run_json`.
+4. Run the analysis on the typed input (`sat_analysis::catalog::run_typed_detailed`). The service keeps the typed input and output and writes the JSON of the result from them once. Building the input reads JSON into a type only when the request gives or patches the input, and a caller of `typed_run` gets the typed values without reading the JSON. Code that takes the JSON of a result (such as the power overview, the heat of the parts, and the KPIs) reads it into the types it needs.
 5. The service collects the dimension of each quantity of the output (JSON Pointer → dimension name) and the display names of vocabulary values (enumerations), attaches display names and display units to the time series,
    lines up the verdicts inside the output, and attaches the worst verdict. An analysis does not hold display names and returns only keys (`ChannelKind`, enumeration values, `span_fallback`)
    (the Japanese and English display names are in `fune_service::analysis::labels`).
@@ -519,11 +519,12 @@ CI (`.github/workflows/ci.yml`) runs on pushes to main and develop and on PRs. O
 
 ## 8. Branches and releases
 
-- Day-to-day work goes into `develop`. Only PRs from `develop` go into `main`, and everything that enters `main` becomes a release.
-- Before opening a PR, bump the version on `develop`. Set `[workspace.package] version` in `Cargo.toml` and `version` in `web/package.json` to the same value.
+- Day-to-day work goes into `develop`. Only PRs go into `main`, from `develop` (the weekly release) or from a hotfix branch made from `main` (a patch release), and everything that enters `main` becomes a release.
+  The steps for both are in [development.md](development.md#branches-and-releases).
+- Before opening a PR to `main`, bump the version and collect the release notes with `cargo xtask release-notes`. For the version, set `[workspace.package] version` in `Cargo.toml` and `version` in `web/package.json` to the same value.
 - `release.yml`
-  - PR to main: checks that the two versions match and that the tag does not exist yet.
-  - Push to main: calls `image.yml` to publish the container image, builds the macOS binary, and then creates the tag `v<version>` and a GitHub Release (the changes are generated automatically).
+  - PR to main: checks that the two versions match, that the tag does not exist yet, that `release-notes/<version>.md` exists, and that no note is left in `release-notes/next/`.
+  - Push to main: calls `image.yml` to publish the container image, builds the macOS binary, and then creates the tag `v<version>` and a GitHub Release (its text is `release-notes/<version>.md`, followed by GitHub's list of merged PRs).
     The Release has the tar.gz of the Linux and macOS binaries and their SHA-256 attached. Re-running on an already released commit does nothing.
   - macOS binary: builds arm64 on an Apple Silicon runner (macos-15), cross-compiles x86_64, and combines them into one with `lipo`
     (`fune-<version>-universal-apple-darwin.tar.gz`). The GUI is the one that `image.yml` built. It is not notarized.

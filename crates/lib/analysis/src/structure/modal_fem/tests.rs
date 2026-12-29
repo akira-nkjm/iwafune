@@ -52,6 +52,7 @@ pub fn panel(
 
 pub fn input(panels: Vec<ModalFemPanel>, support: ModalFemSupport) -> ModalFemInput {
     ModalFemInput {
+        uncounted_unloading: None,
         panels,
         lumped: vec![],
         frames: vec![],

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { earthFrame, orbitViewFixture, rotatingFixture, sunEarthFrame } from "@/test/orbit-view";
 import {
+  companionsNow,
   companionsOf,
   edgeArrow,
   niceTicks,
@@ -35,7 +36,12 @@ describe("回転座標系の見方の選び", () => {
     const broken = {
       ...sunEarthFrame,
       phases: [
-        { phase: 0, position_m: [[1, 2, 3]] as [number, number, number][], one_period_only: false },
+        {
+          phase: 0,
+          position_m: [[1, 2, 3]] as [number, number, number][],
+          one_period_only: false,
+          companions: [],
+        },
       ],
     };
     expect(rotatingPath(rotatingFixture, broken, 0)).toBeNull();
@@ -51,6 +57,15 @@ describe("組のもう一方の天体・輪・+x の向き", () => {
   it("太陽は −x の遠く。時刻はミッションの時計（区間の始めからの秒に区間の始めを足す）", () => {
     expect(partnerAt(sunEarthFrame, 5000)).toEqual([-1.5e11, 0, 0]);
     expect(partnerAtPhase(rotatingFixture, sunEarthFrame, 0, 5000)).toEqual([-1.5e11, 0, 0]);
+  });
+
+  it("月の時刻の位置は、区間ごとの位置の列から（時刻は区間の始めからの秒で、輪の時刻とは別）", () => {
+    expect(companionsNow(sunEarthFrame, 0, 0).map((c) => [c.body.body, c.at])).toEqual([
+      ["moon", [0, -3.8e8, 0]],
+    ]);
+    expect(companionsNow(sunEarthFrame, 0, 2000)[0]?.at).toEqual([1.9e8, -1.9e8, 0]);
+    // 座標系に無い区間には無い
+    expect(companionsNow(sunEarthFrame, 1, 0)).toEqual([]);
   });
 
   it("原点が副天体なら +x は主天体から遠ざかり、原点が主天体なら +x は副天体へ向かう", () => {
@@ -107,5 +122,7 @@ describe("平面への射影と図の窓", () => {
     expect(b?.[0]).toBeCloseTo(90, 9);
     expect(b?.[1]).toBeCloseTo(45, 9);
     expect(edgeArrow([0, 0], [50, 10], w)).toBeNull();
+    // 窓を動かして原点が外に出たら、矢印は描かない
+    expect(edgeArrow([0, 0], [-1.5e11, 0], { cx: 300, cy: 0, half: 100 })).toBeNull();
   });
 });

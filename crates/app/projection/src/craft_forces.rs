@@ -1,5 +1,5 @@
 //! 要素で書いた軌道の数値伝播（`propagator = "numerical"`）の力に使う、設計の機体の値（質量・抗力の面積・Cd・Cr・太陽輻射圧の面積）。
-//! **値の出どころは `orbit.decay` と同じ**（質量は構造の質量の合計 `mass_geometry::summary`、抗力の面積は `[decay]` の `drag_area` か
+//! **値の出どころは `orbit.decay` と同じ**（質量は構造の質量の合計 `mass_geometry::total_mass`、抗力の面積は `[decay]` の `drag_area` か
 //! 部品の箱の平均の投影面積 `sat_analysis::orbit::decay::drag_area_of`、Cd は `analysis.aocs.drag_coefficient`、
 //! 書かれていなければ sat-astro の既定値）で、ここに「質量」「抗力の面積」の第二の決め方は無い。Cr は `analysis.aocs.srp_coefficient`（書かれていなければ sat-astro の既定値）、太陽輻射圧の面積は `analysis.aocs.srp_area` が書かれていればその値、無ければ抗力と同じ面積。
 //! どの力を入れてどれを外すかは sat-astro（`ForceConfig::element_orbit_with_craft`）が決める。ここは値を集めて渡すだけ。
@@ -9,7 +9,7 @@ use crate::malformed::{is_malformed_attr, optional};
 use crate::missing::MissingInputs;
 use crate::orbit::decay_drag_area;
 use crate::quantity::setting_opt;
-use fune_model::design::setting_dims as dims;
+use fune_model::design::{AnalysisSystem, setting_dims as dims};
 use sat_analysis::orbit::decay::drag_area_of;
 use sat_analysis::structure::interference::InterferenceBox;
 use sat_astro::AstroError;
@@ -26,19 +26,15 @@ fn read(ctx: &Context<'_>) -> CraftValues {
     let mut sink = MissingInputs::new();
     // 質量の不足（欄が空の部品）があるときは、部分合計を機体質量にせず「質量なし」として力を外す
     let mut mass_missing = MissingInputs::new();
-    let mass_kg = crate::mass_geometry::mass_and_center(ctx, &mut mass_missing)
+    let mass_kg = crate::mass_geometry::total_mass(ctx, &mut mass_missing)
         .filter(|_| mass_missing.is_empty())
-        .map(|(mass, _)| mass.value());
+        .map(|mass| mass.value());
     let decay = ctx.orbit_settings().and_then(|o| o.decay.as_ref());
     let given = decay_drag_area(ctx, decay, &mut sink);
     // 書かれているのに読めない面積は「未指定」ではない: 部品の箱へ黙って替えず、面積なしとして力を外す
     let drag_written = decay.is_some_and(|d| d.drag_area.is_some());
     // 形の誤った寸法の部品があるときも同じ: その部品を除いた箱の面積は小さすぎる
-    let box_unreadable = ctx
-        .resolved
-        .parts
-        .values()
-        .any(|p| is_malformed_attr(p, "size"));
+    let box_unreadable = ctx.parts().any(|p| is_malformed_attr(p, "size"));
     let boxes: Vec<InterferenceBox> = match given {
         Some(_) => Vec::new(),
         None if drag_written || box_unreadable => Vec::new(),
@@ -48,8 +44,13 @@ fn read(ctx: &Context<'_>) -> CraftValues {
             .map(InterferenceBox::from)
             .collect(),
     };
-    let drag_area_m2 = drag_area_of(given, &boxes).ok().map(|(a, _)| a.value());
-    let aocs = ctx.design.analysis.aocs.as_ref();
+    // 姿勢系の設定のファイルが読めなければ、係数と面積が書かれているかも分からない: 既定の係数で計算せず、面積なしとして力を外す
+    let aocs_unread = ctx.is_unread(&AnalysisSystem::Aocs.setting_path());
+    let drag_area_m2 = drag_area_of(given, &boxes)
+        .ok()
+        .filter(|_| !aocs_unread)
+        .map(|(a, _)| a.value());
+    let aocs = ctx.aocs_settings();
     let srp_area_written = aocs.is_some_and(|a| a.srp_area.is_some());
     let written_srp_area = setting_opt(
         &dims::AOCS_SRP_AREA,

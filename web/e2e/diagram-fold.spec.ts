@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { settled } from "./mouse";
 import { withProject } from "./project";
 
 test.use({ viewport: { width: 1600, height: 1000 }, locale: "en-US" });
@@ -115,8 +116,10 @@ test("system diagram: positions can be reset only after a move is saved, and a r
     });
     // 保存が済む前の画面を見るため、編集を遅らせて送る
     const answers: number[] = [];
+    let answer = () => {};
+    let hold = Promise.resolve();
     await page.route("**/api/v1/ops", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await Promise.all([hold, new Promise((resolve) => setTimeout(resolve, 1000))]);
       await route.continue();
     });
     page.on("response", (r) => {
@@ -142,10 +145,25 @@ test("system diagram: positions can be reset only after a move is saved, and a r
       page
         .locator(".react-flow__edge-path")
         .evaluateAll((all) => all.map((p) => p.getAttribute("d")));
-    const drawn = await lines();
+    // ノードを置き直すと、React Flow は端子を測り直すまで線を DOM から外す（次の描画までの間）。その間の空の一覧と
+    // 比べないように、線が揃うまで待つ
+    await expect.poll(async () => (await lines()).length).toBeGreaterThan(0);
+    const drawn = await settled(lines);
+    expect(drawn).not.toEqual([]);
     cli("case", "set", "e2e_external", "--mode", "NOMINAL");
+    // 動かした線を確かめるまで、弾く返事を待たせる
+    hold = new Promise((resolve) => {
+      answer = resolve;
+    });
     await move();
-    expect(await lines()).not.toEqual(drawn);
+    await expect
+      .poll(async () => {
+        const now = await lines();
+        return now.length === drawn.length && now.some((d, i) => d !== drawn[i]);
+      })
+      .toBe(true);
+    expect(answers).toEqual([200, 200]);
+    answer();
     await expect.poll(() => answers, { timeout: 15_000 }).toEqual([200, 200, 409]);
     await expect(page.getByText("The design changed", { exact: false }).first()).toBeVisible();
     await expect.poll(() => boxOf(page, card, "group:power")).toEqual(before);
@@ -224,7 +242,7 @@ test("system diagram: nothing else is moved while a move is being saved, and a r
     await drag(page, card, name, now.x > 60 ? -20 : 20, 0);
     await expect.poll(() => transform(card)).toBe(savedAt);
     await expect(card).toHaveClass(/draggable/);
-    // 書けたのに新しい設計を読めなかった移動は、描いたまま残る。どちらのあとも、別の編集の間は図を動かせるまま
+    // 書けたのに新しい設計を読めなかった移動は、描いたまま残る。どちらのあとも、図を動かせる
     changed = [{ path: "view/electrical.toml" }];
     await drag(page, card, name, now.x > 60 ? -20 : 20, 0);
     await expect(page.getByRole("button", { name: "Reset positions", exact: true })).toBeEnabled();
@@ -243,8 +261,10 @@ test("system diagram: nothing else is moved while a move is being saved, and a r
     await page.getByRole("button", { name: "Reset positions and wires" }).click();
     await other;
     await expect(page.getByRole("button", { name: "Reset positions", exact: true })).toBeDisabled();
-    await expect(card).toHaveClass(/draggable/);
+    // 別の編集を送っている間は、図を動かせない（動かしても版ずれで弾かれる）。済んだら動かせる
+    await expect(card).not.toHaveClass(/draggable/);
     answer();
+    await expect(card).toHaveClass(/draggable/);
   });
 });
 

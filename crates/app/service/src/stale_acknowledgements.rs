@@ -13,8 +13,7 @@
 use fune_model::design::{AcknowledgedFinding, AnalysisSystem, Design, FindingKind};
 use fune_model::resolve::Resolved;
 use fune_model::{Diagnostic, Target};
-use fune_projection::{Context, project_json_with_configuration};
-use sat_analysis::spec::Analysis;
+use fune_projection::{Context, Projects};
 use sat_analysis::structure::{ConeClearance, Interference, InterferenceOutput};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -210,15 +209,12 @@ fn overlaps(
 }
 
 /// 解析 `A` の、配置 `placement` での型付きの入力（足りないときは None）。
-fn input<A: Analysis>(ctx: &Context<'_>, placement: Option<&str>) -> Option<A::Input> {
-    let json = project_json_with_configuration(A::ID, ctx, placement)
-        .0
-        .ok()?;
-    serde_json::from_value(json).ok()
+fn input<A: Projects>(ctx: &Context<'_>, placement: Option<&str>) -> Option<A::Input> {
+    A::project(ctx, placement).0.ok()
 }
 
 /// 解析 `A` を回す（失敗するときは None）。
-fn run<A: Analysis>(input: A::Input) -> Option<A::Output> {
+fn run<A: Projects>(input: A::Input) -> Option<A::Output> {
     sat_analysis::catalog::run_typed::<A>(&input).ok()
 }
 

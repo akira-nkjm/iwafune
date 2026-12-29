@@ -10,7 +10,7 @@ fn commands_in(text: &str) -> Vec<String> {
     let mut in_block = false;
     for line in text.lines() {
         if line.trim_start().starts_with("```") {
-            in_block = !in_block;
+            in_block.toggle();
         } else if in_block {
             let code = line.split(" #").next().unwrap_or(line).trim();
             if code.starts_with("fune ") {

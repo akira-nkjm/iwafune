@@ -59,6 +59,7 @@ pub(super) fn maneuver(
 pub(super) fn input(maneuvers: Vec<ManeuverInput>) -> PropulsionInput {
     let epoch = Epoch::parse("2027-04-01T00:00:00Z").unwrap();
     PropulsionInput {
+        rcs_with_tank: Vec::new(),
         initial_orbit: OrbitSpec::circular(
             epoch,
             Qty::from_raw(400e3),

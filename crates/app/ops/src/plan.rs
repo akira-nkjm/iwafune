@@ -164,21 +164,28 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
 
 /// 適用後に新しく増えた error（位置は比べない。編集で行がずれ、名前の変更でファイルも変わるため）。
 /// 取得で直る共有カタログの状態（共有カタログを足した直後の `catalog.not_locked` など）は数えない。
-/// 名前の変更があれば、適用前の error の対象と文の中の ID を新しい名前に替えてから比べる（`renamed`）。
+/// 名前の変更があれば、適用前の error の対象と文の中の ID が新しい名前に変わったものも、元からある error とみなす（`renamed`）。
 fn new_errors(
     before: &[Diagnostic],
     after: &[Diagnostic],
     renames: &[renamed::Rename],
 ) -> Vec<Diagnostic> {
-    let old: BTreeSet<_> = before
+    let added = after
+        .iter()
+        .filter(|d| d.is_error() && !FETCH_STATE_CODES.contains(&d.code.as_str()));
+    // 名前の変更が無ければ（通常の編集）、同じ診断があるかを引くだけで済む
+    if renames.is_empty() {
+        let key = |d: &Diagnostic| (d.code.clone(), d.path(), d.message.clone());
+        let old: BTreeSet<_> = before.iter().filter(|d| d.is_error()).map(key).collect();
+        return added.filter(|d| !old.contains(&key(d))).cloned().collect();
+    }
+    let old: Vec<_> = before
         .iter()
         .filter(|d| d.is_error())
-        .flat_map(|d| renamed::through_renames(d, renames))
+        .map(|d| renamed::Followed::new(d, renames))
         .collect();
-    after
-        .iter()
-        .filter(|d| d.is_error() && !FETCH_STATE_CODES.contains(&d.code.as_str()))
-        .filter(|d| !old.contains(&renamed::key(d)))
+    added
+        .filter(|d| !old.iter().any(|o| o.is(d)))
         .cloned()
         .collect()
 }

@@ -9,6 +9,6 @@ import type { MassPropertiesSummary } from "./MassPropertiesSummary";
  */
 export type MassPropertiesOutput = { summary: MassPropertiesSummary, items: Array<MassPropertiesItemResult>, checks: Array<Check>, 
 /**
- * 関節の可動範囲にわたる重心と慣性の範囲（関節ごと。見出しの `summary` は書かれた姿勢のまま）。関節が無ければ空で、出力にも出さない
+ * 関節の可動範囲にわたる重心と慣性の範囲（関節ごと。見出しの `summary` は `items` の姿勢のまま）。関節が無ければ空で、出力にも出さない
  */
 joint_sweeps?: Array<MassPropertiesJointSweep>, };

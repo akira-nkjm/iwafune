@@ -5,7 +5,8 @@ use crate::dto::{
 };
 use crate::error::{Result, ServiceError};
 use crate::workspace::Snapshot;
-use fune_projection::malformed::checked;
+use fune_model::path::SettingPath;
+use fune_projection::malformed::{checked, require_files};
 use fune_projection::{Context, MissingInputs, aocs};
 use sat_analysis::aocs::{RwUnloading, SensorFov, UnloadTime, UnloadTimeOutput};
 use sat_analysis::spec::{Analysis, Verdict};
@@ -31,11 +32,13 @@ pub(super) fn views(s: &Snapshot) -> Result<Vec<crate::dto::SystemModeView>> {
 /// モードがあれば各モードのカードが不足入力として出すが、カードの無い設計では出す場所が無く、確かめていないことが問題なしに見える。
 /// 書かれていないだけの値（モードが無いので決まらない姿勢則など）は数えない。
 pub(super) fn unreadable_without_modes(s: &Snapshot) -> MissingInputs {
-    let ctx = case_context(s).unwrap_or_else(|_| Context::bare(&s.design, &s.resolved));
+    let (ctx, mut all) = match case_context(s) {
+        Ok(ctx) => (ctx, MissingInputs::new()),
+        Err(missing) => (Context::bare(&s.design, &s.resolved), missing),
+    };
     // 一覧を開くだけで、軌道の数値伝播や関節の走査を待たせない（巡航の軌道は 3 つの射影で 1 回だけ組み立てる）
     let cruises = fune_projection::context::Cruises::default();
     let ctx = ctx.inputs_only(&cruises);
-    let mut all = MissingInputs::new();
     for missing in [
         checked(&ctx, |c| aocs::rw_unloading_for_mode(c, None)).err(),
         checked(&ctx, |c| aocs::unload_time_for_mode(c, None)).err(),
@@ -46,11 +49,13 @@ pub(super) fn unreadable_without_modes(s: &Snapshot) -> MissingInputs {
     fune_projection::unreadable::unreadable(&ctx, all)
 }
 
-/// 既定ケースの軌道条件を保つ文脈（姿勢則は各モードから選ぶので、ここでは選ばない）。
+/// 既定ケースの軌道条件を保つ文脈（姿勢則は各モードから選ぶので、ここでは選ばない）。既定ケースを書くファイルが読めなければ不足入力。
 pub(super) fn case_context(s: &Snapshot) -> std::result::Result<Context<'_>, MissingInputs> {
     let (case, _) =
         fune_projection::case_policy::effective_case(Some(&s.design), RwUnloading::ID, None);
-    Context::new(&s.design, &s.resolved, case)
+    let ctx = Context::new(&s.design, &s.resolved, case)?;
+    require_files(&ctx, [SettingPath::analysis_common().into()])?;
+    Ok(ctx)
 }
 
 /// 解析が出した手段（MTQ・RCS）ごとのアンロード時間。RCS は最悪の向きで、捨てられない向きがあれば出さない。

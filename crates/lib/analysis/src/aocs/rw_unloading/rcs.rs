@@ -114,5 +114,5 @@ fn mean_exhaust_velocity(thrusters: &[Thruster], firing: &[String]) -> Option<f6
                     m + mass_flow_kg_s(thrust, exhaust_velocity(t.isp.value())),
                 )
             });
-    (flow > 0.0).then(|| force / flow)
+    (flow > 0.0).then_some(force / flow)
 }

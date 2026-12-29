@@ -1,6 +1,6 @@
 use super::*;
 use sat_astro::constants::R_EARTH;
-use sat_astro::orbit::OrbitSpec;
+use sat_astro::orbit::{OrbitSpec, OrbitState, StateSpec};
 use sat_units::typed::Qty;
 
 fn epoch() -> Epoch {
@@ -165,4 +165,130 @@ fn body_path_points_follow_the_period_within_the_limits() {
     assert_eq!(body_path_points(5.0 * year, Some(year)), 240);
     assert_eq!(body_path_points(1e3 * year, Some(year)), MAX_POINTS);
     assert_eq!(body_path_points(5.0 * year, None), BODY_PATH_POINTS);
+}
+
+/// 1.2 au の円軌道（黄道面、順行）の探査機が、太陽をはさんで地球の正反対から始まる。見えないのは、線と太陽の中心の距離
+/// `1.2 × 1.0 / (1.2 + 1.0) × δ` au（δ は正反対からのずれの角）が太陽の半径 0.00465 au より短い間で、δ < 0.489°。
+/// 角速度の差は 360°/365.25 d × (1 − 1.2^(−3/2)) = 0.236°/d なので、始めから 2.07 日。地球の速さの季節変動（±3.4%）を見込んで 15%。
+#[test]
+fn the_sun_hides_the_earth_from_a_probe_at_the_opposite_side() {
+    let start = epoch();
+    let earth = CentralBody::Earth.position_eci_m(start) - CentralBody::Sun.position_eci_m(start);
+    let out = earth.normalized().expect("direction");
+    let later = start.plus_seconds(86_400.0);
+    let next = CentralBody::Earth.position_eci_m(later) - CentralBody::Sun.position_eci_m(later);
+    let normal = earth.cross(next).normalized().expect("normal");
+    let radius = 1.2 * 1.495_978_707e11;
+    let orbit = Trajectory::State(StateSpec::with_defaults(
+        start,
+        CentralBody::Sun,
+        OrbitState {
+            r_eci: -out * radius,
+            v_eci: -normal.cross(out) * (CentralBody::Sun.gm() / radius).sqrt(),
+        },
+        60.0 * 86_400.0,
+        None,
+    ));
+    let hidden = leg_view(&orbit)
+        .expect("view")
+        .earth_hidden
+        .expect("heliocentric");
+    assert_eq!(hidden.len(), 1, "{hidden:?}");
+    assert_eq!(hidden[0].start, 0.0);
+    let days = hidden[0].end / 86_400.0;
+    assert!((days - 2.07).abs() < 0.15 * 2.07, "{days}");
+    // 地球のまわりの軌道は、この区間を持たない
+    assert!(
+        leg_view(&leo(550e3, 97.6))
+            .expect("view")
+            .earth_hidden
+            .is_none()
+    );
+}
+
+/// 何周もする軌道では、描く点の数の上限のために点の間隔が粗くなるが、太陽が地球を隠す区間は落とさない。
+/// 0.1 au の円軌道（周期 0.1^1.5 = 0.03162 年）を地球の公転面に置くと、会合周期 1 / (1/0.03162 − 1) = 0.03266 年ごとに 1 回隠れる。
+/// 15 年を描く点は 720 点で、間隔は会合周期の半分より長い。隠れる回数は 15 / 0.03266 = 459.3。
+#[test]
+fn no_occultation_is_lost_when_the_drawn_points_are_far_apart() {
+    let year = 365.25 * 86_400.0;
+    let start = epoch();
+    let earth_at = |t: f64| {
+        let e = start.plus_seconds(t);
+        CentralBody::Earth.position_eci_m(e) - CentralBody::Sun.position_eci_m(e)
+    };
+    let out = earth_at(0.0).normalized().expect("earth");
+    let normal = earth_at(0.0)
+        .cross(earth_at(30.0 * 86_400.0))
+        .normalized()
+        .expect("normal");
+    let radius = 0.1 * 1.495_978_707e11;
+    let orbit = Trajectory::State(StateSpec::with_defaults(
+        start,
+        CentralBody::Sun,
+        OrbitState {
+            r_eci: out * radius,
+            v_eci: normal.cross(out) * (CentralBody::Sun.gm() / radius).sqrt(),
+        },
+        15.0 * year,
+        None,
+    ));
+    let view = leg_view(&orbit).expect("view");
+    assert!(view.path.t_s.len() <= MAX_POINTS);
+    let hidden = view.earth_hidden.expect("heliocentric");
+    assert!((459..=460).contains(&hidden.len()), "{}", hidden.len());
+    // 地球の速さの季節変動のぶん、間隔は会合周期の前後に振れる
+    for w in hidden.windows(2) {
+        let gap = (w[1].start - w[0].start) / year;
+        assert!((gap - 0.03266).abs() < 0.05 * 0.03266, "{gap}");
+    }
+}
+
+/// 期間を持たせた要素の軌道（`Trajectory::Spanned`）では、表の刻みは期間の 1/100 で、内側の軌道の周期より長くなる。それでも隠れる区間は
+/// 落とさず、同じ軌道を状態ベクトルで書いたときと一致する。0.02 au の円軌道（周期 0.02^1.5 = 0.002828 年）を黄道面（赤道から 23.44°）に
+/// 置くと、会合周期 1 / (1/0.002828 − 1) = 0.0028365 年ごとに 1 回隠れ、2 年で 705.1 回。
+#[test]
+fn a_spanned_orbit_is_scanned_at_the_step_of_the_orbit_inside() {
+    let span_s = 2.0 * 365.25 * 86_400.0;
+    let mut spec = OrbitSpec::circular(
+        epoch(),
+        Qty::from_raw(0.0),
+        Qty::from_raw(23.44_f64.to_radians()),
+        Qty::from_raw(0.0),
+    );
+    spec.central = CentralBody::Sun;
+    spec.elements.semi_major_axis = Qty::from_raw(0.02 * 1.495_978_707e11);
+    let spanned = Trajectory::from(spec).with_span(span_s);
+    assert!(matches!(spanned, Trajectory::Spanned { .. }));
+    let state = Trajectory::State(StateSpec::with_defaults(
+        epoch(),
+        CentralBody::Sun,
+        spanned.state_at(0.0).expect("state"),
+        span_s,
+        None,
+    ));
+    let hidden = |orbit: &Trajectory| {
+        leg_view(orbit)
+            .expect("view")
+            .earth_hidden
+            .expect("heliocentric")
+    };
+    let (a, b) = (hidden(&spanned), hidden(&state));
+    assert!((705..=706).contains(&a.len()), "{}", a.len());
+    assert_eq!(a.len(), b.len());
+    // 隠れる時間は 1 回あたり約 1.9 時間。2 つの伝播の差は、2 年の終わりでもその 1% より小さい
+    for (x, y) in a.iter().zip(&b) {
+        assert!((x.start - y.start).abs() < 60.0, "{x:?} {y:?}");
+        assert!((x.end - y.end).abs() < 60.0, "{x:?} {y:?}");
+    }
+}
+
+/// 位置を引くだけの列は、短い期間なら両端の 2 点、長い期間なら形を描く列と同じ密度。
+#[test]
+fn position_points_follow_the_period_with_no_floor() {
+    let month = 27.3 * 86_400.0;
+    assert_eq!(body_position_points(5_700.0, Some(month)), 2);
+    assert_eq!(body_position_points(10.0 * month, Some(month)), 480);
+    assert_eq!(body_position_points(1e12, Some(month)), MAX_POINTS);
+    assert_eq!(body_path_points(5_700.0, Some(month)), BODY_PATH_POINTS);
 }

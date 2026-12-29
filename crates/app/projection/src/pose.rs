@@ -2,11 +2,12 @@
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
-use fune_model::resolve::{PoseSi, Resolved};
+use fune_model::resolve::{JointSi, JointTravel, PoseSi, Resolved};
 use fune_model::{Target, design::JointLaw};
-use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange};
+use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange, fixed_angle_allowed};
+use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Quat, Vec3};
-use sat_units::typed::Qty;
+use sat_units::typed::{Angle, Qty};
 
 /// 部品の機体座標での原点の位置 [m] と姿勢（部品 → 機体）。部品が無ければ None。取付の根は自分の `[pose]`
 /// （書かれていなければ原点・恒等）。
@@ -112,9 +113,11 @@ pub(crate) fn joint_motion(
     id: &str,
     m: &mut MissingInputs,
 ) -> Option<(Vec3, Vec3, SolarJointLaw, Option<SolarJointRange>)> {
-    let joint = ctx.resolved.parts.get(id)?.joint.as_ref()?;
-    let (pivot, axis, frame) = joint_pivot_axis(ctx.resolved, id)?;
+    let joint = ctx.part(id)?.joint.as_ref()?;
+    let (pivot, axis, frame) = joint_pivot_axis(ctx.mounted(id), id)?;
     let body = |[x, y, z]: [f64; 3]| frame.rotate(Vec3::new(x, y, z));
+    // 範囲と角度の両方が読めなければ、両方を記録する
+    let range = joint_range(id, joint, m);
     let law = match joint.law {
         JointLaw::SunTracking => SolarJointLaw::SunTracking {
             track: body(m.need(
@@ -124,12 +127,73 @@ pub(crate) fn joint_motion(
             )?),
         },
         JointLaw::Fixed => SolarJointLaw::Fixed {
-            angle: Qty::from_raw(joint.angle),
+            angle: Qty::from_raw(m.need(
+                joint.angle,
+                Target::Part { id: id.to_owned() },
+                "The joint `angle` cannot be read as an angle (see `fune check`)",
+            )?),
         },
     };
-    let range = joint.range.map(|[min, max]| SolarJointRange {
-        min: Qty::from_raw(min),
-        max: Qty::from_raw(max),
-    });
+    let range = range?.map(|[min, max]| SolarJointRange { min, max });
     Some((pivot, axis, law, range))
+}
+
+/// 部品 `part` を動かす `fixed` の関節（部品自身と取付の祖先）が、書かれた姿勢から書かれた角度まで動かす運動。動かなければ `None`
+/// （`fixed` の関節が無い・角度が 0）。連鎖した関節は近いほうから順に重ねる。`sun_tracking` の関節は動かさない（角度 0）。
+/// 読めない角度・ゼロの軸・範囲の外の角度は、関節を持つ部品を名指しして不足入力に記録し、その関節を重ねない。
+/// **質量特性と姿勢の解析で `fixed` の角度の姿勢を決めるのはここだけ**（質量特性の見出し・可動範囲の走査の支点と軸・スラスタ・箱が共有する。
+/// 電源と熱は、追尾の関節と合わせて解析の側で姿勢を合成する）。
+pub(crate) fn fixed_motion(
+    ctx: &Context<'_>,
+    part: &str,
+    m: &mut MissingInputs,
+) -> Option<RigidMotion> {
+    moving_joints(ctx.mounted(part), part)
+        .into_iter()
+        .filter(|id| {
+            let joint = ctx.resolved.parts.get(*id).and_then(|p| p.joint.as_ref());
+            joint.is_some_and(|j| j.law == JointLaw::Fixed)
+        })
+        .filter_map(|id| fixed_joint_motion(ctx, id, m))
+        .reduce(RigidMotion::under)
+}
+
+/// `fixed` の関節 1 つの運動（書かれた姿勢の軸と支点で与える。角度 0 は `None`）。
+fn fixed_joint_motion(ctx: &Context<'_>, id: &str, m: &mut MissingInputs) -> Option<RigidMotion> {
+    let (pivot, axis, law, range) = joint_motion(ctx, id, m)?;
+    let axis = unit_axis(id, axis, m)?;
+    let SolarJointLaw::Fixed { angle } = law else {
+        return None;
+    };
+    if !fixed_angle_allowed(angle, range) {
+        m.push(
+            Target::Part { id: id.to_owned() },
+            "The joint `angle` must be finite and inside its `range`",
+        );
+        return None;
+    }
+    let a = angle.value();
+    (a != 0.0).then(|| RigidMotion::about(axis, a, pivot))
+}
+
+/// 関節の動ける範囲（書かれていなければ `Some(None)`）。書かれているのに読めなければ、制限なしとみなさず、関節を持つ部品を
+/// 名指しして不足入力に記録する（`None`）。
+pub(crate) fn joint_range(
+    part: &str,
+    joint: &JointSi,
+    m: &mut MissingInputs,
+) -> Option<Option<[Qty<Angle>; 2]>> {
+    match joint.range {
+        JointTravel::Free => Some(None),
+        JointTravel::Range(range) => Some(Some(range.map(Qty::from_raw))),
+        JointTravel::Unreadable => {
+            m.push(
+                Target::Part {
+                    id: part.to_owned(),
+                },
+                "The joint `range` cannot be read as an angle (see `fune check`)",
+            );
+            None
+        }
+    }
 }
