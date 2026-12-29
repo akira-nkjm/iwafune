@@ -260,6 +260,15 @@ const cruisePhase: OrbitViewPhase = {
     distances: {
       sun: ["1 AU", "1.13 AU", "1.26 AU", "1.39 AU", "1.52 AU"],
       earth: ["1 Mm", "0.5 AU", "1 AU", "1.5 AU", "2 AU"],
+      light_time: ["3.34 ms", "4.17 min", "8.34 min", "12.5 min", "16.7 min"],
+      earth_range: {
+        min: { ...qv(1, "Mm", "Length", 1e6), display: "1 Mm" },
+        max: { ...qv(2, "AU", "Length", 3e11), display: "2 AU" },
+      },
+      light_time_range: {
+        min: { ...qv(3.34, "ms", "Time", 0.00334), display: "3.34 ms" },
+        max: { ...qv(16.7, "min", "Time", 1001), display: "16.7 min" },
+      },
     },
   },
   maneuvers: [
