@@ -84,11 +84,7 @@ pub struct GeometryOptics {
 pub fn parts(ctx: &Context<'_>) -> (Vec<GeometryPart>, MissingInputs) {
     let mut missing = MissingInputs::new();
     let rows = malformed::checked_into(ctx, &mut missing, |ctx, m| {
-        ctx.resolved
-            .parts
-            .values()
-            .map(|p| part(ctx, p, m))
-            .collect()
+        ctx.parts().map(|p| part(ctx, p, m)).collect()
     });
     (rows, missing)
 }
@@ -193,7 +189,7 @@ fn optics(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> Geometr
     let why = "Outer-surface absorptivity and emissivity";
     let mut read = |attr: &str| ctx.scalar_written::<Dimensionless>(p, attr, why, m);
     let (absorptivity, emissivity) = (read("absorptivity"), read("emissivity"));
-    let settings = ctx.design.analysis.thermal.as_ref();
+    let settings = ctx.thermal_settings();
     GeometryOptics {
         absorptivity,
         emissivity,
