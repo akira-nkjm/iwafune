@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coastSegments, graticuleLines } from "./graticule";
+import type { Vec3 } from "./view-model";
 
 describe("球面の格子線", () => {
   it("中心天体の半径に合わせて球面の上に載る（半径 1 でなくても離れない）", () => {
@@ -15,31 +16,12 @@ describe("球面の格子線", () => {
 });
 
 describe("球面の海岸線", () => {
-  it("折れ線を、半径 1 の球面の上の線分の組にする（経度 0°・緯度 0° が +x、東経 90° が +y、北が +z）", () => {
-    const pts = coastSegments([
-      [
-        [0, 0],
-        [90, 0],
-        [90, 90],
-      ],
-      [
-        [180, 0],
-        [170, 0],
-      ],
-    ]);
-    // 線分は 2 + 1 本で、点はその倍
-    expect(pts).toHaveLength(6);
-    const want = [
-      [1, 0, 0],
-      [0, 1, 0],
-      [0, 1, 0],
-      [0, 0, 1],
-      [-1, 0, 0],
-    ];
-    want.forEach((w, i) => {
-      w.forEach((v, k) => {
-        expect(pts[i]?.[k]).toBeCloseTo(v, 12);
-      });
-    });
+  it("折れ線を線分の組にする（折れ線どうしはつながない）", () => {
+    const a: Vec3 = [1, 0, 0];
+    const b: Vec3 = [0, 1, 0];
+    const c: Vec3 = [0, 0, 1];
+    const d: Vec3 = [-1, 0, 0];
+    const e: Vec3 = [0, -1, 0];
+    expect(coastSegments([[a, b, c], [d, e], [a]])).toEqual([a, b, b, c, d, e]);
   });
 });

@@ -379,5 +379,7 @@ pub struct OrbitView {
     pub undated_maneuvers: Vec<OrbitViewManeuver>,
     /// 地球の海岸線の折れ線（経度 [deg]、緯度 [deg]。描くためだけの粗い線。地球の地上軌跡がある区間が無ければ空）
     pub coastline: Vec<Vec<[f64; 2]>>,
+    /// 同じ海岸線を、地球固定座標の軸の、半径 1 の球面の点にしたもの（3D の地球に描くため。`coastline` と同じ並び）
+    pub coastline_unit_sphere: Vec<Vec<[f64; 3]>>,
     pub limits: OrbitViewLimits,
 }

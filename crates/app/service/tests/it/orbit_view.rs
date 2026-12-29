@@ -226,6 +226,7 @@ fn the_demo_frames_bodies_stations_and_eclipses() {
     assert!(v.undated_maneuvers.iter().all(|m| m.delta_v.is_some()));
     // 地球の地上軌跡があるので、海岸線が付く
     assert!(!v.coastline.is_empty());
+    assert_eq!(v.coastline_unit_sphere.len(), v.coastline.len());
     // 地球のまわりの軌道には、地球への見通しが無い
     assert!(v.phases.iter().all(|p| p.earth_sight.is_none()));
 }
