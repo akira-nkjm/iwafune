@@ -93,7 +93,7 @@ fn every_analysis_that_uses_an_unread_file_names_it() {
                     Ok(input) => assert!(!uses || input.contains(&format!("{path}: ")), "{at}"),
                     Err(missing) => {
                         let named = missing.iter().filter(|m| m.path == *path).count();
-                        assert!(named == 1 || !uses, "{at}: {missing:?}");
+                        assert!(named == 1 || !reads, "{at}: {missing:?}");
                         assert!(reads || ok.is_err(), "{at}: {missing:?}");
                         assert!(
                             !missing
