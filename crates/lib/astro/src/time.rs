@@ -12,8 +12,8 @@ pub struct Epoch {
 }
 
 impl Epoch {
-    /// ISO 8601（`YYYY-MM-DDThh:mm:ss[.fff]Z`）から作る。秒はミリ秒に丸める（[`Epoch::to_iso`] が書く細かさ。
-    /// 読んだ元期は、書いて読み直しても同じ値になる）。
+    /// ISO 8601（`YYYY-MM-DDThh:mm:ss[.fff]Z`）から作る。ミリ秒に丸める（[`Epoch::rounded_to_ms`]）。
+    /// 丸めた後が 9999 年を越える入力は、書き出した文字列を読み直せないので断る。
     pub fn parse(s: &str) -> Result<Self, AstroError> {
         parse_iso(s).ok_or_else(|| AstroError::InvalidEpoch(s.to_string()))
     }
@@ -30,6 +30,13 @@ impl Epoch {
         let s = f64::from(hour) * 3600.0 + f64::from(minute) * 60.0 + second;
         Self {
             j2000_s: days as f64 * SECONDS_PER_DAY + s - HALF_DAY_S,
+        }
+    }
+    /// ミリ秒（[`Epoch::to_iso`] が書く細かさ）に丸めた元期。この元期は、9999 年までなら書いて読み直しても同じ値になる。
+    /// **解析の入力に入る元期は丸めたものにする**（計算に使う元期と、結果に載る入力の JSON の元期を同じにするため）。
+    pub fn rounded_to_ms(self) -> Self {
+        Self {
+            j2000_s: (self.j2000_s * MS_PER_S).round() / MS_PER_S,
         }
     }
     /// ISO 8601 の文字列にする。
@@ -116,6 +123,9 @@ const GMST_C1_S: f64 = 876_600.0 * 3_600.0 + 8_640_184.812_866;
 const GMST_C2_S: f64 = 0.093_104;
 const GMST_C3_S: f64 = -6.2e-6;
 
+/// 4 桁で書ける最後の年。
+const MAX_YEAR: i64 = 9999;
+
 /// 1 秒 [ms]。
 const MS_PER_S: f64 = 1000.0;
 
@@ -195,7 +205,9 @@ fn parse_iso(s: &str) -> Option<Epoch> {
         None => (0, 0, 0.0),
         Some(t) => parse_clock(t)?,
     };
-    Some(Epoch::from_calendar(year, month, day, hour, minute, second))
+    let epoch = Epoch::from_calendar(year, month, day, hour, minute, second).rounded_to_ms();
+    let (year, _, _) = Epoch::calendar_of_day_number(epoch.day_number_and_seconds().0);
+    (year <= MAX_YEAR).then_some(epoch)
 }
 
 fn parse_clock(t: &str) -> Option<(u32, u32, f64)> {
@@ -221,7 +233,7 @@ fn parse_clock(t: &str) -> Option<(u32, u32, f64)> {
     if hour > 23 || minute > 59 || second >= 61.0 {
         return None;
     }
-    Some((hour, minute, (second * MS_PER_S).round() / MS_PER_S))
+    Some((hour, minute, second))
 }
 
 /// J2000 秒 → `YYYY-MM-DDThh:mm:ss[.fff]Z`（ミリ秒に丸め、端数が無ければ省く）。
@@ -280,6 +292,8 @@ mod tests {
             ("2030-01-01T23:59:59.9994Z", "2030-01-01T23:59:59.999Z"),
             ("2027-04-01T06:30:15.123456789Z", "2027-04-01T06:30:15.123Z"),
             ("2027-04-01T06:30:60.9996Z", "2027-04-01T06:31:01Z"),
+            ("1999-12-31T23:59:60.001Z", "2000-01-01T00:00:00.001Z"),
+            ("9999-12-31T23:59:59.9994Z", "9999-12-31T23:59:59.999Z"),
         ] {
             let e = Epoch::parse(s).expect(s);
             assert_eq!(e.to_iso(), iso);
@@ -322,6 +336,8 @@ mod tests {
             "2027-4-1",
             "x",
             "2027-04-01T25:00:00Z",
+            "9999-12-31T23:59:59.9996Z",
+            "9999-12-31T23:59:60Z",
         ] {
             assert!(Epoch::parse(s).is_err(), "{s}");
         }
