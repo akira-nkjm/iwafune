@@ -37,13 +37,14 @@ fn holds_many_fields(target: &Target) -> bool {
 
 fn written_targets(ctx: &Context<'_>, target: Target) -> Vec<Target> {
     let parts = &ctx.resolved.parts;
+    if ctx.design.unread_file(&target).is_some() {
+        return vec![target];
+    }
     let is_written = match &target {
         Target::Param(ParamPath::Attr { part, attr, .. }) => {
             parts.get(part.as_str()).is_some_and(|p| written(p, attr))
         }
-        Target::Param(ParamPath::Setting(path)) => {
-            ctx.design.setting(path).is_some() || ctx.is_unread(path)
-        }
+        Target::Param(ParamPath::Setting(path)) => ctx.design.setting(path).is_some(),
         // 部品そのものを指す不足は、書かれた関節（`[joint]`）の誤りのとき
         Target::Part { id } => parts.get(id.as_str()).is_some_and(|p| p.joint.is_some()),
         Target::Phase {

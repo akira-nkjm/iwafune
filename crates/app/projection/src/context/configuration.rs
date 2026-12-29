@@ -3,6 +3,7 @@
 use super::Context;
 use crate::configuration_policy::{ConfigurationSource, is_launch_analysis};
 use crate::missing::MissingInputs;
+use crate::unread;
 use fune_model::Target;
 use fune_model::path::SettingPath;
 
@@ -16,9 +17,9 @@ impl<'a> Context<'a> {
     pub(crate) fn for_case(&self, id: &str, case: Option<&str>) -> Result<Self, MissingInputs> {
         let explicit = self.explicit_configuration();
         Ok(Self::new(self.design, self.base, case)?
+            .select_configuration(is_launch_analysis(id), explicit)
             .with_reads(self.reads)
-            .with_propagation(self.propagation)
-            .select_configuration(is_launch_analysis(id), explicit))
+            .with_propagation(self.propagation))
     }
 
     /// 実行時に明示した形態（あれば）。
@@ -55,6 +56,9 @@ impl<'a> Context<'a> {
         }
         if let Some(target) = self.selection_target() {
             self.note(target);
+        } else if !self.launch_analysis {
+            // フェーズのファイルが読めなければ、そこに書かれた形態も分からない
+            self.note_unread_phase();
         }
     }
 
@@ -74,11 +78,17 @@ impl<'a> Context<'a> {
         if self.configuration().is_some() {
             return Ok(());
         }
-        let mut missing = MissingInputs::new();
-        if let Some(target) = self.selection_target() {
-            missing.push(target, format!("Configuration `{id}` is not defined"));
-        }
-        Err(missing)
+        let Some(selected_by) = self.selection_target() else {
+            return Err(MissingInputs::new());
+        };
+        let reason = format!("Configuration `{id}` is not defined");
+        let configuration = Target::configuration(id, None);
+        Err(unread::absent(
+            self.design,
+            &configuration,
+            selected_by,
+            &reason,
+        ))
     }
 }
 

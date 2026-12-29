@@ -62,7 +62,7 @@ impl<'a> LaunchValues<'a> {
         let chosen = LaunchInterface::NEAREST_FIRST
             .into_iter()
             .filter_map(|which| {
-                let item = ctx.design.launch_item(which)?;
+                let item = ctx.launch_item(which)?;
                 ctx.note(launch_path(&[which.as_str()]));
                 Some(Chosen {
                     which,

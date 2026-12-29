@@ -5,7 +5,7 @@
 //! （出どころは問わない）、ケースは選ばない。**作れない区間は、区間の不足入力として残し、全体を落とさない。**
 
 use crate::context::Context;
-use crate::malformed::checked_into;
+use crate::malformed::{checked_into, require_files};
 use crate::maneuver_dates;
 use crate::missing::MissingInputs;
 use crate::orbit_central::central_body;
@@ -52,16 +52,41 @@ pub struct TransferMarks {
     pub flybys: Vec<(CentralBody, Epoch)>,
 }
 
-/// 区間の一覧（並びの順。フェーズが無い設計は設計の軌道 1 つ）。
+/// 区間の一覧（並びの順。フェーズが無い設計は設計の軌道 1 つ）。ファイルが読めないフェーズは、並びの順が分からないので最後に、
+/// ファイルを名指しする不足入力だけを持つ区間として残す。
 pub fn legs(ctx: &Context<'_>) -> Vec<ViewLeg> {
-    let phases = ctx.design.ordered_phases();
-    if phases.is_empty() {
-        return vec![leg(ctx, None, None)];
-    }
-    phases
+    let phases = ctx.ordered_phases();
+    let unread = ctx
+        .design
+        .unread_files()
+        .filter_map(|(file, _)| match file {
+            Target::Phase { id, .. } => Some(unread_leg(ctx, id, file)),
+            _ => None,
+        });
+    let legs: Vec<ViewLeg> = phases
         .into_iter()
         .map(|p| leg(&ctx.in_phase(p), Some(p.id.as_str()), Some(p)))
-        .collect()
+        .chain(unread)
+        .collect();
+    if legs.is_empty() {
+        return vec![leg(ctx, None, None)];
+    }
+    legs
+}
+
+/// ファイル `file` が読めなかったフェーズ `id` の区間。
+fn unread_leg(ctx: &Context<'_>, id: &str, file: &Target) -> ViewLeg {
+    let missing = require_files(ctx, [file.clone()]).err();
+    ViewLeg {
+        phase: Some(id.to_owned()),
+        source: OrbitSource::Elements,
+        maneuver: None,
+        orbit_label: None,
+        central: CentralBody::default(),
+        duration: None,
+        orbit: Err(missing.unwrap_or_default()),
+        missing: MissingInputs::new(),
+    }
 }
 
 fn leg(ctx: &Context<'_>, id: Option<&str>, phase: Option<&fune_model::design::Phase>) -> ViewLeg {

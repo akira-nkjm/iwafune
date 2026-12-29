@@ -118,9 +118,10 @@ fn known_violation(
     )
 }
 
-/// 不足入力が、読めなかった設定のファイルを指すか。
+/// 不足入力が、読めなかった設定のファイルを指すか（モードの順などを決める `fune.toml` も）。
 fn is_unread_setting(design: &Design, m: &MissingInput) -> bool {
     match &m.target {
+        Some(Target::Project) => true,
         Some(Target::Param(ParamPath::Setting(path))) => design.unread_setting(path).is_some(),
         _ => false,
     }
@@ -244,17 +245,18 @@ fn analysis_error(e: sat_analysis::spec::AnalysisError) -> ServiceError {
     ServiceError::Analysis(e.to_string())
 }
 
-/// 集計が読む設定のファイル（配分と、質量は方針も）が読めているか。読めなければ、既定の余裕で合計と判定を出さずに不足入力にする。
+/// 集計が読むファイル（配分と、質量は方針とハーネスも）が読めているか。読めなければ、既定の余裕で合計と判定を出さずに不足入力にする。
 /// 電力の成長余裕（方針）は射影が読む。
 pub(crate) fn require_budget_files(
     ctx: &Context<'_>,
     kind: BudgetKind,
 ) -> Result<(), MissingInputs> {
-    let allocation = SettingPath::budget(&[]);
-    match kind {
-        BudgetKind::Mass => require_files(ctx, &[allocation, SettingPath::budget(&["policy"])]),
-        BudgetKind::Power | BudgetKind::Data => require_files(ctx, &[allocation]),
+    let mut files: Vec<Target> = vec![SettingPath::budget(&[]).into()];
+    if kind == BudgetKind::Mass {
+        files.push(SettingPath::budget(&["policy"]).into());
+        files.extend(harness::unread(ctx.design));
     }
+    require_files(ctx, files)
 }
 
 /// 種類ごとの部品の値と、電力のモードごとの行。部品の値の不足と、集計の設定のファイルの不足は、まとめて返す。
@@ -349,7 +351,10 @@ fn mass_items(ctx: &Context<'_>) -> Result<Vec<BudgetItem>, MissingInputs> {
 fn readable_mass_items(s: &Snapshot, ctx: &Context<'_>) -> Result<Vec<BudgetItem>> {
     // 不足入力はバジェットの `missing` が持つ
     let mut items = fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new());
-    items.extend(harness::allowance(&s.design, &items)?);
+    // ハーネスの記録が読めないだけなら、暫定見積もりは要らないかもしれないので、下限には足さない
+    if harness::unread(&s.design).is_empty() {
+        items.extend(harness::allowance(&s.design, &items)?);
+    }
     if let propellant::Load::Loaded(kg, ..) = propellant::load(s, ctx) {
         items.push(propellant::item(kg));
     }

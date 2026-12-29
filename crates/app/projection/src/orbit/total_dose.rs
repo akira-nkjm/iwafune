@@ -59,7 +59,7 @@ pub fn total_dose(ctx: &Context<'_>) -> Result<TotalDoseInput, MissingInputs> {
 /// 区間の並び。フェーズに期間が 1 つでもあればフェーズごと、なければ設計の軌道とミッション期間の 1 区間
 /// （`propulsion` の RCS アンロードの区間と同じ決め方）。
 fn legs(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DoseLegInput> {
-    let phases = ctx.design.ordered_phases();
+    let phases = ctx.ordered_phases();
     if phases.iter().any(|p| p.duration.is_some()) {
         return phases
             .into_iter()
@@ -141,7 +141,7 @@ fn user_table(c: &Context<'_>, m: &mut MissingInputs) -> Option<Vec<DoseDepthPoi
 /// どの区間も評価できないときの不足入力: 環境の表（軌道の設定）と期間（フェーズ・ミッション期間）。
 fn not_usable(ctx: &Context<'_>) -> MissingInputs {
     let mut m = MissingInputs::new();
-    let phases = ctx.design.ordered_phases();
+    let phases = ctx.ordered_phases();
     let by_phase = phases.iter().any(|p| p.duration.is_some());
     let key = ORBIT_DOSE_RATE_BY_SHIELDING.path();
     let keys: Vec<&str> = key.segments[1..].iter().map(String::as_str).collect();
@@ -184,9 +184,7 @@ fn not_usable(ctx: &Context<'_>) -> MissingInputs {
 
 /// 遮蔽厚さか許容線量を書いた部品（ID 順）。
 fn parts(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DosePartInput> {
-    ctx.resolved
-        .parts
-        .values()
+    ctx.parts()
         .filter(|p| {
             [SHIELDING, TOLERANCE]
                 .iter()

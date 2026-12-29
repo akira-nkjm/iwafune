@@ -56,9 +56,9 @@ pub fn decode(files: &FileSet) -> Design {
         _ => 2,
     });
     // 読み込みの診断には、ファイルが書いているものを対象として付ける（`parts/` のファイルならその部品）。
-    let targets: BTreeMap<&str, Target> = roles
+    let mut targets: BTreeMap<String, Target> = roles
         .iter()
-        .filter_map(|(role, path)| Some((*path, layout::file_target(role)?)))
+        .filter_map(|(role, path)| Some(((*path).to_owned(), layout::file_target(role)?)))
         .collect();
     // どのファイルも読めなかったエンティティの位置（最初のファイル）。後で、位置が無いものにだけ登録する。
     let mut unread: Vec<(fune_model::design::EntityKey, &str)> = Vec::new();
@@ -89,7 +89,7 @@ pub fn decode(files: &FileSet) -> Design {
             d.design.source_map.insert_file(entity, path);
         }
     }
-    d.read_shared();
+    targets.extend(d.read_shared());
     d.build_tree();
     for diag in &mut d.design.load_diagnostics {
         if diag.target.is_none() {

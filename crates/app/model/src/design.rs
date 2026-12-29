@@ -26,7 +26,7 @@
 //! | `setting_dims` | 設定の量の次元の表（パスの形 → 次元。検査と射影が引く） |
 //! | `setting_lists` | 値が文字列の一覧になる設定の欄の表（パスの形 → 一覧。人が打った文字列を読む型を決める） |
 //! | `settings_view` | 型付きの設定をパス記法で読む（`Design::setting`・`setting_entries`・`settings_json`） |
-//! | `unread` | 書かれているのに、読み込みがファイルごと飛ばした設定（`Design::unread_setting`。書かれていない設定との区別） |
+//! | `unread` | 書かれているのに、読み込みがファイルごと飛ばした設定・部品・モードなど（`Design::unread_file`。書かれていないものとの区別） |
 //! | `source_map` | エンティティ → ファイル・キー → 行 |
 //! | `view` | 図の配置（見た目だけ） |
 
@@ -174,6 +174,10 @@ pub struct Design {
     #[serde(skip)]
     #[ts(skip)]
     pub malformed_attrs: BTreeMap<EntityKey, BTreeSet<String>>,
+    /// 読めなかった部品・カタログ品のファイルから、種別を知るためだけに拾ったキー（API には出さない。[`unread::UnreadHead`]）
+    #[serde(skip)]
+    #[ts(skip)]
+    pub unread_heads: BTreeMap<EntityKey, unread::UnreadHead>,
     /// 位置の索引（API には出さない）
     #[serde(skip)]
     #[ts(skip)]

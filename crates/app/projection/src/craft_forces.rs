@@ -34,11 +34,7 @@ fn read(ctx: &Context<'_>) -> CraftValues {
     // 書かれているのに読めない面積は「未指定」ではない: 部品の箱へ黙って替えず、面積なしとして力を外す
     let drag_written = decay.is_some_and(|d| d.drag_area.is_some());
     // 形の誤った寸法の部品があるときも同じ: その部品を除いた箱の面積は小さすぎる
-    let box_unreadable = ctx
-        .resolved
-        .parts
-        .values()
-        .any(|p| is_malformed_attr(p, "size"));
+    let box_unreadable = ctx.parts().any(|p| is_malformed_attr(p, "size"));
     let boxes: Vec<InterferenceBox> = match given {
         Some(_) => Vec::new(),
         None if drag_written || box_unreadable => Vec::new(),
