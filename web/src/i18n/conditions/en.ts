@@ -182,6 +182,7 @@ export const conditionsEn: typeof conditionsJa = {
         sunDistance: "Distance from the Sun",
         sunDistanceRange: "Distance from the Sun (range in the phase)",
         earthDistance: "Distance from Earth",
+        lightTime: "One-way light time from Earth",
       },
       eclipse: { umbra: "Umbra", penumbra: "Penumbra" },
       legend: { sun: "Sun direction", satellite: "Satellite", visibility: "Station visibility" },
