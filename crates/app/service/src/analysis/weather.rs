@@ -7,47 +7,44 @@
 
 use crate::data::space_weather::loaded;
 use crate::dto::SpaceWeatherVersion;
-use sat_analysis::orbit::OrbitDecay;
 use sat_analysis::orbit::decay::{OrbitDecayInput, dated_schedule};
-use sat_analysis::spec::Analysis;
 use sat_astro::atmosphere::space_weather::{SolarActivity, space_weather_at};
 use serde_json::Value;
+use std::any::Any;
 
-/// 上書き適用後の `orbit.decay` の入力に日付で引いた列を足し、表の版を返す。
-/// 上書きが列を指定・削除した場合や、入力全体を置き換えた場合はそのまま返す。
-pub(super) fn attach(
-    id: &str,
-    mut input: Value,
-    patch: Option<&Value>,
-) -> (Value, Option<SpaceWeatherVersion>) {
-    if id != OrbitDecay::ID
-        || patch.is_some_and(|p| !p.is_object() || p.get("dated_weather").is_some())
-    {
-        return (input, None);
+/// `orbit.decay` の入力に日付で引いた列を足し、表の版を返す（ほかの解析の入力はそのまま）。
+pub(super) fn attach<I: 'static>(input: &mut I) -> Option<SpaceWeatherVersion> {
+    attach_decay((input as &mut dyn Any).downcast_mut::<OrbitDecayInput>()?)
+}
+
+/// 上書きを当てた後の入力の版の [`attach`]。足した列は、結果に載せる入力の JSON（`json`）にも書く。
+/// 上書きが列を指定・削除した場合や、入力全体を置き換えた場合はそのまま。
+pub(super) fn attach_patched<I: 'static>(
+    input: &mut I,
+    json: &mut Value,
+    patch: &Value,
+) -> Option<SpaceWeatherVersion> {
+    if !patch.is_object() || patch.get("dated_weather").is_some() {
+        return None;
     }
-    let Ok(Some(table)) = loaded() else {
-        return (input, None);
-    };
-    let Ok(typed) = serde_json::from_value::<OrbitDecayInput>(input.clone()) else {
-        return (input, None);
-    };
-    // `run` が断る入力には、長い期間の列を作らない（断られる前の無駄な計算とメモリを避ける）。
-    if typed.check().is_err() {
-        return (input, None);
-    }
-    let Some(fields) = input.as_object_mut() else {
-        return (input, None);
-    };
-    let fallback = SolarActivity::default();
-    let span = typed.span_s().max(typed.station_keeping_span_s());
-    let Ok(schedule) = dated_schedule(typed.orbit.epoch, span, fallback, |epoch| {
-        space_weather_at(Some(&table.table), epoch, fallback)
-    }) else {
-        return (input, None);
-    };
-    let Ok(schedule) = serde_json::to_value(schedule) else {
-        return (input, None);
-    };
+    let input = (input as &mut dyn Any).downcast_mut::<OrbitDecayInput>()?;
+    let fields = json.as_object_mut()?;
+    let version = attach_decay(input)?;
+    let schedule = serde_json::to_value(&input.dated_weather).ok()?;
     fields.insert("dated_weather".to_owned(), schedule);
-    (input, Some(table.version.clone()))
+    Some(version)
+}
+
+fn attach_decay(input: &mut OrbitDecayInput) -> Option<SpaceWeatherVersion> {
+    let table = loaded().ok()??;
+    // `run` が断る入力には、長い期間の列を作らない（断られる前の無駄な計算とメモリを避ける）。
+    input.check().ok()?;
+    let fallback = SolarActivity::default();
+    let span = input.span_s().max(input.station_keeping_span_s());
+    let schedule = dated_schedule(input.orbit.epoch, span, fallback, |epoch| {
+        space_weather_at(Some(&table.table), epoch, fallback)
+    })
+    .ok()?;
+    input.dated_weather = Some(schedule);
+    Some(table.version.clone())
 }

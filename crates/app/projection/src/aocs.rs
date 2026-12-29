@@ -5,7 +5,7 @@ use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
 use crate::parts::{self, SENSOR_ROLES, by_role, direction_body};
 use crate::quantity::{setting, setting_opt, vec_qty};
-use crate::{body_boxes, mass_geometry, timeline};
+use crate::{body_boxes, mass_geometry, pose, timeline};
 use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::design::setting_dims as dims;
@@ -30,7 +30,7 @@ use sat_units::typed::{
 mod thrust;
 
 fn settings<'a>(ctx: &'a Context<'_>) -> Option<&'a fune_model::design::AocsSettings> {
-    ctx.design.analysis.aocs.as_ref()
+    ctx.aocs_settings()
 }
 
 /// モード `mode` で使える台数（員数）。冗長のない部品は `count`、冗長のある部品はモードの割り当ての `active`（省略時は全台）。
@@ -42,7 +42,7 @@ pub(crate) fn usable_units(
     mode: Option<&str>,
     m: &mut MissingInputs,
 ) -> Option<u32> {
-    let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
+    let def = mode.and_then(|id| ctx.mode(id)).map(mode_def);
     let population = Population {
         count: p.count_or_one(),
         redundancy: parts::redundancy(p),
@@ -191,7 +191,7 @@ fn disturbance_settings(ctx: &Context<'_>, m: &mut MissingInputs) -> Disturbance
     let srp = surface(s.and_then(|s| s.srp_coefficient), srp_area, srp_cp);
     // 部品の箱から出す面は、質量の無い部品の外形も使う
     if needs_boxes([&aero, &srp]) {
-        for p in ctx.resolved.parts.values() {
+        for p in ctx.parts() {
             mass_geometry::written_size(ctx, p, m);
         }
     }
@@ -225,12 +225,20 @@ fn surface_geometry(
     m: &mut MissingInputs,
 ) -> Option<DisturbanceGeometry> {
     let derived = needs_boxes(surfaces);
-    let boxes = body_boxes::boxes(ctx).boxes;
+    let mut boxes = body_boxes::boxes(ctx).boxes;
     if derived && boxes.is_empty() {
         m.push(
             Target::any_part("size"),
             "A part with a size (its box gives the area and the centre of pressure of the aerodynamic and solar-pressure surfaces, unless both are written in the AOCS settings)",
         );
+    }
+    // 重心と同じ姿勢（`fixed` の関節は書かれた角度）に置く
+    if derived {
+        for b in &mut boxes {
+            if let Some(motion) = pose::fixed_motion(ctx, &b.id, m) {
+                (b.position, b.orientation) = motion.pose(b.position, b.orientation);
+            }
+        }
     }
     derived.then(|| DisturbanceGeometry {
         boxes: boxes.into_iter().map(InterferenceBox::from).collect(),
@@ -454,10 +462,8 @@ pub fn sensor_fov_for_mode(
             .map(Qty::<Angle>::from_raw)
     };
     let sensors: Vec<SensorFovSensor> = ctx
-        .resolved
-        .parts
-        .values()
-        .filter(|p| p.role.is_some_and(|r| SENSOR_ROLES.contains(&r)))
+        .parts_with(SENSOR_ROLES, &[])
+        .into_iter()
         .filter_map(|p| {
             // 視線が無くても角度は読む（読めない角度をまとめて報告するため）
             let boresight = direction_body(

@@ -52,3 +52,16 @@ export function graticuleLines(radius = 1): Vec3[][] {
   cache.set(radius, lines);
   return lines;
 }
+
+/**
+ * 海岸線（半径 1 の球面の上の折れ線）を、線分の並び（始点・終点の組を続けたもの）にする。
+ * 1 つの線としてまとめて描くため（折れ線ごとに描くと、描画の呼び出しが百を超える）。
+ */
+export function coastSegments(lines: readonly (readonly Vec3[])[]): Vec3[] {
+  return lines.flatMap((line) =>
+    line.flatMap((p, i) => {
+      const next = line[i + 1];
+      return next ? [p, next] : [];
+    }),
+  );
+}

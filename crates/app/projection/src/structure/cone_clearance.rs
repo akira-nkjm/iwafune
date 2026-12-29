@@ -23,10 +23,7 @@ pub fn cone_clearance(ctx: &Context<'_>) -> Result<ConeClearanceInput, MissingIn
     let mut m = MissingInputs::new();
     let body = boxes(ctx);
     let range = ctx
-        .design
-        .analysis
-        .structure
-        .as_ref()
+        .structure_settings()
         .and_then(|s| s.cone_clearance_range.as_ref());
     let range = setting_opt(&dims::STRUCTURE_CONE_CLEARANCE_RANGE, &[], range, &mut m);
     let carriers = carriers(ctx, &mut m);
@@ -47,13 +44,13 @@ pub fn cone_clearance(ctx: &Context<'_>) -> Result<ConeClearanceInput, MissingIn
 /// 表の役割を持つ部品（ID の昇順。部品が複数の行に当てはまれば行ごと、ノズルを書いた噴流はノズルごとに 1 つ）。
 fn carriers(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<ConeCarrier> {
     let mut out = Vec::new();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         let Some(role) = p.role else { continue };
         let position = placed(ctx, p).position;
         for row in CARRIERS.iter().filter(|r| r.roles.contains(&role)) {
             // 軸や半頂角が無い担い手は不足入力にせず、解析が理由つきで一覧に残す（書かれているのに読めない頂点とノズルは `m` に残る）
             for cone in part_cones(ctx, p, row, m) {
-                let to_body = |v| to_body(ctx.resolved, &p.id, v);
+                let to_body = |v| to_body(ctx.mounted(&p.id), &p.id, v);
                 out.push(ConeCarrier {
                     id: p.id.clone(),
                     kind: cone.kind,
@@ -63,7 +60,7 @@ fn carriers(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<ConeCarrier> {
                     axis: cone.axis.map(to_body),
                     half_angle: cone.half_angle.map(Qty::from_raw),
                     mount_ancestors: ctx
-                        .resolved
+                        .mounted(&p.id)
                         .mount_ancestors(&p.id)
                         .into_iter()
                         .map(str::to_owned)

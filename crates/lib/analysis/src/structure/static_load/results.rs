@@ -3,6 +3,7 @@
 use super::*;
 use crate::spec::{quantity_text, ratio_margin, ratio_margin_verdict};
 use sat_units::typed::Dimensionless;
+use std::collections::BTreeSet;
 
 pub(super) fn mount_results(
     input: &StaticLoadInput,
@@ -112,7 +113,49 @@ fn mount_result(
     }
 }
 
-pub(super) fn interface_check(
+/// 取付部の判定。アンロードの推薬を数えられなかったタンクを支える取付は、荷重が実際より小さいので、行も判定も適合にしない。
+pub(super) fn checks_of(
+    input: &StaticLoadInput,
+    rows: &mut [(Option<String>, StaticLoadMountResult)],
+    total_mass: f64,
+) -> Vec<Check> {
+    let uncounted = input.uncounted_unloading.as_ref();
+    let above = uncounted.map_or_else(BTreeSet::new, |u| carriers(&input.items, &u.tanks));
+    let mut out = Vec::new();
+    for (mount, row) in rows {
+        let check = interface_check(input, mount.as_deref(), row, total_mass);
+        let short = input.items.iter().any(|it| {
+            it.mount == *mount
+                && row.part.as_ref().is_none_or(|p| *p == it.id)
+                && above.contains(it.id.as_str())
+        });
+        if short {
+            row.verdict = row.verdict.map(UncountedUnloading::hold);
+            out.extend(check.map(UncountedUnloading::hold_check));
+        } else {
+            out.extend(check);
+        }
+    }
+    out.extend(uncounted.map(UncountedUnloading::check));
+    out
+}
+
+/// タンクと、それを支える部品（取付を根までたどる。輪は [`carried_masses`] が先に断る）。
+fn carriers<'a>(items: &'a [StaticLoadItem], tanks: &[String]) -> BTreeSet<&'a str> {
+    let mut out = BTreeSet::new();
+    for tank in tanks {
+        let mut node = items.iter().find(|it| it.id == *tank);
+        while let Some(it) = node {
+            out.insert(it.id.as_str());
+            node = items
+                .iter()
+                .find(|p| it.mount.as_deref() == Some(p.id.as_str()));
+        }
+    }
+    out
+}
+
+fn interface_check(
     input: &StaticLoadInput,
     mount: Option<&str>,
     row: &StaticLoadMountResult,

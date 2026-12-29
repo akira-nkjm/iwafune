@@ -26,6 +26,7 @@ pub use frequency::{
     LaunchFitSourceNote,
 };
 
+use crate::budget::UncountedUnloading;
 use crate::budget::{BudgetItem, budget_rollup};
 use crate::spec::quantity_text;
 use crate::spec::{
@@ -69,6 +70,10 @@ pub struct LaunchFitInput {
     /// 積む推薬（推進系が無ければ `None`）
     #[serde(default)]
     pub propellant_mass: Option<Qty<Mass>>,
+    /// 積む推薬に数えられなかった RCS でのアンロードの推薬（無ければ書かない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub uncounted_unloading: Option<UncountedUnloading>,
     /// 収納状態の外形（取付の根の部品の寸法。機体座標の x, y, z の長さ [m]。無ければ外形は判定しない。
     /// `part_boxes` があればそちらが先で、この値は使わない）
     #[serde(default)]
@@ -206,7 +211,7 @@ impl Analysis for LaunchFit {
     type Output = LaunchFitOutput;
 
     fn run(input: &Self::Input) -> Result<Self::Output, AnalysisError> {
-        let mass = judge_mass(input)?;
+        let mut mass = judge_mass(input)?;
         let judged = envelope::judge(input)?;
         let (envelope_origin, envelope_source, envelope, skipped) = match judged {
             Some(j) => (Some(j.origin), j.source, j.axes, j.skipped),
@@ -217,7 +222,7 @@ impl Analysis for LaunchFit {
                 Vec::new(),
             ),
         };
-        let frequencies = frequency::judge(input)?;
+        let mut frequencies = frequency::judge(input)?;
         if mass.is_none() && envelope.is_empty() && frequencies.is_empty() {
             return Err(AnalysisError::InvalidInput(
                 "No limit to compare against (the launcher, dispenser and requirements give no mass limit, envelope or minimum natural frequency)".to_owned(),
@@ -234,6 +239,10 @@ impl Analysis for LaunchFit {
                 .map(|f| frequency::check(f, &input.unavailable)),
         );
         checks.extend(envelope::coverage_check(&skipped));
+        if let Some(uncounted) = &input.uncounted_unloading {
+            hold_mass_dependent(mass.as_mut(), &mut frequencies, &mut checks);
+            checks.push(uncounted.check());
+        }
         Ok(LaunchFitOutput {
             mass,
             envelope_origin,
@@ -304,6 +313,31 @@ fn judge_mass(input: &LaunchFitInput) -> Result<Option<LaunchFitMass>, AnalysisE
         beyond_curve_end: beyond_end,
         verdict: ratio_margin_verdict(margin, FIT_MARGIN_WARNING_BAND),
     }))
+}
+
+/// 積む推薬が実際より少ないとき: 打ち上げ質量は重く、固有振動数は低くなるので、適合にしない（外形は変わらない）。
+fn hold_mass_dependent(
+    mass: Option<&mut LaunchFitMass>,
+    frequencies: &mut [LaunchFitFrequency],
+    checks: &mut Vec<Check>,
+) {
+    if let Some(m) = mass {
+        m.verdict = UncountedUnloading::hold(m.verdict);
+    }
+    for f in frequencies {
+        f.verdict = UncountedUnloading::hold(f.verdict);
+    }
+    let frequency = sat_checkkey::family::FREQUENCY;
+    *checks = std::mem::take(checks)
+        .into_iter()
+        .map(|c| {
+            if c.key == "mass" || c.key.starts_with(frequency) {
+                UncountedUnloading::hold_check(c)
+            } else {
+                c
+            }
+        })
+        .collect();
 }
 
 fn mass_check(m: &LaunchFitMass) -> Check {

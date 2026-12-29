@@ -6,7 +6,7 @@ use crate::legend::{self, FONT};
 use crate::model::{PanelSummary, SeriesSummary};
 use crate::palette;
 pub use crate::spec::{Chart, Limit, Panel, Series};
-use crate::svg::{LEFT, RIGHT, WIDTH, esc, num};
+use crate::svg::{FAMILY, LEFT, RIGHT, WIDTH, esc, num};
 use crate::ticks::Axis;
 use std::fmt::Write;
 
@@ -14,7 +14,6 @@ const TOP: f64 = 10.0;
 const PLOT_H: f64 = 220.0;
 const PANEL_GAP: f64 = 22.0;
 const AXIS_BLOCK: f64 = 40.0;
-const FAMILY: &str = "Noto Sans JP, Noto Sans, DejaVu Sans, Arial, sans-serif";
 
 /// 各段の系列の要約（`data.json` に入れる）。
 pub fn summarize(chart: &Chart) -> Vec<PanelSummary> {

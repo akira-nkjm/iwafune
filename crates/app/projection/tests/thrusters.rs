@@ -412,3 +412,36 @@ fn a_thruster_firing_only_in_eclipse_is_a_thrust_disturbance_in_eclipse() {
     assert_eq!(eclipse.len(), 1);
     assert!((eclipse[0].firing_fraction.value() - 0.2).abs() < 1e-15);
 }
+
+/// 固定の関節の上のスラスタは、重心と同じ姿勢に置く（#852）: 取り付けた -Z パネルを z 軸まわりに 90° 回すと、位置は支点の
+/// まわりに、向きは +y から −x に回る（パネルの姿勢は回転なし）。
+#[test]
+fn a_thruster_on_a_fixed_joint_turns_with_the_mass() {
+    use fune_model::design::{Joint, JointLaw};
+    use fune_model::value::{Quantity, Vector3};
+    use sat_astro::math::Vec3;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut design = demo_with_thruster(tmp.path());
+    let input = |d: &fune_model::Design| {
+        let resolved = fune_model::resolve(d);
+        let ctx = Context::new(d, &resolved, None).unwrap();
+        fune_projection::aocs::unload_time(&ctx).unwrap()
+    };
+    let resolved = fune_model::resolve(&design);
+    let (pivot, q) = fune_projection::pose::body_pose(&resolved, "PANEL_MZ").unwrap();
+    let axis = q.rotate(Vec3::Z);
+    let written = input(&design);
+    let mut joint = Joint::new(Vector3::unitless(0.0, 0.0, 1.0), JointLaw::Fixed);
+    joint.angle = Some(Quantity::new(90.0, "deg"));
+    design.parts.get_mut("PANEL_MZ").unwrap().joint = Some(joint);
+    let turned = input(&design);
+    let (a, b) = (&written.thrusters[0], &turned.thrusters[0]);
+    // 軸に垂直なベクトルを 90° 回すと 軸 × ベクトル
+    let arm = a.position - pivot;
+    let along = axis * arm.dot(axis);
+    assert!((arm - along).norm() > 0.03);
+    let expected = pivot + along + axis.cross(arm);
+    assert!((b.position - expected).norm() < 1e-12);
+    assert!((b.direction - axis.cross(a.direction)).norm() < 1e-12);
+    assert!((turned.center_of_mass.unwrap() - written.center_of_mass.unwrap()).norm() > 1e-6);
+}

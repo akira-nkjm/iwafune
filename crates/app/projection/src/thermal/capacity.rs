@@ -59,7 +59,7 @@ pub(super) fn lump_massless(
         .collect();
     for part in candidates {
         let target = ctx
-            .resolved
+            .mounted(&part)
             .mount_ancestors(&part)
             .into_iter()
             .filter_map(|a| map.node_of(a).map(str::to_owned))

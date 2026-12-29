@@ -212,7 +212,7 @@ flowchart TD
    The table from analysis ID to projection is in one place, [dispatch.rs](../crates/app/projection/src/dispatch.rs).
    If something is missing, the analysis is not called. The result lists each missing input as a parameter path (such as `RW_X.max_momentum`) with a reason, and structured candidates to fix it
    (`fune_service::fixes`). `fune analyze` prints each one as a command with `<...>` placeholders, and the GUI uses the same candidates for its row actions.
-5. **Run.** `fune_service::analysis::run_analysis` calls `sat_analysis::catalog::run_json` (or `run_typed` for typed callers).
+5. **Run.** `fune_service::analysis::run_analysis` runs the analysis on the typed input with `sat_analysis::catalog::run_typed_detailed`, and writes the JSON of the result from the typed output.
    The analysis is a pure function `run(&Input) -> Result<Output>`.
 6. **Verdicts.** The analysis returns checks. A `Check` has a key, a label, a `Verdict` (`ok`, `warning` or `violation`) and text.
    Margins are judged by `spec::margin_verdict`. The definition of a ratio margin is `spec::ratio_margin` (`capability / requirement - 1`), and numbers in verdict text use `spec::quantity_text`.
@@ -384,17 +384,18 @@ When you add a rule, add it to xtask too. When you add a feature, add one line t
 
 ## 10. Release and distribution
 
-Daily work goes to `develop` through pull requests. `main` only receives pull requests from `develop`, and each one is a release.
-Before that pull request, set the same version in `[workspace.package] version` in [Cargo.toml](../Cargo.toml) and `version` in [web/package.json](../web/package.json).
+Daily work goes to `develop` through pull requests. `main` only receives pull requests, from `develop` or, for an urgent fix, from a branch made from `main`, and each one is a release
+([the steps](development.md#branches-and-releases)). Before that pull request, set the same version in `[workspace.package] version` in [Cargo.toml](../Cargo.toml) and `version` in [web/package.json](../web/package.json),
+and then collect the release notes for it with `cargo xtask release-notes`.
 
 [release.yml](../.github/workflows/release.yml) does the rest:
 
-- On the pull request to `main`, the `version` job checks that the two versions match and that the tag does not exist yet.
+- On the pull request to `main`, the `version` job checks that the two versions match, that the tag does not exist yet and that the release notes are complete.
 - On the push to `main`, it calls [image.yml](../.github/workflows/image.yml). That workflow builds the GUI and the Linux binary,
   checks that the binary reports the right version and serves the bundled GUI, and packs `fune-<version>-x86_64-linux-gnu.tar.gz`.
   It builds the container image from `docker/fune.Dockerfile`, runs `fune check` and `fune fmt --check` on the demo inside it, and pushes `ghcr.io/<owner>/fune:<version>` and `:latest`.
 - The `macos` job builds arm64 and x86_64 binaries and joins them with `lipo` into one universal archive.
-- The `release` job creates the tag `v<version>` and a GitHub Release with the archives and their SHA-256 files. Running it again on a released commit does nothing.
+- The `release` job creates the tag `v<version>` and a GitHub Release with the release notes, the archives and their SHA-256 files. Running it again on a released commit does nothing.
 
 Tags are never created by hand. The container image is meant for CI of design-data repositories: use it as the job's container to run `fune check` without building anything.
 

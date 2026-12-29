@@ -166,17 +166,16 @@ fn clipped_leg(
             "The transfer arc from {from:?} to {to:?} leaves the departure sphere of influence only after it enters the arrival one"
         )));
     }
+    // 始めを切る脚の元期は解析の入力に入るので、ミリ秒に丸めた時刻にし、状態もその時刻で取る（二分法の許容の内側）。
     // 始めを切らない脚は、出発の日の状態の楕円そのまま（元期は出発の日）
-    let orbit = if out_of.is_some() {
-        let mut o = spec_from_state(
-            &full.state_at(leave_s)?,
-            full.central.gm(),
-            depart.plus_seconds(leave_s),
-        )?;
+    let (leave_s, orbit) = if out_of.is_some() {
+        let start = depart.plus_seconds(leave_s).rounded_to_ms();
+        let leave_s = start.seconds_since(depart);
+        let mut o = spec_from_state(&full.state_at(leave_s)?, full.central.gm(), start)?;
         o.central = full.central;
-        o
+        (leave_s, o)
     } else {
-        full.clone()
+        (leave_s, full.clone())
     };
     Ok(CruiseLeg {
         orbit,

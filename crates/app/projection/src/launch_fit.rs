@@ -195,7 +195,7 @@ fn stowed_outline(
         let body = optional(ctx, crate::structure::boxes);
         let (unreadable_parts, unsized_parts): (Vec<String>, Vec<String>) =
             body.unsized_parts.into_iter().partition(|id| {
-                let part = ctx.resolved.parts.get(id.as_str());
+                let part = ctx.part(id.as_str());
                 part.is_some_and(|p| written(p, "size"))
             });
         if judged && body.boxes.is_empty() {
@@ -257,6 +257,7 @@ pub fn launch_fit(ctx: &Context<'_>) -> Result<LaunchFitInput, MissingInputs> {
         Some(LaunchFitInput {
             parts,
             propellant_mass: launch_mass.total_propellant,
+            uncounted_unloading: launch_mass.uncounted_unloading.clone(),
             size,
             part_boxes,
             max_mass,

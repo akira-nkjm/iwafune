@@ -376,7 +376,7 @@ Web がしないことは次のとおりです。
 3. 入力が 1 つでも足りなければ、解析を呼ばずに `missing_inputs` を返します。`missing_inputs` は、足りないものをパラメータのパス（`RW_X.max_momentum`、`conditions.orbit.altitude`）と理由で表し、
    見つかったものをすべて挙げます。
    足りない入力には、それぞれ `fixes`、つまりそれを埋める候補が構造化されて付きます（値を入力する、部品を追加または割り当てる、項目が参照する部品を選ぶ、一覧の項目を足す。`fune_service::fixes` が、これを決める唯一の場所です）。`fune analyze`（と `fune budget`、`fune mode view`）は、各候補を `<…>` の入力欄を持つコマンドとして表示し（たとえば `fune set RW_X.max_momentum "<value>"`）、`--json` は同じ候補を返します。GUI の行の操作もこれを使います。
-4. `sat_analysis::catalog::run_json` で解析を実行します。
+4. 型付きの入力で解析を実行します（`sat_analysis::catalog::run_typed_detailed`）。service は型付きの入力と出力を持ち、結果の JSON はそこから 1 回だけ書き出します。入力の組み立てで JSON から型を読むのは、依頼が入力を与えたときと上書きしたときだけで、`typed_run` の呼び出し側は JSON を読まずに型付きの値を受け取ります。結果の JSON を受け取る処理（電力の概要、部品の発熱、KPI など）は、必要な型へ読み戻します。
 5. service は出力の各量の次元（JSON Pointer → 次元名）と、語彙の値（列挙型）の表示名を集め、時系列に表示名と表示単位を付け、
    出力の中の判定を並べ、最も悪い判定を付けます。解析は表示名を持たず、キー（`ChannelKind`、列挙型の値、`span_fallback`）だけを返します
    （日本語と英語の表示名は `fune_service::analysis::labels` にあります）。
@@ -519,11 +519,12 @@ CI（`.github/workflows/ci.yml`）は、main と develop への push と、PR �
 
 ## 8. ブランチとリリース
 
-- 日々の作業は `develop` に入れます。`main` に入れるのは `develop` からの PR だけで、`main` に入ったものはすべてリリースになります。
-- PR を出す前に、`develop` でバージョンを上げます。`Cargo.toml` の `[workspace.package] version` と、`web/package.json` の `version` を同じ値にします。
+- 日々の作業は `develop` に入れます。`main` に入れるのは PR だけで、`develop` から（週 1 回のリリース）か、`main` から作った緊急修正のブランチから（パッチ版）です。`main` に入ったものはすべてリリースになります。
+  どちらの手順も [development.md](development.md#ブランチとリリース) にあります。
+- `main` への PR を出す前に、バージョンを上げ、`cargo xtask release-notes` でリリースノートをまとめます。バージョンは、`Cargo.toml` の `[workspace.package] version` と、`web/package.json` の `version` を同じ値にします。
 - `release.yml`
-  - main への PR: 2 つのバージョンが一致していることと、タグがまだないことを確かめます。
-  - main への push: `image.yml` を呼んでコンテナイメージを公開し、macOS のバイナリをビルドしてから、タグ `v<version>` と GitHub Release を作ります（変更点は自動で生成します）。
+  - main への PR: 2 つのバージョンが一致していること、タグがまだないこと、`release-notes/<version>.md` があること、`release-notes/next/` に残りがないことを確かめます。
+  - main への push: `image.yml` を呼んでコンテナイメージを公開し、macOS のバイナリをビルドしてから、タグ `v<version>` と GitHub Release を作ります（本文は `release-notes/<version>.md` で、その下に GitHub が作るマージ済み PR の一覧が続きます）。
     Release にはLinux と macOS のバイナリの tar.gz と、その SHA-256 を添えます。リリース済みのコミットで再実行しても、何も起きません。
   - macOS のバイナリ: Apple Silicon のランナー（macos-15）で arm64 をビルドし、x86_64 をクロスコンパイルして、`lipo` で 1 つにまとめます
     （`fune-<version>-universal-apple-darwin.tar.gz`）。GUI は `image.yml` がビルドしたものを使います。公証はしていません。

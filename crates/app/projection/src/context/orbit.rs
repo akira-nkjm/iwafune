@@ -6,7 +6,7 @@
 
 use super::Context;
 use crate::missing::MissingInputs;
-use crate::orbit_central::{central_body, design_orbit};
+use crate::orbit_central::central_body;
 use crate::quantity::{qty, qty_opt};
 use fune_model::Target;
 use fune_model::design::setting_dims::{self as dims, SettingQuantity};
@@ -27,7 +27,16 @@ impl<'a> Context<'a> {
         let case = self.case?;
         case.phase.as_ref()?;
         self.note(Target::case(case.id.as_str(), Some("phase")));
+        self.note_unread_phase();
         crate::case_policy::case_phase(self.design, self.case)
+    }
+
+    /// ケースが指すフェーズのファイルが読めなければ、読んだものとして記録する。
+    pub(super) fn note_unread_phase(&self) {
+        let of_case = self.case.and_then(|c| c.phase.as_ref());
+        if let (Some(id), None) = (of_case, self.phase_override) {
+            self.note_unread(|t| *t == Target::phase(id.as_str(), None));
+        }
     }
 
     /// 効いている軌道の設定: ケースのフェーズが `[orbit]` を持てばそれ（設計の軌道を丸ごと置き換える。キーごとの合成はしない）、
@@ -35,7 +44,7 @@ impl<'a> Context<'a> {
     pub fn orbit_settings(&self) -> Option<&'a OrbitSettings> {
         match self.phase().and_then(|p| p.orbit.as_ref()) {
             Some(o) => Some(o),
-            None => design_orbit(self.design),
+            None => self.design_orbit_settings(),
         }
     }
 

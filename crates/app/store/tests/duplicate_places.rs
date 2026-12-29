@@ -94,3 +94,24 @@ fn groups_with_the_same_name_in_different_places_are_reported() {
         Some(NodeRef::Group(ref g)) if g.as_str() == "spares"
     ));
 }
+
+/// 同じ ID の部品のファイルがどれも読めず、種別が揃わなければ（片方が構文の誤りで拾えない場合も）、どの種別でもありうるとみなす。
+/// どれかを読めていれば、その部品は読めなかったことにしない。
+#[test]
+fn a_part_unread_at_every_place_has_a_known_kind_only_when_the_files_agree() {
+    use fune_model::role::Role;
+    let battery = "some_future_key = 1\nkind = \"battery\"\n";
+    let may_be_a_transceiver = |a: &str, b: &str| {
+        let d = design(&[("parts/a/X.toml", a), ("parts/b/X.toml", b)]);
+        !d.unread_parts(Some(&[Role::Transceiver])).is_empty()
+    };
+    assert!(!may_be_a_transceiver(battery, battery));
+    for other in [
+        "kind = = broken\n",
+        "some_future_key = 1\nkind = \"transceiver\"\n",
+    ] {
+        assert!(may_be_a_transceiver(battery, other), "{other}");
+        assert!(may_be_a_transceiver(other, battery), "{other}");
+        assert!(!may_be_a_transceiver("kind = \"battery\"\n", other));
+    }
+}

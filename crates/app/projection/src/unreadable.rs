@@ -37,6 +37,9 @@ fn holds_many_fields(target: &Target) -> bool {
 
 fn written_targets(ctx: &Context<'_>, target: Target) -> Vec<Target> {
     let parts = &ctx.resolved.parts;
+    if ctx.design.unread_file(&target).is_some() {
+        return vec![target];
+    }
     let is_written = match &target {
         Target::Param(ParamPath::Attr { part, attr, .. }) => {
             parts.get(part.as_str()).is_some_and(|p| written(p, attr))

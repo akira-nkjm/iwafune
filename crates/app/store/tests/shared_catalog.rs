@@ -3,7 +3,7 @@
 
 use fune_model::design::{CatalogLock, EntityKey, LockedCatalog, SharedCatalogState};
 use fune_model::resolve::{Evidence, Origin};
-use fune_model::{Design, Diagnostic, check, resolve};
+use fune_model::{Design, Diagnostic, Target, check, resolve};
 use fune_store::FileSet;
 use fune_store::read::{design_of, parse_lock};
 use fune_store::write::project::catalog_lock_text;
@@ -322,4 +322,25 @@ fn a_lenient_load_skips_an_unreadable_cache() {
             SharedCatalogState::NotFetched
         );
     }
+}
+
+/// 読めない共有の品は、プロジェクトでの参照名（`lab/rw`）で「読めなかった」と分かり、使う部品にたどれる（#847）。
+#[test]
+fn an_unread_shared_item_is_known_by_its_qualified_name() {
+    let mut set = FileSet::new();
+    set.insert("fune.toml", project("v1"));
+    set.insert("parts/RW_X.toml", "catalog = \"lab/rw\"\n");
+    set.insert("catalog.lock", catalog_lock_text(&lock("v1")).unwrap());
+    let mut shared = FileSet::new();
+    shared.insert("catalog/rw.toml", format!("some_future_key = 1\n{RW}"));
+    shared.insert("sources/ds_rw.toml", DS);
+    set.insert_shared("lab", shared);
+    let d = design_of(&set);
+    let item = Target::Catalog {
+        id: "lab/rw".into(),
+        attr: None,
+    };
+    let (_, reason) = d.unread_file(&item).expect("the shared item is unread");
+    assert_eq!(reason.line, Some(1));
+    assert_eq!(d.unread_definition("RW_X"), [&item]);
 }

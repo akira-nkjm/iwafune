@@ -112,7 +112,7 @@ cargo run -p fune-cli -- -C fixtures/demo-6u part ls
 
 ```console
 $ fune --version
-fune 0.13.0
+fune 0.14.1
 $ fune --help
 The `fune` command-line interface: argument parsing and output only (tables, colors, diagnostics)
 
@@ -136,7 +136,7 @@ Commands:
 ```console
 $ fune self-update --check
 Checking the latest release...
-✔ fune 0.13.0 is already the latest version
+✔ fune 0.14.1 is already the latest version
 ```
 
 新しいリリースがあるときは、出力にそう表示されます。更新するには `fune self-update` を実行します。古い版も含めて特定の版を入れるには、`fune self-update --version <major.minor.patch>` を使います。
@@ -150,7 +150,7 @@ Checking the latest release...
 端末でふつうのコマンドを実行したとき、新しいリリースがあれば `fune` が標準エラーに知らせます。
 
 ```text
-fune 0.13.0 is available (you have 0.12.0). Run `fune self-update` to update.
+fune 0.14.1 is available (you have 0.14.0). Run `fune self-update` to update.
 ```
 
 このために `fune` は、最新のリリースを GitHub に 1 日に 1 回まで問い合わせます。最後に確かめた時刻と見つけた版は、ユーザーのキャッシュ（`~/.cache/iwafune/`、または `$XDG_CACHE_HOME` の下）の `update-check` に残します。問い合わせの制限時間は短く、コマンドと並べて行うので、ネットワークが遅くても無くても、出力と終了コードは変わりません。表示されるお知らせは、前回の確認の結果です。

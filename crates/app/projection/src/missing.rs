@@ -74,7 +74,7 @@ impl MissingInputs {
     }
 
     /// 対象が既に記録されているか。
-    pub(crate) fn contains(&self, target: &Target) -> bool {
+    pub fn contains(&self, target: &Target) -> bool {
         self.0.iter().any(|m| m.target.as_ref() == Some(target))
     }
 
@@ -85,6 +85,11 @@ impl MissingInputs {
                 reason.clone_into(&mut m.reason);
             }
         }
+    }
+
+    /// `keep` に当たる対象の不足だけを残す（対象を名指ししない不足は残す）。
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&Target) -> bool) {
+        self.0.retain(|m| m.target.as_ref().is_none_or(&mut keep));
     }
 
     /// 部品の不足のうち、`keep` に当たる部品のものだけを残す（部品を名指ししない不足は残す）。

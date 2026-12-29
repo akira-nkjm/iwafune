@@ -101,6 +101,7 @@ pub(crate) fn modal_estimate_with_mass(
             panels,
             beams: Vec::new(),
             requirements,
+            uncounted_unloading: mass.uncounted_unloading.clone(),
         })
     })
 }
@@ -112,20 +113,17 @@ fn mounted_on(
     mass: &LaunchMass,
     m: &mut MissingInputs,
 ) -> Vec<ModalEstimateMounted> {
-    ctx.resolved
-        .parts
-        .values()
+    ctx.parts()
         .filter_map(|c| {
             let (kg, count) = if c.mount.as_ref().is_some_and(|mt| mt.on == panel) {
                 mass.part(ctx, c, m)?
             } else {
                 let propellant = mass.propellant_at(&c.id)?;
-                let carrier = ctx.resolved.mount_ancestors(&c.id).into_iter().find(|id| {
-                    ctx.resolved
-                        .parts
-                        .get(*id)
-                        .is_some_and(|p| p.role == Some(Role::Panel))
-                });
+                let carrier = ctx
+                    .mounted(&c.id)
+                    .mount_ancestors(&c.id)
+                    .into_iter()
+                    .find(|id| ctx.part(id).is_some_and(|p| p.role == Some(Role::Panel)));
                 if carrier != Some(panel) {
                     return None;
                 }
