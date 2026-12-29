@@ -308,6 +308,8 @@ describe("軌道ビューアのタブ", () => {
     expect(count(mixed, m.kind.transfer)).toBe(1);
     expect(mixed).toContain("—");
     expect(mixed).not.toContain(`<span>${m.duration}</span>`);
+    // 出さない列の幅は取らない（見出しと 2 行の値が同じ列の並び）
+    expect(count(mixed, 'grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"')).toBe(3);
   });
 
   it("日付の無いマヌーバは、図に描かない旨と名前・ΔV を一覧の下に挙げる。無ければ出さない", () => {

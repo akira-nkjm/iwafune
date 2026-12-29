@@ -17,12 +17,21 @@ import { isViewable, phaseTitle, phaseTone, unviewableReason } from "./view-mode
 /** 一覧の枠（フェーズと、日付の無いマヌーバで同じ見た目にする） */
 const frameClass = "min-w-0 overflow-hidden rounded-control border border-line text-xs";
 
-/** 値の列（項目名の行とフェーズの行で同じ幅にして揃える）。高度は範囲になることがあるので広く取る */
-const factGrid = "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-2";
-
 /** 行に出す値（左からの並び） */
 const FACTS = ["altitude", "period", "duration"] as const;
 type Fact = (typeof FACTS)[number];
+
+/** 値の列の幅。高度は範囲になることがあるので広く取る */
+const FACT_WIDTH: Record<Fact, string> = {
+  altitude: "minmax(0,1.3fr)",
+  period: "minmax(0,1fr)",
+  duration: "minmax(0,1fr)",
+};
+
+/** 出す列だけの幅の並び（項目名の行とフェーズの行で同じものを使って揃える） */
+function factGrid(columns: readonly Fact[]) {
+  return { gridTemplateColumns: columns.map((f) => FACT_WIDTH[f]).join(" ") };
+}
 
 /** 項目名 */
 function factLabel(fact: Fact, m: ReturnType<typeof useT>["conditions"]["viewer"]): string {
@@ -89,7 +98,7 @@ export function PhaseList({
           {sameKind && <span className="text-ink-3">{m.kind[sameKind]}</span>}
         </p>
         {columns.length > 0 && (
-          <div aria-hidden className={cn(factGrid, "mt-1 text-ink-3")}>
+          <div aria-hidden style={factGrid(columns)} className="mt-1 grid gap-x-2 text-ink-3">
             {columns.map((f) => (
               <span key={f}>{factLabel(f, m)}</span>
             ))}
@@ -251,7 +260,7 @@ function PhaseFacts({ phase, columns }: { phase: OrbitViewPhase; columns: readon
   const m = useT().conditions.viewer;
   if (columns.length === 0) return null;
   return (
-    <dl className={cn(factGrid, "mt-1 text-ink-2")}>
+    <dl style={factGrid(columns)} className="mt-1 grid gap-x-2 text-ink-2">
       {columns.map((f) => (
         <div key={f} className="min-w-0">
           <dt className="sr-only">{factLabel(f, m)}</dt>
