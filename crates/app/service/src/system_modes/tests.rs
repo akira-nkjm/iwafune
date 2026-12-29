@@ -365,6 +365,31 @@ fn an_unread_policy_hides_the_totals_only_when_a_part_uses_it() {
     assert!(values.total.is_some() && values.margin.is_some());
     assert_eq!(values.verdict, Some(Verdict::Violation));
 
+    // 使わないモードの合計は、成熟度を書いた部品がほかのモードにあっても残る（蝕中だけ使うなら、日照中は残る）
+    let mut grown = design.clone();
+    let mut other = grown.parts["TEST"].clone();
+    other.id = "GROWN".into();
+    other.maturity = Some(fune_model::design::Maturity::New);
+    grown.parts.insert(other.id.clone(), other);
+    // GROWN の日照中と蝕中の状態（`standby` には消費電力が無いので、数えない）
+    for (id, sunlit, eclipse) in [("BOTH", "on", "on"), ("NIGHT", "standby", "on")] {
+        let mode = serde_json::from_value::<fune_model::design::Mode>(serde_json::json!({
+            "id": id, "states": {"TEST": {"state": "on"}, "GROWN": {"state": sunlit}},
+            "eclipse": {"GROWN": {"state": eclipse}}
+        }))
+        .unwrap();
+        grown.modes.insert(id.into(), mode);
+    }
+    let view = system_modes_of(&Snapshot::of(grown, Default::default()), System::Power).unwrap();
+    assert_eq!(view.missing[0].path, "budget.policy");
+    let has_total = |id: &str| {
+        let m = view.modes.iter().find(|m| m.id == id).unwrap();
+        [&m.sunlit, &m.eclipse].map(|v| v.total.is_some() && v.available.is_some())
+    };
+    assert_eq!(has_total("TEST"), [true, true]);
+    assert_eq!(has_total("BOTH"), [false, false]);
+    assert_eq!(has_total("NIGHT"), [true, false]);
+
     design.parts.get_mut("TEST").unwrap().maturity =
         Some(fune_model::design::Maturity::OffTheShelf);
     let (values, missing) = sunlit(&design);
