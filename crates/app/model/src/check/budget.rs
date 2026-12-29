@@ -16,7 +16,11 @@ pub(super) fn check_budget(ctx: &mut Ctx) {
     let design = ctx.design;
     for kind in BudgetKind::ALL {
         // 設定の無い種類（バジェットを持たないプロジェクトなど）は知らせない。設定があって上限を持つ要求の無いときだけ
-        if design.budget.allocation.get(*kind).is_some() && design.budget_limit(*kind).is_none() {
+        // （上限の要求かもしれないファイルが読めないなら、その誤りだけを知らせる）
+        if design.budget.allocation.get(*kind).is_some()
+            && design.budget_limit(*kind).is_none()
+            && design.unread_budget_limits(*kind).is_empty()
+        {
             ctx.warning(
                 "budget.limit_unset",
                 &EntityKey::Allocation,

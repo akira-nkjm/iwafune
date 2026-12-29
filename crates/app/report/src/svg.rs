@@ -2,6 +2,8 @@
 
 /// 図の幅（viewBox の単位）。
 pub(crate) const WIDTH: f64 = 640.0;
+/// 文字の書体。
+pub(crate) const FAMILY: &str = "Noto Sans JP, Noto Sans, DejaVu Sans, Arial, sans-serif";
 /// 左の余白（縦軸の目盛りと題）。
 pub(crate) const LEFT: f64 = 66.0;
 /// 右の余白。

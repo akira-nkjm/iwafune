@@ -100,7 +100,7 @@ impl<'a> Context<'a> {
         );
     }
 
-    fn note_files<'t>(&self, files: impl IntoIterator<Item = &'t Target>) {
+    pub(super) fn note_files<'t>(&self, files: impl IntoIterator<Item = &'t Target>) {
         for file in files {
             self.note(file.clone());
         }

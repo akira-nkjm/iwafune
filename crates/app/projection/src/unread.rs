@@ -33,7 +33,7 @@ pub(crate) fn take_unread(design: &Design, missing: &mut MissingInputs) -> BTree
     unread
 }
 
-/// 読めなかったファイル `unread` の不足を足す。「どれかの部品」「モードが無い」などの不足は、読めなかったファイルのせいかもしれないので除く。
+/// 読めなかったファイル `unread` の不足を足す。「どれかの部品」「モードが無い」「基準の要求が無い」などの不足は、読めなかったファイルのせいかもしれないので除く。
 pub(crate) fn push_unread(design: &Design, unread: BTreeSet<Target>, missing: &mut MissingInputs) {
     let any = |of: fn(&Target) -> bool| unread.iter().any(|t| *t == Target::Project || of(t));
     let parts = any(|t| {
@@ -48,6 +48,7 @@ pub(crate) fn push_unread(design: &Design, unread: BTreeSet<Target>, missing: &m
         Target::AnyPart { .. } => !parts,
         Target::Modes => !modes,
         Target::Maneuvers => !maneuvers,
+        Target::Criterion { subject } => !design.may_be_set_by_unread(subject),
         _ => true,
     });
     for file in unread {
