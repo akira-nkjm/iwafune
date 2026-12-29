@@ -248,6 +248,28 @@ fn a_heliocentric_transfer_gets_the_ecliptic_view_marks_and_planets() {
         assert!((n(a) - n(b)).abs() < 3.0);
         assert!(b[2].abs() < 0.1 * n(b), "{b:?}");
     }
+    // 光の伝搬時間: 1 au = 149 597 870.7 km を 499.004784 s で進む（IAU の定義値と光速からの手計算）。範囲は出発（地球の近く）から
+    // 到着の頃まで。火星までは最大でも約 2.7 au
+    let d = cruise
+        .readouts
+        .as_ref()
+        .unwrap()
+        .distances
+        .as_ref()
+        .unwrap();
+    let au_time = |m: f64| m / 149_597_870_700.0 * 499.004_784;
+    for (time, distance) in [
+        (&d.light_time_range.min, &d.earth_range.min),
+        (&d.light_time_range.max, &d.earth_range.max),
+    ] {
+        assert!((time.si - au_time(distance.si)).abs() < 1e-5, "{time:?}");
+    }
+    assert!(
+        (60.0..1350.0).contains(&d.light_time_range.max.si),
+        "{:?}",
+        d.light_time_range
+    );
+    assert_eq!(d.light_time.len(), path.t_s.len());
     let sun_frame = v
         .frames
         .iter()
