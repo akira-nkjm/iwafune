@@ -26,7 +26,7 @@ use sat_astro::math::Vec3;
 use sat_astro::orbit::{OrbitTrack, Trajectory};
 use sat_astro::shadow::{ShadowModel, occultation_intervals};
 use sat_astro::time::Epoch;
-use sat_astro::timeline::{eclipse_intervals, sample_times};
+use sat_astro::timeline::{eclipse_intervals, sample_times, shadow_scan_step_s};
 
 /// 最初に期間を等分する区間の数。
 pub const BASE_INTERVALS: usize = 180;
@@ -133,7 +133,8 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
 }
 
 /// 日心の軌道から見て、地球の中心が太陽に隠れる区間。描く点 `drawn_s` は数に上限があり、地球の動きも見ないので、走査の刻みは別に決める:
-/// 軌道の表の刻みと、地球が太陽のまわりを [`MAX_TURN_DEG`] 回る時間の短いほう。近点と弧の境のまわりのために `drawn_s` も足す。
+/// 蝕の走査と同じ軌道の刻み（[`shadow_scan_step_s`]。期間を持たせた軌道でも、内側の軌道の周期から決まる）と、地球が太陽のまわりを
+/// [`MAX_TURN_DEG`] 回る時間の短いほう。近点と弧の境のまわりのために `drawn_s` も足す。
 fn earth_hidden_by_sun(
     orbit: &Trajectory,
     track: &OrbitTrack,
@@ -142,7 +143,8 @@ fn earth_hidden_by_sun(
 ) -> Result<Vec<std::ops::Range<f64>>, AnalysisError> {
     let earth_step = heliocentric_period_s(CentralBody::Earth)
         .map_or(f64::INFINITY, |year| year * MAX_TURN_DEG / 360.0);
-    let mut times = sample_times(span_s, orbit.table_step_s().min(earth_step))?;
+    let step = shadow_scan_step_s(orbit, orbit.table_step_s().min(earth_step));
+    let mut times = sample_times(span_s, step)?;
     times.extend_from_slice(drawn_s);
     times.sort_unstable_by(f64::total_cmp);
     times.dedup();
