@@ -85,6 +85,10 @@ export function ViewerReadout({
           <dd className="num min-w-0 text-ink" data-testid="viewer-earth-distance">
             {distances.earth[i]}
           </dd>
+          <dt>{m.readout.lightTime}</dt>
+          <dd className="num min-w-0 text-ink" data-testid="viewer-light-time">
+            {distances.light_time[i]}
+          </dd>
         </>
       )}
     </dl>
