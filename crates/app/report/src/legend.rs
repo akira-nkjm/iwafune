@@ -18,6 +18,8 @@ enum Sample {
     Line(&'static str, &'static str),
     Limit,
     Shade,
+    /// 線の下に敷く影の帯
+    Band,
 }
 
 pub(crate) fn entries(chart: &Chart) -> Vec<Entry> {
@@ -52,6 +54,22 @@ pub(crate) fn entries(chart: &Chart) -> Vec<Entry> {
         });
     }
     out
+}
+
+/// 層の線（順に色と型が決まる）と、影の帯の凡例。
+pub(crate) fn of_lines(labels: &[&str], band: Option<&str>) -> Vec<Entry> {
+    let lines = labels.iter().enumerate().map(|(i, label)| {
+        let (color, dash) = palette::series_style(i);
+        Entry {
+            sample: Sample::Line(color, dash),
+            text: (*label).to_owned(),
+        }
+    });
+    let band = band.map(|text| Entry {
+        sample: Sample::Band,
+        text: text.to_owned(),
+    });
+    lines.chain(band).collect()
 }
 
 const TEXT_OFFSET: f64 = 28.0;
@@ -167,6 +185,16 @@ fn draw_sample(s: &mut String, sample: Option<&Sample>, x: f64, y: f64) {
                 num(y - 4.5),
                 palette::SHADE,
                 palette::AXIS
+            );
+        }
+        Some(Sample::Band) => {
+            let _ = writeln!(
+                s,
+                "<line x1=\"{}\" y1=\"{y}\" x2=\"{}\" y2=\"{y}\" stroke=\"{}\" stroke-width=\"6\"/>",
+                num(x),
+                num(x + 22.0),
+                palette::BAND,
+                y = num(y)
             );
         }
         None => {}

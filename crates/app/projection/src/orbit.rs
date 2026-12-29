@@ -59,7 +59,7 @@ pub fn eclipse_season(ctx: &Context<'_>) -> Result<EclipseSeasonInput, MissingIn
 /// ケースが指すフェーズは使わず全フェーズを並べる。
 pub fn geometry(ctx: &Context<'_>) -> Result<GeometryInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let phases = ctx.design.ordered_phases();
+    let phases = ctx.ordered_phases();
     ctx.record_analytic_orbit();
     let legs: Vec<Option<GeometryLegInput>> = if phases.is_empty() {
         vec![ctx.trajectory(&mut m).map(|orbit| GeometryLegInput {
@@ -150,12 +150,7 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
     } else {
         None
     };
-    let drag_coefficient = ctx
-        .design
-        .analysis
-        .aocs
-        .as_ref()
-        .and_then(|a| a.drag_coefficient);
+    let drag_coefficient = ctx.aocs_settings().and_then(|a| a.drag_coefficient);
     m.finish(|| {
         Some(OrbitDecayInput {
             orbit: orbit?,

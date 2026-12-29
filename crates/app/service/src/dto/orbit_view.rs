@@ -9,8 +9,9 @@
 mod overlays;
 
 pub use overlays::{
-    OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewFootprint, OrbitViewReadouts,
-    OrbitViewStationVisibility, OrbitViewVisibilityInterval,
+    OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewEarthSight, OrbitViewFootprint,
+    OrbitViewHiddenInterval, OrbitViewReadouts, OrbitViewStationVisibility,
+    OrbitViewVisibilityInterval,
 };
 
 use super::QuantityView;
@@ -102,7 +103,7 @@ pub struct OrbitViewGroundTrack {
     pub t_s: Vec<Vec<f64>>,
 }
 
-/// 距離の範囲（最小と最大）。
+/// 量の範囲（最小と最大）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct OrbitViewRange {
     pub min: QuantityView,
@@ -150,6 +151,8 @@ pub struct OrbitViewPhase {
     pub ground_track: Option<OrbitViewGroundTrack>,
     pub readouts: Option<OrbitViewReadouts>,
     pub earth_overlay: Option<OrbitViewEarthOverlay>,
+    /// 地球への見通し（中心天体が太陽のときだけ）
+    pub earth_sight: Option<OrbitViewEarthSight>,
     /// この区間に属するマヌーバ（区間の軌道設定が名指す `orbit.maneuver`。フェーズとマヌーバの関係はこれだけ。無ければ空）
     pub maneuvers: Vec<OrbitViewManeuver>,
     /// 軌道を作れなかった理由（不足入力）。作れたなら空
@@ -302,6 +305,19 @@ pub struct OrbitViewRotatingPhase {
     pub position_m: Vec<[f64; 3]>,
     /// 周期的な軌道の 1 周だけを取っている（回転座標系では軌道が閉じず、1 周の形は期間の全体を表さない）
     pub one_period_only: bool,
+    /// 原点のまわりを回る天体（`bodies` の `Companion`）の、この区間の時刻での位置
+    pub companions: Vec<OrbitViewCompanionPath>,
+}
+
+/// 区間の時刻での、原点のまわりを回る天体の位置（回転座標系の軸）。輪（`OrbitViewRotatingBody::path`）は公転 1 周だけなので、
+/// 時刻の位置はこちらから引く。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewCompanionPath {
+    pub body: CentralBody,
+    /// 区間の始めからの秒（`path.t_s` と同じ軸、昇順。点は軌道のサンプルとは別）
+    pub t_s: Vec<f64>,
+    /// 原点からの位置 [m]
+    pub position_m: Vec<[f64; 3]>,
 }
 
 /// 回転座標系の中の印（`OrbitView::events` の 1 つ）の位置。
@@ -359,5 +375,11 @@ pub struct OrbitView {
     /// 回転座標系（見せる意味のある組だけ。規則は `sat_analysis::orbit::view::rotating_pairs`。無ければ空）
     pub rotating_frames: Vec<OrbitViewRotatingFrame>,
     pub stations: Vec<OrbitViewStation>,
+    /// どの区間の軌道にも使われていない、日付の無いマヌーバ（実行の順。時刻が決まらず印にできないので、名前と ΔV だけ）
+    pub undated_maneuvers: Vec<OrbitViewManeuver>,
+    /// 地球の海岸線の折れ線（経度 [deg]、緯度 [deg]。描くためだけの粗い線。地球の地上軌跡がある区間が無ければ空）
+    pub coastline: Vec<Vec<[f64; 2]>>,
+    /// 同じ海岸線を、地球固定座標の軸の、半径 1 の球面の点にしたもの（3D の地球に描くため。`coastline` と同じ並び）
+    pub coastline_unit_sphere: Vec<Vec<[f64; 3]>>,
     pub limits: OrbitViewLimits,
 }

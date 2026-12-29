@@ -344,6 +344,68 @@ fn an_unreadable_power_keeps_the_part_and_drops_the_total() {
     assert_eq!(view.missing[0].path, "BAD.power");
 }
 
+/// 方針のファイルが読めなくても、成熟度を書いた部品が無ければ成長余裕に使わないので、合計と違反は残る。使う部品があれば、不足入力にして合計を消す。
+#[test]
+fn an_unread_policy_hides_the_totals_only_when_a_part_uses_it() {
+    let mut design = snapshot().design;
+    set_power_limit(&mut design, 1.0);
+    let file = fune_model::path::SettingPath::budget(&["policy"]);
+    design
+        .load_diagnostics
+        .push(fune_model::Diagnostic::error("toml.schema", "unknown field").with_target(file));
+    let sunlit = |design: &fune_model::Design| {
+        let s = Snapshot::of(design.clone(), Default::default());
+        let view = system_modes_of(&s, System::Power).unwrap();
+        assert!(fails(&view));
+        let missing: Vec<String> = view.missing.iter().map(|m| m.path.clone()).collect();
+        (view.modes[0].sunlit.clone(), missing)
+    };
+    let (values, missing) = sunlit(&design);
+    assert!(missing.is_empty(), "{missing:?}");
+    assert!(values.total.is_some() && values.margin.is_some());
+    assert_eq!(values.verdict, Some(Verdict::Violation));
+
+    // 使わないモードの合計は、成熟度を書いた部品がほかのモードにあっても残る（蝕中だけ使うなら、日照中は残る）
+    let mut grown = design.clone();
+    let mut other = grown.parts["TEST"].clone();
+    other.id = "GROWN".into();
+    other.maturity = Some(fune_model::design::Maturity::New);
+    grown.parts.insert(other.id.clone(), other);
+    // GROWN の日照中と蝕中の状態（`standby` には消費電力が無いので数えず、`off` は 0 W）
+    for (id, sunlit, eclipse) in [
+        ("BOTH", "on", "on"),
+        ("NIGHT", "standby", "on"),
+        ("IDLE", "off", "off"),
+    ] {
+        let mode = serde_json::from_value::<fune_model::design::Mode>(serde_json::json!({
+            "id": id, "states": {"TEST": {"state": "on"}, "GROWN": {"state": sunlit}},
+            "eclipse": {"GROWN": {"state": eclipse}}
+        }))
+        .unwrap();
+        grown.modes.insert(id.into(), mode);
+    }
+    let view = system_modes_of(&Snapshot::of(grown, Default::default()), System::Power).unwrap();
+    assert_eq!(view.missing[0].path, "budget.policy");
+    let has_total = |id: &str| {
+        let m = view.modes.iter().find(|m| m.id == id).unwrap();
+        [&m.sunlit, &m.eclipse].map(|v| v.total.is_some() && v.available.is_some())
+    };
+    assert_eq!(has_total("TEST"), [true, true]);
+    assert_eq!(has_total("BOTH"), [false, false]);
+    assert_eq!(has_total("NIGHT"), [true, false]);
+    // 0 W には成長余裕が効かないので、ほかの部品による違反も残る
+    assert_eq!(has_total("IDLE"), [true, true]);
+    let idle = view.modes.iter().find(|m| m.id == "IDLE").unwrap();
+    assert_eq!(idle.sunlit.verdict, Some(Verdict::Violation));
+
+    design.parts.get_mut("TEST").unwrap().maturity =
+        Some(fune_model::design::Maturity::OffTheShelf);
+    let (values, missing) = sunlit(&design);
+    assert_eq!(missing, ["budget.policy"]);
+    assert!(values.total.is_none() && values.margin.is_none());
+    assert_eq!(values.verdict, Some(Verdict::Warning));
+}
+
 /// 読めない発熱の割合の部品は、全部が熱になる扱いにせず値なしにする。
 #[test]
 fn an_unreadable_heat_fraction_has_no_heat() {

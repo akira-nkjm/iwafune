@@ -17,7 +17,7 @@ typst compile exports/report/example.typ            # a complete example that in
 |---|---|
 | `--out <dir>` | 出力ディレクトリ。既定はプロジェクトルート下の `exports/report`。前回の書き出しが書いて今回は作られない図は削除されます（書いたものを `.fune-report-figures` に記録します。`figs/` に置いた自分のファイルは残ります。消すのは `figs/` 直下の `*.svg` だけで、消せなかった図は次の書き出しのために記録に残ります。今回の出力にある図と同じパスのファイルは、編集していても無条件に上書きするので、編集した図は先に別の場所へ移してください。同じパスに複数のハッシュを記録することがあり、内容がどれかと一致すれば消します。ファイルはどれも短い一時ファイル（`.fune-tmp-<pid>-<連番>`）へ書いてから名前を変えて置き、置き換えるファイルの権限は引き継ぎます。書き出しが途中で止まると `.fune-tmp-` で始まるファイルが残ることがあります。次の書き出しはそれに触れないので、手で消してください。出力先に `.fune-report-lock` と記録の一時ファイルを作るので、ファイルを作る権限が要ります）。 |
 | `--case <ID>` | ケースに依存する項目に使う解析ケース（`cases/<ID>.toml`）。複数回指定できます。既定は解析の既定ケース（`analysis/common.toml` の `default_case`）を 1 回です。 |
-| `--item <name>` | `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`joints` のいずれか。複数回指定できます。既定はすべてです（`joints` は、設計に `[joint]` を持つ部品があるときだけ）。 |
+| `--item <name>` | `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`orbit`、`ground-track`、`joints` のいずれか。複数回指定できます。既定はすべてです（`ground-track` は、フェーズ（フェーズが無い設計は設計の軌道）が地球か月のまわりを回るときと、軌道が 1 つも作れないときだけ、`joints` は、設計に `[joint]` を持つ部品があるときだけ）。 |
 | `--lang ja\|en` | 見出し、キャプション、注記の言語（既定は `en`）。設計に由来する名前（部品、モード、ケース）は、書いたとおりに出ます。`example.typ` のセクション見出しにも同じ言語を使います。 |
 
 同じ操作が `POST /api/v1/report/export` で、本体は `{ items?, cases?, lang? }` です。サーバーはファイルの内容（`files[].path` と `files[].content`、`revision`、`unavailable`）を返し、何も書き込みません。
@@ -34,6 +34,8 @@ exports/report/
   figs/
     thermal-history-<case>.svg
     power-history-<case>.svg
+    orbit-<central body>.svg            (earth, moon, sun and so on)
+    ground-track-<central body>.svg     (earth, moon)
 ```
 
 `data.json` の抜粋（デモの質量表）を示します。
@@ -44,7 +46,7 @@ exports/report/
   "revision": "b3:5e54…",
   "project": "IWAFUNE 6U (demo)",
   "lang": "en",
-  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history", "joints"],
+  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history", "orbit", "ground-track", "joints"],
   "cases": ["hot_imaging"],
   "tables": [
     {
@@ -82,6 +84,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 #thermal-result(case: "hot_imaging")
 #thermal-history(case: "hot_imaging")
 #power-history(case: "hot_imaging")
+#orbit-figure()
+#ground-track(body: "earth")
 #joint-table()
 #joint-mass-table()
 ```
@@ -94,6 +98,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | `#thermal-result(case: auto)` | 定常ケース（高温、低温など）ごとのノードの、最小、ケースにわたる最大、許容範囲（動作時。なければ最初の種類）、ノードの判定 |
 | `#thermal-history(case: auto)` | 図。すべてのノードの温度を 1 つの軸に、蝕の帯（同じケースの `power.orbit_generation` から）、許容範囲を破線で示します（動作の範囲、なければそのノードにある最初の種類。凡例には使った種類を書きます） |
 | `#power-history(case: auto)` | 図。発電と負荷、下限つきのバッテリー充電状態を、蝕の帯とともに示します。描くのは先頭のモードだけで、ケースにモードが複数あるとき（解析ケースのない設計）は、どのモードを描いたかをキャプションに書きます |
+| `#orbit-figure(body: auto)` | 中心天体ごとの図（`body: "earth"`、`"moon"`、`"sun"` などで 1 つを選びます）。フェーズごとの軌道を、蝕（灰色の帯）、長さの目印、日付つきの出発・スイングバイ・到着の印とともに示します。惑星や月のまわりは決まった向きから見た平行投影で、天体に隠れる部分は点線です。太陽のまわりは J2000 平均黄道面で、惑星の軌道を破線の輪で示します。同じ軌道のフェーズは、元期だけが違うときも 1 本の線にまとめ、凡例に名前を並べます。灰色の帯は、まとめたフェーズすべての蝕です。周期的な軌道は 1 周分を描きます |
+| `#ground-track(body: auto)` | 中心天体（地球か月）ごとの図。経度・緯度の地図に、フェーズごとの地上軌跡と蝕を示します。地球の地図には海岸線（Natural Earth 1:110m）と地上局も描きます |
 | `#joint-table(case: auto)` | 関節（`joints` 項目）。`[joint]` を持つ部品ごとに 1 行で、軸（部品の座標系）、則、向ける方向か固定角、可動範囲、そのケースの軌道で使った角度の最小と最大（`power.orbit_generation` の `joint_angles`）を示します。関節のある設計だけに書き出します |
 | `#joint-mass-table()` | 走査した関節ごとの、可動範囲での重心（3 座標）と主慣性モーメント（3 つ）、および書かれた姿勢に対する主慣性モーメントの変化の最大（`structure.mass_properties` の `joint_sweeps`。`fixed` の関節は走査しません） |
 | `#value("<key>", unit: true)` | 本文用に、単位つきの 1 つの値。キー: `part.<ID>.mass`（1 台あたり）、`budget.mass.{total,limit,margin}`、`kpi.<analysis>.<kpi>[@<case>]` |
@@ -110,6 +116,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
   リンクの表は、行ごとに量が違うので単位の列を持ちます。温度はシステム雑音温度（K）を除いて °C です。
 - 表ごとに、成長マージンを含むかどうかと、マージンの測り方を示します（表の下の注記と、行のラベル）。
 - ケースに依存する項目ではキャプションにケースを、すべての表と図の下の注記と `data.json` にモデルのリビジョンを書きます。
+- 軌道と地上軌跡の図はケースによりません。軌道ビューアのデータ（`fune orbit view`）を描き、軌道を作れないフェーズは図の下の注記に名前を書きます。軌道が 1 つも作れず、図が無いときも同じです。
 - 値は解析とバジェットの結果で、書き出しの中で再計算はしません。判定は解析の判定です。
 - 図は素の SVG です。白い背景、細い軸、モノクロでも区別できる線のスタイル（色を先に使い、足りなくなると破線のパターン。`fune_report::palette`）、本物の `<text>` による文字、小数 2 桁に固定した座標を使います。目盛りは軸の範囲内に置き、長い凡例のラベルは図の幅で折り返します。破線で示す制限値は有限のものに限ります。
   幅は 640 単位です（レポートの幅で約 160 mm）。
@@ -121,7 +128,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | データモデル、`data.json` の形 | `fune_report::model` |
 | 見出し、キャプション、注記（ja/en） | `fune_report::labels` |
 | SVG のグラフ | `fune_report::{chart, legend, ticks, svg, palette}` |
+| 軌道と地上軌跡の図の SVG | `fune_report::{plot, globe}` |
 | Typst モジュールと例 | `fune_report::typst`、`crates/app/report/src/template/iwafune.typ` |
 | ファイルの配置 | `fune_report::files` |
-| 解析から項目を作る処理 | `fune_service::report::{mass, power, link, thermal, history, values}` |
+| 解析から項目を作る処理 | `fune_service::report::{mass, power, link, thermal, history, orbit, values}` |
 | CLI、HTTP | `fune report export`、`POST /report/export`（`fune_service::report::export`） |

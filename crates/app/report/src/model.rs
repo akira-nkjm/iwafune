@@ -35,6 +35,10 @@ pub enum Item {
     ThermalHistory,
     /// 発電・電池の状態の時間変化の図
     PowerHistory,
+    /// 軌道の図（中心天体ごと）
+    Orbit,
+    /// 地上軌跡の図（中心天体ごと。地球・月）
+    GroundTrack,
     /// 関節の表（定義と使う角度）と、可動範囲での重心・主慣性モーメントの範囲。
     /// 関節のある設計だけが既定の項目に入る（関節の無い設計の書き出しは変わらない）
     Joints,
@@ -42,13 +46,15 @@ pub enum Item {
 
 impl Item {
     /// すべての項目（書き出しの順）。
-    pub const ALL: [Item; 7] = [
+    pub const ALL: [Item; 9] = [
         Item::Mass,
         Item::ModePower,
         Item::LinkBudget,
         Item::ThermalResult,
         Item::ThermalHistory,
         Item::PowerHistory,
+        Item::Orbit,
+        Item::GroundTrack,
         Item::Joints,
     ];
 
@@ -61,6 +67,8 @@ impl Item {
             Item::ThermalResult => "thermal-result",
             Item::ThermalHistory => "thermal-history",
             Item::PowerHistory => "power-history",
+            Item::Orbit => "orbit",
+            Item::GroundTrack => "ground-track",
             Item::Joints => "joints",
         }
     }
@@ -70,7 +78,7 @@ impl Item {
         Item::ALL.into_iter().find(|i| i.as_str() == text)
     }
 
-    /// 解析ケースごとに繰り返す項目か（質量・モードの電力・回線はケースによらない。関節は表がケースごとと
+    /// 解析ケースごとに繰り返す項目か（質量・モードの電力・回線・軌道と地上軌跡の図はケースによらない。関節は表がケースごとと
     /// ケースによらない 1 つの組なので、例の文書では `case: auto` で 1 回だけ呼ぶ）。
     pub fn per_case(self) -> bool {
         matches!(
@@ -205,6 +213,9 @@ pub struct Figure {
     pub item: Item,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub case: Option<String>,
+    /// 中心天体（`earth` など。軌道と地上軌跡の図だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
     /// 図の下に置く題
     pub caption: String,
     /// SVG のパス（`data.json` からの相対。数えられなければ無い）

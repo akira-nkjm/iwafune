@@ -62,7 +62,7 @@ fn cruise_phase() -> Phase {
     }
 }
 
-fn cruise_ops(flybys: Vec<ManeuverFlyby>, departure: &str, arrival: &str) -> Vec<Op> {
+pub(crate) fn cruise_ops(flybys: Vec<ManeuverFlyby>, departure: &str, arrival: &str) -> Vec<Op> {
     vec![
         Op::CreateManeuver {
             maneuver: mars_transfer(flybys, departure, arrival),
@@ -219,8 +219,16 @@ fn the_demo_frames_bodies_stations_and_eclipses() {
         assert!(0.0 <= e.start_s && e.start_s < e.end_s && e.end_s <= span);
         assert_eq!(e.caster, CentralBody::Earth);
     }
-    // 日付つきのマヌーバが無いデモには印が無い
+    // 日付つきのマヌーバが無いデモには印が無く、マヌーバは印にならないものの一覧に実行の順で並ぶ（ΔV つき）
     assert!(v.events.is_empty());
+    let undated: Vec<_> = v.undated_maneuvers.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(undated, ["RAISE", "DEORBIT"]);
+    assert!(v.undated_maneuvers.iter().all(|m| m.delta_v.is_some()));
+    // 地球の地上軌跡があるので、海岸線が付く
+    assert!(!v.coastline.is_empty());
+    assert_eq!(v.coastline_unit_sphere.len(), v.coastline.len());
+    // 地球のまわりの軌道には、地球への見通しが無い
+    assert!(v.phases.iter().all(|p| p.earth_sight.is_none()));
 }
 
 #[test]
@@ -248,6 +256,32 @@ fn a_heliocentric_transfer_gets_the_ecliptic_view_marks_and_planets() {
         assert!((n(a) - n(b)).abs() < 3.0);
         assert!(b[2].abs() < 0.1 * n(b), "{b:?}");
     }
+    // 光の伝搬時間: 1 au = 149 597 870.7 km を 499.004784 s で進む（IAU の定義値と光速からの手計算）。範囲は出発（地球の近く）から
+    // 到着の頃まで。火星までは最大でも約 2.7 au
+    let d = cruise
+        .readouts
+        .as_ref()
+        .unwrap()
+        .distances
+        .as_ref()
+        .unwrap();
+    let au_time = |m: f64| m / 149_597_870_700.0 * 499.004_784;
+    for (time, distance) in [
+        (&d.light_time_range.min, &d.earth_range.min),
+        (&d.light_time_range.max, &d.earth_range.max),
+    ] {
+        assert!((time.si - au_time(distance.si)).abs() < 1e-5, "{time:?}");
+    }
+    assert!(
+        (60.0..1350.0).contains(&d.light_time_range.max.si),
+        "{:?}",
+        d.light_time_range
+    );
+    assert_eq!(d.light_time.len(), path.t_s.len());
+    // 火星までの 10 か月の巡航では、地球は太陽の向こうへ回らない
+    assert!(cruise.earth_sight.as_ref().unwrap().hidden.is_empty());
+    // 印のあるマヌーバは、日付の無いものの一覧に入らない
+    assert!(v.undated_maneuvers.iter().all(|m| m.id != "MARS_TRANSFER"));
     let sun_frame = v
         .frames
         .iter()

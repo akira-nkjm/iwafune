@@ -5,6 +5,7 @@
 //!
 //! | 対象 | `Display` の例 |
 //! |---|---|
+//! | プロジェクトの定義 | `fune.toml` |
 //! | 部品そのもの | `RW_X` |
 //! | 部品の属性・フィールド、設定 | `RW_X.mass`・`RW_X.power.on`・`RW_X.count`・`analysis.power.dod_max` |
 //! | 部品のポート・取付・姿勢 | `RW_X.PWR`・`RW_X.mount`・`RW_X.pose`・`PANEL_MZ.mount_points.RW_SLOT_1` |
@@ -24,6 +25,8 @@ use ts_rs::TS;
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(rename = "DesignTarget")]
 pub enum Target {
+    /// プロジェクトの定義のファイル（`fune.toml`）
+    Project,
     /// 部品そのもの（ID の誤り・定義の欠け・ファイルの読み込みの誤り）
     Part { id: String },
     /// 部品の属性（と状態のセル）・部品のフィールド・設定（パス記法は [`crate::path`]）
@@ -249,6 +252,7 @@ fn with_tail(
 impl fmt::Display for Target {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Target::Project => f.write_str("fune.toml"),
             Target::Part { id }
             | Target::Group { id }
             | Target::AttributeDef { id }
@@ -320,6 +324,7 @@ mod tests {
     #[test]
     fn display_spells_the_parameter_paths() {
         let cases = [
+            (Target::Project, "fune.toml"),
             (Target::Part { id: "RW_X".into() }, "RW_X"),
             (Target::attr("RW_X", "mass"), "RW_X.mass"),
             (Target::field("RW_X", "count"), "RW_X.count"),

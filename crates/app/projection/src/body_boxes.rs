@@ -39,7 +39,7 @@ pub fn shape_of(ctx: &Context<'_>, p: &ResolvedPart) -> BodyShape {
 /// 部品の置き場所と箱。取付が無ければ原点・恒等姿勢。
 pub fn placed(ctx: &Context<'_>, p: &ResolvedPart) -> Placed {
     let (position, orientation) =
-        pose::body_pose(ctx.resolved, &p.id).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+        pose::body_pose(ctx.mounted(&p.id), &p.id).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
     Placed {
         id: p.id.clone(),
         position,
@@ -88,7 +88,7 @@ pub struct BodyBoxes {
 /// 設計の全部品を箱として機体座標に置く。寸法を持たない部品は `unsized_parts` に入れる（不足入力にはしない）。
 pub fn boxes(ctx: &Context<'_>) -> BodyBoxes {
     let mut out = BodyBoxes::default();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         let at = placed(ctx, p);
         match at.size {
             Some(size) => out.boxes.push(BodyBox {
@@ -98,7 +98,7 @@ pub fn boxes(ctx: &Context<'_>) -> BodyBoxes {
                 orientation: at.orientation,
                 size,
                 mount_ancestors: ctx
-                    .resolved
+                    .mounted(&p.id)
                     .mount_ancestors(&p.id)
                     .into_iter()
                     .map(str::to_owned)

@@ -32,7 +32,7 @@ use sat_astro::ground::GroundStation;
 use sat_units::typed::{DataRate, Decibel, Frequency, Length, Power, Qty, Temperature, Time};
 
 fn settings<'a>(ctx: &'a Context<'_>, m: &mut MissingInputs) -> Option<&'a CommSettings> {
-    let s = ctx.design.analysis.comm.as_ref();
+    let s = ctx.comm_settings();
     m.need(s, comm(&[]), "Comm analysis settings (analysis/comm.toml)")
 }
 
@@ -114,10 +114,7 @@ fn split_by_band<'a>(
     band: &str,
 ) -> (Vec<&'a GroundStation>, Vec<&'a GroundStation>) {
     stations.iter().partition(|st| {
-        ctx.design
-            .conditions
-            .ground
-            .get(&st.id)
+        ctx.station_settings(&st.id)
             .is_some_and(|g| g.links.contains_key(band))
     })
 }
@@ -199,7 +196,7 @@ fn rf_params(
     station_id: &str,
     m: &mut MissingInputs,
 ) -> Option<(RfLinkParams, Qty<DataRate>)> {
-    let part = ctx.resolved.parts.get(link.part.as_str());
+    let part = ctx.part(link.part.as_str());
     let part = m.need(
         part,
         comm(&["link", name, "part"]),
@@ -287,7 +284,7 @@ pub fn link_data_rate(
         LinkDirection::Down => "data_rate_down",
         LinkDirection::Up => "data_rate_up",
     };
-    let part = ctx.resolved.parts.get(link.part.as_str())?;
+    let part = ctx.part(link.part.as_str())?;
     crate::parts::part_qty(ctx, part, attr, part_reason, m)
 }
 
@@ -328,7 +325,7 @@ fn ground_link<'a>(
     band: &str,
     m: &mut MissingInputs,
 ) -> Option<&'a fune_model::design::GroundLinkSettings> {
-    let g: Option<&GroundStationSettings> = ctx.design.conditions.ground.get(station);
+    let g: Option<&GroundStationSettings> = ctx.station_settings(station);
     let l = g.and_then(|g| g.links.get(band));
     m.need(l, ground_band(station, band), "Ground band performance")
 }
@@ -337,10 +334,7 @@ fn ground_link<'a>(
 pub fn visibility(ctx: &Context<'_>) -> Result<VisibilityInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let ids = ctx
-        .design
-        .analysis
-        .comm
-        .as_ref()
+        .comm_settings()
         .map(|s| s.stations.clone())
         .unwrap_or_default();
     let stations = ctx.stations(&ids, &mut m);

@@ -254,7 +254,7 @@ pub(super) fn node_part(
     pid: &str,
     m: &mut MissingInputs,
 ) -> Option<ThermalNodePart> {
-    let Some(p) = ctx.resolved.parts.get(pid) else {
+    let Some(p) = ctx.part(pid) else {
         m.push(thermal(&["nodes", node]), format!("Part {pid} not found"));
         return None;
     };
@@ -322,9 +322,7 @@ fn links(
     );
     // 取付の両端の部品（取り付ける部品・取付先）と節点。両端が節点に入る取付だけ
     let rows: Vec<([&str; 2], [String; 2])> = ctx
-        .resolved
-        .parts
-        .values()
+        .parts()
         .filter_map(|p| {
             let on = p.mount.as_ref()?.on.as_str();
             Some((
@@ -374,7 +372,7 @@ fn surfaces(
     m: &mut MissingInputs,
 ) -> Vec<ThermalSurface> {
     let mut out = Vec::new();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         let Some(n) = node.node_of(&p.id).filter(|_| has_value(p, "area")) else {
             continue;
         };

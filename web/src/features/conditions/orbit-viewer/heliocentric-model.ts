@@ -13,6 +13,7 @@ import type {
   OrbitViewFrame,
   OrbitViewName,
   OrbitViewPath,
+  OrbitViewPhase,
 } from "@/api/types";
 import { bodiesOf, missionTime, type Vec3, vecAt } from "./view-model";
 
@@ -77,6 +78,33 @@ export function planetAtPhase(
 export function spacecraftAt(view: OrbitView, phase: number, t: number): Vec3 | null {
   const path = eclipticPath(view, phase);
   return path ? vecAt(path.t_s, path.position_m, t) : null;
+}
+
+/** 宇宙機から地球への見通しの線（黄道の座標）と、太陽に隠れているか */
+export interface EarthSight {
+  from: Vec3;
+  to: Vec3;
+  blocked: boolean;
+}
+
+/** 区間の時刻 `t` に、地球が太陽に隠れているか（API の区間を引く。見通しを出さない区間は null） */
+export function earthHiddenAt(phase: OrbitViewPhase | undefined, t: number): boolean | null {
+  const sight = phase?.earth_sight;
+  return sight ? sight.hidden.some((h) => h.start_s <= t && t <= h.end_s) : null;
+}
+
+/** 区間 `phase` の時刻 `t` の、宇宙機から地球への見通しの線（端は図に描く宇宙機と地球の位置。どれかが無ければ null） */
+export function earthSightAt(
+  view: OrbitView,
+  planets: readonly PlanetNow[],
+  phase: number | null,
+  t: number,
+): EarthSight | null {
+  if (phase === null) return null;
+  const blocked = earthHiddenAt(view.phases[phase], t);
+  const from = spacecraftAt(view, phase, t);
+  const to = planets.find((p) => p.planet.body === "earth")?.at;
+  return blocked !== null && from && to ? { from, to, blocked } : null;
 }
 
 /** 日心の図の印（出発・通過・到着。描く区間のもの） */
