@@ -5,6 +5,7 @@
 use super::files::FileSet;
 use super::{profile, spans};
 use crate::layout::{self, FileRole};
+use fune_model::design::unread::{TOML_SCHEMA, TOML_SYNTAX};
 use fune_model::design::{AnalysisSystem, Design, Project};
 use fune_model::id::Id;
 use fune_model::{Diagnostic, Severity, Target};
@@ -161,7 +162,7 @@ impl Decoder<'_> {
                         .map(|s| spans::LineIndex::new(text).position(s.start).0);
                     self.diag(
                         Severity::Error,
-                        "toml.syntax",
+                        TOML_SYNTAX,
                         path,
                         line,
                         e.message().to_string(),
@@ -186,7 +187,7 @@ impl Decoder<'_> {
                     .map(|s| spans::LineIndex::new(text).position(s.start).0);
                 self.diag(
                     Severity::Error,
-                    "toml.schema",
+                    TOML_SCHEMA,
                     path,
                     line,
                     e.message().to_string(),

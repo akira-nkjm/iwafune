@@ -30,7 +30,7 @@ use sat_units::typed::{
 mod thrust;
 
 fn settings<'a>(ctx: &'a Context<'_>) -> Option<&'a fune_model::design::AocsSettings> {
-    ctx.design.analysis.aocs.as_ref()
+    ctx.aocs_settings()
 }
 
 /// モード `mode` で使える台数（員数）。冗長のない部品は `count`、冗長のある部品はモードの割り当ての `active`（省略時は全台）。

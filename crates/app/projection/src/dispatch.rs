@@ -70,7 +70,10 @@ fn project_with<A: Analysis>(
     let project = p.ok_or_else(|| ProjectionError::NotImplemented(A::ID.to_owned()))?;
     ctx.require_configuration()?;
     ctx.require_case_mode()?;
-    Ok(crate::malformed::checked(ctx, project)?)
+    Ok(crate::malformed::checked(ctx, |ctx| {
+        ctx.read_default_case(A::ID);
+        project(ctx)
+    })?)
 }
 
 /// 射影の結果と、使った形態・その選択元。

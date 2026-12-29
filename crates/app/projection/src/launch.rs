@@ -58,6 +58,7 @@ pub(crate) fn launch_path(keys: &[&str]) -> SettingPath {
 impl<'a> LaunchValues<'a> {
     /// 選んだ品を読む（定義されていない参照は無いものとして扱う。検査が `ref.launcher`・`ref.dispenser` で知らせる）。
     pub fn new(ctx: &'a Context<'a>) -> Self {
+        ctx.launch_settings();
         let chosen = LaunchInterface::NEAREST_FIRST
             .into_iter()
             .filter_map(|which| {

@@ -214,6 +214,10 @@ impl Context<'_> {
             }
         };
         let to = self.maneuver_target_body(maneuver, m)?;
+        // 前のマヌーバが中心天体を替えていなければ、出発の天体は設計の軌道から決まる
+        if maneuver_dates::central_changed_before(self.design, maneuver).is_none() {
+            self.design_orbit_settings();
+        }
         let from = maneuver_dates::central_before(self.design, maneuver);
         let orbit = self.cruise_orbit(maneuver, (from, to), dates, &flybys?, m)?;
         overrides.then_some(orbit)

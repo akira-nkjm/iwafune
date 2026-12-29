@@ -55,7 +55,7 @@ fn load_factor(
 /// `structure.static_load`: 打ち上げ荷重（`conditions/launch.toml`）で、取付の木をたどった取付部の荷重。
 pub fn static_load(ctx: &Context<'_>) -> Result<StaticLoadInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let launch = ctx.design.conditions.launch.as_ref();
+    let launch = ctx.launch_settings();
     let launch = m.need(
         launch,
         launch_path(&[]),
@@ -143,10 +143,7 @@ fn interfaces(
     m: &mut MissingInputs,
 ) -> Vec<StaticLoadInterface> {
     let allowable = ctx
-        .design
-        .analysis
-        .structure
-        .as_ref()
+        .structure_settings()
         .and_then(|s| s.fastener_allowable.as_ref());
     let default = setting_opt(&dims::STRUCTURE_FASTENER_ALLOWABLE, &[], allowable, m);
     // 取付先は部品の ID と打ち上げ機（`None`）を別のキーにする

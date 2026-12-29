@@ -70,7 +70,7 @@ fn build(
     }
     let mode_shares = mode_shares(ctx, m);
     let storage = storage(ctx, m);
-    let s = ctx.design.analysis.cdh.as_ref();
+    let s = ctx.cdh_settings();
     let retention = setting_opt(
         &dims::CDH_RETENTION,
         &[],
@@ -121,7 +121,7 @@ pub fn mode_shares(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<DataBudgetMo
             fraction: Fraction::new(1.0),
         }];
     }
-    let shares = ctx.design.analysis.power.as_ref().map(|p| &p.mode_share);
+    let shares = ctx.power_settings().map(|p| &p.mode_share);
     match shares {
         Some(s) if !s.is_empty() => s
             .iter()
