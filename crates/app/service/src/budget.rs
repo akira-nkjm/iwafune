@@ -23,7 +23,7 @@ use sat_analysis::spec::Verdict;
 use sat_units::typed::{Information, Qty, Time};
 use std::rc::Rc;
 
-pub(crate) use power::{budget_mode, mode_rollup};
+pub(crate) use power::{budget_mode, mode_items, mode_rollup};
 mod data;
 pub mod failure;
 mod harness;

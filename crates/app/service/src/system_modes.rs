@@ -110,13 +110,12 @@ fn system_modes_of(
         let out = sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(mode_analysis_error)?;
         let unreadable = Unreadable::of(&missing);
-        // 上限と余裕を決める配分・方針（成長余裕を使うときだけ、射影が読む）のファイルが読めなければ、部品の値だけを出す
+        // 上限を決める配分か、合計に掛ける成長余裕（方針。使うモードだけ）のファイルが読めなければ、部品の値だけを出す
         if let Err(files) = crate::budget::require_budget_files(&ctx, BudgetKind::Power) {
             missing.extend(files);
         }
-        let unread_budget = [SettingPath::budget(&[]), SettingPath::budget(&["policy"])]
-            .iter()
-            .any(|file| missing.contains(&file.clone().into()));
+        let unread = |keys: &[&str]| missing.contains(&SettingPath::budget(keys).into());
+        let (unread_allocation, unread_policy) = (unread(&[]), unread(&["policy"]));
         let unread_limit = !s.design.unread_budget_limits(BudgetKind::Power).is_empty();
         for mode in out.modes {
             let mut sunlit = power_mode_values(&s.design, &mode, false)?;
@@ -143,8 +142,8 @@ fn system_modes_of(
                     view.margin = None;
                 }
             }
-            if unread_budget {
-                for view in [&mut sunlit, &mut eclipse] {
+            for (view, in_eclipse) in [(&mut sunlit, false), (&mut eclipse, true)] {
+                if unread_allocation || unread_policy && uses_growth(s, &mode, in_eclipse) {
                     view.verdict = Some(Verdict::Warning);
                     view.total = None;
                     view.available = None;
@@ -277,6 +276,18 @@ fn mode_values(
         verdict,
         ..Default::default()
     }
+}
+
+/// モードの合計が、方針の成長余裕を使うか（成熟度を書いた部品の値を数えている）。
+fn uses_growth(
+    s: &Snapshot,
+    mode: &sat_analysis::power::mode_load::ModeLoadMode,
+    eclipse: bool,
+) -> bool {
+    crate::budget::mode_items(mode, eclipse).iter().any(|item| {
+        let part = s.resolved.parts.get(item.id.as_str());
+        part.is_some_and(|p| p.maturity.is_some())
+    })
 }
 
 fn power_mode_values(
