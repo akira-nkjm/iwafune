@@ -185,8 +185,8 @@ export const conditionsJa = {
       legend: { sun: "太陽の向き", satellite: "衛星", visibility: "地上局の可視" },
       overlays: { stations: "地上局と可視", footprint: "可視範囲" },
       repeats: "周期的な軌道なので、1 周分を表示します（フェーズの間、同じ軌道が繰り返されます）。",
-      caption3d: "地球の格子と地上局は選んだ時刻に合わせて回ります。",
-      captionTrack: "海岸線は描いていません。",
+      caption3d: "地球の格子・海岸線・地上局は選んだ時刻に合わせて回ります。",
+      captionTrack: "海岸線は位置の目安のための粗い線です（Natural Earth 1:110m）。",
       rotating: {
         view: "回転座標系",
         frames: "回転座標系",

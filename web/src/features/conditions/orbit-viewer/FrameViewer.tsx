@@ -281,7 +281,7 @@ export function FrameViewer({
             }}
           />
         ) : (
-          <p className="text-ink-3 text-xs">{caption(shown, m, !!phase?.earth_overlay)}</p>
+          <p className="text-ink-3 text-xs">{caption(shown, m, frame.central === "earth")}</p>
         )}
       </section>
     </div>
@@ -295,5 +295,6 @@ function caption(
   earth: boolean,
 ): string | null {
   if (mode === "heliocentric") return m.helio.caption;
-  return mode === "ground_track" ? m.captionTrack : earth ? m.caption3d : null;
+  if (!earth) return null;
+  return mode === "ground_track" ? m.captionTrack : m.caption3d;
 }

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { OrbitViewStation } from "@/api/types";
 import { useT } from "@/i18n";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
@@ -34,15 +35,18 @@ const polyline = (pts: readonly LonLat[]) =>
   pts.map(([lo, la]) => `${r1(px(lo))},${r1(py(la))}`).join(" ");
 
 /**
- * 地上軌跡の地図（SVG）: 等距円筒図法（経度 −180〜180、緯度 −90〜90）の格子線と、描く区間の軌跡・蝕の区間・地上局・直下点。
- * 海岸線は描かない（格子線だけ）。点は API の経度・緯度 [deg] をそのまま図の座標に写す。
+ * 地上軌跡の地図（SVG）: 等距円筒図法（経度 −180〜180、緯度 −90〜90）の格子線・海岸線と、描く区間の軌跡・蝕の区間・地上局・直下点。
+ * 点は API の経度・緯度 [deg] をそのまま図の座標に写す。
  */
 export function GroundTrackMap({
+  coastline,
   layers,
   stations,
   footprints,
   point,
 }: {
+  /** 海岸線の折れ線（地球でないときは空） */
+  coastline: readonly (readonly LonLat[])[];
   layers: readonly TrackLayer[];
   stations: readonly OrbitViewStation[];
   footprints: ReturnType<typeof footprintsAt>;
@@ -59,6 +63,7 @@ export function GroundTrackMap({
       data-testid="ground-track-map"
     >
       <Graticule lon={m.lon} lat={m.lat} tick={m.tick} />
+      <Coastline lines={coastline} />
       {layers.map((l) => (
         <g key={l.index} fill="none" strokeLinejoin="round" strokeLinecap="round">
           {l.eclipses.map((e, k) => (
@@ -127,6 +132,21 @@ export function GroundTrackMap({
     </svg>
   );
 }
+
+/** 海岸線（時刻が進んでも描き直さないよう memo にする） */
+const Coastline = memo(function Coastline({ lines }: { lines: readonly (readonly LonLat[])[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <path
+      data-testid="coastline"
+      d={lines.map((l) => `M${polyline(l)}`).join("")}
+      fill="none"
+      stroke={uiVar.ink4}
+      strokeWidth={1}
+      strokeLinejoin="round"
+    />
+  );
+});
 
 /** 格子線と、軸の目盛り・軸の名前 */
 function Graticule({

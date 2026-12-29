@@ -192,8 +192,8 @@ export const conditionsEn: typeof conditionsJa = {
       overlays: { stations: "Stations and visibility", footprint: "Visibility footprint" },
       repeats:
         "The orbit is periodic, so one revolution is shown (the same orbit repeats through the phase).",
-      caption3d: "The Earth grid and ground stations rotate with the selected time.",
-      captionTrack: "Coastlines are not drawn.",
+      caption3d: "The Earth grid, coastlines and ground stations rotate with the selected time.",
+      captionTrack: "The coastlines are a coarse outline for orientation (Natural Earth 1:110m).",
       rotating: {
         view: "Rotating frame",
         frames: "Rotating frame",
