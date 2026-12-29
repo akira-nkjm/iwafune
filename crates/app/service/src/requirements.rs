@@ -29,7 +29,7 @@ use crate::query::requirements::constraint_view;
 use crate::session::Session;
 use crate::workspace::Workspace;
 use fune_model::Target;
-use fune_model::design::unread::{Kept, UnreadRequirement};
+use fune_model::design::unread::UnreadRequirement;
 use fune_model::design::{Design, Requirement, Verification, declared_for_requirement, key_covers};
 use fune_projection::unread::unread_reason;
 use sat_analysis::spec::{Verdict, margin_order};
@@ -111,10 +111,6 @@ fn row(session: &Rc<Session>, r: &Requirement) -> ComplianceRow {
 fn unread_row(design: &Design, id: &str, r: &UnreadRequirement) -> ComplianceRow {
     let detail = unread_reason(design, &Target::requirement(id, None));
     let case = unverified(None, NotVerifiedReason::UnreadableFile, detail);
-    let verify = match &r.verify {
-        Kept::Known(v) => v.clone(),
-        Kept::Unclear => Verification::default(),
-    };
     ComplianceRow {
         id: id.to_owned(),
         label: fune_model::display_name::name_or_id(r.label.as_deref(), id),
@@ -124,7 +120,7 @@ fn unread_row(design: &Design, id: &str, r: &UnreadRequirement) -> ComplianceRow
         constraint: None,
         source: None,
         derives_from: Vec::new(),
-        verify,
+        verify: r.verify.to_known(),
         input: None,
         verdict: None,
         reason: case.reason,
@@ -215,14 +211,19 @@ fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> Compli
         return unverified(case, NotVerifiedReason::UnknownTarget, detail);
     }
     // 同じ基準に効くほかの要求を外して、この要求の制約だけで判定する（外した設計は読み込み済みの設計から作る）
-    // 読めない要求は自分の行を持つので、ほかの要求の判定は止めない
+    // 読めない要求は自分の行を持つので、この要求と同じ基準に効くだけなら止めない。計算の入力として読まれる基準なら止める
     let draft = session
         .draft(&remove_ops(&design.criterion_siblings(r)))
         .map(|d| {
             if d.snapshot().design.unread_requirements.is_empty() {
                 return d;
             }
-            d.variant("own_criteria", Design::without_unread_criteria)
+            // 外すものが同じ要求どうしは、同じ設計と解析の結果を使う
+            let own = Verification {
+                check: r.verify.check.as_ref().map(|_| String::new()),
+                ..r.verify.clone()
+            };
+            d.variant(&format!("judging {own:?}"), |design| design.judging(&own))
         });
     if let Some(kind) = r.verify.budget {
         return judge_budget(draft, kind, case);

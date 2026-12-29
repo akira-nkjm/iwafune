@@ -5,7 +5,9 @@
 use super::files::FileSet;
 use super::{profile, spans};
 use crate::layout::{self, FileRole};
-use fune_model::design::unread::{Kept, TOML_SCHEMA, TOML_SYNTAX, UnreadRequirement};
+use fune_model::design::unread::{
+    Kept, TOML_SCHEMA, TOML_SYNTAX, UnreadRequirement, UnreadVerification,
+};
 use fune_model::design::{AnalysisSystem, Design, Project};
 use fune_model::id::Id;
 use fune_model::{Diagnostic, Severity, Target};
@@ -337,8 +339,9 @@ impl Decoder<'_> {
             label: written("label"),
             statement: written("statement"),
             statement_en: written("statement_en"),
-            verify: kept(&table, "verify"),
+            verify: kept_verify(&table),
             input: kept(&table, "input"),
+            not_for: None,
         }
     }
 
@@ -382,6 +385,37 @@ fn file_id(role: &FileRole) -> Option<&str> {
         | FileRole::View(id) => Some(id),
         _ => None,
     }
+}
+
+/// 飛ばした要求の `[verify]` を欄ごとに拾う。知らないキーは欄の名前の誤りかもしれないので、書かれていない欄は分からないとする。
+/// ただし、確かめる先は解析かバジェットのどちらか 1 つなので、一方が書かれていれば他方は書かれていない。
+fn kept_verify(table: &toml::Table) -> UnreadVerification {
+    let Some(written) = table.get("verify") else {
+        return UnreadVerification::known(Default::default());
+    };
+    let Some(verify) = written.as_table() else {
+        return UnreadVerification::default();
+    };
+    let has = |key: &str| verify.contains_key(key);
+    let unknown = |k: &String| !["analysis", "check", "budget"].contains(&k.as_str());
+    let misnamed = verify.keys().any(unknown);
+    let mut out = UnreadVerification {
+        analysis: kept(verify, "analysis"),
+        check: kept(verify, "check"),
+        budget: kept(verify, "budget"),
+    };
+    if misnamed && !has("budget") {
+        if !has("analysis") {
+            out.analysis = Kept::Unclear;
+        }
+        if !has("check") {
+            out.check = Kept::Unclear;
+        }
+        if !has("analysis") && !has("check") {
+            out.budget = Kept::Unclear;
+        }
+    }
+    out
 }
 
 /// 表 `table` の欄 `key`（書かれていなければ既定の値。書かれているのに読めなければ分からない）。

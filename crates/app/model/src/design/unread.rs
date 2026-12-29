@@ -34,6 +34,13 @@ pub enum Kept<T> {
 }
 
 impl<T> Kept<T> {
+    fn value(&self) -> Option<&T> {
+        match self {
+            Self::Unclear => None,
+            Self::Known(v) => Some(v),
+        }
+    }
+
     /// 値が `of` に当たるか、分からないので当たるかもしれないか。
     fn may_be(&self, of: impl FnOnce(&T) -> bool) -> bool {
         match self {
@@ -50,14 +57,47 @@ pub struct UnreadRequirement {
     pub label: Option<String>,
     pub statement: Option<String>,
     pub statement_en: Option<String>,
-    pub verify: Kept<Verification>,
+    pub verify: UnreadVerification,
     pub input: Kept<Option<RequirementInput>>,
+    /// この確かめる先（解析かバジェット）の基準にはしない（[`Design::judging`] が入れる）
+    pub not_for: Option<Verification>,
+}
+
+/// 飛ばした要求の確かめる先（[`Verification`]）。読めない欄があっても、残りの欄は分かる。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UnreadVerification {
+    pub analysis: Kept<Option<String>>,
+    pub check: Kept<Option<String>>,
+    pub budget: Kept<Option<BudgetKind>>,
+}
+
+impl UnreadVerification {
+    /// どの欄も分かっているときの確かめる先。
+    pub fn known(v: Verification) -> Self {
+        Self {
+            analysis: Kept::Known(v.analysis),
+            check: Kept::Known(v.check),
+            budget: Kept::Known(v.budget),
+        }
+    }
+
+    /// 分かっている欄だけの確かめる先（表示用。分からない欄は空）。
+    pub fn to_known(&self) -> Verification {
+        Verification {
+            analysis: self.analysis.value().cloned().flatten(),
+            check: self.check.value().cloned().flatten(),
+            budget: self.budget.value().copied().flatten(),
+        }
+    }
 }
 
 impl Design {
     /// 読めなかった要求のうち、バジェット `kind` の上限を決めるかもしれないもの。
     pub fn unread_budget_limits(&self, kind: BudgetKind) -> Vec<Target> {
-        self.unread_requirements_with(|r| r.verify.may_be(|v| v.budget == Some(kind)))
+        self.unread_requirements_with(|r| {
+            r.verify.budget.may_be(|b| *b == Some(kind))
+                && r.not_for.as_ref().is_none_or(|n| n.budget != Some(kind))
+        })
     }
 
     /// 読めなかった要求のうち、解析 `analysis` の判定 `key` の基準になるかもしれないもの（[`Design::criterion`] と同じ当て方）。
@@ -66,10 +106,11 @@ impl Design {
             return Vec::new();
         }
         self.unread_requirements_with(|r| {
-            r.verify.may_be(|v| {
-                let check = v.check.as_deref();
-                v.analysis.as_deref() == Some(analysis) && check.is_some_and(|c| key_covers(c, key))
-            })
+            let is_this = |a: &Option<String>| a.as_deref() == Some(analysis);
+            let covers = |c: &Option<String>| c.as_deref().is_some_and(|c| key_covers(c, key));
+            r.verify.analysis.may_be(is_this)
+                && r.verify.check.may_be(covers)
+                && !r.not_for.as_ref().is_some_and(|n| is_this(&n.analysis))
         })
     }
 
@@ -78,12 +119,16 @@ impl Design {
         self.unread_requirements_with(|r| r.input.may_be(|i| *i == Some(input)))
     }
 
-    /// 読めなかった要求を、どの判定の基準にもしない設計（解析の入力を与えるかもしれないことは残す）。
-    /// 要求適合表が、読めた要求を、その要求の制約だけで判定するときに使う。
-    pub fn without_unread_criteria(&self) -> Self {
+    /// 要求適合表が、確かめる先 `verify` の要求を、その要求の制約だけで判定するときの設計。読めなかった要求を、同じバジェットの上限や、
+    /// 同じ解析の判定の基準にはしない（同じ解析の別の判定の基準は、この要求の判定を変えない）。**別の解析の基準とバジェットの上限は、
+    /// 計算の入力として読まれることがあるので残す**（回線余裕の基準を読むデータ量の解析など）。解析の判定全体を確かめる要求（`check` なし）は、
+    /// その解析のどの基準にも左右されるので、何も外さない。
+    pub fn judging(&self, verify: &Verification) -> Self {
         let mut out = self.clone();
-        for r in out.unread_requirements.values_mut() {
-            r.verify = Kept::Known(Verification::default());
+        if verify.budget.is_some() || verify.check.is_some() {
+            for r in out.unread_requirements.values_mut() {
+                r.not_for = Some(verify.clone());
+            }
         }
         out
     }
@@ -390,7 +435,7 @@ mod tests {
             budget: None,
         };
         let known = UnreadRequirement {
-            verify: Kept::Known(verify),
+            verify: UnreadVerification::known(verify),
             input: Kept::Known(None),
             ..Default::default()
         };
@@ -416,9 +461,35 @@ mod tests {
         // 宣言の無い判定は基準を要求から取らないので、要求が読めなくても変わらない
         assert!(d.unread_criteria("comm.link_budget", "other").is_empty());
 
-        let own = d.without_unread_criteria();
-        assert!(own.unread_budget_limits(BudgetKind::Mass).is_empty());
-        assert_eq!(own.unread_inputs(RequirementInput::MissionDuration), any);
+        assert_eq!(d.unread_inputs(RequirementInput::MissionDuration), any);
+    }
+
+    /// 要求 1 件を判定するときは、同じ解析の基準と同じバジェットの上限だけを外す。別の解析が入力として読む基準は残す。
+    #[test]
+    fn judging_a_requirement_keeps_the_unread_criteria_of_other_analyses() {
+        let mut d = Design::default();
+        d.unread_requirements
+            .insert("R_ANY".to_owned(), UnreadRequirement::default());
+        let margin = |d: &Design| d.unread_criteria("comm.link_budget", "margin:s@GS").len();
+        let mass = |d: &Design| d.unread_budget_limits(BudgetKind::Mass).len();
+        let of = |analysis: &str, check: Option<&str>| Verification {
+            analysis: Some(analysis.into()),
+            check: check.map(Into::into),
+            budget: None,
+        };
+        let link = d.judging(&of("comm.link_budget", Some("pfd")));
+        assert_eq!((margin(&link), mass(&link)), (0, 1));
+        let throughput = d.judging(&of("comm.data_throughput", Some("backlog")));
+        assert_eq!(margin(&throughput), 1);
+        // 判定全体を確かめる要求は、その解析のどの基準にも左右される
+        let whole = d.judging(&of("comm.link_budget", None));
+        assert_eq!(margin(&whole), 1);
+        let budget = d.judging(&Verification {
+            budget: Some(BudgetKind::Mass),
+            ..Default::default()
+        });
+        assert_eq!((margin(&budget), mass(&budget)), (1, 0));
+        assert_eq!(budget.unread_budget_limits(BudgetKind::Power).len(), 1);
     }
 
     /// ケースやモードは、中の属性を指す対象でも、それを書くファイルに当たる。別の ID には当たらない。
