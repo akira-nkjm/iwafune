@@ -33,6 +33,22 @@ const DEFAULT_CASE_ANALYSES: &[&str] = &[
     ThermalTransient::ID,
 ];
 
+/// ケースを選ばなければ既定ケースを使う解析か。
+pub(crate) fn uses_default_case(id: &str) -> bool {
+    default_source(id).is_some()
+}
+
+/// 既定ケースの使い方（使わない解析なら None）。
+fn default_source(id: &str) -> Option<CaseSource> {
+    if DEFAULT_CASE_ANALYSES.contains(&id) {
+        Some(CaseSource::Default)
+    } else if id == EnergyBalance::ID || id == Sizing::ID {
+        Some(CaseSource::DefaultAttitude)
+    } else {
+        None
+    }
+}
+
 /// 明示 → 対象解析の既定 → なし。設計が無い given には既定を当てない。
 /// `DefaultAttitude` の ID は姿勢則の参照専用で、解析全体のケースにしてはいけない。
 pub fn effective_case<'a>(
@@ -43,11 +59,7 @@ pub fn effective_case<'a>(
     if let Some(case) = explicit {
         return (Some(case), Some(CaseSource::Explicit));
     }
-    let source = if DEFAULT_CASE_ANALYSES.contains(&id) {
-        CaseSource::Default
-    } else if id == EnergyBalance::ID || id == Sizing::ID {
-        CaseSource::DefaultAttitude
-    } else {
+    let Some(source) = default_source(id) else {
         return (None, None);
     };
     let case = design

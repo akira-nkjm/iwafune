@@ -6,6 +6,7 @@ mod law;
 mod orbit;
 mod orbit_source;
 mod propagation;
+mod settings;
 
 pub use crate::orbit_central::central_body;
 pub use inputs_only::Cruises;
@@ -240,7 +241,11 @@ impl<'a> Context<'a> {
 
     /// 地上局（`ids` が空なら全局）。
     pub fn stations(&self, ids: &[String], m: &mut MissingInputs) -> Vec<GroundStation> {
-        let ground = &self.design.conditions.ground;
+        let ground = if ids.is_empty() {
+            self.all_stations()
+        } else {
+            &self.design.conditions.ground
+        };
         if ground.is_empty() {
             m.push(
                 SettingPath::conditions(&["ground"]),
@@ -299,9 +304,21 @@ impl<'a> Context<'a> {
     /// 効いている姿勢則の表（モード ID → 姿勢則）: 設計の `analysis.aocs.law` に、ケースのフェーズの `[law.<モード>]` を
     /// モードごとに重ねたもの（そのモードの姿勢則をフェーズの値が置き換える）。**姿勢則の表を読むのはここだけ。**
     pub fn laws(&self) -> BTreeMap<&'a str, &'a AttitudeLawSetting> {
-        let design = self.design.analysis.aocs.iter().flat_map(|a| a.law.iter());
+        let design = self.aocs_settings().into_iter().flat_map(|a| a.law.iter());
         let phase = self.phase().into_iter().flat_map(|p| p.law.iter());
         design.chain(phase).map(|(k, v)| (k.as_str(), v)).collect()
+    }
+
+    /// モード `mode` に効いている姿勢則（フェーズの上書きがあればその値で、設計のファイルは読まない）。
+    pub fn law(&self, mode: &str) -> Option<&'a AttitudeLawSetting> {
+        let phase = self.phase().and_then(|p| p.law.get(mode));
+        phase.or_else(|| self.aocs_settings()?.law.get(mode))
+    }
+
+    /// 効いている姿勢則が 1 つでもあるか（フェーズの上書きがあれば、設計のファイルは読まない）。
+    pub fn has_law(&self) -> bool {
+        self.phase().is_some_and(|p| !p.law.is_empty())
+            || self.aocs_settings().is_some_and(|a| !a.law.is_empty())
     }
 
     /// モードの姿勢則の欄の対象（フェーズが上書きしていれば `phases.<ID>.law.<モード>`、なければ `analysis.aocs.law.<モード>`）。
@@ -328,18 +345,15 @@ impl<'a> Context<'a> {
 
     /// 指定モードの姿勢則。モード未指定なら唯一の姿勢則だけを使い、選べなければ不足入力。
     pub fn attitude_law(&self, mode: Option<&str>, m: &mut MissingInputs) -> Option<AttitudeLaw> {
-        let laws = self.laws();
-        let found = match mode {
-            Some(id) => laws.get(id).copied(),
-            None if laws.len() == 1 => laws.values().next().copied(),
-            None => None,
+        let (key, found) = match mode {
+            Some(id) => (Some(id), self.law(id)),
+            None => {
+                let laws = self.laws();
+                let only = laws.iter().next().filter(|_| laws.len() == 1);
+                (only.map(|(id, _)| *id), only.map(|(_, law)| *law))
+            }
         };
         let table = AnalysisSystem::Aocs.setting_path().child(&["law"]);
-        let key = match (mode, found.is_some()) {
-            (Some(id), _) => Some(id),
-            (None, true) => laws.keys().next().copied(),
-            (None, false) => None,
-        };
         self.note(key.map_or_else(|| table.clone().into(), |id| self.law_target(id)));
         let Some(setting) = found else {
             // モード未指定なら姿勢則の表を、指定済みならそのモードの欄を示す。

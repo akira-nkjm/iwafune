@@ -20,12 +20,11 @@ pub(super) struct HeatSources {
 impl HeatSources {
     /// 読めない値は `missing` に足す。
     pub(super) fn read(ctx: &Context<'_>, missing: &mut MissingInputs) -> Self {
-        let Some(settings) = &ctx.design.analysis.thermal else {
-            return Self::default();
-        };
         let mut found = MissingInputs::new();
         let mut parts = checked_into(ctx, &mut found, |ctx, m| {
-            fune_projection::thermal::heat_sources(ctx, settings, m)
+            ctx.thermal_settings()
+                .map(|settings| fune_projection::thermal::heat_sources(ctx, settings, m))
+                .unwrap_or_default()
         });
         let unreadable = unreadable_parts(&found);
         // 読めない値の部品は、残りの値だけで発熱を計算しない（割合が読めないと、RF 出力が消費電力を超える誤りになりうる）
