@@ -276,8 +276,11 @@ fn caption(item: ReportItem) -> Text {
     }
 }
 
-/// 数えられなかった図（理由つきの空の図。中心天体は決まらないので題は項目の名前だけ）。
+/// 作れなかった図（理由つきの空の図。中心天体は決まらないので題は項目の名前だけ）。軌道を作れないフェーズの名前は、作れた図と
+/// 同じように注記に書く。
 fn unavailable(ctx: &Ctx, out: &mut Out, item: ReportItem, reason: &str) {
+    let mut notes = phase_notes(ctx, ctx.orbit_view(), &[]);
+    notes.extend(footer(ctx));
     note_unavailable(out, item, None, reason);
     let caption = match item {
         ReportItem::GroundTrack => Text::ExampleGroundTrack,
@@ -292,7 +295,7 @@ fn unavailable(ctx: &Ctx, out: &mut Out, item: ReportItem, reason: &str) {
         x_label: String::new(),
         panels: Vec::new(),
         shaded: 0,
-        notes: footer(ctx),
+        notes,
         unavailable: Some(tr(ctx.lang, Text::NotAvailable, &[reason])),
     });
 }

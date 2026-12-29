@@ -27,7 +27,7 @@ pub struct ReportExportArgs {
     #[arg(long = "case", value_name = "ID")]
     pub cases: Vec<String>,
     /// Item to export (mass, mode-power, link-budget, thermal-result, thermal-history, power-history, orbit, ground-track, joints; repeat for several).
-    /// Without it, every item (ground-track only if a phase orbits the Earth or the Moon, joints only if the design has a joint)
+    /// Without it, every item (ground-track only if a phase orbits the Earth or the Moon or no orbit can be built, joints only if the design has a joint)
     #[arg(long = "item", value_name = "NAME")]
     pub items: Vec<String>,
     /// Language of headings, captions and notes
