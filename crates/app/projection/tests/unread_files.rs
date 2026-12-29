@@ -412,6 +412,27 @@ fn an_unread_mount_stops_only_the_analyses_that_use_the_pose() {
     }
 }
 
+/// 影を切った太陽電池の解析は、パネルとその取付先だけを使う。関係のない部品が読めなくても同じ入力で計算し、取付先が読めなければ止まる。
+#[test]
+fn a_solar_analysis_without_shadows_needs_only_the_panels_and_their_mounts() {
+    let (id, battery) = ("power.solar_sunlit", "parts/power/BAT.toml");
+    let shadowed = demo_files();
+    let missing = run(&with_unknown_key(&shadowed, battery), id, None).unwrap_err();
+    assert!(names_only(&missing, battery), "{missing:?}");
+
+    let mut files = shadowed;
+    let power = "analysis/power.toml";
+    let text = files.get(power).expect(power).to_owned();
+    files.insert(power, format!("shadowing = false\n{text}"));
+    let written = run(&design_of(&files), id, None);
+    assert!(written.is_ok(), "{written:?}");
+    assert_eq!(run(&with_unknown_key(&files, battery), id, None), written);
+    for part in ["parts/power/SP_PX.toml", "parts/structure/BUS_FRAME.toml"] {
+        let missing = run(&with_unknown_key(&files, part), id, None).unwrap_err();
+        assert!(names_only(&missing, part), "{part}: {missing:?}");
+    }
+}
+
 /// 軌道ビューの区間の一覧は、読めないフェーズを黙って除かない。どのフェーズも読めないときに、フェーズの無い設計とみなさない。
 #[test]
 fn the_orbit_view_keeps_a_leg_for_each_unread_phase() {
