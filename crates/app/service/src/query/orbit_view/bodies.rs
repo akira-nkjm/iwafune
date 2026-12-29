@@ -183,7 +183,7 @@ impl Span {
 /// 日心の図に出す惑星の軌道の半径の、軌道の最大の半径に対する比の上限（外側の惑星まで描かない）。
 const REACH_MARGIN: f64 = 1.15;
 
-/// フレームの描く天体: 中心天体、太陽（中心天体でなければ）、日心なら軌道が届く範囲の惑星、このフレームの印の天体。
+/// フレームの描く天体: 中心天体、太陽（中心天体でなければ）、日心なら地球と、軌道が届く範囲の惑星、このフレームの印の天体。
 fn frame_bodies(
     central: CentralBody,
     span: &Span,
@@ -200,9 +200,11 @@ fn frame_bodies(
                 .iter()
                 .map(|k| central_body(*k))
                 .filter(|b| b.parent() == Some(CentralBody::Sun))
+                // 地球は見通しの線の先なので、軌道が届かなくても描く
                 .filter(|b| {
-                    b.orbit_radius_m()
-                        .is_some_and(|a| a <= REACH_MARGIN * span.max_radius_m)
+                    *b == CentralBody::Earth
+                        || b.orbit_radius_m()
+                            .is_some_and(|a| a <= REACH_MARGIN * span.max_radius_m)
                 })
                 .map(|b| (b, OrbitViewBodyRole::Other)),
         );

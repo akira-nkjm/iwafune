@@ -307,6 +307,23 @@ fn the_companion_ring_is_one_revolution_however_long_the_span() {
     for p in &ring.position_m {
         assert!((3.56e8..4.07e8).contains(&norm(p)), "{p:?}");
     }
+    // 区間の時刻の月の位置は、輪が終わった後も期間の終わりまで続き、始めは輪の始めと重なる
+    let far = f
+        .phases
+        .iter()
+        .find(|p| v.phases[p.phase as usize].id.as_deref() == Some("FAR"))
+        .unwrap();
+    let path = v.phases[far.phase as usize].path.as_ref().unwrap();
+    let [moon] = far.companions.as_slice() else {
+        panic!("{:?}", far.companions);
+    };
+    assert_eq!(moon.body, CentralBody::Moon);
+    assert_eq!(moon.t_s.len(), moon.position_m.len());
+    assert_eq!(moon.t_s[0], 0.0);
+    assert!((moon.t_s.last().unwrap() - path.span_s).abs() < 1e-6 * path.span_s);
+    for p in &moon.position_m {
+        assert!((3.56e8..4.07e8).contains(&norm(p)), "{p:?}");
+    }
     // 組のもう一方（太陽）の列は期間の全体
     let sun = by(OrbitViewRotatingRole::Partner).path.as_ref().unwrap();
     assert!((sun.t_s[0] - from).abs() < 1e-6);

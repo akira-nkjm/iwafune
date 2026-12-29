@@ -269,6 +269,7 @@ pub(super) fn add_figure(
     out.figures.push(Figure {
         item,
         case,
+        subject: None,
         caption,
         file: Some(file),
         x_label: chart.x_label.clone(),
@@ -292,6 +293,7 @@ pub(super) fn unavailable(
     out.figures.push(Figure {
         item,
         case,
+        subject: None,
         caption,
         file: None,
         x_label: String::new(),

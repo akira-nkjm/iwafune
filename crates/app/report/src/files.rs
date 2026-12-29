@@ -20,7 +20,7 @@ pub struct ReportFile {
     pub content: String,
 }
 
-/// 図の SVG のパス（`figs/<項目>-<ケース>.svg`。ケースが無ければ `default`）。
+/// 図の SVG のパス（`figs/<項目>-<ケース>.svg`。ケースが無ければ `default`。軌道と地上軌跡の図は、ケースの所に中心天体）。
 pub fn figure_path(item: &str, case: Option<&str>) -> String {
     format!("{FIGURE_DIR}/{item}-{}.svg", case.unwrap_or("default"))
 }

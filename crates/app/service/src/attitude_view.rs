@@ -21,7 +21,7 @@ pub(crate) fn view(ctx: &Context<'_>, mode: &str) -> AocsAttitudeView {
     let _ = ctx.attitude_law(Some(mode), &mut MissingInputs::new());
     // 姿勢則の種類・欄・軸は、どれも効いている姿勢則（フェーズが上書きしていればフェーズの値）から作る。
     // 種類だけ設計の値だと、上書きされたときに欄・軸と食い違う
-    let effective = ctx.laws().get(mode).copied();
+    let effective = ctx.law(mode);
     let mut view = view_of(&prefix, effective, effective);
     view.overridden_by = ctx
         .phase()

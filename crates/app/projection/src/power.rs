@@ -42,9 +42,7 @@ pub fn mode_load(ctx: &Context<'_>) -> Result<ModeLoadInput, MissingInputs> {
 /// 読めた状態の値だけの表（無ければ空）で残し、対象を名指しして不足入力に記録する。
 pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInput {
     let parts: Vec<ModeLoadPart> = ctx
-        .resolved
-        .parts
-        .values()
+        .parts()
         .filter(|p| has_value(p, "power"))
         .map(|p| ModeLoadPart {
             id: p.id.clone(),
@@ -55,7 +53,7 @@ pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInpu
             states: p.states.clone(),
             power: state_values_written::<Power>(ctx, p, "power", POWER_REASON, m)
                 .unwrap_or_default(),
-            growth_margin: parts::growth(ctx.design, p).map(Fraction::new),
+            growth_margin: parts::growth(ctx, p).map(Fraction::new),
         })
         .collect();
     if parts.is_empty() {
@@ -64,7 +62,7 @@ pub fn mode_load_input(ctx: &Context<'_>, m: &mut MissingInputs) -> ModeLoadInpu
             "No part with a power consumption",
         );
     }
-    if ctx.design.modes.is_empty() {
+    if ctx.ordered_modes().is_empty() {
         m.push(Target::Modes, "Operating modes (modes/<id>.toml)");
     }
     ModeLoadInput {
@@ -132,7 +130,7 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
     let shadowing = crate::structure::shadowing(
         ctx,
         AnalysisSystem::Power,
-        ctx.design.analysis.power.as_ref().and_then(|p| p.shadowing),
+        ctx.power_settings().and_then(|p| p.shadowing),
     );
     let joints = joints::solar_joints(ctx, &panels, shadowing.as_ref(), m);
     SolarArray {
@@ -143,11 +141,7 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
         conversion_efficiency: ctx
             .setting(
                 power_key(&["conversion_efficiency"]),
-                ctx.design
-                    .analysis
-                    .power
-                    .as_ref()
-                    .and_then(|p| p.conversion_efficiency),
+                ctx.power_settings().and_then(|p| p.conversion_efficiency),
             )
             .map(Fraction::new),
         shadowing,
@@ -157,12 +151,7 @@ pub fn solar_array(ctx: &Context<'_>, m: &mut MissingInputs) -> SolarArray {
 /// アルベドの入射（`analysis.power.albedo.enabled = true` のときだけ。書かれていなければオフ）。値は書かれたままで、既定値は解析が持つ。
 /// 中心天体が既定のアルベドを持たず値も無ければ、不足入力にする（熱のアルベドは読まない）。
 fn albedo(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<SolarAlbedo> {
-    let settings = ctx
-        .design
-        .analysis
-        .power
-        .as_ref()
-        .and_then(|p| p.albedo.as_ref());
+    let settings = ctx.power_settings().and_then(|p| p.albedo.as_ref());
     ctx.note(power_key(&["albedo", "enabled"]));
     let settings = settings.filter(|a| a.enabled == Some(true))?;
     ctx.note(power_key(&["albedo", "value"]));
@@ -314,11 +303,7 @@ fn max_duration(
 fn eclipse_load_threshold(ctx: &Context<'_>) -> Option<Fraction> {
     ctx.setting(
         power_key(&["eclipse_load_threshold"]),
-        ctx.design
-            .analysis
-            .power
-            .as_ref()
-            .and_then(|p| p.eclipse_load_threshold),
+        ctx.power_settings().and_then(|p| p.eclipse_load_threshold),
     )
     .map(Fraction::new)
 }
@@ -327,11 +312,7 @@ fn eclipse_load_threshold(ctx: &Context<'_>) -> Option<Fraction> {
 fn base_mode(ctx: &Context<'_>) -> Option<String> {
     ctx.setting(
         power_key(&["base_mode"]),
-        ctx.design
-            .analysis
-            .power
-            .as_ref()
-            .and_then(|p| p.base_mode.clone()),
+        ctx.power_settings().and_then(|p| p.base_mode.clone()),
     )
 }
 
@@ -341,6 +322,7 @@ fn attitude_timeline(
     analysis: &str,
     m: &mut MissingInputs,
 ) -> Result<Option<TimelineSpec>, MissingInputs> {
+    ctx.read_default_case(analysis);
     let (attitude_case, _) = crate::case_policy::effective_case(
         Some(ctx.design),
         analysis,
@@ -375,7 +357,7 @@ fn power_orbits(ctx: &Context<'_>) -> Option<u32> {
     timeline::series_orbits(
         ctx,
         power_key(&["orbits"]),
-        ctx.design.analysis.power.as_ref().and_then(|p| p.orbits),
+        ctx.power_settings().and_then(|p| p.orbits),
     )
 }
 
@@ -390,7 +372,7 @@ fn batteries(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<EnergyBalanceBatte
         return Vec::new();
     }
     let why = "Battery values";
-    let settings = ctx.design.analysis.power.as_ref();
+    let settings = ctx.power_settings();
     // 許容する DoD は要求が持つ（`power.energy_balance` の `dod`。`power.sizing` も同じ基準を読む）。無ければ入力不足
     let dod = m.need(
         ctx.criterion("power.energy_balance", "dod").map(|c| c.si),
@@ -434,7 +416,7 @@ fn mode_law(
     mode: &str,
     m: &mut MissingInputs,
 ) -> Option<sat_astro::attitude::AttitudeLaw> {
-    let law = *ctx.laws().get(mode)?;
+    let law = ctx.law(mode)?;
     ctx.note(ctx.law_target(mode));
     ctx.complete_law(mode, law, m)
 }

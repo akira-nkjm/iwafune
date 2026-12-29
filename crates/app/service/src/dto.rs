@@ -63,12 +63,13 @@ pub use kpi::{FillBasis, FillRatio, KpiDef, KpiKey, KpiTally, KpiView, OverviewK
 pub use maneuver::{ManeuverTargetView, ManeuverText, ManeuverView};
 pub use orbit_view::{
     OrbitView, OrbitViewBodies, OrbitViewBody, OrbitViewBodyPath, OrbitViewBodyRole,
-    OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewEclipse, OrbitViewEclipseKind,
-    OrbitViewEvent, OrbitViewEventKind, OrbitViewFootprint, OrbitViewFrame, OrbitViewGroundTrack,
-    OrbitViewKind, OrbitViewLimits, OrbitViewManeuver, OrbitViewName, OrbitViewPath,
-    OrbitViewPhase, OrbitViewPhaseKind, OrbitViewRange, OrbitViewReadouts, OrbitViewRotatingBody,
-    OrbitViewRotatingFrame, OrbitViewRotatingMark, OrbitViewRotatingPhase, OrbitViewRotatingRole,
-    OrbitViewStation, OrbitViewStationVisibility, OrbitViewVisibilityInterval,
+    OrbitViewCompanionPath, OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewEarthSight,
+    OrbitViewEclipse, OrbitViewEclipseKind, OrbitViewEvent, OrbitViewEventKind, OrbitViewFootprint,
+    OrbitViewFrame, OrbitViewGroundTrack, OrbitViewHiddenInterval, OrbitViewKind, OrbitViewLimits,
+    OrbitViewManeuver, OrbitViewName, OrbitViewPath, OrbitViewPhase, OrbitViewPhaseKind,
+    OrbitViewRange, OrbitViewReadouts, OrbitViewRotatingBody, OrbitViewRotatingFrame,
+    OrbitViewRotatingMark, OrbitViewRotatingPhase, OrbitViewRotatingRole, OrbitViewStation,
+    OrbitViewStationVisibility, OrbitViewVisibilityInterval,
 };
 pub use phase::{PhaseFieldView, PhaseLawView, PhaseText, PhaseView};
 pub use requirement::{

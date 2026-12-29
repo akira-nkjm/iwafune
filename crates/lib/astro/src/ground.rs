@@ -11,11 +11,13 @@ use crate::timeline::sample_times;
 use sat_units::typed::{Angle, Length, Qty, Time};
 use serde::{Deserialize, Serialize};
 
+mod coastline;
 mod earth_range;
 mod footprint;
 mod ground_track;
 mod station_range;
 
+pub use coastline::{coastline_deg, coastline_unit_sphere};
 pub use earth_range::{EarthRange, earth_range, earth_range_with_sep};
 pub use footprint::{footprint_circle, footprint_radius_rad};
 pub use ground_track::{GroundTrackPoint, ground_track, ground_track_of};

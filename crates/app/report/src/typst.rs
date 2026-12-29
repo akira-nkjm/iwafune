@@ -58,6 +58,8 @@ fn section(s: &mut String, item: Item, data: &ReportData) {
         Item::ThermalResult => (Text::ExampleThermalResult, "thermal-result"),
         Item::ThermalHistory => (Text::ExampleThermalHistory, "thermal-history"),
         Item::PowerHistory => (Text::ExamplePowerHistory, "power-history"),
+        Item::Orbit => (Text::ExampleOrbit, "orbit-figure"),
+        Item::GroundTrack => (Text::ExampleGroundTrack, "ground-track"),
         Item::Joints => (Text::ExampleJoints, "joint-table"),
     };
     let title = tr(data.lang, heading, &[]);

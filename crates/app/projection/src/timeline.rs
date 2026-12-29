@@ -17,19 +17,18 @@ pub fn case_mode_id(ctx: &Context<'_>) -> Option<String> {
 
 /// 姿勢則が書かれているモード（ケースがあればそのモードだけ）。
 pub fn modes_with_law(ctx: &Context<'_>) -> Vec<String> {
-    let laws = ctx.laws();
-    if laws.is_empty() {
+    if !ctx.has_law() {
         return Vec::new();
     }
-    match case_mode_id(ctx) {
-        Some(id) => vec![id],
-        None => ctx
-            .ordered_modes()
-            .into_iter()
-            .filter(|mode| laws.contains_key(mode.id.as_str()))
-            .map(|mode| mode.id.to_string())
-            .collect(),
+    if let Some(id) = case_mode_id(ctx) {
+        return vec![id];
     }
+    let laws = ctx.laws();
+    ctx.ordered_modes()
+        .into_iter()
+        .filter(|mode| laws.contains_key(mode.id.as_str()))
+        .map(|mode| mode.id.to_string())
+        .collect()
 }
 
 /// 時系列の周回数（ケースの `orbits`、なければ解析の設定 `setting`（値 `value`）。どちらも無ければ `None` で、既定は解析）。

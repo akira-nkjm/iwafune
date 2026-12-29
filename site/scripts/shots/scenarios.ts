@@ -88,6 +88,14 @@ export const SCENARIOS: Record<string, Scenario> = {
       await settle();
     },
   },
+  // 軌道ビューアー: フェーズの一覧・3D の地球と軌道・読み出し・時刻のスライダー。縦に長いので、画面を高くして 1 枚に収める。
+  "conditions-orbit-viewer": {
+    height: 1020,
+    steps: async ({ page, label, settle }) => {
+      await waitForCanvas(page, label);
+      await settle();
+    },
+  },
   // 部品の詳細: 属性の表から下の Placement のセクションまでを見せる（詳細のパネルを Placement の所まで動かす）。
   "design-components-cam": {
     steps: async ({ page, settle }) => {
