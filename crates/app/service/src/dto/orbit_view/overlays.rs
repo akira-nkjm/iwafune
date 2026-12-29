@@ -27,6 +27,23 @@ pub struct OrbitViewDistances {
     pub light_time_range: OrbitViewRange,
 }
 
+/// 日心の軌道の、地球への見通し。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewEarthSight {
+    /// 地球が太陽に隠れて見えない区間（時刻の順。空ならいつも見える）
+    pub hidden: Vec<OrbitViewHiddenInterval>,
+}
+
+/// 地球が見えない区間（軌道と同じくフェーズの開始からの秒と、日付 [ISO 8601、UTC]）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct OrbitViewHiddenInterval {
+    pub start_s: f64,
+    pub end_s: f64,
+    pub start: String,
+    pub end: String,
+    pub duration: QuantityView,
+}
+
 /// 地球まわりの表示用データ。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct OrbitViewEarthOverlay {

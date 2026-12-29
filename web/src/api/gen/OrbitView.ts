@@ -4,6 +4,7 @@ import type { OrbitViewEclipse } from "./OrbitViewEclipse";
 import type { OrbitViewEvent } from "./OrbitViewEvent";
 import type { OrbitViewFrame } from "./OrbitViewFrame";
 import type { OrbitViewLimits } from "./OrbitViewLimits";
+import type { OrbitViewManeuver } from "./OrbitViewManeuver";
 import type { OrbitViewPhase } from "./OrbitViewPhase";
 import type { OrbitViewRotatingFrame } from "./OrbitViewRotatingFrame";
 import type { OrbitViewStation } from "./OrbitViewStation";
@@ -23,4 +24,8 @@ phases: Array<OrbitViewPhase>, eclipses: Array<OrbitViewEclipse>, events: Array<
 /**
  * 回転座標系（見せる意味のある組だけ。規則は `sat_analysis::orbit::view::rotating_pairs`。無ければ空）
  */
-rotating_frames: Array<OrbitViewRotatingFrame>, stations: Array<OrbitViewStation>, limits: OrbitViewLimits, };
+rotating_frames: Array<OrbitViewRotatingFrame>, stations: Array<OrbitViewStation>, 
+/**
+ * どの区間の軌道にも使われていない、日付の無いマヌーバ（実行の順。時刻が決まらず印にできないので、名前と ΔV だけ）
+ */
+undated_maneuvers: Array<OrbitViewManeuver>, limits: OrbitViewLimits, };

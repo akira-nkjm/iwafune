@@ -1,8 +1,16 @@
 import { useMemo } from "react";
-import type { OrbitView, OrbitViewBody, OrbitViewFrame, OrbitViewPath } from "@/api/types";
+import type {
+  OrbitView,
+  OrbitViewBody,
+  OrbitViewFrame,
+  OrbitViewName,
+  OrbitViewPath,
+} from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { EquiPlane } from "./EquiPlane";
 import {
+  type EarthSight,
+  earthSightAt,
   type HelioMark,
   helioCentral,
   helioMarks,
@@ -30,6 +38,7 @@ interface DrawingProps {
   sun: OrbitViewBody | undefined;
   /** 時刻の宇宙機の位置（黄道の座標）。時刻を動かす区間が無ければ null */
   craft: Vec3 | null;
+  sight: EarthSight | null;
   current: number | null;
 }
 
@@ -59,7 +68,8 @@ export function HeliocentricDrawing({
   const paths = useMemo(() => shownEclipticPaths(view, enabled), [view, enabled]);
   const planets = planetsNow(view, rings, current, t);
   const craft = current === null ? null : spacecraftAt(view, current, t);
-  const props: DrawingProps = { view, paths, planets, marks, sun, craft, current };
+  const sight = earthSightAt(view, planets, current, t);
+  const props: DrawingProps = { view, paths, planets, marks, sun, craft, sight, current };
   return dim === "plane" ? (
     <div className="overflow-hidden rounded-control border border-line">
       <PlaneDrawing {...props} />
@@ -73,6 +83,11 @@ export function HeliocentricDrawing({
       <SpaceDrawing {...props} />
     </section>
   );
+}
+
+/** 天体の表示名 */
+function bodyName(b: { name: OrbitViewName }) {
+  return localized(b.name.label, b.name.label_en);
 }
 
 /** 印の名前（出発・通過・到着の別と天体の名前を添える） */
@@ -91,7 +106,7 @@ function markName(
   }
 }
 
-function PlaneDrawing({ view, paths, planets, marks, sun, craft, current }: DrawingProps) {
+function PlaneDrawing({ view, paths, planets, marks, sun, craft, sight, current }: DrawingProps) {
   const m = useT().conditions.viewer.helio;
   const layers = useMemo(() => orbitLayers(paths, view.eclipses, toPlane), [paths, view.eclipses]);
   const rings = useMemo(() => planets.map((p) => toPlane(p.planet.ring)), [planets]);
@@ -120,24 +135,32 @@ function PlaneDrawing({ view, paths, planets, marks, sun, craft, current }: Draw
         point: [mk.position[0], mk.position[1]],
       }))}
       origin={{
-        name: sun ? localized(sun.name.label, sun.name.label_en) : "",
+        name: sun ? bodyName(sun) : "",
         radius: sun?.radius.si ?? 0,
         tone: "gold",
       }}
       bodies={planets.map(({ planet, at }) => ({
         key: planet.body,
-        name: localized(planet.name.label, planet.name.label_en),
+        name: bodyName(planet),
         point: at ? [at[0], at[1]] : null,
       }))}
       satellite={
         craft && current !== null ? { point: [craft[0], craft[1]], tone: phaseTone(current) } : null
+      }
+      sight={
+        sight && {
+          from: [sight.from[0], sight.from[1]],
+          to: [sight.to[0], sight.to[1]],
+          blocked: sight.blocked,
+        }
       }
       window={window}
     />
   );
 }
 
-function SpaceDrawing({ view, paths, planets, marks, sun, craft, current }: DrawingProps) {
+function SpaceDrawing({ view, paths, planets, marks, sun, craft, sight, current }: DrawingProps) {
+  const m = useT().conditions.viewer.helio;
   // 場面の座標は、軌道の広がりを SCENE_EXTENT にそろえる（拡大率を掛けるだけ。太陽は目印として下げ止めた大きさで描く）
   const k = useMemo(() => {
     const far = Math.max(
@@ -152,15 +175,7 @@ function SpaceDrawing({ view, paths, planets, marks, sun, craft, current }: Draw
     [paths, view.eclipses, k],
   );
   const rings = useMemo(() => planets.map((p) => scale3(p.planet.ring, k)), [planets, k]);
-  const markPoints = useMemo(
-    () =>
-      scale3(
-        marks.map((mk) => mk.position),
-        k,
-      ),
-    [marks, k],
-  );
-  const here = planets.flatMap(({ at }) => (at ? scale3([at], k) : []));
+  const one = (p: Vec3) => scale3([p], k)[0] ?? p;
   return (
     <LazySpaceView
       layers={layers}
@@ -170,29 +185,17 @@ function SpaceDrawing({ view, paths, planets, marks, sun, craft, current }: Draw
       central={{
         radius: Math.max((sun?.radius.si ?? 0) * k, SCENE_EXTENT * SUN_MIN_RATIO),
         tone: "gold",
+        name: sun ? bodyName(sun) : undefined,
       }}
       rings={rings}
-      marks={markPoints}
-      bodies={here}
+      marks={marks.map((mk) => ({ name: markName(m.mark, mk), position: one(mk.position) }))}
+      bodies={planets.flatMap(({ planet, at }) =>
+        at ? [{ name: bodyName(planet), position: one(at) }] : [],
+      )}
+      sight={sight && { ...sight, from: one(sight.from), to: one(sight.to) }}
       satellite={
-        craft && current !== null
-          ? { position: scale3([craft], k)[0] ?? craft, tone: phaseTone(current) }
-          : null
+        craft && current !== null ? { position: one(craft), tone: phaseTone(current) } : null
       }
     />
-  );
-}
-
-/** 3D の図に添える天体の名前の一覧（3D は名前を描けないので、太陽と惑星の名前を文字で挙げる） */
-export function HelioBodyNames({ view, frame }: { view: OrbitView; frame: OrbitViewFrame }) {
-  const m = useT().conditions.viewer.helio;
-  const sun = helioCentral(view, frame);
-  const names = [sun, ...helioPlanets(view, frame)]
-    .flatMap((b) => (b ? [localized(b.name.label, b.name.label_en)] : []))
-    .join(", ");
-  return (
-    <p className="text-ink-3 text-xs" data-testid="helio-bodies">
-      {m.bodies}: {names}
-    </p>
   );
 }

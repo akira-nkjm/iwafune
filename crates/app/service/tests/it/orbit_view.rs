@@ -219,8 +219,13 @@ fn the_demo_frames_bodies_stations_and_eclipses() {
         assert!(0.0 <= e.start_s && e.start_s < e.end_s && e.end_s <= span);
         assert_eq!(e.caster, CentralBody::Earth);
     }
-    // 日付つきのマヌーバが無いデモには印が無い
+    // 日付つきのマヌーバが無いデモには印が無く、マヌーバは印にならないものの一覧に実行の順で並ぶ（ΔV つき）
     assert!(v.events.is_empty());
+    let undated: Vec<_> = v.undated_maneuvers.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(undated, ["RAISE", "DEORBIT"]);
+    assert!(v.undated_maneuvers.iter().all(|m| m.delta_v.is_some()));
+    // 地球のまわりの軌道には、地球への見通しが無い
+    assert!(v.phases.iter().all(|p| p.earth_sight.is_none()));
 }
 
 #[test]
@@ -270,6 +275,10 @@ fn a_heliocentric_transfer_gets_the_ecliptic_view_marks_and_planets() {
         d.light_time_range
     );
     assert_eq!(d.light_time.len(), path.t_s.len());
+    // 火星までの 10 か月の巡航では、地球は太陽の向こうへ回らない
+    assert!(cruise.earth_sight.as_ref().unwrap().hidden.is_empty());
+    // 印のあるマヌーバは、日付の無いものの一覧に入らない
+    assert!(v.undated_maneuvers.iter().all(|m| m.id != "MARS_TRANSFER"));
     let sun_frame = v
         .frames
         .iter()

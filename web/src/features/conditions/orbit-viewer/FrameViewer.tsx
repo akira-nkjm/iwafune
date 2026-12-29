@@ -9,8 +9,7 @@ import type {
 import { localized, useT } from "@/i18n";
 import { Segmented } from "@/kit/selection/Segmented";
 import { Switch } from "@/kit/selection/Switch";
-import { HelioBodyNames } from "./HeliocentricDrawing";
-import { PhaseList } from "./PhaseList";
+import { PhaseList, UndatedManeuvers } from "./PhaseList";
 import { RotatingNotes } from "./RotatingDrawing";
 import { type PlaneDim, partnerOf, rotatingFramesOf, type ViewMode } from "./rotating-model";
 import { TimeControl } from "./TimeControl";
@@ -184,6 +183,7 @@ export function FrameViewer({
           onPick={pick}
           onFrame={onFrame}
         />
+        <UndatedManeuvers view={view} />
       </aside>
       <section className="flex min-w-0 flex-col gap-3">
         {modes.length > 1 && (
@@ -282,9 +282,6 @@ export function FrameViewer({
           />
         ) : (
           <p className="text-ink-3 text-xs">{caption(shown, m, !!phase?.earth_overlay)}</p>
-        )}
-        {shown === "heliocentric" && planeDim === "3d" && (
-          <HelioBodyNames view={view} frame={frame} />
         )}
       </section>
     </div>

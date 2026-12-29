@@ -56,6 +56,8 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
     assert!(summary.contains("Sun–Earth rotating frame"));
     assert!(summary.contains("Ground station visibility over sampled spans"));
     assert!(summary.contains("Total visible"));
+    assert!(summary.contains("Maneuvers without a date"), "{summary}");
+    assert!(summary.contains("DEORBIT"), "{summary}");
     assert!(
         summary.contains(
             overlay["visibility"][0]["total_visible"]["display"]
@@ -115,6 +117,8 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
         .unwrap();
     let summary = String::from_utf8(text.stdout).unwrap();
     assert!(summary.contains("One-way light time"), "{summary}");
+    assert!(summary.contains("Hidden by the Sun"), "{summary}");
+    assert!(summary.contains("never"), "{summary}");
     let farthest = distances["light_time_range"]["max"]["display"]
         .as_str()
         .unwrap();

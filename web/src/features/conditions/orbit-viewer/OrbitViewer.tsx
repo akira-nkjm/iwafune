@@ -7,7 +7,7 @@ import { Empty } from "@/kit/feedback/Empty";
 import { SkeletonPanel } from "@/kit/feedback/Loading";
 import { QueryState } from "@/kit/feedback/QueryState";
 import { FrameViewer, type ViewerInitial } from "./FrameViewer";
-import { PhaseList } from "./PhaseList";
+import { PhaseList, UndatedManeuvers } from "./PhaseList";
 import { isViewable, viewableIndices, viewerFrames } from "./view-model";
 
 /**
@@ -65,7 +65,7 @@ export function ViewerBody({
   );
 }
 
-/** 描けるフェーズが無いときの表示: 描けない理由（不足入力と直し方・サンプルの失敗） */
+/** 描けるフェーズが無いときの表示: 描けない理由（不足入力と直し方・サンプルの失敗）と、日付の無いマヌーバ */
 function ViewerEmpty({ view, design }: { view: OrbitView; design: DesignView | undefined }) {
   const m = useT().conditions.viewer;
   const reasons = view.phases
@@ -74,11 +74,17 @@ function ViewerEmpty({ view, design }: { view: OrbitView; design: DesignView | u
       const p = view.phases[i];
       return p !== undefined && !isViewable(p);
     });
-  if (reasons.length === 0) return <Empty>{m.none}</Empty>;
+  if (reasons.length === 0)
+    return (
+      <div className="flex flex-col gap-3">
+        <Empty>{m.none}</Empty>
+        <UndatedManeuvers view={view} />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-3">
       <p className="text-ink-3 text-sm">{m.empty}</p>
-      <div className="max-w-xl">
+      <div className="max-w-xl space-y-3">
         <PhaseList
           view={view}
           indices={reasons}
@@ -88,6 +94,7 @@ function ViewerEmpty({ view, design }: { view: OrbitView; design: DesignView | u
           onToggle={noop}
           onPick={noop}
         />
+        <UndatedManeuvers view={view} />
       </div>
     </div>
   );
