@@ -26,7 +26,7 @@ pub(super) fn joints(
         .collect();
     let mut moved: BTreeMap<_, (Option<&str>, Vec<String>)> = BTreeMap::new();
     for part in parts {
-        let chain = pose::moving_joints(ctx.resolved, part);
+        let chain = pose::moving_joints(ctx.mounted(part), part);
         for (i, &id) in chain.iter().enumerate() {
             let (_, attached) = moved
                 .entry(id)

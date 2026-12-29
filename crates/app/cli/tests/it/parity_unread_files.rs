@@ -167,6 +167,8 @@ fn an_unread_mode_is_named_where_modes_are_used() {
         &["analyze", "power.energy_balance"],
         &["mode", "view", "power"],
         &["mode", "view", "aocs"],
+        &["mode", "view", "cdh"],
+        &["mode", "view", "thermal"],
     ] {
         let (code, text) = run(&root, args);
         assert_eq!(code, Some(1), "{args:?}");

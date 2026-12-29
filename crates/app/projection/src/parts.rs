@@ -208,7 +208,7 @@ pub fn direction_body(
 ) -> Option<Vec3> {
     let v = m.need(ctx.vec3(p, attr), Target::attr(&p.id, attr), reason)?;
     Some(pose::to_body(
-        ctx.resolved,
+        ctx.mounted(&p.id),
         &p.id,
         Vec3::new(v[0], v[1], v[2]),
     ))

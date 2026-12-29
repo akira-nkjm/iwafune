@@ -101,16 +101,24 @@ impl Decoder<'_> {
     }
 
     /// 形が合わずに飛ばす部品・カタログ品のファイルから、種別を知るためのキーだけを拾う（`Design::unread_heads`）。
+    /// 構文の誤りなら拾えない。同じ ID の読めないファイルが複数あって違うことを書いていれば、どちらを使うはずだったか分からないので、種別は不明とする。
     fn keep_head(&mut self, path: &str, entity: EntityKey) {
-        let Some(table) = self.text(path).and_then(|t| t.parse::<toml::Table>().ok()) else {
-            return;
-        };
+        let text = self.text(path).and_then(|t| t.parse::<toml::Table>().ok());
+        let table = text.unwrap_or_default();
         let written = |key: &str| table.get(key).and_then(toml::Value::as_str);
         let head = UnreadHead {
             kind: written("kind").map(Id::new),
             catalog: written("catalog").map(Into::into),
         };
-        self.design.unread_heads.insert(entity, head);
+        self.design
+            .unread_heads
+            .entry(entity)
+            .and_modify(|first| {
+                if *first != head {
+                    *first = UnreadHead::default();
+                }
+            })
+            .or_insert(head);
     }
 
     /// ディレクトリの下に置けるエンティティ（カタログ品・出典）のファイル 1 つの置き場所の検査。

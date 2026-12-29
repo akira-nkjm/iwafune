@@ -50,7 +50,7 @@ fn carriers(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<ConeCarrier> {
         for row in CARRIERS.iter().filter(|r| r.roles.contains(&role)) {
             // 軸や半頂角が無い担い手は不足入力にせず、解析が理由つきで一覧に残す（書かれているのに読めない頂点とノズルは `m` に残る）
             for cone in part_cones(ctx, p, row, m) {
-                let to_body = |v| to_body(ctx.resolved, &p.id, v);
+                let to_body = |v| to_body(ctx.mounted(&p.id), &p.id, v);
                 out.push(ConeCarrier {
                     id: p.id.clone(),
                     kind: cone.kind,
@@ -60,7 +60,7 @@ fn carriers(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<ConeCarrier> {
                     axis: cone.axis.map(to_body),
                     half_angle: cone.half_angle.map(Qty::from_raw),
                     mount_ancestors: ctx
-                        .resolved
+                        .mounted(&p.id)
                         .mount_ancestors(&p.id)
                         .into_iter()
                         .map(str::to_owned)

@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 pub fn swept_joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<SweptJoint> {
     let mut moves: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for p in ctx.parts() {
-        for joint in pose::moving_joints(ctx.resolved, &p.id) {
+        for joint in pose::moving_joints(ctx.mounted(&p.id), &p.id) {
             moves.entry(joint).or_default().push(p.id.clone());
         }
     }

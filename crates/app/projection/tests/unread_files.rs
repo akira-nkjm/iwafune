@@ -170,7 +170,7 @@ fn a_cruise_after_a_change_of_the_central_body_does_not_need_the_unread_orbit() 
             "after = \"TO_MARS\"\n",
         ),
     );
-    let trajectory = |files: &FileSet, maneuver: &str, unread: bool| {
+    let trajectory = |files: &FileSet, maneuver: &str, unread: Option<&str>| {
         let mut files = files.clone();
         files.insert(
             "phases/CRUISE.toml",
@@ -179,10 +179,9 @@ fn a_cruise_after_a_change_of_the_central_body_does_not_need_the_unread_orbit() 
             ),
         );
         files.insert("cases/cruise.toml", "id = \"cruise\"\nphase = \"CRUISE\"\n");
-        let design = if unread {
-            with_unknown_key(&files, "conditions/orbit.toml")
-        } else {
-            design_of(&files)
+        let design = match unread {
+            Some(file) => with_unknown_key(&files, file),
+            None => design_of(&files),
         };
         let resolved = fune_model::resolve(&design);
         let ctx = Context::new(&design, &resolved, Some("cruise")).unwrap();
@@ -193,11 +192,23 @@ fn a_cruise_after_a_change_of_the_central_body_does_not_need_the_unread_orbit() 
         let paths: Vec<String> = missing.into_vec().into_iter().map(|m| m.path).collect();
         (t.map(|t| format!("{t:?}")), paths)
     };
-    let (written, missing) = trajectory(&files, "TO_EARTH", false);
+    let (written, missing) = trajectory(&files, "TO_EARTH", None);
     assert!(written.is_some() && missing.is_empty(), "{missing:?}");
-    assert_eq!(trajectory(&files, "TO_EARTH", true), (written, Vec::new()));
+    assert_eq!(
+        trajectory(&files, "TO_EARTH", Some("conditions/orbit.toml")),
+        (written, Vec::new())
+    );
     // 最初の遷移の出発の天体は、設計の軌道から決まる
-    assert_eq!(trajectory(&files, "TO_MARS", true).1, ["conditions.orbit"]);
+    assert_eq!(
+        trajectory(&files, "TO_MARS", Some("conditions/orbit.toml")).1,
+        ["conditions.orbit"]
+    );
+    // 前のマヌーバが読めなければ、出発の天体が決まらない
+    let before = "maneuvers/TO_MARS.toml";
+    assert_eq!(
+        trajectory(&files, "TO_EARTH", Some(before)).1,
+        ["maneuvers.TO_MARS"]
+    );
 }
 
 /// 理由は、ファイルの名前と行と、`fune check` の診断のコードを示す。構文の誤りも同じ扱い。
@@ -338,4 +349,91 @@ fn the_selected_case_names_its_unread_file() {
             .starts_with("cases/hot_imaging.toml, line 1: "),
         "{missing:?}"
     );
+}
+
+/// 不足入力のうち、ファイル `file` を名指しするものだけが並ぶか。
+fn names_only(missing: &[MissingInput], file: &str) -> bool {
+    let at = format!("{file}, line 1: ");
+    missing.len() == 1 && missing[0].reason.starts_with(&at)
+}
+
+/// ケースのフェーズが読めなければ、そこに書かれた形態が分からないので、基準の配置で計算しない。フェーズを使わない実行は止まらない。
+#[test]
+fn an_unread_phase_stops_the_analyses_that_take_the_configuration_from_it() {
+    let phase = "phases/NOMINAL_OPS.toml";
+    let design = with_unknown_key(&demo_files(), phase);
+    let id = "structure.mass_properties";
+    let missing = run(&design, id, Some("hot_imaging")).unwrap_err();
+    assert!(names_only(&missing, phase), "{missing:?}");
+    assert!(run(&design, id, None).is_ok());
+}
+
+/// 質量だけを使う解析（外形は任意）も、読めない部品を除いた質量で計算しない。
+#[test]
+fn a_total_mass_does_not_leave_out_an_unread_part() {
+    let mut files = demo_files();
+    let propulsion = |f: &str| {
+        ["parts/propulsion/", "maneuvers/", "analysis/propulsion"]
+            .iter()
+            .any(|dir| f.starts_with(dir))
+    };
+    let removed: Vec<String> = files
+        .paths()
+        .filter(|f| propulsion(f))
+        .map(Into::into)
+        .collect();
+    for file in removed {
+        files.remove(&file);
+    }
+    let orbit = "conditions/orbit.toml";
+    let text = files.get(orbit).expect(orbit).to_owned();
+    let area = "[decay]\ndrag_area = { value = 0.05, unit = \"m^2\" }\n";
+    files.insert(orbit, format!("{text}\n{area}"));
+    let id = "orbit.decay";
+    assert!(run(&design_of(&files), id, None).is_ok());
+    let part = "parts/power/BAT.toml";
+    let missing = run(&with_unknown_key(&files, part), id, None).unwrap_err();
+    assert!(names_only(&missing, part), "{missing:?}");
+}
+
+/// 取付先のファイルが読めないときは、位置や姿勢を使う解析だけを止める。属性だけを読む解析は、同じ入力で計算する。
+#[test]
+fn an_unread_mount_stops_only_the_analyses_that_use_the_pose() {
+    let files = demo_files();
+    let frame = "parts/structure/BUS_FRAME.toml";
+    let (written, unread) = (design_of(&files), with_unknown_key(&files, frame));
+    let link = run(&unread, "comm.link_budget", None);
+    assert!(link.is_ok(), "{link:?}");
+    assert_eq!(link, run(&written, "comm.link_budget", None));
+    for id in ["power.orbit_generation", "aocs.sensor_fov"] {
+        let ok = run(&written, id, Some("hot_imaging")).is_ok();
+        let missing = run(&unread, id, Some("hot_imaging")).unwrap_err();
+        assert!(ok && names_only(&missing, frame), "{id}: {missing:?}");
+    }
+}
+
+/// 軌道ビューの区間の一覧は、読めないフェーズを黙って除かない。どのフェーズも読めないときに、フェーズの無い設計とみなさない。
+#[test]
+fn the_orbit_view_keeps_a_leg_for_each_unread_phase() {
+    let mut files = demo_files();
+    let legs = |files: &FileSet| {
+        let design = design_of(files);
+        let resolved = fune_model::resolve(&design);
+        let legs = fune_projection::orbit_view::legs(&Context::bare(&design, &resolved));
+        let row = |l: fune_projection::orbit_view::ViewLeg| {
+            let unread = |m: MissingInputs| names_only(&m.into_vec(), "phases/LEOP.toml");
+            (l.phase, l.orbit.is_ok(), l.orbit.err().is_some_and(unread))
+        };
+        legs.into_iter().map(row).collect::<Vec<_>>()
+    };
+    let leg = |id: &str, ok: bool| (Some(id.to_owned()), ok, !ok);
+    let text = files.get("phases/LEOP.toml").unwrap().to_owned();
+    files.insert("phases/LEOP.toml", format!("some_future_key = 1\n{text}"));
+    let rest = [leg("NOMINAL_OPS", true), leg("DISPOSAL", true)];
+    assert_eq!(legs(&files), [&rest[..], &[leg("LEOP", false)]].concat());
+    files.remove("phases/NOMINAL_OPS.toml");
+    files.remove("phases/DISPOSAL.toml");
+    assert_eq!(legs(&files), [leg("LEOP", false)]);
+    files.remove("phases/LEOP.toml");
+    assert_eq!(legs(&files), [(None, true, false)]);
 }

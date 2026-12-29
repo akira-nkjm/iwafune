@@ -192,7 +192,7 @@ impl Ties {
         if let Some((_, panel)) = self.overrides.iter().find(|(p, _)| p == part) {
             return Some(Tie::Panel(panel.clone()));
         }
-        ctx.resolved
+        ctx.mounted(part)
             .mount_ancestors(part)
             .into_iter()
             .find_map(|a| {

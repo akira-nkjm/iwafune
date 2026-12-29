@@ -124,10 +124,9 @@ impl Design {
         self.unread_settings().find(|(file, _)| holds(file, path))
     }
 
-    /// 部品 `part` を組み立てるのに要るのに、読めなかったファイル: 部品と、選んだカタログ品と、種別（継承元を含む）、
-    /// それに取付をたどった先の部品（姿勢が決まらない）。
-    pub fn unread_behind(&self, part: &str) -> Vec<&Target> {
-        let mut out = self.unread_definition(part);
+    /// 部品 `part` の取付をたどった先の部品の、読めなかったファイル（あれば `part` の機体座標の姿勢が決まらない）。
+    pub fn unread_mounts(&self, part: &str) -> Vec<&Target> {
+        let mut out = Vec::new();
         let mut seen = BTreeSet::from([part]);
         let mut at = part;
         while let Some(on) = self.parts.get(at).and_then(|p| p.mount.as_ref()) {
@@ -162,7 +161,8 @@ impl Design {
         self.unread_file(target).map(|(file, _)| file)
     }
 
-    fn unread_definition(&self, part: &str) -> Vec<&Target> {
+    /// 部品 `part` を組み立てるのに要るのに、読めなかったファイル: 部品と、選んだカタログ品と、種別（継承元を含む）。
+    pub fn unread_definition(&self, part: &str) -> Vec<&Target> {
         let (kind, catalog) = self.head_of(part);
         let item = catalog.map(|c| Target::Catalog {
             id: c.to_string(),
@@ -218,11 +218,13 @@ impl Design {
     }
 
     fn may_have_role(&self, part: &str, roles: &[Role]) -> bool {
-        match self.head_of(part).0 {
-            Some(kind) if self.unread_kind(kind).is_none() => {
-                self.kind_role(kind).is_some_and(|r| roles.contains(&r))
-            }
-            _ => true,
+        let Some(kind) = self.head_of(part).0 else {
+            return true;
+        };
+        // 役割は近い種別のものが勝つので、読めない継承元より手前に書かれていれば決まっている
+        match self.kind_role(kind) {
+            Some(role) => roles.contains(&role),
+            None => self.unread_kind(kind).is_some(),
         }
     }
 }
@@ -349,6 +351,23 @@ mod tests {
             d.unread_parts(Some(&[Role::Transceiver])),
             [&part_file("UNKNOWN")]
         );
+    }
+
+    /// 読めない継承元があっても、それより手前の種別に書かれた役割は決まっている。書かれていなければ、どの役割でもありうる。
+    #[test]
+    fn a_role_written_before_the_unread_base_kind_is_known() {
+        let base = Target::KindDef { id: "base".into() };
+        let mut d = skipped(std::slice::from_ref(&base));
+        for (part, kind) in [("BAT", "battery"), ("STX", "radio")] {
+            let mut p = crate::design::Part::new(part);
+            p.kind = Some(Id::from(kind));
+            d.parts.insert(Id::from(part), p);
+            d.kinds.get_mut(kind).unwrap().extends = Some(Id::from("base"));
+        }
+        assert_eq!(d.unread_parts(Some(&[Role::Battery])), [&base]);
+        assert!(d.unread_parts(Some(&[Role::ReactionWheel])).is_empty());
+        d.kinds.get_mut("radio").unwrap().role = None;
+        assert_eq!(d.unread_parts(Some(&[Role::ReactionWheel])), [&base]);
     }
 
     /// 同じ ID の部品を別のファイルから読めていれば、読めなかったことにしない。

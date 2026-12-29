@@ -17,9 +17,9 @@ impl<'a> Context<'a> {
     pub(crate) fn for_case(&self, id: &str, case: Option<&str>) -> Result<Self, MissingInputs> {
         let explicit = self.explicit_configuration();
         Ok(Self::new(self.design, self.base, case)?
+            .select_configuration(is_launch_analysis(id), explicit)
             .with_reads(self.reads)
-            .with_propagation(self.propagation)
-            .select_configuration(is_launch_analysis(id), explicit))
+            .with_propagation(self.propagation))
     }
 
     /// 実行時に明示した形態（あれば）。
@@ -56,6 +56,9 @@ impl<'a> Context<'a> {
         }
         if let Some(target) = self.selection_target() {
             self.note(target);
+        } else if !self.launch_analysis {
+            // フェーズのファイルが読めなければ、そこに書かれた形態も分からない
+            self.note_unread_phase();
         }
     }
 

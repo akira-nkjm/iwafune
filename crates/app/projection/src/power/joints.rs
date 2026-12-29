@@ -57,7 +57,7 @@ fn single_joint<'a>(
     kind: &str,
     m: &mut MissingInputs,
 ) -> Option<&'a str> {
-    match pose::moving_joints(ctx.resolved, part).as_slice() {
+    match pose::moving_joints(ctx.mounted(part), part).as_slice() {
         [] => None,
         [only] => Some(*only),
         many => {
