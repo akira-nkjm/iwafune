@@ -10,11 +10,8 @@
 use fune_model::design::{AcknowledgedFinding, AnalysisSystem, Design, FindingKind};
 use fune_model::resolve::Resolved;
 use fune_model::{Diagnostic, Target};
-use fune_projection::{Context, project_json_with_configuration};
-use sat_analysis::spec::Analysis;
-use sat_analysis::structure::{
-    ConeClearance, ConeClearanceOutput, Interference, InterferenceOutput,
-};
+use fune_projection::{Context, Projects};
+use sat_analysis::structure::{ConeClearance, Interference};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 配置 1 つ（`None` は解析が既定で選ぶ配置、`Some` は形態を明示）で出た所見（種類ごとの組の並び。解析が回らなかった種類は入れない）。
@@ -101,14 +98,14 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Placed<'a> {
     let mut out = Found::new();
     let mut edge_contacts = Vec::new();
     let mut incomplete = BTreeSet::new();
-    if let Some(o) = run::<Interference, InterferenceOutput>(ctx, placement) {
+    if let Some(o) = run::<Interference>(ctx, placement) {
         let pairs = out.entry(FindingKind::Interference).or_default();
         pairs.extend(o.overlaps.into_iter().map(|p| (p.first, p.second)));
         // 関節の可動範囲だけで重なる組も、生きている所見（承知は範囲でも効く）
         pairs.extend(o.joint_overlaps.into_iter().map(|p| (p.first, p.second)));
         edge_contacts.extend(o.edge_contacts.into_iter().map(|e| (e.first, e.second)));
     }
-    if let Some(o) = run::<ConeClearance, ConeClearanceOutput>(ctx, placement) {
+    if let Some(o) = run::<ConeClearance>(ctx, placement) {
         if !o.unswept_joints.is_empty() {
             incomplete.insert(FindingKind::ConeClearance);
         }
@@ -136,15 +133,9 @@ fn findings<'a>(ctx: &Context<'_>, placement: Option<&'a str>) -> Placed<'a> {
 }
 
 /// 解析 `A` を配置 `placement` で回して型付きの出力にする（入力が足りない・解析が失敗するときは None）。
-fn run<'a, A: Analysis, O: serde::de::DeserializeOwned>(
-    ctx: &Context<'a>,
-    placement: Option<&'a str>,
-) -> Option<O> {
-    let input = project_json_with_configuration(A::ID, ctx, placement)
-        .0
-        .ok()?;
-    let output = sat_analysis::catalog::run_json(A::ID, input).ok()?;
-    serde_json::from_value(output).ok()
+fn run<'a, A: Projects>(ctx: &Context<'a>, placement: Option<&'a str>) -> Option<A::Output> {
+    let input = A::project(ctx, placement).0.ok()?;
+    sat_analysis::catalog::run_typed::<A>(&input).ok()
 }
 
 /// 古い承知の警告 1 件（位置は `[[acknowledged]]` の該当の行）。
