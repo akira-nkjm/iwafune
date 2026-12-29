@@ -25,10 +25,9 @@ pub(super) fn heat_nodes<'a>(
 ) -> std::collections::BTreeMap<&'a str, String> {
     let nodes = thermal_nodes(ctx, s);
     let mut out: std::collections::BTreeMap<&str, String> = ctx
-        .resolved
-        .parts
-        .keys()
-        .filter_map(|p| Some((p.as_str(), nodes.node_of(p.as_str())?.to_owned())))
+        .parts()
+        .map(|p| p.id.as_str())
+        .filter_map(|p| Some((p, nodes.node_of(p)?.to_owned())))
         .collect();
     for (pid, node) in &s.heat_node {
         // 熱容量の無い部品の節点（部品と同じ名前）を指していれば、その部品をまとめた先の節点へ読み替える
@@ -46,7 +45,7 @@ pub fn heaters(
     let nodes = heat_nodes(ctx, s);
     let mut out = Vec::new();
     for (pid, node) in nodes {
-        let Some(p) = ctx.resolved.parts.get(pid) else {
+        let Some(p) = ctx.part(pid) else {
             continue;
         };
         // 書かれているのに読めない設定温度は、サーモスタットの無いヒータにせず不足入力にする

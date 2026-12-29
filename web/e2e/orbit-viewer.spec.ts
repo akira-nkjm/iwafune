@@ -33,15 +33,19 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
     await toggles.count(),
   );
 
+  // デモのマヌーバは日付が無いので、描かない旨を添えて一覧の下に挙げる。
+  await expect(gui.main.getByTestId("undated-maneuvers")).toContainText("Orbit raise");
+
   // 3D が初めの表示: 場面（canvas）と視点の操作。
   await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
   await expect(gui.main.getByTestId("view-cube-controls").getByRole("button")).toHaveCount(2);
 
-  // 地上軌跡に切り替える: 地図と直下点、海岸線を描かない旨の注記。
+  // 地上軌跡に切り替える: 地図と直下点、海岸線と、その出典の注記。
   await gui.main.getByRole("radio", { name: "Ground track" }).click();
   const map = gui.main.getByTestId("ground-track-map");
   await expect(map).toBeVisible();
-  await expect(gui.main.getByText("Coastlines are not drawn", { exact: false })).toBeVisible();
+  await expect(map.getByTestId("coastline")).toBeVisible();
+  await expect(gui.main.getByText("Natural Earth", { exact: false })).toBeVisible();
   const point = gui.main.getByTestId("sub-satellite-point");
   await expect(point).toBeVisible();
 
@@ -132,10 +136,46 @@ test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D",
   await gui.main.getByRole("radio", { name: "Include the orbit of the companion" }).click();
   await expect(plane.getByTestId("rotating-ring")).toBeVisible();
 
+  // 月は時刻の位置に描き、窓の中にあるので名前が出る。
+  await expect(plane.getByTestId("rotating-body")).toHaveCount(1);
+  await expect(plane.getByText("Moon", { exact: true })).toBeVisible();
+
+  // ドラッグすると中身が指についてくる。ホームポジションで戻る。
+  const satellite = plane.getByTestId("rotating-satellite");
+  const x0 = Number(await satellite.getAttribute("cx"));
+  const home = gui.main.getByRole("button", { name: /^Home view/ });
+  await expect(home).toBeDisabled();
+  await drag(page, await pointIn(plane, 0.6, 0.7), { x: 60, y: 0 });
+  await expect
+    .poll(async () => Number(await satellite.getAttribute("cx")))
+    .toBeGreaterThan(x0 + 20);
+  await home.click();
+  await expect(satellite).toHaveAttribute("cx", `${x0}`);
+  // Ctrl + ホイールで拡大すると、月は窓の外へ出て名前が消える（ページは拡大もスクロールもしない）。
+  const at = await pointIn(plane, 0.55, 0.45);
+  await page.mouse.move(at.x, at.y);
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -100);
+  await page.keyboard.up("Control");
+  await expect(plane.getByText("Moon", { exact: true })).toHaveCount(0);
+  await home.click();
+  await expect(plane.getByText("Moon", { exact: true })).toBeVisible();
+  // 拡大したまま図の範囲を替えて戻すと、前の拡大ではなく合わせた窓になる。
+  await gui.main.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(home).toBeEnabled();
+  await gui.main.getByRole("radio", { name: "Fit to the trajectory" }).click();
+  await expect(home).toBeDisabled();
+  await gui.main.getByRole("radio", { name: "Include the orbit of the companion" }).click();
+  await expect(home).toBeDisabled();
+  await expect(satellite).toHaveAttribute("cx", `${x0}`);
+
   // 同じ座標系を 3D で。
   await gui.main.getByRole("radio", { name: "3D", exact: true }).last().click();
   await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
   await expect(plane).toHaveCount(0);
+  const names = gui.main.getByTestId("orbit-3d").getByTestId("scene-name");
+  await expect(names.filter({ hasText: "Moon" })).toHaveCount(1);
+  await expect(names.filter({ hasText: "Earth" })).toHaveCount(1);
 
   // 3D・地上軌跡に戻せる。
   await gui.main.getByRole("radio", { name: "Ground track" }).click();
@@ -190,6 +230,9 @@ test("the orbit viewer draws a dated interplanetary transfer in the heliocentric
   await expect(plane.getByText("MV_MARS: departure from Earth")).toBeVisible();
   await expect(plane.getByText("MV_MARS: arrival at Mars")).toBeVisible();
   await expect(plane.getByTestId("helio-satellite")).toBeVisible();
+  // 地球への見通しの線と、その読み出し。
+  await expect(plane.getByTestId("sight-line")).toHaveAttribute("data-blocked", "false");
+  await expect(gui.main.getByTestId("viewer-earth-sight")).toHaveText("Clear");
   // 地球まわりのフェーズは地球の表示にある旨。遷移のフェーズにはマヌーバの一覧。
   await expect(gui.main.getByTestId("phase-elsewhere").first()).toContainText("Earth");
   await expect(gui.main.getByTestId("phase-maneuvers")).toContainText("MV_MARS");
@@ -207,7 +250,9 @@ test("the orbit viewer draws a dated interplanetary transfer in the heliocentric
   await expect(plane).toHaveCount(0);
   // 軌跡が届く範囲の惑星を全部出すので（内側の惑星も入る）、名前ごとに確かめる。
   for (const body of ["Sun", "Earth", "Mars"]) {
-    await expect(gui.main.getByTestId("helio-bodies")).toContainText(body);
+    await expect(
+      gui.main.getByTestId("orbit-3d").getByTestId("scene-name").getByText(body, { exact: true }),
+    ).toHaveCount(1);
   }
 
   // 地球のフレームに戻せる。

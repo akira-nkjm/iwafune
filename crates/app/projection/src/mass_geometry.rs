@@ -41,7 +41,7 @@ pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem
 /// [`items`] の、関節をどれも角度 0 に置いたもの（書かれた姿勢）。
 fn written_items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem> {
     let mut out = Vec::new();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         // 1 個あたりの質量と員数を渡す（員数を掛けるのは解析）。
         let Some(mass) = crate::parts::mass_or_missing(ctx, p, m) else {
             continue;
@@ -56,7 +56,7 @@ fn written_items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassProperties
             shape: at.shape,
             orientation: Some(at.orientation),
             inertia: None,
-            moved_by: pose::moving_joints(ctx.resolved, &p.id)
+            moved_by: pose::moving_joints(ctx.mounted(&p.id), &p.id)
                 .into_iter()
                 .map(str::to_owned)
                 .collect(),
@@ -74,9 +74,7 @@ fn written_items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassProperties
 /// 読めない範囲・走査できない範囲の関節は、不足入力に記録して除く（[`joint_range`]）。`fixed` の関節も、使えない角度・範囲・軸は記録する。
 /// 関節がどの部品を動かすかは `pose::moving_joints`（項目の `moved_by`）。
 pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoint> {
-    ctx.resolved
-        .parts
-        .values()
+    ctx.parts()
         .filter_map(|p| {
             let joint = p.joint.as_ref()?;
             if joint.law == JointLaw::Fixed {
@@ -86,7 +84,7 @@ pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoi
                 return None;
             }
             let range = joint_range(p, m);
-            let (pivot, axis, _) = pose::joint_pivot_axis(ctx.resolved, &p.id)?;
+            let (pivot, axis, _) = pose::joint_pivot_axis(ctx.mounted(&p.id), &p.id)?;
             let mut axis = pose::unit_axis(&p.id, axis, m)?;
             let mut center = pivot;
             if let Some(motion) = pose::fixed_motion(ctx, &p.id, m) {
@@ -162,6 +160,8 @@ fn summary_of(
 
 /// 機体の合計の質量だけを使う計算のためのもの。質量は関節の角度によらないので、関節の誤りでは止めない（外形も [`mass_and_center`] と同じ）。
 pub(crate) fn total_mass(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<Qty<Mass>> {
+    // 任意なのは外形などで、読めない部品を除いた質量は使わない
+    ctx.note_every_part();
     optional(ctx, |ctx| {
         let items = written_items(ctx, m);
         summary_of(&items, m)
@@ -174,7 +174,8 @@ pub(crate) fn mass_and_center(
     ctx: &Context<'_>,
     m: &mut MissingInputs,
 ) -> Option<(Qty<Mass>, Vec3)> {
-    // 質量の不足は `items` が `m` に記録する
+    // 質量の不足は `items` が `m` に記録する。読めない部品を除いた質量と重心は使わない
+    ctx.note_every_part();
     optional(ctx, |ctx| summary(ctx, m)).map(|s| (s.total_mass, s.center_of_mass))
 }
 
@@ -191,10 +192,7 @@ pub fn attitude(
 ) -> Option<(MassPropertiesSummary, AttitudeMassProperties)> {
     let items = items(ctx, m);
     // 質量のある部品の読めない外形は、点とみなさず不足入力にする（質量の無い部品の外形は慣性に入らない）
-    for p in items
-        .iter()
-        .filter_map(|i| ctx.resolved.parts.get(i.id.as_str()))
-    {
+    for p in items.iter().filter_map(|i| ctx.part(i.id.as_str())) {
         written_size(ctx, p, m);
     }
     // 質量特性を作れなくても、関節の読めない値は報告する
