@@ -3,7 +3,7 @@
 use super::common::Handled;
 use crate::args::OrbitCmd;
 use crate::output::{C, Out};
-use fune_service::dto::{OrbitView, OrbitViewPhase};
+use fune_service::dto::{OrbitView, OrbitViewPhase, OrbitViewRange};
 use fune_service::{Workspace, query};
 
 /// `fune orbit view`
@@ -21,6 +21,7 @@ fn view(ws: &Workspace, out: &Out) -> Handled {
     }
     print_phases(&v, out);
     print_rotating(&v, out);
+    print_earth_range(&v, out);
     print_marks(&v, out);
     print_visibility(&v, out);
     Ok(Some(0))
@@ -125,6 +126,28 @@ fn print_rotating(v: &OrbitView, out: &Out) {
     t.print();
 }
 
+/// 地球からの距離と片道の光の伝搬時間の、サンプルした期間での範囲（距離の読み出しを持つ遠方の区間だけ）。
+fn print_earth_range(v: &OrbitView, out: &Out) {
+    let far: Vec<_> = v
+        .phases
+        .iter()
+        .filter_map(|p| Some((p, p.readouts.as_ref()?.distances.as_ref()?)))
+        .collect();
+    if far.is_empty() {
+        return;
+    }
+    out.heading("Distance from Earth and light time over sampled spans");
+    let mut table = out.table(&["Phase", "Distance", "One-way light time"]);
+    for (p, d) in far {
+        table.row(vec![
+            C::Strong(phase_name(p)),
+            C::Num(range(&d.earth_range)),
+            C::Num(range(&d.light_time_range)),
+        ]);
+    }
+    table.print();
+}
+
 fn print_marks(v: &OrbitView, out: &Out) {
     if !v.events.is_empty() {
         out.heading("Marks");
@@ -206,14 +229,17 @@ fn altitude(p: &OrbitViewPhase) -> String {
     p.altitude
         .as_ref()
         .or(p.sun_distance.as_ref())
-        .map(|r| {
-            if r.min.display == r.max.display {
-                r.min.display.clone()
-            } else {
-                format!("{} to {}", r.min.display, r.max.display)
-            }
-        })
+        .map(range)
         .unwrap_or_default()
+}
+
+/// 範囲の表示（最小と最大の表示が同じなら 1 つだけ）。
+fn range(r: &OrbitViewRange) -> String {
+    if r.min.display == r.max.display {
+        r.min.display.clone()
+    } else {
+        format!("{} to {}", r.min.display, r.max.display)
+    }
 }
 
 fn body(v: &OrbitView, p: &OrbitViewPhase) -> String {
