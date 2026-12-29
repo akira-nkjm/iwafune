@@ -102,7 +102,7 @@ pub struct OrbitViewGroundTrack {
     pub t_s: Vec<Vec<f64>>,
 }
 
-/// 距離の範囲（最小と最大）。
+/// 量の範囲（最小と最大）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct OrbitViewRange {
     pub min: QuantityView,

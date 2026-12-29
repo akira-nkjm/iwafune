@@ -100,12 +100,25 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
     assert!(cruise["earth_overlay"].is_null());
     let distances = &cruise["readouts"]["distances"];
     let samples = cruise["path"]["t_s"].as_array().unwrap().len();
-    for body in ["sun", "earth"] {
+    for body in ["sun", "earth", "light_time"] {
         let values = distances[body].as_array().unwrap();
         assert_eq!(values.len(), samples);
         assert_ne!(values.first(), values.last());
     }
     assert_eq!(v["events"].as_array().unwrap().len(), 2);
+    // 表には、遠方の区間だけの距離と光の伝搬時間の範囲が出る
+    let text = fune()
+        .arg("-C")
+        .arg(&root)
+        .args(["orbit", "view"])
+        .output()
+        .unwrap();
+    let summary = String::from_utf8(text.stdout).unwrap();
+    assert!(summary.contains("One-way light time"), "{summary}");
+    let farthest = distances["light_time_range"]["max"]["display"]
+        .as_str()
+        .unwrap();
+    assert!(summary.contains(farthest), "{summary}");
 }
 
 /// 軌跡が作れても不足入力が残る区間（期間の単位が不正）は、表の下に不足入力の理由を出す（`--json` だけで診断を取らせない）。
