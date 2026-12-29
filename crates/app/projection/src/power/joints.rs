@@ -12,16 +12,13 @@ use sat_analysis::power::solar::{SolarJoint, SolarJointMotion, SolarPanel};
 use sat_analysis::structure::external_geometry::ShadowingInput;
 use std::collections::BTreeMap;
 
-/// パネルまたは影の箱を動かす関節（関節を持つ部品の ID 順）。
+/// パネルまたは影の箱を動かす関節（関節を持つ部品の ID 順）。対象の取付の連鎖だけを読み、関係のない部品は読まない。
 pub(super) fn solar_joints(
     ctx: &Context<'_>,
     panels: &[SolarPanel],
     shadowing: Option<&ShadowingInput>,
     m: &mut MissingInputs,
 ) -> Vec<SolarJoint> {
-    if !ctx.parts().any(|p| p.joint.is_some()) {
-        return Vec::new();
-    }
     let mut parts: BTreeMap<&str, (bool, bool)> = panels
         .iter()
         .map(|p| (p.id.as_str(), (true, false)))
