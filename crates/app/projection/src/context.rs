@@ -21,7 +21,7 @@ use crate::unread;
 use fune_model::Target;
 use fune_model::design::setting_dims as dims;
 use fune_model::design::{AnalysisSystem, AttitudeLawSetting, Case, Design, Mode, Phase};
-use fune_model::design::{BudgetKind, Criterion};
+use fune_model::design::{BudgetKind, Criterion, RequirementInput};
 use fune_model::path::SettingPath;
 use fune_model::resolve::Resolved;
 use fune_model::value::{Quaternion, Vector3};
@@ -135,19 +135,23 @@ impl<'a> Context<'a> {
 
     /// バジェットの上限（`verify.budget` がこの種類の要求のうち最も厳しいもの）。決めた要求を読んだものとして記録する。
     pub fn budget_limit(&self, kind: BudgetKind) -> Option<Criterion> {
+        self.note_files(&self.design.unread_budget_limits(kind));
         self.criterion_read(self.design.budget_limit(kind))
     }
 
     /// 解析 `analysis` の判定 `key` の基準（それを決めた要求を読んだものとして記録する）。基準を持つ要求が無ければ `None`。
     /// **解析の入力に入れる基準は、設定ではなくここから引く。**
     pub fn criterion(&self, analysis: &str, key: &str) -> Option<Criterion> {
+        self.note_files(&self.design.unread_criteria(analysis, key));
         self.criterion_read(self.design.criterion(analysis, key))
     }
 
     /// ミッション期間（`input = "mission_duration"` の要求の値。それを決めた要求を読んだものとして記録する）。
     /// 無ければ `None`（要るかどうかは読む解析が決める）。
     pub fn mission_duration(&self) -> Option<Qty<Time>> {
-        let c = self.criterion_read(self.design.mission_duration())?;
+        let input = RequirementInput::MissionDuration;
+        self.note_files(&self.design.unread_inputs(input));
+        let c = self.criterion_read(self.design.requirement_input(input))?;
         Some(Qty::from_raw(c.si))
     }
 
