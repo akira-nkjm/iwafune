@@ -105,15 +105,15 @@ pub fn static_load(ctx: &Context<'_>) -> Result<StaticLoadInput, MissingInputs> 
 fn load_items(ctx: &Context<'_>, mass: &LaunchMass, m: &mut MissingInputs) -> Vec<StaticLoadItem> {
     let mut items = BTreeMap::new();
     let mut ancestors = BTreeSet::new();
-    for p in ctx.resolved.parts.values() {
+    for p in ctx.parts() {
         if let Some((kg, count)) = mass.part(ctx, p, m) {
             items.insert(p.id.as_str(), load_item(p, kg, count));
             // 質量の属性を持たない部品が途中にあっても、その先の質量が打ち上げ機の接点に届くよう、取付の祖先は常に節にする
-            ancestors.extend(ctx.resolved.mount_ancestors(&p.id));
+            ancestors.extend(ctx.mounted(&p.id).mount_ancestors(&p.id));
         }
     }
     for id in ancestors {
-        if let Some(p) = ctx.resolved.parts.get(id) {
+        if let Some(p) = ctx.part(id) {
             items
                 .entry(id)
                 .or_insert_with(|| load_item(p, Qty::from_raw(0.0), 1));
@@ -250,7 +250,7 @@ fn set_heights(
     let masses: Vec<_> = items
         .iter()
         .filter_map(|it| {
-            let p = ctx.resolved.parts.get(it.id.as_str())?;
+            let p = ctx.part(it.id.as_str())?;
             Some((
                 MassPropertiesItem {
                     id: it.id.clone(),
@@ -263,7 +263,7 @@ fn set_heights(
                     shape: Default::default(),
                     moved_by: Vec::new(),
                 },
-                ctx.resolved.mount_ancestors(&it.id),
+                ctx.mounted(&it.id).mount_ancestors(&it.id),
             ))
         })
         .collect();
@@ -278,7 +278,7 @@ fn set_heights(
         if item.mount.is_none() {
             item.cg_height = launch_height;
         } else if by_part.contains(item.id.as_str())
-            && let Some((point, _)) = mount_frame(ctx.resolved, &item.id)
+            && let Some((point, _)) = mount_frame(ctx.mounted(&item.id), &item.id)
         {
             let subtree: Vec<_> = masses
                 .iter()

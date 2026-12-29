@@ -544,6 +544,24 @@ fn a_known_mass_violation_counts_the_harness_allowance() {
     let limit = (bare + with_harness) / 2.0 * 1.1;
     let verdicts = ["allowance = 0.0", "allowance = 0.05"].map(|a| judge(a, limit).verdict);
     assert_eq!(verdicts, [None, Some(Verdict::Violation)]);
+
+    // ハーネスの記録が読めないだけなら、見積もりを足した合計は下限と言えない（部品だけで超えていれば違反は残る）
+    let unread = |limit: f64| {
+        let tmp = demo_with_unreadable_mass(&[(
+            "requirements/R_MASS.toml",
+            "value = 12.0",
+            &format!("value = {limit:?}"),
+        )]);
+        for file in std::fs::read_dir(tmp.path().join("harness")).unwrap() {
+            std::fs::write(file.unwrap().path(), "some_future_key = 0.1\n").unwrap();
+        }
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        row(&report, "R_MASS").verdict
+    };
+    assert_eq!(
+        [unread(limit), unread(1.0)],
+        [None, Some(Verdict::Violation)]
+    );
 }
 
 /// 読めない質量で合計が出ないときも、質量を書いていない部品の一覧と、読めない配分の行の誤りは残す。

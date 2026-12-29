@@ -196,7 +196,7 @@ fn rf_params(
     station_id: &str,
     m: &mut MissingInputs,
 ) -> Option<(RfLinkParams, Qty<DataRate>)> {
-    let part = ctx.resolved.parts.get(link.part.as_str());
+    let part = ctx.part(link.part.as_str());
     let part = m.need(
         part,
         comm(&["link", name, "part"]),
@@ -284,7 +284,7 @@ pub fn link_data_rate(
         LinkDirection::Down => "data_rate_down",
         LinkDirection::Up => "data_rate_up",
     };
-    let part = ctx.resolved.parts.get(link.part.as_str())?;
+    let part = ctx.part(link.part.as_str())?;
     crate::parts::part_qty(ctx, part, attr, part_reason, m)
 }
 

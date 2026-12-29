@@ -1,6 +1,7 @@
 //! 解析ケースの文脈: 設計・解決済みの値・ケースと、どの解析でも使う入力（軌道・地上局・姿勢則・モード）の組み立て。
 
 mod configuration;
+mod entities;
 mod inputs_only;
 mod law;
 mod orbit;
@@ -16,6 +17,7 @@ use crate::missing::MissingInputs;
 use crate::propagation::{PropagationLog, PropagationReport};
 use crate::quantity::{setting, setting_opt};
 use crate::reads::ReadLog;
+use crate::unread;
 use fune_model::Target;
 use fune_model::design::setting_dims as dims;
 use fune_model::design::{AnalysisSystem, AttitudeLawSetting, Case, Design, Mode, Phase};
@@ -164,15 +166,6 @@ impl<'a> Context<'a> {
         c
     }
 
-    /// 表示順のモード（読んだものとして各モードを記録する）。
-    pub fn ordered_modes(&self) -> Vec<&'a Mode> {
-        let modes = self.design.ordered_modes();
-        for m in &modes {
-            self.note(Target::mode(m.id.as_str(), None));
-        }
-        modes
-    }
-
     /// ケースの ID から文脈を作る。ケースが無ければ不足入力。
     pub fn new(
         design: &'a Design,
@@ -184,12 +177,9 @@ impl<'a> Context<'a> {
             Some(id) => match design.cases.get(id) {
                 Some(c) => Some(c),
                 None => {
-                    let mut m = MissingInputs::new();
-                    m.push(
-                        Target::case(id, None),
-                        "The specified analysis case does not exist",
-                    );
-                    return Err(m);
+                    let case = Target::case(id, None);
+                    let reason = "The specified analysis case does not exist";
+                    return Err(unread::absent(design, &case, case.clone(), reason));
                 }
             },
         };
@@ -213,7 +203,7 @@ impl<'a> Context<'a> {
         let case = self.case?;
         let id = case.mode.as_ref()?;
         self.note(Target::case(case.id.as_str(), Some("mode")));
-        self.design.modes.get(id.as_str())
+        self.mode(id.as_str())
     }
 
     /// ケースが書いたモードが設計に無ければ不足入力（存在しないモードを「モード未指定」として扱わない。検査は `ref.mode` で誤りにする）。
@@ -223,12 +213,10 @@ impl<'a> Context<'a> {
         };
         match case.mode.as_ref() {
             Some(id) if !self.design.modes.contains_key(id.as_str()) => {
-                let mut m = MissingInputs::new();
-                m.push(
-                    Target::case(case.id.as_str(), Some("mode")),
-                    "The specified mode does not exist",
-                );
-                Err(m)
+                let selected_by = Target::case(case.id.as_str(), Some("mode"));
+                let reason = "The specified mode does not exist";
+                let mode = Target::mode(id.as_str(), None);
+                Err(unread::absent(self.design, &mode, selected_by, reason))
             }
             _ => Ok(()),
         }

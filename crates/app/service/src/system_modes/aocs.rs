@@ -54,7 +54,7 @@ pub(super) fn case_context(s: &Snapshot) -> std::result::Result<Context<'_>, Mis
     let (case, _) =
         fune_projection::case_policy::effective_case(Some(&s.design), RwUnloading::ID, None);
     let ctx = Context::new(&s.design, &s.resolved, case)?;
-    require_files(&ctx, &[SettingPath::analysis_common()])?;
+    require_files(&ctx, [SettingPath::analysis_common().into()])?;
     Ok(ctx)
 }
 

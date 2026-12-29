@@ -1,9 +1,10 @@
-//! パリティテスト（CI 必須）: 読み込みがファイルごと飛ばした設定（知らないキーなど。#839）。解析・バジェット・モード表示は、
+//! パリティテスト（CI 必須）: 読み込みがファイルごと飛ばした設定（知らないキーなど。#839）と、部品・カタログ品・モードなど（#847）。解析・バジェット・モード表示は、
 //! 書かれていない設定と同じ既定値で計算を続けず、ファイルを名指しする不足入力と終了コード 1 を返す。HTTP も同じ JSON。
 
 use crate::common;
 
-use common::{cli_json_any_verdict, demo_copy, fune, post_json};
+use common::{cli_json_any_verdict, demo_copy, fune, get_json, post_json};
+use fune_service::dto::BudgetKind;
 use serde_json::json;
 use std::path::Path;
 
@@ -118,4 +119,85 @@ fn the_orbit_view_names_the_unread_orbit_file() {
     break_file(&root, "conditions/orbit.toml");
     let json = cli_json_any_verdict(&root, &["orbit", "view"]).to_string();
     assert!(json.contains("conditions/orbit.toml, line 1"), "{json}");
+}
+
+/// 読めない部品・カタログ品・`fune.toml` があるバジェットは、残りの部品だけの合計を良と言わず、ファイルと行を示す。HTTP も同じ。
+#[test]
+fn budgets_name_the_unread_part_or_catalog_item_and_give_no_total() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    for file in [
+        "parts/comm/STX.toml",
+        "catalog/sband_tx_2m.toml",
+        "fune.toml",
+    ] {
+        let (_t, root) = demo_copy();
+        break_file(&root, file);
+        let at = format!("{file}, line 1: ");
+        for kind in BudgetKind::NAMES {
+            let (code, text) = run(&root, &["budget", kind]);
+            assert_eq!(code, Some(1), "{file} {kind}");
+            assert!(text.contains(&at), "{file} {kind}: {text}");
+            let json = cli_json_any_verdict(&root, &["budget", kind]);
+            assert!(json["total"].is_null(), "{file} {kind}");
+            let missing = json["missing"].as_array().unwrap();
+            assert_eq!(missing.len(), 1, "{file} {kind}: {missing:?}");
+            assert_eq!(missing[0]["fixes"], json!([]), "{file} {kind}");
+            let http = get_json(&rt, &root, &format!("/api/v1/budgets/{kind}"));
+            assert_eq!(json["missing"], http["missing"], "{file} {kind}");
+        }
+        let (code, text) = run(&root, &["mode", "view", "power"]);
+        assert_eq!(code, Some(1), "{file}");
+        assert!(text.contains(&at), "{file}: {text}");
+        let modes = cli_json_any_verdict(&root, &["mode", "view", "power"]);
+        let sunlit = &modes["modes"][0]["sunlit"];
+        assert!(
+            sunlit["total"].is_null() && sunlit["margin"].is_null(),
+            "{file}"
+        );
+    }
+}
+
+/// 読めないモードは、モードを使うバジェットと解析、モード表示で名指しする。モードを使わない質量は計算できる。
+#[test]
+fn an_unread_mode_is_named_where_modes_are_used() {
+    let (_t, root) = demo_copy();
+    break_file(&root, "modes/DOWNLINK.toml");
+    for args in [
+        &["budget", "power"][..],
+        &["analyze", "power.energy_balance"],
+        &["mode", "view", "power"],
+        &["mode", "view", "aocs"],
+        &["mode", "view", "cdh"],
+        &["mode", "view", "thermal"],
+    ] {
+        let (code, text) = run(&root, args);
+        assert_eq!(code, Some(1), "{args:?}");
+        assert!(text.contains("modes/DOWNLINK.toml, line 1: "), "{args:?}");
+    }
+    assert_eq!(run(&root, &["budget", "mass"]).0, Some(0));
+}
+
+/// 選んだケースのファイルが読めなければ、「無いケース」とは言わない。全ケースで確かめる要求も、そのケースを飛ばさない。
+#[test]
+fn an_unread_case_is_named_and_not_skipped() {
+    let (_t, root) = demo_copy();
+    break_file(&root, "cases/eclipse_worst.toml");
+    let args = ["analyze", "power.energy_balance", "--case", "eclipse_worst"];
+    let (code, text) = run(&root, &args);
+    assert_ne!(code, Some(0));
+    assert!(
+        text.contains("cases/eclipse_worst.toml, line 1: "),
+        "{text}"
+    );
+    let report = cli_json_any_verdict(&root, &["requirement", "compliance"]);
+    let rows = report["rows"].as_array().unwrap();
+    let dod = rows.iter().find(|r| r["id"] == "R_DOD").unwrap();
+    assert!(dod["verdict"].is_null(), "{dod}");
+    assert!(
+        dod["detail"]
+            .as_str()
+            .unwrap()
+            .contains("cases/eclipse_worst.toml, line 1: "),
+        "{dod}"
+    );
 }

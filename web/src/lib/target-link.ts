@@ -56,6 +56,7 @@ export function targetLink(
     case "configuration":
       return paths.layout(target.id);
     case "analysis":
+    case "project":
       return null;
   }
 }

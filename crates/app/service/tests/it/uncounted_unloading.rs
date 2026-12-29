@@ -234,6 +234,11 @@ fn launch_fit_goes_on_when_the_propellant_cannot_be_computed() {
         phase(id, written, "duration = { value = 0.0");
     }
     assert_eq!(fit(&root), before);
+    // 読めないフェーズがあれば、残りの期間が 0 でも分からない（読めないフェーズを無いものとして 0 としない）
+    let (label, unknown_key) = ("label ", "some_future_key = 1\nlabel ");
+    phase("NOMINAL_OPS", label, unknown_key);
+    held(&fit(&root));
+    phase("NOMINAL_OPS", unknown_key, label);
     // 1 つでも期間があれば分からない
     let (id, written) = days[1];
     phase(id, "duration = { value = 0.0", written);
