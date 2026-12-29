@@ -4,16 +4,18 @@
 //! （区間の位置は伝播し直さず、サンプルの時刻のまま写す）。
 
 use super::bodies::Span;
-use super::{Built, body_name, metres};
+use super::{Built, Sampled, body_name, metres};
 use crate::dto::{
-    OrbitViewBodyPath, OrbitViewEvent, OrbitViewName, OrbitViewRotatingBody,
-    OrbitViewRotatingFrame, OrbitViewRotatingMark, OrbitViewRotatingPhase, OrbitViewRotatingRole,
+    OrbitViewBodyPath, OrbitViewCompanionPath, OrbitViewEvent, OrbitViewName,
+    OrbitViewRotatingBody, OrbitViewRotatingFrame, OrbitViewRotatingMark, OrbitViewRotatingPhase,
+    OrbitViewRotatingRole,
 };
 use crate::units::quantity_auto;
 use fune_model::design::CentralBodyKind;
 use fune_projection::context::central_body;
 use sat_analysis::orbit::view::{
-    RotatingPair, body_path_points, rotating_body_path, rotating_pairs, to_rotating,
+    RotatingPair, body_path_points, body_position_points, rotating_body_path, rotating_pairs,
+    to_rotating,
 };
 use sat_astro::ephem::CentralBody;
 use sat_astro::math::Vec3;
@@ -87,6 +89,7 @@ fn frame(
                 phase: i as u32,
                 position_m: r.into_iter().map(metres).collect(),
                 one_period_only: p.repeats,
+                companions: companion_paths(g, s)?,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -138,24 +141,49 @@ fn marks(
         .collect()
 }
 
-/// 描く天体: 原点、組のもう一方、原点のまわりを回る天体（組のもう一方を除く）。位置の列は区間の期間の全体。
-fn bodies(g: &Group, span: &Span) -> Option<Vec<OrbitViewRotatingBody>> {
-    let partner = if g.origin == g.pair.secondary {
+/// 組のうち原点でないほうの天体。
+fn partner(g: &Group) -> CentralBody {
+    if g.origin == g.pair.secondary {
         g.pair.primary
     } else {
         g.pair.secondary
-    };
+    }
+}
+
+/// 原点のまわりを回る天体（組のもう一方を除く）。
+fn companions(g: &Group) -> impl Iterator<Item = CentralBody> {
+    let (origin, partner) = (g.origin, partner(g));
+    CentralBodyKind::ALL
+        .iter()
+        .map(|k| central_body(*k))
+        .filter(move |b| b.parent() == Some(origin) && *b != partner)
+}
+
+/// 区間のサンプルした期間での、原点のまわりを回る天体の位置（時刻は区間の始めから）。
+fn companion_paths(g: &Group, s: &Sampled) -> Option<Vec<OrbitViewCompanionPath>> {
+    let span_s = s.view.path.span_s;
+    companions(g)
+        .map(|body| {
+            let points = body_position_points(span_s, body.orbital_period_s());
+            let (t_s, r_m) =
+                rotating_body_path(g.pair, g.origin, body, s.start, (0.0, span_s), points).ok()?;
+            Some(OrbitViewCompanionPath {
+                body,
+                t_s,
+                position_m: r_m.into_iter().map(metres).collect(),
+            })
+        })
+        .collect()
+}
+
+/// 描く天体: 原点、組のもう一方、原点のまわりを回る天体（組のもう一方を除く）。位置の列は区間の期間の全体。
+fn bodies(g: &Group, span: &Span) -> Option<Vec<OrbitViewRotatingBody>> {
+    let partner = partner(g);
     let mut wanted = vec![
         (g.origin, OrbitViewRotatingRole::Origin),
         (partner, OrbitViewRotatingRole::Partner),
     ];
-    wanted.extend(
-        CentralBodyKind::ALL
-            .iter()
-            .map(|k| central_body(*k))
-            .filter(|b| b.parent() == Some(g.origin) && *b != partner)
-            .map(|b| (b, OrbitViewRotatingRole::Companion)),
-    );
+    wanted.extend(companions(g).map(|b| (b, OrbitViewRotatingRole::Companion)));
     wanted
         .into_iter()
         .map(|(body, role)| {

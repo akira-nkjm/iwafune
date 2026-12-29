@@ -2,8 +2,9 @@
 
 use super::{Sampled, range_of};
 use crate::dto::{
-    OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewFootprint, OrbitViewReadouts,
-    OrbitViewStationVisibility, OrbitViewVisibilityInterval,
+    OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewEarthSight, OrbitViewFootprint,
+    OrbitViewHiddenInterval, OrbitViewReadouts, OrbitViewStationVisibility,
+    OrbitViewVisibilityInterval,
 };
 use crate::units::quantity_auto;
 use sat_analysis::comm::passes::pass_interval;
@@ -61,6 +62,23 @@ fn distances(s: &Sampled) -> Option<OrbitViewDistances> {
 
 fn displays(si: &[f64], kind: &str) -> Vec<String> {
     si.iter().map(|&v| quantity_auto(v, kind).display).collect()
+}
+
+/// 日心の軌道の、地球への見通し（ほかの中心天体では `None`）。
+pub(super) fn earth_sight(s: &Sampled) -> Option<OrbitViewEarthSight> {
+    let hidden = s.view.earth_hidden.as_ref()?;
+    Some(OrbitViewEarthSight {
+        hidden: hidden
+            .iter()
+            .map(|r| OrbitViewHiddenInterval {
+                start_s: r.start,
+                end_s: r.end,
+                start: s.start.plus_seconds(r.start).to_iso(),
+                end: s.start.plus_seconds(r.end).to_iso(),
+                duration: quantity_auto(r.end - r.start, Time::name()),
+            })
+            .collect(),
+    })
 }
 
 pub(super) fn earth_overlay(
