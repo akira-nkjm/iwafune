@@ -105,6 +105,18 @@ fn a_fixed_joint_turns_its_part_and_the_parts_on_it() {
     close(&parts["UNIT"].position, &[1.0, 0.1, 0.0]);
 }
 
+/// ファイルごと読めない部品は行に無いので、書き出しから黙って抜けないよう、ファイルを一覧に出す。熱の設定も同じ。
+#[test]
+fn files_that_cannot_be_read_are_listed() {
+    let (parts, missing) = export(&design(&[("parts/UNIT.toml", "kind = \n")]), None);
+    assert!(!parts.contains_key("UNIT") && parts.contains_key("PANEL"));
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert!(missing[0].contains("UNIT"), "{missing:?}");
+
+    let (_, missing) = export(&design(&[("analysis/thermal.toml", "surface = \n")]), None);
+    assert_eq!(missing, ["analysis.thermal"]);
+}
+
 /// 質量も寸法も無い部品は、行を残して両方を一覧に出す。
 #[test]
 fn unwritten_mass_and_size_are_listed_and_the_part_stays() {

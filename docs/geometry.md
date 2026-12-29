@@ -57,10 +57,11 @@ Values with an uncertainty are the nominal ones.
 
 ## Missing values
 
-`null` means that the value is not in the design, or cannot be read. A part always stays in `parts`. `missing` lists, with the part, the path of the value and the reason:
+`null` means that the value is not in the design, or cannot be read. A part stays in `parts` even if values are missing. `missing` lists, with the part, the path of the value and the reason:
 
 - an envelope or a mass that is not written, because a model cannot be built without them;
-- any other value of the table above that is written but cannot be read, for example because of its unit. If the heat fraction or the RF output cannot be read, `dissipation` is `null`, so that the full power is not taken for heat.
+- any other value of the table above that is written but cannot be read, for example because of its unit. If the heat fraction or the RF output cannot be read, `dissipation` is `null`, so that the full power is not taken for heat;
+- a file that cannot be read at all. A part whose file cannot be read is not in `parts`, and the pose of a part mounted on it cannot be relied on.
 
 Other values that are simply not written are `null` and are not listed. The export succeeds even if `missing` is not empty; check it before you use the document.
 
