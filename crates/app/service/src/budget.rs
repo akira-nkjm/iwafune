@@ -245,13 +245,14 @@ fn analysis_error(e: sat_analysis::spec::AnalysisError) -> ServiceError {
     ServiceError::Analysis(e.to_string())
 }
 
-/// 集計が読むファイル（配分と、質量は方針とハーネスも）が読めているか。読めなければ、既定の余裕で合計と判定を出さずに不足入力にする。
+/// 集計が読むファイル（上限の要求と配分。質量は方針とハーネスも）が読めているか。読めなければ、既定の余裕で合計と判定を出さずに不足入力にする。
 /// 電力の成長余裕（方針）は射影が読む。
 pub(crate) fn require_budget_files(
     ctx: &Context<'_>,
     kind: BudgetKind,
 ) -> Result<(), MissingInputs> {
-    let mut files: Vec<Target> = vec![SettingPath::budget(&[]).into()];
+    let mut files = ctx.design.unread_budget_limits(kind);
+    files.push(SettingPath::budget(&[]).into());
     if kind == BudgetKind::Mass {
         files.push(SettingPath::budget(&["policy"]).into());
         files.extend(harness::unread(ctx.design));
@@ -458,7 +459,7 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
     if design.budget.allocation.get(kind).is_none() && !unread {
         notes.push(format!("budget/allocation.toml has no [{key}]"));
     }
-    if design.budget_limit(kind).is_none() {
+    if design.budget_limit(kind).is_none() && design.unread_budget_limits(kind).is_empty() {
         notes.push(format!(
             "No requirement sets the {key} limit (an at_most requirement with verify.budget = \"{key}\")"
         ));
