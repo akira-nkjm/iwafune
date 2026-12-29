@@ -157,15 +157,12 @@ impl Context<'_> {
     }
 }
 
-/// 役割（kind の role）が `role` の部品（ID 順）。
+/// 役割（kind の role）が `role` の部品（ID 順。[`Context::parts_with`]）。
 pub fn by_role<'a>(
     ctx: &'a Context<'_>,
     role: Role,
 ) -> impl Iterator<Item = &'a ResolvedPart> + 'a {
-    ctx.resolved
-        .parts
-        .values()
-        .filter(move |p| p.role == Some(role))
+    ctx.parts_with(&[role], &[]).into_iter()
 }
 
 /// 系（`ResolvedPart.system`。置き場所の最上位の系 → 種別の役割の系）が `system` の部品（ID 順）。
@@ -173,10 +170,7 @@ pub fn in_system<'a>(
     ctx: &'a Context<'_>,
     system: fune_model::design::AnalysisSystem,
 ) -> impl Iterator<Item = &'a ResolvedPart> + 'a {
-    ctx.resolved
-        .parts
-        .values()
-        .filter(move |p| p.system == Some(system))
+    ctx.parts().filter(move |p| p.system == Some(system))
 }
 
 /// スカラーの nominal を `Qty<D>` で。無ければ `PART.attr` を記録。
@@ -214,7 +208,7 @@ pub fn direction_body(
 ) -> Option<Vec3> {
     let v = m.need(ctx.vec3(p, attr), Target::attr(&p.id, attr), reason)?;
     Some(pose::to_body(
-        ctx.resolved,
+        ctx.mounted(&p.id),
         &p.id,
         Vec3::new(v[0], v[1], v[2]),
     ))
@@ -346,25 +340,22 @@ pub fn extensive_qty<D: Dimension>(
 }
 
 /// 成熟度ごとの成長余裕（`budget/policy.toml` の `[growth]`）。**成熟度 → 成長余裕の引き当てはここだけ**（service のバジェットも使う）。
-pub fn growth(design: &fune_model::Design, p: &ResolvedPart) -> Option<f64> {
-    p.maturity
-        .and_then(|mat| design.budget.policy.growth.get(mat))
+pub fn growth(ctx: &Context<'_>, p: &ResolvedPart) -> Option<f64> {
+    p.maturity.and_then(|mat| ctx.policy().growth.get(mat))
 }
 
 /// 質量バジェットの 1 行（1 個あたりの値・員数・成熟度から引いた成長余裕）。**行の組み立てはここだけ**
 /// （service のバジェットと `structure.launch_fit` の入力が同じ行を使う）。
-pub fn budget_item(design: &fune_model::Design, p: &ResolvedPart, value: f64) -> BudgetItem {
+pub fn budget_item(ctx: &Context<'_>, p: &ResolvedPart, value: f64) -> BudgetItem {
     // 成熟度から成長余裕が決まらないときの既定値は解析が持つ（ここでは補わない）
-    BudgetItem::grown(p.id.clone(), value, p.count_or_one(), growth(design, p))
+    BudgetItem::grown(p.id.clone(), value, p.count_or_one(), growth(ctx, p))
 }
 
 /// 質量バジェットの部品の行（質量はケースの `side` が指す側。質量の無い部品は数えず、
 /// 質量の属性があるのに値が決まらない部品は `m` に記録する）。**質量バジェットの行の集まりはここだけ**。
 pub fn mass_budget_items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<BudgetItem> {
-    ctx.resolved
-        .parts
-        .values()
-        .filter_map(|p| Some(budget_item(ctx.design, p, mass_or_missing(ctx, p, m)?)))
+    ctx.parts()
+        .filter_map(|p| Some(budget_item(ctx, p, mass_or_missing(ctx, p, m)?)))
         .collect()
 }
 

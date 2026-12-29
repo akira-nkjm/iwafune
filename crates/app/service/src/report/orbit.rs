@@ -148,7 +148,7 @@ pub(super) fn ground_tracks(ctx: &Ctx, out: &mut Out) {
         let reason = if view.frames.is_empty() {
             no_orbit(view)
         } else {
-            "no phase orbits the Earth or the Moon".to_owned()
+            "no orbit goes around the Earth or the Moon".to_owned()
         };
         unavailable(ctx, out, ReportItem::GroundTrack, &reason);
     }

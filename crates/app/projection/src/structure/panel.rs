@@ -32,7 +32,7 @@ pub(crate) fn material<'a>(
         m.push(Target::attr(&p.id, "material"), "Material");
         return None;
     };
-    let materials = ctx.design.analysis.structure.as_ref().map(|s| &s.material);
+    let materials = ctx.structure_settings().map(|s| &s.material);
     let mp = AnalysisSystem::Structure
         .setting_path()
         .child(&["material", name]);

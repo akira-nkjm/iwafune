@@ -9,6 +9,7 @@ use super::decode::Decoder;
 use super::files::FileSet;
 use crate::error::StoreError;
 use crate::layout::{self, LOCK_FILE, SHARED_CATALOG_DIRS, SHARED_ITEMS_DIR, SOURCES_DIR};
+use fune_model::Target;
 use fune_model::design::source::is_location;
 use fune_model::design::{CatalogItem, CatalogLock, CatalogRef, EntityKey};
 use fune_model::value::{Provenance, Value};
@@ -157,8 +158,10 @@ impl Decoder<'_> {
         }
     }
 
-    /// 読んだキャッシュのうち、fune.toml の共有カタログのものを品と出典として読む。
-    pub(super) fn read_shared(&mut self) {
+    /// 読んだキャッシュのうち、fune.toml の共有カタログのものを品と出典として読む。返すのは、ファイル → それが書くものの対象
+    /// （読み込みの診断に付ける）。
+    pub(super) fn read_shared(&mut self) -> Vec<(String, Target)> {
+        let mut targets = Vec::new();
         let files = self.files;
         for (name, shared) in files.shared() {
             let commit = self
@@ -178,24 +181,20 @@ impl Decoder<'_> {
             };
             let dir = layout::shared_catalog_dir(name, &commit);
             for path in shared.paths() {
-                self.read_shared_file(name, &dir, path);
+                targets.extend(self.read_shared_file(name, &dir, path));
             }
             self.design.fetched_catalogs.insert(name.to_owned());
         }
+        targets
     }
 
     /// キャッシュのファイル 1 つ（`catalog/[<ディレクトリ>/…]<ID>.toml` か `sources/[<ディレクトリ>/…]<ID>.toml`）。
     /// ID はファイル名で、ディレクトリは置き場所だけ。
-    fn read_shared_file(&mut self, name: &str, dir: &str, rel: &str) {
-        let Some((sub, _)) = rel.split_once('/') else {
-            return;
-        };
-        let Some((dirs, id)) = rel
+    fn read_shared_file(&mut self, name: &str, dir: &str, rel: &str) -> Option<(String, Target)> {
+        let (sub, _) = rel.split_once('/')?;
+        let (dirs, id) = rel
             .strip_suffix(".toml")
-            .and_then(|stem| layout::split_below(stem, sub))
-        else {
-            return;
-        };
+            .and_then(|stem| layout::split_below(stem, sub))?;
         let path = format!("{dir}/{rel}");
         let reference = CatalogRef::new(name, &id);
         if sub == SHARED_ITEMS_DIR {
@@ -210,6 +209,8 @@ impl Decoder<'_> {
             {
                 qualify_item(item, name);
             }
+            let id = reference.to_string();
+            Some((path, Target::Catalog { id, attr: None }))
         } else if sub == SOURCES_DIR {
             if !self.design.sources.contains_key(reference.as_str()) {
                 self.design
@@ -217,6 +218,10 @@ impl Decoder<'_> {
                     .insert_file(EntityKey::Source(reference.to_string()), &path);
             }
             self.read_source(&path, &reference, &dirs);
+            let id = reference.to_string();
+            Some((path, Target::Source { id }))
+        } else {
+            None
         }
     }
 }

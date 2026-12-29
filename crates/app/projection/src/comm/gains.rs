@@ -78,7 +78,7 @@ pub(super) fn sat_gain_db(
 ) -> Option<Decibel> {
     let part = match &link.antenna {
         Some(id) => m.need(
-            ctx.resolved.parts.get(id.as_str()),
+            ctx.part(id.as_str()),
             comm(&["link", name, "antenna"]),
             "Link antenna (part id)",
         )?,

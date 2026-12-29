@@ -26,7 +26,7 @@ pub(super) fn plates(
     };
     let mut out = Vec::new();
     for (part, cells) in &s.subdivide {
-        let Some(p) = ctx.resolved.parts.get(part.as_str()) else {
+        let Some(p) = ctx.part(part.as_str()) else {
             continue;
         };
         let at = |axis: &str| thermal(&["subdivide", part, axis]);
@@ -73,15 +73,11 @@ fn attachments(
     find: &dyn Fn(&str) -> Option<InterferenceBox>,
 ) -> Vec<ThermalPlateAttachment> {
     let own_parent = ctx
-        .resolved
-        .parts
-        .get(part)
+        .part(part)
         .and_then(|p| p.mount.as_ref())
         .map(|mount| mount.on.as_str());
     let children = ctx
-        .resolved
-        .parts
-        .values()
+        .parts()
         .filter(|q| q.mount.as_ref().is_some_and(|mount| mount.on == part))
         .map(|q| q.id.as_str());
     own_parent
