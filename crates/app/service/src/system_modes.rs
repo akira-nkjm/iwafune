@@ -278,7 +278,7 @@ fn mode_values(
     }
 }
 
-/// モードの合計が、方針の成長余裕を使うか（成熟度を書いた部品の値を数えている）。
+/// モードの合計が、方針の成長余裕を使うか（成熟度を書いた部品の、0 でない値を数えている）。
 fn uses_growth(
     s: &Snapshot,
     mode: &sat_analysis::power::mode_load::ModeLoadMode,
@@ -286,7 +286,7 @@ fn uses_growth(
 ) -> bool {
     crate::budget::mode_items(mode, eclipse).iter().any(|item| {
         let part = s.resolved.parts.get(item.id.as_str());
-        part.is_some_and(|p| p.maturity.is_some())
+        item.value != 0.0 && part.is_some_and(|p| p.maturity.is_some())
     })
 }
 
