@@ -64,7 +64,8 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
     let marks = input::transfers(&s.design);
     let events = bodies::events(&s.design, &built, &marks);
     let epoch = mission_epoch(&built, &events);
-    let delta_v = maneuvers::delta_v_by_id(&ctx, &built);
+    let undated = maneuvers::undated(&s.design, &built, &marks);
+    let delta_v = maneuvers::delta_v_by_id(&ctx, &built, &undated);
     let stations = if built.iter().any(|b| {
         b.sampled
             .as_ref()
@@ -90,6 +91,10 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
         bodies: frames.bodies,
         rotating_frames,
         stations: bodies::stations(&ctx, &stations),
+        undated_maneuvers: undated
+            .iter()
+            .map(|m| maneuvers::view(m, m.id.as_str(), &delta_v))
+            .collect(),
         limits: OrbitViewLimits {
             max_points: MAX_POINTS as u32,
             base_intervals: BASE_INTERVALS as u32,
@@ -190,6 +195,7 @@ fn phase(
         ground_track: s.and_then(|s| ground_track(&s.view)),
         readouts: s.map(overlays::readouts),
         earth_overlay: s.and_then(|s| overlays::earth_overlay(s, stations)),
+        earth_sight: s.and_then(overlays::earth_sight),
         maneuvers: maneuvers::of_phase(design, b, delta_v),
         missing: b.missing.clone(),
         error: b.error.clone(),
@@ -225,15 +231,17 @@ fn kind(source: OrbitSource) -> OrbitViewPhaseKind {
 
 /// 位置の列の、中心からの距離から `base` を引いた値の範囲（空なら `None`）。
 fn range(r: &[Vec3], base: f64) -> Option<OrbitViewRange> {
-    let (min, max) = r
-        .iter()
-        .map(|p| p.norm() - base)
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), d| {
-            (lo.min(d), hi.max(d))
-        });
+    range_of(r.iter().map(|p| p.norm() - base), Length::name())
+}
+
+/// SI の値の列の範囲（空なら `None`）。`kind` は量の種類の名前。
+pub(super) fn range_of(si: impl Iterator<Item = f64>, kind: &str) -> Option<OrbitViewRange> {
+    let (min, max) = si.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+        (lo.min(v), hi.max(v))
+    });
     (min.is_finite() && max.is_finite()).then(|| OrbitViewRange {
-        min: quantity_auto(min, Length::name()),
-        max: quantity_auto(max, Length::name()),
+        min: quantity_auto(min, kind),
+        max: quantity_auto(max, kind),
     })
 }
 

@@ -30,7 +30,7 @@ use sat_units::typed::{
 mod thrust;
 
 fn settings<'a>(ctx: &'a Context<'_>) -> Option<&'a fune_model::design::AocsSettings> {
-    ctx.design.analysis.aocs.as_ref()
+    ctx.aocs_settings()
 }
 
 /// モード `mode` で使える台数（員数）。冗長のない部品は `count`、冗長のある部品はモードの割り当ての `active`（省略時は全台）。
@@ -42,7 +42,7 @@ pub(crate) fn usable_units(
     mode: Option<&str>,
     m: &mut MissingInputs,
 ) -> Option<u32> {
-    let def = mode.and_then(|id| ctx.design.modes.get(id)).map(mode_def);
+    let def = mode.and_then(|id| ctx.mode(id)).map(mode_def);
     let population = Population {
         count: p.count_or_one(),
         redundancy: parts::redundancy(p),
@@ -191,7 +191,7 @@ fn disturbance_settings(ctx: &Context<'_>, m: &mut MissingInputs) -> Disturbance
     let srp = surface(s.and_then(|s| s.srp_coefficient), srp_area, srp_cp);
     // 部品の箱から出す面は、質量の無い部品の外形も使う
     if needs_boxes([&aero, &srp]) {
-        for p in ctx.resolved.parts.values() {
+        for p in ctx.parts() {
             mass_geometry::written_size(ctx, p, m);
         }
     }
@@ -462,10 +462,8 @@ pub fn sensor_fov_for_mode(
             .map(Qty::<Angle>::from_raw)
     };
     let sensors: Vec<SensorFovSensor> = ctx
-        .resolved
-        .parts
-        .values()
-        .filter(|p| p.role.is_some_and(|r| SENSOR_ROLES.contains(&r)))
+        .parts_with(SENSOR_ROLES, &[])
+        .into_iter()
         .filter_map(|p| {
             // 視線が無くても角度は読む（読めない角度をまとめて報告するため）
             let boresight = direction_body(

@@ -3,8 +3,8 @@ import { useT } from "@/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { ViewButton } from "./ViewToolbar";
 
-/** 視点操作の帯に置く「?」。押すと、この画面のトラックパッドとマウスの操作を一覧する（キーボードで開閉できる）。`view` は図か 3D か */
-export function ViewHelp({ view }: { view: "diagram" | "3d" }) {
+/** 視点操作の帯に置く「?」。押すと、この画面のトラックパッドとマウスの操作を一覧する（キーボードで開閉できる）。`view` は図・3D・平面の図（軌道）のどれか */
+export function ViewHelp({ view }: { view: "diagram" | "3d" | "plane" }) {
   const L = useT().common.viewHelp;
   const rows =
     view === "3d"
@@ -16,8 +16,8 @@ export function ViewHelp({ view }: { view: "diagram" | "3d" }) {
         ]
       : [
           { action: L.zoom, how: L.zoomDiagramHow },
-          { action: L.pan, how: L.panDiagramHow },
-          { action: L.fit, how: L.fitDiagramHow },
+          { action: L.pan, how: view === "plane" ? L.panPlaneHow : L.panDiagramHow },
+          { action: L.fit, how: view === "plane" ? L.fitPlaneHow : L.fitDiagramHow },
         ];
   return (
     <Popover>

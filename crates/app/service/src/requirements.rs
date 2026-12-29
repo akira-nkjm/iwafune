@@ -28,8 +28,11 @@ use crate::error::Result;
 use crate::query::requirements::constraint_view;
 use crate::session::Session;
 use crate::workspace::Workspace;
+use fune_model::Target;
 use fune_model::design::{Design, Requirement, declared_for_requirement, key_covers};
+use fune_projection::unread::unread_reason;
 use sat_analysis::spec::{Verdict, margin_order};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// 出た判定のキーを `detail` に並べる最大の数。
@@ -121,8 +124,21 @@ fn rank(c: &ComplianceCase) -> u8 {
 /// 量化したケース（`None` はケースを指定せず、解析の既定に任せる）。`cases/` が無ければ `all_cases` も既定の 1 つだけ。
 fn quantified_cases(design: &Design, r: &Requirement) -> Vec<Option<String>> {
     let q = &r.quantify;
-    if q.all_cases && !design.cases.is_empty() {
-        return design.cases.keys().map(|c| Some(c.to_string())).collect();
+    if q.all_cases {
+        // 読めなかったケースも、確かめていないものとして並べる
+        let unread = design.unread_files().filter_map(|(file, _)| match file {
+            Target::Case { id, .. } => Some(id.clone()),
+            _ => None,
+        });
+        let cases: BTreeSet<String> = design
+            .cases
+            .keys()
+            .map(|c| c.to_string())
+            .chain(unread)
+            .collect();
+        if !cases.is_empty() {
+            return cases.into_iter().map(Some).collect();
+        }
     }
     if !q.all_cases && !q.cases.is_empty() {
         return q.cases.iter().map(|c| Some(c.to_string())).collect();
@@ -154,7 +170,8 @@ fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> Compli
     if let Some(c) = case.as_deref()
         && !design.cases.contains_key(c)
     {
-        let detail = Some(format!("Analysis case `{c}` is not defined"));
+        let detail = unread_reason(design, &Target::case(c, None))
+            .or_else(|| Some(format!("Analysis case `{c}` is not defined")));
         return unverified(case, NotVerifiedReason::UnknownTarget, detail);
     }
     // 同じ基準に効くほかの要求を外して、この要求の制約だけで判定する（外した設計は読み込み済みの設計から作る）

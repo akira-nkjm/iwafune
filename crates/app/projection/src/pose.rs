@@ -114,8 +114,8 @@ pub(crate) fn joint_motion(
     id: &str,
     m: &mut MissingInputs,
 ) -> Option<(Vec3, Vec3, SolarJointLaw, Option<SolarJointRange>)> {
-    let joint = ctx.resolved.parts.get(id)?.joint.as_ref()?;
-    let (pivot, axis, frame) = joint_pivot_axis(ctx.resolved, id)?;
+    let joint = ctx.part(id)?.joint.as_ref()?;
+    let (pivot, axis, frame) = joint_pivot_axis(ctx.mounted(id), id)?;
     let body = |[x, y, z]: [f64; 3]| frame.rotate(Vec3::new(x, y, z));
     // 範囲と角度の両方が読めなければ、両方を記録する
     let range = joint_range(id, joint, m);
@@ -149,7 +149,7 @@ pub(crate) fn fixed_motion(
     part: &str,
     m: &mut MissingInputs,
 ) -> Option<RigidMotion> {
-    moving_joints(ctx.resolved, part)
+    moving_joints(ctx.mounted(part), part)
         .into_iter()
         .filter(|id| {
             let joint = ctx.resolved.parts.get(*id).and_then(|p| p.joint.as_ref());
@@ -207,7 +207,7 @@ pub(crate) fn joints_of(
 ) -> Vec<ThermalJoint> {
     let mut moved: BTreeMap<_, (Option<&str>, Vec<String>)> = BTreeMap::new();
     for part in parts {
-        let chain = moving_joints(ctx.resolved, part);
+        let chain = moving_joints(ctx.mounted(part), part);
         for (i, &id) in chain.iter().enumerate() {
             let (_, attached) = moved
                 .entry(id)

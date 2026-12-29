@@ -89,7 +89,7 @@ fn cells(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<SizingCell> {
 }
 
 fn options(ctx: &Context<'_>, m: &mut MissingInputs) -> SizingOptions {
-    let power = ctx.design.analysis.power.as_ref();
+    let power = ctx.power_settings();
     let s = power.and_then(|p| p.sizing.as_ref());
     // 書かれていなければ解析の既定値を使う欄も、読んだものとして記録する
     let key = |k: &str| ctx.note(power_key(&["sizing", k]));

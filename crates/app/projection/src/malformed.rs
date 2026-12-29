@@ -1,10 +1,12 @@
-//! 書かれているのに形が誤っていて、読み込みが除いた値（`ResolvedValue::malformed`。`value.syntax`）を不足入力にする。
+//! 書かれているのに形が誤っていて、読み込みが除いたものを不足入力にする: 部品の属性の値（`ResolvedValue::malformed`。`value.syntax`）と、
+//! ファイルごと飛ばした設定・部品・モードなど（`Design::unread_file`。`toml.syntax`・`toml.schema`）。欄ごとではなく、ファイルを 1 件で名指しする。
 //! **どの属性でも、読んだ計算は既定値や「無い」のまま進めない**: 属性ごとの読み方によらず、読み出しの記録（[`ReadLog`]）から
 //! 見つける。解析は `dispatch` が、`dispatch` を通さずに射影を呼ぶ表示（service のバジェットとモード表示）は呼ぶ側が、ここを通す。
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::reads::ReadLog;
+use crate::unread::{push_unread, take_unread, unread_file};
 use fune_model::Target;
 use fune_model::path::ParamPath;
 use fune_model::resolve::ResolvedPart;
@@ -35,12 +37,20 @@ pub fn checked_into<T>(
     let mut found = MissingInputs::new();
     let value = f(&ctx.reading_into(&log), &mut found);
     found.set_reason(REASON, |t| is_malformed(ctx, t));
+    // 読めなかったファイルの欄の不足は、直すところが同じなので、ファイルの 1 件にまとめる
+    let mut unread = take_unread(ctx.design, &mut found);
+    // `fune.toml` が読めなければ、カタログの場所もモードの順も分からないので、どの計算も進めない
+    unread.extend(unread_file(ctx.design, &Target::Project));
     for (target, required) in log.into_reads() {
+        if required && let Some(file) = unread_file(ctx.design, &target) {
+            unread.insert(file);
+        }
         if required && is_malformed(ctx, &target) && !found.contains(&target) {
             found.push(target.clone(), REASON);
         }
         ctx.note_read(target, required);
     }
+    push_unread(ctx.design, unread, &mut found);
     missing.extend(found);
     value
 }
@@ -54,6 +64,19 @@ pub(crate) fn optional<T>(ctx: &Context<'_>, f: impl FnOnce(&Context<'_>) -> T) 
         ctx.note_read(target, false);
     }
     value
+}
+
+/// `files` を書くファイルのうち読めなかったものを不足入力にする（射影を通さずに設計を読む集計。配分の `budget` など）。
+pub fn require_files(
+    ctx: &Context<'_>,
+    files: impl IntoIterator<Item = Target>,
+) -> Result<(), MissingInputs> {
+    checked(ctx, |ctx| {
+        for file in files {
+            ctx.note(file);
+        }
+        Ok(())
+    })
 }
 
 /// 対象が、形が誤っていて読み込みが除いた部品の属性か。
