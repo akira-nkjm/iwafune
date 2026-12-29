@@ -897,7 +897,7 @@ Options:
 |---|---|
 | `--out <DIR>` | Output directory. Default: `exports/report` under the project root |
 | `--case <ID>` | An analysis case to export the case-dependent items for. Repeat it for several. Without it, the default case of the analyses is used once |
-| `--item <NAME>` | An item to export: `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`. Repeat it for several. Without it, every item (`ground-track` only when a phase orbits the Earth or the Moon or no orbit can be built, `joints` only when the design has a part with a joint) |
+| `--item <NAME>` | An item to export: `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`. Repeat it for several. Without it, every item (`ground-track` only when a phase (or the design orbit, when there are no phases) goes around the Earth or the Moon, or when no orbit can be built, `joints` only when the design has a part with a joint) |
 | `--lang <ja\|en>` | Language of headings, captions and notes. Default: `en` |
 
 ```console

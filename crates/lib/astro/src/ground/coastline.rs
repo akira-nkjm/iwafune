@@ -1,5 +1,6 @@
 //! 地球の海岸線（図に描くためだけの粗いデータ。解析には使わない）。出典はデータファイルの先頭に書いてある。
 
+use crate::math::Vec3;
 use std::sync::OnceLock;
 
 const DATA: &str = include_str!("../../data/coastline_110m.txt");
@@ -20,8 +21,9 @@ pub fn coastline_deg() -> &'static [Vec<[f64; 2]>] {
 /// 座標は 1e-5（地球の半径で 64 m。元のデータの丸め 0.1° よりずっと細かい）に丸める。
 pub fn coastline_unit_sphere() -> Vec<Vec<[f64; 3]>> {
     let on_sphere = |&[lon, lat]: &[f64; 2]| {
-        let (lon, lat) = (lon.to_radians(), lat.to_radians());
-        [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()].map(|c| (c * 1e5).round() / 1e5)
+        Vec3::from_spherical(lon.to_radians(), lat.to_radians())
+            .to_array()
+            .map(|c| (c * 1e5).round() / 1e5)
     };
     coastline_deg()
         .iter()
@@ -71,8 +73,9 @@ mod tests {
             for ([x, y, z], [lon, lat]) in line.iter().zip(deg) {
                 assert!((x.hypot(*y).hypot(*z) - 1.0).abs() < 2e-5);
                 assert!((z.atan2(x.hypot(*y)).to_degrees() - lat).abs() < 2e-3);
-                // 経度の差は緯線に沿った長さで比べる（極の近くと ±180° で角が跳ぶため）
-                let gap = (y.atan2(*x) - lon.to_radians()).sin() * lat.to_radians().cos();
+                // 経度の差は −180〜180° に直し（±180° で角が跳ぶため）、緯線に沿った長さで比べる（極の近くは粗いため）
+                let (sin, cos) = (y.atan2(*x) - lon.to_radians()).sin_cos();
+                let gap = sin.atan2(cos) * lat.to_radians().cos();
                 assert!(gap.abs() < 2e-5, "{lon} {lat}: {gap}");
             }
         }
