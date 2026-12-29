@@ -412,6 +412,36 @@ fn an_unread_mount_stops_only_the_analyses_that_use_the_pose() {
     }
 }
 
+/// 読めない要求があっても、その要求が決めない基準の要求が無いことは、別の不足として残る。
+#[test]
+fn an_unread_requirement_does_not_hide_a_criterion_it_does_not_set() {
+    let mut files = demo_files();
+    let mission = "requirements/R_MISSION.toml";
+    let subjects = |design: &Design, id: &str| -> Vec<String> {
+        let missing = run(design, id, None).err().unwrap_or_default();
+        missing.iter().map(|m| m.path.clone()).collect()
+    };
+    let (dod, input) = (
+        "requirement[power.energy_balance/dod]",
+        "requirement[input/mission_duration]",
+    );
+    files.remove("requirements/R_DOD.toml");
+    let unread = with_unknown_key(&files, mission);
+    files.remove(mission);
+    let absent = design_of(&files);
+    let mut both = 0;
+    for id in fune_projection::entries().iter().map(|e| e.id) {
+        let before = subjects(&absent, id);
+        if before.iter().any(|p| p == dod) && before.iter().any(|p| p == input) {
+            both += 1;
+            let after = subjects(&unread, id);
+            assert!(after.iter().any(|p| p == dod), "{id}: {after:?}");
+            assert!(!after.iter().any(|p| p == input), "{id}: {after:?}");
+        }
+    }
+    assert!(both > 0, "no analysis needs both");
+}
+
 /// 影を切った太陽電池の解析は、パネルとその取付先だけを使う。関係のない部品が読めなくても同じ入力で計算し、取付先が読めなければ止まる。
 #[test]
 fn a_solar_analysis_without_shadows_needs_only_the_panels_and_their_mounts() {

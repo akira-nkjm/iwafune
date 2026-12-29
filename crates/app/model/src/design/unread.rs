@@ -2,7 +2,7 @@
 //! 構文の誤りか、知らないキーなど形の誤り）。設計には値も名前も残らないので、**書かれていないもの（ファイルが無い）と区別するのはここだけ**。
 //! 元は読み込みの診断（`load_diagnostics`）と、飛ばした部品・カタログ品のファイルから拾った種別（[`UnreadHead`]）。
 
-use super::criteria::{declared, key_covers};
+use super::criteria::{CRITERIA, declared, key_covers};
 use super::{BudgetKind, CatalogRef, Design, EntityKey, KindDef, RequirementInput, Verification};
 use crate::diagnostic::Diagnostic;
 use crate::id::Id;
@@ -117,6 +117,25 @@ impl Design {
     /// 読めなかった要求のうち、解析の入力 `input` を与えるかもしれないもの。
     pub fn unread_inputs(&self, input: RequirementInput) -> Vec<Target> {
         self.unread_requirements_with(|r| r.input.may_be(|i| *i == Some(input)))
+    }
+
+    /// 要求の無い基準 `subject`（`Target::Criterion`）を決めるかもしれない、読めなかった要求があるか。
+    pub fn may_be_set_by_unread(&self, subject: &str) -> bool {
+        if let Some(kind) = subject.strip_prefix("budget/") {
+            return kind
+                .parse()
+                .is_ok_and(|k| !self.unread_budget_limits(k).is_empty());
+        }
+        if let Some(input) = subject.strip_prefix("input/") {
+            return input
+                .parse()
+                .is_ok_and(|i| !self.unread_inputs(i).is_empty());
+        }
+        CRITERIA.iter().any(|d| {
+            let key = subject.strip_prefix(d.analysis);
+            let key = key.and_then(|k| k.strip_prefix('/'));
+            key.is_some_and(|k| !self.unread_criteria(d.analysis, k).is_empty())
+        })
     }
 
     /// 要求適合表が、確かめる先 `verify` の要求を、その要求の制約だけで判定するときの設計。読めなかった要求を、同じバジェットの上限や、

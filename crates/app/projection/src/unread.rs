@@ -44,12 +44,11 @@ pub(crate) fn push_unread(design: &Design, unread: BTreeSet<Target>, missing: &m
     });
     let modes = any(|t| matches!(t, Target::Mode { .. }));
     let maneuvers = any(|t| matches!(t, Target::Maneuver { .. }));
-    let criteria = any(|t| matches!(t, Target::Requirement { .. }));
     missing.retain(|t| match t {
         Target::AnyPart { .. } => !parts,
         Target::Modes => !modes,
         Target::Maneuvers => !maneuvers,
-        Target::Criterion { .. } => !criteria,
+        Target::Criterion { subject } => !design.may_be_set_by_unread(subject),
         _ => true,
     });
     for file in unread {
