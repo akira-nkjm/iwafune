@@ -1,5 +1,5 @@
 //! 解析の実行の中身: ID で解析の型を選び（`fune_projection::with_analysis`）、入力の組み立てと計算を**型のまま**行う。
-//! JSON は型付きの入力・出力から 1 回だけ書き出し、型に戻さない（JSON から型を読むのは、依頼が JSON で与えた・上書きした入力だけ）。
+//! JSON は型付きの入力・出力から 1 回だけ書き出し、型に戻さない（ここで JSON から型を読むのは、依頼が JSON で与えた・上書きした入力だけ）。
 
 use super::{TypedRun, channels, dims, labels, patch, weather};
 use crate::dto::{

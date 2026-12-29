@@ -12,7 +12,8 @@ pub struct Epoch {
 }
 
 impl Epoch {
-    /// ISO 8601（`YYYY-MM-DDThh:mm:ss[.fff]Z`）から作る。
+    /// ISO 8601（`YYYY-MM-DDThh:mm:ss[.fff]Z`）から作る。秒はミリ秒に丸める（[`Epoch::to_iso`] が書く細かさ。
+    /// 読んだ元期は、書いて読み直しても同じ値になる）。
     pub fn parse(s: &str) -> Result<Self, AstroError> {
         parse_iso(s).ok_or_else(|| AstroError::InvalidEpoch(s.to_string()))
     }
@@ -114,6 +115,9 @@ const GMST_C0_S: f64 = 67_310.548_41;
 const GMST_C1_S: f64 = 876_600.0 * 3_600.0 + 8_640_184.812_866;
 const GMST_C2_S: f64 = 0.093_104;
 const GMST_C3_S: f64 = -6.2e-6;
+
+/// 1 秒 [ms]。
+const MS_PER_S: f64 = 1000.0;
 
 /// 1 日 [ms]（ISO 文字列の整数演算用）。
 const MS_PER_DAY: i64 = 86_400_000;
@@ -217,7 +221,7 @@ fn parse_clock(t: &str) -> Option<(u32, u32, f64)> {
     if hour > 23 || minute > 59 || second >= 61.0 {
         return None;
     }
-    Some((hour, minute, second))
+    Some((hour, minute, (second * MS_PER_S).round() / MS_PER_S))
 }
 
 /// J2000 秒 → `YYYY-MM-DDThh:mm:ss[.fff]Z`（ミリ秒に丸め、端数が無ければ省く）。
@@ -226,7 +230,7 @@ fn format_iso(j2000_s: f64) -> String {
         return String::from("invalid");
     }
     let total_ms =
-        ((j2000_s + HALF_DAY_S) * 1000.0).round() as i64 + J2000_DAYS_FROM_UNIX * MS_PER_DAY;
+        ((j2000_s + HALF_DAY_S) * MS_PER_S).round() as i64 + J2000_DAYS_FROM_UNIX * MS_PER_DAY;
     let days = total_ms.div_euclid(MS_PER_DAY);
     let ms_of_day = total_ms.rem_euclid(MS_PER_DAY);
     let (y, m, d) = civil_from_days(days);
@@ -266,6 +270,25 @@ mod tests {
         let e = Epoch::parse("2027-04-01T00:00:00Z").expect("parse");
         assert!((e.j2000_s - 9_951.5 * 86_400.0).abs() < 1e-6);
         assert_eq!(Epoch::parse("2027-04-01").expect("date only"), e);
+    }
+
+    /// ミリ秒より細かい端数は読むときに丸めるので、書いて読み直しても同じ元期になる。
+    #[test]
+    fn a_parsed_epoch_survives_its_own_text() {
+        for (s, iso) in [
+            ("2030-01-01T23:59:59.9996Z", "2030-01-02T00:00:00Z"),
+            ("2030-01-01T23:59:59.9994Z", "2030-01-01T23:59:59.999Z"),
+            ("2027-04-01T06:30:15.123456789Z", "2027-04-01T06:30:15.123Z"),
+            ("2027-04-01T06:30:60.9996Z", "2027-04-01T06:31:01Z"),
+        ] {
+            let e = Epoch::parse(s).expect(s);
+            assert_eq!(e.to_iso(), iso);
+            assert_eq!(Epoch::parse(iso).expect(iso), e, "{s}");
+        }
+        for ms in 0..1000 {
+            let e = Epoch::parse(&format!("2041-08-09T12:34:56.{ms:03}Z")).expect("epoch");
+            assert_eq!(Epoch::parse(&e.to_iso()).expect("epoch"), e, "{ms}");
+        }
     }
 
     #[test]
