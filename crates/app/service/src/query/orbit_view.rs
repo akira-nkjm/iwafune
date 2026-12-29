@@ -226,15 +226,17 @@ fn kind(source: OrbitSource) -> OrbitViewPhaseKind {
 
 /// 位置の列の、中心からの距離から `base` を引いた値の範囲（空なら `None`）。
 fn range(r: &[Vec3], base: f64) -> Option<OrbitViewRange> {
-    let (min, max) = r
-        .iter()
-        .map(|p| p.norm() - base)
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), d| {
-            (lo.min(d), hi.max(d))
-        });
+    range_of(r.iter().map(|p| p.norm() - base), Length::name())
+}
+
+/// SI の値の列の範囲（空なら `None`）。`kind` は量の種類の名前。
+pub(super) fn range_of(si: impl Iterator<Item = f64>, kind: &str) -> Option<OrbitViewRange> {
+    let (min, max) = si.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+        (lo.min(v), hi.max(v))
+    });
     (min.is_finite() && max.is_finite()).then(|| OrbitViewRange {
-        min: quantity_auto(min, Length::name()),
-        max: quantity_auto(max, Length::name()),
+        min: quantity_auto(min, kind),
+        max: quantity_auto(max, kind),
     })
 }
 

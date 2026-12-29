@@ -176,6 +176,7 @@ export const conditionsJa = {
         sunDistance: "太陽からの距離",
         sunDistanceRange: "太陽からの距離（フェーズ内の範囲）",
         earthDistance: "地球からの距離",
+        lightTime: "地球との片道の光の伝搬時間",
       },
       eclipse: { umbra: "本影", penumbra: "半影" },
       legend: { sun: "太陽の向き", satellite: "衛星", visibility: "地上局の可視" },

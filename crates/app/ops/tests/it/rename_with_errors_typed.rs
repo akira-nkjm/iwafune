@@ -166,3 +166,34 @@ fn a_configuration_pose_row_follows_a_part_rename() {
     }];
     plan(&snap, &ops).expect("the pre-existing configuration pose error must not block the rename");
 }
+
+/// カタログ品の入れ替えで、対象のパス（`local/fss_60`）で区別できる既存の error の文は書き換えない。カタログ品 `local/fss_60` の
+/// 種別が、同じ綴りの未定義の種別 `local/fss_60` のとき、種別の参照は改名しないので文は元のまま残る。
+#[test]
+fn a_catalog_swap_keeps_a_same_spelled_kind_in_the_message() {
+    let mut snap = snapshot();
+    let text = snap
+        .files
+        .get("catalog/fss_60.toml")
+        .unwrap()
+        .replace("\"sun_sensor\"", "\"local/fss_60\"");
+    snap.files.insert("catalog/fss_60.toml", text.clone());
+    snap.files.insert(
+        "catalog/fss_other.toml",
+        text.replace("local/fss_60", "sun_sensor"),
+    );
+    reread(&mut snap);
+    assert!(
+        fune_model::check(&snap.design).iter().any(|d| d.is_error()
+            && d.path().as_deref() == Some("local/fss_60")
+            && d.message.contains("`local/fss_60`")),
+        "{:?}",
+        fune_model::check(&snap.design)
+    );
+    let ops =
+        [("fss_60", "fss_61"), ("fss_other", "fss_60")].map(|(from, to)| Op::RenameCatalogItem {
+            from: from.into(),
+            to: to.into(),
+        });
+    plan(&snap, &ops).expect("the pre-existing error must not block the swap");
+}

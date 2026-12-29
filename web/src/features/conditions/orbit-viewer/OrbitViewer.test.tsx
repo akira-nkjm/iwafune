@@ -153,6 +153,7 @@ describe("軌道ビューアのタブ", () => {
     const html = render(heliocentricFixture, { time: 0 });
     expect(html).toContain('data-testid="viewer-sun-distance">1 AU</dd>');
     expect(html).toContain('data-testid="viewer-earth-distance">1 Mm</dd>');
+    expect(html).toContain('data-testid="viewer-light-time">3.34 ms</dd>');
   });
 
   it("描くフェーズをすべて外すと、案内を出し、時刻は動かせない", () => {
