@@ -20,13 +20,18 @@ export interface PlotBox {
 export function usePlaneWindow(fit: Window, box: PlotBox) {
   const svg = useRef<SVGSVGElement>(null);
   const key = windowKey(fit);
-  const [moved, setMoved] = useState<{ key: string; window: Window } | null>(null);
-  const shown = moved?.key === key ? moved.window : fit;
+  const [moved, setMoved] = useState<Window | null>(null);
+  // 合わせた窓の値が変わったら、動かした窓は捨てる（値が元に戻ったときに、前の拡大がよみがえらないように）
+  const [seenKey, setSeenKey] = useState(key);
+  if (seenKey !== key) {
+    setSeenKey(key);
+    setMoved(null);
+  }
+  const shown = moved ?? fit;
   const grab = useRef<{ id: number; x: number; y: number } | null>(null);
 
   /** 続けて届いた操作が前の操作の上に重なるよう、いつも最新の窓から次を作る */
-  const change = (next: (w: Window) => Window) =>
-    setMoved((old) => ({ key, window: next(old?.key === key ? old.window : fit) }));
+  const change = (next: (w: Window) => Window) => setMoved((old) => next(old ?? fit));
 
   /** 画面の 1 px の、図の座標 [m] での長さ（窓 `w` のとき） */
   const metresPerPixel = (w: Window) => {

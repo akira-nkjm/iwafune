@@ -23,7 +23,7 @@ use crate::spec::{AnalysisError, ensure_positive};
 use sat_astro::ephem::CentralBody;
 use sat_astro::ground::{GroundTrackPoint, ground_track_of};
 use sat_astro::math::Vec3;
-use sat_astro::orbit::Trajectory;
+use sat_astro::orbit::{OrbitTrack, Trajectory};
 use sat_astro::shadow::{ShadowModel, occultation_intervals};
 use sat_astro::time::Epoch;
 use sat_astro::timeline::{eclipse_intervals, sample_times};
@@ -115,13 +115,10 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
         eclipses.extend(penumbra_windows(s.caster, &s.outer, &s.umbra));
     }
     eclipses.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
-    let earth_hidden = (orbit.central() == CentralBody::Sun).then(|| {
-        occultation_intervals(&t_s, CentralBody::Sun.radius_m(), |t| {
-            let e = orbit.epoch().plus_seconds(t);
-            let earth = CentralBody::Earth.position_eci_m(e) - CentralBody::Sun.position_eci_m(e);
-            (track.state_at(t).r_eci, earth, Vec3::ZERO)
-        })
-    });
+    let earth_hidden = match orbit.central() {
+        CentralBody::Sun => Some(earth_hidden_by_sun(orbit, &track, span_s, &t_s)?),
+        _ => None,
+    };
     Ok(LegView {
         path: SampledPath {
             t_s,
@@ -133,6 +130,31 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
         eclipses,
         earth_hidden,
     })
+}
+
+/// 日心の軌道から見て、地球の中心が太陽に隠れる区間。描く点 `drawn_s` は数に上限があり、地球の動きも見ないので、走査の刻みは別に決める:
+/// 軌道の表の刻みと、地球が太陽のまわりを [`MAX_TURN_DEG`] 回る時間の短いほう。近点と弧の境のまわりのために `drawn_s` も足す。
+fn earth_hidden_by_sun(
+    orbit: &Trajectory,
+    track: &OrbitTrack,
+    span_s: f64,
+    drawn_s: &[f64],
+) -> Result<Vec<std::ops::Range<f64>>, AnalysisError> {
+    let earth_step = heliocentric_period_s(CentralBody::Earth)
+        .map_or(f64::INFINITY, |year| year * MAX_TURN_DEG / 360.0);
+    let mut times = sample_times(span_s, orbit.table_step_s().min(earth_step))?;
+    times.extend_from_slice(drawn_s);
+    times.sort_unstable_by(f64::total_cmp);
+    times.dedup();
+    Ok(occultation_intervals(
+        &times,
+        CentralBody::Sun.radius_m(),
+        |t| {
+            let e = orbit.epoch().plus_seconds(t);
+            let earth = CentralBody::Earth.position_eci_m(e) - CentralBody::Sun.position_eci_m(e);
+            (track.state_at(t).r_eci, earth, Vec3::ZERO)
+        },
+    ))
 }
 
 /// 中心から見た向きの変わりが [`MAX_TURN_DEG`] を超える区間に、等分の時刻の点を足す（足す点は [`MAX_POINTS`] まで）。

@@ -290,6 +290,20 @@ describe("軌道ビューアのタブ", () => {
     expect(html).toContain("Mars transfer");
     expect(html).toContain(`${m.deltaV} 3.6 km/s`);
     expect(html).toContain("Trim burn");
+    // 描けるフェーズが無くても（軌道の入力が足りない・フェーズが無い）挙げる
+    const phases = orbitViewFixture.phases.map((p) => ({ ...p, path: null }));
+    for (const view of [
+      { ...orbitViewFixture, phases },
+      { ...orbitViewFixture, phases: [], frames: [] },
+    ]) {
+      expect(render(view)).not.toContain('data-testid="undated-maneuvers"');
+      const empty = render({
+        ...view,
+        undated_maneuvers: [{ id: "TRIM", name: "Trim burn", delta_v: null }],
+      });
+      expect(empty).toContain('data-testid="undated-maneuvers"');
+      expect(empty).toContain("Trim burn");
+    }
   });
 
   it("日心の遷移のフェーズの一覧: 属するマヌーバを名前と API の整形済みの ΔV で挙げる", () => {
