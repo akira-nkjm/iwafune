@@ -418,7 +418,7 @@ fn mode_law(
     mode: &str,
     m: &mut MissingInputs,
 ) -> Option<sat_astro::attitude::AttitudeLaw> {
-    let law = *ctx.laws().get(mode)?;
+    let law = ctx.law(mode)?;
     ctx.note(ctx.law_target(mode));
     ctx.complete_law(mode, law, m)
 }

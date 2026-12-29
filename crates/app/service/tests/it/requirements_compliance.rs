@@ -478,6 +478,30 @@ fn an_unreadable_mass_does_not_hide_a_known_violation() {
     }
 }
 
+/// 集計が使わない設定のファイルが読めなくても、読めた値だけでの違反は残る。使う設定が読めなければ、下限と言えないので未検証（#839）。
+#[test]
+fn only_an_unread_file_the_budget_uses_hides_a_known_violation() {
+    for (file, verdict) in [
+        ("analysis/comm.toml", Some(Verdict::Violation)),
+        ("analysis/aocs.toml", Some(Verdict::Violation)),
+        ("budget/policy.toml", None),
+        ("budget/allocation.toml", None),
+    ] {
+        let tmp = demo_with_unreadable_mass(&[(
+            "requirements/R_MASS.toml",
+            "value = 12.0",
+            "value = 1.0",
+        )]);
+        let path = tmp.path().join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, format!("some_future_key = 0.1\n{text}")).unwrap();
+        let report = compliance(&Workspace::open(tmp.path()).unwrap()).unwrap();
+        let mass = row(&report, "R_MASS");
+        assert_eq!(mass.verdict, verdict, "{file}: {mass:?}");
+        assert!(mass.detail.as_deref().unwrap().contains("EPT.mass"));
+    }
+}
+
 /// デモの `EPT.mass` の単位を読めなくし、`edits`（ファイル・元・置き換え）を当てた作業ツリー。
 fn demo_with_unreadable_mass(edits: &[(&str, &str, &str)]) -> tempfile::TempDir {
     let tmp = tempfile::tempdir().unwrap();

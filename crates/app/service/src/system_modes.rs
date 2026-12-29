@@ -104,13 +104,13 @@ fn system_modes_of(
         let out = sat_analysis::catalog::run_typed::<sat_analysis::power::ModeLoad>(&input)
             .map_err(mode_analysis_error)?;
         let unreadable = unreadable_parts(&missing);
-        // 上限と余裕を決める配分・方針のファイルが読めなければ、部品の値だけを出す
+        // 上限と余裕を決める配分・方針（成長余裕を使うときだけ、射影が読む）のファイルが読めなければ、部品の値だけを出す
         if let Err(files) = crate::budget::require_budget_files(&ctx, BudgetKind::Power) {
             missing.extend(files);
         }
         let unread_budget = [SettingPath::budget(&[]), SettingPath::budget(&["policy"])]
             .iter()
-            .any(|file| s.design.unread_setting(file).is_some());
+            .any(|file| missing.contains(&file.clone().into()));
         for mode in out.modes {
             let mut sunlit = power_mode_values(&s.design, &mode, false)?;
             let mut eclipse = power_mode_values(&s.design, &mode, true)?;

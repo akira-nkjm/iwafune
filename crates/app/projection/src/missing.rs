@@ -74,7 +74,7 @@ impl MissingInputs {
     }
 
     /// 対象が既に記録されているか。
-    pub(crate) fn contains(&self, target: &Target) -> bool {
+    pub fn contains(&self, target: &Target) -> bool {
         self.0.iter().any(|m| m.target.as_ref() == Some(target))
     }
 
