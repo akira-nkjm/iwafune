@@ -31,7 +31,7 @@ use sat_analysis::orbit::view::{
 };
 use sat_analysis::orbit::{GeometrySpanBasis, geometry::leg_span};
 use sat_astro::ephem::{CentralBody, eci_to_ecliptic_j2000};
-use sat_astro::ground::{GroundStation, coastline_deg};
+use sat_astro::ground::{GroundStation, coastline_deg, coastline_unit_sphere};
 use sat_astro::math::Vec3;
 use sat_astro::orbit::Trajectory;
 use sat_astro::time::Epoch;
@@ -82,6 +82,7 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
     let events = bodies::event_views(&events, epoch);
     let frames = bodies::frames(&built, epoch, &events);
     let rotating_frames = rotating::rotating_frames(&built, epoch, &events);
+    let coast = needs_coastline(&built);
     OrbitView {
         epoch: epoch.map(|e| e.to_iso()),
         frames: frames.frames,
@@ -95,7 +96,16 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
             .iter()
             .map(|m| maneuvers::view(m, m.id.as_str(), &delta_v))
             .collect(),
-        coastline: coastline(&built),
+        coastline: if coast {
+            coastline_deg().to_vec()
+        } else {
+            Vec::new()
+        },
+        coastline_unit_sphere: if coast {
+            coastline_unit_sphere()
+        } else {
+            Vec::new()
+        },
         limits: OrbitViewLimits {
             max_points: MAX_POINTS as u32,
             base_intervals: BASE_INTERVALS as u32,
@@ -105,17 +115,12 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
     }
 }
 
-/// 地球の海岸線（地球の地上軌跡がある区間が無ければ空。設計によらない同じ線で、大きいので使わないときは返さない）。
-fn coastline(built: &[Built]) -> Vec<Vec<[f64; 2]>> {
-    let earth = built
+/// 地球の海岸線を返すか（地球の地上軌跡がある区間があるとき。設計によらない同じ線で、大きいので使わないときは返さない）。
+fn needs_coastline(built: &[Built]) -> bool {
+    built
         .iter()
         .filter_map(|b| b.sampled.as_ref())
-        .any(|s| s.orbit.central() == CentralBody::Earth && s.view.ground_track.is_some());
-    if earth {
-        coastline_deg().to_vec()
-    } else {
-        Vec::new()
-    }
+        .any(|s| s.orbit.central() == CentralBody::Earth && s.view.ground_track.is_some())
 }
 
 /// 区間の軌道からサンプルを取る（軌道を作れなければ不足入力、サンプルを取れなければその理由を残す）。

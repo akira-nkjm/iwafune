@@ -16,6 +16,19 @@ pub fn coastline_deg() -> &'static [Vec<[f64; 2]>] {
     })
 }
 
+/// 同じ折れ線を、地球固定座標の軸の、半径 1 の球面の点にしたもの（経度 0°・緯度 0° が +x、北極が +z）。
+/// 座標は 1e-5（地球の半径で 64 m。元のデータの丸め 0.1° よりずっと細かい）に丸める。
+pub fn coastline_unit_sphere() -> Vec<Vec<[f64; 3]>> {
+    let on_sphere = |&[lon, lat]: &[f64; 2]| {
+        let (lon, lat) = (lon.to_radians(), lat.to_radians());
+        [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()].map(|c| (c * 1e5).round() / 1e5)
+    };
+    coastline_deg()
+        .iter()
+        .map(|line| line.iter().map(on_sphere).collect())
+        .collect()
+}
+
 /// `経度,緯度`（0.1° 単位の整数）を度にする。
 fn point(text: &str) -> Option<[f64; 2]> {
     let (lon, lat) = text.split_once(',')?;
@@ -44,6 +57,23 @@ mod tests {
             }
             for w in line.windows(2) {
                 assert!((w[0][0] - w[1][0]).abs() < 30.0, "{w:?}");
+            }
+        }
+    }
+
+    /// 球面の点は、半径 1 で、元の経度・緯度に戻る（東経 90° が +y、北が +z）。点の並びは度の折れ線と同じ。
+    #[test]
+    fn the_unit_sphere_lines_are_the_same_points() {
+        let sphere = coastline_unit_sphere();
+        assert_eq!(sphere.len(), coastline_deg().len());
+        for (line, deg) in sphere.iter().zip(coastline_deg()) {
+            assert_eq!(line.len(), deg.len());
+            for ([x, y, z], [lon, lat]) in line.iter().zip(deg) {
+                assert!((x.hypot(*y).hypot(*z) - 1.0).abs() < 2e-5);
+                assert!((z.atan2(x.hypot(*y)).to_degrees() - lat).abs() < 2e-3);
+                // 経度の差は緯線に沿った長さで比べる（極の近くと ±180° で角が跳ぶため）
+                let gap = (y.atan2(*x) - lon.to_radians()).sin() * lat.to_radians().cos();
+                assert!(gap.abs() < 2e-5, "{lon} {lat}: {gap}");
             }
         }
     }

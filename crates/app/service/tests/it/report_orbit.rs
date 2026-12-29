@@ -215,6 +215,77 @@ fn a_phase_without_an_orbit_is_named_in_the_note() {
     );
 }
 
+/// どのフェーズの軌道も作れないとき（どの軌道にも高度が無い設計）も、図の代わりの項目の注記にフェーズの名前が載る。
+#[test]
+fn phases_are_named_even_when_no_orbit_can_be_built() {
+    let (tmp, _) = demo_copy();
+    let root = tmp.path().join("demo-6u");
+    for name in ["conditions/orbit.toml", "phases/DISPOSAL.toml"] {
+        let path = root.join(name);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let kept: Vec<&str> = text
+            .lines()
+            .filter(|l| !l.starts_with("altitude"))
+            .collect();
+        assert_eq!(kept.len() + 1, text.lines().count(), "{name}");
+        std::fs::write(&path, kept.join("\n")).unwrap();
+    }
+    let ws = Workspace::open(&root).unwrap();
+    let view = query::orbit_view(&ws).unwrap();
+    assert!(view.phases.iter().all(|p| p.path.is_none()));
+    let r = both(&ws);
+    assert_eq!(r.unavailable.len(), 2, "{:?}", r.unavailable);
+    let d = data(&r);
+    for item in ["orbit", "ground-track"] {
+        let mut all = d["figures"].as_array().unwrap().iter();
+        let f = all.find(|f| f["item"] == item).unwrap();
+        assert!(f["file"].is_null());
+        for p in &view.phases {
+            let name = p.name.as_deref().unwrap();
+            assert!(notes(f).contains(name), "{name}: {}", notes(f));
+        }
+    }
+}
+
+/// 元期だけが違う 2 つのフェーズは、軌道の図では 1 本の線にまとまり（凡例に名前を並べ、蝕は両方を残す）、地上軌跡は別の線のまま。
+#[test]
+fn phases_that_differ_only_in_epoch_share_the_orbit_line_but_not_the_track() {
+    let at = |id: &str, epoch: &str, order| {
+        let Op::CreatePhase { mut phase } = lunar_phase() else {
+            unreachable!()
+        };
+        phase.id = id.into();
+        phase.order = order;
+        phase.orbit.as_mut().unwrap().epoch = Some(epoch.into());
+        Op::CreatePhase { phase }
+    };
+    let (_tmp, ws) = demo_with(vec![
+        at("SPRING", "2027-04-01T00:00:00Z", 10),
+        at("SUMMER", "2027-04-20T00:00:00Z", 11),
+    ]);
+    let view = query::orbit_view(&ws).unwrap();
+    let of = |id: &str| {
+        let i = view.phases.iter().position(|p| p.id.as_deref() == Some(id));
+        let i = i.unwrap();
+        let spans = view.eclipses.iter().filter(move |e| e.phase as usize == i);
+        (
+            &view.phases[i],
+            spans.map(|e| e.start_s).collect::<Vec<_>>(),
+        )
+    };
+    let ((a, dark_a), (b, dark_b)) = (of("SPRING"), of("SUMMER"));
+    assert_ne!(a.ground_track, b.ground_track);
+    assert_ne!(dark_a, dark_b);
+    let r = both(&ws);
+    let orbit = file(&r, "figs/orbit-moon.svg");
+    assert!(orbit.contains(">SPRING, SUMMER<"), "{orbit}");
+    let track = file(&r, "figs/ground-track-moon.svg");
+    assert!(track.contains(">SPRING<") && track.contains(">SUMMER<"));
+    let d = data(&r);
+    let shaded = figure(&d, "orbit", "moon")["shaded"].as_u64().unwrap();
+    assert_eq!(shaded as usize, dark_a.len() + dark_b.len());
+}
+
 #[test]
 fn the_japanese_figures_use_japanese_text() {
     let r = export(

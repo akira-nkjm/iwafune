@@ -21,8 +21,10 @@ fn orbit_view_equals_http_on_the_demo_and_on_a_dated_transfer() {
     assert_eq!(v["phases"].as_array().unwrap().len(), 3);
     // デモの compact JSON はオーバーレイ追加前に 88,891 バイト（設計によらない海岸線のデータは除いて数える）。
     let mut own = v.clone();
-    let coastline = own.as_object_mut().unwrap().remove("coastline").unwrap();
-    assert!(!coastline.as_array().unwrap().is_empty());
+    for key in ["coastline", "coastline_unit_sphere"] {
+        let coastline = own.as_object_mut().unwrap().remove(key).unwrap();
+        assert!(!coastline.as_array().unwrap().is_empty());
+    }
     let bytes = serde_json::to_vec(&own).unwrap().len();
     assert!(bytes < 2 * 88_891, "{bytes} bytes");
     let first = &v["phases"][0];

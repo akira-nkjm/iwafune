@@ -219,8 +219,8 @@ function Space({
   const layers = useMemo(() => pathLayers(view, enabled, radius), [view, enabled, radius]);
   const earth = frame.central === "earth";
   const coast = useMemo(
-    () => (earth ? coastSegments(view.coastline) : []),
-    [earth, view.coastline],
+    () => (earth ? coastSegments(view.coastline_unit_sphere) : []),
+    [earth, view.coastline_unit_sphere],
   );
   const extent = useMemo(() => sceneExtent(view, enabled, radius), [view, enabled, radius]);
   return (

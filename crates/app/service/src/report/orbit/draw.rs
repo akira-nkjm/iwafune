@@ -17,30 +17,69 @@ const PAD: f64 = 0.06;
 const MIN_ASPECT: f64 = 0.45;
 /// 天体の格子線を描く、図の幅に対する半径の比の下限（小さい円の中では線がつぶれる）。
 const GRATICULE_MIN_RATIO: f64 = 0.05;
+/// 2 つの軌道を同じ線とみなす、軌道の大きさに対する離れの比（図の幅 640 で 0.1 に届かず、線の太さに隠れる）。
+const SAME_LINE: f64 = 1e-4;
 /// 地図の目盛りの間隔 [deg]。
 const MAP_STEP_DEG: f64 = 30.0;
 
-/// 図の層にする区間。同じ軌道のフェーズ（設計の軌道を使う複数のフェーズなど）は線が重なって見分けられないので、
-/// 1 つの層にまとめて名前を並べる。
-fn distinct<'a, 'v>(
+/// 図の層 1 つにする区間（線はどれも同じ）。
+struct Group<'a, 'v> {
+    /// 区間の名前を並べたもの
+    label: String,
+    /// 線を描く区間（まとめた区間の先頭）
+    line: &'a Drawn<'v>,
+    /// まとめた区間の蝕（始めと終わりの秒。同じ区間は 1 回だけ）
+    eclipses: Vec<(f64, f64)>,
+}
+
+/// 区間を図の層にまとめる。`same` の区間（設計の軌道を使う複数のフェーズなど）は線が重なって見分けられないので、
+/// 1 つの層にして名前を並べる。蝕は元期で変わるので、まとめた区間のものをすべて残す。
+fn grouped<'a, 'v>(
     ctx: &Ctx,
     view: &OrbitView,
     phases: &'a [Drawn<'v>],
-) -> Vec<(String, &'a Drawn<'v>)> {
-    let same = |a: &Drawn, b: &Drawn| {
-        a.path == b.path
-            && a.phase.ground_track == b.phase.ground_track
-            && eclipse_spans(view, a).eq(eclipse_spans(view, b))
-    };
-    let mut out: Vec<(String, &Drawn)> = Vec::new();
+    same: impl Fn(&Drawn, &Drawn) -> bool,
+) -> Vec<Group<'a, 'v>> {
+    let mut out: Vec<Group> = Vec::new();
     for d in phases {
         let name = phase_name(ctx, d.phase);
-        match out.iter_mut().find(|(_, other)| same(other, d)) {
-            Some((label, _)) => *label = format!("{label}, {name}"),
-            None => out.push((name, d)),
+        let spans = eclipse_spans(view, d);
+        if let Some(g) = out.iter_mut().find(|g| same(g.line, d)) {
+            g.label = format!("{}, {name}", g.label);
+            for s in spans {
+                if !g.eclipses.contains(&s) {
+                    g.eclipses.push(s);
+                }
+            }
+        } else {
+            out.push(Group {
+                label: name,
+                line: d,
+                eclipses: spans.collect(),
+            });
         }
     }
     out
+}
+
+/// 軌道の図で同じ線になる区間（元期が違っても、中心天体から見た軌道が同じなら同じ線）。同じ番号の点どうしの離れが、軌道の
+/// 大きさの [`SAME_LINE`] 倍まで（月のまわりの軌道は、元期が違うと月の軸の動きで数 m ずれる）。
+fn same_orbit(a: &Drawn, b: &Drawn) -> bool {
+    let (a, b) = (a.path, b.path);
+    let size = |p: P3| p[0].hypot(p[1]).hypot(p[2]);
+    let limit = SAME_LINE * a.position_m.iter().map(|&p| size(p)).fold(0.0, f64::max);
+    a.repeats == b.repeats
+        && a.position_m.len() == b.position_m.len()
+        && (a.span_s - b.span_s).abs() <= SAME_LINE * a.span_s
+        && a.position_m
+            .iter()
+            .zip(&b.position_m)
+            .all(|(p, q)| size(std::array::from_fn(|i| p[i] - q[i])) <= limit)
+}
+
+/// 地上軌跡の図で同じ線になる区間。
+fn same_track(a: &Drawn, b: &Drawn) -> bool {
+    a.phase.ground_track == b.phase.ground_track
 }
 
 /// 太陽のまわりの線の、最初の 1 周（内側の惑星は期間の中で何周もするので、破線が重なって実線に見えないように）。
@@ -64,16 +103,19 @@ pub(super) fn ecliptic_plot(
     phases: &[Drawn],
 ) -> Plot {
     let flat = |line: &[P3]| -> Vec<Pt> { line.iter().map(|p| [p[0], p[1]]).collect() };
-    let layers = distinct(ctx, view, phases)
+    let layers = grouped(ctx, view, phases, same_orbit)
         .into_iter()
-        .map(|(label, d)| {
-            let points = d.path.ecliptic_m.as_deref().unwrap_or_default();
+        .map(|g| {
+            let path = g.line.path;
+            let points = path.ecliptic_m.as_deref().unwrap_or_default();
             Layer {
-                label,
+                label: g.label,
                 lines: vec![flat(points)],
                 hidden: Vec::new(),
-                shade: eclipse_spans(view, d)
-                    .map(|w| flat(&slice(&d.path.t_s, points, w)))
+                shade: g
+                    .eclipses
+                    .iter()
+                    .map(|&w| flat(&slice(&path.t_s, points, w)))
                     .collect(),
             }
         })
@@ -109,17 +151,20 @@ pub(super) fn space_plot(
 ) -> Plot {
     let body = central_body(ctx, view, frame);
     let radius = body.radius;
-    let layers = distinct(ctx, view, phases)
+    let layers = grouped(ctx, view, phases, same_orbit)
         .into_iter()
-        .map(|(label, d)| {
-            let line = globe::project(&d.path.position_m, radius);
+        .map(|g| {
+            let path = g.line.path;
+            let line = globe::project(&path.position_m, radius);
             Layer {
-                label,
+                label: g.label,
                 lines: line.visible,
                 hidden: line.hidden,
-                shade: eclipse_spans(view, d)
-                    .flat_map(|w| {
-                        globe::project(&slice(&d.path.t_s, &d.path.position_m, w), radius).visible
+                shade: g
+                    .eclipses
+                    .iter()
+                    .flat_map(|&w| {
+                        globe::project(&slice(&path.t_s, &path.position_m, w), radius).visible
                     })
                     .collect(),
             }
@@ -198,15 +243,17 @@ fn fit(ctx: &Ctx, frame: &OrbitViewFrame, body: Body, d: Drawing) -> Plot {
 
 /// 地上軌跡の地図（経度 ±180°、緯度 ±90°）。
 pub(super) fn map_plot(ctx: &Ctx, view: &OrbitView, earth: bool, phases: &[Drawn]) -> Plot {
-    let layers = distinct(ctx, view, phases)
+    let layers = grouped(ctx, view, phases, same_track)
         .into_iter()
-        .filter_map(|(label, d)| Some((label, d, d.phase.ground_track.as_ref()?)))
-        .map(|(label, d, track)| Layer {
-            label,
+        .filter_map(|g| Some((g.line.phase.ground_track.as_ref()?, g)))
+        .map(|(track, g)| Layer {
+            label: g.label,
             lines: track.segments.clone(),
             hidden: Vec::new(),
-            shade: eclipse_spans(view, d)
-                .flat_map(|w| {
+            shade: g
+                .eclipses
+                .iter()
+                .flat_map(|&w| {
                     let parts = track.segments.iter().zip(&track.t_s);
                     parts.map(move |(points, t_s)| slice(t_s, points, w))
                 })

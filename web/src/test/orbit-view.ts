@@ -222,6 +222,17 @@ export const orbitViewFixture: OrbitView = {
       [-170, 62],
     ],
   ],
+  coastline_unit_sphere: [
+    [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0.6, 0.8],
+    ],
+    [
+      [-0.5, 0, 0.86603],
+      [-0.46234, -0.08152, 0.88295],
+    ],
+  ],
   limits: { max_points: 720, base_intervals: 180, max_turn_deg: 3, body_points: 64 },
 };
 

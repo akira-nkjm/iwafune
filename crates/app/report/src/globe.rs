@@ -11,6 +11,8 @@ const EYE: P3 = [2.2, -2.6, 1.6];
 /// 球面の格子線の間隔 [deg] と、1 本の点の数。
 const GRID_DEG: i32 = 30;
 const CIRCLE_POINTS: i32 = 72;
+/// 見え方が変わる点を詰める二分法の回数（倍精度で 2 点の間を使い切る）。
+const EDGE_STEPS: u32 = 52;
 
 /// 投影した線を、見える部分と、天体に隠れる部分に分けたもの。
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -42,23 +44,47 @@ pub fn point(p: P3) -> Option<Pt> {
     (x.is_finite() && y.is_finite()).then_some([x, y])
 }
 
-/// 折れ線を投影する。半径 `radius` の球の後ろにある点は `hidden` に入る。見え方が変わる所では、両方の線が 1 点を共有する
-/// （線が途切れて見えないように）。
+/// 投影した点（右, 上, 手前）が、半径 `radius` の球の後ろにあるか。
+fn is_behind([x, y, depth]: P3, radius: f64) -> bool {
+    depth < 0.0 && x.hypot(y) < radius
+}
+
+/// 見え方の違う 2 点 `a`・`b`（投影した座標）の間で、見え方が変わる点。
+fn edge(a: P3, b: P3, radius: f64) -> Pt {
+    let at = |k: f64| -> P3 { std::array::from_fn(|i| a[i] + k * (b[i] - a[i])) };
+    let from = is_behind(a, radius);
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..EDGE_STEPS {
+        let mid = 0.5 * (lo + hi);
+        if is_behind(at(mid), radius) == from {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let [x, y, _] = at(0.5 * (lo + hi));
+    [x, y]
+}
+
+/// 折れ線を投影する。半径 `radius` の球の後ろにある部分は `hidden` に入る。見え方が変わる所では、2 点の間の境の点で分け、
+/// その点を両方の線が共有する（線が途切れず、隠れる部分に実線が入らないように）。
 pub fn project(line: &[P3], radius: f64) -> Split {
     let mut out = Split::default();
     let mut current: Vec<Pt> = Vec::new();
     let mut was_hidden = false;
+    let mut last: Option<P3> = None;
     for &p in line {
-        let [x, y, depth] = camera(p);
-        let behind = depth < 0.0 && x.hypot(y) < radius;
-        if !current.is_empty() && behind != was_hidden {
-            current.push([x, y]);
-            let done = std::mem::replace(&mut current, vec![[x, y]]);
+        let c = camera(p);
+        let behind = is_behind(c, radius);
+        if let Some(before) = last.filter(|_| behind != was_hidden) {
+            let cut = edge(before, c, radius);
+            current.push(cut);
+            let done = std::mem::replace(&mut current, vec![cut]);
             out.push(done, was_hidden);
-        } else {
-            current.push([x, y]);
         }
+        current.push([c[0], c[1]]);
         was_hidden = behind;
+        last = Some(c);
     }
     out.push(current, was_hidden);
     out
@@ -135,18 +161,30 @@ mod tests {
         assert_eq!(project(&side, 1.0).hidden.len(), 0);
     }
 
-    /// 円軌道は、見える線と隠れる線に分かれ、切れ目の点を共有する（合わせた点の数は、元の数 + 切れ目の数）。
+    /// 円軌道は、見える線と隠れる線に分かれ、切れ目で境の点を共有する（切れ目ごとに、両方の線に 1 点ずつ増える）。境は球の縁
+    /// （投影した半径 1）で、隠れる線は縁の外へ、奥の見える線は縁の中へ入らない。点の間隔を粗くしても同じ。
     #[test]
     fn a_circular_orbit_splits_without_a_gap() {
-        let orbit: Vec<P3> = (0..=360)
-            .map(|d| f64::from(d).to_radians())
-            .map(|a| [1.1 * a.cos(), 1.1 * a.sin(), 0.0])
-            .collect();
-        let s = project(&orbit, 1.0);
-        assert_eq!(s.hidden.len(), 1);
-        let cuts = s.visible.len() + s.hidden.len() - 1;
-        let points: usize = s.visible.iter().chain(&s.hidden).map(Vec::len).sum();
-        assert_eq!(points, orbit.len() + cuts);
+        for step in [1, 2, 5] {
+            let orbit: Vec<P3> = (0..=360 / step)
+                .map(|i| f64::from(i * step).to_radians())
+                .map(|a| [1.1 * a.cos(), 1.1 * a.sin(), 0.0])
+                .collect();
+            let s = project(&orbit, 1.0);
+            assert_eq!(s.hidden.len(), 1);
+            let cuts = s.visible.len() + s.hidden.len() - 1;
+            assert_eq!(cuts, 2);
+            let points: usize = s.visible.iter().chain(&s.hidden).map(Vec::len).sum();
+            assert_eq!(points, orbit.len() + 2 * cuts);
+            let hidden = &s.hidden[0];
+            let (first, last) = (hidden[0], hidden[hidden.len() - 1]);
+            for cut in [first, last] {
+                assert!((cut[0].hypot(cut[1]) - 1.0).abs() < 1e-9, "{cut:?}");
+                let shared = s.visible.iter().filter(|l| l.contains(&cut)).count();
+                assert_eq!(shared, 1);
+            }
+            assert!(hidden.iter().all(|p| p[0].hypot(p[1]) < 1.0 + 1e-9));
+        }
     }
 
     #[test]
