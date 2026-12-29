@@ -159,6 +159,14 @@ test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D",
   await expect(plane.getByText("Moon", { exact: true })).toHaveCount(0);
   await home.click();
   await expect(plane.getByText("Moon", { exact: true })).toBeVisible();
+  // 拡大したまま図の範囲を替えて戻すと、前の拡大ではなく合わせた窓になる。
+  await gui.main.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(home).toBeEnabled();
+  await gui.main.getByRole("radio", { name: "Fit to the trajectory" }).click();
+  await expect(home).toBeDisabled();
+  await gui.main.getByRole("radio", { name: "Include the orbit of the companion" }).click();
+  await expect(home).toBeDisabled();
+  await expect(satellite).toHaveAttribute("cx", `${x0}`);
 
   // 同じ座標系を 3D で。
   await gui.main.getByRole("radio", { name: "3D", exact: true }).last().click();
