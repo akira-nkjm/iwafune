@@ -344,6 +344,35 @@ fn an_unreadable_power_keeps_the_part_and_drops_the_total() {
     assert_eq!(view.missing[0].path, "BAD.power");
 }
 
+/// 方針のファイルが読めなくても、成熟度を書いた部品が無ければ成長余裕に使わないので、合計と違反は残る。使う部品があれば、不足入力にして合計を消す。
+#[test]
+fn an_unread_policy_hides_the_totals_only_when_a_part_uses_it() {
+    let mut design = snapshot().design;
+    set_power_limit(&mut design, 1.0);
+    let file = fune_model::path::SettingPath::budget(&["policy"]);
+    design
+        .load_diagnostics
+        .push(fune_model::Diagnostic::error("toml.schema", "unknown field").with_target(file));
+    let sunlit = |design: &fune_model::Design| {
+        let s = Snapshot::of(design.clone(), Default::default());
+        let view = system_modes_of(&s, System::Power).unwrap();
+        assert!(fails(&view));
+        let missing: Vec<String> = view.missing.iter().map(|m| m.path.clone()).collect();
+        (view.modes[0].sunlit.clone(), missing)
+    };
+    let (values, missing) = sunlit(&design);
+    assert!(missing.is_empty(), "{missing:?}");
+    assert!(values.total.is_some() && values.margin.is_some());
+    assert_eq!(values.verdict, Some(Verdict::Violation));
+
+    design.parts.get_mut("TEST").unwrap().maturity =
+        Some(fune_model::design::Maturity::OffTheShelf);
+    let (values, missing) = sunlit(&design);
+    assert_eq!(missing, ["budget.policy"]);
+    assert!(values.total.is_none() && values.margin.is_none());
+    assert_eq!(values.verdict, Some(Verdict::Warning));
+}
+
 /// 読めない発熱の割合の部品は、全部が熱になる扱いにせず値なしにする。
 #[test]
 fn an_unreadable_heat_fraction_has_no_heat() {

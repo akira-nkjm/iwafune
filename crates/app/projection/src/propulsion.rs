@@ -567,13 +567,11 @@ fn phase_legs(ctx: &Context<'_>, phases: &[&Phase]) -> Result<Vec<UnloadingLeg>,
                 }
                 m.extend(phase_missing);
             }
-            let laws = c.laws();
-            let mut with_law = p.modes.iter().filter(|id| laws.contains_key(id.as_str()));
-            let unique = with_law.next().filter(|_| with_law.next().is_none());
-            let mode = c
-                .case_mode()
-                .map(|x| x.id.as_str())
-                .or(unique.map(|id| id.as_str()));
+            let mode = c.case_mode().map(|x| x.id.as_str()).or_else(|| {
+                let mut with_law = p.modes.iter().filter(|id| c.law(id.as_str()).is_some());
+                let unique = with_law.next().filter(|_| with_law.next().is_none());
+                unique.map(|id| id.as_str())
+            });
             match checked(&c, |c| aocs::rw_unloading_for_mode(c, mode)) {
                 Ok(rw_unloading) => Some(Some(UnloadingLeg {
                     phase: Some(p.id.as_str().to_owned()),
