@@ -18,7 +18,7 @@ use fune_model::role::STATE_MAIN;
 use sat_analysis::structure::BodyShape;
 use sat_analysis::thermal::{ThermalCoating, ThermalLoad};
 use sat_units::typed::{
-    Dimensionless, Fraction, Length, Power, Qty, SpecificHeatCapacity, Temperature,
+    Dimension, Dimensionless, Fraction, Length, Power, Qty, SpecificHeatCapacity, Temperature,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -132,6 +132,7 @@ fn part(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> GeometryP
         (at.position, at.orientation) = motion.pose(at.position, at.orientation);
     }
     let size = ctx.vec3_written::<Length>(p, "size", "Part envelope", m);
+    let size = finite(p, "size", size, m);
     if size.is_none() && !written(p, "size") {
         m.push(Target::attr(&p.id, "size"), "Part envelope");
     }
@@ -150,18 +151,60 @@ fn part(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> GeometryP
         }),
         mass: mass(ctx, p, m),
         material: symbol(ctx, p, "material", "Material name", m),
-        thickness: ctx.scalar_written::<Length>(p, "thickness", "Thickness", m),
-        specific_heat: ctx.scalar_written::<SpecificHeatCapacity>(
-            p,
-            "specific_heat",
-            "Specific heat",
-            m,
-        ),
+        thickness: scalar::<Length>(ctx, p, "thickness", "Thickness", m),
+        specific_heat: scalar::<SpecificHeatCapacity>(ctx, p, "specific_heat", "Specific heat", m),
         temp_op: temperatures(ctx, p, "temp_op", m),
         temp_survival: temperatures(ctx, p, "temp_survival", m),
         dissipation: dissipation(ctx, p, m),
         optics: optics(ctx, p, m),
     }
+}
+
+/// 書かれた値のうち有限の数だけを通す。JSON は `nan`・`inf` を `null` にするので、有限でなければ `None` にして記録する。
+fn finite<T: Numbers>(
+    p: &ResolvedPart,
+    attr: &str,
+    value: Option<T>,
+    m: &mut MissingInputs,
+) -> Option<T> {
+    let value = value?;
+    if value.all_finite() {
+        return Some(value);
+    }
+    m.push(Target::attr(&p.id, attr), NOT_FINITE);
+    None
+}
+
+/// 有限でない数を書いたときの理由。
+const NOT_FINITE: &str = "Every number must be finite";
+
+/// 書き出す数の組。
+trait Numbers {
+    fn all_finite(&self) -> bool;
+}
+
+impl Numbers for f64 {
+    fn all_finite(&self) -> bool {
+        self.is_finite()
+    }
+}
+
+impl<const N: usize> Numbers for [f64; N] {
+    fn all_finite(&self) -> bool {
+        self.iter().all(|v| v.is_finite())
+    }
+}
+
+/// スカラーの属性（SI）。書かれているのに読めないか、有限でなければ記録する。
+fn scalar<D: Dimension>(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    attr: &str,
+    reason: &str,
+    m: &mut MissingInputs,
+) -> Option<f64> {
+    let value = ctx.scalar_written::<D>(p, attr, reason, m);
+    finite(p, attr, value, m)
 }
 
 /// 質量。種別が質量の属性を持たない部品も、質量が無いことを記録する。
@@ -170,7 +213,7 @@ fn mass(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> Option<f6
     if mass.is_none() && !p.attr.contains_key("mass") {
         m.push(Target::attr(&p.id, "mass"), "Part mass");
     }
-    mass
+    finite(p, "mass", mass, m)
 }
 
 /// 許容温度の下限と上限 [K]。
@@ -180,8 +223,10 @@ fn temperatures(
     attr: &str,
     m: &mut MissingInputs,
 ) -> Option<[f64; 2]> {
-    ctx.range_written::<Temperature>(p, attr, "Allowed temperature range", m)
-        .map(|(low, high)| [low.value(), high.value()])
+    let range = ctx
+        .range_written::<Temperature>(p, attr, "Allowed temperature range", m)
+        .map(|(low, high)| [low.value(), high.value()]);
+    finite(p, attr, range, m)
 }
 
 /// 列挙の属性。書かれているのに読めなければ記録する。
@@ -224,19 +269,31 @@ fn shape(
 
 fn optics(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> GeometryOptics {
     let why = "Outer-surface absorptivity and emissivity";
-    let mut read = |attr: &str| ctx.scalar_written::<Dimensionless>(p, attr, why, m);
+    let mut read = |attr: &str| scalar::<Dimensionless>(ctx, p, attr, why, m);
     let (absorptivity, emissivity) = (read("absorptivity"), read("emissivity"));
     let settings = ctx.thermal_settings();
+    let mut coatings = settings
+        .and_then(|s| thermal::coatings(s, &p.id, m))
+        .unwrap_or_default();
+    coatings.retain(|c| {
+        let ok = [c.absorptivity, c.emissivity].all_finite();
+        if !ok {
+            m.push(thermal::thermal(&["coating", &c.id]), NOT_FINITE);
+        }
+        let share = c.area_fraction.value().is_finite();
+        if !share {
+            m.push(thermal::thermal(&["surface", &p.id, &c.id]), NOT_FINITE);
+        }
+        ok && share
+    });
     GeometryOptics {
         absorptivity,
         emissivity,
-        coatings: settings
-            .and_then(|s| thermal::coatings(s, &p.id, m))
-            .unwrap_or_default(),
+        coatings,
     }
 }
 
-/// 1 台あたりの発熱（消費電力を持つ部品だけ）。熱になる割合か RF 出力が読めないか、どれかの状態の発熱を計算できなければ、
+/// 1 台あたりの発熱（消費電力を持つ部品だけ）。電力（どれかの状態だけでも）・熱になる割合・RF 出力が読めないか、どれかの状態の発熱を計算できなければ、
 /// 電力の全部や `default` を発熱と読ませないように、全体を `None` にする。
 fn dissipation(
     ctx: &Context<'_>,
@@ -251,7 +308,7 @@ fn dissipation(
     }
     let mut found = MissingInputs::new();
     let source = thermal::source_of(ctx, p, &p.id, &mut found);
-    let unreadable = ["heat_fraction", "rf_output"]
+    let unreadable = ["power", "heat_fraction", "rf_output"]
         .iter()
         .any(|attr| found.contains(&Target::attr(&p.id, *attr)));
     m.extend(found);

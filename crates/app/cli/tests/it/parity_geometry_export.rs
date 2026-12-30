@@ -100,3 +100,26 @@ fn a_design_file_is_not_overwritten() {
     assert!(export("exports/geometry.json").status.success());
     assert!(export("exports/geometry.json").status.success());
 }
+
+/// 設計のファイルがリンクのときは、そのリンク先にも書かない（置き換えると設計の内容を失う）。
+#[cfg(unix)]
+#[test]
+fn the_target_of_a_linked_design_file_is_not_overwritten() {
+    let (_t, root) = demo_copy();
+    std::fs::create_dir_all(root.join("exports")).unwrap();
+    std::fs::rename(root.join("fune.toml"), root.join("exports/input.toml")).unwrap();
+    std::os::unix::fs::symlink("exports/input.toml", root.join("fune.toml")).unwrap();
+    let before = std::fs::read(root.join("fune.toml")).unwrap();
+    let export = |path: &str| {
+        let mut fune = fune();
+        fune.current_dir(&root);
+        fune.args(["geometry", "export", "--out", path]);
+        fune.output().unwrap()
+    };
+    let out = export("exports/input.toml");
+    assert!(!out.status.success());
+    let message = String::from_utf8_lossy(&out.stderr);
+    assert!(message.contains("design file"), "{message}");
+    assert_eq!(std::fs::read(root.join("fune.toml")).unwrap(), before);
+    assert!(export("exports/geometry.json").status.success());
+}

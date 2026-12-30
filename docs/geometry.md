@@ -51,7 +51,7 @@ The design data stays the source. Converting the document into the input of a pa
 | `specific_heat` | [J/(kg·K)] |
 | `temp_op`, `temp_survival` | Allowed temperatures in operation and for survival, `[min, max]` [K] |
 | `dissipation` | Heat per unit [W]: `by_state` for each state, and `default` for a state that is not in `by_state`. `null` for a part with no power. It is the power times `heat_fraction`, or the power minus the RF output, as in the thermal analyses. For a heater with a thermostat (a written `setpoint`), `by_state` has only `on`: the electric power while the heater is on, not an average, and without `heat_fraction` or the RF output |
-| `optics` | Solar absorptivity and infrared emissivity of the outer surface. If `coatings` is not empty, use its materials and area fractions instead of the uniform values |
+| `optics` | Optical properties of the outer surface: `absorptivity` (solar), `emissivity` (infrared), and `coatings`, a list of surface materials, each with `id` (its name), `area_fraction` (its share of the surface, 0 to 1), `absorptivity` and `emissivity`. If `coatings` is not empty, use it instead of the uniform `absorptivity` and `emissivity` |
 
 Values with an uncertainty are the nominal ones.
 
@@ -60,8 +60,8 @@ Values with an uncertainty are the nominal ones.
 `null` means that the value is not in the design, or cannot be read. A part stays in `parts` even if values are missing. `missing` lists, with the part, the path of the value and the reason:
 
 - an envelope or a mass that is not written, because a model cannot be built without them;
-- any other value of the table in [Parts](#parts) that is written but cannot be read, for example because of its unit. `dissipation` is `null` when a value it needs cannot be read or the heat of a state cannot be computed (for example an RF output larger than the power), so that the full power or `default` is not taken for heat. The RF output is not needed, and not read, when `heat_fraction` is written;
-- a mount or a pose that cannot be used: a part or mount point that does not exist, a circular mount, a position in a wrong unit, or a quaternion whose norm is not 1. `position` and `orientation` are then computed with zero, no rotation or no mount in its place, so do not use them for that part or for the parts mounted on it;
+- any other value of the table in [Parts](#parts) that is written but cannot be read, for example because of its unit, or is not a finite number (`nan`, `inf`). A surface material with such a value is not in `coatings`. `dissipation` is `null` when a value it needs cannot be read or the heat of a state cannot be computed (for example an RF output larger than the power), so that the full power or `default` is not taken for heat. The RF output is not needed, and not read, when `heat_fraction` is written;
+- a mount or a pose that cannot be used: a part or mount point that does not exist, a circular mount, a position in a wrong unit or with a number that is not finite, or a quaternion whose norm is not 1. `position` and `orientation` are then computed with zero, a quaternion scaled to norm 1 (no rotation if that is not possible) or no mount in its place, so do not use them for that part or for the parts mounted on it;
 - a file that cannot be read at all. A part whose file cannot be read is not in `parts`, and the pose of a part mounted on it cannot be relied on.
 
 Other values that are simply not written are not listed. They are `null`, except where the design has a default: `shape` is `box` when `size` is written, a cylinder with no axis is `cylinder_z`, `count` is 1, a pose that is not written is zero with no rotation, and an attribute with a default in its definition has that value. The export succeeds even if `missing` is not empty; check it before you use the document.
