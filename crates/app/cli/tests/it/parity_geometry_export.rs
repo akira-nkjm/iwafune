@@ -87,6 +87,7 @@ fn a_design_file_is_not_overwritten() {
         "fune.toml",
         "exports/../fune.toml",
         "parts/NEW.toml",
+        "tables/NEW.csv",
         "catalog.lock",
         ".fune/history.jsonl",
     ] {
