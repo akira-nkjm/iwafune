@@ -99,7 +99,23 @@ jobs:
         run: cargo fmt --all --check
       - name: clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      # The tests that need the radiation data skip themselves without it. The files come from this repository's data releases;
+      # the command checks their size and SHA-256.
+      - name: fetch the radiation data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IWAFUNE_DATA_DIR: ${{ runner.temp }}/iwafune-data
+        run: |
+          for attempt in 1 2 3; do
+            cargo run -p fune-cli -- data fetch radiation && exit 0
+            sleep $((attempt * 10))
+          done
+          exit 1
       - name: test (including the CLI/HTTP parity tests)
+        env:
+          IWAFUNE_DATA_DIR: ${{ runner.temp }}/iwafune-data
+          # Fail instead of skipping when a test does not find the data.
+          IWAFUNE_REQUIRE_RADIATION_DATA: "1"
         run: cargo test --workspace
       - name: generated TS types match the Rust code
         run: |
