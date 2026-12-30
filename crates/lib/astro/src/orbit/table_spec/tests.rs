@@ -91,6 +91,23 @@ fn times_outside_the_rows_are_an_error() {
     assert!(longer.track(2.0 * end, 30.0).is_err());
 }
 
+/// 許容の中で行の外に出た時刻は、端の行の値になる（延長しない）。行の間隔が許容より狭い表でも、補間の道具でも同じ。
+#[test]
+fn a_time_within_the_tolerance_takes_the_end_row() {
+    let row = |x: f64| OrbitState {
+        r_eci: Vec3::new(x, 0.0, 0.0),
+        v_eci: Vec3::new(0.0, 0.0, 0.0),
+    };
+    let (first, last) = (row(7_000_000.0), row(7_000_000.001));
+    let table = StateTable::new(vec![0.0, 1e-6], vec![first, last]).unwrap();
+    let t = Trajectory::Table(TableSpec::new(epoch(), CentralBody::Earth, table));
+    let end = 0.000_501;
+    assert_eq!(t.state_at(-0.0005).unwrap(), first);
+    assert_eq!(t.state_at(end).unwrap(), last);
+    let track = t.track(end, 30.0).unwrap();
+    assert_eq!(track.state_at(end), last);
+}
+
 /// 任意の時刻の道具は、行をそのまま使うので `states_at` と同じ値になる。
 #[test]
 fn the_track_uses_the_given_rows() {
