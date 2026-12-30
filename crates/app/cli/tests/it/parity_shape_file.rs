@@ -60,6 +60,14 @@ fn a_shape_file_is_the_same_over_cli_and_http() {
         ],
     );
     assert_eq!(std::fs::read(copy).unwrap(), body);
+
+    // 設計のファイルは置き換えない
+    let refused = fune()
+        .current_dir(&root)
+        .args(["geometry", "shape", "stt.glb", "--out", "fune.toml"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
     assert_eq!(snapshot_files(&root), before);
 }
 
