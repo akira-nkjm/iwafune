@@ -101,7 +101,7 @@ fn sync(ws: &Workspace, target: Option<&str>, locked: bool) -> Result<CatalogSyn
 /// 取得・更新の前の設計。
 struct Before {
     snapshot: fune_store::Snapshot,
-    /// 共有の品を新しい版と比べられるか（`fetch` が、読めない・無いキャッシュを作り直すときは偽）。
+    /// 共有の品を新しい版と比べられるか（`fetch` の前に、前の lock の commit のキャッシュが無い・読めないものがあれば偽）。
     compared: bool,
     /// 古い版のキャッシュが無いまま読んだ共有カタログの名前（`update` のとき。差分に入れない）。
     missing: BTreeSet<String>,
