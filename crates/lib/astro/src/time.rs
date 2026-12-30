@@ -12,7 +12,8 @@ pub struct Epoch {
 }
 
 impl Epoch {
-    /// ISO 8601（`YYYY-MM-DDThh:mm:ss[.fff]Z`）から作る。
+    /// ISO 8601（`YYYY-MM-DDThh:mm:ss[.fff]Z`）から作る。ミリ秒に丸める（[`Epoch::rounded_to_ms`]）。
+    /// 丸めた後が 9999 年を越える入力は、書き出した文字列を読み直せないので断る。
     pub fn parse(s: &str) -> Result<Self, AstroError> {
         parse_iso(s).ok_or_else(|| AstroError::InvalidEpoch(s.to_string()))
     }
@@ -29,6 +30,13 @@ impl Epoch {
         let s = f64::from(hour) * 3600.0 + f64::from(minute) * 60.0 + second;
         Self {
             j2000_s: days as f64 * SECONDS_PER_DAY + s - HALF_DAY_S,
+        }
+    }
+    /// ミリ秒（[`Epoch::to_iso`] が書く細かさ）に丸めた元期。この元期は、9999 年までなら書いて読み直しても同じ値になる。
+    /// **解析の入力に入る元期は丸めたものにする**（設計から組み立てた入力で、計算に使う元期と、結果に載る JSON の元期を同じにするため）。
+    pub fn rounded_to_ms(self) -> Self {
+        Self {
+            j2000_s: (self.j2000_s * MS_PER_S).round() / MS_PER_S,
         }
     }
     /// ISO 8601 の文字列にする。
@@ -115,6 +123,12 @@ const GMST_C1_S: f64 = 876_600.0 * 3_600.0 + 8_640_184.812_866;
 const GMST_C2_S: f64 = 0.093_104;
 const GMST_C3_S: f64 = -6.2e-6;
 
+/// 4 桁で書ける最後の年。
+const MAX_YEAR: i64 = 9999;
+
+/// 1 秒 [ms]。
+const MS_PER_S: f64 = 1000.0;
+
 /// 1 日 [ms]（ISO 文字列の整数演算用）。
 const MS_PER_DAY: i64 = 86_400_000;
 
@@ -191,7 +205,9 @@ fn parse_iso(s: &str) -> Option<Epoch> {
         None => (0, 0, 0.0),
         Some(t) => parse_clock(t)?,
     };
-    Some(Epoch::from_calendar(year, month, day, hour, minute, second))
+    let epoch = Epoch::from_calendar(year, month, day, hour, minute, second).rounded_to_ms();
+    let (year, _, _) = Epoch::calendar_of_day_number(epoch.day_number_and_seconds().0);
+    (year <= MAX_YEAR).then_some(epoch)
 }
 
 fn parse_clock(t: &str) -> Option<(u32, u32, f64)> {
@@ -226,7 +242,7 @@ fn format_iso(j2000_s: f64) -> String {
         return String::from("invalid");
     }
     let total_ms =
-        ((j2000_s + HALF_DAY_S) * 1000.0).round() as i64 + J2000_DAYS_FROM_UNIX * MS_PER_DAY;
+        ((j2000_s + HALF_DAY_S) * MS_PER_S).round() as i64 + J2000_DAYS_FROM_UNIX * MS_PER_DAY;
     let days = total_ms.div_euclid(MS_PER_DAY);
     let ms_of_day = total_ms.rem_euclid(MS_PER_DAY);
     let (y, m, d) = civil_from_days(days);
@@ -268,6 +284,27 @@ mod tests {
         assert_eq!(Epoch::parse("2027-04-01").expect("date only"), e);
     }
 
+    /// ミリ秒より細かい端数は読むときに丸めるので、書いて読み直しても同じ元期になる。
+    #[test]
+    fn a_parsed_epoch_survives_its_own_text() {
+        for (s, iso) in [
+            ("2030-01-01T23:59:59.9996Z", "2030-01-02T00:00:00Z"),
+            ("2030-01-01T23:59:59.9994Z", "2030-01-01T23:59:59.999Z"),
+            ("2027-04-01T06:30:15.123456789Z", "2027-04-01T06:30:15.123Z"),
+            ("2027-04-01T06:30:60.9996Z", "2027-04-01T06:31:01Z"),
+            ("1999-12-31T23:59:60.001Z", "2000-01-01T00:00:00.001Z"),
+            ("9999-12-31T23:59:59.9994Z", "9999-12-31T23:59:59.999Z"),
+        ] {
+            let e = Epoch::parse(s).expect(s);
+            assert_eq!(e.to_iso(), iso);
+            assert_eq!(Epoch::parse(iso).expect(iso), e, "{s}");
+        }
+        for ms in 0..1000 {
+            let e = Epoch::parse(&format!("2041-08-09T12:34:56.{ms:03}Z")).expect("epoch");
+            assert_eq!(Epoch::parse(&e.to_iso()).expect("epoch"), e, "{ms}");
+        }
+    }
+
     #[test]
     fn day_of_year_and_seconds_of_day() {
         let e = Epoch::parse("2000-06-20T08:03:20Z").expect("epoch");
@@ -299,6 +336,8 @@ mod tests {
             "2027-4-1",
             "x",
             "2027-04-01T25:00:00Z",
+            "9999-12-31T23:59:59.9996Z",
+            "9999-12-31T23:59:60Z",
         ] {
             assert!(Epoch::parse(s).is_err(), "{s}");
         }

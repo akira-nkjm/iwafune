@@ -148,6 +148,17 @@ fn the_cruise_orbit_runs_between_the_spheres_of_influence_on_the_arc_through_bot
     assert!((t.state_at(tof - leave).unwrap().r_eci - mars.r_eci).norm() < 1.0);
 }
 
+/// 影響圏を出る時刻から計算した元期も、書いて読み直すと同じ値になる（解析の入力の型と JSON が同じ軌道を表す）。
+#[test]
+fn the_cruise_epoch_survives_its_own_text() {
+    for d in [with_cruise(), with_swing_by()] {
+        let t = trajectory(&d, Some("cruise")).expect("the cruise orbit");
+        let start = t.epoch();
+        assert_ne!(start, epoch(&start.to_iso()[..10]), "a computed start");
+        assert_eq!(epoch(&start.to_iso()), start);
+    }
+}
+
 /// 時系列（電源・熱が使う）は、周回数を使わず巡航の区間（影響圏の外）そのものを解き、太陽距離は軌道の近日点と遠日点のあいだで、日陰は無い。
 /// 両端は影響圏の境。
 #[test]

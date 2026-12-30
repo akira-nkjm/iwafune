@@ -5,12 +5,19 @@ use crate::query::catalog::item_view;
 use fune_model::design::{CatalogItem, CatalogRef, Design};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// 前後の設計で、共有カタログの品の変わったもの（ID 順）。
-pub(super) fn between(before: &Design, after: &Design) -> Vec<CatalogItemChange> {
+/// 前後の設計で、共有カタログの品の変わったもの（ID 順）。`skip` は比べない共有カタログの名前（古い版を読めていないもの）。
+pub(super) fn between(
+    before: &Design,
+    after: &Design,
+    skip: &BTreeSet<String>,
+) -> Vec<CatalogItemChange> {
     let shared = |d: &Design| -> BTreeSet<CatalogRef> {
         d.catalog
             .keys()
-            .filter(|id| d.shared_catalog_of(id).is_some())
+            .filter(|id| {
+                d.shared_catalog_of(id)
+                    .is_some_and(|c| !skip.contains(&c.name))
+            })
             .cloned()
             .collect()
     };

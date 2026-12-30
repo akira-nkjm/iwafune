@@ -1,5 +1,6 @@
 //! `orbit.total_dose` の環境の表: 利用者の表が無い区間は、放射線帯と SHIELDOSE-2 のデータがそろっていれば捕捉粒子の計算（`orbit.trapped_dose`）の表、
-//! 利用者の表があれば**必ずそちら**。データはキャッシュ（`IWAFUNE_DATA_DIR`）から読んで sat-astro に登録する（無ければ読み飛ばす）。
+//! 利用者の表があれば**必ずそちら**。データはキャッシュ（`IWAFUNE_DATA_DIR`）から読んで sat-astro に登録する（無ければ読み飛ばす。
+//! `IWAFUNE_REQUIRE_RADIATION_DATA` を空でない値にすると、読み飛ばさずに失敗する。CI で使う）。
 //! 登録はプロセスで一度きりなので、データを読む試験はこのファイルだけに置く。
 
 use fune_model::Design;
@@ -41,6 +42,10 @@ fn install_once() -> bool {
         "shieldose2.dat",
     ];
     let Some(bytes) = files.iter().map(|f| read(f)).collect::<Option<Vec<_>>>() else {
+        assert!(
+            std::env::var_os("IWAFUNE_REQUIRE_RADIATION_DATA").is_none_or(|v| v.is_empty()),
+            "the trapped-radiation data is not in IWAFUNE_DATA_DIR, and IWAFUNE_REQUIRE_RADIATION_DATA is set"
+        );
         eprintln!("SKIPPED: the trapped-radiation data is not in IWAFUNE_DATA_DIR");
         return false;
     };
