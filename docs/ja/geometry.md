@@ -16,7 +16,7 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 
 ## 単位と座標
 
-- 値は SI です: m、kg、W、K、J/(kg·K)。比は 0 から 1 です。
+- 値は SI です: m、kg、W、K、J/(kg·K)。比（`area_fraction`、`absorptivity`、`emissivity`）は 0 から 1 の値を想定しています。書き出しは、値が範囲に入っているかを確かめません。範囲の外でも有限の数ならそのまま書き出し、`missing` にも並べないので、読む側で範囲を確かめてください。
 - `position` は、部品の原点（外接する箱の中心）の機体座標系での位置です。
 - `orientation` は単位クォータニオン `[w, x, y, z]` で、部品座標系のベクトルを機体座標系へ回します。部品の点 `p` は、機体座標系で `position + orientation · p` にあります。
 - 機体座標系は、根の部品（取付先を持たない部品）を置く座標系です。座標系はすべて右手系です。
@@ -41,7 +41,7 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 |---|---|
 | `id`、`label`、`kind` | ID、表示名、種別。ID は、部品を設計と対応づけ直すときの鍵 |
 | `count` | 台数。どれも同じ位置にある。質量と発熱は 1 台あたり |
-| `shape` | `box`、`cylinder_x`、`cylinder_y`、`cylinder_z`（文字は部品座標系での軸）、`sphere`。外接する箱 `size` に内接する。辺の長さが違えば、円柱は楕円柱、球は楕円体 |
+| `shape` | `box`、`cylinder_x`、`cylinder_y`、`cylinder_z`（文字は部品座標系での軸）、`sphere`。外接する箱 `size` に内接する。辺の長さが違えば、円柱は楕円柱、球は楕円体。`size` が `null` なら、設計に形が書かれていても `null` |
 | `size` | 外接する箱の、部品の x、y、z に沿った辺の長さ [m] |
 | `position`、`orientation` | [単位と座標](#単位と座標)を参照 |
 | `mount` | 取付先の部品（`on`）と取付点（`point`）。無ければ `null` |
@@ -51,20 +51,31 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 | `specific_heat` | 比熱 [J/(kg·K)] |
 | `temp_op`、`temp_survival` | 動作と生存の許容温度 `[最低, 最高]` [K] |
 | `dissipation` | 1 台あたりの発熱 [W]。`by_state` は状態ごとの値、`default` は `by_state` に無い状態の値。電力を持たない部品は `null`。熱解析と同じく、電力に `heat_fraction` を掛けた値か、電力から RF 出力を引いた値。サーモスタット付きのヒータでは、`setpoint` が書かれていれば、`by_state` は `on` だけ。平均ではなくオンのあいだの電力で、`heat_fraction` も RF 出力も使わない |
-| `optics` | 外側の表面の光学特性。`absorptivity` は太陽光の吸収率、`emissivity` は赤外の放射率、`coatings` は表面材の一覧で、それぞれが `id`（名前）、`area_fraction`（面積割合、0〜1）、`absorptivity`、`emissivity` を持つ。`coatings` が空でなければ、一様な `absorptivity` と `emissivity` の代わりにそちらを使う |
+| `optics` | 外側の表面の光学特性。`absorptivity` は太陽光の吸収率、`emissivity` は赤外の放射率、`coatings` は表面材の一覧で、それぞれが `id`（名前）、`area_fraction`（面積割合）、`absorptivity`、`emissivity` を持つ。`coatings` が空でなければ、一様な `absorptivity` と `emissivity` の代わりにそちらを使う |
 
 不確かさを持つ値は、公称値です。
 
 ## 入っていない値
 
-`null` は、値が設計に無いか、読めないことを表します。値が足りなくても、部品そのものは `parts` に残ります。`missing` には、次の値を、部品、値のパス、理由とともに並べます。
+`null` は、値が設計に無いか、読めないことを表します。`shape` は、`size` が無いときにも `null` になります。値が足りなくても、部品そのものは `parts` に残ります。`missing` の各要素は、次の欄を持ちます。
+
+| 欄 | 意味 |
+|---|---|
+| `part` | 部品の ID（文字列）。表面材の特性のように、1 つの部品の値でなければ `null` |
+| `path` | 設計の中の値のパス（文字列）。例: `RW_X.size` |
+| `reason` | 足りないものや誤りの説明（文字列）。人が読むための文なので、文面で判定しない |
+
+`missing` には、次の値を並べます。
+
 
 - 書かれていない寸法と質量。これが無いとモデルを作れないためです。
+- 部品が使う表面材のうち、`absorptivity` か `emissivity` が書かれていないもの。`coatings` には入れません。
+- サーモスタット付きのヒータの、`on` の状態の電力が書かれていないとき。`dissipation` は `null` にします。
 - [部品](#部品)の表のほかの値のうち、書かれているのに読めないもの（単位の誤りなど）と、有限の数でないもの（`nan`、`inf`）。そのような値を持つ表面材は `coatings` に入れません。計算に使う値が読めないときや、どれかの状態の発熱を計算できないとき（電力より大きい RF 出力など）は、電力の全部や `default` を発熱と取り違えないように、`dissipation` を `null` にします。`heat_fraction` が書かれていれば、RF 出力は使わないので読みません。
 - 使えない取付と姿勢。無い部品や取付点、取付の循環、単位の誤った位置、有限でない数を含む位置、大きさが 1 でないクォータニオンです。このときも `position` と `orientation` は出しますが、代わりの値で計算したものです。位置は、有限でない成分と単位が不明な成分だけを 0 とし、ほかの成分は残します。`kg` のような別の次元の単位は、そのまま SI に換算します。クォータニオンは大きさを 1 に直し、直せなければ回転なしとします。使えない取付は無いものとします。その部品と、それに取り付けた部品では使わないでください。
 - ファイルごと読めないもの。ファイルが読めない部品は `parts` に入らず、その部品に取り付けた部品の位置と姿勢も当てになりません。
 
-ほかの値は、書かれていないだけなら一覧には出ません。値は `null` ですが、設計に既定値があるものはその値になります。`size` があれば `shape` は `box`、軸の無い円柱は `cylinder_z`、`count` は 1、書かれていない姿勢は位置 0 で回転なし、定義に既定値を持つ属性はその値です。`missing` が空でなくても書き出しは成功するので、使う前に確かめてください。
+ほかの値は、書かれていないだけなら一覧には出ません。値は `null` ですが、設計に既定値があるものはその値になります。`size` だけがあれば `shape` は `box`、軸の無い円柱は `cylinder_z`、`count` は 1、書かれていない姿勢は位置 0 で回転なし、定義に既定値を持つ属性はその値です。`missing` が空でなくても書き出しは成功するので、使う前に確かめてください。
 
 ## 含まないもの
 

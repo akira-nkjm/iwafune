@@ -124,3 +124,46 @@ fn the_target_of_a_linked_design_file_is_not_overwritten() {
     assert_eq!(std::fs::read(root.join("fune.toml")).unwrap(), before);
     assert!(export("exports/geometry.json").status.success());
 }
+
+/// 作業ディレクトリがリンクのときも、リンク先の編集の履歴には、どちらの名前でも書かない。リンク先がルートなら、ほかの場所には書ける。
+#[cfg(unix)]
+#[test]
+fn the_history_behind_a_linked_work_directory_is_not_overwritten() {
+    use std::os::unix::fs::symlink;
+    let (_t, root) = demo_copy();
+    let outside = tempfile::tempdir().unwrap();
+    let export = |path: &std::path::Path| {
+        let mut fune = fune();
+        fune.current_dir(&root);
+        fune.args(["geometry", "export", "--out"]).arg(path);
+        fune.output().unwrap()
+    };
+    let _ = std::fs::remove_dir_all(root.join(".fune"));
+    symlink(outside.path(), root.join(".fune")).unwrap();
+    let history = outside.path().join("history.jsonl");
+    std::fs::write(&history, "history").unwrap();
+    for path in [
+        ".fune/history.jsonl".into(),
+        ".fune/new.json".into(),
+        history.clone(),
+        outside.path().join("new.json"),
+    ] {
+        let out = export(&path);
+        let message = String::from_utf8_lossy(&out.stderr);
+        assert!(message.contains("design file"), "{path:?}: {message}");
+    }
+    assert_eq!(std::fs::read(&history).unwrap(), b"history");
+    assert!(export("exports/geometry.json".as_ref()).status.success());
+
+    // 形状ファイルのディレクトリがリンクのときも同じ
+    let shapes = tempfile::tempdir().unwrap();
+    let _ = std::fs::remove_dir_all(root.join("shapes"));
+    symlink(shapes.path(), root.join("shapes")).unwrap();
+    for path in ["shapes/a.glb".into(), shapes.path().join("a.glb")] {
+        assert!(!export(&path).status.success(), "{path:?}");
+    }
+
+    std::fs::remove_file(root.join(".fune")).unwrap();
+    symlink(".", root.join(".fune")).unwrap();
+    assert!(export("exports/geometry.json".as_ref()).status.success());
+}
