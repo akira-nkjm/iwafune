@@ -191,6 +191,23 @@ pub fn classify(rel: &str, catalogs: &[(String, String)]) -> FileRole {
     FileRole::Other
 }
 
+/// 設計のローカルカタログ（カタログ名, ディレクトリ）。[`classify`] に渡す。
+pub fn local_catalogs(design: &Design) -> Vec<(String, String)> {
+    let dir = |p: &String| p.trim_end_matches('/').to_string();
+    let sources = design.project.catalogs.iter();
+    sources
+        .filter_map(|c| Some((c.name.clone(), c.path.as_ref().map(dir)?)))
+        .collect()
+}
+
+/// ルートからの相対パス `rel`（`/` 区切り）が、設計として読むファイルか、fune が管理するファイル（固定・作業ディレクトリ）の置き場所か。
+/// まだ無いファイルも含む。Op を通さない書き出しは、ここへは書かない。
+pub fn is_design_file(design: &Design, rel: &str) -> bool {
+    rel == LOCK_FILE
+        || rel.split('/').next() == Some(WORK_DIR)
+        || classify(rel, &local_catalogs(design)) != FileRole::Other
+}
+
 /// `dir/<id>`（入れ子なし）なら id。
 fn flat_child(stem_path: &str, dir: &str) -> Option<String> {
     let rest = stem_path.strip_prefix(dir)?.strip_prefix('/')?;

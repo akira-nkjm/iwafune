@@ -25,6 +25,7 @@ fn export(ws: &Workspace, a: &GeometryExportArgs, out: &Out) -> anyhow::Result<u
         out.json(&result)?;
         return Ok(0);
     };
+    geometry::refuse_design_file(ws, path)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("Cannot create {}", parent.display()))?;

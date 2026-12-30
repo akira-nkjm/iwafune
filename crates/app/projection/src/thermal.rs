@@ -22,6 +22,7 @@ use fune_model::design::{
 };
 use fune_model::path::SettingPath;
 use fune_model::resolve::ResolvedPart;
+pub(crate) use heaters::on_power;
 use heaters::{heaters, is_thermostat};
 pub(crate) use network::coatings;
 use network::network;

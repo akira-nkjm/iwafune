@@ -1,6 +1,7 @@
 //! 形状データの書き出し（`fune geometry export`）の部品の行。部品の配置・形・質量・発熱・表面の光学特性を、特定の CAD や
 //! 解析ソフトに依存しない SI の値にまとめる。**ここは集めるだけ**: 配置は [`crate::body_boxes::placed`] と [`pose::fixed_motion`]、質量は
-//! [`crate::parts::mass_or_missing`]、発熱の源と表面材は [`crate::thermal`]、発熱の式は解析の `ThermalLoad::dissipation`。
+//! [`crate::parts::mass_or_missing`]、発熱の源と表面材は [`crate::thermal`]、発熱の式は解析の `ThermalLoad::dissipation`、
+//! 配置の誤りは検査の `fune_model::check::placement`。
 //! 書かれていない寸法・質量と、書かれているのに読めない値は、行を省かずに値を `None` にして不足入力に記録する。
 
 use crate::body_boxes::placed;
@@ -10,11 +11,15 @@ use crate::missing::MissingInputs;
 use crate::parts::{has_value, mass_or_missing, written};
 use crate::pose;
 use crate::thermal;
+use crate::unread::unread_file;
 use fune_model::Target;
 use fune_model::resolve::ResolvedPart;
+use fune_model::role::STATE_MAIN;
 use sat_analysis::structure::BodyShape;
 use sat_analysis::thermal::{ThermalCoating, ThermalLoad};
-use sat_units::typed::{Dimensionless, Length, Qty, SpecificHeatCapacity, Temperature};
+use sat_units::typed::{
+    Dimensionless, Fraction, Length, Power, Qty, SpecificHeatCapacity, Temperature,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
@@ -80,13 +85,45 @@ pub struct GeometryOptics {
     pub coatings: Vec<ThermalCoating>,
 }
 
-/// 設計の全部品の行（部品 ID の昇順）と、書かれていない寸法・質量・読めない値。配置は `ctx` の形態のもの。
-pub fn parts(ctx: &Context<'_>) -> (Vec<GeometryPart>, MissingInputs) {
+/// 設計の全部品の行（部品 ID の昇順）と、書かれていない寸法・質量・読めない値。配置は `ctx` の形態のもので、
+/// `configuration` はその形態の ID（読めない姿勢を、書いてあるファイルで名指しするため）。
+pub fn parts(ctx: &Context<'_>, configuration: Option<&str>) -> (Vec<GeometryPart>, MissingInputs) {
     let mut missing = MissingInputs::new();
     let rows = malformed::checked_into(ctx, &mut missing, |ctx, m| {
-        ctx.parts().map(|p| part(ctx, p, m)).collect()
+        ctx.parts()
+            .map(|p| {
+                placement(ctx, p, configuration, m);
+                part(ctx, p, m)
+            })
+            .collect()
     });
     (rows, missing)
+}
+
+/// 解決が代わりの値（0・恒等・取付先なし）に置き換えた配置の書き方を、検査と同じ文で記録する（`fune_model::check::placement`）。
+/// 全部品を書き出すので、取付先の誤りは取付先の部品の分で出る。取付先のファイルごと読めないときは、そのファイルの不足だけを出す。
+fn placement(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    configuration: Option<&str>,
+    m: &mut MissingInputs,
+) {
+    let Some(part) = ctx.design.parts.get(p.id.as_str()) else {
+        return;
+    };
+    let on_unread = part.mount.as_ref().is_some_and(|mount| {
+        let on = Target::Part {
+            id: mount.on.to_string(),
+        };
+        unread_file(ctx.design, &on).is_some()
+    });
+    for d in fune_model::check::placement(ctx.design, part, configuration) {
+        if let Some(target) = d.target
+            && !(on_unread && matches!(target, Target::Mount { .. }))
+        {
+            m.push(target, d.message);
+        }
+    }
 }
 
 fn part(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> GeometryPart {
@@ -199,12 +236,19 @@ fn optics(ctx: &Context<'_>, p: &ResolvedPart, m: &mut MissingInputs) -> Geometr
     }
 }
 
-/// 1 台あたりの発熱（消費電力を持つ部品だけ）。熱になる割合か RF 出力が読めなければ、電力の全部を発熱とせずに `None` にする。
+/// 1 台あたりの発熱（消費電力を持つ部品だけ）。熱になる割合か RF 出力が読めないか、どれかの状態の発熱を計算できなければ、
+/// 電力の全部や `default` を発熱と読ませないように、全体を `None` にする。
 fn dissipation(
     ctx: &Context<'_>,
     p: &ResolvedPart,
     m: &mut MissingInputs,
 ) -> Option<GeometryDissipation> {
+    if !has_value(p, "power") {
+        return None;
+    }
+    if has_value(p, "setpoint") {
+        return thermostat(ctx, p, m);
+    }
     let mut found = MissingInputs::new();
     let source = thermal::source_of(ctx, p, &p.id, &mut found);
     let unreadable = ["heat_fraction", "rf_output"]
@@ -212,18 +256,10 @@ fn dissipation(
         .any(|attr| found.contains(&Target::attr(&p.id, *attr)));
     m.extend(found);
     let source = source.filter(|_| !unreadable)?;
-    let mut heat = |power, rf_output| {
-        let load = ThermalLoad {
-            node: source.node.clone(),
-            count: 1,
-            power,
-            rf_output,
-            heat_fraction: source.heat_fraction,
-        };
-        load.dissipation()
-            .map_err(|e| m.push(Target::attr(&source.id, "power"), e.to_string()))
-            .ok()
-            .map(Qty::value)
+    let mut heat = |power, rf_output| per_unit(p, power, rf_output, source.heat_fraction, m);
+    let default = match source.power.default {
+        Some(power) => Some(heat(power, source.rf_output.default)?),
+        None => None,
     };
     let states: BTreeSet<&String> = source
         .power
@@ -231,17 +267,48 @@ fn dissipation(
         .keys()
         .chain(source.rf_output.by_state.keys())
         .collect();
+    let mut by_state = BTreeMap::new();
+    for state in states {
+        if let Some(power) = source.power.get(state) {
+            by_state.insert(state.clone(), heat(power, source.rf_output.get(state))?);
+        }
+    }
+    Some(GeometryDissipation { default, by_state })
+}
+
+/// サーモスタット付きのヒータの発熱: 熱解析と同じく、オンの電力がそのまま熱になる（平均ではない）。設定温度が読めなければ、
+/// どちらの規則の発熱か分からないので `None`。
+fn thermostat(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    m: &mut MissingInputs,
+) -> Option<GeometryDissipation> {
+    let why = "Heater set point (a range of temperatures)";
+    ctx.range_written::<Temperature>(p, "setpoint", why, m)?;
+    let on = per_unit(p, thermal::on_power(ctx, p, m)?, None, None, m)?;
     Some(GeometryDissipation {
-        default: source
-            .power
-            .default
-            .and_then(|power| heat(power, source.rf_output.default)),
-        by_state: states
-            .into_iter()
-            .filter_map(|s| {
-                let power = source.power.get(s)?;
-                Some((s.clone(), heat(power, source.rf_output.get(s))?))
-            })
-            .collect(),
+        default: None,
+        by_state: BTreeMap::from([(STATE_MAIN.to_owned(), on)]),
     })
+}
+
+/// 電力 1 つの、1 台あたりの発熱 [W]（式と検査は `ThermalLoad::dissipation`）。計算できなければ記録する。
+fn per_unit(
+    p: &ResolvedPart,
+    power: Qty<Power>,
+    rf_output: Option<Qty<Power>>,
+    heat_fraction: Option<Fraction>,
+    m: &mut MissingInputs,
+) -> Option<f64> {
+    let load = ThermalLoad {
+        node: p.id.clone(),
+        count: 1,
+        power,
+        rf_output,
+        heat_fraction,
+    };
+    load.dissipation()
+        .map_err(|e| m.push(Target::attr(&p.id, "power"), e.to_string()))
+        .ok()
+        .map(Qty::value)
 }
