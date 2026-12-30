@@ -1,24 +1,30 @@
 //! 関節の表（`joints`）。定義の表（部品・軸・則・向ける方向か固定角・可動範囲・この軌道で使う角度）はケースごと、
-//! 可動範囲での重心と主慣性モーメントの範囲の表はケースによらない 1 つ。
-//! 定義は設計の `[joint]`（書かれた文字列）、使う角度は `power.orbit_generation` の `joint_angles`、範囲は
+//! 可動範囲での重心と主慣性モーメントの範囲の表はケースによらない 1 つ。角度の時間変化の図はケースごとに 1 枚。
+//! 定義は設計の `[joint]`（書かれた文字列）、使う角度は `power.orbit_generation` の `joint_angles`、図は同じ解析の時系列
+//! （`joint:<部品>`）、範囲は
 //! `structure.mass_properties` の `joint_sweeps` の型付きの出力をそのまま使う（ここで物理は再計算しない）。
 //! 関節が 1 つも無い設計は、既定の項目に入らない（`has_joints`）。明示して頼まれたときは「算出できません」の注記つきで出す。
 
-use super::column::display;
+use super::column::{display, label_of};
 use super::common::{
     Counted, effective, empty_table, footer, note_unavailable, part_name, remember_case, run,
 };
-use super::{Ctx, Out};
+use super::{Ctx, Out, history};
 use crate::dto::{JointView, ReportItem};
 use crate::error::Result;
 use crate::query::pose::joint_view;
 use fune_model::design::JointLaw;
+use fune_model::resolve::JointTravel;
+use fune_report::chart::{Chart, Limit, Panel, Series};
 use fune_report::labels::{Text, t, tr};
 use fune_report::model::{Align, Cell, Column, Row, RowStyle, Table};
 use sat_analysis::power::orbit_generation::{OrbitGeneration, OrbitGenerationOutput};
+use sat_analysis::spec::ChannelKind;
 use sat_analysis::structure::mass_properties::{
     MassProperties, MassPropertiesEnvelope, MassPropertiesJointSweep,
 };
+use sat_astro::orbit::Cycle;
+use sat_units::parse_unit;
 
 /// 表の `variant`（定義の表・質量特性の範囲の表）。テンプレートの `joint-table` と `joint-mass-table` が引く。
 const VARIANT_JOINTS: &str = "joints";
@@ -43,7 +49,7 @@ fn joints(ctx: &Ctx) -> Vec<(String, JointView)> {
         .collect()
 }
 
-/// 定義の表（ケース 1 つ分）。
+/// 定義の表と、角度の時間変化の図（ケース 1 つ分）。
 pub(super) fn build(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> {
     let run = run::<OrbitGeneration>(ctx, case)?;
     let case = effective(&run.result, case);
@@ -61,13 +67,15 @@ pub(super) fn build(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> 
             VARIANT_JOINTS,
         ));
         note_unavailable(out, ReportItem::Joints, case.as_deref(), reason);
+        angle_figure(ctx, case, Err(reason.to_owned()), out);
         return Ok(());
     }
     // 使う角度は電源の解析（そのケースの姿勢則）から。数えられないときも、定義の表は出す（使う角度の欄は「-」）
-    let used = match run.counted()? {
-        Counted::Yes { output, .. } => Some(output),
-        Counted::No(_) => None,
+    let counted = match run.counted()? {
+        Counted::Yes { input, output } => Ok((output, input.timeline.orbit().cycle())),
+        Counted::No(reason) => Err(reason),
     };
+    let used = counted.as_ref().ok().map(|(output, _)| *output);
     let rows = joints
         .iter()
         .map(|(id, j)| definition_row(ctx, id, j, used))
@@ -76,7 +84,7 @@ pub(super) fn build(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> 
     notes.extend(footer(ctx));
     out.tables.push(Table {
         item: ReportItem::Joints,
-        case,
+        case: case.clone(),
         subject: None,
         variant: Some(VARIANT_JOINTS.to_owned()),
         caption,
@@ -85,7 +93,99 @@ pub(super) fn build(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> 
         notes,
         unavailable: None,
     });
+    angle_figure(ctx, case, counted, out);
     Ok(())
+}
+
+/// 関節の角度の時間変化の図（ケースごとに 1 枚。最初の軌道 1 周、繰り返さない軌道なら計算した期間の全体）。系列は `power.orbit_generation` の `joint:<部品>`（太陽電池か、影を落とす箱を
+/// 動かす関節だけ）、
+/// 破線は書かれた可動範囲、影は同じ解析の蝕の区間。
+fn angle_figure(
+    ctx: &Ctx,
+    case: Option<String>,
+    counted: std::result::Result<(&OrbitGenerationOutput, Cycle), String>,
+    out: &mut Out,
+) {
+    let item = ReportItem::Joints;
+    let caption = tr(
+        ctx.lang,
+        Text::JointAngleCaption,
+        &[&super::common::case_label(ctx, case.as_deref())],
+    );
+    let chart = counted.and_then(|(output, cycle)| {
+        angle_chart(ctx, output)
+            .map(|chart| (chart, cycle))
+            .ok_or_else(|| "the power analysis uses no joint".to_owned())
+    });
+    match chart {
+        Ok((chart, cycle)) => {
+            history::add_figure(ctx, out, item, case, caption, &chart);
+            let note = match cycle {
+                Cycle::Periodic { .. } => Text::JointAngleNote,
+                Cycle::OneOff { .. } => Text::JointAngleNoteOneOff,
+            };
+            if let Some(figure) = out.figures.last_mut() {
+                figure.notes.insert(0, t(ctx.lang, note).to_owned());
+            }
+        }
+        Err(reason) => history::unavailable(ctx, out, item, case, caption, &reason),
+    }
+}
+
+/// 角度の図の中身。角度の系列が無ければ `None`。
+fn angle_chart(ctx: &Ctx, output: &OrbitGenerationOutput) -> Option<Chart> {
+    const UNIT: &str = "deg";
+    let from = |unit: &str, v: f64| parse_unit(unit).map_or(v, |u| u.from_si(v));
+    // 周回ごとにほぼ同じ形なので、最初の 1 周だけを描く（1 周に満たない計算ならすべて。繰り返さない軌道の `period` は期間の全体）
+    let end = output.period.value() * (1.0 + 1e-9);
+    let n = output.series.t.partition_point(|&v| v <= end);
+    let t_si = &output.series.t[..n];
+    let tu = history::time_unit(t_si);
+    let x: Vec<f64> = t_si.iter().map(|&v| from(&tu, v)).collect();
+    let (mut series, mut limits) = (Vec::new(), Vec::new());
+    for channel in &output.series.channels {
+        let (ChannelKind::JointAngle, Some(id)) = (channel.kind, channel.subject.as_deref()) else {
+            continue;
+        };
+        series.push(Series {
+            label: part_name(ctx, id),
+            x: x.clone(),
+            y: channel
+                .values
+                .iter()
+                .take(n)
+                .map(|&v| from(UNIT, v))
+                .collect(),
+        });
+        limits.extend(range_limit(ctx, id, |v| from(UNIT, v)));
+    }
+    if series.is_empty() {
+        return None;
+    }
+    Some(Chart {
+        x_label: format!("{} [{}]", t(ctx.lang, Text::Time), label_of(&tu)),
+        panels: vec![Panel {
+            y_label: format!("{} [{}]", t(ctx.lang, Text::JointAngle), label_of(UNIT)),
+            series,
+            limits,
+        }],
+        shade: history::shade(&output.eclipses, &tu, t_si.last().copied()),
+        shade_label: t(ctx.lang, Text::Eclipse).to_owned(),
+    })
+}
+
+/// 関節の可動範囲の破線（範囲が書かれていないか、読めなければ `None`）。
+fn range_limit(ctx: &Ctx, id: &str, from: impl Fn(f64) -> f64) -> Option<Limit> {
+    let part = ctx.snapshot().resolved.parts.get(id)?;
+    let JointTravel::Range([lo, hi]) = part.joint.as_ref()?.range else {
+        return None;
+    };
+    let span = format!("{} .. {}", display(lo, "Angle"), display(hi, "Angle"));
+    Some(Limit {
+        label: tr(ctx.lang, Text::JointRangeLegend, &[id, &span]),
+        lo: Some(from(lo)),
+        hi: Some(from(hi)),
+    })
 }
 
 fn variant(mut table: Table, name: &str) -> Table {

@@ -118,11 +118,11 @@ fn the_module_has_the_joint_functions_only_when_the_joints_item_is_exported() {
     assert!(!plain.contains("joint-table"));
     let with = typst::module(&data(vec![Item::Mass, Item::Joints]));
     assert!(with.starts_with(typst::MODULE) && with.is_ascii());
-    for name in ["joint-table", "joint-mass-table"] {
+    for name in ["joint-table", "joint-angle-history", "joint-mass-table"] {
         assert!(with.contains(&format!("#let {name}(")), "{name}");
     }
     let example = typst::example(&data(vec![Item::Joints]));
-    assert!(example.contains("#joint-table()") && example.contains("#joint-mass-table()"));
+    assert!(example.contains("#joint-table()\n#joint-angle-history()\n#joint-mass-table()"));
 }
 
 #[test]
