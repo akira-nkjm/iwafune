@@ -1,6 +1,6 @@
 # Geometry export
 
-`fune geometry export` writes the shape, placement and properties of every part as one JSON document that does not depend on any CAD or analysis tool. A tool outside iwafune reads it to build a CAD, thermal or structural model, so nobody has to copy sizes and positions by hand. It changes nothing in the design.
+`fune geometry export` writes the shape, placement and properties of every part as a JSON document that does not depend on any CAD or analysis tool. A tool outside iwafune reads it to build a CAD, thermal or structural model, so nobody has to copy sizes and positions by hand. It changes nothing in the design.
 
 ```bash
 fune geometry export                                        # to standard output
@@ -10,7 +10,7 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 
 The same document is the answer of `GET /api/v1/geometry/export?configuration=STOWED`.
 
-The design data stays the source. Converting the document into the input of one particular tool is done outside iwafune. Shape files such as STEP are a separate topic (#344).
+The design data stays the source. Converting the document into the input of a particular tool is done outside iwafune. Shape files such as STEP are a separate topic (#344).
 
 **The format is provisional.** `version` is 0, and fields may change without notice while it is tried out with real tools. From version 1, the version goes up when a field is removed or changes its meaning; a new field does not raise it. A reader should check `format` and `version`, and ignore fields it does not know.
 
@@ -33,7 +33,7 @@ The design data stays the source. Converting the document into the input of one 
 | `revision` | Revision of the design. The same revision and configuration give the same document |
 | `configuration` | The configuration that placed the parts, or `null` for the parts' own poses |
 | `parts` | Every part, in the order of the ID |
-| `missing` | Values that are not in the document (see below) |
+| `missing` | Values that are not in the document (see [Missing values](#missing-values)) |
 
 ## Parts
 
@@ -43,15 +43,15 @@ The design data stays the source. Converting the document into the input of one 
 | `count` | Number of units. They share one position. Mass and heat are per unit |
 | `shape` | `box`, `cylinder_x`, `cylinder_y`, `cylinder_z` (the letter is the axis in the part frame) or `sphere`. It fills the envelope `size`; with unequal sides, a cylinder is elliptic and a sphere is an ellipsoid |
 | `size` | Sides of the envelope along the part's x, y and z [m] |
-| `position`, `orientation` | See above |
+| `position`, `orientation` | See [Units and coordinates](#units-and-coordinates) |
 | `mount` | The part it is mounted on (`on`) and the mount point (`point`), or `null` |
-| `mass` | Mass of one unit [kg]. Propellant is not included |
+| `mass` | Mass per unit [kg]. Propellant is not included |
 | `material` | Name of the material in `analysis/structure.toml` |
 | `thickness` | Thickness of a panel [m] |
 | `specific_heat` | [J/(kg·K)] |
 | `temp_op`, `temp_survival` | Allowed temperatures in operation and for survival, `[min, max]` [K] |
-| `dissipation` | Heat of one unit [W]: `by_state` for each state, and `default` for a state that is not in `by_state`. `null` for a part with no power. It is the power times `heat_fraction`, or the power minus the RF output, as in the thermal analyses. For a heater with a thermostat it is the heat while the heater is on, not an average |
-| `optics` | Solar absorptivity and infrared emissivity of the outer surface. If `coatings` is not empty, use its materials and area fractions instead of the two uniform values |
+| `dissipation` | Heat per unit [W]: `by_state` for each state, and `default` for a state that is not in `by_state`. `null` for a part with no power. It is the power times `heat_fraction`, or the power minus the RF output, as in the thermal analyses. For a heater with a thermostat it is the heat while the heater is on, not an average |
+| `optics` | Solar absorptivity and infrared emissivity of the outer surface. If `coatings` is not empty, use its materials and area fractions instead of the uniform values |
 
 Values with an uncertainty are the nominal ones.
 
@@ -60,7 +60,7 @@ Values with an uncertainty are the nominal ones.
 `null` means that the value is not in the design, or cannot be read. A part stays in `parts` even if values are missing. `missing` lists, with the part, the path of the value and the reason:
 
 - an envelope or a mass that is not written, because a model cannot be built without them;
-- any other value of the table above that is written but cannot be read, for example because of its unit. If the heat fraction or the RF output cannot be read, `dissipation` is `null`, so that the full power is not taken for heat;
+- any other value of the table in [Parts](#parts) that is written but cannot be read, for example because of its unit. If the heat fraction or the RF output cannot be read, `dissipation` is `null`, so that the full power is not taken for heat;
 - a file that cannot be read at all. A part whose file cannot be read is not in `parts`, and the pose of a part mounted on it cannot be relied on.
 
 Other values that are simply not written are `null` and are not listed. The export succeeds even if `missing` is not empty; check it before you use the document.

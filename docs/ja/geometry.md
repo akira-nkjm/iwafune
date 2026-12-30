@@ -1,6 +1,6 @@
 # 形状データの書き出し
 
-`fune geometry export` は、すべての部品の形、配置、特性を 1 つの JSON 文書に書き出します。この文書は、特定の CAD や解析ツールに依存しません。iwafune の外のツールがこれを読んで CAD、熱、構造のモデルを作れるので、寸法や位置を手で写す必要がなくなります。設計は何も変えません。
+`fune geometry export` は、すべての部品の形、配置、特性を JSON 文書に書き出します。この文書は、特定の CAD や解析ツールに依存しません。iwafune の外のツールがこれを読んで CAD、熱、構造のモデルを作れるので、寸法や位置を手で写す必要がなくなります。設計は何も変えません。
 
 ```bash
 fune geometry export                                        # to standard output
@@ -33,7 +33,7 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 | `revision` | 設計の revision。revision と形態が同じなら、文書も同じ |
 | `configuration` | 配置に使った形態。部品自身の姿勢を使ったときは `null` |
 | `parts` | すべての部品（ID の順） |
-| `missing` | 文書に入っていない値（後述） |
+| `missing` | 文書に入っていない値（[入っていない値](#入っていない値)を参照） |
 
 ## 部品
 
@@ -43,15 +43,15 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 | `count` | 台数。どれも同じ位置にある。質量と発熱は 1 台あたり |
 | `shape` | `box`、`cylinder_x`、`cylinder_y`、`cylinder_z`（文字は部品座標系での軸）、`sphere`。外接する箱 `size` に内接する。辺の長さが違えば、円柱は楕円柱、球は楕円体 |
 | `size` | 外接する箱の、部品の x、y、z に沿った辺の長さ [m] |
-| `position`、`orientation` | 前述 |
+| `position`、`orientation` | [単位と座標](#単位と座標)を参照 |
 | `mount` | 取付先の部品（`on`）と取付点（`point`）。無ければ `null` |
-| `mass` | 1 台の質量 [kg]。推薬は含まない |
+| `mass` | 1 台あたりの質量 [kg]。推薬は含まない |
 | `material` | `analysis/structure.toml` の材料の名前 |
 | `thickness` | パネルの板厚 [m] |
 | `specific_heat` | 比熱 [J/(kg·K)] |
 | `temp_op`、`temp_survival` | 動作と生存の許容温度 `[最低, 最高]` [K] |
-| `dissipation` | 1 台の発熱 [W]。`by_state` は状態ごとの値、`default` は `by_state` に無い状態の値。電力を持たない部品は `null`。熱解析と同じく、電力に `heat_fraction` を掛けた値か、電力から RF 出力を引いた値。サーモスタット付きのヒータでは、平均ではなくオンのあいだの発熱 |
-| `optics` | 外側の表面の、太陽光の吸収率と赤外の放射率。`coatings` が空でなければ、一様な 2 つの値の代わりに、その表面材と面積割合を使う |
+| `dissipation` | 1 台あたりの発熱 [W]。`by_state` は状態ごとの値、`default` は `by_state` に無い状態の値。電力を持たない部品は `null`。熱解析と同じく、電力に `heat_fraction` を掛けた値か、電力から RF 出力を引いた値。サーモスタット付きのヒータでは、平均ではなくオンのあいだの発熱 |
+| `optics` | 外側の表面の、太陽光の吸収率と赤外の放射率。`coatings` が空でなければ、一様な値の代わりに、その表面材と面積割合を使う |
 
 不確かさを持つ値は、公称値です。
 
@@ -60,7 +60,7 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 `null` は、値が設計に無いか、読めないことを表します。値が足りなくても、部品そのものは `parts` に残ります。`missing` には、次の値を、部品、値のパス、理由とともに並べます。
 
 - 書かれていない寸法と質量。これが無いとモデルを作れないためです。
-- 上の表のほかの値のうち、書かれているのに読めないもの（単位の誤りなど）。熱になる割合か RF 出力が読めないときは、電力の全部を発熱と取り違えないように、`dissipation` を `null` にします。
+- [部品](#部品)の表のほかの値のうち、書かれているのに読めないもの（単位の誤りなど）。熱になる割合か RF 出力が読めないときは、電力の全部を発熱と取り違えないように、`dissipation` を `null` にします。
 - ファイルごと読めないもの。ファイルが読めない部品は `parts` に入らず、その部品に取り付けた部品の位置と姿勢も当てになりません。
 
 ほかの値は、書かれていないだけなら `null` になり、一覧には出ません。`missing` が空でなくても書き出しは成功するので、使う前に確かめてください。
