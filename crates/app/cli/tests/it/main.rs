@@ -64,6 +64,7 @@ mod parity_text;
 mod parity_text_lists;
 mod parity_thermal;
 mod parity_thermal_tables;
+mod parity_unread_files;
 mod parity_view_refs;
 mod parity_window;
 mod review_cli;

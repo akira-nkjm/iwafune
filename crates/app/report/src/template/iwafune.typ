@@ -8,6 +8,8 @@
 //   #thermal-result(case: "hot_imaging")           // node temperature table
 //   #thermal-history(case: "hot_imaging")          // node temperatures over time (figure)
 //   #power-history(case: "hot_imaging")            // generation, load and battery state (figure)
+//   #orbit-figure()                                // the orbits of the phases (one figure per central body)
+//   #ground-track(body: "earth")                   // the ground tracks of the phases (figure)
 //   #value("part.RW_X.mass")                       // one value with its unit, for prose
 //
 // Every function returns a `figure` of the right kind (table or image), so numbering and `@ref` follow your own
@@ -30,7 +32,7 @@
   ))
   if hits.len() == 0 {
     panic(
-      "iwafune: nothing exported for " + item + " (case: " + repr(case) + ", link: " + repr(subject)
+      "iwafune: nothing exported for " + item + " (case: " + repr(case) + ", link or body: " + repr(subject)
         + "). Run `fune report export` with this item and case.",
     )
   }
@@ -119,6 +121,12 @@
 
 /// Generation, load and battery state of charge over time (one figure per analysis case).
 #let power-history(case: auto) = for f in _find(_data.figures, "power-history", case: case) { _image-figure(f) }
+
+/// The orbits of the phases (one figure per central body). `body` is `"earth"`, `"moon"`, `"sun"` and so on.
+#let orbit-figure(body: auto) = for f in _find(_data.figures, "orbit", subject: body) { _image-figure(f) }
+
+/// The ground tracks of the phases (one figure per central body: the Earth or the Moon).
+#let ground-track(body: auto) = for f in _find(_data.figures, "ground-track", subject: body) { _image-figure(f) }
 
 #let _value(key) = {
   let hits = _data.values.filter(v => v.key == key)

@@ -3,6 +3,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { toneVar } from "@/lib/tone";
 import { Formatted } from "@/quantity/Formatted";
+import { earthHiddenAt } from "./heliocentric-model";
 import { sampleIndex, stationTone, visibleStationsAt } from "./overlay-model";
 
 /** 時刻の読み出し。日付と距離は最も近いサンプル、可視はその時刻の区間を読む。 */
@@ -25,6 +26,7 @@ export function ViewerReadout({
   const i = sampleIndex(phase, t);
   const date = phase.readouts?.dates[i];
   const distances = phase.readouts?.distances;
+  const hidden = earthHiddenAt(phase, t);
   const visible = visibleStationsAt(phase, stations, t);
   return (
     <dl
@@ -91,6 +93,14 @@ export function ViewerReadout({
           </dd>
         </>
       )}
+      {hidden !== null && (
+        <>
+          <dt>{m.readout.earthSight}</dt>
+          <dd className="min-w-0 text-ink" data-testid="viewer-earth-sight">
+            {hidden ? m.readout.earthHidden : m.readout.earthClear}
+          </dd>
+        </>
+      )}
     </dl>
   );
 }
@@ -118,6 +128,7 @@ export function ViewerLegend({
         <Item swatch="size-2.5 rounded-full bg-ink-3">{m.helio.legend.planet}</Item>
         <Item swatch="h-0.5 w-4 border-ink-4 border-t border-dashed">{m.helio.legend.orbit}</Item>
         <Item swatch="size-2 rotate-45 bg-ink">{m.helio.legend.mark}</Item>
+        <Item swatch="h-0.5 w-4 border-ink-3 border-t">{m.helio.legend.sight}</Item>
         <Item swatch="size-2.5 rounded-full bg-ink">{m.legend.satellite}</Item>
       </ul>
     );

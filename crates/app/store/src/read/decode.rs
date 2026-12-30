@@ -5,6 +5,9 @@
 use super::files::FileSet;
 use super::{profile, spans};
 use crate::layout::{self, FileRole};
+use fune_model::design::unread::{
+    Kept, TOML_SCHEMA, TOML_SYNTAX, UnreadRequirement, UnreadVerification,
+};
 use fune_model::design::{AnalysisSystem, Design, Project};
 use fune_model::id::Id;
 use fune_model::{Diagnostic, Severity, Target};
@@ -55,9 +58,9 @@ pub fn decode(files: &FileSet) -> Design {
         _ => 2,
     });
     // 読み込みの診断には、ファイルが書いているものを対象として付ける（`parts/` のファイルならその部品）。
-    let targets: BTreeMap<&str, Target> = roles
+    let mut targets: BTreeMap<String, Target> = roles
         .iter()
-        .filter_map(|(role, path)| Some((*path, layout::file_target(role)?)))
+        .filter_map(|(role, path)| Some(((*path).to_owned(), layout::file_target(role)?)))
         .collect();
     // どのファイルも読めなかったエンティティの位置（最初のファイル）。後で、位置が無いものにだけ登録する。
     let mut unread: Vec<(fune_model::design::EntityKey, &str)> = Vec::new();
@@ -89,7 +92,7 @@ pub fn decode(files: &FileSet) -> Design {
         }
     }
     d.report_undeclared_tables();
-    d.read_shared();
+    targets.extend(d.read_shared());
     d.build_tree();
     for diag in &mut d.design.load_diagnostics {
         if diag.target.is_none() {
@@ -162,7 +165,7 @@ impl Decoder<'_> {
                         .map(|s| spans::LineIndex::new(text).position(s.start).0);
                     self.diag(
                         Severity::Error,
-                        "toml.syntax",
+                        TOML_SYNTAX,
                         path,
                         line,
                         e.message().to_string(),
@@ -187,7 +190,7 @@ impl Decoder<'_> {
                     .map(|s| spans::LineIndex::new(text).position(s.start).0);
                 self.diag(
                     Severity::Error,
-                    "toml.schema",
+                    TOML_SCHEMA,
                     path,
                     line,
                     e.message().to_string(),
@@ -296,11 +299,17 @@ impl Decoder<'_> {
                 v.id = Id::new(id);
                 g.configurations.insert(Id::new(id), v);
             }),
-            FileRole::Requirement(id) => self.read_into(path, |g, mut v: d::Requirement| {
-                v.id = Id::new(id);
-                g.requirements.insert(Id::new(id), v);
-            }),
             FileRole::Table(id) => self.read_table(path, id),
+            FileRole::Requirement(id) => match self.parse::<d::Requirement>(path) {
+                Some(mut v) => {
+                    v.id = Id::new(id);
+                    self.design.requirements.insert(Id::new(id), v);
+                }
+                None => {
+                    let kept = self.kept_requirement(path);
+                    self.design.unread_requirements.insert(id.clone(), kept);
+                }
+            },
             FileRole::Conditions(name) => self.read_conditions(path, name),
             FileRole::Ground(id) => self.read_into(path, |g, mut v: d::GroundStationSettings| {
                 v.id = id.clone();
@@ -319,6 +328,22 @@ impl Decoder<'_> {
                 None,
                 "This file matches none of the directory conventions (docs/model.md §11), so it is ignored".into(),
             ),
+        }
+    }
+
+    /// 飛ばす要求のファイルから、確かめる先・入力・文だけを拾う（`Design::unread_requirements`）。
+    fn kept_requirement(&self, path: &str) -> UnreadRequirement {
+        let Some(table) = self.text(path).and_then(|t| t.parse::<toml::Table>().ok()) else {
+            return UnreadRequirement::default();
+        };
+        let written = |key: &str| Some(table.get(key)?.as_str()?.to_owned());
+        UnreadRequirement {
+            label: written("label"),
+            statement: written("statement"),
+            statement_en: written("statement_en"),
+            verify: kept_verify(&table),
+            input: kept(&table, "input"),
+            not_for: None,
         }
     }
 
@@ -362,5 +387,44 @@ fn file_id(role: &FileRole) -> Option<&str> {
         | FileRole::Ground(id)
         | FileRole::View(id) => Some(id),
         _ => None,
+    }
+}
+
+/// 飛ばした要求の `[verify]` を欄ごとに拾う。知らないキーは欄の名前の誤りかもしれないので、書かれていない欄は分からないとする。
+/// ただし、確かめる先は解析かバジェットのどちらか 1 つなので、一方が書かれていれば他方は書かれていない。
+fn kept_verify(table: &toml::Table) -> UnreadVerification {
+    let Some(written) = table.get("verify") else {
+        return UnreadVerification::known(Default::default());
+    };
+    let Some(verify) = written.as_table() else {
+        return UnreadVerification::default();
+    };
+    let has = |key: &str| verify.contains_key(key);
+    let unknown = |k: &String| !["analysis", "check", "budget"].contains(&k.as_str());
+    let misnamed = verify.keys().any(unknown);
+    let mut out = UnreadVerification {
+        analysis: kept(verify, "analysis"),
+        check: kept(verify, "check"),
+        budget: kept(verify, "budget"),
+    };
+    if misnamed && !has("budget") {
+        if !has("analysis") {
+            out.analysis = Kept::Unclear;
+        }
+        if !has("check") {
+            out.check = Kept::Unclear;
+        }
+        if !has("analysis") && !has("check") {
+            out.budget = Kept::Unclear;
+        }
+    }
+    out
+}
+
+/// 表 `table` の欄 `key`（書かれていなければ既定の値。書かれているのに読めなければ分からない）。
+fn kept<T: DeserializeOwned + Default>(table: &toml::Table, key: &str) -> Kept<T> {
+    match table.get(key) {
+        None => Kept::Known(T::default()),
+        Some(v) => v.clone().try_into().map_or(Kept::Unclear, Kept::Known),
     }
 }

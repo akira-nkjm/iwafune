@@ -110,6 +110,8 @@ pub enum NotVerifiedReason {
     /// 要求が基準を取る判定（`design::criteria`）を確かめるのに、その要求が基準にならなかった（制約の向きか次元が宣言と合わない、
     /// 値が有限でないなど）。ほかの要求の基準や解析の既定で出た判定を、この要求の根拠にしない（`detail` に基準にならなかった理由）
     CriterionNotApplied,
+    /// 要求のファイル自身が読めない（`detail` にファイル名と行。制約も確かめる先も分からない）
+    UnreadableFile,
     /// 解析の入力を与える要求で、確かめる先を持たない（`detail` に入力の名前。判定の対象ではない）
     DesignInput,
 }
@@ -159,7 +161,8 @@ pub struct ComplianceRow {
     pub statement: String,
     pub statement_en: Option<String>,
     pub quantity: String,
-    pub constraint: ConstraintView,
+    /// 制約（要求のファイルが読めなければ null）
+    pub constraint: Option<ConstraintView>,
     pub source: Option<String>,
     /// 上位の要求の ID
     pub derives_from: Vec<String>,

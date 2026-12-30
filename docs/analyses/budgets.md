@@ -165,8 +165,9 @@ A budget case with uncounted parts is not verified and lists the part IDs in `de
 | `key_not_produced` | No check with that key (produced keys in `detail`) |
 | `unknown_target` | The analysis, budget or case does not exist |
 | `criterion_not_applied` | The check takes its criterion from requirements, but this requirement is not used as one (its direction or dimension does not match), so a check of the same key that ran on defaults or on another limit is not taken as its evidence |
+| `unreadable_file` | The requirement file cannot be read (file name and line in `detail`) |
 
-`fune requirement compliance` exits with code 1 when a requirement is violated, and `--deny-unverified` also fails for not verified rows. Warnings never fail it.
+`fune requirement compliance` exits with code 1 when a requirement is violated or its file cannot be read, and `--deny-unverified` also fails for not verified rows. Warnings never fail it.
 
 ### Worked example
 
