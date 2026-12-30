@@ -13,6 +13,7 @@
 //! | `source` | Source・SourceKind・Distribution（出典の台帳） |
 //! | `maneuver` | マヌーバ（区分・計算の段階・目標の軌道・制約）と実行の順（`Design::ordered_maneuvers`） |
 //! | `requirement` | 要求（文・制約・量化・出典・確かめる先）と解析の ID の一覧 |
+//! | `data_table` | 表のデータ（`tables/<ID>.toml` と CSV。時刻ごとの状態） |
 //! | `budget` | 配分とマージン方針 |
 //! | `moved_settings` | 基準・ミッション期間が要求へ移った旧い設定のキーの表（書かれていれば `check` が移し先を知らせる） |
 //! | `criteria` | 判定の基準の置き場所（基準は要求だけが持つ。宣言の表 `CRITERIA` と、要求からの引き当て `Design::budget_limit`・`Design::criterion`） |
@@ -37,6 +38,7 @@ pub mod budget;
 pub mod conditions;
 pub mod configuration;
 pub mod criteria;
+pub mod data_table;
 pub mod defs;
 pub mod joint;
 pub mod joint_in;
@@ -76,6 +78,7 @@ pub use configuration::*;
 pub use criteria::{
     CRITERIA, Criterion, CriterionDecl, declared, declared_for_requirement, key_covers,
 };
+pub use data_table::*;
 pub use defs::*;
 pub use joint::*;
 pub use joint_in::JointSource;
@@ -160,6 +163,8 @@ pub struct Design {
     pub sources: BTreeMap<Id<Source>, Source>,
     /// 要求（`requirements/<ID>.toml`。平らな一覧）
     pub requirements: BTreeMap<Id<Requirement>, Requirement>,
+    /// 表のデータ（`tables/<ID>.toml` と `tables/<ID>.csv`）
+    pub tables: BTreeMap<Id<DataTable>, DataTable>,
     pub conditions: ConditionsSettings,
     pub analysis: AnalysisSettings,
     /// 図の配置（`view/<名前>.toml`。見た目だけ）

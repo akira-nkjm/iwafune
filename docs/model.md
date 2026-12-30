@@ -384,7 +384,7 @@ flowchart LR
 | Ground station | A ground station for the communication analyses | `conditions/ground/<ID>.toml` | label, latitude, longitude, altitude, minimum elevation, and the antenna and receiver values per band (`[link.<band>]`; §1.1) |
 | Source | Ledger of sources | `sources/[<dir>/…]<ID>.toml` (§11.1) | kind (datasheet / measured / analysis / judgement / placeholder), reference, document version, retrieval date, SHA-256, distribution category, date, author (§7.8) |
 | Requirement | Requirement (lightweight, a flat list) | `requirements/<ID>.toml` | statement (Japanese and English), the dimension of the constrained quantity, constraint (direction and value), quantification (all cases / named cases), source (a source ID), and what verifies it (an analysis check or a budget). The verdict itself comes from the analysis or budget (§7.9). Formal verdicts written out to external verification tools are not decided yet |
-| Table | Tabular data (reserved: the directory is recognized but not read yet) | `tables/<ID>.csv` + `tables/<ID>.toml` | curves and characteristic tables. Units per column are declared on the TOML side |
+| Table | Tabular data | `tables/<ID>.csv` + `tables/<ID>.toml` | states over time (positions and velocities, §7.13). The units, the frame and the central body are declared on the TOML side. A reference from an attribute value (curves and characteristic tables) is not read yet |
 | View | Presentation-only information (outside Design) | `view/…` | coordinates of the system diagram, the 3D camera |
 
 ### 3.1 Roles and states of kinds
@@ -469,7 +469,7 @@ pub enum Value {
     Range { min: Quantity, max: Quantity },
     Curve { at: Vec<f64>, at_unit: UnitExpr, values: Vec<f64>, unit: UnitExpr },  // §5.6
     Nozzles(BTreeMap<String, Nozzle>),                   // §5.8: exhaust direction, optional position and half angle
-    Table(Id<Table>),                                    // reserved: tables/ is not read yet
+    Table(Id<Table>),                                    // reserved: an attribute cannot use a table yet
 }
 
 /// The number and unit as written. mN*m is kept as mN*m, and conversion to SI is done in Resolved.
@@ -2373,6 +2373,48 @@ range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits
 - **Reading and editing.** `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` replaces the joint as a whole; `fune part joint <PART> --rm` removes it. The range is written like a range value (`min .. max unit`). With `--configuration <ID>` or `--mode <ID>` the command writes that file's `[joint.<PART>]` instead (`--law` with `--track` or `--angle`; `--axis` and `--range` are refused), and `--rm` removes it. Removing the joint of a part also removes the laws written for it in configurations and modes; renaming or removing the part follows into them, and copying a mode copies them. The Ops are `SetJoint` and `SetJointOverride` (`POST /ops`), and the same typed text goes through `POST /ops/from_command` (`part_joint`); both produce the same file. The component page of the GUI has a Joint section with Add, Edit and Remove that sends exactly this text. `fune part show`, `PartRow.joint` and the Joint section show the joint with the laws of the configurations and modes; the GUI does not edit those laws. Undo and redo work as for any edit. The section is written after `[pose]` and before `[mount_points.*]`; `fune fmt` keeps this form.
 - **In the demo** (`fixtures/demo-6u`). The deployable paddle `SAP_PY` has a `sun_tracking` joint: the axis `0 1 0` is the paddle's length (the hinge-to-tip direction, through the part origin), `track` is `1 0 0` (the direction the cells face) and the range is `-90 .. 90 deg`. The modes `NOMINAL` and `SAFE` point +X at the Sun, so the joint stays at 0° there; `MISSION` and `DOWNLINK` point the nadir, and the paddle follows the Sun's component in the body X-Z plane (the Sun's component along the axis cannot be followed by a turn about it). The folded `STOWED` configuration replaces the pose, and θ = 0 is that pose, so the headline results of the launch analyses are unchanged (the range sweeps of `structure.interference` and `structure.cone_clearance` still turn the folded paddle over its range, since the demo's `STOWED` writes no `[joint.SAP_PY]`; a `fixed` law there would leave only its angle). The demo's sun sensors stay out of the paddle's swept region and field of view as far as the faces allow: `SS_MZ` is on the −Z face, and `SS_PX` and `SS_MX` are at the −Y end of the ±X faces.
 
+### 7.13 tables/: tables of states
+
+A trajectory designed elsewhere (a low-thrust arc, an external ephemeris) goes in `tables/`: `tables/<ID>.csv` holds the numbers and `tables/<ID>.toml` says what they mean.
+
+```toml
+# tables/CRUISE.toml
+label   = "Low-thrust cruise"
+type    = "states"                  # positions and velocities over time (the only type for now)
+central = "sun"                     # the origin of the positions and velocities
+frame   = "ecliptic"                # "equatorial" (J2000 mean equator, EME2000) or "ecliptic" (J2000 mean ecliptic)
+epoch   = "2030-01-01T00:00:00Z"    # the date of time 0; only with units.time
+
+[units]
+time     = "d"                      # omit it when the time column holds dates
+position = "au"
+velocity = "km/s"
+```
+
+```csv
+time,x,y,z,vx,vy,vz
+0,-0.1757,0.9672,0.0,-29.78,-5.35,0.0
+5,-0.2598,0.9489,0.0,-29.19,-7.96,0.0
+```
+
+- **The meaning has no defaults.** `type`, `central`, `frame`, `units.position` and `units.velocity` are required, because a forgotten one would silently give another orbit.
+- **Times** are either numbers with `units.time`, counted from `epoch`, or, without `units.time`, dates in ISO 8601 UTC (`2030-01-01T00:00:00Z`; `epoch` is then not written). Leap seconds and the difference between UTC and TDB (about 69 s) are ignored, as everywhere in fune.
+- **The CSV** has a header row. The columns are found by name (`time`, `x`, `y`, `z`, `vx`, `vy`, `vz`), in any order, and other columns (a mass, a thrust) are not read. Empty lines and lines that start with `#` are skipped. Quotation marks are not supported. At most 100 000 rows.
+- **The rows** need increasing times, at least two of them. Between the rows the state is interpolated from the positions and velocities (cubic Hermite); on a circular orbit the relative position error is `(2π/n)⁴/384` for `n` rows per revolution (4e-8 at 100, 3e-5 at 20). A velocity that jumps between two rows (an impulsive burn) is smoothed over that interval.
+- Both files are part of the design: they are tracked in git and are in the revision.
+
+`fune check` reports, with the file and the line:
+
+| Code | Severity | When |
+|---|---|---|
+| `table.no_data` | error | there is no CSV of the same name |
+| `table.undeclared` | warning | a CSV directly under `tables/` has no TOML, so it is not read |
+| `table.syntax` | error | the header lacks a column, or a row cannot be read. One such row makes the whole table unusable |
+| `table.unusable` | error | a unit has the wrong dimension, `epoch` or a date cannot be read, or the times do not increase |
+| `table.velocity_mismatch` | warning | the change of position between two rows differs by more than 10% from what the velocities give: a wrong unit or column of the velocity, or rows too far apart |
+
+An orbit cannot select a table yet (#744).
+
 ## 8. Allocations and margin policy (budget/)
 
 Allocations are gathered in a single file rather than scattered across subsystem directories.
@@ -2734,7 +2776,7 @@ my-sat-design/
 ├── maneuvers/<ID>.toml          # maneuvers (§7.7)
 ├── sources/<ID>.toml            # subdirectories allowed: sources/<dir>/<ID>.toml (§11.1)
 ├── requirements/<ID>.toml       # requirements (§7.9)
-├── tables/<ID>.csv  tables/<ID>.toml   # reserved (not read for now)
+├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
 ├── view/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
@@ -3001,4 +3043,4 @@ The implementation (fune-model / fune-store / fune-ops) follows this document, b
 | `Resolved` holds `tree`, `mounts` and `diagnostics` | `Resolved` holds the parts (each with its product-tree `parent` and its `mount`) and the designs resolved per configuration; diagnostics come from `fune_model::check` | The trees are read off the parts, and checking is a separate step from resolving |
 | Attribute default values | Built-in attributes can have a `default` (for example, specific heat 900 J/(kg·K)). A value resolved from a default has origin `kind_default` and evidence `placeholder` | To show on screen that it is a provisional value |
 
-Not yet loaded: `mission/` for #9 and `tables/` (the directories are recognized). The `#:schema` heading line is not yet written out.
+Not yet loaded: `mission/` for #9 (the directory is recognized). The `#:schema` heading line is not yet written out.
