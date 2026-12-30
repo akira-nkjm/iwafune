@@ -142,6 +142,7 @@ fn orbit_average_start_is_near_periodic() {
             environment: ThermalEnvironment::default(),
             exposure: crate::thermal::ThermalExposure::OrbitAverage { timeline: tl },
             loads,
+            joint_laws: Default::default(),
         }],
         margin: ThermalMarginPolicy::default(),
     })
