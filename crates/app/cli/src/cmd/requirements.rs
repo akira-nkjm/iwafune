@@ -107,7 +107,11 @@ fn compliance(ws: &Workspace, deny_unverified: bool, out: &Out) -> Handled {
             row_verdict(r),
             C::Strong(r.id.clone()),
             C::Text(query::english(&r.statement, r.statement_en.as_deref()).to_owned()),
-            C::Num(r.constraint.text.clone()),
+            C::Num(
+                r.constraint
+                    .as_ref()
+                    .map_or_else(String::new, |c| c.text.clone()),
+            ),
             C::Text(case_names(&r.cases)),
             C::Dim(detail(r)),
         ]);
@@ -147,6 +151,7 @@ fn detail(r: &ComplianceRow) -> String {
             NotVerifiedReason::KeyNotProduced => "check not produced",
             NotVerifiedReason::CriterionNotApplied => "requirement is not used as the criterion",
             NotVerifiedReason::UnknownTarget => "unknown analysis, budget or case",
+            NotVerifiedReason::UnreadableFile => "requirement not read",
             NotVerifiedReason::DesignInput => "analysis input, nothing to verify",
         };
         return match &r.detail {

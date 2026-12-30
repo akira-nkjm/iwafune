@@ -1,5 +1,5 @@
 //! 書かれているのに読み込みがファイルごと飛ばしたもの（`toml.syntax`・`toml.schema`）を、書かれていないものとして扱わない
-//! （設定は #839、部品・カタログ品・モードなどは #847）。読んだ解析は、既定値や残りの部品だけで計算を続けず、ファイルを名指しする不足入力を返す。
+//! （設定は #839、部品・カタログ品・モードなどは #847、要求は #870）。読んだ解析は、既定値や残りの部品だけで計算を続けず、ファイルを名指しする不足入力を返す。
 
 use fune_model::Design;
 use fune_projection::{Context, MissingInput, MissingInputs, ProjectionError, project_json};
@@ -252,7 +252,7 @@ fn an_unread_default_case_stops_only_the_runs_that_would_use_it() {
     assert!(run(&design, "power.mode_load", None).is_ok());
 }
 
-/// 部品・カタログ品・種別・モードなどのファイル（役割や使われ方が違うものを 1 つずつ）。
+/// 部品・カタログ品・種別・モード・要求などのファイル（役割や使われ方が違うものを 1 つずつ）。
 const ENTITIES: &[&str] = &[
     "parts/power/BAT.toml",
     "parts/power/SAP_PY.toml",
@@ -266,6 +266,13 @@ const ENTITIES: &[&str] = &[
     "phases/NOMINAL_OPS.toml",
     "configurations/STOWED.toml",
     "cases/hot_imaging.toml",
+    "requirements/R_BAT_TEMP.toml",
+    "requirements/R_DOD.toml",
+    "requirements/R_FREQ_AXIAL.toml",
+    "requirements/R_LINK_MARGIN.toml",
+    "requirements/R_MASS.toml",
+    "requirements/R_MISSION.toml",
+    "requirements/R_STT_SUN.toml",
     "fune.toml",
 ];
 
@@ -321,6 +328,9 @@ fn an_analysis_unrelated_to_the_unread_file_still_runs() {
         ("modes/DOWNLINK.toml", "comm.link_budget"),
         ("maneuvers/RAISE.toml", "power.energy_balance"),
         ("cases/cold_safe.toml", "power.energy_balance"),
+        ("requirements/R_DOD.toml", "comm.link_budget"),
+        ("requirements/R_POWER.toml", "power.energy_balance"),
+        ("requirements/R_DEPLOY.toml", "structure.mass_properties"),
     ] {
         let got = run(&with_unknown_key(&files, file), id, None);
         assert!(got.is_ok(), "{file}, {id}: {got:?}");
@@ -400,6 +410,36 @@ fn an_unread_mount_stops_only_the_analyses_that_use_the_pose() {
         let missing = run(&unread, id, Some("hot_imaging")).unwrap_err();
         assert!(ok && names_only(&missing, frame), "{id}: {missing:?}");
     }
+}
+
+/// 読めない要求があっても、その要求が決めない基準の要求が無いことは、別の不足として残る。
+#[test]
+fn an_unread_requirement_does_not_hide_a_criterion_it_does_not_set() {
+    let mut files = demo_files();
+    let mission = "requirements/R_MISSION.toml";
+    let subjects = |design: &Design, id: &str| -> Vec<String> {
+        let missing = run(design, id, None).err().unwrap_or_default();
+        missing.iter().map(|m| m.path.clone()).collect()
+    };
+    let (dod, input) = (
+        "requirement[power.energy_balance/dod]",
+        "requirement[input/mission_duration]",
+    );
+    files.remove("requirements/R_DOD.toml");
+    let unread = with_unknown_key(&files, mission);
+    files.remove(mission);
+    let absent = design_of(&files);
+    let mut both = 0;
+    for id in fune_projection::entries().iter().map(|e| e.id) {
+        let before = subjects(&absent, id);
+        if before.iter().any(|p| p == dod) && before.iter().any(|p| p == input) {
+            both += 1;
+            let after = subjects(&unread, id);
+            assert!(after.iter().any(|p| p == dod), "{id}: {after:?}");
+            assert!(!after.iter().any(|p| p == input), "{id}: {after:?}");
+        }
+    }
+    assert!(both > 0, "no analysis needs both");
 }
 
 /// 影を切った太陽電池の解析は、パネルとその取付先だけを使う。関係のない部品が読めなくても同じ入力で計算し、取付先が読めなければ止まる。
