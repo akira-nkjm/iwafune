@@ -693,6 +693,47 @@ fn a_joint_the_power_analysis_does_not_use_has_no_angle_figure() {
     assert_eq!(def["rows"].as_array().unwrap().len(), 1);
 }
 
+/// 繰り返さない軌道では計算した期間の全体を描き、注記も「1 周」と言わない。繰り返す軌道の注記は最初の 1 周。
+#[test]
+fn the_joint_angle_figure_covers_the_whole_span_of_an_orbit_that_does_not_repeat() {
+    let (tmp, ws) = demo_copy();
+    let note = |ws: &_| {
+        let d = data(&export(ws, &req(&[ReportItem::Joints], &["hot_imaging"])));
+        let figure = d["figures"][0].clone();
+        assert!(figure["unavailable"].is_null(), "{figure}");
+        (figure["notes"][0].as_str().unwrap().to_owned(), figure)
+    };
+    assert!(note(&ws).0.contains("the first computed orbit"));
+    let root = tmp.path().join("demo-6u");
+    let state = r#"source   = "state"
+epoch    = "2027-04-01T00:00:00Z"
+central  = "earth"
+position = { x = 6928.0, y = 0.0, z = 0.0, unit = "km" }
+velocity = { x = 0.0, y = 0.0, z = 7.585, unit = "km/s" }
+span     = { value = 5.0, unit = "h" }
+"#;
+    std::fs::write(root.join("conditions/orbit.toml"), state).unwrap();
+    // β とフェーズを外し、ケースが設計の軌道をそのまま使うようにする
+    let case = root.join("cases/hot_imaging.toml");
+    let text = std::fs::read_to_string(&case).unwrap();
+    let kept = text
+        .lines()
+        .filter(|l| !l.starts_with("beta") && !l.starts_with("phase"));
+    std::fs::write(&case, kept.collect::<Vec<_>>().join("\n")).unwrap();
+    let ws = fune_service::workspace::Workspace::open(&root).unwrap();
+    let (text, figure) = note(&ws);
+    assert!(text.contains("whole computed span") && !text.contains("first"));
+    let request = RunAnalysisRequest {
+        case: Some("hot_imaging".into()),
+        ..Default::default()
+    };
+    let run = analysis::run_analysis(&ws, "power.orbit_generation", &request).unwrap();
+    let t = run.output.unwrap()["series"]["t"].clone();
+    let t = t.as_array().unwrap();
+    assert!((t.last().unwrap().as_f64().unwrap() - 5.0 * 3600.0).abs() < 1.0);
+    assert_eq!(figure["panels"][0]["series"][0]["points"], t.len());
+}
+
 fn req_joints() -> ReportRequest {
     req(&[ReportItem::Joints], &[])
 }

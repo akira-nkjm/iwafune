@@ -23,6 +23,7 @@ use sat_analysis::spec::ChannelKind;
 use sat_analysis::structure::mass_properties::{
     MassProperties, MassPropertiesEnvelope, MassPropertiesJointSweep,
 };
+use sat_astro::orbit::Cycle;
 use sat_units::parse_unit;
 
 /// 表の `variant`（定義の表・質量特性の範囲の表）。テンプレートの `joint-table` と `joint-mass-table` が引く。
@@ -71,10 +72,10 @@ pub(super) fn build(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> 
     }
     // 使う角度は電源の解析（そのケースの姿勢則）から。数えられないときも、定義の表は出す（使う角度の欄は「-」）
     let counted = match run.counted()? {
-        Counted::Yes { output, .. } => Ok(output),
+        Counted::Yes { input, output } => Ok((output, input.timeline.orbit().cycle())),
         Counted::No(reason) => Err(reason),
     };
-    let used = counted.as_ref().ok().copied();
+    let used = counted.as_ref().ok().map(|(output, _)| *output);
     let rows = joints
         .iter()
         .map(|(id, j)| definition_row(ctx, id, j, used))
@@ -96,13 +97,13 @@ pub(super) fn build(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> 
     Ok(())
 }
 
-/// 関節の角度の時間変化の図（ケースごとに 1 枚。最初の軌道 1 周）。系列は `power.orbit_generation` の `joint:<部品>`（太陽電池か、影を落とす箱を
+/// 関節の角度の時間変化の図（ケースごとに 1 枚。最初の軌道 1 周、繰り返さない軌道なら計算した期間の全体）。系列は `power.orbit_generation` の `joint:<部品>`（太陽電池か、影を落とす箱を
 /// 動かす関節だけ）、
 /// 破線は書かれた可動範囲、影は同じ解析の蝕の区間。
 fn angle_figure(
     ctx: &Ctx,
     case: Option<String>,
-    output: std::result::Result<&OrbitGenerationOutput, String>,
+    counted: std::result::Result<(&OrbitGenerationOutput, Cycle), String>,
     out: &mut Out,
 ) {
     let item = ReportItem::Joints;
@@ -111,15 +112,20 @@ fn angle_figure(
         Text::JointAngleCaption,
         &[&super::common::case_label(ctx, case.as_deref())],
     );
-    let chart = output.and_then(|o| {
-        angle_chart(ctx, o).ok_or_else(|| "the power analysis uses no joint".to_owned())
+    let chart = counted.and_then(|(output, cycle)| {
+        angle_chart(ctx, output)
+            .map(|chart| (chart, cycle))
+            .ok_or_else(|| "the power analysis uses no joint".to_owned())
     });
     match chart {
-        Ok(chart) => {
+        Ok((chart, cycle)) => {
             history::add_figure(ctx, out, item, case, caption, &chart);
+            let note = match cycle {
+                Cycle::Periodic { .. } => Text::JointAngleNote,
+                Cycle::OneOff { .. } => Text::JointAngleNoteOneOff,
+            };
             if let Some(figure) = out.figures.last_mut() {
-                let note = t(ctx.lang, Text::JointAngleNote).to_owned();
-                figure.notes.insert(0, note);
+                figure.notes.insert(0, t(ctx.lang, note).to_owned());
             }
         }
         Err(reason) => history::unavailable(ctx, out, item, case, caption, &reason),
@@ -130,7 +136,7 @@ fn angle_figure(
 fn angle_chart(ctx: &Ctx, output: &OrbitGenerationOutput) -> Option<Chart> {
     const UNIT: &str = "deg";
     let from = |unit: &str, v: f64| parse_unit(unit).map_or(v, |u| u.from_si(v));
-    // 周回ごとにほぼ同じ形なので、最初の 1 周だけを描く（1 周に満たない計算ならすべて）
+    // 周回ごとにほぼ同じ形なので、最初の 1 周だけを描く（1 周に満たない計算ならすべて。繰り返さない軌道の `period` は期間の全体）
     let end = output.period.value() * (1.0 + 1e-9);
     let n = output.series.t.partition_point(|&v| v <= end);
     let t_si = &output.series.t[..n];

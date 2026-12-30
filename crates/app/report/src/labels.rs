@@ -145,6 +145,7 @@ pub enum Text {
     JointAngle,
     JointAngleCaption,
     JointAngleNote,
+    JointAngleNoteOneOff,
     JointRangeLegend,
     UnloadingUncounted,
     ExampleMass,
@@ -385,13 +386,14 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "The headline mass properties are for the written pose, with a fixed joint at its angle. Here each joint is swept over its range, turning the part and everything mounted on it about the axis (a fixed joint is not swept).",
         ),
         JointAngle => ("関節の角度", "Joint angle"),
-        JointAngleCaption => (
-            "軌道 1 周の関節の角度（{}）",
-            "Joint angles over one orbit ({})",
-        ),
+        JointAngleCaption => ("関節の角度の時間変化（{}）", "Joint angles over time ({})"),
         JointAngleNote => (
             "角度 0 が書かれた姿勢。描くのは計算した最初の 1 周で、太陽電池か、太陽電池に影を落とす部品を動かす関節（電源の解析が使う角度）。",
             "Zero is the written pose. The figure shows the first computed orbit, for the joints that move a solar panel or a part that can shade one (the angles the power analysis uses).",
+        ),
+        JointAngleNoteOneOff => (
+            "角度 0 が書かれた姿勢。繰り返さない軌道なので計算した期間の全体を描く。描くのは、太陽電池か、太陽電池に影を落とす部品を動かす関節（電源の解析が使う角度）。",
+            "Zero is the written pose. The orbit does not repeat, so the figure shows the whole computed span, for the joints that move a solar panel or a part that can shade one (the angles the power analysis uses).",
         ),
         JointRangeLegend => ("可動範囲（{}）: {}", "Range ({}): {}"),
     }
