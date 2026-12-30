@@ -176,6 +176,33 @@ fn the_demo_joint_is_exported_with_the_angle_used_and_the_mass_envelope() {
             && used.ends_with(&format!("{:.1}°", max.to_degrees())),
         "{used} vs {min} .. {max}"
     );
+    // 角度の図: 同じ解析の系列 `joint:SAP_PY`。最初の 1 周だけを描き、可動範囲は破線
+    let figs = d["figures"].as_array().unwrap();
+    let figs: Vec<&Value> = figs.iter().filter(|f| f["item"] == "joints").collect();
+    assert_eq!(figs.len(), 1);
+    assert_eq!(figs[0]["file"], "figs/joints-hot_imaging.svg");
+    let line = &figs[0]["panels"][0]["series"][0];
+    let numbers = |v: &Value| -> Vec<f64> {
+        let list = v.as_array().unwrap().iter();
+        list.map(|x| x.as_f64().unwrap()).collect()
+    };
+    let channels = output["series"]["channels"].as_array().unwrap();
+    let channel = channels.iter().find(|c| c["key"] == "joint:SAP_PY");
+    let period = output["period"].as_f64().unwrap();
+    let first: Vec<f64> = numbers(&output["series"]["t"])
+        .into_iter()
+        .zip(numbers(&channel.unwrap()["values"]))
+        .filter(|(t, _)| *t <= period + 1e-3)
+        .map(|(_, a)| a.to_degrees())
+        .collect();
+    assert_eq!(line["points"], first.len());
+    let lowest = first.iter().copied().fold(f64::INFINITY, f64::min);
+    let highest = first.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    assert!(close(line["min"].as_f64().unwrap(), lowest));
+    assert!(close(line["max"].as_f64().unwrap(), highest));
+    assert!((1..=2).contains(&figs[0]["shaded"].as_u64().unwrap()));
+    let svg = file(&r, "figs/joints-hot_imaging.svg");
+    assert!(svg.contains("Range (SAP_PY): -90.0° .. 90.0°") && svg.contains("stroke-dasharray"));
     // 質量特性の範囲: 重心 3 成分・主慣性モーメント 3 つ・変化の比
     let mass = joints.iter().find(|t| t["variant"] == "mass").unwrap();
     assert!(mass["case"].is_null());
@@ -192,8 +219,10 @@ fn the_joints_item_without_a_joint_is_noted_not_failed() {
     let (_tmp, ws) = demo_copy_without_joint();
     let r = export(&ws, &req(&[ReportItem::Joints], &[]));
     assert!(r.unavailable.iter().all(|u| u.item == ReportItem::Joints));
-    assert_eq!(r.unavailable.len(), 2);
+    // 2 つの表と角度の図
+    assert_eq!(r.unavailable.len(), 3);
     let d = data(&r);
+    assert!(d["figures"][0]["unavailable"].is_string());
     assert!(
         tables(&d, "joints")
             .iter()
@@ -215,6 +244,8 @@ fn files_are_listed_in_a_fixed_order_and_are_byte_stable() {
             "iwafune.typ",
             "example.typ",
             "figs/ground-track-earth.svg",
+            "figs/joints-cold_safe.svg",
+            "figs/joints-hot_imaging.svg",
             "figs/orbit-earth.svg",
             "figs/power-history-cold_safe.svg",
             "figs/power-history-hot_imaging.svg",
@@ -630,6 +661,77 @@ fn a_fixed_joint_without_an_angle_shows_the_model_default() {
     let cells = &def["rows"][0]["cells"];
     assert_eq!(cells[2]["text"], "Fixed");
     assert_eq!(cells[3]["text"], "0°");
+}
+
+/// 電源の解析が使わない関節（太陽電池を動かさず、影も数えない）だけの設計では、角度の図は理由つきの「算出できません」になり、表は出る。
+#[test]
+fn a_joint_the_power_analysis_does_not_use_has_no_angle_figure() {
+    let (tmp, ws) = demo_copy_without_joint();
+    let power = tmp.path().join("demo-6u/analysis/power.toml");
+    let text = std::fs::read_to_string(&power).unwrap();
+    std::fs::write(&power, format!("shadowing = false\n{text}")).unwrap();
+    let op = serde_json::json!({ "op": "set_joint", "part": "RW_X", "joint": {
+        "axis": { "x": 0.0, "y": 1.0, "z": 0.0 }, "law": "fixed" } });
+    let req = fune_service::dto::ApplyRequest {
+        ops: vec![serde_json::from_value(op).unwrap()],
+        base_revision: None,
+        dry_run: false,
+    };
+    fune_service::edit::apply(&ws, &req).expect("add a joint to a wheel");
+    let d = data(&export(&ws, &req_joints()));
+    let figure = &d["figures"][0];
+    let reason = figure["unavailable"].as_str().unwrap();
+    assert!(
+        reason.contains("the power analysis uses no joint"),
+        "{reason}"
+    );
+    assert!(figure["file"].is_null());
+    let def = tables(&d, "joints")
+        .into_iter()
+        .find(|t| t["variant"] == "joints")
+        .unwrap();
+    assert_eq!(def["rows"].as_array().unwrap().len(), 1);
+}
+
+/// 繰り返さない軌道では計算した期間の全体を描き、注記も「1 周」と言わない。繰り返す軌道の注記は最初の 1 周。
+#[test]
+fn the_joint_angle_figure_covers_the_whole_span_of_an_orbit_that_does_not_repeat() {
+    let (tmp, ws) = demo_copy();
+    let note = |ws: &_| {
+        let d = data(&export(ws, &req(&[ReportItem::Joints], &["hot_imaging"])));
+        let figure = d["figures"][0].clone();
+        assert!(figure["unavailable"].is_null(), "{figure}");
+        (figure["notes"][0].as_str().unwrap().to_owned(), figure)
+    };
+    assert!(note(&ws).0.contains("the first computed orbit"));
+    let root = tmp.path().join("demo-6u");
+    let state = r#"source   = "state"
+epoch    = "2027-04-01T00:00:00Z"
+central  = "earth"
+position = { x = 6928.0, y = 0.0, z = 0.0, unit = "km" }
+velocity = { x = 0.0, y = 0.0, z = 7.585, unit = "km/s" }
+span     = { value = 5.0, unit = "h" }
+"#;
+    std::fs::write(root.join("conditions/orbit.toml"), state).unwrap();
+    // β とフェーズを外し、ケースが設計の軌道をそのまま使うようにする
+    let case = root.join("cases/hot_imaging.toml");
+    let text = std::fs::read_to_string(&case).unwrap();
+    let kept = text
+        .lines()
+        .filter(|l| !l.starts_with("beta") && !l.starts_with("phase"));
+    std::fs::write(&case, kept.collect::<Vec<_>>().join("\n")).unwrap();
+    let ws = fune_service::workspace::Workspace::open(&root).unwrap();
+    let (text, figure) = note(&ws);
+    assert!(text.contains("whole computed span") && !text.contains("first"));
+    let request = RunAnalysisRequest {
+        case: Some("hot_imaging".into()),
+        ..Default::default()
+    };
+    let run = analysis::run_analysis(&ws, "power.orbit_generation", &request).unwrap();
+    let t = run.output.unwrap()["series"]["t"].clone();
+    let t = t.as_array().unwrap();
+    assert!((t.last().unwrap().as_f64().unwrap() - 5.0 * 3600.0).abs() < 1.0);
+    assert_eq!(figure["panels"][0]["series"][0]["points"], t.len());
 }
 
 fn req_joints() -> ReportRequest {
