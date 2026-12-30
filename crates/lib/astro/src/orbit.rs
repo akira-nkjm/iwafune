@@ -8,7 +8,7 @@
 //! 円制限三体問題（ラグランジュ点・ハロー軌道の補正・回転系と慣性系の変換）の数学は [`cr3bp`] にある。
 //! 解析が軌道から読むもの（時刻での状態・中心天体・元期・繰り返しの長さ）の共通の入口は `trajectory`（[`Trajectory`]・[`Cycle`]）。
 //! 軌道の出どころは、要素で書かれた軌道（[`OrbitSpec`]）と、状態ベクトルから多体の力で数値伝播する軌道（[`StateSpec`]。`state_spec`）と、
-//! ラグランジュ点・ハロー軌道を暦の 2 天体の位置に載せた軌跡（[`SynodicSpec`]。`synodic`）。
+//! ラグランジュ点・ハロー軌道を暦の 2 天体の位置に載せた軌跡（[`SynodicSpec`]。`synodic`）と、時刻ごとの状態の表（[`TableSpec`]。`table_spec`）。
 
 mod analytic;
 mod approach;
@@ -22,6 +22,7 @@ mod powered;
 mod short_period;
 mod state_spec;
 mod synodic;
+mod table_spec;
 mod track;
 mod trajectory;
 pub use crate::kepler::{perifocal_to_eci, solve_kepler};
@@ -42,6 +43,7 @@ pub use short_period::{
 };
 pub use state_spec::StateSpec;
 pub use synodic::{HaloSpec, SynodicSpec};
+pub use table_spec::{StateRows, StateTable, StateTableError, TABLE_TIME_TOL_S, TableSpec};
 pub use track::OrbitTrack;
 pub(crate) use track::arc_index;
 pub use trajectory::{Cycle, LIBRATION_SOURCE, Trajectory, measures_range_from_earth};
