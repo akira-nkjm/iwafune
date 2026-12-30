@@ -2362,7 +2362,7 @@ range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits
 
 ### 7.12 tables/: tables of states
 
-A trajectory designed elsewhere (a low-thrust arc, an external ephemeris) is a pair of files: `tables/<ID>.csv` holds the numbers and `tables/<ID>.toml` says what they mean.
+A trajectory designed elsewhere (a low-thrust arc, an external ephemeris) goes in `tables/`: `tables/<ID>.csv` holds the numbers and `tables/<ID>.toml` says what they mean.
 
 ```toml
 # tables/CRUISE.toml
