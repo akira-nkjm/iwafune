@@ -567,9 +567,10 @@ fn make_heavier(repo: &Path) {
     git(repo, &["commit", "-q", "-m", "heavier"]);
 }
 
-/// 更新しない共有カタログ（`extra`）のキャッシュが無くても、比べる前に置き直すので、その品が「追加」に見えない（PR #748）。
+/// 更新しない共有カタログ（`extra`）のキャッシュが無くても、固定 commit のままなので差分に入れず、その品が「追加」に見えない
+/// （PR #748、#755）。
 #[test]
-fn update_restores_the_other_catalogs_before_comparing() {
+fn update_does_not_report_an_uncached_catalog_that_stays_pinned() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("catalog-repo");
     catalog_repo(&repo);
@@ -593,11 +594,54 @@ fn update_restores_the_other_catalogs_before_comparing() {
     let updated =
         shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
     assert!(updated.items_compared);
+    assert!(updated.items.iter().any(|i| i.id == "lab/rw_10mNms"));
     assert!(
         updated.items.iter().all(|i| !i.id.starts_with("extra/")),
         "{:?}",
         updated.items
     );
+}
+
+/// 更新しない共有カタログ（`extra`）の取得元を変えてあり、古い commit のキャッシュが無いときは、その古い版を古い取得元から
+/// 取得しない（プロジェクトのロックを持つ間に、関係のない取得元を待たない）。commit が動いたのに比べていないので、
+/// 比べられなかったと返す（#755）。
+#[test]
+fn update_does_not_fetch_the_old_version_of_the_other_catalogs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("catalog-repo");
+    catalog_repo(&repo);
+    let ws = project(tmp.path(), &repo, "main");
+    let clone = |name: &str| {
+        let dir = tmp.path().join(name);
+        git(
+            tmp.path(),
+            &["clone", "-q", &url(&repo), dir.to_str().unwrap()],
+        );
+        dir
+    };
+    let (old, new) = (clone("extra-old"), clone("extra-new"));
+    make_heavier(&new);
+    let toml = ws.root().join("fune.toml");
+    let mut text = std::fs::read_to_string(&toml).unwrap();
+    text.push_str(&format!(
+        "\n[[catalog]]\nname = \"extra\"\ngit  = \"{}\"\nrev  = \"main\"\n",
+        url(&old)
+    ));
+    std::fs::write(&toml, &text).unwrap();
+    let first = shared_catalog::fetch(&ws, &CatalogFetchRequest::default()).unwrap();
+    let extra = first.catalogs.iter().find(|c| c.name == "extra").unwrap();
+    std::fs::write(&toml, text.replace(&url(&old), &url(&new))).unwrap();
+    std::fs::remove_dir_all(ws.root().join(".fune/catalogs/extra")).unwrap();
+    let updated =
+        shared_catalog::update(&ws, &CatalogUpdateRequest { name: "lab".into() }).unwrap();
+    let old_cache = ws
+        .root()
+        .join(format!(".fune/catalogs/extra/{}", extra.commit));
+    assert!(!old_cache.exists(), "the old source must not be contacted");
+    let moved = updated.catalogs.iter().find(|c| c.name == "extra").unwrap();
+    assert_ne!(moved.commit, extra.commit);
+    assert!(!updated.items_compared);
+    assert!(updated.items.is_empty(), "{:?}", updated.items);
 }
 
 /// `fune.toml` の取得元を変えたあと、lock の commit のキャッシュが無くても、lock に記録した取得元から古い版を置き直して比べる

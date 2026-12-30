@@ -116,6 +116,7 @@ fn system_modes_of(
         }
         let unread = |keys: &[&str]| missing.contains(&SettingPath::budget(keys).into());
         let (unread_allocation, unread_policy) = (unread(&[]), unread(&["policy"]));
+        let unread_limit = !s.design.unread_budget_limits(BudgetKind::Power).is_empty();
         for mode in out.modes {
             let mut sunlit = power_mode_values(&s.design, &mode, false)?;
             let mut eclipse = power_mode_values(&s.design, &mode, true)?;
@@ -130,6 +131,15 @@ fn system_modes_of(
                         view.parts.insert(id.clone(), None);
                     }
                     unreadable.hide_total(view);
+                }
+            }
+            // 上限の要求が読めなければ、合計は出せるが余裕は分からない（読めた要求の上限を超えていれば違反は残る）
+            if unread_limit {
+                for view in [&mut sunlit, &mut eclipse] {
+                    view.verdict =
+                        Verdict::worst(view.verdict.into_iter().chain([Verdict::Warning]));
+                    view.available = None;
+                    view.margin = None;
                 }
             }
             for (view, in_eclipse) in [(&mut sunlit, false), (&mut eclipse, true)] {
