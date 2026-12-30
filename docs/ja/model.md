@@ -145,7 +145,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   ```
 
   - 元期、原点の天体、期間は表が決めるので、`epoch`、`central`、`span` はここに書きません。伝播はせず、行の間の状態は補間します（§7.12）。
-  - 軌道は **1 回限り**で、最初の行から最後の行までです。**行の範囲の外の時刻はエラーで、延長はしません**。`epoch` が表の外にあるケースは実行できません。フェーズの `duration` が表より長くても軌道は延びず（`state` と同じ）、解析は表の期間を見ます。
+  - 軌道は **1 回限り**で、行の時刻の範囲だけにあります。**行の範囲の外の時刻はエラーで、延長はしません**。`epoch` が表の外にあるケースは実行できません。フェーズの `duration` が表より長くても軌道は延びず（`state` と同じ）、解析は表の期間を見ます。
   - ケプラー専用の解析は `transfer` や `state` と同じく「適用外」と答えます。時系列の解析と `orbit.geometry` は動きます。
   - `table` が無いか、指した表が使えないときは、理由を付けた入力不足（`conditions.orbit.table`）になります。選択肢は設計にある表です。
 - 設定のテーブル（軌道ページとフェーズの上書きダイアログ）は、source ごとに、書かれていなくてもその source が使うキーを挙げます（`OrbitSource::offered_keys`）。`state` は `epoch`、`central`、`position`、`velocity`、`span` を挙げ、ケプラー要素は 1 つも挙げません。`libration` は `epoch`、`primary`、`secondary`、`point`、`amplitude_z`、`branch` を挙げます。`table` は `table` を挙げます。そこで入力したセルは文字列として送られ、サービスが読みます（`orbit_field_type` / `/ops/from_text`。ベクトルは `1 0 0 km`）。読めない値はセルの下に表示されます。

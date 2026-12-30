@@ -46,7 +46,7 @@
 - `transfer` は、日付つきの `[transfer]` を持つ `maneuver` の巡航弧です（[`propulsion.maneuvers`](propulsion.md) と[設計モデル](../../model.md)を参照）。
 - `table` は、ほかの道具で設計した `tables/<table>` の行（時刻、位置、速度）です。一回限りで、行の間は 3 次エルミート補間とし、伝播はしません。行の範囲の外の時刻はエラーです。書式と補間の誤差は[設計モデル](../../model.md) §7.12 にあります。
 
-`orbit.eclipse_season` と `orbit.decay` は要素が必要で、ほかの 4 つの出どころでは `source` を不足入力として報告します。`orbit.decay` は地球周回軌道だけが対象でもあり、ほかの天体を回る軌道では実行せず、不足入力 `central` に「Not applicable: the decay model covers orbits around the Earth only」という理由をつけて返します。
+`orbit.eclipse_season` と `orbit.decay` は要素が必要で、それ以外の出どころでは `source` を不足入力として報告します。`orbit.decay` は地球周回軌道だけが対象でもあり、ほかの天体を回る軌道では実行せず、不足入力 `central` に「Not applicable: the decay model covers orbits around the Earth only」という理由をつけて返します。
 
 ### 伝播器
 

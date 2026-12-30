@@ -145,7 +145,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   ```
 
   - The epoch, the origin body and the span come from the table, so `epoch`, `central` and `span` are not written here. Nothing is propagated: between the rows the state is interpolated (§7.12).
-  - The orbit is **one-off** and covers the first row to the last. **A time outside the rows is an error, never an extension**: a case whose `epoch` is outside them does not run. A phase's `duration` does not lengthen the orbit either (as for `state`); the analyses then look at the table's span.
+  - The orbit is **one-off** and covers only the time range of the rows. **A time outside the rows is an error, never an extension**: a case whose `epoch` is outside them does not run. A phase's `duration` does not lengthen the orbit either (as for `state`); the analyses then look at the table's span.
   - Kepler-only analyses answer "Not applicable" as for `transfer` and `state`; the time-series analyses and `orbit.geometry` run.
   - A missing `table`, or one that cannot be used, is a missing input at `conditions.orbit.table` with the reason; the choices are the tables of the design.
 - The settings tables (the orbit page and a phase's override dialog) list, for a source, the keys it uses even when they are not written (`OrbitSource::offered_keys`): `state` lists `epoch`, `central`, `position`, `velocity` and `span` and none of the Kepler elements; `libration` lists `epoch`, `primary`, `secondary`, `point`, `amplitude_z` and `branch`; `table` lists `table`. A cell typed there is sent as text and read by the service (`orbit_field_type` / `/ops/from_text`; a vector is `1 0 0 km`); an unreadable value is shown under the cell.
