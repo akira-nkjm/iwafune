@@ -178,6 +178,10 @@ pub struct Design {
     #[serde(skip)]
     #[ts(skip)]
     pub unread_heads: BTreeMap<EntityKey, unread::UnreadHead>,
+    /// 読み込みが飛ばした要求（ID → 拾えたもの。`unread`）
+    #[serde(skip)]
+    #[ts(skip)]
+    pub unread_requirements: BTreeMap<String, unread::UnreadRequirement>,
     /// 位置の索引（API には出さない）
     #[serde(skip)]
     #[ts(skip)]

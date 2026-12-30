@@ -90,7 +90,7 @@ function ComplianceRowView({ row }: { row: ComplianceRow }) {
         </span>
         <span className="block">{localized(row.statement, row.statement_en)}</span>
       </Td>
-      <Td className="num whitespace-nowrap align-top">{row.constraint.text}</Td>
+      <Td className="num whitespace-nowrap align-top">{row.constraint?.text ?? "—"}</Td>
       {/* 確かめる先の下に、判定したケースを添える */}
       <Td className="align-top">
         <VerifiedBy verify={row.verify} input={row.input} />

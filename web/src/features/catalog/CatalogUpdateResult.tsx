@@ -8,7 +8,7 @@ const MARK: Record<CatalogItemChangeKind, string> = { added: "+", removed: "-", 
 const NONE = "—";
 
 /**
- * 前の版と比べられなかったことの注記（取得・更新の結果の `items_compared` が偽のとき。取得はキャッシュを作り直したとき）。
+ * 前の版と比べられなかったことの注記（取得・更新の結果の `items_compared` が偽のとき。前の版の読めるキャッシュが無かったとき）。
  */
 export function CatalogNotCompared() {
   const m = useT().catalog.shared;
