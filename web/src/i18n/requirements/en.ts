@@ -61,6 +61,7 @@ export const requirementsEn: typeof requirementsJa = {
       unknown_target: "The analysis, budget or case was not found",
       criterion_not_applied:
         "This requirement is not used as the criterion of that check (check the constraint direction, dimension and value)",
+      unreadable_file: "The requirement file cannot be read",
       design_input: "This requirement gives an analysis input (there is nothing to verify)",
     },
     complianceEmpty: "No requirements. Add one and the compliance table appears here",

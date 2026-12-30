@@ -66,10 +66,10 @@ fn records_enum_values_with_their_type() {
 }
 
 /// 実際の解析出力を通し、表が使う Pointer・種類・表示と SI 数値の維持を確かめる。
-fn assert_torque_fields<T: Serialize>(id: &str, output: &T, pointers: &[&str]) {
+fn assert_torque_fields<T: Serialize>(output: &T, pointers: &[&str]) {
     let dims = dims_of(output);
     let json = serde_json::to_value(output).unwrap();
-    let (api_dims, _, _) = super::super::output_meta(id, &json);
+    let (api_dims, _, _) = super::super::run::output_meta(output, &json);
     assert_eq!(api_dims, dims);
     for &pointer in pointers {
         assert_eq!(dims[pointer], "Torque", "{pointer}");
@@ -103,7 +103,6 @@ fn rw_unloading_and_disturbance_fields_record_torque_kind() {
     }))
     .unwrap();
     assert_torque_fields(
-        "aocs.rw_unloading",
         &out,
         &[
             "/peak_disturbance",
@@ -138,7 +137,6 @@ fn unload_time_mtq_and_rcs_fields_record_torque_kind() {
     }))
     .unwrap();
     assert_torque_fields(
-        "aocs.unload_time",
         &out,
         &[
             "/mtq/torque",
@@ -194,7 +192,7 @@ fn static_load_moment_records_torque_kind() {
         "safety_factor": 1.25, "checks": []
     }))
     .unwrap();
-    assert_torque_fields("structure.static_load", &out, &["/mounts/0/moment"]);
+    assert_torque_fields(&out, &["/mounts/0/moment"]);
     assert_eq!(dims_of(&out)["/mounts/0/axial"], "Force");
 }
 
@@ -258,7 +256,9 @@ fn dose_table_columns_follow_the_typed_output() {
             "integration_points": 100, "spectra": [], "scope": ""
         }
     });
-    let (_, _, columns) = super::super::output_meta("orbit.trapped_dose", &output);
+    let typed: sat_analysis::orbit::trapped_dose::TrappedDoseOutput =
+        serde_json::from_value(output.clone()).unwrap();
+    let (_, _, columns) = super::super::run::output_meta(&typed, &output);
     assert_eq!(
         columns["/cases"],
         ["solar", "proton_model", "electron_model", "table"]

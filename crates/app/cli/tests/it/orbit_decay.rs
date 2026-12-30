@@ -40,8 +40,9 @@ fn write_weather_table(dir: &Path) {
     std::fs::write(dir.join("SW-All.csv"), format!("{HEADER}\r\n{ROWS}")).unwrap();
 }
 
-/// キャッシュの環境変数をほかの試験と共有せず、HTTP から上書きした入力で解析する。
-fn analyze_patched(patch: Value) -> Option<Value> {
+/// 宇宙天気の表がある環境で動いているか。表の場所の環境変数をほかの試験と共有しないよう、最初の呼び出しでは
+/// 同じ試験を子プロセスで動かして false を返す（呼んだ試験はそこで終わる）。
+fn has_weather_table() -> bool {
     const TEST_DATA: &str = "IWAFUNE_TEST_ORBIT_DECAY_DATA";
     if std::env::var_os(TEST_DATA).is_none() {
         let data = tempfile::tempdir().unwrap();
@@ -59,6 +60,14 @@ fn analyze_patched(patch: Value) -> Option<Value> {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
+        return false;
+    }
+    true
+}
+
+/// HTTP から上書きした入力で解析する（表のある環境の中だけ。[`has_weather_table`]）。
+fn analyze_patched(patch: Value) -> Option<Value> {
+    if !has_weather_table() {
         return None;
     }
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -69,6 +78,42 @@ fn analyze_patched(patch: Value) -> Option<Value> {
         "/api/v1/analyses/orbit.decay",
         json!({"source": {"kind": "patched", "patch": patch}}),
     ))
+}
+
+/// ミリ秒より細かい元期でも、設計のままの実行・空の上書き・結果に載った入力からの計算し直しが同じ結果になる
+/// （計算に使う元期と、結果に載る元期が同じ。違えば、日の境で表の別の日を引く）。
+#[test]
+fn an_epoch_finer_than_a_millisecond_gives_one_result() {
+    if !has_weather_table() {
+        return;
+    }
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_temp, root) = demo_copy();
+    let path = root.join("conditions/orbit.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let edited = text.replace("2027-04-01T00:00:00Z", "2027-03-31T23:59:59.9996Z");
+    assert_ne!(edited, text);
+    std::fs::write(&path, edited).unwrap();
+    let run = |body: Value| post_json(&rt, &root, "/api/v1/analyses/orbit.decay", body);
+
+    let design = run(json!({}));
+    assert_eq!(design["status"], "ok");
+    assert_eq!(design["input"]["orbit"]["epoch"], "2027-04-01T00:00:00Z");
+    // 4 月 1 日の F10.7 には表の 3 月 31 日の値を使う
+    let weather = &design["output"]["cases"][3]["initial_weather"];
+    assert_eq!(weather["f107"], json!(120.0));
+
+    let patched = run(json!({"source": {"kind": "patched", "patch": {}}}));
+    let given = run(json!({"source": {"kind": "given", "input": design["input"]}}));
+    assert_eq!(patched["input"], design["input"]);
+    assert_eq!(patched["output"], design["output"]);
+    // 与えた入力は文字列の JSON を通り、数の末尾の桁が読み取りで変わり得るので、表から引いた値だけを比べる
+    let dated = &given["output"]["cases"][3];
+    assert_eq!(dated["initial_weather"], *weather);
+    assert_eq!(
+        dated["weather_sources"],
+        design["output"]["cases"][3]["weather_sources"]
+    );
 }
 
 #[test]

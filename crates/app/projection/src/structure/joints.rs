@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 /// `fixed` の関節は書かれた角度の 1 つだけを見る。
 pub fn swept_joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<SweptJoint> {
     let mut moves: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for p in ctx.resolved.parts.values() {
-        for joint in pose::moving_joints(ctx.resolved, &p.id) {
+    for p in ctx.parts() {
+        for joint in pose::moving_joints(ctx.mounted(&p.id), &p.id) {
             moves.entry(joint).or_default().push(p.id.clone());
         }
     }

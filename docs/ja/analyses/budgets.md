@@ -165,8 +165,9 @@ GUI では Overview のバジェットのパネルが合計と限度を、Requir
 | `key_not_produced` | そのキーの判定が出なかった（出たキーは `detail`） |
 | `unknown_target` | 解析、バジェット、ケースが存在しない |
 | `criterion_not_applied` | その判定は基準を要求から取るが、この要求は基準になっていない（制約の向きか次元が合わない）。既定や別の下限で出た同じキーの判定を、この要求の根拠にしない |
+| `unreadable_file` | 要求のファイルが読めない（`detail` にファイル名と行） |
 
-`fune requirement compliance` は違反の要求があれば終了コード 1 で終わり、`--deny-unverified` を付けると未確認の行でも失敗とします。警告では失敗しません。
+`fune requirement compliance` は、違反の要求があるか、要求のファイルが読めなければ、終了コード 1 で終わり、`--deny-unverified` を付けると未確認の行でも失敗とします。警告では失敗しません。
 
 ### 計算例
 

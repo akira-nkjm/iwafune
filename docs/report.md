@@ -17,7 +17,7 @@ typst compile exports/report/example.typ            # a complete example that in
 |---|---|
 | `--out <dir>` | Output directory. Default: `exports/report` under the project root. Figures that a previous export wrote and the new one no longer produces are removed (the export records what it wrote in `.fune-report-figures`; your own files in `figs/` are kept; only direct `figs/*.svg` entries are ever removed, a figure that could not be removed stays recorded for the next export, a figure with the same path as one in the current export is overwritten unconditionally, even if you edited it, so move an edited figure away first; a path can be recorded with several hashes and is removed if its content matches any of them; every file is written through a short temporary file (`.fune-tmp-<pid>-<n>`) and renamed, keeping the permissions of the file it replaces (an interrupted export can leave files whose names start with `.fune-tmp-`; the next export does not touch them, so delete them by hand); the export creates `.fune-report-lock` and a temporary list in the directory, so it needs permission to create files there). |
 | `--case <ID>` | Analysis case (`cases/<ID>.toml`) for the case-dependent items; repeat for several. Default: the analyses' default case (`analysis/common.toml` `default_case`), once. |
-| `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `joints`; repeat for several. Default: all (`joints` only when the design has a part with a `[joint]`). |
+| `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`; repeat for several. Default: all (`ground-track` only when a phase (or the design orbit, when there are no phases) goes around the Earth or the Moon, or when no orbit can be built, `joints` only when the design has a part with a `[joint]`). |
 | `--lang ja\|en` | Language of headings, captions and notes (default `en`). Names that come from your design (parts, modes, cases) are as you wrote them. The section headings in `example.typ` use the same language. |
 
 The same operation is `POST /api/v1/report/export` with `{ items?, cases?, lang? }`. The server returns the files' contents (`files[].path` and `files[].content`, `revision`, `unavailable`) and writes nothing;
@@ -34,6 +34,8 @@ exports/report/
   figs/
     thermal-history-<case>.svg
     power-history-<case>.svg
+    orbit-<central body>.svg            (earth, moon, sun and so on)
+    ground-track-<central body>.svg     (earth, moon)
 ```
 
 Excerpt of `data.json` (the demo, mass table):
@@ -44,7 +46,7 @@ Excerpt of `data.json` (the demo, mass table):
   "revision": "b3:5e54…",
   "project": "IWAFUNE 6U (demo)",
   "lang": "en",
-  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history", "joints"],
+  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history", "orbit", "ground-track", "joints"],
   "cases": ["hot_imaging"],
   "tables": [
     {
@@ -82,6 +84,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 #thermal-result(case: "hot_imaging")
 #thermal-history(case: "hot_imaging")
 #power-history(case: "hot_imaging")
+#orbit-figure()
+#ground-track(body: "earth")
 #joint-table()
 #joint-mass-table()
 ```
@@ -94,6 +98,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | `#thermal-result(case: auto)` | Nodes by the steady-state cases (hot, cold, …) with min, max over the cases, the allowable range (operating, else the first kind) and the node's verdict |
 | `#thermal-history(case: auto)` | Figure: all node temperatures on one axis, eclipse bands (from `power.orbit_generation` of the same case), the allowable ranges as dashed lines (the operating range, else the first kind the node has; the legend names the kind used) |
 | `#power-history(case: auto)` | Figure: generation and load, and the battery state of charge with its lower limit, with eclipse bands. It draws the first mode only; when the case has several modes (a design with no analysis case), the caption says which mode is drawn |
+| `#orbit-figure(body: auto)` | Figure per central body (`body: "earth"`, `"moon"`, `"sun"` and so on picks one): the orbit of each phase, with the eclipses as grey bands, a scale bar and the dated departure, flyby and arrival marks. About a planet or a moon it is a parallel projection from a fixed direction, and the parts behind the body are dotted. About the Sun it is the J2000 mean ecliptic plane, with the orbits of the planets as dashed rings. Phases on the same orbit share one line, also when only their epochs differ, and the legend names them all; the grey bands are the eclipses of all of them. One revolution is drawn for a periodic orbit |
+| `#ground-track(body: auto)` | Figure per central body (the Earth or the Moon): the ground track of each phase on a longitude and latitude map, with the eclipses; the map of the Earth has the coastlines (Natural Earth 1:110m) and the ground stations |
 | `#joint-table(case: auto)` | Joints (`joints` item): a row per part with a `[joint]`, with its axis (part frame), law, tracked direction or fixed angle, range, and the smallest and largest angle used over the orbit in that case (`joint_angles` of `power.orbit_generation`). Written only for a design with a joint |
 | `#joint-mass-table()` | Centre of mass (three coordinates) and principal moments (three) over the range of each swept joint, and the largest change of the principal moments against the written pose (`joint_sweeps` of `structure.mass_properties`; a `fixed` joint is not swept) |
 | `#value("<key>", unit: true)` | One value with its unit for prose. Keys: `part.<ID>.mass` (per unit), `budget.mass.{total,limit,margin}`, `kpi.<analysis>.<kpi>[@<case>]` |
@@ -110,6 +116,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
   The link tables have a unit column because each row is a different quantity; temperatures are in °C except the system noise temperature (K).
 - **Margins**: each table says whether the growth margin is included and how the margin is measured (notes under the table, and the labels of the rows).
 - **Case in the caption** for the items that depend on the case, and **the model revision in a note under every table and figure** and in `data.json`.
+- The orbit and ground track figures do not depend on the case. They draw the data of the orbit viewer (`fune orbit view`); a phase whose orbit cannot be built is named in the note under the figure, also when no orbit can be built and the figure is not available.
 - Values are the analyses' and the budget's results; nothing is recomputed in the export. Verdicts are the analyses' verdicts.
 - Figures are plain SVG: white background, thin axes, monochrome-safe line styles (colours first, then dash patterns, in `fune_report::palette`), text as real `<text>`, fixed 2-decimal coordinates. Ticks stay within the axis, and long legend labels wrap within the figure. Dashed limit lines are drawn for finite bounds.
   The width is 640 units (about 160 mm at report width).
@@ -121,7 +128,8 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | Data model, `data.json` shape | `fune_report::model` |
 | Headings, captions, notes (ja/en) | `fune_report::labels` |
 | SVG chart | `fune_report::{chart, legend, ticks, svg, palette}` |
+| SVG of the orbit and ground track figures | `fune_report::{plot, globe}` |
 | Typst module and example | `fune_report::typst`, `crates/app/report/src/template/iwafune.typ` |
 | File layout | `fune_report::files` |
-| Building the items from analyses | `fune_service::report::{mass, power, link, thermal, history, values}` |
+| Building the items from analyses | `fune_service::report::{mass, power, link, thermal, history, orbit, values}` |
 | CLI, HTTP | `fune report export`, `POST /report/export` (`fune_service::report::export`) |

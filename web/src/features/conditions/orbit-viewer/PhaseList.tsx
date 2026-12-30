@@ -4,6 +4,7 @@ import type {
   DesignView,
   OrbitView,
   OrbitViewFrame,
+  OrbitViewManeuver,
   OrbitViewPhase,
 } from "@/api/types";
 import { localized, useT } from "@/i18n";
@@ -201,17 +202,41 @@ function PhaseFacts({ phase }: { phase: OrbitViewPhase }) {
   );
 }
 
-/** フェーズに属するマヌーバ（名前と ΔV。ΔV は API の整形済みの文字列。無ければ名前だけ） */
+/** フェーズに属するマヌーバ */
 function PhaseManeuvers({ phase }: { phase: OrbitViewPhase }) {
   const m = useT().conditions.viewer;
   if (phase.maneuvers.length === 0) return null;
   return (
-    <ul
-      aria-label={m.maneuvers}
-      data-testid="phase-maneuvers"
-      className="mt-1.5 space-y-0.5 text-ink-3"
-    >
-      {phase.maneuvers.map((x) => (
+    <div className="mt-1.5" data-testid="phase-maneuvers">
+      <ManeuverList label={m.maneuvers} maneuvers={phase.maneuvers} />
+    </div>
+  );
+}
+
+/** 日付が無く、どのフェーズの軌道にも使われていないマヌーバ（位置が決まらず図に描けないので、一覧の下に挙げる）。無ければ何も出さない */
+export function UndatedManeuvers({ view }: { view: OrbitView }) {
+  const m = useT().conditions.viewer;
+  if (view.undated_maneuvers.length === 0) return null;
+  return (
+    <div data-testid="undated-maneuvers" className="min-w-0 px-3 text-xs">
+      <p className="mb-1 text-ink-3">{m.undated}</p>
+      <ManeuverList label={m.undated} maneuvers={view.undated_maneuvers} />
+    </div>
+  );
+}
+
+/** マヌーバの名前と ΔV（ΔV は API の整形済みの文字列。無ければ名前だけ） */
+function ManeuverList({
+  label,
+  maneuvers,
+}: {
+  label: string;
+  maneuvers: readonly OrbitViewManeuver[];
+}) {
+  const m = useT().conditions.viewer;
+  return (
+    <ul aria-label={label} className="space-y-0.5 text-ink-3">
+      {maneuvers.map((x) => (
         <li key={x.id} className="flex min-w-0 justify-between gap-3">
           <span className="min-w-0 truncate text-ink-2">{x.name}</span>
           {x.delta_v && (
