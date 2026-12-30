@@ -8,13 +8,13 @@
 //!
 //! # 範囲
 //! 表は繰り返さない（[`Cycle::OneOff`](super::Cycle)）。**表の範囲の外の時刻はエラー**にし、端の外へ延長しない
-//! （許すのは時刻の丸めの分 [`TABLE_TIME_TOL_S`] だけ）。
+//! （許すのは時刻の丸めの分 [`TABLE_TIME_TOL_S`] だけで、その時刻は端の行とみなす）。
 //!
 //! # 補間の誤差
 //! 円軌道に近い区間の位置の相対誤差は `(2π Δt / P)⁴ / 384`（`Δt` は行の間隔、`P` はその距離での 1 周の時間）。
 //! 1 周 100 行で 4e-8、1 周 20 行で 3e-5。行の間で速度が跳ぶ表（瞬時の噴射）は、その区間の中でなだらかになる。
 
-use super::track::{OrbitTrack, TABLE_STEPS_PER_ORBIT, hermite};
+use super::track::{OrbitTrack, TABLE_STEPS_PER_ORBIT, hermite_within};
 use crate::AstroError;
 use crate::ephem::CentralBody;
 use crate::math::Vec3;
@@ -249,7 +249,7 @@ impl TableSpec {
             .iter()
             .map(|t| {
                 self.check_inside(*t)?;
-                Ok(hermite(
+                Ok(hermite_within(
                     &self.table.times_s,
                     &self.table.states,
                     self.start_s + t,
@@ -268,7 +268,7 @@ impl TableSpec {
             .iter()
             .map(|t| t - self.start_s)
             .collect();
-        Ok(OrbitTrack::from_table(t, self.table.states.to_vec()))
+        Ok(OrbitTrack::from_rows(t, self.table.states.to_vec()))
     }
 
     /// `start`（元期から `dt_s` 秒後）を元期にした同じ軌道。期間は残りの長さ（範囲の検査は呼ぶ側）。
