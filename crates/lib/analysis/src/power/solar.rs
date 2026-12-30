@@ -23,7 +23,7 @@ mod albedo;
 mod joint;
 mod shading;
 
-pub use crate::joint::{SolarJointLaw, SolarJointRange};
+pub use crate::joint::{JointLaws, SolarJointLaw, SolarJointRange};
 pub use albedo::{AlbedoModel, AlbedoSource, DEFAULT_RESPONSE, SolarAlbedo};
 pub use joint::{
     JointAngleSummary, JointState, JointTrace, SolarJoint, SolarJointMotion, joint_angle_channels,
@@ -300,12 +300,17 @@ impl SolarProfile {
         samples: &[TimelineSample],
         albedo: Option<&AlbedoModel>,
     ) -> Self {
-        Self::with_shading(array, samples, array.shading().as_ref(), albedo)
+        Self::with_shading(
+            (array, &JointLaws::new()),
+            samples,
+            array.shading().as_ref(),
+            albedo,
+        )
     }
 
-    /// 同じ太陽電池の組について、姿勢則を変えても影の前処理を使い回します。
+    /// 同じ太陽電池の組について、姿勢則や関節の則（`laws`。[`SolarArray::joint_state_with`]）を変えても影の前処理を使い回します。
     pub(crate) fn with_shading(
-        array: &SolarArray,
+        (array, laws): (&SolarArray, &JointLaws),
         samples: &[TimelineSample],
         shading: Option<&SolarShading<'_>>,
         albedo: Option<&AlbedoModel>,
@@ -316,7 +321,7 @@ impl SolarProfile {
         let reflects = albedo.filter(|m| m.reflects());
         let mut angles = vec![Vec::with_capacity(samples.len()); array.joints.len()];
         let mut shadow_samples = ShadowSamples::new();
-        let mut state = array.joint_state();
+        let mut state = array.joint_state_with(laws);
         for s in samples {
             let sun = s.sun_dir_body();
             array.advance_joints(&mut state, sun);

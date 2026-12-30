@@ -35,11 +35,11 @@ pub struct ScaledBalance<'a> {
     cycle: Cycle,
     /// 上段の姿勢則（`timeline.attitude`）での時系列
     main: Rc<SolarProfile>,
-    /// ケースごとの姿勢則での時系列（ケースが姿勢則を替えるときだけ）
+    /// ケースごとの姿勢則と関節の則での時系列（ケースがどちらかを替えるときだけ）
     own: Vec<Option<Rc<SolarProfile>>>,
     /// 姿勢則ごとの時系列の作り置き（`main`・`own` と同じもの）
     profiles: Profiles<'a>,
-    /// 基本のモードと並びのモードの姿勢則での発電（倍率をかける前）
+    /// 基本のモードと並びのモードの姿勢則と関節の則での発電（倍率をかける前）
     laws: LawGeneration,
 }
 
@@ -55,7 +55,7 @@ impl<'a> ScaledBalance<'a> {
         shading: Option<Rc<SolarShading<'a>>>,
     ) -> Result<Self, AnalysisError> {
         let battery = EnergyBalanceBattery::combine(&input.batteries)?.battery;
-        input.array.validate()?;
+        input.validate_array()?;
         input.validate_load_threshold()?;
         crate::power::mode_load::validate(&input.loads)?;
         sequence::validate(input)?;
@@ -63,7 +63,7 @@ impl<'a> ScaledBalance<'a> {
         let own = input
             .cases
             .iter()
-            .map(|c| c.attitude.as_ref().map(|law| profiles.get(law)).transpose())
+            .map(|c| profiles.case(c))
             .collect::<Result<_, _>>()?;
         let mut laws = LawGeneration::new();
         let base = input

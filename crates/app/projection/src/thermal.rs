@@ -229,6 +229,8 @@ pub fn steady(ctx: &Context<'_>) -> Result<ThermalSteadyInput, MissingInputs> {
             t.sampling.beta = setting_opt(&dims::THERMAL_CASE_BETA, &[id], c.beta.as_ref(), &mut m);
         }
         cases.push(ThermalSteadyCase {
+            // モードごとの関節の則を設計に書けるようになるまでは空（#864）
+            joint_laws: Default::default(),
             id: id.clone(),
             label: fune_model::display_name::name_or_id(c.label.as_deref(), id),
             environment: environment(id, c, Some(t.orbit().central()), &mut m),
