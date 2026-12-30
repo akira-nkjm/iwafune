@@ -10,3 +10,64 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 
 The same document is the answer of `GET /api/v1/geometry/export?configuration=STOWED`.
 
+The design data stays the source. Converting the document into the input of a particular tool is done outside iwafune. The [shape file](model.md) of a part, which the 3D view draws, is not part of the document.
+
+**The format is provisional.** `version` is 0, and fields may change without notice while it is tried out with real tools. From version 1, the version goes up when a field is removed or changes its meaning; a new field does not raise it. A reader should check `format` and `version`, and ignore fields it does not know.
+
+## Units and coordinates
+
+- Values are in SI: m, kg, W, K, J/(kg·K). Ratios are from 0 to 1.
+- `position` is the part's origin, which is the center of its envelope, in the body frame.
+- `orientation` is a unit quaternion `[w, x, y, z]` that rotates a vector from the part frame into the body frame. A point `p` of the part is at `position + orientation · p` in the body frame.
+- The body frame is the frame in which the root part (the part with no mount) is placed. All frames are right-handed.
+- The pose already includes the whole chain of mounts. `mount` is only information; do not apply it again.
+- The pose is the written one, turned by the `angle` of every `fixed` joint that moves the part, as in the mass properties. An angle that cannot be read or is outside `range` is listed in `missing`, and that joint is left at angle 0. A `sun_tracking` joint is left at angle 0. To export a deployed or stowed state, choose the configuration.
+
+## Document
+
+| Field | Meaning |
+|---|---|
+| `format` | `fune-geometry` |
+| `version` | Version of the format. 0 is provisional |
+| `project` | Name of the project |
+| `revision` | Revision of the design. The same revision and configuration give the same document |
+| `configuration` | The configuration that placed the parts, or `null` for the parts' own poses |
+| `parts` | Every part, in the order of the ID |
+| `missing` | Values that are not in the document (see [Missing values](#missing-values)) |
+
+## Parts
+
+| Field | Meaning |
+|---|---|
+| `id`, `label`, `kind` | ID, display name and kind. The ID is the key to match a part with the design again |
+| `count` | Number of units. They share one position. Mass and heat are per unit |
+| `shape` | `box`, `cylinder_x`, `cylinder_y`, `cylinder_z` (the letter is the axis in the part frame) or `sphere`. It fills the envelope `size`; with unequal sides, a cylinder is elliptic and a sphere is an ellipsoid |
+| `size` | Sides of the envelope along the part's x, y and z [m] |
+| `position`, `orientation` | See [Units and coordinates](#units-and-coordinates) |
+| `mount` | The part it is mounted on (`on`) and the mount point (`point`), or `null` |
+| `mass` | Mass per unit [kg]. Propellant is not included |
+| `material` | Name of the material in `analysis/structure.toml` |
+| `thickness` | Thickness of a panel [m] |
+| `specific_heat` | [J/(kg·K)] |
+| `temp_op`, `temp_survival` | Allowed temperatures in operation and for survival, `[min, max]` [K] |
+| `dissipation` | Heat per unit [W]: `by_state` for each state, and `default` for a state that is not in `by_state`. `null` for a part with no power. It is the power times `heat_fraction`, or the power minus the RF output, as in the thermal analyses. For a heater with a thermostat (a written `setpoint`), `by_state` has only `on`: the electric power while the heater is on, not an average, and without `heat_fraction` or the RF output |
+| `optics` | Solar absorptivity and infrared emissivity of the outer surface. If `coatings` is not empty, use its materials and area fractions instead of the uniform values |
+
+Values with an uncertainty are the nominal ones.
+
+## Missing values
+
+`null` means that the value is not in the design, or cannot be read. A part stays in `parts` even if values are missing. `missing` lists, with the part, the path of the value and the reason:
+
+- an envelope or a mass that is not written, because a model cannot be built without them;
+- any other value of the table in [Parts](#parts) that is written but cannot be read, for example because of its unit. `dissipation` is `null` when a value it needs cannot be read or the heat of a state cannot be computed (for example an RF output larger than the power), so that the full power or `default` is not taken for heat. The RF output is not needed, and not read, when `heat_fraction` is written;
+- a mount or a pose that cannot be used: a part or mount point that does not exist, a circular mount, a position in a wrong unit, or a quaternion whose norm is not 1. `position` and `orientation` are then computed with zero, no rotation or no mount in its place, so do not use them for that part or for the parts mounted on it;
+- a file that cannot be read at all. A part whose file cannot be read is not in `parts`, and the pose of a part mounted on it cannot be relied on.
+
+Other values that are simply not written are not listed. They are `null`, except where the design has a default: `shape` is `box` when `size` is written, a cylinder with no axis is `cylinder_z`, `count` is 1, a pose that is not written is zero with no rotation, and an attribute with a default in its definition has that value. The export succeeds even if `missing` is not empty; check it before you use the document.
+
+## Not included
+
+- Cutouts, fasteners, and the layers of a honeycomb panel: iwafune does not hold them.
+- Joint axes and ranges, fields of view, nozzles, thermal couplings, and the material properties behind a material's name.
+- Reading a changed placement back from another tool.

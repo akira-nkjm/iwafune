@@ -70,3 +70,33 @@ fn an_unknown_configuration_is_refused() {
         .unwrap();
     assert!(!out.status.success());
 }
+
+/// 設計のファイルの置き場所（まだ無いファイル・`..` を通るパス・作業ディレクトリも）には書かない。設計の外の JSON は置き換えてよい。
+#[test]
+fn a_design_file_is_not_overwritten() {
+    let (_t, root) = demo_copy();
+    let before = snapshot_files(&root);
+    let export = |path: &str| {
+        fune()
+            .current_dir(&root)
+            .args(["geometry", "export", "--out", path])
+            .output()
+            .unwrap()
+    };
+    for path in [
+        "fune.toml",
+        "exports/../fune.toml",
+        "parts/NEW.toml",
+        "shapes/NEW.glb",
+        "catalog.lock",
+        ".fune/history.jsonl",
+    ] {
+        let out = export(path);
+        assert!(!out.status.success(), "{path}");
+        let message = String::from_utf8_lossy(&out.stderr);
+        assert!(message.contains("design file"), "{path}: {message}");
+    }
+    assert_eq!(snapshot_files(&root), before);
+    assert!(export("exports/geometry.json").status.success());
+    assert!(export("exports/geometry.json").status.success());
+}
