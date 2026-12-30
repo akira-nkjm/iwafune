@@ -281,6 +281,11 @@ fn orbit_reads(
             bodies.extend(forces_bodies(spec.central, &spec.forces));
             add_bodies(out, &bodies, window);
         }
+        // 表の軌道は、位置を暦から読まない（原点の天体の位置だけ）
+        Trajectory::Table(spec) => {
+            let bodies: Vec<Body> = spec.central.as_body().into_iter().collect();
+            add_bodies(out, &bodies, window);
+        }
         Trajectory::Synodic(spec) => {
             // 位相の基準元期（元期を付け替えると窓の外に残る）と窓の両端で、副天体の主天体まわりの状態を取る。
             // 状態は位置と速度の差分（前後の位置）を暦から読むので、それも含める（[`CentralBody::state_about_parent_reads`]）。
