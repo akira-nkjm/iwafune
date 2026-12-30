@@ -31,6 +31,11 @@ enum Kind {
         t: Vec<f64>,
         s: Vec<OrbitState>,
     },
+    /// 与えられた行（時刻 [s] と状態）。数値伝播の格子と違い、行の外へは延長しない
+    Rows {
+        t: Vec<f64>,
+        s: Vec<OrbitState>,
+    },
     /// 弧ごとの道具（各弧の始めの時刻 [s] は昇順で先頭が 0。道具の時刻は弧の始めから測る）
     Chain {
         starts_s: Vec<f64>,
@@ -78,6 +83,13 @@ impl OrbitTrack {
         }
     }
 
+    /// 与えられた行（昇順の時刻 `t` [s] と状態 `s`）から作る。行の間は 3 次のエルミート補間、行の外は端の行の値。
+    pub(super) fn from_rows(t: Vec<f64>, s: Vec<OrbitState>) -> Self {
+        Self {
+            kind: Kind::Rows { t, s },
+        }
+    }
+
     /// 弧ごとの道具（`tracks[i]` は始め `starts_s[i]` の弧の、弧の始めからの時刻で使う道具）から作る。
     pub(super) fn from_arcs(starts_s: Vec<f64>, tracks: Vec<OrbitTrack>) -> Self {
         Self {
@@ -94,11 +106,12 @@ impl OrbitTrack {
         }
     }
 
-    /// 元期から `t_s` 秒後の状態（表の範囲の外は端の区間の補間式の延長）。弧の連鎖は時刻を含む弧の道具で（折れ目ちょうどは後の弧）。
+    /// 元期から `t_s` 秒後の状態（数値伝播の格子の外は端の区間の補間式の延長、与えられた行の外は端の行の値）。弧の連鎖は時刻を含む弧の道具で（折れ目ちょうどは後の弧）。
     pub fn state_at(&self, t_s: f64) -> OrbitState {
         match &self.kind {
             Kind::Analytic(a) => a.state_at(t_s),
             Kind::Table { t, s } => hermite(t, s, t_s),
+            Kind::Rows { t, s } => hermite_within(t, s, t_s),
             Kind::Chain { starts_s, tracks } => {
                 let k = arc_index(starts_s, t_s);
                 tracks[k].state_at(t_s - starts_s[k])
@@ -107,8 +120,13 @@ impl OrbitTrack {
     }
 }
 
+/// [`hermite`] と同じ補間で、格子の外の時刻は端の点とみなす（端の間隔が狭い表では、わずかな延長でも値が大きく外れる）。
+pub(super) fn hermite_within(t: &[f64], s: &[OrbitState], t_s: f64) -> OrbitState {
+    hermite(t, s, t_s.max(t[0]).min(t[t.len() - 1]))
+}
+
 /// 格子 `t`・状態 `s` を位置と速度から 3 次のエルミート補間で `t_s` の状態にする（速度はその導関数）。
-fn hermite(t: &[f64], s: &[OrbitState], t_s: f64) -> OrbitState {
+pub(super) fn hermite(t: &[f64], s: &[OrbitState], t_s: f64) -> OrbitState {
     let Some(last) = t.len().checked_sub(1).filter(|n| *n > 0) else {
         return s[0];
     };
