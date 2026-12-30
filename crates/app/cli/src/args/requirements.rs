@@ -9,7 +9,8 @@ pub enum RequirementCmd {
     /// List requirements
     Ls,
     /// Show the requirement compliance table: for each requirement, the verdict of the analysis
-    /// check or budget that verifies it, over the cases it must hold for (exit code 1 on a violation)
+    /// check or budget that verifies it, over the cases it must hold for (exit code 1 on a violation
+    /// or when a requirement file cannot be read)
     Compliance {
         /// Also exit with code 1 when a requirement could not be verified
         #[arg(long)]

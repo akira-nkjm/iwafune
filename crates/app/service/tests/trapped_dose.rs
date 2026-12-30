@@ -1,4 +1,5 @@
 //! `orbit.trapped_dose` を service 経由で、本物の配布データ（キャッシュにあるとき。無ければ読み飛ばす）とデモの設計で。
+//! `IWAFUNE_REQUIRE_RADIATION_DATA` を空でない値にすると、読み飛ばさずに失敗する（CI で使う）。
 //! 環境の読み込みは `data::install_cached_datasets`（CLI・HTTP の起動時と同じ）。
 
 use fune_service::dto::{AnalysisRunStatus, RunAnalysisRequest};
@@ -15,6 +16,11 @@ fn data_installed() -> bool {
     data::install_cached_datasets();
     let missing = fune_projection::orbit::dose_data_missing();
     if !missing.is_empty() {
+        assert!(
+            std::env::var_os("IWAFUNE_REQUIRE_RADIATION_DATA").is_none_or(|v| v.is_empty()),
+            "the trapped-radiation data is not in the data cache (missing: {}), and IWAFUNE_REQUIRE_RADIATION_DATA is set",
+            missing.join(", ")
+        );
         eprintln!(
             "SKIPPED: the trapped-radiation data is not in the data cache (missing: {}); set IWAFUNE_DATA_DIR",
             missing.join(", ")

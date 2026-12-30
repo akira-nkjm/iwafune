@@ -209,7 +209,7 @@ flowchart TD
    解析 ID から projection への対応表は、[dispatch.rs](../../crates/app/projection/src/dispatch.rs) の 1 か所にあります。
    足りないものがあれば、解析は呼びません。結果は足りない入力を 1 つずつ、パラメータのパス（`RW_X.max_momentum` など）と理由、それを直す構造化された候補
    （`fune_service::fixes`）として挙げます。`fune analyze` は各候補を `<...>` の入力欄を持つコマンドとして表示し、GUI は同じ候補を行の操作に使います。
-5. 実行: `fune_service::analysis::run_analysis` が `sat_analysis::catalog::run_json`（型付きの呼び出し側は `run_typed`）を呼びます。
+5. 実行: `fune_service::analysis::run_analysis` が `sat_analysis::catalog::run_typed_detailed` で型付きの入力のまま解析を実行し、結果の JSON を型付きの出力から書き出します。
    解析は純粋関数 `run(&Input) -> Result<Output>` です。
 6. 判定: 解析は検査を返します。`Check` はキー、ラベル、`Verdict`（`ok`、`warning`、`violation`）、文を持ちます。
    余裕は `spec::margin_verdict` で判定します。比の余裕の定義は `spec::ratio_margin`（`capability / requirement - 1`）で、判定の文の中の数値は `spec::quantity_text` で書きます。

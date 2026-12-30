@@ -29,6 +29,7 @@ vi.mock("./LazySpaceView", () => ({
     central?: { radius: number; tone?: string; name?: string };
     graticule?: boolean;
     surface?: SurfaceOverlay;
+    coastline?: unknown[];
   }) => (
     <div
       data-testid="scene-stub"
@@ -45,6 +46,7 @@ vi.mock("./LazySpaceView", () => ({
       data-sun={p.sun ? "yes" : "no"}
       data-satellite={p.satellite ? "yes" : "no"}
       data-spin={p.surface?.rotation}
+      data-coast={p.coastline?.length ?? 0}
       data-stations={p.surface?.stations.length}
       data-links={p.surface?.stations.filter((s) => s.visible).length}
       data-footprints={p.surface?.footprints.length}
@@ -107,6 +109,8 @@ describe("軌道ビューアのタブ", () => {
     expect(html).toContain("Ground One");
     expect(html).toContain('data-testid="sub-satellite-point"');
     expect(html).toContain(m.captionTrack);
+    // 海岸線は 1 つの path にまとめる（折れ線 2 本）
+    expect(html).toMatch(/data-testid="coastline" d="M[^M"]+M[^M"]+"/);
     expect(html).toContain(m.lon);
     // 格子線の目盛りの文字は辞書（符号と度の記号）から出す
     expect(html).toContain(m.tick(-150));
@@ -149,6 +153,7 @@ describe("軌道ビューアのタブ", () => {
 
     const space = render(orbitViewFixture, { time: 1500, footprint: true });
     expect(space).toContain('data-spin="6.35"');
+    expect(space).toContain('data-coast="6"');
     expect(space).toContain('data-stations="1"');
     expect(space).toContain('data-links="1"');
     expect(space).toContain('data-footprints="1"');

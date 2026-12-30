@@ -50,6 +50,8 @@ export interface ViewerSceneProps {
   /** 球面の格子線を描くか（既定は描く。回転座標系では軸が天体の自転軸でないので描かない） */
   graticule?: boolean;
   surface?: SurfaceOverlay;
+  /** 地球の海岸線（半径 1 の球面の上の線分の並び。球と一緒に回る） */
+  coastline?: readonly Vec3[];
   home: number;
   zoom: ZoomRequest | null;
   roll: RollRequest | null;
@@ -77,6 +79,7 @@ export function ViewerScene({
   farBodies = [],
   sight = null,
   surface,
+  coastline = [],
   home,
   zoom,
   roll,
@@ -133,6 +136,9 @@ export function ViewerScene({
             // biome-ignore lint/suspicious/noArrayIndexKey: 固定の格子線
             <Line key={i} points={points} color={ui.ink4} lineWidth={1} />
           ))}
+        {coastline.length > 0 && (
+          <Line segments points={coastline as Vec3[]} color={ui.ink3} lineWidth={1.25} />
+        )}
       </group>
       {surface && <SurfaceStations surface={surface} satellite={satellite?.position} />}
       {satellite &&

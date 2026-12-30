@@ -13,7 +13,7 @@ use crate::enum_text::enum_text;
 use crate::id::Id;
 use crate::value::Quantity;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
 enum_text! {
@@ -292,6 +292,13 @@ impl Design {
                 .as_deref()
                 .is_none_or(|a| !self.maneuvers.contains_key(a))
         };
+        // 前のマヌーバ → その後ろにつながるもの（ID 順）。1 つたどるたびに全マヌーバを探し直さない
+        let mut followers: BTreeMap<&str, Vec<&Maneuver>> = BTreeMap::new();
+        for m in self.maneuvers.values() {
+            if let Some(after) = m.after.as_deref() {
+                followers.entry(after).or_default().push(m);
+            }
+        }
         let mut seen = BTreeSet::new();
         let mut out = Vec::with_capacity(self.maneuvers.len());
         let mut stack: Vec<&Maneuver> = self
@@ -305,12 +312,9 @@ impl Design {
                 continue;
             }
             out.push(m);
-            let next = self
-                .maneuvers
-                .values()
-                .filter(|n| n.after.as_deref() == Some(m.id.as_str()))
-                .rev();
-            stack.extend(next);
+            if let Some(next) = followers.get(m.id.as_str()) {
+                stack.extend(next.iter().rev());
+            }
         }
         let rest = self
             .maneuvers
@@ -368,6 +372,16 @@ mod tests {
                 ("D", Some("C"))
             ]),
             ["A", "C", "D", "B"]
+        );
+        // 同じ前を持つものは ID 順で、それぞれの後ろを先にたどる
+        assert_eq!(
+            order(&[
+                ("A", Some("ROOT")),
+                ("B", Some("ROOT")),
+                ("C", Some("A")),
+                ("ROOT", None)
+            ]),
+            ["ROOT", "A", "C", "B"]
         );
         // 循環はたどれないので最後に ID 順
         assert_eq!(

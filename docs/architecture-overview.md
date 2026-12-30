@@ -212,7 +212,7 @@ flowchart TD
    The table from analysis ID to projection is in one place, [dispatch.rs](../crates/app/projection/src/dispatch.rs).
    If something is missing, the analysis is not called. The result lists each missing input as a parameter path (such as `RW_X.max_momentum`) with a reason, and structured candidates to fix it
    (`fune_service::fixes`). `fune analyze` prints each one as a command with `<...>` placeholders, and the GUI uses the same candidates for its row actions.
-5. **Run.** `fune_service::analysis::run_analysis` calls `sat_analysis::catalog::run_json` (or `run_typed` for typed callers).
+5. **Run.** `fune_service::analysis::run_analysis` runs the analysis on the typed input with `sat_analysis::catalog::run_typed_detailed`, and writes the JSON of the result from the typed output.
    The analysis is a pure function `run(&Input) -> Result<Output>`.
 6. **Verdicts.** The analysis returns checks. A `Check` has a key, a label, a `Verdict` (`ok`, `warning` or `violation`) and text.
    Margins are judged by `spec::margin_verdict`. The definition of a ratio margin is `spec::ratio_margin` (`capability / requirement - 1`), and numbers in verdict text use `spec::quantity_text`.
