@@ -8,6 +8,8 @@
 //! | [`model`] | 項目・表・図・値のデータモデルと `data.json` の形 |
 //! | [`labels`] | 見出し・注記の日本語と英語の対（書き出す文言はここだけ） |
 //! | [`chart`] | 折れ線グラフの SVG（段・影・許容範囲の破線・凡例） |
+//! | [`plot`] | 横と縦が同じ縮尺の平面の図の SVG（軌道の図・地上軌跡の地図） |
+//! | [`globe`] | 天体のまわりの軌道を決まった向きから見た投影と、天体に隠れる部分 |
 //! | `spec`・`svg`・`legend`・`ticks` | グラフの入力の型・SVG の部品・凡例・軸の目盛り |
 //! | [`palette`] | 図の色と線の型（図の色の決め場所はここだけ） |
 //! | [`typst`] | Typst のモジュール（`iwafune.typ`）と、すべてを並べた例（`example.typ`） |
@@ -15,10 +17,12 @@
 
 pub mod chart;
 pub mod files;
+pub mod globe;
 pub mod labels;
 mod legend;
 pub mod model;
 pub mod palette;
+pub mod plot;
 mod spec;
 mod svg;
 mod ticks;

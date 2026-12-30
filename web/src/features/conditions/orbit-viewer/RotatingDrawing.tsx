@@ -5,6 +5,7 @@ import { Segmented } from "@/kit/selection/Segmented";
 import { EquiPlane } from "./EquiPlane";
 import { LazySpaceView } from "./LazySpaceView";
 import {
+  companionsNow,
   companionsOf,
   originOf,
   type PlaneDim,
@@ -21,7 +22,7 @@ type Fit = "paths" | "all";
 
 /**
  * 回転座標系の描画（x–y 平面か 3D）。座標・蝕・印・天体は API の値で、ここは描画に渡す形への並べ替えだけ。
- * 平面は軌跡に合わせた窓（軸は同じ縮尺）で、輪（原点のまわりを回る天体）も収める切り替えを持つ。自由な移動は無い。
+ * 平面の初めの窓は軌跡に合わせ（軸は同じ縮尺）、輪（原点のまわりを回る天体）も収める切り替えを持つ。
  */
 export function RotatingDrawing({
   view,
@@ -109,6 +110,7 @@ function Plane({
   const path = current === null ? null : rotatingPath(view, frame, current);
   const at = path ? vecAt(path.t_s, path.position_m, t) : null;
   const where = current === null ? null : partnerAtPhase(view, frame, current, t);
+  const companions = current === null ? [] : companionsNow(frame, current, t);
   return (
     <div className="flex flex-col gap-2">
       {rings.length > 0 && (
@@ -143,6 +145,11 @@ function Plane({
                 }
               : null
           }
+          bodies={companions.map(({ body, at: p }) => ({
+            key: body.body,
+            name: localized(body.name.label, body.name.label_en),
+            point: [p[0], p[1]],
+          }))}
           satellite={
             at && current !== null ? { point: [at[0], at[1]], tone: phaseTone(current) } : null
           }
@@ -167,7 +174,8 @@ function Space({
   t: number;
 }) {
   const m = useT().conditions.viewer;
-  const radius = originOf(frame)?.radius.si ?? 0;
+  const origin = originOf(frame);
+  const radius = origin?.radius.si ?? 0;
   const k = radius > 0 ? 1 / radius : 1;
   const paths = useMemo(() => shownPaths(view, frame, enabled), [view, frame, enabled]);
   const layers = useMemo(
@@ -185,21 +193,19 @@ function Space({
     () => companionsOf(frame).map((b) => scale3((b.path?.position_m ?? []) as Vec3[], k)),
     [frame, k],
   );
-  const marks = useMemo(
-    () =>
-      scale3(
-        frame.marks.flatMap((mk) => {
-          const e = view.events[mk.event];
-          return e?.phase != null && enabled.includes(e.phase) ? [mk.position_m as Vec3] : [];
-        }),
-        k,
-      ),
-    [view, frame, enabled, k],
-  );
+  const one = (p: Vec3) => scale3([p], k)[0] ?? p;
+  const marks = frame.marks.flatMap((mk) => {
+    const e = view.events[mk.event];
+    return e?.phase != null && enabled.includes(e.phase)
+      ? [{ name: e.name, position: one(mk.position_m) }]
+      : [];
+  });
+  const companions = current === null ? [] : companionsNow(frame, current, t);
   const path = current === null ? null : rotatingPath(view, frame, current);
   const at = path ? vecAt(path.t_s, path.position_m, t) : null;
   const partner = current === null ? null : partnerAtPhase(view, frame, current, t);
-  const sunLike = partnerOf(frame)?.body === "sun";
+  const other = partnerOf(frame);
+  const sunLike = other?.body === "sun";
   return (
     <section
       aria-label={m.rotating.space}
@@ -212,20 +218,25 @@ function Space({
         graticule={false}
         rings={rings}
         marks={marks}
+        central={{
+          radius: 1,
+          name: origin ? localized(origin.name.label, origin.name.label_en) : undefined,
+        }}
+        farBodies={companions.map(({ body, at: p }) => ({
+          name: localized(body.name.label, body.name.label_en),
+          position: one(p),
+        }))}
         sun={
           partner
             ? {
+                name: other ? localized(other.name.label, other.name.label_en) : undefined,
                 dir: partner,
                 inEclipse:
                   sunLike && current !== null && eclipseAt(view.eclipses, current, t) === "umbra",
               }
             : null
         }
-        satellite={
-          at && current !== null
-            ? { position: scale3([at], k)[0] ?? at, tone: phaseTone(current) }
-            : null
-        }
+        satellite={at && current !== null ? { position: one(at), tone: phaseTone(current) } : null}
       />
     </section>
   );

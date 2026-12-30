@@ -89,6 +89,7 @@ export const earthPhase: OrbitViewPhase = {
       },
     ],
   },
+  earth_sight: null,
   maneuvers: [],
   missing: [],
   error: null,
@@ -165,6 +166,7 @@ export const orbitViewFixture: OrbitView = {
     },
   ],
   events: [],
+  undated_maneuvers: [],
   rotating_frames: [],
   bodies: [
     {
@@ -208,6 +210,29 @@ export const orbitViewFixture: OrbitView = {
       min_elevation_deg: 5,
     },
   ],
+  // 折れ線 2 本（線分は 2 + 1 本）
+  coastline: [
+    [
+      [0, 0],
+      [90, 0],
+      [90, 45],
+    ],
+    [
+      [-180, 60],
+      [-170, 62],
+    ],
+  ],
+  coastline_unit_sphere: [
+    [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0.6, 0.8],
+    ],
+    [
+      [-0.5, 0, 0.86603],
+      [-0.46234, -0.08152, 0.88295],
+    ],
+  ],
   limits: { max_points: 720, base_intervals: 180, max_turn_deg: 3, body_points: 64 },
 };
 
@@ -249,6 +274,18 @@ const cruisePhase: OrbitViewPhase = {
   },
   ground_track: null,
   earth_overlay: null,
+  // 始めの 100000 s は地球が太陽に隠れる
+  earth_sight: {
+    hidden: [
+      {
+        start_s: 0,
+        end_s: 100_000,
+        start: "2031-05-03T03:46:40Z",
+        end: "2031-05-04T07:33:20Z",
+        duration: { ...qv(1.16, "d", "Time", 100_000), display: "1.16 d" },
+      },
+    ],
+  },
   readouts: {
     dates: [
       "2031-05-03T03:46:40Z",
@@ -391,7 +428,24 @@ export const sunEarthFrame: OrbitViewRotatingFrame = {
   secondary: "earth",
   origin: "earth",
   name: { label: "太陽–地球 回転座標系", label_en: "Sun–Earth rotating frame" },
-  phases: [{ phase: 0, position_m: rotated, one_period_only: true }],
+  phases: [
+    {
+      phase: 0,
+      position_m: rotated,
+      one_period_only: true,
+      // 区間（4000 s）の間に、月が −y から +x へ動く（輪とは別の列）
+      companions: [
+        {
+          body: "moon",
+          t_s: [0, 4000],
+          position_m: [
+            [0, -3.8e8, 0],
+            [3.8e8, 0, 0],
+          ],
+        },
+      ],
+    },
+  ],
   marks: [{ event: 0, position_m: [2_000_000, 1_000_000, 0] }],
   bodies: [
     {

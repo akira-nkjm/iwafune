@@ -14,6 +14,12 @@ pub const AXIS: &str = "#333333";
 pub const GRID: &str = "#DDDDDD";
 /// 影（蝕）の塗り。
 pub const SHADE: &str = "#E6E6E6";
+/// 線の下に敷く影の帯（蝕の区間）。塗りの影より細いので濃くする。
+pub const BAND: &str = "#BDBDBD";
+/// 天体の円の塗り。
+pub const BODY: &str = "#F6F6F6";
+/// 海岸線・天体の格子線・惑星の軌道。
+pub const OUTLINE: &str = "#9A9A9A";
 /// 許容範囲の線の色。
 pub const LIMIT: &str = "#444444";
 /// 文字の色。

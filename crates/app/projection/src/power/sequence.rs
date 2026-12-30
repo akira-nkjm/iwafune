@@ -19,7 +19,7 @@ pub(super) fn active(
     ctx: &Context<'_>,
     m: &mut MissingInputs,
 ) -> (Vec<EnergyBalanceSegment>, SequenceTiming) {
-    let Some(p) = ctx.design.analysis.power.as_ref() else {
+    let Some(p) = ctx.power_settings() else {
         return (Vec::new(), SequenceTiming::default());
     };
     let present = [

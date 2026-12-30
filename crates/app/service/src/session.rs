@@ -12,6 +12,7 @@
 use crate::error::{Result, ServiceError};
 use crate::preview::{draft_of, snapshot_with};
 use crate::workspace::{Snapshot, Workspace};
+use fune_model::Design;
 use fune_ops::Op;
 use serde::Serialize;
 use std::any::{Any, TypeId};
@@ -64,6 +65,16 @@ impl Session {
         let draft = Self::of(&self.ws, draft_of(&self.ws, &self.snapshot, ops)?);
         self.drafts.borrow_mut().insert(key, Rc::clone(&draft));
         Ok(draft)
+    }
+
+    /// この設計を `change` で変えた設計の記憶（1 回だけ作る。`key` は変え方の名前。ファイルは同じで、読み直さない）。
+    pub(crate) fn variant(&self, key: &str, change: impl FnOnce(&Design) -> Design) -> Rc<Self> {
+        let made = self.cached(&("variant", key), || {
+            let mut snapshot = self.snapshot.clone();
+            snapshot.design = change(&self.snapshot.design);
+            Self::of(&self.ws, snapshot)
+        });
+        Rc::clone(&*made)
     }
 
     /// 鍵 `key` の値 `T` を 1 回だけ計算して持つ（2 回目からは同じ値）。鍵は値の型ごとに分かれる。

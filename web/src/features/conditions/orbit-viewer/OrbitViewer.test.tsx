@@ -22,11 +22,14 @@ vi.mock("./LazySpaceView", () => ({
     satellite: unknown;
     extent: number;
     rings?: unknown[];
-    marks?: unknown[];
-    bodies?: unknown[];
-    central?: { radius: number; tone?: string };
+    marks?: { name: string }[];
+    bodies?: { name: string }[];
+    farBodies?: { name: string }[];
+    sight?: { blocked: boolean } | null;
+    central?: { radius: number; tone?: string; name?: string };
     graticule?: boolean;
     surface?: SurfaceOverlay;
+    coastline?: unknown[];
   }) => (
     <div
       data-testid="scene-stub"
@@ -35,10 +38,15 @@ vi.mock("./LazySpaceView", () => ({
       data-marks={p.marks?.length ?? 0}
       data-bodies={p.bodies?.length ?? 0}
       data-central={p.central ? "yes" : "no"}
+      data-names={[p.central, ...(p.bodies ?? []), ...(p.farBodies ?? []), ...(p.marks ?? [])]
+        .map((x) => x?.name ?? "")
+        .join("|")}
+      data-sight={p.sight ? (p.sight.blocked ? "blocked" : "clear") : "none"}
       data-graticule={p.graticule === false ? "no" : "yes"}
       data-sun={p.sun ? "yes" : "no"}
       data-satellite={p.satellite ? "yes" : "no"}
       data-spin={p.surface?.rotation}
+      data-coast={p.coastline?.length ?? 0}
       data-stations={p.surface?.stations.length}
       data-links={p.surface?.stations.filter((s) => s.visible).length}
       data-footprints={p.surface?.footprints.length}
@@ -101,6 +109,8 @@ describe("軌道ビューアのタブ", () => {
     expect(html).toContain("Ground One");
     expect(html).toContain('data-testid="sub-satellite-point"');
     expect(html).toContain(m.captionTrack);
+    // 海岸線は 1 つの path にまとめる（折れ線 2 本）
+    expect(html).toMatch(/data-testid="coastline" d="M[^M"]+M[^M"]+"/);
     expect(html).toContain(m.lon);
     // 格子線の目盛りの文字は辞書（符号と度の記号）から出す
     expect(html).toContain(m.tick(-150));
@@ -143,6 +153,7 @@ describe("軌道ビューアのタブ", () => {
 
     const space = render(orbitViewFixture, { time: 1500, footprint: true });
     expect(space).toContain('data-spin="6.35"');
+    expect(space).toContain('data-coast="6"');
     expect(space).toContain('data-stations="1"');
     expect(space).toContain('data-links="1"');
     expect(space).toContain('data-footprints="1"');
@@ -244,8 +255,55 @@ describe("軌道ビューアのタブ", () => {
     expect(html).toContain('data-graticule="no"');
     expect(html).toContain('data-sun="no"');
     expect(html).toContain('data-satellite="yes"');
-    expect(html).toContain(`${m.helio.bodies}: 太陽, 地球, 火星`);
+    expect(html).toContain(
+      `data-names="太陽|地球|火星|${m.helio.mark.maneuver("Mars transfer", "地球")}|${m.helio.mark.arrival("Mars transfer", "火星")}"`,
+    );
+    expect(html).toContain('data-sight="clear"');
     expect(html).not.toContain('data-testid="helio-plane"');
+  });
+
+  it("地球への見通し: 太陽に隠れている間は線を破線にし、読み出しに出す。隠れていなければ見える", () => {
+    const hidden = render(heliocentricFixture, { time: 50_000 });
+    expect(hidden).toContain('data-testid="sight-line" data-blocked="true"');
+    expect(hidden).toContain(`data-testid="viewer-earth-sight">${m.readout.earthHidden}</dd>`);
+    const clear = render(heliocentricFixture, { time: 500_000 });
+    expect(clear).toContain('data-testid="sight-line" data-blocked="false"');
+    expect(clear).toContain(`data-testid="viewer-earth-sight">${m.readout.earthClear}</dd>`);
+    expect(render(heliocentricFixture, { planeDim: "3d", time: 50_000 })).toContain(
+      'data-sight="blocked"',
+    );
+    // 地球のまわりの軌道には出さない
+    expect(render()).not.toContain('data-testid="viewer-earth-sight"');
+  });
+
+  it("日付の無いマヌーバは、図に描かない旨と名前・ΔV を一覧の下に挙げる。無ければ出さない", () => {
+    expect(render()).not.toContain('data-testid="undated-maneuvers"');
+    const html = render({
+      ...orbitViewFixture,
+      undated_maneuvers: [
+        ...(heliocentricFixture.phases[0]?.maneuvers ?? []),
+        { id: "TRIM", name: "Trim burn", delta_v: null },
+      ],
+    });
+    expect(html).toContain('data-testid="undated-maneuvers"');
+    expect(html).toContain(m.undated);
+    expect(html).toContain("Mars transfer");
+    expect(html).toContain(`${m.deltaV} 3.6 km/s`);
+    expect(html).toContain("Trim burn");
+    // 描けるフェーズが無くても（軌道の入力が足りない・フェーズが無い）挙げる
+    const phases = orbitViewFixture.phases.map((p) => ({ ...p, path: null }));
+    for (const view of [
+      { ...orbitViewFixture, phases },
+      { ...orbitViewFixture, phases: [], frames: [] },
+    ]) {
+      expect(render(view)).not.toContain('data-testid="undated-maneuvers"');
+      const empty = render({
+        ...view,
+        undated_maneuvers: [{ id: "TRIM", name: "Trim burn", delta_v: null }],
+      });
+      expect(empty).toContain('data-testid="undated-maneuvers"');
+      expect(empty).toContain("Trim burn");
+    }
   });
 
   it("日心の遷移のフェーズの一覧: 属するマヌーバを名前と API の整形済みの ΔV で挙げる", () => {
@@ -332,12 +390,19 @@ describe("軌道ビューアのタブ", () => {
     expect(html).not.toContain('data-testid="ground-track-map"');
   });
 
-  it("回転座標系の 3D: 軌跡・輪・印を渡し、格子線は描かない", () => {
+  it("回転座標系の平面: 月は時刻の位置に記号を描き、名前は窓の中のときだけ出す", () => {
+    const html = render(rotatingFixture, { mode: "rotating", time: 1000 });
+    expect(html).toContain('data-testid="rotating-body"');
+    expect(html).not.toContain(">月</text>");
+  });
+
+  it("回転座標系の 3D: 軌跡・輪・印と、名前つきの天体（時刻の月）を渡し、格子線は描かない", () => {
     const html = render(rotatingFixture, { mode: "rotating", planeDim: "3d", time: 1000 });
     expect(html).toContain('data-testid="scene-stub"');
     expect(html).toContain('data-layers="1"');
     expect(html).toContain('data-rings="1"');
     expect(html).toContain('data-marks="1"');
+    expect(html).toContain('data-names="地球|月|Departure burn"');
     expect(html).toContain('data-graticule="no"');
     expect(html).toContain('data-sun="yes"');
     expect(html).toContain('data-satellite="yes"');
