@@ -57,6 +57,10 @@ pub fn fixes_for(s: &Snapshot, m: &MissingInput) -> Vec<Fix> {
     let Some(target) = &m.target else {
         return Vec::new();
     };
+    // 読めなかったファイルは、値を入れても直らない（理由が示す行を直す）
+    if design.unread_file(target).is_some() {
+        return Vec::new();
+    }
     match target {
         Target::Param(ParamPath::Attr { attr, .. }) if attr.as_str() == TANK_ATTR => {
             vec![tank_of_thruster(design, (target, m))]

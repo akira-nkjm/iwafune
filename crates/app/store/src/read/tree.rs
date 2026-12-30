@@ -4,6 +4,7 @@ use super::decode::Decoder;
 use crate::codec::decode_value;
 use crate::layout;
 use fune_model::Severity;
+use fune_model::design::unread::UnreadHead;
 use fune_model::design::{
     CatalogItem, EntityKey, Group, Joint, Maturity, Mount, NetKind, NodeRef, Part, PortBinding,
     Pose,
@@ -99,6 +100,27 @@ impl Decoder<'_> {
         out
     }
 
+    /// 形が合わずに飛ばす部品・カタログ品のファイルから、種別を知るためのキーだけを拾う（`Design::unread_heads`）。
+    /// 構文の誤りなら拾えない。同じ ID の読めないファイルが複数あって違うことを書いていれば、どちらを使うはずだったか分からないので、種別は不明とする。
+    fn keep_head(&mut self, path: &str, entity: EntityKey) {
+        let text = self.text(path).and_then(|t| t.parse::<toml::Table>().ok());
+        let table = text.unwrap_or_default();
+        let written = |key: &str| table.get(key).and_then(toml::Value::as_str);
+        let head = UnreadHead {
+            kind: written("kind").map(Id::new),
+            catalog: written("catalog").map(Into::into),
+        };
+        self.design
+            .unread_heads
+            .entry(entity)
+            .and_modify(|first| {
+                if *first != head {
+                    *first = UnreadHead::default();
+                }
+            })
+            .or_insert(head);
+    }
+
     /// ディレクトリの下に置けるエンティティ（カタログ品・出典）のファイル 1 つの置き場所の検査。
     /// ディレクトリ名は ID の規則に従い、同じ ID が 2 つのファイルにあれば（`taken`）2 つ目を誤りにして false を返す。
     /// `dir_label`・`entity` は診断の文面（`Catalog` / `Catalog item \`x\``）。
@@ -144,10 +166,11 @@ impl Decoder<'_> {
         if !self.check_location(path, dirs, labels, taken) {
             return false;
         }
+        let entity = EntityKey::Catalog(reference.clone());
         let Some(doc) = self.parse::<CatalogDoc>(path) else {
+            self.keep_head(path, entity);
             return false;
         };
-        let entity = EntityKey::Catalog(reference.clone());
         let attr = self.read_attrs(path, &entity, doc.attr);
         let item = CatalogItem {
             id: reference.clone(),
@@ -183,7 +206,9 @@ impl Decoder<'_> {
     }
 
     pub(super) fn read_part(&mut self, path: &str, dirs: &[String], id: &str) {
+        let entity = EntityKey::Part(id.to_owned());
         let Some(doc) = self.parse::<PartDoc>(path) else {
+            self.keep_head(path, entity);
             return;
         };
         if self.design.parts.contains_key(id) {
@@ -196,7 +221,6 @@ impl Decoder<'_> {
             );
             return;
         }
-        let entity = EntityKey::Part(id.to_owned());
         let attr = self.read_attrs(path, &entity, doc.attr);
         let part = Part {
             id: Id::new(id),

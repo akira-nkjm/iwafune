@@ -5,6 +5,7 @@
 use crate::dto::{DiagnosticView, SourceExcerpt};
 use crate::error::{Result, ServiceError};
 use fune_model::{Design, Diagnostic, Resolved, Target};
+use fune_projection::unread::unread_reason;
 use fune_store::FileSet;
 use std::path::{Path, PathBuf};
 
@@ -29,9 +30,11 @@ impl Snapshot {
     /// 明示された解析ケースがこの設計にあることを確かめる。
     pub(crate) fn require_case(&self, id: &str) -> Result<()> {
         if self.design.cases.contains_key(id) {
-            Ok(())
-        } else {
-            Err(ServiceError::not_found("case", id))
+            return Ok(());
+        }
+        match unread_reason(&self.design, &Target::case(id, None)) {
+            Some(reason) => Err(ServiceError::InvalidInput(reason)),
+            None => Err(ServiceError::not_found("case", id)),
         }
     }
 

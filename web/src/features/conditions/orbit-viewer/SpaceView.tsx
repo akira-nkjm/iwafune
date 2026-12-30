@@ -13,7 +13,10 @@ export type SpaceViewProps = Pick<
   | "graticule"
   | "central"
   | "bodies"
+  | "farBodies"
+  | "sight"
   | "surface"
+  | "coastline"
 >;
 
 /**

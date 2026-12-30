@@ -235,7 +235,7 @@ pub fn entity_key(role: &FileRole) -> Option<EntityKey> {
     })
 }
 
-/// 役割 → そのファイルが書いているものの対象（読み込みの診断に付ける）。`fune.toml` と規約の外は None。
+/// 役割 → そのファイルが書いているものの対象（読み込みの診断に付ける）。規約の外は None。
 pub fn file_target(role: &FileRole) -> Option<Target> {
     Some(match role {
         FileRole::Allocation => SettingPath::budget(&[]).into(),
@@ -261,10 +261,9 @@ pub fn file_target(role: &FileRole) -> Option<Target> {
         FileRole::Ground(id) => SettingPath::conditions(&["ground", id]).into(),
         FileRole::Analysis(system) => system.setting_path().into(),
         FileRole::CommonAnalysis => SettingPath::analysis_common().into(),
+        FileRole::Project => Target::Project,
         // 表を指す対象は無い（診断はファイルと行で示す）
-        FileRole::Table(_) | FileRole::Project | FileRole::Reserved | FileRole::Other => {
-            return None;
-        }
+        FileRole::Table(_) | FileRole::Reserved | FileRole::Other => return None,
     })
 }
 

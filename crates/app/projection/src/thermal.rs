@@ -37,7 +37,7 @@ use sat_astro::ephem::CentralBody;
 use sat_units::typed::{Dimensionless, Fraction, Power, Qty};
 
 fn settings<'a>(ctx: &'a Context<'_>, m: &mut MissingInputs) -> Option<&'a ThermalSettings> {
-    let s = ctx.design.analysis.thermal.as_ref();
+    let s = ctx.thermal_settings();
     m.need(
         s,
         thermal(&[]),
@@ -53,7 +53,7 @@ pub(crate) fn thermal(keys: &[&str]) -> SettingPath {
 /// 熱の節点と部品 → 節点の対応（解決後の設計の部品すべてに対して。決め方は `ThermalSettings::node_map`）。
 /// 熱容量が 0 の部品（質量 0）が自分の節点になるときは、取付先の熱容量のある節点にまとめる（[`capacity::lump_massless`]）。
 pub(crate) fn thermal_nodes(ctx: &Context<'_>, s: &ThermalSettings) -> ThermalNodes {
-    let map = s.node_map(ctx.resolved.parts.keys().map(|p| p.as_str()));
+    let map = s.node_map(ctx.parts().map(|p| p.id.as_str()));
     capacity::lump_massless(ctx, s, map)
 }
 
@@ -75,7 +75,7 @@ fn analysis_loads(
     mode: Option<&str>,
     m: &mut MissingInputs,
 ) -> Option<ThermalModeLoads> {
-    let mode = mode.and_then(|id| ctx.design.modes.get(id))?;
+    let mode = mode.and_then(|id| ctx.mode(id))?;
     Some(ThermalModeLoads {
         mode: mode_def(mode),
         parts: sources(ctx, s, false, m),
@@ -92,7 +92,7 @@ fn sources(
     heaters::heat_nodes(ctx, s)
         .iter()
         .filter_map(|(pid, node)| {
-            let p = ctx.resolved.parts.get(*pid)?;
+            let p = ctx.part(pid)?;
             if !with_thermostats && is_thermostat(ctx, p) {
                 return None;
             }

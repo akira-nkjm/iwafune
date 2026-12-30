@@ -13,7 +13,6 @@ use sat_units::typed::Fraction;
 pub fn thrust_balance(ctx: &Context<'_>) -> Result<ThrustBalanceInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let thrusts: Vec<ThrustLoad> = ctx
-        .design
         .ordered_maneuvers()
         .into_iter()
         .filter(|x| x.method == ManeuverMethod::Propagated)
