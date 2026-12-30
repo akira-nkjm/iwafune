@@ -7,8 +7,8 @@ use crate::error::{Result, ServiceError};
 use crate::query::pose::{require_configuration, resolved_in};
 use crate::workspace::Workspace;
 use fune_projection::Context;
-use fune_store::layout::is_design_file;
-use std::path::{Component, Path, PathBuf};
+use fune_store::design_path::is_design_path;
+use std::path::Path;
 
 /// 形式の名前。
 pub const FORMAT: &str = "fune-geometry";
@@ -48,48 +48,11 @@ pub fn export(ws: &Workspace, q: &GeometryQuery) -> Result<GeometryExport> {
 /// 置き換えると設計の内容を失う）。
 pub fn refuse_design_file(ws: &Workspace, path: &Path) -> Result<()> {
     let snapshot = ws.snapshot()?;
-    let design = snapshot.design;
-    let root = located(&ws.root().join("fune.toml"));
-    let is_design = |full: &Path| {
-        let rel = root.parent().and_then(|root| full.strip_prefix(root).ok());
-        rel.is_some_and(|rel| {
-            let names: Vec<_> = rel.iter().map(|n| n.to_string_lossy()).collect();
-            is_design_file(&design, &names.join("/"))
-        })
-    };
-    let read_from = |full: &Path| {
-        let mut files = snapshot.files.paths().map(|rel| ws.root().join(rel));
-        files.any(|file| file.canonicalize().is_ok_and(|real| real == full))
-    };
-    // 置き先の名前そのものと、リンクや大文字小文字の違いをたどった先の両方を見る
-    if is_design(&located(path))
-        || path
-            .canonicalize()
-            .is_ok_and(|full| is_design(&full) || read_from(&full))
-    {
+    if is_design_path(ws.root(), &snapshot.design, &snapshot.files, path) {
         return Err(ServiceError::InvalidInput(format!(
             "{} is a design file or a place for one, so it is not written here. Choose another file, for example under exports/",
             path.display()
         )));
     }
     Ok(())
-}
-
-/// 絶対パス。いちばん深い既存のディレクトリまではリンクをたどり、まだ無い残りは名前のまま足す（リンクは無いので、`..` は 1 つ戻る）。
-fn located(path: &Path) -> PathBuf {
-    let full = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let real = full.ancestors().skip(1).find_map(|dir| {
-        let rest = full.strip_prefix(dir).ok()?;
-        let mut real = dir.canonicalize().ok()?;
-        for name in rest.components() {
-            match name {
-                Component::ParentDir => {
-                    real.pop();
-                }
-                name => real.push(name),
-            }
-        }
-        Some(real)
-    });
-    real.unwrap_or(full)
 }
