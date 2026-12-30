@@ -30,25 +30,14 @@ macro_rules! registry {
             None
         }
 
-        /// ID で解析を選び、JSON の入力で実行して JSON の出力を返す（CLI と HTTP が使う）。
+        /// ID で解析を選び、JSON の入力で実行して JSON の出力を返す（型を持つ呼び出し側は `run_typed`）。
         pub fn run_json(id: &str, input: serde_json::Value) -> Result<serde_json::Value, AnalysisError> {
-            run_json_detailed(id, input, false).map(|(output, _)| output)
-        }
-
-        /// `run_json` に、重い任意の出力（`detail` が `true` で、解析が持つときだけ `Some`）を足したもの。
-        pub fn run_json_detailed(
-            id: &str,
-            input: serde_json::Value,
-            detail: bool,
-        ) -> Result<(serde_json::Value, Option<serde_json::Value>), AnalysisError> {
             $(
                 if id == <$t as Analysis>::ID {
                     let input: <$t as Analysis>::Input =
                         serde_json::from_value(input).map_err(|e| AnalysisError::Json(e.to_string()))?;
-                    let done = run_typed_detailed::<$t>(&input, detail)?;
-                    let output = serde_json::to_value(done.output)
-                        .map_err(|e| AnalysisError::Json(e.to_string()))?;
-                    return Ok((output, done.detail));
+                    let output = run_typed::<$t>(&input)?;
+                    return serde_json::to_value(output).map_err(|e| AnalysisError::Json(e.to_string()));
                 }
             )+
             Err(AnalysisError::Unknown(id.to_owned()))
