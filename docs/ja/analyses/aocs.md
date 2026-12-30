@@ -201,7 +201,7 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 
 ### 検証とソース
 
-`aocs/sensor_fov/tests.rs` が高度 500 km の縁の角を手計算（$\arcsin(6378.137/6878.137)$）で導き、太陽指向のセンサを照度の割合と照らし、判定の規則を確かめます。`aocs/sensor_fov/bodies_tests.rs` は月周回を手計算で確かめます。月から見た地球の方向と角半径 $\arcsin(R_\oplus/d)$、地球方向（円盤の内側）と反対向きのセンサ（侵入なし）、月に隠れる裏側の弧（周回の $2\arcsin(R_\mathrm{M}/r)/2\pi$）、地球周回の天体が変わらないこと、火星の周回です。`aocs/sensor_fov/joint_tests.rs` は、固定の関節を回した先の向きに書いたセンサと比べ、太陽追尾の関節で視線が太陽と 90° を保つこと、2 つの関節の連鎖を確かめます。主なソースは[解析](../../../crates/lib/analysis/src/aocs/sensor_fov.rs)、[射影](../../../crates/app/projection/src/aocs.rs)、[姿勢則](../../../crates/lib/astro/src/attitude.rs)です。
+`aocs/sensor_fov/tests.rs` が高度 500 km の縁の角を手計算（$\arcsin(6378.137/6878.137)$）で導き、太陽指向のセンサを照度の割合と照らし、判定の規則を確かめます。`aocs/sensor_fov/bodies_tests.rs` は月周回を手計算で確かめます。月から見た地球の方向と角半径 $\arcsin(R_\oplus/d)$、地球方向（円盤の内側）と反対向きのセンサ（侵入なし）、月に隠れる裏側の弧（周回の $2\arcsin(R_\mathrm{M}/r)/2\pi$）、地球周回の天体が変わらないこと、火星の周回です。`aocs/sensor_fov/joint_tests.rs` は、固定の関節を回した先の向きに書いたセンサと比べ、太陽追尾の関節で視線が太陽と 90° を保つこと、関節の連鎖を確かめます。主なソースは[解析](../../../crates/lib/analysis/src/aocs/sensor_fov.rs)、[射影](../../../crates/app/projection/src/aocs.rs)、[姿勢則](../../../crates/lib/astro/src/attitude.rs)です。
 
 ## aocs.slew_time 姿勢変更の時間
 
