@@ -10,8 +10,10 @@ pub enum ReportCmd {
     ///
     /// Exports items from the design data and the analyses: the mass table, the power-by-mode table, the link budget
     /// tables (inputs and results per link), the thermal result table, the temperature history figure and the generation
-    /// and battery history figure, the orbit and ground track figures per central body, and, for a design with joints, the joint tables (the joints with the angle used over
-    /// the orbit, and the centre of mass and principal moments over their range). Nothing in the design changes. The files are written to --out; include them from your
+    /// and battery history figure, the orbit and ground track figures per central body, and, for a design with joints, the
+    /// joint tables (the joints with the angle used over the orbit, and the centre of mass and principal moments over
+    /// their range) and the figure of the joint angles over time. Nothing in the design changes. The files are
+    /// written to --out; include them from your
     /// own .typ with `#import "iwafune.typ": *` (see example.typ).
     Export(ReportExportArgs),
 }

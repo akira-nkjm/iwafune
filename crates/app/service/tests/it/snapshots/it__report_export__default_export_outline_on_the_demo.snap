@@ -33,4 +33,6 @@ figure orbit case=null file="figs/orbit-earth.svg" shaded=11 x=2000 km panels: D
   caption: Orbits (central body: Earth)
 figure ground-track case=null file="figs/ground-track-earth.svg" shaded=11 x=Longitude [°] panels: Latitude [°] (3 series)
   caption: Ground tracks (Earth)
+figure joints case="hot_imaging" file="figs/joints-hot_imaging.svg" shaded=1 x=Elapsed time [min] panels: Joint angle [°] (1 series)
+  caption: Joint angles over time (Hot (imaging))
 values: 50 (budget keys: budget.mass.limit, budget.mass.margin, budget.mass.total)
