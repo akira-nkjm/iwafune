@@ -214,7 +214,14 @@ pub fn local_catalogs(design: &Design) -> Vec<(String, String)> {
 pub fn is_design_file(design: &Design, rel: &str) -> bool {
     rel == LOCK_FILE
         || [WORK_DIR, SHAPES_DIR].contains(&rel.split('/').next().unwrap_or_default())
+        || is_table_data(rel)
         || classify(rel, &local_catalogs(design)) != FileRole::Other
+}
+
+/// 表の数値のファイル（`tables/<ID>.csv`）か。宣言の TOML と対で読む（[`classify`] は TOML だけを見る）。
+fn is_table_data(rel: &str) -> bool {
+    let stem = rel.strip_suffix(".csv");
+    stem.is_some_and(|stem| flat_child(stem, TABLES_DIR).is_some())
 }
 
 /// `dir/<id>`（入れ子なし）なら id。
