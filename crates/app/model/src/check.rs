@@ -29,6 +29,7 @@ mod settings_structure;
 mod settings_thermal;
 mod sources;
 mod system;
+mod tables;
 mod values;
 mod views;
 
@@ -71,6 +72,7 @@ pub fn check(design: &Design) -> Vec<Diagnostic> {
     phases::check_phases(&mut ctx);
     configurations::check_configurations(&mut ctx);
     requirements::check_requirements(&mut ctx);
+    tables::check_tables(&mut ctx);
     views::check_views(&mut ctx);
     budget::check_budget(&mut ctx);
     let entries = design.setting_entries();

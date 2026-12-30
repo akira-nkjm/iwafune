@@ -178,6 +178,11 @@ pub fn eci_to_ecliptic_j2000(v_eci: Vec3) -> Vec3 {
     ecliptic_to_equatorial(v_eci, -obliquity_j2000())
 }
 
+/// J2000 平均黄道の直交座標 → 赤道直交座標（ECI）。[`eci_to_ecliptic_j2000`] の逆。
+pub fn ecliptic_j2000_to_eci(v_ecl: Vec3) -> Vec3 {
+    ecliptic_to_equatorial(v_ecl, obliquity_j2000())
+}
+
 fn de440_id(body: Body) -> i32 {
     use de440::body_id as id;
     match body {
