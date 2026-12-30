@@ -1,16 +1,26 @@
 //! Op を通さずに書き出す先が、設計のファイルに当たるかの判定（リンク・`..`・まだ無いファイルを含む）。
 
 use crate::fileset::FileSet;
-use crate::layout::{PROJECT_FILE, is_design_file};
+use crate::layout::{MANAGED_DIRS, is_design_file};
 use fune_model::Design;
 use std::path::{Component, Path, PathBuf};
 
-/// `path` が、設計のファイルの置き場所（[`is_design_file`]）か、読んだ設計のファイル `files` のどれかのリンク先か。
+/// `path` が、設計のファイルの置き場所（[`is_design_file`]）か、読んだ設計のファイル `files` のどれかのリンク先か、
+/// fune が管理するディレクトリ（[`MANAGED_DIRS`]）のリンク先の中か。
 /// `root` はプロジェクトのルート。
 pub fn is_design_path(root: &Path, design: &Design, files: &FileSet, path: &Path) -> bool {
-    let project = located(&root.join(PROJECT_FILE));
+    let home = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    // リンク先がルートかその上なら、管理するファイルとほかのファイルを分けられないので見ない
+    let managed: Vec<PathBuf> = MANAGED_DIRS
+        .iter()
+        .filter_map(|dir| root.join(dir).canonicalize().ok())
+        .filter(|dir| !home.starts_with(dir))
+        .collect();
     let is_place = |full: &Path| {
-        let rel = project.parent().and_then(|dir| full.strip_prefix(dir).ok());
+        if managed.iter().any(|dir| full.starts_with(dir)) {
+            return true;
+        }
+        let rel = full.strip_prefix(&home).ok();
         rel.is_some_and(|rel| {
             let names: Vec<_> = rel.iter().map(|n| n.to_string_lossy()).collect();
             is_design_file(design, &names.join("/"))
