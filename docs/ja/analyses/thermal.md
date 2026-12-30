@@ -57,7 +57,7 @@
 | 板のセル、熱伝導率 | $n_u,n_v,k$ | 1、1、W/(m·K) | `analysis.thermal.subdivide.<part>.u`、`.v`、`size`、`material`、`analysis.structure.material.<name>.thermal_conductivity` | 分割しない。分割するときはすべて必須 |
 | 面積、外向き法線、光学特性 | $A,\hat{\mathbf n},\alpha,\epsilon$ | m²、1、1、1 | `area`、`normal`、`count`、`absorptivity`、`emissivity`。または `analysis.thermal.surface.<part>.<coating>` と `analysis.thermal.coating.<coating>.absorptivity`、`.emissivity` | 外面では必須 |
 | 箱による遮蔽 | $\ell,c,F_{ab},e$ | 1 | `analysis.thermal.shadowing`、部品の `size` と配置 | 箱があれば有効 |
-| 外面と影の箱の関節 | $\theta$ | rad | 外面か影の箱を持つ部品、または取付の祖先の `[joint]` | 省略時は書かれた姿勢 |
+| 外面と影の箱の関節 | $\theta$ | rad | 外面か影の箱を持つ部品、または取付の祖先の `[joint]`。則は形態の則、なければ条件のモードの則（[model.md §7.12](../model.md)） | 省略時は書かれた姿勢 |
 | 伝導 | $G_{ij},h$ | W/K、W/(m²·K) | `analysis.thermal.contact_conductance`、`.conductive.<node>.<node>`、`.contact_conductance_per_area` | 取付の値は必須、ほかは任意 |
 | 放射の交換 | $E_{ij}$ | m² | `analysis.thermal.radiative_coupling`、`.radiative.<node>.<node>`、`.enclosure.emissivity`、`.view_factors.emissivity` | 書かなければなし |
 | 環境 | $S,a,I,\beta$ | W/m²、1、W/m²、rad | `analysis.thermal.case.<id>.solar_flux`、`.albedo`、`.planet_ir`、`.beta`、`.preset`、軌道、モードの姿勢 | 条件と軌道は必須 |
