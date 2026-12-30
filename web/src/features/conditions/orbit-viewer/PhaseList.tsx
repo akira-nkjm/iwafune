@@ -222,7 +222,7 @@ function PhaseRow({
           )}
         />
         {viewable ? (
-          // 押せる範囲は `after` で行全体に広げる。行の中のほかの操作は `z-10` で上に出す
+          // 押せる範囲は `after` で行全体に広げる。行の中のほかの操作（スイッチ・不足入力のリンクとボタン）は `z-10` で上に出す
           <button
             type="button"
             aria-label={m.phasePick(title)}
@@ -246,7 +246,8 @@ function PhaseRow({
         <Unviewable phase={phase} design={design} />
       )}
       {viewable && phase.missing.length > 0 && (
-        <div className="relative z-10 mt-1.5">
+        // 余白や文字を押すと行が選ばれ、中のリンクと直し方のボタンはそのまま押せる
+        <div className="pointer-events-none relative z-10 mt-1.5 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           <MissingList design={design} missing={phase.missing} />
         </div>
       )}

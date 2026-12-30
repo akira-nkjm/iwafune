@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import type { MissingInput } from "../src/api/gen/MissingInput";
 import type { OrbitView } from "../src/api/gen/OrbitView";
 import { test } from "./fixtures";
 import { drag, pointIn } from "./mouse";
@@ -129,6 +130,64 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
 });
 
 // デモは地球まわりの軌道だけなので、太陽–地球の回転座標系が 1 つ出る。切り替えて平面と 3D で描く。
+test("a phase drawn with missing inputs is chosen from the text of the missing-input list", async ({
+  page,
+  gui,
+}) => {
+  // デモには「描けるが不足入力が残る」フェーズが無いので、応答の 2 番目のフェーズに不足入力を足す。
+  const missing: MissingInput = {
+    part: "BAT",
+    path: "BAT.capacity",
+    target: { kind: "modes" },
+    reason: "needed by the test",
+    fixes: [
+      {
+        kind: "set_value",
+        path: "BAT.capacity",
+        target: { target: "attr", part: "BAT", attr: "capacity", state: null },
+        dimension: null,
+        command: 'fune set BAT.capacity "<value>"',
+        catalog: null,
+        example: null,
+        choices: [],
+      },
+    ],
+  };
+  await page.route("**/api/v1/orbit/view", async (route) => {
+    const url = route.request().url();
+    const response = await page.request.get(url, {
+      headers: { origin: new URL(url).origin },
+      timeout: 90_000,
+    });
+    const view: OrbitView = await response.json();
+    const phases = view.phases.map((p, i) => (i === 1 ? { ...p, missing: [missing] } : p));
+    await route.fulfill({ response, json: { ...view, phases } });
+  });
+  await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+  await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+  const phases = gui.main.getByRole("list", { name: "Phases" });
+  await expect(phases).toBeVisible(loaded);
+  const row = phases.locator(":scope > li").nth(1);
+  const pick = row.getByRole("button", { name: /^Move the time of / });
+
+  // 直し方のボタンは押せて、フェーズは選ばれない。
+  await row.getByRole("button", { name: "Enter value" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(pick).toHaveAttribute("aria-pressed", "false");
+
+  // 文字の所を押すと、行のほかの所と同じくフェーズが選ばれる。
+  const reason = await row.getByText(missing.reason).boundingBox();
+  if (!reason) throw new Error("the missing input has no box");
+  await page.mouse.click(reason.x + reason.width / 2, reason.y + reason.height / 2);
+  await expect(pick).toHaveAttribute("aria-pressed", "true");
+
+  // リンクはそのまま開く。
+  await row.getByRole("link", { name: missing.path }).click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/design/modes");
+});
+
 test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D", async ({
   page,
   gui,
