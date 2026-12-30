@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
+import type { OrbitView } from "@/api/types";
 import { getT } from "@/i18n";
 import {
   earthFrame,
@@ -13,6 +14,7 @@ import {
 import type { ViewerInitial } from "./FrameViewer";
 import { ViewerBody } from "./OrbitViewer";
 import type { SurfaceOverlay } from "./overlay-model";
+import { PhaseList } from "./PhaseList";
 
 // three.js の場面（WebGL）は node では描かない。渡された層と太陽・衛星の有無だけを印にする
 vi.mock("./LazySpaceView", () => ({
@@ -73,7 +75,8 @@ describe("軌道ビューアのタブ", () => {
     // 描ける区間
     expect(html).toContain("Early orbit");
     expect(html).toContain(m.kind.orbit);
-    for (const text of ["67 min", "620 km – 630 km"]) expect(html).toContain(text);
+    // 高度の範囲は、最小と最大の間でだけ折り返せるように 2 つに分けて出す
+    for (const text of ["67 min", "620 km –", "630 km"]) expect(html).toContain(`>${text}</span>`);
     expect(html).toContain(`aria-label="${m.phaseShow("Early orbit")}"`);
     expect(html).toContain(`aria-label="${m.phasePick("Early orbit")}"`);
     expect(html).toContain('role="switch"');
@@ -274,6 +277,39 @@ describe("軌道ビューアのタブ", () => {
     );
     // 地球のまわりの軌道には出さない
     expect(render()).not.toContain('data-testid="viewer-earth-sight"');
+  });
+
+  it("フェーズの一覧: 項目名は上に 1 回だけ出し、種類は全部同じなら見出しに、違うものがあれば行ごとに出す", () => {
+    const base = orbitViewFixture.phases[0];
+    if (!base) throw new Error("fixture has no phase");
+    const count = (html: string, text: string) => html.split(text).length - 1;
+    const listOf = (phases: OrbitView["phases"]) => {
+      return renderToStaticMarkup(
+        <PhaseList
+          view={{ ...orbitViewFixture, phases }}
+          indices={phases.map((_, i) => i)}
+          enabled={[0, 1]}
+          current={0}
+          design={undefined}
+          onToggle={() => {}}
+          onPick={() => {}}
+        />,
+      );
+    };
+    const same = listOf([base, { ...base, id: "B", name: "B" }]);
+    expect(count(same, `<span>${m.altitude}</span>`)).toBe(1);
+    expect(count(same, m.kind.orbit)).toBe(1);
+    // 値の無い項目は「—」、どのフェーズにも無い項目は列ごと出さない
+    const mixed = listOf([
+      { ...base, duration: null },
+      { ...base, id: "B", name: "B", kind: "transfer", period: null, duration: null },
+    ]);
+    expect(count(mixed, m.kind.orbit)).toBe(1);
+    expect(count(mixed, m.kind.transfer)).toBe(1);
+    expect(mixed).toContain("—");
+    expect(mixed).not.toContain(`<span>${m.duration}</span>`);
+    // 出さない列の幅は取らない（見出しと 2 行の値が同じ列の並び）
+    expect(count(mixed, 'grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"')).toBe(3);
   });
 
   it("日付の無いマヌーバは、図に描かない旨と名前・ΔV を一覧の下に挙げる。無ければ出さない", () => {
