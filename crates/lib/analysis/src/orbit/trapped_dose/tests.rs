@@ -89,11 +89,20 @@ impl Fixture {
     }
 }
 
+/// `IWAFUNE_DATA_DIR` にある配布ファイル。無ければ読み飛ばしの表示を出して `None`
+/// （`IWAFUNE_REQUIRE_RADIATION_DATA` を空でない値にすると、読み飛ばさずに失敗する。CI で使う）。
 fn data() -> Option<ShieldingData> {
-    // 配布ファイルの探索は sat-astro の試験用の規則（`IWAFUNE_DATA_DIR`）と同じ
-    let dir = std::env::var_os("IWAFUNE_DATA_DIR").filter(|d| !d.is_empty())?;
-    let bytes = std::fs::read(std::path::Path::new(&dir).join("shieldose2.dat")).ok()?;
-    ShieldingData::from_bytes(&bytes).ok()
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+    let bytes = env("IWAFUNE_DATA_DIR")
+        .and_then(|dir| std::fs::read(std::path::Path::new(&dir).join("shieldose2.dat")).ok());
+    if bytes.is_none() {
+        assert!(
+            env("IWAFUNE_REQUIRE_RADIATION_DATA").is_none(),
+            "shieldose2.dat is not in IWAFUNE_DATA_DIR, and IWAFUNE_REQUIRE_RADIATION_DATA is set"
+        );
+        eprintln!("SKIPPED: shieldose2.dat is not in IWAFUNE_DATA_DIR");
+    }
+    bytes.map(|b| ShieldingData::from_bytes(&b).expect("shieldose2.dat"))
 }
 
 /// 配布ファイルの配列 `name`（先頭から `n` 個）。
@@ -119,7 +128,6 @@ fn array(name: &str, n: usize) -> Vec<f64> {
 #[test]
 fn proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power() {
     let Some(shield) = data() else {
-        eprintln!("SKIPPED: shieldose2.dat is not in IWAFUNE_DATA_DIR");
         return;
     };
     let fx = Fixture::new();
@@ -169,7 +177,6 @@ fn proton_dose_near_zero_depth_matches_the_integral_of_flux_times_stopping_power
 #[test]
 fn table_has_the_default_depths_geometry_and_sources() {
     let Some(shield) = data() else {
-        eprintln!("SKIPPED: shieldose2.dat is not in IWAFUNE_DATA_DIR");
         return;
     };
     let fx = Fixture::new();
@@ -210,7 +217,6 @@ fn table_has_the_default_depths_geometry_and_sources() {
 #[test]
 fn geometry_choice_changes_the_table() {
     let Some(shield) = data() else {
-        eprintln!("SKIPPED: shieldose2.dat is not in IWAFUNE_DATA_DIR");
         return;
     };
     let fx = Fixture::new();
@@ -231,7 +237,6 @@ fn geometry_choice_changes_the_table() {
 fn inputs_are_checked() {
     let fx = Fixture::new();
     let Some(shield) = data() else {
-        eprintln!("SKIPPED: shieldose2.dat is not in IWAFUNE_DATA_DIR");
         return;
     };
     assert!(compute(&input(Some(vec![1e-3, 2e-3])), &fx.tables(), &shield).is_err());
@@ -247,7 +252,6 @@ fn inputs_are_checked() {
 #[test]
 fn lunar_orbit_is_rejected_even_with_earth_field_data() {
     let Some(shield) = data() else {
-        eprintln!("SKIPPED: shieldose2.dat is not in IWAFUNE_DATA_DIR");
         return;
     };
     let fx = Fixture::new();

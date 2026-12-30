@@ -50,6 +50,16 @@ cargo test -p fune-service export_ts           # regenerate web/src/api/gen afte
 
 `fune-cli`、`fune-service`、`fune-ops` の統合テストは、クレートごとに 1 つのテストプログラムとしてビルドします。`tests/it/main.rs` が隣のテストファイルをモジュールとして並べるので、クレートのリンクは 1 回で済み、テストは並列に走ります。テストファイルは `tests/it/` に足し、`main.rs` に `mod` の行を足します。1 つのファイルだけ実行するには `cargo test -p fune-cli --test it parity_text::` とします。同じプログラムのテストはプロセスを共有するので、プロセス全体の状態（環境変数、カレントディレクトリ、一度だけ登録するデータ）を変えてはいけません。取得した放射線データを読み込むテストのように変える必要があるものは、`tests/` の直下に独立したファイルのまま置きます。
 
+捕捉放射線と遮蔽線量の計算のテストには、`fune data fetch radiation` で入るファイルが要るものがあります。ファイルが無ければ `SKIPPED` と表示して成功扱いになります。動かすには、データをディレクトリに取得し、その場所を `IWAFUNE_DATA_DIR` に設定します。
+
+```bash
+export IWAFUNE_DATA_DIR=/tmp/iwafune-data
+cargo run -p fune-cli -- data fetch radiation                      # needs gh
+IWAFUNE_REQUIRE_RADIATION_DATA=1 cargo test --workspace            # a test that does not find its file fails instead of skipping
+```
+
+CI の `rust` ジョブもこの方法でテストを実行します。
+
 CI はアーキテクチャの検査、Rust の検査（フォーマット、clippy、パリティテストと生成した型の検査を含むテスト）、Web の検査（lint、型検査、テスト、ビルド）を実行します。`develop` と `main` への push では、さらにリリースバイナリをビルドし、CLI と HTTP サーバーをスモークテストで確かめます。
 
 ## Web の開発

@@ -57,6 +57,17 @@ add its `mod` line to `main.rs`. Run one file with `cargo test -p fune-cli --tes
 process, so a test must not change process-wide state (environment variables, the current directory, datasets registered once);
 a test that has to, such as the ones that load the fetched radiation data, stays a file of its own directly under `tests/`.
 
+Some tests of the trapped-radiation and shielding calculations need the files of `fune data fetch radiation`. Without the files they
+print `SKIPPED` and pass. To run them, fetch the data into a directory and name it in `IWAFUNE_DATA_DIR`:
+
+```bash
+export IWAFUNE_DATA_DIR=/tmp/iwafune-data
+cargo run -p fune-cli -- data fetch radiation                      # needs gh
+IWAFUNE_REQUIRE_RADIATION_DATA=1 cargo test --workspace            # a test that does not find its file fails instead of skipping
+```
+
+The CI `rust` job runs the tests this way.
+
 ## Web development
 
 Start the API and Vite in separate terminals.
