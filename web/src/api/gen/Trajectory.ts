@@ -3,6 +3,7 @@ import type { ArcsRepr } from "./ArcsRepr";
 import type { ElementsRepr } from "./ElementsRepr";
 import type { LibrationRepr } from "./LibrationRepr";
 import type { StateRepr } from "./StateRepr";
+import type { TableRepr } from "./TableRepr";
 
 /**
  * 解析に渡す軌道。時刻の関数としての状態と中心天体・元期・[`Cycle`] を共通の入口として持つ。
@@ -11,4 +12,4 @@ import type { StateRepr } from "./StateRepr";
  * 書く。このため、軌道を [`OrbitSpec`] で書いていた既存の入力はそのまま読め、書き出しも変わらない。
  * 要素以外の source は `source` のタグ（`"state"`）で区別する（[`TrajectoryRepr`]）。
  */
-export type Trajectory = LibrationRepr | StateRepr | ArcsRepr | ElementsRepr;
+export type Trajectory = LibrationRepr | StateRepr | TableRepr | ArcsRepr | ElementsRepr;
