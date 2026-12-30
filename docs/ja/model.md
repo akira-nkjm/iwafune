@@ -384,7 +384,7 @@ flowchart LR
 | Ground station | 通信解析で使う地上局 | `conditions/ground/<ID>.toml` | ラベル、緯度、経度、高度、最小仰角、バンドごとのアンテナと受信機の値（`[link.<band>]`。§1.1） |
 | Source | 出典の一覧 | `sources/[<dir>/…]<ID>.toml`（§11.1） | 種類（datasheet / measured / analysis / judgement / placeholder）、参照、文書の版、取得日、SHA-256、配布区分、日付、作成者（§7.8） |
 | Requirement | 要求（軽量。平らな一覧） | `requirements/<ID>.toml` | 記述（日本語と英語）、制約する量の次元、制約（方向と値）、量化（全ケース / 名指しのケース）、出典（出典の ID）、確かめるもの（解析の検査またはバジェット）。判定そのものは解析またはバジェットから来ます（§7.9）。外部の検証ツールへ書き出す形式的な判定は、まだ決めていません |
-| Table | 表形式のデータ（予約。ディレクトリは認識しますが、まだ読みません） | `tables/<ID>.csv` + `tables/<ID>.toml` | 曲線と特性表。列ごとの単位は TOML 側で宣言します |
+| Table | 表形式のデータ | `tables/<ID>.csv` + `tables/<ID>.toml` | 時刻ごとの状態（位置と速度。§7.13）。単位、座標系、中心天体は TOML 側で宣言します。属性の値からの参照（曲線と特性表）はまだ読みません |
 | View | 表示専用の情報（Design の外） | `view/…` | システム図の座標、3D のカメラ |
 
 ### 3.1 種別の役割と状態
@@ -468,7 +468,7 @@ pub enum Value {
     Range { min: Quantity, max: Quantity },
     Curve { at: Vec<f64>, at_unit: UnitExpr, values: Vec<f64>, unit: UnitExpr },  // §5.6
     Nozzles(BTreeMap<String, Nozzle>),                   // §5.8: 噴射の向き、任意の位置と半角
-    Table(Id<Table>),                                    // reserved: tables/ is not read yet
+    Table(Id<Table>),                                    // reserved: an attribute cannot use a table yet
 }
 
 /// The number and unit as written. mN*m is kept as mN*m, and conversion to SI is done in Resolved.
@@ -2342,6 +2342,48 @@ range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits
 - 読み書き。`fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` が関節を丸ごと置き換え、`fune part joint <PART> --rm` が外します。範囲は範囲の値と同じ書き方（`min .. max 単位`）です。Op は `SetJoint`（`POST /ops`）で、同じ打った文字列は `POST /ops/from_command`（`part_joint`）でも送れ、どちらも同じファイルになります。GUI のコンポーネントのページには「関節」のセクションがあり、足す・編集・外すで、この文字列をそのまま送ります。`fune part show` と `PartRow.joint` が関節を表示します。取り消しとやり直しはほかの編集と同じです。表は `[pose]` の次、`[mount_points.*]` の前に書き、`fune fmt` はこの形を保ちます。
 - デモ（`fixtures/demo-6u`）。展開式のパドル `SAP_PY` は `sun_tracking` の関節を持ちます。軸 `0 1 0` はパドルの長さの方向（ヒンジから先端へ。部品原点を通る）、`track` は `1 0 0`（セルが向く方向）、範囲は `-90 .. 90 deg` です。`NOMINAL` と `SAFE` は +X を太陽に向けるので、関節は 0° のままです。`MISSION` と `DOWNLINK` はナディア指向で、パドルは太陽の機体座標 X-Z 面内の成分を追います（軸方向の成分は、軸まわりの回転では追えません）。畳んだ `STOWED` 形態は姿勢を置き換え、θ = 0 がその姿勢なので、打ち上げの解析の見出しの結果は変わりません（形態は関節を変えないので、`structure.interference` と `structure.cone_clearance` の可動範囲の走査は、畳んだパドルを範囲いっぱいに回します）。デモの太陽センサは、面が許す限り、パドルが掃く領域と視野から外してあります。`SS_MZ` は −Z の面に、`SS_PX` と `SS_MX` は ±X の面の −Y 側の端にあります。
 
+### 7.13 tables/: 時刻ごとの状態の表
+
+外で設計した軌道（低推力の弧、外部の暦）は、`tables/` に置きます。`tables/<ID>.csv` が数値を持ち、`tables/<ID>.toml` がその意味を書きます。
+
+```toml
+# tables/CRUISE.toml
+label   = "Low-thrust cruise"
+type    = "states"                  # 時刻ごとの位置と速度（いまはこの種類だけ）
+central = "sun"                     # 位置と速度の原点の天体
+frame   = "ecliptic"                # "equatorial"（J2000 平均赤道、EME2000）か "ecliptic"（J2000 平均黄道）
+epoch   = "2030-01-01T00:00:00Z"    # 時刻 0 の日時。units.time があるときだけ書く
+
+[units]
+time     = "d"                      # 時刻の列が日時なら書かない
+position = "au"
+velocity = "km/s"
+```
+
+```csv
+time,x,y,z,vx,vy,vz
+0,-0.1757,0.9672,0.0,-29.78,-5.35,0.0
+5,-0.2598,0.9489,0.0,-29.19,-7.96,0.0
+```
+
+- **意味を決める欄に既定値はありません。** `type`、`central`、`frame`、`units.position`、`units.velocity` は必須です。書き忘れると、知らないうちに違う軌道になるためです。
+- **時刻**は、`units.time` を書けば `epoch` からの経過の数値、書かなければ ISO 8601 の UTC の日時（`2030-01-01T00:00:00Z`。このとき `epoch` は書きません）です。うるう秒と、UTC と TDB の差（約 69 秒）は、fune のほかの部分と同じく無視します。
+- **CSV** は見出しの行から始まります。列は名前（`time`、`x`、`y`、`z`、`vx`、`vy`、`vz`）で探すので、並びは自由です。ほかの列（質量や推力）は読みません。空行と `#` で始まる行は飛ばします。引用符は使えません。行は 100 000 行までです。
+- **行**は時刻の昇順で、2 行以上要ります。行の間の状態は、位置と速度から補間します（3 次のエルミート補間）。円軌道での位置の相対誤差は、1 周 `n` 行で `(2π/n)⁴/384` です（100 行で 4e-8、20 行で 3e-5）。行の間で速度が跳ぶとき（瞬時の噴射）は、その区間の中でなだらかになります。
+- どちらのファイルも設計の一部です。git で管理し、revision に入ります。
+
+`fune check` は、問題をファイルと行を付けて知らせます。
+
+| コード | 重さ | いつ |
+|---|---|---|
+| `table.no_data` | error | 同じ名前の CSV が無い |
+| `table.undeclared` | warning | `tables/` の直下の CSV に対になる TOML が無く、読まれない |
+| `table.syntax` | error | 見出しに列が足りないか、読めない行がある。1 行でもあれば、表全体を使わない |
+| `table.unusable` | error | 単位の次元が違う、`epoch` か日時を読めない、または時刻が昇順でない |
+| `table.velocity_mismatch` | warning | 2 つの行の間の位置の変化が、速度から求めた移動と 10% を超えて違う。速度の単位か列の誤り、または行の間隔が粗すぎる |
+
+軌道の設定から表を選ぶことは、まだできません（#744）。
+
 ## 8. 配分とマージンの方針（budget/）
 
 配分は系のディレクトリに散らさず、1 つのファイルに集めます。
@@ -2694,7 +2736,7 @@ my-sat-design/
 ├── maneuvers/<ID>.toml          # maneuvers (§7.7)
 ├── sources/<ID>.toml            # subdirectories allowed: sources/<dir>/<ID>.toml (§11.1)
 ├── requirements/<ID>.toml       # requirements (§7.9)
-├── tables/<ID>.csv  tables/<ID>.toml   # reserved (not read for now)
+├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
 ├── view/
 ├── shapes/<名前>.glb            # 部品の形状ファイル。3D 表示だけに使う（`shape_file`）
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
@@ -2953,4 +2995,4 @@ GUI のカタログのページ（lock の commit と状態、取得ボタン。
 | `Resolved` は `tree`、`mounts`、`diagnostics` を持つ | `Resolved` は部品（それぞれ製品ツリーの `parent` と `mount` を持つ）と、形態ごとに解決した設計を持つ。診断は `fune_model::check` から来る | ツリーは部品から読み取り、検査は解決とは別の段階だから |
 | 属性の既定値 | 組み込みの属性は `default` を持てる（たとえば比熱 900 J/(kg·K)）。既定値から解決した値は、由来 `kind_default`、根拠 `placeholder` を持つ | 暫定の値であることを画面に示すため |
 
-まだ読み込まないもの: #9 の `mission/` と `tables/`（ディレクトリは認識します）。`#:schema` の見出しの行はまだ書き出しません。
+まだ読み込まないもの: #9 の `mission/`（ディレクトリは認識します）。`#:schema` の見出しの行はまだ書き出しません。
