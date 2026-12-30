@@ -39,7 +39,7 @@ fn export(
 ) -> (BTreeMap<String, GeometryPart>, Vec<String>) {
     let resolved = fune_model::resolve(d);
     let ctx = Context::bare(d, resolved.in_configuration(configuration));
-    let (parts, missing) = geometry::parts(&ctx);
+    let (parts, missing) = geometry::parts(&ctx, configuration);
     (
         parts.into_iter().map(|p| (p.id.clone(), p)).collect(),
         missing.into_vec().into_iter().map(|m| m.path).collect(),
@@ -156,4 +156,96 @@ fn coatings_come_from_the_thermal_settings() {
     );
     assert_eq!((c.area_fraction.value(), optics.absorptivity), (1.0, None));
     assert!(parts["UNIT"].optics.coatings.is_empty());
+}
+
+/// 読めない位置・無い取付先・無い取付点・取付の循環は、代わりの値で置いたことを、書いてある所で名指しする。
+#[test]
+fn a_pose_that_falls_back_is_listed() {
+    let unit = |from: &str, to: &str| UNIT.replace(from, to);
+    let at = "position = { x = 0.1, y = 0.0, z = 0.0 }";
+    for (text, path) in [
+        (
+            unit(
+                at,
+                "position = { x = 0.1, y = 0.0, z = 0.0, unit = \"kg\" }",
+            ),
+            "UNIT.pose",
+        ),
+        (
+            unit(at, "orientation = { w = 2.0, x = 0.0, y = 0.0, z = 0.0 }"),
+            "UNIT.pose",
+        ),
+        (unit("on = \"PANEL\"", "on = \"NOPE\""), "UNIT.mount"),
+        (
+            unit("on = \"PANEL\"", "on = \"PANEL\"\npoint = \"NOPE\""),
+            "UNIT.mount",
+        ),
+        (unit("on = \"PANEL\"", "on = \"UNIT\""), "UNIT.mount"),
+    ] {
+        let (parts, missing) = export(&design(&[("parts/UNIT.toml", &text)]), None);
+        assert!(parts.contains_key("UNIT"));
+        assert_eq!(missing, [path], "{text}");
+    }
+}
+
+/// 形態の姿勢が読めなければ形態のファイルを名指しし、その形態を選ばなければ出さない。取付点の姿勢は、持ち主の部品を名指しする。
+#[test]
+fn a_pose_is_named_where_it_is_written() {
+    let moved = MOVED.replace("z = 0.0 }", "z = 0.0, unit = \"kg\" }");
+    let d = design(&[("configurations/MOVED.toml", &moved)]);
+    assert!(export(&d, None).1.is_empty());
+    assert_eq!(
+        export(&d, Some("MOVED")).1,
+        ["configurations.MOVED.pose.UNIT"]
+    );
+
+    let panel = format!(
+        "{PANEL}[mount_points.TOP]\nposition = {{ x = 0.0, y = 0.0, z = 5.0, unit = \"kg\" }}\n"
+    );
+    let unit = UNIT.replace("on = \"PANEL\"", "on = \"PANEL\"\npoint = \"TOP\"");
+    let d = design(&[("parts/PANEL.toml", &panel), ("parts/UNIT.toml", &unit)]);
+    let missing = export(&d, None).1;
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert!(
+        missing[0].contains("PANEL") && missing[0].contains("TOP"),
+        "{missing:?}"
+    );
+}
+
+/// 取付先のファイルごと読めなければ、そのファイルの 1 件だけを出す（取付先が無いとは言わない）。
+#[test]
+fn an_unreadable_mount_target_is_listed_once() {
+    let (parts, missing) = export(&design(&[("parts/PANEL.toml", "kind = \n")]), None);
+    assert!(parts.contains_key("UNIT"));
+    assert_eq!(missing, ["PANEL"]);
+}
+
+/// サーモスタット付きのヒータは、熱解析と同じくオンの電力がそのまま発熱（熱になる割合は掛けない）。設定温度が読めなければ値を出さない。
+#[test]
+fn a_thermostat_heater_gives_the_power_while_on() {
+    let heater = |setpoint: &str| {
+        format!(
+            "kind = \"heater\"\n[attr]\nmass = {{ value = 0.1, unit = \"kg\" }}\nsize = {{ x = 0.1, y = 0.1, z = 0.001, unit = \"m\" }}\npower = {{ off = {{ value = 0.0, unit = \"W\" }}, on = {{ value = 10.0, unit = \"W\" }} }}\nheat_fraction = 0.5\nsetpoint = {setpoint}\n"
+        )
+    };
+    let good = heater("{ min = 0.0, max = 5.0, unit = \"degC\" }");
+    let (parts, missing) = export(&design(&[("parts/HTR.toml", &good)]), None);
+    assert!(missing.is_empty(), "{missing:?}");
+    let heat = parts["HTR"].dissipation.as_ref().unwrap();
+    assert_eq!(heat.default, None);
+    assert_eq!(heat.by_state, BTreeMap::from([("on".to_owned(), 10.0)]));
+
+    let bad = heater("{ min = 0.0, max = 5.0, unit = \"kg\" }");
+    let (parts, missing) = export(&design(&[("parts/HTR.toml", &bad)]), None);
+    assert!(parts["HTR"].dissipation.is_none());
+    assert_eq!(missing, ["HTR.setpoint"]);
+}
+
+/// どれかの状態の発熱を計算できなければ、その状態を `default` と読ませないように全体を `None` にする。
+#[test]
+fn a_state_whose_heat_cannot_be_computed_is_not_left_to_the_default() {
+    let bad = "kind = \"unit\"\n[attr]\nmass = { value = 1.0, unit = \"kg\" }\nsize = { x = 1.0, y = 1.0, z = 1.0, unit = \"m\" }\npower = { value = 5.0, unit = \"W\" }\nrf_output = { on = { value = 6.0, unit = \"W\" } }\n";
+    let (parts, missing) = export(&design(&[("parts/BAD.toml", bad)]), None);
+    assert!(parts["BAD"].dissipation.is_none());
+    assert_eq!(missing, ["BAD.power"]);
 }

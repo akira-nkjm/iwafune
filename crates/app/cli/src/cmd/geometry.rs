@@ -29,6 +29,7 @@ fn export(ws: &Workspace, a: &GeometryExportArgs, out: &Out) -> anyhow::Result<u
         out.json(&result)?;
         return Ok(0);
     };
+    geometry::refuse_design_file(ws, path)?;
     create_parent(path)?;
     let mut text = serde_json::to_string_pretty(&result)?;
     text.push('\n');
@@ -65,6 +66,7 @@ fn print_missing(result: &GeometryExport, out: &Out) {
 fn shape(ws: &Workspace, a: &GeometryShapeArgs, out: &Out) -> anyhow::Result<u8> {
     let bytes = shape_file::read(ws, &a.file)?;
     if let Some(path) = &a.out {
+        geometry::refuse_design_file(ws, path)?;
         create_parent(path)?;
         write_replacing(path, &bytes)?;
     }
