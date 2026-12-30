@@ -16,7 +16,7 @@ The design data stays the source. Converting the document into the input of a pa
 
 ## Units and coordinates
 
-- Values are in SI: m, kg, W, K, J/(kg·K). Ratios are from 0 to 1.
+- Values are in SI: m, kg, W, K, J/(kg·K). Ratios (`area_fraction`, `absorptivity`, `emissivity`) are meant to be from 0 to 1. The export does not check that a value is within its range: a finite value outside it is written as it is and is not in `missing`, so check the range when you read it.
 - `position` is the part's origin, which is the center of its envelope, in the body frame.
 - `orientation` is a unit quaternion `[w, x, y, z]` that rotates a vector from the part frame into the body frame. A point `p` of the part is at `position + orientation · p` in the body frame.
 - The body frame is the frame in which the root part (the part with no mount) is placed. All frames are right-handed.
@@ -41,7 +41,7 @@ The design data stays the source. Converting the document into the input of a pa
 |---|---|
 | `id`, `label`, `kind` | ID, display name and kind. The ID is the key to match a part with the design again |
 | `count` | Number of units. They share one position. Mass and heat are per unit |
-| `shape` | `box`, `cylinder_x`, `cylinder_y`, `cylinder_z` (the letter is the axis in the part frame) or `sphere`. It fills the envelope `size`; with unequal sides, a cylinder is elliptic and a sphere is an ellipsoid |
+| `shape` | `box`, `cylinder_x`, `cylinder_y`, `cylinder_z` (the letter is the axis in the part frame) or `sphere`. It fills the envelope `size`; with unequal sides, a cylinder is elliptic and a sphere is an ellipsoid. `null` if `size` is `null`, even if the design names a shape |
 | `size` | Sides of the envelope along the part's x, y and z [m] |
 | `position`, `orientation` | See [Units and coordinates](#units-and-coordinates) |
 | `mount` | The part it is mounted on (`on`) and the mount point (`point`), or `null` |
@@ -51,20 +51,31 @@ The design data stays the source. Converting the document into the input of a pa
 | `specific_heat` | [J/(kg·K)] |
 | `temp_op`, `temp_survival` | Allowed temperatures in operation and for survival, `[min, max]` [K] |
 | `dissipation` | Heat per unit [W]: `by_state` for each state, and `default` for a state that is not in `by_state`. `null` for a part with no power. It is the power times `heat_fraction`, or the power minus the RF output, as in the thermal analyses. For a heater with a thermostat (a written `setpoint`), `by_state` has only `on`: the electric power while the heater is on, not an average, and without `heat_fraction` or the RF output |
-| `optics` | Optical properties of the outer surface: `absorptivity` (solar), `emissivity` (infrared), and `coatings`, a list of surface materials, each with `id` (its name), `area_fraction` (its share of the surface, 0 to 1), `absorptivity` and `emissivity`. If `coatings` is not empty, use it instead of the uniform `absorptivity` and `emissivity` |
+| `optics` | Optical properties of the outer surface: `absorptivity` (solar), `emissivity` (infrared), and `coatings`, a list of surface materials, each with `id` (its name), `area_fraction` (its share of the surface), `absorptivity` and `emissivity`. If `coatings` is not empty, use it instead of the uniform `absorptivity` and `emissivity` |
 
 Values with an uncertainty are the nominal ones.
 
 ## Missing values
 
-`null` means that the value is not in the design, or cannot be read. A part stays in `parts` even if values are missing. `missing` lists, with the part, the path of the value and the reason:
+`null` means that the value is not in the design, or cannot be read; `shape` is also `null` when there is no `size`. A part stays in `parts` even if values are missing. Each entry of `missing` has these fields:
+
+| Field | Meaning |
+|---|---|
+| `part` | ID of the part (string), or `null` if the value does not belong to one part, such as a property of a surface material |
+| `path` | Path of the value in the design (string), for example `RW_X.size` |
+| `reason` | What is missing or wrong, for a person to read (string). Do not match on its text |
+
+`missing` lists:
+
 
 - an envelope or a mass that is not written, because a model cannot be built without them;
+- a surface material that a part uses but whose `absorptivity` or `emissivity` is not written. It is not in `coatings`;
+- the power in the state `on` of a heater with a thermostat, if it is not written. `dissipation` is then `null`;
 - any other value of the table in [Parts](#parts) that is written but cannot be read, for example because of its unit, or is not a finite number (`nan`, `inf`). A surface material with such a value is not in `coatings`. `dissipation` is `null` when a value it needs cannot be read or the heat of a state cannot be computed (for example an RF output larger than the power), so that the full power or `default` is not taken for heat. The RF output is not needed, and not read, when `heat_fraction` is written;
 - a mount or a pose that cannot be used: a part or mount point that does not exist, a circular mount, a position in a wrong unit or with a number that is not finite, or a quaternion whose norm is not 1. `position` and `orientation` are still filled in, but from substitutes: a component of a position that is not finite, or whose unit is unknown, counts as 0 while the other components stay; a unit of another dimension, such as `kg`, is converted to SI as it is; a quaternion is scaled to norm 1, or is no rotation if that is not possible; and a mount that cannot be used is left out. Do not use them for that part or for the parts mounted on it;
 - a file that cannot be read at all. A part whose file cannot be read is not in `parts`, and the pose of a part mounted on it cannot be relied on.
 
-Other values that are simply not written are not listed. They are `null`, except where the design has a default: `shape` is `box` when `size` is written, a cylinder with no axis is `cylinder_z`, `count` is 1, a pose that is not written is zero with no rotation, and an attribute with a default in its definition has that value. The export succeeds even if `missing` is not empty; check it before you use the document.
+Other values that are simply not written are not listed. They are `null`, except where the design has a default: `shape` is `box` when only `size` is written, a cylinder with no axis is `cylinder_z`, `count` is 1, a pose that is not written is zero with no rotation, and an attribute with a default in its definition has that value. The export succeeds even if `missing` is not empty; check it before you use the document.
 
 ## Not included
 

@@ -41,6 +41,8 @@ pub const ANALYSIS_DIR: &str = "analysis";
 pub const COMMON_ANALYSIS_FILE: &str = "analysis/common.toml";
 /// 内部の作業ディレクトリ（ロック・キャッシュ）。
 pub const WORK_DIR: &str = ".fune";
+/// 中のファイルをすべて fune が管理するディレクトリ（ルートの直下）。Op を通さない書き出しは、中のどこにも書かない。
+pub const MANAGED_DIRS: &[&str] = &[WORK_DIR];
 /// 編集の履歴（取り消し・やり直しのための、変えたファイルの前後の中身。1 行 1 レコードの JSON Lines で、
 /// 作業ディレクトリの下にあり git の管理外）。
 pub const HISTORY_FILE: &str = ".fune/history.jsonl";
@@ -210,7 +212,7 @@ pub fn local_catalogs(design: &Design) -> Vec<(String, String)> {
 /// まだ無いファイルも含む。Op を通さない書き出しは、ここへは書かない。
 pub fn is_design_file(design: &Design, rel: &str) -> bool {
     rel == LOCK_FILE
-        || rel.split('/').next() == Some(WORK_DIR)
+        || MANAGED_DIRS.contains(&rel.split('/').next().unwrap_or_default())
         || is_table_data(rel)
         || classify(rel, &local_catalogs(design)) != FileRole::Other
 }
