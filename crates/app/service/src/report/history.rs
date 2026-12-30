@@ -1,4 +1,5 @@
 //! 時間変化の図（SVG）。温度（節点ごと・許容範囲の破線・蝕の影）と、発電・消費電力と電池の充電状態（蝕の影）。
+//! 図にする部品（横軸の単位・蝕の影・出力への追加）は、関節の角度の図（`joint`）も使う。
 //! 系列は解析の時系列の型付きの出力、蝕の区間は `power.orbit_generation` / `power.energy_balance` の `eclipses` をそのまま使う。
 
 use super::column::{label_of, pick_unit_largest};
@@ -153,7 +154,7 @@ fn first_mode_caption(
 }
 
 /// 横軸の単位（経過時間の最大に合う単位）。
-fn time_unit(t_si: &[f64]) -> String {
+pub(super) fn time_unit(t_si: &[f64]) -> String {
     pick_unit_largest("Time", t_si.iter().copied())
 }
 
@@ -168,7 +169,7 @@ fn to_series(ctx: &Ctx, channel: &DisplayChannel, x: &[f64], unit: &str) -> Seri
 }
 
 /// 蝕の区間（秒）を表示単位に直し、系列の最後より先は切る。
-fn shade(eclipses: &[Window], unit: &str, end_si: Option<f64>) -> Vec<(f64, f64)> {
+pub(super) fn shade(eclipses: &[Window], unit: &str, end_si: Option<f64>) -> Vec<(f64, f64)> {
     let from = |v: f64| parse_unit(unit).map_or(v, |u| u.from_si(v));
     let end = end_si.unwrap_or(f64::INFINITY);
     eclipses
@@ -255,7 +256,7 @@ fn soc_limit(ctx: &Ctx, min_allowed_soc: f64) -> Vec<Limit> {
 }
 
 /// 図を SVG にして出力に足す。
-fn add_figure(
+pub(super) fn add_figure(
     ctx: &Ctx,
     out: &mut Out,
     item: ReportItem,
@@ -280,7 +281,7 @@ fn add_figure(
 }
 
 /// 数えられなかった図（理由つきの空の図）。
-fn unavailable(
+pub(super) fn unavailable(
     ctx: &Ctx,
     out: &mut Out,
     item: ReportItem,
