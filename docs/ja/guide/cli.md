@@ -672,7 +672,7 @@ fune set conditions.orbit.table CRUISE
 fune set conditions.orbit.source table
 ```
 
-ファイルに区間が複数あれば、`--segment 2` のように 1 つ選びます。`--replace` は新しいファイルで同じ表を置き換え、`--label` は表示名を決めます。書式と、取り込めないものは[設計モデル](../../model.md#712-tables-tables-of-states)にあります。
+ファイルに区間が複数あれば、`--segment 2` のように 1 つ選びます。`--replace` は新しいファイルで同じ表を置き換え、`--label` は表示名を決めます。書式と、取り込めないものは[設計モデル](../../model.md#713-tables-tables-of-states)にあります。
 
 ## ネット、ハーネス、定義、図の配置
 

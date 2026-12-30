@@ -672,7 +672,7 @@ fune set conditions.orbit.table CRUISE
 fune set conditions.orbit.source table
 ```
 
-If the file has several segments, choose one with `--segment 2`. `--replace` imports a newer file over the same table, and `--label` sets the display name. The formats and what is refused are in the [design model](../model.md#712-tables-tables-of-states).
+If the file has several segments, choose one with `--segment 2`. `--replace` imports a newer file over the same table, and `--label` sets the display name. The formats and what is refused are in the [design model](../model.md#713-tables-tables-of-states).
 
 ## Nets, harnesses, definitions and diagram layout
 

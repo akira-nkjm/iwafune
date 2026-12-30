@@ -136,7 +136,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - **解析用 JSON の互換性**（解析の入力と出力にある `Trajectory` の表現の話で、設計のファイルではありません。`conditions/orbit.toml` に `span_s` のキーは無く、そこに足すとどの版でも未知のキーとして拒みます）: 旧版は `source = "libration"` の JSON を読めますが `span_s` を無視します。期間を持つ JSON を旧版で実行すると、フェーズの期間または 1 周期が使われ、旧版で保存した結果では期間が消えます。
   - ケプラー専用の解析は`transfer` や `state` と同じく「適用外」と答えます。時系列の解析と `orbit.geometry` は動きます。Sun–Earth L2 では、太陽–探査機–地球の角度は 0°、太陽–地球–探査機の角度は 180° で（太陽と地球は探査機から見て同じ側）、L1 ではその逆です。
     すべての解析結果に `orbit_model` の注記（検査キー。判定は ok）が付き、軌道が暦に載せた CR3BP 軌道で、軌道維持は推定していないことを述べます。
-- `source = "table"` は、`tables/` の状態の表から軌道を取ります（§7.12。`sat_astro::orbit::TableSpec`、`Trajectory::Table`）。ほかの道具で設計した軌道や、外部の暦を使うためのものです。
+- `source = "table"` は、`tables/` の状態の表から軌道を取ります（§7.13。`sat_astro::orbit::TableSpec`、`Trajectory::Table`）。ほかの道具で設計した軌道や、外部の暦を使うためのものです。
 
   ```toml
   [orbit]
@@ -144,7 +144,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   table  = "CRUISE"          # tables/CRUISE.toml and tables/CRUISE.csv
   ```
 
-  - 元期、原点の天体、期間は表が決めるので、`epoch`、`central`、`span` はここに書きません。伝播はせず、行の間の状態は補間します（§7.12）。
+  - 元期、原点の天体、期間は表が決めるので、`epoch`、`central`、`span` はここに書きません。伝播はせず、行の間の状態は補間します（§7.13）。
   - 軌道は **1 回限り**で、行の時刻の範囲だけにあります。**行の範囲の外の時刻はエラーで、延長はしません**。`epoch` が表の外にあるケースは実行できません。フェーズの `duration` が表より長くても軌道は延びず（`state` と同じ）、解析は表の期間を見ます。
   - ケプラー専用の解析は `transfer` や `state` と同じく「適用外」と答えます。時系列の解析と `orbit.geometry` は動きます。
   - `table` が無いか、指した表が使えないときは、理由を付けた入力不足（`conditions.orbit.table`）になります。選択肢は設計にある表です。
@@ -397,7 +397,7 @@ flowchart LR
 | Ground station | 通信解析で使う地上局 | `conditions/ground/<ID>.toml` | ラベル、緯度、経度、高度、最小仰角、バンドごとのアンテナと受信機の値（`[link.<band>]`。§1.1） |
 | Source | 出典の一覧 | `sources/[<dir>/…]<ID>.toml`（§11.1） | 種類（datasheet / measured / analysis / judgement / placeholder）、参照、文書の版、取得日、SHA-256、配布区分、日付、作成者（§7.8） |
 | Requirement | 要求（軽量。平らな一覧） | `requirements/<ID>.toml` | 記述（日本語と英語）、制約する量の次元、制約（方向と値）、量化（全ケース / 名指しのケース）、出典（出典の ID）、確かめるもの（解析の検査またはバジェット）。判定そのものは解析またはバジェットから来ます（§7.9）。外部の検証ツールへ書き出す形式的な判定は、まだ決めていません |
-| Table | 表形式のデータ | `tables/<ID>.csv` + `tables/<ID>.toml` | 時刻ごとの状態（位置と速度。§7.12）。単位、座標系、中心天体は TOML 側で宣言します。属性の値からの参照（曲線と特性表）はまだ読みません |
+| Table | 表形式のデータ | `tables/<ID>.csv` + `tables/<ID>.toml` | 時刻ごとの状態（位置と速度。§7.13）。単位、座標系、中心天体は TOML 側で宣言します。属性の値からの参照（曲線と特性表）はまだ読みません |
 | View | 表示専用の情報（Design の外） | `view/…` | システム図の座標、3D のカメラ |
 
 ### 3.1 種別の役割と状態
@@ -2343,7 +2343,7 @@ range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits
 - 読み書き。`fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` が関節を丸ごと置き換え、`fune part joint <PART> --rm` が外します。範囲は範囲の値と同じ書き方（`min .. max 単位`）です。Op は `SetJoint`（`POST /ops`）で、同じ打った文字列は `POST /ops/from_command`（`part_joint`）でも送れ、どちらも同じファイルになります。GUI のコンポーネントのページには「関節」のセクションがあり、足す・編集・外すで、この文字列をそのまま送ります。`fune part show` と `PartRow.joint` が関節を表示します。取り消しとやり直しはほかの編集と同じです。表は `[pose]` の次、`[mount_points.*]` の前に書き、`fune fmt` はこの形を保ちます。
 - デモ（`fixtures/demo-6u`）。展開式のパドル `SAP_PY` は `sun_tracking` の関節を持ちます。軸 `0 1 0` はパドルの長さの方向（ヒンジから先端へ。部品原点を通る）、`track` は `1 0 0`（セルが向く方向）、範囲は `-90 .. 90 deg` です。`NOMINAL` と `SAFE` は +X を太陽に向けるので、関節は 0° のままです。`MISSION` と `DOWNLINK` はナディア指向で、パドルは太陽の機体座標 X-Z 面内の成分を追います（軸方向の成分は、軸まわりの回転では追えません）。畳んだ `STOWED` 形態は姿勢を置き換え、θ = 0 がその姿勢なので、打ち上げの解析の見出しの結果は変わりません（形態は関節を変えないので、`structure.interference` と `structure.cone_clearance` の可動範囲の走査は、畳んだパドルを範囲いっぱいに回します）。デモの太陽センサは、面が許す限り、パドルが掃く領域と視野から外してあります。`SS_MZ` は −Z の面に、`SS_PX` と `SS_MX` は ±X の面の −Y 側の端にあります。
 
-### 7.12 tables/: 時刻ごとの状態の表
+### 7.13 tables/: 時刻ごとの状態の表
 
 外で設計した軌道（低推力の弧、外部の暦）は、`tables/` に置きます。`tables/<ID>.csv` が数値を持ち、`tables/<ID>.toml` がその意味を書きます。
 
@@ -2745,7 +2745,7 @@ my-sat-design/
 ├── maneuvers/<ID>.toml          # maneuvers (§7.7)
 ├── sources/<ID>.toml            # subdirectories allowed: sources/<dir>/<ID>.toml (§11.1)
 ├── requirements/<ID>.toml       # requirements (§7.9)
-├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.12)
+├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
 ├── view/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)

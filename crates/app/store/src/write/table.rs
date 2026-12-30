@@ -8,7 +8,7 @@ use crate::read::table::{COMPONENTS, MAX_ROWS, TIME};
 use fune_model::design::DataTable;
 use std::fmt::Write;
 
-/// 表のファイルで見出しの表にする表（docs/model.md §7.12）。
+/// 表のファイルで見出しの表にする表（docs/model.md §7.13）。
 const SECTIONS: &[&str] = &["units"];
 
 /// 行の数の上限（これより多い CSV は読み込みで誤りになる）。
