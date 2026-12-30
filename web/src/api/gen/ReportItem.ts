@@ -3,4 +3,4 @@
 /**
  * 書き出す項目。綴りは `--item` と `data.json` の `item` で共通。
  */
-export type ReportItem = "mass" | "mode-power" | "link-budget" | "thermal-result" | "thermal-history" | "power-history" | "joints";
+export type ReportItem = "mass" | "mode-power" | "link-budget" | "thermal-result" | "thermal-history" | "power-history" | "orbit" | "ground-track" | "joints";

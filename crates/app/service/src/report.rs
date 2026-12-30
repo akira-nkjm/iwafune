@@ -1,5 +1,6 @@
 //! 設計書に入れる表と図の書き出し（`fune report export`・`POST /report/export`）。
-//! 質量表・モードごとの電力表・回線バジェットの表・温度の結果表・温度の時間変化の図・発電と電池の時間変化の図を、
+//! 質量表・モードごとの電力表・回線バジェットの表・温度の結果表・温度の時間変化の図・発電と電池の時間変化の図・
+//! 軌道と地上軌跡の図を、
 //! 解析とバジェットの結果から組み立て、`fune-report` が `data.json`・SVG・Typst のモジュールのファイルにする。
 //! 解析の出力は型付きのまま読む（JSON の欄の名前では読まない。`cargo xtask check` の `report_json` が `serde_json` の使用を禁じる）。
 //! **ここは読むだけで、物理も判定も再計算しない**（値は解析・バジェットの結果、整形は `sat_units::format`、判定は解析の判定）。
@@ -15,15 +16,17 @@
 //! | `thermal` | 温度の結果表 |
 //! | `joint` | 関節の表（定義と使う角度）と、可動範囲での重心・主慣性モーメントの範囲（関節のある設計だけが既定で出す） |
 //! | `history` | 温度の時間変化の図・発電と電池の状態の時間変化の図 |
+//! | `orbit` | 軌道の図・地上軌跡の図（中心天体ごと。画面の軌道ビューアと同じ表示から） |
 //! | `values` | 文章から 1 つの値を引くための項目（KPI・部品の質量・質量バジェット） |
 
-use crate::dto::{ReportExport, ReportItem, ReportRequest, ReportUnavailable};
+use crate::dto::{OrbitView, ReportExport, ReportItem, ReportRequest, ReportUnavailable};
 use crate::error::{Result, ServiceError};
 use crate::session::Session;
 use crate::workspace::{Snapshot, Workspace};
 use fune_report::model::{Figure, ReportData, SCHEMA, Table, ValueEntry};
 use fune_report::{ReportLang, build_files};
 use sat_analysis::spec::Analysis;
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 mod column;
@@ -32,6 +35,7 @@ mod history;
 mod joint;
 mod link;
 mod mass;
+mod orbit;
 mod power;
 mod thermal;
 mod values;
@@ -54,12 +58,20 @@ struct Out {
 struct Ctx {
     session: Rc<Session>,
     lang: ReportLang,
+    /// 軌道ビューアの表示（軌道の図と地上軌跡の図が共有する。使うときに 1 回だけ作る）
+    orbit_view: OnceCell<OrbitView>,
 }
 
 impl Ctx {
     /// 書き出す設計（読み込みと検査は済んでいる）。
     fn snapshot(&self) -> &Snapshot {
         self.session.snapshot()
+    }
+
+    /// 軌道ビューアの表示。
+    fn orbit_view(&self) -> &OrbitView {
+        self.orbit_view
+            .get_or_init(|| crate::query::orbit_view::orbit_view(self.snapshot()))
     }
 }
 
@@ -97,13 +109,18 @@ pub fn export(ws: &Workspace, req: &ReportRequest) -> Result<ReportExport> {
     let ctx = Ctx {
         session: session.clone(),
         lang: req.lang,
+        orbit_view: OnceCell::new(),
     };
-    // 項目を指定しなければ全項目。ただし関節の項目は、関節のある設計だけ（関節の無い設計の書き出しは変わらない）
+    // 項目を指定しなければ全項目。ただし、関節の項目は関節のある設計だけ、地上軌跡は地上軌跡のある設計だけ
     let items: Vec<ReportItem> = ReportItem::ALL
         .into_iter()
         .filter(|i| {
             if req.items.is_empty() {
-                *i != ReportItem::Joints || joint::has_joints(&ctx)
+                match i {
+                    ReportItem::Joints => joint::has_joints(&ctx),
+                    ReportItem::GroundTrack => orbit::has_ground_track(&ctx),
+                    _ => true,
+                }
             } else {
                 req.items.contains(i)
             }
@@ -151,6 +168,14 @@ fn build_item(ctx: &Ctx, item: ReportItem, cases: &[Option<String>], out: &mut O
         ReportItem::ThermalResult => each(cases, |c| thermal::build(ctx, c, out)),
         ReportItem::ThermalHistory => each(cases, |c| history::thermal(ctx, c, out)),
         ReportItem::PowerHistory => each(cases, |c| history::power(ctx, c, out)),
+        ReportItem::Orbit => {
+            orbit::orbits(ctx, out);
+            Ok(())
+        }
+        ReportItem::GroundTrack => {
+            orbit::ground_tracks(ctx, out);
+            Ok(())
+        }
         ReportItem::Joints => {
             each(cases, |c| joint::build(ctx, c, out))?;
             joint::build_mass(ctx, out)

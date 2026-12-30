@@ -60,16 +60,17 @@ pub fn parse_flybys(m: &Maneuver) -> Vec<Result<(CentralBody, Epoch), String>> {
 /// `after` でつながらないマヌーバも、実行の順で先に来たものが替えた天体を引き継ぐ。
 pub fn central_before(design: &Design, m: &Maneuver) -> CentralBody {
     // 始めの軌道の中心天体は、設計の軌道の読み手（`context`）に聞く（出どころ ごとに決め方が違う）
-    let mut central = design_orbit_central(design);
-    for prev in design.ordered_maneuvers() {
-        if prev.id == m.id {
-            break;
-        }
-        if let Some(b) = prev.target.body {
-            central = central_body(b);
-        }
-    }
-    central
+    central_changed_before(design, m).unwrap_or_else(|| design_orbit_central(design))
+}
+
+/// `m` より前のマヌーバが替えた中心天体（どれも替えていなければ `None` で、設計の軌道の中心天体のまま）。
+pub(crate) fn central_changed_before(design: &Design, m: &Maneuver) -> Option<CentralBody> {
+    design
+        .ordered_maneuvers()
+        .into_iter()
+        .take_while(|prev| prev.id != m.id)
+        .filter_map(|prev| prev.target.body.map(central_body))
+        .last()
 }
 
 /// 日付つきの遷移の診断（暦を要るものと日付の読み方）。`transfer` の無いマヌーバは見ない。

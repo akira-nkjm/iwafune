@@ -60,12 +60,7 @@ pub(crate) fn modal_fem_with_mass(
     let ties = Ties::read(ctx, &panels, &frames.frames, &mut m);
     let lumped = lumped(ctx, &ties, mass, &mut m);
     let support = support(ctx, &mut m);
-    let settings = ctx
-        .design
-        .analysis
-        .structure
-        .as_ref()
-        .and_then(|s| s.modal.as_ref());
+    let settings = ctx.structure_settings().and_then(|s| s.modal.as_ref());
     let mesh_size = setting_opt(
         &dims::STRUCTURE_MODAL_MESH_SIZE,
         &[],
@@ -165,10 +160,7 @@ impl Ties {
     ) -> Self {
         let modelled: BTreeSet<String> = panels.iter().map(|p| p.id.clone()).collect();
         let tie = ctx
-            .design
-            .analysis
-            .structure
-            .as_ref()
+            .structure_settings()
             .and_then(|s| s.modal.as_ref())
             .map(|s| &s.tie);
         let mut overrides = Vec::new();
@@ -177,7 +169,7 @@ impl Ties {
                 .setting_path()
                 .child(&["modal", "tie", part]);
             ctx.note(path.clone());
-            if !ctx.resolved.parts.contains_key(part.as_str()) {
+            if !ctx.part(part.as_str()).is_some() {
                 m.push(path, format!("`{part}` is not a part of the design"));
             } else if !modelled.contains(panel) {
                 m.push(
@@ -200,7 +192,7 @@ impl Ties {
         if let Some((_, panel)) = self.overrides.iter().find(|(p, _)| p == part) {
             return Some(Tie::Panel(panel.clone()));
         }
-        ctx.resolved
+        ctx.mounted(part)
             .mount_ancestors(part)
             .into_iter()
             .find_map(|a| {
@@ -223,9 +215,7 @@ fn lumped(
 ) -> Vec<ModalFemLumped> {
     let mut rows = Vec::new();
     for p in ctx
-        .resolved
-        .parts
-        .values()
+        .parts()
         .filter(|p| p.role != Some(Role::Structure) && !ties.modelled.contains(&p.id))
     {
         let dry = mass_or_missing(ctx, p, m);
@@ -273,7 +263,7 @@ fn lumped(
 /// どこにも種類が無ければ足りない入力（黙った既定値は置かない）。綴りの意味は解析（`ModalFemSupport::from_launch_kind`）が持つ。
 fn support(ctx: &Context<'_>, m: &mut MissingInputs) -> Option<ModalFemSupport> {
     let values = LaunchValues::new(ctx);
-    let launch = ctx.design.conditions.launch.as_ref();
+    let launch = ctx.launch_settings();
     let set = values.text_set(&[
         (
             attr::CONSTRAINT,

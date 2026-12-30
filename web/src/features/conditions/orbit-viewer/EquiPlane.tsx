@@ -1,7 +1,14 @@
+import { House, ZoomIn, ZoomOut } from "lucide-react";
 import { useId } from "react";
+import { useT } from "@/i18n";
+import { ViewHelp } from "@/kit/view/ViewHelp";
+import { ViewButton, ViewToolbar } from "@/kit/view/ViewToolbar";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
+import { NOTCH_ZOOM_STEP } from "@/lib/wheel-input";
 import { useFormatted } from "@/quantity/use-formatted";
+import { inWindow } from "./plane-window";
 import { edgeArrow, niceTicks, type Pt, type Window } from "./rotating-model";
+import { usePlaneWindow } from "./use-plane-window";
 import type { EclipseLine } from "./view-model";
 
 /** 描く区間 1 つ分の軌跡（回転座標系の x–y 平面） */
@@ -27,6 +34,13 @@ export interface PlaneBody {
   point: Pt | null;
 }
 
+/** 見通しの線（宇宙機から地球へ）。`blocked` なら間の天体に隠れている（破線） */
+export interface PlaneSight {
+  from: Pt;
+  to: Pt;
+  blocked: boolean;
+}
+
 export interface EquiPlaneProps {
   layers: readonly PlaneLayer[];
   /** 原点のまわりを回る天体の軌跡（輪） */
@@ -40,6 +54,8 @@ export interface EquiPlaneProps {
   bodies?: readonly PlaneBody[];
   /** 時刻の衛星（その区間の色） */
   satellite: { point: Pt; tone: Tone } | null;
+  sight?: PlaneSight | null;
+  /** 軌跡に合わせた窓（利用者が動かすまでの窓と、「ホームポジション」で戻る窓） */
   window: Window;
   /** 図の読み上げ名と軸の名前 */
   label: string;
@@ -55,10 +71,13 @@ const VIEW_W = PAD.left + PLOT + PAD.right;
 const VIEW_H = PAD.top + PLOT + PAD.bottom;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
+const BOX = { left: PAD.left, top: PAD.top, size: PLOT, viewWidth: VIEW_W };
+
 /**
  * x–y 平面の図（SVG。回転座標系の図と日心の図が共有する）: 原点の天体・組のもう一方の天体の向き（図の外なら縁へ向けた矢印）・
  * そのほかの天体・輪（天体の軌跡）・描く区間の軌跡（蝕の区間は軌跡の下の帯）・印・時刻の衛星。
- * x と y は同じ縮尺。軸の目盛りの距離は `useFormatted`（API の整形）。点は API の位置 [m] をそのまま図の座標に写す。
+ * x と y は同じ縮尺。窓はドラッグ・ホイール・右上のボタンで動かせる（`usePlaneWindow`）。名前は窓の中のものだけ出す。
+ * 軸の目盛りの距離は `useFormatted`（API の整形）。点は API の位置 [m] をそのまま図の座標に写す。
  */
 export function EquiPlane({
   layers,
@@ -68,12 +87,14 @@ export function EquiPlane({
   partner = null,
   bodies = [],
   satellite,
-  window: w,
+  sight = null,
+  window: fit,
   label,
   axes,
   testPrefix,
 }: EquiPlaneProps) {
   const clip = useId().replace(/:/g, "");
+  const { svg, window: w, moved, zoomBy, home, handlers } = usePlaneWindow(fit, BOX);
   const k = PLOT / (2 * w.half);
   const px = (x: number) => PAD.left + (x - w.cx + w.half) * k;
   const py = (y: number) => PAD.top + (w.cy + w.half - y) * k;
@@ -82,153 +103,216 @@ export function EquiPlane({
   const yTicks = niceTicks(w.cy - w.half, w.cy + w.half);
   const [ox, oy] = [px(0), py(0)];
   const arrow = partner?.point ? edgeArrow([0, 0], partner.point, w) : null;
+  const seen = (p: Pt | null | undefined): p is Pt => !!p && inWindow(w, p);
   return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-      className="h-auto w-full bg-panel-2"
-      data-testid={`${testPrefix}-plane`}
-    >
-      <defs>
-        <clipPath id={clip}>
-          <rect x={PAD.left} y={PAD.top} width={PLOT} height={PLOT} />
-        </clipPath>
-      </defs>
-      <g fontSize={10} fill={uiVar.ink3}>
-        {xTicks.map((v) => (
-          <g key={`x${v}`}>
-            <line x1={px(v)} x2={px(v)} y1={PAD.top} y2={PAD.top + PLOT} stroke={uiVar.tick} />
-            <TickText x={px(v)} y={PAD.top + PLOT + 13} anchor="middle" si={v} />
-          </g>
-        ))}
-        {yTicks.map((v) => (
-          <g key={`y${v}`}>
-            <line x1={PAD.left} x2={PAD.left + PLOT} y1={py(v)} y2={py(v)} stroke={uiVar.tick} />
-            <TickText x={PAD.left - 5} y={py(v) + 3.5} anchor="end" si={v} />
-          </g>
-        ))}
-        <text x={PAD.left + PLOT / 2} y={VIEW_H - 3} textAnchor="middle">
-          {axes.x}
-        </text>
-        <text transform={`translate(11 ${PAD.top + PLOT / 2}) rotate(-90)`} textAnchor="middle">
-          {axes.y}
-        </text>
-      </g>
-      <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round">
-        <line x1={PAD.left} x2={PAD.left + PLOT} y1={oy} y2={oy} stroke={uiVar.ink4} />
-        <line x1={ox} x2={ox} y1={PAD.top} y2={PAD.top + PLOT} stroke={uiVar.ink4} />
-        {rings.map((pts, i) => (
-          <polyline
-            // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-            key={i}
-            data-testid={`${testPrefix}-ring`}
-            points={line(pts)}
-            stroke={uiVar.ink4}
-            strokeWidth={1}
-            strokeDasharray="4 3"
-          />
-        ))}
-        {layers.map((l) => (
-          <g key={l.index}>
-            {l.eclipses.map((e, i) => (
-              <polyline
-                // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-                key={i}
-                points={line(e.points)}
-                stroke={uiVar.ink}
-                strokeWidth={6}
-                opacity={e.kind === "umbra" ? 0.5 : 0.2}
-              />
-            ))}
-            <polyline
-              data-testid={`${testPrefix}-path`}
-              points={line(l.points)}
-              stroke={toneVar[l.tone]}
-              strokeWidth={1.75}
-            />
-          </g>
-        ))}
-        <circle
-          cx={ox}
-          cy={oy}
-          r={Math.max(origin.radius * k, 3)}
-          fill={origin.tone ? toneVar[origin.tone] : uiVar.ink4}
-          fillOpacity={origin.tone ? 1 : 0.35}
-          stroke={uiVar.ink3}
-        />
-        {bodies.map(
-          (b) =>
-            b.point && (
-              <circle
-                key={b.key}
-                data-testid={`${testPrefix}-body`}
-                cx={r1(px(b.point[0]))}
-                cy={r1(py(b.point[1]))}
-                r={4}
-                fill={uiVar.ink3}
-                stroke={uiVar.ink}
-              />
-            ),
-        )}
-        {partner?.point && !arrow && (
-          <circle cx={px(partner.point[0])} cy={py(partner.point[1])} r={5} fill={uiVar.ink3} />
-        )}
-        {arrow && (
-          <Arrow from={[ox, oy]} to={[px(arrow[0]), py(arrow[1])]} testPrefix={testPrefix} />
-        )}
-        {marks.map((mk) => (
-          <path
-            key={mk.key}
-            data-testid={`${testPrefix}-mark`}
-            d={`M${px(mk.point[0])} ${py(mk.point[1]) - 5}l5 5l-5 5l-5 -5Z`}
-            fill={uiVar.ink}
-          />
-        ))}
-        {satellite && (
-          <circle
-            data-testid={`${testPrefix}-satellite`}
-            cx={r1(px(satellite.point[0]))}
-            cy={r1(py(satellite.point[1]))}
-            r={5}
-            fill={toneVar[satellite.tone]}
-            stroke={uiVar.ink}
-            strokeWidth={1.5}
-          />
-        )}
-      </g>
-      <g fontSize={10} fill={uiVar.ink}>
-        <text x={ox + 6} y={oy - 6}>
-          {origin.name}
-        </text>
-        {bodies.map(
-          (b) =>
-            b.point && (
-              <text key={b.key} x={px(b.point[0]) + 7} y={py(b.point[1]) - 6}>
-                {b.name}
-              </text>
-            ),
-        )}
-        {partner && (
-          <PartnerLabel
-            testPrefix={testPrefix}
-            name={partner.name}
-            at={
-              arrow
-                ? [px(arrow[0]), py(arrow[1])]
-                : partner.point
-                  ? [px(partner.point[0]), py(partner.point[1])]
-                  : null
-            }
-          />
-        )}
-        {marks.map((mk) => (
-          <text key={mk.key} x={px(mk.point[0]) + 8} y={py(mk.point[1]) + 3.5}>
-            {mk.name}
+    <div className="relative">
+      <PlaneToolbar moved={moved} onZoom={zoomBy} onHome={home} />
+      <svg
+        ref={svg}
+        {...handlers}
+        role="img"
+        aria-label={label}
+        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+        className="h-auto w-full cursor-grab touch-none select-none bg-panel-2 active:cursor-grabbing"
+        data-testid={`${testPrefix}-plane`}
+      >
+        <defs>
+          <clipPath id={clip}>
+            <rect x={PAD.left} y={PAD.top} width={PLOT} height={PLOT} />
+          </clipPath>
+        </defs>
+        <g fontSize={10} fill={uiVar.ink3}>
+          {xTicks.map((v) => (
+            <g key={`x${v}`}>
+              <line x1={px(v)} x2={px(v)} y1={PAD.top} y2={PAD.top + PLOT} stroke={uiVar.tick} />
+              <TickText x={px(v)} y={PAD.top + PLOT + 13} anchor="middle" si={v} />
+            </g>
+          ))}
+          {yTicks.map((v) => (
+            <g key={`y${v}`}>
+              <line x1={PAD.left} x2={PAD.left + PLOT} y1={py(v)} y2={py(v)} stroke={uiVar.tick} />
+              <TickText x={PAD.left - 5} y={py(v) + 3.5} anchor="end" si={v} />
+            </g>
+          ))}
+          <text x={PAD.left + PLOT / 2} y={VIEW_H - 3} textAnchor="middle">
+            {axes.x}
           </text>
-        ))}
-      </g>
-    </svg>
+          <text transform={`translate(11 ${PAD.top + PLOT / 2}) rotate(-90)`} textAnchor="middle">
+            {axes.y}
+          </text>
+        </g>
+        <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round">
+          <line x1={PAD.left} x2={PAD.left + PLOT} y1={oy} y2={oy} stroke={uiVar.ink4} />
+          <line x1={ox} x2={ox} y1={PAD.top} y2={PAD.top + PLOT} stroke={uiVar.ink4} />
+          {rings.map((pts, i) => (
+            <polyline
+              // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+              key={i}
+              data-testid={`${testPrefix}-ring`}
+              points={line(pts)}
+              stroke={uiVar.ink4}
+              strokeWidth={1}
+              strokeDasharray="4 3"
+            />
+          ))}
+          {layers.map((l) => (
+            <g key={l.index}>
+              {l.eclipses.map((e, i) => (
+                <polyline
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+                  key={i}
+                  points={line(e.points)}
+                  stroke={uiVar.ink}
+                  strokeWidth={6}
+                  opacity={e.kind === "umbra" ? 0.5 : 0.2}
+                />
+              ))}
+              <polyline
+                data-testid={`${testPrefix}-path`}
+                points={line(l.points)}
+                stroke={toneVar[l.tone]}
+                strokeWidth={1.75}
+              />
+            </g>
+          ))}
+          {sight && (
+            <SightLine from={sight.from} to={sight.to} blocked={sight.blocked} px={px} py={py} />
+          )}
+          <circle
+            cx={ox}
+            cy={oy}
+            r={Math.max(origin.radius * k, 3)}
+            fill={origin.tone ? toneVar[origin.tone] : uiVar.ink4}
+            fillOpacity={origin.tone ? 1 : 0.35}
+            stroke={uiVar.ink3}
+          />
+          {bodies.map(
+            (b) =>
+              b.point && (
+                <circle
+                  key={b.key}
+                  data-testid={`${testPrefix}-body`}
+                  cx={r1(px(b.point[0]))}
+                  cy={r1(py(b.point[1]))}
+                  r={4}
+                  fill={uiVar.ink3}
+                  stroke={uiVar.ink}
+                />
+              ),
+          )}
+          {partner?.point && !arrow && (
+            <circle cx={px(partner.point[0])} cy={py(partner.point[1])} r={5} fill={uiVar.ink3} />
+          )}
+          {arrow && (
+            <Arrow from={[ox, oy]} to={[px(arrow[0]), py(arrow[1])]} testPrefix={testPrefix} />
+          )}
+          {marks.map((mk) => (
+            <path
+              key={mk.key}
+              data-testid={`${testPrefix}-mark`}
+              d={`M${px(mk.point[0])} ${py(mk.point[1]) - 5}l5 5l-5 5l-5 -5Z`}
+              fill={uiVar.ink}
+            />
+          ))}
+          {satellite && (
+            <circle
+              data-testid={`${testPrefix}-satellite`}
+              cx={r1(px(satellite.point[0]))}
+              cy={r1(py(satellite.point[1]))}
+              r={5}
+              fill={toneVar[satellite.tone]}
+              stroke={uiVar.ink}
+              strokeWidth={1.5}
+            />
+          )}
+        </g>
+        <g fontSize={10} fill={uiVar.ink}>
+          {seen([0, 0]) && (
+            <text x={ox + 6} y={oy - 6}>
+              {origin.name}
+            </text>
+          )}
+          {bodies.map(
+            (b) =>
+              seen(b.point) && (
+                <text key={b.key} x={px(b.point[0]) + 7} y={py(b.point[1]) - 6}>
+                  {b.name}
+                </text>
+              ),
+          )}
+          {partner && (
+            <PartnerLabel
+              testPrefix={testPrefix}
+              name={partner.name}
+              at={
+                arrow
+                  ? [px(arrow[0]), py(arrow[1])]
+                  : seen(partner.point)
+                    ? [px(partner.point[0]), py(partner.point[1])]
+                    : null
+              }
+            />
+          )}
+          {marks
+            .filter((mk) => seen(mk.point))
+            .map((mk) => (
+              <text key={mk.key} x={px(mk.point[0]) + 8} y={py(mk.point[1]) + 3.5}>
+                {mk.name}
+              </text>
+            ))}
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+/** 図の右上の、縮小・拡大・ホームポジション（軌跡に合わせた窓へ）・操作の案内。3D の図と同じ並び */
+function PlaneToolbar({
+  moved,
+  onZoom,
+  onHome,
+}: {
+  moved: boolean;
+  onZoom: (factor: number) => void;
+  onHome: () => void;
+}) {
+  const L = useT().systems.layout3d;
+  return (
+    <ViewToolbar className="absolute top-3 right-3 bg-panel/90">
+      <ViewButton label={L.zoomOut} onClick={() => onZoom(1 / NOTCH_ZOOM_STEP)}>
+        <ZoomOut size={14} aria-hidden />
+      </ViewButton>
+      <ViewButton label={L.zoomIn} onClick={() => onZoom(NOTCH_ZOOM_STEP)}>
+        <ZoomIn size={14} aria-hidden />
+      </ViewButton>
+      <ViewButton label={L.home} disabled={!moved} onClick={onHome}>
+        <House size={14} aria-hidden />
+      </ViewButton>
+      <ViewHelp view="plane" />
+    </ViewToolbar>
+  );
+}
+
+/** 見通しの線（隠れている間は赤い破線） */
+function SightLine({
+  from,
+  to,
+  blocked,
+  px,
+  py,
+}: PlaneSight & { px: (x: number) => number; py: (y: number) => number }) {
+  return (
+    <line
+      data-testid="sight-line"
+      data-blocked={blocked}
+      x1={px(from[0])}
+      y1={py(from[1])}
+      x2={px(to[0])}
+      y2={py(to[1])}
+      stroke={blocked ? toneVar.red : uiVar.ink3}
+      strokeWidth={1}
+      strokeDasharray={blocked ? "3 4" : undefined}
+    />
   );
 }
 
