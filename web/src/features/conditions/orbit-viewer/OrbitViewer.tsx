@@ -78,7 +78,9 @@ function ViewerEmpty({ view, design }: { view: OrbitView; design: DesignView | u
     return (
       <div className="flex flex-col gap-3">
         <Empty>{m.none}</Empty>
-        <UndatedManeuvers view={view} />
+        <div className="max-w-xl">
+          <UndatedManeuvers view={view} />
+        </div>
       </div>
     );
   return (
