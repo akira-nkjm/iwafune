@@ -2383,11 +2383,11 @@ time,x,y,z,vx,vy,vz
 | `table.unusable` | error | 単位の次元が違う、`epoch` か日時を読めない、または時刻が昇順でない |
 | `table.velocity_mismatch` | warning | 2 つの行の間の位置の変化が、速度から求めた移動と 10% を超えて違う。速度の単位か列の誤り、または行の間隔が粗すぎる |
 
-取り込み: `fune table import <ID> <file> [--label …] [--segment N] [--replace]` は、CCSDS OEM（Orbit Ephemeris Message、KVN の文字の形式）のファイルを、この 2 つのファイルに変換します（Op は `import_table`。HTTP では `POST /ops/from_command` の `table_import` で、ファイルの本文を送ります）。解析が OEM のファイルを読むことはありません。表で表せないものは、近いもので置き換えずに、理由を付けて断ります。
+取り込み: `fune table import <ID> <file> [--label …] [--segment N] [--replace]` は、CCSDS OEM（Orbit Ephemeris Message、KVN の文字の形式）のファイルを、この CSV と TOML に変換します（Op は `import_table`。HTTP では `POST /ops/from_command` の `table_import` で、ファイルの本文を送ります）。解析が OEM のファイルを読むことはありません。表で表せないものは、近いもので置き換えずに、理由を付けて断ります。
 
 - 座標系: `EME2000`、`J2000`、`ICRF`、`GCRF`。どれも J2000 平均赤道とみなします（向きの差は 0.03 秒角未満）。
 - 原点（`CENTER_NAME`）: 太陽、月、惑星。重心は断ります。
-- 時刻系: `UTC` と、`TAI`、`TT`、`TDB`、`GPS`。後の 4 つは TAI − UTC = 37 s で UTC に直します。この値は 2017-01-01 からのものなので、それより前の日付は断ります。
+- 時刻系: `UTC` と、`TAI`、`TT`、`TDB`、`GPS`。UTC 以外は TAI − UTC = 37 s で UTC に直します。この値は 2017-01-01 からのものなので、それより前の日付は断ります。
 - 区間: 表は 1 つの区間です。区間の境をまたいで補間してはいけないためです。区間が複数あるファイルでは `--segment` が要り、書かなければ一覧を示します。
 - `USEABLE_START_TIME` と `USEABLE_STOP_TIME` の外の行は取り込みません。加速度、共分散、ファイルが指定する補間の方法は使いません。XML の形式は読みません。
 
