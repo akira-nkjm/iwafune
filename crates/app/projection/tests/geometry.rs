@@ -140,6 +140,43 @@ fn unreadable_values_are_listed_instead_of_being_guessed() {
     assert_eq!(missing, ["BAD.heat_fraction", "BAD.size"]);
 }
 
+/// 有限でない数は、JSON で理由の無い `null` にならないように、値を出さずに名指しする。
+#[test]
+fn numbers_that_are_not_finite_are_listed() {
+    let bad = "kind = \"unit\"\n[attr]\nmass = { value = inf, unit = \"kg\" }\nsize = { x = nan, y = 1.0, z = 1.0, unit = \"m\" }\nspecific_heat = { value = nan, unit = \"J/(kg*K)\" }\ntemp_op = { min = -inf, max = 50.0, unit = \"degC\" }\nabsorptivity = nan\nemissivity = 0.8\n";
+    let (parts, mut missing) = export(&design(&[("parts/BAD.toml", bad)]), None);
+    let part = &parts["BAD"];
+    assert_eq!((part.mass, part.size, part.shape), (None, None, None));
+    assert_eq!((part.specific_heat, part.temp_op), (None, None));
+    assert_eq!(
+        (part.optics.absorptivity, part.optics.emissivity),
+        (None, Some(0.8))
+    );
+    missing.sort();
+    assert_eq!(
+        missing,
+        [
+            "BAD.absorptivity",
+            "BAD.mass",
+            "BAD.size",
+            "BAD.specific_heat",
+            "BAD.temp_op"
+        ]
+    );
+}
+
+/// 一部の状態だけ電力の単位が誤っていても、読めた状態だけを発熱の表に見せない。
+#[test]
+fn a_state_whose_power_cannot_be_read_leaves_no_heat() {
+    let unit = UNIT.replace(
+        "on = { value = 10.0, unit = \"W\" }",
+        "on = { value = 10.0, unit = \"kg\" }",
+    );
+    let (parts, missing) = export(&design(&[("parts/UNIT.toml", &unit)]), None);
+    assert!(parts["UNIT"].dissipation.is_none());
+    assert_eq!(missing, ["UNIT.power"]);
+}
+
 /// 熱の設定に表面材を書いた部品は、面積割合と α/ε を並べる。
 #[test]
 fn coatings_come_from_the_thermal_settings() {
@@ -156,6 +193,11 @@ fn coatings_come_from_the_thermal_settings() {
     );
     assert_eq!((c.area_fraction.value(), optics.absorptivity), (1.0, None));
     assert!(parts["UNIT"].optics.coatings.is_empty());
+
+    let bad = thermal.replace("0.85", "nan");
+    let (parts, missing) = export(&design(&[("analysis/thermal.toml", &bad)]), None);
+    assert!(parts["PANEL"].optics.coatings.is_empty());
+    assert_eq!(missing, ["analysis.thermal.coating.white"]);
 }
 
 /// 読めない位置・無い取付先・無い取付点・取付の循環は、代わりの値で置いたことを、書いてある所で名指しする。
@@ -172,6 +214,10 @@ fn a_pose_that_falls_back_is_listed() {
             "UNIT.pose",
         ),
         (
+            unit(at, "position = { x = nan, y = 0.0, z = 0.0 }"),
+            "UNIT.pose",
+        ),
+        (
             unit(at, "orientation = { w = 2.0, x = 0.0, y = 0.0, z = 0.0 }"),
             "UNIT.pose",
         ),
@@ -183,7 +229,9 @@ fn a_pose_that_falls_back_is_listed() {
         (unit("on = \"PANEL\"", "on = \"UNIT\""), "UNIT.mount"),
     ] {
         let (parts, missing) = export(&design(&[("parts/UNIT.toml", &text)]), None);
-        assert!(parts.contains_key("UNIT"));
+        let unit = &parts["UNIT"];
+        assert!(unit.position.iter().all(|v| v.is_finite()), "{text}");
+        assert!(unit.orientation.iter().all(|v| v.is_finite()), "{text}");
         assert_eq!(missing, [path], "{text}");
     }
 }

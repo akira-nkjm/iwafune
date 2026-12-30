@@ -6,7 +6,7 @@ use crate::chain::chain;
 use crate::design::{Configuration, Design, EntityKey, Part, Pose, position_unit};
 use crate::diagnostic::Diagnostic;
 use crate::target::Target;
-use crate::value::units::expect_dimension;
+use crate::value::units::{expect_dimension, to_si};
 
 /// 部品 `part` の置き場所を決めるもののうち、解決が代わりの値（0・恒等・取付先なし）に置き換えた書き方の診断: 自分の取付先・取付点・循環、
 /// 自分を付ける取付点の姿勢、形態 `configuration`（`None` は基準）で有効な自分の姿勢。取付先の部品の分は、その部品で見る。
@@ -120,14 +120,21 @@ fn mount_cycle(design: &Design, part: &Part) -> bool {
 /// `target` は診断の対象。**姿勢の検査はここだけ**（形態の検査も使う）。
 fn check_pose(ctx: &mut Ctx, entity: &EntityKey, keys: &[&str], target: &Target, pose: &Pose) {
     let target = || Some(target.clone());
-    if let Some(p) = &pose.position
-        && let Err(e) = expect_dimension(position_unit(p), "Length")
-    {
-        let code = match e {
-            crate::value::ValueError::Dimension { .. } => "unit.dimension",
-            _ => "unit.parse",
-        };
-        ctx.error(code, entity, keys, target(), e.to_string());
+    if let Some(p) = &pose.position {
+        let unit = position_unit(p);
+        if let Err(e) = expect_dimension(unit, "Length") {
+            let code = match e {
+                crate::value::ValueError::Dimension { .. } => "unit.dimension",
+                _ => "unit.parse",
+            };
+            ctx.error(code, entity, keys, target(), e.to_string());
+        } else if [p.x, p.y, p.z]
+            .iter()
+            .any(|v| !to_si(*v, unit).is_ok_and(f64::is_finite))
+        {
+            let message = "Every component of the position must be a finite number";
+            ctx.error("vector.not_finite", entity, keys, target(), message);
+        }
     }
     if let Some(q) = &pose.orientation {
         let norm = (q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z).sqrt();

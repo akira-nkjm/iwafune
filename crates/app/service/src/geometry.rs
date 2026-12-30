@@ -44,9 +44,11 @@ pub fn export(ws: &Workspace, q: &GeometryQuery) -> Result<GeometryExport> {
     })
 }
 
-/// 書き出し先 `path` が設計のファイルの置き場所なら断る（設計の編集は Op だけが行い、書き出しで置き換えると設計の内容を失う）。
+/// 書き出し先 `path` が設計のファイルの置き場所か、設計のファイルのリンク先なら断る（設計の編集は Op だけが行い、書き出しで
+/// 置き換えると設計の内容を失う）。
 pub fn refuse_design_file(ws: &Workspace, path: &Path) -> Result<()> {
-    let design = ws.snapshot()?.design;
+    let snapshot = ws.snapshot()?;
+    let design = snapshot.design;
     let root = located(&ws.root().join("fune.toml"));
     let is_design = |full: &Path| {
         let rel = root.parent().and_then(|root| full.strip_prefix(root).ok());
@@ -55,10 +57,18 @@ pub fn refuse_design_file(ws: &Workspace, path: &Path) -> Result<()> {
             is_design_file(&design, &names.join("/"))
         })
     };
+    let read_from = |full: &Path| {
+        let mut files = snapshot.files.paths().map(|rel| ws.root().join(rel));
+        files.any(|file| file.canonicalize().is_ok_and(|real| real == full))
+    };
     // 置き先の名前そのものと、リンクや大文字小文字の違いをたどった先の両方を見る
-    if is_design(&located(path)) || path.canonicalize().is_ok_and(|full| is_design(&full)) {
+    if is_design(&located(path))
+        || path
+            .canonicalize()
+            .is_ok_and(|full| is_design(&full) || read_from(&full))
+    {
         return Err(ServiceError::InvalidInput(format!(
-            "{} is a place for a design file, so the export does not write there. Choose another file, for example exports/geometry.json",
+            "{} is a design file or a place for one, so the export does not write there. Choose another file, for example exports/geometry.json",
             path.display()
         )));
     }

@@ -926,7 +926,7 @@ $ fune geometry export --out exports/geometry.json
 
 | Option | Meaning |
 |---|---|
-| `--out <FILE>` | File to write. A file of the design, such as `fune.toml`, is refused. Without it, the document goes to standard output |
+| `--out <FILE>` | File to write. A file of the design, such as `fune.toml`, is refused, and so is the file that a symbolic link in the design points to. Without it, the document goes to standard output |
 | `--configuration <ID>` | Place the parts as in this configuration. Without it, the parts' own poses |
 
 The format is provisional and is described in [Geometry export](../geometry.md).
