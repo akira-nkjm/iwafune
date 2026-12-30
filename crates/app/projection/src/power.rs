@@ -14,13 +14,12 @@ use sat_analysis::power::energy_balance::{
     EnergyBalance, EnergyBalanceBattery, EnergyBalanceCase, EnergyBalanceLoad,
 };
 use sat_analysis::power::mode_load::ModeLoadPart;
-use sat_analysis::power::solar::{SolarAlbedo, SolarArray, SolarPanel};
+use sat_analysis::power::solar::{JointLaws, SolarAlbedo, SolarArray, SolarPanel};
 use sat_analysis::power::solar_sunlit::{SolarSunlitCase, SolarSunlitSun};
 use sat_analysis::power::{
     EnergyBalanceInput, ModeLoadInput, OrbitGenerationInput, SolarSunlitInput,
 };
 use sat_analysis::spec::{Analysis, SamplingSpan};
-use sat_astro::timeline::TimelineSpec;
 use sat_units::typed::{Area, Dimensionless, Energy, Fraction, Power, Time, Voltage};
 use std::collections::BTreeSet;
 
@@ -184,7 +183,7 @@ fn power_key(keys: &[&str]) -> fune_model::path::SettingPath {
 /// `power.solar_sunlit`: 姿勢則を持つモードごとに 1 ケース（軌道の時系列で日照中を評価）。
 pub fn solar_sunlit(ctx: &Context<'_>) -> Result<SolarSunlitInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let array = solar_array(ctx, &mut m);
+    let array = solar_array(&ctx.with_joint_mode(None), &mut m);
     let mut cases = Vec::new();
     let modes = timeline::modes_with_law(ctx);
     if modes.is_empty() {
@@ -203,6 +202,7 @@ pub fn solar_sunlit(ctx: &Context<'_>) -> Result<SolarSunlitInput, MissingInputs
                 sun: SolarSunlitSun::Timeline {
                     timeline: Box::new(t),
                 },
+                joint_laws: joints::laws_in(ctx, &mode, &array, &mut m),
             });
         }
     }
@@ -237,10 +237,11 @@ pub(crate) fn energy_balance_with_modes(
     extra_modes: &[String],
 ) -> Result<EnergyBalanceInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let array = solar_array(ctx, &mut m);
+    let main_mode = attitude_mode(ctx, EnergyBalance::ID)?;
+    let array = solar_array(&ctx.with_joint_mode(main_mode.as_deref()), &mut m);
     let loads = mode_load_input(ctx, &mut m);
     let mode = timeline::case_mode_id(ctx);
-    let t = attitude_timeline(ctx, EnergyBalance::ID, &mut m)?;
+    let t = timeline::timeline(ctx, main_mode.as_deref(), power_orbits(ctx), &mut m);
     let batteries = batteries(ctx, &mut m);
     let cases: Vec<EnergyBalanceCase> = ctx
         .ordered_modes()
@@ -269,6 +270,7 @@ pub(crate) fn energy_balance_with_modes(
             .collect()
     });
     let mode_attitudes = mode_law_map(ctx, used.as_ref(), &mut m);
+    let mode_joint_laws = mode_joint_laws(ctx, &array, used.as_ref(), &mut m);
     m.finish(|| {
         Some(EnergyBalanceInput {
             timeline: t?,
@@ -283,6 +285,7 @@ pub(crate) fn energy_balance_with_modes(
             sequence_timing,
             base_mode,
             mode_attitudes,
+            mode_joint_laws,
         })
     })
 }
@@ -316,12 +319,9 @@ fn base_mode(ctx: &Context<'_>) -> Option<String> {
     )
 }
 
-/// 電力収支と逆算の上段の時系列。既定ケースから借りるのは姿勢則のモードだけで、β・周回数などは元の ctx を使う。
-fn attitude_timeline(
-    ctx: &Context<'_>,
-    analysis: &str,
-    m: &mut MissingInputs,
-) -> Result<Option<TimelineSpec>, MissingInputs> {
+/// 電力収支と逆算の上段のモード（時系列の姿勢則と、太陽電池の組の関節の則が従う）。既定ケースから借りるのはこのモードだけで、
+/// β・周回数などは元の ctx を使う。
+fn attitude_mode(ctx: &Context<'_>, analysis: &str) -> Result<Option<String>, MissingInputs> {
     ctx.read_default_case(analysis);
     let (attitude_case, _) = crate::case_policy::effective_case(
         Some(ctx.design),
@@ -329,13 +329,26 @@ fn attitude_timeline(
         ctx.case.map(|c| c.id.as_str()),
     );
     let attitude_ctx = ctx.for_case(analysis, attitude_case)?;
-    let attitude_mode = timeline::case_mode_id(&attitude_ctx);
-    Ok(timeline::timeline(
-        ctx,
-        attitude_mode.as_deref(),
-        power_orbits(ctx),
-        m,
-    ))
+    Ok(timeline::case_mode_id(&attitude_ctx))
+}
+
+/// モードごとの、`array` の則と違う関節の則（`only` があればそのモードだけ。違わないモードは入れない）。
+fn mode_joint_laws(
+    ctx: &Context<'_>,
+    array: &SolarArray,
+    only: Option<&BTreeSet<String>>,
+    m: &mut MissingInputs,
+) -> std::collections::BTreeMap<String, JointLaws> {
+    if array.joints.is_empty() {
+        return Default::default();
+    }
+    ctx.design
+        .modes
+        .keys()
+        .filter(|id| only.is_none_or(|set| set.contains(id.as_str())))
+        .map(|id| (id.to_string(), joints::laws_in(ctx, id.as_str(), array, m)))
+        .filter(|(_, laws)| !laws.is_empty())
+        .collect()
 }
 
 /// モードごとの姿勢則（書かれているモードだけ。`only` があればそのモードだけ）。

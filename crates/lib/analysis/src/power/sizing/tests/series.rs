@@ -47,6 +47,7 @@ fn balance(i: &SizingInput, o: &SizingOutput, area: f64, capacity: f64) -> Energ
         sequence_timing: i.sequence_timing.clone(),
         base_mode: i.base_mode.clone(),
         mode_attitudes: i.mode_laws.clone(),
+        mode_joint_laws: i.mode_joint_laws.clone(),
     })
     .unwrap()
 }

@@ -126,6 +126,8 @@ pub enum Text {
     JointsCaption,
     JointMassCaption,
     JointPart,
+    JointInConfiguration,
+    JointInMode,
     JointAxis,
     JointLaw,
     JointTarget,
@@ -350,6 +352,8 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         ExampleGroundTrack => ("地上軌跡", "Ground tracks"),
         ExampleJoints => ("関節", "Joints"),
         JointPart => ("部品", "Part"),
+        JointInConfiguration => ("{}（形態 {}）", "{} (configuration {})"),
+        JointInMode => ("{}（モード {}）", "{} (mode {})"),
         JointAxis => ("軸（部品の座標系）", "Axis (part frame)"),
         JointLaw => ("則", "Law"),
         JointTarget => ("向ける方向 / 固定角", "Tracked direction / fixed angle"),
@@ -374,8 +378,8 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "Principal moment change (largest, relative to the written pose)",
         ),
         JointsNote => (
-            "角度は右手系の回転で、0 が書かれた姿勢。太陽追尾の角度は軌道の各サンプルで太陽に向く角度で、範囲があればその中に収める。使う角度は解析のケースのモード（姿勢則）による。",
-            "Angles are right-handed rotations; 0 is the written pose. A sun-tracking angle is the one that turns the tracked direction toward the Sun at each orbit sample, kept inside the range if there is one. The angle used depends on the mode (attitude law) of the analysis case.",
+            "角度は右手系の回転で、0 が書かれた姿勢。太陽追尾の角度は軌道の各サンプルで太陽に向く角度で、範囲があればその中に収める。使う角度は解析のケースのモード（姿勢則と関節の則）と形態による。形態やモードの行は、その間だけ部品の則に代わる則で、両方にあれば形態の則を使う。",
+            "Angles are right-handed rotations; 0 is the written pose. A sun-tracking angle is the one that turns the tracked direction toward the Sun at each orbit sample, kept inside the range if there is one. The angle used depends on the mode (attitude law and joint law) and the configuration of the analysis case. A configuration or mode row is a law that replaces the part's own law there; if both have one, the configuration's is used.",
         ),
         UnloadingUncounted => (
             "{} に入る RCS アンロードの推薬の全部または一部を計算できず、推薬込みの質量に数えていない（実際はこれより重い可能性がある）。",

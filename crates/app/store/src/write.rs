@@ -7,7 +7,7 @@
 //! | `catalog` | カタログ品のファイルの正規形とフィールド |
 //! | `ground` | 新しい地上局のファイルの正規形 |
 //! | `link` | 通信の回線（`analysis/comm.toml` の `[link.<名前>]`）の作成と削除 |
-//! | `joint` | 部品の関節 `[joint]` の表（書き込みは `part`） |
+//! | `joint` | 部品の関節 `[joint]` の表（書き込みは `part`）と、形態とモードの則の上書き `[joint.<部品>]` |
 //! | `part` | 部品ファイルの編集（属性・フィールド・取付・ポート）と新しい部品ファイル |
 //! | `entities` | モード・ネット・定義・設定のファイルの編集と新しいファイル |
 //! | `project` | プロジェクトのファイル（`fune.toml`・`budget/`）の新しい本文（`fune init` の雛形も） |
@@ -15,6 +15,7 @@
 //! | `sequences` | 電源のモードの並び（`[sequences.<名前>]`）とモードの時刻の指定（`when`・`start`）の書き込み |
 //! | `removed` | 書き換えで消えたキーの検出（置き換える Op の「消えたキー」の知らせの元） |
 //! | `refs` | 名前の変更・削除に伴う参照の書き換え（参照の所在は model の `Design::references`） |
+//! | `sync` | 既にある表の中身を、書きたい表に合わせる |
 //! | `commit` | tmp ＋ rename、失敗したら戻す |
 //!
 //! 編集は既存の行の装飾（空白・コメント）を保ち、変えた値の行だけが変わるようにする。
@@ -34,6 +35,7 @@ pub mod records;
 pub mod refs;
 pub mod removed;
 pub mod sequences;
+mod sync;
 
 pub use commit::commit;
 

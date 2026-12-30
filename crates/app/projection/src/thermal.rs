@@ -12,6 +12,7 @@ mod plates;
 use crate::context::{Context, mode_def};
 use crate::missing::MissingInputs;
 use crate::parts::{POWER_REASON, has_value, state_values_written};
+use crate::pose;
 use crate::quantity::setting_opt;
 use crate::timeline;
 pub use capacity::check;
@@ -216,7 +217,8 @@ pub fn steady(ctx: &Context<'_>) -> Result<ThermalSteadyInput, MissingInputs> {
     let Some(s) = settings(ctx, &mut m) else {
         return Err(m);
     };
-    let net = network(ctx, s, ThermalSteady::ID, &mut m);
+    // 網の則はモードの無いときのもの。条件のモードで違う則は条件ごとに渡す（`joint_laws`）
+    let net = network(&ctx.with_joint_mode(None), s, ThermalSteady::ID, &mut m);
     let thermostats = heaters(ctx, s, &mut m);
     let mut cases = Vec::new();
     for (id, c) in &s.cases {
@@ -236,6 +238,12 @@ pub fn steady(ctx: &Context<'_>) -> Result<ThermalSteadyInput, MissingInputs> {
             loads: Vec::new(),
             mode_loads: analysis_loads(ctx, s, mode, &mut m),
             heaters: thermostats.clone(),
+            joint_laws: pose::joint_laws_in(
+                ctx,
+                mode,
+                net.joints.iter().map(|j| (&j.id, &j.law)),
+                &mut m,
+            ),
         });
     }
     if s.cases.is_empty() {
@@ -285,11 +293,12 @@ pub fn transient(ctx: &Context<'_>) -> Result<ThermalTransientInput, MissingInpu
     let Some(s) = settings(ctx, &mut m) else {
         return Err(m);
     };
-    let net = network(ctx, s, ThermalTransient::ID, &mut m);
-    let Some((id, c)) = transient_case(ctx, s, &mut m) else {
+    let chosen = transient_case(ctx, s, &mut m);
+    let mode = chosen.and_then(|(_, c)| c.mode.as_deref());
+    let net = network(&ctx.with_joint_mode(mode), s, ThermalTransient::ID, &mut m);
+    let Some((id, c)) = chosen else {
         return Err(m);
     };
-    let mode = c.mode.as_deref();
     let orbits = timeline::series_orbits(ctx, thermal(&["orbits"]), s.orbits);
     let t = timeline::timeline(ctx, mode, orbits, &mut m).map(|mut t| {
         if c.beta.is_some() && ctx.beta_applies(dims::THERMAL_CASE_BETA.at(&[id]), &mut m) {

@@ -1,8 +1,8 @@
 //! 電源サイジングへの写し替え。最長蝕の計算は解析に渡す。SAP と姿勢則は電力収支と同じものを渡す。
 use super::sequence;
 use super::{
-    attitude_timeline, base_mode, batteries, eclipse_load_threshold, max_duration, mode_law_map,
-    mode_load_input, power_key, solar_array,
+    attitude_mode, base_mode, batteries, eclipse_load_threshold, max_duration, mode_joint_laws,
+    mode_law_map, mode_load_input, power_key, power_orbits, solar_array,
 };
 use crate::parts::by_role;
 use crate::quantity::setting_opt;
@@ -26,9 +26,10 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
             None
         }
     };
-    let timeline = attitude_timeline(ctx, Sizing::ID, &mut m)?;
+    let main_mode = attitude_mode(ctx, Sizing::ID)?;
+    let timeline = crate::timeline::timeline(ctx, main_mode.as_deref(), power_orbits(ctx), &mut m);
     let loads = mode_load_input(ctx, &mut m);
-    let array = solar_array(ctx, &mut m);
+    let array = solar_array(&ctx.with_joint_mode(main_mode.as_deref()), &mut m);
     let batteries = batteries(ctx, &mut m);
     let options = options(ctx, &mut m);
     let cells = cells(ctx, &mut m);
@@ -50,12 +51,14 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
     // 設計寿命はミッション期間（`input = "mission_duration"` の要求）。季節の解析の期間も同じ要求から作るので同じ値
     let design_life = season.as_ref().map(|s| s.duration);
     let mode_laws = mode_law_map(ctx, None, &mut m);
+    let mode_joint_laws = mode_joint_laws(ctx, &array, None, &mut m);
     m.finish(|| {
         Some(SizingInput {
             season: season?,
             design_life,
             timeline: timeline?,
             mode_laws,
+            mode_joint_laws,
             loads,
             mode,
             cells,

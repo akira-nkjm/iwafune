@@ -2,6 +2,7 @@
 //!
 //! serde の形がそのままファイルの形（`id` はファイル名から決まるので書かない）。
 
+use super::joint::JointOverride;
 use super::part::Part;
 use super::timing::{ModeWhen, StartRef};
 use crate::id::Id;
@@ -34,6 +35,9 @@ pub struct Mode {
     /// 蝕の間だけの上書き。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub eclipse: BTreeMap<Id<Part>, StateAssign>,
+    /// 部品 ID → 関節の則（その部品の `[joint]` の則をこのモードだけ置き換える。形態の上書きがあればそちらが勝つ。[`crate::Design::joint_in`]）
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub joint: BTreeMap<Id<Part>, JointOverride>,
 }
 
 /// 基本の状態と、ほかの状態で過ごす時間の割合（残りは基本の状態）。

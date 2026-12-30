@@ -19,6 +19,7 @@
 //! | `records` | 解析ケース・出典・ハーネス・マヌーバの Op |
 //! | `phases` | フェーズの Op（足す・書く・消す・名前を変える・軌道と姿勢則の値・ケースのフェーズ） |
 //! | `configurations` | 形態の Op（足す・見出しを書く・消す・名前を変える・部品の姿勢の上書きを消す）と、形態の中への配置（`Place` の `configuration`） |
+//! | `joints` | 部品の関節 `[joint]` と、形態とモードの則の上書き `[joint.<部品>]` の Op |
 //! | `ground` | 地上局の Op（足す・消す・名前を変える。通信の解析の `stations` に挙げられた局の削除の拒否もここ） |
 //! | `remount` | 基準の取付の付け替えで形態の上書きが古い取付点に対するものになるときの警告（`configuration.mount_changed`） |
 //! | `removed` | 置き換える Op が既存のレコードから落としたキーの一覧と、部品・ネットの削除が図の配置から刈り込んだノードと線（`RemovedKeys`。結果に載せて、書かなかった欄が黙って消えるのを知らせる） |
@@ -43,6 +44,7 @@ mod dispatch;
 mod ground;
 mod groups;
 mod ids;
+mod joints;
 mod link;
 mod modes;
 mod nets;

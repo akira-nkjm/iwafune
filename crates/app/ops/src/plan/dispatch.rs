@@ -5,8 +5,8 @@
 use super::configurations::{Placement, create as create_configuration, set_heading};
 use super::parts::NewPart;
 use super::{
-    acknowledged, catalog, catalog_source, configurations, defs, ground, link, modes, nets, parts,
-    phases, project, record_field, records, renames, requirements, settings, views,
+    acknowledged, catalog, catalog_source, configurations, defs, ground, joints, link, modes, nets,
+    parts, phases, project, record_field, records, renames, requirements, settings, views,
 };
 use crate::error::OpError;
 use crate::op::Op;
@@ -91,7 +91,10 @@ pub(super) fn interpret(edits: &mut Edits, design: &Design, op: &Op) -> Result<(
         Op::SetMountPoint { part, point, pose } => {
             parts::set_mount_point(edits, design, part, point, pose.as_ref())
         }
-        Op::SetJoint { part, joint } => parts::set_joint(edits, design, part, joint.as_ref()),
+        Op::SetJoint { part, joint } => joints::set(edits, design, part, joint.as_ref()),
+        Op::SetJointOverride { part, site, joint } => {
+            joints::set_override(edits, design, part, site, joint.as_ref())
+        }
         // ---- カタログ品
         Op::CreateCatalogItem {
             id,

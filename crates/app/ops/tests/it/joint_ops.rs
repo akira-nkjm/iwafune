@@ -1,7 +1,7 @@
 //! 関節 `[joint]` の Op（`SetJoint`。fixtures/demo-6u に対して計画だけを立てる）: 正規の位置に 1 つの表が入り、
 //! `to_cli` は読み直せる形、検査の誤りになる関節と無い部品は拒み、外す Op は関節の無い部品では何も変えない。
 
-use fune_model::design::{Joint, JointLaw};
+use fune_model::design::{Joint, JointLaw, JointOverride, JointOverrideSite};
 use fune_model::value::{Quantity, RangeValue, Vector3};
 use fune_ops::{ApplyOptions, Op, OpError, apply, plan, to_cli};
 use fune_store::{Snapshot, load};
@@ -105,4 +105,119 @@ fn a_joint_that_fails_the_check_or_names_no_part_is_refused() {
     // 関節の無い部品から外しても何も変わらない
     let nothing = plan(&snap, &[set("SAP_PY", None)]).unwrap();
     assert!(nothing.changes.is_empty());
+}
+
+fn demo() -> Snapshot {
+    load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/demo-6u")).unwrap()
+}
+
+fn fixed(deg: f64) -> JointOverride {
+    JointOverride {
+        law: JointLaw::Fixed,
+        track: None,
+        angle: Some(Quantity::new(deg, "deg")),
+    }
+}
+
+fn mode(id: &str) -> JointOverrideSite {
+    JointOverrideSite::Mode(id.into())
+}
+
+fn stowed() -> JointOverrideSite {
+    JointOverrideSite::Configuration("STOWED".into())
+}
+
+fn over(site: JointOverrideSite, joint: Option<JointOverride>) -> Op {
+    Op::SetJointOverride {
+        part: "SAP_PY".into(),
+        site,
+        joint,
+    }
+}
+
+/// 上書きはそのモードか形態のファイルだけを変え、外すと元に戻る。
+#[test]
+fn an_override_changes_one_file_and_is_removed_again() {
+    let snap = demo();
+    for (site, file, flag) in [
+        (mode("SAFE"), "modes/SAFE.toml", "--mode SAFE"),
+        (
+            stowed(),
+            "configurations/STOWED.toml",
+            "--configuration STOWED",
+        ),
+    ] {
+        let op = over(site.clone(), Some(fixed(30.0)));
+        let p = plan(&snap, std::slice::from_ref(&op)).unwrap();
+        let files: Vec<_> = p.changes.iter().map(|c| c.path.as_str()).collect();
+        assert_eq!(files, [file]);
+        assert_eq!(
+            to_cli(&op),
+            [format!(
+                "fune part joint SAP_PY {flag} --law fixed --angle \"30 deg\""
+            )]
+        );
+        let back = plan(&snap, &[op, over(site, None)]).unwrap();
+        assert!(back.changes.is_empty(), "{:?}", back.changes);
+    }
+}
+
+#[test]
+fn a_wrong_override_is_refused() {
+    let snap = demo();
+    // 範囲（±90°）の外、関節の無い部品、無いモード、書かれていない上書きの削除
+    assert!(matches!(
+        plan(&snap, &[over(mode("SAFE"), Some(fixed(120.0)))]),
+        Err(OpError::Rejected { .. })
+    ));
+    let no_joint = Op::SetJointOverride {
+        part: "OBC".into(),
+        site: stowed(),
+        joint: Some(fixed(0.0)),
+    };
+    assert!(matches!(
+        plan(&snap, &[no_joint]),
+        Err(OpError::Rejected { .. })
+    ));
+    for op in [
+        over(mode("NO_SUCH"), Some(fixed(0.0))),
+        over(mode("SAFE"), None),
+        over(stowed(), None),
+    ] {
+        assert!(matches!(plan(&snap, &[op]), Err(OpError::NotFound { .. })));
+    }
+}
+
+/// 部品の名前の変更は上書きのキーに届き、関節か部品を消すと上書きも消える。モードの写しは上書きも写す。
+#[test]
+fn overrides_follow_the_part_and_the_copy_of_a_mode() {
+    let snap = demo();
+    let written = [
+        over(mode("SAFE"), Some(fixed(30.0))),
+        over(stowed(), Some(fixed(0.0))),
+    ];
+    let with = |more: Op| {
+        let ops = [written.as_slice(), &[more]].concat();
+        plan(&snap, &ops).unwrap().design
+    };
+    let renamed = with(Op::RenamePart {
+        id: "SAP_PY".into(),
+        to: "PADDLE".into(),
+    });
+    let keys = |d: &fune_model::Design| {
+        let safe = d.modes["SAFE"].joint.keys().map(ToString::to_string);
+        let c = d.configurations["STOWED"].joint.keys();
+        safe.chain(c.map(ToString::to_string)).collect::<Vec<_>>()
+    };
+    assert_eq!(keys(&renamed), ["PADDLE", "PADDLE"]);
+    assert!(keys(&with(set("SAP_PY", None))).is_empty());
+    let copied = with(Op::CreateMode {
+        id: "SAFE2".into(),
+        label: None,
+        description: None,
+        copy_from: Some("SAFE".into()),
+        fill: None,
+    });
+    assert_eq!(copied.modes["SAFE2"].joint, copied.modes["SAFE"].joint);
+    assert_eq!(copied.modes["SAFE2"].joint["SAP_PY"], fixed(30.0));
 }

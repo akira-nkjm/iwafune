@@ -128,7 +128,8 @@ pub enum PartCmd {
 pub struct JointArgs {
     pub id: String,
     /// Rotation axis in the part's own frame, through the origin of the part's pose (e.g. `"0 1 0"`)
-    #[arg(long, allow_hyphen_values = true, required_unless_present = "rm")]
+    /// (not with `--configuration` or `--mode`: an override changes only the law)
+    #[arg(long, allow_hyphen_values = true, required_unless_present_any = ["rm", "configuration", "mode"])]
     pub axis: Option<String>,
     /// Law that gives the angle: `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`)
     #[arg(long, required_unless_present = "rm")]
@@ -139,10 +140,16 @@ pub struct JointArgs {
     /// Fixed angle (e.g. `"30 deg"`; for `fixed`, default 0). A right-handed rotation about the axis from the written pose
     #[arg(long, allow_hyphen_values = true)]
     pub angle: Option<String>,
-    /// Travel limits (e.g. `"-180 .. 180 deg"`); without it the joint turns freely
+    /// Travel limits (e.g. `"-180 .. 180 deg"`); without it the joint turns freely (not with `--configuration` or `--mode`)
     #[arg(long, allow_hyphen_values = true)]
     pub range: Option<String>,
-    /// Remove the joint
+    /// Override the law (`--law`, `--track`, `--angle`) in this configuration only. It wins over a mode and over the part's own law
+    #[arg(long, conflicts_with_all = ["mode", "axis", "range"])]
+    pub configuration: Option<String>,
+    /// Override the law (`--law`, `--track`, `--angle`) in this mode only. It wins over the part's own law
+    #[arg(long, conflicts_with_all = ["axis", "range"])]
+    pub mode: Option<String>,
+    /// Remove the joint and every override of it, or only the override with `--configuration` or `--mode`
     #[arg(long, conflicts_with_all = ["axis", "law", "track", "angle", "range"])]
     pub rm: bool,
     #[command(flatten)]

@@ -111,6 +111,8 @@ export const componentsEn: typeof componentsJa = {
       range: "Range",
       rangeHint: "min .. max with a unit, e.g. -180 .. 180 deg; empty is no limit",
       rangeNone: "No limit",
+      inConfiguration: (id: string) => `Law in configuration ${id}`,
+      inMode: (id: string) => `Law in mode ${id}`,
       description:
         "A one-axis rotation over the written pose. The axis and the tracked direction are in the part's own frame.",
       addTitle: (part: string) => `Add a joint to ${part}`,
@@ -121,7 +123,7 @@ export const componentsEn: typeof componentsJa = {
       editSummary: (part: string) => `Change the joint of ${part}`,
       removeTitle: (part: string) => `Remove the joint of ${part}`,
       removeDescription:
-        "The part keeps its written pose; the [joint] table is deleted from its file.",
+        "The part keeps its written pose; the [joint] table is deleted from its file, and so are the laws that configurations and modes give this joint.",
       removeConfirm: "Remove",
       removeSummary: (part: string) => `Remove the joint of ${part}`,
     },

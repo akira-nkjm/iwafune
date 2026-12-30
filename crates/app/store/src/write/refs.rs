@@ -18,7 +18,7 @@ mod thermal;
 mod views;
 
 pub use defs::{rename_attribute, rename_kind};
-pub use forget::{forget_net, forget_part};
+pub use forget::{forget_joint, forget_net, forget_part};
 pub use records::{
     rename_case, rename_harness, rename_link, rename_maneuver, rename_net, rename_source,
 };
@@ -189,6 +189,8 @@ fn rename_at(
     match site {
         RefSite::ModeRow { .. }
         | RefSite::ConfigurationPose { .. }
+        | RefSite::ModeJoint { .. }
+        | RefSite::ConfigurationJoint { .. }
         | RefSite::NetPort { .. }
         | RefSite::HarnessPort { .. }
         | RefSite::MountOn { .. }

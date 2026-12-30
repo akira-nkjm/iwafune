@@ -65,6 +65,7 @@ fn input() -> ThermalSteadyInput {
                 rf_output: None,
                 heat_fraction: Some(Fraction::new(1.0)),
             }],
+            joint_laws: Default::default(),
         }],
         margin: ThermalMarginPolicy::default(),
     }
@@ -168,6 +169,7 @@ fn orbit_average_cube() {
             timeline: tl.clone(),
         },
         loads: vec![],
+        joint_laws: Default::default(),
     };
     let out = ThermalSteady::run(&ThermalSteadyInput {
         network: cube(1.0),

@@ -314,3 +314,66 @@ fn bad_joint_arguments_are_refused_without_writing() {
     }
     assert_eq!(snapshot_files(&root), before);
 }
+
+/// 形態とモードの則の上書き（`--mode`・`--configuration`）も CLI と HTTP で同じファイルになり、`part show` に出て、外すと元に戻る。
+#[test]
+fn joint_overrides_match_between_cli_and_http() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (_t1, cli) = common::demo_copy();
+    let (_t2, http) = common::demo_copy();
+    let before = snapshot_files(&cli);
+    for (flag, key, id, angle) in [
+        ("--mode", "mode", "SAFE", "30 deg"),
+        ("--configuration", "configuration", "STOWED", "0 deg"),
+    ] {
+        run_cli(
+            &cli,
+            &[
+                "part", "joint", "SAP_PY", flag, id, "--law", "fixed", "--angle", angle,
+            ],
+        );
+        let ops = http_command(
+            &rt,
+            &http,
+            json!({ "command": "part_joint", "part": "SAP_PY", key: id, "law": "fixed", "angle": angle }),
+        );
+        assert!(
+            ops.iter().all(|o| o["op"] == "set_joint_override"),
+            "{ops:?}"
+        );
+        assert_same_files(&cli, &http, flag);
+    }
+    fmt_check_and_check_pass(&http);
+    let shown = get_json(&rt, &http, "/api/v1/parts/SAP_PY");
+    assert_eq!(
+        shown["part"]["joint"]["overrides"],
+        json!([
+            { "site": { "configuration": "STOWED" }, "law": "fixed", "angle": "0 deg" },
+            { "site": { "mode": "SAFE" }, "law": "fixed", "angle": "30 deg" },
+        ])
+    );
+    let text = fune()
+        .arg("-C")
+        .arg(&cli)
+        .args(["part", "show", "SAP_PY"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&text.stdout).into_owned();
+    assert!(
+        text.contains("in configuration STOWED") && text.contains("fixed, angle 30 deg"),
+        "{text}"
+    );
+    for (flag, key, id) in [
+        ("--mode", "mode", "SAFE"),
+        ("--configuration", "configuration", "STOWED"),
+    ] {
+        run_cli(&cli, &["part", "joint", "SAP_PY", flag, id, "--rm"]);
+        http_command(
+            &rt,
+            &http,
+            json!({ "command": "part_joint", "part": "SAP_PY", key: id, "remove": true }),
+        );
+        assert_same_files(&cli, &http, "override --rm");
+    }
+    assert_eq!(snapshot_files(&cli), before);
+}

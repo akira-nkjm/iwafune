@@ -50,3 +50,20 @@ it("固定の関節は角度を出し、範囲が無ければ「制限なし」�
   expect(html).toContain("制限なし");
   expect(html).not.toContain("向ける方向");
 });
+
+it("形態とモードの則の上書きを、書いた場所ごとに 1 行で、API の順に出す", () => {
+  const html = render({
+    law: "sun_tracking",
+    axis: "0 1 0",
+    track: "1 0 0",
+    overrides: [
+      { site: { configuration: "STOWED" }, law: "fixed", angle: "0 deg" },
+      { site: { mode: "SAFE" }, law: "sun_tracking", track: "-1 0 0" },
+    ],
+  });
+  const at = (s: string) => html.indexOf(s);
+  expect(at("形態 STOWED での則")).toBeGreaterThan(at(">1 0 0<"));
+  expect(at(">0 deg<")).toBeGreaterThan(at("形態 STOWED での則"));
+  expect(at("モード SAFE での則")).toBeGreaterThan(at(">0 deg<"));
+  expect(at(">-1 0 0<")).toBeGreaterThan(at("モード SAFE での則"));
+});

@@ -33,8 +33,8 @@ pub fn resolve(design: &Design) -> Resolved {
     }
 }
 
-/// 形態 `configuration` で解決した設計。姿勢が違うのは取付だけなので、基準の解決済みの部品から取付だけを
-/// その形態の姿勢（`Design::pose_in`）で作り直す（値の重ね合わせは基準のまま）。
+/// 形態 `configuration` で解決した設計。違うのは取付の姿勢と関節の則だけなので、基準の解決済みの部品からその 2 つだけを
+/// その形態のもの（`Design::pose_in`・`Design::joint_in`）で作り直す（値の重ね合わせは基準のまま）。
 fn resolve_configuration(
     design: &Design,
     base: &BTreeMap<Id<Part>, ResolvedPart>,
@@ -47,6 +47,7 @@ fn resolve_configuration(
             if let Some(part) = design.parts.get(id) {
                 resolved.mount = resolve_mount(design, part, Some(configuration));
                 resolved.root_pose = resolve_root_pose(design, part, Some(configuration));
+                resolved.joint = resolve_joint(design, part, Some(configuration));
             }
             (id.clone(), resolved)
         })
@@ -55,6 +56,16 @@ fn resolve_configuration(
         parts,
         configurations: BTreeMap::new(),
     }
+}
+
+/// 形態での関節（モードの上書きは、モードを決める射影が `Design::joint_in` で引く）。
+fn resolve_joint(
+    design: &Design,
+    part: &Part,
+    configuration: Option<&str>,
+) -> Option<super::JointSi> {
+    let (joint, _) = design.joint_in(part, configuration, None)?;
+    Some(super::joint::joint_si(&joint))
 }
 
 fn resolve_part(design: &Design, part: &Part) -> ResolvedPart {
@@ -119,7 +130,7 @@ fn resolve_part(design: &Design, part: &Part) -> ResolvedPart {
         attr,
         mount: resolve_mount(design, part, None),
         root_pose: resolve_root_pose(design, part, None),
-        joint: part.joint.as_ref().map(super::joint::joint_si),
+        joint: resolve_joint(design, part, None),
         ports: resolve_ports(design, part, catalog),
         evidence,
     }

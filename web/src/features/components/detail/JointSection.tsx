@@ -19,6 +19,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 /**
  * 関節: 軸（部品の座標系）・則・向ける方向・一定の角度・可動範囲の表示と、追加・編集・外す操作（`fune part joint`）。
+ * 形態やモードの則の上書きは表示だけ（書くのは `fune part joint --configuration`・`--mode`）。
  * 関節の無い部品は、書かれた姿勢のままだと静かに知らせて「関節を足す」を出す。
  */
 export function JointSection({ part }: { part: PartRow }) {
@@ -42,6 +43,18 @@ export function JointSection({ part }: { part: PartRow }) {
                 <span className="text-ink-3">{t.rangeNone}</span>
               )}
             </PropertyRow>
+            {joint.overrides?.map((o) => {
+              const label =
+                "configuration" in o.site
+                  ? t.inConfiguration(o.site.configuration)
+                  : t.inMode(o.site.mode);
+              return (
+                <PropertyRow key={label} label={label}>
+                  {enumLabel("joint_law", o.law)}{" "}
+                  <span className="num font-mono">{o.track ?? o.angle ?? ""}</span>
+                </PropertyRow>
+              );
+            })}
           </>
         ) : (
           <p className="px-3 py-2 text-ink-3 text-xs">{t.none}</p>
