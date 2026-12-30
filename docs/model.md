@@ -136,7 +136,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - **Compatibility of the analysis JSON** (the `Trajectory` representation of analysis inputs and outputs, not a design file: `conditions/orbit.toml` has no `span_s` key, and adding one there is refused as an unknown key by every version): an older version reads a `source = "libration"` JSON but ignores its `span_s`, so a run there takes the phase or one-period span instead, and a result saved there drops the span.
   - Kepler-only analyses answer "Not applicable" as for `transfer` and `state`; the time-series analyses and `orbit.geometry` run. At the Sun–Earth L2 the Sun–probe–Earth angle is 0° and the Sun–Earth–probe angle 180° (Sun and Earth are on the same side of the probe), at L1 the reverse.
     Every analysis result carries an `orbit_model` note (the check key; verdict ok) saying that the orbit is a CR3BP orbit carried on the ephemeris and that station keeping is not estimated.
-- `source = "table"` takes the orbit from a table of states in `tables/` (§7.12; `sat_astro::orbit::TableSpec`, `Trajectory::Table`): a trajectory designed elsewhere, or an external ephemeris.
+- `source = "table"` takes the orbit from a table of states in `tables/` (§7.13; `sat_astro::orbit::TableSpec`, `Trajectory::Table`): a trajectory designed elsewhere, or an external ephemeris.
 
   ```toml
   [orbit]
@@ -144,7 +144,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   table  = "CRUISE"          # tables/CRUISE.toml and tables/CRUISE.csv
   ```
 
-  - The epoch, the origin body and the span come from the table, so `epoch`, `central` and `span` are not written here. Nothing is propagated: between the rows the state is interpolated (§7.12).
+  - The epoch, the origin body and the span come from the table, so `epoch`, `central` and `span` are not written here. Nothing is propagated: between the rows the state is interpolated (§7.13).
   - The orbit is **one-off** and covers only the time range of the rows. **A time outside the rows is an error, never an extension**: a case whose `epoch` is outside them does not run. A phase's `duration` does not lengthen the orbit either (as for `state`); the analyses then look at the table's span.
   - Kepler-only analyses answer "Not applicable" as for `transfer` and `state`; the time-series analyses and `orbit.geometry` run.
   - A missing `table`, or one that cannot be used, is a missing input at `conditions.orbit.table` with the reason; the choices are the tables of the design.
@@ -397,7 +397,7 @@ flowchart LR
 | Ground station | A ground station for the communication analyses | `conditions/ground/<ID>.toml` | label, latitude, longitude, altitude, minimum elevation, and the antenna and receiver values per band (`[link.<band>]`; §1.1) |
 | Source | Ledger of sources | `sources/[<dir>/…]<ID>.toml` (§11.1) | kind (datasheet / measured / analysis / judgement / placeholder), reference, document version, retrieval date, SHA-256, distribution category, date, author (§7.8) |
 | Requirement | Requirement (lightweight, a flat list) | `requirements/<ID>.toml` | statement (Japanese and English), the dimension of the constrained quantity, constraint (direction and value), quantification (all cases / named cases), source (a source ID), and what verifies it (an analysis check or a budget). The verdict itself comes from the analysis or budget (§7.9). Formal verdicts written out to external verification tools are not decided yet |
-| Table | Tabular data | `tables/<ID>.csv` + `tables/<ID>.toml` | states over time (positions and velocities, §7.12). The units, the frame and the central body are declared on the TOML side. A reference from an attribute value (curves and characteristic tables) is not read yet |
+| Table | Tabular data | `tables/<ID>.csv` + `tables/<ID>.toml` | states over time (positions and velocities, §7.13). The units, the frame and the central body are declared on the TOML side. A reference from an attribute value (curves and characteristic tables) is not read yet |
 | View | Presentation-only information (outside Design) | `view/…` | coordinates of the system diagram, the 3D camera |
 
 ### 3.1 Roles and states of kinds
@@ -2373,7 +2373,7 @@ range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits
 - **Reading and editing.** `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` replaces the joint as a whole; `fune part joint <PART> --rm` removes it. The range is written like a range value (`min .. max unit`). The Op is `SetJoint` (`POST /ops`), and the same typed text goes through `POST /ops/from_command` (`part_joint`); both produce the same file. The component page of the GUI has a Joint section with Add, Edit and Remove that sends exactly this text. `fune part show` and `PartRow.joint` show the joint. Undo and redo work as for any edit. The section is written after `[pose]` and before `[mount_points.*]`; `fune fmt` keeps this form.
 - **In the demo** (`fixtures/demo-6u`). The deployable paddle `SAP_PY` has a `sun_tracking` joint: the axis `0 1 0` is the paddle's length (the hinge-to-tip direction, through the part origin), `track` is `1 0 0` (the direction the cells face) and the range is `-90 .. 90 deg`. The modes `NOMINAL` and `SAFE` point +X at the Sun, so the joint stays at 0° there; `MISSION` and `DOWNLINK` point the nadir, and the paddle follows the Sun's component in the body X-Z plane (the Sun's component along the axis cannot be followed by a turn about it). The folded `STOWED` configuration replaces the pose, and θ = 0 is that pose, so the headline results of the launch analyses are unchanged (the range sweeps of `structure.interference` and `structure.cone_clearance` still turn the folded paddle over its range, since a configuration does not change the joint). The demo's sun sensors stay out of the paddle's swept region and field of view as far as the faces allow: `SS_MZ` is on the −Z face, and `SS_PX` and `SS_MX` are at the −Y end of the ±X faces.
 
-### 7.12 tables/: tables of states
+### 7.13 tables/: tables of states
 
 A trajectory designed elsewhere (a low-thrust arc, an external ephemeris) goes in `tables/`: `tables/<ID>.csv` holds the numbers and `tables/<ID>.toml` says what they mean.
 
@@ -2776,7 +2776,7 @@ my-sat-design/
 ├── maneuvers/<ID>.toml          # maneuvers (§7.7)
 ├── sources/<ID>.toml            # subdirectories allowed: sources/<dir>/<ID>.toml (§11.1)
 ├── requirements/<ID>.toml       # requirements (§7.9)
-├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.12)
+├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
 ├── view/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)

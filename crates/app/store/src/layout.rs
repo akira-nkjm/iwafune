@@ -335,6 +335,7 @@ pub fn case_file(id: &str) -> String {
 pub fn maneuver_file(id: &str) -> String {
     format!("{MANEUVERS_DIR}/{id}.toml")
 }
+/// 表のデータの宣言の相対パス（`tables/<ID>.toml`）。
 pub fn table_file(id: &str) -> String {
     format!("{TABLES_DIR}/{id}.toml")
 }

@@ -44,7 +44,7 @@
 - `libration` は円制限三体問題の周期軌道（`primary`、`secondary`、`point`、ハローでは `amplitude_z` と `branch`）を天体暦の上に載せたもので、力モデルによる伝播ではありません。
   ハローの補正は、周期が Richardson の見積もりから 25 % より離れたものを退けます。ケースの元期を変えても、ハローの位相を測る元の面は保たれます。
 - `transfer` は、日付つきの `[transfer]` を持つ `maneuver` の巡航弧です（[`propulsion.maneuvers`](propulsion.md) と[設計モデル](../../model.md)を参照）。
-- `table` は、ほかの道具で設計した `tables/<table>` の行（時刻、位置、速度）です。一回限りで、行の間は 3 次エルミート補間とし、伝播はしません。行の範囲の外の時刻はエラーです。書式と補間の誤差は[設計モデル](../../model.md) §7.12 にあります。
+- `table` は、ほかの道具で設計した `tables/<table>` の行（時刻、位置、速度）です。一回限りで、行の間は 3 次エルミート補間とし、伝播はしません。行の範囲の外の時刻はエラーです。書式と補間の誤差は[設計モデル](../../model.md) §7.13 にあります。
 
 `orbit.eclipse_season` と `orbit.decay` は要素が必要で、それ以外の出どころでは `source` を不足入力として報告します。`orbit.decay` は地球周回軌道だけが対象でもあり、ほかの天体を回る軌道では実行せず、不足入力 `central` に「Not applicable: the decay model covers orbits around the Earth only」という理由をつけて返します。
 

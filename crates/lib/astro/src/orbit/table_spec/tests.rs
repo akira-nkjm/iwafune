@@ -197,6 +197,17 @@ fn json_round_trips_and_is_checked() {
     assert!(read_error(long).contains("outside the orbit table"));
 }
 
+/// 食い違いが無い表でも、返す添字は区間の後の行（最初の区間なら 1）。
+#[test]
+fn velocity_mismatch_names_the_later_row_even_when_it_is_zero() {
+    let row = |x: f64| OrbitState {
+        r_eci: Vec3::new(x, 0.0, 0.0),
+        v_eci: Vec3::new(1.0, 0.0, 0.0),
+    };
+    let table = StateTable::new(vec![0.0, 1.0], vec![row(1.0), row(2.0)]).unwrap();
+    assert_eq!(table.velocity_mismatch(), (1, 0.0));
+}
+
 /// 位置と速度の食い違いは、円軌道では台形則の誤差 `(2π/n)²/12`。速度の単位を 1000 倍誤ると 1 に近い。
 #[test]
 fn velocity_mismatch_is_small_for_a_real_orbit_and_large_for_a_wrong_unit() {

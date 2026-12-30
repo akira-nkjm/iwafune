@@ -1,4 +1,4 @@
-//! 表のデータ（`tables/<ID>.toml` と `tables/<ID>.csv`。docs/model.md §7.12）。
+//! 表のデータ（`tables/<ID>.toml` と `tables/<ID>.csv`。docs/model.md §7.13）。
 //!
 //! TOML が列の単位・座標系・中心天体を持ち、CSV が数値を持つ。いま読む表は時刻ごとの状態（`type = "states"`）だけ。
 //! ここは書かれたままの値で、時刻の解釈・単位の換算・行の検査は射影（`fune_projection::orbit_table`）が行う。
