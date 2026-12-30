@@ -2,14 +2,16 @@
 //!
 //! `source` が無い・`"elements"` なら要素（[`ElementsRepr`]。[`OrbitSpec`] と同じ形で、期間があれば `span_s` を足す）、
 //! `"state"` なら状態ベクトル（[`StateRepr`]）、`"libration"` なら回転座標系の軌跡（[`LibrationRepr`]）、
-//! `"arcs"` なら弧の連鎖（[`ArcsRepr`]。1 本の弧は `span_s` を持つ要素の軌道そのままの形で、2 本以上のときだけこの形になる）。
+//! `"table"` なら時刻ごとの状態の表（[`TableRepr`]）、`"arcs"` なら弧の連鎖（[`ArcsRepr`]。1 本の弧は `span_s` を持つ要素の軌道そのままの形で、2 本以上のときだけこの形になる）。
 
 use super::{LIBRATION_SOURCE, Trajectory};
-use crate::orbit::{OrbitSpec, StateSpec, SynodicSpec};
+use crate::orbit::{OrbitSpec, StateSpec, SynodicSpec, TableSpec};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// `source` の値: 弧の連鎖（[`Trajectory::Arcs`]）。
 const ARCS_SOURCE: &str = "arcs";
+/// `source` の値: 時刻ごとの状態の表（[`Trajectory::Table`]）。
+const TABLE_SOURCE: &str = "table";
 
 /// JSON の形。`source` が無い・`"elements"` なら要素（[`ElementsRepr`]）、`"state"` なら状態ベクトル（[`StateRepr`]）、
 /// `"arcs"` なら弧の連鎖（[`ArcsRepr`]）。
@@ -21,6 +23,7 @@ const ARCS_SOURCE: &str = "arcs";
 pub enum TrajectoryRepr {
     Libration(LibrationRepr),
     State(StateRepr),
+    Table(TableRepr),
     Arcs(ArcsRepr),
     Elements(ElementsRepr),
 }
@@ -33,6 +36,16 @@ pub struct StateRepr {
     pub source: String,
     #[serde(flatten)]
     pub spec: StateSpec,
+}
+
+/// 表の軌道の JSON の形（[`TableSpec`] の欄に `source = "table"` を足したもの）。
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct TableRepr {
+    #[cfg_attr(feature = "ts", ts(type = "\"table\""))]
+    pub source: String,
+    #[serde(flatten)]
+    pub spec: TableSpec,
 }
 
 /// 回転座標系の軌跡の JSON の形（[`SynodicSpec`] の欄に `source = "libration"` を足したもの）。
@@ -93,6 +106,11 @@ impl Serialize for Trajectory {
                 spec: spec.clone(),
             }
             .serialize(s),
+            Self::Table(spec) => TableRepr {
+                source: TABLE_SOURCE.to_owned(),
+                spec: spec.clone(),
+            }
+            .serialize(s),
             Self::Synodic(spec) => LibrationRepr {
                 source: LIBRATION_SOURCE.to_owned(),
                 spec: spec.clone(),
@@ -139,7 +157,7 @@ fn elements_of(repr: ElementsRepr) -> Trajectory {
 
 impl<'de> Deserialize<'de> for Trajectory {
     /// `source` が無い、または `"elements"` なら [`OrbitSpec`] として、`"state"` なら [`StateSpec`] として、
-    /// `"libration"` なら [`SynodicSpec`] として、`"arcs"` なら弧の連鎖として読む（連鎖は弧のつながりを検査する）。
+    /// `"table"` なら [`TableSpec`] として（表の範囲を検査する）、`"libration"` なら [`SynodicSpec`] として、`"arcs"` なら弧の連鎖として読む（連鎖は弧のつながりを検査する）。
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         use serde::de::Error;
         let mut value = serde_json::Value::deserialize(d)?;
@@ -148,6 +166,13 @@ impl<'de> Deserialize<'de> for Trajectory {
         if tag == Some("state") {
             return StateSpec::deserialize(value)
                 .map(Self::State)
+                .map_err(D::Error::custom);
+        }
+        if tag == Some(TABLE_SOURCE) {
+            let spec = TableSpec::deserialize(value).map_err(D::Error::custom)?;
+            return spec
+                .validate()
+                .map(|()| Self::Table(spec))
                 .map_err(D::Error::custom);
         }
         if tag == Some(LIBRATION_SOURCE) {
