@@ -6,6 +6,7 @@ import type { InterferencePair } from "./InterferencePair";
 import type { InterferenceRangePair } from "./InterferenceRangePair";
 import type { InterferenceRepeated } from "./InterferenceRepeated";
 import type { InterferenceSkipped } from "./InterferenceSkipped";
+import type { JointPairCombination } from "./JointPairCombination";
 import type { JointRangeSweep } from "./JointRangeSweep";
 
 /**
@@ -57,6 +58,10 @@ joint_overlaps?: Array<InterferenceRangePair>,
  * 走査した関節（見落としの上限もここ）
  */
 joint_sweeps?: Array<JointRangeSweep>, 
+/**
+ * 関節を同時に動かして判定した概要（走査した関節が 2 つ以上のときだけ）
+ */
+joint_combination?: JointPairCombination, 
 /**
  * 判定（重なりは組ごとの警告。重なりが無ければ ok の 1 つ）
  */

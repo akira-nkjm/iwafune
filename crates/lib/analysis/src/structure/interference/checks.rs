@@ -2,11 +2,12 @@
 //! （書かれた姿勢で警告になるものは、範囲でも警告）。**どれも違反にはしない。**
 
 use super::InterferencePair;
-use super::range_report::{InterferenceRangePair, JointRangeOverlap};
+use super::range_report::{InterferenceRangePair, JointCombinedOverlap, JointRangeOverlap};
 use super::scan::Scan;
 use crate::spec::{Check, Verdict, quantity_text};
 use crate::structure::acknowledged::note;
-use crate::structure::joint_range::{JointAngleInterval, JointRangeSweep};
+use crate::structure::joint_pairs::JointPairCombination;
+use crate::structure::joint_range::{JointAngle, JointAngleInterval, JointRangeSweep};
 use sat_astro::math::Vec3;
 use sat_units::typed::{Angle, Dimensionless, Length, Qty};
 
@@ -46,9 +47,37 @@ fn range_text(r: &JointRangeOverlap) -> String {
     )
 }
 
-/// 範囲の文の組（関節ごと）。
-fn ranges_text(list: &[JointRangeOverlap]) -> String {
-    list.iter().map(range_text).collect::<Vec<_>>().join("; ")
+/// 関節の角度の並びの文（joint `A` at 30.0°, joint `B` at -10.0°）。
+pub(crate) fn angles_text(list: &[JointAngle]) -> String {
+    list.iter()
+        .map(|a| {
+            format!(
+                "joint `{}` at {}",
+                a.joint,
+                quantity_text::<Angle>(a.angle.value())
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// 関節を同時に動かした最悪の文。
+fn combined_text(c: &JointCombinedOverlap) -> String {
+    format!(
+        "joints moved together (worst {} with {})",
+        quantity_text::<Length>(c.worst_depth.value()),
+        angles_text(&c.angles)
+    )
+}
+
+/// 範囲の文の組（関節ごと、続けて同時に動かしたもの）。
+fn ranges_text(p: &InterferenceRangePair) -> String {
+    p.by_joint
+        .iter()
+        .map(range_text)
+        .chain(p.joints_combined.iter().map(combined_text))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// 承知済みなら判定を `ok` にして、承知であることと理由を文の頭に残す。
@@ -60,8 +89,11 @@ fn verdict_and_head(reason: Option<&String>) -> (Verdict, String) {
 }
 
 /// 範囲の限界の文（走査した関節の見落としの上限）。
-fn limit_text(sweeps: &[JointRangeSweep], ranges: &[JointRangeOverlap]) -> String {
-    ranges
+fn limit_text(sweeps: &[JointRangeSweep], p: &InterferenceRangePair) -> String {
+    let combined = p.joints_combined.iter().map(|_| {
+        "the step of the joint combinations is in the check `joint_clearance_combined`".to_owned()
+    });
+    p.by_joint
         .iter()
         .filter_map(|r| sweeps.iter().find(|s| s.id == r.joint))
         .map(|s| {
@@ -72,6 +104,7 @@ fn limit_text(sweeps: &[JointRangeSweep], ranges: &[JointRangeOverlap]) -> Strin
                 quantity_text::<Length>(s.miss_margin.value())
             )
         })
+        .chain(combined)
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -80,12 +113,20 @@ fn limit_text(sweeps: &[JointRangeSweep], ranges: &[JointRangeOverlap]) -> Strin
 pub(super) fn checks(
     scan: &Scan,
     joint_overlaps: &[InterferenceRangePair],
-    sweeps: &[JointRangeSweep],
+    (sweeps, combination): (&[JointRangeSweep], Option<&JointPairCombination>),
     parts: usize,
     tolerance: Qty<Length>,
 ) -> Vec<Check> {
     let mut out = overlap_checks(scan, joint_overlaps, sweeps, parts, tolerance);
     out.extend(sweep_checks(sweeps));
+    out.extend(combination.map(|c| {
+        Check::new(
+            "joint_clearance_combined",
+            "Interference with the joints combined",
+            Verdict::Ok,
+            c.text("box pairs"),
+        )
+    }));
     out
 }
 
@@ -142,8 +183,8 @@ fn written_check(
         .map_or_else(String::new, |r| {
             format!(
                 ". Over the joint range it overlaps at {}; {}",
-                ranges_text(&r.by_joint),
-                limit_text(sweeps, &r.by_joint)
+                ranges_text(r),
+                limit_text(sweeps, r)
             )
         });
     Check::new(
@@ -167,7 +208,13 @@ fn ranged_check(
     tolerance: Qty<Length>,
 ) -> Check {
     let (verdict, head) = verdict_and_head(p.reason.as_ref());
-    let axis = p.by_joint.first().map_or(Vec3::ZERO, |r| r.separation_axis);
+    // 同時に動かした行があれば、それが最も深い
+    let axis = p
+        .joints_combined
+        .as_ref()
+        .map(|c| c.separation_axis)
+        .or_else(|| p.by_joint.first().map(|r| r.separation_axis))
+        .unwrap_or(Vec3::ZERO);
     Check::new(
         &sat_checkkey::part_overlap(&p.first, &p.second),
         &format!(
@@ -178,17 +225,17 @@ fn ranged_check(
         format!(
             "{head}Clear at the written pose, but over the joint range the boxes overlap beyond the tolerance {}: {}. At the worst angle, moving {} by the worst overlap along {} separates the boxes. {}. Boxes are larger than the real shapes, so this may not be a real contact (box approximation)",
             quantity_text::<Length>(tolerance.value()),
-            ranges_text(&p.by_joint),
+            ranges_text(p),
             p.second,
             direction_text(axis),
-            limit_text(sweeps, &p.by_joint)
+            limit_text(sweeps, p)
         ),
     )
 }
 
-/// 走査した関節ごとの情報（複数なら、組み合わせを探していない注意を 1 つ足す）。
+/// 走査した関節ごとの情報。
 fn sweep_checks(sweeps: &[JointRangeSweep]) -> Vec<Check> {
-    let mut out: Vec<Check> = sweeps
+    sweeps
         .iter()
         .map(|s| {
             Check::new(
@@ -208,14 +255,5 @@ fn sweep_checks(sweeps: &[JointRangeSweep]) -> Vec<Check> {
                 ),
             )
         })
-        .collect();
-    if sweeps.len() > 1 {
-        out.push(Check::new(
-            "joint_clearance_combined",
-            "Joints swept one at a time",
-            Verdict::Ok,
-            "Each joint is swept alone with the other joints at the written pose; the combined extremes of several joints are not searched",
-        ));
-    }
-    out
+        .collect()
 }

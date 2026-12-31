@@ -6,15 +6,19 @@
 //!   ときだけ、同じ（担い手, 部品）の行にする（`at_written_pose` は真。判定文は既存の行に範囲を足す）。
 //! - 承知済みの（担い手, 部品）は範囲でも承知済み（承知は組ごと）。
 //!
+//! - 関節を同時に動かした結果（[`super::combined`]）は、書かれた姿勢と関節ごとの走査のどれよりも軸に近いときだけ、同じ
+//!   （担い手, 部品）の行の `joints_combined` に足す（行が無ければ作る）。
+//!
 //! 範囲の情報を `cones` や `obstructions` の行の欄にしないのは、表の欄の記録（出力の `table_columns`）が行の省略した欄も数えるので、
 //! 関節の無い設計の出力が変わってしまうため。
 //! - 最悪の値は、最小の角度が最も小さい標本（軸に最も近く入る。同じなら頂点に近いもの）。
 
+use super::combined::CombinedCone;
 use super::swept::{ConePairSamples, JointCones};
 use super::{ConeObstruction, ConeReport};
 use crate::structure::acknowledged::{Acknowledgement, find};
 use crate::structure::interference::InterferenceBox;
-use crate::structure::joint_range::{JointAngleInterval, intervals};
+use crate::structure::joint_range::{JointAngle, JointAngleInterval, intervals};
 use sat_units::typed::{Angle, Length, Qty};
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +41,18 @@ pub struct JointRangeObstruction {
     pub worst_angle: Qty<Angle>,
 }
 
+/// 関節を同時に動かしたときの、軸に最も近く入る姿勢。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct JointCombinedObstruction {
+    /// そのときの関節の角度（円錐と箱の相対の位置を変える関節）
+    pub angles: Vec<JointAngle>,
+    /// 軸から箱の点までの最小の角度
+    pub worst_min_angle: Qty<Angle>,
+    /// 頂点から箱のうち円錐の中にある部分までの最短距離
+    pub worst_min_distance: Qty<Length>,
+}
+
 /// 書かれた姿勢では円錐に入っていないが、関節の可動範囲のどこかで円錐に入る部品。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -51,8 +67,12 @@ pub struct ConeRangeObstruction {
     pub part: String,
     /// 書かれた姿勢でも円錐に入っている部品か（そのときの行は円錐の `obstructions` にあり、ここは範囲で変わる様子を足す）
     pub at_written_pose: bool,
-    /// 関節ごとの、入る角度と最悪の値
+    /// 関節ごとの、入る角度と最悪の値（関節を同時に動かしたときだけ入る部品では空）
     pub by_joint: Vec<JointRangeObstruction>,
+    /// 関節を同時に動かすと、書かれた姿勢や関節 1 つのどれよりも軸に近く入るときの、最も近い姿勢
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub joints_combined: Option<JointCombinedObstruction>,
     /// 設計者が承知済みとした（担い手, 部品）か（承知は組ごとで、範囲でも効く）
     #[serde(default)]
     pub acknowledged: bool,
@@ -70,11 +90,16 @@ impl ConeRangeObstruction {
         self.carrier == cone.id && self.nozzle == cone.nozzle
     }
 
-    /// 最悪の最小の角度（関節をまたいで最小）。
+    /// 最悪の最小の角度（関節をまたいで最小。同時に動かしたものも含む）。
     pub fn worst_min_angle(&self) -> f64 {
+        let combined = self
+            .joints_combined
+            .as_ref()
+            .map(|c| c.worst_min_angle.value());
         self.by_joint
             .iter()
             .map(|r| r.worst_min_angle.value())
+            .chain(combined)
             .fold(f64::INFINITY, f64::min)
     }
 }
@@ -104,18 +129,38 @@ fn obstruction_of(
     })
 }
 
+/// 範囲の値がまだ無い行。
+fn empty_row(
+    cone: &ConeReport,
+    part: &str,
+    at_written_pose: bool,
+    acknowledged: &[Acknowledgement],
+) -> ConeRangeObstruction {
+    let ack = find(acknowledged, &cone.id, part, true);
+    ConeRangeObstruction {
+        carrier: cone.id.clone(),
+        nozzle: cone.nozzle.clone(),
+        part: part.to_owned(),
+        at_written_pose,
+        by_joint: Vec::new(),
+        joints_combined: None,
+        acknowledged: ack.is_some(),
+        reason: ack.map(|a| a.reason.clone()),
+        acknowledged_configuration: ack.and_then(|a| a.configuration.clone()),
+    }
+}
+
 /// 範囲の結果を（担い手, 部品）ごとの行にまとめる（`cones` は判定した円錐の並び、`boxes` は走査と同じ並び。`cones` の行は変えない）。
 pub(super) fn merge(
     cones: &[ConeReport],
     boxes: &[&InterferenceBox],
-    swept: &[JointCones],
+    (swept, combined): (&[JointCones], &[CombinedCone]),
     acknowledged: &[Acknowledgement],
 ) -> Vec<ConeRangeObstruction> {
     let mut out: Vec<ConeRangeObstruction> = Vec::new();
     for joint in swept {
         for p in &joint.pairs {
             let (cone, part) = (&cones[p.cone], &boxes[p.part].id);
-            let carrier = &cone.id;
             let Some(row) = obstruction_of(&joint.sweep.id, &joint.angles, p) else {
                 continue;
             };
@@ -130,18 +175,32 @@ pub(super) fn merge(
                 f.by_joint.push(row);
                 continue;
             }
-            let ack = find(acknowledged, carrier, part, true);
-            out.push(ConeRangeObstruction {
-                carrier: carrier.clone(),
-                nozzle: cone.nozzle.clone(),
-                part: part.clone(),
-                at_written_pose: written.is_some(),
-                by_joint: vec![row],
-                acknowledged: ack.is_some(),
-                reason: ack.map(|a| a.reason.clone()),
-                acknowledged_configuration: ack.and_then(|a| a.configuration.clone()),
-            });
+            let mut new = empty_row(cone, part, written.is_some(), acknowledged);
+            new.by_joint.push(row);
+            out.push(new);
         }
+    }
+    for c in combined {
+        let (cone, part) = (&cones[c.cone], &boxes[c.part].id);
+        let (min_angle, distance) = c.worst.value;
+        let at = out.iter().position(|f| f.is_of(cone) && &f.part == part);
+        let written = cone.obstructions.iter().find(|o| &o.part == part);
+        let known = at
+            .map_or(f64::INFINITY, |i| out[i].worst_min_angle())
+            .min(written.map_or(f64::INFINITY, |o| o.min_angle.value()));
+        if min_angle >= known - SAME {
+            continue;
+        }
+        let row = JointCombinedObstruction {
+            angles: c.worst.angles.clone(),
+            worst_min_angle: Qty::from_raw(min_angle),
+            worst_min_distance: Qty::from_raw(distance),
+        };
+        let at = at.unwrap_or_else(|| {
+            out.push(empty_row(cone, part, written.is_some(), acknowledged));
+            out.len() - 1
+        });
+        out[at].joints_combined = Some(row);
     }
     for r in &mut out {
         r.by_joint.sort_by(|x, y| {

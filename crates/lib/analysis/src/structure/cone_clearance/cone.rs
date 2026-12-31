@@ -19,6 +19,7 @@
 
 use crate::structure::interference::obb::OrientedBox;
 use sat_astro::math::Vec3;
+use sat_astro::math::joint::RigidMotion;
 use std::f64::consts::FRAC_PI_2;
 
 /// 接する場合を交差に数える角度の余裕 [rad]（丸め誤差）。
@@ -52,6 +53,16 @@ impl Cone {
             half_angle,
             range,
         })
+    }
+
+    /// 剛体運動で動かした円錐（頂点は点として、軸は回転として動かす）。
+    pub fn moved(&self, motion: &RigidMotion) -> Option<Self> {
+        Self::new(
+            motion.point(self.apex),
+            motion.rotation.rotate(self.axis),
+            self.half_angle,
+            self.range,
+        )
     }
 }
 

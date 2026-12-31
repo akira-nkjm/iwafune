@@ -3,7 +3,7 @@
 //! 書かれた姿勢の結果（[`super`]）はそのままで、それに加えて、関節ごとに、その関節が動かす物（担い手の円錐か、箱）を
 //! 可動範囲の格子（[`crate::structure::joint_range`]。質量特性の走査と同じ格子）の各角度へ `RigidMotion` で動かし、
 //! 同じ判定（[`super::cone::contact`]）を繰り返す。円錐を動かすときは、頂点を点として、軸を回転として動かす。
-//! 関節 1 つずつ、ほかの関節は書かれた姿勢のまま（組み合わせた極値は探さない）。
+//! 関節 1 つずつ、ほかの関節は書かれた姿勢のまま（同時に動かす組み合わせは [`super::combined`]）。
 //! **担い手と箱がどちらも同じ関節に動かされる組は、相対の位置が変わらないので走査しない**。
 //!
 //! 枝刈り（重ならないことが確実なときだけ飛ばすので、結果は変わらない）: 関節ごとに、動く物が支点のまわりに回って通る領域に
@@ -35,11 +35,11 @@ pub(super) struct JointCones {
 }
 
 /// 円錐を包む球（頂点・距離の上限）。上限が無ければ `None`（枝刈りをしない）。
-fn cone_sphere(c: &Cone) -> Option<(Vec3, f64)> {
+pub(super) fn cone_sphere(c: &Cone) -> Option<(Vec3, f64)> {
     c.range.map(|r| (c.apex, r))
 }
 
-fn box_sphere(b: &OrientedBox) -> (Vec3, f64) {
+pub(super) fn box_sphere(b: &OrientedBox) -> (Vec3, f64) {
     (b.center, b.half_extent.norm())
 }
 
@@ -144,21 +144,9 @@ fn evaluate(
             let (carrier, base) = &cones[pair.cone];
             let shape = &placed[pair.part];
             let (cone, shape) = if joint.moves_part(&carrier.id) {
-                let moved = Cone::new(
-                    motion.point(base.apex),
-                    motion.rotation.rotate(base.axis),
-                    base.half_angle,
-                    base.range,
-                );
-                (moved, Some(*shape))
+                (base.moved(&motion), Some(*shape))
             } else {
-                let (position, orientation) = motion.pose(shape.center, shape.orientation);
-                let moved = OrientedBox {
-                    center: position,
-                    orientation: orientation.normalized(),
-                    half_extent: shape.half_extent,
-                };
-                (Some(*base), Some(moved))
+                (Some(*base), Some(shape.moved(&motion)))
             };
             let hit = cone.zip(shape).and_then(|(cone, shape)| {
                 let (c, r) = (shape.center, shape.half_extent.norm());

@@ -14,6 +14,7 @@
 mod segment;
 mod shape;
 
+use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Quat, Vec3};
 pub use segment::SegmentBox;
 pub use shape::{BoxFace, PLANE_EPS, axis_aligned_extents, plane_basis};
@@ -39,6 +40,16 @@ impl OrientedBox {
             center,
             orientation: orientation.normalized(),
             half_extent: size.scale(0.5),
+        }
+    }
+
+    /// 剛体運動で動かした箱。
+    pub fn moved(&self, motion: &RigidMotion) -> Self {
+        let (center, orientation) = motion.pose(self.center, self.orientation);
+        Self {
+            center,
+            orientation: orientation.normalized(),
+            half_extent: self.half_extent,
         }
     }
 

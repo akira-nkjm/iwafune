@@ -4,6 +4,7 @@ import type { ConeCarrierSkipped } from "./ConeCarrierSkipped";
 import type { ConeRangeObstruction } from "./ConeRangeObstruction";
 import type { ConeReport } from "./ConeReport";
 import type { InterferenceSkipped } from "./InterferenceSkipped";
+import type { JointPairCombination } from "./JointPairCombination";
 import type { JointRangeSweep } from "./JointRangeSweep";
 import type { UnsweptJoint } from "./UnsweptJoint";
 
@@ -52,6 +53,10 @@ joint_obstructions?: Array<ConeRangeObstruction>,
  * 走査した関節（見落としの上限もここ）
  */
 joint_sweeps?: Array<JointRangeSweep>, 
+/**
+ * 関節を同時に動かして判定した概要（走査した関節が 2 つ以上のときだけ）
+ */
+joint_combination?: JointPairCombination, 
 /**
  * 値が不正で走査できなかった関節（その関節の可動範囲は確かめていない。書かれた姿勢の結果だけが残る。
  * 走査を終えたかどうかは、終了コードや要約の文でなくこの欄で読む）
