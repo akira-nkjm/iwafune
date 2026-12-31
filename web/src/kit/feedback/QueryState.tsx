@@ -18,9 +18,7 @@ export type QueryLike<T> = {
 
 /** 問い合わせの今の段階（値があれば、裏で読み直しに失敗していても値を出す） */
 export type QueryPhase<T> =
-  | { phase: "ready"; data: T }
-  | { phase: "failed"; message: string }
-  | { phase: "loading" };
+  { phase: "ready"; data: T } | { phase: "failed"; message: string } | { phase: "loading" };
 
 /** 問い合わせの結果 → 今の段階（`QueryState` の分岐。DOM を使わずに確かめられるよう分けてある） */
 export function queryPhase<T>(query: Pick<QueryLike<T>, "data" | "error">): QueryPhase<T> {

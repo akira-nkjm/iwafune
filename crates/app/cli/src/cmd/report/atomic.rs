@@ -1,4 +1,4 @@
-//! `fune report export` のファイル書き出し: 一時ファイルへ書いてから名前を変えて置く。
+//! `fune report export`・`fune geometry export` のファイル書き出し: 一時ファイルへ書いてから名前を変えて置く。
 //! 一時ファイルは置き先の名前に依らない短い名前にする（置き先の名前が長くても、ファイル名の長さの上限を超えない）。
 //! 途中で止まって残った一時ファイルは消さない（ディレクトリを一覧せず、名前が似ているだけの利用者のファイルを消すおそれを持たない）。
 
@@ -15,7 +15,7 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 /// 同じ場所の新しい一時ファイルへ書いてから名前を変えて置く（途中で書けなくなっても、置き先には前の内容か何も無い状態が残り、書きかけは残らない）。
 /// 一時ファイルは `create_new` で作るので、先にあるファイルは上書きも削除もしない（作れなければ失敗する）。書けなければ、自分で作った一時ファイルを消す。
 /// 置き先に普通のファイルがあれば、その権限を引き継ぐ（利用者が絞った権限が、置き換えで緩まない）。無ければ、直接作るときと同じ既定の権限になる。
-pub(super) fn write_replacing(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+pub(in crate::cmd) fn write_replacing(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_file_name(format!("{TMP_PREFIX}{}-{n}", std::process::id()));
     let existing = std::fs::symlink_metadata(path)

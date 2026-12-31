@@ -800,7 +800,7 @@ Use --json for the full result
 
 `fune analyze orbit.decay` では、宇宙天気の表が導入されていれば、有効な元期から軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。列は一定の間隔でサンプルし、各サンプルは次のサンプルまで保たれるので、表の範囲がサンプルの間で終わるときは、次のサンプルまで表の値を使います。表の範囲を超えた日付の最初のサンプルから、表の値ではなく既定の中程度のプリセットを使い、いつからそうなるかは出力の `weather_sources` のサンプルの時刻で分かります。この列を使った解析では表の版を表示し、JSON では `space_weather` に含めます。`--input` を使う場合は、渡した入力の `dated_weather` に従います。
 
-バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。配分のない行には判定がありません（欄は空白、JSON では `"verdict": null`）。上限のない合計にも判定の印は付きません。データバジェットは保持量と保持期間を示します。ハーネスの記録がなく、暫定見積もりの質量が正の場合、質量バジェットはその質量を別の行に示します。
+バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。配分のない行には判定がありません（欄は空白、JSON では `"verdict": null`）。上限のない合計にも判定の印は付きません。データバジェットは保持量と保持期間を示します。質量バジェットは、ハーネスの暫定見積もりと記録したハーネスの質量の大きいほうを、別の行に示します。質量が分からないハーネスは一覧に出します。
 
 配分の単位を換算できない場合や、次元が合わない場合は、入力エラーです（終了コード 2）。推薬の入力不足や推薬解析の失敗があると、質量バジェットは表でも JSON でも終了コード 1 になります。
 
@@ -822,9 +822,9 @@ power.mode_load  mode DOWNLINK
 ```console
 $ cat ops.json
 [{"op":"set_value","part":"CAM","attr":"mass","value":{"type":"scalar","data":{"value":1.2,"unit":"kg"}}}]
-$ fune budget mass --ops ops.json | tail -2
-✔ Dry total 6.57 kg  limit 12.0 kg (system margin 10.0 %)  margin 4.23 kg
-✔ Total with propellant 6.64 kg  margin 4.16 kg  (propellant from propulsion.propellant)
+$ fune budget mass --ops ops.json | grep -i total
+✔ Dry total 6.86 kg  limit 12.0 kg (system margin 10.0 %)  margin 3.94 kg
+✔ Total with propellant 6.93 kg  margin 3.87 kg  (propellant from propulsion.propellant)
 ```
 
 ファイルは変わりません。GUI は保存していない下書きに同じ仕組みを使っています。
@@ -910,6 +910,26 @@ $ fune report export --out exports/mass --item mass --lang ja
 ```
 
 表の項目を 1 つだけ書き出すと、ファイルは 3 つで、図はありません。未知の項目は有効な項目の一覧つきで拒否されます。詳細は[レポートの書き出し](../../report.md)にあります。
+
+## 形状データを書き出す
+
+`fune geometry export` は、すべての部品の形、配置、質量、発熱、表面の光学特性を JSON に書き出します。iwafune の外の CAD や解析ツールで使うためのものです。設計は何も変えません。
+
+```console
+$ fune geometry export --out exports/geometry.json
+✔ Wrote 38 parts to exports/geometry.json (revision b3:9d0dc8d44acf…)
+ Not in the export   Value
+───────────────────────────────────
+ HTR_BAT.size        Part envelope
+ HTR_CAM.size        Part envelope
+```
+
+| オプション | 意味 |
+|---|---|
+| `--out <FILE>` | 書き出すファイル。`fune.toml` のような設計のファイルと、設計の中のシンボリックリンクが指すファイルには書きません。省くと標準出力に書きます |
+| `--configuration <ID>` | この形態の配置で書き出します。省くと部品自身の姿勢を使います |
+
+形式は仮の版です。[形状データの書き出し](../geometry.md)で説明しています。
 
 ## データセット
 
@@ -1106,6 +1126,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune analyze ls\|<ID>` | 解析を実行します（`--case`、`--configuration`、`--input`、`--ops`、`--detail`） |
 | `fune budget mass\|power\|data` | バジェット（`--case`、`--ops`） |
 | `fune report export` | Typst 文書向けの報告書の表と図（`--out`、`--case`、`--item`、`--lang`） |
+| `fune geometry export` | 外部ツール向けの部品の形状データの JSON（`--out`、`--configuration`） |
 | `fune data status\|fetch\|space-weather` | 外部データ（天体暦、宇宙天気、放射線データ） |
 | `fune self-update` | このバイナリを最新のリリースで置き換えます（`--check`、`--version`） |
 | `fune skill show\|install` | `fune` の使い方を AI エージェントに教える指示文を表示、インストールします |
