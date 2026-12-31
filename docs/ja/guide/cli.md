@@ -800,7 +800,7 @@ Use --json for the full result
 
 `fune analyze orbit.decay` では、宇宙天気の表が導入されていれば、有効な元期から軌道寿命の積分期間と軌道維持期間の長いほうまで日付別の列を作ります。列は一定の間隔でサンプルし、各サンプルは次のサンプルまで保たれるので、表の範囲がサンプルの間で終わるときは、次のサンプルまで表の値を使います。表の範囲を超えた日付の最初のサンプルから、表の値ではなく既定の中程度のプリセットを使い、いつからそうなるかは出力の `weather_sources` のサンプルの時刻で分かります。この列を使った解析では表の版を表示し、JSON では `space_weather` に含めます。`--input` を使う場合は、渡した入力の `dated_weather` に従います。
 
-バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。配分のない行には判定がありません（欄は空白、JSON では `"verdict": null`）。上限のない合計にも判定の印は付きません。データバジェットは保持量と保持期間を示します。ハーネスの記録がなく、暫定見積もりの質量が正の場合、質量バジェットはその質量を別の行に示します。
+バジェットは`fune budget mass|power|data` で表示します。`--case` を付けると、電力とデータをそのケースのモードだけで数えます。`--ops` は保存していない編集を適用します。配分のない行には判定がありません（欄は空白、JSON では `"verdict": null`）。上限のない合計にも判定の印は付きません。データバジェットは保持量と保持期間を示します。質量バジェットは、ハーネスの暫定見積もりと記録したハーネスの質量の大きいほうを、別の行に示します。質量が分からないハーネスは一覧に出します。
 
 配分の単位を換算できない場合や、次元が合わない場合は、入力エラーです（終了コード 2）。推薬の入力不足や推薬解析の失敗があると、質量バジェットは表でも JSON でも終了コード 1 になります。
 
@@ -822,9 +822,9 @@ power.mode_load  mode DOWNLINK
 ```console
 $ cat ops.json
 [{"op":"set_value","part":"CAM","attr":"mass","value":{"type":"scalar","data":{"value":1.2,"unit":"kg"}}}]
-$ fune budget mass --ops ops.json | tail -2
-✔ Dry total 6.57 kg  limit 12.0 kg (system margin 10.0 %)  margin 4.23 kg
-✔ Total with propellant 6.64 kg  margin 4.16 kg  (propellant from propulsion.propellant)
+$ fune budget mass --ops ops.json | grep -i total
+✔ Dry total 6.86 kg  limit 12.0 kg (system margin 10.0 %)  margin 3.94 kg
+✔ Total with propellant 6.93 kg  margin 3.87 kg  (propellant from propulsion.propellant)
 ```
 
 ファイルは変わりません。GUI は保存していない下書きに同じ仕組みを使っています。

@@ -51,6 +51,8 @@ export type * from "./BodyPoseView";
 export type * from "./BodyShape";
 export type * from "./Branch";
 export type * from "./BudgetBasis";
+export type * from "./BudgetHarnessRecords";
+export type * from "./BudgetHarnessUncounted";
 export type * from "./BudgetHeadline";
 export type * from "./BudgetItem";
 export type * from "./BudgetKind";
