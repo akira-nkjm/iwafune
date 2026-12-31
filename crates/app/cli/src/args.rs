@@ -12,6 +12,7 @@ mod records;
 mod report;
 mod requirements;
 mod skill;
+mod tables;
 mod thermal;
 
 pub use configurations::{ConfigurationArgs, ConfigurationCmd};
@@ -32,6 +33,7 @@ pub use records::{
 pub use report::{ReportCmd, ReportExportArgs};
 pub use requirements::{RequirementArgs, RequirementCmd};
 pub use skill::SkillCmd;
+pub use tables::TableCmd;
 pub use thermal::ThermalCmd;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -214,6 +216,9 @@ pub enum Command {
     /// Configurations: named overlays of part poses, e.g. stowed and deployed (configurations/)
     #[command(subcommand)]
     Configuration(ConfigurationCmd),
+    /// Tables of states: orbits designed elsewhere (tables/)
+    #[command(subcommand)]
+    Table(TableCmd),
     /// Ground stations (conditions/ground/)
     #[command(subcommand)]
     Ground(GroundCmd),
