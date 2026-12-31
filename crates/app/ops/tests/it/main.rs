@@ -35,6 +35,7 @@ mod source_dirs;
 mod source_fields;
 mod sourced;
 mod state_cells;
+mod tables;
 mod tool_inputs;
 mod ts_types;
 mod unreadable_files;

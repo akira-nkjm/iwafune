@@ -69,7 +69,7 @@ fn print_phases(v: &OrbitView, out: &Out) {
     }
 }
 
-/// 表の下に出す区間ごとの理由（見出しと本文）。軌道がない区間はその理由、軌道があっても不足入力が残る区間（Web は描くが診断を出す）は不足入力。
+/// 表の下に出す区間ごとの注記（見出しと本文）。点の数の上限のために線が粗い区間はその角。軌道がない区間はその理由、軌道があっても不足入力が残る区間（Web は描くが診断を出す）は不足入力。
 fn phase_notes(v: &OrbitView) -> Vec<(String, String)> {
     let missing = |p: &OrbitViewPhase| {
         p.missing
@@ -78,6 +78,16 @@ fn phase_notes(v: &OrbitView) -> Vec<(String, String)> {
             .collect::<Vec<_>>()
             .join("; ")
     };
+    let coarse = v.phases.iter().filter_map(|p| {
+        let turn = p.path.as_ref()?.coarse_turn.as_ref()?;
+        Some((
+            format!("{}: coarse samples:", phase_name(p)),
+            format!(
+                "many revolutions; neighbouring samples are about {} apart around the central body",
+                turn.display
+            ),
+        ))
+    });
     v.phases
         .iter()
         .filter_map(|p| {
@@ -90,6 +100,7 @@ fn phase_notes(v: &OrbitView) -> Vec<(String, String)> {
                 None
             }
         })
+        .chain(coarse)
         .collect()
 }
 
