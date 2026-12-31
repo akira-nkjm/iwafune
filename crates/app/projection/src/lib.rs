@@ -18,6 +18,7 @@
 //! | `reads` | 射影が読んだもの（部品の属性・設定・モード・ケース）の記録。記録の入口は `Context::note` だけ |
 //! | `launch` | 打ち上げ条件（`conditions/launch.toml` が選ぶ打ち上げ機・ディスペンサー）の読み出しと、値の優先順（launch.toml → ディスペンサー → 打ち上げ機）、限度の候補（要求を足す） |
 //! | `body_boxes`、`mass_geometry` | 機体座標の部品の箱と乾燥質量特性の入力 |
+//! | `geometry` | 形状データの書き出し（`fune geometry export`）の部品の行 |
 //! | `launch_mass` | タンクの打ち上げ時の搭載推薬 |
 //! | `launch_fit` | `structure.launch_fit` の射影 |
 //! | `maneuver_dates` | マヌーバの日付つきの遷移（`[transfer]`）の日付の読み方と、暦を要る検査（`fune check` の診断に service が足す） |
@@ -42,6 +43,7 @@ pub mod context;
 mod craft_forces;
 pub mod dispatch;
 pub mod fix;
+pub mod geometry;
 pub mod launch;
 pub mod launch_fit;
 mod launch_mass;

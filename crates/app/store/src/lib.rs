@@ -3,6 +3,7 @@
 //! | モジュール | 責務 |
 //! |---|---|
 //! | `layout` | ディレクトリの規約（どの種類のエンティティがどこに置かれるか。設定のパス → ファイルの唯一の対応。ファイル → 読み込みの診断の対象） |
+//! | `design_path` | 書き出し先のパスが設計のファイル・その置き場所・リンク先に当たるかの判定（リンクと `..` をたどる） |
 //! | `project` | プロジェクトのルート（fune.toml）の探索と初期化、git のブランチ名 |
 //! | `demo` | バイナリに同梱したデモのプロジェクト（`fixtures/demo-6u`。`build.rs` が列挙する）と、それを書き出す `fune init --demo` |
 //! | `read` | ファイル群を読んで Design を作る（位置情報付き。共有カタログは `catalog.lock` の commit のキャッシュを読み取り専用で読む） |
@@ -19,6 +20,7 @@
 
 pub mod codec;
 pub mod demo;
+pub mod design_path;
 pub mod error;
 pub mod format;
 pub mod journal;

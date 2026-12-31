@@ -1,15 +1,14 @@
 //! 部品・グループ・カタログ品の検査（ID・定義の参照・属性・取付・ポート）。
 
 use super::Ctx;
+use super::placement::{check_mount_point, check_mount_target, check_part_pose};
 use super::values::check_value_against;
-use crate::chain::chain;
 use crate::design::refs::{TANK_ATTR, tank_of};
-use crate::design::{EntityKey, Part, Pose, position_unit};
+use crate::design::{EntityKey, Part};
 use crate::path::{AttrPath, PortRef};
 use crate::role::Role;
 use crate::target::Target;
 use crate::value::list_from_text;
-use crate::value::units::expect_dimension;
 
 /// 部品とグループ。
 pub(super) fn check_parts(ctx: &mut Ctx) {
@@ -248,59 +247,17 @@ fn check_part_attrs(ctx: &mut Ctx, part: &Part, entity: &EntityKey) {
     }
 }
 
-/// 取付先・取付点・循環・姿勢。
+/// 取付の荷重と、置き場所（取付先・取付点・循環・姿勢。[`super::placement`]）。
 fn check_mount(ctx: &mut Ctx, part: &Part, entity: &EntityKey) {
-    let design = ctx.design;
-    let id = part.id.to_string();
-    let target = || Some(Target::Mount { part: id.clone() });
-    if let Some(mount) = &part.mount {
-        if let Some(load) = &mount.load {
-            check_mount_load(ctx, entity, &id, load);
-        }
-        match design.parts.get(mount.on.as_str()) {
-            None => ctx.error(
-                "ref.mount",
-                entity,
-                &["mount", "on"],
-                target(),
-                format!("Mount target part `{}` is not defined", mount.on),
-            ),
-            Some(parent) => {
-                if let Some(point) = &mount.point
-                    && !parent.mount_points.contains_key(point)
-                {
-                    ctx.error(
-                        "ref.mount_point",
-                        entity,
-                        &["mount", "point"],
-                        target(),
-                        format!("Part `{}` has no mount point `{point}`", mount.on),
-                    );
-                }
-                if mount_cycle(design, part) {
-                    ctx.error(
-                        "mount.cycle",
-                        entity,
-                        &["mount"],
-                        target(),
-                        "The mount chain is circular",
-                    );
-                }
-            }
-        }
+    if let Some(load) = part.mount.as_ref().and_then(|m| m.load.as_ref()) {
+        check_mount_load(ctx, entity, part.id.as_str(), load);
     }
+    check_mount_target(ctx, part, entity);
     if let Some(pose) = &part.pose {
-        check_pose(ctx, entity, &["pose"], Some(Target::pose(&id, None)), pose);
+        check_part_pose(ctx, part, pose);
     }
     for (name, pose) in &part.mount_points {
-        let keys = ["mount_points", name.as_str()];
-        check_pose(
-            ctx,
-            entity,
-            &keys,
-            Some(Target::pose(&id, Some(name))),
-            pose,
-        );
+        check_mount_point(ctx, part, name, pose);
     }
 }
 
@@ -333,53 +290,6 @@ fn check_mount_load(ctx: &mut Ctx, entity: &EntityKey, id: &str, load: &crate::d
             target(),
             message,
         );
-    }
-}
-
-fn mount_cycle(design: &crate::design::Design, part: &Part) -> bool {
-    let mut parts = chain(
-        Some(part),
-        |p: &&Part| p.id.as_str(),
-        |p| {
-            p.mount
-                .as_ref()
-                .and_then(|m| design.parts.get(m.on.as_str()))
-        },
-    );
-    parts.by_ref().for_each(drop);
-    parts.cycled()
-}
-
-/// 姿勢 1 つ（部品の `pose`・取付点の姿勢・形態の `[pose.<部品>]`）。`keys` は診断の位置（ファイルの中のキーの列）、
-/// `target` は診断の対象。**姿勢の検査はここだけ**（形態の検査も使う）。
-pub(super) fn check_pose(
-    ctx: &mut Ctx,
-    entity: &EntityKey,
-    keys: &[&str],
-    target: Option<Target>,
-    pose: &Pose,
-) {
-    let target = || target.clone();
-    if let Some(p) = &pose.position
-        && let Err(e) = expect_dimension(position_unit(p), "Length")
-    {
-        let code = match e {
-            crate::value::ValueError::Dimension { .. } => "unit.dimension",
-            _ => "unit.parse",
-        };
-        ctx.error(code, entity, keys, target(), e.to_string());
-    }
-    if let Some(q) = &pose.orientation {
-        let norm = (q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z).sqrt();
-        if !norm.is_finite() || (norm - 1.0).abs() > super::UNIT_NORM_TOLERANCE {
-            ctx.error(
-                "pose.quaternion_norm",
-                entity,
-                keys,
-                target(),
-                format!("The attitude quaternion does not have norm 1 ({norm:.4})"),
-            );
-        }
     }
 }
 

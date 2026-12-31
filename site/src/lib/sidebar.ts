@@ -49,7 +49,7 @@ export const GROUPS: GroupSpec[] = [
   {
     label: "Reference",
     ja: "リファレンス",
-    slugs: ["model", "tool-protocol", "report", "trapped-radiation"],
+    slugs: ["model", "tool-protocol", "report", "geometry", "trapped-radiation"],
   },
   {
     label: "Internals",
