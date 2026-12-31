@@ -21,9 +21,9 @@ pub struct OrbitViewDistances {
     pub earth: Vec<String>,
     /// 地球までの片道の光の伝搬時間。
     pub light_time: Vec<String>,
-    /// サンプルの中の、地球までの距離の範囲。
+    /// 取った期間の全体での、地球までの距離の範囲。
     pub earth_range: OrbitViewRange,
-    /// サンプルの中の、片道の光の伝搬時間の範囲。
+    /// 取った期間の全体での、片道の光の伝搬時間の範囲。
     pub light_time_range: OrbitViewRange,
 }
 

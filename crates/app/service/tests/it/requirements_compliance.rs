@@ -520,7 +520,7 @@ fn demo_with_unreadable_mass(edits: &[(&str, &str, &str)]) -> tempfile::TempDir 
     tmp
 }
 
-/// 読めた部品だけの違反の判定にも、ハーネスの記録が無いときの暫定見積もりを足す（足さなければ上限の内に見える）。
+/// 読めた部品だけの違反の判定にも、ハーネスの暫定見積もりを足す（足さなければ上限の内に見える）。
 #[test]
 fn a_known_mass_violation_counts_the_harness_allowance() {
     let judge = |allowance: &str, limit: f64| {
@@ -545,7 +545,7 @@ fn a_known_mass_violation_counts_the_harness_allowance() {
     let verdicts = ["allowance = 0.0", "allowance = 0.05"].map(|a| judge(a, limit).verdict);
     assert_eq!(verdicts, [None, Some(Verdict::Violation)]);
 
-    // ハーネスの記録が読めないだけなら、見積もりを足した合計は下限と言えない（部品だけで超えていれば違反は残る）
+    // ハーネスは見積もりと記録の大きいほうなので、記録が読めなくても、見積もりを足した合計は下限になる
     let unread = |limit: f64| {
         let tmp = demo_with_unreadable_mass(&[(
             "requirements/R_MASS.toml",
@@ -560,7 +560,7 @@ fn a_known_mass_violation_counts_the_harness_allowance() {
     };
     assert_eq!(
         [unread(limit), unread(1.0)],
-        [None, Some(Verdict::Violation)]
+        [Some(Verdict::Violation), Some(Verdict::Violation)]
     );
 }
 
