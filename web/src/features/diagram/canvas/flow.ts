@@ -1,5 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { ViewNodePos } from "@/api/types";
+import { uiVar } from "@/lib/tone";
 import { samePos } from "../editing/saved";
 import type { DiagramLayout } from "../layout/geometry";
 import { waypointKey } from "../layout/routes";
@@ -28,6 +29,8 @@ function depth(id: string, parents: Map<string, string | null>): number {
 const RAISED_Z = 2000;
 const LINE_Z = 5;
 const LINE_Z_TOP = 20;
+/** 分岐点の重なりの順。中を通る組立品のカードや線に隠れず、手で置いたたたんだカードよりは下 */
+const JUNCTION_Z = LINE_Z_TOP + 1;
 const raised = (c: DiagramCard, saved: ReadonlyMap<string, ViewNodePos>) =>
   c.folded !== undefined && saved.has(viewIdOf(c.id));
 
@@ -126,6 +129,7 @@ export function flowNodes(
       },
     });
   }
+  const colors = new Map(model.edges.flatMap((e) => e.nets.map((net) => [net, e.color] as const)));
   for (const j of model.junctions) {
     out.push({
       id: j.id,
@@ -133,8 +137,8 @@ export function flowNodes(
       ...place(j.id),
       parentId: j.parent ?? undefined,
       deletable: false,
-      data: { net: j.net },
-      zIndex: 3,
+      data: { net: j.net, color: colors.get(j.net) ?? uiVar.ink3 },
+      zIndex: JUNCTION_Z,
     });
   }
   // 組立品の中に枠があることも、枠の中に組立品があることもあるので、種類を混ぜて親を先に並べる

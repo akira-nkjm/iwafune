@@ -2697,6 +2697,8 @@ The conditions for the automatic layout are as follows (`web/src/features/diagra
   1.5 where it runs right beside another net's line in parallel, 40 where it bends on another net's line, 0.4 inside a frame containing neither end, and
   3 where it runs along a frame's edge (and one grid cell inside and outside it). On a line of the same net it is 0.9, so branches share a trunk. After drawing all lines,
   they are removed and redrawn one at a time. The route's ends are the terminal points (the outward edge of the terminal, where React Flow connects lines).
+- A net of three or more terminals without a center gets a branch point: a dot in the color of the line. It is first placed at the median of the terminals; once the lines are drawn, it moves along them to the place where
+  they actually branch (lines leave in three or more directions), without changing the drawn lines (`branch.ts`).
 - Lines (of all layers) are drawn for the 6 candidates with the smallest estimates, and the one with the smallest "20 × number of lines with no route found + 1 × number of line crossings + 4 ×
   number of overlaps + 2 × number of pairs of terminal names that overlap + 1 × number of lines passing through a frame of neither end + 8 × aspect-ratio deviation (difference of the log of the ratio) + 0.4 × number of bends + total line length / the diagram's diagonal" is used
   (lines of the same terminal or the same net are not counted as crossings or overlaps). The result is the same every time. Fewer crossings are better, but they are weighed less than overlaps and unreadable names (crossings are drawn with hops, so they remain readable).
