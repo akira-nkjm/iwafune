@@ -33,6 +33,7 @@
 //! | `data` | 外部データ（DE440）の状態 |
 //! | `thermal_tables` | 熱の結合・表面の表（`ThermalTablesView`）と、その下書きの編集（`ThermalSetText`） |
 //! | `report` | 設計書に入れる表と図の書き出し（依頼・結果） |
+//! | `geometry` | 形状データの書き出し（依頼・結果） |
 
 mod aocs_modes;
 pub use aocs_modes::*;
@@ -51,6 +52,8 @@ mod data;
 mod design;
 mod edit;
 mod format;
+mod geometry;
+pub use geometry::{GeometryExport, GeometryMissing, GeometryQuery};
 mod history;
 pub use format::{FormatDesignRequest, FormatDesignResult};
 mod kpi;
@@ -120,8 +123,8 @@ pub use analysis::{
 };
 pub use attr_input::{AttrInput, AttrReadOnlyReason};
 pub use budget::{
-    BudgetBasis, BudgetHeadline, BudgetPropellant, BudgetPropellantTank, BudgetRequest, BudgetRow,
-    BudgetTotal, BudgetUncounted, BudgetView,
+    BudgetBasis, BudgetHarnessRecords, BudgetHarnessUncounted, BudgetHeadline, BudgetPropellant,
+    BudgetPropellantTank, BudgetRequest, BudgetRow, BudgetTotal, BudgetUncounted, BudgetView,
 };
 pub use catalog::{CatalogItemView, CatalogSourceView};
 pub use command::{

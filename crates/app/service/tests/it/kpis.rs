@@ -332,8 +332,8 @@ fn demo_verdicts_fills_and_tallies() {
     );
     let fill = mass.fill.unwrap();
     assert_eq!(fill.basis, FillBasis::UsedOverLimit);
-    // 推進系の部品（EPT 0.40 kg × 1.10・XE_TANK 0.15 kg × 1.05）の分だけ以前の 5.6374 kg から増えた
-    assert!((fill.ratio - 6.2349 / 12.0).abs() < 1e-9);
+    // 成長余裕込みの部品 6.2349 kg と、ハーネスの暫定見積もり 5.548 kg × 5 %
+    assert!((fill.ratio - (6.2349 + 5.548 * 0.05) / 12.0).abs() < 1e-9);
     let power = budget::budget(&ws, BudgetKind::Power, &BudgetRequest::default()).unwrap();
     assert!(
         power

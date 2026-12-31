@@ -53,8 +53,7 @@ fn groups(built: &[Built]) -> Vec<Group> {
         .filter_map(|(i, b)| Some((i, b.sampled.as_ref()?)))
     {
         let central = s.orbit.central();
-        let reach = s.view.path.r_m.iter().fold(0.0_f64, |m, p| m.max(p.norm()));
-        for pair in rotating_pairs(central, reach) {
+        for pair in rotating_pairs(central, s.view.radius_m.max) {
             match out
                 .iter_mut()
                 .find(|g| g.pair == pair && g.origin == central)

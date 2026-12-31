@@ -2,17 +2,22 @@
 //! 伝播は `sat_astro::orbit::Trajectory`、蝕の区間は `sat_astro::timeline::eclipse_intervals`、地上軌跡の換算は
 //! `sat_astro::ground::ground_track_of`、天体の位置は `sat_astro::ephem` が持つ（ここは**どの時刻を取るか**と、表示のための区切りだけ）。
 //!
-//! サンプルの取り方（上限は [`MAX_POINTS`]）:
+//! サンプルの取り方:
 //! - 周期的な軌道（要素・ラグランジュ点）は**代表の 1 周**（元期から周期まで）。繰り返しはビューアが回す（[`SampledPath::repeats`]）。
 //! - 1 回限りの軌道（遷移・状態ベクトル・弧の連鎖）は期間の全体。弧の境（通過の日）は必ず点にする。
 //! - どちらも、まず期間を [`BASE_INTERVALS`] 等分し、中心から見た向きの変わりが [`MAX_TURN_DEG`] を超える区間（離心軌道の近点など）に
-//!   点を足す（足す点は残りの枠まで）。点の数は軌道の形だけで決まり、期間の長さに比例しない。
+//!   点を足す。これが [`MAX_POINTS`] に収まる軌道（周期的な軌道はほぼすべて）は、ここまで。
+//! - 収まらない軌道（何周もする 1 回限りの軌道）は、等分の点に、細かくたどって積算した向きの変わりが [`MANY_TURN_DEG`] 進むごとの点を
+//!   足す。上限は [`MANY_TURN_MAX_POINTS`] で、収まらなければ角を広げ、その角を [`SampledPath::coarse_turn_rad`] に残す。
+//! - 距離の範囲（[`LegView::radius_m`]・[`LegView::earth_distance_m`]）は描く点からではなく、細かくたどった列から求める。
 //!
 //! 時刻はすべて軌道の元期からの秒（天体の位置の列は呼び手が決めた原点から）。天体の位置の列の点の数は [`body_path_points`]（下限 [`BODY_PATH_POINTS`]、上限 [`MAX_POINTS`]）。
 
 mod rotating;
+mod sampling;
 mod visibility;
 
+pub use sampling::Extent;
 pub use visibility::viewer_visibility;
 
 pub use rotating::{
@@ -20,20 +25,26 @@ pub use rotating::{
 };
 
 use crate::spec::{AnalysisError, ensure_positive};
+use sampling::{Scan, between_rows, draw_points, extent};
 use sat_astro::ephem::CentralBody;
 use sat_astro::ground::{GroundTrackPoint, ground_track_of};
 use sat_astro::math::Vec3;
-use sat_astro::orbit::{OrbitTrack, Trajectory};
+use sat_astro::orbit::{OrbitTrack, Trajectory, measures_range_from_earth};
 use sat_astro::shadow::{ShadowModel, occultation_intervals};
 use sat_astro::time::Epoch;
-use sat_astro::timeline::{eclipse_intervals, sample_times, shadow_scan_step_s};
+use sat_astro::timeline::geometry::body_distance_from_position_m;
+use sat_astro::timeline::{check_sampling, eclipse_intervals, sample_times, shadow_scan_step_s};
 
 /// 最初に期間を等分する区間の数。
 pub const BASE_INTERVALS: usize = 180;
 /// 1 区間の位置の向きの変わりの上限 [deg]（中心から見た 2 点の位置ベクトルの角）。超える区間に点を足す。
 pub const MAX_TURN_DEG: f64 = 3.0;
-/// 1 区間の点の数の上限（折れ目の点を含む）。
+/// [`MAX_TURN_DEG`] ごとに描く軌道の点の数の上限（弧の境の点を含む）。天体の位置の列の上限でもある。
 pub const MAX_POINTS: usize = 720;
+/// [`MAX_POINTS`] に収まらない軌道の、点の間の向きの変わり [deg]。
+pub const MANY_TURN_DEG: f64 = 6.0;
+/// [`MAX_POINTS`] に収まらない軌道の点の数の上限。
+pub const MANY_TURN_MAX_POINTS: usize = 8000;
 /// 天体の位置の列の点の数の下限（公転 1 周あたりの点の数で増やす）。
 pub const BODY_PATH_POINTS: usize = 120;
 /// 天体の位置の列の、公転 1 周あたりの点の数。
@@ -50,6 +61,8 @@ pub struct SampledPath {
     pub span_s: f64,
     /// 周期的な軌道か（真なら、この列がフェーズの期間の中で繰り返す）
     pub repeats: bool,
+    /// 点の数の上限のために点の間の向きの変わりを [`MANY_TURN_DEG`] より広げたときの、その角 [rad]（広げていなければ `None`）
+    pub coarse_turn_rad: Option<f64>,
 }
 
 /// 蝕の種類。
@@ -76,6 +89,10 @@ pub struct EclipseWindow {
 #[derive(Debug, Clone)]
 pub struct LegView {
     pub path: SampledPath,
+    /// 取った期間の全体での、中心天体の中心からの距離の範囲 [m]（描く点の間の近点・遠点も入る）
+    pub radius_m: Extent,
+    /// 同じ期間での、地球の中心までの距離の範囲 [m]（地球からの距離を測る軌道だけ。[`measures_range_from_earth`]）
+    pub earth_distance_m: Option<Extent>,
     /// 地上軌跡（地球・月のまわりだけ。ほかは `None`）。時刻は `path.t_s` と同じ
     pub ground_track: Option<Vec<GroundTrackPoint>>,
     /// 取った期間の中の蝕の区間（影を作る天体ごと、時刻の順）
@@ -89,22 +106,35 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
     let cycle = orbit.cycle();
     let span_s = cycle.length_s();
     ensure_positive("span", span_s)?;
-    let track = orbit.track(span_s, orbit.table_step_s())?;
-    let mut t_s = sample_times(span_s, span_s / BASE_INTERVALS as f64)?;
-    t_s.extend(
-        orbit
-            .breakpoints_s()
-            .into_iter()
-            .filter(|t| *t > 0.0 && *t < span_s),
-    );
-    t_s.sort_unstable_by(f64::total_cmp);
-    t_s.dedup();
-    let mut points: Vec<(f64, Vec3)> = t_s.iter().map(|&t| (t, track.state_at(t).r_eci)).collect();
-    refine(&mut points, |t| track.state_at(t).r_eci);
-    let (t_s, r_m): (Vec<f64>, Vec<Vec3>) = points.into_iter().unzip();
-    let ground_track = match orbit.central() {
+    // 期間を持たせた軌道の表の刻みは期間から決まるので、内側の軌道の周期から決まる走査の刻みを使う
+    let step_s = shadow_scan_step_s(orbit, orbit.table_step_s());
+    // 数値伝播は刻みごとの表を作るので、多すぎる刻みはその前に断る
+    check_sampling(span_s, step_s)?;
+    let track = orbit.track(span_s, step_s)?;
+    let position = |t: f64| track.state_at(t).r_eci;
+    let breakpoints_s = orbit.breakpoints_s();
+    // 表の行の間隔は走査の刻みより細かいことがある
+    let mut stops_s = breakpoints_s.clone();
+    let rows_s = orbit.row_times_s();
+    stops_s.extend(&rows_s);
+    let scan = Scan::new(span_s, step_s, &stops_s, position)?;
+    let drawn = draw_points(&scan, span_s, &breakpoints_s, position)?;
+    let (t_s, r_m): (Vec<f64>, Vec<Vec3>) = drawn.points.into_iter().unzip();
+    // 描く点の値が範囲の外に出ないよう、描く時刻も候補にする。表の行の間の極値も落とさない
+    let mut range_s = t_s.clone();
+    range_s.extend(between_rows(&rows_s));
+    let range_s = scan.times_with(&range_s, span_s);
+    let radius_m = extent(&range_s, |t| position(t).norm());
+    let central = orbit.central();
+    let earth_distance_m = measures_range_from_earth(central, orbit.altitude_m()).then(|| {
+        extent(&range_s, |t| {
+            let epoch = orbit.epoch().plus_seconds(t);
+            body_distance_from_position_m(central, epoch, position(t), CentralBody::Earth)
+        })
+    });
+    let ground_track = match central {
         CentralBody::Earth | CentralBody::Moon => {
-            Some(ground_track_of(orbit.central(), orbit.epoch(), &t_s, &r_m)?)
+            Some(ground_track_of(central, orbit.epoch(), &t_s, &r_m)?)
         }
         _ => None,
     };
@@ -115,7 +145,7 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
         eclipses.extend(penumbra_windows(s.caster, &s.outer, &s.umbra));
     }
     eclipses.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
-    let earth_hidden = match orbit.central() {
+    let earth_hidden = match central {
         CentralBody::Sun => Some(earth_hidden_by_sun(orbit, &track, span_s, &t_s)?),
         _ => None,
     };
@@ -125,7 +155,10 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
             r_m,
             span_s,
             repeats: cycle.period_s().is_some(),
+            coarse_turn_rad: drawn.coarse_turn_rad,
         },
+        radius_m,
+        earth_distance_m,
         ground_track,
         eclipses,
         earth_hidden,
@@ -157,41 +190,6 @@ fn earth_hidden_by_sun(
             (track.state_at(t).r_eci, earth, Vec3::ZERO)
         },
     ))
-}
-
-/// 中心から見た向きの変わりが [`MAX_TURN_DEG`] を超える区間に、等分の時刻の点を足す（足す点は [`MAX_POINTS`] まで）。
-fn refine(points: &mut Vec<(f64, Vec3)>, at: impl Fn(f64) -> Vec3) {
-    let limit = MAX_TURN_DEG.to_radians();
-    let extras: Vec<usize> = points
-        .windows(2)
-        .map(|w| ((turn_rad(w[0].1, w[1].1) / limit).ceil() as usize).saturating_sub(1))
-        .collect();
-    let wanted: usize = extras.iter().sum();
-    let room = MAX_POINTS.saturating_sub(points.len());
-    if wanted == 0 || room == 0 {
-        return;
-    }
-    // 枠に収まらないときは、どの区間も同じ割合で減らす
-    let scale = (room as f64 / wanted as f64).min(1.0);
-    let mut added = Vec::new();
-    for (w, n) in points.windows(2).zip(&extras) {
-        let n = (*n as f64 * scale).floor() as usize;
-        for k in 1..=n {
-            let t = w[0].0 + (w[1].0 - w[0].0) * k as f64 / (n + 1) as f64;
-            added.push((t, at(t)));
-        }
-    }
-    points.extend(added);
-    points.sort_by(|a, b| a.0.total_cmp(&b.0));
-}
-
-/// 中心から見た 2 つの位置の向きの角 [rad]。
-fn turn_rad(a: Vec3, b: Vec3) -> f64 {
-    let (na, nb) = (a.norm(), b.norm());
-    if na == 0.0 || nb == 0.0 {
-        return 0.0;
-    }
-    (a.dot(b) / (na * nb)).clamp(-1.0, 1.0).acos()
 }
 
 fn eclipse_windows(
