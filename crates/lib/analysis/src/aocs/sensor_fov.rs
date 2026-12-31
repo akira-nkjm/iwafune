@@ -3,6 +3,7 @@
 //! 軌道と姿勢則の時系列（`sat_astro::timeline`）の各点で、センサの視線（機体座標系）と
 //! 太陽・中心天体の縁・そのほかの明るい天体のなす角を求め、禁止角を下回る時間（侵入）の割合を時間平均（台形則）で数える。
 //!
+//! - 関節（`[joint]`）で動くセンサの視線は、各点の関節の角度で回す（角度の則と姿勢の合成は `crate::joint` を電源・熱と共有）。
 //! - 太陽: 日陰中（[`crate::spec::is_sunlit`] が偽）は侵入としない。
 //! - 中心天体の縁（`earth_limb`。中心天体が月でも鍵はこの名前）: `視線と中心方向のなす角 − 見込み半角 asin(R/|r|)`。
 //!   R は `TimelineSpec.orbit.central` の半径。負なら視線が円盤の中。
@@ -11,6 +12,7 @@
 //!   親は見込み半角 `asin(R/d)` の円盤として縁までの角を取り、衛星は従来どおり中心方向との角を取る（点）。
 //!   どれも中心天体の陰にあるとき（`sat_astro::shadow::occulted_by`）は侵入としない。禁止角は月の禁止角の属性（`exclusion_moon`）を使う。
 
+use crate::joint::{JointChain, JointPose, ThermalJoint};
 use crate::spec::quantity_text;
 use crate::spec::ratio_margin;
 use crate::spec::{
@@ -33,6 +35,9 @@ use geometry::Geometry;
 pub struct SensorFovInput {
     pub timeline: TimelineSpec,
     pub sensors: Vec<SensorFovSensor>,
+    /// センサを動かす関節（`parts` はセンサの ID。関節で動くセンサが無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joints: Vec<ThermalJoint>,
 }
 
 /// センサ 1 つ。
@@ -41,7 +46,7 @@ pub struct SensorFovInput {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SensorFovSensor {
     pub id: String,
-    /// 視線方向（機体座標系。長さは問わない）
+    /// 視線方向（書かれた姿勢の機体座標系。長さは問わない）
     pub boresight: Vec3,
     /// 視野の半角（参考として出力に返す。禁止角の判定には使わない）
     #[serde(default)]
@@ -206,6 +211,8 @@ impl Analysis for SensorFov {
         for s in &input.sensors {
             validate(s)?;
         }
+        let ids = input.sensors.iter().map(|s| s.id.as_str());
+        let motion = JointChain::new("Sensor", &input.joints, ids)?;
         let samples = timeline::build(&input.timeline)?;
         let central = input.timeline.orbit().central();
         let geometry: Vec<Geometry> = samples.iter().map(|s| Geometry::at(central, s)).collect();
@@ -216,15 +223,21 @@ impl Analysis for SensorFov {
             channels: Vec::new(),
             shadows: timeline::caster_windows(input.timeline.orbit(), &samples),
         };
+        let poses = joint_poses(&motion, &geometry);
         let mut sensors = Vec::new();
-        for s in &input.sensors {
-            sensors.push(evaluate_sensor(s, &targets, &t, &geometry, &mut series));
+        for (i, s) in input.sensors.iter().enumerate() {
+            let written = s.boresight.normalized().unwrap_or(Vec3::Z);
+            let boresights: Vec<Vec3> =
+                poses.iter().map(|p| motion.normal(i, written, p)).collect();
+            let result = evaluate_sensor(s, &targets, &t, (&geometry, &boresights), &mut series);
+            sensors.push(result);
         }
         let checks = input
             .sensors
             .iter()
             .zip(&sensors)
             .flat_map(|(s, r)| checks_for(s, r))
+            .chain(joint_check(&input.joints))
             .collect();
         Ok(SensorFovOutput {
             sensors,
@@ -233,6 +246,40 @@ impl Analysis for SensorFov {
             central: (central != CentralBody::Earth).then_some(central),
         })
     }
+}
+
+/// サンプルごとの関節の姿勢（角度が決まらない点は 1 つ前の角度を保つので、時刻の順に求める）。
+fn joint_poses(motion: &JointChain, geometry: &[Geometry]) -> Vec<Vec<JointPose>> {
+    let mut previous = Vec::new();
+    geometry
+        .iter()
+        .map(|g| {
+            previous = motion.at(g.sun_body, &previous);
+            previous.clone()
+        })
+        .collect()
+}
+
+/// 関節の角度で視線を回したセンサ（関節が無ければ `None`）。
+fn joint_check(joints: &[ThermalJoint]) -> Option<Check> {
+    if joints.is_empty() {
+        return None;
+    }
+    let ids: Vec<&str> = joints.iter().map(|j| j.id.as_str()).collect();
+    let sensors: Vec<&str> = joints
+        .iter()
+        .flat_map(|j| j.parts.iter().map(String::as_str))
+        .collect();
+    Some(Check::new(
+        "joint_pose",
+        "Joint pose",
+        Verdict::Ok,
+        format!(
+            "The boresight of {} follows the joint angle on {} at each sample",
+            sensors.join(", "),
+            ids.join(", ")
+        ),
+    ))
 }
 
 fn validate(s: &SensorFovSensor) -> Result<(), AnalysisError> {
@@ -266,19 +313,22 @@ fn validate(s: &SensorFovSensor) -> Result<(), AnalysisError> {
     Ok(())
 }
 
+/// センサ 1 つを評価する。`boresights` は点ごとの視線（単位ベクトル。関節で動かないセンサはどの点も同じ）。
 fn evaluate_sensor(
     s: &SensorFovSensor,
     order: &[SensorFovTarget],
     t: &[f64],
-    geometry: &[Geometry],
+    (geometry, boresights): (&[Geometry], &[Vec3]),
     series: &mut Series,
 ) -> SensorFovResult {
-    let b = s.boresight.normalized().unwrap_or(Vec3::Z);
     let mut any = vec![false; t.len()];
     let mut targets = Vec::new();
     for &target in order {
-        let (angles, countable): (Vec<f64>, Vec<bool>) =
-            geometry.iter().map(|g| g.angle(target, b)).unzip();
+        let (angles, countable): (Vec<f64>, Vec<bool>) = geometry
+            .iter()
+            .zip(boresights)
+            .map(|(g, &b)| g.angle(target, b))
+            .unzip();
         let key = format!("{}:{}", s.id, target.key());
         series
             .channels
@@ -367,5 +417,7 @@ fn intrusion_check(key: &str, label: &str, fraction: Fraction, limit: Option<Fra
 
 #[cfg(test)]
 mod bodies_tests;
+#[cfg(test)]
+mod joint_tests;
 #[cfg(test)]
 mod tests;

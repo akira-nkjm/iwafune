@@ -90,6 +90,7 @@ fn lunar_orbit_sensor_sees_the_earth_disc() {
     let input = SensorFovInput {
         timeline: inertial_timeline(CentralBody::Moon, incl, raan, 20.0),
         sensors: vec![sensor("TOWARD", u), sensor("AWAY", -u)],
+        joints: Vec::new(),
     };
     let out = SensorFov::run(&input).unwrap();
     let toward = find(&out.sensors[0], SensorFovTarget::Earth);
@@ -148,6 +149,7 @@ fn lunar_orbit_far_side_hides_the_earth() {
     let input = SensorFovInput {
         timeline: inertial_timeline(CentralBody::Moon, incl, raan, 10.0),
         sensors: vec![sensor("TOWARD", u)],
+        joints: Vec::new(),
     };
     let out = SensorFov::run(&input).unwrap();
     let r = R_MOON + 100e3;
@@ -171,6 +173,7 @@ fn earth_orbit_keeps_sun_limb_and_moon() {
     let out = SensorFov::run(&SensorFovInput {
         timeline: timeline.clone(),
         sensors: vec![s],
+        joints: Vec::new(),
     })
     .unwrap();
     let keys: Vec<_> = out.series.channels.iter().map(|c| c.key.as_str()).collect();
@@ -206,6 +209,7 @@ fn mars_orbit_checks_only_sun_and_limb() {
     let out = SensorFov::run(&SensorFovInput {
         timeline: inertial_timeline(CentralBody::Mars, 1.0, 0.0, 60.0),
         sensors: vec![s],
+        joints: Vec::new(),
     })
     .unwrap();
     let keys: Vec<_> = out.series.channels.iter().map(|c| c.key.as_str()).collect();
@@ -225,6 +229,7 @@ fn the_output_names_a_central_body_only_away_from_the_earth() {
         SensorFov::run(&SensorFovInput {
             timeline: inertial_timeline(central, 0.5, 0.0, 60.0),
             sensors: vec![sensor("S", Vec3::X)],
+            joints: Vec::new(),
         })
         .unwrap()
     };

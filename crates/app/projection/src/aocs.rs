@@ -505,10 +505,13 @@ pub fn sensor_fov_for_mode(
             "No sensor with a boresight (role = star_tracker / sun_sensor / camera)",
         );
     }
+    let ids = sensors.iter().map(|s| s.id.as_str()).collect();
+    let joints = crate::pose::joints_of(ctx, ids, &mut m);
     m.finish(|| {
         Some(SensorFovInput {
             timeline: t?,
             sensors,
+            joints,
         })
     })
 }
