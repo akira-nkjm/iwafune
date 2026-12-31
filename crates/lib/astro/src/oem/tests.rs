@@ -59,6 +59,7 @@ fn fractions_finer_than_a_millisecond_are_kept() {
         .replace("2030-01-01T00:01:00.000", "2030-01-01T00:01:00.123100")
         .replace("2030-001T00:02:00.500", "2030-001T00:01:00.123200Z");
     let s = states(&text).unwrap();
+    assert_eq!(s.len(), 3);
     for (state, expected_s) in s[1..].iter().zip([60.1231, 60.1232]) {
         let error = state.time.seconds_since(s[0].time) - expected_s;
         assert!(error.abs() < 1e-6, "{error}");

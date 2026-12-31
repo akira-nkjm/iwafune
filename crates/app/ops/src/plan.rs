@@ -200,19 +200,23 @@ fn new_errors(
     let added = after
         .iter()
         .filter(|d| d.is_error() && !FETCH_STATE_CODES.contains(&d.code.as_str()));
+    let key = |d: &Diagnostic| (d.code.clone(), subject(d), d.message.clone());
+    let same: BTreeSet<_> = before.iter().filter(|d| d.is_error()).map(key).collect();
     // 名前の変更が無ければ（通常の編集）、同じ診断があるかを引くだけで済む
     if renames.is_empty() {
-        let key = |d: &Diagnostic| (d.code.clone(), subject(d), d.message.clone());
-        let old: BTreeSet<_> = before.iter().filter(|d| d.is_error()).map(key).collect();
-        return added.filter(|d| !old.contains(&key(d))).cloned().collect();
+        return added.filter(|d| !same.contains(&key(d))).cloned().collect();
     }
+    // 状態の表は設計の ID を参照しないので、その診断は名前の変更で変わらない（文に ID と同じ綴りがあっても替えない）
     let old: Vec<_> = before
         .iter()
-        .filter(|d| d.is_error())
+        .filter(|d| d.is_error() && table_file(d).is_none())
         .map(|d| renamed::Followed::new(d, renames))
         .collect();
     added
-        .filter(|d| !old.iter().any(|o| o.is(d)))
+        .filter(|d| match table_file(d) {
+            Some(_) => !same.contains(&key(d)),
+            None => !old.iter().any(|o| o.is(d)),
+        })
         .cloned()
         .collect()
 }

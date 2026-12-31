@@ -31,7 +31,7 @@ fn the_same_error_in_another_table_does_not_hide_a_new_one() {
     let snap = load(&root).unwrap();
     let mut op = table();
     if let Op::ImportTable { data, .. } = &mut op {
-        *data = data.replace("6985", "far");
+        *data = data.replace("6985", "NOMINAL");
     }
     let Op::ImportTable { data, .. } = &op else {
         unreachable!("samples::table is an ImportTable");
@@ -53,6 +53,10 @@ fn the_same_error_in_another_table_does_not_hide_a_new_one() {
     };
     // 元からある誤りは、ほかの編集を妨げない
     plan(&snap, std::slice::from_ref(&rename)).unwrap();
+    // 文に出る綴り（`NOMINAL`）と同じ ID を、同じ列で改名して作り直しても、表の誤りは元のまま
+    let recreate = serde_json::json!({"op": "create_mode", "id": "NOMINAL", "copy_from": "CRUISE"});
+    let recreate: Op = serde_json::from_value(recreate).unwrap();
+    plan(&snap, &[rename.clone(), recreate]).unwrap();
     for ops in [vec![op.clone()], vec![rename, op]] {
         let Err(OpError::Rejected { diagnostics }) = plan(&snap, &ops) else {
             panic!("the error of the other table hid the new one");
