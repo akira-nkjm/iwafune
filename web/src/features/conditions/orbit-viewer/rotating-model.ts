@@ -20,8 +20,7 @@ export type Pt = [number, number];
 
 /** 座標系の選び方: 慣性系（API の見方 `space`）・地上軌跡・回転座標系（`index` は `OrbitView::rotating_frames` の添字）・日心（太陽が中心のフレーム） */
 export type FrameChoice =
-  | { kind: EarthView | "heliocentric" }
-  | { kind: "rotating"; index: number };
+  { kind: EarthView | "heliocentric" } | { kind: "rotating"; index: number };
 
 /** 描き方（地上軌跡のほか）: x–y 平面への射影、または 3D */
 export type PlaneDim = "plane" | "3d";
