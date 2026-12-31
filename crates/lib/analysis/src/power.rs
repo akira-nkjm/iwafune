@@ -11,10 +11,12 @@
 //! | [`energy_balance`] | `power.energy_balance` 電力収支と DoD（連続・最長継続時間・モードの並び） |
 //! | [`sizing`] | `power.sizing` SAP 面積・電池容量の逆算 |
 //! | [`thrust_balance`] | `power.thrust_balance` 数値伝播のマヌーバの噴射のモードで回す電力収支（電力収支の計算をそのまま使う） |
+//! | [`joint_drive`] | `power.joint_drive` 太陽を追う関節の駆動の時間と総回転数（電力は部品の状態で数えるので足さない） |
 
 pub mod battery;
 pub mod condition;
 pub mod energy_balance;
+pub mod joint_drive;
 pub mod mode_load;
 pub mod orbit_generation;
 pub mod sizing;
@@ -26,6 +28,7 @@ pub mod thrust_balance;
 
 pub use condition::RunCondition;
 pub use energy_balance::{EnergyBalance, EnergyBalanceInput, EnergyBalanceOutput};
+pub use joint_drive::{JointDrive, JointDriveInput, JointDriveOutput};
 pub use mode_load::{ModeLoad, ModeLoadInput, ModeLoadOutput};
 pub use orbit_generation::{OrbitGeneration, OrbitGenerationInput, OrbitGenerationOutput};
 pub use sizing::{Sizing, SizingInput, SizingOutput};

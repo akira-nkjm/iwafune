@@ -9,6 +9,15 @@ fn analysis_off_state_is_the_off_state() {
     );
 }
 
+/// 関節の駆動が回っている状態の名前は、解析と設計で同じ綴り。
+#[test]
+fn the_joint_driving_state_agrees() {
+    assert_eq!(
+        sat_analysis::power::joint_drive::DRIVING_STATE,
+        fune_model::builtin::STATE_JOINT_DRIVING
+    );
+}
+
 /// warm の予備機の既定の状態は、解析と検査で同じ並び。
 #[test]
 fn warm_spare_default_states_agree() {

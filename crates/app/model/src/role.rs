@@ -43,3 +43,7 @@ pub const STATE_MAIN: &str = "on";
 /// 組み込みの種別 thruster・propulsion_thruster の語彙にあることは `builtin` のテストで確かめ、独自の種別で語彙に無いものは
 /// 検査（`def.thruster_firing_state`）が warning にする。
 pub const STATE_THRUSTER_FIRING: &str = "on";
+
+/// 関節（`[joint]`）の駆動が回っている状態。関節を持つ部品のこの状態の消費電力が駆動の電力で、モードでこの状態にある時間の
+/// 割合だけ回るとみなす。組み込みの種別 joint_drive の語彙にあることは `builtin` のテストで確かめる。
+pub const STATE_JOINT_DRIVING: &str = "driving";

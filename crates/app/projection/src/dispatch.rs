@@ -211,6 +211,7 @@ table!(
     sat_analysis::propulsion::LaunchWindow => Some(propulsion::launch_window),
     sat_analysis::propulsion::PropellantMassProperties => Some(propulsion::mass_properties),
     apower::ThrustBalance => Some(power::thrust_balance),
+    apower::JointDrive => Some(power::joint_drive),
 );
 
 #[cfg(test)]

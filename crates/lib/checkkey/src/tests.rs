@@ -20,6 +20,8 @@ fn builders_and_readers_agree_for_every_family() {
         (joint_angle_min("SAP_PY"), vec![(Part, "SAP_PY")]),
         (joint_angle_max("SAP_PY"), vec![(Part, "SAP_PY")]),
         (joint_rate_max("SAP_PY"), vec![(Part, "SAP_PY")]),
+        (joint_drive_time("SAP_PY"), vec![(Part, "SAP_PY")]),
+        (joint_life("SAP_PY"), vec![(Part, "SAP_PY")]),
         (
             modal_frequency(family::PANEL, "PANEL_PX"),
             vec![(Part, "PANEL_PX")],

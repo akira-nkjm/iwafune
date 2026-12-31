@@ -22,6 +22,7 @@
 //! | `overlap` | `overlap:<部品>:<部品>` | 箱が重なっている 2 つの部品（ID の昇順） |
 //! | `obstruction` | `obstruction:<担い手の部品>:<部品>` | 円錐（噴流・視野）を持つ部品と、その円錐に入る部品 |
 //! | `joint_angle_min`・`joint_angle_max`・`joint_rate_max` | `<族>:<関節を持つ部品>` | 部品 |
+//! | `joint_drive_time`・`joint_life` | `<族>:<関節を持つ部品>` | 部品 |
 //! | `dose` | `dose:<部品>` | 部品（放射線の総線量の余裕） |
 //! | `range_low`・`range_high` | `<族>:<節点>:<範囲の種類>` | 熱の節点（`analysis/thermal.toml` の `[nodes]` のキー。部品の ID ではない） |
 
@@ -57,6 +58,8 @@ pub mod family {
     pub const JOINT_ANGLE_MIN: &str = "joint_angle_min";
     pub const JOINT_ANGLE_MAX: &str = "joint_angle_max";
     pub const JOINT_RATE_MAX: &str = "joint_rate_max";
+    pub const JOINT_DRIVE_TIME: &str = "joint_drive_time";
+    pub const JOINT_LIFE: &str = "joint_life";
     pub const RANGE_LOW: &str = "range_low";
     pub const RANGE_HIGH: &str = "range_high";
 }
@@ -147,6 +150,14 @@ const FAMILIES: &[Family] = &[
     },
     Family {
         name: family::JOINT_RATE_MAX,
+        slots: &[(':', Entity(Part))],
+    },
+    Family {
+        name: family::JOINT_DRIVE_TIME,
+        slots: &[(':', Entity(Part))],
+    },
+    Family {
+        name: family::JOINT_LIFE,
         slots: &[(':', Entity(Part))],
     },
     Family {
@@ -256,6 +267,16 @@ pub fn joint_angle_max(part: &str) -> String {
 /// 関節の角速度の最大の判定のキー `joint_rate_max:<関節を持つ部品>`。
 pub fn joint_rate_max(part: &str) -> String {
     build(family::JOINT_RATE_MAX, &[part])
+}
+
+/// 関節の駆動の時間の判定のキー `joint_drive_time:<関節を持つ部品>`。
+pub fn joint_drive_time(part: &str) -> String {
+    build(family::JOINT_DRIVE_TIME, &[part])
+}
+
+/// 関節の総回転数の判定のキー `joint_life:<関節を持つ部品>`。
+pub fn joint_life(part: &str) -> String {
+    build(family::JOINT_LIFE, &[part])
 }
 
 /// 温度範囲の判定のキー（`family` は [`family::RANGE_LOW`]・[`family::RANGE_HIGH`]。`kind` は範囲の種類）。

@@ -5,7 +5,7 @@
 
 mod labels;
 
-pub use crate::role::{Role, STATE_MAIN, STATE_OFF, STATE_THRUSTER_FIRING};
+pub use crate::role::{Role, STATE_JOINT_DRIVING, STATE_MAIN, STATE_OFF, STATE_THRUSTER_FIRING};
 
 pub use labels::{
     DEFAULT_SECTION, LABELS_TOML, Label, Labels, enum_label, labels, role_label, role_other_label,
@@ -120,6 +120,16 @@ mod tests {
                 thruster.states.iter().any(|s| s == STATE_THRUSTER_FIRING),
                 "{role}"
             );
+        }
+    }
+
+    #[test]
+    fn the_joint_drive_vocabulary_has_the_driving_state() {
+        let labels: Labels = toml::from_str(LABELS_TOML).unwrap();
+        let drive = &kinds()["joint_drive"];
+        assert!(drive.states.iter().any(|s| s == STATE_JOINT_DRIVING));
+        for state in &drive.states {
+            assert!(labels.state.contains_key(state), "{state}");
         }
     }
 

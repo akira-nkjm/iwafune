@@ -37,6 +37,7 @@ import type { TransferCheckOutput } from "./TransferCheckOutput";
 import type { LaunchWindowOutput } from "./LaunchWindowOutput";
 import type { PropellantMassOutput } from "./PropellantMassOutput";
 import type { ThrustBalanceOutput } from "./ThrustBalanceOutput";
+import type { JointDriveOutput } from "./JointDriveOutput";
 export type AnalysisOutputs = {
   "power.mode_load": ModeLoadOutput;
   "power.solar_sunlit": SolarSunlitOutput;
@@ -76,4 +77,5 @@ export type AnalysisOutputs = {
   "propulsion.launch_window": LaunchWindowOutput;
   "propulsion.mass_properties": PropellantMassOutput;
   "power.thrust_balance": ThrustBalanceOutput;
+  "power.joint_drive": JointDriveOutput;
 };

@@ -7,6 +7,9 @@ use sat_astro::math::joint::{RigidMotion, align_angle, wrap_half_turn};
 /// 範囲の反対の端への飛びを見分けるときの、角度の丸めの余裕 [rad]。
 const JUMP_TOLERANCE: f64 = 1e-9;
 
+/// 1 刻みの回転をこれ以下なら回っていないとみなす、角度の丸めの余裕 [rad]。
+const STILL: f64 = 1e-9;
+
 /// 関節 1 つの、サンプルごとの角速度。
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct JointRates {
@@ -75,6 +78,20 @@ impl JointChain {
             out.rate[0] = second;
         }
         out
+    }
+
+    /// 関節ごとの、姿勢の列 `poses`（[`JointChain::over`] の結果）の間に回った角度の大きさの合計 [rad]。往復は両方を、
+    /// 範囲の反対の端への戻りも数える。1 刻みに [`STILL`] 以下の動きは丸めなので数えない（太陽を向いた機体の関節は 0）。
+    pub(crate) fn travel(&self, poses: &[Vec<JointPose>]) -> Vec<f64> {
+        let turned_by = |i: usize, joint: &ThermalJoint| -> f64 {
+            poses
+                .windows(2)
+                .map(|w| turned(joint, w[0][i].angle, w[1][i].angle).abs())
+                .filter(|&angle| angle > STILL)
+                .sum()
+        };
+        let joints = self.joints.iter().enumerate();
+        joints.map(|(i, j)| turned_by(i, j)).collect()
     }
 
     fn parent_motion(&self, i: usize, poses: &[JointPose]) -> RigidMotion {
