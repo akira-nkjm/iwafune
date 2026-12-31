@@ -2,6 +2,7 @@
 
 use fune_model::design::{Net, NetKind};
 use fune_model::value::Quantity;
+use fune_ops::Op;
 
 pub fn net() -> Net {
     let mut n = Net::new("P5V_PL", NetKind::Power);
@@ -41,4 +42,28 @@ pub fn requirement() -> fune_model::design::Requirement {
         "quantify": { "all_cases": true }, "verify": { "budget": "mass" }
     }))
     .unwrap()
+}
+
+/// 状態の表の取り込み（CSV は 2 行）。
+pub fn table() -> Op {
+    Op::ImportTable {
+        table: fune_model::design::DataTable {
+            id: "PROBE".into(),
+            label: Some("Probe".into()),
+            table_type: fune_model::design::DataTableType::States,
+            central: fune_model::design::CentralBodyKind::Earth,
+            frame: fune_model::design::TableFrame::Equatorial,
+            epoch: Some("2030-01-01T00:00:00Z".into()),
+            units: fune_model::design::DataTableUnits {
+                time: Some("s".into()),
+                position: "km".into(),
+                velocity: "km/s".into(),
+            },
+            rows: None,
+        },
+        data: "time,x,y,z,vx,vy,vz\n0,7000,0,0,0,7.5,0\n60,6985,450,0,-0.5,7.5,0\n".into(),
+        file: "probe.oem".into(),
+        segment: Some(2),
+        replace: false,
+    }
 }
