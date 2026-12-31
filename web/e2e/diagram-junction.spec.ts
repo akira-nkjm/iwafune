@@ -41,12 +41,24 @@ test("system diagram: wires of a net without a hub start at its junction", async
       if (!b) throw new Error("junction is not drawn");
       return [b.x + b.width / 2, b.y + b.height / 2] as const;
     };
-    expect(
-      await junction.evaluate(
-        (el, [cx, cy]) => el.contains(document.elementFromPoint(cx, cy)),
-        await center(),
-      ),
-    ).toBe(true);
+    const onTop = () =>
+      expect
+        .poll(async () =>
+          junction.evaluate(
+            (el, [cx, cy]) => el.contains(document.elementFromPoint(cx, cy)),
+            await center(),
+          ),
+        )
+        .toBe(true);
+    await onTop();
+    // 端のカードを選んで、そこへの線が手前に上がっても隠れない
+    const cell = page.locator('.react-flow__node[data-id="card:SP_MX"]');
+    const pick = async () => {
+      await cell.click();
+      await expect(cell).toHaveClass(/selected/);
+      await onTop();
+    };
+    await pick();
 
     // 組立品をたたむと、線の端がみな電源の枠に入り、分岐点も枠の中に入る。それでも線より手前で、押すとネットを選ぶ
     const panel = page.locator('.react-flow__node[data-id="card:SAP_PY"]');
@@ -54,14 +66,8 @@ test("system diagram: wires of a net without a hub start at its junction", async
     await expect(panel.getByRole("button", { name: "Unfold this assembly" })).toBeVisible({
       timeout: 90_000,
     });
-    await expect
-      .poll(async () =>
-        junction.evaluate(
-          (el, [cx, cy]) => el.contains(document.elementFromPoint(cx, cy)),
-          await center(),
-        ),
-      )
-      .toBe(true);
+    await onTop();
+    await pick();
     await page.mouse.click(...(await center()));
     await expect(page.getByText("Member ports", { exact: false })).toBeVisible();
 

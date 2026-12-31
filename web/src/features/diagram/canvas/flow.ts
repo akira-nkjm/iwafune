@@ -29,8 +29,10 @@ function depth(id: string, parents: Map<string, string | null>): number {
 const RAISED_Z = 2000;
 const LINE_Z = 5;
 const LINE_Z_TOP = 20;
-/** 分岐点の重なりの順。中を通る組立品のカードや線に隠れず、手で置いたたたんだカードよりは下 */
-const JUNCTION_Z = LINE_Z_TOP + 1;
+/** React Flow が選んだノードの順に足す大きさ */
+const SELECTED_Z = 1000;
+/** 分岐点の重なりの順。中を通る組立品のカードと、端のカードを選んで上がった線に隠れず、手で置いたたたんだカードよりは下 */
+const JUNCTION_Z = SELECTED_Z + LINE_Z_TOP + 1;
 const raised = (c: DiagramCard, saved: ReadonlyMap<string, ViewNodePos>) =>
   c.folded !== undefined && saved.has(viewIdOf(c.id));
 
