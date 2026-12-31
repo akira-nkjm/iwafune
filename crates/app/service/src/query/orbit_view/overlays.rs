@@ -1,6 +1,6 @@
 //! 軌道のサンプルと同じ時刻の読み出し・地球の自転・地上局の可視の表示。
 
-use super::{Sampled, range_of};
+use super::{Sampled, range};
 use crate::dto::{
     OrbitViewDistances, OrbitViewEarthOverlay, OrbitViewEarthSight, OrbitViewFootprint,
     OrbitViewHiddenInterval, OrbitViewReadouts, OrbitViewStationVisibility,
@@ -8,7 +8,7 @@ use crate::dto::{
 };
 use crate::units::quantity_auto;
 use sat_analysis::comm::passes::pass_interval;
-use sat_analysis::orbit::view::{split_at_date_line, viewer_visibility};
+use sat_analysis::orbit::view::{Extent, split_at_date_line, viewer_visibility};
 use sat_astro::ephem::CentralBody;
 use sat_astro::ground::{GroundStation, GroundTrackPoint, footprint_circle, footprint_radius_rad};
 use sat_astro::orbit::measures_range_from_earth;
@@ -51,12 +51,17 @@ fn distances(s: &Sampled) -> Option<OrbitViewDistances> {
     };
     let earth = to(CentralBody::Earth);
     let light: Vec<f64> = earth.iter().map(|&d| light_time_s(d)).collect();
+    let far = s.view.earth_distance_m?;
+    let light_time = Extent {
+        min: light_time_s(far.min),
+        max: light_time_s(far.max),
+    };
     Some(OrbitViewDistances {
         sun: displays(&to(CentralBody::Sun), Length::name()),
         earth: displays(&earth, Length::name()),
         light_time: displays(&light, Time::name()),
-        earth_range: range_of(earth.into_iter(), Length::name())?,
-        light_time_range: range_of(light.into_iter(), Time::name())?,
+        earth_range: range(far, Length::name()),
+        light_time_range: range(light_time, Time::name()),
     })
 }
 

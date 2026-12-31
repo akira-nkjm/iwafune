@@ -11,9 +11,7 @@ import { heatHex, type Scheme, toneHexFor } from "@/lib/tone";
 
 /** 熱画像に使う温度の出どころ: 全ケースの最悪（API の `part_heat`）・定常の 1 ケース・非定常のある時刻 */
 export type HeatSource =
-  | { kind: "worst" }
-  | { kind: "case"; id: string }
-  | { kind: "transient"; index: number };
+  { kind: "worst" } | { kind: "case"; id: string } | { kind: "transient"; index: number };
 
 /** 非定常の節点ごとの温度の時系列（API の `node_series`。節点の名前は `part_heat` の `node` と同じ） */
 export interface TransientTemperatures {

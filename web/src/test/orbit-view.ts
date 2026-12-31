@@ -36,7 +36,14 @@ export const earthPhase: OrbitViewPhase = {
     max: { ...qv(630, "km", "Length", 630_000), display: "630 km" },
   },
   sun_distance: null,
-  path: { t_s: T, position_m: POSITIONS, ecliptic_m: null, span_s: 4000, repeats: true },
+  path: {
+    t_s: T,
+    position_m: POSITIONS,
+    ecliptic_m: null,
+    span_s: 4000,
+    repeats: true,
+    coarse_turn: null,
+  },
   // 経度は東向きに進み、1000〜2000 s の間に ±180° をまたぐ（境の点は同じ時刻 1500 s）
   ground_track: {
     segments: [
@@ -233,7 +240,14 @@ export const orbitViewFixture: OrbitView = {
       [-0.46234, -0.08152, 0.88295],
     ],
   ],
-  limits: { max_points: 720, base_intervals: 180, max_turn_deg: 3, body_points: 64 },
+  limits: {
+    max_points: 720,
+    base_intervals: 180,
+    max_turn_deg: 3,
+    many_turn_max_points: 8000,
+    many_turn_deg: 6,
+    body_points: 64,
+  },
 };
 
 /** 日心の遷移（地球 → 火星の巡航）の図のための値。1 AU = 1.5e11 m。区間は始め 100000 s・期間 1e6 s（ミッションの時計） */
@@ -271,6 +285,7 @@ const cruisePhase: OrbitViewPhase = {
     ecliptic_m: CRUISE_ECLIPTIC,
     span_s: 1_000_000,
     repeats: false,
+    coarse_turn: null,
   },
   ground_track: null,
   earth_overlay: null,

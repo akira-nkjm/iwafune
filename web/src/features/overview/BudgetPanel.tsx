@@ -12,6 +12,7 @@ import { PanelHeader } from "@/kit/panel/PanelHeader";
 import { VerdictPill } from "@/kit/status/VerdictPill";
 import { verdictTone } from "@/kit/status/verdict-tone";
 import { paths } from "@/lib/nav";
+import { BudgetHarnessNote } from "./BudgetHarness";
 import { MassTotals, PropellantRow, UnallocatedMassRow } from "./BudgetPropellant";
 import { BudgetUncountedNote } from "./BudgetUncounted";
 
@@ -95,9 +96,17 @@ function BudgetBody({ v }: { v: BudgetView }) {
             mass={v.harness_allowance}
           />
         )}
+        {v.harness_records?.used && (
+          <UnallocatedMassRow
+            label={t.overview.budgetHarness}
+            title={t.overview.budgetHarness}
+            mass={v.harness_records.mass}
+          />
+        )}
         {v.propellant && <PropellantRow propellant={v.propellant} design={design.data} />}
       </ul>
       <BudgetUncountedNote uncounted={v.uncounted} />
+      <BudgetHarnessNote records={v.harness_records} allowance={v.harness_allowance} />
       {v.notes.length > 0 && (
         <ul className="mt-3 space-y-0.5 text-[11px] text-ink-3">
           {v.notes.map((n) => (
