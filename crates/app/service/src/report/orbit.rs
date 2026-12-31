@@ -74,7 +74,7 @@ pub(super) fn orbits(ctx: &Ctx, out: &mut Out) {
             ),
             series: phases
                 .iter()
-                .filter_map(|d| summary(ctx, d.phase, radii(d).into_iter().map(from)))
+                .filter_map(|d| distance_summary(ctx, d, from))
                 .collect(),
         };
         let mut notes = vec![
@@ -184,12 +184,17 @@ fn phase_notes(ctx: &Ctx, view: &OrbitView, phases: &[Drawn]) -> Vec<String> {
         (!names.is_empty()).then(|| tr(ctx.lang, text, &[&names.join(", ")]))
     };
     let periodic = phases.iter().filter(|d| d.path.repeats);
+    let coarse = phases.iter().filter_map(|d| {
+        let turn = d.path.coarse_turn.as_ref()?;
+        Some(format!("{} ({})", phase_name(ctx, d.phase), turn.display))
+    });
     let missing = view.phases.iter().filter(|p| p.path.is_none());
     [
         list(
             Text::OnePeriodNote,
             periodic.map(|d| phase_name(ctx, d.phase)).collect(),
         ),
+        list(Text::CoarsePathNote, coarse.collect()),
         list(
             Text::NotDrawnNote,
             missing.map(|p| phase_name(ctx, p)).collect(),
@@ -213,6 +218,20 @@ fn no_orbit(view: &OrbitView) -> String {
     }
     let error = view.phases.iter().find_map(|p| p.error.clone());
     error.unwrap_or_else(|| "the design has no orbit".to_owned())
+}
+
+/// 中心からの距離の要約。範囲は、描いた点の間の近点・遠点も入る期間の全体の値（一覧の高度の範囲と同じ）。
+fn distance_summary(ctx: &Ctx, d: &Drawn, from: impl Fn(f64) -> f64) -> Option<SeriesSummary> {
+    let (range, base) = match (&d.phase.altitude, &d.phase.sun_distance) {
+        (Some(altitude), _) => (altitude, d.phase.central.radius_m()),
+        (None, distance) => (distance.as_ref()?, 0.0),
+    };
+    Some(SeriesSummary {
+        label: phase_name(ctx, d.phase),
+        points: d.path.t_s.len(),
+        min: from(range.min.si + base),
+        max: from(range.max.si + base),
+    })
 }
 
 fn summary(
