@@ -15,6 +15,10 @@ reviews:
     base_branches:
       - "develop"
       - "main"
+  tools:
+    # CodeRabbit's own Clippy cannot run on this repository. CI (the `rust` job) still runs Clippy on every Rust change.
+    clippy:
+      enabled: false
   path_filters:
     # Generated or derived files: nothing to fix by hand there.
     - "!web/src/api/gen/**"

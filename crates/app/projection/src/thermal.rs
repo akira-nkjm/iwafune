@@ -22,7 +22,10 @@ use fune_model::design::{
     AnalysisSystem, ThermalCaseSettings, ThermalNodes, ThermalPresetKind, ThermalSettings,
 };
 use fune_model::path::SettingPath;
+use fune_model::resolve::ResolvedPart;
+pub(crate) use heaters::on_power;
 use heaters::{heaters, is_thermostat};
+pub(crate) use network::coatings;
 use network::network;
 use sat_analysis::spec::{Analysis, SamplingSpan, requested_step_s};
 use sat_analysis::thermal::network::{ThermalModeLoads, ThermalModePart};
@@ -97,33 +100,43 @@ fn sources(
             if !with_thermostats && is_thermostat(ctx, p) {
                 return None;
             }
-            // 消費電力を持つ部品だけが発熱の源（構体やパネルは渡さない。電源の mode_load と同じ選び方）
-            if !has_value(p, "power") {
-                return None;
-            }
-            let power = state_values_written::<Power>(ctx, p, "power", POWER_REASON, m);
-            let why = "Fraction of the power that becomes heat";
-            let heat_fraction = ctx.scalar_written::<Dimensionless>(p, "heat_fraction", why, m);
-            // 熱になる割合が書かれていれば RF 出力は使わない（`ThermalLoad::dissipation`）ので読まない
-            // （割合のほうが読めないときも、不足は割合だけ）
-            let rf_output = if has_value(p, "heat_fraction") {
-                None
-            } else {
-                let why = "RF output (a value, or a value per state)";
-                state_values_written(ctx, p, "rf_output", why, m)
-            };
-            Some(ThermalModePart {
-                id: p.id.clone(),
-                node: node.to_string(),
-                count: p.count_or_one(),
-                redundancy: crate::parts::redundancy(p),
-                states: p.states.clone(),
-                power: power.unwrap_or_default(),
-                rf_output: rf_output.unwrap_or_default(),
-                heat_fraction: heat_fraction.map(Fraction::new),
-            })
+            source_of(ctx, p, node, m)
         })
         .collect()
+}
+
+/// 部品 1 つの内部発熱の源（消費電力を持つ部品だけ。`node` は熱を出す節点）。形状データの書き出し（`geometry`）も使う。
+pub(crate) fn source_of(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    node: &str,
+    m: &mut MissingInputs,
+) -> Option<ThermalModePart> {
+    // 消費電力を持つ部品だけが発熱の源（構体やパネルは渡さない。電源の mode_load と同じ選び方）
+    if !has_value(p, "power") {
+        return None;
+    }
+    let power = state_values_written::<Power>(ctx, p, "power", POWER_REASON, m);
+    let why = "Fraction of the power that becomes heat";
+    let heat_fraction = ctx.scalar_written::<Dimensionless>(p, "heat_fraction", why, m);
+    // 熱になる割合が書かれていれば RF 出力は使わない（`ThermalLoad::dissipation`）ので読まない
+    // （割合のほうが読めないときも、不足は割合だけ）
+    let rf_output = if has_value(p, "heat_fraction") {
+        None
+    } else {
+        let why = "RF output (a value, or a value per state)";
+        state_values_written(ctx, p, "rf_output", why, m)
+    };
+    Some(ThermalModePart {
+        id: p.id.clone(),
+        node: node.to_string(),
+        count: p.count_or_one(),
+        redundancy: crate::parts::redundancy(p),
+        states: p.states.clone(),
+        power: power.unwrap_or_default(),
+        rf_output: rf_output.unwrap_or_default(),
+        heat_fraction: heat_fraction.map(Fraction::new),
+    })
 }
 
 /// プリセットの対応（値は解析の `thermal::preset` が持つ）。
