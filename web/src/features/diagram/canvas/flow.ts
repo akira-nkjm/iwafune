@@ -156,6 +156,8 @@ export function flowEdges(
 ): Edge[] {
   const parents = parentsOf(model);
   const inFront = new Set(model.cards.filter((c) => c.parent && raised(c, saved)).map((c) => c.id));
+  // 枠の中の分岐点につながる線も、足した結果が分岐点のすぐ下になるように下げる（中央を押すと線でなくネットを選ぶ）
+  const framed = new Set(model.junctions.filter((j) => j.parent).map((j) => j.id));
   const stale = (id: string): boolean => {
     for (let p: string | null = id; p; p = parents.get(p) ?? null)
       if (saved.has(viewIdOf(p))) return true;
@@ -172,7 +174,11 @@ export function flowEdges(
       target: e.target.node,
       targetHandle: e.target.port ?? "j",
       zIndex:
-        inFront.has(e.source.node) || inFront.has(e.target.node) ? LINE_Z_TOP - RAISED_Z : LINE_Z,
+        inFront.has(e.source.node) || inFront.has(e.target.node)
+          ? LINE_Z_TOP - RAISED_Z
+          : framed.has(e.source.node) || framed.has(e.target.node)
+            ? LINE_Z_TOP - JUNCTION_Z
+            : LINE_Z,
       data: {
         routeKey: waypointKey(e),
         nets: e.nets,

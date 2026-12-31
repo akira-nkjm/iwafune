@@ -48,6 +48,23 @@ test("system diagram: wires of a net without a hub start at its junction", async
       ),
     ).toBe(true);
 
+    // 組立品をたたむと、線の端がみな電源の枠に入り、分岐点も枠の中に入る。それでも線より手前で、押すとネットを選ぶ
+    const panel = page.locator('.react-flow__node[data-id="card:SAP_PY"]');
+    await panel.getByRole("button", { name: "Fold this assembly" }).click();
+    await expect(panel.getByRole("button", { name: "Unfold this assembly" })).toBeVisible({
+      timeout: 90_000,
+    });
+    await expect
+      .poll(async () =>
+        junction.evaluate(
+          (el, [cx, cy]) => el.contains(document.elementFromPoint(cx, cy)),
+          await center(),
+        ),
+      )
+      .toBe(true);
+    await page.mouse.click(...(await center()));
+    await expect(page.getByText("Member ports", { exact: false })).toBeVisible();
+
     // 線の無いポートを点に落とすと、そのネットに入る
     const wheel = page.locator('.react-flow__node[data-id="card:RW_X"]');
     await wheel.getByRole("button", { name: "1 port without a line" }).click();
