@@ -1,6 +1,6 @@
 //! 編集のコマンドの引数 → Op の列（実行はしない）。実行は `edit::run_ops`、往復の検査は `roundtrip` のテストが使う。
 
-use super::{configurations, defs, links, nets, nouns, phases, records, requirements};
+use super::{configurations, defs, links, nets, nouns, phases, records, requirements, tables};
 use crate::args::{Command, EditOpts};
 use fune_service::dto::Op;
 use fune_service::edit::{self, SetText, UnsetText};
@@ -103,6 +103,7 @@ pub fn edit_of(ws: &Workspace, command: &Command) -> anyhow::Result<Option<Edit>
         Command::Phase(c) => one(phases::phase(c)?),
         Command::Configuration(c) => one(configurations::configuration(c)?),
         Command::Ground(c) => one(Some(records::ground(c)?)),
+        Command::Table(c) => one(Some(tables::table(c)?)),
         Command::Link(c) => one(Some(links::link(c)?)),
         Command::Project(c) => one(Some(links::project(c)?)),
         Command::Requirement(c) => one(requirements::requirement(c)?),
