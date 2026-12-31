@@ -471,3 +471,28 @@ fn the_radius_range_includes_every_row_of_a_table() {
         assert!((v.radius_m.min..=v.radius_m.max).contains(&r.norm()));
     }
 }
+
+/// 行の間の補間の山も範囲に入る。50.05 s と 50.45 s の行は半径がほぼ同じで、半径の速度が ±10 km/s なので、間の 3 次の補間は
+/// `10 km/s × 0.4 s / 4 = 1 km` だけ高くなる。その後の行はわずかに高く、行と走査の点だけでは山に見えない。
+#[test]
+fn the_radius_range_includes_a_peak_between_two_rows() {
+    let rows = [
+        (0.0, 7.0e6, 0.0),
+        (50.05, 7.0e6, 1.0e4),
+        (50.45, 7.0001e6, -1.0e4),
+        (50.52, 7.0002e6, 0.0),
+        (100.0, 7.0002e6, 0.0),
+    ];
+    let states = rows
+        .map(|(_, x, v)| OrbitState {
+            r_eci: Vec3::new(x, 0.0, 0.0),
+            v_eci: Vec3::new(v, 0.0, 0.0),
+        })
+        .to_vec();
+    let table = StateTable::new(rows.map(|r| r.0).to_vec(), states).expect("table");
+    let orbit = Trajectory::Table(TableSpec::new(epoch(), CentralBody::Earth, table));
+    let v = leg_view(&orbit).expect("view");
+    // 行の半径の差 100 m の補間があるので、山は中点の 7000.05 + 1 km よりわずかに高い
+    let peak = 7.0e6 + 50.0 + 1000.0;
+    assert!((v.radius_m.max - peak).abs() < 10.0, "{:?}", v.radius_m);
+}
