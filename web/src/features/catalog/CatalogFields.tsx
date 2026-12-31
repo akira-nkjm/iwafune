@@ -10,13 +10,7 @@ import { NativeSelect } from "@/kit/forms/NativeSelect";
 
 /** 文字列で書くフィールドの名前（`fune catalog set <品> <フィールド> <値>` のフィールド） */
 type TextField =
-  | "label"
-  | "label_en"
-  | "manufacturer"
-  | "part_number"
-  | "tags"
-  | "datasheet"
-  | "source";
+  "label" | "label_en" | "manufacturer" | "part_number" | "tags" | "datasheet" | "source";
 
 /**
  * カタログ品の基本の欄（名前・英語名・メーカー・型番・タグ・成熟度・データシート・出典）。欄を離れると、打った文字列のまま

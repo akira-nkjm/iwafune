@@ -264,8 +264,8 @@ fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
 /// サンプルの上限（これを超える刻みはエラーにする）。
 pub const MAX_SAMPLES: usize = 5_000_000;
 
-/// 時刻列 `0, step, 2·step, …, span`（最後は端数でも `span` ちょうどを含める）。
-pub fn sample_times(span_s: f64, step_s: f64) -> Result<Vec<f64>, AstroError> {
+/// 刻み `step_s` で `span_s` まで取れるか（刻み・期間の値と、点の数の上限）。時刻列や表を作る前に確かめる。
+pub fn check_sampling(span_s: f64, step_s: f64) -> Result<(), AstroError> {
     if !(step_s > 0.0 && step_s.is_finite()) {
         return Err(AstroError::InvalidInput(format!(
             "Step must be a positive finite value ({step_s} s)"
@@ -281,6 +281,12 @@ pub fn sample_times(span_s: f64, step_s: f64) -> Result<Vec<f64>, AstroError> {
             "Too many samples (span {span_s} s / step {step_s} s)"
         )));
     }
+    Ok(())
+}
+
+/// 時刻列 `0, step, 2·step, …, span`（最後は端数でも `span` ちょうどを含める）。
+pub fn sample_times(span_s: f64, step_s: f64) -> Result<Vec<f64>, AstroError> {
+    check_sampling(span_s, step_s)?;
     Ok(crate::ode::step_offsets(span_s, step_s))
 }
 
