@@ -34,6 +34,8 @@ interface DrawingProps {
   view: OrbitView;
   paths: readonly { index: number; path: OrbitViewPath }[];
   planets: readonly PlanetNow[];
+  /** 惑星の軌道の輪（黄道の座標。時刻が進んでも同じ配列） */
+  rings: readonly (readonly Vec3[])[];
   marks: readonly HelioMark[];
   sun: OrbitViewBody | undefined;
   /** 時刻の宇宙機の位置（黄道の座標）。時刻を動かす区間が無ければ null */
@@ -63,13 +65,24 @@ export function HeliocentricDrawing({
 }) {
   const m = useT().conditions.viewer;
   const sun = helioCentral(view, frame);
-  const rings = useMemo(() => helioPlanets(view, frame), [view, frame]);
+  const orbits = useMemo(() => helioPlanets(view, frame), [view, frame]);
+  const rings = useMemo(() => orbits.map((p) => p.ring), [orbits]);
   const marks = useMemo(() => helioMarks(view, frame, enabled), [view, frame, enabled]);
   const paths = useMemo(() => shownEclipticPaths(view, enabled), [view, enabled]);
-  const planets = planetsNow(view, rings, current, t);
+  const planets = planetsNow(view, orbits, current, t);
   const craft = current === null ? null : spacecraftAt(view, current, t);
   const sight = earthSightAt(view, planets, current, t);
-  const props: DrawingProps = { view, paths, planets, marks, sun, craft, sight, current };
+  const props: DrawingProps = {
+    view,
+    paths,
+    planets,
+    rings,
+    marks,
+    sun,
+    craft,
+    sight,
+    current,
+  };
   return dim === "plane" ? (
     <div className="overflow-hidden rounded-control border border-line">
       <PlaneDrawing {...props} />
@@ -106,10 +119,20 @@ function markName(
   }
 }
 
-function PlaneDrawing({ view, paths, planets, marks, sun, craft, sight, current }: DrawingProps) {
+function PlaneDrawing({
+  view,
+  paths,
+  planets,
+  rings: orbits,
+  marks,
+  sun,
+  craft,
+  sight,
+  current,
+}: DrawingProps) {
   const m = useT().conditions.viewer.helio;
   const layers = useMemo(() => orbitLayers(paths, view.eclipses, toPlane), [paths, view.eclipses]);
-  const rings = useMemo(() => planets.map((p) => toPlane(p.planet.ring)), [planets]);
+  const rings = useMemo(() => orbits.map(toPlane), [orbits]);
   const window = useMemo(
     () =>
       planeWindow(
@@ -159,22 +182,32 @@ function PlaneDrawing({ view, paths, planets, marks, sun, craft, sight, current 
   );
 }
 
-function SpaceDrawing({ view, paths, planets, marks, sun, craft, sight, current }: DrawingProps) {
+function SpaceDrawing({
+  view,
+  paths,
+  planets,
+  rings: orbits,
+  marks,
+  sun,
+  craft,
+  sight,
+  current,
+}: DrawingProps) {
   const m = useT().conditions.viewer.helio;
   // 場面の座標は、軌道の広がりを SCENE_EXTENT にそろえる（拡大率を掛けるだけ。太陽は目印として下げ止めた大きさで描く）
   const k = useMemo(() => {
     const far = Math.max(
       ...paths.map(({ path }) => reach(path.position_m)),
-      ...planets.map(({ planet }) => reach(planet.ring)),
+      ...orbits.map(reach),
       0,
     );
     return far > 0 ? SCENE_EXTENT / far : 1;
-  }, [paths, planets]);
+  }, [paths, orbits]);
   const layers = useMemo(
     () => orbitLayers(paths, view.eclipses, (points) => scale3(points, k)),
     [paths, view.eclipses, k],
   );
-  const rings = useMemo(() => planets.map((p) => scale3(p.planet.ring, k)), [planets, k]);
+  const rings = useMemo(() => orbits.map((ring) => scale3(ring, k)), [orbits, k]);
   const one = (p: Vec3) => scale3([p], k)[0] ?? p;
   return (
     <LazySpaceView

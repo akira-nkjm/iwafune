@@ -5,7 +5,7 @@
  */
 export type OrbitViewLimits = { 
 /**
- * 区間 1 つの点の数の上限
+ * 区間 1 つの点の数の上限（`max_turn_deg` ごとの点が収まる軌道）
  */
 max_points: number, 
 /**
@@ -16,6 +16,14 @@ base_intervals: number,
  * 点を足す向きの変わりの上限 [deg]
  */
 max_turn_deg: number, 
+/**
+ * `max_points` に収まらない軌道（何周もする 1 回限りの軌道）の、点の数の上限
+ */
+many_turn_max_points: number, 
+/**
+ * `max_points` に収まらない軌道の、点の間の向きの変わり [deg]
+ */
+many_turn_deg: number, 
 /**
  * 天体の位置の列の点の数の下限
  */

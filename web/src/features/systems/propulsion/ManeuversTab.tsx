@@ -21,10 +21,7 @@ import { Button } from "@/ui/button";
 
 /** 開いているダイアログ（追加・編集・削除） */
 type Open =
-  | { kind: "add" }
-  | { kind: "edit"; text: ManeuverText }
-  | { kind: "remove"; id: string }
-  | null;
+  { kind: "add" } | { kind: "edit"; text: ManeuverText } | { kind: "remove"; id: string } | null;
 
 /**
  * 推進のページのマヌーバのタブ: maneuvers/ の一覧（実行の順は API が `order` で返す）と、追加・編集・削除。

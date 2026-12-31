@@ -55,6 +55,9 @@ export const modesJa = {
     legendOn: "● オン",
     legendDuty: "◐ 間欠",
     legendOff: "— オフ",
+    foldedParts: (n: number) => `部品 ${n} 点`,
+    foldedOn: (on: number, count: number) => `部品 ${count} 点のうち ${on} 点がオン`,
+    foldedChanged: "未保存の変更あり",
     available: "使用可能電力",
     margin: "余裕（システム余裕確保後）",
     draftApplied:

@@ -49,7 +49,7 @@ duration: QuantityView | null, span_basis: GeometrySpanBasis | null,
  */
 period: QuantityView | null, 
 /**
- * 中心天体の赤道半径からの高度の範囲（中心天体が太陽でないとき。取った位置の列から）
+ * 中心天体の赤道半径からの高度の範囲（中心天体が太陽でないとき。取った期間の全体の値で、描く点の間の近点も入る）
  */
 altitude: OrbitViewRange | null, 
 /**

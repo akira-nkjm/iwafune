@@ -140,7 +140,8 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
              and report parts that overlap, or enter a sensor, antenna or plume cone, at some angle (each joint on its own; \
              a contact that exists only between two samples can be missed by the step limit the result states). Thermal \
              internal view factors, enclosure radiation, conduction and the placement in the 3-D view use the \
-             written pose (the Layout page can show other angles without changing the design), and RCS unloading keeps a tracking joint at the written pose",
+             written pose (the Layout page can show other angles without changing the design), and RCS unloading keeps a tracking joint at the written pose. \
+             The geometry export applies the angle of a `fixed` joint and keeps a tracking joint at the written pose",
             part.id
         ),
     );
