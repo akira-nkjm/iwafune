@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  earthFrame,
   earthPhase,
   heliocentricFixture,
   helioMissionFixture,
@@ -12,10 +13,12 @@ import {
   eclipseAt,
   eclipseLines3d,
   eclipseLinesTrack,
+  frameOfPhase,
   isHeliocentric,
   isViewable,
   missionTime,
   orbitLayers,
+  phaseGroups,
   phaseTone,
   reconcilePhases,
   scale3,
@@ -24,7 +27,6 @@ import {
   subSatellitePoint,
   sunDirection,
   togglePhase,
-  unframedIndices,
   unit,
   unviewableReason,
   vecAt,
@@ -282,14 +284,34 @@ describe("再取得での描く区間の照らし合わせ", () => {
   });
 });
 
-describe("フレームに所属しない区間", () => {
-  it("どのフレームにも入らない区間（失敗したもの）の添字を返す", () => {
-    const frames = [{ ...view.frames[0]!, phases: [0] }];
-    const v = {
-      ...view,
-      phases: [view.phases[0]!, { ...earthPhase, id: "X", path: null }],
-      frames,
-    };
-    expect(unframedIndices(v, frames)).toEqual([1]);
+describe("中心天体ごとの一覧と、見るフレーム", () => {
+  const first = view.phases[0] ?? earthPhase;
+  const earth = { ...earthFrame, phases: [0] };
+  const sun = { ...earthFrame, central: "sun" as const, phases: [3] };
+  const v = {
+    ...view,
+    phases: [
+      first,
+      // 失敗した区間はどのフレームの `phases` にも入らない
+      { ...earthPhase, id: "X", path: null },
+      { ...earthPhase, id: "Y", path: null, central: "mars" as const },
+      { ...first, id: "Z", central: "sun" as const },
+    ],
+    frames: [earth, sun],
+  };
+
+  it("失敗した区間も中心天体が同じまとまりに入れ、合うフレームが無いものは最後にまとめる", () => {
+    expect(phaseGroups(v, v.frames)).toEqual([
+      { frame: earth, indices: [0, 1] },
+      { frame: sun, indices: [3] },
+      { frame: null, indices: [2] },
+    ]);
+    expect(phaseGroups(v, [])).toEqual([{ frame: null, indices: [0, 1, 2, 3] }]);
+  });
+
+  it("選んだ区間のフレームを見る。選んでいなければ、描ける区間のある最初のフレーム", () => {
+    expect(frameOfPhase(v, v.frames, 3)).toBe(sun);
+    expect(frameOfPhase(v, v.frames, null)).toBe(earth);
+    expect(frameOfPhase(v, [{ ...earth, phases: [] }, sun], null)).toBe(sun);
   });
 });

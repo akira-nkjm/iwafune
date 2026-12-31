@@ -146,7 +146,8 @@ export const conditionsJa = {
       undated: "日付の無いマヌーバ（図には描きません）",
       noOrbit: "軌道を作れないため描けません",
       noSamples: "サンプルを取れないため描けません",
-      frame: "中心天体",
+      around: (body: string) => `${body}のまわり`,
+      undrawable: "描けないフェーズ",
       views: "座標系",
       dims: "描き方",
       dimPlane: "平面",
@@ -168,6 +169,7 @@ export const conditionsJa = {
         none: "描くフェーズを選ぶと、時刻を動かせます。",
       },
       readout: {
+        now: "この時刻の値",
         phase: "フェーズ",
         elapsed: "経過",
         start: "フェーズの始め",
@@ -243,8 +245,6 @@ export const conditionsJa = {
         },
         caption:
           "太陽中心の見方: 原点は太陽で、軸は J2000 平均黄道の座標です。x と y は同じ縮尺です。破線の輪は惑星の軌道で、惑星は時刻のスライダーの位置に描きます。太陽と惑星の大きさは縮尺どおりではありません。",
-        otherFrame: (frame: string) => `${frame}の表示にあります`,
-        showFrame: (frame: string) => `${frame}の表示にする`,
       },
       empty: "軌道を作れたフェーズがありません。次の入力が足りません。",
       nothingShown: "描くフェーズを選んでください。",

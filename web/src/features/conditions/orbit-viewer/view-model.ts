@@ -85,16 +85,48 @@ export function viewableIndices(view: OrbitView, frame: OrbitViewFrame): number[
   });
 }
 
-/** どのフレームの `phases` にも入らない区間（サンプルを取れなかった区間）の添字。不足入力と失敗の理由を見せるために一覧へ出す */
-export function unframedIndices(view: OrbitView, frames: readonly OrbitViewFrame[]): number[] {
-  const framed = new Set(frames.flatMap((f) => f.phases));
-  return view.phases.map((_, i) => i).filter((i) => !framed.has(i));
+/** フェーズの一覧の 1 まとまり: 中心天体が同じ区間。`frame` が無ければ、見られるフレームの無い区間（描けないもの） */
+export interface PhaseGroup {
+  frame: OrbitViewFrame | null;
+  indices: number[];
+}
+
+/**
+ * 一覧を中心天体ごとに分ける（フレームの並びの順）。サンプルを取れずどのフレームの `phases` にも入らない区間も、中心天体が同じ
+ * フレームに入れる（不足入力と失敗の理由を見せるため）。合うフレームが無い区間は最後にまとめる。空のまとまりは出さない。
+ */
+export function phaseGroups(view: OrbitView, frames: readonly OrbitViewFrame[]): PhaseGroup[] {
+  const frameOf = view.phases.map(
+    (p, i) =>
+      frames.find((f) => f.phases.includes(i)) ??
+      frames.find((f) => f.central === p.central) ??
+      null,
+  );
+  return [...frames, null]
+    .map((frame) => ({
+      frame,
+      indices: frameOf.flatMap((f, i) => (f === frame ? [i] : [])),
+    }))
+    .filter((g) => g.indices.length > 0);
+}
+
+/** 見るフレーム: 選んだ区間のフレーム。選んでいなければ、描ける区間のある最初のフレーム */
+export function frameOfPhase(
+  view: OrbitView,
+  frames: readonly OrbitViewFrame[],
+  selected: number | null,
+): OrbitViewFrame | undefined {
+  return (
+    (selected === null ? undefined : frames.find((f) => f.phases.includes(selected))) ??
+    frames.find((f) => viewableIndices(view, f).length > 0) ??
+    frames[0]
+  );
 }
 
 /**
  * 再取得で区間の並びが変わったときの、描く区間（`enabled`）と時刻を動かす区間（`selected`）の引き継ぎ。
  * 区間の ID で新しい添字に対応づけ、なくなった・描けなくなった区間は外し、新しく描ける区間は描く側に加える。
- * `viewable` は新しい並びで今のフレームの描ける区間。
+ * `viewable` は新しい並びで描ける区間。
  */
 export function reconcilePhases(
   prev: readonly OrbitViewPhase[],

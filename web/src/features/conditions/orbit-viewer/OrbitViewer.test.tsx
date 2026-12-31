@@ -232,12 +232,13 @@ describe("軌道ビューアのタブ", () => {
     expect(html).not.toContain('data-testid="helio-partner-arrow"');
   });
 
-  it("日心のフレームが先頭なら、地球まわりの区間は『地球の表示にある』と挙げる", () => {
+  it("日心のフレームが先頭なら、地球まわりの区間は選べるが、描くスイッチは出ない", () => {
     const [earth, sun] = helioMissionFixture.frames;
     if (!earth || !sun) throw new Error("fixture");
     const html = render({ ...helioMissionFixture, frames: [sun, earth] });
     expect(html).toContain('data-testid="helio-plane"');
-    expect(html).toContain(m.helio.otherFrame("地球"));
+    expect(html).toContain(m.around("地球"));
+    expect(html).toContain(`aria-label="${m.phasePick("Early orbit")}"`);
     expect(html).not.toContain(`aria-label="${m.phaseShow("Early orbit")}"`);
     expect(html).toContain(`aria-label="${m.phaseShow("Cruise")}"`);
   });
@@ -290,7 +291,8 @@ describe("軌道ビューアのタブ", () => {
       return renderToStaticMarkup(
         <PhaseList
           view={{ ...orbitViewFixture, phases }}
-          indices={phases.map((_, i) => i)}
+          frames={[{ ...earthFrame, phases: [0, 1] }]}
+          frame={earthFrame}
           enabled={[0, 1]}
           current={0}
           design={undefined}
@@ -354,16 +356,21 @@ describe("軌道ビューアのタブ", () => {
     expect(render()).not.toContain('data-testid="phase-maneuvers"');
   });
 
-  it("地球まわりと日心の両方があれば、中心天体の切り替えが出て、初めは先頭のフレーム。ほかのフレームの区間は、その旨を添えて挙げる", () => {
+  it("地球まわりと日心の両方があれば、一覧を中心天体ごとに分け、描く中心天体は選んだフェーズで決まる", () => {
     const html = render(helioMissionFixture);
-    expect(html).toContain(`aria-label="${m.frame}"`);
+    expect(html.match(/data-testid="phase-group"/g)).toHaveLength(2);
+    expect(html).toContain(m.around("地球"));
+    expect(html).toContain(m.around("太陽"));
+    // 初めは先頭のフレーム。描くスイッチは、図の中心天体のフェーズだけに出す
     expect(html).toContain('data-testid="orbit-3d"');
-    // 地球のフレームでは、日心の遷移の区間は描けず、日心の表示にある旨と切り替えのボタン
-    expect(html).toContain('data-testid="phase-elsewhere"');
-    expect(html).toContain(m.helio.otherFrame("太陽"));
-    expect(html).toContain(`aria-label="${m.helio.showFrame("太陽")}"`);
-    expect(html).not.toContain(`aria-label="${m.phaseShow("Cruise")}"`);
     expect(html).toContain(`aria-label="${m.phaseShow("Early orbit")}"`);
+    expect(html).not.toContain(`aria-label="${m.phaseShow("Cruise")}"`);
+    expect(html).toContain(`aria-label="${m.phasePick("Cruise")}"`);
+    // 日心のフェーズを選ぶと、図も日心になる
+    const cruise = render(helioMissionFixture, { selected: 1 });
+    expect(cruise).toContain('data-testid="helio-plane"');
+    expect(cruise).toContain(`aria-label="${m.phaseShow("Cruise")}"`);
+    expect(cruise).not.toContain(`aria-label="${m.phaseShow("Early orbit")}"`);
   });
 
   it("軌道が 1 つも無ければ、その旨", () => {

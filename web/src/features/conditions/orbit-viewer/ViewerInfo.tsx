@@ -6,7 +6,7 @@ import { Formatted } from "@/quantity/Formatted";
 import { earthHiddenAt } from "./heliocentric-model";
 import { sampleIndex, stationTone, visibleStationsAt } from "./overlay-model";
 
-/** 時刻の読み出し。日付と距離は最も近いサンプル、可視はその時刻の区間を読む。 */
+/** この時刻の値。左の欄の下に置く。日付と距離は最も近いサンプル、可視はその時刻の区間を読む。 */
 export function ViewerReadout({
   title,
   phase,
@@ -31,7 +31,7 @@ export function ViewerReadout({
   return (
     <dl
       data-testid="viewer-readout"
-      className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-ink-3 text-xs xl:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
+      className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-ink-3 text-xs"
     >
       <dt>{m.readout.phase}</dt>
       <dd className="min-w-0 truncate text-ink">{title}</dd>
