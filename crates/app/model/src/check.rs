@@ -21,6 +21,7 @@ mod modes;
 mod moved;
 mod parts;
 mod phases;
+mod placement;
 mod requirements;
 mod settings;
 mod settings_analysis;
@@ -37,6 +38,7 @@ mod views;
 pub use catalogs::FETCH_STATE_CODES;
 pub use defs::attribute_def_problems;
 pub use modes::WARM_SPARE_DEFAULT_STATES;
+pub use placement::placement;
 
 /// 割合の合計を 1 とみなす許容差（デューティ比・モードの時間割合・熱の表面材の面積割合）。解析の側の `sat_analysis::modes::DUTY_TOLERANCE` と
 /// 同じ値にする（fune-model は sat-analysis に依存できないので、fune-projection のテストが一致を確かめる）。

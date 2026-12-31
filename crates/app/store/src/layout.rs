@@ -43,6 +43,8 @@ pub const ANALYSIS_DIR: &str = "analysis";
 pub const COMMON_ANALYSIS_FILE: &str = "analysis/common.toml";
 /// 内部の作業ディレクトリ（ロック・キャッシュ）。
 pub const WORK_DIR: &str = ".fune";
+/// 中のファイルをすべて fune が管理するディレクトリ（ルートの直下）。Op を通さない書き出しは、中のどこにも書かない。
+pub const MANAGED_DIRS: &[&str] = &[WORK_DIR];
 /// 編集の履歴（取り消し・やり直しのための、変えたファイルの前後の中身。1 行 1 レコードの JSON Lines で、
 /// 作業ディレクトリの下にあり git の管理外）。
 pub const HISTORY_FILE: &str = ".fune/history.jsonl";
@@ -206,6 +208,30 @@ pub fn classify(rel: &str, catalogs: &[(String, String)]) -> FileRole {
         }
     }
     FileRole::Other
+}
+
+/// 設計のローカルカタログ（カタログ名, ディレクトリ）。[`classify`] に渡す。
+pub fn local_catalogs(design: &Design) -> Vec<(String, String)> {
+    let dir = |p: &String| p.trim_end_matches('/').to_string();
+    let sources = design.project.catalogs.iter();
+    sources
+        .filter_map(|c| Some((c.name.clone(), c.path.as_ref().map(dir)?)))
+        .collect()
+}
+
+/// ルートからの相対パス `rel`（`/` 区切り）が、設計として読むファイルか、fune が管理するファイル（固定・作業ディレクトリ）の置き場所か。
+/// まだ無いファイルも含む。Op を通さない書き出しは、ここへは書かない。
+pub fn is_design_file(design: &Design, rel: &str) -> bool {
+    rel == LOCK_FILE
+        || MANAGED_DIRS.contains(&rel.split('/').next().unwrap_or_default())
+        || is_table_data(rel)
+        || classify(rel, &local_catalogs(design)) != FileRole::Other
+}
+
+/// 表の数値のファイル（`tables/<ID>.csv`）か。宣言の TOML と対で読む（[`classify`] は TOML だけを見る）。
+fn is_table_data(rel: &str) -> bool {
+    let stem = rel.strip_suffix(".csv");
+    stem.is_some_and(|stem| flat_child(stem, TABLES_DIR).is_some())
 }
 
 /// `dir/<id>`（入れ子なし）なら id。
