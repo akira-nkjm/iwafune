@@ -63,7 +63,7 @@ m = C/D-1
 | 分野 | 解析 ID | 種類 | 計算するもの |
 |---|---|---|---|
 | [姿勢系](aocs.md) | `aocs.rw_unloading` | T | リアクションホイールのアンロード頻度と、1 日分の RCS 推薬・ΔV・噴射の可否 |
-| | `aocs.sensor_fov` | T | センサの禁止角、侵入区間、侵入の割合の上限 |
+| | `aocs.sensor_fov` | T | センサの禁止角、侵入区間、侵入の割合の上限。視線は、センサを動かす関節の角度で回して評価 |
 | | `aocs.slew_time` | S | スルーの所要時間 |
 | | `aocs.unload_time` | S | MTQ と RCS のアンロード時間と、MTQ の有効双極子が 0 のときの判定 |
 | [CDH](comm.md) | `cdh.data_budget` | S | データの生成とストレージ |

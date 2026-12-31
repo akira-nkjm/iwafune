@@ -7,7 +7,7 @@ import type { Vec3 } from "./Vec3";
  */
 export type SensorFovSensor = { id: string, 
 /**
- * 視線方向（機体座標系。長さは問わない）
+ * 視線方向（書かれた姿勢の機体座標系。長さは問わない）
  */
 boresight: Vec3, 
 /**

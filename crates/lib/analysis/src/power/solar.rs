@@ -23,10 +23,11 @@ mod albedo;
 mod joint;
 mod shading;
 
+pub use crate::joint::{SolarJointLaw, SolarJointRange};
 pub use albedo::{AlbedoModel, AlbedoSource, DEFAULT_RESPONSE, SolarAlbedo};
 pub use joint::{
-    JointAngleSummary, JointState, JointTrace, SolarJoint, SolarJointLaw, SolarJointMotion,
-    SolarJointRange, fixed_angle_allowed, joint_angle_channels, joint_check,
+    JointAngleSummary, JointState, JointTrace, SolarJoint, SolarJointMotion, joint_angle_channels,
+    joint_check,
 };
 
 use crate::spec::{
