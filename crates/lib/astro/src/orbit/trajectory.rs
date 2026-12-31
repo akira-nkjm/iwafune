@@ -161,6 +161,21 @@ impl Trajectory {
         }
     }
 
+    /// 状態の表の行の時刻（元期からの経過 [s]、昇順。元期より前と期間の後の行は除く）。表を持たない軌道は空。
+    /// 行の間隔は速さから決まる刻み（[`Self::table_step_s`]）より細かいことがあるので、行の値を落とさない走査に足す。
+    pub fn row_times_s(&self) -> Vec<f64> {
+        match self {
+            Self::Table(s) => s.row_times_s(),
+            Self::Spanned { orbit, span_s } => {
+                let mut rows = orbit.row_times_s();
+                rows.retain(|t| t <= span_s);
+                rows
+            }
+            Self::Arcs(c) => c.row_times_s(),
+            Self::Elements(_) | Self::State(_) | Self::Synodic(_) => Vec::new(),
+        }
+    }
+
     /// 元期（時刻 0 の時刻）。
     pub fn epoch(&self) -> Epoch {
         match self {

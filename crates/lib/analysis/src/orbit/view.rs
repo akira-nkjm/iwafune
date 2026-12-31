@@ -132,17 +132,22 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
     let track = orbit.track(span_s, step_s)?;
     let position = |t: f64| track.state_at(t).r_eci;
     let breakpoints_s = orbit.breakpoints_s();
-    let scan = Scan::new(span_s, step_s, &breakpoints_s, position)?;
-    let radius_m = extent(&scan.t_s, |t| position(t).norm());
+    // 表の行の間隔は走査の刻みより細かいことがある
+    let mut stops_s = breakpoints_s.clone();
+    stops_s.extend(orbit.row_times_s());
+    let scan = Scan::new(span_s, step_s, &stops_s, position)?;
+    let drawn = draw_points(&scan, span_s, &breakpoints_s, position)?;
+    let (t_s, r_m): (Vec<f64>, Vec<Vec3>) = drawn.points.into_iter().unzip();
+    // 描く点の値が範囲の外に出ないよう、描く時刻も候補にする
+    let range_s = scan.times_with(&t_s, span_s);
+    let radius_m = extent(&range_s, |t| position(t).norm());
     let central = orbit.central();
     let earth_distance_m = measures_range_from_earth(central, orbit.altitude_m()).then(|| {
-        extent(&scan.t_s, |t| {
+        extent(&range_s, |t| {
             let epoch = orbit.epoch().plus_seconds(t);
             body_distance_from_position_m(central, epoch, position(t), CentralBody::Earth)
         })
     });
-    let drawn = draw_points(&scan, span_s, &breakpoints_s, position)?;
-    let (t_s, r_m): (Vec<f64>, Vec<Vec3>) = drawn.points.into_iter().unzip();
     let ground_track = match central {
         CentralBody::Earth | CentralBody::Moon => {
             let times = track_times(&t_s);
