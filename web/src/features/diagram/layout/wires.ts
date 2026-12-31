@@ -4,6 +4,7 @@ import {
   type Box,
   type DiagramLayout,
   GRID,
+  JUNCTION,
   JUNCTION_ANCHOR,
   type Pt,
   type Side,
@@ -77,7 +78,7 @@ function terminalOf(
 
 /**
  * ジャンクション（中心の無いネットの分岐）を、つながる端子の点の中ほど（縦と横それぞれの中央値）に置く。
- * カードに重なるときは、空いた格子点まで外へずらす。
+ * カードに重なるときは、空いた格子点まで外へずらす。線を引いたあと、枝分かれする所へ移す（branch.ts）。
  */
 function placeJunctions(
   model: DiagramModel,
@@ -123,8 +124,8 @@ function placeJunctions(
     layout.boxes.set(j.id, {
       x: abs.x - (parent?.x ?? 0),
       y: abs.y - (parent?.y ?? 0),
-      width: JUNCTION_ANCHOR.x,
-      height: JUNCTION_ANCHOR.x,
+      width: JUNCTION,
+      height: JUNCTION,
     });
   }
 }

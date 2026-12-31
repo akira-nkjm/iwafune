@@ -24,6 +24,7 @@
 //! | [`transfer`] | 軌道遷移の ΔV（ホーマン・平面変更・バイエリプティック・Edelbaum の低推力・有限噴射の損失の近似）。遷移の式はこれだけ |
 //! | [`illumination`] | 面への太陽入射（cos 則と日陰）。電源と熱で共有する |
 //! | [`view_factor`] | 長方形どうしの形態係数（閉じた式: 真向かいの平行面・共通の辺を持つ直交面・箱の 6 面。任意の位置・向きの長方形: 遮蔽つきの数値積分 `view_factor::rect`）。長方形間の形態係数はこれだけ |
+//! | [`oem`] | CCSDS OEM（軌道の暦のファイル）の読み取り。書き方を知るのはこれだけ |
 //! | [`timeline`] | 軌道上の時系列（時刻・位置・速度・太陽方向・日陰・機体姿勢）をまとめて作る。区間の抽出。ミッション幾何 `timeline::geometry`（太陽・地球までの距離・SEP・SPE・光の伝搬時間と極値） |
 //!
 //! ## 単位の扱い
@@ -41,6 +42,7 @@ pub mod ground;
 pub mod illumination;
 pub mod math;
 pub mod ode;
+pub mod oem;
 pub mod orbit;
 pub mod radiation;
 pub mod rocket;
