@@ -282,6 +282,33 @@ describe("軌道ビューアのタブ", () => {
     expect(render()).not.toContain('data-testid="viewer-earth-sight"');
   });
 
+  it("点の間隔を広げた軌道の注記は、時刻を動かすフェーズだけでなく、描いているフェーズごとに名前つきで出す", () => {
+    const base = orbitViewFixture.phases.find((p) => p.path);
+    if (!base?.path) throw new Error("描けるフェーズが無い");
+    const coarse_turn = {
+      si: 0.16,
+      value: 9.2,
+      unit: "deg",
+      dimension: "Angle",
+      display: "9.2 deg",
+    };
+    const drawn = { ...base, path: { ...base.path, coarse_turn } };
+    const view: OrbitView = {
+      ...orbitViewFixture,
+      phases: [
+        { ...drawn, id: "P1", name: "First" },
+        { ...drawn, id: "P2", name: "Second" },
+      ],
+    };
+    const notes = (html: string) => html.split('data-testid="viewer-coarse"').slice(1);
+    const both = notes(render(view));
+    expect(both).toHaveLength(2);
+    expect(both[0]).toContain(m.coarse("First", "9.2 deg"));
+    expect(both[1]).toContain(m.coarse("Second", "9.2 deg"));
+    expect(notes(render(view, { enabled: [1] }))).toHaveLength(1);
+    expect(notes(render())).toHaveLength(0);
+  });
+
   it("フェーズの一覧: 項目名は上に 1 回だけ出し、種類は全部同じなら見出しに、違うものがあれば行ごとに出す", () => {
     const base = orbitViewFixture.phases[0];
     if (!base) throw new Error("fixture has no phase");
