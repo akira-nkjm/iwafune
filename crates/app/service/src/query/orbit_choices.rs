@@ -1,6 +1,6 @@
 //! 軌道の設定（設計の `conditions/orbit.toml` とフェーズの `[orbit]`）の、選んで入れる欄の選択肢。
 //! 表（設定の表・フェーズの上書きの表）は、API が返した選択肢を並べるだけで、欄の中身は見ない。
-//! `source` は語彙（`OrbitSource`）の値、`maneuver` は日付つきの `[transfer]` を持つマヌーバ、
+//! `source` は語彙（`OrbitSource`）の値、`maneuver` は日付つきの `[transfer]` を持つマヌーバ、`table` は `tables/` の表、
 //! ラグランジュ点の軌道の `primary`・`secondary`・`point`・`branch` は語彙の値。
 
 use fune_model::builtin::enum_label;
@@ -11,6 +11,7 @@ use fune_model::enum_text::EnumText;
 use fune_projection::Choice;
 
 /// 軌道の欄 `key` の選択肢。選ぶ欄は `source`（語彙）・`maneuver`（日付つきの遷移を持つマヌーバ）・
+/// `table`（時刻ごとの状態の表）・
 /// ラグランジュ点の軌道の `primary`・`secondary`（天体の語彙）・`point`・`branch`（語彙）。ほかは空（自由入力）。
 pub(crate) fn orbit_choices(design: &Design, key: &str) -> Vec<Choice> {
     match key {
@@ -19,6 +20,7 @@ pub(crate) fn orbit_choices(design: &Design, key: &str) -> Vec<Choice> {
         "point" => vocabulary::<LibrationPointKind>("libration_point"),
         "branch" => vocabulary::<HaloBranchKind>("halo_branch"),
         "maneuver" => transfer_maneuvers(design),
+        "table" => crate::fixes::state_tables(design),
         _ => Vec::new(),
     }
 }

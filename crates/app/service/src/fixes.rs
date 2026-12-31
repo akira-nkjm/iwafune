@@ -37,6 +37,7 @@ mod value;
 pub use input::attr_input;
 use input::{attr_dimension, choices_of_attr};
 use refs::pick_part;
+pub(crate) use refs::state_tables;
 use value::{VALUE, example_of, set_attr, set_value};
 
 /// 不足入力の一覧に、設計を見て決めた直し方の候補を付ける。サービスが不足入力を返す所はすべてこれを通す。
@@ -159,6 +160,7 @@ fn setting_fixes(design: &Design, site: (&Target, &MissingInput), s: &SettingPat
         .or_else(|| refs::comm_downlink(design, site, s))
         .or_else(|| refs::launch_configuration(design, site, s))
         .or_else(|| refs::orbit_maneuver(design, site, s))
+        .or_else(|| refs::orbit_table(design, site, s))
     {
         return vec![fix];
     }
