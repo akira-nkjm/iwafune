@@ -420,6 +420,7 @@ fn an_unreadable_joint_angle_or_range_is_a_missing_input() {
         })
     };
     let angle_readers = [
+        "orbit.decay",
         "power.orbit_generation",
         "structure.interference",
         "structure.cone_clearance",
@@ -447,8 +448,11 @@ fn an_unreadable_joint_angle_or_range_is_a_missing_input() {
         let analysis = "structure.mass_properties";
         assert_eq!(missing_paths(&bad_angle, analysis), [id]);
         assert_eq!(missing_paths(&bad_range, analysis), [id]);
-        // 質量の合計だけを使う解析は、関節の角度を読まない
-        assert!(missing_paths(&bad_angle, "orbit.decay").is_empty());
+        // 抗力の面積が書かれていれば、高度低下は質量の合計だけを使い、関節の角度を読まない
+        let mut written_area = bad_angle.clone();
+        let orbit = written_area.conditions.orbit.as_mut().unwrap();
+        orbit.decay.get_or_insert_default().drag_area = Some(Quantity::new(0.06, "m^2"));
+        assert!(missing_paths(&written_area, "orbit.decay").is_empty());
     }
     for good in [
         fixed(None),

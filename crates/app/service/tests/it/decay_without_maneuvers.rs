@@ -55,7 +55,7 @@ fn a_tank_without_a_load_or_maneuvers_runs_and_is_named() {
     assert_eq!(c.verdict, Verdict::Warning);
     assert!(c.message.contains("XE_TANK"), "{}", c.message);
     assert!(c.message.contains("0 kg"), "{}", c.message);
-    // m / (Cd·A): 乾燥質量 5.548 kg、Cd 2.2、面積 0.108376 m²（太陽センサを動かして 0.108342 から変わった）。
+    // m / (Cd·A): 乾燥質量 5.548 kg、Cd 2.2、面積 0.107722 m²（パドルの関節の範囲 ±90° での平均。書かれた姿勢では 0.108376）。
     // 左辺は解析が実際に使った Cd・面積（`used`）、右辺は手計算の値。使った Cd が 2.2 でなければ落ちる
     let used = &r.output.as_ref().unwrap()["used"];
     let (cd, area) = (
@@ -64,7 +64,7 @@ fn a_tank_without_a_load_or_maneuvers_runs_and_is_named() {
     );
     assert_eq!(cd, 2.2);
     assert!((mass_of(&r) - 5.548).abs() < 1e-9);
-    assert!((mass_of(&r) / (cd * area) - 5.548 / (2.2 * 0.108_375_878_894_950_79)).abs() < 1e-9);
+    assert!((mass_of(&r) / (cd * area) - 5.548 / (2.2 * 0.107_722_295_176_886_29)).abs() < 1e-9);
 }
 
 /// 搭載量を書いたタンク: 走り、注意ではなく書いた量を知らせる。質量は書いた量で変わらない（乾燥質量のまま）。
