@@ -11,6 +11,7 @@ import { ModesSaveBar } from "../draft/ModesSaveBar";
 import { useModeDraftLoad } from "../draft/use-mode-draft-load";
 import { ModesTable } from "./ModesTable";
 import { modeLevels } from "./matrix";
+import { foldGroups, useFoldedGroups } from "./matrix-fold";
 import { matrixGroups } from "./matrix-rows";
 
 /**
@@ -36,6 +37,8 @@ export function ModesMatrix({
   const table = design.modes;
   const computed = useModeDraftLoad(table, draft, design.defs, system);
   const count = draftCount(draft);
+  // 日照・蝕の切り替えで表を作り直しても残るよう、たたんだサブシステムは表の外で持つ
+  const { folded, toggle } = useFoldedGroups(design, system);
   return (
     <div className="flex min-h-0 flex-1 flex-col p-6">
       <section
@@ -77,14 +80,18 @@ export function ModesMatrix({
             <ModesTable
               key={eclipse ? "eclipse" : "sunlit"}
               modes={table.modes}
-              groups={matrixGroups(
-                design,
-                draft,
-                system ? computed.view.data : null,
-                tm,
-                eclipse,
-                system,
+              groups={foldGroups(
+                matrixGroups(
+                  design,
+                  draft,
+                  system ? computed.view.data : null,
+                  tm,
+                  eclipse,
+                  system,
+                ),
+                folded,
               )}
+              onFold={toggle}
               eclipse={eclipse}
               view={computed.view}
               system={system}

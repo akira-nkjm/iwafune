@@ -264,6 +264,14 @@ export function FrameViewer({
         ) : (
           <p className="text-ink-3 text-xs">{m.time.none}</p>
         )}
+        {enabled.map((i) => {
+          const p = view.phases[i];
+          return p?.path?.coarse_turn ? (
+            <p key={i} className="text-ink-3 text-xs" data-testid="viewer-coarse">
+              {m.coarse(phaseTitle(p, m.phases), p.path.coarse_turn.display)}
+            </p>
+          ) : null;
+        })}
         <ViewerLegend
           track={shown === "ground_track"}
           helio={shown === "heliocentric"}
