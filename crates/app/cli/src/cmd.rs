@@ -22,6 +22,7 @@
 //! | `pages` | mode view（GUI のモードの見方と同じ DTO を表にする） |
 //! | `gui` | gui |
 //! | `report` | report export（表と図のファイルを書き出す） |
+//! | `geometry` | geometry export（形状データの JSON を書き出す） |
 //! | `data` | data status/fetch |
 //! | `skill` | skill show/install（エージェント向けの skill の本文の表示と書き込み。プロジェクト不要） |
 //! | `self_update` | self-update（実行中の `fune` の置き換え。プロジェクト不要） |
@@ -34,6 +35,7 @@ mod data;
 mod defs;
 mod edit;
 mod fix_hints;
+mod geometry;
 mod gui;
 mod interrupt;
 mod links;
@@ -86,6 +88,7 @@ pub fn run(cli: &Cli, out: &Out) -> anyhow::Result<u8> {
             analyze::budget(&open(g)?, kind, case.as_deref(), ops.as_deref(), out)
         }
         Command::Report(c) => report::run(&open(g)?, c, out),
+        Command::Geometry(c) => geometry::run(&open(g)?, c, out),
         Command::Fmt { check } => {
             let result = fune_service::format::format_design(
                 &open(g)?,

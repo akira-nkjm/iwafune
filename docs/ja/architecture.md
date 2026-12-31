@@ -171,6 +171,7 @@ CLI と HTTP は`fune-service` の同じ関数を呼びます。
 | 直前の編集の取り消しとやり直し | `fune undo`, `fune redo` | `POST /undo`, `POST /redo` | `history::{undo, redo}` |
 | 編集の履歴 | `fune history` | `GET /history` | `history::view` |
 | 設計書の表と図（導出されるファイル。設計は変えない） | `fune report export` | `POST /report/export` | `report::export` |
+| 外部ツール向けの形状データ（導出。設計は変えない） | `fune geometry export` | `GET /geometry/export` | `geometry::export` |
 
 - `fune set RW_X.mass "620 g"` の `"620 g"` を、量、整数、ベクトル、状態ごとの値のどれとして読むかは、service が属性の定義を見て決めます。
   GUI も打たれた文字列を `/ops/from_text` で Op にしてから `/ops` で送るので、解釈が 2 つに分かれることはありません（部品とカタログ項目の値の欄、
@@ -217,6 +218,7 @@ HTTP の経路と、CLI および service との対応です（`crates/app/cli/t
 | `GET /analyses`, `POST /analyses/{id}` | `fune analyze ls`, `fune analyze <ID>` | `analysis::{analysis_catalog, run_analysis}`（終了コードの判定は `analysis::fails`）。リクエストの `detail: true`（CLI では `--detail`）は、解析の重い任意の出力（`detail`。一覧の `detail_type` で型が決まる。たとえば `structure.modal_fem` のモード形状）も返す。既定では含まれない |
 | `GET` と `POST /budgets/{kind}` | `fune budget <kind>` | `budget::budget`（終了コードの判定は `budget::failure::fails`） |
 | `POST /report/export` | `fune report export` | `report::export`（service はファイルの中身を返し、CLI がそれを `--out` に書く） |
+| `GET /geometry/export` | `fune geometry export` | `geometry::export`（[geometry.md](geometry.md) を参照。CLI は標準出力か `--out` に書く） |
 | `GET /data/status`, `/data/space_weather`, `POST /data/{id}/fetch` | `fune data status`, `space-weather`, `fetch` | `data::{data_status, space_weather::lookup, fetch}` |
 | `GET /catalog/{id}` | `fune catalog show` | `query::catalog_item` |
 | `POST /catalog/fetch`, `/catalog/update` | `fune catalog fetch`, `update` | `shared_catalog::{fetch, update}` |
@@ -284,6 +286,7 @@ warning で失敗することはありません。「結果が失敗している
 | `POST /thermal/tables` | 熱結合（使用中の値と出典）、外表面の塗装、塗装、節の最低・最高温度。リクエストの下書き `ops` を当てる（GUI の「Couplings and surfaces」タブ） |
 | `GET /data/status`, `GET /data/space_weather`, `POST /data/{id}/fetch` | 外部データの状態と取得、宇宙天気の表（6.5 節） |
 | `POST /report/export` | 設計書を書き出す |
+| `GET /geometry/export` | 外部ツール向けの、部品の形、配置、特性 |
 | `POST /catalog/fetch`, `POST /catalog/update` | 共有カタログの取得と更新 |
 
 ### 5.2 Web アプリ

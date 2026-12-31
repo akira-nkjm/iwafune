@@ -278,6 +278,7 @@ All of them go to the user cache. If the running server failed to register a rel
 - [docs/model.md](docs/model.md): design data, file formats, directory layout
 - [docs/tool-protocol.md](docs/tool-protocol.md): how the code of your own analysis gets its inputs and gives its result
 - [docs/report.md](docs/report.md): exporting tables and figures for a Typst report
+- [docs/geometry.md](docs/geometry.md): the JSON of the parts' geometry for CAD and analysis tools
 - [docs/architecture-overview.md](docs/architecture-overview.md) and [docs/architecture.md](docs/architecture.md): how the code is put together
 - [docs/roadmap.md](docs/roadmap.md): what is done and what is planned (tracked in GitHub Issues)
 - [docs/development.md](docs/development.md): building from source, repository layout, releases

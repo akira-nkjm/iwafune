@@ -59,8 +59,11 @@ pub struct BudgetView {
     pub propellant: Option<BudgetPropellant>,
     /// データ量の計算で使った保持期間。データ量以外と、数えられなかったときは null。
     pub retention: Option<QuantityView>,
-    /// ハーネスの記録が無い場合の質量の暫定見積もり。乾燥と推薬込みの合計に含む。
+    /// ハーネスの質量の暫定見積もり（質量のときだけ）。記録から数えた質量より大きいときに使い、乾燥と推薬込みの合計に含む。
+    /// 使わなかったときは null。
     pub harness_allowance: Option<QuantityView>,
+    /// 記録したハーネス（`harness/`）から数えた質量（質量のときだけ。記録が無ければ null）
+    pub harness_records: Option<BudgetHarnessRecords>,
     /// 値を計算した解析（例: `"structure.mass_properties"`）
     pub analysis: String,
     /// 計算に使ったモード（電力・データのとき）
@@ -82,6 +85,28 @@ pub struct BudgetUncounted {
     pub label: String,
     /// 数えなかったモードの ID（電力のとき。質量・データ量は空）
     pub modes: Vec<String>,
+}
+
+/// 記録したハーネスから数えた質量（`BudgetView.harness_records`）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct BudgetHarnessRecords {
+    /// 数えられた線の質量の合計（長さ × 線密度 × 芯数。成長余裕は掛けない）
+    pub mass: QuantityView,
+    /// 合計にこの質量を使ったか（false なら `harness_allowance` のほうが大きいか、数えられた線が無い）
+    pub used: bool,
+    /// 値が書かれていなくて数えられなかった線（0 とはみなしていない）
+    pub uncounted: Vec<BudgetHarnessUncounted>,
+}
+
+/// 質量を数えられなかったハーネス 1 本。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct BudgetHarnessUncounted {
+    /// ハーネスの ID
+    pub harness: String,
+    /// 表示名（無ければ ID）
+    pub label: String,
+    /// 書かれていない入力（`length`・`wire`・`linear_density`）
+    pub needs: Vec<String>,
 }
 
 /// バジェットの 1 行。
@@ -189,4 +214,20 @@ pub struct BudgetTotal {
     pub verdict: Option<Verdict>,
     /// 塗りの比（合計 / 上限。上限が無ければ null）
     pub fill: Option<FillRatio>,
+}
+
+impl BudgetView {
+    /// 合計に足した、記録したハーネスの質量（暫定見積もりを使ったか、数えられた線が無ければ None）。
+    pub fn recorded_harness(&self) -> Option<&QuantityView> {
+        let records = self.harness_records.as_ref()?;
+        records.used.then_some(&records.mass)
+    }
+
+    /// 質量が分からず、暫定見積もりにも含まれていないハーネス（合計が小さく出ている）。
+    pub fn harness_gap(&self) -> &[BudgetHarnessUncounted] {
+        match &self.harness_records {
+            Some(r) if self.harness_allowance.is_none() => &r.uncounted,
+            _ => &[],
+        }
+    }
 }

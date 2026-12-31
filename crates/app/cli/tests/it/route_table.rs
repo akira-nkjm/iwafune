@@ -148,6 +148,12 @@ const TABLE: &[(&str, &str, &[&str], &str)] = &[
         "report::export（`--case`・`--item`・`--lang`。CLI は返ったファイルを `--out` に書く）",
     ),
     (
+        "GET",
+        "/geometry/export",
+        &["geometry", "export"],
+        "geometry::export（`--configuration`。CLI は標準出力か `--out` に書く）",
+    ),
+    (
         "POST",
         "/budgets/{kind}",
         &["budget"],

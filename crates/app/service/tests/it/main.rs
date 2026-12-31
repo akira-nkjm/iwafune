@@ -4,6 +4,7 @@
 mod add_choices;
 mod analysis_detail;
 mod body_pose;
+mod budget_harness;
 mod budget_propellant;
 mod budget_uncounted;
 mod comm_links;
