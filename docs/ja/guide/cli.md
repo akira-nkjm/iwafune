@@ -911,6 +911,26 @@ $ fune report export --out exports/mass --item mass --lang ja
 
 表の項目を 1 つだけ書き出すと、ファイルは 3 つで、図はありません。未知の項目は有効な項目の一覧つきで拒否されます。詳細は[レポートの書き出し](../../report.md)にあります。
 
+## 形状データを書き出す
+
+`fune geometry export` は、すべての部品の形、配置、質量、発熱、表面の光学特性を JSON に書き出します。iwafune の外の CAD や解析ツールで使うためのものです。設計は何も変えません。
+
+```console
+$ fune geometry export --out exports/geometry.json
+✔ Wrote 38 parts to exports/geometry.json (revision b3:9d0dc8d44acf…)
+ Not in the export   Value
+───────────────────────────────────
+ HTR_BAT.size        Part envelope
+ HTR_CAM.size        Part envelope
+```
+
+| オプション | 意味 |
+|---|---|
+| `--out <FILE>` | 書き出すファイル。`fune.toml` のような設計のファイルと、設計の中のシンボリックリンクが指すファイルには書きません。省くと標準出力に書きます |
+| `--configuration <ID>` | この形態の配置で書き出します。省くと部品自身の姿勢を使います |
+
+形式は仮の版です。[形状データの書き出し](../geometry.md)で説明しています。
+
 ## データセット
 
 ```console
@@ -1106,6 +1126,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune analyze ls\|<ID>` | 解析を実行します（`--case`、`--configuration`、`--input`、`--ops`、`--detail`） |
 | `fune budget mass\|power\|data` | バジェット（`--case`、`--ops`） |
 | `fune report export` | Typst 文書向けの報告書の表と図（`--out`、`--case`、`--item`、`--lang`） |
+| `fune geometry export` | 外部ツール向けの部品の形状データの JSON（`--out`、`--configuration`） |
 | `fune data status\|fetch\|space-weather` | 外部データ（天体暦、宇宙天気、放射線データ） |
 | `fune self-update` | このバイナリを最新のリリースで置き換えます（`--check`、`--version`） |
 | `fune skill show\|install` | `fune` の使い方を AI エージェントに教える指示文を表示、インストールします |
