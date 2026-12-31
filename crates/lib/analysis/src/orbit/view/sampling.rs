@@ -50,7 +50,7 @@ impl Scan {
     /// 期間 `span_s` の中で中心のまわりを 1 周する時間の平均 [s]（1 周に満たなければ `None`）。
     pub fn revolution_s(&self, span_s: f64) -> Option<f64> {
         let total = self.turned.last().copied().unwrap_or(0.0);
-        (total >= TAU).then(|| span_s * TAU / total)
+        (total >= TAU).then_some(span_s * TAU / total)
     }
 
     /// 向きの変わりの積算が `angle` になる時刻 [s]（刻みの間は線形補間）。
