@@ -334,6 +334,7 @@ pub fn rw_unloading_for_mode(
     let rcs = attitude
         .as_ref()
         .and_then(|(mp, _)| thrust::rcs(&combined, mp));
+    let joint_drive = mass_geometry::joint_drive(ctx, &mut m);
     m.finish(|| {
         Some(RwUnloadingInput {
             timeline: t?,
@@ -342,6 +343,7 @@ pub fn rw_unloading_for_mode(
             usable_momentum_fraction: usable_momentum_fraction(ctx),
             required_unload_interval: None,
             rcs,
+            joint_drive,
         })
     })
 }

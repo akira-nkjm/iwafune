@@ -18,6 +18,9 @@ use sat_units::typed::{Angle, AngularVelocity, Qty};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod rates;
+pub(crate) use rates::JointRates;
+
 /// 関節の角度を決める則。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -209,6 +212,11 @@ pub struct ThermalJoint {
 }
 
 impl ThermalJoint {
+    /// 運用中に駆動で回るか（太陽を追う則。一定の角度の関節は回らない）。
+    pub fn is_driven(&self) -> bool {
+        matches!(self.law, SolarJointLaw::SunTracking { .. })
+    }
+
     fn drive(&self) -> JointDrive {
         JointDrive {
             axis: self.axis,

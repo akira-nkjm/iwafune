@@ -9,6 +9,7 @@ use crate::spec::quantity_text;
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict, ratio_margin,
 };
+use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Mat3, Quat, Vec3};
 pub mod attitude;
 pub mod joint_sweep;
@@ -199,7 +200,7 @@ impl Analysis for MassProperties {
                 id: it.id.clone(),
                 mass: Qty::from_raw(it.total_mass()),
                 mass_fraction: Fraction::new(it.total_mass() / m),
-                inertia_about_com: item_inertia_about(it, summary.center_of_mass),
+                inertia_about_com: it.inertia_about(summary.center_of_mass),
             })
             .collect();
         let mut checks = checks(input, &summary)?;
@@ -239,7 +240,7 @@ pub fn mass_properties(
         / total;
     let inertia = items
         .iter()
-        .fold(Mat3::default(), |acc, it| acc + item_inertia_about(it, com));
+        .fold(Mat3::default(), |acc, it| acc + it.inertia_about(com));
     let (principal_moments, principal_axes) = inertia.symmetric_eigen();
     Ok(MassPropertiesSummary {
         total_mass: Qty::from_raw(total),
@@ -255,27 +256,38 @@ impl MassPropertiesItem {
     pub fn total_mass(&self) -> f64 {
         self.mass.value() * f64::from(self.count)
     }
+
+    /// 剛体運動 `motion` で位置と姿勢を動かした項目。
+    pub fn moved(&self, motion: &RigidMotion) -> Self {
+        let (position, orientation) =
+            motion.pose(self.position, self.orientation.unwrap_or(Quat::IDENTITY));
+        Self {
+            position,
+            orientation: Some(orientation),
+            ..self.clone()
+        }
+    }
+
+    /// 点 `about`（機体座標系）まわりの慣性（機体座標系）。
+    pub(crate) fn inertia_about(&self, about: Vec3) -> Mat3 {
+        let m = self.total_mass();
+        let local = match (self.inertia, self.size) {
+            (Some(i), _) => i.scale(f64::from(self.count)),
+            (None, Some(s)) => self.shape.inertia(m, s),
+            (None, None) => Mat3::default(),
+        };
+        let r = self
+            .orientation
+            .map_or(Mat3::IDENTITY, |q| q.normalized().to_matrix());
+        let own = r.mul(&local).mul(&r.transpose());
+        own + parallel_axis(m, self.position - about)
+    }
 }
 
 /// 一様な直方体（辺 `size`）の重心まわりの慣性 [kg·m²]（箱の座標系）。
 pub fn box_inertia(mass_kg: f64, size_m: Vec3) -> Mat3 {
     let (x2, y2, z2) = (size_m.x.powi(2), size_m.y.powi(2), size_m.z.powi(2));
     Mat3::diagonal(Vec3::new(y2 + z2, x2 + z2, x2 + y2)).scale(mass_kg / 12.0)
-}
-
-/// 部品の、点 `about`（機体座標系）まわりの慣性（機体座標系）。
-fn item_inertia_about(it: &MassPropertiesItem, about: Vec3) -> Mat3 {
-    let m = it.total_mass();
-    let local = match (it.inertia, it.size) {
-        (Some(i), _) => i.scale(f64::from(it.count)),
-        (None, Some(s)) => it.shape.inertia(m, s),
-        (None, None) => Mat3::default(),
-    };
-    let r = it
-        .orientation
-        .map_or(Mat3::IDENTITY, |q| q.normalized().to_matrix());
-    let own = r.mul(&local).mul(&r.transpose());
-    own + parallel_axis(m, it.position - about)
 }
 
 /// 平行軸の定理の項 m (|d|² E − d dᵀ)。

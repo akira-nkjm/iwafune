@@ -62,7 +62,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 
 | Area | Analysis ID | Kind | What it computes |
 |---|---|---|---|
-| [AOCS](aocs.md) | `aocs.rw_unloading` | T | Reaction wheel unloading frequency and daily RCS propellant, ΔV and firing feasibility |
+| [AOCS](aocs.md) | `aocs.rw_unloading` | T | Reaction wheel unloading frequency, with the reaction of joint drives, and daily RCS propellant, ΔV and firing feasibility |
 | | `aocs.sensor_fov` | T | Sensor exclusion angles, intrusion windows and intrusion limits, with the boresight turned by the joints that carry the sensor |
 | | `aocs.slew_time` | S | Slew duration |
 | | `aocs.unload_time` | S | Momentum unloading duration by MTQ and RCS, with a check for zero effective MTQ dipole |

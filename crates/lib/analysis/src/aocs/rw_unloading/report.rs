@@ -1,5 +1,6 @@
 //! 出力の時系列と判定。
 
+use super::joint_drive;
 use super::trace::Trace;
 use super::{RwUnloadingInput, RwUnloadingOutput, TORQUE_MARGIN_WARNING_BAND};
 use crate::aocs::disturbance::{DisturbanceKind, DisturbanceTorques};
@@ -31,6 +32,19 @@ pub(super) fn series(input: &RwUnloadingInput, kinds: &[DisturbanceKind], tr: &T
     channels.push(momentum("y", ChannelKind::MomentumY, &|h| h.y));
     channels.push(momentum("z", ChannelKind::MomentumZ, &|h| h.z));
     channels.push(momentum("norm", ChannelKind::MomentumNorm, &|h| h.norm()));
+    if let Some(d) = &tr.drive {
+        let norms = |v: &[Vec3]| v.iter().map(|x| x.norm()).collect();
+        channels.push(Channel::of::<TorqueKind>(
+            "torque:joint_drive",
+            ChannelKind::JointDriveTorque,
+            norms(&d.reaction),
+        ));
+        channels.push(Channel::of::<AngularMomentum>(
+            "momentum:joint_drive",
+            ChannelKind::JointDriveMomentum,
+            norms(&d.momentum),
+        ));
+    }
     for (w, values) in input.wheels.iter().zip(&tr.wheel_h) {
         channels.push(
             Channel::of::<AngularMomentum>(
@@ -56,14 +70,26 @@ pub(super) fn verdicts(input: &RwUnloadingInput, o: &RwUnloadingOutput) -> Vec<C
         "Momentum capacity",
         Verdict::from_ok(!zero_interval),
         if zero_interval {
-            "The periodic component alone exceeds the usable momentum".to_owned()
+            match &o.joint_drive {
+                None => "The periodic component alone exceeds the usable momentum".to_owned(),
+                Some(_) => {
+                    "The periodic component and the joint drives alone exceed the usable momentum"
+                        .to_owned()
+                }
+            }
         } else {
-            format!(
-                "Periodic component is {} of capacity",
-                quantity_text::<Fraction>(o.cyclic_amplitude.value() / o.capacity.value())
-            )
+            let of_capacity = |h: f64| quantity_text::<Fraction>(h / o.capacity.value());
+            let cyclic = of_capacity(o.cyclic_amplitude.value());
+            match &o.joint_drive {
+                None => format!("Periodic component is {cyclic} of capacity"),
+                Some(d) => format!(
+                    "Periodic component is {cyclic} of capacity, and the joint drives take {}",
+                    of_capacity(d.peak_momentum.value())
+                ),
+            }
         },
     ));
+    checks.extend(o.joint_drive.as_ref().map(joint_drive::check));
     if let Some(m) = o.min_torque_margin {
         checks.push(
             Check::new(

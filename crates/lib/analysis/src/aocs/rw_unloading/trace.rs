@@ -1,5 +1,6 @@
 //! 時系列の計算（擾乱トルク → ECI での角運動量 → 機体座標系 → ホイールへの配分）と、永年・周期成分の分離。
 
+use super::joint_drive::DriveTrace;
 use crate::aocs::disturbance::{DisturbanceModel, DisturbanceTorques};
 use crate::aocs::wheels::WheelSet;
 use crate::spec::orbit_segments;
@@ -14,11 +15,14 @@ pub(super) struct Trace {
     pub(super) t: Vec<f64>,
     pub(super) torques: Vec<DisturbanceTorques>,
     pub(super) h_eci: Vec<Vec3>,
+    /// ホイールの組が持つ角運動量（擾乱が溜めた分から、関節の駆動の分を引いたもの）
     pub(super) h_body: Vec<Vec3>,
     /// `wheel_h[i][k]`: ホイール `i` のサンプル `k` での角運動量 [N·m·s]
     pub(super) wheel_h: Vec<Vec<f64>>,
     /// `wheel_tau[i][k]`: ホイール `i` が出すべきトルク [N·m]
     pub(super) wheel_tau: Vec<Vec<f64>>,
+    /// 関節の駆動（駆動で動く部品が無ければ `None`）
+    pub(super) drive: Option<DriveTrace>,
 }
 
 impl Trace {
@@ -27,6 +31,7 @@ impl Trace {
         central: CentralBody,
         set: &WheelSet,
         samples: &[TimelineSample],
+        drive: Option<DriveTrace>,
     ) -> Self {
         let t: Vec<f64> = samples.iter().map(|s| s.t_s).collect();
         let torques: Vec<DisturbanceTorques> = model.over(central, samples);
@@ -36,19 +41,30 @@ impl Trace {
             .map(|(s, d)| s.to_eci(d.total()))
             .collect();
         let h_eci = integrate_momentum(&t, &tau_eci);
+        // 動く部品の角運動量は機体の中のやり取りなので、ホイールの組がちょうど逆向きに持つ
+        let drive_at = |k: usize| {
+            drive
+                .as_ref()
+                .map_or((Vec3::ZERO, Vec3::ZERO), |d| (d.momentum[k], d.reaction[k]))
+        };
         let h_body: Vec<Vec3> = samples
             .iter()
             .zip(&h_eci)
-            .map(|(s, &h)| s.to_body(h))
+            .enumerate()
+            .map(|(k, (s, &h))| s.to_body(h) - drive_at(k).0)
             .collect();
         let n = set.distribute(Vec3::ZERO).len();
         let mut wheel_h = vec![Vec::with_capacity(t.len()); n];
         let mut wheel_tau = vec![Vec::with_capacity(t.len()); n];
-        for (h, d) in h_body.iter().zip(&torques) {
+        for (k, (h, d)) in h_body.iter().zip(&torques).enumerate() {
             for (i, v) in set.distribute(*h).into_iter().enumerate() {
                 wheel_h[i].push(v);
             }
-            for (i, v) in set.distribute(d.total()).into_iter().enumerate() {
+            for (i, v) in set
+                .distribute(d.total() + drive_at(k).1)
+                .into_iter()
+                .enumerate()
+            {
                 wheel_tau[i].push(v);
             }
         }
@@ -59,6 +75,7 @@ impl Trace {
             h_body,
             wheel_h,
             wheel_tau,
+            drive,
         }
     }
 }

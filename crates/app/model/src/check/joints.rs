@@ -134,7 +134,7 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
              (direct solar, albedo, planetary infrared, the direct-solar shadows between parts, and the covered and facing faces with the \
              emission to space) follow it too. Mass properties \
              apply the angle of a `fixed` joint and report the range over the travel of a tracking one, and the attitude analyses (slew time, reaction wheel unloading frequency, \
-             disturbance torques) take the worst case over that range. The areas and centres of pressure of the aerodynamic and \
+             disturbance torques) take the worst case over that range. The unloading frequency also counts the momentum and the reaction torque of the parts a tracking joint turns. The areas and centres of pressure of the aerodynamic and \
              solar-pressure torques follow the angle at each time. The drag area taken from the part boxes is averaged over that range. The sensor field of view turns the boresight of the \
              sensors it carries to the angle at each time. Interference and cone clearance sweep the same range \
              and report parts that overlap, or enter a sensor, antenna or plume cone, at some angle (each joint on its own; \

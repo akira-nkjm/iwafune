@@ -13,7 +13,7 @@ peak_momentum: number,
  */
 momentum_utilization: number, 
 /**
- * 擾乱を打ち消すのに要るトルクの最大
+ * 擾乱と関節の駆動の反トルクを打ち消すのに要るトルクの最大
  */
 peak_torque: number, 
 /**

@@ -305,6 +305,7 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 | 慣性、面積、係数 | 角運動量の積分 (7) | $\lVert\mathbf H_\mathrm{sec}\rVert$、$H_\mathrm c$ | `torque_margin` |
 | ホイール、使える割合 | 永年成分と周期成分の分離 (8) | 容量 $H_\mathrm{cap}$ | `unload_interval`、`environment_models` |
 | ダイポール、スラスタ | 容量と間隔 (9) | 間隔 $T_\mathrm{dump}$ | `rcs_direction` |
+| 関節、関節が動かす部品の質量 | 動く部品の角運動量 | $H_\mathrm J$、反トルク | `joint_drive` |
 
 ### 入力
 
@@ -316,6 +317,7 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 | 面積、圧力中心のずれ | $A_\mathrm D$、$A_\mathrm R$、$\mathbf l_\mathrm D$、$\mathbf l_\mathrm R$ | m²、m | `analysis.aocs.aero_area`、`srp_area`、`cp_offset_aero`、`cp_offset_srp`（機体座標。書かれた姿勢の重心からのずれ）。関節があるときは、可動範囲で最悪の重心で腕を取ります | サンプルごとに、その時刻の関節の角度に回した部品の箱から |
 | 残留ダイポール | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole`（機体座標） | 0 |
 | スラスタ | $f_i$、$\mathbf r_i$、$\mathbf F_i$ | 1、m、N | 役割 `thruster` の部品、配置、状態 `on` にいる台数（`counted_states`: `count`・`active`・`redundancy` で稼働台と予備機を分ける）と時間の割合（日照中はモードの割り当て、モードが蝕の上書きを持てば蝕の中は上書き後の割り当てで数え、推力誤差のトルクは点ごとの日照率で両者を重ねます。関節の可動範囲があるときは、重ねるのを重心の箱の頂点ごとに行って最大のものを使うので、日照中と蝕のトルクを別々の頂点から取ることはありません） | なし |
+| 太陽を追う関節 | $\dot\theta$ | rad/s | 有効な則の `[joint]` と、その `range`・`max_rate`（[model.md](../model.md) §7.12）、全部品の質量・外形・取付 | なし（駆動の反作用を考えない） |
 
 係数がなければ項を省くので、$C_\mathrm D=2.2$ を仮定する `orbit.decay` とは異なります。
 
@@ -356,14 +358,26 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 H_\mathrm c=\max_j\max_{t\in[t_j,t_{j+1}]}\left\lVert\mathbf H(t)-\mathbf H(t_j)-\frac{t-t_j}{T_j}\Delta\mathbf H_j\right\rVert \tag{8}
 ```
 
+**関節の駆動。** 駆動が部品を回すと、部品は機体に対して角運動量を持ちます。外からのトルクは働かないので全体の角運動量は変わらず、姿勢を保つにはホイールが逆向きの角運動量を持たなければなりません。$\boldsymbol\omega_i$ と $\mathbf v_i$ を動く部品 $i$ の機体に対する角速度と速度、$\mathbf I_i$ をその部品の重心まわりの慣性、$\mathbf r_\mathrm{cm}$ をそのサンプルでの機体全体の重心とすると、次のとおりです。
+
+```math
+\mathbf h_\mathrm J=\sum_i\left[\mathbf I_i\boldsymbol\omega_i+m_i(\mathbf r_i-\mathbf r_\mathrm{cm})\times\mathbf v_i\right],\qquad
+\boldsymbol\tau_\mathrm J=-\frac{d\mathbf h_\mathrm J}{dt},\qquad
+H_\mathrm J=\max_t\lVert\mathbf h_\mathrm J\rVert
+```
+
+関節の角速度は、2 つのサンプルの間の角度の変化をその時間で割ったものです。取付の連鎖では親から子へ合成します。駆動の加速の時間は入力に無いので、$\boldsymbol\tau_\mathrm J$ は解析の時間刻みにわたる平均です。ホイールは $\mathbf R\mathbf H-\mathbf h_\mathrm J$ を持ち、$\boldsymbol\tau+\boldsymbol\tau_\mathrm J$ を出します。駆動は機体の中で角運動量をやり取りするだけなので、永年成分は変わりません。
+
+`range` のある追尾の関節は、太陽が裏へ回ると反対の端へ戻ります。`max_rate` があれば、その速さで戻ります。無ければ戻る速さが決まらないので、戻りを $\mathbf h_\mathrm J$ に入れず、判定 `joint_drive` が関節の名前を示します。
+
 **容量と間隔。** $\hat{\mathbf h}_\mathrm{sec}=\mathbf H_\mathrm{sec}/\lVert\mathbf H_\mathrm{sec}\rVert$、$\mathbf R_k$ をサンプル $k$ で ECI を機体座標へ回す回転とすると、容量は全姿勢にわたる方向別の容量 (3) の最小値です。
 
 ```math
 H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{sec}\right),\qquad
-T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
+T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c-H_\mathrm J}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
 ```
 
-$H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が無視できる大きさなら間隔は有限になりません。スラスタがあるときは、`aocs.unload_time` と同じ噴射の規則で、1 日分のアンロードを機体の正負の軸方向と対角方向をサンプルにして計算します。すべてのサンプルでアンロードが可能なら、最も推薬が必要なサンプルを `rcs_unloading.per_day` に示し、その推薬量が機体質量未満なら、$\Delta v$ に換算して `delta_v_per_day` に示します。
+追尾の関節が無い設計では $H_\mathrm J$ は 0 です。$H_\mathrm{cap}\le H_\mathrm c+H_\mathrm J$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が無視できる大きさなら間隔は有限になりません。スラスタがあるときは、`aocs.unload_time` と同じ噴射の規則で、1 日分のアンロードを機体の正負の軸方向と対角方向をサンプルにして計算します。すべてのサンプルでアンロードが可能なら、最も推薬が必要なサンプルを `rcs_unloading.per_day` に示し、その推薬量が機体質量未満なら、$\Delta v$ に換算して `delta_v_per_day` に示します。
 
 ### 出力
 
@@ -372,23 +386,25 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 | `disturbances[]` | N·m | 各トルクのピークと平均 |
 | `secular_per_orbit`、`cyclic_amplitude`、`capacity` | N·m·s | $\lVert\mathbf H_\mathrm{sec}\rVert$、$H_\mathrm c$、$H_\mathrm{cap}$ |
 | `unload_interval`、`unloads_per_day`、`first_saturation` | s、1/d、s | $T_\mathrm{dump}$、その回数、上限を超えた最初のサンプル |
-| そのほかの出力 | | `peak_momentum`、`wheels[]`、`surfaces[]`、`rcs_unloading`、`series`（`--json` を参照） |
+| `joint_drive`（追尾の関節のある設計） | N·m·s、N·m、rad/s | $H_\mathrm J$、$\lVert\boldsymbol\tau_\mathrm J\rVert$ の最大、関節ごとの最大の角速度 |
+| そのほかの出力 | | `peak_momentum`（ホイールが持つ量。関節の駆動の分も入る）、`wheels[]`、`surfaces[]`、`rcs_unloading`、`series`（`--json` を参照） |
 
 ### 検査と判定
 
 | 判定 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
-| `momentum_capacity` | $H_\mathrm c/H_\mathrm{cap}$ | 間隔が 0 | なし |
+| `momentum_capacity` | $H_\mathrm c/H_\mathrm{cap}$（追尾の関節があれば $H_\mathrm J/H_\mathrm{cap}$ も） | 間隔が 0 | なし |
 | `torque_margin` | $1/u_{\max}-1$（$u_{\max}$: トルクのピークと `max_torque` の比） | $<0$ | なし |
 | `unload_interval`（ライブラリの要求） | 間隔/要求 − 1 | 要求を下回る | なし |
 | `environment_models`（地球以外） | — | — | 大気や磁場がありモデルがない（火星、木星） |
 | `rcs_direction` | — | アンロードできない方向があります。その方向を示し、推薬量と $\Delta v$ の見積もりは省きます | なし |
 | `rcs_daily_time` | 1 日 / サンプル中の最長噴射時間 − 1 | あるサンプルで 1 日分を捨てるのに 1 日を超える噴射が必要 | なし |
 | `joint_envelope_gravity_gradient`、`joint_envelope_arm`（関節のある設計） | — | —（情報） | なし |
+| `joint_drive`（追尾の関節のある設計） | — | —（情報） | なし |
 
 噴射時間の判定には最も時間がかかるサンプルを使います。推薬と $\Delta v$ の見積もりに使うサンプルとは異なることがあります。噴射が 1 日を超えても、見積もりは表示します。
 
-情報の判定は、使った関節と角度と値を、書かれた姿勢の値と並べて示します。複数の関節を走査したときは `joint_envelope_combined` も加わります。
+`joint_drive` は、駆動の角運動量とトルクと、関節ごとの最大の角速度を示します。ほかの情報の判定は、使った関節と角度と値を、書かれた姿勢の値と並べて示します。複数の関節を走査したときは `joint_envelope_combined` も加わります。
 
 ### 計算例
 
@@ -400,8 +416,9 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(6.2333\times10^{-4})^2+(4.1878\times10^{-4})^2}$ | (6) | $2.7003\times10^{-9}$ N·m（プログラム $2.70033\times10^{-9}$） |
 | 最大の項（残留磁気）のピーク | | $8.39\times10^{-7}$ N·m |
 | $H_\mathrm{cap}$、$H_\mathrm c$、$\lVert\mathbf H_\mathrm{sec}\rVert$（$P=5738.992815$ s） | (8)、(9) | 0.0081138714、0.0011322300、0.0006282661 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0081138714-0.0011322300}{0.0006282661}\times5738.992815=11.1126\times5738.99$ | (9) | 63774.9 s、11.11 周 |
-| 1 日あたりのアンロード $86400/63774.9$、容量に対する周期成分の割合 | (9) | 1.3548、14.0 % |
+| パドル `SAP_PY`（最大の角速度 0.0362 °/s）の $H_\mathrm J$、反トルクの最大 | | $1.5217\times10^{-6}$ N·m·s、$1.97\times10^{-9}$ N·m |
+| $T_\mathrm{dump}=\dfrac{0.0081138714-0.0011322300-0.0000015217}{0.0006282661}\times5738.992815=11.1101\times5738.99$ | (9) | 63761.0 s、11.11 周 |
+| 1 日あたりのアンロード $86400/63761.0$、容量に対する周期成分の割合 | (9) | 1.3551、14.0 % |
 | `first_saturation`、ホイールのトルク余裕 | | null、1530（利用率 0.065 %） |
 
 容量が 1 台のホイールの 0.008 N·m·s を超えるのは、最悪の姿勢で永年成分の方向の 98.6 % が 1 つのホイール軸に乗るためです。
@@ -414,11 +431,12 @@ $H_\mathrm{cap}\le H_\mathrm c$ なら間隔は 0、$\mathbf H_\mathrm{sec}$ が
 - 大気は太陽活動に依存しないので、抗力トルクは大きく外れることがあります。太陽光圧は係数 1 つで、磁場モデルは中心ダイポールです。
 - 箱の影絵は面の近似です。
 - 関節があるときの空力・太陽光圧・推力誤差の腕は、走査した範囲の重心の箱（共通の前提）で取ります。重心が実際にたどる経路より広い箱です。面積と圧力中心を出す関節の角度とは別に選びます。スラスタ（位置と向き）は、取付の連鎖にあるすべての `fixed` の関節の角度に回します（追尾の関節を載せているものも含みます）。スラスタには、追尾の関節そのものの回転は適用しません。ホイール、磁気トルカ、センサの向きは、どの関節でも回しません。
+- 関節の駆動の反トルクは時間刻みにわたる平均なので、モータの加速の短いピークは入りません。関節が動き出すときと止まるときの値は刻みで変わります。機体の角速度と、関節の角度で変わる慣性との積は、機体の $\mathbf I\boldsymbol\omega$ と同じく含めません。
 - 地球以外の軌道では地球の大気と磁場を評価しません。月周回では `environment_models` の判定が空力トルクと残留磁気トルクが 0 になる理由を示します。
 
 ### 検証とソース
 
-`aocs/disturbance.rs` に各トルクの手計算があり、`aocs/rw_unloading/tests.rs` がアンロード間隔、対角方向の推薬と $\Delta v$、1 日を超える噴射時間を手計算で確かめます。`aocs/rw_unloading/geometry_tests.rs` は、箱 1 つと、追尾の関節に載せたパドルについて、面積・腕・トルクを手計算で確かめます。ソースは[解析](../../../crates/lib/analysis/src/aocs/rw_unloading.rs)です。
+`aocs/disturbance.rs` に各トルクの手計算があり、`aocs/rw_unloading/tests.rs` がアンロード間隔、対角方向の推薬と $\Delta v$、1 日を超える噴射時間を手計算で確かめます。`aocs/rw_unloading/geometry_tests.rs` は、箱 1 つと、追尾の関節に載せたパドルについて、面積・腕・トルクを手計算で確かめます。`aocs/rw_unloading/joint_drive/tests.rs` は、太陽を追うパドルの角運動量、角速度の上限がある戻りの反トルク、短くなる間隔を手計算で確かめます。ソースは[解析](../../../crates/lib/analysis/src/aocs/rw_unloading.rs)です。
 
 ## aocs.unload_time 角運動量のアンロード時間
 

@@ -10,6 +10,8 @@ use fune_model::Target;
 use fune_model::design::BudgetKind;
 use fune_model::design::JointLaw;
 use fune_model::resolve::{JointSi, ResolvedPart};
+use sat_analysis::aocs::rw_unloading::RwUnloadingJointInput;
+use sat_analysis::joint::ThermalJoint;
 use sat_analysis::structure::joint_range::travel;
 use sat_analysis::structure::mass_properties::attitude::{
     AttitudeMassProperties, attitude_mass_properties,
@@ -28,11 +30,8 @@ use sat_units::typed::{Angle, Length, Mass, Qty};
 pub fn items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesItem> {
     let mut items = written_items(ctx, m);
     for it in &mut items {
-        let motion = pose::fixed_motion(ctx, &it.id, m);
-        if let (Some(motion), Some(orientation)) = (motion, it.orientation) {
-            let (position, orientation) = motion.pose(it.position, orientation);
-            it.position = position;
-            it.orientation = Some(orientation);
+        if let Some(motion) = pose::fixed_motion(ctx, &it.id, m) {
+            *it = it.moved(&motion);
         }
     }
     items
@@ -66,6 +65,21 @@ fn written_items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassProperties
         m.push(Target::any_part("mass"), "No part with a mass");
     }
     out
+}
+
+/// 太陽を追う関節が動かす質量（駆動の角運動量と反トルクのため）。質量のある部品を動かす太陽追尾の関節が無ければ `None`。
+/// 部品は関節をどれも角度 0 に置いた姿勢で渡し、解析がサンプルごとに関節の角度へ動かす。
+pub(crate) fn joint_drive(
+    ctx: &Context<'_>,
+    m: &mut MissingInputs,
+) -> Option<RwUnloadingJointInput> {
+    let items = written_items(ctx, m);
+    let moved = items.iter().filter(|it| !it.moved_by.is_empty());
+    let joints = pose::joints_of(ctx, moved.map(|it| it.id.as_str()).collect(), m);
+    joints
+        .iter()
+        .any(ThermalJoint::is_driven)
+        .then_some(RwUnloadingJointInput { items, joints })
 }
 
 /// 可動範囲を走査する関節（`[joint]` を持つ部品の ID 順。`fixed` は角度が 1 つなので範囲が無く、含めない）。

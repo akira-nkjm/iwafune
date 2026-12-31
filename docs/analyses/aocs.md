@@ -305,6 +305,7 @@ Disturbance torques push momentum into the wheels. The analysis estimates how mu
 | Inertia, areas, coefficients | Momentum integral (7) | $\lVert\mathbf H_\mathrm{sec}\rVert$, $H_\mathrm c$ | `torque_margin` |
 | Wheels, usable fraction | Secular and cyclic split (8) | Capacity $H_\mathrm{cap}$ | `unload_interval`, `environment_models` |
 | Dipole, thrusters | Capacity and interval (9) | Interval $T_\mathrm{dump}$ | `rcs_direction` |
+| Joints, masses of the parts they move | Momentum of the moving parts | $H_\mathrm J$, reaction torque | `joint_drive` |
 
 ### Inputs
 
@@ -316,6 +317,7 @@ Disturbance torques push momentum into the wheels. The analysis estimates how mu
 | Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame; the offset is from the written-pose centre of mass). With a joint, the arm is taken at the worst centre of mass over the range | From the part boxes at each sample, turned to the joint angles of that sample |
 | Residual dipole | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole` (body frame) | 0 |
 | Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, units firing (`counted_states`: active units and spares by `count`, `active` and `redundancy`) and their fraction of time in state `on` (the mode's assignments for sunlit time and, when the mode has an eclipse override, the overridden assignments for eclipse; the thrust-error torque of each sample blends the two by its sunlit fraction; with a joint range the blend is taken at each corner of the centre-of-mass box and the largest result is used, so the sunlit and eclipse torques are never taken from different corners) | None |
+| Joints that track the Sun | $\dot\theta$ | rad/s | `[joint]` with the law in effect, its `range` and `max_rate` ([model.md](../model.md) §7.12), and the mass, size and mount of every part | None: no drive reaction |
 
 Unlike `orbit.decay`, absent coefficients omit a term instead of assuming $C_\mathrm D=2.2$.
 
@@ -356,14 +358,26 @@ Over a complete orbit the momentum rises by a net amount (secular) and oscillate
 H_\mathrm c=\max_j\max_{t\in[t_j,t_{j+1}]}\left\lVert\mathbf H(t)-\mathbf H(t_j)-\frac{t-t_j}{T_j}\Delta\mathbf H_j\right\rVert \tag{8}
 ```
 
+**Joint drives.** A drive that turns a part gives the part an angular momentum relative to the body. No external torque acts, so the total stays the same and the wheels must hold the opposite momentum to keep the attitude. With $\boldsymbol\omega_i$ and $\mathbf v_i$ the angular velocity and the velocity of moving part $i$ relative to the body, $\mathbf I_i$ its inertia about its own centre of mass and $\mathbf r_\mathrm{cm}$ the centre of mass of the whole spacecraft at that sample:
+
+```math
+\mathbf h_\mathrm J=\sum_i\left[\mathbf I_i\boldsymbol\omega_i+m_i(\mathbf r_i-\mathbf r_\mathrm{cm})\times\mathbf v_i\right],\qquad
+\boldsymbol\tau_\mathrm J=-\frac{d\mathbf h_\mathrm J}{dt},\qquad
+H_\mathrm J=\max_t\lVert\mathbf h_\mathrm J\rVert
+```
+
+The joint rate is the change of the joint angle between two samples divided by the time between them, and the rates of a mount chain are composed from parent to child. The input has no acceleration time of a drive, so $\boldsymbol\tau_\mathrm J$ is the mean over the time step of the analysis. The wheels hold $\mathbf R\mathbf H-\mathbf h_\mathrm J$ and produce $\boldsymbol\tau+\boldsymbol\tau_\mathrm J$. The secular growth does not change, because a drive only exchanges momentum inside the spacecraft.
+
+A tracking joint with a `range` returns to the other end when the Sun passes behind it. With a `max_rate` the return runs at that rate. Without one its speed is unknown, so the return is left out of $\mathbf h_\mathrm J$, and the check `joint_drive` names the joint.
+
 **Capacity and interval.** With $\hat{\mathbf h}_\mathrm{sec}=\mathbf H_\mathrm{sec}/\lVert\mathbf H_\mathrm{sec}\rVert$ and $\mathbf R_k$ rotating ECI into the body frame at sample $k$, the capacity is the smallest directional capacity (3) over all attitudes:
 
 ```math
 H_\mathrm{cap}=\min_k H_\mathrm{cap}\!\left(\mathbf R_k\hat{\mathbf h}_\mathrm{sec}\right),\qquad
-T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
+T_\mathrm{dump}=\frac{H_\mathrm{cap}-H_\mathrm c-H_\mathrm J}{\lVert\mathbf H_\mathrm{sec}\rVert}\,P . \tag{9}
 ```
 
-The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump along the signed body axes and body diagonals. When every sampled direction is feasible, `rcs_unloading.per_day` gives the sample requiring the most propellant, and the analysis reports its $\Delta v$ as `delta_v_per_day` when the propellant mass is below the spacecraft mass.
+$H_\mathrm J$ is 0 in a design without a tracking joint. The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c+H_\mathrm J$, and unbounded if $\mathbf H_\mathrm{sec}$ is negligible. With thrusters, the analysis uses the firing rule of `aocs.unload_time` to compute the daily dump along the signed body axes and body diagonals. When every sampled direction is feasible, `rcs_unloading.per_day` gives the sample requiring the most propellant, and the analysis reports its $\Delta v$ as `delta_v_per_day` when the propellant mass is below the spacecraft mass.
 
 ### Outputs
 
@@ -372,23 +386,25 @@ The interval is 0 if $H_\mathrm{cap}\le H_\mathrm c$, and unbounded if $\mathbf 
 | `disturbances[]` | N·m | Peak and mean of each torque |
 | `secular_per_orbit`, `cyclic_amplitude`, `capacity` | N·m·s | $\lVert\mathbf H_\mathrm{sec}\rVert$, $H_\mathrm c$, $H_\mathrm{cap}$ |
 | `unload_interval`, `unloads_per_day`, `first_saturation` | s, 1/d, s | $T_\mathrm{dump}$, its rate, first over-limit sample |
-| Other outputs | | `peak_momentum`, `wheels[]`, `surfaces[]`, `rcs_unloading`, `series` (see `--json`) |
+| `joint_drive` (a design with a tracking joint) | N·m·s, N·m, rad/s | $H_\mathrm J$, the largest $\lVert\boldsymbol\tau_\mathrm J\rVert$ and the peak rate of each joint |
+| Other outputs | | `peak_momentum` (what the wheels hold, with the joint drives), `wheels[]`, `surfaces[]`, `rcs_unloading`, `series` (see `--json`) |
 
 ### Checks and verdicts
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
-| `momentum_capacity` | $H_\mathrm c/H_\mathrm{cap}$ | Interval 0 | None |
+| `momentum_capacity` | $H_\mathrm c/H_\mathrm{cap}$ (and $H_\mathrm J/H_\mathrm{cap}$ with a tracking joint) | Interval 0 | None |
 | `torque_margin` | $1/u_{\max}-1$ ($u_{\max}$: peak torque over `max_torque`) | $<0$ | None |
 | `unload_interval` (library requirement) | Interval/requirement $-1$ | Below it | None |
 | `environment_models` (not Earth) | — | — | Atmosphere or field without a model (Mars, Jupiter) |
 | `rcs_direction` | — | At least one direction cannot be unloaded. The analysis reports an infeasible direction and omits the propellant and $\Delta v$ estimates | None |
 | `rcs_daily_time` | One day / longest sampled firing time $-1$ | The daily momentum dump requires more than one day of firing in a sampled direction | None |
 | `joint_envelope_gravity_gradient`, `joint_envelope_arm` (a design with a joint) | — | — (information) | None |
+| `joint_drive` (a design with a tracking joint) | — | — (information) | None |
 
 The daily firing-time check uses the slowest sample, which can differ from the sample used for the propellant and $\Delta v$ estimates. The analysis still reports those estimates when firing takes longer than a day.
 
-The information checks name the joint, the angle and the value used against the written-pose value; `joint_envelope_combined` is added when several joints are swept.
+`joint_drive` gives the momentum and the torque of the drives and the peak rate of each joint. The other information checks name the joint, the angle and the value used against the written-pose value; `joint_envelope_combined` is added when several joints are swept.
 
 ### Worked example
 
@@ -400,8 +416,9 @@ Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_im
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(6.2333\times10^{-4})^2+(4.1878\times10^{-4})^2}$ | (6) | $2.7003\times10^{-9}$ N·m (program $2.70033\times10^{-9}$) |
 | Largest term (residual magnetic), peak | | $8.39\times10^{-7}$ N·m |
 | $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0081138714, 0.0011322300, 0.0006282661 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0081138714-0.0011322300}{0.0006282661}\times5738.992815=11.1126\times5738.99$ | (9) | 63774.9 s, 11.11 orbits |
-| Unloads per day $86400/63774.9$, cyclic share of the capacity | (9) | 1.3548, 14.0 % |
+| $H_\mathrm J$ of the paddle `SAP_PY` (peak rate 0.0362 °/s), its largest reaction torque | | $1.5217\times10^{-6}$ N·m·s, $1.97\times10^{-9}$ N·m |
+| $T_\mathrm{dump}=\dfrac{0.0081138714-0.0011322300-0.0000015217}{0.0006282661}\times5738.992815=11.1101\times5738.99$ | (9) | 63761.0 s, 11.11 orbits |
+| Unloads per day $86400/63761.0$, cyclic share of the capacity | (9) | 1.3551, 14.0 % |
 | `first_saturation`, wheel torque margin | | null, 1530 (utilisation 0.065 %) |
 
 The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 98.6 % of the secular direction on one wheel axis.
@@ -414,11 +431,12 @@ For an RCS with equal thrusters providing torque along the signed axes, a body-d
 - The atmosphere has no solar-activity dependence, so drag torque can be off by large factors. Solar pressure uses one coefficient, and the magnetic model is a centred dipole.
 - Box silhouettes approximate the surface.
 - With a joint, the aerodynamic, solar-pressure and thrust-error arms use the centre-of-mass box of the swept range (see Common ground), which is wider than the true path of the centre of mass. It is chosen independently of the joint angle that gives the area and the centre of pressure. The thrusters (position and direction) are turned to the angle of every `fixed` joint in their mount chain, also one that carries a tracking joint, but a tracking joint's own rotation is not applied to them. The directions of wheels, magnetorquers and sensors are not turned by any joint.
+- The reaction torque of a joint drive is a mean over the time step, so the short peaks of the motor's acceleration are not in it, and it depends on the step when a joint starts or stops. The product of the body rate and the inertia that changes with the joint angle is not included, like $\mathbf I\boldsymbol\omega$ of the spacecraft.
 - For orbits about other bodies, the analysis skips the Earth's atmosphere and magnetic field. For a lunar orbit the `environment_models` check explains the zero aerodynamic and residual magnetic torques.
 
 ### Verification and source
 
-`aocs/disturbance.rs` has hand calculations for each torque, and `aocs/rw_unloading/tests.rs` checks a dump interval, the diagonal propellant and $\Delta v$, and a daily firing-time overrun by hand. `aocs/rw_unloading/geometry_tests.rs` checks the area, the arm and the torque of one box and of a paddle on a tracking joint by hand. Source: [analysis](../../crates/lib/analysis/src/aocs/rw_unloading.rs).
+`aocs/disturbance.rs` has hand calculations for each torque, and `aocs/rw_unloading/tests.rs` checks a dump interval, the diagonal propellant and $\Delta v$, and a daily firing-time overrun by hand. `aocs/rw_unloading/geometry_tests.rs` checks the area, the arm and the torque of one box and of a paddle on a tracking joint by hand. `aocs/rw_unloading/joint_drive/tests.rs` checks the momentum of a paddle that follows the Sun, the reaction torque of a rate-limited return and the shorter interval by hand. Source: [analysis](../../crates/lib/analysis/src/aocs/rw_unloading.rs).
 
 ## aocs.unload_time — Momentum unloading time
 

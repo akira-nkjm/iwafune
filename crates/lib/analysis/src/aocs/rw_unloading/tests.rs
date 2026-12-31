@@ -90,6 +90,7 @@ fn input(sc: DisturbanceSpacecraft, law: sat_astro::attitude::AttitudeLaw) -> Rw
         usable_momentum_fraction: None,
         required_unload_interval: None,
         rcs: None,
+        joint_drive: None,
     }
 }
 
