@@ -137,7 +137,7 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
              disturbance torques) take the worst case over that range. The unloading frequency also counts the momentum and the reaction torque of the parts a tracking joint turns. The areas and centres of pressure of the aerodynamic and \
              solar-pressure torques follow the angle at each time. The drag area taken from the part boxes is averaged over that range. The sensor field of view turns the boresight of the \
              sensors it carries to the angle at each time. Interference and cone clearance sweep the same range \
-             and report parts that overlap, or enter a sensor, antenna or plume cone, at some angle (each joint on its own; \
+             and report parts that overlap, or enter a sensor, antenna or plume cone, at some angle (each joint alone, and the joints a pair depends on moved together; \
              a contact that exists only between two samples can be missed by the step limit the result states). Thermal \
              internal view factors, enclosure radiation, conduction and the placement in the 3-D view use the \
              written pose (the Layout page can show other angles without changing the design), and RCS unloading keeps a tracking joint at the written pose",
