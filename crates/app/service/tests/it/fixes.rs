@@ -568,6 +568,42 @@ fn the_orbit_maneuver_picks_among_dated_transfers_and_the_source_has_no_fix() {
     assert!(fixes_of(&design, target("source")).is_empty());
 }
 
+/// 軌道の `table` が足りないときは、設計にある状態の表を選ぶ候補。表はファイルを置いて足すので、足すコマンドは無い。
+#[test]
+fn the_orbit_table_picks_among_the_tables_of_the_design() {
+    let files = [
+        ("fune.toml", "[project]\nname = \"t\"\nschema = 2\n"),
+        (
+            "tables/CRUISE.toml",
+            "label = \"Cruise\"\ntype = \"states\"\ncentral = \"sun\"\nframe = \"ecliptic\"\n\n[units]\nposition = \"au\"\nvelocity = \"km/s\"\n",
+        ),
+    ];
+    let mut set = fune_store::FileSet::new();
+    for (path, text) in files {
+        set.insert(path, text);
+    }
+    let design = fune_store::read::design_of(&set);
+    let key = fune_model::path::SettingPath::conditions(&["orbit", "table"]);
+    let fixes = fixes_of(&design, key.into());
+    let [
+        Fix::PickRef {
+            what,
+            choices,
+            command,
+            add_command,
+            ..
+        },
+    ] = fixes.as_slice()
+    else {
+        panic!("expected one PickRef");
+    };
+    assert_eq!(*what, RefKind::Table);
+    assert_eq!(values(choices), ["CRUISE"]);
+    assert_eq!(choices[0].label, "Cruise");
+    assert_eq!(command, "fune set conditions.orbit.table <table>");
+    assert_eq!(*add_command, None);
+}
+
 /// 設定の表は、選んで入れる欄（`source`・`maneuver`）の選択肢を API が返す（`maneuver` は日付つきの遷移を持つものだけ）。
 /// フェーズの上書きの表（`PhaseView.orbit`）は CLI と HTTP のパリティテスト（`parity_orbit_source.rs`）で見る。
 #[test]
@@ -583,7 +619,7 @@ fn settings_view_carries_the_choices_of_the_orbit_keys() {
     };
     assert_eq!(
         values(&setting("source").choices),
-        ["elements", "transfer", "state", "libration"]
+        ["elements", "transfer", "state", "libration", "table"]
     );
     assert!(
         setting("maneuver").choices.is_empty(),
