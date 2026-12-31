@@ -93,7 +93,7 @@ impl MaturityFactors {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct HarnessAllowance {
-    /// `harness/` が無い間、サブシステム質量に対して見込む割合
+    /// 部品質量に対して見込む割合（記録した `harness/` の質量のほうが大きければ、そちらを使う）
     #[serde(default)]
     pub allowance: f64,
 }

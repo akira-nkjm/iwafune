@@ -480,12 +480,15 @@ fn judge_budget_view(b: &BudgetView, kind: BudgetKind, case: Option<String>) -> 
 
 /// 適合の根拠が足りない理由。電力はそのケースで数えたモードの部品だけを見る。
 fn budget_gap(b: &BudgetView) -> Option<(NotVerifiedReason, String)> {
-    let parts: Vec<_> = b
+    let mut parts: Vec<_> = b
         .uncounted
         .iter()
         .filter(|u| u.modes.is_empty() || b.mode.as_ref().is_some_and(|m| u.modes.contains(m)))
-        .map(|u| u.part.as_str())
+        .map(|u| u.part.clone())
         .collect();
+    let harnesses = b.harness_gap().iter();
+    parts
+        .extend(harnesses.map(|h| format!("harness {} (needs {})", h.harness, h.needs.join(", "))));
     let propellant = propellant_gap(b);
     if parts.is_empty() {
         return propellant;
