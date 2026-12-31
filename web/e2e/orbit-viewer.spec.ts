@@ -326,6 +326,9 @@ test("the orbit viewer draws a dated interplanetary transfer in the heliocentric
   // 地球への見通しの線と、その読み出し。
   await expect(plane.getByTestId("sight-line")).toHaveAttribute("data-blocked", "false");
   await expect(gui.main.getByTestId("viewer-earth-sight")).toHaveText("Clear");
+  // 長い項目名があっても、読み出しの値の列は潰れない。
+  const value = await gui.main.getByTestId("viewer-readout").locator("dd").first().boundingBox();
+  expect(value?.width).toBeGreaterThan(100);
   // 遷移のフェーズにはマヌーバの一覧。
   await expect(gui.main.getByTestId("phase-maneuvers")).toContainText("MV_MARS");
 

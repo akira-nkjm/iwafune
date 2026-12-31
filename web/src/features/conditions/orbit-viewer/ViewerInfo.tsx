@@ -28,10 +28,11 @@ export function ViewerReadout({
   const distances = phase.readouts?.distances;
   const hidden = earthHiddenAt(phase, t);
   const visible = visibleStationsAt(phase, stations, t);
+  // 項目名の長さで値の列が潰れないように、列の幅は中身によらず決める
   return (
     <dl
       data-testid="viewer-readout"
-      className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-ink-3 text-xs"
+      className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-x-3 gap-y-0.5 text-ink-3 text-xs"
     >
       <dt>{m.readout.phase}</dt>
       <dd className="min-w-0 truncate text-ink">{title}</dd>
