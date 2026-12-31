@@ -287,6 +287,22 @@ fn a_thermostat_heater_gives_the_power_while_on() {
     let (parts, missing) = export(&design(&[("parts/HTR.toml", &bad)]), None);
     assert!(parts["HTR"].dissipation.is_none());
     assert_eq!(missing, ["HTR.setpoint"]);
+
+    // 状態に分けない電力は、オンのあいだの電力でもある。電力が無いか、オンの電力だけが無ければ記録する
+    let written =
+        "power = { off = { value = 0.0, unit = \"W\" }, on = { value = 10.0, unit = \"W\" } }\n";
+    assert!(good.contains(written));
+    let one = good.replace(written, "power = { value = 10.0, unit = \"W\" }\n");
+    let (parts, missing) = export(&design(&[("parts/HTR.toml", &one)]), None);
+    assert!(missing.is_empty(), "{missing:?}");
+    let heat = parts["HTR"].dissipation.as_ref().unwrap();
+    assert_eq!(heat.by_state, BTreeMap::from([("on".to_owned(), 10.0)]));
+    for power in ["", "power = { off = { value = 0.0, unit = \"W\" } }\n"] {
+        let none = good.replace(written, power);
+        let (parts, missing) = export(&design(&[("parts/HTR.toml", &none)]), None);
+        assert!(parts["HTR"].dissipation.is_none());
+        assert_eq!(missing, ["HTR.power"], "{power}");
+    }
 }
 
 /// どれかの状態の発熱を計算できなければ、その状態を `default` と読ませないように全体を `None` にする。

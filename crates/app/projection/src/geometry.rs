@@ -300,11 +300,12 @@ fn dissipation(
     p: &ResolvedPart,
     m: &mut MissingInputs,
 ) -> Option<GeometryDissipation> {
-    if !has_value(p, "power") {
-        return None;
-    }
+    // 熱解析と同じく、サーモスタット付きのヒータは電力が書かれていなくても不足を記録する
     if has_value(p, "setpoint") {
         return thermostat(ctx, p, m);
+    }
+    if !has_value(p, "power") {
+        return None;
     }
     let mut found = MissingInputs::new();
     let source = thermal::source_of(ctx, p, &p.id, &mut found);
