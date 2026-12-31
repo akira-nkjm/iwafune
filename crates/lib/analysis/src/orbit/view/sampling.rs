@@ -14,23 +14,23 @@ pub struct Extent {
     pub max: f64,
 }
 
-/// 軌道を細かい刻みでたどった列（弧の境を含む）。
+/// 軌道を細かい刻みでたどった列（弧の境と表の行を含む）。
 pub(super) struct Scan {
     /// 元期からの秒（昇順。先頭は 0、末尾は期間の終わり）
-    pub t_s: Vec<f64>,
+    t_s: Vec<f64>,
     /// 始めからの、中心から見た位置の向きの変わりの積算 [rad]（何周しても折り返さない）
     turned: Vec<f64>,
 }
 
 impl Scan {
-    /// 期間 `span_s` を刻み `step_s` でたどる。刻みは、1 刻みの向きの変わりが半周に届かない細かさにする（呼ぶ側）。
+    /// 期間 `span_s` を刻み `step_s` でたどり、時刻 `stops_s`（弧の境と表の行）も通る。刻みは、1 刻みの向きの変わりが半周に届かない細かさにする（呼ぶ側）。
     pub fn new(
         span_s: f64,
         step_s: f64,
-        breakpoints_s: &[f64],
+        stops_s: &[f64],
         at: impl Fn(f64) -> Vec3,
     ) -> Result<Self, AnalysisError> {
-        let t_s = with_breakpoints(sample_times(span_s, step_s)?, breakpoints_s, span_s);
+        let t_s = with_breakpoints(sample_times(span_s, step_s)?, stops_s, span_s);
         let mut turned = Vec::with_capacity(t_s.len());
         let (mut angle, mut before) = (0.0, at(0.0));
         for &t in &t_s {
@@ -40,6 +40,11 @@ impl Scan {
             before = r;
         }
         Ok(Self { t_s, turned })
+    }
+
+    /// たどった時刻に `times_s` を足した列（昇順、重なりなし）。
+    pub fn times_with(&self, times_s: &[f64], span_s: f64) -> Vec<f64> {
+        with_breakpoints(self.t_s.clone(), times_s, span_s)
     }
 
     /// 時刻 `t` までの向きの変わりの積算 [rad]（刻みの間は線形補間）。
@@ -158,20 +163,23 @@ pub(super) fn extent(t_s: &[f64], f: impl Fn(f64) -> f64) -> Extent {
 }
 
 /// 滑らかな `f` の最小の値。何周もする軌道では似た谷が周回の数だけあるので、谷ごとの底を前後の 3 点の放物線で見積もり、
-/// いちばん低い谷を黄金分割で詰める。
+/// いちばん低い谷を黄金分割で詰める。始めと終わりの刻みは 3 点で谷を見分けられないので、いつも詰める。
 fn minimum(t: &[f64], v: &[f64], f: impl Fn(f64) -> f64) -> f64 {
     let sampled = v.iter().copied().fold(f64::INFINITY, f64::min);
     let deepest = (1..v.len().saturating_sub(1))
         .filter(|&i| v[i] <= v[i - 1] && v[i] <= v[i + 1])
         .map(|i| (i, valley_floor(&t[i - 1..=i + 1], &v[i - 1..=i + 1])))
         .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((i, _)) = deepest else {
-        return sampled;
-    };
-    let (lo, hi) = (t[i - 1], t[i + 1]);
-    golden_section_min(f, lo, hi, (hi - lo) * 1e-6, 60)
-        .1
-        .min(sampled)
+    let last = t.len().saturating_sub(1);
+    let ends = [(0, 1.min(last)), (last.saturating_sub(1), last)];
+    deepest
+        .map(|(i, _)| (i - 1, i + 1))
+        .into_iter()
+        .chain(ends)
+        .map(|(lo, hi)| (t[lo], t[hi]))
+        .filter(|(lo, hi)| lo < hi)
+        .map(|(lo, hi)| golden_section_min(&f, lo, hi, (hi - lo) * 1e-6, 60).1)
+        .fold(sampled, f64::min)
 }
 
 /// 真ん中がいちばん低い 3 点を通る放物線の底の値。
