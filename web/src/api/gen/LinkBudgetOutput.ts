@@ -16,6 +16,6 @@ required_margin_db: number,
  */
 solar_conjunction?: SolarConjunction, 
 /**
- * 回線 × 地上局の組ごとの余裕の判定（key は `margin:<name>@<局>`）と、限度が書かれた下りの PFD の判定（`pfd:<name>@<局>`）
+ * 回線 × 地上局の組ごとの余裕の判定（key は `margin:<name>@<局>`）と、限度が書かれた下りの PFD の判定（`pfd:<name>@<局>`）、求めた指向損失の出どころ（`pointing:<name>@<局>`）
  */
 checks: Array<Check>, };

@@ -18,6 +18,7 @@ pub use range::{DEFAULT_RANGE_SPAN, LinkDistanceModel, uses_station_range};
 use crate::comm::link::{
     DEFAULT_PFD_REFERENCE_BANDWIDTH, RfLinkParams, pfd_dbw_m2, required_margin,
 };
+use crate::comm::pointing::{LinkPointing, pointing_checks};
 use crate::spec::quantity_text;
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, margin_verdict,
@@ -106,6 +107,9 @@ pub struct LinkBudgetInput {
     /// 回線の相手の地上局の位置（月を回る衛星の回線が、局から衛星までの距離を求めるのに使う。地球を回る衛星の入力には書かない）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stations: Vec<GroundStation>,
+    /// 地上局を追う関節に載せたアンテナから求めた指向損失の出どころ（損失は各回線の `rf` に入っている。そのような回線が無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointing: Vec<LinkPointing>,
 }
 
 impl LinkBudgetInput {
@@ -191,7 +195,7 @@ pub struct LinkBudgetOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub solar_conjunction: Option<SolarConjunction>,
-    /// 回線 × 地上局の組ごとの余裕の判定（key は `margin:<name>@<局>`）と、限度が書かれた下りの PFD の判定（`pfd:<name>@<局>`）
+    /// 回線 × 地上局の組ごとの余裕の判定（key は `margin:<name>@<局>`）と、限度が書かれた下りの PFD の判定（`pfd:<name>@<局>`）、求めた指向損失の出どころ（`pointing:<name>@<局>`）
     pub checks: Vec<Check>,
 }
 
@@ -231,6 +235,7 @@ impl Analysis for LinkBudget {
             links.push(result);
         }
         let solar_conjunction = deep.as_ref().map(SolarConjunction::of);
+        checks.extend(pointing_checks(&input.pointing));
         checks.extend(solar_conjunction.as_ref().map(SolarConjunction::check));
         Ok(LinkBudgetOutput {
             links,

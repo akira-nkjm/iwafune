@@ -2,6 +2,7 @@
 import type { Check } from "./Check";
 import type { DataThroughputStationLink } from "./DataThroughputStationLink";
 import type { GroundStation } from "./GroundStation";
+import type { LinkPointing } from "./LinkPointing";
 import type { OrbitSampling } from "./OrbitSampling";
 import type { Trajectory } from "./Trajectory";
 
@@ -64,4 +65,8 @@ required_margin_db: number | null,
 /**
  * 発生量を求めた `cdh.data_budget` の警告（レートの無い状態を 0 として除外したなど）。結果の `checks` の先頭にそのまま足す
  */
-generated_checks: Array<Check>, };
+generated_checks: Array<Check>, 
+/**
+ * 地上局を追う関節に載せたアンテナから求めた指向損失の出どころ（損失は `station_links` の `rf` に入っている。無ければ省く）
+ */
+pointing?: Array<LinkPointing>, };

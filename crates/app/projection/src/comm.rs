@@ -10,6 +10,7 @@
 //! - 地上局の `g_over_t` があれば、下りの受信側の G/T として渡す（どちらを使うかは解析が決める）。
 
 mod gains;
+mod pointing;
 mod throughput;
 
 pub use throughput::data_throughput;
@@ -25,6 +26,7 @@ use fune_model::design::{
 use fune_model::path::SettingPath;
 use fune_model::resolve::ResolvedPart;
 use gains::{given_g_over_t, ground_gain_db, required_eb_n0, sat_gain_db};
+use pointing::Pointing;
 use sat_analysis::comm::link_budget::{LinkBudgetDirection, LinkBudgetLink};
 use sat_analysis::comm::{LinkBudgetInput, RfLinkParams, VisibilityInput};
 use sat_astro::ephem::CentralBody;
@@ -58,13 +60,15 @@ pub fn link_budget(ctx: &Context<'_>) -> Result<LinkBudgetInput, MissingInputs> 
         .as_ref()
         .map(|o| (o.altitude_m().map(Qty::from_raw), o.central()));
     let mut links = Vec::new();
+    let mut pointing = Pointing::default();
     if let Some(s) = s {
         if s.links.is_empty() {
             m.push(comm(&["link"]), "Link settings ([link.<name>])");
         }
         for (name, link) in &s.links {
             for station in with_band(ctx, name, &link.band, &stations, &mut m) {
-                if let Some(l) = budget_link(ctx, name, link, station, height, &mut m) {
+                if let Some(mut l) = budget_link(ctx, name, link, station, height, &mut m) {
+                    pointing.apply(ctx, (name, link), &station.id, &mut l.rf, &mut m);
                     links.push(l);
                 }
             }
@@ -83,6 +87,7 @@ pub fn link_budget(ctx: &Context<'_>) -> Result<LinkBudgetInput, MissingInputs> 
             orbit: far,
             duration,
             stations: stations_for_range,
+            pointing: pointing.links,
         })
     })
 }

@@ -43,6 +43,7 @@ pub enum EntityKind {
 pub mod family {
     pub const MARGIN: &str = "margin";
     pub const PFD: &str = "pfd";
+    pub const POINTING: &str = "pointing";
     pub const LINK_CLOSES: &str = "link_closes";
     pub const INTRUSION: &str = "intrusion";
     pub const CONNECTION: &str = "connection";
@@ -90,6 +91,10 @@ const FAMILIES: &[Family] = &[
     },
     Family {
         name: family::PFD,
+        slots: &[(':', Entity(Link)), ('@', Entity(Station))],
+    },
+    Family {
+        name: family::POINTING,
         slots: &[(':', Entity(Link)), ('@', Entity(Station))],
     },
     Family {
@@ -197,6 +202,11 @@ pub fn link_margin(link: &str, station: &str) -> String {
 /// 通信の回線の電力束密度の判定のキー `pfd:<回線>@<局>`。
 pub fn link_pfd(link: &str, station: &str) -> String {
     build(family::PFD, &[link, station])
+}
+
+/// 関節に載せたアンテナの指向損失の出どころの判定のキー `pointing:<回線>@<局>`。
+pub fn link_pointing(link: &str, station: &str) -> String {
+    build(family::POINTING, &[link, station])
 }
 
 /// 局の回線が閉じないことの判定のキー `link_closes:<局>`。

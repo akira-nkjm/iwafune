@@ -4,6 +4,7 @@
 //! |---|---|
 //! | [`link`] | 回線計算の部品（斜距離・FSPL・EIRP・G/T・C/N0・Eb/N0・回線が閉じる仰角）。回線バジェットと送信量で共有 |
 //! | [`passes`] | 複数局のパスの探索と、開始からの秒の区間・日の窓への変換。可視と送信量で共有 |
+//! | [`pointing`] | 地上局を追う関節に載せたアンテナの指向のずれと指向損失。回線バジェットと送信量で共有 |
 //! | [`link_budget`] | `comm.link_budget` |
 //! | [`visibility`] | `comm.visibility` |
 //! | [`data_throughput`] | `comm.data_throughput` |
@@ -12,6 +13,7 @@ pub mod data_throughput;
 pub mod link;
 pub mod link_budget;
 pub mod passes;
+pub mod pointing;
 pub mod visibility;
 
 pub use data_throughput::{DataThroughput, DataThroughputInput, DataThroughputOutput};

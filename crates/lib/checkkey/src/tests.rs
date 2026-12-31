@@ -11,6 +11,10 @@ fn builders_and_readers_agree_for_every_family() {
             link_pfd("s_down", "TOKYO_GS"),
             vec![(Link, "s_down"), (Station, "TOKYO_GS")],
         ),
+        (
+            link_pointing("s_down", "TOKYO_GS"),
+            vec![(Link, "s_down"), (Station, "TOKYO_GS")],
+        ),
         (link_closes("TOKYO_GS"), vec![(Station, "TOKYO_GS")]),
         (sensor_intrusion("STT"), vec![(Part, "STT")]),
         (sensor_target_intrusion("STT", "sun"), vec![(Part, "STT")]),
