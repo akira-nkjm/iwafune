@@ -280,7 +280,7 @@ fn kepler_only_analyses_report_not_applicable() {
 }
 
 /// 惑星間遷移のマヌーバ（地球 → `body`）。
-fn dated_transfer(id: &str, body: CentralBodyKind, dates: (&str, &str)) -> Maneuver {
+fn interplanetary(id: &str, body: CentralBodyKind, dates: (&str, &str)) -> Maneuver {
     Maneuver {
         id: id.into(),
         label: None,
@@ -315,7 +315,7 @@ fn a_transfer_needs_the_table_that_gives_its_departure_body() {
         d.maneuvers.clear();
         d.maneuvers.insert(
             "M2".into(),
-            dated_transfer("M2", CentralBodyKind::Mars, to_mars),
+            interplanetary("M2", CentralBodyKind::Mars, to_mars),
         );
         d.phases.insert(
             "CRUISE".into(),
@@ -351,15 +351,15 @@ fn a_transfer_needs_the_table_that_gives_its_departure_body() {
         assert!(m[0].reason.contains(reason), "{}", m[0].reason);
 
         // 地球とみなせば「地球 → 地球」の誤りになる遷移も、出発の天体が分からないあいだは誤りにしない
-        let to_earth = dated_transfer("M2", CentralBodyKind::Earth, to_mars);
+        let to_earth = interplanetary("M2", CentralBodyKind::Earth, to_mars);
         d.maneuvers.insert("M2".into(), to_earth);
         assert!(maneuver_dates::check(&d).is_empty());
 
         // 前のマヌーバが火星に着けば、出発の天体は火星に決まる
-        let first = dated_transfer("M1", CentralBodyKind::Mars, to_mars);
+        let first = interplanetary("M1", CentralBodyKind::Mars, to_mars);
         d.maneuvers.insert("M1".into(), first);
         let back = ("2031-01-15T00:00:00Z", "2031-09-30T00:00:00Z");
-        let second = dated_transfer("M2", CentralBodyKind::Earth, back);
+        let second = interplanetary("M2", CentralBodyKind::Earth, back);
         d.maneuvers.insert("M2".into(), second);
         assert_eq!(cruise(&d), Ok(CentralBody::Sun));
     }

@@ -140,10 +140,9 @@ fn check_one(
     // 出発の天体が分からなければ、天体の組は検査しない（表の不足は軌道の不足入力が知らせる）
     if let Some(to) = m.target.body.map(central_body)
         && let Some(from) = central_before(design, m)
+        && let Some(why) = bodies_problem(from, to)
     {
-        if let Some(why) = bodies_problem(from, to) {
-            push("maneuver.transfer_bodies", "", why);
-        }
+        push("maneuver.transfer_bodies", "", why);
     }
     check_flybys(design, m, (departure, arrival), out);
 }
