@@ -31,9 +31,9 @@ pub mod range;
 pub mod steady;
 pub mod transient;
 
+pub use crate::joint::ThermalJoint;
 pub use enclosure::{ThermalBoxSize, ThermalEnclosure};
 pub use heater::{ThermalHeaterRun, ThermalHeaterSteady};
-pub use joints::ThermalJoint;
 pub use network::{
     ThermalCoating, ThermalConductiveLink, ThermalHeater, ThermalHeaterState, ThermalLoad,
     ThermalNetwork, ThermalNode, ThermalRadiativeLink, ThermalSurface,
