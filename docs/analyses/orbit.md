@@ -46,7 +46,7 @@ The orbit comes from `conditions/orbit.toml`, or from a phase's `[orbit]` table,
 - **`transfer`.** The cruise arc of the `maneuver` that has a dated `[transfer]` (see [`propulsion.maneuvers`](propulsion.md#propulsionmaneuvers--maneuvers) and the [design model](../model.md)).
 - **`table`.** The rows of `tables/<table>` (time, position, velocity) designed elsewhere, one-off, with cubic Hermite interpolation between the rows and no propagation. A time outside the rows is an error. The format and the interpolation error are in the [design model](../model.md) §7.13.
 
-`orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for every other source. `orbit.decay` also covers Earth orbits only: for an orbit around another body it reports the missing input `central` with the reason "Not applicable: the decay model covers orbits around the Earth only" instead of running.
+`orbit.eclipse_season` and `orbit.decay` need elements and report a missing input on `source` for every other source. So does `power.sizing`, which sizes the arrays and the battery from the eclipse season. The eclipses along the orbit itself come from `power.orbit_generation`, for every source. `orbit.decay` also covers Earth orbits only: for an orbit around another body it reports the missing input `central` with the reason "Not applicable: the decay model covers orbits around the Earth only" instead of running.
 
 ### Propagators
 
