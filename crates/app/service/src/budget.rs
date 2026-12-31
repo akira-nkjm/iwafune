@@ -151,9 +151,10 @@ fn budget_view(
         Ok(counted) => fill(&s.design, &mut view, counted, rows)?,
         Err(Uncounted::Missing(m)) => {
             view.missing = crate::fixes::complete(s, m.into_vec());
-            // 合計は無くても、質量を書いていない部品と、読めない配分の行は知らせる（部品の値によらず分かる）
+            // 合計は無くても、質量を書いていない部品、ハーネスの記録の内訳、読めない配分の行は知らせる（部品の値によらず分かる）
             if kind == BudgetKind::Mass {
                 view.uncounted = uncounted::mass(s);
+                view.harness_records = harness::unused(&s.design)?;
             }
             self::rows(&s.design, kind, &[])
                 .err()
@@ -218,6 +219,8 @@ struct Counted {
     modes: Vec<BudgetRow>,
     /// 質量の推薬（質量のときだけ）
     propellant: Option<propellant::Load>,
+    /// 記録したハーネス（質量のときだけ。記録が無ければ None）
+    harness: Option<harness::Recorded>,
     /// データ解析が使った期間と全体の保持量。
     retained: Option<(Qty<Time>, Qty<Information>)>,
     uncounted: Vec<BudgetUncounted>,
@@ -255,7 +258,7 @@ pub(crate) fn require_budget_files(
     files.push(SettingPath::budget(&[]).into());
     if kind == BudgetKind::Mass {
         files.push(SettingPath::budget(&["policy"]).into());
-        files.extend(harness::unread(ctx.design));
+        files.extend(harness::files(ctx.design));
     }
     require_files(ctx, files)
 }
@@ -280,14 +283,19 @@ fn count_items(s: &Snapshot, ctx: &Context<'_>, kind: BudgetKind) -> Result<Coun
         mode: None,
         modes: Vec::new(),
         propellant: None,
+        harness: None,
         retained: None,
         uncounted,
     };
     Ok(match kind {
-        BudgetKind::Mass => Counted {
-            propellant: Some(propellant::load(s, ctx)),
-            ..plain(mass_items(ctx)?, uncounted::mass(s))
-        },
+        BudgetKind::Mass => {
+            let (items, harness) = mass_inputs(ctx)?;
+            Counted {
+                propellant: Some(propellant::load(s, ctx)),
+                harness,
+                ..plain(items, uncounted::mass(s))
+            }
+        }
         BudgetKind::Power => {
             let out = power::mode_load(ctx)?;
             let (items, mode) = power::items(ctx, &out);
@@ -296,6 +304,7 @@ fn count_items(s: &Snapshot, ctx: &Context<'_>, kind: BudgetKind) -> Result<Coun
                 mode,
                 modes: power::modes(&s.design, &out)?,
                 propellant: None,
+                harness: None,
                 retained: None,
                 uncounted: uncounted::power(s, &out),
             }
@@ -348,14 +357,28 @@ fn mass_items(ctx: &Context<'_>) -> Result<Vec<BudgetItem>, MissingInputs> {
     })
 }
 
-/// 読めない質量があって合計が出ないときの、読めた部品（とそのハーネス暫定見積もり、求められれば推薬）だけの値。
+/// 質量の部品の行と、記録したハーネス。不足は両方をまとめて返す。
+fn mass_inputs(
+    ctx: &Context<'_>,
+) -> Result<(Vec<BudgetItem>, Option<harness::Recorded>), Uncounted> {
+    match (mass_items(ctx), harness::require_recorded(ctx.design)) {
+        (Ok(items), harness) => Ok((items, harness?)),
+        (Err(mut parts), Err(Uncounted::Missing(harness))) => {
+            parts.extend(harness);
+            Err(parts.into())
+        }
+        (Err(_), Err(failed)) => Err(failed),
+        (Err(parts), Ok(_)) => Err(parts.into()),
+    }
+}
+
+/// 読めない質量があって合計が出ないときの、読めた部品（とハーネス、求められれば推薬）だけの値。
 fn readable_mass_items(s: &Snapshot, ctx: &Context<'_>) -> Result<Vec<BudgetItem>> {
     // 不足入力はバジェットの `missing` が持つ
     let mut items = fune_projection::parts::mass_budget_items(ctx, &mut MissingInputs::new());
-    // ハーネスの記録が読めないだけなら、暫定見積もりは要らないかもしれないので、下限には足さない
-    if harness::unread(&s.design).is_empty() {
-        items.extend(harness::allowance(&s.design, &items)?);
-    }
+    // ハーネスは暫定見積もりと記録の大きいほうなので、読めない記録があっても、読めた値で出した行は下限になる
+    let recorded = harness::recorded(&s.design, &mut MissingInputs::new())?;
+    items.extend(harness::row(&s.design, &items, recorded)?.item);
     if let propellant::Load::Loaded(kg, ..) = propellant::load(s, ctx) {
         items.push(propellant::item(kg));
     }
@@ -483,6 +506,7 @@ fn header(design: &Design, kind: BudgetKind, case: Option<String>) -> BudgetView
         propellant: None,
         retention: None,
         harness_allowance: None,
+        harness_records: None,
         analysis: analysis_of(kind).to_owned(),
         mode: None,
         missing: Vec::new(),
@@ -510,11 +534,11 @@ fn fill(
         }
         Err(e) => return Err(e),
     };
-    if view.kind == BudgetKind::Mass
-        && let Some(item) = harness::allowance(design, &counted.items)?
-    {
-        view.harness_allowance = Some(q(item.value));
-        counted.items.push(item);
+    if view.kind == BudgetKind::Mass {
+        let row = harness::row(design, &counted.items, counted.harness.take())?;
+        view.harness_allowance = row.allowance.map(q);
+        view.harness_records = row.records;
+        counted.items.extend(row.item);
     }
     if let Some((retention, stored)) = counted.retained {
         view.retention = Some(quantity_auto(retention.value(), "Time"));
