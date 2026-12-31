@@ -7,6 +7,9 @@ use sat_astro::math::{Vec3, golden_section_min};
 use sat_astro::timeline::sample_times;
 use std::f64::consts::{PI, TAU};
 
+/// 表の行の間を分ける数。行の間は 3 次の補間なので、中心からの距離の 2 乗は 6 次式で、山と谷は合わせて 5 つまで。
+const ROW_PARTS: usize = 8;
+
 /// 値の範囲（最小と最大）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Extent {
@@ -145,6 +148,16 @@ fn with_breakpoints(mut t_s: Vec<f64>, breakpoints_s: &[f64], span_s: f64) -> Ve
     t_s.sort_unstable_by(f64::total_cmp);
     t_s.dedup();
     t_s
+}
+
+/// 表の行の間を [`ROW_PARTS`] 等分する時刻。行の間隔が走査の刻みより細かいと、行の間の山と谷が走査に現れない。
+pub(super) fn between_rows(rows_s: &[f64]) -> Vec<f64> {
+    rows_s
+        .windows(2)
+        .flat_map(|w| {
+            (1..ROW_PARTS).map(move |k| w[0] + (w[1] - w[0]) * k as f64 / ROW_PARTS as f64)
+        })
+        .collect()
 }
 
 /// 昇順の `x` と、同じ添字の `y` を線形補間して `at` の値を引く（範囲の外は端の値）。
