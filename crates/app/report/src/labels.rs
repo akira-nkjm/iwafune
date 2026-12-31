@@ -38,6 +38,7 @@ pub enum Text {
     Margin,
     Propellant,
     HarnessAllowance,
+    Harness,
     TotalWet,
     MassNote,
     // モードごとの電力表
@@ -117,6 +118,7 @@ pub enum Text {
     OrbitViewNote,
     EclipticViewNote,
     OnePeriodNote,
+    CoarsePathNote,
     NotDrawnNote,
     CoastlineNote,
     MarkDeparture,
@@ -148,6 +150,7 @@ pub enum Text {
     JointAngleNoteOneOff,
     JointRangeLegend,
     UnloadingUncounted,
+    HarnessUncounted,
     ExampleMass,
     ExampleModePower,
     ExampleLinkBudget,
@@ -200,6 +203,7 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         ),
         Margin => ("余裕", "Margin"),
         HarnessAllowance => ("ハーネスの暫定見積もり", "Harness allowance"),
+        Harness => ("ハーネス", "Harness"),
         Propellant => ("推薬", "Propellant"),
         TotalWet => ("合計（推薬込み）", "Total (wet)"),
         MassNote => (
@@ -324,6 +328,10 @@ fn pair(t: Text) -> (&'static str, &'static str) {
             "周期的な軌道は 1 周分を描く: {}",
             "One revolution is drawn for a periodic orbit: {}",
         ),
+        CoarsePathNote => (
+            "周回が多いので点の間隔（中心から見た角）を広げて描くフェーズ: {}",
+            "Phases with many revolutions, drawn with points further apart (angle seen from the centre): {}",
+        ),
         NotDrawnNote => (
             "軌道を作れず描いていないフェーズ: {}",
             "Phases not drawn because their orbit cannot be built: {}",
@@ -376,6 +384,10 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         JointsNote => (
             "角度は右手系の回転で、0 が書かれた姿勢。太陽追尾の角度は軌道の各サンプルで太陽に向く角度で、範囲があればその中に収める。使う角度は解析のケースのモード（姿勢則）による。",
             "Angles are right-handed rotations; 0 is the written pose. A sun-tracking angle is the one that turns the tracked direction toward the Sun at each orbit sample, kept inside the range if there is one. The angle used depends on the mode (attitude law) of the analysis case.",
+        ),
+        HarnessUncounted => (
+            "次のハーネスの質量が分からず、合計に数えていない（実際はこれより重い。括弧内は足りない値）: {}。",
+            "The mass of these harnesses is not known and is not counted in the total (the real mass is higher; missing values in brackets): {}.",
         ),
         UnloadingUncounted => (
             "{} に入る RCS アンロードの推薬の全部または一部を計算できず、推薬込みの質量に数えていない（実際はこれより重い可能性がある）。",

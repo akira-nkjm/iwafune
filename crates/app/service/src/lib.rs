@@ -29,6 +29,7 @@
 //! | `self_update` | `fune self-update`（最新のリリースの確認と、実行中の `fune` の置き換え。CLI だけ） |
 //! | `skill` | `fune skill`（AI エージェント向けの skill 本文 `skill/SKILL.md` をバイナリに埋め込み、`.claude/skills/fune/` などへ入れる。CLI だけ） |
 //! | `report` | 設計書に入れる表と図の書き出し（`fune report export`・`POST /report/export`。解析の結果から表・図・値を組み立て、ファイルの内容を返す。書き出すのは呼び出し側） |
+//! | `geometry` | 形状データの書き出し（`fune geometry export`・`GET /geometry/export`。外部の CAD・解析ツールが読む JSON） |
 //! | `diff` | 変更前後の本文 → unified diff |
 //! | `error` | サービスのエラー（HTTP の状態と CLI の終了コードに写せる分類） |
 
@@ -62,5 +63,6 @@ pub use workspace::Workspace;
 
 pub mod export;
 pub mod fixes;
+pub mod geometry;
 
 pub mod format;
