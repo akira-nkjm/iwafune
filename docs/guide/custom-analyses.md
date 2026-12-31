@@ -101,6 +101,49 @@ $ fune tool ls
 
 `outdated` means that the inputs or the code have changed since; run the analysis again.
 
+## Verify a requirement with it
+
+A requirement can point to a check of your analysis, as to one of the built-in analyses:
+
+```bash
+fune requirement add R_GSD --statement "The ground sample distance shall be 6 m or better." \
+  --quantity Length --kind at_most --value "6 m" --analysis tools.gsd --check gsd
+```
+
+The verdict is the one your code gives. fune does not pass the value of the requirement to the code and does not compare it with the output, so keep the limit in the code the same.
+
+`fune requirement compliance` does not start the code. It uses the kept result when the code is approved and nothing has changed since; otherwise the requirement is `not verified`, and the table says which command to run.
+
+### In CI
+
+A CI job has no approvals and no kept results, so tell it to run the code with `--run-tools`:
+
+```yaml
+on: [pull_request]          # not pull_request_target
+
+jobs:
+  requirements:
+    runs-on: ubuntu-latest
+    container: ghcr.io/akira-nkjm/fune:latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: fune check
+      - run: fune requirement compliance --run-tools --deny-unverified
+```
+
+The container image has uv. With `--deny-unverified`, the job also fails when an analysis could not run.
+
+`--run-tools` runs the code of the design without asking, and in a pull request that is the code of the pull request. Treat the job like one that runs tests:
+
+- Start it with `pull_request`, never with `pull_request_target`, which gives the secrets of the repository to the code of a fork.
+- Give the job no secrets, and keep `persist-credentials: false`. If you need a token to fetch a private [shared catalog](cli.md#shared-catalogs), fetch in another job and hand over `.fune/catalogs/` as an artifact.
+- Build an analysis in Rust in an earlier step or job. The container has no Rust, and an artifact loses the permission to execute (`chmod +x`).
+
 ## Use code you already have
 
 ```bash

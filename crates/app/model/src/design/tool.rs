@@ -14,6 +14,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 use ts_rs::TS;
 
+/// 解析の ID の、追加の解析であることを示す頭（組み込みの解析の ID には無い）。
+pub const TOOL_PREFIX: &str = "tools.";
+
 /// 追加の解析 1 つ。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

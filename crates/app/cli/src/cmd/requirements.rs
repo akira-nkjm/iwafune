@@ -2,6 +2,7 @@
 //! 読み取り（`ls`・`compliance`。HTTP の `GET /requirements`・`GET /requirements/compliance` と同じ関数）。
 
 use super::common::{Built, Handled, verdict_cell};
+use super::interrupt;
 use crate::args::{RequirementArgs, RequirementCmd};
 use crate::output::{C, Out};
 use fune_service::dto::{ComplianceCase, ComplianceRow, NotVerifiedReason, Op, RequirementText};
@@ -48,7 +49,10 @@ fn text(a: &RequirementArgs) -> RequirementText {
 pub fn read(ws: &Workspace, cmd: &RequirementCmd, out: &Out) -> Handled {
     match cmd {
         RequirementCmd::Ls => ls(ws, out),
-        RequirementCmd::Compliance { deny_unverified } => compliance(ws, *deny_unverified, out),
+        RequirementCmd::Compliance {
+            deny_unverified,
+            run_tools,
+        } => compliance(ws, *deny_unverified, *run_tools, out),
         _ => Ok(None),
     }
 }
@@ -87,8 +91,12 @@ fn ls(ws: &Workspace, out: &Out) -> Handled {
     Ok(Some(0))
 }
 
-fn compliance(ws: &Workspace, deny_unverified: bool, out: &Out) -> Handled {
-    let report = requirements::compliance(ws)?;
+fn compliance(ws: &Workspace, deny_unverified: bool, run_tools: bool, out: &Out) -> Handled {
+    let report = if run_tools {
+        requirements::compliance_running_tools(ws, interrupt::requested()?)?
+    } else {
+        requirements::compliance(ws)?
+    };
     let failed = requirements::fails(&report, deny_unverified);
     if out.json {
         out.json(&report)?;
@@ -151,6 +159,7 @@ fn detail(r: &ComplianceRow) -> String {
             NotVerifiedReason::KeyNotProduced => "check not produced",
             NotVerifiedReason::CriterionNotApplied => "requirement is not used as the criterion",
             NotVerifiedReason::UnknownTarget => "unknown analysis, budget or case",
+            NotVerifiedReason::NotRun => "your own analysis was not run",
             NotVerifiedReason::UnreadableFile => "requirement not read",
             NotVerifiedReason::DesignInput => "analysis input, nothing to verify",
         };

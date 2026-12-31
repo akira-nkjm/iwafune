@@ -579,6 +579,8 @@ $ fune requirement compliance
 
 列はここでは省略しています。読むべきなのは最後の行です。
 
+`--deny-unverified` を付けると、未検証の要求があるときにも終了コード 1 で終わります。`--run-tools` を付けると、要求が指す[自分の解析](custom-analyses.md#要求を確かめるのに使う)のコードを動かします。付けなければ、残っている結果だけを使います。
+
 ## 通信リンクと地上局
 
 地上局は `conditions/ground/` にあるファイルです。`fune ground add` は位置を書きます（`--latitude`、`--longitude`、`--altitude`、`--min-elevation`）。電波の帯域ごとの性能は `fune set conditions.ground.<ID>.link.<band>.<field>` で書きます。-90 から 90 deg の外の緯度や、0 から 90 deg の外の最小仰角は拒否されます。

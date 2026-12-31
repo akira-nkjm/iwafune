@@ -112,7 +112,8 @@ fune analyze tools.gsd
 
 The code runs with the user's permissions, so it needs an approval, and a new one after every change
 (exit code 3 without it). Do not give it yourself with `fune tool approve` or `--approve` unless the user
-asks you to: show them the code first.
+asks you to: show them the code first. The same holds for `fune requirement compliance --run-tools`, which
+runs the code without an approval.
 
 Requirements:
 

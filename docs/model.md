@@ -2175,7 +2175,7 @@ check    = "range_low:BAT:operating"
 - **Constraint**: `at_most` and `at_least` use `value`; `equal` uses `value` and an optional `tolerance` (`value ± tolerance`, 0 or more); `range` uses `min` and `max`
   (`min` ≤ `max`). A field the direction does not use is an error. Every quantity must have the dimension named by `quantity` (`unit.dimension`).
 - **Quantification**: `all_cases = true` means every analysis case in `cases/`; `cases = [...]` names them (an unknown case is `ref.case`). Without either, the verifying analysis picks its own default case.
-- **What verifies it** (`[verify]`): `analysis` (an analysis ID; an unknown ID is `ref.analysis`) with an optional `check` (the key of one of that analysis's `checks`),
+- **What verifies it** (`[verify]`): `analysis` (an analysis ID, or `tools.<ID>` for your own, §7.14; an unknown ID is `ref.analysis`) with an optional `check` (the key of one of that analysis's `checks`),
   or `budget` (`mass` / `power` / `data`; its dimension must match `quantity`, `requirement.verify_dimension`). A `check` without an `analysis`, or a `budget` together with an `analysis`, is an error.
   Without `check`, the verdict of the analysis as a whole (the worst of its checks) counts. If several checks share the key (per mode, per component), the worst one counts.
   A `check` matches a produced key by prefix at a separator (`margin` covers `margin:s_down@TOKYO_GS`), so one requirement can cover every link and station.
@@ -2194,7 +2194,7 @@ check    = "range_low:BAT:operating"
 **Compliance table** (`fune requirement compliance`, `GET /requirements/compliance`, the Requirements page): for each requirement, the statement, the constraint, the source, what verifies it, the cases it was
 evaluated for, the evaluated value (a budget's total; analysis checks carry a message but no value), and the verdict. Each quantified case is judged on its own (an analysis or budget runs once per case and is reused across requirements).
 The row's verdict is the worst case, ranked **violation > not verified > warning > ok** (a requirement is not "ok" if any of its cases could not be verified). Not verified has a reason:
-`no_link` (nothing to verify it), `design_input` (the requirement gives an analysis input, so there is nothing to verify), `missing_inputs` (the analysis or budget lacks inputs, listed in `detail`), `failed`, `key_not_produced`, `unknown_target` (the analysis, budget or case does not exist), `criterion_not_applied` (the check takes its criterion from requirements but this requirement is not used as one because its direction or dimension does not match, so a same-named check that ran on defaults is not its evidence), `unreadable_file` (the requirement file itself cannot be read; `detail` gives the file name and line, and `constraint` is null).
+`no_link` (nothing to verify it), `design_input` (the requirement gives an analysis input, so there is nothing to verify), `missing_inputs` (the analysis or budget lacks inputs, listed in `detail`), `failed`, `key_not_produced`, `unknown_target` (the analysis, budget or case does not exist), `criterion_not_applied` (the check takes its criterion from requirements but this requirement is not used as one because its direction or dimension does not match, so a same-named check that ran on defaults is not its evidence), `not_run` (an analysis of your own has no usable result and its code was not run, §7.14), `unreadable_file` (the requirement file itself cannot be read; `detail` gives the file name and line, and `constraint` is null).
 
 A budget case with uncounted parts is not verified and lists the part IDs in `detail`. For power, this includes unassigned parts and parts without a calculable average in the mode the budget uses for that case. A mass case also reports missing propellant inputs or a failed propellant analysis. A design without propulsion is evaluated on dry mass. A known budget violation takes precedence, also when an unreadable power consumption, mass or data rate leaves its budget without a total: the values that can be read already exceed the limit, and `detail` lists the missing inputs.
 
@@ -2462,7 +2462,7 @@ All are errors. A value that is not written in the design is not an error here, 
 #### Approving and running
 
 The code of an analysis runs with your permissions, so opening a design of someone else must not run it. fune starts it only for the command `fune analyze tools.<ID>`, and only when you have approved the code on this computer.
-`fune check`, the other analyses, the requirement table and the GUI never start it.
+`fune check`, the other analyses and the GUI never start it, and the compliance table of the requirements starts it only with `--run-tools` (see below).
 
 ```bash
 fune tool approve drag                # after reading the code: allow it as it is now
@@ -2484,6 +2484,10 @@ uv first prepares the environment, which may download packages. The code then ru
 - The code runs in its folder. After the time limit (`timeout`, 60 s unless written) it is stopped, together with the processes it started. A result can have up to 16 MiB, and the last 64 KiB of what the code printed are kept as the log.
 - **The result is kept** in `.fune/runs/` and is given again while the inputs, the settings file and the code are the same (`--rerun` runs the code anyway). When one of them changes, the earlier result is not used. A failed run is not kept. If the code reads something else, such as a file outside the folder or the time, fune does not notice that it changed.
 - The exit code is 1 when an input is missing, the run fails or a check is a violation, and 3 when the code is not approved.
+
+**Requirements** can name one of your analyses in `[verify]`: `analysis = "tools.<ID>"`, with the `key` of a check that the code returns (§7.9). The verdict is the one the code gives; the value of the requirement is not passed to the code or compared with an output.
+The compliance table uses the kept result of approved code for the present inputs. Without one, the requirement is not verified (`not_run`), and the reason names the command to run.
+`fune requirement compliance --run-tools` runs the code that the requirements name, for this table only: it neither asks for an approval nor records one, and it uses a kept result only when the code is approved. It is for CI ([example](guide/custom-analyses.md#in-ci)) and for code you trust.
 
 ## 8. Allocations and margin policy (budget/)
 

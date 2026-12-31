@@ -73,3 +73,5 @@ mod snapshots_cli;
 mod tools;
 #[cfg(unix)]
 mod tools_new;
+#[cfg(unix)]
+mod tools_verify;

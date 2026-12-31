@@ -77,7 +77,7 @@ Then go to [Check the install](#check-the-install). To update later, run `fune s
 
 ## Container image
 
-Each release also publishes the CLI as a container image, `ghcr.io/akira-nkjm/fune:<version>` (and `:latest`). The image includes `git`. It is meant for checking a design in CI.
+Each release also publishes the CLI as a container image, `ghcr.io/akira-nkjm/fune:<version>` (and `:latest`). The image includes `git`, and `uv` for [your own analyses](custom-analyses.md#in-ci). It is meant for checking a design in CI.
 
 To let another repository pull the image, add that repository under the package's "Manage Actions access". The workflow then uses the image as a job container with its own `GITHUB_TOKEN`:
 

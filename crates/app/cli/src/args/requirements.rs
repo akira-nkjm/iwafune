@@ -15,6 +15,10 @@ pub enum RequirementCmd {
         /// Also exit with code 1 when a requirement could not be verified
         #[arg(long)]
         deny_unverified: bool,
+        /// Run the code of your own analyses (`tools.<ID>`) that the requirements name, without asking for an approval.
+        /// For CI, or when you trust the code of this design; otherwise only the kept results of approved code are used
+        #[arg(long)]
+        run_tools: bool,
     },
     /// Add a requirement (refused if the ID exists)
     Add(RequirementArgs),

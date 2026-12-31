@@ -14,6 +14,7 @@
 //! 判定の基準は要求が持つ（`fune_model::design::criteria`）。同じ基準に効く要求が複数あれば、解析とバジェットは最も厳しいものを使うので、
 //! **各要求の行は、その要求の制約だけを基準にして判定し直す**（同じ基準に効くほかの要求を外した設計で実行する。保存はしない）。
 //! だから緩い要求は、厳しい要求が満たされていれば満たされ、厳しい要求が違反でもその要求自身の制約を満たしていれば良になる。
+//! 自作の解析（`tools.<ID>`）の判定は `tools` が集める。頼まれなければコードを動かさず、使える結果が無い行は確かめられないままにする。
 //! 判定のキーは、要求の `check` が接頭辞として当たるもの（`margin` は `margin:<回線>@<局>` のすべて。`key_covers`）を集める。
 
 use crate::analysis::run_cached;
@@ -24,26 +25,48 @@ use crate::dto::{
     ComplianceCase, ComplianceReport, ComplianceRow, ComplianceSummary, DecisiveCheck,
     NotVerifiedReason, QuantityView,
 };
-use crate::error::Result;
+use crate::error::{Result, ServiceError};
 use crate::query::requirements::constraint_view;
 use crate::session::Session;
+use crate::tool::TOOL_PREFIX;
 use crate::workspace::Workspace;
 use fune_model::Target;
 use fune_model::design::unread::UnreadRequirement;
 use fune_model::design::{Design, Requirement, Verification, declared_for_requirement, key_covers};
+use fune_projection::MissingInput;
 use fune_projection::unread::unread_reason;
 use sat_analysis::spec::{Verdict, margin_order};
 use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tools::Tools;
 
 /// 出た判定のキーを `detail` に並べる最大の数。
 const KEYS_SHOWN: usize = 6;
 
-/// 要求適合表を作る（保存済みの設計。ID 順）。
+/// 要求適合表を作る（保存済みの設計。ID 順）。自作の解析のコードは動かさず、残っている結果だけを使う。
 pub fn compliance(ws: &Workspace) -> Result<ComplianceReport> {
+    report(ws, None)
+}
+
+/// [`compliance`] と同じ表を、要求が指す自作の解析のコードを**許可を求めずに**動かして作る（`--run-tools`）。
+/// `cancel` を立てると、動いているコードを止めて誤りを返す。
+pub fn compliance_running_tools(ws: &Workspace, cancel: &AtomicBool) -> Result<ComplianceReport> {
+    let made = report(ws, Some(cancel))?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(ServiceError::Analysis("it was cancelled".to_owned()));
+    }
+    Ok(made)
+}
+
+fn report(ws: &Workspace, run_tools: Option<&AtomicBool>) -> Result<ComplianceReport> {
     let session = Session::open(ws, &[])?;
+    let tools = Tools::new(ws, run_tools);
     let design = &session.snapshot().design;
-    let read = design.requirements.values().map(|r| row(&session, r));
+    let read = design
+        .requirements
+        .values()
+        .map(|r| row(&session, &tools, r));
     let unread = design.unread_requirements.iter();
     let mut rows: Vec<ComplianceRow> = read
         .chain(unread.map(|(id, r)| unread_row(design, id, r)))
@@ -63,7 +86,7 @@ pub fn fails(report: &ComplianceReport, deny_unverified: bool) -> bool {
         || (deny_unverified && report.summary.not_verified > 0)
 }
 
-fn row(session: &Rc<Session>, r: &Requirement) -> ComplianceRow {
+fn row(session: &Rc<Session>, tools: &Tools<'_>, r: &Requirement) -> ComplianceRow {
     let design = &session.snapshot().design;
     let mut cases: Vec<ComplianceCase> = if let (true, Some(input)) = (r.verify.is_empty(), r.input)
     {
@@ -74,7 +97,7 @@ fn row(session: &Rc<Session>, r: &Requirement) -> ComplianceRow {
     } else {
         quantified_cases(design, r)
             .into_iter()
-            .map(|case| judge(session, r, case))
+            .map(|case| judge(session, tools, r, case))
             .collect()
     };
     let decided = decisive_index(&cases).map(|i| {
@@ -201,7 +224,12 @@ fn unverified(
     }
 }
 
-fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> ComplianceCase {
+fn judge(
+    session: &Rc<Session>,
+    tools: &Tools<'_>,
+    r: &Requirement,
+    case: Option<String>,
+) -> ComplianceCase {
     let design = &session.snapshot().design;
     if let Some(c) = case.as_deref()
         && !design.cases.contains_key(c)
@@ -209,6 +237,12 @@ fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> Compli
         let detail = unread_reason(design, &Target::case(c, None))
             .or_else(|| Some(format!("Analysis case `{c}` is not defined")));
         return unverified(case, NotVerifiedReason::UnknownTarget, detail);
+    }
+    // 自作の解析は要求を読まないので、基準の扱い（下）は要らない
+    if let Some(id) = r.verify.analysis.as_deref()
+        && id.starts_with(TOOL_PREFIX)
+    {
+        return tools.judge(session.snapshot(), id, r.verify.check.as_deref(), case);
     }
     // 同じ基準に効くほかの要求を外して、この要求の制約だけで判定する（外した設計は読み込み済みの設計から作る）
     // 読めない要求は自分の行を持つので、この要求と同じ基準に効くだけなら止めない。計算の入力として読まれる基準なら止める
@@ -240,7 +274,7 @@ fn judge(session: &Rc<Session>, r: &Requirement, case: Option<String>) -> Compli
     }
     match draft.and_then(|d| run_cached(&d, analysis, case.as_deref())) {
         Err(e) => unverified(case, NotVerifiedReason::UnknownTarget, Some(e.to_string())),
-        Ok(result) => judge_analysis(&result, r.verify.check.as_deref(), case),
+        Ok(result) => judge_analysis(&*result, r.verify.check.as_deref(), case),
     }
 }
 
@@ -271,13 +305,35 @@ fn remove_ops(ids: &[String]) -> Vec<fune_ops::Op> {
         .collect()
 }
 
+/// 解析の結果のうち、判定に使うもの（組み込みの解析と自作の解析で共通）。
+struct Outcome<'a> {
+    case: Option<&'a str>,
+    status: AnalysisRunStatus,
+    missing: &'a [MissingInput],
+    error: Option<&'a str>,
+    checks: &'a [CheckView],
+}
+
+impl<'a> From<&'a AnalysisRunResult> for Outcome<'a> {
+    fn from(r: &'a AnalysisRunResult) -> Self {
+        Self {
+            case: r.case.as_deref(),
+            status: r.status,
+            missing: &r.missing,
+            error: r.error.as_deref(),
+            checks: &r.checks,
+        }
+    }
+}
+
 /// 解析の結果から、`check` のキーの判定（無ければ解析の判定全体）の最も悪いものを選ぶ。
-fn judge_analysis(
-    result: &AnalysisRunResult,
+fn judge_analysis<'a>(
+    result: impl Into<Outcome<'a>>,
     key: Option<&str>,
     case: Option<String>,
 ) -> ComplianceCase {
-    let evaluated = result.case.clone().or(case);
+    let result: Outcome<'a> = result.into();
+    let evaluated = result.case.map(str::to_owned).or(case);
     match result.status {
         AnalysisRunStatus::MissingInputs => {
             let paths: Vec<&str> = result.missing.iter().map(|m| m.path.as_str()).collect();
@@ -285,7 +341,7 @@ fn judge_analysis(
             return unverified(evaluated, NotVerifiedReason::MissingInputs, detail);
         }
         AnalysisRunStatus::Failed => {
-            let detail = result.error.clone();
+            let detail = result.error.map(str::to_owned);
             return unverified(evaluated, NotVerifiedReason::Failed, detail);
         }
         AnalysisRunStatus::Ok => {}
@@ -476,6 +532,8 @@ fn summarize(rows: &[ComplianceRow]) -> ComplianceSummary {
     }
     s
 }
+
+mod tools;
 
 #[cfg(test)]
 mod tests;

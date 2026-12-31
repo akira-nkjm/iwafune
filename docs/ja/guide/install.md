@@ -77,7 +77,7 @@ cargo binstall --git https://github.com/akira-nkjm/iwafune fune-cli
 
 ## コンテナイメージ
 
-リリースごとに、CLI のコンテナイメージ `ghcr.io/akira-nkjm/fune:<version>`（と `:latest`）も公開されます。イメージには `git` が含まれています。CI で設計をチェックする用途を想定しています。
+リリースごとに、CLI のコンテナイメージ `ghcr.io/akira-nkjm/fune:<version>`（と `:latest`）も公開されます。イメージには `git` と、[自分の解析](custom-analyses.md#ci-で動かす)を動かすための `uv` が含まれています。CI で設計をチェックする用途を想定しています。
 
 別のリポジトリがこのイメージを取得できるようにするには、パッケージの「Manage Actions access」にそのリポジトリを追加します。ワークフローはそのリポジトリ自身の `GITHUB_TOKEN` で、イメージをジョブのコンテナとして使います。
 

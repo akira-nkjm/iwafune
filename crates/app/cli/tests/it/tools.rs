@@ -41,7 +41,7 @@ impl Project {
         }
     }
 
-    fn new(tool: &str, files: &[(&str, &str)]) -> Self {
+    pub(crate) fn new(tool: &str, files: &[(&str, &str)]) -> Self {
         let project = Self::demo();
         project.write("tool.toml", tool);
         for (name, text) in files {
@@ -54,7 +54,7 @@ impl Project {
         self.root.join("tools/drag")
     }
 
-    fn write(&self, name: &str, text: &str) {
+    pub(crate) fn write(&self, name: &str, text: &str) {
         let path = self.folder().join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, text).unwrap();
@@ -96,7 +96,7 @@ impl Project {
         serde_json::from_str(&out).unwrap()
     }
 
-    fn runs(&self) -> usize {
+    pub(crate) fn runs(&self) -> usize {
         std::fs::read_to_string(self.out.path().join("ran")).map_or(0, |t| t.lines().count())
     }
 }

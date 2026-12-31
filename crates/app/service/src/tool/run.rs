@@ -70,6 +70,41 @@ pub struct ToolRun {
 }
 
 impl ToolRun {
+    /// まだ何も集めていない実行。
+    pub(super) fn new(tool: &Tool, case: Option<&str>) -> Self {
+        Self {
+            id: format!("{TOOL_PREFIX}{}", tool.id),
+            case: case.map(str::to_owned),
+            configuration: None,
+            side: None,
+            status: AnalysisRunStatus::Ok,
+            error: None,
+            missing: Vec::new(),
+            notes: Vec::new(),
+            inputs: BTreeMap::new(),
+            output: Map::new(),
+            outputs: tool.outputs.clone(),
+            checks: Vec::new(),
+            verdict: None,
+            cached: false,
+            log: String::new(),
+            approved: None,
+        }
+    }
+
+    /// 残っている結果があれば入れる。使える結果が無ければ false。
+    pub(super) fn take_kept(&mut self, slot: &Slot, tool: &Tool) -> bool {
+        let Some(stored) = slot.load() else {
+            return false;
+        };
+        let Ok(result) = response::read(&stored.response, &tool.outputs) else {
+            return false;
+        };
+        self.cached = true;
+        accept(self, result, stored.log);
+        true
+    }
+
     /// 失敗か（組み込みの解析と同じ決まり: 実行が成功していないか、違反の判定がある）。
     pub fn fails(&self) -> bool {
         self.status != AnalysisRunStatus::Ok || self.verdict == Some(Verdict::Violation)
@@ -127,24 +162,8 @@ pub fn run_tool(
     crate::query::pose::require_configuration(&snapshot.design, req.configuration.as_deref())?;
     let folder = Folder::read(ws.root(), tool)?;
     let approved = req.approve.then(|| approve(&folder)).transpose()?;
-    let mut run = ToolRun {
-        id: format!("{TOOL_PREFIX}{}", tool.id),
-        case: req.case.clone(),
-        configuration: None,
-        side: None,
-        status: AnalysisRunStatus::Ok,
-        error: None,
-        missing: Vec::new(),
-        notes: Vec::new(),
-        inputs: BTreeMap::new(),
-        output: Map::new(),
-        outputs: tool.outputs.clone(),
-        checks: Vec::new(),
-        verdict: None,
-        cached: false,
-        log: String::new(),
-        approved,
-    };
+    let mut run = ToolRun::new(tool, req.case.as_deref());
+    run.approved = approved;
     let configuration = req.configuration.as_deref();
     let ready = match prepare(&snapshot, tool, req.case.as_deref(), configuration) {
         Ok(ready) => ready,
@@ -154,10 +173,7 @@ pub fn run_tool(
             return Ok(run);
         }
     };
-    run.side = ready.context.side;
-    run.configuration.clone_from(&ready.context.configuration);
-    run.notes.clone_from(&ready.notes);
-    run.inputs.clone_from(&ready.inputs);
+    ready.fill(&mut run);
     match approval::check(&approval::state_dir()?, &folder) {
         Approval::Approved => {}
         Approval::Never => return Err(not_approved(tool, "it has not been approved yet".into())),
@@ -222,8 +238,16 @@ pub(super) struct Ready {
 }
 
 impl Ready {
+    /// 集めた条件と入力を、実行の結果に写す。
+    pub(super) fn fill(&self, run: &mut ToolRun) {
+        run.side = self.context.side;
+        run.configuration.clone_from(&self.context.configuration);
+        run.notes.clone_from(&self.notes);
+        run.inputs.clone_from(&self.inputs);
+    }
+
     /// コードに渡す JSON。
-    fn request(&self) -> Result<String> {
+    pub(super) fn request(&self) -> Result<String> {
         let request = Request::new(self.id.clone(), self.context.clone(), self.inputs.clone());
         serde_json::to_string(&request).map_err(|e| ServiceError::Internal(e.to_string()))
     }
@@ -303,7 +327,7 @@ fn input_value(value: ToolValue) -> std::result::Result<InputValue, sat_units::U
 }
 
 /// 前の結果を使うか、コードを動かして、結果を `run` に入れる。
-fn execute(
+pub(super) fn execute(
     tool: &Tool,
     folder: &Folder,
     request: &str,
@@ -313,11 +337,7 @@ fn execute(
     run: &mut ToolRun,
 ) -> Result<()> {
     let limit = limit(tool)?;
-    if let Some(stored) = slot.load().filter(|_| !rerun)
-        && let Ok(result) = response::read(&stored.response, &tool.outputs)
-    {
-        run.cached = true;
-        accept(run, result, stored.log);
+    if !rerun && run.take_kept(slot, tool) {
         return Ok(());
     }
     let done =
