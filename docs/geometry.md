@@ -62,20 +62,21 @@ Values with an uncertainty are the nominal ones.
 | Field | Meaning |
 |---|---|
 | `part` | ID of the part (string), or `null` if the value does not belong to one part, such as a property of a surface material |
-| `path` | Path of the value in the design (string), for example `RW_X.size` |
+| `path` | Path of the value in the design (string), for example `RW_X.size`. For a file whose content is not valid, the ID of what the file defines, for example `RW_X`, or the path of its settings, for example `analysis.thermal` |
 | `reason` | What is missing or wrong, for a person to read (string). Do not match on its text |
 
 `missing` lists:
-
 
 - an envelope or a mass that is not written, because a model cannot be built without them;
 - a surface material that a part uses but whose `absorptivity` or `emissivity` is not written. It is not in `coatings`;
 - the `power` of a heater with a thermostat, if it is not written, or is written per state without `on`. `dissipation` is then `null`. A `power` written as one value for all states is the power while the heater is on, so nothing is missing;
 - any other value of the table in [Parts](#parts) that is written but cannot be read, for example because of its unit, or is not a finite number (`nan`, `inf`). A surface material with such a value is not in `coatings`. `dissipation` is `null` when a value it needs cannot be read or the heat of a state cannot be computed (for example an RF output larger than the power), so that the full power or `default` is not taken for heat. The RF output is not needed, and not read, when `heat_fraction` is written;
-- a mount or a pose that cannot be used: a part or mount point that does not exist, a circular mount, a position in a wrong unit or with a number that is not finite, or a quaternion whose norm is not 1. `position` and `orientation` are still filled in, but from substitutes: a component of a position that is not finite, or whose unit is unknown, counts as 0 while the other components stay; a unit of another dimension, such as `kg`, is converted to SI as it is; a quaternion is scaled to norm 1, or is no rotation if that is not possible; and a mount that cannot be used is left out. Do not use them for that part or for the parts mounted on it;
-- a file that cannot be read at all. A part whose file cannot be read is not in `parts`, and the pose of a part mounted on it cannot be relied on.
+- a mount or a pose that cannot be used: a part or mount point that does not exist, a circular mount, a position in a wrong unit or with a number that is not finite, or a quaternion whose norm is not 1. `position` and `orientation` are still filled in, but from substitutes: a component of a position that is not finite, or whose unit is unknown, counts as 0 while the other components stay; a unit of another dimension, such as `kg`, is converted to SI as it is; a quaternion is scaled to norm 1, or is no rotation if that is not possible; a mount point that does not exist counts as the origin of the part it is on, without rotation, and the pose of that part still applies; if the part to mount on does not exist, the part's own pose is taken in the body frame; and a circular mount is followed until it returns to a part it has passed. `mount` still has what the design says. Do not use `position` and `orientation` for that part or for the parts mounted on it;
+- a file that the document needs and whose content is not valid: a TOML syntax error, or a field that does not fit the format of the file, such as a `count` written as text. Nothing in that file is used. A part with such a file is not in `parts`, and the pose of a part mounted on it cannot be relied on.
 
 Other values that are simply not written are not listed. They are `null`, except where the design has a default: `shape` is `box` when only `size` is written, a cylinder with no axis is `cylinder_z`, `count` is 1, a pose that is not written is zero with no rotation, and an attribute with a default in its definition has that value. The export succeeds even if `missing` is not empty; check it before you use the document.
+
+If a file of the design cannot be read from the disk, for example because of its permissions or because it is not UTF-8 text, the export fails with an error and gives no document. It also fails if the configuration you choose does not exist, or if the content of its file is not valid.
 
 ## Not included
 
