@@ -31,12 +31,16 @@ pub struct OrbitViewName {
 /// サンプルの取り方の上限（`sat_analysis::orbit::view` の定数）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct OrbitViewLimits {
-    /// 区間 1 つの点の数の上限
+    /// 区間 1 つの点の数の上限（`max_turn_deg` ごとの点が収まる軌道）
     pub max_points: u32,
     /// 最初に期間を等分する区間の数
     pub base_intervals: u32,
     /// 点を足す向きの変わりの上限 [deg]
     pub max_turn_deg: f64,
+    /// `max_points` に収まらない軌道（何周もする 1 回限りの軌道）の、点の数の上限
+    pub many_turn_max_points: u32,
+    /// `max_points` に収まらない軌道の、点の間の向きの変わり [deg]
+    pub many_turn_deg: f64,
     /// 天体の位置の列の点の数の下限
     pub body_points: u32,
 }
@@ -93,6 +97,8 @@ pub struct OrbitViewPath {
     pub span_s: f64,
     /// 周期的な軌道か。真なら、この 1 周が区間の期間の中で繰り返す
     pub repeats: bool,
+    /// 点の数の上限のために点の間の向きの変わりを `limits.many_turn_deg` より広げたときの、その角（広げていなければ `None`）
+    pub coarse_turn: Option<QuantityView>,
 }
 
 /// 地上軌跡。日付変更線（経度 ±180°）で線分に分け、またぐ所は補間した境の点を両側に足す。
@@ -145,7 +151,7 @@ pub struct OrbitViewPhase {
     pub span_basis: Option<GeometrySpanBasis>,
     /// 周期（周期的な軌道だけ）
     pub period: Option<QuantityView>,
-    /// 中心天体の赤道半径からの高度の範囲（中心天体が太陽でないとき。取った位置の列から）
+    /// 中心天体の赤道半径からの高度の範囲（中心天体が太陽でないとき。取った期間の全体の値で、描く点の間の近点も入る）
     pub altitude: Option<OrbitViewRange>,
     /// 中心の太陽からの距離の範囲（中心天体が太陽のとき）
     pub sun_distance: Option<OrbitViewRange>,

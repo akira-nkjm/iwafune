@@ -1,5 +1,5 @@
 import { House, ZoomIn, ZoomOut } from "lucide-react";
-import { useId } from "react";
+import { memo, useId } from "react";
 import { useT } from "@/i18n";
 import { ViewHelp } from "@/kit/view/ViewHelp";
 import { ViewButton, ViewToolbar } from "@/kit/view/ViewToolbar";
@@ -73,6 +73,16 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 
 const BOX = { left: PAD.left, top: PAD.top, size: PLOT, viewWidth: VIEW_W };
 
+/** 窓 `w` のときの、長さ 1 m の図の長さと、位置 [m] → 図の座標 */
+function plotScale(w: Window) {
+  const k = PLOT / (2 * w.half);
+  return {
+    k,
+    px: (x: number) => PAD.left + (x - w.cx + w.half) * k,
+    py: (y: number) => PAD.top + (w.cy + w.half - y) * k,
+  };
+}
+
 /**
  * x–y 平面の図（SVG。回転座標系の図と日心の図が共有する）: 原点の天体・組のもう一方の天体の向き（図の外なら縁へ向けた矢印）・
  * そのほかの天体・輪（天体の軌跡）・描く区間の軌跡（蝕の区間は軌跡の下の帯）・印・時刻の衛星。
@@ -95,10 +105,7 @@ export function EquiPlane({
 }: EquiPlaneProps) {
   const clip = useId().replace(/:/g, "");
   const { svg, window: w, moved, zoomBy, home, handlers } = usePlaneWindow(fit, BOX);
-  const k = PLOT / (2 * w.half);
-  const px = (x: number) => PAD.left + (x - w.cx + w.half) * k;
-  const py = (y: number) => PAD.top + (w.cy + w.half - y) * k;
-  const line = (pts: readonly Pt[]) => pts.map(([x, y]) => `${r1(px(x))},${r1(py(y))}`).join(" ");
+  const { k, px, py } = plotScale(w);
   const xTicks = niceTicks(w.cx - w.half, w.cx + w.half);
   const yTicks = niceTicks(w.cy - w.half, w.cy + w.half);
   const [ox, oy] = [px(0), py(0)];
@@ -144,37 +151,7 @@ export function EquiPlane({
         <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round">
           <line x1={PAD.left} x2={PAD.left + PLOT} y1={oy} y2={oy} stroke={uiVar.ink4} />
           <line x1={ox} x2={ox} y1={PAD.top} y2={PAD.top + PLOT} stroke={uiVar.ink4} />
-          {rings.map((pts, i) => (
-            <polyline
-              // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-              key={i}
-              data-testid={`${testPrefix}-ring`}
-              points={line(pts)}
-              stroke={uiVar.ink4}
-              strokeWidth={1}
-              strokeDasharray="4 3"
-            />
-          ))}
-          {layers.map((l) => (
-            <g key={l.index}>
-              {l.eclipses.map((e, i) => (
-                <polyline
-                  // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-                  key={i}
-                  points={line(e.points)}
-                  stroke={uiVar.ink}
-                  strokeWidth={6}
-                  opacity={e.kind === "umbra" ? 0.5 : 0.2}
-                />
-              ))}
-              <polyline
-                data-testid={`${testPrefix}-path`}
-                points={line(l.points)}
-                stroke={toneVar[l.tone]}
-                strokeWidth={1.75}
-              />
-            </g>
-          ))}
+          <PlaneLines layers={layers} rings={rings} window={w} testPrefix={testPrefix} />
           {sight && (
             <SightLine from={sight.from} to={sight.to} blocked={sight.blocked} px={px} py={py} />
           )}
@@ -265,6 +242,55 @@ export function EquiPlane({
     </div>
   );
 }
+
+/**
+ * 輪（天体の軌跡）と、描く区間の軌跡・蝕の帯。何周もする軌道は点が多いので、時刻が進んでも作り直さないよう memo にする
+ * （`layers` と `rings` は、時刻が変わっても同じ配列を渡す）。
+ */
+const PlaneLines = memo(function PlaneLines({
+  layers,
+  rings,
+  window,
+  testPrefix,
+}: Pick<EquiPlaneProps, "layers" | "rings" | "window" | "testPrefix">) {
+  const { px, py } = plotScale(window);
+  const line = (pts: readonly Pt[]) => pts.map(([x, y]) => `${r1(px(x))},${r1(py(y))}`).join(" ");
+  return (
+    <>
+      {rings.map((pts, i) => (
+        <polyline
+          // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+          key={i}
+          data-testid={`${testPrefix}-ring`}
+          points={line(pts)}
+          stroke={uiVar.ink4}
+          strokeWidth={1}
+          strokeDasharray="4 3"
+        />
+      ))}
+      {layers.map((l) => (
+        <g key={l.index}>
+          {l.eclipses.map((e, i) => (
+            <polyline
+              // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+              key={i}
+              points={line(e.points)}
+              stroke={uiVar.ink}
+              strokeWidth={6}
+              opacity={e.kind === "umbra" ? 0.5 : 0.2}
+            />
+          ))}
+          <polyline
+            data-testid={`${testPrefix}-path`}
+            points={line(l.points)}
+            stroke={toneVar[l.tone]}
+            strokeWidth={1.75}
+          />
+        </g>
+      ))}
+    </>
+  );
+});
 
 /** 図の右上の、縮小・拡大・ホームポジション（軌跡に合わせた窓へ）・操作の案内。3D の図と同じ並び */
 function PlaneToolbar({
