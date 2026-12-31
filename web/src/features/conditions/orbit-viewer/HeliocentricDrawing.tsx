@@ -7,6 +7,7 @@ import type {
   OrbitViewPath,
 } from "@/api/types";
 import { localized, useT } from "@/i18n";
+import { heliocentricAxes } from "./axis-ends";
 import { EquiPlane } from "./EquiPlane";
 import { type Fit, fitKey, fittedLayers } from "./fit";
 import {
@@ -218,7 +219,8 @@ function SpaceDrawing({
   fitKey: key,
   tools,
 }: DrawingProps) {
-  const m = useT().conditions.viewer.helio;
+  const viewer = useT().conditions.viewer;
+  const m = viewer.helio;
   // 場面の座標は、軌道の広がりを SCENE_EXTENT にそろえる（拡大率を掛けるだけ。太陽は目印として下げ止めた大きさで描く）
   const k = useMemo(() => {
     const far = Math.max(
@@ -248,6 +250,7 @@ function SpaceDrawing({
       fitKey={key}
       tools={tools}
       graticule={false}
+      axes={heliocentricAxes(viewer)}
       sun={null}
       central={{
         radius: Math.max((sun?.radius.si ?? 0) * k, extent * SUN_MIN_RATIO),

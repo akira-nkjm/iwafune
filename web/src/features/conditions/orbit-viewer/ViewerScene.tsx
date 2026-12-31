@@ -2,6 +2,8 @@ import { Html, Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { memo, type ReactNode, useMemo } from "react";
 import { DoubleSide, Quaternion, Vector3 } from "three";
+import { useT } from "@/i18n";
+import type { AxisEnds } from "@/kit/scene3d/AxisGizmo";
 import type { RollRequest } from "@/kit/scene3d/CameraMover";
 import { SceneShell } from "@/kit/scene3d/SceneShell";
 import { screenRadius } from "@/kit/scene3d/screen-size";
@@ -62,6 +64,8 @@ export interface ViewerSceneProps {
   surface?: SurfaceOverlay;
   /** 地球の海岸線（半径 1 の球面の上の線分の並び。球と一緒に回る） */
   coastline?: readonly Vec3[];
+  /** 図の座標系の軸の名前（右下の軸に出す） */
+  axes: AxisEnds;
   home: number;
   zoom: ZoomRequest | null;
   roll: RollRequest | null;
@@ -78,7 +82,7 @@ const ORIGIN = new Float32Array(3);
 
 /**
  * 軌道の 3D 図: 中心天体（球と格子線）・赤道面・描く区間の軌道（蝕の区間は軌道の上に太い帯）・太陽の向き・衛星。
- * 枠（Canvas・照明・視点の操作・ビューキューブ）は `kit/scene3d/SceneShell`（配置のページと同じ）。座標は API のサンプルを
+ * 枠（Canvas・照明・視点の操作）は `kit/scene3d/SceneShell`（配置のページと同じ）で、右下にはその座標系の軸を出す。座標は API のサンプルを
  * 中心天体の半径で割り、地球の球面には API の自転角を適用する。
  */
 export function ViewerScene({
@@ -97,11 +101,13 @@ export function ViewerScene({
   sight = null,
   surface,
   coastline = [],
+  axes,
   home,
   zoom,
   roll,
 }: ViewerSceneProps) {
   const { scheme, tone, ui } = useHex();
+  const { lookFrom } = useT().conditions.viewer.axes;
   const palette = paletteFor(scheme);
   const size = Math.max(extent, 1.5);
   const camera = useMemo(
@@ -126,6 +132,7 @@ export function ViewerScene({
       home={home}
       zoom={zoom}
       roll={roll}
+      axes={{ ends: axes, label: lookFrom }}
       outside={
         <>
           <mesh>

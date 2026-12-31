@@ -20,6 +20,7 @@ export type SpaceViewProps = Pick<
   | "sight"
   | "surface"
   | "coastline"
+  | "axes"
 > & {
   /** 合わせる相手の印。変わったら、全体が収まる視点へ戻す */
   fitKey: string;
@@ -42,7 +43,7 @@ export function SpaceView({ fitKey, tools, ...props }: SpaceViewProps) {
   return (
     <>
       <ViewerScene {...props} home={home} zoom={zoom} roll={roll} />
-      <ViewControls3D onZoom={zoomBy} onRoll={rollBy} onHome={goHome} before={tools} />
+      <ViewControls3D onZoom={zoomBy} onRoll={rollBy} onHome={goHome} before={tools} axes />
     </>
   );
 }

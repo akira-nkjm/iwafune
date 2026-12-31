@@ -58,6 +58,8 @@ export const commonEn: typeof commonJa = {
         "Trackpad: two-finger scroll. Mouse: middle- or right-button drag, or Shift + left drag.",
       rotateHow:
         "One-finger drag, or left-button drag. Rolls about any axis (upside down too). Click a face, edge or corner of the cube at the bottom right to look from that direction with no tilt.",
+      rotateAxesHow:
+        "One-finger drag, or left-button drag. Rolls about any axis (upside down too). Click the end of an axis at the bottom right to look from that side with no tilt.",
       fitDiagramHow: "The fit button at the bottom left, or the 0 key.",
       fitPlaneHow: "The home button at the top right.",
       fit3dHow: "The home button at the top right (also resets the direction).",

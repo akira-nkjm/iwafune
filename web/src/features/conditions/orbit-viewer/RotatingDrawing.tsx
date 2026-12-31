@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import type { OrbitView, OrbitViewRotatingFrame } from "@/api/types";
 import { localized, useT } from "@/i18n";
+import { rotatingAxes } from "./axis-ends";
 import { EquiPlane } from "./EquiPlane";
 import { type Fit, fitKey, fittedLayers } from "./fit";
 import { reach } from "./heliocentric-model";
@@ -170,6 +171,7 @@ function Space({ view, frame, enabled, current, t, fit, companion, tools }: Draw
         layers={layers}
         extent={extent}
         graticule={false}
+        axes={rotatingAxes(frame, m)}
         rings={rings}
         fitRings
         fit={fit}
