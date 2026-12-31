@@ -148,6 +148,7 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - 軌道は **1 回限り**で、行の時刻の範囲だけにあります。**行の範囲の外の時刻はエラーで、延長はしません**。`epoch` が表の外にあるケースは実行できません。フェーズの `duration` が表より長くても軌道は延びず（`state` と同じ）、解析は表の期間を見ます。
   - ケプラー専用の解析は `transfer` や `state` と同じく「適用外」と答えます。時系列の解析と `orbit.geometry` は動きます。
   - `table` が無いか、指した表が使えないときは、理由を付けた入力不足（`conditions.orbit.table`）になります。選択肢は設計にある表です。
+  - 表の `central` は、前のマヌーバが中心天体を替えていないマヌーバの出発の天体にもなります。設計の軌道の表が未指定か読めないあいだは、出発の天体が分かりません。そこから出発する `transfer` の軌道は同じ入力不足になり、`fune check` は天体の組を検査しません。
 - 設定のテーブル（軌道ページとフェーズの上書きダイアログ）は、source ごとに、書かれていなくてもその source が使うキーを挙げます（`OrbitSource::offered_keys`）。`state` は `epoch`、`central`、`position`、`velocity`、`span` を挙げ、ケプラー要素は 1 つも挙げません。`libration` は `epoch`、`primary`、`secondary`、`point`、`amplitude_z`、`branch` を挙げます。`table` は `table` を挙げます。そこで入力したセルは文字列として送られ、サービスが読みます（`orbit_field_type` / `/ops/from_text`。ベクトルは `1 0 0 km`）。読めない値はセルの下に表示されます。
 - source が使わないキーが並んでいると、警告 `setting.not_applied` になります。`transfer` ではケプラー要素、`epoch`、`central`、`propagator`、`[eclipse_season]`、`[decay]`、state のキーです。`state` ではケプラー要素のキー（`elements` のうち `epoch` と `central` を除くすべて）、`propagator`、`[eclipse_season]`、`[decay]`、`maneuver` です。`libration` ではケプラー要素のキー、`central`、state のキー、`maneuver` です（libration のキーはほかのどの source に並んでも同じです）。`table` では、軌道のほかのすべてのキーです（`table` のキーはほかのどの source に並んでも同じです）。
   `elements` では `maneuver` と state のキー（`position`、`velocity`、`span`）です。`span` は正で、成分は有限でなければならず（`setting.range`）、単位の次元は Length、Velocity、Time でなければなりません。

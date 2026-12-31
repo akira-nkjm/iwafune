@@ -11,18 +11,20 @@ use sat_astro::transfer::sibling_parent;
 
 /// 日付なしで目標の天体を書いた低推力のマヌーバごとの診断。出発の天体は、解析と同じ実行の順
 /// （`Design::ordered_maneuvers`）を 1 回たどって、目標の天体を書いたマヌーバごとに替える。
+/// 出発の天体が分からないマヌーバ（設計の軌道の表が無い）は検査しない。
 pub fn check(design: &Design) -> Vec<Diagnostic> {
     let mut central = design_orbit_central(design);
     let mut out = Vec::new();
     for m in design.ordered_maneuvers() {
         if m.method == ManeuverMethod::LowThrust
             && m.transfer.is_none()
-            && let Some(d) = problem(design, m, central)
+            && let Some(from) = central
+            && let Some(d) = problem(design, m, from)
         {
             out.push(d);
         }
         if let Some(b) = m.target.body {
-            central = central_body(b);
+            central = Some(central_body(b));
         }
     }
     out

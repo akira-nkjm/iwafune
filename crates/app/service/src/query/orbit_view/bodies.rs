@@ -55,7 +55,9 @@ pub(super) fn events(design: &Design, built: &[Built], marks: &[TransferMarks]) 
                 leg,
                 central,
             };
-            out.push(at(OrbitViewEventKind::Maneuver, m.departure, m.from));
+            if let Some(from) = m.from {
+                out.push(at(OrbitViewEventKind::Maneuver, m.departure, from));
+            }
             for (body, epoch) in &m.flybys {
                 out.push(at(OrbitViewEventKind::Flyby, *epoch, *body));
             }
