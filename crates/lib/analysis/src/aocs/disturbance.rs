@@ -10,11 +10,12 @@
 //! | 太陽輻射圧 | `F = −P (Cr·A) ŝ`、`P = force::srp_pressure(太陽距離) · ν`、`τ = r_cp × F` |
 //!
 //! 空力・太陽輻射圧の `A`（流れ・太陽の向きに沿った投影面積）と `r_cp`（重心から投影の図心への腕）は、書かれていればその値、
-//! 無ければ部品の箱から時系列の点ごとに出す（[`surface`]）。
+//! 無ければ部品の箱から時系列の点ごとに出す（その点の関節の角度へ動かした箱。[`surface`]）。
 //! | 残留磁気 | `τ = m × B`（B は `geomag::field_about_eci_t`。地球以外は 0。同上） |
 //! | 推力誤差 | `τ = Σ f_i (r_i − r_cm) × F_i d̂_i`（推力の線と重心のずれ。[`super::thrusters`]）。`f_i` はモードで噴射している時間の割合で、機体座標系で一定の平均トルクとして足す。モードが蝕の上書きを持てば、日照中と蝕の中のトルクを点ごとの日照率で重ねる |
 
 use super::thrusters::Thruster;
+use crate::joint::JointPose;
 use crate::spec::{
     AnalysisError, ChannelKind, ensure_fraction, ensure_non_negative, ensure_positive,
 };
@@ -230,7 +231,7 @@ impl DisturbanceSpacecraft {
             ));
         }
         ensure_non_negative("Atmospheric density scale", self.density_scale())?;
-        let has_boxes = SurfaceModel::new(self.geometry.as_ref()).has_geometry();
+        let has_boxes = SurfaceModel::new(self.geometry.as_ref())?.has_geometry();
         for (name, s) in [("Aerodynamic", &self.aero), ("SRP", &self.srp)] {
             let Some(s) = s else { continue };
             ensure_non_negative(&format!("{name} coefficient"), s.coefficient)?;
@@ -280,7 +281,7 @@ impl DisturbanceSpacecraft {
             .map(|t| ThrustTorque::new(t, self.joint_envelope.as_ref().map(|e| &e.center_of_mass)));
         Ok(DisturbanceModel {
             sc: self,
-            surface: SurfaceModel::new(self.geometry.as_ref()),
+            surface: SurfaceModel::new(self.geometry.as_ref())?,
             thrust,
         })
     }
@@ -336,10 +337,30 @@ impl ThrustTorque {
 }
 
 impl DisturbanceModel<'_> {
-    /// 時系列の 1 点での擾乱トルク。`central` は軌道の中心天体（`TimelineSpec::orbit` の `central`）。
+    /// 時系列の全点での擾乱トルク。関節の角度は 1 つ前の点から進めるので、時刻の順に渡す。
+    pub fn over(
+        &self,
+        central: CentralBody,
+        samples: &[TimelineSample],
+    ) -> Vec<DisturbanceTorques> {
+        let suns = samples.iter().map(|s| (s.t_s, s.sun_dir_body()));
+        let poses = self.surface.chain().over(suns);
+        samples
+            .iter()
+            .zip(&poses)
+            .map(|(s, poses)| self.torques(central, s, poses))
+            .collect()
+    }
+
+    /// 時系列の 1 点での擾乱トルク。`poses` はその点の関節の姿勢、`central` は軌道の中心天体（`TimelineSpec::orbit` の `central`）。
     /// μ・磁場・大気は中心天体のもの（磁場と大気のモデルは地球だけで、ほかの中心天体では空力・磁気トルクは 0。
     /// 0 が正しいのかモデルが無いのかは [`DisturbanceSpacecraft::environment_check`] が伝える）。
-    pub fn torques(&self, central: CentralBody, s: &TimelineSample) -> DisturbanceTorques {
+    fn torques(
+        &self,
+        central: CentralBody,
+        s: &TimelineSample,
+        poses: &[JointPose],
+    ) -> DisturbanceTorques {
         let sc = self.sc;
         let r_body = s.to_body(s.r_eci);
         let b_eci = field_about_eci_t(central, s.r_eci, s.epoch);
@@ -360,7 +381,7 @@ impl DisturbanceModel<'_> {
                 * sc.density_scale();
             let wind = s.to_body(earth_relative_wind_eci(s.r_eci, s.v_eci));
             // 力は流れの向きに沿う。投影は流れの向き（機体座標系）で見る
-            let mut sample = self.surface.evaluate(surface, wind);
+            let mut sample = self.surface.evaluate(surface, wind, poses);
             sample.cp_offset = self.worst_arm(sample.cp_offset, wind);
             out.aero = aero(
                 surface.coefficient * sample.area,
@@ -375,7 +396,7 @@ impl DisturbanceModel<'_> {
             // 蝕の中は圧力が 0 でトルクも 0（投影は解かない）
             if pressure > 0.0 {
                 let sun = s.sun_dir_body();
-                let mut sample = self.surface.evaluate(surface, sun);
+                let mut sample = self.surface.evaluate(surface, sun, poses);
                 sample.cp_offset = self.worst_arm(sample.cp_offset, sun);
                 out.srp = srp(
                     surface.coefficient * sample.area,

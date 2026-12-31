@@ -12,7 +12,7 @@
 //!   親は見込み半角 `asin(R/d)` の円盤として縁までの角を取り、衛星は従来どおり中心方向との角を取る（点）。
 //!   どれも中心天体の陰にあるとき（`sat_astro::shadow::occulted_by`）は侵入としない。禁止角は月の禁止角の属性（`exclusion_moon`）を使う。
 
-use crate::joint::{JointChain, JointPose, ThermalJoint};
+use crate::joint::{JointChain, ThermalJoint};
 use crate::spec::quantity_text;
 use crate::spec::ratio_margin;
 use crate::spec::{
@@ -223,7 +223,7 @@ impl Analysis for SensorFov {
             channels: Vec::new(),
             shadows: timeline::caster_windows(input.timeline.orbit(), &samples),
         };
-        let poses = joint_poses(&motion, &t, &geometry);
+        let poses = motion.over(t.iter().copied().zip(geometry.iter().map(|g| g.sun_body)));
         let mut sensors = Vec::new();
         for (i, s) in input.sensors.iter().enumerate() {
             let written = s.boresight.normalized().unwrap_or(Vec3::Z);
@@ -246,18 +246,6 @@ impl Analysis for SensorFov {
             central: (central != CentralBody::Earth).then_some(central),
         })
     }
-}
-
-/// サンプルごとの関節の姿勢（角度が決まらない点は 1 つ前の角度を保つので、時刻の順に求める）。
-fn joint_poses(motion: &JointChain, t: &[f64], geometry: &[Geometry]) -> Vec<Vec<JointPose>> {
-    let mut previous = Vec::new();
-    t.iter()
-        .zip(geometry)
-        .map(|(&t_s, g)| {
-            previous = motion.at(t_s, g.sun_body, &previous);
-            previous.clone()
-        })
-        .collect()
 }
 
 /// 関節の角度で視線を回したセンサ（関節が無ければ `None`）。

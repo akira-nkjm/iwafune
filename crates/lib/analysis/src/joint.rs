@@ -322,6 +322,17 @@ impl JointChain {
         })
     }
 
+    /// 時刻の順の（時刻 [s]、太陽方向（機体座標））の列での、時刻ごとの関節の姿勢（[`JointChain::at`] を順に進める）。
+    pub(crate) fn over(&self, samples: impl Iterator<Item = (f64, Vec3)>) -> Vec<Vec<JointPose>> {
+        let mut previous = Vec::new();
+        samples
+            .map(|(t_s, sun)| {
+                previous = self.at(t_s, sun, &previous);
+                previous.clone()
+            })
+            .collect()
+    }
+
     /// 外面の法線（センサなら視線）を関節の姿勢へ回す。
     pub(crate) fn normal(&self, input: usize, normal: Vec3, poses: &[JointPose]) -> Vec3 {
         self.surfaces

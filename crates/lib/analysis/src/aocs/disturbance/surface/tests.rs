@@ -17,6 +17,7 @@ fn cuboid(id: &str, at: [f64; 3], size: [f64; 3]) -> InterferenceBox {
 fn geometry(boxes: Vec<InterferenceBox>, com: [f64; 3]) -> DisturbanceGeometry {
     DisturbanceGeometry {
         boxes,
+        joints: Vec::new(),
         center_of_mass: Vec3::new(com[0], com[1], com[2]),
     }
 }
@@ -40,21 +41,21 @@ fn close(a: f64, b: f64) -> bool {
 #[test]
 fn one_box_gives_its_face_and_the_centre_minus_the_centre_of_mass() {
     let boxes = vec![cuboid("B", [0.01, 0.02, 0.03], [0.1, 0.2, 0.3])];
-    let model = SurfaceModel::new(Some(&geometry(boxes.clone(), [0.0, 0.0, 0.0])));
-    let z = model.evaluate(&derived(), Vec3::Z);
+    let model = SurfaceModel::new(Some(&geometry(boxes.clone(), [0.0, 0.0, 0.0]))).unwrap();
+    let z = model.evaluate(&derived(), Vec3::Z, &[]);
     assert!(close(z.area, 0.02), "{}", z.area);
     assert!((z.cp_offset - Vec3::new(0.01, 0.02, 0.0)).norm() < 1e-12);
     assert_eq!(z.area_source, SurfaceValueSource::Geometry);
     assert_eq!(z.cp_source, SurfaceValueSource::Geometry);
     // 逆向きでも同じ面積と腕
-    let back = model.evaluate(&derived(), -Vec3::Z);
+    let back = model.evaluate(&derived(), -Vec3::Z, &[]);
     assert!(close(back.area, 0.02) && (back.cp_offset - z.cp_offset).norm() < 1e-12);
-    let x = model.evaluate(&derived(), Vec3::X);
+    let x = model.evaluate(&derived(), Vec3::X, &[]);
     assert!(close(x.area, 0.06), "{}", x.area);
     assert!((x.cp_offset - Vec3::new(0.0, 0.02, 0.03)).norm() < 1e-12);
     // 重心が (0.005, 0, 0.5) にあれば、z から見た腕は (0.005, 0.02, 0)（z 成分は捨てる）
-    let moved = SurfaceModel::new(Some(&geometry(boxes, [0.005, 0.0, 0.5])));
-    let z = moved.evaluate(&derived(), Vec3::Z);
+    let moved = SurfaceModel::new(Some(&geometry(boxes, [0.005, 0.0, 0.5]))).unwrap();
+    let z = moved.evaluate(&derived(), Vec3::Z, &[]);
     assert!((z.cp_offset - Vec3::new(0.005, 0.02, 0.0)).norm() < 1e-12);
 }
 
@@ -66,11 +67,11 @@ fn two_disjoint_boxes_have_the_union_area_and_the_centroid_between_them() {
         cuboid("A", [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
         cuboid("B", [3.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
     ];
-    let model = SurfaceModel::new(Some(&geometry(boxes, [0.0, 0.0, 0.0])));
-    let z = model.evaluate(&derived(), Vec3::Z);
+    let model = SurfaceModel::new(Some(&geometry(boxes, [0.0, 0.0, 0.0]))).unwrap();
+    let z = model.evaluate(&derived(), Vec3::Z, &[]);
     assert!(close(z.area, 2.0));
     assert!((z.cp_offset - Vec3::new(1.5, 0.0, 0.0)).norm() < 1e-12);
-    let x = model.evaluate(&derived(), Vec3::X);
+    let x = model.evaluate(&derived(), Vec3::X, &[]);
     assert!(close(x.area, 1.0));
     assert!(x.cp_offset.norm() < 1e-12);
 }
@@ -81,9 +82,10 @@ fn a_plate_seen_edge_on_has_the_thickness_area() {
     let model = SurfaceModel::new(Some(&geometry(
         vec![cuboid("P", [0.0, 0.0, 0.0], [1.0, 1.0, 0.002])],
         [0.0; 3],
-    )));
-    assert!(close(model.evaluate(&derived(), Vec3::Z).area, 1.0));
-    assert!(close(model.evaluate(&derived(), Vec3::X).area, 0.002));
+    )))
+    .unwrap();
+    assert!(close(model.evaluate(&derived(), Vec3::Z, &[]).area, 1.0));
+    assert!(close(model.evaluate(&derived(), Vec3::X, &[]).area, 0.002));
 }
 
 /// 書かれた面積は箱の面積に勝ち（圧力中心は箱から）、書かれた圧力中心は箱の腕に勝つ（面積は箱から）。
@@ -93,12 +95,13 @@ fn written_values_replace_the_geometry_and_say_so() {
     let model = SurfaceModel::new(Some(&geometry(
         vec![cuboid("B", [0.01, 0.02, 0.03], [0.1, 0.2, 0.3])],
         [0.0; 3],
-    )));
+    )))
+    .unwrap();
     let area_written = DisturbanceSurface {
         area: Some(Qty::from_raw(0.5)),
         ..derived()
     };
-    let s = model.evaluate(&area_written, Vec3::Z);
+    let s = model.evaluate(&area_written, Vec3::Z, &[]);
     assert_eq!(s.area, 0.5);
     assert_eq!(s.area_source, SurfaceValueSource::Written);
     assert_eq!(s.cp_source, SurfaceValueSource::Geometry);
@@ -108,7 +111,7 @@ fn written_values_replace_the_geometry_and_say_so() {
         cp_offset: Some(cp),
         ..derived()
     };
-    let s = model.evaluate(&cp_written, Vec3::Z);
+    let s = model.evaluate(&cp_written, Vec3::Z, &[]);
     assert!(close(s.area, 0.02));
     assert_eq!(s.area_source, SurfaceValueSource::Geometry);
     assert_eq!(s.cp_source, SurfaceValueSource::Written);
@@ -118,7 +121,7 @@ fn written_values_replace_the_geometry_and_say_so() {
 /// 箱が無く圧力中心も書かれていなければ、重心に置く（トルク 0。従来の既定）。面積が書かれていればそのまま使える。
 #[test]
 fn without_boxes_the_centre_of_pressure_defaults_to_the_centre_of_mass() {
-    let model = SurfaceModel::new(None);
+    let model = SurfaceModel::new(None).unwrap();
     assert!(!model.has_geometry());
     let s = model.evaluate(
         &DisturbanceSurface {
@@ -138,12 +141,13 @@ fn repeated_directions_are_cached_without_changing_the_result() {
     let model = SurfaceModel::new(Some(&geometry(
         vec![cuboid("B", [0.01, 0.02, 0.03], [0.1, 0.2, 0.3])],
         [0.0; 3],
-    )));
-    let a = model.evaluate(&derived(), Vec3::new(1e-15, -1e-15, 1.0));
-    let b = model.evaluate(&derived(), Vec3::Z);
+    )))
+    .unwrap();
+    let a = model.evaluate(&derived(), Vec3::new(1e-15, -1e-15, 1.0), &[]);
+    let b = model.evaluate(&derived(), Vec3::Z, &[]);
     // 使い回した結果は最初の向きで解いたもの（差は 1e-15 の傾きの分で、浮動小数点の雑音の大きさ）
     assert!(close(a.area, b.area) && (a.cp_offset - b.cp_offset).norm() < 1e-12);
     assert_eq!(model.cache.borrow().len(), 1);
-    model.evaluate(&derived(), Vec3::X);
+    model.evaluate(&derived(), Vec3::X, &[]);
     assert_eq!(model.cache.borrow().len(), 2);
 }
