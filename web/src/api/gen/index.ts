@@ -445,6 +445,7 @@ export type * from "./OrbitGenerationAlbedo";
 export type * from "./OrbitGenerationAlbedoPanel";
 export type * from "./OrbitGenerationInput";
 export type * from "./OrbitGenerationJointLag";
+export type * from "./OrbitGenerationJointLimit";
 export type * from "./OrbitGenerationJointRate";
 export type * from "./OrbitGenerationOutput";
 export type * from "./OrbitGenerationPanel";

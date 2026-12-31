@@ -2188,6 +2188,8 @@ check    = "range_low:BAT:operating"
 | 検査（解析 / キー） | 方向、次元 | 与える先 |
 |---|---|---|
 | `power.energy_balance` / `dod` | `at_most`、Dimensionless | 電池の許容 DoD（`power.sizing` も）。**必須**: 無ければ解析は入力不足を報告します |
+| `power.orbit_generation` / `joint_angle_min:<部品>`、`joint_angle_max:<部品>` | `at_least`、`at_most`、Angle | その部品の関節が、期間を通して取ってよい角度の最小と最大。部品を省いたキーは、太陽電池か影の箱を動かすすべての関節に効きます。無ければ検査はしません |
+| `power.orbit_generation` / `joint_rate_max:<部品>` | `at_most`、AngularVelocity | 関節が回ってよい角速度の最大。対象の関節は角度と同じです。無ければ検査はしません |
 | `comm.link_budget` / `margin` | `at_least`、Dimensionless（dB） | リンク × 局ごとの必要なマージン（`comm.data_throughput` は、ダウンリンクの局のうち最も厳しいものを使います）。無ければ解析の既定（3 dB）が適用されます |
 | `comm.link_budget` / `pfd` | `at_most`、Dimensionless（dB） | ダウンリンクの PFD の限度。無ければ PFD の検査はしません |
 | `aocs.sensor_fov` / `intrusion:<sensor>` | `at_most`、Dimensionless | センサの、全天体を合わせた侵入の割合の上限（0 から 1）。`intrusion` は全センサに適用されます。上限がなければ、侵入の割合が正のときに警告します |

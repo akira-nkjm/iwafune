@@ -8,8 +8,11 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::pose;
 use fune_model::Target;
+use sat_analysis::power::orbit_generation::{OrbitGeneration, OrbitGenerationJointLimit};
 use sat_analysis::power::solar::{JointLaws, SolarArray, SolarJoint, SolarJointMotion, SolarPanel};
+use sat_analysis::spec::Analysis;
 use sat_analysis::structure::external_geometry::ShadowingInput;
+use sat_units::typed::Qty;
 use std::collections::BTreeMap;
 
 /// パネルまたは影の箱を動かす関節（関節を持つ部品の ID 順）。対象の取付の連鎖だけを読み、関係のない部品は読まない。
@@ -56,6 +59,23 @@ pub(super) fn laws_in(
 ) -> JointLaws {
     let written = array.joints.iter().map(|j| (&j.id, &j.law));
     pose::joint_laws_in(ctx, Some(mode), written, m)
+}
+
+/// 関節の角度と角速度への要求（`power.orbit_generation` の判定 `joint_angle_min`・`joint_angle_max`・`joint_rate_max`）。
+/// 要求の無い関節は入れない。
+pub(super) fn limits(ctx: &Context<'_>, array: &SolarArray) -> Vec<OrbitGenerationJointLimit> {
+    let criterion = |key: String| ctx.criterion(OrbitGeneration::ID, &key).map(|c| c.si);
+    array
+        .joints
+        .iter()
+        .map(|j| OrbitGenerationJointLimit {
+            id: j.id.clone(),
+            min_angle: criterion(sat_checkkey::joint_angle_min(&j.id)).map(Qty::from_raw),
+            max_angle: criterion(sat_checkkey::joint_angle_max(&j.id)).map(Qty::from_raw),
+            max_rate: criterion(sat_checkkey::joint_rate_max(&j.id)).map(Qty::from_raw),
+        })
+        .filter(OrbitGenerationJointLimit::is_set)
+        .collect()
 }
 
 /// 面や箱に関節が複数あれば不足入力とする。

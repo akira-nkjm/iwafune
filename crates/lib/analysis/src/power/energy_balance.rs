@@ -413,7 +413,7 @@ impl Context<'_> {
                 shadows: p.shadows.clone(),
             },
             shadowing: p.shadowing.clone(),
-            joint_angles: p.joints.iter().map(|j| j.summary(None)).collect(),
+            joint_angles: p.joints.iter().map(|j| j.summary_with_rate(&p.t)).collect(),
             cases,
             sequence,
             checks: std::iter::once(super::RunCondition::of(&self.input.timeline).check())

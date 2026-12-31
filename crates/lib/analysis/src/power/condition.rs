@@ -115,6 +115,7 @@ mod tests {
         let mut timeline = leo_timeline(sun_pointing_z(), 1.0, 30.0);
         timeline.sampling.beta = Some(Qty::from_raw(0.3));
         let out = OrbitGeneration::run(&OrbitGenerationInput {
+            joint_limits: Vec::new(),
             timeline,
             array,
             life: None,

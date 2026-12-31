@@ -17,6 +17,9 @@ fn builders_and_readers_agree_for_every_family() {
         (mount_interface("BUS_FRAME"), vec![(Part, "BUS_FRAME")]),
         (mount_connection("PANEL"), vec![(Part, "PANEL")]),
         (heater("HTR_BAT"), vec![(Part, "HTR_BAT")]),
+        (joint_angle_min("SAP_PY"), vec![(Part, "SAP_PY")]),
+        (joint_angle_max("SAP_PY"), vec![(Part, "SAP_PY")]),
+        (joint_rate_max("SAP_PY"), vec![(Part, "SAP_PY")]),
         (
             modal_frequency(family::PANEL, "PANEL_PX"),
             vec![(Part, "PANEL_PX")],

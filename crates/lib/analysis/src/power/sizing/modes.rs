@@ -86,6 +86,7 @@ fn sunlit_average(
     let mut timeline = input.timeline.clone();
     timeline.attitude = law.clone();
     let out = OrbitGeneration::run(&OrbitGenerationInput {
+        joint_limits: Vec::new(),
         timeline,
         array: array.clone(),
         life: Some(SolarLife::Eol),

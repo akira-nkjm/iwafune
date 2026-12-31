@@ -2215,6 +2215,8 @@ Design values and modelling inputs stay settings or part attributes (see the tab
 | Check (analysis / key) | Direction, dimension | Feeds |
 |---|---|---|
 | `power.energy_balance` / `dod` | `at_most`, Dimensionless | the allowed DoD of the batteries (also `power.sizing`). **Required**: without it the analyses report a missing input |
+| `power.orbit_generation` / `joint_angle_min:<part>`, `joint_angle_max:<part>` | `at_least`, `at_most`, Angle | the smallest and largest angle the joint of the part may take over the span. The key without a part covers every joint that moves a solar panel or a shadow box. Without one no check is made |
+| `power.orbit_generation` / `joint_rate_max:<part>` | `at_most`, AngularVelocity | the largest rate the joint may turn at. It covers the same joints as the angles, and without one no check is made |
 | `comm.link_budget` / `margin` | `at_least`, Dimensionless (dB) | the required margin per link × station (`comm.data_throughput` takes the tightest of its downlink's stations); without one the analysis default (3 dB) applies |
 | `comm.link_budget` / `pfd` | `at_most`, Dimensionless (dB) | the PFD limit of a downlink; without one no PFD check is made |
 | `aocs.sensor_fov` / `intrusion:<sensor>` | `at_most`, Dimensionless | the maximum intrusion fraction of all bodies together for the sensor (0 to 1). `intrusion` applies to every sensor. Without a limit, positive intrusion warns |

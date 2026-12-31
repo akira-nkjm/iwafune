@@ -2,10 +2,12 @@
 //! 軌道面の法線に回転軸を置いたパドルの発電の式（下の導出）。
 
 use super::*;
-use crate::power::orbit_generation::{OrbitGeneration, OrbitGenerationInput};
+use crate::power::orbit_generation::{
+    OrbitGeneration, OrbitGenerationInput, OrbitGenerationJointLimit,
+};
 use crate::power::solar_sunlit::{SolarSunlit, SolarSunlitCase, SolarSunlitInput, SolarSunlitSun};
 use crate::power::testkit::{leo_timeline, nadir_pointing_z};
-use crate::spec::{Analysis, is_sunlit, masked_time_mean};
+use crate::spec::{Analysis, Verdict, is_sunlit, masked_time_mean};
 use sat_astro::constants::R_EARTH;
 use sat_astro::timeline;
 use sat_units::typed::Angle;
@@ -364,6 +366,7 @@ fn orbit_input(beta_deg: f64, tracked: bool) -> OrbitGenerationInput {
     let mut timeline = leo_timeline(nadir_pointing_z(), 2.0, 10.0);
     timeline.sampling.beta = Some(Qty::from_raw(deg(beta_deg)));
     OrbitGenerationInput {
+        joint_limits: Vec::new(),
         timeline,
         array: array(vec![panel("P", zenith)], joints),
         life: Some(SolarLife::Bol),
@@ -586,4 +589,41 @@ fn orbit_generation_reports_the_lag_and_the_loss_of_a_rate_limit() {
     let loss = report.orbit_average_loss.value();
     assert!(loss > 0.0 && (ideal - loss - slow.orbit_average.value()).abs() < 1e-9);
     assert!((report.loss_fraction.value() - loss / ideal).abs() < 1e-12);
+}
+
+/// 角度と角速度への要求の判定: 範囲 ±90°・上限 0.03 deg/s の関節は、角度の要求 ±90° を満たし、使う範囲より狭い ±4° は破る。
+/// 角速度は、上限のある関節では要求が上限と同じなら満たし、下回れば破る。要求の無い入力には判定が無い。
+#[test]
+fn orbit_generation_judges_the_angle_and_rate_requirements() {
+    let run = |id: &str, angle_deg: f64, rate_deg_s: f64| {
+        let mut input = orbit_input(0.0, true);
+        input.array.joints[0].range = Some(SolarJointRange {
+            min: angle(deg(-90.0)),
+            max: angle(deg(90.0)),
+        });
+        input.array.joints[0].max_rate = Some(Qty::from_raw(deg(0.03)));
+        input.joint_limits = vec![OrbitGenerationJointLimit {
+            id: id.to_owned(),
+            min_angle: Some(angle(deg(-angle_deg))),
+            max_angle: Some(angle(deg(angle_deg))),
+            max_rate: Some(Qty::from_raw(deg(rate_deg_s))),
+        }];
+        OrbitGeneration::run(&input)
+    };
+    let verdicts = |angle_deg, rate| {
+        let out = run("DRIVE", angle_deg, rate).unwrap();
+        ["joint_angle_min", "joint_angle_max", "joint_rate_max"].map(|k| {
+            let key = format!("{k}:DRIVE");
+            out.checks.iter().find(|c| c.key == key).unwrap().verdict
+        })
+    };
+    assert_eq!(verdicts(90.0, 0.03), [Verdict::Ok; 3]);
+    assert_eq!(verdicts(4.0, 0.029), [Verdict::Violation; 3]);
+    assert!(run("OTHER", 90.0, 1.0).is_err());
+    let free = OrbitGeneration::run(&orbit_input(0.0, true)).unwrap();
+    assert!(free.checks.iter().all(|c| !c.key.starts_with("joint_rate")));
+    // 範囲の無い関節が ±180° をまたいでも、角速度は軌道の角速度（1 周で 360°）のまま
+    let peak = free.joint_angles[0].peak_rate.unwrap().value();
+    let orbital = std::f64::consts::TAU / free.period.value();
+    assert!((peak / orbital - 1.0).abs() < 0.01, "{peak} vs {orbital}");
 }

@@ -9,7 +9,7 @@ use super::{SolarArray, SolarPanel};
 use crate::joint::{JointDrive, JointLaws, SolarJointLaw, SolarJointRange, check_law_ids};
 use crate::spec::{AnalysisError, Check, Verdict};
 use sat_astro::math::Vec3;
-use sat_astro::math::joint::rotate_about;
+use sat_astro::math::joint::{rotate_about, wrap_half_turn};
 use sat_units::typed::{Angle, AngularVelocity, Qty};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -74,6 +74,10 @@ pub struct JointAngleSummary {
     pub id: String,
     pub min: Qty<Angle>,
     pub max: Qty<Angle>,
+    /// サンプルの間の角速度の大きさの最大（時系列の全サンプルを使うときだけ。サンプルが 1 つなら省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub peak_rate: Option<Qty<AngularVelocity>>,
 }
 
 /// 時系列を順に進めるときの関節の角度（太陽が軸の方向にあって角度が決まらないときに 1 つ前の角度を保ち、角速度の上限を
@@ -237,6 +241,8 @@ pub struct JointTrace {
     pub angle: Vec<f64>,
     /// 則の求める角度に追い付いていない差 [rad]（追い付いていれば 0）
     pub lag: Vec<f64>,
+    /// 可動範囲が無く、±180° をまたいで回るか（角速度を近いほうの向きの差で測る）
+    pub wraps: bool,
 }
 
 impl JointTrace {
@@ -249,6 +255,7 @@ impl JointTrace {
                 id: j.id.clone(),
                 angle: Vec::with_capacity(capacity),
                 lag: Vec::with_capacity(capacity),
+                wraps: j.range.is_none(),
             })
             .collect()
     }
@@ -275,6 +282,29 @@ impl JointTrace {
             id: self.id.clone(),
             min: Qty::from_raw(min),
             max: Qty::from_raw(max),
+            peak_rate: None,
+        }
+    }
+
+    /// 時刻 `t` [s] の全サンプルでの最小・最大と、サンプルの間の角速度の最大。
+    pub fn summary_with_rate(&self, t: &[f64]) -> JointAngleSummary {
+        let peak = t
+            .windows(2)
+            .zip(self.angle.windows(2))
+            .filter(|(t, _)| t[1] > t[0])
+            .map(|(t, a)| {
+                let turned = a[1] - a[0];
+                let turned = if self.wraps {
+                    wrap_half_turn(turned)
+                } else {
+                    turned
+                };
+                turned.abs() / (t[1] - t[0])
+            })
+            .reduce(f64::max);
+        JointAngleSummary {
+            peak_rate: peak.map(Qty::from_raw),
+            ..self.summary(None)
         }
     }
 }

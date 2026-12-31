@@ -215,9 +215,11 @@ pub fn orbit_generation(ctx: &Context<'_>) -> Result<OrbitGenerationInput, Missi
     let array = solar_array(ctx, &mut m);
     let mode = timeline::case_mode_id(ctx);
     let t = timeline::timeline(ctx, mode.as_deref(), power_orbits(ctx), &mut m);
+    let joint_limits = joints::limits(ctx, &array);
     m.finish(|| {
         Some(OrbitGenerationInput {
             timeline: t?,
+            joint_limits,
             array,
             life: None,
         })

@@ -7,4 +7,8 @@ export type JointAngleSummary = {
 /**
  * 関節を持つ部品の ID
  */
-id: string, min: number, max: number, };
+id: string, min: number, max: number, 
+/**
+ * サンプルの間の角速度の大きさの最大（時系列の全サンプルを使うときだけ。サンプルが 1 つなら省く）
+ */
+peak_rate?: number, };
