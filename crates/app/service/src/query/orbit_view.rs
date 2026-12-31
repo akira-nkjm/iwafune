@@ -26,8 +26,8 @@ use crate::workspace::Snapshot;
 use fune_model::design::OrbitSource;
 use fune_projection::{Context, orbit_view as input};
 use sat_analysis::orbit::view::{
-    BASE_INTERVALS, BODY_PATH_POINTS, EclipseKind, LegView, MAX_POINTS, MAX_TURN_DEG, leg_view,
-    split_at_date_line,
+    BASE_INTERVALS, BODY_PATH_POINTS, EclipseKind, Extent, LegView, MANY_TURN_DEG,
+    MANY_TURN_MAX_POINTS, MAX_POINTS, MAX_TURN_DEG, leg_view, split_at_date_line,
 };
 use sat_analysis::orbit::{GeometrySpanBasis, geometry::leg_span};
 use sat_astro::ephem::{CentralBody, eci_to_ecliptic_j2000};
@@ -35,7 +35,7 @@ use sat_astro::ground::{GroundStation, coastline_deg, coastline_unit_sphere};
 use sat_astro::math::Vec3;
 use sat_astro::orbit::Trajectory;
 use sat_astro::time::Epoch;
-use sat_units::typed::{Length, NamedKind, Time};
+use sat_units::typed::{Angle, Length, NamedKind, Time};
 
 /// 軌道を作れて、サンプルも取れた区間。
 pub(super) struct Sampled {
@@ -110,6 +110,8 @@ pub(crate) fn orbit_view(s: &Snapshot) -> OrbitView {
             max_points: MAX_POINTS as u32,
             base_intervals: BASE_INTERVALS as u32,
             max_turn_deg: MAX_TURN_DEG,
+            many_turn_max_points: MANY_TURN_MAX_POINTS as u32,
+            many_turn_deg: MANY_TURN_DEG,
             body_points: BODY_PATH_POINTS as u32,
         },
     }
@@ -206,10 +208,10 @@ fn phase(
             .map(|p| quantity_auto(p, Time::name())),
         altitude: s
             .filter(|_| central != CentralBody::Sun)
-            .and_then(|s| range(&s.view.path.r_m, central.radius_m())),
+            .map(|s| distance_range(&s.view, central.radius_m())),
         sun_distance: s
             .filter(|_| central == CentralBody::Sun)
-            .and_then(|s| range(&s.view.path.r_m, 0.0)),
+            .map(|s| distance_range(&s.view, 0.0)),
         path: s.map(|s| path(&s.view, central)),
         ground_track: s.and_then(|s| ground_track(&s.view)),
         readouts: s.map(overlays::readouts),
@@ -249,20 +251,24 @@ fn kind(source: OrbitSource) -> OrbitViewPhaseKind {
     }
 }
 
-/// 位置の列の、中心からの距離から `base` を引いた値の範囲（空なら `None`）。
-fn range(r: &[Vec3], base: f64) -> Option<OrbitViewRange> {
-    range_of(r.iter().map(|p| p.norm() - base), Length::name())
+/// SI の値の範囲の表示。`kind` は量の種類の名前。
+pub(super) fn range(si: Extent, kind: &str) -> OrbitViewRange {
+    OrbitViewRange {
+        min: quantity_auto(si.min, kind),
+        max: quantity_auto(si.max, kind),
+    }
 }
 
-/// SI の値の列の範囲（空なら `None`）。`kind` は量の種類の名前。
-pub(super) fn range_of(si: impl Iterator<Item = f64>, kind: &str) -> Option<OrbitViewRange> {
-    let (min, max) = si.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
-        (lo.min(v), hi.max(v))
-    });
-    (min.is_finite() && max.is_finite()).then(|| OrbitViewRange {
-        min: quantity_auto(min, kind),
-        max: quantity_auto(max, kind),
-    })
+/// 中心からの距離の範囲から `base` を引いた範囲（高度なら中心天体の半径、中心からの距離なら 0）。
+fn distance_range(view: &LegView, base: f64) -> OrbitViewRange {
+    let Extent { min, max } = view.radius_m;
+    range(
+        Extent {
+            min: min - base,
+            max: max - base,
+        },
+        Length::name(),
+    )
 }
 
 fn path(view: &LegView, central: CentralBody) -> OrbitViewPath {
@@ -278,6 +284,10 @@ fn path(view: &LegView, central: CentralBody) -> OrbitViewPath {
         }),
         span_s: view.path.span_s,
         repeats: view.path.repeats,
+        coarse_turn: view
+            .path
+            .coarse_turn_rad
+            .map(|a| quantity_auto(a, Angle::name())),
     }
 }
 
