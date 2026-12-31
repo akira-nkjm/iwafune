@@ -253,9 +253,10 @@ fn print_budget(b: &BudgetView, out: &Out) {
         Some(BudgetPropellant::Counted { loaded, .. }) => Some(loaded),
         _ => None,
     };
-    // ハーネスの暫定見積もりと推薬は成長余裕を掛けず、配分の行でもない。
+    // ハーネス（暫定見積もりか記録の質量）と推薬は成長余裕を掛けず、配分の行でもない。
     for (name, mass) in [
         ("Harness allowance", b.harness_allowance.as_ref()),
+        ("Harness", b.recorded_harness()),
         ("Propellant", propellant),
     ]
     .into_iter()
@@ -288,6 +289,7 @@ fn print_budget(b: &BudgetView, out: &Out) {
         print_propellant(p, out);
     }
     print_uncounted(&b.uncounted, out);
+    print_harness(b, out);
     for n in &b.notes {
         out.warn(n);
     }
@@ -314,6 +316,34 @@ fn print_uncounted(list: &[BudgetUncounted], out: &Out) {
         list.len(),
         names.join(", ")
     ));
+}
+
+/// 記録したハーネスのうち、合計に使わなかった質量と、値が無くて数えられなかった線。
+fn print_harness(b: &BudgetView, out: &Out) {
+    let Some(records) = &b.harness_records else {
+        return;
+    };
+    if b.harness_allowance.is_some() {
+        println!(
+            "{}",
+            out.dim(format!(
+                "Harness records with a known mass: {} in total. The larger harness allowance is used",
+                records.mass.display
+            ))
+        );
+    }
+    if !records.uncounted.is_empty() {
+        let names: Vec<String> = records
+            .uncounted
+            .iter()
+            .map(|h| format!("{} (needs {})", h.harness, h.needs.join(", ")))
+            .collect();
+        out.warn(format!(
+            "Harnesses whose mass is not known ({}; not treated as 0): {}",
+            names.len(),
+            names.join(", ")
+        ));
+    }
 }
 
 /// 推薬込みの合計か、推薬を数えなかった理由（文言はここで付ける）。
