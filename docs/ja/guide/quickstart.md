@@ -137,7 +137,7 @@ Use --json for the full result
 
 解析は KPI（主要な数値）と判定を出力します。判定は `ok`、`warning`、`violation` のいずれかです。ここでは、総質量が限度の 12 kg を大きく下回っています。この限度は要求 `R_MASS` によるものです。変更前、この解析は 5.55 kg でした。
 
-コマンドごとに数値が違うのは数えているものが違うからです。上の解析が報告するのは成長余裕を含めた総質量です。ステップ 6 の質量バジェットは推薬も加えるため、合計は 6.64 kg です。
+コマンドごとに数値が違うのは数えているものが違うからです。`structure.mass_properties` が報告するのは成長余裕を含めた総質量です。ステップ 6 の質量バジェットはハーネスの暫定見積もりと推薬も加えるため、合計は 6.93 kg です。
 
 適合表はすべての要求を、それを検証する解析かバジェットと並べて示します。ここでは R_MASS の行と最後の行だけを残しています。
 
@@ -145,7 +145,7 @@ Use --json for the full result
 $ fune requirement compliance
  Verdict          ID               Requirement                                       Constraint   Cases     Detail
 …
- ✔                R_MASS           The satellite total mass shall not exceed 12 kg.   ≤ 12.0 kg   default   Total 6.64 kg against limit 12.0 kg
+ ✔                R_MASS           The satellite total mass shall not exceed 12 kg.   ≤ 12.0 kg   default   Total 6.93 kg against limit 12.0 kg
 …
 17 requirements: 13 ok, 0 warning, 1 violation, 3 not verified
 ```
