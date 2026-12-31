@@ -23,6 +23,11 @@ export const overviewEn: typeof overviewJa = {
     budgetTitle: (label: string) => `${label} budget`,
     budgetRetention: (duration: string) => ` · Retention ${duration}`,
     budgetHarnessAllowance: "Harness allowance",
+    budgetHarness: "Harness",
+    budgetHarnessSoFar: (mass: string) =>
+      `Harness records with a known mass: ${mass} in total. The larger harness allowance is used.`,
+    budgetHarnessUncounted: (count: number, names: string) =>
+      `${count} harness(es) without a known mass (not treated as 0; missing values in brackets): ${names}`,
     budgetMode: (mode: string) => ` · mode ${mode}`,
     budgetMargin: (v: string) => `Margin ${v}`,
     budgetLimit: (limit: string, margin: string) => `/ limit ${limit} (system margin ${margin})`,

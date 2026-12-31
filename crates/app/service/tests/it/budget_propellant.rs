@@ -53,7 +53,8 @@ fn demo_counts_loaded_propellant_and_compares_dry_and_wet() {
     assert!((loaded - 0.0672).abs() < 1e-3, "{loaded}");
     let dry = v.total.as_ref().unwrap().si;
     let rows: f64 = v.rows.iter().map(|r| r.with_growth.si).sum();
-    assert!((dry - rows).abs() < 1e-12);
+    let harness = v.harness_allowance.as_ref().unwrap().si;
+    assert!((dry - rows - harness).abs() < 1e-12);
     let Some(BudgetPropellant::Counted {
         analysis,
         loaded: shown,
@@ -163,30 +164,6 @@ fn decay_uses_the_usable_propellant_of_the_propulsion_analysis() {
     );
     let none = output(&ws, "orbit.decay", ops(without_propulsion()))["used"].clone();
     assert!(none["propellant"].is_null() && none["propulsion_delta_v"].is_null());
-}
-
-/// ハーネスの記録をすべて外したとき、成長余裕前の質量の 5% を乾燥・推薬込みに一度だけ加える。
-#[test]
-fn harness_allowance_only_without_records() {
-    let ws = demo();
-    let base = mass(&ws, Vec::new());
-    assert!(base.harness_allowance.is_none());
-    let remove = |ids: &[&str]| {
-        ids.iter()
-            .map(|id| fune_service::dto::Op::RemoveHarness { id: (*id).into() })
-            .collect()
-    };
-    let one = mass(&ws, remove(&["H_OBC_CAM"]));
-    assert!(one.harness_allowance.is_none());
-    let none = mass(&ws, remove(&["H_OBC_CAM", "H_PCDU_RWX"]));
-    let expected = 5.548 * 0.05;
-    assert!((none.harness_allowance.unwrap().si - expected).abs() < 1e-12);
-    assert!((none.total.unwrap().si - base.total.unwrap().si - expected).abs() < 1e-12);
-    let wet = |v: Option<BudgetPropellant>| match v {
-        Some(BudgetPropellant::Counted { wet, .. }) => wet.total.si,
-        other => panic!("Expected loaded propellant, got {other:?}"),
-    };
-    assert!((wet(none.propellant) - wet(base.propellant) - expected).abs() < 1e-12);
 }
 
 /// 見出しの合計はサービスが決める: 推薬を数えたときは推薬込み（wet）、数えなかったとき・質量以外は乾燥（上の合計と同じ値）。
