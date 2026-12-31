@@ -83,7 +83,13 @@ fn isolated_intrusions_match_trapezoidal_sample_weights() {
         channels: Vec::new(),
         shadows: Vec::new(),
     };
-    let result = evaluate_sensor(&s, &EARTH_ORBIT_TARGETS, &t, &geometry, &mut series);
+    let result = evaluate_sensor(
+        &s,
+        &EARTH_ORBIT_TARGETS,
+        &t,
+        (&geometry, &[Vec3::Z; 5]),
+        &mut series,
+    );
     let sun = &result.targets[0];
     let edges: Vec<_> = sun
         .windows
@@ -129,6 +135,7 @@ fn sun_pointing_sensor_sees_sun_only_when_lit() {
     let input = SensorFovInput {
         timeline,
         sensors: vec![sensor("PZ", Vec3::Z), sensor("MZ", -Vec3::Z)],
+        joints: Vec::new(),
     };
     let out = SensorFov::run(&input).unwrap();
     let sun = |i: usize| {
@@ -152,6 +159,7 @@ fn nadir_pointing_sensor_sees_earth() {
     let input = SensorFovInput {
         timeline: leo_timeline(nadir_pointing_z(), 0.5, 30.0),
         sensors: vec![sensor("DOWN", Vec3::Z), sensor("UP", -Vec3::Z)],
+        joints: Vec::new(),
     };
     let out = SensorFov::run(&input).unwrap();
     let earth = |i: usize| {
@@ -196,7 +204,13 @@ fn per_body_limit_judges_only_that_body() {
         channels: Vec::new(),
         shadows: Vec::new(),
     };
-    let r = evaluate_sensor(&s, &EARTH_ORBIT_TARGETS, &t, &geometry, &mut series);
+    let r = evaluate_sensor(
+        &s,
+        &EARTH_ORBIT_TARGETS,
+        &t,
+        (&geometry, &[Vec3::Z; 3]),
+        &mut series,
+    );
     assert_eq!(r.intrusion_fraction.value(), 1.0);
     let zero = Fraction::new(0.0);
     let by_body =
