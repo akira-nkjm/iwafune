@@ -64,44 +64,7 @@ export function GroundTrackMap({
     >
       <Graticule lon={m.lon} lat={m.lat} tick={m.tick} />
       <Coastline lines={coastline} />
-      {layers.map((l) => (
-        <g key={l.index} fill="none" strokeLinejoin="round" strokeLinecap="round">
-          {l.eclipses.map((e, k) => (
-            // 蝕の区間は軌跡の下に太い帯として敷く（本影は濃く、半影は淡く）
-            <polyline
-              // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-              key={k}
-              points={polyline(e.points)}
-              stroke={uiVar.ink}
-              strokeWidth={6}
-              opacity={e.kind === "umbra" ? 0.5 : 0.2}
-            />
-          ))}
-          {l.segments.map((seg, k) => (
-            <polyline
-              // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-              key={k}
-              points={polyline(seg)}
-              stroke={toneVar[l.tone]}
-              strokeWidth={1.75}
-            />
-          ))}
-          {l.visibility.map((station, i) => (
-            <g key={station.id} data-testid="station-visibility" stroke={toneVar[station.tone]}>
-              {station.segments.map((segment, j) => (
-                <polyline
-                  // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-                  key={j}
-                  points={polyline(segment)}
-                  strokeWidth={3.5}
-                  strokeDasharray="5 4"
-                  strokeDashoffset={i * 3}
-                />
-              ))}
-            </g>
-          ))}
-        </g>
-      ))}
+      <TrackLines layers={layers} />
       {footprints.map((f) => (
         <path
           key={f.id}
@@ -146,6 +109,48 @@ const Coastline = memo(function Coastline({ lines }: { lines: readonly (readonly
       strokeLinejoin="round"
     />
   );
+});
+
+/** 描く区間の軌跡・蝕の帯・地上局の可視の区間（時刻が進んでも描き直さないよう memo にする） */
+const TrackLines = memo(function TrackLines({ layers }: { layers: readonly TrackLayer[] }) {
+  return layers.map((l) => (
+    <g key={l.index} fill="none" strokeLinejoin="round" strokeLinecap="round">
+      {l.eclipses.map((e, k) => (
+        // 蝕の区間は軌跡の下に太い帯として敷く（本影は濃く、半影は淡く）
+        <polyline
+          // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+          key={k}
+          points={polyline(e.points)}
+          stroke={uiVar.ink}
+          strokeWidth={6}
+          opacity={e.kind === "umbra" ? 0.5 : 0.2}
+        />
+      ))}
+      {l.segments.map((seg, k) => (
+        <polyline
+          // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+          key={k}
+          points={polyline(seg)}
+          stroke={toneVar[l.tone]}
+          strokeWidth={1.75}
+        />
+      ))}
+      {l.visibility.map((station, i) => (
+        <g key={station.id} data-testid="station-visibility" stroke={toneVar[station.tone]}>
+          {station.segments.map((segment, j) => (
+            <polyline
+              // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+              key={j}
+              points={polyline(segment)}
+              strokeWidth={3.5}
+              strokeDasharray="5 4"
+              strokeDashoffset={i * 3}
+            />
+          ))}
+        </g>
+      ))}
+    </g>
+  ));
 });
 
 /** 格子線と、軸の目盛り・軸の名前 */

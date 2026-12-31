@@ -437,18 +437,19 @@ pub fn evidence_of(design: &Design, from: Option<&Provenance>, default: Option<&
     }
 }
 
-/// 書かれた姿勢を SI に直す（位置は m、回転は書かれたまま）。読めない値は 0 / 恒等とみなす（check が報告する）。
+/// 書かれた姿勢を SI に直す（位置は m、回転は書かれたまま）。読めない値と有限でない位置は 0 / 恒等とみなす（check が報告する）。
 pub fn pose_si(pose: Option<&Pose>) -> PoseSi {
     let Some(pose) = pose else {
         return PoseSi::IDENTITY;
     };
     let position = pose.position.as_ref().map_or([0.0; 3], |p| {
         let unit = crate::design::position_unit(p);
-        [
-            to_si(p.x, unit).unwrap_or(0.0),
-            to_si(p.y, unit).unwrap_or(0.0),
-            to_si(p.z, unit).unwrap_or(0.0),
-        ]
+        [p.x, p.y, p.z].map(|v| {
+            to_si(v, unit)
+                .ok()
+                .filter(|si| si.is_finite())
+                .unwrap_or(0.0)
+        })
     });
     let orientation = pose
         .orientation

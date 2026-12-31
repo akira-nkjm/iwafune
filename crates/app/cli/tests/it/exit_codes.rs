@@ -131,8 +131,8 @@ fn uncounted_mass_prevents_compliance_but_preserves_violation() {
     );
     let (_, after) = json_output(&root, &["budget", "mass"]);
     let dry_mass = |v: &serde_json::Value| v["total"]["si"].as_f64().unwrap();
-    // 質量 4 g と成長余裕 5% が合計から外れる。
-    assert!((dry_mass(&before) - dry_mass(&after) - 0.004 * 1.05).abs() < 1e-12);
+    // 部品は成長余裕 5 % 込みで減り、ハーネスの暫定見積もり（部品の 5 %）もその分だけ減る
+    assert!((dry_mass(&before) - dry_mass(&after) - 0.004 * (1.05 + 0.05)).abs() < 1e-12);
     assert_eq!(after["verdict"], "ok");
     let row = compliance_row(&root, "R_MASS");
     assert_eq!(row["reason"], "missing_inputs", "{row}");
