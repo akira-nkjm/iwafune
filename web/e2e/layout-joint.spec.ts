@@ -4,7 +4,15 @@ import { test } from "./fixtures";
 test("3D layout: turning a joint is a view only, and the placement can be edited again at the written pose", async ({
   page,
   gui,
+  project,
 }) => {
+  // 同じデモを使うほかのテスト（部品のページで関節を外す）のあとでも動くように、関節を CLI で書いてから読み直す
+  project.cli(
+    ...["part", "joint", "SAP_PY", "--axis", "0 1 0", "--law", "sun_tracking"],
+    ...["--track", "1 0 0", "--range=-90 .. 90 deg"],
+  );
+  await gui.settled();
+  await page.reload();
   await gui.open(gui.sidebar.getByTestId("nav-layout"));
   await gui.main
     .getByRole("complementary", { name: "Parts tree" })
