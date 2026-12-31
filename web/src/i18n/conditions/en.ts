@@ -233,8 +233,8 @@ export const conditionsEn: typeof conditionsJa = {
       },
       repeats:
         "The orbit is periodic, so one revolution is shown (the same orbit repeats through the phase).",
-      coarse: (turn: string) =>
-        `This orbit has many revolutions, so its points are about ${turn} apart around the central body, and the line is more angular than the real orbit.`,
+      coarse: (phase: string, turn: string) =>
+        `${phase}: this orbit has many revolutions, so its points are about ${turn} apart around the central body, and the line is more angular than the real orbit.`,
       caption3d: "The Earth grid, coastlines and ground stations rotate with the selected time.",
       captionTrack: "The coastlines are a coarse outline for orientation (Natural Earth 1:110m).",
       rotating: {
