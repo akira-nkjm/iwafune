@@ -1,9 +1,10 @@
 import { Html, Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
-import { memo, useMemo } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { DoubleSide, Quaternion, Vector3 } from "three";
 import type { RollRequest } from "@/kit/scene3d/CameraMover";
 import { SceneShell } from "@/kit/scene3d/SceneShell";
+import { screenRadius } from "@/kit/scene3d/screen-size";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Tone } from "@/lib/tone";
@@ -41,7 +42,7 @@ export interface ViewerSceneProps {
   marks?: readonly NamedPoint[];
   /** 中心の天体の球の半径（場面の座標。既定は 1 = 中心天体の半径）と、色（あれば塗りつぶし。日心の図の太陽）・名前 */
   central?: { radius: number; tone?: Tone; name?: string };
-  /** 中心のほかの天体（日心の図の惑星）。小さな球で描く */
+  /** 中心のほかの天体（日心の図の惑星）。画面の上で一定の大きさの球で描く */
   bodies?: readonly NamedPoint[];
   /** 場面の大きさに入れない天体（回転座標系の月。軌道の広がりよりずっと遠いことがある）。`bodies` と同じに描く */
   farBodies?: readonly NamedPoint[];
@@ -60,6 +61,11 @@ export interface ViewerSceneProps {
 /** 場面の外側（軌道の広がりに対する、太陽の矢印の長さと赤道面の円盤の半径の比） */
 const SUN_ARROW_RATIO = 1.3;
 const PLANE_RATIO = 1.1;
+/** 記号の画面の上の半径 [px]（平面の図の記号とそろえる） */
+const SATELLITE_PX = 5;
+const MARK_PX = 6;
+const BODY_PX = 4;
+const ORIGIN = new Float32Array(3);
 
 /**
  * 軌道の 3D 図: 中心天体（球と格子線）・赤道面・描く区間の軌道（蝕の区間は軌道の上に太い帯）・太陽の向き・衛星。
@@ -118,7 +124,22 @@ export function ViewerScene({
             // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
             <Line key={i} points={points as Vec3[]} color={ui.ink4} lineWidth={1} dashed />
           ))}
-          <Bodies bodies={farBodies} size={size} />
+          <Bodies bodies={farBodies} />
+          <Bodies bodies={bodies} />
+          {marks.map(({ name, position }, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+            <group key={i}>
+              <Glyph position={position} color={ui.ink} px={MARK_PX}>
+                <octahedronGeometry args={[1]} />
+              </Glyph>
+              <Name text={name} position={position} />
+            </group>
+          ))}
+          {satellite && (
+            <Glyph position={satellite.position} color={tone[satellite.tone]} px={SATELLITE_PX}>
+              <sphereGeometry args={[1, 16, 12]} />
+            </Glyph>
+          )}
         </>
       }
     >
@@ -151,17 +172,7 @@ export function ViewerScene({
           />
         ))}
       {central.name && <Name text={central.name} position={[0, 0, central.radius]} />}
-      <Bodies bodies={bodies} size={size} />
-      {marks.map(({ name, position }, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-        <group key={i}>
-          <mesh position={position}>
-            <octahedronGeometry args={[size * 0.025]} />
-            <meshBasicMaterial color={ui.ink} />
-          </mesh>
-          <Name text={name} position={position} />
-        </group>
-      ))}
+      <Anchors points={[...bodies, ...marks]} />
       {sight && (
         <Line
           // 実線と破線は材質が違うので、切り替わるときに作り直す
@@ -177,27 +188,54 @@ export function ViewerScene({
       {layers.map((l) => (
         <PathLines key={l.index} layer={l} ink={ui.ink} ink3={ui.ink3} color={tone[l.tone]} />
       ))}
-      {satellite && (
-        <mesh position={satellite.position}>
-          <sphereGeometry args={[size * 0.03, 16, 12]} />
-          <meshBasicMaterial color={tone[satellite.tone]} />
-        </mesh>
-      )}
     </SceneShell>
   );
 }
 
+/** 画面の上で一定の大きさの記号（`children` は半径 1 の形）。大きさは描く直前に決まる */
+function Glyph({
+  position,
+  color,
+  px,
+  children,
+}: {
+  position: Vec3;
+  color: string;
+  /** 画面の上の半径 [px] */
+  px: number;
+  children: ReactNode;
+}) {
+  const onBeforeRender = useMemo(() => screenRadius(px), [px]);
+  return (
+    <mesh position={position} frustumCulled={false} onBeforeRender={onBeforeRender}>
+      {children}
+      <meshBasicMaterial color={color} />
+    </mesh>
+  );
+}
+
 /** 天体の小さな球と名前 */
-function Bodies({ bodies, size }: { bodies: readonly NamedPoint[]; size: number }) {
+function Bodies({ bodies }: { bodies: readonly NamedPoint[] }) {
   const { ui } = useHex();
   return bodies.map(({ name, position }) => (
     <group key={name}>
-      <mesh position={position}>
-        <sphereGeometry args={[size * 0.02, 16, 12]} />
-        <meshBasicMaterial color={ui.ink3} />
-      </mesh>
+      <Glyph position={position} color={ui.ink3} px={BODY_PX}>
+        <sphereGeometry args={[1, 16, 12]} />
+      </Glyph>
       <Name text={name} position={position} />
     </group>
+  ));
+}
+
+/** 全体を収める範囲に位置だけを入れる、見えない点（記号は大きさが視点で変わるので、範囲に入れない） */
+function Anchors({ points }: { points: readonly NamedPoint[] }) {
+  return points.map(({ position }, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+    <points key={i} position={position} visible={false}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[ORIGIN, 3]} />
+      </bufferGeometry>
+    </points>
   ));
 }
 
