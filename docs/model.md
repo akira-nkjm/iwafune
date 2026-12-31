@@ -55,7 +55,7 @@ For an Earth orbit written as elements, `ltdn` sets the local time of the descen
 For an element orbit about any other body, `fune check` warns with `setting.not_applied` and analyses use the written `raan`, defaulting to 0°.
 This also applies to a phase's `[orbit]`.
 
-`source` is where the orbit comes from (`elements`, `transfer`, `state` or `libration`; `elements` if omitted and then **never written to the file**, so existing files are unchanged; the display name is `orbit_source` in labels.toml).
+`source` is where the orbit comes from (`elements`, `transfer`, `state`, `libration` or `table`; `elements` if omitted and then **never written to the file**, so existing files are unchanged; the display name is `orbit_source` in labels.toml).
 It is valid in `conditions/orbit.toml` and in a phase's `[orbit]` (§7.10), and it is edited with the existing ops only (`fune set conditions.orbit.source transfer`, `fune phase set-field <ID> orbit.source transfer`; there is no orbit field on the phase itself).
 Analyses read an orbit through `fune_projection::Context::trajectory` (state at a time, central body, epoch and the length of one cycle); only analyses that really need Kepler elements read `Context::orbit`.
 
@@ -136,9 +136,23 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - **Compatibility of the analysis JSON** (the `Trajectory` representation of analysis inputs and outputs, not a design file: `conditions/orbit.toml` has no `span_s` key, and adding one there is refused as an unknown key by every version): an older version reads a `source = "libration"` JSON but ignores its `span_s`, so a run there takes the phase or one-period span instead, and a result saved there drops the span.
   - Kepler-only analyses answer "Not applicable" as for `transfer` and `state`; the time-series analyses and `orbit.geometry` run. At the Sun–Earth L2 the Sun–probe–Earth angle is 0° and the Sun–Earth–probe angle 180° (Sun and Earth are on the same side of the probe), at L1 the reverse.
     Every analysis result carries an `orbit_model` note (the check key; verdict ok) saying that the orbit is a CR3BP orbit carried on the ephemeris and that station keeping is not estimated.
-- The settings tables (the orbit page and a phase's override dialog) list, for a source, the keys it uses even when they are not written (`OrbitSource::offered_keys`): `state` lists `epoch`, `central`, `position`, `velocity` and `span` and none of the Kepler elements; `libration` lists `epoch`, `primary`, `secondary`, `point`, `amplitude_z` and `branch`. A cell typed there is sent as text and read by the service (`orbit_field_type` / `/ops/from_text`; a vector is `1 0 0 km`); an unreadable value is shown under the cell.
-- Keys beside a source that it does not use get the warning `setting.not_applied`: for `transfer`, the Kepler elements, `epoch`, `central`, `propagator`, `[eclipse_season]`, `[decay]` and the state keys; for `state`, the Kepler-element keys (everything of `elements` except `epoch` and `central`), `propagator`, `[eclipse_season]`, `[decay]` and `maneuver`; for `libration`, the Kepler-element keys, `central`, the state keys and `maneuver` (the libration keys beside any other source too);
+- `source = "table"` takes the orbit from a table of states in `tables/` (§7.13; `sat_astro::orbit::TableSpec`, `Trajectory::Table`): a trajectory designed elsewhere, or an external ephemeris.
+
+  ```toml
+  [orbit]
+  source = "table"
+  table  = "CRUISE"          # tables/CRUISE.toml and tables/CRUISE.csv
+  ```
+
+  - The epoch, the origin body and the span come from the table, so `epoch`, `central` and `span` are not written here. Nothing is propagated: between the rows the state is interpolated (§7.13).
+  - The orbit is **one-off** and covers only the time range of the rows. **A time outside the rows is an error, never an extension**: a case whose `epoch` is outside them does not run. A phase's `duration` does not lengthen the orbit either (as for `state`); the analyses then look at the table's span.
+  - Kepler-only analyses answer "Not applicable" as for `transfer` and `state`; the time-series analyses and `orbit.geometry` run.
+  - A missing `table`, or one that cannot be used, is a missing input at `conditions.orbit.table` with the reason; the choices are the tables of the design.
+  - The table's `central` is also the departure body of the maneuvers that no earlier maneuver has moved to another body. While the design orbit's table is not chosen or cannot be read, that body is unknown: a `transfer` orbit that departs from it reports the same missing input, and `fune check` does not check the pair of bodies.
+- The settings tables (the orbit page and a phase's override dialog) list, for a source, the keys it uses even when they are not written (`OrbitSource::offered_keys`): `state` lists `epoch`, `central`, `position`, `velocity` and `span` and none of the Kepler elements; `libration` lists `epoch`, `primary`, `secondary`, `point`, `amplitude_z` and `branch`; `table` lists `table`. A cell typed there is sent as text and read by the service (`orbit_field_type` / `/ops/from_text`; a vector is `1 0 0 km`); an unreadable value is shown under the cell.
+- Keys beside a source that it does not use get the warning `setting.not_applied`: for `transfer`, the Kepler elements, `epoch`, `central`, `propagator`, `[eclipse_season]`, `[decay]` and the state keys; for `state`, the Kepler-element keys (everything of `elements` except `epoch` and `central`), `propagator`, `[eclipse_season]`, `[decay]` and `maneuver`; for `libration`, the Kepler-element keys, `central`, the state keys and `maneuver` (the libration keys beside any other source too); for `table`, every other orbit key (and `table` beside any other source);
   for `elements`, `maneuver` and the state keys (`position`, `velocity`, `span`). `span` must be positive and the components finite (`setting.range`), and the units must have the dimensions Length, Velocity and Time.
+  `table` must name an existing table whenever it is written (`ref.table`).
   `maneuver` must name an existing maneuver whenever it is written (`ref.maneuver`) and, for `transfer`, that maneuver must have a `[transfer]` (`orbit.maneuver_transfer`). A missing `maneuver` is not a check error but a missing input (`conditions.orbit.maneuver`),
   which offers the maneuvers with a dated transfer (`Fix::PickRef`).
 - `maneuver` is a reference to a maneuver (`RefSite::OrbitManeuver` for the design orbit, `RefSite::PhaseOrbitManeuver` for a phase orbit): renaming the maneuver rewrites both, and removing a maneuver they name is rejected by the check (`ref.maneuver`).
@@ -2414,7 +2428,7 @@ time,x,y,z,vx,vy,vz
 | `table.unusable` | error | a unit has the wrong dimension, `epoch` or a date cannot be read, or the times do not increase |
 | `table.velocity_mismatch` | warning | the change of position between two rows differs by more than 10% from what the velocities give: a wrong unit or column of the velocity, or rows too far apart |
 
-An orbit cannot select a table yet (#744).
+An orbit takes a table with `source = "table"` and `table = "<ID>"`, in `conditions/orbit.toml` or in a phase's `[orbit]` (§1).
 
 ## 8. Allocations and margin policy (budget/)
 

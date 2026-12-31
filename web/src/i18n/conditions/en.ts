@@ -142,6 +142,7 @@ export const conditionsEn: typeof conditionsJa = {
         transfer: "Transfer",
         state: "State vector",
         libration: "Libration point",
+        table: "Table of states",
       },
       period: "Period",
       altitude: "Altitude",

@@ -24,6 +24,10 @@ source?: OrbitSource | null,
  */
 maneuver?: string | null, 
 /**
+ * `source = "table"` の軌道の表（`tables/<ID>`。時刻ごとの状態）。元期・中心天体・期間は表が決める
+ */
+table?: string | null, 
+/**
  * 元期（ISO 8601、UTC。例: `"2027-04-01T00:00:00Z"`）
  */
 epoch?: string | null, propagator?: OrbitPropagatorKind | null, 

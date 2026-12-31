@@ -55,7 +55,7 @@ API の `AnalysisInfo.area` は `{ "kind": "system", "value": "power" }` また�
 地球以外の要素軌道では、`fune check` が `setting.not_applied` で警告し、解析は明示した `raan` を使います。省略時の既定値は 0° です。
 フェーズの `[orbit]` にも同じ規則が適用されます。
 
-`source` は軌道の出どころです（`elements`、`transfer`、`state`、`libration`。省略すると `elements` で、その場合は**ファイルに書き出しません**。既存のファイルは変わりません。表示名は labels.toml の `orbit_source`）。
+`source` は軌道の出どころです（`elements`、`transfer`、`state`、`libration`、`table`。省略すると `elements` で、その場合は**ファイルに書き出しません**。既存のファイルは変わりません。表示名は labels.toml の `orbit_source`）。
 `conditions/orbit.toml` と、フェーズの `[orbit]`（§7.10）で有効です。編集は既存の Op だけで行います（`fune set conditions.orbit.source transfer`、`fune phase set-field <ID> orbit.source transfer`。フェーズ自体に軌道のフィールドはありません）。
 解析は `fune_projection::Context::trajectory`（ある時刻の状態、中心天体、エポック、1 周期の長さ）を通して軌道を読みます。ケプラー要素が本当に要る解析だけが `Context::orbit` を読みます。
 
@@ -136,9 +136,23 @@ maneuver = "MARS_TRANSFER"    # a maneuver with a dated [transfer] (§7.7)
   - **解析用 JSON の互換性**（解析の入力と出力にある `Trajectory` の表現の話で、設計のファイルではありません。`conditions/orbit.toml` に `span_s` のキーは無く、そこに足すとどの版でも未知のキーとして拒みます）: 旧版は `source = "libration"` の JSON を読めますが `span_s` を無視します。期間を持つ JSON を旧版で実行すると、フェーズの期間または 1 周期が使われ、旧版で保存した結果では期間が消えます。
   - ケプラー専用の解析は`transfer` や `state` と同じく「適用外」と答えます。時系列の解析と `orbit.geometry` は動きます。Sun–Earth L2 では、太陽–探査機–地球の角度は 0°、太陽–地球–探査機の角度は 180° で（太陽と地球は探査機から見て同じ側）、L1 ではその逆です。
     すべての解析結果に `orbit_model` の注記（検査キー。判定は ok）が付き、軌道が暦に載せた CR3BP 軌道で、軌道維持は推定していないことを述べます。
-- 設定のテーブル（軌道ページとフェーズの上書きダイアログ）は、source ごとに、書かれていなくてもその source が使うキーを挙げます（`OrbitSource::offered_keys`）。`state` は `epoch`、`central`、`position`、`velocity`、`span` を挙げ、ケプラー要素は 1 つも挙げません。`libration` は `epoch`、`primary`、`secondary`、`point`、`amplitude_z`、`branch` を挙げます。そこで入力したセルは文字列として送られ、サービスが読みます（`orbit_field_type` / `/ops/from_text`。ベクトルは `1 0 0 km`）。読めない値はセルの下に表示されます。
-- source が使わないキーが並んでいると、警告 `setting.not_applied` になります。`transfer` ではケプラー要素、`epoch`、`central`、`propagator`、`[eclipse_season]`、`[decay]`、state のキーです。`state` ではケプラー要素のキー（`elements` のうち `epoch` と `central` を除くすべて）、`propagator`、`[eclipse_season]`、`[decay]`、`maneuver` です。`libration` ではケプラー要素のキー、`central`、state のキー、`maneuver` です（libration のキーはほかのどの source に並んでも同じです）。
+- `source = "table"` は、`tables/` の状態の表から軌道を取ります（§7.13。`sat_astro::orbit::TableSpec`、`Trajectory::Table`）。ほかの道具で設計した軌道や、外部の暦を使うためのものです。
+
+  ```toml
+  [orbit]
+  source = "table"
+  table  = "CRUISE"          # tables/CRUISE.toml and tables/CRUISE.csv
+  ```
+
+  - 元期、原点の天体、期間は表が決めるので、`epoch`、`central`、`span` はここに書きません。伝播はせず、行の間の状態は補間します（§7.13）。
+  - 軌道は **1 回限り**で、行の時刻の範囲だけにあります。**行の範囲の外の時刻はエラーで、延長はしません**。`epoch` が表の外にあるケースは実行できません。フェーズの `duration` が表より長くても軌道は延びず（`state` と同じ）、解析は表の期間を見ます。
+  - ケプラー専用の解析は `transfer` や `state` と同じく「適用外」と答えます。時系列の解析と `orbit.geometry` は動きます。
+  - `table` が無いか、指した表が使えないときは、理由を付けた入力不足（`conditions.orbit.table`）になります。選択肢は設計にある表です。
+  - 表の `central` は、前のマヌーバが中心天体を替えていないマヌーバの出発の天体にもなります。設計の軌道の表が未指定か読めないあいだは、出発の天体が分かりません。そこから出発する `transfer` の軌道は同じ入力不足になり、`fune check` は天体の組を検査しません。
+- 設定のテーブル（軌道ページとフェーズの上書きダイアログ）は、source ごとに、書かれていなくてもその source が使うキーを挙げます（`OrbitSource::offered_keys`）。`state` は `epoch`、`central`、`position`、`velocity`、`span` を挙げ、ケプラー要素は 1 つも挙げません。`libration` は `epoch`、`primary`、`secondary`、`point`、`amplitude_z`、`branch` を挙げます。`table` は `table` を挙げます。そこで入力したセルは文字列として送られ、サービスが読みます（`orbit_field_type` / `/ops/from_text`。ベクトルは `1 0 0 km`）。読めない値はセルの下に表示されます。
+- source が使わないキーが並んでいると、警告 `setting.not_applied` になります。`transfer` ではケプラー要素、`epoch`、`central`、`propagator`、`[eclipse_season]`、`[decay]`、state のキーです。`state` ではケプラー要素のキー（`elements` のうち `epoch` と `central` を除くすべて）、`propagator`、`[eclipse_season]`、`[decay]`、`maneuver` です。`libration` ではケプラー要素のキー、`central`、state のキー、`maneuver` です（libration のキーはほかのどの source に並んでも同じです）。`table` では、軌道のほかのすべてのキーです（`table` のキーはほかのどの source に並んでも同じです）。
   `elements` では `maneuver` と state のキー（`position`、`velocity`、`span`）です。`span` は正で、成分は有限でなければならず（`setting.range`）、単位の次元は Length、Velocity、Time でなければなりません。
+  `table` は、書かれているときは必ず既存の表を名指さなければなりません（`ref.table`）。
   `maneuver` は、書かれているときは必ず既存のマヌーバを名指さなければならず（`ref.maneuver`）、`transfer` ではそのマヌーバが `[transfer]` を持たなければなりません（`orbit.maneuver_transfer`）。`maneuver` が無いのは check のエラーではなく入力不足（`conditions.orbit.maneuver`）で、
   日付つきの遷移を持つマヌーバが選択肢として挙がります（`Fix::PickRef`）。
 - `maneuver` はマヌーバへの参照です（設計の軌道は `RefSite::OrbitManeuver`、フェーズの軌道は `RefSite::PhaseOrbitManeuver`）。マヌーバの名前を変えると両方が書き換わり、それらが名指すマヌーバの削除は check が拒否します（`ref.maneuver`）。
@@ -2384,7 +2398,7 @@ time,x,y,z,vx,vy,vz
 | `table.unusable` | error | 単位の次元が違う、`epoch` か日時を読めない、または時刻が昇順でない |
 | `table.velocity_mismatch` | warning | 2 つの行の間の位置の変化が、速度から求めた移動と 10% を超えて違う。速度の単位か列の誤り、または行の間隔が粗すぎる |
 
-軌道の設定から表を選ぶことは、まだできません（#744）。
+軌道は、`conditions/orbit.toml` またはフェーズの `[orbit]` の `source = "table"` と `table = "<ID>"` で表を使います（§1）。
 
 ## 8. 配分とマージンの方針（budget/）
 
