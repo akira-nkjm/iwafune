@@ -1,4 +1,5 @@
-//! 表のデータ（`tables/<ID>.toml` と `tables/<ID>.csv`）の読み込み。**表の CSV の書き方を決めるのはここだけ**。
+//! 表のデータ（`tables/<ID>.toml` と `tables/<ID>.csv`）の読み込み。**表の CSV の書き方を決めるのはここだけ**
+//! （書き出し `crate::write::table` も、ここの見出しと上限を使う）。
 //!
 //! 1 行目が見出しで、列は名前で探す（並びは自由。知らない列は読まない）。空行と `#` で始まる行は飛ばす。
 //! 引用符は使えない（数値と日時だけの表なので要らない）。誤りはファイルと行を付けた診断にし、1 つでもあれば行を渡さない
@@ -11,11 +12,11 @@ use fune_model::id::Id;
 use std::sync::Arc;
 
 /// 時刻の列の見出し。
-const TIME: &str = "time";
+pub(crate) const TIME: &str = "time";
 /// 位置と速度の列の見出し。
-const COMPONENTS: [&str; 6] = ["x", "y", "z", "vx", "vy", "vz"];
+pub(crate) const COMPONENTS: [&str; 6] = ["x", "y", "z", "vx", "vy", "vz"];
 /// 行の数の上限（解析の入力ごとに表を持つので、大きすぎる表は間引いてもらう）。
-const MAX_ROWS: usize = 100_000;
+pub(crate) const MAX_ROWS: usize = 100_000;
 /// 1 つのファイルで知らせる行の誤りの数。
 const MAX_REPORTED: usize = 5;
 

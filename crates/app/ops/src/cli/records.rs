@@ -34,6 +34,17 @@ pub(super) fn record_op(op: &Op) -> Option<Vec<String>> {
         Op::RenameGroundStation { id, to } => {
             Cmd::new(&["fune", "ground", "rename", id, to]).done()
         }
+        Op::ImportTable {
+            table,
+            file,
+            segment,
+            replace,
+            ..
+        } => Cmd::new(&["fune", "table", "import", table.id.as_str(), file])
+            .flag("label", table.label.as_deref())
+            .flag("segment", segment.map(|n| n.to_string()).as_deref())
+            .switch("replace", *replace)
+            .done(),
         Op::RenameAttribute { id, to } => Cmd::new(&["fune", "attr", "rename", id, to]).done(),
         Op::RenameKind { id, to } => Cmd::new(&["fune", "kind", "rename", id, to]).done(),
         _ => return None,
