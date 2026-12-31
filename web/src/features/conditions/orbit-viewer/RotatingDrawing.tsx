@@ -1,7 +1,8 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo } from "react";
 import type { OrbitView, OrbitViewRotatingFrame } from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { rotatingAxes } from "./axis-ends";
+import type { TimeWindow } from "./drawn-span";
 import { EquiPlane } from "./EquiPlane";
 import { type Fit, fitKey, fittedLayers } from "./fit";
 import { reach } from "./heliocentric-model";
@@ -17,7 +18,8 @@ import {
   rotatingPath,
   toPlane,
 } from "./rotating-model";
-import { eclipseAt, isMuted, orbitLayers, phaseTone, scale3, type Vec3, vecAt } from "./view-model";
+import { useWindowedLayers } from "./use-windowed-layers";
+import { eclipseAt, isMuted, phaseTone, scale3, type Vec3, vecAt } from "./view-model";
 
 interface DrawingProps {
   view: OrbitView;
@@ -26,6 +28,8 @@ interface DrawingProps {
   current: number | null;
   t: number;
   fit: Fit;
+  /** 時刻を動かす区間を濃く描く範囲（全体なら null） */
+  within: TimeWindow | null;
   companion: boolean;
   /** 図の右上の、視点の操作の帯の隣に置くもの */
   tools?: ReactNode;
@@ -51,7 +55,7 @@ function shownPaths(view: OrbitView, frame: OrbitViewRotatingFrame, enabled: rea
   });
 }
 
-function Plane({ view, frame, enabled, current, t, fit, companion, tools }: DrawingProps) {
+function Plane({ view, frame, enabled, current, t, fit, within, companion, tools }: DrawingProps) {
   const m = useT().conditions.viewer;
   const origin = originOf(frame);
   const partner = partnerOf(frame);
@@ -59,10 +63,8 @@ function Plane({ view, frame, enabled, current, t, fit, companion, tools }: Draw
     () => (companion ? companionsOf(frame).map((b) => toPlane(b.path?.position_m ?? [])) : []),
     [frame, companion],
   );
-  const layers = useMemo(
-    () => orbitLayers(shownPaths(view, frame, enabled), view.eclipses, toPlane, current),
-    [view, frame, enabled, current],
-  );
+  const paths = useMemo(() => shownPaths(view, frame, enabled), [view, frame, enabled]);
+  const { layers, drawn } = useWindowedLayers(paths, view.eclipses, toPlane, current, within);
   const bounds = useMemo(
     () =>
       planeBounds(
@@ -97,7 +99,7 @@ function Plane({ view, frame, enabled, current, t, fit, companion, tools }: Draw
         testPrefix="rotating"
         label={m.rotating.plane}
         axes={{ x: m.rotating.axisX, y: m.rotating.axisY }}
-        layers={layers}
+        layers={drawn}
         rings={rings}
         marks={marks}
         origin={{
@@ -127,16 +129,14 @@ function Plane({ view, frame, enabled, current, t, fit, companion, tools }: Draw
   );
 }
 
-function Space({ view, frame, enabled, current, t, fit, companion, tools }: DrawingProps) {
+function Space({ view, frame, enabled, current, t, fit, within, companion, tools }: DrawingProps) {
   const m = useT().conditions.viewer;
   const origin = originOf(frame);
   const radius = origin?.radius.si ?? 0;
   const k = radius > 0 ? 1 / radius : 1;
   const paths = useMemo(() => shownPaths(view, frame, enabled), [view, frame, enabled]);
-  const layers = useMemo(
-    () => orbitLayers(paths, view.eclipses, (points) => scale3(points, k), current),
-    [paths, view.eclipses, k, current],
-  );
+  const scaled = useCallback((points: readonly Vec3[]) => scale3(points, k), [k]);
+  const { layers, drawn } = useWindowedLayers(paths, view.eclipses, scaled, current, within);
   const rings = useMemo(
     () =>
       companion
@@ -168,7 +168,7 @@ function Space({ view, frame, enabled, current, t, fit, companion, tools }: Draw
       className="relative min-h-0 flex-1 overflow-hidden rounded-control border border-line"
     >
       <LazySpaceView
-        layers={layers}
+        layers={drawn}
         extent={extent}
         graticule={false}
         axes={rotatingAxes(frame, m)}

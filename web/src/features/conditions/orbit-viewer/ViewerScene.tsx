@@ -10,6 +10,7 @@ import { screenRadius } from "@/kit/scene3d/screen-size";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Tone } from "@/lib/tone";
+import { layerKey, layerOpacity } from "./EquiPlane";
 import { type Fit, fittedLayers } from "./fit";
 import { graticuleLines } from "./graticule";
 import type { SurfaceOverlay } from "./overlay-model";
@@ -23,6 +24,8 @@ export interface PathLayer {
   points: readonly Vec3[];
   /** 時刻を動かす区間でないので、細く淡く描く */
   muted: boolean;
+  /** 「描く期間」の外も含む期間の全体で、細く淡く描く（`muted` と違い、図の縮尺はこれにも合わせる） */
+  outside?: boolean;
   /** 軌道の上の蝕の区間（本影・半影） */
   eclipses: readonly EclipseLine<Vec3>[];
 }
@@ -120,7 +123,7 @@ export function ViewerScene({
   );
   const fitted = fittedLayers(layers, fit);
   const pathLines = (l: PathLayer) => (
-    <PathLines key={l.index} layer={l} ink={ui.ink} ink3={ui.ink3} color={tone[l.tone]} />
+    <PathLines key={layerKey(l)} layer={l} ink={ui.ink} ink3={ui.ink3} color={tone[l.tone]} />
   );
   const ringLines = rings.map((points, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
@@ -287,9 +290,6 @@ function Name({ text, position }: { text: string; position: Vec3 }) {
   );
 }
 
-/** 時刻を動かす区間でない軌道の濃さ */
-const MUTED = 0.45;
-
 /** 区間の軌道の線と、蝕の区間の帯（本影は濃く、半影は淡く）。時刻が進んでも作り直さないよう memo にする */
 const PathLines = memo(function PathLines({
   layer,
@@ -302,6 +302,8 @@ const PathLines = memo(function PathLines({
   ink: string;
   ink3: string;
 }) {
+  const opacity = layerOpacity(layer) ?? 1;
+  const pale = opacity < 1;
   return (
     <>
       {layer.eclipses.map((e, i) => (
@@ -312,18 +314,18 @@ const PathLines = memo(function PathLines({
           color={e.kind === "umbra" ? ink : ink3}
           lineWidth={e.kind === "umbra" ? 7 : 6}
           transparent
-          opacity={(e.kind === "umbra" ? 0.55 : 0.3) * (layer.muted ? MUTED : 1)}
+          opacity={(e.kind === "umbra" ? 0.55 : 0.3) * opacity}
           depthWrite={false}
         />
       ))}
       <Line
         // 透明の有無は材質を作るときに決まるので、切り替わるときに作り直す
-        key={layer.muted ? "muted" : "chosen"}
+        key={pale ? "pale" : "chosen"}
         points={layer.points}
         color={color}
-        lineWidth={layer.muted ? 1 : 2}
-        transparent={layer.muted}
-        opacity={layer.muted ? MUTED : 1}
+        lineWidth={pale ? 1 : 2}
+        transparent={pale}
+        opacity={opacity}
       />
     </>
   );

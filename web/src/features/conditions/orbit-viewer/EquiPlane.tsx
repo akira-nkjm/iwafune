@@ -20,6 +20,8 @@ export interface PlaneLayer {
   points: readonly Pt[];
   /** 時刻を動かす区間でないので、細く淡く描く */
   muted: boolean;
+  /** 「描く期間」の外も含む期間の全体で、細く淡く描く（`muted` と違い、図の縮尺はこれにも合わせる） */
+  outside?: boolean;
   eclipses: readonly EclipseLine<Pt>[];
 }
 
@@ -78,8 +80,21 @@ const MIN_PLOT = 40;
 /** 目盛りの間隔のめやす [px]（文字が隣と重ならない間隔） */
 const TICK_PX = { x: 130, y: 80 };
 const FONT = 11;
-/** 時刻を動かす区間でない軌跡の濃さ */
+/** 時刻を動かす区間でない軌跡の濃さと、「描く期間」の外の軌跡の濃さ */
 export const MUTED_OPACITY = 0.45;
+export const OUTSIDE_OPACITY = 0.35;
+
+/** 層の濃さ（濃く描く層は undefined） */
+export function layerOpacity(l: { muted: boolean; outside?: boolean }): number | undefined {
+  if (l.outside) return OUTSIDE_OPACITY;
+  return l.muted ? MUTED_OPACITY : undefined;
+}
+
+/** 層の key（時刻を動かす区間は、期間の全体と「描く期間」の中の 2 つの層になる） */
+export function layerKey(l: { index: number; outside?: boolean }): string {
+  return `${l.index}${l.outside ? "-outside" : ""}`;
+}
+
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** 窓 `w` のときの、長さ 1 m の図の長さと、位置 [m] → 図の座標 */
@@ -290,7 +305,7 @@ const PlaneLines = memo(function PlaneLines({
         />
       ))}
       {layers.map((l) => (
-        <g key={l.index} opacity={l.muted ? MUTED_OPACITY : undefined}>
+        <g key={layerKey(l)} opacity={layerOpacity(l)}>
           {l.eclipses.map((e, i) => (
             <polyline
               // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
@@ -305,7 +320,7 @@ const PlaneLines = memo(function PlaneLines({
             data-testid={`${testPrefix}-path`}
             points={line(l.points)}
             stroke={toneVar[l.tone]}
-            strokeWidth={l.muted ? 1 : 1.75}
+            strokeWidth={l.muted || l.outside ? 1 : 1.75}
           />
         </g>
       ))}

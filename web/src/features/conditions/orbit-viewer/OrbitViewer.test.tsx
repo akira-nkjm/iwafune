@@ -375,6 +375,31 @@ describe("軌道ビューアのタブ", () => {
     expect(button(render(many, { time: 4000 }), m.time.forward)).toContain('disabled=""');
   });
 
+  it("描く期間を選べるのは何周もする 1 回限りの軌道だけ。範囲の外は淡く残し、図の縮尺は変えない", () => {
+    const once = render(orbitViewFixture);
+    expect(once).toContain(m.time.drawn.oneRevolution);
+    expect(once).not.toContain(`<option value="five"`);
+
+    const [first] = orbitViewFixture.phases;
+    if (!first?.path) throw new Error("the fixture has no path");
+    const path = { ...first.path, repeats: false, revolution_starts_s: [0, 1500, 3000] };
+    const many = { ...orbitViewFixture, phases: [{ ...first, path }] };
+    const at = (span: "all" | "one", time: number) =>
+      render(many, { mode: "space", dim: "plane", span, time });
+    const lines = (html: string) =>
+      [...html.matchAll(/data-testid="inertial-path"[^>]*points="([^"]*)"/g)].map((x) => x[1]);
+    const whole = lines(at("all", 2000));
+    expect(whole).toHaveLength(1);
+    expect(at("all", 2000)).not.toContain('data-testid="time-band-drawn"');
+    // 全体の線は同じ座標のまま（縮尺が変わらない）で、時刻のまわりの 1 周が重なる
+    const early = lines(at("one", 1000));
+    const late = lines(at("one", 3000));
+    expect(early[0]).toBe(whole[0]);
+    expect(late[0]).toBe(whole[0]);
+    expect(early[1]).not.toBe(late[1]);
+    expect(at("one", 2000)).toContain('data-testid="time-band-drawn"');
+  });
+
   it("地球まわりと日心の両方があれば、一覧を中心天体ごとに分け、描く中心天体は選んだフェーズで決まる", () => {
     const html = render(helioMissionFixture);
     expect(html.match(/data-testid="phase-group"/g)).toHaveLength(2);

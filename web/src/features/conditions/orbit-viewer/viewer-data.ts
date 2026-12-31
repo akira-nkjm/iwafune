@@ -3,9 +3,9 @@
  * 3D の座標は中心天体の半径を 1 とした値（API の位置 [m] を半径で割る）。時刻は区間の始めからの秒。
  */
 import type { OrbitView, OrbitViewFrame } from "@/api/types";
+import { eclipsesWithin, type TimeWindow } from "./drawn-span";
 import type { TrackLayer } from "./GroundTrackMap";
 import { stationTone } from "./overlay-model";
-import type { PathLayer } from "./ViewerScene";
 import {
   bodiesOf,
   bodyOf,
@@ -15,7 +15,6 @@ import {
   isMuted,
   type LonLat,
   missionTime,
-  orbitLayers,
   phaseTone,
   scale3,
   subSatellitePoint,
@@ -31,27 +30,24 @@ export function centralRadius(view: OrbitView, frame: OrbitViewFrame): number | 
   return r !== undefined && r > 0 ? r : null;
 }
 
-/** 3D の軌道の層（描く区間ごと。半径を 1 とした座標） */
-export function pathLayers(
-  view: OrbitView,
-  enabled: readonly number[],
-  radius: number,
-  current: number | null,
-): PathLayer[] {
-  const k = 1 / radius;
-  const paths = enabled.flatMap((index) => {
+/** 描く区間の軌道（サンプルのある区間だけ） */
+export function phasePaths(view: OrbitView, enabled: readonly number[]) {
+  return enabled.flatMap((index) => {
     const path = view.phases[index]?.path;
     return path ? [{ index, path }] : [];
   });
-  return orbitLayers(paths, view.eclipses, (points) => scale3(points, k), current);
 }
 
-/** 地上軌跡の層（描く区間ごと。軌跡の無い区間は出さない） */
+/**
+ * 地上軌跡の層（描く区間ごと。軌跡の無い区間は出さない）。範囲 `within` があれば、時刻を動かす区間は全体を淡く（軌跡だけ）、
+ * 範囲の中の軌跡・蝕・可視を濃く重ねる。
+ */
 export function trackLayers(
   view: OrbitView,
   enabled: readonly number[],
   showStations: boolean,
   current: number | null,
+  within: TimeWindow | null = null,
 ): TrackLayer[] {
   const order = currentLast(
     enabled.map((index) => ({ index })),
@@ -61,19 +57,25 @@ export function trackLayers(
     const phase = view.phases[index];
     const track = phase?.ground_track;
     if (!track) return [];
+    const w = index === current ? within : null;
+    const line = { index, muted: isMuted(index, current), tone: phaseTone(index) };
+    const whole = track.segments as LonLat[][];
     return [
+      ...(w ? [{ ...line, outside: true, segments: whole, eclipses: [], visibility: [] }] : []),
       {
-        index,
-        muted: isMuted(index, current),
-        tone: phaseTone(index),
-        segments: track.segments as LonLat[][],
-        eclipses: eclipseLinesTrack(track, view.eclipses, index),
+        ...line,
+        segments: w ? trackLinesBetween(track, w.from, w.to) : whole,
+        eclipses: eclipseLinesTrack(track, eclipsesWithin(view.eclipses, w), index),
         visibility: showStations
           ? (phase?.earth_overlay?.visibility ?? []).map((station) => ({
               id: station.station_id,
               tone: stationTone(view.stations.findIndex((s) => s.id === station.station_id)),
               segments: station.intervals.flatMap((iv) =>
-                trackLinesBetween(track, iv.start_s, iv.end_s),
+                trackLinesBetween(
+                  track,
+                  Math.max(iv.start_s, w?.from ?? iv.start_s),
+                  Math.min(iv.end_s, w?.to ?? iv.end_s),
+                ),
               ),
             }))
           : [],
