@@ -7,6 +7,7 @@ import { fixture, qv } from "@/test/fixture";
 import { LightingSwitch } from "./ModesMatrix";
 import { ModesTable } from "./ModesTable";
 import { modeLevels } from "./matrix";
+import { foldGroups } from "./matrix-fold";
 import { matrixGroups } from "./matrix-rows";
 
 // 見出しのメニューへ渡る下書きの有無を見るため、本物を呼びつつ渡された props を控える
@@ -71,6 +72,7 @@ function render(
   system?: System,
   footer = false,
   drafted: (mode: string) => boolean = () => false,
+  folded: ReadonlySet<string> = new Set(),
 ) {
   const qc = new QueryClient();
   qc.setQueryData(["design", "defs"], fixture.defs);
@@ -79,14 +81,11 @@ function render(
     <QueryClientProvider client={qc}>
       <ModesTable
         modes={fixture.modes.modes}
-        groups={matrixGroups(
-          fixture,
-          new Map(),
-          system ? view : null,
-          getT().modes,
-          eclipse,
-          system,
+        groups={foldGroups(
+          matrixGroups(fixture, new Map(), system ? view : null, getT().modes, eclipse, system),
+          folded,
         )}
+        onFold={() => {}}
         view={{ data: view, pending: false, updating: false }}
         system={system}
         levels={modeLevels(fixture.defs, system)}
@@ -150,6 +149,20 @@ describe("系別のモードの行列", () => {
       expect(html).not.toContain(getT().modes.durationAdd);
     }
   });
+});
+
+it("たたんだサブシステムは部品の行を出さず、見出しの行に部品の数とモードごとのオンの数を出す", () => {
+  const tm = getT().modes;
+  const open = render(false, undefined, true);
+  expect(open).toContain("RW_X");
+  expect(open).not.toContain(tm.foldedParts(1));
+  const html = render(false, undefined, true, () => false, new Set(["aocs"]));
+  expect(html).not.toContain("RW_X");
+  expect(html).toContain("PCDU");
+  expect(html).toContain(tm.foldedParts(1));
+  expect(html).toContain(tm.foldedOn(1, 1));
+  // 足もとの合計は、たたんでも変わらない
+  expect(html).toContain("15 W");
 });
 
 it("未保存の編集があるモードの見出しのメニューには、下書きありとして渡す（名前の変更を無効にする）", () => {
