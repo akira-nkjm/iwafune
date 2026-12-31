@@ -4,10 +4,11 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use fune_model::resolve::{JointSi, JointTravel, PoseSi, Resolved};
 use fune_model::{Target, design::JointLaw};
-use sat_analysis::power::solar::{SolarJointLaw, SolarJointRange, fixed_angle_allowed};
+use sat_analysis::joint::{SolarJointLaw, SolarJointRange, ThermalJoint, fixed_angle_allowed};
 use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Quat, Vec3};
 use sat_units::typed::{Angle, Qty};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 部品の機体座標での原点の位置 [m] と姿勢（部品 → 機体）。部品が無ければ None。取付の根は自分の `[pose]`
 /// （書かれていなければ原点・恒等）。
@@ -142,7 +143,7 @@ pub(crate) fn joint_motion(
 /// （`fixed` の関節が無い・角度が 0）。連鎖した関節は近いほうから順に重ねる。`sun_tracking` の関節は動かさない（角度 0）。
 /// 読めない角度・ゼロの軸・範囲の外の角度は、関節を持つ部品を名指しして不足入力に記録し、その関節を重ねない。
 /// **質量特性と姿勢の解析で `fixed` の角度の姿勢を決めるのはここだけ**（質量特性の見出し・可動範囲の走査の支点と軸・スラスタ・箱が共有する。
-/// 電源と熱は、追尾の関節と合わせて解析の側で姿勢を合成する）。
+/// 電源・熱・センサの視野は、追尾の関節と合わせて解析の側で姿勢を合成する）。
 pub(crate) fn fixed_motion(
     ctx: &Context<'_>,
     part: &str,
@@ -196,4 +197,39 @@ pub(crate) fn joint_range(
             None
         }
     }
+}
+
+/// `parts` を動かす関節と、その親の関節（関節を持つ部品の ID 順）。熱の外部入熱とセンサの視線（`aocs.sensor_fov`）が共有する。
+pub(crate) fn joints_of(
+    ctx: &Context<'_>,
+    parts: BTreeSet<&str>,
+    m: &mut MissingInputs,
+) -> Vec<ThermalJoint> {
+    let mut moved: BTreeMap<_, (Option<&str>, Vec<String>)> = BTreeMap::new();
+    for part in parts {
+        let chain = moving_joints(ctx.mounted(part), part);
+        for (i, &id) in chain.iter().enumerate() {
+            let (_, attached) = moved
+                .entry(id)
+                .or_insert_with(|| (chain.get(i + 1).copied(), Vec::new()));
+            if i == 0 {
+                attached.push(part.to_owned());
+            }
+        }
+    }
+    moved
+        .into_iter()
+        .filter_map(|(id, (parent, parts))| {
+            let (pivot, axis, law, range) = joint_motion(ctx, id, m)?;
+            Some(ThermalJoint {
+                id: id.to_owned(),
+                parent: parent.map(str::to_owned),
+                pivot,
+                axis,
+                law,
+                range,
+                parts,
+            })
+        })
+        .collect()
 }

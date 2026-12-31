@@ -4,7 +4,7 @@ import type { SolarJointRange } from "./SolarJointRange";
 import type { Vec3 } from "./Vec3";
 
 /**
- * 外面または影の箱を動かす関節。軸・支点・追尾方向は、書かれた姿勢の機体座標系。
+ * 外面・影の箱・センサを動かす関節。軸・支点・追尾方向は、書かれた姿勢の機体座標系。
  */
 export type ThermalJoint = { id: string, 
 /**
