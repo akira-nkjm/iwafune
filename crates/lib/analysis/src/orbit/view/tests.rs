@@ -419,3 +419,20 @@ fn the_revolution_time_is_the_period_or_the_mean_of_the_turns() {
     let v = leg_view(&many_revolutions(0.7, 0.8)).expect("view");
     assert_eq!(v.path.revolution_s, None);
 }
+
+/// 近点が 7000 km・離心率 0.7 の軌道を 40.5 周する: 境はケプラーの周期ごとで、最後の周回は半分で終わる。
+#[test]
+fn revolutions_start_every_period() {
+    let v = leg_view(&many_revolutions(0.7, 40.5)).expect("view");
+    let starts = &v.path.revolution_starts_s;
+    let period = v.path.span_s / 40.5;
+    assert_eq!(starts.len(), 41);
+    for (k, t) in starts.iter().enumerate() {
+        // 走査の刻みの間は線形補間なので、周期の 1/1000 まで合う
+        assert!((t - k as f64 * period).abs() < 1e-3 * period, "{k}: {t}");
+    }
+    // 繰り返す軌道は代表の 1 周だけで、1 周に満たない軌道も 1 つ
+    let one = |orbit: &Trajectory| leg_view(orbit).expect("view").path.revolution_starts_s;
+    assert_eq!(one(&leo(550e3, 97.6)), [0.0]);
+    assert_eq!(one(&many_revolutions(0.7, 0.5)), [0.0]);
+}

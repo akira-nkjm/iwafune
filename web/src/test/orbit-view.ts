@@ -44,6 +44,7 @@ export const earthPhase: OrbitViewPhase = {
     repeats: true,
     coarse_turn: null,
     revolution_s: 4000,
+    revolution_starts_s: [0],
   },
   // 経度は東向きに進み、1000〜2000 s の間に ±180° をまたぐ（境の点は同じ時刻 1500 s）
   ground_track: {
@@ -70,6 +71,7 @@ export const earthPhase: OrbitViewPhase = {
       "2031-05-02T00:50:00Z",
       "2031-05-02T01:06:40Z",
     ],
+    altitude: ["620 km", "625 km", "630 km", "625 km", "620 km"],
     distances: null,
   },
   earth_overlay: {
@@ -288,6 +290,7 @@ const cruisePhase: OrbitViewPhase = {
     repeats: false,
     coarse_turn: null,
     revolution_s: null,
+    revolution_starts_s: [0],
   },
   ground_track: null,
   earth_overlay: null,
@@ -311,6 +314,7 @@ const cruisePhase: OrbitViewPhase = {
       "2031-05-11T20:06:40Z",
       "2031-05-14T17:33:20Z",
     ],
+    altitude: null,
     distances: {
       sun: ["1 AU", "1.13 AU", "1.26 AU", "1.39 AU", "1.52 AU"],
       earth: ["1 Mm", "0.5 AU", "1 AU", "1.5 AU", "2 AU"],

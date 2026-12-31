@@ -356,6 +356,25 @@ describe("軌道ビューアのタブ", () => {
     expect(render()).not.toContain('data-testid="phase-maneuvers"');
   });
 
+  it("高度を最も近いサンプルから出す。周回の番号と 1 周の送りは、何周もする 1 回限りの軌道だけ", () => {
+    const once = render(orbitViewFixture, { time: 2000 });
+    expect(once).toContain('data-testid="viewer-altitude">630 km</dd>');
+    expect(once).not.toContain('data-testid="viewer-revolution"');
+    expect(once).not.toContain(m.time.forward);
+
+    const [first, ...rest] = orbitViewFixture.phases;
+    if (!first?.path) throw new Error("the fixture has no path");
+    const path = { ...first.path, repeats: false, revolution_starts_s: [0, 1500, 3000] };
+    const many = { ...orbitViewFixture, phases: [{ ...first, path }, ...rest] };
+    expect(render(many, { time: 2000 })).toContain('data-testid="viewer-revolution">2 / 3</dd>');
+    const button = (html: string, label: string) =>
+      html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0];
+    const start = render(many, { time: 0 });
+    expect(button(start, m.time.back)).toContain('disabled=""');
+    expect(button(start, m.time.forward)).not.toContain('disabled=""');
+    expect(button(render(many, { time: 4000 }), m.time.forward)).toContain('disabled=""');
+  });
+
   it("地球まわりと日心の両方があれば、一覧を中心天体ごとに分け、描く中心天体は選んだフェーズで決まる", () => {
     const html = render(helioMissionFixture);
     expect(html.match(/data-testid="phase-group"/g)).toHaveLength(2);

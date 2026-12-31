@@ -10,6 +10,10 @@ export type OrbitViewReadouts = {
  */
 dates: Array<string>, 
 /**
+ * 中心天体の赤道半径からの高度（中心天体が太陽のときは `None`。太陽からの距離は `distances`）。
+ */
+altitude: Array<string> | null, 
+/**
  * 遠方の軌道での太陽・地球までの距離。表示単位も含む。
  */
 distances: OrbitViewDistances | null, };

@@ -65,6 +65,8 @@ pub struct SampledPath {
     pub coarse_turn_rad: Option<f64>,
     /// 1 周の長さの目安 [s]: 周期的な軌道は周期、1 回限りの軌道は中心のまわりを 1 周する時間の平均（1 周に満たなければ `None`）
     pub revolution_s: Option<f64>,
+    /// 列の中の、各周回の始めの時刻 [s]（昇順。先頭は 0）。向きの変わりの積算が 1 周ぶん進むごとに 1 つで、最後の周回は途中で終わりうる
+    pub revolution_starts_s: Vec<f64>,
 }
 
 /// 蝕の種類。
@@ -149,6 +151,11 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
             repeats: cycle.period_s().is_some(),
             coarse_turn_rad: drawn.coarse_turn_rad,
             revolution_s: cycle.period_s().or_else(|| scan.revolution_s(span_s)),
+            // 周期的な軌道の列は、ちょうど 1 周（積算の丸めで 2 周目を作らない）
+            revolution_starts_s: match cycle.period_s() {
+                Some(_) => vec![0.0],
+                None => scan.revolution_starts_s(),
+            },
         },
         radius_m,
         earth_distance_m,

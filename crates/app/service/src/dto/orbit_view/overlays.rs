@@ -10,6 +10,8 @@ use ts_rs::TS;
 pub struct OrbitViewReadouts {
     /// 日付（ISO 8601、UTC）。
     pub dates: Vec<String>,
+    /// 中心天体の赤道半径からの高度（中心天体が太陽のときは `None`。太陽からの距離は `distances`）。
+    pub altitude: Option<Vec<String>>,
     /// 遠方の軌道での太陽・地球までの距離。表示単位も含む。
     pub distances: Option<OrbitViewDistances>,
 }

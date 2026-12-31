@@ -1,16 +1,18 @@
-import { Pause, Play } from "lucide-react";
+import { Pause, Play, StepBack, StepForward } from "lucide-react";
 import { useT } from "@/i18n";
 import { NativeSelect } from "@/kit/forms/NativeSelect";
 import { RangeInput } from "@/kit/forms/RangeInput";
 import { useFormatted } from "@/quantity/use-formatted";
 import { Button } from "@/ui/button";
+import { stepRevolution } from "./revolutions";
 import { RATES } from "./use-playback";
 
-/** 時刻の操作: 再生・一時停止、速さ、スライダー（区間の始めから `span` 秒まで）。`span` が 0 なら動かせない */
+/** 時刻の操作: 再生・一時停止、周回の送り、速さ、スライダー（区間の始めから `span` 秒まで）。`span` が 0 なら動かせない */
 export function TimeControl({
   t,
   span,
   step,
+  starts,
   onChange,
   playing,
   onPlaying,
@@ -22,6 +24,8 @@ export function TimeControl({
   span: number;
   /** スライダーの刻み [s] */
   step: number;
+  /** 何周もする軌道の、各周回の始めの時刻（空なら周回の送りを出さない） */
+  starts: readonly number[];
   onChange: (t: number) => void;
   playing: boolean;
   onPlaying: (playing: boolean) => void;
@@ -40,6 +44,30 @@ export function TimeControl({
         {playing ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
         {playing ? m.pause : m.play}
       </Button>
+      {starts.length > 0 && (
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            title={m.back}
+            aria-label={m.back}
+            disabled={off || t <= 0}
+            onClick={() => onChange(stepRevolution(starts, span, t, -1))}
+          >
+            <StepBack size={13} aria-hidden />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            title={m.forward}
+            aria-label={m.forward}
+            disabled={off || t >= span}
+            onClick={() => onChange(stepRevolution(starts, span, t, 1))}
+          >
+            <StepForward size={13} aria-hidden />
+          </Button>
+        </div>
+      )}
       <RangeInput
         aria-label={m.slider}
         disabled={off}
