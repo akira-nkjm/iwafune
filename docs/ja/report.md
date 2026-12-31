@@ -104,7 +104,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | `#ground-track(body: auto)` | 中心天体（地球か月）ごとの図。経度・緯度の地図に、フェーズごとの地上軌跡と蝕を示します。地球の地図には海岸線（Natural Earth 1:110m）と地上局も描きます |
 | `#joint-table(case: auto)` | 関節（`joints` 項目）。`[joint]` を持つ部品ごとに 1 行で、軸（部品の座標系）、則、向ける方向か固定角、可動範囲（あれば駆動の角速度の上限も）、そのケースの軌道で使った角度の最小と最大（`power.orbit_generation` の `joint_angles`）を示します。形態やモードがその関節に与えた則は、部品の行のあとに 1 行ずつ足します。関節のある設計だけに書き出します |
 | `#joint-angle-history(case: auto)` | 図（`joints` 項目）。計算した最初の軌道 1 周（繰り返さない軌道では、計算した期間の全体）での関節の角度（`power.orbit_generation` の系列 `joint:<部品>`。表の最小と最大は、計算した期間の全体での値です）を、蝕の帯と、書かれた可動範囲の破線とともに示します。描くのは、太陽電池か、太陽電池に影を落とす部品を動かす関節です。電源の解析が使う関節の無い設計では、代わりに「算出できません」の文が出ます |
-| `#joint-mass-table()` | 走査した関節ごとの、可動範囲での重心（3 座標）と主慣性モーメント（3 つ）、および書かれた姿勢に対する主慣性モーメントの変化の最大（`structure.mass_properties` の `joint_sweeps`。`fixed` の関節は走査しません） |
+| `#joint-mass-table()` | 走査した関節ごとの、可動範囲での重心（3 座標）と主慣性モーメント（3 つ）、および書かれた姿勢に対する主慣性モーメントの変化の最大（`structure.mass_properties` の `joint_sweeps`。`fixed` の関節は走査しません）。関節が複数あれば、同時に動かしたときの重心と機体の各軸まわりの慣性モーメントも（`joint_combination`） |
 | `#value("<key>", unit: true)` | 本文用に、単位つきの 1 つの値。キー: `part.<ID>.mass`（1 台あたり）、`budget.mass.{total,limit,margin}`、`kpi.<analysis>.<kpi>[@<case>]` |
 | `#value-si("<key>")` | その値の SI の数値 |
 | `revision` | ファイルを書き出した設計のリビジョン（`fune status` と比べて、古い表を見つけます） |

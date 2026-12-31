@@ -99,3 +99,43 @@ fn the_attitude_analyses_use_the_worst_case_over_the_joint_range() {
         assert_eq!(again["checks"], b["checks"], "{id}");
     }
 }
+
+/// 質量を動かす関節が 2 つなら、質量特性と姿勢の解析は、同時に動かした最悪の値と、組み合わせの刻みを出す。
+/// 1 つのときは、組み合わせの出力も注記も無い。
+#[test]
+fn two_joints_are_searched_together() {
+    let (_t, root) = demo_copy_without_joint();
+    joint(&root, &["--range", "-90 .. 90 deg"]);
+    let one = analyze(&root, "structure.mass_properties");
+    assert!(one["output"].get("joint_combination").is_none());
+    assert!(check(&one, "joint_envelope_combined").is_none());
+
+    let second = [
+        "part",
+        "joint",
+        "CELL_MOD_1",
+        "--axis",
+        "0 1 0",
+        "--law",
+        "sun_tracking",
+        "--track",
+        "1 0 0",
+    ];
+    run_cli(&root, &second);
+    let mass = analyze(&root, "structure.mass_properties");
+    let combined = &mass["output"]["joint_combination"];
+    assert_eq!(combined["joints"].as_array().unwrap().len(), 2);
+    let reach = |v: &Value| {
+        let c = &v["center_of_mass"];
+        c["max"]["x"].as_f64().unwrap() - c["min"]["x"].as_f64().unwrap()
+    };
+    for alone in mass["output"]["joint_sweeps"].as_array().unwrap() {
+        assert!(reach(combined) >= reach(alone) - 1e-12);
+    }
+    for id in ["aocs.slew_time", "aocs.rw_unloading"] {
+        let note = analyze(&root, id);
+        let note = check(&note, "joint_envelope_combined").expect("combined note");
+        let message = note["message"].as_str().unwrap();
+        assert!(message.contains("2 joints moved together"), "{message}");
+    }
+}

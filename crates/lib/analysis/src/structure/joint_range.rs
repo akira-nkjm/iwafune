@@ -13,7 +13,7 @@
 //! 許容差とこの余裕を足した値より深い重なりは、最も近いサンプルでも幾何の許容差を超える。
 //! 干渉ではサンプルで縁の接触に分類されると報告されないため、この余裕は干渉の検出を保証しない。
 
-use crate::spec::AnalysisError;
+use crate::spec::{AnalysisError, quantity_text};
 use sat_astro::math::Vec3;
 use sat_astro::math::joint::RigidMotion;
 use sat_units::typed::{Angle, Length, Qty};
@@ -31,6 +31,55 @@ pub const MAX_TRAVEL: f64 = 8.0 * std::f64::consts::PI;
 /// 288 区間まで、検証に使う 0.05° の細かい刻みでも 4 周で 28 800 区間なので、通常の使い方は届かない。
 /// 幅の検査を通らない呼び出しが、大きな配列を確保しないための最後の砦。
 pub const MAX_INTERVALS: f64 = 100_000.0;
+
+/// 関節の角度を組み合わせるときの、直積の数の上限（質量特性では全体、干渉と円錐の遮りでは組ごと）。
+/// 全周の関節 2 つを 5° 刻みで組み合わせた数（73² = 5329）は収まる。
+pub const MAX_COMBINATIONS: usize = 20_000;
+
+/// 長さ `len` の列を `stride` 個おきに間引いた添字（両端を含む）。
+pub fn thinned(len: usize, stride: usize) -> Vec<usize> {
+    let last = len.saturating_sub(1);
+    let mut out: Vec<usize> = (0..last).step_by(stride).collect();
+    out.push(last);
+    out
+}
+
+/// 長さ `lens` の列の直積が `limit` に収まる、いちばん細かい間引き（1 なら間引かない）。関節が多く、両端だけでも超えるなら `None`。
+pub fn thinning(lens: &[usize], limit: usize) -> Option<usize> {
+    let longest = lens.iter().copied().max().unwrap_or(1).max(2);
+    (1..longest).find(|&stride| {
+        lens.iter()
+            .try_fold(1_usize, |n, len| n.checked_mul(thinned(*len, stride).len()))
+            .is_some_and(|count| count <= limit)
+    })
+}
+
+/// 組み合わせの格子の刻み `step` [rad] が、関節 1 つの走査より粗いか。
+pub fn is_coarsened(step: f64) -> bool {
+    step > MAX_STEP * (1.0 + 1e-9)
+}
+
+/// 組み合わせの格子の刻みの文（組み合わせを探す解析の判定文が共有する）。
+pub fn combination_step_text(step: f64) -> String {
+    let text = quantity_text::<Angle>(step);
+    if is_coarsened(step) {
+        format!(
+            "The combinations are sampled every {text}, coarser than the step of one joint to limit their number, and each extreme is then refined one joint at a time at the finer step; an extreme between the samples can be missed"
+        )
+    } else {
+        format!("The combinations are sampled every {text}, the step used for one joint")
+    }
+}
+
+/// 関節 1 つの角度。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct JointAngle {
+    /// 関節を持つ部品の ID
+    pub joint: String,
+    pub angle: Qty<Angle>,
+}
 
 /// 走査する角度（範囲を `max_step` 以下の等間隔に割った両端を含む列）と、実際の刻み。区間の数が [`MAX_INTERVALS`] を超えるなら、
 /// 確保する前に入力の誤り（切り詰めない。両端を含むことと刻みの上限の約束を守れないため）。

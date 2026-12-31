@@ -173,9 +173,9 @@ fn no_joint_means_no_sweep_and_the_same_output() {
     );
 }
 
-/// 関節が 2 つなら、組み合わせを探していない注意が 1 行足される。
+/// 関節が 2 つなら、組み合わせの結果が 1 行足される。
 #[test]
-fn several_joints_are_swept_one_at_a_time_and_say_so() {
+fn several_joints_add_one_line_about_the_combination() {
     let mut items = body_and_panel();
     items.push(item(
         "arm",
@@ -186,11 +186,16 @@ fn several_joints_are_swept_one_at_a_time_and_say_so() {
     ));
     let mut second = joint(None);
     second.id = "second".to_owned();
-    let sweeps = joint_sweeps(&items, &[joint(None), second]).unwrap();
+    let joints = [joint(None), second];
+    let sweeps = joint_sweeps(&items, &joints).unwrap();
     assert_eq!(sweeps.len(), 2);
-    let checks = sweep_checks(&sweeps, None);
+    let combined = crate::structure::joint_combination(&items, &joints)
+        .unwrap()
+        .unwrap();
+    let mut checks = sweep_checks(&sweeps, None);
+    checks.push(crate::structure::combination_check(&combined, None));
     assert_eq!(checks.len(), 3);
-    assert!(checks[2].message.contains("not searched"));
+    assert!(checks[2].message.contains("moved together"));
 }
 
 /// 軸まわりの慣性行列の最大の固有値の大きさ（スペクトルノルム）。

@@ -13,8 +13,9 @@ use super::propellant::Propellant;
 use crate::budget::UncountedUnloading;
 use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, Verdict};
 use crate::structure::{
-    MassPropertiesInput, MassPropertiesItem, MassPropertiesJointSweep, MassPropertiesSummary,
-    joint_sweeps, mass_properties, sweep_checks,
+    MassPropertiesCombination, MassPropertiesInput, MassPropertiesItem, MassPropertiesJointSweep,
+    MassPropertiesSummary, combination_check, joint_combination, joint_sweeps, mass_properties,
+    sweep_checks,
 };
 use sat_astro::math::Vec3;
 use sat_units::typed::{Length, Mass, Qty};
@@ -70,6 +71,16 @@ pub struct PropellantJointSweeps {
     pub dry: Vec<MassPropertiesJointSweep>,
     pub bol: Vec<MassPropertiesJointSweep>,
     pub eol: Vec<MassPropertiesJointSweep>,
+    /// 複数の関節を同時に動かしたときの範囲（質量を動かす関節が 2 つ以上のときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub dry_combination: Option<MassPropertiesCombination>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub bol_combination: Option<MassPropertiesCombination>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub eol_combination: Option<MassPropertiesCombination>,
 }
 
 impl PropellantJointSweeps {
@@ -158,14 +169,23 @@ impl Analysis for PropellantMassProperties {
         };
         let (bol, bol_items) = with(|t| t.bol.value())?;
         let (eol, eol_items) = with(|t| t.eol.value())?;
+        let joints = &input.structure.joints;
         let sweeps = PropellantJointSweeps {
-            dry: joint_sweeps(items, &input.structure.joints)?,
-            bol: joint_sweeps(&bol_items, &input.structure.joints)?,
-            eol: joint_sweeps(&eol_items, &input.structure.joints)?,
+            dry: joint_sweeps(items, joints)?,
+            bol: joint_sweeps(&bol_items, joints)?,
+            eol: joint_sweeps(&eol_items, joints)?,
+            dry_combination: joint_combination(items, joints)?,
+            bol_combination: joint_combination(&bol_items, joints)?,
+            eol_combination: joint_combination(&eol_items, joints)?,
         };
-        checks.extend(sweep_checks(&sweeps.dry, Some("dry")));
-        checks.extend(sweep_checks(&sweeps.bol, Some("bol")));
-        checks.extend(sweep_checks(&sweeps.eol, Some("eol")));
+        for (state, alone, combined) in [
+            ("dry", &sweeps.dry, &sweeps.dry_combination),
+            ("bol", &sweeps.bol, &sweeps.bol_combination),
+            ("eol", &sweeps.eol, &sweeps.eol_combination),
+        ] {
+            checks.extend(sweep_checks(alone, Some(state)));
+            checks.extend(combined.iter().map(|c| combination_check(c, Some(state))));
+        }
         let com_shift = Qty::from_raw((bol.center_of_mass - eol.center_of_mass).norm());
         Ok(PropellantMassOutput {
             dry,

@@ -6,9 +6,13 @@ import type { EnvelopeUse } from "./EnvelopeUse";
  */
 export type AttitudeJointNotes = { 
 /**
- * 走査した関節の数（2 つ以上なら、組み合わせた極値を探していない注意を足す）
+ * 走査した関節の数
  */
 swept_joints: number, 
+/**
+ * 関節を組み合わせて探したときの、組み合わせの格子の刻み（関節が 1 つなら無い）
+ */
+combined_step?: number, 
 /**
  * 書かれた姿勢の値と違う値を使った量
  */

@@ -17,8 +17,8 @@
 //!
 //! # 複数の関節
 //!
-//! 関節は 1 つずつ、ほかの関節を書かれた姿勢（角度 0）に置いて走査する。組み合わせた極値は探さない
-//! （連鎖した関節は回転の中心と軸が前の関節で動くので、全格子は取付の連鎖の合成が要る）。出力の判定文がそう述べる。
+//! 関節は 1 つずつ、ほかの関節を書かれた姿勢（角度 0）に置いて走査する。組み合わせた最大・最小は
+//! [`super::joint_combination`] が探し、出力の判定文がその刻みを述べる。
 
 use super::{MassPropertiesItem, mass_properties};
 use crate::spec::{AnalysisError, Check, Verdict, quantity_text};
@@ -103,7 +103,7 @@ struct Track {
 
 /// 同じ値とみなす相対の幅。理論上は一定の量（回転軸まわりの慣性など）が行列の積の丸め（約 1e-16）でわずかに
 /// 動いても、極値の角度が乱れないようにする。
-const TIE: f64 = 1e-12;
+pub(super) const TIE: f64 = 1e-12;
 
 impl Track {
     fn new(v: Vec3) -> Self {
@@ -154,7 +154,7 @@ impl Track {
     }
 }
 
-fn diagonal(m: &Mat3) -> Vec3 {
+pub(super) fn diagonal(m: &Mat3) -> Vec3 {
     Vec3::new(m.m[0][0], m.m[1][1], m.m[2][2])
 }
 
@@ -248,12 +248,12 @@ fn sweep_one(
     })
 }
 
-/// 走査の判定文（関節ごとに 1 行。複数あれば組み合わせを探していない注意を 1 行足す）。`state` は推進系の状態名（積んだ・使った後）。
+/// 走査の判定文（関節ごとに 1 行）。`state` は推進系の状態名（積んだ・使った後）。
 pub fn sweep_checks(sweeps: &[MassPropertiesJointSweep], state: Option<&str>) -> Vec<Check> {
     let (suffix, label) = state.map_or((String::new(), String::new()), |s| {
         (format!("_{s}"), format!(" ({s})"))
     });
-    let mut out: Vec<Check> = sweeps
+    sweeps
         .iter()
         .map(|s| {
             let com = &s.center_of_mass;
@@ -274,16 +274,7 @@ pub fn sweep_checks(sweeps: &[MassPropertiesJointSweep], state: Option<&str>) ->
                 ),
             )
         })
-        .collect();
-    if sweeps.len() > 1 {
-        out.push(Check::new(
-            &format!("joint_envelope_combined{suffix}"),
-            &format!("Joints swept one at a time{label}"),
-            Verdict::Ok,
-            "Each joint is swept alone with the other joints at the written pose; the combined extremes of several joints are not searched",
-        ));
-    }
-    out
+        .collect()
 }
 
 #[cfg(test)]

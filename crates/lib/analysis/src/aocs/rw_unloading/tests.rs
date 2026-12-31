@@ -455,11 +455,13 @@ fn thrust_error_uses_the_worst_centre_of_mass_over_the_joint_range() {
         },
         notes: AttitudeJointNotes {
             swept_joints: 1,
+            combined_step: None,
             uses: vec![EnvelopeUse {
                 joint: "drive".to_owned(),
                 quantity: EnvelopeQuantity::CentreOfMassMax,
                 axis: Some(BodyAxis::X),
                 angle: Qty::from_raw(std::f64::consts::FRAC_PI_2),
+                with: Vec::new(),
                 worst: 0.005,
                 written: -0.002,
             }],
