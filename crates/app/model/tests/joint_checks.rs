@@ -228,3 +228,21 @@ fn overrides_are_checked_against_the_joint_of_the_part() {
         }
     }
 }
+
+/// 地上局を追う則は太陽を追う則と同じ検査を通り、地上局の無い設計では警告になる。
+#[test]
+fn a_station_tracking_joint_needs_a_track_and_a_station() {
+    let mut joint = tracking();
+    joint.law = JointLaw::StationTracking;
+    let result = found(joint.clone());
+    assert!(has(&result, "joint.station_missing", Severity::Warning));
+    assert_eq!(result.len(), 2, "{result:?}");
+    joint.angle = Some(Quantity::new(10.0, "deg"));
+    assert!(has(
+        &found(joint.clone()),
+        "joint.unused",
+        Severity::Warning
+    ));
+    joint.track = None;
+    assert!(has(&found(joint), "joint.track_missing", Severity::Error));
+}

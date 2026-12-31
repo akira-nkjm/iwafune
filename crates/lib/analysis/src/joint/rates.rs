@@ -1,6 +1,6 @@
 //! 関節の角度の時系列から出す角速度と、動かされる部品の速度。
 
-use super::{JointChain, JointPose, SolarJointLaw, ThermalJoint};
+use super::{JointChain, JointPose, JointTargets, ThermalJoint};
 use sat_astro::math::Vec3;
 use sat_astro::math::joint::{RigidMotion, align_angle, wrap_half_turn};
 
@@ -15,7 +15,7 @@ const STILL: f64 = 1e-9;
 pub(crate) struct JointRates {
     /// 1 つ前のサンプルからの平均の角速度 [rad/s]（最初のサンプルは次と同じ値。サンプルが 1 つなら 0）
     pub(crate) rate: Vec<f64>,
-    /// 範囲の反対の端へ飛んだ回数。飛びの速さは `max_rate` が無いと決まらないので、その刻みの `rate` は 0 にする
+    /// 範囲の反対の端へ飛んだ回数と、地上局を捉えて（または局を替えて）向き直した回数。飛びの速さは `max_rate` が無いと決まらないので、その刻みの `rate` は 0 にする
     pub(crate) jumps: usize,
 }
 
@@ -35,10 +35,10 @@ impl PartVelocity {
 }
 
 impl JointChain {
-    /// 関節ごとの角速度。`samples` は（時刻 [s]、太陽方向（機体座標））、`poses` は同じ列から [`JointChain::over`] が作った姿勢。
+    /// 関節ごとの角速度。`samples` は（時刻 [s]、向ける相手）、`poses` は同じ列から [`JointChain::over`] が作った姿勢。
     pub(crate) fn rates(
         &self,
-        samples: &[(f64, Vec3)],
+        samples: &[(f64, JointTargets)],
         poses: &[Vec<JointPose>],
     ) -> Vec<JointRates> {
         (0..self.joints.len())
@@ -46,21 +46,28 @@ impl JointChain {
             .collect()
     }
 
-    fn rates_of(&self, i: usize, samples: &[(f64, Vec3)], poses: &[Vec<JointPose>]) -> JointRates {
+    fn rates_of(
+        &self,
+        i: usize,
+        samples: &[(f64, JointTargets)],
+        poses: &[Vec<JointPose>],
+    ) -> JointRates {
         let joint = &self.joints[i];
-        let ideal: Vec<Option<f64>> = samples
+        let aims: Vec<_> = samples.iter().map(|(_, at)| at.aim(&joint.law)).collect();
+        let ideal: Vec<Option<f64>> = aims
             .iter()
             .zip(poses)
-            .map(|((_, sun), poses)| {
+            .map(|(aim, poses)| {
                 let parent = self.parent_motion(i, poses);
-                match &joint.law {
-                    SolarJointLaw::SunTracking { track } => {
-                        align_angle(joint.axis, *track, parent.rotation.rotate_inverse(*sun))
-                    }
-                    SolarJointLaw::Fixed { .. } => None,
-                }
+                let aim = parent.rotation.rotate_inverse(aim.as_ref()?.direction);
+                align_angle(joint.axis, joint.law.track()?, aim)
             })
             .collect();
+        // 地上局を捉えた・替えた刻み。`max_rate` が無ければ向き直す速さは決まらない
+        let acquired = |k: usize| {
+            let station = |k: usize| aims[k].and_then(|a| a.station);
+            joint.max_rate.is_none() && station(k).is_some() && station(k) != station(k - 1)
+        };
         let mut out = JointRates {
             rate: vec![0.0; poses.len()],
             jumps: 0,
@@ -68,7 +75,8 @@ impl JointChain {
         for k in 1..poses.len() {
             let dt = samples[k].0 - samples[k - 1].0;
             let turned = turned(joint, poses[k - 1][i].angle, poses[k][i].angle);
-            if jumped(joint, turned, ideal[k - 1], ideal[k]) {
+            let reacquired = acquired(k) && turned.abs() > STILL;
+            if reacquired || jumped(joint, turned, ideal[k - 1], ideal[k]) {
                 out.jumps += 1;
             } else if dt > 0.0 {
                 out.rate[k] = turned / dt;
@@ -143,6 +151,7 @@ fn jumped(joint: &ThermalJoint, turned: f64, from: Option<f64>, to: Option<f64>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::joint::SolarJointLaw;
 
     /// 90° に固定した腕の先で太陽を追う関節: 部品の点の速度が、姿勢から求めた位置の差分（中央差分）に一致する。
     #[test]
@@ -170,10 +179,13 @@ mod tests {
         ];
         let chain = JointChain::new("Test", &joints, std::iter::empty()).unwrap();
         // 太陽を z まわりに 1 mrad/s で回しながら持ち上げる
-        let samples: Vec<(f64, Vec3)> = (0..3)
+        let samples: Vec<(f64, JointTargets)> = (0..3)
             .map(|k| {
                 let t = f64::from(k);
-                (t, Vec3::from_spherical(0.7 + 1e-3 * t, 0.3 + 5e-4 * t))
+                (
+                    t,
+                    Vec3::from_spherical(0.7 + 1e-3 * t, 0.3 + 5e-4 * t).into(),
+                )
             })
             .collect();
         let poses = chain.over(samples.iter().copied());

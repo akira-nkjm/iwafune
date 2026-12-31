@@ -9,7 +9,7 @@ use sat_analysis::structure::joint_range::SweptJoint;
 use std::collections::BTreeMap;
 
 /// 設計の関節（`[joint]` を持つ部品の ID 順）。動かす部品が無い関節も返す（解析が、箱を動かさない関節を除く）。
-/// 関節が 1 つも無ければ空（入力の JSON は変わらない）。`sun_tracking` の関節は範囲を走査し（範囲が無ければ全周）、
+/// 関節が 1 つも無ければ空（入力の JSON は変わらない）。追尾の関節（`sun_tracking`・`station_tracking`）は範囲を走査し（範囲が無ければ全周）、
 /// `fixed` の関節は書かれた角度の 1 つだけを見る。
 pub fn swept_joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<SweptJoint> {
     let mut moves: BTreeMap<&str, Vec<String>> = BTreeMap::new();
@@ -29,7 +29,9 @@ pub fn swept_joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<SweptJoint>
                 range: range.map(|r| [r.min, r.max]),
                 fixed_angle: match law {
                     SolarJointLaw::Fixed { angle } => Some(angle),
-                    SolarJointLaw::SunTracking { .. } => None,
+                    SolarJointLaw::SunTracking { .. } | SolarJointLaw::StationTracking { .. } => {
+                        None
+                    }
                 },
                 moves,
             })

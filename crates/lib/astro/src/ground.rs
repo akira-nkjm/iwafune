@@ -16,15 +16,17 @@ mod earth_range;
 mod footprint;
 mod ground_track;
 mod station_range;
+mod station_sight;
 
 pub use coastline::{coastline_deg, coastline_unit_sphere};
 pub use earth_range::{EarthRange, earth_range, earth_range_with_sep};
 pub use footprint::{footprint_circle, footprint_radius_rad};
 pub use ground_track::{GroundTrackPoint, ground_track, ground_track_of};
 pub use station_range::{StationRange, station_range};
+pub use station_sight::{StationSight, station_in_view};
 
 /// 地上局。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct GroundStation {
     pub id: String,
@@ -135,6 +137,16 @@ impl Topocentric {
             },
             range_m,
         }
+    }
+
+    /// 局から衛星（`sat` [m]、ECEF）への線分が天体 `body`（球）に当たらない余裕 [rad 相当] =
+    /// (線分と天体の中心の最短距離 − 半径) / 局から中心までの距離。負なら衛星は天体の陰（局から見て天体の向こう側）にいる。
+    fn occultation_margin(&self, body: CentralBody, epoch: Epoch, sat: Vec3) -> f64 {
+        let centre = eci_to_ecef(body.position_eci_m(epoch), epoch);
+        let (to_sat, to_centre) = (sat - self.pos, centre - self.pos);
+        let along = (to_centre.dot(to_sat) / to_sat.dot(to_sat)).clamp(0.0, 1.0);
+        let closest = to_sat * along;
+        ((closest - to_centre).norm() - body.radius_m()) / to_centre.norm()
     }
 }
 
@@ -251,16 +263,10 @@ impl<'a> Track<'a> {
         }
     }
 
-    /// 局から衛星への線分が天体 `body`（球）に当たらない余裕 [rad 相当] = (線分と天体の中心の最短距離 − 半径) / 局から中心までの距離。
-    /// 負なら衛星は天体の陰（局から見て天体の向こう側）にいる。
     fn occultation_margin(&self, body: CentralBody, t: f64) -> f64 {
         let epoch = self.start.plus_seconds(t);
         let sat = eci_to_ecef(self.position(t), epoch);
-        let centre = eci_to_ecef(body.position_eci_m(epoch), epoch);
-        let (to_sat, to_centre) = (sat - self.topo.pos, centre - self.topo.pos);
-        let along = (to_centre.dot(to_sat) / to_sat.dot(to_sat)).clamp(0.0, 1.0);
-        let closest = to_sat * along;
-        ((closest - to_centre).norm() - body.radius_m()) / to_centre.norm()
+        self.topo.occultation_margin(body, epoch, sat)
     }
 
     /// 水準 `level` が最低仰角を横切る時刻（`lo` と `hi` で符号が違う前提）。

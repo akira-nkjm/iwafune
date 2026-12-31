@@ -10,7 +10,7 @@ The power analyses answer five questions in concept design. How much electrical 
 | `power.energy_balance` | Battery state of charge and energy margin | Generation, mode loads, battery, operating sequence | State of charge, depth of discharge, energy margin |
 | `power.sizing` | Panel area and battery capacity needed | Longest eclipse, loads, panels, efficiencies, mission duration | Required area and capacity, margins |
 | `power.thrust_balance` | Battery balance while a maneuver fires | Firing mode, duty, sunlit-only flag, battery | Balance per maneuver |
-| `power.joint_drive` | Drive time and life of the Sun-tracking joints | Joints, orbit, attitude laws, mode states, mission duration, rated turns | Turns per day and over the mission, drive time per mode |
+| `power.joint_drive` | Drive time and life of the tracking joints | Joints, orbit, attitude laws, mode states, mission duration, rated turns | Turns per day and over the mission, drive time per mode |
 
 The analyses build on one another. All generation figures come from one panel model, and the battery model of the energy balance is reused by the sizing and the thrust balance.
 
@@ -223,6 +223,8 @@ Only the part of a box that rises more than $10^{-4}$ m above the face plane sha
 \hat{\mathbf n}_i(t)=R(\mathbf a,\theta)\,\hat{\mathbf n}_{i,0}
 \tag{6a}
 ```
+
+A `station_tracking` joint uses (6a) with the direction to the ground station in view with the highest elevation in place of $\hat{\mathbf s}$, and holds its angle while no station is in view ([model.md](../model.md) §7.12).
 
 With the travel limits `range`, $\theta$ is the angle inside $[\theta_{\min},\theta_{\max}]$ nearest to this ideal one, measured with wrap-around (an equivalent angle a full turn away is used if it lies inside; otherwise the nearer end, the lower end on a tie). If the Sun is along the axis ($\mathbf s_\perp$ or $\mathbf t_\perp$ shorter than $10^{-9}$ for unit vectors) the angle is undefined: the previous sample's angle is held, and the first sample holds 0 (inside the range). The angle follows the geometry in eclipse too. A `fixed` joint has $\theta$ = `angle`. The $\hat{\mathbf n}_i$ of (6) is this moved normal. With a tracking panel that keeps up, what remains of the incidence is the Sun's angle out of the plane of rotation $\varepsilon$, so $\cos\theta_i=\cos\varepsilon=\sqrt{1-(\hat{\mathbf s}\cdot\mathbf a)^2}$ when $\mathbf t$ is the panel normal.
 
@@ -739,7 +741,7 @@ A 2 W base mode and a 32 W firing mode at an unrestricted duty of $u=0.1$ give a
 
 ### What it answers
 
-How long does the drive of a Sun-tracking joint run in each mode, does the mode give it enough drive power, and does the drive last for the mission?
+How long does the drive of a tracking joint (one that follows the Sun or a ground station) run in each mode, does the mode give it enough drive power, and does the drive last for the mission?
 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |

@@ -75,6 +75,10 @@ it("追尾の則は向ける方向だけ、固定の則は角度だけを送る�
 
 it("則で使う欄が変わる", () => {
   expect(appliesTo("sun_tracking")).toEqual({ track: true, angle: false });
+  expect(appliesTo("station_tracking")).toEqual({
+    track: true,
+    angle: false,
+  });
   expect(appliesTo("fixed")).toEqual({ track: false, angle: true });
   expect(appliesTo("")).toEqual({ track: false, angle: false });
 });

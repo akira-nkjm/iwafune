@@ -324,7 +324,7 @@ impl SolarProfile {
         let mut state = array.joint_state_with(laws);
         for s in samples {
             let sun = s.sun_dir_body();
-            array.advance_joints(&mut state, s.t_s, sun);
+            array.advance_joints(&mut state, s.t_s, s);
             let normals = array.panel_normals(&state);
             let pose = shading.filter(|_| s.sunlit > 0.0).map(|sh| sh.at(&state));
             let direct = array.sample_powers(pose.as_deref(), &normals, s, SolarLife::Bol);

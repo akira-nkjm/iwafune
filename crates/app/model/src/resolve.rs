@@ -224,7 +224,7 @@ impl PoseSi {
 pub struct JointSi {
     pub axis: [f64; 3],
     pub law: JointLaw,
-    /// 太陽に向ける方向（`sun_tracking`）
+    /// 太陽か地上局に向ける方向（`sun_tracking` と `station_tracking`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub track: Option<[f64; 3]>,

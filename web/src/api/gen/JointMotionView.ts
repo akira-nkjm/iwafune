@@ -17,6 +17,6 @@ axis: [number, number, number],
  */
 range?: [number, number], 
 /**
- * 有効な則が `fixed` のときの角度 [rad]（`sun_tracking` は省く）
+ * 有効な則が `fixed` のときの角度 [rad]（追尾の則は省く）
  */
 fixed_angle?: number, };

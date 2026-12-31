@@ -100,7 +100,7 @@ export const componentsJa = {
       axis: "軸（部品の座標系）",
       axisHint: "回転軸を x y z で。例: 0 1 0",
       track: "向ける方向（部品の座標系）",
-      trackHint: "太陽に向ける部品の方向。例: 1 0 0",
+      trackHint: "太陽か地上局に向ける部品の方向。例: 1 0 0",
       angle: "角度",
       angleHint: "単位つきの固定角。空は 0 deg",
       range: "可動範囲",

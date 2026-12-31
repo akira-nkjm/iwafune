@@ -131,10 +131,10 @@ pub struct JointArgs {
     /// (not with `--configuration` or `--mode`: an override changes only the law)
     #[arg(long, allow_hyphen_values = true, required_unless_present_any = ["rm", "configuration", "mode"])]
     pub axis: Option<String>,
-    /// Law that gives the angle: `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`)
+    /// Law that gives the angle: `sun_tracking` (turn `--track` toward the Sun), `station_tracking` (turn `--track` toward the ground station in view with the highest elevation) or `fixed` (`--angle`)
     #[arg(long, required_unless_present = "rm")]
     pub law: Option<String>,
-    /// Part-frame direction to turn toward the Sun (e.g. `"1 0 0"`; required by `sun_tracking`)
+    /// Part-frame direction to turn toward the Sun or the ground station (e.g. `"1 0 0"`; required by `sun_tracking` and `station_tracking`)
     #[arg(long, allow_hyphen_values = true)]
     pub track: Option<String>,
     /// Fixed angle (e.g. `"30 deg"`; for `fixed`, default 0). A right-handed rotation about the axis from the written pose

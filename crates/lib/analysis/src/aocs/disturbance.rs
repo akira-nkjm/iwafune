@@ -343,8 +343,8 @@ impl DisturbanceModel<'_> {
         central: CentralBody,
         samples: &[TimelineSample],
     ) -> Vec<DisturbanceTorques> {
-        let suns = samples.iter().map(|s| (s.t_s, s.sun_dir_body()));
-        let poses = self.surface.chain().over(suns);
+        let targets = samples.iter().map(|s| (s.t_s, s));
+        let poses = self.surface.chain().over(targets);
         samples
             .iter()
             .zip(&poses)

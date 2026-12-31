@@ -13,11 +13,11 @@ part: string,
  */
 axis?: string | null, 
 /**
- * 則（`sun_tracking` か `fixed`）
+ * 則（`sun_tracking`・`station_tracking`・`fixed`）
  */
 law?: string | null, 
 /**
- * 太陽に向ける部品座標の方向（`"1 0 0"`。`sun_tracking` のとき）
+ * 太陽か地上局に向ける部品座標の方向（`"1 0 0"`。追尾の則のとき）
  */
 track?: string | null, 
 /**

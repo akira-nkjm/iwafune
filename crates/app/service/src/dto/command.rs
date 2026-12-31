@@ -239,9 +239,9 @@ pub struct JointText {
     pub part: String,
     /// 回転軸（部品の座標系。`"0 1 0"`。読み方は `edit::vector_from_text`）
     pub axis: Option<String>,
-    /// 則（`sun_tracking` か `fixed`）
+    /// 則（`sun_tracking`・`station_tracking`・`fixed`）
     pub law: Option<String>,
-    /// 太陽に向ける部品座標の方向（`"1 0 0"`。`sun_tracking` のとき）
+    /// 太陽か地上局に向ける部品座標の方向（`"1 0 0"`。追尾の則のとき）
     pub track: Option<String>,
     /// 一定の角度（`"30 deg"`。`fixed` のとき。省略は 0）
     pub angle: Option<String>,

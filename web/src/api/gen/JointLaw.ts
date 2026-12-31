@@ -3,4 +3,4 @@
 /**
  * 関節の角度を決める則。
  */
-export type JointLaw = "sun_tracking" | "fixed";
+export type JointLaw = "sun_tracking" | "station_tracking" | "fixed";

@@ -236,6 +236,12 @@ impl<'a> Context<'a> {
         self.ordered_modes().into_iter().map(mode_def).collect()
     }
 
+    /// 通信の解析が使う地上局（`analysis/comm.toml` の `stations`。書かれていなければ全局）。
+    pub fn comm_stations(&self, m: &mut MissingInputs) -> Vec<GroundStation> {
+        let ids = self.comm_settings().map(|s| s.stations.as_slice());
+        self.stations(ids.unwrap_or_default(), m)
+    }
+
     /// 地上局（`ids` が空なら全局）。
     pub fn stations(&self, ids: &[String], m: &mut MissingInputs) -> Vec<GroundStation> {
         let ground = if ids.is_empty() {

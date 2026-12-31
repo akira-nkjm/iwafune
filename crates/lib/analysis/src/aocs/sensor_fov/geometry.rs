@@ -1,6 +1,7 @@
 //! 1 点での天体の方向（機体座標系）と、視線とのなす角（`aocs.sensor_fov` の幾何）。
 
 use super::SensorFovTarget;
+use crate::joint::JointTargets;
 use crate::spec::is_sunlit;
 use sat_astro::ephem::CentralBody;
 use sat_astro::math::Vec3;
@@ -22,6 +23,8 @@ pub(super) struct Bright {
 /// 1 点での天体の方向（機体座標系）。
 pub(super) struct Geometry {
     pub sun_body: Vec3,
+    /// 関節が向く相手
+    pub targets: JointTargets,
     pub sun_visible: bool,
     pub nadir_body: Vec3,
     /// 中心天体の見込み半角 [rad]
@@ -61,6 +64,7 @@ impl Geometry {
             .collect();
         Self {
             sun_body: s.sun_dir_body(),
+            targets: s.into(),
             sun_visible: is_sunlit(s),
             nadir_body: s.nadir_body(),
             central_radius_rad,

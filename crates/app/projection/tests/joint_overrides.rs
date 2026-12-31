@@ -174,3 +174,30 @@ fn an_unreadable_override_names_the_place_it_is_written() {
     assert_eq!(c.len(), 1, "{c:?}");
     assert!(c[0].contains("STOWED") && c[0].contains(PADDLE), "{c:?}");
 }
+
+/// 地上局を追う則（#862）は、時刻ごとの解析に通信の解析が使う局と一緒に載る。可動範囲だけを見る解析は局を読まない。
+#[test]
+fn a_station_tracking_law_carries_the_stations_of_the_comm_analysis() {
+    let over = JointOverride {
+        law: JointLaw::StationTracking,
+        track: Some(fune_model::value::Vector3::unitless(1.0, 0.0, 0.0)),
+        angle: None,
+    };
+    let mut d = in_mode(demo(), "MISSION", over);
+    let law = &input(&d, "power.orbit_generation", "hot_imaging")["array"]["joints"][0]["law"];
+    assert_eq!(law["kind"], "station_tracking");
+    let ids = |v: &Value| -> Vec<String> {
+        let stations = v.as_array().unwrap().iter();
+        stations
+            .map(|s| s["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let used = input(&d, "comm.visibility", "hot_imaging");
+    assert_eq!(ids(&law["stations"]), ids(&used["stations"]));
+    assert!(!ids(&law["stations"]).is_empty());
+
+    d.conditions.ground.clear();
+    let without = project(&d, "power.orbit_generation", "hot_imaging", None);
+    assert!(without.is_err());
+    input(&d, "structure.interference", "hot_imaging");
+}

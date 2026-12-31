@@ -276,7 +276,7 @@ fn place_ops() -> Vec<Op> {
             part: s("SAP_PY"),
             site: JointOverrideSite::Configuration(s("STOWED")),
             joint: Some(JointOverride {
-                law: JointLaw::SunTracking,
+                law: JointLaw::StationTracking,
                 track: Some(Vector3::unitless(1.0, 0.0, 0.0)),
                 angle: None,
             }),

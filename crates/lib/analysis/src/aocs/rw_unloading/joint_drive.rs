@@ -11,7 +11,7 @@
 //!   足した短い間隔では割らない）。
 //! - 機体の角速度と、角度で変わる慣性との積は含めない（機体の角運動量 I·ω を一定とみなすのと同じ扱い）。
 
-use crate::joint::{JointChain, JointPose, JointRates, ThermalJoint};
+use crate::joint::{JointChain, JointPose, JointRates, JointTargets, ThermalJoint};
 use crate::spec::{AnalysisError, Check, Verdict, quantity_text};
 use crate::structure::mass_properties::{MassPropertiesItem, mass_properties};
 use sat_astro::math::Vec3;
@@ -74,9 +74,9 @@ impl DriveTrace {
         step: Qty<Time>,
     ) -> Result<Self, AnalysisError> {
         let chain = JointChain::new("Drive", &input.joints, std::iter::empty())?;
-        let suns: Vec<(f64, Vec3)> = samples.iter().map(|s| (s.t_s, s.sun_dir_body())).collect();
-        let poses = chain.over(suns.iter().copied());
-        let rates = chain.rates(&suns, &poses);
+        let targets: Vec<(f64, JointTargets)> = samples.iter().map(|s| (s.t_s, s.into())).collect();
+        let poses = chain.over(targets.iter().copied());
+        let rates = chain.rates(&targets, &poses);
         // 質量と外形の誤りはここで報告する。全体の質量は角度によらない
         let total = mass_properties(&input.items)?.total_mass.value();
         let momentum: Vec<Vec3> = poses
@@ -85,10 +85,10 @@ impl DriveTrace {
             .map(|(k, poses)| momentum_at(&input.items, total, &chain, poses, &rates, k))
             .collect();
         let step_s = step.value();
-        let reaction = suns
+        let reaction = targets
             .iter()
             .zip(&momentum)
-            .map(|((t, _), &h)| (momentum_before(&suns, &momentum, t - step_s) - h) / step_s)
+            .map(|((t, _), &h)| (momentum_before(&targets, &momentum, t - step_s) - h) / step_s)
             .collect();
         let joints = chain
             .joints()
@@ -121,7 +121,7 @@ impl DriveTrace {
 }
 
 /// 時刻 `t` [s] の角運動量（サンプルの間は線形補間、最初のサンプルより前は最初の値）。
-fn momentum_before(samples: &[(f64, Vec3)], momentum: &[Vec3], t: f64) -> Vec3 {
+fn momentum_before(samples: &[(f64, JointTargets)], momentum: &[Vec3], t: f64) -> Vec3 {
     match samples.partition_point(|(at, _)| *at <= t) {
         0 => momentum[0],
         next if next == samples.len() => momentum[next - 1],
@@ -194,7 +194,7 @@ pub(super) fn check(d: &RwUnloadingJointDrive) -> Check {
         .collect();
     if !jumping.is_empty() {
         detail.push_str(&format!(
-            ". The return of {} to the other end of its range is not counted, because without a max_rate its speed is unknown",
+            ". Sudden turns of {} (the return to the other end of its range, or the turn to a ground station that comes into view) are not counted, because without a max_rate their speed is unknown",
             jumping.join(", ")
         ));
     }

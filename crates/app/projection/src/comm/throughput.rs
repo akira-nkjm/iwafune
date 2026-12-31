@@ -20,8 +20,7 @@ use sat_units::typed::{Decibel, Fraction, Qty};
 pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let s = settings(ctx, &mut m);
-    let ids = s.map(|s| s.stations.clone()).unwrap_or_default();
-    let stations = ctx.stations(&ids, &mut m);
+    let stations = ctx.comm_stations(&mut m);
     let sampling = timeline::day_sampling(ctx, &mut m);
     let uses_mission_range = sampling
         .as_ref()

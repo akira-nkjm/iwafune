@@ -7,7 +7,7 @@ import type { JointOverrideView } from "./JointOverrideView";
  */
 export type JointView = { 
 /**
- * 則（`sun_tracking` か `fixed`）
+ * 則（`sun_tracking`・`station_tracking`・`fixed`）
  */
 law: JointLaw, 
 /**
@@ -15,7 +15,7 @@ law: JointLaw,
  */
 axis: string, 
 /**
- * 太陽に向ける部品座標の方向（`sun_tracking`）
+ * 太陽か地上局に向ける部品座標の方向（追尾の則）
  */
 track?: string, 
 /**

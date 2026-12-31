@@ -18,11 +18,11 @@ pub struct PoseQuantities {
 /// 部品の 1 軸の関節の表示（書かれたまま。ベクトル・量・範囲は `fune part joint` に打つ文字列と同じ書き方。作るのは `query::pose::joint_view`）。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct JointView {
-    /// 則（`sun_tracking` か `fixed`）
+    /// 則（`sun_tracking`・`station_tracking`・`fixed`）
     pub law: fune_model::design::JointLaw,
     /// 回転軸（部品の座標系。`"0 1 0"`）
     pub axis: String,
-    /// 太陽に向ける部品座標の方向（`sun_tracking`）
+    /// 太陽か地上局に向ける部品座標の方向（追尾の則）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub track: Option<String>,
@@ -55,7 +55,7 @@ pub struct JointMotionView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub range: Option<[f64; 2]>,
-    /// 有効な則が `fixed` のときの角度 [rad]（`sun_tracking` は省く）
+    /// 有効な則が `fixed` のときの角度 [rad]（追尾の則は省く）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub fixed_angle: Option<f64>,
@@ -66,9 +66,9 @@ pub struct JointMotionView {
 pub struct JointOverrideView {
     /// 上書きを書いた場所
     pub site: fune_model::design::JointOverrideSite,
-    /// 則（`sun_tracking` か `fixed`）
+    /// 則（`sun_tracking`・`station_tracking`・`fixed`）
     pub law: fune_model::design::JointLaw,
-    /// 太陽に向ける部品座標の方向（`sun_tracking`）
+    /// 太陽か地上局に向ける部品座標の方向（追尾の則）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub track: Option<String>,

@@ -259,6 +259,7 @@ fn override_row(ctx: &Ctx, id: &str, j: &JointView, o: &JointOverrideView) -> Ro
 fn law_text(ctx: &Ctx, law: JointLaw) -> &'static str {
     let law = match law {
         JointLaw::SunTracking => Text::JointLawSunTracking,
+        JointLaw::StationTracking => Text::JointLawStationTracking,
         JointLaw::Fixed => Text::JointLawFixed,
     };
     t(ctx.lang, law)
@@ -267,7 +268,7 @@ fn law_text(ctx: &Ctx, law: JointLaw) -> &'static str {
 /// 向ける方向か、一定の角度（省いた角度は、解決と同じ既定の角度）。
 fn target_text(law: JointLaw, track: Option<&String>, angle: Option<&String>) -> String {
     match law {
-        JointLaw::SunTracking => track.cloned().unwrap_or_default(),
+        JointLaw::SunTracking | JointLaw::StationTracking => track.cloned().unwrap_or_default(),
         JointLaw::Fixed => angle
             .cloned()
             .unwrap_or_else(|| display(DEFAULT_ANGLE_RAD, "Angle")),

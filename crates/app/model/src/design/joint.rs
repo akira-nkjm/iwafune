@@ -16,6 +16,8 @@ enum_text! {
     pub enum JointLaw: "joint law" {
         /// 部品座標の方向 `track` を太陽に向ける（太陽方向は機体座標の時刻ごとの値）
         SunTracking = "sun_tracking",
+        /// 部品座標の方向 `track` を、見えている地上局のうち仰角が最も高い局に向ける（見えない間は最後の角度を保つ）
+        StationTracking = "station_tracking",
         /// 一定の角度 `angle`（省略は 0）
         Fixed = "fixed",
     }
@@ -28,7 +30,7 @@ pub struct Joint {
     /// 回転軸（部品の座標系。無次元。長さは問わない）
     pub axis: Vector3,
     pub law: JointLaw,
-    /// 太陽に向ける部品座標の方向（`sun_tracking` のとき必須。無次元）
+    /// 太陽か地上局に向ける部品座標の方向（`sun_tracking` と `station_tracking` のとき必須。無次元）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track: Option<Vector3>,
     /// 一定の角度（`fixed` のとき。省略は 0。角度の単位）
@@ -40,6 +42,16 @@ pub struct Joint {
     /// 駆動の角速度の上限（正。角速度の単位。省略は制限なしで、いつも則の角度に追い付く）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rate: Option<Quantity>,
+}
+
+impl JointLaw {
+    /// 部品の方向 `track` を相手に向ける則か（一定の角度の則でない）。
+    pub fn is_tracking(self) -> bool {
+        match self {
+            Self::SunTracking | Self::StationTracking => true,
+            Self::Fixed => false,
+        }
+    }
 }
 
 impl Joint {
@@ -62,7 +74,7 @@ impl Joint {
 #[serde(deny_unknown_fields)]
 pub struct JointOverride {
     pub law: JointLaw,
-    /// 太陽に向ける部品座標の方向（`sun_tracking` のとき必須。無次元）
+    /// 太陽か地上局に向ける部品座標の方向（`sun_tracking` と `station_tracking` のとき必須。無次元）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track: Option<Vector3>,
     /// 一定の角度（`fixed` のとき。省略は 0。角度の単位）
