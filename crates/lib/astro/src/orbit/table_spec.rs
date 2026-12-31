@@ -271,6 +271,16 @@ impl TableSpec {
         Ok(OrbitTrack::from_rows(t, self.table.states.to_vec()))
     }
 
+    /// 期間の中の行の時刻（元期からの経過 [s]、昇順）。
+    pub(super) fn row_times_s(&self) -> Vec<f64> {
+        self.table
+            .times_s
+            .iter()
+            .map(|t| t - self.start_s)
+            .filter(|t| (0.0..=self.span_s).contains(t))
+            .collect()
+    }
+
     /// `start`（元期から `dt_s` 秒後）を元期にした同じ軌道。期間は残りの長さ（範囲の検査は呼ぶ側）。
     pub(super) fn starting_at(&self, start: Epoch, dt_s: f64) -> Self {
         Self {
