@@ -29,7 +29,8 @@ use crate::orbit_central::{central_body, halo_branch, libration_point};
 use crate::unread::unread_reason;
 use fune_model::Target;
 use fune_model::design::setting_dims as dims;
-use fune_model::design::{CentralBodyKind, Maneuver, OrbitSettings, OrbitSource};
+use fune_model::design::{CentralBodyKind, DataTable, Maneuver, OrbitSettings, OrbitSource};
+use fune_model::path::SettingPath;
 use sat_astro::ephem::CentralBody;
 use sat_astro::orbit::{HaloSpec, OrbitState, StateSpec, SynodicSpec, TableSpec, Trajectory};
 use sat_astro::time::Epoch;
@@ -200,20 +201,8 @@ impl Context<'_> {
         }
         let overrides = self.reject_case_overrides(m);
         let target = self.orbit_target(&["table"]);
-        let Some(id) = o.table.as_deref() else {
-            m.push(
-                target,
-                "Table of states to take the orbit from (tables/<ID>)",
-            );
-            return None;
-        };
-        let Some(table) = self.design.tables.get(id) else {
-            m.push(
-                target,
-                format!("Table {id} cannot be read (tables/{id}.toml); see fune check"),
-            );
-            return None;
-        };
+        let table = self.states_table(o, target.clone(), m)?;
+        let id = &table.id;
         let built = match crate::orbit_table::build(table) {
             Ok(Some(built)) => built,
             Ok(None) => {
@@ -235,6 +224,30 @@ impl Context<'_> {
         };
         overrides
             .then(|| Trajectory::Table(TableSpec::new(built.time_zero, built.central, built.table)))
+    }
+
+    /// 軌道の設定 `o` の `table` が指す表（書かれていない・読めなければ `target` の不足入力に記録して `None`）。
+    fn states_table(
+        &self,
+        o: &OrbitSettings,
+        target: impl Into<Target>,
+        m: &mut MissingInputs,
+    ) -> Option<&DataTable> {
+        let Some(id) = o.table.as_deref() else {
+            m.push(
+                target,
+                "Table of states to take the orbit from (tables/<ID>)",
+            );
+            return None;
+        };
+        let table = self.design.tables.get(id);
+        if table.is_none() {
+            m.push(
+                target,
+                format!("Table {id} cannot be read (tables/{id}.toml); see fune check"),
+            );
+        }
+        table
     }
 
     /// `source = "transfer"`: マヌーバの日付つきの遷移の巡航の軌道。
@@ -277,11 +290,14 @@ impl Context<'_> {
             }
             return None;
         }
-        // 前のマヌーバが中心天体を替えていなければ、出発の天体は設計の軌道から決まる
-        if maneuver_dates::central_changed_before(self.design, maneuver).is_none() {
-            self.design_orbit_settings();
+        // 前のマヌーバが中心天体を替えていなければ、出発の天体は設計の軌道から決まる（表の軌道なら、表が要る）
+        if maneuver_dates::central_changed_before(self.design, maneuver).is_none()
+            && let Some(o) = self.design_orbit_settings()
+            && o.source_kind() == OrbitSource::Table
+        {
+            self.states_table(o, SettingPath::conditions(&["orbit", "table"]), m)?;
         }
-        let from = maneuver_dates::central_before(self.design, maneuver);
+        let from = maneuver_dates::central_before(self.design, maneuver)?;
         let orbit = self.cruise_orbit(maneuver, (from, to), dates, &flybys?, m)?;
         overrides.then_some(orbit)
     }

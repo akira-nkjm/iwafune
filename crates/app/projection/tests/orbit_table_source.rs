@@ -4,10 +4,13 @@
 
 use fune_model::Design;
 use fune_model::design::{
-    Case, CentralBodyKind, DataTable, OrbitSettings, OrbitSource, Phase, TableTime,
+    Case, CentralBodyKind, DataTable, Maneuver, ManeuverCategory, ManeuverConstraints,
+    ManeuverMethod, ManeuverTarget, ManeuverTransfer, OrbitSettings, OrbitSource, Phase, TableTime,
 };
 use fune_model::value::{Quantity, Vector3};
-use fune_projection::{Context, MissingInput, MissingInputs, comm, orbit, power, thermal};
+use fune_projection::{
+    Context, MissingInput, MissingInputs, comm, maneuver_dates, orbit, power, thermal,
+};
 use fune_store::FileSet;
 use fune_store::read::design_of;
 use sat_analysis::comm::LinkBudget;
@@ -273,5 +276,91 @@ fn kepler_only_analyses_report_not_applicable() {
                 && x.reason.contains("table")),
             "{m:?}"
         );
+    }
+}
+
+/// 惑星間遷移のマヌーバ（地球 → `body`）。
+fn dated_transfer(id: &str, body: CentralBodyKind, dates: (&str, &str)) -> Maneuver {
+    Maneuver {
+        id: id.into(),
+        label: None,
+        category: ManeuverCategory::Insertion,
+        method: ManeuverMethod::Impulsive,
+        thruster: None,
+        after: None,
+        via_altitude: None,
+        delta_v: None,
+        target: ManeuverTarget {
+            body: Some(body),
+            ..ManeuverTarget::default()
+        },
+        constraints: ManeuverConstraints::default(),
+        transfer: Some(ManeuverTransfer {
+            departure: Some(dates.0.to_owned()),
+            arrival: Some(dates.1.to_owned()),
+            departure_by: None,
+            flybys: Vec::new(),
+        }),
+    }
+}
+
+/// 設計の軌道が表のとき、巡航のフェーズの出発の天体は表の中心天体。表を選んでいない・無いなら、地球とみなさず
+/// 設計の `table` の欄を指す不足入力にし、天体の組の検査もしない。前のマヌーバが中心天体を替えていれば、表は要らない。
+#[test]
+fn a_transfer_needs_the_table_that_gives_its_departure_body() {
+    let to_mars = ("2028-12-10T00:00:00Z", "2029-09-25T00:00:00Z");
+    let with = |id: Option<&str>| {
+        let mut d = with_table();
+        d.conditions.orbit = Some(table_orbit(id));
+        d.maneuvers.clear();
+        d.maneuvers.insert(
+            "M2".into(),
+            dated_transfer("M2", CentralBodyKind::Mars, to_mars),
+        );
+        d.phases.insert(
+            "CRUISE".into(),
+            Phase {
+                id: "CRUISE".into(),
+                orbit: Some(OrbitSettings {
+                    source: Some(OrbitSource::Transfer),
+                    maneuver: Some("M2".to_owned()),
+                    ..OrbitSettings::default()
+                }),
+                ..Phase::default()
+            },
+        );
+        d
+    };
+    let cruise = |d: &Design| {
+        let resolved = fune_model::resolve(d);
+        let ctx = Context::new(d, &resolved, None).unwrap();
+        let mut m = MissingInputs::new();
+        let orbit = ctx.in_phase(&d.phases["CRUISE"]).trajectory(&mut m);
+        orbit.map(|t| t.central()).ok_or_else(|| m.into_vec())
+    };
+    assert_eq!(cruise(&with(Some("LEO"))), Ok(CentralBody::Sun));
+    for (id, reason) in [
+        (None, "Table of states"),
+        (Some("NOPE"), "NOPE cannot be read"),
+    ] {
+        let mut d = with(id);
+        assert_eq!(maneuver_dates::central_before(&d, &d.maneuvers["M2"]), None);
+        let m = cruise(&d).unwrap_err();
+        assert_eq!(m.len(), 1, "{m:?}");
+        assert_eq!(m[0].path, "conditions.orbit.table");
+        assert!(m[0].reason.contains(reason), "{}", m[0].reason);
+
+        // 地球とみなせば「地球 → 地球」の誤りになる遷移も、出発の天体が分からないあいだは誤りにしない
+        let to_earth = dated_transfer("M2", CentralBodyKind::Earth, to_mars);
+        d.maneuvers.insert("M2".into(), to_earth);
+        assert!(maneuver_dates::check(&d).is_empty());
+
+        // 前のマヌーバが火星に着けば、出発の天体は火星に決まる
+        let first = dated_transfer("M1", CentralBodyKind::Mars, to_mars);
+        d.maneuvers.insert("M1".into(), first);
+        let back = ("2031-01-15T00:00:00Z", "2031-09-30T00:00:00Z");
+        let second = dated_transfer("M2", CentralBodyKind::Earth, back);
+        d.maneuvers.insert("M2".into(), second);
+        assert_eq!(cruise(&d), Ok(CentralBody::Sun));
     }
 }

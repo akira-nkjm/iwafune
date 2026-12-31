@@ -58,9 +58,10 @@ pub fn parse_flybys(m: &Maneuver) -> Vec<Result<(CentralBody, Epoch), String>> {
 
 /// マヌーバの前の中心天体（解析と同じ実行の順 `Design::ordered_maneuvers` で、目標の天体を書いたマヌーバごとに替える。始めは最初の軌道の中心天体）。
 /// `after` でつながらないマヌーバも、実行の順で先に来たものが替えた天体を引き継ぐ。
-pub fn central_before(design: &Design, m: &Maneuver) -> CentralBody {
+/// 設計の軌道から決まるのに、その軌道の表が無ければ `None`。
+pub fn central_before(design: &Design, m: &Maneuver) -> Option<CentralBody> {
     // 始めの軌道の中心天体は、設計の軌道の読み手（`context`）に聞く（出どころ ごとに決め方が違う）
-    central_changed_before(design, m).unwrap_or_else(|| design_orbit_central(design))
+    central_changed_before(design, m).or_else(|| design_orbit_central(design))
 }
 
 /// `m` より前のマヌーバが替えた中心天体（どれも替えていなければ `None` で、設計の軌道の中心天体のまま）。
@@ -136,8 +137,10 @@ fn check_one(
             "The arrival date must be after the departure date".to_owned(),
         );
     }
-    if let Some(to) = m.target.body.map(central_body) {
-        let from = central_before(design, m);
+    // 出発の天体が分からなければ、天体の組は検査しない（表の不足は軌道の不足入力が知らせる）
+    if let Some(to) = m.target.body.map(central_body)
+        && let Some(from) = central_before(design, m)
+    {
         if let Some(why) = bodies_problem(from, to) {
             push("maneuver.transfer_bodies", "", why);
         }
@@ -180,7 +183,7 @@ fn check_flybys(
     let mut nodes = vec![(central_before(design, m), departure)];
     for (i, f) in flybys.into_iter().enumerate() {
         match f {
-            Ok((body, date)) if covers(date) => nodes.push((body, date)),
+            Ok((body, date)) if covers(date) => nodes.push((Some(body), date)),
             Ok((_, date)) => push(
                 "maneuver.flyby_ephemeris",
                 format!(
@@ -193,7 +196,7 @@ fn check_flybys(
         }
     }
     if let Some(to) = m.target.body.map(central_body) {
-        nodes.push((to, arrival));
+        nodes.push((Some(to), arrival));
     }
     if nodes.len() < 2 + flyby_count {
         return; // 読めない通過があれば、順序・天体の検査はしない
@@ -206,9 +209,10 @@ fn check_flybys(
 }
 
 /// 隣り合う節点（出発・通過・到着の天体と日）`(a, ta)` → `(b, tb)` の問題（日付が増えない・同じ親を回る別々の惑星でない）。
+/// 天体が分からない節点（`None`）は日付だけを見る。
 fn leg_problems(
-    (a, ta): (CentralBody, Epoch),
-    (b, tb): (CentralBody, Epoch),
+    (a, ta): (Option<CentralBody>, Epoch),
+    (b, tb): (Option<CentralBody>, Epoch),
 ) -> Vec<(&'static str, String)> {
     let mut out = Vec::new();
     if tb.seconds_since(ta) <= 0.0 {
@@ -221,7 +225,9 @@ fn leg_problems(
             ),
         ));
     }
-    if sibling_parent(a, b).is_none() {
+    if let (Some(a), Some(b)) = (a, b)
+        && sibling_parent(a, b).is_none()
+    {
         out.push((
             "maneuver.flyby_bodies",
             format!(
@@ -323,10 +329,10 @@ mod tests {
         for m in [&a, &b, &c] {
             d.maneuvers.insert(m.id.clone(), m.clone());
         }
-        assert_eq!(central_before(&d, &a), CentralBody::Earth);
-        assert_eq!(central_before(&d, &b), CentralBody::Mars);
+        assert_eq!(central_before(&d, &a), Some(CentralBody::Earth));
+        assert_eq!(central_before(&d, &b), Some(CentralBody::Mars));
         // C は実行の順で B のあとなので、地球から出発する
-        assert_eq!(central_before(&d, &c), CentralBody::Earth);
+        assert_eq!(central_before(&d, &c), Some(CentralBody::Earth));
         let diags: Vec<_> = check(&d).into_iter().map(|x| (x.path(), x.code)).collect();
         assert_eq!(
             diags,
@@ -346,8 +352,8 @@ mod tests {
         for m in [&a, &b] {
             d.maneuvers.insert(m.id.clone(), m.clone());
         }
-        assert_eq!(central_before(&d, &a), CentralBody::Earth);
-        assert_eq!(central_before(&d, &b), CentralBody::Mars);
+        assert_eq!(central_before(&d, &a), Some(CentralBody::Earth));
+        assert_eq!(central_before(&d, &b), Some(CentralBody::Mars));
     }
 
     fn with_flybys(flybys: Vec<(CentralBodyKind, &str)>) -> Maneuver {
