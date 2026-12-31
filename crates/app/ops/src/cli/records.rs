@@ -94,7 +94,7 @@ fn mount_point(part: &str, point: &str, pose: Option<&Pose>) -> String {
         .done()
 }
 
-/// `fune part joint <部品> --axis … --law … [--track …] [--angle …] [--range …]`（外すなら `--rm`）。
+/// `fune part joint <部品> --axis … --law … [--track …] [--angle …] [--range …] [--max-rate …]`（外すなら `--rm`）。
 fn joint_cmd(part: &str, joint: Option<&Joint>) -> String {
     let cmd = Cmd::new(&["fune", "part", "joint", part]);
     let Some(j) = joint else {
@@ -105,6 +105,10 @@ fn joint_cmd(part: &str, joint: Option<&Joint>) -> String {
         .flag("track", j.track.as_ref().map(vector_to_text).as_deref())
         .flag("angle", j.angle.as_ref().map(quantity_to_text).as_deref())
         .flag("range", j.range.as_ref().map(range_to_text).as_deref())
+        .flag(
+            "max-rate",
+            j.max_rate.as_ref().map(quantity_to_text).as_deref(),
+        )
         .done()
 }
 

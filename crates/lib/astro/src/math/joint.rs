@@ -36,12 +36,7 @@ fn perpendicular(a: Vec3, v: Vec3) -> Option<Vec3> {
 /// （範囲が 2π 未満なら高々 1 つ）。入らなければ、範囲の 2 つの端のうち近いほう（同じ近さなら `min`）。
 pub fn clamp_angle(ideal: f64, min: f64, max: f64) -> f64 {
     // 同じ向きの候補の間隔は 2π。原点に最も近い候補を範囲内の回転数に制限する。
-    let wrapped = ideal % TAU;
-    let ideal = if wrapped.abs() > PI {
-        wrapped - TAU.copysign(wrapped)
-    } else {
-        wrapped
-    };
+    let ideal = wrap_half_turn(ideal);
     let first = ((min - ideal) / TAU).ceil();
     let last = ((max - ideal) / TAU).floor();
     if first <= last {
@@ -55,6 +50,16 @@ pub fn clamp_angle(ideal: f64, min: f64, max: f64) -> f64 {
         min
     } else {
         max
+    }
+}
+
+/// 角度 [rad] を 2π の整数倍だけずらして [−π, π] に折り返す（すでに中にある値は変えない）。
+pub fn wrap_half_turn(angle: f64) -> f64 {
+    let wrapped = angle % TAU;
+    if wrapped.abs() > PI {
+        wrapped - TAU.copysign(wrapped)
+    } else {
+        wrapped
     }
 }
 

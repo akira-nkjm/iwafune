@@ -143,14 +143,18 @@ pub struct JointArgs {
     /// Travel limits (e.g. `"-180 .. 180 deg"`); without it the joint turns freely (not with `--configuration` or `--mode`)
     #[arg(long, allow_hyphen_values = true)]
     pub range: Option<String>,
+    /// Upper limit of the drive rate (e.g. `"1 deg/s"`); without it the joint always keeps up with its law
+    /// (not with `--configuration` or `--mode`)
+    #[arg(long, allow_hyphen_values = true)]
+    pub max_rate: Option<String>,
     /// Override the law (`--law`, `--track`, `--angle`) in this configuration only. It wins over a mode and over the part's own law
-    #[arg(long, conflicts_with_all = ["mode", "axis", "range"])]
+    #[arg(long, conflicts_with_all = ["mode", "axis", "range", "max_rate"])]
     pub configuration: Option<String>,
     /// Override the law (`--law`, `--track`, `--angle`) in this mode only. It wins over the part's own law
-    #[arg(long, conflicts_with_all = ["axis", "range"])]
+    #[arg(long, conflicts_with_all = ["axis", "range", "max_rate"])]
     pub mode: Option<String>,
     /// Remove the joint and every override of it, or only the override with `--configuration` or `--mode`
-    #[arg(long, conflicts_with_all = ["axis", "law", "track", "angle", "range"])]
+    #[arg(long, conflicts_with_all = ["axis", "law", "track", "angle", "range", "max_rate"])]
     pub rm: bool,
     #[command(flatten)]
     pub edit: EditOpts,

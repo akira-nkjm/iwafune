@@ -6,13 +6,15 @@
 //!   （最初のサンプルは 0。範囲があれば範囲に収める）。範囲があれば、範囲の中で理想に最も近い角度（`clamp_angle`）。
 //!   蝕の間も幾何のとおりに追う（太陽方向は日照率に関わらず時系列に入っている）。
 //! - `Fixed`: 一定の角度。
+//! - 駆動の角速度の上限（`max_rate`。任意）があれば、追尾の角度は 1 つ前のサンプルの角度から `max_rate × 経過時間` までしか動かない
+//!   （[`SolarJointLaw::step`]）。上限が無ければいつも理想の角度に追い付く。最初のサンプルは追い付いた状態から始める。
 //!
 //! 関節が連鎖するとき（[`JointChain`]）は、親の姿勢で子の軸・支点・向ける方向を動かしながら、親から子へ合成する。
 
 use crate::spec::AnalysisError;
 use sat_astro::math::Vec3;
-use sat_astro::math::joint::{RigidMotion, align_angle, clamp_angle};
-use sat_units::typed::{Angle, Qty};
+use sat_astro::math::joint::{RigidMotion, align_angle, clamp_angle, wrap_half_turn};
+use sat_units::typed::{Angle, AngularVelocity, Qty};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,7 +57,58 @@ pub struct SolarJointRange {
     pub max: Qty<Angle>,
 }
 
+/// 関節の機構（軸・動ける範囲・駆動の角速度の上限）。則によらない。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct JointDrive {
+    pub(crate) axis: Vec3,
+    pub(crate) range: Option<SolarJointRange>,
+    pub(crate) max_rate: Option<Qty<AngularVelocity>>,
+}
+
+/// ある時刻の関節の角度と、角速度の上限のために残っている、則の求める角度までの差（追い付いていれば 0）[rad]。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct JointStep {
+    pub(crate) angle: f64,
+    pub(crate) lag: f64,
+}
+
 impl SolarJointLaw {
+    /// 1 つ前の角度 `previous` から `dt` [s] 後の角度。**角速度の上限を掛けるのはここだけ**（電源・影・熱・センサの視野が共有する）。
+    /// `dt` が `None`（最初のサンプル）なら、上限によらず則の求める角度。範囲があれば範囲の中だけを通り、無ければ近いほうの向きに回る。
+    /// 一定の角度の則には上限を掛けない。
+    pub(crate) fn step(
+        &self,
+        drive: &JointDrive,
+        sun: Vec3,
+        previous: f64,
+        dt: Option<f64>,
+    ) -> JointStep {
+        let target = self.angle_for(drive.axis, drive.range, sun, previous);
+        let caught_up = JointStep {
+            angle: target,
+            lag: 0.0,
+        };
+        let (Some(rate), Some(dt), Self::SunTracking { .. }) = (drive.max_rate, dt, self) else {
+            return caught_up;
+        };
+        let to_target = match drive.range {
+            Some(_) => target - previous,
+            None => wrap_half_turn(target - previous),
+        };
+        let reach = rate.value() * dt.max(0.0);
+        if to_target.abs() <= reach {
+            return caught_up;
+        }
+        let moved = previous + reach.copysign(to_target);
+        JointStep {
+            angle: match drive.range {
+                Some(_) => moved,
+                None => wrap_half_turn(moved),
+            },
+            lag: to_target.abs() - reach,
+        }
+    }
+
     /// 最初の角度。太陽追尾は 0 を可動範囲に収める。
     pub(crate) fn initial_angle(&self, range: Option<SolarJointRange>) -> f64 {
         match self {
@@ -65,7 +118,7 @@ impl SolarJointLaw {
     }
 
     /// 太陽方向に対する角度。角度が決まらなければ直前の角度を保つ。
-    pub(crate) fn angle_for(
+    fn angle_for(
         &self,
         axis: Vec3,
         range: Option<SolarJointRange>,
@@ -80,11 +133,14 @@ impl SolarJointLaw {
         }
     }
 
-    /// 軸と角度の則の入力を検査する。
+    /// 機構と角度の則の入力を検査する。
     pub(crate) fn validate(
         &self,
-        axis: Vec3,
-        range: Option<SolarJointRange>,
+        &JointDrive {
+            axis,
+            range,
+            max_rate,
+        }: &JointDrive,
         kind: &str,
         id: &str,
     ) -> Result<(), AnalysisError> {
@@ -106,6 +162,9 @@ impl SolarJointLaw {
             if !(min.is_finite() && max.is_finite() && min < max) {
                 return bad("range needs min < max");
             }
+        }
+        if max_rate.is_some_and(|r| !(r.value().is_finite() && r.value() > 0.0)) {
+            return bad("max_rate must be positive");
         }
         if let SolarJointLaw::Fixed { angle } = self
             && !fixed_angle_allowed(*angle, range)
@@ -141,13 +200,29 @@ pub struct ThermalJoint {
     pub law: SolarJointLaw,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<SolarJointRange>,
+    /// 駆動の角速度の上限。省略は制限なし（いつも追い付く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub max_rate: Option<Qty<AngularVelocity>>,
     /// この関節を最も近い関節とする部品。
     pub parts: Vec<String>,
+}
+
+impl ThermalJoint {
+    fn drive(&self) -> JointDrive {
+        JointDrive {
+            axis: self.axis,
+            range: self.range,
+            max_rate: self.max_rate,
+        }
+    }
 }
 
 /// ある時刻の関節の角度と、書かれた姿勢からの剛体運動（親の関節の動きを含む）。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct JointPose {
+    /// この角度の時刻 [s]
+    pub(crate) t_s: f64,
     pub(crate) angle: f64,
     pub(crate) motion: RigidMotion,
 }
@@ -190,9 +265,7 @@ impl JointChain {
                 )));
             };
             let joint = pending.remove(i);
-            joint
-                .law
-                .validate(joint.axis, joint.range, kind, &joint.id)?;
+            joint.law.validate(&joint.drive(), kind, &joint.id)?;
             let index = motion.joints.len();
             ids.insert(&joint.id, index);
             motion
@@ -215,9 +288,10 @@ impl JointChain {
         self.joints.is_empty()
     }
 
-    /// 親の姿勢（子の軸・支点・追尾方向を動かす）から各関節の角度を決めて姿勢を合成する。
+    /// 親の姿勢（子の軸・支点・追尾方向を動かす）から各関節の時刻 `t_s` の角度を決めて姿勢を合成する。
     pub(crate) fn compose(
         &self,
+        t_s: f64,
         mut angle_of: impl FnMut(usize, RigidMotion) -> f64,
     ) -> Vec<JointPose> {
         let mut poses: Vec<JointPose> = Vec::with_capacity(self.joints.len());
@@ -225,6 +299,7 @@ impl JointChain {
             let parent = parent.map_or(RigidMotion::IDENTITY, |p| poses[p].motion);
             let angle = angle_of(i, parent);
             poses.push(JointPose {
+                t_s,
                 angle,
                 motion: RigidMotion::about(j.axis, angle, j.pivot).under(parent),
             });
@@ -232,16 +307,18 @@ impl JointChain {
         poses
     }
 
-    /// 太陽方向 `sun`（機体座標）での関節の姿勢。角度の則は電源と同じ `SolarJointLaw::angle_for`
-    /// （追尾の角度を求める計算はそこだけ）。未定義の角度は前の出力サンプルでの角度を保つ。
-    pub(crate) fn at(&self, sun: Vec3, previous: &[JointPose]) -> Vec<JointPose> {
-        self.compose(|i, parent| {
+    /// 時刻 `t_s` [s]、太陽方向 `sun`（機体座標）での関節の姿勢。角度の則は電源と同じ `SolarJointLaw::step`
+    /// （追尾の角度を求める計算はそこだけ）。未定義の角度は前の出力サンプル `previous` での角度を保ち、角速度の上限も
+    /// `previous` からの経過時間で掛ける（空なら最初のサンプル）。
+    pub(crate) fn at(&self, t_s: f64, sun: Vec3, previous: &[JointPose]) -> Vec<JointPose> {
+        self.compose(t_s, |i, parent| {
             let j = &self.joints[i];
-            let kept = previous
-                .get(i)
-                .map_or_else(|| j.law.initial_angle(j.range), |p| p.angle);
+            let last = previous.get(i);
+            let kept = last.map_or_else(|| j.law.initial_angle(j.range), |p| p.angle);
+            let sun = parent.rotation.rotate_inverse(sun);
             j.law
-                .angle_for(j.axis, j.range, parent.rotation.rotate_inverse(sun), kept)
+                .step(&j.drive(), sun, kept, last.map(|p| t_s - p.t_s))
+                .angle
         })
     }
 

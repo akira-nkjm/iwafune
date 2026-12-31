@@ -75,7 +75,7 @@ m = C/D-1
 | | `orbit.geometry` | T | ミッションの幾何 |
 | [電源](power.md) | `power.mode_load` | S | モード別の負荷 |
 | | `power.solar_sunlit` | S | 姿勢ごとの日照中の発電（関節に従う影） |
-| | `power.orbit_generation` | T | 発電と蝕の履歴 |
+| | `power.orbit_generation` | T | 発電と蝕の履歴、関節の駆動の角速度の上限による発電の減少 |
 | | `power.energy_balance` | T | 電池の充電状態とエネルギー収支 |
 | | `power.sizing` | S | 必要なパネル面積と電池容量 |
 | | `power.thrust_balance` | T | 噴射中の電池の収支。制限なしの部分噴射はデューティ平均 |

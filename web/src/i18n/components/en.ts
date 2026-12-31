@@ -111,6 +111,8 @@ export const componentsEn: typeof componentsJa = {
       range: "Range",
       rangeHint: "min .. max with a unit, e.g. -180 .. 180 deg; empty is no limit",
       rangeNone: "No limit",
+      maxRate: "Drive rate limit",
+      maxRateHint: "Fastest turn with a unit, e.g. 1 deg/s; empty is no limit",
       inConfiguration: (id: string) => `Law in configuration ${id}`,
       inMode: (id: string) => `Law in mode ${id}`,
       description:

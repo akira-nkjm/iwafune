@@ -27,6 +27,10 @@ angle?: string,
  */
 range?: string, 
 /**
+ * 駆動の角速度の上限（`"1 deg/s"`）
+ */
+max_rate?: string, 
+/**
  * 形態とモードの則の上書き（効く順に、形態、モード。無ければ省く）
  */
 overrides?: Array<JointOverrideView>, };
