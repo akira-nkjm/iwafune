@@ -64,6 +64,7 @@ pub mod propulsion;
 pub mod quantity;
 pub mod reads;
 pub mod structure;
+mod swept_joints;
 pub mod system;
 pub mod thermal;
 pub mod timeline;

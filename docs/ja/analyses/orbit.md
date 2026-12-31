@@ -86,7 +86,7 @@ n&=\sqrt{\mu/a^3},\quad p=a(1-e^2),\quad k=nJ_2(R/p)^2\\
 値の出どころは `orbit.decay` と同じで、どの値にも 2 つめの決め方はありません。
 
 - **質量**は部品の質量の合計（`structure.mass_properties` の合計）です。
-- **抗力の面積**は、`conditions/orbit.toml` の `[decay]` の `drag_area` が書かれていればその値、なければ部品の箱の全方向の平均の投影面積です（`orbit.decay` の規則。`area_source`）。
+- **抗力の面積**は、`conditions/orbit.toml` の `[decay]` の `drag_area` が書かれていればその値、なければ、関節の角度に置いた部品の箱の、全方向の平均の投影面積です（`orbit.decay` の規則。`area_source`）。
 - **$C_d$** は `analysis/aocs.toml` の `drag_coefficient`、なければ 2.2（`orbit.decay` の既定）です。
 - **$C_r$** は `analysis/aocs.toml` の `srp_coefficient`、なければ 1.3 です。$C_r$ は完全吸収の面で 1、完全な鏡面反射で 2 です（Montenbruck and Gill, *Satellite Orbits*, 3.4 節）。1.3 は箱形の衛星の慣例の値です。
 - **太陽輻射圧の面積**は `analysis/aocs.toml` の `srp_area` が書かれていればその値、なければ抗力の面積です（設計にほかの代表面積はありません。どちらを使ったかは注意の文には出ないので、2 つが違うときは `srp_area` を書いてください）。
@@ -385,7 +385,7 @@ $|\beta|\ge\arcsin(R/a)$ では 0 です。高度 550 km の軌道では、円�
 | 量 | 記号 | 単位 | 設計データ | 既定値 |
 |---|---|---|---|---|
 | 地球周回の要素軌道、質量 | $m$ | kg | 有効な `[orbit]`、部品の質量特性 | 必須 |
-| 抗力面積 | $A$ | m² | `decay.drag_area` または寸法を持つ部品の箱 | 箱の平均投影面積 |
+| 抗力面積 | $A$ | m² | `decay.drag_area` または寸法を持つ部品の箱 | 箱の全方向の平均投影面積。追尾の関節があれば角度でも平均 |
 | 抗力係数 | $C_\mathrm D$ | 1 | `analysis.aocs.drag_coefficient` | 2.2 |
 | 積分期間、再突入高度 | $T_\mathrm{span}$、$h_\mathrm{entry}$ | s、m | `decay.span`、`decay.reentry_altitude` | 25 ユリウス年、120,000 m |
 | 許容高度低下、維持期間 | $b$、$T_\mathrm{hold}$ | m、s | `decay.band`、`input = "mission_duration"` の要求 | 連続維持、1 ユリウス年 |
@@ -432,7 +432,7 @@ T_\mathrm{hold,life}=\frac{\Delta v_\mathrm{avail}}{\Delta v_\mathrm{yr}}\,Y\tag
 
 ### 出力
 
-結果は条件ごと（`low`、`moderate`、`high`、利用できれば `dated`）に `cases` へ入ります。
+結果は条件ごと（`low`、`moderate`、`high`、利用できれば `dated`）に `cases` へ入ります。`used` は使った値で、`drag_area` とその出所 `area_source` のほか、面積を部品の箱から出し、関節がその箱を動かすときは、関節の角度の中での面積の最小と最大（`drag_area_joint_range`）を持ちます。
 
 | 出力 | 単位 | 意味 |
 |---|---|---|
@@ -461,22 +461,22 @@ T_\mathrm{hold,life}=\frac{\Delta v_\mathrm{avail}}{\Delta v_\mathrm{yr}}\,Y\tag
 
 ### 計算例
 
-デモは質量 5.548 kg、$C_\mathrm D=2.2$、抗力面積 0.108376 m²、高度 550 km の太陽同期軌道（2027-04-01）です。
+デモは質量 5.548 kg、$C_\mathrm D=2.2$、抗力面積 0.107722 m²（`SAP_PY` の関節の角度によって 0.107514 m² から 0.108376 m²）、高度 550 km の太陽同期軌道（2027-04-01）です。
 
 | 量 | 式 | 値 |
 |---|---|---|
-| $\mathcal B$ | (8) | $5.548/(2.2\times0.108376)=23.269$ kg/m² |
-| $\dot a$（高活動のプリセット） | (8) | $\rho=1.829\times10^{-12}$ kg/m³ と大気の回転の係数 $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ から King-Hele の形で $-4.203\times10^{-3}$ m/s。プログラムは $-4.2130\times10^{-3}$ m/s を出力し、差は 0.23 % です（密度は 1 つの位相の値ではなく、地球の自転の位相で平均した 1 周の平均です） |
-| `decay_per_day`、寿命（高活動） | — | 364.0 m、21,002,452 s = 243.08 d。`lifetime_vs_mission` の余裕は $243.08/365.25-1=-0.334$ で警告になります |
-| 寿命（中活動） | — | 93,674,958 s = 2.97 年（再突入は 2030-03-20）、初期の低下量 66.84 m/日 |
-| $\Delta v_\mathrm{yr}$ | (8) | 11.5876 m/s（中活動）、63.2380 m/s（高活動。維持の積分が元期の密度ではなく 1 年を通した密度を使うため、初期の変化率に 1 年を掛けた値より小さくなります） |
-| $\Delta v_\mathrm{avail}$、$T_\mathrm{hold,life}$ | (9) | 137.570 m/s（スラスタ `EPT`、推薬 0.06526 kg）、$137.570/11.5876=11.872$ 年（中活動） |
-| `max_lifetime` の余裕 | — | $25.0/2.97-1=7.42$（中活動のプリセット。この実行には日付別のデータがありません） |
+| $\mathcal B$ | (8) | $5.548/(2.2\times0.107722)=23.410$ kg/m² |
+| $\dot a$（高活動のプリセット） | (8) | $\rho=1.833\times10^{-12}$ kg/m³ と大気の回転の係数 $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ から King-Hele の形で $-4.188\times10^{-3}$ m/s。プログラムは $-4.1924\times10^{-3}$ m/s を出力し、差は 0.12 % です（密度は 1 つの位相の値ではなく、地球の自転の位相で平均した 1 周の平均です） |
+| `decay_per_day`、寿命（高活動） | — | 362.2 m、21,101,296 s = 244.23 d。`lifetime_vs_mission` の余裕は $244.23/365.25-1=-0.331$ で警告になります |
+| 寿命（中活動） | — | 94,083,714 s = 2.98 年（再突入は 2030-03-24）、初期の低下量 66.54 m/日 |
+| $\Delta v_\mathrm{yr}$ | (8) | 11.5452 m/s（中活動）、62.9759 m/s（高活動。維持の積分が元期の密度ではなく 1 年を通した密度を使うため、初期の変化率に 1 年を掛けた値より小さくなります） |
+| $\Delta v_\mathrm{avail}$、$T_\mathrm{hold,life}$ | (9) | 137.570 m/s（スラスタ `EPT`、推薬 0.06526 kg）、$137.570/11.5452=11.916$ 年（中活動） |
+| `max_lifetime` の余裕 | — | $25.0/2.98-1=7.39$（中活動のプリセット。この実行には日付別のデータがありません） |
 
 ### 限界
 
 - 抗力のモデルは地球周回軌道だけが対象です。ほかの天体を回る軌道は対象外として返します（入力エラーではなく、不足入力 `conditions.orbit.central` です）。
-- 軌道平均が前提とするのは、高度およそ 180 km から 1,000 km の近円軌道で、離心率、近地点引数、抗力面積は固定です（姿勢の変化は書く面積に含めてください）。再突入の直前の数日は粗い結果です。
+- 軌道平均が前提とするのは、高度およそ 180 km から 1,000 km の近円軌道で、離心率、近地点引数、抗力面積は固定です（姿勢の変化は書く面積に含めてください）。部品の箱から出す面積は、姿勢則が 1 つの面を流れに向け続ける場合でも全方向の平均で、追尾の関節では可動範囲のどの角度も同じ重みで数えます。関節が複数あれば、それぞれの範囲を一緒に動かします。再突入の直前の数日は粗い結果です。
 - 維持は積分した抗力と瞬時の引き上げで表し、推力の設計ではありません。スラスタ側の制約は検査しません。
 - 太陽活動は一定のプリセットか、27 日間保持する表の値です。
 - 積分の刻みの上限は 10 日です。結果がこの上限に左右されないのは地球の自転の位相の平均のおかげで、失った高度のおよそ 0.1 % の範囲に収まります（25 年の場合、上限を半分にしても数 m の変化です）。
@@ -484,7 +484,7 @@ T_\mathrm{hold,life}=\frac{\Delta v_\mathrm{avail}}{\Delta v_\mathrm{yr}}\,Y\tag
 
 ### 検証とソース
 
-`orbit/decay/tests.rs` の `equatorial_rates_match_king_hele_by_hand` は、赤道円軌道について、密度、$\dot a$、打ち消す推力を King-Hele の形に $10^{-5}$ で照合します。`orbit/decay/step_tests.rs` の `step_cap_does_not_change_the_result` は、刻みの上限を半分にして、最後の高度と寿命の変化が、実測した位相の揺れの残り（$\varepsilon$）に失った高度または寿命を掛けた値より小さいことを確認します（$\varepsilon$ は `averaging_earth_phases_removes_most_of_the_daily_swing` が測ります）。ほかの試験が面積の規則、公表値との桁、日付で引いた値、推薬群の選択を確認します。
+`orbit/decay/tests.rs` の `equatorial_rates_match_king_hele_by_hand` は、赤道円軌道について、密度、$\dot a$、打ち消す推力を King-Hele の形に $10^{-5}$ で照合します。`orbit/decay/step_tests.rs` の `step_cap_does_not_change_the_result` は、刻みの上限を半分にして、最後の高度と寿命の変化が、実測した位相の揺れの残り（$\varepsilon$）に失った高度または寿命を掛けた値より小さいことを確認します（$\varepsilon$ は `averaging_earth_phases_removes_most_of_the_daily_swing` が測ります）。`structure/external_geometry/joint_mean.rs` は、関節のある面積を確認します（1 つの箱だけならどの角度でも平均の面積が変わらないこと、`fixed` の関節が回した箱の面積になること、15° の刻みが 5° の刻みと 0.1 % 以内で合うこと）。ほかの試験が面積の規則、公表値との桁、日付で引いた値、推薬群の選択を確認します。
 ソースは[解析](../../../crates/lib/analysis/src/orbit/decay.rs)、[軌道平均](../../../crates/lib/analysis/src/orbit/decay/rates.rs)、[積分](../../../crates/lib/analysis/src/orbit/decay/simulate.rs)です。
 
 ## 参考文献

@@ -2,11 +2,11 @@
 //! 寸法を持たない部品は一覧にするだけで、不足入力にはしない（箱が 2 つに満たなくても、重なり無しの成功になる）。
 
 use super::acknowledged::acknowledgements;
-use super::joints::swept_joints;
 use crate::body_boxes::boxes;
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::quantity::setting_opt;
+use crate::swept_joints::swept_joints;
 use fune_model::design::FindingKind;
 use fune_model::design::setting_dims as dims;
 use sat_analysis::structure::interference::{InterferenceBox, InterferenceInput};

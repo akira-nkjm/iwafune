@@ -127,8 +127,8 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
     let mission_duration = ctx.mission_duration();
     let s = DecaySettings::read(ctx, o.and_then(|o| o.decay.as_ref()), &mut m);
     // 面積が書かれていなければ、部品の箱（有効な形態の配置）から解析が出す
-    let body_boxes: Vec<InterferenceBox> = match s.drag_area {
-        Some(_) => Vec::new(),
+    let (body_boxes, joints) = match s.drag_area {
+        Some(_) => (Vec::new(), Vec::new()),
         None => {
             let body = crate::structure::boxes(ctx);
             if body.boxes.is_empty() {
@@ -137,7 +137,8 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
                     "Drag area (or a part with a size)",
                 );
             }
-            body.boxes.into_iter().map(InterferenceBox::from).collect()
+            let boxes = body.boxes.into_iter().map(InterferenceBox::from).collect();
+            (boxes, crate::swept_joints::swept_joints(ctx, &mut m))
         }
     };
     let mass = crate::mass_geometry::total_mass(ctx, &mut m);
@@ -157,6 +158,7 @@ pub fn decay(ctx: &Context<'_>) -> Result<OrbitDecayInput, MissingInputs> {
             mass: mass?,
             drag_area: s.drag_area,
             body_boxes,
+            joints,
             drag_coefficient,
             mission_duration,
             span: s.span,

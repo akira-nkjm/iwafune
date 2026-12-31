@@ -40,6 +40,10 @@ pub struct DecayUsed {
     pub drag_area: Qty<Area>,
     /// 面積の出所
     pub area_source: DragAreaSource,
+    /// 関節の可動範囲の角度での、面積の最小と最大（面積を部品の箱から出し、動く関節があるときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<[Qty<Area>; 2]>"))]
+    pub drag_area_joint_range: Option<[Qty<Area>; 2]>,
     /// 積分の期間の上限
     pub span: Qty<Time>,
     /// 再突入とみなす高度

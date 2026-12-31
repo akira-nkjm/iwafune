@@ -70,7 +70,7 @@ m = C/D-1
 | [通信](comm.md) | `comm.link_budget` | S | 回線ごとのデータレートでの性能と余裕 |
 | | `comm.visibility` | T | 地上局のパス |
 | | `comm.data_throughput` | T | ダウンリンクの成立判定、送信可能量、ストレージ要求に対する最大未送信量 |
-| [軌道](orbit.md) | `orbit.decay` | T | 抗力による減衰と軌道維持 |
+| [軌道](orbit.md) | `orbit.decay` | T | 抗力による減衰と軌道維持。抗力の面積は関節の角度でも平均 |
 | | `orbit.eclipse_season` | T | beta 角と蝕の季節 |
 | | `orbit.geometry` | T | ミッションの幾何 |
 | [電源](power.md) | `power.mode_load` | S | モード別の負荷 |

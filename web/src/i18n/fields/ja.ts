@@ -548,6 +548,7 @@ const labels: Record<string, string> = {
   apogee_altitude: "遠地点高度",
   applied: "使った",
   area_source: "面積の出所",
+  drag_area_joint_range: "関節の角度による抗力の面積の幅（最小、最大）",
   area_to_mass: "面積質量比",
   arg_perigee: "近地点引数",
   arrival_soi_radius: "到着天体の影響圏の半径",

@@ -21,6 +21,7 @@ pub mod cells;
 pub mod directions;
 pub mod exposed;
 pub mod geometry;
+mod joint_mean;
 pub mod lit;
 
 use super::interference::{
@@ -31,6 +32,7 @@ use crate::spec::{Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, Sy
 use directions::DirectionSet;
 use exposed::Exposure;
 pub use geometry::{DirectionArea, ExternalGeometry, PartBox, Projection, direction_key, mean_of};
+pub use joint_mean::{JointMeanArea, mean_projected_area_with_joints};
 pub use lit::{
     DEFAULT_SHADOWING, Footprint, LitSurfaces, PartLit, ShadowLoss, ShadowingInput, ShadowingReport,
 };

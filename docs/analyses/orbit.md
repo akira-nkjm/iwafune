@@ -86,7 +86,7 @@ The propagation report lists the third bodies for the actual central body. For e
 The values come from the same places as `orbit.decay`, with no second rule for any of them:
 
 - **Mass** is the total mass of the parts (the `structure.mass_properties` total).
-- **Drag area** is `drag_area` of `[decay]` in `conditions/orbit.toml` if written, else the orbit-averaged projected area of the part boxes (the rule of `orbit.decay`, `area_source`).
+- **Drag area** is `drag_area` of `[decay]` in `conditions/orbit.toml` if written, else the projected area of the part boxes averaged over all directions, with the joints at their angles (the rule of `orbit.decay`, `area_source`).
 - **$C_d$** is `drag_coefficient` of `analysis/aocs.toml`, else 2.2 (the default of `orbit.decay`).
 - **$C_r$** is `srp_coefficient` of `analysis/aocs.toml`, else 1.3. $C_r$ is 1 for a perfectly absorbing surface and 2 for a perfect specular reflector (Montenbruck and Gill, *Satellite Orbits*, section 3.4); 1.3 is the conventional value for a box-shaped spacecraft.
 - **Solar-pressure area** is `srp_area` of `analysis/aocs.toml` if written, else the drag area (the design has no other single area; the note does not say which, so write `srp_area` when the two differ).
@@ -385,7 +385,7 @@ The `decay` keys are in `conditions/orbit.toml`. $Y=31557600$ s is a Julian year
 | Quantity | Symbol | Unit | Design data | Default |
 |---|---|---|---|---|
 | Earth element orbit; mass | $m$ | kg | Effective `[orbit]`; part mass properties | required |
-| Drag area | $A$ | m² | `decay.drag_area` or sized part boxes | mean projected area of the boxes |
+| Drag area | $A$ | m² | `decay.drag_area` or sized part boxes | mean projected area of the boxes over all directions; also over the angles of a tracking joint |
 | Drag coefficient | $C_\mathrm D$ | 1 | `analysis.aocs.drag_coefficient` | 2.2 |
 | Span, re-entry altitude | $T_\mathrm{span}$, $h_\mathrm{entry}$ | s, m | `decay.span`, `decay.reentry_altitude` | 25 Julian years, 120,000 m |
 | Band, hold span | $b$, $T_\mathrm{hold}$ | m, s | `decay.band`; `input = "mission_duration"` requirement | continuous hold, 1 Julian year |
@@ -432,7 +432,7 @@ T_\mathrm{hold,life}=\frac{\Delta v_\mathrm{avail}}{\Delta v_\mathrm{yr}}\,Y\tag
 
 ### Outputs
 
-Results are given per condition (`low`, `moderate`, `high`, and `dated` if available) in `cases`.
+Results are given per condition (`low`, `moderate`, `high`, and `dated` if available) in `cases`. `used` gives the values that went in: `drag_area` and its `area_source`, and, when the area comes from the part boxes and a joint moves one of them, the smallest and largest area over the angles of the joint (`drag_area_joint_range`).
 
 | Output | Unit | Meaning |
 |---|---|---|
@@ -461,22 +461,22 @@ The lifetime checks need a mission duration, and `max_lifetime` uses `dated` if 
 
 ### Worked example
 
-The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108376 m² and a 550 km sun-synchronous orbit at 2027-04-01.
+The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.107722 m² (0.107514 m² to 0.108376 m² over the angles of the joint of `SAP_PY`) and a 550 km sun-synchronous orbit at 2027-04-01.
 
 | Quantity | Equation | Value |
 |---|---|---|
-| $\mathcal B$ | (8) | $5.548/(2.2\times0.108376)=23.269$ kg/m² |
-| $\dot a$, high preset | (8) | With $\rho=1.829\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.203\times10^{-3}$ m/s; the program prints $-4.2130\times10^{-3}$ m/s (0.23 % apart; the density is the revolution mean over the Earth's rotation phases, not the value at one phase) |
-| `decay_per_day`, lifetime, high | — | 364.0 m; 21,002,452 s = 243.08 d. `lifetime_vs_mission` margin $243.08/365.25-1=-0.334$: warns |
-| Lifetime, moderate | — | 93,674,958 s = 2.97 yr (re-entry on 2030-03-20), initial loss 66.84 m/day |
-| $\Delta v_\mathrm{yr}$ | (8) | 11.5876 m/s (moderate), 63.2380 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
-| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.5876=11.872$ yr (moderate) |
-| `max_lifetime` margin | — | $25.0/2.97-1=7.42$ (moderate preset; no dated data in this run) |
+| $\mathcal B$ | (8) | $5.548/(2.2\times0.107722)=23.410$ kg/m² |
+| $\dot a$, high preset | (8) | With $\rho=1.833\times10^{-12}$ kg/m³ and the air-rotation factor $(1-\omega_\mathrm Ea\cos i/v)^2=1.0177$ the King-Hele form gives $-4.188\times10^{-3}$ m/s; the program prints $-4.1924\times10^{-3}$ m/s (0.12 % apart; the density is the revolution mean over the Earth's rotation phases, not the value at one phase) |
+| `decay_per_day`, lifetime, high | — | 362.2 m; 21,101,296 s = 244.23 d. `lifetime_vs_mission` margin $244.23/365.25-1=-0.331$: warns |
+| Lifetime, moderate | — | 94,083,714 s = 2.98 yr (re-entry on 2030-03-24), initial loss 66.54 m/day |
+| $\Delta v_\mathrm{yr}$ | (8) | 11.5452 m/s (moderate), 62.9759 m/s (high; below the initial rate times a year, since the integral uses the density through the year) |
+| $\Delta v_\mathrm{avail}$, $T_\mathrm{hold,life}$ | (9) | 137.570 m/s (thruster `EPT`, 0.06526 kg of propellant); $137.570/11.5452=11.916$ yr (moderate) |
+| `max_lifetime` margin | — | $25.0/2.98-1=7.39$ (moderate preset; no dated data in this run) |
 
 ### Limits
 
 - The drag model is for Earth orbits only; an orbit around another body is reported as not applicable (the missing input `conditions.orbit.central`, not an input error).
-- The orbit average assumes a near-circular orbit of about 180–1,000 km, with eccentricity, perigee argument and drag area fixed (include tumbling in the area you write). The last days before re-entry are coarse.
+- The orbit average assumes a near-circular orbit of about 180–1,000 km, with eccentricity, perigee argument and drag area fixed (include tumbling in the area you write). The area from the part boxes is a mean over all directions, also when the attitude law keeps one face to the flow, and it counts every angle in the range of a tracking joint alike; several joints move together over their ranges. The last days before re-entry are coarse.
 - Maintenance is integrated drag with instantaneous reboosts, not a thrust design; thruster limits are not checked.
 - The solar activity is a constant preset or a table value held for 27 days.
 - The integration step is capped at 10 days; the Earth-rotation phase average is what makes the result independent of that cap to about 0.1 % of the altitude lost (a 25-year case changes by metres when the cap is halved).
@@ -484,7 +484,7 @@ The demo has mass 5.548 kg, $C_\mathrm D=2.2$, drag area 0.108376 m² and a 550 
 
 ### Verification and source
 
-`equatorial_rates_match_king_hele_by_hand` in `orbit/decay/tests.rs` compares density, $\dot a$ and the cancelling thrust for an equatorial circular orbit with the King-Hele form to $10^{-5}$; `step_cap_does_not_change_the_result` in `orbit/decay/step_tests.rs` halves the step cap and requires the final altitude and the lifetime to move by less than the measured residual swing ($\varepsilon$) times the altitude lost or the lifetime (`averaging_earth_phases_removes_most_of_the_daily_swing` measures $\varepsilon$); other tests check the area rules, published magnitudes, the dated lookup and the propellant selection.
+`equatorial_rates_match_king_hele_by_hand` in `orbit/decay/tests.rs` compares density, $\dot a$ and the cancelling thrust for an equatorial circular orbit with the King-Hele form to $10^{-5}$; `step_cap_does_not_change_the_result` in `orbit/decay/step_tests.rs` halves the step cap and requires the final altitude and the lifetime to move by less than the measured residual swing ($\varepsilon$) times the altitude lost or the lifetime (`averaging_earth_phases_removes_most_of_the_daily_swing` measures $\varepsilon$); `structure/external_geometry/joint_mean.rs` checks the area with joints (a lone box keeps its mean area at every angle, a fixed joint gives the area of the turned box, and the 15° step agrees with a 5° step within 0.1 %); other tests check the area rules, published magnitudes, the dated lookup and the propellant selection.
 Source: [analysis](../../crates/lib/analysis/src/orbit/decay.rs), [orbit averages](../../crates/lib/analysis/src/orbit/decay/rates.rs), [integration](../../crates/lib/analysis/src/orbit/decay/simulate.rs).
 
 ## References

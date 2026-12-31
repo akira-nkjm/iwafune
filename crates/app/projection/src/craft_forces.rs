@@ -46,10 +46,17 @@ fn read(ctx: &Context<'_>) -> CraftValues {
     };
     // 姿勢系の設定のファイルが読めなければ、係数と面積が書かれているかも分からない: 既定の係数で計算せず、面積なしとして力を外す
     let aocs_unread = ctx.is_unread(&AnalysisSystem::Aocs.setting_path());
-    let drag_area_m2 = drag_area_of(given, &boxes)
+    // 読めない関節も同じ: 角度の分からない部品を書かれた姿勢の面積で数えず、面積なしとして力を外す
+    let mut joint_missing = MissingInputs::new();
+    let joints = if boxes.is_empty() {
+        Vec::new()
+    } else {
+        crate::swept_joints::swept_joints(ctx, &mut joint_missing)
+    };
+    let drag_area_m2 = drag_area_of(given, &boxes, &joints)
         .ok()
-        .filter(|_| !aocs_unread)
-        .map(|(a, _)| a.value());
+        .filter(|_| !aocs_unread && joint_missing.is_empty())
+        .map(|a| a.area.value());
     let aocs = ctx.aocs_settings();
     let srp_area_written = aocs.is_some_and(|a| a.srp_area.is_some());
     let written_srp_area = setting_opt(

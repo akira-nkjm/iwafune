@@ -32,8 +32,9 @@ use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, Check,
     ConditionTopic, Series, ensure_positive,
 };
-use crate::structure::external_geometry::ExternalGeometry;
+use crate::structure::external_geometry::mean_projected_area_with_joints;
 use crate::structure::interference::InterferenceBox;
+use crate::structure::joint_range::SweptJoint;
 use sat_astro::atmosphere::space_weather::{DatedSpaceWeather, SolarActivity};
 use sat_astro::constants::{SECONDS_PER_DAY, SECONDS_PER_JULIAN_CENTURY};
 use sat_astro::ephem::CentralBody;
@@ -80,6 +81,10 @@ pub struct OrbitDecayInput {
     /// 寸法を持つ部品の箱（機体座標系。`drag_area` が無いときに使う。報告 `structure.external_geometry` と同じ幾何）
     #[serde(default)]
     pub body_boxes: Vec<InterferenceBox>,
+    /// `body_boxes` を動かす関節。面積は `fixed` なら書かれた角度、動く関節なら可動範囲の角度での平均（関節が無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<SweptJoint>>"))]
+    pub joints: Vec<SweptJoint>,
     /// 抗力係数 Cd（無ければ [`DEFAULT_DRAG_COEFFICIENT`]）
     pub drag_coefficient: Option<f64>,
     /// ミッション期間（寿命の判定と、軌道維持の ΔV を積算する期間）
@@ -203,7 +208,11 @@ fn used_values(
     ensure_positive("Spacecraft mass", input.mass.value())?;
     let drag_coefficient = input.drag_coefficient.unwrap_or(DEFAULT_DRAG_COEFFICIENT);
     ensure_positive("Drag coefficient", drag_coefficient)?;
-    let (drag_area, area_source) = drag_area(input)?;
+    let DragArea {
+        area: drag_area,
+        source: area_source,
+        joint_range,
+    } = drag_area_of(input.drag_area, &input.body_boxes, &input.joints)?;
     ensure_positive("Drag area", drag_area.value())?;
     let span = input.span_s();
     ensure_positive("Integration span", span)?;
@@ -235,6 +244,7 @@ fn used_values(
         drag_coefficient,
         drag_area,
         area_source,
+        drag_area_joint_range: joint_range,
         span: Qty::from_raw(span),
         reentry_altitude: Qty::from_raw(reentry),
         station_keeping_span: Qty::from_raw(station_keeping_span),
@@ -252,27 +262,38 @@ fn used_values(
     Ok((used, notes))
 }
 
-/// 抗力の面積と出どころ。書かれていればその値、無ければ部品の箱の全方向の平均の投影面積。
-fn drag_area(input: &OrbitDecayInput) -> Result<(Qty<Area>, DragAreaSource), AnalysisError> {
-    drag_area_of(input.drag_area, &input.body_boxes)
+/// 抗力の面積と、その出どころ。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DragArea {
+    pub area: Qty<Area>,
+    pub source: DragAreaSource,
+    /// 関節の可動範囲の角度での、面積の最小と最大（動く関節で箱から出したときだけ）
+    pub joint_range: Option<[Qty<Area>; 2]>,
 }
 
 /// 抗力の面積と出どころ（**「抗力の面積」の決め方はここだけ**。高度低下と要素の軌道の数値伝播の抗力が共有する）。
 /// `given` が書かれていればその値、無ければ部品の箱 `boxes` の和集合の、全方向の平均の投影面積（報告 `structure.external_geometry` と同じ関数）。
+/// 箱は関節 `joints` の角度に置き、動く関節なら角度でも平均する（`external_geometry::joint_mean`）。
 pub fn drag_area_of(
     given: Option<Qty<Area>>,
     boxes: &[InterferenceBox],
-) -> Result<(Qty<Area>, DragAreaSource), AnalysisError> {
-    if let Some(a) = given {
-        return Ok((a, DragAreaSource::Given));
+    joints: &[SweptJoint],
+) -> Result<DragArea, AnalysisError> {
+    if let Some(area) = given {
+        return Ok(DragArea {
+            area,
+            source: DragAreaSource::Given,
+            joint_range: None,
+        });
     }
-    let geometry = ExternalGeometry::from_boxes(boxes).ok_or_else(|| {
+    let mean = mean_projected_area_with_joints(boxes, joints)?.ok_or_else(|| {
         AnalysisError::InvalidInput("Either a drag area or a part with a size is required".into())
     })?;
-    Ok((
-        Qty::from_raw(geometry.mean_projected_area()),
-        DragAreaSource::BodyBoxes,
-    ))
+    Ok(DragArea {
+        area: Qty::from_raw(mean.mean),
+        source: DragAreaSource::BodyBoxes,
+        joint_range: mean.range.map(|r| r.map(Qty::from_raw)),
+    })
 }
 
 /// 再突入とみなす高度 [m]（既定値を当てる）。初期の近地点がそれより上か確かめる。
