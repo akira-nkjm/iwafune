@@ -46,6 +46,8 @@ pub enum RefKind {
     Configuration,
     /// マヌーバ（`maneuvers/<ID>.toml`。軌道の `maneuver` の欄が指す、日付つきの遷移を持つもの）
     Maneuver,
+    /// 時刻ごとの状態の表（`tables/<ID>`。軌道の `table` の欄が指すもの）
+    Table,
 }
 
 /// 足りない入力を一覧に足す先の一覧（「何を足すか」）。

@@ -42,8 +42,8 @@ pub struct ViewLeg {
 #[derive(Debug, Clone)]
 pub struct TransferMarks {
     pub maneuver: String,
-    /// 出発の前の中心天体（`maneuver_dates::central_before`）
-    pub from: CentralBody,
+    /// 出発の前の中心天体（`maneuver_dates::central_before`。設計の軌道の表が無くて分からなければ `None`）
+    pub from: Option<CentralBody>,
     /// 到着の天体（`target.body`。書かれていなければ `None`）
     pub to: Option<CentralBody>,
     pub departure: Epoch,
