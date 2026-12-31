@@ -99,6 +99,8 @@ pub fn export_ts(dir: &Path) -> Result<Vec<PathBuf>, ExportError> {
         ReportItem,
         ReportLang,
         ReportFile,
+        GeometryQuery,
+        GeometryExport,
         ComplianceReport,
         sat_analysis::structure::ModalFemShapes,
         sat_analysis::thermal::ThermalPlateTemperatures,

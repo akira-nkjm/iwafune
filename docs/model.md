@@ -1432,7 +1432,7 @@ If that source gives a kind that needs a face (`base_fixed`, `tabs`, `fixed`) an
 
 - **Mass**: launch mass = the sum of part mass × count × (1 + growth allowance) + the loaded propellant (`propulsion.propellant`, when there is a propulsion system), against the mass limit.
   When the launcher provides the departure burn of a dated transfer (§7.7), the loaded propellant no longer contains that burn, so the launch mass is the **mass at injection** (the spacecraft that the launcher injects onto the departure asymptote).
-  Launch fit and the mass budget share the part and propellant calculation. The mass budget alone includes the fallback harness allowance. For both, the part rows are the mass budget's rows (`fune_projection::parts::mass_budget_items`), the growth allowance is applied once by `budget_rollup`, and the propellant is one row with no growth allowance.
+  Launch fit and the mass budget share the part and propellant calculation. The mass budget alone includes the harness (the allowance or the recorded cables, §7.4). For both, the part rows are the mass budget's rows (`fune_projection::parts::mass_budget_items`), the growth allowance is applied once by `budget_rollup`, and the propellant is a row with no growth allowance.
   The judgement uses this growth-inclusive mass; the bare sum (without the growth allowance) is also reported (`bare_mass`), and the verdict text shows both (`Launch mass with growth allowance … (bare …) (limit … from …)`).
   The budget's system margin is not applied (it reduces the budget's own limit; the launch limit is compared as it is).
   The limit is the tightest of **all** candidates: the scalar catalog value `max_payload_mass` (the dispenser's, else the launcher's), the capability curve at the transfer's C3 (when it applies, above; the dispenser's curve, else the launcher's)
@@ -1868,8 +1868,8 @@ from.note   = "Rough estimate from the 3D layout"
 ```
 
 - Whereas a net is a "logical connection", a harness is the "actual wire". Several nets can be carried in one bundle.
-- Mass (length × the wire's mass per unit length × number of cores) and voltage drop (current × resistance) are computed per segment. The current is derived from the mode's power consumption and the rail voltage.
-- While the design has no harness records, the mass budget uses `[harness].allowance` in `budget/policy.toml` as a fraction of the counted dry parts mass before growth. The allowance is a separate row and is included in the dry and wet totals.
+- Mass is computed per segment as length × the wire's `linear_density` (mass per unit length of one core) × `cores` (1 if omitted). `linear_density` and the kind of the wire's catalog item are defined in the project's `defs/`, as in the demo: an attribute in units of mass per length, and a kind without `extends` (a wire is not equipment). Voltage drop is not computed yet (#974).
+- The mass budget takes **the larger of** the total mass of the recorded segments and the allowance (`[harness].allowance` in `budget/policy.toml` × the counted dry parts mass before growth), as a separate row included in the dry and wet totals. Recording a few segments therefore never makes the harness lighter than the allowance. When the recorded mass is the larger one, nothing is added for segments that are not recorded yet. When every segment is recorded, set the allowance to 0. A segment without a wire, a length or a `linear_density` is listed, not counted as 0.
 
 ### 7.5 Files that change in common operations
 
@@ -2461,7 +2461,7 @@ modified      = 0.10
 new           = 0.20
 
 [harness]
-allowance = 0.05         # fraction of bare dry parts mass while there are no harness records
+allowance = 0.05         # fraction of bare dry parts mass; the recorded harnesses replace it when they are heavier
 ```
 
 An allocation key is a subsystem ID or a part ID. Allocation is possible even if the subsystem directory does not exist yet. Parts such as assemblies (`SAP_PX`) can also be allocated to, but IDs of arbitrary folders are not accepted.
@@ -2473,11 +2473,11 @@ For a kind with no such requirement, `fune check` emits the warning "limit not s
 
 **Propellant in the mass budget**: the mass budget (`fune budget mass`, `GET /budgets/mass`, and the mass budget in the overview) outputs a "Propellant" row
 after the rows of the parts' dry mass. Its value is taken only from the propellant loaded according to the propulsion analysis `propulsion.propellant` (the portion used with margin + the remaining portion), without applying growth margin,
-and is not made an allocation row. The totals give both dry (`total`; parts and any harness allowance) and with propellant (`propellant.wet.total` = dry + propellant), and both are compared with
+and is not made an allocation row. The totals give both dry (`total`; parts and the harness) and with propellant (`propellant.wet.total` = dry + propellant), and both are compared with
 limit × (1 − system margin) (the verdict uses the same `budget_rollup`). If there is no propulsion subsystem (maneuvers, or parts with the role `propulsion_thruster` or `propellant_tank`), the row is not output and the reason `no_propulsion` is returned;
 if propulsion inputs are insufficient, `missing` (with the missing inputs); if the analysis fails, `failed` (the wording is in the CLI and Web). `fune budget mass` exits with code 1 for `missing` or `failed`, when the propellant lacks RCS unloading propellant that cannot be computed (`propellant.uncounted_unloading`; the wet total is then never `ok`, and a mass requirement stays violated if the counted mass already exceeds the limit, otherwise it is not verified), or when either the dry or the wet total violates the limit. The overview's mass margin card, when propellant is counted, shows the with-propellant
 margin, verdict and fill, and adds both the dry and with-propellant totals in the footer. The dry mass in the propulsion analysis (`analysis.propulsion.dry_mass`, or the parts' total if absent)
-does not include growth margin, so the with-propellant total is larger than `propulsion.propellant`'s `wet_mass` by the growth margin and any harness allowance.
+does not include growth margin, so the with-propellant total is larger than `propulsion.propellant`'s `wet_mass` by the growth margin and the harness mass.
 
 ## 9. Output destinations for Derived
 
