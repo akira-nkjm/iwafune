@@ -109,11 +109,23 @@ describe("軌道の層", () => {
       ],
       view.eclipses,
       toPlane,
+      0,
     );
-    expect(layers.map(({ index, tone }) => ({ index, tone }))).toEqual([
-      { index: 4, tone: phaseTone(4) },
-      { index: 0, tone: phaseTone(0) },
+    expect(layers.map(({ index, tone, muted }) => ({ index, tone, muted }))).toEqual([
+      { index: 4, tone: phaseTone(4), muted: true },
+      { index: 0, tone: phaseTone(0), muted: false },
     ]);
+    // 時刻を動かす区間は、ほかの線に隠れないよう最後に置く
+    const other = orbitLayers(
+      [
+        { index: 0, path },
+        { index: 4, path },
+      ],
+      [],
+      toPlane,
+      0,
+    );
+    expect(other.map((l) => l.index)).toEqual([4, 0]);
     expect(layers[0]?.eclipses).toEqual([]);
     expect(layers[1]?.eclipses.map(({ kind }) => kind)).toEqual(["penumbra", "umbra"]);
     expect(layers[1]?.eclipses[1]?.points).toEqual([
@@ -125,8 +137,11 @@ describe("軌道の層", () => {
 
   it("軌道の点と補間した蝕の両端を同じ縮尺で 3D に写す", () => {
     if (!path) throw new Error("fixture");
-    const [layer] = orbitLayers([{ index: 0, path }], view.eclipses, (points) =>
-      scale3(points, 0.5),
+    const [layer] = orbitLayers(
+      [{ index: 0, path }],
+      view.eclipses,
+      (points) => scale3(points, 0.5),
+      0,
     );
     expect(layer?.points).toEqual([
       [3_500_000, 0, 0],

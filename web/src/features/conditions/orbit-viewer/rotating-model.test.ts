@@ -100,13 +100,9 @@ describe("平面への射影と図の窓", () => {
     // 広がりは x が 30（原点を含む）、y が 5: 半幅は 30 / 2 × 1.12 と 5 / 2 × 1.12
     expect(w.hx).toBeCloseTo(16.8, 9);
     expect(w.hy).toBeCloseTo(2.8, 9);
-    // 点が無ければ、下限（原点の天体の半径）
-    expect(planeBounds([], 6_400_000)).toEqual({
-      cx: 0,
-      cy: 0,
-      hx: 6_400_000,
-      hy: 6_400_000,
-    });
+    // 点が無ければ、下限（原点の天体の半径。余白も同じ）
+    expect(planeBounds([], 100).hx).toBeCloseTo(112, 9);
+    expect(planeBounds([], 100).hy).toBeCloseTo(112, 9);
   });
 
   it("目盛りは 1・2・5 の倍数で、窓の中だけ", () => {

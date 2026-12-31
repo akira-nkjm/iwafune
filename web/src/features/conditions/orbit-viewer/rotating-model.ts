@@ -18,10 +18,12 @@ import { type EarthView, missionTime, type Vec3, vecAt } from "./view-model";
 /** 平面の点（回転座標系の x, y [m]） */
 export type Pt = [number, number];
 
-/** 見方の選び方: 3D・地上軌跡・回転座標系（どの座標系かは別の状態）・日心（太陽が中心のフレーム） */
-export type ViewMode = EarthView | "rotating" | "heliocentric";
+/** 座標系の選び方: 慣性系（API の見方 `space`）・地上軌跡・回転座標系（`index` は `OrbitView::rotating_frames` の添字）・日心（太陽が中心のフレーム） */
+export type FrameChoice =
+  | { kind: EarthView | "heliocentric" }
+  | { kind: "rotating"; index: number };
 
-/** 平面の図の見方の描き方（回転座標系・日心）: x–y 平面への射影、または 3D */
+/** 描き方（地上軌跡のほか）: x–y 平面への射影、または 3D */
 export type PlaneDim = "plane" | "3d";
 
 /** このフレーム（中心天体）で見せる回転座標系の添字（`view.rotating_frames` の中。原点が中心天体で、フレームの区間を含むもの） */
@@ -133,7 +135,7 @@ export type Window = Bounds;
 /** 窓の余白（点の広がりに対する比） */
 const WINDOW_MARGIN = 1.12;
 
-/** 点の列（と原点）を、余白を付けて収める範囲。半幅は `floor`（原点の天体の半径など）より小さくしない */
+/** 点の列（と原点）を、余白を付けて収める範囲。少なくとも原点から `floor`（原点の天体の半径など）までは入れる */
 export function planeBounds(points: readonly Pt[], floor: number): Bounds {
   let [x0, x1, y0, y1] = [0, 0, 0, 0];
   for (const [x, y] of points) {
@@ -142,7 +144,8 @@ export function planeBounds(points: readonly Pt[], floor: number): Bounds {
     y0 = Math.min(y0, y);
     y1 = Math.max(y1, y);
   }
-  const half = (lo: number, hi: number) => Math.max(((hi - lo) / 2) * WINDOW_MARGIN || 0, floor, 1);
+  const half = (lo: number, hi: number) =>
+    Math.max(((hi - lo) / 2 || 0) * WINDOW_MARGIN, floor * WINDOW_MARGIN, 1);
   return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: half(x0, x1), hy: half(y0, y1) };
 }
 

@@ -153,7 +153,9 @@ export const conditionsEn: typeof conditionsJa = {
       noOrbit: "Cannot be drawn: the orbit cannot be built",
       noSamples: "Cannot be drawn: no samples could be taken",
       frame: "Central body",
-      views: "View",
+      views: "Frame",
+      dims: "Drawing",
+      dimPlane: "Plane",
       view3d: "3D",
       viewTrack: "Ground track",
       scene: "3D view of the orbits",
@@ -191,7 +193,22 @@ export const conditionsEn: typeof conditionsJa = {
       },
       eclipse: { umbra: "Umbra", penumbra: "Penumbra" },
       legend: { sun: "Sun direction", satellite: "Satellite", visibility: "Station visibility" },
-      overlays: { stations: "Stations and visibility", footprint: "Visibility footprint" },
+      overlays: {
+        menu: "Show in the drawing",
+        stations: "Stations and visibility",
+        footprint: "Visibility footprint",
+        companion: (names: string) => `Orbit of the ${names}`,
+        legend: "Legend",
+      },
+      fit: { label: "Fit the drawing to", current: "Selected phase", all: "All" },
+      inertial: {
+        view: "Inertial",
+        plane: "Trajectories in the inertial frame, projected on the equatorial plane",
+        axisX: "x (equinox)",
+        axisY: "y",
+        caption:
+          "Inertial frame: the axes are the J2000 mean equator frame. +x points to the vernal equinox and the x–y plane is parallel to the Earth's equator. Both axes have the same scale.",
+      },
       repeats:
         "The orbit is periodic, so one revolution is shown (the same orbit repeats through the phase).",
       coarse: (turn: string) =>
@@ -199,21 +216,15 @@ export const conditionsEn: typeof conditionsJa = {
       caption3d: "The Earth grid, coastlines and ground stations rotate with the selected time.",
       captionTrack: "The coastlines are a coarse outline for orientation (Natural Earth 1:110m).",
       rotating: {
-        view: "Rotating frame",
-        frames: "Rotating frame",
-        dims: "Drawing",
-        dimPlane: "Plane (x–y)",
+        fixed: (a: string, b: string) => `${a}–${b} fixed`,
         plane: "Trajectory in the rotating frame, projected on the x–y plane",
         space: "3D view of the trajectory in the rotating frame",
         axisX: "x",
         axisY: "y",
         noPaths: "None of the phases shown has an orbit in this rotating frame.",
-        fit: "Window",
-        fitPaths: "Fit to the trajectory",
-        fitRings: "Include the orbit of the companion",
         partnerDirection: (name: string) => `${name} direction`,
         captionAway: (frame: string, origin: string, partner: string) =>
-          `${frame}: the origin is the ${origin} and ${partner} lies on the −x axis (+x points away from ${partner}); z is along the orbital angular momentum, so the x–y plane is the orbital plane. Both axes have the same scale. The dashed ring is one revolution of the orbit of a companion of the ${origin}.`,
+          `${frame}: the origin is the ${origin} and ${partner} lies on the −x axis (+x points away from ${partner}); z is along the orbital angular momentum, so the x–y plane is the orbital plane. Both axes have the same scale.`,
         captionToward: (frame: string, origin: string, partner: string) =>
           `${frame}: the origin is the ${origin} and +x points toward ${partner}; z is along the orbital angular momentum, so the x–y plane is the orbital plane. Both axes have the same scale.`,
         onePeriod: (phases: string) =>
@@ -221,8 +232,6 @@ export const conditionsEn: typeof conditionsJa = {
       },
       helio: {
         view: "Heliocentric",
-        dims: "Drawing",
-        dimPlane: "Ecliptic plane (x–y)",
         plane: "Trajectories projected on the ecliptic plane, centred on the Sun",
         space: "3D view of the heliocentric trajectories",
         axisX: "x (ecliptic)",

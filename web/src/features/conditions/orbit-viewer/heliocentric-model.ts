@@ -111,6 +111,8 @@ export function earthSightAt(
 export interface HelioMark {
   key: string;
   kind: OrbitViewEventKind;
+  /** 属する区間（`OrbitView::phases` の添字） */
+  phase: number;
   /** マヌーバの表示名 */
   name: string;
   /** 通過・到着の天体（出発は出発の前の天体）の名前 */
@@ -126,7 +128,16 @@ export function helioMarks(
 ): HelioMark[] {
   return view.events.flatMap((e, i) =>
     e.phase !== null && enabled.includes(e.phase) && e.central === frame.central && e.ecliptic_m
-      ? [{ key: `${i}`, kind: e.kind, name: e.name, body: e.body_name, position: e.ecliptic_m }]
+      ? [
+          {
+            key: `${i}`,
+            kind: e.kind,
+            phase: e.phase,
+            name: e.name,
+            body: e.body_name,
+            position: e.ecliptic_m,
+          },
+        ]
       : [],
   );
 }
