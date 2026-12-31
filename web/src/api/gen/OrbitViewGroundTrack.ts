@@ -9,7 +9,8 @@ export type OrbitViewGroundTrack = {
  */
 segments: Array<Array<[number, number]>>, 
 /**
- * `segments` と同じ形の、各点の時刻（区間の始めからの秒。`path.t_s` と同じ軸）。日付変更線で足した境の点は、またぐ 2 点の間を
+ * `segments` と同じ形の、各点の時刻（区間の始めからの秒。`path.t_s` と同じ軸）。軌道の点の間隔が長い所には、
+ * 地上軌跡だけの点が入る。日付変更線で足した境の点は、またぐ 2 点の間を
  * 線形に補間した時刻（両側の線分で同じ値）。蝕の区間（`eclipses`）と直下点の時刻を、軌跡の上へ写すのに使う
  */
 t_s: Array<Array<number>>, };
