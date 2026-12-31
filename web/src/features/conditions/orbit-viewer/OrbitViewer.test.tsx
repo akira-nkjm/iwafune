@@ -8,6 +8,7 @@ import {
   earthFrame,
   heliocentricFixture,
   helioMissionFixture,
+  lunarFixture,
   orbitViewFixture,
   rotatingFixture,
 } from "@/test/orbit-view";
@@ -140,6 +141,25 @@ describe("軌道ビューアのタブ", () => {
     expect(html).toContain(m.eclipse.umbra);
     // 周期的な軌道の注記
     expect(html).toContain(m.repeats);
+  });
+
+  it("影を作る天体が 2 つあれば、読み出しと凡例に天体の名前を書き、帯の色を分ける", () => {
+    const { shadowOf } = getT().modes;
+    const row = (html: string) => /data-testid="viewer-eclipse">([^<]*)</.exec(html)?.[1];
+    // 表示名の表が届く前は、天体の綴りを名前にする
+    const both = render(lunarFixture, { time: 2000 });
+    expect(row(both)).toBe(
+      `${shadowOf("moon", m.eclipse.umbra)}, ${shadowOf("earth", m.eclipse.umbra)}`,
+    );
+    expect(both.split('data-testid="time-band-other-shadow"')).toHaveLength(3);
+    for (const body of ["moon", "earth"]) {
+      expect(both).toContain(`${shadowOf(body, m.eclipse.penumbra)}</li>`);
+    }
+    expect(row(render(lunarFixture, { time: 3800 }))).toBe(m.readout.sunlit);
+    // 中心天体の影だけなら名前を書かず、帯も 1 色
+    const one = render(orbitViewFixture, { time: 2000 });
+    expect(row(one)).toBe(m.eclipse.umbra);
+    expect(one).not.toContain('data-testid="time-band-other-shadow"');
   });
 
   it("地上局の可視は地図と読み出しと 3D に反映し、可視範囲は切り替えで描く", () => {

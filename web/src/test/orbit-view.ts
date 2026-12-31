@@ -519,3 +519,20 @@ export const rotatingFixture: OrbitView = {
   ],
   rotating_frames: [sunEarthFrame],
 };
+
+/** 月を回る軌道で、地球の影（半影と本影）の中に月の影が入るもの（月食）。軌道と月の影の時刻は `orbitViewFixture` のまま */
+export const lunarFixture: OrbitView = {
+  ...orbitViewFixture,
+  frames: [{ ...earthFrame, central: "moon", name: { label: "月", label_en: "Moon" } }],
+  phases: [{ ...earthPhase, central: "moon" }],
+  eclipses: [
+    ...orbitViewFixture.eclipses.map((e) => ({
+      ...e,
+      start_s: e.kind === "umbra" ? 1000 : 0,
+      end_s: e.kind === "umbra" ? 3000 : 3500,
+    })),
+    ...orbitViewFixture.eclipses.map((e) => ({ ...e, caster: "moon" as const })),
+  ],
+  bodies: orbitViewFixture.bodies.map((b) => ({ ...b, central: "moon" as const })),
+  stations: [],
+};

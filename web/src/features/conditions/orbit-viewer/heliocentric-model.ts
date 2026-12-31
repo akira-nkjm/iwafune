@@ -15,7 +15,7 @@ import type {
   OrbitViewPath,
   OrbitViewPhase,
 } from "@/api/types";
-import { bodiesOf, missionTime, type Vec3, vecAt } from "./view-model";
+import { bodiesOf, missionTime, type PhasePath, phasePath, type Vec3, vecAt } from "./view-model";
 
 /** 区間 `index` の軌道を、黄道の座標にした `OrbitViewPath`（時刻・周期の別は元の区間のまま）。黄道の座標が無い・時刻と合わなければ null */
 export function eclipticPath(view: OrbitView, index: number): OrbitViewPath | null {
@@ -150,13 +150,10 @@ export function reach(points: readonly Vec3[]): number {
 }
 
 /** 描く区間の黄道の座標の軌道（黄道の座標が無い区間は出さない） */
-export function shownEclipticPaths(
-  view: OrbitView,
-  enabled: readonly number[],
-): { index: number; path: OrbitViewPath }[] {
+export function shownEclipticPaths(view: OrbitView, enabled: readonly number[]): PhasePath[] {
   return enabled.flatMap((index) => {
     const path = eclipticPath(view, index);
-    return path ? [{ index, path }] : [];
+    return path ? phasePath(view, index, path) : [];
   });
 }
 

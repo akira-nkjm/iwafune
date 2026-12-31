@@ -19,7 +19,7 @@ import {
   toPlane,
 } from "./rotating-model";
 import { useWindowedLayers } from "./use-windowed-layers";
-import { eclipseAt, isMuted, phaseTone, scale3, type Vec3, vecAt } from "./view-model";
+import { eclipseAt, isMuted, phasePath, phaseTone, scale3, type Vec3, vecAt } from "./view-model";
 
 interface DrawingProps {
   view: OrbitView;
@@ -51,7 +51,7 @@ export function RotatingDrawing({ dim, ...props }: DrawingProps & { dim: PlaneDi
 function shownPaths(view: OrbitView, frame: OrbitViewRotatingFrame, enabled: readonly number[]) {
   return enabled.flatMap((index) => {
     const path = rotatingPath(view, frame, index);
-    return path ? [{ index, path }] : [];
+    return path ? phasePath(view, index, path) : [];
   });
 }
 

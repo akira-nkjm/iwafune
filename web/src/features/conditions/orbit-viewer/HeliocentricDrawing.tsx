@@ -1,11 +1,5 @@
 import { type ReactNode, useCallback, useMemo } from "react";
-import type {
-  OrbitView,
-  OrbitViewBody,
-  OrbitViewFrame,
-  OrbitViewName,
-  OrbitViewPath,
-} from "@/api/types";
+import type { OrbitView, OrbitViewBody, OrbitViewFrame, OrbitViewName } from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { heliocentricAxes } from "./axis-ends";
 import type { TimeWindow } from "./drawn-span";
@@ -27,7 +21,7 @@ import {
 import { LazySpaceView } from "./LazySpaceView";
 import { type PlaneDim, planeBounds, toPlane } from "./rotating-model";
 import { useWindowedLayers } from "./use-windowed-layers";
-import { isMuted, phaseTone, scale3, type Vec3 } from "./view-model";
+import { isMuted, type PhasePath, phaseTone, scale3, type Vec3 } from "./view-model";
 
 /** 3D の場面の大きさ（軌道の広がりを、場面の座標でこの値にそろえる） */
 const SCENE_EXTENT = 10;
@@ -36,7 +30,7 @@ const SUN_MIN_RATIO = 0.012;
 
 interface DrawingProps {
   view: OrbitView;
-  paths: readonly { index: number; path: OrbitViewPath }[];
+  paths: readonly PhasePath[];
   planets: readonly PlanetNow[];
   /** 惑星の軌道の輪（黄道の座標。時刻が進んでも同じ配列） */
   rings: readonly (readonly Vec3[])[];

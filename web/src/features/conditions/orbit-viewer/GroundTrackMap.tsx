@@ -6,7 +6,7 @@ import { layerKey, layerOpacity } from "./EquiPlane";
 import { type footprintsAt, stationTone } from "./overlay-model";
 import type { PlotSize } from "./plane-window";
 import { useBoxSize } from "./use-box-size";
-import type { EclipseLine, LonLat } from "./view-model";
+import { type EclipseLine, type LonLat, OTHER_SHADOW_TONE } from "./view-model";
 
 /** 描く区間 1 つ分の地上軌跡 */
 export interface TrackLayer {
@@ -175,7 +175,7 @@ const TrackLines = memo(function TrackLines({
           // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
           key={k}
           points={polyline(e.points)}
-          stroke={uiVar.ink}
+          stroke={e.other ? toneVar[OTHER_SHADOW_TONE] : uiVar.ink}
           strokeWidth={6}
           opacity={e.kind === "umbra" ? 0.5 : 0.2}
         />
