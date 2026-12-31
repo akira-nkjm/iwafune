@@ -369,11 +369,14 @@ export function FrameViewer({
         />
         <div className="max-h-16 shrink-0 space-y-1 overflow-y-auto">
           {phase?.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}
-          {phase?.path?.coarse_turn && (
-            <p className="text-ink-3 text-xs" data-testid="viewer-coarse">
-              {m.coarse(phase.path.coarse_turn.display)}
-            </p>
-          )}
+          {drawn.map((i) => {
+            const p = view.phases[i];
+            return p?.path?.coarse_turn ? (
+              <p key={i} className="text-ink-3 text-xs" data-testid="viewer-coarse">
+                {m.coarse(phaseTitle(p, m.phases), p.path.coarse_turn.display)}
+              </p>
+            ) : null;
+          })}
           {rotatingFrame ? (
             <RotatingNotes
               frame={rotatingFrame}
