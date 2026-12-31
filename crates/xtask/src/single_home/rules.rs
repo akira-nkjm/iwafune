@@ -322,14 +322,15 @@ pub(super) const PROD_RULES: &[(&str, &[&str], &str)] = &[
     // 形態で有効な姿勢は `Design::pose_in` が決め、取付の姿勢に使うのは解決（`resolve/compute.rs`）だけ。形態ごとの解決済みの設計は
     // `Resolved::in_configuration` が引く。これを呼んでよいのは解決と、形態を選ぶ側（射影の文脈。選択の段階で足す）だけ。
     // サービスの読み取り（部品の一覧・詳細の取付と機体座標）と機体座標での配置の逆変換も形態を選ぶので、`query/pose.rs` の
-    // 2 つの関数（`resolved_in`・`authored_pose`）だけを通す（`edit/place.rs` もそこを呼ぶ）
+    // 2 つの関数（`resolved_in`・`authored_pose`）だけを通す（`edit/place.rs` もそこを呼ぶ）。検査の `placement` は、形態で有効な姿勢の誤りを見る
     (
         ".pose_in(",
         &[
+            "crates/app/model/src/check/placement.rs",
             "crates/app/model/src/resolve/compute.rs",
             "crates/app/service/src/query/pose.rs",
         ],
-        "the pose in effect in a configuration (`Design::pose_in`, called only by the mount resolution and `service::query::pose::authored_pose`)",
+        "the pose in effect in a configuration (`Design::pose_in`, called only by the mount resolution, `check::placement` and `service::query::pose::authored_pose`)",
     ),
     (
         ".in_configuration(",

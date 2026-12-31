@@ -56,7 +56,7 @@ The first stage follows this policy; the parts marked "not made" are the later s
   - The export unifies significant figures, units, whether margins are included and the layout of the tables. The model's revision is shown in the table footnote so that stale tables do not remain.
 - **For other formats, write out fragments** (LaTeX booktabs, CSV, docx tables, PNG/SVG). Not made. Every table in the GUI would get "Copy as Typst / LaTeX / CSV / image" (the same feature as the CLI).
 - **Put the document definition in the model** (`reports/<ID>.toml`: document number, version, revision history, the tables and figures to include, the template). Not made. Presets would be provided for the conceptual design report, PDR and subsystem design reports.
-- Drawings (CAD) are out of scope. From iwafune we hand over the BOM, equipment per face, and center of mass and inertia as CSV, and in the future we will write out STEP / glTF.
+- Drawings (CAD) are out of scope. From iwafune we hand over the BOM, equipment per face, and center of mass and inertia as CSV, and the parts' geometry as tool-neutral JSON (`fune geometry export`, [geometry.md](geometry.md)). In the future we will write out STEP / glTF.
 
 ## Items still missing from the data model (candidates to add to model.md)
 

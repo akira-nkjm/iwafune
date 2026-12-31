@@ -2,6 +2,7 @@
 
 mod configurations;
 mod defs;
+mod geometry;
 mod ground;
 mod links;
 mod nouns;
@@ -16,6 +17,7 @@ mod thermal;
 
 pub use configurations::{ConfigurationArgs, ConfigurationCmd};
 pub use defs::{AttrAddArgs, AttrCmd, KindAddArgs, KindCmd};
+pub use geometry::{GeometryCmd, GeometryExportArgs};
 pub use ground::GroundCmd;
 pub use links::{LinkCmd, ProjectCmd};
 pub use nouns::{
@@ -262,6 +264,9 @@ pub enum Command {
     /// Report export: tables and figures for a Typst design document
     #[command(subcommand)]
     Report(ReportCmd),
+    /// Geometry export: the parts' shapes, placement and properties as tool-neutral JSON
+    #[command(subcommand)]
+    Geometry(GeometryCmd),
     /// External data (DE440 ephemeris, space weather)
     #[command(subcommand)]
     Data(DataCmd),

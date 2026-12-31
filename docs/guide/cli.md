@@ -509,7 +509,7 @@ $ fune phase ls
 
 `fune phase add|set|rm|rename` write the heading fields. `phase add|set` also take `--field PATH=VALUE` (repeatable; `PATH` and `VALUE` are what `set-field` takes, for example `--field orbit.altitude="550 km" --field law.NOMINAL.law=nadir_pointing`) and `--orbit`, so the heading and the overrides are written in one edit: any `orbit.*` field (or `--orbit`, which gives an empty override when there is no `orbit.*` field) replaces the whole orbit override, and any `law.*` field replaces the whole attitude-law override; without them `set` keeps the current overrides. The "copy as CLI" text of the GUI uses this form, so one pasted command is one edit and cannot stop halfway. The overrides are also written one value at a time with `set-field`, `unset-field`, `copy-orbit`, `unset-orbit` and `unset-law` (`unset-law <ID>` without a mode removes the overrides of every mode). `fune phase show <ID>` prints one phase. Both `phase ls` and `phase show` display the configuration ID when one is set on the phase. `fune phase rm NOMINAL_OPS` is refused while cases refer to the phase.
 
-**Orbit viewer data.** `fune orbit view` prints what the orbit viewer draws, for each phase (or the design orbit when there are no phases): the kind of orbit, the central body, the span, the period, the altitude range, how many samples were taken and how many eclipse intervals fall in the sampled orbit, and the views that make sense for the central body (`space`, `ground_track` for Earth and Moon orbits, `ecliptic` for heliocentric ones). Below the table it lists the **rotating frames** on offer, the maneuver and flyby marks of dated transfers and the ground stations. A rotating frame turns with two bodies (a primary and its secondary): the origin is the central body of the phases, +x points from the primary to the secondary, z is along the orbital angular momentum of the pair and y completes the right-handed set; positions stay in metres. The rule: a phase about a body that has a parent (the Earth about the Sun, a Moon orbit about the Earth, a planet about the Sun) offers the parent–body frame (the Sun–Earth rotating frame has the Sun on −x); a phase about the Earth whose path reaches at least half of the Moon's mean distance also offers the Earth–Moon frame (the Moon on +x); a phase about the Sun offers none. The list names the frame, its origin, the direction of +x and the phases drawn in it; a phase marked *one period only* is a periodic orbit sampled over one period. `--json` prints the whole view, the same JSON as `GET /orbit/view`: sampled positions in metres, ground tracks in degrees split at the ±180° longitude line (with the time of every point, on the same axis as the sampled positions), eclipse intervals, marks, the bodies to draw, the stations, the coastlines of the Earth (`coastline`, polylines in degrees for drawing only, and `coastline_unit_sphere`, the same points on a sphere of radius 1 in the Earth-fixed axes; empty when no phase has a ground track on the Earth) and `rotating_frames` (for each frame the phases' positions in the frame, index-aligned with the phase's own samples, the positions of the marks, and the origin and the other body of the pair over the span of the phases, and the companions of the origin over one revolution from the first epoch shown; each phase in a frame also gives the companions' positions over its own span in `companions`). Each phase also carries `maneuvers`: the maneuver the phase takes its orbit from, with its name and its delta-v from the Maneuvers analysis. Maneuvers without a date that no phase uses have no place in the drawing; they are listed below the table and in `undated_maneuvers`. A phase whose orbit cannot be built is listed with the inputs it lacks. A phase that has samples but still has missing inputs is listed below the table with the reasons (`missing inputs:`), as a phase without an orbit is (`no orbit:`).
+**Orbit viewer data.** `fune orbit view` prints what the orbit viewer draws, for each phase (or the design orbit when there are no phases): the kind of orbit, the central body, the span, the period, the altitude range, how many samples were taken and how many eclipse intervals fall in the sampled orbit, and the views that make sense for the central body (`space`, `ground_track` for Earth and Moon orbits, `ecliptic` for heliocentric ones). Below the table it lists the **rotating frames** on offer, the maneuver and flyby marks of dated transfers and the ground stations. A rotating frame turns with two bodies (a primary and its secondary): the origin is the central body of the phases, +x points from the primary to the secondary, z is along the orbital angular momentum of the pair and y completes the right-handed set; positions stay in metres. The rule: a phase about a body that has a parent (the Earth about the Sun, a Moon orbit about the Earth, a planet about the Sun) offers the parent–body frame (the Sun–Earth rotating frame has the Sun on −x); a phase about the Earth whose path reaches at least half of the Moon's mean distance also offers the Earth–Moon frame (the Moon on +x); a phase about the Sun offers none. The list names the frame, its origin, the direction of +x and the phases drawn in it; a phase marked *one period only* is a periodic orbit sampled over one period. `--json` prints the whole view, the same JSON as `GET /orbit/view`: sampled positions in metres, ground tracks in degrees split at the ±180° longitude line (with the time of every point, on the same axis as the sampled positions), eclipse intervals, marks, the bodies to draw, the stations, the coastlines of the Earth (`coastline`, polylines in degrees for drawing only, and `coastline_unit_sphere`, the same points on a sphere of radius 1 in the Earth-fixed axes; empty when no phase has a ground track on the Earth) and `rotating_frames` (for each frame the phases' positions in the frame, index-aligned with the phase's own samples, the positions of the marks, and the origin and the other body of the pair over the span of the phases, and the companions of the origin over one revolution from the first epoch shown; each phase in a frame also gives the companions' positions over its own span in `companions`). Each phase also carries `maneuvers`: the maneuver the phase takes its orbit from, with its name and its delta-v from the Maneuvers analysis. Maneuvers without a date that no phase uses have no place in the drawing; they are listed below the table and in `undated_maneuvers`. A phase whose orbit cannot be built is listed with the inputs it lacks. A phase that has samples but still has missing inputs is listed below the table with the reasons (`missing inputs:`), as a phase without an orbit is (`no orbit:`). The altitude and distance ranges cover the whole sampled span, also between the samples. An orbit of many revolutions gets more samples; when it has so many that they must be further apart than usual, the phase is listed with the angle between neighbouring samples (`coarse samples:`, `path.coarse_turn` in the JSON).
 
 The station visibility table gives each station’s interval count and total visible time over each phase’s sampled span. For distant trajectories a further table gives the range of the distance from Earth and of the one-way light time over the sampled span, and how long the Sun hides the Earth from the spacecraft. In JSON, `readouts` carries UTC dates and, for distant trajectories, formatted Sun and Earth distances and light times aligned to the path samples, with the ranges of the Earth distance and the light time (`earth_range`, `light_time_range`). A heliocentric phase carries `earth_sight`, whose `hidden` intervals are the times when the centre of the Earth is behind the Sun. Earth-centred phases also carry `earth_overlay` with spin angles in radians, per-station visibility intervals with formatted peak elevations, and a footprint for each distinct minimum elevation. A footprint includes its angular radius and the map polyline split at the ±180° longitude line. Stations carry their Earth-fixed positions in `position_ecef_m`.
 
@@ -812,7 +812,7 @@ For `fune analyze structure.interference`, the joint sweep reports a geometric s
 
 For `fune analyze orbit.decay`, an installed space-weather table supplies a dated series from the effective epoch through the longer of the lifetime integration and station-keeping spans. The series is sampled at intervals and each sample holds until the next, so a table that ends between two samples is used up to the next sample. From the first sample dated beyond what the table covers, the default medium preset is used instead of table values; `weather_sources` in the output gives the sample time where that starts. When the run uses this series, the command prints the table version and includes it as `space_weather` in JSON. With `--input`, the supplied input controls `dated_weather`.
 
-**Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), and a total without a limit has no verdict mark. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
+**Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), and a total without a limit has no verdict mark. The data budget shows the retention period and stored volume. The mass budget shows the harness as a separate row: the larger of the harness allowance and the mass of the recorded harnesses. It also lists the harnesses whose mass is not known.
 
 An invalid or dimensionally incompatible allocation unit is an input error (exit code 2). The mass budget exits with code 1 if propulsion inputs are missing or the propellant analysis fails, in both table and JSON output.
 
@@ -834,9 +834,9 @@ power.mode_load  mode DOWNLINK
 ```console
 $ cat ops.json
 [{"op":"set_value","part":"CAM","attr":"mass","value":{"type":"scalar","data":{"value":1.2,"unit":"kg"}}}]
-$ fune budget mass --ops ops.json | tail -2
-✔ Dry total 6.57 kg  limit 12.0 kg (system margin 10.0 %)  margin 4.23 kg
-✔ Total with propellant 6.64 kg  margin 4.16 kg  (propellant from propulsion.propellant)
+$ fune budget mass --ops ops.json | grep -i total
+✔ Dry total 6.86 kg  limit 12.0 kg (system margin 10.0 %)  margin 3.94 kg
+✔ Total with propellant 6.93 kg  margin 3.87 kg  (propellant from propulsion.propellant)
 ```
 
 The files stay as they were. The GUI uses the same mechanism for its unsaved drafts.
@@ -922,6 +922,26 @@ $ fune report export --out exports/mass --item mass --lang ja
 ```
 
 A single table item writes three files and no figures. An unknown item is refused with the list of the valid ones. The details are in [Report export](../report.md).
+
+## Export the geometry
+
+`fune geometry export` writes the shape, placement, mass, heat and surface optics of every part as JSON, for a CAD or analysis tool outside iwafune. It changes nothing in the design:
+
+```console
+$ fune geometry export --out exports/geometry.json
+✔ Wrote 38 parts to exports/geometry.json (revision b3:9d0dc8d44acf…)
+ Not in the export   Value
+───────────────────────────────────
+ HTR_BAT.size        Part envelope
+ HTR_CAM.size        Part envelope
+```
+
+| Option | Meaning |
+|---|---|
+| `--out <FILE>` | File to write. A file of the design, such as `fune.toml`, is refused, and so is the file that a symbolic link in the design points to. Without it, the document goes to standard output |
+| `--configuration <ID>` | Place the parts as in this configuration. Without it, the parts' own poses |
+
+The format is provisional and is described in [Geometry export](../geometry.md).
 
 ## Data sets
 
@@ -1119,6 +1139,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune analyze ls\|<ID>` | Run an analysis (`--case`, `--configuration`, `--input`, `--ops`, `--detail`) |
 | `fune budget mass\|power\|data` | Budgets (`--case`, `--ops`) |
 | `fune report export` | Report tables and figures for a Typst design document (`--out`, `--case`, `--item`, `--lang`) |
+| `fune geometry export` | Geometry of the parts as JSON for external tools (`--out`, `--configuration`) |
 | `fune data status\|fetch\|space-weather` | External data (ephemeris, space weather, radiation data) |
 | `fune self-update` | Replace this binary with the latest release (`--check`, `--version`) |
 | `fune skill show\|install` | Show or install the instructions that teach an AI agent to use `fune` |

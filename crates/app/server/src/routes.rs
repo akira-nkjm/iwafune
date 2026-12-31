@@ -16,6 +16,7 @@ mod catalog;
 mod data;
 mod design;
 mod edit;
+mod geometry;
 mod history;
 mod report;
 mod units;
@@ -123,6 +124,7 @@ fn api_routes() -> Router<AppState> {
             get(analyses::budget).post(analyses::budget_with),
         )
         .route("/report/export", post(report::export))
+        .route("/geometry/export", get(geometry::export))
         .route("/data/status", get(data::status))
         .route("/data/space_weather", get(data::space_weather))
         .route("/data/{id}/fetch", post(data::fetch))

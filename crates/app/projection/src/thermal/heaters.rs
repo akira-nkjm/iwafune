@@ -11,7 +11,7 @@ use fune_model::design::ThermalSettings;
 use fune_model::resolve::{ResolvedPart, SiValue};
 use fune_model::role::STATE_MAIN;
 use sat_analysis::thermal::ThermalHeater;
-use sat_units::typed::{Power, Temperature};
+use sat_units::typed::{Power, Qty, Temperature};
 
 /// 部品がサーモスタット付きのヒータか（`setpoint` が範囲で書かれている）。
 pub(super) fn is_thermostat(ctx: &Context<'_>, p: &ResolvedPart) -> bool {
@@ -36,6 +36,19 @@ pub(super) fn heat_nodes<'a>(
     out
 }
 
+/// サーモスタットがオンのあいだの 1 台あたりの発熱（`power` の `on` の状態の値。熱になる割合と RF 出力は掛けない）。無い・読めなければ不足入力。
+/// 使わない状態だけが読めないときも不足入力にする（同じ理由にして、オンの電力も無いときに 2 件にしない）。
+pub(crate) fn on_power(
+    ctx: &Context<'_>,
+    p: &ResolvedPart,
+    m: &mut MissingInputs,
+) -> Option<Qty<Power>> {
+    let why = "Power of the heater (the thermostat heat is the value of the on state)";
+    let power =
+        state_values_written::<Power>(ctx, p, "power", why, m).and_then(|v| v.get(STATE_MAIN));
+    m.need(power, Target::attr(&p.id, "power"), why)
+}
+
 /// サーモスタット付きのヒータ（節点が決まる部品だけ）。オンの電力が無い・設定温度が読めなければ不足入力。
 pub fn heaters(
     ctx: &Context<'_>,
@@ -54,11 +67,7 @@ pub fn heaters(
         else {
             continue;
         };
-        // 使わない状態だけが読めないときも不足入力にする（同じ理由にして、オンの電力も無いときに 2 件にしない）
-        let why = "Power of the heater (the thermostat heat is the value of the on state)";
-        let power =
-            state_values_written::<Power>(ctx, p, "power", why, m).and_then(|v| v.get(STATE_MAIN));
-        let Some(power) = m.need(power, Target::attr(pid, "power"), why) else {
+        let Some(power) = on_power(ctx, p, m) else {
             continue;
         };
         out.push(ThermalHeater {
