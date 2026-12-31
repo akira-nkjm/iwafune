@@ -4,7 +4,7 @@ use fune_model::design::{
     CentralBodyKind, Maneuver, ManeuverCategory, ManeuverConstraints, ManeuverFlyby,
     ManeuverMethod, ManeuverTarget, ManeuverTransfer, OrbitSettings, OrbitSource, Phase,
 };
-use fune_model::value::Quantity;
+use fune_model::value::{Quantity, Vector3};
 use fune_service::dto::{
     Op, OrbitView, OrbitViewBodyRole, OrbitViewEclipseKind, OrbitViewEventKind, OrbitViewKind,
     OrbitViewPhaseKind,
@@ -526,4 +526,45 @@ fn a_cruise_phase_lists_the_maneuver_it_takes_its_orbit_from() {
             _ => assert!(p.maneuvers.is_empty(), "{:?}", p.id),
         }
     }
+}
+
+/// 何周もする 1 回限りの軌道の高度の範囲は、描く点の間も含めた期間の全体の値。遠地点 100000 km から速さ 1.2 km/s で始まる軌道は、
+/// a = 1 / (2/r − v²/μ) = 1 / (2/1e5 − 1.44/398600) = 61023 km、近地点 2a − r = 22047 km（高度 15669 km）、周期 1.736 日。
+#[test]
+fn the_altitude_range_of_many_revolutions_reaches_the_perigee() {
+    let v3 = |x: f64, y: f64, unit: &str| Vector3 {
+        x,
+        y,
+        z: 0.0,
+        unit: Some(unit.into()),
+        frame: None,
+    };
+    let long = Phase {
+        id: "LONG".into(),
+        order: 10,
+        orbit: Some(OrbitSettings {
+            source: Some(OrbitSource::State),
+            central: Some(CentralBodyKind::Earth),
+            epoch: Some("2030-01-01T00:00:00Z".into()),
+            position: Some(v3(100_000.0, 0.0, "km")),
+            velocity: Some(v3(0.0, 1.2, "km/s")),
+            span: Some(Quantity::new(60.0, "d")),
+            ..OrbitSettings::default()
+        }),
+        ..Phase::default()
+    };
+    let v = view_with(vec![Op::CreatePhase { phase: long }]);
+    let p = v
+        .phases
+        .iter()
+        .find(|p| p.id.as_deref() == Some("LONG"))
+        .unwrap();
+    let path = p.path.as_ref().unwrap();
+    // 60 / 1.736 = 34.6 周 × 60 点と、期間の等分の点
+    let n = path.t_s.len();
+    assert!((2000..2400).contains(&n), "{n}");
+    assert!(path.coarse_turn.is_none());
+    // 月と太陽の摂動で近地点は動くので、二体の値から 5%
+    let min = p.altitude.as_ref().unwrap().min.si;
+    assert!((min / 15_669e3 - 1.0).abs() < 0.05, "{min}");
 }
