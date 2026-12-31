@@ -235,6 +235,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 **What you can edit.**
 
 - **Switch a state.** Click a cell to switch the part on and off. Right-click it, or press `D`, to choose another state and the duty (the fraction of each orbit spent in the other states, from 0 to 1). The legend is "● On", "◐ Duty", "— Off".
+- **Folding.** Click the heading of a subsystem to fold its parts, and click it again to open them. The folded row shows how many of the parts are on in each mode (a part with a duty counts as on), and a yellow frame marks a mode with unsaved changes inside. The totals still include the folded parts. The Modes tabs of the subsystem pages fold in the same way. This browser remembers what is folded for each table and project; it is not saved in the design.
 - **Mode columns.** "Add mode" creates a mode (it can copy another one). The menu of a column renames, deletes and moves it left or right. Rename is unavailable while the mode has unsaved edits in the table: save or discard them first. A mode can have a "Maximum duration" and a "Timing" for the longest-duration evaluation.
 - **Saving.** Changes to cells are collected as a draft. The bar at the bottom says "Save the mode table (n cells)" and shows the same command preview as a dialog. Totals and margins already include the draft ("not saved yet"). Press save to write it, or discard it.
 
