@@ -52,6 +52,7 @@ export const fixesEn: typeof fixesJa = {
         comm_link: "Pick a link",
         configuration: "Pick a configuration",
         maneuver: "Pick a maneuver",
+        table: "Pick a table",
       },
       title: (path: string) => `Choose a value for ${path}`,
       prompt: {
@@ -61,6 +62,7 @@ export const fixesEn: typeof fixesJa = {
         configuration: () => "Choose a configuration from the design.",
         maneuver: () =>
           "Choose a maneuver that has a dated transfer (departure and arrival dates).",
+        table: () => "Choose a table of states (a file in tables/).",
       },
       label: {
         part: "Part",
@@ -68,6 +70,7 @@ export const fixesEn: typeof fixesJa = {
         comm_link: "Link",
         configuration: "Configuration",
         maneuver: "Maneuver",
+        table: "Table of states",
       },
       choose: "Choose one",
       none: {
@@ -76,6 +79,8 @@ export const fixesEn: typeof fixesJa = {
         comm_link: () => "No downlink is defined. Add a downlink first:",
         configuration: () => "No configuration is defined. Add a configuration first:",
         maneuver: () => "No maneuver has a dated transfer. Add one first:",
+        table: () =>
+          "No table of states is defined. Put tables/<ID>.csv and tables/<ID>.toml in the design first.",
       },
       summary: (path: string, chosen: string) => `Set ${path} to ${chosen}`,
       confirm: "Set",
