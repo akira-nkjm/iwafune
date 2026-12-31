@@ -60,6 +60,12 @@ pub fn expect_dimension(unit: &str, expected: &str) -> Result<Unit, ValueError> 
     }
 }
 
+/// 単位の並び `units` のどれで書いてもよい量の名前。次元が同じ別の量（トルクとエネルギーなど）と区別できなければ 2 つ以上、
+/// 名前の無い次元や、読めない単位・次元の違う単位があれば空。
+pub fn quantities_with_units(units: &[String]) -> Vec<&'static str> {
+    sat_units::quantities_with_units(units.iter().map(String::as_str)).collect()
+}
+
 /// 単位が別の単位と同じ次元か検査する（許可単位どうしの一致など）。
 pub fn same_dimension(unit: &str, reference: &str) -> Result<bool, ValueError> {
     Ok(unit_info(unit)?

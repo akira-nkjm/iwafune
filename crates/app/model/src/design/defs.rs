@@ -138,6 +138,19 @@ impl AttributeDef {
         })
     }
 
+    /// 値がどの量か（トルクとエネルギーのような、次元が同じ別の量まで区別した名前）。`dimension` が無ければ `units` の綴りから決め、
+    /// 決められなければ、ありうる名前を返す。名前の無い次元は [`Self::declared_dimension`] と同じ単位式、単位の無い属性は `None`。
+    pub fn quantity_name(&self) -> Result<Option<String>, Vec<&'static str>> {
+        if self.dimension.is_some() || self.units.is_empty() {
+            return Ok(self.declared_dimension());
+        }
+        match crate::value::units::quantities_with_units(&self.units).as_slice() {
+            [] => Ok(self.declared_dimension()),
+            [name] => Ok(Some((*name).to_owned())),
+            names => Err(names.to_vec()),
+        }
+    }
+
     /// 表示単位（`display_unit` か `units` の先頭。無次元は空文字列）。
     pub fn display_unit(&self) -> &str {
         self.display_unit

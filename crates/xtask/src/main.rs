@@ -94,7 +94,10 @@ fn check() -> Result<()> {
     }
 }
 
-/// Python のファイルがないこと（言語は Rust と TS だけ）。
+/// 利用者のコードから使ってもらうために配る Python の補助ライブラリ（`fune` に埋め込む。#958）。このリポジトリの処理を Python で書くのは認めない。
+const SHIPPED_PYTHON: &str = "crates/app/service/src/tool/fune_tool.py";
+
+/// Python のファイルがないこと（言語は Rust と TS だけ。[`SHIPPED_PYTHON`] を除く）。
 fn check_languages(files: &[PathBuf], errors: &mut Vec<String>) {
     errors.extend(python_files(files));
 }
@@ -103,7 +106,7 @@ fn check_languages(files: &[PathBuf], errors: &mut Vec<String>) {
 fn python_files(files: &[PathBuf]) -> Vec<String> {
     files
         .iter()
-        .filter(|f| f.extension().is_some_and(|e| e == "py"))
+        .filter(|f| f.extension().is_some_and(|e| e == "py") && !f.ends_with(SHIPPED_PYTHON))
         .map(|f| {
             format!(
                 "Python file found: {} (only Rust and TS are used)",
@@ -124,6 +127,7 @@ mod tests {
             Path::new("a/b.py").to_path_buf(),
             Path::new("a/b.rs").to_path_buf(),
             Path::new("a/py").to_path_buf(),
+            Path::new("root").join(SHIPPED_PYTHON),
         ];
         let errors = python_files(&files);
         assert_eq!(errors.len(), 1);

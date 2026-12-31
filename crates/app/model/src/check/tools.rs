@@ -146,6 +146,15 @@ fn check_attribute(ctx: &Ctx, part: &str, attr: &str, state: Option<&str>) -> Re
             format!("Attribute `{attr}` is not defined"),
         ));
     };
+    if let Err(names) = def.quantity_name() {
+        return Err((
+            "tool.dimension",
+            format!(
+                "The units of `{attr}` do not tell which quantity it is ({}); write `dimension` in defs/attribute/{attr}.toml",
+                names.join(" or ")
+            ),
+        ));
+    }
     let states = design
         .parts
         .get(part)

@@ -31,6 +31,7 @@ extern crate std;
 mod dimension;
 #[cfg(feature = "alloc")]
 pub mod format;
+mod kinds;
 #[cfg(all(feature = "serde", feature = "alloc"))]
 mod last_dimension;
 mod logarithmic;
@@ -41,12 +42,15 @@ pub mod typed;
 mod unit;
 
 pub use dimension::{BaseDimension, DimError, Dimension};
+#[cfg(feature = "alloc")]
+pub use kinds::si_unit_of;
+pub use kinds::{excluded_symbols, parse_unit_of, quantities_with_units};
 #[cfg(all(feature = "serde", feature = "alloc"))]
 pub use last_dimension::take_last_dimension;
 pub use logarithmic::{
     apply_db_gain, db_to_ratio, magnitude_to_ratio, ratio_to_db, ratio_to_magnitude,
 };
-pub use parse::{named_dimensions, parse_dimension, parse_unit};
+pub use parse::{UnitSymbol, named_dimensions, parse_dimension, parse_unit, unit_symbols};
 pub use quantity::{Measurement, Quantity};
 pub use rational::Rational;
 pub use unit::{NAMED_UNIT_SYMBOLS, Unit, UnitError, named_unit};

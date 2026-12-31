@@ -229,3 +229,23 @@ fn prefix_first_letters_are_distinct() {
         );
     }
 }
+
+/// 記号の一覧は、綴りの重なりが無く、どれも `parse_unit` と同じ単位を持ち、表の記号をすべて含む。
+#[test]
+fn the_symbol_list_agrees_with_the_parser() {
+    extern crate std;
+    let mut seen = std::collections::BTreeSet::new();
+    for UnitSymbol { prefix, base, unit } in unit_symbols() {
+        let spelling = std::format!("{prefix}{base}");
+        assert_eq!(crate::parse_unit(&spelling), Ok(unit), "{spelling}");
+        assert_eq!(base_symbol(&spelling), Some(base), "{spelling}");
+        assert!(seen.insert(spelling), "{prefix}{base} twice");
+    }
+    assert!(NAMED_UNIT_SYMBOLS.iter().all(|s| seen.contains(*s)));
+    for spelling in ["mm", "hPa", "mrad", "kJ"] {
+        assert!(seen.contains(spelling), "{spelling}");
+    }
+    for spelling in ["krad", "kkg", "mdegC", "hm"] {
+        assert!(!seen.contains(spelling), "{spelling}");
+    }
+}

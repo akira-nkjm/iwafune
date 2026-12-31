@@ -2419,7 +2419,7 @@ An orbit takes a table with `source = "table"` and `table = "<ID>"`, in `conditi
 
 ### 7.14 tools/: your own analyses
 
-A calculation of your own goes in a folder `tools/<ID>/`, with the code and a settings file `tool.toml`. **At present fune only reads and checks the settings file; it does not run the code yet** (#787).
+A calculation of your own goes in a folder `tools/<ID>/`, with the code and a settings file `tool.toml`. **At present fune only reads and checks the settings file; it does not run the code yet** (#787). How the code gets the inputs and gives the result is in [tool-protocol.md](tool-protocol.md).
 
 ```toml
 # tools/drag/tool.toml
@@ -2441,6 +2441,7 @@ force = { dimension = "Force", label = "Drag force" }
 - **The program** is one file inside the folder, written relative to it with `/`: `script` for Python (`.py`) or `bin` for an executable, not both.
 - **An input** is a path of the design, written as in `fune set` (an attribute or a field of a part, or a setting), or a value that fune computes, written as `{ analysis = "…", value = "…" }`. `structure.mass_properties` offers `total_mass`, `center_of_mass`, `inertia` (about the center of mass) and `principal_moments`, in the body frame. The unit is not written: the value carries its own. An attribute with a value per state needs the state (`CAM.power.on`).
 - **Input and output names** follow the rules of attribute names, and cannot be reserved words of Python.
+- **The quantity of an attribute** has to be clear, so that a torque is not taken for an energy: when the units of its definition fit two quantities (`K` is a temperature or a temperature difference), write `dimension` in the definition.
 - **An output** declares its dimension (`Mass`, `Force`, `Dimensionless`, …). `label` is optional.
 - **Only `tool.toml` is design data.** fune does not read the other files and directories in the folder (`pyproject.toml`, a CSV of the code), and does not warn about them.
 - **Renaming** a part, an attribute definition, a ground station or a communication link rewrites the inputs that name it. Another name inside a path of a setting (a thermal node, for example) is not followed: the renaming is refused by the check `ref.setting`, and the input has to be changed first.
@@ -2453,7 +2454,7 @@ force = { dimension = "Force", label = "Drag force" }
 | `tool.timeout` | the time limit is not a time, or not positive |
 | `tool.name` | the name of an input or an output cannot be used |
 | `tool.input` | the path of an input cannot be read, the state is missing or unknown, or the analysis does not offer the value |
-| `tool.dimension` | the dimension of an output is unknown |
+| `tool.dimension` | the dimension of an output is unknown, or the units of an input's attribute do not tell which quantity it is |
 | `ref.part`, `ref.attribute`, `ref.setting` | an input names a part, an attribute or a setting that does not exist |
 
 All are errors. A value that is not written in the design is not an error here, because a design in progress has such values.
