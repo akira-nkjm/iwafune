@@ -137,7 +137,7 @@ Use --json for the full result
 
 An analysis prints KPIs (key numbers) and verdicts. A verdict is `ok`, `warning` or `violation`. Here the total mass is far below the 12 kg limit, which comes from the requirement `R_MASS`. Before your change this analysis said 5.55 kg.
 
-The numbers differ between commands because each counts a different thing. The analysis above reports the total with growth margin. The mass budget in step 6 also adds the harness allowance and the propellant, so its total is 6.93 kg.
+The numbers differ between commands because each counts a different thing. `structure.mass_properties` reports the total with growth margin. The mass budget in step 6 also adds the harness allowance and the propellant, so its total is 6.93 kg.
 
 The compliance table shows every requirement against the analysis or budget that verifies it. Here it is trimmed to the R_MASS row and the last line:
 

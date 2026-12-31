@@ -48,7 +48,7 @@ How much of the usable limit is taken by the design, how much of each allocation
 
 ### Equations
 
-Mass sums the dry mass of the parts and adds one separate row for the harness, equation (2). If the design has propulsion, the loaded propellant (`propulsion.propellant`) is a separate row without growth, and a wet total includes it. Power sums the growth-adjusted mean sunlit load in one mode: the case mode, or the mode with the largest total (every mode is shown too). The data budget compares the stored volume from `cdh.data_budget` with the usable limit. Each allocation uses its parts’ daily generation multiplied by retention in days.
+Mass sums the dry mass of the parts and adds the harness as a separate row, equation (2). If the design has propulsion, the loaded propellant (`propulsion.propellant`) is a separate row without growth, and a wet total includes it. Power sums the growth-adjusted mean sunlit load in one mode: the case mode, or the mode with the largest total (every mode is shown too). The data budget compares the stored volume from `cdh.data_budget` with the usable limit. Each allocation uses its parts’ daily generation multiplied by retention in days.
 
 A part goes to the first of its own allocation, the nearest ancestor assembly with one, its subsystem, and the row `Other`.
 
@@ -71,7 +71,7 @@ m_\mathrm{harness}=\max\Bigl(a\sum_i n_i v_i,\ \sum_k \ell_k\,\rho_k\,c_k\Bigr)
 \tag{2}
 ```
 
-The first sum runs over the parts only. When every cable is recorded, set the allowance to 0 so that the recorded mass is used even if it is smaller. A cable whose length, wire or linear density is not written is not counted as 0: it is listed with what it needs. A value that is written but cannot be used (a unit of another dimension, a negative length, 0 cores, or a file that cannot be read) is a missing input, and there is no total.
+The sum over $i$ covers the parts only. When every cable is recorded, set the allowance to 0 so that the recorded mass is used even if it is smaller. A cable whose length, wire or linear density is not written is not counted as 0: it is listed with what it needs. A value that is written but cannot be used (a unit of another dimension, a negative length, 0 cores, or a file that cannot be read) is a missing input, and there is no total.
 
 Growth is applied once per item, and the system reserve once to the limit, not to allocations. The propellant is one item with count 1 and growth 0, and the wet margin uses the same $U$.
 

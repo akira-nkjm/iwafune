@@ -1432,7 +1432,7 @@ If that source gives a kind that needs a face (`base_fixed`, `tabs`, `fixed`) an
 
 - **Mass**: launch mass = the sum of part mass × count × (1 + growth allowance) + the loaded propellant (`propulsion.propellant`, when there is a propulsion system), against the mass limit.
   When the launcher provides the departure burn of a dated transfer (§7.7), the loaded propellant no longer contains that burn, so the launch mass is the **mass at injection** (the spacecraft that the launcher injects onto the departure asymptote).
-  Launch fit and the mass budget share the part and propellant calculation. The mass budget alone includes the harness (the allowance or the recorded cables, §7.4). For both, the part rows are the mass budget's rows (`fune_projection::parts::mass_budget_items`), the growth allowance is applied once by `budget_rollup`, and the propellant is one row with no growth allowance.
+  Launch fit and the mass budget share the part and propellant calculation. The mass budget alone includes the harness (the allowance or the recorded cables, §7.4). For both, the part rows are the mass budget's rows (`fune_projection::parts::mass_budget_items`), the growth allowance is applied once by `budget_rollup`, and the propellant is a row with no growth allowance.
   The judgement uses this growth-inclusive mass; the bare sum (without the growth allowance) is also reported (`bare_mass`), and the verdict text shows both (`Launch mass with growth allowance … (bare …) (limit … from …)`).
   The budget's system margin is not applied (it reduces the budget's own limit; the launch limit is compared as it is).
   The limit is the tightest of **all** candidates: the scalar catalog value `max_payload_mass` (the dispenser's, else the launcher's), the capability curve at the transfer's C3 (when it applies, above; the dispenser's curve, else the launcher's)
@@ -1869,7 +1869,7 @@ from.note   = "Rough estimate from the 3D layout"
 
 - Whereas a net is a "logical connection", a harness is the "actual wire". Several nets can be carried in one bundle.
 - Mass is computed per segment as length × the wire's `linear_density` (mass per unit length of one core) × `cores` (1 if omitted). `linear_density` and the kind of the wire's catalog item are defined in the project's `defs/`, as in the demo: an attribute in units of mass per length, and a kind without `extends` (a wire is not equipment). Voltage drop is not computed yet (#974).
-- The mass budget takes **the larger of** the total mass of the recorded segments and the allowance (`[harness].allowance` in `budget/policy.toml` × the counted dry parts mass before growth), as one separate row included in the dry and wet totals. Recording a few segments therefore does not remove the estimate of the others. When every segment is recorded, set the allowance to 0. A segment without a wire, a length or a `linear_density` is listed, not counted as 0.
+- The mass budget takes **the larger of** the total mass of the recorded segments and the allowance (`[harness].allowance` in `budget/policy.toml` × the counted dry parts mass before growth), as a separate row included in the dry and wet totals. Recording a few segments therefore does not remove the estimate of the others. When every segment is recorded, set the allowance to 0. A segment without a wire, a length or a `linear_density` is listed, not counted as 0.
 
 ### 7.5 Files that change in common operations
 
