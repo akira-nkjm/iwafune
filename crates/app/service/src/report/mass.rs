@@ -129,11 +129,16 @@ fn total_rows(ctx: &Ctx, view: &BudgetView, dry_total: f64, unit: &str) -> Vec<R
     let cell = |q: &Option<crate::dto::QuantityView>| q.as_ref().map(|q| view_cell(q, unit));
     let mut rows = Vec::new();
     let mut bare = dry_total;
-    if let Some(mass) = &view.harness_allowance {
+    let harness = [
+        (Text::HarnessAllowance, view.harness_allowance.as_ref()),
+        (Text::Harness, view.recorded_harness()),
+    ];
+    for (text, mass) in harness {
+        let Some(mass) = mass else { continue };
         bare += mass.si;
         rows.push(line(
             RowStyle::Body,
-            Text::HarnessAllowance,
+            text,
             Some(view_cell(mass, unit)),
             Some(view_cell(mass, unit)),
         ));

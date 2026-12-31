@@ -800,7 +800,7 @@ For `fune analyze structure.interference`, the joint sweep reports a geometric s
 
 For `fune analyze orbit.decay`, an installed space-weather table supplies a dated series from the effective epoch through the longer of the lifetime integration and station-keeping spans. The series is sampled at intervals and each sample holds until the next, so a table that ends between two samples is used up to the next sample. From the first sample dated beyond what the table covers, the default medium preset is used instead of table values; `weather_sources` in the output gives the sample time where that starts. When the run uses this series, the command prints the table version and includes it as `space_weather` in JSON. With `--input`, the supplied input controls `dated_weather`.
 
-**Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), and a total without a limit has no verdict mark. The data budget shows the retention period and stored volume. The mass budget shows a separate harness allowance row when a positive allowance applies and there are no harness records.
+**Budgets.** `fune budget mass|power|data` prints a budget. `--case` counts power and data from the case's mode only. `--ops` applies unsaved edits. A row with no allocation has no verdict (the column is blank, `"verdict": null` in JSON), and a total without a limit has no verdict mark. The data budget shows the retention period and stored volume. The mass budget shows the harness as a separate row: the larger of the harness allowance and the mass of the recorded harnesses. It also lists the harnesses whose mass is not known.
 
 An invalid or dimensionally incompatible allocation unit is an input error (exit code 2). The mass budget exits with code 1 if propulsion inputs are missing or the propellant analysis fails, in both table and JSON output.
 
@@ -822,9 +822,9 @@ power.mode_load  mode DOWNLINK
 ```console
 $ cat ops.json
 [{"op":"set_value","part":"CAM","attr":"mass","value":{"type":"scalar","data":{"value":1.2,"unit":"kg"}}}]
-$ fune budget mass --ops ops.json | tail -2
-✔ Dry total 6.57 kg  limit 12.0 kg (system margin 10.0 %)  margin 4.23 kg
-✔ Total with propellant 6.64 kg  margin 4.16 kg  (propellant from propulsion.propellant)
+$ fune budget mass --ops ops.json | grep total
+✔ Dry total 6.86 kg  limit 12.0 kg (system margin 10.0 %)  margin 3.94 kg
+✔ Total with propellant 6.93 kg  margin 3.87 kg  (propellant from propulsion.propellant)
 ```
 
 The files stay as they were. The GUI uses the same mechanism for its unsaved drafts.

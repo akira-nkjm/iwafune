@@ -4,7 +4,7 @@ A budget sums one quantity over the whole design and compares it with a limit. T
 
 | Entry point | Purpose | Main inputs | Main outputs |
 |---|---|---|---|
-| `fune budget mass` | Track dry mass and loaded mass | Part masses, counts, growth, harness allowance, loaded propellant | Rows by allocation, dry and wet totals, margins |
+| `fune budget mass` | Track dry mass and loaded mass | Part masses, counts, growth, harness, loaded propellant | Rows by allocation, dry and wet totals, margins |
 | `fune budget power` | Track mode consumption | Mode loads, growth, power allocations | Selected mode, rows by allocation, margin of every mode |
 | `fune budget data` | Track stored data | Data rates, mode shares, retention, data allocations | Stored volume, retention and margin |
 | `fune requirement compliance` | Judge requirements | Constraints, verification links, quantified cases | Verdict, decisive check and case for each requirement |
@@ -39,15 +39,16 @@ How much of the usable limit is taken by the design, how much of each allocation
 | Mean sunlit power of a part in the mode | $v_i$ | W | Result of [mode load](power.md#powermode_load--mode-power-consumption), unit count included | no value: in `uncounted` |
 | Stored data of a part | $v_i$ | bit | Daily data from [`cdh.data_budget`](comm.md#cdhdata_budget--data-volume-and-storage) over the retention period, unit count included | Retention of 1 day |
 | Harness allowance fraction | $a$ | 1 | `[harness].allowance` in `budget/policy.toml` | 0 if omitted |
+| Harness records | $\ell_k$, $\rho_k$, $c_k$ | m, kg/m, 1 | `length`, the nominal `linear_density` of the catalog item in `wire`, and `cores` of each `harness/<ID>.toml` | length and wire required to count (else in `harness_records.uncounted`); 1 core |
 | Unit count | $n_i$ | 1 | Part `count` (mass only; power and data use 1) | 1 |
-| Growth | $g_i$ | 1 | `[growth]` by part maturity; data, the harness allowance and loaded propellant use 0 | 0 |
+| Growth | $g_i$ | 1 | `[growth]` by part maturity; data, the harness and loaded propellant use 0 | 0 |
 | System limit | $L$ | kg, W, bit | Tightest `at_most` requirement with `verify.budget` | none (no system verdict) |
 | System reserve | $s$ | 1 | `[<kind>].system_margin` | 0 |
 | Allocation | $L_j$ | kg, W, bit | `[<kind>.alloc]` entry for row $j$ | optional |
 
 ### Equations
 
-Mass sums the dry mass of the parts and, when there are no harness records, adds a separate harness allowance of $a$ times the counted part mass before growth. If the design has propulsion, the loaded propellant (`propulsion.propellant`) is a separate row without growth, and a wet total includes it. Power sums the growth-adjusted mean sunlit load in one mode: the case mode, or the mode with the largest total (every mode is shown too). The data budget compares the stored volume from `cdh.data_budget` with the usable limit. Each allocation uses its parts’ daily generation multiplied by retention in days.
+Mass sums the dry mass of the parts and adds one separate row for the harness, equation (2). If the design has propulsion, the loaded propellant (`propulsion.propellant`) is a separate row without growth, and a wet total includes it. Power sums the growth-adjusted mean sunlit load in one mode: the case mode, or the mode with the largest total (every mode is shown too). The data budget compares the stored volume from `cdh.data_budget` with the usable limit. Each allocation uses its parts’ daily generation multiplied by retention in days.
 
 A part goes to the first of its own allocation, the nearest ancestor assembly with one, its subsystem, and the row `Other`.
 
@@ -63,6 +64,15 @@ U=L(1-s),\qquad M=U-B_\mathrm{g},\qquad M_j=L_j-B_{\mathrm{g},j}
 \tag{1}
 ```
 
+The harness mass is the larger of the allowance and the mass of the recorded cables, so recording the first cables of a design does not remove the estimate of the others.
+
+```math
+m_\mathrm{harness}=\max\Bigl(a\sum_i n_i v_i,\ \sum_k \ell_k\,\rho_k\,c_k\Bigr)
+\tag{2}
+```
+
+The first sum runs over the parts only. When every cable is recorded, set the allowance to 0 so that the recorded mass is used even if it is smaller. A cable whose length, wire or linear density is not written is not counted as 0: it is listed with what it needs. A value that is written but cannot be used (a unit of another dimension, a negative length, 0 cores, or a file that cannot be read) is a missing input, and there is no total.
+
 Growth is applied once per item, and the system reserve once to the limit, not to allocations. The propellant is one item with count 1 and growth 0, and the wet margin uses the same $U$.
 
 ### Outputs
@@ -73,7 +83,8 @@ Growth is applied once per item, and the system reserve once to the limit, not t
 | `rows` | kg, W, bit | Per row: $B$, $B_\mathrm{g}$, allocation, margin, verdict |
 | `mode`, `modes` | W | Mode used by the power budget, and total, usable amount and margin of every mode |
 | `retention` | time | Retention period used for stored data |
-| `harness_allowance` | kg | Separate harness mass row included in dry and wet totals |
+| `harness_allowance` | kg | The harness allowance, when it is the larger one and is included in the dry and wet totals (else null) |
+| `harness_records` | kg | Mass of the recorded cables, whether it is the one in the totals (`used`), and the cables whose mass is not known (`uncounted`, with what each `needs`); null without records |
 | `propellant` | kg | Loaded propellant, the wet total with margin and verdict, the tanks |
 | `limit_requirement`, `verdict`, `uncounted`, `missing`, `notes` | — | Requirement that set the limit, system verdict, parts left out, missing inputs, notes |
 
@@ -92,9 +103,10 @@ In the demo project, `fune budget mass`, `power` and `data` give the following.
 
 | Quantity | Equation | Value |
 |---|---|---|
-| Mass: dry total with growth (parts 5.548 kg) | (1) | 6.2349 kg |
-| Mass: $U$ (`R_MASS` 12 kg, reserve 10 %), $M$ | (1) | $12\times0.9=10.8$ kg, $10.8-6.2349=4.5651$ kg |
-| Mass: wet total (propellant 0.067219 kg), wet margin | (1) | 6.302119 kg, 4.497881 kg |
+| Mass: dry total with growth (parts 5.548 kg) | (1), (2) | $6.2349+0.05\times5.548=6.5123$ kg |
+| Mass: recorded cables, less than the allowance of 0.2774 kg | (2) | $(0.35\times2+0.28\times8)\times3.2\times10^{-3}=0.009408$ kg |
+| Mass: $U$ (`R_MASS` 12 kg, reserve 10 %), $M$ | (1) | $12\times0.9=10.8$ kg, $10.8-6.5123=4.2877$ kg |
+| Mass: wet total (propellant 0.067219 kg), wet margin | (1) | 6.579519 kg, 4.220481 kg |
 | Mass: `aocs` row (1.0981 kg with growth, allocation 1.6 kg) | (1) | $M_j=0.5019$ kg |
 | Power: largest mode `DOWNLINK` | (1) | 18.72275 W |
 | Power: $U$ (`R_POWER` 24 W, reserve 15 %), $M$ | (1) | $24\times0.85=20.4$ W, 1.67725 W |
@@ -154,7 +166,7 @@ In the GUI, the budget panels on the Overview show totals and limits, and the `C
 
 The row verdict is that of the decisive case, and a requirement is not `ok` if any case could not be verified. A row that is not verified has a reason.
 
-A budget case with uncounted parts is not verified and lists the part IDs in `detail`. For power, this includes unassigned parts and parts without a calculable average in the mode the budget uses for that case. A mass case also reports missing propellant inputs or a failed propellant analysis. A design without propulsion is evaluated on dry mass. A known budget violation takes precedence.
+A budget case with uncounted parts is not verified and lists the part IDs in `detail`. The same holds for a mass case with cables of unknown mass, unless the harness allowance is used. For power, this includes unassigned parts and parts without a calculable average in the mode the budget uses for that case. A mass case also reports missing propellant inputs or a failed propellant analysis. A design without propulsion is evaluated on dry mass. A known budget violation takes precedence.
 
 | Reason | Meaning |
 |---|---|
