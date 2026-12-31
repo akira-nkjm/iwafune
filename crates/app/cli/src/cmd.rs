@@ -17,7 +17,7 @@
 //! | `edit` | Op の列の適用と結果の表示・init・undo / redo |
 //! | `units` | units ls/parse/format |
 //! | `analyze` | analyze・budget |
-//! | `tools` | tool approve と、自作の解析の analyze（`tools.<ID>`） |
+//! | `tools` | tool ls/new/add/approve と、自作の解析の analyze（`tools.<ID>`） |
 //! | `interrupt` | Ctrl-C を、動いている自作の解析に伝える旗 |
 //! | `pages` | mode view（GUI のモードの見方と同じ DTO を表にする） |
 //! | `gui` | gui |
@@ -58,7 +58,7 @@ mod thermal;
 mod tools;
 mod units;
 
-use crate::args::{Cli, Command, PartCmd, PlaceArgs, ToolCmd};
+use crate::args::{Cli, Command, PartCmd, PlaceArgs};
 use crate::output::Out;
 use fune_service::Workspace;
 
@@ -81,7 +81,7 @@ pub fn run(cli: &Cli, out: &Out) -> anyhow::Result<u8> {
         Command::Analyze(a) if a.target == "ls" => analyze::ls(out),
         Command::Analyze(a) if tools::is_tool(&a.target) => tools::run(&open(g)?, a, out),
         Command::Analyze(a) => analyze::run(&open(g)?, a, out),
-        Command::Tool(ToolCmd::Approve { id }) => tools::approve(&open(g)?, id, out),
+        Command::Tool(c) => tools::tool(&open(g)?, c, out),
         Command::Budget { kind, case, ops } => {
             analyze::budget(&open(g)?, kind, case.as_deref(), ops.as_deref(), out)
         }

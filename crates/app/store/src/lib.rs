@@ -11,6 +11,7 @@
 //! | `fileset` / `profile` | 読み書きが共有するファイル集合・TOML の解析と整形部品（`=` の揃え、出典の付いた値の 1 行 1 要素の形、名前の変わったキーの書き換え） |
 //! | `format` | 正規形の整形（TOML 1.0 の範囲・キーの順序） |
 //! | `revision` | 追跡ファイルのハッシュ（楽観ロック用） |
+//! | `tool_folder` | 追加の解析のフォルダ（`tools/<ID>/`）を新しく作る |
 //! | `lock` | プロセス間の書き込みロック |
 //! | `journal` | 編集の履歴（`.fune/history.jsonl`。追記専用の JSON Lines で、変えたファイルの前後の中身と、取り消しの位置。保存・圧縮・上限だけで、適用は fune-ops） |
 //!
@@ -26,6 +27,7 @@ pub mod lock;
 pub mod project;
 pub mod read;
 pub mod revision;
+pub mod tool_folder;
 pub mod write;
 
 pub use error::StoreError;

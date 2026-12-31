@@ -182,7 +182,7 @@ impl Walk<'_> {
 }
 
 /// `uv lock --script` が作るロックファイルの名前。
-fn lock_file(script: &str) -> String {
+pub(super) fn lock_file(script: &str) -> String {
     format!("{script}.lock")
 }
 

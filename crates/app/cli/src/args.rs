@@ -340,6 +340,24 @@ pub enum DataCmd {
 /// `fune tool …`
 #[derive(Debug, Subcommand)]
 pub enum ToolCmd {
+    /// List your own analyses, with their approval and the results that are kept
+    Ls,
+    /// Create the folder `tools/<ID>/` with an example that runs, to write your own calculation in
+    New {
+        /// The folder name in `tools/`, which is also the name of the analysis (`tools.<ID>`)
+        id: String,
+        /// Write it in Rust instead of Python
+        #[arg(long)]
+        rust: bool,
+    },
+    /// Copy a Python script (`.py`) or an executable you already have into a new folder `tools/<ID>/`
+    Add {
+        /// The file to copy
+        file: PathBuf,
+        /// The folder name in `tools/` (default: the name of the file without its extension)
+        #[arg(long)]
+        id: Option<String>,
+    },
     /// Allow the code of an analysis to run on this computer, as it is now
     ///
     /// The code runs with your permissions, so read it first. The approval covers the contents of the folder at this moment:

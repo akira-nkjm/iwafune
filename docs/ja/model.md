@@ -2389,7 +2389,7 @@ time,x,y,z,vx,vy,vz
 
 ### 7.14 tools/: 自分で書いた解析
 
-自分で書いた計算は、フォルダ `tools/<ID>/` に、コードと設定ファイル `tool.toml` を入れて置きます。コードを許可してから、`fune analyze tools.<ID>` で動かします。コードが入力を受け取り結果を返す形式は、[tool-protocol.md](tool-protocol.md) にあります。
+自分で書いた計算は、フォルダ `tools/<ID>/` に、コードと設定ファイル `tool.toml` を入れて置きます。`fune tool new <ID>` は例の入ったフォルダを作り、`fune tool add <FILE>` はすでにあるコードを取り込み、`fune tool ls` は一覧を表示します。順を追った説明は[自分の解析を書く](guide/custom-analyses.md)にあります。コードを許可してから、`fune analyze tools.<ID>` で動かします。コードが入力を受け取り結果を返す形式は、[tool-protocol.md](tool-protocol.md) にあります。
 
 ```toml
 # tools/drag/tool.toml
@@ -2443,6 +2443,7 @@ fune analyze tools.drag --approve     # both at once, handy while you are writin
 - **許可の対象は、そのときのフォルダの中身**と、プロジェクトの場所です。設定ファイル、コード、フォルダの中のほかのファイルのどれかが変わると、許可を取り直します。どのファイルが違うかはメッセージに出ます。
 - **許可の記録は、プロジェクトの外の、利用者ごとの場所に置きます。** `$IWAFUNE_STATE_DIR`、なければ `$XDG_STATE_HOME/iwafune`、それもなければ `~/.local/state/iwafune` です。設計に許可を同梱することはできません。
 - `.` で始まる名前と `__pycache__` は、許可の対象に含めません。実行ファイルの解析では `target` も含めません。混ぜられた `__pycache__` や `.python-version` を、Python が使うことはありません。実行ファイルそのものは、どこにあっても必ず対象になります。フォルダの外のファイルを指すリンクは断ります。
+- `fune tool new` と `fune tool add` は新しいフォルダを作るだけで、すでにあるフォルダには書きません。コードの許可も実行もしません。ロックファイルを作るときは、uv にパッケージをビルドさせません。ビルドするとパッケージのコードが動くためです。
 - Python の解析のパッケージは、ロックファイルで決まります。uv がそこから作った環境を誰かが書き換えても、fune は気づきません。
 
 **Python** は [uv](https://docs.astral.sh/uv/) で動かすので、uv のインストールが必要です。使うパッケージをスクリプトの先頭に書き（[inline script metadata](https://docs.astral.sh/uv/guides/scripts/)）、`uv lock --script drag.py` でロックファイルを隣に作ってください。内容の合うロックファイルが無ければ、コードは動きません。

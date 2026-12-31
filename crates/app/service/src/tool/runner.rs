@@ -116,6 +116,25 @@ fn uv(sub: &str, options: &[&str], script: &str, place: &Path) -> Command {
     command
 }
 
+/// `dir` のスクリプトのロックファイルを作る。`Err` は作れなかった理由。
+/// `--no-build` は、許可の前に、ソースから組み立てるパッケージのコードを動かさないため。
+pub(super) fn lock(dir: &Path, script: &str) -> Result<(), String> {
+    let mut command = Command::new("uv");
+    command
+        .args(["lock", "--no-config", "--no-build", "--quiet"])
+        .args(["--script", script])
+        .current_dir(dir);
+    match process::run(command, PREPARE_LIMIT, &AtomicBool::new(false)) {
+        Ok(finished) => match finished.end {
+            End::Exited(status) if status.success() => Ok(()),
+            End::Exited(_) => Err(finished.log.trim_end().to_owned()),
+            End::TimedOut | End::Cancelled => Err("uv took too long".to_owned()),
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(UV_MISSING.to_owned()),
+        Err(e) => Err(format!("cannot start uv: {e}")),
+    }
+}
+
 /// uv で環境をそろえる。
 fn prepare(mut command: Command, folder: &Folder, cancel: &AtomicBool) -> Result<(), Failure> {
     command.current_dir(&folder.dir);

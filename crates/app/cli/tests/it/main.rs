@@ -71,3 +71,5 @@ mod route_table;
 mod snapshots_cli;
 #[cfg(unix)]
 mod tools;
+#[cfg(unix)]
+mod tools_new;

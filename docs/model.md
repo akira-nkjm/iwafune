@@ -2419,7 +2419,7 @@ An orbit takes a table with `source = "table"` and `table = "<ID>"`, in `conditi
 
 ### 7.14 tools/: your own analyses
 
-A calculation of your own goes in a folder `tools/<ID>/`, with the code and a settings file `tool.toml`. `fune analyze tools.<ID>` runs it, after you have approved the code. How the code gets the inputs and gives the result is in [tool-protocol.md](tool-protocol.md).
+A calculation of your own goes in a folder `tools/<ID>/`, with the code and a settings file `tool.toml`. `fune tool new <ID>` creates one with an example, `fune tool add <FILE>` takes code you already have, and `fune tool ls` lists them; [Write your own analysis](guide/custom-analyses.md) goes through it step by step. `fune analyze tools.<ID>` runs it, after you have approved the code. How the code gets the inputs and gives the result is in [tool-protocol.md](tool-protocol.md).
 
 ```toml
 # tools/drag/tool.toml
@@ -2473,6 +2473,7 @@ fune analyze tools.drag --approve     # both at once, handy while you are writin
 - **An approval covers the contents of the folder at that moment**, for this place of the project. After any change to the settings file, the code or another file of the folder, it has to be given again; the message says which files differ.
 - **It is recorded for you on this computer, outside the project**: in `$IWAFUNE_STATE_DIR`, otherwise `$XDG_STATE_HOME/iwafune`, otherwise `~/.local/state/iwafune`. An approval cannot come with a design.
 - Names starting with `.` and `__pycache__` are not part of the approval, nor is `target` when the analysis is an executable. fune keeps Python from using a planted `__pycache__` or `.python-version`. The executable itself always counts, wherever it is. A link to a file outside the folder is refused.
+- `fune tool new` and `fune tool add` create a folder and never write into one that exists. They do not approve or run the code. To make the lock file they use uv without building packages, because that would run code of the package.
 - The packages of a Python analysis are those of its lock file. fune does not notice when someone edits the environment that uv made from it.
 
 **Python** runs with [uv](https://docs.astral.sh/uv/), which has to be installed. Write the packages at the top of the script ([inline script metadata](https://docs.astral.sh/uv/guides/scripts/)) and create the lock file next to it with `uv lock --script drag.py`; without a lock file that matches, the code does not run.

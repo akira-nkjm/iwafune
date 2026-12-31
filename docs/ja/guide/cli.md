@@ -796,7 +796,7 @@ Use --json for the full result
 
 入力が不足しているとき、実行が失敗したとき、チェックが違反のときは、終了コードが 1 になります。入力が不足していると、コマンドは不足している入力を理由つきで 1 つずつ挙げ、それを直す `fune set` コマンドを示します（[チュートリアルのステップ 11](first-satellite.md#11-解析を実行して不足している入力を埋める)）。
 
-`fune analyze tools.<ID>` は、自分で書いた解析を動かします。先に `fune tool approve <ID>` でコードを許可しておきます（[データモデル §7.14](../model.md#714-tools-自分で書いた解析)）。
+`fune analyze tools.<ID>` は、自分で書いた解析を動かします。先に `fune tool approve <ID>` でコードを許可しておきます（[自分の解析を書く](custom-analyses.md)）。
 
 `fune analyze structure.interference` では、関節の走査で幾何の変位の上限を報告します。近くのサンプルが縁の接触に分類される場合は、サンプルの間の重なりを見落とすことがあります。
 
@@ -1108,6 +1108,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune undo` | 直前の編集を取り消します |
 | `fune redo` | 取り消した編集をやり直します |
 | `fune analyze ls\|<ID>` | 解析を実行します（`--case`、`--configuration`、`--input`、`--ops`、`--detail`。自分で書いた解析では `--approve` と `--rerun` も） |
+| `fune tool ls\|new\|add` | 自分で書いた解析を一覧にする、例から作る（`--rust`）、すでにあるコードを取り込む（`--id`） |
 | `fune tool approve <ID>` | `tools/<ID>/` にある自分で書いた解析のコードを、このコンピューターで動かすことを許可します |
 | `fune budget mass\|power\|data` | バジェット（`--case`、`--ops`） |
 | `fune report export` | Typst 文書向けの報告書の表と図（`--out`、`--case`、`--item`、`--lang`） |

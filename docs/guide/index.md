@@ -45,6 +45,7 @@ You do not need to know Rust or TypeScript. You do need a terminal, git, and a b
 | [Concepts](concepts.md) | Learn the mental model: parts, catalog, modes, cases, requirements, Ops |
 | [CLI guide](cli.md) | Find the command for a task, with examples and a command reference |
 | [GUI guide](gui.md) | Go through the GUI page by page |
+| [Write your own analysis](custom-analyses.md) | Add a calculation in Python or another language that takes its inputs from the design |
 
 **Analyses.** One page per area. The [analyses overview](../analyses/index.md) explains how analyses, checks and verdicts fit together and lists every analysis.
 
