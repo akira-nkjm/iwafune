@@ -18,10 +18,7 @@ import { emptyRequirementText } from "./requirement-form";
 
 /** 開いているダイアログ（追加・編集・削除） */
 type Open =
-  | { kind: "add" }
-  | { kind: "edit"; text: RequirementText }
-  | { kind: "remove"; id: string }
-  | null;
+  { kind: "add" } | { kind: "edit"; text: RequirementText } | { kind: "remove"; id: string } | null;
 
 /**
  * 設計 / 要求: 要求適合表（既定のタブ）と、requirements/ の一覧・追加・編集・削除。
