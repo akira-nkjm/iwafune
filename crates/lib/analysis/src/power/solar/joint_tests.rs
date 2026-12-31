@@ -40,6 +40,7 @@ fn deg(d: f64) -> f64 {
 fn tracking(axis: Vec3, track: Vec3, panels: &[&str]) -> SolarJoint {
     SolarJoint {
         id: "DRIVE".to_owned(),
+        parent: None,
         axis,
         law: SolarJointLaw::SunTracking { track },
         range: None,
@@ -157,6 +158,7 @@ fn travel_limits_hold_the_angle() {
 fn fixed_joint_turns_the_panel_by_its_angle() {
     let joint = SolarJoint {
         id: "DRIVE".to_owned(),
+        parent: None,
         axis: Vec3::Z,
         law: SolarJointLaw::Fixed {
             angle: angle(deg(60.0)),
@@ -208,6 +210,7 @@ fn invalid_joints_are_rejected() {
             tracking(Vec3::Z, Vec3::X, &["P"]),
             SolarJoint {
                 id: "OTHER".to_owned(),
+                parent: None,
                 ..tracking(Vec3::Y, Vec3::X, &["P"])
             },
         ],
@@ -626,4 +629,48 @@ fn orbit_generation_judges_the_angle_and_rate_requirements() {
     let peak = free.joint_angles[0].peak_rate.unwrap().value();
     let orbital = std::f64::consts::TAU / free.period.value();
     assert!((peak / orbital - 1.0).abs() < 0.01, "{peak} vs {orbital}");
+}
+
+/// 2 軸の追尾: y 軸の関節の先に z 軸の関節。どちらも +X を太陽へ向けるので、どの太陽方向でも面が太陽に正対する。
+/// 1 軸だけなら、軸に平行な成分の分だけ外れる（`cos` は軸に垂直な成分の長さ）。
+#[test]
+fn two_chained_joints_point_the_panel_straight_at_the_sun() {
+    let mut inner = tracking(Vec3::Y, Vec3::X, &[]);
+    inner.id = "INNER".to_owned();
+    let mut outer = tracking(Vec3::Z, Vec3::X, &["P"]);
+    outer.id = "OUTER".to_owned();
+    outer.parent = Some("INNER".to_owned());
+    let both = array(vec![panel("P", Vec3::X)], vec![inner.clone(), outer]);
+    both.validate_joints().unwrap();
+    inner.panels = vec!["P".to_owned()];
+    let one = array(vec![panel("P", Vec3::X)], vec![inner]);
+    for (azimuth, elevation) in [(20.0, 35.0), (110.0, -50.0), (-160.0, 5.0)] {
+        let s = sun(azimuth, elevation);
+        let facing = |a: &SolarArray| {
+            let mut state = a.joint_state();
+            a.advance_joints(&mut state, 0.0, s);
+            a.panel_normals(&state)[0].dot(s)
+        };
+        assert!((facing(&both) - 1.0).abs() < 1e-12);
+        assert!((facing(&one) - s.x.hypot(s.z)).abs() < 1e-12);
+    }
+}
+
+/// 連鎖の親は子より前に要り、影の幾何は連鎖でそろっていなければならない。
+#[test]
+fn a_chain_needs_its_parent_first_and_a_consistent_shadow_motion() {
+    let mut inner = tracking(Vec3::Y, Vec3::X, &[]);
+    inner.id = "INNER".to_owned();
+    let mut outer = tracking(Vec3::Z, Vec3::X, &["P"]);
+    outer.id = "OUTER".to_owned();
+    outer.parent = Some("INNER".to_owned());
+    let with = |joints| array(vec![panel("P", Vec3::X)], joints).validate_joints();
+    assert!(with(vec![inner.clone(), outer.clone()]).is_ok());
+    assert!(with(vec![outer.clone(), inner.clone()]).is_err());
+    assert!(with(vec![outer.clone()]).is_err());
+    outer.motion = Some(SolarJointMotion {
+        pivot: Vec3::ZERO,
+        boxes: Vec::new(),
+    });
+    assert!(with(vec![inner, outer]).is_err());
 }

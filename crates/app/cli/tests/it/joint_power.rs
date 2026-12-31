@@ -254,9 +254,10 @@ fn the_axis_is_expressed_in_the_body_frame_of_the_configuration_in_effect() {
     assert!(near(&stowed["law"]["track"], [-1.0, 0.0, 0.0]), "{stowed}");
 }
 
-/// 1 つの面の連鎖に関節が 2 つあるとき（パドルとセルの両方）は、どちらか 1 つを黙って使わず、面と関節を挙げて不足の入力にする。
+/// 1 つの面の連鎖に関節が 2 つあるとき（パドルとセルの両方）は、両方の角度を使う（角度の手計算は
+/// `sat_analysis` の `power/solar/joint_tests.rs`）。
 #[test]
-fn two_joints_on_one_chain_are_reported_not_silently_reduced() {
+fn two_joints_on_one_chain_both_turn_the_panel() {
     let (_t, root) = demo_copy_without_joint();
     for args in [
         [
@@ -284,24 +285,25 @@ fn two_joints_on_one_chain_are_reported_not_silently_reduced() {
     ] {
         run_cli(&root, &args);
     }
-    let out = cli_json_any_verdict(&root, &["analyze", "power.orbit_generation"]);
-    assert_eq!(out["status"], "missing_inputs");
-    let reasons: Vec<String> = out["missing"]
+    let run = || {
+        let out = cli_json_any_verdict(&root, &["analyze", "power.orbit_generation"]);
+        assert_eq!(out["status"], "ok");
+        out["output"].clone()
+    };
+    let both = run();
+    let ids: Vec<&str> = both["joint_angles"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|m| m["reason"].as_str().unwrap().to_owned())
+        .map(|j| j["id"].as_str().unwrap())
         .collect();
-    assert!(
-        reasons.iter().any(|r| r.contains("CELL_MOD_1")
-            && r.contains("SAP_PY")
-            && r.contains("more than one joint")),
-        "{reasons:?}"
-    );
-    // 関節が 1 つなら（セルのほうを外す）動く
+    assert_eq!(ids, ["SAP_PY", "CELL_MOD_1"]);
+    // 関節を 1 つに戻すと、角度の欄もパドルだけになる
     run_cli(&root, &["part", "joint", "CELL_MOD_1", "--rm"]);
-    let ok = cli_json_any_verdict(&root, &["analyze", "power.orbit_generation"]);
-    assert_eq!(ok["status"], "ok");
+    let one = run();
+    assert_eq!(one["joint_angles"].as_array().unwrap().len(), 1);
+    let average = |v: &serde_json::Value| v["orbit_average"].as_f64().unwrap();
+    assert!(average(&both) != average(&one));
 }
 
 /// 駆動の角速度の上限を CLI で書くと、追い付けない時間の割合と発電の減少が出る。上限の無い関節の結果には欄が無く、

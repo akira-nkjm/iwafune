@@ -10,6 +10,6 @@ export type SolarJointMotion = {
  */
 pivot: Vec3, 
 /**
- * この関節で動く箱（関節を持つ部品自身と、取り付けた部品）
+ * この関節を最も近い関節とする箱（関節を持つ部品自身と、取り付けた部品）
  */
 boxes: Array<string>, };

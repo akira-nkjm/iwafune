@@ -157,6 +157,7 @@ fn behind_body() -> SolarArray {
     cell.mount_ancestors.push("DRIVE".to_owned());
     a.joints.push(SolarJoint {
         id: "DRIVE".to_owned(),
+        parent: None,
         axis: Vec3::Y,
         law: SolarJointLaw::SunTracking { track: Vec3::X },
         range: None,
@@ -211,6 +212,7 @@ fn caster(angle: f64) -> SolarArray {
     );
     a.joints.push(SolarJoint {
         id: "PADDLE".to_owned(),
+        parent: None,
         axis: Vec3::Y,
         law: SolarJointLaw::Fixed {
             angle: Qty::from_raw(angle),
@@ -234,6 +236,43 @@ fn a_rotated_panel_casts_a_known_strip_on_the_body_cells() {
         let lit = 1.0 - (0.02 * angle.cos() + 0.5 * angle.sin());
         assert!(close(power(&a, Vec3::Z), lit * 408.3));
     }
+}
+
+/// 連鎖した関節: 根元の関節が板を z 軸まわりに 90° 回し、先の関節の軸（書かれた姿勢で x）を y 軸へ運ぶ。
+/// 先で θ 回すと、1 つの関節が y 軸まわりに θ 回した板と同じ影になる。
+#[test]
+fn a_chained_caster_casts_the_same_strip_as_one_joint() {
+    let angle = 17.0_f64.to_radians();
+    let mut a = array(
+        vec![boxed("PADDLE", [0.0, 0.0, 2.0], [1.0, 0.02, 0.5])],
+        None,
+    );
+    let fixed = |id: &str, parent: Option<&str>, axis, angle, boxes: &[&str]| SolarJoint {
+        id: id.to_owned(),
+        parent: parent.map(str::to_owned),
+        axis,
+        law: SolarJointLaw::Fixed {
+            angle: Qty::from_raw(angle),
+        },
+        range: None,
+        max_rate: None,
+        panels: vec![],
+        motion: Some(SolarJointMotion {
+            pivot: Vec3::new(0.0, 0.0, 2.0),
+            boxes: boxes.iter().map(|b| (*b).to_owned()).collect(),
+        }),
+    };
+    let quarter = std::f64::consts::FRAC_PI_2;
+    a.joints = vec![
+        fixed("ROOT", None, Vec3::Z, quarter, &[]),
+        fixed("PADDLE", Some("ROOT"), Vec3::X, angle, &["PADDLE"]),
+    ];
+    let one = power(&caster(angle), Vec3::Z);
+    assert!(
+        close(power(&a, Vec3::Z), one),
+        "{} {one}",
+        power(&a, Vec3::Z)
+    );
 }
 
 /// 角度の差 δ で各角が動く距離は 2 R sin(δ/2) 以下です。垂直投影は距離を広げず、
