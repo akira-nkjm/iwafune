@@ -179,3 +179,24 @@ fn cacheable_paths_exclude_escapes() {
         assert!(!is_cacheable(bad), "{bad}");
     }
 }
+
+/// 追加の解析のフォルダで設計データとして読むのは `tool.toml` だけ。隣の設定や下のディレクトリは、読まないが警告もしない。
+/// `tools/` の直下のファイルは置き場所の間違いなので、知らないファイルとして扱う。
+#[test]
+fn only_the_settings_file_of_a_tool_folder_is_design_data() {
+    let role = |path: &str| classify(path, &[]);
+    assert_eq!(role("tools/drag/tool.toml"), FileRole::Tool("drag".into()));
+    assert_eq!(tool_file("drag"), "tools/drag/tool.toml");
+    for path in [
+        "tools/drag/pyproject.toml",
+        "tools/drag/data/table.csv",
+        "tools/drag/sub/tool.toml",
+    ] {
+        assert!(is_tool_content(path), "{path}");
+    }
+    assert_eq!(role("tools/drag/pyproject.toml"), FileRole::Reserved);
+    assert_eq!(role("tools/drag/sub/tool.toml"), FileRole::Reserved);
+    assert_eq!(role("tools/drag.toml"), FileRole::Other);
+    assert!(!is_tool_content("tools/drag"));
+    assert!(!is_tool_content("tools/drag/tool.toml"));
+}

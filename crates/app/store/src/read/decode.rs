@@ -300,6 +300,10 @@ impl Decoder<'_> {
                 g.configurations.insert(Id::new(id), v);
             }),
             FileRole::Table(id) => self.read_table(path, id),
+            FileRole::Tool(id) => self.read_into(path, |g, mut v: d::Tool| {
+                v.id = Id::new(id);
+                g.tools.insert(Id::new(id), v);
+            }),
             FileRole::Requirement(id) => match self.parse::<d::Requirement>(path) {
                 Some(mut v) => {
                     v.id = Id::new(id);
@@ -384,6 +388,7 @@ fn file_id(role: &FileRole) -> Option<&str> {
         | FileRole::Configuration(id)
         | FileRole::Requirement(id)
         | FileRole::Table(id)
+        | FileRole::Tool(id)
         | FileRole::Ground(id)
         | FileRole::View(id) => Some(id),
         _ => None,

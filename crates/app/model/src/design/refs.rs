@@ -6,7 +6,7 @@
 //!
 //! | 参照先 | 参照元（[`RefSite`]） |
 //! |---|---|
-//! | 部品 | スラスタの `[attr.tank]`（推薬を取るタンク）・要求の `[verify].check` が名指す部品（`intrusion:<部品>`・`heater:<部品>`・`interface:<取付先>`・`panel:<部品>` など）・モードの `[states]` と `[eclipse]` のキー・ネットの `source` / `master`・ハーネスの `from` / `to`・子部品の `mount.on`・配分のキー・`analysis/comm.toml` の `[link.*].part` / `antenna`・`analysis/thermal.toml` の `[nodes]` と `[surface]` と `[heat_node]` と `[subdivide]` のキー・図の `[nodes]` と `[edge]` のキー（線のキーの端の `部品.ポート`）・マヌーバの `thruster`・形態の `[pose]` のキー・`analysis/structure.toml` の `[[acknowledged]]` の `first` / `second`・部品の属性のうち定義が `references = "part"` のもの（`tank` 以外。独自の属性） |
+//! | 部品 | スラスタの `[attr.tank]`（推薬を取るタンク）・要求の `[verify].check` が名指す部品（`intrusion:<部品>`・`heater:<部品>`・`interface:<取付先>`・`panel:<部品>` など）・モードの `[states]` と `[eclipse]` のキー・ネットの `source` / `master`・ハーネスの `from` / `to`・子部品の `mount.on`・配分のキー・`analysis/comm.toml` の `[link.*].part` / `antenna`・`analysis/thermal.toml` の `[nodes]` と `[surface]` と `[heat_node]` と `[subdivide]` のキー・図の `[nodes]` と `[edge]` のキー（線のキーの端の `部品.ポート`）・マヌーバの `thruster`・形態の `[pose]` のキー・`analysis/structure.toml` の `[[acknowledged]]` の `first` / `second`・部品の属性のうち定義が `references = "part"` のもの（`tank` 以外。独自の属性）・追加の解析の入力のパス |
 //! | グループ | 配分のキー・図の `[nodes]` のキー |
 //! | モード | ケースの `mode`・`analysis/power.toml` の `[mode_share]` のキーと `[[sequence]]`・`[[sequences.<名前>.segments]]` の `mode` と `base_mode`・`analysis/aocs.toml` の `[law]` のキー・`analysis/thermal.toml` の `[case.*].mode`・マヌーバの `[constraints].mode`・フェーズの `modes` と `[law]` のキー |
 //! | フェーズ | ケースの `phase` |
@@ -14,18 +14,18 @@
 //! | ネット | 部品のポートの `net`・ハーネスの `nets`・図の `[nodes]` のキーと `[edge]` のキー（線のキーのネットと分岐点の端） |
 //! | カタログ品 | 部品の `catalog`・`candidates`・ハーネスの `wire`・`conditions/launch.toml` の `launcher`・`dispenser` |
 //! | カタログ（`[[catalog]]` の名前。出所を外すのを拒むためだけ。書き換えはしない） | 部品の `catalog`・`candidates`・ハーネスの `wire`・打ち上げ条件の `launcher`・`dispenser` のうち `<名前>/…` のもの |
-//! | 地上局 | `analysis/comm.toml` の `stations`・要求の `[verify].check` が名指す局（`margin:<回線>@<局>`・`link_closes:<局>`） |
+//! | 地上局 | `analysis/comm.toml` の `stations`・要求の `[verify].check` が名指す局（`margin:<回線>@<局>`・`link_closes:<局>`）・追加の解析の入力のパス |
 //! | 熱の節点（`analysis/thermal.toml` の `[nodes]` のキー） | 要求の `[verify].check` が名指す節点（`range_low:<節点>:<種類>`。節点の名前を変える Op は無いので、消すのを拒むためだけ） |
 //! | ハーネス区間 | 参照元は無い（ほかのエンティティはハーネスの ID を持たない。名前の変更の索引を揃えるための空の索引） |
 //! | 解析ケース | `analysis/common.toml` の `default_case`・要求の `[quantify].cases` |
 //! | 出典 | 部品とカタログ品の属性の値の `from.source`（状態ごとのセルも）・カタログ品の `source` と `datasheet`・要求の `source` |
 //! | マヌーバ | ほかのマヌーバの `after`・設計の軌道（`conditions/orbit.toml`）とフェーズの `[orbit]` の `maneuver` |
-//! | 通信の回線 | `analysis/comm.toml` の `data_downlink`・要求の `[verify].check` が名指す回線（`margin:<回線>@<局>`） |
+//! | 通信の回線 | `analysis/comm.toml` の `data_downlink`・要求の `[verify].check` が名指す回線（`margin:<回線>@<局>`）・追加の解析の入力のパス |
 //! | 種別（名前の変更と、プロジェクト独自の定義の削除の拒否に使う） | 部品とカタログ品の `kind`・種別の `extends` |
-//! | 属性（同上） | 種別の `required` / `optional`・部品とカタログ品の属性の値・属性定義の `fov_axis` |
+//! | 属性（同上） | 種別の `required` / `optional`・部品とカタログ品の属性の値・属性定義の `fov_axis`・追加の解析の入力のパス |
 //!
 //! 語彙（[`Referent`]・[`RefSite`]）は `sites`。参照先の種類ごとの組み立ては、このファイル（部品・グループ・ネット・カタログ・地上局・定義）と
-//! `modes`（モード・フェーズ・形態）・`records`（運用のエンティティ）・`views`（図の線）・`checks`（要求の判定のキー）。
+//! `modes`（モード・フェーズ・形態）・`records`（運用のエンティティ）・`views`（図の線）・`checks`（要求の判定のキー）・`tools`（追加の解析の入力のパス。部品・属性・地上局・回線）。
 
 use super::CatalogRef;
 use super::{Design, EntityKind, LaunchInterface};
@@ -34,6 +34,7 @@ mod checks;
 mod modes;
 mod records;
 mod sites;
+mod tools;
 mod views;
 
 pub use sites::{HarnessEnd, NetEnd, RefSite, Referent};
@@ -52,6 +53,12 @@ pub const TANK_ATTR: &str = "tank";
 impl Design {
     /// `to` を参照している場所（参照元の種類の順、同じ種類の中は ID の順）。
     pub fn references(&self, to: Referent) -> Vec<RefSite> {
+        let mut out = self.record_references(to);
+        out.extend(self.tool_input_refs(to));
+        out
+    }
+
+    fn record_references(&self, to: Referent) -> Vec<RefSite> {
         match to {
             Referent::Part(id) => self.part_refs(id),
             Referent::Group(id) => self.group_refs(id),

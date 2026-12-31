@@ -399,6 +399,7 @@ flowchart LR
 | Source | Ledger of sources | `sources/[<dir>/…]<ID>.toml` (§11.1) | kind (datasheet / measured / analysis / judgement / placeholder), reference, document version, retrieval date, SHA-256, distribution category, date, author (§7.8) |
 | Requirement | Requirement (lightweight, a flat list) | `requirements/<ID>.toml` | statement (Japanese and English), the dimension of the constrained quantity, constraint (direction and value), quantification (all cases / named cases), source (a source ID), and what verifies it (an analysis check or a budget). The verdict itself comes from the analysis or budget (§7.9). Formal verdicts written out to external verification tools are not decided yet |
 | Table | Tabular data | `tables/<ID>.csv` + `tables/<ID>.toml` | states over time (positions and velocities, §7.13). The units, the frame and the central body are declared on the TOML side. A reference from an attribute value (curves and characteristic tables) is not read yet |
+| Tool | An analysis of your own | `tools/<ID>/tool.toml` | the program to run, its inputs and its outputs (§7.14). The code beside it is not design data |
 | View | Presentation-only information (outside Design) | `view/…` | coordinates of the system diagram, the 3D camera |
 
 ### 3.1 Roles and states of kinds
@@ -2416,6 +2417,47 @@ time,x,y,z,vx,vy,vz
 
 An orbit takes a table with `source = "table"` and `table = "<ID>"`, in `conditions/orbit.toml` or in a phase's `[orbit]` (§1).
 
+### 7.14 tools/: your own analyses
+
+A calculation of your own goes in a folder `tools/<ID>/`, with the code and a settings file `tool.toml`. **At present fune only reads and checks the settings file; it does not run the code yet** (#787).
+
+```toml
+# tools/drag/tool.toml
+label       = "Drag"
+description = "Drag force on the bus"
+script      = "drag.py"                             # Python, or: bin = "bin/drag" (an executable)
+timeout     = { value = 2.0, unit = "min" }         # optional
+
+[inputs]                                            # the name in the code = the value to pass
+altitude = "conditions.orbit.altitude"
+mass     = "CAM.mass"
+power    = "CAM.power.on"
+total    = { analysis = "structure.mass_properties", value = "total_mass" }
+
+[outputs]
+force = { dimension = "Force", label = "Drag force" }
+```
+
+- **The program** is one file inside the folder, written relative to it with `/`: `script` for Python (`.py`) or `bin` for an executable, not both.
+- **An input** is a path of the design, written as in `fune set` (an attribute or a field of a part, or a setting), or a value that fune computes, written as `{ analysis = "…", value = "…" }`. `structure.mass_properties` offers `total_mass`, `center_of_mass`, `inertia` (about the center of mass) and `principal_moments`, in the body frame. The unit is not written: the value carries its own. An attribute with a value per state needs the state (`CAM.power.on`).
+- **Input and output names** follow the rules of attribute names, and cannot be reserved words of Python.
+- **An output** declares its dimension (`Mass`, `Force`, `Dimensionless`, …). `label` is optional.
+- **Only `tool.toml` is design data.** fune does not read the other files and directories in the folder (`pyproject.toml`, a CSV of the code), and does not warn about them.
+- **Renaming** a part, an attribute definition, a ground station or a communication link rewrites the inputs that name it. Another name inside a path of a setting (a thermal node, for example) is not followed: the renaming is refused by the check `ref.setting`, and the input has to be changed first.
+
+`fune check` reports, with the file and the line:
+
+| Code | When |
+|---|---|
+| `tool.program` | `script` and `bin` are both written or both missing, or the path is outside the folder or not a `.py` file |
+| `tool.timeout` | the time limit is not a time, or not positive |
+| `tool.name` | the name of an input or an output cannot be used |
+| `tool.input` | the path of an input cannot be read, the state is missing or unknown, or the analysis does not offer the value |
+| `tool.dimension` | the dimension of an output is unknown |
+| `ref.part`, `ref.attribute`, `ref.setting` | an input names a part, an attribute or a setting that does not exist |
+
+All are errors. A value that is not written in the design is not an error here, because a design in progress has such values.
+
 ## 8. Allocations and margin policy (budget/)
 
 Allocations are gathered in a single file rather than scattered across subsystem directories.
@@ -2778,6 +2820,7 @@ my-sat-design/
 ├── sources/<ID>.toml            # subdirectories allowed: sources/<dir>/<ID>.toml (§11.1)
 ├── requirements/<ID>.toml       # requirements (§7.9)
 ├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
+├── tools/<ID>/tool.toml                # your own analyses (§7.14)
 ├── view/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)

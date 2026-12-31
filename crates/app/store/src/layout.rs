@@ -32,6 +32,8 @@ pub const CONFIGURATIONS_DIR: &str = "configurations";
 pub const REQUIREMENTS_DIR: &str = "requirements";
 /// 表のデータの宣言（`tables/<ID>.toml`。数値は同じ名前の `.csv`）。
 pub const TABLES_DIR: &str = "tables";
+/// 追加の解析（`tools/<ID>/tool.toml` と、そのコード）。
+pub const TOOLS_DIR: &str = "tools";
 /// 規約にあるが まだ読まないディレクトリ（#9 のミッション）。
 pub const RESERVED_DIRS: &[&str] = &["mission"];
 pub const CONDITIONS_DIR: &str = "conditions";
@@ -71,6 +73,7 @@ pub const PROJECT_DIRS: &[&str] = &[
     CONFIGURATIONS_DIR,
     REQUIREMENTS_DIR,
     TABLES_DIR,
+    TOOLS_DIR,
     CONDITIONS_DIR,
     ANALYSIS_DIR,
     VIEW_DIR,
@@ -114,9 +117,11 @@ pub enum FileRole {
     Requirement(String),
     /// `tables/<ID>.toml`
     Table(String),
+    /// `tools/<ID>/tool.toml`
+    Tool(String),
     /// `view/<名前>.toml`
     View(String),
-    /// 規約にあるが まだ読まない（#9 用の `mission/`）
+    /// 規約にあるが まだ読まない（#9 用の `mission/`）か、追加の解析のコードと一緒に置いたもの
     Reserved,
     /// `conditions/orbit.toml`・`conditions/launch.toml`
     Conditions(String),
@@ -154,6 +159,12 @@ pub fn classify(rel: &str, catalogs: &[(String, String)]) -> FileRole {
         return name
             .parse::<AnalysisSystem>()
             .map_or(FileRole::Other, FileRole::Analysis);
+    }
+    if let Some(id) = tool_id(rel) {
+        return FileRole::Tool(id.to_owned());
+    }
+    if is_tool_content(rel) {
+        return FileRole::Reserved;
     }
     let flat: [(&str, RoleOf); 13] = [
         (ATTRIBUTE_DIR, FileRole::Attribute),
@@ -225,6 +236,7 @@ pub fn entity_key(role: &FileRole) -> Option<EntityKey> {
         FileRole::Configuration(id) => EntityKey::Configuration(id.clone()),
         FileRole::Requirement(id) => EntityKey::Requirement(id.clone()),
         FileRole::Table(id) => EntityKey::Table(id.clone()),
+        FileRole::Tool(id) => EntityKey::Tool(id.clone()),
         FileRole::View(id) => EntityKey::View(id.clone()),
         FileRole::Reserved => return None,
         FileRole::Conditions(id) => EntityKey::Setting(SettingPath::conditions(&[id])),
@@ -262,8 +274,10 @@ pub fn file_target(role: &FileRole) -> Option<Target> {
         FileRole::Analysis(system) => system.setting_path().into(),
         FileRole::CommonAnalysis => SettingPath::analysis_common().into(),
         FileRole::Project => Target::Project,
-        // 表を指す対象は無い（診断はファイルと行で示す）
-        FileRole::Table(_) | FileRole::Reserved | FileRole::Other => return None,
+        // 表と追加の解析を指す対象は無い（診断はファイルと行で示す）
+        FileRole::Table(_) | FileRole::Tool(_) | FileRole::Reserved | FileRole::Other => {
+            return None;
+        }
     })
 }
 
@@ -425,12 +439,15 @@ pub fn locate_setting(design: &Design, path: &SettingPath) -> Option<fune_model:
 mod catalog;
 mod source;
 mod subdir;
+mod tool;
 use catalog::catalog_role;
 pub use catalog::{CatalogLocation, catalog_item_dir, catalog_location, parse_local_catalog_path};
 pub use source::{source_dir, source_file, source_path};
 pub use subdir::{
     dir_below, dirs_text, file_in_dir, is_cacheable, parse_subdir, shared_sub_dir, split_below,
 };
+use tool::tool_id;
+pub use tool::{is_tool_content, tool_file};
 
 #[cfg(test)]
 mod tests;

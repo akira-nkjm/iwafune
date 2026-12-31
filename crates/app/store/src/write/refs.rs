@@ -15,6 +15,7 @@ mod forget;
 mod records;
 mod sites;
 mod thermal;
+mod tools;
 mod views;
 
 pub use defs::{rename_attribute, rename_kind};
@@ -177,7 +178,7 @@ fn rename_sites(
     Ok(())
 }
 
-/// 参照元 1 つを書き換える（参照元の置き場所で分ける。`referent` は線のキーが部品とネットのどちらの名前を持つかの区別に使う）。
+/// 参照元 1 つを書き換える（参照元の置き場所で分ける。`referent` は、線のキーと追加の解析の入力のパスで、どの種類の名前を書き換えるかの区別に使う）。
 fn rename_at(
     edits: &mut Edits,
     design: &Design,
@@ -244,6 +245,9 @@ fn rename_at(
         | RefSite::PhaseOrbitManeuver { .. }
         | RefSite::CommDataDownlink
         | RefSite::RequirementCheck { .. } => records::rename_record_at(edits, design, site, names),
+        RefSite::ToolInput { tool, input } => {
+            tools::rename_input(edits, design, (tool, input), referent, names.1)
+        }
         RefSite::AcknowledgedPart { index } => acknowledged::rename_part(
             edits,
             &layout::analysis_file(AnalysisSystem::Structure),

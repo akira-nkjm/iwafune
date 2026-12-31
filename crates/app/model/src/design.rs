@@ -14,6 +14,7 @@
 //! | `maneuver` | マヌーバ（区分・計算の段階・目標の軌道・制約）と実行の順（`Design::ordered_maneuvers`） |
 //! | `requirement` | 要求（文・制約・量化・出典・確かめる先）と解析の ID の一覧 |
 //! | `data_table` | 表のデータ（`tables/<ID>.toml` と CSV。時刻ごとの状態） |
+//! | `tool` | 追加の解析の設定ファイル（`tools/<ID>/tool.toml`）と、入力にできる計算値の表 `PUBLISHED_VALUES` |
 //! | `budget` | 配分とマージン方針 |
 //! | `moved_settings` | 基準・ミッション期間が要求へ移った旧い設定のキーの表（書かれていれば `check` が移し先を知らせる） |
 //! | `criteria` | 判定の基準の置き場所（基準は要求だけが持つ。宣言の表 `CRITERIA` と、要求からの引き当て `Design::budget_limit`・`Design::criterion`） |
@@ -65,6 +66,7 @@ pub mod system;
 pub mod thermal_nodes;
 pub mod thermal_settings;
 pub mod timing;
+pub mod tool;
 pub mod unread;
 pub mod view;
 
@@ -102,6 +104,7 @@ pub use system::*;
 pub use thermal_nodes::*;
 pub use thermal_settings::*;
 pub use timing::*;
+pub use tool::*;
 pub use view::{EdgeEnd, ViewEdge, ViewEdgeKey, ViewLayout, ViewNode, ViewPortSide};
 
 use crate::chain::chain;
@@ -163,6 +166,8 @@ pub struct Design {
     pub requirements: BTreeMap<Id<Requirement>, Requirement>,
     /// 表のデータ（`tables/<ID>.toml` と `tables/<ID>.csv`）
     pub tables: BTreeMap<Id<DataTable>, DataTable>,
+    /// 追加の解析（`tools/<ID>/tool.toml`）
+    pub tools: BTreeMap<Id<Tool>, Tool>,
     pub conditions: ConditionsSettings,
     pub analysis: AnalysisSettings,
     /// 図の配置（`view/<名前>.toml`。見た目だけ）

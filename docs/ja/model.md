@@ -399,6 +399,7 @@ flowchart LR
 | Source | 出典の一覧 | `sources/[<dir>/…]<ID>.toml`（§11.1） | 種類（datasheet / measured / analysis / judgement / placeholder）、参照、文書の版、取得日、SHA-256、配布区分、日付、作成者（§7.8） |
 | Requirement | 要求（軽量。平らな一覧） | `requirements/<ID>.toml` | 記述（日本語と英語）、制約する量の次元、制約（方向と値）、量化（全ケース / 名指しのケース）、出典（出典の ID）、確かめるもの（解析の検査またはバジェット）。判定そのものは解析またはバジェットから来ます（§7.9）。外部の検証ツールへ書き出す形式的な判定は、まだ決めていません |
 | Table | 表形式のデータ | `tables/<ID>.csv` + `tables/<ID>.toml` | 時刻ごとの状態（位置と速度。§7.13）。単位、座標系、中心天体は TOML 側で宣言します。属性の値からの参照（曲線と特性表）はまだ読みません |
+| Tool | 自分で書いた解析 | `tools/<ID>/tool.toml` | 動かすもの、入力、出力（§7.14）。隣に置いたコードは設計データではありません |
 | View | 表示専用の情報（Design の外） | `view/…` | システム図の座標、3D のカメラ |
 
 ### 3.1 種別の役割と状態
@@ -2386,6 +2387,47 @@ time,x,y,z,vx,vy,vz
 
 軌道は、`conditions/orbit.toml` またはフェーズの `[orbit]` の `source = "table"` と `table = "<ID>"` で表を使います（§1）。
 
+### 7.14 tools/: 自分で書いた解析
+
+自分で書いた計算は、フォルダ `tools/<ID>/` に、コードと設定ファイル `tool.toml` を入れて置きます。**現時点では、設定ファイルを読んで検査するだけで、コードはまだ動かしません**（#787）。
+
+```toml
+# tools/drag/tool.toml
+label       = "Drag"
+description = "Drag force on the bus"
+script      = "drag.py"                             # Python, or: bin = "bin/drag" (an executable)
+timeout     = { value = 2.0, unit = "min" }         # optional
+
+[inputs]                                            # the name in the code = the value to pass
+altitude = "conditions.orbit.altitude"
+mass     = "CAM.mass"
+power    = "CAM.power.on"
+total    = { analysis = "structure.mass_properties", value = "total_mass" }
+
+[outputs]
+force = { dimension = "Force", label = "Drag force" }
+```
+
+- **動かすもの**は、フォルダの中のファイル 1 つです。フォルダからの相対パスを `/` 区切りで書きます。Python なら `script`（`.py`）、実行ファイルなら `bin` で、両方は書けません。
+- **入力**は、`fune set` と同じ書き方の設計のパス（部品の属性かフィールド、または設定）か、fune が計算した値（`{ analysis = "…", value = "…" }`）です。`structure.mass_properties` からは、`total_mass`、`center_of_mass`、`inertia`（重心まわり）、`principal_moments` を機体座標系で使えます。値が単位を持っているので、単位は書きません。状態ごとに値を持つ属性には、状態も書きます（`CAM.power.on`）。
+- **入力と出力の名前**は、属性の名前と同じ規則に従います。Python の予約語は使えません。
+- **出力**には、次元（`Mass`、`Force`、`Dimensionless` など）を宣言します。`label` は省けます。
+- **設計データとして読むのは `tool.toml` だけです。** フォルダの中のほかのファイルとディレクトリ（`pyproject.toml` や、コードが使う CSV）は読まず、警告もしません。
+- 部品、属性の定義、地上局、通信の回線の**名前を変える**と、それを名指す入力も書き換わります。設定のパスに含まれるほかの名前（熱の節点など）には追随しません。その名前の変更は `ref.setting` の検査で断られるので、先に入力を直してください。
+
+`fune check` は、次の誤りをファイルと行で示します。
+
+| コード | いつ |
+|---|---|
+| `tool.program` | `script` と `bin` の両方がある、どちらも無い、パスがフォルダの外を指す、または `.py` のファイルでない |
+| `tool.timeout` | 時間制限が時間の量でない、または正でない |
+| `tool.name` | 入力や出力の名前に使えない |
+| `tool.input` | 入力のパスを読めない、状態が無いか間違っている、または解析がその値を提供していない |
+| `tool.dimension` | 出力の次元名が無い |
+| `ref.part`・`ref.attribute`・`ref.setting` | 入力が、無い部品・属性・設定を名指している |
+
+どれも error です。設計に値がまだ書かれていないことは、設計の途中では普通なので、ここでは誤りにしません。
+
 ## 8. 配分とマージンの方針（budget/）
 
 配分は系のディレクトリに散らさず、1 つのファイルに集めます。
@@ -2739,6 +2781,7 @@ my-sat-design/
 ├── sources/<ID>.toml            # subdirectories allowed: sources/<dir>/<ID>.toml (§11.1)
 ├── requirements/<ID>.toml       # requirements (§7.9)
 ├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
+├── tools/<ID>/tool.toml                # your own analyses (§7.14)
 ├── view/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)

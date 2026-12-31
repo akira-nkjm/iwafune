@@ -126,6 +126,22 @@ fn requirement_analysis_ids_match_the_analysis_catalog() {
     assert_eq!(known, registered);
 }
 
+/// 追加の解析が入力にできる計算値（fune-model の `PUBLISHED_VALUES`）は、解析の出力の `summary` に同じ名前である。
+#[test]
+fn published_values_exist_in_the_analysis_outputs() {
+    use sat_analysis::spec::Analysis;
+    use sat_analysis::structure::mass_properties::MassProperties;
+    let (design, resolved) = demo();
+    let ctx = Context::new(&design, &resolved, None).unwrap();
+    let input = fune_projection::structure::mass_properties(&ctx).unwrap();
+    let output = serde_json::to_value(MassProperties::run(&input).unwrap()).unwrap();
+    for v in fune_model::design::PUBLISHED_VALUES {
+        assert_eq!(v.analysis, MassProperties::ID);
+        assert!(output["summary"].get(v.value).is_some(), "{}", v.value);
+        fune_model::value::units::parse_dimension_name(v.dimension).unwrap();
+    }
+}
+
 /// 員数を変更しても単体レートは変えず、count だけを解析へ渡す。
 #[test]
 fn cdh_projects_per_unit_rates_and_normalizes_counts() {

@@ -28,6 +28,8 @@ pub enum EntityKey {
     Requirement(String),
     /// 表のデータの宣言（`tables/<ID>.toml`）
     Table(String),
+    /// 追加の解析の設定ファイル（`tools/<ID>/tool.toml`）
+    Tool(String),
     /// 設定ファイル（`conditions.orbit`・`conditions.ground.<局の ID>`・`analysis.power` のパス）
     Setting(SettingPath),
     /// 図の配置（`view/<名前>.toml`）
