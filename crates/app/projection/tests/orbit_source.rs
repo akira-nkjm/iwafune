@@ -356,14 +356,14 @@ fn the_design_orbit_can_be_a_transfer_too() {
         .insert("MARS_TRANSFER".into(), mars_transfer(DEPARTURE, ARRIVAL));
     assert_eq!(
         fune_projection::maneuver_dates::central_before(&d, &d.maneuvers["MARS_TRANSFER"]),
-        CentralBody::Earth
+        Some(CentralBody::Earth)
     );
     d.conditions.orbit = Some(transfer_orbit(Some("MARS_TRANSFER")));
     let t = trajectory(&d, None).expect("trajectory");
     assert_eq!(t.central(), CentralBody::Sun);
     assert_eq!(
         fune_projection::maneuver_dates::central_before(&d, &d.maneuvers["MARS_TRANSFER"]),
-        CentralBody::Earth
+        Some(CentralBody::Earth)
     );
 }
 

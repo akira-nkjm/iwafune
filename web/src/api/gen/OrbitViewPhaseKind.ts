@@ -3,4 +3,4 @@
 /**
  * 区間の軌道の種類（軌道の出どころ）。
  */
-export type OrbitViewPhaseKind = "orbit" | "transfer" | "state" | "libration";
+export type OrbitViewPhaseKind = "orbit" | "transfer" | "state" | "libration" | "table";

@@ -47,6 +47,8 @@ enum_text! {
         /// ラグランジュ点（`primary`・`secondary`・`point`・`epoch`）、`amplitude_z` を書けばそのまわりのハロー軌道（`branch`）。
         /// 円制限三体問題の軌道を暦の 2 天体の位置に載せたもの。原点は副天体
         Libration = "libration",
+        /// 時刻ごとの状態の表（`table` が指す `tables/<ID>`）。元期・中心天体・期間は表が決める。表の範囲の外は解析しない
+        Table = "table",
     }
 }
 
@@ -77,6 +79,9 @@ const STATE_KEYS: &[&str] = &["position", "velocity", "span"];
 /// ラグランジュ点の軌道（`source = "libration"`）だけが使う欄（`epoch` は状態ベクトルの軌道も使う）。
 const LIBRATION_KEYS: &[&str] = &["primary", "secondary", "point", "amplitude_z", "branch"];
 
+/// 表の軌道（`source = "table"`）だけが使う欄。
+const TABLE_KEYS: &[&str] = &["table"];
+
 /// ケプラー要素の軌道（`source = "elements"`）だけが使う欄（`epoch`・`central` は状態ベクトルの軌道も使う）。
 const ELEMENT_ONLY_KEYS: &[&str] = &[
     "propagator",
@@ -101,6 +106,7 @@ impl OrbitSource {
     pub fn offered_keys(self) -> Vec<&'static str> {
         match self {
             Self::Elements | Self::Transfer => vec!["source", "maneuver"],
+            Self::Table => vec!["source", "table"],
             Self::State => {
                 let unused = self.unused_keys();
                 ["source", "epoch", "central", "position", "velocity", "span"]
@@ -128,6 +134,7 @@ impl OrbitSource {
                 .iter()
                 .chain(STATE_KEYS)
                 .chain(LIBRATION_KEYS)
+                .chain(TABLE_KEYS)
                 .copied()
                 .collect(),
             Self::Transfer => shared
@@ -135,12 +142,14 @@ impl OrbitSource {
                 .chain(elements)
                 .chain(STATE_KEYS)
                 .chain(LIBRATION_KEYS)
+                .chain(TABLE_KEYS)
                 .copied()
                 .collect(),
             Self::State => ["maneuver"]
                 .iter()
                 .chain(elements)
                 .chain(LIBRATION_KEYS)
+                .chain(TABLE_KEYS)
                 .copied()
                 .collect(),
             // 原点の天体（`central`）は副天体で決まるので書かせない
@@ -148,6 +157,16 @@ impl OrbitSource {
                 .iter()
                 .chain(elements)
                 .chain(STATE_KEYS)
+                .chain(TABLE_KEYS)
+                .copied()
+                .collect(),
+            // 元期・中心天体・期間は表が決めるので書かせない
+            Self::Table => ["maneuver"]
+                .iter()
+                .chain(shared)
+                .chain(elements)
+                .chain(STATE_KEYS)
+                .chain(LIBRATION_KEYS)
                 .copied()
                 .collect(),
         }
@@ -197,6 +216,9 @@ pub struct OrbitSettings {
     /// 元期は出発の日、中心は共通の親、期間は飛行時間
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub maneuver: Option<String>,
+    /// `source = "table"` の軌道の表（`tables/<ID>`。時刻ごとの状態）。元期・中心天体・期間は表が決める
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<String>,
     /// 元期（ISO 8601、UTC。例: `"2027-04-01T00:00:00Z"`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub epoch: Option<String>,
@@ -453,8 +475,8 @@ impl OrbitSettings {
     pub fn field_shape(key: &str) -> Option<crate::value::SettingValue> {
         use crate::value::SettingValue;
         match key {
-            "label" | "source" | "maneuver" | "epoch" | "ltdn" | "central" | "propagator"
-            | "primary" | "secondary" | "point" | "branch" => {
+            "label" | "source" | "maneuver" | "table" | "epoch" | "ltdn" | "central"
+            | "propagator" | "primary" | "secondary" | "point" | "branch" => {
                 Some(SettingValue::Text(String::new()))
             }
             "position" | "velocity" => Some(SettingValue::Vector(Vector3::unitless(0.0, 0.0, 0.0))),

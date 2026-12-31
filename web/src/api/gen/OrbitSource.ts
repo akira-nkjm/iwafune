@@ -4,4 +4,4 @@
  * 軌道の出どころ（`[orbit]` の `source`。書かなければ `elements`）。解析が軌道から読むのは時刻での状態・中心天体・元期・
  * 繰り返しの長さで、出どころごとに射影（`fune_projection::Context::trajectory`）がそれを作る。
  */
-export type OrbitSource = "elements" | "transfer" | "state" | "libration";
+export type OrbitSource = "elements" | "transfer" | "state" | "libration" | "table";
