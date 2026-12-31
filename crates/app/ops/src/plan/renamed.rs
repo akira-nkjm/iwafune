@@ -227,8 +227,8 @@ pub(super) struct Followed {
 /// 対象のパスの変わりうる範囲。型付きの ID を持つ対象（[`slots_mut`]）のパスは、文字列の出現ではなく型付きの ID の
 /// 場所ごとに「替える・替えない」を選ぶ（取付点名・モードの行キーなど、同じ綴りの別の場所や別の種類の ID を書き換えない）。
 enum FollowedPath {
-    /// 対象が無い
-    None,
+    /// 対象が無い（状態の表の診断なら、そのファイル。[`super::table_file`]）
+    None(Option<String>),
     /// 型付きの ID の場所から作ったパスすべて
     Typed(BTreeSet<String>),
     /// 種類を決められない対象のパス（文と同じく出現ごとに突き合わせる）
@@ -279,7 +279,7 @@ impl Followed {
             path: match (typed, path) {
                 (Some(t), _) => FollowedPath::Typed(t.paths()),
                 (None, Some(p)) => FollowedPath::Untyped(Text::new(&p, &path_steps)),
-                (None, None) => FollowedPath::None,
+                (None, None) => FollowedPath::None(super::table_file(d).map(str::to_owned)),
             },
             message: Text::new(&d.message, &message_steps),
         }
@@ -289,7 +289,7 @@ impl Followed {
     pub(super) fn is(&self, after: &Diagnostic) -> bool {
         self.code == after.code
             && match (&self.path, after.path()) {
-                (FollowedPath::None, None) => true,
+                (FollowedPath::None(file), None) => file.as_deref() == super::table_file(after),
                 (FollowedPath::Typed(paths), Some(p)) => paths.contains(&p),
                 (FollowedPath::Untyped(text), Some(p)) => text.becomes(&p),
                 _ => false,

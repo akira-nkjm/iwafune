@@ -136,7 +136,10 @@ pub fn apply(ws: &Workspace, req: &ApplyRequest) -> Result<ApplyResult> {
         base_revision: req.base_revision.clone().map(Revision),
         dry_run: req.dry_run,
     };
-    let out = fune_ops::apply(ws.root(), &req.ops, &options).map_err(|e| op_error(ws, e))?;
+    // 使えない状態の表は、読めない表と同じく書かない（単位と時刻の解釈は射影が持つ）
+    let check_tables = fune_projection::orbit_table::check;
+    let out = fune_ops::apply_with(ws.root(), &req.ops, &options, check_tables)
+        .map_err(|e| op_error(ws, e))?;
     let changed = changed_files(&out.plan.changes);
     // 診断の抜粋は、変わったファイルの適用後の本文から取る
     let mut after = FileSet::new();

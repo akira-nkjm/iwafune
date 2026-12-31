@@ -122,8 +122,21 @@ impl From<&Plan> for PlanSummary {
     }
 }
 
+/// 設計の検査。fune-model の `check` だけではできない（暦や単位の換算が要る）ものを、上の層が渡す。
+pub type DesignCheck = fn(&Design) -> Vec<Diagnostic>;
+
 /// Op の列を計画する。
 pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
+    plan_with(snapshot, ops, |_| Vec::new())
+}
+
+/// Op の列を計画する。新しく増えた error を拒むとき、`extra` の診断も `check` の診断と同じに扱う。
+pub fn plan_with(snapshot: &Snapshot, ops: &[Op], extra: DesignCheck) -> Result<Plan, OpError> {
+    let check = |design: &Design| {
+        let mut found = check(design);
+        found.extend(extra(design));
+        found
+    };
     let mut edits = Edits::new(&snapshot.files);
     let mut design = snapshot.design.clone();
     let mut remounts = Vec::new();
@@ -164,6 +177,18 @@ pub fn plan(snapshot: &Snapshot, ops: &[Op]) -> Result<Plan, OpError> {
     })
 }
 
+/// 診断が何についてのものか（対象のパス。状態の表には診断の対象が無いので、表のファイル）。
+/// 表の名前を変える Op は無いので、ファイルは編集で変わらない。
+fn subject(d: &Diagnostic) -> Option<String> {
+    d.path().or_else(|| table_file(d).map(str::to_owned))
+}
+
+/// 対象の無い診断が、状態の表のファイルについてのものなら、そのファイル。
+fn table_file(d: &Diagnostic) -> Option<&str> {
+    let file = d.file.as_deref().filter(|_| d.target.is_none())?;
+    file.starts_with("tables/").then_some(file)
+}
+
 /// 適用後に新しく増えた error（位置は比べない。編集で行がずれ、名前の変更でファイルも変わるため）。
 /// 取得で直る共有カタログの状態（共有カタログを足した直後の `catalog.not_locked` など）は数えない。
 /// 名前の変更があれば、適用前の error の対象と文の中の ID が新しい名前に変わったものも、元からある error とみなす（`renamed`）。
@@ -177,7 +202,7 @@ fn new_errors(
         .filter(|d| d.is_error() && !FETCH_STATE_CODES.contains(&d.code.as_str()));
     // 名前の変更が無ければ（通常の編集）、同じ診断があるかを引くだけで済む
     if renames.is_empty() {
-        let key = |d: &Diagnostic| (d.code.clone(), d.path(), d.message.clone());
+        let key = |d: &Diagnostic| (d.code.clone(), subject(d), d.message.clone());
         let old: BTreeSet<_> = before.iter().filter(|d| d.is_error()).map(key).collect();
         return added.filter(|d| !old.contains(&key(d))).cloned().collect();
     }

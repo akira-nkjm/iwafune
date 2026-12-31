@@ -16,6 +16,7 @@ pub enum TableCmd {
 pub struct TableImportArgs {
     pub id: String,
     /// CCSDS OEM file
+    #[arg(allow_hyphen_values = true)]
     pub file: PathBuf,
     /// Display name (default: the OBJECT_NAME of the file)
     #[arg(long)]

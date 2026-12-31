@@ -52,6 +52,23 @@ fn the_states_and_headings_are_read() {
     assert_eq!(s[2].time, epoch("2030-01-01T00:02:00.5Z"));
 }
 
+/// 秒の小数はミリ秒に丸めない（暦日でも通日でも）。1 ms より近い行も別の時刻として読む。
+#[test]
+fn fractions_finer_than_a_millisecond_are_kept() {
+    let text = SAMPLE
+        .replace("2030-01-01T00:01:00.000", "2030-01-01T00:01:00.123100")
+        .replace("2030-001T00:02:00.500", "2030-001T00:01:00.123200Z");
+    let s = states(&text).unwrap();
+    for (state, expected_s) in s[1..].iter().zip([60.1231, 60.1232]) {
+        let error = state.time.seconds_since(s[0].time) - expected_s;
+        assert!(error.abs() < 1e-6, "{error}");
+    }
+    for bad in ["00:01.5", "00:01:00.", "00:01:00.1x"] {
+        let text = SAMPLE.replace("00:01:00.000", bad);
+        assert!(message(&text).contains("Cannot read the time"), "{bad}");
+    }
+}
+
 /// 時刻系の換算: 2017 年からは TAI − UTC = 37 s、TT − TAI = 32.184 s、TAI − GPS = 19 s（どれも定義値か公表値）。
 #[test]
 fn time_systems_are_converted_to_utc() {

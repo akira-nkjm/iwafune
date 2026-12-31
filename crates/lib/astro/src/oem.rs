@@ -318,17 +318,38 @@ impl OemSegment {
     }
 }
 
-/// `YYYY-MM-DDThh:mm:ss[.f][Z]` か `YYYY-DDDThh:mm:ss[.f][Z]`（通日）。
+/// `YYYY-MM-DDThh:mm:ss[.f][Z]` か `YYYY-DDDThh:mm:ss[.f][Z]`（通日）。[`Epoch::parse`] はミリ秒に丸めるので、
+/// 秒の小数は分けて読んで後から足す（近い行の時刻を同じにしない）。
 fn parse_time(text: &str) -> Option<Epoch> {
-    let (date, clock) = text.split_once('T')?;
-    let Some((year, day)) = date.split_once('-').filter(|(_, d)| d.len() == 3) else {
-        return Epoch::parse(text).ok();
+    let text = text.strip_suffix(['Z', 'z']).unwrap_or(text);
+    let (whole, fraction_s) = match text.split_once('.') {
+        Some((whole, digits)) => (whole, fraction(digits)?),
+        None => (text, 0.0),
     };
-    let start = Epoch::parse(&format!("{year}-01-01T{clock}")).ok()?;
-    let day: u16 = day.parse().ok().filter(|d| *d >= 1)?;
-    let time = start.plus_seconds(f64::from(day - 1) * crate::constants::SECONDS_PER_DAY);
-    // 年の日数を超えた通日は、次の年の通日に化ける
-    (time.day_of_year_and_seconds().0 == day).then_some(time)
+    let (date, clock) = whole.split_once('T')?;
+    // 小数を付けられるのは秒だけ（`hh:mm.5` は読まない）
+    if whole != text && clock.split(':').count() != 3 {
+        return None;
+    }
+    let time = match date.split_once('-').filter(|(_, d)| d.len() == 3) {
+        None => Epoch::parse(whole).ok()?,
+        Some((year, day)) => {
+            let start = Epoch::parse(&format!("{year}-01-01T{clock}")).ok()?;
+            let day: u16 = day.parse().ok().filter(|d| *d >= 1)?;
+            let time = start.plus_seconds(f64::from(day - 1) * crate::constants::SECONDS_PER_DAY);
+            // 年の日数を超えた通日は、次の年の通日に化ける
+            (time.day_of_year_and_seconds().0 == day).then_some(time)?
+        }
+    };
+    Some(time.plus_seconds(fraction_s))
+}
+
+/// 小数点の後の数字 → 秒。
+fn fraction(digits: &str) -> Option<f64> {
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    format!("0.{digits}").parse().ok()
 }
 
 #[cfg(test)]
