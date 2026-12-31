@@ -2415,6 +2415,14 @@ time,x,y,z,vx,vy,vz
 | `table.unusable` | error | a unit has the wrong dimension, `epoch` or a date cannot be read, or the times do not increase |
 | `table.velocity_mismatch` | warning | the change of position between two rows differs by more than 10% from what the velocities give: a wrong unit or column of the velocity, or rows too far apart |
 
+**Import.** `fune table import <ID> <file> [--label …] [--segment N] [--replace]` converts a CCSDS OEM file (Orbit Ephemeris Message, KVN text) into this CSV and TOML (Op `import_table`; over HTTP, `table_import` in `POST /ops/from_command` with the text of the file returns that Op without writing anything, and `POST /ops` applies it). Analyses never read the OEM file. What a table cannot hold is refused with the reason, never replaced by something close:
+
+- **Frame**: `EME2000`, `J2000`, `ICRF` or `GCRF`, all taken as the J2000 mean equator (they differ by less than 0.03 arcseconds).
+- **Origin** (`CENTER_NAME`): the Sun, the Moon or a planet. Barycentres are refused.
+- **Time system**: `UTC`, or `TAI`, `TT`, `TDB` and `GPS`, which are converted to UTC with TAI − UTC = 37 s. That holds from 2017-01-01, so earlier dates in the systems other than UTC are refused; dates in UTC have no such limit.
+- **Segments**: a table is one segment, because the states must not be interpolated across the boundary. A file with several needs `--segment`; without it the command lists them.
+- Rows outside `USEABLE_START_TIME` and `USEABLE_STOP_TIME` are dropped. Accelerations, covariances and the interpolation method named in the file are not used. The XML form is not read.
+
 An orbit takes a table with `source = "table"` and `table = "<ID>"`, in `conditions/orbit.toml` or in a phase's `[orbit]` (§1).
 
 ### 7.14 tools/: your own analyses
