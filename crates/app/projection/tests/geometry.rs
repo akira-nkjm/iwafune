@@ -236,6 +236,21 @@ fn a_pose_that_falls_back_is_listed() {
     }
 }
 
+/// 使えない取付の代わりの値（docs/geometry.md）: 無い取付点は取付先の原点、無い取付先は機体座標、循環は一回りするまで。
+#[test]
+fn a_mount_that_cannot_be_used_falls_back_as_documented() {
+    for (mount, position) in [
+        ("on = \"PANEL\"\npoint = \"NOPE\"", [1.0, 0.1, 0.0]),
+        ("on = \"NOPE\"", [0.1, 0.0, 0.0]),
+        ("on = \"UNIT\"", [0.1, 0.0, 0.0]),
+    ] {
+        let text = UNIT.replace("on = \"PANEL\"", mount);
+        let (parts, _) = export(&design(&[("parts/UNIT.toml", &text)]), None);
+        close(&parts["UNIT"].position, &position);
+        assert!(parts["UNIT"].mount.is_some(), "{mount}");
+    }
+}
+
 /// 形態の姿勢が読めなければ形態のファイルを名指しし、その形態を選ばなければ出さない。取付点の姿勢は、持ち主の部品を名指しする。
 #[test]
 fn a_pose_is_named_where_it_is_written() {
