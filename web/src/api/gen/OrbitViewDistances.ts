@@ -10,10 +10,10 @@ export type OrbitViewDistances = { sun: Array<string>, earth: Array<string>,
  */
 light_time: Array<string>, 
 /**
- * サンプルの中の、地球までの距離の範囲。
+ * 取った期間の全体での、地球までの距離の範囲。
  */
 earth_range: OrbitViewRange, 
 /**
- * サンプルの中の、片道の光の伝搬時間の範囲。
+ * 取った期間の全体での、片道の光の伝搬時間の範囲。
  */
 light_time_range: OrbitViewRange, };

@@ -171,7 +171,7 @@ impl Span {
             let start = s.start.seconds_since(origin);
             from = from.min(start);
             to = to.max(start + s.span_s);
-            max_r = s.view.path.r_m.iter().fold(max_r, |m, p| m.max(p.norm()));
+            max_r = max_r.max(s.view.radius_m.max);
         }
         Self {
             origin,
