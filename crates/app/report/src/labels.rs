@@ -118,6 +118,7 @@ pub enum Text {
     OrbitViewNote,
     EclipticViewNote,
     OnePeriodNote,
+    CoarsePathNote,
     NotDrawnNote,
     CoastlineNote,
     MarkDeparture,
@@ -326,6 +327,10 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         OnePeriodNote => (
             "周期的な軌道は 1 周分を描く: {}",
             "One revolution is drawn for a periodic orbit: {}",
+        ),
+        CoarsePathNote => (
+            "周回が多いので点の間隔（中心から見た角）を広げて描くフェーズ: {}",
+            "Phases with many revolutions, drawn with points further apart (angle seen from the centre): {}",
         ),
         NotDrawnNote => (
             "軌道を作れず描いていないフェーズ: {}",
