@@ -53,6 +53,7 @@ mod requirements;
 mod roundtrip;
 mod self_update;
 mod skill;
+mod tables;
 mod thermal;
 mod units;
 
