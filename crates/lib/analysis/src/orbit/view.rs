@@ -25,7 +25,7 @@ pub use rotating::{
 };
 
 use crate::spec::{AnalysisError, ensure_positive};
-use sampling::{Scan, draw_points, extent};
+use sampling::{Scan, between_rows, draw_points, extent};
 use sat_astro::ephem::CentralBody;
 use sat_astro::ground::{GroundTrackPoint, ground_track_of};
 use sat_astro::math::Vec3;
@@ -117,12 +117,15 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
     let breakpoints_s = orbit.breakpoints_s();
     // 表の行の間隔は走査の刻みより細かいことがある
     let mut stops_s = breakpoints_s.clone();
-    stops_s.extend(orbit.row_times_s());
+    let rows_s = orbit.row_times_s();
+    stops_s.extend(&rows_s);
     let scan = Scan::new(span_s, step_s, &stops_s, position)?;
     let drawn = draw_points(&scan, span_s, &breakpoints_s, position)?;
     let (t_s, r_m): (Vec<f64>, Vec<Vec3>) = drawn.points.into_iter().unzip();
-    // 描く点の値が範囲の外に出ないよう、描く時刻も候補にする
-    let range_s = scan.times_with(&t_s, span_s);
+    // 描く点の値が範囲の外に出ないよう、描く時刻も候補にする。表の行の間の極値も落とさない
+    let mut range_s = t_s.clone();
+    range_s.extend(between_rows(&rows_s));
+    let range_s = scan.times_with(&range_s, span_s);
     let radius_m = extent(&range_s, |t| position(t).norm());
     let central = orbit.central();
     let earth_distance_m = measures_range_from_earth(central, orbit.altitude_m()).then(|| {
