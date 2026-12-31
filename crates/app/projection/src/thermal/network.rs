@@ -415,7 +415,11 @@ fn surfaces(
 
 /// 部品の表面材（`[surface.<部品>]` の面積割合と `[coating.<名前>]` の α/ε）。書かれていなければ `None`。
 /// 表面材が無い・α/ε が足りないものは不足入力に記録する。
-fn coatings(s: &ThermalSettings, part: &str, m: &mut MissingInputs) -> Option<Vec<ThermalCoating>> {
+pub(crate) fn coatings(
+    s: &ThermalSettings,
+    part: &str,
+    m: &mut MissingInputs,
+) -> Option<Vec<ThermalCoating>> {
     let shares = s.surface.get(part)?;
     let mut out = Vec::with_capacity(shares.len());
     for (id, f) in shares {

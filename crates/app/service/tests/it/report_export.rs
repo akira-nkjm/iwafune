@@ -331,6 +331,40 @@ fn mass_table_agrees_with_the_budget() {
     assert_eq!(rw["text"], "152 g");
 }
 
+/// 質量の分からないハーネスは、合計に入っていなければ日英とも注記で名指しする。見込みが補っていれば注記しない。
+#[test]
+fn mass_table_names_the_harnesses_it_does_not_count() {
+    let (_tmp, ws) = demo_copy();
+    let notes = |lang| {
+        let r = ReportRequest {
+            lang,
+            ..req(&[ReportItem::Mass], &[])
+        };
+        tables(&data(&export(&ws, &r)), "mass")[0]["notes"].to_string()
+    };
+    let apply = |op: Value| {
+        let req = fune_service::dto::ApplyRequest {
+            ops: vec![serde_json::from_value(op).unwrap()],
+            base_revision: None,
+            dry_run: false,
+        };
+        fune_service::edit::apply(&ws, &req).unwrap();
+    };
+    let named = "H_PCDU_RWX (length)";
+    apply(
+        serde_json::json!({ "op": "set_harness", "harness": { "id": "H_PCDU_RWX",
+        "from": "PCDU.OUT3", "to": "RW_X.PWR", "nets": ["P12V"], "wire": "local/awg24_ptfe", "cores": 2 } }),
+    );
+    assert!(!notes(ReportLang::En).contains(named));
+    apply(
+        serde_json::json!({ "op": "set_setting", "path": "budget.policy.harness.allowance",
+        "value": { "type": "number", "value": 0.0 } }),
+    );
+    for lang in [ReportLang::En, ReportLang::Ja] {
+        assert!(notes(lang).contains(named), "{}", notes(lang));
+    }
+}
+
 #[test]
 fn mode_power_table_agrees_with_mode_load() {
     let ws = demo();
