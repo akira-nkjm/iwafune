@@ -405,3 +405,17 @@ fn an_extent_finds_the_deepest_valley_between_the_samples() {
     assert!((e.min + 1.0 + 0.019 * pi).abs() < 1e-6, "{e:?}");
     assert!((e.max - 1.0 - 0.018 * pi).abs() < 1e-6, "{e:?}");
 }
+
+#[test]
+fn the_revolution_time_is_the_period_or_the_mean_of_the_turns() {
+    let orbit = leo(550e3, 97.6);
+    let v = leg_view(&orbit).expect("view");
+    assert_eq!(v.path.revolution_s, Some(v.path.span_s));
+    // 点質量の重力で 40 周なら、期間の 1/40
+    let v = leg_view(&many_revolutions(0.7, 40.0)).expect("view");
+    let mean = v.path.revolution_s.expect("revolutions");
+    assert!((mean * 40.0 / v.path.span_s - 1.0).abs() < 1e-3, "{mean}");
+    // 1 周に満たない軌道は持たない
+    let v = leg_view(&many_revolutions(0.7, 0.8)).expect("view");
+    assert_eq!(v.path.revolution_s, None);
+}

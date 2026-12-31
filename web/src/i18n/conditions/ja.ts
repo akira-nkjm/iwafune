@@ -161,7 +161,8 @@ export const conditionsJa = {
         slider: "フェーズの始めからの時刻",
         play: "再生",
         pause: "一時停止",
-        speed: "再生の速さ",
+        speed: "再生の速さ（実時間に対する倍率）",
+        perSecond: (time: string) => `1 秒 = ${time}`,
         none: "描くフェーズを選ぶと、時刻を動かせます。",
       },
       readout: {

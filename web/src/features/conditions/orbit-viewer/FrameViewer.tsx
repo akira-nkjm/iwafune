@@ -13,7 +13,7 @@ import { PhaseList, UndatedManeuvers } from "./PhaseList";
 import { RotatingNotes } from "./RotatingDrawing";
 import { type PlaneDim, partnerOf, rotatingFramesOf, type ViewMode } from "./rotating-model";
 import { TimeControl } from "./TimeControl";
-import { usePlayback, useSampled } from "./use-playback";
+import { sliderStep, usePlayback, useSampled } from "./use-playback";
 import { Drawing, HelioControls, modeLabel, RotatingControls } from "./ViewerDrawing";
 import { ViewerLegend, ViewerReadout } from "./ViewerInfo";
 import {
@@ -137,11 +137,18 @@ export function FrameViewer({
     stationReadout.length > 0 && (shown === "space" || shown === "ground_track");
   const span = spanOf(phase);
   const t = Math.min(time, span);
-  const play = usePlayback({ t, setT: setTime, span, repeats: phase?.path?.repeats ?? false });
-  const { setPlaying } = play;
+  const revolution = phase?.path?.revolution_s ?? null;
+  const play = usePlayback({
+    t,
+    setT: setTime,
+    span,
+    repeats: phase?.path?.repeats ?? false,
+    revolution,
+  });
+  const { setPlaying, setRate } = play;
   const readoutT = useSampled(t, READOUT_MS, play.playing);
 
-  /** 時刻を動かす区間が変わったら、時刻を先頭に戻して止める */
+  /** 時刻を動かす区間が変わったら、時刻を先頭に戻して止め、速さをその区間の初めの値に戻す */
   const changePhase = useCallback(
     (next: number[], pick: number | null, before: number | null) => {
       setEnabled(next);
@@ -149,9 +156,10 @@ export function FrameViewer({
       if (currentPhase(next, pick) !== before) {
         setTime(0);
         setPlaying(false);
+        setRate(null);
       }
     },
-    [setPlaying],
+    [setPlaying, setRate],
   );
   const toggle = (i: number) => changePhase(togglePhase(enabled, i, viewable), selected, current);
   const pick = (i: number) =>
@@ -244,11 +252,12 @@ export function FrameViewer({
         <TimeControl
           t={t}
           span={span}
+          step={sliderStep(span, revolution)}
           onChange={setTime}
           playing={play.playing}
           onPlaying={play.setPlaying}
-          speed={play.speed}
-          onSpeed={play.setSpeed}
+          rate={play.rate}
+          onRate={play.setRate}
         />
         {phase && current !== null ? (
           <>

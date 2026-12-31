@@ -4,26 +4,58 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-/** 速さ 1 倍で、1 周（区間の時刻の幅）を再生しきる実時間 [s] */
-export const PLAY_SECONDS = 24;
-/** 選べる速さの倍率 */
-export const SPEEDS = [1, 2, 4, 8] as const;
-export type Speed = (typeof SPEEDS)[number];
+/** 初めの速さで、1 周を再生する実時間の目安 [s]（20〜30 秒の間） */
+const REVOLUTION_SECONDS = 25;
+/** 選べる速さ: 実時間に対する倍率（×1 は実時間）と、その表示 */
+export const RATES = [
+  { rate: 1, label: "×1" },
+  { rate: 3, label: "×3" },
+  { rate: 10, label: "×10" },
+  { rate: 30, label: "×30" },
+  { rate: 100, label: "×100" },
+  { rate: 300, label: "×300" },
+  { rate: 1_000, label: "×1,000" },
+  { rate: 3_000, label: "×3,000" },
+  { rate: 10_000, label: "×10,000" },
+  { rate: 30_000, label: "×30,000" },
+  { rate: 100_000, label: "×100,000" },
+  { rate: 300_000, label: "×300,000" },
+  { rate: 1_000_000, label: "×1,000,000" },
+  { rate: 3_000_000, label: "×3,000,000" },
+  { rate: 10_000_000, label: "×10,000,000" },
+] as const;
+
+/**
+ * 初めの速さ: 1 周（`revolution`。1 周に満たない軌道は期間の全体）が `REVOLUTION_SECONDS` 秒に最も近くなる選択肢。
+ * 選択肢は約 3 倍おきなので、近さは比で比べる。
+ */
+export function defaultRate(span: number, revolution: number | null): number {
+  const wanted = (revolution ?? span) / REVOLUTION_SECONDS;
+  if (!(wanted > 0)) return RATES[0].rate;
+  const gap = (rate: number) => Math.abs(Math.log(rate / wanted));
+  return RATES.reduce<number>((best, { rate }) => (gap(rate) < gap(best) ? rate : best), 1);
+}
+
+/** スライダーの刻み [s]: 期間の 1/1000 か、何周もする軌道では 1 周の約 1/100 の細かいほう（端に届くよう期間を等分する） */
+export function sliderStep(span: number, revolution: number | null): number {
+  const turns = revolution ? span / revolution : 1;
+  return span / Math.ceil(Math.max(1000, turns * 100));
+}
 
 /** 1 フレームの実時間の上限 [s]（タブを離れて戻ったときに時刻が飛ばないように） */
 const MAX_FRAME_S = 0.1;
 
 /**
- * 時刻 `t` を実時間 `dt` [s] だけ進める。`span` は区間の時刻の幅 [s]。周期的な軌道（`repeats`）は 1 周で先頭に戻り、
+ * 時刻 `t` を実時間 `dt` [s] の `rate` 倍だけ進める。`span` は区間の時刻の幅 [s]。周期的な軌道（`repeats`）は 1 周で先頭に戻り、
  * 1 回限りの軌道は端で止まる（`ended`）。
  */
 export function advance(
   t: number,
   dt: number,
-  { span, speed, repeats }: { span: number; speed: number; repeats: boolean },
+  { span, rate, repeats }: { span: number; rate: number; repeats: boolean },
 ): { t: number; ended: boolean } {
   if (!(span > 0)) return { t: 0, ended: true };
-  const next = t + (Math.min(dt, MAX_FRAME_S) * span * speed) / PLAY_SECONDS;
+  const next = t + Math.min(dt, MAX_FRAME_S) * rate;
   if (next < span) return { t: next, ended: false };
   return repeats ? { t: next % span, ended: false } : { t: span, ended: true };
 }
@@ -54,14 +86,19 @@ export function usePlayback({
   setT,
   span,
   repeats,
+  revolution,
 }: {
   t: number;
   setT: (t: number) => void;
   span: number;
   repeats: boolean;
+  /** 1 周の長さの目安 [s]（1 周に満たなければ null） */
+  revolution: number | null;
 }) {
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<Speed>(1);
+  // 選んでいなければ（null）、軌道に合わせた初めの速さ
+  const [picked, setRate] = useState<number | null>(null);
+  const rate = picked ?? defaultRate(span, revolution);
   const latest = useRef(t);
   latest.current = t;
   useEffect(() => {
@@ -72,7 +109,7 @@ export function usePlayback({
     beginPlayback(latest, { span, repeats }, setT);
     const tick = (now: number) => {
       if (last !== null) {
-        const r = advance(latest.current, (now - last) / 1000, { span, speed, repeats });
+        const r = advance(latest.current, (now - last) / 1000, { span, rate, repeats });
         latest.current = r.t;
         setT(r.t);
         if (r.ended) {
@@ -85,8 +122,8 @@ export function usePlayback({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, span, speed, repeats, setT]);
-  return { playing, setPlaying, speed, setSpeed };
+  }, [playing, span, rate, repeats, setT]);
+  return { playing, setPlaying, rate, setRate };
 }
 
 /**
