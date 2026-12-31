@@ -31,7 +31,7 @@ export function ViewerReadout({
   return (
     <dl
       data-testid="viewer-readout"
-      className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-ink-3 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
+      className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-ink-3 text-xs xl:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]"
     >
       <dt>{m.readout.phase}</dt>
       <dd className="min-w-0 truncate text-ink">{title}</dd>

@@ -119,18 +119,22 @@ export function toPlane(points: readonly Vec3[]): Pt[] {
   return points.map((p) => [p[0], p[1]]);
 }
 
-/** 図の窓（平面の正方形。x と y を同じ縮尺で描くため、中心と半幅だけを持つ） */
-export interface Window {
+/** 平面の長方形（中心と、x と y の半幅） */
+export interface Bounds {
   cx: number;
   cy: number;
-  half: number;
+  hx: number;
+  hy: number;
 }
+
+/** 図の窓（見えている範囲。縦横比は描く区画で決まる。`plane-window` の `windowOf`） */
+export type Window = Bounds;
 
 /** 窓の余白（点の広がりに対する比） */
 const WINDOW_MARGIN = 1.12;
 
-/** 点の列（と原点）を収める窓。x と y の広がりの大きいほうに合わせる。広がりが 0 なら `floor`（原点の天体の半径など）を半幅にする */
-export function planeWindow(points: readonly Pt[], floor: number): Window {
+/** 点の列（と原点）を、余白を付けて収める範囲。半幅は `floor`（原点の天体の半径など）より小さくしない */
+export function planeBounds(points: readonly Pt[], floor: number): Bounds {
   let [x0, x1, y0, y1] = [0, 0, 0, 0];
   for (const [x, y] of points) {
     x0 = Math.min(x0, x);
@@ -138,8 +142,8 @@ export function planeWindow(points: readonly Pt[], floor: number): Window {
     y0 = Math.min(y0, y);
     y1 = Math.max(y1, y);
   }
-  const half = Math.max((Math.max(x1 - x0, y1 - y0) / 2) * WINDOW_MARGIN || 0, floor, 1);
-  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, half };
+  const half = (lo: number, hi: number) => Math.max(((hi - lo) / 2) * WINDOW_MARGIN || 0, floor, 1);
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: half(x0, x1), hy: half(y0, y1) };
 }
 
 /** 目盛りの間隔の候補（1・2・5 の 10 のべき乗倍）から、区間 [lo, hi] に `target` 個ほど並ぶ間隔で、間隔の倍数の値を返す */
@@ -164,8 +168,12 @@ export function edgeArrow(origin: Pt, target: Pt, window: Window, inset = 0.9): 
   if (inWindow(window, target) || !inWindow(window, origin) || Math.hypot(dx, dy) === 0)
     return null;
   // 原点から向きへ進んで、窓の境に着くまでの長さ（0 でない成分の上の境のうち近いほう）
-  const reach = (d: number, o: number, c: number) =>
-    d === 0 ? Number.POSITIVE_INFINITY : (c + Math.sign(d) * window.half - o) / d;
-  const k = Math.min(reach(dx, origin[0], window.cx), reach(dy, origin[1], window.cy)) * inset;
+  const reach = (d: number, o: number, c: number, half: number) =>
+    d === 0 ? Number.POSITIVE_INFINITY : (c + Math.sign(d) * half - o) / d;
+  const k =
+    Math.min(
+      reach(dx, origin[0], window.cx, window.hx),
+      reach(dy, origin[1], window.cy, window.hy),
+    ) * inset;
   return [origin[0] + dx * k, origin[1] + dy * k];
 }

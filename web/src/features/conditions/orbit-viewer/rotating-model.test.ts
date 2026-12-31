@@ -8,7 +8,7 @@ import {
   partnerAt,
   partnerAtPhase,
   partnerOf,
-  planeWindow,
+  planeBounds,
   rotatingFramesOf,
   rotatingPath,
   toPlane,
@@ -87,8 +87,8 @@ describe("平面への射影と図の窓", () => {
     ]);
   });
 
-  it("窓は点と原点を収める正方形（x と y の広がりの大きいほうに合わせる）", () => {
-    const w = planeWindow(
+  it("範囲は点と原点を収める長方形（x と y の半幅は別）", () => {
+    const w = planeBounds(
       [
         [10, 0],
         [30, 5],
@@ -97,10 +97,16 @@ describe("平面への射影と図の窓", () => {
     );
     expect(w.cx).toBe(15);
     expect(w.cy).toBe(2.5);
-    // 広がりは x が 30（原点を含む）、y が 5: 半幅は 30 / 2 × 1.12
-    expect(w.half).toBeCloseTo(16.8, 9);
+    // 広がりは x が 30（原点を含む）、y が 5: 半幅は 30 / 2 × 1.12 と 5 / 2 × 1.12
+    expect(w.hx).toBeCloseTo(16.8, 9);
+    expect(w.hy).toBeCloseTo(2.8, 9);
     // 点が無ければ、下限（原点の天体の半径）
-    expect(planeWindow([], 6_400_000).half).toBe(6_400_000);
+    expect(planeBounds([], 6_400_000)).toEqual({
+      cx: 0,
+      cy: 0,
+      hx: 6_400_000,
+      hy: 6_400_000,
+    });
   });
 
   it("目盛りは 1・2・5 の倍数で、窓の中だけ", () => {
@@ -112,7 +118,7 @@ describe("平面への射影と図の窓", () => {
   });
 
   it("窓の外の天体は、原点からその向きへ縁の手前まで矢印を描く。窓の中なら記号（矢印なし）", () => {
-    const w = { cx: 0, cy: 0, half: 100 };
+    const w = { cx: 0, cy: 0, hx: 100, hy: 100 };
     // −x の遠く: 矢印は −x へ、縁（−100）の 0.9 倍のところまで
     const a = edgeArrow([0, 0], [-1.5e11, 0], w);
     expect(a?.[0]).toBeCloseTo(-90, 9);
@@ -123,6 +129,6 @@ describe("平面への射影と図の窓", () => {
     expect(b?.[1]).toBeCloseTo(45, 9);
     expect(edgeArrow([0, 0], [50, 10], w)).toBeNull();
     // 窓を動かして原点が外に出たら、矢印は描かない
-    expect(edgeArrow([0, 0], [-1.5e11, 0], { cx: 300, cy: 0, half: 100 })).toBeNull();
+    expect(edgeArrow([0, 0], [-1.5e11, 0], { cx: 300, cy: 0, hx: 100, hy: 100 })).toBeNull();
   });
 });
