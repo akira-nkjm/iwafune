@@ -20,6 +20,11 @@ export const overviewJa = {
     budgetTitle: (label: string) => `${label}のバジェット`,
     budgetRetention: (duration: string) => ` · 保持期間 ${duration}`,
     budgetHarnessAllowance: "ハーネス質量の暫定見積もり",
+    budgetHarness: "ハーネス",
+    budgetHarnessSoFar: (mass: string) =>
+      `質量が分かっているハーネスの記録は、合わせて ${mass} です。大きいほうの暫定見積もりを使っています。`,
+    budgetHarnessUncounted: (count: number, names: string) =>
+      `質量が分からないハーネス（${count} 本、0 とはみなしていません。括弧内は足りない値）: ${names}`,
     budgetMode: (mode: string) => ` · モード ${mode}`,
     budgetMargin: (v: string) => `余裕 ${v}`,
     budgetLimit: (limit: string, margin: string) => `/ 上限 ${limit}（システムマージン ${margin}）`,
