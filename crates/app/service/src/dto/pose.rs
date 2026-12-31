@@ -44,6 +44,23 @@ pub struct JointView {
     pub overrides: Vec<JointOverrideView>,
 }
 
+/// 3D で関節の角度を変えて見るための値（書かれた姿勢の機体座標。作るのは `fune_projection::drawn_joint`）。角度 0 が書かれた姿勢。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct JointMotionView {
+    /// 支点 [m]
+    pub pivot: [f64; 3],
+    /// 回転軸（単位ベクトル。右ねじの向きが正）
+    pub axis: [f64; 3],
+    /// 動ける範囲 `[min, max]` [rad]（書かれていなければ省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub range: Option<[f64; 2]>,
+    /// 有効な則が `fixed` のときの角度 [rad]（`sun_tracking` は省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fixed_angle: Option<f64>,
+}
+
 /// 関節の則の上書き 1 つ（形態かモードの `[joint.<部品>]`。書かれたまま）。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct JointOverrideView {

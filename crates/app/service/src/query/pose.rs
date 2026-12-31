@@ -144,6 +144,22 @@ pub(crate) fn joint_view(design: &Design, part: &Part) -> Option<crate::dto::Joi
     })
 }
 
+/// 3D で角度を変えて見るための、部品の関節の動き（形態 `configuration` で有効な姿勢と則）。
+pub(crate) fn joint_motion_view(
+    design: &Design,
+    resolved: &Resolved,
+    (id, configuration): (&str, Option<&str>),
+) -> Option<crate::dto::JointMotionView> {
+    let ctx = fune_projection::Context::bare(design, resolved).in_configuration(configuration);
+    let joint = fune_projection::drawn_joint::drawn_joint(&ctx, id)?;
+    Some(crate::dto::JointMotionView {
+        pivot: joint.pivot.to_array(),
+        axis: joint.axis.to_array(),
+        range: joint.range,
+        fixed_angle: joint.fixed_angle,
+    })
+}
+
 /// 部品の則の上書き（効く順に、形態、モード。それぞれ ID とモードの表示の順）。
 fn joint_overrides(design: &Design, part: &str) -> Vec<crate::dto::JointOverrideView> {
     use fune_model::design::JointOverrideSite as Site;

@@ -77,6 +77,11 @@ pub(crate) fn part_row(
         mount: super::pose::mount_view(design, part, rp_posed, (&unit, configuration)),
         mount_points: super::pose::mount_points(part),
         joint: part.and_then(|p| super::pose::joint_view(design, p)),
+        joint_motion: super::pose::joint_motion_view(design, resolved, (&rp.id, configuration)),
+        moved_by: fune_projection::pose::moving_joints(posed, &rp.id)
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
         body: super::pose::body_pose_view(design, posed, (part, rp_posed), (&unit, configuration)),
         cones: cones(design, posed, rp_posed),
         states: rp.states.clone(),

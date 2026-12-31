@@ -13,6 +13,12 @@ impl<'a> Context<'a> {
         Self { ..*self }.select_configuration(is_launch_analysis(id), explicit)
     }
 
+    /// 形態 `id`（`None` は基準）を明示した文脈。設計を見せる側（部品の一覧）が、解析と同じ読み方で形態の姿勢と関節を読むのに使う。
+    pub fn in_configuration(&self, id: Option<&str>) -> Self {
+        let id = id.and_then(|id| self.design.configurations.get_key_value(id));
+        Self { ..*self }.select_configuration(false, id.map(|(id, _)| id.as_str()))
+    }
+
     /// 別のケースを使う文脈も基準から解決する。実行時に明示した形態と記録先は引き継ぐ。
     pub(crate) fn for_case(&self, id: &str, case: Option<&str>) -> Result<Self, MissingInputs> {
         let explicit = self.explicit_configuration();

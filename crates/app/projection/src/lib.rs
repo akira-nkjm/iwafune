@@ -40,6 +40,7 @@ pub mod configuration_policy;
 pub mod context;
 mod craft_forces;
 pub mod dispatch;
+pub mod drawn_joint;
 pub mod fix;
 pub mod launch;
 pub mod launch_fit;
