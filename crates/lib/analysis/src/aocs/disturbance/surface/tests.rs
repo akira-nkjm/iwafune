@@ -129,6 +129,7 @@ fn without_boxes_the_centre_of_pressure_defaults_to_the_centre_of_mass() {
             ..derived()
         },
         Vec3::X,
+        &[],
     );
     assert_eq!(s.area, 0.1);
     assert_eq!(s.cp_offset, DEFAULT_CP_OFFSET);

@@ -76,6 +76,9 @@ pub struct SurfaceSample {
 /// 関節の角度（量子化）の並び。関節が無ければ空。
 type AnglesKey = Vec<i64>;
 
+/// 投影の鍵（関節の角度と、機体座標の向き。どちらも量子化）。
+type ProjectionKey = (AnglesKey, [i64; 3]);
+
 /// 角度の量子化の細かさ（1e-12 rad。向きの鍵 [`direction_key`] と同じく、同じ姿勢の繰り返しだけを使い回す）。
 const ANGLE_KEY_SCALE: f64 = 1e12;
 
@@ -87,7 +90,7 @@ pub(super) struct SurfaceModel {
     /// 最後に作った、関節の角度へ動かした箱の幾何（内部の判定込み）。同じ時刻の空力と太陽輻射圧が共有し、関節が無ければ 1 度だけ作る
     posed: RefCell<Option<(AnglesKey, Option<ExternalGeometry>)>>,
     /// 関節の角度と向き（量子化）→ 投影。固定姿勢の機体の一定の向き（太陽指向の太陽の向きなど）を何度も解かない
-    cache: RefCell<HashMap<(AnglesKey, [i64; 3]), Option<Projection>>>,
+    cache: RefCell<HashMap<ProjectionKey, Option<Projection>>>,
 }
 
 impl SurfaceModel {

@@ -351,7 +351,7 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
              planetary infrared, the direct-solar shadows between parts, covered and facing faces and emission to space) follows the joint too. Thermal \
              internal view factors, enclosure radiation, conduction and the thermal image use the written pose. \
              The headline mass properties and RCS unloading apply the angle of a fixed joint and keep a tracking one at the written pose; the attitude analyses (slew time, reaction wheel \
-             unloading frequency, disturbance torques) take the worst case over the range of a tracking joint, and interference and cone \
+             unloading frequency, disturbance torques) take the worst case over the range of a tracking joint, the areas of the aerodynamic and solar-pressure torques follow the angle at each time, and interference and cone \
              clearance sweep the joint range and report overlaps and cone intrusions at other angles"
         ),
     ))
