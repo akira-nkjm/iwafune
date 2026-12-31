@@ -1,6 +1,7 @@
 use super::*;
 use sat_astro::constants::R_EARTH;
-use sat_astro::orbit::{OrbitSpec, OrbitState, StateSpec, StateTable, TableSpec};
+use sat_astro::force::{ForceConfig, GravityModel};
+use sat_astro::orbit::{OrbitSpec, OrbitState, Propagator, StateSpec, StateTable, TableSpec};
 use sat_units::typed::Qty;
 
 fn epoch() -> Epoch {
@@ -464,4 +465,21 @@ fn the_radius_range_includes_a_peak_between_two_rows() {
     // 行の半径の差 100 m の補間があるので、山は中点の 7000.05 + 1 km よりわずかに高い
     let peak = 7.0e6 + 50.0 + 1000.0;
     assert!((v.radius_m.max - peak).abs() < 10.0, "{:?}", v.radius_m);
+}
+
+/// 走査が細かくなりすぎる数値伝播の軌道は、刻みごとの表を作る前に断る（表は約 1.4 × 10⁸ 行になり、作ると終わらない）。
+#[test]
+fn a_numerical_orbit_with_too_fine_a_scan_is_refused_before_the_table() {
+    let mut spec = OrbitSpec::circular(
+        epoch(),
+        Qty::from_raw(500e3),
+        Qty::from_raw(0.0),
+        Qty::from_raw(0.0),
+    );
+    spec.elements.eccentricity = 0.9999;
+    spec.propagator = Propagator::Numerical {
+        forces: ForceConfig::gravity_only(GravityModel::PointMass),
+    };
+    let error = leg_view(&Trajectory::from(spec)).expect_err("too many samples");
+    assert!(error.to_string().contains("Too many samples"), "{error}");
 }
