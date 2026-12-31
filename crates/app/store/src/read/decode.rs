@@ -35,17 +35,7 @@ pub fn decode(files: &FileSet) -> Design {
     d.index_spans();
     d.read_project();
     d.read_lock();
-    let catalogs: Vec<(String, String)> = d
-        .design
-        .project
-        .catalogs
-        .iter()
-        .filter_map(|c| {
-            c.path
-                .clone()
-                .map(|p| (c.name.clone(), p.trim_end_matches('/').to_string()))
-        })
-        .collect();
+    let catalogs = layout::local_catalogs(&d.design);
     let mut roles: Vec<(FileRole, &str)> = files
         .paths()
         .filter(|p| p.ends_with(".toml"))
