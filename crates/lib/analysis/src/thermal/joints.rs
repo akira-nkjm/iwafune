@@ -1,9 +1,9 @@
 //! 外部入熱に使う関節の姿勢。角度の則と連鎖の合成は [`crate::joint`] が持ち、ここは影の幾何の使い回しと結果の注意を足す。
 
 pub(crate) use crate::joint::JointPose;
-use crate::joint::{JointChain, ThermalJoint};
+use crate::joint::{JointChain, ThermalJoint, angle_channel};
 use crate::power::solar::shadow_angle;
-use crate::spec::{AnalysisError, Check, Verdict};
+use crate::spec::{AnalysisError, Channel, Check, Verdict};
 use crate::structure::external_geometry::LitSurfaces;
 use sat_astro::math::Vec3;
 use std::cell::RefCell;
@@ -36,6 +36,16 @@ impl Motion {
     /// 時刻 `t_s` [s]、太陽方向 `sun`（機体座標）での関節の姿勢（[`JointChain::at`]）。
     pub(crate) fn at(&self, t_s: f64, sun: Vec3, previous: &[JointPose]) -> Vec<JointPose> {
         self.chain.at(t_s, sun, previous)
+    }
+
+    /// サンプルごとの関節の姿勢 `poses` から、関節ごとの角度の時系列を作る（熱画像が部品を回して描く）。
+    pub(super) fn angle_channels(&self, poses: &[Vec<JointPose>]) -> Vec<Channel> {
+        self.chain
+            .joints()
+            .iter()
+            .enumerate()
+            .map(|(i, j)| angle_channel(&j.id, poses.iter().map(|p| p[i].angle).collect()))
+            .collect()
     }
 
     /// 外面の法線を関節の姿勢へ回す（[`JointChain::normal`]）。
@@ -87,7 +97,7 @@ impl Motion {
             format!(
                 "Direct solar, albedo, and planetary infrared use the joint-dependent surface normals. {shadows} \
                  The covered and facing fractions of the faces (which scale albedo, planetary infrared, and emission to space) follow the joint pose too; \
-                 internal view factors, enclosure radiation, conductive couplings, and the thermal image use the written pose; \
+                 internal view factors, enclosure radiation, and conductive couplings use the written pose; \
                  interference and cone clearance are reported over the joint range by their own analyses."
             ),
         ))

@@ -1,9 +1,7 @@
 import { Quaternion, Vector3 } from "three";
 import type { JointMotionView, PartRow } from "@/api/types";
+import type { JointAngles } from "@/kit/scene3d/types";
 import type { Box3D } from "./scene";
-
-/** 関節を持つ部品の ID → 見せる角度 [rad]（書かれた姿勢が 0。無い関節は 0） */
-export type JointAngles = ReadonlyMap<string, number>;
 
 /** 範囲の無い関節をスライダーで動かす幅 [rad]（1 周） */
 const FREE_RANGE: readonly [number, number] = [-Math.PI, Math.PI];

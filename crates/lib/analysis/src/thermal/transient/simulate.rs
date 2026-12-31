@@ -90,6 +90,8 @@ pub(super) struct Run {
     pub history: Vec<Vec<f64>>,
     /// サンプルごとの外部入熱の合計 [W]
     pub absorbed: Vec<f64>,
+    /// サンプルごとの関節の姿勢（入熱に使ったもの）
+    pub poses: Vec<Vec<JointPose>>,
     pub cost: OdeStats,
     pub segments: usize,
 }
@@ -112,6 +114,7 @@ impl Simulation<'_> {
     ) -> Result<Run, AnalysisError> {
         let mut history = Vec::with_capacity(t.len());
         let mut absorbed_total = Vec::with_capacity(t.len());
+        let mut poses = Vec::with_capacity(t.len());
         let mut progress = Progress {
             h: None,
             cost: OdeStats::default(),
@@ -123,6 +126,7 @@ impl Simulation<'_> {
             progress.pose = self.net.motion.at(g.t_s, g.sun_dir, &progress.pose);
             let q_ext = absorbed(self.net, self.env, &g, &progress.pose);
             absorbed_total.push(q_ext.iter().sum());
+            poses.push(progress.pose.clone());
             let t_next = t.get(i + 1).copied();
             // 区間の始めの状態（働くか・設定温度に届いているか）を決めてから、その時刻の発熱を記録する
             control.begin_segment(ti, &temps, self.phases.units_at(ti));
@@ -135,6 +139,7 @@ impl Simulation<'_> {
         Ok(Run {
             history,
             absorbed: absorbed_total,
+            poses,
             cost: progress.cost,
             segments: progress.segments,
         })

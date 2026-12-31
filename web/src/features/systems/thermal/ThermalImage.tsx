@@ -1,5 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { Pause, Play } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
+import { q } from "@/api/queries";
 import type {
   DesignView,
   NodeSeries,
@@ -21,6 +23,7 @@ import { Button } from "@/ui/button";
 import {
   type HeatSource,
   heatScaleOf,
+  jointAnglesOf,
   nodeTemperatures,
   partHeatColors,
   transientTemperatures,
@@ -74,6 +77,7 @@ export function ThermalImage({
   transient,
   heat,
   nodeSeries,
+  configuration = null,
 }: {
   design: DesignView;
   steady: ThermalSteadyOutput | null;
@@ -81,6 +85,8 @@ export function ThermalImage({
   heat: readonly PartHeat[] | undefined;
   /** 非定常の節点ごとの温度の系列（API の `node_series`） */
   nodeSeries?: readonly NodeSeries[];
+  /** 非定常の解析が使った形態（API の `configuration`。基準なら null）。関節の角度はこの形態の姿勢に対するもの */
+  configuration?: string | null;
 }) {
   const t = useT();
   const I = t.systems.thermalImage;
@@ -118,6 +124,17 @@ export function ThermalImage({
     () => (scale ? partHeatColors(heat, temps, scale, scheme) : () => ""),
     [heat, temps, scale, scheme],
   );
+  // 非定常は解析が使った形態の姿勢で描き、選んだ時刻の関節の角度へ回す（形態の行が届くまでは基準の姿勢）
+  const posed = useQuery({
+    ...q.parts(configuration),
+    enabled: configuration !== null && source.kind === "transient",
+  });
+  const rows = source.kind === "transient" ? posed.data : undefined;
+  const shown = useMemo(() => (rows ? { ...design, parts: rows } : design), [design, rows]);
+  const jointAngles = useMemo(
+    () => jointAnglesOf(source, shown.parts, transient),
+    [source, shown, transient],
+  );
   // 非定常のときだけ、同じ時刻の添字で軌道の図と太陽の矢印を出す（再生で添字が進むだけ。新しく取りに行かない）
   const view = orbitView(source, transient?.orbit_plane, index);
   if (!scale) return <Empty>{I.empty}</Empty>;
@@ -125,7 +142,7 @@ export function ThermalImage({
     // 3D を大きく見せるため、操作は 3D の見出しの帯、凡例は 3D の上、節点の一覧は 3D の右に置く（1 枚のパネル）
     <LazyLayout3D
       variant="heat"
-      design={design}
+      design={shown}
       colorOf={colorOf}
       tools={
         <>
@@ -144,6 +161,7 @@ export function ThermalImage({
       overlay={<Legend scale={scale} />}
       corner={view.plane && <OrbitInset plane={view.plane} index={index} />}
       sun={view.sun}
+      jointAngles={jointAngles}
       aside={<NodeList temps={temps} heat={heat} scale={scale} />}
     />
   );

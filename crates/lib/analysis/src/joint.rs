@@ -11,7 +11,7 @@
 //!
 //! 関節が連鎖するとき（[`JointChain`]）は、親の姿勢で子の軸・支点・向ける方向を動かしながら、親から子へ合成する。
 
-use crate::spec::AnalysisError;
+use crate::spec::{AnalysisError, Channel, ChannelKind};
 use sat_astro::math::Vec3;
 use sat_astro::math::joint::{RigidMotion, align_angle, clamp_angle, wrap_half_turn};
 use sat_units::typed::{Angle, AngularVelocity, Qty};
@@ -225,6 +225,11 @@ pub(crate) struct JointPose {
     pub(crate) t_s: f64,
     pub(crate) angle: f64,
     pub(crate) motion: RigidMotion,
+}
+
+/// 関節の角度の時系列（key は `joint:<部品>`。`subject` は関節を持つ部品）。**この系列を作るのはここだけ**（電源と熱が共有する）。
+pub(crate) fn angle_channel(id: &str, angle: Vec<f64>) -> Channel {
+    Channel::of::<Angle>(format!("joint:{id}"), ChannelKind::JointAngle, angle).about(id)
 }
 
 /// 部品と関節の対応（親が子より先の順）。

@@ -7,8 +7,7 @@
 
 use super::*;
 use crate::power::solar::{SolarJointLaw, SolarJointRange};
-use crate::spec::Analysis;
-use crate::spec::{orbit_mean, orbit_ranges};
+use crate::spec::{Analysis, ChannelKind, orbit_mean, orbit_ranges};
 use crate::structure::external_geometry::ShadowingInput;
 use crate::thermal::ThermalJoint;
 use crate::thermal::network::{ThermalNetwork, ThermalSurface, tests::node};
@@ -326,4 +325,48 @@ fn a_joint_that_moves_no_box_changes_nothing() {
             .collect()
     };
     assert_eq!(bits(&x), bits(&y));
+}
+
+/// 出力の関節の角度は、入熱に使ったサンプルごとの角度（同じ `Motion::at` を順に進めた値と比べる）。`fixed` は書かれた角度のままで、
+/// 関節が無ければ系列も無い。
+#[test]
+fn transient_reports_the_joint_angles_used_for_the_heat() {
+    let angles = |joint| {
+        let input = cooling_input(joint, 600.0);
+        let out = ThermalTransient::run(&input).unwrap();
+        let channel = out
+            .series
+            .channels
+            .iter()
+            .find(|c| c.kind == ChannelKind::JointAngle)
+            .cloned();
+        (input, out.series.t, channel)
+    };
+    let (input, t, channel) = angles(tracking(None));
+    let channel = channel.expect("one joint");
+    assert_eq!(channel.values.len(), t.len());
+    let net = Compiled::new(&input.network).unwrap();
+    let (_, geo) = timeline_geometry(&input.timeline).unwrap();
+    let mut previous = Vec::new();
+    for (g, angle) in geo.iter().zip(&channel.values) {
+        previous = net.motion.at(g.t_s, g.sun_dir, &previous);
+        assert!((previous[0].angle - angle).abs() < 1e-12);
+    }
+    assert_eq!(channel.key, format!("joint:{}", net_joint(&input)));
+    assert_eq!(channel.subject.as_deref(), Some(net_joint(&input)));
+
+    let (_, _, fixed) = angles(fixed_angle(30.0));
+    let expected = 30_f64.to_radians();
+    assert!(
+        fixed
+            .unwrap()
+            .values
+            .iter()
+            .all(|a| (a - expected).abs() < 1e-12)
+    );
+    assert!(angles(None).2.is_none());
+}
+
+fn net_joint(input: &ThermalTransientInput) -> &str {
+    &input.network.joints[0].id
 }

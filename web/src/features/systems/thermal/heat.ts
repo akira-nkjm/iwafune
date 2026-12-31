@@ -1,9 +1,11 @@
 import type {
+  DesignView,
   NodeSeries,
   PartHeat,
   ThermalSteadyOutput,
   ThermalTransientOutput,
 } from "@/api/types";
+import type { JointAngles } from "@/kit/scene3d/types";
 import { type HeatScale, heatRatio, heatScaleOfValues } from "@/lib/heat-scale";
 import { heatHex, type Scheme, toneHexFor } from "@/lib/tone";
 
@@ -86,4 +88,30 @@ export function partHeatColors(
     const t = node === undefined ? undefined : temps.get(node);
     return t === undefined ? toneHexFor(scheme).gray : heatHex(heatRatio(t, scale));
   };
+}
+
+/**
+ * 部品を回して描く関節の角度 [rad]（温度の出どころの入熱が使ったもの）。非定常は選んだ時刻の角度（API の系列 `joint_angle`）。
+ * 定常と最悪は軌道の平均で決まった時刻が無いので、`fixed` の関節だけを書かれた角度にし、追尾の関節は書かれた姿勢のまま。
+ * ここでは値を選ぶだけで、角度を計算しない。
+ */
+export function jointAnglesOf(
+  source: HeatSource,
+  parts: DesignView["parts"],
+  transient: ThermalTransientOutput | null,
+): JointAngles {
+  if (source.kind === "transient" && transient) {
+    const i = Math.min(Math.max(source.index, 0), transient.series.t.length - 1);
+    return new Map(
+      transient.series.channels.flatMap((c) =>
+        c.kind === "joint_angle" && c.subject ? [[c.subject, c.values[i] ?? 0]] : [],
+      ),
+    );
+  }
+  return new Map(
+    parts.flatMap((p) => {
+      const angle = p.joint_motion?.fixed_angle;
+      return angle === undefined ? [] : [[p.id, angle]];
+    }),
+  );
 }
