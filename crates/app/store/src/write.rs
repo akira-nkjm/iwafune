@@ -34,6 +34,7 @@ pub mod records;
 pub mod refs;
 pub mod removed;
 pub mod sequences;
+pub mod table;
 
 pub use commit::commit;
 
