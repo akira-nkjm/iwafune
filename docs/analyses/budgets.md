@@ -64,7 +64,7 @@ U=L(1-s),\qquad M=U-B_\mathrm{g},\qquad M_j=L_j-B_{\mathrm{g},j}
 \tag{1}
 ```
 
-The harness mass is the larger of the allowance and the mass of the recorded cables, so recording the first cables of a design does not remove the estimate of the others.
+The harness mass is the larger of the allowance and the mass of the recorded cables, so recording the first cables of a design never makes the harness lighter than the allowance. When the recorded mass is the larger one, nothing is added for cables that are not recorded yet.
 
 ```math
 m_\mathrm{harness}=\max\Bigl(a\sum_i n_i v_i,\ \sum_k \ell_k\,\rho_k\,c_k\Bigr)

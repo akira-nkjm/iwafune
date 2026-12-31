@@ -1869,7 +1869,7 @@ from.note   = "Rough estimate from the 3D layout"
 
 - Whereas a net is a "logical connection", a harness is the "actual wire". Several nets can be carried in one bundle.
 - Mass is computed per segment as length × the wire's `linear_density` (mass per unit length of one core) × `cores` (1 if omitted). `linear_density` and the kind of the wire's catalog item are defined in the project's `defs/`, as in the demo: an attribute in units of mass per length, and a kind without `extends` (a wire is not equipment). Voltage drop is not computed yet (#974).
-- The mass budget takes **the larger of** the total mass of the recorded segments and the allowance (`[harness].allowance` in `budget/policy.toml` × the counted dry parts mass before growth), as a separate row included in the dry and wet totals. Recording a few segments therefore does not remove the estimate of the others. When every segment is recorded, set the allowance to 0. A segment without a wire, a length or a `linear_density` is listed, not counted as 0.
+- The mass budget takes **the larger of** the total mass of the recorded segments and the allowance (`[harness].allowance` in `budget/policy.toml` × the counted dry parts mass before growth), as a separate row included in the dry and wet totals. Recording a few segments therefore never makes the harness lighter than the allowance. When the recorded mass is the larger one, nothing is added for segments that are not recorded yet. When every segment is recorded, set the allowance to 0. A segment without a wire, a length or a `linear_density` is listed, not counted as 0.
 
 ### 7.5 Files that change in common operations
 

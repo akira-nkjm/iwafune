@@ -327,7 +327,7 @@ fn print_harness(b: &BudgetView, out: &Out) {
         println!(
             "{}",
             out.dim(format!(
-                "Recorded harnesses so far: {}. The larger harness allowance is used",
+                "Harness records with a known mass: {} in total. The larger harness allowance is used",
                 records.mass.display
             ))
         );

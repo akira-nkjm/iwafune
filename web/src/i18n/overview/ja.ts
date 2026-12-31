@@ -22,7 +22,7 @@ export const overviewJa = {
     budgetHarnessAllowance: "ハーネス質量の暫定見積もり",
     budgetHarness: "ハーネス",
     budgetHarnessSoFar: (mass: string) =>
-      `記録したハーネスの質量は、まだ ${mass} です。大きいほうの暫定見積もりを使っています。`,
+      `質量が分かっているハーネスの記録は、合わせて ${mass} です。大きいほうの暫定見積もりを使っています。`,
     budgetHarnessUncounted: (count: number, names: string) =>
       `質量が分からないハーネス（${count} 本、0 とはみなしていません。括弧内は足りない値）: ${names}`,
     budgetMode: (mode: string) => ` · モード ${mode}`,

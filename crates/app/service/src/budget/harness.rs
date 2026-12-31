@@ -1,6 +1,6 @@
 //! 質量バジェットのハーネス: 記録（`harness/<ID>.toml`）から数えた質量と、方針の暫定見積もりの**大きいほう**を 1 行として足す。
 //!
-//! 一部の線だけを記録しても、残りの線の見込みが合計から消えないようにするため。全部を記録したら `allowance` を 0 にする。
+//! 一部の線だけを記録しても、合計が見込みより軽くならないようにするため。全部を記録したら `allowance` を 0 にする。
 
 use super::{Uncounted, analysis_error};
 use crate::dto::{BudgetHarnessRecords, BudgetHarnessUncounted, BudgetKind};
@@ -68,6 +68,22 @@ pub(super) fn require_recorded(design: &Design) -> Result<Option<Recorded>, Unco
     }
 }
 
+/// 合計を出せないときの記録の内訳（合計には使っていない）。使えない値は、その合計の不足入力に入っている。
+pub(super) fn unused(design: &Design) -> Result<Option<BudgetHarnessRecords>> {
+    let recorded = recorded(design, &mut MissingInputs::new())?;
+    Ok(recorded.map(|r| r.records(false)))
+}
+
+impl Recorded {
+    fn records(self, used: bool) -> BudgetHarnessRecords {
+        BudgetHarnessRecords {
+            mass: quantity_auto(self.kg, BudgetKind::Mass.dimension()),
+            used,
+            uncounted: self.uncounted,
+        }
+    }
+}
+
 /// 線 1 本の数え方。
 enum Line {
     Counted(BudgetItem),
@@ -109,11 +125,20 @@ fn line(design: &Design, h: &Harness, missing: &mut MissingInputs) -> Line {
             }
         },
         None => {
-            needs.push("wire".to_owned());
+            let file = h.wire.as_ref().map(|w| Target::Catalog {
+                id: w.to_string(),
+                attr: None,
+            });
+            match file {
+                Some(file) if design.unread_files().any(|(t, _)| *t == file) => {
+                    m.push(file, "The catalog file of the wire cannot be read");
+                }
+                _ => needs.push("wire".to_owned()),
+            }
             None
         }
     };
-    let cores = h.cores.unwrap_or(1);
+    let cores = h.core_count();
     if cores == 0 {
         m.push(
             Target::harness(id, Some("cores")),
@@ -175,11 +200,7 @@ pub(super) fn row(
     Ok(Row {
         item: (mass > 0.0).then(|| BudgetItem::counted("Harness", mass, 1)),
         allowance,
-        records: recorded.map(|r| BudgetHarnessRecords {
-            mass: quantity_auto(r.kg, BudgetKind::Mass.dimension()),
-            used: r.kg > 0.0 && allowance.is_none(),
-            uncounted: r.uncounted,
-        }),
+        records: recorded.map(|r| r.records(kg > 0.0 && allowance.is_none())),
     })
 }
 

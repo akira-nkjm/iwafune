@@ -196,6 +196,14 @@ fn notes(ctx: &Ctx, view: &BudgetView) -> Vec<String> {
             &[&u.tanks.join(", ")],
         ));
     }
+    let gap: Vec<String> = view
+        .harness_gap()
+        .iter()
+        .map(|h| format!("{} ({})", h.harness, h.needs.join(", ")))
+        .collect();
+    if !gap.is_empty() {
+        notes.push(tr(ctx.lang, Text::HarnessUncounted, &[&gap.join(", ")]));
+    }
     notes.extend(footer(ctx));
     notes
 }

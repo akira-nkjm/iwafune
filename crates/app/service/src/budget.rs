@@ -151,9 +151,10 @@ fn budget_view(
         Ok(counted) => fill(&s.design, &mut view, counted, rows)?,
         Err(Uncounted::Missing(m)) => {
             view.missing = crate::fixes::complete(s, m.into_vec());
-            // 合計は無くても、質量を書いていない部品と、読めない配分の行は知らせる（部品の値によらず分かる）
+            // 合計は無くても、質量を書いていない部品、ハーネスの記録の内訳、読めない配分の行は知らせる（部品の値によらず分かる）
             if kind == BudgetKind::Mass {
                 view.uncounted = uncounted::mass(s);
+                view.harness_records = harness::unused(&s.design)?;
             }
             self::rows(&s.design, kind, &[])
                 .err()

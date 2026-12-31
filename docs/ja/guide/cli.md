@@ -822,7 +822,7 @@ power.mode_load  mode DOWNLINK
 ```console
 $ cat ops.json
 [{"op":"set_value","part":"CAM","attr":"mass","value":{"type":"scalar","data":{"value":1.2,"unit":"kg"}}}]
-$ fune budget mass --ops ops.json | grep total
+$ fune budget mass --ops ops.json | grep -i total
 ✔ Dry total 6.86 kg  limit 12.0 kg (system margin 10.0 %)  margin 3.94 kg
 ✔ Total with propellant 6.93 kg  margin 3.87 kg  (propellant from propulsion.propellant)
 ```

@@ -143,6 +143,34 @@ fn unusable_values_are_missing_inputs() {
     }
 }
 
+/// 部品の質量が使えず合計が出ないときも、記録の内訳と足りない値は知らせる（合計に使ったことにはしない）。
+#[test]
+fn records_are_listed_without_a_total() {
+    let tmp = tempfile::tempdir().unwrap();
+    copy_dir(&demo_root(), tmp.path());
+    let path = tmp.path().join("parts/propulsion/EPT.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let from = "[attr.mass]\nvalue       = 0.4";
+    assert!(text.contains(from));
+    let to = "[attr.mass]\nvalue       = \"unknown\"";
+    std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+    let ops = json!([
+        harness(Value::Null, json!("local/awg24_ptfe"), 2),
+        allowance(0.0)
+    ]);
+    let req = BudgetRequest {
+        case: None,
+        ops: serde_json::from_value(ops).unwrap(),
+    };
+    let v = budget::budget(&ws, BudgetKind::Mass, &req).unwrap();
+    assert!(v.total.is_none() && !v.missing.is_empty());
+    let r = v.harness_records.unwrap();
+    assert!(!r.used && (r.mass.si - 0.28 * 8.0 * 3.2e-3).abs() < 1e-12);
+    assert_eq!(r.uncounted[0].harness, "H_PCDU_RWX");
+    assert_eq!(r.uncounted[0].needs, ["length"]);
+}
+
 /// 読めない記録・線材・線密度があるときも合計を出さない。値を消しただけなら、数えられない線として並べる。
 #[test]
 fn unreadable_files_are_missing_inputs() {
@@ -192,6 +220,7 @@ fn unreadable_files_are_missing_inputs() {
             v.missing
         );
         assert!(v.total.is_none(), "{path}");
+        assert!(v.harness_records.is_none_or(|r| r.uncounted.is_empty()));
     }
     let v = judge(wire, "linear_density ", "# linear_density ");
     let r = v.harness_records.unwrap();
