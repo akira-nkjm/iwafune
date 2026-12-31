@@ -146,6 +146,15 @@ impl ArcChain {
         self.starts_s[1..].to_vec()
     }
 
+    /// 弧ごとの状態の表の行の時刻（連鎖の元期からの経過 [s]、昇順）。
+    pub(super) fn row_times_s(&self) -> Vec<f64> {
+        self.arcs
+            .iter()
+            .zip(&self.starts_s)
+            .flat_map(|(arc, start)| arc.row_times_s().into_iter().map(move |t| start + t))
+            .collect()
+    }
+
     /// 弧ごとの表の格子の刻みの最小 [s]。
     pub(super) fn table_step_s(&self) -> f64 {
         self.arcs

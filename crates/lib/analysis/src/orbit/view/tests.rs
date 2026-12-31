@@ -1,6 +1,6 @@
 use super::*;
 use sat_astro::constants::R_EARTH;
-use sat_astro::orbit::{OrbitSpec, OrbitState, StateSpec};
+use sat_astro::orbit::{OrbitSpec, OrbitState, StateSpec, StateTable, TableSpec};
 use sat_units::typed::Qty;
 
 fn epoch() -> Epoch {
@@ -418,4 +418,39 @@ fn the_revolution_time_is_the_period_or_the_mean_of_the_turns() {
     // 1 周に満たない軌道は持たない
     let v = leg_view(&many_revolutions(0.7, 0.8)).expect("view");
     assert_eq!(v.path.revolution_s, None);
+}
+
+/// 谷が始めの刻みと終わりの刻みの中にあっても取る。`−cos(t − 0.03)` の谷は `t = 0.03` と `t = 0.03 + 2π` で、
+/// どちらの端の値も隣の値より低い。
+#[test]
+fn an_extent_finds_a_valley_inside_the_first_and_last_intervals() {
+    let tau = std::f64::consts::TAU;
+    let first = extent(&[0.0, 0.1, 1.0, 2.0], |t| -(t - 0.03).cos());
+    assert!((first.min + 1.0).abs() < 1e-9, "{first:?}");
+    let end = tau + 0.05;
+    let last = extent(&[4.0, 5.0, end - 0.1, end], |t| -(t - 0.03).cos());
+    assert!((last.min + 1.0).abs() < 1e-9, "{last:?}");
+    // 山も同じ
+    let peak = extent(&[0.0, 0.1, 1.0, 2.0], |t| (t - 0.03).cos());
+    assert!((peak.max - 1.0).abs() < 1e-9, "{peak:?}");
+}
+
+/// 行の間隔が走査の刻みより細かい表でも、範囲は行の値と描く点を含む（速度と位置が合わない表で、7000 km の行の間に 8000 km の行がある）。
+#[test]
+fn the_radius_range_includes_every_row_of_a_table() {
+    let times = vec![0.0, 50.4, 50.5, 50.6, 100.0];
+    let states = [7.0e6, 7.0e6, 8.0e6, 7.0e6, 7.0e6]
+        .map(|x| OrbitState {
+            r_eci: Vec3::new(x, 0.0, 0.0),
+            v_eci: Vec3::ZERO,
+        })
+        .to_vec();
+    let table = StateTable::new(times, states).expect("table");
+    let orbit = Trajectory::Table(TableSpec::new(epoch(), CentralBody::Earth, table));
+    let v = leg_view(&orbit).expect("view");
+    assert!((v.radius_m.max - 8.0e6).abs() < 1.0, "{:?}", v.radius_m);
+    assert!((v.radius_m.min - 7.0e6).abs() < 1.0, "{:?}", v.radius_m);
+    for r in &v.path.r_m {
+        assert!((v.radius_m.min..=v.radius_m.max).contains(&r.norm()));
+    }
 }
