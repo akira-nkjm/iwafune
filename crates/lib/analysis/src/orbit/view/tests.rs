@@ -206,11 +206,11 @@ fn the_sun_hides_the_earth_from_a_probe_at_the_opposite_side() {
     );
 }
 
-/// 何周もする軌道では、描く点の数の上限のために点の間隔が粗くなるが、太陽が地球を隠す区間は落とさない。
+/// 何周もする軌道でも、太陽が地球を隠す区間は落とさない。
 /// 0.1 au の円軌道（周期 0.1^1.5 = 0.03162 年）を地球の公転面に置くと、会合周期 1 / (1/0.03162 − 1) = 0.03266 年ごとに 1 回隠れる。
-/// 15 年を描く点は 720 点で、間隔は会合周期の半分より長い。隠れる回数は 15 / 0.03266 = 459.3。
+/// 隠れる回数は 15 / 0.03266 = 459.3。
 #[test]
-fn no_occultation_is_lost_when_the_drawn_points_are_far_apart() {
+fn no_occultation_is_lost_over_many_revolutions() {
     let year = 365.25 * 86_400.0;
     let start = epoch();
     let earth_at = |t: f64| {
@@ -234,7 +234,7 @@ fn no_occultation_is_lost_when_the_drawn_points_are_far_apart() {
         None,
     ));
     let view = leg_view(&orbit).expect("view");
-    assert!(view.path.t_s.len() <= MAX_POINTS);
+    assert!(view.path.t_s.len() <= MANY_TURN_MAX_POINTS);
     let hidden = view.earth_hidden.expect("heliocentric");
     assert!((459..=460).contains(&hidden.len()), "{}", hidden.len());
     // 地球の速さの季節変動のぶん、間隔は会合周期の前後に振れる
@@ -291,4 +291,117 @@ fn position_points_follow_the_period_with_no_floor() {
     assert_eq!(body_position_points(10.0 * month, Some(month)), 480);
     assert_eq!(body_position_points(1e12, Some(month)), MAX_POINTS);
     assert_eq!(body_path_points(5_700.0, Some(month)), BODY_PATH_POINTS);
+}
+
+/// 地球のまわりの、近点が 7000 km・離心率 `e` の軌道を `revolutions` 周する、状態ベクトルの軌道（点質量の重力だけ）。
+fn many_revolutions(e: f64, revolutions: f64) -> Trajectory {
+    let mu = CentralBody::Earth.gm();
+    let q = 7.0e6;
+    let a = q / (1.0 - e);
+    let period = std::f64::consts::TAU * (a.powi(3) / mu).sqrt();
+    let start = OrbitState {
+        r_eci: Vec3::new(-a * (1.0 + e), 0.0, 0.0),
+        v_eci: Vec3::new(0.0, -(mu / a * (1.0 - e) / (1.0 + e)).sqrt(), 0.0),
+    };
+    Trajectory::State(StateSpec {
+        forces: sat_astro::force::ForceConfig::gravity_only(
+            sat_astro::force::GravityModel::PointMass,
+        ),
+        ..StateSpec::with_defaults(
+            epoch(),
+            CentralBody::Earth,
+            start,
+            revolutions * period,
+            None,
+        )
+    })
+}
+
+/// 隣り合う点の、中心から見た角の最大 [deg]。周回を数え落とさないよう、時刻の間の周回の数も確かめる（呼ぶ側）。
+fn largest_turn_deg(path: &SampledPath) -> f64 {
+    path.r_m
+        .windows(2)
+        .map(|w| (w[0].dot(w[1]) / (w[0].norm() * w[1].norm())).clamp(-1.0, 1.0))
+        .fold(0.0_f64, |m, c| m.max(c.acos().to_degrees()))
+}
+
+#[test]
+fn many_revolutions_keep_the_turn_limit() {
+    let v = leg_view(&many_revolutions(0.7, 40.0)).expect("view");
+    assert_eq!(v.path.coarse_turn_rad, None);
+    // 40 周 × 360° / 6° = 2400 点に、期間の等分の点が加わる
+    let n = v.path.t_s.len();
+    assert!((2400..=2400 + BASE_INTERVALS + 1).contains(&n), "{n}");
+    // 角は走査の刻みの間を線形に補間して合わせるので、わずかに超えることがある
+    let turn = largest_turn_deg(&v.path);
+    assert!(turn < MANY_TURN_DEG * 1.02, "{turn}");
+    // どの隣り合う点も、半周より短い時間しか離れていない（角の見落としが無い）
+    let period = v.path.span_s / 40.0;
+    assert!(v.path.t_s.windows(2).all(|w| w[1] - w[0] < 0.5 * period));
+}
+
+#[test]
+fn the_point_cap_widens_the_turn_and_reports_it() {
+    let v = leg_view(&many_revolutions(0.1, 200.0)).expect("view");
+    let n = v.path.t_s.len();
+    assert!(n <= MANY_TURN_MAX_POINTS, "{n}");
+    // 200 周を、上限から期間の等分の点を除いた 7819 点で割る
+    let expected = 200.0 * 360.0 / (MANY_TURN_MAX_POINTS - BASE_INTERVALS - 1) as f64;
+    let turn = v.path.coarse_turn_rad.expect("coarse").to_degrees();
+    assert!((turn - expected).abs() < 0.01 * expected, "{turn}");
+    assert!(largest_turn_deg(&v.path) < turn * 1.02);
+}
+
+/// 近点 7000 km・離心率 0.7 の軌道の距離は、近点の 7000 km から遠点の 7000 × 1.7 / 0.3 km まで。
+#[test]
+fn the_radius_range_runs_from_periapsis_to_apoapsis() {
+    let v = leg_view(&many_revolutions(0.7, 40.0)).expect("view");
+    assert!((v.radius_m.min - 7.0e6).abs() < 50.0, "{}", v.radius_m.min);
+    let apoapsis = 7.0e6 * 1.7 / 0.3;
+    assert!(
+        (v.radius_m.max - apoapsis).abs() < 50.0,
+        "{}",
+        v.radius_m.max
+    );
+}
+
+/// 1 周だけ描く離心軌道の点: 期間の等分の点と、隣り合う 2 点の角が 3° を超える所に等分の時刻で足した点。
+#[test]
+fn one_revolution_is_sampled_at_equal_steps_with_points_added_in_between() {
+    let mut spec = OrbitSpec::circular(
+        epoch(),
+        Qty::from_raw(500e3),
+        Qty::from_raw(0.5),
+        Qty::from_raw(0.0),
+    );
+    spec.elements.eccentricity = 0.7;
+    let orbit = Trajectory::from(spec);
+    let v = leg_view(&orbit).expect("view");
+    let step = v.path.span_s / BASE_INTERVALS as f64;
+    for k in 0..BASE_INTERVALS {
+        let (from, to) = (k as f64 * step, (k + 1) as f64 * step);
+        let at = |t: f64| orbit.state_at(t).expect("state").r_eci;
+        let (a, b) = (at(from), at(to));
+        let turn = (a.dot(b) / (a.norm() * b.norm())).clamp(-1.0, 1.0).acos();
+        let parts = (turn.to_degrees() / MAX_TURN_DEG).ceil().max(1.0) as usize;
+        let inside = v
+            .path
+            .t_s
+            .iter()
+            .filter(|t| **t > from + 1e-6 && **t < to - 1e-6)
+            .count();
+        assert_eq!(inside, parts - 1, "interval {k}");
+    }
+    assert_eq!(v.path.coarse_turn_rad, None);
+}
+
+/// 谷と山がどれもサンプルの間にある波で、いちばん深い谷と高い山を取る。`cos(t) (1 + 0.001 t)` は 0〜60 rad で、
+/// 最後の谷 `t ≈ 19π` が約 −1.0597、最後の山 `t ≈ 18π` が約 1.0565。
+#[test]
+fn an_extent_finds_the_deepest_valley_between_the_samples() {
+    let t: Vec<f64> = (0..=300).map(|k| k as f64 * 0.2).collect();
+    let e = extent(&t, |t| t.cos() * (1.0 + 0.001 * t));
+    let pi = std::f64::consts::PI;
+    assert!((e.min + 1.0 + 0.019 * pi).abs() < 1e-6, "{e:?}");
+    assert!((e.max - 1.0 - 0.018 * pi).abs() < 1e-6, "{e:?}");
 }

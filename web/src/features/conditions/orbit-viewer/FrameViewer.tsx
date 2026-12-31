@@ -260,6 +260,11 @@ export function FrameViewer({
               eclipse={helio ? undefined : eclipseAt(view.eclipses, current, readoutT)}
             />
             {phase.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}
+            {phase.path?.coarse_turn && (
+              <p className="text-ink-3 text-xs" data-testid="viewer-coarse">
+                {m.coarse(phase.path.coarse_turn.display)}
+              </p>
+            )}
           </>
         ) : (
           <p className="text-ink-3 text-xs">{m.time.none}</p>
