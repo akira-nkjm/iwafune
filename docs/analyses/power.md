@@ -224,7 +224,7 @@ Only the part of a box that rises more than $10^{-4}$ m above the face plane sha
 
 With the travel limits `range`, $\theta$ is the angle inside $[\theta_{\min},\theta_{\max}]$ nearest to this ideal one, measured with wrap-around (an equivalent angle a full turn away is used if it lies inside; otherwise the nearer end, the lower end on a tie). If the Sun is along the axis ($\mathbf s_\perp$ or $\mathbf t_\perp$ shorter than $10^{-9}$ for unit vectors) the angle is undefined: the previous sample's angle is held, and the first sample holds 0 (inside the range). The angle follows the geometry in eclipse too. A `fixed` joint has $\theta$ = `angle`. The $\hat{\mathbf n}_i$ of (6) is this moved normal. With a tracking panel that keeps up, what remains of the incidence is the Sun's angle out of the plane of rotation $\varepsilon$, so $\cos\theta_i=\cos\varepsilon=\sqrt{1-(\hat{\mathbf s}\cdot\mathbf a)^2}$ when $\mathbf t$ is the panel normal.
 
-**Drive rate limit.** With `max_rate` ($\omega_{\max}$) on the joint, the angle found above is only a target $\theta^\ast_k$ at the sample $t_k$, and the joint moves toward it from its previous angle:
+**Drive rate limit.** With `max_rate` ($\omega_{\max}$) on the joint, the angle of the law is only a target $\theta^\ast_k$ at the sample $t_k$, and the joint moves toward it from its previous angle:
 
 ```math
 \theta_k=\theta_{k-1}+\operatorname{sgn}(\Delta_k)\,\min\!\big(|\Delta_k|,\ \omega_{\max}(t_k-t_{k-1})\big),\qquad

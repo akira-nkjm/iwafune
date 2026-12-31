@@ -224,7 +224,7 @@ f_{\mathrm{lit},i}=1-\frac{A_\mathrm{dark}}{A_\mathrm{face}}
 
 動ける範囲 `range` があれば、$\theta$ は $[\theta_{\min},\theta_{\max}]$ の中でこの理想の角度に最も近い角度です。近さは折り返して測ります（1 周ぶん違う同じ向きの角度が範囲に入ればそれを使い、入らなければ近いほうの端、同じ近さなら下の端）。太陽が軸の方向にあるとき（単位ベクトルで $\mathbf s_\perp$ か $\mathbf t_\perp$ が $10^{-9}$ より短いとき）は角度が決まらないので、1 つ前のサンプルの角度を保ちます（最初のサンプルは 0 を範囲に収めた角度）。蝕の間も幾何のとおりに角度を追います。`fixed` の関節は $\theta$ = `angle` です。(6) の $\hat{\mathbf n}_i$ はこの動いた法線です。追い付いている追尾のパネルで残る入射は、太陽の回転面からの外れ $\varepsilon$ だけで、$\mathbf t$ がパネルの法線なら $\cos\theta_i=\cos\varepsilon=\sqrt{1-(\hat{\mathbf s}\cdot\mathbf a)^2}$ です。
 
-**駆動の角速度の上限。** 関節に `max_rate`（$\omega_{\max}$）があると、上で求めた角度はサンプル $t_k$ での目標 $\theta^\ast_k$ で、関節は 1 つ前の角度からそこへ動きます。
+**駆動の角速度の上限。** 関節に `max_rate`（$\omega_{\max}$）があると、則の角度はサンプル $t_k$ での目標 $\theta^\ast_k$ で、関節は 1 つ前の角度からそこへ動きます。
 
 ```math
 \theta_k=\theta_{k-1}+\operatorname{sgn}(\Delta_k)\,\min\!\big(|\Delta_k|,\ \omega_{\max}(t_k-t_{k-1})\big),\qquad
