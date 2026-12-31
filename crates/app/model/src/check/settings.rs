@@ -325,6 +325,16 @@ fn check_orbit_source(s: &mut Scope, o: &OrbitSettings) {
     if source == OrbitSource::Libration {
         check_libration(s, o);
     }
+    // 表も、書かれていれば出どころによらずあること（書かれていないのは足りない入力）
+    if let Some(id) = o.table.as_deref()
+        && !s.ctx.design.tables.contains_key(id)
+    {
+        s.error(
+            &["table"],
+            "ref.table",
+            format!("Table `{id}` is not defined (tables/{id}.toml)"),
+        );
+    }
     // `maneuver` が書かれていないのは足りない入力（射影が選べるマヌーバを添えて知らせる）で、検査の誤りにはしない。
     // 書かれていれば、出どころによらずマヌーバがあること（参照の索引と同じ。消す Op を拒むため）
     let Some(id) = o.maneuver.as_deref() else {

@@ -45,6 +45,7 @@ mod parity_nozzles;
 mod parity_orbit_libration;
 mod parity_orbit_source;
 mod parity_orbit_state;
+mod parity_orbit_table;
 mod parity_orbit_view;
 mod parity_pages;
 mod parity_phase;
