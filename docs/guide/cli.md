@@ -911,6 +911,26 @@ $ fune report export --out exports/mass --item mass --lang ja
 
 A single table item writes three files and no figures. An unknown item is refused with the list of the valid ones. The details are in [Report export](../report.md).
 
+## Export the geometry
+
+`fune geometry export` writes the shape, placement, mass, heat and surface optics of every part as JSON, for a CAD or analysis tool outside iwafune. It changes nothing in the design:
+
+```console
+$ fune geometry export --out exports/geometry.json
+✔ Wrote 38 parts to exports/geometry.json (revision b3:9d0dc8d44acf…)
+ Not in the export   Value
+───────────────────────────────────
+ HTR_BAT.size        Part envelope
+ HTR_CAM.size        Part envelope
+```
+
+| Option | Meaning |
+|---|---|
+| `--out <FILE>` | File to write. A file of the design, such as `fune.toml`, is refused, and so is the file that a symbolic link in the design points to. Without it, the document goes to standard output |
+| `--configuration <ID>` | Place the parts as in this configuration. Without it, the parts' own poses |
+
+The format is provisional and is described in [Geometry export](../geometry.md).
+
 ## Data sets
 
 ```console
@@ -1106,6 +1126,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune analyze ls\|<ID>` | Run an analysis (`--case`, `--configuration`, `--input`, `--ops`, `--detail`) |
 | `fune budget mass\|power\|data` | Budgets (`--case`, `--ops`) |
 | `fune report export` | Report tables and figures for a Typst design document (`--out`, `--case`, `--item`, `--lang`) |
+| `fune geometry export` | Geometry of the parts as JSON for external tools (`--out`, `--configuration`) |
 | `fune data status\|fetch\|space-weather` | External data (ephemeris, space weather, radiation data) |
 | `fune self-update` | Replace this binary with the latest release (`--check`, `--version`) |
 | `fune skill show\|install` | Show or install the instructions that teach an AI agent to use `fune` |
