@@ -41,6 +41,13 @@ pub struct Harness {
     pub length: Option<Quantity>,
 }
 
+impl Harness {
+    /// 芯数（書いていなければ 1）。
+    pub fn core_count(&self) -> u32 {
+        self.cores.unwrap_or(1)
+    }
+}
+
 enum_text! {
     /// 不確かさのどちら側を読むか。
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -33,7 +33,7 @@ use sat_astro::orbit::{OrbitTrack, Trajectory, measures_range_from_earth};
 use sat_astro::shadow::{ShadowModel, occultation_intervals};
 use sat_astro::time::Epoch;
 use sat_astro::timeline::geometry::body_distance_from_position_m;
-use sat_astro::timeline::{eclipse_intervals, sample_times, shadow_scan_step_s};
+use sat_astro::timeline::{check_sampling, eclipse_intervals, sample_times, shadow_scan_step_s};
 
 /// 最初に期間を等分する区間の数。
 pub const BASE_INTERVALS: usize = 180;
@@ -112,6 +112,8 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
     ensure_positive("span", span_s)?;
     // 期間を持たせた軌道の表の刻みは期間から決まるので、内側の軌道の周期から決まる走査の刻みを使う
     let step_s = shadow_scan_step_s(orbit, orbit.table_step_s());
+    // 数値伝播は刻みごとの表を作るので、多すぎる刻みはその前に断る
+    check_sampling(span_s, step_s)?;
     let track = orbit.track(span_s, step_s)?;
     let position = |t: f64| track.state_at(t).r_eci;
     let breakpoints_s = orbit.breakpoints_s();
