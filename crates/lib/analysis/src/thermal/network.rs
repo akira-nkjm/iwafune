@@ -25,6 +25,7 @@ mod mount_contact;
 mod mounts;
 mod newton;
 mod part_input;
+mod posed_radiation;
 mod ranges;
 mod space;
 mod subdivide;
@@ -219,6 +220,9 @@ pub(crate) struct Surface {
     pub cell: Option<usize>,
 }
 
+/// 節点間の放射の係数 (i, j, σ·R [W/K⁴])。
+pub(crate) type RadiativeLinks = Vec<(usize, usize, f64)>;
+
 /// 添字に直した熱ネットワーク（SI の f64）。
 #[derive(Debug, Clone)]
 pub(crate) struct Compiled {
@@ -228,8 +232,10 @@ pub(crate) struct Compiled {
     pub fixed: Vec<Option<f64>>,
     /// (i, j, G [W/K])
     pub cond: Vec<(usize, usize, f64)>,
-    /// (i, j, σ·R [W/K⁴])
-    pub rad: Vec<(usize, usize, f64)>,
+    /// 書かれた姿勢での、節点間の放射の係数（関節の姿勢ごとの値は `Compiled::links_at`）
+    pub rad: RadiativeLinks,
+    /// 内部の放射を関節の姿勢ごとに求め直す道具（形態係数と関節がある網だけ）
+    posed: Option<std::rc::Rc<posed_radiation::PosedRadiation>>,
     pub surfaces: Vec<Surface>,
     /// 書かれた姿勢での、節点ごとの宇宙への放射係数 Σ ε σ A · 開いている割合 [W/K⁴]（関節の姿勢ごとの値は `Compiled::space_at`）
     pub space: Vec<f64>,
@@ -266,6 +272,7 @@ impl Compiled {
             fixed: Vec::with_capacity(ids.len()),
             cond: Vec::new(),
             rad: Vec::new(),
+            posed: posed_radiation::PosedRadiation::new(net).map(std::rc::Rc::new),
             surfaces: Vec::new(),
             space: vec![0.0; ids.len()],
             couplings: ThermalCouplings::default(),
@@ -322,16 +329,7 @@ impl Compiled {
             self.cond
                 .extend(plan.spread((&l.a, &l.b), g, geometric, unlocated)?);
         }
-        for l in &couplings.radiative {
-            let r = nonneg(l.exchange_area.value(), &l.a, &l.b)?;
-            let shares = view_cells.get(&(l.a.clone(), l.b.clone()));
-            self.rad.extend(plan.spread_radiation(
-                (&l.a, &l.b),
-                SIGMA_SB * r,
-                shares,
-                unlocated,
-            )?);
-        }
+        self.rad = radiative_links(plan, couplings, view_cells, unlocated)?;
         Ok(())
     }
 
@@ -372,10 +370,26 @@ impl Compiled {
         Ok(q)
     }
 
-    /// 節点ごとの正味の熱流入 [W]。`q` は外部入熱と内部発熱の和。宇宙への放射は書かれた姿勢の係数 `space`。
+    /// 節点ごとの正味の熱流入 [W]。`q` は外部入熱と内部発熱の和。放射は書かれた姿勢の係数 `space`・`rad`。
     pub fn net_heat(&self, t: &[f64], q: &[f64], space_k: f64) -> Vec<f64> {
-        self.net_heat_with(&self.space, t, q, space_k)
+        self.net_heat_with((&self.space, &self.rad), t, q, space_k)
     }
+}
+
+/// 使う放射の結合を升の対に配った係数（形態係数から出した対は、升の組の割合 `view_cells` で配る）。
+fn radiative_links(
+    plan: &subdivide::Plan,
+    couplings: &ThermalCouplings,
+    view_cells: &std::collections::BTreeMap<(String, String), view_factors::CellMatrix>,
+    unlocated: &mut std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+) -> Result<RadiativeLinks, AnalysisError> {
+    let mut out = RadiativeLinks::new();
+    for l in &couplings.radiative {
+        let r = nonneg(l.exchange_area.value(), &l.a, &l.b)?;
+        let shares = view_cells.get(&(l.a.clone(), l.b.clone()));
+        out.extend(plan.spread_radiation((&l.a, &l.b), SIGMA_SB * r, shares, unlocated)?);
+    }
+    Ok(out)
 }
 
 fn nonneg(v: f64, a: &str, b: &str) -> Result<f64, AnalysisError> {

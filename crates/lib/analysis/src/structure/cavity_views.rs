@@ -89,6 +89,29 @@ pub struct CavityViews {
     pub outside: Vec<String>,
 }
 
+/// 空洞（容器の番号 → 中の部品の番号）。
+fn cavities_of(geometry: &ExternalGeometry) -> BTreeMap<usize, Vec<usize>> {
+    let mut cavities: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for i in 0..geometry.parts().len() {
+        if let Some(container) = geometry.container_of(i) {
+            cavities.entry(container).or_default().push(i);
+        }
+    }
+    cavities
+}
+
+/// 空洞を作る容器の部品と、その中の部品（ID。空洞が無ければ空）。形態係数は求めない。
+pub(crate) fn cavity_members(boxes: &[InterferenceBox]) -> BTreeMap<String, Vec<String>> {
+    let Some(geometry) = ExternalGeometry::from_boxes(boxes) else {
+        return BTreeMap::new();
+    };
+    let id = |i: usize| geometry.parts()[i].id.clone();
+    cavities_of(&geometry)
+        .into_iter()
+        .map(|(container, members)| (id(container), members.into_iter().map(id).collect()))
+        .collect()
+}
+
 /// 箱から空洞の面どうしの形態係数を出す。内部の部品が 1 つも無ければ（空洞が無ければ）`None`。
 pub fn cavity_views(boxes: &[InterferenceBox]) -> Option<CavityViews> {
     cavity_views_split(boxes, &BTreeMap::new())
@@ -101,12 +124,7 @@ pub fn cavity_views_split(
 ) -> Option<CavityViews> {
     let geometry = ExternalGeometry::from_boxes(boxes)?;
     let parts = geometry.parts();
-    let mut cavities: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for i in 0..parts.len() {
-        if let Some(container) = geometry.container_of(i) {
-            cavities.entry(container).or_default().push(i);
-        }
-    }
+    let cavities = cavities_of(&geometry);
     if cavities.is_empty() {
         return None;
     }

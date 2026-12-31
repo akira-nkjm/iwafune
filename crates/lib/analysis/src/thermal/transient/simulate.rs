@@ -214,13 +214,17 @@ impl Simulation<'_> {
                 let g = self.geometry(t_heat);
                 // 試行時刻は前後しうるため、関節の記憶は出力サンプルでだけ進める（角速度の上限も、区間の始めのサンプルから掛ける）。
                 let pose = self.net.motion.at(g.t_s, g.sun_dir, &progress.pose);
-                // 覆い・向き合いは関節の姿勢で変わるので、宇宙への放射の係数も同じ姿勢のもの（丸めた角度の組ごとの評価器から）
+                // 覆い・向き合いと内部の見え方は関節の姿勢で変わるので、宇宙へと節点間の放射の係数も同じ姿勢のもの（丸めた角度の組ごとの評価器から）
                 let (mut q, space) = absorbed_posed(self.net, self.env, &g, &pose);
                 for (qi, fi) in q.iter_mut().zip(&q_fixed) {
                     *qi += fi;
                 }
-                let space = space.as_deref().unwrap_or(&self.net.space);
-                self.net.derivative_with(space, x, &q, self.space_k)
+                let links = self.net.links_at(&pose);
+                let radiation = (
+                    space.as_deref().unwrap_or(&self.net.space),
+                    links.as_deref().unwrap_or(&self.net.rad).as_slice(),
+                );
+                self.net.derivative_with(radiation, x, &q, self.space_k)
             };
             let seg = self.cfg.integrate_segment(
                 f,
