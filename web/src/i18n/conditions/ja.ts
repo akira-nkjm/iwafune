@@ -233,8 +233,8 @@ export const conditionsJa = {
         lookFrom: (note: string) => `${note}。押すとこの側から見る`,
       },
       repeats: "周期的な軌道なので、1 周分を表示します（フェーズの間、同じ軌道が繰り返されます）。",
-      coarse: (turn: string) =>
-        `周回が多いので、点の間隔を中心から見た角で約 ${turn} に広げて描いています。線は実際の軌道より角ばります。`,
+      coarse: (phase: string, turn: string) =>
+        `${phase}: 周回が多いので、点の間隔を中心から見た角で約 ${turn} に広げて描いています。線は実際の軌道より角ばります。`,
       caption3d: "地球の格子・海岸線・地上局は選んだ時刻に合わせて回ります。",
       captionTrack: "海岸線は位置の目安のための粗い線です（Natural Earth 1:110m）。",
       rotating: {
