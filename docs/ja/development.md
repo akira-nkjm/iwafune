@@ -60,6 +60,8 @@ IWAFUNE_REQUIRE_RADIATION_DATA=1 cargo test --workspace            # a test that
 
 CI の `rust` ジョブもこの方法でテストを実行します。
 
+利用者が書いた Python の解析を動かすテストには、[uv](https://docs.astral.sh/uv/) が要ります。uv が無ければ `SKIPPED` と表示して成功扱いになります。CI のように `CI` が設定されていれば、失敗します。
+
 CI はアーキテクチャの検査、Rust の検査（フォーマット、clippy、パリティテストと生成した型の検査を含むテスト）、Web の検査（lint、型検査、テスト、ビルド）を実行します。`develop` と `main` への push では、さらにリリースバイナリをビルドし、CLI と HTTP サーバーをスモークテストで確かめます。
 
 ## Web の開発

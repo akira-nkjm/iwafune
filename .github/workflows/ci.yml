@@ -111,6 +111,9 @@ jobs:
             sleep $((attempt * 10))
           done
           exit 1
+      # The tests that run a user's own Python analysis need uv; with CI set they fail without it.
+      - name: install uv
+        run: pipx install uv==0.11.32
       - name: test (including the CLI/HTTP parity tests)
         env:
           IWAFUNE_DATA_DIR: ${{ runner.temp }}/iwafune-data

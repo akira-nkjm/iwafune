@@ -152,6 +152,12 @@ fn each_mistake_is_reported_at_its_line() {
         ),
         ("mass     =", "mass = 'CAM'", "tool.input", ""),
         (
+            "mass     =",
+            "mass = 'CAM.nozzles'",
+            "tool.input",
+            "list of nozzles",
+        ),
+        (
             "power    =",
             "power = 'CAM.power'",
             "tool.input",

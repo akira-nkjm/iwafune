@@ -242,8 +242,11 @@ pub enum Command {
     Undo,
     /// Redo the edit that was undone
     Redo,
-    /// Run an analysis (`fune analyze ls`, `fune analyze power.energy_balance`). Exit code 1 if an input is missing, the run fails or a check is a violation
+    /// Run an analysis (`fune analyze ls`, `fune analyze power.energy_balance`, `fune analyze tools.<ID>` for your own). Exit code 1 if an input is missing, the run fails or a check is a violation
     Analyze(AnalyzeArgs),
+    /// Your own analyses in Python or another language (`tools/<ID>/`)
+    #[command(subcommand)]
+    Tool(ToolCmd),
     /// Budgets (mass / power / data)
     Budget {
         kind: String,
@@ -334,10 +337,24 @@ pub enum DataCmd {
     },
 }
 
+/// `fune tool …`
+#[derive(Debug, Subcommand)]
+pub enum ToolCmd {
+    /// Allow the code of an analysis to run on this computer, as it is now
+    ///
+    /// The code runs with your permissions, so read it first. The approval covers the contents of the folder at this moment:
+    /// after any change it has to be given again. It is recorded outside the project, for you on this computer only.
+    /// Nothing is run; `fune analyze tools.<ID>` runs it.
+    Approve {
+        /// The folder name in `tools/`
+        id: String,
+    },
+}
+
 /// `fune analyze`
 #[derive(Debug, Args)]
 pub struct AnalyzeArgs {
-    /// `ls` or an analysis ID (e.g. `power.energy_balance`)
+    /// `ls` or an analysis ID (e.g. `power.energy_balance`, `tools.<ID>` for your own analysis)
     pub target: String,
     /// Analysis case
     #[arg(long)]
@@ -354,4 +371,10 @@ pub struct AnalyzeArgs {
     /// Also return the heavy optional output of the analysis (for example the mode shapes of `structure.modal_fem`) as `detail` in `--json`; analyses without one ignore it
     #[arg(long)]
     pub detail: bool,
+    /// Your own analyses (`tools.<ID>`) only: approve the code as it is now, then run it. Read the code first
+    #[arg(long)]
+    pub approve: bool,
+    /// Your own analyses (`tools.<ID>`) only: run the code even if there is a result for the same inputs and code
+    #[arg(long)]
+    pub rerun: bool,
 }

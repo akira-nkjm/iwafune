@@ -2419,7 +2419,7 @@ An orbit takes a table with `source = "table"` and `table = "<ID>"`, in `conditi
 
 ### 7.14 tools/: your own analyses
 
-A calculation of your own goes in a folder `tools/<ID>/`, with the code and a settings file `tool.toml`. **At present fune only reads and checks the settings file; it does not run the code yet** (#787). How the code gets the inputs and gives the result is in [tool-protocol.md](tool-protocol.md).
+A calculation of your own goes in a folder `tools/<ID>/`, with the code and a settings file `tool.toml`. `fune analyze tools.<ID>` runs it, after you have approved the code. How the code gets the inputs and gives the result is in [tool-protocol.md](tool-protocol.md).
 
 ```toml
 # tools/drag/tool.toml
@@ -2458,6 +2458,31 @@ force = { dimension = "Force", label = "Drag force" }
 | `ref.part`, `ref.attribute`, `ref.setting` | an input names a part, an attribute or a setting that does not exist |
 
 All are errors. A value that is not written in the design is not an error here, because a design in progress has such values.
+
+#### Approving and running
+
+The code of an analysis runs with your permissions, so opening a design of someone else must not run it. fune starts it only for the command `fune analyze tools.<ID>`, and only when you have approved the code on this computer.
+`fune check`, the other analyses, the requirement table and the GUI never start it.
+
+```bash
+fune tool approve drag                # after reading the code: allow it as it is now
+fune analyze tools.drag               # run it
+fune analyze tools.drag --approve     # both at once, handy while you are writing the code
+```
+
+- **An approval covers the contents of the folder at that moment**, for this place of the project. After any change to the settings file, the code or another file of the folder, it has to be given again; the message says which files differ.
+- **It is recorded for you on this computer, outside the project**: in `$IWAFUNE_STATE_DIR`, otherwise `$XDG_STATE_HOME/iwafune`, otherwise `~/.local/state/iwafune`. An approval cannot come with a design.
+- Names starting with `.` and `__pycache__` are not part of the approval, nor is `target` when the analysis is an executable. fune keeps Python from using a planted `__pycache__` or `.python-version`. The executable itself always counts, wherever it is. A link to a file outside the folder is refused.
+- The packages of a Python analysis are those of its lock file. fune does not notice when someone edits the environment that uv made from it.
+
+**Python** runs with [uv](https://docs.astral.sh/uv/), which has to be installed. Write the packages at the top of the script ([inline script metadata](https://docs.astral.sh/uv/guides/scripts/)) and create the lock file next to it with `uv lock --script drag.py`; without a lock file that matches, the code does not run.
+uv first prepares the environment, which may download packages. The code then runs without uv using the network. **An executable** (`bin`) is run as it is; fune does not build it.
+
+- The inputs are read for the case (`--case`) and the configuration (`--configuration`) of the run, as for the built-in analyses: the side of the uncertainty, and the orbit and attitude laws of the phase. The mass properties use the same case and configuration, and parts without a mass are listed because they are left out.
+- When an input has no value in the design, the code does not run and the missing paths are listed.
+- The code runs in its folder. After the time limit (`timeout`, 60 s unless written) it is stopped, together with the processes it started. A result can have up to 16 MiB, and the last 64 KiB of what the code printed are kept as the log.
+- **The result is kept** in `.fune/runs/` and is given again while the inputs, the settings file and the code are the same (`--rerun` runs the code anyway). When one of them changes, the earlier result is not used. A failed run is not kept. If the code reads something else, such as a file outside the folder or the time, fune does not notice that it changed.
+- The exit code is 1 when an input is missing, the run fails or a check is a violation, and 3 when the code is not approved.
 
 ## 8. Allocations and margin policy (budget/)
 
@@ -2531,7 +2556,7 @@ The basic rule for Derived is "do not save". Output destinations differ by purpo
 | Things that can be computed immediately, such as budgets and mass properties | none (in memory) | — | GUI and CLI display. Recomputed every time | implemented |
 | The edit history for undo and redo | `.fune/history.jsonl` | no | `fune history`, `fune undo` and `fune redo` (the files each edit changed, before and after) | implemented |
 | Tables and figures for a design report | `exports/report/` (`fune report export`, [report.md](report.md)) | your choice | files you include from your own Typst document. `exports/` is not read as design data | implemented |
-| Run results of analyses and SIM | `.fune/runs/<analysis>/<case>/<fingerprint>/` | no | cache, and manual re-runs | planned (nothing writes it yet) |
+| Run results of analyses and SIM | `.fune/runs/<analysis>/<case>/<fingerprint>/` | no | cache, and manual re-runs | implemented for your own analyses (§7.14; the latest results of each case) |
 | Results to keep | `results/<name>/` | yes | only those chosen with `fune results pin`. Shown at reviews and design reviews | planned (no `fune results` command yet; `results/` is already skipped when the design is read) |
 | Summaries for reviews (PDF, etc.) | attachments to a GitHub Release | not put in the repository | `git tag pdr-2026-12` and the output of `fune report` | planned |
 
@@ -2826,7 +2851,7 @@ my-sat-design/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
-└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the write lock
+└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the results of your own analyses in .fune/runs/ (§7.14), the write lock
 ```
 
 ### 11.1 Subdirectories of the catalog and of sources

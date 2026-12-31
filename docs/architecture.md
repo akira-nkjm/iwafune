@@ -185,7 +185,7 @@ The CLI and HTTP call the same functions of `fune-service`.
 - `fune apply` accepts the same Op JSON that the GUI sends. It can also be used for bulk edits from scripts.
 - You can also try an edit without writing it (`fune_service::preview`). The `ops` of `POST /analyses/{id}`, `POST /budgets/{kind}` and `POST /parts/{id}`,
   and `fune analyze --ops`, `fune budget --ops` and `fune part show --ops`, produce the analysis, budget or part view from the unsaved draft (such as an edit of the mode table).
-- The only exceptions are the `--from <DIR>` option of `fune data fetch` (§6.5; HTTP deliberately takes no path on the server's machine), `fune init` (the server only runs inside a project, so it is not available over HTTP), `fune gui` (the command that starts the server), `fune self-update` (it replaces the CLI binary itself; implemented in `fune_service::self_update` and available outside a project) and `fune skill` (it writes the agent skill file into the caller's directory, not design data; implemented in `fune_service::skill` and available outside a project).
+- The only exceptions are the `--from <DIR>` option of `fune data fetch` (§6.5; HTTP deliberately takes no path on the server's machine), `fune init` (the server only runs inside a project, so it is not available over HTTP), `fune gui` (the command that starts the server), `fune tool approve` and `fune analyze tools.<ID>` (they allow and run code of the user, which a request from the browser must not do; implemented in `fune_service::tool`), `fune self-update` (it replaces the CLI binary itself; implemented in `fune_service::self_update` and available outside a project) and `fune skill` (it writes the agent skill file into the caller's directory, not design data; implemented in `fune_service::skill` and available outside a project).
 
 The correspondence between HTTP routes and the CLI and service (`crates/app/cli/tests/it/route_table.rs` checks it against `routes.rs`. When you add a route, fix this and the constant of that table).
 
@@ -237,7 +237,7 @@ Tests verify the following.
 | Check | An edit produces a new error | 422 | 1 |
 | Invalid input | Arguments, units, the shape of an Op | 400 | 2 |
 | Not found | No such part or analysis | 404 | 2 |
-| Conflict | The revision differs, the lock cannot be taken, the same ID already exists | 409 | 3 |
+| Conflict | The revision differs, the lock cannot be taken, the same ID already exists, the code of the user's own analysis is not approved | 409 | 3 |
 | Other | I/O and so on | 500 | 1 |
 
 HTTP failures are returned as `{ "error": { "code", "message" }, "diagnostics": [...] }`, and the CLI prints the same shape with `--json`.

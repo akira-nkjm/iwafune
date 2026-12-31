@@ -27,10 +27,10 @@ thiserror = { workspace = true }
 ts-rs = { workspace = true }
 similar = { workspace = true }
 sha2 = { workspace = true }
+tempfile = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true }
 
 [dev-dependencies]
 insta = { workspace = true }
-tempfile = { workspace = true }

@@ -789,10 +789,14 @@ Use --json for the full result
 | `--configuration <ID>` | 形態（姿勢）から入力を組み立てます |
 | `--ops <FILE>` | 保存していない編集（Op の JSON ファイル、標準入力なら `-`）をメモリ上で適用してから解析します。何も書き込みません |
 | `--input <FILE>` | 入力全体を与える JSON ファイル。設計から組み立てません（解析自身の入力の型が知らない欄は誤りです。書き間違えたキーを黙って無視しません。例外は `sat-astro` の共有の部品です。軌道の指定（`central`、`beta` など）とベクトル `{x, y, z}` のキーは検査しないので、`unit` などほかのキーは無視され、成分は SI として読まれます。綴りは解析のページで確かめてください） |
+| `--approve` | 自分で書いた解析 `tools.<ID>` で使います。今のコードを許可してから動かします |
+| `--rerun` | 自分で書いた解析で使います。同じ入力の結果が残っていても、コードを動かし直します |
 | `--detail` | 重い任意の出力も返します（`--json` で） |
 | `--json` | 完全な結果: KPI、チェック、入力、出力、時系列、不足している入力 |
 
 入力が不足しているとき、実行が失敗したとき、チェックが違反のときは、終了コードが 1 になります。入力が不足していると、コマンドは不足している入力を理由つきで 1 つずつ挙げ、それを直す `fune set` コマンドを示します（[チュートリアルのステップ 11](first-satellite.md#11-解析を実行して不足している入力を埋める)）。
+
+`fune analyze tools.<ID>` は、自分で書いた解析を動かします。先に `fune tool approve <ID>` でコードを許可しておきます（[データモデル §7.14](../model.md#714-tools-自分で書いた解析)）。
 
 `fune analyze structure.interference` では、関節の走査で幾何の変位の上限を報告します。近くのサンプルが縁の接触に分類される場合は、サンプルの間の重なりを見落とすことがあります。
 
@@ -1103,7 +1107,8 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune history` | `fune undo` と `fune redo` が使う編集履歴を、古い順に一覧にします |
 | `fune undo` | 直前の編集を取り消します |
 | `fune redo` | 取り消した編集をやり直します |
-| `fune analyze ls\|<ID>` | 解析を実行します（`--case`、`--configuration`、`--input`、`--ops`、`--detail`） |
+| `fune analyze ls\|<ID>` | 解析を実行します（`--case`、`--configuration`、`--input`、`--ops`、`--detail`。自分で書いた解析では `--approve` と `--rerun` も） |
+| `fune tool approve <ID>` | `tools/<ID>/` にある自分で書いた解析のコードを、このコンピューターで動かすことを許可します |
 | `fune budget mass\|power\|data` | バジェット（`--case`、`--ops`） |
 | `fune report export` | Typst 文書向けの報告書の表と図（`--out`、`--case`、`--item`、`--lang`） |
 | `fune data status\|fetch\|space-weather` | 外部データ（天体暦、宇宙天気、放射線データ） |

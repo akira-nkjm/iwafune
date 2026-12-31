@@ -68,6 +68,8 @@ IWAFUNE_REQUIRE_RADIATION_DATA=1 cargo test --workspace            # a test that
 
 The CI `rust` job runs the tests this way.
 
+The tests that run a user's own Python analysis need [uv](https://docs.astral.sh/uv/). Without it they print `SKIPPED` and pass; when `CI` is set, as in the CI job, they fail instead.
+
 ## Web development
 
 Start the API and Vite in separate terminals.

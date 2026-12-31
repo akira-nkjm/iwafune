@@ -1,7 +1,7 @@
 //! 追加の解析の設定ファイル（`tools/<ID>/tool.toml`。docs/model.md §7.14）: 動かすコード・入力・出力の宣言。
 //!
-//! ここは書かれたままの値と、入力が指す名前（部品・属性・地上局・回線）の読み書きだけを持つ。検査は `check::tools`。
-//! コードを動かす処理はまだ無い（#959）。
+//! ここは書かれたままの値と、入力が指す名前（部品・属性・地上局・回線）の読み書きだけを持つ。検査は `check::tools`、
+//! 入力の値を集めるのは fune-projection の `tool_inputs`、コードを動かすのは fune-service の `tool`。
 
 use super::Referent;
 use crate::id::Id;

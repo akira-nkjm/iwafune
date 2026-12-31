@@ -789,10 +789,14 @@ Use --json for the full result
 | `--configuration <ID>` | Build the input from a configuration (poses) |
 | `--ops <FILE>` | Apply unsaved edits (a JSON file of Ops, or `-` for standard input) in memory, then analyse. Nothing is written |
 | `--input <FILE>` | A JSON file that supplies the whole input, not built from the design (a field that the analysis's own input types do not know is an error, so a misspelt key is not silently ignored. The shared building blocks of `sat-astro` are the exception: the key set of an orbit specification (`central`, `beta` and the like) and of a vector `{x, y, z}` is not checked, so any other key, such as a `unit`, is ignored and the components are read as SI. Check their spelling against the analysis page) |
+| `--approve` | For your own analysis `tools.<ID>`: approve its code as it is now, then run it |
+| `--rerun` | For your own analysis: run the code even if a result for the same inputs is kept |
 | `--detail` | Also return the heavy optional output, in `--json` |
 | `--json` | The full result: KPIs, checks, inputs, outputs, time series and missing inputs |
 
 The exit code is 1 if an input is missing, the run fails or a check is a violation. When an input is missing, the command lists each one with the reason and the `fune set` command that fixes it ([tutorial, step 11](first-satellite.md#11-run-an-analysis-and-fix-the-missing-inputs)).
+
+`fune analyze tools.<ID>` runs an analysis you wrote yourself, once `fune tool approve <ID>` has allowed its code ([data model §7.14](../model.md#714-tools-your-own-analyses)).
 
 For `fune analyze structure.interference`, the joint sweep reports a geometric step bound. An overlap between samples can still be missed when the nearby samples are classified as edge contacts.
 
@@ -1103,7 +1107,8 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune history` | List the edit history that `fune undo` and `fune redo` use (oldest first) |
 | `fune undo` | Undo the last edit |
 | `fune redo` | Redo the edit that was undone |
-| `fune analyze ls\|<ID>` | Run an analysis (`--case`, `--configuration`, `--input`, `--ops`, `--detail`) |
+| `fune analyze ls\|<ID>` | Run an analysis (`--case`, `--configuration`, `--input`, `--ops`, `--detail`; `--approve` and `--rerun` for your own analyses) |
+| `fune tool approve <ID>` | Allow the code of your own analysis in `tools/<ID>/` to run on this computer |
 | `fune budget mass\|power\|data` | Budgets (`--case`, `--ops`) |
 | `fune report export` | Report tables and figures for a Typst design document (`--out`, `--case`, `--item`, `--lang`) |
 | `fune data status\|fetch\|space-weather` | External data (ephemeris, space weather, radiation data) |

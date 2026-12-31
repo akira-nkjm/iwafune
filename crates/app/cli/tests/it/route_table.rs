@@ -2,6 +2,7 @@
 //! `crates/app/server/src/routes.rs` の経路はすべて表にあり、表の経路はすべて `routes.rs` にある。
 //! CLI のコマンドは実在する（`--help` が通る）。すべての経路に CLI がある（#158。例外はセッションの 2 経路だけ）。
 //! 例外は `fune init`（サーバーはプロジェクトの中でしか動かない）・`fune gui`（サーバーを起動するコマンド）・
+//! `fune tool approve` と `fune analyze tools.<ID>`（利用者のコードを許可して動かす。ブラウザーからは動かさない）・
 //! `fune self-update`（CLI のバイナリ自身を置き換える）・`fune skill`（呼び出した人のエージェント用ディレクトリに書く）だけ。
 
 use crate::common;
