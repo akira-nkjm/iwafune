@@ -121,6 +121,7 @@ fn builder_returns_selected_mode_values_bands_and_soc_limit() {
         sequence_timing: Default::default(),
         base_mode: None,
         mode_attitudes: Default::default(),
+        mode_joint_laws: Default::default(),
     };
     let window = sat_astro::timeline::Window {
         start: Qty::from_raw(10.0),
