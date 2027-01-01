@@ -22,6 +22,7 @@
 //! | `orbit_view` | 軌道ビューアの表示（`OrbitView`。区間・蝕・印・天体・地上局・見方） |
 //! | `phase` | フェーズの表示（`PhaseView`）と `fune phase add\|set` の引数（`PhaseText`） |
 //! | `comm_links` | 通信の回線の表示（`LinkView`） |
+//! | `table` | `fune table import` の引数（`TableImportText`） |
 //! | `ground` | 地上局の表示（`GroundStationView`）と `fune ground add` の引数（`GroundAddText`） |
 //! | `records_text` | `fune link add`・`fune case set`・`fune catalog add`・`fune catalog source add-local`・`fune project set`・`fune source set`・`fune harness set` の引数（`LinkAddText`・`CaseSetText`・`CatalogAddText`・`CatalogLocalAddText`・`ProjectSetText`・`SourceSetText`・`HarnessSetText`） |
 //! | `requirement` | 要求の表示（`RequirementView`）・`fune requirement add\|set` の引数（`RequirementText`）・要求適合表（`ComplianceReport`） |
@@ -108,6 +109,8 @@ pub use records_text::{
 };
 mod source;
 pub use source::SourceView;
+mod table;
+pub use table::TableImportText;
 mod mode_levels;
 mod net_class;
 mod thermal_tables;
@@ -120,8 +123,8 @@ pub use analysis::{
 };
 pub use attr_input::{AttrInput, AttrReadOnlyReason};
 pub use budget::{
-    BudgetBasis, BudgetHeadline, BudgetPropellant, BudgetPropellantTank, BudgetRequest, BudgetRow,
-    BudgetTotal, BudgetUncounted, BudgetView,
+    BudgetBasis, BudgetHarnessRecords, BudgetHarnessUncounted, BudgetHeadline, BudgetPropellant,
+    BudgetPropellantTank, BudgetRequest, BudgetRow, BudgetTotal, BudgetUncounted, BudgetView,
 };
 pub use catalog::{CatalogItemView, CatalogSourceView};
 pub use command::{

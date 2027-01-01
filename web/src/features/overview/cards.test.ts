@@ -85,6 +85,7 @@ const budget = (rest: Partial<BudgetView>): BudgetView => ({
   propellant: null,
   retention: null,
   harness_allowance: null,
+  harness_records: null,
   analysis: "budget",
   mode: null,
   missing: [],

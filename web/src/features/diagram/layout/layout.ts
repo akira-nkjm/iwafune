@@ -1,4 +1,5 @@
 import type { DiagramModel } from "../model";
+import { settleJunctions } from "./branch";
 import { compact } from "./compact";
 import { wireEnds } from "./estimate";
 import { CARD_H, CARD_W, type DiagramLayout, type Pt, type Size, TITLE_H } from "./geometry";
@@ -257,6 +258,7 @@ function refine(full: DiagramModel, tree: Tree, start: Best, unlinked: readonly 
 /** 決めた配置の上に、表示する層の線（`model`）を引き、ラベルを置く */
 export function drawLayout(plan: LayoutPlan, model: DiagramModel): DiagramLayout {
   const { layout } = wire(model, plan.tree, plan.geometry);
+  settleJunctions(model, layout);
   layout.ports = new Map([...layout.ports, ...restoredPorts(model, layout, plan.loose)]);
   layout.loose = looseSpots(model, layout, plan.loose);
   layout.labels = labelPositions(model, layout, labelledEdges(model));
