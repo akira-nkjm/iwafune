@@ -74,10 +74,10 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `orbit.eclipse_season` | T | Beta-angle and eclipse seasons |
 | | `orbit.geometry` | T | Mission geometry |
 | [Power](power.md) | `power.mode_load` | S | Operating-mode loads |
-| | `power.solar_sunlit` | S | Sunlit generation by attitude, including shadows from joint motion |
+| | `power.solar_sunlit` | S | Sunlit generation by attitude, including shadows from joint motion, with an optional joint law per case |
 | | `power.orbit_generation` | T | Generation and eclipse history, what a joint's drive rate limit costs, and joint angles and rates against requirements |
-| | `power.energy_balance` | T | Battery charge and energy balance |
-| | `power.sizing` | S | Required array area and battery capacity |
+| | `power.energy_balance` | T | Battery charge and energy balance, with an optional joint law per mode |
+| | `power.sizing` | S | Required array area and battery capacity, with an optional joint law per mode |
 | | `power.thrust_balance` | T | Battery balance during firing, with duty averaging for unrestricted partial firing |
 | [Propulsion](propulsion.md) | `propulsion.dv_budget` | S | Delta-v budget |
 | | `propulsion.launch_window` | S | Transfer dates, costs and a departure-plane note |
@@ -98,7 +98,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `structure.modal_estimate` | S | Estimated natural frequencies |
 | | `structure.modal_fem` | S | Finite-element natural frequencies with checks on skewed grids and tab supports |
 | | `structure.static_load` | S | Quasi-static loads and connection margins with loaded propellant. Moment checks require the loaded arms |
-| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat and optional cavity exchange |
+| [Thermal](thermal.md) | `thermal.steady` | S | Steady temperatures with joint-dependent external heat, an optional joint law per case and optional cavity exchange |
 | | `thermal.transient` | T | Temperature history with joint-dependent external heat and optional cavity exchange |
 
 [Budgets and compliance](budgets.md) covers the mass, power and data rollups and the requirements table. These are separate entry points (`fune budget` and `fune requirement compliance`), and they do not appear in `fune analyze ls`.
