@@ -46,6 +46,7 @@ export function SceneShell({
   zoom = null,
   roll = null,
   focus = null,
+  content = "",
   gizmo = true,
   onPointerDown,
   onPointerMissed,
@@ -62,6 +63,8 @@ export function SceneShell({
   roll?: RollRequest | null;
   /** 視点を寄せる部品（描いていなければ何もしない） */
   focus?: FocusRequest | null;
+  /** 描く中身（あとから読み込む形など）の印。替わったとき、まだ誰も視点を動かしていなければ、全体が収まるように視点を合わせ直す */
+  content?: string;
   /** 画面隅のビューキューブを出すか */
   gizmo?: boolean;
   onPointerDown?: ComponentProps<typeof Canvas>["onPointerDown"];
@@ -97,7 +100,14 @@ export function SceneShell({
       <directionalLight position={[2, -3, 4]} intensity={1.2} />
       {behind}
       <Bounds fit clip margin={1.3}>
-        <CameraMover home={home} position={camera.position} focus={focus} view={view} roll={roll} />
+        <CameraMover
+          home={home}
+          position={camera.position}
+          focus={focus}
+          view={view}
+          roll={roll}
+          content={content}
+        />
         {children}
       </Bounds>
       {outside}
