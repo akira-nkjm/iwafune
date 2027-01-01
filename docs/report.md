@@ -97,7 +97,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 |---|---|
 | `#mass-table()` | Items per subsystem with quantity, unit mass, mass, growth and mass with growth; subtotals; total; limit; margin; propellant and wet total when counted |
 | `#mode-power-table()` | Components by modes (mean power without growth margin, with the state and time fraction under it); totals per mode without and with growth margin; eclipse totals when they differ; peak |
-| `#power-channels(unit: auto)` | One table per power unit (`unit: "PCDU"` picks one): a row per output channel with the voltage (regulated or not), the connected parts, the nominal and maximum power and the remarks. [Details](#power-channels) |
+| `#power-channels(unit: auto)` | A table per power unit (`unit: "PCDU"` picks one): a row per output channel with the voltage (regulated or not), the connected parts, the nominal and maximum power and the remarks. [Details](#power-channels) |
 | `#link-budget(link: auto)` | An input table and a result table per link × station (`link: "<name>@<station>"` picks one). The caption names the link, its direction, the station, the band name and the frequency. The ground power flux density and its limit are in dBW/m² (per reference bandwidth); the margin is in dB |
 | `#thermal-result(case: auto)` | Nodes by the steady-state cases (hot, cold, …) with min, max over the cases, the allowable range (operating, else the first kind) and the node's verdict |
 | `#thermal-history(case: auto)` | Figure: all node temperatures on one axis, eclipse bands (from `power.orbit_generation` of the same case), the allowable ranges as dashed lines (the operating range, else the first kind the node has; the legend names the kind used) |
