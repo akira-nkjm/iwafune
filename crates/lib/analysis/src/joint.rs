@@ -7,13 +7,14 @@
 //!   蝕の間も幾何のとおりに追う（太陽方向は日照率に関わらず時系列に入っている）。
 //! - `Fixed`: 一定の角度。
 //! - 駆動の角速度の上限（`max_rate`。任意）があれば、追尾の角度は 1 つ前のサンプルの角度から `max_rate × 経過時間` までしか動かない
-//!   （[`SolarJointLaw::step`]）。上限が無ければいつも理想の角度に追い付く。最初のサンプルは追い付いた状態から始める。
+//!   （[`SolarJointLaw::step`]）。上限が無ければいつも理想の角度に追い付く。範囲が 1 回転を超えるなら、
+//!   同じ向きになる範囲内の角度のうち、1 つ前の角度に最も近いものを目標にする。最初のサンプルは追い付いた状態から始める。
 //!
 //! 関節が連鎖するとき（[`JointChain`]）は、親の姿勢で子の軸・支点・向ける方向を動かしながら、親から子へ合成する。
 
 use crate::spec::{AnalysisError, Channel, ChannelKind};
 use sat_astro::math::Vec3;
-use sat_astro::math::joint::{RigidMotion, align_angle, clamp_angle, wrap_half_turn};
+use sat_astro::math::joint::{RigidMotion, align_angle, clamp_angle, nearest_turn, wrap_half_turn};
 use sat_units::typed::{Angle, AngularVelocity, Qty};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -75,6 +76,7 @@ pub(crate) struct JointStep {
 impl SolarJointLaw {
     /// 1 つ前の角度 `previous` から `dt` [s] 後の角度。**角速度の上限を掛けるのはここだけ**（電源・影・熱・センサの視野が共有する）。
     /// `dt` が `None`（最初のサンプル）なら、上限によらず則の求める角度。範囲があれば範囲の中だけを通り、無ければ近いほうの向きに回る。
+    /// 上限のある関節の範囲が 1 回転を超えるなら、同じ向きになる角度のうち `previous` に近いほうへ回る。
     /// 一定の角度の則には上限を掛けない。
     pub(crate) fn step(
         &self,
@@ -91,13 +93,19 @@ impl SolarJointLaw {
         let (Some(rate), Some(dt), Self::SunTracking { .. }) = (drive.max_rate, dt, self) else {
             return caught_up;
         };
+        let target = drive.range.map_or(target, |r| {
+            nearest_turn(target, previous, r.min.value(), r.max.value())
+        });
         let to_target = match drive.range {
             Some(_) => target - previous,
             None => wrap_half_turn(target - previous),
         };
         let reach = rate.value() * dt.max(0.0);
         if to_target.abs() <= reach {
-            return caught_up;
+            return JointStep {
+                angle: target,
+                lag: 0.0,
+            };
         }
         let moved = previous + reach.copysign(to_target);
         JointStep {

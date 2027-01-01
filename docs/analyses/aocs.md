@@ -197,7 +197,7 @@ The limb angle is below the 0.4363323 rad exclusion, so every sample is flagged.
 - The Sun and a natural satellite (the Moon) are points, the limb and a parent (the Earth around the Moon) are spheres, and the directions come from the ephemeris. The Moon is not given a disc, to keep results for Earth orbits unchanged (its radius is about 0.26°).
 - Only the Earth and the Moon are checked as other bright bodies. Large moons of other planets, and the planets seen from the Sun, are not.
 - Structure obstruction is not modelled here.
-- A joint has the angle of its law at every sample. The time a drive needs to reach the angle is not modelled.
+- A joint without `max_rate` has the angle of its law at every sample: the time its drive needs to reach the angle is not modelled. A tracking joint with `max_rate` moves from the angle of the previous sample by at most that rate times the elapsed time, and starts at the angle of its law.
 
 ### Verification and source
 
