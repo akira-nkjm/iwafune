@@ -681,6 +681,8 @@ fune set conditions.orbit.source table
 
 ネットは電気的な接続です。ネットには種類（`power`、`data`、`rf`）と、レール電圧などの任意のフィールドがあります。
 
+`--regulated false` は、公称のレール電圧はあっても安定化されていない電圧をそのまま配る出力に付けます。`--note "<文>"` は補足を書きます。どちらも `fune report export` の電源のチャンネルの表に出ます。
+
 負のレール電圧は `--rail "-5 V"` のように指定できます。`net add`、`net replace`、`net set` では、`--source` と `--master` のポート参照の前後にある空白を取り除きます。
 
 ```console
@@ -914,7 +916,7 @@ $ fune report export --out exports/report
 |---|---|
 | `--out <DIR>` | 出力先のディレクトリ。既定はプロジェクトのルート下の `exports/report` です |
 | `--case <ID>` | ケースに依存する項目を書き出す解析ケース。複数なら繰り返します。省くと、解析の既定のケースを 1 回使います |
-| `--item <NAME>` | 書き出す項目: `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`orbit`、`ground-track`、`joints`。複数なら繰り返します。省くとすべての項目です（`ground-track` は、フェーズ（フェーズが無い設計は設計の軌道）が地球か月のまわりを回るときと、軌道が 1 つも作れないときだけ、`joints` は、設計に関節を持つ部品があるときだけ） |
+| `--item <NAME>` | 書き出す項目: `mass`、`mode-power`、`power-channels`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`orbit`、`ground-track`、`joints`。複数なら繰り返します。省くとすべての項目です（`ground-track` は、フェーズ（フェーズが無い設計は設計の軌道）が地球か月のまわりを回るときと、軌道が 1 つも作れないときだけ、`power-channels` は、電源のネットに給電する部品か、空きの電源のポートを持つ PCDU があるときだけ、`joints` は、設計に関節を持つ部品があるときだけ） |
 | `--lang <ja\|en>` | 見出し、図表のキャプション、注記の言語。既定は `en` です |
 
 ```console
@@ -943,6 +945,18 @@ $ fune geometry export --out exports/geometry.json
 | `--configuration <ID>` | この形態の配置で書き出します。省くと部品自身の姿勢を使います |
 
 形式は仮の版です。[形状データの書き出し](../geometry.md)で説明しています。
+
+## 部品の実際の形を見せる
+
+設計の `shapes/` に GLB ファイルを置き、部品にその名前を書きます。配置のページは、箱の代わりにその形を描きます。
+
+```bash
+fune geometry shape stt.glb                                 # check shapes/stt.glb
+fune set STT.shape_file stt.glb
+fune set STT.shape_file_rotation "0 0 90 deg"               # only if its axes differ from the part's
+```
+
+解析はこのファイルを使いません。決まりは[モデルの文書](../model.md)の「形状ファイル」にあります。
 
 ## データセット
 
@@ -1141,6 +1155,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune budget mass\|power\|data` | バジェット（`--case`、`--ops`） |
 | `fune report export` | Typst 文書向けの報告書の表と図（`--out`、`--case`、`--item`、`--lang`） |
 | `fune geometry export` | 外部ツール向けの部品の形状データの JSON（`--out`、`--configuration`） |
+| `fune geometry shape <FILE>` | `shapes/` の形状ファイルを確かめる。`--out` で写す |
 | `fune data status\|fetch\|space-weather` | 外部データ（天体暦、宇宙天気、放射線データ） |
 | `fune self-update` | このバイナリを最新のリリースで置き換えます（`--check`、`--version`） |
 | `fune skill show\|install` | `fune` の使い方を AI エージェントに教える指示文を表示、インストールします |

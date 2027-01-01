@@ -27,7 +27,7 @@ export function toggleHidden(hidden: ReadonlySet<string>, ids: readonly string[]
   return next;
 }
 
-/** 補助の表示の種類（視野の円錐・噴流の円錐・原点の軸・地面の格子・画面隅の軸・太陽の矢印・枠線だけの表示）。太陽の矢印は太陽方向を渡したときだけ出す（`sunHelper`） */
+/** 補助の表示の種類（視野の円錐・噴流の円錐・原点の軸・地面の格子・画面隅の軸・太陽の矢印・枠線だけの表示・形状ファイル）。太陽の矢印は太陽方向を渡したときだけ出す（`sunHelper`） */
 export const SCENE_HELPERS = [
   "fov",
   "plume",
@@ -36,6 +36,7 @@ export const SCENE_HELPERS = [
   "gizmo",
   "sun",
   "wireframe",
+  "shapes",
 ] as const;
 export type SceneHelper = (typeof SCENE_HELPERS)[number];
 /** 円錐の表示の種類 */
@@ -52,6 +53,8 @@ export const DEFAULT_SCENE_HELPERS: SceneHelpers = {
   sun: false,
   // 枠線だけの表示（すべての部品の面をほぼ透明にして、中の配置を見通す）は、押したときだけ
   wireframe: false,
+  // 形状ファイルのある部品は、箱の代わりにその形で描く
+  shapes: true,
 };
 
 /**
@@ -65,9 +68,9 @@ export const HEAT_SCENE_HELPERS: SceneHelpers = {
   sun: true,
 };
 
-/** 切り替えのボタンに出す補助の種類: 太陽の矢印は、太陽方向があるときだけ */
-export function visibleHelpers(hasSun: boolean): readonly SceneHelper[] {
-  return hasSun ? SCENE_HELPERS : SCENE_HELPERS.filter((k) => k !== "sun");
+/** 切り替えのボタンに出す補助の種類: 太陽の矢印は太陽方向があるとき、形状は形状ファイルを持つ部品があるときだけ */
+export function visibleHelpers(hasSun: boolean, hasShapes = false): readonly SceneHelper[] {
+  return SCENE_HELPERS.filter((k) => (k !== "sun" || hasSun) && (k !== "shapes" || hasShapes));
 }
 
 /** 組（`ids`）だけが見えていて、ほかの描ける部品（`placed` の残り）がすべて隠れているか */

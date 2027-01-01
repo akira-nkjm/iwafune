@@ -1,14 +1,14 @@
 import { Edges, Grid, Line, TransformControls } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { invalidate, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Material, Mesh } from "three";
+import type { BufferGeometry, Material, Mesh } from "three";
 import { ArrowHelper, Color, DoubleSide, Quaternion, Vector3 } from "three";
 import type { RollRequest } from "@/kit/scene3d/CameraMover";
 import { SceneShell } from "@/kit/scene3d/SceneShell";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Scheme, toneHexFor, uiHexFor } from "@/lib/tone";
-import { PoseEpochs, restoreIfCurrent } from "./placement-revert";
+import { PoseEpochs, restoreIfCurrent, restoreIfUnmoved } from "./placement-revert";
 import {
   type Axis3D,
   axisColor,
@@ -24,10 +24,16 @@ import {
   type sceneDimensions,
   type V3,
 } from "./scene";
+import { boundsKey } from "./shape-file";
 import { DEFAULT_SCENE_HELPERS, type FocusRequest, type SceneHelpers } from "./visibility";
 
 /** 押してから離すまでにこれより動いたらドラッグ（視点の操作）とみなし、クリックにしない [px] */
 const CLICK_SLOP_PX = 4;
+
+const NO_SHAPES: ReadonlyMap<string, BufferGeometry> = new Map();
+
+/** 縁の線を引く形状の三角形の数の上限（縁の検出は三角形の数に比例して画面を止めるので、細かい形状は面だけ描く） */
+const EDGE_TRIANGLES = 100_000;
 
 export type TransformMode = "translate" | "rotate";
 
@@ -39,7 +45,14 @@ export interface SceneEdit {
   /** 編集の対象の形態（無ければ空）。替わったら、前の形態で出した保存の失敗では箱を戻さない */
   scope: string;
   /** 動かし終えた箱の機体座標の位置 [m] と姿勢 [w, x, y, z] */
-  onPlace: (id: string, position: V3, orientation: Q4, onFailed: () => void) => void;
+  onPlace: (
+    id: string,
+    position: V3,
+    orientation: Q4,
+    onFailed: () => void,
+    /** 保存と、そのあとの設計の読み直しが終わったとき */
+    onSaved: () => void,
+  ) => void;
 }
 
 /**
@@ -62,6 +75,7 @@ export function Scene3D({
   roll = null,
   cones = [],
   sun = null,
+  shapes = NO_SHAPES,
 }: {
   boxes: Box3D[];
   dimensions: ReturnType<typeof sceneDimensions>;
@@ -83,6 +97,8 @@ export function Scene3D({
   cones?: Cone3D[];
   /** 太陽の矢印（機体座標系の方向で、原点から描く。無ければ描かない。出し入れは呼び出し側が `helpers.sun` で決める） */
   sun?: SunArrow | null;
+  /** 形状ファイルで描く部品（部品座標。`helpers.shapes` のときだけ、箱の代わりに描く） */
+  shapes?: ReadonlyMap<string, BufferGeometry>;
   /** ホームポジションに戻す依頼（押した回数。0 は依頼なし）。増えるたびに初めの向きへ戻し、全体が収まるまで引く */
   home?: number;
   /** ボタンからの拡大・縮小の依頼（`ViewInput3D`）。無ければ依頼なし */
@@ -115,8 +131,14 @@ export function Scene3D({
       new Map(boxes.map((b) => [b.id, JSON.stringify([b.position, b.orientation])])),
     );
   }, [scope, savedPoses]);
+  // 保存済みの姿勢の今の値（ドラッグの保存が終わったときに、あとから読む）
+  const latest = useRef(boxes);
+  useEffect(() => {
+    latest.current = boxes;
+  }, [boxes]);
   const ids = new Set(boxes.map((b) => b.id));
   // 選んだ部品があれば、ほかの部品を淡く描く
+  const shapeOf = (b: Box3D) => (helpers.shapes ? shapes.get(b.id) : undefined);
   const dimmed = (id: string) => selected !== null && ids.has(selected) && id !== selected;
   return (
     // 枠（Canvas・照明・視点の操作・ビューキューブ）は `kit/scene3d/SceneShell`。ここは箱と、箱に付くものを渡す
@@ -130,6 +152,7 @@ export function Scene3D({
       zoom={zoom}
       roll={roll}
       focus={focus}
+      content={helpers.shapes ? boundsKey(shapes) : ""}
       gizmo={helpers.gizmo}
       onPointerDown={(e) => {
         pressed.current = { x: e.clientX, y: e.clientY, handle: handlePressed.current };
@@ -202,13 +225,25 @@ export function Scene3D({
                 // 掴んで離しただけ（動いていない）なら書かない。押すだけで配置の変更が保存されないように
                 if (from?.p.equals(p) && from.q.equals(q)) return;
                 // 弾かれたら（検証エラーなど）mesh を掴む前へ戻す。props の再適用では戻らない
-                const failed = { p: p.clone(), q: q.clone() };
+                const placed = { p: p.clone(), q: q.clone() };
                 const id = selected;
                 const requested = epochs.current.of(id);
                 const restore = () =>
                   from &&
-                  restoreIfCurrent(() => epochs.current.of(id), requested, target, failed, from);
-                edit.onPlace(selected, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z], restore);
+                  restoreIfCurrent(() => epochs.current.of(id), requested, target, placed, from);
+                // 読み直しが届く前に元に戻すと、保存済みの姿勢は前に描いたときと同じになり、props は当て直されない。
+                // 保存が終わったら、動かした先に残った mesh を保存済みの姿勢へ合わせる（読み直しの描画が済むよう 1 コマ待つ）
+                const sync = () =>
+                  requestAnimationFrame(() => {
+                    const saved = latest.current.find((b) => b.id === id);
+                    if (!saved) return;
+                    restoreIfUnmoved(target, placed, {
+                      p: new Vector3(...saved.position),
+                      q: new Quaternion(...xyzw(saved.orientation)),
+                    });
+                    invalidate();
+                  });
+                edit.onPlace(id, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z], restore, sync);
               }}
             />
           )}
@@ -221,7 +256,7 @@ export function Scene3D({
           name={b.id}
           ref={b.id === selected ? setTarget : undefined}
           position={b.position}
-          quaternion={[b.orientation[1], b.orientation[2], b.orientation[3], b.orientation[0]]}
+          quaternion={xyzw(b.orientation)}
           onClick={(e) => {
             e.stopPropagation();
             // つまみの押下と、視点を回す・動かすドラッグの終わりはクリックとして扱わない（選択が奥へ移ったり外れたりしないように）
@@ -235,7 +270,7 @@ export function Scene3D({
             onSelect(pickBox(hits, selected));
           }}
         >
-          {b.sized ? <PartGeometry box={b} /> : <octahedronGeometry args={[b.size[0] / 2]} />}
+          <PartGeometry box={b} shape={shapeOf(b)} />
           <meshStandardMaterial
             {...boxMaterial(
               b,
@@ -245,7 +280,9 @@ export function Scene3D({
               helpers.wireframe,
             )}
           />
-          {b.sized && b.shape === "sphere" ? (
+          {triangles(shapeOf(b)) > EDGE_TRIANGLES ? null : !shapeOf(b) &&
+            b.sized &&
+            b.shape === "sphere" ? (
             // 球面は辺の検出では線が出ないので、断面の輪で輪郭を描く
             ellipsoidRings(b.size).map((points) => (
               <Line
@@ -287,6 +324,11 @@ export function Scene3D({
   );
 }
 
+/** 姿勢 [w, x, y, z] を three の並び [x, y, z, w] にする */
+const xyzw = ([w, x, y, z]: Q4): Q4 => [x, y, z, w];
+
+const triangles = (g: BufferGeometry | undefined) => (g?.getAttribute("position").count ?? 0) / 3;
+
 /** 日陰のときの太陽の矢印の不透明度（消さずに薄く描き、向きは読めるようにする） */
 const SUN_ECLIPSE_OPACITY = 0.25;
 
@@ -295,8 +337,16 @@ const SUN_ECLIPSE_OPACITY = 0.25;
  * 場面は機体座標系なので変換は要らない）。ArrowHelper は 1 つ作って、時刻が進むたびに向きと色だけ更新する（再生中に作り直さない）。
  * 全体を収める範囲（Bounds）には入れない。クリックの当たりには数えない。
  */
-/** 部品の形（箱・円柱・球）のジオメトリ。寸法が替わったときだけ作り直し、古いものは捨てる */
-function PartGeometry({ box }: { box: Box3D }) {
+/** 部品のジオメトリ: 形状ファイルがあればその形、大きさがあれば箱・円柱・球、無ければ取付点の印（ひし形） */
+function PartGeometry({ box, shape }: { box: Box3D; shape: BufferGeometry | undefined }) {
+  // 形状は `useShapeFiles` が持ち、そこで捨てる（ここで外れても捨てない）
+  if (shape) return <primitive object={shape} attach="geometry" dispose={null} />;
+  if (!box.sized) return <octahedronGeometry args={[box.size[0] / 2]} />;
+  return <EnvelopeGeometry box={box} />;
+}
+
+/** 外接する箱の中の形（箱・円柱・球）のジオメトリ。寸法が替わったときだけ作り直し、古いものは捨てる */
+function EnvelopeGeometry({ box }: { box: Box3D }) {
   const [x, y, z] = box.size;
   const geometry = useMemo(
     () => bodyGeometry(box.shape, box.axis, [x, y, z]),
