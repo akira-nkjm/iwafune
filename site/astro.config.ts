@@ -71,9 +71,6 @@ export default defineConfig({
         "./src/styles/starlight-theme.css",
         "./src/styles/prose.css",
       ],
-      components: {
-        Head: "./src/components/Head.astro",
-      },
       expressiveCode: {
         themes: ["github-dark", "github-light"],
         styleOverrides: {

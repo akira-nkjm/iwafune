@@ -188,6 +188,10 @@ pub(super) fn design(
         return Err(AnalysisError::InvalidInput("No solar panels".into()));
     }
     input.array.validate()?;
+    input
+        .mode_joint_laws
+        .values()
+        .try_for_each(|laws| input.array.validate_laws(laws))?;
     let mut array = input.array.clone();
     array.solar_flux = Some(input.array.flux(Some(used.sun_distance.value())));
     array.conversion_efficiency = None;
