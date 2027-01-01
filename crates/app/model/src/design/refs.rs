@@ -75,6 +75,23 @@ impl Design {
         }
     }
 
+    /// 部品の関節の則を上書きするモードと形態。
+    pub fn joint_override_refs(&self, id: &str) -> Vec<RefSite> {
+        let modes = self.modes.values().filter(|m| m.joint.contains_key(id));
+        let configurations = self
+            .configurations
+            .values()
+            .filter(|c| c.joint.contains_key(id));
+        modes
+            .map(|m| RefSite::ModeJoint {
+                mode: m.id.to_string(),
+            })
+            .chain(configurations.map(|c| RefSite::ConfigurationJoint {
+                configuration: c.id.to_string(),
+            }))
+            .collect()
+    }
+
     fn part_refs(&self, id: &str) -> Vec<RefSite> {
         let mut out: Vec<RefSite> = self
             .modes
@@ -92,6 +109,7 @@ impl Design {
                     configuration: c.id.to_string(),
                 }),
         );
+        out.extend(self.joint_override_refs(id));
         for net in self.nets.values() {
             for (end, port) in [(NetEnd::Source, &net.source), (NetEnd::Master, &net.master)] {
                 if let Some(port) = port.as_ref().filter(|p| p.part == id) {

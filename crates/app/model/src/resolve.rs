@@ -66,7 +66,7 @@ pub struct ResolvedPart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub root_pose: Option<PoseSi>,
-    /// 1 軸の関節（部品自身の `[joint]`。SI。無ければ None）。形態は姿勢を置き換えるだけで、関節は基準と同じ
+    /// 1 軸の関節（部品自身の `[joint]`。SI。無ければ None）。形態の解決結果では、則がその形態のもの（`Design::joint_in`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub joint: Option<JointSi>,
