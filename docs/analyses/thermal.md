@@ -57,7 +57,7 @@ What temperature does each node reach under orbit-averaged heating, and how much
 | Plate cells, conductivity | $n_u,n_v,k$ | 1, 1, W/(m·K) | `analysis.thermal.subdivide.<part>.u`, `.v`, `size`, `material`, `analysis.structure.material.<name>.thermal_conductivity` | Unsplit. All required to split |
 | Surface area, normal, optics | $A,\hat{\mathbf n},\alpha,\epsilon$ | m², 1, 1, 1 | `area`, `normal`, `count`, `absorptivity`, `emissivity`, or `analysis.thermal.surface.<part>.<coating>` and `analysis.thermal.coating.<coating>.absorptivity`, `.emissivity` | Required for surfaces |
 | Box obscuration | $\ell,c,F_{ab},e$ | 1 | `analysis.thermal.shadowing`, part `size` and placement | Enabled when boxes exist |
-| Joint of a surface or shadow box | $\theta$ | rad | `[joint]` on the part or a mount ancestor, with the law of the configuration, else of the condition's mode ([model.md §7.12](../model.md)) | Written pose without a joint |
+| Joint of a surface or shadow box | $\theta$ | rad | `[joint]` on the part or a mount ancestor, with the law of the configuration, else of the condition's mode, else of the part ([model.md §7.12](../model.md)) | Written pose without a joint |
 | Conduction | $G_{ij},h$ | W/K, W/(m²·K) | `analysis.thermal.contact_conductance`, `.conductive.<node>.<node>`, `.contact_conductance_per_area` | Mount value required, others optional |
 | Radiation exchange | $E_{ij}$ | m² | `analysis.thermal.radiative_coupling`, `.radiative.<node>.<node>`, `.enclosure.emissivity`, `.view_factors.emissivity` | None unless written |
 | Environment | $S,a,I,\beta$ | W/m², 1, W/m², rad | `analysis.thermal.case.<id>.solar_flux`, `.albedo`, `.planet_ir`, `.beta`, `.preset`, orbit, mode attitude | Condition and orbit required |
