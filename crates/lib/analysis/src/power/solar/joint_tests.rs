@@ -289,6 +289,30 @@ fn a_joint_with_a_range_goes_back_through_its_range() {
     assert_close(&angles_along(joint, &steps), &[170.0, 0.0, -169.0, -170.0]);
 }
 
+/// 1 回転を超えて回れる関節（±270°）は、180° をまたいでもそのまま進む: 179° から太陽の −179° へは 181° へ 2° 回る。
+/// 同じ向きの角度が範囲に無くなれば（280° → −80°）、範囲の中を戻る。
+#[test]
+fn a_range_wider_than_a_turn_goes_on_past_half_a_turn() {
+    let joint = SolarJoint {
+        range: Some(SolarJointRange {
+            min: angle(deg(-270.0)),
+            max: angle(deg(270.0)),
+        }),
+        ..limited(1.0)
+    };
+    let steps = [
+        (0.0, 179.0),
+        (1.0, -179.0),
+        (2.0, -179.0),
+        (90.0, -91.0),
+        (190.0, -80.0),
+    ];
+    assert_close(
+        &angles_along(joint, &steps),
+        &[179.0, 180.0, 181.0, 269.0, 169.0],
+    );
+}
+
 /// 上限が太陽の動きより速ければ、上限の無い関節と同じ角度（ビットまで）。
 #[test]
 fn a_fast_enough_rate_changes_nothing() {
