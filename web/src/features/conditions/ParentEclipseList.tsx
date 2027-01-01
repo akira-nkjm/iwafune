@@ -5,7 +5,7 @@ import { Formatted } from "@/quantity/Formatted";
 
 /**
  * 中心天体のほかの天体の影を含む蝕（月周回なら地球、地球周回なら月の影）の一覧。探索と時間の計算は API（`parent_shadow`）。
- * ここは並べるだけで、影を落とした天体の名前は語彙（`central_body`）から引く。その天体が無い軌道（惑星の周回）では何も出さない。
+ * ここは並べるだけで、影を落とした天体の名前は語彙（`central_body`）から引く。その天体が無い軌道（地球以外の惑星の周回）では何も出さない。
  */
 export function ParentEclipseList({ output }: { output: EclipseSeasonOutput }) {
   const m = useT().conditions;

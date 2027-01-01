@@ -86,7 +86,7 @@ const labels: Record<string, string> = {
   epoch: "日付（UTC）",
   parent_shadow: "ほかの天体による蝕",
   scan_step: "探索の走査の刻み",
-  parent_umbra: "親の本影の中の時間",
+  parent_umbra: "ほかの天体の本影の中の時間",
   shadowed_by: "影を落とした天体",
   umbra: "本影の時間",
   penumbra: "半影の時間",

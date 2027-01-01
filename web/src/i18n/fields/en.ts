@@ -88,7 +88,7 @@ const labels: Record<string, string> = {
   epoch: "Date (UTC)",
   parent_shadow: "Eclipses by another body",
   scan_step: "Search scan step",
-  parent_umbra: "Time in the parent's umbra",
+  parent_umbra: "Time in the other body's umbra",
   shadowed_by: "Shadowed by",
   umbra: "Umbra duration",
   penumbra: "Penumbra duration",

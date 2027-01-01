@@ -292,7 +292,7 @@ How the beta angle and the time in umbra and penumbra change over the mission, a
 
 ### Equations
 
-On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored). The per-date table counts the shadow of the central body only; the shadow of another body (the Earth for a Moon orbit, the Moon for an Earth orbit) is searched separately ("Eclipses by another body"). An orbit about a planet has no other shadowing body.
+On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored). The per-date table counts the shadow of the central body only; the shadow of another body (the Earth for a Moon orbit, the Moon for an Earth orbit) is searched separately ("Eclipses by another body"). An orbit about a planet other than the Earth has no other shadowing body.
 
 The season is sampled at $\Delta t$ from 0 to $T$. On each date, $\beta$ comes from (4) using the orbit in effect. The in-orbit search scans the signed disc-overlap margins from (3) and refines their extrema and contacts. The nominal scan interval is $\max(5\ \mathrm{s},P/1200)$, reduced for a fast periapsis. Bisection narrows each contact to a 1 µs time bracket.
 

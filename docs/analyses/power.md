@@ -618,11 +618,12 @@ The mission is one year. The longest eclipse is on 2027-06-02 at $\beta=0.2817$ 
 | $C_\mathrm{req}=18.72275\times2116.62/(0.30\times0.97)$ | (15) | 136 181.6 J |
 | $P_\mathrm{ref}=1361\times0.295\times0.88\times0.229414=81.056$ W (0.229414 m² is the sum of $A_ik_i$); $\rho=81.056/0.29896\times0.296118$ ($A_\mathrm{des}=0.29896$ m², $k_\mathrm{inc}=0.296118$, which includes the tracking paddle) | (14) | 80.286 W/m² |
 | $A_\mathrm{req}=39.036/80.286$ | (15) | 0.4862 m² (program `smad`: 0.48622 m², 136 181.63 J) |
-| Time-series branch, same mode, longest-eclipse day (2027-06-02, also the smallest $\beta$ and $\lvert\beta\rvert$) | (13) | 0.1552389 m² and 96 584.61 J |
-| The other candidate, the largest $\beta$ (2028-02-10, $\beta=0.4540$ rad, eclipse 2061.3 s) | (13) | 0.1373141 m² and 91 778.11 J |
-| Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.926 for the area, +0.677 for the capacity |
+| Time-series branch, same mode, longest-eclipse day (2027-06-02, also the smallest $\beta$ and $\lvert\beta\rvert$) | (13) | 0.1552388 m² and 96 584.47 J |
+| The same mode, the day of the largest $\beta$ (2028-02-10, $\beta=0.4540$ rad, eclipse 2061.3 s) | (13) | 0.1373141 m² and 91 779.67 J |
+| The day of the longest eclipse involving the Moon's shadow (2027-08-02, $\beta=0.3343$ rad, eclipse 2102.8 s), over the sequence of operations | (13) | 111 455.79 J; it does not size the array |
+| Margins on the `time_series` basis (installed 0.29896 m², 162 000 J) | — | +0.926 for the area, +0.453 for the capacity |
 
-The `DOWNLINK` mode points to the nadir and the demo panels are body-mounted, so most of the panel area looks along the orbit normal and more beta angle means more generation and a shorter eclipse: the longest-eclipse day needs the most area and the most energy, and sets both. A panel that faces the zenith generates $\propto\cos\beta$ on every day, and then the day of the largest $\lvert\beta\rvert$ sets the array (the test `the_day_of_the_largest_beta_sizes_a_zenith_panel`).
+The `DOWNLINK` mode points to the nadir and the demo panels are body-mounted, so most of the panel area looks along the orbit normal and more beta angle means more generation and a shorter eclipse: the longest-eclipse day needs the most area and sets the array. The battery is set by 2027-08-02: the Moon's shadow takes generation away in sunlight, the battery starts the next eclipse by the Earth before it is full again, and it goes deeper than on the longest-eclipse day. A panel that faces the zenith generates $\propto\cos\beta$ on every day, and then the day of the largest $\lvert\beta\rvert$ sets the array (the test `the_day_of_the_largest_beta_sizes_a_zenith_panel`).
 
 With the SMAD values the area margin would be −0.385, because SMAD assumes a round trip of $X_\mathrm{e}=0.6$ (against $0.95\times0.97$ in the battery model) and adds the eclipse energy to the array requirement.
 

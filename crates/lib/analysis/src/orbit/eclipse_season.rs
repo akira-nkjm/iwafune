@@ -91,7 +91,7 @@ pub struct EclipseSeasonOutput {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maneuvers: Vec<String>,
     pub series: Series,
-    /// もう 1 つの天体（月周回なら地球、地球周回なら月）の影を含む蝕の探索の結果。中心天体しか影を落とさない軌道（惑星の周回）では出さない
+    /// もう 1 つの天体（月周回なら地球、地球周回なら月）の影を含む蝕の探索の結果。中心天体しか影を落とさない軌道（地球以外の惑星の周回）では出さない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_shadow: Option<ParentShadowSearch>,
 }

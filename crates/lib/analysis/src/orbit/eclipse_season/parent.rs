@@ -54,7 +54,7 @@ pub struct ParentShadowSearch {
     pub longest: Option<ParentEclipse>,
 }
 
-/// `orbit` の元期から `span_s` 秒の間の、親の天体の影を含む蝕を探す。中心天体しか影を落とさない軌道（惑星の周回）は `None`。
+/// `orbit` の元期から `span_s` 秒の間の、親の天体の影を含む蝕を探す。中心天体しか影を落とさない軌道（地球以外の惑星の周回）は `None`。
 /// マヌーバで軌道が変わる場合、各期間は期間の始めの軌道で伝播する（期間の中で変わる軌道は追わない）。
 pub(super) fn search(
     history: &OrbitHistory,
