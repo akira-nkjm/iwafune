@@ -178,6 +178,17 @@ fn a_part_fed_by_two_units_is_noted_in_both_tables() {
     );
     let n = notes(table(&d, "UHF_TRX"));
     assert!(!n.contains("counted in full"), "{n}");
+
+    // 縦につながる分配器の、上流（PCDU.OUT2）と下流（UHF_TRX.OUT）の両方に直接つながる部品は注記する
+    apply(
+        &ws,
+        json!([{ "op": "set_port", "part": "HTR_CAM", "port": "AUX", "net": "P5V" }]),
+    );
+    let d = data(&export(&ws, &req()));
+    let n = notes(table(&d, "PCDU"));
+    assert!(n.contains("on each: HTR_CAM, RW_X."), "{n}");
+    let n = notes(table(&d, "UHF_TRX"));
+    assert!(n.contains("on each: HTR_CAM."), "{n}");
 }
 
 #[test]

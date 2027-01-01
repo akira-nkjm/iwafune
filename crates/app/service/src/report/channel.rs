@@ -254,12 +254,24 @@ fn notes(
 /// 分配器 `i` の負荷のうち、ほかのチャンネル（ほかの分配器のものも）の負荷にも入っている部品。
 /// どのチャンネルからいくら取るかは設計データに無い。
 /// 分配器が縦につながるとき（一方のチャンネルの先にもう一方の分配器がある）は、同じ電力の上流と下流なので数えない。
+/// ただし、2 つ以上のチャンネルに直接つながる部品は、そのチャンネルが縦につながっていても数える（上流からも下流からも給電される）。
 fn shared<'a>(
     units: &[PowerUnit],
     groups: &'a [Vec<BTreeSet<String>>],
     i: usize,
 ) -> BTreeSet<&'a str> {
-    let mut found = BTreeSet::new();
+    let feeds = || {
+        units
+            .iter()
+            .flat_map(|u| &u.channels)
+            .filter_map(|c| c.feed.as_ref())
+    };
+    let mut found: BTreeSet<&str> = groups[i]
+        .iter()
+        .flatten()
+        .map(String::as_str)
+        .filter(|id| feeds().filter(|f| f.parts.contains(id)).count() > 1)
+        .collect();
     for (c, own) in groups[i].iter().enumerate() {
         for (j, others) in groups.iter().enumerate() {
             for (d, other) in others.iter().enumerate() {
