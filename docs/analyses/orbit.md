@@ -292,7 +292,7 @@ How the beta angle and the time in umbra and penumbra change over the mission, a
 
 ### Equations
 
-On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored). The per-date table counts the shadow of the central body only; the shadow of another body (the Earth for a Moon orbit, the Moon for an Earth orbit) is searched separately, below. An orbit about a planet has no other shadowing body.
+On each sampled date the Sun is held fixed in space for one revolution, and the shadow of a spherical central body follows from (3). The calculation uses the model's own orbit (a case's `beta` and `epoch` are ignored). The per-date table counts the shadow of the central body only; the shadow of another body (the Earth for a Moon orbit, the Moon for an Earth orbit) is searched separately ("Eclipses by another body"). An orbit about a planet has no other shadowing body.
 
 The season is sampled at $\Delta t$ from 0 to $T$. On each date, $\beta$ comes from (4) using the orbit in effect. The in-orbit search scans the signed disc-overlap margins from (3) and refines their extrema and contacts. The nominal scan interval is $\max(5\ \mathrm{s},P/1200)$, reduced for a fast periapsis. Bisection narrows each contact to a 1 µs time bracket.
 
@@ -317,7 +317,7 @@ It is zero for $|\beta|\ge\arcsin(R/a)$. The conical result is 0 to 30 s from th
 
 The cost includes the geometric scan over the season, orbit propagation in candidate windows and evaluations to refine the contacts.
 
-**Candidate days.** An analysis that has to look at the worst of the season rather than a single day (`power.sizing`) takes its days from `EclipseSeasonOutput::candidates`, which is the only place that chooses them: the day of the longest eclipse (first), the days of the largest and the smallest signed beta, the day of the smallest $\lvert\beta\rvert$ (the largest $\lvert\beta\rvert$ is one of the two signed ends) and, when `parent_shadow` has an event, the longest eclipse that involves the other body. A day that fits several descriptions is one candidate that lists all its kinds. That last candidate starts at the eclipse's start, with the beta angle of the nearest sampled day. The list is a function of the output; it is not a field of it.
+**Candidate days.** An analysis that has to look at the worst of the season rather than a single day (`power.sizing`) takes its days from `EclipseSeasonOutput::candidates`, which is the only place that chooses them: the day of the longest eclipse (first), the days of the largest and the smallest signed beta, the day of the smallest $\lvert\beta\rvert$ (the largest $\lvert\beta\rvert$ is one of the two signed ends) and, when `parent_shadow` has an event, the longest eclipse that involves the other body. A day that fits several descriptions is one candidate that lists all its kinds. The candidate for the other body's eclipse starts at the eclipse's start, with the beta angle of the nearest sampled day. The list is a function of the output; it is not a field of it.
 
 ### Outputs
 
