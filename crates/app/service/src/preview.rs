@@ -27,7 +27,8 @@ pub(crate) fn draft_of(ws: &Workspace, base: &Snapshot, ops: &[Op]) -> Result<Sn
 
 /// 計画して、計画したあとの設計とファイルからスナップショットを作る（`snapshot_with` と `draft_of` の共通部分）。
 fn apply(ws: &Workspace, store: &fune_store::Snapshot, ops: &[Op]) -> Result<Snapshot> {
-    let plan = fune_ops::plan(store, ops).map_err(|e| op_error(ws, e))?;
+    let plan = fune_ops::plan_with(store, ops, fune_projection::orbit_table::check)
+        .map_err(|e| op_error(ws, e))?;
     let mut files = store.files.clone();
     fune_store::apply_changes(&mut files, &plan.changes);
     Ok(Snapshot::of(plan.design, files))

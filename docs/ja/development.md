@@ -94,6 +94,11 @@ pnpm -C web e2e
 
 目印 `<!-- flow -->` の次の表は、段のカードを横に並べた流れ（入力 → 式 → 出力 → 判定など）として表示します。列が段で、見出しの行が段の名前、各行がその段の項目です。GitHub ではふつうの表のままです。
 
+`mermaid` のフェンスは、サイトをビルドするときに SVG にします。ページに図のためのスクリプトは要りません。色は CSS の変数（`site/src/styles/prose.css` の `.diagram`）で、明るい配色と暗い配色に従います。
+描けない図があると、ファイルと行を示してビルドが止まります。ラベルの幅は、サイトの本文の書体の幅の表 `site/src/data/noto-sans-jp.font-table.json` で測ります。
+`@fontsource-variable/noto-sans-jp` を更新したら、`site/` で表を作り直します:
+`pnpm exec mermaid font-table node_modules/@fontsource-variable/noto-sans-jp/files/noto-sans-jp-latin-wght-normal.woff2 --family "Noto Sans JP Variable" --weight 400,700 -o src/data/noto-sans-jp.font-table.json`。
+
 画面の写真は、`docs/` の目印 `<!-- screenshot: /design/components — 説明 -->` が指します。写真が `site/src/assets/shots/<slug>.png`
 （日本語のページは `<slug>.ja.png`）にあれば画像を、無ければ説明の枠を出します。slug は、ルートを小文字にして、英数字以外の連続を `-` にしたものです。
 ページの特定の状態を見せるときは、写真に名前を付けます: `<!-- screenshot: /systems/power as missing-inputs — 説明 -->`。
