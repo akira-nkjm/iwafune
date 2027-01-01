@@ -3,12 +3,13 @@
 
 use super::Edits;
 use super::acknowledged;
-use super::doc::{rename_key, replace_in_array, set, string, table_opt};
+use super::doc::{rename_inline_key, rename_key, replace_in_array, set, string, table_opt};
 use crate::error::StoreError;
 use crate::layout;
 use fune_model::Design;
 use fune_model::design::{AnalysisSystem, RefSite, Referent};
 use fune_model::path::PortRef;
+use toml_edit::{Item, Value};
 
 mod defs;
 mod forget;
@@ -18,7 +19,7 @@ mod thermal;
 mod views;
 
 pub use defs::{rename_attribute, rename_kind};
-pub use forget::{forget_net, forget_part};
+pub use forget::{forget_joint, forget_net, forget_part};
 pub use records::{
     rename_case, rename_harness, rename_link, rename_maneuver, rename_net, rename_source,
 };
@@ -189,6 +190,8 @@ fn rename_at(
     match site {
         RefSite::ModeRow { .. }
         | RefSite::ConfigurationPose { .. }
+        | RefSite::ModeJoint { .. }
+        | RefSite::ConfigurationJoint { .. }
         | RefSite::NetPort { .. }
         | RefSite::HarnessPort { .. }
         | RefSite::MountOn { .. }
@@ -293,7 +296,7 @@ fn set_in(
     })
 }
 
-/// 表 `table` のキーの名前を変える。
+/// 表 `table` のキーの名前を変える（手で書かれたインライン表も、書き方を保って変える）。
 fn rename_in(
     edits: &mut Edits,
     file: &str,
@@ -302,9 +305,15 @@ fn rename_in(
     to: &str,
 ) -> Result<(), StoreError> {
     edits.edit(file, |doc| {
-        if let Some(t) = table_opt(doc, table) {
-            rename_key(t, from, to).map_err(|m| StoreError::edit(file, m))?;
+        let Some((last, parents)) = table.split_last() else {
+            return Ok(());
+        };
+        match table_opt(doc, parents).and_then(|t| t.get_mut(last)) {
+            Some(Item::Table(t)) => rename_key(t, from, to),
+            Some(Item::Value(Value::InlineTable(t))) => rename_inline_key(t, from, to),
+            _ => return Ok(()),
         }
+        .map_err(|m| StoreError::edit(file, m))?;
         Ok(())
     })
 }

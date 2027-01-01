@@ -6,7 +6,7 @@
 
 use super::Edits;
 use super::doc;
-use super::part::sync_table;
+use super::sync::sync_table;
 use crate::error::StoreError;
 use crate::profile as format;
 use serde::Serialize;
@@ -73,8 +73,8 @@ pub const MANEUVER_SECTIONS: &[&str] = &["target", "constraints", "transfer"];
 /// フェーズのファイルで見出しの表にする表（`[orbit]` と `[law.<モード>]`。docs/model.md の `phases/`）。
 pub const PHASE_SECTIONS: &[&str] = &["orbit", "law/"];
 
-/// 形態のファイルで見出しの表にする表（`[pose.<部品>]`。docs/model.md の `configurations/`）。
-pub const CONFIGURATION_SECTIONS: &[&str] = &["pose/"];
+/// 形態のファイルで見出しの表にする表（`[pose.<部品>]` と `[joint.<部品>]`。docs/model.md の `configurations/`）。
+pub const CONFIGURATION_SECTIONS: &[&str] = &["pose/", "joint/"];
 
 /// 要求のファイルで見出しの表にする最上位の表（docs/model.md の `requirements/`）。
 pub const REQUIREMENT_SECTIONS: &[&str] = &["constraint", "quantify", "verify"];

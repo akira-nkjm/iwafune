@@ -2,7 +2,9 @@
 
 use super::text::Cmd;
 use crate::op::Op;
-use fune_model::design::{Case, Harness, Joint, Maneuver, Pose, RecordValue, Source};
+use fune_model::design::{
+    Case, Harness, Joint, JointOverride, JointOverrideSite, Maneuver, Pose, RecordValue, Source,
+};
 use fune_model::value::{
     list_to_text, quantity_to_text, quaternion_to_text, range_to_text, vector_to_text,
 };
@@ -13,6 +15,9 @@ pub(super) fn record_op(op: &Op) -> Option<Vec<String>> {
         Op::SetMountPoint { part, point, pose } => mount_point(part, point, pose.as_ref()),
         Op::SetMountLoad { part, load } => mount_load(part, load.as_ref()),
         Op::SetJoint { part, joint } => joint_cmd(part, joint.as_ref()),
+        Op::SetJointOverride { part, site, joint } => {
+            joint_override_cmd(part, site, joint.as_ref())
+        }
         Op::SetCase { case } => case_cmd(case),
         Op::SetRecordField {
             record,
@@ -111,6 +116,26 @@ fn joint_cmd(part: &str, joint: Option<&Joint>) -> String {
         .flag("track", j.track.as_ref().map(vector_to_text).as_deref())
         .flag("angle", j.angle.as_ref().map(quantity_to_text).as_deref())
         .flag("range", j.range.as_ref().map(range_to_text).as_deref())
+        .done()
+}
+
+/// `fune part joint <部品> --configuration|--mode <ID> …` のコマンド。
+fn joint_override_cmd(
+    part: &str,
+    site: &JointOverrideSite,
+    over: Option<&JointOverride>,
+) -> String {
+    let cmd = Cmd::new(&["fune", "part", "joint", part]);
+    let cmd = match site {
+        JointOverrideSite::Configuration(id) => cmd.flag("configuration", Some(id)),
+        JointOverrideSite::Mode(id) => cmd.flag("mode", Some(id)),
+    };
+    let Some(o) = over else {
+        return cmd.switch("rm", true).done();
+    };
+    cmd.flag("law", Some(o.law.as_str()))
+        .flag("track", o.track.as_ref().map(vector_to_text).as_deref())
+        .flag("angle", o.angle.as_ref().map(quantity_to_text).as_deref())
         .done()
 }
 

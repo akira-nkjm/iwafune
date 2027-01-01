@@ -84,17 +84,19 @@ fn created_parts(op: &Op) -> Option<(&str, &'static str)> {
     }
 }
 
-/// 形態の `pose.<部品>` の接頭辞。
-const POSE_PREFIX: &str = "pose.";
+/// 形態の部品ごとの表（`pose.<部品>`・`joint.<部品>`）の接頭辞。
+const PART_TABLE_PREFIXES: [&str; 2] = ["pose.", "joint."];
 
-/// 形態の診断のフィールドが `pose.<部品>` か。
-fn is_pose_field(field: &str) -> bool {
-    field.len() > POSE_PREFIX.len() && field.starts_with(POSE_PREFIX)
+/// 形態の診断のフィールドが部品ごとの表なら、その接頭辞。
+fn part_table_prefix(field: &str) -> Option<&'static str> {
+    PART_TABLE_PREFIXES
+        .into_iter()
+        .find(|p| field.len() > p.len() && field.starts_with(p))
 }
 
 /// 診断の対象が持つ、型付きのエンティティの ID の場所（種類と ID。パスに出る順）。種類は [`rename_parts`] の種類と同じ語。
 /// 対象が構造で持たない（種類を決められない）ものは `None`（その診断では、種類を区別せずに写す）。
-/// 取付点名・状態名・フィールド名は、型付きの ID ではないので含めない（形態の `pose.<部品>` の部品 ID だけは含める）。
+/// 取付点名・状態名・フィールド名は、型付きの ID ではないので含めない（形態の `pose.<部品>`・`joint.<部品>` の部品 ID だけは含める）。
 fn slots_mut(target: &mut Target) -> Option<Vec<(&'static str, &mut String)>> {
     let slots = match target {
         Target::Part { id } => vec![("part", id)],
@@ -117,9 +119,11 @@ fn slots_mut(target: &mut Target) -> Option<Vec<(&'static str, &mut String)>> {
         Target::Phase { id, .. } => vec![("phase", id)],
         Target::Configuration { id, field } => {
             let mut v = vec![("configuration", id)];
-            // `pose.<部品>` の部品 ID は型付きの ID。接頭辞を外して部品 ID だけを場所にする（戻すのは [`render`]）
-            if let Some(f) = field.as_mut().filter(|f| is_pose_field(f)) {
-                f.drain(..POSE_PREFIX.len());
+            // `pose.<部品>`・`joint.<部品>` の部品 ID は型付きの ID。接頭辞を外して部品 ID だけを場所にする（戻すのは [`render`]）
+            if let Some(f) = field
+                && let Some(prefix) = part_table_prefix(f)
+            {
+                f.drain(..prefix.len());
                 v.push(("part", f));
             }
             v
@@ -147,16 +151,16 @@ fn render(target: &Target, ids: &[String]) -> String {
         for ((_, slot), id) in slots.into_iter().zip(ids) {
             slot.clone_from(id);
         }
-        // [`slots_mut`] が外した `pose.` を戻す
+        // [`slots_mut`] が外した接頭辞を戻す
         if let (
             Target::Configuration { field: Some(f), .. },
             Target::Configuration {
                 field: Some(orig), ..
             },
         ) = (&mut t, target)
-            && is_pose_field(orig)
+            && let Some(prefix) = part_table_prefix(orig)
         {
-            f.insert_str(0, POSE_PREFIX);
+            f.insert_str(0, prefix);
         }
     }
     t.to_string()
