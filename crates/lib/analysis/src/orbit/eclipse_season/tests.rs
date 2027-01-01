@@ -223,7 +223,7 @@ fn lunar_eclipse_umbra_time_is_within_the_hand_calculated_bounds() {
     })
     .unwrap();
     let search = r.parent_shadow.expect("the Moon's parent is the Earth");
-    assert_eq!(search.body, CentralBody::Earth);
+    assert_eq!(search.bodies, [CentralBody::Earth]);
     assert_eq!(search.events.len(), 1);
     let event = search.longest.clone().unwrap();
     assert_eq!(
@@ -346,7 +346,7 @@ fn earth_orbit_finds_the_moon_shadow_of_a_solar_eclipse() {
         maneuvers: None,
     };
     let search = EclipseSeason::run(&input).unwrap().parent_shadow.unwrap();
-    assert_eq!(search.body, CentralBody::Moon);
+    assert_eq!(search.bodies, [CentralBody::Moon]);
     assert!(!search.events.is_empty());
     let greatest = Epoch::parse("2027-08-02T10:07:00Z").unwrap();
     for e in &search.events {
@@ -380,7 +380,9 @@ fn earth_orbit_finds_the_moon_shadow_of_a_solar_eclipse() {
     assert!((timeline - season).abs() <= tol, "{timeline} vs {season}");
     // 途中の時刻に付け替えた軌道は、元の軌道のその時刻の状態と同じ
     let at = search.events[0].start;
-    let moved = input.orbit_at(at).unwrap().state_at(0.0).unwrap().r_eci;
+    let (before, lead) = input.orbit_before(at).unwrap();
+    assert!((lead - o.period_s()).abs() < 1e-6);
+    let moved = before.state_at(lead).unwrap().r_eci;
     let same = o.state_at(at.seconds_since(o.epoch)).unwrap().r_eci;
     assert!((moved - same).norm() < 1.0);
 }
@@ -438,38 +440,99 @@ fn lunar_orbit_has_a_parent_eclipse_candidate() {
     assert_eq!(last.parent.unwrap().end, event.end);
 }
 
+/// `first` から始め、`second` の元期に `second` へ移る推移。
+fn history_of(first: &OrbitSpec, second: &OrbitSpec) -> OrbitHistory {
+    use crate::propulsion::OrbitSegment;
+    let mut history = OrbitHistory::constant(first.clone());
+    history.segments.push(OrbitSegment {
+        start: Qty::from_raw(second.epoch.seconds_since(first.epoch)),
+        maneuver: Some("TRANSFER".into()),
+        thrusting: false,
+        estimated: false,
+        mass: None,
+        orbit: second.clone(),
+    });
+    history
+}
+
+fn assert_same_event(a: &ParentEclipse, b: &ParentEclipse) {
+    assert!(a.start.seconds_since(b.start).abs() < 1e-3);
+    assert!((a.duration.value() - b.duration.value()).abs() < 1e-3);
+    assert_eq!(a.shadowed_by, b.shadowed_by);
+}
+
 /// 低軌道から静止軌道の高さへ上げる推移では、上げたあとにだけ届く月の影を、初めから高い軌道にいたときと同じに見つける。
+/// 上げる時刻が蝕の数日前でも、探す期間の途中（蝕の 1 時間前）でも、蝕の途中でもよい。
 #[test]
 fn a_raised_orbit_finds_the_shadow_only_it_reaches() {
-    use crate::propulsion::OrbitSegment;
     let day = 86400.0;
     let span = 6.0 * day;
     let low = orbit()
         .rebased_at(Epoch::parse("2027-06-01T00:00:00Z").unwrap())
         .unwrap();
-    let mut high = low.rebased_at(low.epoch.plus_seconds(day)).unwrap();
+    let mut high = low.clone();
     high.elements.semi_major_axis = Qty::from_raw(42_164e3);
     high.elements.raan = Qty::ZERO;
-    let search = |history: &OrbitHistory, orbit: &OrbitSpec, span_s: f64| {
-        parent::search(history, orbit, span_s).unwrap().unwrap()
-    };
     // この新月（2027-06-04）の月の影は、低軌道には届かない
-    let stay = search(&OrbitHistory::constant(low.clone()), &low, span);
-    assert_eq!(stay.windows, 0);
-    let expected = search(&OrbitHistory::constant(high.clone()), &high, span - day);
+    let stay = parent::search(&OrbitHistory::constant(low.clone()), span).unwrap();
+    assert_eq!(stay.unwrap().windows, 0);
+    let expected = parent::search(&OrbitHistory::constant(high.clone()), span)
+        .unwrap()
+        .unwrap();
     assert_eq!(expected.events.len(), 1);
-    let mut history = OrbitHistory::constant(low.clone());
-    history.segments.push(OrbitSegment {
-        start: Qty::from_raw(day),
-        maneuver: Some("RAISE".into()),
-        thrusting: false,
-        estimated: false,
-        mass: None,
-        orbit: high,
-    });
-    let raised = search(&history, &low, span);
-    assert_eq!(raised.events.len(), 1);
-    let (a, b) = (&raised.events[0], &expected.events[0]);
-    assert!(a.start.seconds_since(b.start).abs() < 1e-3);
-    assert!((a.duration.value() - b.duration.value()).abs() < 1e-3);
+    let event = &expected.events[0];
+    let raise_at = |at: Epoch| {
+        let history = history_of(&low, &high.rebased_at(at).unwrap());
+        let mut found = parent::search(&history, span).unwrap().unwrap().events;
+        assert_eq!(found.len(), 1);
+        found.remove(0)
+    };
+    assert_same_event(&raise_at(low.epoch.plus_seconds(day)), event);
+    assert_same_event(&raise_at(event.start.plus_seconds(-3600.0)), event);
+    // 蝕の途中で上げると、上げた時刻から始まる
+    let middle = event.start.plus_seconds(event.duration.value() / 2.0);
+    let half = raise_at(middle);
+    assert!(half.end.seconds_since(event.end).abs() < 1e-3);
+    assert!(half.start.seconds_since(middle).abs() < 1e-3);
+}
+
+/// 蝕の途中で区間が変わっても、軌道が同じなら蝕は 1 つのまま（境界で分かれない）。
+#[test]
+fn an_eclipse_across_a_segment_boundary_stays_whole() {
+    let low = orbit()
+        .rebased_at(Epoch::parse("2027-08-02T00:00:00Z").unwrap())
+        .unwrap();
+    let span = 86400.0;
+    let whole = parent::search(&OrbitHistory::constant(low.clone()), span)
+        .unwrap()
+        .unwrap();
+    let longest = whole.longest.as_ref().unwrap();
+    let middle = longest.start.plus_seconds(longest.duration.value() / 2.0);
+    let history = history_of(&low, &low.rebased_at(middle).unwrap());
+    let split = parent::search(&history, span).unwrap().unwrap();
+    assert_eq!(split.events.len(), whole.events.len());
+    for (a, b) in split.events.iter().zip(&whole.events) {
+        assert_same_event(a, b);
+    }
+}
+
+/// 地球の周回から月の周回へ移る推移では、移ったあとは月の周回に落ちる地球の影を探す。
+#[test]
+fn a_change_of_central_body_changes_the_shadowing_body() {
+    let moon = lunar("2029-06-24T00:00:00Z", 100e3);
+    let span = 4.0 * 86400.0;
+    let expected = parent::search(&OrbitHistory::constant(moon.clone()), span)
+        .unwrap()
+        .unwrap();
+    assert!(!expected.events.is_empty());
+    let day = 86400.0;
+    let earth = orbit().rebased_at(moon.epoch.plus_seconds(-day)).unwrap();
+    let found = parent::search(&history_of(&earth, &moon), span + day)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.bodies, [CentralBody::Moon, CentralBody::Earth]);
+    assert_eq!(found.events.len(), expected.events.len());
+    for (a, b) in found.events.iter().zip(&expected.events) {
+        assert_same_event(a, b);
+    }
 }

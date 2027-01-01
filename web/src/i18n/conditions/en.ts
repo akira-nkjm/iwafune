@@ -259,7 +259,7 @@ export const conditionsEn: typeof conditionsJa = {
     eclipseApproximation:
       "The Sun is fixed within each sampled orbit. Eclipse is umbra plus penumbra; the penumbra series excludes umbra. Extrema are selected from the sampled dates.",
     parentEclipses: "Eclipses by another body",
-    parentEclipsesNone: "The shadow of this body does not reach the orbit during the mission.",
+    parentEclipsesNone: "The shadow of another body does not reach the orbit during the mission.",
     parentEclipseStart: "Start",
     parentEclipseDuration: "Eclipse",
     parentEclipseShadow: "In its shadow",

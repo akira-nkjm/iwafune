@@ -15,7 +15,7 @@ export function ParentEclipseList({ output }: { output: EclipseSeasonOutput }) {
   return (
     <div className="space-y-2">
       <h3 className="font-medium text-sm">
-        {m.parentEclipses} · {label("central_body", search.body)}
+        {m.parentEclipses} · {search.bodies.map((b) => label("central_body", b)).join(" · ")}
       </h3>
       {search.events.length === 0 ? (
         <p className="text-ink-3 text-xs">{m.parentEclipsesNone}</p>

@@ -257,7 +257,8 @@ fn an_eclipse_just_after_the_epoch_starts_the_series_at_the_epoch() {
     assert!((0.0..period).contains(&lead), "{lead}");
     assert!(
         i.season
-            .orbit_at(event.start.plus_seconds(-period))
+            .orbit
+            .rebased_at(event.start.plus_seconds(-period))
             .is_err()
     );
     let o = Sizing::run(&i).unwrap();

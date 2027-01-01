@@ -50,11 +50,14 @@ impl EclipseSeasonInput {
         }
     }
 
-    /// 季節の途中の時刻 `at` の軌道（その時刻を元期に付け替えたもの。軌道の上の位置も季節の走査と同じ）。
-    pub fn orbit_at(&self, at: Epoch) -> Result<OrbitSpec, AnalysisError> {
+    /// 季節の途中の時刻 `at` にいる軌道を、その 1 周前（軌道がその後に変わって今の軌道になったときは、変わった時刻）を元期に
+    /// 付け替えたものと、元期から `at` までの時間 [s]。軌道の上の位置は季節の走査と同じ。
+    pub fn orbit_before(&self, at: Epoch) -> Result<(OrbitSpec, f64), AnalysisError> {
         let history = self.history()?;
-        let (seg, _) = history.locate(at.seconds_since(self.orbit.epoch))?;
-        Ok(seg.orbit.rebased_at(at)?)
+        let (seg, since) = history.locate(at.seconds_since(self.orbit.epoch))?;
+        // 区間の軌道は元期から先だけで決まる（数値伝播は前へ戻れない）
+        let lead = since.clamp(0.0, seg.orbit.period_s());
+        Ok((seg.orbit.rebased_at(at.plus_seconds(-lead))?, lead))
     }
 }
 
@@ -137,7 +140,7 @@ impl Analysis for EclipseSeason {
         let shadow_step = orbit_shadow_step_s(&input.orbit);
         let mut out = summarize(points, times, step, shadow_step)?;
         out.maneuvers = used;
-        out.parent_shadow = parent::search(&history, &input.orbit, input.duration.value())?;
+        out.parent_shadow = parent::search(&history, input.duration.value())?;
         Ok(out)
     }
 }
