@@ -41,6 +41,7 @@ pub mod criteria;
 pub mod data_table;
 pub mod defs;
 pub mod joint;
+pub mod joint_in;
 pub mod launch;
 pub mod maneuver;
 mod maneuver_flyby;
@@ -80,6 +81,7 @@ pub use criteria::{
 pub use data_table::*;
 pub use defs::*;
 pub use joint::*;
+pub use joint_in::JointSource;
 pub use launch::LaunchInterface;
 pub use maneuver::*;
 pub use maneuver_flyby::ManeuverFlyby;

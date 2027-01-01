@@ -3,8 +3,10 @@
 //! 部品のファイルに書いた配置（名前の無い「基準」）への、まばらな上書き。`[pose.<部品>]` はその部品の `[pose]` を
 //! まるごと置き換える（キーごとの合成はしない。取付先と取付点は基準のまま）。書いていない部品は基準のままで、
 //! 子の部品は取付の連鎖でついて来る。どの姿勢が有効かを決めるのは [`Design::pose_in`] だけ。
+//! `[joint.<部品>]` は、その部品の関節の則を同じように置き換える（[`Design::joint_in`]）。
 //! serde の形がそのままファイルの形（`id` はファイル名から決まるので書かない）。
 
+use super::joint::JointOverride;
 use super::part::{Part, Pose};
 use crate::Design;
 use crate::id::Id;
@@ -28,6 +30,9 @@ pub struct Configuration {
     /// 部品 ID → 姿勢（その部品の `[pose]` をこの形態だけ置き換える）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pose: BTreeMap<Id<Part>, Pose>,
+    /// 部品 ID → 関節の則（その部品の `[joint]` の則をこの形態だけ置き換える。[`Design::joint_in`]）
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub joint: BTreeMap<Id<Part>, JointOverride>,
 }
 
 impl Design {

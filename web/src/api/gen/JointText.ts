@@ -29,6 +29,14 @@ angle?: string | null,
  */
 range?: string | null, 
 /**
- * 関節を外す（`--rm`。ほかの欄は書けない）
+ * 則だけをこの形態で上書きする（`--configuration`。`axis`・`range`・`mode` とは同時に書けない）
+ */
+configuration?: string | null, 
+/**
+ * 則だけをこのモードで上書きする（`--mode`。`axis`・`range`・`configuration` とは同時に書けない）
+ */
+mode?: string | null, 
+/**
+ * 関節を外す（`--rm`。則の欄は書けない）。`configuration` か `mode` があれば、その上書きだけを消す
  */
 remove: boolean, };
