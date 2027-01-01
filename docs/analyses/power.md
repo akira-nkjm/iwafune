@@ -789,7 +789,7 @@ The built-in kind `joint_drive` has the states `off`, `hold` and `driving`. A pr
 
 ### Equations
 
-The joint angle $\theta_k$ at each sample comes from the same law and rate limit as the generation (equations 6a and 6b). The travel over the span $T$ is the sum of the magnitudes, so a back-and-forth motion counts both ways, and so does the return to the other end of the `range`:
+The joint angle $\theta_k$ at each sample comes from the same law and rate limit as the generation (equations 6a and 6c). The travel over the span $T$ is the sum of the magnitudes, so a back-and-forth motion counts both ways, and so does the return to the other end of the `range`:
 
 ```math
 \Theta=\sum_k\left|\theta_k-\theta_{k-1}\right|,\qquad n=\frac{\Theta}{2\pi T}
