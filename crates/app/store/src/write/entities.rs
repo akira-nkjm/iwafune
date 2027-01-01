@@ -131,7 +131,8 @@ fn port(p: &PortRef) -> Item {
 fn net_field_item(field: &NetField) -> Option<Item> {
     match field {
         NetField::Kind(k) => Some(string(k.as_str())),
-        NetField::Label(v) | NetField::Protocol(v) => v.as_deref().map(string),
+        NetField::Label(v) | NetField::Protocol(v) | NetField::Note(v) => v.as_deref().map(string),
+        NetField::Regulated(b) => b.map(toml_edit::value),
         NetField::Source(p) | NetField::Master(p) => p.as_ref().map(port),
         NetField::Rail(q) | NetField::Limit(q) | NetField::Bitrate(q) => q.as_ref().map(quantity),
     }
