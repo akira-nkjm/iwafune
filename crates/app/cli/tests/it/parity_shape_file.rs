@@ -202,6 +202,11 @@ fn files_that_are_not_shape_files_are_refused() {
         glb_followed_by(b"\x04\0\0\0BIN\0xy"),
     )
     .unwrap();
+    std::fs::write(
+        root.join("shapes/twice.glb"),
+        glb_followed_by(b"\x04\0\0\0JSON{}  "),
+    )
+    .unwrap();
     std::fs::write(root.join("shapes/text.glb"), "solid stt").unwrap();
     std::fs::write(root.join("outside.glb"), glb()).unwrap();
     #[cfg(unix)]
@@ -255,6 +260,12 @@ fn files_that_are_not_shape_files_are_refused() {
         (
             "short.glb",
             "short.glb",
+            StatusCode::BAD_REQUEST,
+            "not a complete GLB",
+        ),
+        (
+            "twice.glb",
+            "twice.glb",
             StatusCode::BAD_REQUEST,
             "not a complete GLB",
         ),

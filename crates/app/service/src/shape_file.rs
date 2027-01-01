@@ -102,7 +102,8 @@ fn is_shape_name(file: &str) -> bool {
 }
 
 /// GLB の見出し（`glTF`・版 2・全体の長さ）が実際の長さと合い、最初のチャンクが JSON として読めて、
-/// 残りのチャンクもファイルの終わりまでちょうど収まるか。
+/// 残りのチャンクもファイルの終わりまでちょうど収まるか。JSON のチャンクが続けてあるものは、読む側によって
+/// 使うチャンクが違うので認めない。
 fn is_glb(bytes: &[u8]) -> bool {
     /// チャンクの種類 `JSON`。
     const JSON: u32 = 0x4E4F_534A;
@@ -120,10 +121,10 @@ fn is_glb(bytes: &[u8]) -> bool {
         return false;
     }
     while !rest.is_empty() {
-        let Some((_, _, next)) = split_chunk(rest) else {
-            return false;
-        };
-        rest = next;
+        match split_chunk(rest) {
+            Some((kind, _, next)) if kind != JSON => rest = next,
+            _ => return false,
+        }
     }
     true
 }

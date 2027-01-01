@@ -89,20 +89,35 @@ export async function parseShapeFile(bytes: ArrayBuffer): Promise<BufferGeometry
 }
 
 /**
- * 中身を持たないアクセサ（`bufferView` が無い。値はすべて 0 とみなされる）は、読み込むと `count` の分だけメモリを
- * 確保する。小さなファイルでいくらでも大きくできるので、読み込む前に数の合計を確かめる（中身を持つものは、
- * ファイルの大きさの上限で抑えられる）。
+ * 中身を持たないアクセサ（`bufferView` が無い。値はすべて 0 とみなされる）と、一部だけを書き換えるアクセサ（`sparse`）は、
+ * 読み込むと `count` の分だけメモリを新しく確保する。小さなファイルでいくらでも大きくできるので、読み込む前に数の合計を
+ * 確かめる（ほかのアクセサは、ファイルの中身をそのまま使う）。
  */
 function refuseHugeAccessors(glb: ArrayBuffer): void {
-  const header = 20;
-  if (glb.byteLength < header) return;
-  const length = new DataView(glb).getUint32(12, true);
-  const text = new TextDecoder().decode(new Uint8Array(glb, header, length));
-  const { accessors = [] } = JSON.parse(text) as {
-    accessors?: { bufferView?: number; count: number }[];
-  };
-  const total = accessors.reduce((n, a) => n + (a.bufferView === undefined ? a.count : 0), 0);
-  if (total > 3 * MAX_TRIANGLES) throw new ShapeFileError("too_fine");
+  for (const json of jsonChunks(glb)) {
+    const { accessors = [] } = JSON.parse(json) as {
+      accessors?: { bufferView?: number; sparse?: unknown; count: number }[];
+    };
+    const total = accessors
+      .filter((a) => a.bufferView === undefined || a.sparse !== undefined)
+      // 負の数でほかの数を打ち消させない
+      .reduce((n, a) => n + Math.max(0, a.count), 0);
+    if (total > 3 * MAX_TRIANGLES) throw new ShapeFileError("too_fine");
+  }
+}
+
+/** GLB の JSON のチャンクの中身（正しいファイルには 1 つだけ。複数あれば、どれが読まれてもよいようにすべて） */
+function jsonChunks(glb: ArrayBuffer): string[] {
+  const JSON_CHUNK = 0x4e4f534a;
+  const view = new DataView(glb);
+  const found: string[] = [];
+  // 全体の見出し 12 バイトのあとに、チャンク（長さ・種類・中身）が続く
+  for (let at = 12; at + 8 <= glb.byteLength; ) {
+    const body = new Uint8Array(glb, at + 8).subarray(0, view.getUint32(at, true));
+    if (view.getUint32(at + 4, true) === JSON_CHUNK) found.push(new TextDecoder().decode(body));
+    at += 8 + body.length;
+  }
+  return found;
 }
 
 /** すべての面を、場面の座標の三角形の並び（頂点を共有しない）に集める */
@@ -168,6 +183,18 @@ export function extentOf(geometry: BufferGeometry): V3 {
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const s = (geometry.boundingBox ?? new Box3()).getSize(new Vector3());
   return [s.x, s.y, s.z];
+}
+
+/** 形状が占める範囲の印（部品ごとの外接箱）。描く部品、ファイル、置き方のどれかが替わって、範囲が替わると変わる */
+export function boundsKey(shapes: ReadonlyMap<string, BufferGeometry>): string {
+  return [...shapes]
+    .map(([part, geometry]) => {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox ?? new Box3();
+      return [part, ...min.toArray(), ...max.toArray()].join(" ");
+    })
+    .sort()
+    .join("\n");
 }
 
 /** 形状の大きさが `size` と大きく違うか（辺のどれかが `SIZE_RATIO_LIMIT` 倍を超えて違う） */

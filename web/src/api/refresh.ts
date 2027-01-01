@@ -67,3 +67,32 @@ export function afterReload(qc: QueryClient, queryKey: QueryKey, then: () => voi
   });
   return stop;
 }
+
+/**
+ * `afterReload` で待っているものをまとめて持つ。`stop` のあとは、待っていたものも新しく頼まれたものも呼ばない
+ * （画面を離れたあとに保存が終わっても、離れた画面を動かさないため）。
+ */
+export function reloadWaiter(qc: QueryClient) {
+  const waiting = new Set<{ stop: () => void }>();
+  let stopped = false;
+  return {
+    after(queryKey: QueryKey, then: () => void): void {
+      if (stopped) return;
+      const entry = { stop: () => {} };
+      waiting.add(entry);
+      entry.stop = afterReload(qc, queryKey, () => {
+        waiting.delete(entry);
+        then();
+      });
+    },
+    stop(): void {
+      stopped = true;
+      for (const entry of waiting) entry.stop();
+      waiting.clear();
+    },
+    /** 待っている数 */
+    get size(): number {
+      return waiting.size;
+    },
+  };
+}

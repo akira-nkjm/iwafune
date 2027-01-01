@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import { afterReload } from "./refresh";
+import { afterReload, reloadWaiter } from "./refresh";
 
 const key = ["parts"];
 const client = (read: () => Promise<string>) =>
@@ -40,4 +40,29 @@ it("待つのをやめたら、読めても知らせない", async () => {
   await qc.fetchQuery({ queryKey: key });
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(then).not.toHaveBeenCalled();
+});
+
+it("まとめて待つときは、知らせたものを残さず、やめたあとは何も待たない", async () => {
+  const qc = client(async () => "old");
+  await qc.fetchQuery({ queryKey: key });
+  const waiter = reloadWaiter(qc);
+  const then = vi.fn();
+  waiter.after(key, then);
+  expect(then).toHaveBeenCalledTimes(1);
+  expect(waiter.size).toBe(0);
+  await qc.invalidateQueries({ queryKey: key });
+  waiter.after(key, then);
+  expect(waiter.size).toBe(1);
+  await qc.fetchQuery({ queryKey: key });
+  await vi.waitFor(() => expect(then).toHaveBeenCalledTimes(2));
+  expect(waiter.size).toBe(0);
+
+  await qc.invalidateQueries({ queryKey: key });
+  waiter.after(key, then);
+  waiter.stop();
+  waiter.after(key, then);
+  expect(waiter.size).toBe(0);
+  await qc.fetchQuery({ queryKey: key });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(then).toHaveBeenCalledTimes(2);
 });
