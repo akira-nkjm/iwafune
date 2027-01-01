@@ -15,7 +15,7 @@ use fune_ops::{ModeCell, Op, ViewNodePos};
 use std::collections::BTreeMap;
 
 #[path = "serde_roundtrip/samples.rs"]
-mod samples;
+pub(crate) mod samples;
 use samples::{maneuver, net, phase, requirement};
 
 /// 種類の名前（ワイルドカードを使わない。種類が増えたら見本を足す）。
@@ -109,6 +109,7 @@ fn name(op: &Op) -> &'static str {
         Op::CreateRequirement { .. } => "CreateRequirement",
         Op::SetRequirement { .. } => "SetRequirement",
         Op::RemoveRequirement { .. } => "RemoveRequirement",
+        Op::ImportTable { .. } => "ImportTable",
         Op::SetViewLayout { .. } => "SetViewLayout",
         Op::SetViewEdge { .. } => "SetViewEdge",
         Op::UnsetViewEdge { .. } => "UnsetViewEdge",
@@ -618,6 +619,7 @@ fn other_ops() -> Vec<Op> {
         Op::SetRequirement {
             requirement: requirement(),
         },
+        samples::table(),
         Op::RemoveRequirement {
             id: "R_MASS".into(),
         },
@@ -669,7 +671,7 @@ fn every_op_round_trips_through_json() {
     seen.dedup();
     assert!(seen.contains(&"SetMountLoad"), "missing mount load sample");
     seen.retain(|kind| *kind != "SetMountLoad");
-    assert_eq!(seen.len(), 92, "some op kinds have no sample: {seen:?}");
+    assert_eq!(seen.len(), 93, "some op kinds have no sample: {seen:?}");
     for op in &ops {
         let json = serde_json::to_string(op).unwrap();
         let back: Op =
