@@ -113,7 +113,10 @@ How `docs/` maps to routes:
 - A page has no front matter. The first `# H1` is the title (and is removed from the body), the first paragraph after it is the description.
 - Relative links between `.md` files become site routes (with their `#anchor`). Relative links that leave `docs/`
   (`../../crates/…`) become links to the file on GitHub (`main`). Images are served from `/docs-files/…`.
-- Math is GitHub style: `$…$`, `$$…$$` and a `math` fence (KaTeX). A `mermaid` fence is drawn in the browser, following the light and dark theme.
+- Math is GitHub style: `$…$`, `$$…$$` and a `math` fence (KaTeX). A `mermaid` fence becomes an SVG when the site is built, so the page needs no
+  script for it; its colours are CSS variables (`.diagram` in `site/src/styles/prose.css`) that follow the light and dark theme. A diagram that cannot be drawn stops the build with
+  its file and line. Labels are measured with the widths of the site's text font in `site/src/data/noto-sans-jp.font-table.json`; after an update of `@fontsource-variable/noto-sans-jp`, make it again in `site/`:
+  `pnpm exec mermaid font-table node_modules/@fontsource-variable/noto-sans-jp/files/noto-sans-jp-latin-wght-normal.woff2 --family "Noto Sans JP Variable" --weight 400,700 -o src/data/noto-sans-jp.font-table.json`.
   `> [!NOTE]` style alerts become asides.
 - A table that follows the marker `<!-- flow -->` is shown as a row of step cards (for example inputs → equations → outputs → checks):
   each column is a step, the header row names the steps and the rows are the items of each step. On GitHub it stays a plain table.

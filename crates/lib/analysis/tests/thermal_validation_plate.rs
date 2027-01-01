@@ -60,6 +60,7 @@ fn case(loads: Vec<sat_analysis::thermal::ThermalLoad>) -> ThermalSteadyCase {
         loads,
         mode_loads: None,
         heaters: Vec::new(),
+        joint_laws: Default::default(),
     }
 }
 

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 関節の角度を決める則。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SolarJointLaw {
@@ -25,6 +25,25 @@ pub enum SolarJointLaw {
     SunTracking { track: Vec3 },
     /// 一定の角度
     Fixed { angle: Qty<Angle> },
+}
+
+/// 関節の ID → 則。あるモードで有効な則が、入力の関節に書いた則と違う関節だけを入れる（ほかの関節は入力の則のまま）。
+/// どの則が有効かは入力を作る側（射影）が決める。
+pub type JointLaws = BTreeMap<String, SolarJointLaw>;
+
+/// `laws` の鍵がどれも関節の ID（`ids`）であることを確かめる。
+pub(crate) fn check_law_ids<'a>(
+    laws: &JointLaws,
+    ids: impl Iterator<Item = &'a str>,
+    kind: &str,
+) -> Result<(), AnalysisError> {
+    let ids: BTreeSet<&str> = ids.collect();
+    match laws.keys().find(|id| !ids.contains(id.as_str())) {
+        Some(id) => Err(AnalysisError::InvalidInput(format!(
+            "{kind} joint {id} has a law for a mode, but there is no such joint"
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// 動ける角度の範囲（`min < max`）。
