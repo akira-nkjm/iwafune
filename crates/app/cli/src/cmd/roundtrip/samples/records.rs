@@ -62,7 +62,9 @@ pub(in super::super) fn system_ops() -> Vec<Op> {
     net.label = Some(s("5 V rail"));
     net.source = Some(PortRef::new("PCDU", "OUT1"));
     net.rail = Some(Quantity::new(5.0, "V"));
+    net.regulated = Some(false);
     net.limit = Some(Quantity::new(2.0, "A"));
+    net.note = Some(s("Heaters only"));
     let mut bus = Net::new("CAN_X", NetKind::Data);
     bus.protocol = Some(s("CAN"));
     bus.bitrate = Some(Quantity::new(1.0, "Mbit/s"));
