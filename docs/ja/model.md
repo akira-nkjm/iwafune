@@ -389,7 +389,7 @@ flowchart LR
 | Group | 系または入れ子のフォルダ | `parts/` の下の、同名のファイルが無いディレクトリ（最上位は通常、系の ID） | なし（系の表示名は組み込みの語彙の項目です。配分は `budget/allocation.toml` にあります） |
 | Part | 製品ツリーでの使用（ElementUsage） | `parts/<…>/<ID>.toml` | 定義（カタログ / 種別）、トレードの候補、員数と冗長、取付先と相対姿勢、上書きの値、ポートが属するネット 状態ごとの値の 1 状態だけを書いても（`fune set RW_X.power.on "2 W"`）、書いていない状態はそのままです（カタログの値は、どの状態でも同じ 1 つの値のときも残り、状態ごとの出典も残ります）。 |
 | Mode | 衛星の運用モード | `modes/<ID>.toml` | 期間、部品 → {状態、時間の割合、稼働数、予備の状態}、蝕の上書き、部品ごとの関節の則（§7.12） |
-| Net | 電気的な接続（論理） | `nets/<ID>.toml` | 種類（power / data / rf）、レール電圧、供給元のポート、電流の上限、プロトコル |
+| Net | 電気的な接続（論理） | `nets/<ID>.toml` | 種類（power / data / rf）、レール電圧、安定化か非安定化か、供給元のポート、電流の上限、プロトコル、補足 |
 | Harness | ケーブルの区間（物理） | `harness/<ID>.toml` | 両端のポート、運ぶネット、電線、芯数、長さ |
 | Case | 解析ケース | `cases/<ID>.toml` | モードまたはモードの時系列、フェーズ（§7.10）、不確かさのどちら側を読むか、太陽距離（巡航）、開始時刻 `epoch`（軌道上のある日）、軌道、姿勢則、環境条件、期間 |
 | Phase | ミッションのフェーズ（初期チェックアウト、定常運用、廃棄） | `phases/<ID>.toml` | 順序、開始と終了の条件（自由記述）、期間、使うモード、任意の形態の選択と、そのフェーズを名指すケースに対する軌道とモードごとの姿勢則の上書き（§7.10） |
@@ -517,10 +517,12 @@ pub struct Net {
     pub label: Option<String>,
     pub source: Option<PortRef>,           // the power source ("PCDU.OUT3")
     pub rail: Option<Authored<Quantity>>,
+    pub regulated: Option<bool>,
     pub limit: Option<Authored<Quantity>>,
     pub protocol: Option<Symbol>,
     pub bitrate: Option<Authored<Quantity>>,
     pub master: Option<PortRef>,
+    pub note: Option<String>,
 }
 
 pub struct Harness {
@@ -1832,6 +1834,8 @@ master   = "OBC.CAN1"
 
 - `source` と `master`（とハーネスの `from` と `to`）は `"part.port"` の文字列で書かれ、読むと `PortRef`（部品 ID とポート名）になります。
   この形でなければ、ファイルは読まれず、ファイルの形のエラー（`toml.schema`。行番号つき）になります。部品とポートが存在するかは `fune check` が検査します。
+- `regulated`（任意。`true` か `false`）は、電源のネットの電圧が安定化されているかを表します。書かなければ、`rail` のあるネットを安定化とみなします（供給元が電池のネットと、太陽電池がつながるネットは除く）。電池の電圧をそのまま配り、公称の `rail` を持つ出力には `regulated = false` と書きます。システム図のネットの分類と、電源のチャンネルの表の電圧の欄（[report.md](report.md#電源のチャンネル)）を決めます。解析は読みません。
+- `note`（任意）は自由な文で、その表の補足になります。
 - リターン（GND）ネットは、`kind = "power"` で `rail` が 0 のもの、または ID が `GND` か `RTN` の語を含むものです（`_` で区切った語。大文字小文字を区別しません）
   （`fune_model::design::Net::is_return`）。システム図では GND のレイヤーに描きます。表示名（`label`）は見ません。
 ```toml

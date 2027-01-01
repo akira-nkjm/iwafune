@@ -91,16 +91,18 @@ fn a_new_net_file_writes_every_field_in_order_and_reads_back() {
     net.label = Some("CAN".into());
     net.source = Some(PortRef::new("PCDU", "OUT1"));
     net.rail = Some(Quantity::new(5.0, "V"));
+    net.regulated = Some(false);
     net.limit = Some(Quantity::new(1.0, "A"));
     net.protocol = Some("CAN".into());
     net.bitrate = Some(Quantity::new(1.0, "Mbit/s"));
     net.master = Some(PortRef::new("OBC", "CAN1"));
+    net.note = Some("starts first".into());
     let text = new_net_text(&net);
     assert_eq!(
         text,
-        "kind     = \"data\"\nlabel    = \"CAN\"\nsource   = \"PCDU.OUT1\"\nrail     = { value = 5.0, unit = \"V\" }\n\
-         limit    = { value = 1.0, unit = \"A\" }\nprotocol = \"CAN\"\nbitrate  = { value = 1.0, unit = \"Mbit/s\" }\n\
-         master   = \"OBC.CAN1\"\n"
+        "kind      = \"data\"\nlabel     = \"CAN\"\nsource    = \"PCDU.OUT1\"\nrail      = { value = 5.0, unit = \"V\" }\n\
+         regulated = false\nlimit     = { value = 1.0, unit = \"A\" }\nprotocol  = \"CAN\"\nbitrate   = { value = 1.0, unit = \"Mbit/s\" }\n\
+         master    = \"OBC.CAN1\"\nnote      = \"starts first\"\n"
     );
     let design = read(&[("nets/CAN.toml", &text)]);
     assert_eq!(design.nets["CAN"], net);
