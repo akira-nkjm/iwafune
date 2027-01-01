@@ -354,3 +354,31 @@ for (const width of [1400, 900]) {
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 }
+
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 700],
+] as const) {
+  test(`the drawing and the time control share the window at ${width} x ${height}`, async ({
+    page,
+    gui,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+    await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+    await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
+    for (const [view, drawing] of [
+      ["3D", "orbit-3d"],
+      ["Ground track", "ground-track-map"],
+      ["Rotating frame", "rotating-plane"],
+    ] as const) {
+      await gui.main.getByRole("radio", { name: view, exact: true }).first().click();
+      // スクロールせずに、図の全体と、再生・スライダーが見える
+      await expect(gui.main.getByTestId(drawing)).toBeInViewport({ ratio: 1 });
+      await expect(gui.main.getByRole("button", { name: "Play", exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(gui.main.getByRole("slider")).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
