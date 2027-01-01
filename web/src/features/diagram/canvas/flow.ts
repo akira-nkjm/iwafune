@@ -1,5 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { ViewNodePos } from "@/api/types";
+import { uiVar } from "@/lib/tone";
 import { samePos } from "../editing/saved";
 import type { DiagramLayout } from "../layout/geometry";
 import { waypointKey } from "../layout/routes";
@@ -28,6 +29,10 @@ function depth(id: string, parents: Map<string, string | null>): number {
 const RAISED_Z = 2000;
 const LINE_Z = 5;
 const LINE_Z_TOP = 20;
+/** React Flow が選んだノードの順に足す大きさ */
+const SELECTED_Z = 1000;
+/** 分岐点の重なりの順。中を通る組立品のカードと、端のカードを選んで上がった線に隠れず、手で置いたたたんだカードよりは下 */
+const JUNCTION_Z = SELECTED_Z + LINE_Z_TOP + 1;
 const raised = (c: DiagramCard, saved: ReadonlyMap<string, ViewNodePos>) =>
   c.folded !== undefined && saved.has(viewIdOf(c.id));
 
@@ -126,6 +131,7 @@ export function flowNodes(
       },
     });
   }
+  const colors = new Map(model.edges.flatMap((e) => e.nets.map((net) => [net, e.color] as const)));
   for (const j of model.junctions) {
     out.push({
       id: j.id,
@@ -133,8 +139,8 @@ export function flowNodes(
       ...place(j.id),
       parentId: j.parent ?? undefined,
       deletable: false,
-      data: { net: j.net },
-      zIndex: 3,
+      data: { net: j.net, color: colors.get(j.net) ?? uiVar.ink3 },
+      zIndex: JUNCTION_Z,
     });
   }
   // 組立品の中に枠があることも、枠の中に組立品があることもあるので、種類を混ぜて親を先に並べる
@@ -152,6 +158,8 @@ export function flowEdges(
 ): Edge[] {
   const parents = parentsOf(model);
   const inFront = new Set(model.cards.filter((c) => c.parent && raised(c, saved)).map((c) => c.id));
+  // 枠の中の分岐点につながる線も、足した結果が分岐点のすぐ下になるように下げる（中央を押すと線でなくネットを選ぶ）
+  const framed = new Set(model.junctions.filter((j) => j.parent).map((j) => j.id));
   const stale = (id: string): boolean => {
     for (let p: string | null = id; p; p = parents.get(p) ?? null)
       if (saved.has(viewIdOf(p))) return true;
@@ -168,7 +176,11 @@ export function flowEdges(
       target: e.target.node,
       targetHandle: e.target.port ?? "j",
       zIndex:
-        inFront.has(e.source.node) || inFront.has(e.target.node) ? LINE_Z_TOP - RAISED_Z : LINE_Z,
+        inFront.has(e.source.node) || inFront.has(e.target.node)
+          ? LINE_Z_TOP - RAISED_Z
+          : framed.has(e.source.node) || framed.has(e.target.node)
+            ? LINE_Z_TOP - JUNCTION_Z
+            : LINE_Z,
       data: {
         routeKey: waypointKey(e),
         nets: e.nets,

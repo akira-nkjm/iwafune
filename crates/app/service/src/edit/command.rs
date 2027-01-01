@@ -88,6 +88,7 @@ pub fn command_ops(ws: &Workspace, t: &CommandText) -> Result<Vec<Op>> {
         }
         CommandText::ConfigurationAdd(t) => vec![super::configuration::configuration_op(t, true)],
         CommandText::ConfigurationSet(t) => vec![super::configuration::configuration_op(t, false)],
+        CommandText::TableImport(t) => vec![super::table::table_import_op(t)?],
         CommandText::GroundAdd(t) => vec![super::ground::ground_add_op(t)?],
         CommandText::RequirementAdd(t) => vec![super::requirement::requirement_op(t, true)?],
         CommandText::RequirementSet(t) => vec![super::requirement::requirement_op(t, false)?],
