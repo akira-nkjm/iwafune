@@ -113,7 +113,7 @@ fn place_op(p: &crate::args::PlaceArgs) -> anyhow::Result<Op> {
     })?)
 }
 
-/// `fune part joint` → `SetJoint`（軸・則・方向・角度・範囲の文字列は GUI と同じ `edit::joint_op` が読む）。
+/// `fune part joint` → `SetJoint`、`--configuration` か `--mode` があれば `SetJointOverride`（軸・則・方向・角度・範囲の文字列は GUI と同じ `edit::joint_op` が読む）。
 fn joint_op(j: &crate::args::JointArgs) -> anyhow::Result<Op> {
     Ok(edit::joint_op(&JointText {
         part: j.id.clone(),
@@ -122,6 +122,8 @@ fn joint_op(j: &crate::args::JointArgs) -> anyhow::Result<Op> {
         track: j.track.clone(),
         angle: j.angle.clone(),
         range: j.range.clone(),
+        configuration: j.configuration.clone(),
+        mode: j.mode.clone(),
         remove: j.rm,
     })?)
 }

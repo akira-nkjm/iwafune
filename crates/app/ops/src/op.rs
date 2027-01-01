@@ -6,9 +6,10 @@
 //! 変種が使う小さな型は `types`。どの変種をどのモジュールが解釈するかは `plan::dispatch`（変種を足すとそこがコンパイルできなくなる）。
 
 use fune_model::design::{
-    AttributeDef, Case, CatalogField, DataTable, FindingKind, Harness, Joint, KindDef,
-    LinkDirection, Maneuver, Maturity, ModeSegment, ModeWhen, MountLoad, Net, NetField, PartField,
-    Phase, Pose, ProjectField, RecordKind, RecordValue, Requirement, Source, StartRef,
+    AttributeDef, Case, CatalogField, DataTable, FindingKind, Harness, Joint, JointOverride,
+    JointOverrideSite, KindDef, LinkDirection, Maneuver, Maturity, ModeSegment, ModeWhen,
+    MountLoad, Net, NetField, PartField, Phase, Pose, ProjectField, RecordKind, RecordValue,
+    Requirement, Source, StartRef,
 };
 use fune_model::value::{Provenance, Quantity, Quaternion, SettingValue, Value, Vector3};
 use serde::{Deserialize, Serialize};
@@ -130,11 +131,19 @@ pub enum Op {
         #[serde(default)]
         pose: Option<Pose>,
     },
-    /// 1 軸の関節 `[joint]` を丸ごと書く（`joint` が None なら外す。書かれた姿勢は変えない）。
+    /// 1 軸の関節 `[joint]` を丸ごと書く（`joint` が None なら外し、形態とモードにある則の上書きも消す。書かれた姿勢は変えない）。
     SetJoint {
         part: String,
         #[serde(default)]
         joint: Option<Joint>,
+    },
+    /// 関節の則の上書き（形態かモードの `[joint.<部品>]`）を書く。`joint` が None なら消す（無ければ拒む）。
+    /// 置き換わるのは則だけで、回転軸と動ける範囲は部品の `[joint]` のもの。
+    SetJointOverride {
+        part: String,
+        site: JointOverrideSite,
+        #[serde(default)]
+        joint: Option<JointOverride>,
     },
     // ---- カタログ品（このプロジェクトの `catalog/` だけ。共有カタログは読み取り専用）
     /// カタログ品を足す。`id` は `local/rw_30mNms`（カタログ名を省けば最初の `path` のカタログ）。
