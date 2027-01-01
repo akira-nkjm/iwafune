@@ -50,7 +50,7 @@ pub fn refuse_design_file(ws: &Workspace, path: &Path) -> Result<()> {
     let snapshot = ws.snapshot()?;
     if is_design_path(ws.root(), &snapshot.design, &snapshot.files, path) {
         return Err(ServiceError::InvalidInput(format!(
-            "{} is a design file or a place for one, so the export does not write there. Choose another file, for example exports/geometry.json",
+            "{} is a design file or a place for one, so it is not written here. Choose another file, for example under exports/",
             path.display()
         )));
     }

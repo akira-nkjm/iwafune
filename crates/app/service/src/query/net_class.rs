@@ -13,7 +13,8 @@ pub(crate) fn roles(resolved: &Resolved) -> impl Fn(&PortRef) -> Option<Role> + 
     |port| resolved.parts.get(port.part.as_str()).and_then(|p| p.role)
 }
 
-/// 電源のネットの系統。戻り（GND）→ 供給元が電池 → 太陽電池がつながる → レール電圧がある（安定化）→ 非安定化、の順に決める。
+/// 電源のネットの系統。戻り（GND）→ 供給元が電池 → 太陽電池がつながる → `regulated` が書かれていればそれ →
+/// レール電圧がある（安定化）→ 非安定化、の順に決める。
 /// 電源以外は `None`。
 pub(crate) fn power_class(
     net: &Net,
@@ -30,11 +31,21 @@ pub(crate) fn power_class(
         PowerClass::Battery
     } else if has(Role::SolarPanel) {
         PowerClass::Solar
-    } else if net.rail.is_some() {
+    } else if net.regulated.unwrap_or(net.rail.is_some()) {
         PowerClass::Regulated
     } else {
         PowerClass::Unregulated
     })
+}
+
+/// 電圧が安定化されているか。`regulated` が書かれていればそれ、無ければ系統（[`power_class`]）が安定化のもの。
+pub(crate) fn is_regulated(
+    net: &Net,
+    members: &[PortRef],
+    role_of: impl Fn(&PortRef) -> Option<Role>,
+) -> bool {
+    net.regulated
+        .unwrap_or_else(|| power_class(net, members, role_of) == Some(PowerClass::Regulated))
 }
 
 /// 星形の中心。電源は供給元、データ・RF はマスターのポートが、このネットに属するポートの中にあればそれ。
@@ -92,6 +103,10 @@ mod tests {
         assert_eq!(class(&n, &["x"]), Some(PowerClass::Unregulated));
         n.rail = Some(Quantity::new(5.0, "V"));
         assert_eq!(class(&n, &["x"]), Some(PowerClass::Regulated));
+        // 電池の電圧をそのまま配る出力は、公称電圧があっても非安定化と書ける
+        n.regulated = Some(false);
+        assert_eq!(class(&n, &["x"]), Some(PowerClass::Unregulated));
+        n.regulated = None;
         assert_eq!(class(&n, &["x", "sp"]), Some(PowerClass::Solar));
         n.source = Some(PortRef::new("bat", "P"));
         assert_eq!(class(&n, &["x", "sp"]), Some(PowerClass::Battery));
