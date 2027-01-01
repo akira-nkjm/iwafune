@@ -3,7 +3,7 @@
 use crate::cli::to_cli;
 use crate::error::OpError;
 use crate::op::Op;
-use crate::plan::{PlanSummary, plan};
+use crate::plan::{DesignCheck, PlanSummary, plan_with};
 use fune_model::design::Revision;
 use fune_store::journal::{self, Journal};
 use fune_store::lock::ProjectLock;
@@ -54,6 +54,16 @@ fn record(root: &Path, ops: &[Op], planned: &crate::plan::Plan) {
 
 /// Op の列をプロジェクトに適用する。
 pub fn apply(root: &Path, ops: &[Op], options: &ApplyOptions) -> Result<ApplyOutcome, OpError> {
+    apply_with(root, ops, options, |_| Vec::new())
+}
+
+/// Op の列をプロジェクトに適用する（`extra` は [`plan_with`] に渡す検査）。
+pub fn apply_with(
+    root: &Path,
+    ops: &[Op],
+    options: &ApplyOptions,
+    extra: DesignCheck,
+) -> Result<ApplyOutcome, OpError> {
     let _lock = ProjectLock::acquire(root, LOCK_WAIT)?;
     let snapshot = load(root)?;
     if let Some(base) = &options.base_revision
@@ -64,7 +74,7 @@ pub fn apply(root: &Path, ops: &[Op], options: &ApplyOptions) -> Result<ApplyOut
             actual: snapshot.design.revision.clone(),
         });
     }
-    let planned = plan(&snapshot, ops)?;
+    let planned = plan_with(&snapshot, ops, extra)?;
     let written = !options.dry_run && !planned.changes.is_empty();
     if written {
         commit(root, &planned.changes)?;
