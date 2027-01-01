@@ -52,29 +52,48 @@
   max-width: 36rem;
 }
 
-/* Mermaid の図: 描かれるまでは元の文章を小さく見せ、描かれたら中央に置く */
-.sl-markdown-content pre.mermaid {
+/* 図（```mermaid をビルド時に SVG にしたもの。lib/diagram.ts）: SVG は --mermaid-… の色を参照する */
+.sl-markdown-content .diagram {
+  --mermaid-background: var(--iw-panel);
+  --mermaid-fontFamily: var(--iw-font-text);
+  --mermaid-primaryColor: var(--iw-accent-tint);
+  --mermaid-primaryTextColor: var(--iw-ink);
+  --mermaid-primaryBorderColor: var(--iw-accent);
+  --mermaid-secondaryColor: var(--iw-panel-2);
+  --mermaid-secondaryTextColor: var(--iw-ink);
+  --mermaid-secondaryBorderColor: var(--iw-line-strong);
+  --mermaid-tertiaryColor: var(--iw-panel);
+  --mermaid-tertiaryTextColor: var(--iw-ink);
+  --mermaid-tertiaryBorderColor: var(--iw-line-strong);
+  --mermaid-lineColor: var(--iw-ink-3);
+  --mermaid-textColor: var(--iw-ink);
+  --mermaid-nodeTextColor: var(--iw-ink);
+  --mermaid-flowchartEdgeLabelColor: var(--iw-ink);
+  --mermaid-nodeBorder: var(--iw-accent);
+  --mermaid-mainBkg: var(--iw-accent-tint);
+  --mermaid-clusterBkg: var(--iw-panel-2);
+  --mermaid-clusterBorder: var(--iw-line-strong);
+  --mermaid-edgeLabelBackground: var(--iw-panel);
+  --mermaid-noteBkgColor: var(--iw-warn-bg);
+  --mermaid-noteTextColor: var(--iw-ink);
+  --mermaid-noteBorderColor: var(--iw-warn);
+  --mermaid-actorBkg: var(--iw-accent-tint);
+  --mermaid-actorBorder: var(--iw-accent);
+  --mermaid-actorTextColor: var(--iw-ink);
+  --mermaid-signalColor: var(--iw-ink-3);
+  --mermaid-signalTextColor: var(--iw-ink);
+
+  display: flex;
+  justify-content: center;
   margin: 1.5rem 0;
   padding: 1rem;
   overflow-x: auto;
-  white-space: pre;
-  font-family: var(--iw-font-mono);
-  font-size: var(--sl-text-xs);
-  color: var(--iw-ink-3);
   background: var(--iw-panel);
   border: 1px solid var(--iw-line);
   border-radius: var(--iw-radius-sm);
 }
 
-.sl-markdown-content pre.mermaid[data-processed] {
-  display: flex;
-  justify-content: center;
-  white-space: normal;
-  font-family: var(--iw-font-text);
-  font-size: inherit;
-}
-
-.sl-markdown-content pre.mermaid svg {
+.sl-markdown-content .diagram svg {
   max-width: 100%;
   height: auto;
 }
