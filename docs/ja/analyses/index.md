@@ -74,10 +74,10 @@ m = C/D-1
 | | `orbit.eclipse_season` | T | beta 角と蝕の季節 |
 | | `orbit.geometry` | T | ミッションの幾何 |
 | [電源](power.md) | `power.mode_load` | S | モード別の負荷 |
-| | `power.solar_sunlit` | S | 姿勢ごとの日照中の発電（関節に従う影） |
+| | `power.solar_sunlit` | S | 姿勢ごとの日照中の発電（関節に従う影、任意のケースごとの関節の則） |
 | | `power.orbit_generation` | T | 発電と蝕の履歴、関節の駆動の角速度の上限による発電の減少、関節の角度と角速度の要求の判定 |
-| | `power.energy_balance` | T | 電池の充電状態とエネルギー収支 |
-| | `power.sizing` | S | 必要なパネル面積と電池容量 |
+| | `power.energy_balance` | T | 電池の充電状態とエネルギー収支（任意のモードごとの関節の則） |
+| | `power.sizing` | S | 必要なパネル面積と電池容量（任意のモードごとの関節の則） |
 | | `power.thrust_balance` | T | 噴射中の電池の収支。制限なしの部分噴射はデューティ平均 |
 | [推進](propulsion.md) | `propulsion.dv_budget` | S | Δv バジェット |
 | | `propulsion.launch_window` | S | 遷移の日付、コスト、出発時の軌道面の注記 |
@@ -98,7 +98,7 @@ m = C/D-1
 | | `structure.modal_estimate` | S | 固有振動数の推定 |
 | | `structure.modal_fem` | S | 有限要素法による固有振動数。傾いた格子とタブの支持を検査します |
 | | `structure.static_load` | S | 搭載推薬を含む準静的荷重と接続の余裕。モーメントの判定には荷重の腕が必要です |
-| [熱](thermal.md) | `thermal.steady` | S | 関節に従う外部入力と、任意の空洞内の放射交換による定常温度 |
+| [熱](thermal.md) | `thermal.steady` | S | 関節に従う外部入力（任意のケースごとの関節の則）と、任意の空洞内の放射交換による定常温度 |
 | | `thermal.transient` | T | 関節に従う外部入力と、任意の空洞内の放射交換による温度の履歴 |
 
 [バジェットと適合](budgets.md)は質量、電力、データの集計と要求の表を扱います。これらは別の入口（`fune budget` と `fune requirement compliance`）で、`fune analyze ls` には出ません。
