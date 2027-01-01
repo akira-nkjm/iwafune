@@ -62,7 +62,7 @@ fn a_removed_flyby_does_not_pass_its_source_to_the_next_one() {
         ("venus", "2029-01-01T00:00:00Z", false),
     ]);
     let new = flyby_maneuver(&[("venus", "2029-01-01T00:00:00Z", false)]);
-    let kept = fune_model::design::maneuver::keep_provenance(&old, &new);
+    let kept = fune_model::design::provenance::keep_provenance(&old, &new);
     let flyby = &kept.transfer.as_ref().unwrap().flybys[0];
     assert_eq!(flyby.min_altitude.as_ref().unwrap().from, None);
     // 同じ通過が位置を変えても、自分の出典は付いてくる
@@ -74,7 +74,7 @@ fn a_removed_flyby_does_not_pass_its_source_to_the_next_one() {
         ("venus", "2029-01-01T00:00:00Z", false),
         ("venus", "2028-06-01T00:00:00Z", false),
     ]);
-    new = fune_model::design::maneuver::keep_provenance(&old, &new);
+    new = fune_model::design::provenance::keep_provenance(&old, &new);
     let flybys = &new.transfer.as_ref().unwrap().flybys;
     assert_eq!(flybys[0].min_altitude.as_ref().unwrap().from, None);
     assert!(flybys[1].min_altitude.as_ref().unwrap().from.is_some());

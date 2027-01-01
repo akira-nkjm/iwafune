@@ -153,6 +153,12 @@ const TABLE: &[(&str, &str, &[&str], &str)] = &[
         "geometry::export（`--configuration`。CLI は標準出力か `--out` に書く）",
     ),
     (
+        "GET",
+        "/shapes/{file}",
+        &["geometry", "shape"],
+        "shape_file::read（HTTP は GLB のまま返し、CLI は大きさを出すか `--out` に書く）",
+    ),
+    (
         "POST",
         "/budgets/{kind}",
         &["budget"],
