@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { invalidatedByOps, keys, type Retired, refersToRetired } from "./keys";
 
 /**
@@ -45,4 +45,54 @@ export async function refreshDesignFirst(qc: QueryClient): Promise<void> {
       .filter(isDesign)
       .map((key) => qc.invalidateQueries({ queryKey: key, exact: true })),
   );
+}
+
+/**
+ * `queryKey` の問い合わせが、無効にされたあとの読み直しを終えたら `then` を 1 回呼ぶ（もう終わっていればすぐ）。
+ * 読み直しが失敗したとき・ほかの読み直しに置き換わったときは、次に読めるまで待つ。返す関数で待つのをやめる。
+ */
+export function afterReload(qc: QueryClient, queryKey: QueryKey, then: () => void): () => void {
+  const fresh = () => {
+    const state = qc.getQueryState(queryKey);
+    return state?.status === "success" && !state.isInvalidated;
+  };
+  if (fresh()) {
+    then();
+    return () => {};
+  }
+  const stop = qc.getQueryCache().subscribe(() => {
+    if (!fresh()) return;
+    stop();
+    then();
+  });
+  return stop;
+}
+
+/**
+ * `afterReload` で待っているものをまとめて持つ。`stop` のあとは、待っていたものも新しく頼まれたものも呼ばない
+ * （画面を離れたあとに保存が終わっても、離れた画面を動かさないため）。
+ */
+export function reloadWaiter(qc: QueryClient) {
+  const waiting = new Set<{ stop: () => void }>();
+  let stopped = false;
+  return {
+    after(queryKey: QueryKey, then: () => void): void {
+      if (stopped) return;
+      const entry = { stop: () => {} };
+      waiting.add(entry);
+      entry.stop = afterReload(qc, queryKey, () => {
+        waiting.delete(entry);
+        then();
+      });
+    },
+    stop(): void {
+      stopped = true;
+      for (const entry of waiting) entry.stop();
+      waiting.clear();
+    },
+    /** 待っている数 */
+    get size(): number {
+      return waiting.size;
+    },
+  };
 }

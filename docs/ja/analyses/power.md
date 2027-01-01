@@ -231,10 +231,10 @@ f_{\mathrm{lit},i}=1-\frac{A_\mathrm{dark}}{A_\mathrm{face}}
 ```math
 \theta_k=\theta_{k-1}+\operatorname{sgn}(\Delta_k)\,\min\!\big(|\Delta_k|,\ \omega_{\max}(t_k-t_{k-1})\big),\qquad
 \Delta_k=\theta^\ast_k-\theta_{k-1},\qquad \theta_0=\theta^\ast_0
-\tag{6b}
+\tag{6c}
 ```
 
-`range` のある関節はその中を回るので、$\Delta_k$ はそのままの差です。`range` が無ければ $\Delta_k$ を $[-\pi,\pi]$ に折り返し、近いほうへ回ります。遅れは $|\Delta_k|-\omega_{\max}(t_k-t_{k-1})$ が正のときのその値で、追い付いていれば 0 です。蝕の間も回ります。`max_rate` が無ければ $\theta_k=\theta^\ast_k$ です。
+`range` のある関節はその中を回るので、$\Delta_k$ はそのままの差です。範囲が 1 回転より広ければ、目標は、範囲の中で同じ向きになる角度のうち $\theta_{k-1}$ に最も近いものです。半回転を越えるときもそのまま進み、ほぼ 1 周を逆に回りません。`range` が無ければ $\Delta_k$ を $[-\pi,\pi]$ に折り返し、近いほうへ回ります。遅れは $|\Delta_k|-\omega_{\max}(t_k-t_{k-1})$ が正のときのその値で、追い付いていれば 0 です。蝕の間も回ります。`max_rate` が無ければ $\theta_k=\theta^\ast_k$ です。
 
 **連鎖した関節。** パネルの取付の連鎖に関節が複数あるとき（2 軸の駆動）は、機体に近い関節から順に角度を決めます。そのサンプルでの親の関節の回転を $\mathbf R_\mathrm p$（親が無ければ恒等）とすると、関節から見た太陽方向は $\mathbf R_\mathrm p^\mathsf T\hat{\mathbf s}$ で、軸と `track` は書かれた姿勢のものを使い、関節の回転は $\mathbf R=\mathbf R_\mathrm p\,\mathbf R(\mathbf a,\theta)$ です。パネルの法線は、書かれた法線を最も近い関節の $\mathbf R$ で回したものです。2 つの軸が互いに直交し、どちらも `track` に直交していて、可動範囲の制限が無ければ、どの太陽方向でもパネルは太陽に正対します。
 
