@@ -54,6 +54,7 @@ fn section(s: &mut String, item: Item, data: &ReportData) {
     let (heading, call) = match item {
         Item::Mass => (Text::ExampleMass, "mass-table"),
         Item::ModePower => (Text::ExampleModePower, "mode-power-table"),
+        Item::PowerChannels => (Text::ExamplePowerChannels, "power-channels"),
         Item::LinkBudget => (Text::ExampleLinkBudget, "link-budget"),
         Item::ThermalResult => (Text::ExampleThermalResult, "thermal-result"),
         Item::ThermalHistory => (Text::ExampleThermalHistory, "thermal-history"),
