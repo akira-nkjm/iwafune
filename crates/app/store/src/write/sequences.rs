@@ -5,6 +5,7 @@
 use super::Edits;
 use super::doc::{self, set_opt, string};
 use super::entities::{quantity, start_ref};
+use super::joint::OVERRIDE_FILE_SECTIONS;
 use crate::error::StoreError;
 use fune_model::design::{DEFAULT_SEQUENCE, ModeSegment, ModeWhen, StartRef};
 use toml_edit::{ArrayOfTables, Item, Table};
@@ -74,7 +75,7 @@ pub fn set_mode_timing(
         let when = when.filter(|w| *w != ModeWhen::Any);
         set_opt(doc.as_table_mut(), "when", when.map(|w| string(w.as_str())));
         set_opt(doc.as_table_mut(), "start", start.map(start_ref));
-        doc::order_tables(doc, &["states", "eclipse"]);
+        doc::order_tables(doc, OVERRIDE_FILE_SECTIONS);
         Ok(())
     })
 }

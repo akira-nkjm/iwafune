@@ -4,7 +4,9 @@ use super::common::{Handled, UNSET, provenance};
 use crate::args::PartCmd;
 use crate::diag;
 use crate::output::{C, Out};
-use fune_service::dto::{Origin, PartRow, PartViewRequest, PartsQuery, ValueData, ValueView};
+use fune_service::dto::{
+    JointOverrideSite, Origin, PartRow, PartViewRequest, PartsQuery, ValueData, ValueView,
+};
 use fune_service::{Workspace, query};
 
 /// `fune part ls|show`
@@ -182,7 +184,7 @@ fn print_mount_load(r: &PartRow, out: &Out) {
     t.print();
 }
 
-/// 関節の表（`[joint]`。書かれたまま）。関節が無ければ出さない。
+/// 関節の表（`[joint]`。書かれたまま。形態とモードの則の上書きは効く順）。関節が無ければ出さない。
 fn print_joint(r: &PartRow, out: &Out) {
     let Some(j) = &r.joint else {
         return;
@@ -198,6 +200,18 @@ fn print_joint(r: &PartRow, out: &Out) {
         if let Some(v) = value {
             t.row(vec![C::Text(name.into()), C::Text(v.clone())]);
         }
+    }
+    for o in &j.overrides {
+        let site = match &o.site {
+            JointOverrideSite::Configuration(c) => format!("in configuration {c}"),
+            JointOverrideSite::Mode(m) => format!("in mode {m}"),
+        };
+        let law = std::iter::once(o.law.to_string())
+            .chain(o.track.iter().map(|v| format!("track {v}")))
+            .chain(o.angle.iter().map(|v| format!("angle {v}")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        t.row(vec![C::Text(site), C::Text(law)]);
     }
     t.print();
 }
