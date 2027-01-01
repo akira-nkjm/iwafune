@@ -345,6 +345,7 @@ fn sunlit_analysis_reports_joint_angles() {
         sun: SolarSunlitSun::Timeline {
             timeline: Box::new(input.timeline.clone()),
         },
+        joint_laws: JointLaws::new(),
     };
     let out = SolarSunlit::run(&SolarSunlitInput {
         array: input.array.clone(),
@@ -381,4 +382,40 @@ fn a_shadow_box_may_only_be_listed_once() {
         array(vec![panel("P", Vec3::X), panel("Q", Vec3::X)], vec![a, b]).validate(),
         Err(AnalysisError::InvalidInput(_))
     ));
+}
+
+/// ケースの関節の則は、そのケースだけの則になる。0° に固定すると、則を書いた配列で回した結果と同じ値。
+#[test]
+fn a_sunlit_case_can_replace_the_joint_law() {
+    let input = orbit_input(0.0, true);
+    let case = |id: &str, joint_laws: JointLaws| SolarSunlitCase {
+        id: id.to_owned(),
+        label: String::new(),
+        sun: SolarSunlitSun::Timeline {
+            timeline: Box::new(input.timeline.clone()),
+        },
+        joint_laws,
+    };
+    let zero = SolarJointLaw::Fixed {
+        angle: Qty::from_raw(0.0),
+    };
+    let laws = JointLaws::from([("DRIVE".to_owned(), zero.clone())]);
+    let run = |array: &SolarArray, cases| {
+        SolarSunlit::run(&SolarSunlitInput {
+            array: array.clone(),
+            cases,
+        })
+        .unwrap()
+    };
+    let out = run(
+        &input.array,
+        vec![case("track", JointLaws::new()), case("held", laws)],
+    );
+    let mut written = input.array.clone();
+    written.joints[0].law = zero;
+    let held = run(&written, vec![case("held", JointLaws::new())]);
+    assert!((out.cases[0].bol.value() - NORMAL_POWER).abs() < NORMAL_POWER * 1e-3);
+    assert_eq!(out.cases[1].bol.value(), held.cases[0].bol.value());
+    assert!(out.cases[1].bol.value() < 0.6 * out.cases[0].bol.value());
+    assert_eq!(out.joint_angles[1].joint_angles[0].max.value(), 0.0);
 }

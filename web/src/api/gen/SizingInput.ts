@@ -9,6 +9,7 @@ import type { SequenceTiming } from "./SequenceTiming";
 import type { SizingCell } from "./SizingCell";
 import type { SizingOptions } from "./SizingOptions";
 import type { SolarArray } from "./SolarArray";
+import type { SolarJointLaw } from "./SolarJointLaw";
 import type { TimelineSpec } from "./TimelineSpec";
 
 /**
@@ -22,7 +23,11 @@ timeline: TimelineSpec,
 /**
  * モードごとの姿勢則（`timeline.attitude` を替える。`power.energy_balance` と同じ）
  */
-mode_laws: { [key in string]: AttitudeLaw }, loads: ModeLoadInput, mode: string | null, 
+mode_laws: { [key in string]: AttitudeLaw }, 
+/**
+ * モードごとの、`array.joints` と違う関節の則（`power.energy_balance` と同じ）
+ */
+mode_joint_laws?: { [key in string]: { [key in string]: SolarJointLaw } }, loads: ModeLoadInput, mode: string | null, 
 /**
  * 設計寿命（経年劣化 `(1 − 年あたりの劣化率)^寿命` の寿命）。省略時は `season.duration`（季節の走査の期間）を寿命とみなす
  */
