@@ -1,5 +1,5 @@
-//! 中心天体の親の天体（月の周回なら地球）の影による蝕（月食）の探索。軌道 1 周ずつ飛び飛びの季節の走査では
-//! 年に数回の月食を見落とすので、幾何から候補の期間を絞り（`sat_astro::shadow::extra_shadow_windows`）、
+//! 中心天体のほかに影を落とす天体（月の周回なら地球、地球の周回なら月。下の「親の天体」はこの天体で、名前は月の周回から）の
+//! 影による蝕の探索。軌道 1 周ずつ飛び飛びの季節の走査では年に数回の蝕を見落とすので、幾何から候補の期間を絞り（`sat_astro::shadow::extra_shadow_windows`）、
 //! その期間だけ軌道を細かく伝播して蝕の連続した区間を数える。影の合成は時系列と同じ `sat_astro::shadow::shadow_factors`。
 
 use super::orbit_shadow_step_s;
@@ -42,7 +42,7 @@ pub struct ParentEclipse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ParentShadowSearch {
-    /// 影を落とす親の天体
+    /// 影を落とす天体（月の周回なら地球、地球の周回なら月）
     pub body: CentralBody,
     /// 候補を探した走査の刻み
     pub scan_step: Qty<Time>,
@@ -54,7 +54,7 @@ pub struct ParentShadowSearch {
     pub longest: Option<ParentEclipse>,
 }
 
-/// `orbit` の元期から `span_s` 秒の間の、親の天体の影を含む蝕を探す。親の天体が影を落とさない軌道（地球・惑星の周回）は `None`。
+/// `orbit` の元期から `span_s` 秒の間の、親の天体の影を含む蝕を探す。中心天体しか影を落とさない軌道（惑星の周回）は `None`。
 /// マヌーバで軌道が変わる場合、各期間は期間の始めの軌道で伝播する（期間の中で変わる軌道は追わない）。
 pub(super) fn search(
     history: &OrbitHistory,
@@ -183,5 +183,6 @@ fn overlap(ranges: &[Range<f64>], event: &Range<f64>) -> f64 {
     ranges
         .iter()
         .map(|r| (r.end.min(event.end) - r.start.max(event.start)).max(0.0))
-        .sum()
+        // 空の `sum()` は -0.0 なので、0 から足す
+        .fold(0.0, |total, part| total + part)
 }

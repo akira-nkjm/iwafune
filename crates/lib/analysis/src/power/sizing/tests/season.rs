@@ -154,7 +154,8 @@ fn the_day_of_the_largest_beta_sizes_a_zenith_panel() {
 /// 月周回の軌道で、地球の影の蝕（数時間）が電池を決める。
 ///
 /// 手計算: 負荷は日照も蝕も 100 W、放電効率 0.9、DoD 上限 0.3、満充電から。蝕の間は太陽電池が発電せず電池が 100/0.9 W を出す。
-/// 最深の放電は、連続した蝕の間の放電 `D`。本影（発電 0）の間は `100·T_umbra/0.9` 以上、蝕の全体（本影 + 半影）の間は
+/// 最深の放電は、連続した蝕の間の放電 `D`。地球の本影に入り続ける間（発電 0）は `100·T_umbra/0.9` 以上（その前後の半影の間に
+/// 月の影に入る分は、間の日照で充電しうるので下限に数えない）、蝕の全体（本影 + 半影）の間は
 /// `100·T_event/0.9` 以下なので、容量 `C = D/0.3` は `100·T_umbra/(0.9·0.3)` 以上 `100·T_event/(0.9·0.3)` 以下。
 #[test]
 fn a_parent_body_eclipse_sizes_the_battery() {
@@ -196,7 +197,7 @@ fn a_parent_body_eclipse_sizes_the_battery() {
             || (parent.span.value() / period).fract() > 1.0 - 1e-9
     );
     let c = o.required_capacity.value();
-    let low = 100.0 * event.umbra.value() / (0.9 * 0.3);
+    let low = 100.0 * event.parent_umbra.value() / (0.9 * 0.3);
     let high = 100.0 * event.duration.value() / (0.9 * 0.3);
     assert!(c >= low && c <= high, "{low} <= {c} <= {high}");
     assert!(
@@ -217,7 +218,7 @@ fn a_parent_body_eclipse_sizes_the_battery() {
     // 条件の注意に、容量を決めた日が書かれる
     let note = o.checks.iter().find(|c| c.key == "condition").unwrap();
     assert!(
-        note.message.contains("involving the parent body"),
+        note.message.contains("involving a second body"),
         "{}",
         note.message
     );

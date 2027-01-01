@@ -19,7 +19,7 @@ pub(super) fn balance_input(
     basis: &SeriesBasis,
     candidate: &SeasonCandidate,
 ) -> Result<EnergyBalanceInput, AnalysisError> {
-    let timeline = candidate_timeline(&input.timeline, candidate);
+    let timeline = candidate_timeline(input, candidate)?;
     let peak_load = basis
         .mode_loads
         .modes
@@ -89,16 +89,24 @@ fn season_timeline(timeline: &TimelineSpec, epoch: Epoch, beta: Qty<Angle>) -> T
 }
 
 /// 候補日の時系列。サンプル日の候補は日付と β を替えるだけ（期間は入力のまま）。
-/// 親の天体の影を含む蝕の候補は、蝕の 1 周前から始め、蝕の長さと蝕のあとの 1 周を含む整数周回の期間にする
+/// 中心天体のほかの天体の影を含む蝕の候補は、蝕の 1 周前から始め、蝕の長さと蝕のあとの 1 周を含む整数周回の期間にする
 /// （入力の期間のほうが長ければそちら）。始めの 1 周で電池が満充電から始まり、蝕のあとの 1 周で蝕の終わりが
-/// 時系列に収まる（蝕の中の最深の放電は、満充電からの下がり幅で決まる）。
-fn candidate_timeline(timeline: &TimelineSpec, candidate: &SeasonCandidate) -> TimelineSpec {
+/// 時系列に収まる（蝕の中の最深の放電は、満充電からの下がり幅で決まる）。軌道は季節の軌道をその時刻まで進めたもの
+/// （β を当てると軌道の上の位置が変わり、地球の近くで幅が数千 km しかない月の影には入らなくなるため）。
+fn candidate_timeline(
+    input: &SizingInput,
+    candidate: &SeasonCandidate,
+) -> Result<TimelineSpec, AnalysisError> {
+    let timeline = &input.timeline;
     let Some(event) = &candidate.parent else {
-        return season_timeline(timeline, candidate.epoch, candidate.beta);
+        return Ok(season_timeline(timeline, candidate.epoch, candidate.beta));
     };
     let period = timeline.orbit().cycle().length_s();
-    let mut t = season_timeline(timeline, event.start.plus_seconds(-period), candidate.beta);
+    let orbit = input.season.orbit_at(event.start.plus_seconds(-period))?;
+    let mut t = timeline.clone();
+    t.sampling.orbit = orbit.into();
+    t.sampling.beta = None;
     let orbits = ((event.duration.value() + 2.0 * period) / period).ceil();
     t.sampling.span = Qty::from_raw(t.sampling.span.value().max(orbits * period));
-    t
+    Ok(t)
 }

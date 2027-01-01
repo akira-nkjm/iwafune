@@ -312,11 +312,13 @@ fn season_events_agree_with_the_timeline() {
     }
 }
 
-/// 地球の周回は親が太陽なので、親の影の探索は行わず出力にも出ない。
+/// 惑星の周回は中心天体しか影を落とさないので、もう 1 つの天体の影の探索は行わず出力にも出ない。
 #[test]
-fn earth_orbit_has_no_parent_shadow_search() {
+fn planet_orbit_has_no_second_shadow_search() {
+    let mut o = orbit();
+    o.central = CentralBody::Mars;
     let r = EclipseSeason::run(&EclipseSeasonInput {
-        orbit: orbit(),
+        orbit: o,
         duration: Qty::from_raw(10.0 * 86400.0),
         step: None,
         maneuvers: None,
@@ -324,6 +326,63 @@ fn earth_orbit_has_no_parent_shadow_search() {
     .unwrap();
     assert!(r.parent_shadow.is_none());
     assert!(!serde_json::to_string(&r).unwrap().contains("parent_shadow"));
+}
+
+/// 地球の周回では、月の影を含む蝕を探す。2027-08-02 の日食（食の最大 10:07 UT 頃）の日の低軌道で見つけた区間の、
+/// 月の影の中の時間は、同じ期間の時系列（別の経路）で月の影に入っていた時間と一致する。蝕は 1 周より短い。
+#[test]
+fn earth_orbit_finds_the_moon_shadow_of_a_solar_eclipse() {
+    use sat_astro::attitude::AttitudeLaw;
+    use sat_astro::timeline::{TimelineSpec, build, time_mean};
+    let mut o = orbit();
+    o = o
+        .rebased_at(Epoch::parse("2027-08-01T12:00:00Z").unwrap())
+        .unwrap();
+    let span = 2.0 * 86400.0;
+    let input = EclipseSeasonInput {
+        orbit: o.clone(),
+        duration: Qty::from_raw(span),
+        step: None,
+        maneuvers: None,
+    };
+    let search = EclipseSeason::run(&input).unwrap().parent_shadow.unwrap();
+    assert_eq!(search.body, CentralBody::Moon);
+    assert!(!search.events.is_empty());
+    let greatest = Epoch::parse("2027-08-02T10:07:00Z").unwrap();
+    for e in &search.events {
+        // 月の影が地球の近くにあるのは、食の最大の前後およそ 3 時間
+        assert!(e.start.seconds_since(greatest).abs() < 4.0 * 3600.0);
+        assert!(e.duration.value() < o.period_s());
+        assert!(e.shadowed_by.contains(&CentralBody::Moon));
+        // 本影に入らない区間の時間は 0（-0 と表示しない）
+        assert!(e.parent_umbra.value().is_sign_positive());
+    }
+    let samples = build(&TimelineSpec::new(
+        o.clone(),
+        AttitudeLaw::SunPointing {
+            axis: Vec3::Z,
+            secondary: Vec3::Y,
+            reference: None,
+        },
+        Qty::from_raw(span),
+        Qty::from_raw(10.0),
+    ))
+    .unwrap();
+    let t: Vec<f64> = samples.iter().map(|s| s.t_s).collect();
+    let dark: Vec<f64> = samples
+        .iter()
+        .map(|s| f64::from(u8::from(s.shadow.caster < 1.0)))
+        .collect();
+    let timeline = time_mean(&t, &dark) * span;
+    let season: f64 = search.events.iter().map(|e| e.parent_shadow.value()).sum();
+    // 影の端ごとに刻み（10 s）の半分まで
+    let tol = 10.0 * search.events.len() as f64;
+    assert!((timeline - season).abs() <= tol, "{timeline} vs {season}");
+    // 途中の時刻に付け替えた軌道は、元の軌道のその時刻の状態と同じ
+    let at = search.events[0].start;
+    let moved = input.orbit_at(at).unwrap().state_at(0.0).unwrap().r_eci;
+    let same = o.state_at(at.seconds_since(o.epoch)).unwrap().r_eci;
+    assert!((moved - same).norm() < 1.0);
 }
 
 /// 候補日: 最長蝕の日が先頭で、β の最大・最小・|β| の最小の日は季節の点から選ばれ、同じ日は 1 つにまとまる。
@@ -356,8 +415,9 @@ fn season_candidates_are_the_extreme_days() {
         assert!(!a.kinds.is_empty());
         assert!(c[i + 1..].iter().all(|b| b.epoch != a.epoch));
     }
-    // 地球の周回には親の天体の影の候補が無い
-    assert!(c.iter().all(|x| x.parent.is_none()));
+    // 月の影を含む最長の蝕は最後の候補で、区間を持つのはこれだけ
+    assert!(c.last().unwrap().is(SeasonCandidateKind::ParentEclipse));
+    assert_eq!(c.iter().filter(|x| x.parent.is_some()).count(), 1);
 }
 
 /// 月周回: 親の天体（地球）の影を含む最長の蝕が最後の候補で、区間をそのまま持つ。

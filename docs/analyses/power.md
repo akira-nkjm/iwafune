@@ -63,7 +63,7 @@ where $T$ is the orbital period in s. The span is $N$ orbits: the case's `orbits
 
 ### Illumination and eclipse
 
-The illumination fraction $\nu$ is the smaller of the fractions from the central body and its parent. Power treats $\nu\ge0.5$ as sunlight (the threshold that switches the load can be set separately, see `power.energy_balance`). The timeline adds geometrically located umbra and penumbra contacts, penumbra quadrature points and samples on both sides of $\nu=0.5$ to the base grid. A short umbra also gets an interior sample. Eclipse windows use the samples just inside the contacts, and averages and energy integrals use the elapsed time between samples.
+The illumination fraction $\nu$ is the smaller of the fractions from the central body and the other shadowing body (the Earth for a Moon orbit, the Moon for an Earth orbit). Power treats $\nu\ge0.5$ as sunlight (the threshold that switches the load can be set separately, see `power.energy_balance`). The timeline adds geometrically located umbra and penumbra contacts, penumbra quadrature points and samples on both sides of $\nu=0.5$ to the base grid. A short umbra also gets an interior sample. Eclipse windows use the samples just inside the contacts, and averages and energy integrals use the elapsed time between samples.
 
 ### Orbit averages
 
@@ -316,7 +316,7 @@ How much power does the array deliver over an orbit, including eclipse and parti
 
 ### Equations
 
-The central body blocks sunlight. From the spacecraft the Sun is a disk of angular radius $a$ and the body a disk of angular radius $b$, and the illumination fraction $\nu$ is the part of the Sun disk the body does not cover. This conical model is the default and resolves the penumbra. The typed input also offers a cylindrical shadow ($\nu=0$ inside, 1 outside); the design data always uses the conical one. If the trajectory defines another shadow-casting body, $\nu$ is the smaller of the two factors (for an orbit about a moon this is the moon's parent, so a Moon orbiter loses the Sun to the Earth during a lunar eclipse, for hours; set a case `epoch` inside the eclipse to see it, and `orbit.eclipse_season` lists the eclipses), and a Sun-centred orbit has no shadow. $\nu$ multiplies the incidence in (6), and the part-shadow fraction $f_\mathrm{lit}$ multiplies it again.
+The central body blocks sunlight. From the spacecraft the Sun is a disk of angular radius $a$ and the body a disk of angular radius $b$, and the illumination fraction $\nu$ is the part of the Sun disk the body does not cover. This conical model is the default and resolves the penumbra. The typed input also offers a cylindrical shadow ($\nu=0$ inside, 1 outside); the design data always uses the conical one. If the trajectory defines another shadow-casting body, $\nu$ is the smaller of the two factors (the Earth for a Moon orbit, which hides the Sun for hours during a lunar eclipse, and the Moon for an Earth orbit, which hides a part of the Sun for minutes to hours a few times a year; set a case `epoch` inside the eclipse to see it, and `orbit.eclipse_season` lists the eclipses), and a Sun-centred orbit has no shadow. $\nu$ multiplies the incidence in (6), and the part-shadow fraction $f_\mathrm{lit}$ multiplies it again.
 
 ![Apparent disks and illumination fraction](../assets/figures/power-eclipse-disks.svg)
 
@@ -527,7 +527,7 @@ The continuous `DOWNLINK` trace empties the battery, so the verdict uses the dur
 
 ### What it answers
 
-How large must the solar array and the battery be to support all operating modes at the worst day of the mission? The analysis gives a closed-form estimate in the style of the SMAD textbook (Space Mission Analysis and Design) at the longest eclipse, and a time-series estimate that uses the energy balance on a few candidate days of the season (the longest eclipse, the extremes of the beta angle and, around a moon, the longest eclipse that involves the parent body). The array is sized by the day that needs the most area and the battery by the day that needs the most energy; the verdicts prefer the time-series estimate.
+How large must the solar array and the battery be to support all operating modes at the worst day of the mission? The analysis gives a closed-form estimate in the style of the SMAD textbook (Space Mission Analysis and Design) at the longest eclipse, and a time-series estimate that uses the energy balance on a few candidate days of the season (the longest eclipse, the extremes of the beta angle and the longest eclipse that involves a body other than the central one). The array is sized by the day that needs the most area and the battery by the day that needs the most energy; the verdicts prefer the time-series estimate.
 
 <!-- flow -->
 | Inputs | Equations | Outputs | Checks |
@@ -578,11 +578,11 @@ The governing modes have the largest value (`area_mode`, `capacity_mode`).
 | `longest_eclipse` | Longest central-body eclipse (always the first candidate) | Most energy through the battery |
 | `beta_max`, `beta_min` | Largest and smallest signed beta angle | A body-mounted panel sees the Sun differently on the two sides of the orbit plane, so the two ends are looked at separately |
 | `beta_abs_min` | Smallest $\lvert\beta\rvert$ | The Sun is near the orbit plane (the largest $\lvert\beta\rvert$ is one of the two signed ends) |
-| `parent_eclipse` | Longest eclipse that involves the parent body (a lunar eclipse for a Moon orbiter), when `parent_shadow` finds one | It lasts hours and sets the battery |
+| `parent_eclipse` | Longest eclipse that involves a body other than the central one (the Earth's shadow for a Moon orbiter, the Moon's for an Earth orbiter), when `parent_shadow` finds one | Around the Moon it lasts hours and sets the battery; around the Earth it can join an eclipse by the Earth and lengthen it |
 
 **Time-series branch.** For each candidate day, the energy balance (13) runs at that date and beta angle (the orbit's epoch and beta angle are replaced; the span, step, shadow model and the attitude laws are kept) with each mode's own attitude law (`analysis.aocs.law`), the joints, part shadows, finite-duration operations and the sequence: the same input as `power.energy_balance`, built by the same projection. Generation is scaled by the ratio of a trial area to the design area. On a sample day the required area of an operation is the smallest area whose energy margin $M$ is at least 0, found by bisection with a probe battery that cannot empty; the required area is the largest over the operations and over the sample-day candidates. At that area, each candidate's required capacity follows in closed form from the unclipped energy increments (see [series.rs](../../crates/lib/analysis/src/power/sizing/series.rs) and `required_capacity` in `battery.rs`) and the required capacity is the largest over the candidates and operations. For a duration-limited mode, the required capacity is the largest value calculated across all eligible starts. The time-series capacity calculation has no solution if the initial DoD exceeds the limit. Area and capacity can come from different days. If this branch cannot judge, the verdict uses SMAD with a `time_series` warning.
 
-The parent-body eclipse candidate does not size the array: the eclipse spans several orbits, so there is no per-orbit balance to close, and the array is sized by the other days (the recharge after the eclipse is covered by that balance). It sizes the battery only. Its time series starts one orbit before the eclipse begins (the battery is full at the start) and spans whole orbits that hold the eclipse and one orbit after it (at least the configured span), so the whole eclipse is inside the series and the deepest discharge is found. Its beta angle is that of the nearest sampled day.
+This last candidate does not size the array: the eclipse spans several orbits or happens a few times a year, so there is no repeating per-orbit balance to close, and the array is sized by the other days (the recharge after the eclipse is covered by that balance). It sizes the battery only. Its time series starts one orbit before the eclipse begins (the battery is full at the start) and spans whole orbits that hold the eclipse and one orbit after it (at least the configured span), so the whole eclipse is inside the series and the deepest discharge is found. The series follows the season's own orbit from that time on, so the spacecraft is where the season analysis found it in the shadow; the beta angle shown is that of the nearest sampled day.
 
 The cell counts are $\lceil V_\mathrm{bus}/V_\mathrm{cell}\rceil$ in series and $\lceil I_\mathrm{req}/(I_\mathrm{cell}\,k_\mathrm{EOL}\,k_\mathrm{life}\,k_\mathrm{inc})\rceil$ in parallel, with $I_\mathrm{req}=P_\mathrm{req}/V_\mathrm{bus}$.
 
@@ -629,7 +629,7 @@ With the SMAD values the area margin would be −0.385, because SMAD assumes a r
 ### Limits
 
 - The candidate days are taken from the sampled mission days (the step is `conditions.orbit.eclipse_season.step`, 1 day by default), with the Sun fixed within an orbit; a day between samples is not looked at. The day that is worst for the panel layout is not always one of the extremes of the beta angle (a panel whose generation is not monotonic in $\beta$); only the listed days are evaluated. An orbit around the Sun cannot be sized.
-- The parent-body eclipse candidate is the longest one that `orbit.eclipse_season` finds; the battery is not sized for the other (shorter) ones, and the array is not sized for any of them.
+- The candidate for an eclipse by another body is the longest one that `orbit.eclipse_season` finds; the battery is not sized for the other (shorter, possibly deeper) ones, and the array is not sized for any of them.
 - The time-series branch needs a span of at least one orbit and scales every panel by the same ratio.
 - The SMAD branch uses one sunlit mean, so it cannot see a power deficit within sunlight (fixed panels in nadir pointing, for example).
 - With the albedo on (`analysis.power.albedo`), the time-series branch includes the reflected light in the generation (the required area is for direct plus reflected light), while the SMAD branch uses the normal-incidence power of the panels and does not see it.
@@ -637,7 +637,7 @@ With the SMAD values the area margin would be −0.385, because SMAD assumes a r
 
 ### Verification and source
 
-`sizing/tests.rs` checks the SMAD formulas by hand (`smad_by_hand`), and `sizing/tests/series.rs` that a sized design passes the forward energy balance (`sized_design_passes_every_judged_operation`), and `sizing/tests/season.rs` the candidate days: the largest-beta day for a zenith panel (hand-checked $\bar P=F\eta\cos\beta/\pi$), the parent-body eclipse for the battery (bounded by the umbra and the whole eclipse) and the per-mode attitude laws. Sources: [sizing.rs](../../crates/lib/analysis/src/power/sizing.rs), [calculate.rs](../../crates/lib/analysis/src/power/sizing/calculate.rs).
+`sizing/tests.rs` checks the SMAD formulas by hand (`smad_by_hand`), and `sizing/tests/series.rs` that a sized design passes the forward energy balance (`sized_design_passes_every_judged_operation`), and `sizing/tests/season.rs` the candidate days: the largest-beta day for a zenith panel (hand-checked $\bar P=F\eta\cos\beta/\pi$), the Earth's shadow on a Moon orbit for the battery (bounded by the time in the Earth's umbra and the whole eclipse) and the per-mode attitude laws. Sources: [sizing.rs](../../crates/lib/analysis/src/power/sizing.rs), [calculate.rs](../../crates/lib/analysis/src/power/sizing/calculate.rs).
 
 ## power.thrust_balance — Energy balance while thrusting
 

@@ -369,7 +369,7 @@ fn caster_windows_separate_the_moon_and_earth_shadows() {
     );
 }
 
-/// 地球の周回で影を落とすのは地球だけ。影に入らない期間では何も返さない。
+/// 新月の近くでない地球の周回で影を落とすのは地球だけ。影に入らない期間では何も返さない。
 #[test]
 fn caster_windows_of_an_earth_orbit_hold_the_earth_only() {
     let sp = spec(ShadowModel::Conical);
@@ -383,6 +383,59 @@ fn caster_windows_of_an_earth_orbit_hold_the_earth_only() {
     assert!(caster_windows(sp.orbit(), &lit).is_empty());
 }
 
+/// 日食（2027-08-02、食の最大 10:07 UT 頃）のころ、静止軌道の高さの極軌道の衛星は月の影に入る: 日照率は月の影の分だけ下がり、
+/// 影の区間は月のものとして出て、探索の区間と時系列のサンプルが一致する。月を数えない（中心天体だけの）日照率は、その間も 1。
+#[test]
+fn an_earth_orbiter_enters_the_moon_shadow_during_a_solar_eclipse() {
+    let epoch = Epoch::parse("2027-08-02T04:00:00Z").expect("epoch");
+    // 食の最大の時刻に、太陽の方向（月の影の軸はその近くを通る）に来る極軌道
+    let greatest = Epoch::parse("2027-08-02T10:07:00Z").expect("epoch");
+    let sun = sun_direction_eci(greatest);
+    let mut o = OrbitSpec::circular(
+        epoch,
+        Qty::from_raw(35_786e3),
+        Qty::from_raw(90f64.to_radians()),
+        Qty::from_raw(sun.y.atan2(sun.x)),
+    );
+    o.propagator = Propagator::Kepler;
+    let n = core::f64::consts::TAU / o.period_s();
+    o.elements.mean_anomaly = Qty::from_raw(sun.z.asin() - n * greatest.seconds_since(epoch));
+    let sp = TimelineSpec::new(
+        Trajectory::Elements(o),
+        AttitudeLaw::SunPointing {
+            axis: Vec3::Z,
+            secondary: Vec3::Y,
+            reference: None,
+        },
+        Qty::from_raw(12.0 * 3600.0),
+        Qty::from_raw(60.0),
+    );
+    let orbit = sp.resolved_orbit().expect("orbit");
+    let samples = build(&sp).expect("timeline");
+    let shadows = caster_windows(&orbit, &samples);
+    let moon = shadows
+        .iter()
+        .find(|w| w.caster == CentralBody::Moon)
+        .expect("the Moon's shadow");
+    assert!(!moon.central);
+    let inside: Vec<_> = samples.iter().filter(|s| s.shadow.caster < 1.0).collect();
+    assert!(
+        inside
+            .iter()
+            .all(|s| s.shadow.central == 1.0 && s.sunlit == s.shadow.caster)
+    );
+    let track = orbit
+        .track(sp.sampling.span.value(), orbit.table_step_s())
+        .expect("track");
+    let exact =
+        eclipse_intervals(&orbit, &track, sp.sampling.span.value(), sp.shadow).expect("intervals");
+    assert_eq!(moon.outer.len(), exact[1].outer.len());
+    for (g, w) in moon.outer.iter().zip(&exact[1].outer) {
+        assert!((g.start.value() - w.start).abs() <= 60.0);
+        assert!((g.end.value() - w.end).abs() <= 60.0);
+    }
+}
+
 /// `eclipse_intervals` の本影の端は、同じ軌道の時系列のサンプルに入る蝕の境界と同じ時刻で、区間の中のサンプルは日照率 0、
 /// 外側のサンプルは 0 より大きい（端の許容は境界を詰める時刻幅 `SHADOW_EDGE_TOL_S`）。
 #[test]
@@ -392,9 +445,12 @@ fn eclipse_intervals_agree_with_the_timeline_samples() {
     let span = orbit.cycle().length_s();
     let track = orbit.track(span, orbit.table_step_s()).expect("track");
     let shadows = eclipse_intervals(&orbit, &track, span, ShadowModel::Conical).expect("intervals");
-    assert_eq!(shadows.len(), 1);
+    assert_eq!(shadows.len(), 2);
     assert_eq!(shadows[0].caster, CentralBody::Earth);
     assert_eq!(shadows[0].umbra.len(), 1);
+    // 新月の近くではないので、月の影には入らない
+    assert_eq!(shadows[1].caster, CentralBody::Moon);
+    assert!(shadows[1].outer.is_empty());
     let samples = build(&sp).expect("timeline");
     let tol = crate::shadow::SHADOW_EDGE_TOL_S;
     for u in &shadows[0].umbra {

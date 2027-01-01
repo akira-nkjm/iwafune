@@ -1,5 +1,5 @@
 //! β と蝕の季節変動。各サンプル日の1周では太陽位置を固定し、中心天体（地球・月・惑星。半径は `CentralBody::radius_m`）の
-//! 円錐影を集計する（その表の蝕は中心天体の影だけ）。中心天体の親の天体（月周回の地球）の影による蝕（月食）は、
+//! 円錐影を集計する（その表の蝕は中心天体の影だけ）。もう 1 つの天体（月周回なら地球、地球周回なら月）の影による蝕は、
 //! 幾何で候補の期間を絞って別に探し、`parent_shadow` に連続した区間で出す。
 //! 数値伝播のマヌーバがあれば、サンプル日の軌道はマヌーバの順の軌道の推移（`propulsion::orbit_history`）から引く。
 
@@ -41,6 +41,23 @@ pub struct EclipseSeasonInput {
     pub maneuvers: Option<PropulsionInput>,
 }
 
+impl EclipseSeasonInput {
+    /// 軌道の推移（マヌーバが無ければ入力の軌道だけ）。
+    fn history(&self) -> Result<OrbitHistory, AnalysisError> {
+        match &self.maneuvers {
+            Some(p) => orbit_history(p),
+            None => Ok(OrbitHistory::constant(self.orbit.clone())),
+        }
+    }
+
+    /// 季節の途中の時刻 `at` の軌道（その時刻を元期に付け替えたもの。軌道の上の位置も季節の走査と同じ）。
+    pub fn orbit_at(&self, at: Epoch) -> Result<OrbitSpec, AnalysisError> {
+        let history = self.history()?;
+        let (seg, _) = history.locate(at.seconds_since(self.orbit.epoch))?;
+        Ok(seg.orbit.rebased_at(at)?)
+    }
+}
+
 /// 日付付きのサンプル（半影は本影を含まない部分の時間）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -74,7 +91,7 @@ pub struct EclipseSeasonOutput {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maneuvers: Vec<String>,
     pub series: Series,
-    /// 親の天体（月周回の地球）の影を含む蝕の探索の結果。親の天体が影を落とさない軌道（地球・惑星の周回）では出さない
+    /// もう 1 つの天体（月周回なら地球、地球周回なら月）の影を含む蝕の探索の結果。中心天体しか影を落とさない軌道（惑星の周回）では出さない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_shadow: Option<ParentShadowSearch>,
 }
@@ -105,10 +122,7 @@ impl Analysis for EclipseSeason {
         let step = input.step.map_or(DEFAULT_STEP_S, |q| q.value());
         let times = sample_times(input.duration.value(), step)?;
         // 日ごとの1周を積み上げる。時刻格子・伝播・太陽・影は既存の正本を使う。
-        let history = match &input.maneuvers {
-            Some(p) => orbit_history(p)?,
-            None => OrbitHistory::constant(input.orbit.clone()),
-        };
+        let history = input.history()?;
         let mut used = Vec::new();
         let mut points = Vec::with_capacity(times.len());
         for &t in &times {

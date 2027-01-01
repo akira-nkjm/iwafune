@@ -4,8 +4,8 @@ import { useT } from "@/i18n";
 import { Formatted } from "@/quantity/Formatted";
 
 /**
- * 親の天体の影を含む蝕（月周回の月食）の一覧。探索と時間の計算は API（`parent_shadow`）。
- * ここは並べるだけで、影を落とした天体の名前は語彙（`central_body`）から引く。親の影が無い軌道では何も出さない。
+ * 中心天体のほかの天体の影を含む蝕（月周回なら地球、地球周回なら月の影）の一覧。探索と時間の計算は API（`parent_shadow`）。
+ * ここは並べるだけで、影を落とした天体の名前は語彙（`central_body`）から引く。その天体が無い軌道（惑星の周回）では何も出さない。
  */
 export function ParentEclipseList({ output }: { output: EclipseSeasonOutput }) {
   const m = useT().conditions;
@@ -25,6 +25,7 @@ export function ParentEclipseList({ output }: { output: EclipseSeasonOutput }) {
             <tr>
               <th>{m.parentEclipseStart}</th>
               <th>{m.parentEclipseDuration}</th>
+              <th>{m.parentEclipseShadow}</th>
               <th>{m.parentEclipseUmbra}</th>
               <th>{m.parentEclipseBy}</th>
             </tr>
@@ -35,6 +36,13 @@ export function ParentEclipseList({ output }: { output: EclipseSeasonOutput }) {
                 <td className="num">{e.start}</td>
                 <td>
                   <Formatted si={e.duration} dimension="Time" fallback={String(e.duration)} />
+                </td>
+                <td>
+                  <Formatted
+                    si={e.parent_shadow}
+                    dimension="Time"
+                    fallback={String(e.parent_shadow)}
+                  />
                 </td>
                 <td>
                   <Formatted
