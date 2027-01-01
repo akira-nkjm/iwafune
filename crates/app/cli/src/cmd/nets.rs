@@ -59,7 +59,11 @@ fn net_of(a: &NetArgs) -> anyhow::Result<Net> {
     net.label = a.label.clone();
     net.source = port_arg(&a.source)?;
     net.rail = quantity(&a.rail)?;
-    net.regulated = edit::bool_from_text(&a.regulated)?;
+    net.regulated = a
+        .regulated
+        .as_deref()
+        .map(edit::bool_from_text)
+        .transpose()?;
     net.limit = quantity(&a.limit)?;
     net.protocol = a.protocol.clone();
     net.bitrate = quantity(&a.bitrate)?;

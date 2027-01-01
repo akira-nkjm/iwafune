@@ -43,19 +43,23 @@ pub(super) fn build(ctx: &Ctx, out: &mut Out) -> Result<()> {
         Counted::Yes { input, .. } => Ok(input),
         Counted::No(reason) => Err(reason),
     };
-    for unit in &units {
-        let groups: Vec<BTreeSet<String>> = unit
-            .channels
-            .iter()
-            .map(|c| c.feed.as_ref().map(|f| loads(ctx, f)).unwrap_or_default())
-            .collect();
-        let power =
-            match &input {
-                Ok(input) => Ok(group_loads(input, &groups)
-                    .map_err(|e| ServiceError::Internal(e.to_string()))?),
-                Err(reason) => Err(reason.as_str()),
-            };
-        out.tables.push(table(ctx, unit, &groups, power));
+    let groups: Vec<Vec<BTreeSet<String>>> = units
+        .iter()
+        .map(|unit| {
+            let feeds = unit.channels.iter().map(|c| c.feed.as_ref());
+            feeds
+                .map(|f| f.map(|f| loads(ctx, f)).unwrap_or_default())
+                .collect()
+        })
+        .collect();
+    for (i, unit) in units.iter().enumerate() {
+        let power = match &input {
+            Ok(input) => Ok(group_loads(input, &groups[i])
+                .map_err(|e| ServiceError::Internal(e.to_string()))?),
+            Err(reason) => Err(reason.as_str()),
+        };
+        out.tables
+            .push(table(ctx, unit, &shared(&units, &groups, i), power));
     }
     if let Err(reason) = &input {
         note_unavailable(out, ITEM, None, reason);
@@ -74,11 +78,11 @@ fn loads(ctx: &Ctx, feed: &Feed) -> BTreeSet<String> {
         .collect()
 }
 
-/// 分配器 1 台の表。
+/// 分配器 1 台の表。`shared` は、ほかのチャンネルでも全量を数えている部品。
 fn table(
     ctx: &Ctx,
     unit: &PowerUnit,
-    groups: &[BTreeSet<String>],
+    shared: &BTreeSet<&str>,
     power: std::result::Result<Vec<GroupLoad>, &str>,
 ) -> Table {
     let counted = power.as_deref().unwrap_or_default();
@@ -110,7 +114,7 @@ fn table(
         ),
         columns: columns(ctx, &watts),
         rows,
-        notes: notes(ctx, unit, groups, &power),
+        notes: notes(ctx, unit, shared, &power),
         unavailable: None,
     }
 }
@@ -216,7 +220,7 @@ fn connected_cell(ctx: &Ctx, feed: &Feed) -> Cell {
 fn notes(
     ctx: &Ctx,
     unit: &PowerUnit,
-    groups: &[BTreeSet<String>],
+    shared: &BTreeSet<&str>,
     power: &std::result::Result<Vec<GroupLoad>, &str>,
 ) -> Vec<String> {
     let mut notes = Vec::new();
@@ -234,7 +238,7 @@ fn notes(
                 .map(String::as_str)
                 .collect();
             listed(Text::ChannelsUncounted, uncounted.into_iter().collect());
-            listed(Text::ChannelsShared, shared(groups));
+            listed(Text::ChannelsShared, shared.iter().copied().collect());
         }
         Err(reason) => listed(Text::ChannelsNoPower, vec![reason]),
     }
@@ -247,11 +251,26 @@ fn notes(
     notes
 }
 
-/// 2 つ以上のチャンネルの負荷に入っている部品（どのチャンネルからいくら取るかは設計データに無い）。
-fn shared(groups: &[BTreeSet<String>]) -> Vec<&str> {
-    let all: BTreeSet<&String> = groups.iter().flatten().collect();
-    all.into_iter()
-        .filter(|id| groups.iter().filter(|g| g.contains(*id)).count() > 1)
-        .map(String::as_str)
-        .collect()
+/// 分配器 `i` の負荷のうち、ほかのチャンネル（ほかの分配器のものも）の負荷にも入っている部品。
+/// どのチャンネルからいくら取るかは設計データに無い。
+/// 分配器が縦につながるとき（一方のチャンネルの先にもう一方の分配器がある）は、同じ電力の上流と下流なので数えない。
+fn shared<'a>(
+    units: &[PowerUnit],
+    groups: &'a [Vec<BTreeSet<String>>],
+    i: usize,
+) -> BTreeSet<&'a str> {
+    let mut found = BTreeSet::new();
+    for (c, own) in groups[i].iter().enumerate() {
+        for (j, others) in groups.iter().enumerate() {
+            for (d, other) in others.iter().enumerate() {
+                let same = (i, c) == (j, d);
+                let in_line =
+                    i != j && (own.contains(units[j].part) || other.contains(units[i].part));
+                if !same && !in_line {
+                    found.extend(own.intersection(other).map(String::as_str));
+                }
+            }
+        }
+    }
+    found
 }

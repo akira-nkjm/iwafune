@@ -140,9 +140,44 @@ fn free_unregulated_and_downstream_channels_are_shown() {
         notes(t)
     );
     assert!(notes(t).contains("no source: PCDU.OUT8"), "{}", notes(t));
+    // STX は UHF_TRX と、その上流ではない OUT3 の両方から給電されるので、UHF_TRX の表でも注記する
+    let sub = table(&d, "UHF_TRX");
+    assert!(
+        notes(sub).contains("counted in full on each: STX"),
+        "{}",
+        notes(sub)
+    );
     // 別のネットへ給電する部品も 1 つの表になる
     assert_eq!(channels(table(&d, "UHF_TRX")), ["OUT"]);
     assert!(file(&r, "example.typ").contains("#power-channels()"));
+}
+
+/// 分配器が並ぶときの共有の注記は両方の表に出し、縦につながるだけのときは出さない。
+#[test]
+fn a_part_fed_by_two_units_is_noted_in_both_tables() {
+    let (_tmp, ws) = demo_copy();
+    apply(
+        &ws,
+        json!([
+            // 独立した 2 つの給電元（PCDU の OUT3 と、どこからも給電されない PANEL_PX）→ RW_X
+            { "op": "create_net", "net": { "id": "PX", "kind": "power", "source": "PANEL_PX.OUT" } },
+            { "op": "set_port", "part": "RW_X", "port": "AUX", "net": "PX" },
+            // 縦のつながりだけ: PCDU.OUT2 → UHF_TRX.OUT → HTR_CAM
+            { "op": "create_net", "net": { "id": "P5V_SUB", "kind": "power", "source": "UHF_TRX.OUT" } },
+            { "op": "set_port", "part": "HTR_CAM", "port": "PWR", "net": "P5V_SUB" }
+        ]),
+    );
+    let d = data(&export(&ws, &req()));
+    for unit in ["PCDU", "PANEL_PX"] {
+        let n = notes(table(&d, unit));
+        assert!(n.contains("counted in full on each: RW_X."), "{unit}: {n}");
+    }
+    assert_eq!(
+        row(table(&d, "PCDU"), "OUT2")[2]["detail"],
+        "Downstream: HTR_CAM"
+    );
+    let n = notes(table(&d, "UHF_TRX"));
+    assert!(!n.contains("counted in full"), "{n}");
 }
 
 #[test]

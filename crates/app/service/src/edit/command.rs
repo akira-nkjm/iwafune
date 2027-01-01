@@ -159,7 +159,7 @@ fn net_field(name: NetFieldName, text: Option<&str>) -> Result<NetField> {
         NetFieldName::Label => NetField::Label(owned),
         NetFieldName::Source => NetField::Source(port()?),
         NetFieldName::Rail => NetField::Rail(quantity()?),
-        NetFieldName::Regulated => NetField::Regulated(bool_from_text(&owned)?),
+        NetFieldName::Regulated => NetField::Regulated(text.map(bool_from_text).transpose()?),
         NetFieldName::Limit => NetField::Limit(quantity()?),
         NetFieldName::Protocol => NetField::Protocol(owned),
         NetFieldName::Bitrate => NetField::Bitrate(quantity()?),
@@ -411,6 +411,13 @@ mod tests {
             ..Default::default()
         };
         assert!(net_set_ops(&bad).is_err());
+        // 空の文字列は解除ではない（解除は `net_unset_op`）
+        let empty = NetSetText {
+            net: "P5V".into(),
+            regulated: Some(" ".into()),
+            ..Default::default()
+        };
+        assert!(net_set_ops(&empty).is_err());
     }
 
     /// `--duty` の一覧と、GUI のセルの欄の割合（空の欄は書かない。行を消すセルは割合を持たない）。
