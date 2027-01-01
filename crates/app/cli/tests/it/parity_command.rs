@@ -46,6 +46,39 @@ fn gui_net_field_edits_match_cli() {
             vec!["net", "unset", "P12V", "limit"],
             json!({ "command": "net_unset", "net": "P12V", "field": "limit" }),
         ),
+        // 安定化か非安定化かと補足（P12V は両方を消し、P5V には残す）
+        (
+            vec![
+                "net",
+                "set",
+                "P12V",
+                "--regulated",
+                "false",
+                "--note",
+                "Off in safe mode",
+            ],
+            json!({ "command": "net_set", "net": "P12V", "regulated": "false", "note": "Off in safe mode" }),
+        ),
+        (
+            vec![
+                "net",
+                "set",
+                "P5V",
+                "--regulated",
+                "true",
+                "--note",
+                "Always on",
+            ],
+            json!({ "command": "net_set", "net": "P5V", "regulated": "true", "note": "Always on" }),
+        ),
+        (
+            vec!["net", "unset", "P12V", "regulated"],
+            json!({ "command": "net_unset", "net": "P12V", "field": "regulated" }),
+        ),
+        (
+            vec!["net", "unset", "P12V", "note"],
+            json!({ "command": "net_unset", "net": "P12V", "field": "note" }),
+        ),
     ];
     for (cli, body) in edits {
         run_cli(&cli_root, &cli);
@@ -55,6 +88,15 @@ fn gui_net_field_edits_match_cli() {
     }
     let p12v = std::fs::read_to_string(http_root.join("nets/P12V.toml")).unwrap();
     assert!(p12v.contains("12.2") && !p12v.contains("limit"), "{p12v}");
+    assert!(
+        !p12v.contains("regulated") && !p12v.contains("note"),
+        "{p12v}"
+    );
+    let p5v = std::fs::read_to_string(http_root.join("nets/P5V.toml")).unwrap();
+    assert!(
+        p5v.contains("regulated = true") && p5v.contains("\"Always on\""),
+        "{p5v}"
+    );
 }
 
 /// 部品の配置の欄（取付先・取付点・位置・姿勢のクォータニオンか角度）と `fune part place`。位置・姿勢は打った文字列のまま送る。

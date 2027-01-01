@@ -12,6 +12,9 @@ use crate::spec::{
 use sat_units::typed::{Fraction, Power, Qty};
 use serde::{Deserialize, Serialize};
 
+mod group_load;
+pub use group_load::{GroupLoad, group_loads};
+
 /// モード別消費電力の入力。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -340,13 +343,8 @@ fn part_result(
     })
 }
 
-/// 値が揃った部品の結果をモードの合計・グループ小計・最大に足し込む。
-fn accumulate(out: &mut ModeLoadMode, part: &ModeLoadPart, r: &ModeLoadPartResult, growth: f64) {
-    let (Some(mean), Some(mean_g)) = (r.mean, r.mean_with_growth) else {
-        return;
-    };
-    out.total = out.total + mean;
-    out.total_with_growth = out.total_with_growth + mean_g;
+/// 部品がそのモードで同時に取りうる最大の消費電力（割合が正の状態のうち最大のものと、待機の予備の分。成長余裕なし）。
+fn instant_peak(r: &ModeLoadPartResult) -> Qty<Power> {
     let spare = r.spare_power;
     let peak = r
         .states
@@ -355,8 +353,17 @@ fn accumulate(out: &mut ModeLoadMode, part: &ModeLoadPart, r: &ModeLoadPartResul
         .filter(|s| s.fraction.value() > 0.0)
         .filter_map(|s| s.power)
         .fold(Qty::<Power>::ZERO, |a, p| if p > a { p } else { a });
-    out.peak_with_growth =
-        out.peak_with_growth + (peak + spare.unwrap_or(Qty::ZERO)) * (1.0 + growth);
+    peak + spare.unwrap_or(Qty::ZERO)
+}
+
+/// 値が揃った部品の結果をモードの合計・グループ小計・最大に足し込む。
+fn accumulate(out: &mut ModeLoadMode, part: &ModeLoadPart, r: &ModeLoadPartResult, growth: f64) {
+    let (Some(mean), Some(mean_g)) = (r.mean, r.mean_with_growth) else {
+        return;
+    };
+    out.total = out.total + mean;
+    out.total_with_growth = out.total_with_growth + mean_g;
+    out.peak_with_growth = out.peak_with_growth + instant_peak(r) * (1.0 + growth);
     let idx = match out.groups.binary_search_by(|g| g.group.cmp(&part.group)) {
         Ok(i) => i,
         Err(i) => {

@@ -25,6 +25,10 @@ pub struct Net {
     /// レール電圧
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rail: Option<Quantity>,
+    /// 電圧が安定化されているか（電源のネットだけ）。無ければ `rail` と供給元から推定する（`fune_service::query::net_class`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub regulated: Option<bool>,
     /// 電流制限
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<Quantity>,
@@ -40,6 +44,10 @@ pub struct Net {
     )]
     #[ts(as = "Option<String>")]
     pub master: Option<PortRef>,
+    /// 補足（設計書の電源のチャンネルの表に出る自由な文）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub note: Option<String>,
 }
 
 /// 戻り（GND）のネットとみなす ID の区切り（`_` で区切った語。大文字小文字を無視）。
@@ -54,10 +62,12 @@ impl Net {
             label: None,
             source: None,
             rail: None,
+            regulated: None,
             limit: None,
             protocol: None,
             bitrate: None,
             master: None,
+            note: None,
         }
     }
 
@@ -90,6 +100,7 @@ pub enum NetField {
         Option<PortRef>,
     ),
     Rail(Option<Quantity>),
+    Regulated(Option<bool>),
     Limit(Option<Quantity>),
     Protocol(Option<String>),
     Bitrate(Option<Quantity>),
@@ -98,6 +109,7 @@ pub enum NetField {
         #[ts(as = "Option<String>")]
         Option<PortRef>,
     ),
+    Note(Option<String>),
 }
 
 impl NetField {
@@ -109,10 +121,12 @@ impl NetField {
             NetField::Label(_) => NetFieldName::Label,
             NetField::Source(_) => NetFieldName::Source,
             NetField::Rail(_) => NetFieldName::Rail,
+            NetField::Regulated(_) => NetFieldName::Regulated,
             NetField::Limit(_) => NetFieldName::Limit,
             NetField::Protocol(_) => NetFieldName::Protocol,
             NetField::Bitrate(_) => NetFieldName::Bitrate,
             NetField::Master(_) => NetFieldName::Master,
+            NetField::Note(_) => NetFieldName::Note,
         }
     }
 
@@ -128,10 +142,12 @@ impl NetField {
             NetFieldName::Label => NetField::Label(net.label.clone()),
             NetFieldName::Source => NetField::Source(net.source.clone()),
             NetFieldName::Rail => NetField::Rail(net.rail.clone()),
+            NetFieldName::Regulated => NetField::Regulated(net.regulated),
             NetFieldName::Limit => NetField::Limit(net.limit.clone()),
             NetFieldName::Protocol => NetField::Protocol(net.protocol.clone()),
             NetFieldName::Bitrate => NetField::Bitrate(net.bitrate.clone()),
             NetFieldName::Master => NetField::Master(net.master.clone()),
+            NetFieldName::Note => NetField::Note(net.note.clone()),
         }
     }
 }
