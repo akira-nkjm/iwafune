@@ -20,7 +20,8 @@ import {
   helioPlanets,
   type PlanetNow,
   planetsNow,
-  reach,
+  SCENE_EXTENT,
+  sceneScale,
   shownEclipticPaths,
   spacecraftAt,
 } from "./heliocentric-model";
@@ -29,8 +30,6 @@ import { type PlaneDim, planeBounds, toPlane } from "./rotating-model";
 import { useWindowedLayers } from "./use-windowed-layers";
 import { isMuted, phaseTone, scale3, type Vec3 } from "./view-model";
 
-/** 3D の場面の大きさ（軌道の広がりを、場面の座標でこの値にそろえる） */
-const SCENE_EXTENT = 10;
 /** 3D の太陽の球の、場面の広がりに対する比の下限（実際の大きさは見えないほど小さいので、図の目印として下げ止める） */
 const SUN_MIN_RATIO = 0.012;
 
@@ -228,29 +227,16 @@ function SpaceDrawing({
 }: DrawingProps) {
   const viewer = useT().conditions.viewer;
   const m = viewer.helio;
-  // 場面の座標は、軌道の広がりを SCENE_EXTENT にそろえる（拡大率を掛けるだけ。太陽は目印として下げ止めた大きさで描く）
-  const k = useMemo(() => {
-    const far = Math.max(
-      ...paths.map(({ path }) => reach(path.position_m)),
-      ...orbits.map(reach),
-      0,
-    );
-    return far > 0 ? SCENE_EXTENT / far : 1;
-  }, [paths, orbits]);
+  // 場面の座標は拡大率を掛けるだけ。太陽は目印として下げ止めた大きさで描く
+  const k = useMemo(() => sceneScale(paths, orbits, current, fit), [paths, orbits, current, fit]);
   const scaled = useCallback((points: readonly Vec3[]) => scale3(points, k), [k]);
-  const { layers, drawn } = useWindowedLayers(paths, view.eclipses, scaled, current, within);
+  const { drawn } = useWindowedLayers(paths, view.eclipses, scaled, current, within);
   const rings = useMemo(() => orbits.map((ring) => scale3(ring, k)), [orbits, k]);
-  const extent = useMemo(
-    () =>
-      Math.max(...[...fittedLayers(layers, fit).map((l) => l.points), ...rings].map(reach), 0) ||
-      SCENE_EXTENT,
-    [layers, fit, rings],
-  );
   const one = (p: Vec3) => scale3([p], k)[0] ?? p;
   return (
     <LazySpaceView
       layers={drawn}
-      extent={extent}
+      extent={SCENE_EXTENT}
       fit={fit}
       fitKey={key}
       tools={tools}
@@ -258,11 +244,12 @@ function SpaceDrawing({
       axes={heliocentricAxes(viewer)}
       sun={null}
       central={{
-        radius: Math.max((sun?.radius.si ?? 0) * k, extent * SUN_MIN_RATIO),
+        radius: Math.max((sun?.radius.si ?? 0) * k, SCENE_EXTENT * SUN_MIN_RATIO),
         tone: "gold",
         name: sun ? bodyName(sun) : undefined,
       }}
       rings={rings}
+      fitRings
       marks={marks.map((mk) => ({
         name: markName(m.mark, mk),
         position: one(mk.position),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { OrbitViewPath } from "@/api/types";
 import { helioMissionFixture as mission, heliocentricFixture as view } from "@/test/orbit-view";
 import {
   bodiesByRole,
@@ -10,6 +11,8 @@ import {
   planetAtPhase,
   planetsNow,
   reach,
+  SCENE_EXTENT,
+  sceneScale,
   shownEclipticPaths,
   spacecraftAt,
 } from "./heliocentric-model";
@@ -107,5 +110,18 @@ describe("印と図の広がり", () => {
         [0, 0, 1],
       ]),
     ).toBe(5);
+  });
+
+  it("3D の拡大率は、選んだ区間に合わせるとき、ほかの区間を描いても変わらない（惑星の軌道はいつも収める）", () => {
+    const at = (index: number, r: number) => ({
+      index,
+      path: { t_s: [0], position_m: [[r, 0, 0]] } as unknown as OrbitViewPath,
+    });
+    const [near, far] = [at(0, 2), at(1, 100)];
+    expect(sceneScale([near, far], [], 0, "current")).toBe(SCENE_EXTENT / 2);
+    expect(sceneScale([near, far], [], 0, "current")).toBe(sceneScale([near], [], 0, "current"));
+    expect(sceneScale([near, far], [[[0, 4, 0]]], 0, "current")).toBe(SCENE_EXTENT / 4);
+    expect(sceneScale([near, far], [], 0, "all")).toBe(SCENE_EXTENT / 100);
+    expect(sceneScale([], [], null, "current")).toBe(1);
   });
 });
