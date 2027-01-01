@@ -134,17 +134,16 @@ export type Window = Bounds;
 /** 窓の余白（点の広がりに対する比） */
 const WINDOW_MARGIN = 1.12;
 
-/** 点の列（と原点）を、余白を付けて収める範囲。少なくとも原点から `floor`（原点の天体の半径など）までは入れる */
+/** 点の列と、原点から各軸の両側へ `floor`（原点の天体の半径など）までを、余白を付けて収める範囲 */
 export function planeBounds(points: readonly Pt[], floor: number): Bounds {
-  let [x0, x1, y0, y1] = [0, 0, 0, 0];
+  let [x0, x1, y0, y1] = [-floor, floor, -floor, floor];
   for (const [x, y] of points) {
     x0 = Math.min(x0, x);
     x1 = Math.max(x1, x);
     y0 = Math.min(y0, y);
     y1 = Math.max(y1, y);
   }
-  const half = (lo: number, hi: number) =>
-    Math.max(((hi - lo) / 2 || 0) * WINDOW_MARGIN, floor * WINDOW_MARGIN, 1);
+  const half = (lo: number, hi: number) => Math.max(((hi - lo) / 2) * WINDOW_MARGIN || 0, 1);
   return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: half(x0, x1), hy: half(y0, y1) };
 }
 

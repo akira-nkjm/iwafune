@@ -21,18 +21,21 @@ export interface PlaneView {
   zoom: number;
 }
 
+/** 縮尺を決めるのに使う、範囲の半幅 */
+type HalfSize = Pick<Bounds, "hx" | "hy">;
+
 /** `bounds` をちょうど収める見方 */
 export function fitView(bounds: Bounds): PlaneView {
   return { cx: bounds.cx, cy: bounds.cy, zoom: 1 };
 }
 
 /** 画面の 1 px の、図の座標での長さ [m]。`bounds` の縦と横の両方が区画に収まる縮尺を `zoom` 倍する */
-export function metresPerPixel(bounds: Bounds, size: PlotSize, zoom: number): number {
+export function metresPerPixel(bounds: HalfSize, size: PlotSize, zoom: number): number {
   return (2 * Math.max(bounds.hx / size.width, bounds.hy / size.height)) / zoom;
 }
 
 /** 区画に見せる窓 */
-export function windowOf(view: PlaneView, bounds: Bounds, size: PlotSize): Window {
+export function windowOf(view: PlaneView, bounds: HalfSize, size: PlotSize): Window {
   const k = metresPerPixel(bounds, size, view.zoom);
   return { cx: view.cx, cy: view.cy, hx: (k * size.width) / 2, hy: (k * size.height) / 2 };
 }
