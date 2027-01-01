@@ -13,6 +13,7 @@
 //! | `format` | 正規形の整形（TOML 1.0 の範囲・キーの順序） |
 //! | `revision` | 追跡ファイルのハッシュ（楽観ロック用） |
 //! | `lock` | プロセス間の書き込みロック |
+//! | `shapes` | 部品の形状ファイル（`shapes/`。バイナリ）の読み込み。リンクをたどらず、上限を超えて読まない |
 //! | `journal` | 編集の履歴（`.fune/history.jsonl`。追記専用の JSON Lines で、変えたファイルの前後の中身と、取り消しの位置。保存・圧縮・上限だけで、適用は fune-ops） |
 //!
 //! 検証はしない（`fune_model::check`）。読み込みで見つかった構文・形の誤りは `Design::load_diagnostics` に残す。
@@ -28,6 +29,7 @@ pub mod lock;
 pub mod project;
 pub mod read;
 pub mod revision;
+pub mod shapes;
 pub mod write;
 
 pub use error::StoreError;

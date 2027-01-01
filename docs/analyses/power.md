@@ -229,10 +229,10 @@ With the travel limits `range`, $\theta$ is the angle inside $[\theta_{\min},\th
 ```math
 \theta_k=\theta_{k-1}+\operatorname{sgn}(\Delta_k)\,\min\!\big(|\Delta_k|,\ \omega_{\max}(t_k-t_{k-1})\big),\qquad
 \Delta_k=\theta^\ast_k-\theta_{k-1},\qquad \theta_0=\theta^\ast_0
-\tag{6b}
+\tag{6c}
 ```
 
-A joint with a `range` turns inside it, so $\Delta_k$ is the plain difference; without a `range`, $\Delta_k$ is wrapped into $[-\pi,\pi]$ and the joint turns the short way. The lag is $|\Delta_k|-\omega_{\max}(t_k-t_{k-1})$ when that is positive, and 0 when the joint keeps up. The joint turns in eclipse too. Without `max_rate`, $\theta_k=\theta^\ast_k$.
+A joint with a `range` turns inside it, so $\Delta_k$ is the plain difference. If the range is wider than a full turn, the target is, among the angles inside it that point the same way, the one nearest to $\theta_{k-1}$, so the joint goes on past half a turn instead of turning almost a full turn back. Without a `range`, $\Delta_k$ is wrapped into $[-\pi,\pi]$ and the joint turns the short way. The lag is $|\Delta_k|-\omega_{\max}(t_k-t_{k-1})$ when that is positive, and 0 when the joint keeps up. The joint turns in eclipse too. Without `max_rate`, $\theta_k=\theta^\ast_k$.
 
 **Joints on one mount chain.** When the mount chain of a panel has several joints (a two-axis drive), the angles are set from the joint nearest the body outward. With $\mathbf R_\mathrm p$ the rotation of the parent joint at the sample (the identity without a parent), a joint sees the Sun direction $\mathbf R_\mathrm p^\mathsf T\hat{\mathbf s}$, with its axis and `track` as in the written pose, and its own rotation is $\mathbf R=\mathbf R_\mathrm p\,\mathbf R(\mathbf a,\theta)$. The normal of the panel is the written one turned by the $\mathbf R$ of the nearest joint. With two axes at right angles to each other and to `track`, and no travel limit, the panel faces the Sun squarely for every Sun direction.
 
