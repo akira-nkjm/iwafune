@@ -65,13 +65,38 @@ describe("remark-docs-images", () => {
 });
 
 describe("remark-fences", () => {
-  it("math と mermaid を変換し、ほかの言語は残す", () => {
+  /** 図を描くところが非同期なので、このプラグインだけ `run` ではなくこちらで動かす。 */
+  const runFences = (md: string) => {
+    const processor = unified().use(remarkParse).use(remarkMath).use(remarkFences);
+    const vfile = new VFile({ path: `${DOCS}/a.md`, value: md });
+    return processor.run(processor.parse(vfile), vfile) as Promise<Root>;
+  };
+
+  it("math と mermaid を変換し、ほかの言語は残す", async () => {
     const md = "```math\nx^2\n```\n\n```mermaid\ngraph TD\nA-->B\n```\n\n```rust\nfn a() {}\n```\n";
-    const tree = run(md, "a.md", remarkFences);
-    const [m, d, r] = tree.children as unknown as { type: string; data?: { hName: string } }[];
+    const [m, d, r] = (await runFences(md)).children as unknown as {
+      type: string;
+      value: string;
+    }[];
     expect(m?.type).toBe("math");
-    expect(d?.data?.hName).toBe("pre");
+    expect(d?.type).toBe("html");
+    expect(d?.value).toMatch(/^<div class="diagram"><svg /);
+    // 色は CSS の変数を通すので、配色を切り替えても描き直さなくてよい
+    expect(d?.value).toContain("var(--mermaid-mainBkg");
     expect(r?.type).toBe("code");
+  });
+  it("同じページの図の ID は重ならない", async () => {
+    const fence = "```mermaid\ngraph TD\nA-->B\n```\n\n";
+    const { children } = await runFences(fence + fence);
+    const ids = (children as unknown as { value: string }[]).map(
+      (n) => /id="([^"]+)"/.exec(n.value)?.[1],
+    );
+    expect(ids).toEqual(["diagram-1", "diagram-2"]);
+  });
+  it("描けない図は、行を示して止める", async () => {
+    await expect(runFences("text\n\n```mermaid\ngraph TD\nA[\n```\n")).rejects.toMatchObject({
+      line: 3,
+    });
   });
 });
 

@@ -3,10 +3,12 @@
 mod eclipse;
 mod parts;
 mod records;
+mod tables;
 
 pub(super) use eclipse::eclipse_cases;
 pub(super) use parts::part_ops;
 pub(super) use records::{def_ops, record_ops, system_ops, view_ops};
+pub(super) use tables::table_ops;
 
 use fune_service::dto::{Quaternion, Value, Vector3};
 use serde_json::json;

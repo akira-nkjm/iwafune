@@ -6,7 +6,7 @@
 //! 変種が使う小さな型は `types`。どの変種をどのモジュールが解釈するかは `plan::dispatch`（変種を足すとそこがコンパイルできなくなる）。
 
 use fune_model::design::{
-    AttributeDef, Case, CatalogField, FindingKind, Harness, Joint, JointOverride,
+    AttributeDef, Case, CatalogField, DataTable, FindingKind, Harness, Joint, JointOverride,
     JointOverrideSite, KindDef, LinkDirection, Maneuver, Maturity, ModeSegment, ModeWhen,
     MountLoad, Net, NetField, PartField, Phase, Pose, ProjectField, RecordKind, RecordValue,
     Requirement, Source, StartRef,
@@ -534,6 +534,20 @@ pub enum Op {
     /// 要求を消す。
     RemoveRequirement {
         id: String,
+    },
+    // ---- 状態の表
+    /// 外のファイルから読んだ状態の表を書く（`tables/<ID>.toml` と `tables/<ID>.csv`。`table.id` が対象）。`replace` でなければ、
+    /// 同じ ID があれば拒む。`data` は CSV の本文（換算は service の `edit::table_import_op` が済ませる）。
+    ImportTable {
+        table: DataTable,
+        data: String,
+        /// 読んだファイルのパス（コマンドの表示用。Op はこのファイルを読まない）
+        file: String,
+        /// 読んだ区間の番号（1 から。区間が 1 つなら書かない）
+        #[serde(default)]
+        segment: Option<u32>,
+        #[serde(default)]
+        replace: bool,
     },
     // ---- 名前の変更・通信の回線・プロジェクト・ローカルのカタログ（手書きでしか直せなかったもの。#330）
     /// ネットの名前を変える（部品のポートの `net`・ハーネスの `nets`・図のノードのキーも書き換える）。

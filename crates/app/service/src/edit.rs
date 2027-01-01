@@ -20,6 +20,7 @@
 //! | `case` | `fune case set` の引数（[`case_set_op`]。ケースを丸ごと書く `SetCase`） |
 //! | `source` | `fune source set` の引数（[`source_set_op`]。出典の種類・配布の区分を読む） |
 //! | `harness` | `fune harness set` の引数（[`harness_set_op`]。ポート・ネット・長さを読む） |
+//! | `table` | `fune table import` の引数と OEM の本文（[`table_import_op`]） |
 //! | `project` | `fune project set\|unset` の引数（[`project_field_op`]） |
 //! | `group` | `fune part mv|add` の置き先 `aocs/RW`（[`group_target`]。ID の列に読む） |
 //! | `thermal` | 熱の結合・表面材・面の割合の下書き（[`thermal_set_ops`]。`fune set|unset analysis.thermal.…` と同じ `SetSetting` の列） |
@@ -59,6 +60,7 @@ mod record_roundtrip;
 mod requirement;
 mod source;
 mod sun_distance;
+mod table;
 mod text;
 mod thermal;
 mod window;
@@ -91,6 +93,7 @@ pub use project::project_field_op;
 pub use requirement::requirement_op;
 pub use source::source_set_op;
 pub use sun_distance::case_from_sun_distance_op;
+pub use table::table_import_op;
 pub use text::{
     SetText, UnsetText, list_from_text, maturity, net_kind, pair_from_text, points_from_text,
     port_from_text, quantity_from_text, quaternion_from_text, vector_from_text, xy_from_text,
@@ -133,7 +136,10 @@ pub fn apply(ws: &Workspace, req: &ApplyRequest) -> Result<ApplyResult> {
         base_revision: req.base_revision.clone().map(Revision),
         dry_run: req.dry_run,
     };
-    let out = fune_ops::apply(ws.root(), &req.ops, &options).map_err(|e| op_error(ws, e))?;
+    // 使えない状態の表は、読めない表と同じく書かない（単位と時刻の解釈は射影が持つ）
+    let check_tables = fune_projection::orbit_table::check;
+    let out = fune_ops::apply_with(ws.root(), &req.ops, &options, check_tables)
+        .map_err(|e| op_error(ws, e))?;
     let changed = changed_files(&out.plan.changes);
     // 診断の抜粋は、変わったファイルの適用後の本文から取る
     let mut after = FileSet::new();

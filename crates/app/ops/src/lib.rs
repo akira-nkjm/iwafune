@@ -18,9 +18,9 @@ pub mod history;
 pub mod op;
 pub mod plan;
 
-pub use apply::{ApplyOptions, ApplyOutcome, apply};
+pub use apply::{ApplyOptions, ApplyOutcome, apply, apply_with};
 pub use cli::{to_cli, to_cli_script};
 pub use error::OpError;
 pub use history::{Direction, StepOutcome, redo, undo};
 pub use op::{ModeCell, ModePosition, Op, ViewNodePos};
-pub use plan::{Plan, PlanSummary, RemovedKeys, RenamedId, plan};
+pub use plan::{DesignCheck, Plan, PlanSummary, RemovedKeys, RenamedId, plan, plan_with};
