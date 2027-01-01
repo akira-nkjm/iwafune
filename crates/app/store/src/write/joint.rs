@@ -50,10 +50,14 @@ pub fn set_joint_override(
                 }
             }
             None => {
-                if let Some(t) = table_opt(doc, &["joint"]) {
-                    t.remove(part);
+                // 手で書かれたインライン表（`joint = { SAP = … }`）からも消す
+                let emptied = doc
+                    .get_mut("joint")
+                    .and_then(Item::as_table_like_mut)
+                    .is_some_and(|t| t.remove(part).is_some() && t.is_empty());
+                if emptied {
+                    doc.remove("joint");
                 }
-                doc::drop_if_empty(doc, &["joint"]);
             }
         }
         doc::order_tables(doc, OVERRIDE_FILE_SECTIONS);

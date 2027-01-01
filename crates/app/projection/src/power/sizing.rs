@@ -2,7 +2,7 @@
 use super::sequence;
 use super::{
     attitude_mode, base_mode, batteries, eclipse_load_threshold, max_duration, mode_joint_laws,
-    mode_law_map, mode_load_input, power_key, power_orbits, solar_array,
+    mode_law_map, mode_load_input, power_key, power_orbits, solar_array, used_modes,
 };
 use crate::parts::by_role;
 use crate::quantity::setting_opt;
@@ -51,7 +51,9 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
     // 設計寿命はミッション期間（`input = "mission_duration"` の要求）。季節の解析の期間も同じ要求から作るので同じ値
     let design_life = season.as_ref().map(|s| s.duration);
     let mode_laws = mode_law_map(ctx, None, &mut m);
-    let mode_joint_laws = mode_joint_laws(ctx, &array, None, &mut m);
+    let base_mode = base_mode(ctx);
+    let used = used_modes(mode.as_deref(), &sequence, base_mode.as_deref(), &[]);
+    let mode_joint_laws = mode_joint_laws(ctx, &array, used.as_ref(), &mut m);
     m.finish(|| {
         Some(SizingInput {
             season: season?,
@@ -69,7 +71,7 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
             mode_timings,
             sequence,
             sequence_timing,
-            base_mode: base_mode(ctx),
+            base_mode,
             eclipse_load_threshold: eclipse_load_threshold(ctx),
         })
     })
