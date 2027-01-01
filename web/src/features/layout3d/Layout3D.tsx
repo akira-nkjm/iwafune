@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { FindingRow } from "@/analysis/GeometryFindings";
 import { findingKey, findingStates, geometryFindings } from "@/analysis/geometry-findings";
-import { usePlaceBody } from "@/api/ops";
+import { useAfterPartsReload, usePlaceBody } from "@/api/ops";
 import type { AnalysisRunResult, DesignView } from "@/api/types";
 import { PlacementSection } from "@/features/components/detail/PlacementSection";
 import { useT } from "@/i18n";
@@ -106,6 +106,7 @@ function PlacementLayout3D({
 }: PlacementProps) {
   const L = useT().systems.layout3d;
   const place = usePlaceBody();
+  const afterReload = useAfterPartsReload();
   const [mode, setMode] = useState<TransformMode>("translate");
   const [snap, setSnap] = useState<string>(DEFAULT_SNAP.value);
   const step = (SNAPS.find((s) => s.value === snap) ?? DEFAULT_SNAP).step;
@@ -156,7 +157,8 @@ function PlacementLayout3D({
                     orientation: { w: q[0], x: q[1], y: q[2], z: q[3] },
                     summary: L.moved(id),
                   })
-                  .then(onSaved, onFailed),
+                  // 読み直しに失敗したときは古い姿勢が残っているので、読めてから知らせる
+                  .then(() => afterReload(configuration ?? null, onSaved), onFailed),
             }
           : undefined
       }

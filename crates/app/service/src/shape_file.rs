@@ -101,25 +101,43 @@ fn is_shape_name(file: &str) -> bool {
     })
 }
 
-/// GLB の見出し（`glTF`・版 2・全体の長さ）が実際の長さと合い、必須の JSON のチャンクが最初にあって全体に収まるか。
+/// GLB の見出し（`glTF`・版 2・全体の長さ）が実際の長さと合い、最初のチャンクが JSON として読めて、
+/// 残りのチャンクもファイルの終わりまでちょうど収まるか。
 fn is_glb(bytes: &[u8]) -> bool {
     /// チャンクの種類 `JSON`。
     const JSON: u32 = 0x4E4F_534A;
-    /// 全体の見出し（12 バイト）と、最初のチャンクの見出し（8 バイト）。
-    const HEADERS: u64 = 20;
-    let word = |at: usize| {
-        bytes
-            .get(at..at + 4)
-            .and_then(|b| b.try_into().ok())
-            .map(u32::from_le_bytes)
-    };
-    let (Some(total), Some(json)) = (word(8).map(u64::from), word(12).map(u64::from)) else {
+    let (Some((b"glTF", rest)), Some(total)) = (bytes.split_first_chunk::<4>(), word(bytes, 8))
+    else {
         return false;
     };
-    bytes.starts_with(b"glTF")
-        && word(4) == Some(2)
-        && u64::try_from(bytes.len()) == Ok(total)
-        && word(16) == Some(JSON)
-        && json > 0
-        && HEADERS + json <= total
+    if word(rest, 0) != Some(2) || usize::try_from(total) != Ok(bytes.len()) {
+        return false;
+    }
+    let Some((JSON, json, mut rest)) = bytes.get(12..).and_then(split_chunk) else {
+        return false;
+    };
+    if serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(json).is_err() {
+        return false;
+    }
+    while !rest.is_empty() {
+        let Some((_, _, next)) = split_chunk(rest) else {
+            return false;
+        };
+        rest = next;
+    }
+    true
+}
+
+/// 先頭のチャンクの種類・中身と、その後ろ。見出し（長さと種類）か中身が足りなければ `None`。
+fn split_chunk(bytes: &[u8]) -> Option<(u32, &[u8], &[u8])> {
+    let length = usize::try_from(word(bytes, 0)?).ok()?;
+    let kind = word(bytes, 4)?;
+    let (body, rest) = bytes.get(8..)?.split_at_checked(length)?;
+    Some((kind, body, rest))
+}
+
+/// `at` から 4 バイトの整数（リトルエンディアン）。
+fn word(bytes: &[u8], at: usize) -> Option<u32> {
+    let (word, _) = bytes.get(at..)?.split_first_chunk::<4>()?;
+    Some(u32::from_le_bytes(*word))
 }

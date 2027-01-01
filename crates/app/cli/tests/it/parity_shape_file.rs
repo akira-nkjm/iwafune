@@ -25,6 +25,20 @@ fn glb_with(total: u32, chunk: u32, kind: &[u8; 4]) -> Vec<u8> {
     bytes
 }
 
+/// 正しい GLB の後ろに `tail` を足し、全体の長さを合わせたもの。
+fn glb_followed_by(tail: &[u8]) -> Vec<u8> {
+    let mut bytes = glb_with(24 + u32::try_from(tail.len()).unwrap(), 4, b"JSON");
+    bytes.extend(tail);
+    bytes
+}
+
+/// JSON のチャンクの中身が JSON でない GLB。
+fn glb_with_broken_json() -> Vec<u8> {
+    let mut bytes = glb();
+    bytes[20..].copy_from_slice(b"xxxx");
+    bytes
+}
+
 /// チャンクが 1 つも無い、見出しだけのファイル。
 fn header_only() -> Vec<u8> {
     let mut bytes = b"glTF".to_vec();
@@ -76,6 +90,12 @@ fn a_shape_file_is_the_same_over_cli_and_http() {
         ],
     );
     assert_eq!(std::fs::read(copy).unwrap(), body);
+
+    // JSON の後ろに、中身の収まったチャンクが続くものも読める
+    let with_bin = glb_followed_by(b"\x04\0\0\0BIN\0xyzw");
+    std::fs::write(root.join("shapes/stt.glb"), &with_bin).unwrap();
+    assert_eq!(get(&root, "stt.glb").2, with_bin);
+    std::fs::write(root.join("shapes/stt.glb"), glb()).unwrap();
 
     // 設計のファイルは置き換えない
     let refused = fune()
@@ -175,6 +195,13 @@ fn files_that_are_not_shape_files_are_refused() {
     std::fs::write(root.join("shapes/header.glb"), header_only()).unwrap();
     std::fs::write(root.join("shapes/chunk.glb"), glb_with(24, 5, b"JSON")).unwrap();
     std::fs::write(root.join("shapes/bin.glb"), glb_with(24, 4, b"BIN\0")).unwrap();
+    std::fs::write(root.join("shapes/json.glb"), glb_with_broken_json()).unwrap();
+    std::fs::write(root.join("shapes/tail.glb"), glb_followed_by(b"x")).unwrap();
+    std::fs::write(
+        root.join("shapes/short.glb"),
+        glb_followed_by(b"\x04\0\0\0BIN\0xy"),
+    )
+    .unwrap();
     std::fs::write(root.join("shapes/text.glb"), "solid stt").unwrap();
     std::fs::write(root.join("outside.glb"), glb()).unwrap();
     #[cfg(unix)]
@@ -210,6 +237,24 @@ fn files_that_are_not_shape_files_are_refused() {
         (
             "bin.glb",
             "bin.glb",
+            StatusCode::BAD_REQUEST,
+            "not a complete GLB",
+        ),
+        (
+            "json.glb",
+            "json.glb",
+            StatusCode::BAD_REQUEST,
+            "not a complete GLB",
+        ),
+        (
+            "tail.glb",
+            "tail.glb",
+            StatusCode::BAD_REQUEST,
+            "not a complete GLB",
+        ),
+        (
+            "short.glb",
+            "short.glb",
             StatusCode::BAD_REQUEST,
             "not a complete GLB",
         ),

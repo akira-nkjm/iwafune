@@ -63,7 +63,7 @@ export function SceneShell({
   roll?: RollRequest | null;
   /** 視点を寄せる部品（描いていなければ何もしない） */
   focus?: FocusRequest | null;
-  /** あとから読み込む中身の印。替わったとき、まだ誰も視点を動かしていなければ、全体が収まるように視点を合わせ直す */
+  /** 描く中身（あとから読み込む形など）の印。替わったとき、まだ誰も視点を動かしていなければ、全体が収まるように視点を合わせ直す */
   content?: string;
   /** 画面隅のビューキューブを出すか */
   gizmo?: boolean;

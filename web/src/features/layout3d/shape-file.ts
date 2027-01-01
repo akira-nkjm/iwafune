@@ -74,6 +74,7 @@ function vectorOf(p: PartRow, attr: string): V3 | null {
  * 色・画像・動きは使わない（部品の色で描く）。ファイルの外への参照は読みに行かず、エラーにする。
  */
 export async function parseShapeFile(bytes: ArrayBuffer): Promise<BufferGeometry> {
+  refuseHugeAccessors(bytes);
   const manager = new LoadingManager();
   manager.setURLModifier((url) => {
     if (url.startsWith("blob:") || url.startsWith("data:")) return url;
@@ -85,6 +86,23 @@ export async function parseShapeFile(bytes: ArrayBuffer): Promise<BufferGeometry
   const geometry = mergeMeshes(scene);
   geometry.center();
   return geometry;
+}
+
+/**
+ * 中身を持たないアクセサ（`bufferView` が無い。値はすべて 0 とみなされる）は、読み込むと `count` の分だけメモリを
+ * 確保する。小さなファイルでいくらでも大きくできるので、読み込む前に数の合計を確かめる（中身を持つものは、
+ * ファイルの大きさの上限で抑えられる）。
+ */
+function refuseHugeAccessors(glb: ArrayBuffer): void {
+  const header = 20;
+  if (glb.byteLength < header) return;
+  const length = new DataView(glb).getUint32(12, true);
+  const text = new TextDecoder().decode(new Uint8Array(glb, header, length));
+  const { accessors = [] } = JSON.parse(text) as {
+    accessors?: { bufferView?: number; count: number }[];
+  };
+  const total = accessors.reduce((n, a) => n + (a.bufferView === undefined ? a.count : 0), 0);
+  if (total > 3 * MAX_TRIANGLES) throw new ShapeFileError("too_fine");
 }
 
 /** すべての面を、場面の座標の三角形の並び（頂点を共有しない）に集める */

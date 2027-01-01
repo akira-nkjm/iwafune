@@ -44,6 +44,16 @@ const volume = (g: BufferGeometry) => {
 };
 
 describe("形状ファイルの読み込み", () => {
+  it("中身を持たない巨大な頂点の並びは、メモリを確保する前に断る", async () => {
+    const load = vi.spyOn(GLTFLoader.prototype, "parseAsync");
+    const huge = boxGlb([1, 1, 1], (json) => {
+      json.accessors = [{ componentType: 5126, count: 3 * MAX_TRIANGLES + 1, type: "VEC3" }];
+    });
+    await expect(parse(huge)).rejects.toMatchObject({ reason: "too_fine" });
+    expect(load).not.toHaveBeenCalled();
+    load.mockRestore();
+  });
+
   it("配置の数が上限を超えるファイルは、行列を作る前に断る", async () => {
     const load = vi.spyOn(GLTFLoader.prototype, "parseAsync");
     const many = new InstancedMesh(new BoxGeometry(1, 1, 1), undefined, 0);
