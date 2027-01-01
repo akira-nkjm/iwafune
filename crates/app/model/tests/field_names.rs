@@ -83,10 +83,12 @@ fn net_field_names_match() {
         label: Some("5 V".into()),
         source: Some(fune_model::path::PortRef::new("PCDU", "OUT1")),
         rail: Some(fune_model::value::Quantity::new(5.0, "V")),
+        regulated: Some(true),
         limit: Some(fune_model::value::Quantity::new(1.0, "A")),
         protocol: Some("CAN".into()),
         bitrate: Some(fune_model::value::Quantity::new(1.0, "Mbit/s")),
         master: Some(fune_model::path::PortRef::new("OBC", "CAN1")),
+        note: Some("note".into()),
         ..net
     })
     .unwrap();
