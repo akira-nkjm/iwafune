@@ -174,6 +174,8 @@ pub struct NetSetText {
     pub source: Option<String>,
     /// レール電圧（`"5 V"`）
     pub rail: Option<String>,
+    /// 電圧が安定化されているか（`true` / `false`）
+    pub regulated: Option<String>,
     /// 電流制限（`"2 A"`）
     pub limit: Option<String>,
     pub protocol: Option<String>,
@@ -181,13 +183,15 @@ pub struct NetSetText {
     pub bitrate: Option<String>,
     /// バスのマスターのポート（`OBC.CAN1`）
     pub master: Option<String>,
+    /// 補足（設計書の電源のチャンネルの表に出る）
+    pub note: Option<String>,
 }
 
 /// `fune net unset <ID> <フィールド>` の引数。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 pub struct NetUnsetText {
     pub net: String,
-    /// `label`・`source`・`rail`・`limit`・`protocol`・`bitrate`・`master`（`fune_model::design::NetFieldName::NAMES`。`kind` は消せない）
+    /// `label`・`source`・`rail`・`regulated`・`limit`・`protocol`・`bitrate`・`master`・`note`（`fune_model::design::NetFieldName::NAMES`。`kind` は消せない）
     pub field: String,
 }
 
