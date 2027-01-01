@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-/** 初めの速さで、1 周を再生する実時間の目安 [s]（20〜30 秒の間） */
+/** 初めの速さを選ぶときに、1 周の再生にかけたい実時間 [s]。選択肢が約 3 倍おきなので、実際はその約 0.55〜1.8 倍になる */
 const REVOLUTION_SECONDS = 25;
 /** 選べる速さ: 実時間に対する倍率（×1 は実時間）と、その表示 */
 export const RATES = [
