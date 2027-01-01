@@ -15,10 +15,18 @@ source?: string | null,
  */
 rail?: Quantity | null, 
 /**
+ * 電圧が安定化されているか（電源のネットだけ）。無ければ `rail` と供給元から推定する（`fune_service::query::net_class`）
+ */
+regulated?: boolean, 
+/**
  * 電流制限
  */
 limit?: Quantity | null, protocol?: string | null, bitrate?: Quantity | null, 
 /**
  * バスのマスターのポート（`"OBC.CAN1"`。読み込むときに `PortRef` にする）
  */
-master?: string | null, };
+master?: string | null, 
+/**
+ * 補足（設計書の電源のチャンネルの表に出る自由な文）
+ */
+note?: string, };

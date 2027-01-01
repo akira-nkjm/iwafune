@@ -82,13 +82,15 @@ pub(super) fn check_nets(ctx: &mut Ctx) {
         ] {
             check_dim(ctx, &entity, key, Target::net(id, Some(key)), q, dim);
         }
-        if net.kind != NetKind::Power && (net.rail.is_some() || net.source.is_some()) {
+        if net.kind != NetKind::Power
+            && (net.rail.is_some() || net.source.is_some() || net.regulated.is_some())
+        {
             ctx.warning(
                 "net.kind",
                 &entity,
                 &["kind"],
                 Some(Target::net(id, None)),
-                "rail / source is set on a net that is not a power net",
+                "rail / source / regulated is set on a net that is not a power net",
             );
         }
     }
