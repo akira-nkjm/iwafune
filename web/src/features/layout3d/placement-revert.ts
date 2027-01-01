@@ -7,18 +7,19 @@ interface Pose {
 }
 
 /**
- * 配置の保存が弾かれたとき、mesh を掴む前の姿勢へ戻す。mesh の姿勢は props の再適用では戻らないので、
- * 戻さないと画面と保存データがずれ、次の操作が失敗した位置を書いてしまう。
- * 失敗が分かるまでの間にまた動かしていたら（姿勢が失敗した移動先と違えば）、後の操作を巻き戻さない。
+ * mesh が動かした先（`placed`）のままなら、`to` の姿勢へ戻す。保存が弾かれたとき（`to` は掴む前の姿勢）と、保存の
+ * 読み直しが届く前に元に戻したとき（`to` は保存済みの姿勢）に使う。mesh の姿勢は props の再適用では戻らないので、
+ * 戻さないと画面と保存データがずれ、次の操作がずれた位置を書いてしまう。
+ * それまでの間にまた動かしていたら（姿勢が `placed` と違えば）、後の操作を巻き戻さない。
  */
 export function restoreIfUnmoved(
   target: { position: Vector3; quaternion: Quaternion },
-  failed: Pose,
-  from: Pose,
+  placed: Pose,
+  to: Pose,
 ): void {
-  if (!target.position.equals(failed.p) || !target.quaternion.equals(failed.q)) return;
-  target.position.copy(from.p);
-  target.quaternion.copy(from.q);
+  if (!target.position.equals(placed.p) || !target.quaternion.equals(placed.q)) return;
+  target.position.copy(to.p);
+  target.quaternion.copy(to.q);
 }
 
 /**

@@ -13,9 +13,9 @@ pub enum PowerClass {
     Battery,
     /// 太陽電池パネルがつながる
     Solar,
-    /// レール電圧を持つ安定化バス（電圧ごとの分けは `NetView.rail`）
+    /// 安定化バス（`regulated = true`、または書かれていなくてレール電圧を持つもの。電圧ごとの分けは `NetView.rail`）
     Regulated,
-    /// レール電圧の無い非安定化バス
+    /// 非安定化バス（`regulated = false`、または書かれていなくてレール電圧の無いもの）
     Unregulated,
 }
 

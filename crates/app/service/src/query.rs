@@ -13,6 +13,7 @@
 //! | `configurations` | 形態（ID 順・姿勢を上書きしている部品・編集の欄の初期値） |
 //! | `orbit_choices` | 軌道の設定の選ぶ欄（`source`・`maneuver`）の選択肢 |
 //! | `orbit_view` | 軌道ビューア（フェーズごとの軌道の間引きサンプル・地上軌跡・蝕・印・描く天体・地上局・見方） |
+//! | `power_channels` | 電源の分配器の出力チャンネル（ポート → ネット → 給電する部品。空きのポートも） |
 //! | `phases` | フェーズ（並びの順・軌道と姿勢則の上書きの欄・編集の欄の初期値） |
 //! | `requirements` | 要求（制約の文・編集の欄の初期値。ID 順） |
 //! | `catalog` | カタログ品（値・パス・使っている部品・書き換えられるか） |
@@ -32,6 +33,7 @@ pub(crate) mod orbit_view;
 mod parts;
 pub(crate) mod phases;
 pub(crate) mod pose;
+pub(crate) mod power_channels;
 pub(crate) mod requirements;
 pub(crate) mod settings;
 mod sources;

@@ -389,7 +389,7 @@ flowchart LR
 | Group | 系または入れ子のフォルダ | `parts/` の下の、同名のファイルが無いディレクトリ（最上位は通常、系の ID） | なし（系の表示名は組み込みの語彙の項目です。配分は `budget/allocation.toml` にあります） |
 | Part | 製品ツリーでの使用（ElementUsage） | `parts/<…>/<ID>.toml` | 定義（カタログ / 種別）、トレードの候補、員数と冗長、取付先と相対姿勢、上書きの値、ポートが属するネット 状態ごとの値の 1 状態だけを書いても（`fune set RW_X.power.on "2 W"`）、書いていない状態はそのままです（カタログの値は、どの状態でも同じ 1 つの値のときも残り、状態ごとの出典も残ります）。 |
 | Mode | 衛星の運用モード | `modes/<ID>.toml` | 期間、部品 → {状態、時間の割合、稼働数、予備の状態}、蝕の上書き、部品ごとの関節の則（§7.12） |
-| Net | 電気的な接続（論理） | `nets/<ID>.toml` | 種類（power / data / rf）、レール電圧、供給元のポート、電流の上限、プロトコル |
+| Net | 電気的な接続（論理） | `nets/<ID>.toml` | 種類（power / data / rf）、レール電圧、安定化か非安定化か、供給元のポート、電流の上限、プロトコル、補足 |
 | Harness | ケーブルの区間（物理） | `harness/<ID>.toml` | 両端のポート、運ぶネット、電線、芯数、長さ |
 | Case | 解析ケース | `cases/<ID>.toml` | モードまたはモードの時系列、フェーズ（§7.10）、不確かさのどちら側を読むか、太陽距離（巡航）、開始時刻 `epoch`（軌道上のある日）、軌道、姿勢則、環境条件、期間 |
 | Phase | ミッションのフェーズ（初期チェックアウト、定常運用、廃棄） | `phases/<ID>.toml` | 順序、開始と終了の条件（自由記述）、期間、使うモード、任意の形態の選択と、そのフェーズを名指すケースに対する軌道とモードごとの姿勢則の上書き（§7.10） |
@@ -517,10 +517,12 @@ pub struct Net {
     pub label: Option<String>,
     pub source: Option<PortRef>,           // the power source ("PCDU.OUT3")
     pub rail: Option<Authored<Quantity>>,
+    pub regulated: Option<bool>,
     pub limit: Option<Authored<Quantity>>,
     pub protocol: Option<Symbol>,
     pub bitrate: Option<Authored<Quantity>>,
     pub master: Option<PortRef>,
+    pub note: Option<String>,
 }
 
 pub struct Harness {
@@ -1659,6 +1661,18 @@ reason        = "The sun sensor is not used while the paddle is folded"
 
 部品の `size` は外接する箱です。任意の列挙属性 `shape` が、箱の中身の形を決めます。`box`（書かなければ既定。既存の設計は従来どおり読めます）・`cylinder`・`sphere` です。円柱では `shape_axis`（`x`・`y`・`z`、既定は `z`、部品自身の軸）が軸で、高さは軸方向の `size`、直径は残りの 2 辺です（辺が違えば楕円柱。球も辺が違えば楕円体）。知らない値は箱として読みます。**`size` はどの形でも外接する箱全体**です。3D 表示と `structure.mass_properties` は形を使い（共有の質量特性から慣性を取る解析も同じです。`aocs.slew_time` や重力傾斜トルクなどの姿勢の解析は、円柱・球の慣性で値が変わります）（`fune_projection::body_boxes::shape_of`、`sat_analysis::structure::BodyShape`）、ほかの解析（干渉・打上げの外形・外形・熱・空力と日射の面積・粗い FEM）は外接する箱を使うので、円柱・球はそこでやや大きく扱われます。
 
+### 形状ファイル（`shape_file`・`shape_file_rotation`・`shape_file_offset`）
+
+部品は、実際の形を示す GLB ファイル（バイナリの glTF 2.0）を持てます。ファイルは設計の `shapes/` に置き、`shape_file` にその名前（例: `stt.glb`）を書きます。使える文字は英数字、`_`、`-`、`.` で、サブディレクトリは使えません。カタログの品目にも書けますが、ファイルは必ずこの設計の `shapes/` から探します。**ファイルは 3D 表示のためだけのもので、解析は読みません。** `size` と `shape` はこれまでどおり必要です。
+
+- **軸。** glTF は Y が上です。表示では Z が上になるように戻すので、CAD から書き出したファイルは CAD と同じ軸になります。続けて `shape_file_rotation` で、部品の x 軸、y 軸、z 軸の順に回します。
+- **位置。** 回したあとの外接箱の中心を、部品の原点（`size` の中心）に置きます。`shape_file_offset` は、そこから部品の軸に沿って動かします。
+- **上限。** 64 MiB、三角形 100 万個までです。必要なものは、すべてそのファイルに入れてください。ほかのファイルや URL への参照は読みに行きません。Draco と meshopt の圧縮には対応していません。色、画像、動きは無視し、部品は系、温度、所見の色で描きます。三角形が 10 万個を超えると、縁の線は描きません。
+- **問題があるとき。** 描けなければ `size` と `shape` の形で描き、理由を画面に出します。外接箱の辺が `size` と 1.25 倍を超えて違うときも同じです。たいていは単位か回転の誤りです。
+- **revision。** `shapes/` は設計の一部で、git で管理します。ただし設計の revision には含まれず、編集の履歴の対象にもなりません。購入品の CAD データを、許可なく公開リポジトリに入れないでください。変換後のファイルも同じです。
+
+まだできないこと: STEP の取り込み（#344）、画面からのアップロード、共有カタログの形状ファイル。
+
 ## 6. 製品ツリーと取付
 
 ### 6.1 2 つの階層
@@ -1819,6 +1833,8 @@ master   = "OBC.CAN1"
 
 - `source` と `master`（とハーネスの `from` と `to`）は `"part.port"` の文字列で書かれ、読むと `PortRef`（部品 ID とポート名）になります。
   この形でなければ、ファイルは読まれず、ファイルの形のエラー（`toml.schema`。行番号つき）になります。部品とポートが存在するかは `fune check` が検査します。
+- `regulated`（任意。`true` か `false`）は、電源のネットの電圧が安定化されているかを表します。書かなければ、`rail` のあるネットを安定化とみなします（供給元が電池のネットと、太陽電池がつながるネットは除く）。電池の電圧をそのまま配り、公称の `rail` を持つ出力には `regulated = false` と書きます。システム図のネットの分類と、電源のチャンネルの表の電圧の欄（[report.md](report.md#電源のチャンネル)）を決めます。解析は読みません。
+- `note`（任意）は自由な文で、その表の補足になります。
 - リターン（GND）ネットは、`kind = "power"` で `rail` が 0 のもの、または ID が `GND` か `RTN` の語を含むものです（`_` で区切った語。大文字小文字を区別しません）
   （`fune_model::design::Net::is_return`）。システム図では GND のレイヤーに描きます。表示名（`label`）は見ません。
 ```toml
@@ -2763,6 +2779,7 @@ my-sat-design/
 ├── requirements/<ID>.toml       # requirements (§7.9)
 ├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
 ├── view/
+├── shapes/<名前>.glb            # 部品の形状ファイル。3D 表示だけに使う（`shape_file`）
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
