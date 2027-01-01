@@ -11,7 +11,7 @@ use fune_model::Target;
 use fune_model::builtin::Role;
 use fune_model::design::AnalysisSystem;
 use sat_analysis::power::energy_balance::{
-    EnergyBalance, EnergyBalanceBattery, EnergyBalanceCase, EnergyBalanceLoad,
+    EnergyBalance, EnergyBalanceBattery, EnergyBalanceCase, EnergyBalanceLoad, EnergyBalanceSegment,
 };
 use sat_analysis::power::mode_load::ModeLoadPart;
 use sat_analysis::power::solar::{JointLaws, SolarAlbedo, SolarArray, SolarPanel};
@@ -264,15 +264,12 @@ pub(crate) fn energy_balance_with_modes(
         .collect();
     let (sequence, sequence_timing) = sequence::active(ctx, &mut m);
     let base_mode = base_mode(ctx);
-    // ケースがモードを選ぶなら、そのモードと、並び・基本のモードが使うモードの姿勢則だけを読む
-    // （選んだケースと無関係なモードの不完全な姿勢則で、解析全体を失敗させない）
-    let used: Option<BTreeSet<String>> = mode.as_ref().map(|id| {
-        std::iter::once(id.clone())
-            .chain(sequence.iter().map(|s| s.mode.clone()))
-            .chain(base_mode.clone())
-            .chain(extra_modes.iter().cloned())
-            .collect()
-    });
+    let used = used_modes(
+        mode.as_deref(),
+        &sequence,
+        base_mode.as_deref(),
+        extra_modes,
+    );
     let mode_attitudes = mode_law_map(ctx, used.as_ref(), &mut m);
     let mode_joint_laws = mode_joint_laws(ctx, &array, used.as_ref(), &mut m);
     m.finish(|| {
@@ -291,6 +288,24 @@ pub(crate) fn energy_balance_with_modes(
             mode_attitudes,
             mode_joint_laws,
         })
+    })
+}
+
+/// ケースがモード `mode` を選ぶときに則を読むモード: そのモードと、並び・基本のモード・`extra` が使うモード
+/// （選んだケースと無関係なモードの不完全な則で、解析全体を失敗させない）。モードを選ばなければ `None`（全モード）。
+fn used_modes(
+    mode: Option<&str>,
+    sequence: &[EnergyBalanceSegment],
+    base_mode: Option<&str>,
+    extra: &[String],
+) -> Option<BTreeSet<String>> {
+    mode.map(|id| {
+        std::iter::once(id)
+            .chain(sequence.iter().map(|s| s.mode.as_str()))
+            .chain(base_mode)
+            .chain(extra.iter().map(String::as_str))
+            .map(str::to_owned)
+            .collect()
     })
 }
 

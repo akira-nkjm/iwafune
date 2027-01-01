@@ -201,3 +201,22 @@ fn a_station_tracking_law_carries_the_stations_of_the_comm_analysis() {
     assert!(without.is_err());
     input(&d, "structure.interference", "hot_imaging");
 }
+
+/// ケースがモードを選ぶサイジングは、使わないモードの読めない則では止まらない。使うモード（基本のモード）の則なら止まる。
+#[test]
+fn sizing_reads_only_the_laws_of_the_modes_it_uses() {
+    let bad = || JointOverride {
+        angle: Some(Quantity::new(30.0, "kg")),
+        ..fixed(0.0)
+    };
+    let mut d = demo();
+    let power = d.analysis.power.as_mut().unwrap();
+    power.sequence.clear();
+    power.sequences.clear();
+    power.active_sequence = None;
+    power.base_mode = None;
+    let mut d = in_mode(d, "MISSION", bad());
+    input(&d, "power.sizing", "cold_safe");
+    d.analysis.power.as_mut().unwrap().base_mode = Some("MISSION".into());
+    assert!(project(&d, "power.sizing", "cold_safe", None).is_err());
+}
