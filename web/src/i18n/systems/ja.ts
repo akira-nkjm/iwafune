@@ -347,7 +347,7 @@ export const systemsJa = {
           `shapes/${file} を描けないので、部品を箱で描いています: ${reason}`,
         extent: (part: string, file: string) => `${part}: ${file} の大きさ`,
         envelope: " が size の",
-        check: " と大きく違います。単位、回転、size を確かめてください。",
+        check: " と大きく違うので、部品を箱で描いています。単位、回転、size を確かめてください。",
         reason: {
           empty: "面がありません",
           too_fine: "三角形が 100 万個を超えています。粗い網で書き出してください",

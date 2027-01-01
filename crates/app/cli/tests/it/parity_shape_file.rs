@@ -9,11 +9,27 @@ use common::{demo_copy, fune, run_cli, snapshot_files};
 use std::path::Path;
 use tower::ServiceExt;
 
-/// 見出しの長さが合う GLB（中身は空）。
-fn glb(length: u32) -> Vec<u8> {
+/// JSON のチャンクだけの、最も小さい GLB。
+fn glb() -> Vec<u8> {
+    glb_with(24, 4, b"JSON")
+}
+
+/// 見出しの長さ・最初のチャンクの長さ・種類を選べる GLB（実際の長さは 24 バイト）。
+fn glb_with(total: u32, chunk: u32, kind: &[u8; 4]) -> Vec<u8> {
+    let mut bytes = b"glTF".to_vec();
+    for word in [2, total, chunk] {
+        bytes.extend(word.to_le_bytes());
+    }
+    bytes.extend(kind);
+    bytes.extend(b"{}  ");
+    bytes
+}
+
+/// チャンクが 1 つも無い、見出しだけのファイル。
+fn header_only() -> Vec<u8> {
     let mut bytes = b"glTF".to_vec();
     bytes.extend(2u32.to_le_bytes());
-    bytes.extend(length.to_le_bytes());
+    bytes.extend(12u32.to_le_bytes());
     bytes
 }
 
@@ -39,13 +55,13 @@ fn get(root: &Path, file: &str) -> (StatusCode, Option<String>, Vec<u8>) {
 fn a_shape_file_is_the_same_over_cli_and_http() {
     let (_t, root) = demo_copy();
     std::fs::create_dir(root.join("shapes")).unwrap();
-    std::fs::write(root.join("shapes/stt.glb"), glb(12)).unwrap();
+    std::fs::write(root.join("shapes/stt.glb"), glb()).unwrap();
     let before = snapshot_files(&root);
 
     let (status, mime, body) = get(&root, "stt.glb");
     assert_eq!(status, StatusCode::OK);
     assert_eq!(mime.as_deref(), Some("model/gltf-binary"));
-    assert_eq!(body, glb(12));
+    assert_eq!(body, glb());
 
     let out = tempfile::tempdir().unwrap();
     let copy = out.path().join("copy.glb");
@@ -75,9 +91,12 @@ fn a_shape_file_is_the_same_over_cli_and_http() {
 fn files_that_are_not_shape_files_are_refused() {
     let (_t, root) = demo_copy();
     std::fs::create_dir(root.join("shapes")).unwrap();
-    std::fs::write(root.join("shapes/cut.glb"), glb(13)).unwrap();
+    std::fs::write(root.join("shapes/cut.glb"), glb_with(25, 4, b"JSON")).unwrap();
+    std::fs::write(root.join("shapes/header.glb"), header_only()).unwrap();
+    std::fs::write(root.join("shapes/chunk.glb"), glb_with(24, 5, b"JSON")).unwrap();
+    std::fs::write(root.join("shapes/bin.glb"), glb_with(24, 4, b"BIN\0")).unwrap();
     std::fs::write(root.join("shapes/text.glb"), "solid stt").unwrap();
-    std::fs::write(root.join("outside.glb"), glb(12)).unwrap();
+    std::fs::write(root.join("outside.glb"), glb()).unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(root.join("outside.glb"), root.join("shapes/link.glb")).unwrap();
     #[cfg(not(unix))]
@@ -93,6 +112,24 @@ fn files_that_are_not_shape_files_are_refused() {
         (
             "cut.glb",
             "cut.glb",
+            StatusCode::BAD_REQUEST,
+            "not a complete GLB",
+        ),
+        (
+            "header.glb",
+            "header.glb",
+            StatusCode::BAD_REQUEST,
+            "not a complete GLB",
+        ),
+        (
+            "chunk.glb",
+            "chunk.glb",
+            StatusCode::BAD_REQUEST,
+            "not a complete GLB",
+        ),
+        (
+            "bin.glb",
+            "bin.glb",
             StatusCode::BAD_REQUEST,
             "not a complete GLB",
         ),
@@ -121,18 +158,65 @@ fn files_that_are_not_shape_files_are_refused() {
             "not a shape file name",
         ),
     ] {
-        let (got, _, body) = get(&root, encoded);
-        let body = String::from_utf8_lossy(&body).into_owned();
-        assert_eq!(got, status, "{file}: {body}");
-        assert!(body.contains(message), "{file}: {body}");
-        let out = fune()
-            .arg("-C")
-            .arg(&root)
-            .args(["geometry", "shape", file])
-            .output()
-            .unwrap();
-        assert!(!out.status.success(), "{file}");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stderr.contains(message), "{file}: {stderr}");
+        assert_refused(&root, file, encoded, status, message);
     }
+}
+
+/// `shapes` がリンクなら、先が設計の外でも中でもたどらない。
+#[cfg(unix)]
+#[test]
+fn a_linked_shapes_directory_is_refused() {
+    let (_t, root) = demo_copy();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("stt.glb"), glb()).unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.join("shapes")).unwrap();
+    assert_refused(
+        &root,
+        "stt.glb",
+        "stt.glb",
+        StatusCode::BAD_REQUEST,
+        "shapes is not a regular directory",
+    );
+}
+
+/// カタログの品目に書いた形状ファイルは、その品目を使う部品の値になる。
+#[test]
+fn a_part_takes_the_shape_file_of_its_catalog_item() {
+    let (_t, root) = demo_copy();
+    run_cli(
+        &root,
+        &["catalog", "set", "local/stt_nano", "shape_file", "stt.glb"],
+    );
+    run_cli(
+        &root,
+        &[
+            "catalog",
+            "set",
+            "local/stt_nano",
+            "shape_file_offset",
+            "0 0 5 mm",
+        ],
+    );
+    let ws = fune_service::Workspace::open(&root).unwrap();
+    let design = fune_service::query::design_view(&ws).unwrap();
+    let stt = design.parts.iter().find(|p| p.id == "STT").unwrap();
+    assert!(stt.values.contains_key("shape_file"));
+    assert!(stt.values.contains_key("shape_file_offset"));
+}
+
+/// HTTP と CLI の両方が、同じ理由で断る。
+fn assert_refused(root: &Path, file: &str, encoded: &str, status: StatusCode, message: &str) {
+    let (got, _, body) = get(root, encoded);
+    let body = String::from_utf8_lossy(&body).into_owned();
+    assert_eq!(got, status, "{file}: {body}");
+    assert!(body.contains(message), "{file}: {body}");
+    let out = fune()
+        .arg("-C")
+        .arg(root)
+        .args(["geometry", "shape", file])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{file}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(message), "{file}: {stderr}");
 }

@@ -89,27 +89,33 @@ export async function parseShapeFile(bytes: ArrayBuffer): Promise<BufferGeometry
 
 /** すべての面を、場面の座標の三角形の並び（頂点を共有しない）に集める */
 function mergeMeshes(scene: Object3D): BufferGeometry {
-  const pieces: { geometry: BufferGeometry; matrix: Matrix4 }[] = [];
+  const meshes: Mesh[] = [];
   scene.traverse((o) => {
-    if (!(o as Mesh).isMesh) return;
-    const mesh = o as Mesh;
-    if (!(o as InstancedMesh).isInstancedMesh) {
-      pieces.push({ geometry: mesh.geometry, matrix: mesh.matrixWorld });
-      return;
-    }
-    const instanced = o as InstancedMesh;
-    for (let i = 0; i < instanced.count; i++) {
-      const matrix = new Matrix4();
-      instanced.getMatrixAt(i, matrix);
-      pieces.push({ geometry: mesh.geometry, matrix: matrix.premultiply(mesh.matrixWorld) });
-    }
+    if ((o as Mesh).isMesh) meshes.push(o as Mesh);
   });
+  const instances = (m: Mesh) =>
+    (m as InstancedMesh).isInstancedMesh ? (m as InstancedMesh).count : 1;
   const corners = (g: BufferGeometry) =>
     3 * Math.floor((g.index?.count ?? g.getAttribute("position")?.count ?? 0) / 3);
-  const total = pieces.reduce((n, p) => n + corners(p.geometry), 0);
+  // 上限は、配置ごとの行列を作る前に確かめる（1 つの面を何百万も並べたファイルで、メモリを使い切らないため）
+  const total = meshes.reduce((n, m) => n + instances(m) * corners(m.geometry), 0);
   if (total === 0) throw new ShapeFileError("empty");
   if (total / 3 > MAX_TRIANGLES) throw new ShapeFileError("too_fine");
 
+  const pieces = meshes
+    // 面の無いものは、配置の数だけ行列を作る前に外す（上の数には入らない）
+    .filter((m) => corners(m.geometry) > 0)
+    .flatMap((mesh) =>
+      Array.from({ length: instances(mesh) }, (_, i) => {
+        const matrix = mesh.matrixWorld.clone();
+        if ((mesh as InstancedMesh).isInstancedMesh) {
+          const local = new Matrix4();
+          (mesh as InstancedMesh).getMatrixAt(i, local);
+          matrix.multiply(local);
+        }
+        return { geometry: mesh.geometry, matrix };
+      }),
+    );
   const positions = new Float32Array(total * 3);
   const v = new Vector3();
   let at = 0;

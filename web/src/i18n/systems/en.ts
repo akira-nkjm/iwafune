@@ -357,7 +357,7 @@ export const systemsEn: typeof systemsJa = {
           `Cannot draw shapes/${file}, so its parts are drawn as boxes: ${reason}`,
         extent: (part: string, file: string) => `${part}: ${file} is`,
         envelope: ", but size is",
-        check: ". Check the unit, the rotation or the size.",
+        check: ". The part is drawn as a box. Check the unit, the rotation or the size.",
         reason: {
           empty: "it contains no surfaces",
           too_fine: "it has more than 1,000,000 triangles; export it with a coarser mesh",

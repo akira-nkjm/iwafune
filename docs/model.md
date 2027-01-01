@@ -1676,7 +1676,7 @@ A part can name a GLB file (binary glTF 2.0) that shows its real shape. The file
 - **Axes.** glTF has Y up. The view turns the file back to Z up, so a file exported from CAD has the CAD's own axes. `shape_file_rotation` then rotates it about the part's x axis, then y, then z.
 - **Position.** The center of the file's bounding box, after the rotation, is put at the part's origin (the center of `size`). `shape_file_offset` moves it from there along the part's axes.
 - **Limits.** At most 64 MiB and 1,000,000 triangles. The file must contain everything it needs: references to other files or URLs are not followed. Draco and meshopt compression are not supported. Colors, textures and animations are ignored; the part is drawn in the color of its subsystem, temperature or finding. Edge lines are not drawn for a file with more than 100,000 triangles.
-- **Problems.** If the file cannot be drawn, the part is drawn from `size` and `shape`, and the page says why. The page also says so when a side of the file's bounding box differs from `size` by more than a factor of 1.25, which usually means a wrong unit or rotation.
+- **Problems.** If the file cannot be drawn, the part is drawn from `size` and `shape`, and the page says why. The same happens when a side of the file's bounding box differs from `size` by more than a factor of 1.25, which usually means a wrong unit or rotation.
 - **Revision.** `shapes/` is part of the design and belongs in git, but it is not part of the design's revision, and the edit history does not cover it. Do not put a vendor's CAD data in a public repository without permission; the converted file counts too.
 
 Not supported yet: importing STEP (#344), uploading from the GUI, and shape files in shared catalogs.
