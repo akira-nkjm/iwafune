@@ -50,24 +50,40 @@ export async function api<T>(
   } catch (e) {
     throw new ApiError(0, "network", getT().ops.network(String(e)));
   }
-  let json: unknown = null;
-  if (text) {
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = null;
-    }
-  }
-  if (!res.ok) {
-    if (isEnvelope(json)) {
-      const diags = Array.isArray((json as ErrorEnvelope).diagnostics)
-        ? (json as ErrorEnvelope).diagnostics
-        : [];
-      throw new ApiError(res.status, json.error.code, json.error.message, diags);
-    }
-    throw new ApiError(res.status, "http", `${res.status} ${res.statusText}`);
-  }
+  const json = parseJson(text);
+  if (!res.ok) throw failure(res, json);
   return json as T;
+}
+
+/** ファイルの中身をそのまま受ける（GET だけ）。失敗は JSON の API と同じ ApiError にする */
+export async function apiBytes(path: string): Promise<ArrayBuffer> {
+  let res: Response;
+  let bytes: ArrayBuffer;
+  try {
+    res = await fetch(`${BASE}${path}`);
+    bytes = await res.arrayBuffer();
+  } catch (e) {
+    throw new ApiError(0, "network", getT().ops.network(String(e)));
+  }
+  if (!res.ok) throw failure(res, parseJson(new TextDecoder().decode(bytes)));
+  return bytes;
+}
+
+function parseJson(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function failure(res: Response, json: unknown): ApiError {
+  if (!isEnvelope(json)) return new ApiError(res.status, "http", `${res.status} ${res.statusText}`);
+  const diags = Array.isArray((json as ErrorEnvelope).diagnostics)
+    ? (json as ErrorEnvelope).diagnostics
+    : [];
+  return new ApiError(res.status, json.error.code, json.error.message, diags);
 }
 
 /** パスの 1 区間を URL に入れる */

@@ -332,7 +332,7 @@ fn invalid_nested_unset_does_not_drop_scalar() {
 
 #[test]
 fn rewriting_a_maneuver_keeps_provenance_of_unchanged_quantities() {
-    use fune_model::design::maneuver::keep_provenance;
+    use fune_model::design::provenance::keep_provenance;
     let old: Maneuver = load(
         "category = 'insertion'\nmethod = 'low_thrust'\n[target]\naltitude = {value = 600, unit = 'km', from = {note = 'ref'}}",
     );
