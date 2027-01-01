@@ -9,7 +9,6 @@ use crate::query::net_class;
 use crate::query::values::authored_quantity;
 use fune_model::builtin;
 use fune_model::design::{AnalysisSystem, BudgetKind, Design, EntityKey, NodeRef};
-use fune_model::path::PortRef;
 use fune_model::resolve::Resolved;
 use std::collections::BTreeMap;
 
@@ -196,17 +195,7 @@ fn start_view(r: &fune_model::design::StartRef) -> ModeStartView {
 
 /// ネット（つながるポートは部品の ports から集める）。
 pub(crate) fn nets(design: &Design, resolved: &Resolved) -> Vec<NetView> {
-    let mut members: BTreeMap<&str, Vec<PortRef>> = BTreeMap::new();
-    for p in design.parts.values() {
-        for (port, binding) in &p.ports {
-            if let Some(net) = &binding.net {
-                members
-                    .entry(net.as_str())
-                    .or_default()
-                    .push(PortRef::new(p.id.as_str(), port.as_str()));
-            }
-        }
-    }
+    let mut members = super::power_channels::net_members(design);
     design
         .nets
         .values()
@@ -224,6 +213,7 @@ pub(crate) fn nets(design: &Design, resolved: &Resolved) -> Vec<NetView> {
                     .rail
                     .as_ref()
                     .map(|q| authored_quantity(q, Some("Voltage"))),
+                regulated: n.regulated,
                 limit: n
                     .limit
                     .as_ref()
@@ -234,6 +224,7 @@ pub(crate) fn nets(design: &Design, resolved: &Resolved) -> Vec<NetView> {
                     .as_ref()
                     .map(|q| authored_quantity(q, Some("DataRate"))),
                 master: n.master.clone(),
+                note: n.note.clone(),
                 members,
                 field_paths: net_field_paths(n.id.as_str()),
                 file: file_of(design, EntityKey::Net(n.id.to_string())),

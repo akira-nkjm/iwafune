@@ -5,13 +5,15 @@ import type { NetView } from "@/api/types";
 import { useT } from "@/i18n";
 import { PropertyList } from "@/kit/detail/PropertyList";
 import { PropertyRow } from "@/kit/detail/PropertyRow";
+import { CommitInput } from "@/kit/forms/CommitInput";
+import { NativeSelect } from "@/kit/forms/NativeSelect";
 import { OpDialog } from "@/ops/OpDialog";
 import { EditableQuantity } from "@/quantity/EditableQuantity";
 import { quantityInputText } from "@/quantity/format";
 import { Button } from "@/ui/button";
 
 /**
- * ネットのインスペクタ: 種類・供給元・レール・プロトコル・所属ポート。レールの編集と削除（RemoveNet）。
+ * ネットのインスペクタ: 種類・供給元・レール・安定化・プロトコル・補足・所属ポート。レールと安定化と補足の編集、削除（RemoveNet）。
  * レールは打った文字列のまま `fune net set <ID> --rail` と同じ引数で送る（読むのは service）。欄の名前は API の `field_paths`
  */
 export function NetInspector({ net }: { net: NetView }) {
@@ -19,6 +21,15 @@ export function NetInspector({ net }: { net: NetView }) {
   const command = useCommandText();
   const [removing, setRemoving] = useState(false);
   const tn = useT().diagram.net;
+  /** 1 フィールドを書く（空なら消す。`fune net set` / `fune net unset` と同じ引数） */
+  const save = (field: "regulated" | "note", text: string, summary: string) =>
+    command.mutate({
+      command: text
+        ? { command: "net_set", net: net.id, [field]: text }
+        : { command: "net_unset", net: net.id, field },
+      summary,
+      paths: [net.field_paths[field] ?? field],
+    });
   const railPath = net.field_paths.rail ?? tn.rail;
   return (
     <div className="space-y-3 p-4">
@@ -59,6 +70,21 @@ export function NetInspector({ net }: { net: NetView }) {
             />
           </PropertyRow>
         )}
+        {net.kind === "power" && (
+          <PropertyRow label={tn.regulated}>
+            <NativeSelect
+              size="sm"
+              aria-label={tn.regulated}
+              value={net.regulated === null ? "" : String(net.regulated)}
+              placeholder={tn.regulatedAuto}
+              options={[
+                { value: "true", label: tn.regulatedYes },
+                { value: "false", label: tn.regulatedNo },
+              ]}
+              onChange={(e) => save("regulated", e.target.value, tn.regulatedSummary(net.id))}
+            />
+          </PropertyRow>
+        )}
         <PropertyRow label={tn.limit}>
           <span>{net.limit?.display ?? "—"}</span>
         </PropertyRow>
@@ -67,6 +93,13 @@ export function NetInspector({ net }: { net: NetView }) {
             {net.protocol ?? "—"}
             {net.bitrate ? ` · ${net.bitrate.display}` : ""}
           </span>
+        </PropertyRow>
+        <PropertyRow label={tn.note}>
+          <CommitInput
+            label={tn.note}
+            value={net.note ?? ""}
+            onCommit={(v) => save("note", v, tn.noteSummary(net.id))}
+          />
         </PropertyRow>
       </PropertyList>
       <div>

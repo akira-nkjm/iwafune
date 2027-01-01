@@ -2,7 +2,7 @@
 //! `requirement_add`・`requirement_set`）。**要求の旗の読み方はここだけ**（逆の向き = 編集の欄の初期値は
 //! `query::requirements::requirement_text`）。
 
-use super::text::{bool_from_text, given, invalid, list_from_text, quantity_from_text};
+use super::text::{given, given_bool, invalid, list_from_text, quantity_from_text};
 use crate::dto::RequirementText;
 use crate::error::Result;
 use fune_model::design::{Constraint, Quantification, Requirement, Verification};
@@ -68,7 +68,7 @@ fn requirement_of(t: &RequirementText) -> Result<Requirement> {
             max: quantity(&t.max, &t.max_from)?,
         },
         quantify: Quantification {
-            all_cases: bool_from_text(&t.all_cases)?.unwrap_or(false),
+            all_cases: given_bool(&t.all_cases)?.unwrap_or(false),
             cases: cases.into_iter().map(Into::into).collect(),
         },
         verify: Verification {

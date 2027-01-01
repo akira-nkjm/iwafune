@@ -17,7 +17,7 @@ typst compile exports/report/example.typ            # a complete example that in
 |---|---|
 | `--out <dir>` | Output directory. Default: `exports/report` under the project root. Figures that a previous export wrote and the new one no longer produces are removed (the export records what it wrote in `.fune-report-figures`; your own files in `figs/` are kept; only direct `figs/*.svg` entries are ever removed, a figure that could not be removed stays recorded for the next export, a figure with the same path as one in the current export is overwritten unconditionally, even if you edited it, so move an edited figure away first; a path can be recorded with several hashes and is removed if its content matches any of them; every file is written through a short temporary file (`.fune-tmp-<pid>-<n>`) and renamed, keeping the permissions of the file it replaces (an interrupted export can leave files whose names start with `.fune-tmp-`; the next export does not touch them, so delete them by hand); the export creates `.fune-report-lock` and a temporary list in the directory, so it needs permission to create files there). |
 | `--case <ID>` | Analysis case (`cases/<ID>.toml`) for the case-dependent items; repeat for several. Default: the analyses' default case (`analysis/common.toml` `default_case`), once. |
-| `--item <name>` | One of `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`; repeat for several. Default: all (`ground-track` only when a phase (or the design orbit, when there are no phases) goes around the Earth or the Moon, or when no orbit can be built, `joints` only when the design has a part with a `[joint]`). |
+| `--item <name>` | One of `mass`, `mode-power`, `power-channels`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`; repeat for several. Default: all (`ground-track` only when a phase (or the design orbit, when there are no phases) goes around the Earth or the Moon, or when no orbit can be built, `power-channels` only when a part feeds a power net or is a PCDU with a free power port, `joints` only when the design has a part with a `[joint]`). |
 | `--lang ja\|en` | Language of headings, captions and notes (default `en`). Names that come from your design (parts, modes, cases) are as you wrote them. The section headings in `example.typ` use the same language. |
 
 The same operation is `POST /api/v1/report/export` with `{ items?, cases?, lang? }`. The server returns the files' contents (`files[].path` and `files[].content`, `revision`, `unavailable`) and writes nothing;
@@ -47,7 +47,7 @@ Excerpt of `data.json` (the demo, mass table):
   "revision": "b3:5e54…",
   "project": "IWAFUNE 6U (demo)",
   "lang": "en",
-  "items": ["mass", "mode-power", "link-budget", "thermal-result", "thermal-history", "power-history", "orbit", "ground-track", "joints"],
+  "items": ["mass", "mode-power", "power-channels", "link-budget", "thermal-result", "thermal-history", "power-history", "orbit", "ground-track", "joints"],
   "cases": ["hot_imaging"],
   "tables": [
     {
@@ -80,6 +80,7 @@ Any table or figure whose inputs are missing is still present, with an `unavaila
 = Mass budget
 The dry mass is #value("budget.mass.total"), of which the reaction wheels are #value("part.RW_X.mass") each.
 #mass-table()
+#power-channels(unit: "PCDU")
 
 #link-budget(link: "uhf_down@TOKYO_GS")
 #thermal-result(case: "hot_imaging")
@@ -96,6 +97,7 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 |---|---|
 | `#mass-table()` | Items per subsystem with quantity, unit mass, mass, growth and mass with growth; subtotals; total; limit; margin; propellant and wet total when counted |
 | `#mode-power-table()` | Components by modes (mean power without growth margin, with the state and time fraction under it); totals per mode without and with growth margin; eclipse totals when they differ; peak |
+| `#power-channels(unit: auto)` | A table per power unit (`unit: "PCDU"` picks one): a row per output channel with the voltage (regulated or not), the connected parts, the nominal and maximum power and the remarks. [Details](#power-channels) |
 | `#link-budget(link: auto)` | An input table and a result table per link × station (`link: "<name>@<station>"` picks one). The caption names the link, its direction, the station, the band name and the frequency. The ground power flux density and its limit are in dBW/m² (per reference bandwidth); the margin is in dB |
 | `#thermal-result(case: auto)` | Nodes by the steady-state cases (hot, cold, …) with min, max over the cases, the allowable range (operating, else the first kind) and the node's verdict |
 | `#thermal-history(case: auto)` | Figure: all node temperatures on one axis, eclipse bands (from `power.orbit_generation` of the same case), the allowable ranges as dashed lines (the operating range, else the first kind the node has; the legend names the kind used) |
@@ -112,6 +114,19 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 `case: auto` returns every exported case. A case that was not exported stops the compilation with a message that says so. Each function returns a `figure` of kind `table` or `image`, so your numbering and `@ref` apply
 (captions are above tables and below figures; chapter-style numbering is whatever your document configures). The paths of `data.json` and the figures are resolved from `iwafune.typ`, so the module can be imported from any document
 (if the document is not below the module's directory, give `typst compile` a wider `--root`). Tested with Typst 0.15.1; `typst` is not needed to run `fune report export`.
+
+## Power channels
+
+`#power-channels()` shows what each output of a power unit feeds. Everything comes from the nets and the ports of the design:
+
+- **Power unit**: a part that is the `source` of a power net, or a part with the role `pcdu`. Batteries and solar panels are not listed. A unit without any channel gets no table.
+- **CH**: the port in the net's `source`, ordered by number (`OUT2` before `OUT10`). A power port of the unit that is on no net is a free channel, "(free)". Ports that exist only as a template of the kind or the catalog item count too, so write the unused outputs there (`[ports]` with `OUT4 = "power"`). An unused power *input* written the same way is also shown as free, because a port has no direction.
+- **Voltage**: the net's `rail`, and "regulated" or "unregulated" from the net's `regulated`; without it, from the rail and the source ([model.md](model.md), nets).
+- **Connected to**: the parts on the net; parts with the same name share a line. If a connected part feeds another net, the parts behind it are listed as "Downstream". Parts behind a battery are not followed.
+- **Nominal** and **Max**: the sum over the connected and downstream parts, without growth margin, from the calculation of `power.mode_load`. Nominal is the largest mode average, and Max the largest load possible at one time within one mode; sunlight and eclipse are compared separately. Converter losses are not included. A part fed by several channels, of the same or of different power units, is counted in full on each, and a note names it. Power units in series (a channel that feeds another unit) show the same power on both, without this note, unless the part is connected to both directly. Parts that could not be counted are named in a note too.
+- **Remarks**: the net's `note`.
+
+When the power cannot be computed, the table is still written, with "-" for the power and the reason in a note. A port whose net has no `source` is not a channel; a note names it (the solar array input is left out without a note).
 
 ## Conventions the output follows
 
@@ -134,5 +149,5 @@ The dry mass is #value("budget.mass.total"), of which the reaction wheels are #v
 | SVG of the orbit and ground track figures | `fune_report::{plot, globe}` |
 | Typst module and example | `fune_report::typst`, `crates/app/report/src/template/iwafune.typ` |
 | File layout | `fune_report::files` |
-| Building the items from analyses | `fune_service::report::{mass, power, link, thermal, history, orbit, values}` |
+| Building the items from analyses | `fune_service::report::{mass, power, channel, link, thermal, history, orbit, values}` |
 | CLI, HTTP | `fune report export`, `POST /report/export` (`fune_service::report::export`) |

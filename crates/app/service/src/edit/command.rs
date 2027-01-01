@@ -1,8 +1,8 @@
 //! 名詞のコマンドに打った引数 → Op（`fune net set|unset`・`fune part place`・`fune mode set|unset`、`POST /ops/from_command`）。入口は [`command_ops`]（CLI はコマンドごとの関数を直接呼ぶ）。定義は `super::defs`、マヌーバは `super::maneuver`、配置は `super::place`、値の読み方は `super::text`。
 
 use super::text::{
-    fraction_from_text, invalid, list_from_text, net_kind, pair_from_text, port_from_text,
-    quantity_from_text,
+    bool_from_text, fraction_from_text, invalid, list_from_text, net_kind, pair_from_text,
+    port_from_text, quantity_from_text,
 };
 use crate::dto::{CommandText, ModeCellText, ModeSetText, NetSetText, NetUnsetText};
 use crate::error::Result;
@@ -128,10 +128,12 @@ fn flag_text(t: &NetSetText, name: NetFieldName) -> Option<&str> {
         NetFieldName::Label => &t.label,
         NetFieldName::Source => &t.source,
         NetFieldName::Rail => &t.rail,
+        NetFieldName::Regulated => &t.regulated,
         NetFieldName::Limit => &t.limit,
         NetFieldName::Protocol => &t.protocol,
         NetFieldName::Bitrate => &t.bitrate,
         NetFieldName::Master => &t.master,
+        NetFieldName::Note => &t.note,
     }
     .as_deref()
 }
@@ -157,10 +159,12 @@ fn net_field(name: NetFieldName, text: Option<&str>) -> Result<NetField> {
         NetFieldName::Label => NetField::Label(owned),
         NetFieldName::Source => NetField::Source(port()?),
         NetFieldName::Rail => NetField::Rail(quantity()?),
+        NetFieldName::Regulated => NetField::Regulated(text.map(bool_from_text).transpose()?),
         NetFieldName::Limit => NetField::Limit(quantity()?),
         NetFieldName::Protocol => NetField::Protocol(owned),
         NetFieldName::Bitrate => NetField::Bitrate(quantity()?),
         NetFieldName::Master => NetField::Master(port()?),
+        NetFieldName::Note => NetField::Note(owned),
     })
 }
 
@@ -337,7 +341,8 @@ mod tests {
             NetFieldName::Rail => "5 V",
             NetFieldName::Limit => "2 A",
             NetFieldName::Bitrate => "1 Mbit/s",
-            NetFieldName::Label | NetFieldName::Protocol => "text",
+            NetFieldName::Regulated => "false",
+            NetFieldName::Label | NetFieldName::Protocol | NetFieldName::Note => "text",
         };
         for &name in NetFieldName::ALL {
             assert_eq!(net_field(name, Some(sample(name))).unwrap().key(), name);
@@ -383,10 +388,12 @@ mod tests {
             label: Some("CAN".into()),
             source: Some("OBC.CAN1".into()),
             rail: Some("5 V".into()),
+            regulated: Some("false".into()),
             limit: Some("1 A".into()),
             protocol: Some("CAN".into()),
             bitrate: Some("1 Mbit/s".into()),
             master: Some("OBC.CAN1".into()),
+            note: Some("note".into()),
         };
         let names: Vec<_> = net_set_ops(&all)
             .unwrap()
@@ -404,6 +411,13 @@ mod tests {
             ..Default::default()
         };
         assert!(net_set_ops(&bad).is_err());
+        // 空の文字列は解除ではない（解除は `net_unset_op`）
+        let empty = NetSetText {
+            net: "P5V".into(),
+            regulated: Some(" ".into()),
+            ..Default::default()
+        };
+        assert!(net_set_ops(&empty).is_err());
     }
 
     /// `--duty` の一覧と、GUI のセルの欄の割合（空の欄は書かない。行を消すセルは割合を持たない）。

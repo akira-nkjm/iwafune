@@ -1,7 +1,7 @@
 //! `fune maneuver add|set` に打った引数 → `CreateManeuver`・`SetManeuver`（`POST /ops/from_command` の `maneuver_add`・
 //! `maneuver_set`）。**マヌーバの旗の読み方はここだけ**（逆の向き = 編集の欄の初期値は `query::maneuvers::maneuver_text`）。
 
-use super::text::{bool_from_text as flag, fraction_from_text, given, invalid, quantity_from_text};
+use super::text::{fraction_from_text, given, given_bool as flag, invalid, quantity_from_text};
 use crate::dto::ManeuverText;
 use crate::error::Result;
 use fune_model::design::{

@@ -12,6 +12,7 @@
 //! | `column` | 列の単位の選び方と、数値だけのセル |
 //! | `mass` | 質量表（バジェットと部品の行） |
 //! | `power` | モードごとの電力表 |
+//! | `channel` | 電源のチャンネルの割り当て表（分配器ごと。分配器のある設計だけが既定で出す） |
 //! | `link` | 回線バジェットの入力表と結果表（回線ごと） |
 //! | `thermal` | 温度の結果表 |
 //! | `joint` | 関節の表（定義と使う角度）と、可動範囲での重心・主慣性モーメントの範囲（関節のある設計だけが既定で出す） |
@@ -29,6 +30,7 @@ use sat_analysis::spec::Analysis;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
+mod channel;
 mod column;
 mod common;
 mod history;
@@ -111,12 +113,13 @@ pub fn export(ws: &Workspace, req: &ReportRequest) -> Result<ReportExport> {
         lang: req.lang,
         orbit_view: OnceCell::new(),
     };
-    // 項目を指定しなければ全項目。ただし、関節の項目は関節のある設計だけ、地上軌跡は地上軌跡のある設計だけ
+    // 項目を指定しなければ全項目。ただし、電源のチャンネルは分配器のある設計だけ、関節の項目は関節のある設計だけ、地上軌跡は地上軌跡のある設計だけ
     let items: Vec<ReportItem> = ReportItem::ALL
         .into_iter()
         .filter(|i| {
             if req.items.is_empty() {
                 match i {
+                    ReportItem::PowerChannels => channel::has_units(&ctx),
                     ReportItem::Joints => joint::has_joints(&ctx),
                     ReportItem::GroundTrack => orbit::has_ground_track(&ctx),
                     _ => true,
@@ -164,6 +167,7 @@ fn build_item(ctx: &Ctx, item: ReportItem, cases: &[Option<String>], out: &mut O
     match item {
         ReportItem::Mass => mass::build(ctx, out),
         ReportItem::ModePower => power::build(ctx, out),
+        ReportItem::PowerChannels => channel::build(ctx, out),
         ReportItem::LinkBudget => link::build(ctx, out),
         ReportItem::ThermalResult => each(cases, |c| thermal::build(ctx, c, out)),
         ReportItem::ThermalHistory => each(cases, |c| history::thermal(ctx, c, out)),
