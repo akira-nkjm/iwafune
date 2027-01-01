@@ -11,7 +11,7 @@ export type CasterWindows = {
  */
 caster: CentralBody, 
 /**
- * 軌道の中心天体の影か（偽なら、月の周回の地球のような、ほかの天体の影）
+ * 軌道の中心天体の影か（偽なら、月の周回の地球や地球の周回の月のような、ほかの天体の影）
  */
 central: boolean, 
 /**
