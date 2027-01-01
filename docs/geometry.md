@@ -10,7 +10,7 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 
 The same document is the answer of `GET /api/v1/geometry/export?configuration=STOWED`.
 
-The design data stays the source. Converting the document into the input of a particular tool is done outside iwafune. Shape files such as STEP are a separate topic (#344).
+The design data stays the source. Converting the document into the input of a particular tool is done outside iwafune. The [shape file](model.md) of a part, which the 3D view draws, is not part of the document.
 
 **The format is provisional.** `version` is 0, and fields may change without notice while it is tried out with real tools. From version 1, the version goes up when a field is removed or changes its meaning; a new field does not raise it. A reader should check `format` and `version`, and ignore fields it does not know.
 
