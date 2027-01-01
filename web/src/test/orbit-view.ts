@@ -43,6 +43,7 @@ export const earthPhase: OrbitViewPhase = {
     span_s: 4000,
     repeats: true,
     coarse_turn: null,
+    revolution_s: 4000,
   },
   // 経度は東向きに進み、1000〜2000 s の間に ±180° をまたぐ（境の点は同じ時刻 1500 s）
   ground_track: {
@@ -286,6 +287,7 @@ const cruisePhase: OrbitViewPhase = {
     span_s: 1_000_000,
     repeats: false,
     coarse_turn: null,
+    revolution_s: null,
   },
   ground_track: null,
   earth_overlay: null,
