@@ -21,6 +21,10 @@ source?: string | null,
  */
 rail?: string | null, 
 /**
+ * 電圧が安定化されているか（`true` / `false`）
+ */
+regulated?: string | null, 
+/**
  * 電流制限（`"2 A"`）
  */
 limit?: string | null, protocol?: string | null, 
@@ -31,4 +35,8 @@ bitrate?: string | null,
 /**
  * バスのマスターのポート（`OBC.CAN1`）
  */
-master?: string | null, };
+master?: string | null, 
+/**
+ * 補足（設計書の電源のチャンネルの表に出る）
+ */
+note?: string | null, };
