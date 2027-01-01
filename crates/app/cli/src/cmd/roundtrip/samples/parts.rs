@@ -2,7 +2,8 @@
 
 use super::{mm, quat, s, scalar};
 use fune_service::dto::{
-    Joint, JointLaw, Op, PartField, Pose, Provenance, Quantity, RangeValue, Value, Vector3,
+    Joint, JointLaw, JointOverride, JointOverrideSite, Op, PartField, Pose, Provenance, Quantity,
+    RangeValue, Value, Vector3,
 };
 use serde_json::json;
 
@@ -259,6 +260,29 @@ fn place_ops() -> Vec<Op> {
         },
         Op::SetJoint {
             part: s("SAP_PY"),
+            joint: None,
+        },
+        Op::SetJointOverride {
+            part: s("SAP_PY"),
+            site: JointOverrideSite::Mode(s("SAFE")),
+            joint: Some(JointOverride {
+                law: JointLaw::Fixed,
+                track: None,
+                angle: Some(Quantity::new(-30.0, "deg")),
+            }),
+        },
+        Op::SetJointOverride {
+            part: s("SAP_PY"),
+            site: JointOverrideSite::Configuration(s("STOWED")),
+            joint: Some(JointOverride {
+                law: JointLaw::SunTracking,
+                track: Some(Vector3::unitless(1.0, 0.0, 0.0)),
+                angle: None,
+            }),
+        },
+        Op::SetJointOverride {
+            part: s("SAP_PY"),
+            site: JointOverrideSite::Mode(s("SAFE")),
             joint: None,
         },
     ]

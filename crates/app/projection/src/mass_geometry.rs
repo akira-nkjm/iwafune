@@ -9,7 +9,7 @@ use crate::quantity::qty_opt;
 use fune_model::Target;
 use fune_model::design::BudgetKind;
 use fune_model::design::JointLaw;
-use fune_model::resolve::ResolvedPart;
+use fune_model::resolve::{JointSi, ResolvedPart};
 use sat_analysis::structure::joint_range::travel;
 use sat_analysis::structure::mass_properties::attitude::{
     AttitudeMassProperties, attitude_mass_properties,
@@ -76,14 +76,14 @@ fn written_items(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassProperties
 pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoint> {
     ctx.parts()
         .filter_map(|p| {
-            let joint = p.joint.as_ref()?;
+            let joint = ctx.joint(&p.id)?.joint;
             if joint.law == JointLaw::Fixed {
                 // 走査はしないが、質量のある部品を動かさない関節でも、角度・範囲・軸の誤りを報告する（質量のある部品を動かす関節は
                 // `items` も同じものを記録し、重複は `MissingInputs` がまとめる）
                 pose::fixed_motion(ctx, &p.id, m);
                 return None;
             }
-            let range = joint_range(p, m);
+            let range = joint_range(&p.id, &joint, m);
             let (pivot, axis, _) = pose::joint_pivot_axis(ctx.mounted(&p.id), &p.id)?;
             let mut axis = pose::unit_axis(&p.id, axis, m)?;
             let mut center = pivot;
@@ -104,12 +104,16 @@ pub fn joints(ctx: &Context<'_>, m: &mut MissingInputs) -> Vec<MassPropertiesJoi
 /// 走査する関節の可動範囲（書かれていなければ `Some(None)`）。読めない範囲（[`pose::joint_range`]）と、走査できない範囲
 /// （有限でない・`min < max` でない・広すぎる。判定は解析の [`travel`]）は、関節を持つ部品を名指しして不足入力に記録して `None`。
 /// 質量のある部品を動かさない関節でも確かめる（ゼロの軸と同じ扱い）。
-fn joint_range(p: &ResolvedPart, m: &mut MissingInputs) -> Option<Option<[Qty<Angle>; 2]>> {
-    let range = pose::joint_range(&p.id, p.joint.as_ref()?, m)?;
-    match travel(&p.id, range) {
+fn joint_range(
+    id: &str,
+    joint: &JointSi,
+    m: &mut MissingInputs,
+) -> Option<Option<[Qty<Angle>; 2]>> {
+    let range = pose::joint_range(id, joint, m)?;
+    match travel(id, range) {
         Ok(_) => Some(range),
         Err(e) => {
-            let part = Target::Part { id: p.id.clone() };
+            let part = Target::Part { id: id.to_owned() };
             m.push(part, format!("Joint range (an angle) ({e})"));
             None
         }
