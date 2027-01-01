@@ -338,15 +338,18 @@ pub(super) fn given(text: &Option<String>) -> Option<&str> {
     text.as_deref().map(str::trim).filter(|t| !t.is_empty())
 }
 
-/// 真偽の打った文字列（`true` / `false`。書かなければ None。マヌーバの `--sunlit-only`・要求の `--all-cases`）。
-pub(super) fn bool_from_text(text: &Option<String>) -> Result<Option<bool>> {
-    given(text)
-        .map(|t| match t {
-            "true" => Ok(true),
-            "false" => Ok(false),
-            other => Err(invalid(format!("must be true or false ({other})"))),
-        })
-        .transpose()
+/// 真偽の打った文字列（`true` / `false`。空は誤り。ネットの `--regulated`）。
+pub fn bool_from_text(text: &str) -> Result<bool> {
+    match text.trim() {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        other => Err(invalid(format!("must be true or false ({other})"))),
+    }
+}
+
+/// 省略できる真偽の欄（省略か空なら None。マヌーバの `--sunlit-only`・要求の `--all-cases`）。
+pub(super) fn given_bool(text: &Option<String>) -> Result<Option<bool>> {
+    given(text).map(bool_from_text).transpose()
 }
 
 /// 時間割合（`"0.1"`。モードの duty・マヌーバのデューティ）。範囲と合計は設計の検査（`fune_model::check`）が見る。

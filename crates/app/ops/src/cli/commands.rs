@@ -394,7 +394,8 @@ fn mode_cell(cell: &ModeCell) -> String {
 fn net_field_text(field: &NetField) -> Option<String> {
     match field {
         NetField::Kind(k) => Some(k.as_str().to_owned()),
-        NetField::Label(v) | NetField::Protocol(v) => v.clone(),
+        NetField::Label(v) | NetField::Protocol(v) | NetField::Note(v) => v.clone(),
+        NetField::Regulated(b) => b.map(|b| b.to_string()),
         NetField::Source(p) | NetField::Master(p) => p.as_ref().map(ToString::to_string),
         NetField::Rail(q) | NetField::Limit(q) | NetField::Bitrate(q) => {
             q.as_ref().map(quantity_to_text)
