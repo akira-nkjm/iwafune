@@ -89,7 +89,9 @@ pub use overview::{
 mod pose;
 pub use mode_levels::{ModeLevels, ModeLevelsView};
 pub use net_class::{NetHub, PowerClass};
-pub use pose::{BodyPoseView, JointView, MountPointView, MountView, PoseQuantities};
+pub use pose::{
+    BodyPoseView, JointOverrideView, JointView, MountPointView, MountView, PoseQuantities,
+};
 mod power_modes;
 pub use power_modes::*;
 mod report;
@@ -155,9 +157,10 @@ pub use edit::{
 };
 pub use fune_model::design::{
     AttributeDef, Case, CatalogField, CatalogItem, DepartureBy, Distribution, Harness, Joint,
-    JointLaw, KindDef, Maneuver, ManeuverCategory, ManeuverConstraints, ManeuverFlyby,
-    ManeuverMethod, ManeuverTarget, ManeuverTransfer, ModeSegment, ModeWhen, Net, NetField,
-    NetKind, Phase, Pose, Requirement, Source, SourceKind, StartFrom, StartRef, UncertaintySide,
+    JointLaw, JointOverride, JointOverrideSite, KindDef, Maneuver, ManeuverCategory,
+    ManeuverConstraints, ManeuverFlyby, ManeuverMethod, ManeuverTarget, ManeuverTransfer,
+    ModeSegment, ModeWhen, Net, NetField, NetKind, Phase, Pose, Requirement, Source, SourceKind,
+    StartFrom, StartRef, UncertaintySide,
 };
 pub use fune_model::design::{BudgetKind, SharedCatalogState, SharedCatalogStatus, StateAssign};
 pub use fune_model::design::{FindingKind, LinkDirection, ProjectField};

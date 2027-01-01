@@ -47,6 +47,17 @@ fn written_targets(ctx: &Context<'_>, target: Target) -> Vec<Target> {
         Target::Param(ParamPath::Setting(path)) => ctx.design.setting(path).is_some(),
         // 部品そのものを指す不足は、書かれた関節（`[joint]`）の誤りのとき
         Target::Part { id } => parts.get(id.as_str()).is_some_and(|p| p.joint.is_some()),
+        // モードと形態を指す不足のうち、書かれた関節の則（`[joint.<部品>]`）の誤り
+        Target::Mode {
+            id,
+            part: Some(part),
+        } => {
+            (ctx.design.modes.get(id.as_str())).is_some_and(|m| m.joint.contains_key(part.as_str()))
+        }
+        Target::Configuration {
+            id,
+            field: Some(field),
+        } => field_written(ctx.design.configurations.get(id.as_str()), field),
         Target::Phase {
             id,
             field: Some(field),
