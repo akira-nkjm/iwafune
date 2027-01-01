@@ -1,6 +1,7 @@
 //! モードごとの逆算。入射は姿勢則の時系列（`power.orbit_generation`）から取り、電力収支と前提を揃える。
 use super::calculate::{ModeLoads, smad_requirements};
 use super::{SizingInput, SizingMode, SizingTimeSeries, SizingUsed};
+use crate::joint::JointLaws;
 use crate::power::orbit_generation::{OrbitGeneration, OrbitGenerationInput};
 use crate::power::solar::{SolarArray, SolarLife};
 use crate::spec::{Analysis, AnalysisError};
@@ -26,8 +27,8 @@ pub(super) fn evaluate(
             "EOL generation per unit area is not positive".into(),
         ));
     }
-    // 同じ姿勢則のモードは同じ時系列・同じ入力なので、日照中の平均発電は 1 回だけ求める
-    let mut averages: Vec<(&AttitudeLaw, f64)> = Vec::new();
+    // 姿勢則も関節の則も同じモードは同じ時系列・同じ入力なので、日照中の平均発電は 1 回だけ求める
+    let mut averages: Vec<(&AttitudeLaw, Option<&JointLaws>, f64)> = Vec::new();
     loads
         .iter()
         .map(|l| {
@@ -35,11 +36,18 @@ pub(super) fn evaluate(
                 .mode_laws
                 .get(&l.id)
                 .unwrap_or(&input.timeline.attitude);
-            let average = match averages.iter().find(|(known, _)| *known == law) {
-                Some((_, average)) => *average,
+            let joints = input.mode_joint_laws.get(&l.id);
+            let known = averages
+                .iter()
+                .find(|(attitude, laws, _)| *attitude == law && *laws == joints);
+            let average = match known {
+                Some((_, _, average)) => *average,
                 None => {
-                    let average = sunlit_average(input, array, law)?;
-                    averages.push((law, average));
+                    let average = match joints {
+                        Some(laws) => sunlit_average(input, &array.with_laws(laws), law)?,
+                        None => sunlit_average(input, array, law)?,
+                    };
+                    averages.push((law, joints, average));
                     average
                 }
             };
