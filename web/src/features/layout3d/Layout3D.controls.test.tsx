@@ -294,7 +294,7 @@ it.each([undefined, "STOWED"])("3D の移動は表示中の形態 %s に送る",
   const { edit } = state.scene.mock.lastCall![0] as { edit: SceneEdit };
   const id = design.parts[0]!.id;
   const onFailed = vi.fn();
-  edit.onPlace(id, [0.1, 0.2, 0.3], [1, 0, 0, 0], onFailed);
+  edit.onPlace(id, [0.1, 0.2, 0.3], [1, 0, 0, 0], onFailed, vi.fn());
   expect(state.placeBody).toHaveBeenLastCalledWith(
     expect.objectContaining({
       part: id,
@@ -319,12 +319,12 @@ it("取付の根も 3D で動かせる: 離したときの機体座標がその�
   );
   const props = state.scene.mock.lastCall![0] as {
     boxes: { id: string; position: number[] }[];
-    edit?: { onPlace: (id: string, p: number[], q: number[], onFailed: () => void) => void };
+    edit?: SceneEdit;
   };
   // 根は掴む対象から外れない（箱は根の位置に出て、編集の手段が渡る）
   expect(props.boxes).toMatchObject([{ id: "FRAME", position: [-0.045, 0, 0] }]);
   expect(props.edit).toBeDefined();
-  props.edit!.onPlace("FRAME", [0.01, 0.02, 0.03], [s, 0, 0, s], vi.fn());
+  props.edit!.onPlace("FRAME", [0.01, 0.02, 0.03], [s, 0, 0, s], vi.fn(), vi.fn());
   expect(state.placeBody).toHaveBeenCalledWith(
     expect.objectContaining({
       part: "FRAME",
@@ -340,12 +340,16 @@ it("保存の失敗は、その要求ごとに復元する（続けて別の部�
   const id = design.parts[0]!.id;
   const first = vi.fn();
   const second = vi.fn();
+  const firstSaved = vi.fn();
+  const secondSaved = vi.fn();
   state.placeBody.mockRejectedValueOnce(new Error("x"));
   state.placeBody.mockResolvedValueOnce(undefined);
-  edit.onPlace(id, [0.1, 0, 0], [1, 0, 0, 0], first);
-  edit.onPlace(id, [0.2, 0, 0], [1, 0, 0, 0], second);
+  edit.onPlace(id, [0.1, 0, 0], [1, 0, 0, 0], first, firstSaved);
+  edit.onPlace(id, [0.2, 0, 0], [1, 0, 0, 0], second, secondSaved);
   await Promise.resolve();
   await Promise.resolve();
   expect(first).toHaveBeenCalledTimes(1);
   expect(second).not.toHaveBeenCalled();
+  expect(firstSaved).not.toHaveBeenCalled();
+  expect(secondSaved).toHaveBeenCalledTimes(1);
 });

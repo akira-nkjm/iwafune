@@ -1,5 +1,5 @@
 import { Edges, Grid, Line, TransformControls } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { invalidate, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BufferGeometry, Material, Mesh } from "three";
 import { ArrowHelper, Color, DoubleSide, Quaternion, Vector3 } from "three";
@@ -8,7 +8,7 @@ import { SceneShell } from "@/kit/scene3d/SceneShell";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Scheme, toneHexFor, uiHexFor } from "@/lib/tone";
-import { PoseEpochs, restoreIfCurrent } from "./placement-revert";
+import { PoseEpochs, restoreIfCurrent, restoreIfUnmoved } from "./placement-revert";
 import {
   type Axis3D,
   axisColor,
@@ -44,7 +44,14 @@ export interface SceneEdit {
   /** 編集の対象の形態（無ければ空）。替わったら、前の形態で出した保存の失敗では箱を戻さない */
   scope: string;
   /** 動かし終えた箱の機体座標の位置 [m] と姿勢 [w, x, y, z] */
-  onPlace: (id: string, position: V3, orientation: Q4, onFailed: () => void) => void;
+  onPlace: (
+    id: string,
+    position: V3,
+    orientation: Q4,
+    onFailed: () => void,
+    /** 保存と、そのあとの設計の読み直しが終わったとき */
+    onSaved: () => void,
+  ) => void;
 }
 
 /**
@@ -123,6 +130,11 @@ export function Scene3D({
       new Map(boxes.map((b) => [b.id, JSON.stringify([b.position, b.orientation])])),
     );
   }, [scope, savedPoses]);
+  // 保存済みの姿勢の今の値（ドラッグの保存が終わったときに、あとから読む）
+  const latest = useRef(boxes);
+  useEffect(() => {
+    latest.current = boxes;
+  }, [boxes]);
   const ids = new Set(boxes.map((b) => b.id));
   // 選んだ部品があれば、ほかの部品を淡く描く
   const shapeOf = (b: Box3D) => (helpers.shapes ? shapes.get(b.id) : undefined);
@@ -212,13 +224,25 @@ export function Scene3D({
                 // 掴んで離しただけ（動いていない）なら書かない。押すだけで配置の変更が保存されないように
                 if (from?.p.equals(p) && from.q.equals(q)) return;
                 // 弾かれたら（検証エラーなど）mesh を掴む前へ戻す。props の再適用では戻らない
-                const failed = { p: p.clone(), q: q.clone() };
+                const placed = { p: p.clone(), q: q.clone() };
                 const id = selected;
                 const requested = epochs.current.of(id);
                 const restore = () =>
                   from &&
-                  restoreIfCurrent(() => epochs.current.of(id), requested, target, failed, from);
-                edit.onPlace(selected, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z], restore);
+                  restoreIfCurrent(() => epochs.current.of(id), requested, target, placed, from);
+                // 読み直しが届く前に元に戻すと、保存済みの姿勢は前に描いたときと同じになり、props は当て直されない。
+                // 保存が終わったら、動かした先に残った mesh を保存済みの姿勢へ合わせる（読み直しの描画が済むよう 1 コマ待つ）
+                const sync = () =>
+                  requestAnimationFrame(() => {
+                    const saved = latest.current.find((b) => b.id === id);
+                    if (!saved) return;
+                    restoreIfUnmoved(target, placed, {
+                      p: new Vector3(...saved.position),
+                      q: new Quaternion(...xyzw(saved.orientation)),
+                    });
+                    invalidate();
+                  });
+                edit.onPlace(id, [p.x, p.y, p.z], [q.w, q.x, q.y, q.z], restore, sync);
               }}
             />
           )}
@@ -231,7 +255,7 @@ export function Scene3D({
           name={b.id}
           ref={b.id === selected ? setTarget : undefined}
           position={b.position}
-          quaternion={[b.orientation[1], b.orientation[2], b.orientation[3], b.orientation[0]]}
+          quaternion={xyzw(b.orientation)}
           onClick={(e) => {
             e.stopPropagation();
             // つまみの押下と、視点を回す・動かすドラッグの終わりはクリックとして扱わない（選択が奥へ移ったり外れたりしないように）
@@ -298,6 +322,9 @@ export function Scene3D({
     </SceneShell>
   );
 }
+
+/** 姿勢 [w, x, y, z] を three の並び [x, y, z, w] にする */
+const xyzw = ([w, x, y, z]: Q4): Q4 => [x, y, z, w];
 
 const triangles = (g: BufferGeometry | undefined) => (g?.getAttribute("position").count ?? 0) / 3;
 
