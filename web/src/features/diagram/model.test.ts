@@ -759,4 +759,36 @@ describe("組立品をたたむ", () => {
         expect(line).toBeLessThan(end(id));
       }
   });
+
+  it("枠の中でも外でも、分岐点は、端のカードを選んで上がった線よりも手前に出る", async () => {
+    const design = withWheels();
+    const hubless = (members: (m: NetView["members"][number]) => boolean): DesignView => ({
+      ...design,
+      nets: design.nets
+        .filter((n) => n.kind === "power")
+        .map((n) => ({ ...n, source: null, hub: null, members: n.members.filter(members) })),
+    });
+    for (const [d, parent] of [
+      [hubless((m) => m.part.startsWith("RW_")), groupNodeId("aocs")],
+      [hubless(() => true), null],
+    ] as const) {
+      const m = buildModel(d, { layers: both, mergeSiblings: false });
+      const junction = m.junctions[0];
+      expect(junction?.parent).toBe(parent);
+      const layout = await layoutModel(m);
+      const nodes = flowNodes(m, layout, new Map(), { onResized: () => {} });
+      const z = (node: string) => nodes.find((n) => n.id === node)?.zIndex ?? 0;
+      const edges = flowEdges(m, layout, new Map()).filter((e) => e.source === junction?.id);
+      expect(edges.length).toBeGreaterThanOrEqual(3);
+      for (const e of edges)
+        for (const picked of [null, e.target]) {
+          // 枠の中にある端だけ、その順を線に足す
+          const ends = [
+            parent === null ? 0 : z(e.source),
+            z(e.target) + (picked === e.target ? 1000 : 0),
+          ];
+          expect((e.zIndex ?? 0) + Math.max(...ends)).toBeLessThan(z(e.source));
+        }
+    }
+  });
 });
