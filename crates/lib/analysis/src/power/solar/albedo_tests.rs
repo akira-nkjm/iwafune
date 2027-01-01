@@ -210,6 +210,7 @@ fn sunlit_cases_split_direct_and_albedo() {
                 sun: SolarSunlitSun::Timeline {
                     timeline: Box::new(leo_timeline(nadir_pointing_z(), 1.0, 20.0)),
                 },
+                joint_laws: Default::default(),
             },
             SolarSunlitCase {
                 id: "fixed".to_owned(),
@@ -217,6 +218,7 @@ fn sunlit_cases_split_direct_and_albedo() {
                 sun: SolarSunlitSun::Direction {
                     sun_dir_body: Vec3::Z,
                 },
+                joint_laws: Default::default(),
             },
         ]
     };
@@ -263,6 +265,7 @@ fn sunlit_check_follows_each_cases_central_body() {
             sun: SolarSunlitSun::Timeline {
                 timeline: Box::new(spec),
             },
+            joint_laws: Default::default(),
         }
     };
     let out = SolarSunlit::run(&SolarSunlitInput {

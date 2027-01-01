@@ -198,6 +198,8 @@ pub fn solar_sunlit(ctx: &Context<'_>) -> Result<SolarSunlitInput, MissingInputs
             timeline::timeline_over(ctx, Some(&mode), SamplingSpan::OrbitAverage, &mut m)
         {
             cases.push(SolarSunlitCase {
+                // モードごとの関節の則を設計に書けるようになるまでは空（#864）
+                joint_laws: Default::default(),
                 id: mode.clone(),
                 label: mode.clone(),
                 sun: SolarSunlitSun::Timeline {
@@ -271,6 +273,8 @@ pub(crate) fn energy_balance_with_modes(
     let mode_attitudes = mode_law_map(ctx, used.as_ref(), &mut m);
     m.finish(|| {
         Some(EnergyBalanceInput {
+            // モードごとの関節の則を設計に書けるようになるまでは空（#864）
+            mode_joint_laws: Default::default(),
             timeline: t?,
             array,
             life: None,

@@ -84,6 +84,7 @@ fn input(base: Option<&str>) -> EnergyBalanceInput {
         sequence_timing: Default::default(),
         base_mode: base.map(str::to_owned),
         mode_attitudes: BTreeMap::new(),
+        mode_joint_laws: BTreeMap::new(),
     }
 }
 

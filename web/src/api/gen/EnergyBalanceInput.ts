@@ -7,6 +7,7 @@ import type { LoadGrowth } from "./LoadGrowth";
 import type { ModeLoadInput } from "./ModeLoadInput";
 import type { SequenceTiming } from "./SequenceTiming";
 import type { SolarArray } from "./SolarArray";
+import type { SolarJointLaw } from "./SolarJointLaw";
 import type { SolarLife } from "./SolarLife";
 import type { TimelineSpec } from "./TimelineSpec";
 
@@ -51,4 +52,9 @@ base_mode: string | null,
 /**
  * モードごとの姿勢則（並びと基本のモードの発電に使う）。無いモードは `timeline.attitude`
  */
-mode_attitudes: { [key in string]: AttitudeLaw }, };
+mode_attitudes: { [key in string]: AttitudeLaw }, 
+/**
+ * モードごとの、`array.joints` と違う関節の則（そのモードのケース・並び・基本のモードの発電に使う）。
+ * 無いモードと、書いていない関節は `array` の則のまま
+ */
+mode_joint_laws?: { [key in string]: { [key in string]: SolarJointLaw } }, };
