@@ -11,7 +11,7 @@ import {
   type PlaneDim,
   partnerAtPhase,
   partnerOf,
-  planeWindow,
+  planeBounds,
   rotatingPath,
   toPlane,
 } from "./rotating-model";
@@ -83,9 +83,9 @@ function Plane({
     () => orbitLayers(shownPaths(view, frame, enabled), view.eclipses, toPlane),
     [view, frame, enabled],
   );
-  const window = useMemo(
+  const bounds = useMemo(
     () =>
-      planeWindow(
+      planeBounds(
         [...layers.flatMap((l) => l.points), ...(fit === "all" ? rings.flat() : [])],
         origin?.radius.si ?? 0,
       ),
@@ -112,10 +112,11 @@ function Plane({
   const where = current === null ? null : partnerAtPhase(view, frame, current, t);
   const companions = current === null ? [] : companionsNow(frame, current, t);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
       {rings.length > 0 && (
         <Segmented
           size="sm"
+          className="self-start"
           label={m.rotating.fit}
           value={fit}
           options={[
@@ -125,7 +126,7 @@ function Plane({
           onChange={setFit}
         />
       )}
-      <div className="overflow-hidden rounded-control border border-line">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-control border border-line">
         <EquiPlane
           testPrefix="rotating"
           label={m.rotating.plane}
@@ -153,7 +154,7 @@ function Plane({
           satellite={
             at && current !== null ? { point: [at[0], at[1]], tone: phaseTone(current) } : null
           }
-          window={window}
+          bounds={bounds}
         />
       </div>
     </div>
@@ -210,7 +211,7 @@ function Space({
     <section
       aria-label={m.rotating.space}
       data-testid="orbit-3d"
-      className="relative h-[min(60vh,560px)] min-h-[320px] overflow-hidden rounded-control border border-line"
+      className="relative min-h-0 flex-1 overflow-hidden rounded-control border border-line"
     >
       <LazySpaceView
         layers={layers}
