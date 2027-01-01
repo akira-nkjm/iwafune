@@ -681,6 +681,8 @@ These commands are used less often. Each edit takes `--dry-run`.
 
 **Nets** are electrical connections. A net has a kind (`power`, `data` or `rf`) and optional fields such as the rail voltage:
 
+`--regulated false` marks an output that passes an unregulated voltage through although it has a nominal rail, and `--note "<text>"` adds remarks. Both appear in the power channel table of `fune report export`.
+
 For a negative rail voltage, use `--rail "-5 V"`. In `net add`, `net replace` and `net set`, whitespace around `--source` and `--master` port references is ignored.
 
 ```console
@@ -914,7 +916,7 @@ Options:
 |---|---|
 | `--out <DIR>` | Output directory. Default: `exports/report` under the project root |
 | `--case <ID>` | An analysis case to export the case-dependent items for. Repeat it for several. Without it, the default case of the analyses is used once |
-| `--item <NAME>` | An item to export: `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`. Repeat it for several. Without it, every item (`ground-track` only when a phase (or the design orbit, when there are no phases) goes around the Earth or the Moon, or when no orbit can be built, `joints` only when the design has a part with a joint) |
+| `--item <NAME>` | An item to export: `mass`, `mode-power`, `power-channels`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`. Repeat it for several. Without it, every item (`ground-track` only when a phase (or the design orbit, when there are no phases) goes around the Earth or the Moon, or when no orbit can be built, `power-channels` only when a part feeds a power net or is a PCDU with a free power port, `joints` only when the design has a part with a joint) |
 | `--lang <ja\|en>` | Language of headings, captions and notes. Default: `en` |
 
 ```console
