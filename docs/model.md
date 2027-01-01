@@ -2433,6 +2433,14 @@ time,x,y,z,vx,vy,vz
 | `table.unusable` | error | a unit has the wrong dimension, `epoch` or a date cannot be read, or the times do not increase |
 | `table.velocity_mismatch` | warning | the change of position between two rows differs by more than 10% from what the velocities give: a wrong unit or column of the velocity, or rows too far apart |
 
+**Import.** `fune table import <ID> <file> [--label …] [--segment N] [--replace]` converts a CCSDS OEM file (Orbit Ephemeris Message, KVN text) into this CSV and TOML (Op `import_table`; over HTTP, `table_import` in `POST /ops/from_command` with the text of the file returns that Op without writing anything, and `POST /ops` applies it). Analyses never read the OEM file. What a table cannot hold is refused with the reason, never replaced by something close:
+
+- **Frame**: `EME2000`, `J2000`, `ICRF` or `GCRF`, all taken as the J2000 mean equator (they differ by less than 0.03 arcseconds).
+- **Origin** (`CENTER_NAME`): the Sun, the Moon or a planet. Barycentres are refused.
+- **Time system**: `UTC`, or `TAI`, `TT`, `TDB` and `GPS`, which are converted to UTC with TAI − UTC = 37 s. That holds from 2017-01-01, so earlier dates in the systems other than UTC are refused; dates in UTC have no such limit.
+- **Segments**: a table is one segment, because the states must not be interpolated across the boundary. A file with several needs `--segment`; without it the command lists them.
+- Rows outside `USEABLE_START_TIME` and `USEABLE_STOP_TIME` are dropped. Accelerations, covariances and the interpolation method named in the file are not used. The XML form is not read.
+
 An orbit takes a table with `source = "table"` and `table = "<ID>"`, in `conditions/orbit.toml` or in a phase's `[orbit]` (§1).
 
 ## 8. Allocations and margin policy (budget/)
@@ -2716,6 +2724,8 @@ The conditions for the automatic layout are as follows (`web/src/features/diagra
   1.5 where it runs right beside another net's line in parallel, 40 where it bends on another net's line, 0.4 inside a frame containing neither end, and
   3 where it runs along a frame's edge (and one grid cell inside and outside it). On a line of the same net it is 0.9, so branches share a trunk. After drawing all lines,
   they are removed and redrawn one at a time. The route's ends are the terminal points (the outward edge of the terminal, where React Flow connects lines).
+- A net of three or more terminals without a center gets a branch point: a dot in the color of the line. It is first placed at the median of the terminals; once the lines are drawn, it moves along them to the place where
+  they actually branch (lines leave in three or more directions), without changing the drawn lines (`branch.ts`).
 - Lines (of all layers) are drawn for the 6 candidates with the smallest estimates, and the one with the smallest "20 × number of lines with no route found + 1 × number of line crossings + 4 ×
   number of overlaps + 2 × number of pairs of terminal names that overlap + 1 × number of lines passing through a frame of neither end + 8 × aspect-ratio deviation (difference of the log of the ratio) + 0.4 × number of bends + total line length / the diagram's diagonal" is used
   (lines of the same terminal or the same net are not counted as crossings or overlaps). The result is the same every time. Fewer crossings are better, but they are weighed less than overlaps and unreadable names (crossings are drawn with hops, so they remain readable).
