@@ -57,8 +57,14 @@ pub fn joint_op(t: &JointText) -> Result<Op> {
     })
 }
 
-/// 上書きを書く場所（形態かモード。どちらも無ければ部品の関節）。
+/// 上書きを書く場所（形態かモード。どちらも省けば部品の関節）。空の ID は省いたことにせず、誤りにする
+/// （`--mode "" --rm` で部品の関節を外さない）。
 fn override_site(t: &JointText) -> Result<Option<JointOverrideSite>> {
+    for (flag, id) in [("--configuration", &t.configuration), ("--mode", &t.mode)] {
+        if id.is_some() && given(id).is_none() {
+            return Err(invalid(format!("{flag} needs an ID")));
+        }
+    }
     match (given(&t.configuration), given(&t.mode)) {
         (Some(_), Some(_)) => Err(invalid("Give at most one of --configuration and --mode")),
         (Some(c), None) => Ok(Some(JointOverrideSite::Configuration(c.to_owned()))),

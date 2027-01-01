@@ -141,3 +141,24 @@ fn an_override_is_written_in_the_mode_and_the_configuration_file() {
         assert_eq!(read.map(|j| &j["SAP"]).collect::<Vec<_>>(), [&over]);
     }
 }
+
+/// 手で書かれたインライン表の上書きも外れ（ほかの部品の行は残り、空になれば `joint` ごと消える）、部品の名前の変更にも付いてくる。
+#[test]
+fn an_inline_override_is_removed_and_renamed_too() {
+    let file = "modes/SAFE.toml";
+    let remove = |text: &str| {
+        let mut set = FileSet::new();
+        set.insert(file, text);
+        let mut edits = Edits::new(&set);
+        set_joint_override(&mut edits, file, "SAP", None).unwrap();
+        edits.files().get(file).unwrap().to_string()
+    };
+    for one in [
+        "label = \"Safe\"\njoint = { SAP = { law = \"fixed\" } }\n",
+        "label = \"Safe\"\n\n[joint]\nSAP = { law = \"fixed\" }\n",
+    ] {
+        assert_eq!(remove(one).trim_end(), "label = \"Safe\"", "{one}");
+    }
+    let left = remove("joint = { SAP = { law = \"fixed\" }, ARM = { law = \"fixed\" } }\n");
+    assert!(!left.contains("SAP") && left.contains("ARM"), "{left}");
+}

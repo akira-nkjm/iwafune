@@ -51,7 +51,7 @@ export function JointSection({ part }: { part: PartRow }) {
               return (
                 <PropertyRow key={label} label={label}>
                   {enumLabel("joint_law", o.law)}{" "}
-                  <span className="num font-mono">{o.track ?? o.angle ?? ""}</span>
+                  <span className="num font-mono">{o.law === "fixed" ? o.angle : o.track}</span>
                 </PropertyRow>
               );
             })}
