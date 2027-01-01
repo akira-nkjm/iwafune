@@ -59,10 +59,12 @@ fn net_of(a: &NetArgs) -> anyhow::Result<Net> {
     net.label = a.label.clone();
     net.source = port_arg(&a.source)?;
     net.rail = quantity(&a.rail)?;
+    net.regulated = edit::bool_from_text(&a.regulated)?;
     net.limit = quantity(&a.limit)?;
     net.protocol = a.protocol.clone();
     net.bitrate = quantity(&a.bitrate)?;
     net.master = port_arg(&a.master)?;
+    net.note = a.note.clone();
     Ok(net)
 }
 
@@ -74,9 +76,11 @@ fn set_text(a: &NetSetArgs) -> NetSetText {
         label: a.label.clone(),
         source: a.source.clone(),
         rail: a.rail.clone(),
+        regulated: a.regulated.clone(),
         limit: a.limit.clone(),
         protocol: a.protocol.clone(),
         bitrate: a.bitrate.clone(),
         master: a.master.clone(),
+        note: a.note.clone(),
     }
 }

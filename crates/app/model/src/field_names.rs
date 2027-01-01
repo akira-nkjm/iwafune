@@ -47,9 +47,11 @@ enum_text! {
         Label = "label",
         Source = "source",
         Rail = "rail",
+        Regulated = "regulated",
         Limit = "limit",
         Protocol = "protocol",
         Bitrate = "bitrate",
         Master = "master",
+        Note = "note",
     }
 }

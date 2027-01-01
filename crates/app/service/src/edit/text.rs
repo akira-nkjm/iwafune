@@ -338,8 +338,8 @@ pub(super) fn given(text: &Option<String>) -> Option<&str> {
     text.as_deref().map(str::trim).filter(|t| !t.is_empty())
 }
 
-/// 真偽の打った文字列（`true` / `false`。書かなければ None。マヌーバの `--sunlit-only`・要求の `--all-cases`）。
-pub(super) fn bool_from_text(text: &Option<String>) -> Result<Option<bool>> {
+/// 真偽の打った文字列（`true` / `false`。書かなければ None。マヌーバの `--sunlit-only`・要求の `--all-cases`・ネットの `--regulated`）。
+pub fn bool_from_text(text: &Option<String>) -> Result<Option<bool>> {
     given(text)
         .map(|t| match t {
             "true" => Ok(true),

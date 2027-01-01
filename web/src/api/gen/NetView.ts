@@ -32,7 +32,15 @@ label: string,
 /**
  * 供給元のポート（part = PCDU、port = OUT3）
  */
-source: PortRef | null, rail: QuantityView | null, limit: QuantityView | null, protocol: string | null, bitrate: QuantityView | null, master: PortRef | null, 
+source: PortRef | null, rail: QuantityView | null, 
+/**
+ * 設計に書かれた安定化の有無（無ければ null。分類は `power_class`）
+ */
+regulated: boolean | null, limit: QuantityView | null, protocol: string | null, bitrate: QuantityView | null, master: PortRef | null, 
+/**
+ * 補足
+ */
+note: string | null, 
 /**
  * このネットに属するポート（part = RW_X、port = PWR）。部品側の ports から集めたもの
  */

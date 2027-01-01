@@ -3,6 +3,7 @@
 //   #import "iwafune.typ": *
 //   #mass-table()                                  // mass budget table
 //   #mode-power-table()                            // power by mode table
+//   #power-channels()                              // output channels of every power unit (voltage, loads, power)
 //   #link-budget()                                 // input and result tables of every link
 //   #link-budget(link: "uhf_down@TOKYO_GS")        // one link only
 //   #thermal-result(case: "hot_imaging")           // node temperature table
@@ -56,7 +57,7 @@
   [#body \ #text(size: 0.8em, fill: luma(90))[#c.detail]]
 }
 
-#let _body(t) = {
+#let _body(t, widths: auto, ruled: false) = {
   let n = t.columns.len()
   let cells = ()
   for r in t.rows {
@@ -64,6 +65,7 @@
       cells.push(table.cell(colspan: n, fill: luma(238), strong(r.cells.at(0).text)))
     } else {
       if r.style in ("subtotal", "total") { cells.push(table.hline(stroke: 0.4pt)) }
+      if ruled and cells.len() > 0 { cells.push(table.hline(stroke: 0.3pt + luma(200))) }
       let fill = if r.style == "total" { luma(238) } else { none }
       for c in r.cells {
         let body = if r.style in ("subtotal", "total") { strong(c.text) } else if r.style == "margin" { emph(c.text) } else { c.text }
@@ -72,10 +74,10 @@
     }
   }
   table(
-    columns: if n > 4 { (1fr,) + (auto,) * (n - 1) } else { n },
+    columns: if widths != auto { widths } else if n > 4 { (1fr,) + (auto,) * (n - 1) } else { n },
     align: t.columns.map(c => _align(c.align)),
     stroke: none,
-    inset: (x: 5pt, y: 3pt),
+    inset: (x: 5pt, y: if ruled { 4.5pt } else { 3pt }),
     table.hline(stroke: 0.8pt),
     table.header(..t.columns.map(_head)),
     table.hline(stroke: 0.5pt),
@@ -84,12 +86,12 @@
   )
 }
 
-#let _table-figure(t) = {
+#let _table-figure(t, widths: auto, ruled: false) = {
   set figure.caption(position: top)
   show figure: set block(breakable: true)
   figure(kind: table, caption: t.caption, {
     set text(size: 0.9em)
-    if _at(t, "unavailable") != none { _unavailable(t.unavailable) } else { _body(t) }
+    if _at(t, "unavailable") != none { _unavailable(t.unavailable) } else { _body(t, widths: widths, ruled: ruled) }
     _notes(t.notes)
   })
 }
@@ -104,6 +106,11 @@
 
 /// Mass budget table: items per subsystem, subtotals, total and margin rows.
 #let mass-table() = for t in _find(_data.tables, "mass") { _table-figure(t) }
+
+/// Power channel assignment: one table per power unit, one row per output channel. `unit: "PCDU"` picks one unit.
+#let power-channels(unit: auto) = for t in _find(_data.tables, "power-channels", subject: unit) {
+  _table-figure(t, widths: (auto, auto, 3fr, auto, auto, 2fr), ruled: true)
+}
 
 /// Power by mode: components by modes, with mode totals with and without margin.
 #let mode-power-table() = for t in _find(_data.tables, "mode-power") { _table-figure(t) }
