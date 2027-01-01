@@ -34,6 +34,16 @@ pub(super) fn rename_key_at(
             from,
             to,
         ),
+        RefSite::ModeJoint { mode } => {
+            rename_in(edits, &layout::mode_file(mode), &["joint"], from, to)
+        }
+        RefSite::ConfigurationJoint { configuration } => rename_in(
+            edits,
+            &layout::configuration_file(configuration),
+            &["joint"],
+            from,
+            to,
+        ),
         RefSite::NetPort { net, end, port } => set_top(
             edits,
             &layout::net_file(net),

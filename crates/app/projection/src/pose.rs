@@ -1,10 +1,12 @@
 //! 取付の連鎖 ⇄ 機体座標での位置と姿勢。合成と逆変換は sat-astro の数学（`Quat`）で行う（姿勢の合成と逆変換はここだけ）。
 
-use crate::context::Context;
+use crate::context::{Context, JointInEffect};
 use crate::missing::MissingInputs;
 use fune_model::resolve::{JointSi, JointTravel, PoseSi, Resolved};
 use fune_model::{Target, design::JointLaw};
-use sat_analysis::joint::{SolarJointLaw, SolarJointRange, ThermalJoint, fixed_angle_allowed};
+use sat_analysis::joint::{
+    JointLaws, SolarJointLaw, SolarJointRange, ThermalJoint, fixed_angle_allowed,
+};
 use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Quat, Vec3};
 use sat_units::typed::{Angle, Qty};
@@ -108,29 +110,29 @@ pub(crate) fn unit_axis(part: &str, axis: Vec3, m: &mut MissingInputs) -> Option
     unit
 }
 
-/// 関節の支点・軸・角度の則・可動範囲を、有効な形態の機体座標系で渡す。
+/// 関節の支点・軸・角度の則・可動範囲を、有効な形態の機体座標系で渡す。則は有効な形態とモードのもの（`Context::joint`）。
 pub(crate) fn joint_motion(
     ctx: &Context<'_>,
     id: &str,
     m: &mut MissingInputs,
 ) -> Option<(Vec3, Vec3, SolarJointLaw, Option<SolarJointRange>)> {
-    let joint = ctx.part(id)?.joint.as_ref()?;
+    let JointInEffect { joint, law_at } = ctx.joint(id)?;
     let (pivot, axis, frame) = joint_pivot_axis(ctx.mounted(id), id)?;
     let body = |[x, y, z]: [f64; 3]| frame.rotate(Vec3::new(x, y, z));
     // 範囲と角度の両方が読めなければ、両方を記録する
-    let range = joint_range(id, joint, m);
+    let range = joint_range(id, &joint, m);
     let law = match joint.law {
         JointLaw::SunTracking => SolarJointLaw::SunTracking {
             track: body(m.need(
                 joint.track,
-                Target::Part { id: id.to_owned() },
+                law_at,
                 "A sun_tracking joint needs `track` (the part-frame direction to turn toward the Sun)",
             )?),
         },
         JointLaw::Fixed => SolarJointLaw::Fixed {
             angle: Qty::from_raw(m.need(
                 joint.angle,
-                Target::Part { id: id.to_owned() },
+                law_at,
                 "The joint `angle` cannot be read as an angle (see `fune check`)",
             )?),
         },
@@ -152,8 +154,8 @@ pub(crate) fn fixed_motion(
     moving_joints(ctx.mounted(part), part)
         .into_iter()
         .filter(|id| {
-            let joint = ctx.resolved.parts.get(*id).and_then(|p| p.joint.as_ref());
-            joint.is_some_and(|j| j.law == JointLaw::Fixed)
+            ctx.joint(id)
+                .is_some_and(|j| j.joint.law == JointLaw::Fixed)
         })
         .filter_map(|id| fixed_joint_motion(ctx, id, m))
         .reduce(RigidMotion::under)
@@ -167,8 +169,11 @@ fn fixed_joint_motion(ctx: &Context<'_>, id: &str, m: &mut MissingInputs) -> Opt
         return None;
     };
     if !fixed_angle_allowed(angle, range) {
+        let at = ctx
+            .joint(id)
+            .map_or_else(|| Target::Part { id: id.to_owned() }, |j| j.law_at);
         m.push(
-            Target::Part { id: id.to_owned() },
+            at,
             "The joint `angle` must be finite and inside its `range`",
         );
         return None;
@@ -197,6 +202,24 @@ pub(crate) fn joint_range(
             None
         }
     }
+}
+
+/// モード `mode` で有効な則が、入力の関節 `joints`（ID と則）の則と違う関節と、その則。同じ関節は入れない
+/// （上書きの無い設計の入力を変えない）。複数のモードを 1 つの入力で扱う解析（電力収支・日照時の発電・サイジング・熱の定常）が使う。
+pub(crate) fn joint_laws_in<'j>(
+    ctx: &Context<'_>,
+    mode: Option<&str>,
+    joints: impl IntoIterator<Item = (&'j String, &'j SolarJointLaw)>,
+    m: &mut MissingInputs,
+) -> JointLaws {
+    let ctx = ctx.with_joint_mode(mode);
+    joints
+        .into_iter()
+        .filter_map(|(id, written)| {
+            let (_, _, law, _) = joint_motion(&ctx, id, m)?;
+            (law != *written).then(|| (id.clone(), law))
+        })
+        .collect()
 }
 
 /// `parts` を動かす関節と、その親の関節（関節を持つ部品の ID 順）。熱の外部入熱とセンサの視線（`aocs.sensor_fov`）が共有する。

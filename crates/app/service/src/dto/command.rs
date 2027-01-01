@@ -16,7 +16,7 @@ pub enum CommandText {
     NetUnset(NetUnsetText),
     /// `fune part place <ID> --on … --point … --position "0 0 12 mm" --orientation "1 0 0 0"`（`--root` は `on` を省く）
     PartPlace(PlaceText),
-    /// `fune part joint <ID> --axis "0 1 0" --law sun_tracking --track "1 0 0" --range "-180 .. 180 deg"`（関節を丸ごと置き換える。`--rm` は `remove`）
+    /// `fune part joint <ID> --axis "0 1 0" --law sun_tracking --track "1 0 0" --range "-180 .. 180 deg"`（関節を丸ごと置き換える。`--rm` は `remove`。`--configuration` か `--mode` があれば則の上書き）
     PartJoint(JointText),
     PartMountLoad(MountLoadText),
     /// `fune mode set <モード> <部品> <状態> --duty tx=0.1`・`fune mode unset <モード> <部品>`。
@@ -253,7 +253,11 @@ pub struct JointText {
     pub angle: Option<String>,
     /// 動ける範囲（`"-180 .. 180 deg"`。属性の範囲の値と同じ書き方）。省略は制限なし
     pub range: Option<String>,
-    /// 関節を外す（`--rm`。ほかの欄は書けない）
+    /// 則だけをこの形態で上書きする（`--configuration`。`axis`・`range`・`mode` とは同時に書けない）
+    pub configuration: Option<String>,
+    /// 則だけをこのモードで上書きする（`--mode`。`axis`・`range`・`configuration` とは同時に書けない）
+    pub mode: Option<String>,
+    /// 関節を外す（`--rm`。則の欄は書けない）。`configuration` か `mode` があれば、その上書きだけを消す
     pub remove: bool,
 }
 
