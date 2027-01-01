@@ -39,6 +39,18 @@ fn create_ops_refuse_a_file_that_exists_but_could_not_be_read() {
             json!({"op": "create_configuration", "id": "BROKEN"}),
         ),
         (
+            "tables/BROKEN.toml",
+            json!({"op": "import_table", "table": {
+                "id": "BROKEN", "type": "states", "central": "earth", "frame": "equatorial",
+                "units": {"position": "km", "velocity": "km/s"}}, "data": "", "file": "x.oem"}),
+        ),
+        (
+            "tables/BROKEN.csv",
+            json!({"op": "import_table", "table": {
+                "id": "BROKEN", "type": "states", "central": "earth", "frame": "equatorial",
+                "units": {"position": "km", "velocity": "km/s"}}, "data": "", "file": "x.oem"}),
+        ),
+        (
             "requirements/BROKEN.toml",
             json!({"op": "create_requirement", "requirement": {
                 "id": "BROKEN", "statement": "x", "quantity": "Mass",

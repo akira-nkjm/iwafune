@@ -36,6 +36,7 @@ pub(super) fn replaces_record(op: &Op) -> bool {
             | Op::ReplaceNet { .. }
             | Op::ReplaceAttribute { .. }
             | Op::ReplaceKind { .. }
+            | Op::ImportTable { replace: true, .. }
     )
 }
 
