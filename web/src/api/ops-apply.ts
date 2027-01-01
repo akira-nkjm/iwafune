@@ -15,7 +15,7 @@ import { ApiError, api, seg } from "./client";
 import { keys, type Retired, retiredBy } from "./keys";
 import { baseOf, type EditBase, fixBase, markWritten } from "./ops-editing";
 import { q } from "./queries";
-import { afterReload, refreshDerived } from "./refresh";
+import { refreshDerived, reloadWaiter } from "./refresh";
 import type {
   ApplyRequest,
   ApplyResult,
@@ -382,17 +382,17 @@ export function usePlaceBody() {
  */
 export function useAfterPartsReload() {
   const qc = useQueryClient();
-  const waiting = useRef(new Set<() => void>());
+  const waiter = useRef<ReturnType<typeof reloadWaiter> | null>(null);
   useEffect(() => {
-    const all = waiting.current;
+    const mine = reloadWaiter(qc);
+    waiter.current = mine;
     return () => {
-      for (const stop of all) stop();
-      all.clear();
+      waiter.current = null;
+      mine.stop();
     };
-  }, []);
-  return (configuration: PartsQuery["configuration"], then: () => void) => {
-    waiting.current.add(afterReload(qc, q.parts(configuration).queryKey, then));
-  };
+  }, [qc]);
+  return (configuration: PartsQuery["configuration"], then: () => void) =>
+    waiter.current?.after(q.parts(configuration).queryKey, then);
 }
 
 /**

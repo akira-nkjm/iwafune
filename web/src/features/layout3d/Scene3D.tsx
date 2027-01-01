@@ -24,6 +24,7 @@ import {
   type sceneDimensions,
   type V3,
 } from "./scene";
+import { boundsKey } from "./shape-file";
 import { DEFAULT_SCENE_HELPERS, type FocusRequest, type SceneHelpers } from "./visibility";
 
 /** 押してから離すまでにこれより動いたらドラッグ（視点の操作）とみなし、クリックにしない [px] */
@@ -151,7 +152,7 @@ export function Scene3D({
       zoom={zoom}
       roll={roll}
       focus={focus}
-      content={helpers.shapes ? [...shapes.keys()].sort().join(" ") : ""}
+      content={helpers.shapes ? boundsKey(shapes) : ""}
       gizmo={helpers.gizmo}
       onPointerDown={(e) => {
         pressed.current = { x: e.clientX, y: e.clientY, handle: handlePressed.current };

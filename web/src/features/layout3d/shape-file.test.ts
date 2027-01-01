@@ -5,6 +5,7 @@ import type { DesignView, PartRow } from "@/api/types";
 import { bodyAt, fixture } from "@/test/fixture";
 import { boxGlb } from "@/test/glb";
 import {
+  boundsKey,
   extentOf,
   MAX_TRIANGLES,
   type PartShapeFile,
@@ -28,6 +29,17 @@ const at = (over: Partial<PartShapeFile> = {}): PartShapeFile => ({
   size: null,
   ...over,
 });
+/** GLB の後ろに JSON のチャンクをもう 1 つ足す */
+const appendJson = (glb: Uint8Array<ArrayBuffer>, json: object) => {
+  const text = JSON.stringify(json);
+  const body = new TextEncoder().encode(text.padEnd(Math.ceil(text.length / 4) * 4));
+  const out = new Uint8Array(glb.length + 8 + body.length);
+  out.set(glb);
+  out.set(new Uint8Array(new Uint32Array([body.length, 0x4e4f534a]).buffer), glb.length);
+  out.set(body, glb.length + 8);
+  new DataView(out.buffer).setUint32(8, out.length, true);
+  return out;
+};
 const parse = (bytes: Uint8Array<ArrayBuffer>) => parseShapeFile(bytes.buffer);
 /** 面の向きを含む体積（外向きなら正） */
 const volume = (g: BufferGeometry) => {
@@ -43,12 +55,29 @@ const volume = (g: BufferGeometry) => {
   return sum;
 };
 
+it("範囲の印は、置き方が替わると変わり、読み直しただけでは変わらない", async () => {
+  const key = async (over: Partial<PartShapeFile> = {}) =>
+    boundsKey(new Map([["STT", placeShape(await parse(boxGlb([0.1, 0.2, 0.3])), at(over))]]));
+  const first = await key();
+  expect(await key()).toBe(first);
+  expect(await key({ offset: [1, 0, 0] })).not.toBe(first);
+  expect(await key({ rotation: [Math.PI / 2, 0, 0] })).not.toBe(first);
+  expect(boundsKey(new Map())).not.toBe(first);
+});
+
 describe("形状ファイルの読み込み", () => {
-  it("中身を持たない巨大な頂点の並びは、メモリを確保する前に断る", async () => {
-    const load = vi.spyOn(GLTFLoader.prototype, "parseAsync");
-    const huge = boxGlb([1, 1, 1], (json) => {
-      json.accessors = [{ componentType: 5126, count: 3 * MAX_TRIANGLES + 1, type: "VEC3" }];
+  const count = 3 * MAX_TRIANGLES + 1;
+  const withAccessors = (...accessors: object[]) =>
+    boxGlb([1, 1, 1], (json) => {
+      json.accessors = accessors;
     });
+  it.each([
+    ["中身を持たない", withAccessors({ count })],
+    ["負の数で打ち消した", withAccessors({ count }, { count: -count })],
+    ["一部だけを書き換える", withAccessors({ bufferView: 0, sparse: {}, count })],
+    ["あとの JSON のチャンクにある", appendJson(boxGlb([1, 1, 1]), { accessors: [{ count }] })],
+  ])("%s巨大な並びは、メモリを確保する前に断る", async (_, huge) => {
+    const load = vi.spyOn(GLTFLoader.prototype, "parseAsync");
     await expect(parse(huge)).rejects.toMatchObject({ reason: "too_fine" });
     expect(load).not.toHaveBeenCalled();
     load.mockRestore();
