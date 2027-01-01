@@ -133,7 +133,7 @@ $h_i$ の代わりに $\tau_{\max,i}$ を使った同じ関数で、ある方向
 |---|---|---|---|---|
 | 軌道、姿勢則 | — | — | 有効な軌道、ケースのモードの姿勢則 | 必須 |
 | 視線 | $\hat{\mathbf b}$ | 1 | 役割 `star_tracker`、`sun_sensor`、`camera` の部品の `boresight` | 必須 |
-| センサを動かす関節 | $\mathbf R(t)$ | — | センサか、センサを取り付けた部品の `[joint]`。則は形態の則、なければモードの則（[model.md §7.12](../model.md)） | なし（視線は書かれた姿勢のまま） |
+| センサを動かす関節 | $\mathbf R(t)$ | — | センサか、センサを取り付けた部品の `[joint]`。則は形態の則、なければモードの則、なければ部品の則（[model.md §7.12](../model.md)） | なし（視線は書かれた姿勢のまま） |
 | 太陽の禁止角 | $\theta_\mathrm{ex,Sun}$ | rad | `exclusion_sun` | なければ判定しない |
 | 中心天体の禁止角 | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | なければ判定しない |
 | そのほかの明るい天体の禁止角 | $\theta_\mathrm{ex,body}$ | rad | `exclusion_moon`（地球周回の月にも、月周回の地球にも使います） | なければ判定しない |
