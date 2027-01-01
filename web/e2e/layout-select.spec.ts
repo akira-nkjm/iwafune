@@ -1,21 +1,6 @@
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { still } from "./canvas";
 import { test } from "./fixtures";
-
-/** 3D の絵が続けて同じになる（視点の動きが終わる）まで待つ */
-async function still(page: Page) {
-  const canvas = page.getByRole("main").locator("canvas");
-  let last = await canvas.screenshot();
-  await expect
-    .poll(
-      async () => {
-        const before = last;
-        last = await canvas.screenshot();
-        return last.equals(before);
-      },
-      { intervals: [250] },
-    )
-    .toBe(true);
-}
 
 test("3D layout: pressing a move handle keeps the selection, and pressing the part itself still reaches behind it", async ({
   page,

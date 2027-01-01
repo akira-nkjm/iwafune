@@ -229,10 +229,10 @@ With the travel limits `range`, $\theta$ is the angle inside $[\theta_{\min},\th
 ```math
 \theta_k=\theta_{k-1}+\operatorname{sgn}(\Delta_k)\,\min\!\big(|\Delta_k|,\ \omega_{\max}(t_k-t_{k-1})\big),\qquad
 \Delta_k=\theta^\ast_k-\theta_{k-1},\qquad \theta_0=\theta^\ast_0
-\tag{6b}
+\tag{6c}
 ```
 
-A joint with a `range` turns inside it, so $\Delta_k$ is the plain difference; without a `range`, $\Delta_k$ is wrapped into $[-\pi,\pi]$ and the joint turns the short way. The lag is $|\Delta_k|-\omega_{\max}(t_k-t_{k-1})$ when that is positive, and 0 when the joint keeps up. The joint turns in eclipse too. Without `max_rate`, $\theta_k=\theta^\ast_k$.
+A joint with a `range` turns inside it, so $\Delta_k$ is the plain difference. If the range is wider than a full turn, the target is, among the angles inside it that point the same way, the one nearest to $\theta_{k-1}$, so the joint goes on past half a turn instead of turning almost a full turn back. Without a `range`, $\Delta_k$ is wrapped into $[-\pi,\pi]$ and the joint turns the short way. The lag is $|\Delta_k|-\omega_{\max}(t_k-t_{k-1})$ when that is positive, and 0 when the joint keeps up. The joint turns in eclipse too. Without `max_rate`, $\theta_k=\theta^\ast_k$.
 
 **Shadows with a joint.** The jointed part and everything mounted on it rotate about the axis through that part's origin in the effective configuration. The same angle state drives incidence and shadows. Both the receiving cell faces and the opaque boxes move, so the body can shade a moving panel and the panel can shade cells on the body. Fixed joints use the written angle exactly. For tracking, the shadow geometry uses the nearest 5° grid point, clipped to the travel limits, with no interpolation. Prepared geometry is cached by the resulting joint angles for the run. Incidence still uses the unrounded angle. A shadow box ID can occur only once across joint motions in a typed input.
 

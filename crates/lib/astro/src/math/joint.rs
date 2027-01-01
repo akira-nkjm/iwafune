@@ -53,6 +53,22 @@ pub fn clamp_angle(ideal: f64, min: f64, max: f64) -> f64 {
     }
 }
 
+/// 範囲 `[min, max]` の中の角度 `angle` と同じ向きになる範囲内の角度（2π の整数倍だけ違う）のうち、`near` に最も近いもの [rad]。
+/// 範囲が 2π より狭ければ `angle` のまま。1 回転を超えて回れる関節が、ほぼ 1 周の逆回りをしないために使う。
+pub fn nearest_turn(angle: f64, near: f64, min: f64, max: f64) -> f64 {
+    let first = ((min - angle) / TAU).ceil();
+    let last = ((max - angle) / TAU).floor();
+    if first > last {
+        return angle;
+    }
+    let turned = ((near - angle) / TAU)
+        .round()
+        .clamp(first, last)
+        .mul_add(TAU, angle);
+    // 範囲の端に当たる候補が、丸め誤差で外へ出ないようにする
+    turned.clamp(min, max)
+}
+
 /// 角度 [rad] を 2π の整数倍だけずらして [−π, π] に折り返す（すでに中にある値は変えない）。
 pub fn wrap_half_turn(angle: f64) -> f64 {
     let wrapped = angle % TAU;
@@ -223,6 +239,21 @@ mod tests {
     fn range_wider_than_a_turn_keeps_the_smallest_equivalent() {
         let got = clamp_angle(deg(30.0), deg(-400.0), deg(400.0));
         assert!((got - deg(30.0)).abs() < EPS);
+    }
+
+    /// 手計算（範囲 ±270°）: −179° と同じ向きは 181° だけで、179° の近くなら 181°、0° の近くなら −179°。
+    /// −80° と同じ向きの 280° は範囲の外なので、269° の近くでも −80°。
+    #[test]
+    fn nearest_turn_stays_close_inside_the_range() {
+        let turn = |angle: f64, near: f64| {
+            nearest_turn(deg(angle), deg(near), deg(-270.0), deg(270.0)).to_degrees()
+        };
+        assert!((turn(-179.0, 179.0) - 181.0).abs() < 1e-9);
+        assert!((turn(-179.0, 0.0) + 179.0).abs() < 1e-9);
+        assert!((turn(-80.0, 269.0) + 80.0).abs() < 1e-9);
+        // 1 回転より狭い範囲では変えない
+        let narrow = nearest_turn(deg(-170.0), deg(170.0), deg(-175.0), deg(175.0));
+        assert_eq!(narrow, deg(-170.0));
     }
 
     #[test]

@@ -7,17 +7,20 @@ export function HelperToggles({
   value,
   onChange,
   hasSun = false,
+  hasShapes = false,
 }: {
   value: SceneHelpers;
   onChange: (value: SceneHelpers) => void;
   /** 太陽の矢印のボタンを出すか（太陽方向を渡す熱の非定常だけ） */
   hasSun?: boolean;
+  /** 形状ファイルのボタンを出すか（形状ファイルを持つ部品があるとき） */
+  hasShapes?: boolean;
 }) {
   const L = useT().systems.layout3d;
   return (
     <fieldset className="flex shrink-0 items-center gap-1">
       <legend className="sr-only">{L.helpers}</legend>
-      {visibleHelpers(hasSun).map((key) => (
+      {visibleHelpers(hasSun, hasShapes).map((key) => (
         <Toggle
           key={key}
           value={value[key]}
