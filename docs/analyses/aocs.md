@@ -133,7 +133,7 @@ It finds the fraction of an orbit during which the Sun, the limb of the central 
 |---|---|---|---|---|
 | Orbit, attitude law | — | — | Effective orbit, law of the case's mode | Required |
 | Boresight | $\hat{\mathbf b}$ | 1 | `boresight` of parts with role `star_tracker`, `sun_sensor` or `camera` | Required |
-| Joints that move a sensor | $\mathbf R(t)$ | — | `[joint]` of the sensor or of a part it is mounted on, with the law of the configuration, else of the mode ([model.md §7.12](../model.md)) | None: the boresight keeps the written pose |
+| Joints that move a sensor | $\mathbf R(t)$ | — | `[joint]` of the sensor or of a part it is mounted on, with the law of the configuration, else of the mode, else of the part ([model.md §7.12](../model.md)) | None: the boresight keeps the written pose |
 | Sun exclusion | $\theta_\mathrm{ex,Sun}$ | rad | `exclusion_sun` | Not checked if absent |
 | Central-body exclusion | $\theta_\mathrm{ex,limb}$ | rad | `exclusion_earth` | Not checked if absent |
 | Other-bright-body exclusion | $\theta_\mathrm{ex,body}$ | rad | `exclusion_moon` (used for the Moon around the Earth and for the Earth around the Moon) | Not checked if absent |
