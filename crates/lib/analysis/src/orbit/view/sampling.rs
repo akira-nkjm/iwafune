@@ -5,7 +5,7 @@ use super::{BASE_INTERVALS, MANY_TURN_DEG, MANY_TURN_MAX_POINTS, MAX_POINTS, MAX
 use crate::spec::AnalysisError;
 use sat_astro::math::{Vec3, golden_section_min};
 use sat_astro::timeline::sample_times;
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 
 /// 表の行の間を分ける数。行の間は 3 次の補間なので、中心からの距離の 2 乗は 6 次式で、山と谷は合わせて 5 つまで。
 const ROW_PARTS: usize = 8;
@@ -53,6 +53,12 @@ impl Scan {
     /// 時刻 `t` までの向きの変わりの積算 [rad]（刻みの間は線形補間）。
     fn turned_at(&self, t: f64) -> f64 {
         interpolate(&self.t_s, &self.turned, t)
+    }
+
+    /// 期間 `span_s` の中で中心のまわりを 1 周する時間の平均 [s]（1 周に満たなければ `None`）。
+    pub fn revolution_s(&self, span_s: f64) -> Option<f64> {
+        let total = self.turned.last().copied().unwrap_or(0.0);
+        (total >= TAU).then_some(span_s * TAU / total)
     }
 
     /// 向きの変わりの積算が `angle` になる時刻 [s]（刻みの間は線形補間）。

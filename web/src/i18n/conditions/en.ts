@@ -167,7 +167,8 @@ export const conditionsEn: typeof conditionsJa = {
         slider: "Time from the start of the phase",
         play: "Play",
         pause: "Pause",
-        speed: "Playback speed",
+        speed: "Playback speed (multiple of real time)",
+        perSecond: (time: string) => `1 s = ${time}`,
         none: "Choose a phase to draw to move the time.",
       },
       readout: {
