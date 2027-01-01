@@ -112,6 +112,15 @@ test("3D layout: a part is moved and turned by dragging its handle, and a click 
   };
   const aimed = await scene();
 
+  // 保存のあとの読み直しを、元に戻すまで届かせない（動かした位置を一度も読まずに元の位置を読む。#1010）
+  let reload = () => {};
+  const undone = new Promise<void>((resolve) => {
+    reload = resolve;
+  });
+  await page.route(/\/(design|parts)$/, async (route) => {
+    await undone;
+    await route.continue();
+  });
   await drag(page, handle, { x: 60, y: 30 });
   await expect.poll(body).not.toEqual(start);
   const moved = body();
@@ -120,6 +129,7 @@ test("3D layout: a part is moved and turned by dragging its handle, and a click 
 
   await page.keyboard.press("Control+z");
   await expect.poll(() => projectFiles(project.dir)).toEqual(before);
+  reload();
   // ファイルが戻ってから、読み直した設計で部品とつまみが元の場所に描かれるまで待つ
   await expect.poll(async () => (await scene()) === aimed).toBe(true);
 
