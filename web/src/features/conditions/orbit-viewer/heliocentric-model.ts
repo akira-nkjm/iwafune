@@ -15,7 +15,8 @@ import type {
   OrbitViewPath,
   OrbitViewPhase,
 } from "@/api/types";
-import { bodiesOf, missionTime, type Vec3, vecAt } from "./view-model";
+import { type Fit, fittedLayers } from "./fit";
+import { bodiesOf, isMuted, missionTime, type Vec3, vecAt } from "./view-model";
 
 /** 区間 `index` の軌道を、黄道の座標にした `OrbitViewPath`（時刻・周期の別は元の区間のまま）。黄道の座標が無い・時刻と合わなければ null */
 export function eclipticPath(view: OrbitView, index: number): OrbitViewPath | null {
@@ -147,6 +148,31 @@ export function reach(points: readonly Vec3[]): number {
   let max = 0;
   for (const p of points) max = Math.max(max, Math.hypot(p[0], p[1], p[2]));
   return max;
+}
+
+/** 3D の場面の大きさ（収める軌道の広がりを、場面の座標でこの値にそろえる） */
+export const SCENE_EXTENT = 10;
+
+/**
+ * 3D の場面の拡大率: 収める区間の軌道（`fittedLayers`）と惑星の軌道の輪の広がりを `SCENE_EXTENT` にそろえる。
+ * 選んだ区間に合わせるときは、ほかの区間を描いても描かなくても変わらない。
+ */
+export function sceneScale(
+  paths: readonly { index: number; path: OrbitViewPath }[],
+  rings: readonly (readonly Vec3[])[],
+  current: number | null,
+  fit: Fit,
+): number {
+  const layers = paths.map(({ index, path }) => ({
+    muted: isMuted(index, current),
+    points: path.position_m,
+  }));
+  const far = Math.max(
+    ...fittedLayers(layers, fit).map((l) => reach(l.points)),
+    ...rings.map(reach),
+    0,
+  );
+  return far > 0 ? SCENE_EXTENT / far : 1;
 }
 
 /** 描く区間の黄道の座標の軌道（黄道の座標が無い区間は出さない） */
