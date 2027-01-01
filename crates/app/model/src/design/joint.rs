@@ -51,3 +51,40 @@ impl Joint {
         }
     }
 }
+
+/// 関節の則の上書き（形態とモードの `[joint.<部品>]`）。部品の `[joint]` の `law`・`track`・`angle` をまとめて置き換える
+/// （キーごとの合成はしない）。回転軸と動ける範囲は機構の性質なので、部品のものを使う。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct JointOverride {
+    pub law: JointLaw,
+    /// 太陽に向ける部品座標の方向（`sun_tracking` のとき必須。無次元）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<Vector3>,
+    /// 一定の角度（`fixed` のとき。省略は 0。角度の単位）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<Quantity>,
+}
+
+/// 上書きを書く場所。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum JointOverrideSite {
+    /// `configurations/<ID>.toml`
+    Configuration(String),
+    /// `modes/<ID>.toml`
+    Mode(String),
+}
+
+impl Joint {
+    /// 則だけを `over` に置き換えた関節（軸と範囲は変えない）。
+    pub fn with_override(&self, over: &JointOverride) -> Self {
+        Self {
+            axis: self.axis.clone(),
+            law: over.law,
+            track: over.track.clone(),
+            angle: over.angle.clone(),
+            range: self.range.clone(),
+        }
+    }
+}

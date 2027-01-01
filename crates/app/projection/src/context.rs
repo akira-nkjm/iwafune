@@ -3,6 +3,7 @@
 mod configuration;
 mod entities;
 mod inputs_only;
+mod joint;
 mod law;
 mod orbit;
 mod orbit_source;
@@ -11,6 +12,7 @@ mod settings;
 
 pub use crate::orbit_central::central_body;
 pub use inputs_only::Cruises;
+pub(crate) use joint::JointInEffect;
 pub use law::{IncompleteLaw, law_of};
 
 use crate::missing::MissingInputs;
@@ -50,6 +52,8 @@ pub struct Context<'a> {
     propagation: Option<&'a PropagationLog>,
     /// 効いているフェーズの指定（[`Context::in_phase`]。あればケースのフェーズより優先する）
     phase_override: Option<&'a Phase>,
+    /// 関節の則を引くモードの指定（[`Context::with_joint_mode`]。無ければケースのモード）
+    joint_mode: Option<Option<&'a Mode>>,
     /// 入力の誤りだけを調べる文脈なら、使い回す巡航の軌道（[`Context::inputs_only`]）
     inputs_only: Option<&'a Cruises>,
 }
@@ -67,6 +71,7 @@ impl<'a> Context<'a> {
             reads: None,
             propagation: None,
             phase_override: None,
+            joint_mode: None,
             inputs_only: None,
         }
     }
