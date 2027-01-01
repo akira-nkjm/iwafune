@@ -84,7 +84,10 @@ vi.mock("@/i18n", async (original) => ({
   ...(await original<typeof import("@/i18n")>()),
   useT: () => getT(),
 }));
-vi.mock("@/api/ops", () => ({ usePlaceBody: () => ({ mutateAsync: state.placeBody }) }));
+vi.mock("@/api/ops", () => ({
+  usePlaceBody: () => ({ mutateAsync: state.placeBody }),
+  useAfterPartsReload: () => (_configuration: string | null, then: () => void) => then(),
+}));
 vi.mock("@/features/components/detail/PlacementSection", () => ({
   PlacementSection: (props: unknown) => {
     state.placement(props);

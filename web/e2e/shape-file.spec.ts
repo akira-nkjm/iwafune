@@ -76,12 +76,44 @@ test("a shape file that fits the size replaces the box, and the view takes it in
   const notices = gui.main.getByRole("list", { name: "Shape file notices" });
   await expect(notices.getByText("corners.glb")).toHaveCount(0);
 
-  // ホームは全体を収める。押しても絵が変わらなければ、形状が届いたときに全体へ合わせ直している
-  await gui.main.getByRole("button", { name: "Home view (reset the camera)" }).click();
-  await page.mouse.move(0, 0);
-  expect((await still(page)).equals(shaped)).toBe(true);
+  // ホームは全体を収める。押しても絵が変わらなければ、もう全体へ合わせ直している
+  const home = async () => {
+    await gui.main.getByRole("button", { name: "Home view (reset the camera)" }).click();
+    await page.mouse.move(0, 0);
+    return still(page);
+  };
+  const fitted = async () => {
+    await page.mouse.move(0, 0);
+    const now = await still(page);
+    expect((await home()).equals(now)).toBe(true);
+    return now;
+  };
+  expect((await fitted()).equals(shaped)).toBe(true);
 
-  await gui.main.getByRole("button", { name: "Shape files" }).click();
-  await page.mouse.move(0, 0);
-  expect((await still(page)).equals(shaped)).toBe(false);
+  // 視点を動かしていなければ、表示を切ったときも入れ直したときも合わせ直す
+  const toggle = gui.main.getByRole("button", { name: "Shape files" });
+  await toggle.click();
+  const unshaped = await fitted();
+  expect(unshaped.equals(shaped)).toBe(false);
+  await toggle.click();
+  expect((await fitted()).equals(shaped)).toBe(true);
+
+  // 同じ所に同じ大きさの箱を置いた絵とは違う（外接箱ではなく、ファイルの形を描いている）
+  const envelope = boxGlb([0.06, 0.09, 0.06]);
+  await writeFile(join(project.dir, "shapes", "envelope.glb"), envelope);
+  project.cli("set", "STT.shape_file", "envelope.glb");
+  const loaded = page.waitForResponse((r) => r.url().endsWith("/api/v1/shapes/envelope.glb"));
+  await page.reload();
+  await loaded;
+  await expect(canvas).toBeVisible();
+  // 視点をそろえてから比べる（違いが形だけになるように）
+  let enveloped = await home();
+  await expect
+    .poll(async () => {
+      enveloped = await home();
+      return enveloped.equals(unshaped);
+    })
+    .toBe(false);
+  await expect(notices.getByText("envelope.glb")).toHaveCount(0);
+  expect(enveloped.equals(shaped)).toBe(false);
 });

@@ -151,7 +151,7 @@ export function Scene3D({
       zoom={zoom}
       roll={roll}
       focus={focus}
-      content={[...shapes.keys()].sort().join(" ")}
+      content={helpers.shapes ? [...shapes.keys()].sort().join(" ") : ""}
       gizmo={helpers.gizmo}
       onPointerDown={(e) => {
         pressed.current = { x: e.clientX, y: e.clientY, handle: handlePressed.current };

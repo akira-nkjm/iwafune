@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { invalidatedByOps, keys, type Retired, refersToRetired } from "./keys";
 
 /**
@@ -45,4 +45,25 @@ export async function refreshDesignFirst(qc: QueryClient): Promise<void> {
       .filter(isDesign)
       .map((key) => qc.invalidateQueries({ queryKey: key, exact: true })),
   );
+}
+
+/**
+ * `queryKey` の問い合わせが、無効にされたあとの読み直しを終えたら `then` を 1 回呼ぶ（もう終わっていればすぐ）。
+ * 読み直しが失敗したとき・ほかの読み直しに置き換わったときは、次に読めるまで待つ。返す関数で待つのをやめる。
+ */
+export function afterReload(qc: QueryClient, queryKey: QueryKey, then: () => void): () => void {
+  const fresh = () => {
+    const state = qc.getQueryState(queryKey);
+    return state?.status === "success" && !state.isInvalidated;
+  };
+  if (fresh()) {
+    then();
+    return () => {};
+  }
+  const stop = qc.getQueryCache().subscribe(() => {
+    if (!fresh()) return;
+    stop();
+    then();
+  });
+  return stop;
 }

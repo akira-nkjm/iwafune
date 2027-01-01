@@ -47,7 +47,7 @@ interface Target {
  * - ビューキューブの区画（`view`）: 注視点と距離はそのまま、表の向きへ（押したあとは傾きのない画面になる。
  *   上の向きは、まっすぐに見える向きのうち今の向きに近いもの。角は Y 字の 3 つ、面と辺は 90° ごとの 4 つ）
  * - 視線まわりの回転（`roll`）: 注視点・距離・視線はそのまま、画面を 1 刻み回す（動いている途中で押したら、到達の姿勢からさらに回す）
- * 依頼のほかに、あとから読み込んだ中身（`content`）が替わったときも、まだ誰も視点を動かしていなければホームポジションへ動かす
+ * 依頼のほかに、描く中身（`content`。あとから届いた形、表示の切り替え）が替わったときも、まだ誰も視点を動かしていなければホームポジションへ動かす
  * （`Bounds` が全体を収めるのは初めの 1 回だけで、遅れて届いた形は画面の外に出ることがあるため）。
  * ドラッグを始めたら（controls の `start`）動きを止める。frameloop="demand" なので、動いている間は描き直しを依頼し続ける。
  * `Bounds`（全体を収める範囲）の中に置く。
@@ -132,9 +132,9 @@ export function CameraMover({
   useEffect(() => {
     if (!focus || !bounds || !controls || done.current.focus === focus) return;
     done.current.focus = focus;
-    touched.current = true;
     const object: Object3D | undefined = scene.getObjectByName(focus.id);
     if (!object) return;
+    touched.current = true;
     const { center, distance } = bounds.refresh(object).getSize();
     begin(controls, (now) => ({ ...now, target: center, distance }));
   }, [focus, bounds, controls, scene, begin]);

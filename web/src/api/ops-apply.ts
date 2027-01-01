@@ -5,6 +5,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { getT, localized } from "@/i18n";
 import { attrDef, keepsFrame, paramPath } from "@/lib/design";
@@ -14,7 +15,7 @@ import { ApiError, api, seg } from "./client";
 import { keys, type Retired, retiredBy } from "./keys";
 import { baseOf, type EditBase, fixBase, markWritten } from "./ops-editing";
 import { q } from "./queries";
-import { refreshDerived } from "./refresh";
+import { afterReload, refreshDerived } from "./refresh";
 import type {
   ApplyRequest,
   ApplyResult,
@@ -25,6 +26,7 @@ import type {
   DesignView,
   Op,
   PartRow,
+  PartsQuery,
   PlaceBodyRequest,
   SetText,
   UnsetText,
@@ -373,6 +375,24 @@ export function usePlaceBody() {
     },
     () => [],
   );
+}
+
+/**
+ * 部品の一覧（`q.parts`）が読み直されたあとに呼ぶ関数を返す（`afterReload`）。画面を離れたら呼ばない。
+ */
+export function useAfterPartsReload() {
+  const qc = useQueryClient();
+  const waiting = useRef(new Set<() => void>());
+  useEffect(() => {
+    const all = waiting.current;
+    return () => {
+      for (const stop of all) stop();
+      all.clear();
+    };
+  }, []);
+  return (configuration: PartsQuery["configuration"], then: () => void) => {
+    waiting.current.add(afterReload(qc, q.parts(configuration).queryKey, then));
+  };
 }
 
 /**
