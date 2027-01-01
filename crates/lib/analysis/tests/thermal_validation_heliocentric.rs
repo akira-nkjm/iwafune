@@ -242,6 +242,7 @@ fn fixed_exposure_about_the_sun_needs_the_flux() {
             heaters: Vec::new(),
             loads: Vec::new(),
             mode_loads: None,
+            joint_laws: Default::default(),
         }],
         margin: sat_analysis::thermal::ThermalMarginPolicy::default(),
     };

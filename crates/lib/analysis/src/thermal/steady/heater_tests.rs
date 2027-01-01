@@ -43,6 +43,7 @@ fn case(id: &str, other_w: f64, heaters: Vec<ThermalHeater>) -> ThermalSteadyCas
         }],
         mode_loads: None,
         heaters,
+        joint_laws: Default::default(),
     }
 }
 

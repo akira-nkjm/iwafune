@@ -52,6 +52,8 @@ pub fn sizing(ctx: &Context<'_>) -> Result<SizingInput, MissingInputs> {
     let mode_laws = mode_law_map(ctx, None, &mut m);
     m.finish(|| {
         Some(SizingInput {
+            // モードごとの関節の則を設計に書けるようになるまでは空（#864）
+            mode_joint_laws: Default::default(),
             season: season?,
             design_life,
             timeline: timeline?,
